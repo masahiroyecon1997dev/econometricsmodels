@@ -1986,7 +1986,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"The outcome in column '{column}' (given as {argument}) in {data_argument} has the same value in every row up to rounding, so a model with an intercept has nothing to explain."#,
+        message: r#"The outcome in column '{column}' (given as {argument}) in {data_argument} has the same value in every row up to rounding, so a model with an intercept or cutpoints has nothing to explain."#,
         hint: Some(r#"Use an outcome that varies across observations."#),
         stage_allowed: true,
     },

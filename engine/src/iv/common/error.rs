@@ -215,7 +215,7 @@ mod tests {
         assert_eq!(constant.code(), ErrorCode::OutcomeConstant);
         assert_eq!(
             constant.message(),
-            "In the first stage regression for 'endog': The outcome in column 'endog' (given as x_endog) in data has the same value in every row up to rounding, so a model with an intercept has nothing to explain."
+            "In the first stage regression for 'endog': The outcome in column 'endog' (given as x_endog) in data has the same value in every row up to rounding, so a model with an intercept or cutpoints has nothing to explain."
         );
         let hausman = IvError::HausmanRegressionFailed {
             source: LeastSquaresError::SingularMatrix {

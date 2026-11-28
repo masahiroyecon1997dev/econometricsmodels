@@ -3136,10 +3136,11 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv_gmm",
-    "generated_at": "2026-11-14T21:49:18.776088+00:00",
+    "generated_at": "2026-11-28T23:31:48.529790+00:00",
     "reference": "momentfit (R, within-transformed data)",
     "r_version": "4.5.3",
-    "momentfit_version": "1.0",
+    "momentfit_version": "1.0.1",
+    "scipy_version": "1.18.1",
     "numpy_version": "2.5.4",
     "pandas_version": "3.0.3",
     "note": "固定効果を除いた列に定数項なしの式でmomentfitを当てる（initW=tsls、centeredVcov=FALSE）。one_stepは重み(Z'Z/n)^-1で推定しJはclassicalのS（Sargan）、iteratedは初期推定から回数を固定して重みを作り直す。標準誤差はrun_momentfit.Rの補正(n-k)を、classical・hc1でdf_resid、clusterでn-K（fixestのnonnested）に直したスカラー（手書き）を掛けた値。overid_statisticはclassical重みとone_stepで(n-n_absorbed)/nを掛けた本実装の尺度。z分布・chi2。"

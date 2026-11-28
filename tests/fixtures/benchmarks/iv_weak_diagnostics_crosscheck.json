@@ -149,9 +149,9 @@
   "_meta": {
     "method": "iv_weak_diagnostics",
     "purpose": "linearmodels・MOPオラクルを主リファレンスとする弱操作変数診断（Cragg-Donald・Kleibergen-Paap・有効F）の、独立実装（R: ivDiag）によるクロスチェック用",
-    "generated_at": "2026-11-08T07:38:34.852757+00:00",
+    "generated_at": "2026-11-28T23:26:59.478839+00:00",
     "r_version": "4.5.3",
-    "ivdiag_version": "1.0.8",
+    "ivdiag_version": "1.0.9",
     "lfe_version": "3.1.1",
     "note": "内生変数が1個のケースだけ（ivDiagは複数の内生変数・rk LM・臨界値に対応しない）。標準誤差はhc1（robust）とcluster。cragg_donald_fはivDiagのF.standard（cov_typeに依存しない）、rk_wald_fはF.robust（hc1）またはF.cluster、effective_fはeff_F（prec=14。ivDiag()は有効Fを4桁に丸めるため別に呼ぶ）。clusterはbaselineの均等（cluster）・不均衡（cluster_imbalanced）、悪条件のシナリオ、cardの居住地域（9グループ）。"
   }

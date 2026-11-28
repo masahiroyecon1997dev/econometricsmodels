@@ -696,7 +696,7 @@ error.rs`）:
   p値のみ、`ivreg`のWald検定がF分布の分母自由度にクラスター数を反映しないため一致しない。
   統計量はそのまま比較し、p値は`ivreg`の統計量とF(`n_endog`, `G-1`)から再計算して本実装と比較する
   （`tests/iv/test_iv_crosscheck.py`の`_check_result`の`n_clusters`）。
-- **Rクロスチェック（GMM）**: `ivreg`はGMM非対応のため、R `momentfit`（1.0、`gmm`パッケージの
+- **Rクロスチェック（GMM）**: `ivreg`はGMM非対応のため、R `momentfit`（1.0-1、`gmm`パッケージの
   後継）を使う（`benchmark/iv/references/run_momentfit.R`、フィクスチャ
   `iv_gmm_crosscheck.json`、テスト`tests/iv/test_iv_gmm_crosscheck.py`）。`gmm`パッケージは
   1段階目の重みが単位行列で固定され、linearmodels・本実装の`(Z'Z)⁻¹`と揃えられないため
@@ -714,7 +714,7 @@ error.rs`）:
 
     | 現象 | 原因 | Rスクリプトでの対処 |
     |---|---|---|
-    | HAC・クラスター重みで係数が合わない（HACで約1e-2） | momentfit 1.0のバグ。`evalWeights`はHAC・クラスターで`chol(pivot=TRUE)`の因子を保持し、`quadra`が`attr(w, "pivot")`でピボットを取ろうとするが、実際の属性は`w@w`側に付いているためピボットが失われる（qr型のiid・MDSは`w@w$pivot`を使うため影響しない） | 2SLS → `S = vcov(model, θ̂_2SLS)` → `gmmFit(model, weights = solve(S), type = "onestep")`と重み行列を明示的に渡す |
+    | HAC・クラスター重みで係数が合わない（HACで約1e-2） | momentfit 1.0のバグ（1.0-1で修正。NEWSに記載）。`evalWeights`はHAC・クラスターで`chol(pivot=TRUE)`の因子を保持するが、`quadra`が`attr(w@w, "pivot")`でなく`attr(w, "pivot")`を見ていたためピボットが失われた（qr型のiid・MDSは`w@w$pivot`を使うため影響しなかった） | 1.0-1以上を使い（`.devcontainer/Dockerfile`でピン留め）、iid・MDSと同じく重みの作成をmomentfitに任せる |
     | 頑健な重みで係数が約1e-6ずれる | 既定の`initW = "ident"`（1段階目が単位行列）、`centeredVcov = TRUE`（モーメントを中心化） | `initW = "tsls"`、`centeredVcov = FALSE` |
     | Hansen Jが約0.2%ずれる | `specTest`の既定は最終推定値の残差で重みを作り直す。linearmodels・本実装は推定に使った重みを使う | `specTest(fit, wObj = <推定時の重み>)` |
     | HAC重みのカーネルが合わない | momentfitの`bw`はBartlettの分母で`bw = ラグ数 + 1`。既定は`prewhite = 1`、QSカーネル、`adjust = TRUE`（Sを`n/(n-q)`倍。係数は不変だがJが変わる） | `kernel = "Bartlett"`、`bw = lag + 1`、`prewhite = FALSE`、`adjust = FALSE` |

@@ -496,9 +496,9 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv",
-    "generated_at": "2026-11-21T05:47:27.143222+00:00",
+    "generated_at": "2026-11-28T23:31:24.553068+00:00",
     "reference": "ivDiag (R)",
-    "ivdiag_version": "1.0.8",
+    "ivdiag_version": "1.0.9",
     "note": "ivDiagのFE引数で固定効果を吸収。cragg_donald_fはF.standard（cov_typeによらない）、rk_wald_fはhc1がF.robust・クラスターがF.cluster、effective_fはeff_F（hc1はrobust、クラスターはcluster。prec=14）。classicalはCragg-Donaldだけ。内生変数が複数のシナリオ・3-way・DK・HC2・HC3は比べられない。2-wayのクラスターは、固定効果がネストしないsectorだけ（ネストするとivDiagの自由度の数え方が違う）。"
   }
 }

@@ -18,8 +18,7 @@ hc2/hc3（linearmodels・momentfitとも対応なし）と反復GMM（フィク�
 classical重みのみで、反復しても2SLSと同じ結果になる）は対象外。
 
 momentfitを本実装・linearmodelsと揃えるための設定と、揃えないと一致しない原因
-（momentfit 1.0のHAC・クラスター重みのバグ、`bw`の定義、Hansen Jの重み、標準誤差の
-小標本補正の流儀の違い）は`benchmark/iv/references/run_momentfit.R`のヘッダ
+（`bw`の定義、Hansen Jの重み、標準誤差の小標本補正の流儀の違い等）は`benchmark/iv/references/run_momentfit.R`のヘッダ
 コメントに集約している。
 
 役割分担:

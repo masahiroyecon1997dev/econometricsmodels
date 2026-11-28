@@ -31,6 +31,23 @@ pub fn log_likelihood_null(y: &Mat<f64>) -> f64 {
         })
 }
 
+/// 閾値（または切片）だけのカテゴリ選択モデルの対数尤度 `ℓ_null = Σⱼ nⱼ ln(nⱼ/n)`
+/// （`nⱼ`はカテゴリ`j`の観測数、`n=Σnⱼ`）。閾値だけの順序モデルのMLEは各カテゴリの確率を
+/// 標本比率`nⱼ/n`に一致させる（閾値が累積比率を通る）ので、リンク関数に依存しない閉じた形になる。
+/// `K=2`では[`log_likelihood_null`]と同じ式。観測数0のカテゴリの項は`0 ln 0 = 0`として0にする
+/// （呼び出し側は欠番を検査済みなので通常は起きない）。総和は補償和（`K`は最大30と小さいが、
+/// 対数尤度と同じ精度にそろえる）。
+pub(crate) fn log_likelihood_null_from_counts(counts: &[usize]) -> f64 {
+    let n: usize = counts.iter().sum();
+    let n = n as f64;
+    super::numerics::compensated_sum(
+        counts
+            .iter()
+            .filter(|&&c| c > 0)
+            .map(|&c| c as f64 * (c as f64 / n).ln()),
+    )
+}
+
 /// 対数尤度から導かれる適合度統計量一式（`docs/spec/nonlinear-common.md`
 /// 5章参照）。`goodness_of_fit`の戻り値。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -45,9 +62,9 @@ pub struct GoodnessOfFit {
     pub aic: f64,
     /// ベイズ情報量規準 `-2ℓ(θ̂) + ln(n)k`
     pub bic: f64,
-    /// モデルの自由度 `k-1`
+    /// モデルの自由度（LR検定の自由度）。[`goodness_of_fit`]では`k-1`
     pub df_model: usize,
-    /// 残差自由度 `n-k`
+    /// 残差自由度 `n-k`（`k`は総パラメータ数）
     pub df_resid: usize,
 }
 
@@ -71,8 +88,23 @@ pub fn goodness_of_fit(
     n: usize,
     k: usize,
 ) -> Result<GoodnessOfFit, MleError> {
+    goodness_of_fit_with_df_model(llf, llnull, n, k, k.saturating_sub(1))
+}
+
+/// [`goodness_of_fit`]の、モデルの自由度`df_model`（帰無モデルとのパラメータ数の差）を明示する版。
+/// 帰無モデルのパラメータが1個（切片）でない手法が使う（順序モデルは閾値`K-1`個が帰無モデルに
+/// 残るので`df_model`は傾きの数）。`k`は総パラメータ数で、AIC・BIC・`df_resid=n-k`に使う。
+///
+/// # Errors
+/// [`goodness_of_fit`]と同じ（理論上到達不能）。
+pub(crate) fn goodness_of_fit_with_df_model(
+    llf: f64,
+    llnull: f64,
+    n: usize,
+    k: usize,
+    df_model: usize,
+) -> Result<GoodnessOfFit, MleError> {
     let lr_statistic = 2.0 * (llf - llnull);
-    let df_model = k.saturating_sub(1);
     let lr_p_value = if df_model == 0 {
         f64::NAN
     } else {
@@ -145,5 +177,33 @@ mod tests {
         let gof = goodness_of_fit(-5.0, -8.0, 10, 1).unwrap();
         assert_eq!(gof.df_model, 0);
         assert!(gof.lr_p_value.is_nan());
+    }
+
+    /// `df_model`を明示する版は、自由度（LRのp値）だけが変わり、AIC・BIC・`df_resid`は総パラメータ数`k`で
+    /// 計算する（順序モデル: 傾き2個・閾値3個で`k=5`、`df_model=2`）。
+    #[test]
+    fn goodness_of_fit_with_df_model_uses_df_model_only_for_the_lr_test() {
+        let (llf, llnull, n, k) = (-5.0, -8.0, 10, 5);
+        let gof = goodness_of_fit_with_df_model(llf, llnull, n, k, 2).unwrap();
+        assert_eq!(gof.df_model, 2);
+        assert_eq!(gof.df_resid, 5);
+        assert!((gof.aic - (-2.0 * llf + 10.0)).abs() < 1e-12);
+        assert!((gof.bic - (-2.0 * llf + (10.0_f64).ln() * 5.0)).abs() < 1e-12);
+        let expected_lr_p = ChiSquared::new(2.0).unwrap().sf(gof.lr_statistic);
+        assert!((gof.lr_p_value - expected_lr_p).abs() < 1e-15);
+    }
+
+    /// カテゴリの観測数からの帰無モデルの対数尤度`Σ nⱼ ln(nⱼ/n)`。`K=2`では二値の式と一致し、
+    /// 観測数0のカテゴリは0として足す。
+    #[test]
+    fn log_likelihood_null_from_counts_matches_the_closed_form() {
+        let expected = 2.0 * (0.2_f64).ln() + 5.0 * (0.5_f64).ln() + 3.0 * (0.3_f64).ln();
+        assert!((log_likelihood_null_from_counts(&[2, 5, 3]) - expected).abs() < 1e-12);
+        assert_eq!(
+            log_likelihood_null_from_counts(&[2, 0, 5, 3]),
+            log_likelihood_null_from_counts(&[2, 5, 3])
+        );
+        let y = Mat::from_fn(7, 1, |i, _| if i < 3 { 1.0 } else { 0.0 });
+        assert!((log_likelihood_null_from_counts(&[4, 3]) - log_likelihood_null(&y)).abs() < 1e-12);
     }
 }

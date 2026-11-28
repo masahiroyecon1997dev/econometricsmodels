@@ -8,8 +8,8 @@ use argmin::core::{
 use argmin::solver::linesearch::MoreThuenteLineSearch;
 
 use super::line_search::{
-    NEAR_TARGET_LINE_SEARCH_MAX_ITERS, is_near_convergence_target, line_search_converged,
-    line_search_step_satisfies_wolfe,
+    FeasibleRegion, NEAR_TARGET_LINE_SEARCH_MAX_ITERS, bounded_line_search,
+    is_near_convergence_target, line_search_converged, line_search_step_satisfies_wolfe,
 };
 use super::numerics::{
     dot, identity_matrix, inverse_if_positive_definite, l2_norm, mat_mat, mat_vec, scaled_identity,
@@ -75,6 +75,9 @@ pub(super) struct FaerBfgs {
     /// 示すフラグ。`terminate`で収束として扱う（`QUASI_NEWTON_STALL_GRAD_FACTOR`の
     /// docコメント参照、`FaerNewton::stalled_at_optimum`と同じ位置づけ）。
     pub(super) stalled_at_optimum: bool,
+    /// パラメータの実行可能領域。反復ごとにline searchのステップ幅の上限を決める
+    /// （[`FeasibleRegion`]・[`bounded_line_search`]参照）。
+    pub(super) region: FeasibleRegion,
     /// `init`で初期逆Hessianをwarm start点の厳密Hessianの逆行列にしたか。`true`のとき
     /// 1回目の反復のself-scaling（`bfgs_updated_inv_hessian`の`is_first_iter`）は行わない
     /// （既にスケール・形状とも曲率に合っているため。再スケールすると情報を捨てる）。
@@ -158,7 +161,11 @@ where
             .into_iter()
             .map(|d| -d)
             .collect();
-        self.linesearch.search_direction(direction);
+        // 試行点を実行可能領域の中に保つステップ幅の上限を、反復ごとに複製へ設定する
+        // （`self.linesearch`は初期ステップ幅の制御のために反復間で使い回すので変えない）。
+        let mut linesearch =
+            bounded_line_search(&self.linesearch, self.region, &param, &direction)?;
+        linesearch.search_direction(direction);
 
         // `take_problem()`が`None`になるのは既に一度取り出した後に再度取り出した場合
         // のみだが、`next_iter`はこの箇所でしか呼ばない（`FaerNewton`と同様、argmin
@@ -170,7 +177,7 @@ where
         // （`NEAR_TARGET_LINE_SEARCH_MAX_ITERS`のdocコメント参照）。近傍以外では従来どおり
         // 上限を設けない（`BudgetedProblem`の総枠のみ）。
         let near_target = is_near_convergence_target(&prev_grad, self.tol);
-        let result = Executor::new(inner_problem, self.linesearch.clone())
+        let result = Executor::new(inner_problem, linesearch)
             .configure(|config| {
                 let config = config
                     .param(param.clone())

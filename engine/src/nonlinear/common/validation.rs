@@ -86,10 +86,6 @@ const DENSE_RANGE_LIMIT: u64 = 1024;
 /// 欠番の検査は[`validate_consecutive_categories`]に分けてある（順序モデルは続けて呼ぶ。多項モデルで
 /// 欠番を許すかは、そのモデルで決める）。行ごとのカテゴリの番号は返さない: コードが連続なら
 /// `y - lowest`で求まり、`n`の長さの配列を増やさずに済む。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "順序モデルのfitが呼ぶまで未使用")
-)]
 pub(crate) fn validate_categorical_y(
     y: &Mat<f64>,
     dep_var_name: &str,
@@ -156,10 +152,6 @@ where
 /// 欠けている最小のコードを`MleError::OutcomeCategoriesNotConsecutive`で返す（順序モデル）。
 /// 欠番を自動で詰めないのは、空のカテゴリ（データの誤りの可能性）を隠し、閾値の名前が利用者の
 /// コードとずれるため。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "順序モデルのfitが呼ぶまで未使用")
-)]
 pub(crate) fn validate_consecutive_categories(
     categories: &[i64],
     dep_var_name: &str,
@@ -179,10 +171,6 @@ pub(crate) fn validate_consecutive_categories(
 }
 
 /// 順序モデルの閾値の名前。隣り合う2つのコードを`|`でつなぐ（`"1|2"`。`MASS::polr`と同じ形）。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "順序モデルのfitが呼ぶまで未使用")
-)]
 pub(crate) fn cutpoint_names(categories: &[i64]) -> Vec<String> {
     categories
         .windows(2)
@@ -192,10 +180,6 @@ pub(crate) fn cutpoint_names(categories: &[i64]) -> Vec<String> {
 
 /// `x`の列名が閾値の名前（[`cutpoint_names`]）と同じなら、`x`の並びで最初の列を
 /// `MleError::CutpointNameCollision`で返す（結果の`params`のキーが衝突するため）。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "順序モデルのfitが呼ぶまで未使用")
-)]
 pub(crate) fn validate_no_cutpoint_name_collision(
     x_names: &[String],
     cutpoint_names: &[String],
@@ -214,10 +198,6 @@ pub(crate) fn validate_no_cutpoint_name_collision(
 ///
 /// ランクチェック（中心化した`x`の列ピボットQR）の前に呼ぶ。中心化すると定数列はゼロ列になり、
 /// `DESIGN_MATRIX_SINGULAR`の報告では原因（閾値と共線）が分からないため。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "順序モデルのfitが呼ぶまで未使用")
-)]
 pub(crate) fn validate_no_constant_regressors(
     x: &Mat<f64>,
     x_names: &[String],

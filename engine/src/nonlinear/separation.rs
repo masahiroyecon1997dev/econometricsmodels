@@ -111,10 +111,6 @@ fn verify_with_solver<S: LinearProgramSolver>(
 /// カテゴリのコード（連続、昇順）。行は中心化・標準化した`x`から都度計算する。**`fit()`が最適化で
 /// 平均を引くかどうかによらず、`means`には列の平均を渡す**（LPの閾値の較正と、平均の大きい列での
 /// 条件の良さのため。`ordered.rs`のモジュールdoc。前提もそこに書いてある）。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "順序モデルのfitが呼ぶまで未使用")
-)]
 pub(crate) fn verify_no_ordered_separation(
     x: &Mat<f64>,
     means: &[f64],

@@ -3,6 +3,7 @@
 use faer::Mat;
 
 use super::error::MleError;
+use super::standardize::CenteredScale;
 use crate::shared::linear_algebra::{
     RankDeficient, col_piv_qr_in_place_lstsq, collinear_columns, column_names,
 };
@@ -85,6 +86,49 @@ pub fn ols_based_initial_params(
         }
     }
     Ok(params)
+}
+
+/// 切片の無い順序モデル（閾値が切片の役割をする）の設計行列のランクチェック。標準化した`x`に
+/// 暗黙の切片の列を加えた`[1 | x̃]`を列ピボットQRで分解し、ランク落ちなら`SingularDesignMatrix`を返す。
+///
+/// 判定は切片ありのLogit/Probitの[`ols_based_initial_params`]と同じ行列（切片ありの標準化は
+/// `[1 | x̃]`そのもの）・同じ閾値で行う。閾値は切片と同じく定数方向を吸収するので、`x`の列の
+/// 線形結合が定数になる（ダミー変数の罠`d1+d2=1`等）と識別できない。
+///
+/// **共線な列の報告**: 標準化前の`[1 | x]`で共線な列を求め、暗黙の切片を除いた`x`の列名を返す
+/// （ダミー変数の罠は`[d1, d2]`。定数列は呼び出し側が先に`RegressorConstantWithCutpoints`で弾く）。
+///
+/// **メモリ**: `[1 | x̃]`は`x`と`scale`からその場で作って分解し、すぐ手放す（最適化に使う標準化した
+/// 行列と同時に持たない）。報告用の`[1 | x]`はランク落ちのときだけ作る。
+///
+/// # Errors
+/// `[1 | x̃]`がランク落ち: `MleError::SingularDesignMatrix`（`names`は`x`の列名）
+pub(crate) fn validate_full_rank_with_cutpoints(
+    x: &Mat<f64>,
+    scale: &CenteredScale,
+    names: &[String],
+) -> Result<(), MleError> {
+    let (n, k) = (x.nrows(), x.ncols());
+    let (means, stds) = (scale.means(), scale.stds());
+    let with_intercept = Mat::from_fn(n, k + 1, |i, j| {
+        if j == 0 {
+            1.0
+        } else {
+            (*x.get(i, j - 1) - means[j - 1]) / stds[j - 1]
+        }
+    });
+    if col_piv_qr_in_place_lstsq(with_intercept, &Mat::zeros(n, 1)).is_ok() {
+        return Ok(());
+    }
+    let raw_with_intercept =
+        Mat::from_fn(n, k + 1, |i, j| if j == 0 { 1.0 } else { *x.get(i, j - 1) });
+    let columns: Vec<usize> = collinear_columns(&raw_with_intercept)
+        .into_iter()
+        .filter_map(|j| j.checked_sub(1))
+        .collect();
+    Err(MleError::SingularDesignMatrix {
+        columns: column_names(&columns, names),
+    })
 }
 
 #[cfg(test)]
@@ -276,6 +320,54 @@ mod tests {
             MleError::SingularDesignMatrix {
                 columns: vec!["const".to_string(), "c".to_string()]
             }
+        );
+    }
+
+    fn names(values: &[&str]) -> Vec<String> {
+        values.iter().map(|v| v.to_string()).collect()
+    }
+
+    /// 閾値の代わりの暗黙の切片と共線な`x`（ダミー変数の罠`d1+d2=1`）は、切片を除いた
+    /// `[d1, d2]`として報告する。フルランクなら通す。
+    #[test]
+    fn validate_full_rank_with_cutpoints_reports_the_dummy_trap_without_the_intercept() {
+        let x = Mat::from_fn(6, 3, |i, j| match j {
+            0 => [0.3, 1.2, -0.7, 2.0, 0.1, 0.9][i],
+            1 => [1.0, 0.0, 1.0, 0.0, 1.0, 0.0][i],
+            _ => [0.0, 1.0, 0.0, 1.0, 0.0, 1.0][i],
+        });
+        let scale = CenteredScale::fit(&x);
+        assert_eq!(
+            validate_full_rank_with_cutpoints(&x, &scale, &names(&["x1", "d1", "d2"])),
+            Err(MleError::SingularDesignMatrix {
+                columns: names(&["d1", "d2"])
+            })
+        );
+
+        let x = Mat::from_fn(6, 2, |i, j| match j {
+            0 => [0.3, 1.2, -0.7, 2.0, 0.1, 0.9][i],
+            _ => [1.0, 0.0, 1.0, 0.0, 0.0, 0.0][i],
+        });
+        let scale = CenteredScale::fit(&x);
+        assert_eq!(
+            validate_full_rank_with_cutpoints(&x, &scale, &names(&["x1", "d1"])),
+            Ok(())
+        );
+    }
+
+    /// 切片の無い列どうしの共線（`x2 = 2·x1`）もそのまま報告する。
+    #[test]
+    fn validate_full_rank_with_cutpoints_reports_collinear_regressors() {
+        let x = Mat::from_fn(5, 2, |i, j| {
+            let v = [1.0, 2.0, 4.0, 3.0, 7.0][i];
+            if j == 0 { v } else { 2.0 * v }
+        });
+        let scale = CenteredScale::fit(&x);
+        assert_eq!(
+            validate_full_rank_with_cutpoints(&x, &scale, &names(&["x1", "x2"])),
+            Err(MleError::SingularDesignMatrix {
+                columns: names(&["x1", "x2"])
+            })
         );
     }
 }

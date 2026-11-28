@@ -1,4 +1,4 @@
-//! nonlinear系統（Logit/Probit/Tobit）で共有する部品（エラー型・検証・オプション・適合度・限界効果・
+//! nonlinear系統（Logit/Probit/Tobit/順序モデル）で共有する部品（エラー型・検証・オプション・適合度・限界効果・
 //! 予測・ソルバー・初期値・標準化・共分散）。以下は、エラー型`MleError`の方針。
 //!
 //! OLSは1手法1エラー型（`LeastSquaresError`、旧`OlsError`）だったが、nonlinear系統は`raise_on_non_convergence`
@@ -67,7 +67,10 @@ pub use cov::{
 pub(crate) use cov::{cov_params_for_type, scores_needed};
 pub use error::MleError;
 pub use goodness_of_fit::{GoodnessOfFit, goodness_of_fit, log_likelihood_null};
+pub(crate) use goodness_of_fit::{goodness_of_fit_with_df_model, log_likelihood_null_from_counts};
 pub use initial::ols_based_initial_params;
+pub(crate) use initial::validate_full_rank_with_cutpoints;
+pub(crate) use line_search::FeasibleRegion;
 pub use marginal_effects::{
     FittedModelForMarginalEffects, MarginalEffects, MarginalEffectsAt, column_means,
     column_medians, dydx_and_jacobian, marginal_effects_from_w_s,
@@ -77,14 +80,18 @@ pub(crate) use numerics::compensated_sum;
 pub use options::{CovType, MleFitOptions, SolverType};
 pub(crate) use predict::linear_predictor;
 pub use predict::{pred_table, predict_from_link, predict_new_data};
+pub(crate) use solver::run_solver_keeping_problem_in_region;
 pub use solver::{SolverOutput, run_solver, run_solver_keeping_problem};
+pub(crate) use standardize::CenteredScale;
 pub use standardize::{
     ColumnScale, destandardize_cov_params, destandardize_params, standardize_columns,
+};
+pub(crate) use validation::{
+    cutpoint_names, validate_categorical_y, validate_cluster_cov_type,
+    validate_consecutive_categories, validate_fit_preconditions, validate_no_constant_regressors,
+    validate_no_cutpoint_name_collision, validate_outcome_not_constant,
 };
 pub use validation::{
     validate_binary_y, validate_confidence_level, validate_has_regressors, validate_mle_options,
     validate_sufficient_observations,
-};
-pub(crate) use validation::{
-    validate_cluster_cov_type, validate_fit_preconditions, validate_outcome_not_constant,
 };

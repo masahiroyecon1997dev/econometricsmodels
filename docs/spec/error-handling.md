@@ -103,8 +103,8 @@
 
 1. `confidence_level`（`(0, 1)`。NaNを含む）
 2. `max_iter` → `tol`（MLE・FEとFEIVの交互射影）。GMMは続けて`gmm_max_iter` → `gmm_tol`（`gmm_type="iterated"`）
-3. `y`の値・打ち切り境界（Logit・Probit・Tobit）
-4. 観測数・自由度、クラスター数・時点数、定数のy、特異行列
+3. `y`の値・打ち切り境界（Logit・Probit・Tobit）。順序モデルは`y`の形（整数 → カテゴリ数 → 欠番 → 閾値名と`x`の列名の衝突）
+4. 観測数・自由度、クラスター数・時点数、定数のy、特異行列（順序モデルは定数のyと特異行列の間に定数列の検査`REGRESSOR_CONSTANT_WITH_CUTPOINTS`）
 
 理由と実装上の注意:
 
@@ -126,19 +126,20 @@
 
 ## 5.4 定数の被説明変数（手法横断）
 
-`y`が全行で同じ値のときの報告を、手法ごとに次の表にそろえる。`OUTCOME_CONSTANT`は`y`の値だけで決まるので`ValidationError`（3.1章）。判定は`shared::validation::has_no_variation`の1か所（丸め誤差の範囲で定数とみなす相対閾値。OLS・WLS・IV・FE・RE・Logit・Probit・Tobitで共通）。
+`y`が全行で同じ値のときの報告を、手法ごとに次の表にそろえる。`OUTCOME_CONSTANT`は`y`の値だけで決まるので`ValidationError`（3.1章）。判定は`shared::validation::has_no_variation`の1か所（丸め誤差の範囲で定数とみなす相対閾値。OLS・WLS・IV・FE・RE・Logit・Probit・Tobitで共通）。**例外は順序モデル**で、整数コードの検査で得たカテゴリの数が1かどうかで判定する（相対閾値は、コードの絶対値が大きいとき（例: `n=10^6`で`{1e10, 1e10+1, 1e10+2}`）3カテゴリ以上の`y`も定数とみなしてしまうため）。文面の「a model with an intercept or cutpoints」は、切片の代わりに閾値が定数を吸収する順序モデルを含む。
 
 | 手法 | 切片あり | 切片なし |
 |---|---|---|
 | OLS・WLS・IV（2SLS・GMM） | `OUTCOME_CONSTANT` | 通常どおり推定する |
 | Logit・Probit | `OUTCOME_CONSTANT`（`y`は全行0または全行1） | 通常どおり推定する |
 | Tobit | `OUTCOME_CONSTANT`（非打ち切りの値が全行で同じ） | 通常どおり推定する |
+| 順序モデル（OrderedLogit・OrderedProbit） | `OUTCOME_CONSTANT`（閾値が切片の役割をするので常に「切片あり」の扱い。`y`のコードが1種類） | — |
 | FE・FEIV・RE | `OUTCOME_CONSTANT`（生の値が全行で同じ）。固定効果を除いて分散が残らないものは`OUTCOME_CONSTANT_WITHIN_ENTITY` | 同左（`include_intercept`の区別が無い） |
 
 理由と実装上の注意:
 
 - **切片なしを対象外にする理由**: 切片なしでは定数の`y`にも説明する対象がある。線形モデルでは非中心化の総平方和が正で、Logit・Probit・Tobitでも`x`の符号が混ざっていれば最尤推定量は有限に定まる（Logit・Probitで`x`が全て同じ符号なら、通常どおり完全分離として`SEPARATION_DETECTED`になる）。切片ありで弾く理由は、切片だけで`y`を説明できてしまい、Logit・Probitでは`SEPARATION_DETECTED`（原因が`y`と分からない）、Tobitでは`σ→0`の退化による`NOT_CONVERGED`になるため。
-- **検査の順序は「`y`が許される形か → `y`が定数か」**: Logit・Probitは二値性（`OUTCOME_NOT_BINARY`）の後、Tobitは打ち切り境界と非打ち切り観測の有無（`NO_UNCENSORED_OBSERVATIONS`）の後に`OUTCOME_CONSTANT`を調べる。全行が同じ境界値に一致するTobitの`y`は、定数でもより具体的な`NO_UNCENSORED_OBSERVATIONS`を返す。位置は、どの手法でも設定値・観測数・クラスター数の検査の後（5.2章の項目4）で、特異行列・最適化より前。
+- **検査の順序は「`y`が許される形か → `y`が定数か」**: Logit・Probitは二値性（`OUTCOME_NOT_BINARY`）の後、順序モデルは整数性（`OUTCOME_NOT_INTEGER`）の後（カテゴリ数・欠番の検査は値が1種類のときは対象外）、Tobitは打ち切り境界と非打ち切り観測の有無（`NO_UNCENSORED_OBSERVATIONS`）の後に`OUTCOME_CONSTANT`を調べる。全行が同じ境界値に一致するTobitの`y`は、定数でもより具体的な`NO_UNCENSORED_OBSERVATIONS`を返す。位置は、どの手法でも設定値・観測数・クラスター数の検査の後（5.2章の項目4）で、特異行列・最適化より前。
 - **対象にしないもの**: Tobitで非打ち切りの値が全て同じでも打ち切られた行がある`y`（定数ではなく、モデルが必ずしも未定義ではない）。扱いは別に決める。`tests/cross_method/test_perfect_fit.py`が「`OUTCOME_CONSTANT`にならない」ことだけを固定する。
 - 共通の関数は`nonlinear::common::validate_outcome_not_constant`（Logit・Probitは`validate_fit_preconditions`の末尾、Tobitは`fit`が個別に呼ぶ）。テストは`tests/cross_method/test_perfect_fit.py`（切片あり・なし、`solver`、`cov_type`、境界との順序）とengineの各`fit/tests/validation.rs`。
 

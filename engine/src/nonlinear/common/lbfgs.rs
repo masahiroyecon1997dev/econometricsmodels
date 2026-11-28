@@ -10,8 +10,8 @@ use std::collections::VecDeque;
 
 use super::error::MleError;
 use super::line_search::{
-    LINE_SEARCH_MAX_ITERS, NEAR_TARGET_LINE_SEARCH_MAX_ITERS, is_near_convergence_target,
-    line_search_converged, line_search_step_satisfies_wolfe,
+    FeasibleRegion, LINE_SEARCH_MAX_ITERS, NEAR_TARGET_LINE_SEARCH_MAX_ITERS, bounded_line_search,
+    is_near_convergence_target, line_search_converged, line_search_step_satisfies_wolfe,
 };
 use super::numerics::{dot, inverse_if_positive_definite, l2_norm};
 
@@ -67,6 +67,9 @@ pub(super) struct FaerLbfgs {
     pub(super) tol: f64,
     /// `FaerBfgs::stalled_at_optimum`と同じ役割・同じ判定。
     pub(super) stalled_at_optimum: bool,
+    /// パラメータの実行可能領域。反復ごとにline searchのステップ幅の上限を決める
+    /// （[`FeasibleRegion`]・[`bounded_line_search`]参照）。
+    pub(super) region: FeasibleRegion,
     /// 直近`s`（パラメータ差分`θ_{k+1}-θ_k`）の履歴。古い順（先頭が最古）、
     /// [`LBFGS_HISTORY_SIZE`]件を超えたら最古のペアから破棄する（limited-memoryの
     /// 由来）。`y_history`と常に同じ長さ・同じ順序で対応する。
@@ -159,7 +162,11 @@ where
             &prev_grad,
             self.h0.as_deref(),
         );
-        self.linesearch.search_direction(direction);
+        // 試行点を実行可能領域の中に保つステップ幅の上限を、反復ごとに複製へ設定する
+        // （`self.linesearch`は初期ステップ幅の制御のために反復間で使い回すので変えない）。
+        let mut linesearch =
+            bounded_line_search(&self.linesearch, self.region, &param, &direction)?;
+        linesearch.search_direction(direction);
 
         // `take_problem()`が`None`になるのは既に一度取り出した後に再度取り出した場合
         // のみだが、`next_iter`はこの箇所でしか呼ばない（`FaerBfgs::next_iter`と同じ
@@ -174,7 +181,7 @@ where
         } else {
             LINE_SEARCH_MAX_ITERS
         };
-        let result = Executor::new(inner_problem, self.linesearch.clone())
+        let result = Executor::new(inner_problem, linesearch)
             .configure(|config| {
                 config
                     .param(param.clone())

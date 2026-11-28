@@ -103,6 +103,105 @@ pub(super) fn wolfe_line_search() -> Result<MoreThuenteLineSearch<Vec<f64>, Vec<
         .map_err(convert_optimizer_error)
 }
 
+/// 最適化するパラメータの実行可能領域。`FaerBfgs`/`FaerLbfgs`のline searchが試行点を領域の中に
+/// 保つためのステップ幅の上限（[`FeasibleRegion::max_step`]）を決める。
+///
+/// **なぜ試行点で`cost=+∞`を返して棄却しないか**: argmin（0.11.0）の`MoreThuenteLineSearch`は、
+/// 試行点でコストの直後に勾配も評価し（順序モデルの勾配は領域の外で`Err`）、コストが`+∞`なら補間
+/// （3次・2次）で非有限の値が出て`Err`（`ConditionViolated`）を返す。どちらも後退せず`fit()`の失敗に
+/// なるので、試行点を最初から領域の中に限る。`newton`（`FaerNewton`）は上限を使わず、LMラダーが`+∞`の
+/// 候補を棄却し、コスト比較を省く経路では領域の外の候補を採らない（[`FeasibleRegion::contains`]）。
+///
+/// 境界のごく近く（上限が`√ε`以下）では下限を上限の半分にするので、ステップ幅は`[½上限, 上限]`に
+/// 限られる。MoreThuenteは下限で十分減少を満たさなくても異常終了（`info=4`）として返すが、
+/// `FaerBfgs`/`FaerLbfgs`はstrong Wolfe条件を再判定し、argminの最良点はコストが下がったときだけ
+/// 更新されるので、上り方向の点を収束点として返すことはない（既定の下限`√ε`でも同じ性質）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FeasibleRegion {
+    /// 制約なし（Logit・Probit・Tobit）。
+    Unbounded,
+    /// 位置`start`以降のパラメータが狭義単調増加（順序モデルの閾値`τ₁<…<τ_{K-1}`）。
+    IncreasingFrom(usize),
+}
+
+/// [`FeasibleRegion::max_step`]が返す、境界までのステップ幅に掛ける割合。試行点を境界そのもの
+/// （隣り合う閾値が一致し、中間のカテゴリの確率が0になる点）に置かず、内側に余裕を残す。
+const FEASIBLE_STEP_FRACTION: f64 = 0.9;
+
+impl FeasibleRegion {
+    /// `param`が領域の中にあるか（`IncreasingFrom`は隣り合う差が全て正。`NaN`を含めば偽）。
+    pub(super) fn contains(self, param: &[f64]) -> bool {
+        match self {
+            Self::Unbounded => true,
+            Self::IncreasingFrom(start) => param
+                .get(start..)
+                .unwrap_or_default()
+                .windows(2)
+                .all(|t| t[1] - t[0] > 0.0),
+        }
+    }
+
+    /// `param`（領域の中の点）から方向`direction`に進むときのステップ幅`α`の上限
+    /// （`param + α·direction`が領域の中にある`α`の上限に[`FEASIBLE_STEP_FRACTION`]を掛けた値）。
+    /// 制約が効かない方向では`f64::INFINITY`、`param`が領域の外なら`0`。
+    ///
+    /// 隣り合う閾値の差`τ_{j+1}-τ_j > 0`は、方向の差`d_{j+1}-d_j`が負のときだけ縮み、
+    /// `α = (τ_{j+1}-τ_j)/(d_j-d_{j+1})`で0になる。その最小値が境界までの距離（`O(K)`）。
+    pub(super) fn max_step(self, param: &[f64], direction: &[f64]) -> f64 {
+        match self {
+            Self::Unbounded => f64::INFINITY,
+            Self::IncreasingFrom(start) => {
+                let tail = param.get(start..).unwrap_or_default();
+                let tail_direction = direction.get(start..).unwrap_or_default();
+                // 現在点が領域の外（差が0以下・`NaN`）なら0を返す（`f64::min`は`NaN`を無視するので、
+                // 下の最小値だけでは外の点を見逃す）。
+                if !self.contains(param) {
+                    return 0.0;
+                }
+                let to_boundary = tail
+                    .windows(2)
+                    .zip(tail_direction.windows(2))
+                    .filter_map(|(t, d)| {
+                        let closing = d[0] - d[1];
+                        (closing > 0.0).then(|| (t[1] - t[0]) / closing)
+                    })
+                    .fold(f64::INFINITY, f64::min);
+                FEASIBLE_STEP_FRACTION * to_boundary
+            }
+        }
+    }
+}
+
+/// `linesearch`の複製に、`param`から`direction`へ進むステップ幅の上限（[`FeasibleRegion::max_step`]）を
+/// 設定して返す。上限が無限なら設定を変えない（`Unbounded`のLogit・Probit・Tobitは従来と同一）。
+///
+/// 下限はargminの既定`√ε`のままにし、上限がそれ以下のとき（境界のごく近く）だけ上限の半分にする
+/// （`with_bounds`は`下限 < 上限`を要求する）。
+///
+/// # Errors
+/// 上限が正の有限値でない（`param`が領域の外か境界上）: `CommonError::Internal`
+pub(super) fn bounded_line_search(
+    linesearch: &MoreThuenteLineSearch<Vec<f64>, Vec<f64>, f64>,
+    region: FeasibleRegion,
+    param: &[f64],
+    direction: &[f64],
+) -> Result<MoreThuenteLineSearch<Vec<f64>, Vec<f64>, f64>, OptimizerError> {
+    let step_max = region.max_step(param, direction);
+    if step_max == f64::INFINITY {
+        return Ok(linesearch.clone());
+    }
+    // 上限が0以下・`NaN`なのは、現在点が領域の外（呼び出し側の誤り）か、境界までの距離が丸めで0に
+    // なったとき。`NaN`は`with_bounds`の`下限 < 上限`の検査をすり抜けるので、ここで弾く。
+    if !(step_max > 0.0 && step_max.is_finite()) {
+        return Err(MleError::from(CommonError::internal(format!(
+            "the line search step bound is not positive (bound {step_max}): the current point is on or outside the boundary of the feasible region"
+        )))
+        .into());
+    }
+    let step_min = f64::EPSILON.sqrt().min(0.5 * step_max);
+    linesearch.clone().with_bounds(step_min, step_max)
+}
+
 /// line searchが受理したステップ`step`（`s=θ_{k+1}-θ_k`）が、strong Wolfe条件
 /// （十分減少条件`f₁ ≤ f₀ + c1·g₀ᵀs`と曲率条件`|g₁ᵀs| ≤ c2·|g₀ᵀs|`）を満たすかを判定する。
 ///
@@ -301,6 +400,7 @@ mod tests {
             linesearch: linesearch(),
             tol: 1e-2,
             stalled_at_optimum: false,
+            region: FeasibleRegion::Unbounded,
             h0_from_hessian: false,
         };
         let result = Executor::new(NoisyCostFloorProblem::new(), bfgs)
@@ -313,6 +413,7 @@ mod tests {
             linesearch: linesearch(),
             tol: 1e-2,
             stalled_at_optimum: false,
+            region: FeasibleRegion::Unbounded,
             s_history: VecDeque::with_capacity(LBFGS_HISTORY_SIZE),
             y_history: VecDeque::with_capacity(LBFGS_HISTORY_SIZE),
             h0: None,
@@ -343,5 +444,42 @@ mod tests {
             &[0.8 * bound, 0.8 * bound],
             tol
         ));
+    }
+
+    /// 閾値の差を縮める方向だけが上限を決め、その最小の距離に割合`0.9`を掛ける。制約が効かない方向・
+    /// `Unbounded`は`∞`。
+    #[test]
+    fn feasible_region_max_step_is_the_fraction_of_the_distance_to_the_nearest_crossing() {
+        let param = [5.0, -1.0, 0.0, 2.0];
+        // 閾値の差は1と2。方向の差は1番目が1.0（`α=1`で一致）、2番目が-1.0（広がる）。
+        let direction = [100.0, 0.5, -0.5, -1.5];
+        let region = FeasibleRegion::IncreasingFrom(1);
+        assert!((region.max_step(&param, &direction) - 0.9).abs() < 1e-15);
+        assert_eq!(
+            region.max_step(&param, &[0.0, -1.0, 0.0, 1.0]),
+            f64::INFINITY
+        );
+        assert_eq!(
+            FeasibleRegion::Unbounded.max_step(&param, &direction),
+            f64::INFINITY
+        );
+        // 閾値が1個以下なら制約は無い。
+        assert_eq!(
+            FeasibleRegion::IncreasingFrom(3).max_step(&param, &direction),
+            f64::INFINITY
+        );
+    }
+
+    /// 上限が有限ならline searchの試行点をその中に限り、領域の外の点（上限が0以下・`NaN`）は`Err`。
+    #[test]
+    fn bounded_line_search_rejects_points_outside_the_region() {
+        let linesearch = wolfe_line_search().unwrap();
+        let region = FeasibleRegion::IncreasingFrom(0);
+        assert!(bounded_line_search(&linesearch, region, &[0.0, 1.0], &[1.0, -1.0]).is_ok());
+        assert!(bounded_line_search(&linesearch, region, &[0.0, 1.0], &[0.0, 1.0]).is_ok());
+        assert!(bounded_line_search(&linesearch, region, &[1.0, 0.0], &[1.0, -1.0]).is_err());
+        assert!(bounded_line_search(&linesearch, region, &[f64::NAN, 0.0], &[1.0, -1.0]).is_err());
+        // 境界のごく近く（上限が`√ε`以下）でも下限を上限の半分にして構築できる。
+        assert!(bounded_line_search(&linesearch, region, &[0.0, 1e-12], &[1.0, -1.0]).is_ok());
     }
 }

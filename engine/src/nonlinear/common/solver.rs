@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use super::bfgs::FaerBfgs;
 use super::error::MleError;
 use super::lbfgs::{FaerLbfgs, LBFGS_HISTORY_SIZE};
-use super::line_search::{convert_optimizer_error, wolfe_line_search};
+use super::line_search::{FeasibleRegion, convert_optimizer_error, wolfe_line_search};
 use super::newton::FaerNewton;
 use super::options::SolverType;
 use crate::shared::error::CommonError;
@@ -234,6 +234,40 @@ where
         + Gradient<Param = Vec<f64>, Gradient = Vec<f64>>
         + Hessian<Param = Vec<f64>, Hessian = Vec<Vec<f64>>>,
 {
+    run_solver_keeping_problem_in_region(
+        problem,
+        FeasibleRegion::Unbounded,
+        solver,
+        initial_params,
+        max_iter,
+        tol,
+        n_obs,
+        raise_on_non_convergence,
+    )
+}
+
+/// [`run_solver_keeping_problem`]の、パラメータに実行可能領域（[`FeasibleRegion`]）がある版。
+/// `initial_params`は領域の中の点を渡す。
+///
+/// `bfgs`/`lbfgs`はline searchの試行点を領域の中に限る（ステップ幅の上限。[`FeasibleRegion`]の
+/// docコメント参照）。`newton`は上限を使わず、`problem`の`cost`が領域の外で`+∞`を返すことで
+/// LMラダーが候補を棄却する（`problem`はそのように実装すること）。契約・エラーは`run_solver`と同じ。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_solver_keeping_problem_in_region<O>(
+    problem: O,
+    region: FeasibleRegion,
+    solver: SolverType,
+    initial_params: Vec<f64>,
+    max_iter: u64,
+    tol: f64,
+    n_obs: usize,
+    raise_on_non_convergence: bool,
+) -> Result<(SolverOutput, O), MleError>
+where
+    O: CostFunction<Param = Vec<f64>, Output = f64>
+        + Gradient<Param = Vec<f64>, Gradient = Vec<f64>>
+        + Hessian<Param = Vec<f64>, Hessian = Vec<Vec<f64>>>,
+{
     // line search（bfgs/lbfgs）の内側ループが収束判定を満たさないまま暴走するのを防ぐ
     // 安全網（`BudgetedProblem`のdocコメント参照）。`newton`はこの経路を
     // 通らず自前のLMラダーで既に有限回に抑えられているが、将来のsolver追加も含めた
@@ -252,6 +286,7 @@ where
             let optimizer = FaerNewton {
                 tol,
                 stalled_at_optimum: false,
+                region,
             };
             let result = Executor::new(problem, optimizer)
                 .configure(|state| state.param(initial_params).max_iters(max_iter))
@@ -267,6 +302,7 @@ where
                 linesearch: wolfe_line_search()?,
                 tol: tol * n_obs as f64,
                 stalled_at_optimum: false,
+                region,
                 h0_from_hessian: false,
             };
             let result = Executor::new(problem, optimizer)
@@ -283,6 +319,7 @@ where
                 linesearch: wolfe_line_search()?,
                 tol: tol * n_obs as f64,
                 stalled_at_optimum: false,
+                region,
                 s_history: VecDeque::with_capacity(LBFGS_HISTORY_SIZE),
                 y_history: VecDeque::with_capacity(LBFGS_HISTORY_SIZE),
                 h0: None,

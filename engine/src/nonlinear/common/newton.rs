@@ -11,6 +11,7 @@ use faer::Mat;
 use faer::prelude::SolveLstsq;
 
 use super::error::MleError;
+use super::line_search::FeasibleRegion;
 use super::numerics::{cost_hessian_is_positive_definite, l2_norm};
 use crate::shared::linear_algebra::checked_col_piv_qr;
 
@@ -46,6 +47,10 @@ pub(super) struct FaerNewton {
     /// `FaerNewton`は`run_solver`内で`solver`ごとに毎回新規構築されるため、`run_solver`
     /// 呼び出しをまたぐフラグの持ち越しは無い。
     pub(super) stalled_at_optimum: bool,
+    /// パラメータの実行可能領域。LMラダーは領域の外の候補を`cost=+∞`で棄却するが、コスト比較を
+    /// 省く2つの経路（`BelowCostResolution`・`NoProgress`）は候補のコストを見ないので、ここで
+    /// 領域の中かを確かめる（[`regularized_newton_step`]参照）。
+    pub(super) region: FeasibleRegion,
 }
 
 type NewtonState = IterState<Vec<f64>, Vec<f64>, (), Vec<Vec<f64>>, (), f64>;
@@ -179,7 +184,7 @@ where
         // 収束判定（terminate）が「更新後のparamに対応する勾配」を見られるよう、
         // 更新前のgradを使い回さずnew_paramで改めて評価する。
         let (new_param, new_grad) =
-            match regularized_newton_step(problem, &param, &grad, &hessian, cost)? {
+            match regularized_newton_step(problem, &param, &grad, &hessian, cost, self.region)? {
                 RegularizedStep::Accepted(next) => {
                     let next_grad = problem.gradient(&next)?;
                     (next, next_grad)
@@ -326,12 +331,19 @@ enum RegularizedStep {
     BelowCostResolution(Vec<f64>),
 }
 
+///
+/// **実行可能領域**（`region`）: コスト比較を省く2つの経路は、raw Newtonステップの候補が領域の外なら
+/// 採らない。`BelowCostResolution`の近道は使わずLMラダーに回し（ラダーは領域の外の候補を
+/// `cost=+∞`で棄却する）、ラダーが全段失敗したときは候補の代わりに現在点を`NoProgress`で返す
+/// （`next_iter`は勾配の停滞判定で収束とみなすか、動かずに反復を続けて最後は`NonConvergence`になる）。
+/// 呼び出し元が領域の外の点で勾配を評価しないため（順序モデルの勾配は領域の外で`Err`）。
 fn regularized_newton_step<O>(
     problem: &mut Problem<O>,
     param: &[f64],
     grad: &[f64],
     hessian: &[Vec<f64>],
     cost: f64,
+    region: FeasibleRegion,
 ) -> Result<RegularizedStep, OptimizerError>
 where
     O: CostFunction<Param = Vec<f64>, Output = f64>,
@@ -356,7 +368,10 @@ where
         && predicted_decrease_is_below_cost_resolution(grad, step, cost)
         && cost_hessian_is_positive_definite(hessian)
     {
-        return Ok(RegularizedStep::BelowCostResolution(apply_step(step)));
+        let candidate = apply_step(step);
+        if region.contains(&candidate) {
+            return Ok(RegularizedStep::BelowCostResolution(candidate));
+        }
     }
 
     let raw_newton_candidate = raw_newton_step.map(|step| apply_step(&step));
@@ -397,7 +412,10 @@ where
     // `λ=0`でも特異だった場合は従来どおり`SingularHessian`
     // （完全な多重共線性等、`SingularHessianProblem`）。
     match raw_newton_candidate {
-        Some(candidate) => Ok(RegularizedStep::NoProgress(candidate)),
+        Some(candidate) if region.contains(&candidate) => {
+            Ok(RegularizedStep::NoProgress(candidate))
+        }
+        Some(_) => Ok(RegularizedStep::NoProgress(param.to_vec())),
         None => Err(MleError::SingularHessian.into()),
     }
 }

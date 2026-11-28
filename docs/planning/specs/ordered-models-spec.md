@@ -49,23 +49,23 @@
 | # | 論点 | 選択肢 | 推奨案 | 状態 |
 |---|---|---|---|---|
 | C1 | 最適化のパラメータ化 | (a) 直接`τ`で最適化し、単調性は実行可能領域の外を`cost=+∞`で棄却／(b) 無制約化: `τ_1`と`log(τ_j-τ_{j-1})`（statsmodelsと同じ）／(c) 初期値を直接`τ`にしてLM付きNewtonで進める | **最重要の論点**。(b)は`bfgs`/`lbfgs`のline searchが素直だが、尤度が非凹になり、Tobitで踏んだ「鞍点での停滞収束」の罠が出る。(a)は大域凹性が使えるがline searchが棄却に弱い。**実験済み（4章）。推奨は(a)直接`τ`で最適化**: Newtonは棄却ではなく「境界までの割合」で`τ`の順序を保つ。`log`増分は非凹になり悪い初期値で失敗が増える（`log`増分は尤度の曲率が壊れ、Hessianが不定になる） | **確定**: 直接`τ`で最適化。準ニュートン法（`bfgs`/`lbfgs`）は`stpmax`で順序を保つ（必須）。Newtonの境界までの割合は任意（悪い初期値で評価回数を減らす最適化）。詳細は4章 |
-| C2 | 標準化 | 切片が無いので、平均を引く標準化は`β̃=s⊙β`・`τ̃=τ+x̄'β`と閾値の平行移動で**厳密に表せる**。引くか、スケールだけにするか | 平均も引く（切片ありのLogit/Probitと同じ理由で条件数が下がる）。逆変換と共分散のヤコビアンを`common/standardize.rs`に足す | 未決 |
-| C3 | 初期値 | `β=0`、`τ_j=F⁻¹(累積比率)`（周辺分布からの閉形式。nullモデルの厳密解） | 左のとおり。`ols_based_initial_params`のランクチェック（切片前提）は流用できないので、ランク落ちの検出を別途どこで行うか（中心化した`x_std`の列ピボットQR）を決める | 未決 |
+| C2 | 標準化 | 切片が無いので、平均を引く標準化は`β̃=s⊙β`・`τ̃=τ+x̄'β`と閾値の平行移動で**厳密に表せる**。引くか、スケールだけにするか | 平均も引く（切片ありのLogit/Probitと同じ理由で条件数が下がる）。逆変換と共分散のヤコビアンを`common/standardize.rs`に足す | **確定（2026-11-28）**: 平均も引く。`β̃=s⊙β`・`τ̃_j=τ_j-x̄'β`で、共分散はヤコビアン`J`で`JΣJᵀ`。順序モデル用のスケールを`common/standardize.rs`に足す（Probitと共有） |
+| C3 | 初期値 | `β=0`、`τ_j=F⁻¹(累積比率)`（周辺分布からの閉形式。nullモデルの厳密解） | 左のとおり。`ols_based_initial_params`のランクチェック（切片前提）は流用できないので、ランク落ちの検出を別途どこで行うか（中心化した`x_std`の列ピボットQR）を決める | **確定（2026-11-28）**: `β=0`・`τ_j=F⁻¹(累積比率)`。ランクチェックは標準化した`[1\|x̃]`の列ピボットQR、報告は元の`x`で共線な列から暗黙の切片を除いたもの（11.3）。OLSベースのwarm startは使わない |
 | C4 | 確率の数値安定化 | `P_j=F(a)-F(b)`は裾でほぼ等しい2項の引き算になり桁落ちし、深い裾では`P_j`がアンダーフローする。(A)対数空間＋対称性による反転／(B)反転のみで倍精度領域の差を取り、アンダーフローは`cost=+∞`で棄却／(C)Probitの`U_CLAMP`型クランプ | **推奨は(A)**。(C)は`a`・`b`が同じ裾で両方クランプされると`F(a)-F(b)=0`になるので使えない。式・実測・Rustに足す部品は5章 | **確定**: (A)。`shared::normal`への`ln_normal_cdf`の追加も含む |
 | C5 | 完全分離・準完全分離（MLEが存在しない場合） | (a) v1は非収束（`NOT_CONVERGED`）や巨大な閾値に任せる／(b) 既存のLP（`separation/lp.rs`）を拡張: 全`i`に`c_{y_i-1} ≤ d'x_i ≤ c_{y_i}`（`d≠0`）を満たす`(d,c)`が存在するかを判定 | 標準化ノルムの閾値方式は廃止済み（偽陽性・偽陰性がある）なので(a)で黙って誤った結果を返さないことが条件。**実験済み（6章）。推奨は(b)をv1に含める**: 分離の条件は`η_{y_i-1} ≤ x_i'δ ≤ η_{y_i}`を満たす`(δ,η)≠0`の存在で、既存のLPと同じ錐の形。(a)だと分離データで収束フラグが立ったまま返る（小標本の600件×2リンクで分離203件が全件「収束」） | **確定**: (b)をv1に含める（6章） |
-| C6 | ソルバー | `newton`/`bfgs`/`lbfgs`の3種（既存の`run_solver`を共有）。`tol`の既定値（`newton`: `1e-6`、`bfgs`/`lbfgs`: `1e-8`）も共通 | 既存と同じ。C1の結果次第で`newton`の扱いを再検討 | 未決 |
-| C7 | 直交座標（Tobitの`DesignCoordinates`）の採用 | Tobitは相関の高い傾きでのHessianの桁落ちを避けるために直交座標で最適化。順序モデルでも必要か | 標準化＋ウォームスタートで足りるかを実験で確認してから判断（最初は採用しない） | 未決 |
+| C6 | ソルバー | `newton`/`bfgs`/`lbfgs`の3種（既存の`run_solver`を共有）。`tol`の既定値（`newton`: `1e-6`、`bfgs`/`lbfgs`: `1e-8`）も共通 | 既存と同じ。C1の結果次第で`newton`の扱いを再検討 | **確定（2026-11-28）**: 既存の3種・同じ`tol`既定値。`bfgs`/`lbfgs`の`stpmax`は、実行可能領域`FeasibleRegion`を値で`run_solver_keeping_problem_in_region`に渡して設定する（当初のトレイト案から変更。12.2.2）。Newtonの境界までの割合はv1では入れない（LM梯子が`+∞`のコストを棄却し、コスト比較を省く経路は領域の外の候補を採らない） |
+| C7 | 直交座標（Tobitの`DesignCoordinates`）の採用 | Tobitは相関の高い傾きでのHessianの桁落ちを避けるために直交座標で最適化。順序モデルでも必要か | 標準化＋ウォームスタートで足りるかを実験で確認してから判断（最初は採用しない） | **確定（2026-11-28）**: 採用しない |
 | C8 | `fit()`冒頭の共通処理 | `ensure_serial()`、`py.detach`、`guard`、`BudgetedProblem`（評価回数の枠）、`OutcomeConstant`相当 | 既存手法と同じ。`test_gil_release.py`の`FITS`・`CASES`・`ROWS`に足す | 確定 |
 
 ### D. 標準誤差・検定・適合度
 
 | # | 論点 | 選択肢 | 推奨案 | 状態 |
 |---|---|---|---|---|
-| D1 | `cov_type` | `classical`（観測情報）・`opg`・`hc0`・`hc1`・`cluster`（Logit/Probitと同じ集合） | 同じ。スコアは最適化のパラメータ化に依らず、サンドイッチは再パラメータ化で不変（デルタ法で戻す）。`hc1`の補正`n/(n-k)`の`k`は総パラメータ数（`k_x+K-1`） | 未決 |
-| D2 | クラスター数の条件 | Logit/Probitは`G <= q`（`q`は傾きの数）でエラー。順序モデルの`q`は`k_x`（閾値は傾きではないが、`β`ブロックの`q×q`部分行列が退化する条件は同じ） | `q=k_x`で`validate_cluster_count_covers_slopes`を再利用 | 未決 |
+| D1 | `cov_type` | `classical`（観測情報）・`opg`・`hc0`・`hc1`・`cluster`（Logit/Probitと同じ集合） | 同じ。スコアは最適化のパラメータ化に依らず、サンドイッチは再パラメータ化で不変（デルタ法で戻す）。`hc1`の補正`n/(n-k)`の`k`は総パラメータ数（`k_x+K-1`） | **確定（2026-11-28）**: 推奨どおり（`hc1`・`cluster`の補正の`k`は`k_x+K-1`） |
+| D2 | クラスター数の条件 | Logit/Probitは`G <= q`（`q`は傾きの数）でエラー。順序モデルの`q`は`k_x`（閾値は傾きではないが、`β`ブロックの`q×q`部分行列が退化する条件は同じ） | `q=k_x`で`validate_cluster_count_covers_slopes`を再利用 | **確定（2026-11-28）**: `q=k_x` |
 | D3 | 閾値の標準誤差 | 元の`τ`の尺度でデルタ法（C1(b)を採る場合）。`z`検定・信頼区間はパラメータ全体に共通（標準正規分布） | `params`の`τ_j`に対する`std_errors`・`test_stats`・`p_values`・`conf_int`を`β`と同じ表に載せる | 未決 |
-| D4 | 全体検定 | LR検定（`lr_statistic`・`lr_p_value`、`df=k_x`）。帰無モデルは閾値のみで**入れ子**（Logit/Probitの切片なしと違い常に成り立つ）。`log_likelihood_null`は閉形式`Σ n_j log(n_j/n)` | 提供する。`pseudo_r_squared`（McFadden）・`aic`・`bic`も既存の`goodness_of_fit`を共有（`k`は総パラメータ数） | 未決 |
-| D5 | `df_model`・`df_resid` | `df_model=k_x`、`df_resid=n-(k_x+K-1)` | 左のとおり | 未決 |
+| D4 | 全体検定 | LR検定（`lr_statistic`・`lr_p_value`、`df=k_x`）。帰無モデルは閾値のみで**入れ子**（Logit/Probitの切片なしと違い常に成り立つ）。`log_likelihood_null`は閉形式`Σ n_j log(n_j/n)` | 提供する。`pseudo_r_squared`（McFadden）・`aic`・`bic`も既存の`goodness_of_fit`を共有（`k`は総パラメータ数） | **確定（2026-11-28）**: 推奨どおり（LRの`df=k_x`、`aic`・`bic`は総パラメータ数）。`goodness_of_fit`に`df_model`を明示して渡せる形を足す |
+| D5 | `df_model`・`df_resid` | `df_model=k_x`、`df_resid=n-(k_x+K-1)` | 左のとおり | **確定（2026-11-28）** |
 | D6 | 平行線（比例オッズ）仮定の検定（Brant検定等） | v1スコープ外（Issueで確定）。将来はオプトインの事後診断メソッド | 対象外。独立メソッドとして公開する方針（CLAUDE.md 2章）を`docs`の「Not implemented」に明記 | 確定 |
 
 ### E. 結果・API
@@ -466,6 +466,31 @@
 - `OUTCOME_*`等の新しい`code`を`UNREACHABLE_CODES`から`MIGRATED_CODES`へ移す（バインディングの後）。
 - 既存の`OUTCOME_CONSTANT`の文面「so a model with an intercept has nothing to explain」は、切片の無い順序モデルにそのまま当てはまらない。
   配線時に「an intercept or cutpoints」のように一般化する（`params`は変えないので非破壊。`error-handling.md`5.4章の表も更新）。
+
+### 12.2.2 OrderedLogit engine（手順2）の実装結果と、バインディングへの引き継ぎ
+
+**実装済み（2026-11-28）**: `engine/src/nonlinear/ordered_logit.rs`＋`ordered_logit/`（`input`・`model`・`problem`・`fitted`・`fit`）。
+statsmodels（`newton`）と`baseline`相当の合成データ（n=800・k=3・K=4）で、対数尤度が`1e-12`、点推定が約`5e-9`、
+SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し、engineの`reference.rs`に固定した。
+
+- **共通部品の変更**: `FeasibleRegion`（`common/line_search.rs`）と`run_solver_keeping_problem_in_region`（`common/solver.rs`）。
+  1章C6の「問題にトレイトを足す」案は、空実装を約17の問題型（テスト用を含む）に足すことになるので、領域を値で渡す形にした
+  （既存の`run_solver`・`run_solver_keeping_problem`は`Unbounded`で委譲し、Logit/Probit/Tobitは不変）。`bfgs`/`lbfgs`は反復ごとに
+  line searchの複製へ`with_bounds(min(√ε, ½上限), 0.9·境界までの距離)`を設定する。ほかに`CenteredScale`（`common/standardize.rs`）、
+  `validate_full_rank_with_cutpoints`（`common/initial.rs`）、`goodness_of_fit_with_df_model`・`log_likelihood_null_from_counts`
+  （`common/goodness_of_fit.rs`）。`OUTCOME_CONSTANT`の文面は「an intercept or cutpoints」に一般化済み（`error-handling.md`5.2・5.4章も更新）。
+- **engineの公開面（バインディングが使うもの）**: `OrderedLogitInput::from_columns(y, x_columns, x_names, dep_var_name)`（切片なし）、
+  `OrderedLogitEstimator::fit(input, MleFitOptions)`、getterは`categories()`・`param_names()`（`x`の列名＋閾値名）・`cutpoint_names()`・
+  `cutpoints()`・`params()`・`cov_params()`・`std_errors()`等・`lr_df()`（`Option`、Logitと同じ型）・`predict()`/`predict_new_data()`
+  （`Vec<Vec<f64>>`。`K`本の列で`categories`の順。Pythonの`dict`のキーは`str(code)`）・`pred_table()`（`K×K`の`Mat`、行が実際）・
+  `into_fitted()`。pickleの復元は`OrderedLogitFitted::from_parts(input, categories, params, cov_params)`（カテゴリの連続性・形・
+  閾値の単調性・`y`がカテゴリのコードかを検査）。**未決（手順3で確認）**: `categories`をpickleの状態に持たせるか、
+  `source_data`の`y`から作り直すか。
+- **既知の挙動**: 準完全分離のデータを`raise_on_non_convergence=false`で推定すると、停止点のHessianがほぼ特異で`SINGULAR_HESSIAN`になりうる
+  （Logit/Probitと同じ契約。engineのテストは`Ok(converged=false)`か`SingularHessian`を許す）。
+- **手順3で行うこと（未着手）**: 新しい`code`を`UNREACHABLE_CODES`から`MIGRATED_CODES`へ移す。`docs/guide/validation.md`の
+  `OUTCOME_CONSTANT`の項（「In OLS, WLS, IV, Logit, Probit and Tobit with an intercept」）に順序モデルを足す（公開ページなので
+  ドキュメントの手順でまとめて行う）。
 
 ### 12.3 プロトタイプについて
 

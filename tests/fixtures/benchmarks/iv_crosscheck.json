@@ -1369,7 +1369,7 @@
         "wu_hausman_statistic": 3.28037962880984,
         "wu_hausman_p_value": 0.0784635072859727,
         "hac_lag": 3,
-        "overid_statistic": 0.417722622862638,
+        "overid_statistic": 0.417722622862637,
         "overid_p_value": 0.518075604093313
       }
     },
@@ -2704,7 +2704,7 @@
         "sargan_p_value": 0.223396747329432,
         "wu_hausman_statistic": 104.271924065415,
         "wu_hausman_p_value": null,
-        "overid_statistic": 0.976610737832694,
+        "overid_statistic": 0.976610737832693,
         "overid_p_value": 0.323036995285232
       }
     },
@@ -3059,7 +3059,7 @@
         "wu_hausman_statistic": 106.604234479154,
         "wu_hausman_p_value": 9.15296791974709e-23,
         "hac_lag": 5,
-        "overid_statistic": 1.65477452284956,
+        "overid_statistic": 1.65477452284955,
         "overid_p_value": 0.19831033679005
       },
       "cluster": {
@@ -3118,7 +3118,7 @@
         "sargan_p_value": 0.223396747329432,
         "wu_hausman_statistic": 104.271924065416,
         "wu_hausman_p_value": null,
-        "overid_statistic": 0.976610737832685,
+        "overid_statistic": 0.976610737832683,
         "overid_p_value": 0.323036995285234
       }
     },
@@ -3781,7 +3781,7 @@
         "wu_hausman_p_value": 0.266108811481209,
         "hac_lag": 5,
         "overid_statistic": 18.8671837067974,
-        "overid_p_value": 1.40142915930104e-05
+        "overid_p_value": 1.40142915930103e-05
       }
     },
     "many_regressors": {
@@ -4999,8 +4999,8 @@
         "wu_hausman_statistic": 147.86659040345,
         "wu_hausman_p_value": 8.01485546692063e-30,
         "hac_lag": 5,
-        "overid_statistic": 0.789605491195264,
-        "overid_p_value": 0.37421944294914
+        "overid_statistic": 0.789605491195266,
+        "overid_p_value": 0.374219442949139
       }
     },
     "outlier_regressor": {
@@ -5306,7 +5306,7 @@
         "wu_hausman_statistic": 80.7831678831113,
         "wu_hausman_p_value": 5.2961864134823e-18,
         "hac_lag": 5,
-        "overid_statistic": 0.0629033811753832,
+        "overid_statistic": 0.0629033811753835,
         "overid_p_value": 0.801964516294728
       }
     },
@@ -5668,7 +5668,7 @@
           "wu_hausman_statistic": 351.184387607466,
           "wu_hausman_p_value": 1.31185005443242e-95,
           "hac_lag": 5,
-          "overid_statistic": 0.0683372449148519,
+          "overid_statistic": 0.068337244914852,
           "overid_p_value": 0.793773312715821
         },
         "cluster": {
@@ -5728,7 +5728,7 @@
           "sargan_p_value": 0.798565556755941,
           "wu_hausman_statistic": 289.594605608615,
           "wu_hausman_p_value": null,
-          "overid_statistic": 0.216744674128582,
+          "overid_statistic": 0.216744674128581,
           "overid_p_value": 0.641531586959122
         }
       },
@@ -6811,7 +6811,7 @@
           "wu_hausman_statistic": 146.217151396349,
           "wu_hausman_p_value": 1.32413309925293e-50,
           "hac_lag": 5,
-          "overid_statistic": 0.0113711661098322,
+          "overid_statistic": 0.0113711661098321,
           "overid_p_value": 0.915078019369666
         }
       },
@@ -7172,7 +7172,7 @@
           "wu_hausman_statistic": 78.3570861003421,
           "wu_hausman_p_value": 2.77434711402315e-30,
           "hac_lag": 5,
-          "overid_statistic": 0.0904071430778124,
+          "overid_statistic": 0.0904071430778125,
           "overid_p_value": 0.763660194252009
         }
       },
@@ -7533,7 +7533,7 @@
           "wu_hausman_statistic": 68.5225148774761,
           "wu_hausman_p_value": 1.18103777330129e-12,
           "hac_lag": 3,
-          "overid_statistic": 0.00307287398068001,
+          "overid_statistic": 0.00307287398067999,
           "overid_p_value": 0.955793100112111
         }
       }
@@ -9586,7 +9586,7 @@
         "wu_hausman_p_value": 0.0629239065620828,
         "hac_lag": 8,
         "overid_statistic": 2.20098762677839,
-        "overid_p_value": 0.137922345825722
+        "overid_p_value": 0.137922345825721
       },
       "cluster": {
         "params": {
@@ -9668,20 +9668,20 @@
         "sargan_p_value": 0.103497001443139,
         "wu_hausman_statistic": 4.31540482815802,
         "wu_hausman_p_value": null,
-        "overid_statistic": 3.14076281350748,
-        "overid_p_value": 0.0763580877511945
+        "overid_statistic": 3.1407628135075,
+        "overid_p_value": 0.0763580877511934
       }
     }
   },
   "_meta": {
     "method": "2sls",
     "purpose": "linearmodels主リファレンス（iv.json）とは独立した実装（R: ivreg + sandwich/lmtest）によるクロスチェック用。係数・標準誤差・t値・p値・信頼区間・nobs/df_resid・R²・ロバストWald検定（f_statistic/f_p_value）・弱操作変数F統計量・Sargan（過剰識別検定、classical）・Wu-Hausman（全cov_type、clusterのみp値除く）を含む。classical以外のcov_typeの過剰識別検定（overid_statistic/overid_p_value）はR momentfitの2段階GMMのHansen J（同じ重みの種類）（iv-spec.md 3.5節・4章）",
-    "generated_at": "2026-11-21T13:28:53.240232+00:00",
+    "generated_at": "2026-11-28T23:53:37.950462+00:00",
     "r_version": "4.5.3",
     "ivreg_version": "0.6.8",
     "sandwich_version": "3.1.3",
     "lmtest_version": "0.9.40",
-    "momentfit_version": "1.0",
+    "momentfit_version": "1.0.1",
     "note": "hc2/hc3も`vcovHC(type=\"HC2\"/\"HC3\")`で計算し含める（本実装と数値一致することを実機確認済み、iv-spec.md 3.1節）。GMMはivregが対応していないため対象外（R momentfitによるクロスチェックは`iv_gmm_crosscheck.json`、iv-spec.md4章）。weak_instrument_f・sargan_statistic/sargan_p_valueはivregのsummary(diagnostics=TRUE)が常にclassical vcovで計算する仕様のため、全cov_typeエントリで同じ値になる（実測確認済み）。just_identifiedシナリオはsargan_statistic/sargan_p_valueがnull（丁度識別）。本実装の2SLSのoverid_statistic/overid_p_valueはcov_typeに追従するため、classical以外のエントリにはivregに対応する検定が無く、`_run_ivreg`がmomentfitの2段階GMM（weight_typeはhc0〜hc3がrobust、clusterがcluster、hacがhac）のHansen Jをoverid_statistic/overid_p_valueとして足す（hc0〜hc3は同じ値: 小標本補正・レバレッジ補正を入れない定義の確認で、momentfitがhc2/hc3の補正を持つわけではない）。丁度識別と、クラスター数が全操作変数の数より少ない場合（Sが必ず特異）はnull（後者は生成スクリプトの規則で、momentfitへの問い合わせではない）。classicalのエントリは従来どおりsargan_*だけを比較する。wu_hausman_statistic/wu_hausman_p_valueは全cov_typeで実測値を持つ（`summary(diagnostics=TRUE, vcov.=<関数>)`で本実装と同じcov_type別のロバスト共分散を診断表に反映できることが判明、benchmark/iv/references/run_ivreg.Rのモジュールコメント参照）。ただしclustercov_typeのみ、ivreg側のWald検定がF分布の分母自由度にクラスター数を反映しない既知の制約により、wu_hausman_p_valueがnull（statisticのみ実測値、ユーザー確認済み）。test_stats/p_values/conf_intはcoeftest()・手計算信頼区間から、nobs/df_residはnrow(df)・df_inferenceから抽出する。scale_variance_mildはscale_variance（x1*1e6, x2*1e-3、全cov_typeでComputationError）より緩いスケール差（x1*1e2, x2*1e-1）の成功パス（generate_iv_fixtures.pyと同じ構成）。perfect_multicollinearityはここに含まない（ComputationErrorの発生確認のみ、テストコード側で対応）。cluster_g2（G=2境界の成功パス）は`docs/spec/iv-spec.md`3.7節に記録の`k_constant`取り違えバグの修正後にフィクスチャ化した。high_condition_number・moderate_multicollinearityはclusterも持つ。cardはクラスター（居住地域から作った9グループ）も持つ。three_endogは内生変数3本（k_instruments=4）。invalid_instrument・many_regressors・outlier_regressorはgenerate_iv_fixtures.pyの同名注記と同じ構成。multi_endog（複数内生変数、x_endog=['endog1','endog2']）はMULTI_ENDOG_SCENARIOS（baseline・just_identified・weak_instruments・heteroskedastic）ごとに持つ。benchmark/iv/datasets.pyの第一段階誤差vが内生変数ごとに独立になるよう修正した後のデータで生成（generate_iv_fixtures.pyの同名注記参照）。weak_instrument_fは内生変数名をキーにしたdict（本実装のweak_instrument_f_statisticsと同じ形、benchmark/iv/references/run_ivreg.R参照）。df1（自由度1境界、n=3・x_exog=[]・x_endog=['endog1']・instruments=['z1']）は境界値・悪条件シナリオの一環。cluster cov_typeはn=3では意味のあるクラスタ数を確保できないため対象外。no_intercept（`include_intercept=False`、式の両辺に`0 +`）はbaseline・just_identified・multi_endogのclassical/hc0/hc1/hac。切片なしはbaselineのみ追加でcluster、全3シナリオに追加でhc2/hc3（linearmodelsには無くivregだけの参照）。x_exog_empty（`x_exog=[]`かつ切片なし）はivregが`incorrect number of dimensions`で失敗するため含めない。no_interceptのsargan_statistic/sargan_p_valueはivregが残差の中心化TSSを使う式で切片なしだと負になりうるためnull。wooldridge.card（Wooldridge実データ、Card 1995、`generate_iv_fixtures.py`のCARD_X_EXOGと同じ構成）は4種のcov_typeに加え、居住地域から作った9グループのclusterも持つ。"
   }
 }

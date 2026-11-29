@@ -93,15 +93,15 @@ class OrderedLogit:
             TypeError: An argument has the wrong type (for example
                 `x` is a string instead of a list of column names). A
                 builtin exception, not a `ValidationError`.
-            ValidationError: The input or options are invalid (a
-                column is missing, contains missing values or
-                NaN/infinity, `y` has a value that is not a whole
-                number, fewer than 3 or more than 30 categories, or a
-                gap between its codes, `y` has the same value in every
-                row (`OUTCOME_CONSTANT`), a column of `x` has the same
-                name as a cutpoint or the same value in every row,
-                insufficient observations, `confidence_level` out of
-                range, an unknown `cov_type`/`solver` string, etc.). A
+            ValidationError: The input or options are invalid: a
+                column is missing or contains missing values or
+                NaN/infinity; `y` has a value that is not a whole
+                number, fewer than 3 or more than 30 categories, a gap
+                between its codes, or the same value in every row
+                (`OUTCOME_CONSTANT`); a column of `x` has the same name
+                as a cutpoint or the same value in every row; there
+                are too few observations; `confidence_level` is out of
+                range; or a `cov_type`/`solver` string is unknown. A
                 subclass of `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. a singular design, non-convergence,
@@ -123,8 +123,8 @@ class OrderedLogitResults:
     dictionaries keyed by parameter name: the slope coefficients (one
     per column of `x`) followed by the cutpoints. A cutpoint is named
     after the two adjacent outcome codes joined by `|`, so with codes
-    1 to 4 the cutpoints are `"1|2"`, `"2|3"` and `"3|4"`, and one
-    coefficient is `result.params["x1"]`. Use `categories`,
+    1 to 4 the cutpoints are `"1|2"`, `"2|3"` and `"3|4"`. A slope
+    coefficient is read as `result.params["x1"]`. Use `categories`,
     `cutpoints` and `cutpoint_names` to work with the cutpoints
     without parsing these names. Use `params_table()` for a
     row-oriented listing (a list of dicts), for example for a JSON
@@ -435,11 +435,11 @@ class OrderedLogitResults:
         Counts the training observations by actual category and
         predicted category. The predicted category is the one with the
         highest predicted probability (ties go to the lower code).
-        The counts match statsmodels' `OrderedResults.pred_table()`,
-        which labels the categories by their 0-based position instead
-        of the outcome code and adds `All` totals. Unlike `predict()`,
-        it has no `new_data` argument: it describes the training data
-        only.
+        The counts match statsmodels' (0.15.0)
+        `OrderedResults.pred_table()`, which labels the categories by
+        their 0-based position instead of the outcome code and adds
+        `All` totals. Unlike `predict()`, it has no `new_data`
+        argument: it describes the training data only.
 
         Note:
             Classifying by the highest probability rarely predicts

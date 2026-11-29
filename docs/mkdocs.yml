@@ -48,6 +48,10 @@ nav:
               - Usage: usage/tobit.md
               - Options and results: api/tobit.md
               - Definitions: methods/tobit.md
+          - OrderedLogit:
+              - Usage: usage/ordered_logit.md
+              - Options and results: api/ordered_logit.md
+              - Definitions: methods/ordered_logit.md
       - Instrumental variables:
           - IV:
               - Usage: usage/iv.md

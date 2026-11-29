@@ -224,6 +224,7 @@ Currently implemented:
 
 - OLS, WLS
 - Logit, Probit, Tobit
+- OrderedLogit (ordered logistic regression)
 - IV (2SLS, GMM)
 - FE (fixed effects), FEIV (fixed effects two-stage least squares or GMM),
   RE (random effects)
@@ -253,6 +254,7 @@ model tests — for each supported covariance type.
 | Logit | statsmodels `Logit` | R `glm` + `sandwich`, `marginaleffects` | 1e-8 / 2e-7 |
 | Probit | statsmodels `Probit` | R `glm` + `sandwich`, `marginaleffects` | 1e-8 / 2e-7 |
 | Tobit<sup>2</sup> | R `AER::tobit` | R `censReg` | 1e-8 / 1e-8 (exceptions on the verification page) |
+| OrderedLogit | statsmodels `OrderedModel`; R `MASS::polr` + `sandwich` for HC1 and OPG | R `MASS::polr` + `sandwich` | 5e-8 / 3e-6 for estimates; 3e-5 / 1e-6 for standard errors (details on the verification page) |
 | IV (2SLS) | linearmodels `IV2SLS` | R `ivreg` + `sandwich`/`lmtest` | 1e-8 / 1e-8 |
 | IV (GMM) | linearmodels `IVGMM` | R `momentfit` | 1e-8 / 1e-8 |
 | FE<sup>1</sup> | linearmodels `PanelOLS`, R `fixest` | R `fixest`, R `plm` | 1e-8 / 1e-8 |
@@ -293,8 +295,10 @@ covers.
   closed-form estimators the measured agreement is about 1e-14. Where
   implementations legitimately differ, looser documented values are used
   instead: the Logit/Probit cross-check (both sides are iterative
-  optimizers), the Tobit exceptions, and some solver options and real-data
-  cases listed on the verification page. The full list of tolerances and
+  optimizers), the Tobit exceptions, OrderedLogit (statsmodels computes its
+  standard errors by numerical differentiation, and R's `polr`, which
+  always optimizes with BFGS, stops about 1e-7 to 1e-6 from the maximum), and some solver options and real-data cases listed on
+  the verification page. The full list of tolerances and
   the reasons are on the verification page.
 - **Single-reference cases.** Some statistics have only one reference. For
   example, IV (2SLS) with HC2/HC3 standard errors is checked against `ivreg`

@@ -11,11 +11,12 @@ The data must be an eager `polars.DataFrame`. Nothing else is accepted: not pand
 
 ## Column types by role
 
-A column is read in one of four roles, and each role accepts different dtypes. A dtype that is not accepted in a role raises a `ValidationError` that names the column and its dtype. Nothing is converted behind your back: in particular, a string column is never parsed as numbers, and a date column is never turned into a count of days.
+A column is read in one of four roles, and each role accepts different dtypes. The outcome `y` of OrderedLogit is a numeric value with an extra condition on its values, listed in its own row of the table. A dtype that is not accepted in a role raises a `ValidationError` that names the column and its dtype. Nothing is converted behind your back: in particular, a string column is never parsed as numbers, and a date column is never turned into a count of days.
 
 | Role | Arguments | Accepted dtypes |
 |---|---|---|
 | Numeric value | `y`, `x`, `weight`, `x_exog`, `x_endog`, `instruments` | Integers (`Int8` to `Int128`, `UInt8` to `UInt64`; `UInt128` is not accepted in any role), floats (`Float16`, `Float32`, `Float64`), `Boolean`, `Decimal` |
+| Numeric value, ordered category codes | `y` in OrderedLogit | The dtypes of a numeric value. The values must also be whole numbers that code the categories as consecutive integers, from 3 to 30 categories (see [Validation and errors](validation.md#method-specific)). `Boolean` passes the dtype check but has at most two categories, so it is rejected |
 | Group identity | the first column of `effects` (FE, FEIV, RE), the third and later columns of `effects` (FE, FEIV), `cluster` | Integers, floats, `String`, `Categorical`, `Enum`, `Boolean`, `Date`, `Datetime` (no time zone) |
 | Time period (panel) | the second column of `effects` (FE, FEIV, RE, two-way), `dk_time` | Integers, floats, `String`, `Categorical`, `Enum`, `Date`, `Datetime` (no time zone) |
 | Time order (HAC) | `hac_time` | Integers, floats, `Decimal`, `Date`, `Datetime` (with or without a time zone). Not `Boolean`, which has at most two distinct values |
@@ -36,6 +37,8 @@ df = df.with_columns(
 ```
 
 Booleans are accepted as numbers (`True` is 1 and `False` is 0). This is convenient for dummy variables and binary outcomes built from comparisons, for example `(pl.col("wage") > 20).alias("high_wage")`. The columns returned by `DataFrame.to_dummies()` (`UInt8`) are accepted as regressors; with an intercept, drop one level per categorical column. To build dummies that stay consistent between the estimation data and `new_data` for `predict()`, see [Categorical regressors](../usage/ols.md#categorical-regressors-dummy-variables).
+
+The order of an ordered outcome comes from its integer codes only. An `Enum` column is not accepted as `y`, even though its categories have an order. Convert it with `df.with_columns(pl.col("rating").to_physical())`, which replaces each value by its position in the categories of the `Enum` (0, 1, 2, ...) and so keeps that order. A `String` or `Categorical` column does not carry the order of your categories (a `Categorical` sorts its labels as text, and its `to_physical()` codes follow the order in which the values first appear), so map its labels to integer codes yourself.
 
 ## How values are converted
 
@@ -85,7 +88,7 @@ OLS(df, y="y", x="x1").fit()
 OLS(df, y="y", x=["x1"]).fit()  # correct
 ```
 
-Numeric options are checked the same way, both when the options object is created and when an attribute is assigned. An integer option (`hac_lags`, `max_iter`, `gmm_max_iter`, `dk_bandwidth`) must be an `int`, and a real-valued option (`confidence_level`, `tol`, `gmm_tol`, `lower`, `upper`) must be an `int` or a `float`. A `bool`, a string, or `None` where a number is required raises `TypeError`: `OLSOptions(hac_lags=True)` is an error, not one lag. Whether the value is acceptable (a range, NaN, a very large integer) is checked at `fit()` and raises `ValidationError`. The iteration limits are `max_iter` (Logit, Probit, Tobit), which must be between 1 and 10,000, and `gmm_max_iter` (IV), which must be between 3 and 10,000: a larger value is rejected, because a problem that does not converge would run for an unbounded time and cannot be interrupted.
+Numeric options are checked the same way, both when the options object is created and when an attribute is assigned. An integer option (`hac_lags`, `max_iter`, `gmm_max_iter`, `dk_bandwidth`) must be an `int`, and a real-valued option (`confidence_level`, `tol`, `gmm_tol`, `lower`, `upper`) must be an `int` or a `float`. A `bool`, a string, or `None` where a number is required raises `TypeError`: `OLSOptions(hac_lags=True)` is an error, not one lag. Whether the value is acceptable (a range, NaN, a very large integer) is checked at `fit()` and raises `ValidationError`. The iteration limits are `max_iter` (Logit, Probit, Tobit, OrderedLogit), which must be between 1 and 10,000, and `gmm_max_iter` (IV), which must be between 3 and 10,000: a larger value is rejected, because a problem that does not converge would run for an unbounded time and cannot be interrupted.
 
 ## Order of observations for HAC
 

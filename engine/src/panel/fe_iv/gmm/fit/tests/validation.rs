@@ -1,8 +1,8 @@
 //! 入力検証・エラー返却・検証順序・クラスター数の境界。
 
 use super::{
-    all_rows, entity_cluster_weight, entity_labels, fit, input_spec, input_with, one_way_input,
-    time_labels, two_step,
+    all_rows, entity_cluster_weight, entity_labels, fit, fit_with, input_spec, input_with,
+    one_way_input, time_labels, two_step,
 };
 use crate::panel::common::{ColumnRole, PanelError};
 use crate::panel::fe::{FeAbsorption, FeCovType, FeEffects};
@@ -10,7 +10,7 @@ use crate::panel::fe_iv::common::{FeIvInput, RoleColumns};
 use crate::panel::fe_iv::gmm::FeGmmEstimator;
 use crate::panel::fe_iv::gmm::{FeGmmType, FeWeightType};
 use crate::shared::error::{CommonError, ErrorInfo};
-use crate::shared::error_catalog::ErrorCode;
+use crate::shared::error_catalog::{ErrorCode, Stage};
 use crate::shared::group_codes::GroupCodes;
 
 fn error_of(result: Result<FeGmmEstimator, PanelError>) -> PanelError {
@@ -263,6 +263,58 @@ fn perfect_fit_is_reported_without_a_stage() {
         let report = err.report();
         assert_eq!(report.code(), ErrorCode::PerfectFit);
         assert_eq!(report.stage(), None);
+    }
+}
+
+// ── 全体Wald検定 ──────────────────────────────────────────────────
+
+/// 傾きの共分散が特異で全体Wald χ²検定が定義できないときは、F検定ではなくWald検定の段階で返す
+/// （GMMの検定はχ²）。個体0だけを2時点にし、外生変数`d`をその個体の1行目だけ非ゼロにすると、`d`が
+/// 個体内で動くのはこの2行だけで、2行は完全にあてはまり残差に基づく共分散で`d`の方向の分散が0になる。
+#[test]
+fn a_singular_slope_covariance_fails_in_the_wald_test_stage() {
+    let rows: Vec<usize> = all_rows()
+        .into_iter()
+        .filter(|r| ![2, 3].contains(r))
+        .collect();
+    let base = input_spec(&rows, &[entity_labels()], 1, 1, 2);
+    let d: Vec<f64> = (0..rows.len())
+        .map(|r| if r == 0 { 1.0 } else { 0.0 })
+        .collect();
+    let labels: Vec<String> = rows.iter().map(|&r| entity_labels()[r].clone()).collect();
+    let input = FeIvInput::from_group_codes(
+        base.y(),
+        "y".to_string(),
+        RoleColumns {
+            names: vec!["x1".to_string(), "d".to_string()],
+            columns: &[base.x_exog()[0].clone(), d],
+        },
+        RoleColumns {
+            names: base.x_endog_names().to_vec(),
+            columns: base.x_endog(),
+        },
+        RoleColumns {
+            names: base.instrument_names().to_vec(),
+            columns: base.instruments(),
+        },
+        vec![GroupCodes::from_labels(&labels)],
+    )
+    .unwrap();
+    for cov_type in [FeCovType::Hc1, FeCovType::Cluster { groups: None }] {
+        let err = error_of(fit_with(
+            input.clone(),
+            FeEffects::OneWay,
+            FeGmmType::OneStep,
+            cov_type,
+        ));
+        assert!(matches!(err, PanelError::WaldTestFailed { .. }), "{err:?}");
+        let report = err.report();
+        assert_eq!(report.stage(), Some(&Stage::OverallWaldTest));
+        assert!(
+            report
+                .message()
+                .starts_with("In the overall Wald test of the slope coefficients: ")
+        );
     }
 }
 

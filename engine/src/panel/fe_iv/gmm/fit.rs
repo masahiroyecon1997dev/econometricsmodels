@@ -212,11 +212,8 @@ pub(super) fn fit_fe_gmm<T>(
         None
     } else {
         Some(
-            wald_chi2_test(&wald_coordinates.coordinates, &wald_coordinates.meat, 0, k).map_err(
-                |source| PanelError::FTestFailed {
-                    source: source.into(),
-                },
-            )?,
+            wald_chi2_test(&wald_coordinates.coordinates, &wald_coordinates.meat, 0, k)
+                .map_err(|source| PanelError::WaldTestFailed { source })?,
         )
     };
 

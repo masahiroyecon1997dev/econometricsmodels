@@ -620,6 +620,34 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
 - **`OrderedProbitOptions.tol`のdoc**: `bfgs`/`lbfgs`と`newton`の差は最大2.4e-7（many_regressors、bfgs）なので`2e-7`にした（Tobitと同じ語句）。
 - `pred_table()`はstatsmodels・Rとも全ての葉で整数が一致した（docstringの記述の裏付け）。
 
+### 12.2.8 OrderedProbit 公開ドキュメント（手順5の第四段階）の確定事項（2026-11-29）
+
+**実装済み（aabef1b3）**: `docs/{usage,api,methods}/ordered_probit.md`、navの`OrderedLogit`の後、横断ページ（`index.md`・
+`getting-started.md`・`guide/{api-conventions,validation,accepted-data,pickling}.md`・`README.md`）。
+
+- **ページの形（確定、G1を一部変更）**: usage・apiは**自己完結**（利用者は手法のページを単独で読むため。binaryのProbitのように
+  「Logitの例を読み替えて」にしない）。usageは`ordered_logit.md`と同じ構成をprobitの値で書き直したもの。methodsは**折衷**:
+  リンクで変わる部分（確率・parallel lines・スコア・Hessianの2階微分・`ln Φ`の裾の評価・初期値`Φ⁻¹`・係数の尺度）は全部書き、
+  リンクに依らない部分（閾値の名前・分離・`cov_type`の式・検定分布・LR・`pred_table`）は要点を1文ずつ書いて`ordered_logit.md`の節へ
+  リンクする（同じ式を2ページに複製すると数式の正本が2つになるため）。binaryのProbitのusageを自己完結にする作業は別Issueで起票済み。
+- **使い分けの節**: usageに「Ordered probit or ordered logit」を1節置く（コード例なし）。潜在誤差の標準偏差（1と`π/√3≈1.81`）、
+  logitの推定値は約1.6〜1.8倍（例のデータでx1が1.67、閾値が1.64・1.67。0に近い`x2`は2.7で比が当てにならないことも書く）、
+  予測確率で比べる（例で最大約0.02の差）、オッズ比を報告したいならOrderedLogit、対数尤度・AIC・BICは直接比べられる（検定ではない）。
+- **`ln Φ`の記述**: 式の場合分けまで書く（`z>0`は`ln1p(-½erfc)`、`-20<z≤0`は`ln(½erfc)`、`z≤-20`は12項の漸近展開）。
+  binaryのProbitと違いクランプしないことと、その理由（`a`・`b`が同じ値に潰れると`P=0`）を書く。精度の数値（`1e-14`）は書かず、
+  「単体テストが高精度の参照値と照合し、`z=-20`で両式の一致を確かめる」にとどめる。
+- **校閲で直した事実**: 「差は常に`Φ≤½`の側で取る」は誤り（`(a,b)=(1,-1)`は反転せず`Φ(1)=0.84`）。正しくは「反転後は`u+v≤0`で、
+  1に近い2値どうしの差を取らない」。
+- **solverの差の表記は`2e-7`のまま（12.2.7の確定を維持）**: 校閲で、usageの例のデータではbfgsとnewtonの差が2.9e-7と指摘されたが、
+  全シナリオの実測最大（2.4e-7）に基づく値として変えない。`OrderedProbitOptions.tol`の`///`は「coefficients and standard errors」、
+  公開ページは「coefficients and cutpoints」と書き方がずれている（OrderedLogitも同じ。直していない）。
+- **範囲を広げて直したもの**: OrderedLogit（usageの冒頭とSee also、methodsの冒頭）・Logit・Probitのusageから順序モデル・OrderedProbitへの
+  リンク、`pred_table`の同点の扱いの表記を「lower code」に統一（`methods/ordered_logit.md`の「smaller code」）。
+- **docstringは変更なし**: `OrderedProbit`・`OrderedProbitResults`・`OrderedProbitOptions`は公開ページと食い違いが無かった。
+- **残り（手順5）**: 性能比較（`performance/compare_ordered_probit.py`・`docs/performance/ordered_probit.md`・`benchmark_performance.yml`の
+  matrix・`docs/guide/performance.md`のOrderedLogitだけを挙げている箇条）。その後、`docs/spec/`への集約、`common/`の整理のIssue起票、
+  限界効果（手順6）。
+
 ### 12.3 プロトタイプについて
 
 C1・C4・C5・F1・F4の実験は、セッションのscratchpad（`/tmp/claude-1000/.../scratchpad/`）のPythonプロトタイプで行い、永続化していない。結果と数値は本ノートの各章に記録してあるので、実装では本ノートを根拠にする（プロトタイプが消えていても困らない）。

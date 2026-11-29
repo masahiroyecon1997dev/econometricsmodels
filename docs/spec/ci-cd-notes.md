@@ -203,15 +203,23 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
 - **`paste`（RUSTSEC-2024-0436、unmaintained）**: 経路は`faer → gemm/pulp`と`argmin`の2系統。
   proc-macroとして**実際にビルドされる**が、コンパイル時のみで実行時には含まれない。
   `faer`・`argmin`の両方が`paste`を外すまで解消できない。
-- **`zstd`系（`zstd`のRUSTSEC-2026-0391、`zstd-safe`の0398/0403、`zstd-sys`の0410）**: 経路は
-  `polars-arrow`のオプション依存。`cargo tree --target all -e normal,build,dev -i zstd`が
-  空で、リンク対象にも現れないため**実際にはビルドされない**。修正版（zstd 0.14系・zstd-safe 8系）は
-  `polars-arrow`が要求する0.13系の範囲外で、`polars`の新版待ち。同じ`zstd-safe`の`unsound`警告は
-  `cargo audit`が許可済みの警告として扱うため、失敗の原因にならずignore listにも登録していない。
+- **`zstd`系（`zstd`のRUSTSEC-2026-0391、`zstd-safe`の0398/0403ほかunsound、`zstd-sys`の0410）**:
+  経路は`polars-arrow`のオプション依存で、**実際にはビルドされない**。上流が0.13系・7系にも修正を
+  バックポートしたため、`polars-arrow`の要求範囲内の`Cargo.lock`更新（zstd 0.13.6・zstd-safe 7.4.2・
+  zstd-sys 2.2.0）で解消済み。ignore listには登録しない。
   **Dependabotが検知・修正PRを出せない理由**: security updateはGitHub Advisory Databaseの
   アドバイザリを起点にするが、これらはRustSec DBにのみ存在した（`/advisories?ecosystem=rust`に
-  zstd系が無いことを確認）。`cargo audit`はRustSec DBを直接読むため差が出る。仮にアラートが出ても、
-  修正版が親クレートの要求範囲外なので更新PRは作れない。version updateは直接依存のみが対象。
+  zstd系が無いことを確認）。`cargo audit`はRustSec DBを直接読むため差が出る。推移的依存の
+  パッチ版は、`cargo audit`の`Solution`欄（`^0.13.4 OR >=0.14.3`のように親の要求範囲内の版が
+  載ることがある）を見て、`cargo update -p <クレート>`で取り込めるかを先に確かめる。
+- **`rustix`（RUSTSEC-2026-0486、unsound）**: 経路は`polars-core → comfy-table → crossterm`で、
+  **実際にビルドされる**。パッチ版1.1.6へ`Cargo.lock`を更新して解消済み（ビルドされるクレートの版が
+  変わるため`THIRD-PARTY-LICENSES.html`も再生成した）。ignore listには登録しない。
+- **`chrono`/`chrono-tz`（RUSTSEC-2026-0543/0555、unmaintained）、`humantime`（RUSTSEC-2026-0542、
+  unmaintained）**: `chrono`/`chrono-tz`は`polars-arrow`経由で**実際にビルドされる**、`humantime`は
+  ビルドされない。いずれも修正版が無く、`polars`側の対応待ち。unmaintained・unsoundの警告は
+  `cargo audit`（CIは素の`cargo audit`で`--deny`を付けない）を失敗させないため、ignore listには
+  登録せず警告のまま残して追跡する。
 - **`event-listener`（RUSTSEC-2026-0221、unsound）**: 経路は`polars-lazy → polars-stream → async-channel`
   （ビルドされない）。パッチ版5.4.2へ`Cargo.lock`を更新して解消済みのため、ignore listには登録しない。
 

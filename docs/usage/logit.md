@@ -2,7 +2,7 @@
 
 **Logit**: **Usage** · [Options and results](../api/logit.md) · [Definitions](../methods/logit.md)
 
-`Logit` estimates a binary logistic regression model by maximum likelihood. The dependent variable `y` must be coded 0/1.
+`Logit` estimates a binary logistic regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. For three or more ordered categories, use [OrderedLogit](ordered_logit.md) or [OrderedProbit](ordered_probit.md).
 
 ```python
 import polars as pl

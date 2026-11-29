@@ -52,6 +52,10 @@ nav:
               - Usage: usage/ordered_logit.md
               - Options and results: api/ordered_logit.md
               - Definitions: methods/ordered_logit.md
+          - OrderedProbit:
+              - Usage: usage/ordered_probit.md
+              - Options and results: api/ordered_probit.md
+              - Definitions: methods/ordered_probit.md
       - Instrumental variables:
           - IV:
               - Usage: usage/iv.md

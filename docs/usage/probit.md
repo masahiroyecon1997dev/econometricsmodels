@@ -2,7 +2,7 @@
 
 **Probit**: **Usage** · [Options and results](../api/probit.md) · [Definitions](../methods/probit.md)
 
-`Probit` estimates a binary probit regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. Its API is identical to [Logit](logit.md) — the only difference is the link function (the standard normal CDF `Φ` in place of the logistic CDF `Λ`).
+`Probit` estimates a binary probit regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. Its API is identical to [Logit](logit.md) — the only difference is the link function (the standard normal CDF `Φ` in place of the logistic CDF `Λ`). For three or more ordered categories, use [OrderedProbit](ordered_probit.md) or [OrderedLogit](ordered_logit.md).
 
 ```python
 import polars as pl

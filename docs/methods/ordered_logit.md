@@ -2,7 +2,7 @@
 
 **OrderedLogit**: [Usage](../usage/ordered_logit.md) · [Options and results](../api/ordered_logit.md) · **Definitions**
 
-This page defines what `OrderedLogit` computes: the model and its parameters, the estimator, the covariance estimators behind `cov_type`, the test distributions, the fit statistics, separation and the predictions. For the arguments and return values see the [OrderedLogit API reference](../api/ordered_logit.md); for how the test distributions differ from R and statsmodels see [Inference conventions](../guide/inference-conventions.md). Most of the machinery is shared with [Logit](logit.md); this page states where it differs.
+This page defines what `OrderedLogit` computes: the model and its parameters, the estimator, the covariance estimators behind `cov_type`, the test distributions, the fit statistics, separation and the predictions. For the arguments and return values see the [OrderedLogit API reference](../api/ordered_logit.md); for how the test distributions differ from R and statsmodels see [Inference conventions](../guide/inference-conventions.md). Most of the machinery is shared with [Logit](logit.md); this page states where it differs. [OrderedProbit](ordered_probit.md) uses the same definitions with a normal link; its page defines the parts that depend on the link.
 
 ## Model and parameters
 
@@ -129,4 +129,4 @@ The LR statistic has this distribution asymptotically, under the null hypothesis
 \hat y_i = c_{\hat j}, \qquad \hat j = \arg\max_j \hat P(y_i = c_j \mid x_i) ,
 \]
 
-with ties going to the smaller code. Every category has a row and a column, even when no observation is predicted in it. Classifying by the highest probability rarely predicts a category that has a small share of the sample, or a narrow interval between its cutpoints, so a column of zeros does not by itself mean that the model fits badly.
+with ties going to the lower code. Every category has a row and a column, even when no observation is predicted in it. Classifying by the highest probability rarely predicts a category that has a small share of the sample, or a narrow interval between its cutpoints, so a column of zeros does not by itself mean that the model fits badly.

@@ -1,0 +1,31 @@
+# OrderedProbit: options and results
+
+**OrderedProbit**: [Usage](../usage/ordered_probit.md) · **Options and results** · [Definitions](../methods/ordered_probit.md)
+
+`OrderedProbit` estimates an ordered probit regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`) and the options of [Probit](probit.md) except `include_intercept`: the cutpoints take the place of the intercept. Its results add the cutpoints (`categories`, `cutpoints`, `cutpoint_names`), `predict()` with the probability of every category, and a classification table with one row and one column per category (`pred_table()`). Its options and results have the same fields as those of [OrderedLogit](ordered_logit.md).
+
+The model, the estimator, the `cov_type` options (`classical`, `opg`, `hc0`, `hc1`, `cluster`), the solvers, separation, the z tests, the likelihood-ratio test and the predictions are defined in [Definitions: OrderedProbit](../methods/ordered_probit.md).
+
+## Options at a glance
+
+| Option | Purpose | Default | Notes |
+|---|---|---|---|
+| `cov_type` | Standard error type: `"classical"`, `"opg"`, `"hc0"`, `"hc1"`, `"cluster"` | `"classical"` | `"cluster"` needs `cluster`. `"hc1"` and `"cluster"` count the slope coefficients and the cutpoints in their small-sample factors |
+| `cluster` | Column that defines the clusters | `None` | Only with `cov_type="cluster"`. There must be more clusters than slope coefficients |
+| `solver` | `"newton"`, `"bfgs"` or `"lbfgs"` | `"newton"` | In the verification scenarios, `"bfgs"` and `"lbfgs"` agree with `"newton"` to about `2e-7` in relative terms; see [Solvers and convergence](../methods/ordered_probit.md#solvers-and-convergence) |
+| `max_iter` | Iteration limit, 1 to 10,000 | `35` | |
+| `tol` | Convergence tolerance on the gradient | `1e-6` for `"newton"`, `1e-8` for the others | The meaning depends on the solver; see the docstring |
+| `raise_on_non_convergence` | Raise an error if the solver does not converge | `True` | With `False` the last iterate is returned with `converged=False` |
+| `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
+
+The fields of the results are listed by purpose at the top of the results class below.
+
+::: econometricsmodels.OrderedProbit
+    options:
+      members:
+        - __init__
+        - fit
+
+::: econometricsmodels.OrderedProbitOptions
+
+::: econometricsmodels.OrderedProbitResults

@@ -2,7 +2,7 @@
 
 **OrderedLogit**: **Usage** · [Options and results](../api/ordered_logit.md) · [Definitions](../methods/ordered_logit.md)
 
-`OrderedLogit` estimates an ordered logistic regression model (ordered logit, proportional odds) by maximum likelihood. Use it when the outcome has three or more categories with a natural order, such as a rating from 1 to 5 or "low / medium / high", but the distances between the categories have no meaning.
+`OrderedLogit` estimates an ordered logistic regression model (ordered logit, proportional odds) by maximum likelihood. Use it when the outcome has three or more categories with a natural order, such as a rating from 1 to 5 or "low / medium / high", but the distances between the categories have no meaning. For the same model with a normal link, see [OrderedProbit](ordered_probit.md) and [how to choose between them](ordered_probit.md#ordered-probit-or-ordered-logit).
 
 The dependent variable `y` must code the categories as consecutive integers, from the lowest category to the highest: for example 1, 2, 3, or 0, 1, 2, 3 (any starting value is allowed, including negative codes). It needs from 3 to 30 categories, and every code between the lowest and the highest must occur. With two categories, use [Logit](logit.md) or [Probit](probit.md). If a code is missing, first check whether that category is really empty or the data has an error; the codes are not renumbered for you. To renumber the observed codes as 0, 1, 2, ..., use `pl.col("rating").rank("dense") - 1`.
 
@@ -127,4 +127,4 @@ Classifying by the highest probability rarely predicts small categories (those w
 
 ## See also
 
-[Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[OrderedProbit](ordered_probit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

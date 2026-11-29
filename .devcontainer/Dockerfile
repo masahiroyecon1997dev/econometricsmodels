@@ -142,7 +142,7 @@ RUN mkdir -p ${R_LIBS_USER}
 # コンテナ内のrustupが`rust-toolchain.toml`の版を追加で入れる)。rustupのブートストラップ
 # 自体は公式のインストーラを`curl | sh`で実行する(HTTPS・TLS1.2以上)。
 # -------------------------
-ARG RUST_VERSION=1.100.0
+ARG RUST_VERSION=1.100.1
 ENV RUSTUP_HOME=/home/${USERNAME}/.rustup
 ENV CARGO_HOME=/home/${USERNAME}/.cargo
 
@@ -158,12 +158,12 @@ ENV PATH="${CARGO_HOME}/bin:${PATH}"
 
 # サプライチェーン攻撃対策として、cargo経由で入れる開発ツールはバージョンを固定し、
 # ソースからビルドする（`--locked`でツール自身の依存もそのクレートのCargo.lockで固定）。
-# cargo-auditのバージョンはCIの`ci_engine.yml`（`tool: cargo-audit@...`）と揃えること。
+# cargo-audit・cargo-aboutのバージョンはCIの`ci_engine.yml`（`tool: <crate>@...`）と揃えること。
 # 新版の有無と両者の食い違いは.github/workflows/check_cargo_tool_updates.ymlが週次で確認し、
 # Issueで通知する（`ARG`名と`cargo install`行の`<crate>@${ARG}`の書式を変えると解析できなくなる）。
-ARG CARGO_AUDIT_VERSION=0.22.2
-ARG CARGO_ABOUT_VERSION=0.9.2
-ARG CARGO_LLVM_COV_VERSION=0.9.1
+ARG CARGO_AUDIT_VERSION=0.23.0
+ARG CARGO_ABOUT_VERSION=0.9.3
+ARG CARGO_LLVM_COV_VERSION=0.9.2
 
 RUN cargo install --locked \
         cargo-audit@${CARGO_AUDIT_VERSION} \

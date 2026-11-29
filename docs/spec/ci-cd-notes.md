@@ -107,12 +107,15 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   - 新版: ピン留め版 vs crates.io APIの最新版。**yankedとプレリリースは除く**。
     Dependabotの`cooldown`相当の待機は設けていない（通知のみで、更新は人が判断するため）。
   - 食い違い: DockerfileのARG（`cargo install`行の`<crate>@${ARG}`から対応付け）と
-    `.github/workflows/*.yml`の`tool:`で同じcrateの版が異なれば報告する（現状は`cargo-audit`）。
+    `.github/workflows/*.yml`の`tool:`で同じcrateの版が異なれば報告する（現状は`cargo-audit`・`cargo-about`）。
     CIにだけあるピンも最新版の確認対象に含める。
   - 更新・食い違いがあれば固定タイトルのIssue（`dependencies`/`setup`ラベル）を自動起票し、
     未クローズの同名Issueがあれば本文を更新する。解消すれば自動クローズする。
     `check_r_updates.yml`とはIssueを分けている（更新手順が異なるため）。
-  - 更新時の手順: DockerfileのARGを上げる（`cargo-audit`は`ci_engine.yml`の`tool:`も同じ版に）
+  - 更新時の手順: DockerfileのARGを上げる（`cargo-audit`・`cargo-about`は`ci_engine.yml`の
+    `tool:`も同じ版に。`taiki-e/install-action`は版ごとのマニフェストに載った版しか直接入れられず、
+    載っていないと`cargo-binstall`経由の取得に切り替わるため、固定しているactionの版の
+    `manifests/<crate>.json`に新版が無ければactionも上げる）
     → devcontainer再構築 → `cargo audit`再実行（`cargo-llvm-cov`/`cargo-about`が対象なら
     `cargo llvm-cov -p engine`等で動作確認）。
   - **Rustツールチェーン**も同じワークフローで確認する。リポジトリ直下の`rust-toolchain.toml`の

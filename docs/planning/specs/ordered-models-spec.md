@@ -23,7 +23,7 @@
 |---|---|---|---|---|
 | A1 | 共通基盤が前提とする`validate_categorical_y`（多項ロジット向け）は**未実装**（多項ロジットは未着手） | (a) 順序モデル側で先に実装し、パラメータ化（最小/最大カテゴリ数）して多項ロジットが後から再利用する／(b) 多項ロジットを先に実装する | (a)。順序モデルを先行させる。上限が多項ロジット10・順序30と異なるので、上限を引数にした形で作る | **確定**: `nonlinear/common/validation.rs`（`validate_binary_y`・`validate_outcome_not_constant`と同じ場所）に置く。engineには`y`が`f64`で届くので整数性もここで検査する |
 | A2 | 多項ロジットを同じリリース（v0.11.0）に含めるか | 含める／含めない | 本ノートの範囲外（順序モデルのみ） | 未決 |
-| A3 | 実装順序 | OrderedLogit→OrderedProbit（Issueの推奨）／共通エンジンを先に作り両方を同時に通す | OrderedLogitを先に通し、共通化できる部分を抽出してからProbit（Issueどおり） | 未決 |
+| A3 | 実装順序 | OrderedLogit→OrderedProbit（Issueの推奨）／共通エンジンを先に作り両方を同時に通す | OrderedLogitを先に通し、共通化できる部分を抽出してからProbit（Issueどおり） | **確定**: 推奨どおり。OrderedLogitは手順2〜4（engine・バインディング・テスト・ドキュメント・性能比較）まで完了。OrderedProbitは12.1の手順5 |
 | A4 | リンク関数の共通化の単位 | (a) `Link`トレイト（または関数対）を取る1つの汎用エンジン＋薄い`ordered_logit.rs`/`ordered_probit.rs`ファサード／(b) Logit/Probitと同様に完全に別ディレクトリ（`ordered_logit/`・`ordered_probit/`）で、共通部分だけ`nonlinear/common/`へ | 既存のLogit/Probitは別ディレクトリだが、順序モデルは閾値の扱い・分離検出・限界効果が重く重複が大きい。**確定**: Logit/Probit式の別ディレクトリ（`ordered_logit/`・`ordered_probit/`）。Logit/Probitの汎用化は順序モデルと独立したリファクタとして別Issueで扱い、先行させない（二値モデルの`Fitted`・`fit`の骨格は順序モデルが再利用できない）。リンク非依存の部分（閾値のパラメータ化・確率からの尤度の骨格）は、OrderedLogitを通した後、Probitを書く段階で重複を見て`common/`へ抽出する |
 | A5 | Pythonの公開形 | 別クラス`OrderedLogit`/`OrderedProbit`（Logit/Probitと同じ）／1クラス`OrderedModel(link=...)`（「系統内の手法ファミリは1クラス」の前例＝`estimator`オプション） | 別クラス。Logit/Probitが別クラスの前例であり、リンクの違いは「推定量の違い」ではなくモデルの違いなので | **確定**: 別クラス`OrderedLogit`/`OrderedProbit` |
 | A6 | 設計ノート・仕様書の単位 | 1ファイル（本ノート）／手法ごとに2ファイル | 計画中は本ノート1ファイル。集約時に共通→`nonlinear-common.md`、固有→2ファイル | 未決 |
@@ -98,7 +98,7 @@
 
 | # | 論点 | 推奨案 | 状態 |
 |---|---|---|---|
-| G1 | 公開ページ | `usage/`・`api/`・`methods/`の各1ページをOrderedLogit・OrderedProbitそれぞれに（`methods/`は2ページか1ページか）。mkdocs navのNonlinear models配下。「Options at a glance」「Fields by purpose」「Options by purpose」を漏れなく | 未決 |
+| G1 | 公開ページ | `usage/`・`api/`・`methods/`の各1ページをOrderedLogit・OrderedProbitそれぞれに（`methods/`は2ページか1ページか）。mkdocs navのNonlinear models配下。「Options at a glance」「Fields by purpose」「Options by purpose」を漏れなく | **確定**: 手法ごとに`usage/`・`api/`・`methods/`の3ページ（`methods/`も手法ごとに1ページ）。navは`Nonlinear models`配下の`OrderedLogit`の後に`OrderedProbit`。`methods/ordered_probit.md`は`methods/probit.md`と同じく、`methods/ordered_logit.md`を参照してリンク関数で変わる点だけを書く短いページにする。OrderedLogitの3ページは作成済み |
 | G2 | 横断ガイドの更新 | `api-conventions.md`・`inference-conventions.md`の表に1行、`accepted-data.md`に`y`（順序コード）の行、`validation.md`に新しい検証の行、`verification.md`、`performance.md`、`error-codes.md`（生成）、`README.md` | 確定 |
 | G3 | 数式の正本 | 尤度・スコア・Hessian・限界効果・確率の定義式は`docs/methods/`に置き、`docs/spec/`には理由のみ | 確定 |
 
@@ -232,7 +232,7 @@
 4. キーの文字列は分解して使わせない。閾値かどうかは名前からは判定できない（`K=3`で`x`に`"3|4"`という列があっても、閾値の名前と一致しなければ許される）ので、構造を別の面で公開する（E2）: `categories`（`y`のコード）・`cutpoints`（`cutpoints[j]`が`categories[j]`と`categories[j+1]`の間）・`cutpoint_names`（`params`のうち閾値のキー）。例: `{(lo, hi): c for lo, hi, c in zip(r.categories, r.categories[1:], r.cutpoints)}`。接頭辞つきの名前（`"cutpoint:1|2"`）は採らない。名前を作る処理は`engine`に置き（`param_names`の一部）、pickleの復元でも同じ名前になるよう`*Fitted`に名前を持たせる。
 5. 文書化: statsmodelsとの違い（名前は同じ区切りでも値の意味が違う）を`docs/guide/inference-conventions.md`とAPIページに書く。ベンチマークのアダプタは名前ではなく位置で対応づけ、statsmodelsの`log`増分を直接の`τ`に直してから比べる（F2）。
 
-**未決として残す点**: `predict()`・`augment()`の列名（コードを使う。E4/E5）。
+`predict()`・`augment()`の列名はコードを使う（E4/E5で確定、8章）。
 
 ## 8. E4・E5・E7の検討結果（`predict()`・`augment()`・`pred_table()`）
 

@@ -92,7 +92,7 @@
 | F4 | 合成データ | `generate_ordered_choice_dataset(scenario, link)`を`benchmark/nonlinear/datasets.py`に足す。2値モデルの共通シナリオに順序モデル固有のシナリオを足す | **10章**。共通11＋固有7シナリオと、`baseline`の派生（クラスター・信頼水準・`solver`・コードのずらし）。全シナリオで試作の生成関数の成立を確認済み | **確定**: 10章のとおり |
 | F4' | 実データ | 順序の被説明変数を持つWooldridgeのデータ。候補を走査（118データセット） | **10章**。`happiness`（`happy`、K=3、n=16991、地域G=9でクラスター）と`beauty`（`looks`、K=5、両端が少数）を推奨。`beauty`に`belavg`を入れると実データの分離の例になる。`affairs`（`ratemarr`、K=5）は予備 | **確定**: 10章のとおり |
 | F5 | テストの網羅性 | `testing-policy.md`の網羅性要件（`cov_type`×`solver`×切片なしの扱い・クラスター境界・信頼水準・検証順序・pickle・GIL・panic境界・エラー`code`）。`/test-new`と`/review-testing`で確認 | 左のとおり | 確定 |
-| F6 | 性能比較 | `performance/compare_ordered_logit.py`・`compare_ordered_probit.py`。statsmodelsの最適化器（`bfgs`か`newton`）をどれにするか（`nm`は不公平）。`n`の掃引に加え`K`の掃引 | `solver`軸と`n_sweep_engine_only=(200_000, 1_000_000)`の大標本ガードを既存手法と同型に | **確定（2026-11-29）**: statsmodelsは`newton`・既定`tol`（`1e-14`は数値Hessianのノイズで収束しない。`nm`は使わない）。`K`の軸は設けず`K=4`固定（engineの時間は`K`にほぼ依らない。スポット計測をノートに記録）。Probitと同型（`n_sweep=(10_000, 100_000)`・`n_sweep_engine_only=(200_000, 1_000_000)`・`extra_methods=("bfgs", "lbfgs")`）。`max_n_iter`は補償和と`BelowCostResolution`を両方戻した実験（5→10反復）から7。opg・hc1はengine単独。OrderedLogitは`performance/compare_ordered_logit.py`・`docs/performance/ordered_logit.md`で実装済み。OrderedProbitも同じ形 |
+| F6 | 性能比較 | `performance/compare_ordered_logit.py`・`compare_ordered_probit.py`。statsmodelsの最適化器（`bfgs`か`newton`）をどれにするか（`nm`は不公平）。`n`の掃引に加え`K`の掃引 | `solver`軸と`n_sweep_engine_only=(200_000, 1_000_000)`の大標本ガードを既存手法と同型に | **確定（2026-11-29）**: statsmodelsは`newton`・既定`tol`（`1e-14`は数値Hessianのノイズで収束しない。`nm`は使わない）。`K`の軸は設けず`K=4`固定（engineの時間は`K`にほぼ依らない。スポット計測をノートに記録）。Probitと同型（`n_sweep=(10_000, 100_000)`・`n_sweep_engine_only=(200_000, 1_000_000)`・`extra_methods=("bfgs", "lbfgs")`）。`max_n_iter`は補償和と`BelowCostResolution`を両方戻した実験（5→10反復）から7。opg・hc1はengine単独。OrderedLogitは`performance/compare_ordered_logit.py`・`docs/performance/ordered_logit.md`で実装済み。OrderedProbitも同じ形で`performance/compare_ordered_probit.py`・`docs/performance/ordered_probit.md`に実装済み（2026-11-29。スクリプトは複製）。**OrderedProbitの`max_n_iter`**: 補償和と`BelowCostResolution`を両方戻しても`n=10^6`・seed=42で5反復のまま（時間約1.2倍。seed=2だけ6反復）で、戻し実験から上限を決められない。OrderedLogitと同じ7を粗い退行のガードとして置き、この2つの退行を検知しないことをノートに明記した（ユーザー確認済み） |
 
 ### G. ドキュメント
 
@@ -644,9 +644,8 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
 - **範囲を広げて直したもの**: OrderedLogit（usageの冒頭とSee also、methodsの冒頭）・Logit・Probitのusageから順序モデル・OrderedProbitへの
   リンク、`pred_table`の同点の扱いの表記を「lower code」に統一（`methods/ordered_logit.md`の「smaller code」）。
 - **docstringは変更なし**: `OrderedProbit`・`OrderedProbitResults`・`OrderedProbitOptions`は公開ページと食い違いが無かった。
-- **残り（手順5）**: 性能比較（`performance/compare_ordered_probit.py`・`docs/performance/ordered_probit.md`・`benchmark_performance.yml`の
-  matrix・`docs/guide/performance.md`のOrderedLogitだけを挙げている箇条）。その後、`docs/spec/`への集約、`common/`の整理のIssue起票、
-  限界効果（手順6）。
+- **残り（手順5）**: 性能比較は実装済み（F6）。公開の性能ページはOrderedLogitの箇条を「OrderedLogit and OrderedProbit」に統合した。
+  残りは`docs/spec/`への集約、`common/`の整理のIssue起票、限界効果（手順6）。
 
 ### 12.3 プロトタイプについて
 

@@ -23,7 +23,7 @@
 
 ## 設計判断
 
-- **K（カテゴリ数）の軸は設けない**: ハーネスに K の軸は無く、足すと `_perf_harness.py`・`render_performance_summary.py`・`render_docs_results.py` の改修になる。engine の時間は K にほぼ依らない（下記「考察」）ため、K を回しても engine の退行検知としての情報はほとんど増えない。statsmodels 側は K とともに `p` が増えて数値 Hessian のコストが2乗で増えるが、それは k軸で既に見えている性質と同じ。スポット計測を下記「考察」に残すにとどめる。OrderedProbit でも同じ扱いにする想定。
+- **K（カテゴリ数）の軸は設けない**: ハーネスに K の軸は無く、足すと `_perf_harness.py`・`render_performance_summary.py`・`render_docs_results.py` の改修になる。engine の時間は K にほぼ依らない（下記「考察」）ため、K を回しても engine の退行検知としての情報はほとんど増えない。statsmodels 側は K とともに `p` が増えて数値 Hessian のコストが2乗で増えるが、それは k軸で既に見えている性質と同じ。スポット計測を下記「考察」に残すにとどめる。OrderedProbit も同じ扱い（`ordered_probit.md`）。
 - **分離のLPの内訳は恒常的には測らない**: 公開APIの外から分離チェックの時間を切り出す方法は無く、恒常的に測るには engine に計時の仕組みを足す必要がある。2026-11-29 に一時的な計測コード（コミットしていない）で一度だけ測り、下記「考察」に記録した。LP の時間とピークRSSは、n=1,000,000 の大標本点（エンドツーエンド）に含まれて毎回測られる。
 - **反復回数の上限（`max_n_iter`）は7**: 下記「既知の限界」参照。
 
@@ -34,7 +34,7 @@
 - **分離のLPのコスト**（1ラウンドに長さ `3n` の一時領域を確保するので、大標本での時間とメモリを確かめた）: `verify_no_ordered_separation` の前後に計時を入れて測った。n=1,000,000・k=5・K=4 で **約0.11秒**（fit 全体の約2.2秒の約5%）、n=100,000 で約0.01秒（約0.23秒の約4%）、n=1,000,000・K=30 でも約0.11秒（fit 約2.5秒）。1ラウンドに長さ `3n` の一時領域を確保するが、時間は n に比例し、fit 全体に対して小さい。ハーネスで測ったピークRSS（ワーカープロセス全体、データ生成・polars の DataFrame を含む）は n=200,000 で約211MB、n=1,000,000 で約405MB。LP の一時領域（`3n` 個の `f64`、n=1,000,000 で約24MB）だけのピークは切り出していない。
 - **K への依存**: n=10,000・k=5・newton で、engine は K=4 / 10 / 30 で約0.022 / 0.025 / 0.030秒（いずれも5反復）、n=100,000 では K=4 / 10 / 30 で約0.22 / 0.26 / 0.25秒。観測ごとの計算は自分のカテゴリの隣り合う2つの閾値しか使わず、K は Hessian の大きさ（`p×p`）にしか効かないため。statsmodels は n=10,000 で K=4 / 10 が約0.44 / 1.3秒（数値 Hessian の評価回数が `p` の2乗で増える）。
 - **n=1,000,000 の engine は Probit の倍以上かかる**: OrderedLogit は約2.2秒（5反復）、Probit は約0.9秒（`probit.md`）。LP は約0.11秒なので主因ではない。内訳は未調査（下記「今後の検討事項」）。
-- **反復回数の上限を決めた戻し実験**: 補償和（`log_likelihood` の `compensated_sum`）と `BelowCostResolution` の分岐を、一時的なコードで環境変数により個別に無効化して n=1,000,000・newton を測った。現状は5反復・約2.2秒、補償和だけ戻すと5反復・約2.3秒、`BelowCostResolution` だけ戻すと5反復・約4.4秒、両方戻すと **10反復・約11.4秒**（Probit は両方戻しで7反復、Tobit は11反復）。
+- **反復回数の上限を決めた戻し実験**: 補償和（`ordered_log_likelihood` の `compensated_sum`）と `BelowCostResolution` の分岐を、一時的なコードで環境変数により個別に無効化して n=1,000,000・newton を測った。現状は5反復・約2.2秒、補償和だけ戻すと5反復・約2.3秒、`BelowCostResolution` だけ戻すと5反復・約4.4秒、両方戻すと **10反復・約11.4秒**（Probit は両方戻しで7反復、Tobit は11反復）。
 - **method軸**: engine は bfgs 9反復・lbfgs 8反復（newton 5反復）で、時間は newton の約1.3〜1.5倍。スイープ外の n=1,000,000 では newton / bfgs / lbfgs が約2.1 / 2.8 / 3.2秒。statsmodels は数値 Hessian を反復ごとに作らない quasi-Newton の方が newton より速い（Logit/Probit の statsmodels とは逆の傾向）。ただし、その一部は上記「計測方法」の緩い停止条件による。statsmodels の bfgs/lbfgs も収束後に共分散のため数値 Hessian を1回作る。
 
 ## 既知の限界
@@ -58,5 +58,4 @@ uv run python -m performance.render_performance_summary \
 ## 今後の検討事項
 
 - **n=1,000,000 で Probit の倍以上かかる理由**: LP（約5%）以外の内訳（コスト・勾配・Hessian の1回あたりの時間、`ln_interval_prob` の評価回数、cov の計算）を調べる。Hessian の組み立てが観測ごとに `p×p` の外積を足しているなら、傾きのブロックと閾値のブロックを分ける余地がある。
-- **OrderedProbit**: 同じ形で `compare_ordered_probit.py` を作る。K の軸を設けない判断・LP の扱いも同じ。
 - **engineのマルチスレッド線形代数の不安定性**: OLSと共通。

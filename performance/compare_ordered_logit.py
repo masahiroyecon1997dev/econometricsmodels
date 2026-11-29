@@ -61,9 +61,11 @@ k=5・K=4 で200反復しても収束しない（約158秒。n=10,000 でも67�
 - **k 軸**（n=10,000、classical）: k=5・20。
 - **cov 軸**（n=100,000・k=5、newton）: 標準誤差の種類を全て回す。`classical`・
   `opg`・`hc0`・`hc1`、cluster の 2×2（G=50 / G=n/10 × random / sorted）。
-  **`opg` と `hc1` は engine 単独で測る**: statsmodels の `OrderedModel` は `opg` を
-  持たず、`hc1` には小標本補正が無い（実体が `hc0` と同じ。
-  `benchmark/nonlinear/references/ordered.py`）。
+  **`opg` と `hc1` は engine 単独で測る**: statsmodels の `OrderedModel` は
+  `cov_type="opg"` を受け付けず（`ValueError`）、`hc1` には小標本補正が無い（実体が
+  `hc0` と同じ。`benchmark/nonlinear/references/ordered.py`）。OPG の共分散は
+  結果の別属性 `covjac`/`bsejac`（数値微分のスコアから作る）として持つが、
+  `cov_type` の経路ではなく既定の共分散に上乗せして計算するものなので、計測しない。
 
 ## n 軸の大標本点（classical・engine 単独のみ n=200,000 / 1,000,000）
 
@@ -130,9 +132,10 @@ _ENGINE_COV_TYPES = ("classical", "opg", "hc0", "hc1")
 
 _COV_CASES = (
     CovCase("classical", "classical"),
-    # statsmodels の OrderedModel は opg を持たず、hc1 には小標本補正が無い
+    # statsmodels の OrderedModel は cov_type="opg" を受け付けず（OPG は別属性の
+    # covjac/bsejac で、cov_type の経路ではない）、hc1 には小標本補正が無い
     # （実体が hc0 と同じ。`benchmark/nonlinear/references/ordered.py` 参照）
-    # ため、同等のリファレンスが無いこの2つは engine 単独で測る。
+    # ため、この2つは engine 単独で測る（モジュール docstring「軸と cov_type」）。
     CovCase("opg", "opg", libraries=("engine",)),
     CovCase("hc0", "hc0"),
     CovCase("hc1", "hc1", libraries=("engine",)),

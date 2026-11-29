@@ -2,7 +2,8 @@
 
 - `run_statsmodels_ordered`: 主リファレンス statsmodels `OrderedModel`（`method="newton"`）。
 - `run_polr_r`: クロスチェック R `MASS::polr` + `sandwich`（`run_polr_crosscheck.R`）。
-  statsmodels に無い・補正が合わない `hc1`・`opg` はこちらが主リファレンス。
+  statsmodels の `cov_type` で選べない・補正が合わない `opg`・`hc1` はこちらが主リファレンス
+  （statsmodels の OPG は結果の別属性 `covjac` で、スコアが数値微分なので参照に使わない）。
 
 どちらも polars の DataFrame（列 `y` と説明変数）を受け取り、本実装の公開APIと同じ名前
 （`params`・`std_errors`・`test_stats`・`p_values`・`conf_int`・`cov_params`・適合度・
@@ -159,7 +160,7 @@ def run_statsmodels_ordered(
         df: 列 `y`（コード）と `x_cols` を持つデータ。
         x_cols: 説明変数の列名。
         cov_type: `classical`・`hc0`・`cluster`（statsmodels の `hc1` は補正が無く、
-            `opg` は無いので受け付けない）。
+            `cov_type="opg"` は選べないので受け付けない）。
         groups: `cov_type="cluster"` のときのクラスターの値（行と同じ長さ）。
         confidence_level: 信頼区間の水準。
         x_scales: 列の尺度を戻して推定するときの倍率（モジュール docstring 参照）。

@@ -515,7 +515,7 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
 
 参照実装の実測（`baseline`等の凍結CSV、本実装との最大相対差）と、それにもとづく決定。
 
-- **statsmodels（`newton`・`tol=1e-14`）**: 点推定は合成データで最大`1.6e-8`、実データで`1.7e-7`（0に近い係数の絶対誤差`2.5e-9`）、対数尤度は`2e-13`。SEはスコア・Hessianとも数値微分なので
+- **statsmodels（`newton`・`tol=1e-14`）**: 点推定は合成データで最大`1.6e-8`、実データで`2.8e-7`（0に近い係数の絶対誤差`2.5e-9`。当初`1.7e-7`と記録したのは誤りで、手順5の校閲で直した）、対数尤度は`2e-13`。SEはスコア・Hessianとも数値微分なので
   大半のシナリオで`1e-7`〜`1e-6`、`k_max`で`5.3e-6`、`large_means`で`1.3e-5`〜`1.7e-4`（平均の大きい列で数値Hessianが悪条件）。
   決定: 点推定・対数尤度・確率は厳密に照合し、SE系は共通の名前付きの値と`large_means`専用の値を実測から決める。
 - **R `polr`**: Hessianは`optim(hessian=TRUE)`が`log`増分のパラメータで解析勾配を差分したもの。`control$ndeps`を`1e-5`にすると
@@ -533,7 +533,7 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
 **実装済み（2026-11-29）**: `benchmark/nonlinear/datasets.py`の`generate_ordered_choice_dataset`（`ORDERED_SCENARIOS`、凍結CSVは
 `ordered_logit_*.csv`。probitの分は手順5で`freeze.py`に足す）、`benchmark/nonlinear/references/ordered.py`・`run_polr_crosscheck.R`、
 `generate_ordered_logit{,_cov,_crosscheck,_cov_crosscheck}_fixtures.py`、`tests/nonlinear/test_ordered_logit_{api,validation,reference,crosscheck}.py`、
-`tests/support/_ordered_logit_checks.py`（照合の部品。許容誤差は点推定・SE・z/p/CIの3区分）。
+`tests/support/_ordered_choice_checks.py`（手順5で`_ordered_logit_checks.py`から改名・共有化）（照合の部品。許容誤差は点推定・SE・z/p/CIの3区分）。
 
 - **許容誤差（確定、`_tolerances_nonlinear.py`）**: statsmodelsは点推定`5e-8`（実データ`5e-7`）・SE`3e-5`・z/p/CI`1e-4`・`large_means`のSE系`1e-4`・
   bfgs/lbfgsの点推定`1e-6`。Rは点推定`3e-6`・SE`1e-6`・z/p/CI`3e-5`。実測値は同ファイルのコメントと`docs/guide/verification.md`。
@@ -596,6 +596,29 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
 - `api-conventions.md`の行はリンクなし（`usage/`ページを作るときにリンクを付ける）。
 - `OrderedProbitResults.pred_table()`のdocstringの「statsmodelsと件数が一致する」は、probitでもreferenceテストで整数の完全一致を照合して裏付ける。
 - Rのクロスチェックを`polr(method="probit")`で足すとき、`tests/cross_method/test_reference_versions.py`のMASSの説明（OrderedLogitだけを挙げている）も直す。
+
+### 12.2.7 OrderedProbit ベンチマーク・テスト（手順5の第三段階）の確定事項（2026-11-29）
+
+- **合成データ**: `generate_ordered_choice_dataset(link="probit")`をそのまま使う（閾値はリンクごとに較正され、カテゴリの比率は
+  logitと同じくほぼ等しい。12.2.5の「最上位カテゴリが少ない」はengineのテストで閾値を固定したときの話）。凍結CSVは`ordered_probit_*.csv`。
+  **確定**: `near_separation`のprobitは`β1=6`（x1のSEがbaselineの約9.5倍で、logitの`β1=8`の約9倍と同程度。4では4.4倍）。
+  `boundary_df1`のseedはリンク別（logit 4・probit 7。logitのseed 4はprobitでは分離する）。logitの凍結CSVは変わらない。
+- **共有の形（確定）**: フィクスチャは`benchmark/nonlinear/fixtures/_ordered_fixtures.py`の共有ビルダー（Tobitの`_tobit_fixtures.py`と同じ形）で、
+  `generate_ordered_{logit,probit}*_fixtures.py`は`link`を渡すだけ。参照アダプタ（`run_statsmodels_ordered`・`run_polr_r`・
+  `run_polr_crosscheck.R`の`--link`）は`link`引数を持つ。テストは本体を`tests/support/_ordered_choice_checks.py`に置き、
+  `test_ordered_{logit,probit}_*.py`は`OrderedChoiceModel`を渡す薄いラッパー（二値の`_binary_choice_checks.py`と同じ形）。
+  OrderedLogitのフィクスチャJSONは共有ビルダーで作り直しても`generated_at`以外が一致し、テストIDも書き換え前と一致した。
+- **R `polr(method="probit")`**: logitと同じ設定（`ndeps=1e-5`・`reltol=1e-15`・再fit・`solve`）で足りる（SEは本実装と2e-6以内）。
+  `estfun.polr`はリンクの`mu.eta`を使うのでhc0/hc1/opg/clusterもそのまま使える。
+- **分離×`raise_on_non_convergence=False`（確定）**: 12.2.5の手法による違い（OrderedLogitは`SingularHessian`）はengineのテストデータだけで
+  出て、engineのテストが固定している。凍結CSVでは両手法とも同じ結果なので、Pythonのvalidationは共通の契約（結果を返すなら
+  `converged=False`で有限のSE、それ以外は`ComputationError`）のまま。
+- **許容誤差（確定、`_tolerances_nonlinear.py`の`ordered_probit_*`）**: statsmodelsは点推定`3e-7`（最大のboundary_df1（n=4）は尤度が平らで、本実装のnewtonが既定の`tol`で
+  最大値の1.3e-7手前で止まる。docstringどおりの停止で、バグではない。large_means等はstatsmodels側が手前で止まる。実データ`1e-6`）・SE`5e-5`・z/p/CI`2e-4`・`large_means`のSE系`1e-4`・bfgs/lbfgs`1e-6`。Rは点推定`1e-5`（beautyの0に近い係数）・
+  SE`5e-6`・z/p/CI`2e-5`。**Rの確率の比較だけ絶対誤差の下限`1e-15`**（`polr`の`predict()`がCDFの差で確率を作るので、`near_separation`の
+  ごく小さい確率が桁落ちして0になる。差の実測最大4.2e-17。OrderedLogitは0のまま）。
+- **`OrderedProbitOptions.tol`のdoc**: `bfgs`/`lbfgs`と`newton`の差は最大2.4e-7（many_regressors、bfgs）なので`2e-7`にした（Tobitと同じ語句）。
+- `pred_table()`はstatsmodels・Rとも全ての葉で整数が一致した（docstringの記述の裏付け）。
 
 ### 12.3 プロトタイプについて
 

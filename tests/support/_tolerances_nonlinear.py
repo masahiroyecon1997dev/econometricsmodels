@@ -1,4 +1,4 @@
-"""Logit・Probit・Tobit・OrderedLogitの許容誤差。
+"""Logit・Probit・Tobit・OrderedLogit・OrderedProbitの許容誤差。
 
 共通の定数と全体の方針は`_tolerances_common.py`、全系統を結合した
 `TOLERANCES`は`_tolerances.py`を参照。キーはテストファイル名の接頭辞
@@ -198,14 +198,14 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     },
     # OrderedLogit の主リファレンス statsmodels `OrderedModel`（newton、tol=1e-14）。
     # statsmodels は Hessian もスコアも数値微分なので、区分ごとに実測から決める
-    # （区分は`tests/support/_ordered_logit_checks.py`のモジュール docstring）。
+    # （区分は`tests/support/_ordered_choice_checks.py`のモジュール docstring）。
     # rtol_params: 点推定・適合度・確率。合成データの実測最大 1.6e-8（many_regressors の
     #   点推定。適合度は 2e-13、確率は 1.5e-9）に約3倍のマージン。
     # rtol_params_real_data: 実データ（happiness・beauty）の点推定（同じ区分の適合度もこの値で
-    #   比べる。適合度の実測は 2e-13）。実測最大 1.7e-7
+    #   比べる。適合度の実測は 2e-13）。実測最大 2.8e-7
     #   （0 に近い係数、happiness の female ≈ -0.0089 の絶対誤差 2.5e-9。statsmodels の
     #   数値勾配が 0 になる点で止まるため。本実装は tol=1e-12 でも 1e-14 しか動かず、
-    #   statsmodels と R も互いに 1e-7 級ずれる）に約3倍のマージン。
+    #   statsmodels と R も互いに 1e-7 級ずれる）に約1.8倍のマージン。
     # rtol_se: SE と共分散。実測最大 1.2e-5（beauty/hc0 の共分散。SE は 5.3e-6）。
     # rtol_inference: z・p 値・信頼区間。実測最大 4.1e-5（happiness/cluster の p 値。
     #   z が大きいと p 値の相対誤差は z の相対誤差の約 z² 倍になる）。
@@ -236,15 +236,70 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # rtol_inference: z・p 値・信頼区間。実測最大 1.3e-5（high_condition_number/hc1 の
     #   信頼区間の端点。0 に近い端点に点推定の誤差が乗る。p 値は 9.6e-6、z は 1.3e-6）。
     # atol は Logit/Probit のクロスチェックと同じく丸め誤差程度に下げ、相対誤差で比べる。
+    # atol_r_probability: R のカテゴリ別確率との比較の絶対誤差の下限。logit は裾が重く、
+    # 確率が桁落ちするほど小さくならないので 0（相対誤差だけで比べる）。
     "ordered_logit_crosscheck": {
         "rtol_params": 3e-6,
         "rtol_se": 1e-6,
         "rtol_inference": 3e-5,
         "atol": ATOL_LOGIT_PROBIT_CROSSCHECK,
+        "atol_r_probability": 0.0,
     },
     # OrderedLogit の`predict()`の各行の確率の和と 1 の差（本実装内の不変条件）。
     # 実測最大 2.2e-16（丸め誤差）。
     "ordered_logit_api": {
+        "atol_probability_sum": 1e-12,
+    },
+    # OrderedProbit の主リファレンス statsmodels `OrderedModel`（distr="probit"、newton、
+    # tol=1e-14）。区分は OrderedLogit と同じ（`_ordered_choice_checks.py`）。
+    # rtol_params: 点推定・適合度・確率。合成データの実測最大 1.3e-7（boundary_df1 の閾値。
+    #   n=4 で尤度が平らなので、本実装の newton が既定の tol（勾配ノルムの絶対値 1e-6）で
+    #   最大値の 1.3e-7 手前で止まる（statsmodels は 8e-11。対数尤度の差は 1e-14）。
+    #   large_means 1.2e-7・many_regressors 6.9e-8 は statsmodels 側が手前で止まる。
+    #   適合度は 2e-13、確率は 3.1e-9）に約2.3倍のマージン。
+    # rtol_params_real_data: 実データの点推定。実測最大 4.4e-7（happiness の teens。
+    #   statsmodels 側が手前で止まる）。
+    # rtol_se: SE と共分散。実測最大 2.1e-5（many_regressors/hc0 の共分散。SE は 1.0e-5）。
+    # rtol_inference: z・p 値・信頼区間。実測最大 6.0e-5（heteroskedastic/hc0 の信頼区間の
+    #   端点。p 値は 1.7e-5）。
+    # rtol_se_large_means: large_means の SE 系。実測最大 3.7e-5（hc0 の共分散）。z・p 値・
+    #   信頼区間もこの値で比べる（実測最大 1.4e-5）。
+    # rtol_solver: bfgs/lbfgs の点推定を statsmodels の newton の葉と比べる値。実測最大
+    #   4.4e-7（happiness/cluster、lbfgs）。本実装の newton との差は最大 2.4e-7
+    #   （many_regressors、bfgs）で、`OrderedProbitOptions.tol`の doc の目安。
+    # atol: OrderedLogit と同じ 1e-9。
+    "ordered_probit_reference": {
+        "rtol_params": 3e-7,
+        "rtol_params_real_data": 1e-6,
+        "rtol_se": 5e-5,
+        "rtol_inference": 2e-4,
+        "rtol_se_large_means": 1e-4,
+        "rtol_solver": 1e-6,
+        "atol": 1e-9,
+    },
+    # OrderedProbit の R `MASS::polr(method="probit")` + `sandwich`（hc1・opg は主リファレンス）。
+    # rtol_params: 点推定・適合度・確率。実測最大 3.8e-6（beauty の female。係数が 0.0099 と
+    #   0 に近く、絶対差 3.7e-8 は SE の 5e-7 倍。polr は再 fit を 100 回しても止まりきらず、
+    #   本実装の対数尤度の方が 6.8e-12 高い。合成データは 2.2e-7、適合度は 1.6e-13）に
+    #   約2.6倍のマージン。
+    # rtol_se: SE と共分散。実測最大 2.0e-6（boundary_df1/opg の共分散）。
+    # rtol_inference: z・p 値・信頼区間。実測最大 7.1e-6（boundary_df1/hc1 の p 値）。
+    # atol_r_probability: polr の`predict()`は確率を累積分布関数の差で計算するので、正規分布の
+    #   薄い裾（near_separation）でごく小さい確率が桁落ちし、0 や相対 1e-4 ずれた値になる
+    #   （[0, 1] の2つの値の差なので絶対誤差は数 eps）。本実装との差の実測最大 4.2e-17 に
+    #   約24倍のマージン。裾の確率の精度は engine の`ln_normal_cdf`のテストが多倍長の参照値で
+    #   確かめている。statsmodels との確率の比較（baseline の学習データと新規データ3行。
+    #   ごく小さい確率は含まない）は相対誤差だけ（atol=0）のまま。
+    "ordered_probit_crosscheck": {
+        "rtol_params": 1e-5,
+        "rtol_se": 5e-6,
+        "rtol_inference": 2e-5,
+        "atol": ATOL_LOGIT_PROBIT_CROSSCHECK,
+        "atol_r_probability": 1e-15,
+    },
+    # OrderedProbit の`predict()`の各行の確率の和と 1 の差（本実装内の不変条件）。
+    # 実測最大 2.2e-16（丸め誤差）。
+    "ordered_probit_api": {
         "atol_probability_sum": 1e-12,
     },
 }

@@ -44,9 +44,8 @@ const AUGMENT_COLUMN_PREFIX: &str = "predicted_probability_";
 /// - Confidence intervals: `confidence_level`.
 // `OrderedLogitOptions`と同じ（`LogitOptions`から`include_intercept`を除いたもの）。共通フィールドの
 // 署名・既定値・setter・docは`tests/cross_method/test_mle_options_consistency.py`がLogitと照合する。
-// `tol`のdocはTobitと同じ文面で、`newton`との差の目安の数値だけが手法ごとの実測値。
-// TODO: 目安の`5e-7`はOrderedLogitの実測値を仮に置いたもの。OrderedProbitのベンチマークのシナリオで
-// `bfgs`/`lbfgs`と`newton`の差を実測して直す（`test_mle_options_consistency.py`の期待値も合わせる）。
+// `tol`のdocはTobitと同じ文面で、`newton`との差の目安の数値だけが手法ごとの実測値（OrderedProbitは
+// 参照と照合するソルバーのケースで最大2.4e-7、many_regressorsのbfgs）。
 #[pyclass(from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct OrderedProbitOptions {
@@ -94,7 +93,7 @@ pub struct OrderedProbitOptions {
     /// stops, so the estimate falls short of the exact maximum by roughly the
     /// Newton step at the stopping point. In the verification scenarios the
     /// coefficients and standard errors differ from those of `solver="newton"`
-    /// by about `5e-7` in relative terms. A smaller `tol` often brings them
+    /// by about `2e-7` in relative terms. A smaller `tol` often brings them
     /// closer, but a run also stops when the log-likelihood no longer changes
     /// within floating-point precision, and then a smaller `tol` changes
     /// nothing. Note: the solver-dependent default is resolved once, at

@@ -38,3 +38,4 @@
 ## テスト
 
 - **各手法のテストは`test_<手法>_api.py`（構造・API）・`test_<手法>_validation.py`（エラーパス）・`test_<手法>_reference.py`（主リファレンス）・`test_<手法>_crosscheck.py`（R）に分ける。Tobitのapi・validationは`tests/conftest.py`の`censored_dataset`（`y=0`で左打ち切り）を使う**: OLS/WLSと同じ分担。
+- **OrderedLogit・OrderedProbitのテストの本体は`tests/support/_ordered_choice_checks.py`に1つだけ置き、`test_ordered_{logit,probit}_*.py`は手法（`OrderedChoiceModel`）を渡す薄いラッパーにする（片方のファイルにだけテストを足さない）。フィクスチャの生成も`benchmark/nonlinear/fixtures/_ordered_fixtures.py`の共有ビルダー**: 両手法の違いはリンクと許容誤差だけ。Logit/Probitの`_binary_choice_checks.py`と同じ形。

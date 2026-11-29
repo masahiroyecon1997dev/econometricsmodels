@@ -76,8 +76,8 @@ UNPINNED_META_PACKAGES = {
 # Rに同梱される推奨パッケージのうち、リファレンスそのものとして公開ページの版の一覧に
 # 載せるもの。ピンは無い（Rと一緒に入る）ので、Rそのものと同じく一覧の版を`_meta`と照合する。
 BUNDLED_WITH_R = {
-    # OrderedLogitのクロスチェック・hc1/opgの主リファレンス（`MASS::polr`）。
-    "MASS": "MASS::polr is the reference for OrderedLogit",
+    # OrderedLogit・OrderedProbitのクロスチェック・hc1/opgの主リファレンス（`MASS::polr`）。
+    "MASS": "MASS::polr is the reference for OrderedLogit and OrderedProbit",
 }
 
 # 文が折り返されても読めるように、改行をまたいで探す。

@@ -1,4 +1,7 @@
-"""順序ロジット（OrderedLogit）の参照実装アダプタ。
+"""順序モデル（OrderedLogit・OrderedProbit）の参照実装アダプタ。
+
+どちらの関数も`link`（`"logit"`・`"probit"`）で潜在誤差の分布を選ぶ（statsmodels の
+`distr`、`polr`の`method`の`"logistic"`・`"probit"`）。
 
 - `run_statsmodels_ordered`: 主リファレンス statsmodels `OrderedModel`（`method="newton"`）。
 - `run_polr_r`: クロスチェック R `MASS::polr` + `sandwich`（`run_polr_crosscheck.R`）。
@@ -40,6 +43,8 @@ from statsmodels.miscmodels.ordinal_model import OrderedModel
 
 _R_SCRIPT = Path(__file__).resolve().parent / "run_polr_crosscheck.R"
 
+_LINKS = ("logit", "probit")
+
 # statsmodels の newton の収束判定（パラメータの変化の上限）。既定 1e-8 では点推定が
 # 本実装と 1e-7 程度ずれるので締める。
 _STATSMODELS_NEWTON_TOL = 1e-14
@@ -47,6 +52,12 @@ _STATSMODELS_NEWTON_MAXITER = 200
 
 # `run_polr_crosscheck.R` が `library()` で読み込むパッケージ。
 _POLR_R_PACKAGES = ("MASS", "sandwich", "jsonlite")
+
+
+def _check_link(link: str) -> str:
+    if link not in _LINKS:
+        raise ValueError(f"link must be one of {_LINKS}, got {link!r}")
+    return link
 
 
 def _cutpoint_names(codes: list[int]) -> list[str]:
@@ -153,8 +164,9 @@ def run_statsmodels_ordered(
     confidence_level: float = 0.95,
     x_scales: dict[str, float] | None = None,
     with_predict: bool = False,
+    link: str = "logit",
 ) -> dict:
-    """statsmodels `OrderedModel`（logit、`newton`）で推定し、直接の `τ` の尺度で返す。
+    """statsmodels `OrderedModel`（`newton`）で推定し、直接の `τ` の尺度で返す。
 
     Args:
         df: 列 `y`（コード）と `x_cols` を持つデータ。
@@ -165,6 +177,7 @@ def run_statsmodels_ordered(
         confidence_level: 信頼区間の水準。
         x_scales: 列の尺度を戻して推定するときの倍率（モジュール docstring 参照）。
         with_predict: 学習データのカテゴリ別確率（`predict`）を結果に含めるか。
+        link: `"logit"`または`"probit"`（`OrderedModel`の`distr`）。
 
     Returns:
         本実装の公開APIの名前の辞書。
@@ -173,7 +186,7 @@ def run_statsmodels_ordered(
         raise ValueError(f"statsmodels does not provide cov_type={cov_type}")
     data = _scaled_back(df, x_scales).to_pandas()
     codes = sorted(int(c) for c in df["y"].unique())
-    model = OrderedModel(data["y"], data[x_cols], distr="logit")
+    model = OrderedModel(data["y"], data[x_cols], distr=_check_link(link))
     fit_kwargs: dict = {
         "method": "newton",
         "disp": False,
@@ -234,6 +247,7 @@ def run_polr_r(
     groups: list | None = None,
     confidence_level: float = 0.95,
     x_scales: dict[str, float] | None = None,
+    link: str = "logit",
 ) -> dict:
     """`run_polr_crosscheck.R`（`MASS::polr` + `sandwich`）で推定する。
 
@@ -243,6 +257,7 @@ def run_polr_r(
         groups: `cov_type="cluster"` のときのクラスターの値。
         confidence_level: 信頼区間の水準。
         x_scales: 列の尺度を戻して推定するときの倍率（モジュール docstring 参照）。
+        link: `"logit"`または`"probit"`（`polr`の`method`の`"logistic"`・`"probit"`）。
 
     Returns:
         本実装の公開APIの名前の辞書（`predict_head`・`predict_sum`・
@@ -252,7 +267,7 @@ def run_polr_r(
         RuntimeError: Rscript が非ゼロ終了した場合。
     """
     data = _scaled_back(df, x_scales)
-    args: list[str] = []
+    args: list[str] = [f"--link={_check_link(link)}"]
     if cov_type == "cluster":
         data = data.with_columns(pl.Series("cluster_group", groups))
         args.append("cluster_group")

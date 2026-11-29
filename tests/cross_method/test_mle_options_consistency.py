@@ -337,12 +337,12 @@ def test_ordered_constructor_resolution_matches_logit(
 
 
 # 順序モデルの`tol`のdocで、Tobitの文面と意図的に違う語句（Tobit側の語句と、手法ごとの語句）。
-# `bfgs`/`lbfgs`と`newton`の差の目安は、手法ごとに検証シナリオで測った値。
-# OrderedProbitの値はOrderedLogitの実測値を仮に置いたもの（ベンチマークで実測して直す）。
+# `bfgs`/`lbfgs`と`newton`の差の目安は、手法ごとに検証シナリオで測った値（OrderedLogitは
+# 最大4.5e-7、OrderedProbitは最大2.4e-7。OrderedProbitはTobitと同じ語句になる）。
 TOBIT_TOL_DOC_WORD = "`2e-7`"
 ORDERED_TOL_DOC_WORDS = {
     OrderedLogitOptions: "`5e-7`",
-    OrderedProbitOptions: "`5e-7`",
+    OrderedProbitOptions: "`2e-7`",
 }
 
 

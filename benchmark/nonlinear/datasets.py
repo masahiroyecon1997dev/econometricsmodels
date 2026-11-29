@@ -587,8 +587,9 @@ ORDERED_K_MAX = 30
 # near_separationでx1の係数を上書きする値。2値モデル（logit 20）より小さいのは、
 # 順序モデルではK-1個の閾値のそれぞれの近くで分離に近づき、同じ係数でも準完全分離に
 # 早く達するため。logit 8で、LPが分離と判定せず、statsmodels（newton）と本実装が
-# 収束しSEが大きく膨らむことを確認して採用した（probitは手順5で較正する）。
-_ORDERED_NEAR_SEPARATION_BETA1 = {"logit": 8.0, "probit": 4.0}
+# 収束しSEが大きく膨らむ（x1のSEがbaselineの約9倍）ことを確認して採用した。probitは
+# 同じ程度にSEが膨らむ6（約9.5倍。4では約4.4倍）で、同じく分離せず収束する。
+_ORDERED_NEAR_SEPARATION_BETA1 = {"logit": 8.0, "probit": 6.0}
 
 # sparse_categoryのカテゴリの母集団比率。最上位カテゴリが約1%（n=500で約5観測）で、
 # 最上位の閾値が他より大きく離れ、確率の裾（数値安定化した対数確率）を通る。
@@ -603,9 +604,10 @@ _ORDERED_LARGE_MEANS = (50.0, -20.0, 100.0)
 # モデルの誤設定になり、ロバストSE（opg/hc0/hc1）がclassicalと実質的に異なる。
 _ORDERED_HETEROSKEDASTIC_LOG_SLOPE = 0.5
 
-# boundary_df1（n = k + K = 4、df_resid = 1）の固定seed。4観測では多くのseedが
-# 分離するので、LPが分離と判定せずstatsmodels（newton）が収束するseedを選んだ。
-_ORDERED_BOUNDARY_DF1_SEED = 4
+# boundary_df1（n = k + K = 4、df_resid = 1）の固定seed（リンクごと）。4観測では
+# 多くのseedが分離するので、LPが分離と判定せずstatsmodels（newton）が収束するseedを
+# 選んだ（logitのseed 4はprobitでは分離する）。
+_ORDERED_BOUNDARY_DF1_SEED = {"logit": 4, "probit": 7}
 
 _LINK_PPF = {
     "logit": lambda p: np.log(p / (1.0 - p)),
@@ -662,7 +664,7 @@ def generate_ordered_choice_dataset(
         k: 説明変数の数（`many_regressors`は20、`boundary_df1`は1に強制）。
         n_categories: カテゴリ数`K`（`small_n`・`k_min`・`boundary_df1`は3、
             `k_max`は30に強制）。
-        seed: 乱数シード（`boundary_df1`は`_ORDERED_BOUNDARY_DF1_SEED`に強制）。
+        seed: 乱数シード（`boundary_df1`は`_ORDERED_BOUNDARY_DF1_SEED`のリンクの値に強制）。
 
     Returns:
         `(df, true_params)`。`df`は列`y`（Int64、`1..K`）と`x1..xk`。
@@ -677,7 +679,7 @@ def generate_ordered_choice_dataset(
     validate_choice(link, list(_LINK_ERROR), "link")
 
     if scenario == "boundary_df1":
-        seed = _ORDERED_BOUNDARY_DF1_SEED
+        seed = _ORDERED_BOUNDARY_DF1_SEED[link]
     rng = np.random.default_rng(seed)
 
     if scenario in ("small_n", "k_min"):

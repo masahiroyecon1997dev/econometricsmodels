@@ -18,10 +18,10 @@ Notation: `n` is the number of observations, `k` the number of coefficients, `G`
 | FEIV, `estimator="gmm"` | normal | chi-squared (`wald_dist="chi2"`) | none |
 | Logit / Probit | normal | likelihood-ratio chi-squared (`lr_statistic`, `lr_df`) | none |
 | Tobit | normal | Wald chi-squared (`wald_dist="chi2"`, `wald_df`) | none |
-| OrderedLogit | normal (coefficients and cutpoints) | likelihood-ratio chi-squared (`lr_statistic`, `lr_df`; `lr_df` is the number of coefficients, because the cutpoints are in both models) | none |
+| OrderedLogit / OrderedProbit | normal (coefficients and cutpoints) | likelihood-ratio chi-squared (`lr_statistic`, `lr_df`; `lr_df` is the number of coefficients, because the cutpoints are in both models) | none |
 
 - Every results object reports the distribution actually used in `stat_dist` (`"t"` or `"normal"`) and the t degrees of freedom in `stat_df` (`None` for the normal distribution). `stat_df` is the value used for the p-values and confidence intervals, so it can differ from `df_resid` (for example with `cov_type="cluster"` in OLS, WLS, FE, FEIV, RE and 2SLS, or `cov_type="dk"` in FE, FEIV and RE). FEIV with `estimator="gmm"` uses the normal distribution, so `stat_df` is `None`.
-- The degrees of freedom of every test statistic are exposed so you can recompute a p-value yourself: `f_df_num` / `f_df_denom` (OLS, WLS, FE, RE), `wald_df_num` / `wald_df_denom` (IV, FEIV), `wu_hausman_df_num` / `wu_hausman_df_denom`, `weak_instrument_f_df_num` / `weak_instrument_f_df_denom`, `overid_df` (IV, FEIV), `lr_df` (Logit, Probit, OrderedLogit), `wald_df` (Tobit), `hausman_df` (RE). A degrees-of-freedom field is `None` when its statistic is not available. The overall F statistic (`f_statistic`, `f_p_value`) is also `None` when it is not defined, for example for a first-stage regression with `cov_type="cluster"` and no more clusters than slope coefficients (see [Weak instruments](#weak-instruments)).
+- The degrees of freedom of every test statistic are exposed so you can recompute a p-value yourself: `f_df_num` / `f_df_denom` (OLS, WLS, FE, RE), `wald_df_num` / `wald_df_denom` (IV, FEIV), `wu_hausman_df_num` / `wu_hausman_df_denom`, `weak_instrument_f_df_num` / `weak_instrument_f_df_denom`, `overid_df` (IV, FEIV), `lr_df` (Logit, Probit, OrderedLogit, OrderedProbit), `wald_df` (Tobit), `hausman_df` (RE). A degrees-of-freedom field is `None` when its statistic is not available. The overall F statistic (`f_statistic`, `f_p_value`) is also `None` when it is not defined, for example for a first-stage regression with `cov_type="cluster"` and no more clusters than slope coefficients (see [Weak instruments](#weak-instruments)).
 - `REOptions.variance_method` (`"swamy_arora"`, `"wallace_hussain"`, `"amemiya"`) selects how the RE variance components are estimated. All three follow `plm`, except that `"wallace_hussain"` and `"amemiya"` differ from `plm` on a one-way panel whose entities have the same number of observations but different periods. On an unbalanced one-way panel, Swamy-Arora weights the between regression by the number of observations per entity, as `plm` and linearmodels' `RandomEffects` with `small_sample=True` do. linearmodels' default (`small_sample=False`) does not weight it, so with that default the variance components and the estimates differ from linearmodels on an unbalanced panel (they agree on a balanced panel). The formulas and the cases that are rejected are in [Definitions: RE](../methods/re.md#variance-components-variance_method).
 - Two-way RE (two columns in `effects`, balanced panels) reports the number of periods as the value for the second `effects` column in `n_groups`. The second column of `effects` only defines the time effect: the Driscoll-Kraay time column is the separate `dk_time` option.
 - `wald_dist` names the distribution of the overall Wald statistic: `"f"` or `"chi2"` for IV, depending on the estimator, `"f"` or `"chi2"` for FEIV in the same way, and always `"chi2"` for Tobit.
@@ -30,7 +30,7 @@ Notation: `n` is the number of observations, `k` the number of coefficients, `G`
 ### Why the choice differs between methods
 
 - **t / F (OLS, WLS, FE, FEIV, RE, 2SLS).** Under the classical assumptions the standardized coefficient follows a t distribution exactly in finite samples. The same t distribution is used for every `cov_type` (classical, HC0-HC3, cluster, HAC) so that switching the standard error type does not silently change the reference distribution.
-- **Normal / chi-squared (GMM, Logit, Probit, Tobit, OrderedLogit).** The theory behind GMM and maximum likelihood is purely asymptotic. There is no finite-sample degrees-of-freedom argument, so a t distribution would claim a justification that does not exist.
+- **Normal / chi-squared (GMM, Logit, Probit, Tobit, OrderedLogit, OrderedProbit).** The theory behind GMM and maximum likelihood is purely asymptotic. There is no finite-sample degrees-of-freedom argument, so a t distribution would claim a justification that does not exist.
 
 ## Differences from other packages
 
@@ -51,13 +51,13 @@ The defaults below were checked against the package versions listed under [Verif
 | `plm` (`random`) | z (normal) | RE uses t, so p-values and confidence intervals differ; RE's `cov_type="cluster"` small-sample correction matches `plm::vcovHC(type="sss")` (Stata/R-style `G/(G-1)·(n-1)/(n-K)`) |
 | `ivreg::ivreg` | t | same as 2SLS, except with cluster standard errors: `ivreg` takes the Wu-Hausman F denominator degrees of freedom from the observations (`n - k_aug`), while this package uses `G - 1` |
 | `AER::tobit` | z | same as Tobit |
-| `MASS::polr` | `summary()` reports a `t value` column without p-values | the statistic is the same ratio as OrderedLogit's z statistic; OrderedLogit takes its p-values from the normal distribution |
+| `MASS::polr` | `summary()` reports a `t value` column without p-values | with `method = "logistic"` or `method = "probit"`, the statistic is the same ratio as the z statistic of OrderedLogit or OrderedProbit, which take their p-values from the normal distribution |
 
 ### statsmodels
 
 - With the default `cov_type="nonrobust"`, `OLS` uses the t distribution. With any other `cov_type` (HC0-HC3, `"cluster"`, `"HAC"`) it switches to the normal distribution (`use_t=False`). econometricsmodels uses t for every `cov_type`, so pass `use_t=True` to statsmodels when comparing.
 - `Logit` and `Probit` use the normal distribution, as here.
-- `OrderedModel` uses the normal distribution, as OrderedLogit does, but reports its threshold parameters (named `1/2`, `2/3`, …) as the first cutpoint followed by the logarithms of the gaps between consecutive cutpoints, so their values, standard errors and tests differ from OrderedLogit's cutpoints (`1|2`, `2|3`, …), which are the cutpoints themselves. With `cov_type="HC1"` it returns the HC0 covariance (no `n/(n-k)` correction).
+- `OrderedModel` uses the normal distribution, as OrderedLogit and OrderedProbit do, but reports its threshold parameters (named `1/2`, `2/3`, …) as the first cutpoint followed by the logarithms of the gaps between consecutive cutpoints, so their values, standard errors and tests differ from the cutpoints of OrderedLogit and OrderedProbit (`1|2`, `2|3`, …), which are the cutpoints themselves. With `cov_type="HC1"` it returns the HC0 covariance (no `n/(n-k)` correction).
 
 ### linearmodels
 

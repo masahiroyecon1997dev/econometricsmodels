@@ -81,20 +81,21 @@ def freeze(output_dir: Path) -> None:
 
     _freeze_tobit(output_dir)
 
-    # 順序モデルの true_beta は `[β, τ]`（本実装の`params`の並び）。OrderedProbit
-    # の分は、その実装時に `link="probit"` で足す。
-    ordered_logit_true_params: dict[str, list[float]] = {}
-    freeze_scenarios(
-        output_dir,
-        generate_ordered_choice_dataset,
-        ORDERED_SCENARIOS,
-        "ordered_logit",
-        ordered_logit_true_params,
-        link="logit",
-    )
-    (output_dir / "ordered_logit_true_beta.json").write_text(
-        json.dumps(ordered_logit_true_params, indent=2)
-    )
+    # 順序モデルの true_beta は `[β, τ]`（本実装の`params`の並び）。
+    for link in ("logit", "probit"):
+        prefix = f"ordered_{link}"
+        ordered_true_params: dict[str, list[float]] = {}
+        freeze_scenarios(
+            output_dir,
+            generate_ordered_choice_dataset,
+            ORDERED_SCENARIOS,
+            prefix,
+            ordered_true_params,
+            link=link,
+        )
+        (output_dir / f"{prefix}_true_beta.json").write_text(
+            json.dumps(ordered_true_params, indent=2)
+        )
 
 
 if __name__ == "__main__":

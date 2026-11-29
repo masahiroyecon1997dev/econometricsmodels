@@ -1,11 +1,13 @@
-# OrderedLogit のクロスチェック（および hc1・opg の主リファレンス）: MASS::polr + sandwich。
+# OrderedLogit・OrderedProbit のクロスチェック（および hc1・opg の主リファレンス）: MASS::polr + sandwich。
 #
 # 使い方:
-#   Rscript run_polr_crosscheck.R <csv> <cov_type> [<cluster列>] [--confidence-level=X]
+#   Rscript run_polr_crosscheck.R <csv> <cov_type> [<cluster列>] [--confidence-level=X] [--link=logit|probit]
 #   Rscript run_polr_crosscheck.R --settings
 #
 # CSV は列 y（順序のコード、整数）と説明変数の列を持つ（cluster のときはクラスター列も）。
 # 説明変数はクラスター列以外の y 以外の全列。結果は JSON で標準出力に書く。
+# --link は潜在誤差の分布（既定 logit。polr の method の "logistic"・"probit"）。設定はリンクによらず同じで、
+# probit でも SE は本実装と 2e-6 以内で一致する（estfun.polr はリンクの mu.eta を使うのでリンクに依らない）。
 #
 # **polr の設定**（参照値の精度のため。`polr_settings` に集約し `--settings` で出す）:
 # - polr の Hessian は `optim(hessian = TRUE)` が、log 増分のパラメータ（τ_1 と log(τ_j - τ_{j-1})）で
@@ -60,6 +62,11 @@ confidence_level <- if (length(conf_flag)) {
   0.95
 }
 args <- setdiff(args, conf_flag)
+link_flag <- grep("^--link=", args, value = TRUE)
+link <- if (length(link_flag)) sub("^--link=", "", link_flag) else "logit"
+polr_method <- switch(link, logit = "logistic", probit = "probit",
+                      stop(paste("unknown link:", link)))
+args <- setdiff(args, link_flag)
 csv_path <- args[1]
 cov_type <- args[2]
 cluster_col <- if (length(args) >= 3) args[3] else NULL
@@ -80,9 +87,9 @@ ctrl <- list(
 )
 fit_polr <- function(start = NULL) {
   if (is.null(start)) {
-    polr(formula, data = d, Hess = TRUE, method = "logistic", control = ctrl)
+    polr(formula, data = d, Hess = TRUE, method = polr_method, control = ctrl)
   } else {
-    polr(formula, data = d, Hess = TRUE, method = "logistic", control = ctrl,
+    polr(formula, data = d, Hess = TRUE, method = polr_method, control = ctrl,
          start = start)
   }
 }
@@ -141,7 +148,7 @@ cov_list <- lapply(seq_len(p), function(i) named(vc[i, ]))
 names(cov_list) <- param_names
 
 ll <- as.numeric(logLik(model))
-null_model <- polr(y ~ 1, data = d, method = "logistic",
+null_model <- polr(y ~ 1, data = d, method = polr_method,
                    control = list(reltol = polr_settings$reltol,
                                   maxit = polr_settings$maxit))
 ll_null <- as.numeric(logLik(null_model))

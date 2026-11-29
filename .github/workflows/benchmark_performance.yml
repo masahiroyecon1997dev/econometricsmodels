@@ -9,7 +9,7 @@ name: Benchmark (performance)
 #  - タグpush（v*）: リリースごとに性能を記録する（従来どおり）。
 #  - main を base とするPR（＝dev⇒mainのリリースPR）: リリース作業時に、
 #    大標本で推定量が例外を投げる等の回帰をタグを切る前に検知する。
-#    ProbitとTobitは n_sweep_engine_only=(200_000, 1_000_000) を回し、
+#    Probit・Tobit・OrderedLogitは n_sweep_engine_only=(200_000, 1_000_000) を回し、
 #    _run_isolated が check=True のため .fit() が例外を投げるとジョブが失敗する。
 #    加えて max_n_iter（n=1,000,000・newtonの反復回数の上限）を超えても、結果JSONを
 #    書いた後にジョブが失敗する（収束はするが遅くなる退行の検知）。
@@ -43,7 +43,7 @@ jobs:
       # 1手法が失敗しても他手法の計測は続行する（手法ごとに独立した記録のため）。
       fail-fast: false
       matrix:
-        method: [ols, wls, logit, probit, iv, tobit, fe, fe_iv, re]
+        method: [ols, wls, logit, probit, iv, tobit, ordered_logit, fe, fe_iv, re]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

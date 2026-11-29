@@ -92,7 +92,7 @@
 | F4 | 合成データ | `generate_ordered_choice_dataset(scenario, link)`を`benchmark/nonlinear/datasets.py`に足す。2値モデルの共通シナリオに順序モデル固有のシナリオを足す | **10章**。共通11＋固有7シナリオと、`baseline`の派生（クラスター・信頼水準・`solver`・コードのずらし）。全シナリオで試作の生成関数の成立を確認済み | **確定**: 10章のとおり |
 | F4' | 実データ | 順序の被説明変数を持つWooldridgeのデータ。候補を走査（118データセット） | **10章**。`happiness`（`happy`、K=3、n=16991、地域G=9でクラスター）と`beauty`（`looks`、K=5、両端が少数）を推奨。`beauty`に`belavg`を入れると実データの分離の例になる。`affairs`（`ratemarr`、K=5）は予備 | **確定**: 10章のとおり |
 | F5 | テストの網羅性 | `testing-policy.md`の網羅性要件（`cov_type`×`solver`×切片なしの扱い・クラスター境界・信頼水準・検証順序・pickle・GIL・panic境界・エラー`code`）。`/test-new`と`/review-testing`で確認 | 左のとおり | 確定 |
-| F6 | 性能比較 | `performance/compare_ordered_logit.py`・`compare_ordered_probit.py`。statsmodelsの最適化器（`bfgs`か`newton`）をどれにするか（`nm`は不公平）。`n`の掃引に加え`K`の掃引 | `solver`軸と`n_sweep_engine_only=(200_000, 1_000_000)`の大標本ガードを既存手法と同型に | 未決 |
+| F6 | 性能比較 | `performance/compare_ordered_logit.py`・`compare_ordered_probit.py`。statsmodelsの最適化器（`bfgs`か`newton`）をどれにするか（`nm`は不公平）。`n`の掃引に加え`K`の掃引 | `solver`軸と`n_sweep_engine_only=(200_000, 1_000_000)`の大標本ガードを既存手法と同型に | **確定（2026-11-29）**: statsmodelsは`newton`・既定`tol`（`1e-14`は数値Hessianのノイズで収束しない。`nm`は使わない）。`K`の軸は設けず`K=4`固定（engineの時間は`K`にほぼ依らない。スポット計測をノートに記録）。Probitと同型（`n_sweep=(10_000, 100_000)`・`n_sweep_engine_only=(200_000, 1_000_000)`・`extra_methods=("bfgs", "lbfgs")`）。`max_n_iter`は補償和と`BelowCostResolution`を両方戻した実験（5→10反復）から7。opg・hc1はengine単独。OrderedLogitは`performance/compare_ordered_logit.py`・`docs/performance/ordered_logit.md`で実装済み。OrderedProbitも同じ形 |
 
 ### G. ドキュメント
 
@@ -462,7 +462,7 @@
   `error-handling.md`5.4章の「判定は`has_no_variation`の1か所」に順序モデルの例外として書き足す。
 - 空の`y`では`categories`が空。`y`の検査は観測数より先なので、`K-1`を先に計算すると`usize`の下位あふれになる（`k + K - 1`の順か`saturating_sub`）。
 - `verify_no_ordered_separation`の`means`には、`fit`が最適化で平均を引くか（C2）によらず列の平均を渡す。
-- 分離のLPは1ラウンドに長さ`3n`の一時領域を確保する（2値は`n`）。`n=10^6`のコストを性能比較（F6）で計る。
+- 分離のLPは1ラウンドに長さ`3n`の一時領域を確保する（2値は`n`）。`n=10^6`のコストを性能比較（F6）で計る。**計測済み（2026-11-29）**: `n=10^6`で約0.11秒（fit全体の約5%）、`K=30`でもほぼ同じ。`docs/performance/ordered_logit.md`「考察」。
 - `OUTCOME_*`等の新しい`code`を`UNREACHABLE_CODES`から`MIGRATED_CODES`へ移す（バインディングの後）。
 - 既存の`OUTCOME_CONSTANT`の文面「so a model with an intercept has nothing to explain」は、切片の無い順序モデルにそのまま当てはまらない。
   配線時に「an intercept or cutpoints」のように一般化する（`params`は変えないので非破壊。`error-handling.md`5.4章の表も更新）。

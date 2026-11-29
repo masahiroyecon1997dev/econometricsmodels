@@ -216,10 +216,13 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   **実際にビルドされる**。パッチ版1.1.6へ`Cargo.lock`を更新して解消済み（ビルドされるクレートの版が
   変わるため`THIRD-PARTY-LICENSES.html`も再生成した）。ignore listには登録しない。
 - **`chrono`/`chrono-tz`（RUSTSEC-2026-0543/0555、unmaintained）、`humantime`（RUSTSEC-2026-0542、
-  unmaintained）**: `chrono`/`chrono-tz`は`polars-arrow`経由で**実際にビルドされる**、`humantime`は
-  ビルドされない。いずれも修正版が無く、`polars`側の対応待ち。unmaintained・unsoundの警告は
-  `cargo audit`（CIは素の`cargo audit`で`--deny`を付けない）を失敗させないため、ignore listには
-  登録せず警告のまま残して追跡する。
+  unmaintained）**: `chrono`/`chrono-tz`は`polars-arrow`経由で**実際にビルドされる**。`humantime`は
+  `polars → object_store`経由（`quick-xml`と同じ経路）でビルドされない。いずれも修正版が無く、
+  `polars`側の対応待ち。
+- **ignore listに登録する基準**: unmaintained・unsoundの警告は`cargo audit`（CIは素の`cargo audit`で
+  `--deny`を付けない）を失敗させないが、修正版が無く上流待ちになったものは、脆弱性と同じく
+  ignore listに登録する（`bincode`・`paste`・`chrono`系）。登録しておくと、新しく出た警告だけが
+  `cargo audit`の出力に残り、見落としにくい。修正版があるものは登録せず、`Cargo.lock`の更新で解消する。
 - **`event-listener`（RUSTSEC-2026-0221、unsound）**: 経路は`polars-lazy → polars-stream → async-channel`
   （ビルドされない）。パッチ版5.4.2へ`Cargo.lock`を更新して解消済みのため、ignore listには登録しない。
 

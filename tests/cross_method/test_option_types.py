@@ -30,6 +30,8 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -66,6 +68,9 @@ FIELDS = [
     (TobitOptions, "tol", "float"),
     (TobitOptions, "lower", "float"),
     (TobitOptions, "upper", "float"),
+    (OrderedLogitOptions, "confidence_level", "float"),
+    (OrderedLogitOptions, "max_iter", "int"),
+    (OrderedLogitOptions, "tol", "float"),
     (IVOptions, "confidence_level", "float"),
     (IVOptions, "hac_lags", "int"),
     (IVOptions, "gmm_max_iter", "int"),
@@ -298,6 +303,8 @@ def _fit(options, df):
         return Probit(df, y="y01", x=["x1"], options=options).fit()
     if cls is TobitOptions:
         return Tobit(df, y="yc", x=["x1"], options=options).fit()
+    if cls is OrderedLogitOptions:
+        return OrderedLogit(df, y="yo", x=["x1"], options=options).fit()
     if cls is IVOptions:
         return IV(
             df,
@@ -330,6 +337,7 @@ ALL_OPTION_CLASSES = [
     LogitOptions,
     ProbitOptions,
     TobitOptions,
+    OrderedLogitOptions,
     IVOptions,
     FEOptions,
     FEIVOptions,
@@ -391,8 +399,8 @@ def test_huge_dk_bandwidth_is_validation_error(df, cls, huge, how):
 @pytest.mark.parametrize("how", SETTERS)
 @pytest.mark.parametrize(
     "cls",
-    [LogitOptions, ProbitOptions, TobitOptions],
-    ids=["Logit", "Probit", "Tobit"],
+    [LogitOptions, ProbitOptions, TobitOptions, OrderedLogitOptions],
+    ids=["Logit", "Probit", "Tobit", "OrderedLogit"],
 )
 class TestMleOptionValues:
     def test_negative_huge_max_iter_is_validation_error(self, df, cls, how):
@@ -663,6 +671,9 @@ STRING_FIELDS = [
     (TobitOptions, "cov_type", "text", False),
     (TobitOptions, "cluster", "column", True),
     (TobitOptions, "solver", "text", False),
+    (OrderedLogitOptions, "cov_type", "text", False),
+    (OrderedLogitOptions, "cluster", "column", True),
+    (OrderedLogitOptions, "solver", "text", False),
     (IVOptions, "estimator", "text", False),
     (IVOptions, "cov_type", "text", False),
     (IVOptions, "cluster", "column", True),

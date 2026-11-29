@@ -36,6 +36,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
     Probit,
     REOptions,
     Tobit,
@@ -103,6 +105,21 @@ def test_tobit_uses_normal(panel_df):
     _check_normal(
         Tobit(panel_df, y="y_cens", x=["x1", "x2"], options=options).fit()
     )
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "cluster"])
+def test_ordered_logit_uses_normal_for_slopes_and_cutpoints(
+    panel_df, cov_type
+):
+    """閾値にも傾きと同じz検定を使い、`cluster`でも自由度`G-1`のt分布にしない。"""
+    options = OrderedLogitOptions(cov_type=cov_type, cluster="entity")
+    if cov_type != "cluster":
+        options = OrderedLogitOptions(cov_type=cov_type)
+    res = OrderedLogit(
+        panel_df, y="y_ord", x=["x1", "x2"], options=options
+    ).fit()
+    assert set(res.cutpoint_names) <= set(res.test_stats)
+    _check_normal(res)
 
 
 @pytest.mark.parametrize(

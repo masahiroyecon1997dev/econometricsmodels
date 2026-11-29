@@ -1,0 +1,686 @@
+//! OrderedLogitの推定オプション・結果、およびPython（polars DataFrame + 列名 + オプション）から
+//! `engine::nonlinear::ordered_logit`（閾値つきの最尤推定・標準誤差・適合度統計量・カテゴリ別確率）を
+//! 呼び出し、結果をPython側に返すところまでの一連の処理。
+//!
+//! 構成は`logit.rs`と同じ（`build_ordered_logit_input`はプレーンな`polars::DataFrame`を受け取り、
+//! `fit`がGILを手放して`fit_frame`を走らせる）。Logitとの違い:
+//!
+//! - 切片が無い（閾値が切片の役割をする）ので`include_intercept`を持たず、列の抽出は
+//!   `include_intercept=false`で行う（`"const"`という列名も通常の列として受け付ける）。
+//! - 閾値の名前（`"1|2"`等）は`y`のコードで決まるので、`x`の列名との衝突はengineが`y`の検査の直後に
+//!   調べる（Tobitの`"sigma"`のような`extra_x_check`は使わない）。
+//! - `predict()`はカテゴリごとの`K`本の列を返し、Pythonのラッパーが`categories`をキーにした`dict`にする。
+//!   `augment()`は`predicted_probability_<コード>`を`K`列足す。`pred_table()`は`K×K`。
+//! - pickleの状態に`categories`を持たせる（`from_parts`が`source_data`の`y`との整合を検査する）。
+//!
+//! 【言語方針】公開API（`OrderedLogitOptions`/`OrderedLogitResult`）のdocコメントと、`ValidationError`の
+//! メッセージ文字列は英語。それ以外は日本語。
+
+use crate::shared::errors::guard;
+use engine::nonlinear::common::MleFitOptions;
+use engine::nonlinear::ordered_logit::{
+    OrderedLogitEstimator, OrderedLogitFitted, OrderedLogitInput,
+};
+use polars::prelude::DataFrame;
+use pyo3::prelude::*;
+
+use super::common::{
+    BuiltMleInput, MleColumnSpec, extract_mle_columns, mle_error_to_pyerr, predict_out_of_sample,
+    resolve_mle_tol_default, solver_name,
+};
+use crate::shared::augment::append_predicted_columns;
+use crate::shared::column_extraction::SelectedData;
+use crate::shared::mat_conversion::mat_to_rows;
+use crate::shared::option_repr::PyRepr;
+use crate::shared::option_values::{
+    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_text,
+};
+
+/// `augment()`が足す列の名前の接頭辞。`predict()`の辞書のキー（`str(code)`）を後ろに付ける。
+const AUGMENT_COLUMN_PREFIX: &str = "predicted_probability_";
+
+/// Estimation options for OrderedLogit.
+///
+/// All arguments are keyword-only.
+///
+/// Options by purpose:
+///
+/// - Standard errors: `cov_type`; with `"cluster"` also `cluster`.
+/// - Optimizer: `solver`, `max_iter`, `tol`, `raise_on_non_convergence`.
+/// - Confidence intervals: `confidence_level`.
+// `LogitOptions`から`include_intercept`を除いたもの（切片は閾値と同時に識別できない）。共通フィールドの
+// 署名・既定値・setter・docは`tests/cross_method/test_mle_options_consistency.py`がLogitと照合する。
+// `tol`のdocは、分離の近くの一致の目安（Logit/Probitで実測した値）を述べない形（Tobitと同じ文面）にしている。
+#[pyclass(from_py_object, module = "econometricsmodels._lib")]
+#[derive(Debug, Clone)]
+pub struct OrderedLogitOptions {
+    /// Standard error type: one of "classical", "opg", "hc0",
+    /// "hc1", "cluster". Case-insensitive.
+    #[pyo3(get)]
+    pub cov_type: String,
+
+    /// Confidence level for confidence intervals, in the range (0, 1).
+    /// Defaults to 0.95 (a 95% confidence interval).
+    #[pyo3(get)]
+    pub confidence_level: f64,
+
+    /// Column name to use as the cluster group key when `cov_type="cluster"`.
+    /// Refers to a column in `data` rather than being passed as a separate array.
+    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    #[pyo3(get)]
+    pub cluster: Option<String>,
+
+    /// Optimization solver: one of "newton" (default), "bfgs", "lbfgs".
+    /// Case-insensitive.
+    #[pyo3(get)]
+    pub solver: String,
+
+    /// Maximum number of solver iterations, an integer from 1 to 10,000 (anything else
+    /// raises `ValidationError`).
+    #[pyo3(get)]
+    pub max_iter: i64,
+
+    /// Convergence tolerance. For `solver="newton"`, an absolute threshold on
+    /// the total gradient norm (default `1e-6`). For `solver="bfgs"`/`"lbfgs"`,
+    /// a per-observation-average gradient threshold (the total gradient norm
+    /// divided by the number of observations must fall below `tol`, default
+    /// `1e-8`), matching how statsmodels/scipy normalize convergence checks
+    /// by `nobs`. The two defaults are not interchangeable: Newton's absolute
+    /// semantics with a `1e-8` threshold (or bfgs/lbfgs's normalized
+    /// semantics with a `1e-6` threshold) measurably degrades either speed or
+    /// precision. Passing `tol` explicitly always uses the
+    /// semantics of the chosen `solver`. For `bfgs`/`lbfgs`, the solver also
+    /// reports convergence when the gradient norm is within `100 * tol` of the
+    /// target and the line search can no longer make progress because the
+    /// log-likelihood has reached floating-point precision (common with very
+    /// large samples); this window scales with `tol`, so it widens if you
+    /// loosen `tol`. For `bfgs`/`lbfgs`, `tol` decides when the iteration
+    /// stops, so the estimate falls short of the exact maximum by roughly the
+    /// Newton step at the stopping point. In the verification scenarios the
+    /// coefficients and standard errors differ from those of `solver="newton"`
+    /// by about `2e-7` in relative terms. A smaller `tol` often brings them
+    /// closer, but a run also stops when the log-likelihood no longer changes
+    /// within floating-point precision, and then a smaller `tol` changes
+    /// nothing. Note: the solver-dependent default is resolved once, at
+    /// construction time. Changing `solver` afterwards via the setter does not
+    /// re-resolve `tol` — set both together (or set `tol` explicitly) if you
+    /// change `solver` after construction.
+    #[pyo3(get)]
+    pub tol: f64,
+
+    /// If true (default), raise `ComputationError` when the solver fails to
+    /// converge within `max_iter` iterations. If false, return the result at the
+    /// final iterate instead (with `converged=False`).
+    #[pyo3(get, set)]
+    pub raise_on_non_convergence: bool,
+}
+
+crate::shared::pickle::impl_pickle_state!(OrderedLogitOptions {
+    cov_type,
+    confidence_level,
+    cluster,
+    solver,
+    max_iter,
+    tol,
+    raise_on_non_convergence,
+});
+
+impl OrderedLogitOptions {
+    /// このオプションが指名するデータの列（`cluster`）。`LogitOptions::data_columns`と同じ。
+    pub(crate) fn data_columns(&self) -> Vec<String> {
+        self.cluster.iter().cloned().collect()
+    }
+}
+
+#[pymethods]
+impl OrderedLogitOptions {
+    fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
+        crate::shared::pickle::reduce(slf)
+    }
+
+    #[new]
+    #[pyo3(signature = (
+        *,
+        cov_type = "classical".to_string(),
+        confidence_level = 0.95,
+        cluster = None,
+        solver = "newton".to_string(),
+        max_iter = 35,
+        tol = None,
+        raise_on_non_convergence = true,
+    ))]
+    fn new(
+        #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
+        #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
+        #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
+        #[pyo3(from_py_with = crate::shared::option_values::solver_arg)] solver: String,
+        #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
+        #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
+        raise_on_non_convergence: bool,
+    ) -> Self {
+        // `tol`の既定値はsolver依存（理由は`resolve_mle_tol_default`参照）。
+        let tol = resolve_mle_tol_default(&solver, tol);
+        Self {
+            cov_type,
+            confidence_level,
+            cluster,
+            solver,
+            max_iter,
+            tol,
+            raise_on_non_convergence,
+        }
+    }
+
+    #[setter]
+    fn set_confidence_level(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.confidence_level = extract_strict_float(value, "confidence_level")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_max_iter(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.max_iter = extract_strict_int(value, "max_iter")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_tol(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.tol = extract_strict_float(value, "tol")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_cov_type(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.cov_type = extract_strict_text(value, "cov_type")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_cluster(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.cluster = extract_strict_opt_column(value, "cluster")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_solver(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.solver = extract_strict_text(value, "solver")?;
+        Ok(())
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "OrderedLogitOptions(cov_type={}, confidence_level={}, cluster={}, solver={}, \
+             max_iter={}, tol={}, raise_on_non_convergence={})",
+            self.cov_type.py_repr(),
+            self.confidence_level.py_repr(),
+            self.cluster.py_repr(),
+            self.solver.py_repr(),
+            self.max_iter.py_repr(),
+            self.tol.py_repr(),
+            self.raise_on_non_convergence.py_repr()
+        )
+    }
+}
+
+/// Estimation results for OrderedLogit.
+///
+/// Structured data only (no `summary()`). All array-valued fields (`params`,
+/// `std_errors`, etc.) share the same order as `param_names`: the slope
+/// coefficients (one per column of `x`) followed by the cutpoints.
+///
+/// `predict()` / `augment()` / `pred_table()` are separate methods, not fields.
+// `LogitResult`と同じ設計（`skip_from_py_object`・フィールドごとの`#[pyo3(get)]`・`Clone`なし）。
+#[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
+#[derive(Debug)]
+pub struct OrderedLogitResult {
+    #[pyo3(get)]
+    pub params: Vec<f64>,
+    #[pyo3(get)]
+    pub std_errors: Vec<f64>,
+    /// Covariance matrix of the parameters under `cov_type`, one row per entry of
+    /// `param_names` (same order on both axes).
+    #[pyo3(get)]
+    pub cov_params: Vec<Vec<f64>>,
+    #[pyo3(get)]
+    pub test_stats: Vec<f64>,
+    /// Distribution of `test_stats`: always `"normal"`.
+    #[pyo3(get)]
+    pub stat_dist: String,
+    /// Degrees of freedom of the t distribution (always `None`, since `stat_dist` is
+    /// `"normal"`).
+    #[pyo3(get)]
+    pub stat_df: Option<i64>,
+    #[pyo3(get)]
+    pub p_values: Vec<f64>,
+    #[pyo3(get)]
+    pub conf_lower: Vec<f64>,
+    #[pyo3(get)]
+    pub conf_upper: Vec<f64>,
+    /// Names of the parameters: the columns of `x`, then the cutpoints (`cutpoint_names`).
+    #[pyo3(get)]
+    pub param_names: Vec<String>,
+    /// The outcome codes, in increasing order (consecutive integers).
+    #[pyo3(get)]
+    pub categories: Vec<i64>,
+    /// The estimated cutpoints, in increasing order. `cutpoints[j]` lies between
+    /// `categories[j]` and `categories[j + 1]`.
+    #[pyo3(get)]
+    pub cutpoints: Vec<f64>,
+    /// Names of the cutpoints in `param_names`, such as `"1|2"`: the two adjacent
+    /// outcome codes joined by `|`.
+    #[pyo3(get)]
+    pub cutpoint_names: Vec<String>,
+    #[pyo3(get)]
+    pub dep_var_name: String,
+    #[pyo3(get)]
+    pub log_likelihood: f64,
+    #[pyo3(get)]
+    pub log_likelihood_null: f64,
+    #[pyo3(get)]
+    pub lr_statistic: f64,
+    #[pyo3(get)]
+    pub lr_p_value: f64,
+    /// Degrees of freedom of the chi-squared likelihood-ratio test (the number of
+    /// slope coefficients).
+    #[pyo3(get)]
+    pub lr_df: Option<usize>,
+    #[pyo3(get)]
+    pub pseudo_r_squared: f64,
+    #[pyo3(get)]
+    pub aic: f64,
+    #[pyo3(get)]
+    pub bic: f64,
+    #[pyo3(get)]
+    pub n_obs: usize,
+    #[pyo3(get)]
+    pub df_model: usize,
+    #[pyo3(get)]
+    pub df_resid: usize,
+    #[pyo3(get)]
+    pub converged: bool,
+    #[pyo3(get)]
+    pub n_iter: usize,
+    /// Standard error type actually used (echoes `OrderedLogitOptions.cov_type`,
+    /// normalized to lowercase; e.g. `"classical"`, `"opg"`, `"hc1"`, `"cluster"`).
+    #[pyo3(get)]
+    pub cov_type: String,
+    /// Optimization solver actually used (echoes `OrderedLogitOptions.solver`,
+    /// normalized to lowercase; one of `"newton"`, `"bfgs"`, `"lbfgs"`).
+    #[pyo3(get)]
+    pub solver: String,
+    /// Not exposed to Python; only `predict`/`augment`/`pred_table` read it.
+    fitted: OrderedLogitFitted,
+    /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
+    /// the predicted columns to it, so every column is kept, including the ones the model
+    /// does not read.
+    source_data: Py<PyAny>,
+}
+
+// 入力データのうち`y`・`x`は状態に入れない（`source_data`の列から作り直せる）。入れるのは、`x`の列名・`y`の列名・
+// カテゴリのコード・パラメータ（傾きの後に閾値）・分散共分散行列。`categories`を入れるのは、`from_parts`が
+// 「`source_data`の`y`が保存時のカテゴリのコードで書かれているか」を検査できるようにするため（`y`から作り直すと
+// 検査が同じ`y`同士の比較になり意味を持たない）。列が無い・不整合なら`PICKLE_FORMAT_MISMATCH`。
+impl crate::shared::pickle::PickleFieldFromSource for OrderedLogitFitted {
+    fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        use crate::shared::pickle::{PickleField, to_tuple};
+        let input = self.input();
+        to_tuple(
+            py,
+            vec![
+                input.x_names().to_vec().to_py(py)?,
+                input.dep_var_name().to_string().to_py(py)?,
+                self.categories().to_vec().to_py(py)?,
+                self.params().to_vec().to_py(py)?,
+                self.cov_params().to_py(py)?,
+            ],
+        )
+    }
+
+    fn from_py(obj: &Bound<'_, PyAny>, source: &Bound<'_, PyAny>) -> Option<Self> {
+        use crate::nonlinear::common::rebuild_columns;
+        use crate::shared::pickle::{PickleField, from_tuple};
+        let items = from_tuple(obj, 5)?;
+        let x_names: Vec<String> = PickleField::from_py(&items[0])?;
+        let dep_var_name: String = PickleField::from_py(&items[1])?;
+        let categories: Vec<i64> = PickleField::from_py(&items[2])?;
+        let params: Vec<f64> = PickleField::from_py(&items[3])?;
+        // 傾きの数（閾値`K-1`個を除いた長さ）が`x`の列数と合うかを、列を読む前に確かめる。
+        let n_slopes = params.len().checked_sub(categories.len().checked_sub(1)?)?;
+        let (y, x) = rebuild_columns(source, &dep_var_name, &x_names, false, n_slopes)?;
+        let input = OrderedLogitInput::from_columns(&y, &x, x_names, dep_var_name).ok()?;
+        OrderedLogitFitted::from_parts(input, categories, params, PickleField::from_py(&items[4])?)
+            .ok()
+    }
+}
+
+crate::shared::pickle::impl_pickle_state!(OrderedLogitResult {
+    params,
+    std_errors,
+    cov_params,
+    test_stats,
+    stat_dist,
+    stat_df,
+    p_values,
+    conf_lower,
+    conf_upper,
+    param_names,
+    categories,
+    cutpoints,
+    cutpoint_names,
+    dep_var_name,
+    log_likelihood,
+    log_likelihood_null,
+    lr_statistic,
+    lr_p_value,
+    lr_df,
+    pseudo_r_squared,
+    aic,
+    bic,
+    n_obs,
+    df_model,
+    df_resid,
+    converged,
+    n_iter,
+    cov_type,
+    solver,
+    source_data,
+} rebuilt_from(source_data) {
+    fitted
+});
+
+impl OrderedLogitResult {
+    /// `new_data`（`Some`のとき）または学習データの、カテゴリごとの確率の列（`categories`の順）。
+    fn probability_columns(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<Vec<f64>>> {
+        let Some(new_data) = new_data else {
+            return Ok(self.fitted.predict());
+        };
+        predict_out_of_sample(
+            new_data,
+            self.fitted.input().x_names(),
+            false,
+            |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
+        )
+    }
+}
+
+#[pymethods]
+impl OrderedLogitResult {
+    fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
+        crate::shared::pickle::reduce(slf)
+    }
+
+    /// Predicted probability of every category for the training data used in
+    /// `fit()`, or for `new_data` when given: one list per category (in the order
+    /// of `categories`), each with one value per observation.
+    ///
+    /// # Errors
+    /// - A required `x` column is missing from `new_data`, cannot be cast to a
+    ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`.
+    #[pyo3(signature = (new_data=None))]
+    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<Vec<f64>>> {
+        guard(|| self.probability_columns(new_data))
+    }
+
+    /// The source data (training data, or `new_data` when given) with one
+    /// `"predicted_probability_<code>"` column per category appended, in the order
+    /// of `categories`.
+    ///
+    /// # Errors
+    /// - Same as `predict()`.
+    /// - The source data already has a column with one of those names:
+    ///   `ValidationError` (would otherwise silently overwrite it).
+    #[pyo3(signature = (new_data=None))]
+    fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
+        guard(|| {
+            let probabilities = self.probability_columns(new_data)?;
+            let source = match new_data {
+                Some(new_data) => new_data.clone(),
+                None => self.source_data.bind(py).clone(),
+            };
+            let columns = self
+                .fitted
+                .categories()
+                .iter()
+                .map(|code| format!("{AUGMENT_COLUMN_PREFIX}{code}"))
+                .zip(probabilities)
+                .collect();
+            append_predicted_columns(&source, columns)
+        })
+    }
+
+    /// K x K classification table `table[actual][predicted]`, rows and columns in
+    /// the order of `categories`.
+    ///
+    /// The predicted category is the one with the highest predicted probability
+    /// (ties go to the lower code). There is no `new_data` argument: the table
+    /// describes the training data only.
+    fn pred_table(&self) -> PyResult<Vec<Vec<f64>>> {
+        guard(|| Ok(mat_to_rows(&self.fitted.pred_table())))
+    }
+}
+
+/// Pythonから渡された `data` / `y` / `x` / `options` を検証し、
+/// `engine::nonlinear::ordered_logit::OrderedLogitInput::from_columns`を呼び出すところまでを行う。
+///
+/// # Errors
+/// - オプションの値・組合せ、ロール構造、列の抽出の問題は`extract_mle_columns`の順に`ValidationError`
+///   （切片が無いので`"const"`列との衝突は検査しない）
+/// - それ以外（次元不一致等）は`MleError`から`mle_error_to_pyerr`で変換。`y`の値（整数・カテゴリ数・欠番）と
+///   閾値の名前との衝突は、ここではなく`OrderedLogitEstimator::fit`が検査する
+pub(crate) fn build_ordered_logit_input(
+    df: &DataFrame,
+    y: String,
+    x: Vec<String>,
+    options: &OrderedLogitOptions,
+) -> PyResult<BuiltMleInput<OrderedLogitInput>> {
+    let cols = extract_mle_columns(
+        df,
+        &y,
+        &x,
+        MleColumnSpec {
+            cov_type: &options.cov_type,
+            solver: &options.solver,
+            cluster: options.cluster.as_deref(),
+            include_intercept: false,
+        },
+        None,
+    )?;
+
+    let input =
+        OrderedLogitInput::from_columns(&cols.y, &cols.x, x, y).map_err(mle_error_to_pyerr)?;
+
+    Ok(BuiltMleInput {
+        input,
+        cov_type: cols.cov_type,
+        cov_type_name: cols.cov_name.to_string(),
+        solver: cols.solver,
+    })
+}
+
+/// `build_ordered_logit_input`で構築した入力に対して`OrderedLogitEstimator::fit`を呼び出し、
+/// `OrderedLogitResult`として返す。GILは`logit::fit`と同じく手放して走らせる。
+///
+/// # Errors
+/// `build_ordered_logit_input`のエラーと、`OrderedLogitEstimator::fit`が返す`MleError`
+/// （`mle_error_to_pyerr`で変換。一覧はそのdocコメント）。
+pub(crate) fn fit(
+    py: Python<'_>,
+    data: SelectedData,
+    y: String,
+    x: Vec<String>,
+    options: &OrderedLogitOptions,
+) -> PyResult<OrderedLogitResult> {
+    let SelectedData { source, frame } = data;
+    py.detach(|| fit_frame(&frame, source, y, x, options))
+}
+
+/// [`fit`]の純Rust部分（GILを手放した状態で走る）。`source`は結果に載せるだけ。
+fn fit_frame(
+    df: &DataFrame,
+    source: Py<PyAny>,
+    y: String,
+    x: Vec<String>,
+    options: &OrderedLogitOptions,
+) -> PyResult<OrderedLogitResult> {
+    let BuiltMleInput {
+        input,
+        cov_type,
+        cov_type_name,
+        solver,
+    } = build_ordered_logit_input(df, y, x, options)?;
+
+    let estimator = OrderedLogitEstimator::fit(
+        input,
+        MleFitOptions {
+            solver,
+            max_iter: options.max_iter,
+            tol: options.tol,
+            raise_on_non_convergence: options.raise_on_non_convergence,
+            cov_type,
+            confidence_level: options.confidence_level,
+        },
+    )
+    .map_err(mle_error_to_pyerr)?;
+
+    Ok(OrderedLogitResult {
+        params: estimator.params().to_vec(),
+        std_errors: estimator.std_errors().to_vec(),
+        cov_params: mat_to_rows(estimator.cov_params()),
+        test_stats: estimator.test_stats().to_vec(),
+        stat_dist: estimator.stat_dist().name().to_string(),
+        stat_df: estimator.stat_dist().df().map(|df| df as i64),
+        p_values: estimator.p_values().to_vec(),
+        conf_lower: estimator.conf_lower().to_vec(),
+        conf_upper: estimator.conf_upper().to_vec(),
+        param_names: estimator.param_names().to_vec(),
+        categories: estimator.categories().to_vec(),
+        cutpoints: estimator.cutpoints().to_vec(),
+        cutpoint_names: estimator.cutpoint_names().to_vec(),
+        dep_var_name: estimator.input().dep_var_name().to_string(),
+        log_likelihood: estimator.log_likelihood(),
+        log_likelihood_null: estimator.log_likelihood_null(),
+        lr_statistic: estimator.lr_statistic(),
+        lr_p_value: estimator.lr_p_value(),
+        lr_df: estimator.lr_df(),
+        pseudo_r_squared: estimator.pseudo_r_squared(),
+        aic: estimator.aic(),
+        bic: estimator.bic(),
+        n_obs: estimator.n_obs(),
+        df_model: estimator.df_model(),
+        df_resid: estimator.df_resid(),
+        converged: estimator.converged(),
+        n_iter: estimator.n_iter(),
+        cov_type: cov_type_name,
+        solver: solver_name(solver).to_string(),
+        fitted: estimator.into_fitted(),
+        source_data: source,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use engine::nonlinear::common::{CovType as EngineCovType, SolverType as EngineSolverType};
+    use polars::df;
+
+    fn default_options() -> OrderedLogitOptions {
+        OrderedLogitOptions::new(
+            "classical".to_string(),
+            0.95,
+            None,
+            "newton".to_string(),
+            35,
+            None,
+            true,
+        )
+    }
+
+    fn well_formed_df() -> DataFrame {
+        df!(
+            "y" => [1.0, 2.0, 3.0, 1.0, 2.0, 3.0],
+            "const" => [10.0, 20.0, 30.0, 40.0, 50.0, 65.0],
+            "x2" => [-5.0, 2.0, 8.0, -1.0, 3.0, 0.5],
+        )
+        .unwrap()
+    }
+
+    /// `tol=None`のとき、`solver`に応じた既定値（Logitと同じ）が解決されるはず。
+    #[test]
+    fn new_resolves_tol_default_based_on_solver() {
+        assert_eq!(default_options().tol, 1e-6);
+        let bfgs = OrderedLogitOptions::new(
+            "classical".to_string(),
+            0.95,
+            None,
+            "BFGS".to_string(),
+            35,
+            None,
+            true,
+        );
+        assert_eq!(bfgs.tol, 1e-8);
+    }
+
+    /// 切片が無いので、`"const"`という列名も通常の説明変数として受け付け、`x_names`は`x`のとおりになるはず。
+    #[test]
+    fn build_input_accepts_const_column_name_and_keeps_x_names() {
+        let Ok(BuiltMleInput {
+            input,
+            cov_type,
+            cov_type_name,
+            solver,
+        }) = build_ordered_logit_input(
+            &well_formed_df(),
+            "y".to_string(),
+            vec!["const".to_string(), "x2".to_string()],
+            &default_options(),
+        )
+        else {
+            panic!("expected Ok");
+        };
+
+        assert_eq!(input.nobs(), 6);
+        assert_eq!(input.k(), 2);
+        assert_eq!(input.x_names(), ["const".to_string(), "x2".to_string()]);
+        assert_eq!(input.dep_var_name(), "y");
+        assert!(matches!(cov_type, EngineCovType::Classical));
+        assert_eq!(cov_type_name, "classical");
+        assert!(matches!(solver, EngineSolverType::Newton));
+    }
+
+    /// `y`の値（整数・カテゴリ数・欠番）と閾値の名前との衝突は、engineの`fit`が`y`の検査の順に調べる。
+    /// 受け口で先に弾くと検査の順序（`tests/cross_method/test_validation_order.py`）が崩れるので、
+    /// `build_ordered_logit_input`はこれらを通すはず。
+    #[test]
+    fn build_input_leaves_outcome_and_cutpoint_name_checks_to_the_engine() {
+        let df = df!(
+            "y_fraction" => [1.0, 2.5, 3.0, 1.0],
+            "y_two" => [0.0, 1.0, 0.0, 1.0],
+            "y_gap" => [1.0, 2.0, 4.0, 1.0],
+            "1|2" => [0.5, -1.0, 2.0, 0.0],
+        )
+        .unwrap();
+        for y in ["y_fraction", "y_two", "y_gap"] {
+            let result = build_ordered_logit_input(
+                &df,
+                y.to_string(),
+                vec!["1|2".to_string()],
+                &default_options(),
+            );
+            assert!(result.is_ok(), "{y} should reach the engine");
+        }
+    }
+
+    #[test]
+    fn build_input_returns_error_for_unknown_cov_type() {
+        let mut options = default_options();
+        options.cov_type = "bogus".to_string();
+
+        let result = build_ordered_logit_input(
+            &well_formed_df(),
+            "y".to_string(),
+            vec!["x2".to_string()],
+            &options,
+        );
+        assert!(result.is_err());
+    }
+}

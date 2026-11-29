@@ -16,7 +16,9 @@
 6. オプションの列（`cluster`・`hac_time`・`dk_time`・GMMの重み行列の列）
 7. エンジンの検査。設定値 → データの大きさに依る検査の順:
    `confidence_level` → `max_iter` → `tol` → `gmm_max_iter` → `gmm_tol` →
-   `y`の値・打ち切り境界（Logit/Probit/Tobit）。観測数の不足は、故障が入力の行を
+   `y`の値・打ち切り境界（Logit/Probit/Tobit）。OrderedLogitは`y`の値を
+   整数 → カテゴリ数 → 欠番の順に調べ、閾値の名前との衝突 → 定数の`y` → 定数の列が続く。
+   観測数の不足は、故障が入力の行を
    変えられないので、`test_confidence_level_is_reported_before_the_observation_count`が
    別に確かめる
 
@@ -52,6 +54,8 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -128,6 +132,16 @@ _NONLINEAR_FAULTS = (
     "bad_confidence_level",
     "bad_max_iter",
     "bad_tol",
+)
+# 順序モデルは切片を持たない（閾値が切片の役割をする）ので、`"const"`との衝突は当てはめない。
+_ORDERED_FAULTS = (
+    *(f for f in _NONLINEAR_FAULTS if f != "const_in_x"),
+    "non_integer_y",
+    "two_category_y",
+    "gap_in_categories",
+    "cutpoint_in_x",
+    "constant_ordered_y",
+    "constant_x_with_cutpoints",
 )
 _IV_FAULTS = (
     "uint128_y",
@@ -230,6 +244,12 @@ METHODS = [
         _simple(Tobit, TobitOptions),
         {"y": "yc", "x": _X},
         (*_NONLINEAR_FAULTS, "sigma_in_x", "bad_censoring_bounds"),
+    ),
+    Method(
+        "ordered_logit",
+        _simple(OrderedLogit, OrderedLogitOptions),
+        {"y": "yo", "x": _X},
+        _ORDERED_FAULTS,
     ),
     Method(
         "iv",
@@ -380,7 +400,9 @@ class Fault:
 # 段階3は使われないオプション(0) → `cov_type`の必須オプションの欠落(1) →
 # `gmm_weight_type`の必須オプションの欠落(2)。段階6は`cov_type`の列(0, 1)が先、
 # GMMの重み行列の列(2)が後。段階7は`confidence_level`(0) → `max_iter`(1) → `tol`(2) →
-# `gmm_max_iter`(3) → `gmm_tol`(4) → `y`の値・打ち切り境界(5)。
+# `gmm_max_iter`(3) → `gmm_tol`(4) → `y`の値・打ち切り境界(5)。順序モデルは`y`の値を
+# 整数(5) → カテゴリ数(6) → 欠番(7)の順に調べ、閾値の名前との衝突(8) → 定数の`y`(9) →
+# 定数の列(10)が続く。
 # 同じ順位の故障は、組にしない。
 FAULTS = {
     f.id: f
@@ -653,6 +675,70 @@ FAULTS = {
             },
         ),
         Fault(
+            "non_integer_y",
+            (7, 5),
+            code=ErrorCode.OUTCOME_NOT_INTEGER,
+            params={
+                "column": "yo_frac",
+                "argument": "y",
+                "data_argument": "data",
+                "row": 3,
+                "value": 2.5,
+            },
+        ),
+        Fault(
+            "two_category_y",
+            (7, 6),
+            code=ErrorCode.OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE,
+            params={
+                "column": "y01",
+                "argument": "y",
+                "data_argument": "data",
+                "n_categories": 2,
+                "min_categories": 3,
+                "max_categories": 30,
+            },
+        ),
+        Fault(
+            "gap_in_categories",
+            (7, 7),
+            code=ErrorCode.OUTCOME_CATEGORIES_NOT_CONSECUTIVE,
+            params={
+                "column": "yo_gap",
+                "argument": "y",
+                "data_argument": "data",
+                "missing": 4,
+                "lowest": 1,
+                "highest": 5,
+            },
+        ),
+        Fault(
+            "cutpoint_in_x",
+            (7, 8),
+            code=ErrorCode.CUTPOINT_NAME_COLLISION,
+            params={"column": "1|2", "argument": "x", "data_argument": "data"},
+        ),
+        Fault(
+            "constant_ordered_y",
+            (7, 9),
+            code=ErrorCode.OUTCOME_CONSTANT,
+            params={
+                "column": "yo_const",
+                "argument": "y",
+                "data_argument": "data",
+            },
+        ),
+        Fault(
+            "constant_x_with_cutpoints",
+            (7, 10),
+            code=ErrorCode.REGRESSOR_CONSTANT_WITH_CUTPOINTS,
+            params={
+                "argument": "x",
+                "data_argument": "data",
+                "columns": ["one"],
+            },
+        ),
+        Fault(
             "bad_censoring_bounds",
             (7, 5),
             code=ErrorCode.CENSORING_BOUNDS_NOT_ORDERED,
@@ -661,11 +747,28 @@ FAULTS = {
     ]
 }
 
-# `y`の列名を使う故障。`y`を別の列名に変える故障と混ぜると、成立しなくなる。
+# `y`の列名・値を使う故障。`y`を別の列に変える故障と混ぜると、成立しなくなる
+# （閾値の名前は`y`のコードで決まるので、`cutpoint_in_x`は定数の`y`では成立しない）。
 _Y_FAULTS = frozenset(
-    {"y_in_x", "weight_is_y", "effects_second_is_y", "dk_time_is_y"}
+    {
+        "y_in_x",
+        "weight_is_y",
+        "effects_second_is_y",
+        "dk_time_is_y",
+        "cutpoint_in_x",
+    }
 )
-_Y_CHANGERS = frozenset({"missing_y", "non_binary_y", "uint128_y"})
+_Y_CHANGERS = frozenset(
+    {
+        "missing_y",
+        "non_binary_y",
+        "uint128_y",
+        "non_integer_y",
+        "two_category_y",
+        "gap_in_categories",
+        "constant_ordered_y",
+    }
+)
 # `gmm_type="iterated"`を選ぶと使われてしまう、`gmm_max_iter`/`gmm_tol`の未使用の故障。
 _UNUSED_WITHOUT_ITERATED = frozenset({"unused_gmm_max_iter", "unused_gmm_tol"})
 # `hac`/`dk`を選ぶと使われてしまう、`hac_lags`/`dk_*`の未使用の故障。
@@ -791,6 +894,18 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {"y": "yc"}, {}
         case "bad_censoring_bounds":
             return {}, {"lower": 1.0, "upper": 0.0}
+        case "non_integer_y":
+            return {"y": "yo_frac"}, {}
+        case "two_category_y":
+            return {"y": "y01"}, {}
+        case "gap_in_categories":
+            return {"y": "yo_gap"}, {}
+        case "cutpoint_in_x":
+            return {x_role: [*base_x, "1|2"]}, {}
+        case "constant_ordered_y":
+            return {"y": "yo_const"}, {}
+        case "constant_x_with_cutpoints":
+            return {x_role: [*base_x, "one"]}, {}
     raise AssertionError(fault_id)
 
 
@@ -912,7 +1027,16 @@ def df() -> pl.DataFrame:
     u128 = pl.Series("u128", range(frame.height), dtype=pl.Int64).cast(
         pl.UInt128
     )
-    return frame.with_columns(u128, u128.alias("u128_x"))
+    # 順序モデルの`y`の故障の列（4行目だけ整数でない・コード4を欠く・定数）と、
+    # 閾値の名前`"1|2"`と同名の列・定数の列。
+    row = pl.int_range(pl.len())
+    ordered = frame.with_columns(
+        yo_frac=pl.when(row == 3).then(2.5).otherwise(pl.col("yo")),
+        yo_gap=pl.when(pl.col("yo") == 4).then(5).otherwise(pl.col("yo")),
+        yo_const=pl.lit(2),
+        one=pl.lit(1.0),
+    ).with_columns((pl.col("x1") * 0.5 + pl.col("x2")).alias("1|2"))
+    return ordered.with_columns(u128, u128.alias("u128_x"))
 
 
 # ── 前提（故障の定義と単独の故障）────────────────────────────────────
@@ -977,6 +1101,7 @@ _TOO_FEW_ROWS_CODE = {
     "logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "tobit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "ordered_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv_gmm": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "fe": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,

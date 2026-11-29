@@ -22,8 +22,8 @@ from _cross_method_helpers import (
 def panel_df() -> pl.DataFrame:
     """20 entity × 10 時点の均衡パネル（200行）。全手法で使える列を持つ。
 
-    `y`（連続）・`y_bin`（二値）・`y_cens`（0.5で左打ち切り）・`x1`・`x2`・
-    操作変数`z1`/`z2`/`z3`・内生変数`endog`・重み`w`・`entity`・`time`と、
+    `y`（連続）・`y_bin`（二値）・`y_cens`（0.5で左打ち切り）・`y_ord`（`y`の四分位で
+    区切った1〜4の順序カテゴリ）・`x1`・`x2`・操作変数`z1`/`z2`/`z3`・内生変数`endog`・重み`w`・`entity`・`time`と、
     クラスター列`grp`・`coarse`・粗い時点列`time5`。
     """
     rng = np.random.default_rng(425)
@@ -40,6 +40,10 @@ def panel_df() -> pl.DataFrame:
             "y": latent,
             "y_bin": (latent > 1.0).astype(int),
             "y_cens": np.maximum(latent, 0.5),
+            "y_ord": np.digitize(
+                latent, np.quantile(latent, [0.25, 0.5, 0.75])
+            )
+            + 1,
             "x1": x1,
             "x2": x2,
             "z1": z1,

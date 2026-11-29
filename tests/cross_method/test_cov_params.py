@@ -24,6 +24,8 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -61,6 +63,12 @@ def _probit(df, **options):
 def _tobit(df, **options):
     options = {"lower": 0.5, **options}
     return Tobit(df, y="y_cens", x=X, options=TobitOptions(**options)).fit()
+
+
+def _ordered_logit(df, **options):
+    return OrderedLogit(
+        df, y="y_ord", x=X, options=OrderedLogitOptions(**options)
+    ).fit()
 
 
 def _iv(df, **options):
@@ -119,6 +127,7 @@ COV_TYPES_BY_METHOD = {
     "logit": ("classical", "opg", "hc0", "hc1", "cluster"),
     "probit": ("classical", "opg", "hc0", "hc1", "cluster"),
     "tobit": ("classical", "opg", "hc0", "hc1", "cluster"),
+    "ordered-logit": ("classical", "opg", "hc0", "hc1", "cluster"),
     "2sls": ("classical", "hc0", "hc1", "hc2", "hc3", "hac", "cluster"),
     "gmm": ("classical", "hc0", "hc1", "hc2", "hc3", "hac", "cluster"),
     "fe": ("classical", "hc1", "hc2", "hc3", "cluster", "dk"),
@@ -139,6 +148,7 @@ METHOD_OPTIONS = {
     "logit": (_logit, {}),
     "probit": (_probit, {}),
     "tobit": (_tobit, {}),
+    "ordered-logit": (_ordered_logit, {}),
     "2sls": (_iv, {}),
     "gmm": (_iv, {"estimator": "gmm"}),
     "fe": (_fe, {}),

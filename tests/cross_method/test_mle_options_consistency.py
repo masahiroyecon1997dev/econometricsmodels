@@ -11,6 +11,8 @@ CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラス
   その差だけを許す。`include_intercept`はTobitが「設計行列の特異性」、
   Logit/Probitが「ヘッセ行列の特異性」。`tol`はLogit/Probitだけが、完全分離の近くで
   bfgs/lbfgsとnewtonの一致が悪くなる目安を述べる（Tobitには分離が無い）。
+- OrderedLogit = Logit − `include_intercept`（閾値が切片の役割をするので持たない）。
+  `tol`のdocはTobitと同じ文面（分離の近くの一致の目安を述べない）。
 - 比較は`{クラス名: 値}`の辞書で行い、失敗時にどのクラスがずれたか分かるようにする。
 """
 
@@ -20,7 +22,12 @@ import inspect
 from typing import Any
 
 import pytest
-from econometricsmodels import LogitOptions, ProbitOptions, TobitOptions
+from econometricsmodels import (
+    LogitOptions,
+    OrderedLogitOptions,
+    ProbitOptions,
+    TobitOptions,
+)
 
 BASE_CLASSES = (LogitOptions, ProbitOptions)
 ALL_CLASSES = (LogitOptions, ProbitOptions, TobitOptions)
@@ -264,3 +271,73 @@ def test_repr_lists_shared_fields_in_the_same_order() -> None:
     shared_prefix = logit.removesuffix(")")
     assert tobit.startswith(shared_prefix + ", lower=")
     assert tobit.endswith(")")
+
+
+# ── OrderedLogit（Logitから`include_intercept`を除いたもの）─────────────
+
+ORDERED_ABSENT = ("include_intercept",)
+
+
+def _ordered_shared_names() -> list[str]:
+    return [n for n in _shared_names() if n not in ORDERED_ABSENT]
+
+
+def _pair(fn: Any) -> dict[str, Any]:
+    """LogitとOrderedLogitに`fn`を適用した結果。"""
+    return {
+        cls.__name__: fn(cls) for cls in (LogitOptions, OrderedLogitOptions)
+    }
+
+
+def test_ordered_logit_signature_is_logit_signature_without_intercept() -> (
+    None
+):
+    ordered = _params(OrderedLogitOptions)
+    logit = _params(LogitOptions)
+    assert list(ordered) == _ordered_shared_names()
+    for name, param in ordered.items():
+        assert logit[name] == param
+    for name in ORDERED_ABSENT:
+        assert not hasattr(OrderedLogitOptions, name)
+
+
+@pytest.mark.parametrize("name", _ordered_shared_names())
+def test_ordered_logit_defaults_and_setters_match_logit(name: str) -> None:
+    _assert_all_equal(_pair(lambda cls: getattr(cls(), name)))
+    _assert_all_equal(_pair(lambda cls: _probe_outcomes(cls, name)))
+    obj = OrderedLogitOptions()
+    before = _attrs(obj, _ordered_shared_names())
+    value = _non_default_value(name, before[name])
+    setattr(obj, name, value)
+    after = _attrs(obj, _ordered_shared_names())
+    assert after == {**before, name: value}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{}, {"solver": "BFGS"}, {"solver": "lbfgs"}, {"tol": 1e-3}],
+    ids=str,
+)
+def test_ordered_logit_constructor_resolution_matches_logit(
+    kwargs: dict[str, Any],
+) -> None:
+    names = _ordered_shared_names()
+    _assert_all_equal(_pair(lambda cls: _attrs(cls(**kwargs), names)))
+
+
+@pytest.mark.parametrize("name", _ordered_shared_names())
+def test_ordered_logit_field_docs_match(name: str) -> None:
+    # `tol`は分離の近くの目安を述べないTobitの文面、それ以外はLogitと同じ
+    reference = TobitOptions if name == "tol" else LogitOptions
+    assert getattr(OrderedLogitOptions, name).__doc__ == (
+        getattr(reference, name).__doc__
+    )
+
+
+def test_ordered_logit_repr_is_logit_repr_without_intercept() -> None:
+    logit = repr(LogitOptions()).replace("LogitOptions", "Options", 1)
+    ordered = repr(OrderedLogitOptions()).replace(
+        "OrderedLogitOptions", "Options", 1
+    )
+    assert ordered == logit.replace("include_intercept=True, ", "")
+    assert OrderedLogitOptions.__module__ == LogitOptions.__module__

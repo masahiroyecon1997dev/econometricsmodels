@@ -47,10 +47,12 @@ pub(crate) fn mle_error_to_pyerr(err: MleError) -> PyErr {
     to_pyerr(&err)
 }
 
-/// `LogitResult`/`ProbitResult`/`TobitResult`の`predict()`/`augment()`が`new_data`を受け取った
-/// ときに共有する、out-of-sample予測（`x`列だけの取り込み→列の抽出→`predict`の呼び出し）。
+/// `LogitResult`/`ProbitResult`/`TobitResult`/`OrderedLogitResult`の`predict()`/`augment()`が
+/// `new_data`を受け取ったときに共有する、out-of-sample予測（`x`列だけの取り込み→列の抽出→
+/// `predict`の呼び出し）。
 ///
-/// `predict`は抽出した`x`列を受け取り、予測値を返す。リンク関数の選択（Logitはロジスティック関数、
+/// `predict`は抽出した`x`列を受け取り、予測値を返す（2値・Tobitは1本の列、順序モデルはカテゴリごとの
+/// `K`本の列なので、返り値の型`T`は呼び出し側が決める）。リンク関数の選択（Logitはロジスティック関数、
 /// Probitは正規分布CDF、Tobitは`target`・`sigma`・打ち切り境界）は`*Fitted`のメソッド側にあるので、
 /// 手法固有の分岐は呼び出し側のクロージャが`fitted`のメソッドを呼ぶだけになる。`param_names`は
 /// `fitted`の係数名（Tobitは`σ`を含まない）で、結果側の`param_names`ではない。pickleから復元した
@@ -63,12 +65,12 @@ pub(crate) fn mle_error_to_pyerr(err: MleError) -> PyErr {
 /// `new_data`が`polars.DataFrame`でない場合は`TypeError`。必要な`x`列が無い、数値にキャストできない、
 /// 欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出）。`predict`が返した
 /// エラーはそのまま返す。
-pub(crate) fn predict_out_of_sample(
+pub(crate) fn predict_out_of_sample<T>(
     new_data: &Bound<'_, PyAny>,
     param_names: &[String],
     has_intercept: bool,
-    predict: impl FnOnce(&[Vec<f64>]) -> PyResult<Vec<f64>>,
-) -> PyResult<Vec<f64>> {
+    predict: impl FnOnce(&[Vec<f64>]) -> PyResult<T>,
+) -> PyResult<T> {
     let selected = select_model_x_columns(new_data, "new_data", param_names, has_intercept)?;
     let x_columns = extract_model_x_columns(
         &selected.frame,
@@ -82,8 +84,9 @@ pub(crate) fn predict_out_of_sample(
 
 /// pickleの復元で、`source_data`（`fit()`に渡された`polars.DataFrame`）から`y`と`x`の列を取り出し直す。
 ///
-/// 列を読む前に、`fit()`と同じ構造の検査（`x`が空でない、`y`と`x`・`x`内に重複がない、切片と`"const"`が
-/// 衝突しない）と、列数が係数の数（`n_params`）と合うことを確かめる。改ざんされた列名（同じ列の重複など）から
+/// 列を読む前に、`fit()`と同じ構造の検査（`x`が空でない、`y`と`x`・`x`内に重複がない、`include_intercept`の
+/// ときは切片と`"const"`が衝突しない）と、`x`の列数と切片の数の和が`n_params`と合うことを確かめる
+/// （`n_params`は`x`の列と切片の係数の数。Tobitの`σ`・順序モデルの閾値は含めない）。改ざんされた列名（同じ列の重複など）から
 /// 巨大な行列を確保しないため。この検査の後は、`x`の列は`source_data`にある相異なる列なので、確保量は
 /// `source_data`の大きさで抑えられる。
 ///
@@ -119,8 +122,9 @@ pub(crate) type ExtraXCheck = fn(&[String]) -> PyResult<()>;
 
 /// [`extract_mle_columns`]に渡す、`*Options`のうち列の抽出と検査に使う値。
 ///
-/// `LogitOptions`/`ProbitOptions`/`TobitOptions`の個別のフィールドから呼び出し側が組み立てる
-/// （3つのpyclassを共通のbase型にしないため、この小さな借用の束を間に置く）。
+/// `LogitOptions`/`ProbitOptions`/`TobitOptions`/`OrderedLogitOptions`の個別のフィールドから呼び出し側が
+/// 組み立てる（各pyclassを共通のbase型にしないため、この小さな借用の束を間に置く）。順序モデルは
+/// `include_intercept: false`を渡す。
 pub(crate) struct MleColumnSpec<'a> {
     pub cov_type: &'a str,
     pub solver: &'a str,
@@ -138,7 +142,7 @@ pub(crate) struct MleColumns {
     pub solver: SolverType,
 }
 
-/// Logit/Probit/Tobitの`build_*_input`が共通で行う、オプションの検査と`y`/`x`/`cluster`列の抽出。
+/// Logit/Probit/Tobit/OrderedLogitの`build_*_input`が共通で行う、オプションの検査と`y`/`x`/`cluster`列の抽出。
 ///
 /// 検査と抽出は次の順に行い、最初に見つかった問題だけを返す
 /// （`docs/guide/validation.md`「Order in which errors are reported」。この順序は
@@ -251,7 +255,7 @@ impl MarginalEffectsResult {
 /// - 組合せ: [`check_cov_options`]が`cluster`と`CovKind`の矛盾を検査する
 /// - 列: [`resolve_cov_type`]が`cluster`の列を抽出して`engine`の`CovType`にする
 ///
-/// Logit/Probit/Tobit共通。`engine`の`CovType`自体が3手法共有の型なので、
+/// MLEの全手法（Logit/Probit/Tobit/OrderedLogit）共通。`engine`の`CovType`自体がこれらの共有の型なので、
 /// 文字列パース・検証も手法ごとに持たずここに集約している。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CovKind {
@@ -341,7 +345,7 @@ pub(crate) fn resolve_cov_type(
 }
 
 /// `solver`文字列（大文字小文字を区別しない）を`engine::nonlinear::common::SolverType`に
-/// パースする。DataFrameは見ない。Logit/Probit/Tobit共通（`CovKind`と同じ理由でここに集約）。
+/// パースする。DataFrameは見ない。MLEの全手法共通（`CovKind`と同じ理由でここに集約）。
 ///
 /// # Errors
 /// `solver`が既知の値のいずれでもない: `ValidationError`

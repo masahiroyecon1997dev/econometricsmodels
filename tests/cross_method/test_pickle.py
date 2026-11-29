@@ -40,6 +40,8 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -106,6 +108,10 @@ def _probit_raw():
     return Probit(_frame(), y="y01", x=["x1", "x2"]).fit()._raw
 
 
+def _ordered_logit_raw():
+    return OrderedLogit(_frame(), y="yo", x=["x1", "x2"]).fit()._raw
+
+
 def _tobit_raw():
     options = TobitOptions(lower=0.0)
     return Tobit(_frame(), y="yc", x=["x1", "x2"], options=options).fit()._raw
@@ -141,6 +147,15 @@ SAMPLES = {
     ),
     "ProbitOptions": lambda: ProbitOptions(
         cov_type="cluster", cluster="entity", solver="lbfgs", max_iter=55
+    ),
+    "OrderedLogitOptions": lambda: OrderedLogitOptions(
+        cov_type="hc1",
+        confidence_level=0.7,
+        cluster="entity",
+        solver="bfgs",
+        max_iter=77,
+        tol=1e-7,
+        raise_on_non_convergence=False,
     ),
     "TobitOptions": lambda: TobitOptions(
         lower=0.5,
@@ -215,6 +230,7 @@ SAMPLES = {
     "LogitResult": _logit_raw,
     "TobitResult": _tobit_raw,
     "ProbitResult": _probit_raw,
+    "OrderedLogitResult": _ordered_logit_raw,
     "MarginalEffectsResult": lambda: _logit_raw().marginal_effects(),
     "CensoringFitCheckResult": lambda: _tobit_raw().censoring_fit_check(),
     "CensoringFitCategoryResult": lambda: (
@@ -526,6 +542,38 @@ def test_restored_tobit_result_keeps_every_method(
     assert _same(result.params_table(), clone.params_table())
 
 
+@pytest.mark.parametrize(
+    "options",
+    [
+        OrderedLogitOptions(),
+        OrderedLogitOptions(cov_type="cluster", cluster="entity"),
+    ],
+    ids=["classical", "cluster"],
+)
+def test_restored_ordered_logit_result_keeps_every_method(
+    options: OrderedLogitOptions,
+) -> None:
+    """カテゴリ・閾値、カテゴリ別の確率（`predict`・`augment`）、的中表が往復後も同じ値を返す。
+
+    `y`のコードを0始まりにずらしても、`categories`と閾値の名前が往復で保たれる。
+    """
+    frame = _frame().with_columns(yo=pl.col("yo") - 1)
+    result = OrderedLogit(frame, y="yo", x=["x1", "x2"], options=options).fit()
+    for clone in (pickle.loads(pickle.dumps(result)), copy.deepcopy(result)):
+        assert clone.categories == result.categories == [0, 1, 2, 3]
+        assert clone.cutpoints == result.cutpoints
+        assert clone.cutpoint_names == result.cutpoint_names
+        assert clone.param_names == result.param_names
+        new_data = frame.head(7)
+        assert clone.predict() == result.predict()
+        assert clone.predict(new_data=new_data) == result.predict(
+            new_data=new_data
+        )
+        assert clone.pred_table() == result.pred_table()
+        assert clone.augment().equals(result.augment())
+        assert _same(result.params_table(), clone.params_table())
+
+
 def test_fixed_effects_are_the_same_across_threads() -> None:
     """初回の`fixed_effects()`を複数スレッドから同時に呼んでも、同じ値になる。"""
     result = fit_fe(_frame(), two_way=True, time_column="t")
@@ -829,7 +877,12 @@ def test_fe_iv_gmm_results_wrapper_round_trips_and_computes_c_stat() -> None:
         assert clone.c_stat(variables=["x1"]) == expected
 
 
-FITTED_NAMES = ["LogitResult", "ProbitResult", "TobitResult"]
+FITTED_NAMES = [
+    "LogitResult",
+    "ProbitResult",
+    "TobitResult",
+    "OrderedLogitResult",
+]
 
 
 def _fitted_layout(name: str) -> dict[str, int]:
@@ -837,8 +890,17 @@ def _fitted_layout(name: str) -> dict[str, int]:
 
     `y`・`x`は状態に入れず、`source_data`の列から作り直す。Logit/Probitは
     (xの列名, yの列名, 切片の有無, params, cov)、
-    Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)。
+    Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)、
+    OrderedLogitは(xの列名, yの列名, カテゴリのコード, params, cov)。
     """
+    if name == "OrderedLogitResult":
+        return {
+            "x_names": 0,
+            "dep": 1,
+            "categories": 2,
+            "params": 3,
+            "cov": 4,
+        }
     if name == "TobitResult":
         return {
             "x_names": 0,
@@ -910,9 +972,53 @@ TAMPERED_PARTS = {
     "cov_shape": lambda layout, parts: {layout["cov"]: (1, 1, bytes(8))},
 }
 
+# 切片の有無を持たない順序モデルでは、切片に関わる改ざんの代わりに、カテゴリのコードと閾値を改ざんする。
+_INTERCEPT_CASES = frozenset({"const_in_x", "intercept"})
+ORDERED_TAMPERED_PARTS = {
+    # `source_data`の`y`がカテゴリのコードで書かれていない
+    "categories_shifted": lambda layout, parts: {
+        layout["categories"]: [c + 1 for c in parts[layout["categories"]]]
+    },
+    # 閾値の数と合わない（傾きの数が`x`の列数と合わなくなる）
+    "categories_fewer": lambda layout, parts: {
+        layout["categories"]: parts[layout["categories"]][:-1]
+    },
+    "categories_empty": lambda layout, parts: {layout["categories"]: []},
+    # 連続しないコード
+    "categories_gap": lambda layout, parts: {
+        layout["categories"]: [
+            *parts[layout["categories"]][:-1],
+            parts[layout["categories"]][-1] + 1,
+        ]
+    },
+    # 閾値が単調増加でない（末尾の2つの閾値を入れ替える）
+    "cutpoints_not_increasing": lambda layout, parts: {
+        layout["params"]: parts[layout["params"]][:-16]
+        + parts[layout["params"]][-8:]
+        + parts[layout["params"]][-16:-8]
+    },
+}
 
-@pytest.mark.parametrize("name", FITTED_NAMES)
-@pytest.mark.parametrize("case", sorted(TAMPERED_PARTS))
+
+def _tampered_cases(name: str) -> dict:
+    if name == "OrderedLogitResult":
+        common = {
+            case: tamper
+            for case, tamper in TAMPERED_PARTS.items()
+            if case not in _INTERCEPT_CASES
+        }
+        return {**common, **ORDERED_TAMPERED_PARTS}
+    return TAMPERED_PARTS
+
+
+@pytest.mark.parametrize(
+    ("name", "case"),
+    [
+        (name, case)
+        for name in FITTED_NAMES
+        for case in sorted(_tampered_cases(name))
+    ],
+)
 def test_restore_rejects_a_fitted_state_with_inconsistent_parts(
     samples: dict[str, object], name: str, case: str
 ) -> None:
@@ -925,7 +1031,7 @@ def test_restore_rejects_a_fitted_state_with_inconsistent_parts(
     fitted = list(state["fitted"])
     layout = _fitted_layout(name)
     tampered = list(fitted)
-    for index, value in TAMPERED_PARTS[case](layout, fitted).items():
+    for index, value in _tampered_cases(name)[case](layout, fitted).items():
         tampered[index] = value
     with raises_error(ErrorCode.PICKLE_FORMAT_MISMATCH, object=kind):
         _restore_with(kind, version, state, tampered)

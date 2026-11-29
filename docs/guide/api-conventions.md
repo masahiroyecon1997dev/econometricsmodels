@@ -36,6 +36,7 @@ The `TypeError` raised for a value of the wrong type is described in [Argument t
 | [`Logit`](../usage/logit.md) | `y`, `x` | `cluster` |
 | [`Probit`](../usage/probit.md) | `y`, `x` | `cluster` |
 | [`Tobit`](../usage/tobit.md) | `y`, `x` | `cluster` |
+| `OrderedLogit` | `y`, `x` | `cluster` |
 | [`IV`](../usage/iv.md) | `y`, `x_exog`, `x_endog`, `instruments` | `cluster`, `hac_time` |
 | [`FE`](../usage/fe.md) | `y`, `x`, `effects` | `cluster`, `dk_time` |
 | [`FEIV`](../usage/fe_iv.md) | `y`, `x_exog`, `x_endog`, `instruments`, `effects` | `cluster`, `dk_time` |

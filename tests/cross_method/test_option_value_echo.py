@@ -23,6 +23,8 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -222,3 +224,19 @@ def test_probit_and_tobit_at_and_augment_target_keep_the_case_given(
         ErrorCode.OPTION_UNKNOWN_VALUE, option="at", value="Average"
     ):
         tobit.marginal_effects(at="Average")
+
+
+def test_ordered_logit_cov_type_and_solver_keep_the_case_given(
+    frame: pl.DataFrame,
+) -> None:
+    def fit(options: OrderedLogitOptions) -> None:
+        OrderedLogit(frame, "yo", ["x1"], options=options).fit()
+
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="cov_type", value="HC3"
+    ):
+        fit(OrderedLogitOptions(cov_type="HC3"))
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="solver", value="Adam"
+    ):
+        fit(OrderedLogitOptions(solver="Adam"))

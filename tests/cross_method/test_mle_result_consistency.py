@@ -1,19 +1,19 @@
-"""Logit/Probit/Tobitの`*Results`が共通の属性を全て公開していることのテスト。
+"""Logit/Probit/Tobit/OrderedLogitの`*Results`が共通の属性を全て公開していることのテスト。
 
-3手法の結果オブジェクトは、共通の属性をそれぞれ独立に宣言・構築している
+各手法の結果オブジェクトは、共通の属性をそれぞれ独立に宣言・構築している
 （共通化しない設計判断、`docs/spec/nonlinear-common.md`10章参照）。共通属性を
 足すとき1クラスだけ公開し忘れると、その手法でだけ属性が欠ける。ここでは
 利用者が触れる`LogitResults`等（ラッパー）と、その裏の`_lib`の生の結果オブジェクト
 （`_raw`）の両方を対象に、次を確認する。
 
 - 公開属性の集合が「共通＋その手法固有」に一致する（公開し忘れ・想定外の追加の検出）。
-  Logit/Probitは互いに一致し、Tobitは共通部分を含む。
+  Logit/Probitは互いに一致し、Tobit・OrderedLogitは共通部分を含む。
 - メソッドとプロパティの区別が表の通りである（`@property`の付け忘れの検出）。
 - ラッパーのプロパティが対応する`_raw`の属性を返す（読み先の取り違えの検出）。
 - 係数ごとの配列・辞書の長さが係数の数に揃う。
 
 値の正しさは`test_*_reference.py`等が見る。新しい属性を足したら下の集合を更新する
-（共通属性は3クラス全てに足す）。
+（共通属性は全クラスに足す）。
 """
 
 from __future__ import annotations
@@ -25,6 +25,8 @@ import pytest
 from econometricsmodels import (
     Logit,
     LogitOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
     Probit,
     ProbitOptions,
     Tobit,
@@ -55,7 +57,9 @@ COMMON_VALUES = {
     "cov_type",
     "solver",
 }
-COMMON_METHODS = {"predict", "augment", "marginal_effects"}
+COMMON_METHODS = {"predict", "augment"}
+# 限界効果。OrderedLogitの`marginal_effects()`は未実装（実装したら`COMMON_METHODS`へ戻す）。
+MARGINAL_EFFECTS_METHODS = {"marginal_effects"}
 # ラッパーだけが持つ（`_raw`の`conf_lower`/`conf_upper`から組み立てる）もの
 WRAPPER_ONLY_VALUES = {"conf_int"}
 WRAPPER_ONLY_METHODS = {"params_table"}
@@ -71,7 +75,15 @@ BINARY_CHOICE_VALUES = {
     "lr_df",
     "pseudo_r_squared",
 }
-BINARY_CHOICE_METHODS = {"pred_table"}
+BINARY_CHOICE_METHODS = {"pred_table", *MARGINAL_EFFECTS_METHODS}
+# 順序モデルは2値モデルの適合度（閾値だけのモデルとのLR検定）に、カテゴリと閾値の構造を足す。
+ORDERED_VALUES = {
+    *BINARY_CHOICE_VALUES,
+    "categories",
+    "cutpoints",
+    "cutpoint_names",
+}
+ORDERED_METHODS = {"pred_table"}
 TOBIT_VALUES = {
     "sigma",
     "lower",
@@ -81,17 +93,19 @@ TOBIT_VALUES = {
     "wald_dist",
     "wald_df",
 }
-TOBIT_METHODS = {"censoring_fit_check"}
+TOBIT_METHODS = {"censoring_fit_check", *MARGINAL_EFFECTS_METHODS}
 
 SPECIFIC_VALUES = {
     "Logit": BINARY_CHOICE_VALUES,
     "Probit": BINARY_CHOICE_VALUES,
     "Tobit": TOBIT_VALUES,
+    "OrderedLogit": ORDERED_VALUES,
 }
 SPECIFIC_METHODS = {
     "Logit": BINARY_CHOICE_METHODS,
     "Probit": BINARY_CHOICE_METHODS,
     "Tobit": TOBIT_METHODS,
+    "OrderedLogit": ORDERED_METHODS,
 }
 NAMES = tuple(SPECIFIC_VALUES)
 
@@ -106,11 +120,14 @@ def _expected(name: str, layer: str) -> tuple[set[str], set[str]]:
 
 
 @pytest.fixture(scope="module")
-def datasets(binary_dataset: Any, censored_dataset: Any) -> dict[str, Any]:
+def datasets(
+    binary_dataset: Any, censored_dataset: Any, ordered_dataset: Any
+) -> dict[str, Any]:
     return {
         "Logit": binary_dataset,
         "Probit": binary_dataset,
         "Tobit": censored_dataset,
+        "OrderedLogit": ordered_dataset,
     }
 
 
@@ -126,6 +143,9 @@ def results(datasets: dict[str, Any]) -> dict[str, Any]:
         "Tobit": Tobit(
             datasets["Tobit"], "y", X, options=TobitOptions()
         ).fit(),
+        "OrderedLogit": OrderedLogit(
+            datasets["OrderedLogit"], "y", X, options=OrderedLogitOptions()
+        ).fit(),
     }
 
 
@@ -140,7 +160,7 @@ def _layer(results: dict[str, Any], name: str, layer: str) -> Any:
 def _hint(name: str, layer: str) -> str:
     return (
         f"{name} ({layer}): update COMMON_*/SPECIFIC_* in this file; a common "
-        "attribute must be added to Logit, Probit and Tobit alike"
+        "attribute must be added to every maximum likelihood model"
     )
 
 
@@ -176,11 +196,12 @@ def test_logit_and_probit_expose_the_same_attributes(
 
 
 @pytest.mark.parametrize("layer", LAYERS)
-def test_tobit_exposes_every_common_attribute(
-    results: dict[str, Any], layer: str
+@pytest.mark.parametrize("name", ["Tobit", "OrderedLogit"])
+def test_other_models_expose_every_common_attribute(
+    results: dict[str, Any], name: str, layer: str
 ) -> None:
     common = COMMON_VALUES | COMMON_METHODS
-    missing = common - _public(_layer(results, "Tobit", layer))
+    missing = common - _public(_layer(results, name, layer))
     assert not missing, sorted(missing)
 
 
@@ -241,8 +262,10 @@ def test_per_parameter_attributes_have_one_entry_per_parameter(
     result = results[name]
     raw = result._raw
     n_params = len(raw.param_names)
-    # Tobitは`sigma`が末尾に加わるため、`x`の数＋切片より1つ多い
-    assert n_params == len(X) + 1 + (1 if name == "Tobit" else 0)
+    # Tobitは`sigma`が末尾に加わるため、`x`の数＋切片より1つ多い。
+    # OrderedLogitは切片の代わりに4カテゴリの閾値3つが`x`の後に並ぶ
+    expected = {"Tobit": len(X) + 2, "OrderedLogit": len(X) + 3}
+    assert n_params == expected.get(name, len(X) + 1)
     for attr in ("params", "std_errors", "test_stats", "p_values"):
         assert len(getattr(result, attr)) == n_params, attr
     for attr in ("conf_lower", "conf_upper", "params", "std_errors"):

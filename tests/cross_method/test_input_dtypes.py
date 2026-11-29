@@ -32,6 +32,7 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     OLSOptions,
+    OrderedLogit,
     Probit,
     Tobit,
     WLSOptions,
@@ -329,10 +330,13 @@ ROLE_FITS = {
     "logit.y": lambda d: Logit(d, "col", ["x1"]).fit(),
     "probit.y": lambda d: Probit(d, "col", ["x1"]).fit(),
     "tobit.y": lambda d: Tobit(d, "col", ["x1"]).fit(),
+    "ordered_logit.y": lambda d: OrderedLogit(d, "col", ["x1"]).fit(),
     "ols.x": lambda d: OLS(d, "y", ["col"]).fit(),
 }
 
 BINARY_Y_ROLES = {"logit.y", "probit.y"}
+# 順序のカテゴリのコード（1〜4の整数）を取るロール。2値にすると2カテゴリで拒否される。
+ORDERED_Y_ROLES = {"ordered_logit.y"}
 
 
 def _role_argument(role: str) -> str:
@@ -348,7 +352,8 @@ def roles_frame() -> pl.DataFrame:
 def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
     """ロールに合う値の列（`N`行）を`dtype`で作る。
 
-    二値の`y`は0/1、重みは正の整数、Tobitの`y`は0以上、その他は整数値の乱数。
+    二値の`y`は0/1、順序モデルの`y`は1〜4、重みは正の整数、Tobitの`y`は0以上、
+    その他は整数値の乱数。
     """
     rng = np.random.default_rng(13)
     if role in BINARY_Y_ROLES:
@@ -356,6 +361,8 @@ def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
         values[:4] = [0, 1, 1, 0]
         # 説明変数と無関係に交互にすると分離しないよう、少し崩す
         values = np.where(rng.random(N) < 0.5, values, 1 - values)
+    elif role in ORDERED_Y_ROLES:
+        values = rng.integers(1, 5, N)
     elif role == "wls.weight":
         values = rng.integers(1, 100, N)
     else:
@@ -392,11 +399,15 @@ def test_numeric_dtypes_are_accepted_in_every_numeric_role(
         assert result.params[name] == pytest.approx(value, rel=1e-12)
 
 
-@pytest.mark.parametrize("role", [r for r in ROLE_FITS if r != "wls.weight"])
+@pytest.mark.parametrize(
+    "role",
+    [r for r in ROLE_FITS if r != "wls.weight" and r not in ORDERED_Y_ROLES],
+)
 def test_boolean_is_accepted_in_every_numeric_role_except_weight(
     roles_frame, role
 ):
-    """`Boolean`は`True`=1の数値として使える。重みは0を許さないため別のテストで扱う。"""
+    """`Boolean`は`True`=1の数値として使える。重みは0を許さないため、順序モデルの`y`は
+    2カテゴリにしかならないため、別のテストで扱う。"""
     as_int = _role_column(role, pl.Int64) % 2
     df = roles_frame.with_columns((as_int == 1).alias("col"))
     as_float = roles_frame.with_columns(as_int.cast(pl.Float64).alias("col"))
@@ -406,6 +417,26 @@ def test_boolean_is_accepted_in_every_numeric_role_except_weight(
 
     for name, value in expected.params.items():
         assert result.params[name] == pytest.approx(value, rel=1e-12)
+
+
+@pytest.mark.parametrize("role", sorted(ORDERED_Y_ROLES))
+def test_boolean_ordered_outcome_is_rejected_as_two_categories(
+    roles_frame, role
+):
+    """`Boolean`の`y`は0/1の数値として取り込み、2カテゴリなので順序モデルのカテゴリ数で拒否する。"""
+    df = roles_frame.with_columns(
+        (pl.int_range(pl.len()) % 2 == 0).alias("col")
+    )
+    with raises_error(
+        ErrorCode.OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE,
+        column="col",
+        argument="y",
+        data_argument="data",
+        n_categories=2,
+        min_categories=3,
+        max_categories=30,
+    ):
+        ROLE_FITS[role](df)
 
 
 def test_boolean_weight_is_accepted_when_all_true_and_rejected_with_false(

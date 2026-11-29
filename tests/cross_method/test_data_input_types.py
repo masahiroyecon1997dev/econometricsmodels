@@ -35,6 +35,7 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
     Probit,
     REOptions,
     Tobit,
@@ -55,6 +56,7 @@ FITS = {
     "Logit": lambda d: Logit(d, "y01", ["x1"]).fit(),
     "Probit": lambda d: Probit(d, "y01", ["x1"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1"]).fit(),
+    "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1"]).fit(),
     "IV": lambda d: IV(d, "y", ["x2"], ["x1"], ["z", "z2"]).fit(),
     "FE": lambda d: FE(d, "y", ["x1"], ["entity"]).fit(),
     "FEIV": lambda d: FEIV(
@@ -194,7 +196,12 @@ def test_unused_uint128_column_does_not_affect_the_fit(frame, method):
 def test_uint128_column_is_rejected_where_it_is_named(frame, method):
     """指名された列が`UInt128`なら、取り込む前にdtype名入りの`ValidationError`にする
     （Rustのpanicにしない）。`y`の列を置き換えて確かめる。"""
-    y = {"Logit": "y01", "Probit": "y01", "Tobit": "yc"}.get(method, "y")
+    y = {
+        "Logit": "y01",
+        "Probit": "y01",
+        "Tobit": "yc",
+        "OrderedLogit": "yo",
+    }.get(method, "y")
     bad = frame.with_columns(pl.col(y).round(0).abs().cast(pl.UInt128))
 
     with raises_error(
@@ -228,8 +235,34 @@ NEW_DATA_METHODS = {
     "Logit": lambda d: Logit(d, "y01", ["x1", "x2"]).fit(),
     "Probit": lambda d: Probit(d, "y01", ["x1", "x2"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
+    "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
 }
 PATHS = ["predict", "augment"]
+
+
+def _values(prediction) -> list[float]:
+    """`predict()`の戻り値を、比較できる1本の値の並びにする。
+
+    順序モデルの`predict()`はカテゴリごとの確率の`dict`なので、カテゴリの順に連結する。
+    """
+    if isinstance(prediction, dict):
+        return [v for column in prediction.values() for v in column]
+    return list(prediction)
+
+
+def _predicted_columns(result, added: list[str]) -> dict[str, list[float]]:
+    """`augment()`が足した列の名前と、その列に入るはずの`predict()`の値。
+
+    順序モデルはカテゴリごとに`predicted_probability_<コード>`の列を足す。
+    """
+    prediction = result.predict()
+    if isinstance(prediction, dict):
+        return {
+            f"predicted_probability_{code}": column
+            for code, column in prediction.items()
+        }
+    assert len(added) == 1
+    return {added[0]: prediction}
 
 
 def _new_data() -> pl.DataFrame:
@@ -322,7 +355,7 @@ def test_new_data_accepts_numeric_dtypes(frame, method, path, dtype):
     if isinstance(got, pl.DataFrame):
         assert got.equals(expected)
     else:
-        assert list(got) == pytest.approx(list(expected), rel=1e-12)
+        assert _values(got) == pytest.approx(_values(expected), rel=1e-12)
 
 
 @pytest.mark.parametrize("path", PATHS)
@@ -343,7 +376,7 @@ def test_new_data_accepts_boolean_and_dummy_columns(
     if isinstance(got, pl.DataFrame):
         assert got.equals(expected)
     else:
-        assert list(got) == pytest.approx(list(expected), rel=1e-12)
+        assert _values(got) == pytest.approx(_values(expected), rel=1e-12)
 
 
 @pytest.mark.parametrize("path", PATHS)
@@ -392,7 +425,7 @@ def test_new_data_with_unused_columns_of_any_dtype(frame, method, path, dtype):
     expected = _call(result, path, _new_data())
 
     if path == "predict":
-        assert list(got) == pytest.approx(list(expected), rel=1e-12)
+        assert _values(got) == pytest.approx(_values(expected), rel=1e-12)
     else:
         assert got.columns[: len(_new_data().columns)] == _new_data().columns
         assert "extra" in got.columns
@@ -460,10 +493,10 @@ def test_augment_appends_the_prediction_after_the_original_columns(
 
     added = [c for c in augmented.columns if c not in data.columns]
     assert augmented.columns == [*data.columns, *added]
-    assert len(added) == 1
-    assert augmented[added[0]].to_list() == pytest.approx(
-        result.predict(), rel=1e-12
-    )
+    expected = _predicted_columns(result, added)
+    assert added == list(expected)
+    for name, values in expected.items():
+        assert augmented[name].to_list() == pytest.approx(values, rel=1e-12)
     assert augmented.select(data.columns).equals(data)
 
 
@@ -490,7 +523,7 @@ def test_new_data_with_zero_rows(frame, method, path):
 
     got = _call(result, path, empty)
 
-    assert len(got) == 0 if path == "predict" else got.height == 0
+    assert len(_values(got)) == 0 if path == "predict" else got.height == 0
 
 
 @pytest.mark.parametrize("method", list(NEW_DATA_METHODS))

@@ -24,6 +24,11 @@ from .iv.iv import IV, IVOptions, IVResults
 from .linear.ols import OLS, OLSOptions, OLSResults
 from .linear.wls import WLS, WLSOptions, WLSResults
 from .nonlinear.logit import Logit, LogitOptions, LogitResults
+from .nonlinear.ordered_logit import (
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedLogitResults,
+)
 from .nonlinear.probit import Probit, ProbitOptions, ProbitResults
 from .nonlinear.tobit import Tobit, TobitOptions, TobitResults
 from .panel.fe import FE, FEOptions, FEResults
@@ -57,6 +62,9 @@ __all__ = [
     "LogitResults",
     "OLSOptions",
     "OLSResults",
+    "OrderedLogit",
+    "OrderedLogitOptions",
+    "OrderedLogitResults",
     "Probit",
     "ProbitOptions",
     "ProbitResults",

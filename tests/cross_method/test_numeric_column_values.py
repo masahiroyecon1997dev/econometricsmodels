@@ -23,6 +23,7 @@ from econometricsmodels import (
     ErrorCode,
     FEIVOptions,
     Logit,
+    OrderedLogit,
     Probit,
     Tobit,
 )
@@ -104,6 +105,10 @@ FIT_CASES = {
     "Tobit": (
         lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
         [("yc", "y"), ("x1", "x"), ("x2", "x")],
+    ),
+    "OrderedLogit": (
+        lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
+        [("yo", "y"), ("x1", "x"), ("x2", "x")],
     ),
     # IVは役割ごとに別の抽出箇所を通る（被説明変数・内生・外生・操作変数）。
     "IV": (
@@ -194,6 +199,7 @@ FITTED = {
     "Logit": lambda d: Logit(d, "y01", ["x1", "x2"]).fit(),
     "Probit": lambda d: Probit(d, "y01", ["x1", "x2"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
+    "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
 }
 
 NEW_DATA_CASES = [
@@ -238,7 +244,14 @@ def test_new_data_with_valid_values_is_accepted(frame):
 
     for fit in FITTED.values():
         res = fit(frame)
-        assert len(res.predict(new_data=new_data)) == 5
+        prediction = res.predict(new_data=new_data)
+        # 順序モデルの`predict()`はカテゴリごとの確率の列の`dict`
+        columns = (
+            prediction.values()
+            if isinstance(prediction, dict)
+            else [prediction]
+        )
+        assert all(len(column) == 5 for column in columns)
         assert res.augment(new_data=new_data).height == 5
 
 

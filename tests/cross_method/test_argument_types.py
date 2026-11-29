@@ -25,6 +25,8 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -69,6 +71,10 @@ def _build_probit(df, y="y01", x=_UNSET):
 
 def _build_tobit(df, y="y", x=_UNSET):
     return Tobit(df, y=y, x=_or(x, ["x1"]))
+
+
+def _build_ordered_logit(df, y="yo", x=_UNSET):
+    return OrderedLogit(df, y=y, x=_or(x, ["x1"]))
 
 
 def _build_fe(df, y="y", x=_UNSET, effects=_UNSET):
@@ -133,6 +139,7 @@ X_METHODS = {
     "Logit": (_build_logit, "x"),
     "Probit": (_build_probit, "x"),
     "Tobit": (_build_tobit, "x"),
+    "OrderedLogit": (_build_ordered_logit, "x"),
     "FE": (_build_fe, "x"),
     "RE": (_build_re, "x"),
     "IV": (_build_iv, "x_exog"),
@@ -379,6 +386,10 @@ OPTIONS_METHODS = {
         ProbitOptions,
     ),
     "Tobit": (lambda d, o: Tobit(d, "y", ["x1"], options=o), TobitOptions),
+    "OrderedLogit": (
+        lambda d, o: OrderedLogit(d, "yo", ["x1"], options=o),
+        OrderedLogitOptions,
+    ),
     "IV": (
         lambda d, o: IV(d, "y", ["x2"], ["x1"], ["z"], options=o),
         IVOptions,

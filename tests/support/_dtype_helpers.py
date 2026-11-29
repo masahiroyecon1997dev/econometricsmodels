@@ -187,7 +187,8 @@ def unused_column(dtype: pl.DataType) -> pl.Series:
 def make_frame(seed: int = 7) -> pl.DataFrame:
     """全手法で使える、10エンティティ×6期の均衡パネル（`n=60`）。
 
-    `y`（連続）・`y01`（二値）・`yc`（0で左打ち切り）・`x1`・`x2`・操作変数`z`/`z2`・
+    `y`（連続）・`y01`（二値）・`yc`（0で左打ち切り）・`yo`（`y`の四分位で区切った1〜4の
+    順序カテゴリ。整数）・`x1`・`x2`・操作変数`z`/`z2`・
     重み`w`・`entity`・`t`（時点0..5）・`cluster`（10グループ）を含む。
     """
     rng = np.random.default_rng(seed)
@@ -199,6 +200,7 @@ def make_frame(seed: int = 7) -> pl.DataFrame:
             "y": y,
             "y01": (y > np.median(y)).astype(np.float64),
             "yc": np.clip(y, 0.0, None),
+            "yo": np.digitize(y, np.quantile(y, [0.25, 0.5, 0.75])) + 1,
             "x1": x1,
             "x2": x2,
             "z": x1 + rng.normal(0.0, 1.0, N),

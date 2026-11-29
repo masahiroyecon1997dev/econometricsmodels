@@ -37,6 +37,7 @@ from econometricsmodels import (
     WLS,
     FEIVOptions,
     Logit,
+    OrderedLogit,
     Probit,
     Tobit,
 )
@@ -63,6 +64,7 @@ FITS: dict[str, Callable[[pl.DataFrame], object]] = {
     "Logit": lambda d: Logit(d, y="y_bin", x=X_NAMES).fit(),
     "Probit": lambda d: Probit(d, y="y_bin", x=X_NAMES).fit(),
     "Tobit": lambda d: Tobit(d, y="y_cens", x=X_NAMES).fit(),
+    "OrderedLogit": lambda d: OrderedLogit(d, y="y_ord", x=X_NAMES).fit(),
     "IV": lambda d: IV(
         d, y="y", x_exog=X_NAMES, x_endog=["endog"], instruments=["z1", "z2"]
     ).fit(),
@@ -86,6 +88,7 @@ ROWS = {
     "Logit": 20_000,
     "Probit": 20_000,
     "Tobit": 20_000,
+    "OrderedLogit": 20_000,
     "IV": 50_000,
     "FE": 200_000,
     "FEIV": 50_000,
@@ -177,7 +180,7 @@ MAX_DOUBLINGS = 6
 @cache
 def make_data(n: int) -> pl.DataFrame:
     """全手法で使える列を持つ`n`行のデータ。`y_bin`（二値）・`y_cens`（0で左打ち切り）・
-    `w`（重み）・`entity`（10期のパネル）・時間順`t`・内生変数`endog`と操作変数`z1`/`z2`を含む。"""
+    `y_ord`（潜在変数の四分位で区切った1〜4の順序カテゴリ）・`w`（重み）・`entity`（10期のパネル）・時間順`t`・内生変数`endog`と操作変数`z1`/`z2`を含む。"""
     rng = np.random.default_rng(587)
     x = rng.normal(size=(n, len(X_NAMES)))
     z = rng.normal(size=(n, 2))
@@ -189,6 +192,7 @@ def make_data(n: int) -> pl.DataFrame:
         y=latent,
         y_bin=(latent > 0).astype(int),
         y_cens=np.maximum(latent, 0.0),
+        y_ord=np.digitize(latent, np.quantile(latent, [0.25, 0.5, 0.75])) + 1,
         w=rng.uniform(0.5, 2.0, size=n),
         entity=np.arange(n) // PERIODS,
         t=np.arange(n),

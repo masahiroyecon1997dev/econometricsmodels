@@ -74,12 +74,12 @@
 |---|---|---|---|---|
 | E1 | `params`等のキー名: 閾値の名前 | (a)`"1\|2"`（隣り合う2カテゴリの`y`のコード。`MASS::polr`と同じ）／(b)`"1/2"`（statsmodelsと同じ表記）／(c)`"cut1"`・`"cutpoint_1"`（連番）。`x`の列名との衝突（Tobitの`"sigma"`の前例）をどう扱うか | **推奨は(a)**。`polr`の`zeta`と値の意味が同じ（直接の`τ`）で、statsmodelsの`"1/2"`は`log`増分を指す名前なので表記だけ合わせると誤解を招く。衝突は`fit()`で専用の`code`により拒否する。7章 | **確定**: (a)`"1\|2"`、接頭辞なし。衝突は専用の`code`で拒否。構造は`categories`・`cutpoints`・`cutpoint_names`で公開（7章） |
 | E2 | 閾値・カテゴリの公開面 | `params`とは別に閾値のリストを公開するか、名前は`cutpoints`か`thresholds`か。キーの文字列の分解に頼らずに使えるか | `categories: list[int]`（`y`のコード・昇順）・`cutpoints: list[float]`（`K-1`個。`cutpoints[j]`は`categories[j]`と`categories[j+1]`の間）・`cutpoint_names: list[str]`（`params`のうち閾値のキー）を公開し、閾値は`params`にも含める | **確定**: 左の3つ（E1の議論で決定）。`params_table()`の行にキーは足さない |
-| E3 | 表の関数名 | Issueは`coef_table()`と書いているが、既存は**`params_table()`**（Logit/Probit/Tobit/IV） | `params_table()`に統一（Issueの記述は古い） | 未決 |
+| E3 | 表の関数名 | Issueは`coef_table()`と書いているが、既存は**`params_table()`**（Logit/Probit/Tobit/IV） | `params_table()`に統一（Issueの記述は古い） | **確定（2026-11-28）**: `params_table()` |
 | E4 | `predict()`の返り値 | カテゴリ別確率は`n×K`。(P1)`list[list[float]]`（行ごと）／(P2)`dict[str, list[float]]`（カテゴリのコード→確率の列）／(P3)polars `DataFrame`／(P4)Tobit式の`target`切り替え | **推奨はP2、`target`は付けない**（8章）。CLAUDE.md 2章の公開形（キーがデータで決まる結果は`dict`、値は`list[float]`）の範囲に収まる | **確定**: P2（`dict[str, list[float]]`）、`target`は付けない。CLAUDE.md 2章の公開形の拡張として承認済み（8章） |
 | E5 | `augment()` | カテゴリ別確率の列名と元の列との衝突検査 | **推奨**: 列は`predicted_probability_<コード>`（`K`列、昇順）。`K`列のどれかが元のデータにあれば既存の`AUGMENT_COLUMN_EXISTS`（最初に衝突した名前）。`new_data`は`predict()`と同じ意味（`y`は不要）。8章 | **確定**: 推奨どおり（8章） |
 | E6 | `marginal_effects()` | **Issueのスコープに無い**。順序モデルでは限界効果が中心的な解釈量（`∂P(y=j)/∂x_k=[f(τ_{j-1}-xβ)-f(τ_j-xβ)]β_k`、端のカテゴリは片側）。Logit/Probitは提供済み | v1に含めるか、別タスクにするか。含める場合は`(変数, カテゴリ)`ごとの行、`at`（`overall`/`mean`/`median`）、デルタ法（`β`と`τ`のヤコビアン）、離散変数の自動判定はしない（既存方針） | **確定**: 実装する。独立したタスクとして起票済み（v0.11.0の対象。詳細設計は本ノートで詰める） |
 | E7 | `pred_table()` | `K×K`の的中表（最大確率のカテゴリで分類）。Logit/Probitは提供 | **推奨は提供する**。`threshold`引数は無し。statsmodelsの`OrderedResults.pred_table()`で照合できる（実測）。8章 | **確定**: v1に含める（8章） |
-| E8 | `*Options` | `cov_type`・`cluster`・`solver`・`max_iter`・`tol`・`raise_on_non_convergence`・`confidence_level`（`LogitOptions`から`include_intercept`を除いたもの）。全引数キーワード専用。`options`は末尾のキーワード専用引数。`start_params`・`weights`・`offset`は無し | 左のとおり。`api-conventions.md`の表に1行足し`test_call_signatures.py`が検査する | 未決 |
+| E8 | `*Options` | `cov_type`・`cluster`・`solver`・`max_iter`・`tol`・`raise_on_non_convergence`・`confidence_level`（`LogitOptions`から`include_intercept`を除いたもの）。全引数キーワード専用。`options`は末尾のキーワード専用引数。`start_params`・`weights`・`offset`は無し | 左のとおり。`api-conventions.md`の表に1行足し`test_call_signatures.py`が検査する | **確定（2026-11-28）**: 左のとおり。既定値は`LogitOptions`と同じ（`solver="newton"`・`max_iter=35`・`tol`は`solver`別）。`api-conventions.md`の行は手順3でリンクなしで足し、`usage/`ページを作るときにリンクを付ける（`mkdocs build --strict`が存在しないページへのリンクで失敗するため） |
 | E9 | pickle・`copy` | `*Fitted`（`β`・`τ`・共分散・カテゴリのコード・`x`の列名）を持つ。`from_parts`で`τ`が狭義単調増加・次元の整合を検査する | 既存パターンに従う。`FORMAT_VERSION`・`SAMPLES`への追加 | 確定 |
 
 ### F. テスト・ベンチマーク・性能
@@ -252,7 +252,7 @@
 |---|---|
 | statsmodels `predict()` | `ndarray (n, K)`。行和は1。`which="linpred"`（`x'β`、1次元）・`"cumprob"`（`P(y≤k)`）もある |
 | R `polr` `predict(type="probs")` | `n×K`の行列（列名はレベル）。`type="class"`は因子 |
-| statsmodels `OrderedResults.pred_table()` | **動く**。最大確率で分類した`K×K`（手計算の`argmax`のクロス集計と一致。ただし予測されなかったカテゴリの列は出ない） |
+| statsmodels `OrderedResults.pred_table()` | **動く**。最大確率で分類した`K×K`（手計算の`argmax`のクロス集計と一致）。予測されなかったカテゴリの列も0で残る（`pd.Categorical`＋`crosstab(dropna=False)`。statsmodels 0.15.0・pandas 3.0.3で再確認）。ラベルは0始まりの位置で、`All`の合計の行・列が付く |
 | statsmodels `get_margeff` | **無い**（順序モデルには未提供）。限界効果（E6）はRの`marginaleffects::avg_slopes(polr)`で出る（カテゴリごとの行）。statsmodelsが主リファレンスにならない |
 
 **E4の選択肢**:
@@ -270,7 +270,7 @@
 2. **`target`は付けない**。確率だけ（Logit/Probitと同じ範囲）。クラス・線形予測子・累積確率が要るときは、`target`で形を変えず、別メソッド（`predict_class()`等）として足す（足すのは非破壊）。確率からの導出は容易（`argmax`・累積和）で、線形予測子は`params`と`x`から計算できる。
 3. **`augment(*, new_data=None) -> pl.DataFrame`**。元データに`predicted_probability_<コード>`を`K`列（Float64、昇順）足す。名前の前置き`predicted_`はOLS/Logit/Probit/Tobitと揃える。`K`列のどれかが元のデータにあれば、既存の`AUGMENT_COLUMN_EXISTS`（`column`は最初に衝突した名前）。`predict()`の辞書のキーと`augment()`の列名の対応は`predicted_probability_`＋キー。
 4. **`pred_table() -> list[dict[str, float]]`**（引数なし）。`[{"actual": 1, "predicted_1": n, …, "predicted_K": n}, …]`（Logit/Probitの形に合わせ、`actual`はコード、`predicted_<コード>`は観測数）。分類は最大確率のカテゴリで、同点は小さいコード。全カテゴリに観測があるので`K`行`K`列が必ず揃う。学習データのみ（`new_data`は取らない）。注: 最大確率での分類は、中間のカテゴリや小さいカテゴリをほとんど予測しない（実測の例: 4カテゴリのうち1つが2000件中5件）。docstringに書く。
-5. **テスト**: `predict()`は行和が1、statsmodelsの`predict()`（`n×K`）と`RTOL=1e-8`、`new_data`で学習データと同じ結果。`pred_table()`はstatsmodelsの`pred_table()`を`K×K`にreindexして整数で一致。`augment()`は構造（列名・順序・衝突）。ベンチマークのアダプタは、statsmodelsの`predict()`の列をコードに対応づける。
+5. **テスト**: `predict()`は行和が1、statsmodelsの`predict()`（`n×K`）と`RTOL=1e-8`、`new_data`で学習データと同じ結果。`pred_table()`はstatsmodelsの`pred_table()`から`All`の行・列を落とし、位置のラベルをコードに読み替えて整数で一致。`augment()`は構造（列名・順序・衝突）。ベンチマークのアダプタは、statsmodelsの`predict()`の列をコードに対応づける。
 6. **pickle・`copy`**: `*Fitted`が`categories`と閾値・係数・共分散を持つ（列名が復元でも同じになる）。
 
 **限界・注意**: `n×K`の辞書は`K`本の`list[float]`なので、`n=10⁶`・`K=5`でメモリは`predict()`5回分（Series化の検討と同じ課題。`K`の上限30なら30本）。この形は、2章の公開形（`predict()`は`list[float]`）の「データで決まるキーは`dict`」を拡張して使うもので、ユーザーの承認を得た（返り値が`list[float]`ではなくなるため）。実装時にCLAUDE.md 2章・`docs/spec/inference-conventions.md`6章の記述を、順序モデルの`predict()`を含む形に更新する。
@@ -484,13 +484,34 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
   `cutpoints()`・`params()`・`cov_params()`・`std_errors()`等・`lr_df()`（`Option`、Logitと同じ型）・`predict()`/`predict_new_data()`
   （`Vec<Vec<f64>>`。`K`本の列で`categories`の順。Pythonの`dict`のキーは`str(code)`）・`pred_table()`（`K×K`の`Mat`、行が実際）・
   `into_fitted()`。pickleの復元は`OrderedLogitFitted::from_parts(input, categories, params, cov_params)`（カテゴリの連続性・形・
-  閾値の単調性・`y`がカテゴリのコードかを検査）。**未決（手順3で確認）**: `categories`をpickleの状態に持たせるか、
-  `source_data`の`y`から作り直すか。
+  閾値の単調性・`y`がカテゴリのコードかを検査）。**確定（2026-11-28）**: `categories`はpickleの状態に持たせる（`x_names`と同じメタデータとして。
+  `from_parts`の「`y`がカテゴリのコードか」の検査が、保存時のコードと`source_data`の`y`の整合を確かめる意味を持つ）。
 - **既知の挙動**: 準完全分離のデータを`raise_on_non_convergence=false`で推定すると、停止点のHessianがほぼ特異で`SINGULAR_HESSIAN`になりうる
   （Logit/Probitと同じ契約。engineのテストは`Ok(converged=false)`か`SingularHessian`を許す）。
 - **手順3で行うこと（未着手）**: 新しい`code`を`UNREACHABLE_CODES`から`MIGRATED_CODES`へ移す。`docs/guide/validation.md`の
   `OUTCOME_CONSTANT`の項（「In OLS, WLS, IV, Logit, Probit and Tobit with an intercept」）に順序モデルを足す（公開ページなので
   ドキュメントの手順でまとめて行う）。
+
+### 12.2.3 OrderedLogit バインディング・Pythonラッパー（手順3）の実装結果と、手順4への引き継ぎ
+
+**実装済み（2026-11-28）**: `engine_pybind/src/nonlinear/ordered_logit.rs`（`OrderedLogitOptions`・`OrderedLogitResult`・
+`fit_ordered_logit`）、`python_package/econometricsmodels/nonlinear/ordered_logit.py`（`OrderedLogit`・`OrderedLogitResults`）。
+共有部品の変更は`predict_out_of_sample`の返り値のジェネリック化、`append_predicted_columns`（`K`列を一度に足す。全列の衝突を
+先に調べる）、pickleの`Vec<i64>`。新しい5つの`code`は`MIGRATED_CODES`へ移した。横断テストは依頼の5つ（GIL・pickle・検査順・
+呼び出し規約・完全フィット）に加え、手作業の一覧を持つもの全て（結果・オプションの整合、`repr`、オプションの型、`cov_params`、
+`stat_dist`、キーワード専用、入力のdtype・型・値、キー列、オプション値のエコー）に足した。共有データに順序の`y`を足した
+（`make_frame`の`yo`・`panel_df`の`y_ord`・`tests/conftest.py`の`ordered_dataset`。いずれも四分位で1〜4）。
+`test_mle_result_consistency.py`は`marginal_effects`を手法固有の集合へ移した（限界効果のタスクで共通へ戻す）。
+
+**手順4以降へ残したこと**:
+
+- `OrderedLogitOptions.tol`のdocは、Tobitと同じ文面（「検証シナリオで`newton`との差が相対`2e-7`程度」）にしてある。
+  順序モデルでは未実測なので、`/test-new`で`bfgs`/`lbfgs`と`newton`の差を測り、合わなければ文面を直す
+  （`test_mle_options_consistency.py`がTobitとの一致を検査しているので、直すときはテストも合わせる）。
+- `docs/guide/api-conventions.md`の行はリンクなし（`usage/`ページを作るときにリンクを付ける）。
+- `docs/guide/validation.md`の`OUTCOME_CONSTANT`の項への順序モデルの追記（12.2.2）は、公開ドキュメントの手順で行う。
+- statsmodels（`newton`）との一致は、小さな例（n=10、K=3）で係数・閾値が`1e-9`程度で一致することだけ確認した
+  （参照比較のテストは`/test-new`）。
 
 ### 12.3 プロトタイプについて
 

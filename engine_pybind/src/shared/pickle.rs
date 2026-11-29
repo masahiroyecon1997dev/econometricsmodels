@@ -89,6 +89,7 @@ plain_pickle_field!(
     String,
     Vec<String>,
     Vec<usize>,
+    Vec<i64>,
     (f64, f64),
     BTreeMap<String, f64>,
     HashMap<String, f64>,

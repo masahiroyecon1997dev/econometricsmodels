@@ -18,6 +18,7 @@ from econometricsmodels import (
     IVOptions,
     LogitOptions,
     OLSOptions,
+    OrderedLogitOptions,
     ProbitOptions,
     REOptions,
     TobitOptions,
@@ -51,6 +52,9 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
     LogitOptions: _COMMON_MLE,
     ProbitOptions: _COMMON_MLE,
     TobitOptions: {**_COMMON_MLE, "lower": -1.5, "upper": 2.5},
+    OrderedLogitOptions: {
+        k: v for k, v in _COMMON_MLE.items() if k != "include_intercept"
+    },
     FEOptions: {
         "cov_type": "dk",
         "confidence_level": 0.9,

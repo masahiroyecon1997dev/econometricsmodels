@@ -557,6 +557,232 @@ def generate_censored_regression_dataset(
     return pl.DataFrame(data), beta, (lower, upper)
 
 
+# ─────────────────────────────────────────────────────────────────────
+# 順序選択モデル（OrderedLogit/OrderedProbit）用のDGP
+# ─────────────────────────────────────────────────────────────────────
+
+# 2値モデルと共通のシナリオ（`SCENARIOS`。同じ名前・同じ目的で、数値比較の対象は
+# `ORDERED_ERROR_PATH_SCENARIOS`以外）と、順序モデル固有のシナリオ。
+ORDERED_SCENARIOS = [
+    *SCENARIOS,
+    "k_min",
+    "k_max",
+    "sparse_category",
+    "boundary_df1",
+    "large_means",
+    "heteroskedastic",
+]
+
+# 有限のMLEが存在しない、または設計行列が特異なシナリオ（参照との照合はせず、
+# ComputationErrorの確認だけに使う）。
+ORDERED_ERROR_PATH_SCENARIOS = [
+    "perfect_multicollinearity",
+    "complete_separation",
+    "quasi_complete_separation",
+]
+
+# k_maxのカテゴリ数（順序モデルが受け付ける上限）。n=500で1カテゴリ約17観測。
+ORDERED_K_MAX = 30
+
+# near_separationでx1の係数を上書きする値。2値モデル（logit 20）より小さいのは、
+# 順序モデルではK-1個の閾値のそれぞれの近くで分離に近づき、同じ係数でも準完全分離に
+# 早く達するため。logit 8で、LPが分離と判定せず、statsmodels（newton）と本実装が
+# 収束しSEが大きく膨らむことを確認して採用した（probitは手順5で較正する）。
+_ORDERED_NEAR_SEPARATION_BETA1 = {"logit": 8.0, "probit": 4.0}
+
+# sparse_categoryのカテゴリの母集団比率。最上位カテゴリが約1%（n=500で約5観測）で、
+# 最上位の閾値が他より大きく離れ、確率の裾（数値安定化した対数確率）を通る。
+_ORDERED_SPARSE_PROBS = (0.33, 0.33, 0.33, 0.01)
+
+# large_meansの列の平均（標準偏差1に対して大きい）。中心化しないとHessianの条件数が
+# 悪くなる状況で、標準化（平均を引く）の逆変換を検証する。
+_ORDERED_LARGE_MEANS = (50.0, -20.0, 100.0)
+
+# heteroskedasticの潜在誤差の尺度 σ_i = exp(SLOPE · x1)（Tobitのheteroskedasticと
+# 同じ形・同じ傾き）。順序モデルは誤差の尺度を識別できないので、等分散を仮定した
+# モデルの誤設定になり、ロバストSE（opg/hc0/hc1）がclassicalと実質的に異なる。
+_ORDERED_HETEROSKEDASTIC_LOG_SLOPE = 0.5
+
+# boundary_df1（n = k + K = 4、df_resid = 1）の固定seed。4観測では多くのseedが
+# 分離するので、LPが分離と判定せずstatsmodels（newton）が収束するseedを選んだ。
+_ORDERED_BOUNDARY_DF1_SEED = 4
+
+_LINK_PPF = {
+    "logit": lambda p: np.log(p / (1.0 - p)),
+    "probit": norm.ppf,
+}
+
+_LINK_ERROR = {
+    "logit": lambda rng, n: rng.logistic(0.0, 1.0, size=n),
+    "probit": lambda rng, n: rng.normal(0.0, 1.0, size=n),
+}
+
+# 潜在誤差の分散（logit: π²/3、probit: 1）。閾値の較正に使う。
+_LINK_ERROR_VAR = {"logit": np.pi**2 / 3.0, "probit": 1.0}
+
+
+def _true_cutpoints(
+    eta: np.ndarray, link: str, probs: tuple[float, ...]
+) -> np.ndarray:
+    """カテゴリの比率がおよそ`probs`になる真の閾値を返す。
+
+    潜在変数`y* = η + ε`の分布を、平均`mean(η)`・分散`var(η) + var(ε)`の
+    リンクの分布で近似し、累積比率の分位点に閾値を置く。閾値は`X`と`β`だけで
+    決まり`ε`に依らないので、真の値として固定できる。
+    """
+    scale = np.sqrt(
+        (np.var(eta) + _LINK_ERROR_VAR[link]) / _LINK_ERROR_VAR[link]
+    )
+    cum = np.cumsum(probs)[:-1]
+    return np.mean(eta) + scale * _LINK_PPF[link](cum)
+
+
+def generate_ordered_choice_dataset(
+    scenario: str,
+    link: str,
+    n: int = 500,
+    k: int = 3,
+    n_categories: int = 4,
+    seed: int = 42,
+) -> tuple[pl.DataFrame, np.ndarray]:
+    """順序のある被説明変数（コード`1..K`）を持つ合成データセットを生成する。
+
+    潜在変数`y* = Xβ + ε`（`ε`はロジスティックまたは標準正規。切片は閾値が担うので
+    持たない）を真の閾値`τ_1 < … < τ_{K-1}`で切り、`y = j ⇔ τ_{j-1} < y* ≤ τ_j`。
+    閾値は各カテゴリの比率がおよそ等しく（`sparse_category`は最上位が約1%）なるよう
+    `_true_cutpoints`で決める。2値モデルと共通のシナリオは
+    `generate_binary_choice_dataset`と同じ`X`の作り方（`scale_variance`・
+    `many_regressors`は未スケーリングの`X`で`y`を作り、出力直前に列と`β`を
+    スケーリングする）。
+
+    Args:
+        scenario: `ORDERED_SCENARIOS`のいずれか。
+        link: `"logit"`または`"probit"`（潜在誤差の分布）。
+        n: サンプルサイズ（`small_n`は40、`boundary_df1`は`k + K`に強制）。
+        k: 説明変数の数（`many_regressors`は20、`boundary_df1`は1に強制）。
+        n_categories: カテゴリ数`K`（`small_n`・`k_min`・`boundary_df1`は3、
+            `k_max`は30に強制）。
+        seed: 乱数シード（`boundary_df1`は`_ORDERED_BOUNDARY_DF1_SEED`に強制）。
+
+    Returns:
+        `(df, true_params)`。`df`は列`y`（Int64、`1..K`）と`x1..xk`。
+        `true_params`は`[β_1..β_k, τ_1..τ_{K-1}]`（本実装の`params`の並び）。
+        分離・共線のシナリオでは、`y`の生成に`β`を使わない（または一部を
+        上書きする）ので、返す値は参考値。
+
+    Raises:
+        ValueError: 未知のscenario/link、またはk不足の場合。
+    """
+    validate_choice(scenario, ORDERED_SCENARIOS, "scenario")
+    validate_choice(link, list(_LINK_ERROR), "link")
+
+    if scenario == "boundary_df1":
+        seed = _ORDERED_BOUNDARY_DF1_SEED
+    rng = np.random.default_rng(seed)
+
+    if scenario in ("small_n", "k_min"):
+        n_categories = 3
+    if scenario == "k_max":
+        n_categories = ORDERED_K_MAX
+    if scenario == "small_n":
+        n = 40
+    if scenario == "many_regressors":
+        k = MANY_REGRESSORS_K
+    if scenario == "boundary_df1":
+        k = 1
+        n_categories = 3
+        n = k + n_categories
+
+    if scenario == "many_regressors":
+        # 2値モデルのmany_regressorsと同じ較正（列ごとに大きさをずらした小さな係数）。
+        magnitudes = _MANY_REGRESSORS_SLOPE_MAGNITUDE_BASE + (
+            _MANY_REGRESSORS_SLOPE_MAGNITUDE_STEP * np.arange(k)
+        )
+        beta = rng.choice([-1.0, 1.0], size=k) * magnitudes
+    else:
+        beta = rng.uniform(-1.0, 1.0, size=k)
+
+    multicollinear = ("moderate_multicollinearity", "high_condition_number")
+    if scenario in multicollinear and k < 2:
+        raise ValueError(f"{scenario} requires k >= 2")
+    X = correlated_design_matrix(rng, scenario, n, k)
+
+    if scenario == "perfect_multicollinearity":
+        if k < 3:
+            raise ValueError(f"{scenario} requires k >= 3")
+        apply_perfect_multicollinearity(X)
+
+    if scenario == "near_separation":
+        beta[0] = _ORDERED_NEAR_SEPARATION_BETA1[link]
+
+    if scenario == "quasi_complete_separation":
+        if k < 3:
+            raise ValueError(f"{scenario} requires k >= 3")
+        X[:, 2] = (X[:, 2] > _QUASI_COMPLETE_DUMMY_THRESHOLD).astype(
+            np.float64
+        )
+
+    if scenario == "scale_variance" and k < 2:
+        raise ValueError(f"{scenario} requires k >= 2")
+
+    if scenario == "outlier_regressor":
+        is_outlier = rng.uniform(size=n) < _OUTLIER_REGRESSOR_CONTAM_PROB
+        outlier_vals = rng.normal(0.0, _OUTLIER_REGRESSOR_CONTAM_SCALE, size=n)
+        X[:, 0] = np.where(is_outlier, outlier_vals, X[:, 0])
+
+    if scenario == "large_means":
+        if k > len(_ORDERED_LARGE_MEANS):
+            raise ValueError(
+                f"{scenario} requires k <= {len(_ORDERED_LARGE_MEANS)}"
+            )
+        X = X + np.asarray(_ORDERED_LARGE_MEANS[:k])
+
+    eta = X @ beta
+    probs = (
+        _ORDERED_SPARSE_PROBS
+        if scenario == "sparse_category"
+        else tuple([1.0 / n_categories] * n_categories)
+    )
+    if len(probs) != n_categories:
+        raise ValueError(f"{scenario} requires {len(probs)} categories")
+    cutpoints = _true_cutpoints(eta, link, probs)
+
+    eps = _LINK_ERROR[link](rng, n)
+    if scenario == "heteroskedastic":
+        eps = eps * np.exp(_ORDERED_HETEROSKEDASTIC_LOG_SLOPE * X[:, 0])
+
+    if scenario == "complete_separation":
+        # 真の完全分離: カテゴリをx1の区間だけで決定論的に決める（誤差を介さない）。
+        edges = np.quantile(X[:, 0], np.arange(1, n_categories) / n_categories)
+        y = np.searchsorted(edges, X[:, 0], side="left") + 1
+    else:
+        # searchsorted(side="left")は τ_{j-1} < y* ≤ τ_j のとき j-1 を返す。
+        y = np.searchsorted(cutpoints, eta + eps, side="left") + 1
+        if scenario == "quasi_complete_separation":
+            # 真の準完全分離: ダミーが1の観測は全て最上位カテゴリにする（ダミーが0の
+            # 観測は全カテゴリが混在）。ダミーの係数が+∞へ発散する。
+            y = np.where(X[:, 2] == 1.0, n_categories, y)
+
+    if scenario == "scale_variance":
+        X = X.copy()
+        X[:, 0] *= _SCALE_VARIANCE_X1_SCALE
+        X[:, 1] *= _SCALE_VARIANCE_X2_SCALE
+        beta = beta.copy()
+        beta[0] /= _SCALE_VARIANCE_X1_SCALE
+        beta[1] /= _SCALE_VARIANCE_X2_SCALE
+
+    if scenario == "many_regressors":
+        col_scales = np.logspace(*_MANY_REGRESSORS_LOG_SCALE_RANGE, k)
+        X = X * col_scales
+        beta = beta / col_scales
+
+    data: dict[str, np.ndarray] = {"y": y.astype(np.int64)}
+    for j in range(k):
+        data[f"x{j + 1}"] = X[:, j]
+
+    return pl.DataFrame(data), np.concatenate((beta, cutpoints))
+
+
 if __name__ == "__main__":
     from functools import partial
 

@@ -24,6 +24,17 @@ APPLE_X = ["ecoprc", "regprc", "faminc", "hhsize", "educ", "age", "reglbs"]
 APPLE_FORMULA = "y ~ " + " + ".join(APPLE_X)
 APPLE_CLUSTER = "state"
 
+# Wooldridge happiness データセット（OrderedLogit の実データケース。GSS）。被説明変数は
+# `happy`（文字列の3水準）を`load_happiness_ordered`が 1=not too happy・2=pretty happy・
+# 3=very happy のコードに直したもの。地域（`region`、G=9）でクラスターする（G > q=6）。
+HAPPINESS_X = ["educ", "female", "black", "babies", "preteen", "teens"]
+HAPPINESS_CLUSTER = "region"
+
+# Wooldridge beauty データセット（OrderedLogit の実データケース）。被説明変数は外見の評価
+# `looks`（1〜5、両端のカテゴリが13・19観測と少ない）。`belavg`・`abvavg`は`looks`から
+# 作られた列（looks≤2・looks≥4）で、説明変数に入れると準完全分離になる（分離のエラーパスに使う）。
+BEAUTY_X = ["lwage", "educ", "exper", "female", "married", "black", "goodhlth"]
+
 # Wooldridge mroz データセットの Tobit（Example 17.2）用回帰式。RHS は MROZ_FORMULA と
 # 同じで、被説明変数が労働参加ダミー inlf ではなく年間労働時間 hours（0 で左打ち切り、
 # 325/753 ≈ 43% が 0）。hours は生スケールのまま使う（engine 側の分離ヒューリスティックが

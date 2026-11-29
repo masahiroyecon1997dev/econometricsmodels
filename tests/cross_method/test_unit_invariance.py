@@ -27,6 +27,7 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     OLSOptions,
+    OrderedLogit,
     Probit,
     Tobit,
 )
@@ -49,6 +50,7 @@ def _data() -> pl.DataFrame:
             "entity": entity,
             "y": y,
             "ybin": (y + rng.logistic(size=N) > 1).astype(float),
+            "yord": np.digitize(y, np.quantile(y, [0.25, 0.5, 0.75])) + 1,
             "ycens": np.maximum(y - 1, 0.0),
             "iv_y": 1 + x1 + endog + u + alpha,
             "w": rng.uniform(0.5, 2.0, size=N),
@@ -108,6 +110,10 @@ CASES = {
     "logit": (lambda d: Logit(d, y="ybin", x=["x1", "x2"]).fit(), ()),
     "probit": (lambda d: Probit(d, y="ybin", x=["x1", "x2"]).fit(), ()),
     "tobit": (lambda d: Tobit(d, y="ycens", x=["x1", "x2"]).fit(), _WALD),
+    "ordered_logit": (
+        lambda d: OrderedLogit(d, y="yord", x=["x1", "x2"]).fit(),
+        (),
+    ),
     "iv_2sls": (
         lambda d: IV(d, y="iv_y", **_IV_COLUMNS).fit(),
         (*_WALD, *_WU_HAUSMAN),

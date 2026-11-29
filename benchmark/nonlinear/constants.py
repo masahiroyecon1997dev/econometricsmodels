@@ -33,6 +33,11 @@ STATSMODELS_COV_TYPES = [
     c for c in NON_CLUSTER_COV_TYPES if c not in R_ONLY_COV_TYPES
 ]
 
+# OrderedLogitの主リファレンス（statsmodels `OrderedModel`）で照合できる`cov_type`
+# （cluster列を使わないもの）。`OrderedModel`は`opg`を持たず、スコアが数値微分なので
+# Logit/Probitのようにスコアから手計算しない。`opg`・`hc1`はRが主リファレンス。
+ORDERED_STATSMODELS_COV_TYPES = ["classical", "hc0"]
+
 # `confidence_level`の非既定値のフィクスチャ（係数と限界効果の信頼区間）に使う値。
 # オプションの配線自体の確認が目的のため、baselineシナリオのみで全`cov_type`
 # （`NON_CLUSTER_COV_TYPES` + cluster）と組み合わせる。0.95（既定）・0.99/0.80

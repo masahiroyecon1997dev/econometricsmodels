@@ -32,6 +32,7 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     OLSOptions,
+    OrderedLogit,
     Probit,
     Tobit,
     TobitOptions,
@@ -92,6 +93,15 @@ def test_wls_df_resid_df_model_and_f_dfs(panel_df):
 @pytest.mark.parametrize("model", [Logit, Probit])
 def test_logit_probit_lr_df(panel_df, model):
     res = model(panel_df, y="y_bin", x=["x1", "x2"]).fit()
+    assert res.lr_df == 2
+    assert _chi2_p(res.lr_statistic, 2) == pytest.approx(
+        res.lr_p_value, rel=1e-6
+    )
+
+
+def test_ordered_logit_lr_df_counts_slopes_only(panel_df):
+    """閾値は帰無モデル（閾値だけ）にも含まれるので、LRの自由度は傾きの数。"""
+    res = OrderedLogit(panel_df, y="y_ord", x=["x1", "x2"]).fit()
     assert res.lr_df == 2
     assert _chi2_p(res.lr_statistic, 2) == pytest.approx(
         res.lr_p_value, rel=1e-6

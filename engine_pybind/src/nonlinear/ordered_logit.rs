@@ -98,7 +98,7 @@ pub struct OrderedLogitOptions {
     /// stops, so the estimate falls short of the exact maximum by roughly the
     /// Newton step at the stopping point. In the verification scenarios the
     /// coefficients and standard errors differ from those of `solver="newton"`
-    /// by about `2e-7` in relative terms. A smaller `tol` often brings them
+    /// by about `5e-7` in relative terms. A smaller `tol` often brings them
     /// closer, but a run also stops when the log-likelihood no longer changes
     /// within floating-point precision, and then a smaller `tol` changes
     /// nothing. Note: the solver-dependent default is resolved once, at

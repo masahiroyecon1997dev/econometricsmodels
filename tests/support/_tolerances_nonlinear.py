@@ -1,4 +1,4 @@
-"""Logit・Probit・Tobitの許容誤差。
+"""Logit・Probit・Tobit・OrderedLogitの許容誤差。
 
 共通の定数と全体の方針は`_tolerances_common.py`、全系統を結合した
 `TOLERANCES`は`_tolerances.py`を参照。キーはテストファイル名の接頭辞
@@ -195,5 +195,56 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # `2**-53`に丸まり、3.14（`erfc`）と値が変わる。
     "probit_api": {
         "rtol_predict_closed_form": 1e-9,
+    },
+    # OrderedLogit の主リファレンス statsmodels `OrderedModel`（newton、tol=1e-14）。
+    # statsmodels は Hessian もスコアも数値微分なので、区分ごとに実測から決める
+    # （区分は`tests/support/_ordered_logit_checks.py`のモジュール docstring）。
+    # rtol_params: 点推定・適合度・確率。合成データの実測最大 1.6e-8（many_regressors の
+    #   点推定。適合度は 2e-13、確率は 1.5e-9）に約3倍のマージン。
+    # rtol_params_real_data: 実データ（happiness・beauty）の点推定（同じ区分の適合度もこの値で
+    #   比べる。適合度の実測は 2e-13）。実測最大 1.7e-7
+    #   （0 に近い係数、happiness の female ≈ -0.0089 の絶対誤差 2.5e-9。statsmodels の
+    #   数値勾配が 0 になる点で止まるため。本実装は tol=1e-12 でも 1e-14 しか動かず、
+    #   statsmodels と R も互いに 1e-7 級ずれる）に約3倍のマージン。
+    # rtol_se: SE と共分散。実測最大 1.2e-5（beauty/hc0 の共分散。SE は 5.3e-6）。
+    # rtol_inference: z・p 値・信頼区間。実測最大 4.1e-5（happiness/cluster の p 値。
+    #   z が大きいと p 値の相対誤差は z の相対誤差の約 z² 倍になる）。
+    # rtol_se_large_means: large_means の SE 系（平均の大きい列で statsmodels の数値
+    #   Hessian が悪条件になる）。実測最大 4.0e-5（共分散、hc0）。z・p 値・信頼区間も
+    #   この値で比べる（実測最大 2.0e-5）。
+    # rtol_solver: bfgs/lbfgs の点推定を statsmodels の newton の葉と比べる値。実測最大
+    #   4.3e-7（happiness/cluster、lbfgs。本実装の newton との差は最大 4.5e-7 で、
+    #   `OrderedLogitOptions.tol`の doc の目安）。同じ区分の適合度・確率もこの値で比べる（実測は
+    #   適合度 2e-13、確率 2.8e-8）。SE 系は newton と同じ区分の値で比べる。
+    # atol: Logit/Probit の主リファレンスと同じ 1e-9（反復最適化で 0 近傍に乗る誤差の下限）。
+    "ordered_logit_reference": {
+        "rtol_params": 5e-8,
+        "rtol_params_real_data": 5e-7,
+        "rtol_se": 3e-5,
+        "rtol_inference": 1e-4,
+        "rtol_se_large_means": 1e-4,
+        "rtol_solver": 1e-6,
+        "atol": 1e-9,
+    },
+    # OrderedLogit の R `MASS::polr` + `sandwich`（hc1・opg は主リファレンス）。
+    # polr は BFGS 固定で、再 fit を繰り返しても点推定が締まらない（最後の再 fit の
+    # 係数の最大相対変化は 8e-7 程度で止まる）。SE は polr の解析勾配の差分（ndeps=1e-5）と
+    # estfun.polr の解析スコアから作るので点推定より精度が良い。
+    # rtol_params: 点推定・適合度・確率。実測最大 1.3e-6（high_condition_number の点推定。
+    #   確率は 3.7e-7、適合度は 1.2e-13）に約2倍のマージン。
+    # rtol_se: SE と共分散。実測最大 4.1e-7（large_means/hc0 の共分散）。
+    # rtol_inference: z・p 値・信頼区間。実測最大 1.3e-5（high_condition_number/hc1 の
+    #   信頼区間の端点。0 に近い端点に点推定の誤差が乗る。p 値は 9.6e-6、z は 1.3e-6）。
+    # atol は Logit/Probit のクロスチェックと同じく丸め誤差程度に下げ、相対誤差で比べる。
+    "ordered_logit_crosscheck": {
+        "rtol_params": 3e-6,
+        "rtol_se": 1e-6,
+        "rtol_inference": 3e-5,
+        "atol": ATOL_LOGIT_PROBIT_CROSSCHECK,
+    },
+    # OrderedLogit の`predict()`の各行の確率の和と 1 の差（本実装内の不変条件）。
+    # 実測最大 2.2e-16（丸め誤差）。
+    "ordered_logit_api": {
+        "atol_probability_sum": 1e-12,
     },
 }

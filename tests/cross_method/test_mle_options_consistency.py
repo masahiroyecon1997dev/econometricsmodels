@@ -325,13 +325,23 @@ def test_ordered_logit_constructor_resolution_matches_logit(
     _assert_all_equal(_pair(lambda cls: _attrs(cls(**kwargs), names)))
 
 
+# OrderedLogitの`tol`のdocで、Tobitの文面と意図的に違う語句（Tobit側, OrderedLogit側）。
+# `bfgs`/`lbfgs`と`newton`の差の目安は、手法ごとに検証シナリオで測った値。
+ORDERED_TOL_DOC_DIFFERS = ("`2e-7`", "`5e-7`")
+
+
 @pytest.mark.parametrize("name", _ordered_shared_names())
 def test_ordered_logit_field_docs_match(name: str) -> None:
-    # `tol`は分離の近くの目安を述べないTobitの文面、それ以外はLogitと同じ
-    reference = TobitOptions if name == "tol" else LogitOptions
-    assert getattr(OrderedLogitOptions, name).__doc__ == (
-        getattr(reference, name).__doc__
-    )
+    # `tol`は分離の近くの目安を述べないTobitの文面（差の目安の数値だけが違う）、
+    # それ以外はLogitと同じ
+    ordered = getattr(OrderedLogitOptions, name).__doc__
+    if name == "tol":
+        tobit_word, ordered_word = ORDERED_TOL_DOC_DIFFERS
+        tobit = TobitOptions.tol.__doc__
+        assert tobit_word in tobit
+        assert ordered == tobit.replace(tobit_word, ordered_word)
+    else:
+        assert ordered == getattr(LogitOptions, name).__doc__
 
 
 def test_ordered_logit_repr_is_logit_repr_without_intercept() -> None:

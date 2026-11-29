@@ -462,7 +462,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 | Logit / Probit | statsmodels | R `glm()` |
 | Tobit | R `AER::tobit`（`survival::survreg`エンジン） | R `censReg`（`maxLik`エンジン。`survreg`と`maxLik`は最適化実装が完全に独立しているため交差検証として組み合わせる価値が高い） |
 | 多項ロジット | R `nnet::multinom`、statsmodels `MNLogit` | ― |
-| 順序ロジット/プロビット | R `MASS::polr` | ― |
+| 順序ロジット/プロビット | statsmodels `OrderedModel`（`newton`。`hc1`・`opg`はR `MASS::polr`＋`sandwich`が主） | R `MASS::polr`＋`sandwich` |
 
 - Python製`py4etrics`（Tobit/Truncreg/Heckit/probit）は教材付随パッケージで査読・保守体制が
   無いため、`censReg`を本命、`py4etrics`は余力があれば追加で見る程度の位置づけとする。

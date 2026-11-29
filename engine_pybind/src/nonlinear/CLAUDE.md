@@ -12,7 +12,7 @@
 ## `*Options`と`*Result`
 
 - **`LogitOptions`/`ProbitOptions`/`TobitOptions`の共通フィールドを共有のstruct・traitに切り出さず、`macro_rules!`でクラスを生成しない**: PyO3のフラットなkwargsが前提で、共有structは入れ子の構造がPython公開APIに漏れる。マクロはgrep・定義ジャンプ・エラー位置の可読性を下げる。詳細: `docs/spec/nonlinear-common.md`10章。
-- **共通フィールドを変えるときは全クラス同時に直す（Logit/Probitを変えたらTobit・OrderedLogitも。OrderedLogitは`include_intercept`を持たず、`tol`のdocはTobitと同じ文面）。`tol`の既定値の解決は`resolve_mle_tol_default`に集約したまま使う**: 回帰ガード: `tests/cross_method/test_mle_options_consistency.py`（署名・既定値・setter・doc。`include_intercept`のdocの1語の差だけを許す）、`tests/cross_method/test_options_repr.py`（`PyRepr`の`eval(repr(...))`の往復）。
+- **共通フィールドを変えるときは全クラス同時に直す（Logit/Probitを変えたらTobit・OrderedLogitも。OrderedLogitは`include_intercept`を持たず、`tol`のdocはTobitと同じ文面で、`newton`との差の目安の数値だけが手法ごとの実測値）。`tol`の既定値の解決は`resolve_mle_tol_default`に集約したまま使う**: 回帰ガード: `tests/cross_method/test_mle_options_consistency.py`（署名・既定値・setter・doc。`include_intercept`のdocの1語の差だけを許す）、`tests/cross_method/test_options_repr.py`（`PyRepr`の`eval(repr(...))`の往復）。
 - **`*Result`の共通属性を足すときは全クラス（Logit/Probit/Tobit/OrderedLogit）に足し、`tests/cross_method/test_mle_result_consistency.py`の集合も更新する。フィールド構築をtrait・マクロで共通化しない**: OLS等の結果との構造の一貫性が下がる。公開し忘れはこのテストがラッパーと`_raw`の両方で検出する。
 - **`*Result`は`*Fitted`を非公開フィールド`fitted`で持ち、`predict`・`pred_table`・`marginal_effects`・`censoring_fit_check`は`fitted`への委譲だけにする（計算を`engine_pybind`に書かない）。`*Result`に`Clone`を付けない**: `*Fitted`は`Clone`を持たない。詳細: `docs/spec/nonlinear-common.md`10章。
 - **`predict(new_data)`・`augment(new_data)`は`predict_out_of_sample`から`self.fitted.predict_new_data(...)`を呼び、engineのフリー関数を直接呼ばない**: `link`の選択（ロジスティック・正規分布CDF・Tobitの`target`ごとの予測値）を`engine_pybind`に持ち込まない（`engine_pybind`はstatrsに依存しない）。詳細: 同上。

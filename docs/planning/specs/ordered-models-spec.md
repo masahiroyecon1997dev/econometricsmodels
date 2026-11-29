@@ -63,7 +63,7 @@
 |---|---|---|---|---|
 | D1 | `cov_type` | `classical`（観測情報）・`opg`・`hc0`・`hc1`・`cluster`（Logit/Probitと同じ集合） | 同じ。スコアは最適化のパラメータ化に依らず、サンドイッチは再パラメータ化で不変（デルタ法で戻す）。`hc1`の補正`n/(n-k)`の`k`は総パラメータ数（`k_x+K-1`） | **確定（2026-11-28）**: 推奨どおり（`hc1`・`cluster`の補正の`k`は`k_x+K-1`） |
 | D2 | クラスター数の条件 | Logit/Probitは`G <= q`（`q`は傾きの数）でエラー。順序モデルの`q`は`k_x`（閾値は傾きではないが、`β`ブロックの`q×q`部分行列が退化する条件は同じ） | `q=k_x`で`validate_cluster_count_covers_slopes`を再利用 | **確定（2026-11-28）**: `q=k_x` |
-| D3 | 閾値の標準誤差 | 元の`τ`の尺度でデルタ法（C1(b)を採る場合）。`z`検定・信頼区間はパラメータ全体に共通（標準正規分布） | `params`の`τ_j`に対する`std_errors`・`test_stats`・`p_values`・`conf_int`を`β`と同じ表に載せる | 未決 |
+| D3 | 閾値の標準誤差 | 元の`τ`の尺度でデルタ法（C1(b)を採る場合）。`z`検定・信頼区間はパラメータ全体に共通（標準正規分布） | `params`の`τ_j`に対する`std_errors`・`test_stats`・`p_values`・`conf_int`を`β`と同じ表に載せる | **確定（2026-11-29）**: 推奨どおり（手順3の実装のまま） |
 | D4 | 全体検定 | LR検定（`lr_statistic`・`lr_p_value`、`df=k_x`）。帰無モデルは閾値のみで**入れ子**（Logit/Probitの切片なしと違い常に成り立つ）。`log_likelihood_null`は閉形式`Σ n_j log(n_j/n)` | 提供する。`pseudo_r_squared`（McFadden）・`aic`・`bic`も既存の`goodness_of_fit`を共有（`k`は総パラメータ数） | **確定（2026-11-28）**: 推奨どおり（LRの`df=k_x`、`aic`・`bic`は総パラメータ数）。`goodness_of_fit`に`df_model`を明示して渡せる形を足す |
 | D5 | `df_model`・`df_resid` | `df_model=k_x`、`df_resid=n-(k_x+K-1)` | 左のとおり | **確定（2026-11-28）** |
 | D6 | 平行線（比例オッズ）仮定の検定（Brant検定等） | v1スコープ外（Issueで確定）。将来はオプトインの事後診断メソッド | 対象外。独立メソッドとして公開する方針（CLAUDE.md 2章）を`docs`の「Not implemented」に明記 | 確定 |
@@ -87,8 +87,8 @@
 | # | 論点 | 選択肢 | 推奨案 | 状態 |
 |---|---|---|---|---|
 | F1 | 主リファレンスと交差検証 | 主=statsmodels`OrderedModel`（Issue）か主=R`MASS::polr`（`nonlinear-common.md`8章）か。statsmodelsの限界（`params`が`log`増分・既定`nm`・`hc1`の補正なし・限界効果なし）と、両者のHessianが数値微分である点 | **9章**。主=statsmodels（`newton`）、交差検証=R（`polr`＋`sandwich`）。statsmodelsに無い・合わない量（`hc1`・`opg`・限界効果）はRが主。SE等は参照実装間の実測の差から許容誤差を決める。自前のオラクルは参照にしない | **確定**: 9章の表のとおり |
-| F2 | 比較する量 | `params`（`β`・`τ`）・`std_errors`・LR・対数尤度・AIC/BIC・カテゴリ別確率・（E6を含めるなら）限界効果。statsmodelsの`log`増分尺度の共分散はデルタ法で`τ`の尺度へ変換して比べる | 左のとおり | 未決 |
-| F3 | 許容誤差 | 既定`RTOL=1e-8`。最適化器の許容誤差の差で`polr`は`~1e-6`ずれうる（Probitの`glm`の前例）。再fitで消す手順を使うか | 実測してから`tests/support/_tolerances_nonlinear.py`に例外を足す | 未決 |
+| F2 | 比較する量 | `params`（`β`・`τ`）・`std_errors`・LR・対数尤度・AIC/BIC・カテゴリ別確率・（E6を含めるなら）限界効果。statsmodelsの`log`増分尺度の共分散はデルタ法で`τ`の尺度へ変換して比べる | 左のとおり | **確定（2026-11-29）**: `params`・`std_errors`・`test_stats`・`p_values`・`conf_int`・`cov_params`（`_cov.json`）・対数尤度・帰無対数尤度・LRとp値・擬似R²・AIC・BIC・`n_obs`/`df_model`/`df_resid`/`converged`・`cutpoints`・`pred_table`（整数で完全一致）・`predict()`（statsmodelsはbaselineの全行と`new_data`、Rは先頭10行・列和・`new_data`）。閾値のz・p値・信頼区間は、statsmodels側はアダプタでデルタ法のSEから作る。12.2.4 |
+| F3 | 許容誤差 | 既定`RTOL=1e-8`。最適化器の許容誤差の差で`polr`は`~1e-6`ずれうる（Probitの`glm`の前例）。再fitで消す手順を使うか | 実測してから`tests/support/_tolerances_nonlinear.py`に例外を足す | **確定（2026-11-29）**: 12.2.4 |
 | F4 | 合成データ | `generate_ordered_choice_dataset(scenario, link)`を`benchmark/nonlinear/datasets.py`に足す。2値モデルの共通シナリオに順序モデル固有のシナリオを足す | **10章**。共通11＋固有7シナリオと、`baseline`の派生（クラスター・信頼水準・`solver`・コードのずらし）。全シナリオで試作の生成関数の成立を確認済み | **確定**: 10章のとおり |
 | F4' | 実データ | 順序の被説明変数を持つWooldridgeのデータ。候補を走査（118データセット） | **10章**。`happiness`（`happy`、K=3、n=16991、地域G=9でクラスター）と`beauty`（`looks`、K=5、両端が少数）を推奨。`beauty`に`belavg`を入れると実データの分離の例になる。`affairs`（`ratemarr`、K=5）は予備 | **確定**: 10章のとおり |
 | F5 | テストの網羅性 | `testing-policy.md`の網羅性要件（`cov_type`×`solver`×切片なしの扱い・クラスター境界・信頼水準・検証順序・pickle・GIL・panic境界・エラー`code`）。`/test-new`と`/review-testing`で確認 | 左のとおり | 確定 |
@@ -270,7 +270,7 @@
 2. **`target`は付けない**。確率だけ（Logit/Probitと同じ範囲）。クラス・線形予測子・累積確率が要るときは、`target`で形を変えず、別メソッド（`predict_class()`等）として足す（足すのは非破壊）。確率からの導出は容易（`argmax`・累積和）で、線形予測子は`params`と`x`から計算できる。
 3. **`augment(*, new_data=None) -> pl.DataFrame`**。元データに`predicted_probability_<コード>`を`K`列（Float64、昇順）足す。名前の前置き`predicted_`はOLS/Logit/Probit/Tobitと揃える。`K`列のどれかが元のデータにあれば、既存の`AUGMENT_COLUMN_EXISTS`（`column`は最初に衝突した名前）。`predict()`の辞書のキーと`augment()`の列名の対応は`predicted_probability_`＋キー。
 4. **`pred_table() -> list[dict[str, float]]`**（引数なし）。`[{"actual": 1, "predicted_1": n, …, "predicted_K": n}, …]`（Logit/Probitの形に合わせ、`actual`はコード、`predicted_<コード>`は観測数）。分類は最大確率のカテゴリで、同点は小さいコード。全カテゴリに観測があるので`K`行`K`列が必ず揃う。学習データのみ（`new_data`は取らない）。注: 最大確率での分類は、中間のカテゴリや小さいカテゴリをほとんど予測しない（実測の例: 4カテゴリのうち1つが2000件中5件）。docstringに書く。
-5. **テスト**: `predict()`は行和が1、statsmodelsの`predict()`（`n×K`）と`RTOL=1e-8`、`new_data`で学習データと同じ結果。`pred_table()`はstatsmodelsの`pred_table()`から`All`の行・列を落とし、位置のラベルをコードに読み替えて整数で一致。`augment()`は構造（列名・順序・衝突）。ベンチマークのアダプタは、statsmodelsの`predict()`の列をコードに対応づける。
+5. **テスト**: `predict()`は行和が1、statsmodelsの`predict()`（`n×K`）と点推定と同じ区分の許容誤差（12.2.4）、`new_data`で学習データと同じ結果。`pred_table()`はstatsmodelsの`pred_table()`から`All`の行・列を落とし、位置のラベルをコードに読み替えて整数で一致。`augment()`は構造（列名・順序・衝突）。ベンチマークのアダプタは、statsmodelsの`predict()`の列をコードに対応づける。
 6. **pickle・`copy`**: `*Fitted`が`categories`と閾値・係数・共分散を持つ（列名が復元でも同じになる）。
 
 **限界・注意**: `n×K`の辞書は`K`本の`list[float]`なので、`n=10⁶`・`K=5`でメモリは`predict()`5回分（Series化の検討と同じ課題。`K`の上限30なら30本）。この形は、2章の公開形（`predict()`は`list[float]`）の「データで決まるキーは`dict`」を拡張して使うもので、ユーザーの承認を得た（返り値が`list[float]`ではなくなるため）。実装時にCLAUDE.md 2章・`docs/spec/inference-conventions.md`6章の記述を、順序モデルの`predict()`を含む形に更新する。
@@ -295,8 +295,8 @@
 
 | 比べる量 | 主リファレンス | 交差検証 | 許容誤差 |
 |---|---|---|---|
-| `params`（`β`・`τ`）・対数尤度・LR・AIC/BIC・擬似R² | statsmodels（`method="newton"`。既定の`nm`は使わない） | `polr`（`reltol`を締める） | `RTOL=1e-8`（既存の基本） |
-| カテゴリ別確率（`predict()`）・`pred_table()` | statsmodels（`predict()`・`pred_table()`） | `polr`の`predict(type="probs")` | 確率は`1e-8`、`pred_table()`は整数で完全一致 |
+| `params`（`β`・`τ`）・対数尤度・LR・AIC/BIC・擬似R² | statsmodels（`method="newton"`。既定の`nm`は使わない） | `polr`（`reltol`を締める） | 実測から決めた（12.2.4。statsmodelsの点推定は`5e-8`、実データは`5e-7`） |
+| カテゴリ別確率（`predict()`）・`pred_table()` | statsmodels（`predict()`・`pred_table()`） | `polr`の`predict(type="probs")` | 確率は点推定と同じ区分（12.2.4）、`pred_table()`は整数で完全一致 |
 | SE・`z`・p値・信頼区間（`classical`・`hc0`・`cluster`） | statsmodels | `polr`＋`sandwich`（`cluster`は`vcovCL(type="HC1", cadjust=TRUE)`） | 参照実装間の実測の差から決める（今回の1データで最大4.4e-7。全シナリオで測り、最大値に余裕を持たせた名前付きの値を`tests/support/_tolerances_nonlinear.py`に置く） |
 | SE等（`hc1`） | R`sandwich(adjust=TRUE)`（statsmodelsは補正が無いので使わない） | 無し（`hc0`×`n/(n-k)`の関係をstatsmodelsの`hc0`で確かめる） | 同上 |
 | SE等（`opg`） | R`vcovOPG()` | 無し | Hessianを使わないので`1e-8`級で比べられる見込み（全シナリオで確認） |
@@ -505,13 +505,44 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
 
 **手順4以降へ残したこと**:
 
-- `OrderedLogitOptions.tol`のdocは、Tobitと同じ文面（「検証シナリオで`newton`との差が相対`2e-7`程度」）にしてある。
-  順序モデルでは未実測なので、`/test-new`で`bfgs`/`lbfgs`と`newton`の差を測り、合わなければ文面を直す
-  （`test_mle_options_consistency.py`がTobitとの一致を検査しているので、直すときはテストも合わせる）。
+- `OrderedLogitOptions.tol`のdocの`newton`との差の目安は、手順4で実測して`5e-7`に直した（12.2.4）。
 - `docs/guide/api-conventions.md`の行はリンクなし（`usage/`ページを作るときにリンクを付ける）。
 - `docs/guide/validation.md`の`OUTCOME_CONSTANT`の項への順序モデルの追記（12.2.2）は、公開ドキュメントの手順で行う。
 - statsmodels（`newton`）との一致は、小さな例（n=10、K=3）で係数・閾値が`1e-9`程度で一致することだけ確認した
   （参照比較のテストは`/test-new`）。
+
+### 12.2.4 OrderedLogit ベンチマーク・テスト（手順4）の確定事項（2026-11-29）
+
+参照実装の実測（`baseline`等の凍結CSV、本実装との最大相対差）と、それにもとづく決定。
+
+- **statsmodels（`newton`・`tol=1e-14`）**: 点推定は合成データで最大`1.6e-8`、実データで`1.7e-7`（0に近い係数の絶対誤差`2.5e-9`）、対数尤度は`2e-13`。SEはスコア・Hessianとも数値微分なので
+  大半のシナリオで`1e-7`〜`1e-6`、`k_max`で`5.3e-6`、`large_means`で`1.3e-5`〜`1.7e-4`（平均の大きい列で数値Hessianが悪条件）。
+  決定: 点推定・対数尤度・確率は厳密に照合し、SE系は共通の名前付きの値と`large_means`専用の値を実測から決める。
+- **R `polr`**: Hessianは`optim(hessian=TRUE)`が`log`増分のパラメータで解析勾配を差分したもの。`control$ndeps`を`1e-5`にすると
+  SEは`1e-9`〜`1e-7`まで締まる。点推定はBFGSが止まり、再fitを繰り返しても`1e-7`〜`1.3e-6`（`high_condition_number`）から締まらない。
+  `vcov.polr`は`ginv`で、`large_means`の悪条件なHessianの小さな特異値を落としてSEが壊れる。決定: `polr`のまま、`ndeps=1e-5`・
+  `reltol=1e-15`・再fitで、共分散は`polr`のHessianと`vcov.polr`と同じヤコビアンで`ginv`の代わりに`solve`を使う。Rの許容誤差は
+  点推定系とSE系で分け、どちらも実測から決める（点推定の厳密な照合はstatsmodelsが担う）。`ordinal::clm`は導入しない。
+- **`scale_variance`**: statsmodelsは`newton`が`LinAlgError`、`polr`はHessianが数値的に特異で、どちらも参照にならない。決定: アダプタが
+  凍結CSVの`x1`・`x2`を既知の倍率で割って戻したデータで参照実装を回し、`β`と共分散を`diag(1/s)`で元の尺度に戻す
+  （列の尺度に対するMLEの変換不変性で厳密に成り立つ）。本実装は凍結CSVをそのまま推定して照合する。
+- **`bfgs`/`lbfgs`**: statsmodelsの`bfgs`は`log`増分で最適化するので照合先にせず、同じシナリオのstatsmodels`newton`の葉と比べる（Tobitと同じ形）。
+  この実測で`OrderedLogitOptions.tol`のdocstringの数値を確かめる。
+- **データ**: `boundary_df1`はseed 4（`y=[2,3,1,2]`、分離なし）。`near_separation`はlogitで`β1=8`。
+
+**実装済み（2026-11-29）**: `benchmark/nonlinear/datasets.py`の`generate_ordered_choice_dataset`（`ORDERED_SCENARIOS`、凍結CSVは
+`ordered_logit_*.csv`。probitの分は手順5で`freeze.py`に足す）、`benchmark/nonlinear/references/ordered.py`・`run_polr_crosscheck.R`、
+`generate_ordered_logit{,_cov,_crosscheck,_cov_crosscheck}_fixtures.py`、`tests/nonlinear/test_ordered_logit_{api,validation,reference,crosscheck}.py`、
+`tests/support/_ordered_logit_checks.py`（照合の部品。許容誤差は点推定・SE・z/p/CIの3区分）。
+
+- **許容誤差（確定、`_tolerances_nonlinear.py`）**: statsmodelsは点推定`5e-8`（実データ`5e-7`）・SE`3e-5`・z/p/CI`1e-4`・`large_means`のSE系`1e-4`・
+  bfgs/lbfgsの点推定`1e-6`。Rは点推定`3e-6`・SE`1e-6`・z/p/CI`3e-5`。実測値は同ファイルのコメントと`docs/guide/verification.md`。
+- **hc1の2つ目の照合**: 9章の表どおり、statsmodelsの`hc0`の葉に`n/(n-k)`（`k`は傾きと閾値の総数）を掛けた値と、係数・SE・共分散・zを比べる（全合成シナリオと実データ2つ）。p値・信頼区間はRが照合する。
+- **bfgs/lbfgs × opg・hc1**: statsmodelsに無いので、Rの葉と比べる（baseline・near_separation・k_max）。
+- **statsmodelsの収束フラグ**: `tol=1e-14`では値が安定していても`maxiter`に達して`converged=False`を返すので、参照側の収束フラグは照合しない。
+- **`OrderedLogitOptions.tol`のdoc**: 本実装の`bfgs`/`lbfgs`と`newton`の差は最大`4.5e-7`（happinessのcluster、lbfgs）だったので`5e-7`に直した
+  （`test_mle_options_consistency.py`はTobitの文面との差をこの数値だけに限って検査する）。
+- **公開ページ**: `verification.md`・`verification-details.md`・`inference-conventions.md`に足した。`validation.md`の追記と`usage/`・`api/`・`methods/`は手順4の後（ドキュメント）。
 
 ### 12.3 プロトタイプについて
 

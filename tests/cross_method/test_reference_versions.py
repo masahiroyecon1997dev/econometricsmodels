@@ -11,7 +11,8 @@ reference values: ...」の1文で、次の3つをこの一覧と照合する。
   `remotes::install_version()`、Pythonのパッケージは`pyproject.toml`の`==`）。
 - フィクスチャJSONの`_meta`に記録した版（`<名前>_version`）と、ピン（一覧に載らない
   ピン留め済みのパッケージを含む）。Rそのものの版はピンが無い（CRANのAPTリポジトリが
-  最新を追う）ため、`_meta`の`r_version`を一覧のRと照合する。版を上げて一部の
+  最新を追う）ため、`_meta`の`r_version`を一覧のRと照合する。Rに同梱される推奨パッケージ
+  （`BUNDLED_WITH_R`）も同じく、一覧の版と`_meta`を照合する。版を上げて一部の
   フィクスチャだけを作り直すと、ここで作り直し漏れが見つかる。
 
 綴り: 公開ページ・一覧・ピンはCRAN・PyPIの綴り（`1.0-1`）で、文字列として完全一致を求める。
@@ -66,8 +67,13 @@ UNPINNED_META_PACKAGES = {
     "lfe": "pulled in by ivDiag at image build time",
     # Rの推奨パッケージで、r-baseに同梱される（AER::tobitの土台）。
     "survival": "bundled with R itself",
-    # Rの推奨パッケージで、r-baseに同梱される（OrderedLogitのクロスチェックのpolr）。
-    "MASS": "bundled with R itself",
+}
+
+# Rに同梱される推奨パッケージのうち、リファレンスそのものとして公開ページの版の一覧に
+# 載せるもの。ピンは無い（Rと一緒に入る）ので、Rそのものと同じく一覧の版を`_meta`と照合する。
+BUNDLED_WITH_R = {
+    # OrderedLogitのクロスチェック・hc1/opgの主リファレンス（`MASS::polr`）。
+    "MASS": "MASS::polr is the reference for OrderedLogit",
 }
 
 VERSION_LIST = re.compile(
@@ -157,10 +163,13 @@ def test_inline_versions_match_version_list(page):
 
 
 @pytest.mark.parametrize(
-    "name", sorted(n for n in VERSIONS if n != "R"), ids=str
+    "name",
+    sorted(n for n in VERSIONS if n != "R" and n not in BUNDLED_WITH_R),
+    ids=str,
 )
 def test_version_list_matches_pins(name):
-    """一覧の版が、Dockerfile・pyprojectのピンと完全に一致する（Rそのものを除く）。"""
+    """一覧の版が、Dockerfile・pyprojectのピンと完全に一致する（Rそのものと、Rに
+    同梱される`BUNDLED_WITH_R`を除く）。"""
     assert name in PINS, (
         f"{name} is in the version list of {VERIFICATION_PAGE.name} but is not "
         "pinned in .devcontainer/Dockerfile or pyproject.toml"
@@ -176,7 +185,7 @@ def test_version_list_matches_pins(name):
 
 @pytest.mark.parametrize("fixture", FIXTURES, ids=lambda p: p.name)
 def test_fixture_meta_versions_match_pins(fixture):
-    """`_meta`の`<名前>_version`が、ピン（Rそのものは一覧の版）と一致する。"""
+    """`_meta`の`<名前>_version`が、ピン（Rそのものと`BUNDLED_WITH_R`は一覧の版）と一致する。"""
     meta = json.loads(fixture.read_text(encoding="utf-8"))["_meta"]
     mismatched = []
     for key, recorded in meta.items():
@@ -189,6 +198,8 @@ def test_fixture_meta_versions_match_pins(fixture):
             if found:
                 recorded = found[0]
             name, expected = "R", VERSIONS["R"]
+        elif package in BUNDLED_WITH_R:
+            name, expected = package, VERSIONS[package]
         elif package in UNPINNED_META_PACKAGES:
             continue
         else:
@@ -203,4 +214,13 @@ def test_fixture_meta_versions_match_pins(fixture):
     assert not mismatched, (
         f"{fixture.name} was generated with versions that differ from the pins; "
         "regenerate it: " + "; ".join(mismatched)
+    )
+
+
+def test_bundled_with_r_packages_are_in_version_list():
+    """`BUNDLED_WITH_R`のパッケージは一覧に載っている（`_meta`の照合相手になるため）。"""
+    missing = sorted(set(BUNDLED_WITH_R) - set(VERSIONS))
+    assert not missing, (
+        f"{missing} are in BUNDLED_WITH_R but not in the version list of "
+        f"{VERIFICATION_PAGE.name}"
     )

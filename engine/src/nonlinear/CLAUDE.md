@@ -6,7 +6,7 @@
 
 ## ファイル構成
 
-`logit.rs`・`probit.rs`・`tobit.rs`・`ordered_logit.rs`・`separation.rs`は外から見える面（構造体・getter・`fit`の契約と委譲・再エクスポート）だけを持つファサードで、ロジックは同名のディレクトリ（`logit/`等）の子モジュールにある（入力・数式・目的関数・`*Fitted`・`fit`の本体）。共有部品の`common.rs`は再エクスポートだけで、中身は`common/`（`error`・`validation`・`options`・`goodness_of_fit`・`marginal_effects`・`predict`・`normal`・`numerics`・`solver`・`line_search`・`newton`・`bfgs`・`lbfgs`・`initial`・`standardize`・`cov`）に置く。テストはロジックと同じファイルの`mod tests`にあり（`fit`を通すテストと、テストが大きいファイルは`<ファイル名>/tests/`にテーマ別で置く）、複数ファイルのテストが使うフィクスチャは各ディレクトリの`test_support.rs`（`common/test_support.rs`は`logit`/`probit`のテストも使うので`pub(crate)`）。
+`logit.rs`・`probit.rs`・`tobit.rs`・`ordered_logit.rs`・`ordered_probit.rs`・`separation.rs`は外から見える面（構造体・getter・`fit`の契約と委譲・再エクスポート）だけを持つファサードで、ロジックは同名のディレクトリ（`logit/`等）の子モジュールにある（入力・数式・目的関数・`*Fitted`・`fit`の本体）。共有部品の`common.rs`は再エクスポートだけで、中身は`common/`（`error`・`validation`・`options`・`goodness_of_fit`・`marginal_effects`・`predict`・`normal`・`numerics`・`solver`・`line_search`・`newton`・`bfgs`・`lbfgs`・`initial`・`standardize`・`cov`・`ordered`）に置く。順序ロジット・順序プロビットは、入力・`*Fitted`・`fit`の流れを手法ごとに持ち（Logit/Probitと同じ形）、リンク非依存の数式の核（区間の確率の対数空間の骨格・負の対数尤度・勾配・Hessian・スコア）だけを`common/ordered/`でリンクのトレイト`OrderedLink`に対して共有する。テストはロジックと同じファイルの`mod tests`にあり（`fit`を通すテストと、テストが大きいファイルは`<ファイル名>/tests/`にテーマ別で置く）、複数ファイルのテストが使うフィクスチャは各ディレクトリの`test_support.rs`（`common/test_support.rs`は`logit`/`probit`のテストも使うので`pub(crate)`）。
 
 ## サブディレクトリのノート
 
@@ -32,6 +32,10 @@
 - **スコアを使う`cov_type`は`run_solver_keeping_problem`が返す問題でスコアを評価し、最適化の前に`problem`を複製しない**: 複製は標準化した設計行列を含む`n·k`級。詳細: `docs/spec/nonlinear-common.md`1.5節。
 - **2値選択モデルは収束後に`separation::verify_no_separation`を1回呼ぶ（順序モデルは`verify_no_ordered_separation`。Tobitは呼ばない）**: Tobitの分離は`σ→0`の退化として現れ、`y∈{0,1}`前提の符号条件が使えない。分離検出の罠は`.claude/rules/engine-separation.md`。
 - **`Φ`・生存関数・z検定のp値は`shared::normal`（`normal_cdf`・`normal_sf`・`StandardNormal`）を通し、`statrs`の`Normal::cdf`・`sf`を使わない**: `statrs`の`erfc`は相対誤差が最大約`1e-10`。密度`φ`と`inverse_cdf`は`statrs`のままでよい。テストで独立に再計算する`Φ`も`statrs`を参照にしない（`1e-12`の比較が合わない）。回帰ガード: `shared/normal.rs`のテスト（130桁の参照値）。詳細: `docs/spec/nonlinear-common.md`4章。
+
+## 順序モデルのリンク（`common/ordered/`）
+
+- **順序モデルの確率に`U_CLAMP`型のクランプを使わず、`ln F`は深い裾でも有限なもの（正規は`shared::normal::ln_normal_cdf`。`normal_cdf(x).ln()`は約`x<-38.5`で`-∞`）にする。スコアの比は`exp(ln f - ln P)`で作り、端のカテゴリ（`±∞`）では`g = f'/f`を呼ばず項を0にする**: クランプは`a`・`b`が同じ値に潰れて`P=0`になり、`P`経由の比は深い裾で`0/0`になる。正規の`g(±∞)=∓∞`は`0·∞=NaN`を作る。回帰ガード: `common/ordered/model.rs`の`interval_terms_stay_finite_and_concave_in_the_far_tail`・`interval_terms_match_finite_differences`、`ordered_probit/fit/tests/convergence.rs`の`all_solvers_converge_from_a_far_tail_starting_point`、`shared/normal.rs`の`ln_normal_cdf_*`。
 
 ## Probit/TobitのHessianの重み
 

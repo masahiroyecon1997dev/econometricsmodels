@@ -1,9 +1,10 @@
 //! `OrderedLogitFitted`（予測・的中表に必要な最小の状態）と、その復元用の`from_parts`。
 
-use super::fit::{MAX_CATEGORIES, MIN_CATEGORIES};
 use super::input::OrderedLogitInput;
-use super::model::{category_probabilities, cutpoints_increasing};
-use crate::nonlinear::common::{MleError, cutpoint_names, linear_predictor};
+use crate::nonlinear::common::{
+    LogisticLink, MleError, ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES, category_probabilities,
+    cutpoint_names, cutpoints_increasing, linear_predictor,
+};
 use crate::shared::error::CommonError;
 use faer::Mat;
 
@@ -65,7 +66,8 @@ impl OrderedLogitFitted {
         params: Vec<f64>,
         cov_params: Mat<f64>,
     ) -> Result<Self, MleError> {
-        let consecutive = (MIN_CATEGORIES..=MAX_CATEGORIES).contains(&categories.len())
+        let consecutive = (ORDERED_MIN_CATEGORIES..=ORDERED_MAX_CATEGORIES)
+            .contains(&categories.len())
             && categories
                 .windows(2)
                 .all(|w| w[0].checked_add(1) == Some(w[1]));
@@ -188,7 +190,7 @@ impl OrderedLogitFitted {
         for i in 0..n {
             for (column, p) in columns
                 .iter_mut()
-                .zip(category_probabilities(eta(i), cutpoints))
+                .zip(category_probabilities::<LogisticLink>(eta(i), cutpoints))
             {
                 column.push(p);
             }

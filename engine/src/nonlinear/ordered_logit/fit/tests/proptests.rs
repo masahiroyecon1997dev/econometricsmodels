@@ -1,9 +1,9 @@
 //! property-basedテスト。MLEの一次条件（元のスケールのスコアの和が0）と、`x`の列の並べ替えに対する
 //! 不変性を、ランダムな小標本で確かめる。
 
-use super::super::super::problem::OrderedLogitProblem;
 use super::{fit, input_from};
 use crate::nonlinear::common::{CovType, MleError, SolverType};
+use crate::nonlinear::common::{LogisticLink, OrderedProblem};
 use argmin::core::Gradient;
 use proptest::collection;
 use proptest::prelude::*;
@@ -59,7 +59,7 @@ proptest! {
             let n = input.nobs();
             let lowest = est.categories()[0];
             let category: Vec<usize> = (0..n).map(|i| (*input.y().get(i, 0) as i64 - lowest) as usize).collect();
-            let problem = OrderedLogitProblem::new(input.x().clone(), category, est.cutpoints().len());
+            let problem = OrderedProblem::<LogisticLink>::new(input.x().clone(), category, est.cutpoints().len());
             let grad = problem.gradient(&est.params().to_vec()).unwrap();
             // `newton`は標準化空間の勾配ノルム`< 1e-6`、`bfgs`/`lbfgs`は`< 1e-8·n`で止まる。
             let limit = if solver == SolverType::Newton { 1e-5 } else { 1e-4 };

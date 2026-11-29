@@ -29,6 +29,7 @@
 //! - `marginal_effects.rs`: 限界効果とデルタ法
 //! - `predict.rs`: 線形予測子・予測確率・的中表
 //! - `normal.rs`: 標準正規分布の`φ`・`Φ`の評価（クランプ）
+//! - `ordered.rs`＋`ordered/`: 順序モデルのリンクと尤度・勾配・Hessianの骨格
 //! - `numerics.rs`: 補償和・ノルム・小さな密行列演算
 //! - `solver.rs`: `run_solver`と`BudgetedProblem`
 //! - `line_search.rs`: line searchの定数と停滞の判定
@@ -52,6 +53,7 @@ mod newton;
 mod normal;
 mod numerics;
 mod options;
+mod ordered;
 mod predict;
 mod solver;
 mod standardize;
@@ -78,6 +80,10 @@ pub use marginal_effects::{
 pub use normal::{U_CLAMP, clamped_pdf_cdf};
 pub(crate) use numerics::compensated_sum;
 pub use options::{CovType, MleFitOptions, SolverType};
+pub(crate) use ordered::{
+    LogisticLink, NormalLink, OrderedProblem, category_probabilities, cutpoints_increasing,
+    ordered_log_likelihood,
+};
 pub(crate) use predict::linear_predictor;
 pub use predict::{pred_table, predict_from_link, predict_new_data};
 pub(crate) use solver::run_solver_keeping_problem_in_region;
@@ -87,9 +93,10 @@ pub use standardize::{
     ColumnScale, destandardize_cov_params, destandardize_params, standardize_columns,
 };
 pub(crate) use validation::{
-    cutpoint_names, validate_categorical_y, validate_cluster_cov_type,
-    validate_consecutive_categories, validate_fit_preconditions, validate_no_constant_regressors,
-    validate_no_cutpoint_name_collision, validate_outcome_not_constant,
+    ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES, cutpoint_names, validate_categorical_y,
+    validate_cluster_cov_type, validate_consecutive_categories, validate_fit_preconditions,
+    validate_no_constant_regressors, validate_no_cutpoint_name_collision,
+    validate_outcome_not_constant,
 };
 pub use validation::{
     validate_binary_y, validate_confidence_level, validate_has_regressors, validate_mle_options,

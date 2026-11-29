@@ -1,5 +1,5 @@
-//! 順序ロジットの数式の部品: ロジスティック分布の`ln F`・`ln f`・`f'/f`、区間の確率の対数と
-//! スコアの比（対数空間）、対数尤度、カテゴリ別確率。
+//! 順序モデルの数式の骨格（リンク非依存）: 区間の確率の対数とスコアの比（対数空間）、対数尤度、
+//! カテゴリ別確率。リンクは[`OrderedLink`]の`ln F`・`ln f`・`f'/f`を通してだけ使う。
 //!
 //! ## 記法
 //!
@@ -20,31 +20,13 @@
 //! 反転して、引き算を常に`F ≤ ½`の側で行い、(2) `ln P = ln F(u) + ln(1 - exp(ln F(v) - ln F(u)))`
 //! （`(u, v)`は反転後の上端・下端）を対数のまま評価する。スコアの比は`P`を経由せず
 //! `A = exp(ln f(a) - ln P)`で作る（`P`が0にアンダーフローしても`0/0`にならない）。端のカテゴリは
-//! `ln F(+∞) = 0`・`ln F(-∞) = -∞`として同じ式で扱う。片側だけをクランプする方法（Probitの
-//! `U_CLAMP`）は、`a`・`b`の両方が同じ値にクランプされると`P = 0`になるので使わない。
+//! `ln F(+∞) = 0`・`ln F(-∞) = -∞`として同じ式で扱い、`A·g(a)`（`B·g(b)`）は端で0とする（正規分布の
+//! `g(±∞) = ∓∞`で`0·∞`にしないため）。片側だけをクランプする方法（Probitの`U_CLAMP`）は、
+//! `a`・`b`の両方が同じ値にクランプされると`P = 0`になるので使わない。
 
+use super::link::OrderedLink;
 use crate::nonlinear::common::{compensated_sum, linear_predictor};
 use faer::Mat;
-
-/// ロジスティック分布の`ln F(x)`。`x ≥ 0`は`-ln(1 + e^{-x})`、`x < 0`は`x - ln(1 + e^x)`
-/// （どちらも指数がオーバーフローしない側）。`ln F(+∞) = 0`、`ln F(-∞) = -∞`。
-pub(super) fn ln_cdf(x: f64) -> f64 {
-    if x >= 0.0 {
-        -(-x).exp().ln_1p()
-    } else {
-        x - x.exp().ln_1p()
-    }
-}
-
-/// ロジスティック分布の密度の対数`ln f(x) = ln F(x) + ln F(-x)`（`f = F(1-F)`）。`±∞`で`-∞`。
-pub(super) fn ln_pdf(x: f64) -> f64 {
-    ln_cdf(x) + ln_cdf(-x)
-}
-
-/// 密度の対数微分`g(x) = f'(x)/f(x) = 1 - 2F(x) = -tanh(x/2)`。`±∞`で`∓1`。
-fn pdf_log_slope(x: f64) -> f64 {
-    -(0.5 * x).tanh()
-}
 
 /// `ln(1 - e^x)`（`x ≤ 0`）。`x > -ln 2`では`ln(-expm1(x))`、それ以外は`ln1p(-e^x)`で、
 /// どちらの側でも桁を失わない。`x = 0`で`-∞`、`x = -∞`で`0`。
@@ -58,14 +40,14 @@ fn ln_one_minus_exp(x: f64) -> f64 {
 
 /// 区間`(b, a]`の確率`P = F(a) - F(b)`の対数（モジュールdocの反転＋対数空間の式）。
 /// `a > b`を前提にする（`a = b`なら`-∞`）。`a = +∞`・`b = -∞`の端も同じ式で扱う。
-pub(super) fn ln_interval_prob(upper: f64, lower: f64) -> f64 {
+pub(super) fn ln_interval_prob<L: OrderedLink>(upper: f64, lower: f64) -> f64 {
     let (u, v) = if upper + lower > 0.0 {
         (-lower, -upper)
     } else {
         (upper, lower)
     };
-    let ln_fu = ln_cdf(u);
-    ln_fu + ln_one_minus_exp(ln_cdf(v) - ln_fu)
+    let ln_fu = L::ln_cdf(u);
+    ln_fu + ln_one_minus_exp(L::ln_cdf(v) - ln_fu)
 }
 
 /// 観測1件の対数尤度への寄与と、その`a`・`b`による1階・2階微分（モジュールdocの記法）。
@@ -98,11 +80,25 @@ pub(super) struct IntervalTerms {
 /// `∂²ℓ/∂a² + 2∂²ℓ/∂a∂b + ∂²ℓ/∂b²`をそのまま足すと`1/δ²`の項の打ち消し合いで絶対誤差が`ε/δ²`になる。
 /// `(A+B)²`の形なら`A+B`（`O(1)`）を先に作るので、誤差は`ε/δ`に収まる（観測の少ないカテゴリで閾値が近い
 /// ときに効く）。
-pub(super) fn interval_terms(upper: f64, lower: f64) -> IntervalTerms {
-    let ln_p = ln_interval_prob(upper, lower);
-    let d_upper = (ln_pdf(upper) - ln_p).exp();
-    let d_lower = -(ln_pdf(lower) - ln_p).exp();
-    let (slope_upper, slope_lower) = (pdf_log_slope(upper), pdf_log_slope(lower));
+///
+/// **深い裾の2階微分の精度**: 正規では`A ≈ |a|`・`g(a) = -a`で、`A·g(a) - A²`が打ち消し合う（真の値は約`-1`）。
+/// `A`の相対誤差は約`ε·a²/2`なので、2階微分の誤差は約`ε·a⁴/2`で増え（`|a| = 100`で`6e-8`、`10³`で`1e-5`）、
+/// `|a| ≳ 3·10⁴`では凹性が数値的に破れうる。標準化した空間でそこまで離れた点は分離データでも現れず
+/// （停止点の`|θ|`は数十）、NewtonのLMラダーも保険になるので補正はしない。
+pub(super) fn interval_terms<L: OrderedLink>(upper: f64, lower: f64) -> IntervalTerms {
+    let ln_p = ln_interval_prob::<L>(upper, lower);
+    let d_upper = (L::ln_pdf(upper) - ln_p).exp();
+    let d_lower = -(L::ln_pdf(lower) - ln_p).exp();
+    // 端（`±∞`）ではスコアの比が0なので、`g`の値は使われない。`g(±∞)`が無限大のリンク（正規）で
+    // `0·∞ = NaN`にならないよう0を入れる（有限の端点では`g`そのもの）。
+    let slope = |x: f64| {
+        if x.is_finite() {
+            L::pdf_log_slope(x)
+        } else {
+            0.0
+        }
+    };
+    let (slope_upper, slope_lower) = (slope(upper), slope(lower));
     let d_sum = d_upper + d_lower;
     IntervalTerms {
         ln_p,
@@ -129,30 +125,34 @@ pub(super) fn interval_bounds(cutpoints: &[f64], r: usize, eta: f64) -> (f64, f6
 }
 
 /// 閾値が狭義単調増加か（実行可能領域。`NaN`を含めば偽）。
-pub(super) fn cutpoints_increasing(cutpoints: &[f64]) -> bool {
+pub(crate) fn cutpoints_increasing(cutpoints: &[f64]) -> bool {
     cutpoints.windows(2).all(|w| w[0] < w[1])
 }
 
 /// 対数尤度`Σᵢ ln Pᵢ`（補償和）。`params`は傾き`k`個の後に閾値。閾値が狭義単調増加でなければ`-∞`。
 /// `x`は標準化空間・元のスケールのどちらでもよい（`params`と同じ空間のもの）。
-pub(super) fn log_likelihood(x: &Mat<f64>, category: &[usize], params: &[f64]) -> f64 {
+pub(crate) fn ordered_log_likelihood<L: OrderedLink>(
+    x: &Mat<f64>,
+    category: &[usize],
+    params: &[f64],
+) -> f64 {
     let (slopes, cutpoints) = params.split_at(x.ncols());
     if !cutpoints_increasing(cutpoints) {
         return f64::NEG_INFINITY;
     }
     compensated_sum(category.iter().enumerate().map(|(i, &r)| {
         let (upper, lower) = interval_bounds(cutpoints, r, linear_predictor(x, i, slopes));
-        ln_interval_prob(upper, lower)
+        ln_interval_prob::<L>(upper, lower)
     }))
 }
 
 /// 線形予測子`η`の観測の、全カテゴリの確率（`K = cutpoints.len() + 1`個、和は1）。
 /// 各確率は対数空間の式から`exp(ln P)`で求める（裾で桁を失わない）。
-pub(super) fn category_probabilities(eta: f64, cutpoints: &[f64]) -> Vec<f64> {
+pub(crate) fn category_probabilities<L: OrderedLink>(eta: f64, cutpoints: &[f64]) -> Vec<f64> {
     (0..=cutpoints.len())
         .map(|r| {
             let (upper, lower) = interval_bounds(cutpoints, r, eta);
-            ln_interval_prob(upper, lower).exp()
+            ln_interval_prob::<L>(upper, lower).exp()
         })
         .collect()
 }
@@ -160,42 +160,17 @@ pub(super) fn category_probabilities(eta: f64, cutpoints: &[f64]) -> Vec<f64> {
 #[cfg(test)]
 mod tests {
 
+    use super::super::link::{LogisticLink, NormalLink};
     use super::*;
+    use crate::shared::normal::normal_cdf;
 
     fn logistic(x: f64) -> f64 {
         1.0 / (1.0 + (-x).exp())
     }
 
-    /// `ln F`・`ln f`・`g`は素朴な式と（素朴な式が桁を失わない範囲で）一致し、裾・無限大でも有限
-    /// または正しい極限を返す。
-    #[test]
-    fn link_functions_match_the_naive_formulas_and_limits() {
-        for x in [-30.0, -3.0, -0.5, 0.0, 0.7, 4.0, 25.0] {
-            let p: f64 = logistic(x);
-            assert!(
-                (ln_cdf(x) - p.ln()).abs() < 1e-14 * p.ln().abs().max(1.0),
-                "{x}"
-            );
-            // `ln f(x) = -|x| - 2 ln(1 + e^{-|x|})`（素朴な`p(1-p)`は裾で`1-p`が桁を失う）。
-            let exact_ln_pdf = -x.abs() - 2.0 * (-x.abs()).exp().ln_1p();
-            assert!(
-                (ln_pdf(x) - exact_ln_pdf).abs() < 1e-14 * exact_ln_pdf.abs().max(1.0),
-                "{x}"
-            );
-            assert!((pdf_log_slope(x) - (1.0 - 2.0 * p)).abs() < 1e-14, "{x}");
-        }
-        assert_eq!(ln_cdf(f64::INFINITY), 0.0);
-        assert_eq!(ln_cdf(f64::NEG_INFINITY), f64::NEG_INFINITY);
-        assert_eq!(ln_pdf(f64::INFINITY), f64::NEG_INFINITY);
-        assert_eq!(ln_pdf(f64::NEG_INFINITY), f64::NEG_INFINITY);
-        // 深い裾: `ln F(-800) ≈ -800`（素朴な式は`ln(0) = -∞`）。
-        assert!((ln_cdf(-800.0) + 800.0).abs() < 1e-12);
-    }
-
     /// 区間の確率は、素朴な差`F(a)-F(b)`が正確な範囲でそれと一致し、端のカテゴリ（`±∞`）でも
-    /// 正しい。反転（`a + b > 0`）の有無で値が対称になる。
-    #[test]
-    fn ln_interval_prob_matches_the_difference_of_cdfs_and_handles_the_ends() {
+    /// 正しい。反転（`a + b > 0`）の有無で値が対称になる。`cdf`は素朴な式の`F`。
+    fn check_interval_prob_against_the_difference_of_cdfs<L: OrderedLink>(cdf: fn(f64) -> f64) {
         for (a, b) in [
             (1.0, -1.0),
             (0.3, -2.0),
@@ -203,40 +178,72 @@ mod tests {
             (-1.0, -4.0),
             (0.0, -0.1),
         ] {
-            let expected = (logistic(a) - logistic(b)).ln();
+            let expected = (cdf(a) - cdf(b)).ln();
             assert!(
-                (ln_interval_prob(a, b) - expected).abs() < 1e-13,
+                (ln_interval_prob::<L>(a, b) - expected).abs() < 1e-13,
                 "({a},{b})"
             );
             assert!(
-                (ln_interval_prob(-b, -a) - ln_interval_prob(a, b)).abs() < 1e-14,
+                (ln_interval_prob::<L>(-b, -a) - ln_interval_prob::<L>(a, b)).abs() < 1e-14,
                 "symmetry ({a},{b})"
             );
         }
-        assert!((ln_interval_prob(f64::INFINITY, 0.4) - (1.0 - logistic(0.4)).ln()).abs() < 1e-14);
-        assert!((ln_interval_prob(0.4, f64::NEG_INFINITY) - logistic(0.4).ln()).abs() < 1e-14);
-        assert_eq!(ln_interval_prob(1.0, 1.0), f64::NEG_INFINITY);
+        assert!((ln_interval_prob::<L>(f64::INFINITY, 0.4) - (1.0 - cdf(0.4)).ln()).abs() < 1e-14);
+        assert!((ln_interval_prob::<L>(0.4, f64::NEG_INFINITY) - cdf(0.4).ln()).abs() < 1e-14);
+        assert_eq!(ln_interval_prob::<L>(1.0, 1.0), f64::NEG_INFINITY);
+    }
+
+    #[test]
+    fn ln_interval_prob_matches_the_difference_of_cdfs_and_handles_the_ends() {
+        check_interval_prob_against_the_difference_of_cdfs::<LogisticLink>(logistic);
+        check_interval_prob_against_the_difference_of_cdfs::<NormalLink>(normal_cdf);
     }
 
     /// 深い裾（正の側の`a=40, b=39`。素朴な差は`1 - 1 = 0`）でも、反転と対数空間で正しい値を返す。
     /// 参照値は`F(-39) - F(-40) = e^{-39}(1-e^{-1})`に、`F(-x) = e^{-x}/(1+e^{-x})`の補正を入れた閉形式。
     #[test]
-    fn ln_interval_prob_is_accurate_in_the_far_tail() {
+    fn logistic_ln_interval_prob_is_accurate_in_the_far_tail() {
         let exact = |x: f64| -x - (-x).exp().ln_1p(); // ln F(-x) for large x
         let expected = exact(39.0) + (-((exact(40.0) - exact(39.0)).exp())).ln_1p();
-        let got = ln_interval_prob(40.0, 39.0);
+        let got = ln_interval_prob::<LogisticLink>(40.0, 39.0);
         assert!(
             (got - expected).abs() < 1e-12 * expected.abs(),
             "{got} vs {expected}"
         );
         assert!(got.is_finite());
         // さらに深い裾（`P ≈ e^{-700}`）でも有限。
-        assert!(ln_interval_prob(701.0, 700.0).is_finite());
+        assert!(ln_interval_prob::<LogisticLink>(701.0, 700.0).is_finite());
+    }
+
+    /// 正規の区間の確率の対数を、130桁の10進演算の参照値（`ln(Φ(a) - Φ(b))`）と照合する。
+    /// `Φ`が0にアンダーフローする深い裾（`a = -38`・`-100`）と、反転する正の側（`(39, 38)`は`(-38, -39)`の鏡像）、
+    /// 狭い区間（深い裾・`ln Φ`の漸近展開との継ぎ目をまたぐもの）を含む。
+    #[test]
+    fn normal_ln_interval_prob_matches_high_precision_reference_values() {
+        for (a, b, expected) in [
+            (-38.0, -39.0, -726.5572160188201),
+            (39.0, 38.0, -726.5572160188201),
+            (-100.0, -100.5, -5005.524208694205),
+            (1.0, -1.0, -0.38171514630212605),
+            (2.5, 1.0, -1.88094754262984),
+            (-3.0, -3.001, -12.328193603728506),
+            // 深い裾の狭い区間（`Φ(b)/Φ(a)`が1に近く、区間の差の部分を試す）と、その鏡像。継ぎ目の`-20`をまたぐ区間。
+            (-40.0, -40.01, -805.7174659453682),
+            (40.01, 40.0, -805.7174659453682),
+            (-30.0, -30.5, -454.3212442218851),
+            (-20.0, -20.001, -207.83667731140957),
+        ] {
+            let got = ln_interval_prob::<NormalLink>(a, b);
+            assert!(
+                ((got - expected) / expected).abs() < 1e-12,
+                "({a},{b}): {got} vs {expected}"
+            );
+        }
+        assert!(ln_interval_prob::<NormalLink>(-1000.0, -1001.0).is_finite());
     }
 
     /// `interval_terms`の微分を、`ln_interval_prob`の中心差分と照合する（端のカテゴリを含む）。
-    #[test]
-    fn interval_terms_match_finite_differences() {
+    fn check_interval_terms_against_finite_differences<L: OrderedLink>() {
         let h = 1e-5;
         for (a, b) in [
             (1.0, -1.0),
@@ -246,8 +253,8 @@ mod tests {
             (f64::INFINITY, 0.5),
             (0.5, f64::NEG_INFINITY),
         ] {
-            let t = interval_terms(a, b);
-            let f = ln_interval_prob;
+            let t = interval_terms::<L>(a, b);
+            let f = ln_interval_prob::<L>;
             if a.is_finite() {
                 let da = (f(a + h, b) - f(a - h, b)) / (2.0 * h);
                 assert!((t.d_upper - da).abs() < 1e-8, "d_upper ({a},{b})");
@@ -271,22 +278,61 @@ mod tests {
             } else {
                 assert_eq!(t.d2_cross, 0.0);
             }
+            // 端のカテゴリでも`η`の2階微分は有限（正規の`g(±∞) = ∓∞`で`0·∞`にならない）。
+            assert!(
+                t.d2_eta.is_finite() && t.d2_eta_upper.is_finite() && t.d2_eta_lower.is_finite(),
+                "({a},{b}) {t:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn interval_terms_match_finite_differences() {
+        check_interval_terms_against_finite_differences::<LogisticLink>();
+        check_interval_terms_against_finite_differences::<NormalLink>();
+    }
+
+    /// 正規の深い裾（`ln Φ`の漸近展開の側と、`-20`の継ぎ目をまたぐ区間）でも、スコアの比は
+    /// `ln_interval_prob`の中心差分と相対`1e-6`で一致し、`η`の2階微分は2階差分と一致する。
+    #[test]
+    fn normal_interval_terms_match_finite_differences_on_the_asymptotic_side() {
+        let h = 1e-5;
+        let f = ln_interval_prob::<NormalLink>;
+        for (a, b) in [
+            (-19.99999, -21.0),
+            (-30.0, -31.0),
+            (-40.0, -40.5),
+            (31.0, 30.0),
+        ] {
+            let t = interval_terms::<NormalLink>(a, b);
+            let da = (f(a + h, b) - f(a - h, b)) / (2.0 * h);
+            let db = (f(a, b + h) - f(a, b - h)) / (2.0 * h);
+            assert!(
+                (t.d_upper - da).abs() < 1e-6 * da.abs().max(1.0),
+                "d_upper ({a},{b})"
+            );
+            assert!(
+                (t.d_lower - db).abs() < 1e-6 * db.abs().max(1.0),
+                "d_lower ({a},{b})"
+            );
+            // `η`の2階微分（`a`・`b`を同じだけ動かす方向）。
+            let h2 = 1e-4;
+            let deta = (f(a - h2, b - h2) - 2.0 * f(a, b) + f(a + h2, b + h2)) / (h2 * h2);
+            assert!(
+                (t.d2_eta - deta).abs() < 1e-3 * deta.abs().max(1.0),
+                "d2_eta ({a},{b}): {} vs {deta}",
+                t.d2_eta
+            );
         }
     }
 
     /// 深い裾でもスコアの比は有限（`P`経由だと`0/0`）で、観測ごとの2×2のHessianは半正定値を
     /// 保つ（`-ℓ`のHessianが負にならない。尤度の凹性）。
-    #[test]
-    fn interval_terms_stay_finite_and_concave_in_the_far_tail() {
-        for (a, b) in [
-            (-200.0, -201.0),
-            (301.0, 300.0),
-            (60.0, -60.0),
-            (-700.0, -900.0),
-        ] {
-            let t = interval_terms(a, b);
+    fn check_interval_terms_in_the_far_tail<L: OrderedLink>(cases: &[(f64, f64)]) {
+        for &(a, b) in cases {
+            let t = interval_terms::<L>(a, b);
             assert!(
-                t.d_upper.is_finite() && t.d_lower.is_finite(),
+                t.d_upper.is_finite() && t.d_lower.is_finite() && t.d2_eta.is_finite(),
                 "({a},{b}) {t:?}"
             );
             let (haa, hbb, hab) = (-t.d2_upper, -t.d2_lower, -t.d2_cross);
@@ -295,7 +341,30 @@ mod tests {
                 haa * hbb - hab * hab >= -1e-9 * (haa * hbb).abs().max(1.0),
                 "({a},{b}) {t:?}"
             );
+            assert!(
+                -t.d2_eta >= -1e-12 * t.d2_eta.abs().max(1.0),
+                "({a},{b}) {t:?}"
+            );
         }
+    }
+
+    #[test]
+    fn interval_terms_stay_finite_and_concave_in_the_far_tail() {
+        check_interval_terms_in_the_far_tail::<LogisticLink>(&[
+            (-200.0, -201.0),
+            (301.0, 300.0),
+            (60.0, -60.0),
+            (-700.0, -900.0),
+        ]);
+        // 正規は`Φ`が約`-37.5`で0にアンダーフローする。`z ≈ 100`は悪い初期値で現れる。
+        check_interval_terms_in_the_far_tail::<NormalLink>(&[
+            (-40.0, -41.0),
+            (101.0, 100.0),
+            (60.0, -60.0),
+            (-150.0, -300.0),
+            (f64::INFINITY, 120.0),
+            (-120.0, f64::NEG_INFINITY),
+        ]);
     }
 
     #[test]
@@ -311,24 +380,27 @@ mod tests {
 
     #[test]
     fn category_probabilities_sum_to_one_and_log_likelihood_rejects_unordered_cutpoints() {
-        let probs = category_probabilities(0.3, &[-1.0, 0.2, 1.7]);
+        let probs = category_probabilities::<LogisticLink>(0.3, &[-1.0, 0.2, 1.7]);
         assert_eq!(probs.len(), 4);
         assert!((probs.iter().sum::<f64>() - 1.0).abs() < 1e-14);
         assert!((probs[0] - logistic(-1.3)).abs() < 1e-15);
+        let probs = category_probabilities::<NormalLink>(0.3, &[-1.0, 0.2, 1.7]);
+        assert!((probs.iter().sum::<f64>() - 1.0).abs() < 1e-14);
+        assert!((probs[0] - normal_cdf(-1.3)).abs() < 1e-15);
+        assert!((probs[3] - normal_cdf(-1.4)).abs() < 1e-15);
 
         let x = Mat::from_fn(3, 1, |i, _| [0.0, 1.0, -1.0][i]);
         let category = [0, 1, 2];
-        assert!(log_likelihood(&x, &category, &[0.4, -0.5, 0.5]).is_finite());
+        assert!(ordered_log_likelihood::<NormalLink>(&x, &category, &[0.4, -0.5, 0.5]).is_finite());
         assert_eq!(
-            log_likelihood(&x, &category, &[0.4, 0.5, 0.5]),
+            ordered_log_likelihood::<LogisticLink>(&x, &category, &[0.4, 0.5, 0.5]),
             f64::NEG_INFINITY
         );
         assert!(!cutpoints_increasing(&[0.0, f64::NAN]));
     }
 
     /// `η`による2階微分は、`a`・`b`の2階微分の和と（丸めの範囲で）一致し、端のカテゴリでも有限。
-    #[test]
-    fn eta_derivatives_match_the_sums_of_the_interval_derivatives() {
+    fn check_eta_derivatives<L: OrderedLink>() {
         for (a, b) in [
             (1.0, -1.0),
             (0.2, -0.3),
@@ -336,7 +408,7 @@ mod tests {
             (f64::INFINITY, 0.5),
             (0.5, f64::NEG_INFINITY),
         ] {
-            let t = interval_terms(a, b);
+            let t = interval_terms::<L>(a, b);
             let close = |x: f64, y: f64| (x - y).abs() < 1e-12 * y.abs().max(1.0);
             assert!(
                 close(t.d2_eta, t.d2_upper + 2.0 * t.d2_cross + t.d2_lower),
@@ -353,11 +425,20 @@ mod tests {
         }
     }
 
-    /// 幅`δ = 2e-6`の狭い区間では`ℓ ≈ ln f(c - η) + ln δ`なので、`∂²ℓ/∂η² ≈ (ln f)''(0) = -2f(0) = -0.5`。
-    /// `(A+B)²`の形はこれを`1e-6`の精度で返す（各項を足す形は`ε/δ² ≈ 5e-5`の誤差を持つ）。
+    #[test]
+    fn eta_derivatives_match_the_sums_of_the_interval_derivatives() {
+        check_eta_derivatives::<LogisticLink>();
+        check_eta_derivatives::<NormalLink>();
+    }
+
+    /// 幅`δ = 2e-6`の狭い区間では`ℓ ≈ ln f(c - η) + ln δ`なので、`∂²ℓ/∂η² ≈ (ln f)''(0)`
+    /// （ロジスティックは`-2f(0) = -0.5`、正規は`-1`）。`(A+B)²`の形はこれを`1e-6`の精度で返す
+    /// （各項を足す形は`ε/δ² ≈ 5e-5`の誤差を持つ）。
     #[test]
     fn eta_second_derivative_is_accurate_for_a_narrow_interval() {
-        let t = interval_terms(1e-6, -1e-6);
+        let t = interval_terms::<LogisticLink>(1e-6, -1e-6);
         assert!((t.d2_eta + 0.5).abs() < 1e-6, "{}", t.d2_eta);
+        let t = interval_terms::<NormalLink>(1e-6, -1e-6);
+        assert!((t.d2_eta + 1.0).abs() < 1e-6, "{}", t.d2_eta);
     }
 }

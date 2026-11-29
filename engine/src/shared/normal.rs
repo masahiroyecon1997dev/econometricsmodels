@@ -1,10 +1,11 @@
-//! 標準正規分布の累積分布関数`Φ`・生存関数`1-Φ`（`libm::erfc`ベース）と、それを使う分布型
-//! [`StandardNormal`]。
+//! 標準正規分布の累積分布関数`Φ`・生存関数`1-Φ`・`ln Φ`（`libm::erfc`ベース）・`ln φ`と、
+//! それを使う分布型[`StandardNormal`]。
 //!
 //! `statrs`の`Normal::cdf`・`sf`は`erfc`の近似の精度が低く、相対誤差が最大約`1e-10`
 //! （`z=-0.75`付近）ある。`libm::erfc`は約`1e-14`（130桁の参照値との比較。`Φ`は`[-8.2, 8.2]`、
 //! 生存関数は`[0, 10]`）で、`statrs`より10〜25%速い。引数`z/√2`の丸めが`erfc`で`z²`倍に増幅されるので、
-//! 相対誤差は約`z²·1e-16`（`|z|≲10`で`1e-14`程度。`|z|≳37.5`は`erfc`が非正規化数・0になる）。Probit・Tobitの尤度・予測・限界効果と、
+//! 相対誤差は約`z²·1e-16`（`|z|≲10`で`1e-14`程度。`|z|≳37.5`は`erfc`が非正規化数・0になる）。
+//! Probit・Tobitの尤度・予測・限界効果、順序プロビットの尤度（`ln Φ`・`ln φ`）と、
 //! z検定のp値（Logit・Probit・Tobit・GMM）はここを通す。密度`φ`は`statrs`の`pdf`が`3e-16`で
 //! 正確なので置き換えない。臨界値（`inverse_cdf`）も`statrs`の値が`2e-16`以内なのでそのまま使う。
 
@@ -22,6 +23,56 @@ pub(crate) fn normal_cdf(z: f64) -> f64 {
 /// （`z=10`で`7.6e-24`）。`z`が`NaN`なら`NaN`。
 pub(crate) fn normal_sf(z: f64) -> f64 {
     0.5 * libm::erfc(z / SQRT_2)
+}
+
+/// `ln Φ(x)`の漸近展開に切り替える境界。これより大きい`x`は`erfc`の値の対数を取る
+/// （`Φ(-20) ≈ 2.8e-89`は正規化数で、`erfc`の相対誤差`z²·1e-16`は`ln Φ`の絶対誤差`4e-14`、
+/// 相対誤差`2e-16`にしかならない）。
+const LN_CDF_ASYMPTOTIC_BELOW: f64 = -20.0;
+
+/// 漸近展開の補正項`Σ (-1)ⁿ(2n-1)!!/x²ⁿ`の項数。`x = -20`で次の項は約`1e-21`（相対）。
+const LN_CDF_ASYMPTOTIC_TERMS: u32 = 12;
+
+/// `½ ln(2π)`
+const HALF_LN_TWO_PI: f64 = 0.918_938_533_204_672_8;
+
+/// 標準正規分布の累積分布関数の対数`ln Φ(x)`。[`normal_cdf`]の対数と違い、深い左裾（`erfc`が非正規化数・
+/// 0になる`x ≲ -37.5`）でも有限で桁を落とさず、右裾（`Φ ≈ 1`）でも`ln(1 - Φ(-x))`の小さい値を保つ。
+///
+/// - `x > 0`: `ln1p(-½·erfc(x/√2))`（`Φ(-x)`を経由して`1 - Φ(-x)`の対数を取る）
+/// - `-20 < x ≤ 0`: `ln(½·erfc(-x/√2))`
+/// - `x ≤ -20`: 漸近展開`-x²/2 - ln(-x) - ½ln2π + ln1p(Σ_{n=1}^{12} (-1)ⁿ(2n-1)!!/x²ⁿ)`
+///
+/// `ln Φ(+∞) = 0`、`ln Φ(-∞) = -∞`、`NaN`は`NaN`。
+pub(crate) fn ln_normal_cdf(x: f64) -> f64 {
+    if x > 0.0 {
+        (-0.5 * libm::erfc(x / SQRT_2)).ln_1p()
+    } else if x > LN_CDF_ASYMPTOTIC_BELOW {
+        (0.5 * libm::erfc(-x / SQRT_2)).ln()
+    } else if x == f64::NEG_INFINITY {
+        // 順序モデルの最下位カテゴリの下端（`b = -∞`）で毎回通るので、展開のループを省く。
+        f64::NEG_INFINITY
+    } else {
+        // `NaN`もここに来て、`NaN`を返す。
+        ln_normal_cdf_asymptotic(-x)
+    }
+}
+
+/// `ln Φ(-t)`の漸近展開`-t²/2 - ln t - ½ln2π + ln1p(Σ_{n=1}^{12} (-1)ⁿ(2n-1)!!/t²ⁿ)`（`t ≥ 20`で使う）。
+fn ln_normal_cdf_asymptotic(t: f64) -> f64 {
+    let inv_t2 = 1.0 / (t * t);
+    let mut term = 1.0;
+    let mut correction = 0.0;
+    for n in 1..=LN_CDF_ASYMPTOTIC_TERMS {
+        term *= -f64::from(2 * n - 1) * inv_t2;
+        correction += term;
+    }
+    -0.5 * t * t - t.ln() - HALF_LN_TWO_PI + correction.ln_1p()
+}
+
+/// 標準正規分布の密度の対数`ln φ(x) = -x²/2 - ½ln2π`。`±∞`で`-∞`、`NaN`は`NaN`。
+pub(crate) fn ln_normal_pdf(x: f64) -> f64 {
+    -0.5 * x * x - HALF_LN_TWO_PI
 }
 
 /// 標準正規分布。`cdf`・`sf`を[`normal_cdf`]・[`normal_sf`]で評価する、z検定のp値と臨界値用の分布型
@@ -125,6 +176,100 @@ mod tests {
         assert_eq!(normal_sf(f64::NEG_INFINITY), 1.0);
         assert!(normal_cdf(f64::NAN).is_nan());
         assert!(normal_sf(f64::NAN).is_nan());
+    }
+
+    /// 130桁の10進演算で求めた`ln Φ(x)`の参照値（`x ≥ -6`は上の級数、それより左は Mills 比の連分数
+    /// `Φ(-t) = φ(t)/(t + 1/(t + 2/(t + …)))`。両者は`x = -6, -8, -10`で相対`1e-108`以内で一致）。
+    const LN_CDF_REFERENCE: [(f64, f64); 19] = [
+        (10.0, -7.619853024160525e-24),
+        (5.0, -2.866516129637636e-07),
+        (3.0, -0.0013508099647481938),
+        (1.0, -0.17275377902344988),
+        (0.0, -std::f64::consts::LN_2),
+        (-0.75, -1.4844482299196562),
+        (-1.0, -1.8410216450092636),
+        (-3.0, -6.607726221510349),
+        (-5.0, -15.064998393988725),
+        (-10.0, -53.23128515051247),
+        (-19.99, -203.71670771720844),
+        (-20.0, -203.91715537109727),
+        (-20.01, -204.1177027786599),
+        (-30.0, -454.3212439563432),
+        (-38.0, -726.5572160188201),
+        (-40.0, -804.6084420137538),
+        (-100.0, -5005.524208694205),
+        (-1000.0, -500007.82669481216),
+        (-100000.0, -5000000012.431864),
+    ];
+
+    /// `ln Φ`は参照値と相対`1e-14`以内（右裾の`x = 10`は`2e-14`）で一致する。`normal_cdf(x).ln()`が`-∞`になる深い裾（`x ≲ -38.5`）と、
+    /// `Φ ≈ 1`の右裾（`x = 10`で`-7.6e-24`。`normal_cdf(10).ln()`は0）を含む。
+    #[test]
+    fn ln_normal_cdf_matches_high_precision_reference_values() {
+        for (x, expected) in LN_CDF_REFERENCE {
+            let got = ln_normal_cdf(x);
+            // 右裾は`ln Φ(x) ≈ -Φ(-x)`で、`erfc`の相対誤差`x²·1e-16`（`x = 10`で`1e-14`）がそのまま出る。
+            let rtol = if x >= 10.0 { 2e-14 } else { 1e-14 };
+            assert!(
+                ((got - expected) / expected).abs() < rtol,
+                "x={x}: got {got:e}, expected {expected:e}, rel {:e}",
+                ((got - expected) / expected).abs()
+            );
+        }
+        assert_eq!(normal_cdf(-40.0).ln(), f64::NEG_INFINITY, "premise");
+        assert_eq!(normal_cdf(10.0).ln(), 0.0, "premise");
+    }
+
+    /// 継ぎ目（`x = -20`）の両側の式が、継ぎ目で丸めの範囲で一致する（漸近展開を`-20`より右へ、`erfc`の式を
+    /// `-20`より左へ延長して比べる）。
+    #[test]
+    fn ln_normal_cdf_is_continuous_at_the_asymptotic_seam() {
+        let via_erfc = |x: f64| (0.5 * libm::erfc(-x / SQRT_2)).ln();
+        for x in [-20.5, -20.0, -19.5] {
+            let asymptotic = ln_normal_cdf_asymptotic(-x);
+            assert!(
+                ((asymptotic - via_erfc(x)) / asymptotic).abs() < 1e-15,
+                "x={x}: {asymptotic} vs {}",
+                via_erfc(x)
+            );
+        }
+        // 継ぎ目をまたいで単調増加。
+        let below = ln_normal_cdf(-20.0);
+        let above = ln_normal_cdf(-20.0 + 1e-12);
+        assert!(below < above, "{below} vs {above}");
+    }
+
+    #[test]
+    fn ln_normal_cdf_handles_special_values() {
+        assert_eq!(ln_normal_cdf(f64::INFINITY), 0.0);
+        assert_eq!(ln_normal_cdf(f64::NEG_INFINITY), f64::NEG_INFINITY);
+        assert!(ln_normal_cdf(f64::NAN).is_nan());
+        assert_eq!(ln_normal_cdf(-1e300), f64::NEG_INFINITY);
+        // 中間の値では`normal_cdf`の対数と一致する。
+        for x in [-8.0, -2.5, -0.1, 0.4, 2.0, 6.0] {
+            assert!(
+                (ln_normal_cdf(x) - normal_cdf(x).ln()).abs() < 1e-14,
+                "x={x}"
+            );
+        }
+    }
+
+    /// `ln φ`は`statrs`の密度（`3e-16`で正確）の対数と一致し、`φ`が0にアンダーフローする裾でも有限。
+    #[test]
+    fn ln_normal_pdf_matches_the_log_of_the_density() {
+        use statrs::distribution::Continuous;
+        let density = Normal::standard();
+        for x in [-30.0, -5.0, -1.0, 0.0, 0.3, 4.0] {
+            let expected = density.pdf(x).ln();
+            assert!(
+                (ln_normal_pdf(x) - expected).abs() < 1e-14 * expected.abs().max(1.0),
+                "x={x}"
+            );
+        }
+        assert!((ln_normal_pdf(-100.0) - (-5000.0 - HALF_LN_TWO_PI)).abs() < 1e-12);
+        assert_eq!(ln_normal_pdf(f64::INFINITY), f64::NEG_INFINITY);
+        assert_eq!(ln_normal_pdf(f64::NEG_INFINITY), f64::NEG_INFINITY);
+        assert!(ln_normal_pdf(f64::NAN).is_nan());
     }
 
     #[test]

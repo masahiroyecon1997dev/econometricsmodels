@@ -1,6 +1,5 @@
 //! ソルバー・収束・非収束・分離・中心化の効果。
 
-use super::super::super::problem::OrderedLogitProblem;
 use super::super::super::test_support::{simulated_input, three_category_input};
 use super::{baseline_input, fit, input_from, options};
 use crate::nonlinear::common::test_support::condition_number;
@@ -8,6 +7,7 @@ use crate::nonlinear::common::{
     CenteredScale, CovType, FeasibleRegion, MleError, MleFitOptions, SolverType,
     run_solver_keeping_problem_in_region,
 };
+use crate::nonlinear::common::{LogisticLink, OrderedProblem};
 use crate::nonlinear::ordered_logit::{OrderedLogitEstimator, OrderedLogitInput};
 use argmin::core::Hessian;
 use faer::Mat;
@@ -202,10 +202,11 @@ fn centering_keeps_the_standardized_hessian_well_conditioned() {
     }
 
     let scale = CenteredScale::fit(input.x());
-    let centered = OrderedLogitProblem::new(scale.standardize(input.x()), category.clone(), 3);
+    let centered =
+        OrderedProblem::<LogisticLink>::new(scale.standardize(input.x()), category.clone(), 3);
     let cond_centered = condition_number(&centered.hessian(&null_params).unwrap());
     let scaled_only = Mat::from_fn(n, 2, |i, j| *input.x().get(i, j) / scale.stds()[j]);
-    let scaled = OrderedLogitProblem::new(scaled_only, category, 3);
+    let scaled = OrderedProblem::<LogisticLink>::new(scaled_only, category, 3);
     let cond_scaled = condition_number(&scaled.hessian(&null_params).unwrap());
     assert!(
         cond_centered < 50.0,
@@ -227,7 +228,7 @@ fn quasi_newton_line_search_is_kept_inside_the_feasible_region() {
     let n = input.nobs();
     let category: Vec<usize> = (0..n).map(|i| *input.y().get(i, 0) as usize - 1).collect();
     let run = |solver, region| {
-        let problem = OrderedLogitProblem::new(input.x().clone(), category.clone(), 2);
+        let problem = OrderedProblem::<LogisticLink>::new(input.x().clone(), category.clone(), 2);
         run_solver_keeping_problem_in_region(
             problem,
             region,

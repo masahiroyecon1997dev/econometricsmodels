@@ -1,6 +1,6 @@
 //! 順序ロジット（潜在変数＋閾値モデルの最尤推定）の推定量`OrderedLogitEstimator`（`fit`の契約とgetter）。
-//! 入力データ、数式の部品、負の対数尤度・勾配・Hessian、予測に必要な最小の状態`OrderedLogitFitted`、
-//! `fit`の本体は子モジュールに置く。
+//! 入力データ、予測に必要な最小の状態`OrderedLogitFitted`、`fit`の本体は子モジュールに置く
+//! （順序プロビットと同じ構成。違うのはリンクと初期値だけ）。
 //!
 //! ## モデル
 //!
@@ -10,14 +10,13 @@
 //! 並べ、閾値の名前は隣り合う2つのコードを`|`で結ぶ（`"1|2"`。`MASS::polr`と同じ。値も`polr`の
 //! `zeta`と同じく閾値そのもの）。対数尤度は`(β, τ)`について大域的に凹（`τ`が単調増加の領域上）。
 //!
-//! 定義式（スコア・Hessian・共分散・適合度）の正本は公開ドキュメントの手法のページ。数値の安定化
-//! （対数空間）は`model.rs`のモジュールdoc。
+//! 定義式（スコア・Hessian・共分散・適合度）の正本は公開ドキュメントの手法のページ。尤度・勾配・
+//! Hessianの骨格と数値の安定化（対数空間）は順序プロビットと共有し、`nonlinear/common/ordered/`にある
+//! （リンクは`LogisticLink`）。
 //!
 //! # ファイル構成
 //!
 //! - `input.rs`: `OrderedLogitInput`
-//! - `model.rs`: `ln F`・区間の確率の対数とその微分・対数尤度・カテゴリ別確率
-//! - `problem.rs`: `OrderedLogitProblem`（`CostFunction`/`Gradient`/`Hessian`・スコア）
 //! - `fitted.rs`: `OrderedLogitFitted`（`from_parts`・予測・的中表）
 //! - `fit.rs`: `fit`の本体
 //! - `test_support.rs`: 複数ファイルのテストが共有するフィクスチャ（`#[cfg(test)]`）
@@ -30,8 +29,6 @@ use crate::shared::inference;
 mod fit;
 mod fitted;
 mod input;
-mod model;
-mod problem;
 #[cfg(test)]
 mod test_support;
 

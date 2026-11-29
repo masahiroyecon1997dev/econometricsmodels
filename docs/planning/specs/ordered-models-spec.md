@@ -23,7 +23,7 @@
 |---|---|---|---|---|
 | A1 | 共通基盤が前提とする`validate_categorical_y`（多項ロジット向け）は**未実装**（多項ロジットは未着手） | (a) 順序モデル側で先に実装し、パラメータ化（最小/最大カテゴリ数）して多項ロジットが後から再利用する／(b) 多項ロジットを先に実装する | (a)。順序モデルを先行させる。上限が多項ロジット10・順序30と異なるので、上限を引数にした形で作る | **確定**: `nonlinear/common/validation.rs`（`validate_binary_y`・`validate_outcome_not_constant`と同じ場所）に置く。engineには`y`が`f64`で届くので整数性もここで検査する |
 | A2 | 多項ロジットを同じリリース（v0.11.0）に含めるか | 含める／含めない | 本ノートの範囲外（順序モデルのみ） | 未決 |
-| A3 | 実装順序 | OrderedLogit→OrderedProbit（Issueの推奨）／共通エンジンを先に作り両方を同時に通す | OrderedLogitを先に通し、共通化できる部分を抽出してからProbit（Issueどおり） | **確定**: 推奨どおり。OrderedLogitは手順2〜4（engine・バインディング・テスト・ドキュメント・性能比較）まで完了。OrderedProbitは12.1の手順5 |
+| A3 | 実装順序 | OrderedLogit→OrderedProbit（Issueの推奨）／共通エンジンを先に作り両方を同時に通す | OrderedLogitを先に通し、共通化できる部分を抽出してからProbit（Issueどおり） | **確定**: 推奨どおり。OrderedLogitは手順2〜4（engine・バインディング・テスト・ドキュメント・性能比較）まで完了。OrderedProbitは12.1の手順5で、engineまで完了（12.2.5） |
 | A4 | リンク関数の共通化の単位 | (a) `Link`トレイト（または関数対）を取る1つの汎用エンジン＋薄い`ordered_logit.rs`/`ordered_probit.rs`ファサード／(b) Logit/Probitと同様に完全に別ディレクトリ（`ordered_logit/`・`ordered_probit/`）で、共通部分だけ`nonlinear/common/`へ | 既存のLogit/Probitは別ディレクトリだが、順序モデルは閾値の扱い・分離検出・限界効果が重く重複が大きい。**確定**: Logit/Probit式の別ディレクトリ（`ordered_logit/`・`ordered_probit/`）。Logit/Probitの汎用化は順序モデルと独立したリファクタとして別Issueで扱い、先行させない（二値モデルの`Fitted`・`fit`の骨格は順序モデルが再利用できない）。リンク非依存の部分（閾値のパラメータ化・確率からの尤度の骨格）は、OrderedLogitを通した後、Probitを書く段階で重複を見て`common/`へ抽出する |
 | A5 | Pythonの公開形 | 別クラス`OrderedLogit`/`OrderedProbit`（Logit/Probitと同じ）／1クラス`OrderedModel(link=...)`（「系統内の手法ファミリは1クラス」の前例＝`estimator`オプション） | 別クラス。Logit/Probitが別クラスの前例であり、リンクの違いは「推定量の違い」ではなくモデルの違いなので | **確定**: 別クラス`OrderedLogit`/`OrderedProbit` |
 | A6 | 設計ノート・仕様書の単位 | 1ファイル（本ノート）／手法ごとに2ファイル | 計画中は本ノート1ファイル。集約時に共通→`nonlinear-common.md`、固有→2ファイル | 未決 |
@@ -543,6 +543,34 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
 - **`OrderedLogitOptions.tol`のdoc**: 本実装の`bfgs`/`lbfgs`と`newton`の差は最大`4.5e-7`（happinessのcluster、lbfgs）だったので`5e-7`に直した
   （`test_mle_options_consistency.py`はTobitの文面との差をこの数値だけに限って検査する）。
 - **公開ページ**: `verification.md`・`verification-details.md`・`inference-conventions.md`に足した。`validation.md`の追記と`usage/`・`api/`・`methods/`は手順4の後（ドキュメント）。
+
+### 12.2.5 OrderedProbit engine（手順5の第一段階）の実装結果と、第二段階への引き継ぎ
+
+**実装済み（2026-11-29）**: `shared::normal`の`ln_normal_cdf`・`ln_normal_pdf`、`nonlinear/common/ordered/`（数式の核）、
+`engine/src/nonlinear/ordered_probit.rs`＋`ordered_probit/`。
+
+- **共通化の形（確定、2026-11-29）**: Logit/Probitと同じく、入力・`*Fitted`・`*Estimator`・`fit`の流れ（配管）は手法ごとに複製し、
+  リンク非依存の数式の核（区間の確率の対数空間の骨格・`IntervalTerms`・負の対数尤度・勾配・Hessian・スコア）だけを
+  `common/ordered/`（`link`・`model`・`problem`）で共有する。リンクはゼロサイズ型の関連関数を持つトレイト`OrderedLink`
+  （`LogisticLink`・`NormalLink`。`ln F`・`ln f`・`f'/f`）で、`OrderedProblem<L>`は単相化される。`ordered_logit/`の
+  `model.rs`・`problem.rs`はなくなり（核へ移動。リンクの実装もリンク両方で核のテストを回すため`common/ordered/link.rs`に置く）、
+  両手法とも`input`・`fitted`・`fit`・`test_support`。カテゴリ数の範囲は`common/validation.rs`の`ORDERED_MIN_CATEGORIES`・
+  `ORDERED_MAX_CATEGORIES`。`common/`の整理（肥大化）は別Issueで、OrderedProbitの手順2〜4の後に行う（起票は未）。
+- **OrderedLogitの不変性**: 抽出の前後で、2データ（`baseline`・`K=30`）×3ソルバー×5つの`cov_type`の`params`・`std_errors`・
+  `p_values`・信頼区間・対数尤度・LR・AIC・`predict`・`pred_table`がビット単位で一致。`n=10^6`の`fit`は同じ条件で交互に測り
+  前後同等（newton 1.73→1.70秒、bfgs 2.12〜2.15→1.98〜2.01秒）。唯一の式の変更は、端のカテゴリ（`±∞`）で`g = f'/f`を呼ばず0にする分岐
+  （正規の`g(±∞) = ∓∞`で`0·∞`になるため。ロジスティックでは`-0.0`が`+0.0`になるだけ）。
+- **`ln_normal_cdf`**: `x > 0`は`ln1p(-½erfc(x/√2))`、`-20 < x ≤ 0`は`ln(½erfc(-x/√2))`、`x ≤ -20`は漸近展開（12項）。
+  130桁の10進演算の参照値（`x = 10`〜`-1e5`の19点）と相対`1e-14`以内、継ぎ目の両側の式が`1e-15`以内で一致。
+- **初期値**: `τ_j = Φ⁻¹(p_j)`（`p > ½`は`-Φ⁻¹(1-p)`）。閾値だけのモデルの勾配が0になることをテストで確かめた。
+- **statsmodelsとの一致**（engineの`reference.rs`。statsmodels 0.15、`distr="probit"`・`newton`・`tol=1e-14`）: 合成データ（OrderedLogitの
+  `baseline`と同じ傾き・列の平均・seedで、閾値だけ`[-3.5, -2.5, -1.5]`。正規の誤差は分散が小さく、同じ閾値では最上位カテゴリが11件しかない）
+  で、点推定`1.8e-10`、SE`8.8e-8`（`hc0`は`1.9e-7`）。
+- **OrderedLogitと挙動が違った点**: 準完全分離（最上位カテゴリだけのダミー）を`raise_on_non_convergence=false`で推定すると、
+  OrderedLogitは`SingularHessian`、OrderedProbitは`converged=false`の結果を返す（同じ契約の範囲内。テストは実際の結果を固定）。
+- **第二段階（バインディング以降）で行うこと**: `engine_pybind`の`OrderedProbitOptions`・`OrderedProbitResult`・`fit_ordered_probit`と
+  Pythonラッパー（12.2.3と同じ形。横断テストの一覧への追加を含む）、`freeze.py`へのprobitの追加、`/test-new`。
+  `MleFitOptions`の`tol`の`newton`との差の目安は手順4で実測する。
 
 ### 12.3 プロトタイプについて
 

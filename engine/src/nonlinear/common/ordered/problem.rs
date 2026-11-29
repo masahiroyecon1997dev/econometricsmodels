@@ -1,5 +1,5 @@
-//! `OrderedLogitProblem`（負の対数尤度・勾配・Hessian。argminの`CostFunction`/`Gradient`/`Hessian`の実装）と
-//! 観測ごとのスコア。
+//! `OrderedProblem<L>`（順序モデルの負の対数尤度・勾配・Hessian。argminの`CostFunction`/`Gradient`/`Hessian`の
+//! 実装）と観測ごとのスコア。リンク`L`（[`OrderedLink`]）に依らない骨格で、順序ロジット・順序プロビットが共有する。
 //!
 //! パラメータは傾き`β`（`k`個）の後に閾値`τ`（`c = K-1`個）を直接並べる（`τ`の増分の対数などに
 //! 再パラメータ化しない。尤度が`(β, τ)`について大域的に凹なので、コストのHessianは実行可能領域で
@@ -7,22 +7,29 @@
 //! LMラダーはその候補を棄却する。`bfgs`/`lbfgs`はline searchのステップ幅の上限で領域の外を
 //! 評価しない（`FeasibleRegion::IncreasingFrom`）。勾配・Hessianは領域の中でだけ評価される。
 
-use super::model::{cutpoints_increasing, interval_bounds, interval_terms, log_likelihood};
+use std::marker::PhantomData;
+
+use super::link::OrderedLink;
+use super::model::{
+    IntervalTerms, cutpoints_increasing, interval_bounds, interval_terms, ordered_log_likelihood,
+};
 use crate::nonlinear::common::linear_predictor;
 use argmin::core::{CostFunction, Error as OptimizerError, Gradient, Hessian};
 use faer::Mat;
 
-/// 順序ロジットの負の対数尤度・勾配・Hessian（`run_solver`の符号規約どおり、3つとも`-ℓ`の微分）。
-/// `x`は`fit`が標準化した説明変数、`category`は観測ごとのカテゴリ番号（`0..K`）。
+/// 順序モデルの負の対数尤度・勾配・Hessian（`run_solver`の符号規約どおり、3つとも`-ℓ`の微分）。
+/// `x`は`fit`が標準化した説明変数、`category`は観測ごとのカテゴリ番号（`0..K`）、`L`はリンク。
 #[derive(Debug, Clone)]
-pub(super) struct OrderedLogitProblem {
+pub(crate) struct OrderedProblem<L> {
     x: Mat<f64>,
     category: Vec<usize>,
     n_cutpoints: usize,
+    /// リンクは型だけで持つ（`fn() -> L`なので`L`の`Send`・`Sync`に依らない）
+    link: PhantomData<fn() -> L>,
 }
 
-impl OrderedLogitProblem {
-    pub(super) fn new(x: Mat<f64>, category: Vec<usize>, n_cutpoints: usize) -> Self {
+impl<L: OrderedLink> OrderedProblem<L> {
+    pub(crate) fn new(x: Mat<f64>, category: Vec<usize>, n_cutpoints: usize) -> Self {
         debug_assert_eq!(x.nrows(), category.len(), "one category per row of x");
         debug_assert!(
             category.iter().all(|&r| r <= n_cutpoints),
@@ -32,12 +39,13 @@ impl OrderedLogitProblem {
             x,
             category,
             n_cutpoints,
+            link: PhantomData,
         }
     }
 
     /// 観測ごとのカテゴリ番号を取り出す（`fit`が収束後に元のスケールの対数尤度を評価し直すのに使い、
     /// 最適化の前に複製しない）。
-    pub(super) fn into_category(self) -> Vec<usize> {
+    pub(crate) fn into_category(self) -> Vec<usize> {
         self.category
     }
 
@@ -45,11 +53,11 @@ impl OrderedLogitProblem {
         self.x.ncols() + self.n_cutpoints
     }
 
-    /// 実行可能領域の中の点で、観測ごとの[`super::model::IntervalTerms`]と線形予測子を順に渡す。
+    /// 実行可能領域の中の点で、観測ごとの[`IntervalTerms`]とカテゴリ番号を順に渡す。
     fn for_each_term(
         &self,
         params: &[f64],
-        mut visit: impl FnMut(usize, usize, super::model::IntervalTerms),
+        mut visit: impl FnMut(usize, usize, IntervalTerms),
     ) -> Result<(), OptimizerError> {
         let (slopes, cutpoints) = params.split_at(self.x.ncols());
         if !cutpoints_increasing(cutpoints) {
@@ -60,14 +68,14 @@ impl OrderedLogitProblem {
         for (i, &r) in self.category.iter().enumerate() {
             let (upper, lower) =
                 interval_bounds(cutpoints, r, linear_predictor(&self.x, i, slopes));
-            visit(i, r, interval_terms(upper, lower));
+            visit(i, r, interval_terms::<L>(upper, lower));
         }
         Ok(())
     }
 
     /// 観測ごとのスコア行列（`n×(k+c)`、対数尤度そのものの符号）。行`i`は
     /// `(-(A+B)·xᵢ, …, A（τ_r の列）, B（τ_{r-1} の列）, …)`。OPG・サンドイッチ・クラスターの共分散に使う。
-    pub(super) fn scores(&self, params: &[f64]) -> Result<Mat<f64>, OptimizerError> {
+    pub(crate) fn scores(&self, params: &[f64]) -> Result<Mat<f64>, OptimizerError> {
         let k = self.x.ncols();
         let mut scores = Mat::zeros(self.category.len(), self.n_params());
         self.for_each_term(params, |i, r, t| {
@@ -86,18 +94,18 @@ impl OrderedLogitProblem {
     }
 }
 
-impl CostFunction for OrderedLogitProblem {
+impl<L: OrderedLink> CostFunction for OrderedProblem<L> {
     type Param = Vec<f64>;
     type Output = f64;
 
     /// 負の対数尤度`-Σᵢ ln Pᵢ`（補償和）。閾値が狭義単調増加でない点、または`ln Pᵢ`が丸めで`-∞`に
     /// なる点では`+∞`。
     fn cost(&self, param: &Self::Param) -> Result<Self::Output, OptimizerError> {
-        Ok(-log_likelihood(&self.x, &self.category, param))
+        Ok(-ordered_log_likelihood::<L>(&self.x, &self.category, param))
     }
 }
 
-impl Gradient for OrderedLogitProblem {
+impl<L: OrderedLink> Gradient for OrderedProblem<L> {
     type Param = Vec<f64>;
     type Gradient = Vec<f64>;
 
@@ -121,11 +129,11 @@ impl Gradient for OrderedLogitProblem {
     }
 }
 
-impl Hessian for OrderedLogitProblem {
+impl<L: OrderedLink> Hessian for OrderedProblem<L> {
     type Param = Vec<f64>;
     type Hessian = Vec<Vec<f64>>;
 
-    /// `-ℓ`のHessian（モジュールdocの`model.rs`の式を連鎖律で`(β, τ)`へ戻したものの符号反転。`η = x'β`）。
+    /// `-ℓ`のHessian（`model.rs`のモジュールdocの式を連鎖律で`(β, τ)`へ戻したものの符号反転。`η = x'β`）。
     ///
     /// - `ββ`: `-(∂²ℓ/∂η²)·xxᵀ`
     /// - `β, τ_r`: `-(∂²ℓ/∂η∂a)·x`、`β, τ_{r-1}`: `-(∂²ℓ/∂η∂b)·x`
@@ -176,11 +184,12 @@ impl Hessian for OrderedLogitProblem {
 #[cfg(test)]
 mod tests {
 
+    use super::super::link::{LogisticLink, NormalLink};
     use super::super::model::ln_interval_prob;
     use super::*;
 
     /// n=7・k=2・K=3（カテゴリ0〜2）の小さな問題と、実行可能領域の中の点。
-    fn small_problem() -> (OrderedLogitProblem, Vec<f64>) {
+    fn small_problem<L: OrderedLink>() -> (OrderedProblem<L>, Vec<f64>) {
         let x = Mat::from_fn(7, 2, |i, j| {
             [
                 [0.3, 1.0],
@@ -194,19 +203,18 @@ mod tests {
         });
         let category = vec![1, 0, 2, 2, 0, 1, 0];
         (
-            OrderedLogitProblem::new(x, category, 2),
+            OrderedProblem::new(x, category, 2),
             vec![0.7, -0.4, -0.6, 0.9],
         )
     }
 
-    #[test]
-    fn cost_matches_the_sum_of_log_interval_probabilities() {
-        let (problem, params) = small_problem();
+    fn check_cost_matches_the_sum_of_log_interval_probabilities<L: OrderedLink>() {
+        let (problem, params) = small_problem::<L>();
         let expected: f64 = (0..7)
             .map(|i| {
                 let eta = 0.7 * *problem.x.get(i, 0) - 0.4 * *problem.x.get(i, 1);
                 let (a, b) = interval_bounds(&params[2..], problem.category[i], eta);
-                -ln_interval_prob(a, b)
+                -ln_interval_prob::<L>(a, b)
             })
             .sum();
         assert!((problem.cost(&params).unwrap() - expected).abs() < 1e-12);
@@ -217,9 +225,8 @@ mod tests {
         );
     }
 
-    #[test]
-    fn gradient_matches_numerical_differentiation_of_cost() {
-        let (problem, params) = small_problem();
+    fn check_gradient_matches_numerical_differentiation_of_cost<L: OrderedLink>() {
+        let (problem, params) = small_problem::<L>();
         let h = 1e-6;
         let grad = problem.gradient(&params).unwrap();
         for j in 0..params.len() {
@@ -236,9 +243,10 @@ mod tests {
         }
     }
 
-    #[test]
-    fn hessian_matches_numerical_differentiation_of_gradient_and_is_symmetric() {
-        let (problem, params) = small_problem();
+    fn check_hessian_matches_numerical_differentiation_of_gradient_and_is_symmetric<
+        L: OrderedLink,
+    >() {
+        let (problem, params) = small_problem::<L>();
         let h = 1e-6;
         let hessian = problem.hessian(&params).unwrap();
         for j in 0..params.len() {
@@ -265,9 +273,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn scores_sum_to_the_negative_gradient() {
-        let (problem, params) = small_problem();
+    fn check_scores_sum_to_the_negative_gradient<L: OrderedLink>() {
+        let (problem, params) = small_problem::<L>();
         let scores = problem.scores(&params).unwrap();
         let grad = problem.gradient(&params).unwrap();
         for (j, g) in grad.iter().enumerate() {
@@ -277,12 +284,43 @@ mod tests {
     }
 
     /// 勾配・Hessian・スコアは実行可能領域の外では評価しない（`Err`）。
-    #[test]
-    fn derivatives_are_rejected_outside_the_feasible_region() {
-        let (problem, _) = small_problem();
+    fn check_derivatives_are_rejected_outside_the_feasible_region<L: OrderedLink>() {
+        let (problem, _) = small_problem::<L>();
         let outside = vec![0.7, -0.4, 0.9, -0.6];
         assert!(problem.gradient(&outside).is_err());
         assert!(problem.hessian(&outside).is_err());
         assert!(problem.scores(&outside).is_err());
+    }
+
+    #[test]
+    fn cost_matches_the_sum_of_log_interval_probabilities() {
+        check_cost_matches_the_sum_of_log_interval_probabilities::<LogisticLink>();
+        check_cost_matches_the_sum_of_log_interval_probabilities::<NormalLink>();
+    }
+
+    #[test]
+    fn gradient_matches_numerical_differentiation_of_cost() {
+        check_gradient_matches_numerical_differentiation_of_cost::<LogisticLink>();
+        check_gradient_matches_numerical_differentiation_of_cost::<NormalLink>();
+    }
+
+    #[test]
+    fn hessian_matches_numerical_differentiation_of_gradient_and_is_symmetric() {
+        check_hessian_matches_numerical_differentiation_of_gradient_and_is_symmetric::<LogisticLink>(
+        );
+        check_hessian_matches_numerical_differentiation_of_gradient_and_is_symmetric::<NormalLink>(
+        );
+    }
+
+    #[test]
+    fn scores_sum_to_the_negative_gradient() {
+        check_scores_sum_to_the_negative_gradient::<LogisticLink>();
+        check_scores_sum_to_the_negative_gradient::<NormalLink>();
+    }
+
+    #[test]
+    fn derivatives_are_rejected_outside_the_feasible_region() {
+        check_derivatives_are_rejected_outside_the_feasible_region::<LogisticLink>();
+        check_derivatives_are_rejected_outside_the_feasible_region::<NormalLink>();
     }
 }

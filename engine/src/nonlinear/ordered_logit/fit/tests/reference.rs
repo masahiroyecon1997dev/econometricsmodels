@@ -1,9 +1,8 @@
 //! 参照実装（statsmodels）の値・閉形式・元のスケールでの独立な再計算との照合。
 
-use super::super::super::model::log_likelihood;
-use super::super::super::problem::OrderedLogitProblem;
 use super::{baseline_input, fit, input_from};
 use crate::nonlinear::common::{CovType, SolverType};
+use crate::nonlinear::common::{LogisticLink, OrderedProblem, ordered_log_likelihood};
 use crate::shared::group_codes::GroupCodes;
 use argmin::core::Hessian;
 use faer::Mat;
@@ -84,7 +83,7 @@ fn covariances_match_a_recomputation_in_the_original_scale() {
     let est = fit(baseline_input(), SolverType::Newton, CovType::Classical).unwrap();
     let params = est.params().to_vec();
     let p = params.len();
-    let problem = OrderedLogitProblem::new(input.x().clone(), category, 3);
+    let problem = OrderedProblem::<LogisticLink>::new(input.x().clone(), category, 3);
     let cost_hessian = problem.hessian(&params).unwrap();
     let info = Mat::from_fn(p, p, |i, j| cost_hessian[i][j]);
     let bread = info.partial_piv_lu().inverse();
@@ -146,7 +145,7 @@ fn classical_covariance_matches_the_inverse_of_a_finite_difference_hessian() {
     let params = est.params().to_vec();
     let p = params.len();
     let h = 1e-4;
-    let ll = |theta: &[f64]| log_likelihood(input.x(), &category, theta);
+    let ll = |theta: &[f64]| ordered_log_likelihood::<LogisticLink>(input.x(), &category, theta);
     let numeric = Mat::from_fn(p, p, |a, b| {
         let at = |da: f64, db: f64| {
             let mut t = params.clone();

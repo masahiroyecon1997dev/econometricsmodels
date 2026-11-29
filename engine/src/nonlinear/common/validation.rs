@@ -73,6 +73,11 @@ const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_991.0;
 /// 欠番があるので、エラーの経路でだけ通る）。
 const DENSE_RANGE_LIMIT: u64 = 1024;
 
+/// 順序モデル（順序ロジット・順序プロビット）のカテゴリ数の下限（2カテゴリはLogit・Probit）。
+pub(crate) const ORDERED_MIN_CATEGORIES: usize = 3;
+/// 順序モデルのカテゴリ数の上限。
+pub(crate) const ORDERED_MAX_CATEGORIES: usize = 30;
+
 /// カテゴリの`y`（順序モデル・多項モデル）を検査し、異なるコードを昇順で返す。
 ///
 /// 1. 値が整数か（元の整数を一意に決められる、絶対値`2^53-1`以下）。最初に違反した行を

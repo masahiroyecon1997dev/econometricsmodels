@@ -29,6 +29,11 @@ from .nonlinear.ordered_logit import (
     OrderedLogitOptions,
     OrderedLogitResults,
 )
+from .nonlinear.ordered_probit import (
+    OrderedProbit,
+    OrderedProbitOptions,
+    OrderedProbitResults,
+)
 from .nonlinear.probit import Probit, ProbitOptions, ProbitResults
 from .nonlinear.tobit import Tobit, TobitOptions, TobitResults
 from .panel.fe import FE, FEOptions, FEResults
@@ -65,6 +70,9 @@ __all__ = [
     "OrderedLogit",
     "OrderedLogitOptions",
     "OrderedLogitResults",
+    "OrderedProbit",
+    "OrderedProbitOptions",
+    "OrderedProbitResults",
     "Probit",
     "ProbitOptions",
     "ProbitResults",

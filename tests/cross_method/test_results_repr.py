@@ -35,6 +35,8 @@ from econometricsmodels import (
     OLSResults,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -93,6 +95,12 @@ def _ordered_logit(df, **options):
     ).fit()
 
 
+def _ordered_probit(df, **options):
+    return OrderedProbit(
+        df, y="y_ord", x=X, options=OrderedProbitOptions(**options)
+    ).fit()
+
+
 def _tobit(df, *, x=X, **options):
     options = {"lower": 0.5, **options}
     return Tobit(df, y="y_cens", x=x, options=TobitOptions(**options)).fit()
@@ -141,6 +149,7 @@ FITS = {
     "ProbitResults": _probit,
     "TobitResults": _tobit,
     "OrderedLogitResults": _ordered_logit,
+    "OrderedProbitResults": _ordered_probit,
     "IVResults": _iv,
     "FEResults": _fe,
     "FEIVResults": _fe_iv,
@@ -226,6 +235,7 @@ COV_TYPE_CASES = {
         "cluster",
     ),
     "ordered_logit-opg": (_ordered_logit, {"cov_type": "OPG"}, "opg"),
+    "ordered_probit-hc0": (_ordered_probit, {"cov_type": "HC0"}, "hc0"),
     "iv-hc1": (_iv, {"cov_type": "hc1"}, "hc1"),
     "fe-dk": (_fe, {"cov_type": "dk", "dk_time": "time"}, "dk"),
     "re-hc1": (_re, {"cov_type": "hc1"}, "hc1"),

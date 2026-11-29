@@ -8,7 +8,7 @@
   `OUTCOME_CONSTANT_WITHIN_ENTITY`（`ValidationError`）。Logit・Probit・Tobitも、切片ありで
   `y`が全行で同じ値なら、完全分離（`SEPARATION_DETECTED`）や収束失敗（`NOT_CONVERGED`）にせず
   `OUTCOME_CONSTANT`にする（Tobitは全行が打ち切り境界と一致する場合のみ`NO_UNCENSORED_OBSERVATIONS`）。
-  OrderedLogitは閾値が切片の役割をするので、`y`が1つの値だけなら常に`OUTCOME_CONSTANT`にする
+  順序モデル（OrderedLogit・OrderedProbit）は閾値が切片の役割をするので、`y`が1つの値だけなら常に`OUTCOME_CONSTANT`にする
   （判定はカテゴリの数で行い、コードの絶対値が大きくても3カテゴリ以上は定数とみなさない）。
 """
 
@@ -33,6 +33,8 @@ from econometricsmodels import (
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -716,19 +718,28 @@ def test_tobit_outcome_constant_among_uncensored_rows_is_not_reported_as_constan
         assert getattr(error, "code", None) != ErrorCode.OUTCOME_CONSTANT
 
 
-# --- OrderedLogit: 定数の被説明変数 ---
+# --- 順序モデル（OrderedLogit・OrderedProbit）: 定数の被説明変数 ---
+
+ORDERED_MODELS = {
+    "OrderedLogit": (OrderedLogit, OrderedLogitOptions),
+    "OrderedProbit": (OrderedProbit, OrderedProbitOptions),
+}
 
 
-def _fit_ordered_logit(df: pl.DataFrame, **kw):
-    return OrderedLogit(
-        df, "y", ["x", "x2"], options=OrderedLogitOptions(**kw)
-    ).fit()
+@pytest.fixture(params=list(ORDERED_MODELS))
+def fit_ordered(request):
+    model, options_cls = ORDERED_MODELS[request.param]
+
+    def fit(df: pl.DataFrame, **kw):
+        return model(df, "y", ["x", "x2"], options=options_cls(**kw)).fit()
+
+    return fit
 
 
 @pytest.mark.parametrize("solver", NONLINEAR_SOLVERS)
 @pytest.mark.parametrize("value", [-3, 0, 7])
-def test_ordered_logit_constant_outcome_is_a_validation_error(
-    value, solver, df
+def test_ordered_constant_outcome_is_a_validation_error(
+    value, solver, df, fit_ordered
 ):
     """閾値が切片の役割をするので、1つの値だけの`y`は分離や収束失敗ではなく`OUTCOME_CONSTANT`。
 
@@ -741,38 +752,42 @@ def test_ordered_logit_constant_outcome_is_a_validation_error(
         argument="y",
         data_argument="data",
     ):
-        _fit_ordered_logit(data, solver=solver)
+        fit_ordered(data, solver=solver)
 
 
 @pytest.mark.parametrize("cov_type", ["classical", "hc0", "hc1", "opg"])
-def test_ordered_logit_constant_outcome_for_every_cov_type(cov_type, df):
+def test_ordered_constant_outcome_for_every_cov_type(
+    cov_type, df, fit_ordered
+):
     data = df.with_columns(y=pl.lit(2))
     with raises_error(ErrorCode.OUTCOME_CONSTANT):
-        _fit_ordered_logit(data, cov_type=cov_type)
+        fit_ordered(data, cov_type=cov_type)
 
 
-def test_ordered_logit_constant_outcome_ignores_raise_on_non_convergence(df):
+def test_ordered_constant_outcome_ignores_raise_on_non_convergence(
+    df, fit_ordered
+):
     """入力だけから分かる誤りなので、`raise_on_non_convergence=False`でも結果を返さず弾く。"""
     data = df.with_columns(y=pl.lit(2))
     with raises_error(ErrorCode.OUTCOME_CONSTANT):
-        _fit_ordered_logit(data, raise_on_non_convergence=False)
+        fit_ordered(data, raise_on_non_convergence=False)
 
 
-def test_ordered_logit_constant_outcome_with_clustered_errors(df):
+def test_ordered_constant_outcome_with_clustered_errors(df, fit_ordered):
     """クラスター数が足りていれば、`cov_type="cluster"`でも`OUTCOME_CONSTANT`を返す。"""
     data = df.with_columns(y=pl.lit(2))
     with raises_error(ErrorCode.OUTCOME_CONSTANT):
-        _fit_ordered_logit(data, cov_type="cluster", cluster="entity")
+        fit_ordered(data, cov_type="cluster", cluster="entity")
 
 
-def test_ordered_logit_large_codes_are_not_treated_as_constant(df):
+def test_ordered_large_codes_are_not_treated_as_constant(df, fit_ordered):
     """コードの絶対値が大きくても（`10**12`台）、3つの値は定数ではなく3カテゴリとして推定する。
 
     OLS等の相対閾値（`n·ε·max|y|`）で判定すると定数とみなしてしまう大きさ。
     """
     base = 10**12
     data = df.with_columns(y=pl.int_range(pl.len(), dtype=pl.Int64) % 3 + base)
-    result = _fit_ordered_logit(data)
+    result = fit_ordered(data)
     assert result.converged
     assert result.categories == [base, base + 1, base + 2]
     assert result.cutpoint_names == [

@@ -36,6 +36,7 @@ from econometricsmodels import (
     LogitOptions,
     OLSOptions,
     OrderedLogit,
+    OrderedProbit,
     Probit,
     REOptions,
     Tobit,
@@ -57,6 +58,7 @@ FITS = {
     "Probit": lambda d: Probit(d, "y01", ["x1"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1"]).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1"]).fit(),
+    "OrderedProbit": lambda d: OrderedProbit(d, "yo", ["x1"]).fit(),
     "IV": lambda d: IV(d, "y", ["x2"], ["x1"], ["z", "z2"]).fit(),
     "FE": lambda d: FE(d, "y", ["x1"], ["entity"]).fit(),
     "FEIV": lambda d: FEIV(
@@ -201,6 +203,7 @@ def test_uint128_column_is_rejected_where_it_is_named(frame, method):
         "Probit": "y01",
         "Tobit": "yc",
         "OrderedLogit": "yo",
+        "OrderedProbit": "yo",
     }.get(method, "y")
     bad = frame.with_columns(pl.col(y).round(0).abs().cast(pl.UInt128))
 
@@ -236,6 +239,7 @@ NEW_DATA_METHODS = {
     "Probit": lambda d: Probit(d, "y01", ["x1", "x2"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
+    "OrderedProbit": lambda d: OrderedProbit(d, "yo", ["x1", "x2"]).fit(),
 }
 PATHS = ["predict", "augment"]
 

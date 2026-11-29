@@ -1,6 +1,6 @@
-"""Logit/Probit/Tobitの`*Options`の共通フィールドの整合性テスト。
+"""Logit/Probit/Tobit/OrderedLogit/OrderedProbitの`*Options`の共通フィールドの整合性テスト。
 
-3つのpyclassは共通のフィールド群（`cov_type`〜`raise_on_non_convergence`）を
+これらのpyclassは共通のフィールド群（`cov_type`〜`raise_on_non_convergence`）を
 それぞれ独立に宣言している（共通化しない設計判断、`engine_pybind/src/nonlinear/
 CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラスだけ直し忘れると、
 クラス間で署名・既定値・setter・docがずれる。このテストはそのずれを検出する。
@@ -11,8 +11,9 @@ CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラス
   その差だけを許す。`include_intercept`はTobitが「設計行列の特異性」、
   Logit/Probitが「ヘッセ行列の特異性」。`tol`はLogit/Probitだけが、完全分離の近くで
   bfgs/lbfgsとnewtonの一致が悪くなる目安を述べる（Tobitには分離が無い）。
-- OrderedLogit = Logit − `include_intercept`（閾値が切片の役割をするので持たない）。
-  `tol`のdocはTobitと同じ文面（分離の近くの一致の目安を述べない）。
+- OrderedLogit = OrderedProbit = Logit − `include_intercept`（閾値が切片の役割をするので
+  持たない）。`tol`のdocはTobitと同じ文面（分離の近くの一致の目安を述べない）で、
+  bfgs/lbfgsとnewtonの差の目安の数値だけが手法ごとの実測値。
 - 比較は`{クラス名: 値}`の辞書で行い、失敗時にどのクラスがずれたか分かるようにする。
 """
 
@@ -25,6 +26,7 @@ import pytest
 from econometricsmodels import (
     LogitOptions,
     OrderedLogitOptions,
+    OrderedProbitOptions,
     ProbitOptions,
     TobitOptions,
 )
@@ -273,8 +275,10 @@ def test_repr_lists_shared_fields_in_the_same_order() -> None:
     assert tobit.endswith(")")
 
 
-# ── OrderedLogit（Logitから`include_intercept`を除いたもの）─────────────
+# ── 順序モデル（Logitから`include_intercept`を除いたもの）─────────────
 
+ORDERED_CLASSES = (OrderedLogitOptions, OrderedProbitOptions)
+ORDERED_IDS = [cls.__name__ for cls in ORDERED_CLASSES]
 ORDERED_ABSENT = ("include_intercept",)
 
 
@@ -282,30 +286,34 @@ def _ordered_shared_names() -> list[str]:
     return [n for n in _shared_names() if n not in ORDERED_ABSENT]
 
 
-def _pair(fn: Any) -> dict[str, Any]:
-    """LogitとOrderedLogitに`fn`を適用した結果。"""
-    return {
-        cls.__name__: fn(cls) for cls in (LogitOptions, OrderedLogitOptions)
-    }
+def _pair(ordered_cls: type, fn: Any) -> dict[str, Any]:
+    """Logitと順序モデルのクラスに`fn`を適用した結果。"""
+    return {cls.__name__: fn(cls) for cls in (LogitOptions, ordered_cls)}
 
 
-def test_ordered_logit_signature_is_logit_signature_without_intercept() -> (
-    None
-):
-    ordered = _params(OrderedLogitOptions)
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_signature_is_logit_signature_without_intercept(
+    ordered_cls: type,
+) -> None:
+    ordered = _params(ordered_cls)
     logit = _params(LogitOptions)
     assert list(ordered) == _ordered_shared_names()
     for name, param in ordered.items():
         assert logit[name] == param
     for name in ORDERED_ABSENT:
-        assert not hasattr(OrderedLogitOptions, name)
+        assert not hasattr(ordered_cls, name)
 
 
 @pytest.mark.parametrize("name", _ordered_shared_names())
-def test_ordered_logit_defaults_and_setters_match_logit(name: str) -> None:
-    _assert_all_equal(_pair(lambda cls: getattr(cls(), name)))
-    _assert_all_equal(_pair(lambda cls: _probe_outcomes(cls, name)))
-    obj = OrderedLogitOptions()
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_defaults_and_setters_match_logit(
+    ordered_cls: type, name: str
+) -> None:
+    _assert_all_equal(_pair(ordered_cls, lambda cls: getattr(cls(), name)))
+    _assert_all_equal(
+        _pair(ordered_cls, lambda cls: _probe_outcomes(cls, name))
+    )
+    obj = ordered_cls()
     before = _attrs(obj, _ordered_shared_names())
     value = _non_default_value(name, before[name])
     setattr(obj, name, value)
@@ -318,36 +326,47 @@ def test_ordered_logit_defaults_and_setters_match_logit(name: str) -> None:
     [{}, {"solver": "BFGS"}, {"solver": "lbfgs"}, {"tol": 1e-3}],
     ids=str,
 )
-def test_ordered_logit_constructor_resolution_matches_logit(
-    kwargs: dict[str, Any],
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_constructor_resolution_matches_logit(
+    ordered_cls: type, kwargs: dict[str, Any]
 ) -> None:
     names = _ordered_shared_names()
-    _assert_all_equal(_pair(lambda cls: _attrs(cls(**kwargs), names)))
+    _assert_all_equal(
+        _pair(ordered_cls, lambda cls: _attrs(cls(**kwargs), names))
+    )
 
 
-# OrderedLogitの`tol`のdocで、Tobitの文面と意図的に違う語句（Tobit側, OrderedLogit側）。
+# 順序モデルの`tol`のdocで、Tobitの文面と意図的に違う語句（Tobit側の語句と、手法ごとの語句）。
 # `bfgs`/`lbfgs`と`newton`の差の目安は、手法ごとに検証シナリオで測った値。
-ORDERED_TOL_DOC_DIFFERS = ("`2e-7`", "`5e-7`")
+# OrderedProbitの値はOrderedLogitの実測値を仮に置いたもの（ベンチマークで実測して直す）。
+TOBIT_TOL_DOC_WORD = "`2e-7`"
+ORDERED_TOL_DOC_WORDS = {
+    OrderedLogitOptions: "`5e-7`",
+    OrderedProbitOptions: "`5e-7`",
+}
 
 
 @pytest.mark.parametrize("name", _ordered_shared_names())
-def test_ordered_logit_field_docs_match(name: str) -> None:
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_field_docs_match(ordered_cls: type, name: str) -> None:
     # `tol`は分離の近くの目安を述べないTobitの文面（差の目安の数値だけが違う）、
     # それ以外はLogitと同じ
-    ordered = getattr(OrderedLogitOptions, name).__doc__
+    ordered = getattr(ordered_cls, name).__doc__
     if name == "tol":
-        tobit_word, ordered_word = ORDERED_TOL_DOC_DIFFERS
         tobit = TobitOptions.tol.__doc__
-        assert tobit_word in tobit
-        assert ordered == tobit.replace(tobit_word, ordered_word)
+        assert TOBIT_TOL_DOC_WORD in tobit
+        assert ordered == tobit.replace(
+            TOBIT_TOL_DOC_WORD, ORDERED_TOL_DOC_WORDS[ordered_cls]
+        )
     else:
         assert ordered == getattr(LogitOptions, name).__doc__
 
 
-def test_ordered_logit_repr_is_logit_repr_without_intercept() -> None:
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_repr_is_logit_repr_without_intercept(
+    ordered_cls: type,
+) -> None:
     logit = repr(LogitOptions()).replace("LogitOptions", "Options", 1)
-    ordered = repr(OrderedLogitOptions()).replace(
-        "OrderedLogitOptions", "Options", 1
-    )
+    ordered = repr(ordered_cls()).replace(ordered_cls.__name__, "Options", 1)
     assert ordered == logit.replace("include_intercept=True, ", "")
-    assert OrderedLogitOptions.__module__ == LogitOptions.__module__
+    assert ordered_cls.__module__ == LogitOptions.__module__

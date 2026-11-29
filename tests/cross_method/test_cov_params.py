@@ -26,6 +26,8 @@ from econometricsmodels import (
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -68,6 +70,12 @@ def _tobit(df, **options):
 def _ordered_logit(df, **options):
     return OrderedLogit(
         df, y="y_ord", x=X, options=OrderedLogitOptions(**options)
+    ).fit()
+
+
+def _ordered_probit(df, **options):
+    return OrderedProbit(
+        df, y="y_ord", x=X, options=OrderedProbitOptions(**options)
     ).fit()
 
 
@@ -149,6 +157,7 @@ METHOD_OPTIONS = {
     "probit": (_probit, {}),
     "tobit": (_tobit, {}),
     "ordered-logit": (_ordered_logit, {}),
+    "ordered-probit": (_ordered_probit, {}),
     "2sls": (_iv, {}),
     "gmm": (_iv, {"estimator": "gmm"}),
     "fe": (_fe, {}),

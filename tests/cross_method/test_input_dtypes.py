@@ -33,6 +33,7 @@ from econometricsmodels import (
     Logit,
     OLSOptions,
     OrderedLogit,
+    OrderedProbit,
     Probit,
     Tobit,
     WLSOptions,
@@ -331,12 +332,13 @@ ROLE_FITS = {
     "probit.y": lambda d: Probit(d, "col", ["x1"]).fit(),
     "tobit.y": lambda d: Tobit(d, "col", ["x1"]).fit(),
     "ordered_logit.y": lambda d: OrderedLogit(d, "col", ["x1"]).fit(),
+    "ordered_probit.y": lambda d: OrderedProbit(d, "col", ["x1"]).fit(),
     "ols.x": lambda d: OLS(d, "y", ["col"]).fit(),
 }
 
 BINARY_Y_ROLES = {"logit.y", "probit.y"}
 # 順序のカテゴリのコード（1〜4の整数）を取るロール。2値にすると2カテゴリで拒否される。
-ORDERED_Y_ROLES = {"ordered_logit.y"}
+ORDERED_Y_ROLES = {"ordered_logit.y", "ordered_probit.y"}
 
 
 def _role_argument(role: str) -> str:

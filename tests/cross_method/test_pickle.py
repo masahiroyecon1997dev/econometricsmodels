@@ -42,6 +42,8 @@ from econometricsmodels import (
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -112,6 +114,10 @@ def _ordered_logit_raw():
     return OrderedLogit(_frame(), y="yo", x=["x1", "x2"]).fit()._raw
 
 
+def _ordered_probit_raw():
+    return OrderedProbit(_frame(), y="yo", x=["x1", "x2"]).fit()._raw
+
+
 def _tobit_raw():
     options = TobitOptions(lower=0.0)
     return Tobit(_frame(), y="yc", x=["x1", "x2"], options=options).fit()._raw
@@ -155,6 +161,15 @@ SAMPLES = {
         solver="bfgs",
         max_iter=77,
         tol=1e-7,
+        raise_on_non_convergence=False,
+    ),
+    "OrderedProbitOptions": lambda: OrderedProbitOptions(
+        cov_type="opg",
+        confidence_level=0.8,
+        cluster="entity",
+        solver="lbfgs",
+        max_iter=66,
+        tol=1e-9,
         raise_on_non_convergence=False,
     ),
     "TobitOptions": lambda: TobitOptions(
@@ -231,6 +246,7 @@ SAMPLES = {
     "TobitResult": _tobit_raw,
     "ProbitResult": _probit_raw,
     "OrderedLogitResult": _ordered_logit_raw,
+    "OrderedProbitResult": _ordered_probit_raw,
     "MarginalEffectsResult": lambda: _logit_raw().marginal_effects(),
     "CensoringFitCheckResult": lambda: _tobit_raw().censoring_fit_check(),
     "CensoringFitCategoryResult": lambda: (
@@ -544,21 +560,28 @@ def test_restored_tobit_result_keeps_every_method(
 
 @pytest.mark.parametrize(
     "options",
-    [
-        OrderedLogitOptions(),
-        OrderedLogitOptions(cov_type="cluster", cluster="entity"),
-    ],
+    [{}, {"cov_type": "cluster", "cluster": "entity"}],
     ids=["classical", "cluster"],
 )
-def test_restored_ordered_logit_result_keeps_every_method(
-    options: OrderedLogitOptions,
+@pytest.mark.parametrize(
+    ("model", "options_cls"),
+    [
+        (OrderedLogit, OrderedLogitOptions),
+        (OrderedProbit, OrderedProbitOptions),
+    ],
+    ids=["OrderedLogit", "OrderedProbit"],
+)
+def test_restored_ordered_result_keeps_every_method(
+    model: type, options_cls: type, options: dict[str, str]
 ) -> None:
     """カテゴリ・閾値、カテゴリ別の確率（`predict`・`augment`）、的中表が往復後も同じ値を返す。
 
     `y`のコードを0始まりにずらしても、`categories`と閾値の名前が往復で保たれる。
     """
     frame = _frame().with_columns(yo=pl.col("yo") - 1)
-    result = OrderedLogit(frame, y="yo", x=["x1", "x2"], options=options).fit()
+    result = model(
+        frame, y="yo", x=["x1", "x2"], options=options_cls(**options)
+    ).fit()
     for clone in (pickle.loads(pickle.dumps(result)), copy.deepcopy(result)):
         assert clone.categories == result.categories == [0, 1, 2, 3]
         assert clone.cutpoints == result.cutpoints
@@ -882,7 +905,9 @@ FITTED_NAMES = [
     "ProbitResult",
     "TobitResult",
     "OrderedLogitResult",
+    "OrderedProbitResult",
 ]
+ORDERED_FITTED_NAMES = frozenset({"OrderedLogitResult", "OrderedProbitResult"})
 
 
 def _fitted_layout(name: str) -> dict[str, int]:
@@ -891,9 +916,9 @@ def _fitted_layout(name: str) -> dict[str, int]:
     `y`・`x`は状態に入れず、`source_data`の列から作り直す。Logit/Probitは
     (xの列名, yの列名, 切片の有無, params, cov)、
     Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)、
-    OrderedLogitは(xの列名, yの列名, カテゴリのコード, params, cov)。
+    順序モデルは(xの列名, yの列名, カテゴリのコード, params, cov)。
     """
-    if name == "OrderedLogitResult":
+    if name in ORDERED_FITTED_NAMES:
         return {
             "x_names": 0,
             "dep": 1,
@@ -1001,7 +1026,7 @@ ORDERED_TAMPERED_PARTS = {
 
 
 def _tampered_cases(name: str) -> dict:
-    if name == "OrderedLogitResult":
+    if name in ORDERED_FITTED_NAMES:
         common = {
             case: tamper
             for case, tamper in TAMPERED_PARTS.items()

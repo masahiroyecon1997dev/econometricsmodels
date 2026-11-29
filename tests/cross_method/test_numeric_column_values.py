@@ -24,6 +24,7 @@ from econometricsmodels import (
     FEIVOptions,
     Logit,
     OrderedLogit,
+    OrderedProbit,
     Probit,
     Tobit,
 )
@@ -108,6 +109,10 @@ FIT_CASES = {
     ),
     "OrderedLogit": (
         lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
+        [("yo", "y"), ("x1", "x"), ("x2", "x")],
+    ),
+    "OrderedProbit": (
+        lambda d: OrderedProbit(d, "yo", ["x1", "x2"]).fit(),
         [("yo", "y"), ("x1", "x"), ("x2", "x")],
     ),
     # IVは役割ごとに別の抽出箇所を通る（被説明変数・内生・外生・操作変数）。
@@ -200,6 +205,7 @@ FITTED = {
     "Probit": lambda d: Probit(d, "y01", ["x1", "x2"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
+    "OrderedProbit": lambda d: OrderedProbit(d, "yo", ["x1", "x2"]).fit(),
 }
 
 NEW_DATA_CASES = [

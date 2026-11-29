@@ -216,7 +216,7 @@ def censored_dataset(dataset: pl.DataFrame) -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def ordered_dataset(dataset: pl.DataFrame) -> pl.DataFrame:
     """共有`dataset`フィクスチャの`y`を四分位で区切り、1〜4の整数コードにした
-    順序モデル（OrderedLogit）用データセット。
+    順序モデル（OrderedLogit・OrderedProbit）用データセット。
     """
     cuts = dataset["y"].quantile(0.25), dataset["y"].quantile(0.5)
     upper = dataset["y"].quantile(0.75)

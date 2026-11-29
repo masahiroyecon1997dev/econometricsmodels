@@ -25,6 +25,8 @@ from econometricsmodels import (
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -226,17 +228,25 @@ def test_probit_and_tobit_at_and_augment_target_keep_the_case_given(
         tobit.marginal_effects(at="Average")
 
 
-def test_ordered_logit_cov_type_and_solver_keep_the_case_given(
-    frame: pl.DataFrame,
+@pytest.mark.parametrize(
+    ("model", "options_cls"),
+    [
+        (OrderedLogit, OrderedLogitOptions),
+        (OrderedProbit, OrderedProbitOptions),
+    ],
+    ids=["OrderedLogit", "OrderedProbit"],
+)
+def test_ordered_cov_type_and_solver_keep_the_case_given(
+    frame: pl.DataFrame, model: type, options_cls: type
 ) -> None:
-    def fit(options: OrderedLogitOptions) -> None:
-        OrderedLogit(frame, "yo", ["x1"], options=options).fit()
+    def fit(options) -> None:
+        model(frame, "yo", ["x1"], options=options).fit()
 
     with raises_error(
         ErrorCode.OPTION_UNKNOWN_VALUE, option="cov_type", value="HC3"
     ):
-        fit(OrderedLogitOptions(cov_type="HC3"))
+        fit(options_cls(cov_type="HC3"))
     with raises_error(
         ErrorCode.OPTION_UNKNOWN_VALUE, option="solver", value="Adam"
     ):
-        fit(OrderedLogitOptions(solver="Adam"))
+        fit(options_cls(solver="Adam"))

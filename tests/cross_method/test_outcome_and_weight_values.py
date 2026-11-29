@@ -24,6 +24,7 @@ from econometricsmodels import (
     ErrorCode,
     Logit,
     OrderedLogit,
+    OrderedProbit,
     Probit,
     Tobit,
     TobitOptions,
@@ -179,6 +180,7 @@ CONSTANT_OUTCOME_FITS = {
         lambda d: Tobit(d, "yc", _X, options=TobitOptions(lower=0.0)).fit(),
     ),
     "OrderedLogit": ("yo", lambda d: OrderedLogit(d, "yo", _X).fit()),
+    "OrderedProbit": ("yo", lambda d: OrderedProbit(d, "yo", _X).fit()),
     "IV": ("yc", lambda d: IV(d, "yc", ["x2"], ["x1"], ["z", "z2"]).fit()),
     "FE": ("yc", lambda d: FE(d, "yc", _X, ["entity"]).fit()),
     "FEIV": (

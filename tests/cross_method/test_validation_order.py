@@ -16,7 +16,7 @@
 6. オプションの列（`cluster`・`hac_time`・`dk_time`・GMMの重み行列の列）
 7. エンジンの検査。設定値 → データの大きさに依る検査の順:
    `confidence_level` → `max_iter` → `tol` → `gmm_max_iter` → `gmm_tol` →
-   `y`の値・打ち切り境界（Logit/Probit/Tobit）。OrderedLogitは`y`の値を
+   `y`の値・打ち切り境界（Logit/Probit/Tobit）。順序モデルは`y`の値を
    整数 → カテゴリ数 → 欠番の順に調べ、閾値の名前との衝突 → 定数の`y` → 定数の列が続く。
    観測数の不足は、故障が入力の行を
    変えられないので、`test_confidence_level_is_reported_before_the_observation_count`が
@@ -56,6 +56,8 @@ from econometricsmodels import (
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -248,6 +250,12 @@ METHODS = [
     Method(
         "ordered_logit",
         _simple(OrderedLogit, OrderedLogitOptions),
+        {"y": "yo", "x": _X},
+        _ORDERED_FAULTS,
+    ),
+    Method(
+        "ordered_probit",
+        _simple(OrderedProbit, OrderedProbitOptions),
         {"y": "yo", "x": _X},
         _ORDERED_FAULTS,
     ),
@@ -1102,6 +1110,7 @@ _TOO_FEW_ROWS_CODE = {
     "probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "tobit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "ordered_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "ordered_probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv_gmm": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "fe": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,

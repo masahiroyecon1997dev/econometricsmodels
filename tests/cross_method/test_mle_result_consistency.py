@@ -1,4 +1,4 @@
-"""Logit/Probit/Tobit/OrderedLogitの`*Results`が共通の属性を全て公開していることのテスト。
+"""Logit/Probit/Tobit/OrderedLogit/OrderedProbitの`*Results`が共通の属性を全て公開していることのテスト。
 
 各手法の結果オブジェクトは、共通の属性をそれぞれ独立に宣言・構築している
 （共通化しない設計判断、`docs/spec/nonlinear-common.md`10章参照）。共通属性を
@@ -7,7 +7,7 @@
 （`_raw`）の両方を対象に、次を確認する。
 
 - 公開属性の集合が「共通＋その手法固有」に一致する（公開し忘れ・想定外の追加の検出）。
-  Logit/Probitは互いに一致し、Tobit・OrderedLogitは共通部分を含む。
+  Logit/Probit、OrderedLogit/OrderedProbitはそれぞれ互いに一致し、Tobit・順序モデルは共通部分を含む。
 - メソッドとプロパティの区別が表の通りである（`@property`の付け忘れの検出）。
 - ラッパーのプロパティが対応する`_raw`の属性を返す（読み先の取り違えの検出）。
 - 係数ごとの配列・辞書の長さが係数の数に揃う。
@@ -27,6 +27,8 @@ from econometricsmodels import (
     LogitOptions,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     Tobit,
@@ -58,7 +60,7 @@ COMMON_VALUES = {
     "solver",
 }
 COMMON_METHODS = {"predict", "augment"}
-# 限界効果。OrderedLogitの`marginal_effects()`は未実装（実装したら`COMMON_METHODS`へ戻す）。
+# 限界効果。順序モデルの`marginal_effects()`は未実装（実装したら`COMMON_METHODS`へ戻す）。
 MARGINAL_EFFECTS_METHODS = {"marginal_effects"}
 # ラッパーだけが持つ（`_raw`の`conf_lower`/`conf_upper`から組み立てる）もの
 WRAPPER_ONLY_VALUES = {"conf_int"}
@@ -100,12 +102,14 @@ SPECIFIC_VALUES = {
     "Probit": BINARY_CHOICE_VALUES,
     "Tobit": TOBIT_VALUES,
     "OrderedLogit": ORDERED_VALUES,
+    "OrderedProbit": ORDERED_VALUES,
 }
 SPECIFIC_METHODS = {
     "Logit": BINARY_CHOICE_METHODS,
     "Probit": BINARY_CHOICE_METHODS,
     "Tobit": TOBIT_METHODS,
     "OrderedLogit": ORDERED_METHODS,
+    "OrderedProbit": ORDERED_METHODS,
 }
 NAMES = tuple(SPECIFIC_VALUES)
 
@@ -128,6 +132,7 @@ def datasets(
         "Probit": binary_dataset,
         "Tobit": censored_dataset,
         "OrderedLogit": ordered_dataset,
+        "OrderedProbit": ordered_dataset,
     }
 
 
@@ -145,6 +150,9 @@ def results(datasets: dict[str, Any]) -> dict[str, Any]:
         ).fit(),
         "OrderedLogit": OrderedLogit(
             datasets["OrderedLogit"], "y", X, options=OrderedLogitOptions()
+        ).fit(),
+        "OrderedProbit": OrderedProbit(
+            datasets["OrderedProbit"], "y", X, options=OrderedProbitOptions()
         ).fit(),
     }
 
@@ -184,19 +192,23 @@ def test_exposes_exactly_the_expected_attributes(
 
 
 @pytest.mark.parametrize("layer", LAYERS)
-def test_logit_and_probit_expose_the_same_attributes(
-    results: dict[str, Any], layer: str
+@pytest.mark.parametrize(
+    ("logit_name", "probit_name"),
+    [("Logit", "Probit"), ("OrderedLogit", "OrderedProbit")],
+)
+def test_logit_and_probit_variants_expose_the_same_attributes(
+    results: dict[str, Any], logit_name: str, probit_name: str, layer: str
 ) -> None:
-    logit = _public(_layer(results, "Logit", layer))
-    probit = _public(_layer(results, "Probit", layer))
+    logit = _public(_layer(results, logit_name, layer))
+    probit = _public(_layer(results, probit_name, layer))
     assert logit == probit, {
-        "only_in_Logit": sorted(logit - probit),
-        "only_in_Probit": sorted(probit - logit),
+        f"only_in_{logit_name}": sorted(logit - probit),
+        f"only_in_{probit_name}": sorted(probit - logit),
     }
 
 
 @pytest.mark.parametrize("layer", LAYERS)
-@pytest.mark.parametrize("name", ["Tobit", "OrderedLogit"])
+@pytest.mark.parametrize("name", ["Tobit", "OrderedLogit", "OrderedProbit"])
 def test_other_models_expose_every_common_attribute(
     results: dict[str, Any], name: str, layer: str
 ) -> None:
@@ -263,8 +275,12 @@ def test_per_parameter_attributes_have_one_entry_per_parameter(
     raw = result._raw
     n_params = len(raw.param_names)
     # Tobitは`sigma`が末尾に加わるため、`x`の数＋切片より1つ多い。
-    # OrderedLogitは切片の代わりに4カテゴリの閾値3つが`x`の後に並ぶ
-    expected = {"Tobit": len(X) + 2, "OrderedLogit": len(X) + 3}
+    # 順序モデルは切片の代わりに4カテゴリの閾値3つが`x`の後に並ぶ
+    expected = {
+        "Tobit": len(X) + 2,
+        "OrderedLogit": len(X) + 3,
+        "OrderedProbit": len(X) + 3,
+    }
     assert n_params == expected.get(name, len(X) + 1)
     for attr in ("params", "std_errors", "test_stats", "p_values"):
         assert len(getattr(result, attr)) == n_params, attr

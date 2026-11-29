@@ -22,6 +22,7 @@ from econometricsmodels import (
     Logit,
     OLSOptions,
     OrderedLogit,
+    OrderedProbit,
     Probit,
     REOptions,
     Tobit,
@@ -415,43 +416,47 @@ class TestPanelDesign:
             ).fit()
 
 
-class TestOrderedLogitDesign:
-    """OrderedLogitは閾値が切片の役割をするので、共線な列の報告に暗黙の切片（`const`）を
+@pytest.mark.parametrize(
+    "model", [OrderedLogit, OrderedProbit], ids=lambda m: m.__name__
+)
+class TestOrderedDesign:
+    """順序モデルは閾値が切片の役割をするので、共線な列の報告に暗黙の切片（`const`）を
     含めない。定数の列は特異行列ではなく`REGRESSOR_CONSTANT_WITH_CUTPOINTS`で先に弾く。"""
 
-    def _fit(self, df, x):
-        return OrderedLogit(df, y="y_ord", x=x).fit()
+    @pytest.fixture
+    def fit(self, df, model):
+        return lambda x: model(df, y="y_ord", x=x).fit()
 
-    def test_duplicate_column_reports_the_pair(self, df):
+    def test_duplicate_column_reports_the_pair(self, fit):
         with raises_error(
             ErrorCode.DESIGN_MATRIX_SINGULAR, columns=["x1", "x1_copy"]
         ):
-            self._fit(df, ["x1", "x1_copy"])
+            fit(["x1", "x1_copy"])
 
-    def test_constant_column_is_rejected_before_the_rank_check(self, df):
+    def test_constant_column_is_rejected_before_the_rank_check(self, fit):
         with raises_error(
             ErrorCode.REGRESSOR_CONSTANT_WITH_CUTPOINTS,
             argument="x",
             data_argument="data",
             columns=["const_col", "zeros"],
         ):
-            self._fit(df, ["x1", "const_col", "zeros"])
+            fit(["x1", "const_col", "zeros"])
 
-    def test_dummy_variable_trap_reports_the_dummies_only(self, df):
+    def test_dummy_variable_trap_reports_the_dummies_only(self, fit):
         with raises_error(
             ErrorCode.DESIGN_MATRIX_SINGULAR, columns=["d1", "d2"]
         ):
-            self._fit(df, ["d1", "d2"])
+            fit(["d1", "d2"])
 
-    def test_column_shifted_by_a_constant_reports_the_pair(self, df):
+    def test_column_shifted_by_a_constant_reports_the_pair(self, fit):
         """平行移動した列は暗黙の切片を介して共線（報告には切片を含めない）。"""
         with raises_error(
             ErrorCode.DESIGN_MATRIX_SINGULAR, columns=["x1", "x1_shift"]
         ):
-            self._fit(df, ["x1", "x1_shift"])
+            fit(["x1", "x1_shift"])
 
-    def test_a_combination_reports_only_the_columns_it_involves(self, df):
+    def test_a_combination_reports_only_the_columns_it_involves(self, fit):
         with raises_error(
             ErrorCode.DESIGN_MATRIX_SINGULAR, columns=["x1", "x2", "combo"]
         ):
-            self._fit(df, ["x3", "x1", "x2", "combo"])
+            fit(["x3", "x1", "x2", "combo"])

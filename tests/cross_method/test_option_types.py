@@ -32,6 +32,8 @@ from econometricsmodels import (
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -71,6 +73,9 @@ FIELDS = [
     (OrderedLogitOptions, "confidence_level", "float"),
     (OrderedLogitOptions, "max_iter", "int"),
     (OrderedLogitOptions, "tol", "float"),
+    (OrderedProbitOptions, "confidence_level", "float"),
+    (OrderedProbitOptions, "max_iter", "int"),
+    (OrderedProbitOptions, "tol", "float"),
     (IVOptions, "confidence_level", "float"),
     (IVOptions, "hac_lags", "int"),
     (IVOptions, "gmm_max_iter", "int"),
@@ -305,6 +310,8 @@ def _fit(options, df):
         return Tobit(df, y="yc", x=["x1"], options=options).fit()
     if cls is OrderedLogitOptions:
         return OrderedLogit(df, y="yo", x=["x1"], options=options).fit()
+    if cls is OrderedProbitOptions:
+        return OrderedProbit(df, y="yo", x=["x1"], options=options).fit()
     if cls is IVOptions:
         return IV(
             df,
@@ -338,6 +345,7 @@ ALL_OPTION_CLASSES = [
     ProbitOptions,
     TobitOptions,
     OrderedLogitOptions,
+    OrderedProbitOptions,
     IVOptions,
     FEOptions,
     FEIVOptions,
@@ -399,8 +407,14 @@ def test_huge_dk_bandwidth_is_validation_error(df, cls, huge, how):
 @pytest.mark.parametrize("how", SETTERS)
 @pytest.mark.parametrize(
     "cls",
-    [LogitOptions, ProbitOptions, TobitOptions, OrderedLogitOptions],
-    ids=["Logit", "Probit", "Tobit", "OrderedLogit"],
+    [
+        LogitOptions,
+        ProbitOptions,
+        TobitOptions,
+        OrderedLogitOptions,
+        OrderedProbitOptions,
+    ],
+    ids=["Logit", "Probit", "Tobit", "OrderedLogit", "OrderedProbit"],
 )
 class TestMleOptionValues:
     def test_negative_huge_max_iter_is_validation_error(self, df, cls, how):
@@ -674,6 +688,9 @@ STRING_FIELDS = [
     (OrderedLogitOptions, "cov_type", "text", False),
     (OrderedLogitOptions, "cluster", "column", True),
     (OrderedLogitOptions, "solver", "text", False),
+    (OrderedProbitOptions, "cov_type", "text", False),
+    (OrderedProbitOptions, "cluster", "column", True),
+    (OrderedProbitOptions, "solver", "text", False),
     (IVOptions, "estimator", "text", False),
     (IVOptions, "cov_type", "text", False),
     (IVOptions, "cluster", "column", True),

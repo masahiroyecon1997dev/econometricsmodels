@@ -36,6 +36,8 @@ from econometricsmodels import (
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     REOptions,
     Tobit,
     TobitOptions,
@@ -132,6 +134,7 @@ _ESTIMATORS = (
     "Probit",
     "Tobit",
     "OrderedLogit",
+    "OrderedProbit",
     "FE",
     "FEIV",
     "FEIV",
@@ -150,6 +153,7 @@ _RESULT_METHODS = {
     "ProbitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "TobitResults": ("predict", "augment", "marginal_effects"),
     "OrderedLogitResults": ("predict", "augment", "pred_table"),
+    "OrderedProbitResults": ("predict", "augment", "pred_table"),
     "IVResults": (
         "cragg_donald",
         "kleibergen_paap",
@@ -205,6 +209,11 @@ def ordered_logit_result(frame: pl.DataFrame):
 
 
 @pytest.fixture(scope="module")
+def ordered_probit_result(frame: pl.DataFrame):
+    return OrderedProbit(frame, "yo", ["x1", "x2"]).fit()
+
+
+@pytest.fixture(scope="module")
 def iv_result(frame: pl.DataFrame):
     return IV(
         frame, y="y", x_exog=["x2"], x_endog=["x1"], instruments=["z", "z2"]
@@ -245,6 +254,7 @@ def test_options_reject_positional_arguments() -> None:
         lambda: LogitOptions("hc1", True),
         lambda: TobitOptions("hc1"),
         lambda: OrderedLogitOptions("hc1"),
+        lambda: OrderedProbitOptions("hc1"),
         lambda: REOptions("cluster"),
     ):
         with pytest.raises(TypeError, match="positional"):
@@ -286,6 +296,7 @@ def test_result_methods_reject_positional_arguments(
     logit_result,
     tobit_result,
     ordered_logit_result,
+    ordered_probit_result,
     iv_result,
     fe_iv_result,
     fe_iv_gmm_result,
@@ -303,6 +314,8 @@ def test_result_methods_reject_positional_arguments(
         lambda: tobit_result.marginal_effects("mean"),
         lambda: ordered_logit_result.predict(new_data),
         lambda: ordered_logit_result.augment(new_data),
+        lambda: ordered_probit_result.predict(new_data),
+        lambda: ordered_probit_result.augment(new_data),
         lambda: iv_result.effective_f(0.05),
         lambda: iv_result.c_stat(["x1"]),
         lambda: fe_iv_result.effective_f(0.05),

@@ -76,6 +76,8 @@ def test_public_estimator_classes_are_found():
         "Logit",
         "Probit",
         "Tobit",
+        "OrderedLogit",
+        "OrderedProbit",
         "IV",
         "FE",
         "RE",

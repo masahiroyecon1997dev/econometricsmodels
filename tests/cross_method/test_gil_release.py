@@ -38,6 +38,7 @@ from econometricsmodels import (
     FEIVOptions,
     Logit,
     OrderedLogit,
+    OrderedProbit,
     Probit,
     Tobit,
 )
@@ -65,6 +66,7 @@ FITS: dict[str, Callable[[pl.DataFrame], object]] = {
     "Probit": lambda d: Probit(d, y="y_bin", x=X_NAMES).fit(),
     "Tobit": lambda d: Tobit(d, y="y_cens", x=X_NAMES).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, y="y_ord", x=X_NAMES).fit(),
+    "OrderedProbit": lambda d: OrderedProbit(d, y="y_ord", x=X_NAMES).fit(),
     "IV": lambda d: IV(
         d, y="y", x_exog=X_NAMES, x_endog=["endog"], instruments=["z1", "z2"]
     ).fit(),
@@ -89,6 +91,7 @@ ROWS = {
     "Probit": 20_000,
     "Tobit": 20_000,
     "OrderedLogit": 20_000,
+    "OrderedProbit": 20_000,
     "IV": 50_000,
     "FE": 200_000,
     "FEIV": 50_000,

@@ -572,6 +572,31 @@ SEが約`2e-6`（statsmodelsの数値Hessian）で一致することを確認し
   Pythonラッパー（12.2.3と同じ形。横断テストの一覧への追加を含む）、`freeze.py`へのprobitの追加、`/test-new`。
   `MleFitOptions`の`tol`の`newton`との差の目安は手順4で実測する。
 
+### 12.2.6 OrderedProbit バインディング・Pythonラッパー（手順5の第二段階）の実装結果と、第三段階への引き継ぎ
+
+**実装済み（2026-11-29）**: `engine_pybind/src/nonlinear/ordered_probit.rs`（`OrderedProbitOptions`・`OrderedProbitResult`・
+`fit_ordered_probit`）、`python_package/econometricsmodels/nonlinear/ordered_probit.py`（`OrderedProbit`・`OrderedProbitResults`）。
+
+- **共通化の形（確定、2026-11-29）**: Logit/Probitの前例どおり、バインディングもPythonラッパーも`ordered_logit`の完全な複製
+  （名前・docのリンクの記述以外は同じ）。共有部品（`extract_mle_columns`・`predict_out_of_sample`・`append_predicted_columns`・
+  `_results_utils`）は既存のものを使うだけで、新しい共有は足していない。`common/`の整理の検討は、手順2〜4の後のIssueでまとめて行う。
+- **新しい`code`は無い**（engineは同じ検証関数とエラーを使う。OrderedLogitで足した5つは`MIGRATED_CODES`済み）。
+- **横断テスト**: 26be325bでOrderedLogitを足した全ファイルに加え、手順4で足した`test_unit_invariance`・`test_test_dfs`・
+  `test_collinear_columns`にも足した。OrderedLogit専用だったテスト（`test_mle_options_consistency`の順序モデルの節、
+  `test_pickle`の往復・`ORDERED_TAMPERED_PARTS`、`test_perfect_fit`の定数の`y`、`test_stat_dist`・`test_option_value_echo`等）は
+  両手法でパラメータ化した。`test_mle_result_consistency`はOrderedLogitとOrderedProbitの公開属性の一致も見る。
+- statsmodels（`distr="probit"`・`newton`）とは小さな例（n=10、K=3）で点推定が`2e-10`、対数尤度が`1e-15`で一致することだけ確認した。
+
+**第三段階（`/test-new`）で行うこと**:
+
+- **`OrderedProbitOptions.tol`のdocの`newton`との差の目安は、OrderedLogitの実測値`5e-7`を仮に置いてある**（ユーザー確認済み）。
+  ベンチマークのシナリオで`bfgs`/`lbfgs`と`newton`の差を実測して直し、`test_mle_options_consistency.py`の
+  `ORDERED_TOL_DOC_WORDS`と`ordered_probit.rs`のTODOコメントを合わせて直す。
+- `freeze.py`へのprobitの追加（12.2.4）、`tests/nonlinear/test_ordered_probit_{api,validation,reference,crosscheck}.py`。
+- `api-conventions.md`の行はリンクなし（`usage/`ページを作るときにリンクを付ける）。
+- `OrderedProbitResults.pred_table()`のdocstringの「statsmodelsと件数が一致する」は、probitでもreferenceテストで整数の完全一致を照合して裏付ける。
+- Rのクロスチェックを`polr(method="probit")`で足すとき、`tests/cross_method/test_reference_versions.py`のMASSの説明（OrderedLogitだけを挙げている）も直す。
+
 ### 12.3 プロトタイプについて
 
 C1・C4・C5・F1・F4の実験は、セッションのscratchpad（`/tmp/claude-1000/.../scratchpad/`）のPythonプロトタイプで行い、永続化していない。結果と数値は本ノートの各章に記録してあるので、実装では本ノートを根拠にする（プロトタイプが消えていても困らない）。

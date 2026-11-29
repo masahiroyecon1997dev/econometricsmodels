@@ -11793,11 +11793,11 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv_gmm",
-    "generated_at": "2026-11-14T21:48:56.637378+00:00",
+    "generated_at": "2026-11-29T00:05:50.655407+00:00",
     "reference": "linearmodels IVGMM (within-transformed data) / numpy (HC2, HC3, DK)",
     "linearmodels_version": "7.1",
     "numpy_version": "2.5.4",
-    "scipy_version": "1.18.0",
+    "scipy_version": "1.18.1",
     "pandas_version": "3.0.3",
     "note": "固定効果を除いた列（群の平均、2-way以上はダミー変数行列への最小二乗射影）に定数項なしのIVGMMを当てる。係数・Hansen J・反復回数はIVGMMのまま。overid_statisticはclassical重みとone_stepで(n-n_absorbed)/nを掛けた本実装の尺度（one_stepはIV2SLSのSarganから）。標準誤差はIVGMMの漸近共分散（debiased=False）にclassical・hc1でn/df_resid、clusterでG/(G-1)*(n-1)/(n-K)（Kはfixestのnonnested）を掛けた値。hc2・hc3・dkはnumpyの手計算。z分布・chi2。r_squared_*は構造残差ベース（3-wayは置かない）。"
   }

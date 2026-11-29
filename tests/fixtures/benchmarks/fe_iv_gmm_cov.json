@@ -3881,10 +3881,10 @@
     "method": "fe_iv_gmm",
     "purpose": "within変換後のデータへのlinearmodels IVGMM（hc2・hc3・dkはnumpy）による、FE-GMMの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_gmm.jsonと同じケース。",
     "source_fixture": "fe_iv_gmm.json",
-    "generated_at": "2026-11-14T21:49:05.101367+00:00",
+    "generated_at": "2026-11-29T00:05:59.200979+00:00",
     "linearmodels_version": "7.1",
     "numpy_version": "2.5.4",
-    "scipy_version": "1.18.0",
+    "scipy_version": "1.18.1",
     "pandas_version": "3.0.3"
   }
 }

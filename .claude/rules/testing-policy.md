@@ -116,6 +116,7 @@ Issue番号・内部管理ドキュメント（`docs/planning/specs/`配下の�
   - リファレンス実装のバージョン（例: `statsmodels_version`）
   - 使用したリファレンス実装の種類（`primary_reference`等）
   - （該当する場合）計算方法に関する注記
+- **版の記載は`tests/cross_method/test_reference_versions.py`が照合する**: 公開ページ`docs/guide/verification.md`の版の一覧を正本として、公開ページの本文の版（`fixest 0.14.2`等）・ピン（`.devcontainer/Dockerfile`の`install_version()`、`pyproject.toml`の`==`）・全フィクスチャの`_meta`の`<名前>_version`が一致すること。リファレンス実装の版を上げたら、一覧と本文の版を直し、その版を`_meta`に記録している全フィクスチャを作り直す（一部だけ作り直すとこのテストが落ちる）。ピン留めしないパッケージを`_meta`に記録するときは、同ファイルの`UNPINNED_META_PACKAGES`に理由つきで足す。
 - フィクスチャは一度固定したら手動更新が前提（自動追従しない）。リファレンス実装側の既知のバグ修正等で意図的に更新する場合は、その理由をコミットメッセージに残す。
 - **フィクスチャ生成に使うリファレンス実装（statsmodels等）は、`pyproject.toml`のdev dependenciesにバージョン固定して記載する**（例: `statsmodels==0.14.6`のように`==`で固定。範囲指定にしない）。理由: 生成スクリプトを再実行した際に、フィクスチャ生成時と異なるバージョンで異なる数値が出て混乱するのを防ぐため。
 

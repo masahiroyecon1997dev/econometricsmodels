@@ -422,8 +422,8 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   `params_table`の値の列`param`に当たる限界効果の列で、`effect`以外のキーは`params_table`と同名）。「見る/見ない」を切り替える
   フラグは設けない（可変なのは`at`のみ）。
 - `predict()`: 予測確率（Logit/Probit）。観測順の`list[float]`。順序モデルはカテゴリごとの確率の`dict`（11.7節）。
-- `pred_table()`: 分類の的中表（閾値依存のため、コアのReturnには含めない。Logit/Probit
-  のみ）。
+- `pred_table()`: 分類の的中表（コアのReturnには含めない）。Logit/Probitは分類の閾値を引数に取る
+  2×2、順序モデルは確率が最大のカテゴリに分類する`K×K`（11.7節）。Tobitには無い。
 
 **限界効果の共通骨格**: `at="overall"`（AME）・`"mean"`・`"median"`はいずれも
 `g_j(θ)=w(θ)*θⱼ`という同じ形に帰着する（`w`はAMEなら全観測平均、mean/medianなら代表点

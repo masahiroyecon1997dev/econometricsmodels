@@ -21,6 +21,7 @@ Logit/Probit と同じ形の検査（列の指定・欠損・dtype・オプシ�
 from __future__ import annotations
 
 import math
+import sys
 import warnings
 from dataclasses import dataclass
 from itertools import pairwise
@@ -950,6 +951,27 @@ def check_predict_new_data_returns_probabilities_for_new_rows(
     probs = res.predict(new_data=new_data)
     assert list(probs) == CODES
     assert all(len(column) == 2 for column in probs.values())
+
+
+def check_predict_new_data_at_an_extreme_linear_predictor(
+    model, dataset
+) -> None:
+    """線形予測子が極端に大きい、または`±inf`に溢れる行は、端のカテゴリの
+    確率が1で他は0になる（`NaN`にならない）。
+    """
+    # x1を縮めて係数を1より大きくし、`x1 * β`が`inf`に溢れるようにする。
+    res = model.fit_dataset(dataset.with_columns(pl.col("x1") / 100))
+    assert res.params["x1"] > 1.0
+    big, largest = 1e200, sys.float_info.max
+    new_data = pl.DataFrame(
+        {"x1": [big, -big, largest, -largest], "x2": [0.0] * 4}
+    )
+    assert res.predict(new_data=new_data) == {
+        "1": [0.0, 1.0, 0.0, 1.0],
+        "2": [0.0] * 4,
+        "3": [0.0] * 4,
+        "4": [1.0, 0.0, 1.0, 0.0],
+    }
 
 
 def check_augment_none_returns_training_data_with_probability_columns(

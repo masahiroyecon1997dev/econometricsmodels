@@ -40,6 +40,11 @@ fn ln_one_minus_exp(x: f64) -> f64 {
 
 /// 区間`(b, a]`の確率`P = F(a) - F(b)`の対数（モジュールdocの反転＋対数空間の式）。
 /// `a > b`を前提にする（`a = b`なら`-∞`）。`a = +∞`・`b = -∞`の端も同じ式で扱う。
+///
+/// 反転後の上端の`ln F(u)`が`-∞`なら、`0 ≤ F(v) ≤ F(u) = 0`なので`-∞`を返す（式のままだと
+/// `-∞ - (-∞) = NaN`）。`ln F(u)`が`-∞`になるのは、`η`が`±∞`に溢れて`u = -∞`のときと、正規で`u`が
+/// 有限でも`u ≲ -2e154`のとき。主に`predict`の新しいデータで通る（理屈の上では
+/// [`ordered_log_likelihood`]の試行点も通り、その点の対数尤度は`-∞`になる）。
 pub(super) fn ln_interval_prob<L: OrderedLink>(upper: f64, lower: f64) -> f64 {
     let (u, v) = if upper + lower > 0.0 {
         (-lower, -upper)
@@ -47,6 +52,9 @@ pub(super) fn ln_interval_prob<L: OrderedLink>(upper: f64, lower: f64) -> f64 {
         (upper, lower)
     };
     let ln_fu = L::ln_cdf(u);
+    if ln_fu == f64::NEG_INFINITY {
+        return f64::NEG_INFINITY;
+    }
     ln_fu + ln_one_minus_exp(L::ln_cdf(v) - ln_fu)
 }
 
@@ -365,6 +373,30 @@ mod tests {
             (f64::INFINITY, 120.0),
             (-120.0, f64::NEG_INFINITY),
         ]);
+    }
+
+    /// 線形予測子が極端に大きい（正規の`ln Φ`が`-∞`に溢れる`|η| ≳ 2e154`）か`±∞`のとき、
+    /// 端のカテゴリの確率が1、他は0になる（`NaN`にならない）。
+    fn check_probabilities_at_an_extreme_linear_predictor<L: OrderedLink>() {
+        let cutpoints = [-1.0, 0.2, 1.7];
+        for magnitude in [1e200, f64::MAX, f64::INFINITY] {
+            assert_eq!(
+                category_probabilities::<L>(magnitude, &cutpoints),
+                [0.0, 0.0, 0.0, 1.0],
+                "eta = {magnitude:e}"
+            );
+            assert_eq!(
+                category_probabilities::<L>(-magnitude, &cutpoints),
+                [1.0, 0.0, 0.0, 0.0],
+                "eta = -{magnitude:e}"
+            );
+        }
+    }
+
+    #[test]
+    fn category_probabilities_are_degenerate_at_an_extreme_linear_predictor() {
+        check_probabilities_at_an_extreme_linear_predictor::<LogisticLink>();
+        check_probabilities_at_an_extreme_linear_predictor::<NormalLink>();
     }
 
     #[test]

@@ -158,6 +158,12 @@ def test_predict_new_data_returns_probabilities_for_new_rows(
     )
 
 
+def test_predict_new_data_at_an_extreme_linear_predictor(ordered_dataset):
+    _ordered.check_predict_new_data_at_an_extreme_linear_predictor(
+        MODEL, ordered_dataset
+    )
+
+
 # ── augment() ─────────────────────────────────────────────────────────
 
 

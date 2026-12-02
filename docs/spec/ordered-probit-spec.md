@@ -47,8 +47,3 @@ usage・APIのページは単独で読めるように自己完結させる）。
 
 性能比較は`docs/performance/ordered_probit.md`。反復回数の上限のガードは、補償和と`BelowCostResolution`の
 退行を検知しない（同ノート参照）。
-
-## 4. 既知の限界
-
-- `predict(new_data=...)`で`|x'β|`が約`2e154`を超えると、`ln Φ`が両端とも`-∞`になり、確率が`NaN`になる
-  （現実のデータでは起きない大きさ）。

@@ -1,6 +1,6 @@
 # engine/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/順序モデル）
 
-このファイルは `engine/src/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景・数式・実測は `docs/spec/nonlinear-common.md`（最適化・収束・標準化・メモリ）/ `docs/spec/logit-spec.md`（分離検出）/ `docs/spec/probit-spec.md` / `docs/spec/tobit-spec.md` / `docs/spec/orthogonal-coordinates.md` が正本（このファイルはその要約ではなく差分の索引）。ソルバー・Tobitだけに関わる罠はサブディレクトリの`CLAUDE.md`に、分離検出の罠は`.claude/rules/engine-separation.md`に分けてある（下の「サブディレクトリのノート」）。
+このファイルは `engine/src/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景・数式・実測は `docs/spec/nonlinear-common.md`（最適化・収束・標準化・メモリ）/ `docs/spec/logit-spec.md`（分離検出）/ `docs/spec/probit-spec.md` / `docs/spec/tobit-spec.md` / `docs/spec/orthogonal-coordinates.md`（順序モデルは`docs/spec/nonlinear-common.md`11章と`ordered-logit-spec.md`・`ordered-probit-spec.md`）が正本（このファイルはその要約ではなく差分の索引）。ソルバー・Tobitだけに関わる罠はサブディレクトリの`CLAUDE.md`に、分離検出の罠は`.claude/rules/engine-separation.md`に分けてある（下の「サブディレクトリのノート」）。
 
 **エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。実測値・調査の経緯・不採用案の詳細はspecに置き、ここには書かない。
 

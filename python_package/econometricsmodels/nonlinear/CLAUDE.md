@@ -1,6 +1,6 @@
 # python_package/econometricsmodels/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit）
 
-このファイルは `python_package/econometricsmodels/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠と確定済みの判断のみ。詳細は`docs/spec/nonlinear-common.md`6章・10章・`docs/spec/logit-spec.md`・`docs/spec/probit-spec.md`・`docs/spec/tobit-spec.md`が正本。`probit.py`は`logit.py`と、`ordered_probit.py`は`ordered_logit.py`と同型（クラス・フィールド・メソッドの構成が同じ）で、`tobit.py`・`ordered_logit.py`は同じ骨格に下の差分を足したもの。
+このファイルは `python_package/econometricsmodels/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠と確定済みの判断のみ。詳細は`docs/spec/nonlinear-common.md`6章・10章・`docs/spec/logit-spec.md`・`docs/spec/probit-spec.md`・`docs/spec/tobit-spec.md`（順序モデルは`docs/spec/nonlinear-common.md`11章と`ordered-logit-spec.md`・`ordered-probit-spec.md`）が正本。`probit.py`は`logit.py`と、`ordered_probit.py`は`ordered_logit.py`と同型（クラス・フィールド・メソッドの構成が同じ）で、`tobit.py`・`ordered_logit.py`は同じ骨格に下の差分を足したもの。
 
 **エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。
 

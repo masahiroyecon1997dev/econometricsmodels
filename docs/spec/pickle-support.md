@@ -54,7 +54,7 @@ pickleは永続化形式ではない。パッケージの版をまたぐ互換�
 `__reduce__`は値のコピーと変換だけでpanicしうる処理を持たないため、`error-handling.md`の方針どおり
 `guard`で包まない（`_restore_pickled`は`#[pyfunction]`なので包む）。
 
-## estimatorを持つ結果（Logit・Probit・Tobit・FE・IV）
+## estimatorを持つ結果（Logit・Probit・Tobit・順序モデル・FE・IV）
 
 結果クラスが`engine`の推定量（`LogitEstimator`・`FeEstimator`・`OlsEstimator`等）を持つと、フィールドが非公開で
 `Clone`もserdeも無いため、そのままは運べない。メソッドが実際に読む状態は小さいので、推定量そのものではなく
@@ -78,6 +78,11 @@ pickleは永続化形式ではない。パッケージの版をまたぐ互換�
     `impl_pickle_state!`の`rebuilt_from(source_data) { fitted }`（`PickleFieldFromSource`）で表し、元のフィールドを
     先に復元する。状態の`source_data`を差し替えれば作り直す値も変わる（`source_data`の値を検査する手段は無い。
     信頼できる入力にだけ使う前提は変わらない）。
+- **順序モデル（OrderedLogit・OrderedProbit）**: Logit等と同じ形（`OrderedLogitFitted`・`OrderedProbitFitted`）で、
+  状態は`x`の列名・`y`の列名・カテゴリのコード・パラメータ（傾きの後に閾値）・分散共分散行列。カテゴリは`y`から
+  作り直せるが状態に持つ。`from_parts`が「`source_data`の`y`が保存時のカテゴリのコードで書かれているか」を
+  検査できるようにするためで、`y`から作り直すと同じ`y`同士の比較になり意味を持たない。ほかに、カテゴリの個数と
+  連続性、形、閾値が狭義単調増加であることを検査する。
 - **FE**: 固定効果（`FixedEffects`、エンティティ数に比例する辞書）を状態に持つ。`fit()`では計算せず、初回の
   `fixed_effects()`かpickle時に推定量から計算して保持する（使わない利用者の`fit()`の速度を変えないため）。復元した
   結果は推定量を持たず、計算済みの固定効果だけを持つ。

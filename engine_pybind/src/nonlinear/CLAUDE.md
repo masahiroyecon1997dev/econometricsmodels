@@ -1,6 +1,6 @@
 # engine_pybind/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit）
 
-このファイルは `engine_pybind/src/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景は`docs/spec/nonlinear-common.md`（10章がバインディング）・`docs/spec/logit-spec.md`・`docs/spec/probit-spec.md`・`docs/spec/tobit-spec.md`・`docs/spec/pickle-support.md`が正本（このファイルはその要約ではなく差分の索引）。バージョン固定とpolars・pyo3のAPI差異の罠は`engine_pybind/src/linear/CLAUDE.md`と共通。
+このファイルは `engine_pybind/src/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景は`docs/spec/nonlinear-common.md`（10章がバインディング）・`docs/spec/logit-spec.md`・`docs/spec/probit-spec.md`・`docs/spec/tobit-spec.md`・`docs/spec/pickle-support.md`（順序モデルは`docs/spec/nonlinear-common.md`11章と`ordered-logit-spec.md`・`ordered-probit-spec.md`）が正本（このファイルはその要約ではなく差分の索引）。バージョン固定とpolars・pyo3のAPI差異の罠は`engine_pybind/src/linear/CLAUDE.md`と共通。
 
 **エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。実測値・調査の経緯・不採用案の詳細はspecに置き、ここには書かない。
 

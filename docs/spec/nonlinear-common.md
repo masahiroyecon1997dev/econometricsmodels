@@ -1,11 +1,13 @@
 # 非線形モデル（MLEベース）共通仕様
 
-Logit/Probit/Tobit（最尤推定ベースの非線形モデル）が共有する基盤の確定済み仕様。
+Logit/Probit/Tobit/OrderedLogit/OrderedProbit（最尤推定ベースの非線形モデル）が共有する基盤の確定済み仕様。
 `engine/src/nonlinear/common.rs`・`engine_pybind/src/nonlinear/`として実装済み。手法固有の
 内容（尤度・スコア・Hessianの具体式、限界効果の`w`の式等）は
 [`logit-spec.md`](./logit-spec.md) / [`probit-spec.md`](./probit-spec.md) /
-[`tobit-spec.md`](./tobit-spec.md)を参照し、本ドキュメントには3手法が共有する設計判断のみを
-記載する。将来実装予定の多項ロジット・順序ロジット/プロビット等もこの基盤を前提とする。
+[`tobit-spec.md`](./tobit-spec.md) / [`ordered-logit-spec.md`](./ordered-logit-spec.md) /
+[`ordered-probit-spec.md`](./ordered-probit-spec.md)を参照し、本ドキュメントには手法が共有する設計判断のみを
+記載する。1〜10章はLogit/Probit/Tobitを前提に書いてあり、順序モデル（OrderedLogit・OrderedProbit）が
+共有する判断と1〜10章との違いは11章にまとめる。将来実装予定の多項ロジット等もこの基盤を前提とする。
 
 ## 1. 数値最適化基盤
 
@@ -318,12 +320,13 @@ Tobit固有のバリアント（打ち切り境界の検証等）も同じ`MleEr
 | `SingularDesignMatrix` | `DESIGN_MATRIX_SINGULAR`（`ComputationError`） | 最適化前の列ピボットQRランクチェックでのランク落ち（1.4節） |
 | `SingularHessian` | `MATRIX_NEAR_SINGULAR`（`matrix=HESSIAN`、`ComputationError`） | 収束点のHessianが特異で観測情報行列の逆行列が計算できない |
 | `SingularOpgMatrix` | `MATRIX_NEAR_SINGULAR`（`matrix=OPG`、`ComputationError`） | OPG行列（`Σsᵢsᵢ'`、`cov_type="opg"`）が特異。`SingularHessian`と原因が異なるため別バリアントに分離 |
-| `SeparationDetected` | `SEPARATION_DETECTED`（`ComputationError`） | 完全分離・準完全分離（有限のMLEが存在しない）を収束後に線形計画で厳密に検出（Logit/Probitのみ。`engine/src/nonlinear/separation.rs`・`separation/lp.rs`、`logit-spec.md`3.2節） |
+| `SeparationDetected` | `SEPARATION_DETECTED`（`ComputationError`） | 完全分離・準完全分離（有限のMLEが存在しない）を収束後に線形計画で厳密に検出（Logit/Probitと順序モデル。`engine/src/nonlinear/separation.rs`・`separation/lp.rs`、`logit-spec.md`3.2節・11.5節） |
 | `SeparationCheckFailed { detail }` | `SEPARATION_CHECK_FAILED`（`ComputationError`） | 分離が無いことを線形計画が数値的に完了せず確認できなかった（`raise_on_non_convergence=true`のとき） |
 | `EvaluationBudgetExceeded { budget }`・`LineSearchFailed { max_iters }` | `LINE_SEARCH_FAILED`（`ComputationError`） | line searchの評価回数バジェット超過（1.2節）・line searchの反復上限到達（`lbfgs`） |
 | `UncensoredIntervalTooNarrow { lower, upper, sigma }`（Tobit専用） | `UNCENSORED_INTERVAL_TOO_NARROW`（`ComputationError`） | `expected_uncensored`の非打ち切り区間が`σ̂`の1%未満（`tobit-spec.md`3.5節） |
 | `CensoringBoundsMissing`・`CensoringBoundsNotOrdered`・`CensoringBoundNotFinite`（Tobit専用） | `CENSORING_BOUNDS_MISSING`・`CENSORING_BOUNDS_NOT_ORDERED`・`CENSORING_BOUND_NOT_FINITE`（`ValidationError`） | 境界が両方`None`・下限≧上限・NaN/無限大 |
 | `InvalidBinaryY { column, row, value }`（Logit/Probit専用） | `OUTCOME_NOT_BINARY`（`ValidationError`） | `y`が`{0.0, 1.0}`以外 |
+| `OutcomeNotInteger`・`OutcomeCategoryCountOutOfRange`・`OutcomeCategoriesNotConsecutive`・`CutpointNameCollision`・`RegressorConstantWithCutpoints`（順序モデル） | `OUTCOME_NOT_INTEGER`・`OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE`・`OUTCOME_CATEGORIES_NOT_CONSECUTIVE`・`CUTPOINT_NAME_COLLISION`・`REGRESSOR_CONSTANT_WITH_CUTPOINTS`（`ValidationError`） | 順序の`y`の形・閾値の名前との衝突・定数列（11.2節） |
 | `YOutOfCensoringBounds { column, row, value, lower, upper }`（Tobit専用） | `OUTCOME_OUTSIDE_CENSORING_BOUNDS`（`ValidationError`） | `y`が打ち切り境界の外 |
 | `NoUncensoredObservations { lower, upper }`（Tobit専用） | `NO_UNCENSORED_OBSERVATIONS`（`ValidationError`） | 境界の内側に観測が1件も無い |
 
@@ -417,7 +420,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   （`param_name`/`effect`/`std_error`/`test_stat`/`p_value`/`conf_lower`/`conf_upper`。`effect`は
   `params_table`の値の列`param`に当たる限界効果の列で、`effect`以外のキーは`params_table`と同名）。「見る/見ない」を切り替える
   フラグは設けない（可変なのは`at`のみ）。
-- `predict()`: 予測確率（Logit/Probit）。観測順の`list[float]`。
+- `predict()`: 予測確率（Logit/Probit）。観測順の`list[float]`。順序モデルはカテゴリごとの確率の`dict`（11.7節）。
 - `pred_table()`: 分類の的中表（閾値依存のため、コアのReturnには含めない。Logit/Probit
   のみ）。
 
@@ -474,7 +477,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 
 ## 9. 未実装・未対応・将来課題
 
-- 多項ロジット・順序ロジット/プロビットの参照カテゴリ等の詳細仕様（着手時に決定）
+- 多項ロジットの参照カテゴリ等の詳細仕様（着手時に決定）
 - `start_params`（ユーザー指定初期値）
 - Tobitの尤度比検定（LR statistic/p-value）の追加実装（v1では`wald_statistic`のみ）
 - `NEWTON_STALL_GRAD_FACTOR`（1.3節の副次収束判定が使う絶対閾値）を、スケール不変な
@@ -525,3 +528,160 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   `fit`は`SelectedData`を、`fit_frame`も結果に載せる`source`（`Py<PyAny>`）を受け取るので、GILなしの`#[cfg(test)]`からは呼べない
   （`build_*_input`がプレーンな`polars::DataFrame`を受け取るのはこの制約を避けるため）。`fit`の検証は`maturin develop`後の
   Pythonからの数値照合とpytestで行う。
+
+## 11. 順序モデル（OrderedLogit・OrderedProbit）の共通仕様
+
+潜在変数＋閾値の最尤推定。2手法の違いはリンク（潜在誤差の分布）と初期値だけで、リンク固有の内容は
+[`ordered-logit-spec.md`](./ordered-logit-spec.md)・[`ordered-probit-spec.md`](./ordered-probit-spec.md)に置く。
+定義式（モデル・スコア・Hessian・分離の条件・共分散・適合度）の正本は公開ページ
+[`docs/methods/ordered_logit.md`](../methods/ordered_logit.md)。
+
+### 11.1 構成とスコープ
+
+- **Pythonの公開形は別クラス`OrderedLogit`・`OrderedProbit`**: Logit/Probitと同じ。リンクの違いは推定量の違い
+  ではなくモデルの違いなので、`link`オプションを持つ1クラスにはしない。
+- **配管は手法ごとに複製し、数式の核だけを共有する**: 入力・`*Fitted`・`*Estimator`・`fit`の流れ（`ordered_logit/`・
+  `ordered_probit/`）と、バインディング・Pythonラッパーは、Logit/Probitと同じく手法ごとに持つ。数値的に繊細で
+  リンクに依らない部分（区間の確率の対数空間の計算、負の対数尤度・勾配・Hessian・スコア）は
+  `nonlinear/common/ordered/`で共有し、数値の修正を1か所で済ませる。リンクはゼロサイズ型の関連関数を持つ
+  トレイト`OrderedLink`（`ln F`・`ln f`・`f'/f`）で、単相化される。
+- **`include_intercept`は無い**: 切片は閾値と同時に識別できない。閾値の数はオプションにせず、`y`のカテゴリ数
+  `K`から`K-1`個を導出する。`start_params`・`weights`・`offset`も持たない。
+
+### 11.2 入力の検証とエラー
+
+`y`・列の検査は`nonlinear/common/validation.rs`。利用者向けの条件は`docs/guide/validation.md`・
+`docs/guide/accepted-data.md`が正本。
+
+- **`y`は整数コードの数値だけ**（`Enum`・`Categorical`は受け付けない）。整数とみなすのは絶対値`2^53-1`以下で、
+  `2^53`は`f64`で表せるが`Int64`の`2^53+1`も同じ値に丸まり、元のコードを特定できないため。
+- **コードは任意の整数から始まってよいが連続であること。欠番を自動で詰めない**: `{1, 2, 4}`を黙って`1..3`に
+  直すと、空のカテゴリ（データの誤りの可能性）を隠し、閾値の名前と`categories`も利用者のコードとずれる。
+- **カテゴリ数は3〜30**（2は`Logit`・`Probit`へ誘導）。観測の少ないカテゴリは弾かない（有限の最尤推定量が
+  無い場合は分離検出が扱う）。
+- **カテゴリ数を欠番より先に調べる**: 異なる値の数はコードの付け方によらない。`{1, 3}`には欠番の指摘より
+  「2カテゴリなのでLogit/Probitを使う」が役に立つ。
+- **値が1種類の`y`はカテゴリ数の検査をせず`OUTCOME_CONSTANT`にする**（手法横断。判定は`error-handling.md`5.4章）。
+- **検査の順序**: `confidence_level` → `max_iter` → `tol` → 整数 → カテゴリ数 → 欠番 → 閾値の名前との衝突 →
+  `x`が空でないこと → 観測数（`n ≤ k+K-1`） → クラスター数（`G ≤ k`） → 定数の`y` → 定数列 → ランク →
+  最適化 → 分離。
+- **閾値の名前と`x`の列名の衝突はengineで調べる**: 名前は`y`のコードで決まり、静的に決まらないため
+  （Tobitの`"sigma"`は静的なので`engine_pybind`で調べる）。
+- **定数列は専用の`ValidationError`（`REGRESSOR_CONSTANT_WITH_CUTPOINTS`、該当列を全て）**: 閾値が常に切片の
+  役割をするので定数列は常に推定できず、入力だけで分かる。ランクチェックに任せると、共線の相手が列ではなく
+  閾値なので原因が分からない。FEの`REGRESSOR_CONSTANT`と同じ構造だが、文面がFE専用なので別の`code`にする。
+  OLS等の定数列が`DESIGN_MATRIX_SINGULAR`なのは、切片なしなら定数列が正当な入力だから。
+- **`DESIGN_MATRIX_SINGULAR`の列の報告**: ランクチェックは中心化した`x`に暗黙の切片を加えて行い、報告からは
+  暗黙の切片を除く（ダミー変数の罠は`[d1, d2]`）。
+- **新しい`code`の再利用**: `OUTCOME_NOT_INTEGER`・`OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE`の文面は「ordered」と
+  書かず、多項モデルが使える形にしてある。後者の`hint`（Logit/Probitへの誘導）は最小カテゴリ数3が前提なので、
+  最小が3でない手法には別の`code`を作る。`validate_categorical_y`はカテゴリ数の上下限を引数に取り、欠番の検査
+  （`validate_consecutive_categories`）とは分けてある。
+
+### 11.3 パラメータ化と最適化
+
+- **`(β, τ)`を直接最適化する**: 対数尤度は`(β, τ)`について凹。閾値の差の対数で無制約にする方法
+  （statsmodelsと同じ）は尤度の凹性が壊れてHessianが不定になり、悪い初期値からのNewtonが失敗した
+  （試作の実測で、条件ごとの12回中10〜11回の成功。直接の`τ`は全216回成功）。直接の`τ`なので、標準誤差に
+  デルタ法も要らない。
+- **閾値の順序の保ち方**: `newton`は順序を破る候補のコストを`+∞`にしてLMラダーに棄却させる（境界までの
+  距離でステップを縮める工夫は入れていない。warm startの最初のステップが領域を出たデータは96件中0件）。
+  `bfgs`/`lbfgs`は、line searchのステップ幅の上限を境界までの距離の0.9倍にする。argminのline searchは
+  補間で`Inf`・`NaN`が現れると`Err`を返すので、試行点に`+∞`のコストを返させない。実行可能領域は
+  `FeasibleRegion`の値として`run_solver_keeping_problem_in_region`に渡す（問題の型にトレイトを足すと、
+  領域を持たない多くの問題型に空の実装が要るため）。
+- **中心化して標準化する（`CenteredScale`）**: 切片が無くても、閾値が列の平均を吸収する再パラメータ化が
+  厳密にできる。平均の大きい列は、引かないと閾値の方向とほぼ共線になり悪条件になる。1.3節の「切片なしでは
+  平均を引かない」は順序モデルには当てはまらない。Tobitの直交座標は使わない。
+- **初期値は閾値だけのモデルの厳密解**（`β=0`、`τ_j = F⁻¹(累積比率)`）。1.4節のOLSベースのwarm startは
+  切片を前提にするので使わない。
+- `tol`の既定値・意味、補償和、`BelowCostResolution`は1章と同じ。
+
+### 11.4 確率の数値安定化
+
+- `F(a) - F(b)`は裾で桁落ちするので、分布の対称性で小さい側に反転してから対数空間で計算し、スコアの比は
+  `P`を経由せず`exp(ln f - ln P)`で作る（`P`が0にアンダーフローしても`0/0`にならない）。式は
+  `common/ordered/model.rs`のモジュールdoc。
+- **Probitの`U_CLAMP`型のクランプは使えない**: 区間の両端が同じ値にクランプされると`P = 0`になる。代わりに
+  リンクの`ln F`を深い裾でも有限にする。
+- **見送り**: カテゴリの確率質量が`1e-6`未満になる閾値の間隔での精度改善。最適点では確率質量が`1/n`程度
+  以上なので、`n=10⁶`でもHessianの相対誤差は約`1e-10`に収まる。
+
+### 11.5 分離検出
+
+- 有限の最尤推定量が無い条件と、LPの行の作り方は`separation/ordered.rs`のモジュールdoc。2値モデルと同じ
+  錐の形なので、制約生成のLPと閾値をそのまま使う。
+- **省けない**: 分離データでもNewtonの収束の判定は成り立つ（試作で分離と判定した203件の全てが「収束」した）。
+- **行は中心化・標準化した`x`から都度作る**（2値モデルは平均を引かない）。中心化は分離の有無を変えず、
+  閾値の尺度との釣り合いが良くなる。中心化した`x`が列フルランクでないと自明でない解が出るので、ランクチェックの
+  後に呼ぶ。
+- **収束した後にだけ調べる**: 分離データでは、分離を報告する前に`NOT_CONVERGED`が出ることがある（裾の軽い
+  probitで、既定の`max_iter`では届かず、増やすと`SEPARATION_DETECTED`になる例がある）。
+  `raise_on_non_convergence=False`の分離データは、`converged=False`の結果を返すか、停止点の行列がほぼ特異なら
+  `ComputationError`（`MATRIX_NEAR_SINGULAR`）になる。
+- **LPの次元と費用**: 変数は`k+K-1`個で、約50個まで確かめている（`lp.rs`の回帰テストと
+  `handles_about_fifty_variables_without_numerical_failure`）。大標本の費用は`docs/performance/ordered_logit.md`。
+- **回帰テスト**:
+  - 無作為な小標本で、LPの判定とMLEの存在が一致すること（`separation/ordered.rs`の
+    `lp_verdict_matches_the_existence_of_the_mle_on_random_small_samples`）。**MLEの存在の確認に、Newtonの収束や
+    停止点のHessianの条件数は使わない**（分離データも条件数が`1e10`未満になることが多く、LPの見逃しを検出
+    できない）。分離は、LPの方向へ進むと尤度が増えることで確かめる。分離なしは、締めた`tol`のNewtonでステップが
+    0に近づくことで確かめる。分離の有無はリンクに依らないので、この確認はlogitで行う。
+  - `fit()`の結果が独立なLPソルバー（scipyのHiGHS）の判定と一致すること（pytestの
+    `check_separation_verdict_matches_independent_lp`）。
+  - 端のカテゴリのダミー・中間の閾値で分かれるダミー・1観測の違い・実データ（`beauty`の`belavg`）。
+
+### 11.6 標準誤差・検定・適合度
+
+- `cov_type`はLogit/Probitと同じ集合（3章）。`hc1`・`cluster`の小標本補正の`k`は**総パラメータ数`k+K-1`**。
+- クラスター数の条件の`q`は傾きの数`k`（閾値は傾きではない）。
+- 検定は4章と同じ標準正規分布。全体検定はLR検定（自由度は傾きの数）。帰無モデル（閾値だけ）は常に入れ子で、
+  対数尤度は閉形式なので再最適化しない。`aic`・`bic`と`df_resid`は総パラメータ数を数え、`df_model`は傾きの数。
+- 平行線（比例オッズ）仮定の検定は実装していない。足すときは事後診断の独立メソッドにする。
+
+### 11.7 API面とengine_pybind
+
+- **閾値は`params`等の傾きの後ろに並べ、名前は`"下のコード|上のコード"`**: `MASS::polr`の`zeta`と名前も値の
+  意味も同じ。statsmodelsの`"1/2"`は閾値の差の対数を指すので、表記を合わせると取り違えを招く。名前を
+  分解させないために`categories`・`cutpoints`・`cutpoint_names`で構造を公開する。
+- **`predict()`は`dict[str, list[float]]`**（理由は`inference-conventions.md`6章）。`target`は付けない（返り値の
+  形が変わる）。クラス・累積確率が要るときは別メソッドで足す。
+- `augment()`は`predicted_probability_<コード>`を`K`列足す。どれかが元のデータにあれば、1列も足す前に
+  `AUGMENT_COLUMN_EXISTS`にする。
+- `pred_table()`は学習データの`K×K`で、同点は小さいコード。予測されないカテゴリの列も0で残す。
+- `*Options`は`LogitOptions`から`include_intercept`を除いたもの。
+- 配線は10章と同じ（`extract_mle_columns`に`include_intercept: false`を渡す）。違いは、`predict`が`K`本の列を
+  返してキーはPython側で組み立てること、pickleの状態に`categories`を持つこと（`pickle-support.md`）。
+
+### 11.8 テストとリファレンス
+
+- **主リファレンスはstatsmodels `OrderedModel`（`newton`）、クロスチェックはR `MASS::polr`＋`sandwich`**。
+  statsmodelsの既定の`nm`は点推定の精度が低いので使わない。手法ごとの比較対象と許容誤差は
+  `docs/guide/verification.md`・`verification-details.md`と`tests/support/_tolerances_nonlinear.py`。
+- **`hc1`と`opg`はRが主**: statsmodelsの`HC1`は`HC0`と同じ値で、`opg`は`cov_type`に無い。`hc1`は
+  statsmodelsの`hc0`に`n/(n-k)`を掛けた値とも照合する。`cluster`はRの`vcovCL(type="HC1", cadjust=TRUE)`が
+  本実装と同じ式。
+- **statsmodelsの閾値は位置で対応づける**（直接の`τ`へ戻し、共分散はデルタ法で変換する）。SEの許容誤差が
+  点推定より緩いのは、statsmodels・`polr`のHessianが数値微分のため。statsmodelsの収束フラグは、締めた`tol`では
+  値が安定していても偽になるので照合しない。
+- **R側の設定**（`run_polr_crosscheck.R`）: `ndeps=1e-5`・`reltol=1e-15`・再fit。共分散は`ginv`ではなく`solve`を
+  使う（`ginv`は悪条件なHessianの小さい特異値を落とし、平均の大きい列のSEが壊れる）。
+- **`scale_variance`**は両リファレンスの数値Hessianが壊れるので、列の尺度を戻したデータで回して係数と共分散を
+  元の尺度へ変換する（列の尺度に対するMLEの変換不変性で厳密）。
+- `bfgs`/`lbfgs`は、閾値を別のパラメータ化で最適化するstatsmodelsの同名solverではなく、statsmodelsの`newton`と
+  比べる。
+- **データ**: `generate_ordered_choice_dataset(scenario, link)`（`ORDERED_SCENARIOS`と
+  `ORDERED_ERROR_PATH_SCENARIOS`）、baselineの派生（クラスター・信頼水準・`solver`・コードのずらし）、実データは
+  `happiness`（`region`でクラスター）と`beauty`（`belavg`・`abvavg`は`y`から作られた列なので、成功パスの
+  説明変数に入れない）。
+- **テストの本体は`tests/support/_ordered_choice_checks.py`に1つだけ置き**、手法ごとのファイルは薄いラッパーに
+  する。フィクスチャの生成は`benchmark/nonlinear/fixtures/_ordered_fixtures.py`の共有ビルダー。
+
+### 11.9 未実装・将来課題
+
+- **`marginal_effects()`**（実装予定）。案: （変数, カテゴリ）ごとの行、`at`（`overall`/`mean`/`median`）、`β`と
+  `τ`についてのデルタ法、離散変数の自動判定はしない。主リファレンスはR`marginaleffects::avg_slopes(polr)`
+  （statsmodelsに順序モデルの限界効果は無い）。カテゴリ方向の和が0になる不変条件を併用する。実装したら
+  `test_mle_result_consistency.py`の`marginal_effects`を共通の集合へ戻す。
+- 平行線仮定の検定（Brant検定等）、`Enum`の`y`、クラス・累積確率の予測メソッド。
+- `nonlinear/common/`の整理（ファイルが増えて大きくなっている）。

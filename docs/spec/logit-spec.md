@@ -49,7 +49,7 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
 
 - `k×kの分散共分散行列（cov_params）`は`cov_type`に応じた値をPython側に公開する（`ols-spec.md`
   「結果構造体」参照。Probit・Tobitも同様で、Tobitは`β∪{σ}`の`(k+1)×(k+1)`）。加えて、`predict()`/
-  `pred_table()`/`marginal_effects()`用に非公開フィールド`estimator: LogitEstimator`として結果
+  `pred_table()`/`marginal_effects()`が使う状態は、非公開フィールド`fitted: LogitFitted`として結果
   オブジェクト内部に保持する（`fit()`時の計算を再利用し再最適化を避けるため）。
 - `df_model`は`include_intercept`の値に関わらず常に`k-1`固定（OLSの`df_model = k - k_constant`とは
   定義が異なる）。`log_likelihood_null`が常に「切片のみ」モデルを参照するため、LR検定の自由度

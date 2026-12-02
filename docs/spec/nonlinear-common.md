@@ -400,9 +400,10 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 - `converged` / `n_iter`（1.3節）
 - `cov_type`（3章）
 
-`k×kの分散共分散行列（cov_params）はPython側に公開しない`が、`predict()`/`pred_table()`/
-`marginal_effects()`用に非公開フィールド`estimator`として結果オブジェクト内部に保持する
-（`fit()`時の計算を再利用し再最適化を避けるため）。`summary()`は作らない。
+分散共分散行列は`cov_params`としてPython側に公開する（`ols-spec.md`「結果構造体」参照）。
+`predict()`/`pred_table()`/`marginal_effects()`が使う状態（`*Fitted`）は、結果オブジェクトが非公開
+フィールド`fitted`として保持する（`fit()`時の計算を再利用し再最適化を避けるため。10章）。`summary()`は
+作らない。
 
 **Tobitはこの共通コアから2点を意図的に外す**（詳細は[`tobit-spec.md`](./tobit-spec.md)2章）:
 `log_likelihood_null`/`pseudo_r_squared`は実装しない（切片のみTobitに閉形式が無く、

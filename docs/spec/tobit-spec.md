@@ -72,8 +72,9 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
 - `df_model = k - k_constant`（OLSと同じ定義。Logit/Probitの`k-1`固定とは異なる）。
   `df_resid = n - (k+1)`（`AER::tobit`/`survreg`の`df.residual`と同じく`σ`を含む総パラメータ数を
   差し引く）。`aic`/`bic`も総パラメータ数`k+1`を使う（`σ`は真に推定されたパラメータ）。
-- `cov_params`（`(k+1)×(k+1)`）はPython側に公開しないが、`predict()`/`marginal_effects()`/
-  `censoring_fit_check()`用に非公開フィールド`estimator: TobitEstimator`として保持する。
+- `cov_params`（`β∪{σ}`の`(k+1)×(k+1)`）はPython側に公開する（`ols-spec.md`「結果構造体」参照）。
+  `predict()`/`marginal_effects()`/`censoring_fit_check()`が使う状態は、非公開フィールド
+  `fitted: TobitFitted`として保持する。
 - python_package層（`TobitResults`）: `params`/`std_errors`/`test_stats`/`p_values`/`conf_int`は
   係数名→値の`dict`。`params_table()`は行指向`list[dict]`（`param_name`/`param`/`std_error`/`test_stat`/
   `p_value`/`conf_lower`/`conf_upper`）。`sigma`の行も同じキーで、値のキーが`param`のため係数でなくても正確に表せる。`summary()`は作らない。

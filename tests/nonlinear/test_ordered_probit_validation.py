@@ -304,6 +304,10 @@ def test_beauty_with_derived_dummy_raises_separation():
     _ordered.check_beauty_with_derived_dummy_raises_separation(MODEL)
 
 
+def test_separation_verdict_matches_independent_lp():
+    _ordered.check_separation_verdict_matches_independent_lp(MODEL)
+
+
 def test_non_convergence_raises_computation_error_with_tiny_max_iter(
     ordered_dataset,
 ):

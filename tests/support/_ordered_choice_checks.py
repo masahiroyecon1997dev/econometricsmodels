@@ -44,6 +44,7 @@ from _helpers import respell, with_cluster_groups
 from _nonlinear_helpers import PRED_TABLE_MIN_MARGIN, PREDICT_HEAD_ROWS
 from _tolerances import TOLERANCES
 from econometricsmodels import ComputationError, ErrorCode
+from scipy.optimize import linprog
 from statsmodels.miscmodels.ordinal_model import OrderedModel
 
 from benchmark.common import BEAUTY_X, HAPPINESS_CLUSTER, HAPPINESS_X
@@ -1384,3 +1385,103 @@ def check_beauty_with_derived_dummy_raises_separation(model) -> None:
     )
     with raises_error(ErrorCode.SEPARATION_DETECTED):
         model.estimator_cls(df, y="y", x=[*BEAUTY_X, "belavg"]).fit()
+
+
+def _random_small_sample(
+    rng: np.random.Generator, link: str
+) -> tuple[np.ndarray, np.ndarray, int] | None:
+    """無作為な小標本（`n`は10〜40、`x`は1〜2列で先頭は半分の確率で0/1のダミー、
+    カテゴリは3〜5個、効果の大きさは3水準）。返り値は`x`、カテゴリ番号（`0..K`）、`K`。
+    どのカテゴリにも観測があるように潜在変数の順位で等分する。ダミーが定数になったら
+    `None`。"""
+    n = int(rng.integers(10, 41))
+    k = int(rng.integers(1, 3))
+    n_categories = int(rng.integers(3, 6))
+    x = rng.normal(size=(n, k))
+    if rng.random() < 0.5:
+        x[:, 0] = rng.integers(0, 2, n)
+    if (np.ptp(x, axis=0) == 0.0).any():
+        return None
+    beta = rng.normal(size=k) * rng.choice([0.5, 2.0, 6.0])
+    noise = rng.logistic if link == "logit" else rng.standard_normal
+    latent = x @ beta + noise(size=n)
+    category = np.empty(n, dtype=np.int64)
+    category[np.argsort(latent)] = np.arange(n) * n_categories // n
+    return x, category, n_categories
+
+
+def _is_separated_by_independent_lp(
+    x: np.ndarray, category: np.ndarray, n_categories: int
+) -> bool:
+    """順序モデルの有限の MLE が無いか（全観測で`η_{c-1} ≤ x'δ ≤ η_c`を満たす
+    `(δ, η) ≠ 0`があるか）を、scipy の LP ソルバー（HiGHS）で判定する。本実装の
+    LP ソルバーと行の組み立ては使わない。`x`は列フルランクであること。"""
+    n, k = x.shape
+    standardized = (x - x.mean(axis=0)) / x.std(axis=0)
+    rows = []
+    for i in range(n):
+        c = category[i]
+        # 上側の制約 `η_c - x'δ ≥ 0` と、下側の制約 `x'δ - η_{c-1} ≥ 0`。
+        for cutpoint, sign in ((c, 1.0), (c - 1, -1.0)):
+            if not 0 <= cutpoint < n_categories - 1:
+                continue
+            row = np.zeros(k + n_categories - 1)
+            row[:k] = -sign * standardized[i]
+            row[k + cutpoint] = sign
+            rows.append(row / np.linalg.norm(row))
+    matrix = np.array(rows)
+    solution = linprog(
+        -matrix.sum(axis=0),
+        A_ub=-matrix,
+        b_ub=np.zeros(len(matrix)),
+        bounds=[(-1.0, 1.0)] * matrix.shape[1],
+        method="highs",
+    )
+    assert solution.success, solution.message
+    # 分離が無ければ許容解は原点だけで、どの制約のマージンも 0。
+    return bool((matrix @ solution.x).max() > 1e-6)
+
+
+def _fit_outcome(model, df: pl.DataFrame, x: list[str], **options) -> str:
+    """推定の結果の種類: `"converged"`・`"unconverged"`、または`ComputationError`の
+    `code`。"""
+    try:
+        res = model.fit(df, x, **options)
+    except ComputationError as error:
+        return error.code
+    return "converged" if res.converged else "unconverged"
+
+
+def check_separation_verdict_matches_independent_lp(model) -> None:
+    """無作為な小標本600件で、`fit()`が分離を報告するのは、独立な LP ソルバーが分離と
+    判定するデータだけで、そのすべてで報告する（それ以外は収束した結果を返す）。LP の判定
+    と有限の MLE の存在の一致は、engine の単体テストが確かめる。
+
+    分離の判定は収束した後にだけ行うので、分離データでは既定の`max_iter`に達して
+    `NOT_CONVERGED`が先に出ることがある。そのときは`max_iter`を増やして、分離が報告される
+    ことを確かめる。"""
+    rng = np.random.default_rng(20260101)
+    counts = {True: 0, False: 0}
+    mismatches = []
+    case = 0
+    while case < 600:
+        sample = _random_small_sample(rng, model.link)
+        if sample is None:
+            continue
+        case += 1
+        x, category, n_categories = sample
+        names = [f"x{j + 1}" for j in range(x.shape[1])]
+        df = pl.DataFrame(
+            {"y": category + 1, **dict(zip(names, x.T, strict=True))}
+        )
+        expected = _is_separated_by_independent_lp(x, category, n_categories)
+        counts[expected] += 1
+        outcome = _fit_outcome(model, df, names)
+        if expected and outcome == ErrorCode.NOT_CONVERGED:
+            outcome = _fit_outcome(model, df, names, max_iter=500)
+        wanted = ErrorCode.SEPARATION_DETECTED if expected else "converged"
+        if outcome != wanted:
+            mismatches.append((case, wanted, outcome))
+    assert mismatches == []
+    # どちらの判定も十分な件数がある（データの生成が片方に偏っていない）。
+    assert counts[True] >= 30 and counts[False] >= 400, counts

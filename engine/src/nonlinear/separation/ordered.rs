@@ -207,9 +207,14 @@ mod tests {
     use super::super::test_support::*;
     use super::*;
 
-    use crate::nonlinear::common::standardize_columns;
+    use crate::nonlinear::common::{
+        CenteredScale, FeasibleRegion, LogisticLink, NormalLink, OrderedProblem, SolverOutput,
+        SolverType, run_solver_keeping_problem_in_region, standardize_columns,
+    };
     use crate::nonlinear::separation::SeparationVerdict;
-    use crate::shared::linear_program::DenseSimplex;
+    use crate::shared::linear_program::{BoxBoundedLp, DenseSimplex, LinearProgramSolver};
+    use argmin::core::{CostFunction, Gradient, Hessian};
+    use faer::linalg::solvers::Solve;
 
     /// 列の平均と標準偏差（`fit`の標準化と同じ、`n-1`で割る標本標準偏差）。
     fn moments(x: &Mat<f64>) -> (Vec<f64>, Vec<f64>) {
@@ -485,5 +490,222 @@ mod tests {
                 "shift={shift}, top={top}"
             );
         }
+    }
+
+    /// `[0, 1)`の一様乱数。
+    fn uniform01(rng: &mut Lcg) -> f64 {
+        (rng.next_unit() + 1.0) / 2.0
+    }
+
+    /// 無作為な小標本（`n`は10〜40、`x`は1〜2列で先頭は半分の確率で0/1のダミー、カテゴリは3〜5個、
+    /// 効果の大きさは3水準）。返り値は`x`、カテゴリ番号（`0..K`）、`K`。どのカテゴリにも観測があるように、
+    /// 潜在変数`x'β + ε`の順位で等分する。ダミーが定数になったら`None`。
+    fn random_small_sample(rng: &mut Lcg) -> Option<(Mat<f64>, Vec<usize>, usize)> {
+        let n = 10 + (uniform01(rng) * 31.0) as usize;
+        let k = 1 + (uniform01(rng) * 2.0) as usize;
+        let n_categories = 3 + (uniform01(rng) * 3.0) as usize;
+        let mut cols: Vec<Vec<f64>> = (0..k)
+            .map(|_| (0..n).map(|_| rng.next_unit()).collect())
+            .collect();
+        if uniform01(rng) < 0.5 {
+            for v in &mut cols[0] {
+                *v = f64::from(*v > 0.0);
+            }
+        }
+        let effect = [1.0, 6.0, 20.0][(uniform01(rng) * 3.0) as usize];
+        let beta: Vec<f64> = (0..k).map(|_| effect * rng.next_unit()).collect();
+        let latent: Vec<f64> = (0..n)
+            .map(|i| {
+                let u = uniform01(rng).clamp(1e-9, 1.0 - 1e-9);
+                let index: f64 = cols.iter().zip(&beta).map(|(c, b)| c[i] * b).sum();
+                index + (u / (1.0 - u)).ln()
+            })
+            .collect();
+        if cols.iter().any(|c| c.iter().all(|&v| v == c[0])) {
+            return None;
+        }
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| latent[a].total_cmp(&latent[b]));
+        let mut category = vec![0; n];
+        for (rank, &i) in order.iter().enumerate() {
+            category[i] = rank * n_categories / n;
+        }
+        Some((columns(&cols), category, n_categories))
+    }
+
+    /// `fit`と同じ直接のパラメータ化のNewtonを、`(max_iter, tol)`まで進めた停止点（未収束でも返す）。
+    /// 初期値は傾き0・閾値は累積比率のロジット（probitでも単調増加の初期値なら足りる）。
+    fn newton_stop<O>(
+        problem: O,
+        category: &[usize],
+        k: usize,
+        n_categories: usize,
+        (max_iter, tol): (u64, f64),
+    ) -> (SolverOutput, O)
+    where
+        O: CostFunction<Param = Vec<f64>, Output = f64>
+            + Gradient<Param = Vec<f64>, Gradient = Vec<f64>>
+            + Hessian<Param = Vec<f64>, Hessian = Vec<Vec<f64>>>,
+    {
+        let n = category.len();
+        let mut initial = vec![0.0; k];
+        for j in 1..n_categories {
+            let share = category.iter().filter(|&&c| c < j).count() as f64 / n as f64;
+            initial.push((share / (1.0 - share)).ln());
+        }
+        run_solver_keeping_problem_in_region(
+            problem,
+            FeasibleRegion::IncreasingFrom(k),
+            SolverType::Newton,
+            initial,
+            max_iter,
+            tol,
+            n,
+            false,
+        )
+        .unwrap()
+    }
+
+    /// 停止点でのNewtonステップ（コストのHessianの逆×勾配）の最大絶対値。有限の最大点があれば
+    /// 反復を進めるほど0に近づき、無ければ（係数が発散する方向に進み続けるので）小さくならない。
+    fn newton_step_size<O>(problem: &O, output: &SolverOutput) -> f64
+    where
+        O: Gradient<Param = Vec<f64>, Gradient = Vec<f64>>,
+    {
+        let p = output.params.len();
+        // `SolverOutput`のHessianは対数尤度のものなので符号を反転する。
+        let cost_hessian = Mat::from_fn(p, p, |i, j| -output.hessian[i][j]);
+        let gradient = problem.gradient(&output.params).unwrap();
+        let step = cost_hessian
+            .partial_piv_lu()
+            .solve(&Mat::from_fn(p, 1, |i, _| gradient[i]));
+        (0..p).map(|i| step.get(i, 0).abs()).fold(0.0, f64::max)
+    }
+
+    /// 全制約を一度に入れたLPの解（分離の方向`(δ, η)`の候補）。
+    fn full_lp_solution(rows: &OrderedRows, n: usize) -> Vec<f64> {
+        let constraint_rows: Vec<Vec<f64>> = (0..2 * n)
+            .filter(|&r| rows.is_active(r))
+            .map(|r| rows.unit_row(r).into_iter().map(|v| -v).collect())
+            .collect();
+        DenseSimplex
+            .maximize(&BoxBoundedLp {
+                objective: &rows.objective(),
+                constraint_rows: &constraint_rows,
+                rhs: &vec![0.0; constraint_rows.len()],
+                bound: 1.0,
+            })
+            .unwrap()
+    }
+
+    /// 停止点から分離の方向へ進むと尤度が増え続ける（停止点は最大点ではない）。
+    fn assert_likelihood_improves_along<O>(problem: &O, stop: &[f64], direction: &[f64], what: &str)
+    where
+        O: CostFunction<Param = Vec<f64>, Output = f64>,
+    {
+        let cost_at = |t: f64| {
+            let point: Vec<f64> = stop.iter().zip(direction).map(|(s, d)| s + t * d).collect();
+            problem.cost(&point).unwrap()
+        };
+        let (here, one, two) = (cost_at(0.0), cost_at(1.0), cost_at(2.0));
+        assert!(
+            one < here && two <= one,
+            "{what}: cost {here} -> {one} -> {two}"
+        );
+    }
+
+    /// 無作為な小標本600件で、LPの判定とMLEの存在が一致する。MLEの存在はLPの判定を使わずに確かめる。
+    ///
+    /// - 分離: LPの方向が錐の条件を満たすことを確かめ、`fit`の既定の設定の停止点からその方向へ進むと
+    ///   尤度が増えることを両リンクで見る。分離データでもNewtonの収束の判定は成り立つことが多く、停止点の
+    ///   Hessianの条件数も大きいとは限らないので、収束や条件数は判定に使わない。
+    /// - 分離なし: logitのNewtonを締めた`tol`まで進めると、ステップが0に近づく。分離の有無はリンクに
+    ///   依らないので、この確認はlogitだけで行う（probitは裾が軽く、端のカテゴリが大きく離れたデータでは
+    ///   最大点があっても閾値の周りが数値的に平らになる）。probitは収束することを見る。
+    #[test]
+    fn lp_verdict_matches_the_existence_of_the_mle_on_random_small_samples() {
+        /// `fit`の`newton`の既定の`(max_iter, tol)`。
+        const DEFAULT: (u64, f64) = (35, 1e-6);
+        const TIGHT: (u64, f64) = (200, 1e-11);
+
+        let mut rng = Lcg(5);
+        let (mut separated, mut overlapping) = (0, 0);
+        let mut case = 0;
+        while case < 600 {
+            let Some((x, category, n_categories)) = random_small_sample(&mut rng) else {
+                continue;
+            };
+            case += 1;
+            let (n, k) = (x.nrows(), x.ncols());
+            let y = response(&category.iter().map(|&c| c as f64).collect::<Vec<_>>());
+            let categories: Vec<i64> = (0..n_categories as i64).collect();
+            let scale = CenteredScale::fit(&x);
+            let rows = OrderedRows::new(&x, scale.means(), scale.stds(), &y, &categories);
+            let verdict = detect_separation_in_rows(&rows, &DenseSimplex).unwrap();
+
+            let logit = || {
+                OrderedProblem::<LogisticLink>::new(
+                    scale.standardize(&x),
+                    category.clone(),
+                    n_categories - 1,
+                )
+            };
+            let probit = || {
+                OrderedProblem::<NormalLink>::new(
+                    scale.standardize(&x),
+                    category.clone(),
+                    n_categories - 1,
+                )
+            };
+            let (logit_out, logit_problem) =
+                newton_stop(logit(), &category, k, n_categories, DEFAULT);
+            let (probit_out, probit_problem) =
+                newton_stop(probit(), &category, k, n_categories, DEFAULT);
+
+            match verdict {
+                SeparationVerdict::Separated => {
+                    separated += 1;
+                    let direction = full_lp_solution(&rows, n);
+                    let margins = rows.margins(&direction);
+                    let active = || (0..2 * n).filter(|&r| rows.is_active(r));
+                    assert!(
+                        active().all(|r| margins[r] >= -1e-9),
+                        "case {case}: the direction leaves the cone"
+                    );
+                    assert!(
+                        active().any(|r| margins[r] > 1e-6),
+                        "case {case}: the direction widens no interval"
+                    );
+                    assert_likelihood_improves_along(
+                        &logit_problem,
+                        &logit_out.params,
+                        &direction,
+                        &format!("case {case} logit"),
+                    );
+                    assert_likelihood_improves_along(
+                        &probit_problem,
+                        &probit_out.params,
+                        &direction,
+                        &format!("case {case} probit"),
+                    );
+                }
+                SeparationVerdict::NotSeparated => {
+                    overlapping += 1;
+                    assert!(logit_out.converged, "case {case} logit");
+                    assert!(probit_out.converged, "case {case} probit");
+                    let (out, problem) = newton_stop(logit(), &category, k, n_categories, TIGHT);
+                    let step = newton_step_size(&problem, &out);
+                    assert!(
+                        step < 1e-4,
+                        "case {case}: Newton step {step} does not vanish"
+                    );
+                }
+            }
+        }
+        // どちらの判定も十分な件数がある（データの生成が片方に偏っていない）。
+        assert!(
+            separated >= 50 && overlapping >= 400,
+            "separated={separated}, overlapping={overlapping}"
+        );
     }
 }

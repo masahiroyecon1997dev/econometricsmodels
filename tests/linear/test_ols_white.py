@@ -18,7 +18,6 @@ from __future__ import annotations
 import dataclasses
 import json
 from functools import partial
-from pathlib import Path
 
 import _error_expectations as msgs
 import numpy as np
@@ -26,7 +25,7 @@ import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
 from _helpers import (
     CASE_SPELLINGS,
@@ -50,8 +49,6 @@ from benchmark.linear.constants import (
     WHITE_SYNTHETIC_SCENARIOS,
     WHITE_WOOLDRIDGE_CASES,
 )
-
-FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 REF_RTOL = TOLERANCES["ols_white_reference"]["rtol"]
 REF_ATOL = TOLERANCES["ols_white_reference"]["atol"]
@@ -100,12 +97,14 @@ def _parse_formula(formula: str) -> tuple[str, list[str]]:
 
 @pytest.fixture(scope="module")
 def reference() -> dict:
-    return json.loads((FIXTURES_DIR / "ols_white.json").read_text())
+    return json.loads((BENCHMARKS_DIR / "ols_white.json").read_text())
 
 
 @pytest.fixture(scope="module")
 def crosscheck() -> dict:
-    return json.loads((FIXTURES_DIR / "ols_white_crosscheck.json").read_text())
+    return json.loads(
+        (BENCHMARKS_DIR / "ols_white_crosscheck.json").read_text()
+    )
 
 
 @pytest.fixture(scope="module")

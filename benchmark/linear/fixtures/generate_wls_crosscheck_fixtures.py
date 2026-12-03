@@ -46,6 +46,7 @@ from benchmark.common import (
     imbalanced_cluster_groups,
     load_frozen_dataset,
     run_fixture_cli,
+    two_group_labels,
 )
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
@@ -109,7 +110,7 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
                 df_g2,
                 csv_path_g2,
                 formula_g2,
-                groups=[str(i % 2) for i in range(df_g2.height)],
+                groups=two_group_labels(df_g2.height),
                 suffix="_cluster_g2",
             )
             # `weight`と同じ列を`x`にも含める成功パス。

@@ -54,7 +54,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -64,7 +63,7 @@ from _assertions import (
     assert_dict_close,
     assert_fields_close,
 )
-from _constants import DATA_DIR, MROZ_X
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
     ROW_TIME,
@@ -81,17 +80,14 @@ from benchmark.linear.constants import (
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
     PREDICT_NEW_DATA,
+    WOOLDRIDGE_CASES,
+    WOOLDRIDGE_HAC_CASES,
 )
 from benchmark.linear.constants import (
     NUMERIC_SCENARIOS as SYNTHETIC_SCENARIOS,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "ols_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "ols_crosscheck.json"
 
 # classical/HC0-3/clusterはRとほぼ機械精度で一致する（実測で相対誤差1e-14程度）。
 # testing-policy.md「許容誤差」の基本方針（相対誤差1e-8）と揃え、statsmodelsと
@@ -495,13 +491,6 @@ def test_hac_lags_matches_r(crosscheck, hac_lags):
 # ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
 
 
-WOOLDRIDGE_DATASETS = {
-    "wage1": ("lwage", ["educ", "exper", "tenure"]),
-    "gpa2": ("colgpa", ["sat", "hsperc", "tothrs"]),
-    "mroz": ("inlf", MROZ_X),
-}
-
-
 @pytest.fixture(scope="module")
 def load_wooldridge():
     """`wooldridge_loader`（`tests/support/_helpers.py`）参照。複数データセット名を
@@ -511,11 +500,11 @@ def load_wooldridge():
 
 
 @pytest.mark.parametrize("cov_type", NON_HAC_COV_TYPES)
-@pytest.mark.parametrize("dataset_name", list(WOOLDRIDGE_DATASETS))
+@pytest.mark.parametrize("dataset_name", list(WOOLDRIDGE_CASES))
 def test_wooldridge_matches_r(
     crosscheck, load_wooldridge, dataset_name, cov_type
 ):
-    y, x = WOOLDRIDGE_DATASETS[dataset_name]
+    y, x = WOOLDRIDGE_CASES[dataset_name]
     df = load_wooldridge(dataset_name)
     options = OLSOptions(cov_type=cov_type)
     res = OLS(with_row_time(df), y=y, x=x, options=options).fit()
@@ -538,6 +527,7 @@ def test_wooldridge_wage1_region_cluster_matches_r(
     実データに由来するグループ構造での検証。
     """
     df = load_wooldridge("wage1")
+    wage1_y, wage1_x = WOOLDRIDGE_CASES["wage1"]
     region = (
         pl.when(pl.col("northcen") == 1)
         .then(pl.lit("northcen"))
@@ -552,8 +542,8 @@ def test_wooldridge_wage1_region_cluster_matches_r(
     options = OLSOptions(cov_type="cluster", cluster="region")
     res = OLS(
         with_row_time(df),
-        y="lwage",
-        x=["educ", "exper", "tenure"],
+        y=wage1_y,
+        x=wage1_x,
         options=options,
     ).fit()
 
@@ -573,14 +563,15 @@ def test_wooldridge_prminwge_hac_matches_r(crosscheck, load_wooldridge):
     `test_ols_reference.py::test_wooldridge_prminwge_hac_matches_statsmodels`）。
     """
     df = load_wooldridge("prminwge")
+    y, x = WOOLDRIDGE_HAC_CASES["prminwge"]
     ref = crosscheck["wooldridge"]["prminwge"]["hac"]
     options = OLSOptions(
         cov_type="hac", hac_lags=ref["hac_lag"], hac_time=ROW_TIME
     )
     res = OLS(
         with_row_time(df),
-        y="lprepop",
-        x=["lmincov", "lusgnp"],
+        y=y,
+        x=x,
         options=options,
     ).fit()
 

@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from benchmark.common.constants import MROZ_X, build_formula
+
 # 数値比較する合成シナリオ（OLS・WLSの主リファレンス（statsmodels）とRクロスチェックの
 # 4つのフィクスチャ生成と、テストが共有する。WLSも同じ合成データセットを使う）。
 # 片方の手法だけシナリオ・cov_typeを増やすときは、この共有リストを直接編集せず
@@ -103,6 +105,30 @@ PREDICT_NEW_DATA: dict[str, list] = {
     "x3": [0, 1, 2, 0, 1],
 }
 
+# OLSのWooldridge実データ（横断面）: データセット名 -> (被説明変数, 説明変数)。
+# 主リファレンス（statsmodels）とRクロスチェックのフィクスチャ生成と、テストが同じ定義を
+# 参照する。
+# mrozは被説明変数がinlf（0/1）の線形確率モデル（Logit/Probitと同じ回帰式）で、誤差の
+# 分散がxに依存するため構造的に不均一分散になり、classicalとHC0-3の差が大きく出る。
+# HACは横断面データのため対象外。クラスターは自然なカテゴリ列が無い（mrozの`city`はG=2で
+# G<=qのため弾かれる）ため、wage1の地域ダミーから作る列だけで別に確認する。
+WOOLDRIDGE_CASES: dict[str, tuple[str, list[str]]] = {
+    "wage1": ("lwage", ["educ", "exper", "tenure"]),
+    "gpa2": ("colgpa", ["sat", "hsperc", "tothrs"]),
+    "mroz": ("inlf", MROZ_X),
+}
+# HACの実データ（時系列、年次昇順でn=38）。行順をそのまま時間順として使う。
+WOOLDRIDGE_HAC_CASES: dict[str, tuple[str, list[str]]] = {
+    "prminwge": ("lprepop", ["lmincov", "lusgnp"]),
+}
+# リファレンス実装に渡す回帰式（上の2つから作る）。
+WOOLDRIDGE_FORMULAS = {
+    name: build_formula(y, x) for name, (y, x) in WOOLDRIDGE_CASES.items()
+}
+WOOLDRIDGE_HAC_FORMULAS = {
+    name: build_formula(y, x) for name, (y, x) in WOOLDRIDGE_HAC_CASES.items()
+}
+
 # White検定（`OLSResults.white_test()`）のベンチマーク対象。主リファレンス
 # （statsmodels、`generate_ols_white_fixtures.py`）とクロスチェック（R、
 # `generate_ols_white_crosscheck_fixtures.py`）の両フィクスチャ生成と、テストが
@@ -116,15 +142,7 @@ PREDICT_NEW_DATA: dict[str, list] = {
 WHITE_SYNTHETIC_SCENARIOS = [
     "baseline",
     "baseline_k1",
-    "small_n",
-    "high_variance",
-    "heteroskedastic",
-    "autocorrelated",
-    "moderate_multicollinearity",
-    "high_condition_number",
-    "scale_variance_mild",
-    "many_regressors",
-    "outlier_regressor",
+    *(s for s in NUMERIC_SCENARIOS if s not in ("baseline", "baseline_df1")),
 ]
 
 # Wooldridge実データ: ケース名 -> (データセット名, 回帰式)。`wage1_dummies`は

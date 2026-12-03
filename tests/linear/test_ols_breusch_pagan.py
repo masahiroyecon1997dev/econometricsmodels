@@ -21,7 +21,6 @@ from __future__ import annotations
 import dataclasses
 import json
 from functools import partial
-from pathlib import Path
 
 import _error_expectations as msgs
 import numpy as np
@@ -29,7 +28,7 @@ import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _error_expectations import escaped, fully_qualified_type_name
 from _errors import approx_param, raises_error
 from _helpers import (
@@ -55,8 +54,6 @@ from benchmark.linear.constants import (
     BP_WOOLDRIDGE_CASES,
 )
 from benchmark.linear.datasets import resolve_bp_case
-
-FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 REF_RTOL = TOLERANCES["ols_breusch_pagan_reference"]["rtol"]
 REF_ATOL = TOLERANCES["ols_breusch_pagan_reference"]["atol"]
@@ -113,13 +110,13 @@ def _fit_wooldridge_case(name: str, load_wooldridge):
 
 @pytest.fixture(scope="module")
 def reference() -> dict:
-    return json.loads((FIXTURES_DIR / "ols_breusch_pagan.json").read_text())
+    return json.loads((BENCHMARKS_DIR / "ols_breusch_pagan.json").read_text())
 
 
 @pytest.fixture(scope="module")
 def crosscheck() -> dict:
     return json.loads(
-        (FIXTURES_DIR / "ols_breusch_pagan_crosscheck.json").read_text()
+        (BENCHMARKS_DIR / "ols_breusch_pagan_crosscheck.json").read_text()
     )
 
 

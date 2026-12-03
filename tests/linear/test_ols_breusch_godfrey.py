@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 from functools import partial
-from pathlib import Path
 
 import _error_expectations as msgs
 import numpy as np
@@ -26,7 +25,7 @@ import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import approx_param, raises_error
 from _helpers import (
     CASE_SPELLINGS,
@@ -53,8 +52,6 @@ from benchmark.linear.constants import (
     BG_SYNTHETIC_SCENARIOS,
     BG_WOOLDRIDGE_CASES,
 )
-
-FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 REF_RTOL = TOLERANCES["ols_breusch_godfrey_reference"]["rtol"]
 REF_ATOL = TOLERANCES["ols_breusch_godfrey_reference"]["atol"]
@@ -98,13 +95,13 @@ def _ar1_dataset(
 
 @pytest.fixture(scope="module")
 def reference() -> dict:
-    path = FIXTURES_DIR / "ols_breusch_godfrey.json"
+    path = BENCHMARKS_DIR / "ols_breusch_godfrey.json"
     return json.loads(path.read_text())
 
 
 @pytest.fixture(scope="module")
 def crosscheck() -> dict:
-    path = FIXTURES_DIR / "ols_breusch_godfrey_crosscheck.json"
+    path = BENCHMARKS_DIR / "ols_breusch_godfrey_crosscheck.json"
     return json.loads(path.read_text())
 
 

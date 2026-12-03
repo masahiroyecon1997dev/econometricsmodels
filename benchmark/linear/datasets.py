@@ -53,6 +53,10 @@ SCENARIOS = [
     "outlier_regressor",
 ]
 
+# `SCENARIOS`のうち、リファレンス実装との数値比較の対象にしないもの（エラーの発生確認や、
+# 単位を揃えたデータとの一致の確認に使う。数値比較する一覧は`constants.NUMERIC_SCENARIOS`）。
+ERROR_PATH_SCENARIOS = ["perfect_multicollinearity", "scale_variance"]
+
 # many_regressorsシナリオで固定する説明変数の数（実務でのミクロ計量の
 # 上限規模を想定した値）。
 MANY_REGRESSORS_K = 20

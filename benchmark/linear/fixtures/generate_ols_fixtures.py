@@ -31,8 +31,8 @@ from benchmark.common import (
     group_by_dataset_source,
     imbalanced_cluster_groups,
     run_fixture_cli,
+    two_group_labels,
 )
-from benchmark.common.constants import MROZ_FORMULA
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.linear.constants import (
@@ -43,30 +43,14 @@ from benchmark.linear.constants import (
     NON_HAC_COV_TYPES,
     NUMERIC_SCENARIOS,
     PREDICT_NEW_DATA,
+    WOOLDRIDGE_FORMULAS,
+    WOOLDRIDGE_HAC_FORMULAS,
 )
 from benchmark.linear.references.statsmodels_ref import (
     extract_full_fit_stats,
     run,
     run_predict,
 )
-
-# 実データ（Wooldridge）。`generate_ols_crosscheck_fixtures.py`
-# （build_wooldridge_fixtures）と同じデータセット・回帰式・cov_type
-# （wage1/gpa2/mroz、classical/HC0-3、HACは横断面データのため対象外）。
-# mrozは被説明変数がinlf（0/1）の実データの線形確率モデル（Logit/Probitと同じ
-# 回帰式`MROZ_FORMULA`）。誤差の分散がxに依存するため構造的に不均一分散で、
-# classicalとHC0-3の差が大きく出る。クラスターは自然なカテゴリ列が無く（`city`は
-# G=2でG<=qのため弾かれる）、HACは時系列順が無いため、いずれも対象外。
-WOOLDRIDGE_DATASETS = {
-    "wage1": "lwage ~ educ + exper + tenure",
-    "gpa2": "colgpa ~ sat + hsperc + tothrs",
-    "mroz": MROZ_FORMULA,
-}
-
-# HACの実データ（時系列、年次昇順でn=38）。行順をそのまま時間順として使う。
-WOOLDRIDGE_HAC_DATASETS = {
-    "prminwge": "lprepop ~ lmincov + lusgnp",
-}
 
 
 def build_fixtures() -> dict:
@@ -113,7 +97,7 @@ def build_fixtures() -> dict:
             # 「G=2境界の成功パス」は説明変数1個（q=1、G=2>q=1）に絞って確認する。
             n_g2 = pl.read_csv(DATA_DIR / "synthetic_baseline_k1.csv").height
             fixtures[scenario]["cluster_g2"] = _run_cluster_case(
-                groups=[str(i % 2) for i in range(n_g2)],
+                groups=two_group_labels(n_g2),
                 note="クラスタ数境界（G=2、q=1でG>q）の成功パス確認用。"
                 "説明変数1個（q=1）に絞っている（"
                 "3個だとG<=qでロバストWald検定の共分散行列が特異になりValidationError）。",
@@ -178,7 +162,7 @@ def build_fixtures() -> dict:
                 "（グルーピングパターン自体の網羅性はbaselineシナリオで確認済み）。",
             )
 
-    for name, formula in WOOLDRIDGE_DATASETS.items():
+    for name, formula in WOOLDRIDGE_FORMULAS.items():
         fixtures[name] = {
             cov_type: run(
                 dataset_source="wooldridge",
@@ -189,7 +173,7 @@ def build_fixtures() -> dict:
             for cov_type in NON_HAC_COV_TYPES
         }
     fixtures["wage1"]["cluster"] = _run_wage1_region_cluster_case()
-    for name, formula in WOOLDRIDGE_HAC_DATASETS.items():
+    for name, formula in WOOLDRIDGE_HAC_FORMULAS.items():
         fixtures[name] = {
             "hac": run(
                 dataset_source="wooldridge",
@@ -253,7 +237,7 @@ def build_fixtures() -> dict:
         ),
     }
     return group_by_dataset_source(
-        fixtures, [*WOOLDRIDGE_DATASETS, *WOOLDRIDGE_HAC_DATASETS]
+        fixtures, [*WOOLDRIDGE_FORMULAS, *WOOLDRIDGE_HAC_FORMULAS]
     )
 
 
@@ -340,7 +324,7 @@ def _run_wage1_region_cluster_case() -> dict:
         .alias("region")
     )
     pandas_df = df.with_columns(region).to_pandas()
-    formula = WOOLDRIDGE_DATASETS["wage1"]
+    formula = WOOLDRIDGE_FORMULAS["wage1"]
 
     model = smf.ols(formula=formula, data=pandas_df).fit(
         cov_type="cluster",

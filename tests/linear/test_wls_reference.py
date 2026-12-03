@@ -31,7 +31,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -41,7 +40,7 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import DATA_DIR, WIDE_X
+from _constants import BENCHMARKS_DIR, DATA_DIR, WIDE_X
 from _exact_cluster import (
     EXACT_CLUSTER_CASES,
     REGION,
@@ -75,12 +74,7 @@ from benchmark.linear.constants import (
 )
 from benchmark.linear.datasets import add_age_bin
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "wls.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "wls.json"
 
 RTOL = TOLERANCES["wls_reference"]["rtol"]
 ATOL = TOLERANCES["wls_reference"]["atol"]

@@ -10,7 +10,7 @@
    - クラスターロバストSE: `baseline`の均等・不均衡・G=2グループ、
      `CLUSTER_ILL_CONDITIONED_SCENARIOS`の均等グループ、Wooldridge `wage1`の
      地域クラスター
-   - Wooldridge実データ（`WOOLDRIDGE_DATASETS`×`NON_HAC_COV_TYPES`、時系列の
+   - Wooldridge実データ（`WOOLDRIDGE_CASES`×`NON_HAC_COV_TYPES`、時系列の
      `prminwge`はHACのみ）
    - 全シナリオの`predict()`（学習データのfitted値）と、`baseline`のout-of-sample
      `predict()`
@@ -44,7 +44,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -54,7 +53,7 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import DATA_DIR, MROZ_X, WIDE_X
+from _constants import BENCHMARKS_DIR, DATA_DIR, WIDE_X
 from _exact_cluster import (
     EXACT_CLUSTER_CASES,
     REGION,
@@ -87,20 +86,14 @@ from benchmark.linear.constants import (
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
     PREDICT_NEW_DATA,
+    WOOLDRIDGE_CASES,
+    WOOLDRIDGE_HAC_CASES,
 )
 from benchmark.linear.constants import (
     NUMERIC_SCENARIOS as SCENARIOS,
 )
-from benchmark.linear.fixtures.generate_ols_fixtures import (
-    WOOLDRIDGE_DATASETS,
-)
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "ols.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "ols.json"
 
 RTOL = TOLERANCES["ols_reference"]["rtol"]
 ATOL = TOLERANCES["ols_reference"]["atol"]
@@ -421,31 +414,20 @@ def test_hac_lags_matches_statsmodels(fixtures, hac_lags):
 # ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
 
 
-# Wooldridge実データ用のy/x列構成。`generate_ols_fixtures.py`のformula文字列
-# （statsmodels側のフォーミュラAPI用）とは別に、本実装のy=str/x=list渡し
-# （CLAUDE.md 2章）用の構成をここで持つ（`test_ols_crosscheck.py`の
-# `WOOLDRIDGE_DATASETS`と同じ持ち方）。
-WOOLDRIDGE_Y_X = {
-    "wage1": ("lwage", ["educ", "exper", "tenure"]),
-    "gpa2": ("colgpa", ["sat", "hsperc", "tothrs"]),
-    "mroz": ("inlf", MROZ_X),
-}
-
-
 @pytest.fixture(scope="module")
 def load_wooldridge():
     return wooldridge_loader()
 
 
 @pytest.mark.parametrize("cov_type", NON_HAC_COV_TYPES)
-@pytest.mark.parametrize("dataset_name", list(WOOLDRIDGE_DATASETS))
+@pytest.mark.parametrize("dataset_name", list(WOOLDRIDGE_CASES))
 def test_wooldridge_matches_statsmodels(
     fixtures, load_wooldridge, dataset_name, cov_type
 ):
     """Wooldridge実データ（wage1/gpa2/mroz）でのstatsmodels照合
     （Rとの照合は`test_ols_crosscheck.py::test_wooldridge_matches_r`）。
     """
-    y, x = WOOLDRIDGE_Y_X[dataset_name]
+    y, x = WOOLDRIDGE_CASES[dataset_name]
     df = load_wooldridge(dataset_name)
     options = OLSOptions(cov_type=cov_type)
     res = OLS(with_row_time(df), y=y, x=x, options=options).fit()
@@ -468,6 +450,7 @@ def test_wooldridge_wage1_region_cluster_matches_statsmodels(
     適合度統計量も検証する。
     """
     df = load_wooldridge("wage1")
+    wage1_y, wage1_x = WOOLDRIDGE_CASES["wage1"]
     region = (
         pl.when(pl.col("northcen") == 1)
         .then(pl.lit("northcen"))
@@ -482,8 +465,8 @@ def test_wooldridge_wage1_region_cluster_matches_statsmodels(
     options = OLSOptions(cov_type="cluster", cluster="region")
     res = OLS(
         with_row_time(df),
-        y="lwage",
-        x=["educ", "exper", "tenure"],
+        y=wage1_y,
+        x=wage1_x,
         options=options,
     ).fit()
 
@@ -503,11 +486,12 @@ def test_wooldridge_prminwge_hac_matches_statsmodels(
     `test_ols_crosscheck.py::test_wooldridge_prminwge_hac_matches_r`）。
     """
     df = load_wooldridge("prminwge")
+    y, x = WOOLDRIDGE_HAC_CASES["prminwge"]
     options = OLSOptions(cov_type="hac", hac_time=ROW_TIME)
     res = OLS(
         with_row_time(df),
-        y="lprepop",
-        x=["lmincov", "lusgnp"],
+        y=y,
+        x=x,
         options=options,
     ).fit()
 

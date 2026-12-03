@@ -34,6 +34,7 @@ from benchmark.common import (
     group_by_dataset_source,
     imbalanced_cluster_groups,
     run_fixture_cli,
+    two_group_labels,
 )
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
@@ -83,7 +84,7 @@ def build_fixtures() -> dict:
             # ならない）。
             n_g2 = pl.read_csv(DATA_DIR / "synthetic_baseline_k1.csv").height
             fixtures[scenario]["cluster_g2"] = _run_cluster_case(
-                groups=[str(i % 2) for i in range(n_g2)],
+                groups=two_group_labels(n_g2),
                 note="クラスタ数境界（G=2ちょうど）の成功パス確認用。"
                 "説明変数1個（q=1）に絞っている（OLSの同種ケース"
                 "相当。3個だとロバストWald検定の共分散行列が特異になり"

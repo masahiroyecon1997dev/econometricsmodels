@@ -31,7 +31,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -41,7 +40,7 @@ from _assertions import (
     assert_dict_close,
     assert_fields_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
     ROW_TIME,
@@ -63,12 +62,7 @@ from benchmark.linear.constants import (
 )
 from benchmark.linear.datasets import add_age_bin
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "wls_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "wls_crosscheck.json"
 
 # classical/HC0-3/clusterはRとほぼ機械精度で一致する（実測で相対誤差1e-13〜1e-15
 # 程度）。testing-policy.md「許容誤差」の基本方針（相対誤差1e-8）と揃える。

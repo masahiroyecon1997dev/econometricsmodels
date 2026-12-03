@@ -65,8 +65,8 @@ from benchmark.common import (
     imbalanced_cluster_groups,
     load_frozen_dataset,
     run_fixture_cli,
+    two_group_labels,
 )
-from benchmark.common.constants import MROZ_FORMULA
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.linear.constants import (
@@ -74,8 +74,11 @@ from benchmark.linear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     COV_TYPES,
     HAC_LAGS_EXPLICIT,
+    NON_HAC_COV_TYPES,
     NUMERIC_SCENARIOS,
     PREDICT_NEW_DATA,
+    WOOLDRIDGE_FORMULAS,
+    WOOLDRIDGE_HAC_FORMULAS,
 )
 from benchmark.linear.references.r import run_lm_r
 
@@ -160,7 +163,7 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
                 df_g2,
                 csv_path_g2,
                 formula_g2,
-                groups=[str(i % 2) for i in range(df_g2.height)],
+                groups=two_group_labels(df_g2.height),
                 suffix="_cluster_g2",
             )
 
@@ -259,34 +262,20 @@ def _run_cluster_case(
 
 
 def build_wooldridge_fixtures(tmpdir: Path) -> dict:
-    datasets = {
-        "wage1": (
-            "lwage ~ educ + exper + tenure",
-            ["hc0", "hc1", "hc2", "hc3"],
-        ),
-        "gpa2": (
-            "colgpa ~ sat + hsperc + tothrs",
-            ["hc0", "hc1", "hc2", "hc3"],
-        ),
-        # inlf（0/1）を被説明変数にした線形確率モデル（generate_ols_fixtures.pyと同じ）。
-        "mroz": (MROZ_FORMULA, ["hc0", "hc1", "hc2", "hc3"]),
-    }
     fixtures: dict = {}
-    # HACの実データ（時系列、年次昇順でn=38）。行順をそのまま時間順として使う。
-    hac_datasets = {"prminwge": "lprepop ~ lmincov + lusgnp"}
-    for name, (formula, hc_types) in datasets.items():
+    for name, formula in WOOLDRIDGE_FORMULAS.items():
         df = load_wooldridge(name)
         csv_path = _write_csv(df, tmpdir, name)
 
         fixtures[name] = {}
-        for cov_type in ["classical", *hc_types]:
+        for cov_type in NON_HAC_COV_TYPES:
             fixtures[name][cov_type] = run_lm_r(csv_path, formula, cov_type)
 
         if name == "wage1":
             fixtures[name]["cluster"] = _run_wage1_region_cluster_case(
                 df, csv_path, formula
             )
-    for name, formula in hac_datasets.items():
+    for name, formula in WOOLDRIDGE_HAC_FORMULAS.items():
         csv_path = _write_csv(load_wooldridge(name), tmpdir, name)
         fixtures[name] = {"hac": run_lm_r(csv_path, formula, "hac")}
     return fixtures

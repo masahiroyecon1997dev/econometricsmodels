@@ -51,7 +51,6 @@ fixestは内部実装（`cpp_driscoll_kraay`）のoff-by-oneで`bandwidth == T-1
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -61,7 +60,7 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _panel_helpers import bandwidth_cases, x_columns
@@ -75,23 +74,18 @@ from benchmark.common import (
     WAGEPAN_Y,
 )
 from benchmark.panel.cluster_cases import K1_CSV
-from benchmark.panel.fixtures.generate_fe_plm_crosscheck_fixtures import (
+from benchmark.panel.fe_cases import (
     DK_EXPLICIT_BANDWIDTHS,
     MAX_BANDWIDTH_SCENARIOS,
     NUMERIC_SCENARIOS,
-    WAGEPAN_COV_TYPES,
-    _cov_types_for,
+    WAGEPAN_PLM_COV_TYPES,
     dk_three_periods_frame,
     first_entities_frame,
+    plm_cov_types_for,
     skewed_entity_sizes_frame,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "fe_plm_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "fe_plm_crosscheck.json"
 
 RTOL = TOLERANCES["fe_plm_crosscheck"]["rtol"]
 ATOL = TOLERANCES["fe_plm_crosscheck"]["atol"]
@@ -101,7 +95,7 @@ RTOL_P_VALUE = TOLERANCES["fe_plm_crosscheck"]["rtol_p_value"]
 ONE_WAY_CASES = [
     (scenario, cov_type)
     for scenario in NUMERIC_SCENARIOS
-    for cov_type in _cov_types_for(scenario)
+    for cov_type in plm_cov_types_for(scenario)
 ]
 
 
@@ -313,7 +307,7 @@ def test_skewed_entity_sizes_cluster_matches_plm(crosscheck):
 # ── 凍結フィクスチャとの数値照合（実データ: Wooldridge wagepan） ───────
 
 
-@pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
+@pytest.mark.parametrize("cov_type", WAGEPAN_PLM_COV_TYPES)
 def test_wagepan_one_way_matches_plm(crosscheck, cov_type):
     df = load_wooldridge_dataset("wagepan")
     options = _options(cov_type, entity=WAGEPAN_ENTITY, dk_time=WAGEPAN_TIME)

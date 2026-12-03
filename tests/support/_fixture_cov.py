@@ -26,11 +26,10 @@ import json
 import math
 from pathlib import Path
 
+from _constants import BENCHMARKS_DIR
+
 COV_KEY = "cov_params"
 
-_REAL_FIXTURE_DIR = (
-    Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
-)
 
 # 統計量はあるが、意図的に行列を比べない葉（`<フィクスチャ名>/<葉のパス>` → 理由）。
 # 登録した葉は行列のフィクスチャに入れない（生成側で落とす）。リファレンスの行列が
@@ -149,7 +148,7 @@ def load_fixtures_with_cov(path: Path) -> dict:
     stats = json.loads(path.read_text())
     cov = json.loads(cov_fixture_path(path).read_text())
     cov.pop("_meta", None)
-    tracked = path.resolve().parent == _REAL_FIXTURE_DIR
+    tracked = path.resolve().parent == BENCHMARKS_DIR
     _merge(stats, cov, path.stem, tracked)
     leaves = _stats_leaves(stats, path.stem)
     uncovered = [

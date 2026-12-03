@@ -116,54 +116,25 @@ from benchmark.panel.cluster_cases import (
     cluster_g3_groups,
     cluster_imbalanced_groups,
 )
-from benchmark.panel.fixtures.generate_fe_crosscheck_fixtures import (
-    dk_three_periods_frame,
-)
-from benchmark.panel.fixtures.generate_fe_fixtures import (
-    NUMERIC_SCENARIOS,
-    SCENARIO_X_COLS,
+from benchmark.panel.fe_cases import NUMERIC_SCENARIOS, dk_three_periods_frame
+from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
+from benchmark.panel.re_cases import (
+    CROSSCHECK_COV_TYPES,
+    DK_EXPLICIT_BANDWIDTH_KEY,
+    DK_EXPLICIT_BANDWIDTHS,
+    HAUSMAN_COV_TYPES,
+    HAUSMAN_DK_BANDWIDTH_KEY,
+    HAUSMAN_KEY,
+    SCENARIO_COV_TYPES,
+    WAGEPAN_CROSSCHECK_COV_TYPES,
+    WAGEPAN_UNBALANCED,
+    wagepan_unbalanced,
 )
 from benchmark.panel.references.r import (
     default_dk_bandwidth,
     run_re_hausman_plm_r,
     run_re_plm_r,
 )
-
-# 全cov_typeが対象。hc2/hc3/cluster/dkはplmだけが参照実装（モジュールdoc
-# 「このフィクスチャだけが持つ統計量」参照）。classical/hc1はre.jsonのlinearmodelsでも
-# 検証するが、独立実装（plm）でも全統計量を検証する（F統計量を含む）。
-COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-
-# many_regressors（k=20、40エンティティ、T=6）はcluster（補助回帰の傾き係数
-# `2k=40`がG=40以下）・dk（検定対象`k=20`がT-1=5超）でハウスマン検定の
-# ロバスト共分散が構造的に特異になり、RE本体も`fit()`が`ValidationError`で
-# 失敗するため、cluster/dkの標準誤差の対象外にする（`_STRUCTURALLY_SINGULAR`）。
-SCENARIO_COV_TYPES: dict[str, list[str]] = {
-    "many_regressors": ["classical", "hc1", "hc2", "hc3"],
-}
-
-# wagepan（T=8）はdkも対象にする。`WAGEPAN_X`は3変数（ハウスマン検定の対象も
-# 3個）で`T-1=7 > 3`のため成立する。時点列は`year`。
-WAGEPAN_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-
-# ハウスマン検定はRE本体のcov_typeに連動するため、全cov_typeを対象にする
-# （モジュールdoc「ハウスマン検定」参照）。
-HAUSMAN_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-HAUSMAN_KEY = "hausman"
-
-# `dk_bandwidth`を明示指定した場合の標準誤差・推論統計量とハウスマン検定
-# （`vcovSCC`の`maxlag`に対応）。自動選択（`floor(4*(T/100)^(2/9))`）はT=6でも
-# T=25でも2に固定されるため、ラグ項なしの0・既定と同じ2・既定より大きい3を
-# 確かめる。T=25のcross_sectionally_correlatedだけは、T=6では動かないカーネルの
-# 3ラグ超の項を通すため中間の12も加える。
-DK_EXPLICIT_BANDWIDTH_KEY = "dk_explicit_bandwidth"
-HAUSMAN_DK_BANDWIDTH_KEY = "hausman_dk_bandwidth"
-DK_EXPLICIT_BANDWIDTHS: dict[str, list[int]] = {
-    "baseline": [0, 2, 3],
-    "autocorrelated": [0, 2, 3],
-    "unbalanced": [0, 2, 3],
-    "cross_sectionally_correlated": [0, 2, 3, 12],
-}
 
 # 補助回帰の傾き係数`2k`個に対し、クラスター数G（cluster）・時点数T（dk）が少なく
 # ロバスト共分散`Ŝ`が`rank(Ŝ) <= G-1`（またはT）で構造的に特異になるケース。
@@ -222,25 +193,6 @@ def _run_hausman(
 
 
 WAGEPAN_FORMULA = f"{WAGEPAN_Y} ~ {' + '.join(WAGEPAN_X)}"
-WAGEPAN_UNBALANCED = "wagepan_unbalanced"
-
-
-def wagepan_unbalanced(df: pl.DataFrame) -> pl.DataFrame:
-    """wagepanから決まった規則で行を落とした不均衡パネル（不均衡の実データの検証用）。
-
-    個体ID`nr`を4で割った余りで、0なら1980〜1981年（2観測）、1なら1980〜1983年（4観測）、
-    2なら1987年を除く7観測、3なら全8観測を残す。観測数が2〜8にばらつき、全個体が2観測以上
-    （singletonにならない）。
-    """
-    group = pl.col(WAGEPAN_ENTITY) % 4
-    year = pl.col(WAGEPAN_TIME)
-    keep = (
-        ((group == 0) & (year <= 1981))
-        | ((group == 1) & (year <= 1983))
-        | ((group == 2) & (year != 1987))
-        | (group == 3)
-    )
-    return df.filter(keep)
 
 
 def _run_effects(
@@ -337,7 +289,9 @@ def build_fixtures() -> dict:
     for scenario in NUMERIC_SCENARIOS:
         fixtures[scenario] = {
             cov_type: _run_effects_reference(scenario, cov_type)
-            for cov_type in SCENARIO_COV_TYPES.get(scenario, COV_TYPES)
+            for cov_type in SCENARIO_COV_TYPES.get(
+                scenario, CROSSCHECK_COV_TYPES
+            )
         }
         if scenario in DK_EXPLICIT_BANDWIDTHS:
             bandwidths = DK_EXPLICIT_BANDWIDTHS[scenario]
@@ -385,7 +339,7 @@ def build_fixtures() -> dict:
 
         fixtures["wagepan"] = {
             cov_type: _run_wagepan(csv_path, cov_type)
-            for cov_type in WAGEPAN_COV_TYPES
+            for cov_type in WAGEPAN_CROSSCHECK_COV_TYPES
         }
         fixtures["wagepan"][HAUSMAN_KEY] = _run_wagepan_hausman(csv_path)
 
@@ -394,7 +348,7 @@ def build_fixtures() -> dict:
         wagepan_unbalanced(df).write_csv(unbalanced_path)
         fixtures[WAGEPAN_UNBALANCED] = {
             cov_type: _run_wagepan(unbalanced_path, cov_type)
-            for cov_type in WAGEPAN_COV_TYPES
+            for cov_type in WAGEPAN_CROSSCHECK_COV_TYPES
         }
         fixtures[WAGEPAN_UNBALANCED][HAUSMAN_KEY] = _run_wagepan_hausman(
             unbalanced_path

@@ -46,12 +46,8 @@ from _assertions import (
     assert_dict_close,
     assert_inference_close,
 )
-from _fe_iv_gmm_helpers import (
-    FIXTURE_DIR,
-    expected_dk_bandwidth,
-    fit_case,
-    leaf,
-)
+from _constants import BENCHMARKS_DIR
+from _fe_iv_gmm_helpers import expected_dk_bandwidth, fit_case, leaf
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
@@ -74,7 +70,7 @@ R_SQUARED = ("r_squared_within", "r_squared_between", "r_squared_overall")
 
 @pytest.fixture(scope="module")
 def fixtures() -> dict:
-    return load_fixtures_with_cov(FIXTURE_DIR / "fe_iv_gmm.json")
+    return load_fixtures_with_cov(BENCHMARKS_DIR / "fe_iv_gmm.json")
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ────────────────────────

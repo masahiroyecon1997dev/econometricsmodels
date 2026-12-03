@@ -55,7 +55,6 @@ import subprocess
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import NamedTuple
 
 import polars as pl
 
@@ -67,58 +66,33 @@ from benchmark.common import (
     WAGEPAN_X,
     WAGEPAN_Y,
     group_by_dataset_source,
-    imbalanced_cluster_groups,
     run_fixture_cli,
+    two_group_labels,
 )
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import (
-    CLUSTER_IMBALANCED_CSV,
     K1_CSV,
     cluster_imbalanced_frame,
 )
-from benchmark.panel.fixtures.generate_fe_fixtures import (
+from benchmark.panel.fe_cases import (
+    CROSSCHECK_COV_TYPES,
+    DK_EXPLICIT_BANDWIDTHS,
     FE_SCENARIOS,
-    SCENARIO_X_COLS,
+    ROBUST_BOUNDARY_COV_TYPES,
+    SCENARIO_COV_TYPES,
+    TWO_WAY_CLUSTER_CASES,
+    WAGEPAN_CROSSCHECK_COV_TYPES,
+    dk_three_periods_frame,
+    two_way_cluster_frame,
 )
+from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
 from benchmark.panel.references.r import default_dk_bandwidth, run_fixest_r
 
 NUMERIC_SCENARIOS = FE_SCENARIOS
 
-# hc2/hc3はここでのみ検証する（fe.jsonのCOV_TYPESはclassical/hc1のみ）。
-# cluster/dkもモジュールdoc「cluster/dkはfixestが唯一の参照実装」の通りここ
-# でのみ検証する。
-COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
 
-# many_regressors（k=20、T=6）はk>T-1のためdkの同時検定が構造的に特異
-# （本実装は`ValidationError`、モジュールdoc参照）。
-SCENARIO_COV_TYPES: dict[str, list[str]] = {
-    "many_regressors": [c for c in COV_TYPES if c != "dk"],
-}
-
-# wagepan（T=8）はdkも対象にする。`WAGEPAN_X`は3変数（`T-1=7 > q=3`）で
-# dkの同時検定が成立し、時点列は`year`（fixestの`DK(lag) ~ year`）。
-# `fe.json`（linearmodels）はdkを持たない。
-WAGEPAN_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
 WAGEPAN_FORMULA_RHS = " + ".join(WAGEPAN_X)
-
-# dkのバンド幅を既定値以外で明示指定して検証するシナリオとバンド幅。既定式
-# `floor(4*(T/100)^(2/9))`はT=6でもT=25でも2になるため、既定より大きい3と、
-# 0（ラグ項なし）・1を入れる。系列相関が最も効くautocorrelatedも対象にする。
-# fixestは`bandwidth == T-1`で最終ラグを落とす（`fe-spec.md`3.3節）ため
-# `T-1`未満に限る（`T-1`はplm側`generate_fe_plm_crosscheck_fixtures.py`が
-# 持つ）。T=25のcross_sectionally_correlatedだけは、T=6では動かない
-# カーネルの3ラグ超の項を通すため中間の12も加える。2-wayはバランスパネル
-# （`FE_SCENARIOS`の2-way）。plmの明示バンド幅も同じ辞書を使う。
-DK_EXPLICIT_BANDWIDTHS: dict[str, list[int]] = {
-    "baseline": [0, 1, 3],
-    "autocorrelated": [0, 1, 3],
-    "unbalanced": [0, 1, 3],
-    "cross_sectionally_correlated": [0, 1, 3, 12],
-}
-
-# df_resid=1境界で追加検証するロバスト系cov_type（classicalは別キーで既存）。
-ROBUST_BOUNDARY_COV_TYPES = ["hc1", "hc2", "hc3"]
 
 
 def _formula(x_cols: list[str], effects_suffix: str) -> str:
@@ -143,67 +117,6 @@ def _run_dk_explicit_bandwidth(
     x_cols = SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
     formula = _formula(x_cols, "entity + time" if two_way else "entity")
     return run_fixest_r(csv_path, formula, "dk", dk_lag=bandwidth)
-
-
-# 2-wayでentity以外の列でクラスタリングするケース（`baseline.two_way_cluster_*`
-# と同じ`fe_baseline*.csv`上の動的列）。ケース名 -> `TwoWayClusterCase`。
-# fixestの`K.fixef="nonnested"`が分岐するのはtime（ネストする）とそれ以外
-# （ネストしない）の2通りで、g3_boundaryは自由度の境界、imbalancedはサイズの
-# 偏りを加える。
-#
-# - time: 時間効果とネストするクラスター。fixestの`K.fixef="nonnested"`は、
-#   クラスターにネストする固定効果を自由度に数えない分岐を踏む（entity効果
-#   だけが数えられる）。
-# - nonnested: どちらの固定効果ともネストしない列（行番号%4、G=4 > q=2）。
-#   固定効果を両方数える分岐を踏む。
-# - g3_boundary: ネストしない列でクラスター数`G = q+1`（q=2、分母自由度
-#   `G-1 = q`）。fixestの`wald()`が分母自由度を切り上げる境界。
-# - imbalanced: サイズが偏ったクラスター（`fe_baseline_cluster_imbalanced.csv`、
-#   entity=20×period=10のn=200、サイズ[2,3,5,10,30,50]のタイル）。
-class TwoWayClusterCase(NamedTuple):
-    csv_name: str
-    cluster: str  # クラスター列名
-    fixture_key: str  # `fixtures["baseline"]`のキー
-
-
-TWO_WAY_CLUSTER_CASES: dict[str, TwoWayClusterCase] = {
-    "time": TwoWayClusterCase(
-        "fe_baseline.csv", "time", "two_way_cluster_time"
-    ),
-    "nonnested": TwoWayClusterCase(
-        "fe_baseline.csv", "cluster_group", "two_way_cluster_nonnested"
-    ),
-    "g3_boundary": TwoWayClusterCase(
-        "fe_baseline.csv", "cluster_group", "two_way_cluster_g3_boundary"
-    ),
-    "imbalanced": TwoWayClusterCase(
-        CLUSTER_IMBALANCED_CSV,
-        "cluster_group",
-        "two_way_cluster_imbalanced",
-    ),
-}
-
-
-def two_way_cluster_frame(case: str) -> tuple[pl.DataFrame, str]:
-    """2-wayの非entityクラスター用データと、そのクラスター列名を返す
-    （`TWO_WAY_CLUSTER_CASES`）。クラスター列はCSVに含めず都度動的に付与する。
-    生成側・テスト側で同じデータを共有する。"""
-    csv_name, cluster, _ = TWO_WAY_CLUSTER_CASES[case]
-    df = pl.read_csv(DATA_DIR / csv_name)
-    if case == "time":
-        return df, cluster
-    if case == "nonnested":
-        groups = [str(i % 4) for i in range(df.height)]
-    elif case == "g3_boundary":
-        # entityと時点の位置の和%3: どちらの固定効果ともネストしない。
-        entity_pos = df["entity"].rank("dense") - 1
-        time_pos = df["time"].rank("dense") - 1
-        groups = ((entity_pos + time_pos) % 3).cast(pl.String).to_list()
-    elif case == "imbalanced":
-        groups = imbalanced_cluster_groups(df.height)
-    else:
-        raise ValueError(f"unknown two-way cluster case: {case}")
-    return df.with_columns(pl.Series(cluster, groups)), cluster
 
 
 def _run_two_way_cluster_case(tmpdir: Path, *, case: str) -> dict:
@@ -242,7 +155,7 @@ def _run_cluster_g2_case(tmpdir: Path) -> dict:
     境界値に近いケース」参照）。
     """
     df = pl.read_csv(DATA_DIR / K1_CSV)
-    groups = [str(i % 2) for i in range(df.height)]
+    groups = two_group_labels(df.height)
     df = df.with_columns(pl.Series("cluster_group", groups))
     csv_path = tmpdir / "fe_baseline_k1_with_cluster.csv"
     df.write_csv(csv_path)
@@ -267,14 +180,6 @@ def _run_cluster_g3_two_slopes_case(tmpdir: Path) -> dict:
     df.write_csv(csv_path)
     formula = _formula(["x1", "x2"], "entity")
     return run_fixest_r(csv_path, formula, "cluster", cluster="cluster_group")
-
-
-def dk_three_periods_frame() -> pl.DataFrame:
-    """`fe_baseline.csv`の先頭3時点だけを残した、dkの`T = q+1`（q=2）境界用
-    データ。生成側・テスト側で同じ絞り込みを共有する。"""
-    df = pl.read_csv(DATA_DIR / "fe_baseline.csv")
-    first_three = sorted(df["time"].unique().to_list())[:3]
-    return df.filter(pl.col("time").is_in(first_three))
 
 
 def _run_dk_three_periods_case(tmpdir: Path) -> dict:
@@ -329,7 +234,7 @@ def build_fixtures() -> dict:
     fixtures: dict = {}
 
     for scenario in NUMERIC_SCENARIOS:
-        cov_types = SCENARIO_COV_TYPES.get(scenario, COV_TYPES)
+        cov_types = SCENARIO_COV_TYPES.get(scenario, CROSSCHECK_COV_TYPES)
         fixtures[scenario] = {
             "one_way": {
                 cov_type: _run_effects(scenario, cov_type, two_way=False)
@@ -400,11 +305,11 @@ def build_fixtures() -> dict:
         fixtures["wagepan"] = {
             "one_way": {
                 cov_type: _run_wagepan(csv_path, cov_type, two_way=False)
-                for cov_type in WAGEPAN_COV_TYPES
+                for cov_type in WAGEPAN_CROSSCHECK_COV_TYPES
             },
             "two_way": {
                 cov_type: _run_wagepan(csv_path, cov_type, two_way=True)
-                for cov_type in WAGEPAN_COV_TYPES
+                for cov_type in WAGEPAN_CROSSCHECK_COV_TYPES
             },
         }
 

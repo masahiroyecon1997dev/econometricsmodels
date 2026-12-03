@@ -25,7 +25,8 @@ from functools import partial
 
 import pytest
 from _assertions import assert_close
-from _fe_iv_gmm_helpers import FIXTURE_DIR, fit_c_stat_case, leaf
+from _constants import BENCHMARKS_DIR
+from _fe_iv_gmm_helpers import fit_c_stat_case, leaf
 from _tolerances import TOLERANCES
 
 from benchmark.panel.fe_iv_gmm_cases import c_stat_cases
@@ -48,7 +49,7 @@ REFERENCES = {
 @pytest.fixture(scope="module")
 def fixtures() -> dict[str, dict]:
     return {
-        name: json.loads((FIXTURE_DIR / file).read_text())
+        name: json.loads((BENCHMARKS_DIR / file).read_text())
         for name, file in REFERENCES.items()
     }
 

@@ -32,52 +32,12 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.common.cov_fixtures import strip_cov_params
+from benchmark.panel.fe_cases import (
+    FE_SCENARIOS,
+    REFERENCE_COV_TYPES,
+    WAGEPAN_REFERENCE_COV_TYPES,
+)
 from benchmark.panel.references.linearmodels_ref import run
-
-# classical/hc1のみlinearmodelsと比較する。hc2/hc3はlinearmodels.PanelOLSが
-# 提供しないため対象外（fixestクロスチェック側のみで検証する単一参照実装の例外、
-# `linearmodels_ref.py`モジュールdoc参照）。cluster/dkは本実装の小標本補正が
-# fixest・Stata型（`G/(G-1)·(n-1)/(n-K)`、t分布の自由度`G-1`/`T-1`）に変わり
-# linearmodelsの`n/(n-extra_df-k)`とは一致しなくなったため、linearmodelsでは
-# なくfixestのみで検証する（`generate_fe_crosscheck_fixtures.py`、
-# `docs/spec/fe-spec.md`4章）。
-COV_TYPES = ["classical", "hc1"]
-
-# 組合せが欠ける不均衡パネル。1-wayも2-way（交互射影）も数値比較する。RE（2-wayは不均衡を拒否する）と
-# plm（2-wayに非対応）の数値比較の対象でもある。
-UNBALANCED_SCENARIOS = ["unbalanced"]
-
-# 不均衡パネルのうちFE（linearmodels・fixest）だけで数値比較するシナリオ。疎なパネルと、個体と時点の
-# つながりが2つの連結成分に分かれるパネル（`benchmark/panel/datasets.py`参照）。
-UNBALANCED_FE_ONLY_SCENARIOS = ["unbalanced_sparse", "unbalanced_disconnected"]
-
-# バランスパネル。1-way/2-way両方で数値比較する。
-TWO_WAY_SCENARIOS = [
-    "baseline",
-    "small_panel",
-    "heteroskedastic",
-    "autocorrelated",
-    "cross_sectionally_correlated",
-    "moderate_multicollinearity",
-    "high_condition_number",
-    "scale_variance_mild",
-    "many_regressors",
-    "outlier_regressor",
-    "high_variance",
-]
-
-NUMERIC_SCENARIOS = UNBALANCED_SCENARIOS + TWO_WAY_SCENARIOS
-
-# FEの数値比較（linearmodels・fixest）の対象。全て1-way・2-wayの両方で比べる。
-FE_SCENARIOS = NUMERIC_SCENARIOS + UNBALANCED_FE_ONLY_SCENARIOS
-
-# singleton_entity/singleton_time/zero_variance_regressorはここに含まない（いずれも
-# ValidationErrorの発生確認のみ、testing-policy.md「テストの3系統」参照。テストコード側で対応）。
-# unbalanced_two_way（先頭1行だけ欠ける）は数値比較ではなく、2-wayで推定できる成功パスの確認用。
-
-# 実データ（Wooldridge wagepan）。
-WAGEPAN_COV_TYPES = ["classical", "hc1"]
-
 
 # many_regressorsのみx1..x20（他シナリオはx1, x2の既定）。
 SCENARIO_X_COLS: dict[str, list[str]] = {
@@ -122,11 +82,11 @@ def build_fixtures() -> dict:
         fixtures[scenario] = {
             "one_way": {
                 cov_type: _run_effects(scenario, cov_type, two_way=False)
-                for cov_type in COV_TYPES
+                for cov_type in REFERENCE_COV_TYPES
             },
             "two_way": {
                 cov_type: _run_effects(scenario, cov_type, two_way=True)
-                for cov_type in COV_TYPES
+                for cov_type in REFERENCE_COV_TYPES
             },
         }
 
@@ -147,7 +107,7 @@ def build_fixtures() -> dict:
                 dataset_source="wooldridge",
                 y_col=WAGEPAN_Y,
             )
-            for cov_type in WAGEPAN_COV_TYPES
+            for cov_type in WAGEPAN_REFERENCE_COV_TYPES
         },
         "two_way": {
             cov_type: run(
@@ -160,7 +120,7 @@ def build_fixtures() -> dict:
                 dataset_source="wooldridge",
                 y_col=WAGEPAN_Y,
             )
-            for cov_type in WAGEPAN_COV_TYPES
+            for cov_type in WAGEPAN_REFERENCE_COV_TYPES
         },
     }
 
@@ -193,7 +153,7 @@ def build_fixtures() -> dict:
             "（benchmark/common/constants.pyのWAGEPAN_X参照）。"
             "cluster/dkはここに含まない（本実装の小標本補正がfixest・Stata型に"
             "変わりlinearmodelsとは一致しないため、fixestクロスチェックのみで"
-            "検証する、モジュールdoc・COV_TYPESのコメント参照）。"
+            "検証する、`fe_cases.py`の`REFERENCE_COV_TYPES`のコメント参照）。"
             "moderate_multicollinearity/high_condition_number/"
             "scale_variance_mild/many_regressors/"
             "outlier_regressor/high_varianceは悪条件・"

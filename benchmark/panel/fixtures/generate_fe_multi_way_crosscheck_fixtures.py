@@ -31,14 +31,10 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.common.cov_fixtures import strip_cov_params
-from benchmark.panel.fixtures.generate_fe_multi_way_fixtures import (
-    EFFECT_COLUMNS,
-    csv_path,
-)
+from benchmark.panel.fe_multi_way_cases import COV_TYPES, EFFECT_COLUMNS
+from benchmark.panel.fixtures.generate_fe_multi_way_fixtures import csv_path
 from benchmark.panel.multi_way_datasets import MULTI_WAY_SCENARIOS
 
-# 本実装のcov_typeと`AbsorbingLS.fit`の`cov_type`の対応。
-COV_TYPES = {"classical": "unadjusted", "hc1": "robust"}
 CONFIDENCE_LEVEL = 0.95
 
 # `AbsorbingLS`は固定効果をscipyのlsmrで反復して除く。既定の打ち切り（atol・btol=1e-8）のままだと

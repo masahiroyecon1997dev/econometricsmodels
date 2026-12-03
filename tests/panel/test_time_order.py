@@ -16,24 +16,18 @@ from __future__ import annotations
 import datetime as dt
 import json
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
 from _assertions import assert_dict_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, RE, FEOptions, REOptions
 
 SCENARIO = "cross_sectionally_correlated"
 N_PERIODS = 25
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "fe_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "fe_crosscheck.json"
 RTOL = TOLERANCES["fe_crosscheck"]["rtol"]
 ATOL = TOLERANCES["fe_crosscheck"]["atol"]
 

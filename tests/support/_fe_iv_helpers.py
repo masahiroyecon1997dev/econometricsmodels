@@ -6,16 +6,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import polars as pl
 from econometricsmodels import FEIV, FEIVOptions
 
 from benchmark.common import hac_auto_lag
 from benchmark.panel.fe_iv_cases import Case
-
-FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 
 def options_for(case: Case) -> FEIVOptions:

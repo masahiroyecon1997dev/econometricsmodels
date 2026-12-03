@@ -23,14 +23,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _re_oracle import (
@@ -42,7 +41,7 @@ from _re_oracle import (
 from _tolerances import TOLERANCES
 from econometricsmodels import RE, REOptions
 
-from benchmark.panel.fixtures.generate_re_two_way_fixtures import (
+from benchmark.panel.re_two_way_cases import (
     COV_TYPES,
     SMALL_PANEL_CASES,
     SMALL_PANEL_CSV,
@@ -51,12 +50,7 @@ from benchmark.panel.fixtures.generate_re_two_way_fixtures import (
     WAGEPAN_X_TWO_WAY,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "re_two_way.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "re_two_way.json"
 
 _TOL = TOLERANCES["re_two_way"]
 RTOL = _TOL["rtol"]

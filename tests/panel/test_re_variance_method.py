@@ -34,7 +34,6 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 
 import _error_expectations as msgs
 import numpy as np
@@ -42,7 +41,7 @@ import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_close, assert_option_case_insensitive
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
@@ -65,7 +64,7 @@ from econometricsmodels import (
     REOptions,
 )
 
-from benchmark.panel.fixtures.generate_re_variance_method_fixtures import (
+from benchmark.panel.re_variance_method_cases import (
     ALL_COV_TYPES,
     AMEMIYA_REJECTED_CASES,
     CASES,
@@ -77,12 +76,7 @@ from benchmark.panel.fixtures.generate_re_variance_method_fixtures import (
 )
 from benchmark.panel.references.statsmodels_ref import run_re_cluster
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "re_variance_method.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "re_variance_method.json"
 
 _TOL = TOLERANCES["re_variance_method"]
 RTOL = _TOL["rtol"]

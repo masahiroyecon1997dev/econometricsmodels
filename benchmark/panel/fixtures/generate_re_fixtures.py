@@ -23,92 +23,30 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 import linearmodels
-import polars as pl
 
 from benchmark.common import (
     BENCHMARKS_DIR,
     WAGEPAN_ENTITY,
     WAGEPAN_TIME,
-    WAGEPAN_X,
     WAGEPAN_Y,
     group_by_dataset_source,
     run_fixture_cli,
 )
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
-from benchmark.panel.fixtures.generate_fe_fixtures import (
-    NUMERIC_SCENARIOS,
-    SCENARIO_X_COLS,
+from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
+from benchmark.panel.re_cases import (
+    REFERENCE_COV_TYPES,
+    SCENARIOS,
+    TIME_INVARIANT_SCENARIOS,
+    WAGEPAN_DATASETS,
+    WAGEPAN_REFERENCE_COV_TYPES,
+    wagepan_dataset,
 )
-from benchmark.panel.fixtures.generate_re_crosscheck_fixtures import (
-    WAGEPAN_UNBALANCED,
-    wagepan_unbalanced,
-)
-from benchmark.panel.fixtures.generate_re_time_invariant_fixtures import (
+from benchmark.panel.re_time_invariant_cases import (
     SCENARIO_X_COLS as TIME_INVARIANT_X_COLS,
 )
-from benchmark.panel.fixtures.generate_re_time_invariant_fixtures import (
-    WAGEPAN_X_TIME_INVARIANT,
-)
 from benchmark.panel.references.linearmodels_ref import run_re
-
-# classical/hc1のみlinearmodelsと比較する。hc2/hc3はlinearmodels.RandomEffectsが
-# 提供しないため対象外（plmクロスチェック側のみで検証する単一参照実装の例外、
-# `linearmodels_ref.py`モジュールdoc「RE固有の相違点」参照）。cluster/dkは
-# 本実装の小標本補正がStata・R型（`G/(G-1)·(n-1)/(n-K)`、t分布の自由度
-# `G-1`/`T-1`）に変わりlinearmodelsの`n/(n-k)`とは一致しなくなったため、
-# plmのみで検証する（`generate_re_crosscheck_fixtures.py`、
-# `docs/spec/re-spec.md`4章）。
-COV_TYPES = ["classical", "hc1"]
-
-# `NUMERIC_SCENARIOS`（unbalanced + baseline/small_panel/heteroskedastic/
-# autocorrelated/cross_sectionally_correlated）はFE（generate_fe_fixtures.py）
-# のものをそのまま再利用する。REは常にentity方向のみ（1-way相当、`re-spec.md`5章）
-# なのでFEのような1-way/2-wayの区別が無い。singleton_entity/singleton_time/
-# unbalanced_two_way/unbalanced_sparse/unbalanced_disconnected/
-# zero_variance_regressorは含めない（FEのシナリオ。REの2-wayは不均衡を拒否する）。
-# linearmodelsは`small_sample=True`で、不均衡パネルでも本実装と同じトレース形の
-# Swamy-Aroraになる（`linearmodels_ref.py`モジュールdoc「RE固有の相違点」5参照）。
-#
-# 時間不変の列を含むシナリオ（`generate_re_time_invariant_fixtures.py`と同じCSV・列）も
-# 加える。linearmodels 7.1は時間不変の列をwithin回帰の自由度に数えず、σ_ε²・σ_u²とも
-# 本実装・plmと機械精度で一致する（バランスの`zero_variance_regressor`と、`T_i`が2〜10に
-# 偏る`time_invariant_multi_unbalanced`を含めて実測確認済み）。
-TIME_INVARIANT_SCENARIOS = [
-    "zero_variance_regressor",
-    "time_invariant_unbalanced",
-    "time_invariant_multi_unbalanced",
-]
-SCENARIOS = [*NUMERIC_SCENARIOS, *TIME_INVARIANT_SCENARIOS]
-
-# 不均衡パネルのシナリオ（実データは`WAGEPAN_UNBALANCED`）。linearmodelsの
-# `rsquared_between`は個体を重み付けしない（本実装は`T_i`で重み付けする）ため、
-# テストはこれらで`r_squared_between`を比べない。
-UNBALANCED_SCENARIOS = [
-    "unbalanced",
-    "time_invariant_unbalanced",
-    "time_invariant_multi_unbalanced",
-]
-
-# 実データ（Wooldridge wagepan）。FEと同じ変数選定
-# （benchmark/common/constants.pyのWAGEPAN_X参照）。行を落とした不均衡版
-# （`wagepan_unbalanced`、観測数2・4・7・8）と、時間不変の`educ`・`black`・`hisp`を
-# 加えた版（`wagepan_time_invariant`、`generate_re_time_invariant_fixtures.py`の
-# wagepanと同じ列）も同じ形で持つ。
-WAGEPAN_TIME_INVARIANT = "wagepan_time_invariant"
-WAGEPAN_DATASETS = ["wagepan", WAGEPAN_UNBALANCED, WAGEPAN_TIME_INVARIANT]
-WAGEPAN_COV_TYPES = ["classical", "hc1"]
-
-
-def wagepan_dataset(
-    wagepan: pl.DataFrame, dataset: str
-) -> tuple[pl.DataFrame, list[str]]:
-    """`WAGEPAN_DATASETS`の1つについて、データと説明変数を返す（テストと共用）。"""
-    if dataset == WAGEPAN_UNBALANCED:
-        return wagepan_unbalanced(wagepan), WAGEPAN_X
-    if dataset == WAGEPAN_TIME_INVARIANT:
-        return wagepan, WAGEPAN_X_TIME_INVARIANT
-    return wagepan, WAGEPAN_X
 
 
 def _scenario_x_cols(scenario: str) -> list[str]:
@@ -147,13 +85,14 @@ def build_fixtures() -> dict:
 
     for scenario in SCENARIOS:
         fixtures[scenario] = {
-            cov_type: _run_re(scenario, cov_type) for cov_type in COV_TYPES
+            cov_type: _run_re(scenario, cov_type)
+            for cov_type in REFERENCE_COV_TYPES
         }
 
     for dataset in WAGEPAN_DATASETS:
         fixtures[dataset] = {
             cov_type: _run_wagepan(dataset, cov_type)
-            for cov_type in WAGEPAN_COV_TYPES
+            for cov_type in WAGEPAN_REFERENCE_COV_TYPES
         }
 
     fixtures["_meta"] = {

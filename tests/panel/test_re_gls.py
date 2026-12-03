@@ -20,27 +20,18 @@ HC1〜HC3は観測ごとのスコアが変わるため対象外（`plm`の`vcovH
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
 from _assertions import assert_close, assert_inference_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 from econometricsmodels import RE, REOptions
 
-from benchmark.panel.fixtures.generate_re_gls_fixtures import (
-    COV_TYPES,
-    SCENARIOS,
-)
+from benchmark.panel.re_gls_cases import COV_TYPES, SCENARIOS
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "re_gls.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "re_gls.json"
 
 _TOL = TOLERANCES["re_gls"]
 RTOL = _TOL["rtol"]

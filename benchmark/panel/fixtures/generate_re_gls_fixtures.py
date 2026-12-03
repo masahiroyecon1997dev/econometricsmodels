@@ -39,24 +39,9 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.common.cov_fixtures import strip_cov_params
+from benchmark.panel.re_gls_cases import COV_TYPES, SCENARIOS
 from benchmark.panel.references.r import run_re_plm_r
 from benchmark.panel.references.statsmodels_ref import run_re_gls
-
-COV_TYPES = ["classical", "cluster"]
-
-# シナリオ -> (CSVの名前（拡張子なし）, 説明変数)。
-SCENARIOS: dict[str, tuple[str, list[str]]] = {
-    "unbalanced": ("fe_unbalanced", ["x1", "x2"]),
-    "time_invariant_unbalanced": (
-        "fe_time_invariant_unbalanced",
-        ["x1", "x2", "x_invariant"],
-    ),
-    "time_invariant_multi_unbalanced": (
-        "fe_time_invariant_multi_unbalanced",
-        ["x1", "x2", "x3", "z1", "z2"],
-    ),
-    "baseline": ("fe_baseline", ["x1", "x2"]),
-}
 
 
 def _run_scenario(csv_name: str, x_cols: list[str]) -> dict:

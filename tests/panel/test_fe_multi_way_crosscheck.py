@@ -15,30 +15,19 @@
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close, assert_inference_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions
 
-from benchmark.panel.fixtures.generate_fe_multi_way_crosscheck_fixtures import (
-    COV_TYPES,
-)
-from benchmark.panel.fixtures.generate_fe_multi_way_fixtures import (
-    EFFECT_COLUMNS,
-)
+from benchmark.panel.fe_multi_way_cases import COV_TYPES, EFFECT_COLUMNS
 from benchmark.panel.multi_way_datasets import MULTI_WAY_SCENARIOS
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "fe_multi_way_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "fe_multi_way_crosscheck.json"
 
 RTOL = TOLERANCES["fe_multi_way_crosscheck"]["rtol"]
 ATOL = TOLERANCES["fe_multi_way_crosscheck"]["atol"]

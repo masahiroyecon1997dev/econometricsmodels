@@ -35,7 +35,6 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-import polars as pl
 import statsmodels
 
 from benchmark.common import (
@@ -56,16 +55,13 @@ from benchmark.panel.cluster_cases import (
     cluster_g3_groups,
     cluster_imbalanced_groups,
 )
-from benchmark.panel.fixtures.generate_fe_fixtures import (
-    NUMERIC_SCENARIOS,
-    SCENARIO_X_COLS,
+from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
+from benchmark.panel.re_statsmodels_cluster_cases import (
+    SCENARIOS,
+    shuffled_cluster_imbalanced_frame,
 )
 from benchmark.panel.references.r import export_re_transformed_r
 from benchmark.panel.references.statsmodels_ref import run_re_cluster
-
-# many_regressorsはREのclusterが構造的に特異でValidationErrorになる。
-EXCLUDED_SCENARIOS = ["many_regressors"]
-SCENARIOS = [s for s in NUMERIC_SCENARIOS if s not in EXCLUDED_SCENARIOS]
 
 
 def _run_synthetic(scenario: str) -> dict:
@@ -73,21 +69,6 @@ def _run_synthetic(scenario: str) -> dict:
     x_cols = SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
     formula = f"y ~ {' + '.join(x_cols)}"
     return run_re_cluster(export_re_transformed_r(csv_path, formula))
-
-
-def shuffled_cluster_imbalanced_frame() -> pl.DataFrame:
-    """`cluster_imbalanced`と同じデータの行順を固定seedでシャッフルし、
-    `cluster_group`列（行位置に対するサイズ[2,3,5,10,30,50]のタイル）を付けたもの。
-
-    元データの行順がentity・時点でソート済みでないとき、`source_row`による
-    クラスター列の対応づけが効くことを確認するために使う（ソート済みでは
-    恒等写像でも順序入れ替えでも同じ結果になり、取り違えを検出できない）。
-    """
-    df = pl.read_csv(DATA_DIR / CLUSTER_IMBALANCED_CSV)
-    df = df.sample(fraction=1.0, shuffle=True, seed=7)
-    return df.with_columns(
-        pl.Series("cluster_group", cluster_imbalanced_groups())
-    )
 
 
 def _run_shuffled_cluster_imbalanced() -> dict:

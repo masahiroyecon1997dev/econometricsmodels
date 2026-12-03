@@ -44,7 +44,6 @@ fixestのHC2/HC3は固定効果のダミー行列のCholesky分解を使うた�
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -55,12 +54,12 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov, mark_cov_consumed
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions
 
-from benchmark.panel.fixtures.generate_fe_multi_way_fixtures import (
+from benchmark.panel.fe_multi_way_cases import (
     EFFECT_COLUMNS,
     NESTED_HC_FALLBACK_COV_TYPES,
     CovCase,
@@ -68,12 +67,7 @@ from benchmark.panel.fixtures.generate_fe_multi_way_fixtures import (
 )
 from benchmark.panel.multi_way_datasets import MULTI_WAY_SCENARIOS
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "fe_multi_way.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "fe_multi_way.json"
 
 RTOL = TOLERANCES["fe_multi_way_reference"]["rtol"]
 ATOL = TOLERANCES["fe_multi_way_reference"]["atol"]

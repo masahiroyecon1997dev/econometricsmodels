@@ -14,13 +14,12 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
 import statsmodels.api as sm
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import approx_param, raises_error
 from _helpers import assert_unit_change_invariant
 from _re_oracle import hand_computed
@@ -29,8 +28,6 @@ from econometricsmodels import (
     ErrorCode,
     REOptions,
 )
-
-_FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 
 @pytest.fixture(scope="module")
@@ -329,10 +326,10 @@ def test_one_way_accepts_time_only_regressor_like_plm(panel):
 
 # plm（`ercomp`）の準偏差変換の重み。`y ~ x1 + xt`（1-way、全エンティティで共通の
 # `1 - sqrt(σ_ε² / (T·σ_u² + σ_ε²))`）と`y ~ x1 + xi + xt`（2-way: id, time, total）。
-_ONE_WAY_REF = json.loads((_FIXTURES / "re_time_invariant.json").read_text())[
-    "synthetic"
-]["small_hand_time_only"]["classical"]
-_TWO_WAY_REF = json.loads((_FIXTURES / "re_two_way.json").read_text())[
+_ONE_WAY_REF = json.loads(
+    (BENCHMARKS_DIR / "re_time_invariant.json").read_text()
+)["synthetic"]["small_hand_time_only"]["classical"]
+_TWO_WAY_REF = json.loads((BENCHMARKS_DIR / "re_two_way.json").read_text())[
     "synthetic"
 ]["small_hand_all"]["classical"]
 THETA_ONE_WAY_X1_XT = 1 - math.sqrt(

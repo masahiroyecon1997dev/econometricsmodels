@@ -96,7 +96,7 @@ benchmarks/data/`に固定済みのCSVを読む（`benchmark/panel/freeze.py`参
    `small_sample=False`（重みなしのbetween回帰と調和平均`t_bar`）とは別の推定量になる。
    バランスパネルでは両者が一致し、既定と同じ値を返す（実測確認済み）。
    `rsquared_between`は`small_sample`に依らず個体を重み付けしないため、不均衡パネルでは
-   本実装（`T_i`で重み付け）と比べない（`generate_re_fixtures.py`参照）。
+   本実装（`T_i`で重み付け）と比べない（`re_cases.py`の`UNBALANCED_SCENARIOS`参照）。
 
 `hc2`/`hc3`はFEと同じ理由（`linearmodels`が提供しない）で対象外——REは
 `plm::vcovHC(method="white1", type="HC2"/"HC3")`を唯一の参照実装とする

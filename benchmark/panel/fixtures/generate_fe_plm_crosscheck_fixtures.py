@@ -60,41 +60,24 @@ from benchmark.common import (
 )
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
-from benchmark.panel.cluster_cases import CLUSTER_IMBALANCED_CSV, K1_CSV
-from benchmark.panel.fixtures.generate_fe_crosscheck_fixtures import (
+from benchmark.panel.cluster_cases import K1_CSV
+from benchmark.panel.fe_cases import (
     DK_EXPLICIT_BANDWIDTHS,
-    SCENARIO_COV_TYPES,
-    dk_three_periods_frame,
-)
-from benchmark.panel.fixtures.generate_fe_fixtures import (
+    MAX_BANDWIDTH_SCENARIOS,
     NUMERIC_SCENARIOS,
-    SCENARIO_X_COLS,
+    WAGEPAN_PLM_COV_TYPES,
+    dk_three_periods_frame,
+    first_entities_frame,
+    plm_cov_types_for,
+    skewed_entity_sizes_frame,
 )
+from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
 from benchmark.panel.references.r import default_dk_bandwidth, run_fe_plm_r
 
-# plmで検証できるのは1-wayのclusterとdkのみ（モジュールdoc参照）。
-# many_regressors（k=20、T=6）はk>T-1のためdkが対象外（fe_crosscheck.jsonと同じ）。
-COV_TYPES = ["cluster", "dk"]
-
-# wagepan（T=8、`WAGEPAN_X`は3変数で`T-1=7 > q=3`）はdkも対象にする。
-WAGEPAN_COV_TYPES = ["cluster", "dk"]
 WAGEPAN_FORMULA_RHS = " + ".join(WAGEPAN_X)
 
-# `bandwidth == T-1`境界を検証するシナリオ（バランス・不均衡・短いT=4）。
-MAX_BANDWIDTH_SCENARIOS = ["baseline", "unbalanced", "small_panel"]
-
-# entityあたりの観測数を偏らせる（先頭から数えた期数）。entityごとに循環して
-# 割り当てる（`testing-policy.md`「テスト用データセット」3.の偏ったサイズ）。
-SKEWED_ENTITY_SIZES = [2, 3, 5, 10]
 
 BOUNDARY_FORMULA = "y ~ x1 + x2"
-
-
-def _cov_types_for(scenario: str) -> list[str]:
-    allowed = SCENARIO_COV_TYPES.get(scenario)
-    if allowed is None:
-        return COV_TYPES
-    return [c for c in COV_TYPES if c in allowed]
 
 
 def _formula(x_cols: list[str]) -> str:
@@ -115,31 +98,6 @@ def _run_max_bandwidth(scenario: str) -> dict:
     csv_path = DATA_DIR / f"fe_{scenario}.csv"
     n_periods = pl.read_csv(csv_path)["time"].n_unique()
     return _run_effects(scenario, "dk", maxlag=n_periods - 1)
-
-
-def first_entities_frame(csv_name: str, n_entities: int) -> pl.DataFrame:
-    """先頭`n_entities`個のentityだけを残したデータ（クラスター数の境界用。
-    plmのクラスターはentity単位のため、非entityのクラスター列の代わりに
-    entity数を絞る）。"""
-    df = pl.read_csv(DATA_DIR / csv_name)
-    keep = df["entity"].unique(maintain_order=True).to_list()[:n_entities]
-    return df.filter(pl.col("entity").is_in(keep))
-
-
-def skewed_entity_sizes_frame() -> pl.DataFrame:
-    """`fe_baseline_cluster_imbalanced.csv`（20 entity × 10期）を、entityごとに
-    先頭`SKEWED_ENTITY_SIZES`期（循環）だけ残した、entityあたりの観測数が
-    偏った不均衡データ。生成側・テスト側で共有する。"""
-    df = pl.read_csv(DATA_DIR / CLUSTER_IMBALANCED_CSV)
-    entities = df["entity"].unique(maintain_order=True).to_list()
-    size_of = {
-        e: SKEWED_ENTITY_SIZES[i % len(SKEWED_ENTITY_SIZES)]
-        for i, e in enumerate(entities)
-    }
-    return df.filter(
-        pl.col("time").cum_count().over("entity")
-        <= pl.col("entity").replace_strict(size_of)
-    )
 
 
 def _run_frame(
@@ -216,7 +174,7 @@ def build_fixtures() -> dict:
         fixtures[scenario] = {
             "one_way": {
                 cov_type: _run_effects(scenario, cov_type)
-                for cov_type in _cov_types_for(scenario)
+                for cov_type in plm_cov_types_for(scenario)
             }
         }
 
@@ -240,7 +198,7 @@ def build_fixtures() -> dict:
         fixtures["wagepan"] = {
             "one_way": {
                 cov_type: _run_wagepan(csv_path, cov_type)
-                for cov_type in WAGEPAN_COV_TYPES
+                for cov_type in WAGEPAN_PLM_COV_TYPES
             }
         }
 

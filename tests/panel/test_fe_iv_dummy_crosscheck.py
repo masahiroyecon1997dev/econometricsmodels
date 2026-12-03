@@ -35,7 +35,8 @@ from functools import partial
 
 import pytest
 from _assertions import assert_close, assert_cov_params_close
-from _fe_iv_helpers import FIXTURE_DIR, fit_case, leaf
+from _constants import BENCHMARKS_DIR
+from _fe_iv_helpers import fit_case, leaf
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
@@ -56,7 +57,9 @@ NUMPY_ONLY_COV_TYPES = ("hc2", "hc3")
 
 @pytest.fixture(scope="module")
 def fixtures() -> dict:
-    return load_fixtures_with_cov(FIXTURE_DIR / "fe_iv_dummy_crosscheck.json")
+    return load_fixtures_with_cov(
+        BENCHMARKS_DIR / "fe_iv_dummy_crosscheck.json"
+    )
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ────────────────────────

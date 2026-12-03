@@ -29,12 +29,11 @@ statsmodelsが同じ規約を持たず（`hac-groupsum`の`df_resid_inference`�
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close, assert_inference_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _panel_helpers import x_columns
@@ -48,17 +47,12 @@ from benchmark.panel.cluster_cases import (
     cluster_g3_groups,
     cluster_imbalanced_groups,
 )
-from benchmark.panel.fixtures.generate_re_statsmodels_cluster_fixtures import (
+from benchmark.panel.re_statsmodels_cluster_cases import (
     SCENARIOS,
     shuffled_cluster_imbalanced_frame,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "re_statsmodels_cluster.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "re_statsmodels_cluster.json"
 
 RTOL = TOLERANCES["re_statsmodels_cluster"]["rtol"]
 ATOL = TOLERANCES["re_statsmodels_cluster"]["atol"]

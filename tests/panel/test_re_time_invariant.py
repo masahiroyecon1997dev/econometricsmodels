@@ -42,13 +42,11 @@ FEでは識別できず拒否されるが、REでは識別できる（`re-spec.m
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import polars as pl
 import pytest
 from _assertions import assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
@@ -63,7 +61,7 @@ from _re_oracle import (
 from _tolerances import TOLERANCES
 from econometricsmodels import RE, ErrorCode, REOptions, ValidationError
 
-from benchmark.panel.fixtures.generate_re_time_invariant_fixtures import (
+from benchmark.panel.re_time_invariant_cases import (
     COV_TYPES,
     HAUSMAN_KEY,
     SCENARIO_CSV,
@@ -75,12 +73,7 @@ from benchmark.panel.fixtures.generate_re_time_invariant_fixtures import (
     WAGEPAN_X_TREND,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "re_time_invariant.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "re_time_invariant.json"
 
 _TOL = TOLERANCES["re_time_invariant"]
 RTOL = _TOL["rtol"]

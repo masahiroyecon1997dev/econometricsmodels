@@ -52,7 +52,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -62,7 +61,7 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _panel_helpers import x_columns
@@ -70,19 +69,17 @@ from _tolerances import TOLERANCES
 from econometricsmodels import RE, REOptions
 
 from benchmark.common import WAGEPAN_ENTITY, WAGEPAN_Y
-from benchmark.panel.fixtures.generate_re_fixtures import (
-    COV_TYPES,
+from benchmark.panel.re_cases import (
+    REFERENCE_COV_TYPES,
     SCENARIOS,
     UNBALANCED_SCENARIOS,
-    WAGEPAN_COV_TYPES,
     WAGEPAN_DATASETS,
+    WAGEPAN_REFERENCE_COV_TYPES,
     WAGEPAN_UNBALANCED,
     wagepan_dataset,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks" / "re.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "re.json"
 
 RTOL = TOLERANCES["re_reference"]["rtol"]
 ATOL = TOLERANCES["re_reference"]["atol"]
@@ -137,7 +134,7 @@ def _check_result(
 # ── 凍結フィクスチャとの数値照合（合成データ） ───────────────────────
 
 
-@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize("cov_type", REFERENCE_COV_TYPES)
 @pytest.mark.parametrize("scenario", SCENARIOS)
 def test_matches_linearmodels(fixtures, scenario, cov_type):
     df = pl.read_csv(DATA_DIR / f"fe_{scenario}.csv")
@@ -156,7 +153,7 @@ def test_matches_linearmodels(fixtures, scenario, cov_type):
 # ── 凍結フィクスチャとの数値照合（実データ: Wooldridge wagepan） ───────
 
 
-@pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
+@pytest.mark.parametrize("cov_type", WAGEPAN_REFERENCE_COV_TYPES)
 @pytest.mark.parametrize("dataset", WAGEPAN_DATASETS)
 def test_wagepan_matches_linearmodels(fixtures, dataset, cov_type):
     df, x_cols = wagepan_dataset(load_wooldridge_dataset("wagepan"), dataset)

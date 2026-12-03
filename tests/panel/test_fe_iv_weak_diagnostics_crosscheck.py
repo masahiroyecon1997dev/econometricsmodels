@@ -30,7 +30,8 @@ from functools import partial
 
 import pytest
 from _assertions import assert_close
-from _fe_iv_helpers import FIXTURE_DIR, fit_case, leaf
+from _constants import BENCHMARKS_DIR
+from _fe_iv_helpers import fit_case, leaf
 from _tolerances import TOLERANCES
 
 from benchmark.panel.fe_iv_cases import ivdiag_cases
@@ -43,7 +44,7 @@ CASES = ivdiag_cases()
 
 @pytest.fixture(scope="module")
 def fixtures() -> dict:
-    path = FIXTURE_DIR / "fe_iv_weak_diagnostics_crosscheck.json"
+    path = BENCHMARKS_DIR / "fe_iv_weak_diagnostics_crosscheck.json"
     return json.loads(path.read_text())
 
 

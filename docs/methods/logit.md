@@ -26,7 +26,11 @@ with score \(s_i = (y_i - p_i)\,x_i\) and Hessian \(H = -X'WX\), where \(p_i = \
 
 `tol` is a threshold on the gradient norm. The gradient is that of the log-likelihood with respect to the coefficients of the standardized columns (with an intercept, each column is centered and divided by its standard deviation). For `"newton"` it applies to the total gradient; for `"bfgs"` and `"lbfgs"` it applies to the total gradient divided by `n`. The default depends on the solver (`1e-6` for `"newton"`, `1e-8` for the others), and an explicit `tol` is used as given. When the solver has not converged after `max_iter` iterations, `fit()` raises an error unless `raise_on_non_convergence=False`, in which case the last iterate is returned with `converged=False`. `n_iter` is the number of iterations used.
 
-How close the solvers stop to the exact maximum. Every solver stops at a convergence criterion, so none of them returns the exact maximum. `"newton"` converges quadratically, so its gradient is usually far below `tol` when it stops, but on ill-conditioned problems (for example near separation) its default `tol` can still leave it off by about `1e-6` in relative terms. `"bfgs"` and `"lbfgs"` stop when the gradient criterion is met, when the line search can make no further progress near the target, or when the log-likelihood no longer changes within floating-point precision. Their estimate is then off by about the Newton step \(H^{-1}g\) at the stopping point, where \(g\) and \(H\) are the gradient and the Hessian of the log-likelihood in the standardized parameterization. In the [verification scenarios](../guide/verification.md) their coefficients and standard errors agree with those of `"newton"` to about `2e-7` in relative terms (about `2e-6` near separation), which is far smaller than the standard error of a typical coefficient. A smaller `tol` often brings them closer, but not always, because of the last stopping rule; use `"newton"`, with a smaller `tol` on ill-conditioned problems, when the closest agreement is needed.
+**How close the solvers stop to the exact maximum.** Every solver stops at a convergence criterion, so none of them returns the exact maximum. `"newton"` converges quadratically, so its gradient is usually far below `tol` when it stops, but on ill-conditioned problems (for example near separation) its default `tol` can still leave it off by about `1e-6` in relative terms.
+
+`"bfgs"` and `"lbfgs"` stop when the gradient criterion is met, when the line search can make no further progress near the target, or when the log-likelihood no longer changes within floating-point precision. Their estimate is then off by about the Newton step \(H^{-1}g\) at the stopping point, where \(g\) and \(H\) are the gradient and the Hessian of the log-likelihood in the standardized parameterization.
+
+In the [verification scenarios](../guide/verification.md) their coefficients and standard errors agree with those of `"newton"` to about `2e-7` in relative terms (about `2e-6` near separation), which is far smaller than the standard error of a typical coefficient. A smaller `tol` often brings them closer, but not always, because of the last stopping rule; use `"newton"`, with a smaller `tol` on ill-conditioned problems, when the closest agreement is needed.
 
 ### Separation
 
@@ -58,7 +62,7 @@ Let \(\ell_0\) be the log-likelihood of the model with only an intercept. It has
 \ell_0 = n_1 \ln\bar y + n_0 \ln(1-\bar y)
 \]
 
-where \(n_1\) and \(n_0\) are the numbers of observations with \(y=1\) and \(y=0\), and \(\bar y = n_1/n\). Let \(q = k-1\) be the number of slope coefficients.
+where \(n_1\) and \(n_0\) are the numbers of observations with \(y=1\) and \(y=0\), and \(\bar y = n_1/n\). Let \(q = k-1\), which is the number of slope coefficients when the model has an intercept (the case `include_intercept=False` is described below).
 
 \[
 \mathrm{LR} = 2(\ell - \ell_0) \sim \chi^2(q), \qquad

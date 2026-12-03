@@ -6,7 +6,7 @@ This page defines what `Probit` computes. Probit is the same maximum-likelihood 
 
 ## Model and estimator
 
-The dependent variable \(y_i\) is coded 0 or 1, and
+The dependent variable \(y_i\) is [coded 0 or 1](logit.md#model-and-estimator), and
 
 \[
 P(y_i = 1 \mid x_i) = \Phi(x_i'\theta)

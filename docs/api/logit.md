@@ -2,7 +2,7 @@
 
 **Logit**: [Usage](../usage/logit.md) · **Options and results** · [Definitions](../methods/logit.md)
 
-`Logit` estimates a binary logistic regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`), and its results add `marginal_effects()`, `predict()` and `pred_table()`.
+`Logit` estimates a binary logistic regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`), and its results add `marginal_effects()`, `predict()`, `augment()` and `pred_table()`.
 
 The estimator, the `cov_type` options (`classical`, `opg`, `hc0`, `hc1`, `cluster`), the solvers and convergence rules, separation, the z tests, the likelihood-ratio test and the marginal effects are defined in [Definitions: Logit](../methods/logit.md).
 

@@ -2,7 +2,7 @@
 
 **Probit**: **Usage** · [Options and results](../api/probit.md) · [Definitions](../methods/probit.md)
 
-`Probit` estimates a binary probit regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. Its API is identical to [Logit](logit.md) — the only difference is the link function (the standard normal CDF `Φ` in place of the logistic CDF `Λ`). For three or more ordered categories, use [OrderedProbit](ordered_probit.md) or [OrderedLogit](ordered_logit.md).
+`Probit` estimates a binary probit regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. Its API is identical to [Logit](logit.md) — the only difference is the link function (the standard normal CDF `Φ` in place of the logistic CDF `Λ`). With an intercept (the default), a `y` that has the same value in every row raises a `ValidationError`. For three or more ordered categories, use [OrderedProbit](ordered_probit.md) or [OrderedLogit](ordered_logit.md).
 
 ```python
 import polars as pl
@@ -25,7 +25,7 @@ print(result.pseudo_r_squared)
 
 ## Standard errors and solvers
 
-`ProbitOptions` supports the same `cov_type` (`"classical"`, `"opg"`, `"hc0"`, `"hc1"`, `"cluster"`) and `solver` choices as `LogitOptions`, and the guidance on [choosing between them](logit.md#standard-errors-and-solvers) applies unchanged. See [Options and results](../api/probit.md) for the full list of options. All three solvers target the same estimate; `"bfgs"` and `"lbfgs"` stop at a convergence criterion and agree with `"newton"` to about `2e-7` in relative terms (see [Solvers and convergence](../methods/logit.md#solvers-and-convergence)); use `"newton"` when the closest agreement is needed.
+`ProbitOptions` supports the same `cov_type` (`"classical"`, `"opg"`, `"hc0"`, `"hc1"`, `"cluster"`) and `solver` choices as `LogitOptions`, and the guidance on [choosing between them](logit.md#standard-errors-and-solvers), including how closely the solvers agree, applies unchanged. See [Options and results](../api/probit.md) for the full list of options.
 
 ```python
 from econometricsmodels import ProbitOptions
@@ -40,7 +40,7 @@ print(robust.std_errors["x1"], clustered.std_errors["x1"])
 
 ## Predictions and marginal effects
 
-`ProbitResults.predict()`, `augment()`, `pred_table()`, and `marginal_effects()` work exactly like their [Logit](logit.md#predicted-values-and-classification-table) counterparts (substitute `Probit`/`ProbitOptions` for `Logit`/`LogitOptions` in the examples above).
+`ProbitResults.predict()`, `augment()`, `pred_table()`, and `marginal_effects()` work exactly like their [Logit](logit.md#predictions-and-marginal-effects) counterparts (substitute `Probit`/`ProbitOptions` for `Logit`/`LogitOptions` in the examples above).
 
 ## Covariance matrix of the coefficients
 
@@ -48,4 +48,4 @@ print(robust.std_errors["x1"], clustered.std_errors["x1"])
 
 ## See also
 
-[Logit](logit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[Logit](logit.md), [Tobit](tobit.md), [OrderedProbit](ordered_probit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

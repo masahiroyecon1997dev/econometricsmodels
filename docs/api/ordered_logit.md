@@ -2,7 +2,7 @@
 
 **OrderedLogit**: [Usage](../usage/ordered_logit.md) · **Options and results** · [Definitions](../methods/ordered_logit.md)
 
-`OrderedLogit` estimates an ordered logistic regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`) and the options of [Logit](logit.md) except `include_intercept`: the cutpoints take the place of the intercept. Its results add the cutpoints (`categories`, `cutpoints`, `cutpoint_names`), `predict()` with the probability of every category, and a classification table with one row and one column per category (`pred_table()`).
+`OrderedLogit` estimates an ordered logistic regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`) and the options of [Logit](logit.md) except `include_intercept`: the cutpoints take the place of the intercept. Its results add the cutpoints (`categories`, `cutpoints`, `cutpoint_names`), `predict()` and `augment()` with the probability of every category, and a classification table with one row and one column per category (`pred_table()`).
 
 The model, the estimator, the `cov_type` options (`classical`, `opg`, `hc0`, `hc1`, `cluster`), the solvers, separation, the z tests, the likelihood-ratio test and the predictions are defined in [Definitions: OrderedLogit](../methods/ordered_logit.md).
 

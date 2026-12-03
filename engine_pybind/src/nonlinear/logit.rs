@@ -67,7 +67,7 @@ pub struct LogitOptions {
     /// When true, a column of all 1.0 is prepended to the design matrix.
     /// If the user's `x` already contains a constant column while this is true,
     /// the resulting perfect collinearity raises `ComputationError` (singular
-    /// Hessian).
+    /// design matrix).
     #[pyo3(get, set)]
     pub include_intercept: bool,
 
@@ -92,31 +92,40 @@ pub struct LogitOptions {
     #[pyo3(get)]
     pub max_iter: i64,
 
-    /// Convergence tolerance. For `solver="newton"`, an absolute threshold on
-    /// the total gradient norm (default `1e-6`). For `solver="bfgs"`/`"lbfgs"`,
-    /// a per-observation-average gradient threshold (the total gradient norm
-    /// divided by the number of observations must fall below `tol`, default
-    /// `1e-8`), matching how statsmodels/scipy normalize convergence checks
-    /// by `nobs`. The two defaults are not interchangeable: Newton's absolute
-    /// semantics with a `1e-8` threshold (or bfgs/lbfgs's normalized
-    /// semantics with a `1e-6` threshold) measurably degrades either speed or
-    /// precision. Passing `tol` explicitly always uses the
-    /// semantics of the chosen `solver`. For `bfgs`/`lbfgs`, the solver also
-    /// reports convergence when the gradient norm is within `100 * tol` of the
-    /// target and the line search can no longer make progress because the
-    /// log-likelihood has reached floating-point precision (common with very
-    /// large samples); this window scales with `tol`, so it widens if you
-    /// loosen `tol`. For `bfgs`/`lbfgs`, `tol` decides when the iteration
-    /// stops, so the estimate falls short of the exact maximum by roughly the
+    /// Convergence tolerance on the norm of the gradient of the log-likelihood.
+    /// The solver works on standardized columns, and the gradient is the one with
+    /// respect to their coefficients (see "Solvers and convergence" on the
+    /// definitions page).
+    ///
+    /// What the threshold applies to depends on `solver`:
+    ///
+    /// - `"newton"`: the total gradient norm must fall below `tol` (default
+    ///   `1e-6`).
+    /// - `"bfgs"` and `"lbfgs"`: the total gradient norm divided by the number of
+    ///   observations must fall below `tol` (default `1e-8`), matching how
+    ///   statsmodels/scipy normalize convergence checks by `nobs`.
+    ///
+    /// A `tol` passed explicitly is interpreted as described for the chosen
+    /// `solver`. The two defaults are not interchangeable: swapping them
+    /// measurably degrades speed or precision.
+    ///
+    /// `"bfgs"` and `"lbfgs"` also report convergence when the line search can no
+    /// longer make progress because the log-likelihood has reached
+    /// floating-point precision (common with very large samples) and the
+    /// gradient norm is below 100 times the threshold above. This window widens
+    /// if you loosen `tol`.
+    ///
+    /// Their estimate therefore falls short of the exact maximum by roughly the
     /// Newton step at the stopping point. In the verification scenarios the
     /// coefficients and standard errors differ from those of `solver="newton"`
     /// by about `2e-7` in relative terms (about `2e-6` near separation). A
     /// smaller `tol` often brings them closer, but a run also stops when the
     /// log-likelihood no longer changes within floating-point precision, and
-    /// then a smaller `tol` changes nothing. Note: the solver-dependent
-    /// default is resolved once, at construction time. Changing `solver`
-    /// afterwards via the setter does not re-resolve `tol` — set both together
-    /// (or set `tol` explicitly) if you change `solver` after construction.
+    /// then a smaller `tol` changes nothing.
+    ///
+    /// The solver-dependent default is resolved once, when the options object is
+    /// created. Changing `solver` afterwards does not change `tol`, so set both
+    /// together if you change `solver`.
     #[pyo3(get)]
     pub tol: f64,
 

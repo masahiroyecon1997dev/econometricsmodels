@@ -89,7 +89,7 @@ class Logit:
                 A subclass of `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. non-convergence, a singular
-                Hessian/OPG matrix, or complete or quasi-complete
+                design, Hessian or OPG matrix, or complete or quasi-complete
                 separation of the outcome, for which no finite
                 maximum likelihood estimate exists). A subclass of
                 `RuntimeError`.
@@ -233,7 +233,8 @@ class LogitResults:
     def lr_p_value(self) -> float:
         """P-value of the likelihood-ratio test (chi-squared distribution).
 
-        See `lr_statistic` for the case `include_intercept=False`.
+        `NaN` when `lr_df` is `None`. See `lr_statistic` for the case
+        `include_intercept=False`.
         """
         return self._raw.lr_p_value
 
@@ -399,9 +400,9 @@ class LogitResults:
     ) -> list[dict[str, float | str]]:
         """Marginal effects (`dy/dx`) with delta-method standard errors.
 
-        Independent of the `confidence_level` used in `fit()` (may
-        differ from it). The
-        constant term (intercept) is excluded from the output.
+        The constant term (intercept) is excluded from the output.
+        `confidence_level` is an argument of its own: it need not equal the
+        one passed to `fit()`.
 
         Args:
             at: The representative point at which to evaluate the
@@ -414,7 +415,8 @@ class LogitResults:
         Returns:
             A list of dictionaries, one per explanatory variable
             (excluding the intercept). Keys are `param_name`, `effect`,
-            `std_error`, `test_stat`, `p_value`, `conf_lower`, `conf_upper`. `test_stat` is
+            `std_error`, `test_stat`, `p_value`, `conf_lower`,
+            `conf_upper`. `test_stat` is
             always a z-statistic (normal distribution). `effect` is
             the marginal effect estimate, the derivative of the
             predicted probability (the same as `get_margeff(method=

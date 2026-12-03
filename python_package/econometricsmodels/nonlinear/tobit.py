@@ -353,25 +353,27 @@ class TobitResults:
                 predicted values for the training data used in
                 `fit()`.
             target: Which quantity to predict. One of
-                `"expected_latent"` (`E[y*|x] = x'β`),
-                `"expected_observed"` (default; `E[y|x]`, the
+                `"expected_latent"` (`E[y* | x] = x'β`),
+                `"expected_observed"` (default; `E[y | x]`, the
                 censoring-adjusted conditional expectation, directly
                 comparable to the observed `y`),
-                `"prob_uncensored"` (`P(uncensored|x)`), or
-                `"expected_uncensored"` (`E[y|lower<y<upper,x]`, the
-                expectation restricted to the uncensored region; with
-                a single lower bound of 0 this is `E[y|y>0,x]`).
+                `"prob_uncensored"` (`P(lower < y < upper | x)`), or
+                `"expected_uncensored"` (`E[y | lower < y < upper, x]`,
+                the expectation restricted to the uncensored region;
+                with a single lower bound of 0 this is
+                `E[y | y > 0, x]`).
                 Case-insensitive. Independent of `new_data`: the same
                 four targets are available whether predicting on the
                 training data or new data, and for left-, right- and
                 two-sided censoring.
 
-                The last three are related by `E[y|x] = lower *
-                P(y*<=lower|x) + upper * P(y*>=upper|x) +
-                P(uncensored|x) * E[y|lower<y<upper,x]`, where `y*` is
-                the latent variable; the term of a bound that does not
-                exist is dropped (with a single lower bound of 0 this is
-                `E[y|x] = P(y>0|x) * E[y|y>0,x]`).
+                The last three are related by `E[y | x] = lower *
+                P(y* <= lower | x) + upper * P(y* >= upper | x) +
+                P(lower < y < upper | x) * E[y | lower < y < upper, x]`,
+                where `y*` is the latent variable; the term of a bound
+                that does not exist is dropped (with a single lower bound
+                of 0 this is `E[y | x] = P(y > 0 | x) *
+                E[y | y > 0, x]`).
 
         Returns:
             Predicted values of `target`, one per observation, in
@@ -440,10 +442,10 @@ class TobitResults:
     ) -> list[dict[str, float | str]]:
         """Marginal effects (`dy/dx`) with delta-method standard errors.
 
-        The formula differs per `target`. Independent of the
-        `confidence_level` used in `fit()` (may differ from it). The
-        constant term (intercept) and `"sigma"` are excluded from the
-        output.
+        The formula differs per `target`. The constant term (intercept)
+        and `"sigma"` are excluded from the output.
+        `confidence_level` is an argument of its own: it need not equal the
+        one passed to `fit()`.
 
         Args:
             at: The representative point at which to evaluate the
@@ -458,7 +460,8 @@ class TobitResults:
         Returns:
             A list of dictionaries, one per explanatory variable
             (excluding the intercept). Keys are `param_name`, `effect`,
-            `std_error`, `test_stat`, `p_value`, `conf_lower`, `conf_upper`. `test_stat` is
+            `std_error`, `test_stat`, `p_value`, `conf_lower`,
+            `conf_upper`. `test_stat` is
             always a z-statistic (normal distribution). `effect` is
             the marginal effect estimate, the derivative of the
             quantity chosen by `target` with respect to the variable.
@@ -476,15 +479,14 @@ class TobitResults:
     def censoring_fit_check(self) -> list[dict[str, float | str]]:
         """Censoring goodness-of-fit check.
 
-        For each direction (`"lower"`/`"uncensored"`/`"upper"`) that
-        applies to this model, compares the observed rate (fraction of
-        training observations exactly at that boundary) against the
-        model-implied average probability. Replaces Logit/Probit's
+        For each category (`"lower"`, `"uncensored"`, `"upper"`) of this
+        model, compares the observed rate (the fraction of training
+        observations in the category: exactly at the lower bound,
+        strictly inside the bounds, or exactly at the upper bound) with
+        the model-implied average probability. Replaces Logit/Probit's
         `pred_table()`, which is not meaningful for Tobit's continuous
-        `y`. A direction is
-        omitted from the result when the corresponding
-        `TobitOptions.lower`/`upper` was `None` (that direction has no
-        censoring).
+        `y`. A side whose bound (`TobitOptions.lower` or `upper`) is
+        `None` has no category and is left out of the result.
 
         Returns:
             A list of dictionaries, one per applicable category (at

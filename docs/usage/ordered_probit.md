@@ -63,12 +63,14 @@ What can be compared are the predicted probabilities, which are usually very clo
 
 `OrderedProbitOptions` takes the same `cov_type` (`"classical"`, `"opg"`, `"hc0"`, `"hc1"` or `"cluster"`) and `solver` (`"newton"`, `"bfgs"` or `"lbfgs"`) as `ProbitOptions`; see [Options and results](../api/ordered_probit.md) for the full list. The estimates do not depend on `cov_type`, and tests and confidence intervals always use the normal distribution (`stat_dist` is `"normal"`). All three solvers target the same estimate; in the verification scenarios `"bfgs"` and `"lbfgs"` agree with `"newton"` to about `2e-7` in relative terms (see [Solvers and convergence](../methods/ordered_probit.md#solvers-and-convergence)). Use `"newton"` when the closest agreement is needed.
 
+Keep the default unless you have a reason to change it, and use `"cluster"` when the observations are grouped.
+
 | `cov_type` | Use it when |
 |---|---|
-| `"classical"` (default) | The model is correctly specified: the inverse of the observed information matrix |
-| `"opg"` | As `"classical"`, from the outer product of the scores |
-| `"hc0"`, `"hc1"` | You want standard errors that stay valid when the model is not exactly right (a sandwich estimator); `"hc1"` rescales `"hc0"` by `n / (n - p)`, where `p` counts the slope coefficients and the cutpoints |
-| `"cluster"` | Observations are correlated within groups; name the column in `cluster=` |
+| `"classical"` (default) | You trust the model specification (the inverse of the observed information matrix) |
+| `"opg"` | You trust the model specification and want the estimate based on the outer product of the scores |
+| `"hc0"`, `"hc1"` | You want standard errors that stay valid when the model is not exactly right (a sandwich estimator); `"hc1"` rescales `"hc0"` by `n / (n - p)`, with `n` observations and `p` parameters (the slope coefficients and the cutpoints) |
+| `"cluster"` | You expect observations to be correlated within groups (name the column in `cluster=`) |
 
 HC2, HC3 and HAC are not available for the maximum-likelihood models.
 
@@ -133,4 +135,4 @@ Classifying by the highest probability rarely predicts small categories (those w
 
 ## See also
 
-[OrderedLogit](ordered_logit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[OrderedLogit](ordered_logit.md), [Probit](probit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

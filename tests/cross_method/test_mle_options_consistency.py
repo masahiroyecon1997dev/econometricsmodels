@@ -7,10 +7,9 @@ CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラス
 値の正しさ（バリデーション等）は`test_option_types.py`等が見る。
 
 - Logit ≡ Probit（クラス名以外は完全一致）。
-- Tobit = Logit + `lower`/`upper`（末尾）。次の2つのdocだけは意図的に異なるため、
-  その差だけを許す。`include_intercept`はTobitが「設計行列の特異性」、
-  Logit/Probitが「ヘッセ行列の特異性」。`tol`はLogit/Probitだけが、完全分離の近くで
-  bfgs/lbfgsとnewtonの一致が悪くなる目安を述べる（Tobitには分離が無い）。
+- Tobit = Logit + `lower`/`upper`（末尾）。`tol`のdocだけは意図的に異なるため、
+  その差だけを許す。Logit/Probitだけが、完全分離の近くでbfgs/lbfgsとnewtonの
+  一致が悪くなる目安を述べる（Tobitには分離が無い）。
 - OrderedLogit = OrderedProbit = Logit − `include_intercept`（閾値が切片の役割をするので
   持たない）。`tol`のdocはTobitと同じ文面（分離の近くの一致の目安を述べない）で、
   bfgs/lbfgsとnewtonの差の目安の数値だけが手法ごとの実測値。
@@ -37,7 +36,6 @@ TOBIT_ONLY = ("lower", "upper")
 # docが意図的に手法ごとに異なる共通フィールドと、その差（Logit側の語句, Tobit側の語句）。
 # 比較は空白を1つに畳んで行う（折り返しの位置は語句の長さで変わるため）。
 DOC_DIFFERS_BY_DESIGN = {
-    "include_intercept": ("Hessian", "design matrix"),
     "tol": (" (about `2e-6` near separation)", ""),
 }
 NEWTON_TOL = 1e-6

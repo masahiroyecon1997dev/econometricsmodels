@@ -204,8 +204,10 @@ class FEIV:
                 computation (e.g. a singular within-transformed design
                 matrix, a perfect fit of the structural equation or of a
                 first stage, a singular matrix in the GMM estimate or its
-                weight (collinear regressors or instruments, with
-                `estimator="gmm"`), alternating projections that did not
+                weight (with `estimator="gmm"`: collinear regressors or
+                instruments, or, with an estimated robust or cluster
+                weight, observations with leverage 1), alternating
+                projections that did not
                 converge within `max_iter`, or `gmm_type="iterated"`
                 that did not converge within `gmm_max_iter` while
                 `raise_on_non_convergence` is true). A subclass of
@@ -559,21 +561,16 @@ class FEIVResults:
         n_absorbed)` (`n_absorbed` is the number of absorbed
         fixed-effect parameters), regardless of `cov_type`.
 
-        The Hansen J statistic is computed at the estimate. Its
-        covariance of the moment conditions follows the weight actually
-        used (`gmm_weight_type`; the classical weight for
+        The Hansen J statistic is computed at the estimate, with the
+        covariance of the moment conditions of the weight actually used
+        (`gmm_weight_type`; the classical one for
         `gmm_type="one_step"`). For the classical and robust weights that
         covariance is multiplied by `n / (n - n_absorbed)` to account for
-        the absorbed fixed effects (for the classical weight, the error
-        variance is `e'e / (n - n_absorbed)` like the Sargan statistic);
-        the cluster weight is not adjusted. The cluster weight needs no
-        adjustment when every column of `effects` is nested in the
-        clusters (for example one-way effects clustered by the entity, or
-        by a coarser column). With an effect that crosses the clusters,
-        such as a time effect in a two-way model, that holds only
-        approximately, and not at all for clusters that cross the
-        entities (for example the time periods). With the robust weight on
-        a short panel the test is still not robust to heteroskedasticity.
+        the absorbed fixed effects; the cluster weight is not adjusted.
+        Prefer the cluster weight (the default) on a short panel, where
+        the test with the robust weight is not in general robust to
+        heteroskedasticity. See Definitions: FEIV for when the cluster
+        weight needs no adjustment.
 
         `None` when just-identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). This is the only case in
@@ -860,13 +857,14 @@ class FEIVResults:
         are adjusted for the absorbed fixed effects (the covariance of the
         moment conditions is multiplied by `n / (n - n_absorbed)`) and the
         cluster weight is not. The cluster weight needs no adjustment when
-        every column of `effects` is nested in the clusters, but only
-        approximately when an effect crosses the clusters and not at all
-        for clusters that cross the entities (for example the time
-        periods), and with a robust weight on a short panel the statistic
-        is not robust to heteroskedasticity. With `estimator="2sls"` the
-        default `cov_type="cluster"` (clusters nested in the entities) is
-        the safe choice on a short panel.
+        every column of `effects` is nested in the clusters. This holds
+        only approximately when an effect crosses the clusters, and it
+        does not hold for clusters that cross the entities (for example
+        the time periods). With the robust weight on a short panel the
+        statistic is not in general robust to heteroskedasticity. With
+        `estimator="2sls"` and one-way effects, the default
+        `cov_type="cluster"` (clustered by the entity) is the safe choice
+        on a short panel.
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the data passed to `fit()`

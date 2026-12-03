@@ -5,6 +5,7 @@ use crate::nonlinear::common::{
     LogisticLink, MleError, ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES, category_probabilities,
     cutpoint_names, cutpoints_increasing, linear_predictor,
 };
+use crate::shared::design_matrix::new_data_linear_predictor;
 use crate::shared::error::CommonError;
 use faer::Mat;
 
@@ -146,14 +147,8 @@ impl OrderedLogitFitted {
         );
         let n = new_x_columns.first().map_or(0, Vec::len);
         let (slopes, cutpoints) = self.params.split_at(k);
-        // 線形予測子の和の順序は`linear_predictor`と同じ（列の昇順の逐次加算）。
-        let eta = |i: usize| {
-            new_x_columns
-                .iter()
-                .zip(slopes)
-                .map(|(column, b)| column[i] * b)
-                .sum()
-        };
+        // 和が有限なら`linear_predictor`と同じ順序（列の昇順の逐次加算）の値。
+        let eta = |i: usize| new_data_linear_predictor(false, new_x_columns, i, slopes);
         self.probability_columns(n, eta, cutpoints)
     }
 

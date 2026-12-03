@@ -1,4 +1,4 @@
-use crate::shared::design_matrix::design_matrix_element;
+use crate::shared::design_matrix::new_data_linear_predictor;
 
 /// 学習済み係数`params`を使って、新規データ（`new_x_columns`）に対する予測値を計算する
 /// （`predict(new_data)`のPython APIが`new_data`指定時に呼ぶ経路、`docs/spec/ols-spec.md`「predict()」）。
@@ -38,11 +38,7 @@ pub fn predict_new_data(
     let n = new_x_columns.first().map_or(0, |col| col.len());
 
     (0..n)
-        .map(|i| {
-            (0..k)
-                .map(|j| design_matrix_element(has_intercept, new_x_columns, i, j) * params[j])
-                .sum()
-        })
+        .map(|i| new_data_linear_predictor(has_intercept, new_x_columns, i, params))
         .collect()
 }
 

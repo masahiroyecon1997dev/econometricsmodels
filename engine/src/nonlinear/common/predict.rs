@@ -2,7 +2,7 @@
 
 use faer::Mat;
 
-use crate::shared::design_matrix::design_matrix_element;
+use crate::shared::design_matrix::new_data_linear_predictor;
 
 /// 設計行列`x`の観測`i`の線形予測子 `x_i'θ`。Logit/Probit/Tobitの尤度・予測・
 /// 限界効果の部品が共有する（Tobitでは`params`の先頭`x.ncols()`要素だけを使い、
@@ -73,7 +73,7 @@ pub fn predict_from_link(x: &Mat<f64>, params: &[f64], link: impl Fn(f64) -> f64
 /// `"const"`を除いたもの）と同じ本数・同じ順序である必要がある。`has_intercept`が
 /// `true`の場合、定数項の列はここで自動的に先頭に付加するため`new_x_columns`に
 /// 含めない（`LogitInput::from_columns`/`ProbitInput::from_columns`/
-/// `TobitInput::from_columns`の切片列自動追加と一致させるため、`crate::shared::design_matrix::design_matrix_element`を共有する）。
+/// `TobitInput::from_columns`の切片列自動追加と一致させるため、`crate::shared::design_matrix::new_data_linear_predictor`を通す）。
 ///
 /// # パニックについて
 /// `new_x_columns.len()`が`params.len() - usize::from(has_intercept)`と一致しない場合は
@@ -102,10 +102,12 @@ pub fn predict_new_data(
 
     (0..n)
         .map(|i| {
-            let z: f64 = (0..k)
-                .map(|j| design_matrix_element(has_intercept, new_x_columns, i, j) * params[j])
-                .sum();
-            link(z)
+            link(new_data_linear_predictor(
+                has_intercept,
+                new_x_columns,
+                i,
+                params,
+            ))
         })
         .collect()
 }

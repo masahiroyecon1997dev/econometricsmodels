@@ -360,10 +360,8 @@ def _fe_iv_gmm_case(name: str, cov_type: str, eps: float) -> _Case:
         cluster_k=4,  # 個体でクラスターすると固定効果がネストされ、K = k + 1
         center=False,
         extra_leverage=[1 / N_PERIODS] * n,  # 固定効果ダミーのレバレッジ
-        # 古典的な重み（1段階・`classical`重み）のHansen Jは、`S`を`n/(n−吸収した効果の数)`倍する。
-        hansen_extra_scale=F(n, n - N_ENTITIES)
-        if config["gmm_type"] == "one_step" or weight == "classical"
-        else 1,
+        # `cluster`重み以外のHansen Jは、`S`を`n/(n−吸収した効果の数)`倍する。
+        hansen_extra_scale=F(n, n - N_ENTITIES) if weight != "cluster" else 1,
     )
     return _Case(res, res.wald_statistic, exact)
 

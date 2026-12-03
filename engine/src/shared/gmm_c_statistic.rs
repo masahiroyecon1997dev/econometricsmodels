@@ -81,7 +81,8 @@ pub(crate) struct CStatisticSettings<'a> {
     /// `S_e`の種類（`gmm_type`・`cov_type`には依存しない）。
     pub weight: &'a WeightType,
     /// `S_e`にかける正の倍率。`1.0`なら補正しない。点推定は重みのスカラー倍で変わらず、`J_e`・`J_c`だけが
-    /// `1 / s_scale`倍になる（固定効果つきGMMが`Classical`の`S`の`σ̂²`の分母を`n − neffects`にするために使う）。
+    /// `1 / s_scale`倍になる（固定効果つきGMMが、`Cluster`以外の重みで吸収した効果を補正し、`S`を
+    /// `n/(n − neffects)`倍するために使う）。
     pub s_scale: f64,
     /// 初期推定（`Z_full`の1段階GMM）の係数と残差の平方和から、構造残差が完全適合か。`S_e`が0に近い
     /// 行列になり、Jが丸め誤差から作られた無意味な値になる前に未定義とするため、系統ごとの判定を渡す。

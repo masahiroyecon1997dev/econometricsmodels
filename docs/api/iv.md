@@ -2,19 +2,19 @@
 
 **IV**: [Usage](../usage/iv.md) · **Options and results** · [Definitions](../methods/iv.md)
 
-`IV` estimates a linear model with endogenous regressors by two-stage least squares (2SLS) or generalized method of moments (GMM), with the same constructor and `.fit()` as [OLS](ols.md). The independent variables are split into `x_exog` (exogenous) and `x_endog` (endogenous), plus `instruments` (the excluded instruments, at least one per endogenous variable). `IVOptions.estimator` selects the estimator, and a single `IV`/`IVResults` pair serves both. The estimators, covariance types and diagnostics are defined in [Definitions: IV](../methods/iv.md).
+`IV` estimates a linear model with endogenous regressors by two-stage least squares (2SLS) or generalized method of moments (GMM), with the same pattern as [OLS](ols.md): construct the estimator, then call `.fit()`. The independent variables are split into `x_exog` (exogenous) and `x_endog` (endogenous), plus `instruments` (the excluded instruments, at least one per endogenous variable). `IVOptions.estimator` selects the estimator, and a single `IV`/`IVResults` pair serves both. The estimators, covariance types and diagnostics are defined in [Definitions: IV](../methods/iv.md).
 
 ## Options at a glance
 
-Pass an `IVOptions` as `options=`. Options of `None` take the effective default in parentheses where the option is used.
+Pass an `IVOptions` as `options=`. For an option whose default is `None`, the value that is used when it is left unset is given in parentheses.
 
 | Option | Purpose | Default | Notes |
 |---|---|---|---|
 | `estimator` | `"2sls"` or `"gmm"` | `"2sls"` | |
-| `cov_type` | Standard error type: `"classical"`, `"hc0"` to `"hc3"`, `"hac"`, `"cluster"` | `"classical"` | For GMM it is independent of `gmm_weight_type`. For 2SLS it also selects the overidentification test: Sargan with `"classical"`, otherwise Hansen's J with the weight of that covariance (see [Definitions: IV](../methods/iv.md#overidentification-overid_statistic)). Also used by the Wu-Hausman test (with both estimators, independent of the GMM weight), `kleibergen_paap()`, `effective_f()` and, for 2SLS and `gmm_type="one_step"`, `c_stat()` |
+| `cov_type` | Standard error type: `"classical"`, `"hc0"` to `"hc3"`, `"hac"`, `"cluster"` | `"classical"` | For GMM it is independent of `gmm_weight_type`. For 2SLS it also selects the overidentification test: Sargan with `"classical"`, otherwise the Hansen J with the weight of that covariance (see [Definitions: IV](../methods/iv.md#overidentification-overid_statistic)). Also used by the Wu-Hausman test (with both estimators, independent of the GMM weight), `kleibergen_paap()`, `effective_f()` and, for 2SLS and `gmm_type="one_step"`, `c_stat()` |
 | `cluster` | Column that defines the clusters | `None` | With `cov_type="cluster"` or `gmm_weight_type="cluster"` |
 | `hac_time` | Column that gives the time order | `None` | Required with `cov_type="hac"` or `gmm_weight_type="hac"` |
-| `hac_lags` | Number of Newey-West lags | `None` (automatic) | With `"hac"` in either |
+| `hac_lags` | Number of Newey-West lags | `None` (automatic) | Only with `cov_type="hac"` or `gmm_weight_type="hac"` |
 | `gmm_type` | `"one_step"`, `"two_step"` or `"iterated"` | `None` (`"two_step"`) | GMM only |
 | `gmm_weight_type` | Weight matrix for the point estimate: `"classical"`, `"robust"`, `"cluster"`, `"hac"` | `None` (`"classical"`) | GMM only; not with `gmm_type="one_step"`. Also the weight used by `c_stat()` |
 | `gmm_max_iter` | Maximum number of estimations, 3 to 10,000 | `None` (100) | `gmm_type="iterated"` only |

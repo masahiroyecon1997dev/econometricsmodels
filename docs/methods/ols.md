@@ -12,7 +12,7 @@ The model is \(y = X\beta + \varepsilon\), with \(n\) observations and \(k\) coe
 \hat\beta = (X'X)^{-1} X'y, \qquad \hat\varepsilon = y - X\hat\beta, \qquad \hat\sigma^2 = \frac{\mathrm{SSR}}{n-k}
 \]
 
-where \(\mathrm{SSR} = \sum_i \hat\varepsilon_i^2\). A design with perfectly collinear columns has no unique solution, so it raises an error instead of being estimated on a reduced set of columns (see [Validation and errors](../guide/validation.md)).
+where \(\mathrm{SSR} = \sum_i \hat\varepsilon_i^2\). A design with perfectly collinear columns has no unique solution. Such a design, and one whose columns are so nearly collinear that they cannot be separated numerically, raises an error instead of being estimated on a reduced set of columns (see [Validation and errors](../guide/validation.md)).
 
 ## Covariance of the coefficients: `cov_type`
 
@@ -67,7 +67,7 @@ and the covariance is multiplied by the small-sample factor \(\dfrac{G}{G-1}\cdo
 
 ## Test distributions and confidence intervals
 
-Every `cov_type` uses the **t distribution**: OLS never switches to the normal distribution for robust standard errors. (The maximum-likelihood models Logit, Probit and Tobit use the normal distribution; see [Inference conventions](../guide/inference-conventions.md).)
+Every `cov_type` uses the **t distribution**: OLS never switches to the normal distribution for robust standard errors. (The maximum-likelihood models Logit, Probit, Tobit, OrderedLogit and OrderedProbit use the normal distribution; see [Inference conventions](../guide/inference-conventions.md).)
 
 | | degrees of freedom |
 |---|---|
@@ -86,7 +86,7 @@ The degrees of freedom actually used are returned as `stat_df`; use it, not `df_
 
 ### Overall F test
 
-Let \(\hat\beta_s\) be the \(q\) estimated slope coefficients (all except the constant) and \(\hat\Sigma_s\) the corresponding block of the estimated covariance matrix chosen by `cov_type`:
+Let \(\hat\beta_s\) be the \(q\) estimated slope coefficients (all except the constant; with `include_intercept=False`, all \(k\) coefficients, so \(q = k\)) and \(\hat\Sigma_s\) the corresponding block of the estimated covariance matrix chosen by `cov_type`:
 
 \[
 F = \frac{\hat\beta_s' \hat\Sigma_s^{-1} \hat\beta_s}{q} \sim F(q, \mathrm{df})
@@ -111,7 +111,7 @@ where \(d = 1\) with an intercept and \(d = 0\) without.
 \mathrm{BIC} = -2\ell + k\ln n
 \]
 
-The log-likelihood \(\ell\) uses the maximum-likelihood variance \(\mathrm{SSR}/n\), not \(\hat\sigma^2\).
+The log-likelihood \(\ell\) uses the maximum-likelihood variance \(\mathrm{SSR}/n\), not \(\hat\sigma^2\). In AIC and BIC, \(k\) counts the regression coefficients only; the error variance is not counted as a parameter.
 
 Two situations in which these statistics are undefined are rejected rather than reported: an outcome that is constant in a model with an intercept (\(\mathrm{SST} = 0\)), and a perfect fit, where the residuals are zero up to rounding (\(\mathrm{SSR} \le k\,\epsilon_{\mathrm{mach}}\,\mathrm{SST}\), \(\epsilon_{\mathrm{mach}}\) the machine epsilon). See [Validation and errors](../guide/validation.md).
 

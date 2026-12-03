@@ -65,7 +65,7 @@ The coefficients are the same for every `cov_type`; only the standard errors, th
 | Correlated within groups (firms, schools, regions) | `"cluster"` with `cluster=` | Name the column of the level at which errors can be correlated. The result is unreliable with few clusters; at least two are required, and more than the number of slope coefficients |
 | Serially correlated (time series) | `"hac"` with `hac_time=` | Newey-West. Also robust to heteroskedasticity. The lag length is chosen automatically unless you set `hac_lags` |
 
-A common minimal choice with independent observations is a heteroskedasticity-robust type (`"hc1"` or `"hc3"`), and a large difference from the classical standard errors is itself a sign of heteroskedasticity. The panel models have their own defaults and the Driscoll-Kraay type, which is robust to correlation across entities as well: see [FE: choosing the standard error](fe.md#choosing-the-type-of-standard-error). The formulas and degrees of freedom are in [Definitions: OLS](../methods/ols.md#covariance-of-the-coefficients-cov_type).
+If the observations are independent and you are not sure that the errors are homoskedastic, use `"hc1"` or `"hc3"`. A large difference between these and the classical standard errors is itself a sign of heteroskedasticity, or of a misspecified model. The panel models have their own defaults and the Driscoll-Kraay type, which is robust to correlation across entities as well: see [FE: choosing the standard error](fe.md#choosing-the-type-of-standard-error). The formulas and degrees of freedom are in [Definitions: OLS](../methods/ols.md#covariance-of-the-coefficients-cov_type).
 
 ```python
 for cov_type in ("classical", "hc3"):
@@ -77,7 +77,9 @@ for cov_type in ("classical", "hc3"):
 
 `OLSResults` exposes coefficients, standard errors, etc. as dictionaries keyed by coefficient name (`str`). If you need a row-oriented listing — e.g. for a REST API response — use `params_table()`.
 
-Every method's results share these fields, so code that reads one result type works with the others:
+### Fields shared by every method
+
+The results of every method in the package, not only OLS, share these fields, so code that reads one result type works with the others:
 
 | Field | Content |
 |---|---|
@@ -87,7 +89,7 @@ Every method's results share these fields, so code that reads one result type wo
 | `param_names` | The coefficient names, in order (`"const"` first when there is an intercept) |
 | `stat_dist`, `stat_df` | The distribution behind `test_stats` and `p_values` (`"t"` or `"normal"`) and its degrees of freedom (`None` for the normal distribution) |
 | `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom |
-| `log_likelihood`, `aic`, `bic` | Information criteria (OLS, WLS, Logit, Probit, Tobit, FE, RE) |
+| `log_likelihood`, `aic`, `bic` | Information criteria (OLS, WLS, Logit, Probit, Tobit, OrderedLogit, OrderedProbit, FE, RE) |
 
 The remaining fields depend on the method (for example `r_squared` for OLS, `lr_statistic` for Logit, `hausman_statistic` for RE) and are listed on each method's API page.
 
@@ -136,7 +138,7 @@ predicted = result.predict(new_data=new_data)
 print(predicted)  # [..., ...] (a plain list of floats)
 ```
 
-`OLSResults.augment()` takes the same `new_data` argument, but instead returns the source data (the training data, or `new_data` when given) with the predicted values appended as a `"predicted"` column — a polars DataFrame rather than a plain list. `augment()` (here and in WLS, Logit, Probit and Tobit) is the exception to the library's general policy of not returning DataFrames.
+`OLSResults.augment()` takes the same `new_data` argument, but instead returns the source data (the training data, or `new_data` when given) with the predicted values appended as a `"predicted"` column — a polars DataFrame rather than a plain list. The results otherwise return plain Python values (numbers, lists and `dict`s); `augment()`, which WLS, Logit, Probit, Tobit, OrderedLogit and OrderedProbit also have, is the one method that returns a DataFrame.
 
 ```python
 augmented = result.augment(new_data=new_data)
@@ -204,6 +206,7 @@ The auxiliary regression always includes a constant, even when the model was fit
 `OLSResults.breusch_pagan_test(*, variables=None, statistic="lm")` is another post-estimation test for heteroskedasticity, never computed by `fit()`. It regresses the squared residuals on a constant and the columns you name in `variables`; with no `variables` it uses the model's regressors. Unlike the White test you choose which variables may drive the error variance, and they need not be in the model.
 
 ```python
+result = OLS(df, y="y", x=["x1", "x2"]).fit()
 bp = result.breusch_pagan_test()  # the model's regressors
 print(bp.statistic, bp.p_value, bp.df)
 print(bp.aux_terms)  # ["const", "x1", "x2"]

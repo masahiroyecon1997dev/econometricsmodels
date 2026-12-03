@@ -117,7 +117,7 @@ Constructing a model object checks nothing. All validation happens when you call
 
 ### Errors rather than warnings
 
-The package does not emit Python warnings. Conditions that make a result unusable raise an exception. Non-fatal diagnostics are reported as fields of the result object, such as `converged` and `n_iter` for iterative estimators, and statistics that are `None` when they are not available (for example the over-identification test for a just-identified IV model).
+The package does not emit Python warnings. Conditions that make a result unusable raise an exception. Non-fatal diagnostics are reported as fields of the result object, such as `converged` and `n_iter` for iterative estimators, and statistics that are `None` when they are not available (for example the overidentification test for a just-identified IV model).
 
 ### Not a model checker
 
@@ -388,7 +388,7 @@ The absence of an error says nothing about the following. They are your responsi
 - **Model specification.** Functional form, omitted variables, and the choice of regressors are not assessed.
 - **Heteroskedasticity, autocorrelation and clustering structure.** The package computes the standard errors you ask for through `cov_type`. It does not test which one is appropriate.
 - **Endogeneity.** For OLS, FE and RE nothing tests whether regressors are correlated with the error term. The Hausman test for RE and the Wu-Hausman test for IV and FEIV are reported as statistics, not used to stop the estimation (both estimators report the Wu-Hausman test, which follows `cov_type`; `c_stat(variables=...)` tests exogeneity with the GMM weight).
-- **Instrument validity and strength.** In IV and FEIV only the order condition (at least as many instruments as endogenous regressors) is checked up front. The rank condition is not, so irrelevant instruments may surface later as a singular first stage (IV and FEIV) or as a singular matrix (`MATRIX_NEAR_SINGULAR`, FEIV with `estimator="gmm"`, where the GMM estimate is computed before the first stage). The weak-instrument F statistic (IV and FEIV) is reported without a verdict, and the over-identification test is `None` when the model is just identified.
+- **Instrument validity and strength.** In IV and FEIV only the order condition (at least as many instruments as endogenous regressors) is checked up front. The rank condition is not, so irrelevant instruments may surface later as a singular first stage (IV and FEIV) or as a singular matrix (`MATRIX_NEAR_SINGULAR`, FEIV with `estimator="gmm"`, where the GMM estimate is computed before the first stage). The weak-instrument F statistic (IV and FEIV) is reported without a verdict, and the overidentification test is `None` when the model is just identified.
 - **Stationarity, outliers and influential observations.**
 - **Near-separation.** Data that are close to, but not at, separation have a finite estimate, so they estimate without an error, although the standard errors can be very large. Only exact separation is an error.
 - **Panel structure beyond what the estimator needs.** FE and FEIV accept unbalanced panels with one to five columns in `effects`, and also accept groups that form several disconnected sets; a combination of `effects` values may appear in more than one row, and nothing checks for it. Only two-way RE requires a balanced panel (every combination exactly once, so a repeated combination is reported as `PANEL_NOT_BALANCED_FOR_TWO_WAY`).

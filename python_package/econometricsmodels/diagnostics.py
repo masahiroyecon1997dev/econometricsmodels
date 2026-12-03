@@ -53,7 +53,7 @@ class DiagnosticResult:
     distribution: Literal["chi2", "f"]
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain `dict` (JSON-ready).
+        """Return the result as a plain `dict`.
 
         Returns:
             A dictionary with one key per field.
@@ -183,7 +183,7 @@ class CraggDonaldResult:
     tsls_size_critical_values: dict[float, float] | None
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain `dict` (the critical-value keys are numbers; see the class note).
+        """Return the result as a plain `dict`.
 
         Returns:
             A dictionary with one key per field.
@@ -232,7 +232,7 @@ class KleibergenPaapResult:
     n_excluded: int
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain `dict` (JSON-ready).
+        """Return the result as a plain `dict`.
 
         Returns:
             A dictionary with one key per field.
@@ -247,12 +247,16 @@ class EffectiveFResult:
     The effective F statistic of Montiel Olea and Pflueger (2013) is a
     weak-instrument statistic for one endogenous variable that stays valid
     under heteroskedasticity, clustering and autocorrelation. Compare it
-    with a critical value: if `statistic` exceeds the critical value for
-    `tau`, the null that the worst-case Nagar bias of 2SLS exceeds `tau`
-    times a worst-case benchmark (the bias when the instruments are
-    uninformative and the two errors are perfectly correlated; with
-    homoskedastic errors, the OLS bias) is rejected at level `alpha`. The
-    critical values are keyed by `tau` (0.05, 0.10, 0.20, 0.30).
+    with a critical value: a `statistic` above the critical value for
+    `tau` is evidence that the instruments are not weak at that `tau`.
+    The critical values are keyed by `tau` (0.05, 0.10, 0.20, 0.30).
+
+    Precisely, the null hypothesis is that the worst-case Nagar bias of
+    2SLS exceeds `tau` times a worst-case benchmark, and exceeding the
+    critical value rejects it at level `alpha`. The benchmark is the bias
+    when the instruments are uninformative and the two errors are
+    perfectly correlated; with homoskedastic errors it is the OLS bias.
+
     `critical_values`, when not `None`, is the sharper set;
     `simplified_critical_values` is always available and is conservative.
     With one excluded instrument 2SLS has no finite mean, and with two no
@@ -290,7 +294,7 @@ class EffectiveFResult:
     bias_bound: float | None
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain `dict` (the critical-value keys are numbers; see the class note).
+        """Return the result as a plain `dict`.
 
         Returns:
             A dictionary with one key per field.

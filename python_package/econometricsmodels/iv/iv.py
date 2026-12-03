@@ -45,13 +45,19 @@ __all__ = ["IV", "IVOptions", "IVResults"]
 class IV:
     """Instrumental variables estimator (2SLS/GMM).
 
+    Estimates a linear model for `y` whose regressors are `x_exog` and
+    `x_endog`. A constant is added to the exogenous regressors unless
+    `include_intercept=False`. The excluded instruments are variables
+    that are not in the model for `y`, are correlated with the
+    endogenous variables and are uncorrelated with the error.
+
     Args:
         data: A polars DataFrame containing the dependent variable,
             exogenous/endogenous independent variables, and instrument
             columns.
         y: Column name of the dependent variable.
         x_exog: List of column names of the exogenous independent
-            variables.
+            variables. May be empty.
         x_endog: List of column names of the endogenous independent
             variables.
         instruments: List of column names of the excluded instruments.
@@ -160,7 +166,7 @@ class IVResults:
       `wald_dist`, `wald_df_num`, `wald_df_denom`.
     - Weak instruments: `weak_instrument_f_statistics`,
       `weak_instrument_f_df_num`, `weak_instrument_f_df_denom`.
-    - Overidentification (Sargan, or Hansen's J that follows `cov_type`
+    - Overidentification (Sargan, or Hansen J that follows `cov_type`
       for 2SLS): `overid_statistic`, `overid_p_value`, `overid_df`.
     - Endogeneity (Wu-Hausman, both estimators): `wu_hausman_statistic`,
       `wu_hausman_p_value`, `wu_hausman_df_num`, `wu_hausman_df_denom`.
@@ -175,13 +181,11 @@ class IVResults:
       variable), `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called):
       `cragg_donald()`, `kleibergen_paap()`, `effective_f()`.
-    - Exogeneity of endogenous variables and orthogonality of excluded
-      instruments, for either estimator (method, computed when called):
-      `c_stat()`. Unlike the Wu-Hausman test, which is a regression
-      test, it is the difference of two Hansen J statistics (its
-      covariance of the moment conditions follows `gmm_weight_type` for
-      two-step and iterated GMM, and `cov_type` otherwise), and it can
-      test a subset of the endogenous variables or of the instruments.
+    - Exogeneity and instrument validity, for either estimator (method,
+      computed when called): `c_stat()`. Unlike the Wu-Hausman test,
+      which is a regression test, it is the difference of two Hansen J
+      statistics, and it can test a subset of the endogenous variables
+      or of the instruments.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -277,32 +281,31 @@ class IVResults:
 
     @property
     def df_resid(self) -> int:
-        """Residual degrees of freedom (`n - k`)."""
+        """Residual degrees of freedom: `n - k`, where `k` is the number
+        of coefficients, including the constant if there is one."""
         return self._raw.df_resid
 
     @property
     def df_model(self) -> int:
-        """Model degrees of freedom (`k` minus 1 if
-        `include_intercept=True`)."""
+        """Model degrees of freedom: the number of coefficients without
+        the constant."""
         return self._raw.df_model
 
     @property
     def converged(self) -> bool:
-        """Whether GMM iteration converged (`estimator="gmm"` only).
+        """Whether the estimation converged.
 
-        Only meaningful for `gmm_type="iterated"`; always `True` for
-        `"one_step"`/`"two_step"` (which never check convergence) and
-        for `estimator="2sls"` (2SLS is a closed-form, non-iterative
-        estimator).
+        Only `gmm_type="iterated"` can fail to converge. The value is
+        always `True` for `"one_step"`, `"two_step"` and
+        `estimator="2sls"`, which do not iterate.
         """
         return self._raw.converged
 
     @property
     def n_iter(self) -> int:
-        """Number of GMM estimations actually run, counting the initial
-        estimate (`estimator="gmm"` only): 1 for `"one_step"`, 2 for
-        `"two_step"`, at most `gmm_max_iter` for `"iterated"`. Always
-        `1` for `estimator="2sls"`."""
+        """Number of estimations run, counting the initial one: `1` for
+        `estimator="2sls"` and `gmm_type="one_step"`, `2` for
+        `"two_step"`, and at most `gmm_max_iter` for `"iterated"`."""
         return self._raw.n_iter
 
     @property
@@ -414,18 +417,14 @@ class IVResults:
     def weak_instrument_f_df_num(self) -> int | None:
         """Numerator degrees of freedom of the weak-instrument F
         statistics (the number of excluded instruments; the same for
-        every endogenous variable). The type allows `None`, but the value
-        is always an integer, because `x_endog` always has at least one
-        variable."""
+        every endogenous variable)."""
         return self._raw.weak_instrument_f_df_num
 
     @property
     def weak_instrument_f_df_denom(self) -> int | None:
         """Denominator degrees of freedom of the weak-instrument F
         statistics (residual degrees of freedom of the first-stage
-        regressions; the same for every endogenous variable). The type
-        allows `None`, but the value is always an integer, because
-        `x_endog` always has at least one variable."""
+        regressions; the same for every endogenous variable)."""
         return self._raw.weak_instrument_f_df_denom
 
     @property
@@ -434,12 +433,12 @@ class IVResults:
 
         With `estimator="2sls"` it follows `cov_type`. For `"classical"`
         it is the Sargan statistic, which assumes homoskedastic errors.
-        For the other covariances it is Hansen's J statistic with the
+        For the other covariances it is the Hansen J statistic with the
         weight matrix of that covariance, evaluated at the GMM estimate
         that uses this weight matrix. With `"hc0"` to `"hc3"` the four give
         the same value, because the weight matrix has no small-sample
         or leverage correction, as with `gmm_weight_type="robust"`.
-        With `estimator="gmm"` it is Hansen's J statistic of the fit.
+        With `estimator="gmm"` it is the Hansen J statistic of the fit.
 
         `None` when just-identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). It is also `None` for
@@ -479,17 +478,18 @@ class IVResults:
         `weak_instrument_f_statistics`, this is always computed under
         the `cov_type` in `options`.
 
-        `None` when the augmented regression cannot be estimated
-        (e.g. the augmented design is singular; `y` is exactly
-        explained by the second-stage regressors and the first-stage
-        residuals, so the augmented regression fits perfectly; or
+        It is computed with both estimators. It uses neither the
+        second-stage coefficients nor the GMM weight, so for the same
+        data and `cov_type` it has the same value with
+        `estimator="2sls"` and `estimator="gmm"`. For a test based on
+        Hansen J statistics, use `c_stat()`.
+
+        `None` when the augmented regression cannot be estimated, which
+        does not affect the other results. This happens when its design
+        is singular, when it fits perfectly (the second-stage regressors
+        and the first-stage residuals explain `y` exactly), or when
         there are too few observations or clusters for the extra
-        residual columns) — this does not affect the validity of the
-        other results. It is computed with both estimators and uses
-        neither the second-stage coefficients nor the GMM weight, so for
-        the same data and `cov_type` the value is the same with
-        `estimator="2sls"` and `estimator="gmm"`; use `c_stat()` for a
-        test based on Hansen J statistics.
+        residual columns.
         """
         return self._raw.wu_hausman_statistic
 
@@ -668,26 +668,30 @@ class IVResults:
 
         Tests whether endogenous variables in `variables` are in fact
         exogenous, and whether excluded instruments in `instruments` are
-        uncorrelated with the error. The model is estimated by two-step GMM
-        with and without the tested moment conditions. The statistic is the
-        difference of the two Hansen J statistics. Under the null that the
-        tested moment conditions are valid, it is chi-squared distributed.
-        The test is conditional: the remaining instruments are taken as
-        valid. Both J statistics use the same estimate of the covariance of
-        the moment conditions, so the statistic is never negative. Pass
-        `variables`, `instruments` or both.
+        uncorrelated with the error. Pass `variables`, `instruments` or
+        both.
 
-        The covariance of the moment conditions follows `gmm_weight_type`
-        (grouped by `cluster` for the cluster weight, and using `hac_lags`
-        and `hac_time` for the HAC weight) when `estimator="gmm"` with
-        `gmm_type` `"two_step"` or `"iterated"`, and the covariance of
-        the same kind as `cov_type` otherwise, that is for 2SLS and for
-        `gmm_type="one_step"` (`"classical"`; `"hc0"` to `"hc3"` as a robust
-        covariance; `"hac"`; `"cluster"`). It does not depend on
-        `gmm_max_iter` or `gmm_tol`, and a model fitted with
-        `gmm_type="one_step"` gets the two-step statistic. With the
-        classical covariance the statistic is a difference of Sargan
-        statistics that share one error variance.
+        The model is estimated by two-step GMM with and without the tested
+        moment conditions, and the statistic is the difference of the two
+        Hansen J statistics. Under the null that the tested moment
+        conditions are valid, it is chi-squared distributed. The test is
+        conditional: the remaining instruments are taken as valid. Both J
+        statistics use the same estimate of the covariance of the moment
+        conditions, so the statistic is never negative.
+
+        Where that covariance comes from depends on the fit:
+
+        - `estimator="gmm"` with `gmm_type` `"two_step"` or `"iterated"`:
+          `gmm_weight_type` (grouped by `cluster` for the cluster weight,
+          and using `hac_lags` and `hac_time` for the HAC weight).
+        - 2SLS, and `gmm_type="one_step"`: the covariance of the same kind
+          as `cov_type` (`"classical"`; `"hc0"` to `"hc3"` as a robust
+          covariance; `"hac"`; `"cluster"`).
+
+        The statistic does not depend on `gmm_max_iter` or `gmm_tol`, and
+        a model fitted with `gmm_type="one_step"` gets the two-step
+        statistic. With the classical covariance it is a difference of
+        Sargan statistics that share one error variance.
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the data passed to `fit()`

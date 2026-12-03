@@ -6,7 +6,7 @@
 
 - `x_exog`: exogenous regressors, which are assumed uncorrelated with the error. They act as their own instruments.
 - `x_endog`: endogenous regressors, the ones you are worried about.
-- `instruments`: the excluded instruments, variables that are not in the model for `y`, are correlated with the endogenous regressors and are uncorrelated with the error. There must be at least one per endogenous variable; with more, the model is over-identified and can be tested (below).
+- `instruments`: the excluded instruments, variables that are not in the model for `y`, are correlated with the endogenous regressors and are uncorrelated with the error. There must be at least one per endogenous variable; with more, the model is overidentified and can be tested (below).
 
 For panel data with fixed effects and an endogenous regressor, see [FEIV](fe_iv.md) (two-stage least squares or GMM).
 
@@ -31,11 +31,11 @@ print(result.std_errors)  # {"const": ..., "endog1": ...}
 print(result.r_squared)
 ```
 
-`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies; for `estimator="gmm"`, a separate `gmm_weight_type` selects the weight matrix used for point estimation. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()` or `augment()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors.
+`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, or `"iterated"`) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not used by `"one_step"`). The standard errors follow `cov_type`, not `gmm_weight_type`. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()` or `augment()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors.
 
 ## 2SLS and GMM
 
-The example below has two instruments for one endogenous variable, so the model is over-identified. With the default classical weight, GMM gives the same coefficients as 2SLS; its advantage appears with a weight matrix that allows heteroskedasticity or clustering.
+The example below has two instruments for one endogenous variable, so the model is overidentified. With the default classical weight, GMM gives the same coefficients as 2SLS; its advantage appears with a weight matrix that allows heteroskedasticity or clustering.
 
 ```python
 from econometricsmodels import IVOptions
@@ -80,24 +80,24 @@ print(gmm.params["endog1"], gmm.stat_dist)  # normal and chi-squared tests
 print(two_sls.weak_instrument_f_statistics)  # {"endog1": ...}
 print(two_sls.overid_statistic, two_sls.overid_p_value)  # Sargan (2SLS, classical)
 print(two_sls.wu_hausman_statistic, two_sls.wu_hausman_p_value)  # 2SLS and GMM
-print(gmm.overid_statistic, gmm.overid_p_value)  # Hansen's J (GMM)
+print(gmm.overid_statistic, gmm.overid_p_value)  # Hansen J (GMM)
 
 first_stage = two_sls.first_stage()
 print(first_stage["endog1"].params)  # OLSResults for endog1 ~ x_exog + instruments
 ```
 
-How to read them:
+`fit()` computes the following diagnostics:
 
 - **Weak instruments** (`weak_instrument_f_statistics`, one per endogenous variable). The F statistic tests that the excluded instruments do not explain the endogenous variable in the first stage. A small value means the instruments are weak, and the IV estimate and its standard errors are then unreliable. A common rule of thumb is a value above about 10; no verdict is reported, and the statistic assumes homoskedastic errors (see [Inference conventions](../guide/inference-conventions.md#weak-instruments)).
-- **Weak instruments, post-estimation** (`cragg_donald()`, `kleibergen_paap()`, `effective_f()`). These are methods, not fields, and have their own section [below](#weak-instrument-diagnostics-post-estimation).
-- **Overidentification** (`overid_statistic`, `overid_p_value`, `overid_df`). The statistic depends on the estimator and on `cov_type`: Sargan for 2SLS with `cov_type="classical"`, Hansen's J otherwise (for GMM with the weight of `gmm_weight_type`, for 2SLS with the weight of `cov_type`).
+- **Overidentification** (`overid_statistic`, `overid_p_value`, `overid_df`). The statistic depends on the estimator and on `cov_type`: Sargan for 2SLS with `cov_type="classical"`, the Hansen J statistic otherwise (for GMM with the weight of `gmm_weight_type`, for 2SLS with the weight of `cov_type`).
     - *What it tests.* The null hypothesis is that all instruments are valid, that is uncorrelated with the error. A small p-value says that at least one instrument is invalid or the model is misspecified; a large one is consistent with validity but does not prove it. To test whether particular instruments are valid, treating the others as valid, use [`c_stat(instruments=...)`](#exogeneity-and-instrument-validity-post-estimation).
     - *Robustness.* The Sargan test assumes homoskedastic errors. Every other version is robust to what the covariance allows for (heteroskedasticity, clustering, autocorrelation). `"hc0"` to `"hc3"` give the same value.
-    - *When it is `None`.* Both fields are `None` when the model is just-identified (as many instruments as endogenous variables), because there is nothing to test. For 2SLS they are also `None` when the weight matrix of the covariance is singular: always with `cov_type="cluster"` and fewer clusters than the exogenous regressors (including the constant) and the excluded instruments together, and rarely, with nearly collinear regressors, for numerical reasons. The fit itself still succeeds.
-- **Exogeneity and instrument validity, post-estimation** (`c_stat()`). A method, not a field. It tests whether chosen endogenous variables are exogenous and chosen excluded instruments are valid, for both estimators, and has its own section [below](#exogeneity-and-instrument-validity-post-estimation).
+    - *When it is `None`.* All three fields are `None` when the model is just identified (as many instruments as endogenous variables), because there is nothing to test. For 2SLS they are also `None` when the weight matrix of the covariance is singular: always with `cov_type="cluster"` and fewer clusters than the exogenous regressors (including the constant) and the excluded instruments together, and rarely, with nearly collinear regressors, for numerical reasons. The fit itself still succeeds.
 - **Endogeneity** (`wu_hausman_statistic`, `wu_hausman_p_value`, both estimators). The null hypothesis is that the suspect regressors are in fact exogenous, so that OLS would be consistent. A small p-value supports treating them as endogenous and using IV; a large one means the data cannot distinguish IV from OLS, and OLS is then more precise. The test follows `cov_type` and does not use the GMM weight, so for the same data and `cov_type` it takes the same value with `estimator="2sls"` and `estimator="gmm"`. [`c_stat()`](#exogeneity-and-instrument-validity-post-estimation) is the alternative: it tests exogeneity through the difference of two Hansen J statistics, takes the covariance of the moment conditions from `gmm_weight_type` (for 2SLS and one-step GMM, from the kind of `cov_type`), can test a subset of the endogenous variables and can also test instruments.
 
-See [Definitions: IV](../methods/iv.md#diagnostics) for what each diagnostic tests, and the [Options and results](../api/iv.md) for when it is `None`.
+The other diagnostics are methods that `fit()` never calls: the [weak-instrument statistics](#weak-instrument-diagnostics-post-estimation) (`cragg_donald()`, `kleibergen_paap()`, `effective_f()`) and the [C statistic](#exogeneity-and-instrument-validity-post-estimation) (`c_stat()`).
+
+See [Definitions: IV](../methods/iv.md#diagnostics) for what each diagnostic tests, and [Options and results](../api/iv.md) for when it is `None`.
 
 ## Weak-instrument diagnostics, post-estimation
 
@@ -116,10 +116,15 @@ print(eff.statistic)
 print(eff.simplified_critical_values[0.10])  # keys: 0.05, 0.10, 0.20, 0.30
 ```
 
-Which one to use:
+Which statistic to use:
 
-- `cragg_donald()` is the joint statistic for several endogenous variables and comes with Stock-Yogo critical values. It assumes homoskedastic errors and ignores `cov_type`.
-- `kleibergen_paap()` follows the `cov_type` of the fit (for GMM, `cov_type` and not `gmm_weight_type`), so it stays valid under heteroskedasticity, clustering and autocorrelation, and it handles several endogenous variables. It returns no critical values. The rk LM test has the null of underidentification, so rejecting it does not show that the instruments are strong. The rk Wald F is the robust counterpart of the Cragg-Donald statistic; with `cov_type="classical"` the two are equal.
+| Errors | One endogenous variable | Several endogenous variables |
+|---|---|---|
+| Homoskedastic | `cragg_donald()` (equal to the partial F in `weak_instrument_f_statistics`), with critical values | `cragg_donald()`, with critical values |
+| Heteroskedastic, clustered or autocorrelated | `effective_f()`, with critical values | `kleibergen_paap()`, without critical values |
+
+- `cragg_donald()` is the joint statistic for all endogenous variables and comes with Stock-Yogo critical values. It assumes homoskedastic errors and ignores `cov_type`.
+- `kleibergen_paap()` follows the `cov_type` of the fit (for GMM, `cov_type` and not `gmm_weight_type`), so it stays valid under heteroskedasticity, clustering and autocorrelation, and it handles several endogenous variables. It returns no critical values. It holds two "rk" (rank) statistics, named for what they test, the rank of the first-stage coefficient matrix. The rk LM test has the null of underidentification, so rejecting it does not show that the instruments are strong. The rk Wald F is the robust counterpart of the Cragg-Donald statistic; with `cov_type="classical"` the two are equal.
 - `effective_f()` follows the `cov_type` of the fit and is for one endogenous variable, with critical values for the worst-case 2SLS bias. It is the statistic designed for one endogenous variable under heteroskedastic, clustered or autocorrelated errors. With one or two excluded instruments, prefer its `simplified_critical_values` (the more conservative set): with one instrument 2SLS has no finite mean and with two no finite variance, so the sharper `critical_values` rest on an approximation that is a weaker guide (see [Definitions: IV](../methods/iv.md#weak-instruments-post-estimation)).
 
 The critical values are `dict`s keyed by the threshold, and a table that does not cover your model gives `None`. A statistic above the critical value for a threshold rejects the null that the instruments are weak by that criterion: a 2SLS relative bias above the threshold or an actual size of the 5% Wald test above the threshold (for example 0.10) for `cragg_donald()`, and a worst-case bias above the threshold for `effective_f()`. It does not prove that the instruments are strong.
@@ -142,10 +147,22 @@ c = two_sls.c_stat(instruments=["z1"])
 print(c.statistic, c.p_value, c.j_with_tested, c.j_without_tested)
 ```
 
+**Arguments.** Give one or both lists.
+
 - `variables` lists the endogenous variables (from `x_endog`) to treat as exogenous. A small p-value rejects their exogeneity, so IV is needed; a large one means the data cannot tell, and OLS would be more precise if they were exogenous. Like every difference-in-Hansen test, this one takes the remaining instruments as valid.
 - `instruments` lists the excluded instruments to test. A small p-value says that at least one tested instrument is not valid, or the model is misspecified; a large one is consistent with their validity but does not prove it. At least as many instruments as endogenous variables must remain, otherwise the model without the tested instruments is not identified.
-- Both lists may be given. The null hypothesis is that all tested moment conditions are valid, with one chi-squared degree of freedom for each tested variable and instrument.
-- The covariance of the moment conditions follows `gmm_weight_type` for `estimator="gmm"` with `gmm_type` `"two_step"` or `"iterated"`, and the weight of the same kind as `cov_type` for 2SLS and for `gmm_type="one_step"` (which has no weight matrix). It does not depend on `gmm_type` otherwise: a model fitted with `gmm_type="one_step"` gets the two-step statistic.
+
+**Null hypothesis.** All tested moment conditions are valid. The statistic is chi-squared with one degree of freedom for each tested variable and instrument.
+
+**Covariance of the moment conditions.** It depends on how the model was fitted:
+
+- `estimator="gmm"` with `gmm_type` `"two_step"` or `"iterated"`: it follows `gmm_weight_type`.
+- 2SLS, and `gmm_type="one_step"` (which has no weight matrix): it is the weight of the same kind as `cov_type`.
+
+The statistic is always computed by two-step GMM, also for a model fitted with `gmm_type="one_step"`.
+
+**Errors.**
+
 - If no statistic can be computed for your data, the method raises a `ComputationError`. A cluster weight needs at least as many clusters as there are columns in the model with the tested moment conditions (the exogenous regressors, the tested endogenous variables and all excluded instruments), which can be more than the fit needed.
 - A `ValidationError` is raised when neither list is given, when a list is empty or repeats a name, when a name is not an `x_endog` variable or an excluded instrument, or when the test would leave the model unidentified. A value that is not a list of strings raises a `TypeError`.
 

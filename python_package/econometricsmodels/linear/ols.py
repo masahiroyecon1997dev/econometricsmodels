@@ -407,9 +407,11 @@ class OLSResults:
                 training data (currently only the `OLSResults` returned
                 by `IVResults.first_stage()`).
             ComputationError: The auxiliary design matrix is still
-                singular after dropping terms, or the auxiliary
-                regression's R² is undefined (for example the squared
-                residuals are constant).
+                singular after dropping terms; a variable of the
+                auxiliary regression has zero or non-finite variance
+                after scaling (`DIAGNOSTIC_VARIABLE_DEGENERATE`); or the
+                statistic is undefined (`DIAGNOSTIC_STATISTIC_UNDEFINED`,
+                for example because the squared residuals are constant).
         """
         raw = self._raw.white_test(statistic)
         return WhiteTestResult(
@@ -478,9 +480,11 @@ class OLSResults:
                 training data (currently only the `OLSResults` returned
                 by `IVResults.first_stage()`).
             ComputationError: The auxiliary design matrix is still
-                singular after dropping variables, or the auxiliary
-                regression's R² is undefined (for example the squared
-                residuals are constant).
+                singular after dropping variables; a variable of the
+                auxiliary regression has zero or non-finite variance
+                after scaling (`DIAGNOSTIC_VARIABLE_DEGENERATE`); or the
+                statistic is undefined (`DIAGNOSTIC_STATISTIC_UNDEFINED`,
+                for example because the squared residuals are constant).
         """
         raw = self._raw.breusch_pagan_test(variables, statistic)
         return BreuschPaganTestResult(
@@ -551,9 +555,15 @@ class OLSResults:
                 non-finite or duplicate values; or this result has no
                 retained training data (currently only the `OLSResults`
                 returned by `IVResults.first_stage()`).
-            ComputationError: The auxiliary design matrix is singular, or
-                the residuals are all zero or fitted exactly by the
-                auxiliary regression.
+            ComputationError: The auxiliary design matrix is singular; a
+                variable of the auxiliary regression has zero or
+                non-finite variance after scaling
+                (`DIAGNOSTIC_VARIABLE_DEGENERATE`); the statistic is
+                undefined, because the residuals are all zero or fitted
+                exactly by the auxiliary regression
+                (`DIAGNOSTIC_STATISTIC_UNDEFINED`); or the auxiliary
+                matrix is too large to allocate
+                (`BREUSCH_GODFREY_MATRIX_TOO_LARGE`).
         """
         raw = self._raw.breusch_godfrey_test(time, nlags, statistic)
         return BreuschGodfreyTestResult(

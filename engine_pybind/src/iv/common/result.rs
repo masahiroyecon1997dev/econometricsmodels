@@ -26,8 +26,8 @@ use super::options::IVOptions;
 /// `weak_instrument_f_statistics` and `first_stage()` are computed the same way for
 /// both estimators. `wu_hausman_*` is also computed for both estimators (it follows
 /// `cov_type`, not the GMM weight), and `overid_*` is the overidentification test: for `estimator="2sls"` it follows
-/// `cov_type` (the Sargan test with `"classical"`, Hansen's J test that is robust to
-/// the chosen covariance otherwise), and for `estimator="gmm"` it is Hansen's J test.
+/// `cov_type` (the Sargan test with `"classical"`, the Hansen J test that is robust to
+/// the chosen covariance otherwise), and for `estimator="gmm"` it is the Hansen J test.
 // `first_stage()`（内生変数ごとの第一段階回帰結果）はフィールドに含めず別メソッドとして公開する。
 // `LogitResult`/`ProbitResult`が`predict()`用に推定量そのものを非公開フィールドとして保持する
 // のと同じパターンだが、`IVResult`は`estimator`（2sls/gmm）非依存の非公開フィールド
@@ -157,10 +157,10 @@ pub struct IVResult {
     #[pyo3(get)]
     pub weak_instrument_f_df_denom: Option<usize>,
     /// Overidentification test statistic. For `estimator="2sls"` it follows `cov_type`:
-    /// the Sargan statistic with `"classical"`, otherwise Hansen's J statistic with the
+    /// the Sargan statistic with `"classical"`, otherwise the Hansen J statistic with the
     /// weight matrix of the covariance (`"hc0"` to `"hc3"` give the same value: the weight
     /// is the plain robust one, without small-sample or leverage corrections). For
-    /// `estimator="gmm"` it is Hansen's J statistic. `None` when just-identified
+    /// `estimator="gmm"` it is the Hansen J statistic. `None` when just-identified
     /// (`len(instruments) == len(x_endog)`, degrees of freedom 0), and for 2SLS when the
     /// weight matrix of the covariance is singular (the fit still succeeds): always with
     /// `cov_type="cluster"` and fewer clusters than the exogenous regressors (including the

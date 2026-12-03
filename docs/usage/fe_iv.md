@@ -182,7 +182,7 @@ print(iterated.n_iter, iterated.converged)
 
 ### Overidentification: the Hansen J test
 
-When there are more instruments than endogenous regressors, `fit()` computes Hansen's J statistic of the overidentifying restrictions, in `overid_statistic`, `overid_p_value` and `overid_df` (the Sargan statistic with two-stage least squares). A small p-value signals an invalid instrument or a misspecified model. It is `None` when the model is just identified.
+When there are more instruments than endogenous regressors, `fit()` computes the Hansen J statistic of the overidentifying restrictions, in `overid_statistic`, `overid_p_value` and `overid_df` (the Sargan statistic with two-stage least squares). A small p-value signals an invalid instrument or a misspecified model. It is `None` when the model is just identified.
 
 The covariance of the moment conditions in J is the one of the weight used for the point estimate, so J follows `gmm_weight_type`, and with the cluster weight it is robust to correlation within the clusters. With `gmm_weight_type="classical"` it equals the Sargan statistic of two-stage least squares. With the `"robust"` weight, J is corrected for the degrees of freedom used by the absorbed effects, but on a short panel it is not in general robust to heteroskedasticity, because the within transformation mixes the errors of different periods. Prefer the cluster weight (the default) there (see [Definitions: FEIV](../methods/fe_iv.md#hansen-j-statistic)).
 

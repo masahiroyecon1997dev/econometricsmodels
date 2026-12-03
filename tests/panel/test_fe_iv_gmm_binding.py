@@ -183,10 +183,10 @@ class Within:
         return beta, self.y - self.x @ beta, s_used
 
     def hansen_j(
-        self, e: np.ndarray, s_used: np.ndarray, *, homoskedastic: bool
+        self, e: np.ndarray, s_used: np.ndarray, *, rescaled: bool
     ) -> float:
-        """`Classical`・`one_step`だけ`S`を`n/(n − neffects)`倍する（`σ̂²`の分母を`n − neffects`にする）。"""
-        scale = self.n / (self.n - self.neffects) if homoskedastic else 1.0
+        """`cluster`重み以外は、`S`を`n/(n − neffects)`倍する（吸収した効果の分の補正）。"""
+        scale = self.n / (self.n - self.neffects) if rescaled else 1.0
         ze = self.z.T @ e
         return float(ze @ np.linalg.solve(scale * s_used, ze))
 
@@ -374,9 +374,8 @@ def test_estimates_match_the_within_gmm(
         f"{label} r2",
     )
 
-    # Hansen J（過剰識別: 操作変数2個・内生変数1個）。`Classical`・`one_step`だけ`σ̂²`の分母が`n − neffects`。
-    homoskedastic = gmm_type == "one_step" or weight == "classical"
-    j = within.hansen_j(e, s_used, homoskedastic=homoskedastic)
+    # Hansen J（過剰識別: 操作変数2個・内生変数1個）。`cluster`重み以外は`S`を`n/(n − neffects)`倍する。
+    j = within.hansen_j(e, s_used, rescaled=weight != "cluster")
     close(result.overid_statistic, j, f"{label} J")
     close(result.overid_p_value, float(stats.chi2.sf(j, 1)), f"{label} J p")
     assert result.overid_df == 1
@@ -581,7 +580,7 @@ def manual_c(
     beta0 = within.estimate(z_full, z_full.T @ z_full)
     e0 = within.y - within.x @ beta0
     s_e = within.s_matrix(z_full, e0, weight, group)
-    if weight == "classical":
+    if weight != "cluster":
         s_e = s_e * within.n / (within.n - within.neffects)
     beta_e = within.estimate(z_full, s_e)
     e_e = within.y - within.x @ beta_e

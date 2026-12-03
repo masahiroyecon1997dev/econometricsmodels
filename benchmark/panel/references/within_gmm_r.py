@@ -9,7 +9,7 @@
 固定効果つきの定義（`classical`・`hc1`は`n/(n − k − n_absorbed)`、`cluster`は
 `G/(G−1) · (n−1)/(n−K)`）にするため、ここで`(n−k)/(n − k_本実装)`を掛ける。このスカラーは手書きで、
 `momentfit`が独立に検証するのは係数・重み行列・共分散行列の本体とHansen J。Hansen Jは、
-`classical`重みと`one_step`のとき`(n − n_absorbed)/n`を掛けた本実装の尺度にする。
+`classical`・`robust`重みと`one_step`のとき`(n − n_absorbed)/n`を掛けた本実装の尺度にする。
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def run_within_momentfit(df: pd.DataFrame, gcase: GmmCase) -> dict:
     overid = len(base.instruments) - len(base.x_endog)
     if overid > 0:
         stat = float(raw["hansen_j_statistic"])
-        if spec.weight in (None, "classical"):
+        if spec.weight != "cluster":
             stat *= (n - n_absorbed) / n
         result["overid_statistic"] = stat
         result["overid_p_value"] = float(stats.chi2.sf(stat, overid))

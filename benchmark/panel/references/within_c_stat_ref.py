@@ -8,9 +8,9 @@ C統計量（difference-in-Hansen）を当てる。参照は2つ。
 - 独立クロスチェック: R `momentfit`の部品で`S`・推定・Hansen Jを作る
   （`benchmark/iv/references/run_momentfit_c_stat.R`）。
 
-どちらも`S`は`n`で割らない生の和で、`classical`は`σ̂² = e'e/n`。本実装は`classical`重みのとき`S`を
-`n/(n − n_absorbed)`倍する（`σ̂² = e'e/(n − n_absorbed)`）ので、参照の`J_e`・`J_c`・`C`に
-`(n − n_absorbed)/n`を掛けた値と比べる（検定は同じ自由度のχ²）。`robust`・`cluster`重みは補正しない。
+どちらも`S`は`n`で割らない生の和で、`classical`は`σ̂² = e'e/n`。本実装は`classical`・`robust`重みの
+とき`S`を`n/(n − n_absorbed)`倍するので、参照の`J_e`・`J_c`・`C`に`(n − n_absorbed)/n`を掛けた値と
+比べる（検定は同じ自由度のχ²）。`cluster`重みは補正しない。
 """
 
 from __future__ import annotations
@@ -45,13 +45,13 @@ def _scaled(
 
 
 def _absorbed_scale(df: pd.DataFrame, case: CStatCase) -> float:
-    """`classical`重みのときだけ`(n − n_absorbed)/n`（本実装の`S`の再スケール）。"""
+    """`cluster`重み以外は`(n − n_absorbed)/n`（本実装の`S`の再スケール）。"""
     base = case.base
     n_absorbed = sum(df[e].nunique() for e in base.effects) - (
         len(base.effects) - 1
     )
     return (
-        (len(df) - n_absorbed) / len(df) if case.weight == "classical" else 1.0
+        (len(df) - n_absorbed) / len(df) if case.weight != "cluster" else 1.0
     )
 
 

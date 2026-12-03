@@ -41,6 +41,18 @@ pub enum FeGmmType {
 }
 
 impl FeWeightType {
+    /// Hansen J・C統計量が`S`に掛ける、吸収した効果の補正の倍率。`Classical`・`Robust`は
+    /// `n/(n − neffects)`、`Cluster`は1（`gmm.rs`のモジュールdoc「`s_used`の尺度とHansen J」）。
+    ///
+    /// 呼び出し側は`n > neffects`を保証する（`prepare_within`が`n > k + neffects`を検査する）。
+    pub(super) fn s_scale(&self, n: usize, neffects: usize) -> f64 {
+        debug_assert!(n > neffects);
+        match self {
+            Self::Classical | Self::Robust => n as f64 / (n - neffects) as f64,
+            Self::Cluster { .. } => 1.0,
+        }
+    }
+
     /// 共有コアが受け取る`WeightType`に直す（クラスターのコードは複製する）。
     pub(super) fn to_weight_type(&self) -> WeightType {
         match self {
@@ -54,20 +66,12 @@ impl FeWeightType {
 }
 
 impl FeGmmType {
-    /// 点推定に使う重み行列が`σ̂²Z̃'Z̃`の形（等分散。`OneStep`と`Classical`の重み）か。Hansen Jが`σ̂²`の
-    /// 分母を`n − neffects`に直すかどうかを決める。
-    pub(super) fn has_homoskedastic_weight(&self) -> bool {
-        matches!(
-            self,
-            Self::OneStep
-                | Self::TwoStep {
-                    weight: FeWeightType::Classical
-                }
-                | Self::Iterated {
-                    weight: FeWeightType::Classical,
-                    ..
-                }
-        )
+    /// 点推定に使った重みの[`FeWeightType::s_scale`]。`OneStep`の`S`は`Classical`と同じ`σ̂²Z̃'Z̃`。
+    pub(super) fn s_scale(&self, n: usize, neffects: usize) -> f64 {
+        match self {
+            Self::OneStep => FeWeightType::Classical.s_scale(n, neffects),
+            Self::TwoStep { weight } | Self::Iterated { weight, .. } => weight.s_scale(n, neffects),
+        }
     }
 
     /// 共有の反復コアが受け取る`GmmType`に直す（クラスターのコードは複製する）。

@@ -19,7 +19,7 @@ fe_iv_gmm_cases.py`の`primary_cases()`の全ケースで比べる。固定効�
 ## 比べる量
 
 係数・標準誤差・z・p値・信頼区間・係数の分散共分散行列・`df_model`・`df_resid`・`n_absorbed`・
-全係数が同時にゼロというWald（χ²）・Hansen J（`classical`重みと`one_step`は`(n − n_absorbed)/n`倍した
+全係数が同時にゼロというWald（χ²）・Hansen J（`classical`・`robust`重みと`one_step`は`(n − n_absorbed)/n`倍した
 尺度）・反復回数・R²（3-wayは参照なし）。
 
 ## 参照が1つだけの量（`docs/guide/verification-details.md`）
@@ -121,7 +121,7 @@ def test_matches_linearmodels_ivgmm(fixtures, case) -> None:
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.label)
 def test_hansen_j_matches_linearmodels_ivgmm(fixtures, case) -> None:
-    """Hansen J。`classical`重みと`one_step`は`S`を`n/(n − n_absorbed)`倍した尺度
+    """Hansen J。`classical`・`robust`重みと`one_step`は`S`を`n/(n − n_absorbed)`倍した尺度
     （`IVGMM`の値に`(n − n_absorbed)/n`を掛けたもの）。丁度識別は`None`。"""
     res = fit_case(case)
     ref = leaf(fixtures, case)

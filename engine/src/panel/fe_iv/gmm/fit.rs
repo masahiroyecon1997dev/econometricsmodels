@@ -152,16 +152,14 @@ pub(super) fn fit_fe_gmm<T>(
     // 第一段階を回す前に手放して、ピークメモリを増やさない。
     drop((z, x, y, ztz));
 
-    // Hansen J過剰識別検定（内生変数が無い・丁度識別のときは検定しない）。`Classical`・`OneStep`の`S`は
-    // `σ̂²Z̃'Z̃`なので、`σ̂²`の分母を`n − neffects`に直す（`hansen_j.rs`）。
+    // Hansen J過剰識別検定（内生変数が無い・丁度識別のときは検定しない）。`Cluster`以外の`S`は、吸収した
+    // 効果の分を`n/(n − neffects)`倍する（`hansen_j.rs`）。
     let (k_endog, k_instruments) = (input.k_endog(), input.k_instruments());
     let hansen_j = if k_endog > 0 && k_instruments > k_endog {
-        let homoskedastic_weight = gmm_type.has_homoskedastic_weight();
         Some(fe_hansen_j(
             &solution,
             &residuals,
-            homoskedastic_weight,
-            neffects,
+            gmm_type.s_scale(residuals.nrows(), neffects),
             k_instruments - k_endog,
         )?)
     } else {

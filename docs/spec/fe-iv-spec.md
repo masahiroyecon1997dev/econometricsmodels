@@ -218,14 +218,15 @@ IV本体の`compute_first_stage_with`と同じ方針。
 - **共分散**: 重みと独立のサンドイッチ一般形（`panel_moment_covariance`）。`Ω̂`の小標本補正はFE-2SLSと同じ`fixest`流。HC2・HC3のレバレッジは`Z̃`の素のレバレッジ＋吸収した効果のレバレッジ
   （ダミーを操作変数に入れたときのハット行列の対角と一致）。`cov_params`は丸めの非対称を対称化する。`Wald χ²`の失敗は`Stage::OverallWaldTest`・`PanelError::WaldTestFailed`
   （FE・RE・FE-2SLSのF検定の`FTestFailed`・`OVERALL_F_TEST`とは別の段階）。
-- **Hansen J**: `fit()`時に計算してプロパティ。`S`は点推定に使ったもの。**`Classical`・`OneStep`のときだけ`S = σ̂²Z̃'Z̃`の`σ̂²`の分母を`n − neffects`にする**（`S`を`n/(n−neffects)`倍。
-  FE-2SLSのSarganと同じ理由で、`Classical`のJはSarganに一致する）。`Robust`・`Cluster`は補正しない。理由: 参照実装に無く、`Cluster`は効果がクラスターに入れ子なら
-  `Σ_t z̃ẽ = Σ_t z̃ε`で補正が要らず（効果がクラスターを横切るときは近似、個体を横切るクラスター（時点）では成り立たない）、`Robust`はwithin残差の分散が`σ²(1−1/T)`に縮むので
-  小`T`で過剰棄却するが、`n/(n−neffects)`倍では不均一分散で直らず原理的に正しい補正でもない。自由度は`k_instruments − k_endog`で、丁度識別・内生変数なしは`None`。
+- **Hansen J**: `fit()`時に計算してプロパティ。`S`は点推定に使ったもの。**`Cluster`以外（`OneStep`・`Classical`・`Robust`）は`S`を`n/(n−neffects)`倍する**（`Classical`は`σ̂²`の分母が`n−neffects`になり、
+  FE-2SLSのSarganと一致する）。`Robust`の補正はStataの`xtivreg2, fe`に揃えた: ソース（`xtivreg2.ado`・`ivreg2.ado`・`livreg2`の`m_omega`）では群の数を常に`dofminus`に渡し、ロバストの`S`は`1/(N−dofminus)`、
+  クラスターの`S`は`1/N`（Stataを実行した照合はしていない）。等分散のバランスパネルではwithin残差の分散が`σ²(n−neffects)/n`なので補正が厳密で、不均一分散の小`T`の偏りは残る。2次元以上は`Classical`と同じく
+  吸収した全効果を数える（`xtivreg2`の定義と一致するのは1-way）。R・Pythonの参照はこの補正を持たず、参照スクリプト側で倍率を掛ける（互換モードではなく本実装の定義）。`Cluster`は効果がクラスターに入れ子なら
+  `Σ_t z̃ẽ = Σ_t z̃ε`で補正が要らない（効果がクラスターを横切るときは近似、個体を横切るクラスター（時点）では成り立たない）。自由度は`k_instruments − k_endog`で、丁度識別・内生変数なしは`None`。
 - **`c_stat`**: 行列を受け取る核`gmm_c_statistic(&CStatisticMatrices, &CStatisticTarget, &CStatisticSettings)`を`shared`に置き、IV本体（`IvInput`を渡す薄い層）とFE-GMMが呼ぶ。
   `Z_full = [x̃_exog, x̃_{2B}, z̃]`と`Z_c`（検定する列を外す）で、`Z_full`の2段階GMMの`S_e`・`J_e`、`S_e`の部分行列`S_c`を重みにした`Z_c`の`J_c`、`C = J_e − J_c`を`χ²`で検定する。
   重みは`fit()`の`gmm_type`・`cov_type`に依存せず、`two_step`・`iterated`は`gmm_weight_type`、`one_step`は`Classical`。`S`の尺度の規則はHansen Jと同じ
-  （`Classical`だけ`S_e`を`n/(n−neffects)`倍し、`C`は`(n−neffects)/n`倍になる）。`J_e`は同じ重みの2段階`fit`のHansen Jと一致する（除外操作変数だけを検定するとき）。
+  （`Classical`・`Robust`は`S_e`を`n/(n−neffects)`倍し、`C`は`(n−neffects)/n`倍になる）。`J_e`は同じ重みの2段階`fit`のHansen Jと一致する（除外操作変数だけを検定するとき）。
   公開の形は事後診断で、呼び出し時に`prepare_within`で変換し直す（設計行列を保持しない）。クラスター数が`Z_full`の列数に足りないと`CStatisticUndefined`（`ComputationError`）。
   `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`、丁度識別は`G ≤ l`）とはクラスが違う。検査の順は`fit`と同じ
   （`prepare_within`が先、`target`・`weight`の検査が後）。
@@ -261,7 +262,7 @@ GMMは第一段階を点推定・共分散・Waldの後に回すので、共線�
 ## 5. 公開ドキュメント
 
 `docs/usage`・`docs/api`・`docs/methods`に各1ページ（navはPanel models配下）。`methods`は差分のみ（FE・IVのDefinitionsへリンクし、固有の式だけ書く）。`api/fe_iv.md`は`CraggDonaldResult`等を
-再描画せずIVのページへリンクする（再描画するとautorefsの重複警告が出る）。公開時に書くこと: `Robust`重みの`J`・`C`は小`T`で過剰棄却すること、GMMのHC2・HC3は他の実装と比較していないこと、
+再描画せずIVのページへリンクする（再描画するとautorefsの重複警告が出る）。公開時に書くこと: `Robust`重みの`J`・`C`は小`T`の不均一分散に頑健でないこと、GMMのHC2・HC3は他の実装と比較していないこと、
 クラスターの`K`が`fixest`流であること、`fit`と`c_stat`のクラスター数不足のクラス差、`n_absorbed`の診断別の違い、DKの`T ≤ d`。
 
 ## 6. テスト

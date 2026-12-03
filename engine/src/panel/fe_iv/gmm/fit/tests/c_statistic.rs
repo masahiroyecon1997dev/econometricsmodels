@@ -114,8 +114,8 @@ fn classical_weight_matches_the_dummy_variable_c_statistic_after_rescaling() {
 enum ManualWeight<'a> {
     /// `σ̂² = e'e/(n − neffects)`の`σ̂²Z'Z`。
     Classical { neffects: usize },
-    /// `Σ ẽ²zz'`（各行が1つのクラスター）。
-    Robust,
+    /// `Σ ẽ²zz'`（各行が1つのクラスター）の`n/(n − neffects)`倍。
+    Robust { neffects: usize },
     /// クラスター`group`（行ごとの添字）。
     Cluster(&'a [usize]),
 }
@@ -166,7 +166,11 @@ fn manual_j_pair(
             let sigma2 = ssr / (n - neffects) as f64;
             Mat::from_fn(ztz.nrows(), ztz.ncols(), |a, b| sigma2 * ztz.get(a, b))
         }
-        ManualWeight::Robust => cluster_s(&z_full, &e0, &(0..n).collect::<Vec<_>>()),
+        ManualWeight::Robust { neffects } => {
+            let raw = cluster_s(&z_full, &e0, &(0..n).collect::<Vec<_>>());
+            let scale = n as f64 / (n - neffects) as f64;
+            Mat::from_fn(raw.nrows(), raw.ncols(), |a, b| scale * raw.get(a, b))
+        }
         ManualWeight::Cluster(group) => cluster_s(&z_full, &e0, group),
     };
     let beta_e = gmm_estimate(&z_full, &x, &y, &s_e);
@@ -197,7 +201,7 @@ fn entity_cluster(rows: &[usize], dimensions: &[Vec<String>]) -> (FeWeightType, 
 }
 
 /// `Classical`・`Robust`・`Cluster`の重みのC統計量は、手計算（`S_e`・`S_c`をLU分解で組む）と一致する。
-/// `Classical`は`σ̂²`の分母が`n − neffects`、`Robust`・`Cluster`は補正なし。
+/// `Classical`・`Robust`は`S_e`が`n/(n − neffects)`倍、`Cluster`は補正なし。
 #[test]
 fn matches_the_manual_computation_for_every_weight_and_effect_structure() {
     for Structure {
@@ -218,7 +222,11 @@ fn matches_the_manual_computation_for_every_weight_and_effect_structure() {
                     ManualWeight::Classical { neffects },
                     "classical",
                 ),
-                (FeWeightType::Robust, ManualWeight::Robust, "robust"),
+                (
+                    FeWeightType::Robust,
+                    ManualWeight::Robust { neffects },
+                    "robust",
+                ),
                 (
                     cluster_weight.clone(),
                     ManualWeight::Cluster(&group),
@@ -264,7 +272,7 @@ fn one_way_matches_the_manual_computation_with_naive_demeaning() {
 // ── Hansen Jとの整合・不変条件 ───────────────────────────────────────
 
 /// 除外操作変数だけを検定するとき、`J_e`は同じ重みの2段階GMMの`fit`のHansen Jと一致する
-/// （`Classical`の`σ̂²`の分母の補正も、`Robust`・`Cluster`の無補正も同じ規則）。
+/// （`Classical`・`Robust`の`S`の補正も、`Cluster`の無補正も同じ規則）。
 #[test]
 fn j_with_tested_equals_the_hansen_j_of_the_two_step_fit() {
     for Structure {

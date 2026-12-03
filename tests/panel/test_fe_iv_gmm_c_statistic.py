@@ -14,7 +14,7 @@
 ## 比べる量
 
 統計量・p値・自由度・`J_e`（検定するモーメント条件を使う推定のHansen J）・`J_c`（使わない推定の
-Hansen J）。`classical`重みは`S`を`n/(n − n_absorbed)`倍した尺度（参照の値に`(n − n_absorbed)/n`を
+Hansen J）。`classical`・`robust`重みは`S`を`n/(n − n_absorbed)`倍した尺度（参照の値に`(n − n_absorbed)/n`を
 掛けたもの）。
 """
 

@@ -4,7 +4,7 @@
 （`benchmark/iv/references/run_momentfit_c_stat.R`。Rにこの検定を返すパッケージは無いので、momentfitの
 モーメント共分散・GMM推定・Hansen JでHayashiの手順をスクリプトが組み立てる）。
 ケースは`benchmark/panel/fe_iv_gmm_cases.py`の`c_stat_cases()`（構造 × 重み × 検定）。
-定義とスケール（`classical`重みの`(n − n_absorbed)/n`）は
+定義とスケール（`classical`・`robust`重みの`(n − n_absorbed)/n`）は
 `benchmark/panel/references/within_c_stat_ref.py`のモジュールdocが正本。
 
 使用例（リポジトリルートから）:
@@ -68,7 +68,7 @@ def build_fixtures() -> dict:
         "numpy_version": np.__version__,
         "pandas_version": pd.__version__,
         "note": (
-            "固定効果を除いた列に定数項なしの式でmomentfitの部品を当てる（run_momentfit_c_stat.R）。classical重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
+            "固定効果を除いた列に定数項なしの式でmomentfitの部品を当てる（run_momentfit_c_stat.R）。classical・robust重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
         ),
     }
     return group_by_dataset_source(fixtures, [])

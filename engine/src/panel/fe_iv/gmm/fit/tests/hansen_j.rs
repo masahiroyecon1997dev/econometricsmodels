@@ -6,7 +6,7 @@
 //! - **ダミー変数を明示したGMM**: ダミーを外生変数に加えた`iv::gmm::GmmEstimator`の`J`（`σ̂² = e'e/n`）に
 //!   `(n − neffects)/n`を掛けた値と一致する（`OneStep`と`Classical`重みの2段階。ダミーのモーメントは
 //!   `D'ê = 0`で`J`に寄与しない）。
-//! - **手計算**: `Robust`・`Cluster`重みは補正せず、個体内の平均を引いた列から`(Z̃'ẽ)'S⁻¹(Z̃'ẽ)`を組む。
+//! - **手計算**: `Robust`重みは`S`を`n/(n − neffects)`倍し、`Cluster`重みは補正せず、個体内の平均を引いた列から`(Z̃'ẽ)'S⁻¹(Z̃'ẽ)`を組む。
 
 use faer::Mat;
 use faer::prelude::Solve;
@@ -136,19 +136,20 @@ pub(super) fn manual_j(z: &Mat<f64>, e: &Mat<f64>, s: &Mat<f64>) -> f64 {
         .sum()
 }
 
-/// `Robust`・`Cluster`重みのJは、補正なしの`S`で組んだ手計算と一致する（2段階と3回の反復）。
+/// `Robust`重みのJは`S`を`n/(n − neffects)`倍した（個体10個・40行なので`J`は0.75倍）手計算と、
+/// `Cluster`重みのJは補正なしの手計算と一致する（2段階と3回の反復）。
 #[test]
-fn robust_and_cluster_weights_are_not_rescaled() {
+fn robust_weight_is_rescaled_and_cluster_weight_is_not() {
     let make = || input_spec(&super::all_rows(), &[entity_labels()], 1, 1, 3);
     let entity_group: Vec<usize> = (0..40).map(|r| r / 4).collect();
     let row_group: Vec<usize> = (0..40).collect();
-    for (weight, group, label) in [
-        (FeWeightType::Robust, &row_group, "robust"),
-        (entity_cluster_weight(), &entity_group, "cluster"),
+    for (weight, group, scale, label) in [
+        (FeWeightType::Robust, &row_group, 30.0 / 40.0, "robust"),
+        (entity_cluster_weight(), &entity_group, 1.0, "cluster"),
     ] {
         for estimates in [2_usize, 3] {
             let manual = manual_one_way_full(&make(), group, estimates);
-            let expected = manual_j(&manual.z, &manual.residuals, &manual.s);
+            let expected = scale * manual_j(&manual.z, &manual.residuals, &manual.s);
             let gmm_type = if estimates == 2 {
                 two_step(weight.clone())
             } else {

@@ -72,7 +72,7 @@ def build_fixtures() -> dict:
             "one_stepは重み(Z'Z/n)^-1で推定しJはclassicalのS（Sargan）、iteratedは初期推定から回数を"
             "固定して重みを作り直す。標準誤差はrun_momentfit.Rの補正(n-k)を、classical・hc1でdf_resid、"
             "clusterでn-K（fixestのnonnested）に直したスカラー（手書き）を掛けた値。overid_statisticは"
-            "classical重みとone_stepで(n-n_absorbed)/nを掛けた本実装の尺度。z分布・chi2。"
+            "classical・robust重みとone_stepで(n-n_absorbed)/nを掛けた本実装の尺度。z分布・chi2。"
         ),
     }
     return group_by_dataset_source(fixtures, [])

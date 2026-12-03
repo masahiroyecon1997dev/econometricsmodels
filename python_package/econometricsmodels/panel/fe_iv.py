@@ -562,16 +562,18 @@ class FEIVResults:
         The Hansen J statistic is computed at the estimate. Its
         covariance of the moment conditions follows the weight actually
         used (`gmm_weight_type`; the classical weight for
-        `gmm_type="one_step"`). With the classical weight the error
-        variance is `e'e / (n - n_absorbed)` like the Sargan statistic;
-        the robust and cluster weights are not adjusted. The cluster
-        weight needs no adjustment when every column of `effects` is
-        nested in the clusters (for example one-way effects clustered by
-        the entity, or by a coarser column). With an effect that crosses
-        the clusters, such as a time effect in a two-way model, that
-        holds only approximately, and not at all for clusters that cross
-        the entities (for example the time periods). The robust weight
-        makes the test over-reject on a short panel.
+        `gmm_type="one_step"`). For the classical and robust weights that
+        covariance is multiplied by `n / (n - n_absorbed)` to account for
+        the absorbed fixed effects (for the classical weight, the error
+        variance is `e'e / (n - n_absorbed)` like the Sargan statistic);
+        the cluster weight is not adjusted. The cluster weight needs no
+        adjustment when every column of `effects` is nested in the
+        clusters (for example one-way effects clustered by the entity, or
+        by a coarser column). With an effect that crosses the clusters,
+        such as a time effect in a two-way model, that holds only
+        approximately, and not at all for clusters that cross the
+        entities (for example the time periods). With the robust weight on
+        a short panel the test is still not robust to heteroskedasticity.
 
         `None` when just-identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). This is the only case in
@@ -854,15 +856,17 @@ class FEIVResults:
         corresponding weight matrix, so the statistic is not available;
         use another `cov_type` or `estimator="gmm"`.
 
-        As for the Hansen J statistic, only the classical weight is
-        adjusted by `n - n_absorbed` for the absorbed fixed effects. The
-        cluster weight needs no adjustment when every column of `effects`
-        is nested in the clusters, but only approximately when an effect
-        crosses the clusters and not at all for clusters that cross the
-        entities (for example the time periods), and with a robust
-        weight on a short panel the statistic over-rejects. With
-        `estimator="2sls"` the default `cov_type="cluster"` (clusters
-        nested in the entities) is the safe choice on a short panel.
+        As for the Hansen J statistic, the classical and robust weights
+        are adjusted for the absorbed fixed effects (the covariance of the
+        moment conditions is multiplied by `n / (n - n_absorbed)`) and the
+        cluster weight is not. The cluster weight needs no adjustment when
+        every column of `effects` is nested in the clusters, but only
+        approximately when an effect crosses the clusters and not at all
+        for clusters that cross the entities (for example the time
+        periods), and with a robust weight on a short panel the statistic
+        is not robust to heteroskedasticity. With `estimator="2sls"` the
+        default `cov_type="cluster"` (clusters nested in the entities) is
+        the safe choice on a short panel.
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the data passed to `fit()`

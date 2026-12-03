@@ -6,9 +6,9 @@
 //! （推定量は変換後の行列を持たない）。`fit()`の`gmm_type`・`cov_type`には依存せず、`S_e`の種類は
 //! `weight`で明示する（`OneStep`相当は`Classical`）。
 //!
-//! `Classical`重みのときだけ`S_e`を`n/(n − neffects)`倍する（`σ̂²`の分母を`n − neffects`にする。
-//! `fe_hansen_j`と同じ理由と規則）。`J_e`・`J_c`が同じ`S_e`から作られるので、`C`は`Classical`のとき
-//! 補正なしの`(n − neffects)/n`倍になる。`Robust`・`Cluster`の`S`は補正しない（`hansen_j.rs`参照）。
+//! `Classical`・`Robust`の重みでは`S_e`を`n/(n − neffects)`倍する（`FeWeightType::s_scale`。
+//! `fe_hansen_j`と同じ理由と規則）。`J_e`・`J_c`が同じ`S_e`から作られるので、`C`は補正なしの
+//! `(n − neffects)/n`倍になる。`Cluster`の`S`は補正しない（`hansen_j.rs`参照）。
 //!
 //! 検査の順は`fit`と同じで、`prepare_within`（全列のwithin変換を含む）が先、`target`・`weight`の検査
 //! （空の`target`・順序条件・添字・クラスター列・クラスター数）が後。`target`・`weight`だけで判定できる検査を
@@ -74,11 +74,7 @@ pub fn fe_gmm_c_statistic(
     let is_perfect = |beta0: &Mat<f64>, ssr0: f64| {
         structural_fit_is_perfect(input, beta0, ssr0, sst_within, noise)
     };
-    // `prepare_within`が`n > k + neffects`を保証するので、分母は正。
-    let s_scale = match weight {
-        FeWeightType::Classical => n as f64 / (n - neffects) as f64,
-        FeWeightType::Robust | FeWeightType::Cluster { .. } => 1.0,
-    };
+    let s_scale = weight.s_scale(n, neffects);
     let c_statistic = gmm_c_statistic(
         &CStatisticMatrices {
             y: &y,

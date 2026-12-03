@@ -12,7 +12,7 @@ classical・robust・cluster・iterated 3回）× classical・hc1・個体クラ
 
 ## 比べる量
 
-係数・標準誤差・z・p値・信頼区間・係数の分散共分散行列・Wald（χ²）・Hansen J（`classical`重みと
+係数・標準誤差・z・p値・信頼区間・係数の分散共分散行列・Wald（χ²）・Hansen J（`classical`・`robust`重みと
 `one_step`は`(n − n_absorbed)/n`倍した尺度）。標準誤差の小標本補正のスカラーは手書き
 （`benchmark/panel/references/within_gmm_r.py`のモジュールdoc）で、momentfitが独立に検証するのは
 係数・重み行列・共分散行列の本体とHansen J。

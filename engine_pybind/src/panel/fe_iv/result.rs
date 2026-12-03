@@ -77,14 +77,15 @@ impl crate::shared::pickle::PickleField for Vec<(String, FEResult)> {
 /// `r_squared_*` are computed from the structural residuals (`y - X b` with the actual endogenous
 /// regressors `X`) and can be negative. `overid_*` is the Sargan test (`estimator="2sls"`) or the
 /// Hansen J test (`estimator="gmm"`), computed from the within-transformed data (`None` when just
-/// identified); for the Sargan test, and for the Hansen J test with the classical weight (and
-/// `gmm_type="one_step"`), its variance is `e'e / (n - n_absorbed)`, where `n_absorbed` is the
-/// number of absorbed fixed-effect parameters. The "robust" and "cluster" weights are not
-/// adjusted. The "cluster" weight needs no adjustment when every column of `effects` is nested
-/// in the clusters (for example one-way effects clustered by the entity, or by a coarser column).
-/// With an effect that crosses the clusters, such as a time effect in a two-way model, that holds
-/// only approximately, and not at all for clusters that cross the entities (such as time
-/// periods). The "robust" weight makes the statistic over-reject on a short panel.
+/// identified); for the Sargan test, its variance is `e'e / (n - n_absorbed)`, where `n_absorbed`
+/// is the number of absorbed fixed-effect parameters. For the Hansen J test with the classical or
+/// "robust" weight (and `gmm_type="one_step"`), the covariance of the moment conditions is
+/// multiplied by `n / (n - n_absorbed)`; the "cluster" weight is not adjusted. The "cluster"
+/// weight needs no adjustment when every column of `effects` is nested in the clusters (for
+/// example one-way effects clustered by the entity, or by a coarser column). With an effect that
+/// crosses the clusters, such as a time effect in a two-way model, that holds only approximately,
+/// and not at all for clusters that cross the entities (such as time periods). With the "robust"
+/// weight on a short panel the test is still not robust to heteroskedasticity.
 ///
 /// The weak-instrument partial F statistics and the Wu-Hausman test come from the first stage and
 /// from an auxiliary regression with the first-stage residuals added, so they do not depend on
@@ -639,11 +640,11 @@ impl FEIVResult {
     /// no weight choice, it follows `cov_type`: the classical weight for `"classical"`, the
     /// robust weight for `"hc1"`, `"hc2"` and `"hc3"` (the small-sample corrections of those
     /// types do not apply to the weight), and the cluster weight grouped by `cluster` for
-    /// `"cluster"`. `cov_type="dk"` has no weight matrix. For the classical weight the variance of the moment
-    /// conditions uses `n - n_absorbed` like the Hansen J test; the other weights are not
-    /// adjusted. As for the Hansen J test, the cluster weight needs no adjustment when every
-    /// column of `effects` is nested in the clusters, and the statistic over-rejects with a
-    /// "robust" weight on a short panel.
+    /// `"cluster"`. `cov_type="dk"` has no weight matrix. For the classical and "robust" weights the
+    /// covariance of the moment conditions is multiplied by `n / (n - n_absorbed)` like the Hansen J
+    /// test; the cluster weight is not adjusted. As for the Hansen J test, the cluster weight needs
+    /// no adjustment when every column of `effects` is nested in the clusters, and with a "robust"
+    /// weight on a short panel the statistic is not robust to heteroskedasticity.
     ///
     /// Raises
     /// ------

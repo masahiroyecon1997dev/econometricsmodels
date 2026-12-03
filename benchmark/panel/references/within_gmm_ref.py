@@ -7,10 +7,10 @@ within変換をこの関数の中で別の方法（1-wayは群の平均、2-way�
 
 ## 比べる量と、linearmodels・本実装の定義の対応
 
-- 係数・Hansen J・反復回数: `IVGMM`のまま比べられる量。ただし、Hansen J（`classical`重みと`one_step`）は
-  本実装が`S`を`n/(n − n_absorbed)`倍する（`σ̂² = e'e/(n − n_absorbed)`）ので、`IVGMM`の値に
-  `(n − n_absorbed)/n`を掛けた値と比べる。`robust`・`cluster`重みは補正しない。`one_step`のHansen Jは
-  `IVGMM(iter_limit=1)`が`σ̂²`の尺度を掛けず一致しないため、2SLS（`IV2SLS`）のSarganで置き換える。
+- 係数・Hansen J・反復回数: `IVGMM`のまま比べられる量。ただし、Hansen J（`classical`・`robust`重みと
+  `one_step`）は本実装が`S`を`n/(n − n_absorbed)`倍するので、`IVGMM`の値に`(n − n_absorbed)/n`を掛けた
+  値と比べる。`cluster`重みは補正しない。`one_step`のHansen Jは`IVGMM(iter_limit=1)`が`σ̂²`の尺度を
+  掛けず一致しないため、2SLS（`IV2SLS`）のSarganで置き換える。
 - 標準誤差・共分散: `classical`・`hc1`・`cluster`は、`IVGMM`の漸近共分散（`debiased=False`）に、本実装の
   小標本補正のスカラーを掛けた値。`classical`・`hc1`は`n/(n − k − n_absorbed)`、`cluster`は
   `G/(G−1) · (n−1)/(n−K)`（`K`はfixestの`K.fixef = "nonnested"`の数え方、`_cluster_k`）。このスカラーは
@@ -264,8 +264,8 @@ def run_within_gmm(df: pd.DataFrame, gcase: GmmCase) -> dict:
             stat = float(sargan.sargan.stat)
         else:
             stat = float(res.j_stat.stat)
-        if spec.weight in (None, "classical"):
-            # 本実装は`S`を`n/(n − n_absorbed)`倍する（`σ̂² = e'e/(n − n_absorbed)`）。
+        if spec.weight != "cluster":
+            # 本実装は`cluster`以外の`S`を`n/(n − n_absorbed)`倍する。
             stat *= (n - n_absorbed) / n
         result["overid_statistic"] = stat
         result["overid_p_value"] = float(stats.chi2.sf(stat, overid))

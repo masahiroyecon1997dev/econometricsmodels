@@ -50,7 +50,7 @@ def build_fixtures() -> dict:
         "pandas_version": pd.__version__,
         "note": (
             "固定効果を除いた列（群の平均、2-way以上はダミー変数行列への最小二乗射影）に定数項なしの"
-            "IVGMMを当てる。係数・Hansen J・反復回数はIVGMMのまま。overid_statisticはclassical重みと"
+            "IVGMMを当てる。係数・Hansen J・反復回数はIVGMMのまま。overid_statisticはclassical・robust重みと"
             "one_stepで(n-n_absorbed)/nを掛けた本実装の尺度（one_stepはIV2SLSのSarganから）。"
             "標準誤差はIVGMMの漸近共分散（debiased=False）にclassical・hc1でn/df_resid、clusterで"
             "G/(G-1)*(n-1)/(n-K)（Kはfixestのnonnested）を掛けた値。hc2・hc3・dkはnumpyの手計算。"

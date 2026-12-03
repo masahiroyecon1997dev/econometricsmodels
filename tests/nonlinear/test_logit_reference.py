@@ -34,25 +34,20 @@ Note:
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import _binary_choice_checks as _checks
 import pytest
 import statsmodels.api as sm
+from _constants import BENCHMARKS_DIR
 from _tolerances import TOLERANCES
 from econometricsmodels import Logit, LogitOptions
 
-from benchmark.nonlinear.constants import STATSMODELS_COV_TYPES
-from benchmark.nonlinear.fixtures.generate_logit_fixtures import (
-    NUMERIC_SCENARIOS as SCENARIOS,
+from benchmark.nonlinear.constants import (
+    NON_NEWTON_SOLVERS,
+    STATSMODELS_COV_TYPES,
 )
+from benchmark.nonlinear.datasets import BINARY_NUMERIC_SCENARIOS as SCENARIOS
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "logit.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "logit.json"
 
 # OLS（閉形式解）のATOL=1e-10より緩い。Logitは反復最適化（Newton/BFGS/L-BFGS）の
 # ため、ゼロ近傍の値（信頼区間の境界等）で閉形式解より1桁大きい浮動小数点誤差が
@@ -134,12 +129,12 @@ def test_confidence_level_cluster_matches_statsmodels(fixtures):
     )
 
 
-@pytest.mark.parametrize("solver", ["bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", NON_NEWTON_SOLVERS)
 def test_solver_matches_statsmodels(fixtures, solver):
     _checks.check_solver_matches_statsmodels(CONFIG, fixtures, solver)
 
 
-@pytest.mark.parametrize("solver", ["bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", NON_NEWTON_SOLVERS)
 @pytest.mark.parametrize("case", _checks.SOLVER_COMBINATION_CASES)
 def test_solver_combination_matches_statsmodels_newton(fixtures, case, solver):
     _checks.check_solver_combination_matches_newton_reference(

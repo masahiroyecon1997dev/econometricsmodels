@@ -25,7 +25,6 @@ import sys
 import warnings
 from dataclasses import dataclass
 from itertools import pairwise
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -39,6 +38,7 @@ from _assertions import (
     assert_same_estimates,
     assert_same_keys,
 )
+from _constants import BENCHMARKS_DIR
 from _errors import raises_error, raises_one_of_errors
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import respell, with_cluster_groups
@@ -51,7 +51,10 @@ from statsmodels.miscmodels.ordinal_model import OrderedModel
 from benchmark.common import BEAUTY_X, HAPPINESS_CLUSTER, HAPPINESS_X
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.common.load_wooldridge import load_happiness_ordered
-from benchmark.nonlinear.constants import CONFIDENCE_LEVEL_NON_DEFAULT
+from benchmark.nonlinear.constants import (
+    CONFIDENCE_LEVEL_NON_DEFAULT,
+    NON_NEWTON_SOLVERS,
+)
 from benchmark.nonlinear.datasets import ORDERED_K_MAX
 from benchmark.nonlinear.fixtures._ordered_fixtures import (
     baseline_cluster_groups,
@@ -59,8 +62,6 @@ from benchmark.nonlinear.fixtures._ordered_fixtures import (
     load_beauty,
     load_scenario,
 )
-
-FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 # 適合度の統計量（結果の属性名＝フィクスチャのキー）。
 FIT_FIELDS = (
@@ -81,7 +82,7 @@ X = ["x1", "x2"]
 CUTPOINT_NAMES = ["1|2", "2|3", "3|4"]
 CODES = ["1", "2", "3", "4"]
 
-SOLVERS = ["bfgs", "lbfgs"]
+SOLVERS = NON_NEWTON_SOLVERS
 
 # bfgs/lbfgs を statsmodels の newton の葉と比べる組み合わせ（シナリオ, cov_type）。悪条件・
 # 分離に近い・カテゴリ数が多い・平均が大きい（中心化の逆変換）シナリオと、クラスター・実データ。
@@ -147,7 +148,7 @@ class OrderedChoiceModel:
     def load_fixtures(self, suffix: str = "") -> dict:
         """`ordered_<link><suffix>.json`と共分散行列のフィクスチャを合流させて読む。"""
         return load_fixtures_with_cov(
-            FIXTURES_DIR / f"{self.prefix}{suffix}.json"
+            BENCHMARKS_DIR / f"{self.prefix}{suffix}.json"
         )
 
     def load_scenario(self, scenario: str) -> tuple[pl.DataFrame, list[str]]:

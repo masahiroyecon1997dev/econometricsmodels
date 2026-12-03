@@ -36,10 +36,13 @@ from _helpers import load_wooldridge_dataset
 from _nonlinear_helpers import assert_margeff_names, slope_param_names
 from econometricsmodels import Tobit, TobitOptions
 
-from benchmark.common import balanced_cluster_groups, imbalanced_cluster_groups
+from benchmark.common import (
+    balanced_cluster_groups,
+    imbalanced_cluster_groups,
+    two_group_labels,
+)
+from benchmark.nonlinear.constants import NON_NEWTON_SOLVERS
 from benchmark.nonlinear.fixtures import _tobit_fixtures
-
-FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 # フィクスチャ生成側と同じシナリオ集合を単一ソースから引く
 # （`benchmark/nonlinear/fixtures/_tobit_fixtures.py`）。cov_type 集合は
@@ -55,7 +58,7 @@ MARGEFF_TARGETS = [
 ]
 
 CLUSTER_COV_KEYS = ["cluster", "cluster_imbalanced", "cluster_g2"]
-METHODS = ["bfgs", "lbfgs"]
+METHODS = NON_NEWTON_SOLVERS
 
 # `solver="bfgs"/"lbfgs"` と掛け合わせる代表ケース `(シナリオ, cov_key)`。リファレンス
 # （survreg / censReg）は solver 非依存で、newton 用の全シナリオ × cov_type フィクスチャを
@@ -86,7 +89,7 @@ def fixture_group(scenario: str) -> str:
 # `_tobit_fixtures.py` の `build()` / `_cluster_case()` と対応させる。
 _CLUSTER_GROUP_BUILDERS = {
     "cluster": lambda n: balanced_cluster_groups(n),
-    "cluster_g2": lambda n: [str(i % 2) for i in range(n)],
+    "cluster_g2": lambda n: two_group_labels(n),
     "cluster_imbalanced": lambda n: imbalanced_cluster_groups(n),
 }
 

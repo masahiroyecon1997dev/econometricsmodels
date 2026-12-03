@@ -24,6 +24,7 @@ from multiprocessing import get_context
 
 import polars as pl
 import pytest
+from _constants import MARGEFF_AT
 from _cross_method_helpers import fit_fe, fit_re
 from _dtype_helpers import make_frame
 from _errors import raises_error
@@ -503,7 +504,7 @@ def test_restored_binary_choice_result_keeps_every_method(
     )
     assert clone.pred_table() == result.pred_table()
     assert clone.pred_table(threshold=0.3) == result.pred_table(threshold=0.3)
-    for at in ("overall", "mean", "median"):
+    for at in MARGEFF_AT:
         assert _same(
             clone.marginal_effects(at=at, confidence_level=0.9),
             result.marginal_effects(at=at, confidence_level=0.9),
@@ -546,7 +547,7 @@ def test_restored_tobit_result_keeps_every_method(
         assert clone.predict(
             new_data=new_data, target=target
         ) == result.predict(new_data=new_data, target=target)
-        for at in ("overall", "mean", "median"):
+        for at in MARGEFF_AT:
             assert _same(
                 clone.marginal_effects(at=at, target=target),
                 result.marginal_effects(at=at, target=target),

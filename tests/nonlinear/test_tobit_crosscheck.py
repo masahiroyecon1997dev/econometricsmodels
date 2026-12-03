@@ -28,12 +28,13 @@ from __future__ import annotations
 
 import _tobit_checks as _checks
 import pytest
+from _constants import BENCHMARKS_DIR
 from _tolerances import TOLERANCES
 
 from benchmark.nonlinear.constants import NON_CLUSTER_COV_TYPES
 
 _TOL = TOLERANCES["tobit_crosscheck"]
-FIXTURE_PATH = _checks.FIXTURE_DIR / "tobit_crosscheck.json"
+FIXTURE_PATH = BENCHMARKS_DIR / "tobit_crosscheck.json"
 
 
 @pytest.fixture(scope="module")

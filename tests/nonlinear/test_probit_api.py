@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import _binary_choice_checks as _checks
 import pytest
+from _constants import MARGEFF_AT
 from _helpers import CASE_SPELLINGS
 from _tolerances import TOLERANCES
 from econometricsmodels import Probit, ProbitOptions, ProbitResults
@@ -198,7 +199,7 @@ def test_marginal_effects_mean_and_median_differ_from_overall(
     )
 
 
-@pytest.mark.parametrize("at", ["overall", "mean", "median"])
+@pytest.mark.parametrize("at", MARGEFF_AT)
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
 def test_marginal_effects_at_is_case_insensitive(binary_dataset, at, spelling):
     _checks.check_marginal_effects_at_is_case_insensitive(

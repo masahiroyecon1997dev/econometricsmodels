@@ -41,44 +41,21 @@ from benchmark.common import (
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.nonlinear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
+    NON_NEWTON_SOLVERS,
     STATSMODELS_COV_TYPES,
 )
+from benchmark.nonlinear.datasets import BINARY_NUMERIC_SCENARIOS
 from benchmark.nonlinear.references.statsmodels_ref import run
-
-# perfect_multicollinearityは数値比較の対象外（ComputationErrorの発生確認のみ、
-# testing-policy.md「テストの3系統」）。generate_logit_fixtures.pyと同じシナリオ構成
-# （benchmark/nonlinear/datasets.py参照）。
-NUMERIC_SCENARIOS = [
-    "baseline",
-    "small_n",
-    "moderate_multicollinearity",
-    "high_condition_number",
-    # probit特有の病理（準完全分離）。収束するが標準誤差が大きく膨らむ境界値ケース。
-    # 較正値はlogit（beta1=20）と異なりbeta1=10（benchmark/nonlinear/datasets.py参照）。
-    "near_separation",
-    # 変数間のスケールが極端に異なるケース（真のDGPは未スケーリングのXで計算済みの
-    # ため成功パス）。
-    "scale_variance",
-    # 高次元（説明変数k=20、列ごとに0.1〜100倍のスケール差）の成功パス
-    # （OLSの同種ケース相当）。係数の大きさは
-    # 分離を避けるためOLSよりずっと小さく較正済み（benchmark/nonlinear/datasets.py参照）。
-    "many_regressors",
-    # x1の5%を外れ値に置き換えた成功パス（OLSの同種ケース相当）。
-    # 少数の観測のみが極端な値を持つため
-    # 分離を起こさず、OLSと同じ較正値をそのまま使える
-    # （benchmark/nonlinear/datasets.py参照）。
-    "outlier_regressor",
-]
 
 # newton以外のmethod（bfgs/lbfgs）が主リファレンスに対しフルの統計量（std_errors含む）で
 # 一致することの確認用（generate_logit_fixtures.pyと同じ方針）。
-METHODS = ["bfgs", "lbfgs"]
+METHODS = NON_NEWTON_SOLVERS
 
 
 def build_fixtures() -> dict:
     fixtures: dict = {}
 
-    for scenario in NUMERIC_SCENARIOS:
+    for scenario in BINARY_NUMERIC_SCENARIOS:
         fixtures[scenario] = {}
         for cov_type in STATSMODELS_COV_TYPES:
             result = run(

@@ -37,7 +37,11 @@ from econometricsmodels import (
     TobitOptions,
 )
 
-from benchmark.nonlinear.constants import MLE_COV_TYPES, NON_CLUSTER_COV_TYPES
+from benchmark.nonlinear.constants import (
+    MLE_COV_TYPES,
+    MLE_SOLVERS,
+    NON_CLUSTER_COV_TYPES,
+)
 
 _TOBIT_CENSORING_BOUNDS = json.loads(
     (DATA_DIR / "tobit_censoring_bounds.json").read_text()
@@ -825,7 +829,7 @@ def test_non_convergence_raises_computation_error_with_tiny_max_iter(
         ).fit()
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_large_true_coefficient_dgp_converges_and_recovers_truth(solver):
     """大きい真の係数（`x1`の係数=100）でもノイズがあれば識別可能で、真値を回復する
     回帰テスト。
@@ -858,7 +862,7 @@ def test_large_true_coefficient_dgp_converges_and_recovers_truth(solver):
     assert 0.5 < res.sigma < 2.0
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_true_separation_noise_free_dgp_raises_computation_error(solver):
     """ノイズを除いた完全分離DGP（`y* = 100·x1 + 0.5·x2`）は`NOT_CONVERGED`。
 
@@ -968,7 +972,7 @@ def test_mroz_hours_raw_scale_converges_without_false_separation():
     assert 1000.0 < res.sigma < 1250.0
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 @pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 def test_truncated_point_returns_unconverged_result_for_every_solver(
     solver, cov_type

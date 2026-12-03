@@ -44,6 +44,8 @@ from econometricsmodels import (
     WLSOptions,
 )
 
+from benchmark.nonlinear.constants import MLE_SOLVERS
+
 N_ENTITIES = 8
 N_PERIODS = 5
 N = N_ENTITIES * N_PERIODS
@@ -578,7 +580,6 @@ def test_outcome_constant_within_entity_is_not_staged_in_re(df):
 # --- Logit・Probit・Tobit: 定数の被説明変数 ---
 
 NONLINEAR_MODELS = ["Logit", "Probit", "Tobit"]
-NONLINEAR_SOLVERS = ["newton", "bfgs", "lbfgs"]
 
 
 def _fit_nonlinear(
@@ -624,7 +625,7 @@ def _constant_value(model: str, value: float) -> float:
     return value if model == "Tobit" else float(value > 0)
 
 
-@pytest.mark.parametrize("solver", NONLINEAR_SOLVERS)
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 @pytest.mark.parametrize("value", [1.0, 5.0])
 @pytest.mark.parametrize("model", NONLINEAR_MODELS)
 def test_nonlinear_constant_outcome_with_an_intercept_is_a_validation_error(
@@ -736,7 +737,7 @@ def fit_ordered(request):
     return fit
 
 
-@pytest.mark.parametrize("solver", NONLINEAR_SOLVERS)
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 @pytest.mark.parametrize("value", [-3, 0, 7])
 def test_ordered_constant_outcome_is_a_validation_error(
     value, solver, df, fit_ordered

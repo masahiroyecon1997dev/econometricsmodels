@@ -72,6 +72,8 @@ upper <- parse_bound(args[6], Inf)
 if (!(engine %in% c("survreg", "censreg"))) {
   stop(paste("unknown engine:", engine))
 }
+# benchmark/nonlinear/constants.py の MLE_COV_TYPES と手で揃える
+# （R からは Python の定数を参照できない）。
 valid_cov <- c("classical", "opg", "hc0", "hc1", "cluster")
 if (!(cov_type %in% valid_cov)) {
   stop(paste("unknown cov_type:", cov_type))
@@ -428,6 +430,7 @@ margeff_targets <- c(
   "expected_latent", "expected_observed", "prob_uncensored",
   "expected_uncensored"
 )
+# benchmark/nonlinear/constants.py の MARGEFF_AT と手で揃える。
 margeff_ats <- c("overall", "mean", "median")
 margeff <- list()
 for (mt in margeff_targets) {

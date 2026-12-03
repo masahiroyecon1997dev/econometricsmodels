@@ -33,9 +33,13 @@ from benchmark.common import (
     group_by_dataset_source,
     imbalanced_cluster_groups,
     load_frozen_dataset,
+    two_group_labels,
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
-from benchmark.nonlinear.constants import NON_CLUSTER_COV_TYPES
+from benchmark.nonlinear.constants import (
+    NON_CLUSTER_COV_TYPES,
+    NON_NEWTON_SOLVERS,
+)
 from benchmark.nonlinear.datasets import (
     TOBIT_ERROR_PATH_SCENARIOS,
     TOBIT_SCENARIOS,
@@ -63,7 +67,7 @@ BASELINE_SCENARIO = "moderate_censoring"
 # newton 以外の method（bfgs/lbfgs）が主リファレンスに対しフルの統計量で一致する
 # ことの確認用。リファレンス（survreg/censReg）は method 引数を持たないため、3手法
 # とも同一のリファレンス値に対して照合する（Logit の method fixture と同じ位置づけ）。
-METHODS = ["bfgs", "lbfgs"]
+METHODS = NON_NEWTON_SOLVERS
 
 
 def _load_censoring_bounds() -> dict[str, list[float | None]]:
@@ -225,7 +229,7 @@ def build(engine: str) -> dict:
             engine=engine,
             lower=base_lower,
             upper=base_upper,
-            groups=[str(i % 2) for i in range(n)],
+            groups=two_group_labels(n),
             suffix="_cluster_g2",
             formula="y ~ x1",
         )
@@ -243,7 +247,7 @@ def build(engine: str) -> dict:
         fixtures["solver"] = {method: method_ref for method in METHODS}
 
         # include_intercept=False（切片なし）。baseline 相当シナリオで per-scenario と
-        # 同じ 4 cov_type を回す（切片なし経路がロバスト共分散でも一致することの確認、
+        # 同じ cov_type（`NON_CLUSTER_COV_TYPES`）を回す（切片なし経路がロバスト共分散でも一致することの確認、
         # テスト網羅性レビュー 観点3）。
         fixtures["no_intercept"] = {}
         for cov_type in NON_CLUSTER_COV_TYPES:
@@ -326,9 +330,11 @@ def build(engine: str) -> dict:
             "G=2・q=7）は ValidationError になるため成功パスフィクスチャを持たない。"
             "method（bfgs/lbfgs）はリファレンスが method 非依存の"
             "ため baseline 相当・classical の値を共有する。no_intercept"
-            "（include_intercept=False）は baseline 相当・4 cov_type の切片なしフィット。"
+            "（include_intercept=False）は baseline 相当・"
+            f"{len(NON_CLUSTER_COV_TYPES)} cov_type の切片なしフィット。"
             "mroz（hours 生スケール、Example 17.2）は engine 側の修正により"
-            "フィットでき、非クラスターの4 cov_type で数値照合する（G<=q のため"
+            f"フィットでき、非クラスターの{len(NON_CLUSTER_COV_TYPES)} cov_type で"
+            "数値照合する（G<=q のため"
             "クラスターケースは持たない、上記）。censReg 交差検証は生スケール mroz で "
             "maxLik の収束が survreg ほど詰まらず標準誤差系で相対 ~1e-7 乖離するため、"
             "テスト側で mroz 専用に許容誤差を緩める（tests/support/_tolerances.py）。"

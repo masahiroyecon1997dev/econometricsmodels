@@ -25,6 +25,8 @@ from _errors import raises_error, raises_one_of_errors
 from _tolerances import TOLERANCES
 from econometricsmodels import ErrorCode, Tobit, TobitOptions
 
+from benchmark.nonlinear.constants import NON_NEWTON_SOLVERS
+
 N = 600
 COV_TYPES = ["classical", "opg", "hc0", "hc1", "cluster"]
 
@@ -206,7 +208,7 @@ def test_the_overall_wald_is_invariant_without_an_intercept(cov_type, eps):
     _compare_with_reparametrization(eps, cov_type, "newton", False)
 
 
-@pytest.mark.parametrize("solver", ["bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", NON_NEWTON_SOLVERS)
 @pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
 @pytest.mark.parametrize("eps", [1e-5, 1e-7])
 def test_the_overall_wald_is_invariant_with_every_solver(

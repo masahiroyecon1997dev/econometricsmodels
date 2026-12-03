@@ -80,8 +80,7 @@ from benchmark.common.reference.normalize import (
     normalize_cov_params,
     normalize_names,
 )
-
-MARGEFF_AT = ["overall", "mean", "median"]
+from benchmark.nonlinear.constants import MARGEFF_AT
 
 
 def _margeff_frame(fit_result, at: str, alpha: float) -> dict:

@@ -47,24 +47,12 @@ from benchmark.nonlinear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     NON_CLUSTER_COV_TYPES,
 )
+from benchmark.nonlinear.datasets import BINARY_NUMERIC_SCENARIOS
 from benchmark.nonlinear.references.r import (
     glm_reference_settings,
     glm_reference_versions,
     run_glm_r,
 )
-
-NUMERIC_SCENARIOS = [
-    "baseline",
-    "small_n",
-    "moderate_multicollinearity",
-    "high_condition_number",
-    "near_separation",
-    "scale_variance",
-    # 高次元（k=20）と高レバレッジ行。hc1のn/(n-k)補正とOPG・HC0の挙動は
-    # Rのみが参照のため、主リファレンス（statsmodels）と同じシナリオを通す。
-    "many_regressors",
-    "outlier_regressor",
-]
 
 
 def _write_csv(df, tmpdir: Path, name: str) -> Path:
@@ -76,7 +64,7 @@ def _write_csv(df, tmpdir: Path, name: str) -> Path:
 def build_synthetic_fixtures(tmpdir: Path) -> dict:
     fixtures: dict = {}
 
-    for scenario in NUMERIC_SCENARIOS:
+    for scenario in BINARY_NUMERIC_SCENARIOS:
         df, _ = load_frozen_dataset("probit", scenario)
         # many_regressorsはx1..x20なので、式は列名から組む。
         x_cols = [c for c in df.columns if c != "y"]

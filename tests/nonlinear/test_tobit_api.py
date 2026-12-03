@@ -28,6 +28,7 @@ from _assertions import (
     assert_params_table_matches_attributes,
     assert_same_estimates,
 )
+from _constants import MARGEFF_AT
 from _helpers import CASE_SPELLINGS, respell
 from _tolerances import TOLERANCES
 from econometricsmodels import Tobit, TobitOptions, TobitResults
@@ -818,7 +819,7 @@ def test_marginal_effects_mean_and_median_differ_from_overall(
     assert overall != median
 
 
-@pytest.mark.parametrize("at", ["overall", "mean", "median"])
+@pytest.mark.parametrize("at", MARGEFF_AT)
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
 def test_marginal_effects_at_is_case_insensitive(
     censored_dataset, at, spelling

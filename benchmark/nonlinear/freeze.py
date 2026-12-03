@@ -19,10 +19,9 @@ from benchmark.nonlinear.datasets import (
 )
 from benchmark.nonlinear.datasets import SCENARIOS as LOGIT_SCENARIOS
 
-# datasets.pyのSCENARIOS（全シナリオ、generate_logit_fixtures.py
-# のNUMERIC_SCENARIOSに、エラーパス確認用のperfect_multicollinearityを加えたもの）を
-# そのまま使う。PROBIT_SCENARIOSはLOGIT_SCENARIOSと同じシナリオ構成
-# （datasets.py参照）。
+# datasets.pyのSCENARIOS（数値比較する`BINARY_NUMERIC_SCENARIOS`と、エラーパス確認用の
+# `BINARY_ERROR_PATH_SCENARIOS`を合わせた全シナリオ）をそのまま使う。PROBIT_SCENARIOSは
+# LOGIT_SCENARIOSと同じシナリオ構成（datasets.py参照）。
 PROBIT_SCENARIOS = list(LOGIT_SCENARIOS)
 
 

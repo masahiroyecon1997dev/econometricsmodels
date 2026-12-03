@@ -112,6 +112,36 @@ SCENARIOS = [
     "outlier_regressor",
 ]
 
+# `SCENARIOS`のうち、Logit/Probitで数値比較の対象にしないもの（`ComputationError`等の
+# 発生確認のみ。testing-policy.md「テストの3系統」）。
+BINARY_ERROR_PATH_SCENARIOS = [
+    "perfect_multicollinearity",
+    "complete_separation",
+    "quasi_complete_separation",
+]
+
+# Logit/Probitで数値比較するシナリオ。主リファレンス（statsmodels）とRクロスチェックの
+# フィクスチャ生成と、テストが同じ定義を参照する。hc1の`n/(n-k)`補正とOPG・HC0の挙動は
+# Rだけが参照になるので、クロスチェックも同じシナリオを通す。
+BINARY_NUMERIC_SCENARIOS = [
+    "baseline",
+    "small_n",
+    "moderate_multicollinearity",
+    "high_condition_number",
+    # 準完全分離。収束するが標準誤差が大きく膨らむ境界値ケース。係数の較正値は
+    # Logit（beta1=20）とProbit（beta1=10）で異なる。
+    "near_separation",
+    # 変数間のスケールが極端に異なるケース（真のDGPは未スケーリングのXで計算済みの
+    # ため成功パス）。
+    "scale_variance",
+    # 高次元（説明変数k=20、列ごとに0.1〜100倍のスケール差）の成功パス（OLSの同種
+    # ケース相当）。係数の大きさは分離を避けるためOLSよりずっと小さく較正済み。
+    "many_regressors",
+    # x1の5%を外れ値に置き換えた成功パス（OLSの同種ケース相当）。少数の観測のみが
+    # 極端な値を持つため分離を起こさず、OLSと同じ較正値をそのまま使える。
+    "outlier_regressor",
+]
+
 # near_separationでx1の係数を上書きする値。ベンチマーク作成時の実測確認（モジュール
 # docstring参照）: logitはbeta1=20、probitはbeta1=10でいずれも収束するが標準誤差が
 # 大きく膨らむ（成功パス、数値比較対象）。

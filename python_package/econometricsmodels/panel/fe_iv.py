@@ -48,8 +48,8 @@ class FEIV:
     """Fixed effects instrumental variables estimator (2SLS or GMM).
 
     Removes the fixed effects by the within transformation and then
-    applies two-stage least squares (`estimator="2sls"`, the default) or
-    the generalized method of moments (`estimator="gmm"`) to the
+    applies two-stage least squares (2SLS: `estimator="2sls"`, the
+    default) or the generalized method of moments (`estimator="gmm"`) to the
     transformed data, with the endogenous variables instrumented by
     `instruments`. The default GMM is two-step, weighted by the
     cluster-robust covariance of the moment conditions. With more
@@ -57,7 +57,7 @@ class FEIV:
     under arbitrary correlation within the clusters (for example over time
     within an entity), and with few clusters the estimated weight can be
     unstable. With as many instruments as endogenous variables the GMM
-    coefficients equal those of two-stage least squares. The `effects`
+    coefficients equal those of 2SLS. The `effects`
     argument works as in `FE`: one column gives one-way effects, two
     columns give two-way effects, and three to five columns give
     higher-dimensional effects.
@@ -226,7 +226,7 @@ class FEIV:
 
 
 class FEIVResults:
-    """FEIV estimation results (two-stage least squares or GMM).
+    """FEIV estimation results (2SLS or GMM).
 
     Coefficient-level properties (`params`, `std_errors`, etc.) are
     dictionaries keyed by coefficient name, so one coefficient is
@@ -274,8 +274,8 @@ class FEIVResults:
     - Weak-instrument diagnostics (methods, computed when called, the
       same for both estimators): `cragg_donald()`,
       `kleibergen_paap()`, `effective_f()`.
-    - Exogeneity and orthogonality (a method, computed when called, the
-      same for both estimators; not available for `estimator="2sls"`
+    - Exogeneity and instrument validity (a method, computed when
+      called, the same for both estimators; not available for `estimator="2sls"`
       with `cov_type="dk"`): `c_stat()`.
 
     Both estimators provide the same fields and methods, except that
@@ -535,9 +535,7 @@ class FEIVResults:
     def weak_instrument_f_df_num(self) -> int | None:
         """Numerator degrees of freedom of the weak-instrument F
         statistics (the number of excluded instruments; the same for
-        every endogenous variable). The type allows `None`, but the value
-        is always an integer, because `x_endog` always has at least one
-        variable."""
+        every endogenous variable)."""
         return self._raw.weak_instrument_f_df_num
 
     @property
@@ -545,9 +543,7 @@ class FEIVResults:
         """Denominator degrees of freedom of the weak-instrument F
         statistics (residual degrees of freedom of the first-stage
         regressions after the absorbed fixed effects; the same for every
-        endogenous variable). The type allows `None`, but the value is
-        always an integer, because `x_endog` always has at least one
-        variable."""
+        endogenous variable)."""
         return self._raw.weak_instrument_f_df_denom
 
     @property
@@ -788,7 +784,7 @@ class FEIVResults:
         With one or two excluded instruments, prefer the simplified
         critical values (see `EffectiveFResult`). Available with both
         estimators: it follows `cov_type`, not the GMM weight. The bias
-        bounds of the critical values describe two-stage least squares,
+        bounds of the critical values describe 2SLS,
         so with `estimator="gmm"` read the statistic as a measure of
         instrument strength, not as a bound on the GMM bias.
 

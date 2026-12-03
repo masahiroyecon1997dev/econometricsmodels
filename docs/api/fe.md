@@ -15,8 +15,10 @@ Pass an `FEOptions` as `options=`. `effects` is an argument of `FE`, not an opti
 | `dk_time` | Column that defines the time periods of the Driscoll-Kraay kernel | `None` | Required with `cov_type="dk"`; never taken from `effects` |
 | `dk_bandwidth` | Kernel bandwidth | `None` (automatic) | Only with `cov_type="dk"` |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
-| `tol` | Convergence tolerance of the alternating projections that remove the effects of a two-way model on an unbalanced panel, or of a model with three or more effects | `None` (1e-12) | Ignored on a balanced two-way panel and in a one-way model; a loose value also coarsens the detection of regressors collinear with the effects |
-| `max_iter` | Maximum number of passes of those projections, from 1 to 10000 | `10000` | A thinly connected panel needs many passes; reaching the limit raises `ComputationError` |
+| `tol` | Convergence tolerance of the alternating projections that remove the effects of a two-way model on an unbalanced panel, or of a model with three or more effects | `None` (`1e-12`) | Ignored on a balanced two-way panel and in a one-way model; a loose value also coarsens the detection of regressors collinear with the effects |
+| `max_iter` | Maximum number of passes of those projections, from 1 to 10,000 | `10000` | A thinly connected panel needs many passes; reaching the limit raises `ComputationError` |
+
+The alternating projections that `tol` and `max_iter` control subtract the group means of each column of `effects` in turn, repeating until they stop changing (see [Definitions: FE](../methods/fe.md#model-and-estimator)).
 
 Which options go with which `cov_type` (an option set where it is not used raises a `ValidationError`):
 

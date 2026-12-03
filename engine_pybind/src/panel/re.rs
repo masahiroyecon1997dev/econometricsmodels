@@ -79,7 +79,8 @@ use crate::shared::option_values::{
 #[derive(Debug, Clone)]
 pub struct REOptions {
     /// Standard error type: one of "classical", "hc1", "hc2", "hc3", "cluster", "dk".
-    /// Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported.
+    /// Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. Defaults to
+    /// "cluster", grouped by the first column of `effects` unless `cluster` names another.
     #[pyo3(get)]
     pub cov_type: String,
 

@@ -2,7 +2,7 @@
 
 **RE**: [Usage](../usage/re.md) · [Options and results](../api/re.md) · **Definitions**
 
-This page defines what `RE` computes: the variance components, the quasi-demeaning (GLS) transformation, the covariance estimators behind `cov_type`, the test distributions, the panel R² statistics and the Hausman test. For the arguments and return values see the [RE API reference](../api/re.md); for how the test distributions differ from R, statsmodels and linearmodels see [Inference conventions](../guide/inference-conventions.md). The fixed effects counterpart is [FE](fe.md), and the notation is the same.
+This page defines what `RE` computes: the variance components, the quasi-demeaning (GLS) transformation, the covariance estimators behind `cov_type`, the test distributions, the panel R² statistics and the Hausman test. For the arguments and return values see the [RE API reference](../api/re.md); for how the test distributions differ from R, statsmodels and linearmodels see [Inference conventions](../guide/inference-conventions.md). The fixed effects counterpart is [FE](fe.md), and the notation is the same. For endogenous regressors there is a fixed effects estimator, [FEIV](fe_iv.md), but no random effects one.
 
 ## Model and estimator
 
@@ -27,7 +27,7 @@ For the two-way model the transformation is \(y_{it} - \theta_1\bar y_{i\cdot} -
 \theta_3 = \theta_1 + \theta_2 - 1 + \frac{\sigma_\varepsilon}{\sigma_4}
 \]
 
-and \(\sigma_1^2 = \sigma_\varepsilon^2 + T\sigma_u^2\), \(\sigma_2^2 = \sigma_\varepsilon^2 + N\sigma_\lambda^2\), \(\sigma_4^2 = \sigma_\varepsilon^2 + T\sigma_u^2 + N\sigma_\lambda^2\). With \(\theta = 0\) the estimator is pooled OLS; with \(\theta = 1\) it is the FE estimator. The weights are returned as `theta` (`theta_entity`, `theta_time` and `theta_total` for two-way). A design with perfectly collinear columns raises an error instead of being estimated on a reduced set of columns, with the exception described under [correlated random effects](#time-invariant-regressors-and-correlated-random-effects).
+and \(\sigma_1^2 = \sigma_\varepsilon^2 + T\sigma_u^2\), \(\sigma_2^2 = \sigma_\varepsilon^2 + N\sigma_\lambda^2\), \(\sigma_4^2 = \sigma_\varepsilon^2 + T\sigma_u^2 + N\sigma_\lambda^2\). With \(\theta = 0\) the estimator is pooled OLS; with \(\theta = 1\) it is the FE estimator. The weights are returned as `theta` (one-way); for two-way, \(\theta_1\) is `theta_entity`, \(\theta_2\) is `theta_time` and \(\theta_3\) is `theta_total`. A design with perfectly collinear columns raises an error instead of being estimated on a reduced set of columns, with the exception described under [correlated random effects](#time-invariant-regressors-and-correlated-random-effects).
 
 ## Variance components: `variance_method`
 
@@ -54,7 +54,14 @@ where \(\mathrm{SSR}_{\text{within}}\) is the sum of squared residuals of the wi
 
 which is the formula `linearmodels` and `plm` use on a balanced panel. The weighted form above therefore covers balanced and unbalanced panels with one formula. On an unbalanced panel, `linearmodels` with its default `small_sample=False` instead uses the unweighted between regression and the harmonic mean of the \(T_i\) in place of \(T\), which gives a different \(\hat\sigma_u^2\). In the two-way model (balanced panels only) \(\hat\sigma_\varepsilon^2\) uses \(n - N - T + 1 - k_{tv}\), and \(\hat\sigma_u^2\), \(\hat\sigma_\lambda^2\) use the entity-mean and time-mean regressions with \(\sigma_\varepsilon^2/T\) and \(\sigma_\varepsilon^2/N\) subtracted.
 
-**Wallace-Hussain and Amemiya** follow `plm` (`random.method = "walhus"` and `"amemiya"`). On a balanced panel (a one-way panel whose entities all have the same number of observations; two-way panels are always balanced) they use closed forms, and on an unbalanced one-way panel the trace-term forms. The closed form (balanced) and the trace-term form (unbalanced one-way) do not give the same value even on a balanced panel, so the estimated variance components are not continuous when a row is dropped from a balanced panel (Swamy-Arora has no such jump, because its trace-term form reduces to the balanced formula). `plm` treats a panel as balanced only when the entities also share the same periods, so on a one-way panel whose entities have the same number of observations but different periods, these two methods give values different from `plm`'s. Two-way RE requires a balanced panel with every `variance_method` (an unbalanced two-way panel is rejected). If the estimated \(\sigma_\varepsilon^2\) is not positive, `fit()` raises an error, whereas plm 2.6.7 sets it to 0 and continues (in a test case with unequal group sizes it then returned `theta = 1` for every entity). `"amemiya"` rejects a regressor without within variation (it would bias \(\sigma_u^2\)); `"wallace_hussain"` and `"swamy_arora"` accept it.
+**Wallace-Hussain and Amemiya** follow `plm` (`random.method = "walhus"` and `"amemiya"`).
+
+- *Closed and trace-term forms.* On a balanced panel (a one-way panel whose entities all have the same number of observations; two-way panels are always balanced) they use closed forms, and on an unbalanced one-way panel the trace-term forms.
+- *Not continuous.* The two forms do not give the same value even on a balanced panel, so the estimated variance components are not continuous when a row is dropped from a balanced panel. Swamy-Arora has no such jump, because its trace-term form reduces to the balanced formula.
+- *Difference from `plm`.* `plm` treats a panel as balanced only when the entities also share the same periods. On a one-way panel whose entities have the same number of observations but different periods, these two methods therefore give values different from `plm`'s.
+- *Unbalanced two-way panels.* Two-way RE requires a balanced panel with every `variance_method`; an unbalanced two-way panel is rejected.
+- *Non-positive \(\sigma_\varepsilon^2\).* If the estimate is not positive, `fit()` raises an error, whereas `plm` 2.6.7 sets it to 0 and continues (in a test case with unequal group sizes it then returned `theta = 1` for every entity).
+- *Regressors without within variation.* `"amemiya"` rejects them (they would bias \(\sigma_u^2\)); `"wallace_hussain"` and `"swamy_arora"` accept them.
 
 ## Degrees of freedom
 
@@ -65,7 +72,7 @@ which is the formula `linearmodels` and `plm` use on a balanced panel. The weigh
 The options are the same as for [FE](fe.md#covariance-of-the-coefficients-cov_type), computed on the quasi-demeaned data: `"classical"`, `"hc1"`, `"hc2"`, `"hc3"`, `"cluster"` (the default, by entity) and `"dk"` (Driscoll-Kraay, requires `dk_time`, which is independent of the columns in `effects`). `"hc0"` is not available. The covariance matrix of the coefficients is available as `cov_params` on the results, with the constant first. Differences from FE:
 
 - Because there are no absorbed dummies, the leverage in HC2 and HC3 is the plain \(h_{ii} = x_i^{*\prime}(X^{*\prime}X^*)^{-1}x_i^*\) of the quasi-demeaned design, and the small-sample factor uses \(K = \mathrm{df}_{\text{model}}\) in every case: \(\frac{G}{G-1}\cdot\frac{n-1}{n-K}\) for `"cluster"` (the form of `plm::vcovHC(type = "sss")`) and \(\frac{T_d}{T_d-1}\cdot\frac{n-1}{n-K}\) for `"dk"`.
-- Cluster standard errors with `G` clusters need \(G\) greater than the number of slope coefficients, \(T_d\) greater than it for Driscoll-Kraay.
+- `"cluster"` needs more clusters \(G\) than slope coefficients, and `"dk"` needs more periods \(T_d\) than slope coefficients.
 
 ## Test distributions and confidence intervals
 

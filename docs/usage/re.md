@@ -2,7 +2,7 @@
 
 **RE**: **Usage** · [Options and results](../api/re.md) · [Definitions](../methods/re.md)
 
-`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects on a balanced panel (two columns in `effects`). At most two columns are allowed. The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`.
+`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects on a balanced panel (two columns in `effects`). The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`.
 
 ```python
 import polars as pl
@@ -23,7 +23,7 @@ print(result.std_errors)
 print(result.hausman_statistic, result.hausman_p_value)
 ```
 
-`REOptions.cov_type` has the same defaults and support as [FE](fe.md#choosing-the-type-of-standard-error) (`"cluster"` on the first column of `effects` by default; `"hc0"` unsupported), and the Driscoll-Kraay type (`cov_type="dk"`) needs `dk_time`. See [Options and results](../api/re.md) for the full list of options. Like FE, RE has no `predict()`, `augment()`, or `summary()`.
+`REOptions.cov_type` has the same defaults and support as [FE](fe.md#choosing-the-type-of-standard-error) (`"cluster"` on the first column of `effects` by default; `"hc0"` unsupported), and the Driscoll-Kraay type (`cov_type="dk"`) needs `dk_time`. See [Options and results](../api/re.md) for the full list of options. Like FE, RE has no `predict()`, `augment()` or `summary()`.
 
 ## Two-way effects
 
@@ -58,6 +58,8 @@ print(two_way.sigma2_u, two_way.sigma2_lambda, two_way.sigma2_eps)
 In a two-way model the order of `effects` matters: the first column is the entity (`sigma2_u`, `theta_entity`) and the second is the time period (`sigma2_lambda`, `theta_time`). The first column is also the default clustering column, so swapping the two columns leaves the coefficients unchanged but changes the default standard errors and the Hausman statistic, and swaps the labels of the variance components and weights. `RE` supports one or two columns in `effects`; a third column is rejected with a `ValidationError`. The number of groups in each column is in `two_way.n_groups`, a dictionary keyed by column name in the order of `effects`. The weights of the GLS transformation are available as `theta` (one-way, by entity) or `theta_entity`, `theta_time` and `theta_total` (two-way).
 
 ## Variance components and standard errors
+
+`variance_method` and `cov_type` are chosen independently. The example changes one at a time: first the estimator of the variance components, then the standard errors, here Driscoll-Kraay (`"dk"`), which are robust to correlation across firms in the same year.
 
 ```python
 # Another estimator of the variance components
@@ -94,7 +96,7 @@ The test follows `cov_type` (with the default `"cluster"` it is the cluster-robu
 
 ## Fixed or random effects?
 
-Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data.
+Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data. If a regressor is endogenous, use [FEIV](fe_iv.md), a fixed effects estimator with instruments; there is no random effects counterpart.
 
 ## Covariance matrix of the coefficients
 
@@ -102,4 +104,4 @@ Choose [FE](fe.md) when the entity effects (or the time effects in a two-way mod
 
 ## See also
 
-[FE](fe.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[FE](fe.md), [FEIV](fe_iv.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

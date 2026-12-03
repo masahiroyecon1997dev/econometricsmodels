@@ -72,7 +72,7 @@ class RE:
             key.
         options: Estimation options. Defaults to `REOptions()`
             (`cov_type="cluster"` on the first column of `effects`,
-            confidence_level=0.95) when omitted.
+            `confidence_level=0.95`) when omitted.
 
     Examples:
         >>> import polars as pl
@@ -318,12 +318,16 @@ class REResults:
 
     @property
     def df_resid(self) -> int:
-        """Residual degrees of freedom (`n - df_model`, where `df_model`
-        counts the intercept; unlike FE's `n - G1 - k` (one-way;
-        `n - G1 - G2 + 1 - k` for two-way), with `G1` and `G2` the
-        group counts of the first and second `effects` column, since
-        RE is a GLS transform that does not consume entity-dummy
-        degrees of freedom)."""
+        """Residual degrees of freedom: `n - df_model`, where `df_model`
+        counts the intercept.
+
+        FE subtracts the number of groups as well: `n - G1 - k` for
+        one-way and `n - G1 - G2 + 1 - k` for two-way effects, with `G1`
+        and `G2` the group counts of the first and second `effects`
+        column and `k` the number of slope coefficients. RE does not,
+        because its GLS transformation uses no degrees of freedom for
+        the entities.
+        """
         return self._raw.df_resid
 
     @property
@@ -356,21 +360,26 @@ class REResults:
     @property
     def sigma2_eps(self) -> float:
         """Estimated variance of the idiosyncratic error, σ_ε².
-        Swamy-Arora: the residual variance of the internal
-        fixed-effects regression with the same effect structure as the
-        model (entity for one-way, entity and time for two-way); its
-        degrees of freedom exclude the regressors without within
-        variation (time-invariant ones), as in `plm`, whereas
-        `linearmodels` counts them and so differs. Wallace-Hussain and
-        Amemiya: the within sum of squares of the first-stage residuals
-        divided by `n - N` (`n - N - T + 1` for two-way effects; the
-        number of regressors is not subtracted) on a balanced panel,
-        and the trace-term form of `plm` on an unbalanced one-way
-        panel. A one-way panel is balanced here when every entity has
-        the same number of observations, and a two-way panel always is.
-        The two forms give different values even on the same balanced
-        panel, so the values are not continuous when a row is
-        dropped."""
+
+        - Swamy-Arora: the residual variance of the within (fixed
+          effects) regression with the same effects as the model (entity
+          for one-way, entity and time for two-way). Its degrees of
+          freedom do not count the regressors without within variation
+          (time-invariant ones), as in `plm`; `linearmodels` counts them
+          and so differs.
+        - Wallace-Hussain and Amemiya, balanced panel: the within sum of
+          squares of the first-stage residuals divided by `n - N`
+          (`n - N - T + 1` for two-way effects); the number of
+          regressors is not subtracted.
+        - Wallace-Hussain and Amemiya, unbalanced one-way panel: the
+          trace-term form of `plm`.
+
+        A one-way panel is balanced here when every entity has the same
+        number of observations, and a two-way panel always is. The
+        balanced and trace-term forms give different values even on the
+        same balanced panel, so the values are not continuous when a row
+        is dropped.
+        """
         return self._raw.sigma2_eps
 
     @property
@@ -404,8 +413,8 @@ class REResults:
         and it differs across entities only on an unbalanced panel.
 
         The keys are the entity ids as strings, in lexicographic order
-        (so `"10"` precedes `"2"` for integer ids, and `res.theta[1]`
-        raises `KeyError`; use `res.theta["1"]`). The same dictionary is
+        (so `"10"` precedes `"2"` for integer ids, and `result.theta[1]`
+        raises `KeyError`; use `result.theta["1"]`). The same dictionary is
         returned on every access: do not modify it. `None` for two-way
         effects (see `theta_entity`, `theta_time` and `theta_total`)."""
         # 個体数に比例する辞書のため、最初の参照で一度だけ作る。
@@ -501,10 +510,10 @@ class REResults:
 
     @property
     def r_squared_within(self) -> float:
-        """Within R² (based on the demeaned variables, θ=1; unrelated to
-        RE's own quasi-demeaning). The variables are
-        demeaned by entity, and for two-way effects by entity and time.
-        Only the coefficients of regressors that still vary after
+        """Within R²: the R² of the within-transformed data. Every
+        variable is demeaned by entity, and for two-way effects by
+        entity and time, in full: the partial weights θ of the RE
+        estimator are not used. Only the coefficients of regressors that still vary after
         demeaning enter the fitted values, so it is `0.0` when none
         does (for example every regressor is time-invariant)."""
         return self._raw.r_squared_within
@@ -578,8 +587,7 @@ class REResults:
 
         Shaped to be usable almost as-is in a REST API response (same
         policy as `OLSResults.params_table()`). Returned as `list[dict]`
-        rather than a polars DataFrame, per the project's policy of
-        not using DataFrames for the parameter table itself.
+        rather than a polars DataFrame.
 
         Returns:
             A list of dictionaries, one per coefficient. Keys are

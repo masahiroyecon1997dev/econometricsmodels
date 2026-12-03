@@ -17,7 +17,7 @@ Pass an `IVOptions` as `options=`. For an option whose default is `None`, the va
 | `hac_lags` | Number of Newey-West lags | `None` (automatic) | Only with `cov_type="hac"` or `gmm_weight_type="hac"` |
 | `gmm_type` | `"one_step"`, `"two_step"` or `"iterated"` | `None` (`"two_step"`) | GMM only |
 | `gmm_weight_type` | Weight matrix for the point estimate: `"classical"`, `"robust"`, `"cluster"`, `"hac"` | `None` (`"classical"`) | GMM only; not with `gmm_type="one_step"`. Also the weight used by `c_stat()` |
-| `gmm_max_iter` | Maximum number of estimations, 3 to 10,000 | `None` (100) | `gmm_type="iterated"` only |
+| `gmm_max_iter` | Maximum number of estimations, 3 to 10,000 | `None` (`100`) | `gmm_type="iterated"` only |
 | `gmm_tol` | Convergence tolerance | `None` (`1e-6`) | `gmm_type="iterated"` only |
 | `raise_on_non_convergence` | Raise an error if iteration does not converge | `None` (`True`) | `gmm_type="iterated"` only |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |

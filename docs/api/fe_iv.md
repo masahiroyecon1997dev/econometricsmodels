@@ -15,14 +15,16 @@ Pass an `FEIVOptions` as `options=`. `effects` is an argument of `FEIV`, not an 
 | `cluster` | Column that defines the clusters | `None` (the first column of `effects`) | With `cov_type="cluster"` or, with GMM, `gmm_weight_type="cluster"` |
 | `dk_time` | Column that defines the time periods of the Driscoll-Kraay kernel | `None` | Required with `cov_type="dk"`; never taken from `effects` |
 | `dk_bandwidth` | Kernel bandwidth | `None` (automatic) | Only with `cov_type="dk"` |
-| `gmm_type` | `"one_step"` (the fixed weight \((\tilde Z'\tilde Z)^{-1}\), the two-stage least squares estimate), `"two_step"` or `"iterated"` (repeat the second step until the coefficients converge) | `None` (`"two_step"`) | `estimator="gmm"` only |
+| `gmm_type` | `"one_step"` (the fixed weight \((\tilde Z'\tilde Z)^{-1}\), where \(\tilde Z\) holds the within-transformed exogenous regressors and excluded instruments; the point estimate is that of 2SLS), `"two_step"` or `"iterated"` (repeat the second step until the coefficients converge) | `None` (`"two_step"`) | `estimator="gmm"` only |
 | `gmm_weight_type` | Weight matrix of the point estimate: `"classical"`, `"robust"` or `"cluster"` | `None` (`"cluster"`) | `estimator="gmm"` only; not with `gmm_type="one_step"`, which has no weight type; there is no `"hac"`. Also the weight used by `c_stat()` (with `estimator="2sls"` the weight follows `cov_type`) |
-| `gmm_max_iter` | Maximum number of estimations, 3 to 10000 | `None` (`100`) | `gmm_type="iterated"` only |
+| `gmm_max_iter` | Maximum number of estimations, 3 to 10,000 | `None` (`100`) | `gmm_type="iterated"` only |
 | `gmm_tol` | Convergence tolerance | `None` (`1e-6`) | `gmm_type="iterated"` only. The comparison with the previous coefficients also has an absolute floor of `1e-8` |
 | `raise_on_non_convergence` | Raise an error if iteration does not converge | `None` (`True`) | `gmm_type="iterated"` only |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
-| `tol` | Convergence tolerance of the alternating projections that remove the effects of a two-way model on an unbalanced panel, or of a model with three or more effects | `None` (1e-12) | Ignored on a balanced two-way panel and in a one-way model; a loose value also coarsens the detection of regressors collinear with the effects. Not related to `gmm_tol` |
-| `max_iter` | Maximum number of passes of those projections, from 1 to 10000 | `10000` | A thinly connected panel needs many passes; reaching the limit raises `ComputationError`. Not related to `gmm_max_iter` |
+| `tol` | Convergence tolerance of the alternating projections that remove the effects of a two-way model on an unbalanced panel, or of a model with three or more effects | `None` (`1e-12`) | Ignored on a balanced two-way panel and in a one-way model; a loose value also coarsens the detection of regressors collinear with the effects. Not related to `gmm_tol` |
+| `max_iter` | Maximum number of passes of those projections, from 1 to 10,000 | `10000` | A thinly connected panel needs many passes; reaching the limit raises `ComputationError`. Not related to `gmm_max_iter` |
+
+The alternating projections that `tol` and `max_iter` control subtract the group means of each column of `effects` in turn, repeating until they stop changing (see [Definitions: FE](../methods/fe.md#model-and-estimator)).
 
 Which options go with which setting (an option set where it is not used raises a `ValidationError`):
 

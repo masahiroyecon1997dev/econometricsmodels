@@ -40,7 +40,9 @@ pub struct FEIVOptions {
     pub estimator: String,
 
     /// Standard error type: one of "classical", "hc1", "hc2", "hc3", "cluster", "dk".
-    /// Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. With both estimators
+    /// Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. Defaults to
+    /// "cluster", grouped by the first column of `effects` unless `cluster` names another.
+    /// With both estimators
     /// the first-stage regressions, the Wu-Hausman test and the diagnostics that depend on a
     /// covariance (`kleibergen_paap()` and `effective_f()`) follow it. With `estimator="2sls"`
     /// it also sets the weight of `c_stat()`. With `estimator="gmm"` it is independent of
@@ -81,7 +83,8 @@ pub struct FEIVOptions {
 
     /// GMM variant: one of "one_step", "two_step", "iterated" (case-insensitive).
     /// `None` (default) means "two_step" for `estimator="gmm"`. "one_step" uses the initial
-    /// weight `(Z'Z)^-1` only and gives the two-stage least squares point estimate; "two_step"
+    /// weight `(Z'Z)^-1` only, where `Z` holds the within-transformed exogenous regressors and
+    /// excluded instruments, and gives the 2SLS point estimate; "two_step"
     /// re-estimates once with the weight built from the first-step residuals; "iterated"
     /// repeats that until the coefficients converge. Specifying it with `estimator="2sls"`
     /// raises `ValidationError`.
@@ -91,7 +94,7 @@ pub struct FEIVOptions {
     /// Weight matrix of the moment conditions: one of "classical", "robust", "cluster"
     /// (case-insensitive). `None` (default) means "cluster", with the groups of `cluster`
     /// (the first column of `effects` if `cluster` is `None`). "classical" gives the same
-    /// point estimate as two-stage least squares; "robust" assumes the within-transformed
+    /// point estimate as 2SLS; "robust" assumes the within-transformed
     /// errors are uncorrelated over time, which does not hold for short panels, so it is
     /// not recommended there. There is no "hac" weight. Specifying it with `estimator="2sls"`
     /// or with `gmm_type="one_step"` (which uses the fixed weight `(Z'Z)^-1` and has no weight
@@ -131,7 +134,7 @@ pub struct FEIVOptions {
     pub tol: f64,
 
     /// Maximum number of passes of the alternating projections (see `tol`), from 1 to
-    /// 10000. Defaults to 10000. If the limit is reached, `ComputationError` is raised.
+    /// 10,000. Defaults to 10000. If the limit is reached, `ComputationError` is raised.
     /// Not related to `gmm_max_iter`.
     #[pyo3(get)]
     pub max_iter: i64,

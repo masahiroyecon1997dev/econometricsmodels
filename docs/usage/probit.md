@@ -40,7 +40,7 @@ print(robust.std_errors["x1"], clustered.std_errors["x1"])
 
 ## Predictions and marginal effects
 
-`ProbitResults.predict()`, `augment()`, `pred_table()`, and `marginal_effects()` work exactly like their [Logit](logit.md#predictions-and-marginal-effects) counterparts (substitute `Probit`/`ProbitOptions` for `Logit`/`LogitOptions` in the examples above).
+`ProbitResults.predict()`, `augment()`, `pred_table()` and `marginal_effects()` work exactly like their [Logit](logit.md#predictions-and-marginal-effects) counterparts (substitute `Probit`/`ProbitOptions` for `Logit`/`LogitOptions` in the examples above).
 
 ## Covariance matrix of the coefficients
 

@@ -394,6 +394,49 @@ def test_predict_target_is_case_insensitive(
     )
 
 
+def _predict_at_linear_predictor(res, linear_predictors):
+    """`x'β`が`linear_predictors`（有限値）になる行で`expected_uncensored`を予測する。
+    実際に使われた`x'β`（丸め後）も返す。
+    """
+    x1 = (np.array(linear_predictors) - res.params["const"]) / res.params["x1"]
+    new_data = pl.DataFrame({"x1": x1, "x2": np.zeros_like(x1)})
+    used = res.predict(new_data=new_data, target="expected_latent")
+    predicted = res.predict(new_data=new_data, target="expected_uncensored")
+    return used, predicted
+
+
+def test_predict_expected_uncensored_two_sided_far_from_the_bounds(dataset):
+    """両側打ち切りで`x'β`が区間からどれほど離れても、`expected_uncensored`は近い側の
+    境界になる（`σ`の`1e17`倍付近では、標準化した2つの境界が同じ数に丸まる）。境界を
+    0にしないのは、境界との差`σ²/|x'β|`が丸めに消える大きさにするため。
+    """
+    data = dataset.with_columns(pl.col("y").clip(-1.0, 2.0))
+    options = TobitOptions(lower=-1.0, upper=2.0)
+    res = Tobit(data, y="y", x=["x1", "x2"], options=options).fit()
+
+    _, predicted = _predict_at_linear_predictor(
+        res, [-1e300, -1e20, -1e17, 1e17, 1e20, 1e300]
+    )
+
+    assert predicted == [-1.0, -1.0, -1.0, 2.0, 2.0, 2.0]
+
+
+def test_predict_expected_uncensored_one_sided_far_below_the_bound(
+    censored_dataset,
+):
+    """下限0の左打ち切りで`x'β`が下限よりずっと下のとき、`E[y|y>0,x]`は
+    `σ²/(-x'β)`（逆ミルズ比の漸近形）。`x'β+σλ`をそのまま計算すると打ち消し合って
+    相対誤差が1の程度になる大きさでも、正の小さい値を相対誤差で正しく返す。
+    """
+    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
+
+    used, predicted = _predict_at_linear_predictor(res, [-1e8, -1e12, -1e17])
+
+    rtol = TOLERANCES["tobit_api"]["rtol_predict_far_tail"]
+    for xb, value in zip(used, predicted, strict=True):
+        assert_close(value, res.sigma**2 / -xb, f"{xb:g}", rtol=rtol, atol=0.0)
+
+
 @pytest.mark.parametrize(
     "target", ["expected_latent", "prob_uncensored", "expected_observed"]
 )

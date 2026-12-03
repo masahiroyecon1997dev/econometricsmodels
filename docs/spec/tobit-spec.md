@@ -287,6 +287,11 @@ Tobit固有の差分:
   ずれた。(3)`W`の逆数にかかるこの量は`Φ`の誤差が標準誤差へ増幅される（`statrs`の`Normal::cdf`は絶対誤差が
   約`1.4e-11`で、これが原因で`k=20`の標準誤差が`1e-8`ずれた。今の`Φ`は`libm::erfc`）ので、`W`の
   裾の相対精度を保つため`Φ(x)-1/2`を自前のテイラー級数・連分数で計算する。`w`は`[0,1]`にクランプする。
+  (4)予測値`E[y|uncensored]`は、`μ`が区間の外にあるとき近い側の境界を基準にした
+  `lower+σ(A-Pb)`・`upper-σ(B-Pa)`で評価する（`mills.rs`の`uncensored_mean`）。`μ+σ(Pa-Pb)`は
+  `σ·Pa≈lower-μ`との打ち消し合いで誤差が`ε·|μ|`になる。距離の閾値で式を切り替えないのは、
+  区間の外では境界基準の式が常に有利で、閾値を決める根拠が要らないため。両側の区間幅は`zb-za`ではなく
+  `(upper-lower)/σ`を渡す（遠方では`za`と`zb`が同じ数に丸まり、引き算した幅が0になって`0/0`になる）。
 - **限界**: (a)遠い裾（`|z|≳1e3`）では`w`・`w_a`・`w_b`の相対精度が落ちる（絶対誤差は`ε`級で、
   `w≈1/z²`自体が無視できるため全観測の平均には影響しない）。(b)非打ち切り区間が`σ̂`に比べて
   狭いと`q-r·p`・`W`が桁落ちする。区間幅`δ=(upper-lower)/σ̂`に対して`w`の絶対誤差は約`ε/δ²`、
@@ -316,7 +321,7 @@ Tobit固有の差分:
 - `predict(target, new_data=None)`は`marginal_effects`と同じ`MarginalEffectsTarget`を再利用し、
   `E[y*|x]=x'β`・`E[y|x]`（既定）・`P(uncensored|x)`・`E[y|lower<y<upper,x]`の4種を返す。値の計算は
   `predicted_value`（`target_w_and_s`と同じ`boundary_terms`を再利用、左/右/両側いずれでも単一の式。
-  `expected_uncensored`のみ`truncation_pdf_ratios`で`μ + σ(Pa - Pb)`）。`new_data`が
+  `expected_uncensored`のみ`uncensored_mean`で`μ + σ(Pa - Pb)`。区間の外の`μ`は3.5節の境界基準の式）。`new_data`が
   `None`（既定）なら学習データ、指定すれば新規データ（out-of-sample）に対する予測値を返す
   （`x`列名マッチング・`include_intercept`時の定数項自動付加はOLS/Logit/Probitの`predict(new_data)`
   と同じ規約）。戻り値は観測順の`list[float]`（OLS/WLS/Logit/Probitと同じ形）。engine側の`predict_new_data`は`nonlinear::common::predict_new_data`に

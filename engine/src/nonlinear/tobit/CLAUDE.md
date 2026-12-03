@@ -13,6 +13,7 @@
 ## 裾の数値（`expected_uncensored`）
 
 - **`expected_uncensored`で`W=Φ(zb)-Φ(za)`で割る量は、`W`を作らずに`Pa=φ(za)/W`・`Pb=φ(zb)/W`を直接計算する（`tobit/mills.rs`の`truncation_pdf_ratios`）**: `μ`が境界から遠い観測（`za=72`）で`W→0`になり、素の`φ/W`は`0/0`。詳細: `docs/spec/tobit-spec.md`3.5節「数値安定性」。
+- **`E[y|uncensored]`を区間の外の`μ`で`μ+σ(Pa-Pb)`と計算しない（近い側の境界を基準にした`uncensored_mean`を通す）。両側の区間幅は`zb-za`で作らず`(upper-lower)/σ`を渡す**: 前者は打ち消し合いで誤差が`ε·|μ|`になり、後者は遠方で幅が0に丸まって`0/0`になる。割り算だけ直すと`NaN`が誤った値に変わるので、両方が要る。回帰ガード: `expected_uncensored_is_accurate_however_far_mu_is_from_the_bounds`。詳細: `docs/spec/tobit-spec.md`3.5節「数値安定性」。
 - **`w`の偏微分を`1+ρ2-ρ1²`の教科書形のまま書かない。`A=Pa-za`・`B=zb+Pb`を引き算せずに作り、`w=1-Pa·A-Pb·B+2·Pa·Pb`等で評価する**: `z²`と`z·Pa`の引き算で絶対誤差が`ε·z³`になり、`z=72`で限界効果の標準誤差が`1e-8`ずれた。回帰ガード: `uncensored_terms_and_w_match_high_precision_reference_in_extreme_tails`（80桁の参照値）。詳細: 同上。
 - **`W`の逆数にかかる経路では`normal_cdf_minus_half`・`normal_survival`を使う（`normal_cdf_minus_half`は`x>=0`が前提）。`W`で割らない既存のtarget（`ExpectedObserved`等）は`clamped_pdf_cdf`の`Φ`のままでよい**: `Φ`の誤差が標準誤差へ約100倍に増幅される。詳細: 同上。
 - **非打ち切り区間が`σ̂`に比べて極端に狭い（`δ=(upper-lower)/σ̂<1e-2`）ときは`UncensoredIntervalTooNarrow`（`ComputationError`）にする（`ensure_uncensored_interval_resolvable`を`predict`・`predict_new_data`・`marginal_effects`の入口で1回）。級数への内部切り替えはしない。`ValidationError`にもしない**: `W`が桁落ちし`w`の相対誤差が約`12ε/δ⁴`になる。黙って近似に変わるのを避ける。入力が不正なのではなく`σ̂`で決まる条件。閾値の根拠は`MIN_UNCENSORED_WIDTH_RATIO`のdocコメント。詳細: `docs/spec/tobit-spec.md`3.5節。

@@ -90,7 +90,7 @@ fn inverse_mills_ratio_continued_fraction(a: f64, depth: u32) -> (f64, f64) {
     (a + gap, gap)
 }
 
-/// `0<=za<zb`の上側裾での`(Pa, Pb, A, B)`。`Pa=φ(za)/W`・`Pb=φ(zb)/W`
+/// `0<=za<=zb`の上側裾での`(Pa, Pb, A, B)`。`Pa=φ(za)/W`・`Pb=φ(zb)/W`
 /// （`W=Φ(zb)-Φ(za)`）、`A=Pa-za`・`B=zb+Pb`（`ExpectedUncensored`の式で`za`・`zb`との
 /// 大きな数同士の差を避けるための量。`truncation_pdf_ratios`参照）。
 ///
@@ -99,11 +99,22 @@ fn inverse_mills_ratio_continued_fraction(a: f64, depth: u32) -> (f64, f64) {
 /// すると`φ(zb)/Φ(-za)=r·p`・`Φ(-zb)/Φ(-za)=r·p/q`なので、`W/Φ(-za)=1-r·p/q`、
 /// `Pa=p·q/(q-r·p)`、`Pb=r·p·q/(q-r·p)`となる（`q>p>=r·p`で分母は正）。
 /// `A=(p-za)+(Pa-p)=gap_p+r·p²/(q-r·p)`は正の項の和で、`B=zb+Pb`も正の項の和。
-fn upper_tail_pdf_ratios(normal: &Normal, za: f64, zb: f64) -> (f64, f64, f64, f64) {
-    debug_assert!(0.0 <= za && za < zb, "upper tail requires 0 <= za < zb");
+///
+/// 区間の幅`width=zb-za`は引数で受け取る（`(upper-lower)/σ`から直接作った値）。`μ`が境界から
+/// 遠いと`za`と`zb`は同じ数に丸まり（`za≈1e16·width`以上）、引き算では幅が0になって`q-r·p=0`の
+/// `0/0`になる。`r`が0に潰れる裾では`p·q/q`の形を通さず極限`(p, 0, gap_p, zb)`を返す
+/// （`p·q`が`za≳1e154`で溢れ、`za=+inf`では`inf/inf`になる）。
+fn upper_tail_pdf_ratios(normal: &Normal, za: f64, zb: f64, width: f64) -> (f64, f64, f64, f64) {
+    debug_assert!(
+        0.0 <= za && za <= zb && width > 0.0,
+        "upper tail requires 0 <= za <= zb and a positive width"
+    );
     let (p, gap_p) = inverse_mills_ratio_and_gap(normal, za);
+    let r = (-0.5 * width * (zb + za)).exp();
+    if r == 0.0 {
+        return (p, 0.0, gap_p, zb);
+    }
     let (q, _) = inverse_mills_ratio_and_gap(normal, zb);
-    let r = (-0.5 * (zb - za) * (zb + za)).exp();
     let denom = q - r * p;
     let pa = p * q / denom;
     let pb = r * p * q / denom;
@@ -132,7 +143,14 @@ pub(super) struct TruncationRatios {
 /// - 両側で`zb<=0`（下側の裾）: 符号反転`(za,zb)→(-zb,-za)`で上側の裾へ写し、
 ///   `(Pa,Pb)`と`(A,B)`をそれぞれ入れ替える
 /// - 両側で`za<0<zb`: `W`が裾に潰れないので直接計算する（`A`・`B`は正の項の和）
-fn truncation_pdf_ratios(normal: &Normal, za: Option<f64>, zb: Option<f64>) -> TruncationRatios {
+///
+/// `width`は両側のときの`zb-za`を`(upper-lower)/σ`から直接作った値（片側では使わない）。
+fn truncation_pdf_ratios(
+    normal: &Normal,
+    za: Option<f64>,
+    zb: Option<f64>,
+    width: f64,
+) -> TruncationRatios {
     let (pa, pb, a_gap, b_gap) = match (za, zb) {
         (None, None) => (0.0, 0.0, 0.0, 0.0),
         (Some(a), None) => {
@@ -145,9 +163,9 @@ fn truncation_pdf_ratios(normal: &Normal, za: Option<f64>, zb: Option<f64>) -> T
         }
         (Some(a), Some(b)) => {
             if a >= 0.0 {
-                upper_tail_pdf_ratios(normal, a, b)
+                upper_tail_pdf_ratios(normal, a, b, width)
             } else if b <= 0.0 {
-                let (pa_m, pb_m, a_gap_m, b_gap_m) = upper_tail_pdf_ratios(normal, -b, -a);
+                let (pa_m, pb_m, a_gap_m, b_gap_m) = upper_tail_pdf_ratios(normal, -b, -a, width);
                 (pb_m, pa_m, b_gap_m, a_gap_m)
             } else {
                 // `Φ(b)-Φ(a)=(Φ(b)-1/2)+(1/2-Φ(a))`は正の項の和（`a<0<b`）
@@ -185,16 +203,42 @@ impl UncensoredTerms {
     ) -> Self {
         let za = lower.map(|l| (l - mu) / sigma);
         let zb = upper.map(|u| (u - mu) / sigma);
+        let width = match (lower, upper) {
+            (Some(l), Some(u)) => (u - l) / sigma,
+            _ => f64::INFINITY,
+        };
         Self {
             za: za.unwrap_or(0.0),
             zb: zb.unwrap_or(0.0),
-            ratios: truncation_pdf_ratios(normal, za, zb),
+            ratios: truncation_pdf_ratios(normal, za, zb, width),
         }
     }
+}
 
-    /// `E[y|uncensored]=μ+σ·(Pa-Pb)`
-    pub(super) fn mean(&self, mu: f64, sigma: f64) -> f64 {
-        mu + sigma * (self.ratios.pa - self.ratios.pb)
+/// `E[y|uncensored]=μ+σ·(Pa-Pb)`。
+///
+/// `μ`が非打ち切り領域の外にあるときは、近い側の境界を基準にした同値の式
+/// `lower+σ·(A-Pb)`（`μ<=lower`）・`upper-σ·(B-Pa)`（`μ>=upper`）で評価する。
+/// `μ+σ·(Pa-Pb)`のままだと`μ`と`σ·Pa≈lower-μ`が打ち消し合い、誤差が`ε·|μ|`になる
+/// （境界との差`≈σ²/|μ-bound|`はすぐに丸めに埋もれる）。基準を境界にした式は`μ`を含まないので、
+/// `μ=±inf`でも極限（境界）になる。
+pub(super) fn uncensored_mean(
+    mu: f64,
+    sigma: f64,
+    lower: Option<f64>,
+    upper: Option<f64>,
+    normal: &Normal,
+) -> f64 {
+    let TruncationRatios {
+        pa,
+        pb,
+        a_gap,
+        b_gap,
+    } = UncensoredTerms::new(mu, sigma, lower, upper, normal).ratios;
+    match (lower, upper) {
+        (Some(l), _) if mu <= l => l + sigma * (a_gap - pb),
+        (_, Some(u)) if mu >= u => u - sigma * (b_gap - pa),
+        _ => mu + sigma * (pa - pb),
     }
 }
 

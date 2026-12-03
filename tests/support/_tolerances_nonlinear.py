@@ -178,6 +178,10 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         # `prob_uncensored`・`expected_observed`は正規分布の関数の実装差が出て、実測最大
         # 相対差は2.4e-11。約40倍のマージンを置く。
         "rtol_predict_closed_form": 1e-9,
+        # 下限よりずっと下の`x'β`で、`expected_uncensored`を漸近形`σ²/(-x'β)`と比べる
+        # （打ち切った項は相対`2σ²/x'β²`で、`|x'β|>=1e8`では丸め以下）。
+        # 実測最大相対差は3.1e-16（`|x'β|`が1e8〜1e30の400点）。
+        "rtol_predict_far_tail": 1e-13,
     },
     # `predict(new_data=...)`を、同じ推定結果の係数からリンク関数（Logitは`1/(1+e^-z)`、
     # Probitは`scipy.stats.norm.cdf`）で組み立てた値と比べる

@@ -1,7 +1,7 @@
 //! 予測・限界効果の対象（`MarginalEffectsTarget`）ごとの値`predicted_value`と、`w`・`s`
 //! （限界効果のデルタ法に使う）。
 
-use super::mills::{TruncationRatios, UncensoredTerms, boundary_terms};
+use super::mills::{TruncationRatios, UncensoredTerms, boundary_terms, uncensored_mean};
 use crate::nonlinear::common::MleError;
 use statrs::distribution::Normal;
 
@@ -199,7 +199,7 @@ pub(super) fn uncensored_w_and_s(
 /// 左のみ・右のみ・両側打ち切りいずれでも同じ式で正しく計算できる（`target_w_and_s`の
 /// docコメント「数式」と同じ考え方。こちらは値そのもの、`target_w_and_s`はその微分）。
 ///
-/// `ExpectedUncensored`は`E[y|lower<y<upper,x]=μ+σ(Pa-Pb)`（`UncensoredTerms::mean`、
+/// `ExpectedUncensored`は`E[y|lower<y<upper,x]=μ+σ(Pa-Pb)`（`uncensored_mean`、
 /// 裾でも安定な`truncation_pdf_ratios`経由）。
 ///
 /// `E[y|x]`の閉形式は`Φ(za)*lower + (1-Φ(zb))*upper + (Φ(zb)-Φ(za))*mu - σ(φ(zb)-φ(za))`
@@ -218,7 +218,7 @@ pub(super) fn predicted_value(
         return mu;
     }
     if target == MarginalEffectsTarget::ExpectedUncensored {
-        return UncensoredTerms::new(mu, sigma, lower, upper, normal).mean(mu, sigma);
+        return uncensored_mean(mu, sigma, lower, upper, normal);
     }
     let (_, phi_za, cdf_za) = boundary_terms(lower, mu, sigma, normal, true);
     let (_, phi_zb, cdf_zb) = boundary_terms(upper, mu, sigma, normal, false);
@@ -335,6 +335,67 @@ mod tests {
             (m_two_sided_above - (2.0 - 1.0 / (998.0 + 2.0 / 998.0))).abs() < 1e-9,
             "m={m_two_sided_above}"
         );
+    }
+
+    /// `μ`が非打ち切り領域から`σ`の数千倍以上離れると、`E[y|uncensored]`は近い側の境界から
+    /// `σ·(λ(z)-z)`だけ内側になる（`z`はその境界までの距離/`σ`。`λ(z)-z=1/z-2/z³+10/z⁵-…`。
+    /// 両側の遠い側の境界の寄与は0）。反対側が無い（片側打ち切りで`μ`が領域内）なら`μ`。
+    /// `μ+σ(Pa-Pb)`の形は誤差が`ε·|μ|`になり、両側の`za`と`zb`が同じ数に丸まる距離では`0/0`に
+    /// なる。`z`が`f64`の範囲を超える`μ`（`±inf`を含む）では境界そのものになる。
+    #[test]
+    fn expected_uncensored_is_accurate_however_far_mu_is_from_the_bounds() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        let distances = [
+            1e5,
+            1e8,
+            1e12,
+            1e14,
+            1e15,
+            1e16,
+            1e17,
+            1e20,
+            1e155,
+            1e300,
+            f64::MAX,
+            f64::INFINITY,
+        ];
+        let configs = [
+            (Some(-1.0), Some(1.0)),
+            (Some(0.0), None),
+            (None, Some(0.0)),
+        ];
+        for (lower, upper) in configs {
+            for sigma in [0.25, 1.0, 40.0] {
+                for mu in distances.iter().flat_map(|&d| [-d, d]) {
+                    let actual = predicted_value(
+                        MarginalEffectsTarget::ExpectedUncensored,
+                        mu,
+                        sigma,
+                        lower,
+                        upper,
+                        &normal,
+                    );
+                    let near = if mu < 0.0 { lower } else { upper };
+                    let label = format!("lower={lower:?}, upper={upper:?}, sigma={sigma}, mu={mu}");
+                    let Some(bound) = near else {
+                        assert_eq!(actual, mu, "{label}");
+                        continue;
+                    };
+                    let z = (bound - mu).abs() / sigma;
+                    let offset = sigma * (1.0 / z - 2.0 / z.powi(3) + 10.0 / z.powi(5));
+                    let expected = if mu < 0.0 {
+                        bound + offset
+                    } else {
+                        bound - offset
+                    };
+                    let tol = 4.0 * f64::EPSILON * bound.abs() + 1e-14 * offset;
+                    assert!(
+                        (actual - expected).abs() <= tol,
+                        "{label}: actual={actual:e}, expected={expected:e}"
+                    );
+                }
+            }
+        }
     }
 
     /// 全領域（左のみ・右のみ・両側、`za=0`・`zb=0`の領域境界を含む）で、

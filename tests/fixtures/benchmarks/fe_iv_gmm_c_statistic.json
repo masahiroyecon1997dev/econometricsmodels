@@ -474,10 +474,10 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv_gmm_c_statistic",
-    "generated_at": "2026-12-03T00:06:51.368187+00:00",
+    "generated_at": "2026-12-03T02:07:10.894461+00:00",
     "reference": "numpy c_statistic oracle (within-transformed data)",
     "scipy_version": "1.18.1",
-    "numpy_version": "2.5.4",
+    "numpy_version": "2.5.5",
     "pandas_version": "3.0.3",
     "note": "固定効果を除いた列に定数項なしのC統計量（Hayashi 2000、Baum-Schaffer-Stillman 2003）をnumpyで当てる。Sは生の和。classical・robust重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
   }

@@ -1157,11 +1157,11 @@
     "method": "fe_iv_gmm",
     "purpose": "within変換後のデータへのR momentfitによる、FE-GMMの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_gmm_crosscheck.jsonと同じケース。",
     "source_fixture": "fe_iv_gmm_crosscheck.json",
-    "generated_at": "2026-11-28T23:32:13.553279+00:00",
+    "generated_at": "2026-12-03T02:07:06.552689+00:00",
     "r_version": "4.5.3",
     "momentfit_version": "1.0.1",
     "scipy_version": "1.18.1",
-    "numpy_version": "2.5.4",
+    "numpy_version": "2.5.5",
     "pandas_version": "3.0.3"
   }
 }

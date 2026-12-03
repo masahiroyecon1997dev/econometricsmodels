@@ -474,12 +474,12 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv_gmm_c_statistic",
-    "generated_at": "2026-12-03T00:07:05.752765+00:00",
+    "generated_at": "2026-12-03T02:07:29.111304+00:00",
     "reference": "momentfit (R, within-transformed data)",
     "r_version": "4.5.3",
     "momentfit_version": "1.0.1",
     "scipy_version": "1.18.1",
-    "numpy_version": "2.5.4",
+    "numpy_version": "2.5.5",
     "pandas_version": "3.0.3",
     "note": "固定効果を除いた列に定数項なしの式でmomentfitの部品を当てる（run_momentfit_c_stat.R）。classical・robust重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
   }

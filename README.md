@@ -273,8 +273,8 @@ default (`small_sample=False`) gives different values there.
 Which implementation checks which statistic is detailed on the
 verification page.
 
-<sup>2</sup> There is no Python Tobit implementation, so both references are
-R packages. They are different implementations (`survreg` and `maxLik`
+<sup>2</sup> No Python reference is used for Tobit (statsmodels 0.15.0 has no
+Tobit model), so both references are R packages. They are different implementations (`survreg` and `maxLik`
 based), so the second one is a genuine cross-check, but there is no
 reference from outside R.
 
@@ -355,8 +355,8 @@ same sample size (reference time divided by ours):
 - Logit: about 1.3x faster than statsmodels at 1,000,000 observations,
   and about 1.2x faster at 100,000 observations for every standard-error
   type, including clustered ones.
-- Tobit has no Python implementation to compare against, so only its own
-  time is shown.
+- Tobit is not compared with a Python implementation, so only its own time
+  is shown.
 
 Peak memory is lower in the largest cases measured too: IV (2SLS) peaks at
 about 0.71 GB against about 4.8 GB for linearmodels, and OLS at about 0.35 GB

@@ -1904,7 +1904,7 @@ pub static CATALOG: &[ErrorSpec] = &[
             ty: ParamType::Str,
             in_text: true,
         }],
-        message: r#"The {test_label} cannot be computed: a variable has zero or non-finite variance after scaling."#,
+        message: r#"The {test_label} cannot be computed: values in the auxiliary regression are too large or too small to scale."#,
         hint: Some(r#"Rescale the variables so that they are on similar scales."#),
         stage_allowed: false,
     },

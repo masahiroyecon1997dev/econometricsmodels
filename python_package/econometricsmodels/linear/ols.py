@@ -407,9 +407,9 @@ class OLSResults:
                 training data (currently only the `OLSResults` returned
                 by `IVResults.first_stage()`).
             ComputationError: The auxiliary design matrix is still
-                singular after dropping terms; a variable of the
-                auxiliary regression has zero or non-finite variance
-                after scaling (`DIAGNOSTIC_VARIABLE_DEGENERATE`); or the
+                singular after dropping terms; values in the auxiliary
+                regression are too large or too small to scale
+                (`DIAGNOSTIC_VARIABLE_DEGENERATE`); or the
                 statistic is undefined (`DIAGNOSTIC_STATISTIC_UNDEFINED`,
                 for example because the squared residuals are constant).
         """
@@ -480,9 +480,9 @@ class OLSResults:
                 training data (currently only the `OLSResults` returned
                 by `IVResults.first_stage()`).
             ComputationError: The auxiliary design matrix is still
-                singular after dropping variables; a variable of the
-                auxiliary regression has zero or non-finite variance
-                after scaling (`DIAGNOSTIC_VARIABLE_DEGENERATE`); or the
+                singular after dropping variables; values in the auxiliary
+                regression are too large or too small to scale
+                (`DIAGNOSTIC_VARIABLE_DEGENERATE`); or the
                 statistic is undefined (`DIAGNOSTIC_STATISTIC_UNDEFINED`,
                 for example because the squared residuals are constant).
         """

@@ -556,9 +556,9 @@ class REResults:
         rescaled, so the statistic is the same). `None` when no coefficient can be tested (no
         regressor varies after the within transformation, or the
         remaining ones are aliased, for example because the entity
-        mean of every time-varying regressor is also a regressor). If
-        the auxiliary regression cannot be computed, `fit()` raises
-        instead."""
+        mean (for two-way effects, also the time mean) of every
+        time-varying regressor is also a regressor). If the auxiliary
+        regression cannot be computed, `fit()` raises instead."""
         return self._raw.hausman_statistic
 
     @property
@@ -576,9 +576,10 @@ class REResults:
         `df_model - 1` when every regressor does). A
         within-transformed copy is not counted when it is aliased: its
         quasi-demeaned counterpart differs from it by a constant, or
-        the regressor's entity (or, for two-way effects, time) mean is
-        also a regressor (correlated random effects), so `hausman_df`
-        is then smaller than the number of time-varying regressors.
+        the regressor's entity mean (for two-way effects, both its
+        entity mean and its time mean) is also a regressor (correlated
+        random effects), so `hausman_df` is then smaller than the
+        number of time-varying regressors.
         `None` under the same conditions as `hausman_statistic`."""
         return self._raw.hausman_df
 

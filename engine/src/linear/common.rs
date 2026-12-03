@@ -78,7 +78,8 @@ pub enum LeastSquaresError {
     #[error("{}", self.catalog_message())]
     DiagnosticVariablesConstant { test: DiagnosticTest },
 
-    /// 診断検定の補助回帰の変数の分散が0または非有限（値が大きすぎる、または定数に近すぎる）。
+    /// 診断検定の補助回帰の値が大きすぎる、または小さすぎてスケーリングできない
+    /// （分散・列ノルムが非有限、または分散が桁落ちで0）。
     #[error("{}", self.catalog_message())]
     DiagnosticVariableDegenerate { test: DiagnosticTest },
 

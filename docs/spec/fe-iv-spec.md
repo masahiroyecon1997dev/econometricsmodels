@@ -220,7 +220,7 @@ IV本体の`compute_first_stage_with`と同じ方針。
   （FE・RE・FE-2SLSのF検定の`FTestFailed`・`OVERALL_F_TEST`とは別の段階）。傾きの共分散が特異な原因がレバレッジ1の行なら、FE-2SLSと同じく
   `UnitLeverageSlopeCovariance`にして名指しする。レバレッジは`Z̃`でなく、残差が直交する列`Z S⁻¹Z'X`（白色化した座標の`Z̃Q`。`GmmSolution::effective_regressors`）に吸収した効果の分を足す:
   残差が0と言えるのはこの列のレバレッジが1の行だけで、操作変数だけのダミーは`Z̃`のレバレッジが1でも過剰識別では残差が0でない（1段階GMMではFE-2SLSの`X̂`と同じ行になる）。
-  robust・cluster重みは、1段階目の残差が0の行の方向で`S`がほぼ特異になり、Wald検定より前の点推定が`GMM_BREAD`の`NearSingularMatrix`で止まる（この経路は名指ししない）。
+  robust・cluster重みは、1段階目の残差が0の行の方向で`S`がほぼ特異になり、Wald検定より前の点推定が`NearSingularMatrix`で止まる（その方向の分散が0か丸め誤差になるので、`GMM_WEIGHT`と`GMM_BREAD`のどちらになるかは丸めで変わる。この経路は名指ししない）。
 - **Hansen J**: `fit()`時に計算してプロパティ。`S`は点推定に使ったもの。**`Cluster`以外（`OneStep`・`Classical`・`Robust`）は`S`を`n/(n−neffects)`倍する**（`Classical`は`σ̂²`の分母が`n−neffects`になり、
   FE-2SLSのSarganと一致する）。`Robust`の補正はStataの`xtivreg2, fe`に揃えた: ソース（`xtivreg2.ado`・`ivreg2.ado`・`livreg2`の`m_omega`）では群の数を常に`dofminus`に渡し、ロバストの`S`は`1/(N−dofminus)`、
   クラスターの`S`は`1/N`（Stataを実行した照合はしていない）。等分散のバランスパネルではwithin残差の分散が`σ²(n−neffects)/n`なので補正が厳密で、不均一分散の小`T`の偏りは残る。2次元以上は`Classical`と同じく

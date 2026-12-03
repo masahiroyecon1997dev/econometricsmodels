@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- FEIV with `estimator="gmm"` (one-step GMM and the classical weight): when the overall Wald test fails because a combination of the slopes has a robust covariance of zero on observations with leverage 1, the error is now `UNIT_LEVERAGE_SLOPE_COVARIANCE` (with `n_affected` and `first_row`), as with `estimator="2sls"`, instead of `MATRIX_NEAR_SINGULAR`, which pointed at collinear regressors. With the robust and cluster weights two-step and iterated GMM can stop before the test, while estimating, and still report `MATRIX_NEAR_SINGULAR` (`GMM_BREAD`)
+- FEIV with `estimator="gmm"` (one-step GMM and the classical weight): when the overall Wald test fails because a combination of the slopes has a robust covariance of zero on observations with leverage 1, the error is now `UNIT_LEVERAGE_SLOPE_COVARIANCE` (with `n_affected` and `first_row`), as with `estimator="2sls"`, instead of `MATRIX_NEAR_SINGULAR`, which pointed at collinear regressors. With the robust and cluster weights two-step and iterated GMM can stop before the test, while estimating, and still report `MATRIX_NEAR_SINGULAR` (`GMM_WEIGHT` or `GMM_BREAD`)
 - FEIV with `estimator="gmm"`: when the overall Wald test of the slope coefficients cannot be computed (a numerically singular slope covariance), the error now has `stage="OVERALL_WALD_TEST"` and starts with "In the overall Wald test of the slope coefficients", as documented. It had `stage="OVERALL_F_TEST"` and the F test wording, although the GMM test is a chi-squared Wald test. The error `code` is unchanged.
 
 ### Performance

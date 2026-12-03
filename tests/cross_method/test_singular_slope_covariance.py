@@ -27,6 +27,7 @@ from econometricsmodels import (
     OLS,
     RE,
     WLS,
+    ComputationError,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -254,15 +255,19 @@ def test_fixed_effects_name_the_rows_of_the_short_entity(
         _fit_panel(model, cov_type, unit)
 
 
+@pytest.mark.parametrize("unit", UNITS)
 @pytest.mark.parametrize("weight", ["robust", "cluster"])
 def test_gmm_with_an_estimated_weight_stops_before_the_overall_test(
-    weight: str,
+    weight: str, unit: float
 ) -> None:
     """robust・cluster重み（既定はcluster）のFE-GMMは、1段階目の残差が0の行の方向で重みがほぼ特異に
-    なり、全体検定より前の点推定で止まる（行は名指ししない）。"""
-    with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR, matrix="GMM_BREAD"):
+    なり、全体検定より前の点推定で止まる（行は名指ししない）。その方向の分散は0か丸め誤差の大きさに
+    なるので、重み行列の分解（`GMM_WEIGHT`）と係数の分解（`GMM_BREAD`）のどちらで止まるかは丸めで変わる。
+    """
+    near_singular = ErrorCode.MATRIX_NEAR_SINGULAR
+    with pytest.raises(ComputationError) as info:
         FEIV(
-            _panel_data(1.0),
+            _panel_data(unit),
             y="y",
             x_exog=["x1", "x2"],
             x_endog=["endog"],
@@ -270,6 +275,8 @@ def test_gmm_with_an_estimated_weight_stops_before_the_overall_test(
             effects=["id"],
             options=FEIVOptions(estimator="gmm", gmm_weight_type=weight),
         ).fit()
+    assert info.value.code == near_singular
+    assert info.value.params["matrix"] in {"GMM_WEIGHT", "GMM_BREAD"}
 
 
 @pytest.mark.parametrize("unit", UNITS)

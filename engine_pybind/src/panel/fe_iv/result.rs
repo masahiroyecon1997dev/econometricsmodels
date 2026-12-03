@@ -77,10 +77,10 @@ impl crate::shared::pickle::PickleField for Vec<(String, FEResult)> {
 /// `r_squared_*` are computed from the structural residuals (`y - X b` with the actual endogenous
 /// regressors `X`) and can be negative. `overid_*` is the Sargan test (`estimator="2sls"`) or the
 /// Hansen J test (`estimator="gmm"`), computed from the within-transformed data (`None` when just
-/// identified). The Sargan test uses the error variance `e'e / (n - n_absorbed)`, where
-/// `n_absorbed` is the number of absorbed fixed-effect parameters. For the Hansen J test with the
+/// identified). The Sargan test uses the error variance `e'e / (n - n_abs)`, where
+/// `n_abs` is the number of absorbed fixed-effect parameters. For the Hansen J test with the
 /// classical or robust weight (and `gmm_type="one_step"`), the covariance of the moment
-/// conditions is multiplied by `n / (n - n_absorbed)`; the cluster weight is not adjusted. The
+/// conditions is multiplied by `n / (n - n_abs)`; the cluster weight is not adjusted. The
 /// cluster weight needs no adjustment when every column of `effects` is nested in the clusters
 /// (for example one-way effects clustered by the entity, or by a coarser column). With an effect
 /// that crosses the clusters, such as a time effect in a two-way model, that holds only
@@ -195,8 +195,8 @@ pub struct FEIVResult {
     pub r_squared_overall: f64,
     /// Weak-instrument partial F statistic of each endogenous variable, keyed by its name.
     /// Homoskedastic whatever `cov_type` is; its denominator degrees of freedom are
-    /// `n - l - n_absorbed`, where `l` is the number of exogenous variables plus instruments and
-    /// `n_absorbed` the number of absorbed fixed-effect parameters.
+    /// `n - l - n_abs`, where `l` is the number of exogenous variables plus instruments and
+    /// `n_abs` the number of absorbed fixed-effect parameters.
     #[pyo3(get)]
     pub weak_instrument_f_statistics: HashMap<String, f64>,
     /// Numerator degrees of freedom of the weak-instrument F statistics (the number of excluded
@@ -642,7 +642,7 @@ impl FEIVResult {
     /// robust weight for `"hc1"`, `"hc2"` and `"hc3"` (the small-sample corrections of those
     /// types do not apply to the weight), and the cluster weight grouped by `cluster` for
     /// `"cluster"`. `cov_type="dk"` has no weight matrix. For the classical and robust weights the
-    /// covariance of the moment conditions is multiplied by `n / (n - n_absorbed)` like the Hansen J
+    /// covariance of the moment conditions is multiplied by `n / (n - n_abs)` like the Hansen J
     /// test; the cluster weight is not adjusted. As for the Hansen J test, the cluster weight needs
     /// no adjustment when every column of `effects` is nested in the clusters, and with the robust
     /// weight on a short panel the statistic is not in general robust to heteroskedasticity.

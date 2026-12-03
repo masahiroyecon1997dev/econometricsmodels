@@ -276,8 +276,7 @@ verification page.
 <sup>2</sup> There is no Python Tobit implementation, so both references are
 R packages. They are different implementations (`survreg` and `maxLik`
 based), so the second one is a genuine cross-check, but there is no
-reference from outside R. Where no Python implementation exists, two
-different R packages are used.
+reference from outside R.
 
 <sup>3</sup> `fixest` does not provide HC2 and HC3 standard errors for
 instrumental variables, so a dummy-variable two-stage least squares written in

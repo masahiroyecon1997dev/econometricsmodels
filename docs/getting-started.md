@@ -104,7 +104,15 @@ print(logit_result.predict())  # fitted probabilities
 print(logit_result.marginal_effects())  # dy/dx with delta-method standard errors
 ```
 
-Methods with extra inputs add arguments: `IV` takes `x_exog`, `x_endog` and `instruments`, `WLS` takes `weight`, and the panel models `FE`, `FEIV` and `RE` take `effects`, a list of columns (the entity first, then the time period; `FE` and `FEIV` accept up to five, `RE` up to two); `FEIV` takes `x_exog`, `x_endog` and `instruments` as well. Columns that define the model are arguments; everything optional, including optional columns such as `cluster`, goes in the options object. [Arguments and options](guide/api-conventions.md) gives the rule and lists the arguments of every model.
+Methods with extra inputs add arguments:
+
+- `IV` takes `x_exog`, `x_endog` and `instruments` in place of `x`.
+- `WLS` takes `weight`.
+- The panel models `FE`, `FEIV` and `RE` take `effects`, a list of columns: the entity first, then the time period (`FE` and `FEIV` accept up to five, `RE` up to two). `FEIV` takes `x_exog`, `x_endog` and `instruments` as well.
+
+Columns that define the model are arguments; everything optional, including optional columns such as `cluster`, goes in the options object. [Arguments and options](guide/api-conventions.md) gives the rule and lists the arguments of every model.
+
+The default `cov_type` differs between methods (for example `"classical"` for OLS and `"cluster"` for the panel models). The *Options at a glance* table on each method's *Options and results* page gives it.
 
 ## Handling errors
 
@@ -137,10 +145,18 @@ for columns in (["x1", "x2"], ["x1", "x1_twice"]):
             print("Collinear columns:", e.params["columns"])
 ```
 
+The loop prints:
+
+```text
+COLUMN_NOT_FOUND {'column': 'x2', 'argument': 'x', 'data_argument': 'data'}
+Input error: Column 'x2' (given as x) does not exist in data. Check the spelling against data.columns.
+Collinear columns: ['x1', 'x1_twice']
+```
+
 Missing values are never dropped for you and collinear columns are never removed: see [Validation and errors](guide/validation.md#reading-an-error) for what an exception contains and why input is rejected rather than repaired, and [Error codes](guide/error-codes.md) for every `code`.
 
 ## Every method
 
-Each method has three pages: a short **usage** guide with examples, the **options and results** reference (what each option does and which fields a result has), and the **definitions** (the formulas, covariance types and test distributions). The [table of methods on the home page](index.md#supported-methods) says when to use each one and links to its pages.
+Every method has a usage guide, an options and results reference and a definitions page. The [table of methods on the home page](index.md#supported-methods) says when to use each one and links to its pages.
 
-The Guides cover [how arguments and options are named and placed](guide/api-conventions.md), the data the estimators accept ([Accepted data](guide/accepted-data.md)), validation and errors, how the test distributions compare with other packages, and how to [pickle and copy](guide/pickling.md) options and results. For categorical regressors, build the dummy columns explicitly; see [OLS: Categorical regressors](usage/ols.md#categorical-regressors-dummy-variables), which applies to every method.
+The Guides cover [how arguments and options are named and placed](guide/api-conventions.md), the data the estimators accept ([Accepted data](guide/accepted-data.md)), [validation and errors](guide/validation.md), [how the test distributions compare with other packages](guide/inference-conventions.md), and how to [pickle and copy](guide/pickling.md) options and results. For categorical regressors, build the dummy columns explicitly; see [OLS: Categorical regressors](usage/ols.md#categorical-regressors-dummy-variables), which applies to every method.

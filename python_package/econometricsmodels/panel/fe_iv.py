@@ -554,14 +554,14 @@ class FEIVResults:
 
         The Sargan statistic is always under the classical
         (homoskedastic) formula, with the error variance `e'e / (n -
-        n_absorbed)` (`n_absorbed` is the number of absorbed
+        n_abs)` (`n_abs` is the number of absorbed
         fixed-effect parameters), regardless of `cov_type`.
 
         The Hansen J statistic is computed at the estimate, with the
         covariance of the moment conditions of the weight actually used
         (`gmm_weight_type`; the classical one for
         `gmm_type="one_step"`). For the classical and robust weights that
-        covariance is multiplied by `n / (n - n_absorbed)` to account for
+        covariance is multiplied by `n / (n - n_abs)` to account for
         the absorbed fixed effects; the cluster weight is not adjusted.
         Prefer the cluster weight (the default) on a short panel, where
         the test with the robust weight is not in general robust to
@@ -851,7 +851,7 @@ class FEIVResults:
 
         As for the Hansen J statistic, the classical and robust weights
         are adjusted for the absorbed fixed effects (the covariance of the
-        moment conditions is multiplied by `n / (n - n_absorbed)`) and the
+        moment conditions is multiplied by `n / (n - n_abs)`) and the
         cluster weight is not. The cluster weight needs no adjustment when
         every column of `effects` is nested in the clusters. This holds
         only approximately when an effect crosses the clusters, and it

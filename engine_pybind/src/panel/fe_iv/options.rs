@@ -134,7 +134,7 @@ pub struct FEIVOptions {
     pub tol: f64,
 
     /// Maximum number of passes of the alternating projections (see `tol`), from 1 to
-    /// 10,000. Defaults to 10000. If the limit is reached, `ComputationError` is raised.
+    /// 10,000. Defaults to `10000`. If the limit is reached, `ComputationError` is raised.
     /// Not related to `gmm_max_iter`.
     #[pyo3(get)]
     pub max_iter: i64,

@@ -6,7 +6,9 @@ This page summarizes which reference distribution each method uses for its test 
 
 Notation: `n` is the number of observations, `k` the number of coefficients, `G` the number of clusters, `N` the number of entities (the groups of the first column of `effects`, the first entry of `n_groups`), and `t_periods` the number of distinct periods of the `dk_time` column (the periods of the Driscoll-Kraay kernel). `n_abs` is the number of absorbed fixed-effect parameters in FE and FEIV: `sum(n_groups) - (number of columns in effects - 1)`.
 
-| Method | Coefficient statistics (`test_stats`) | Overall test | t degrees of freedom: `"classical"` and `hc` (OLS, WLS, IV: also `"hac"`) | with `"cluster"` | with `"dk"` |
+In the last three columns, "none" means that the normal distribution is used, so there are no degrees of freedom, and "not available" means that the method does not accept that `cov_type`.
+
+| Method | Coefficient statistics (`test_stats`) | Overall test | t degrees of freedom with `"classical"` or an HC type (OLS, WLS, IV: also `"hac"`) | with `"cluster"` | with `"dk"` |
 |---|---|---|---|---|---|
 | OLS, WLS | t | F (`f_statistic`) | `n - k` | `G - 1` | not available |
 | FE | t | F (`f_statistic`) | `df_resid` | `G - 1` | `t_periods - 1` |
@@ -19,9 +21,9 @@ Notation: `n` is the number of observations, `k` the number of coefficients, `G`
 | Tobit | normal | Wald chi-squared (`wald_dist="chi2"`, `wald_df`) | none | none | not available |
 | OrderedLogit, OrderedProbit | normal (coefficients and cutpoints) | likelihood-ratio chi-squared (`lr_statistic`, `lr_df`) | none | none | not available |
 
-- `df_resid` is `n - k - (sum of n_groups) + (number of columns in effects - 1)` in FE (`n - N - k` for one-way effects), `n - k - n_abs` in FEIV, and `n - k` in RE, where `k` counts all coefficients including the constant (see [Definitions: RE](../methods/re.md#degrees-of-freedom)).
+- `df_resid` is `n - k` in IV, `n - k - (sum of n_groups) + (number of columns in effects - 1)` in FE (`n - N - k` for one-way effects), `n - k - n_abs` in FEIV, and `n - k` in RE, where `k` counts all coefficients including the constant (see [Definitions: RE](../methods/re.md#degrees-of-freedom)).
 - The F statistic of FE, RE and FEIV follows `cov_type`, so its denominator degrees of freedom (`f_df_denom`, in FEIV `wald_df_denom`) equal those of the t tests.
-- In OrderedLogit and OrderedProbit, `lr_df` is the number of coefficients, because the cutpoints are in both models.
+- In OrderedLogit and OrderedProbit, `lr_df` is the number of slope coefficients: the cutpoints are in both the fitted model and the null model of the likelihood-ratio test.
 
 - Every results object reports the distribution actually used in `stat_dist` (`"t"` or `"normal"`) and the t degrees of freedom in `stat_df` (`None` for the normal distribution). `stat_df` is the value used for the p-values and confidence intervals, so it can differ from `df_resid` (for example with `cov_type="cluster"` in OLS, WLS, FE, FEIV, RE and 2SLS, or `cov_type="dk"` in FE, FEIV and RE). FEIV with `estimator="gmm"` uses the normal distribution, so `stat_df` is `None`.
 - The degrees of freedom of every test statistic are exposed so you can recompute a p-value yourself: `f_df_num` / `f_df_denom` (OLS, WLS, FE, RE), `wald_df_num` / `wald_df_denom` (IV, FEIV), `wu_hausman_df_num` / `wu_hausman_df_denom`, `weak_instrument_f_df_num` / `weak_instrument_f_df_denom`, `overid_df` (IV, FEIV), `lr_df` (Logit, Probit, OrderedLogit, OrderedProbit), `wald_df` (Tobit), `hausman_df` (RE). A degrees-of-freedom field is `None` when its statistic is not available. The overall F statistic (`f_statistic`, `f_p_value`) is also `None` when it is not defined, for example for a first-stage regression with `cov_type="cluster"` and no more clusters than slope coefficients (see [Weak instruments](#weak-instruments)).
@@ -32,7 +34,7 @@ Notation: `n` is the number of observations, `k` the number of coefficients, `G`
 
 ### Why the choice differs between methods
 
-- **t / F (OLS, WLS, FE, FEIV, RE, 2SLS).** Under the classical assumptions the standardized coefficient follows a t distribution exactly in finite samples. The same t distribution is used for every `cov_type` (classical, HC0–HC3, cluster, HAC) so that switching the standard error type does not silently change the reference distribution.
+- **t / F (OLS, WLS, FE, FEIV, RE, 2SLS).** With normal, homoskedastic and uncorrelated errors, the standardized coefficient of OLS, WLS (with correct weights) and FE follows a t distribution exactly in finite samples; for 2SLS, FEIV and RE the t distribution is a finite-sample convention. The same t distribution is used for every `cov_type` (classical, HC0–HC3, cluster, HAC) so that switching the standard error type does not silently change the reference distribution.
 - **Normal / chi-squared (GMM, Logit, Probit, Tobit, OrderedLogit, OrderedProbit).** The theory behind GMM and maximum likelihood is purely asymptotic. There is no finite-sample degrees-of-freedom argument, so a t distribution would claim a justification that does not exist.
 
 ## Differences from other packages
@@ -48,7 +50,7 @@ The defaults below were checked against the package versions listed under [Verif
 | `lm` + `sandwich::NeweyWest` | t, `n - k` | the standard errors agree only with `prewhite = FALSE` and `adjust = FALSE`. For `NeweyWest()`, change `prewhite` (its default is `TRUE`) and keep `adjust` (its default is already `FALSE`). `adjust = TRUE`, which is the default of `kernHAC()` and `vcovHAC()`, multiplies the covariance by `n/(n-k)` (standard errors by `sqrt(n/(n-k))`; 0.4% for n = 500, k = 4, 4% for n = 40, k = 3), which OLS, WLS and IV (HAC) here, statsmodels and linearmodels do not apply. For the 2SLS Wu-Hausman test the factor is `n/(n-k_aug)`, with one more regressor per endogenous variable |
 | `glm(family = binomial)` (logit / probit) | z | same as Logit / Probit |
 | `glm(family = gaussian)` | t | not applicable (use OLS) |
-| `fixest::feols` | t, `n - k`; with `cluster`, t with `G - 1` | OLS matches; for the differences in FE and FEIV see [Differences from `fixest::feols`](#differences-from-fixestfeols) |
+| `fixest::feols` | t, `n - k`; with `cluster`, t with `G - 1` | OLS matches; for FE and FEIV see [`fixest::feols`: FE and FEIV](#fixestfeols-fe-and-feiv) |
 | `fixest::feglm` | z | same as Logit / Probit |
 | `plm` (`within`) | t, `df.residual` (`n - N - k`) | same as FE for `classical` and `hc1`-`hc3`; with `cov_type="cluster"` or `"dk"` this package uses `G - 1` or `t_periods - 1` degrees of freedom |
 | `plm` (`random`) | z (normal) | RE uses t, so p-values and confidence intervals differ; RE's `cov_type="cluster"` small-sample correction matches `plm::vcovHC(type="sss")` (Stata/R-style `G/(G-1)·(n-1)/(n-K)`) |
@@ -56,11 +58,12 @@ The defaults below were checked against the package versions listed under [Verif
 | `AER::tobit` | z | same as Tobit |
 | `MASS::polr` | `summary()` reports a `t value` column without p-values | with `method = "logistic"` or `method = "probit"`, the statistic is the same ratio as the z statistic of OrderedLogit or OrderedProbit, which take their p-values from the normal distribution |
 
-#### Differences from `fixest::feols`
+#### `fixest::feols`: FE and FEIV
 
-- **FE.** The small-sample corrections of `cov_type="cluster"` and `"dk"` and their degrees of freedom (`G - 1` and `t_periods - 1`) are aligned with the `ssc()` defaults of `fixest` (the default `K.fixef="nonnested"`, which the `fixest` documentation says equals `"full"` when the standard errors are not clustered).
-- **Driscoll-Kraay at the largest bandwidth.** With `dk_bandwidth = t_periods - 1`, `vcov = DK(lag = t_periods - 1)` gave standard errors equal to the computation with the weights of bandwidth `t_periods - 1` but without the last lag, so they differ from this package, which includes the last lag of the standard Bartlett kernel; smaller bandwidths agree. The `fixest` documentation does not state the maximum lag, so the cause was not determined.
-- **Three or more effects.** When the cluster column is itself one of the effects, `fixest` 0.14.2 does not check whether the other effects are nested in the cluster and can count a larger `K` ([Definitions: FE](../methods/fe.md#cluster-robust-small-sample-factor)).
+The small-sample corrections of FE for `cov_type="cluster"` and `"dk"` and their degrees of freedom (`G - 1` and `t_periods - 1`) are aligned with the `ssc()` defaults of `fixest` (the default `K.fixef="nonnested"`, which the `fixest` documentation says equals `"full"` when the standard errors are not clustered). The differences are:
+
+- **FE: Driscoll-Kraay at the largest bandwidth.** With `dk_bandwidth = t_periods - 1`, `vcov = DK(lag = t_periods - 1)` gave standard errors equal to the computation with the weights of bandwidth `t_periods - 1` but without the last lag, so they differ from this package, which includes the last lag of the standard Bartlett kernel; smaller bandwidths agree. The `fixest` documentation does not state the maximum lag, so the cause was not determined.
+- **FE: three or more effects.** When the cluster column is itself one of the effects, `fixest` 0.14.2 does not check whether the other effects are nested in the cluster and can count a larger `K` ([Definitions: FE](../methods/fe.md#cluster-robust-small-sample-factor)).
 - **FEIV.** The Sargan statistic and `r_squared_within` differ from `fitstat(model, "sargan")` and `"wr2"`: see [Verification details: FEIV](verification-details.md#feiv).
 
 ### statsmodels
@@ -86,9 +89,11 @@ Which statistic to use:
 | Homoskedastic | `weak_instrument_f_statistics` (computed by `fit()`), or `cragg_donald()` for critical values | `cragg_donald()`, with critical values |
 | Heteroskedastic, clustered or autocorrelated | `effective_f()`, with critical values | `kleibergen_paap()`, without critical values |
 
+`effective_f()` and `kleibergen_paap()` follow the `cov_type` of the fit (not `gmm_weight_type`), so fit with a `cov_type` that matches the errors: with `cov_type="classical"`, the default of `IV`, they assume homoskedasticity. The Stock-Yogo critical values of `cragg_donald()` are tabulated for at most three endogenous variables and are `None` outside the tables.
+
 `weak_instrument_f_statistics` returns, for each endogenous variable, the raw partial F statistic of the excluded instruments in the first stage. It always assumes homoskedasticity and does not depend on `cov_type`.
 
-Because it is the classical (homoskedastic) statistic, it is not cluster-robust evidence of relevance: with `cov_type="cluster"` and few clusters it can look strong while the cluster-robust first stage is imprecise. Having many clusters does not change this: the statistic ignores the clustering altogether. For statistics that follow the clustering, see `kleibergen_paap()` and `effective_f()` below.
+Because it is the classical (homoskedastic) statistic, it is not cluster-robust evidence of relevance: with `cov_type="cluster"` and few clusters it can look strong while the cluster-robust first stage is imprecise. Having many clusters does not change this: the statistic ignores the clustering altogether. For statistics that follow the clustering, use `kleibergen_paap()` or `effective_f()` (see the table above).
 
 In FEIV the statistic is computed from the within-transformed data, and the absorbed fixed-effect parameters are subtracted from its denominator degrees of freedom (`n - l - n_abs`, where `l` is the number of exogenous variables plus excluded instruments). The same count applies to `cragg_donald()`, whose Stock-Yogo critical values are applied as tabulated (they are asymptotic results for independent, homoskedastic errors, and this package has not checked them against simulations with fixed effects). For `kleibergen_paap()` and `effective_f()` the count depends on `cov_type`; see [Definitions: FEIV](../methods/fe_iv.md#degrees-of-freedom-of-the-diagnostics).
 
@@ -111,13 +116,13 @@ If you need an overidentification test that is robust to heteroskedasticity or c
 
 `wu_hausman_statistic` and `wu_hausman_p_value` (IV and FEIV, with both estimators) are the regression-based test described in [Definitions: IV](../methods/iv.md#endogeneity-wu_hausman_statistic) (for FEIV, as a fixed-effects regression: [Definitions: FEIV](../methods/fe_iv.md#endogeneity-wu_hausman_statistic)). Unlike the weak-instrument statistic, it follows the `cov_type` passed to `fit()`; the F test has `wu_hausman_df_num` and `wu_hausman_df_denom` degrees of freedom. The reference distribution is F with `estimator="gmm"` too, although the coefficients of a GMM fit use z and chi-squared tests.
 
-Because it is a least-squares auxiliary regression, for the same data and `cov_type` it takes the same value with `estimator="2sls"` and `estimator="gmm"`, and it does not use the GMM weight. [`c_stat()`](#exogeneity-and-instrument-validity-c-statistic) is the alternative, based on Hansen J statistics.
+Because the test is based on a least-squares auxiliary regression, for the same data and `cov_type` it takes the same value with `estimator="2sls"` and `estimator="gmm"`, and it does not use the GMM weight. [`c_stat()`](#exogeneity-and-instrument-validity-c-statistic) is the alternative, based on Hansen J statistics.
 
 ## Exogeneity and instrument validity (C statistic)
 
-`c_stat(variables=..., instruments=...)` is a post-estimation method, not computed by `fit()`, and works for IV and FEIV (both estimators). It tests the null that the named endogenous variables are exogenous and the named excluded instruments are valid, as the difference of two Hansen J statistics (chi-squared; `df` is the number of tested variables plus tested instruments). The remaining instruments are taken as valid. Use it, rather than the regression-based Wu-Hausman test, for a test built on Hansen J statistics, to test a subset of the instruments (which the overall Sargan or Hansen J statistic cannot do), or for a heteroskedasticity- or cluster-robust version of the exogeneity test.
+`c_stat(variables=..., instruments=...)` is a post-estimation method, not computed by `fit()`, and works for IV and FEIV (both estimators). It tests the null that the named endogenous variables are exogenous and the named excluded instruments are valid, as the difference of two Hansen J statistics (chi-squared; `df` is the number of tested variables plus tested instruments). The remaining instruments are taken as valid. Use it for an exogeneity test built on Hansen J statistics (unlike the regression-based Wu-Hausman test, which also follows `cov_type`), or to test a subset of the instruments, which the overall Sargan or Hansen J statistic cannot do.
 
-The covariance of the moment conditions (the weight) comes from `gmm_weight_type` or from `cov_type`, depending on the estimator and `gmm_type`. The rules, including the rescaling for the absorbed effects in FEIV, are in [Definitions: IV](../methods/iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat) and [Definitions: FEIV](../methods/fe_iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat).
+The covariance of the moment conditions (the weight) comes from `gmm_weight_type` or from `cov_type`, depending on the estimator and `gmm_type`. In FEIV, one-step GMM always uses the classical one, and `c_stat()` is not available for 2SLS with `cov_type="dk"`. The rules, including the rescaling for the absorbed effects in FEIV, are in [Definitions: IV](../methods/iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat) and [Definitions: FEIV](../methods/fe_iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat).
 
 ## Other diagnostics
 

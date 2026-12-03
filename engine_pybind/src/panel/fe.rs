@@ -135,7 +135,7 @@ pub struct FEOptions {
     pub tol: f64,
 
     /// Maximum number of passes of the alternating projections (see `tol`), from 1 to
-    /// 10,000. Defaults to 10000. A panel whose groups are only thinly connected needs
+    /// 10,000. Defaults to `10000`. A panel whose groups are only thinly connected needs
     /// many passes; if the limit is reached, `ComputationError` is
     /// raised.
     #[pyo3(get)]

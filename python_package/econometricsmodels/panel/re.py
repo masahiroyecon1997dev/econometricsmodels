@@ -365,8 +365,8 @@ class REResults:
           effects) regression with the same effects as the model (entity
           for one-way, entity and time for two-way). Its degrees of
           freedom do not count the regressors without within variation
-          (time-invariant ones), as in `plm`; `linearmodels` counts them
-          and so differs.
+          (time-invariant ones), as in `plm` and in `linearmodels`'
+          `RandomEffects`.
         - Wallace-Hussain and Amemiya, balanced panel: the within sum of
           squares of the first-stage residuals divided by `n - N`
           (`n - N - T + 1` for two-way effects); the number of
@@ -510,7 +510,8 @@ class REResults:
 
     @property
     def r_squared_within(self) -> float:
-        """Within R²: the R² of the within-transformed data. Every
+        """Within R²: the R² that the RE coefficients give on the
+        within-transformed data. Every
         variable is demeaned by entity, and for two-way effects by
         entity and time, in full: the partial weights θ of the RE
         estimator are not used. Only the coefficients of regressors that still vary after

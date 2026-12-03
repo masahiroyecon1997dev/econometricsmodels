@@ -96,7 +96,7 @@ The test follows `cov_type` (with the default `"cluster"` it is the cluster-robu
 
 ## Fixed or random effects?
 
-Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data. If a regressor is endogenous, use [FEIV](fe_iv.md), a fixed effects estimator with instruments; there is no random effects counterpart.
+Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data. If a regressor is correlated with the error itself, use [FEIV](fe_iv.md), a fixed effects estimator with instruments; this package has no random effects instrumental-variable estimator.
 
 ## Covariance matrix of the coefficients
 

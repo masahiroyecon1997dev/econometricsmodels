@@ -66,10 +66,7 @@ print(result.std_errors)
 print(result.n_groups)  # {"firm": 8}
 ```
 
-There is no intercept, since the fixed effects absorb it. The standard errors and the available results also differ from `IV`:
-
-- **Standard errors.** `FEIVOptions.cov_type` defaults to `"cluster"` on the first column of `effects`, which is the usual choice when each entity is observed over several periods. Use `"dk"` for dependence across entities in the same period. The choices are explained in [FE: choosing the type of standard error](fe.md#choosing-the-type-of-standard-error); `"hc0"` and `"hac"` are not available.
-- **Results.** Like `FE`, `FEIV` has no `predict()`, `augment()` or `summary()`.
+There is no intercept, since the fixed effects absorb it. The standard errors differ from `IV`: `FEIVOptions.cov_type` defaults to `"cluster"` on the first column of `effects`, which is the usual choice when each entity is observed over several periods. Use `"dk"` for dependence across entities in the same period. The choices are explained in [FE: choosing the type of standard error](fe.md#choosing-the-type-of-standard-error); `"hc0"` and `"hac"` are not available. Like `IV` and `FE`, `FEIV` has no `predict()`, `augment()` or `summary()`.
 
 [GMM](#gmm-estimator) is chosen with `estimator="gmm"`. See [Options and results](../api/fe_iv.md) for the full list of options.
 
@@ -193,7 +190,7 @@ The covariance of the moment conditions in J is the one of the weight used for t
 
 ### What differs between the estimators
 
-Every field and method is available with both estimators. [Options and results: what each estimator provides](../api/fe_iv.md#what-each-estimator-provides) lists what differs between them.
+Every field and method is available with both estimators. They differ in the test distributions, the overidentification test and the weight of `c_stat()`; [Options and results: what each estimator provides](../api/fe_iv.md#what-each-estimator-provides) lists the details.
 
 ## Exogeneity and instrument validity, post-estimation
 
@@ -218,7 +215,7 @@ A small p-value rejects the null that the tested moment conditions are valid: fo
 
 **Short panels.** As with the Hansen J test, the statistic with the robust weight is not in general robust to heteroskedasticity on a short panel. The default cluster weight does not have this problem when every column of `effects` is nested in the clusters; with other clusters the same caveats as for Hansen J apply (see [Definitions: FEIV](../methods/fe_iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat)).
 
-**Number of clusters.** With the cluster weight the statistic needs at least as many clusters as the columns of the full instrument set (the exogenous regressors, the tested endogenous variables and all excluded instruments). `fit()` checks the clusters needed for the weight of the fit, and a shortfall raises a `ValidationError`. `c_stat()` can detect this only while computing, and raises a `ComputationError`.
+**Number of clusters.** With the cluster weight the statistic needs at least as many clusters as the columns of the full instrument set (the exogenous regressors, the tested endogenous variables and all excluded instruments). With `estimator="gmm"`, `fit()` checks the clusters needed for the weight of the fit, and a shortfall raises a `ValidationError`. `c_stat()` can detect this only while computing, and raises a `ComputationError`.
 
 ## Covariance matrix of the coefficients
 

@@ -103,7 +103,7 @@ With three or more effects:
 - Any combination of the columns may appear in more than one row (for example several plants of the same industry in a firm and year), and the panel need not be complete. The effects are removed by alternating projections, and the result is the same as including a dummy variable for every group of every column.
 - `n_groups` and `fixed_effects()` have one entry per column, in the order of `effects`.
 - The other arguments and options work as with fewer columns: `cov_type` defaults to `"cluster"` on the first column, and every `cov_type` is available.
-- The first two columns keep their roles (the entity and the time period). The later columns can be given in any order; only the order of the keys of `fixed_effects()` follows it. The coefficients never depend on the order of the columns.
+- The first two columns keep their roles (the entity and the time period). The later columns can be given in any order; this changes only the order of the keys of `n_groups` and `fixed_effects()`. The coefficients never depend on the order of the columns.
 
 The effects of the different columns are not separately identified, only their sum for a row is. `fixed_effects()` therefore fixes a reference: the first column absorbs the overall level, and in each of the other columns one reference group is set to 0 (the first period in time order for the second column, the first label in sorted order for the others). If the groups of a column lie inside the groups of another (every firm in a single industry, say), the two sets of effects cannot be separated and only their sum is meaningful.
 
@@ -147,7 +147,7 @@ The other types are described in [OLS: choosing the type of standard error](ols.
 
 Use FE when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, which is the usual concern in observational data: it estimates the effect of changes within an entity and discards differences between entities. [RE](re.md) is more efficient when the effects are uncorrelated with the regressors, and it can estimate the effect of a regressor that does not change over time, which FE cannot. The Hausman test that `RE` computes compares the two: see [RE: reading the Hausman test](re.md#reading-the-hausman-test).
 
-Neither deals with a regressor that is correlated with the error \(\varepsilon\) itself. For such an endogenous regressor use [FEIV](fe_iv.md) (2SLS or GMM), which adds excluded instruments to the FE model.
+Neither deals with a regressor that is correlated with the error term itself. For such an endogenous regressor use [FEIV](fe_iv.md) (2SLS or GMM), which adds excluded instruments to the FE model.
 
 ## Covariance matrix of the coefficients
 

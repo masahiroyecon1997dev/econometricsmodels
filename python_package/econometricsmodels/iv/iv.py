@@ -166,8 +166,9 @@ class IVResults:
       `wald_dist`, `wald_df_num`, `wald_df_denom`.
     - Weak instruments: `weak_instrument_f_statistics`,
       `weak_instrument_f_df_num`, `weak_instrument_f_df_denom`.
-    - Overidentification (Sargan, or Hansen J that follows `cov_type`
-      for 2SLS): `overid_statistic`, `overid_p_value`, `overid_df`.
+    - Overidentification (for 2SLS the Sargan statistic or a Hansen J
+      statistic that follows `cov_type`, for GMM the Hansen J
+      statistic): `overid_statistic`, `overid_p_value`, `overid_df`.
     - Endogeneity (Wu-Hausman, both estimators): `wu_hausman_statistic`,
       `wu_hausman_p_value`, `wu_hausman_df_num`, `wu_hausman_df_denom`.
     - Fit: `r_squared`, `adj_r_squared`.
@@ -440,7 +441,7 @@ class IVResults:
         or leverage correction, as with `gmm_weight_type="robust"`.
         With `estimator="gmm"` it is the Hansen J statistic of the fit.
 
-        `None` when just-identified (`len(instruments) ==
+        `None` when just identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). It is also `None` for
         2SLS when the weight matrix of the covariance is singular
         (the fit still succeeds). That always happens with

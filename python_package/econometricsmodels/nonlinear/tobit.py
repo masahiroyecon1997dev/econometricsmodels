@@ -445,7 +445,7 @@ class TobitResults:
         The formula differs per `target`. The constant term (intercept)
         and `"sigma"` are excluded from the output.
         `confidence_level` is an argument of its own: it need not equal the
-        one passed to `fit()`.
+        `confidence_level` of the options used to fit the model.
 
         Args:
             at: The representative point at which to evaluate the

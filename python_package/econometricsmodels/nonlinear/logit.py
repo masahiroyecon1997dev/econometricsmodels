@@ -241,7 +241,9 @@ class LogitResults:
     @property
     def lr_df(self) -> int | None:
         """Degrees of freedom of the chi-squared likelihood-ratio test
-        (`lr_statistic`). `None` when there are no slope coefficients."""
+        (`lr_statistic`): `k - 1`, where `k` is the number of
+        coefficients. `None` when that is 0 (a model with only an
+        intercept, or without one and with a single regressor)."""
         return self._raw.lr_df
 
     @property
@@ -402,7 +404,7 @@ class LogitResults:
 
         The constant term (intercept) is excluded from the output.
         `confidence_level` is an argument of its own: it need not equal the
-        one passed to `fit()`.
+        `confidence_level` of the options used to fit the model.
 
         Args:
             at: The representative point at which to evaluate the

@@ -4,7 +4,7 @@
 
 `WLS` is [OLS](ols.md) with an added `weight` argument (the column name of the weight column; see [Why `WLS` has `weight`](../guide/api-conventions.md#why-wls-has-weight)). Every weight must be finite and strictly positive; a zero, negative, missing, NaN or infinite weight raises a `ValidationError`.
 
-The weights are **analytic weights**: they say how precise each observation is, with the variance of its error proportional to `1 / weight`. A typical case is data in which each row is the mean of a different number of individuals, and the weight is that number. Weights need not be normalized. Frequency weights (a row that stands for that many identical observations) and survey (sampling) weights are not supported; passing them as `weight` does not give their standard errors.
+The weights are **analytic weights**: they say how precise each observation is, with the variance of its error proportional to `1 / weight`. A typical case is data in which each row is the mean of a different number of individuals, and the weight is that number. Weights need not be normalized. Frequency weights (a row that stands for that many identical observations) and survey (sampling) weights are not supported: `weight` is always treated as an analytic weight, so the default classical standard errors are not valid for them, and no survey design (strata, sampling stages, finite population correction) is taken into account.
 
 ```python
 import polars as pl
@@ -24,7 +24,7 @@ print(result.params)
 print(result.std_errors)
 ```
 
-Estimation options are set with `WLSOptions`: `cov_type`, `include_intercept`, `confidence_level`, `cluster`, `hac_lags` and `hac_time`. See [Options and results](../api/wls.md) for the `weight` argument and [Definitions: WLS](../methods/wls.md) for how the weights enter the estimates and fit statistics. `r_squared`, `log_likelihood`, `aic` and `bic` are computed on the weighted regression, so they are not directly comparable with those of an unweighted fit.
+Estimation options are set with `WLSOptions`: `cov_type`, `include_intercept`, `confidence_level`, `cluster`, `hac_lags` and `hac_time`. See [Options and results](../api/wls.md) for every option and result field and [Definitions: WLS](../methods/wls.md) for how the weights enter the estimates and fit statistics. `r_squared` is computed from weighted sums of squares, so it is not directly comparable with the `r_squared` of an unweighted fit. `log_likelihood`, `aic` and `bic` are those of `y` itself under error variances proportional to `1 / weight` (the log-likelihood includes the term for the weights).
 
 ## Standard errors
 

@@ -40,8 +40,8 @@ The `TypeError` raised for a value of the wrong type is described in [Argument t
 | [`OrderedProbit`](../usage/ordered_probit.md) | `y`, `x` | `cluster` |
 | [`IV`](../usage/iv.md) | `y`, `x_exog`, `x_endog`, `instruments` | `cluster`, `hac_time` |
 | [`FE`](../usage/fe.md) | `y`, `x`, `effects` | `cluster`, `dk_time` |
-| [`FEIV`](../usage/fe_iv.md) | `y`, `x_exog`, `x_endog`, `instruments`, `effects` | `cluster`, `dk_time` |
 | [`RE`](../usage/re.md) | `y`, `x`, `effects` | `cluster`, `dk_time` |
+| [`FEIV`](../usage/fe_iv.md) | `y`, `x_exog`, `x_endog`, `instruments`, `effects` | `cluster`, `dk_time` |
 
 `effects` in `FE`, `FEIV` and `RE` is always a list, even for one-way effects (`effects=["id"]`, not `effects="id"`); see [Why `FE`, `FEIV` and `RE` have `effects`](#why-fe-feiv-and-re-have-effects).
 

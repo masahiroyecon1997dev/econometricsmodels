@@ -92,14 +92,16 @@ pub struct ProbitOptions {
     pub max_iter: i64,
 
     /// Convergence tolerance on the norm of the gradient of the log-likelihood.
-    /// The solver works on standardized columns, and the gradient is the one with
-    /// respect to their coefficients (see "Solvers and convergence" on the
-    /// definitions page).
+    /// The gradient is taken in the solver's internal, rescaled parameterization,
+    /// not with respect to the reported coefficients (see "Solvers and
+    /// convergence" in the definitions of Logit, OrderedLogit or OrderedProbit).
     ///
     /// What the threshold applies to depends on `solver`:
     ///
     /// - `"newton"`: the total gradient norm must fall below `tol` (default
-    ///   `1e-6`).
+    ///   `1e-6`). It also reports convergence when the gradient has stopped
+    ///   decreasing at floating-point precision and its norm is below
+    ///   `1e4 * tol`.
     /// - `"bfgs"` and `"lbfgs"`: the total gradient norm divided by the number of
     ///   observations must fall below `tol` (default `1e-8`), matching how
     ///   statsmodels/scipy normalize convergence checks by `nobs`.
@@ -114,8 +116,9 @@ pub struct ProbitOptions {
     /// gradient norm is below 100 times the threshold above. This window widens
     /// if you loosen `tol`.
     ///
-    /// Their estimate therefore falls short of the exact maximum by roughly the
-    /// Newton step at the stopping point. In the verification scenarios the
+    /// Because `"bfgs"` and `"lbfgs"` stop at a convergence criterion, their
+    /// estimate falls short of the exact maximum by roughly the Newton step at
+    /// the stopping point. In the verification scenarios the
     /// coefficients and standard errors differ from those of `solver="newton"`
     /// by about `2e-7` in relative terms (about `2e-6` near separation). A
     /// smaller `tol` often brings them closer, but a run also stops when the

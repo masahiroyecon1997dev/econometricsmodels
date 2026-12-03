@@ -59,7 +59,7 @@ As in [FE](fe.md#test-distributions-and-confidence-intervals): the t distributio
 
 ## Diagnostics
 
-All the diagnostics use the within-transformed variables and count the absorbed fixed-effect parameters in their degrees of freedom. The statistics follow the definitions of [IV](iv.md#diagnostics), with the changes below.
+All the diagnostics use the within-transformed variables and count the absorbed fixed-effect parameters in their degrees of freedom. The statistics follow the definitions of the [IV diagnostics](iv.md#diagnostics) and [post-estimation diagnostics](iv.md#post-estimation-diagnostics), with the changes below.
 
 ### Degrees of freedom of the diagnostics
 
@@ -145,7 +145,7 @@ The point estimate does not use a first-stage regression (the first stage is run
 | `"robust"` | \(\sum_{it} \hat\varepsilon_{it}^2 \tilde w_{it}\tilde w_{it}'\) |
 | `"cluster"` (default) | \(\sum_g \big(\sum_{(i,t)\in g}\tilde w_{it}\hat\varepsilon_{it}\big)\big(\sum_{(i,t)\in g}\tilde w_{it}\hat\varepsilon_{it}\big)'\), over the \(G\) groups of `cluster` (by default the first column of `effects`) |
 
-There is no `"hac"` weight. The weight type only affects the point estimate; the reported standard errors follow `cov_type`, which is chosen independently. `gmm_type="one_step"` does not use a weight type. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to the \(S\) of the point estimate.
+There is no `"hac"` weight. The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type`, but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to the \(S\) of the point estimate.
 
 The within transformation makes the errors of an entity sum to zero over its periods, so the transformed errors are negatively correlated over time and more so the shorter the panel. The `"robust"` weight, which treats them as uncorrelated, is therefore a poor estimate of the covariance of the moments when the number of periods is small, and `"cluster"` (the default) does not rely on that assumption.
 

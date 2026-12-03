@@ -568,7 +568,7 @@ class FEIVResults:
         heteroskedasticity. See Definitions: FEIV for when the cluster
         weight needs no adjustment.
 
-        `None` when just-identified (`len(instruments) ==
+        `None` when just identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). This is the only case in
         which it is `None`: the weight matrix of the Sargan statistic does
         not depend on `cov_type`, so there is no singular-weight case, and

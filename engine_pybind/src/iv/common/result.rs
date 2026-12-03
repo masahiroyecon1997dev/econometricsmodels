@@ -160,7 +160,7 @@ pub struct IVResult {
     /// the Sargan statistic with `"classical"`, otherwise the Hansen J statistic with the
     /// weight matrix of the covariance (`"hc0"` to `"hc3"` give the same value: the weight
     /// is the plain robust one, without small-sample or leverage corrections). For
-    /// `estimator="gmm"` it is the Hansen J statistic. `None` when just-identified
+    /// `estimator="gmm"` it is the Hansen J statistic. `None` when just identified
     /// (`len(instruments) == len(x_endog)`, degrees of freedom 0), and for 2SLS when the
     /// weight matrix of the covariance is singular (the fit still succeeds): always with
     /// `cov_type="cluster"` and fewer clusters than the exogenous regressors (including the

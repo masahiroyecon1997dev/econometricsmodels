@@ -125,7 +125,7 @@ A pickle contains everything the result needs. For the results whose methods rea
 | `FEResults`, `REResults` | no (the pickles hold the estimates and the residuals) | |
 | The results of `IVResults.first_stage()` | no | |
 
-Keeping the data is what lets a restored result call these methods; a result without it raises `AUGMENT_REQUIRES_NEW_DATA` in `augment()` and `TRAINING_DATA_NOT_RETAINED` in the diagnostic tests (see [Validation and errors](validation.md) and [Error codes](error-codes.md)).
+Keeping the data is what lets a restored result call these methods. An `OLSResults` returned by `IVResults.first_stage()` has no data, so it raises `AUGMENT_REQUIRES_NEW_DATA` in `augment()` without `new_data` and `TRAINING_DATA_NOT_RETAINED` in the diagnostic tests (see [Validation and errors](validation.md) and [Error codes](error-codes.md)).
 
 The consequence is size: **for the results that keep the data, a pickle is at least as large as the DataFrame you fitted on.** For a DataFrame of three float columns with 100,000 rows (about 2.4 MB), the pickle of a `LogitResults` is about 2.4 MB (the DataFrame plus the coefficients), and that of an `OLSResults` about 4.0 MB, because it also holds the residuals and fitted values (two values per row). Logit, Probit, Tobit, OrderedLogit and OrderedProbit do not store their design matrix: it is rebuilt from the DataFrame when the pickle is restored, with the same column extraction as `fit()`, so restoring costs about as much as reading the columns again. The pickles of `FEResults` and `REResults` are usually smaller than the DataFrame, because they hold no copy of it. The time to pickle grows in proportion to the size.
 

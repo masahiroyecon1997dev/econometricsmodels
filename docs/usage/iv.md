@@ -31,7 +31,7 @@ print(result.std_errors)  # {"const": ..., "endog1": ...}
 print(result.r_squared)
 ```
 
-`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, or `"iterated"`) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not used by `"one_step"`). The standard errors follow `cov_type`, not `gmm_weight_type`. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()` or `augment()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors.
+`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, or `"iterated"`) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type`; the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()` or `augment()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors.
 
 ## 2SLS and GMM
 
@@ -120,7 +120,7 @@ Which statistic to use:
 
 | Errors | One endogenous variable | Several endogenous variables |
 |---|---|---|
-| Homoskedastic | `cragg_donald()` (equal to the partial F in `weak_instrument_f_statistics`), with critical values | `cragg_donald()`, with critical values |
+| Homoskedastic | `cragg_donald()` (equal to the partial F in `weak_instrument_f_statistics`), with critical values | `cragg_donald()`, with critical values (tabulated for up to three endogenous variables) |
 | Heteroskedastic, clustered or autocorrelated | `effective_f()`, with critical values | `kleibergen_paap()`, without critical values |
 
 - `cragg_donald()` is the joint statistic for all endogenous variables and comes with Stock-Yogo critical values. It assumes homoskedastic errors and ignores `cov_type`.

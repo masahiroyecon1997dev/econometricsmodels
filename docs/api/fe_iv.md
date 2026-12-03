@@ -52,7 +52,7 @@ Every field and method is available with both estimators; there is no result tha
 | `c_stat()` weight | follows `cov_type` (`"dk"` raises a `ValidationError`) | follows `gmm_weight_type` (classical for `gmm_type="one_step"`) |
 | `stat_dist`, `wald_dist` | `"t"`, `"f"` | `"normal"`, `"chi2"` |
 
-The first stage, the weak-instrument diagnostics and the Wu-Hausman test depend only on the first stage, so for the same data and `cov_type` they do not depend on the estimator; `fixed_effects()` uses the coefficients of the estimator used.
+The first stage and the weak-instrument diagnostics depend only on the first stage, and the Wu-Hausman test also on a least-squares auxiliary regression, so for the same data and `cov_type` none of them depends on the estimator; `fixed_effects()` uses the coefficients of the estimator used.
 
 The fields of the results are listed by purpose at the top of the results class below.
 

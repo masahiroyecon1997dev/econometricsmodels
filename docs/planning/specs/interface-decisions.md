@@ -67,6 +67,43 @@ Staggered DIDの採用手法等）は、各手法の着手時に設計ノート�
 - FE・REの結果は元データを保持していないので、保持するように変える。pickleはその分大きくなるが、
   「`residuals`を持つ結果は`augment()`で行に並べられる」という一貫性を優先する。
 
+### 1.9 プロパティとメソッドの基準
+
+**プロパティは「`fit()`とそのオプションだけで決まる推定結果」、それ以外はメソッドにする。**
+
+次のどれかに当たるものはメソッド。
+
+| 条件 | 該当する現行のメンバー |
+|---|---|
+| 呼ぶ側の指定が入る | `predict`・`augment`・`marginal_effects`・`white_test`・`breusch_pagan_test`・`breusch_godfrey_test`・`c_stat`・`effective_f` |
+| `fit()`が計算しない事後診断（引数がなくてもメソッド） | `cragg_donald`・`kleibergen_paap`・`pred_table`・`censoring_fit_check` |
+| 別の形への変換 | `params_table` |
+
+- `fit()`が計算しない事後診断は「推定結果」に含めない。
+- 「引数がなければプロパティ」は採らない。属性を読むだけで再推定が走り、例外も出うるため。
+- 現行で基準に合わないのは`first_stage()`（IV・FEIV）と`fixed_effects()`（FE・FEIV）で、プロパティに変える。
+  破壊的変更。`FEIV`の固定効果は呼ぶたびに再推定しているので、初回アクセス時に計算して保持する。
+  `first_stage`も、アクセスのたびに結果を複製しないようにする。
+- `cov_params`・`conf_int`・`residuals`はプロパティのまま。
+- 実装時に、公開ガイドへ基準を書き、各`*Results`のどのメンバーがメソッドかを固定するテストを足す。
+  `CLAUDE.md`の設計方針と`docs/spec/api-conventions.md`にも反映する。
+
+### 1.10 固定効果は列ごとの`polars.DataFrame`
+
+- `FE`・`FEIV`の`fixed_effects`の返り値を、`dict[str, dict[str, float]]`から、`effects`の列名をキーにした
+  `dict[str, DataFrame]`に変える。破壊的変更。
+- 各`DataFrame`は2列。1列目は`effects`の列と同じ名前で**元のdtypeのまま**の水準、2列目は`effect`（Float64）。
+  水準は文字列に変換してから戻すのではなく、元の値を引き継ぐ。
+- 行は水準のdtypeでの順に並べる（時点の列は今と同じ時間順）。
+- 理由: 水準が常に文字列で元データへの結合に型変換が要る、1列目が辞書順になる、表にするのに後処理が要る。
+- 「キーがデータで決まる結果は`dict`、表は`list[dict]`」の例外にする（水準ごとに1行で、大きくなりうるため）。
+  実装時に`CLAUDE.md`と`docs/spec/`の規則も直す。
+- 返り値の型を切り替える引数は足さない（型が引数で変わり、同じ値の取り方も2通りになる）。
+- 1件を引くときはfilterになる。
+- 1.9のプロパティ化と同時に実装し、できれば1.7と同じリリースにする（利用者のコード修正を1回にする）。
+- 未決定: `effects`の列名が`effect`のときの衝突の扱い。文字列キーの`dict`である`REResults.theta`を
+  同じ形にするか（不均衡な2-way REで`theta`を分ける場合も同じ判断に従う）。
+
 ## 2. 未決定
 
 | 項目 | 案・論点 | 決める時期 |

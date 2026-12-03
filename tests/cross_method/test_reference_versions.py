@@ -32,13 +32,13 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from _constants import BENCHMARKS_DIR
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 VERIFICATION_PAGE = DOCS / "guide" / "verification.md"
 DOCKERFILE = ROOT / ".devcontainer" / "Dockerfile"
 PYPROJECT = ROOT / "pyproject.toml"
-FIXTURE_DIR = ROOT / "tests" / "fixtures" / "benchmarks"
 
 # 公開ページのうち、本文を手で書かない生成物。版の記載は生成元（性能比較のCI計測時の
 # 環境、エラーカタログ）が決めるので、ここでは照合しない。
@@ -60,7 +60,7 @@ PUBLIC_PAGES = sorted(
     if p.name not in GENERATED_PAGES
 )
 
-FIXTURES = sorted(FIXTURE_DIR.glob("*.json"))
+FIXTURES = sorted(BENCHMARKS_DIR.glob("*.json"))
 
 # `_meta`に版を記録しているが、ピン留めしていないパッケージ。版は他のパッケージの
 # 依存として解決されるため、照合する相手が無い。

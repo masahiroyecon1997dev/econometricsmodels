@@ -26,9 +26,9 @@ allowed-tools: Read, Write, Bash(python3 -m benchmark.:*), Bash(python -m benchm
 
 - `benchmark/common/`（系統をまたぐ共通ヘルパー）: 旧 `benchmark/_common.py` / `_dgp_constants.py` / `_common.R` / `load_wooldridge.py` を関心事ごとに分割したパッケージ。
   - `datasets_io.py`: `DATA_DIR`・`BENCHMARKS_DIR`・`load_frozen_dataset`（`{prefix}_{scenario}.csv`＋`{prefix}_true_beta.json`読み込み）・`freeze_scenarios`（freezeの共通ループ）・`run_freeze_cli`（各系統`freeze.py`の`__main__`）。
-  - `dgp.py`: `balanced_cluster_groups`（クラスターロバストSE確認用の均等な疑似グループ生成、行番号%10）・`imbalanced_cluster_groups`（同じく不均衡グループ生成、全系統共通）・`hac_auto_lag`（HAC自動ラグ選択式）・`linear_predictor`・`correlated_design_matrix`・`apply_perfect_multicollinearity`・`validate_choice`・`preview_dataset`（`datasets.py`単体実行時のシナリオ1件プレビュー）。
+  - `dgp.py`: `balanced_cluster_groups`（クラスターロバストSE確認用の均等な疑似グループ生成、行番号%10）・`two_group_labels`（G=2境界ケース用の2群の文字列ラベル）・`imbalanced_cluster_groups`（同じく不均衡グループ生成、全系統共通）・`hac_auto_lag`（HAC自動ラグ選択式）・`linear_predictor`・`correlated_design_matrix`・`apply_perfect_multicollinearity`・`validate_choice`・`preview_dataset`（`datasets.py`単体実行時のシナリオ1件プレビュー）。
   - `dgp_constants.py`: 3系統のDGPで共通の誤差項・スケール倍率の定数。
-  - `constants.py`: `SYNTHETIC_FORMULA`・`MROZ_FORMULA`・`WEIGHT_COLUMN_NAME`。
+  - `constants.py`: `SYNTHETIC_FORMULA`・`MROZ_X`・`MROZ_FORMULA`・`WEIGHT_COLUMN_NAME`・`build_formula`。
   - `driver.py`: `run_fixture_cli`（11個の`generate_*_fixtures.py`で一字一句同じだった`__main__`＝引数パース→`build_fixtures()`→JSON書き出し）。
   - `reference/extract.py`: `extract_params_std_errors`（`model.params`/`model.bse`→`{"params":..., "std_errors":...}`）。
   - `reference/r.py`: `run_r`（`Rscript`をsubprocess起動）・`normalize_names`（R出力のパラメータ名正規化・キー順固定）。5系統の`_run_r`/`_normalize_names`コピーの共通化。
@@ -52,6 +52,7 @@ allowed-tools: Read, Write, Bash(python3 -m benchmark.:*), Bash(python -m benchm
   - `benchmark/panel/run_plm_benchmark.R`: plmパッケージ。未検証（Phase4着手時に確認）。
   - `benchmark/panel/cluster_cases.py`（Rスクリプトではない、panel系統のPythonヘルパー）: クラスターを動的に付与する凍結CSV（クラスター不均衡`fe_baseline_cluster_imbalanced.csv`、k=1の`fe_baseline_k1.csv`）のファイル名定数（`freeze.py`の`filename_suffix`と共有）と、クラスター列の生成（`cluster_imbalanced_groups`・`cluster_imbalanced_frame`・`cluster_g3_groups`）。生成側・テスト側で同じ列を共有する。
   - `benchmark/panel/_plm_common.R`: panel系のplm Rスクリプトが共有する部品（cov_type別のplm `vcov`関数`plm_vcov_function`・t検定の自由度`plm_t_df`・t統計量/p値/信頼区間への変換`plm_t_inference`）。`source()`で読み込む（`benchmark/common/_common.R`と同じ方式）。cov_type→vcovの対応を変えるときはここだけを直す（FEの`run_plm_fe_benchmark.R`はvcovの式が異なり`plm_t_inference`だけを使う）。
+  - `benchmark/panel/fe_cases.py`・`fe_multi_way_cases.py`・`re_cases.py`・`re_*_cases.py`（FE/RE）: フィクスチャのシナリオ・`cov_type`・データの加工の定義。生成側とテスト側が同じ定義を使う（テストは`generate_*`をimportしない。`tests/cross_method/test_shared_constants.py`が検査する）。
   - `benchmark/panel/fe_iv_datasets.py`・`fe_iv_cases.py`（FE-2SLS/FEIV）: 合成DGP（`generate_fe_iv_dataset`、13シナリオ。`freeze.py`が`fe_iv_<シナリオ>.csv`に凍結）と、フィクスチャの全ケース（`fixest_cases()`・`dummy_cases()`・`plm_cases()`・`ivdiag_cases()`。生成側とテスト側が同じ定義を使う）。参照は`references/run_fixest_iv_benchmark.R`（主）・`dummy_2sls_ref.py`（linearmodels `IV2SLS`にダミーを入れたもの、HC2/HC3はnumpy、有効FはMOPオラクル、R²は`PanelOLS._rsquared`）・`run_plm_fe_iv_benchmark.R`・`benchmark/iv/references/run_ivdiag.R`（`FE`引数）。定義の対応と一致しない統計量は各ファイルのモジュールdocが正本。
   - `benchmark/panel/fe_iv_gmm_cases.py`（FEIVの`estimator="gmm"`。FE-2SLSのシナリオ・`Case`を土台にした`GmmCase`・`CStatCase`と、`primary_cases()`・`crosscheck_cases()`・`reduction_cases()`・`c_stat_cases()`）: 参照は`references/within_gmm_ref.py`（固定効果を群の平均・ダミー変数行列への`lstsq`で除いた列に、linearmodels `IVGMM`を当てる。標準誤差の小標本補正は手書きのスカラー、HC2/HC3/DKはnumpy）・`within_gmm_r.py`（同じ列にR momentfit。`benchmark/iv/references/run_momentfit.R`の7番目の引数で1段階・反復を指定）・`within_c_stat_ref.py`（C統計量のnumpyオラクルとmomentfit）。FE-2SLSへの還元（丁度識別）はfixest・plmのFE-2SLSフィクスチャと比べる（フィクスチャを足さない）。
   - `benchmark/iv/references/run_ivreg.R`: ivreg/AERパッケージによる2SLSクロスチェック。動作検証済み、正式なクロスチェックとして使用中。

@@ -8,8 +8,7 @@ iv_gmm_crosscheck.json）を生成するスクリプト。
 
 シナリオ・重み×共分散の構成は`generate_iv_gmm_fixtures.py`（linearmodels）と
 揃える（ユーザー確認済み）。構成の定義は単一の定義元をimportする。シナリオは`benchmark/iv/datasets.py`、
-cov_typeは`benchmark/iv/constants.py`、重みの組み合わせは
-`generate_iv_gmm_fixtures.py`が定義元。
+cov_typeと重みの組み合わせは`benchmark/iv/constants.py`が定義元。
 
 ## 対象範囲
 
@@ -57,13 +56,22 @@ from benchmark.common import (
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
+    CARD_OTHER_WEIGHT_TYPES,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
+    CROSS_WEIGHT_COV_COMBINATIONS,
     LINEARMODELS_COV_TYPES,
+    MULTI_ENDOG_OTHER_WEIGHT_TYPES,
+    OTHER_WEIGHT_TYPES,
+    OVERID_REJECTION_WEIGHT_TYPES,
 )
 from benchmark.iv.datasets import (
     MULTI_ENDOG_SCENARIOS,
+    NO_INTERCEPT_SCENARIOS,
     NUMERIC_SCENARIOS,
     THREE_ENDOG_INSTRUMENTS,
     THREE_ENDOG_X_ENDOG,
@@ -74,14 +82,6 @@ from benchmark.iv.datasets import (
 )
 from benchmark.iv.fixtures.generate_iv_crosscheck_fixtures import (
     _ivreg_formula,
-)
-from benchmark.iv.fixtures.generate_iv_fixtures import NO_INTERCEPT_SCENARIOS
-from benchmark.iv.fixtures.generate_iv_gmm_fixtures import (
-    CARD_OTHER_WEIGHT_TYPES,
-    CROSS_WEIGHT_COV_COMBINATIONS,
-    MULTI_ENDOG_OTHER_WEIGHT_TYPES,
-    OTHER_WEIGHT_TYPES,
-    OVERID_REJECTION_WEIGHT_TYPES,
 )
 from benchmark.iv.references.r import run_momentfit_r
 
@@ -341,7 +341,7 @@ def build_wooldridge_fixtures(tmpdir: Path) -> dict:
     csv_path = tmpdir / "card.csv"
     df.write_csv(csv_path)
     formula = _ivreg_formula(
-        CARD_X_EXOG, ["educ"], ["nearc2", "nearc4"], y_col="lwage"
+        CARD_X_EXOG, CARD_X_ENDOG, CARD_INSTRUMENTS, y_col=CARD_Y
     )
 
     fixtures: dict = {
@@ -417,13 +417,13 @@ def build_fixtures() -> dict:
             "含まれるエントリのみ（重みと共分散で共用）。just_identifiedシナリオは"
             "hansen_j_statistic/hansen_j_p_valueがnull（丁度識別）。"
             "no_intercept（`include_intercept=False`、式の両辺に`0 +`）は"
-            "baseline・just_identified・x_exog_empty・multi_endogのclassical重み×"
+            f"{'・'.join(NO_INTERCEPT_SCENARIOS)}のclassical重み×"
             "classical/hc0/hc1/hac（baselineには追加でcluster共分散、robust/cluster/hac"
             "重み×classical共分散、multi_endogにはrobust重み×classical共分散）。momentfitは切片なしだと`tsls()`・`initW='tsls'`が"
             "2SLSと一致しないため、重みを明示して推定する"
             "（`run_momentfit.R`ヘッダコメント8.参照）。"
-            "wooldridge.cardはcluster重み・cluster共分散を含まない"
-            "（クラスター列が無いため）。"
+            "wooldridge.cardのclusterは居住地域の列でのcluster共分散"
+            "（classical重み）だけを持ち、cluster重みは含まない。"
         ),
     }
     return fixtures

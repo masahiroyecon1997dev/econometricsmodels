@@ -22,8 +22,8 @@ GMM固有の`weight_type`軸（`cov_type`とは独立、`iv-spec.md`1.2節）が
     - baselineでは、重みと共分散の型が両方非既定かつ異なる組み合わせ
       （cluster重み×hac共分散、hac重み×cluster共分散）も持つ。
     - Wooldridge card（実データ）は、classical重み×全cov_type（classical/hc0/
-      hc1/hac）と、robust/hac重み×cov_type=classicalを持つ（クラスター列が無いため
-      cluster重み・cluster共分散は含めない）。
+      hc1/hac）、居住地域の列でのクラスター共分散（classical重み）と、robust/hac重み×
+      cov_type=classicalを持つ（cluster重みは含めない）。
 
 このスクリプト自体は`benchmark/`側に置く。生成される`iv_gmm.json`は
 `tests/fixtures/benchmarks/`に置く（両者を分ける理由は
@@ -53,14 +53,23 @@ from benchmark.common import (
 )
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
+    CARD_OTHER_WEIGHT_TYPES,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
     CONFIDENCE_LEVEL_NON_DEFAULT,
+    CROSS_WEIGHT_COV_COMBINATIONS,
     LINEARMODELS_COV_TYPES,
+    MULTI_ENDOG_OTHER_WEIGHT_TYPES,
+    OTHER_WEIGHT_TYPES,
+    OVERID_REJECTION_WEIGHT_TYPES,
 )
 from benchmark.iv.datasets import (
     MULTI_ENDOG_SCENARIOS,
+    NO_INTERCEPT_SCENARIOS,
     NUMERIC_SCENARIOS,
     THREE_ENDOG_INSTRUMENTS,
     THREE_ENDOG_X_ENDOG,
@@ -68,39 +77,8 @@ from benchmark.iv.datasets import (
     scenario_instruments,
     scenario_x_exog,
 )
-from benchmark.iv.fixtures.generate_iv_fixtures import NO_INTERCEPT_SCENARIOS
 from benchmark.iv.references.linearmodels_ref import run_gmm
 
-# `weight_type`と`cov_type`が独立な軸であることの確認用（baselineのみ）。
-OTHER_WEIGHT_TYPES = ["robust", "cluster", "hac"]
-# `weight_type`と`cov_type`が両方とも非既定かつ異なる組み合わせ（baselineのみ）。
-# `[weight_type][cov_type]`の位置に格納する。型が一致する`hac`×`hac`は
-# `hac_weight_hac_cov`で別途持つ。実装は常に一般形のサンドイッチ
-# `B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`で重みと共分散の型が一致する場合の特別分岐を持たないため、
-# 構造上のリスクは低いが、1点だけの裏付けにならないよう複数点を持つ。
-CROSS_WEIGHT_COV_COMBINATIONS = [("cluster", "hac"), ("hac", "cluster")]
-# 実データ（Wooldridge card）の重み×共分散。cardにはクラスター列が無い
-# （2SLSの`iv.json`の`wooldridge.card`がclusterを持たないのと同じ）ため、cluster重み・
-# cluster共分散は含めない。classical重みは全cov_type、他の重みはclassical
-# 共分散のみ（合成データのbaselineと同じ絞り方）。
-CARD_OTHER_WEIGHT_TYPES = ["robust", "hac"]
-# 過剰識別の棄却シナリオ（invalid_instrument）でclassical重みに加えて持つ重み
-# （cov_type=classical）。classical重みの点推定は2SLSと同じで、Hansen Jが2SLSの
-# Sargan統計量と一致する。robust重みが「不均一分散に頑健なHansen J」という本来の
-# 用途で、これが棄却されることを確認する。
-OVERID_REJECTION_WEIGHT_TYPES = ["robust", "hac"]
-# 複数内生変数（MULTI_ENDOG_SCENARIOS）でclassical重み（全cov_type）に加えて持つ重み
-# （cov_type=classical）。丁度識別（just_identified）は重みによらず点推定が2SLSと
-# 同じなので持たない。cluster/hac重みはbaselineの1ケースずつに絞る。
-MULTI_ENDOG_OTHER_WEIGHT_TYPES = {
-    "baseline": ["robust", "cluster", "hac"],
-    "just_identified": [],
-    "weak_instruments": ["robust"],
-    "heteroskedastic": ["robust"],
-    # 自己相関のある誤差ではHAC重みが本来の使い方。
-    "autocorrelated": ["hac"],
-    "small_n": [],
-}
 # 1-step（iter_limit=1）・iterated GMM（3以上、固定回数モード）の成功パス確認用
 # （既定値2以外）。
 GMM_ITERATIONS_SCENARIOS = [1, 3]
@@ -211,37 +189,37 @@ def build_fixtures() -> dict:
         fixtures["card"]["classical"][cov_type] = run_gmm(
             dataset="card",
             x_exog_cols=CARD_X_EXOG,
-            x_endog_cols=["educ"],
-            instrument_cols=["nearc2", "nearc4"],
+            x_endog_cols=CARD_X_ENDOG,
+            instrument_cols=CARD_INSTRUMENTS,
             weight_type="classical",
             cov_type=cov_type,
             dataset_source="wooldridge",
-            y_col="lwage",
+            y_col=CARD_Y,
         )
     # 実データのグループ列（居住地域、9グループ・不均衡）でのクラスター共分散
     # （classical重み）。
     fixtures["card"]["classical"]["cluster"] = run_gmm(
         dataset="card",
         x_exog_cols=CARD_X_EXOG,
-        x_endog_cols=["educ"],
-        instrument_cols=["nearc2", "nearc4"],
+        x_endog_cols=CARD_X_ENDOG,
+        instrument_cols=CARD_INSTRUMENTS,
         weight_type="classical",
         cov_type="cluster",
         cluster=CARD_REGION_COLUMN,
         dataset_source="wooldridge",
-        y_col="lwage",
+        y_col=CARD_Y,
     )
     for weight_type in CARD_OTHER_WEIGHT_TYPES:
         fixtures["card"][weight_type] = {
             "classical": run_gmm(
                 dataset="card",
                 x_exog_cols=CARD_X_EXOG,
-                x_endog_cols=["educ"],
-                instrument_cols=["nearc2", "nearc4"],
+                x_endog_cols=CARD_X_ENDOG,
+                instrument_cols=CARD_INSTRUMENTS,
                 weight_type=weight_type,
                 cov_type="classical",
                 dataset_source="wooldridge",
-                y_col="lwage",
+                y_col=CARD_Y,
             )
         }
 
@@ -433,10 +411,15 @@ def build_fixtures() -> dict:
             "invalid_instrument（最後の操作変数を構造誤差と相関させ、Hansen Jが"
             "棄却する）はclassical重みに加えてrobust重み×classical共分散も持つ。"
             "multi_endog（複数内生変数、x_endog=['endog1','endog2']）は"
-            "MULTI_ENDOG_SCENARIOS（baseline・just_identified・weak_instruments・"
-            "heteroskedastic）ごとにclassical重み×全cov_typeを持ち、さらに"
-            "MULTI_ENDOG_OTHER_WEIGHT_TYPESの重み（baselineはrobust/cluster/hac、"
-            "weak_instruments・heteroskedasticはrobust）×classical共分散を持つ。"
+            f"MULTI_ENDOG_SCENARIOS（{'・'.join(MULTI_ENDOG_SCENARIOS)}）ごとに"
+            "classical重み×全cov_typeを持ち、さらに"
+            "MULTI_ENDOG_OTHER_WEIGHT_TYPESの重み（"
+            + "、".join(
+                f"{scenario}は{'/'.join(weights)}"
+                for scenario, weights in MULTI_ENDOG_OTHER_WEIGHT_TYPES.items()
+                if weights
+            )
+            + "）×classical共分散を持つ。"
             "benchmark/iv/datasets.pyの第一段階誤差vが内生変数ごとに独立になる"
             "よう修正した後のデータで生成（"
             "generate_iv_fixtures.pyの同名注記参照）。"
@@ -446,9 +429,10 @@ def build_fixtures() -> dict:
             "（cluster重み×hac共分散、hac重み×cluster共分散）も持つ。"
             "cardはWooldridge実データ（2SLSの`iv.json`の`wooldridge.card`と同じ変数構成）で、"
             "classical重みは全cov_type（classical/hc0/hc1/hac）、robust/hac重みは"
-            "cov_type=classicalのみ（クラスター列が無いためclusterは含めない）。"
-            "no_intercept（`include_intercept=False`）は2SLSのiv.jsonと同じ4シナリオ"
-            "（baseline・just_identified・x_exog_empty・multi_endog）を"
+            "cov_type=classicalのみ（cluster重みは含めない）。"
+            "no_intercept（`include_intercept=False`）は2SLSのiv.jsonと同じ"
+            f"{len(NO_INTERCEPT_SCENARIOS)}シナリオ"
+            f"（{'・'.join(NO_INTERCEPT_SCENARIOS)}）を"
             "weight_type='classical'固定でclassical/hc0/hc1/hac。baselineには追加で"
             "cluster共分散（classical重み）、robust/cluster/hac重み×classical共分散、"
             "multi_endogにはrobust重み×classical共分散を持つ。"

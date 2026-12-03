@@ -31,7 +31,6 @@ momentfitを本実装・linearmodelsと揃えるための設定と、揃えな�
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -42,7 +41,7 @@ from _assertions import (
     assert_inference_close,
     assert_p_value_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
     hac_time_for,
@@ -55,13 +54,22 @@ from econometricsmodels import IV, IVOptions
 
 from benchmark.common import imbalanced_cluster_groups
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
+    CARD_OTHER_WEIGHT_TYPES,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
+    CROSS_WEIGHT_COV_COMBINATIONS,
     LINEARMODELS_COV_TYPES,
+    MULTI_ENDOG_OTHER_WEIGHT_TYPES,
+    OTHER_WEIGHT_TYPES,
+    OVERID_REJECTION_WEIGHT_TYPES,
 )
 from benchmark.iv.datasets import (
     MULTI_ENDOG_SCENARIOS,
+    NO_INTERCEPT_SCENARIOS,
     THREE_ENDOG_INSTRUMENTS,
     THREE_ENDOG_X_ENDOG,
     multi_endog_instruments,
@@ -72,21 +80,8 @@ from benchmark.iv.datasets import (
 from benchmark.iv.datasets import (
     NUMERIC_SCENARIOS as SCENARIOS,
 )
-from benchmark.iv.fixtures.generate_iv_fixtures import NO_INTERCEPT_SCENARIOS
-from benchmark.iv.fixtures.generate_iv_gmm_fixtures import (
-    CARD_OTHER_WEIGHT_TYPES,
-    CROSS_WEIGHT_COV_COMBINATIONS,
-    MULTI_ENDOG_OTHER_WEIGHT_TYPES,
-    OTHER_WEIGHT_TYPES,
-    OVERID_REJECTION_WEIGHT_TYPES,
-)
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "iv_gmm_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "iv_gmm_crosscheck.json"
 
 RTOL = TOLERANCES["iv_gmm_crosscheck"]["rtol"]
 ATOL = TOLERANCES["iv_gmm_crosscheck"]["atol"]
@@ -517,10 +512,10 @@ def test_no_intercept_other_weight_types_match_momentfit(
 def _fit_card(gmm_weight_type: str, cov_type: str):
     return _fit(
         load_wooldridge_dataset("card"),
-        y="lwage",
+        y=CARD_Y,
         x_exog=CARD_X_EXOG,
-        x_endog=["educ"],
-        instruments=["nearc2", "nearc4"],
+        x_endog=CARD_X_ENDOG,
+        instruments=CARD_INSTRUMENTS,
         gmm_weight_type=gmm_weight_type,
         cov_type=cov_type,
     )
@@ -559,10 +554,10 @@ def test_card_cluster_matches_momentfit(crosscheck_wooldridge):
     )
     res = _fit(
         df,
-        y="lwage",
+        y=CARD_Y,
         x_exog=CARD_X_EXOG,
-        x_endog=["educ"],
-        instruments=["nearc2", "nearc4"],
+        x_endog=CARD_X_ENDOG,
+        instruments=CARD_INSTRUMENTS,
         gmm_weight_type="classical",
         cov_type="cluster",
     )

@@ -22,12 +22,11 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
 from _assertions import assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _helpers import ROW_TIME, load_wooldridge_dataset, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
@@ -41,8 +40,11 @@ from benchmark.iv.constants import (
     C_STAT_SINGLE_ENDOG_TESTS,
     C_STAT_SINGLE_ENDOG_TESTS_JUST_IDENTIFIED,
     C_STAT_WEIGHTS,
+    CARD_INSTRUMENTS,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
 )
 from benchmark.iv.datasets import (
@@ -54,12 +56,7 @@ from benchmark.iv.datasets import (
     with_card_region,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "iv_c_statistic_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "iv_c_statistic_crosscheck.json"
 
 _CLUSTER = "cluster_group"
 _TOL = TOLERANCES["iv_c_statistic_crosscheck"]
@@ -274,10 +271,10 @@ def test_card_matches_momentfit(entry: str) -> None:
     result = _fit(
         df,
         entry,
-        y="lwage",
+        y=CARD_Y,
         x_exog=CARD_X_EXOG,
-        x_endog=["educ"],
-        instruments=["nearc2", "nearc4"],
+        x_endog=CARD_X_ENDOG,
+        instruments=CARD_INSTRUMENTS,
         cluster_column=CARD_REGION_COLUMN,
     )
     _check(

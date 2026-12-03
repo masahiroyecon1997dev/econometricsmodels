@@ -5,23 +5,29 @@
 
 from __future__ import annotations
 
+
+def build_formula(y: str, x: list[str]) -> str:
+    """被説明変数と説明変数の列名から、リファレンス実装に渡す回帰式を作る。"""
+    return f"{y} ~ " + " + ".join(x)
+
+
 # 合成データセット（x1..x3）共通の回帰式。
 SYNTHETIC_FORMULA = "y ~ x1 + x2 + x3"
 
 # 合成データセットの重み列名（WLS 用。`benchmark/linear/datasets.py` が生成）。
 WEIGHT_COLUMN_NAME = "weight"
 
-# Wooldridge mroz データセット（Logit/Probit の実データケース）の回帰式。
-MROZ_FORMULA = (
-    "inlf ~ nwifeinc + educ + exper + expersq + age + kidslt6 + kidsge6"
-)
+# Wooldridge mroz データセットの説明変数と、Logit/Probit の実データケースの回帰式
+# （OLSは線形確率モデルとして同じ回帰式を使う）。
+MROZ_X = ["nwifeinc", "educ", "exper", "expersq", "age", "kidslt6", "kidsge6"]
+MROZ_FORMULA = build_formula("inlf", MROZ_X)
 
 # Wooldridge apple データセット（Logit/Probit の多クラスター実データケース）。
 # `ecolbs`（エコりんごの購入量、連続）を`ecolbs > 0`で2値化した`y`を被説明変数にし、
 # 州（`state`、G=49、グループサイズ1〜66）でクラスターする。`y`は`load_apple_adoption`が
 # 付与する（Wooldridgeの生データには無い）。
 APPLE_X = ["ecoprc", "regprc", "faminc", "hhsize", "educ", "age", "reglbs"]
-APPLE_FORMULA = "y ~ " + " + ".join(APPLE_X)
+APPLE_FORMULA = build_formula("y", APPLE_X)
 APPLE_CLUSTER = "state"
 
 # Wooldridge happiness データセット（OrderedLogit の実データケース。GSS）。被説明変数は
@@ -39,9 +45,7 @@ BEAUTY_X = ["lwage", "educ", "exper", "female", "married", "black", "goodhlth"]
 # 同じで、被説明変数が労働参加ダミー inlf ではなく年間労働時間 hours（0 で左打ち切り、
 # 325/753 ≈ 43% が 0）。hours は生スケールのまま使う（engine 側の分離ヒューリスティックが
 # 誤発火することは把握済み）。
-TOBIT_MROZ_FORMULA = (
-    "hours ~ nwifeinc + educ + exper + expersq + age + kidslt6 + kidsge6"
-)
+TOBIT_MROZ_FORMULA = build_formula("hours", MROZ_X)
 
 # Wooldridge wagepan データセット（FEの実データケース、panel-common.md
 # 5.4節）の被説明変数・説明変数・エンティティ/時点列。個人賃金パネル

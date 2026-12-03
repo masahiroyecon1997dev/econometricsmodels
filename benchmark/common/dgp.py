@@ -42,6 +42,15 @@ def balanced_cluster_groups(n: int, n_groups: int = 10) -> list[int]:
     return [i % n_groups for i in range(n)]
 
 
+def two_group_labels(n: int) -> list[str]:
+    """クラスター数G=2の境界ケース用の疑似クラスターラベル（文字列の"0"・"1"）。
+
+    `balanced_cluster_groups(n, 2)`と同じグルーピングで、CSVに書いてリファレンス実装に
+    渡す文字列の形にする。
+    """
+    return [str(g) for g in balanced_cluster_groups(n, 2)]
+
+
 def imbalanced_cluster_groups(n: int) -> list[str]:
     """不均衡なクラスタグループ（グループ数・サイズが偏ったラベル列）を生成する。
 

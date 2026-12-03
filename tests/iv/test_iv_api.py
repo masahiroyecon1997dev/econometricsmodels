@@ -94,7 +94,7 @@ def test_cluster_g2_boundary_succeeds_when_x_exog_is_empty():
     導入で修正、`engine/src/iv/two_sls/cov.rs`の同名Rustテストと対）。
     """
     df = pl.read_csv(DATA_DIR / "iv_baseline_g2.csv")
-    df = df.with_columns((pl.int_range(pl.len()) % 2).alias("cluster_group"))
+    df = with_cluster_groups(df, 2)
     options = IVOptions(cov_type="cluster", cluster="cluster_group")
     res = IV(
         df,

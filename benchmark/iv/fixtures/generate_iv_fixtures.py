@@ -31,17 +31,22 @@ from benchmark.common import (
     group_by_dataset_source,
     imbalanced_cluster_groups,
     run_fixture_cli,
+    two_group_labels,
 )
 from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
     CONFIDENCE_LEVEL_NON_DEFAULT,
     LINEARMODELS_COV_TYPES,
 )
 from benchmark.iv.datasets import (
     MULTI_ENDOG_SCENARIOS,
+    NO_INTERCEPT_SCENARIOS,
     NUMERIC_SCENARIOS,
     THREE_ENDOG_INSTRUMENTS,
     THREE_ENDOG_X_ENDOG,
@@ -50,38 +55,6 @@ from benchmark.iv.datasets import (
     scenario_x_exog,
 )
 from benchmark.iv.references.linearmodels_ref import run
-
-# include_intercept=False（切片なし）のシナリオ。キーが`fixtures["no_intercept"]`
-# 直下のシナリオ名。generate_iv_gmm_fixtures.py・クロスチェック側
-# （generate_iv_crosscheck_fixtures.py等）もここをimportして単一の定義元にする。
-# x_exog_emptyは`x_exog=[]`かつ切片なしで、弱操作変数診断の制限モデルが
-# 回帰変数0個になる退化ケース（`docs/spec/iv-spec.md`3.4節参照）。
-NO_INTERCEPT_SCENARIOS: dict[str, dict] = {
-    "baseline": {
-        "dataset": "baseline",
-        "x_exog": ["x1"],
-        "x_endog": ["endog1"],
-        "instruments": ["z1", "z2"],
-    },
-    "just_identified": {
-        "dataset": "just_identified",
-        "x_exog": ["x1"],
-        "x_endog": ["endog1"],
-        "instruments": ["z1"],
-    },
-    "x_exog_empty": {
-        "dataset": "baseline",
-        "x_exog": [],
-        "x_endog": ["endog1"],
-        "instruments": ["z1", "z2"],
-    },
-    "multi_endog": {
-        "dataset": "baseline_multi_endog",
-        "x_exog": ["x1"],
-        "x_endog": ["endog1", "endog2"],
-        "instruments": ["z1", "z2", "z3"],
-    },
-}
 
 
 def build_fixtures() -> dict:
@@ -185,23 +158,23 @@ def build_fixtures() -> dict:
         fixtures["card"][cov_type] = run(
             dataset="card",
             x_exog_cols=CARD_X_EXOG,
-            x_endog_cols=["educ"],
-            instrument_cols=["nearc2", "nearc4"],
+            x_endog_cols=CARD_X_ENDOG,
+            instrument_cols=CARD_INSTRUMENTS,
             cov_type=cov_type,
             dataset_source="wooldridge",
-            y_col="lwage",
+            y_col=CARD_Y,
         )
 
     # 実データのグループ列（居住地域、9グループ・不均衡）でのクラスターロバストSE。
     fixtures["card"]["cluster"] = run(
         dataset="card",
         x_exog_cols=CARD_X_EXOG,
-        x_endog_cols=["educ"],
-        instrument_cols=["nearc2", "nearc4"],
+        x_endog_cols=CARD_X_ENDOG,
+        instrument_cols=CARD_INSTRUMENTS,
         cov_type="cluster",
         cluster=CARD_REGION_COLUMN,
         dataset_source="wooldridge",
-        y_col="lwage",
+        y_col=CARD_Y,
     )
 
     # 自由度1境界（df_resid=1ちょうど）の成功パス確認。
@@ -304,7 +277,8 @@ def build_fixtures() -> dict:
             "no_intercept（`include_intercept=False`、式に定数項`1`を含めない）は"
             "baseline・just_identified・x_exog_empty（`x_exog=[]`かつ切片なし、"
             "弱操作変数診断の制限モデルが回帰変数0個の退化ケース）・multi_endogの"
-            "4シナリオ×classical/hc0/hc1/hac（baselineのみ追加でcluster）。"
+            f"{len(NO_INTERCEPT_SCENARIOS)}シナリオ×classical/hc0/hc1/hac"
+            "（baselineのみ追加でcluster）。"
             "r_squared/adj_r_squaredは切片なしの"
             "非中心化の定義、f_statistic/f_p_valueは全係数が傾きとして検定される。"
         ),
@@ -358,9 +332,7 @@ def _run_cluster_g2_case() -> dict:
     """
     df = pl.read_csv(DATA_DIR / "iv_baseline_g2.csv")
     n = df.height
-    grouped = df.with_columns(
-        pl.Series("cluster_group", [str(i % 2) for i in range(n)])
-    )
+    grouped = df.with_columns(pl.Series("cluster_group", two_group_labels(n)))
     tmp_path = DATA_DIR / "iv_baseline_g2_cluster_tmp.csv"
     grouped.write_csv(tmp_path)
     try:

@@ -23,18 +23,23 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
 from _assertions import assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _helpers import hac_time_for, load_wooldridge_dataset, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
 
 from benchmark.common import balanced_cluster_groups, imbalanced_cluster_groups
-from benchmark.iv.constants import CARD_REGION_COLUMN, CARD_X_EXOG
+from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
+    CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
+    CARD_X_EXOG,
+    CARD_Y,
+)
 from benchmark.iv.datasets import (
     NUMERIC_SCENARIOS,
     scenario_instruments,
@@ -42,12 +47,7 @@ from benchmark.iv.datasets import (
     with_card_region,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "iv_weak_diagnostics_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "iv_weak_diagnostics_crosscheck.json"
 
 _CLUSTER = "cluster_group"
 _RTOL = TOLERANCES["iv_weak_diagnostics_crosscheck"]["rtol"]
@@ -205,10 +205,10 @@ def test_card_matches_ivdiag(entry: str) -> None:
     )
     result = IV(
         df,
-        y="lwage",
+        y=CARD_Y,
         x_exog=CARD_X_EXOG,
-        x_endog=["educ"],
-        instruments=["nearc2", "nearc4"],
+        x_endog=CARD_X_ENDOG,
+        instruments=CARD_INSTRUMENTS,
         options=IVOptions(**options),
     ).fit()
 

@@ -53,7 +53,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -64,7 +63,7 @@ from _assertions import (
     assert_inference_close,
     assert_p_value_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
     hac_time_for,
@@ -77,14 +76,18 @@ from econometricsmodels import IV, IVOptions
 
 from benchmark.common import imbalanced_cluster_groups
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
     CONFIDENCE_LEVEL_NON_DEFAULT,
     LINEARMODELS_COV_TYPES,
 )
 from benchmark.iv.datasets import (
     MULTI_ENDOG_SCENARIOS,
+    NO_INTERCEPT_SCENARIOS,
     THREE_ENDOG_INSTRUMENTS,
     THREE_ENDOG_X_ENDOG,
     multi_endog_instruments,
@@ -95,11 +98,8 @@ from benchmark.iv.datasets import (
 from benchmark.iv.datasets import (
     NUMERIC_SCENARIOS as SCENARIOS,
 )
-from benchmark.iv.fixtures.generate_iv_fixtures import NO_INTERCEPT_SCENARIOS
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks" / "iv.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "iv.json"
 
 RTOL = TOLERANCES["iv_reference"]["rtol"]
 ATOL = TOLERANCES["iv_reference"]["atol"]
@@ -265,7 +265,7 @@ def test_cluster_g2_matches_linearmodels(fixtures):
     `test_iv_api.py::test_cluster_g2_boundary_succeeds_when_x_exog_is_empty`）。
     """
     df = pl.read_csv(DATA_DIR / "iv_baseline_g2.csv")
-    df = df.with_columns((pl.int_range(pl.len()) % 2).alias("cluster_group"))
+    df = with_cluster_groups(df, 2)
     options = IVOptions(cov_type="cluster", cluster="cluster_group")
     res = IV(
         with_row_time(df),
@@ -541,10 +541,10 @@ def test_card_matches_linearmodels(fixtures, cov_type):
     options = IVOptions(cov_type=cov_type, **hac_time_for(cov_type))
     res = IV(
         with_row_time(df),
-        y="lwage",
+        y=CARD_Y,
         x_exog=CARD_X_EXOG,
-        x_endog=["educ"],
-        instruments=["nearc2", "nearc4"],
+        x_endog=CARD_X_ENDOG,
+        instruments=CARD_INSTRUMENTS,
         options=options,
     ).fit()
 
@@ -564,10 +564,10 @@ def test_card_cluster_matches_linearmodels(fixtures):
     options = IVOptions(cov_type="cluster", cluster=CARD_REGION_COLUMN)
     res = IV(
         with_row_time(df),
-        y="lwage",
+        y=CARD_Y,
         x_exog=CARD_X_EXOG,
-        x_endog=["educ"],
-        instruments=["nearc2", "nearc4"],
+        x_endog=CARD_X_ENDOG,
+        instruments=CARD_INSTRUMENTS,
         options=options,
     ).fit()
 

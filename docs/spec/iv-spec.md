@@ -741,7 +741,8 @@ error.rs`）:
   （linearmodels）・`test_iv_crosscheck.py`（ivreg）の両方で全`cov_type`をクロス
   チェックする。GMMも同じ`card`で、`test_iv_gmm_reference.py`（linearmodels、classical重み×
   全cov_type＋robust/hac重み×classical共分散）・`test_iv_gmm_crosscheck.py`（momentfit）の
-  両方を照合する（`card`にはクラスター列が無いためcluster重み・cluster共分散は含めない）。
+  両方を照合する（クラスターは居住地域の列でのcluster共分散（classical重み）だけで、
+  cluster重みは含めない）。
 - **HACのテストは`lags=None`（自動）・`lags=Some(正の値)`（Bartlettの重み付けループ本体）・`time_order`の3種をそろえる**:
   `lags=Some(0)`（HC0と一致する退化ケース）とエラーパスだけではループ本体が一度も通らず、`cargo llvm-cov`の%では
   気づきにくかった。2SLSは`two_sls/cov/tests/hac.rs`の`manual_hac_std_errors`（素朴な二重ループの独立計算）、GMMの重みは

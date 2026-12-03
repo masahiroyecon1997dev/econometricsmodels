@@ -125,6 +125,47 @@ THREE_ENDOG_X_ENDOG = ["endog1", "endog2", "endog3"]
 THREE_ENDOG_INSTRUMENTS = ["z1", "z2", "z3", "z4"]
 
 
+# include_intercept=False（切片なし）のシナリオ。キーが`fixtures["no_intercept"]`
+# 直下のシナリオ名。2SLS・GMMのフィクスチャ生成（主リファレンス・クロスチェック）と
+# テストが同じ定義を参照する。
+# x_exog_emptyは`x_exog=[]`かつ切片なしで、弱操作変数診断の制限モデルが
+# 回帰変数0個になる退化ケース（`docs/spec/iv-spec.md`3.4節参照）。
+NO_INTERCEPT_SCENARIOS: dict[str, dict] = {
+    "baseline": {
+        "dataset": "baseline",
+        "x_exog": ["x1"],
+        "x_endog": ["endog1"],
+        "instruments": ["z1", "z2"],
+    },
+    "just_identified": {
+        "dataset": "just_identified",
+        "x_exog": ["x1"],
+        "x_endog": ["endog1"],
+        "instruments": ["z1"],
+    },
+    "x_exog_empty": {
+        "dataset": "baseline",
+        "x_exog": [],
+        "x_endog": ["endog1"],
+        "instruments": ["z1", "z2"],
+    },
+    "multi_endog": {
+        "dataset": "baseline_multi_endog",
+        "x_exog": ["x1"],
+        "x_endog": ["endog1", "endog2"],
+        "instruments": ["z1", "z2", "z3"],
+    },
+}
+
+
+# ivregが切片なしでfitできないシナリオ。回帰変数が1列だけ（`x_exog=[]`かつ
+# 切片なし）だと`ivreg.fit`が`coef(auxreg)`を行列として扱えず
+# "incorrect number of dimensions"で失敗する（ivreg 0.6.8で実測、切片ありの
+# `y ~ endog1 | z1 + z2`は通る）。この退化ケースはlinearmodelsのfixtureと
+# `first_stage()`の直接比較テストで検証する。
+IVREG_UNSUPPORTED_NO_INTERCEPT = {"x_exog_empty"}
+
+
 def with_card_region(df: pl.DataFrame) -> pl.DataFrame:
     """Wooldridge cardに、地域ダミー（`reg661`〜`reg669`）から作った実カテゴリ列
     `region`（文字列、9グループ）を足す。実データでのクラスターロバストSEの

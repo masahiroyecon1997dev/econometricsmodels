@@ -24,6 +24,7 @@ from benchmark.common.constants import (
     HAPPINESS_CLUSTER,
     HAPPINESS_X,
     MROZ_FORMULA,
+    MROZ_X,
     SYNTHETIC_FORMULA,
     TOBIT_MROZ_FORMULA,
     WAGEPAN_ENTITY,
@@ -31,6 +32,7 @@ from benchmark.common.constants import (
     WAGEPAN_X,
     WAGEPAN_Y,
     WEIGHT_COLUMN_NAME,
+    build_formula,
 )
 from benchmark.common.datasets_io import (
     BENCHMARKS_DIR,
@@ -47,6 +49,7 @@ from benchmark.common.dgp import (
     imbalanced_cluster_groups,
     linear_predictor,
     preview_dataset,
+    two_group_labels,
     validate_choice,
 )
 from benchmark.common.driver import group_by_dataset_source, run_fixture_cli
@@ -62,6 +65,7 @@ __all__ = [
     "HAPPINESS_CLUSTER",
     "HAPPINESS_X",
     "MROZ_FORMULA",
+    "MROZ_X",
     "SYNTHETIC_FORMULA",
     "TOBIT_MROZ_FORMULA",
     "WAGEPAN_ENTITY",
@@ -71,6 +75,7 @@ __all__ = [
     "WEIGHT_COLUMN_NAME",
     "apply_perfect_multicollinearity",
     "balanced_cluster_groups",
+    "build_formula",
     "correlated_design_matrix",
     "extract_params_std_errors",
     "freeze_scenarios",
@@ -82,5 +87,6 @@ __all__ = [
     "preview_dataset",
     "run_fixture_cli",
     "run_freeze_cli",
+    "two_group_labels",
     "validate_choice",
 ]

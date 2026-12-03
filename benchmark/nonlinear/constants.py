@@ -19,6 +19,13 @@ MLE_COV_TYPES = ["classical", "opg", "hc0", "hc1", "cluster"]
 # Logit/Probit/Tobitが受け付ける`solver`の全体（正規形）。
 MLE_SOLVERS = ["newton", "bfgs", "lbfgs"]
 
+# newton以外の`solver`。主リファレンスとの数値照合を、`solver`ごとに追加で行う対象。
+NON_NEWTON_SOLVERS = [s for s in MLE_SOLVERS if s != "newton"]
+
+# `marginal_effects(at=...)`が受け付ける値の全体。リファレンス実装のアダプタと
+# テストが同じ値を参照する（`run_tobit_crosscheck.R`の`margeff_ats`はRなので手で揃える）。
+MARGEFF_AT = ["overall", "mean", "median"]
+
 # `cluster`列を使わない`cov_type`。クラスターはグルーピングの動作確認が目的で
 # シナリオ非依存のため、baselineのみ`cluster`専用のケースで個別に確認する
 # （OLS/WLSと同じ書き方）。

@@ -54,6 +54,7 @@ from scipy import stats
 
 from benchmark.common import imbalanced_cluster_groups
 from benchmark.common.dgp import hac_auto_lag
+from benchmark.iv.constants import CARD_INSTRUMENTS, CARD_X_ENDOG, CARD_Y
 from benchmark.iv.datasets import (
     scenario_instruments,
     scenario_x_exog,
@@ -592,8 +593,8 @@ def test_hac_follows_the_time_column_not_the_row_order(frame) -> None:
 
 _CARD = {
     "x_exog": ["exper", "expersq", "black", "south", "smsa", "smsa66"],
-    "x_endog": ["educ"],
-    "instruments": ["nearc2", "nearc4"],
+    "x_endog": CARD_X_ENDOG,
+    "instruments": CARD_INSTRUMENTS,
 }
 
 
@@ -607,9 +608,9 @@ def test_card_endogeneity_of_education_matches_linearmodels(
     card, weight
 ) -> None:
     result = _fit(
-        card, _CARD, estimator="gmm", setting=weight, y="lwage"
-    ).c_stat(variables=["educ"])
-    reference = _lm_c_stat(card, _CARD, weight, ["educ"], y="lwage")
+        card, _CARD, estimator="gmm", setting=weight, y=CARD_Y
+    ).c_stat(variables=CARD_X_ENDOG)
+    reference = _lm_c_stat(card, _CARD, weight, CARD_X_ENDOG, y=CARD_Y)
     _CLOSE(result.statistic, float(reference.stat), weight)
     _CLOSE(result.p_value, float(reference.pval), weight)
 
@@ -619,11 +620,9 @@ def test_card_orthogonality_of_one_instrument_matches_the_rebuilt_reference(
     card, weight
 ) -> None:
     result = _fit(
-        card, _CARD, estimator="gmm", setting=weight, y="lwage"
+        card, _CARD, estimator="gmm", setting=weight, y=CARD_Y
     ).c_stat(instruments=["nearc2"])
-    reference = _rebuilt(
-        card, _CARD, weight, instruments=["nearc2"], y="lwage"
-    )
+    reference = _rebuilt(card, _CARD, weight, instruments=["nearc2"], y=CARD_Y)
     _assert_matches(result, reference, f"card/{weight}")
     # 外した後は丁度識別（内生変数1個に操作変数1個）なのでJ_cは0。
     assert result.j_without_tested == 0.0
@@ -635,7 +634,7 @@ def test_card_regions_as_unbalanced_clusters(card) -> None:
         _CARD,
         estimator="gmm",
         setting="cluster",
-        y="lwage",
+        y=CARD_Y,
         cluster="region",
     )
     reference = _rebuilt(
@@ -643,7 +642,7 @@ def test_card_regions_as_unbalanced_clusters(card) -> None:
         _CARD,
         "cluster",
         instruments=["nearc2"],
-        y="lwage",
+        y=CARD_Y,
         cluster="region",
     )
     _assert_matches(
@@ -654,7 +653,7 @@ def test_card_regions_as_unbalanced_clusters(card) -> None:
     )
     # 地域は9グループで、内生変数を加えると10列になるため定義できない。
     with raises_error("C_STATISTIC_UNDEFINED"):
-        res.c_stat(variables=["educ"])
+        res.c_stat(variables=CARD_X_ENDOG)
 
 
 # ── 推定量・オプションへの依存 ────────────────────────────────────────

@@ -2,7 +2,8 @@
 
 use crate::linear::common::{CovKind, parse_cov_kind, require_hac_time};
 use crate::shared::option_values::parse_choice;
-use crate::shared::validation::reject_unused_option;
+use crate::shared::validation::{reject_unused_option, require_cluster};
+use engine::shared::error::ClusterSetting;
 use pyo3::prelude::*;
 
 use super::options::IVOptions;
@@ -164,8 +165,8 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
 
 /// 選んだ`estimator`/`gmm_type`/`cov_type`/`gmm_weight_type`では使われないオプションが
 /// 明示指定されていれば`ValidationError`にする（黙って無視すると`cov_type="cluster"`の
-/// 書き忘れ等に気づけないため）。そのあと、必須の`hac_time`の欠落を検査する。DataFrameは
-/// 見ない。
+/// 書き忘れ等に気づけないため）。そのあと、必須の`hac_time`・`cluster`の欠落を検査する。
+/// DataFrameは見ない。
 ///
 /// - `gmm_type`/`gmm_weight_type`/`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`:
 ///   `estimator="gmm"`のときのみ。さらに`gmm_weight_type`は`gmm_type`が
@@ -173,11 +174,12 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
 ///   は`"iterated"`のときのみ使われる。
 /// - `cluster`/`hac_lags`/`hac_time`: `cov_type`と`gmm_weight_type`の両方から参照される
 ///   ため、どちらか一方でも使えば有効（`gmm_weight_type`側は重み行列を使うときのみ）。
-/// - `hac_time`の必須: `cov_type="hac"`が先、`gmm_weight_type="hac"`が後。
+/// - `hac_time`・`cluster`の必須: `cov_type`が要求するものが先、`gmm_weight_type`が要求する
+///   ものが後。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、または`hac`で`hac_time`が未指定の場合は
-/// `ValidationError`。
+/// 使われないオプションが指定されている場合、`hac`で`hac_time`が未指定の場合、または`cluster`の
+/// 設定で`cluster`が未指定の場合は`ValidationError`。
 pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> PyResult<()> {
     const GMM: &str = "estimator=\"gmm\"";
     const GMM_WEIGHTED: &str = "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\")";
@@ -237,8 +239,14 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
     if values.cov == CovKind::Hac {
         require_hac_time(options.hac_time.as_deref(), "cov_type")?;
     }
+    if values.cov == CovKind::Cluster {
+        require_cluster(options.cluster.as_deref(), ClusterSetting::CovType)?;
+    }
     if uses_weight && values.weight == WeightKind::Hac {
         require_hac_time(options.hac_time.as_deref(), "gmm_weight_type")?;
+    }
+    if uses_weight && values.weight == WeightKind::Cluster {
+        require_cluster(options.cluster.as_deref(), ClusterSetting::GmmWeightType)?;
     }
     Ok(())
 }

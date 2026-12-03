@@ -159,7 +159,8 @@ def _fit_once_engine(ctx: FitContext):
             cov_type="dk", dk_time=_TIME_COL, dk_bandwidth=_DK_BANDWIDTH
         )
     elif ctx.cov_type in _ENGINE_COV_TYPES:
-        options = REOptions(cov_type=ctx.cov_type)
+        cluster = _ENTITY_COL if ctx.cov_type == "cluster" else None
+        options = REOptions(cov_type=ctx.cov_type, cluster=cluster)
     else:
         raise ValueError(f"unknown cov_type: {ctx.cov_type!r}")
     return RE(
@@ -182,7 +183,7 @@ def _fit_once_linearmodels(ctx: FitContext):
     elif ctx.cov_type == "hc1":
         lm_cov_type, cov_config = "robust", {"debiased": True}
     elif ctx.cov_type == "cluster":
-        # engine の既定（entity クラスター）に対応する。
+        # engine の entity クラスター（`cluster`に個体の列を指定）に対応する。
         lm_cov_type, cov_config = (
             "clustered",
             {"debiased": True, "cluster_entity": True},

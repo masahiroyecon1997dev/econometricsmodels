@@ -409,7 +409,12 @@ def test_result_follows_the_roles_and_effects(
     effects: list[str], n_groups: dict[str, int], cov_type: str
 ) -> None:
     """係数の並びは`x_exog`・`x_endog`の順（数値の照合は`test_fe_iv_reference.py`）。"""
-    result = fit(make_data(), effects=effects, cov_type=cov_type)
+    result = fit(
+        make_data(),
+        effects=effects,
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+    )
     assert result.param_names == ["x1", "x2"]
     assert result.stat_dist == "t"
     assert result.cov_type == cov_type
@@ -554,7 +559,12 @@ def test_diagnostics_for_one_endogenous_variable(
 ) -> None:
     data = make_data()
     oracle = lsdv(data, effects, **_SPECS["one endogenous"])
-    result = fit(data, effects=effects, cov_type=cov_type)
+    result = fit(
+        data,
+        effects=effects,
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+    )
     # Cragg-Donaldは等分散で`cov_type`に依らず、内生変数が1個なら部分Fに一致する。
     cd = result.cragg_donald()
     close(cd.statistic, oracle["partial_f"][0], "Cragg-Donald")
@@ -767,7 +777,12 @@ def test_options_repr_setters_and_copies() -> None:
 
 
 def test_result_survives_pickle_and_copy() -> None:
-    result = fit(make_data(), effects=["entity", "time"], cov_type="cluster")
+    result = fit(
+        make_data(),
+        effects=["entity", "time"],
+        cov_type="cluster",
+        cluster="entity",
+    )
     for restored in (
         pickle.loads(pickle.dumps(result)),
         copy.deepcopy(result),

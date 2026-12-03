@@ -147,20 +147,20 @@ Newey-West型HACだが、これをパネルにそのまま適用すると異な�
 
 ### 3.2 `cov_type`のデフォルト
 
-- `FEOptions`/`REOptions`の`cov_type`デフォルト値は**`"cluster"`（`effects`の先頭の列＝個体単位）**とする。
-  OLSの`"classical"`デフォルトから**意図的に逸脱する**。
-  - 理由: fixestは実際にこの挙動（FE指定時は自動的に最初のFE変数でクラスターする）を
-    デフォルトにしている前例がある。パネルデータでは異分散だけでなくエンティティ内の
-    系列相関がほぼ常に存在し、`hc0`〜`hc3`（クラスタリングなしの異分散ロバスト）だけでは
-    標準誤差を過小評価するリスクが高い（Cameron & Miller 2015）。
-  - FE/REは`effects`が必須引数（1章）のため、OLSと違いクラスター対象列が常に確実に
-    存在し、デフォルト化の実装上の障害がない。
-- `cov_type="cluster"`時、`cluster`省略なら`effects`の先頭の列を自動的にクラスターキーとして
-  使う（fixestの慣習と同じ）。`cluster`を明示指定すれば任意の列（例: 個体より粗い粒度の`state`等）でも
-  クラスター可能（OLSの`cluster`と同じ任意指定パターン）。
-- **2-way clustering（個体+時点同時）はv1スコープ外**。2-way FEのスコープ（2-way FEでも
-  クラスターのデフォルトは`effects[0]`（個体）単位のまま維持する。詳細は[`fe-spec.md`](./fe-spec.md)参照）と
-  合わせて別途検討する。
+- `FEOptions`/`REOptions`/`FEIVOptions`の`cov_type`デフォルト値は**`"classical"`**（OLS等の他の手法と同じ）。
+  `cov_type="cluster"`（`FEIV`の`gmm_weight_type="cluster"`も）では**`cluster`が必須**で、未指定は
+  `CLUSTER_REQUIRED`の`ValidationError`（ヒントの例に`effects`の先頭の列名を出す）。`effects`の列を暗黙に
+  クラスターにしない。
+  - 理由: 他の列引数（`hac_time`・`dk_time`）は暗黙に補わないのに、`cluster`だけを推測していた。`effects`の
+    列の役割は順序で決まり順序は検査しないので、時点の列を先に渡すと警告なしに時点でクラスターしていた。
+    利用側（アプリ・スクリプト）は自分の既定値を渡せる。
+  - パネルでは個体内の系列相関がほぼ常にあり、classical・`hc0`〜`hc3`の標準誤差は過小になりやすい
+    （Cameron & Miller 2015）。これは公開ドキュメントで警告し、`cluster`の指定を勧める。
+  - 欠落は、バインディングがオプションの組合せの検査（`dk_time`の欠落と同じ順位）でデータを読む前に弾く
+    （固定効果の除去などの重い計算の後に報告しない。他の手法も同じ順位）。engineの`Cluster { groups: None }`の
+    `PanelError::ClusterColumnRequired`はRust APIの備え。
+  - `cluster`は任意の列でよい（個体の列、個体より粗い`state`等。OLSの`cluster`と同じ）。
+- **2-way clustering（個体+時点同時）はv1スコープ外**。2-way FEのスコープと合わせて別途検討する。
 
 ### 3.3 検定分布
 
@@ -210,7 +210,7 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
 - 自由度（`n - 個体数 - k`、単純な`n-k`ではない）→ 検定統計量・adjusted R²・
   AIC/BICすべてに波及
 - パネル固有R²（within/between/overall、2章）はOLSに存在しない新規計算
-- `cov_type`デフォルトの`effects[0]`単位cluster化、HACのDriscoll-Kraay別実装（3章）
+- パネル固有の`cov_type`の補正、HACのDriscoll-Kraay別実装（3章）
 
 詳細は[`fe-spec.md`](./fe-spec.md)3章。
 

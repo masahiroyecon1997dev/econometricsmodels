@@ -1,5 +1,6 @@
 //! 不均衡パネルの2-way FE（交互射影）。ダミー変数回帰（LSDV）を密に解いた結果と照合する。
 
+use crate::panel::common::cluster_on_entity;
 use faer::Mat;
 
 use super::*;
@@ -76,7 +77,9 @@ impl Panel {
     }
 
     fn fit(&self, cov_type: FeCovType) -> Result<FeEstimator, PanelError> {
-        FeEstimator::fit(self.input(), FeEffects::TwoWay, cov_type, 0.95)
+        let input = self.input();
+        let cov_type = cluster_on_entity(cov_type, input.entity_codes());
+        FeEstimator::fit(input, FeEffects::TwoWay, cov_type, 0.95)
     }
 }
 

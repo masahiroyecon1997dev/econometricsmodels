@@ -64,7 +64,7 @@ def test_two_way_reports_degrees_of_freedom(panel):
     分母自由度は`df_resid`、clusterは`G - 1`（plmとの数値照合は
     `test_re_two_way_reference.py`）。"""
     classical = _fit(panel, REOptions(cov_type="classical"))
-    cluster = _fit(panel, REOptions(cov_type="cluster"))
+    cluster = _fit(panel, REOptions(cov_type="cluster", cluster="entity"))
     assert classical.df_resid == 20
     assert classical.df_model == 4
     assert classical.f_df_denom == 20
@@ -89,7 +89,9 @@ def _oracle(panel, x, cov_type, **kwargs):
 
 def _options(cov_type, **kwargs):
     extra = {"dk_time": "time", "dk_bandwidth": 1} if cov_type == "dk" else {}
-    return REOptions(cov_type=cov_type, **extra, **kwargs)
+    if cov_type == "cluster":
+        extra["cluster"] = "entity"
+    return REOptions(cov_type=cov_type, **{**extra, **kwargs})
 
 
 @pytest.mark.parametrize("cov_type", HAUSMAN_COV_TYPES)
@@ -192,7 +194,7 @@ def test_two_way_hausman_dk_periods_must_exceed_the_slopes(panel):
 def test_two_way_hausman_uses_the_cluster_and_dk_time_columns(panel):
     """`cluster`をentityと別の列に、`dk_time`をtimeと別の並び順の列にすると、
     補助回帰の共分散もその列を使う（手計算の補助回帰と一致）。別の列で変わることも
-    確かめる（既定のentityクラスター・`time`のDKとは異なる値になる）。"""
+    確かめる（entityクラスター・`time`のDKとは異なる値になる）。"""
     groups = np.unique(panel["grp"].to_numpy(), return_inverse=True)[1]
     clustered = _fit(
         panel,
@@ -395,7 +397,10 @@ def test_standard_errors_match_ols_on_the_plm_transformed_data(
     """plmの重みで変換した`y`・`x`を切片込みの回帰（statsmodels）に当てはめた
     係数・標準誤差・t値・p値が一致する。1-wayの時点間のみ変わる列（`xt`）と
     2-wayの一次元でしか変わらない列を含む。HC2・HC3は素のレバレッジ。"""
-    options = REOptions(cov_type=cov_type)
+    options = REOptions(
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+    )
     res = _fit(panel, options, x=x, two_way=two_way)
 
     y, design = _transformed_design(panel, x, thetas, two_way)
@@ -425,10 +430,10 @@ def test_standard_errors_match_ols_on_the_plm_transformed_data(
 def test_cluster_standard_errors_match_ols_on_the_plm_transformed_data(
     panel, two_way, x, thetas
 ):
-    """クラスター標準誤差（既定のentityクラスター）も変換後の回帰と一致する。"""
+    """クラスター標準誤差（entityクラスター）も変換後の回帰と一致する。"""
     res = _fit(
         panel,
-        REOptions(cov_type="cluster"),
+        REOptions(cov_type="cluster", cluster="entity"),
         x=x,
         two_way=two_way,
     )
@@ -484,7 +489,10 @@ def test_two_way_driscoll_kraay_without_lags_equals_time_clusters(panel):
 
 @pytest.mark.parametrize("cov_type", ["hc1", "hc2", "hc3", "cluster", "dk"])
 def test_two_way_runs_with_every_cov_type(panel, cov_type):
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
     res = _fit(panel, REOptions(cov_type=cov_type, **kwargs))
     assert all(math.isfinite(v) and v > 0 for v in res.std_errors.values())
 
@@ -558,7 +566,8 @@ def test_two_way_computation_error_paths(columns, x, stage):
         _fit(df, REOptions(), x=x)
 
 
-def test_two_way_is_invariant_to_the_units_of_the_regressors():
+@pytest.mark.parametrize("cov_type", ["classical", "cluster"])
+def test_two_way_is_invariant_to_the_units_of_the_regressors(cov_type):
     """説明変数のスケールが極端に異なる（x1を`*1e6`、x2を`*1e-3`）2-wayでも失敗せず、
     単位を揃えたデータと同じ全体F統計量・p値になり、係数と標準誤差は列の倍率に従う。
     内部の2-way FEの全体F検定が、相関スケール化した部分行列で判定するため単位に依らない。"""
@@ -566,7 +575,7 @@ def test_two_way_is_invariant_to_the_units_of_the_regressors():
         x1=1e6 * pl.col("x1"), x2=1e-3 * pl.col("x2")
     )
     assert_unit_change_invariant(
-        lambda d: _fit(d, REOptions(), x=("x1", "x2")),
+        lambda d: _fit(d, _options(cov_type), x=("x1", "x2")),
         df,
         {"x1": 1e6, "x2": 1e-3},
         stats=("f_statistic", "f_p_value"),

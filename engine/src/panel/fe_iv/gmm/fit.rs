@@ -5,7 +5,7 @@
 use super::hansen_j::fe_hansen_j;
 use super::{FeGmmEstimator, FeGmmType};
 use crate::panel::common::{
-    PanelCovType, PanelError, PanelMoment, PanelMomentInput, leverage_full,
+    PanelCovType, PanelDimension, PanelError, PanelMoment, PanelMomentInput, leverage_full,
     panel_moment_covariance, validate_confidence_level,
 };
 use crate::panel::fe::{
@@ -192,7 +192,7 @@ pub(super) fn fit_fe_gmm<T>(
             df_resid,
             df_model,
             n_slopes: k,
-            entity: &groups[0],
+            entity_name: input.index().effect_name(PanelDimension::ENTITY),
             levels: &levels,
         },
     )?;

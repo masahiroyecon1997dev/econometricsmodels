@@ -1,6 +1,7 @@
 //! `fit`の基本挙動（既知の係数の復元・適合度・getter・成功する完全適合や定数のyなど）のテスト。
 
 use super::dk_bandwidth_zero;
+use super::fit_fe;
 use super::two_period_input;
 use crate::panel::fe::FeEstimator;
 use crate::panel::fe::input::FeCovType;
@@ -155,7 +156,7 @@ fn fe_estimator_fit_exposes_input_and_cov_type_via_getters() {
     let input = FeInput::from_columns(&y, &[x1], vec!["x1".to_string()], &entity, None, "y".into())
         .unwrap();
 
-    let fe = FeEstimator::fit(
+    let fe = fit_fe(
         input,
         FeEffects::OneWay,
         FeCovType::Cluster { groups: None },
@@ -165,9 +166,12 @@ fn fe_estimator_fit_exposes_input_and_cov_type_via_getters() {
 
     assert_eq!(fe.input().nobs(), 4);
     assert_eq!(fe.input().dep_var_name(), "y");
-    assert_eq!(fe.cov_type(), &FeCovType::Cluster { groups: None });
+    assert!(matches!(
+        fe.cov_type(),
+        FeCovType::Cluster { groups: Some(groups) } if groups.codes() == [0, 0, 1, 1]
+    ));
     // `df_inference()`/`stat_dist()`（カバレッジ監査で判明した未検証の単純
-    // getter、新設）。`n_entities=2`が既定クラスターのため
+    // getter、新設）。個体（`n_entities=2`）でクラスタリングするため
     // `df_inference = G-1 = 1`（`df_resid`の`n-df_model=4-3=1`とはこの
     // データではたまたま同じ値になるが、由来は別——後続の
     // `..._one_way_cluster_on_entity_matches_fixest_nested_k`等で

@@ -23,7 +23,7 @@ print(result.std_errors)
 print(result.hausman_statistic, result.hausman_p_value)
 ```
 
-`REOptions.cov_type` has the same defaults and support as [FE](fe.md#choosing-the-type-of-standard-error) (`"cluster"` on the first column of `effects` by default; `"hc0"` unsupported), and the Driscoll-Kraay type (`cov_type="dk"`) needs `dk_time`. See [Options and results](../api/re.md) for the full list of options. Like FE, RE has no `predict()`, `augment()` or `summary()`.
+`REOptions.cov_type` has the same default and support as [FE](fe.md#choosing-the-type-of-standard-error) (`"classical"` by default; `"cluster"` requires `cluster`; `"hc0"` unsupported), and the Driscoll-Kraay type (`cov_type="dk"`) needs `dk_time`. See [Options and results](../api/re.md) for the full list of options. Like FE, RE has no `predict()`, `augment()` or `summary()`.
 
 ## Two-way effects
 
@@ -55,7 +55,7 @@ two_way = RE(panel, y="y", x=["x1", "x2"], effects=["firm", "year"]).fit()
 print(two_way.sigma2_u, two_way.sigma2_lambda, two_way.sigma2_eps)
 ```
 
-In a two-way model the order of `effects` matters: the first column is the entity (`sigma2_u`, `theta_entity`) and the second is the time period (`sigma2_lambda`, `theta_time`). The first column is also the default clustering column, so swapping the two columns leaves the coefficients unchanged but changes the default standard errors and the Hausman statistic, and swaps the labels of the variance components and weights. `RE` supports one or two columns in `effects`; a third column is rejected with a `ValidationError`. The number of groups in each column is in `two_way.n_groups`, a dictionary keyed by column name in the order of `effects`. The weights of the GLS transformation are available as `theta` (one-way, by entity) or `theta_entity`, `theta_time` and `theta_total` (two-way).
+In a two-way model the order of `effects` matters: the first column is the entity (`sigma2_u`, `theta_entity`) and the second is the time period (`sigma2_lambda`, `theta_time`). Swapping the two columns leaves the coefficients unchanged but swaps the labels of the variance components and weights. `RE` supports one or two columns in `effects`; a third column is rejected with a `ValidationError`. The number of groups in each column is in `two_way.n_groups`, a dictionary keyed by column name in the order of `effects`. The weights of the GLS transformation are available as `theta` (one-way, by entity) or `theta_entity`, `theta_time` and `theta_total` (two-way).
 
 ## Variance components and standard errors
 
@@ -92,7 +92,7 @@ print(one_way.sigma2_u, wallace.sigma2_u, dk.std_errors)
 print(one_way.hausman_statistic, one_way.hausman_p_value, one_way.hausman_df)
 ```
 
-The test follows `cov_type` (with the default `"cluster"` it is the cluster-robust version). It tests the regressors that vary within entities: the three values are `None` when no coefficient can be tested. See [Definitions: RE](../methods/re.md#hausman-test).
+The test follows `cov_type`: with the default `"classical"` it is the classical version, and with `cov_type="cluster"` the cluster-robust one. It tests the regressors that vary within entities: the three values are `None` when no coefficient can be tested. See [Definitions: RE](../methods/re.md#hausman-test).
 
 ## Fixed or random effects?
 

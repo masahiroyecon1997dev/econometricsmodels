@@ -162,6 +162,7 @@ def _expected_df(
 def _options(
     cov_type: str,
     *,
+    entity: str = "entity",
     dk_bandwidth: int | None = None,
     dk_time: str = "time",
 ) -> FEOptions:
@@ -170,7 +171,8 @@ def _options(
         return FEOptions(
             cov_type="dk", dk_time=dk_time, dk_bandwidth=dk_bandwidth
         )
-    return FEOptions(cov_type=cov_type)
+    cluster = entity if cov_type == "cluster" else None
+    return FEOptions(cov_type=cov_type, cluster=cluster)
 
 
 def _fit_frame(
@@ -314,7 +316,7 @@ def test_skewed_entity_sizes_cluster_matches_plm(crosscheck):
 @pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
 def test_wagepan_one_way_matches_plm(crosscheck, cov_type):
     df = load_wooldridge_dataset("wagepan")
-    options = _options(cov_type, dk_time=WAGEPAN_TIME)
+    options = _options(cov_type, entity=WAGEPAN_ENTITY, dk_time=WAGEPAN_TIME)
     res = FE(
         df,
         y=WAGEPAN_Y,

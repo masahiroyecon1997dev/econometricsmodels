@@ -110,7 +110,7 @@ def test_cluster_matches_statsmodels(reference, scenario):
         y="y",
         x=x_cols,
         effects=["entity"],
-        options=REOptions(cov_type="cluster"),
+        options=REOptions(cov_type="cluster", cluster="entity"),
     ).fit()
 
     _check(
@@ -192,7 +192,7 @@ def test_wagepan_cluster_matches_statsmodels(reference):
         y=WAGEPAN_Y,
         x=WAGEPAN_X,
         effects=[WAGEPAN_ENTITY],
-        options=REOptions(cov_type="cluster"),
+        options=REOptions(cov_type="cluster", cluster=WAGEPAN_ENTITY),
     ).fit()
 
     _check(

@@ -11,6 +11,7 @@
 //! - `validation.rs`: 入力検証・エラー返却・検証順序
 
 use crate::panel::common::PanelError;
+use crate::panel::common::cluster_on_entity;
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator};
 use crate::panel::fe_iv::common::FeIvInput;
 use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
@@ -36,6 +37,7 @@ pub(super) fn fit(
     effects: FeEffects,
     cov_type: FeCovType,
 ) -> Result<FeTwoSlsEstimator, PanelError> {
+    let cov_type = cluster_on_entity(cov_type, &input.index().effect_codes()[0]);
     FeTwoSlsEstimator::fit(input, effects, cov_type, 0.95)
 }
 
@@ -47,6 +49,7 @@ pub(super) fn fit_with_stages(
     effects: FeEffects,
     cov_type: FeCovType,
 ) -> Result<(FeTwoSlsEstimator, Vec<FeEstimator>), PanelError> {
+    let cov_type = cluster_on_entity(cov_type, &input.index().effect_codes()[0]);
     FeTwoSlsEstimator::fit_with_first_stages(
         input,
         effects,

@@ -172,8 +172,14 @@ def test_fe_classical_uses_t_with_panel_residual_df(panel_df):
 
 
 def test_fe_cluster_uses_g_minus_one_df(panel_df):
-    """FEの既定`cov_type`は`"cluster"`（entity単位）で、自由度は`G-1`。"""
-    res = FE(panel_df, y="y", x=["x1", "x2"], effects=["entity"]).fit()
+    """FEの`cov_type="cluster"`は、自由度が`G-1`。"""
+    res = FE(
+        panel_df,
+        y="y",
+        x=["x1", "x2"],
+        effects=["entity"],
+        options=FEOptions(cov_type="cluster", cluster="entity"),
+    ).fit()
     _check_t(res, N_ENTITIES - 1)
 
 
@@ -205,8 +211,8 @@ def test_fe_iv_classical_uses_t_with_panel_residual_df(panel_df):
 
 
 def test_fe_iv_cluster_uses_g_minus_one_df(panel_df):
-    """FEIVの既定`cov_type`は`"cluster"`（entity単位）で、自由度は`G-1`。"""
-    res = _fe_iv(panel_df)
+    """FEIVの`cov_type="cluster"`は、自由度が`G-1`。"""
+    res = _fe_iv(panel_df, cov_type="cluster", cluster="entity")
     _check_t(res, N_ENTITIES - 1)
     assert res.wald_df_denom == N_ENTITIES - 1
 
@@ -223,6 +229,7 @@ def test_fe_iv_gmm_uses_normal_and_chi2(panel_df, cov_type):
     options = FEIVOptions(
         estimator="gmm",
         cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
         dk_time="time" if cov_type == "dk" else None,
     )
     res = FEIV(
@@ -254,8 +261,14 @@ def test_re_classical_uses_t_with_residual_df(panel_df):
 
 
 def test_re_cluster_uses_g_minus_one_df(panel_df):
-    """REの既定`cov_type`は`"cluster"`（entity単位）で、自由度は`G-1`。"""
-    res = RE(panel_df, y="y", x=["x1", "x2"], effects=["entity"]).fit()
+    """REの`cov_type="cluster"`は、自由度が`G-1`。"""
+    res = RE(
+        panel_df,
+        y="y",
+        x=["x1", "x2"],
+        effects=["entity"],
+        options=REOptions(cov_type="cluster", cluster="entity"),
+    ).fit()
     _check_t(res, N_ENTITIES - 1)
 
 
@@ -286,7 +299,7 @@ def test_test_stats_are_consistent_with_stat_df_for_t_dist(panel_df):
 #
 # `stat_df`は`cluster`のとき`G-1`、`dk`のとき`T-1`（時点数）、それ以外
 # （`classical`/`hc1`〜`hc3`）は`df_resid`。`G`は`cluster`列のクラスター数で、
-# 既定（`cluster`省略）ではentity数だが、他の列を指定すればそのクラスター数になる。
+# entityの列を指定すればentity数、他の列を指定すればそのクラスター数になる。
 
 
 @pytest.mark.parametrize("two_way", [False, True])
@@ -379,7 +392,7 @@ def test_re_dk_uses_t_minus_one_of_the_time_column(panel_df, time, n_periods):
             FE_DF_RESID_TWO_WAY,
         ),
         ("fe", {"cov_type": "hc2", "two_way": True}, FE_DF_RESID_TWO_WAY),
-        ("fe", {"cov_type": "cluster"}, N_ENTITIES - 1),
+        ("fe", {"cov_type": "cluster", "cluster": "entity"}, N_ENTITIES - 1),
         ("fe", {"cov_type": "cluster", "cluster": "grp"}, N_GROUPS - 1),
         ("fe", {"cov_type": "cluster", "cluster": "coarse"}, N_COARSE - 1),
         ("fe", {"cov_type": "cluster", "cluster": "time"}, N_PERIODS - 1),
@@ -400,7 +413,7 @@ def test_re_dk_uses_t_minus_one_of_the_time_column(panel_df, time, n_periods):
         ),
         ("re", {"cov_type": "classical"}, RE_DF_RESID),
         ("re", {"cov_type": "hc1"}, RE_DF_RESID),
-        ("re", {"cov_type": "cluster"}, N_ENTITIES - 1),
+        ("re", {"cov_type": "cluster", "cluster": "entity"}, N_ENTITIES - 1),
         ("re", {"cov_type": "cluster", "cluster": "grp"}, N_GROUPS - 1),
         ("re", {"cov_type": "cluster", "cluster": "coarse"}, N_COARSE - 1),
         ("re", {"cov_type": "cluster", "cluster": "time"}, N_PERIODS - 1),

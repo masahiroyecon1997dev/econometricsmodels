@@ -30,7 +30,9 @@ from econometricsmodels import (
     ComputationError,
     ErrorCode,
     FEIVOptions,
+    FEOptions,
     IVOptions,
+    REOptions,
 )
 
 if TYPE_CHECKING:
@@ -83,8 +85,20 @@ _FITTERS: dict[str, Callable[[pl.DataFrame], object]] = {
         ["z1", "z2", "z3"],
         options=IVOptions(estimator="gmm"),
     ).fit(),
-    "fe": lambda df: FE(df, "y", ["a", "b", "d"], effects=["entity"]).fit(),
-    "re": lambda df: RE(df, "y", ["a", "b", "d"], effects=["entity"]).fit(),
+    "fe": lambda df: FE(
+        df,
+        "y",
+        ["a", "b", "d"],
+        effects=["entity"],
+        options=FEOptions(cov_type="cluster", cluster="entity"),
+    ).fit(),
+    "re": lambda df: RE(
+        df,
+        "y",
+        ["a", "b", "d"],
+        effects=["entity"],
+        options=REOptions(cov_type="cluster", cluster="entity"),
+    ).fit(),
     "fe_iv": lambda df: FEIV(
         df,
         y="y",
@@ -92,6 +106,7 @@ _FITTERS: dict[str, Callable[[pl.DataFrame], object]] = {
         x_endog=["d"],
         instruments=["z1", "z2", "z3"],
         effects=["entity"],
+        options=FEIVOptions(cov_type="cluster", cluster="entity"),
     ).fit(),
 }
 
@@ -107,7 +122,12 @@ def _FE_IV_GMM(df: pl.DataFrame) -> object:
         x_endog=["d"],
         instruments=["z1", "z2", "z3"],
         effects=["entity"],
-        options=FEIVOptions(estimator="gmm"),
+        options=FEIVOptions(
+            estimator="gmm",
+            gmm_weight_type="cluster",
+            cov_type="cluster",
+            cluster="entity",
+        ),
     ).fit()
 
 

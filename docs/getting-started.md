@@ -112,7 +112,7 @@ Methods with extra inputs add arguments:
 
 Columns that define the model are arguments; everything optional, including optional columns such as `cluster`, goes in the options object. [Arguments and options](guide/api-conventions.md) gives the rule and lists the arguments of every model.
 
-The default `cov_type` differs between methods (for example `"classical"` for OLS and `"cluster"` for the panel models). The *Options at a glance* table on each method's *Options and results* page gives it.
+The default `cov_type` is `"classical"` in every model. For panel data, classical standard errors are typically too small, so consider `cov_type="cluster"` with `cluster`. The *Options at a glance* table on each method's *Options and results* page lists the available types.
 
 ## Handling errors
 

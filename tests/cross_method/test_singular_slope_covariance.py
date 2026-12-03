@@ -101,8 +101,11 @@ def _single_options(cov_type: str) -> dict[str, str]:
     )
 
 
-def _panel_options(cov_type: str) -> dict[str, str]:
-    return {"dk": {"dk_time": "time"}}.get(cov_type, {})
+def _panel_options(cov_type: str, cluster: str = "id") -> dict[str, str]:
+    return {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": cluster},
+    }.get(cov_type, {})
 
 
 def _fit_single(
@@ -154,7 +157,7 @@ def _fit_panel(
 ) -> object:
     panel = _panel_data(unit) if panel is None else panel
     effects = ["id"] if effects is None else effects
-    extra = _panel_options(cov_type)
+    extra = _panel_options(cov_type, effects[0])
     if model == "FE":
         return FE(
             panel,
@@ -274,7 +277,7 @@ def test_gmm_with_an_estimated_weight_stops_before_the_overall_test(
     instruments: list[str],
     unit: float,
 ) -> None:
-    """robust・cluster重み（既定はcluster）のFE-GMMは、1段階目の残差が0の行の方向で重みがほぼ特異に
+    """robust・cluster重みのFE-GMMは、1段階目の残差が0の行の方向で重みがほぼ特異に
     なり、全体検定より前の点推定で止まる（行は名指ししない。`cov_type`・過剰識別かによらない）。その方向の
     分散は0か丸め誤差の大きさになるので、重み行列の分解（`GMM_WEIGHT`）と係数の分解（`GMM_BREAD`）の
     どちらで止まるかは丸めで変わる。
@@ -295,6 +298,7 @@ def test_gmm_with_an_estimated_weight_stops_before_the_overall_test(
                 gmm_type=gmm_type,
                 gmm_weight_type=weight,
                 cov_type=cov_type,
+                cluster="id" if "cluster" in (weight, cov_type) else None,
             ),
         ).fit()
     assert info.value.params["matrix"] in {"GMM_WEIGHT", "GMM_BREAD"}
@@ -323,6 +327,9 @@ def test_a_column_that_is_only_an_instrument_does_not_stop_the_fit(
     """短い個体の中でだけ動く列が除外操作変数なら、傾きの空間に入らないので推定できる。その行の
     残差は0でない（操作変数のレバレッジが1でも、残差が0とは限らない）。robust・cluster重みの反復GMMは
     含めない: 反復がその行の残差を0へ追い込んで重みが特異になるデータがあり、結果がデータに依る。"""
+    extra = _panel_options(cov_type)
+    if estimator.get("gmm_weight_type") == "cluster":
+        extra["cluster"] = "id"
     result = FEIV(
         _panel_data(1.0),
         y="y",
@@ -330,9 +337,7 @@ def test_a_column_that_is_only_an_instrument_does_not_stop_the_fit(
         x_endog=["endog"],
         instruments=["z", "x2"],
         effects=["id"],
-        options=FEIVOptions(
-            cov_type=cov_type, **estimator, **_panel_options(cov_type)
-        ),
+        options=FEIVOptions(cov_type=cov_type, **estimator, **extra),
     ).fit()
     assert all(np.isfinite(v) for v in result.std_errors.values())
     # 残差が0（丸め誤差）でないことの確認で、許容誤差内の一致ではない。

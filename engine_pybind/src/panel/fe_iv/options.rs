@@ -39,10 +39,11 @@ pub struct FEIVOptions {
     #[pyo3(get)]
     pub estimator: String,
 
-    /// Standard error type: one of "classical", "hc1", "hc2", "hc3", "cluster", "dk".
-    /// Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. Defaults to
-    /// "cluster", grouped by the first column of `effects` unless `cluster` names another.
-    /// With both estimators
+    /// Standard error type: one of "classical" (default), "hc1", "hc2", "hc3", "cluster",
+    /// "dk". Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. The default
+    /// assumes uncorrelated, homoskedastic errors; panel errors are usually correlated
+    /// within a group over time, and classical standard errors are then typically too
+    /// small, so consider `cov_type="cluster"` with `cluster`. With both estimators
     /// the first-stage regressions, the Wu-Hausman test and the diagnostics that depend on a
     /// covariance (`kleibergen_paap()` and `effective_f()`) follow it. With `estimator="2sls"`
     /// it also sets the weight of `c_stat()`. With `estimator="gmm"` it is independent of
@@ -59,8 +60,9 @@ pub struct FEIVOptions {
 
     /// Column name to use as the cluster group key, for `cov_type="cluster"` and, with
     /// `estimator="gmm"`, for `gmm_weight_type="cluster"` (`gmm_type="two_step"` or
-    /// `"iterated"`). When `None`, the first column of `effects` is used automatically.
-    /// Specifying it when neither uses it raises `ValidationError`.
+    /// `"iterated"`). Required when either is "cluster": leaving it unset raises
+    /// `ValidationError`, and the columns of `effects` are not used instead. Specifying it
+    /// when neither uses it raises `ValidationError`.
     #[pyo3(get)]
     pub cluster: Option<String>,
 
@@ -92,11 +94,12 @@ pub struct FEIVOptions {
     pub gmm_type: Option<String>,
 
     /// Weight matrix of the moment conditions: one of "classical", "robust", "cluster"
-    /// (case-insensitive). `None` (default) means "cluster", with the groups of `cluster`
-    /// (the first column of `effects` if `cluster` is `None`). "classical" gives the same
-    /// point estimate as 2SLS; "robust" assumes the within-transformed
-    /// errors are uncorrelated over time, which does not hold for short panels, so it is
-    /// not recommended there. There is no "hac" weight. Specifying it with `estimator="2sls"`
+    /// (case-insensitive). `None` (default) means "classical", which gives the same point
+    /// estimate as 2SLS (also with `gmm_type="two_step"`, the default).
+    /// "cluster" uses the groups of `cluster`, which it requires. "robust" assumes the
+    /// within-transformed errors are uncorrelated over time, which does not hold for short
+    /// panels, so it is not recommended there. There is no "hac" weight. Specifying it with
+    /// `estimator="2sls"`
     /// or with `gmm_type="one_step"` (which uses the fixed weight `(Z'Z)^-1` and has no weight
     /// type) raises `ValidationError`.
     #[pyo3(get)]
@@ -173,7 +176,7 @@ impl FEIVOptions {
     #[pyo3(signature = (
         *,
         estimator = "2sls".to_string(),
-        cov_type = "cluster".to_string(),
+        cov_type = "classical".to_string(),
         confidence_level = 0.95,
         cluster = None,
         dk_time = None,

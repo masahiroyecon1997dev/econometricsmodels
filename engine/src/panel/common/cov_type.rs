@@ -33,8 +33,8 @@ pub enum PanelCovType {
     Hc2,
     /// Hc2よりさらに保守的なレバレッジ補正。
     Hc3,
-    /// クラスターロバスト。`groups`が`None`なら`entity`引数の列を自動的に使う
-    /// （3.2節、`cluster`省略時のデフォルト挙動）。`Some`のコードの行数が`n`と食い違うと
+    /// クラスターロバスト。`groups`が`None`の場合、`fit()`は`PanelError::ClusterColumnRequired`を
+    /// 返す（`effects`の列を暗黙にクラスターにしない）。`Some`のコードの行数が`n`と食い違うと
     /// `CommonError::ClusterDimensionMismatch`（`GroupCodes`のdoc参照）。
     Cluster { groups: Option<GroupCodes> },
     /// Driscoll-Kraay型パネルHAC（3.1節）。`bandwidth`が`None`なら

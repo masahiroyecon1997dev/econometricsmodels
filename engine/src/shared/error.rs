@@ -296,9 +296,9 @@ impl ErrorInfo for CommonError {
                     .param("n_params", *k)
                     .param("min_obs", k + 1)
             }
-            Self::MissingClusterColumn { setting } => {
-                ErrorReport::new(ErrorCode::ClusterRequired).param("setting", setting.name())
-            }
+            Self::MissingClusterColumn { setting } => ErrorReport::new(ErrorCode::ClusterRequired)
+                .param("setting", setting.name())
+                .param("example", "firm_id"),
             Self::InsufficientClusters { setting, g } => {
                 ErrorReport::new(ErrorCode::ClusterCountTooSmall)
                     .param("setting", setting.name())

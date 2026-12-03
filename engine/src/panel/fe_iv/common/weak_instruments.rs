@@ -31,7 +31,6 @@ use crate::panel::fe::{FeCovType, FeEffects, FeEstimator};
 use crate::shared::covariance::HcVariant;
 use crate::shared::effective_f::{EffectiveF, effective_f};
 use crate::shared::error::CommonError;
-use crate::shared::group_codes::GroupCodes;
 use crate::shared::instrumental_variables::partial_f_statistic;
 use crate::shared::kleibergen_paap::{KleibergenPaap, kleibergen_paap};
 use crate::shared::score_covariance::ScoreCovariance;
@@ -163,7 +162,10 @@ impl WeakInstrumentView<'_> {
                 )
             }
             FeCovType::Cluster { groups: explicit } => {
-                let cluster: &GroupCodes = explicit.as_ref().unwrap_or(&groups[0]);
+                // `groups`が無い入力は、構造式の共分散が`fit`で弾いている。
+                let Some(cluster) = explicit.as_ref() else {
+                    return Err(CommonError::internal("the cluster groups are missing").into());
+                };
                 // `K ≥ l + 1`（`fe_cluster_k_correction`の下限）なので`K − l`は引き算で足りる。全ての次元が
                 // クラスターに入れ子なら1、どれも入れ子でなければ`neffects`、部分的なら中間。
                 let k = fe_cluster_k_correction(&levels, l + neffects, l, cluster);

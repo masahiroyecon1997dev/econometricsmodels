@@ -23,10 +23,10 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
 
   | フィールド | 型 | デフォルト | 説明 |
   |---|---|---|---|
-  | `cov_type` | `str` | `"cluster"` | `"classical"` / `"hc1"`〜`"hc3"` / `"cluster"` / `"dk"`（大小無視）。`"hc0"`は非対応 |
+  | `cov_type` | `str` | `"classical"` | `"classical"` / `"hc1"`〜`"hc3"` / `"cluster"` / `"dk"`（大小無視）。`"hc0"`は非対応 |
   | `confidence_level` | `float` | `0.95` | |
   | `dk_time` | `str \| None` | `None` | `cov_type="dk"`時のDK時点列（`FEOptions.dk_time`と同名・同じ意味。`"dk"`では必須で、`effects`の列は借用されない）。RE自身の準偏差変換には使わない。`"dk"`以外で指定すると`ValidationError` |
-  | `cluster` | `str \| None` | `None` | `cov_type="cluster"`時のグループキー列名。省略時は`effects`の先頭の列をそのまま使う。他の`cov_type`で指定すると`ValidationError` |
+  | `cluster` | `str \| None` | `None` | クラスターのグループキー列名。`cov_type="cluster"`では必須（未指定は`CLUSTER_REQUIRED`。`effects`の列は借用しない。`panel-common.md`参照）。他の`cov_type`で指定すると`ValidationError` |
   | `dk_bandwidth` | `int \| None` | `None` | DK HACのバンド幅。省略時は自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
   | `variance_method` | `str` | `"swamy_arora"` | 分散成分の推定法: `"swamy_arora"`（既定、3.1節）/ `"wallace_hussain"` / `"amemiya"`（3.1.2節。`plm`の`random.method`の`swar`・`walhus`・`amemiya`）。大小無視。1-way・2-wayとも指定でき、末尾に置く（先頭5個の並びは`FEOptions`と同じ。引数はキーワード専用）。未知の値は`ValidationError` |
 
@@ -303,8 +303,8 @@ FE実装時（`panel::fe`）のcov_type計算関数（`design_matrix_from_column
 `conf_lower`/`conf_upper`/`cov_type`）を保持する（Classical/HC1のような「`OlsEstimator`
 委譲でも数値的に正しい」cov_typeであっても、Cluster/HACとの非対称なAPIを避けるため）。
 
-- **2-wayも同じ規約**: 小標本補正・レバレッジ・自由度は1-wayと変わらず、`cluster`の既定も`effects[0]`（個体）の
-  まま。個体と時点の同時クラスタリングは未対応（5章）。
+- **2-wayも同じ規約**: 小標本補正・レバレッジ・自由度は1-wayと変わらず、`cluster`はどちらでも必須。
+  個体と時点の同時クラスタリングは未対応（5章）。
 - **HC2/HC3の参照実装が無い**: `linearmodels`は`RandomEffects`・`PanelOLS`どちらも
   "heteroskedastic"（HC1相当）しか持たない。REは`plm::vcovHC(fit, method="white1",
   type="HC2"/"HC3")`と比べる（バランス・不均衡とも`plm`自身のREと機械精度で一致する）。
@@ -438,8 +438,8 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
   `Amemiya`は時間不変の個体平均の列を拒否するため、相関ランダム効果とは併用できない
   （`swamy_arora`・`wallace_hussain`で使う）。
 - **`cov_type`連動**: 補助回帰のWald検定の共分散はRE本体の`cov_type`に対応させる
-  （専用オプションは設けない）。既定の`cov_type="cluster"`ではcluster-robust版（Wooldridgeの
-  robust Hausman検定）になり、`cov_type="classical"`では帰無仮説のもとでREが完全に効率的
+  （専用オプションは設けない）。`cov_type="cluster"`ではcluster-robust版（Wooldridgeの
+  robust Hausman検定）になり、既定の`cov_type="classical"`では帰無仮説のもとでREが完全に効率的
   （等分散・系列無相関）という前提の古典版になる。前提が崩れる場合にclassical版は
   サイズが歪みうる。
 
@@ -447,7 +447,7 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
   |---|---|---|
   | `classical` | `OlsEstimator`のClassical | `phtest(method = "aux")` |
   | `hc1`/`hc2`/`hc3` | `OlsEstimator`のHc1/Hc2/Hc3 | `vcovHC(method = "white1", type = "HC1"/"HC2"/"HC3")` |
-  | `cluster` | `OlsEstimator`のCluster（`cluster`省略時は`effects`の先頭の列） | `vcovHC(method = "arellano", type = "sss")` |
+  | `cluster` | `OlsEstimator`のCluster（`cluster`列） | `vcovHC(method = "arellano", type = "sss")` |
   | `dk` | Driscoll-Kraay（`panel_driscoll_kraay_cov_params`を補助回帰に適用） | `vcovSCC(maxlag = dk_bandwidth, type = "HC1")` |
 
   - **【補正式の混在を解消済み】**: 当初、補助回帰は`OlsEstimator`の補正式
@@ -466,7 +466,7 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
     `t_periods-1`に揃える）、Bartlett重みは同形。
   - 統計量の定義（Wald統計量）は`cov_type`によらず一定で、Wu-Hausman（IV、F版）とは異なる。
   - DKは時点数`T`→∞の漸近論に基づくため、`T`が短いと検定サイズが歪みうる。
-  - `cluster`（既定）ではクラスター数`G`が補助回帰の傾き係数の数`2k`を超える必要がある
+  - `cluster`ではクラスター数`G`が補助回帰の傾き係数の数`2k`を超える必要がある
     （RE本体は`G > k`で足りるため、RE本体が成功してもfitが失敗しうる）。
 - **`None`になるのは検定できる傾き係数が無い場合のみ**（時間変化のある列が無い、または残りがすべて
   別名の列のとき。説明変数がすべて時間不変の場合や、全ての時間変化列の個体平均を加えた場合に
@@ -478,7 +478,7 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
   同じ事前検証）、`dk`では時点数`T`がRE本体の傾き係数の数`q`（時間不変の列も数える。ハウスマン検定の対象より
   多いか同数）以下（`T <= q`、`ValidationError`、全体F検定の条件。
   DK共分散のrankは`T-1`以下のため。FEのF検定と同じ事前検証
-  `PanelError::InsufficientDkPeriodsForInference`）。RE本体は成功する入力でも、`cov_type="cluster"`（既定）で
+  `PanelError::InsufficientDkPeriodsForInference`）。RE本体は成功する入力でも、`cov_type="cluster"`で
   `G <= 2k`の場合はfitが失敗するため、`cov_type="classical"`等を指定するか
   クラスター数を増やす。singleton entity等による内部1-way FE推定の失敗は、
   分散成分（σ_ε²）推定が先に失敗するため`RE.fit()`自体が失敗する（時間不変変数は

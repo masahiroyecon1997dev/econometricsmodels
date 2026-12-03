@@ -220,7 +220,10 @@ def _fe_case(cov_type: str, eps: float) -> _Case:
         y="y",
         x=["x1", "x3"],
         effects=["entity"],
-        options=FEOptions(cov_type=cov_type),
+        options=FEOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
     ).fit()
     rows = _within(df, ["x1", "x3", "y"])
     n = df.height
@@ -376,7 +379,10 @@ def _fe_iv_case(cov_type: str, eps: float) -> _Case:
         x_endog=["endog"],
         instruments=["z1", "z2", "z3"],
         effects=["entity"],
-        options=FEIVOptions(cov_type=cov_type),
+        options=FEIVOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
     ).fit()
     n = df.height
     rows = _within(df, ["x1", "x3", "endog", "z1", "z2", "z3", "y"])
@@ -405,7 +411,10 @@ def _re_case(cov_type: str, eps: float) -> _Case:
         y="y",
         x=["x1", "x3"],
         effects=["entity"],
-        options=REOptions(cov_type=cov_type),
+        options=REOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
     ).fit()
     (theta,) = {F(t) for t in res.theta.values()}
     entity = df["entity"].to_list()

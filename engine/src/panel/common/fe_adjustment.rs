@@ -97,7 +97,7 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
 ///
 /// - `count_nested == 0`（どの次元もネストしていない、Stataの`xtreg,fe`型）:
 ///   `K = df_model`（固定効果ダミーをフルカウント）
-/// - `count_nested == m`（全次元がネスト。1-way・cluster=entityがこの既定ケース）:
+/// - `count_nested == m`（全次元がネスト。代表例は1-way・cluster=entity）:
 ///   `K = df_model - nested_size_sum + m`
 /// - それ以外（2-way FEで一部の次元だけネスト）:
 ///   `K = df_model - (nested_size_sum - count_nested)`
@@ -127,7 +127,7 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
 /// 方針と同型——ここでは`Result`ではなく`usize`の恒等式だが、同じ考え方で
 /// 「なぜ到達しないか」を明記する）。
 ///
-/// 具体例（実地検証済み）: 1-way FE（`n_entities=20`）・`cluster=entity`（既定）・
+/// 具体例（実地検証済み）: 1-way FE（`n_entities=20`）・`cluster=entity`・
 /// `k=2`なら`df_model=22`・`nested_size_sum=20`・`count_nested=m=1`で`K=22-20+1=3`
 /// （`k+1=3`と一致、フロアはno-op）。
 ///
@@ -204,7 +204,7 @@ fn every_level_splits_once_across_two_groups(levels: &GroupCodes, groups: &Group
 /// 2グループに1つずつ分かれると、各水準の2観測で`x̃`・`ẽ`が符号反転し、両グループに同じ寄与が
 /// 入ってスコアが等しくなる。正規方程式でスコアの和はゼロのため、両方ゼロになる。entity方向
 /// （2時点のパネルをtimeでクラスタリング等）だけでなく、2-wayではtime方向（エンティティ2つのパネルを
-/// entityでクラスタリング——Clusterの既定——等）も、高次元ではどの次元も同じ構造になる。
+/// entityでクラスタリング等）も、高次元ではどの次元も同じ構造になる。
 ///
 /// `levels`は吸収した全ての効果の次元（`effects`の順。1-wayは1つ）。
 pub(super) fn two_group_split_is_degenerate(levels: &[&GroupCodes], groups: &GroupCodes) -> bool {
@@ -280,7 +280,7 @@ mod tests {
     }
 
     #[test]
-    fn fixef_dimension_nested_within_cluster_true_for_default_entity_grouping() {
+    fn fixef_dimension_nested_within_cluster_true_for_entity_grouping() {
         let entity = codes(&["a", "a", "b", "b"]);
         assert!(fixef_dimension_nested_within_cluster(&entity, &entity));
     }

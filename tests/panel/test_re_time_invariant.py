@@ -114,8 +114,8 @@ def _frame(scenario: str) -> pl.DataFrame:
 def _options(cov_type: str, cluster: str | None = None) -> REOptions:
     if cov_type == "dk":
         return REOptions(cov_type="dk", dk_time="time")
-    if cov_type == "cluster" and cluster is not None:
-        return REOptions(cov_type="cluster", cluster=cluster)
+    if cov_type == "cluster":
+        return REOptions(cov_type="cluster", cluster=cluster or "entity")
     return REOptions(cov_type=cov_type)
 
 
@@ -387,7 +387,10 @@ def test_wagepan_matches_plm(reference, name, x_cols, cov_type):
         y="lwage",
         x=x_cols,
         effects=["nr"],
-        options=REOptions(cov_type=cov_type),
+        options=REOptions(
+            cov_type=cov_type,
+            cluster="nr" if cov_type == "cluster" else None,
+        ),
     ).fit()
     ref = reference["wooldridge"][name]
     plm = _plm_stats(ref[cov_type], ref[HAUSMAN_KEY][cov_type])
@@ -417,7 +420,10 @@ def test_wagepan_hausman_matches_plm(reference, name, x_cols, cov_type):
     options = (
         REOptions(cov_type="dk", dk_time="year")
         if cov_type == "dk"
-        else REOptions(cov_type=cov_type)
+        else REOptions(
+            cov_type=cov_type,
+            cluster="nr" if cov_type == "cluster" else None,
+        )
     )
     res = RE(
         _wagepan_frame(),

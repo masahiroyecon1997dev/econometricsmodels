@@ -107,7 +107,7 @@
 //! - **`cov_type`連動**: 補助回帰のWald検定の共分散はRE本体の`cov_type`に対応させる（専用オプションは
 //!   設けない）。Classical/Hc1〜Hc3は`OlsEstimator`の同名`CovType`で当てはめる。Cluster・Dkは補助回帰を
 //!   Classicalで当てはめて係数・残差だけを得て、共分散を整数コード版の`panel_cluster_cov_params`
-//!   （`groups`が`None`ならentityのコード。`OlsEstimator`のクラスター共分散は`String`列で毎回
+//!   （`cluster`列のコード。`OlsEstimator`のクラスター共分散は`String`列で毎回
 //!   グループ化し直すため避ける）・`panel_driscoll_kraay_cov_params`で計算する。小標本補正の式は
 //!   RE本体と同じ形で、`K`が補助回帰の説明変数の数`2k+1`になる点だけが違う。Wald検定の分母自由度は
 //!   DKで`t_periods-1`。ロバストに検定するのは対象の`k×k`ブロックだけなので、`2k`側が極端に悪条件でも
@@ -287,7 +287,7 @@ impl ReEstimator {
     ///   単純に`df_model`（変換済み定数列を含む設計行列の全列数）をそのまま渡せば
     ///   よい——`OlsEstimator`自身の`cluster_cov_params`と数式的に同一になる
     ///   （`plm::vcovHC(type="sss")`と同じ式であることを確認済み）。`groups`が`None`
-    ///   なら`input`のエンティティ列（`ReInput`が構築時にコード化したもの）を使う。
+    ///   なら`PanelError::ClusterColumnRequired`（`effects`の列で補わない）。
     /// - **HAC（Driscoll-Kraay）**: FEと同じfixestの`vcov="DK"`型の補正
     ///   （`K=df_model`・`G`相当は`t_periods`。`linearmodels`の`cov_type="kernel"`とは一致しない）。時系列順序は
     ///   `ReCovType::Dk.time`を使う。
@@ -304,6 +304,7 @@ impl ReEstimator {
     ///   自由度不足、またはbetween回帰の失敗）は、その`PanelError`をそのまま伝播する。
     /// - 準偏差変換済みデータへの委譲が失敗した場合（観測数不足・特異行列等）は
     ///   `PanelError::QuasiDemeanedRegressionFailed`。
+    /// - `cov_type=Cluster`で`groups`が`None`なら`PanelError::ClusterColumnRequired`。
     /// - `cov_type=Cluster`でクラスター数が不足する場合は`CommonError::
     ///   InsufficientClusters`/`InsufficientClustersForInference`（`PanelError::
     ///   Common`経由）。

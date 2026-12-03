@@ -11,7 +11,7 @@
 ## 検査の順序
 
 - **構造方程式の検査（設定値→識別→観測数→クラスター数→定数`y`、`validate_iv_fit_inputs`）は`fit_frame`で`compute_first_stage`より前に呼ぶ。`q`・`k`・`l`の式をpybindに複製しない**: 第一段階の回帰変数・クラスター係数の数は構造方程式以上なので、先に第一段階を回すと構造方程式の検査が`FirstStageFailed`に隠れてPythonから到達できない。回帰ガード: `tests/iv/test_iv_validation.py`の`test_observation_count_boundaries`・`test_cluster_count_boundaries`・`test_cluster_count_between_structural_and_first_stage_slopes_leaves_first_stage_f_undefined`。詳細: `docs/spec/iv-spec.md`1.1節・3.1節。
-- **`build_iv_input`の報告順（値→使われないオプション→`hac_time`の欠落→役割→列→オプションの列）を変えるときは`tests/cross_method/test_validation_order.py`を合わせる。GMMの重みの列も`build_iv_input`で抽出して`BuiltIvInput.plan`で`fit`に渡す。`gmm_max_iter`は`i64`のまま渡し、範囲の検査はengineに任せる**: 負値もengineが`GMM_MAX_ITER_OUT_OF_RANGE`にする。詳細: `docs/spec/iv-spec.md`3.10節。
+- **`build_iv_input`の報告順（値→使われないオプション→`hac_time`・`cluster`の欠落→役割→列→オプションの列）を変えるときは`tests/cross_method/test_validation_order.py`を合わせる。GMMの重みの列も`build_iv_input`で抽出して`BuiltIvInput.plan`で`fit`に渡す。`gmm_max_iter`は`i64`のまま渡し、範囲の検査はengineに任せる**: 負値もengineが`GMM_MAX_ITER_OUT_OF_RANGE`にする。詳細: `docs/spec/iv-spec.md`3.10節。
 
 ## GMMのオプション
 

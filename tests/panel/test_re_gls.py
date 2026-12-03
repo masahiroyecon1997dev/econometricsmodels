@@ -63,7 +63,10 @@ def _fit(scenario: str, cov_type: str):
         y="y",
         x=x_cols,
         effects=["entity"],
-        options=REOptions(cov_type=cov_type),
+        options=REOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
     ).fit()
 
 

@@ -41,7 +41,7 @@ which is \(k + N\) for one column in `effects` and \(k + N + T - 1\) for two. Th
 
 ## Covariance of the coefficients: `cov_type`
 
-All options are sandwich estimators \((\tilde X'\tilde X)^{-1}\hat S(\tilde X'\tilde X)^{-1}\) on the within-transformed data, scaled as below. Standard errors are the square roots of the diagonal, and the covariance matrix of the coefficients is available as `cov_params` on the results (it holds the slope coefficients only, not the fixed effects). `cov_type` defaults to `"cluster"` on the first column of `effects` (the entity), because panel data almost always have within-entity serial correlation. This is the clustering variable that `fixest` uses for `vcov = "cluster"` (its first fixed effect); the default of `fixest` 0.14.2 itself is IID standard errors. `"hc0"` is not available.
+All options are sandwich estimators \((\tilde X'\tilde X)^{-1}\hat S(\tilde X'\tilde X)^{-1}\) on the within-transformed data, scaled as below. Standard errors are the square roots of the diagonal, and the covariance matrix of the coefficients is available as `cov_params` on the results (it holds the slope coefficients only, not the fixed effects). `cov_type` defaults to `"classical"`, as the default of `fixest` 0.14.2 (IID standard errors). Panel data almost always have within-entity serial correlation, so `"cluster"` is usually the better choice; it requires `cluster`, and no column of `effects` is used when it is not given (`fixest` clusters by its first fixed effect for `vcov = "cluster"`). `"hc0"` is not available.
 
 | `cov_type` | Covariance |
 |---|---|
@@ -55,7 +55,7 @@ The leverage of the full dummy-variable regression is \(h_{it} = h^{\text{dummy}
 
 ### Cluster-robust: small-sample factor
 
-With \(G\) clusters (`cluster`, by default the entities), the small-sample factor \(f\) is
+With \(G\) clusters (the groups of the `cluster` column), the small-sample factor \(f\) is
 
 \[
 f = \frac{G}{G-1}\cdot\frac{n-1}{n-K}
@@ -65,7 +65,7 @@ following `fixest`'s default `ssc()`. The effective number of parameters \(K\) d
 
 | Fixed effects | \(K\) |
 |---|---|
-| At least one column nested (the default one-way model, clustered by entity, has all its columns nested; in a two-way model typically the first column is) | \(\mathrm{df}_{\text{model}}\) minus the number of groups of the nested columns, plus the number of nested columns |
+| At least one column nested (a one-way model clustered by the entity has all its columns nested; in a two-way model typically the first column is) | \(\mathrm{df}_{\text{model}}\) minus the number of groups of the nested columns, plus the number of nested columns |
 | No column nested | \(\mathrm{df}_{\text{model}}\) |
 
 and \(K\) is never allowed to be below \(k+1\).

@@ -33,8 +33,9 @@ pub(crate) struct PanelMomentInput<'a> {
     pub(crate) df_model: usize,
     /// 検定する傾き係数の数`q`（構造式の係数の数`k`）。クラスター数・時点数が`q`を超えるかの検証に使う。
     pub(crate) n_slopes: usize,
-    /// entityのコード。`Cluster { groups: None }`のクラスター変数の既定。
-    pub(crate) entity: &'a GroupCodes,
+    /// `effects`の1つ目の列名。`Cluster { groups: None }`のエラーの案内に載せるだけで、
+    /// 計算には使わない。
+    pub(crate) entity_name: &'a str,
     /// 吸収した効果の次元（`effects`の順。1つ目が`entity`）。HC2・HC3のレバレッジ、クラスターの`K`、
     /// 2グループ退化の検査に使う。
     pub(crate) levels: &'a [&'a GroupCodes],
@@ -71,7 +72,7 @@ pub(crate) fn panel_moment_covariance(
         df_resid,
         df_model,
         n_slopes,
-        entity,
+        entity_name,
         levels,
     } = *input;
     let structure = PanelStructure::FixedEffects { levels };
@@ -116,7 +117,7 @@ pub(crate) fn panel_moment_covariance(
                 k_correction,
             } = cluster_setup(
                 groups.as_ref(),
-                entity,
+                entity_name,
                 n,
                 df_model,
                 n_slopes,
@@ -174,7 +175,6 @@ mod tests {
         z: &'a Mat<f64>,
         ztz: &'a Mat<f64>,
         residuals: &'a [f64],
-        entity: &'a GroupCodes,
         n_slopes: usize,
         levels: &'a [&'a GroupCodes],
     ) -> PanelMomentInput<'a> {
@@ -185,7 +185,7 @@ mod tests {
             df_resid: 3,
             df_model: 3,
             n_slopes,
-            entity,
+            entity_name: "entity",
             levels,
         }
     }
@@ -211,7 +211,7 @@ mod tests {
         let ztz = z.transpose() * &z;
         let residuals = [0.3, -0.3, 0.1, -0.4, 0.25, 0.05, -0.01];
         let levels = [&entity];
-        let input = input(&z, &ztz, &residuals, &entity, 2, &levels);
+        let input = input(&z, &ztz, &residuals, 2, &levels);
         for cov_type in [PanelCovType::Hc2, PanelCovType::Hc3] {
             assert!(matches!(
                 panel_moment_covariance(&cov_type, &input),
@@ -232,8 +232,10 @@ mod tests {
 
         // 個体2つ・`q = 2`は`G <= q`。
         let rejected = panel_moment_covariance(
-            &PanelCovType::Cluster { groups: None },
-            &input(&z, &ztz, &e, &entity, 2, &levels),
+            &PanelCovType::Cluster {
+                groups: Some(entity.clone()),
+            },
+            &input(&z, &ztz, &e, 2, &levels),
         );
         assert!(matches!(
             rejected,
@@ -248,11 +250,9 @@ mod tests {
             bandwidth,
             time: time.clone(),
         };
-        let ok = panel_moment_covariance(&dk(Some(1)), &input(&z, &ztz, &e, &entity, 1, &levels))
-            .unwrap();
+        let ok = panel_moment_covariance(&dk(Some(1)), &input(&z, &ztz, &e, 1, &levels)).unwrap();
         assert_eq!(ok.dk_bandwidth_used, Some(1));
-        let bad_bandwidth =
-            panel_moment_covariance(&dk(Some(3)), &input(&z, &ztz, &e, &entity, 1, &levels));
+        let bad_bandwidth = panel_moment_covariance(&dk(Some(3)), &input(&z, &ztz, &e, 1, &levels));
         assert_eq!(
             bad_bandwidth.err(),
             Some(PanelError::InvalidDkBandwidth { bandwidth: 3, t: 3 })

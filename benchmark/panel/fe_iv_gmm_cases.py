@@ -17,8 +17,8 @@ C統計量のケース（`CStatCase`）は、`<構造>/<weight>/<test>`で指す
 
 ## `cluster`の共有
 
-`FEIVOptions.cluster`は`cov_type="cluster"`と`gmm_weight_type="cluster"`で共有する（既定は`effects`の
-先頭＝`entity`）。`cov_type="cluster"`のケースは`cov.cluster`が、そうでないケースは`entity`が、重みの
+`FEIVOptions.cluster`は`cov_type="cluster"`と`gmm_weight_type="cluster"`で共有する（どちらかが使うなら
+必須）。`cov_type="cluster"`のケースは`cov.cluster`が、そうでないケースは`entity`が、重みの
 クラスターにもなる。
 """
 
@@ -64,7 +64,7 @@ class GmmSpec(NamedTuple):
 ONE_STEP = GmmSpec("one_step", "one_step", None)
 TWO_STEP_CLASSICAL = GmmSpec("two_step_classical", "two_step", "classical")
 TWO_STEP_ROBUST = GmmSpec("two_step_robust", "two_step", "robust")
-# 既定（`gmm_type="two_step"`・重み`cluster`）。
+# 基準の推定（`gmm_type="two_step"`・重み`cluster`）。
 TWO_STEP_CLUSTER = GmmSpec("two_step_cluster", "two_step", "cluster")
 ITERATED = GmmSpec(
     "iterated3", "iterated", "cluster", max_iter=ITERATED_MAX_ITER

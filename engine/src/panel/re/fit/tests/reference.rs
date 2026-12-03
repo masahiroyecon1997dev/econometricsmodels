@@ -5,6 +5,7 @@ use crate::panel::re::ReCovType;
 use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
+use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::shared::inference;
 
@@ -89,7 +90,7 @@ fn two_way_fit_matches_plm_for_every_covariance() {
         (ReCovType::Cluster { groups: None }, expected_cluster, 5),
     ] {
         let label = format!("{cov_type:?}");
-        let re = ReEstimator::fit(
+        let re = fit_re(
             two_way_input(&["x1", "xi", "xt"]),
             ReEffects::TwoWay,
             cov_type,
@@ -114,7 +115,7 @@ fn two_way_fit_matches_plm_for_every_covariance() {
         assert_eq!(re.df_resid(), 20, "{label}");
         assert_eq!(re.f_df(), Some((3, df_denom)), "{label}");
     }
-    let classical = ReEstimator::fit(
+    let classical = fit_re(
         two_way_input(&["x1", "xi", "xt"]),
         ReEffects::TwoWay,
         ReCovType::Classical,
@@ -298,11 +299,11 @@ fn re_estimator_fit_hc2_hc3_match_plm_reference() {
 }
 
 #[test]
-fn re_estimator_fit_cluster_defaults_to_entity_and_matches_fixest_style_correction() {
+fn re_estimator_fit_cluster_by_entity_matches_fixest_style_correction() {
     // REは`extra_df`が常に`0`（固定効果ダミーが設計行列に無くFEのようなネスト判定が
     // 不要）なため、`K=df_model`をそのまま使う`(G/(G-1))×((n-1)/(n-K))`補正
     // （fixest・Stata型）になる。`plm::vcovHC(m, method = "arellano", type = "sss")`と数値一致。
-    let re = ReEstimator::fit(
+    let re = fit_re(
         cov_type_reference_input(),
         ReEffects::OneWay,
         ReCovType::Cluster { groups: None },
@@ -314,7 +315,7 @@ fn re_estimator_fit_cluster_defaults_to_entity_and_matches_fixest_style_correcti
     assert!((*re.std_errors().get(1, 0) - 0.182_210_748_005_084).abs() < 1e-9);
     // `df_inference()`/`stat_dist()`（カバレッジ監査で判明した未検証の単純
     // getter、新設）。`n=7`・`df_model=2`（`n_entities=3`個の
-    // クラスターがある既定設定）で`df_resid=5`だが`df_inference=G-1=2`
+    // クラスターがある）で`df_resid=5`だが`df_inference=G-1=2`
     // （両者が乖離することを確認するため、意図的に`cov_type=Classical`ではなく
     // このテストで検証する）。
     assert_eq!(re.df_resid(), 5);

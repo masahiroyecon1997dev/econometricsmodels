@@ -13,8 +13,8 @@ use super::FeTwoSlsEstimator;
 use super::sargan::fe_sargan_test;
 use crate::linear::common::LeastSquaresError;
 use crate::panel::common::{
-    PanelCov, PanelCovInput, PanelError, PanelStructure, leverage_full, overall_f_test,
-    panel_cov_params,
+    PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure, leverage_full,
+    overall_f_test, panel_cov_params,
 };
 use crate::panel::fe::{
     FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, fe_r_squared_between,
@@ -185,7 +185,7 @@ pub(super) fn fit_fe_two_sls<T>(
             df_model,
             n_slopes: k,
             tests_slopes: true,
-            entity: &groups[0],
+            entity_name: input.index().effect_name(PanelDimension::ENTITY),
             structure: PanelStructure::FixedEffects { levels: &levels },
         },
     )?;

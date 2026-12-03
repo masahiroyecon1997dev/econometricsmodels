@@ -2,6 +2,7 @@
 
 use super::dk_bandwidth_zero;
 use super::dk_time_from;
+use super::fit_fe;
 use super::three_period_input;
 use super::three_period_time;
 use super::two_entity_input;
@@ -358,7 +359,7 @@ fn fe_estimator_fit_cluster_two_group_split_without_regressors_is_accepted() {
 #[test]
 fn fe_estimator_fit_one_way_cluster_by_entity_accepts_two_entity_panel() {
     // 1-wayはtime方向に和をゼロにしないため、同じデータのentityクラスタリングは退化しない。
-    let fe = FeEstimator::fit(
+    let fe = fit_fe(
         two_entity_input(),
         FeEffects::OneWay,
         FeCovType::Cluster { groups: None },
@@ -456,7 +457,7 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
                 "y".to_string(),
             )
             .unwrap();
-            let fe = FeEstimator::fit(input, effects, cov_type, 0.95).unwrap();
+            let fe = fit_fe(input, effects, cov_type, 0.95).unwrap();
 
             let cov = fe.cov_params();
             assert_eq!((cov.nrows(), cov.ncols()), (2, 2), "{name}: shape");

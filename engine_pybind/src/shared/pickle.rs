@@ -33,7 +33,7 @@ use super::column_extraction::check_dataframe;
 use super::errors::user_error;
 
 /// 状態のdictの形式の版。復元関数が一致を確かめる。
-pub(crate) const FORMAT_VERSION: u32 = 1;
+pub(crate) const FORMAT_VERSION: u32 = 2;
 
 /// pickleできる`#[pyclass]`。[`impl_pickle_state!`]で実装する。
 pub(crate) trait PickleState: Sized {

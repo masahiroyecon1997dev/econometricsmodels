@@ -85,9 +85,12 @@ use crate::shared::option_values::{
 #[pyclass(from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct FEOptions {
-    /// Standard error type: one of "classical", "hc1", "hc2", "hc3", "cluster", "dk".
-    /// Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. Defaults to
-    /// "cluster", grouped by the first column of `effects` unless `cluster` names another.
+    /// Standard error type: one of "classical" (default), "hc1", "hc2", "hc3", "cluster",
+    /// "dk". Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. The default
+    /// assumes uncorrelated, homoskedastic errors. Panel errors are usually correlated
+    /// within a group over time, and classical standard errors are then typically too
+    /// small: consider `cov_type="cluster"` with `cluster` set to the column that
+    /// identifies the groups.
     #[pyo3(get)]
     pub cov_type: String,
 
@@ -96,9 +99,10 @@ pub struct FEOptions {
     #[pyo3(get)]
     pub confidence_level: f64,
 
-    /// Column name to use as the cluster group key when `cov_type="cluster"`. When
-    /// `None`, the first column of `effects` is used automatically. Specifying it with
-    /// any other `cov_type` raises `ValidationError`.
+    /// Column name to use as the cluster group key. Required when `cov_type="cluster"`:
+    /// leaving it unset raises `ValidationError`, and the columns of `effects` are not used
+    /// instead (to cluster by the entity, pass its column, which may be the first column of
+    /// `effects`). Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub cluster: Option<String>,
 
@@ -169,7 +173,7 @@ impl FEOptions {
     #[new]
     #[pyo3(signature = (
         *,
-        cov_type = "cluster".to_string(),
+        cov_type = "classical".to_string(),
         confidence_level = 0.95,
         cluster = None,
         dk_time = None,
@@ -631,6 +635,7 @@ pub(crate) fn build_fe_input(
         options.cluster.as_deref(),
         options.dk_time.as_deref(),
         options.dk_bandwidth,
+        &effects,
     )?;
 
     // `effects`の列数・`x`が空（モジュールdoc参照）・列の役割の重複・`dk_time`の役割を検査する。
@@ -797,10 +802,10 @@ mod tests {
     use engine::shared::group_codes::GroupCodes;
     use polars::df;
 
-    /// `build_fe_input`のテスト全体で使う既定の`FEOptions`（`cov_type="cluster"`・
+    /// `build_fe_input`のテスト全体で使う基準の`FEOptions`（`cov_type="classical"`・
     /// `dk_time=None`）。フィールドごとに上書きして使う。
     fn default_options() -> FEOptions {
-        FEOptions::new("cluster".to_string(), 0.95, None, None, None, None, 10000)
+        FEOptions::new("classical".to_string(), 0.95, None, None, None, None, 10000)
     }
 
     #[test]
@@ -826,12 +831,8 @@ mod tests {
         assert_eq!(input.x_names(), &["x1".to_string()]);
         assert_eq!(input.time_periods(), None);
         assert_eq!(effects, FeEffects::OneWay);
-        assert_eq!(
-            cov_type,
-            FeCovType::Cluster { groups: None },
-            "cluster未指定時はNone（engine側でentity列にフォールバック）"
-        );
-        assert_eq!(cov_type_name, "cluster");
+        assert_eq!(cov_type, FeCovType::Classical);
+        assert_eq!(cov_type_name, "classical");
     }
 
     #[test]
@@ -917,6 +918,7 @@ mod tests {
         )
         .unwrap();
         let mut options = default_options();
+        options.cov_type = "cluster".to_string();
         options.cluster = Some("state".to_string());
 
         let BuiltFeInput { cov_type, .. } = build_fe_input(

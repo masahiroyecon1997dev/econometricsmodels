@@ -35,12 +35,10 @@ def test_fit_succeeds_and_returns_fe_results(fe_dataset):
     assert isinstance(res, FEResults)
 
 
-def test_default_options_use_cluster_cov_type_one_way(fe_dataset):
-    """`options`省略時は`FEOptions()`の既定値（cov_type="cluster"、`effects`の
-    先頭要素の列（entity）単位）が使われる（panel-common.md 3.2節）。
-    """
+def test_default_options_use_classical_cov_type_one_way(fe_dataset):
+    """`options`省略時は`FEOptions()`の既定値（cov_type="classical"）が使われる。"""
     res = our_fit(fe_dataset)
-    assert res.cov_type == "cluster"
+    assert res.cov_type == "classical"
     n_entities = fe_dataset["entity"].n_unique()
     assert res.df_model == n_entities + 2  # neffects(=n_entities) + k(=2)
 
@@ -138,7 +136,10 @@ def test_cov_type_is_case_insensitive(fe_dataset, cov_type, spelling):
     なるため`dk_time="time"`を渡す（`test_fe_validation.py`の
     `test_dk_requires_dk_time_raises`と対照）。
     """
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
 
     def fit(label: str):
         return our_fit(fe_dataset, options=FEOptions(cov_type=label, **kwargs))
@@ -171,23 +172,6 @@ def test_effects_length_switches_one_way_two_way(fe_dataset):
 
     assert one_way.df_model == n_entities + 2
     assert two_way.df_model == n_entities + n_periods - 1 + 2
-
-
-def test_cluster_defaults_to_entity(fe_dataset):
-    """`cluster`省略時は`effects`の先頭要素の列を自動的にクラスターキーとして
-    使う（3.2節）。明示的に`cluster="entity"`を渡した場合と同じ結果に
-    なることで確認する。
-    """
-    default_res = our_fit(fe_dataset, options=FEOptions(cov_type="cluster"))
-    explicit_res = our_fit(
-        fe_dataset,
-        options=FEOptions(cov_type="cluster", cluster="entity"),
-    )
-
-    for name in default_res.param_names:
-        assert default_res.std_errors[name] == pytest.approx(
-            explicit_res.std_errors[name]
-        )
 
 
 def test_dk_bandwidth_zero_succeeds(fe_dataset):
@@ -262,8 +246,8 @@ def test_fixed_effects_two_way_on_an_unbalanced_panel_reproduce_the_residuals(
 
 
 def test_cluster_se_exceeds_classical_under_serial_correlation():
-    """真のエンティティ内系列相関（AR(1)）を持つDGPで、既定のcluster（entity
-    単位）標準誤差の合計（分散の和、係数個別では相関の効き方が非対称になり
+    """真のエンティティ内系列相関（AR(1)）を持つDGPで、entity単位の
+    cluster標準誤差の合計（分散の和、係数個別では相関の効き方が非対称になり
     単調とは限らないため集計値で見る）がclassicalより明確に大きくなること。
 
     `test_ols_api.py`のMoulton型健全性チェックと同じ位置づけ（`.claude/rules/
@@ -285,7 +269,7 @@ def test_cluster_se_exceeds_classical_under_serial_correlation():
         y="y",
         x=["x1", "x2"],
         effects=["entity"],
-        options=FEOptions(cov_type="cluster"),
+        options=FEOptions(cov_type="cluster", cluster="entity"),
     ).fit()
 
     classical_variance_sum = sum(se**2 for se in classical.std_errors.values())
@@ -320,5 +304,11 @@ def test_dk_bandwidth_used_echoes_explicit_dk_bandwidth(dk_bandwidth):
 @pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
 def test_dk_bandwidth_used_is_none_unless_dk(cov_type):
     df = hac_lag_panel_frame(10)
-    res = our_fit(df, options=FEOptions(cov_type=cov_type))
+    res = our_fit(
+        df,
+        options=FEOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
+    )
     assert res.dk_bandwidth_used is None

@@ -107,6 +107,7 @@ _LINEAR_FAULTS = (
     "unused_cluster",
     "unused_hac_lags",
     "missing_time_option",
+    "missing_cluster_option",
     "duplicate_x",
     "y_in_x",
     "const_in_x",
@@ -124,6 +125,7 @@ _NONLINEAR_FAULTS = (
     "unknown_cov_type",
     "unknown_solver",
     "unused_cluster",
+    "missing_cluster_option",
     "duplicate_x",
     "y_in_x",
     "const_in_x",
@@ -158,6 +160,7 @@ _IV_FAULTS = (
     "unused_gmm_max_iter",
     "unused_gmm_tol",
     "missing_time_option",
+    "missing_cluster_option",
     "duplicate_x",
     "y_in_x",
     "const_in_x",
@@ -178,6 +181,7 @@ _PANEL_FAULTS = (
     "unused_dk_bandwidth",
     "unused_dk_time",
     "missing_time_option",
+    "missing_cluster_option",
     "duplicate_x",
     "y_in_x",
     "empty_x",
@@ -210,6 +214,7 @@ _FE_GMM_FAULTS = (
     "unknown_gmm_weight_type",
     "unused_gmm_max_iter",
     "unused_gmm_tol",
+    "missing_weight_cluster_option",
 )
 
 METHODS = [
@@ -277,6 +282,7 @@ METHODS = [
             "unused_gmm_weight_type",
             "missing_weight_time_option",
             "missing_weight_cluster_column",
+            "missing_weight_cluster_option",
             "bad_gmm_max_iter",
             "bad_gmm_tol",
         ),
@@ -498,6 +504,18 @@ FAULTS = {
             (3, 1),
             code=_time_cov_code,
             params=_time_cov_params,
+        ),
+        Fault(
+            "missing_cluster_option",
+            (3, 1),
+            code=ErrorCode.CLUSTER_REQUIRED,
+            params={"setting": "cov_type"},
+        ),
+        Fault(
+            "missing_weight_cluster_option",
+            (3, 2),
+            code=ErrorCode.CLUSTER_REQUIRED,
+            params={"setting": "gmm_weight_type"},
         ),
         Fault(
             "missing_weight_time_option",
@@ -783,6 +801,10 @@ _UNUSED_WITHOUT_ITERATED = frozenset({"unused_gmm_max_iter", "unused_gmm_tol"})
 _UNUSED_WITHOUT_TIME_COV = frozenset(
     {"unused_hac_lags", "unused_dk_bandwidth", "unused_dk_time"}
 )
+# `cluster`を指定していないことが故障になるもの。
+_MISSING_CLUSTER = frozenset(
+    {"missing_cluster_option", "missing_weight_cluster_option"}
+)
 
 
 def changes(method: Method, fault_id: str) -> Changes:
@@ -803,17 +825,7 @@ def changes(method: Method, fault_id: str) -> Changes:
         case "unknown_variance_method":
             return {}, {"variance_method": "bogus"}
         case "unused_cluster":
-            # FE/REの既定の`cov_type`は`cluster`なので、`cluster`が使われなくなるよう
-            # `classical`にする。
-            if method.name == "feiv_gmm":
-                # FEIVの既定の重み`cluster`も`cluster`を使うので、重みも使わない種類にする。
-                return {}, {
-                    "cov_type": "classical",
-                    "cluster": "cluster",
-                    "gmm_weight_type": "robust",
-                }
-            if method.time_cov_type == "dk":
-                return {}, {"cov_type": "classical", "cluster": "cluster"}
+            # どの手法も既定は`cluster`列を使わない。
             return {}, {"cluster": "cluster"}
         case "unused_hac_lags":
             return {}, {"hac_lags": 2}
@@ -831,6 +843,10 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"cov_type": method.time_cov_type}
         case "missing_weight_time_option":
             return {}, {"gmm_weight_type": "hac"}
+        case "missing_cluster_option":
+            return {}, {"cov_type": "cluster"}
+        case "missing_weight_cluster_option":
+            return {}, {"gmm_weight_type": "cluster"}
         case "duplicate_x":
             return {x_role: [base_x[0], base_x[0]]}, {}
         case "y_in_x":
@@ -931,26 +947,14 @@ def compose(
     - `y`の列名を使う故障と、`y`を別の列に変える故障
     - `gmm_max_iter`/`gmm_tol`の未使用の故障と、`gmm_type="iterated"`を選ぶ故障
       （選ぶと`gmm_max_iter`/`gmm_tol`は使われる）
+    - 「`cluster`が無い」故障と、`cluster`を指定する故障
     """
     e_args, e_opts = changes(method, early)
     l_args, l_opts = changes(method, late)
-    if (
-        early == "unused_cluster"
-        and method.time_cov_type == "dk"
-        and late in ("missing_time_option", "missing_time_column")
-    ):
-        # FE/REの`unused_cluster`は`cov_type`を`classical`にするが、`dk`の故障と混ぜる
-        # ときは`dk`のまま`cluster`だけを残す（`dk`では`cluster`は使われない）。
-        return {**method.base_args, **l_args}, {
-            **method.base_opts,
-            **l_opts,
-            "cluster": "cluster",
-            **(
-                {"gmm_weight_type": "robust"}
-                if method.name == "feiv_gmm"
-                else {}
-            ),
-        }
+    # `cluster`を指定する故障と混ぜると、`cluster`の欠落が成立しない。
+    for fault_id, other_opts in ((early, l_opts), (late, e_opts)):
+        if fault_id in _MISSING_CLUSTER and "cluster" in other_opts:
+            return None
     conflicts = {k for k in e_args if k in l_args and e_args[k] != l_args[k]}
     conflicts |= {k for k in e_opts if k in l_opts and e_opts[k] != l_opts[k]}
     if conflicts:

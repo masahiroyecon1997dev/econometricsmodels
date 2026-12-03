@@ -5,10 +5,12 @@
 //! `cluster`の3つで`hac`が無いこと（`FeWeightType`が`Hac`を型で持たない。`GmmKind`・`WeightKind`を
 //! `iv/common`のものと別にするのはこのため）。
 
+use engine::shared::error::ClusterSetting;
 use pyo3::PyResult;
 
 use super::super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, check_panel_dk_options, parse_panel_cov_kind,
+    PanelCovKind, PanelModel, check_panel_cov_options, check_panel_dk_options,
+    parse_panel_cov_kind, require_panel_cluster,
 };
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::reject_unused_option;
@@ -70,7 +72,7 @@ impl WeightKind {
 }
 
 /// 文字列だけで決まるオプションの値。`gmm_type`・`gmm_weight_type`は、指定が無ければ実効既定値
-/// （`two_step`・`cluster`）に解決する（`FEIVOptions`は既定値と明示指定を区別できないので、使われない
+/// （`two_step`・`classical`）に解決する（`FEIVOptions`は既定値と明示指定を区別できないので、使われない
 /// モードでの明示指定は[`check_fe_iv_options`]が弾く）。
 #[derive(Clone, Copy, Debug)]
 pub(super) struct OptionValues {
@@ -131,7 +133,7 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
                 ("cluster", WeightKind::Cluster),
             ],
         )?,
-        None => WeightKind::Cluster,
+        None => WeightKind::Classical,
     };
     Ok(OptionValues {
         estimator,
@@ -153,8 +155,13 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
 ///   使えば有効（重み側は重み行列を使うときのみ）。`dk_time`・`dk_bandwidth`は`cov_type="dk"`のときだけ。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、または`dk`で`dk_time`が未指定の場合は`ValidationError`。
-pub(super) fn check_fe_iv_options(options: &FEIVOptions, values: &OptionValues) -> PyResult<()> {
+/// 使われないオプションが指定されている場合、`dk`で`dk_time`が未指定の場合、または`cluster`の設定で
+/// `cluster`が未指定の場合は`ValidationError`（`cluster`の欠落は`cov_type`の要求が先、重みの要求が後）。
+pub(super) fn check_fe_iv_options(
+    options: &FEIVOptions,
+    values: &OptionValues,
+    effects: &[String],
+) -> PyResult<()> {
     const GMM: &str = "estimator=\"gmm\"";
     const WEIGHTED: &str = "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\")";
     const ITERATED: &str = "estimator=\"gmm\" and gmm_type=\"iterated\"";
@@ -183,6 +190,7 @@ pub(super) fn check_fe_iv_options(options: &FEIVOptions, values: &OptionValues) 
             options.cluster.as_deref(),
             options.dk_time.as_deref(),
             options.dk_bandwidth,
+            effects,
         );
     }
     reject_unused_option(
@@ -192,7 +200,18 @@ pub(super) fn check_fe_iv_options(options: &FEIVOptions, values: &OptionValues) 
             || (values.uses_weight() && values.weight == WeightKind::Cluster),
         CLUSTER_CONDITION,
     )?;
-    check_panel_dk_options(values.cov, options.dk_time.as_deref(), options.dk_bandwidth)
+    check_panel_dk_options(values.cov, options.dk_time.as_deref(), options.dk_bandwidth)?;
+    if values.cov == PanelCovKind::Cluster {
+        require_panel_cluster(options.cluster.as_deref(), ClusterSetting::CovType, effects)?;
+    }
+    if values.uses_weight() && values.weight == WeightKind::Cluster {
+        require_panel_cluster(
+            options.cluster.as_deref(),
+            ClusterSetting::GmmWeightType,
+            effects,
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -203,7 +222,7 @@ mod tests {
     fn default_options() -> FEIVOptions {
         FEIVOptions {
             estimator: "2sls".to_string(),
-            cov_type: "cluster".to_string(),
+            cov_type: "classical".to_string(),
             confidence_level: 0.95,
             cluster: None,
             dk_time: None,
@@ -233,7 +252,7 @@ mod tests {
         let Ok(values) = parse_option_values(&options) else {
             return false;
         };
-        check_fe_iv_options(&options, &values).is_ok()
+        check_fe_iv_options(&options, &values, &[]).is_ok()
     }
 
     fn gmm_ok(configure: impl FnOnce(&mut FEIVOptions)) -> bool {
@@ -245,7 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_two_stage_least_squares_and_gmm_resolves_to_two_step_cluster() {
+    fn the_default_is_two_stage_least_squares_and_gmm_resolves_to_two_step_classical() {
         let values = parse_option_values(&default_options()).unwrap();
         assert_eq!(values.estimator, EstimatorKind::TwoSls);
         assert!(!values.is_gmm() && !values.uses_weight() && !values.is_iterated());
@@ -253,7 +272,7 @@ mod tests {
 
         let values = parse_option_values(&gmm_options()).unwrap();
         assert_eq!(values.gmm_type, GmmKind::TwoStep);
-        assert_eq!(values.weight, WeightKind::Cluster);
+        assert_eq!(values.weight, WeightKind::Classical);
         assert!(values.uses_weight() && !values.is_iterated());
         assert!(gmm_ok(|_| {}));
     }
@@ -317,15 +336,27 @@ mod tests {
     fn cluster_is_used_by_the_cov_type_or_the_weight() {
         let cluster = |o: &mut FEIVOptions| o.cluster = Some("g".into());
         // 2SLSは`cov_type`だけで決まる。
-        assert!(two_sls_ok(cluster));
+        assert!(two_sls_ok(|o| {
+            cluster(o);
+            o.cov_type = "cluster".into();
+        }));
         assert!(!two_sls_ok(|o| {
             cluster(o);
             o.cov_type = "hc1".into();
         }));
-        // GMMの既定（`cov_type="cluster"`・重み`cluster`）はどちらも使う。
-        assert!(gmm_ok(cluster));
+        // GMMでも`cov_type="cluster"`が使う（重みは既定の`classical`で使わない）。
+        assert!(gmm_ok(|o| {
+            cluster(o);
+            o.cov_type = "cluster".into();
+        }));
         // `cov_type`が使わなくても、重みが使えば有効。
         assert!(gmm_ok(|o| {
+            cluster(o);
+            o.cov_type = "hc1".into();
+            o.gmm_weight_type = Some("cluster".into());
+        }));
+        // 既定の重み（`classical`）は`cluster`を使わない。
+        assert!(!gmm_ok(|o| {
             cluster(o);
             o.cov_type = "hc1".into();
         }));
@@ -339,6 +370,18 @@ mod tests {
             cluster(o);
             o.cov_type = "classical".into();
             o.gmm_type = Some("one_step".into());
+        }));
+    }
+
+    #[test]
+    fn cluster_is_required_by_the_cov_type_and_by_the_weight() {
+        assert!(!two_sls_ok(|o| o.cov_type = "cluster".into()));
+        assert!(!gmm_ok(|o| o.cov_type = "cluster".into()));
+        assert!(!gmm_ok(|o| o.gmm_weight_type = Some("cluster".into())));
+        // 重み行列を持たない`one_step`は`cov_type`の要求だけを持つ。
+        assert!(!gmm_ok(|o| {
+            o.gmm_type = Some("one_step".into());
+            o.cov_type = "cluster".into();
         }));
     }
 
@@ -385,6 +428,6 @@ mod tests {
         let values = parse_option_values(&options).unwrap();
         assert_eq!(values.gmm_type.name(), "iterated");
         assert_eq!(values.weight.name(), "classical");
-        assert_eq!(values.cov.name(), "cluster");
+        assert_eq!(values.cov.name(), "classical");
     }
 }

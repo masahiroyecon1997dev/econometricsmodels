@@ -231,7 +231,9 @@ def test_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
 @pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster", "dk"])
 def test_fe_overall_f_is_invariant_to_reparametrization(cov_type, eps):
     options = FEOptions(
-        cov_type=cov_type, dk_time="period" if cov_type == "dk" else None
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+        dk_time="period" if cov_type == "dk" else None,
     )
 
     def fit(df: pl.DataFrame) -> dict[str, float]:
@@ -250,7 +252,9 @@ def test_fe_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
     cov_type, eps
 ):
     options = FEIVOptions(
-        cov_type=cov_type, dk_time="period" if cov_type == "dk" else None
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+        dk_time="period" if cov_type == "dk" else None,
     )
 
     def fit(df: pl.DataFrame) -> dict[str, float]:
@@ -298,6 +302,7 @@ def test_fe_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
         gmm_type=gmm_type,
         gmm_weight_type=weight,
         cov_type=cov_type,
+        cluster="entity" if "cluster" in (weight, cov_type) else None,
         dk_time="period" if cov_type == "dk" else None,
     )
 
@@ -330,7 +335,9 @@ def test_fe_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
 
 def _re_options(cov_type: str) -> REOptions:
     return REOptions(
-        cov_type=cov_type, dk_time="period" if cov_type == "dk" else None
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+        dk_time="period" if cov_type == "dk" else None,
     )
 
 
@@ -369,7 +376,7 @@ def test_re_drops_a_nearly_aliased_column_from_the_hausman_regression(
     Hausman補助回帰とbetween回帰は、相対残差`1e-7`未満の列をRの`lm`流に別名として落とす。
     `hausman_df`が2から1に減り、再パラメータ化した設計（別名にならない）とは統計量が変わる。
     相関ランダム効果のための設計で、受け入れ範囲（条件数のガード）とは別の判定。"""
-    options = REOptions(cov_type=cov_type)
+    options = _re_options(cov_type)
     df = _panel_data(1e-7)
     inside_window = RE(
         df, y="y", x=["x1", "x3"], effects=["entity"], options=options

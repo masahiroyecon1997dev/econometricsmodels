@@ -1246,13 +1246,20 @@ pub static CATALOG: &[ErrorSpec] = &[
     ErrorSpec {
         code: ErrorCode::ClusterRequired,
         class: ErrorClass::Validation,
-        params: &[ParamSpec {
-            name: "setting",
-            ty: ParamType::Str,
-            in_text: true,
-        }],
+        params: &[
+            ParamSpec {
+                name: "setting",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "example",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
         message: r#"{setting}="cluster" requires the cluster option, the column that identifies the clusters."#,
-        hint: Some(r#"Pass the column name, for example cluster="firm_id"."#),
+        hint: Some(r#"Pass the column name, for example cluster="{example}"."#),
         stage_allowed: false,
     },
     ErrorSpec {

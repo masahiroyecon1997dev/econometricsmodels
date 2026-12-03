@@ -39,10 +39,7 @@ Staggered DIDの採用手法等）は、各手法の着手時に設計ノート�
 
 ### 1.6 `cov_type`の既定値
 
-- 既定は`classical`にそろえる（利用側のアプリは自分の既定値を渡せる）。違うのは`FE`・`FEIV`・`RE`
-  だけ（現在は`cluster`）。
-- 手法を増やす前に対処する。合わせて、`cluster`を`effects`の先頭列で暗黙に補う動作をやめ、`FEIV`の
-  `gmm_weight_type`の既定も`classical`にする。
+- 実装済み（既定は`classical`、`cluster`列は暗黙に補わない）。`docs/spec/api-conventions.md`4章を参照。
 
 ### 1.7 観測ごとの値は`polars.Series`
 

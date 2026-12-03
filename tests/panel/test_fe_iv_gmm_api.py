@@ -79,7 +79,7 @@ def test_fit_succeeds_and_returns_fe_iv_gmm_results(data):
     assert result.dep_var_name == "y"
 
 
-def test_default_options_use_two_step_with_the_cluster_weight(data):
+def test_default_options_use_two_step_with_the_classical_weight(data):
     result = FEIV(
         data,
         y="y",
@@ -89,9 +89,9 @@ def test_default_options_use_two_step_with_the_cluster_weight(data):
         effects=["entity"],
         options=FEIVOptions(estimator="gmm"),
     ).fit()
-    assert result.cov_type == "cluster"
+    assert result.cov_type == "classical"
     assert result.gmm_type == "two_step"
-    assert result.gmm_weight_type == "cluster"
+    assert result.gmm_weight_type == "classical"
     assert result.n_iter == 2
     assert result.converged is True
     assert result.stat_dist == "normal"
@@ -292,7 +292,10 @@ def test_cov_type_is_case_insensitive(data, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の綴りでも正規形と
     同一の推定結果になる。`hc0`はFEIVでは受け付けない（`test_fe_iv_gmm_validation.py`）。`dk`は
     `dk_time`が無いと`ValidationError`になるため`dk_time="time"`を渡す。"""
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
 
     def fit(label: str) -> FEIVResults:
         return _fit(data, ["a", "b"], cov_type=label, **kwargs)

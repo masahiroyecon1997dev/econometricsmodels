@@ -17,8 +17,8 @@ use super::variance_method::{VarianceMethod, variance_components};
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
 use crate::panel::common::{
-    PanelCov, PanelCovInput, PanelError, PanelStructure, panel_cov_params, quasi_demean_column,
-    quasi_demean_two_way, validate_confidence_level,
+    PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure, panel_cov_params,
+    quasi_demean_column, quasi_demean_two_way, validate_confidence_level,
 };
 use crate::panel::fe::FeEffects;
 use crate::shared::error::CommonError;
@@ -131,15 +131,6 @@ pub(super) fn fit_re(
     // `Dk`のとき`t_periods-1`に切り替える（fixestの`ssc()`既定`t.df="min"`、
     // 。`FeEstimator::fit`と同じ切り替えパターン）。それ以外
     // （Classical/HC1-3）は`df_resid`のまま。
-    // クラスター列のコード。既定（entityクラスター）は`ReInput`のコードを再利用し、明示指定の
-    // 列は渡されたコードを、RE本体の共分散とハウスマン補助回帰で共有する。
-    let cluster_codes = match &cov_type {
-        ReCovType::Cluster {
-            groups: Some(groups),
-        } => groups,
-        _ => input.entity_codes(),
-    };
-
     // `cov_type`別の共分散行列と、t検定・信頼区間の自由度`df_inference`（`Cluster`は`G-1`、
     // `Dk`は`t_periods-1`、それ以外は`df_resid`）。REの変換済み設計行列には省略された固定効果
     // ダミーが無いため、FEのような補正（フルレバレッジ・fixest流のK）は不要
@@ -173,7 +164,7 @@ pub(super) fn fit_re(
             df_model,
             n_slopes: df_model - 1,
             tests_slopes: true,
-            entity: input.entity_codes(),
+            entity_name: input.effect_names().get(PanelDimension::ENTITY),
             structure: PanelStructure::RandomEffects,
         },
     )?;
@@ -252,7 +243,6 @@ pub(super) fn fit_re(
         &param_names[1..],
         input.dep_var_name(),
         &cov_type,
-        cluster_codes,
         confidence_level,
     )?;
     let (hausman_statistic, hausman_df, hausman_p_value) = match hausman_result {

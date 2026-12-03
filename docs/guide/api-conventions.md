@@ -17,7 +17,7 @@ This page gives the rule for what is an argument and what is an option, lists th
 **A required column is an argument. An optional or conditionally required setting is a field of the options object.**
 
 - Required columns are the inputs that define the model. Without them the model does not exist, so they come right after `data` and have no default.
-- Everything else belongs to the options object (`OLSOptions`, `FEOptions`, ...). That includes *column options*: options that name a column that only some analyses need, namely `cluster`, `hac_time` and `dk_time`. They default to `None`. `hac_time` and `dk_time` are required when another option asks for them (for example, `cov_type="hac"` needs `hac_time`). So is `cluster` in every model except `FE`, `FEIV` and `RE` (for example, `cov_type="cluster"` in `OLS` needs `cluster`); in those three it is optional, and the first column of `effects` is used when it is not given.
+- Everything else belongs to the options object (`OLSOptions`, `FEOptions`, ...). That includes *column options*: options that name a column that only some analyses need, namely `cluster`, `hac_time` and `dk_time`. They default to `None`. They are required when another option asks for them (for example, `cov_type="hac"` needs `hac_time`, and `cov_type="cluster"` needs `cluster`). The same holds in `FE`, `FEIV` and `RE`: no column of `effects` is used as the cluster column unless you name it in `cluster`.
 - `options` is always the last parameter, and it can only be passed by keyword (`options=...`). The same holds for every other optional parameter of the models and their results, so a new optional parameter never changes the meaning of an existing positional call.
 
 ## Naming
@@ -66,7 +66,7 @@ The package accepts only one spelling, so that each concept has one name.
 The effects define the structure of the model: which groups are removed or modeled, and whether the time period is part of it. Without them the model does not exist, so they are a required argument, not an option. The entity and the time period are both dimensions of the effects, so they are passed together in one list, and one signature covers every case:
 
 - One column gives one-way effects and two columns give two-way effects. `FE` and `FEIV` also accept three to five columns (higher-dimensional fixed effects); `RE` accepts at most two.
-- The columns play different roles, so the position decides which is which. The first column is the entity (it also decides the default clustering column and, in `RE`, the variance component `sigma2_u`), the second is the time period, and the third and later columns of `FE` and `FEIV` only identify groups. The package does not check the order.
+- The columns play different roles, so the position decides which is which. The first column is the entity (in `RE`, it also decides the variance component `sigma2_u`), the second is the time period, and the third and later columns of `FE` and `FEIV` only identify groups. The package does not check the order.
 
 The Driscoll-Kraay time column `dk_time` is a different thing: it is an option, required only for `cov_type="dk"`, and it is independent of `effects`.
 

@@ -166,18 +166,18 @@ def test_a_singleton_in_the_third_column_is_reported_with_its_column():
         _fit(df, ["firm", "year", "industry"])
 
 
-def test_cluster_defaults_to_the_first_column():
-    df = _panel()
-    effects = ["firm", "year", "industry"]
-    default = FE(df, y="y", x=["x1", "x2"], effects=effects).fit()
-    explicit = FE(
-        df,
-        y="y",
-        x=["x1", "x2"],
-        effects=effects,
-        options=FEOptions(cov_type="cluster", cluster="firm"),
-    ).fit()
-    assert default.std_errors == explicit.std_errors
+def test_the_cluster_column_is_required_with_three_effects():
+    options = FEOptions(cov_type="cluster")
+    with raises_error(
+        "CLUSTER_REQUIRED", setting="cov_type", example="industry"
+    ):
+        FE(
+            _panel(),
+            y="y",
+            x=["x1", "x2"],
+            effects=["industry", "firm", "year"],
+            options=options,
+        ).fit()
 
 
 def test_a_regressor_absorbed_by_the_third_effect_is_rejected():

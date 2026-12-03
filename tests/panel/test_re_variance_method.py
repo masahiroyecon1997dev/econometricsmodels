@@ -161,6 +161,7 @@ def _effects(case: Case) -> list[str]:
 def _options(case: Case, cov_type: str, method: str) -> REOptions:
     return REOptions(
         cov_type=cov_type,
+        cluster=case.entity_col if cov_type == "cluster" else None,
         dk_time=case.time_col if cov_type == "dk" else None,
         variance_method=method,
     )
@@ -752,7 +753,11 @@ def test_extreme_scale_difference_is_invariant_to_the_units_for_every_method(
     df = _frame(case).with_columns(
         x1=pl.col("x1") * 1e6, x2=pl.col("x2") * 1e-3
     )
-    options = REOptions(cov_type=cov_type, variance_method=method)
+    options = REOptions(
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+        variance_method=method,
+    )
     assert_unit_change_invariant(
         lambda d: RE(
             d, y="y", x=["x1", "x2"], effects=["entity"], options=options

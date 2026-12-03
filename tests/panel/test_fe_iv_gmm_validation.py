@@ -153,7 +153,7 @@ def test_missing_cluster_and_dk_time_columns_raise(df):
     with raises_error(
         ErrorCode.COLUMN_NOT_FOUND, column="nope", argument="cluster"
     ):
-        _fit(df, cluster="nope")
+        _fit(df, cov_type="cluster", cluster="nope")
     with raises_error(
         ErrorCode.COLUMN_NOT_FOUND, column="nope", argument="dk_time"
     ):
@@ -381,15 +381,20 @@ def test_cluster_count_at_most_slopes_raises_and_one_more_is_accepted(df):
         n_slopes=2,
         min_clusters=3,
     ):
-        _fit(two, gmm_type="one_step", cov_type="cluster")
+        _fit(two, gmm_type="one_step", cov_type="cluster", cluster="entity")
     three = df.filter(pl.col("entity") < 3)
-    assert _fit(three, gmm_type="one_step", cov_type="cluster").n_obs == 15
+    assert (
+        _fit(
+            three, gmm_type="one_step", cov_type="cluster", cluster="entity"
+        ).n_obs
+        == 15
+    )
 
 
 def test_a_single_cluster_raises(df):
     data = df.filter(pl.col("entity") == 0)
     with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL, n_clusters=1):
-        _fit(data, gmm_type="one_step", cov_type="cluster")
+        _fit(data, gmm_type="one_step", cov_type="cluster", cluster="entity")
 
 
 # ── ValidationError（入力データ: Driscoll-Kraay） ───────────────────────
@@ -601,12 +606,15 @@ def test_cluster_weight_needs_as_many_clusters_as_instruments(df):
         n_instruments=3,
         min_clusters=3,
     ):
-        _fit(df, cluster="half")
+        _fit(df, gmm_weight_type="cluster", cluster="half")
 
 
 def test_cluster_weight_with_exactly_enough_clusters_is_accepted(df):
     """`l = 3`でクラスターが4つ。SEのクラスターが傾き係数の数（2）を超えるので成功する。"""
-    assert _fit(df, cluster="quarter").gmm_weight_type == "cluster"
+    assert (
+        _fit(df, gmm_weight_type="cluster", cluster="quarter").gmm_weight_type
+        == "cluster"
+    )
 
 
 # ── ComputationError ───────────────────────────────────────────────
@@ -649,7 +657,12 @@ def test_the_cov_type_does_not_change_the_error_of_a_singular_matrix(df):
     data = df.with_columns(z1c=pl.col("z1"))
     for cov_type in ("classical", "hc1", "cluster"):
         with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR):
-            _fit(data, instruments=["z1", "z1c"], cov_type=cov_type)
+            _fit(
+                data,
+                instruments=["z1", "z1c"],
+                cov_type=cov_type,
+                cluster="entity" if cov_type == "cluster" else None,
+            )
 
 
 # ── c_stat ─────────────────────────────────────────────────────────
@@ -718,7 +731,12 @@ def test_c_stat_argument_types_are_checked(df):
 def test_c_stat_is_undefined_with_fewer_clusters_than_moment_conditions(df):
     """`fit`は通る（`l = 1 + 3 = 4`でクラスターが4つ）が、`Z_full`は`x_exog`・内生変数・操作変数3つの5列で、
     クラスター数が足りない。検定する内生変数を加えないときは`Z_full`が4列で足りる。"""
-    result = _fit(df, instruments=["z1", "z2", "z3"], cluster="quarter")
+    result = _fit(
+        df,
+        instruments=["z1", "z2", "z3"],
+        gmm_weight_type="cluster",
+        cluster="quarter",
+    )
     with raises_error(ErrorCode.C_STATISTIC_UNDEFINED):
         result.c_stat(variables=["a"])
     assert result.c_stat(instruments=["z3"]).df == 1

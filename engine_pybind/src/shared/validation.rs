@@ -19,9 +19,10 @@ use std::collections::HashSet;
 
 use pyo3::PyResult;
 
+use engine::shared::error::{ClusterSetting, CommonError};
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 
-use super::errors::user_error;
+use super::errors::{to_pyerr, user_error};
 
 /// `validate_no_duplicate_roles`に渡す1ロール分の値。単一列（`y`/`weight`等）と
 /// 複数列（`x`/`x_exog`/`instruments`等）の両方を同じ関数で扱えるようにするための
@@ -272,6 +273,20 @@ pub fn reject_unused_option(
                 ("condition", ParamValue::from(condition)),
             ],
         ));
+    }
+    Ok(())
+}
+
+/// `setting`（`cov_type="cluster"`・GMMの`gmm_weight_type="cluster"`）が要求する`cluster`が指定されて
+/// いることを検査する。DataFrameは見ない。`hac_time`・`dk_time`の欠落と同じく、使われないオプションの
+/// 検査の後、データを読む前に呼ぶ。パネルはヒントの例が違うので`panel::common::require_panel_cluster`を
+/// 使う。
+///
+/// # Errors
+/// `cluster`が未指定なら`ValidationError`（`CLUSTER_REQUIRED`）。
+pub(crate) fn require_cluster(cluster: Option<&str>, setting: ClusterSetting) -> PyResult<()> {
+    if cluster.is_none() {
+        return Err(to_pyerr(&CommonError::MissingClusterColumn { setting }));
     }
     Ok(())
 }

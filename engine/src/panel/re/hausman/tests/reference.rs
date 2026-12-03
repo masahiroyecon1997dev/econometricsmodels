@@ -9,6 +9,7 @@ use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
 use crate::panel::re::input::ReCovType;
+use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::panel::re::transform::quasi_demean_transform;
 use crate::panel::re::variance::VarianceComponents;
@@ -51,7 +52,7 @@ fn two_way_hausman_matches_the_auxiliary_regression_reference_for_every_cov_type
     ];
     for (names, expected) in cases {
         for ((label, cov_type), want) in all_cov_types(&c.time).into_iter().zip(expected) {
-            let re = ReEstimator::fit(two_way_input(names), ReEffects::TwoWay, cov_type, 0.95)
+            let re = fit_re(two_way_input(names), ReEffects::TwoWay, cov_type, 0.95)
                 .unwrap_or_else(|e| panic!("{names:?} {label}: {e}"));
             assert_eq!(re.hausman_df(), Some(1), "{names:?} {label}");
             assert_rel(
@@ -114,7 +115,7 @@ fn two_way_hausman_with_several_tested_columns_matches_references() {
     ];
     for (names, df, rows) in cases {
         for ((label, cov_type), (stat, p)) in all_cov_types(&c.time).into_iter().zip(rows) {
-            let re = ReEstimator::fit(two_way_input(names), ReEffects::TwoWay, cov_type, 0.95)
+            let re = fit_re(two_way_input(names), ReEffects::TwoWay, cov_type, 0.95)
                 .unwrap_or_else(|e| panic!("{names:?} {label}: {e}"));
             let tag = format!("{names:?} {label}");
             assert_eq!(re.hausman_df(), Some(df), "{tag}");

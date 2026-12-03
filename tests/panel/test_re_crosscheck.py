@@ -224,6 +224,7 @@ def _check_hausman(
 def _re_options(
     cov_type: str,
     *,
+    entity: str = "entity",
     dk_time: str = "time",
     dk_bandwidth: int | None = None,
 ) -> REOptions:
@@ -232,7 +233,8 @@ def _re_options(
         return REOptions(
             cov_type="dk", dk_time=dk_time, dk_bandwidth=dk_bandwidth
         )
-    return REOptions(cov_type=cov_type)
+    cluster = entity if cov_type == "cluster" else None
+    return REOptions(cov_type=cov_type, cluster=cluster)
 
 
 @pytest.mark.parametrize("scenario, cov_type", ALL_CASES)
@@ -418,7 +420,9 @@ def _wagepan_frame(dataset: str) -> pl.DataFrame:
 @pytest.mark.parametrize("dataset", WAGEPAN_DATASETS)
 def test_wagepan_matches_plm(crosscheck, dataset, cov_type):
     df = _wagepan_frame(dataset)
-    options = _re_options(cov_type, dk_time=WAGEPAN_TIME)
+    options = _re_options(
+        cov_type, entity=WAGEPAN_ENTITY, dk_time=WAGEPAN_TIME
+    )
     res = RE(
         df, y=WAGEPAN_Y, x=WAGEPAN_X, effects=[WAGEPAN_ENTITY], options=options
     ).fit()
@@ -492,7 +496,10 @@ def test_wagepan_hausman_matches_plm(crosscheck, dataset, cov_type):
     options = (
         REOptions(cov_type="dk", dk_time="year")
         if cov_type == "dk"
-        else REOptions(cov_type=cov_type)
+        else REOptions(
+            cov_type=cov_type,
+            cluster=WAGEPAN_ENTITY if cov_type == "cluster" else None,
+        )
     )
     res = RE(
         df, y=WAGEPAN_Y, x=WAGEPAN_X, effects=[WAGEPAN_ENTITY], options=options
@@ -545,7 +552,7 @@ def test_hausman_cluster_with_non_entity_column():
         (pl.col("entity").rank("dense") % 10).alias("group10"),
     )
 
-    def fit(cluster: str | None):
+    def fit(cluster: str):
         return RE(
             df,
             y="y",
@@ -554,7 +561,7 @@ def test_hausman_cluster_with_non_entity_column():
             options=REOptions(cov_type="cluster", cluster=cluster),
         ).fit()
 
-    default = fit(None)
+    default = fit("entity")
     assert fit("entity_copy").hausman_statistic == pytest.approx(
         default.hausman_statistic, rel=1e-12
     )
@@ -596,7 +603,7 @@ def test_hausman_cluster_count_equal_to_auxiliary_slopes_raises():
             y="y",
             x=["x1", "x2"],
             effects=["entity"],
-            options=REOptions(cov_type="cluster"),
+            options=REOptions(cov_type="cluster", cluster="entity"),
         ).fit()
     # G=5 > 2k=4なら成功する（境界の成功パス）。
     ok = RE(
@@ -604,7 +611,7 @@ def test_hausman_cluster_count_equal_to_auxiliary_slopes_raises():
         y="y",
         x=["x1", "x2"],
         effects=["entity"],
-        options=REOptions(cov_type="cluster"),
+        options=REOptions(cov_type="cluster", cluster="entity"),
     ).fit()
     assert ok.hausman_df == 2
 

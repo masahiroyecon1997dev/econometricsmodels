@@ -90,7 +90,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `OPTION_UNUSED` | `option` (str)<br>`condition` (str) | {option} is only used when {condition}, so it would be silently ignored. | Set {condition}, or remove {option}. |
 | `HAC_TIME_REQUIRED` | `setting` (str) | {setting}="hac" requires the hac_time option, the column that gives the time order of the observations; the row order of the data is never assumed to be the time order. | Pass hac_time, using an index column such as df.with_row_index("t") if the rows are already in time order. |
 | `DK_TIME_REQUIRED` | - | cov_type="dk" requires the dk_time option, the column that defines the time periods of the Driscoll-Kraay estimator; it is not taken from the columns in effects. | Pass dk_time explicitly. |
-| `CLUSTER_REQUIRED` | `setting` (str) | {setting}="cluster" requires the cluster option, the column that identifies the clusters. | Pass the column name, for example cluster="firm_id". |
+| `CLUSTER_REQUIRED` | `setting` (str)<br>`example` (str) | {setting}="cluster" requires the cluster option, the column that identifies the clusters. | Pass the column name, for example cluster="{example}". |
 | `CONFIDENCE_LEVEL_OUT_OF_RANGE` | `value` (float) | confidence_level must be strictly between 0 and 1, got {value}. | Use a value such as 0.95. |
 | `ALPHA_OUT_OF_RANGE` | `value` (float) | alpha must be strictly between 0 and 1, got {value}. | Use a value such as 0.05. |
 | `EFFECTIVE_F_ENDOGENOUS_COUNT` | `n_endog` (int) | The effective F statistic is defined for one endogenous variable, but the model has {n_endog}. | Use cragg_donald() or kleibergen_paap(), which allow several endogenous variables. |

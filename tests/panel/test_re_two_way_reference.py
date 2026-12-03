@@ -115,7 +115,8 @@ class Case:
 
     def options(self, cov_type: str) -> REOptions:
         dk_time = self.time_col if cov_type == "dk" else None
-        return REOptions(cov_type=cov_type, dk_time=dk_time)
+        cluster = self.entity_col if cov_type == "cluster" else None
+        return REOptions(cov_type=cov_type, cluster=cluster, dk_time=dk_time)
 
     def oracle(self, cov_type: str, **kwargs) -> dict:
         return hand_computed(

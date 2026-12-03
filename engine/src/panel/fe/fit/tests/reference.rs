@@ -1,6 +1,7 @@
 //! `fit`の結果を参照実装（statsmodels・linearmodels・plm・R）や閉形式・独立再計算と照合するテスト。
 
 use super::dk_time_from;
+use super::fit_fe;
 use crate::panel::fe::FeEstimator;
 use crate::panel::fe::input::FeCovType;
 use crate::panel::fe::input::FeEffects;
@@ -241,7 +242,7 @@ fn fe_estimator_fit_two_way_hc1_hc2_hc3_match_fixest_reference() {
 
 #[test]
 fn fe_estimator_fit_one_way_cluster_on_entity_matches_fixest_nested_k() {
-    // 1-way FEでクラスター変数がentityと同じ（`groups: None`＝デフォルト）場合、
+    // 1-way FEでクラスター変数がentityと同じ（`fit_fe`が`groups: None`をentityに置き換える）場合、
     // fixestの`feols(y~x|entity, cluster=~entity)`と数値一致する（`K.fixef=
     // "nonnested"`の既定分岐、entity FEが全次元ネスト、`fe_cluster_k_correction`の
     // docコメント参照。`K=df_model-n_entities+1=5-4+1=2`ではなく`K=k+1=2`——
@@ -251,7 +252,7 @@ fn fe_estimator_fit_one_way_cluster_on_entity_matches_fixest_nested_k() {
     let input =
         FeInput::from_columns(&y, &[x], vec!["x".to_string()], &entity, None, "y".into()).unwrap();
 
-    let fe = FeEstimator::fit(
+    let fe = fit_fe(
         input,
         FeEffects::OneWay,
         FeCovType::Cluster { groups: None },
@@ -289,7 +290,7 @@ fn fe_estimator_fit_two_way_cluster_on_entity_matches_fixest_partially_nested_k(
     )
     .unwrap();
 
-    let fe = FeEstimator::fit(
+    let fe = fit_fe(
         input,
         FeEffects::TwoWay,
         FeCovType::Cluster { groups: None },

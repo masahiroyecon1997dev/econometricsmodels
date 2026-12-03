@@ -45,10 +45,7 @@ class RE:
     otherwise). More than two columns are not supported. The order of
     the two columns matters: the first is the entity dimension
     (`sigma2_u`, `theta_entity`) and the second the time dimension
-    (`sigma2_lambda`, `theta_time`). The first column is also the
-    default clustering column, so swapping the columns changes the
-    default standard errors and the Hausman test. The Hausman test and
-    the panel R²
+    (`sigma2_lambda`, `theta_time`). The Hausman test and the panel R²
     (within / between / overall) are available for both one-way and
     two-way effects; see `REResults`.
 
@@ -68,11 +65,11 @@ class RE:
             which makes the model two-way (balanced panels only). The
             order matters: the first column gives `sigma2_u` and
             `theta_entity`, the second `sigma2_lambda` and `theta_time`
-            (see above), and the first is also the default cluster
-            key.
+            (see above).
         options: Estimation options. Defaults to `REOptions()`
-            (`cov_type="cluster"` on the first column of `effects`,
-            `confidence_level=0.95`) when omitted.
+            (`cov_type="classical"`, confidence_level=0.95) when
+            omitted. For panel data consider `cov_type="cluster"` with
+            `cluster`.
 
     Examples:
         >>> import polars as pl
@@ -148,6 +145,8 @@ class RE:
                 - `cluster`, `dk_time` or `dk_bandwidth` is given with
                   a `cov_type` that does not use it, or
                   `cov_type="dk"` is requested without `dk_time`.
+                - `cov_type="cluster"` is requested without `cluster`
+                  (the columns of `effects` are not used instead).
                 - A two-way model (two columns in `effects`) is fitted
                   on an unbalanced panel.
                 - A group of a column in `effects` has a single
@@ -548,7 +547,7 @@ class REResults:
         regressors). Always non-negative. The comparison is against FE
         with the same structure as RE (entity, or entity and time for
         two-way effects). The Wald test's covariance follows
-        `cov_type` (default `"cluster"` gives the cluster-robust
+        `cov_type` (`"cluster"` gives the cluster-robust
         Hausman test; `"classical"` gives the classical version). The
         auxiliary regression uses the same small-sample corrections as
         the RE standard errors. The auxiliary

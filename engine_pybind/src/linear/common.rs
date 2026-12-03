@@ -14,6 +14,7 @@
 
 use engine::linear::common::LeastSquaresError;
 use engine::linear::ols::CovType as EngineCovType;
+use engine::shared::error::ClusterSetting;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use polars::prelude::DataFrame;
 use pyo3::{Bound, PyAny, PyErr, PyResult};
@@ -25,7 +26,7 @@ use crate::shared::column_extraction::{
 };
 use crate::shared::errors::{to_pyerr, user_error};
 use crate::shared::option_values::parse_choice;
-use crate::shared::validation::reject_unused_option;
+use crate::shared::validation::{reject_unused_option, require_cluster};
 
 /// `engine::linear::common::LeastSquaresError`をPython例外に変換する。
 ///
@@ -104,14 +105,15 @@ pub(crate) fn parse_cov_kind(cov_type: &str) -> PyResult<CovKind> {
 /// `cluster`は`Cluster`、`hac_lags`/`hac_time`は`Hac`でなければ使われない。その状態で
 /// 指定されていれば`ValidationError`にする（黙って無視すると`cov_type="cluster"`の
 /// 書き忘れに気づけないため）。`Hac`では`hac_time`が必須（行順を時間順とみなす暗黙の既定は
-/// 置かない、[`require_hac_time`]）。使われないオプションの検査が先で、必須の欠落が後。
+/// 置かない、[`require_hac_time`]）。`Cluster`では`cluster`が必須。使われないオプションの検査が先で、
+/// 必須の欠落が後。
 ///
 /// IVは`gmm_weight_type`も同じ値を使い`cov_type`単独では判定できないため、
 /// この関数ではなく`iv::common::check_iv_options`を使う。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、または`Hac`で`hac_time`が未指定の場合は
-/// `ValidationError`。
+/// 使われないオプションが指定されている場合、`Hac`で`hac_time`が未指定の場合、または`Cluster`で
+/// `cluster`が未指定の場合は`ValidationError`。
 pub(crate) fn check_cov_options(
     kind: CovKind,
     cluster: Option<&str>,
@@ -129,6 +131,9 @@ pub(crate) fn check_cov_options(
     reject_unused_option("hac_time", hac_time.is_some(), is_hac, "cov_type=\"hac\"")?;
     if is_hac {
         require_hac_time(hac_time, "cov_type")?;
+    }
+    if kind == CovKind::Cluster {
+        require_cluster(cluster, ClusterSetting::CovType)?;
     }
     Ok(())
 }
@@ -271,7 +276,7 @@ mod tests {
         assert!(check_cov_options(CovKind::Hac, Some("g"), None, Some("t")).is_err());
         assert!(check_cov_options(CovKind::Cluster, Some("g"), None, None).is_ok());
         // `Cluster`で`cluster`が未指定なのはここでは弾かない（engineの検証に委ねる）。
-        assert!(check_cov_options(CovKind::Cluster, None, None, None).is_ok());
+        assert!(check_cov_options(CovKind::Cluster, None, None, None).is_err());
     }
 
     #[test]

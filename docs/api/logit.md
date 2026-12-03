@@ -8,6 +8,8 @@ The estimator, the `cov_type` options (`classical`, `opg`, `hc0`, `hc1`, `cluste
 
 ## Options at a glance
 
+Pass a `LogitOptions` as `options=`.
+
 | Option | Purpose | Default | Notes |
 |---|---|---|---|
 | `cov_type` | Standard error type: `"classical"`, `"opg"`, `"hc0"`, `"hc1"`, `"cluster"` | `"classical"` | `"cluster"` needs `cluster` |

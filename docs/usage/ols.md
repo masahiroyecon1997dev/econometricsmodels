@@ -31,7 +31,7 @@ With `include_intercept` (default `True`), a constant term (`const`) is automati
 
 ## Switching the type of standard error
 
-Setting `cov_type` on `OLSOptions` lets you switch to heteroskedasticity-robust standard errors (HC0-HC3), cluster-robust standard errors, or HAC (Newey-West) standard errors.
+Setting `cov_type` on `OLSOptions` lets you switch to heteroskedasticity-robust standard errors (HC0–HC3), cluster-robust standard errors, or HAC (Newey-West) standard errors.
 
 ```python
 from econometricsmodels import OLS, OLSOptions
@@ -232,4 +232,4 @@ bg.to_dict()  # a JSON-ready dict
 
 ## See also
 
-[Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[WLS](wls.md) (known weights), [IV](iv.md) (endogenous regressors), [FE](fe.md) (panel data), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

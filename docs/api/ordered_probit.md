@@ -8,6 +8,8 @@ The model, the estimator, the `cov_type` options (`classical`, `opg`, `hc0`, `hc
 
 ## Options at a glance
 
+Pass an `OrderedProbitOptions` as `options=`.
+
 | Option | Purpose | Default | Notes |
 |---|---|---|---|
 | `cov_type` | Standard error type: `"classical"`, `"opg"`, `"hc0"`, `"hc1"`, `"cluster"` | `"classical"` | `"cluster"` needs `cluster`. `"hc1"` and `"cluster"` count the slope coefficients and the cutpoints in their small-sample factors |

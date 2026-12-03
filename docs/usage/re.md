@@ -100,7 +100,7 @@ Choose [FE](fe.md) when the entity effects (or the time effects in a two-way mod
 
 ## Covariance matrix of the coefficients
 
-`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`, as a dictionary of dictionaries keyed by coefficient name: the covariance of `x1` and `x2` is `result.cov_params["x1"]["x2"]`, and the standard errors are the square roots of its diagonal. The constant `"const"` comes first. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for an example that builds a standard error from it.
+`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`. The constant `"const"` comes first. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for its layout and for an example that builds a standard error from it.
 
 ## See also
 

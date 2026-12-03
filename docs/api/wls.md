@@ -2,11 +2,11 @@
 
 **WLS**: [Usage](../usage/wls.md) · **Options and results** · [Definitions](../methods/wls.md)
 
-`WLS` fits a weighted least squares regression: `OLS` with a `weight` column. The standard error types (`cov_type`: classical, HC0-3, cluster, HAC) are the ones available for [OLS](ols.md). The `weight` argument names the column of `data` that holds the analytic weights, which must be finite and strictly positive (see [Usage: WLS](../usage/wls.md)). For the definitions behind the estimates, standard errors and fit statistics, see [Definitions: WLS](../methods/wls.md).
+`WLS` fits a weighted least squares regression: `OLS` with a `weight` column. The standard error types (`cov_type`: classical, HC0–HC3, cluster, HAC) are the ones available for [OLS](ols.md). The `weight` argument names the column of `data` that holds the analytic weights, which must be finite and strictly positive (see [Usage: WLS](../usage/wls.md)). For the definitions behind the estimates, standard errors and fit statistics, see [Definitions: WLS](../methods/wls.md).
 
 ## Options at a glance
 
-`WLSOptions` has the same fields as `OLSOptions`; the weight column is the `weight` argument of `WLS`, not an option.
+Pass a `WLSOptions` as `options=`. It has the same fields as `OLSOptions`; the weight column is the `weight` argument of `WLS`, not an option.
 
 | Option | Purpose | Default | Notes |
 |---|---|---|---|

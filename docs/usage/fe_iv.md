@@ -222,7 +222,7 @@ A small p-value rejects the null that the tested moment conditions are valid: fo
 
 ## Covariance matrix of the coefficients
 
-`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`, as a dictionary of dictionaries keyed by coefficient name, in the order of `param_names` (`x_exog` first, then `x_endog`). It holds the slope coefficients only: there is no `"const"` and no fixed effect. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for an example that builds a standard error from it.
+`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`. It holds the slope coefficients only, in the order of `param_names` (`x_exog` first, then `x_endog`): there is no `"const"` and no fixed effect. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for its layout and for an example that builds a standard error from it.
 
 ## See also
 

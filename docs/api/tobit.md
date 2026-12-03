@@ -8,6 +8,8 @@
 
 ## Options at a glance
 
+Pass a `TobitOptions` as `options=`.
+
 | Option | Purpose | Default | Notes |
 |---|---|---|---|
 | `lower` | Lower censoring bound | `0.0` | `None` means not censored from below |

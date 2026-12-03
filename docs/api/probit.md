@@ -8,7 +8,7 @@ The definitions are in [Definitions: Probit](../methods/probit.md).
 
 ## Options at a glance
 
-`ProbitOptions` has the same fields as `LogitOptions`.
+Pass a `ProbitOptions` as `options=`. It has the same fields as `LogitOptions`.
 
 | Option | Purpose | Default | Notes |
 |---|---|---|---|

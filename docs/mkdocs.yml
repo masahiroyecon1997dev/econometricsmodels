@@ -66,22 +66,22 @@ nav:
               - Usage: usage/fe.md
               - Options and results: api/fe.md
               - Definitions: methods/fe.md
-          - FEIV:
-              - Usage: usage/fe_iv.md
-              - Options and results: api/fe_iv.md
-              - Definitions: methods/fe_iv.md
           - RE:
               - Usage: usage/re.md
               - Options and results: api/re.md
               - Definitions: methods/re.md
+          - FEIV:
+              - Usage: usage/fe_iv.md
+              - Options and results: api/fe_iv.md
+              - Definitions: methods/fe_iv.md
   - Guides:
       - Arguments and options: guide/api-conventions.md
       - Accepted data: guide/accepted-data.md
       - Validation and errors: guide/validation.md
       - Error codes: guide/error-codes.md
+      - Errors (API): api/errors.md
       - Inference conventions: guide/inference-conventions.md
       - Pickling and copying: guide/pickling.md
-      - Errors (API): api/errors.md
   - Verification and performance:
       - Verification: guide/verification.md
       - Verification details: guide/verification-details.md

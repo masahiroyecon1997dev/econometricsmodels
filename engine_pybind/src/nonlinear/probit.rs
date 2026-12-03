@@ -33,7 +33,8 @@ use crate::shared::column_extraction::{SelectedData, x_column_names};
 use crate::shared::mat_conversion::mat_to_rows;
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_column,
+    extract_strict_text,
 };
 
 /// Estimation options for Probit.
@@ -67,7 +68,7 @@ pub struct ProbitOptions {
     /// If the user's `x` already contains a constant column while this is true,
     /// the resulting perfect collinearity raises `ComputationError` (singular
     /// design matrix).
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub include_intercept: bool,
 
     /// Confidence level for confidence intervals, in the range (0, 1).
@@ -134,7 +135,7 @@ pub struct ProbitOptions {
     /// If true (default), raise `ComputationError` when the solver fails to
     /// converge within `max_iter` iterations. If false, return the result at the
     /// final iterate instead (with `converged=False`).
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub raise_on_non_convergence: bool,
 }
 
@@ -178,12 +179,14 @@ impl ProbitOptions {
     #[allow(clippy::too_many_arguments)]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
+        #[pyo3(from_py_with = crate::shared::option_values::include_intercept_arg)]
         include_intercept: bool,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::solver_arg)] solver: String,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::raise_on_non_convergence_arg)]
         raise_on_non_convergence: bool,
     ) -> Self {
         // `tol`の既定値はsolver依存（理由は`resolve_mle_tol_default`参照）。
@@ -198,6 +201,12 @@ impl ProbitOptions {
             tol,
             raise_on_non_convergence,
         }
+    }
+
+    #[setter]
+    fn set_include_intercept(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.include_intercept = extract_strict_bool(value, "include_intercept")?;
+        Ok(())
     }
 
     #[setter]
@@ -233,6 +242,12 @@ impl ProbitOptions {
     #[setter]
     fn set_solver(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.solver = extract_strict_text(value, "solver")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_raise_on_non_convergence(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.raise_on_non_convergence = extract_strict_bool(value, "raise_on_non_convergence")?;
         Ok(())
     }
 

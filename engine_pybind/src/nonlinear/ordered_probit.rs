@@ -27,7 +27,8 @@ use crate::shared::column_extraction::SelectedData;
 use crate::shared::mat_conversion::mat_to_rows;
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_column,
+    extract_strict_text,
 };
 
 /// `augment()`が足す列の名前の接頭辞。`predict()`の辞書のキー（`str(code)`）を後ろに付ける。
@@ -118,7 +119,7 @@ pub struct OrderedProbitOptions {
     /// If true (default), raise `ComputationError` when the solver fails to
     /// converge within `max_iter` iterations. If false, return the result at the
     /// final iterate instead (with `converged=False`).
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub raise_on_non_convergence: bool,
 }
 
@@ -163,6 +164,7 @@ impl OrderedProbitOptions {
         #[pyo3(from_py_with = crate::shared::option_values::solver_arg)] solver: String,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::raise_on_non_convergence_arg)]
         raise_on_non_convergence: bool,
     ) -> Self {
         // `tol`の既定値はsolver依存（理由は`resolve_mle_tol_default`参照）。
@@ -211,6 +213,12 @@ impl OrderedProbitOptions {
     #[setter]
     fn set_solver(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.solver = extract_strict_text(value, "solver")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_raise_on_non_convergence(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.raise_on_non_convergence = extract_strict_bool(value, "raise_on_non_convergence")?;
         Ok(())
     }
 

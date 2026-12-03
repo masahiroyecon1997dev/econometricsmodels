@@ -8,8 +8,8 @@ use pyo3::prelude::*;
 
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_opt_float,
-    extract_strict_opt_int, extract_strict_opt_text, extract_strict_text,
+    extract_strict_float, extract_strict_int, extract_strict_opt_bool, extract_strict_opt_column,
+    extract_strict_opt_float, extract_strict_opt_int, extract_strict_opt_text, extract_strict_text,
 };
 
 /// Estimation options for FEIV (fixed effects instrumental variables, with two-stage least
@@ -124,7 +124,7 @@ pub struct FEIVOptions {
     /// `gmm_max_iter`. If `False`, returns the result with `converged=False` instead of
     /// raising. `None` (default) means `True`. Specifying it with any other `gmm_type`
     /// (which never checks convergence) or with `estimator="2sls"` raises `ValidationError`.
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub raise_on_non_convergence: Option<bool>,
 
     /// Convergence tolerance of the alternating projections that remove the fixed
@@ -206,6 +206,7 @@ impl FEIVOptions {
             i64,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_tol_arg)] gmm_tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::opt_raise_on_non_convergence_arg)]
         raise_on_non_convergence: Option<bool>,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
@@ -297,6 +298,12 @@ impl FEIVOptions {
     #[setter]
     fn set_gmm_tol(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.gmm_tol = extract_strict_opt_float(value, "gmm_tol")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_raise_on_non_convergence(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.raise_on_non_convergence = extract_strict_opt_bool(value, "raise_on_non_convergence")?;
         Ok(())
     }
 

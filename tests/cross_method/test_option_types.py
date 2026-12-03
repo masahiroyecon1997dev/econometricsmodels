@@ -1,13 +1,16 @@
-"""全手法共通の、推定オプションの数値フィールドの型・値の検証のテスト。
+"""全手法共通の、推定オプションの数値・真偽値フィールドの型・値の検証のテスト。
 
 - 型の誤り（`bool`・文字列・`None`・整数に`float`）は`TypeError`
   （コンストラクタ引数と属性代入の両方）。`bool`は`int`のサブクラスだが、数値として渡す
   意図はないため拒否する。
+- 真偽値のフィールドは`bool`と`numpy.bool_`だけを受け付ける（`1`・`0`・文字列は`TypeError`）。
 - 値の誤り（範囲外・NaN・巨大な値）は`fit()`時の`ValidationError`。`i64`に収まらない
   巨大な整数は`OverflowError`ではなく、`i64`の端に丸められて範囲検査に到達する。
 """
 
 from __future__ import annotations
+
+import inspect
 
 import _error_expectations as msgs
 import numpy as np
@@ -780,3 +783,114 @@ def test_string_option_stores_the_value_in_its_own_field(
         for other, default in others.items():
             if other != name:
                 assert getattr(options, other) == default
+
+
+# ── 真偽値のフィールド ──────────────────────────────────────────────
+
+# (オプションクラス, フィールド名, `None`を許すか)
+BOOL_FIELDS = [
+    (OLSOptions, "include_intercept", False),
+    (WLSOptions, "include_intercept", False),
+    (IVOptions, "include_intercept", False),
+    (LogitOptions, "include_intercept", False),
+    (ProbitOptions, "include_intercept", False),
+    (TobitOptions, "include_intercept", False),
+    (IVOptions, "raise_on_non_convergence", True),
+    (FEIVOptions, "raise_on_non_convergence", True),
+    (LogitOptions, "raise_on_non_convergence", False),
+    (ProbitOptions, "raise_on_non_convergence", False),
+    (TobitOptions, "raise_on_non_convergence", False),
+    (OrderedLogitOptions, "raise_on_non_convergence", False),
+    (OrderedProbitOptions, "raise_on_non_convergence", False),
+]
+
+BOOL_FIELD_IDS = [f"{cls.__name__}.{name}" for cls, name, _ in BOOL_FIELDS]
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    ("value", "type_name"),
+    [
+        (1, "int"),
+        (0, "int"),
+        (1.0, "float"),
+        ("True", "str"),
+        (np.int64(1), "numpy.int64"),
+    ],
+    ids=["1", "0", "1.0", "str", "np.int64"],
+)
+@pytest.mark.parametrize(
+    ("cls", "name", "nullable"), BOOL_FIELDS, ids=BOOL_FIELD_IDS
+)
+def test_non_bool_value_is_rejected_for_bool_fields(
+    cls, name, nullable, value, type_name, how
+):
+    match = escaped(msgs.OPTION_NOT_BOOL, name=name, type_name=type_name)
+
+    with pytest.raises(TypeError, match=match):
+        _with_value(cls, name, value, how)
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    "value",
+    [True, False, np.True_, np.False_],
+    ids=["True", "False", "np.True_", "np.False_"],
+)
+@pytest.mark.parametrize(
+    ("cls", "name", "nullable"), BOOL_FIELDS, ids=BOOL_FIELD_IDS
+)
+def test_bool_value_is_stored_in_its_own_field(
+    cls, name, nullable, value, how
+):
+    """`bool`と`numpy.bool_`は受け付け、Pythonの`bool`として同じフィールドに入る。"""
+    others = [n for c, n, _ in BOOL_FIELDS if c is cls and n != name]
+    before = {n: getattr(cls(), n) for n in others}
+
+    options = _with_value(cls, name, value, how)
+
+    assert getattr(options, name) is bool(value)
+    assert {n: getattr(options, n) for n in others} == before
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    ("cls", "name", "nullable"), BOOL_FIELDS, ids=BOOL_FIELD_IDS
+)
+def test_none_for_bool_fields(cls, name, nullable, how):
+    """`None`は、`None`を許すフィールドだけが受け付ける。"""
+    if nullable:
+        if how == "setter":
+            # 代入が効いたことを見るため、`None`でない値から始める
+            options = cls(**{name: False})
+            setattr(options, name, None)
+        else:
+            options = cls(**{name: None})
+        assert getattr(options, name) is None
+    else:
+        match = escaped(msgs.OPTION_NOT_BOOL, name=name, type_name="NoneType")
+        with pytest.raises(TypeError, match=match):
+            _with_value(cls, name, None, how)
+
+
+# ── 全フィールドの網羅 ──────────────────────────────────────────────
+
+ALL_PARAMETERS = [
+    (cls, name)
+    for cls in ALL_OPTION_CLASSES
+    for name in inspect.signature(cls).parameters
+]
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    ("cls", "name"),
+    ALL_PARAMETERS,
+    ids=[f"{cls.__name__}.{name}" for cls, name in ALL_PARAMETERS],
+)
+def test_every_option_names_itself_in_type_errors(cls, name, how):
+    """どのオプションも、型の誤りのメッセージが引数名で始まる。PyO3の標準の抽出に
+    任せたオプションが増えると、ここで検出する。
+    """
+    with pytest.raises(TypeError, match=f"^{name} must be "):
+        _with_value(cls, name, object(), how)

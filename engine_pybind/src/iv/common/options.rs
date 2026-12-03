@@ -2,8 +2,8 @@
 
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_opt_column, extract_strict_opt_float,
-    extract_strict_opt_int, extract_strict_opt_text, extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_opt_bool, extract_strict_opt_column,
+    extract_strict_opt_float, extract_strict_opt_int, extract_strict_opt_text, extract_strict_text,
 };
 use pyo3::prelude::*;
 
@@ -43,7 +43,7 @@ pub struct IVOptions {
 
     /// Whether to automatically add an intercept column to `x_exog`.
     /// `x_endog`/`instruments` never get an automatic intercept column.
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub include_intercept: bool,
 
     /// Confidence level for confidence intervals, in the range (0, 1).
@@ -108,7 +108,7 @@ pub struct IVOptions {
     /// raising. `None` (default) means `True`. Specifying it with any other `gmm_type`
     /// (which never checks convergence) or with `estimator="2sls"` raises
     /// `ValidationError`.
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub raise_on_non_convergence: Option<bool>,
 }
 
@@ -161,6 +161,7 @@ impl IVOptions {
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::estimator_arg)] estimator: String,
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
+        #[pyo3(from_py_with = crate::shared::option_values::include_intercept_arg)]
         include_intercept: bool,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
@@ -173,6 +174,7 @@ impl IVOptions {
             i64,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_tol_arg)] gmm_tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::opt_raise_on_non_convergence_arg)]
         raise_on_non_convergence: Option<bool>,
     ) -> Self {
         Self {
@@ -189,6 +191,12 @@ impl IVOptions {
             gmm_tol,
             raise_on_non_convergence,
         }
+    }
+
+    #[setter]
+    fn set_include_intercept(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.include_intercept = extract_strict_bool(value, "include_intercept")?;
+        Ok(())
     }
 
     #[setter]
@@ -248,6 +256,12 @@ impl IVOptions {
     #[setter]
     fn set_gmm_type(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.gmm_type = extract_strict_opt_text(value, "gmm_type")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_raise_on_non_convergence(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.raise_on_non_convergence = extract_strict_opt_bool(value, "raise_on_non_convergence")?;
         Ok(())
     }
 

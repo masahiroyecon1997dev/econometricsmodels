@@ -157,9 +157,9 @@ A pickle is for moving results between processes and for short-lived caches, not
 - To keep a result for the long term, store the values you need (for example `result.params_table()` as JSON), together with the data and the options, and fit again when you need the object.
 
 ```python
-# Continues the first example (`result`).
 import json
 
+# Continues the first example (`result`).
 print(json.dumps(result.params_table()[0]))
 ```
 

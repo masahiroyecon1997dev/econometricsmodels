@@ -11,6 +11,8 @@
 //! - **手計算**: 個体内の平均を引いた列から、素朴な二重ループ・LU分解で`Ω̂`とサンドイッチを組む
 //!   （`Robust`・`Cluster`重みの2段階。1-way）。
 
+use crate::panel::common::cluster_on_entity;
+use crate::shared::error::ClusterSetting;
 use faer::Mat;
 use faer::prelude::Solve;
 use statrs::distribution::{ContinuousCDF, Normal};
@@ -103,8 +105,10 @@ fn covariance_reduces_to_fe_2sls_for_classical_weight() {
                 dk(None, &rows),
             ];
             for cov_type in cov_types {
-                let expected =
-                    FeTwoSlsEstimator::fit(make(), effects, cov_type.clone(), 0.95).unwrap();
+                let input = make();
+                let two_sls_cov =
+                    cluster_on_entity(cov_type.clone(), &input.index().effect_codes()[0]);
+                let expected = FeTwoSlsEstimator::fit(input, effects, two_sls_cov, 0.95).unwrap();
                 for gmm_type in [
                     FeGmmType::OneStep,
                     two_step(FeWeightType::Classical),
@@ -137,8 +141,9 @@ fn just_identified_covariance_equals_fe_2sls_for_any_weight() {
     let rows = super::all_rows();
     let make = || input_spec(&rows, &[entity_labels(), time_labels()], 1, 1, 1);
     for cov_type in [FeCovType::Hc1, entity_cluster(), dk(Some(1), &rows)] {
-        let expected =
-            FeTwoSlsEstimator::fit(make(), FeEffects::TwoWay, cov_type.clone(), 0.95).unwrap();
+        let input = make();
+        let two_sls_cov = cluster_on_entity(cov_type.clone(), &input.index().effect_codes()[0]);
+        let expected = FeTwoSlsEstimator::fit(input, FeEffects::TwoWay, two_sls_cov, 0.95).unwrap();
         for weight in [FeWeightType::Robust, super::entity_cluster_weight()] {
             let estimator = fit_with(
                 make(),
@@ -402,12 +407,14 @@ fn covariance_matches_manual_computation() {
 #[test]
 fn inference_table_uses_the_normal_distribution() {
     let rows = super::all_rows();
+    let input = input_spec(&rows, &[entity_labels()], 1, 1, 2);
+    let cov_type = cluster_on_entity(entity_cluster(), &input.index().effect_codes()[0]);
     let estimator = FeGmmEstimator::fit(
-        input_spec(&rows, &[entity_labels()], 1, 1, 2),
+        input,
         FeEffects::OneWay,
         two_step(entity_cluster_weight()),
         true,
-        entity_cluster(),
+        cov_type,
         0.9,
     )
     .unwrap();
@@ -580,26 +587,34 @@ fn invalid_confidence_levels_are_rejected() {
     }
 }
 
-/// `Cluster { groups: None }`は個体（`effects`の1つ目）でクラスタリングする。
+/// `cluster`の省略は`effects`の列で補わず、案内に`effects`の1つ目の列名を載せたエラーにする。
+/// 第一段階の`FeEstimator`で起きても`stage`を付けない（`CLUSTER_REQUIRED`は`stage`を持たない）。
 #[test]
-fn default_cluster_is_the_entity() {
-    let make = || input_spec(&super::all_rows(), &[entity_labels()], 1, 1, 2);
-    let explicit = FeCovType::Cluster {
-        groups: Some(GroupCodes::from_labels(&entity_labels())),
-    };
-    let a = fit_with(
-        make(),
-        FeEffects::OneWay,
-        two_step(FeWeightType::Robust),
-        entity_cluster(),
-    )
-    .unwrap();
-    let b = fit_with(
-        make(),
-        FeEffects::OneWay,
-        two_step(FeWeightType::Robust),
-        explicit,
-    )
-    .unwrap();
-    assert_eq!(a.cov_params(), b.cov_params());
+fn a_cluster_covariance_without_groups_is_rejected() {
+    for cov_type_error in [
+        FeGmmEstimator::fit(
+            one_way_input(),
+            FeEffects::OneWay,
+            FeGmmType::OneStep,
+            true,
+            FeCovType::Cluster { groups: None },
+            0.95,
+        )
+        .map(|_| ()),
+        FeTwoSlsEstimator::fit(
+            one_way_input(),
+            FeEffects::OneWay,
+            FeCovType::Cluster { groups: None },
+            0.95,
+        )
+        .map(|_| ()),
+    ] {
+        assert_eq!(
+            cov_type_error.unwrap_err(),
+            PanelError::ClusterColumnRequired {
+                setting: ClusterSetting::CovType,
+                example: "entity".to_string(),
+            }
+        );
+    }
 }

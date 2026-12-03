@@ -76,7 +76,8 @@ FEIV は `y`・`x_exog`・`x_endog`・操作変数の全列に同じ within 変�
 
 `estimator="gmm"` の変種を `extra_methods` の代表点（n=1,000,000・k=5・classical）に足す。
 名前は `gmm_<方式>[_<構造>|_<重み>]`。内生変数・操作変数の数と効果の構造は 2SLS の同名の
-method と同じで、重みの既定は engine の既定と同じ `cluster`。
+method と同じで、重みは指定が無ければ `cluster`（パネルで勧める重み。engine の既定は
+`classical`なので明示して指定する）。
 
 | method | 方式 | 重み | 構造 |
 |---|---|---|---|
@@ -91,8 +92,8 @@ cov 軸（n=100,000・k=5、1-way）には、2段階・cluster 重みの GMM の
 `gmm_hc1`・`gmm_hc2`・`gmm_hc3`・`gmm_cluster`・`gmm_dk` として足す（3次元の効果での GMM は測らない）。
 
 - **計測範囲**: GMM の `fit()` は within 変換（全列に1回）・重み行列の推定・係数・標準誤差・
-  Hansen J（過剰識別のとき）・R²・全体の Wald 検定まで一括で計算する。第一段階・弱操作変数の
-  診断・Wu-Hausman は GMM には無いので、同じ構造の 2SLS より軽くなりうる。重みの反復
+  Hansen J（過剰識別のとき）・R²・全体の Wald 検定・第一段階・弱操作変数の部分F・
+  Wu-Hausman まで一括で計算する（同じ構造の 2SLS に重み行列の推定が加わる）。重みの反復
   （`iterated`）は `gmm_max_iter=100`・`gmm_tol=1e-6` を明示して固定する。
 - **反復回数**: 反復 GMM の反復回数 `n_iter` は結果 JSON の各行に入る。n=10,000〜100,000 の
   試し測りでは、反復 GMM は重みが cluster でも robust でも 3 回（2段階は 2 回）で収束し、
@@ -100,7 +101,7 @@ cov 軸（n=100,000・k=5、1-way）には、2段階・cluster 重みの GMM の
   （n=1,000,000）では反復 GMM も 2 回で収束し、2段階と費用が区別できない。反復回数を動かす
   変種（`gmm_tol` 違い）は情報が増えないので置かない。
 - **`robust` 重みの意味**: within 変換した誤差は個体内で相関するため、`robust` 重みは小さい T で
-  は統計的に妥当でない（engine の既定が `cluster` の理由）。ここでは重み行列の種類による
+  は統計的に妥当でない（`cluster` を基準の重みにする理由）。ここでは重み行列の種類による
   計算費用の違いを見るためだけに測る。
 
 使用例（リポジトリルートから）:
@@ -191,8 +192,8 @@ def _gmm(
     )
 
 
-# GMM の method。名前は`gmm_<方式>[_<構造>|_<重み>]`。重みの既定は`cluster`（engine の
-# 既定と同じ）で、`robust`は重み行列の種類の違いを見る。`two_way_unbalanced`・`endog3`は
+# GMM の method。名前は`gmm_<方式>[_<構造>|_<重み>]`。重みは指定が無ければ`cluster`（パネルで
+# 勧める重み）で、`robust`は重み行列の種類の違いを見る。`two_way_unbalanced`・`endog3`は
 # 構造の代表点（モーメント数・within変換の費用が変わる）。
 _GMM_STRUCTURES = {
     "gmm_two_step": _gmm("one_way", "two_step"),
@@ -212,7 +213,7 @@ _COV_CASES = (
     CovCase("hc1", "hc1"),
     CovCase("hc2", "hc2"),
     CovCase("hc3", "hc3"),
-    # 個体クラスター（クラスター列はハーネスが作らず、engine は`effects`の先頭を既定で使う）。
+    # 個体クラスター（クラスター列はハーネスが作らないので、engine には entity 列を指定する）。
     CovCase("cluster", "cluster"),
     CovCase("dk", "dk"),
     # 3次元の固定効果のHC2/HC3（モジュールdocstring「軸」参照）。
@@ -299,6 +300,11 @@ def _fit_once_engine(ctx: FitContext) -> FEIVResults:
             kwargs.update(gmm_max_iter=_GMM_MAX_ITER, gmm_tol=_GMM_TOL)
     elif structure.estimator != "2sls":
         raise ValueError(f"unknown estimator: {structure.estimator!r}")
+    # クラスターSEとクラスター重みは個体でクラスタリングする（列は明示が必須）。
+    if ctx.cov_type == "cluster" or (
+        structure.estimator == "gmm" and structure.gmm_weight_type == "cluster"
+    ):
+        kwargs["cluster"] = _ENTITY_COL
     if ctx.cov_type == "dk":
         kwargs["dk_time"] = _TIME_COL
     elif ctx.cov_type not in _ENGINE_COV_TYPES:

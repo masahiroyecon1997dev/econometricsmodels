@@ -1,5 +1,6 @@
 //! 3次元以上の固定効果（`FeEffects::MultiWay`）。ダミー変数回帰（LSDV）を密に解いた結果と照合する。
 
+use crate::panel::common::cluster_on_entity;
 use faer::Mat;
 
 use super::*;
@@ -96,7 +97,9 @@ impl Panel3 {
     }
 
     fn fit(&self, cov_type: FeCovType) -> Result<FeEstimator, PanelError> {
-        FeEstimator::fit(self.input(), FeEffects::MultiWay, cov_type, 0.95)
+        let input = self.input();
+        let cov_type = cluster_on_entity(cov_type, input.entity_codes());
+        FeEstimator::fit(input, FeEffects::MultiWay, cov_type, 0.95)
     }
 
     /// 最初の2つの効果だけを吸収する2-wayの推定（入れ子の第3の効果と係数を比べる）。

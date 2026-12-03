@@ -57,13 +57,13 @@ class FE:
             same combination of values may repeat in several rows.
             Two-way effects on an unbalanced panel, and three or more
             columns, are estimated by alternating projections. The order
-            matters: the first column is the default cluster key, and
-            the first period of the second column (in time order) is
-            the reference period of `fixed_effects()`. Swapping the
-            columns leaves the coefficients unchanged.
+            matters: the first period of the second column (in time
+            order) is the reference period of `fixed_effects()`.
+            Swapping the columns leaves the coefficients unchanged.
         options: Estimation options. Defaults to `FEOptions()`
-            (`cov_type="cluster"` on the first column of `effects`,
-            `confidence_level=0.95`) when omitted.
+            (`cov_type="classical"`, `confidence_level=0.95`) when
+            omitted. For panel data consider `cov_type="cluster"` with
+            `cluster`.
 
     Examples:
         >>> import polars as pl
@@ -152,6 +152,8 @@ class FE:
                   a `cov_type` that does not use it, or
                   `cov_type="dk"` is requested without `dk_time` (the
                   time periods are never taken from `effects`).
+                - `cov_type="cluster"` is requested without `cluster`
+                  (the columns of `effects` are not used instead).
                 - A group of a column in `effects` has a single
                   observation.
                 - An explanatory variable has zero variance after the

@@ -14,7 +14,7 @@
 
 - **DGP**: REはFE用の合成データセットをそのまま再利用する既存方針（`benchmark/panel/references/linearmodels_ref.py`のモジュールdocstring「RE専用の合成データセット・凍結コードは追加していない」）に倣い、`generate_fe_dataset`を直接使う。
 - **`RandomEffects`の切片**: `linearmodels.RandomEffects`は明示的な定数列が無いと切片を推定しないため、`build_pandas_df`でMultiIndex構築に加え`pdf["const"] = 1.0`を追加する（計測区間の外）。
-- **cov_type**: n軸・k軸は既定の classical のみ。標準誤差の種類は **cov軸**（n=100,000・k=5）で全て測る: classical・hc1・hc2・hc3・cluster（entity）・dk（FEと同じ構成、`fe.md`参照）。`hc2`/`hc3` は linearmodels に対応が無いため engine 単独。以前は classical と hac(dk) の2点を実装時の実測で手書き選定していた（hac が最重量: engine 0.4151s、classical の 0.2692s に対し +54%）。
+- **cov_type**: n軸・k軸は既定の classical のみ。標準誤差の種類は **cov軸**（n=100,000・k=5）で全て測る: classical・hc1・hc2・hc3・cluster（entity）・dk（FEと同じ構成、`fe.md`参照）。cluster の行は`cluster`に個体の列を指定するので、binding がその列を抽出・コード化する時間を含む（0.11.0 より前の、engine が`effects`の列を流用していた数値とは、この分の差が出うる）。`hc2`/`hc3` は linearmodels に対応が無いため engine 単独。以前は classical と hac(dk) の2点を実装時の実測で手書き選定していた（hac が最重量: engine 0.4151s、classical の 0.2692s に対し +54%）。
 - **`dk_time`**: `REOptions.dk_time`は`cov_type="dk"`のHAC時点列専用（ハウスマン検定は常に1-way比較で影響を受けない）。本スクリプトは`cov_type="dk"`のときのみ`dk_time`を渡す。
 - **2-way軸なし**: REはv1で2-wayをスコープ外にしているため（`extra_methods=()`）、FEと異なりmethod軸は無い。
 - **計測範囲の対称性**: engine（`ReEstimator::fit`）は係数・標準誤差と同じ`.fit()`の中でパネル固有R²・F統計量まで常に一括計算する。linearmodelsの`PanelResults`は遅延評価プロパティのため、`.fit()`直後に`params`/`std_errors`/`tstats`/`pvalues`/`rsquared_within`/`rsquared_between`/`rsquared_overall`/`f_statistic.stat`へ明示アクセスして確定させる（`f_statistic`はcov_type非依存のhomoskedastic固定——FEの`f_statistic_robust`とは異なり、engineの`ReEstimator`のF統計量自体がcov_typeに連動しない独自定義のため）。`aic`/`bic`はlinearmodelsが提供しないため対称性を取る対象に含めない。

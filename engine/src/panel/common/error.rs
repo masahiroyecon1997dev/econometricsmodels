@@ -7,7 +7,7 @@ use thiserror::Error;
 
 use super::fe_adjustment::absorbed_parameters;
 use crate::linear::common::LeastSquaresError;
-use crate::shared::error::{CommonError, ErrorInfo, staged_report};
+use crate::shared::error::{ClusterSetting, CommonError, ErrorInfo, staged_report};
 use crate::shared::error_catalog::{ErrorCode, ErrorReport, Stage};
 use crate::shared::validation::{MAX_ITER_LIMIT, MAX_ITER_MIN};
 
@@ -97,6 +97,15 @@ pub enum PanelError {
     /// 系統をまたいで共通のバリデーション・計算エラー（`CommonError`参照）。
     #[error(transparent)]
     Common(#[from] CommonError),
+
+    /// `cov_type="cluster"`・`gmm_weight_type="cluster"`なのに`cluster`が指定されていない。
+    /// `effects`の列でクラスタリングすることはあるが、暗黙には選ばない。`example`は案内（`hint`）に
+    /// 載せる列名（`effects`の1つ目）。`code`は`CommonError::MissingClusterColumn`と同じ。
+    #[error("{}", self.catalog_message())]
+    ClusterColumnRequired {
+        setting: ClusterSetting,
+        example: String,
+    },
 
     /// `y`と`entity`または`time`の長さが一致しない（`FeInput::from_group_codes`、
     /// `docs/spec/panel-common.md`1章）。
@@ -282,7 +291,7 @@ pub enum PanelError {
     /// FEで`FeCovType::Cluster`のクラスター数が2、かつ吸収したFE次元（常にentity、2-wayでは
     /// timeも）のいずれかで全水準が2つのクラスターに1観測ずつ（傾き係数`k >= 1`のとき）。
     /// 典型例は2時点のパネルを`time`でクラスタリング（entity方向）と、2-way FEでエンティティ
-    /// 2つのパネルをentityでクラスタリング——Clusterの既定——（time方向）。
+    /// 2つのパネルをentityでクラスタリング（time方向）。
     ///
     /// `DegenerateDkTwoPeriods`と同じ理由でクラスタースコアが`s_1 = s_2 = 0`となり、
     /// クラスターロバスト共分散が恒等的にゼロになる。
@@ -464,6 +473,11 @@ impl ErrorInfo for PanelError {
     fn report(&self) -> ErrorReport {
         match self {
             Self::Common(common) => common.report(),
+            Self::ClusterColumnRequired { setting, example } => {
+                ErrorReport::new(ErrorCode::ClusterRequired)
+                    .param("setting", setting.name())
+                    .param("example", example.as_str())
+            }
             Self::WithinRegressionFailed { source } => {
                 staged_report(source.report(), Stage::WithinRegression)
             }
@@ -649,7 +663,6 @@ impl PanelError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::error::ClusterSetting;
 
     #[test]
     fn panel_cataloged_variants_display_the_catalog_message_and_common_delegates() {

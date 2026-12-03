@@ -1,16 +1,19 @@
 //! `estimator="gmm"`のときの、`engine::panel::fe_iv::gmm::FeGmmType`の組み立てと、`c_stat`の重み。
 //!
-//! `iv/common/gmm_setup.rs`に対応する。`IVOptions`と違い、重みの既定は`cluster`（`effects[0]`）で、
-//! 重みの種類は`FeWeightType`（`hac`を型で持たない）。
+//! `iv/common/gmm_setup.rs`に対応する。重みの種類は`FeWeightType`（`hac`を型で持たない）。重みが`cluster`の
+//! ときは`cluster`列が必須で、`effects`の列では補わない。欠落は`check_fe_iv_options`がデータを読む前に
+//! 弾く（`FeWeightType::Cluster`の`groups`は必須なので、ここでも同じエラーを備えとして持つ）。
 
+use engine::panel::common::PanelError;
 use engine::panel::fe::FeCovType;
 use engine::panel::fe_iv::gmm::{FeGmmType, FeWeightType};
-use engine::shared::group_codes::GroupCodes;
+use engine::shared::error::ClusterSetting;
 use polars::prelude::DataFrame;
 use pyo3::PyResult;
 
 use super::option_values::{GmmKind, OptionValues, WeightKind};
 use super::options::FEIVOptions;
+use crate::panel::common::panel_error_to_pyerr;
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::extract_optional_cluster_groups;
 
@@ -19,13 +22,13 @@ use crate::shared::column_extraction::extract_optional_cluster_groups;
 const DEFAULT_GMM_MAX_ITER: i64 = 100;
 const DEFAULT_GMM_TOL: f64 = 1e-6;
 
-/// `gmm_type`・重み・反復の設定を`FeGmmType`にする。`entity_groups`は重みが`cluster`で`cluster`列が無いときの
-/// 既定（`effects[0]`）。
+/// `gmm_type`・重み・反復の設定を`FeGmmType`にする。`entity_name`（`effects`の1つ目の列名）は、重みが
+/// `cluster`で`cluster`列が無いときのエラーの案内に載せる。
 pub(super) fn resolve_gmm_type(
     df: &DataFrame,
     options: &FEIVOptions,
     values: &OptionValues,
-    entity_groups: &GroupCodes,
+    entity_name: &str,
 ) -> PyResult<FeGmmType> {
     let weight = || -> PyResult<FeWeightType> {
         Ok(match values.weight {
@@ -37,7 +40,12 @@ pub(super) fn resolve_gmm_type(
                     options.cluster.as_deref(),
                     ColumnSource::new("cluster", "data"),
                 )?
-                .unwrap_or_else(|| entity_groups.clone()),
+                .ok_or_else(|| {
+                    panel_error_to_pyerr(PanelError::ClusterColumnRequired {
+                        setting: ClusterSetting::GmmWeightType,
+                        example: entity_name.to_string(),
+                    })
+                })?,
             },
         })
     };
@@ -72,20 +80,14 @@ pub(super) const C_STATISTIC_2SLS_COV_TYPES: [&str; 5] =
 
 /// `estimator="2sls"`の`c_stat`の重み。2SLSには重みの選択が無いので、`cov_type`の系統から決める
 /// （IVの`weight_type_for_cov_type`と同じ規則）: `Classical`は`Classical`、`Hc1`〜`Hc3`は`Robust`
-/// （`S`にHC1・HC2・HC3の補正は無い）、`Cluster`は同じクラスター（`cluster`列が無ければ`effects[0]`、
-/// `entity_groups`）。`Dk`は重み行列を持たない（`FeWeightType`にDK型の重みは無い）ので`None`。
-/// `cov_type`を値で受け、`cluster`列のグループは移す（複製するのは`cluster`列が無く`entity_groups`を使う
-/// ときだけ）。
-pub(super) fn c_statistic_weight_for_cov_type(
-    cov_type: FeCovType,
-    entity_groups: &GroupCodes,
-) -> Option<FeWeightType> {
+/// （`S`にHC1・HC2・HC3の補正は無い）、`Cluster`は同じクラスター。`Dk`は重み行列を持たない
+/// （`FeWeightType`にDK型の重みは無い）ので`None`。`groups`の無い`Cluster`も`None`（`fit`が先に弾くので、
+/// 結果の`c_stat()`からは来ない）。`cov_type`を値で受け、`cluster`列のグループは移す。
+pub(super) fn c_statistic_weight_for_cov_type(cov_type: FeCovType) -> Option<FeWeightType> {
     match cov_type {
         FeCovType::Classical => Some(FeWeightType::Classical),
         FeCovType::Hc1 | FeCovType::Hc2 | FeCovType::Hc3 => Some(FeWeightType::Robust),
-        FeCovType::Cluster { groups } => Some(FeWeightType::Cluster {
-            groups: groups.unwrap_or_else(|| entity_groups.clone()),
-        }),
+        FeCovType::Cluster { groups } => groups.map(|groups| FeWeightType::Cluster { groups }),
         FeCovType::Dk { .. } => None,
     }
 }
@@ -95,9 +97,11 @@ mod tests {
     use super::super::option_values::parse_option_values;
     use super::*;
     use engine::panel::fe::FeAbsorption;
+    use engine::shared::group_codes::GroupCodes;
     use polars::df;
 
-    /// `estimator="gmm"`のオプション。`gmm_type`・`gmm_weight_type`・反復の設定は呼び出し側が上書きする。
+    /// `estimator="gmm"`のオプション（`cov_type`は`cluster`）。`gmm_type`・`gmm_weight_type`・反復の設定は
+    /// 呼び出し側が上書きする。
     fn gmm_options() -> FEIVOptions {
         FEIVOptions {
             estimator: "gmm".to_string(),
@@ -116,13 +120,9 @@ mod tests {
         }
     }
 
-    /// 個体（`effects[0]`）と、それとは別の区切りの`cluster`列。
+    /// `cluster`列を持つデータ。
     fn frame() -> DataFrame {
         df!("cluster" => ["x", "y", "x", "y"]).unwrap()
-    }
-
-    fn entity() -> GroupCodes {
-        GroupCodes::from_labels_without_keys(&["a", "a", "b", "b"].map(String::from))
     }
 
     fn cluster() -> GroupCodes {
@@ -131,32 +131,46 @@ mod tests {
 
     fn resolve(options: &FEIVOptions) -> PyResult<FeGmmType> {
         let values = parse_option_values(options).unwrap();
-        resolve_gmm_type(&frame(), options, &values, &entity())
+        resolve_gmm_type(&frame(), options, &values, "id")
+    }
+
+    /// 重みが`cluster`で、`cluster`列を指定した`gmm`のオプション。
+    fn cluster_weight_options() -> FEIVOptions {
+        FEIVOptions {
+            cluster: Some("cluster".to_string()),
+            gmm_weight_type: Some("cluster".to_string()),
+            ..gmm_options()
+        }
     }
 
     #[test]
-    fn the_default_is_two_step_with_the_cluster_weight_on_the_first_effect() {
-        // `gmm_type`・`gmm_weight_type`を指定しないと、2段階・`effects[0]`でのクラスター重みになる。
+    fn the_default_is_two_step_with_the_classical_weight() {
+        // `gmm_type`・`gmm_weight_type`を指定しないと、2段階・`classical`の重みになる。
         assert_eq!(
             resolve(&gmm_options()).unwrap(),
             FeGmmType::TwoStep {
-                weight: FeWeightType::Cluster { groups: entity() }
+                weight: FeWeightType::Classical
             }
         );
     }
 
     #[test]
-    fn the_cluster_weight_uses_the_cluster_column_when_given() {
-        let options = FEIVOptions {
-            cluster: Some("cluster".to_string()),
-            ..gmm_options()
-        };
+    fn the_cluster_weight_uses_the_cluster_column() {
         assert_eq!(
-            resolve(&options).unwrap(),
+            resolve(&cluster_weight_options()).unwrap(),
             FeGmmType::TwoStep {
                 weight: FeWeightType::Cluster { groups: cluster() }
             }
         );
+    }
+
+    #[test]
+    fn the_cluster_weight_without_a_cluster_column_is_an_error() {
+        let options = FEIVOptions {
+            cluster: None,
+            ..cluster_weight_options()
+        };
+        assert!(resolve(&options).is_err());
     }
 
     #[test]
@@ -194,7 +208,7 @@ mod tests {
         assert_eq!(
             resolve(&options).unwrap(),
             FeGmmType::Iterated {
-                weight: FeWeightType::Cluster { groups: entity() },
+                weight: FeWeightType::Classical,
                 max_iter: DEFAULT_GMM_MAX_ITER,
                 tol: DEFAULT_GMM_TOL,
             }
@@ -283,25 +297,18 @@ mod tests {
 
     #[test]
     fn two_sls_c_statistic_weight_follows_the_cov_type_family() {
-        let entity = GroupCodes::from_labels_without_keys(&["a", "a", "b", "b"].map(String::from));
         let time = GroupCodes::from_labels_without_keys(&["x", "y", "x", "y"].map(String::from));
-        let weight = |cov_type: FeCovType| c_statistic_weight_for_cov_type(cov_type, &entity);
+        let weight = c_statistic_weight_for_cov_type;
         assert_eq!(weight(FeCovType::Classical), Some(FeWeightType::Classical));
         for hc in [FeCovType::Hc1, FeCovType::Hc2, FeCovType::Hc3] {
             assert_eq!(weight(hc), Some(FeWeightType::Robust));
         }
-        // `cluster`列が無ければ`effects[0]`、あればその列。
-        assert_eq!(
-            weight(FeCovType::Cluster { groups: None }),
-            Some(FeWeightType::Cluster {
-                groups: entity.clone()
-            })
-        );
         assert_eq!(
             weight(FeCovType::Cluster {
                 groups: Some(time.clone())
             }),
             Some(FeWeightType::Cluster { groups: time })
         );
+        assert_eq!(weight(FeCovType::Cluster { groups: None }), None);
     }
 }

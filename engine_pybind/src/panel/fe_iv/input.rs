@@ -96,7 +96,7 @@ pub(super) fn build_fe_iv_input(
         effects,
     } = columns;
     let values = parse_option_values(options)?;
-    check_fe_iv_options(options, &values)?;
+    check_fe_iv_options(options, &values, &effects)?;
     validate_fe_iv_roles(
         PanelModel::FeIv,
         &y,
@@ -130,7 +130,7 @@ pub(super) fn build_fe_iv_input(
     )?;
     let gmm = if values.is_gmm() {
         Some(BuiltGmm {
-            gmm_type: resolve_gmm_type(df, options, &values, &groups[0])?,
+            gmm_type: resolve_gmm_type(df, options, &values, &effects[0])?,
             gmm_type_name: values.gmm_type.name().to_string(),
             weight_type_name: values
                 .uses_weight()

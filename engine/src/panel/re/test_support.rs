@@ -1,7 +1,11 @@
 //! 複数のファイルのテストが共有するフィクスチャ。
 
+use crate::panel::common::PanelError;
 use crate::panel::common::TimeKeys;
+use crate::panel::common::cluster_on_entity;
 use crate::panel::re::ReCovType;
+use crate::panel::re::ReEffects;
+use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
 
 pub(super) fn strings(values: &[&str]) -> Vec<String> {
@@ -325,4 +329,15 @@ pub(super) fn extreme_unbalanced_input() -> ReInput {
         13.265_351_905_9,
     ];
     ReInput::from_columns(&y, &[x1], vec!["x1".to_string()], &entity, None, "y".into()).unwrap()
+}
+
+/// `ReEstimator::fit`に、`Cluster { groups: None }`を`entity`の明示指定にして渡す（`cluster_on_entity`）。
+pub(super) fn fit_re(
+    input: ReInput,
+    effects: ReEffects,
+    cov_type: ReCovType,
+    confidence_level: f64,
+) -> Result<ReEstimator, PanelError> {
+    let cov_type = cluster_on_entity(cov_type, input.entity_codes());
+    ReEstimator::fit(input, effects, cov_type, confidence_level)
 }

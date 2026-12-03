@@ -181,7 +181,6 @@ fn re_hausman_test_returns_none_when_auxiliary_regression_is_rank_deficient() {
         &["x1_star".to_string(), "x1_star2".to_string()],
         "y",
         &ReCovType::Classical,
-        &GroupCodes::from_labels(&entity),
         0.95,
     );
 

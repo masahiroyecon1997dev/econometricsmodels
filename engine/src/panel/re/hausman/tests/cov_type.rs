@@ -8,6 +8,7 @@ use crate::panel::common::xtx_inverse;
 use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::input::ReCovType;
+use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::wald::wald_f_test;
@@ -40,7 +41,7 @@ fn re_estimator_fit_hausman_classical_is_invariant_to_time() {
 #[test]
 fn re_estimator_fit_hausman_follows_cov_type_for_ols_covariances() {
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c", "c", "d", "d", "e", "e"]);
-    let classical = ReEstimator::fit(
+    let classical = fit_re(
         hausman_two_slope_input(None),
         ReEffects::OneWay,
         ReCovType::Classical,
@@ -60,7 +61,7 @@ fn re_estimator_fit_hausman_follows_cov_type_for_ols_covariances() {
     ];
     for (re_cov, ols_cov) in cases {
         let label = format!("{re_cov:?}");
-        let re = ReEstimator::fit(
+        let re = fit_re(
             hausman_two_slope_input(None),
             ReEffects::OneWay,
             re_cov,

@@ -415,7 +415,11 @@ def test_nonrobust_is_rejected(dataset, cov_type):
 
 def test_cluster_without_col_raises(dataset):
     options = OLSOptions(cov_type="cluster")
-    with raises_error(ErrorCode.CLUSTER_REQUIRED, setting="cov_type"):
+    with raises_error(
+        ErrorCode.CLUSTER_REQUIRED,
+        setting="cov_type",
+        example="firm_id",
+    ):
         OLS(dataset, y="y", x=["x1", "x2"], options=options).fit()
 
 

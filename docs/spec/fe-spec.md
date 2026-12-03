@@ -21,9 +21,9 @@ FE固有の内容のみを記載する。
 
   | フィールド | 型 | デフォルト | 説明 |
   |---|---|---|---|
-  | `cov_type` | `str` | `"cluster"` | `"classical"` / `"hc1"`〜`"hc3"` / `"cluster"` / `"dk"`（大小無視）。OLSと異なり`"hc0"`は非対応（`FeCovType` enum自体が持たない、専用エラーメッセージで弾く） |
+  | `cov_type` | `str` | `"classical"` | `"classical"` / `"hc1"`〜`"hc3"` / `"cluster"` / `"dk"`（大小無視）。OLSと異なり`"hc0"`は非対応（`FeCovType` enum自体が持たない、専用エラーメッセージで弾く） |
   | `confidence_level` | `float` | `0.95` | |
-  | `cluster` | `str \| None` | `None` | `cov_type="cluster"`時のグループキー列名。省略時は`effects`の先頭の列をそのまま使う。他の`cov_type`で指定すると`ValidationError` |
+  | `cluster` | `str \| None` | `None` | クラスターのグループキー列名。`cov_type="cluster"`では必須（未指定は`CLUSTER_REQUIRED`。`effects`の列は借用しない。`panel-common.md`参照）。他の`cov_type`で指定すると`ValidationError` |
   | `dk_time` | `str \| None` | `None` | DK HACの時点列（`cov_type="dk"`では必須、未指定は1-way・2-wayとも`ValidationError`）。`effects`とは独立で、2-wayでも常にこちらがDK計算に使われる（`effects`の列は借用しない）（固定効果は四半期、DKは年次、等も指定できる）。`cov_type="dk"`以外で指定すると`ValidationError` |
   | `dk_bandwidth` | `int \| None` | `None` | DK HACのバンド幅（時点数`t`ベース、OLSの`hac_lags`とは意味が異なるため別名）。省略時は`floor(4*(t/100)^(2/9))`で自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
 
@@ -211,7 +211,7 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
    異なる。fixest 0.14.2のRソース（`fixest:::ssc_compute_K`）と実地数値実験で確定した式:
    FE次元（1-wayはentityのみ、2-wayはentity+time）それぞれについて、その次元が
    クラスター変数に「ネスト」しているか（各水準がクラスターの単一の値にしか対応しないか）
-   で場合分けし、全次元がネスト（1-way・`cluster`省略時の既定ケース）なら
+   で場合分けし、全次元がネスト（1-wayを個体でクラスタリングする典型例）なら
    `K = df_model - nested_size_sum + m`（`m`=FE次元数、`nested_size_sum`=ネストした
    次元の生の水準数の合計）、一部の次元だけネスト（2-way FEで典型）なら
    `K = df_model - (nested_size_sum - count_nested)`、どの次元もネストしない
@@ -226,16 +226,15 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
    **2クラスターの退化**: `G=2`かつ吸収したFE次元（常にentity、2-wayではtimeも）のいずれかで
    全水準が2つのクラスターに1観測ずつで`k >= 1`なら、`PanelError::DegenerateClusterTwoGroups`
    として拒否する。典型例は2時点のパネルを時点の列でクラスタリング（個体方向）と、2-way FEで
-   個体2つのパネルを`effects[0]`でクラスタリング——Clusterの既定——（時点方向）。within変換は
+   個体2つのパネルを個体の列でクラスタリング（時点方向）。within変換は
    吸収した各次元の水準内で和をゼロにするため、そうした水準の2観測で`x̃`・`ẽ`が符号反転し
    （entity方向なら`x̃_i1 = -x̃_i2`・`ẽ_i1 = -ẽ_i2`）、クラスタースコアが`s_1 = s_2`、
    正規方程式`s_1 + s_2 = 0`と合わせて`s_1 = s_2 = 0`、共分散が恒等的にゼロになるため
    （`G > k`の検証は`k=1`で通ってしまう）。1水準でもパターンが崩れれば退化しないため通す。
 
-`cov_type`のデフォルト（`"cluster"`、`effects`の先頭の列＝個体単位）・`cluster`文字列パースは
-`engine_pybind`層の責務。`FeEstimator::fit`自体はデフォルトを持たない。**2-way FEでも
-クラスターのデフォルトは`effects[0]`（個体）単位のまま**（`cluster`で上書き可能）。2-way clustering
-（個体+時点同時）はv1スコープ外。
+`cov_type`のデフォルト（`"classical"`）・`cluster`列の抽出は`engine_pybind`層の責務。`FeEstimator::fit`
+自体はデフォルトを持たず、`Cluster`の`groups`が`None`なら`PanelError::ClusterColumnRequired`を返す
+（`panel-common.md`参照）。2-way clustering（個体+時点同時）はv1スコープ外。
 
 **Driscoll-Kraay型パネルHAC（`FeCovType::Dk { bandwidth, time }`）**: カーネル本体
 （Bartlett重み・ラグ項の積算）は`linearmodels.panel.covariance.DriscollKraay`のソース

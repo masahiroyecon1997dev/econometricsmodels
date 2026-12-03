@@ -33,7 +33,7 @@ FE has no `predict()`, `augment()`, or `summary()`. See [Options and results](..
 
 ## Two-way effects
 
-Pass two columns in `effects`, the entity first and the time period second, to add time effects as well as entity effects. The panel may be unbalanced (an entity need not be observed in every period); the same (entity, time) combination may also appear in more than one row. The first column is also the default clustering column and the first key of `fixed_effects()`. The example panel below has six firms observed in six years and is used in the rest of this page.
+Pass two columns in `effects`, the entity first and the time period second, to add time effects as well as entity effects. The panel may be unbalanced (an entity need not be observed in every period); the same (entity, time) combination may also appear in more than one row. The first column is also the first key of `fixed_effects()`. The example panel below has six firms observed in six years and is used in the rest of this page.
 
 ```python
 from econometricsmodels import FEOptions
@@ -64,12 +64,11 @@ The number of groups in each column is in `two_way.n_groups`, a dictionary keyed
 
 In a two-way model the order of the two columns affects only:
 
-- the default clustering column (the first column);
 - the order of the keys of `fixed_effects()`;
 - which column has the reference period (the second column);
 - `r_squared_between`, which uses the means of the first column.
 
-The coefficients do not depend on the order. Neither do the standard errors, unless the default `cov_type="cluster"` is used without `cluster=`, because the default clustering column is then the first column of `effects`.
+The coefficients do not depend on the order, and neither do the standard errors: the clustering column is always the one you name in `cluster`.
 
 A regressor that the effects absorb is rejected: one that is constant within every entity, or one that is constant across entities in every period (it varies over time only).
 
@@ -98,7 +97,7 @@ print(multi.fixed_effects()["industry"])  # {"food": 0.0, ...}
 
 `"food"` is the reference group of `industry` (the first in sorted order), so its effect is 0.
 
-Any combination of the columns may appear in more than one row (for example several plants of the same industry in a firm and year), and the panel need not be complete: the effects are removed by alternating projections and the result is the same as including a dummy variable for every group of every column. `n_groups` and `fixed_effects()` have one entry per column, in the order of `effects`. The other arguments and options work as with fewer columns: `cov_type` defaults to `"cluster"` on the first column, and every `cov_type` is available. The first two columns keep their roles (the entity and the time period); the later columns can be given in any order, apart from the order of the keys of `fixed_effects()`, which follows `effects`. The coefficients never depend on the order of the columns.
+Any combination of the columns may appear in more than one row (for example several plants of the same industry in a firm and year), and the panel need not be complete: the effects are removed by alternating projections and the result is the same as including a dummy variable for every group of every column. `n_groups` and `fixed_effects()` have one entry per column, in the order of `effects`. The other arguments and options work as with fewer columns, and every `cov_type` is available. The first two columns keep their roles (the entity and the time period); the later columns can be given in any order, apart from the order of the keys of `fixed_effects()`, which follows `effects`. The coefficients never depend on the order of the columns.
 
 The effects of the different columns are not separately identified, only their sum for a row is. `fixed_effects()` therefore fixes a reference: the first column absorbs the overall level, and in each of the other columns one reference group is set to 0 (the first period in time order for the second column, the first label in sorted order for the others). If the groups of a column lie inside the groups of another (every firm in a single industry, say), the two sets of effects cannot be separated and only their sum is meaningful.
 
@@ -113,12 +112,12 @@ Things specific to three or more effects:
 
 The examples below use the `panel` data frame defined above.
 
-`FEOptions.cov_type` defaults to `"cluster"` on the first column of `effects`, unlike OLS, because the errors of one entity are usually correlated over time. `"hc0"` is not supported for FE.
+`FEOptions.cov_type` defaults to `"classical"`, as in OLS. The errors of one entity are usually correlated over time, and classical standard errors are then typically too small, so for panel data consider `cov_type="cluster"` with `cluster` set to the entity column. The column is never taken from `effects`: leaving `cluster` unset raises a `ValidationError`. `"hc0"` is not supported for FE.
 
 | `cov_type` | Use it when |
 |---|---|
-| `"cluster"` (default) | Errors may be correlated within an entity over time (and heteroskedastic). Needs enough entities: the result is unreliable with few. `FEOptions(cluster=...)` names another column to cluster on |
-| `"classical"`, `"hc1"` to `"hc3"` | Errors are independent across observations once the effects are removed (homoskedastic for `"classical"`) |
+| `"cluster"` | Errors may be correlated within a group over time (and heteroskedastic). Needs enough groups: the result is unreliable with few. `cluster` names the column to cluster on, usually the entity |
+| `"classical"` (default), `"hc1"` to `"hc3"` | Errors are independent across observations once the effects are removed (homoskedastic for `"classical"`) |
 | `"dk"` | Errors are also correlated across entities in the same period (cross-sectional dependence), for example common shocks. Needs `dk_time`, and works best with many periods |
 
 The Driscoll-Kraay type (`"dk"`) needs `dk_time`, the column that gives the time periods. It is independent of `effects`: it may be the second column of `effects` or another column, but not `y` or the first column of `effects`. `dk_bandwidth` sets the number of lags of the kernel (by default chosen from the number of periods); it must be less than the number of periods. The number of periods must also exceed the number of slope coefficients.

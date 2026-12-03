@@ -16,9 +16,8 @@ n_periods=6）は`tests/panel/conftest.py`（FEと共用、RE専用の合成デ�
 `tests/support/_re_helpers.py`。
 
 Note:
-    `CLUSTER_REQUIRED`はFEと同じ理由で構造的に到達不能
-    （`cluster=None`は常に`effects`の先頭要素の列に自動フォールバックする、
-    `engine_pybind/src/panel/re.rs::resolve_re_cov_type`参照）。`x=[]`が
+    `CLUSTER_REQUIRED`（`cluster`の省略）は
+    `tests/cross_method/test_effects_argument.py`が確認する。`x=[]`が
     `ValidationError`になる理由は`engine_pybind/src/panel/re.rs`
     モジュールdoc「`x`の空リストを許容しない」参照。
 
@@ -651,7 +650,7 @@ def test_many_regressors_cluster_raises_validation_error():
             y="y",
             x=x_cols,
             effects=["entity"],
-            options=REOptions(cov_type="cluster"),
+            options=REOptions(cov_type="cluster", cluster="entity"),
         ).fit()
 
 
@@ -741,7 +740,9 @@ def test_scale_variance_is_invariant_to_the_units(fe_dataset, cov_type):
     df = fe_dataset.with_columns(
         (pl.col("x1") * 1e6).alias("x1"), (pl.col("x2") * 1e-3).alias("x2")
     )
-    options = REOptions(cov_type=cov_type)
+    options = REOptions(
+        cov_type=cov_type, cluster="entity" if cov_type == "cluster" else None
+    )
     assert_unit_change_invariant(
         lambda d: RE(
             d, y="y", x=["x1", "x2"], effects=["entity"], options=options

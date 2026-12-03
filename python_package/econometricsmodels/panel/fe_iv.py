@@ -51,13 +51,14 @@ class FEIV:
     applies two-stage least squares (`estimator="2sls"`, the default) or
     the generalized method of moments (`estimator="gmm"`) to the
     transformed data, with the endogenous variables instrumented by
-    `instruments`. The default GMM is two-step, weighted by the
-    cluster-robust covariance of the moment conditions. With more
-    instruments than endogenous variables it is asymptotically efficient
-    under arbitrary correlation within the clusters (for example over time
-    within an entity), and with few clusters the estimated weight can be
-    unstable. With as many instruments as endogenous variables the GMM
-    coefficients equal those of two-stage least squares. The `effects`
+    `instruments`. The default GMM is two-step with the classical weight,
+    which gives the two-stage least squares coefficients. With
+    `gmm_weight_type="cluster"` (and `cluster`) and more instruments than
+    endogenous variables, it is asymptotically efficient under arbitrary
+    correlation within the clusters (for example over time within an
+    entity), and with few clusters the estimated weight can be unstable.
+    With as many instruments as endogenous variables the GMM coefficients
+    equal those of two-stage least squares. The `effects`
     argument works as in `FE`: one column gives one-way effects, two
     columns give two-way effects, and three to five columns give
     higher-dimensional effects.
@@ -78,14 +79,15 @@ class FEIV:
             `x_endog`, `instruments` and `effects`.
         effects: List of one to five column names that define the fixed
             effects, with the same meaning and order as in `FE`: the
-            first is the entity identifier (and the default cluster
-            key), the optional second is the time period, and the
-            optional third to fifth are further grouping columns.
+            first is the entity identifier, the optional second is the
+            time period, and the optional third to fifth are further
+            grouping columns.
         options: Estimation options. Defaults to `FEIVOptions()`
-            (`estimator="2sls"`, `cov_type="cluster"` on the first
-            column of `effects`, `confidence_level=0.95`) when omitted.
-            With `estimator="gmm"` the weight `gmm_weight_type` defaults
-            to `"cluster"`, unlike `"classical"` in `IV`.
+            (`estimator="2sls"`, `cov_type="classical"`,
+            `confidence_level=0.95`) when omitted. With
+            `estimator="gmm"` the weight `gmm_weight_type` also defaults
+            to `"classical"`, as in `IV`. For panel data consider
+            `cov_type="cluster"` with `cluster`.
 
     Examples:
         >>> import polars as pl
@@ -127,7 +129,7 @@ class FEIV:
         ...     options=FEIVOptions(estimator="gmm"),
         ... ).fit()
         >>> gmm.estimator, gmm.gmm_type, gmm.gmm_weight_type
-        ('gmm', 'two_step', 'cluster')
+        ('gmm', 'two_step', 'classical')
         >>> gmm.stat_dist, gmm.wald_dist
         ('normal', 'chi2')
         >>> gmm.overid_df
@@ -191,6 +193,9 @@ class FEIV:
                   `cov_type` nor (with GMM) `gmm_weight_type` is
                   `"cluster"`; or `cov_type="dk"` is requested without
                   `dk_time`.
+                - `cov_type="cluster"` or `gmm_weight_type="cluster"`
+                  is requested without `cluster` (the columns of
+                  `effects` are not used instead).
                 - A group of a column in `effects` has a single
                   observation.
                 - With `estimator="gmm"`, the cluster weight is used with
@@ -567,10 +572,10 @@ class FEIVResults:
         `gmm_type="one_step"`). For the classical and robust weights that
         covariance is multiplied by `n / (n - n_absorbed)` to account for
         the absorbed fixed effects; the cluster weight is not adjusted.
-        Prefer the cluster weight (the default) on a short panel, where
-        the test with the robust weight is not in general robust to
-        heteroskedasticity. See Definitions: FEIV for when the cluster
-        weight needs no adjustment.
+        On a short panel, prefer `gmm_weight_type="cluster"` (with
+        `cluster`), because the test with the robust weight is not in
+        general robust to heteroskedasticity. See Definitions: FEIV for
+        when the cluster weight needs no adjustment.
 
         `None` when just-identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). This is the only case in
@@ -848,10 +853,10 @@ class FEIVResults:
         covariance follows `cov_type`: the classical one for
         `"classical"`, the robust one for `"hc1"`, `"hc2"` and `"hc3"`
         (the small-sample corrections of those types do not apply to the
-        weight), and the one grouped by `cluster` (by default the first
-        column of `effects`) for `"cluster"`. `cov_type="dk"` has no
-        corresponding weight matrix, so the statistic is not available;
-        use another `cov_type` or `estimator="gmm"`.
+        weight), and the one grouped by `cluster` for `"cluster"`.
+        `cov_type="dk"` has no corresponding weight matrix, so the
+        statistic is not available; use another `cov_type` or
+        `estimator="gmm"`.
 
         As for the Hansen J statistic, the classical and robust weights
         are adjusted for the absorbed fixed effects (the covariance of the
@@ -862,9 +867,9 @@ class FEIVResults:
         does not hold for clusters that cross the entities (for example
         the time periods). With the robust weight on a short panel the
         statistic is not in general robust to heteroskedasticity. With
-        `estimator="2sls"` and one-way effects, the default
-        `cov_type="cluster"` (clustered by the entity) is the safe choice
-        on a short panel.
+        `estimator="2sls"` and one-way effects, `cov_type="cluster"` with
+        `cluster` set to the entity column is the safe choice on a short
+        panel.
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the data passed to `fit()`

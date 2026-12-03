@@ -10,6 +10,7 @@
 use engine::nonlinear::common::{
     CovType, MarginalEffects, MarginalEffectsAt, MleError, SolverType,
 };
+use engine::shared::error::ClusterSetting;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
@@ -20,7 +21,7 @@ use crate::shared::column_extraction::{
 };
 use crate::shared::errors::to_pyerr;
 use crate::shared::option_values::parse_choice;
-use crate::shared::validation::{reject_unused_option, validate_common_roles};
+use crate::shared::validation::{reject_unused_option, require_cluster, validate_common_roles};
 
 /// `build_logit_input`/`build_probit_input`/`build_tobit_input`/`build_ordered_logit_input`/
 /// `build_ordered_probit_input`が返す、検証済みの入力と推定の設定。`I`は手法ごとのエンジンの入力型（`LogitInput`等）。
@@ -302,19 +303,23 @@ pub(crate) fn parse_cov_kind(cov_type: &str) -> PyResult<CovKind> {
 /// `cluster`が`kind`と矛盾しないことを検査する。DataFrameは見ない。
 ///
 /// `cluster`は`Cluster`でなければ使われない。その状態で指定されていれば
-/// `ValidationError`にする（OLSの`cluster`/`hac_*`の扱いと同じ方針）。`Cluster`で
-/// `cluster`が未指定なのはここでは弾かず、`groups=None`のまま`engine`側の
-/// `CommonError::MissingClusterColumn`検証に委ねる（OLSの`fit()`と同じ役割分担）。
+/// `ValidationError`にする（OLSの`cluster`/`hac_*`の扱いと同じ方針）。`Cluster`では
+/// `cluster`が必須。
 ///
 /// # Errors
-/// `kind`が`Cluster`でないのに`cluster`が指定された場合は`ValidationError`。
+/// `kind`が`Cluster`でないのに`cluster`が指定された場合、または`Cluster`で`cluster`が
+/// 未指定の場合は`ValidationError`。
 pub(crate) fn check_cov_options(kind: CovKind, cluster: Option<&str>) -> PyResult<()> {
     reject_unused_option(
         "cluster",
         cluster.is_some(),
         kind == CovKind::Cluster,
         "cov_type=\"cluster\"",
-    )
+    )?;
+    if kind == CovKind::Cluster {
+        require_cluster(cluster, ClusterSetting::CovType)?;
+    }
+    Ok(())
 }
 
 /// [`CovKind`]に対応する列（`cluster`）をDataFrameから抽出して
@@ -447,7 +452,7 @@ mod tests {
         }
         assert!(check_cov_options(CovKind::Cluster, Some("g")).is_ok());
         // `Cluster`で`cluster`が未指定なのはここでは弾かない（engineの検証に委ねる）。
-        assert!(check_cov_options(CovKind::Cluster, None).is_ok());
+        assert!(check_cov_options(CovKind::Cluster, None).is_err());
     }
 
     #[test]
@@ -642,23 +647,17 @@ mod tests {
     }
 
     #[test]
-    fn extract_mle_columns_leaves_cluster_groups_none_when_cluster_not_specified() {
-        // クラスターキー未指定自体はここではエラーにせず、`groups=None`のまま返す
-        // （`engine`側の`CommonError::MissingClusterColumn`検証に委ねる設計）。
+    fn extract_mle_columns_requires_the_cluster_column() {
+        // `cluster`の欠落は、列を抽出する前のオプションの組合せの検査で弾く。
         let df = well_formed_df();
         let spec = MleColumnSpec {
             cov_type: "cluster",
             ..default_spec()
         };
 
-        let Ok(cols) = extract_mle_columns(&df, "y", &names(&["x1"]), spec, None) else {
-            panic!("expected Ok");
-        };
+        let result = extract_mle_columns(&df, "y", &names(&["no_such_column"]), spec, None);
 
-        match cols.cov_type {
-            CovType::Cluster { groups } => assert!(groups.is_none()),
-            other => panic!("expected Cluster, got {other:?}"),
-        }
+        assert!(result.is_err());
     }
 
     /// 実際にPythonから渡される文字列を受ける入口を通した、大文字小文字非依存性と、
@@ -682,6 +681,7 @@ mod tests {
         ] {
             let spec = MleColumnSpec {
                 cov_type: input,
+                cluster: input.eq_ignore_ascii_case("cluster").then_some("x1"),
                 ..default_spec()
             };
             let Ok(cols) = extract_mle_columns(&df, "y", &names(&["x1", "x2"]), spec, None) else {

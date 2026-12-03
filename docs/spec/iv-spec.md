@@ -659,7 +659,7 @@ error.rs`）:
   振り分けるので、系統内で共有するロジックとして`common`に置く）。`cov_type`の値は`linear::common::parse_cov_kind`、列は
   `resolve_cov_type`でOLS/WLSと型・文面を揃える。組合せの検査はGMMのオプションを持つので自前の`check_iv_options`。
 - **報告順**: DataFrameを見ない検査（`parse_iv_option_values`: `estimator`→`cov_type`→`gmm_type`→`gmm_weight_type`の値。
-  `check_iv_options`: 使われないオプション→必須の`hac_time`の欠落（`cov_type`が先、`gmm_weight_type`が後））→役割（`x_endog`・
+  `check_iv_options`: 使われないオプション→必須の`hac_time`・`cluster`の欠落（`cov_type`が先、`gmm_weight_type`が後））→役割（`x_endog`・
   `instruments`が空でない→役割間の重複→役割内の重複→`"const"`の衝突）→`y`/`x_exog`/`x_endog`/`instruments`の列→オプションの列
   （`cov_type`は`resolve_cov_type`、GMMの重みは`resolve_gmm_setup`）。重みの列も`build_iv_input`で抽出し、`BuiltIvInput`の
   `plan`（`IvPlan`）で`fit`に渡す。`gmm_type`・`gmm_weight_type`の未知の値は、使われるかによらず値の検査で報告する。

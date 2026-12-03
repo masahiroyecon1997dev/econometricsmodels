@@ -8,7 +8,7 @@
 `hc2`・`hc3`のとき手法・列の単位によらず同じ`code`になること、レバレッジを使わない`cov_type`は
 影響を受けないことを見る。
 
-FEIV-GMMのrobust・cluster重み（既定はcluster）では、同じデータが別の症状（点推定で`MATRIX_NEAR_SINGULAR`、
+FEIV-GMMのrobust・cluster重みでは、同じデータが別の症状（点推定で`MATRIX_NEAR_SINGULAR`、
 `cov_type`によらない）になる。それはHC2・HC3のレバレッジの問題ではないので、ここでは重みをclassicalにして
 検査する。
 
@@ -145,7 +145,9 @@ def _fit(model: str, cov_type: str, unit: float) -> object:
             x=["x1", "x2"],
             effects=["id"],
             options=FEOptions(
-                cov_type=cov_type, **PANEL_OPTIONS.get(cov_type, {})
+                cov_type=cov_type,
+                **PANEL_OPTIONS.get(cov_type, {}),
+                cluster="id" if cov_type == "cluster" else None,
             ),
         ).fit()
     if model == "RE":
@@ -155,10 +157,12 @@ def _fit(model: str, cov_type: str, unit: float) -> object:
             x=["x1", "x2"],
             effects=["id"],
             options=REOptions(
-                cov_type=cov_type, **PANEL_OPTIONS.get(cov_type, {})
+                cov_type=cov_type,
+                **PANEL_OPTIONS.get(cov_type, {}),
+                cluster="id" if cov_type == "cluster" else None,
             ),
         ).fit()
-    # 重みが`robust`・`cluster`（既定は`cluster`）だと、`h_ii = 1`の行の残差が0なので`x2`のモーメントの
+    # 重みが`robust`・`cluster`だと、`h_ii = 1`の行の残差が0なので`x2`のモーメントの
     # 分散が0か丸め誤差になり、`cov_type`によらず点推定が`GMM_WEIGHT`か`GMM_BREAD`で止まる（HC2・HC3に
     # 限らない症状）。ここは`cov_type`のレバレッジの検査なので、重みはclassicalにする。
     options = (

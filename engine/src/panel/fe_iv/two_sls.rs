@@ -129,6 +129,7 @@ impl FeTwoSlsEstimator {
     /// - 構造方程式の最小二乗・完全適合は`PanelError::SecondStageFailed`
     /// - Sargan・Wu-Hausmanは診断だけの理由（Wu-Hausmanの補助回帰の自由度不足・完全適合・特異など）で計算できなければ
     ///   `None`にして、`fit`は失敗させない。Wu-Hausmanの補助回帰のそれ以外の失敗は`stage=WU_HAUSMAN_REGRESSION`つきで返す
+    /// - `cov_type=Cluster`で`groups`が`None`なら`PanelError::ClusterColumnRequired`
     /// - `cov_type`別の共分散の検証は`FeEstimator::fit`と同じ（クラスター数・時点数が傾きの数`k`以下、
     ///   2グループ退化、DKのバンド幅など）
     /// - `confidence_level`が`(0, 1)`の範囲外なら`PanelError::WithinRegressionFailed`

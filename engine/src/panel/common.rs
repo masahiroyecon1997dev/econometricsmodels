@@ -88,6 +88,8 @@ mod overall_wald;
 mod panel_cov;
 #[cfg(test)]
 mod test_support;
+#[cfg(test)]
+pub(crate) use test_support::cluster_on_entity;
 mod time_keys;
 mod transform;
 mod validation;

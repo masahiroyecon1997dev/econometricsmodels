@@ -2,6 +2,7 @@
 
 use super::dk_bandwidth_zero;
 use super::dk_time_from;
+use super::fit_fe;
 use super::three_period_input;
 use super::three_period_time;
 use super::two_entity_input;
@@ -215,7 +216,7 @@ fn fe_estimator_fit_two_way_without_time_reports_requires_time_before_any_other_
         )
         .unwrap();
 
-        let result = FeEstimator::fit(input, FeEffects::TwoWay, cov_type.clone(), 1.5);
+        let result = fit_fe(input, FeEffects::TwoWay, cov_type.clone(), 1.5);
 
         assert_eq!(
             result.unwrap_err(),
@@ -762,9 +763,9 @@ fn fe_estimator_fit_cluster_rejects_degenerate_split_by_non_time_column() {
 #[test]
 fn fe_estimator_fit_two_way_cluster_by_entity_rejects_two_entity_panel() {
     // 2-wayのwithin変換は各時点内でも和をゼロにするため、エンティティ2つのパネルを
-    // entityでクラスタリング（`groups: None`＝既定）すると、全時点が2クラスターに
+    // entityでクラスタリング（`fit_fe`が`groups: None`をentityに置き換える）すると、全時点が2クラスターに
     // 1観測ずつになりクラスタースコアが恒等的にゼロになる（time方向の退化）。
-    let result = FeEstimator::fit(
+    let result = fit_fe(
         two_entity_input(),
         FeEffects::TwoWay,
         FeCovType::Cluster { groups: None },
@@ -927,5 +928,23 @@ fn fe_estimator_fit_rejects_an_outcome_with_the_same_value_in_every_row() {
         PanelError::Common(CommonError::OutcomeConstant {
             column: "y".to_string()
         })
+    );
+}
+
+/// `cluster`の省略は`effects`の列で補わず、案内に`effects`の1つ目の列名を載せたエラーにする。
+#[test]
+fn a_cluster_covariance_without_groups_is_rejected() {
+    let result = FeEstimator::fit(
+        two_entity_input(),
+        FeEffects::OneWay,
+        FeCovType::Cluster { groups: None },
+        0.95,
+    );
+    assert_eq!(
+        result.unwrap_err(),
+        PanelError::ClusterColumnRequired {
+            setting: ClusterSetting::CovType,
+            example: "entity".to_string(),
+        }
     );
 }

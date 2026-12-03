@@ -11,6 +11,7 @@ use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
 use crate::panel::re::VarianceMethod;
 use crate::panel::re::test_support::*;
+use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::error::ErrorInfo;
 use crate::shared::error_catalog::Stage;
@@ -539,6 +540,24 @@ fn re_estimator_fit_passes_outcome_constant_within_entity_through_without_a_stag
         result.unwrap_err(),
         PanelError::OutcomeConstantWithinEntity {
             column: "y".to_string()
+        }
+    );
+}
+
+/// `cluster`の省略は`effects`の列で補わず、案内に`effects`の1つ目の列名を載せたエラーにする。
+#[test]
+fn a_cluster_covariance_without_groups_is_rejected() {
+    let result = ReEstimator::fit(
+        cov_type_reference_input(),
+        ReEffects::OneWay,
+        ReCovType::Cluster { groups: None },
+        0.95,
+    );
+    assert_eq!(
+        result.unwrap_err(),
+        PanelError::ClusterColumnRequired {
+            setting: ClusterSetting::CovType,
+            example: "entity".to_string(),
         }
     );
 }

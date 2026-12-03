@@ -5,6 +5,7 @@ use crate::panel::re::ReCovType;
 use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
+use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::shared::group_codes::GroupCodes;
 
@@ -55,7 +56,7 @@ fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_un
         .unwrap()
     };
     for balanced in [true, false] {
-        let base = ReEstimator::fit(
+        let base = fit_re(
             build(balanced),
             ReEffects::OneWay,
             ReCovType::Classical,
@@ -76,8 +77,7 @@ fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_un
                 }),
             },
         ] {
-            let re =
-                ReEstimator::fit(build(balanced), ReEffects::OneWay, cov.clone(), 0.95).unwrap();
+            let re = fit_re(build(balanced), ReEffects::OneWay, cov.clone(), 0.95).unwrap();
             assert_eq!(re.hausman_df(), Some(2), "{cov:?} balanced={balanced}");
             assert!(re.hausman_statistic().unwrap() >= 0.0);
             for j in 0..4 {
@@ -146,7 +146,7 @@ fn one_way_time_only_column_works_with_every_cov_type() {
     let c = two_way_columns();
     for (label, cov_type) in all_cov_types(&c.time) {
         let input = subset_input(&(0..24).collect::<Vec<_>>(), &["x1", "xt"], false);
-        let re = ReEstimator::fit(input, ReEffects::OneWay, cov_type, 0.95)
+        let re = fit_re(input, ReEffects::OneWay, cov_type, 0.95)
             .unwrap_or_else(|e| panic!("{label}: {e}"));
         assert_eq!(re.hausman_df(), Some(1), "{label}");
         let stat = re.hausman_statistic().unwrap();
@@ -164,7 +164,7 @@ fn two_way_driscoll_kraay_without_lags_equals_clustering_by_time() {
     // （`K = df_model`、自由度`T - 1`も同じ）。entityと別に指定した時点列で確認する。
     let c = two_way_columns();
     let all: Vec<usize> = (0..24).collect();
-    let dk = ReEstimator::fit(
+    let dk = fit_re(
         subset_input(&all, &["x1"], true),
         ReEffects::TwoWay,
         ReCovType::Dk {
@@ -174,7 +174,7 @@ fn two_way_driscoll_kraay_without_lags_equals_clustering_by_time() {
         0.95,
     )
     .unwrap();
-    let cluster = ReEstimator::fit(
+    let cluster = fit_re(
         subset_input(&all, &["x1"], true),
         ReEffects::TwoWay,
         ReCovType::Cluster {
@@ -193,7 +193,7 @@ fn two_way_driscoll_kraay_without_lags_equals_clustering_by_time() {
     }
     // 他の`cov_type`も2-wayで実行でき、標準誤差は正の有限値になる。
     for (label, cov_type) in all_cov_types(&c.time) {
-        let re = ReEstimator::fit(
+        let re = fit_re(
             subset_input(&all, &["x1", "xi", "xt"], true),
             ReEffects::TwoWay,
             cov_type,
@@ -279,7 +279,7 @@ fn re_estimator_fit_f_statistic_follows_cov_type_and_matches_squared_t_statistic
     ];
     for (cov_type, expected_df_denom) in cases {
         let label = format!("{cov_type:?}");
-        let re = ReEstimator::fit(input(), ReEffects::OneWay, cov_type, 0.95).unwrap();
+        let re = fit_re(input(), ReEffects::OneWay, cov_type, 0.95).unwrap();
         let t = *re.test_stats().get(1, 0);
         assert!((re.f_statistic().unwrap() - t * t).abs() < 1e-9, "{label}");
         assert!(
@@ -359,8 +359,8 @@ fn re_estimator_fit_dk_follows_the_value_order_of_integer_periods() {
 fn re_estimator_fit_cluster_supports_explicit_groups_column() {
     // `groups`に`entity`以外の任意の列を明示指定できることを確認する
     // （3.2節「`cluster`を明示指定すれば任意の列でもクラスター可能」）。
-    // ここでは`entity`をそのまま複製した列を明示的に渡し、`groups: None`
-    // （`re_estimator_fit_cluster_defaults_to_entity_and_matches_fixest_style_
+    // ここでは`entity`をそのまま複製した列を渡し、entityでクラスタリングした
+    // 参照値（`re_estimator_fit_cluster_by_entity_matches_fixest_style_
     // correction`）と同じ結果になることを確認する。
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let x1 = vec![1.0, 2.0, 4.0, 2.0, 3.0, 5.0, 6.0];
@@ -494,7 +494,7 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
                 "y".to_string(),
             )
             .unwrap();
-            let re = ReEstimator::fit(input, effects, cov_type, 0.95).unwrap();
+            let re = fit_re(input, effects, cov_type, 0.95).unwrap();
 
             let cov = re.cov_params();
             let k = re.estimator().params().nrows();

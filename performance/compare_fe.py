@@ -192,7 +192,7 @@ _COV_CASES = (
     CovCase("hc2", "hc2", libraries=("engine",)),
     CovCase("hc3", "hc3", libraries=("engine",)),
     # entity クラスター（モジュール docstring 参照）。クラスター列はハーネスが
-    # 作らず、engine は entity 列を既定で使う。
+    # 作らないので、engine には entity 列を指定する。
     CovCase("cluster", "cluster"),
     CovCase("dk", "dk"),
     # 3次元の固定効果のHC2/HC3（linearmodelsに対応が無いためengine単独。モジュール
@@ -266,6 +266,8 @@ def _fit_once_engine(ctx: FitContext):
 
     effects = _EFFECTS[ctx.method]
     kwargs: dict = {"cov_type": ctx.cov_type}
+    if ctx.cov_type == "cluster":
+        kwargs["cluster"] = _ENTITY_COL
     if ctx.cov_type == "dk":
         kwargs.update(dk_time=_TIME_COL, dk_bandwidth=_DK_BANDWIDTH)
     elif ctx.cov_type not in _ENGINE_COV_TYPES:
@@ -312,7 +314,7 @@ def _fit_once_linearmodels(ctx: FitContext):
     elif ctx.cov_type == "hc1":
         lm_cov_type, cov_config = "robust", {"debiased": True}
     elif ctx.cov_type == "cluster":
-        # engine の既定（entity クラスター）に対応する。
+        # engine の entity クラスター（`cluster`に個体の列を指定）に対応する。
         lm_cov_type, cov_config = (
             "clustered",
             {"debiased": True, "cluster_entity": True},

@@ -10,6 +10,7 @@
 //! - `validation.rs`: 入力検証・エラー返却・検証順序・クラスター数の境界
 
 use crate::panel::common::PanelError;
+use crate::panel::common::cluster_on_entity;
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator};
 use crate::panel::fe_iv::common::FeIvInput;
 use crate::panel::fe_iv::gmm::{FeGmmEstimator, FeGmmType, FeWeightType};
@@ -106,6 +107,7 @@ pub(super) fn fit_with(
     gmm_type: FeGmmType,
     cov_type: FeCovType,
 ) -> Result<FeGmmEstimator, PanelError> {
+    let cov_type = cluster_on_entity(cov_type, &input.index().effect_codes()[0]);
     FeGmmEstimator::fit(input, effects, gmm_type, true, cov_type, 0.95)
 }
 
@@ -116,6 +118,7 @@ pub(super) fn fit_with_stages(
     gmm_type: FeGmmType,
     cov_type: FeCovType,
 ) -> Result<(FeGmmEstimator, Vec<(String, FeEstimator)>), PanelError> {
+    let cov_type = cluster_on_entity(cov_type, &input.index().effect_codes()[0]);
     FeGmmEstimator::fit_with_first_stages(
         input,
         effects,

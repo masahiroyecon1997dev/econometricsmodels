@@ -2,7 +2,7 @@
 
 `effects`は、REが1〜2要素、FEが1〜5要素のリストで、1要素が1-way、2要素が2-way
 （`effects[0]`が個体、`effects[1]`が時点）、FEの3要素以上が高次元の固定効果。
-先頭の列がデフォルトのクラスターキーになる。2要素の順序は
+`effects`の列はクラスター列として暗黙には使わない。2要素の順序は
 バランスパネルではモデルが対称で検証では検出できないため、入れ替えたときの結果の
 対応をここで固定する。列の型の規則（`effects[0]`は同一性だけのキー、`effects[1]`は
 時点のキー）は`test_key_columns.py`・`test_input_dtypes.py`が見る。
@@ -170,12 +170,20 @@ def test_fixed_effects_are_keyed_by_the_effects_columns(panel):
     assert len(two_way["year"]) == N_PERIODS
 
 
-# ── 先頭の列がデフォルトのクラスターキー ─────────────────────────────────
+# ── クラスター列 ──────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize(("name", "model"), MODELS)
-def test_first_effect_is_the_default_cluster_key(name, model, panel):
-    default = _fit(model, panel, ["firm", "year"])
+def test_the_cluster_column_is_never_taken_from_effects(name, model, panel):
+    """`cluster`の省略は`effects`の列で補わない。案内の例は`effects`の1つ目の列名。"""
+    with raises_error("CLUSTER_REQUIRED", setting="cov_type", example="year"):
+        _fit(model, panel, ["year", "firm"], cov_type="cluster")
+
+
+@pytest.mark.parametrize(("name", "model"), MODELS)
+def test_clustering_on_an_effect_column_follows_the_named_column(
+    name, model, panel
+):
     on_first = _fit(
         model, panel, ["firm", "year"], cov_type="cluster", cluster="firm"
     )
@@ -183,28 +191,28 @@ def test_first_effect_is_the_default_cluster_key(name, model, panel):
         model, panel, ["firm", "year"], cov_type="cluster", cluster="year"
     )
 
-    assert default.std_errors == pytest.approx(on_first.std_errors, rel=1e-12)
-    assert default.std_errors != pytest.approx(on_second.std_errors, rel=1e-6)
+    assert on_first.std_errors != pytest.approx(on_second.std_errors, rel=1e-6)
 
 
-# ── 2要素の順序 ─────────────────────────────────────────────────────────
+# ── 2要素の順序 ───────────────────────────────────────────────────────
 
 
 def test_fe_two_way_coefficients_do_not_depend_on_the_order(panel):
-    forward = _fit(FE, panel, ["firm", "year"], cov_type="classical")
-    reverse = _fit(FE, panel, ["year", "firm"], cov_type="classical")
+    forward = _fit(FE, panel, ["firm", "year"])
+    reverse = _fit(FE, panel, ["year", "firm"])
 
     assert forward.params == pytest.approx(reverse.params, rel=1e-10)
     assert forward.std_errors == pytest.approx(reverse.std_errors, rel=1e-10)
     assert forward.df_resid == reverse.df_resid
 
 
-def test_fe_two_way_order_changes_the_default_cluster_key(panel):
-    forward = _fit(FE, panel, ["firm", "year"])
-    reverse = _fit(FE, panel, ["year", "firm"])
+def test_fe_two_way_order_does_not_change_the_clustered_std_errors(panel):
+    options = {"cov_type": "cluster", "cluster": "firm"}
+    forward = _fit(FE, panel, ["firm", "year"], **options)
+    reverse = _fit(FE, panel, ["year", "firm"], **options)
 
     assert forward.params == pytest.approx(reverse.params, rel=1e-10)
-    assert forward.std_errors != pytest.approx(reverse.std_errors, rel=1e-6)
+    assert forward.std_errors == pytest.approx(reverse.std_errors, rel=1e-10)
 
 
 def test_re_two_way_order_swaps_the_entity_and_time_components(panel):
@@ -360,3 +368,19 @@ def test_fe_iv_gmm_effects_order_changes_only_labels(panel_iv):
     assert list(other.n_groups) == ["year", "firm"]
     for name in one.params:
         assert other.params[name] == pytest.approx(one.params[name], rel=1e-9)
+
+
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+def test_fe_iv_never_takes_the_cluster_column_from_effects(
+    panel_iv, estimator
+):
+    fit = _fit_iv if estimator == "2sls" else _fit_gmm
+    with raises_error("CLUSTER_REQUIRED", setting="cov_type", example="year"):
+        fit(panel_iv, ["year", "firm"], cov_type="cluster")
+
+
+def test_fe_iv_gmm_cluster_weight_needs_the_cluster_column(panel_iv):
+    with raises_error(
+        "CLUSTER_REQUIRED", setting="gmm_weight_type", example="year"
+    ):
+        _fit_gmm(panel_iv, ["year", "firm"], gmm_weight_type="cluster")

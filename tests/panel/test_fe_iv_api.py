@@ -77,7 +77,7 @@ def test_fit_succeeds_and_returns_fe_iv_results(data):
     assert result.dep_var_name == "y"
 
 
-def test_default_options_use_cluster_on_the_first_effect(data):
+def test_default_options_use_classical_cov_type(data):
     result = FEIV(
         data,
         y="y",
@@ -86,11 +86,11 @@ def test_default_options_use_cluster_on_the_first_effect(data):
         instruments=["z1", "z2"],
         effects=["entity"],
     ).fit()
-    assert result.cov_type == "cluster"
+    assert result.cov_type == "classical"
     assert result.stat_dist == "t"
-    assert result.stat_df == N_ENTITIES - 1
+    assert result.stat_df == result.df_resid
     assert result.wald_dist == "f"
-    assert result.wald_df_denom == N_ENTITIES - 1
+    assert result.wald_df_denom == result.df_resid
 
 
 # ── API構造 ──────────────────────────────────────────────────────────────
@@ -143,8 +143,13 @@ def test_weak_instrument_f_statistics_match_the_engine(data):
     assert result.weak_instrument_f_df_denom is not None
 
 
-def test_first_stage_returns_fe_results(data):
-    result = _fit(data, ["a", "b"])
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"cov_type": "cluster", "cluster": "entity"}],
+    ids=["classical", "cluster"],
+)
+def test_first_stage_returns_fe_results(data, options):
+    result = _fit(data, ["a", "b"], **options)
     stages = result.first_stage()
     for name, stage in stages.items():
         assert isinstance(stage, FEResults)
@@ -308,7 +313,10 @@ def test_cov_type_is_case_insensitive(data, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の綴りでも正規形と
     同一の推定結果になる。`hc0`はFEIVでは受け付けない（`test_fe_iv_validation.py`）。`dk`は
     `dk_time`が無いと`ValidationError`になるため`dk_time="time"`を渡す。"""
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
 
     def fit(label: str) -> FEIVResults:
         return _fit(data, ["a", "b"], cov_type=label, **kwargs)

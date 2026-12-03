@@ -16,9 +16,9 @@ use super::within::{
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::OlsInput;
 use crate::panel::common::{
-    ColumnRole, PanelCov, PanelCovInput, PanelError, PanelStructure, absorbed_parameters,
-    ensure_no_constant_columns, leverage_full, overall_f_test, panel_cov_params,
-    validate_confidence_level,
+    ColumnRole, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
+    absorbed_parameters, ensure_no_constant_columns, leverage_full, overall_f_test,
+    panel_cov_params, validate_confidence_level,
 };
 use crate::shared::error::CommonError;
 use crate::shared::goodness_of_fit::{gaussian_goodness_of_fit, is_perfect_fit};
@@ -225,7 +225,7 @@ pub(in crate::panel) fn fit_fe_from_within(
             df_model,
             n_slopes: k,
             tests_slopes: tests_overall_f,
-            entity: input.entity_codes(),
+            entity_name: input.effect_names().get(PanelDimension::ENTITY),
             structure: PanelStructure::FixedEffects { levels: &levels },
         },
     )?;

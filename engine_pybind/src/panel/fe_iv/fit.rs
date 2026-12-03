@@ -185,15 +185,13 @@ pub(super) fn compute_c_statistic(
     // 重みは値で受けて移す（`GroupCodes`は行数に比例する）。
     let weight = match gmm {
         Some(gmm) => c_statistic_weight(gmm.gmm_type),
-        None => {
-            let entity_groups = &input.index().effect_codes()[0];
-            // `dk`は`FEIVResult::c_stat`が先に弾く（再推定の前）。ここに来るのは到達不能な状態。
-            c_statistic_weight_for_cov_type(cov_type, entity_groups).ok_or_else(|| {
-                internal_error(
-                    "the C statistic was requested for a Driscoll-Kraay covariance of a two-stage least squares fit",
-                )
-            })?
-        }
+        // `dk`は`FEIVResult::c_stat`が先に弾き（再推定の前）、`cluster`の無い`cluster`は`fit()`が弾くので、
+        // 重みが作れないのは到達不能な状態。
+        None => c_statistic_weight_for_cov_type(cov_type).ok_or_else(|| {
+            internal_error(
+                "the C statistic of a two-stage least squares fit has no weight for this covariance",
+            )
+        })?,
     };
     fe_gmm_c_statistic(&input, effects, &absorption(options), target, &weight)
         .map_err(panel_error_to_pyerr)

@@ -2,7 +2,7 @@
 
 2SLSには重みの選択が無いので、`c_stat()`の重みは`cov_type`の系統から決める（IVの2SLSと同じ規則）:
 `classical`は`classical`、`hc1`〜`hc3`は`robust`（重みにHCの小標本補正は無い）、`cluster`は`cluster`
-（`cluster`列、無ければ`effects[0]`）。`dk`は対応する重み行列が無いので使えない。
+（`cluster`列）。`dk`は対応する重み行列が無いので使えない。
 
 C統計量は、2SLSの点推定にも`cov_type`の標準誤差にも依らず、重みだけに依る（`fit()`の`gmm_type`・
 `cov_type`に依らず、検定する変数を使う・使わない2回の2段階GMMで作る）。そこで、次を確かめる。
@@ -94,13 +94,21 @@ def _assert_c_stat_close(actual, expected, label: str) -> None:
 def test_two_sls_c_stat_equals_two_step_gmm_with_the_matching_weight(
     data, cov_type, target, effects
 ) -> None:
-    two_sls = _fit(data, FEIVOptions(cov_type=cov_type), effects)
+    two_sls = _fit(
+        data,
+        FEIVOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
+        effects,
+    )
     gmm = _fit(
         data,
         FEIVOptions(
             estimator="gmm",
             gmm_type="two_step",
             gmm_weight_type=WEIGHTS[cov_type],
+            cluster="entity" if cov_type == "cluster" else None,
         ),
         effects,
     )
@@ -113,7 +121,7 @@ def test_two_sls_c_stat_equals_two_step_gmm_with_the_matching_weight(
 
 @pytest.mark.parametrize("target", TARGETS)
 def test_two_sls_cluster_c_stat_uses_the_cluster_column(data, target) -> None:
-    """`cluster`列を指定すると、クラスター重みの列もそれになる（既定は`effects[0]`）。"""
+    """`cluster`列を指定すると、クラスター重みの列もそれになる。"""
     two_sls = _fit(data, FEIVOptions(cov_type="cluster", cluster="region"))
     gmm = _fit(
         data,
@@ -129,9 +137,9 @@ def test_two_sls_cluster_c_stat_uses_the_cluster_column(data, target) -> None:
         by_region, gmm.c_stat(**TARGETS[target]), f"region/{target}"
     )
     # 個体のクラスターとは違う値になる（列が使われている）。
-    by_entity = _fit(data, FEIVOptions(cov_type="cluster")).c_stat(
-        **TARGETS[target]
-    )
+    by_entity = _fit(
+        data, FEIVOptions(cov_type="cluster", cluster="entity")
+    ).c_stat(**TARGETS[target])
     assert by_region.statistic != pytest.approx(by_entity.statistic, rel=1e-6)
 
 
@@ -263,13 +271,20 @@ def test_two_sls_c_stat_equals_gmm_on_an_unbalanced_panel(
 ) -> None:
     unbalanced = data.with_row_index("row").filter(pl.col("row") % 7 != 3)
     assert unbalanced.height < data.height
-    two_sls = _fit(unbalanced, FEIVOptions(cov_type=cov_type))
+    two_sls = _fit(
+        unbalanced,
+        FEIVOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
+    )
     gmm = _fit(
         unbalanced,
         FEIVOptions(
             estimator="gmm",
             gmm_type="two_step",
             gmm_weight_type=WEIGHTS[cov_type],
+            cluster="entity" if cov_type == "cluster" else None,
         ),
     )
     _assert_c_stat_close(

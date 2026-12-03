@@ -723,7 +723,7 @@ def _reduce_args(obj: object) -> tuple[str, int, dict]:
     return kind, version, dict(state)
 
 
-@pytest.mark.parametrize("version", [0, -1, 2**40, "1", None, 1.5])
+@pytest.mark.parametrize("version", [0, 1, -1, 2**40, "1", None, 1.5])
 def test_restore_rejects_another_or_malformed_format_version(
     samples: dict[str, object], version: object
 ) -> None:

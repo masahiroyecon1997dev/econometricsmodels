@@ -447,8 +447,11 @@ def test_cluster_count_at_most_slopes_raises_and_one_more_is_accepted():
         n_slopes=2,
         min_clusters=3,
     ):
-        _fit(_panel(2, 5), cov_type="cluster")
-    assert _fit(_panel(3, 5), cov_type="cluster").stat_df == 3 - 1
+        _fit(_panel(2, 5), cov_type="cluster", cluster="entity")
+    assert (
+        _fit(_panel(3, 5), cov_type="cluster", cluster="entity").stat_df
+        == 3 - 1
+    )
 
 
 def test_the_cluster_count_bound_follows_the_number_of_endogenous_variables(
@@ -459,15 +462,25 @@ def test_the_cluster_count_bound_follows_the_number_of_endogenous_variables(
     with raises_error(
         ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES, n_clusters=3, n_slopes=3
     ):
-        _fit(df.filter(pl.col("entity") < 3), cov_type="cluster", **kwargs)
-    res = _fit(df.filter(pl.col("entity") < 4), cov_type="cluster", **kwargs)
+        _fit(
+            df.filter(pl.col("entity") < 3),
+            cov_type="cluster",
+            cluster="entity",
+            **kwargs,
+        )
+    res = _fit(
+        df.filter(pl.col("entity") < 4),
+        cov_type="cluster",
+        cluster="entity",
+        **kwargs,
+    )
     assert res.stat_df == 4 - 1
 
 
 def test_a_single_cluster_raises(df):
     data = df.filter(pl.col("entity") == 0)
     with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL, n_clusters=1):
-        _fit(data, cov_type="cluster")
+        _fit(data, cov_type="cluster", cluster="entity")
 
 
 # ── ValidationError（入力データ: Driscoll-Kraay） ───────────────────────
@@ -718,6 +731,8 @@ def test_a_perfect_second_stage_raises_for_every_cov_type(df, cov_type):
     # 個体の効果を足した`y`。個体内の変動は`x1 + 0.5 * a`だけになる。
     perfect = df["x1"] + 0.5 * df["a"] + pl.Series(np.repeat(alpha, N_PERIODS))
     options = {"cov_type": cov_type}
+    if cov_type == "cluster":
+        options["cluster"] = "entity"
     if cov_type == "dk":
         options["dk_time"] = "dkt"
     with raises_error(ErrorCode.PERFECT_FIT, stage="SECOND_STAGE"):
@@ -741,7 +756,10 @@ def test_a_scale_difference_does_not_change_the_statistics(cov_type):
             x_endog=["endog1"],
             instruments=["z1", "z2"],
             effects=["entity"],
-            options=FEIVOptions(cov_type=cov_type),
+            options=FEIVOptions(
+                cov_type=cov_type,
+                cluster="entity" if cov_type == "cluster" else None,
+            ),
         ).fit(),
         data,
         {"x1": 1e6, "endog1": 1e-3},

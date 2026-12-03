@@ -6,6 +6,7 @@ use super::{
     STRUCTURES, all_rows, entity_labels, fit_with, fit_with_stages, model, time_labels, two_step,
     unbalanced_rows,
 };
+use crate::panel::common::cluster_on_entity;
 use crate::panel::common::{PanelError, TimeKeys};
 use crate::panel::fe::FeCovType;
 use crate::panel::fe_iv::gmm::{FeGmmEstimator, FeGmmType, FeWeightType};
@@ -61,6 +62,7 @@ fn gmm_types(structure: &str) -> Vec<(&'static str, FeGmmType)> {
 
 fn fe_2sls(structure: &str, cov_type: FeCovType) -> FeTwoSlsEstimator {
     let (input, effects) = model(structure);
+    let cov_type = cluster_on_entity(cov_type, &input.index().effect_codes()[0]);
     FeTwoSlsEstimator::fit(input, effects, cov_type, 0.95).unwrap()
 }
 
@@ -223,10 +225,11 @@ fn first_stages_equal_those_of_fe_2sls() {
     for structure in STRUCTURES {
         for cov_type in cov_types(structure) {
             let (input, effects) = model(structure);
+            let two_sls_cov = cluster_on_entity(cov_type.clone(), &input.index().effect_codes()[0]);
             let (_, two_sls_stages) = FeTwoSlsEstimator::fit_with_first_stages(
                 input,
                 effects,
-                cov_type.clone(),
+                two_sls_cov,
                 0.95,
                 &Default::default(),
                 |name, stage| (name.to_string(), stage),

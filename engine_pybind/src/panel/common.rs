@@ -8,6 +8,7 @@
 //! ここでは`crate::shared::errors::to_pyerr`に渡すだけで、バリアントごとの分岐は持たない。
 
 use engine::panel::common::{PanelError, TimeKeys};
+use engine::shared::error::ClusterSetting;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use engine::shared::group_codes::GroupCodes;
 use polars::prelude::{DataFrame, DataType};
@@ -124,20 +125,41 @@ pub(crate) fn require_dk_time(dk_time: Option<&str>) -> PyResult<&str> {
     dk_time.ok_or_else(|| user_error(ErrorCode::DkTimeRequired, Vec::new()))
 }
 
+/// `setting`が要求する`cluster`が指定されていることを検査する。DataFrameは見ない。`effects`の列は
+/// 補わず、1つ目の列名をヒントの例に載せる（`effects`が空なら他の手法と同じ例。列数の検査はこの後）。
+///
+/// # Errors
+/// `cluster`が未指定なら`ValidationError`（`CLUSTER_REQUIRED`）。
+pub(crate) fn require_panel_cluster(
+    cluster: Option<&str>,
+    setting: ClusterSetting,
+    effects: &[String],
+) -> PyResult<()> {
+    if cluster.is_some() {
+        return Ok(());
+    }
+    let example = effects.first().map_or("firm_id", String::as_str);
+    Err(panel_error_to_pyerr(PanelError::ClusterColumnRequired {
+        setting,
+        example: example.to_string(),
+    }))
+}
+
 /// `cluster`/`dk_time`/`dk_bandwidth`が`kind`と矛盾しないことを検査する。DataFrameは見ない。
 ///
 /// `cluster`は`Cluster`、`dk_time`/`dk_bandwidth`は`Dk`でなければ使われない。その状態で
-/// 指定されていれば`ValidationError`にする。`Dk`では`dk_time`が必須。使われない
-/// オプションの検査が先で、必須の欠落が後。
+/// 指定されていれば`ValidationError`にする。`Dk`では`dk_time`、`Cluster`では`cluster`が必須。
+/// 使われないオプションの検査が先で、必須の欠落が後。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、または`Dk`で`dk_time`が未指定の場合は
-/// `ValidationError`。
+/// 使われないオプションが指定されている場合、`Dk`で`dk_time`が未指定の場合、または`Cluster`で
+/// `cluster`が未指定の場合は`ValidationError`。
 pub(crate) fn check_panel_cov_options(
     kind: PanelCovKind,
     cluster: Option<&str>,
     dk_time: Option<&str>,
     dk_bandwidth: Option<i64>,
+    effects: &[String],
 ) -> PyResult<()> {
     reject_unused_option(
         "cluster",
@@ -145,7 +167,11 @@ pub(crate) fn check_panel_cov_options(
         kind == PanelCovKind::Cluster,
         "cov_type=\"cluster\"",
     )?;
-    check_panel_dk_options(kind, dk_time, dk_bandwidth)
+    check_panel_dk_options(kind, dk_time, dk_bandwidth)?;
+    if kind == PanelCovKind::Cluster {
+        require_panel_cluster(cluster, ClusterSetting::CovType, effects)?;
+    }
+    Ok(())
 }
 
 /// [`check_panel_cov_options`]のうち`dk_time`・`dk_bandwidth`の部分（`Dk`でなければ使われない。`Dk`では`dk_time`が
@@ -494,14 +520,19 @@ mod tests {
 
     #[test]
     fn check_panel_cov_options_rejects_options_the_kind_does_not_use() {
-        assert!(check_panel_cov_options(PanelCovKind::Classical, Some("g"), None, None).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Cluster, None, Some("t"), None).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Cluster, None, None, Some(2)).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Dk, Some("g"), Some("t"), None).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Cluster, Some("g"), None, None).is_ok());
-        // `Cluster`で`cluster`が未指定なのはここでは弾かない（`effects`の先頭の列にフォールバックする）。
-        assert!(check_panel_cov_options(PanelCovKind::Cluster, None, None, None).is_ok());
-        assert!(check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), Some(2)).is_ok());
+        assert!(
+            check_panel_cov_options(PanelCovKind::Classical, Some("g"), None, None, &[]).is_err()
+        );
+        assert!(
+            check_panel_cov_options(PanelCovKind::Cluster, None, Some("t"), None, &[]).is_err()
+        );
+        assert!(check_panel_cov_options(PanelCovKind::Cluster, None, None, Some(2), &[]).is_err());
+        assert!(
+            check_panel_cov_options(PanelCovKind::Dk, Some("g"), Some("t"), None, &[]).is_err()
+        );
+        assert!(check_panel_cov_options(PanelCovKind::Cluster, Some("g"), None, None, &[]).is_ok());
+        assert!(check_panel_cov_options(PanelCovKind::Cluster, None, None, None, &[]).is_err());
+        assert!(check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), Some(2), &[]).is_ok());
     }
 
     #[test]
@@ -512,17 +543,17 @@ mod tests {
             PanelCovKind::Hc2,
             PanelCovKind::Hc3,
         ] {
-            assert!(check_panel_cov_options(kind, Some("g"), None, None).is_err());
-            assert!(check_panel_cov_options(kind, None, Some("t"), None).is_err());
-            assert!(check_panel_cov_options(kind, None, None, Some(2)).is_err());
-            assert!(check_panel_cov_options(kind, None, None, None).is_ok());
+            assert!(check_panel_cov_options(kind, Some("g"), None, None, &[]).is_err());
+            assert!(check_panel_cov_options(kind, None, Some("t"), None, &[]).is_err());
+            assert!(check_panel_cov_options(kind, None, None, Some(2), &[]).is_err());
+            assert!(check_panel_cov_options(kind, None, None, None, &[]).is_ok());
         }
     }
 
     #[test]
     fn check_panel_cov_options_requires_dk_time_for_dk() {
-        assert!(check_panel_cov_options(PanelCovKind::Dk, None, None, None).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), None).is_ok());
+        assert!(check_panel_cov_options(PanelCovKind::Dk, None, None, None, &[]).is_err());
+        assert!(check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), None, &[]).is_ok());
     }
 
     #[test]

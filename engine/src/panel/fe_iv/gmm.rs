@@ -57,8 +57,8 @@
 //! within変換した誤差`ε̃_it`は個体内で相関し、`E[ε̃_it²]`が`σ_it²`だけでなく同じ個体の他の時点の
 //! `σ_is²`にも依存する（等分散でも`σ²(1 − 1/T)`に縮む）。`Robust`の`S = Σ ẽ²z̃z̃'`はこれを無視するので、
 //! 小`T`で偏る。Hansen J・C統計量の`S`は`n/(n − neffects)`倍するが（下の節）、これは等分散のときの
-//! 尺度を直すだけで、不均一分散の下の偏りは残る。係数の一致性は保たれる。固定効果つきの既定の重みが
-//! 個体でのクラスターなのはこのため。`Robust`は小`T`では勧めない。
+//! 尺度を直すだけで、不均一分散の下の偏りは残る。係数の一致性は保たれる。固定効果つきのモデルで
+//! 個体でのクラスター重みを勧めるのはこのため。`Robust`は小`T`では勧めない。
 //!
 //! # `s_used`の尺度とHansen J
 //!
@@ -175,6 +175,7 @@ impl FeGmmEstimator {
     ///   `InsufficientClustersForWeightMatrix`（過剰識別は`G < l`、丁度識別は`G <= l`）
     /// - 重み行列・`X̃'Z̃W Z̃'X̃`が数値的に特異なら`CommonError::NearSingularMatrix`
     /// - `confidence_level`が`(0, 1)`の範囲外なら`PanelError::WithinRegressionFailed`（`FeTwoSlsEstimator`と同じ）
+    /// - `cov_type=Cluster`で`groups`が`None`なら`PanelError::ClusterColumnRequired`
     /// - `cov_type`の検証は`FeTwoSlsEstimator::fit`と同じ（クラスター数・時点数が`k`以下、2グループ退化、
     ///   DKのバンド幅など）。Wald χ²検定が数値的に定義できなければ`PanelError::WaldTestFailed`（`stage=OVERALL_WALD_TEST`。DKの`T <= k`も同じ段階）
     /// - Hansen Jの`S`が数値的に特異なら`CommonError::NearSingularMatrix`（点推定で反転成功済みなので到達しない）

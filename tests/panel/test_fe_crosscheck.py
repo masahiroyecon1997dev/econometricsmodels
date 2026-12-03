@@ -177,6 +177,7 @@ def _effects(
 def _options(
     cov_type: str,
     *,
+    entity: str = "entity",
     dk_bandwidth: int | None = None,
     dk_time: str = "time",
 ) -> FEOptions:
@@ -186,6 +187,8 @@ def _options(
     if cov_type == "dk":
         kwargs["dk_time"] = dk_time
         kwargs["dk_bandwidth"] = dk_bandwidth
+    if cov_type == "cluster":
+        kwargs["cluster"] = entity
     return FEOptions(cov_type=cov_type, **kwargs)
 
 
@@ -444,7 +447,7 @@ def test_boundary_df1_two_way_matches_fixest(crosscheck):
 @pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
 def test_wagepan_one_way_matches_fixest(crosscheck, cov_type):
     df = load_wooldridge_dataset("wagepan")
-    options = _options(cov_type, dk_time=WAGEPAN_TIME)
+    options = _options(cov_type, entity=WAGEPAN_ENTITY, dk_time=WAGEPAN_TIME)
     res = FE(
         df,
         y=WAGEPAN_Y,
@@ -463,7 +466,7 @@ def test_wagepan_one_way_matches_fixest(crosscheck, cov_type):
 @pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
 def test_wagepan_two_way_matches_fixest(crosscheck, cov_type):
     df = load_wooldridge_dataset("wagepan")
-    options = _options(cov_type, dk_time=WAGEPAN_TIME)
+    options = _options(cov_type, entity=WAGEPAN_ENTITY, dk_time=WAGEPAN_TIME)
     res = FE(
         df,
         y=WAGEPAN_Y,

@@ -14,7 +14,6 @@ use crate::panel::common::{
 };
 use crate::panel::fe::FeEstimator;
 use crate::shared::error::{ClusterSetting, CommonError};
-use crate::shared::group_codes::GroupCodes;
 use crate::shared::linear_algebra::{COLLINEARITY_TOLERANCE, independent_columns_in_order};
 use crate::shared::validation::{validate_cluster_count_covers_slopes, validate_cluster_groups};
 use crate::shared::wald::{name_unit_leverage_cause, wald_f_test};
@@ -89,8 +88,8 @@ fn hausman_wald_f(
 ///
 /// 補助回帰の共分散はRE本体の`cov_type`に連動させる（Classical/Hc1〜Hc3は`OlsEstimator`の
 /// 同名`CovType`、Cluster/Dkは`panel_cluster_cov_params`/`panel_driscoll_kraay_cov_params`を
-/// 補助回帰の設計行列・残差に適用。`re.rs`のモジュールdoc「ハウスマン検定」参照）。`cluster_codes`は
-/// RE本体の共分散で使うクラスター列のコード（`groups`が`None`なら`entity`のコード）。
+/// 補助回帰の設計行列・残差に適用。`re.rs`のモジュールdoc「ハウスマン検定」参照）。クラスターは
+/// RE本体の共分散と同じ列（`cov_type`の`groups`）を使う。
 /// 統計量はWald統計量そのもの（`wald_test_last_columns`/`wald_f_test`が返すF統計量の`k`倍）、
 /// p値は`χ²_k.sf(stat)`。
 ///
@@ -119,7 +118,6 @@ pub(super) fn re_hausman_test(
     x_star_names: &[String],
     dep_var_name: &str,
     cov_type: &ReCovType,
-    cluster_codes: &GroupCodes,
     confidence_level: f64,
 ) -> Result<Option<(f64, usize, f64)>, PanelError> {
     let to_err = |source| PanelError::HausmanTestFailed { source };
@@ -207,7 +205,11 @@ pub(super) fn re_hausman_test(
         ReCovType::Hc3 => {
             hausman_aux_wald_f(aux_input, CovType::Hc3, k, confidence_level).map_err(to_err)?
         }
-        ReCovType::Cluster { .. } => {
+        ReCovType::Cluster { groups } => {
+            // `groups`が無い入力は、RE本体の共分散が先に`ClusterColumnRequired`で弾いている。
+            let Some(cluster_codes) = groups else {
+                return Err(CommonError::internal("the cluster groups are missing").into());
+            };
             // `OlsEstimator::fit`の`cov_type=Cluster`と同じ事前検証（`G >= 2`・`G > q`、`q`は
             // 補助回帰の傾き係数の数）を、同じ順序（QR分解より前）で行う。
             let n = aux_input.nobs();

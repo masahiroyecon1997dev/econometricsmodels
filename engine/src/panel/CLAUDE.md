@@ -31,6 +31,7 @@
 
 ## PanelError
 
+- **`cov_type="cluster"`のグループが`None`のときに`effects`の列で補わない（`ClusterColumnRequired`）。テストの`Cluster { groups: None }`は`cluster_on_entity`で明示指定にしてから推定量に渡す**: `effects`の順序は検査しないので、時点の列で黙ってクラスターしうる。proptestはエラーを捨てうるので、通し忘れるとクラスターの経路を通らないまま成功する。回帰ガード: 各系統の`a_cluster_covariance_without_groups_is_rejected`。詳細: `docs/spec/panel-common.md`。
 - **FE/RE/FEIVで`PanelError`を共有し、`FeError`/`ReError`を作らない。`report()`は全バリアントを`_`なしで列挙する（到達不能な`IdentifierDimensionMismatch`・`TwoWayRequiresTime`は`INTERNAL_ERROR`）**: `engine_pybind`の`panel_error_to_pyerr`は`to_pyerr`を呼ぶだけで更新は要らない。`code`の表は`docs/spec/fe-spec.md`3.6節。
 - **回帰の失敗を包むバリアント（`WithinRegressionFailed`等）は`#[from]`でなく`.map_err`で包み、対象が異なる回帰は別バリアントにする。別の`PanelError`を文脈つきで包むときは`in_stage`（`stage_allowed`な`code`だけ）**: `CommonError`が2経路で`PanelError`になる曖昧さを避ける。詳細: `docs/spec/panel-common.md`4.4節。
 - **`SingletonGroup`の`column`（`EffectNames`で運ぶ列名）はエラーに載せるためだけの値で、計算に使わない**: 既定は`"entity"`・`"time"`・`"effect3"`…。`n_dropped_rows`は取り除くことを繰り返したときの連鎖を含む。

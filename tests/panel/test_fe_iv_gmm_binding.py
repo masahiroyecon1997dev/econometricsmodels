@@ -252,13 +252,13 @@ def oracle(
 def test_result_follows_the_roles_and_the_defaults(
     effects: list[str], n_groups: dict[str, int]
 ) -> None:
-    """係数の並びは`x_exog`・`x_endog`の順。既定は2段階GMM・個体のクラスター重み・クラスターSE。"""
+    """係数の並びは`x_exog`・`x_endog`の順。既定は2段階GMM・`classical`重み・`classical`のSE。"""
     result = fit(make_data(), effects=effects)
     assert result.param_names == ["x1", "a"]
     assert result.n_groups == n_groups
     assert result.gmm_type == "two_step"
-    assert result.gmm_weight_type == "cluster"
-    assert result.cov_type == "cluster"
+    assert result.gmm_weight_type == "classical"
+    assert result.cov_type == "classical"
     assert result.n_iter == 2
     assert result.converged is True
     # 推論は正規分布・χ²。
@@ -298,7 +298,11 @@ def test_gmm_weight_type_is_case_insensitive(
     weight: str, spelling: str
 ) -> None:
     assert_option_case_insensitive(
-        lambda label: fit(make_data(), gmm_weight_type=label),
+        lambda label: fit(
+            make_data(),
+            gmm_weight_type=label,
+            cluster="entity" if weight == "cluster" else None,
+        ),
         "gmm_weight_type",
         weight,
         spelling,
@@ -336,6 +340,8 @@ def test_estimates_match_the_within_gmm(
     options: dict[str, object] = {"gmm_type": gmm_type, "cov_type": cov_type}
     if weight is not None:
         options["gmm_weight_type"] = weight
+    if weight == "cluster":
+        options["cluster"] = "entity"
     result = fit(data, effects=effects, **options)
 
     within = oracle(data, effects)
@@ -402,6 +408,7 @@ def test_iterated_gmm_matches_the_repeated_estimation(weight: str) -> None:
         data,
         gmm_type="iterated",
         gmm_weight_type=weight,
+        cluster="entity" if weight == "cluster" else None,
         gmm_max_iter=30,
         gmm_tol=1e-9,
         raise_on_non_convergence=False,
@@ -468,15 +475,17 @@ def test_the_classical_weight_reduces_to_fe_2sls(
     close(result.overid_statistic, two_sls.overid_statistic, "J = Sargan")
 
 
-# ── クラスター列の既定と共用 ───────────────────────────────────────
+# ── 重みの既定とクラスター列の共用 ────────────────────────────────────
 
 
-def test_the_default_weight_clusters_on_the_first_effect() -> None:
+def test_the_default_weight_is_the_classical_weight() -> None:
     data = make_data()
     default = fit(data)
-    explicit = fit(data, gmm_weight_type="cluster", cluster="entity")
+    explicit = fit(data, gmm_weight_type="classical")
     assert default.params == explicit.params
     assert default.cov_params == explicit.cov_params
+    clustered = fit(data, gmm_weight_type="cluster", cluster="entity")
+    assert default.params != clustered.params
 
 
 def test_the_cluster_column_is_shared_by_the_weight_and_the_standard_errors() -> (
@@ -484,12 +493,13 @@ def test_the_cluster_column_is_shared_by_the_weight_and_the_standard_errors() ->
 ):
     """`cluster`は重みとSEの両方に効く。個体でない列を指定すると、係数もSEも変わる。"""
     data = make_data().with_columns(pair=pl.col("entity") // 2)
-    default = fit(data)
-    paired = fit(data, cluster="pair")
-    assert paired.params != default.params
-    assert paired.std_errors != default.std_errors
-    # SEだけがクラスターのとき（重みは個体のまま）に比べても違う。
-    se_only = fit(data, gmm_weight_type="classical", cluster="pair")
+    both = {"cov_type": "cluster", "gmm_weight_type": "cluster"}
+    by_entity = fit(data, cluster="entity", **both)
+    paired = fit(data, cluster="pair", **both)
+    assert paired.params != by_entity.params
+    assert paired.std_errors != by_entity.std_errors
+    # SEだけがクラスターのとき（重みは`classical`）に比べても違う。
+    se_only = fit(data, cov_type="cluster", cluster="pair")
     assert se_only.params != paired.params
 
 
@@ -497,8 +507,9 @@ def test_the_cluster_column_is_used_by_the_standard_errors_of_a_one_step_fit() -
     None
 ):
     data = make_data().with_columns(pair=pl.col("entity") // 2)
-    by_entity = fit(data, gmm_type="one_step")
-    by_pair = fit(data, gmm_type="one_step", cluster="pair")
+    options = {"gmm_type": "one_step", "cov_type": "cluster"}
+    by_entity = fit(data, cluster="entity", **options)
+    by_pair = fit(data, cluster="pair", **options)
     assert by_entity.params == by_pair.params
     assert by_entity.std_errors != by_pair.std_errors
 
@@ -599,10 +610,21 @@ _C_CASES = [
     # (fit時のオプション, c_statの重み, 検定する内生変数, 検定する操作変数)
     ({"gmm_weight_type": "classical"}, "classical", ["a"], []),
     ({"gmm_weight_type": "robust"}, "robust", [], ["z3"]),
-    ({"gmm_weight_type": "cluster"}, "cluster", ["a"], ["z2"]),
-    ({}, "cluster", [], ["z3"]),
+    (
+        {"gmm_weight_type": "cluster", "cluster": "entity"},
+        "cluster",
+        ["a"],
+        ["z2"],
+    ),
+    ({}, "classical", [], ["z3"]),
     # 重み行列を持たない1段階GMMは`Classical`。
     ({"gmm_type": "one_step"}, "classical", ["a"], ["z3"]),
+    (
+        {"gmm_type": "one_step", "cov_type": "cluster", "cluster": "entity"},
+        "classical",
+        ["a"],
+        ["z3"],
+    ),
 ]
 
 
@@ -650,6 +672,11 @@ def test_c_stat_follows_the_cluster_column_the_dk_time_and_the_unbalanced_panel(
     instruments = ["z1", "z2", "z3"]
 
     def c_of(**options: object):
+        options = {
+            "gmm_weight_type": "cluster",
+            "cluster": "entity",
+            **options,
+        }
         result = fit(data, effects=effects, instruments=instruments, **options)
         return result.c_stat(instruments=["z3"])
 
@@ -687,7 +714,10 @@ def test_c_stat_with_the_tested_instruments_only_has_the_hansen_j_of_the_fit() -
     """除外操作変数だけを検定するとき、`J_e`は同じ重みの`fit`のHansen Jと一致する。"""
     for weight in ("classical", "robust", "cluster"):
         result = fit(
-            make_data(), instruments=["z1", "z2", "z3"], gmm_weight_type=weight
+            make_data(),
+            instruments=["z1", "z2", "z3"],
+            gmm_weight_type=weight,
+            cluster="entity" if weight == "cluster" else None,
         )
         c = result.c_stat(instruments=["z3"])
         close(c.j_with_tested, result.overid_statistic, weight)

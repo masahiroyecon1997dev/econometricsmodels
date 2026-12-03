@@ -7,11 +7,13 @@ use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
 use crate::panel::common::PanelError;
 use crate::panel::common::TimeKeys;
+use crate::panel::common::cluster_on_entity;
 use crate::panel::re::ReCovType;
 use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
 use crate::panel::re::VarianceMethod;
+use crate::panel::re::test_support::fit_re;
 use crate::panel::re::transform::quasi_demean_transform;
 use crate::panel::re::variance::VarianceComponents;
 use crate::panel::re::variance::entity_means;
@@ -176,10 +178,10 @@ proptest! {
         assert_approx_eq(with_bar.sigma2_eps, plain.sigma2_eps, "sigma2_eps");
         assert_approx_eq(with_bar.sigma2_u, plain.sigma2_u, "sigma2_u");
 
-        let fit = ReEstimator::fit(extended, ReEffects::OneWay, ReCovType::Classical, 0.95);
+        let fit = fit_re(extended, ReEffects::OneWay, ReCovType::Classical, 0.95);
         prop_assume!(plain.sigma2_eps > 0.0);
         let fit = fit.unwrap();
-        let base_fit = ReEstimator::fit(base, ReEffects::OneWay, ReCovType::Classical, 0.95)
+        let base_fit = fit_re(base, ReEffects::OneWay, ReCovType::Classical, 0.95)
             .unwrap();
         prop_assert_eq!(
             fit.hausman_df(),
@@ -217,7 +219,7 @@ proptest! {
         prop_assume!(vc.is_ok());
         prop_assume!(vc.unwrap().sigma2_u == 0.0);
 
-        let re = ReEstimator::fit(
+        let re = fit_re(
             re_input(&case.y, &case.x, &entity),
             ReEffects::OneWay,
             ReCovType::Classical,
@@ -246,7 +248,7 @@ proptest! {
         cov in re_cov_strategy(),
     ) {
         let entity = entity_labels(&case.entity_idx);
-        let base = ReEstimator::fit(re_input(&case.y, &case.x, &entity),ReEffects::OneWay, cov.clone(), 0.95);
+        let base = fit_re(re_input(&case.y, &case.x, &entity),ReEffects::OneWay, cov.clone(), 0.95);
         prop_assume!(base.is_ok());
         let base = base.unwrap();
         let (params, se) = params_and_se(&base);
@@ -265,7 +267,7 @@ proptest! {
             .map(|&r| format!("z{}", case.n_entities - 1 - case.entity_idx[r]))
             .collect();
 
-        let permuted = ReEstimator::fit(re_input(&y, &x, &entity2),ReEffects::OneWay, cov, 0.95);
+        let permuted = fit_re(re_input(&y, &x, &entity2),ReEffects::OneWay, cov, 0.95);
         prop_assume!(permuted.is_ok());
         let permuted = permuted.unwrap();
         let (params2, se2) = params_and_se(&permuted);
@@ -297,7 +299,7 @@ proptest! {
             let names: Vec<String> = (0..x.len()).map(|j| format!("x{j}")).collect();
             ReInput::from_columns(y, x, names, entity, Some(time), "y".to_string())
                 .and_then(|input| {
-                    ReEstimator::fit(input, ReEffects::TwoWay, ReCovType::Classical, 0.95)
+                    fit_re(input, ReEffects::TwoWay, ReCovType::Classical, 0.95)
                 })
         };
         let base = build(&y, &x, &entity, &time);
@@ -381,7 +383,7 @@ proptest! {
         let build = |z: Vec<f64>| {
             let mut x = vec![z];
             x.extend(case.x.iter().cloned());
-            ReEstimator::fit(re_input(&case.y, &x, &entity),ReEffects::OneWay, ReCovType::Classical, 0.95)
+            fit_re(re_input(&case.y, &x, &entity),ReEffects::OneWay, ReCovType::Classical, 0.95)
         };
         let base = build(z.clone());
         prop_assume!(base.is_ok());
@@ -530,13 +532,8 @@ fn fit_two_way_with(
 ) -> Result<ReEstimator, PanelError> {
     let names: Vec<String> = (0..x.len()).map(|j| format!("x{j}")).collect();
     ReInput::from_columns(y, x, names, entity, Some(time), "y".to_string()).and_then(|input| {
-        ReEstimator::fit_with_variance_method(
-            input,
-            ReEffects::TwoWay,
-            two_way_cov(cov_index, time),
-            method,
-            0.95,
-        )
+        let cov_type = cluster_on_entity(two_way_cov(cov_index, time), input.entity_codes());
+        ReEstimator::fit_with_variance_method(input, ReEffects::TwoWay, cov_type, method, 0.95)
     })
 }
 
@@ -838,7 +835,7 @@ proptest! {
         let n = case.y.len();
         let entity: Vec<String> =
             (0..n).map(|r| format!("e{}", r / case.n_periods)).collect();
-        let base = ReEstimator::fit(
+        let base = fit_re(
             re_input(&case.y, &case.x, &entity),
             ReEffects::OneWay,
             cov.clone(),
@@ -861,7 +858,7 @@ proptest! {
             .iter()
             .map(|&r| format!("z{}", case.n_entities - 1 - r / case.n_periods))
             .collect();
-        let permuted = ReEstimator::fit(
+        let permuted = fit_re(
             re_input(&y2, &x2, &entity2),
             ReEffects::OneWay,
             cov.clone(),
@@ -885,7 +882,7 @@ proptest! {
         for v in x_shifted[target].iter_mut() {
             *v += shift;
         }
-        let shifted = ReEstimator::fit(
+        let shifted = fit_re(
             re_input(&case.y, &x_shifted, &entity),
             ReEffects::OneWay,
             cov,

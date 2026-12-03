@@ -38,8 +38,8 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 
 ### 2.2 `FEIVOptions`
 
-`estimator`（`"2sls"`既定・`"gmm"`）、`cov_type`（既定`"cluster"`、`classical`・`hc1`〜`hc3`・`cluster`・`dk`。`hc0`は無い）・`cluster`・`dk_time`・`dk_bandwidth`・`confidence_level`（既定0.95）・
-`tol`・`max_iter`（交互射影。FEと同じ）。`cluster`の既定は`effects[0]`。`dk_time`は`effects`と独立で、`cov_type="dk"`のとき必須
+`estimator`（`"2sls"`既定・`"gmm"`）、`cov_type`（既定`"classical"`、`classical`・`hc1`〜`hc3`・`cluster`・`dk`。`hc0`は無い）・`cluster`・`dk_time`・`dk_bandwidth`・`confidence_level`（既定0.95）・
+`tol`・`max_iter`（交互射影。FEと同じ）。`cov_type="cluster"`では`cluster`が必須（`panel-common.md`参照）。`dk_time`は`effects`と独立で、`cov_type="dk"`のとき必須
 （`effects`の列は借用しない）。`include_intercept`は持たない。
 
 ### 2.3 GMMのオプション
@@ -50,9 +50,11 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 - **`gmm_weight_type`の語彙は`classical`・`robust`・`cluster`の3つ**。`hac`は型に無い（`OPTION_UNKNOWN_VALUE`）。IVの`hac`重みは行単位のNewey-Westで、
   `hac_time`が全行で異なる値を要するためパネルに使えない。DK型の重み（時点ごとに集計したモーメントにカーネル）は、重み行列のランクが時点数`T`以下になり、
   `l`より大きい`T`を要するので、`T`が6前後のミクロパネルでは実用にならない。必要になれば値を足せる（互換）。
-- **重みの既定は`cluster`**（IVの`classical`と違う）。within変換した誤差は個体内で相関する（個体内で和が0）ので、`robust`は小`T`で妥当でなく
-  （3.5）、`classical`の2段階GMMは2SLSと同じ結果になる。`cov_type`の既定が`cluster`であることとも揃う。
-- `cluster`は`cov_type`と重みで共用し、指定が無ければどちらも`effects[0]`。どちらも使わないときに指定すると`ValidationError`。
+- **重みの既定は`classical`**（IVと同じ）。`cov_type`の既定が`classical`であることと揃え、`cluster`列を
+  暗黙に補わない（`panel-common.md`参照）。`classical`の2段階GMMは2SLSと同じ点推定になる。パネルでは
+  within変換した誤差が個体内で相関する（個体内で和が0）ので、公開ドキュメントでは`cluster`重みを勧める
+  （`robust`は小`T`で妥当でない。3.5）。
+- `cluster`は`cov_type`と重みで共用し、どちらかが`cluster`なら必須。どちらも使わないときに指定すると`ValidationError`。
 - `gmm_type="one_step"`は重み`(Z̃'Z̃)⁻¹`を使い、重みの種類を持たない（`gmm_weight_type`は`None`。指定すると`ValidationError`）。
 - `cov_type`は重みと独立のサンドイッチ一般形で決まる（`gmm_weight_type`と自由に組み合わせられる）。`hc0`は無い。
 
@@ -211,7 +213,7 @@ IV本体の`compute_first_stage_with`と同じ方針。
   （`code`・文面・`params`は不変）。FE-GMMは自前の`Ω̂`（FEのクラスター補正・DK・FEのレバレッジ）を白色化した`Z̃`から作り、`GmmSolution::covariance`に渡す（`iv::gmm`と同じ。`gmm_sandwich_covariance`は参照実装として`cfg(test)`だけに残る）。`panel_cov_params`は変えず、`Cluster`・`Dk`の事前検証と`K`の決め方
   （`panel_cov.rs`の`cluster_setup`・`dk_setup`、DKのスコア和と補正）だけを共有関数に切り出して両方が使う。
 - 重みの型は`FeWeightType`（`Classical`・`Robust`・`Cluster{groups}`）、方式は`FeGmmType`。`iv::gmm`の`WeightType`とは別にした（`Hac`を型で表せない。`INTERNAL_ERROR`で弾くより、到達できない型にする）。
-  重みの既定（`effects[0]`でのクラスター）はバインディングの責務で、engineは`Cluster{groups}`を明示で受ける。
+  engineは`Cluster{groups}`を明示で受け、`cluster`列が無いときのエラーはバインディングが作る。
 - 点推定: `β̂(W) = (X̃'Z̃ W Z̃'X̃)⁻¹X̃'Z̃ W Z̃'ỹ`。`Z̃ = [x̃_exog, z̃]`（`l = k_exog + k_instruments`列）。構造残差の完全適合は段階なしの`CommonError::PerfectFit`（GMMに第二段階は無い）。
 - 反復GMMはダミー入りとwithin変換で3回目の推定から一致しない。FE-GMMの反復は**within残差で重みを作る**定義（ダミーのモーメントは`α`で厳密に0にできるので2段階目はwithin変換と一致するが、
   2段階目の最適解は`D'ê ≠ 0`になり、次の重みを作る残差がwithin残差と変わる）。`Classical`重みの反復は2回目で収束し`n_iter=2`。
@@ -234,7 +236,7 @@ IV本体の`compute_first_stage_with`と同じ方針。
   `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`、丁度識別は`G ≤ l`）とはクラスが違う。検査の順は`fit`と同じ
   （`prepare_within`が先、`target`・`weight`の検査が後）。
   **FE-2SLSの`c_stat()`**: engineに2SLS用の関数は足さず、同じ`fe_gmm_c_statistic`を`bindings`が決めた`FeWeightType`で呼ぶ（核は重みだけに依存し、点推定にも`cov_type`にも依らない）。
-  重みはIVの`weight_type_for_cov_type`と同じ規則: `Classical`→`Classical`、`Hc1`〜`Hc3`→`Robust`（`S`にHCの小標本補正は無い）、`Cluster`→`Cluster`（`cluster`列、無ければ`effects[0]`）。
+  重みはIVの`weight_type_for_cov_type`と同じ規則: `Classical`→`Classical`、`Hc1`〜`Hc3`→`Robust`（`S`にHCの小標本補正は無い）、`Cluster`→`Cluster`（`cluster`列）。
   **`Dk`は重みを持たない**（DK型の重みは型に無く、ミクロパネルで実用にならない）。近似（時点でのクラスター・`Robust`）を黙って返さず、`C_STATISTIC_COV_TYPE_NOT_SUPPORTED`
   （`ValidationError`。`cov_type`・`allowed`を`params`に持つ）で弾く。引数の誤り（`C_STATISTIC_NOTHING_TO_TEST`等）の後、再推定の前に検査する。2SLSの`c_stat()`は、対応する重みの2段階GMMの`c_stat()`と一致する。
 
@@ -328,7 +330,7 @@ FEIV: 13シナリオに、小標本・境界・悪条件を足した20シナリ�
 DKは時点数が傾き係数の数を超えるケースだけ作る。時点ラベルはゼロ埋め（DKの時点列は文字列のバイト順）。外生変数を複数列にする追加の列・外れ値は別の乱数生成器
 （`default_rng([seed, 7])`）から作り、既存シナリオの凍結CSVを変えない。
 
-`estimator="gmm"`: FEIVの20シナリオ（凍結CSVを流用）の既定の推定（`two_step`・`cluster`重み）に加え、baseline・多内生変数・不均衡・2-way・不均衡な2-way・3-wayの6構造で他の重み・`gmm_type`
+`estimator="gmm"`: FEIVの20シナリオ（凍結CSVを流用）の`two_step`・`cluster`重みの推定に加え、baseline・多内生変数・不均衡・2-way・不均衡な2-way・3-wayの6構造で他の重み・`gmm_type`
 （iteratedはrobust・cluster重みだけ。classical重みの反復は2SLSと同じ）。実データは含めない。
 
 **許容誤差**: FEIV `1e-8`（絶対`1e-10`）が基本。実測（FE-2SLS）: fixestに係数4e-15・標準誤差1e-12・Sargan 3e-12・rk Wald F 4e-11、ダミー変数2SLSに係数7e-15・有効F（MOP）5e-11、

@@ -113,8 +113,8 @@
 //! **t値・p値・信頼区間・F検定の自由度は、`cov_type=Cluster`のとき`G-1`、`Dk`のとき
 //! `t_periods-1`**（fixestの`t.df="min"`）。`df_resid`自体（σ̂²・調整済みR²・AIC/BIC）は
 //! `cov_type`によらずパネル自由度調整済みの値のまま。`cov_type`の既定
-//! （`"cluster"`、entity単位）は`engine_pybind`の責務で、`FeEstimator::fit`は呼び出し側が
-//! 渡す`FeCovType`を使う（`Cluster { groups: None }`のときだけentityを使う）。
+//! （`"classical"`）は`engine_pybind`の責務で、`FeEstimator::fit`は呼び出し側が
+//! 渡す`FeCovType`を使う（`Cluster { groups: None }`は`ClusterColumnRequired`）。
 //!
 //! ## Driscoll-Kraay型パネルHAC（`FeCovType::Dk`）
 //!
@@ -291,6 +291,7 @@ impl FeEstimator {
     /// - パネル自由度調整後の残差自由度（`df_resid`）が正にならない場合は
     ///   `PanelError::InsufficientDegreesOfFreedom`
     /// - within変換後に分散ゼロの説明変数がある場合は`PanelError::ZeroVarianceAfterDemeaning`
+    /// - `cov_type=Cluster`で`groups`が`None`なら`PanelError::ClusterColumnRequired`
     /// - `cov_type=Cluster`でクラスター数が2未満・傾き係数の数以下の場合は
     ///   `PanelError::Common`（`CommonError::InsufficientClusters`/
     ///   `InsufficientClustersForInference`）

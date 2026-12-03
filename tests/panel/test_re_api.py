@@ -37,12 +37,10 @@ def test_fit_succeeds_and_returns_re_results(fe_dataset):
     assert isinstance(res, REResults)
 
 
-def test_default_options_use_cluster_cov_type(fe_dataset):
-    """`options`省略時は`REOptions()`の既定値（cov_type="cluster"、`effects`の
-    先頭要素の列（entity）単位）が使われる（panel-common.md 3.2節、FEと同じデフォルト）。
-    """
+def test_default_options_use_classical_cov_type(fe_dataset):
+    """`options`省略時は`REOptions()`の既定値（cov_type="classical"、FEと同じ）が使われる。"""
     res = our_fit_re(fe_dataset)
-    assert res.cov_type == "cluster"
+    assert res.cov_type == "classical"
 
 
 def test_residuals_length_matches_n_obs(fe_dataset):
@@ -148,7 +146,10 @@ def test_cov_type_is_case_insensitive(fe_dataset, cov_type, spelling):
     なるため`dk_time="time"`を渡す（`test_re_validation.py`の
     `test_dk_requires_dk_time_raises`と対照）。
     """
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
 
     def fit(label: str):
         return our_fit_re(
@@ -185,23 +186,6 @@ def test_dk_time_option_does_not_affect_coefficients(fe_dataset):
     assert classical.df_model == dk.df_model == 3
 
 
-def test_cluster_defaults_to_entity(fe_dataset):
-    """`cluster`省略時は`effects`の先頭要素の列を自動的にクラスターキーとして
-    使う（3.2節）。明示的に`cluster="entity"`を渡した場合と同じ結果に
-    なることで確認する。
-    """
-    default_res = our_fit_re(fe_dataset, options=REOptions(cov_type="cluster"))
-    explicit_res = our_fit_re(
-        fe_dataset,
-        options=REOptions(cov_type="cluster", cluster="entity"),
-    )
-
-    for name in default_res.param_names:
-        assert default_res.std_errors[name] == pytest.approx(
-            explicit_res.std_errors[name]
-        )
-
-
 def test_dk_bandwidth_zero_succeeds(fe_dataset):
     """`dk_bandwidth=0`（ラグ項なし）も有効な範囲`[0, t)`として受理される
     （`FEOptions`の同名テストと同じ、docs/spec/fe-spec.md
@@ -226,7 +210,7 @@ def test_hausman_present(fe_dataset):
 
 def test_hausman_follows_cov_type(fe_dataset):
     """ハウスマン検定の補助回帰の共分散はRE本体の`cov_type`に連動する
-    （既定の`cluster`ならcluster-robust版）。`df`は`cov_type`によらず一定で、
+    （`cluster`ならcluster-robust版、既定は`classical`）。`df`は`cov_type`によらず一定で、
     各`cov_type`の統計量は互いに異なる（`re-spec.md`3.7節）。
     """
     options = {
@@ -234,7 +218,7 @@ def test_hausman_follows_cov_type(fe_dataset):
         "hc1": REOptions(cov_type="hc1"),
         "hc2": REOptions(cov_type="hc2"),
         "hc3": REOptions(cov_type="hc3"),
-        "cluster": REOptions(cov_type="cluster"),
+        "cluster": REOptions(cov_type="cluster", cluster="entity"),
         "dk": REOptions(cov_type="dk", dk_time="time"),
     }
     results = {
@@ -243,7 +227,7 @@ def test_hausman_follows_cov_type(fe_dataset):
     }
 
     default = our_fit_re(fe_dataset)
-    assert default.hausman_statistic == results["cluster"].hausman_statistic
+    assert default.hausman_statistic == results["classical"].hausman_statistic
     for res in results.values():
         assert res.hausman_df == 2
         assert res.hausman_statistic >= 0.0
@@ -271,8 +255,8 @@ def test_hausman_computed_with_singleton_time():
 
 
 def test_cluster_se_exceeds_classical_under_serial_correlation():
-    """真のエンティティ内系列相関（AR(1)）を持つDGPで、既定のcluster（entity
-    単位）標準誤差の合計（分散の和）がclassicalより明確に大きくなること
+    """真のエンティティ内系列相関（AR(1)）を持つDGPで、entity単位の
+    cluster標準誤差の合計（分散の和）がclassicalより明確に大きくなること
     （`test_fe_api.py`の同名テストと同じ位置づけ、`.claude/rules/
     testing-policy.md`が要求する「テストの3系統」のいずれにも当てはまらない、
     実装が統計的に意味のある挙動をしていることの確認）。
@@ -290,7 +274,7 @@ def test_cluster_se_exceeds_classical_under_serial_correlation():
         y="y",
         x=["x1", "x2"],
         effects=["entity"],
-        options=REOptions(cov_type="cluster"),
+        options=REOptions(cov_type="cluster", cluster="entity"),
     ).fit()
 
     classical_variance_sum = sum(se**2 for se in classical.std_errors.values())
@@ -325,5 +309,11 @@ def test_dk_bandwidth_used_echoes_explicit_dk_bandwidth(dk_bandwidth):
 @pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
 def test_dk_bandwidth_used_is_none_unless_dk(cov_type):
     df = hac_lag_panel_frame(10)
-    res = our_fit_re(df, options=REOptions(cov_type=cov_type))
+    res = our_fit_re(
+        df,
+        options=REOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
+    )
     assert res.dk_bandwidth_used is None

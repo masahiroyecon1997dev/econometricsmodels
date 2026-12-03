@@ -26,7 +26,6 @@ from econometricsmodels import (
     FE,
     IV,
     OLS,
-    RE,
     WLS,
     FEOptions,
     IVOptions,
@@ -160,7 +159,7 @@ def test_fe_f_dfs(panel_df):
         classical.f_p_value, rel=1e-8
     )
 
-    cluster = FE(panel_df, y="y", x=["x1", "x2"], effects=["entity"]).fit()
+    cluster = fit_fe(panel_df, cov_type="cluster", cluster="entity")
     assert (cluster.f_df_num, cluster.f_df_denom) == (2, N_ENTITIES - 1)
     assert _f_p(cluster.f_statistic, 2, N_ENTITIES - 1) == pytest.approx(
         cluster.f_p_value, rel=1e-8
@@ -180,8 +179,8 @@ def test_fe_f_dfs(panel_df):
 
 
 def test_re_f_dfs_and_hausman_df(panel_df):
-    # 既定の`cov_type`は`cluster`（entityクラスター）なので分母自由度は`G-1`。
-    res = RE(panel_df, y="y", x=["x1", "x2"], effects=["entity"]).fit()
+    # `cov_type="cluster"`の分母自由度は`G-1`。
+    res = fit_re(panel_df, cov_type="cluster", cluster="entity")
     assert (res.f_df_num, res.f_df_denom) == (2, N_ENTITIES - 1)
     assert _f_p(res.f_statistic, 2, N_ENTITIES - 1) == pytest.approx(
         res.f_p_value, rel=1e-8
@@ -229,7 +228,9 @@ def test_fe_two_way_f_dfs_follow_cov_type(panel_df):
         classical.f_statistic, 2, FE_DF_RESID_TWO_WAY
     ) == pytest.approx(classical.f_p_value, rel=1e-8)
 
-    cluster = fit_fe(panel_df, cov_type="cluster", two_way=True)
+    cluster = fit_fe(
+        panel_df, cov_type="cluster", cluster="entity", two_way=True
+    )
     assert (cluster.f_df_num, cluster.f_df_denom) == (2, N_ENTITIES - 1)
     assert _f_p(cluster.f_statistic, 2, N_ENTITIES - 1) == pytest.approx(
         cluster.f_p_value, rel=1e-8
@@ -297,7 +298,7 @@ def test_fe_dk_f_denominator_is_t_minus_one(panel_df, options, n_periods):
         ({"cov_type": "hc1"}, RE_DF_RESID),
         ({"cov_type": "hc2"}, RE_DF_RESID),
         ({"cov_type": "hc3"}, RE_DF_RESID),
-        ({"cov_type": "cluster"}, N_ENTITIES - 1),
+        ({"cov_type": "cluster", "cluster": "entity"}, N_ENTITIES - 1),
         ({"cov_type": "cluster", "cluster": "grp"}, N_GROUPS - 1),
         ({"cov_type": "cluster", "cluster": "coarse"}, N_COARSE - 1),
         ({"cov_type": "cluster", "cluster": "time"}, N_PERIODS - 1),

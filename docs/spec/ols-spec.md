@@ -320,8 +320,9 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   （`shared::column_extraction::extract_f64_column`）→`engine`（`OlsInput::from_columns`）が
   `faer::Mat`を組み立てる。この2回のコピー自体は許容する（QR分解本体のコストに対して無視できる）。
 - `engine`はpolars/PyO3を知らない。列名が要る検証（`y`/`x`重複、`"const"`衝突、`x`空リスト）は
-  `engine_pybind`側の責務。`confidence_level`範囲・`cluster`未指定は`engine`側が検知するため
-  `engine_pybind`側で重複チェックしない。
+  `engine_pybind`側の責務。`confidence_level`範囲は`engine`側が検知するため
+  `engine_pybind`側で重複チェックしない。`hac_time`・`cluster`の欠落は、データを読む前の順位で
+  報告するので`check_cov_options`が弾く（engineの`cluster`の検査はRust APIの備え）。
 - `engine::linear::common::LeastSquaresError` → `PyErr`対応表。各バリアントは`ErrorInfo::report()`で
   カタログ（`engine/src/shared/error_catalog.rs`）の`code`と`params`になり、Python例外のクラスは
   `code`ごとのカタログのクラスで決まる（`code`ごとの文面・`params`は`docs/guide/error-codes.md`）:
@@ -366,7 +367,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   する（役割間の重複を先に報告し、`docs/guide/validation.md`の順序を全手法で揃える。`weight`を別に呼ぶと崩れる）。
 - **列どうしの行数の不一致は検査しない**: 同じDataFrameから抽出する限り到達不能（polarsのDataFrameは全列が同じ長さ）。
 - **`cov_type`の検査は3段**: `parse_cov_kind`（値。正規形は`CovKind::name()`）→`check_cov_options`（`cluster`・`hac_lags`・`hac_time`の
-  未使用→`hac`での`hac_time`の欠落）→`resolve_cov_type`（列を抽出して`CovType`にする）。`fit`の報告順はDataFrameを見ない検査→役割→
+  未使用→`hac_time`・`cluster`の欠落）→`resolve_cov_type`（列を抽出して`CovType`にする）。`fit`の報告順はDataFrameを見ない検査→役割→
   `y`/`x`（WLSは`weight`）の列→`cluster`/`hac_time`の列。関数は`&OLSOptions`ではなく個々のフィールド値を取り、`OLSOptions`・`WLSOptions`・
   `IVOptions`の`fit`が展開して渡す。`cluster`・`hac_time`は該当する`cov_type`のときだけ抽出する。`WLSOptions`は`OLSOptions`と同じ
   フィールドを独立に持つ（共通の構造体にしない理由は`nonlinear-common.md`10章と同じ）。

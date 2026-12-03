@@ -69,6 +69,7 @@ def _fe_iv_options() -> list[FEIVOptions]:
                     estimator="gmm",
                     gmm_type=gmm_type,
                     gmm_weight_type=weight,
+                    cluster="entity" if weight == "cluster" else None,
                 )
             )
     return options

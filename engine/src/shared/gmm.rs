@@ -247,6 +247,14 @@ impl GmmSolution {
         &self.z_tilde
     }
 
+    /// 残差が直交する列 `Z S⁻¹ Z'X` の列空間を張る行列 `Z̃ Q`（n×k。`Q`は`Ĝ = Z̃'X`の直交基底）。
+    /// 一次条件`X'Z S⁻¹ Z'ê = 0`は`(Z̃ Q)'ê = 0`と同じなので、この列のレバレッジが1の行は残差が0になる
+    /// （1段階GMMでは2SLSの`X̂`のレバレッジと同じ）。操作変数`Z̃`のレバレッジが1でも、過剰識別では
+    /// 残差は0とは限らないので、残差が0の行の特定には`Z̃`でなくこちらを使う。
+    pub(crate) fn effective_regressors(&self) -> Mat<f64> {
+        &self.z_tilde * self.design.q()
+    }
+
     /// 係数の分散共分散行列 `Avar(β̂) = R⁻¹ M̃ R⁻ᵀ`（k×k、対称化済み）と、全体Wald検定に使う直交座標
     /// （`b̃`・`M̃ = Q' Ω̃ Q`）。`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`と同じ値で、`B`も`B⁻¹`も作らない。
     ///
@@ -479,6 +487,28 @@ mod tests {
     /// 白色化した最小二乗の係数・共分散が、正規方程式を明示的に解く従来の形
     /// （`β̂ = B⁻¹X'ZWZ'y`、`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`）と一致する。重みの白色化は3通り
     /// （`S`のCholesky分解・`S = A'A`の`A`のQR分解・`S = Z'Z`の`Z`のQR分解）。
+    /// 過剰識別（操作変数3個・係数2個）の重み付きGMMで、残差は`effective_regressors`の列に直交するが、
+    /// 操作変数の列には直交しない。レバレッジ1の行の残差が0と言えるのは前者の列についてだけ。
+    #[test]
+    fn the_residuals_are_orthogonal_to_the_effective_regressors() {
+        let (z, x, e0) = data();
+        let y = y_vector();
+        let a = Mat::from_fn(8, 3, |i, j| *e0.get(i, 0) * *z.get(i, j));
+        let s = a.transpose() * &a;
+        let solution =
+            gmm_solve(&x, &y, WhitenedInstruments::from_weight(&z, &s).unwrap()).unwrap();
+        let resid = &y - &x * solution.beta();
+
+        let effective = solution.effective_regressors();
+        assert_eq!((effective.nrows(), effective.ncols()), (8, 2));
+        let moments = effective.transpose() * &resid;
+        for j in 0..2 {
+            assert!(moments.get(j, 0).abs() < 1e-10, "{}", moments.get(j, 0));
+        }
+        let instrument_moments = z.transpose() * &resid;
+        assert!((0..3).any(|j| instrument_moments.get(j, 0).abs() > 1e-6));
+    }
+
     #[test]
     fn gmm_solve_matches_the_explicit_normal_equations_in_every_whitening() {
         let (z, x, e0) = data();

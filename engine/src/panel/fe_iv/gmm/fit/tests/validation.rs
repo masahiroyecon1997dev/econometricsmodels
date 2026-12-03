@@ -300,21 +300,35 @@ fn a_singular_slope_covariance_fails_in_the_wald_test_stage() {
         vec![GroupCodes::from_labels(&labels)],
     )
     .unwrap();
-    for cov_type in [FeCovType::Hc1, FeCovType::Cluster { groups: None }] {
-        let err = error_of(fit_with(
-            input.clone(),
-            FeEffects::OneWay,
-            FeGmmType::OneStep,
-            cov_type,
-        ));
-        assert!(matches!(err, PanelError::WaldTestFailed { .. }), "{err:?}");
-        let report = err.report();
-        assert_eq!(report.stage(), Some(&Stage::OverallWaldTest));
-        assert!(
-            report
-                .message()
-                .starts_with("In the overall Wald test of the slope coefficients: ")
-        );
+    for gmm_type in [FeGmmType::OneStep, two_step(FeWeightType::Classical)] {
+        for cov_type in [FeCovType::Hc1, FeCovType::Cluster { groups: None }] {
+            let err = error_of(fit_with(
+                input.clone(),
+                FeEffects::OneWay,
+                gmm_type.clone(),
+                cov_type,
+            ));
+            assert!(matches!(err, PanelError::WaldTestFailed { .. }), "{err:?}");
+            let report = err.report();
+            // 原因の行（個体0の2行）を名指しする。FE-2SLSのF検定と同じ`code`。
+            assert_eq!(report.code(), ErrorCode::UnitLeverageSlopeCovariance);
+            assert_eq!(report.stage(), Some(&Stage::OverallWaldTest));
+            assert!(
+                report
+                    .message()
+                    .starts_with("In the overall Wald test of the slope coefficients: ")
+            );
+            let PanelError::WaldTestFailed { source } = &err else {
+                unreachable!()
+            };
+            assert_eq!(
+                source,
+                &CommonError::UnitLeverageSlopeCovariance {
+                    n_affected: 2,
+                    first_row: 0
+                }
+            );
+        }
     }
 }
 

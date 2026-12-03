@@ -5,8 +5,8 @@
 use super::hansen_j::fe_hansen_j;
 use super::{FeGmmEstimator, FeGmmType};
 use crate::panel::common::{
-    PanelCovType, PanelError, PanelMoment, PanelMomentInput, panel_moment_covariance,
-    validate_confidence_level,
+    PanelCovType, PanelError, PanelMoment, PanelMomentInput, leverage_full,
+    panel_moment_covariance, validate_confidence_level,
 };
 use crate::panel::fe::{
     FeAbsorption, FeCovType, FeEffects, FeEstimator, fe_r_squared_between, fe_r_squared_overall,
@@ -21,7 +21,8 @@ use crate::shared::gmm_iteration::{GmmInitialStep, GmmIteration, gmm_initial_ste
 use crate::shared::gmm_weight::validate_weight_type;
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::normal::StandardNormal;
-use crate::shared::wald::wald_chi2_test;
+use crate::shared::orthonormal::OrthonormalDesign;
+use crate::shared::wald::{name_unit_leverage_cause, wald_chi2_test};
 
 /// [`FeGmmEstimator::fit_with_first_stages`]の本体。契約（エラー条件を含む）は`fit`のdocコメント参照。
 ///
@@ -209,9 +210,19 @@ pub(super) fn fit_fe_gmm<T>(
     let wald = if k == 0 {
         None
     } else {
+        // 傾きの共分散が特異な原因がレバレッジ1の行なら、その行を名指しする（FE-2SLSと同じ）。レバレッジは
+        // 残差が直交する列（`GmmSolution::effective_regressors`）に吸収した効果の分を足したもので、
+        // 失敗したときだけ求める。
+        let leverage = || {
+            let design = OrthonormalDesign::new(&solution.effective_regressors()).ok()?;
+            leverage_full(&design.row_leverages(), &levels, n).ok()
+        };
         Some(
-            wald_chi2_test(&wald_coordinates.coordinates, &wald_coordinates.meat, 0, k)
-                .map_err(|source| PanelError::WaldTestFailed { source })?,
+            wald_chi2_test(&wald_coordinates.coordinates, &wald_coordinates.meat, 0, k).map_err(
+                |source| PanelError::WaldTestFailed {
+                    source: name_unit_leverage_cause(source, leverage),
+                },
+            )?,
         )
     };
 

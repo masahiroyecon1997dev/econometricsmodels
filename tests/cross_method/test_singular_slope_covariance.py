@@ -163,6 +163,12 @@ def _fit_panel(model: str, cov_type: str, unit: float) -> object:
             effects=["id"],
             options=REOptions(cov_type=cov_type, **extra),
         ).fit()
+    if model == "FEIV-2SLS":
+        estimator: dict[str, str] = {"estimator": "2sls"}
+    elif model == "FEIV-GMM-one-step":
+        estimator = {"estimator": "gmm", "gmm_type": "one_step"}
+    else:
+        estimator = {"estimator": "gmm", "gmm_weight_type": "classical"}
     return FEIV(
         panel,
         y="y",
@@ -170,7 +176,7 @@ def _fit_panel(model: str, cov_type: str, unit: float) -> object:
         x_endog=["endog"],
         instruments=["z"],
         effects=["id"],
-        options=FEIVOptions(cov_type=cov_type, estimator="2sls", **extra),
+        options=FEIVOptions(cov_type=cov_type, **estimator, **extra),
     ).fit()
 
 
@@ -223,20 +229,47 @@ def test_hc2_is_still_reported_as_the_undefined_row_scale(model: str) -> None:
         _fit_single(model, "hc2", 1.0, intercept=False)
 
 
+# 全体検定の段階。GMMの検定はχ²なのでF検定でなくWald検定。
+PANEL_STAGE = {
+    "FE": "OVERALL_F_TEST",
+    "FEIV-2SLS": "OVERALL_F_TEST",
+    "FEIV-GMM-one-step": "OVERALL_WALD_TEST",
+    "FEIV-GMM-classical-weight": "OVERALL_WALD_TEST",
+}
+
+
 @pytest.mark.parametrize("unit", UNITS)
 @pytest.mark.parametrize("cov_type", PANEL_ROBUST)
-@pytest.mark.parametrize("model", ["FE", "FEIV-2SLS"])
+@pytest.mark.parametrize("model", list(PANEL_STAGE))
 def test_fixed_effects_name_the_rows_of_the_short_entity(
     model: str, cov_type: str, unit: float
 ) -> None:
     """`T_i = 2`の個体0の2行（`x2`が個体内で変わるのはこの個体だけ）。"""
     with raises_error(
         ErrorCode.UNIT_LEVERAGE_SLOPE_COVARIANCE,
-        stage="OVERALL_F_TEST",
+        stage=PANEL_STAGE[model],
         n_affected=SHORT_ENTITY_PERIODS,
         first_row=0,
     ):
         _fit_panel(model, cov_type, unit)
+
+
+@pytest.mark.parametrize("weight", ["robust", "cluster"])
+def test_gmm_with_an_estimated_weight_stops_before_the_overall_test(
+    weight: str,
+) -> None:
+    """robust・cluster重み（既定はcluster）のFE-GMMは、1段階目の残差が0の行の方向で重みがほぼ特異に
+    なり、全体検定より前の点推定で止まる（行は名指ししない）。"""
+    with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR, matrix="GMM_BREAD"):
+        FEIV(
+            _panel_data(1.0),
+            y="y",
+            x_exog=["x1", "x2"],
+            x_endog=["endog"],
+            instruments=["z"],
+            effects=["id"],
+            options=FEIVOptions(estimator="gmm", gmm_weight_type=weight),
+        ).fit()
 
 
 @pytest.mark.parametrize("unit", UNITS)

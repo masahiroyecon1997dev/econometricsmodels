@@ -484,9 +484,6 @@ mod tests {
         })
     }
 
-    /// 白色化した最小二乗の係数・共分散が、正規方程式を明示的に解く従来の形
-    /// （`β̂ = B⁻¹X'ZWZ'y`、`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`）と一致する。重みの白色化は3通り
-    /// （`S`のCholesky分解・`S = A'A`の`A`のQR分解・`S = Z'Z`の`Z`のQR分解）。
     /// 過剰識別（操作変数3個・係数2個）の重み付きGMMで、残差は`effective_regressors`の列に直交するが、
     /// 操作変数の列には直交しない。レバレッジ1の行の残差が0と言えるのは前者の列についてだけ。
     #[test]
@@ -509,6 +506,9 @@ mod tests {
         assert!((0..3).any(|j| instrument_moments.get(j, 0).abs() > 1e-6));
     }
 
+    /// 白色化した最小二乗の係数・共分散が、正規方程式を明示的に解く従来の形
+    /// （`β̂ = B⁻¹X'ZWZ'y`、`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`）と一致する。重みの白色化は3通り
+    /// （`S`のCholesky分解・`S = A'A`の`A`のQR分解・`S = Z'Z`の`Z`のQR分解）。
     #[test]
     fn gmm_solve_matches_the_explicit_normal_equations_in_every_whitening() {
         let (z, x, e0) = data();

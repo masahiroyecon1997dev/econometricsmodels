@@ -8,8 +8,9 @@
 `hc2`・`hc3`のとき手法・列の単位によらず同じ`code`になること、レバレッジを使わない`cov_type`は
 影響を受けないことを見る。
 
-FEIV-GMMの既定の重み（`robust`）では、同じデータが別の症状（`GMM_BREAD`が特異、`cov_type`によらない）に
-なる。それはHC2・HC3のレバレッジの問題ではないので、ここでは重みをclassicalにして検査する。
+FEIV-GMMのrobust・cluster重み（既定はcluster）では、同じデータが別の症状（点推定で`MATRIX_NEAR_SINGULAR`、
+`cov_type`によらない）になる。それはHC2・HC3のレバレッジの問題ではないので、ここでは重みをclassicalにして
+検査する。
 
 単一方程式のIV・FEIV・REは、第一段階・Hausmanの補助回帰が構造式より先に同じ理由で止まる（`stage`が付く）。
 構造式・各呼び出し箇所が`UnitLeverage`を返すことは、engineの単体テストが直接固定する。
@@ -157,9 +158,9 @@ def _fit(model: str, cov_type: str, unit: float) -> object:
                 cov_type=cov_type, **PANEL_OPTIONS.get(cov_type, {})
             ),
         ).fit()
-    # 重みが`robust`（FEIV-GMMの既定）だと、`h_ii = 1`の行の残差が0なので`x2`のモーメントの
-    # 分散が0になり、`cov_type`によらず`GMM_BREAD`が特異になる（HC2・HC3に限らない症状）。
-    # ここは`cov_type`のレバレッジの検査なので、重みはclassicalにする。
+    # 重みが`robust`・`cluster`（既定は`cluster`）だと、`h_ii = 1`の行の残差が0なので`x2`のモーメントの
+    # 分散が0か丸め誤差になり、`cov_type`によらず点推定が`GMM_WEIGHT`か`GMM_BREAD`で止まる（HC2・HC3に
+    # 限らない症状）。ここは`cov_type`のレバレッジの検査なので、重みはclassicalにする。
     options = (
         FEIVOptions(
             cov_type=cov_type,
@@ -340,7 +341,7 @@ def test_classical_does_not_depend_on_the_leverage(model: str) -> None:
 @pytest.mark.parametrize("cov_type", ["cluster", "dk"])
 def test_re_cluster_and_dk_are_not_affected(cov_type: str) -> None:
     """`h = 1`の行はスコアが0になる。FE・FEIVの`hc1`・`cluster`・`dk`は、そのため共分散が
-    ほぼ特異になり全体F検定が`MATRIX_NEAR_SINGULAR`で止まる（レバレッジを割る計算ではなく、
-    HC2・HC3のガードの対象外）。REの`cluster`・`dk`は推定できる。"""
+    特異になり全体検定が`UNIT_LEVERAGE_SLOPE_COVARIANCE`で止まる（`test_singular_slope_covariance.py`。
+    レバレッジを割る計算ではなく、HC2・HC3のガードの対象外）。REの`cluster`・`dk`は推定できる。"""
     result = _fit("RE", cov_type, 1.0)
     assert all(np.isfinite(v) for v in result.std_errors.values())

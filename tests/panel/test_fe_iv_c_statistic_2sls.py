@@ -257,7 +257,7 @@ def test_two_sls_c_stat_validates_its_arguments(data) -> None:
 # ── 不均衡パネル ─────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("cov_type", ["classical", "cluster"])
+@pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
 def test_two_sls_c_stat_equals_gmm_on_an_unbalanced_panel(
     data, cov_type
 ) -> None:

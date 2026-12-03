@@ -332,6 +332,63 @@ fn a_singular_slope_covariance_fails_in_the_wald_test_stage() {
     }
 }
 
+/// 名指しは残差が直交する列のレバレッジで行い、操作変数`Z̃`のレバレッジは使わない。個体0と個体1を
+/// 2時点にし、個体0の中でだけ動く列を除外操作変数、個体1の中でだけ動く列を外生変数にする（過剰識別）。
+/// 4行とも`Z̃`のレバレッジは1だが、操作変数だけが動く個体0の2行は残差が0でないので、名指しするのは
+/// 個体1の2行（並べた入力の2・3行目）だけ。
+#[test]
+fn rows_fitted_only_by_an_excluded_instrument_are_not_named() {
+    let rows: Vec<usize> = all_rows()
+        .into_iter()
+        .filter(|r| ![2, 3, 6, 7].contains(r))
+        .collect();
+    let base = input_spec(&rows, &[entity_labels()], 1, 1, 2);
+    let only_in_row = |row: usize| -> Vec<f64> {
+        (0..rows.len())
+            .map(|r| if r == row { 1.0 } else { 0.0 })
+            .collect()
+    };
+    let labels: Vec<String> = rows.iter().map(|&r| entity_labels()[r].clone()).collect();
+    let mut instruments = base.instruments().to_vec();
+    instruments.push(only_in_row(0));
+    let input = FeIvInput::from_group_codes(
+        base.y(),
+        "y".to_string(),
+        RoleColumns {
+            names: vec!["x1".to_string(), "d".to_string()],
+            columns: &[base.x_exog()[0].clone(), only_in_row(2)],
+        },
+        RoleColumns {
+            names: base.x_endog_names().to_vec(),
+            columns: base.x_endog(),
+        },
+        RoleColumns {
+            names: vec!["z1".to_string(), "z2".to_string(), "d_z".to_string()],
+            columns: &instruments,
+        },
+        vec![GroupCodes::from_labels(&labels)],
+    )
+    .unwrap();
+    for gmm_type in [FeGmmType::OneStep, two_step(FeWeightType::Classical)] {
+        let err = error_of(fit_with(
+            input.clone(),
+            FeEffects::OneWay,
+            gmm_type,
+            FeCovType::Hc1,
+        ));
+        let PanelError::WaldTestFailed { source } = &err else {
+            panic!("{err:?}")
+        };
+        assert_eq!(
+            source,
+            &CommonError::UnitLeverageSlopeCovariance {
+                n_affected: 2,
+                first_row: 2
+            }
+        );
+    }
+}
+
 // ── 識別・索引・変換（FE-2SLSと同じ前段） ─────────────────────────────────
 
 #[test]

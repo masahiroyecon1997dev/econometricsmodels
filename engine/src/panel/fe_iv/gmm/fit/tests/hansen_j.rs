@@ -268,7 +268,7 @@ fn no_endogenous_variable_has_no_test() {
 }
 
 /// 2-way・不均衡・3次元でも、`Cluster`重みの`J`は、ダミーへの回帰の残差から組んだ手計算（補正なし）と
-/// 一致する（`n`・`neffects`の取り違えは`Classical`・`OneStep`の再スケールにだけ効くので、ここでは
+/// 一致する（`n`・`neffects`の取り違えは`Cluster`以外の再スケールにだけ効くので、ここでは
 /// 再スケールが掛からないことと、`S`・残差の配線を見る）。
 #[test]
 fn cluster_weight_matches_manual_computation_for_multi_way_effects() {

@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import math
+from functools import partial
 
 import numpy as np
 import polars as pl
@@ -394,14 +395,16 @@ def test_predict_target_is_case_insensitive(
     )
 
 
-def _predict_at_linear_predictor(res, linear_predictors):
-    """`x'β`が`linear_predictors`（有限値）になる行で`expected_uncensored`を予測する。
+def _predict_at_linear_predictor(
+    res, linear_predictors, target="expected_uncensored"
+):
+    """`x'β`が`linear_predictors`（有限値）になる行で`target`を予測する。
     実際に使われた`x'β`（丸め後）も返す。
     """
     x1 = (np.array(linear_predictors) - res.params["const"]) / res.params["x1"]
     new_data = pl.DataFrame({"x1": x1, "x2": np.zeros_like(x1)})
     used = res.predict(new_data=new_data, target="expected_latent")
-    predicted = res.predict(new_data=new_data, target="expected_uncensored")
+    predicted = res.predict(new_data=new_data, target=target)
     return used, predicted
 
 
@@ -435,6 +438,83 @@ def test_predict_expected_uncensored_one_sided_far_below_the_bound(
     rtol = TOLERANCES["tobit_api"]["rtol_predict_far_tail"]
     for xb, value in zip(used, predicted, strict=True):
         assert_close(value, res.sigma**2 / -xb, f"{xb:g}", rtol=rtol, atol=0.0)
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ("expected_observed", [-1.0, -1.0, -1.0, 2.0, 2.0, 2.0]),
+        ("prob_uncensored", [0.0] * 6),
+    ],
+)
+def test_predict_two_sided_far_from_the_bounds(dataset, target, expected):
+    """両側打ち切りで`x'β`が区間から遠いと、`expected_observed`は近い側の境界、
+    `prob_uncensored`は0になる。
+    """
+    data = dataset.with_columns(pl.col("y").clip(-1.0, 2.0))
+    options = TobitOptions(lower=-1.0, upper=2.0)
+    res = Tobit(data, y="y", x=["x1", "x2"], options=options).fit()
+
+    _, predicted = _predict_at_linear_predictor(
+        res, [-1e300, -1e16, -1e3, 1e3, 1e16, 1e300], target
+    )
+
+    assert predicted == expected
+
+
+@pytest.mark.parametrize("target", ["expected_observed", "prob_uncensored"])
+def test_predict_one_sided_stays_in_the_censoring_range(
+    censored_dataset, target
+):
+    """下限0の左打ち切りで`x'β`が下限より下のとき、`expected_observed`と
+    `prob_uncensored`は負にならず、遠いほど0に近づいて0になる（尤度の計算で使う
+    `z`のクランプを予測が通ると、負の値や`2.2e-16`の下限が出る）。
+    """
+    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
+    distances = [-9.0, -20.0, -1e8, -1e16, -1e300]
+
+    _, predicted = _predict_at_linear_predictor(
+        res, [d * res.sigma for d in distances], target
+    )
+
+    assert 0.0 < predicted[1] < predicted[0] < 1e-15
+    assert predicted[2:] == [0.0, 0.0, 0.0]
+
+
+def test_a_bound_that_never_binds_does_not_change_the_results(dataset):
+    """データから遠く効かない下限を有限値で指定した右打ち切りは、`lower=None`と
+    同じ予測値・限界効果（標準誤差を含む）になる。
+    """
+    data = dataset.with_columns(pl.col("y").clip(upper_bound=1.0))
+    without, with_far = (
+        Tobit(
+            data,
+            y="y",
+            x=["x1", "x2"],
+            options=TobitOptions(lower=lower, upper=1.0),
+        ).fit()
+        for lower in [None, -1e12]
+    )
+    rtol = TOLERANCES["tobit_api"]["rtol_non_binding_bound"]
+    close = partial(assert_close, rtol=rtol, atol=0.0)
+
+    for target in ["expected_observed", "prob_uncensored"]:
+        for i, (actual, expected) in enumerate(
+            zip(
+                with_far.predict(target=target),
+                without.predict(target=target),
+                strict=True,
+            )
+        ):
+            close(actual, expected, f"{target}/{i}")
+        for actual, expected in zip(
+            with_far.marginal_effects(target=target),
+            without.marginal_effects(target=target),
+            strict=True,
+        ):
+            for key, value in expected.items():
+                if isinstance(value, float):
+                    close(actual[key], value, f"{target}/{key}")
 
 
 @pytest.mark.parametrize(

@@ -90,8 +90,8 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
 - 左打ち切り（`y_i == lower`）: `log Φ((lower - x_i'β)/σ)`
 - 右打ち切り（`y_i == upper`）: `log( 1 - Φ((upper - x_i'β)/σ) )`
 
-左のみ・右のみ・両側いずれの打ち切りでも同一の式で評価できる（境界項は`boundary_terms`が
-`lower`/`upper`の`None`を`Φ(∓∞)=0/1`・`φ(∓∞)=0`相当の定数として扱う）。
+左のみ・右のみ・両側いずれの打ち切りでも同一の式で評価できる（`lower`/`upper`の`None`の方向は
+`Φ(∓∞)=0/1`・`φ(∓∞)=0`相当の定数になる）。
 
 - **内部最適化変数は`(β, log σ)`の`k+1`次元ベクトル**。`σ`ではなく`log σ`を最適化することで
   正値制約を回避する（`AER::tobit`の`summary.tobit`が`Log(scale)`をそのまま報告するのと同じ流儀。
@@ -293,7 +293,9 @@ Tobit固有の差分:
   区間の外では境界基準の式が常に有利で、閾値を決める根拠が要らないため。両側の区間幅は`zb-za`ではなく
   `(upper-lower)/σ`を渡す（遠方では`za`と`zb`が同じ数に丸まり、引き算した幅が0になって`0/0`になる）。
 - **限界**: (a)遠い裾（`|z|≳1e3`）では`w`・`w_a`・`w_b`の相対精度が落ちる（絶対誤差は`ε`級で、
-  `w≈1/z²`自体が無視できるため全観測の平均には影響しない）。(b)非打ち切り区間が`σ̂`に比べて
+  `w≈1/z²`自体が無視できるため全観測の平均には影響しない）。効かない境界が`|z|≳1.3e154`
+  （`-1e200`等）にあると、`expected_uncensored`の限界効果は`za·A`が溢れて`NaN`になる（予測値は
+  計算できる）。(b)非打ち切り区間が`σ̂`に比べて
   狭いと`q-r·p`・`W`が桁落ちする。区間幅`δ=(upper-lower)/σ̂`に対して`w`の絶対誤差は約`ε/δ²`、
   真値は`≈δ²/12`なので相対誤差は約`12ε/δ⁴`で、デルタ法に使う`∂w/∂μ`・`∂w/∂σ`の誤差はさらに
   大きい（`ε/δ³`級）。80桁参照の実測（`za∈[-10,10]`）は、`δ=1e-2`で`w`の相対誤差が最大`6e-7`、
@@ -306,6 +308,11 @@ Tobit固有の差分:
   から。級数への内部切り替え（近似へ黙って変わる）は採らない。`δ`は観測に依存せずモデルで
   1つに決まるので、呼び出しごとに1回だけ検査する。
 
+- **予測値・限界効果・`censoring_fit_check()`は、尤度用のクランプ（`clamped_pdf_cdf`、
+  `|z|<=U_CLAMP≈8.13`）を通さない**。クランプは尤度の`λ=φ/Φ`を`0/0`にしないためのもので、予測に
+  通すと0であるべき確率・密度が残り、`μ`・境界の値・`z²`が掛かって増幅される。打ち切り範囲の外の
+  予測値、`μ=±inf`での`NaN`、効かない遠い境界（`-1e12`等）で壊れる限界効果の標準誤差になっていた。
+  `boundary_terms`は`φ(z)=0`のとき`z`にもダミー値0を返し、`z²·φ`が`inf·0`にならないようにする。
 - 4対象とも`dydx_j = w(θ)·βⱼ`という同一の形（Logit/Probitと同じ骨格、`w`の中身のみ異なる）に帰着
   するため、`target_w_and_s`（`w`とその勾配`(s_beta, s_sigma)`を計算）→
   `marginal_effects_from_tobit_w_s`という2段構成で実装する。ただしパラメータ次元が`k`ではなく
@@ -320,8 +327,12 @@ Tobit固有の差分:
 
 - `predict(target, new_data=None)`は`marginal_effects`と同じ`MarginalEffectsTarget`を再利用し、
   `E[y*|x]=x'β`・`E[y|x]`（既定）・`P(uncensored|x)`・`E[y|lower<y<upper,x]`の4種を返す。値の計算は
-  `predicted_value`（`target_w_and_s`と同じ`boundary_terms`を再利用、左/右/両側いずれでも単一の式。
-  `expected_uncensored`のみ`uncensored_mean`で`μ + σ(Pa - Pb)`。区間の外の`μ`は3.5節の境界基準の式）。`new_data`が
+  `predicted_value`（左/右/両側いずれでも単一の関数）。区間の外の`μ`では、3対象とも近い側の境界を
+  基準にした式を使う: `expected_uncensored`は`uncensored_mean`（3.5節）、`expected_observed`は
+  `lower+σ(G(za)-G(zb))`とその鏡像（`G(z)=E[max(Z-z,0)]`）、`prob_uncensored`は下限より下で上側確率の
+  差。教科書の閉形式は区間の外で打ち消し合い、下限の`9σ`下で`expected_observed`が真値の約80倍になる。
+  `expected_observed`が`uncensored_mean`と`P(uncensored)`の積を使わないのは、`W`で割る式が非常に
+  狭い非打ち切り区間で壊れるため（この対象は区間の幅を制限しない）。`new_data`が
   `None`（既定）なら学習データ、指定すれば新規データ（out-of-sample）に対する予測値を返す
   （`x`列名マッチング・`include_intercept`時の定数項自動付加はOLS/Logit/Probitの`predict(new_data)`
   と同じ規約）。戻り値は観測順の`list[float]`（OLS/WLS/Logit/Probitと同じ形）。engine側の`predict_new_data`は`nonlinear::common::predict_new_data`に

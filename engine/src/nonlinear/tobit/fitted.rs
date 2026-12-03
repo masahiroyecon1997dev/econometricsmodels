@@ -8,7 +8,7 @@ use super::marginal_effects::{
     TobitMarginalEffectsInputs, at_point_target_w_and_s, marginal_effects_from_tobit_w_s,
     overall_target_w_and_s,
 };
-use super::mills::boundary_terms;
+use super::mills::prob_uncensored;
 use super::target::{
     MarginalEffectsTarget, ensure_uncensored_interval_resolvable, predicted_value,
 };
@@ -17,6 +17,7 @@ use crate::nonlinear::common::{
     predict_new_data,
 };
 use crate::shared::error::CommonError;
+use crate::shared::normal::{normal_cdf, normal_sf};
 use faer::Mat;
 use statrs::distribution::Normal;
 
@@ -170,8 +171,7 @@ impl TobitFitted {
     /// `marginal_effects`と共有する。「限界効果の対象」と「予測値の対象」は同じ3種
     /// （`E[y*|x]`・`E[y|x]`・`P(uncensored|x)`）を指すため、専用のenumを別途新設せず
     /// 再利用する）。`fit()`に使った学習データ（`self.input.x()`）の各行について返す
-    /// （`predicted_value`のdocコメント「数式」参照。左のみ・右のみ・両側打ち切り
-    /// いずれでも同じ式で正しく計算できる）。
+    /// （`predicted_value`参照。左のみ・右のみ・両側打ち切りのいずれでも同じ関数で計算できる）。
     ///
     /// 新規データでの予測（out-of-sample）は`predict_new_data`。デフォルト
     /// （`target`省略時の`E[y|x]`、`docs/spec/nonlinear-common.md`
@@ -237,8 +237,8 @@ impl TobitFitted {
     /// 打ち切り予測の適合度チェック（Logit/Probitの`pred_table`の代替、`predict`とは独立
     /// した別メソッド）。`lower`/`upper`それぞれが定義する方向（下側打ち切り・非打ち切り・
     /// 上側打ち切り）ごとに、実測の比率（`y`がちょうど境界値に一致する観測の割合）と
-    /// モデル含意の平均確率（各観測の`P(該当カテゴリ|xᵢ)`の平均、`predicted_value`の
-    /// `ProbUncensored`と同じ`Φ`の組み合わせ）を突き合わせる（方向別
+    /// モデル含意の平均確率（各観測の`P(該当カテゴリ|xᵢ)`の平均。非打ち切りは
+    /// `predicted_value`の`ProbUncensored`と同じ`prob_uncensored`）を突き合わせる（方向別
     /// 内訳を採用する。単一集約値ではなく、両側打ち切りでどちらの境界に不整合があるかを
     /// 区別できる形にする）。`lower`/`upper`が`None`の方向は出力からも`None`になる。
     ///
@@ -262,7 +262,6 @@ impl TobitFitted {
         let n = x.nrows();
         let lower = self.input.lower();
         let upper = self.input.upper();
-        let normal = Normal::standard();
 
         let mut observed_lower = 0usize;
         let mut observed_upper = 0usize;
@@ -272,11 +271,11 @@ impl TobitFitted {
 
         for i in 0..n {
             let mu = linear_predictor(x, i, &self.params);
-            let (_, _, cdf_za) = boundary_terms(lower, mu, self.sigma, &normal, true);
-            let (_, _, cdf_zb) = boundary_terms(upper, mu, self.sigma, &normal, false);
-            model_lower_sum += cdf_za;
-            model_upper_sum += 1.0 - cdf_zb;
-            model_uncensored_sum += cdf_zb - cdf_za;
+            let za = lower.map(|l| (l - mu) / self.sigma);
+            let zb = upper.map(|u| (u - mu) / self.sigma);
+            model_lower_sum += za.map_or(0.0, normal_cdf);
+            model_upper_sum += zb.map_or(0.0, normal_sf);
+            model_uncensored_sum += prob_uncensored(za, zb);
 
             let y_i = *y.get(i, 0);
             if let Some(l) = lower

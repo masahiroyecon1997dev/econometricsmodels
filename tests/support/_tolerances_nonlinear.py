@@ -182,6 +182,9 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         # （打ち切った項は相対`2σ²/x'β²`で、`|x'β|>=1e8`では丸め以下）。
         # 実測最大相対差は3.1e-16（`|x'β|`が1e8〜1e30の400点）。
         "rtol_predict_far_tail": 1e-13,
+        # 効かない下限`-1e12`の有無で、同じデータの右打ち切りの予測値・限界効果を比べる。
+        # 実測の相対差は0。
+        "rtol_non_binding_bound": 1e-10,
     },
     # `predict(new_data=...)`を、同じ推定結果の係数からリンク関数（Logitは`1/(1+e^-z)`、
     # Probitは`scipy.stats.norm.cdf`）で組み立てた値と比べる

@@ -1,7 +1,12 @@
 //! 正規分布の裾を安定して計算する部品（逆ミルズ比、`Φ(x)-1/2`、生存関数、切断正規の密度比、
-//! `ExpectedUncensored`の項）。
+//! `ExpectedUncensored`の項）と、打ち切り境界から予測値を作る部品（`E[y|x]`・
+//! `P(uncensored|x)`・限界効果の境界項）。
+//!
+//! ここは尤度用のクランプ（`nonlinear::common::clamped_pdf_cdf`、`|z|<=8.13`）を通さない。
+//! 予測値と限界効果では、0であるべき確率・密度が残ると`μ`・境界の値・`z²`が掛かって増幅され、
+//! 打ち切り範囲の外の予測値や、効かない境界で壊れる標準誤差になる。
 
-use crate::nonlinear::common::clamped_pdf_cdf;
+use crate::shared::normal::{normal_cdf, normal_sf};
 use statrs::distribution::{Continuous, Normal};
 
 /// 逆ミルズ比・生存関数を連分数展開で評価する`a`の下限。連分数は`a>=3`で60段あれば相対誤差
@@ -242,24 +247,81 @@ pub(super) fn uncensored_mean(
     }
 }
 
-/// 打ち切り境界`bound`を標準化した`z=(bound-μ)/σ`・`φ(z)`・`Φ(z)`を計算する。`None`は
-/// 「その方向は打ち切りなし」を意味し、`Φ(∓∞)=0/1`・`φ(∓∞)=0`に相当する値を返す
-/// （`z`自体はダミー値`0.0`を返すが、後続の計算では常に`φ=0.0`とセットでしか使わないため
-/// 結果に影響しない。`is_lower`で下限側（`Φ(-∞)=0`）か上限側（`Φ(+∞)=1`）かを切り替える）。
+/// `G(z)=E[max(Z-z,0)]=φ(z)-z·Φ(-z)`（`Z`は標準正規、`z>=0`）。`z`が大きいと2項が打ち消し合う
+/// ので、`z>=MILLS_CONTINUED_FRACTION_THRESHOLD`では`φ(z)·(λ(z)-z)/λ(z)`（超過分`λ-z`は
+/// 連分数から引き算なしに得られる）。`z=+inf`では0。
+fn expected_excess(normal: &Normal, z: f64) -> f64 {
+    debug_assert!(z >= 0.0, "requires z >= 0");
+    if z < MILLS_CONTINUED_FRACTION_THRESHOLD {
+        normal.pdf(z) - z * normal_sf(z)
+    } else {
+        let (lambda, gap) = inverse_mills_ratio_and_gap(normal, z);
+        normal.pdf(z) * gap / lambda
+    }
+}
+
+/// `P(uncensored|x)=Φ(zb)-Φ(za)`（`za`・`zb`は標準化した下限・上限、`None`はその方向の
+/// 打ち切りなし）。`μ`が下限より下（`za>0`）では上側確率の差で作り、`1-Φ(za)`が0に
+/// 丸まらないようにする。
+pub(super) fn prob_uncensored(za: Option<f64>, zb: Option<f64>) -> f64 {
+    match za {
+        Some(a) if a > 0.0 => normal_sf(a) - zb.map_or(0.0, normal_sf),
+        _ => zb.map_or(1.0, normal_cdf) - za.map_or(0.0, normal_cdf),
+    }
+}
+
+/// `E[y|x]`（`y`は潜在変数`μ+σZ`を`[lower, upper]`に打ち切った値）。
+///
+/// `μ`が非打ち切り領域の外にあるときは、近い側の境界を基準にする。`y-lower=σ·(max(Z-za,0)-
+/// max(Z-zb,0))`なので`E[y|x]=lower+σ·(G(za)-G(zb))`（`μ<=lower`）、鏡像の
+/// `upper-σ·(G(-zb)-G(-za))`（`μ>=upper`）。`G`は`expected_excess`。教科書の閉形式
+/// `Φ(za)·lower+(1-Φ(zb))·upper+(Φ(zb)-Φ(za))·μ-σ(φ(zb)-φ(za))`はここでは`μ`と`σ·φ`の
+/// 打ち消し合いで相対精度を失い（下限の`9σ`下で真値の約80倍）、`μ=±inf`では`0·inf`になる。
+/// `W`で割らないので、非打ち切り区間が`σ`に比べて狭くても計算できる（`uncensored_mean`を
+/// 経由しないのはこのため）。
+///
+/// 領域内の`μ`は閉形式のまま。`μ=±inf`（開いた側）では、打ち切り側の確率と密度がちょうど0に
+/// なって`inf`が残る。
+pub(super) fn expected_observed(
+    mu: f64,
+    sigma: f64,
+    lower: Option<f64>,
+    upper: Option<f64>,
+    normal: &Normal,
+) -> f64 {
+    let za = lower.map(|l| (l - mu) / sigma);
+    let zb = upper.map(|u| (u - mu) / sigma);
+    // 境界が無い方向の`G`は`G(+inf)=0`
+    let excess = |z: Option<f64>| z.map_or(0.0, |z| expected_excess(normal, z));
+    match (lower, upper) {
+        (Some(l), _) if mu <= l => l + sigma * (excess(za) - excess(zb)),
+        (_, Some(u)) if mu >= u => u - sigma * (excess(zb.map(|z| -z)) - excess(za.map(|z| -z))),
+        _ => {
+            let lower_mass = lower.zip(za).map_or(0.0, |(l, z)| normal_cdf(z) * l);
+            let upper_mass = upper.zip(zb).map_or(0.0, |(u, z)| normal_sf(z) * u);
+            let phi = |z: Option<f64>| z.map_or(0.0, |z| normal.pdf(z));
+            lower_mass + upper_mass + prob_uncensored(za, zb) * mu - sigma * (phi(zb) - phi(za))
+        }
+    }
+}
+
+/// 限界効果の`w`・`s`が使う、打ち切り境界`bound`の`(z, φ(z))`（`z=(bound-μ)/σ`）。
+///
+/// `z`は`φ(z)`との積（`z·φ`・`z²·φ`）にだけ使う。境界が無い場合（`None`、`φ=0`）と`φ(z)`が
+/// 0に潰れる場合（`|z|`が約38.6以上）はダミー値`z=0.0`を返し、`inf·0`を作らない。
 pub(super) fn boundary_terms(
     bound: Option<f64>,
     mu: f64,
     sigma: f64,
     normal: &Normal,
-    is_lower: bool,
-) -> (f64, f64, f64) {
+) -> (f64, f64) {
     match bound {
         Some(c) => {
             let z = (c - mu) / sigma;
-            let (phi, big_phi) = clamped_pdf_cdf(normal, z);
-            (z, phi, big_phi)
+            let phi = normal.pdf(z);
+            (if phi == 0.0 { 0.0 } else { z }, phi)
         }
-        None => (0.0, 0.0, if is_lower { 0.0 } else { 1.0 }),
+        None => (0.0, 0.0),
     }
 }
 

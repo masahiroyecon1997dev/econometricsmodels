@@ -120,7 +120,8 @@
 //! - `problem.rs`: `TobitProblem`（`CostFunction`/`Gradient`/`Hessian`）と観測ごとの尤度の寄与
 //! - `scaling.rs`: `TobitScaling`（標準化と逆変換）
 //! - `statistics.rs`: OLS初期値・対数尤度・非打ち切り観測の検査
-//! - `mills.rs`: 正規分布の裾の安定な計算（逆ミルズ比・切断正規の密度比）
+//! - `mills.rs`: 正規分布の裾の安定な計算（逆ミルズ比・切断正規の密度比）と、打ち切り境界からの
+//!   部品（`E[y|x]`・`P(uncensored|x)`・限界効果の境界項）
 //! - `target.rs`: `MarginalEffectsTarget`・`predicted_value`・`w`/`s`
 //! - `marginal_effects.rs`: 限界効果（`overall`・`mean`・`median`）の計算
 //! - `censoring_check.rs`: `CensoringFitCheck`

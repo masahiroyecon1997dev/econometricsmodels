@@ -124,7 +124,7 @@ pub(super) fn re_hausman_test(
 ) -> Result<Option<(f64, usize, f64)>, PanelError> {
     let to_err = |source| PanelError::HausmanTestFailed { source };
     // 検定対象は時間変化のある列の`X̃`だけ（`fe`の説明変数）。時間不変の列は`x_star`には
-    // 含まれるが、within変換後に全ゼロ列になるため`X̃`には入れない（`re-spec.md`5章）。
+    // 含まれるが、within変換後に全ゼロ列になるため`X̃`には入れない（`re-spec.md`3.7節）。
     let k_tv = fe.input().x().len();
     if k_tv == 0 {
         return Ok(None);

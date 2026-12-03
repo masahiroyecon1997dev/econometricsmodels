@@ -82,7 +82,7 @@ pub(crate) fn quasi_demean_column(col: &[f64], entity: &GroupCodes, theta: &[f64
         .collect()
 }
 
-/// 2-way REのGLS変換の3つの重み（`re-spec.md`5章）。
+/// 2-way REのGLS変換の3つの重み（`re-spec.md`3.2節）。
 ///
 /// バランスパネルでは全観測で共通の値で、変換は`y - θ₁ȳᵢ. - θ₂ȳ.ₜ + θ₃ȳ..`。
 #[derive(Debug, Clone, Copy, PartialEq)]

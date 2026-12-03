@@ -30,6 +30,8 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   | `dk_bandwidth` | `int \| None` | `None` | DK HACのバンド幅。省略時は自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
   | `variance_method` | `str` | `"swamy_arora"` | 分散成分の推定法: `"swamy_arora"`（既定、3.1節）/ `"wallace_hussain"` / `"amemiya"`（3.1.2節。`plm`の`random.method`の`swar`・`walhus`・`amemiya`）。大小無視。1-way・2-wayとも指定でき、末尾に置く（先頭5個の並びは`FEOptions`と同じ。引数はキーワード専用）。未知の値は`ValidationError` |
 
+- **`variance_method`の名前と値**: `cov_type`と取り違えず、`plm`の`random.method`と同じ語を使う。値は省略しない
+  小文字のスネークケース。1-way・2-wayの片方だけに付けると非対称になるため両方に付ける。
 - **`effects`と`dk_time`は別物（`FEOptions`と同じ規約、`panel-common.md`1.1節）**: `effects`は
   RE構造（1-wayか2-wayか）を決める列で、`dk_time`はDriscoll-Kraay HAC（`cov_type="dk"`）専用の
   時点列。`cov_type="dk"`では`dk_time`が必須で、`effects`の列を借用しない（意図と違う列が
@@ -44,7 +46,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   別途検討中（5章参照）。
 - **1-way REは不均衡パネルを無条件でサポートする**（FEの1-wayと同じ扱い）。**2-way RE
   （`effects`が2要素）はバランスパネルのみ**で、不均衡パネルは`ValidationError`（`validate_balanced_panel`を
-  FEの2-wayと共有。不均衡の2-way REは別問題、5章）。検証の順序はFEの2-wayと同じで、singleton検出
+  FEの2-wayと共有。不均衡の2-way REは未対応、5章）。検証の順序はFEの2-wayと同じで、singleton検出
   （個体・時点）→バランスパネルの検証。
 - **singletonエンティティの扱いがlinearmodelsより厳格**: REのσ_ε²推定は内部で1-way FE推定を
   呼び出しその残差分散を再利用する設計（3.4節）のため、`FeInput`と同じsingleton検証を
@@ -111,10 +113,18 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
 パネルではこの式が`linearmodels.RandomEffects`の式（と`plm`の`dfcor = 2`の簡約形）に代数的に一致する。
 定義式は`docs/methods/re.md`。
 
+- **`linearmodels`の式ではなく`plm`の式にする理由**: 2-way REの参照は`plm`だけになるため、`linearmodels`の式で
+  不均衡の1-wayを推定すると、同じオプション値`swamy_arora`が1-wayと2-wayで別の推定量を指す。`linearmodels`の
+  式を別の値として残すこともしない。
+- **時間不変の説明変数（片方の次元でしか変動しない列を含む）は許容する**: REは個体効果・時点効果が説明変数と
+  無相関という前提を置くので、これらの係数も識別できる（時点効果と共線になるのはFEの話）。内部のFE推定には
+  within変換後に分散のある列だけを渡し（次項）、between回帰からは平均が単位間で一定の列を落とす。最終回帰・
+  `df_model`・F統計量・`cov_type`は全列を使う。切片と共線な定数列や時間不変の列同士の共線はbetween回帰では
+  別名として落ちるため、最終回帰の特異性（`QuasiDemeanedRegressionFailed`、`ComputationError`）で検出する。
 - **σ_ε²（idiosyncratic variance）**: 内部1-way FE推定（`FeEstimator::fit(OneWay,
   Classical)`）のwithin回帰残差平方和／`FeEstimator::df_resid()`。内部FE推定に渡す説明変数は
   within変換後に分散がある列（時間変化のある列、`k_tv`個）だけで、時間不変の列は渡さない
-  （FEは分散ゼロの列を拒否するため。REは時間不変の説明変数を許容する、5章）。そのため
+  （FEは分散ゼロの列を拒否するため。REは時間不変の説明変数を許容する、上の項目）。そのため
   `df_resid() = n - k_tv - N`になる（`N`=個体数）（`plm`・`linearmodels` 7.1と同じ）。全説明変数が時間不変でも成立する（FEは説明変数0個を
   受け付ける）。分散がゼロかどうかの判定はFEの分散ゼロ検出と同じ相対閾値。
   - 被説明変数の検査もこの内部FE推定が担う（RE自身は重複して持たない）: `y`が個体ごとに定数
@@ -146,6 +156,7 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
     調和平均`t_bar = N / Σ(1/T_i)`による`ssr/(N − p) − σ_ε²/t_bar`を使い、別の推定量になる。
     `small_sample=True`では`√T_i`で重み付けしたbetween回帰とトレース形の分母を使い、本実装・`plm`と
     機械精度で一致する（不均衡パネルの2つ目の参照、4章）。
+  - `plm`のソースには調和平均を使う分岐も残っているが、不均衡パネルでは`dfcor`が3に固定されるので到達しない。
   - `plm`は不均衡パネルの相関ランダム効果（`x`と`x̄_i`を両方入れるMundlak型）で、`B`が特異に
     なり`system is computationally singular`で失敗する。本実装は次の規則で別名の列をbetween回帰から
     落として推定する（`Q_id`・ランク・`Σ T_i h_i`はどちらの列を落としても同じ）。
@@ -161,7 +172,8 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
 
 `effects`が2要素の2-wayでは、`plm::ercomp(effect = "twoways", method = "swar")`のバランスパネルの
 式と同じ、3つの独立な式で3つの成分を決める（数値照合済み。不均衡は対象外）。`N`は個体数、
-`T`は時点数、`n = NT`。
+`T`は時点数、`n = NT`。既定を2-wayもSwamy-Aroraにするのは、1-wayと推定量の系統を揃え、`plm`の
+`random.method`の既定とも一致させるため。
 
 - **σ_ε²**: 内部の2-way FE推定（`FeEstimator::fit(TwoWay, Classical)`、説明変数は2-way within変換後に
   分散のある列`k_tv`個だけ）の残差平方和／`FeEstimator::df_resid()`（`n - N - T + 1 - k_tv`）。
@@ -192,7 +204,7 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
 ハウスマン検定・パネル固有R²の式は推定法によらず同じで、変わるのは分散成分と、そこから決まるθ・
 係数・標準誤差・F統計量だけ（内部のFE推定は全推定法で作り、ハウスマン検定とwithin R²が再利用する）。
 参照実装は`plm`（`random.method = "walhus"`・`"amemiya"`）だけで、`linearmodels`にはSwamy-Arora
-しか無い。
+しか無い。`plm`のNerlove法は対象にしない。
 
 3法は同じ枠組みで、1段目の回帰の残差`e`から二乗和を作り、期待値の行列`M`と連立させて解く。負の
 σ_u²・σ_λ²は0に切り上げる。
@@ -250,13 +262,14 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
 その結果をtimeでquasi-demean」の2段階適用（θ₁・θ₂のみ使う）では`θ₃ ≠ θ₁θ₂`のためGLS変換に
 ならない。そこで3つの平均を同時に引く`quasi_demean_two_way`（`panel/common/transform.rs`、バランスパネル前提）を
 用意した。θ=(1,1,1)で2-way within変換、θ=(θ₁,0,0)・(0,θ₂,0)で1-wayのRE（entity方向・time方向）、
-θ=(0,0,0)で変換なし（pooled OLS）になる。
+θ=(0,0,0)で変換なし（pooled OLS）になる。分散成分でも、`σ_u²`か`σ_λ²`の片方が0なら残りの成分だけの
+1-way REに、両方0ならpooled OLSに退化する（`θ₃`は0、3.1.1節）。
 
 ### 3.3 `df_resid`/`df_model`
 
 **`df_resid = n - k`**（FEの`n - N - k`とは異なる式。REはGLS変換でありFEのように
 個体ダミー相当の自由度を消費しない）。`df_model = k`（変換済み定数列を含む設計行列の全列数、
-`OlsInput::k()`）。
+`OlsInput::k()`）。2-wayも同じ式で、時点ダミー相当の自由度も消費しない（`plm`の`df.residual`と一致）。
 
 `OlsInput::k()`は`include_intercept`フラグの値に関わらず設計行列の実際の列数を返すため、
 `ReEstimator::fit`が`include_intercept=false`で変換済み定数列を手動追加していても、
@@ -290,6 +303,8 @@ FE実装時（`panel::fe`）のcov_type計算関数（`design_matrix_from_column
 `conf_lower`/`conf_upper`/`cov_type`）を保持する（Classical/HC1のような「`OlsEstimator`
 委譲でも数値的に正しい」cov_typeであっても、Cluster/HACとの非対称なAPIを避けるため）。
 
+- **2-wayも同じ規約**: 小標本補正・レバレッジ・自由度は1-wayと変わらず、`cluster`の既定も`effects[0]`（個体）の
+  まま。個体と時点の同時クラスタリングは未対応（5章）。
 - **HC2/HC3の参照実装が無い**: `linearmodels`は`RandomEffects`・`PanelOLS`どちらも
   "heteroskedastic"（HC1相当）しか持たない。REは`plm::vcovHC(fit, method="white1",
   type="HC2"/"HC3")`と比べる（バランス・不均衡とも`plm`自身のREと機械精度で一致する）。
@@ -329,6 +344,7 @@ fit().f_statistic`（`_PanelModelBase._f_statistic`）は、「定数項を除�
 Wald二次形式は`V`が正定値である限り負値にならず、FEのF統計量（Wald検定）とも揃う。
 バランスパネル（`θ`が全エンティティ共通）では両定義が一致し、不均衡パネルでは一致しない。
 
+- 2-wayも同じWald形式。`linearmodels`は2-way REを持たないので、SST/SSR型には参照も無い。
 - 検証は`plm::pwaldtest(test = "F", vcov = ...)`の統計量（hc2/hc3/cluster/dk、
   `tests/panel/test_re_crosscheck.py`）と`linearmodels`の`f_statistic_robust`
   （classical/hc1、バランスパネル、`tests/panel/test_re_reference.py`）との数値比較。`plm`とは
@@ -360,7 +376,8 @@ FEの`r_squared_between`/`r_squared_overall`をそのまま流用できず、RE�
 
 `r_squared_within`はFEと同じ定義（θ=1固定の通常のwithin変換、REの`θ_i`とは無関係）。
 `linearmodels`の早期リターン（`has_constant`かつ傾き係数0個なら3種とも`0.0`）に倣い、
-`df_model==1`なら3種とも`0.0`とする。**2-wayでも定義は同じで、withinだけがFEの2-wayと揃えて個体と時点の
+`df_model==1`なら3種とも`0.0`とする。時間不変の列はwithin変換後の値が0なので、`r_squared_within`には
+時間変化のある列の係数だけが効く。**2-wayでも定義は同じで、withinだけがFEの2-wayと揃えて個体と時点の
 両方でdemeanする**: `r_squared_within`は2-way within変換した`y`・`x`に傾きを当てはめたR²（時間変化のある
 列が無ければ`0.0`）、`r_squared_between`は個体平均への当てはめ、`r_squared_overall`は生の`y`・`x`への
 当てはめ（どちらも切片込みの中心化TSS）。`plm`の`r.squared`は変換後の回帰のR²を返すだけで対応する参照が
@@ -402,6 +419,9 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
   `REOptions.dk_time`（`cov_type="dk"`専用）の有無は結果に影響しない（`dk_time`は`cov_type="dk"`の
   時点列にのみ使う）。2-wayの補助回帰の`X*`は3つのθで変換した全傾き、`y*`も同じ変換で、定数項は
   未変換の`1`（1-wayと同じ）。
+- **時間不変の列・片方の次元でしか変わらない列があるとき、`plm`は参照にならない**: `phtest(method = "aux")`は
+  `reX`と`feX`の列数が等しい前提で係数を位置で選ぶため、`X̃`ではなく`X*`の係数を検定する。参照値は、
+  補助回帰を独立に再現して`X̃`を名前で選んだ値（4章）。
 - **識別できない`X̃`の列の判定**: まず列ごとに`x*_j - x̃_j`が全観測で一定の列を外す。1-wayのバランス
   パネルの時点間でのみ変わる列のほか、2-wayでは個体平均も時点平均も一定の交互作用列（`x* = x̃`）が
   該当する。次に、残った`x̃_j`のうち、定数項・`X*`・前の`x̃`の線形結合になる列を外す（Rの`lm`と
@@ -544,6 +564,18 @@ FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類�
   個体数が傾き係数の数+1のとき`swamy_arora`だけが失敗することも固定している。不均衡パネルの
   相関ランダム効果（Mundlak型）の`swamy_arora`は、`plm`が特異で失敗するため手計算だけが参照
   （`Case.hand_only_methods`）。
+- **時間不変の説明変数**: 主リファレンスは`plm`（`re_time_invariant.json`、`tests/panel/test_re_time_invariant.py`。
+  手計算とも比べる）。`linearmodels`（7.1）も時間不変の列をwithin回帰の自由度に数えないので、一部のシナリオは
+  classical/hc1で`re.json`とも比べる。ハウスマン検定は`run_plm_hausman_tilde_benchmark.R`が補助回帰を再現した
+  値が参照で、between/overall R²は`plm`に相当する統計量が無く、定義どおりの独立な計算と比べる。
+- **2-way（単一リファレンスの例外）**: `linearmodels`は2-way REを持たないので、参照は`plm`
+  （`effect = "twoways"`・`random.method = "swar"`）だけ（`re_two_way.json`、
+  `tests/panel/test_re_two_way_reference.py`）。全`cov_type`で係数・推論統計量・F統計量・分散成分・3つのθ・
+  ハウスマン検定を比べる。ハウスマン検定は補助回帰を再現して`X̃`を名前で選んだ値（3.7節）。対数尤度・AIC・BIC・
+  パネル固有R²は`plm`が持たず`plm`の係数からの手計算（独立性は限定的）で、対数尤度・AIC・BICは`plm`の重みで
+  変換したデータのstatsmodels OLSとも比べる。説明変数がすべて一次元でしか変わらない入力は`plm`が失敗するため、
+  手計算（`tests/support/_re_oracle.py`）だけが参照。許容誤差は`tests/support/_tolerances_panel.py`の
+  `re_two_way`（機械精度。絶対年の列を含む入力の丸め誤差に敏感な統計量だけ緩める）。
 - `aic`/`bic`は`estimator()`（内部`OlsEstimator`）からそのまま取得するため、FEのような
   Rクロスチェック限定の例外は無く`linearmodels`と直接比較できる。
 
@@ -552,132 +584,7 @@ FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類�
 - **nullモデル・ICC推定のサポート**（`x=[]`、検討中）: 分散成分のみを推定する
   マルチレベルモデルの標準的なユースケースだが、v1は他手法との一貫性を優先し`x`の空リストを
   拒否している。
-- **2-way RE**（バランスパネルの本体は実装済み: 2要素の`effects`・Swamy-Arora分散成分・3つのθの
-  GLS変換・F統計量・`cov_type`・`n_groups`・ハウスマン検定・パネル固有R²。**未実装**:
-  不均衡パネル。分散成分の公開と`variance_method`は実装済み。以下は設計検討で確定した方針）:
-  - **対象はバランスパネルのみ**。不均衡パネルは、FEの2-wayと同じく`ValidationError`で拒否する
-    （`validate_balanced_panel`相当の検証を共有する）。アンバランスパネルの2-way REは教科書レベルの
-    閉形式が無く、Wansbeek and Kapteyn (1989)の推定量が候補になる別問題として切り分ける。
-  - **分散成分の推定は、Swamy-Arora法の2-way拡張を既定とする**（1-wayと推定量の系統を揃え、
-    `plm`の`random.method`既定値とも一致する）。Wallace-Hussain法・Amemiya法はオプションで選べるように
-    するが、実装はSwamy-Aroraの後に回す。オプションの名前・値の表記は実装時に決める。Nerlove法は
-    対象にしない。`plm`の`ercomp`で、3法は別々の分散成分・θを返すことを確認済み。
-  - **分散成分の推定法を選ぶオプション`variance_method`は、Swamy-Arora以外の推定法を実装する時点で
-    追加する**（最初のリリースでは設けない。選択肢が1つのオプションを公開しないため）。追加するときは
-    1-wayにも2-wayにも付け（片方だけだと非対称になるため）、既定は`"swamy_arora"`として、既定の挙動
-    （3.1節、`linearmodels`準拠）は変えない（追加は破壊的変更にならない）。名前は`variance_method`
-    （`cov_type`と取り違えず、`plm`の`random.method`と同じ語）、値は省略しない小文字のスネークケース
-    （`"swamy_arora"`・`"wallace_hussain"`・`"amemiya"`、`cov_type`と同じく大文字小文字は区別しない）。
-    Wallace-Hussain・Amemiyaの参照実装は`plm`のみで、`linearmodels`には無い。
-  - **`plm`の分散成分推定の構造**（`plm` 2.6.7の`ercomp`のソース確認と、1-wayの3法をRで再実装した
-    数値照合による。バランス・不均衡とも`ercomp`の出力と小数8桁まで一致）。3法は同じ枠組みで、
-    1段目の回帰の残差から2つの二乗和（within型の`Q_w`、個体平均型の`Q_id`）を作り、期待値の行列`M`と
-    連立させて`M·(σ_ε², σ_u²)ᵀ = (Q_w, Q_id)ᵀ`を解く。負の分散成分は0に切り上げる。θは`1 - (1 + T_i σ_u²/σ_ε²)^(-1/2)`
-    （3.2節と同じ式）。1段目の回帰は、`swar`がwithin＋between、`walhus`がpooled OLS、`amemiya`が
-    within（切片は`ȳ - x̄'β̂_within`）である。
-    - **バランスパネル**（`T`は全個体共通、`O`は総観測数、`N`は個体数、`K`は傾き係数の数）は簡約形で
-      解ける。`swar`は`σ_ε² = Q_w/(O-N-K)`・`σ_u² = SSR_b/(N-K-1) - σ_ε²/T`で、`linearmodels`の式と
-      一致する（3.1節のトレース形もこの場合に一致する）。`walhus`・`amemiya`は`σ_ε² = (残差のwithin二乗和)/(O-N)`・
-      `σ_u² = ((個体平均残差の二乗和)/N - σ_ε²)/T`で、残差の出所だけが異なる。
-    - **不均衡パネル**では`plm`は自由度の補正種別を3に固定し（他の値を指定するとエラー）、`(Z'Z)⁻¹`を含む
-      トレース項でモーメント方程式を組む。`swar`と`amemiya`はσ_ε²が同じ値になる（どちらもwithin残差を
-      `O-N-K`で割る）。`walhus`はpooled残差を使うため別の値になる。σ_u²は3法とも異なる。
-    - **不均衡の`swar`と`linearmodels`の違いの正体**: `plm`のbetween回帰は個体平均を観測レベルに展開して
-      回帰するため、`T_i`で重み付けしたWLSになる。`linearmodels`は既定（`small_sample=False`）では
-      個体平均への重みなしOLSと調和平均`t_bar`を使い、`small_sample=True`では`plm`と同じ重み付きの
-      トレース形を使う。`plm`のソースには調和平均`t̄`を使う分岐が残っているが、不均衡パネルでは補正種別が
-      3に固定されるため到達しない。
-    - **方針**: 3法とも不均衡パネルを含めて`plm`の式に従う（`swar`は3.1節）。`swamy_arora`も当初は
-      `linearmodels`の式で不均衡パネルを推定していたが、不均衡の2-way REの参照が`plm`だけになり、同じ
-      オプション名が1-wayと2-wayで別の推定量を指すのを避けるため、`plm`の式に揃えた（`linearmodels`の式を
-      別の値として残すことはしない）。
-    - **実装**（3.1.2節）: 「1段目の回帰」と「行列`M`の組み立て」だけを推定法ごとに分け、バランス用の閉形式と
-      不均衡の1-way用のトレース形の2系統を持つ（`engine/src/panel/re/variance_method.rs`）。`plm`は2-wayの
-      不均衡パネルにも3法のモーメント行列を持つが、数値検証はしておらず、対象外のまま。
-  - **θは3つの重みが要る**。2-wayのGLS変換は`y - θ₁ȳᵢ. - θ₂ȳ.ₜ + θ₃ȳ..`の形で、`plm`の
-    `ercomp`が返す`theta$total`は`theta$id × theta$time`と一致しない（3法とも別の値、確認済み）。
-    このため、FEの2-way within変換と同じ「entityでquasi-demean→その結果をtimeでquasi-demean」の
-    2段階適用（θ₁・θ₂のみ使う）をそのまま流用すると、θ₃が合わずGLS変換にならない。現行の
-    `quasi_demean_column`（1つの`GroupCodes`とそのθ配列を取る）は、3つの重みを扱える変換を
-    新設する形で拡張する。
-  - **2-wayの時間次元は`effects[1]`で指定する**（実装済み。旧`REOptions.time`は廃止し、FEと同じ`effects`に
-    まとめた。`panel-common.md`1.1節）。`dk_time`（DK HACの時点列）は引き続き別フィールドとして残し、
-    `effects`の列をDKの時点に借用しない（FEと同じ規約、`panel-common.md`1.1節）。
-  - **参照実装は`plm`のみ**（`model = "random"`・`effect = "twoways"`）。`linearmodels`は2-way REを
-    持たないため、「Python主リファレンス＋Rクロスチェック」の2系統検証の例外になる
-    （ハウスマン検定・FEのAIC/BICと同型）。許容誤差はバランスパネルの機械精度（`1e-8`）を基本とする。
-  - **変換後の回帰・自由度・F統計量・`cov_type`は1-wayの規約をそのまま使える**（`plm` 2.6.7の
-    `effect = "twoways"`、バランスパネルで数値確認済み）。3つのθで変換した`y`・`x`・定数列
-    （定数列は`1 - θ₁ - θ₂ + θ₃`倍になり、`σ_ε² > 0`なら0にならない）を`include_intercept=false`で
-    最小二乗に当てると、係数・標準誤差が`plm`と機械精度で一致する。
-    - **`df_resid = n - k`・`df_model = k`**（`k`は変換済み定数列を含む列数）。`plm`の`df.residual`
-      も同じ値。FEのように個体・時点ダミーぶんの自由度は消費しない。
-    - **F統計量はWald形式**（傾き係数`k-1`個、`F(k-1, df_resid)`、`cov_type`連動）。`plm::pwaldtest(test =
-      "F")`の統計量と手計算の二次形式`β'V⁻¹β/(k-1)`が一致する。`linearmodels`のSST/SSR型は2-wayに参照が
-      無く、3.5節の理由（負値になりうる）からも採用しない。
-    - **`cov_type`の小標本補正は1-wayと同じ**（REは`extra_df=0`）。変換後データの素のレバレッジ
-      `h_ii = x_i(X'X)⁻¹x_i'`でHC2/HC3を計算し、`plm::vcovHC`のwhite1（HC1/HC2/HC3）・arellano（sss、
-      entityクラスター）が、変換後データの手計算サンドイッチと機械精度で一致する。`vcovSCC`も2-wayで
-      動く（数値照合は実装時）。クラスターの既定は`effects[0]`（個体）のまま、2-way clustering（個体+時点同時）は
-      v1スコープ外。
-    - **分散成分が0になる場合**: `σ_u² = 0`または`σ_λ² = 0`のとき、`θ₃`は定義式から0になる
-      （`plm`も同じ扱い）。片方が0なら残りの成分だけの1-way REに、両方0ならpooled OLSに退化するため、
-      1-wayの「`σ_u² = 0`でpooled OLSと一致する」性質と同型の回帰ガードにできる。
-  - **2-wayのハウスマン検定は、`effects`が2要素のとき2-wayで行う（補助回帰版、1-wayと同じ方式）**:
-    「3つのθで変換した`y*`を、変換前の定数項・変換済みの全傾き`X*`・**2-way within変換済み**`X̃`
-    （2-way within変換後に分散のある列のみ）に回帰し、`X̃`の係数をWald検定する」。比較相手はRE本体の
-    構造に合わせた2-way FEで、1-way within`X̃`を使うと別の値になる。`effects`が1要素（1-way）のときの
-    挙動は変えない。
-    - **`cov_type`連動も1-wayと同じ**（補助回帰の共分散はRE本体の`cov_type`に対応、3.7節の表）。
-      `plm::phtest(method = "aux", effect = "twoways", vcov = ...)`が、`X`の全列が両次元で変動する
-      データでclassical・HC1・HC2・HC3（`vcovHC`のwhite1）・cluster（arellano・sss、entity）の
-      全てについて、補助回帰の手計算と機械精度（相対`1e-14`）で一致することを確認済み。DK
-      （`vcovSCC`、`type = "sss"`・Bartlett重み）も同じ入力で手計算と相対`7e-14`で一致する
-      （スケールは`T/(T-1)·(n-1)/(n-K)`、`K`は補助回帰の説明変数の数）。
-    - **検定対象は`X̃`の列数**（2-way within変換後に分散のある列の数、以下`k_tv`）。時点間でのみ・個体間で
-      のみ変わる列は`X*`には入るが`X̃`には入らない。`k_tv = 0`なら`None`。クラスター数の
-      事前検証は補助回帰の傾き係数の数（`X*`と`X̃`）に対して、DKの時点数の事前検証は1-wayと同じく
-      RE本体の傾き係数の数に対して行う（検定対象の係数の数より保守的）。
-    - **参照**: 全列が両次元で変動するシナリオは`plm`で照合する。時点間でのみ・個体間でのみ変わる列を含む
-      シナリオは、`plm`が係数を位置で選ぶため`X̃`ではない係数を検定してしまい、手計算（独立な補助回帰）
-      との照合になる（plmとの食い違いを実測: 同じデータで`plm` 5.388・手計算3.291）。
-    - **実装**: `re_hausman_test`は、`X̃`を内部FE推定量（分散成分用）が持つwithin変換済み設計行列から
-      取る。2-wayでは分散成分用に作る2-way FE推定量（`k_tv`列のみ）がそのまま渡り、補助回帰以降の計算は
-      1-wayと共通。`dk_time`は引き続きDKの時点列として
-      `effects`とは独立に扱う（FEと同じ規約）。
-  - **パネル固有R²は1-wayと同じ3種を持つ**。定義はFEの2-wayと揃える: `r_squared_within`は2-way
-    within（個体＋時点でdemean）した`y`・`x`に`β̂`を当てはめたR²、`r_squared_between`は個体平均に
-    対する当てはめ、`r_squared_overall`は生の`y`・`x`に切片込みで当てはめたR²（3.6節と同じ、切片`β0`を
-    含める中心化TSS）。`plm`の`r.squared`は変換後回帰のR²を1つ返すだけで、この3種に対応する参照が
-    無い。そのため検証は外部パッケージとの数値比較ではなく、ベンチマーク生成スクリプトで`plm`の係数から
-    定義どおりに計算した独立な値との照合になる（外部リファレンスが無い統計量の例外扱い。テスト実装時に
-    コメントとドキュメントへ明記する）。
-  - **時間不変変数（および片方の次元でしか変動しない説明変数）は許容する**。REは個体効果・時点効果が
-    説明変数と無相関という前提を置くため、時間不変変数や、時点間でのみ（個体間でのみ）変わる変数の
-    係数も識別できる（時点効果と共線になるのはFEの話）。1-way・2-wayとも実装済み（3.1・3.1.1・3.7節）で、
-    2-wayは片方の次元でしか変動しない変数も許容する（内部の2-way FE推定には2-way within変換後に
-    分散のある列だけを渡し、between回帰からは平均が単位間で一定の列を落とす）。
-    - **分散成分（σ_ε²）**: 内部のFE推定には、within変換後の分散がある列（時間変化のある列、以下
-      `k_tv`個）だけを渡す。FEは説明変数0個も受け付けるため、全列が時間不変でも成立する。
-      `σ_ε² = SSR_within / FeEstimator::df_resid()`の式は変わらず、自由度は実際に推定したwithin係数の
-      数`k_tv`を反映する（`plm`・`linearmodels` 7.1と同じ）。
-    - **最終回帰・`df_model`・F統計量・`cov_type`・between/overall R²**: 全列を使い、変更なし。
-      `r_squared_within`は時間変化のある列の係数だけを使う（時間不変の列のwithin変換後の値は0）。
-    - **ハウスマン検定**: `y*`を`[1, X*（全傾き）, X̃（時間変化のある列のみ）]`に回帰し、`X̃`の係数だけを
-      Wald検定する。`hausman_df = k_tv`（3.7節の識別できない列を外した場合はその分減る）で、
-      検定できる列が無ければ`None`。事前検証（クラスター数・DKの時点数）は
-      検定対象の係数の数`k_tv`と補助回帰の説明変数の数のどちらを使うかを整理して直す。`plm`の
-      `phtest(method = "aux")`は、時間不変変数があると係数を位置で選ぶため`X̃`ではなく`X*`の係数を検定
-      してしまい（`reX`と`feX`の列数が等しい前提）、参照として使えない。この場合の参照値は、
-      ベンチマーク生成スクリプトでの独立な手計算になる。
-    - **参照実装**: 分散成分・係数・全`cov_type`は`plm`が基準（`re_time_invariant.json`）。
-      `linearmodels` 7.1も時間不変の列をwithin回帰の自由度に数えず同じ値になるため、
-      `zero_variance_regressor`・不均衡の2シナリオ・wagepanの時間不変版はclassical/hc1で`re.json`とも
-      比べる。
-    - 切片と共線な定数列・時間不変変数同士の共線など、設計行列が特異になる入力は特異性検出
-      （`ComputationError`）に任せる。これらの列は、between回帰（σ_u²の推定）では別名として落ちるため、
-      最終回帰（準偏差変換後、全列を残す）の特異性（`QuasiDemeanedRegressionFailed`）で検出される。
-  - **`REResult`の件数は`n_groups`で公開する**（実装済み。FEと同じ定義: `effects`の列名→グループ数の
-    `dict[str, int]`、`dk_time`は含まない）。`fe-spec.md`2章・`panel-common.md`2.1節の記述も揃えた。
-  - **分散成分を結果として公開する**（実装済み、2章）。`variance_method`を追加するときも、この項目が
-    「どの推定法の値か」を示す。
+- **不均衡パネルの2-way RE**: FEの2-wayと同じく`ValidationError`で拒否する（`validate_balanced_panel`を共有）。
+  3つの重みの閉形式（3.2節）はバランスパネルでしか成り立たない。`plm`は不均衡の2-wayにも3つの推定法の
+  モーメント行列を持つが、数値検証はしていない。
+- **個体と時点の2-way clustering**: クラスターは1列だけ（FE/RE共通、`panel-common.md`3.2節）。

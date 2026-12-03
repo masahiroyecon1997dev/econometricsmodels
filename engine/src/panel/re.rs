@@ -28,7 +28,7 @@
 //! - **分散成分の推定法**（`VarianceMethod`、`re-spec.md`3.1.2節）: 既定はSwamy-Arora。
 //!   `fit_with_variance_method`でWallace-Hussain・Amemiya（`plm`の`walhus`・`amemiya`）を選べる。
 //!   実装は`re/variance_method.rs`。内部FE（`internal_fe`）と準偏差変換以降は推定法によらず共通。
-//! - **時間不変の説明変数**（`re-spec.md`5章）を許容する（FEは識別できず拒否する）。内部FE推定は
+//! - **時間不変の説明変数**（`re-spec.md`3.1節）を許容する（FEは識別できず拒否する）。内部FE推定は
 //!   分散ゼロの列を拒否するため、`time_varying_regressor_indices`で選んだ時間変化のある列
 //!   （`k_tv`個）だけを渡し、`VarianceComponents.time_varying`にその列の添字を返す。σ_ε²の
 //!   自由度は`n - n_entities - k_tv`（`plm`と同じ）。最終回帰・`df_model`・F統計量・`cov_type`・

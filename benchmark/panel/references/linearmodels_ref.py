@@ -73,8 +73,8 @@ benchmarks/data/`に固定済みのCSVを読む（`benchmark/panel/freeze.py`参
    明示的な定数列を含めない限り切片を推定しない（`PanelOLS`と違い
    `entity_effects`が無いため、これを入れ忘れると切片自体が存在しないモデルに
    なってしまう）。呼び出し側で`exog`に`"const"`列（すべて1.0）を追加する。
-2. **`two_way`引数が無い**: REは常にentity方向のみ（v1は2-way REがスコープ外、
-   `re-spec.md`5章）。
+2. **`two_way`引数が無い**: REは常にentity方向のみ（`linearmodels`は2-way REを
+   持たないので、2-wayの参照は`plm`。`re-spec.md`4章）。
 3. **`f_statistic`は`res.f_statistic_robust`を使う**（FEと同じ）——
    `engine::panel::re::ReEstimator`のF統計量は`cov_type`に連動する
    Wald二次形式（`plm::pwaldtest`と同じ、`docs/spec/re-spec.md`3.5節）のため。

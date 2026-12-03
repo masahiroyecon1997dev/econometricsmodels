@@ -328,7 +328,7 @@ pub(crate) fn covers_every_combination(entity: &GroupCodes, time: &GroupCodes) -
 /// `validate_no_zero_variance_regressors`と同じ`column_is_zero_variance`（相対閾値）を使うため、
 /// ここで時間変化ありと判定された列は、そのままFEに渡しても分散ゼロで拒否されない。
 ///
-/// REが時間不変の列を許容するために使う（`re-spec.md`5章）。FEの`fit()`は分散ゼロの列を
+/// REが時間不変の列を許容するために使う（`re-spec.md`3.1節）。FEの`fit()`は分散ゼロの列を
 /// 拒否する設計のままで、この関数は拒否の代わりに「FEに渡す列を選ぶ」ために同じ判定を使う。
 pub(crate) fn time_varying_regressor_indices(x: &[Vec<f64>], entity: &GroupCodes) -> Vec<usize> {
     let within = WithinTransform::one_way(entity);

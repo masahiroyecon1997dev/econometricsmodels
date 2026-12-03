@@ -7,7 +7,7 @@
 ## RE
 
 - **REの内部FE（σ_ε²用）は`FeInput`と同じsingleton検証を継承するので、`T_i=1`のエンティティは`SingletonGroup`。ベンチマークデータは全エンティティ`T_i>=2`にする**: linearmodelsの`RandomEffects`はsingletonを処理できる（本実装の方が厳格）。詳細: `docs/spec/re-spec.md`3.1節。
-- **時間不変の説明変数は許容し、内部FEには時間変化のある列だけを渡す（`VarianceComponents.time_varying`で元の列に対応づける）。この対応を使う`re_r_squared_within`と`re_hausman_test`、`debug_assert_within_reuse_contract`は`k_tv`列で数える**: `fe.within_input().x()`の列数は`input.x()`ではなく`k_tv`。`plm::phtest(method="aux")`は時間不変の列があると係数を位置で選び間違えるので参照にしない。詳細: `docs/spec/re-spec.md`3.7節・5章。
+- **時間不変の説明変数は許容し、内部FEには時間変化のある列だけを渡す（`VarianceComponents.time_varying`で元の列に対応づける）。この対応を使う`re_r_squared_within`と`re_hausman_test`、`debug_assert_within_reuse_contract`は`k_tv`列で数える**: `fe.within_input().x()`の列数は`input.x()`ではなく`k_tv`。`plm::phtest(method="aux")`は時間不変の列があると係数を位置で選び間違えるので参照にしない。詳細: `docs/spec/re-spec.md`3.1節・3.7節。
 - **1-wayのSwamy-Aroraは`plm`の`swar`のトレース形（`dfcor=3`）で、バランス・不均衡で式を切り替えない**: `T_i`が全て等しいと閉形式に一致するので不連続が無い。linearmodelsの既定（`small_sample=False`）とは別の推定量で、比べるときは`small_sample=True`。詳細: `docs/spec/re-spec.md`3.1節。
 - **`variance_method`（`wallace_hussain`・`amemiya`）はバランスが`dfcor=1`の閉形式、不均衡の1-wayが`dfcor=3`のトレース形で、バランスでも両者の値は異なる。トレース形の式はproptestの不変性ではなく、観測ごとの行列に展開した参照実装との一致で守る**: 不変性のプロパティは式が一貫して誤っていても通る。回帰ガード: `trace_forms_match_the_observation_level_reference`。詳細: `docs/spec/re-spec.md`3.1.2節。
 - **between回帰は平均が単位間で一定の列を落とし`K_b`にも数えず、別名の列（Mundlak型）は`independent_columns_in_order`で列順に後ろを落とす。`OlsEstimator`を経由しない**: 落とさないと切片と共線で特異。`n_entities > k+1`が必要。詳細: `docs/spec/re-spec.md`3.1節。

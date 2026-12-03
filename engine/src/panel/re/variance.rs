@@ -101,7 +101,7 @@ pub(super) struct VarianceComponents {
 ///   （`re-spec.md`3.2節「σ_ε²の推定はFEのwithin回帰の残差分散をそのまま利用する」、
 ///   RE→FE→`OlsEstimator`の委譲チェーン）。FEは分散ゼロの列を拒否するため、時間不変の列は
 ///   内部FEに渡さない（`time_varying_regressor_indices`。REは時間不変の列を許容する、
-///   `re-spec.md`5章。`plm`が定数列を除いてwithin回帰の自由度を数えるのと同じ）。
+///   `re-spec.md`3.1節。`plm`が定数列を除いてwithin回帰の自由度を数えるのと同じ）。
 /// - **σ_u²（individual variance）**: 1-wayは`plm`の`swar`のトレース形（`dfcor = 3`）。
 ///   観測数`T_i`で重み付けしたbetween回帰（`between_regression`。エンティティ平均への
 ///   `OrthonormalDesign`のQRによる最小二乗。REは切片を持つためFEと異なりbetween回帰にも切片が要る）の
@@ -146,7 +146,7 @@ pub(super) fn swamy_arora_variance_components(
     }
 }
 
-/// 2-wayのSwamy-Arora分散成分（`re-spec.md`5章）。バランスパネル専用。
+/// 2-wayのSwamy-Arora分散成分（`re-spec.md`3.1.1節）。バランスパネル専用。
 ///
 /// `plm::ercomp(effect = "twoways", method = "swar")`のバランスパネルの式で、3つの成分が
 /// 独立な3本の式で決まる:

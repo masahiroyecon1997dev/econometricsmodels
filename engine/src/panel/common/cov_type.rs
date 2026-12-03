@@ -11,7 +11,7 @@ pub enum PanelEffects {
     /// entityのみ（FEは`fe-spec.md`3.1節、REは`re-spec.md`3章）。REでは`ReInput`に`time`が
     /// あっても使わない。
     OneWay,
-    /// entity + time（バランスパネル必須。FEは`fe-spec.md`1章、REは`re-spec.md`5章）。入力の
+    /// entity + time（バランスパネル必須。FEは`fe-spec.md`1章、REは`re-spec.md`3.1.1節）。入力の
     /// `time`が時間次元になる（無ければ`PanelError::TwoWayRequiresTime`）。
     TwoWay,
 }

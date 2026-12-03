@@ -423,7 +423,7 @@ def generate_fe_dataset(
     extra_columns: dict[str, np.ndarray] = {}
     if scenario == "one_dimensional_regressors":
         # entityだけで変わる`xi`と時点だけで変わる`xt`（どちらもwithin変換後に
-        # 全ゼロ）。2-way REは両方を許容する（`re-spec.md`5章）。
+        # 全ゼロ）。2-way REは両方を許容する（`re-spec.md`3.1節）。
         xi = rng.normal(size=n_entities)[entity_idx]
         xt = rng.normal(size=n_periods)[time_idx]
         y = y + _ONE_DIM_XI_COEF * xi + _ONE_DIM_XT_COEF * xt

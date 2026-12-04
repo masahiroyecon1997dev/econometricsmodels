@@ -45,6 +45,9 @@ dkはfixestの既定バンド幅（`n_t^0.25`）が本実装の既定
   どちらの固定効果ともネストしない列（残り3ケース）の2通り。`G = q+1`の
   境界は自由度の境界、サイズが偏ったクラスターはサイズの偏りを加える。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_cov_crosscheck.json`に書き出す。
+行列の出どころ: fixestの`vcov(summary(model, vcov = ...))`（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_crosscheck_fixtures
 """
@@ -69,7 +72,6 @@ from benchmark.common import (
     run_fixture_cli,
     two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import (
     K1_CSV,
@@ -370,7 +372,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_cov_crosscheck.json",
+        cov_purpose=(
+            "R fixestによる、FEの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャfe_crosscheck.jsonと同じケース。"
+        ),
     )

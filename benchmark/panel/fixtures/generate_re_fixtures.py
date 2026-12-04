@@ -14,6 +14,9 @@ data/`に固定済みのFEのCSV（`fe_{scenario}.csv`）をそのまま再利�
 （`run_re()`）固有の相違点」参照、ユーザー確認済み・2026-09-20）。Wooldridge
 データ（wagepan）は`load_wooldridge.py`経由で都度ロードする。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_cov.json`に書き出す。
+行列の出どころ: linearmodels `RandomEffects`の`res.cov`（切片`const`を含む。標準誤差の2乗が対角に並ぶ行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_fixtures
 """
@@ -32,7 +35,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
 from benchmark.panel.re_cases import (
@@ -149,7 +151,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_cov.json",
+        cov_purpose=(
+            "linearmodels主リファレンスによる、REの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャre.jsonと同じケース。"
+        ),
     )

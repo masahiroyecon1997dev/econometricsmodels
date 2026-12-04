@@ -24,6 +24,9 @@ t統計量・p値・信頼区間とF統計量のp値の自由度（clusterで`G-
 many_regressorsはREの`fit()`が
 `ValidationError`にする（`generate_re_crosscheck_fixtures.py`参照）ため含めない。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_statsmodels_cluster_cov.json`に書き出す。
+行列の出どころ: plmが準偏差変換した設計行列にstatsmodelsのOLSをクラスターロバストで当てたときの`cov_params()`。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_statsmodels_cluster_fixtures
 """
@@ -47,7 +50,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import (
     CLUSTER_IMBALANCED_CSV,
@@ -137,7 +139,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re_statsmodels_cluster.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_statsmodels_cluster_cov.json",
+        cov_purpose=(
+            "statsmodelsによる、REのクラスターロバスト共分散行列。標準誤差のフィクスチャre_statsmodels_cluster.jsonと同じケース。"
+        ),
     )

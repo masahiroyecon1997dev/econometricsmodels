@@ -35,6 +35,9 @@ fixestは`bandwidth == T-1`で最終ラグ項を落とすため（本実装と�
 その境界の参照値はこのフィクスチャだけが持つ。plmは最終ラグを落とさず、
 標準のBartlettカーネルと一致する。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_plm_cov_crosscheck.json`に書き出す。
+行列の出どころ: plm＋sandwichの`vcovHC`・`vcovSCC`（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_plm_crosscheck_fixtures
 """
@@ -58,7 +61,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import K1_CSV
 from benchmark.panel.fe_cases import (
@@ -242,7 +244,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_plm_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_plm_cov_crosscheck.json",
+        cov_purpose=(
+            "R plmによる、FEの係数の分散共分散行列（cluster・dk）。標準誤差のフィクスチャfe_plm_crosscheck.jsonと同じケース。"
+        ),
     )

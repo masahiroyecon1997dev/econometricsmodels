@@ -45,6 +45,9 @@ AIC/BICはRの`AIC()`/`BIC()`標準関数（残差分散を1パラメータと�
 経由で都度ロードする（データの再配布ライセンスが未確認のためCSVとして固定しない。
 `benchmark/linear/freeze.py`のdocstring参照）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`ols_cov_crosscheck.json`に書き出す。
+クロスチェックはRの`vcov`・`vcovHC`・`vcovCL`・`NeweyWest`（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.linear.fixtures.generate_ols_crosscheck_fixtures
 """
@@ -67,7 +70,6 @@ from benchmark.common import (
     run_fixture_cli,
     two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.linear.constants import (
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
@@ -382,7 +384,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "ols_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "ols_cov_crosscheck.json",
+        cov_purpose=(
+            "R（lm + sandwich）による、係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャols_crosscheck.jsonと同じケース。"
+        ),
     )

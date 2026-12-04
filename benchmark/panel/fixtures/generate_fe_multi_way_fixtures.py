@@ -22,6 +22,10 @@ HC2/HC3・cluster・dk・AIC/BIC・Within R²・F統計量はfixestが唯一の�
 `dk`（時点列`time`、バンド幅は本実装の既定式）・`dk_bw1`（明示バンド幅1）。fixestの`fixef.tol`は1e-11
 （`run_fixest_benchmark.R`参照。組合せが欠ける3次元以上では既定の1e-6だと約5e-9ずれる）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_multi_way_cov.json`に書き出す。
+行列の出どころは
+fixestの`vcov(summary(model, vcov = ...))`。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_multi_way_fixtures
 """
@@ -39,7 +43,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.panel.fe_multi_way_cases import (
     EFFECT_COLUMNS,
     NESTED_HC_FALLBACK_COV_TYPES,
@@ -144,7 +147,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_multi_way.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_multi_way_cov.json",
+        cov_purpose=(
+            "R fixestによる、FEの3次元以上の固定効果の係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャfe_multi_way.jsonと同じケース。"
+        ),
     )

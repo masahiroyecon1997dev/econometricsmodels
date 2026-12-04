@@ -11,6 +11,8 @@ linearmodelsにHC2・HC3が無いため、そのケースの標準誤差だけ�
 `K`の数え方）は`benchmark/panel/references/dummy_2sls_ref.py`のモジュールdocが正本。
 ケースは`benchmark/panel/fe_iv_cases.py`の`dummy_cases()`。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_iv_dummy_cov_crosscheck.json`に書き出す。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_iv_dummy_crosscheck_fixtures
 """
@@ -29,7 +31,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.panel.fe_iv_cases import dummy_cases
 from benchmark.panel.references.dummy_2sls_ref import run_dummy_2sls
 
@@ -66,7 +67,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_iv_dummy_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_iv_dummy_cov_crosscheck.json",
+        cov_purpose=(
+            "ダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はnumpy）による、FE-2SLSの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_dummy_crosscheck.jsonと同じケース。"
+        ),
     )

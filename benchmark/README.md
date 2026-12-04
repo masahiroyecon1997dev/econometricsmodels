@@ -25,6 +25,8 @@ python -m benchmark.linear.freeze                     # linear系のCSVのみ凍
 python -m benchmark.linear.fixtures.generate_ols_fixtures
 python -m benchmark.regenerate_all                    # 全系統CSV + 全JSONフィクスチャ
 python -m benchmark.regenerate_all --datasets-only    # 全系統CSVのみ（Rscript不要）
+python -m benchmark.regenerate_all --only 'iv.*'      # 一部のJSONだけ（CSVは作り直さない）
+python -m benchmark.regenerate_all --jobs 1           # 順に実行（既定は並列）
 ```
 
 各系統は `datasets.py`（DGP）／`freeze.py`（CSV凍結）／`references/`（リファレンス

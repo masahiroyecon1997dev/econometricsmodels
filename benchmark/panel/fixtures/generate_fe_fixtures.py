@@ -12,6 +12,9 @@
 （`benchmark/panel/freeze.py`参照）。Wooldridgeデータ（wagepan）は
 `load_wooldridge.py`経由で都度ロードする。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_cov.json`に書き出す。
+行列の出どころ: linearmodels `PanelOLS`の`res.cov`（標準誤差の2乗が対角に並ぶ行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_fixtures
 """
@@ -31,7 +34,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.panel.fe_cases import (
     FE_SCENARIOS,
     REFERENCE_COV_TYPES,
@@ -169,7 +171,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_cov.json",
+        cov_purpose=(
+            "linearmodels主リファレンスによる、FEの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャfe.jsonと同じケース。"
+        ),
     )

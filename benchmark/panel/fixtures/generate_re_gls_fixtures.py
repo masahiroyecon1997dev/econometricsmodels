@@ -8,7 +8,7 @@ classical・hc1を`re.json`で比べる）。ここでは`plm`の分散成分
 分散成分から先（GLS変換・係数・標準誤差・t検定）を`plm`とは独立な実装で確かめる。
 
 - **対象の統計量**: 係数・classicalと個体クラスター（t分布の自由度`G-1`）の標準誤差・
-  係数の分散共分散行列（`re_gls_cov.json`、`generate_re_gls_cov_fixtures.py`）・t統計量・p値・
+  係数の分散共分散行列（`re_gls_cov.json`）・t統計量・p値・
   信頼区間・傾き係数の同時F検定（statsmodelsの`f_test`）。statsmodelsは`Ω⁻¹`のCholesky分解で白色化し、本実装の準偏差変換
   （`Ω^{-1/2}`に比例）とは個体ごとの直交変換だけ違う。classicalと個体クラスターの共分散は
   この変換で変わらないが、HC1〜HC3・時点のクラスター・DKは観測ごとのスコアが変わるため
@@ -19,6 +19,10 @@ classical・hc1を`re.json`で比べる）。ここでは`plm`の分散成分
 - **シナリオ**: 不均衡パネル（`unbalanced`、時間不変の列を含む
   `time_invariant_unbalanced`・極端な不均衡の`time_invariant_multi_unbalanced`）と、
   経路の確認用のバランスパネル（`baseline`）。`O×O`の`Ω`を作るので小さいパネルに限る。
+
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_gls_cov.json`に書き出す。
+行列の出どころ: plmの分散成分から組んだ密な`Ω`でのstatsmodels `GLS`の`cov_params()`
+（classicalと個体クラスター）。
 
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_gls_fixtures
@@ -38,7 +42,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.panel.re_gls_cases import COV_TYPES, SCENARIOS
 from benchmark.panel.references.r import run_re_plm_r
 from benchmark.panel.references.statsmodels_ref import run_re_gls
@@ -95,7 +98,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re_gls.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_gls_cov.json",
+        cov_purpose=(
+            "statsmodels GLS（plmの分散成分から組んだ密なΩ）による、REの係数の分散共分散行列。標準誤差のフィクスチャre_gls.jsonと同じケース。"
+        ),
     )

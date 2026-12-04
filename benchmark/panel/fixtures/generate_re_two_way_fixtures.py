@@ -41,6 +41,9 @@
   個人ごとに一定の`educ`と時点トレンド`yr`（時点列`year`の複製、絶対年）を加えた
   `lwage ~ married + union + expersq + educ + yr`。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_two_way_cov.json`に書き出す。
+行列の出どころ: plmの2-wayランダム効果モデルの共分散行列（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_two_way_fixtures
 """
@@ -63,7 +66,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.re_two_way_cases import (
     COV_TYPES,
@@ -173,7 +175,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re_two_way.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_two_way_cov.json",
+        cov_purpose=(
+            "R plmによる、2-way REの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャre_two_way.jsonと同じケース。"
+        ),
     )

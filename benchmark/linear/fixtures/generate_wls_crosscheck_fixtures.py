@@ -26,6 +26,9 @@ fixtures/benchmarks/data/`に固定済みのCSVを読む（`benchmark/linear/fre
 参照）。401ksubs（Wooldridge）は`load_wooldridge.py`経由で都度ロードする
 （データの再配布ライセンスが未確認のためCSVとして固定しない）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`wls_cov_crosscheck.json`に書き出す。
+クロスチェックはRの`lm(weights=)`に対する`vcov`・`vcovHC`・`vcovCL`・`NeweyWest`。
+
 使用例（リポジトリルートから）:
     python -m benchmark.linear.fixtures.generate_wls_crosscheck_fixtures
 """
@@ -48,7 +51,6 @@ from benchmark.common import (
     run_fixture_cli,
     two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.linear.constants import (
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
@@ -340,7 +342,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "wls_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "wls_cov_crosscheck.json",
+        cov_purpose=(
+            "R（lm + sandwich）による、係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャwls_crosscheck.jsonと同じケース。"
+        ),
     )

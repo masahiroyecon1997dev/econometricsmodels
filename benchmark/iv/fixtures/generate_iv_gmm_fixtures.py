@@ -32,6 +32,9 @@ GMM固有の`weight_type`軸（`cov_type`とは独立、`iv-spec.md`1.2節）が
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのCSVを読む
 （`benchmark/iv/freeze.py`参照）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`iv_gmm_cov.json`に書き出す。
+行列の出どころ: linearmodels `IVGMM`の`res.cov`（標準誤差の2乗が対角に並ぶ行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.iv.fixtures.generate_iv_gmm_fixtures
 """
@@ -51,7 +54,6 @@ from benchmark.common import (
     imbalanced_cluster_groups,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.iv.constants import (
     CARD_INSTRUMENTS,
     CARD_OTHER_WEIGHT_TYPES,
@@ -490,7 +492,11 @@ def _run_cluster_case(
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "iv_gmm.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "iv_gmm_cov.json",
+        cov_purpose=(
+            "linearmodels主リファレンスによる、GMMの係数の分散共分散行列（重みの種類×cov_typeごと）。標準誤差のフィクスチャiv_gmm.jsonと同じケース。"
+        ),
     )

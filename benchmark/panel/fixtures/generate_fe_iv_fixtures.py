@@ -24,6 +24,10 @@ fixestの`sargan`は`e'e/n`の尺度（統計量の分子は同じ）。本実�
 
 `benchmark/panel/fe_iv_cases.py`の`fixest_cases()`。1-way・2-way・3-way、`x_exog`が空、信頼水準0.90。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_iv_cov.json`に書き出す。
+行列の出どころは
+fixestの`vcov(summary(model, vcov = ...))`。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_iv_fixtures
 """
@@ -41,7 +45,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.panel.fe_iv_cases import Case, fixest_cases, formula
 from benchmark.panel.references.r import default_dk_bandwidth, run_fixest_iv_r
 
@@ -157,7 +160,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_iv.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_iv_cov.json",
+        cov_purpose=(
+            "R fixestによる、FE-2SLSの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャfe_iv.jsonと同じケース。"
+        ),
     )

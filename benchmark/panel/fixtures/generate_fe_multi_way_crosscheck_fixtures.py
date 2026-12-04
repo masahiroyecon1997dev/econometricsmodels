@@ -15,6 +15,8 @@
 - 比べる量は、係数・標準誤差・`t`値・`p`値・信頼区間・係数の分散共分散行列・行ごとの残差（固定効果の和の照合）・
   `df_resid`・`df_model`。`AbsorbingLS`の`rsquared`は吸収後の別定義のため含めない。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_multi_way_cov_crosscheck.json`に書き出す。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_multi_way_crosscheck_fixtures
 """
@@ -30,7 +32,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.panel.fe_multi_way_cases import COV_TYPES, EFFECT_COLUMNS
 from benchmark.panel.fixtures.generate_fe_multi_way_fixtures import csv_path
 from benchmark.panel.multi_way_datasets import MULTI_WAY_SCENARIOS
@@ -104,7 +105,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_multi_way_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_multi_way_cov_crosscheck.json",
+        cov_purpose=(
+            "linearmodels AbsorbingLSによる、FEの3次元以上の固定効果の係数の分散共分散行列（classical・hc1）。標準誤差のフィクスチャfe_multi_way_crosscheck.jsonと同じケース。"
+        ),
     )

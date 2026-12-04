@@ -11,6 +11,9 @@
 tobit_censoring_bounds.json を読む（`benchmark/nonlinear/freeze.py` 参照）。
 Wooldridge mroz（hours、生スケール）は `load_wooldridge` 経由で都度ロードする。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`tobit_cov.json`に書き出す。
+行列の出どころ: `(β, log σ)`の行列をヤコビアン`diag(1,…,1,σ)`で`(β, σ)`空間へ変換したもの（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.nonlinear.fixtures.generate_tobit_fixtures
 """
@@ -18,7 +21,6 @@ Wooldridge mroz（hours、生スケール）は `load_wooldridge` 経由で都�
 from __future__ import annotations
 
 from benchmark.common import BENCHMARKS_DIR, run_fixture_cli
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.nonlinear.fixtures._tobit_fixtures import build
 
 
@@ -28,7 +30,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "tobit.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "tobit_cov.json",
+        cov_purpose=(
+            "R AER::tobit（survreg）による、Tobitの係数の分散共分散行列（cov_typeごと、末尾にsigmaを含む）。標準誤差のフィクスチャtobit.jsonと同じケース。"
+        ),
     )

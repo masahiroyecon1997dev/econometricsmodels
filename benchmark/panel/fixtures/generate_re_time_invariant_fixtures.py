@@ -53,6 +53,9 @@ REは時間不変の説明変数（within変換後に分散がゼロの列）を
 説明変数がすべて時間不変の場合は`plm`が`empty model`で失敗するため、このフィクスチャ
 には含めない（テスト側でnumpyによる独立な手計算と比較する）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_time_invariant_cov.json`に書き出す。
+行列の出どころ: plmの共分散行列（標準誤差の計算に使った行列そのもの。時不変の説明変数を含むケース）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_time_invariant_fixtures
 """
@@ -75,7 +78,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.re_time_invariant_cases import (
     COV_TYPES,
@@ -201,7 +203,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re_time_invariant.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_time_invariant_cov.json",
+        cov_purpose=(
+            "R plmによる、時不変の説明変数を含むREの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャre_time_invariant.jsonと同じケース。"
+        ),
     )

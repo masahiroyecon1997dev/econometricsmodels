@@ -38,6 +38,9 @@ iv_crosscheck.json）を生成するスクリプト。
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのCSVを読む
 （`benchmark/iv/freeze.py`参照）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`iv_cov_crosscheck.json`に書き出す。
+行列の出どころ: Rの`vcov`・`vcovHC`・`vcovCL`・`NeweyWest`（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.iv.fixtures.generate_iv_crosscheck_fixtures
 """
@@ -60,7 +63,6 @@ from benchmark.common import (
     run_fixture_cli,
     two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.iv.constants import (
     CARD_INSTRUMENTS,
@@ -527,7 +529,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "iv_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "iv_cov_crosscheck.json",
+        cov_purpose=(
+            "R（ivreg + sandwich）による、2SLSの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャiv_crosscheck.jsonと同じケース。"
+        ),
     )

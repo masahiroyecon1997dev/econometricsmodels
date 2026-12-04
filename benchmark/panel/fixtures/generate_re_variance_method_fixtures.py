@@ -38,6 +38,9 @@ cluster・dk）、それ以外はclassicalとclusterだけを持つ（手計算�
   plmと比べる。
 - 不均衡の1-wayのケースは`swamy_arora`も持ち、plmの`swar`（`dfcor = 3`のトレース形）と比べる。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_variance_method_cov.json`に書き出す。
+行列の出どころ: plmの共分散行列（標準誤差の計算に使った行列そのもの。推定法〔Swamy-Arora・Wallace-Hussain・Amemiya・Nerlove・与えた分散成分〕ごと）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_variance_method_fixtures
 """
@@ -58,7 +61,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.re_variance_method_cases import (
     CASES,
@@ -231,7 +233,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re_variance_method.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_variance_method_cov.json",
+        cov_purpose=(
+            "R plmによる、分散成分の推定法別のREの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャre_variance_method.jsonと同じケース。"
+        ),
     )

@@ -13,6 +13,9 @@
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのCSVを読む
 （`benchmark/iv/freeze.py`参照）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`iv_cov.json`に書き出す。
+行列の出どころ: linearmodels `IV2SLS`の`res.cov`（標準誤差の2乗が対角に並ぶ行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.iv.fixtures.generate_iv_fixtures
 """
@@ -33,7 +36,6 @@ from benchmark.common import (
     run_fixture_cli,
     two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.iv.constants import (
     CARD_INSTRUMENTS,
     CARD_REGION_COLUMN,
@@ -350,7 +352,11 @@ def _run_cluster_g2_case() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "iv.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "iv_cov.json",
+        cov_purpose=(
+            "linearmodels主リファレンスによる、2SLSの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャiv.jsonと同じケース。"
+        ),
     )

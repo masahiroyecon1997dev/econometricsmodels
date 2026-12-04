@@ -9,6 +9,8 @@ R `momentfit`（`benchmark/iv/references/run_momentfit.R`）に渡す。`linearm
 `benchmark/panel/references/within_gmm_r.py`のモジュールdocが正本。
 ケースは`benchmark/panel/fe_iv_gmm_cases.py`の`crosscheck_cases()`。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_iv_gmm_cov_crosscheck.json`に書き出す。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_iv_gmm_crosscheck_fixtures
 """
@@ -28,7 +30,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.panel.fe_iv_gmm_cases import GmmCase, crosscheck_cases
 from benchmark.panel.references.within_gmm_r import run_within_momentfit
 
@@ -80,7 +81,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_iv_gmm_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_iv_gmm_cov_crosscheck.json",
+        cov_purpose=(
+            "within変換後のデータへのR momentfitによる、FE-GMMの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_gmm_crosscheck.jsonと同じケース。"
+        ),
     )

@@ -13,6 +13,9 @@ statsmodels のような独立系統の主リファレンスが無く、主・�
 
 生成ロジックは `generate_tobit_fixtures.py` と共有する（`_tobit_fixtures.build`）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`tobit_cov_crosscheck.json`に書き出す。
+行列の出どころ: `(β, log σ)`の行列をヤコビアン`diag(1,…,1,σ)`で`(β, σ)`空間へ変換したもの（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.nonlinear.fixtures.generate_tobit_crosscheck_fixtures
 """
@@ -20,7 +23,6 @@ statsmodels のような独立系統の主リファレンスが無く、主・�
 from __future__ import annotations
 
 from benchmark.common import BENCHMARKS_DIR, run_fixture_cli
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.nonlinear.fixtures._tobit_fixtures import build
 
 
@@ -30,7 +32,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "tobit_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "tobit_cov_crosscheck.json",
+        cov_purpose=(
+            "R censReg（maxLik）による、Tobitの係数の分散共分散行列（cov_typeごと、末尾にsigmaを含む）。標準誤差のフィクスチャtobit_crosscheck.jsonと同じケース。"
+        ),
     )

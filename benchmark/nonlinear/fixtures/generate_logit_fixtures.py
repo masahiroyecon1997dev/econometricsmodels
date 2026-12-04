@@ -14,6 +14,9 @@ docstring参照）。`hc1`は`generate_logit_crosscheck_fixtures.py`（R側、�
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのlogit_*.csvを読む
 （`benchmark/nonlinear/freeze.py`参照）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`logit_cov.json`に書き出す。
+行列の出どころ: statsmodelsの`cov_params()`（`fit(cov_type=...)`の行列。opgはスコアから手計算した`(Σ sᵢsᵢ')⁻¹`）。hc1はstatsmodelsに無いため含まない。
+
 使用例（リポジトリルートから）:
     python -m benchmark.nonlinear.fixtures.generate_logit_fixtures
 """
@@ -36,7 +39,6 @@ from benchmark.common import (
     imbalanced_cluster_groups,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.nonlinear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     NON_NEWTON_SOLVERS,
@@ -236,7 +238,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "logit.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "logit_cov.json",
+        cov_purpose=(
+            "statsmodels主リファレンスによる、Logitの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャlogit.jsonと同じケース。"
+        ),
     )

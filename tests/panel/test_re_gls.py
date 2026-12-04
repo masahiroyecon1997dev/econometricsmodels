@@ -14,7 +14,7 @@ HC1〜HC3は観測ごとのスコアが変わるため対象外（`plm`の`vcovH
 参照は`plm`だけで、ここでは本実装の値が`GLS`に与えた値と一致することを前提として確かめる。
 
 フィクスチャ: `tests/fixtures/benchmarks/re_gls.json`・`re_gls_cov.json`
-（`benchmark/panel/fixtures/generate_re_gls_fixtures.py`・`generate_re_gls_cov_fixtures.py`）。
+（`benchmark/panel/fixtures/generate_re_gls_fixtures.py`で生成）。
 """
 
 from __future__ import annotations

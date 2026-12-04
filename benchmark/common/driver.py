@@ -1,7 +1,7 @@
 """フィクスチャ生成スクリプトの共通ドライバ。
 
-現時点では `run_fixture_cli`（`generate_*_fixtures.py` 11ファイルで一字一句同じ
-だった `__main__` ブロックを1関数に集約したもの）のみ。当初構想していた
+現時点では `run_fixture_cli`（`generate_*_fixtures.py` の `__main__` の共通処理）の
+み。当初構想していた
 `MethodBenchmarkSpec` / `build_fixture_json`（メインループのデータ駆動化）は
 見送った——OLS〜IV/IV-GMM の6手法すべて軽量な共有ヘルパー（本関数・
 `benchmark.linear.references.r.run_lm_r`・`benchmark.common.reference.r` の
@@ -15,6 +15,8 @@ import argparse
 import json
 from collections.abc import Callable, Iterable
 from pathlib import Path
+
+from benchmark.common.cov_fixtures import build_cov_fixtures, strip_cov_params
 
 
 def group_by_dataset_source(
@@ -57,11 +59,18 @@ def run_fixture_cli(
     default_output: str | Path,
     *,
     description: str | None = None,
+    cov_output: str | Path | None = None,
+    cov_purpose: str | None = None,
 ) -> None:
     """`generate_<手法>_fixtures.py` 共通の `__main__` 処理。
 
     `--output` をパースし、`build_fixtures_fn()` の結果を JSON として書き出して
-    バイト数を表示する。`--output` の既定値以外は全手法で完全に同一だった。
+    バイト数を表示する。`cov_output` を渡した手法は、1回の計算結果を2つのファイルに
+    分けて書く。統計量のJSONからは `cov_params` を除き、行列のJSON（`cov_output`）には
+    `cov_params` だけを残す（`benchmark/common/cov_fixtures.py`）。
+
+    `--cov-output` を省略して `--output` を指定した場合、行列のJSONは `--output` と同じ
+    ディレクトリに書く（出力先を変えたのに、行列だけが既定の場所に書かれないように）。
 
     Args:
         build_fixtures_fn: 引数なしで手法1つ分の fixtures dict を返す関数。
@@ -69,14 +78,44 @@ def run_fixture_cli(
             `benchmark.common.BENCHMARKS_DIR / "<手法>.json"`）。
         description: argparse の description（通常は呼び出し元モジュールの
             `__doc__`）。
+        cov_output: 行列のJSONの既定パス。係数の分散共分散行列が無い手法は省略する。
+        cov_purpose: 行列のJSONの `_meta.purpose` に残す説明。`cov_output` と一緒に渡す。
+
+    Raises:
+        ValueError: `cov_output` と `cov_purpose` の片方だけを渡した場合。
     """
+    if (cov_output is None) != (cov_purpose is None):
+        raise ValueError("pass cov_output and cov_purpose together")
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--output", default=str(default_output))
+    parser.add_argument("--output")
+    if cov_output is not None:
+        parser.add_argument("--cov-output")
     args = parser.parse_args()
+    output_path = Path(args.output or default_output)
 
     fixtures = build_fixtures_fn()
 
-    output_path = Path(args.output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json.dumps(fixtures, indent=2, ensure_ascii=False))
-    print(f"wrote {output_path} ({len(json.dumps(fixtures))} bytes)")
+    if cov_output is None:
+        _write_json(output_path, fixtures)
+        return
+    if args.cov_output:
+        cov_path = Path(args.cov_output)
+    elif args.output:
+        cov_path = output_path.parent / Path(cov_output).name
+    else:
+        cov_path = Path(cov_output)
+    _write_json(output_path, strip_cov_params(fixtures))
+    _write_json(
+        cov_path,
+        build_cov_fixtures(
+            fixtures,
+            source_fixture=Path(default_output).name,
+            purpose=cov_purpose,
+        ),
+    )
+
+
+def _write_json(path: Path, fixtures: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(fixtures, indent=2, ensure_ascii=False))
+    print(f"wrote {path} ({len(json.dumps(fixtures))} bytes)")

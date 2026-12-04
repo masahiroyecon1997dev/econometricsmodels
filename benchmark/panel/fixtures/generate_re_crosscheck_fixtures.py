@@ -85,6 +85,9 @@ REのaic/bic/log_likelihoodの独立検証は現時点で行わない
 `cluster_col`にentity以外を指定した場合は、plmがクラスターにできるのが
 group/timeのみでリファレンスが存在しないため、このフィクスチャでは扱わない。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_cov_crosscheck.json`に書き出す。
+行列の出どころ: plm＋sandwichの`vcov`・`vcovHC`・`vcovSCC`（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_crosscheck_fixtures
 """
@@ -108,7 +111,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import (
     CLUSTER_IMBALANCED_CSV,
@@ -424,7 +426,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_cov_crosscheck.json",
+        cov_purpose=(
+            "R plmによる、REの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャre_crosscheck.jsonと同じケース。"
+        ),
     )

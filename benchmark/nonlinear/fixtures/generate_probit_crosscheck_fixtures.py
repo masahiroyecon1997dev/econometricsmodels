@@ -18,6 +18,9 @@ probit_crosscheck.json）を生成するスクリプト。
 このスクリプト自体は`benchmark/`側に置く。生成される`probit_crosscheck.json`は
 `tests/fixtures/benchmarks/`に置く。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`probit_cov_crosscheck.json`に書き出す。
+行列の出どころ: Rの観測情報行列ベースの`vc`（標準誤差の計算に使った行列そのもの。classical・hc0・hc1・cluster・opg）。hc1はここが主リファレンス。
+
 使用例（リポジトリルートから）:
     python -m benchmark.nonlinear.fixtures.generate_probit_crosscheck_fixtures
 """
@@ -40,7 +43,6 @@ from benchmark.common import (
     load_frozen_dataset,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.common.load_wooldridge import load_apple_adoption
 from benchmark.nonlinear.constants import (
@@ -268,7 +270,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "probit_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "probit_cov_crosscheck.json",
+        cov_purpose=(
+            "R（glm + sandwich）による、Probitの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャprobit_crosscheck.jsonと同じケース。"
+        ),
     )

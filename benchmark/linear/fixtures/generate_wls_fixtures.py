@@ -16,6 +16,9 @@ fixtures/benchmarks/data/`に固定済みのCSVを読む（`benchmark/linear/fre
 参照）。401ksubs（Wooldridge）は`load_wooldridge.py`経由で都度ロードする
 （データの再配布ライセンスが未確認のためCSVとして固定しない）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`wls_cov.json`に書き出す。
+主リファレンスはstatsmodelsの`cov_params()`（`wls.fit(cov_type=...)`の行列）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.linear.fixtures.generate_wls_fixtures
 """
@@ -36,7 +39,6 @@ from benchmark.common import (
     run_fixture_cli,
     two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.linear.constants import (
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
@@ -346,7 +348,11 @@ def _run_401ksubs_case(cov_type: str, cluster: str | None = None) -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "wls.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "wls_cov.json",
+        cov_purpose=(
+            "statsmodels主リファレンスによる、係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャwls.jsonと同じケース。"
+        ),
     )

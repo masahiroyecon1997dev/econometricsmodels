@@ -74,19 +74,22 @@ from benchmark.common import (
     DATA_DIR,
     WAGEPAN_ENTITY,
     WAGEPAN_TIME,
+    WAGEPAN_TREND,
     WAGEPAN_Y,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
+from benchmark.panel.constants import (
+    HAUSMAN_KEY,
+)
 from benchmark.panel.re_time_invariant_cases import (
     COV_TYPES,
-    HAUSMAN_KEY,
     SCENARIO_CSV,
     SCENARIO_X_COLS,
     SCENARIOS,
     WAGEPAN_COV_TYPES,
-    WAGEPAN_TREND,
     WAGEPAN_X_TIME_INVARIANT,
     WAGEPAN_X_TREND,
 )
@@ -97,17 +100,13 @@ from benchmark.panel.references.r import (
 )
 
 
-def _formula(y: str, x_cols: list[str]) -> str:
-    return f"{y} ~ {' + '.join(x_cols)}"
-
-
 def build_fixtures() -> dict:
     fixtures: dict = {}
     for scenario in SCENARIOS:
         csv_path = (
             DATA_DIR / f"{SCENARIO_CSV.get(scenario, f'fe_{scenario}')}.csv"
         )
-        formula = _formula("y", SCENARIO_X_COLS[scenario])
+        formula = build_formula("y", SCENARIO_X_COLS[scenario])
         bandwidth = default_dk_bandwidth(csv_path)
         entry: dict = {}
         for cov_type in COV_TYPES:
@@ -136,7 +135,7 @@ def build_fixtures() -> dict:
             ("wagepan", WAGEPAN_X_TIME_INVARIANT),
             ("wagepan_trend", WAGEPAN_X_TREND),
         ]:
-            formula = _formula(WAGEPAN_Y, x_cols)
+            formula = build_formula(WAGEPAN_Y, x_cols)
             entry: dict = {
                 cov_type: run_re_plm_r(
                     csv_path,

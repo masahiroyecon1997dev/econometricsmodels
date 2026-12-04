@@ -9,6 +9,9 @@ from __future__ import annotations
 import polars as pl
 
 from benchmark.common import WAGEPAN_ENTITY, WAGEPAN_TIME, WAGEPAN_X
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
 from benchmark.panel.fe_cases import NUMERIC_SCENARIOS
 from benchmark.panel.re_time_invariant_cases import WAGEPAN_X_TIME_INVARIANT
 
@@ -16,7 +19,7 @@ from benchmark.panel.re_time_invariant_cases import WAGEPAN_X_TIME_INVARIANT
 # （`generate_re_crosscheck_fixtures.py`のモジュールdoc「このフィクスチャだけが持つ統計量」
 # 参照）。classical/hc1はre.jsonのlinearmodelsでも
 # 検証するが、独立実装（plm）でも全統計量を検証する（F統計量を含む）。
-CROSSCHECK_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
+CROSSCHECK_COV_TYPES = PANEL_COV_TYPES
 
 # many_regressors（k=20、40エンティティ、T=6）はcluster（補助回帰の傾き係数
 # `2k=40`がG=40以下）・dk（検定対象`k=20`がT-1=5超）でハウスマン検定の
@@ -24,25 +27,18 @@ CROSSCHECK_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
 # 失敗するため、cluster/dkの標準誤差の対象外にする
 # （`generate_re_crosscheck_fixtures.py`の`_STRUCTURALLY_SINGULAR`）。
 SCENARIO_COV_TYPES: dict[str, list[str]] = {
-    "many_regressors": ["classical", "hc1", "hc2", "hc3"],
+    "many_regressors": [
+        c for c in CROSSCHECK_COV_TYPES if c not in ("cluster", "dk")
+    ],
 }
 
 # wagepan（T=8）はdkも対象にする。`WAGEPAN_X`は3変数（ハウスマン検定の対象も
 # 3個）で`T-1=7 > 3`のため成立する。時点列は`year`。
-WAGEPAN_CROSSCHECK_COV_TYPES = [
-    "classical",
-    "hc1",
-    "hc2",
-    "hc3",
-    "cluster",
-    "dk",
-]
+WAGEPAN_CROSSCHECK_COV_TYPES = PANEL_COV_TYPES
 
 # ハウスマン検定はRE本体のcov_typeに連動するため、全cov_typeを対象にする
 # （`generate_re_crosscheck_fixtures.py`のモジュールdoc「ハウスマン検定」参照）。
-HAUSMAN_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-
-HAUSMAN_KEY = "hausman"
+HAUSMAN_COV_TYPES = PANEL_COV_TYPES
 
 # `dk_bandwidth`を明示指定した場合の標準誤差・推論統計量とハウスマン検定
 # （`vcovSCC`の`maxlag`に対応）。自動選択（`floor(4*(T/100)^(2/9))`）はT=6でも
@@ -127,7 +123,11 @@ UNBALANCED_SCENARIOS = [
 # wagepanと同じ列）も同じ形で持つ。
 WAGEPAN_TIME_INVARIANT = "wagepan_time_invariant"
 
-WAGEPAN_DATASETS = ["wagepan", WAGEPAN_UNBALANCED, WAGEPAN_TIME_INVARIANT]
+# クロスチェック（`re_crosscheck.json`）が持つ実データ。時間不変の列を含む版は
+# `re_time_invariant_cases.py`のクロスチェックが持つ。
+WAGEPAN_CROSSCHECK_DATASETS = ["wagepan", WAGEPAN_UNBALANCED]
+
+WAGEPAN_DATASETS = [*WAGEPAN_CROSSCHECK_DATASETS, WAGEPAN_TIME_INVARIANT]
 
 WAGEPAN_REFERENCE_COV_TYPES = ["classical", "hc1"]
 

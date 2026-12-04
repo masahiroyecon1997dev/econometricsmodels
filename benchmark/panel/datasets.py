@@ -540,6 +540,7 @@ def generate_fe_dataset(
 # 乱数ではなく3桁に丸めた固定値で、`xi`は個体間でのみ、`xt`は時点間でのみ変わる
 # （どちらもRE（2-way）で許容される）。`benchmark/panel/freeze.py`が
 # `re_two_way_small.csv`に固定する。
+RE_TWO_WAY_SMALL_NAME = "re_two_way_small"
 RE_TWO_WAY_SMALL_Y = [
     2.973, 0.102, -4.005, -1.69, 4.512, 2.697,
     1.044, 0.361, 0.457, -1.063, -3.188, -3.244,

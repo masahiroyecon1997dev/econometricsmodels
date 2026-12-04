@@ -61,14 +61,18 @@ from _re_oracle import (
 from _tolerances import TOLERANCES
 from econometricsmodels import RE, ErrorCode, REOptions, ValidationError
 
+from benchmark.common import (
+    WAGEPAN_TREND,
+)
+from benchmark.panel.constants import (
+    HAUSMAN_KEY,
+)
 from benchmark.panel.re_time_invariant_cases import (
     COV_TYPES,
-    HAUSMAN_KEY,
     SCENARIO_CSV,
     SCENARIO_X_COLS,
     SCENARIOS,
     WAGEPAN_COV_TYPES,
-    WAGEPAN_TREND,
     WAGEPAN_X_TIME_INVARIANT,
     WAGEPAN_X_TREND,
 )

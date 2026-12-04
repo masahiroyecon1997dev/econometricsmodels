@@ -64,13 +64,17 @@ from econometricsmodels import (
     REOptions,
 )
 
+from benchmark.common import (
+    WAGEPAN_TREND,
+)
+from benchmark.panel.constants import (
+    HAUSMAN_KEY,
+)
 from benchmark.panel.re_variance_method_cases import (
     ALL_COV_TYPES,
     AMEMIYA_REJECTED_CASES,
     CASES,
-    HAUSMAN_KEY,
     WAGEPAN_CSV,
-    WAGEPAN_TREND,
     Case,
     with_mean_columns,
 )

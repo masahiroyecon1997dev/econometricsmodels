@@ -70,12 +70,16 @@ from benchmark.common import (
     WAGEPAN_Y,
     group_by_dataset_source,
     run_fixture_cli,
+    three_group_labels,
     two_group_labels,
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import (
     K1_CSV,
     cluster_imbalanced_frame,
+)
+from benchmark.panel.constants import (
+    SCENARIO_X_COLS,
 )
 from benchmark.panel.fe_cases import (
     CROSSCHECK_COV_TYPES,
@@ -88,7 +92,6 @@ from benchmark.panel.fe_cases import (
     dk_three_periods_frame,
     two_way_cluster_frame,
 )
-from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
 from benchmark.panel.references.r import default_dk_bandwidth, run_fixest_r
 
 NUMERIC_SCENARIOS = FE_SCENARIOS
@@ -176,7 +179,7 @@ def _run_cluster_g3_two_slopes_case(tmpdir: Path) -> dict:
     entityとは無関係な3グループ（行番号%3）を都度動的付与する。
     """
     df = pl.read_csv(DATA_DIR / "fe_baseline.csv")
-    groups = [str(i % 3) for i in range(df.height)]
+    groups = three_group_labels(df.height)
     df = df.with_columns(pl.Series("cluster_group", groups))
     csv_path = tmpdir / "fe_baseline_with_cluster_g3.csv"
     df.write_csv(csv_path)

@@ -41,12 +41,14 @@ from _re_oracle import (
 from _tolerances import TOLERANCES
 from econometricsmodels import RE, REOptions
 
+from benchmark.common import (
+    WAGEPAN_TREND,
+)
 from benchmark.panel.re_two_way_cases import (
     COV_TYPES,
     SMALL_PANEL_CASES,
     SMALL_PANEL_CSV,
     SYNTHETIC_CASES,
-    WAGEPAN_TREND,
     WAGEPAN_X_TWO_WAY,
 )
 

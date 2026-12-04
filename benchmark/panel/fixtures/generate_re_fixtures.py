@@ -36,7 +36,9 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
-from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
+from benchmark.panel.constants import (
+    SCENARIO_X_COLS,
+)
 from benchmark.panel.re_cases import (
     REFERENCE_COV_TYPES,
     SCENARIOS,

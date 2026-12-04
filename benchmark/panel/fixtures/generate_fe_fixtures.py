@@ -34,17 +34,15 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
+from benchmark.panel.constants import (
+    SCENARIO_X_COLS,
+)
 from benchmark.panel.fe_cases import (
     FE_SCENARIOS,
     REFERENCE_COV_TYPES,
     WAGEPAN_REFERENCE_COV_TYPES,
 )
 from benchmark.panel.references.linearmodels_ref import run
-
-# many_regressorsのみx1..x20（他シナリオはx1, x2の既定）。
-SCENARIO_X_COLS: dict[str, list[str]] = {
-    "many_regressors": [f"x{i}" for i in range(1, 21)],
-}
 
 
 def _run_effects(scenario: str, cov_type: str, *, two_way: bool) -> dict:

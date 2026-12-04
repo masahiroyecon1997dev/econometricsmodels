@@ -96,6 +96,9 @@ from benchmark.panel.cluster_cases import (
     cluster_g3_groups,
     cluster_imbalanced_groups,
 )
+from benchmark.panel.constants import (
+    HAUSMAN_KEY,
+)
 from benchmark.panel.fe_cases import NUMERIC_SCENARIOS, dk_three_periods_frame
 from benchmark.panel.re_cases import (
     CROSSCHECK_COV_TYPES,
@@ -103,9 +106,9 @@ from benchmark.panel.re_cases import (
     DK_EXPLICIT_BANDWIDTHS,
     HAUSMAN_COV_TYPES,
     HAUSMAN_DK_BANDWIDTH_KEY,
-    HAUSMAN_KEY,
     SCENARIO_COV_TYPES,
     WAGEPAN_CROSSCHECK_COV_TYPES,
+    WAGEPAN_CROSSCHECK_DATASETS,
     WAGEPAN_UNBALANCED,
     wagepan_unbalanced,
 )
@@ -398,17 +401,13 @@ def test_dk_three_periods_hausman_matches_plm(crosscheck):
 # ── 凍結フィクスチャとの数値照合（実データ: Wooldridge wagepan） ───────
 
 
-# `wagepan`（バランス）と、行を落とした不均衡版`wagepan_unbalanced`（観測数2・4・7・8）。
-WAGEPAN_DATASETS = ["wagepan", WAGEPAN_UNBALANCED]
-
-
 def _wagepan_frame(dataset: str) -> pl.DataFrame:
     df = load_wooldridge_dataset("wagepan")
     return wagepan_unbalanced(df) if dataset == WAGEPAN_UNBALANCED else df
 
 
 @pytest.mark.parametrize("cov_type", WAGEPAN_CROSSCHECK_COV_TYPES)
-@pytest.mark.parametrize("dataset", WAGEPAN_DATASETS)
+@pytest.mark.parametrize("dataset", WAGEPAN_CROSSCHECK_DATASETS)
 def test_wagepan_matches_plm(crosscheck, dataset, cov_type):
     df = _wagepan_frame(dataset)
     options = _re_options(
@@ -425,7 +424,7 @@ def test_wagepan_matches_plm(crosscheck, dataset, cov_type):
     )
 
 
-@pytest.mark.parametrize("dataset", WAGEPAN_DATASETS)
+@pytest.mark.parametrize("dataset", WAGEPAN_CROSSCHECK_DATASETS)
 def test_wagepan_variance_components_match_plm(crosscheck, dataset):
     """実データの分散成分がplmの`ercomp`と一致する（不均衡版はトレース形）。"""
     df = _wagepan_frame(dataset)
@@ -481,7 +480,7 @@ def test_hausman_matches_plm(crosscheck, scenario, cov_type):
 
 
 @pytest.mark.parametrize("cov_type", HAUSMAN_COV_TYPES)
-@pytest.mark.parametrize("dataset", WAGEPAN_DATASETS)
+@pytest.mark.parametrize("dataset", WAGEPAN_CROSSCHECK_DATASETS)
 def test_wagepan_hausman_matches_plm(crosscheck, dataset, cov_type):
     df = _wagepan_frame(dataset)
     options = (

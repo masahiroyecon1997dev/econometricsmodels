@@ -58,15 +58,18 @@ from benchmark.common import (
     BENCHMARKS_DIR,
     DATA_DIR,
     WAGEPAN_TIME,
+    WAGEPAN_TREND,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
+from benchmark.panel.constants import (
+    HAUSMAN_KEY,
+)
 from benchmark.panel.re_variance_method_cases import (
     CASES,
-    HAUSMAN_KEY,
     WAGEPAN_CSV,
-    WAGEPAN_TREND,
     Case,
     with_mean_columns,
 )
@@ -88,7 +91,7 @@ PLM_RANDOM_METHOD = {
 
 
 def _formula(case: Case) -> str:
-    return f"{case.y_col} ~ {' + '.join(case.x)}"
+    return build_formula(case.y_col, list(case.x))
 
 
 def _csv_path(case: Case, tmp: Path) -> Path:

@@ -61,3 +61,5 @@ WAGEPAN_Y = "lwage"
 WAGEPAN_X = ["married", "union", "expersq"]
 WAGEPAN_ENTITY = "nr"
 WAGEPAN_TIME = "year"
+# 時点トレンド（時点列`year`の複製。時点列そのものは説明変数にできない）の列名。
+WAGEPAN_TREND = "yr"

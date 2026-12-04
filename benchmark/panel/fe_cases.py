@@ -12,6 +12,9 @@ import polars as pl
 
 from benchmark.common import DATA_DIR, imbalanced_cluster_groups
 from benchmark.panel.cluster_cases import CLUSTER_IMBALANCED_CSV
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
 
 # classical/hc1のみlinearmodelsと比較する。hc2/hc3はlinearmodels.PanelOLSが
 # 提供しないため対象外（fixestクロスチェック側のみで検証する単一参照実装の例外、
@@ -60,7 +63,7 @@ WAGEPAN_REFERENCE_COV_TYPES = ["classical", "hc1"]
 # hc2/hc3はfixestのクロスチェックでのみ検証する（`fe.json`の`REFERENCE_COV_TYPES`は
 # classical/hc1のみ）。cluster/dkも同じ（`generate_fe_crosscheck_fixtures.py`の
 # モジュールdoc「cluster/dkはfixestが唯一の参照実装」）。
-CROSSCHECK_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
+CROSSCHECK_COV_TYPES = PANEL_COV_TYPES
 
 # many_regressors（k=20、T=6）はk>T-1のためdkの同時検定が構造的に特異
 # （本実装は`ValidationError`、`generate_fe_crosscheck_fixtures.py`のモジュールdoc参照）。
@@ -71,14 +74,7 @@ SCENARIO_COV_TYPES: dict[str, list[str]] = {
 # wagepan（T=8）はdkも対象にする。`WAGEPAN_X`は3変数（`T-1=7 > q=3`）で
 # dkの同時検定が成立し、時点列は`year`（fixestの`DK(lag) ~ year`）。
 # `fe.json`（linearmodels）はdkを持たない。
-WAGEPAN_CROSSCHECK_COV_TYPES = [
-    "classical",
-    "hc1",
-    "hc2",
-    "hc3",
-    "cluster",
-    "dk",
-]
+WAGEPAN_CROSSCHECK_COV_TYPES = PANEL_COV_TYPES
 
 # dkのバンド幅を既定値以外で明示指定して検証するシナリオとバンド幅。既定式
 # `floor(4*(T/100)^(2/9))`はT=6でもT=25でも2になるため、既定より大きい3と、

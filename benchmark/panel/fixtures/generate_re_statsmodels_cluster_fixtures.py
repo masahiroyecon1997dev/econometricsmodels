@@ -47,6 +47,7 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
@@ -57,7 +58,9 @@ from benchmark.panel.cluster_cases import (
     cluster_g3_groups,
     cluster_imbalanced_groups,
 )
-from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
+from benchmark.panel.constants import (
+    SCENARIO_X_COLS,
+)
 from benchmark.panel.re_statsmodels_cluster_cases import (
     SCENARIOS,
     shuffled_cluster_imbalanced_frame,
@@ -69,7 +72,7 @@ from benchmark.panel.references.statsmodels_ref import run_re_cluster
 def _run_synthetic(scenario: str) -> dict:
     csv_path = DATA_DIR / f"fe_{scenario}.csv"
     x_cols = SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
-    formula = f"y ~ {' + '.join(x_cols)}"
+    formula = build_formula("y", x_cols)
     return run_re_cluster(export_re_transformed_r(csv_path, formula))
 
 
@@ -102,7 +105,7 @@ def build_fixtures() -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         csv_path = Path(tmp) / "wagepan.csv"
         load_wooldridge("wagepan").write_csv(csv_path)
-        formula = f"{WAGEPAN_Y} ~ {' + '.join(WAGEPAN_X)}"
+        formula = build_formula(WAGEPAN_Y, WAGEPAN_X)
         fixtures["wagepan"] = run_re_cluster(
             export_re_transformed_r(
                 csv_path,

@@ -39,6 +39,7 @@ import statsmodels
 from benchmark.common import (
     BENCHMARKS_DIR,
     DATA_DIR,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
@@ -49,7 +50,7 @@ from benchmark.panel.references.statsmodels_ref import run_re_gls
 
 def _run_scenario(csv_name: str, x_cols: list[str]) -> dict:
     csv_path = DATA_DIR / f"{csv_name}.csv"
-    plm = run_re_plm_r(csv_path, f"y ~ {' + '.join(x_cols)}", "classical")
+    plm = run_re_plm_r(csv_path, build_formula("y", x_cols), "classical")
     sigma2_eps, sigma2_u = plm["sigma2_eps"], plm["sigma2_u"]
     df = pl.read_csv(csv_path)
     entry: dict = {"sigma2_eps": sigma2_eps, "sigma2_u": sigma2_u}

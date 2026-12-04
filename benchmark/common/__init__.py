@@ -29,6 +29,7 @@ from benchmark.common.constants import (
     TOBIT_MROZ_FORMULA,
     WAGEPAN_ENTITY,
     WAGEPAN_TIME,
+    WAGEPAN_TREND,
     WAGEPAN_X,
     WAGEPAN_Y,
     WEIGHT_COLUMN_NAME,
@@ -49,6 +50,7 @@ from benchmark.common.dgp import (
     imbalanced_cluster_groups,
     linear_predictor,
     preview_dataset,
+    three_group_labels,
     two_group_labels,
     validate_choice,
 )
@@ -70,6 +72,7 @@ __all__ = [
     "TOBIT_MROZ_FORMULA",
     "WAGEPAN_ENTITY",
     "WAGEPAN_TIME",
+    "WAGEPAN_TREND",
     "WAGEPAN_X",
     "WAGEPAN_Y",
     "WEIGHT_COLUMN_NAME",
@@ -87,6 +90,7 @@ __all__ = [
     "preview_dataset",
     "run_fixture_cli",
     "run_freeze_cli",
+    "three_group_labels",
     "two_group_labels",
     "validate_choice",
 ]

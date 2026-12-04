@@ -15,6 +15,7 @@ from pathlib import Path
 from benchmark.common import freeze_scenarios, run_freeze_cli
 from benchmark.panel.cluster_cases import CLUSTER_IMBALANCED_SUFFIX, K1_SUFFIX
 from benchmark.panel.datasets import (
+    RE_TWO_WAY_SMALL_NAME,
     SCENARIOS,
     generate_fe_dataset,
     re_equal_counts_shifted_time_panel,
@@ -106,7 +107,9 @@ def freeze(output_dir: Path) -> None:
         k=1,
     )
     # 2-way REの手計算・plm照合用の小さな手作りパネル（乱数ではないため真の係数は無い）。
-    re_two_way_small_panel().write_csv(output_dir / "re_two_way_small.csv")
+    re_two_way_small_panel().write_csv(
+        output_dir / f"{RE_TWO_WAY_SMALL_NAME}.csv"
+    )
     # 分散成分が0に切り上げられるRE用パネル（`variance_method`のplm照合用）。
     for name, panel in re_zero_variance_component_panels().items():
         panel.write_csv(output_dir / f"{name}.csv")

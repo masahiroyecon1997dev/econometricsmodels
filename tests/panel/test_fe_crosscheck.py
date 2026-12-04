@@ -82,6 +82,7 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
+    three_group_labels,
     two_group_labels,
 )
 from benchmark.panel.cluster_cases import K1_CSV, cluster_imbalanced_frame
@@ -321,7 +322,7 @@ def test_cluster_g3_two_slopes_matches_fixest(crosscheck):
     `wald()`が分母自由度を`max(df2, df1+1)`に切り上げる境界で、本実装の
     `F(q, G-1)`のp値が正しいことを確認する（`cluster_g2`はq=1）。"""
     df = pl.read_csv(DATA_DIR / "fe_baseline.csv")
-    groups = [str(i % 3) for i in range(df.height)]
+    groups = three_group_labels(df.height)
     df = df.with_columns(pl.Series("cluster_group", groups))
     options = FEOptions(cov_type="cluster", cluster="cluster_group")
     res = FE(

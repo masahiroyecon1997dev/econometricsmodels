@@ -62,7 +62,9 @@ from benchmark.common import (
     DATA_DIR,
     WAGEPAN_ENTITY,
     WAGEPAN_TIME,
+    WAGEPAN_TREND,
     WAGEPAN_Y,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
@@ -72,17 +74,12 @@ from benchmark.panel.re_two_way_cases import (
     SMALL_PANEL_CASES,
     SMALL_PANEL_CSV,
     SYNTHETIC_CASES,
-    WAGEPAN_TREND,
     WAGEPAN_X_TWO_WAY,
 )
 from benchmark.panel.references.r import (
     default_dk_bandwidth,
     run_re_two_way_plm_r,
 )
-
-
-def _formula(y: str, x_cols: list[str]) -> str:
-    return f"{y} ~ {' + '.join(x_cols)}"
 
 
 def _run_all_cov_types(
@@ -114,11 +111,13 @@ def build_fixtures() -> dict:
     fixtures: dict = {}
     for case, (scenario, x_cols) in SYNTHETIC_CASES.items():
         csv_path = DATA_DIR / f"fe_{scenario}.csv"
-        fixtures[case] = _run_all_cov_types(csv_path, _formula("y", x_cols))
+        fixtures[case] = _run_all_cov_types(
+            csv_path, build_formula("y", x_cols)
+        )
 
     for case, x_cols in SMALL_PANEL_CASES.items():
         fixtures[case] = _run_all_cov_types(
-            DATA_DIR / SMALL_PANEL_CSV, _formula("y", x_cols)
+            DATA_DIR / SMALL_PANEL_CSV, build_formula("y", x_cols)
         )
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -128,7 +127,7 @@ def build_fixtures() -> dict:
         ).write_csv(csv_path)
         fixtures["wagepan"] = _run_all_cov_types(
             csv_path,
-            _formula(WAGEPAN_Y, WAGEPAN_X_TWO_WAY),
+            build_formula(WAGEPAN_Y, WAGEPAN_X_TWO_WAY),
             entity_col=WAGEPAN_ENTITY,
             time_col=WAGEPAN_TIME,
         )

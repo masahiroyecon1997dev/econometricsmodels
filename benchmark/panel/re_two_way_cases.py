@@ -5,9 +5,18 @@
 
 from __future__ import annotations
 
-from benchmark.common import WAGEPAN_X
+from benchmark.common import (
+    WAGEPAN_TREND,
+    WAGEPAN_X,
+)
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+from benchmark.panel.datasets import (
+    RE_TWO_WAY_SMALL_NAME,
+)
 
-COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
+COV_TYPES = PANEL_COV_TYPES
 
 _BASIC_X = ["x1", "x2"]
 
@@ -50,7 +59,7 @@ SYNTHETIC_CASES: dict[str, tuple[str, list[str]]] = {
 # 手作りの小パネル（`re_two_way_small.csv`、6エンティティ×4時点）。構造・API・
 # バリデーションのテスト（`test_re_two_way.py`）が使う小さなデータで、全`cov_type`の
 # plmの値を持つ。
-SMALL_PANEL_CSV = "re_two_way_small.csv"
+SMALL_PANEL_CSV = f"{RE_TWO_WAY_SMALL_NAME}.csv"
 
 SMALL_PANEL_CASES: dict[str, list[str]] = {
     "small_hand_all": ["x1", "xi", "xt"],
@@ -58,10 +67,7 @@ SMALL_PANEL_CASES: dict[str, list[str]] = {
     "small_hand_x1_x2": ["x1", "x2"],
 }
 
-# wagepanの時点トレンド`yr`（時点列`year`の複製。時点列そのものは説明変数にできない）と、
-# 個人ごとに一定の`educ`。plmのSwamy-Arora（2-way）は、時点平均へのbetween回帰が
+# wagepanの時点トレンド（`WAGEPAN_TREND`）と、個人ごとに一定の`educ`。plmのSwamy-Arora（2-way）は、時点平均へのbetween回帰が
 # 全係数（個人ごとに一定の列も含む）を推定できる必要がある（係数の数 ≤ T = 8）ため、
 # 個人ごとに一定の列は`educ`1本に絞る。
-WAGEPAN_TREND = "yr"
-
 WAGEPAN_X_TWO_WAY = [*WAGEPAN_X, "educ", WAGEPAN_TREND]

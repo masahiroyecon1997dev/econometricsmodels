@@ -10,20 +10,26 @@ from dataclasses import dataclass
 import polars as pl
 
 from benchmark.common import WAGEPAN_ENTITY, WAGEPAN_TIME, WAGEPAN_X, WAGEPAN_Y
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+from benchmark.panel.datasets import (
+    RE_TWO_WAY_SMALL_NAME,
+)
+from benchmark.panel.re_time_invariant_cases import (
+    WAGEPAN_X_TIME_INVARIANT,
+)
+from benchmark.panel.re_two_way_cases import (
+    WAGEPAN_X_TWO_WAY,
+)
 
 METHODS = ["wallace_hussain", "amemiya"]
 
-ALL_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
+ALL_COV_TYPES = PANEL_COV_TYPES
 
 PARTIAL_COV_TYPES = ["classical", "cluster"]
 
-HAUSMAN_KEY = "hausman"
-
-WAGEPAN_TREND = "yr"
-
 WAGEPAN_CSV = "wagepan"
-
-SMALL_PANEL_CSV = "re_two_way_small"
 
 
 @dataclass(frozen=True)
@@ -155,7 +161,7 @@ ONE_WAY_CASES = [
     Case(
         "ow_wagepan_time_invariant",
         WAGEPAN_CSV,
-        (*WAGEPAN_X, "educ", "black", "hisp"),
+        tuple(WAGEPAN_X_TIME_INVARIANT),
         WALHUS,
         full=True,
     ),
@@ -264,11 +270,16 @@ ONE_WAY_CASES = [
 
 TWO_WAY_CASES = [
     Case(
-        "tw_small_x1", SMALL_PANEL_CSV, ("x1",), BOTH, two_way=True, full=True
+        "tw_small_x1",
+        RE_TWO_WAY_SMALL_NAME,
+        ("x1",),
+        BOTH,
+        two_way=True,
+        full=True,
     ),
     Case(
         "tw_small_one_dimensional",
-        SMALL_PANEL_CSV,
+        RE_TWO_WAY_SMALL_NAME,
         ("x1", "xi", "xt"),
         WALHUS,
         two_way=True,
@@ -292,7 +303,7 @@ TWO_WAY_CASES = [
     # 全列が一次元でしか変わらない（within変動の無い列だけ）。
     Case(
         "tw_all_one_dimensional",
-        SMALL_PANEL_CSV,
+        RE_TWO_WAY_SMALL_NAME,
         ("xi", "xt"),
         WALHUS,
         two_way=True,
@@ -399,7 +410,7 @@ TWO_WAY_CASES = [
     Case(
         "tw_wagepan_educ_trend",
         WAGEPAN_CSV,
-        (*WAGEPAN_X, "educ", WAGEPAN_TREND),
+        tuple(WAGEPAN_X_TWO_WAY),
         WALHUS,
         two_way=True,
     ),
@@ -443,7 +454,7 @@ AMEMIYA_REJECTED_CASES = [
     Case(
         "amemiya_wagepan_time_invariant",
         WAGEPAN_CSV,
-        (*WAGEPAN_X, "educ", "black", "hisp"),
+        tuple(WAGEPAN_X_TIME_INVARIANT),
         ("amemiya",),
         rejected_columns="educ, black, hisp",
     ),

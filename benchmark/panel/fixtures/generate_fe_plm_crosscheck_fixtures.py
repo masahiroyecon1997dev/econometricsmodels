@@ -58,11 +58,15 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import K1_CSV
+from benchmark.panel.constants import (
+    SCENARIO_X_COLS,
+)
 from benchmark.panel.fe_cases import (
     DK_EXPLICIT_BANDWIDTHS,
     MAX_BANDWIDTH_SCENARIOS,
@@ -73,24 +77,16 @@ from benchmark.panel.fe_cases import (
     plm_cov_types_for,
     skewed_entity_sizes_frame,
 )
-from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
 from benchmark.panel.references.r import default_dk_bandwidth, run_fe_plm_r
 
-WAGEPAN_FORMULA_RHS = " + ".join(WAGEPAN_X)
-
-
 BOUNDARY_FORMULA = "y ~ x1 + x2"
-
-
-def _formula(x_cols: list[str]) -> str:
-    return f"y ~ {' + '.join(x_cols)}"
 
 
 def _run_effects(
     scenario: str, cov_type: str, *, maxlag: int | None = None
 ) -> dict:
     csv_path = DATA_DIR / f"fe_{scenario}.csv"
-    formula = _formula(SCENARIO_X_COLS.get(scenario, ["x1", "x2"]))
+    formula = build_formula("y", SCENARIO_X_COLS.get(scenario, ["x1", "x2"]))
     if cov_type == "dk" and maxlag is None:
         maxlag = default_dk_bandwidth(csv_path)
     return run_fe_plm_r(csv_path, formula, cov_type, maxlag=maxlag)
@@ -144,7 +140,7 @@ def _run_boundary_cases(tmpdir: Path) -> dict:
 
 
 def _run_wagepan(csv_path: Path, cov_type: str) -> dict:
-    formula = f"{WAGEPAN_Y} ~ {WAGEPAN_FORMULA_RHS}"
+    formula = build_formula(WAGEPAN_Y, WAGEPAN_X)
     maxlag = (
         default_dk_bandwidth(csv_path, WAGEPAN_TIME)
         if cov_type == "dk"

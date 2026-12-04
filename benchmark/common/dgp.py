@@ -51,6 +51,11 @@ def two_group_labels(n: int) -> list[str]:
     return [str(g) for g in balanced_cluster_groups(n, 2)]
 
 
+def three_group_labels(n: int) -> list[str]:
+    """クラスター数G=3の境界ケース用の疑似クラスターラベル（文字列の"0"〜"2"）。"""
+    return [str(g) for g in balanced_cluster_groups(n, 3)]
+
+
 def imbalanced_cluster_groups(n: int) -> list[str]:
     """不均衡なクラスタグループ（グループ数・サイズが偏ったラベル列）を生成する。
 

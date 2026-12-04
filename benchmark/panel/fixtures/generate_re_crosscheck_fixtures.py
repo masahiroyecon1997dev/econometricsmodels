@@ -108,6 +108,7 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
@@ -118,15 +119,17 @@ from benchmark.panel.cluster_cases import (
     cluster_g3_groups,
     cluster_imbalanced_groups,
 )
+from benchmark.panel.constants import (
+    HAUSMAN_KEY,
+    SCENARIO_X_COLS,
+)
 from benchmark.panel.fe_cases import NUMERIC_SCENARIOS, dk_three_periods_frame
-from benchmark.panel.fixtures.generate_fe_fixtures import SCENARIO_X_COLS
 from benchmark.panel.re_cases import (
     CROSSCHECK_COV_TYPES,
     DK_EXPLICIT_BANDWIDTH_KEY,
     DK_EXPLICIT_BANDWIDTHS,
     HAUSMAN_COV_TYPES,
     HAUSMAN_DK_BANDWIDTH_KEY,
-    HAUSMAN_KEY,
     SCENARIO_COV_TYPES,
     WAGEPAN_CROSSCHECK_COV_TYPES,
     WAGEPAN_UNBALANCED,
@@ -157,7 +160,7 @@ def _scenario_inputs(scenario: str) -> tuple[Path, str]:
     """シナリオの`(CSVパス, plmの回帰式)`。"""
     return (
         DATA_DIR / f"fe_{scenario}.csv",
-        f"y ~ {' + '.join(_scenario_x_cols(scenario))}",
+        build_formula("y", _scenario_x_cols(scenario)),
     )
 
 
@@ -194,7 +197,7 @@ def _run_hausman(
     )
 
 
-WAGEPAN_FORMULA = f"{WAGEPAN_Y} ~ {' + '.join(WAGEPAN_X)}"
+WAGEPAN_FORMULA = build_formula(WAGEPAN_Y, WAGEPAN_X)
 
 
 def _run_effects(
@@ -240,7 +243,7 @@ def _run_cluster_case(
     df.write_csv(csv_path)
     return run_re_plm_r(
         csv_path,
-        f"y ~ {' + '.join(x_cols)}",
+        build_formula("y", x_cols),
         "cluster",
         cluster_col="cluster_group",
     )

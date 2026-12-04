@@ -5,8 +5,12 @@
 受け付ける値、データセットのシナリオの一覧）と突き合わせる。
 
 - `cov_type`・`solver`・`at`: 未知の値を渡したときのエラーが持つ`allowed`と一致する。
-- シナリオ: データセットの全シナリオから、エラーパス確認用を除いたものと一致する
-  （Tobit・IVの一覧はこの形で導出しているので対象にしない）。
+- シナリオ: データセットの全シナリオから、エラーパス確認用を除いたものと一致する。
+  パネルは、分類ごとに除くシナリオが違う。
+- 突き合わせる相手がない一覧（意図して一部だけにした一覧、実データのケース、突き合わせから
+  除くシナリオ、定数から導出していて相手と一緒に減る一覧）は、期待値をこのファイルに
+  直接書く。フィクスチャJSONは同じ定数から生成するので、相手にならない
+  （定数を減らして再生成すると、JSONからも消える）。一覧を変えるときは両方を直す。
 - Driscoll-Kraayのカーネルの照合ケース: カーネルはパッケージが受け付ける値、手法・
   データ・バンド幅は`docs/guide/verification-details.md`に載せた範囲（ここに書き写した
   一覧）と一致する。
@@ -24,9 +28,12 @@ from _constants import MARGEFF_AT
 from _dtype_helpers import make_frame
 from econometricsmodels import (
     FE,
+    FEIV,
     IV,
     OLS,
+    RE,
     WLS,
+    FEIVOptions,
     FEOptions,
     IVOptions,
     Logit,
@@ -38,19 +45,47 @@ from econometricsmodels import (
     OrderedProbitOptions,
     Probit,
     ProbitOptions,
+    REOptions,
     Tobit,
     TobitOptions,
     ValidationError,
     WLSOptions,
 )
 
+from benchmark.iv import (
+    constants as iv_constants,
+)
+from benchmark.iv import (
+    datasets as iv_datasets,
+)
 from benchmark.iv.constants import IV_COV_TYPES
 from benchmark.linear import constants as linear_constants
 from benchmark.linear import datasets as linear_datasets
 from benchmark.nonlinear import datasets as nonlinear_datasets
 from benchmark.nonlinear.constants import MLE_COV_TYPES, MLE_SOLVERS
-from benchmark.nonlinear.fixtures import _ordered_fixtures
-from benchmark.panel import dk_kernel_cases
+from benchmark.nonlinear.fixtures import (
+    _ordered_fixtures,
+    _tobit_fixtures,
+)
+from benchmark.panel import (
+    datasets as panel_datasets,
+)
+from benchmark.panel import (
+    dk_kernel_cases,
+    fe_cases,
+    fe_iv_cases,
+    fe_iv_datasets,
+    fe_iv_gmm_cases,
+    re_cases,
+    re_gls_cases,
+    re_statsmodels_cluster_cases,
+    re_time_invariant_cases,
+    re_two_way_cases,
+    re_variance_method_cases,
+)
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
 
 X = ["x1", "x2"]
 UNKNOWN = "not-a-value"
@@ -108,6 +143,38 @@ def _ordered_probit(df, **options):
     return OrderedProbit(
         df, y="yo", x=X, options=OrderedProbitOptions(**options)
     ).fit()
+
+
+def _fe(df, **options):
+    return FE(
+        df, y="y", x=X, effects=["entity"], options=FEOptions(**options)
+    ).fit()
+
+
+def _re(df, **options):
+    return RE(
+        df, y="y", x=X, effects=["entity"], options=REOptions(**options)
+    ).fit()
+
+
+def _feiv(df, **options):
+    return FEIV(
+        df,
+        y="y",
+        x_exog=["x2"],
+        x_endog=["x1"],
+        instruments=["z", "z2"],
+        effects=["entity"],
+        options=FEIVOptions(**options),
+    ).fit()
+
+
+PANEL_FITS = {
+    "fe": _fe,
+    "re": _re,
+    "fe-iv": _feiv,
+    "fe-gmm": lambda df, **options: _feiv(df, estimator="gmm", **options),
+}
 
 
 MLE_FITS = {
@@ -168,6 +235,267 @@ def test_dk_kernel_cases_cover_every_accepted_kernel_except_bartlett():
     df = make_frame()
     allowed = _allowed(lambda: _fe_dk(df, dk_kernel=UNKNOWN))
     assert sorted(["bartlett", *dk_kernel_cases.KERNELS]) == allowed
+
+
+@pytest.mark.parametrize("method", list(PANEL_FITS))
+def test_panel_cov_types_are_every_accepted_value(method):
+    df = make_frame()
+    fit = PANEL_FITS[method]
+    assert sorted(PANEL_COV_TYPES) == _allowed(
+        lambda: fit(df, cov_type=UNKNOWN)
+    )
+
+
+def test_re_variance_methods_are_every_accepted_value():
+    df = make_frame()
+    allowed = _allowed(lambda: _re(df, variance_method=UNKNOWN))
+    assert sorted(re_variance_method_cases.ALL_METHODS) == allowed
+
+
+def test_iv_gmm_weight_types_are_every_accepted_value():
+    df = make_frame()
+    allowed = _allowed(
+        lambda: _iv(df, estimator="gmm", gmm_weight_type=UNKNOWN)
+    )
+    assert sorted(["classical", *iv_constants.OTHER_WEIGHT_TYPES]) == allowed
+
+
+@pytest.mark.parametrize(
+    ("option", "field"),
+    [("gmm_type", "gmm_type"), ("gmm_weight_type", "weight")],
+)
+def test_fe_gmm_specs_use_every_accepted_value(option, field):
+    df = make_frame()
+    allowed = _allowed(lambda: _feiv(df, estimator="gmm", **{option: UNKNOWN}))
+    used = {getattr(spec, field) for spec in fe_iv_gmm_cases.ALL_SPECS}
+    # `one_step`は重み行列を使わない（`weight=None`）。
+    assert sorted(used - {None}) == allowed
+
+
+# ── 突き合わせる相手がない一覧 ────────────────────────────────────────
+
+SIX = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
+FIVE = ["classical", "hc1", "hc2", "hc3", "cluster"]
+TWO = ["classical", "hc1"]
+
+PINNED_LISTS = {
+    "fe.REFERENCE_COV_TYPES": (fe_cases.REFERENCE_COV_TYPES, TWO),
+    "fe.WAGEPAN_REFERENCE_COV_TYPES": (
+        fe_cases.WAGEPAN_REFERENCE_COV_TYPES,
+        TWO,
+    ),
+    "fe.CROSSCHECK_COV_TYPES": (fe_cases.CROSSCHECK_COV_TYPES, SIX),
+    "fe.WAGEPAN_CROSSCHECK_COV_TYPES": (
+        fe_cases.WAGEPAN_CROSSCHECK_COV_TYPES,
+        SIX,
+    ),
+    "fe.SCENARIO_COV_TYPES": (
+        fe_cases.SCENARIO_COV_TYPES,
+        {"many_regressors": FIVE},
+    ),
+    "fe.PLM_COV_TYPES": (fe_cases.PLM_COV_TYPES, ["cluster", "dk"]),
+    "fe.WAGEPAN_PLM_COV_TYPES": (
+        fe_cases.WAGEPAN_PLM_COV_TYPES,
+        ["cluster", "dk"],
+    ),
+    "fe.ROBUST_BOUNDARY_COV_TYPES": (
+        fe_cases.ROBUST_BOUNDARY_COV_TYPES,
+        ["hc1", "hc2", "hc3"],
+    ),
+    "re.REFERENCE_COV_TYPES": (re_cases.REFERENCE_COV_TYPES, TWO),
+    "re.WAGEPAN_REFERENCE_COV_TYPES": (
+        re_cases.WAGEPAN_REFERENCE_COV_TYPES,
+        TWO,
+    ),
+    "re.CROSSCHECK_COV_TYPES": (re_cases.CROSSCHECK_COV_TYPES, SIX),
+    "re.WAGEPAN_CROSSCHECK_COV_TYPES": (
+        re_cases.WAGEPAN_CROSSCHECK_COV_TYPES,
+        SIX,
+    ),
+    "re.HAUSMAN_COV_TYPES": (re_cases.HAUSMAN_COV_TYPES, SIX),
+    "re.SCENARIO_COV_TYPES": (
+        re_cases.SCENARIO_COV_TYPES,
+        {"many_regressors": ["classical", "hc1", "hc2", "hc3"]},
+    ),
+    "re.WAGEPAN_DATASETS": (
+        re_cases.WAGEPAN_DATASETS,
+        ["wagepan", "wagepan_unbalanced", "wagepan_time_invariant"],
+    ),
+    "re_two_way.COV_TYPES": (re_two_way_cases.COV_TYPES, SIX),
+    "re_two_way.SYNTHETIC_CASES": (
+        list(re_two_way_cases.SYNTHETIC_CASES),
+        [
+            "baseline",
+            "small_panel",
+            "high_variance",
+            "heteroskedastic",
+            "autocorrelated",
+            "cross_sectionally_correlated",
+            "moderate_multicollinearity",
+            "scale_variance_mild",
+            "outlier_regressor",
+            "one_dimensional_all",
+            "one_dimensional_entity_only",
+            "one_dimensional_time_only",
+            "one_dimensional_first",
+            "absolute_year",
+            "absolute_year_centred",
+            "high_condition_number",
+        ],
+    ),
+    "re_two_way.SMALL_PANEL_CASES": (
+        list(re_two_way_cases.SMALL_PANEL_CASES),
+        ["small_hand_all", "small_hand_x1", "small_hand_x1_x2"],
+    ),
+    "re_time_invariant.COV_TYPES": (re_time_invariant_cases.COV_TYPES, SIX),
+    "re_time_invariant.WAGEPAN_COV_TYPES": (
+        re_time_invariant_cases.WAGEPAN_COV_TYPES,
+        FIVE,
+    ),
+    "re_variance_method.ALL_COV_TYPES": (
+        re_variance_method_cases.ALL_COV_TYPES,
+        SIX,
+    ),
+    "re_variance_method.PARTIAL_COV_TYPES": (
+        re_variance_method_cases.PARTIAL_COV_TYPES,
+        ["classical", "cluster"],
+    ),
+    "re_gls.COV_TYPES": (re_gls_cases.COV_TYPES, ["classical", "cluster"]),
+    "re_gls.SCENARIOS": (
+        list(re_gls_cases.SCENARIOS),
+        [
+            "unbalanced",
+            "time_invariant_unbalanced",
+            "time_invariant_multi_unbalanced",
+            "baseline",
+        ],
+    ),
+    "re_statsmodels_cluster.EXCLUDED_SCENARIOS": (
+        re_statsmodels_cluster_cases.EXCLUDED_SCENARIOS,
+        ["many_regressors"],
+    ),
+    "fe_iv.TWO_WAY_SCENARIOS": (
+        fe_iv_cases.TWO_WAY_SCENARIOS,
+        ["baseline", "unbalanced", "multi_endog", "long_panel"],
+    ),
+    "fe_gmm.BASIC_COVS": (
+        fe_iv_gmm_cases.BASIC_COVS,
+        ("classical", "hc1", "cluster"),
+    ),
+    # 同じ重みの値を複数の推定方式が持つので、値の突き合わせでは方式の欠けに気づけない。
+    "fe_gmm.ALL_SPECS": (
+        [spec.key for spec in fe_iv_gmm_cases.ALL_SPECS],
+        [
+            "one_step",
+            "two_step_classical",
+            "two_step_robust",
+            "two_step_cluster",
+            "iterated3",
+            "iterated3_robust",
+        ],
+    ),
+    "fe_gmm.OTHER_SPECS": (
+        [spec.key for spec in fe_iv_gmm_cases.OTHER_SPECS],
+        [
+            "one_step",
+            "two_step_classical",
+            "two_step_robust",
+            "iterated3",
+            "iterated3_robust",
+        ],
+    ),
+    "iv_gmm.CARD_OTHER_WEIGHT_TYPES": (
+        iv_constants.CARD_OTHER_WEIGHT_TYPES,
+        ["robust", "hac"],
+    ),
+    "iv_gmm.OVERID_REJECTION_WEIGHT_TYPES": (
+        iv_constants.OVERID_REJECTION_WEIGHT_TYPES,
+        ["robust", "hac"],
+    ),
+    "iv_gmm.MULTI_ENDOG_OTHER_WEIGHT_TYPES": (
+        iv_constants.MULTI_ENDOG_OTHER_WEIGHT_TYPES,
+        {
+            "baseline": ["robust", "cluster", "hac"],
+            "just_identified": [],
+            "weak_instruments": ["robust"],
+            "heteroskedastic": ["robust"],
+            "autocorrelated": ["hac"],
+            "small_n": [],
+        },
+    ),
+    "iv_gmm.CROSS_WEIGHT_COV_COMBINATIONS": (
+        iv_constants.CROSS_WEIGHT_COV_COMBINATIONS,
+        [("cluster", "hac"), ("hac", "cluster")],
+    ),
+    "iv_gmm.C_STAT_WEIGHTS": (
+        iv_constants.C_STAT_WEIGHTS,
+        ["classical", "robust", "hac"],
+    ),
+    "ols.WOOLDRIDGE_CASES": (
+        list(linear_constants.WOOLDRIDGE_CASES),
+        ["wage1", "gpa2", "mroz"],
+    ),
+    "ols.WOOLDRIDGE_HAC_CASES": (
+        list(linear_constants.WOOLDRIDGE_HAC_CASES),
+        ["prminwge"],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(PINNED_LISTS))
+def test_list_without_an_independent_source_is_unchanged(name):
+    actual, expected = PINNED_LISTS[name]
+    assert actual == expected
+
+
+_ALL_CLUSTERS = [
+    "cluster",
+    "cluster_region",
+    "cluster_region_uneven",
+    "cluster_sector",
+    "cluster_time",
+]
+_ALL_DK = ["dk", "dk_bw1", "dk_bw3", "dk_bw_max"]
+
+# 組み立て関数 -> (ケース数, `CovCase.key`の一覧)。ケースは固定効果の次元・シナリオ・
+# `cov`の組み合わせで作るので、どれかが欠けると件数が変わる。ケースを足したときも直す。
+FE_IV_CASES = {
+    fe_iv_cases.fixest_cases: (
+        174,
+        ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
+    ),
+    fe_iv_cases.dummy_cases: (
+        117,
+        ["classical", "cluster_time", "hc1", "hc2", "hc3"],
+    ),
+    fe_iv_cases.first_stage_hc_cases: (46, ["hc2", "hc3"]),
+    fe_iv_cases.plm_cases: (93, ["classical", "cluster", *_ALL_DK, "hc1"]),
+    fe_iv_cases.ivdiag_cases: (98, ["classical", *_ALL_CLUSTERS, "hc1"]),
+    fe_iv_gmm_cases.primary_cases: (
+        269,
+        ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],
+    ),
+    fe_iv_gmm_cases.crosscheck_cases: (90, ["classical", "cluster", "hc1"]),
+    fe_iv_gmm_cases.reduction_cases: (
+        362,
+        ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
+    ),
+    fe_iv_gmm_cases.c_stat_cases: (60, ["classical"]),
+}
+
+
+@pytest.mark.parametrize(
+    "builder", list(FE_IV_CASES), ids=lambda value: value.__name__
+)
+def test_fe_iv_cases_are_unchanged(builder):
+    count, cov_keys = FE_IV_CASES[builder]
+    cases = builder()
+    # GMM・C統計量のケースは、`base`にFE-2SLSのケースを持つ。
+    covs = {getattr(case, "base", case).cov for case in cases}
+    assert sorted({cov.key for cov in covs}) == cov_keys
+    # キーは`cov_type`（`cluster_region`・`dk_bw1`のように、後ろに指定が付く）。
+    assert [c.key for c in covs if c.key.split("_")[0] != c.cov_type] == []
+    assert len(cases) == count
 
 
 def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
@@ -242,6 +570,153 @@ def test_ordered_numeric_scenarios_cover_every_dataset_scenario():
         nonlinear_datasets.ORDERED_ERROR_PATH_SCENARIOS,
     )
     assert sorted(_ordered_fixtures.NUMERIC_SCENARIOS) == sorted(expected)
+
+
+def test_fe_scenarios_cover_every_dataset_scenario():
+    expected = _without(
+        panel_datasets.SCENARIOS,
+        [
+            *panel_datasets.ONE_DIMENSIONAL_SCENARIOS,
+            *panel_datasets.NO_REFERENCE_SCENARIOS,
+        ],
+    )
+    assert sorted(fe_cases.FE_SCENARIOS) == sorted(expected)
+
+
+def test_re_scenarios_cover_every_dataset_scenario():
+    # FE専用の不均衡パネル（REの2-wayは不均衡を拒否する）と、二元配置・時間不変の
+    # 専用フィクスチャ（`re_time_invariant_cases.py`）だけが持つシナリオを除く。
+    expected = _without(
+        panel_datasets.SCENARIOS,
+        [
+            *panel_datasets.NO_REFERENCE_SCENARIOS,
+            *fe_cases.UNBALANCED_FE_ONLY_SCENARIOS,
+            "one_dimensional_regressors",
+            "absolute_year_regressor",
+            "time_only_nearly_balanced",
+        ],
+    )
+    assert sorted(re_cases.SCENARIOS) == sorted(expected)
+
+
+def test_re_time_invariant_scenarios_cover_every_one_dimensional_scenario():
+    # `small_hand_time_only`は手作りの小パネルで、データセットのシナリオではない。
+    expected = [
+        *panel_datasets.ONE_DIMENSIONAL_SCENARIOS,
+        "small_hand_time_only",
+    ]
+    assert sorted(re_time_invariant_cases.SCENARIOS) == sorted(expected)
+
+
+# 突き合わせから除くシナリオと、定数から導出していて元と一緒に減るシナリオの一覧。
+PINNED_SCENARIOS = {
+    "linear.ERROR_PATH_SCENARIOS": (
+        linear_datasets.ERROR_PATH_SCENARIOS,
+        ["perfect_multicollinearity", "scale_variance"],
+    ),
+    "binary.ERROR_PATH_SCENARIOS": (
+        nonlinear_datasets.BINARY_ERROR_PATH_SCENARIOS,
+        [
+            "perfect_multicollinearity",
+            "complete_separation",
+            "quasi_complete_separation",
+        ],
+    ),
+    "ordered.ERROR_PATH_SCENARIOS": (
+        nonlinear_datasets.ORDERED_ERROR_PATH_SCENARIOS,
+        [
+            "perfect_multicollinearity",
+            "complete_separation",
+            "quasi_complete_separation",
+        ],
+    ),
+    "tobit.NUMERIC_SCENARIOS": (
+        _tobit_fixtures.NUMERIC_SCENARIOS,
+        [
+            "light_censoring",
+            "moderate_censoring",
+            "heavy_censoring",
+            "right_censoring",
+            "interval_censoring",
+            "interval_wide_spread",
+            "high_variance",
+            "heteroskedastic",
+            "small_n",
+            "moderate_multicollinearity",
+            "high_condition_number",
+            "scale_variance_mild",
+            "many_regressors",
+            "outlier_regressor",
+        ],
+    ),
+    "iv.NUMERIC_SCENARIOS": (
+        iv_datasets.NUMERIC_SCENARIOS,
+        [
+            "baseline",
+            "just_identified",
+            "weak_instruments",
+            "small_n",
+            "high_variance",
+            "heteroskedastic",
+            "autocorrelated",
+            "moderate_multicollinearity",
+            "high_condition_number",
+            "scale_variance_mild",
+            "invalid_instrument",
+            "many_regressors",
+            "outlier_regressor",
+        ],
+    ),
+    "fe.UNBALANCED_FE_ONLY_SCENARIOS": (
+        fe_cases.UNBALANCED_FE_ONLY_SCENARIOS,
+        ["unbalanced_sparse", "unbalanced_disconnected"],
+    ),
+    "panel.NO_REFERENCE_SCENARIOS": (
+        panel_datasets.NO_REFERENCE_SCENARIOS,
+        ["singleton_entity", "singleton_time", "unbalanced_two_way"],
+    ),
+    "fe_iv.SCENARIOS": (
+        fe_iv_datasets.SCENARIOS,
+        [
+            "baseline",
+            "just_identified",
+            "multi_endog",
+            "weak_instruments",
+            "invalid_instrument",
+            "exogenous_endog",
+            "heteroskedastic",
+            "autocorrelated",
+            "short_panel",
+            "long_panel",
+            "unbalanced",
+            "three_way",
+            "small_n",
+            "df1_boundary",
+            "high_variance",
+            "moderate_multicollinearity",
+            "high_condition_number",
+            "scale_variance_mild",
+            "many_regressors",
+            "outlier_regressor",
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(PINNED_SCENARIOS))
+def test_scenario_list_without_an_independent_source_is_unchanged(name):
+    actual, expected = PINNED_SCENARIOS[name]
+    assert list(actual) == expected
+
+
+@pytest.mark.parametrize(
+    "builder",
+    [fe_iv_cases.fixest_cases, fe_iv_gmm_cases.primary_cases],
+    ids=lambda value: value.__name__,
+)
+def test_fe_iv_primary_cases_cover_every_dataset_scenario(builder):
+    cases = [getattr(case, "base", case) for case in builder()]
+    assert {case.scenario for case in cases} == set(fe_iv_datasets.SCENARIOS)
 
 
 # ── テストのimport ────────────────────────────────────────────────────

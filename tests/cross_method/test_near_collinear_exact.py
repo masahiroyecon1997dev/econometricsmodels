@@ -282,7 +282,7 @@ GMM_CONFIGS = {
     "two-step-hac": {"gmm_type": "two_step", "weight": "hac", "hac": 2},
 }
 # 2段階目以降の重みを`gmm_weight_type`以外の`cov_type`と組み合わせる数は絞る（robust重みだけ全`cov_type`）。
-GMM_ALL_COV = ["classical", "hc0", "hc1", "hc2", "hc3", "cluster"]
+GMM_ALL_COV = COV_TYPES
 GMM_FEW_COV = ["classical", "hc1", "cluster"]
 
 

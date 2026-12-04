@@ -67,7 +67,7 @@ SMALL_PANEL_CASES: dict[str, list[str]] = {
     "small_hand_x1_x2": ["x1", "x2"],
 }
 
-# wagepanの時点トレンド（`WAGEPAN_TREND`）と、個人ごとに一定の`educ`。plmのSwamy-Arora（2-way）は、時点平均へのbetween回帰が
-# 全係数（個人ごとに一定の列も含む）を推定できる必要がある（係数の数 ≤ T = 8）ため、
-# 個人ごとに一定の列は`educ`1本に絞る。
+# wagepanの時点トレンド（`WAGEPAN_TREND`）と、個人ごとに一定の`educ`。plmの
+# Swamy-Arora（2-way）は、時点平均へのbetween回帰が全係数（個人ごとに一定の列も含む）を
+# 推定できる必要がある（係数の数 ≤ T = 8）ため、個人ごとに一定の列は`educ`1本に絞る。
 WAGEPAN_X_TWO_WAY = [*WAGEPAN_X, "educ", WAGEPAN_TREND]

@@ -50,5 +50,4 @@ WAGEPAN_X_TIME_INVARIANT = [*WAGEPAN_X, "educ", "black", "hisp"]
 WAGEPAN_COV_TYPES = [c for c in PANEL_COV_TYPES if c != "dk"]
 
 # 時点トレンドを加えた版。
-
 WAGEPAN_X_TREND = [*WAGEPAN_X_TIME_INVARIANT, WAGEPAN_TREND]

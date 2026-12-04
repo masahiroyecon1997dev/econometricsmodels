@@ -64,6 +64,25 @@ SCENARIOS = [
     "time_only_nearly_balanced",
 ]
 
+# 一方の次元（個体か時点）でしか変わらない列を含むシナリオ。FEはその列を固定効果と
+# 分けられないので、数値の照合はREだけが行う。
+ONE_DIMENSIONAL_SCENARIOS = [
+    "zero_variance_regressor",
+    "time_invariant_unbalanced",
+    "time_invariant_multi_unbalanced",
+    "one_dimensional_regressors",
+    "absolute_year_regressor",
+    "time_only_nearly_balanced",
+]
+
+# 参照値を持たないシナリオ。入力の境界（観測が1つの個体・時点、2-wayで推定できる
+# 不均衡）の確認にだけ使う。
+NO_REFERENCE_SCENARIOS = [
+    "singleton_entity",
+    "singleton_time",
+    "unbalanced_two_way",
+]
+
 # baseline系シナリオの既定パネル規模（entities=40, periods=6, n=240）。
 # 2-way FEの自由度 n - n_entities - n_periods + 1 - k にも十分な余裕を持たせる。
 _DEFAULT_N_ENTITIES = 40

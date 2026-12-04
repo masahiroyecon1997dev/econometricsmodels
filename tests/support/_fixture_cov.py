@@ -28,6 +28,8 @@ from pathlib import Path
 
 from _constants import BENCHMARKS_DIR
 
+from benchmark.common.cov_fixtures import cov_fixture_path
+
 COV_KEY = "cov_params"
 
 
@@ -75,19 +77,6 @@ def unconsumed_cov_leaves() -> list[str]:
 # このモジュールから取り込むため、`assert_close`を使うと循環importになる。直書きの
 # `abs`比較を残す理由はこれ。
 _DIAG_RTOL = 1e-10
-
-
-def cov_fixture_path(path: Path) -> Path:
-    """統計量のフィクスチャのパスから、対応する行列のフィクスチャのパスを返す。
-
-    `ols.json` → `ols_cov.json`、`ols_crosscheck.json` → `ols_cov_crosscheck.json`。
-    """
-    stem = path.stem
-    if stem.endswith("_crosscheck"):
-        stem = stem.removesuffix("_crosscheck") + "_cov_crosscheck"
-    else:
-        stem = stem + "_cov"
-    return path.with_name(stem + ".json")
 
 
 def _is_stats_leaf(node: object) -> bool:

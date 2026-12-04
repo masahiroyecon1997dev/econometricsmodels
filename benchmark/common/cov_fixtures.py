@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 COV_KEY = "cov_params"
@@ -25,6 +26,19 @@ COV_KEY = "cov_params"
 # 行列のフィクスチャの`_meta`に、元の統計量のフィクスチャの`_meta`から写すキー
 # （リファレンスのバージョンを再取得せずに済ませる）。
 _COPIED_META_KEYS = ("method", "primary_reference")
+
+
+def cov_fixture_path(path: Path) -> Path:
+    """統計量のフィクスチャのパスから、対応する行列のフィクスチャのパスを返す。
+
+    `ols.json` → `ols_cov.json`、`ols_crosscheck.json` → `ols_cov_crosscheck.json`。
+    """
+    stem = path.stem
+    if stem.endswith("_crosscheck"):
+        stem = stem.removesuffix("_crosscheck") + "_cov_crosscheck"
+    else:
+        stem = stem + "_cov"
+    return path.with_name(stem + ".json")
 
 
 def _is_leaf(node: Any) -> bool:

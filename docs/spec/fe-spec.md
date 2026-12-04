@@ -433,8 +433,8 @@ demeanしたR²」を3種とも定義すると誤る）:
   `entity + time`の式を参照にして自由度に依存しない量だけを比べる。(2) クラスター列が効果の次元そのもののとき、
   fixestは他の次元の入れ子を調べず`K`が大きくなる（3.3節）。そのケース（`nested`の`cluster_c`）は標準誤差を
   `K`の差の係数倍として検証する。
-- 再生成は`python -m benchmark.panel.freeze`（CSV）→ `generate_fe_multi_way_{,cov_,crosscheck_,cov_crosscheck_}fixtures`
-  （`benchmark/regenerate_all.py`に登録済み。fixestにはR、`AbsorbingLS`にはlinearmodelsが要る）。
+- 再生成は`python -m benchmark.panel.freeze`（CSV）→ `generate_fe_multi_way_{,crosscheck_}fixtures`
+  （行列のJSONも同じスクリプトが書く。`benchmark/regenerate_all.py`に登録済み。fixestにはR、`AbsorbingLS`にはlinearmodelsが要る）。
 
 ## 5. 未実装・未対応
 

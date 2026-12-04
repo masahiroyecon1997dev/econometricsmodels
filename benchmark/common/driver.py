@@ -16,7 +16,11 @@ import json
 from collections.abc import Callable, Iterable
 from pathlib import Path
 
-from benchmark.common.cov_fixtures import build_cov_fixtures, strip_cov_params
+from benchmark.common.cov_fixtures import (
+    build_cov_fixtures,
+    cov_fixture_path,
+    strip_cov_params,
+)
 
 
 def group_by_dataset_source(
@@ -69,8 +73,9 @@ def run_fixture_cli(
     分けて書く。統計量のJSONからは `cov_params` を除き、行列のJSON（`cov_output`）には
     `cov_params` だけを残す（`benchmark/common/cov_fixtures.py`）。
 
-    `--cov-output` を省略して `--output` を指定した場合、行列のJSONは `--output` と同じ
-    ディレクトリに書く（出力先を変えたのに、行列だけが既定の場所に書かれないように）。
+    `--cov-output` を省略して `--output` を指定した場合、行列のJSONのパスは `--output`
+    から作る（`cov_fixture_path`。`ols_new.json` → 同じディレクトリの
+    `ols_new_cov.json`）。出力先を変えたのに、行列だけが既定のファイルを上書きしないようにする。
 
     Args:
         build_fixtures_fn: 引数なしで手法1つ分の fixtures dict を返す関数。
@@ -101,7 +106,7 @@ def run_fixture_cli(
     if args.cov_output:
         cov_path = Path(args.cov_output)
     elif args.output:
-        cov_path = output_path.parent / Path(cov_output).name
+        cov_path = cov_fixture_path(output_path)
     else:
         cov_path = Path(cov_output)
     _write_json(output_path, strip_cov_params(fixtures))

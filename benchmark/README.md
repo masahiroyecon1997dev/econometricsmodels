@@ -29,6 +29,10 @@ python -m benchmark.regenerate_all --only 'iv.*'      # 一部のJSONだけ（CS
 python -m benchmark.regenerate_all --jobs 1           # 順に実行（既定は並列）
 ```
 
+フィクスチャ生成スクリプトは、単独で実行しても`regenerate_all`から実行しても、線形代数の
+スレッド数が1に固定される（`__init__.py`。数値が実行するマシンのコア数に依らないように
+するため）。凍結CSVの生成は固定の対象外。
+
 各系統は `datasets.py`（DGP）／`freeze.py`（CSV凍結）／`references/`（リファレンス
 実装アダプタ・`.R`）／`fixtures/`（`generate_*_fixtures.py`）で構成。系統をまたぐ
 共通ヘルパーは `benchmark/common/` に集約しています。

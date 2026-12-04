@@ -12,7 +12,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from benchmark.common import freeze_scenarios, run_freeze_cli
+from benchmark.common import (
+    DATA_DIR,
+    freeze_scenarios,
+    run_freeze_cli,
+)
 from benchmark.panel.cluster_cases import CLUSTER_IMBALANCED_SUFFIX, K1_SUFFIX
 from benchmark.panel.datasets import (
     RE_TWO_WAY_SMALL_NAME,
@@ -150,13 +154,7 @@ def freeze(output_dir: Path) -> None:
 if __name__ == "__main__":
     run_freeze_cli(
         freeze,
-        str(
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "benchmarks"
-            / "data"
-        ),
+        str(DATA_DIR),
         "wrote frozen panel (FE) datasets",
         description=__doc__,
     )

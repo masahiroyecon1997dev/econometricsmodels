@@ -82,6 +82,9 @@ from benchmark.linear.constants import (
     WOOLDRIDGE_FORMULAS,
     WOOLDRIDGE_HAC_FORMULAS,
 )
+from benchmark.linear.datasets import (
+    with_wage1_region,
+)
 from benchmark.linear.references.r import run_lm_r
 
 REFERENCES_DIR = Path(__file__).resolve().parent.parent / "references"
@@ -284,21 +287,10 @@ def build_wooldridge_fixtures(tmpdir: Path) -> dict:
 
 
 def _run_wage1_region_cluster_case(df, csv_path: Path, formula: str) -> dict:
-    """wage1の地域ダミー（northcen/south/west）から実カテゴリ列regionを作り、
-    クラスターロバストSEをRクロスチェックする（「実データでのグループ列」）。
-    いずれのダミーも0の行を基準カテゴリ"northeast"とする（4グループ、不均衡サイズ）。
+    """wage1の実カテゴリ列`region`（`with_wage1_region`）でのクラスターロバストSEを
+    Rクロスチェックする（「実データでのグループ列」）。
     """
-    region = (
-        pl.when(pl.col("northcen") == 1)
-        .then(pl.lit("northcen"))
-        .when(pl.col("south") == 1)
-        .then(pl.lit("south"))
-        .when(pl.col("west") == 1)
-        .then(pl.lit("west"))
-        .otherwise(pl.lit("northeast"))
-        .alias("region")
-    )
-    grouped = df.with_columns(region)
+    grouped = with_wage1_region(df)
     tmp_path = csv_path.with_name(csv_path.stem + "_region_cluster.csv")
     grouped.write_csv(tmp_path)
     return run_lm_r(tmp_path, formula, "cluster", cluster="region")

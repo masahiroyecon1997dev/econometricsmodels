@@ -86,6 +86,9 @@ from benchmark.linear.constants import (
 from benchmark.linear.constants import (
     NUMERIC_SCENARIOS as SYNTHETIC_SCENARIOS,
 )
+from benchmark.linear.datasets import (
+    with_wage1_region,
+)
 
 FIXTURE_PATH = BENCHMARKS_DIR / "ols_crosscheck.json"
 
@@ -528,17 +531,7 @@ def test_wooldridge_wage1_region_cluster_matches_r(
     """
     df = load_wooldridge("wage1")
     wage1_y, wage1_x = WOOLDRIDGE_CASES["wage1"]
-    region = (
-        pl.when(pl.col("northcen") == 1)
-        .then(pl.lit("northcen"))
-        .when(pl.col("south") == 1)
-        .then(pl.lit("south"))
-        .when(pl.col("west") == 1)
-        .then(pl.lit("west"))
-        .otherwise(pl.lit("northeast"))
-        .alias("region")
-    )
-    df = df.with_columns(region)
+    df = with_wage1_region(df)
     options = OLSOptions(cov_type="cluster", cluster="region")
     res = OLS(
         with_row_time(df),

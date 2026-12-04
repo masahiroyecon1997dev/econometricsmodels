@@ -9,7 +9,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from benchmark.common import freeze_scenarios, run_freeze_cli
+from benchmark.common import (
+    DATA_DIR,
+    freeze_scenarios,
+    run_freeze_cli,
+)
 from benchmark.nonlinear.datasets import (
     ORDERED_SCENARIOS,
     TOBIT_SCENARIOS,
@@ -100,13 +104,7 @@ def freeze(output_dir: Path) -> None:
 if __name__ == "__main__":
     run_freeze_cli(
         freeze,
-        str(
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "benchmarks"
-            / "data"
-        ),
+        str(DATA_DIR),
         "wrote frozen nonlinear datasets",
         description=__doc__,
     )

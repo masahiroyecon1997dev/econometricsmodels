@@ -9,7 +9,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from benchmark.common import freeze_scenarios, run_freeze_cli
+from benchmark.common import (
+    DATA_DIR,
+    freeze_scenarios,
+    run_freeze_cli,
+)
 from benchmark.iv.datasets import MULTI_ENDOG_SCENARIOS, generate_iv_dataset
 from benchmark.iv.datasets import SCENARIOS as IV_SCENARIOS
 
@@ -118,13 +122,7 @@ def freeze(output_dir: Path) -> None:
 if __name__ == "__main__":
     run_freeze_cli(
         freeze,
-        str(
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "benchmarks"
-            / "data"
-        ),
+        str(DATA_DIR),
         "wrote frozen iv datasets",
         description=__doc__,
     )

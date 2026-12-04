@@ -14,7 +14,11 @@ from pathlib import Path
 
 import numpy as np
 
-from benchmark.common import freeze_scenarios, run_freeze_cli
+from benchmark.common import (
+    DATA_DIR,
+    freeze_scenarios,
+    run_freeze_cli,
+)
 from benchmark.linear.constants import WIDE_BETA, WIDE_K
 from benchmark.linear.datasets import (
     SCENARIOS as SYNTHETIC_SCENARIOS,
@@ -95,13 +99,7 @@ def freeze(output_dir: Path) -> None:
 if __name__ == "__main__":
     run_freeze_cli(
         freeze,
-        str(
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "benchmarks"
-            / "data"
-        ),
+        str(DATA_DIR),
         "wrote frozen linear datasets",
         description=__doc__,
     )

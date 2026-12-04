@@ -48,6 +48,9 @@ from benchmark.linear.constants import (
     WOOLDRIDGE_FORMULAS,
     WOOLDRIDGE_HAC_FORMULAS,
 )
+from benchmark.linear.datasets import (
+    with_wage1_region,
+)
 from benchmark.linear.references.statsmodels_ref import (
     extract_full_fit_stats,
     run,
@@ -315,17 +318,7 @@ def _run_wage1_region_cluster_case() -> dict:
     import statsmodels.formula.api as smf
 
     df = load_wooldridge("wage1")
-    region = (
-        pl.when(pl.col("northcen") == 1)
-        .then(pl.lit("northcen"))
-        .when(pl.col("south") == 1)
-        .then(pl.lit("south"))
-        .when(pl.col("west") == 1)
-        .then(pl.lit("west"))
-        .otherwise(pl.lit("northeast"))
-        .alias("region")
-    )
-    pandas_df = df.with_columns(region).to_pandas()
+    pandas_df = with_wage1_region(df).to_pandas()
     formula = WOOLDRIDGE_FORMULAS["wage1"]
 
     model = smf.ols(formula=formula, data=pandas_df).fit(

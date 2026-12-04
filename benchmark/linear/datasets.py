@@ -79,6 +79,24 @@ _OUTLIER_REGRESSOR_CONTAM_PROB = 0.05
 _OUTLIER_REGRESSOR_CONTAM_SCALE = 20.0
 
 
+def with_wage1_region(df: pl.DataFrame) -> pl.DataFrame:
+    """Wooldridge wage1に、地域ダミー（`northcen`・`south`・`west`）から作った
+    実カテゴリ列`region`（文字列、いずれも0の行は`northeast`の4グループ、不均衡サイズ）を
+    足す。実データでのクラスターロバストSEのグループ列として、フィクスチャ生成と
+    テストが共有する。
+    """
+    return df.with_columns(
+        pl.when(pl.col("northcen") == 1)
+        .then(pl.lit("northcen"))
+        .when(pl.col("south") == 1)
+        .then(pl.lit("south"))
+        .when(pl.col("west") == 1)
+        .then(pl.lit("west"))
+        .otherwise(pl.lit("northeast"))
+        .alias("region")
+    )
+
+
 def _require_min_k(scenario: str, k: int, minimum: int) -> None:
     """シナリオが要求する`k`（説明変数の数）の下限を満たさなければ`ValueError`。"""
     if k < minimum:

@@ -153,8 +153,8 @@ WHITE_SYNTHETIC_SCENARIOS = [
 # `wage1_region`は排他的な地域ダミー（northcen・south・west）で、ダミー同士の積が全て0に
 # なる（定数列として除かれる）。
 WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
-    "wage1": ("wage1", "lwage ~ educ + exper + tenure"),
-    "gpa2": ("gpa2", "colgpa ~ sat + hsperc + tothrs"),
+    "wage1": ("wage1", WOOLDRIDGE_FORMULAS["wage1"]),
+    "gpa2": ("gpa2", WOOLDRIDGE_FORMULAS["gpa2"]),
     "wage1_dummies": (
         "wage1",
         "lwage ~ educ + exper + tenure + female + married",
@@ -277,7 +277,7 @@ BP_WOOLDRIDGE_CASES: dict[str, dict] = {
         "dataset": "hprice1",
         "formula": "lprice ~ llotsize + lsqrft + bdrms",
     },
-    "wage1": {"dataset": "wage1", "formula": "lwage ~ educ + exper + tenure"},
+    "wage1": {"dataset": "wage1", "formula": WOOLDRIDGE_FORMULAS["wage1"]},
     "wage1_outside_model": {
         "dataset": "wage1",
         "formula": "lwage ~ educ + exper",

@@ -45,9 +45,13 @@ from econometricsmodels import (
     ValidationError,
 )
 
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 # `test_scale_variance_is_invariant_to_the_units`用（OLS/WLS/IVの同名テストと
 # 同じ全cov_type網羅、hc0はFE非対応のため除く）。
-COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster"]
+COV_TYPES = [c for c in PANEL_COV_TYPES if c != "dk"]
 
 
 # ── ValidationError（入力データ: 変数ロールの重複） ───────────────────

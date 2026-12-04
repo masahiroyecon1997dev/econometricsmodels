@@ -54,6 +54,10 @@ from econometricsmodels import (
     ValidationError,
 )
 
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 # ── ValidationError（入力データ: 変数ロールの重複） ───────────────────
 
 
@@ -730,9 +734,7 @@ def test_perfect_multicollinearity_raises_computation_error(fe_dataset):
         RE(df, y="y", x=["x1", "x2", "x3"], effects=["entity"]).fit()
 
 
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster"]
-)
+@pytest.mark.parametrize("cov_type", [c for c in PANEL_COV_TYPES if c != "dk"])
 def test_scale_variance_is_invariant_to_the_units(fe_dataset, cov_type):
     """変数間のスケールが極端に異なる設計行列（x1を`*1e6`、x2を`*1e-3`）でも失敗せず、
     単位を揃えたデータと同じ全体F統計量・p値になり、係数と標準誤差は列の倍率に従う。

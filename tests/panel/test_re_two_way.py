@@ -29,12 +29,22 @@ from econometricsmodels import (
     REOptions,
 )
 
+from benchmark.panel.constants import (
+    SCENARIO_X_COLS,
+)
+from benchmark.panel.re_cases import (
+    HAUSMAN_COV_TYPES,
+)
+from benchmark.panel.re_two_way_cases import (
+    SMALL_PANEL_CSV,
+)
+
 
 @pytest.fixture(scope="module")
 def panel() -> pl.DataFrame:
     """6エンティティ×4時点（`benchmark/panel/datasets.py`の`re_two_way_small_panel`を
     固定したCSV）に、テスト用の列を足したもの。"""
-    base = pl.read_csv(DATA_DIR / "re_two_way_small.csv")
+    base = pl.read_csv(DATA_DIR / SMALL_PANEL_CSV)
     entity_idx = pl.col("entity").str.slice(1).cast(pl.Int64)  # 1〜6
     return base.with_columns(
         # 個体平均も時点平均も0の交互作用列。
@@ -72,9 +82,6 @@ def test_two_way_reports_n_groups(panel):
     res = _fit(panel, REOptions(cov_type="classical"))
 
     assert res.n_groups == {"entity": 6, "time": 4}
-
-
-HAUSMAN_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
 
 
 def _oracle(panel, x, cov_type, **kwargs):
@@ -623,7 +630,7 @@ def test_two_way_with_many_regressors_raises_because_time_means_cannot_be_fitted
         _fit(
             many,
             REOptions(),
-            x=tuple(f"x{i}" for i in range(1, 21)),
+            x=tuple(SCENARIO_X_COLS["many_regressors"]),
         )
 
 

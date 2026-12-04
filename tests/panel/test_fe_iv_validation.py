@@ -28,6 +28,10 @@ from econometricsmodels import (
     ValidationError,
 )
 
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 N_ENTITIES = 12
 N_PERIODS = 5
 N = N_ENTITIES * N_PERIODS
@@ -722,9 +726,7 @@ def test_an_exogenous_copy_of_the_endogenous_variable_is_a_perfect_first_stage(
         _fit(df.with_columns(ac=pl.col("a")), x_exog=["x1", "ac"])
 
 
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_a_perfect_second_stage_raises_for_every_cov_type(df, cov_type):
     """構造式が完全に当てはまる（`y`が`x1`・`a`と個体の効果の厳密な関数）と、標準誤差とF検定が
     定義できず、`cov_type`によらず同じ`code`で`ComputationError`。"""

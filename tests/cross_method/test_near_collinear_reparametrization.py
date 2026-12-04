@@ -49,6 +49,10 @@ from test_near_collinear_exact import (
     _panel_data,
 )
 
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -281,7 +285,7 @@ _FE_IV_GMM_PARAMS = [
     for gmm_type, weight, eps_values in GMM_SETTINGS
     if weight != "hac"
     for cov_type in (
-        ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
+        PANEL_COV_TYPES
         if (gmm_type, weight) == ("two_step", "robust")
         else ["classical", "hc1", "cluster", "dk"]
     )
@@ -342,9 +346,7 @@ def _re_options(cov_type: str) -> REOptions:
 
 
 @pytest.mark.parametrize("eps", RE_EPS)
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_re_overall_f_and_hausman_are_invariant_to_reparametrization(
     cov_type, eps
 ):
@@ -393,9 +395,7 @@ def test_re_drops_a_nearly_aliased_column_from_the_hausman_regression(
 
 
 @pytest.mark.parametrize("eps", [1e-7, 6e-8])
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_re_returns_finite_statistics_inside_the_alias_window(cov_type, eps):
     """別名の窓の中（`eps = 1e-7`・`6e-8`。条件数のガードの内側）でも、全`cov_type`で全体Fと
     Hausman統計量が有限で返る（有理数の厳密値は`test_near_collinear_exact.py`）。"""

@@ -27,6 +27,9 @@ from _panel_helpers import hac_lag_panel_frame
 from econometricsmodels import FE, FEOptions, FEResults
 
 from benchmark.common import hac_auto_lag
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
 
 # ── 成功パス・結果型 ──────────────────────────────────────────────────
 
@@ -127,9 +130,7 @@ def test_n_groups_has_one_key_per_effect_in_order(fe_dataset):
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_cov_type_is_case_insensitive(fe_dataset, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の
     綴りでも正規形と同一の推定結果になること。`hc0`はパネルでは受け付けない

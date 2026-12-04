@@ -33,6 +33,10 @@ from econometricsmodels import (
     _lib,
 )
 
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 N_ENTITIES = 12
 N_PERIODS = 5
 
@@ -331,9 +335,7 @@ def test_options_are_not_read_before_fit(data):
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_cov_type_is_case_insensitive(data, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の綴りでも正規形と
     同一の推定結果になる。`hc0`はFEIVでは受け付けない（`test_fe_iv_validation.py`）。`dk`は

@@ -72,8 +72,10 @@ from benchmark.panel.constants import (
 )
 from benchmark.panel.re_variance_method_cases import (
     ALL_COV_TYPES,
+    ALL_METHODS,
     AMEMIYA_REJECTED_CASES,
     CASES,
+    METHODS,
     WAGEPAN_CSV,
     Case,
     with_mean_columns,
@@ -472,16 +474,14 @@ def test_the_three_methods_give_different_variance_components(case_name):
     case = next(c for c in CASES if c.name == case_name)
     sigma = {
         m: (r.sigma2_eps, r.sigma2_u)
-        for m in ("swamy_arora", "wallace_hussain", "amemiya")
+        for m in ALL_METHODS
         for r in [_fit(case, "classical", m)]
     }
     assert len(set(sigma.values())) == 3, sigma
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize(
-    "variance_method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("variance_method", ALL_METHODS)
 def test_variance_method_is_case_insensitive(variance_method, spelling):
     """`res.variance_method`が正規形（小文字）で返り、どの大文字小文字の綴りでも
     正規形と同一の推定結果になること。
@@ -542,7 +542,7 @@ def _case(name: str) -> Case:
 @pytest.mark.parametrize(
     "case_name", ["ow_no_entity_effect", "ow_no_entity_effect_unbalanced"]
 )
-@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+@pytest.mark.parametrize("method", METHODS)
 def test_clipped_entity_variance_makes_one_way_gls_the_pooled_ols(
     case_name, method
 ):
@@ -563,7 +563,7 @@ def test_clipped_entity_variance_makes_one_way_gls_the_pooled_ols(
         )
 
 
-@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+@pytest.mark.parametrize("method", METHODS)
 def test_clipped_time_variance_drops_the_time_weight(method):
     """時点効果の無いDGPで`σ_λ²`が0に切り上げられ、時点方向の重み`θ₂`が0になる。"""
     res = _fit(_case("tw_no_time_effect"), "classical", method)
@@ -590,7 +590,7 @@ def test_clipped_variances_in_both_directions_make_two_way_gls_the_pooled_ols():
 # ── 観測数が等しく時点がずれたパネル（plmと値が異なる既知の差） ────
 
 
-@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+@pytest.mark.parametrize("method", METHODS)
 def test_equal_counts_with_shifted_periods_follow_the_closed_form_unlike_plm(
     reference, method
 ):
@@ -700,9 +700,7 @@ def test_non_positive_sigma2_eps_is_a_computation_error():
     assert math.isfinite(fit("swamy_arora").sigma2_u)
 
 
-@pytest.mark.parametrize(
-    "method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("method", ALL_METHODS)
 def test_noiseless_data_is_a_perfect_fit_for_every_method(method):
     """ノイズの無い線形DGPはwithin残差が（ほぼ）0で`σ_ε²`が潰れる。分散成分の1段目が
     プールドOLSの`wallace_hussain`でも、ハウスマン検定とwithin R²のために内部のFE推定は
@@ -718,9 +716,7 @@ def test_noiseless_data_is_a_perfect_fit_for_every_method(method):
         _fit(case, "classical", method, exact)
 
 
-@pytest.mark.parametrize(
-    "method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("method", ALL_METHODS)
 def test_perfect_collinearity_is_a_computation_error_for_every_method(method):
     """within変動のある列が完全共線なら、どの推定法でも内部のFE推定が特異になる。"""
     case = _case("ow_baseline")
@@ -738,9 +734,7 @@ def test_perfect_collinearity_is_a_computation_error_for_every_method(method):
         ).fit()
 
 
-@pytest.mark.parametrize(
-    "method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("method", ALL_METHODS)
 @pytest.mark.parametrize("cov_type", ["classical", "cluster"])
 def test_extreme_scale_difference_is_invariant_to_the_units_for_every_method(
     method, cov_type
@@ -802,16 +796,14 @@ def test_entity_count_equal_to_slope_count_plus_one_blocks_only_swamy_arora():
     ):
         fit("swamy_arora")
     panel = _Panel(df, ["x1", "x2"], "entity", "time", "y")
-    for method in ("wallace_hussain", "amemiya"):
+    for method in METHODS:
         res = fit(method)
         eps, u, _ = first_stage_variance_components(panel, method, False)
         assert_close(res.sigma2_eps, eps, method, rtol=RTOL, atol=ATOL)
         assert_close(res.sigma2_u, u, method, rtol=RTOL, atol=ATOL)
 
 
-@pytest.mark.parametrize(
-    "method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("method", ALL_METHODS)
 def test_singleton_entity_is_a_validation_error_for_every_method(method):
     """内部のFE推定が全推定法で作られるため、観測数1の個体は全推定法で拒否される。"""
     case = _case("ow_baseline")
@@ -827,7 +819,7 @@ def test_singleton_entity_is_a_validation_error_for_every_method(method):
         _fit(case, "classical", method, kept)
 
 
-@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+@pytest.mark.parametrize("method", METHODS)
 def test_two_way_unbalanced_panel_still_raises(method):
     case = _case("tw_baseline")
     df = _frame(case).slice(1)

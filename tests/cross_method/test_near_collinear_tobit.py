@@ -25,10 +25,12 @@ from _errors import raises_error, raises_one_of_errors
 from _tolerances import TOLERANCES
 from econometricsmodels import ErrorCode, Tobit, TobitOptions
 
-from benchmark.nonlinear.constants import NON_NEWTON_SOLVERS
+from benchmark.nonlinear.constants import (
+    MLE_COV_TYPES,
+    NON_NEWTON_SOLVERS,
+)
 
 N = 600
-COV_TYPES = ["classical", "opg", "hc0", "hc1", "cluster"]
 
 assert_invariant = partial(
     assert_close, **TOLERANCES["near_collinear_tobit_reparametrization"]
@@ -106,7 +108,7 @@ def _statistics(res: object) -> dict[str, float]:
 # ── 受け入れ境界 ──────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 @pytest.mark.parametrize("eps", [*_INSIDE, _NEAR_INSIDE])
 @pytest.mark.parametrize("scale", [1.0, 1e6, 1e-6])
 def test_a_design_inside_the_limit_is_estimated_in_any_unit(
@@ -116,7 +118,7 @@ def test_a_design_inside_the_limit_is_estimated_in_any_unit(
     assert np.isfinite(res.wald_statistic)
 
 
-@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 @pytest.mark.parametrize("eps", [_NEAR_OUTSIDE, *_OUTSIDE])
 @pytest.mark.parametrize("scale", [1.0, 1e6, 1e-6])
 def test_a_design_outside_the_limit_raises_near_singular_design_gram(
@@ -128,7 +130,7 @@ def test_a_design_outside_the_limit_raises_near_singular_design_gram(
         _fit(_data(eps, scale), cov_type)
 
 
-@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 @pytest.mark.parametrize("eps", _FAR_BEYOND)
 def test_a_design_far_beyond_the_limit_raises_a_design_error_not_an_internal_one(
     cov_type, eps
@@ -144,7 +146,7 @@ def test_a_design_far_beyond_the_limit_raises_a_design_error_not_an_internal_one
         _fit(_data(eps), cov_type)
 
 
-@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 @pytest.mark.parametrize(
     ("scale", "scale_b"), [(1e6, 1.0), (1.0, 1e-6), (1e12, 1.0)]
 )
@@ -193,7 +195,7 @@ def _compare_with_reparametrization(
     )
 
 
-@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 @pytest.mark.parametrize("eps", [*_INSIDE, _NEAR_INSIDE])
 def test_the_overall_wald_and_slopes_are_invariant_to_reparametrization(
     cov_type, eps
@@ -201,7 +203,7 @@ def test_the_overall_wald_and_slopes_are_invariant_to_reparametrization(
     _compare_with_reparametrization(eps, cov_type, "newton", True)
 
 
-@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 @pytest.mark.parametrize("eps", [1e-5, 1e-7])
 def test_the_overall_wald_is_invariant_without_an_intercept(cov_type, eps):
     """切片なし（検定しない先頭の列が無い）でも、`Q`の座標と検定の範囲が合っている。"""
@@ -219,7 +221,7 @@ def test_the_overall_wald_is_invariant_with_every_solver(
     _compare_with_reparametrization(eps, cov_type, solver, True)
 
 
-@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 @pytest.mark.parametrize("eps", [1e-5, 1e-7])
 @pytest.mark.parametrize(
     ("scale", "scale_b"),

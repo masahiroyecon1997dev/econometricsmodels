@@ -41,6 +41,13 @@ from econometricsmodels import (
     WLSOptions,
 )
 
+from benchmark.linear.constants import (
+    NON_HAC_COV_TYPES,
+)
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 assert_wald_close = partial(assert_close, **TOLERANCES["near_collinear_wald"])
 assert_coef_close = partial(
     assert_close, **TOLERANCES["near_collinear_coefficient"]
@@ -49,9 +56,9 @@ assert_se_close = partial(
     assert_close, **TOLERANCES["near_collinear_standard_error"]
 )
 
-COV_TYPES = ["classical", "hc0", "hc1", "hc2", "hc3", "cluster"]
-# FE・FE-IVは`hc0`を持たない。
-PANEL_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster"]
+COV_TYPES = [*NON_HAC_COV_TYPES, "cluster"]
+# FE・FE-IVは`hc0`を持たない。`dk`は比べない。
+FIVE_PANEL_COV_TYPES = [c for c in PANEL_COV_TYPES if c != "dk"]
 EPS = [1e-5, 1e-6, 1e-7]
 # クラスター重みの`S = A'A`の因子`A`（クラスターのスコア）は、クラスター数が少ないと設計行列より条件数が
 # 大きくなり、`eps = 1e-7`（設計行列の条件数が約2.8e7）で`A`の列を揃えた条件数が上限5e7を超える
@@ -448,9 +455,9 @@ _CASES = {
     "OLS": (_ols_case, COV_TYPES, EPS),
     "WLS": (_wls_case, COV_TYPES, EPS),
     "IV": (_iv_case, COV_TYPES, EPS),
-    "FE": (_fe_case, PANEL_COV_TYPES, EPS),
-    "FE-IV": (_fe_iv_case, PANEL_COV_TYPES, EPS),
-    "RE": (_re_case, PANEL_COV_TYPES, RE_EPS),
+    "FE": (_fe_case, FIVE_PANEL_COV_TYPES, EPS),
+    "FE-IV": (_fe_iv_case, FIVE_PANEL_COV_TYPES, EPS),
+    "RE": (_re_case, FIVE_PANEL_COV_TYPES, RE_EPS),
 }
 for _name in GMM_CONFIGS:
     # `hc0`は固定効果つきのGMMに無く、`hac`の重みは固定効果つきのGMMに無い（行単位のカーネルを

@@ -29,6 +29,9 @@ from _re_helpers import our_fit_re
 from econometricsmodels import RE, REOptions, REResults
 
 from benchmark.common import hac_auto_lag
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
 
 # ── 成功パス・結果型 ──────────────────────────────────────────────────
 
@@ -137,9 +140,7 @@ def test_df_resid_and_df_model(fe_dataset):
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_cov_type_is_case_insensitive(fe_dataset, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の
     綴りでも正規形と同一の推定結果になること。`hc0`はパネルでは受け付けない

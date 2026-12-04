@@ -44,14 +44,19 @@ from econometricsmodels import (
     WLSOptions,
 )
 
+from benchmark.linear.constants import (
+    COV_TYPES,
+)
 from benchmark.nonlinear.constants import MLE_SOLVERS
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
 
 N_ENTITIES = 8
 N_PERIODS = 5
 N = N_ENTITIES * N_PERIODS
 
-LINEAR_COV_TYPES = ["classical", "hc0", "hc1", "hc2", "hc3", "hac", "cluster"]
-PANEL_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
+LINEAR_COV_TYPES = [*COV_TYPES, "cluster"]
 ALL_MODELS = ["OLS", "WLS", "FE", "RE", "IV-2SLS", "IV-GMM"]
 SINGLE_EQUATION_MODELS = ["OLS", "WLS", "IV-2SLS", "IV-GMM"]
 MODEL_COV_CASES = [

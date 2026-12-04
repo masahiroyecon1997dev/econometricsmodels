@@ -164,6 +164,7 @@ pub(crate) fn panel_cov_params(
             })
         }
         PanelCovType::Dk {
+            kernel,
             bandwidth,
             time: dk_time,
         } => {
@@ -182,8 +183,9 @@ pub(crate) fn panel_cov_params(
             )?;
             // fixestのDKは`K.fixef="full"`が既定（クラスター変数が無くネスト判定自体が発生しない、
             // `fe_cluster_k_correction`のdocコメント参照）。`K=df_model`をそのまま使う。
-            let cov_params =
-                panel_driscoll_kraay_cov_params(x, residuals, xtx_inv, time_codes, df_model, bw);
+            let cov_params = panel_driscoll_kraay_cov_params(
+                x, residuals, xtx_inv, time_codes, df_model, *kernel, bw,
+            );
             Ok(PanelCov {
                 cov_params,
                 df_inference: t_periods - 1,

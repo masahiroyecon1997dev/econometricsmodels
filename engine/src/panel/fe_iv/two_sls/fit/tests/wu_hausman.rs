@@ -1,6 +1,7 @@
 //! Wu-Hausman内生性検定。fixestで`v̂`を足した補助FE回帰との照合、ダミー変数を明示した補助回帰での
 //! 再計算、`None`になる条件を確かめる。
 
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 use faer::prelude::Solve;
 use statrs::distribution::{ContinuousCDF, FisherSnedecor};
@@ -283,6 +284,7 @@ fn dk_without_lags_equals_clustering_by_time() {
         groups: Some(GroupCodes::from_labels(&time_labels())),
     };
     let dk = FeCovType::Dk {
+        kernel: HacKernel::Bartlett,
         bandwidth: Some(0),
         time: TimeKeys::lexicographic(time_labels()),
     };

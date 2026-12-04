@@ -7,17 +7,27 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_option_case_insensitive
+from _assertions import (
+    assert_close,
+    assert_dict_close,
+    assert_option_case_insensitive,
+    assert_same_estimates,
+)
 from _helpers import CASE_SPELLINGS
+from _tolerances import TOLERANCES
 from econometricsmodels import (
+    FE,
     FEIV,
     CraggDonaldResult,
     EffectiveFResult,
     FEIVOptions,
     FEIVResults,
+    FEOptions,
     FEResults,
     KleibergenPaapResult,
     _lib,
@@ -27,12 +37,15 @@ N_ENTITIES = 12
 N_PERIODS = 5
 
 
-@pytest.fixture(scope="module")
-def data() -> pl.DataFrame:
+_TOL = TOLERANCES["fe_iv_api"]
+_assert_close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
+
+
+def _make_data(n_periods: int) -> pl.DataFrame:
     rng = np.random.default_rng(3)
-    n = N_ENTITIES * N_PERIODS
-    entity = np.repeat(np.arange(N_ENTITIES), N_PERIODS)
-    time = np.tile(np.arange(N_PERIODS), N_ENTITIES)
+    n = N_ENTITIES * n_periods
+    entity = np.repeat(np.arange(N_ENTITIES), n_periods)
+    time = np.tile(np.arange(n_periods), N_ENTITIES)
     alpha = rng.normal(size=N_ENTITIES)[entity]
     z1, z2, z3, x1, u = (rng.normal(size=n) for _ in range(5))
     a = 0.8 * z1 + 0.4 * z2 + 0.5 * u + alpha + rng.normal(size=n)
@@ -51,6 +64,18 @@ def data() -> pl.DataFrame:
             "time": time,
         }
     )
+
+
+@pytest.fixture(scope="module")
+def data() -> pl.DataFrame:
+    return _make_data(N_PERIODS)
+
+
+@pytest.fixture(scope="module")
+def long_data() -> pl.DataFrame:
+    # 第一段階とWu-Hausmanの補助回帰を`FE`で組み直すには、DKの時点数が傾きの数
+    # （補助回帰は5）より多くなければならない。
+    return _make_data(12)
 
 
 def _fit(data: pl.DataFrame, x_endog: list[str], **options) -> FEIVResults:
@@ -336,6 +361,112 @@ def test_dk_reports_the_bandwidth_used(data):
     result = _fit(data, ["a"], cov_type="dk", dk_time="time")
     assert result.dk_bandwidth_used is not None
     assert _fit(data, ["a"]).dk_bandwidth_used is None
+
+
+# ── Driscoll-Kraayのカーネル（dk_kernel・dk_kernel_used） ───────────────
+
+
+@pytest.mark.parametrize("spelling", CASE_SPELLINGS)
+@pytest.mark.parametrize("kernel", ["bartlett", "parzen", "qs"])
+def test_dk_kernel_is_case_insensitive(data, kernel, spelling):
+    def fit(label: str):
+        return _fit(
+            data, ["a"], cov_type="dk", dk_time="time", dk_kernel=label
+        )
+
+    assert_option_case_insensitive(fit, "dk_kernel_used", kernel, spelling)
+
+
+def test_dk_kernel_defaults_to_bartlett_and_is_none_unless_dk(data):
+    def fit(label: str | None):
+        return _fit(
+            data, ["a"], cov_type="dk", dk_time="time", dk_kernel=label
+        )
+
+    default = fit(None)
+    assert default.dk_kernel_used == "bartlett"
+    assert_same_estimates(default, fit("bartlett"))
+    assert _fit(data, ["a"]).dk_kernel_used is None
+
+
+# 参照パッケージの無いカーネルは、第一段階とWu-Hausman検定を、同じ列の`FE`と比べる。
+_DK_KERNEL_CASES = pytest.mark.parametrize(
+    ("kernel", "bandwidth"),
+    [("parzen", None), ("parzen", 3), ("qs", None), ("qs", 3)],
+)
+
+
+def _dk_options(kernel: str, bandwidth: int | None) -> dict:
+    return {
+        "cov_type": "dk",
+        "dk_time": "time",
+        "dk_kernel": kernel,
+        "dk_bandwidth": bandwidth,
+    }
+
+
+@_DK_KERNEL_CASES
+def test_first_stage_matches_fe_with_dk_kernel(long_data, kernel, bandwidth):
+    options = _dk_options(kernel, bandwidth)
+    stages = _fit(long_data, ["a", "b"], **options).first_stage()
+    for name, stage in stages.items():
+        direct = FE(
+            long_data,
+            y=name,
+            x=["x1", "z1", "z2", "z3"],
+            effects=["entity"],
+            options=FEOptions(**options),
+        ).fit()
+        assert stage.dk_kernel_used == direct.dk_kernel_used == kernel
+        assert stage.dk_bandwidth_used == direct.dk_bandwidth_used
+        assert stage.param_names == direct.param_names
+        for field in ("params", "std_errors", "p_values"):
+            assert_dict_close(
+                getattr(stage, field),
+                getattr(direct, field),
+                f"{name}/{field}",
+                rtol=_TOL["rtol"],
+                atol=_TOL["atol"],
+            )
+
+
+@_DK_KERNEL_CASES
+def test_wu_hausman_matches_augmented_fe_with_dk_kernel(
+    long_data, kernel, bandwidth
+):
+    options = _dk_options(kernel, bandwidth)
+    result = _fit(long_data, ["a", "b"], **options)
+
+    # 第一段階の残差を、個体内平均を引いた列の最小二乗で作って足す。
+    columns = ["a", "b", "x1", "z1", "z2", "z3"]
+    within = long_data.select(
+        pl.col(c) - pl.col(c).mean().over("entity") for c in columns
+    )
+    regressors = within.select("x1", "z1", "z2", "z3").to_numpy()
+    endog = within.select("a", "b").to_numpy()
+    coef = np.linalg.lstsq(regressors, endog, rcond=None)[0]
+    residuals = endog - regressors @ coef
+    augmented = FE(
+        long_data.with_columns(
+            pl.Series("va", residuals[:, 0]),
+            pl.Series("vb", residuals[:, 1]),
+        ),
+        y="y",
+        x=["x1", "a", "b", "va", "vb"],
+        effects=["entity"],
+        options=FEOptions(**options),
+    ).fit()
+
+    names = ["va", "vb"]
+    beta = np.array([augmented.params[n] for n in names])
+    cov = np.array(
+        [[augmented.cov_params[i][j] for j in names] for i in names]
+    )
+    wald = float(beta @ np.linalg.solve(cov, beta)) / len(names)
+
+    assert result.wu_hausman_df_num == len(names)
+    assert result.wu_hausman_df_denom == augmented.stat_df
+    _assert_close(result.wu_hausman_statistic, wald, label="wu_hausman")
 
 
 # ── repr ─────────────────────────────────────────────────────────────────

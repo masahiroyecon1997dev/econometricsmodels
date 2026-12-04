@@ -1,6 +1,7 @@
 //! 3次元以上の固定効果（`FeEffects::MultiWay`）。ダミー変数回帰（LSDV）を密に解いた結果と照合する。
 
 use crate::panel::common::cluster_on_entity;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 use super::*;
@@ -355,6 +356,7 @@ fn three_effects_support_cluster_and_driscoll_kraay_covariances() {
     let time = TimeKeys::lexicographic(data.groups[1].clone());
     let dk = data
         .fit(FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(1),
             time,
         })

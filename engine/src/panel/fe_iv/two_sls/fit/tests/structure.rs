@@ -7,6 +7,7 @@ use super::{
 use crate::panel::common::TimeKeys;
 use crate::panel::fe::{FeCovType, FeEffects, FixedEffects};
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 const TOL: f64 = 1e-10;
 
@@ -259,6 +260,7 @@ fn the_inference_degrees_of_freedom_depend_on_the_cov_type() {
         two_way_input(),
         FeEffects::TwoWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(1),
             time,
         },

@@ -28,6 +28,7 @@
 - **`Dk`の`time`は必須の`TimeKeys`で、`FeInput`の2つ目の次元にフォールバックしない。`TimeKeys`の順序は呼び出し側が指定し（数値は数値順、日付は時系列順、`Enum`は定義順）、文字列の辞書順を時間順に使わない**: どの列がDKの時点か明示しないと意図と違う列が選ばれても気づけない。辞書順は`1, 10, 11, 2`となり標準誤差が黙って変わる（`TimeKeys::lexicographic`はISO 8601等向けの簡便版）。詳細: `docs/spec/fe-spec.md`3.3節。
 - **クラスター数・時点数が検定する係数の数以下なら、共分散計算の前に`InsufficientClustersForInference`/`InsufficientDkPeriodsForInference`で弾く。数値的な特異性判定に任せない**: DK共分散のrankが`T-1`以下で、理論上0の固有値の丸め誤差が閾値をすり抜け`1e13`級の統計量を黙って返した。詳細: `docs/spec/fe-spec.md`3.3節。
 - **2グループ退化（FEのDKで`t_periods=2`、クラスターで`G=2`、全エンティティが2グループに1観測ずつ）は`two_group_split_is_degenerate`で`k >= 1`のとき事前に弾く。2-wayでは時点方向も見る**: within変換でグループスコアが恒等的に0になり、`1×1`行列は相対閾値でも検出できずSE≈1e-16・F≈1e30を返す。REは対象外。`Dk.time`の上書き列は`FeInput`の検証を通らないので、DKアームの先頭で長さを検証する。詳細: `docs/spec/fe-spec.md`3.3節。
+- **DKのmeatを計算する・下流に渡す箇所を`Dk { time, .. }`のように`..`で受けない（`kernel`も束縛して渡す。meatに関わらない自由度の判定等は`..`でよい）**: カーネルを渡し忘れてもコンパイルが通り、黙ってBartlettの値になる（弱操作変数診断・ハウスマン検定・FE-GMMの`Ω̂`は係数の共分散と別の経路）。回帰ガード: `dk_diagnostics_use_the_kernel_that_fit_was_given`・`re_estimator_fit_hausman_dk_uses_the_kernel`・`covariance_reduces_to_fe_2sls_for_classical_weight`。詳細: `docs/spec/fe-spec.md`3.3節。
 
 ## PanelError
 

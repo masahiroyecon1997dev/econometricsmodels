@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import _error_expectations as msgs
 import polars as pl
 import pytest
 from _dtype_helpers import make_frame
@@ -120,6 +121,22 @@ def test_variance_method_keeps_the_case_given(frame: pl.DataFrame) -> None:
             ["x1"],
             ["entity"],
             options=REOptions(variance_method="NoSuch"),
+        ).fit()
+
+
+def test_dk_kernel_keeps_the_case_given(frame: pl.DataFrame) -> None:
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="dk_kernel",
+        value="NoSuch",
+        allowed=msgs.ALLOWED_DK_KERNELS,
+    ):
+        RE(
+            frame,
+            "y",
+            ["x1"],
+            ["entity"],
+            options=REOptions(dk_kernel="NoSuch"),
         ).fit()
 
 

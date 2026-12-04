@@ -110,6 +110,7 @@ mod tests {
             cluster: None,
             dk_time: None,
             dk_bandwidth: None,
+            dk_kernel: None,
             gmm_type: None,
             gmm_weight_type: None,
             gmm_max_iter: None,

@@ -38,7 +38,7 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 
 ### 2.2 `FEIVOptions`
 
-`estimator`（`"2sls"`既定・`"gmm"`）、`cov_type`（既定`"classical"`、`classical`・`hc1`〜`hc3`・`cluster`・`dk`。`hc0`は無い）・`cluster`・`dk_time`・`dk_bandwidth`・`confidence_level`（既定0.95）・
+`estimator`（`"2sls"`既定・`"gmm"`）、`cov_type`（既定`"classical"`、`classical`・`hc1`〜`hc3`・`cluster`・`dk`。`hc0`は無い）・`cluster`・`dk_time`・`dk_bandwidth`・`dk_kernel`（`fe-spec.md`3.3節。係数・モーメント条件の分散・弱操作変数の診断が同じカーネルを使う）・`confidence_level`（既定0.95）・
 `tol`・`max_iter`（交互射影。FEと同じ）。`cov_type="cluster"`では`cluster`が必須（`panel-common.md`参照）。`dk_time`は`effects`と独立で、`cov_type="dk"`のとき必須
 （`effects`の列は借用しない）。`include_intercept`は持たない。
 
@@ -62,7 +62,7 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 
 `FEIVResults(raw, x_endog)`は2SLSの項目に加えて`estimator`・`gmm_type`・`gmm_weight_type`（`one_step`と2SLSは`None`）・`n_iter`・`converged`を持つ。
 `x_endog`を保持する（`_lib`の`weak_instrument_f_statistics`・`first_stage()`は`HashMap`で順序が不定なので、
-`x_endog`の順の`dict`に直す。pickleはラッパーごと往復する）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`residuals`、
+`x_endog`の順の`dict`に直す。pickleはラッパーごと往復する）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`dk_kernel_used`・`residuals`、
 Wald F（`wald_*`）、`first_stage()`（`dict[str, FEResults]`）、`weak_instrument_f_*`・`overid_*`（Sargan）・`wu_hausman_*`、R²3つ、`fixed_effects()`、
 診断メソッド`cragg_donald()`・`kleibergen_paap()`・`effective_f(*, alpha)`（3.4）を持つ。`log_likelihood`・AIC・BICは出さない。
 

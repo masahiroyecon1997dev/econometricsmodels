@@ -945,12 +945,14 @@ def test_two_group_split_with_broken_pattern_is_accepted(options):
         ("dk", "cluster", "entity", 'cov_type="cluster"'),
         ("classical", "dk_time", "time", 'cov_type="dk"'),
         ("cluster", "dk_bandwidth", 2, 'cov_type="dk"'),
+        ("classical", "dk_kernel", "qs", 'cov_type="dk"'),
+        ("cluster", "dk_kernel", "bartlett", 'cov_type="dk"'),
     ],
 )
 def test_option_unused_by_cov_type_raises(
     fe_dataset, cov_type, option, value, condition
 ):
-    """選んだ`cov_type`で使われない`cluster`/`dk_time`/`dk_bandwidth`が
+    """選んだ`cov_type`で使われない`cluster`/`dk_time`/`dk_bandwidth`/`dk_kernel`が
     指定されたら黙って無視せず`ValidationError`。
     """
     # dkは時点列(`dk_time`)が必須なので、他のオプションの検証だけを見るため添える。

@@ -47,6 +47,7 @@
 
 use crate::shared::errors::{guard, internal_error};
 use engine::panel::fe::{FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, FixedEffects};
+use engine::shared::kernel::HacKernel;
 use polars::prelude::DataFrame;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
@@ -55,8 +56,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, extract_effect_groups, extract_time_keys,
-    groups_dict, panel_error_to_pyerr, parse_panel_cov_kind, require_dk_time, validate_panel_roles,
+    PanelCovKind, PanelModel, check_panel_cov_options, dk_kernel_name, extract_effect_groups,
+    extract_time_keys, groups_dict, panel_error_to_pyerr, parse_dk_kernel, parse_panel_cov_kind,
+    require_dk_time, validate_panel_roles,
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
@@ -66,7 +68,7 @@ use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
     extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_opt_int,
-    extract_strict_text,
+    extract_strict_opt_text, extract_strict_text,
 };
 
 /// Estimation options for FE (fixed effects panel regression).
@@ -76,7 +78,7 @@ use crate::shared::option_values::{
 /// Options by purpose:
 ///
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
-///   `"dk"` also `dk_time` (required) and `dk_bandwidth`.
+///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`.
 /// - Confidence intervals: `confidence_level`.
 /// - Removing the fixed effects of an unbalanced two-way model or of a model with
 ///   three or more effects: `tol`, `max_iter`.
@@ -122,10 +124,23 @@ pub struct FEOptions {
     pub dk_time: Option<String>,
 
     /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods).
-    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods),
+    /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
+    /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
+    /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
+    /// can be far too small and the joint tests meaninglessly large, without an error. This can
+    /// happen with the default too when `k` is close to `t`. Specifying it with any other
+    /// `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub dk_bandwidth: Option<i64>,
+
+    /// Kernel that weights the lags of the Driscoll-Kraay HAC when `cov_type="dk"`: one of
+    /// "bartlett", "parzen" or "qs" (quadratic spectral), case-insensitive. `None` (default)
+    /// means "bartlett". With bandwidth `L` and lag `j`, "bartlett" and "parzen" are functions
+    /// of `j / (L + 1)` over lags 1 to `L`, and "qs" is a function of `j / L` over all lags.
+    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    #[pyo3(get)]
+    pub dk_kernel: Option<String>,
 
     /// Convergence tolerance of the alternating projections that remove the fixed
     /// effects of a two-way model on an **unbalanced** panel, or of a model with three or
@@ -152,6 +167,7 @@ crate::shared::pickle::impl_pickle_state!(FEOptions {
     cluster,
     dk_time,
     dk_bandwidth,
+    dk_kernel,
     tol,
     max_iter,
 });
@@ -178,9 +194,11 @@ impl FEOptions {
         cluster = None,
         dk_time = None,
         dk_bandwidth = None,
+        dk_kernel = None,
         tol = None,
         max_iter = 10000,
     ))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
@@ -188,6 +206,9 @@ impl FEOptions {
         #[pyo3(from_py_with = crate::shared::option_values::dk_time_arg)] dk_time: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_bandwidth_arg)] dk_bandwidth: Option<
             i64,
+        >,
+        #[pyo3(from_py_with = crate::shared::option_values::dk_kernel_arg)] dk_kernel: Option<
+            String,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
@@ -199,6 +220,7 @@ impl FEOptions {
             cluster,
             dk_time,
             dk_bandwidth,
+            dk_kernel,
             tol: tol.unwrap_or(defaults.tol),
             max_iter,
         }
@@ -241,6 +263,12 @@ impl FEOptions {
     }
 
     #[setter]
+    fn set_dk_kernel(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.dk_kernel = extract_strict_opt_text(value, "dk_kernel")?;
+        Ok(())
+    }
+
+    #[setter]
     fn set_dk_time(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.dk_time = extract_strict_opt_column(value, "dk_time")?;
         Ok(())
@@ -249,12 +277,13 @@ impl FEOptions {
     fn __repr__(&self) -> String {
         format!(
             "FEOptions(cov_type={}, confidence_level={}, cluster={}, \
-             dk_time={}, dk_bandwidth={}, tol={}, max_iter={})",
+             dk_time={}, dk_bandwidth={}, dk_kernel={}, tol={}, max_iter={})",
             self.cov_type.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
             self.dk_time.py_repr(),
             self.dk_bandwidth.py_repr(),
+            self.dk_kernel.py_repr(),
             self.tol.py_repr(),
             self.max_iter.py_repr()
         )
@@ -325,6 +354,10 @@ pub struct FEResult {
     /// of unique time periods in `dk_time`. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
     pub dk_bandwidth_used: Option<i64>,
+    /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
+    /// "parzen" or "qs". `None` unless `cov_type="dk"`.
+    #[pyo3(get)]
+    pub dk_kernel_used: Option<String>,
     /// Overall F-test statistic of the slope coefficients. `None` when the test is not
     /// defined: there are no slope coefficients.
     #[pyo3(get)]
@@ -441,6 +474,7 @@ crate::shared::pickle::impl_pickle_state!(FEResult {
     group_counts,
     cov_type,
     dk_bandwidth_used,
+    dk_kernel_used,
     f_statistic,
     f_p_value,
     f_df_num,
@@ -543,12 +577,13 @@ pub(crate) fn fixed_effects_dict(
     Ok(outer.unbind())
 }
 
-/// `cov_type`が使う列とバンド幅（FEとFEIVのオプションから取り出す）。
+/// `cov_type`が使う列・バンド幅・カーネル（FEとFEIVのオプションから取り出す）。
 #[derive(Clone, Copy)]
 pub(crate) struct CovColumns<'a> {
     pub(crate) cluster: Option<&'a str>,
     pub(crate) dk_time: Option<&'a str>,
     pub(crate) dk_bandwidth: Option<i64>,
+    pub(crate) dk_kernel: HacKernel,
 }
 
 /// [`PanelCovKind`]に対応する列（`cluster`・`dk_time`）をDataFrameから抽出して
@@ -582,6 +617,7 @@ pub(crate) fn resolve_fe_cov_type(
         PanelCovKind::Dk => {
             let dk_time = require_dk_time(options.dk_time)?;
             FeCovType::Dk {
+                kernel: options.dk_kernel,
                 bandwidth: options.dk_bandwidth,
                 time: extract_time_keys(df, dk_time, ColumnSource::new("dk_time", "data"))?,
             }
@@ -630,11 +666,13 @@ pub(crate) fn build_fe_input(
     // 「Order in which errors are reported」: オプションの値 → オプションの組合せ →
     // ロール構造 → `y`/`x`の列 → オプション列 → エンジン。
     let cov_kind = parse_panel_cov_kind(&options.cov_type, PanelModel::Fe)?;
+    let dk_kernel = parse_dk_kernel(options.dk_kernel.as_deref())?;
     check_panel_cov_options(
         cov_kind,
         options.cluster.as_deref(),
         options.dk_time.as_deref(),
         options.dk_bandwidth,
+        options.dk_kernel.as_deref(),
         &effects,
     )?;
 
@@ -662,6 +700,7 @@ pub(crate) fn build_fe_input(
             cluster: options.cluster.as_deref(),
             dk_time: options.dk_time.as_deref(),
             dk_bandwidth: options.dk_bandwidth,
+            dk_kernel,
         },
     )?;
 
@@ -780,6 +819,9 @@ pub(crate) fn fe_result_fields(
         group_counts,
         cov_type: cov_type_name,
         dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+        dk_kernel_used: estimator
+            .dk_kernel_used()
+            .map(|kernel| dk_kernel_name(kernel).to_string()),
         f_statistic: estimator.f_statistic(),
         f_p_value: estimator.f_p_value(),
         f_df_num: estimator.f_df().map(|(num, _)| num),
@@ -800,12 +842,22 @@ mod tests {
     use crate::panel::common::well_formed_df;
     use engine::panel::common::TimeKeys;
     use engine::shared::group_codes::GroupCodes;
+    use engine::shared::kernel::HacKernel;
     use polars::df;
 
     /// `build_fe_input`のテスト全体で使う基準の`FEOptions`（`cov_type="classical"`・
     /// `dk_time=None`）。フィールドごとに上書きして使う。
     fn default_options() -> FEOptions {
-        FEOptions::new("classical".to_string(), 0.95, None, None, None, None, 10000)
+        FEOptions::new(
+            "classical".to_string(),
+            0.95,
+            None,
+            None,
+            None,
+            None,
+            None,
+            10000,
+        )
     }
 
     #[test]
@@ -971,6 +1023,7 @@ mod tests {
         assert_eq!(
             cov_type,
             FeCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: None,
                 time: TimeKeys::by_integer(
                     ["1", "2", "1", "2", "1", "2"].map(str::to_string).to_vec(),
@@ -1021,6 +1074,7 @@ mod tests {
         assert_eq!(
             cov_type,
             FeCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: None,
                 time: TimeKeys::lexicographic(
                     ["q1", "q2", "q1", "q2"].map(str::to_string).to_vec()
@@ -1048,5 +1102,28 @@ mod tests {
 
             assert!(result.is_err());
         }
+    }
+
+    #[test]
+    fn build_fe_input_passes_dk_kernel_to_the_cov_type() {
+        let df = well_formed_df();
+        let mut options = default_options();
+        options.cov_type = "dk".to_string();
+        options.dk_time = Some("t".to_string());
+        options.dk_kernel = Some("parzen".to_string());
+
+        let BuiltFeInput { cov_type, .. } = build_fe_input(
+            &df,
+            "y".to_string(),
+            vec!["x1".to_string()],
+            vec!["id".to_string()],
+            &options,
+        )
+        .unwrap();
+
+        let FeCovType::Dk { kernel, .. } = cov_type else {
+            panic!("expected FeCovType::Dk");
+        };
+        assert_eq!(kernel, HacKernel::Parzen);
     }
 }

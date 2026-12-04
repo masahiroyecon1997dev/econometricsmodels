@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- FE, FEIV and RE: `dk_kernel` selects the kernel of the Driscoll-Kraay covariance (`cov_type="dk"`): `"bartlett"` (default), `"parzen"` or `"qs"` (quadratic spectral). The same kernel is used by the first-stage diagnostics of FEIV and the Hausman test of RE. `dk_bandwidth` stays an integer with the same default for every kernel; with `"qs"` it scales the weights instead of limiting the lags. The results echo the kernel used as `dk_kernel_used` (`None` unless `cov_type="dk"`). Default results are unchanged.
+
 ### Changed
 
 - **Breaking**: `FE`, `FEIV` and `RE` now default to `cov_type="classical"` (it was `"cluster"`), and `FEIV` with `estimator="gmm"` to `gmm_weight_type="classical"` (it was `"cluster"`), as the other models do. No column of `effects` is used as the cluster column any more: `cov_type="cluster"` or `gmm_weight_type="cluster"` without `cluster` raises `ValidationError` with the code `CLUSTER_REQUIRED`, and `cluster` given when nothing uses it is rejected as before. Standard errors, p-values, confidence intervals, the F and Wald tests and RE's built-in Hausman test therefore change for code that relied on the defaults, and so does the GMM point estimate of FEIV (with the classical weight it is the two-stage least squares estimate). Panel errors are usually correlated within a group over time, and classical standard errors are then typically too small. Migration: to keep the previous results, pass the first column of `effects`, for example `FEOptions(cov_type="cluster", cluster="firm")`, and for GMM `FEIVOptions(estimator="gmm", cov_type="cluster", gmm_weight_type="cluster", cluster="firm")`. The hint of `CLUSTER_REQUIRED` now takes the column in its example from a new `example` parameter. Pickles written by an earlier version are no longer accepted (`PICKLE_FORMAT_MISMATCH`), because the meaning of an unset option changed

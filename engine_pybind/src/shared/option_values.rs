@@ -209,7 +209,7 @@ pub fn extract_strict_opt_column(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<
     extract_column_name(ob, name).map(Some)
 }
 
-/// `None`を許す文字列のオプション値（`gmm_type`・`gmm_weight_type`）。
+/// `None`を許す文字列のオプション値（`gmm_type`・`gmm_weight_type`・`dk_kernel`）。
 pub fn extract_strict_opt_text(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<Option<String>> {
     if ob.is_none() {
         return Ok(None);
@@ -238,6 +238,7 @@ arg_extractors! {
     gmm_max_iter_arg => extract_strict_opt_int("gmm_max_iter") -> Option<i64>;
     gmm_tol_arg => extract_strict_opt_float("gmm_tol") -> Option<f64>;
     dk_bandwidth_arg => extract_strict_opt_int("dk_bandwidth") -> Option<i64>;
+    dk_kernel_arg => extract_strict_opt_text("dk_kernel") -> Option<String>;
     cov_type_arg => extract_strict_text("cov_type") -> String;
     variance_method_arg => extract_strict_text("variance_method") -> String;
     solver_arg => extract_strict_text("solver") -> String;

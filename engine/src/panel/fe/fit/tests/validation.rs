@@ -22,6 +22,7 @@ use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// 辞書順の`TimeKeys`（`FeCovType::Dk.time`に渡す）。
 fn lex_time(values: &[&str]) -> TimeKeys {
@@ -200,6 +201,7 @@ fn fe_estimator_fit_two_way_without_time_reports_requires_time_before_any_other_
             FeCovType::Hc2,
             FeCovType::Cluster { groups: None },
             FeCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: Some(100),
                 time: lex_time(&["1", "2", "3"]),
             },
@@ -628,6 +630,7 @@ fn fe_estimator_fit_one_way_hac_with_single_time_period_is_rejected() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: dk_time,
         },
@@ -650,6 +653,7 @@ fn fe_estimator_fit_hac_rejects_periods_not_covering_slopes() {
         three_period_input(3, Some(&time)),
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: dk_time,
         },
@@ -670,6 +674,7 @@ fn fe_estimator_fit_hac_counts_periods_from_time_override() {
         three_period_input(3, None),
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: TimeKeys::lexicographic(three_period_time()),
         },
@@ -724,6 +729,7 @@ fn fe_estimator_fit_hac_uses_resolved_dk_time_for_degeneracy_check() {
         four_by_two_input(&THREE_PERIOD_LABELS),
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: lex_time(&TWO_PERIOD_LABELS),
         },
@@ -736,6 +742,7 @@ fn fe_estimator_fit_hac_uses_resolved_dk_time_for_degeneracy_check() {
         four_by_two_input(&TWO_PERIOD_LABELS),
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: lex_time(&THREE_PERIOD_LABELS),
         },
@@ -781,6 +788,7 @@ fn fe_estimator_fit_two_way_hac_rejects_two_entity_split_override() {
         two_entity_input(),
         FeEffects::TwoWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: lex_time(&["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"]),
         },
@@ -801,6 +809,7 @@ fn fe_estimator_fit_hac_rejects_time_override_with_wrong_length() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: TimeKeys::lexicographic(time[..n - 1].to_vec()),
         },
@@ -836,6 +845,7 @@ fn fe_estimator_fit_hac_rejects_bandwidth_out_of_range() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(3),
             time: dk_time,
         },
@@ -866,6 +876,7 @@ fn fe_estimator_fit_hac_rejects_negative_bandwidth() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(-1),
             time: dk_time,
         },

@@ -181,8 +181,9 @@ class FEIV:
                 - There are too few degrees of freedom (too few
                   observations for the fixed effects and coefficients), or
                   `confidence_level` is out of range.
-                - `estimator`, `cov_type`, `gmm_type` or
-                  `gmm_weight_type` is unknown, or `cov_type` is
+                - `estimator`, `cov_type`, `gmm_type`,
+                  `gmm_weight_type` or `dk_kernel` is unknown, or
+                  `cov_type` is
                   `"hc0"` (not supported for FEIV); there is no `"hac"`
                   weight.
                 - An option is given where nothing uses it, for
@@ -269,7 +270,7 @@ class FEIVResults:
     - Panel size: `n_obs`, `n_groups`.
     - Model size: `df_model`, `df_resid`.
     - Settings echoed back: `dep_var_name`, `cov_type`,
-      `dk_bandwidth_used`.
+      `dk_bandwidth_used`, `dk_kernel_used`.
     - Residuals: `residuals` (structural residuals of the
       within-transformed data).
     - Methods: `first_stage()` (one `FEResults` per endogenous
@@ -415,9 +416,18 @@ class FEIVResults:
         """Driscoll-Kraay bandwidth actually used: the explicit
         `dk_bandwidth` if given, otherwise the value chosen automatically,
         `floor(4 * (t / 100) ** (2 / 9))` where `t` is the number of
-        unique time periods in `FEIVOptions.dk_time`. `None` unless
+        unique time periods in `FEIVOptions.dk_time`. With
+        `dk_kernel="qs"` it is not the last lag used: it scales the
+        weights of all `t - 1` lags (0 uses lag 0 only). `None` unless
         `cov_type="dk"`."""
         return self._raw.dk_bandwidth_used
+
+    @property
+    def dk_kernel_used(self) -> str | None:
+        """Driscoll-Kraay kernel actually used: `"bartlett"` (also when
+        `dk_kernel` was not given), `"parzen"` or `"qs"` (quadratic
+        spectral). `None` unless `cov_type="dk"`."""
+        return self._raw.dk_kernel_used
 
     @property
     def estimator(self) -> Literal["2sls", "gmm"]:
@@ -749,8 +759,8 @@ class FEIVResults:
 
         Robust versions of the Cragg-Donald analysis. The covariance of
         the first-stage scores follows the `cov_type` (and `cluster`,
-        `dk_time`, `dk_bandwidth`) of the options passed to `fit()`, so
-        with `cov_type="classical"` the rk Wald F equals the
+        `dk_time`, `dk_bandwidth`, `dk_kernel`) of the options passed
+        to `fit()`, so with `cov_type="classical"` the rk Wald F equals the
         Cragg-Donald statistic. The rk LM statistic tests that the first
         stage is underidentified. The result has no critical values; for
         one endogenous variable use `effective_f()`.
@@ -784,7 +794,7 @@ class FEIVResults:
         A weak-instrument statistic for one endogenous variable that is
         valid under heteroskedasticity, clustering and autocorrelation.
         The covariance follows the `cov_type` (and `cluster`, `dk_time`,
-        `dk_bandwidth`) of the options passed to `fit()`; with
+        `dk_bandwidth`, `dk_kernel`) of the options passed to `fit()`; with
         `cov_type="classical"` it equals the Cragg-Donald statistic.
         With one or two excluded instruments, prefer the simplified
         critical values (see `EffectiveFResult`). Available with both

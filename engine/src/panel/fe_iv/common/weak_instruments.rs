@@ -172,8 +172,8 @@ impl WeakInstrumentView<'_> {
                 debug_assert!(k > l);
                 body(ScoreCovariance::Cluster(cluster), k - l)
             }
-            FeCovType::Dk { time, .. } => {
-                // 構造式のDKと同じ時点・バンド幅（`fit`が解決したもの）。
+            FeCovType::Dk { time, kernel, .. } => {
+                // 構造式のDKと同じ時点・カーネル・バンド幅（バンド幅は`fit`が解決したもの）。
                 let Some(bandwidth) = self.dk_bandwidth_used else {
                     return Err(
                         CommonError::internal("the Driscoll-Kraay bandwidth is missing").into(),
@@ -182,6 +182,7 @@ impl WeakInstrumentView<'_> {
                 body(
                     ScoreCovariance::Dk {
                         time: time.codes(),
+                        kernel: *kernel,
                         bandwidth,
                     },
                     neffects,

@@ -142,8 +142,9 @@ class RE:
                   `confidence_level` is out of range.
                 - `cov_type` is unknown or `"hc0"` (not supported for
                   RE), or `variance_method` is unknown.
-                - `cluster`, `dk_time` or `dk_bandwidth` is given with
-                  a `cov_type` that does not use it, or
+                - `dk_kernel` is unknown.
+                - `cluster`, `dk_time`, `dk_bandwidth` or `dk_kernel`
+                  is given with a `cov_type` that does not use it, or
                   `cov_type="dk"` is requested without `dk_time`.
                 - `cov_type="cluster"` is requested without `cluster`
                   (the columns of `effects` are not used instead).
@@ -218,7 +219,8 @@ class REResults:
       `r_squared_overall`, `log_likelihood`, `aic`, `bic`.
     - Panel size: `n_obs`, `n_groups`.
     - Model size: `df_model`, `df_resid`, `dep_var_name`.
-    - Settings echoed back: `cov_type`, `dk_bandwidth_used`.
+    - Settings echoed back: `cov_type`, `dk_bandwidth_used`,
+      `dk_kernel_used`.
     - Residuals: `residuals` (quasi-demeaned).
     - Methods: `params_table()`.
 
@@ -456,9 +458,18 @@ class REResults:
         """Driscoll-Kraay bandwidth actually used: the explicit
         `dk_bandwidth` if given, otherwise the value chosen automatically,
         `floor(4 * (t / 100) ** (2 / 9))` where `t` is the number of
-        unique time periods in `REOptions.dk_time`. `None` unless
+        unique time periods in `REOptions.dk_time`. With
+        `dk_kernel="qs"` it is not the last lag used: it scales the
+        weights of all `t - 1` lags (0 uses lag 0 only). `None` unless
         `cov_type="dk"`."""
         return self._raw.dk_bandwidth_used
+
+    @property
+    def dk_kernel_used(self) -> str | None:
+        """Driscoll-Kraay kernel actually used: `"bartlett"` (also when
+        `dk_kernel` was not given), `"parzen"` or `"qs"` (quadratic
+        spectral). `None` unless `cov_type="dk"`."""
+        return self._raw.dk_kernel_used
 
     @property
     def f_statistic(self) -> float | None:

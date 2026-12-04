@@ -13,6 +13,7 @@ use crate::panel::fe_iv::gmm::{FeGmmEstimator, FeGmmType, FeWeightType};
 use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 fn assert_close(actual: f64, expected: f64, rtol: f64, label: &str) {
     assert!(
@@ -32,6 +33,7 @@ fn cov_types(structure: &str) -> Vec<FeCovType> {
     // DKの時点キーは全行の長さが要る（不均衡は行を落とした長さ）。
     if structure != "two_way_unbalanced" {
         covs.push(FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(1),
             time: TimeKeys::lexicographic(time_labels()),
         });

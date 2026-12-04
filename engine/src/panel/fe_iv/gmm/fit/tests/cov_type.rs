@@ -13,6 +13,7 @@
 
 use crate::panel::common::cluster_on_entity;
 use crate::shared::error::ClusterSetting;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 use faer::prelude::Solve;
 use statrs::distribution::{ContinuousCDF, Normal};
@@ -62,9 +63,14 @@ fn assert_mat_close(actual: &Mat<f64>, expected: &Mat<f64>, label: &str) {
 
 /// `rows`の行に対応する時点（全行分のラベルから拾う）。
 fn dk(bandwidth: Option<i64>, rows: &[usize]) -> FeCovType {
+    dk_with(HacKernel::Bartlett, bandwidth, rows)
+}
+
+fn dk_with(kernel: HacKernel, bandwidth: Option<i64>, rows: &[usize]) -> FeCovType {
     let all = time_labels();
     let picked: Vec<String> = rows.iter().map(|&r| all[r].clone()).collect();
     FeCovType::Dk {
+        kernel,
         bandwidth,
         time: TimeKeys::lexicographic(picked),
     }
@@ -103,6 +109,8 @@ fn covariance_reduces_to_fe_2sls_for_classical_weight() {
                 dk(Some(0), &rows),
                 dk(Some(2), &rows),
                 dk(None, &rows),
+                dk_with(HacKernel::Parzen, Some(2), &rows),
+                dk_with(HacKernel::QuadraticSpectral, Some(2), &rows),
             ];
             for cov_type in cov_types {
                 let input = make();
@@ -126,6 +134,11 @@ fn covariance_reduces_to_fe_2sls_for_classical_weight() {
                     assert_eq!(
                         estimator.dk_bandwidth_used(),
                         expected.dk_bandwidth_used(),
+                        "{label}"
+                    );
+                    assert_eq!(
+                        estimator.dk_kernel_used(),
+                        expected.dk_kernel_used(),
                         "{label}"
                     );
                 }

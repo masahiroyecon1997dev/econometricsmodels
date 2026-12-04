@@ -56,7 +56,7 @@ pub(crate) struct PanelMoment {
 /// - `Hc2`・`Hc3`: レバレッジ`h = z̃'(Z̃'Z̃)⁻¹z̃`（`Z̃`のQR分解の行ノルムで求める）に吸収した効果のレバレッジ（`leverage_full`）を足す
 ///   （ダミーを操作変数に入れたときのハット行列の対角と一致する）。
 /// - `Cluster`: `(G/(G-1))((n-1)/(n-K)) Σ_g (Σ ẽ z̃)(Σ ẽ z̃)'`。
-/// - `Dk`: `T/(T-1) × (n-1)/(n-K)` と、時点ごとのスコアの和へのBartlettカーネル和。`K = df_model`。
+/// - `Dk`: `T/(T-1) × (n-1)/(n-K)` と、時点ごとのスコアの和へのカーネル和。`K = df_model`。
 ///
 /// # Errors
 /// - `Cluster`・`Dk`の事前検証は`panel_cov_params`と同じ
@@ -131,6 +131,7 @@ pub(crate) fn panel_moment_covariance(
             })))
         }
         PanelCovType::Dk {
+            kernel,
             bandwidth,
             time: dk_time,
         } => {
@@ -147,7 +148,7 @@ pub(crate) fn panel_moment_covariance(
                 structure,
                 Stage::OverallWaldTest,
             )?;
-            let s_hat = panel_driscoll_kraay_meat(z, residuals, time_codes, bw);
+            let s_hat = panel_driscoll_kraay_meat(z, residuals, time_codes, *kernel, bw);
             let scale = driscoll_kraay_scale(n, t_periods, df_model);
             Ok(PanelMoment {
                 omega: Mat::from_fn(l, l, |i, j| scale * (*s_hat.get(i, j))),
@@ -161,6 +162,7 @@ pub(crate) fn panel_moment_covariance(
 mod tests {
     use super::*;
     use crate::panel::common::TimeKeys;
+    use crate::shared::kernel::HacKernel;
 
     /// 6行・2列の`Z̃`と、2個体（3行ずつ）。
     fn fixture() -> (Mat<f64>, Mat<f64>, Vec<f64>, GroupCodes) {
@@ -247,6 +249,7 @@ mod tests {
         let time =
             TimeKeys::lexicographic(["0", "1", "2", "0", "1", "2"].map(String::from).to_vec());
         let dk = |bandwidth| PanelCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth,
             time: time.clone(),
         };

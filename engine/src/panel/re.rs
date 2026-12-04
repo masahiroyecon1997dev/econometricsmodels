@@ -143,6 +143,7 @@ use faer::Mat;
 use crate::linear::ols::OlsEstimator;
 use crate::panel::common::{PanelError, TwoWayTheta};
 use crate::shared::inference;
+use crate::shared::kernel::HacKernel;
 
 mod fit;
 mod hausman;
@@ -479,6 +480,11 @@ impl ReEstimator {
     /// 経験則で自動計算した値）。`Dk`以外は`None`。
     pub fn dk_bandwidth_used(&self) -> Option<usize> {
         self.dk_bandwidth_used
+    }
+
+    /// `cov_type=Dk`のとき使われたカーネル。`Dk`以外は`None`。
+    pub fn dk_kernel_used(&self) -> Option<HacKernel> {
+        self.cov_type.dk_kernel()
     }
 
     /// t検定・信頼区間に使う自由度（`cov_type=Cluster`のとき`G-1`、`Dk`のとき

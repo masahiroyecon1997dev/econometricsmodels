@@ -61,6 +61,7 @@ use super::common::{FeIvInput, FeWuHausmanTest, FirstStageWithin, WeakInstrument
 use crate::panel::common::PanelError;
 use crate::panel::fe::{FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, FixedEffects};
 use crate::shared::effective_f::EffectiveF;
+use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::KleibergenPaap;
 use crate::shared::weak_instruments::CraggDonald;
 
@@ -265,6 +266,11 @@ impl FeTwoSlsEstimator {
     /// `cov_type=Dk`のとき実際に使われたバンド幅。
     pub fn dk_bandwidth_used(&self) -> Option<usize> {
         self.dk_bandwidth_used
+    }
+
+    /// `cov_type=Dk`のとき使われたカーネル。`Dk`以外は`None`。
+    pub fn dk_kernel_used(&self) -> Option<HacKernel> {
+        self.cov_type.dk_kernel()
     }
 
     /// 吸収した効果の次元ごとの水準数（`effects`の順）。

@@ -16,6 +16,7 @@ use crate::shared::error::CommonError;
 use crate::shared::error::ErrorInfo;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn re_estimator_fit_rejects_time_invariant_regressor_collinear_with_intercept() {
@@ -143,6 +144,7 @@ fn two_way_dk_prevalidation_requires_more_periods_than_slopes() {
     let values: Vec<i128> = (0..24).map(|r| ((r % 4) as i128 + 1).min(3)).collect();
     let labels: Vec<String> = values.iter().map(|v| v.to_string()).collect();
     let dk = || ReCovType::Dk {
+        kernel: HacKernel::Bartlett,
         bandwidth: Some(1),
         time: TimeKeys::by_integer(labels.clone(), &values).unwrap(),
     };
@@ -309,6 +311,7 @@ fn re_estimator_fit_dk_rejects_time_of_wrong_length() {
         cov_type_reference_input(),
         ReEffects::OneWay,
         ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: TimeKeys::lexicographic(strings(&["1", "2", "3"])),
         },
@@ -349,6 +352,7 @@ fn re_estimator_fit_hac_rejects_bandwidth_at_least_t_periods() {
         input,
         ReEffects::OneWay,
         ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(3),
             time: TimeKeys::lexicographic(time.clone()),
         },

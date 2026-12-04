@@ -78,20 +78,30 @@ Every column nested in the clusters is removed from \(K\). In `fixest` 0.14.2, w
 
 ### Driscoll-Kraay: `"dk"`
 
-A panel HAC estimator that is robust to correlation across entities as well as within them (`fixest`'s `vcov = "DK"`, Stata's `xtscc`). With the period scores \(h_t = \sum_i \tilde x_{it}\hat\varepsilon_{it}\) over \(T_d\) periods of the `dk_time` column:
+A panel HAC estimator that is robust to correlation across entities as well as within them (with the default kernel, `fixest`'s `vcov = "DK"` and Stata's `xtscc`). With the period scores \(h_t = \sum_i \tilde x_{it}\hat\varepsilon_{it}\) over \(T_d\) periods of the `dk_time` column:
 
 \[
-\hat S = \hat\Gamma_0 + \sum_{l=1}^{L} w_l\big(\hat\Gamma_l + \hat\Gamma_l'\big), \quad
-\hat\Gamma_l = \sum_{t=l+1}^{T_d} h_t h_{t-l}', \quad w_l = 1 - \frac{l}{L+1}
+\hat S = \hat\Gamma_0 + \sum_{l \ge 1} w_l\big(\hat\Gamma_l + \hat\Gamma_l'\big), \quad
+\hat\Gamma_l = \sum_{t=l+1}^{T_d} h_t h_{t-l}'
 \]
 
-and the covariance is \(\frac{T_d}{T_d-1}\cdot\frac{n-1}{n-\mathrm{df}_{\text{model}}}\,(\tilde X'\tilde X)^{-1}\hat S(\tilde X'\tilde X)^{-1}\).
+where the kernel `dk_kernel` and the bandwidth \(L\) give the weights \(w_l\) and the lags that are summed:
+
+| `dk_kernel` | Lags | Weight \(w_l\) |
+|---|---|---|
+| `"bartlett"` (default) | \(1\) to \(L\) | \(1 - z\), with \(z = l/(L+1)\) |
+| `"parzen"` | \(1\) to \(L\) | with \(z = l/(L+1)\): \(1 - 6z^2 + 6z^3\) if \(z \le 1/2\), otherwise \(2(1-z)^3\) |
+| `"qs"` (quadratic spectral) | \(1\) to \(T_d - 1\) (all) | \(\frac{3}{z^2}\big(\frac{\sin z}{z} - \cos z\big)\), with \(z = 6\pi l/(5L)\) |
+
+The covariance is \(\frac{T_d}{T_d-1}\cdot\frac{n-1}{n-\mathrm{df}_{\text{model}}}\,(\tilde X'\tilde X)^{-1}\hat S(\tilde X'\tilde X)^{-1}\).
 
 - `dk_time` is required and is never taken from the columns in `effects`, so the fixed effects and the kernel may use different time granularities (for example quarterly effects with yearly periods for the kernel).
-- The bandwidth \(L\) is `dk_bandwidth` when given (\(0 \le L < T_d\)), otherwise \(\lfloor 4\,(T_d/100)^{2/9}\rfloor\); the value used is `dk_bandwidth_used`. Note that the rule uses the number of periods \(T_d\), not \(n\).
+- The bandwidth \(L\) is `dk_bandwidth` when given (an integer, \(0 \le L < T_d\)), otherwise \(\lfloor 4\,(T_d/100)^{2/9}\rfloor\); the value used is `dk_bandwidth_used`. Note that the rule uses the number of periods \(T_d\), not \(n\). It is the common rule of thumb for the Bartlett kernel and is used for every kernel; it is not tuned to the other two.
+- The kernel used is `dk_kernel_used`. For `"bartlett"` and `"parzen"`, \(L\) is the last lag with a weight. For `"qs"`, \(L\) only scales the weights, which can be negative, and every lag is used; `dk_bandwidth=0` uses lag 0 only, as with the other kernels. With `"qs"` the computing time grows with \(T_d^2\), and a bandwidth that is large relative to \(T_d\) gives weights close to one at every lag: the period scores sum to zero, so the covariance then shrinks towards zero.
+- **Keep the `"qs"` bandwidth small relative to \(T_d/k\).** The matrix of weights between periods has an effective rank of only about \(1.2\,T_d/L\). When that is close to or below the number of slope coefficients \(k\), the covariance is close to singular: standard errors can be far too small, and statistics that test several coefficients together (the overall F or Wald test, the RE Hausman test) can be very large for data with no effect, without any error. `fit()` raises `ComputationError` only when the matrix is numerically singular. This happens with large explicit bandwidths, and also with the default one when \(k\) is close to \(T_d\); `"bartlett"` and `"parzen"` are not affected in the same way.
 - The periods are ordered by the **values** of `dk_time` (numerically, chronologically, by category order for an `Enum`, alphabetically for strings), never by the order of the rows. See [Accepted data](../guide/accepted-data.md#order-of-time-periods).
 - It needs more periods than slope coefficients (\(T_d > k\)), because \(\hat S\) has rank at most \(T_d - 1\).
-- With `dk_bandwidth` equal to \(T_d - 1\), `vcov = DK(lag = T_d - 1)` in `fixest` 0.14.2 gave a standard error equal to the computation with the weights of bandwidth \(T_d - 1\) but without the last lag \(T_d - 1\). This package includes the last lag of the standard Bartlett kernel, so the two differ there only; smaller bandwidths agree. The cause (definition or defect) was not determined.
+- With `dk_bandwidth` equal to \(T_d - 1\), `vcov = DK(lag = T_d - 1)` in `fixest` 0.14.2 gave a standard error equal to the computation with the weights of bandwidth \(T_d - 1\) but without the last lag \(T_d - 1\). This package includes the last lag of the standard Bartlett kernel, so the two differ there only (with the default kernel); smaller bandwidths agree. The cause (definition or defect) was not determined.
 
 ## Test distributions and confidence intervals
 

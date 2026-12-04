@@ -24,7 +24,7 @@ use crate::shared::option_values::{
 ///   `gmm_weight_type`; with `"iterated"` also `gmm_max_iter`, `gmm_tol` and
 ///   `raise_on_non_convergence`.
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
-///   `"dk"` also `dk_time` (required) and `dk_bandwidth`. With `estimator="gmm"`, `cluster` is
+///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`. With `estimator="gmm"`, `cluster` is
 ///   also used by `gmm_weight_type="cluster"`.
 /// - Confidence intervals: `confidence_level`.
 /// - Removing the fixed effects of an unbalanced two-way model or of a model with
@@ -78,10 +78,23 @@ pub struct FEIVOptions {
     pub dk_time: Option<String>,
 
     /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods).
-    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods),
+    /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
+    /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
+    /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
+    /// can be far too small and the joint tests meaninglessly large, without an error. This can
+    /// happen with the default too when `k` is close to `t`. Specifying it with any other
+    /// `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub dk_bandwidth: Option<i64>,
+
+    /// Kernel that weights the lags of the Driscoll-Kraay HAC when `cov_type="dk"`: one of
+    /// "bartlett", "parzen" or "qs" (quadratic spectral), case-insensitive. `None` (default)
+    /// means "bartlett". With bandwidth `L` and lag `j`, "bartlett" and "parzen" are functions
+    /// of `j / (L + 1)` over lags 1 to `L`, and "qs" is a function of `j / L` over all lags.
+    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    #[pyo3(get)]
+    pub dk_kernel: Option<String>,
 
     /// GMM variant: one of "one_step", "two_step", "iterated" (case-insensitive).
     /// `None` (default) means "two_step" for `estimator="gmm"`. "one_step" uses the initial
@@ -150,6 +163,7 @@ crate::shared::pickle::impl_pickle_state!(FEIVOptions {
     cluster,
     dk_time,
     dk_bandwidth,
+    dk_kernel,
     gmm_type,
     gmm_weight_type,
     gmm_max_iter,
@@ -181,6 +195,7 @@ impl FEIVOptions {
         cluster = None,
         dk_time = None,
         dk_bandwidth = None,
+        dk_kernel = None,
         gmm_type = None,
         gmm_weight_type = None,
         gmm_max_iter = None,
@@ -198,6 +213,9 @@ impl FEIVOptions {
         #[pyo3(from_py_with = crate::shared::option_values::dk_time_arg)] dk_time: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_bandwidth_arg)] dk_bandwidth: Option<
             i64,
+        >,
+        #[pyo3(from_py_with = crate::shared::option_values::dk_kernel_arg)] dk_kernel: Option<
+            String,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_type_arg)] gmm_type: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_weight_type_arg)]
@@ -219,6 +237,7 @@ impl FEIVOptions {
             cluster,
             dk_time,
             dk_bandwidth,
+            dk_kernel,
             gmm_type,
             gmm_weight_type,
             gmm_max_iter,
@@ -272,6 +291,12 @@ impl FEIVOptions {
     }
 
     #[setter]
+    fn set_dk_kernel(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.dk_kernel = extract_strict_opt_text(value, "dk_kernel")?;
+        Ok(())
+    }
+
+    #[setter]
     fn set_dk_time(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.dk_time = extract_strict_opt_column(value, "dk_time")?;
         Ok(())
@@ -310,7 +335,7 @@ impl FEIVOptions {
     fn __repr__(&self) -> String {
         format!(
             "FEIVOptions(estimator={}, cov_type={}, confidence_level={}, cluster={}, \
-             dk_time={}, dk_bandwidth={}, gmm_type={}, gmm_weight_type={}, \
+             dk_time={}, dk_bandwidth={}, dk_kernel={}, gmm_type={}, gmm_weight_type={}, \
              gmm_max_iter={}, gmm_tol={}, raise_on_non_convergence={}, tol={}, max_iter={})",
             self.estimator.py_repr(),
             self.cov_type.py_repr(),
@@ -318,6 +343,7 @@ impl FEIVOptions {
             self.cluster.py_repr(),
             self.dk_time.py_repr(),
             self.dk_bandwidth.py_repr(),
+            self.dk_kernel.py_repr(),
             self.gmm_type.py_repr(),
             self.gmm_weight_type.py_repr(),
             self.gmm_max_iter.py_repr(),

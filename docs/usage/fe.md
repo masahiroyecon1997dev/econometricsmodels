@@ -125,7 +125,7 @@ The examples below use the `panel` data frame defined above.
 | `"classical"` (default), `"hc1"` to `"hc3"` | Errors are independent across observations once the effects are removed (homoskedastic for `"classical"`) |
 | `"dk"` | Errors are also correlated across entities in the same period (cross-sectional dependence), for example common shocks. Needs `dk_time`, and works best with many periods |
 
-The Driscoll-Kraay type (`"dk"`) needs `dk_time`, the column that gives the time periods. It is independent of `effects`: it may be the second column of `effects` or another column, but not `y` or the first column of `effects`. `dk_bandwidth` sets the number of lags of the kernel (by default chosen from the number of periods); it must be less than the number of periods. The number of periods must also exceed the number of slope coefficients.
+The Driscoll-Kraay type (`"dk"`) needs `dk_time`, the column that gives the time periods. It is independent of `effects`: it may be the second column of `effects` or another column, but not `y` or the first column of `effects`. `dk_bandwidth` sets the number of lags of the kernel (by default chosen from the number of periods); it must be less than the number of periods. `dk_kernel` selects the kernel: `"bartlett"` (default), `"parzen"` or `"qs"` (quadratic spectral, where the bandwidth scales the weights instead of limiting the lags). The number of periods must also exceed the number of slope coefficients.
 
 ```python
 by_entity = FE(

@@ -245,7 +245,11 @@ pub(super) fn re_hausman_test(
                 Some(design.row_leverages())
             })?
         }
-        ReCovType::Dk { bandwidth, time } => {
+        ReCovType::Dk {
+            kernel,
+            bandwidth,
+            time,
+        } => {
             let aux = AuxiliaryFit::fit(aux_input, &CovType::Classical, confidence_level, false)
                 .map_err(to_err)?;
             aux.require_overall_f(&CovType::Classical).map_err(to_err)?;
@@ -268,6 +272,7 @@ pub(super) fn re_hausman_test(
                 &design.identity(),
                 time,
                 k_aux,
+                *kernel,
                 bw,
             );
             hausman_wald_f(coordinates, &meat, k_aux, k, t_periods - 1, || {

@@ -28,6 +28,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   | `dk_time` | `str \| None` | `None` | `cov_type="dk"`時のDK時点列（`FEOptions.dk_time`と同名・同じ意味。`"dk"`では必須で、`effects`の列は借用されない）。RE自身の準偏差変換には使わない。`"dk"`以外で指定すると`ValidationError` |
   | `cluster` | `str \| None` | `None` | クラスターのグループキー列名。`cov_type="cluster"`では必須（未指定は`CLUSTER_REQUIRED`。`effects`の列は借用しない。`panel-common.md`参照）。他の`cov_type`で指定すると`ValidationError` |
   | `dk_bandwidth` | `int \| None` | `None` | DK HACのバンド幅。省略時は自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
+  | `dk_kernel` | `str \| None` | `None` | DK HACのカーネル（`FEOptions.dk_kernel`と同じ。`fe-spec.md`3.3節）。ハウスマン検定の補助回帰も同じカーネルを使う |
   | `variance_method` | `str` | `"swamy_arora"` | 分散成分の推定法: `"swamy_arora"`（既定、3.1節）/ `"wallace_hussain"` / `"amemiya"`（3.1.2節。`plm`の`random.method`の`swar`・`walhus`・`amemiya`）。大小無視。1-way・2-wayとも指定でき、末尾に置く（先頭5個の並びは`FEOptions`と同じ。引数はキーワード専用）。未知の値は`ValidationError` |
 
 - **`variance_method`の名前と値**: `cov_type`と取り違えず、`plm`の`random.method`と同じ語を使う。値は省略しない
@@ -64,7 +65,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
 
 `REResult`（`#[pyclass]`）が公開する項目: `params` / `std_errors` / `test_stats`（**t検定**） /
 `p_values` / `conf_lower` / `conf_upper` / `param_names`（`param_names[0]`は常に`"const"`） /
-`residuals` / `dep_var_name` / `n_obs` / `df_resid` / `df_model` / `n_groups`（`dict[str, int]`、`effects`の列名→グループ数、`effects`の順） / `sigma2_eps` / `sigma2_u` / `sigma2_lambda`（2-wayのみ） / `theta`（1-wayのみ） / `theta_entity` / `theta_time` / `theta_total`（2-wayのみ） / `cov_type` / `dk_bandwidth_used` /
+`residuals` / `dep_var_name` / `n_obs` / `df_resid` / `df_model` / `n_groups`（`dict[str, int]`、`effects`の列名→グループ数、`effects`の順） / `sigma2_eps` / `sigma2_u` / `sigma2_lambda`（2-wayのみ） / `theta`（1-wayのみ） / `theta_entity` / `theta_time` / `theta_total`（2-wayのみ） / `cov_type` / `dk_bandwidth_used` / `dk_kernel_used` /
 `f_statistic` / `f_p_value`（傾き係数が無ければ`None`） / `log_likelihood` / `aic` / `bic` / `r_squared_within` /
 `r_squared_between` / `r_squared_overall` / `hausman_statistic` / `hausman_p_value` /
 `hausman_df`。
@@ -463,7 +464,7 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
   - **`dk`のバンド幅**: RE本体と同じ解決規則（`dk_bandwidth`、省略時
     `floor(4*(T/100)^(2/9))`）。スケールは補助回帰の`(t_periods/(t_periods-1))×
     ((n-1)/(n-k_aux))`（RE本体のDkと同じfixest型補正に変更、Wald検定の分母自由度も
-    `t_periods-1`に揃える）、Bartlett重みは同形。
+    `t_periods-1`に揃える）。カーネル（`dk_kernel`）もRE本体と同じ。
   - 統計量の定義（Wald統計量）は`cov_type`によらず一定で、Wu-Hausman（IV、F版）とは異なる。
   - DKは時点数`T`→∞の漸近論に基づくため、`T`が短いと検定サイズが歪みうる。
   - `cluster`ではクラスター数`G`が補助回帰の傾き係数の数`2k`を超える必要がある

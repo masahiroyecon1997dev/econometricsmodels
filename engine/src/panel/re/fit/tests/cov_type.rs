@@ -8,6 +8,7 @@ use crate::panel::re::ReInput;
 use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_unbalanced_panel() {
@@ -69,6 +70,7 @@ fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_un
             ReCovType::Hc3,
             ReCovType::Cluster { groups: None },
             ReCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: Some(1),
                 time: TimeKeys::lexicographic(if balanced {
                     (0..24).map(|i| format!("t{}", i % 4)).collect()
@@ -124,6 +126,7 @@ fn two_way_cluster_and_dk_time_columns_other_than_entity_and_time_are_used() {
             two_way_input(names),
             ReEffects::TwoWay,
             ReCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: Some(1),
                 time: TimeKeys::by_integer(labels.clone(), &values).unwrap(),
             },
@@ -168,6 +171,7 @@ fn two_way_driscoll_kraay_without_lags_equals_clustering_by_time() {
         subset_input(&all, &["x1"], true),
         ReEffects::TwoWay,
         ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: TimeKeys::lexicographic(c.time.clone()),
         },
@@ -214,6 +218,7 @@ fn re_estimator_dk_bandwidth_used_reflects_resolved_bandwidth() {
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let time = strings(&["1", "2", "3", "1", "2", "1", "2"]);
     let dk = |bandwidth: Option<i64>| ReCovType::Dk {
+        kernel: HacKernel::Bartlett,
         bandwidth,
         time: TimeKeys::lexicographic(time.clone()),
     };
@@ -271,6 +276,7 @@ fn re_estimator_fit_f_statistic_follows_cov_type_and_matches_squared_t_statistic
         (ReCovType::Cluster { groups: None }, 2),
         (
             ReCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: Some(1),
                 time: TimeKeys::lexicographic(time.clone()),
             },
@@ -326,6 +332,7 @@ fn re_estimator_fit_dk_follows_the_value_order_of_integer_periods() {
             input,
             ReEffects::OneWay,
             ReCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: Some(3),
                 time,
             },
@@ -479,6 +486,7 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
             ReCovType::Hc3,
             ReCovType::Cluster { groups: None },
             ReCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: Some(1),
                 time: TimeKeys::lexicographic(time.clone()),
             },

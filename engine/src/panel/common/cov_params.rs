@@ -5,11 +5,12 @@ use faer::Mat;
 
 use super::error::PanelError;
 use crate::shared::covariance::{
-    HcScale, classical_cov_params, cluster_correction, cluster_meat, default_hac_lags, hac_meat,
-    hc_meat, hc_scales, sandwich,
+    HcScale, classical_cov_params, cluster_correction, cluster_meat, default_hac_lags, hc_meat,
+    hc_scales, kernel_meat, sandwich,
 };
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// `(X̃'X̃)⁻¹`を求める（`X̃`はFE/REそれぞれの変換後の設計行列）。HC1〜HC3・Clusterいずれの
 /// 計算でも共通して必要になる。`shared::covariance::xtx_inverse`と同じ発想だが、`OlsEstimator`が
@@ -145,8 +146,8 @@ pub(crate) fn validate_dk_periods_cover_tested_coefficients(
 
 /// Driscoll-Kraay型パネルHAC共分散行列（k×k）。
 ///
-/// `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l=1}^{bandwidth} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`
-/// （Bartlett重み`w_l = 1 - l/(bandwidth+1)`、`fe.rs`モジュールdoc参照）をまず求め、
+/// `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l>=1} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`
+/// （重み`w_l`と使うラグは`kernel`と`bandwidth`が決める。`HacKernel`参照）をまず求め、
 /// 最後に`(t_periods/(t_periods-1)) × ((n-1)/(n-k_correction)) × (X̃'X̃)⁻¹ Ŝ (X̃'X̃)⁻¹`に
 /// スケールする（fixestの`vcov="DK"`との数値一致のため、
 /// linearmodels方式`n/df_resid`から変更した。fixestは時点数`t_periods`を
@@ -159,11 +160,11 @@ pub(crate) fn validate_dk_periods_cover_tested_coefficients(
 /// `ξ_t`（時点`t`でのクロスセクション和）を求める。
 ///
 /// **`bandwidth < t_periods`が呼び出し元の`resolve_dk_bandwidth`から保証される**
-/// （詳細は`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」参照）。上限の
-/// `bandwidth == t_periods - 1`でも最終ラグ項`l = bandwidth`を含める標準のBartlettカーネル
-/// で、この境界ではfixestと一致しない（`docs/spec/fe-spec.md`3.3節）。
+/// （詳細は`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」参照）。Bartlettは上限の
+/// `bandwidth == t_periods - 1`でも最終ラグ項`l = bandwidth`を含める標準の形で、この境界では
+/// fixestと一致しない（`docs/spec/fe-spec.md`3.3節）。
 ///
-/// ラグごとの`k×k`行列積は`hac_meat`が`Par::Seq`を明示して行う（OLS・2SLS・GMMのNewey-West
+/// ラグごとの`k×k`行列積は`kernel_meat`が`Par::Seq`を明示して行う（OLS・2SLS・GMMのNewey-West
 /// HACと同じ。`.claude/rules/rust-style.md`「パフォーマンス」参照）。
 pub(crate) fn panel_driscoll_kraay_cov_params(
     x: &Mat<f64>,
@@ -171,9 +172,10 @@ pub(crate) fn panel_driscoll_kraay_cov_params(
     xtx_inv: &Mat<f64>,
     time: &GroupCodes,
     k_correction: usize,
+    kernel: HacKernel,
     bandwidth: usize,
 ) -> Mat<f64> {
-    let s_hat = panel_driscoll_kraay_meat(x, residuals, time, bandwidth);
+    let s_hat = panel_driscoll_kraay_meat(x, residuals, time, kernel, bandwidth);
     let scale = driscoll_kraay_scale(x.nrows(), time.n_groups(), k_correction);
     let cov_uncorrected = xtx_inv * &s_hat * xtx_inv;
     Mat::from_fn(x.ncols(), x.ncols(), |i, j| {
@@ -188,6 +190,7 @@ pub(super) fn panel_driscoll_kraay_meat(
     x: &Mat<f64>,
     residuals: &[f64],
     time: &GroupCodes,
+    kernel: HacKernel,
     bandwidth: usize,
 ) -> Mat<f64> {
     let k = x.ncols();
@@ -205,9 +208,11 @@ pub(super) fn panel_driscoll_kraay_meat(
     }
 
     // `Ŝ = Σ_t ξ_t ξ_t' + Σ_l w_l (…)`は、時点を行とみなした`ξ`（コード順＝時系列順）への
-    // Bartlett重みのカーネル和で、OLS・2SLS・GMMのNewey-West HACと同じ`hac_meat`。
+    // カーネル和で、Bartlettなら OLS・2SLS・GMMのNewey-West HACと同じ`kernel_meat`。
     let time_order: Vec<usize> = (0..t_periods).collect();
-    hac_meat(t_periods, k, bandwidth, &time_order, |t, a| *xi.get(t, a))
+    kernel_meat(t_periods, k, kernel, bandwidth, &time_order, |t, a| {
+        *xi.get(t, a)
+    })
 }
 
 /// DKの小標本補正 `T/(T-1) × (n-1)/(n-K)`。
@@ -305,8 +310,15 @@ mod tests {
         let scale = 5.0 / 4.0 * (4.0 / (5.0 - 1.0));
 
         for bandwidth in 0..=4 {
-            let cov =
-                panel_driscoll_kraay_cov_params(&x, &residuals, &xtx_inv, &time, 1, bandwidth);
+            let cov = panel_driscoll_kraay_cov_params(
+                &x,
+                &residuals,
+                &xtx_inv,
+                &time,
+                1,
+                HacKernel::Bartlett,
+                bandwidth,
+            );
             let expected = scale * naive_bartlett_meat(&xi, bandwidth, false);
             assert!(
                 (*cov.get(0, 0) - expected).abs() < 1e-12 * expected.abs().max(1.0),
@@ -320,5 +332,68 @@ mod tests {
         let full = naive_bartlett_meat(&xi, 4, false);
         let dropped = naive_bartlett_meat(&xi, 4, true);
         assert!((full - dropped).abs() > 1e-6);
+    }
+
+    /// Parzen・QSの重みの定義式を、`HacKernel`を使わずに直接書いたもの。
+    fn hand_weight(kernel: HacKernel, lag: usize, bandwidth: usize) -> f64 {
+        match kernel {
+            HacKernel::Parzen => {
+                let z = lag as f64 / (bandwidth as f64 + 1.0);
+                if z <= 0.5 {
+                    1.0 - 6.0 * z * z + 6.0 * z * z * z
+                } else {
+                    2.0 * (1.0 - z) * (1.0 - z) * (1.0 - z)
+                }
+            }
+            HacKernel::QuadraticSpectral => {
+                let x = lag as f64 / bandwidth as f64;
+                let z = 6.0 * std::f64::consts::PI * x / 5.0;
+                25.0 / (12.0 * std::f64::consts::PI.powi(2) * x * x) * (z.sin() / z - z.cos())
+            }
+            HacKernel::Bartlett => unreachable!("covered by naive_bartlett_meat"),
+        }
+    }
+
+    /// Parzenは`bandwidth`まで、QSは`bandwidth > 0`なら全ラグ`T - 1`まで足す。どちらも
+    /// `bandwidth = 0`はラグ0だけ。
+    #[test]
+    fn panel_driscoll_kraay_cov_params_matches_naive_parzen_and_quadratic_spectral() {
+        let ids: Vec<String> = (0..5).map(|t| t.to_string()).collect();
+        let time = GroupCodes::from_labels(&ids);
+        let x_values = [1.0, -2.0, 0.5, 3.0, -1.5];
+        let residuals = [0.7, 1.1, -0.4, 0.9, 2.0];
+        let x = Mat::from_fn(5, 1, |i, _| x_values[i]);
+        let xtx_inv = Mat::from_fn(1, 1, |_, _| 1.0);
+        let xi: Vec<f64> = x_values
+            .iter()
+            .zip(&residuals)
+            .map(|(x, e)| x * e)
+            .collect();
+        let scale = 5.0 / 4.0 * (4.0 / (5.0 - 1.0));
+
+        for kernel in [HacKernel::Parzen, HacKernel::QuadraticSpectral] {
+            for bandwidth in 0..=4 {
+                let last_lag = match kernel {
+                    HacKernel::QuadraticSpectral if bandwidth > 0 => 4,
+                    _ => bandwidth,
+                };
+                let mut meat: f64 = xi.iter().map(|v| v * v).sum();
+                for l in 1..=last_lag {
+                    let gamma: f64 = (l..5).map(|t| xi[t] * xi[t - l]).sum();
+                    meat += 2.0 * hand_weight(kernel, l, bandwidth) * gamma;
+                }
+
+                let cov = panel_driscoll_kraay_cov_params(
+                    &x, &residuals, &xtx_inv, &time, 1, kernel, bandwidth,
+                );
+
+                let expected = scale * meat;
+                assert!(
+                    (*cov.get(0, 0) - expected).abs() < 1e-12 * expected.abs().max(1.0),
+                    "{kernel:?} bandwidth={bandwidth}: got {}, expected {expected}",
+                    *cov.get(0, 0)
+                );
+            }
+        }
     }
 }

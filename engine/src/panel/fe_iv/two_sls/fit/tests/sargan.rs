@@ -1,5 +1,6 @@
 //! Sargan過剰識別検定。ダミー変数を明示した2SLSでの独立な再計算、`σ̂²`の分母、帰無仮説下のサイズを確かめる。
 
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 use statrs::distribution::{ChiSquared, ContinuousCDF};
 
@@ -133,6 +134,7 @@ fn does_not_depend_on_the_covariance_type() {
         FeCovType::Hc3,
         FeCovType::Cluster { groups: None },
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: TimeKeys::lexicographic(time_labels()),
         },

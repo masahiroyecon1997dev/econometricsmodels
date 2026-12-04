@@ -278,7 +278,7 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
   揃えた（nullモデルのサポートは別途検討）。`FEOptions`に`include_intercept`は無い（within変換で切片が消える）。
 - **`hc0`は専用の`code`（`COV_TYPE_NOT_AVAILABLE_FOR_MODEL`）で弾く**: OLS・WLS・IVでは有効な値で利用者が混同しやすいので、
   他の未知の値と区別する。モデル名は`PanelModel`で切り替える。
-- **`cov_type`の検査は3段**: `parse_panel_cov_kind`（値）→`check_panel_cov_options`（`cluster`・`dk_time`・`dk_bandwidth`の未使用 →
+- **`cov_type`の検査は3段**: `parse_panel_cov_kind`（値。`dk_kernel`の値も`parse_dk_kernel`でこの段）→`check_panel_cov_options`（`cluster`・`dk_time`・`dk_bandwidth`・`dk_kernel`の未使用 →
   `dk`での`dk_time`の欠落）→`resolve_fe_cov_type`/`resolve_re_cov_type`（列の抽出）。`build_{fe,re}_input`の報告順は、DataFrameを
   見ない検査（`cov_type`の値 →（REは`variance_method`の値）→ 組合せ）→`validate_panel_roles`（`effects`の列数（空は`ROLE_EMPTY`、
   上限FE=5・RE=2を超えると`EFFECTS_TOO_MANY`）→`x`が空 → 役割間の重複 →`x`内の重複 →`effects`内の重複 →`dk_time`の役割）→

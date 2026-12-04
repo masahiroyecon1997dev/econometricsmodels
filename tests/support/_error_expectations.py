@@ -135,3 +135,4 @@ ALLOWED_MARGINAL_EFFECTS_TARGET = [
 # （FE/REが受け付ける`cov_type`と`variance_method`。`hc0`は含まない）。
 ALLOWED_COV_TYPES_PANEL = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
 ALLOWED_VARIANCE_METHODS = ["swamy_arora", "wallace_hussain", "amemiya"]
+ALLOWED_DK_KERNELS = ["bartlett", "parzen", "qs"]

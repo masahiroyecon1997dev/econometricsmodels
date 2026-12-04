@@ -6,10 +6,11 @@
 //! `iv/common`のものと別にするのはこのため）。
 
 use engine::shared::error::ClusterSetting;
+use engine::shared::kernel::HacKernel;
 use pyo3::PyResult;
 
 use super::super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, check_panel_dk_options,
+    PanelCovKind, PanelModel, check_panel_cov_options, check_panel_dk_options, parse_dk_kernel,
     parse_panel_cov_kind, require_panel_cluster,
 };
 use crate::shared::option_values::parse_choice;
@@ -80,6 +81,7 @@ pub(super) struct OptionValues {
     pub(super) cov: PanelCovKind,
     pub(super) gmm_type: GmmKind,
     pub(super) weight: WeightKind,
+    pub(super) dk_kernel: HacKernel,
 }
 
 impl OptionValues {
@@ -105,8 +107,8 @@ fn parse_estimator(estimator: &str) -> PyResult<EstimatorKind> {
     )
 }
 
-/// 文字列のオプション（`estimator`・`cov_type`・`gmm_type`・`gmm_weight_type`）を種類にする。DataFrameは見ない。
-/// 報告順は`estimator` → `cov_type` → `gmm_type` → `gmm_weight_type`。`gmm_type`・`gmm_weight_type`は
+/// 文字列のオプション（`estimator`・`cov_type`・`gmm_type`・`gmm_weight_type`・`dk_kernel`）を種類にする。
+/// DataFrameは見ない。報告順は`estimator` → `cov_type` → `gmm_type` → `gmm_weight_type` → `dk_kernel`。`gmm_type`・`gmm_weight_type`は
 /// 指定されていれば`estimator`によらず値を検査する（`"hac"`は未知の値として`OPTION_UNKNOWN_VALUE`）。
 pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValues> {
     let estimator = parse_estimator(&options.estimator)?;
@@ -135,11 +137,13 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
         )?,
         None => WeightKind::Classical,
     };
+    let dk_kernel = parse_dk_kernel(options.dk_kernel.as_deref())?;
     Ok(OptionValues {
         estimator,
         cov,
         gmm_type,
         weight,
+        dk_kernel,
     })
 }
 
@@ -150,9 +154,10 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
 /// - `gmm_type`・`gmm_weight_type`・`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`: GMMの
 ///   オプション。`estimator="gmm"`のときだけ。さらに`gmm_weight_type`は`gmm_type`が`two_step`・`iterated`の
 ///   ときだけ、`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`は`iterated`のときだけ。
-/// - `estimator="2sls"`の`cluster`・`dk_time`・`dk_bandwidth`: `cov_type`だけで決まる（`check_panel_cov_options`）。
+/// - `estimator="2sls"`の`cluster`・`dk_time`・`dk_bandwidth`・`dk_kernel`: `cov_type`だけで決まる
+///   （`check_panel_cov_options`）。
 /// - `estimator="gmm"`の`cluster`: `cov_type`と`gmm_weight_type`の両方から参照されるので、どちらか一方でも
-///   使えば有効（重み側は重み行列を使うときのみ）。`dk_time`・`dk_bandwidth`は`cov_type="dk"`のときだけ。
+///   使えば有効（重み側は重み行列を使うときのみ）。`dk_time`・`dk_bandwidth`・`dk_kernel`は`cov_type="dk"`のときだけ。
 ///
 /// # Errors
 /// 使われないオプションが指定されている場合、`dk`で`dk_time`が未指定の場合、または`cluster`の設定で
@@ -190,6 +195,7 @@ pub(super) fn check_fe_iv_options(
             options.cluster.as_deref(),
             options.dk_time.as_deref(),
             options.dk_bandwidth,
+            options.dk_kernel.as_deref(),
             effects,
         );
     }
@@ -200,7 +206,12 @@ pub(super) fn check_fe_iv_options(
             || (values.uses_weight() && values.weight == WeightKind::Cluster),
         CLUSTER_CONDITION,
     )?;
-    check_panel_dk_options(values.cov, options.dk_time.as_deref(), options.dk_bandwidth)?;
+    check_panel_dk_options(
+        values.cov,
+        options.dk_time.as_deref(),
+        options.dk_bandwidth,
+        options.dk_kernel.as_deref(),
+    )?;
     if values.cov == PanelCovKind::Cluster {
         require_panel_cluster(options.cluster.as_deref(), ClusterSetting::CovType, effects)?;
     }
@@ -227,6 +238,7 @@ mod tests {
             cluster: None,
             dk_time: None,
             dk_bandwidth: None,
+            dk_kernel: None,
             gmm_type: None,
             gmm_weight_type: None,
             gmm_max_iter: None,

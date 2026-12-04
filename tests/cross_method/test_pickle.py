@@ -200,6 +200,7 @@ SAMPLES = {
         cluster="entity",
         dk_time="t",
         dk_bandwidth=1,
+        dk_kernel="qs",
     ),
     "FEIVOptions": lambda: _lib.FEIVOptions(
         estimator="gmm",
@@ -208,6 +209,7 @@ SAMPLES = {
         cluster="entity",
         dk_time="t",
         dk_bandwidth=1,
+        dk_kernel="parzen",
         gmm_type="iterated",
         gmm_weight_type="cluster",
         gmm_max_iter=9,
@@ -219,10 +221,20 @@ SAMPLES = {
         cov_type="cluster",
         cluster="cluster",
         variance_method="wallace_hussain",
+        dk_kernel="parzen",
     ),
     "OLSResult": lambda: _fit_ols()._raw,
     "WLSResult": lambda: _fit_wls()._raw,
-    "REResult": lambda: fit_re(_frame(), two_way=True, time_column="t")._raw,
+    "REResult": lambda: (
+        fit_re(
+            _frame(),
+            two_way=True,
+            time_column="t",
+            cov_type="dk",
+            dk_time="t",
+            dk_kernel="qs",
+        )._raw
+    ),
     "IVResult": lambda: _fit_iv()._raw,
     "FEResult": lambda: (
         fit_fe(
@@ -232,6 +244,7 @@ SAMPLES = {
             cov_type="dk",
             dk_time="t",
             dk_bandwidth=1,
+            dk_kernel="parzen",
         )._raw
     ),
     "FEIVResult": lambda: _lib.fit_fe_iv(
@@ -241,7 +254,9 @@ SAMPLES = {
         ["x1"],
         ["z", "z2"],
         ["entity", "t"],
-        _lib.FEIVOptions(cov_type="dk", dk_time="t", dk_bandwidth=1),
+        _lib.FEIVOptions(
+            cov_type="dk", dk_time="t", dk_bandwidth=1, dk_kernel="qs"
+        ),
     ),
     "LogitResult": _logit_raw,
     "TobitResult": _tobit_raw,

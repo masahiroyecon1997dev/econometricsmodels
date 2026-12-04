@@ -7,6 +7,9 @@
 - `cov_type`・`solver`・`at`: 未知の値を渡したときのエラーが持つ`allowed`と一致する。
 - シナリオ: データセットの全シナリオから、エラーパス確認用を除いたものと一致する
   （Tobit・IVの一覧はこの形で導出しているので対象にしない）。
+- Driscoll-Kraayのカーネルの照合ケース: カーネルはパッケージが受け付ける値、手法・
+  データ・バンド幅は`docs/guide/verification-details.md`に載せた範囲（ここに書き写した
+  一覧）と一致する。
 - テストはフィクスチャ生成スクリプト（`generate_*`）をimportしない（共有する定義は
   `benchmark/`の定数・ケース定義のモジュールに置く）。
 """
@@ -20,9 +23,11 @@ import pytest
 from _constants import MARGEFF_AT
 from _dtype_helpers import make_frame
 from econometricsmodels import (
+    FE,
     IV,
     OLS,
     WLS,
+    FEOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -45,6 +50,7 @@ from benchmark.linear import datasets as linear_datasets
 from benchmark.nonlinear import datasets as nonlinear_datasets
 from benchmark.nonlinear.constants import MLE_COV_TYPES, MLE_SOLVERS
 from benchmark.nonlinear.fixtures import _ordered_fixtures
+from benchmark.panel import dk_kernel_cases
 
 X = ["x1", "x2"]
 UNKNOWN = "not-a-value"
@@ -67,6 +73,16 @@ def _iv(df, **options):
         x_endog=["x1"],
         instruments=["z", "z2"],
         options=IVOptions(**options),
+    ).fit()
+
+
+def _fe_dk(df, **options):
+    return FE(
+        df,
+        y="y",
+        x=X,
+        effects=["entity"],
+        options=FEOptions(cov_type="dk", dk_time="t", **options),
     ).fit()
 
 
@@ -145,6 +161,50 @@ def test_marginal_effects_at_values_are_every_accepted_value(method):
     assert sorted(MARGEFF_AT) == _allowed(
         lambda: res.marginal_effects(at=UNKNOWN)
     )
+
+
+def test_dk_kernel_cases_cover_every_accepted_kernel_except_bartlett():
+    # Bartlettは各手法のfixest・plmの照合が持つ。
+    df = make_frame()
+    allowed = _allowed(lambda: _fe_dk(df, dk_kernel=UNKNOWN))
+    assert sorted(["bartlett", *dk_kernel_cases.KERNELS]) == allowed
+
+
+def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
+    panel = [
+        "baseline",
+        "unbalanced",
+        "cross_sectionally_correlated",
+        "wagepan",
+    ]
+    datasets = {
+        model: list(names)
+        for model, names in dk_kernel_cases.MODEL_DATASETS.items()
+    }
+    assert datasets == {
+        "fe_one_way": panel,
+        "fe_two_way": panel,
+        "re": panel,
+        "fe_iv": ["baseline", "unbalanced", "long_panel"],
+        "hausman": panel,
+    }
+    assert dk_kernel_cases.PRIMARY_MODELS == (
+        "fe_one_way",
+        "fe_two_way",
+        "re",
+        "fe_iv",
+    )
+    assert dk_kernel_cases.CROSSCHECK_MODELS == (
+        "fe_one_way",
+        "re",
+        "fe_iv",
+        "hausman",
+    )
+    # 時点数10のときの`dk_bandwidth`（既定・1・3・`T-1`）。
+    assert [
+        dk_kernel_cases.bandwidth_option(key, 10)
+        for key in dk_kernel_cases.BANDWIDTH_KEYS
+    ] == [None, 1, 3, 9]
 
 
 # ── シナリオの一覧 ────────────────────────────────────────────────────

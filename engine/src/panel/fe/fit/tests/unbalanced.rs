@@ -1,6 +1,7 @@
 //! 不均衡パネルの2-way FE（交互射影）。ダミー変数回帰（LSDV）を密に解いた結果と照合する。
 
 use crate::panel::common::cluster_on_entity;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 use super::*;
@@ -675,6 +676,7 @@ type CovFactory = Box<dyn Fn(&Panel) -> FeCovType>;
 fn cluster_and_driscoll_kraay_covariances_work_on_an_unbalanced_panel() {
     let data = panel(1, 30, 10, 0.5, 57);
     let dk = |data: &Panel| FeCovType::Dk {
+        kernel: HacKernel::Bartlett,
         bandwidth: Some(1),
         time: dk_time_from(&data.input()),
     };

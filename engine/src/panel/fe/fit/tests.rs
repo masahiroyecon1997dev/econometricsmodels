@@ -17,6 +17,7 @@ use crate::panel::fe::input::FeCovType;
 use crate::panel::fe::input::FeEffects;
 use crate::panel::fe::input::FeInput;
 use crate::panel::fe::test_support::*;
+use crate::shared::kernel::HacKernel;
 
 mod basic;
 mod cov_type;
@@ -95,6 +96,7 @@ pub(super) fn dk_time_from(input: &FeInput) -> TimeKeys {
 
 pub(super) fn dk_bandwidth_zero(input: &FeInput) -> FeCovType {
     FeCovType::Dk {
+        kernel: HacKernel::Bartlett,
         bandwidth: Some(0),
         time: dk_time_from(input),
     }

@@ -180,6 +180,8 @@ _PANEL_FAULTS = (
     "unused_cluster",
     "unused_dk_bandwidth",
     "unused_dk_time",
+    "unused_dk_kernel",
+    "unknown_dk_kernel",
     "missing_time_option",
     "missing_cluster_option",
     "duplicate_x",
@@ -410,7 +412,7 @@ class Fault:
 
 
 # 順位の第1要素が段階、第2要素が段階内の順。段階2の第2要素は仕様の報告順
-# （estimator → cov_type → gmm_type → gmm_weight_type → solver → variance_method）。
+# （estimator → cov_type → gmm_type → gmm_weight_type → solver → variance_method → dk_kernel）。
 # 段階3は使われないオプション(0) → `cov_type`の必須オプションの欠落(1) →
 # `gmm_weight_type`の必須オプションの欠落(2)。段階6は`cov_type`の列(0, 1)が先、
 # GMMの重み行列の列(2)が後。段階7は`confidence_level`(0) → `max_iter`(1) → `tol`(2) →
@@ -458,6 +460,12 @@ FAULTS = {
             params=_unknown("variance_method"),
         ),
         Fault(
+            "unknown_dk_kernel",
+            (2, 6),
+            code=ErrorCode.OPTION_UNKNOWN_VALUE,
+            params=_unknown("dk_kernel"),
+        ),
+        Fault(
             "unused_cluster",
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
@@ -474,6 +482,12 @@ FAULTS = {
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
             params={"option": "dk_bandwidth"},
+        ),
+        Fault(
+            "unused_dk_kernel",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "dk_kernel"},
         ),
         Fault(
             "unused_dk_time",
@@ -799,7 +813,12 @@ _Y_CHANGERS = frozenset(
 _UNUSED_WITHOUT_ITERATED = frozenset({"unused_gmm_max_iter", "unused_gmm_tol"})
 # `hac`/`dk`を選ぶと使われてしまう、`hac_lags`/`dk_*`の未使用の故障。
 _UNUSED_WITHOUT_TIME_COV = frozenset(
-    {"unused_hac_lags", "unused_dk_bandwidth", "unused_dk_time"}
+    {
+        "unused_hac_lags",
+        "unused_dk_bandwidth",
+        "unused_dk_time",
+        "unused_dk_kernel",
+    }
 )
 # `cluster`を指定していないことが故障になるもの。
 _MISSING_CLUSTER = frozenset(
@@ -833,6 +852,10 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"dk_bandwidth": 2}
         case "unused_dk_time":
             return {}, {"dk_time": "t"}
+        case "unused_dk_kernel":
+            return {}, {"dk_kernel": "qs"}
+        case "unknown_dk_kernel":
+            return {}, {"dk_kernel": "bogus"}
         case "unused_gmm_max_iter":
             return {}, {"gmm_max_iter": 10}
         case "unused_gmm_tol":

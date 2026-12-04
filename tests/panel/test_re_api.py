@@ -18,6 +18,7 @@ import math
 import polars as pl
 import pytest
 from _assertions import (
+    assert_option_case_insensitive,
     assert_params_table_matches_attributes,
     assert_same_estimates,
 )
@@ -317,3 +318,31 @@ def test_dk_bandwidth_used_is_none_unless_dk(cov_type):
         ),
     )
     assert res.dk_bandwidth_used is None
+
+
+# ── Driscoll-Kraayのカーネル（dk_kernel・dk_kernel_used） ───────────────
+
+
+@pytest.mark.parametrize("spelling", CASE_SPELLINGS)
+@pytest.mark.parametrize("kernel", ["bartlett", "parzen", "qs"])
+def test_dk_kernel_is_case_insensitive(fe_dataset, kernel, spelling):
+    def fit(label: str):
+        return our_fit_re(
+            fe_dataset,
+            options=REOptions(cov_type="dk", dk_time="time", dk_kernel=label),
+        )
+
+    assert_option_case_insensitive(fit, "dk_kernel_used", kernel, spelling)
+
+
+def test_dk_kernel_defaults_to_bartlett_and_is_none_unless_dk(fe_dataset):
+    def fit(label: str | None):
+        return our_fit_re(
+            fe_dataset,
+            options=REOptions(cov_type="dk", dk_time="time", dk_kernel=label),
+        )
+
+    default = fit(None)
+    assert default.dk_kernel_used == "bartlett"
+    assert_same_estimates(default, fit("bartlett"))
+    assert our_fit_re(fe_dataset).dk_kernel_used is None

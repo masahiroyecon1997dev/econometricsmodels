@@ -86,6 +86,8 @@ _FIXTURE_MODULES = [
     "benchmark.iv.fixtures.generate_iv_c_statistic_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_plm_crosscheck_fixtures",
+    "benchmark.panel.fixtures.generate_panel_dk_kernel_fixtures",
+    "benchmark.panel.fixtures.generate_panel_dk_kernel_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_re_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_re_time_invariant_fixtures",
     "benchmark.panel.fixtures.generate_re_two_way_fixtures",

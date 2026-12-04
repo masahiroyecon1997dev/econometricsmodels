@@ -684,12 +684,14 @@ def test_many_regressors_dk_raises_validation_error():
         ("cluster", "dk_bandwidth", 2, 'cov_type="dk"'),
         ("classical", "dk_time", "time", 'cov_type="dk"'),
         ("cluster", "dk_time", "time", 'cov_type="dk"'),
+        ("classical", "dk_kernel", "qs", 'cov_type="dk"'),
+        ("cluster", "dk_kernel", "bartlett", 'cov_type="dk"'),
     ],
 )
 def test_option_unused_by_cov_type_raises(
     fe_dataset, cov_type, option, value, condition
 ):
-    """選んだ`cov_type`で使われない`cluster`/`dk_bandwidth`/`dk_time`が指定されたら
+    """選んだ`cov_type`で使われない`cluster`/`dk_bandwidth`/`dk_time`/`dk_kernel`が指定されたら
     黙って無視せず`ValidationError`（`dk_time`はDriscoll-Kraay HACの時点列専用で、
     ハウスマン検定には影響しない）。
     """

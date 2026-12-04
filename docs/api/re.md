@@ -14,6 +14,7 @@ Pass an `REOptions` as `options=`. `effects` is an argument of `RE`, not an opti
 | `cluster` | Column that defines the clusters | `None` | Required with `cov_type="cluster"`, and only used with it; never taken from `effects` |
 | `dk_time` | Column that defines the time periods of the Driscoll-Kraay kernel | `None` | Required with `cov_type="dk"`; never taken from `effects` |
 | `dk_bandwidth` | Kernel bandwidth | `None` (automatic) | Only with `cov_type="dk"` |
+| `dk_kernel` | Kernel: `"bartlett"`, `"parzen"` or `"qs"` (quadratic spectral) | `None` (`"bartlett"`) | Only with `cov_type="dk"`; see [Definitions: FE](../methods/fe.md#driscoll-kraay-dk) |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 | `variance_method` | `"swamy_arora"`, `"wallace_hussain"` or `"amemiya"` | `"swamy_arora"` | See [Definitions](../methods/re.md#variance-components-variance_method) |
 
@@ -23,7 +24,7 @@ Which options go with which `cov_type` (an option set where it is not used raise
 |---|---|---|
 | `"classical"` (default), `"hc1"` to `"hc3"` | | |
 | `"cluster"` | `cluster` | |
-| `"dk"` | `dk_time` | `dk_bandwidth` |
+| `"dk"` | `dk_time` | `dk_bandwidth`, `dk_kernel` |
 
 `variance_method` applies whatever the `cov_type`.
 

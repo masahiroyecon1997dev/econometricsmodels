@@ -556,6 +556,7 @@ _CLUSTER = (
         ),
         ({"dk_time": "dkt"}, "dk_time", 'cov_type="dk"'),
         ({"dk_bandwidth": 1}, "dk_bandwidth", 'cov_type="dk"'),
+        ({"dk_kernel": "qs"}, "dk_kernel", 'cov_type="dk"'),
     ],
 )
 def test_an_option_that_the_mode_does_not_use_raises(

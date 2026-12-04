@@ -118,19 +118,20 @@
 //!
 //! ## Driscoll-Kraay型パネルHAC（`FeCovType::Dk`）
 //!
-//! OLSの`CovType::Dk`は異なるエンティティの観測を単一の時系列カーネルに混ぜるため、パネルでは
+//! OLSの`CovType::Hac`は異なるエンティティの観測を単一の時系列カーネルに混ぜるため、パネルでは
 //! 別アルゴリズムとして実装する。
 //!
 //! - **式**: `Cov(β̂) = (t_periods/(t_periods-1)) × ((n-1)/(n-K)) × (X̃'X̃)⁻¹ Ŝ (X̃'X̃)⁻¹`、
-//!   `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l=1}^{bw} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`、
+//!   `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l>=1} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`、
 //!   `ξ_t = Σ_{i: time_i=t} x̃_i ε̂_i`。`x̃`はwithin変換後の設計行列。fixestの`vcov="DK"`に
 //!   合わせ、`K = df_model`（DKにはクラスター変数が無くネスト判定が起きない）、`t_periods`を
 //!   クラスターの`G`と同じ役割（`G/(G-1)`補正・自由度`G-1`）で使う。`t_periods < 2`は
 //!   `resolve_dk_bandwidth`が`InsufficientDkPeriods`で拒否する。
-//! - **カーネル**: Bartlett限定（`w_l = 1 - l/(bw+1)`）。OLSの`CovType::Dk`と揃える。
+//! - **カーネル**: `FeCovType::Dk.kernel`（`shared::kernel::HacKernel`のBartlett・Parzen・QS）。重み`w_l`と
+//!   使うラグは`HacKernel`が決める。
 //! - **バンド幅**: `Some(bw)`なら`0 <= bw < t`を検証（`InvalidDkBandwidth`）。`None`なら
-//!   `floor(4*(t/100)^(2/9))`（`linearmodels`の既定。OLSの`hac_lags`が観測数`n`ベースなのに
-//!   対しDKは時点数`t`ベース）。
+//!   カーネルによらず`floor(4*(t/100)^(2/9))`（`linearmodels`の既定。OLSの`hac_lags`が観測数`n`
+//!   ベースなのに対しDKは時点数`t`ベース）。
 //! - **時系列順序**: `time`は`TimeKeys`で、時点のラベルと**時間順のコード**を持つ。順序は列の値の
 //!   順序（数値は数値順、日付・日時は時系列順、`Enum`は定義順）で、呼び出し側が
 //!   `TimeKeys`のコンストラクタで指定する。辞書順は`1, 10, 11, 2, ...`と時間順がずれて標準誤差が
@@ -173,6 +174,7 @@ use faer::Mat;
 use crate::linear::ols::OlsInput;
 use crate::panel::common::PanelError;
 use crate::shared::inference;
+use crate::shared::kernel::HacKernel;
 use crate::shared::orthonormal::WaldCoordinates;
 
 mod fit;
@@ -419,6 +421,11 @@ impl FeEstimator {
     /// 経験則で自動計算した値）。`Dk`以外は`None`。
     pub fn dk_bandwidth_used(&self) -> Option<usize> {
         self.dk_bandwidth_used
+    }
+
+    /// `cov_type=Dk`のとき使われたカーネル。`Dk`以外は`None`。
+    pub fn dk_kernel_used(&self) -> Option<HacKernel> {
+        self.cov_type.dk_kernel()
     }
 
     /// `time`のユニーク数（2-wayのみ`Some`。1-wayと3次元以上は`None`。3次元以上の2つ目以降の次元の

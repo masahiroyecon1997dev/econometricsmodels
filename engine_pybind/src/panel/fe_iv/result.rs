@@ -31,7 +31,7 @@ use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use super::super::common::groups_dict;
+use super::super::common::{dk_kernel_name, groups_dict};
 use super::super::fe::{FEResult, fixed_effects_dict};
 use super::fit::{Estimated, compute_c_statistic, estimate_again};
 use super::gmm_setup::C_STATISTIC_2SLS_COV_TYPES;
@@ -152,6 +152,10 @@ pub struct FEIVResult {
     /// Driscoll-Kraay bandwidth actually used. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
     pub dk_bandwidth_used: Option<i64>,
+    /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
+    /// "parzen" or "qs". `None` unless `cov_type="dk"`.
+    #[pyo3(get)]
+    pub dk_kernel_used: Option<String>,
     /// Estimator actually used: `"2sls"` or `"gmm"` (echoes `FEIVOptions.estimator`, normalized
     /// to lowercase).
     #[pyo3(get)]
@@ -257,6 +261,7 @@ crate::shared::pickle::impl_pickle_state!(FEIVResult {
     group_counts,
     cov_type,
     dk_bandwidth_used,
+    dk_kernel_used,
     estimator,
     gmm_type,
     gmm_weight_type,
@@ -340,6 +345,9 @@ impl FEIVResult {
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
             dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+            dk_kernel_used: estimator
+                .dk_kernel_used()
+                .map(|kernel| dk_kernel_name(kernel).to_string()),
             estimator: EstimatorKind::TwoSls.name().to_string(),
             gmm_type: None,
             gmm_weight_type: None,
@@ -422,6 +430,9 @@ impl FEIVResult {
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
             dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+            dk_kernel_used: estimator
+                .dk_kernel_used()
+                .map(|kernel| dk_kernel_name(kernel).to_string()),
             estimator: EstimatorKind::Gmm.name().to_string(),
             gmm_type: Some(gmm_type_name),
             gmm_weight_type: weight_type_name,
@@ -590,7 +601,7 @@ impl FEIVResult {
     ///
     /// A post-estimation diagnostic: never computed by `fit()`; it estimates the model again
     /// on every call. The covariance of the first-stage scores follows `cov_type`, `cluster`,
-    /// `dk_time` and `dk_bandwidth` of the options passed to `fit()`. Either statistic may be
+    /// `dk_time`, `dk_bandwidth` and `dk_kernel` of the options passed to `fit()`. Either statistic may be
     /// `None` when only the other is defined.
     ///
     /// Raises

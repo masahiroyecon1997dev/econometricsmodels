@@ -65,6 +65,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "cluster": "g",
         "dk_time": "t",
         "dk_bandwidth": 2,
+        "dk_kernel": "qs",
         "tol": 1e-8,
         "max_iter": 500,
     },
@@ -75,6 +76,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "cluster": "g",
         "dk_time": "t",
         "dk_bandwidth": 2,
+        "dk_kernel": "qs",
         "gmm_type": "iterated",
         "gmm_weight_type": "robust",
         "gmm_max_iter": 7,
@@ -89,6 +91,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "cluster": "g",
         "dk_time": "t",
         "dk_bandwidth": 2,
+        "dk_kernel": "qs",
         "variance_method": "amemiya",
     },
     IVOptions: {

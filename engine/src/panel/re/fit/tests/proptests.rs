@@ -19,6 +19,7 @@ use crate::panel::re::variance::VarianceComponents;
 use crate::panel::re::variance::entity_means;
 use crate::panel::re::variance::swamy_arora_variance_components;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -498,6 +499,7 @@ fn two_way_cov(index: usize, time: &[String]) -> ReCovType {
         3 => ReCovType::Hc3,
         4 => ReCovType::Cluster { groups: None },
         _ => ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: TimeKeys::lexicographic(time.to_vec()),
         },

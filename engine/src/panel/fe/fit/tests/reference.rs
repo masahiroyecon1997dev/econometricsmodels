@@ -8,6 +8,7 @@ use crate::panel::fe::input::FeEffects;
 use crate::panel::fe::input::FeInput;
 use crate::panel::fe::test_support::*;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 // ── 全体F統計量（linearmodelsとの照合） ──────────────────────────────
 
@@ -354,6 +355,7 @@ fn fe_estimator_fit_one_way_hac_matches_fixest_default_bandwidth() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: dk_time,
         },
@@ -391,6 +393,7 @@ fn fe_estimator_fit_two_way_hac_matches_fixest_default_bandwidth() {
         input,
         FeEffects::TwoWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: dk_time,
         },

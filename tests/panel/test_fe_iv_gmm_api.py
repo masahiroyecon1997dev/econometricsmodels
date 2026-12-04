@@ -10,8 +10,9 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_option_case_insensitive
+from _assertions import assert_dict_close, assert_option_case_insensitive
 from _helpers import CASE_SPELLINGS
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FEIV,
     CStatisticResult,
@@ -325,3 +326,33 @@ def test_repr_has_header_and_one_row_per_coefficient(data):
     lines = text.splitlines()
     assert lines[0].startswith("FEIVResults(dep_var='y'")
     assert len(lines) == 2 + 3
+
+
+# ── Driscoll-Kraayのカーネル ─────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("kernel", ["parzen", "qs"])
+def test_one_step_dk_standard_errors_equal_two_stage_least_squares(
+    data, kernel
+):
+    """`one_step`のサンドイッチは2SLSのサンドイッチと一致する。GMMはモーメント条件の分散、
+    2SLSは係数の共分散と別の経路でカーネルを適用するので、両方に同じカーネルが渡ることの確認になる。"""
+    options = {"cov_type": "dk", "dk_time": "time", "dk_kernel": kernel}
+    gmm = _fit(data, ["a"], gmm_type="one_step", **options)
+    two_sls = FEIV(
+        data,
+        y="y",
+        x_exog=["x1"],
+        x_endog=["a"],
+        instruments=["z1", "z2", "z3"],
+        effects=["entity"],
+        options=FEIVOptions(**options),
+    ).fit()
+    assert gmm.dk_kernel_used == two_sls.dk_kernel_used == kernel
+    assert_dict_close(
+        gmm.std_errors,
+        two_sls.std_errors,
+        "std_errors",
+        rtol=TOLERANCES["fe_iv_gmm_reduction"]["rtol"],
+        atol=0.0,
+    )

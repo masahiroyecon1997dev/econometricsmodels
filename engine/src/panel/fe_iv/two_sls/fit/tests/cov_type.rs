@@ -6,9 +6,11 @@ use crate::panel::fe::{FeCovType, FeEffects};
 use crate::shared::error::ErrorInfo;
 use crate::shared::error_catalog::ErrorCode;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 fn dk(bandwidth: Option<i64>) -> FeCovType {
     FeCovType::Dk {
+        kernel: HacKernel::Bartlett,
         bandwidth,
         time: TimeKeys::lexicographic(time_labels()),
     }

@@ -8,10 +8,11 @@
 use faer::Mat;
 
 use super::covariance::{
-    HcScale, HcVariant, cluster_correction, cluster_meat, hac_meat, hc_meat, hc_scales, leverages,
-    xtx_inverse,
+    HcScale, HcVariant, cluster_correction, cluster_meat, hac_meat, hc_meat, hc_scales,
+    kernel_meat, leverages, xtx_inverse,
 };
 use super::group_codes::GroupCodes;
+use super::kernel::HacKernel;
 use super::linear_algebra::unit_columns;
 
 /// 一次段階のスコアの共分散の推定方法。
@@ -35,11 +36,12 @@ pub(crate) enum ScoreCovariance<'a> {
         variant: HcVariant,
         leverage: &'a [f64],
     },
-    /// Driscoll-Kraay。時点ごとにスコアを足し上げた系列にBartlett核のNewey-Westを当てる。`time`は
+    /// Driscoll-Kraay。時点ごとにスコアを足し上げた系列にカーネル`kernel`のHACを当てる。`time`は
     /// 時点のコード(行数に等しい長さ。コード順が時間順)、`bandwidth < 時点数`。小標本の係数は、
     /// 時点数をクラスター数とみなしたクラスターと同じ(`cluster_correction`)。
     Dk {
         time: &'a GroupCodes,
+        kernel: HacKernel,
         bandwidth: usize,
     },
 }
@@ -142,12 +144,16 @@ pub(crate) fn score_meat(
             }
             Some((hac_meat(n, d, lags, order, |i, a| *psi.get(i, a)), None))
         }
-        ScoreCovariance::Dk { time, bandwidth } => {
+        ScoreCovariance::Dk {
+            time,
+            kernel,
+            bandwidth,
+        } => {
             let t_periods = time.n_groups();
             if time.nobs() != n || t_periods < 2 || bandwidth >= t_periods {
                 return None;
             }
-            // 時点ごとのスコアの和`ξ_t`(コード順が時間順)に、Bartlett核のNewey-West。
+            // 時点ごとのスコアの和`ξ_t`(コード順が時間順)に、カーネルのHAC。
             let mut xi = Mat::<f64>::zeros(t_periods, d);
             for (t, indices) in time.group_indices().iter().enumerate() {
                 for &i in indices {
@@ -157,7 +163,9 @@ pub(crate) fn score_meat(
                 }
             }
             let order: Vec<usize> = (0..t_periods).collect();
-            let meat = hac_meat(t_periods, d, bandwidth, &order, |t, a| *xi.get(t, a));
+            let meat = kernel_meat(t_periods, d, kernel, bandwidth, &order, |t, a| {
+                *xi.get(t, a)
+            });
             Some((meat, Some(t_periods)))
         }
     }
@@ -387,6 +395,37 @@ mod tests {
         );
     }
 
+    /// DKのmeatは指定したカーネルを使う。`bandwidth = 1`で、Parzenの重みはラグ1が`1/4`（ラグ2以降は
+    /// 使わない）、QSはすべてのラグ`j`に`k(j / bandwidth)`を掛ける。
+    #[test]
+    fn dk_meat_uses_the_given_kernel() {
+        let time = labels(&[0, 1, 2]);
+        let psi = column(&[1.0, 2.0, 3.0]);
+        let meat = |kernel| {
+            let (meat, _) = score_meat(
+                &psi,
+                ScoreCovariance::Dk {
+                    time: &time,
+                    kernel,
+                    bandwidth: 1,
+                },
+                |_, _| None,
+                || unreachable!(),
+            )
+            .unwrap();
+            *meat.get(0, 0)
+        };
+        // Γ₀ = 14、Γ₁ = 8、Γ₂ = 3。
+        assert!((meat(HacKernel::Parzen) - (14.0 + 0.25 * 16.0)).abs() < 1e-12);
+        assert!((meat(HacKernel::Bartlett) - (14.0 + 0.5 * 16.0)).abs() < 1e-12);
+        let qs = |x: f64| {
+            let z = 6.0 * std::f64::consts::PI * x / 5.0;
+            3.0 / (z * z) * (z.sin() / z - z.cos())
+        };
+        let expected = 14.0 + qs(1.0) * 16.0 + qs(2.0) * 6.0;
+        assert!((meat(HacKernel::QuadraticSpectral) - expected).abs() < 1e-12);
+    }
+
     /// DKのmeatは、時点ごとにスコアを足した系列のBartlett核の和。ラグ0は時点でクラスタリングしたmeatと同じ。
     #[test]
     fn dk_meat_is_the_bartlett_sum_of_the_scores_aggregated_by_time() {
@@ -419,6 +458,7 @@ mod tests {
             let (meat, groups) = score_meat(
                 &psi,
                 ScoreCovariance::Dk {
+                    kernel: HacKernel::Bartlett,
                     time: &time,
                     bandwidth,
                 },
@@ -447,6 +487,7 @@ mod tests {
         let (dk0, _) = score_meat(
             &psi,
             ScoreCovariance::Dk {
+                kernel: HacKernel::Bartlett,
                 time: &time,
                 bandwidth: 0,
             },
@@ -464,7 +505,11 @@ mod tests {
         let dk = |time: &GroupCodes, bandwidth| {
             score_meat(
                 &psi,
-                ScoreCovariance::Dk { time, bandwidth },
+                ScoreCovariance::Dk {
+                    kernel: HacKernel::Bartlett,
+                    time,
+                    bandwidth,
+                },
                 |_, _| None,
                 || unreachable!(),
             )
@@ -475,6 +520,7 @@ mod tests {
         // 小標本の係数は、時点数をクラスター数とみなしたクラスターと同じ。
         let c = covariance_multiplier(
             ScoreCovariance::Dk {
+                kernel: HacKernel::Bartlett,
                 time: &time,
                 bandwidth: 1,
             },

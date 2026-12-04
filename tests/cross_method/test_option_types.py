@@ -703,14 +703,17 @@ STRING_FIELDS = [
     (FEOptions, "cov_type", "text", False),
     (FEOptions, "cluster", "column", True),
     (FEOptions, "dk_time", "column", True),
+    (FEOptions, "dk_kernel", "text", True),
     (FEIVOptions, "estimator", "text", False),
     (FEIVOptions, "cov_type", "text", False),
     (FEIVOptions, "cluster", "column", True),
     (FEIVOptions, "dk_time", "column", True),
+    (FEIVOptions, "dk_kernel", "text", True),
     (FEIVOptions, "gmm_weight_type", "text", True),
     (FEIVOptions, "gmm_type", "text", True),
     (REOptions, "cov_type", "text", False),
     (REOptions, "dk_time", "column", True),
+    (REOptions, "dk_kernel", "text", True),
     (REOptions, "cluster", "column", True),
 ]
 STRING_IDS = [f"{c.__name__}.{n}" for c, n, _, _ in STRING_FIELDS]

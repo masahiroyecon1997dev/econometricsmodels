@@ -131,7 +131,7 @@ print(eff.statistic)
 print(eff.simplified_critical_values[0.10])  # keys: 0.05, 0.10, 0.20, 0.30
 ```
 
-Which one to use, and how to read the critical values, is the same as in [IV](iv.md#weak-instrument-diagnostics-post-estimation): `cragg_donald()` assumes homoskedastic errors, whereas `kleibergen_paap()` and `effective_f()` follow the `cov_type` of the fit (and its `cluster`, `dk_time` and `dk_bandwidth`). `effective_f()` is for one endogenous variable. They return the same result types as in `IV` (see [Options and results](../api/fe_iv.md)). Two cases are specific to the panel:
+Which one to use, and how to read the critical values, is the same as in [IV](iv.md#weak-instrument-diagnostics-post-estimation): `cragg_donald()` assumes homoskedastic errors, whereas `kleibergen_paap()` and `effective_f()` follow the `cov_type` of the fit (and its `cluster`, `dk_time`, `dk_bandwidth` and `dk_kernel`). `effective_f()` is for one endogenous variable. They return the same result types as in `IV` (see [Options and results](../api/fe_iv.md)). Two cases are specific to the panel:
 
 - With `cov_type="dk"`, `kleibergen_paap()` and `effective_f()` need more time periods `T` than `r = (number of excluded instruments) - (number of endogenous variables) + 1`. With `T <= r` neither Kleibergen-Paap statistic is defined (the rk LM statistic would be a constant that does not depend on the data), and the method raises a `ComputationError`.
 - With `cov_type="hc2"` or `"hc3"`, the leverages include the absorbed fixed effects, as in the covariance of the coefficients.

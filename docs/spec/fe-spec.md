@@ -26,6 +26,7 @@ FE固有の内容のみを記載する。
   | `cluster` | `str \| None` | `None` | クラスターのグループキー列名。`cov_type="cluster"`では必須（未指定は`CLUSTER_REQUIRED`。`effects`の列は借用しない。`panel-common.md`参照）。他の`cov_type`で指定すると`ValidationError` |
   | `dk_time` | `str \| None` | `None` | DK HACの時点列（`cov_type="dk"`では必須、未指定は1-way・2-wayとも`ValidationError`）。`effects`とは独立で、2-wayでも常にこちらがDK計算に使われる（`effects`の列は借用しない）（固定効果は四半期、DKは年次、等も指定できる）。`cov_type="dk"`以外で指定すると`ValidationError` |
   | `dk_bandwidth` | `int \| None` | `None` | DK HACのバンド幅（時点数`t`ベース、OLSの`hac_lags`とは意味が異なるため別名）。省略時は`floor(4*(t/100)^(2/9))`で自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
+  | `dk_kernel` | `str \| None` | `None` | DK HACのカーネル。`"bartlett"`（`None`も同じ）/ `"parzen"` / `"qs"`（大小無視、別名なし）。`cov_type="dk"`以外で指定すると`ValidationError` |
 
 - **`include_intercept`は無い**: withinの変換で切片が構造的に消えるため、OLS/WLS/IVと異なり
   このオプション自体が意味を持たない（`FeEstimator::fit`は`OlsInput::from_columns`を常に
@@ -79,13 +80,15 @@ FE固有の内容のみを記載する。
 
 `FEResult`（`#[pyclass]`）が公開する項目: `params` / `std_errors` / `test_stats`（**t検定**） /
 `p_values` / `conf_lower` / `conf_upper` / `param_names`（切片なし） / `residuals` /
-`dep_var_name` / `n_obs` / `df_resid` / `df_model` / `n_groups`（`dict[str, int]`、`effects`の列名→グループ数、`effects`の順） / `cov_type` / `dk_bandwidth_used` / `f_statistic` /
+`dep_var_name` / `n_obs` / `df_resid` / `df_model` / `n_groups`（`dict[str, int]`、`effects`の列名→グループ数、`effects`の順） / `cov_type` / `dk_bandwidth_used` / `dk_kernel_used` / `f_statistic` /
 `f_p_value` / `f_df_num` / `f_df_denom`（`(k, df_resid)`、`k=0`で`f_statistic`/`f_p_value`ともども`None`） / `log_likelihood` / `aic` / `bic` / `r_squared_within` / `r_squared_between` /
 `r_squared_overall`。
 
 - **`dk_bandwidth_used`**: `cov_type="dk"`のとき実際に使われたバンド幅（`dk_bandwidth`明示指定ならその値、
   未指定なら`resolve_dk_bandwidth`が`floor(4*(t/100)^(2/9))`で解決した値、`t`は`dk_time`のユニーク数）。
   `dk`以外は`None`。OLS/IVの`hac_lags_used`とは基準が観測数`n`でなく時点数`t`のため別名にしている。
+- **`dk_kernel_used`**: `cov_type="dk"`のとき使われたカーネルの名前（未指定でも`"bartlett"`が入る）。
+  `dk`以外は`None`。`dk_bandwidth`の意味がカーネルで変わる（下記3.3節）ので、結果だけで読めるようにする。
 - **`n_groups`は`effects`の列名をキーにした`dict[str, int]`**（`effects`の順。one-wayは1項目、
   two-wayは2項目）: `FEResult`は`effects`（列名）と`group_counts`（件数）を保持し、`n_groups`
   getterで`dict`にする。1つ目は`FeInput::n_entities()`（構築時に一度だけ作ったエンティティ
@@ -237,13 +240,23 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
 （`panel-common.md`参照）。2-way clustering（個体+時点同時）はv1スコープ外。
 
 **Driscoll-Kraay型パネルHAC（`FeCovType::Dk { bandwidth, time }`）**: カーネル本体
-（Bartlett重み・ラグ項の積算）は`linearmodels.panel.covariance.DriscollKraay`のソース
-確認に基づく実装のまま。**小標本補正のみfixestの`vcov="DK"`（`ssc()`に
+（カーネルの重み・ラグ項の積算）は`linearmodels.panel.covariance.DriscollKraay`のソース
+確認に基づく実装。**小標本補正のみfixestの`vcov="DK"`（`ssc()`に
 従う）に変更した**。
 
-1. **カーネルはv1でBartlett限定**（OLSの`CovType::Hac`と平仄を合わせる。Parzen/QSは未対応、
-   4章参照）。
-2. **バンド幅**は`linearmodels`のデフォルトルール`floor(4*(t/100)^(2/9))`（`t`=ユニークな
+1. **カーネルはBartlett（既定）・Parzen・QSの閉じた3択**（`shared::kernel::HacKernel`。定義は
+   `docs/methods/fe.md`）。OLS/WLS/IVの`hac`はBartlettだけで、パネルと揃っていない。
+   - `dk_bandwidth`は3カーネルとも整数。QSの重みはバンド幅に連続で実数も一般的だが、
+     `dk_bandwidth`・`dk_bandwidth_used`の型を変えるほどの必要が、データ依存のバンド幅選択を
+     持たない現状には無い。
+   - Bartlett・Parzenは`j/(L+1)`で`L`まで、QSは`j/L`で全ラグ`T-1`まで（打ち切りが無い。計算量は
+     `O(T²k²)`）。QSの`L = 0`は`L → 0`の極限としてラグ0だけにする（`j/0`を避け、他のカーネルの
+     `0`と同じ意味にする）。
+   - `L < T`の検証と`t <= q`・時点2つの退化の検査はカーネルによらない（`Ŝ`の階数は`Σ_t h_t = 0`から
+     どのカーネルでも`T-1`以下）。QSは`L`が`T`に比べて大きいと重みが全て1に近づき`Ŝ`が0に
+     近づくので、`L < T`はこの退化を避ける役割も持つ。
+2. **バンド幅**はカーネルによらず`linearmodels`のデフォルトルール`floor(4*(t/100)^(2/9))`（Bartlett向けの
+   経験則。Parzen・QS向けの定数・指数は使わない）（`t`=ユニークな
    時点数、OLSの`hac_lags`が観測数`n`ベースなのと違う点に注意）。明示指定は`[0, t)`範囲検証
    （`PanelError::InvalidDkBandwidth`）。`t<2`は`G=1`のクラスターと同じ理由
    （`t/(t-1)`が発散する）で`PanelError::InsufficientDkPeriods`として拒否する。
@@ -294,6 +307,12 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
      `fe_plm_crosscheck.json`の`dk_max_bandwidth`が検証する）。エンジンの
      `panel_driscoll_kraay_cov_params`の単体テストは、境界を含む全バンド幅を定義式の
      手計算と照合する。fixestの`DK(lag)`とは`lag <= T - 2`で比較すること。
+8. **Parzen・QSの参照実装**: fixestの`vcov_DK`はカーネルを選べないので、主はlinearmodels
+   （`debiased=True`の共分散に`T/(T-1)·(n-1)/n`を掛けると本実装の補正になる。FE-IVは対応する推定が
+   無いので`DriscollKraay`共分散クラスに直接渡す）、独立クロスチェックは`plm::vcovSCC`の`wj`に
+   `sandwich::kweights`を渡したもの。ケースは`benchmark/panel/dk_kernel_cases.py`が1か所で定め、
+   FE・RE・FEIVとREのハウスマン検定をまとめて`panel_dk_kernel*.json`に固定する
+   （テストは`tests/panel/test_panel_dk_kernel_{reference,crosscheck}.py`）。
 
 ### 3.4 パネル固有R²（`r_squared_within`/`between`/`overall`）
 
@@ -439,7 +458,6 @@ demeanしたR²」を3種とも定義すると誤る）:
 ## 5. 未実装・未対応
 
 - **2-way clustering（個体+時点同時）**: v1スコープ外。
-- **Driscoll-Kraay HACのカーネル拡張**: Parzen/QSカーネルへの拡張は別issue。
 - **DKの`bandwidth == t_periods - 1`（許容範囲の上限ちょうど）でfixestと数値不一致**:
   fixestの`cpp_driscoll_kraay`のoff-by-oneが原因で、本実装は標準カーネルを維持する
   （3.3節7.参照）。未対応ではなく意図した差異。

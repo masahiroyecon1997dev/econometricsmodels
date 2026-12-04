@@ -69,7 +69,7 @@ which is the formula `linearmodels` and `plm` use on a balanced panel. The weigh
 
 ## Covariance of the coefficients: `cov_type`
 
-The options are the same as for [FE](fe.md#covariance-of-the-coefficients-cov_type), computed on the quasi-demeaned data: `"classical"`, `"hc1"`, `"hc2"`, `"hc3"`, `"cluster"` (requires `cluster`) and `"dk"` (Driscoll-Kraay, requires `dk_time`, which is independent of the columns in `effects`). `"hc0"` is not available. The covariance matrix of the coefficients is available as `cov_params` on the results, with the constant first. Differences from FE:
+The options are the same as for [FE](fe.md#covariance-of-the-coefficients-cov_type), computed on the quasi-demeaned data: `"classical"`, `"hc1"`, `"hc2"`, `"hc3"`, `"cluster"` (requires `cluster`) and `"dk"` (Driscoll-Kraay, requires `dk_time`, which is independent of the columns in `effects`; the kernel is `dk_kernel`, [as in FE](fe.md#driscoll-kraay-dk)). `"hc0"` is not available. The covariance matrix of the coefficients is available as `cov_params` on the results, with the constant first. Differences from FE:
 
 - Because there are no absorbed dummies, the leverage in HC2 and HC3 is the plain \(h_{ii} = x_i^{*\prime}(X^{*\prime}X^*)^{-1}x_i^*\) of the quasi-demeaned design, and the small-sample factor uses \(K = \mathrm{df}_{\text{model}}\) in every case: \(\frac{G}{G-1}\cdot\frac{n-1}{n-K}\) for `"cluster"` (the form of `plm::vcovHC(type = "sss")`) and \(\frac{T_d}{T_d-1}\cdot\frac{n-1}{n-K}\) for `"dk"`.
 - `"cluster"` needs more clusters \(G\) than slope coefficients, and `"dk"` needs more periods \(T_d\) than slope coefficients.

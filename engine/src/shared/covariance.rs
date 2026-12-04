@@ -13,6 +13,7 @@ use faer::{Accum, Mat, Par, Side};
 
 use super::error::CommonError;
 use super::group_codes::GroupCodes;
+use super::kernel::HacKernel;
 use crate::shared::linear_algebra::RankDeficient;
 
 /// `(X'X)⁻¹`を求める。classical・HC0-3・HAC・クラスターのいずれの標準誤差でも必要になる。
@@ -299,8 +300,24 @@ pub(crate) fn hac_meat(
     order: &[usize],
     score: impl Fn(usize, usize) -> f64,
 ) -> Mat<f64> {
+    kernel_meat(n, k, HacKernel::Bartlett, lags, order, score)
+}
+
+/// [`hac_meat`]の重みをカーネル`kernel`にしたmeat: `Ŝ = Ŝ₀ + Σ_{l=1}^{max_lag} w_l (Ŝ_l + Ŝ_l')`。
+///
+/// `w_l`と`max_lag`は[`HacKernel::weight`]・[`HacKernel::max_lag`]が決める（Bartlett・Parzenは
+/// `bandwidth`まで、QSは全ラグ`n - 1`まで。QSは`O(n² k²)`）。前提は[`hac_meat`]と同じで、
+/// `lags`を`bandwidth`に読み替える。
+pub(crate) fn kernel_meat(
+    n: usize,
+    k: usize,
+    kernel: HacKernel,
+    bandwidth: usize,
+    order: &[usize],
+    score: impl Fn(usize, usize) -> f64,
+) -> Mat<f64> {
     debug_assert_eq!(order.len(), n, "order must be a permutation of 0..n");
-    debug_assert!(lags <= n, "lags must not exceed the number of rows");
+    debug_assert!(bandwidth <= n, "lags must not exceed the number of rows");
     let xe = Mat::<f64>::from_fn(n, k, |t, a| score(order[t], a));
 
     // l=0項: Ŝ₀ = Xe'Xe（HC0のΨ̂と同形）
@@ -314,10 +331,10 @@ pub(crate) fn hac_meat(
         Par::Seq,
     );
 
-    // l=1..=lags項: w_l * (Ŝ_l + Ŝ_l')
+    // l=1..=max_lag項: w_l * (Ŝ_l + Ŝ_l')
     let mut s_l = Mat::<f64>::zeros(k, k);
-    for l in 1..=lags {
-        let weight = 1.0 - (l as f64) / ((lags + 1) as f64);
+    for l in 1..=kernel.max_lag(bandwidth, n) {
+        let weight = kernel.weight(l, bandwidth);
         let xe_top = xe.as_ref().subrows(l, n - l);
         let xe_bot = xe.as_ref().subrows(0, n - l);
         matmul(

@@ -8,6 +8,7 @@ use crate::panel::re::ReInput;
 use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::shared::inference;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn re_estimator_fit_with_time_invariant_regressor_matches_plm_reference() {
@@ -346,6 +347,7 @@ fn re_estimator_fit_hac_matches_fixest_style_correction() {
         input,
         ReEffects::OneWay,
         ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: TimeKeys::lexicographic(time.clone()),
         },
@@ -368,6 +370,7 @@ fn re_estimator_fit_hac_matches_fixest_style_correction() {
         input2,
         ReEffects::OneWay,
         ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(1),
             time: TimeKeys::lexicographic(time.clone()),
         },

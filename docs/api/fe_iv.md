@@ -15,6 +15,7 @@ Pass an `FEIVOptions` as `options=`. `effects` is an argument of `FEIV`, not an 
 | `cluster` | Column that defines the clusters | `None` | Required with `cov_type="cluster"` or, with GMM, `gmm_weight_type="cluster"`; never taken from `effects` |
 | `dk_time` | Column that defines the time periods of the Driscoll-Kraay kernel | `None` | Required with `cov_type="dk"`; never taken from `effects` |
 | `dk_bandwidth` | Kernel bandwidth | `None` (automatic) | Only with `cov_type="dk"` |
+| `dk_kernel` | Kernel: `"bartlett"`, `"parzen"` or `"qs"` (quadratic spectral) | `None` (`"bartlett"`) | Only with `cov_type="dk"`; see [Definitions: FE](../methods/fe.md#driscoll-kraay-dk) |
 | `gmm_type` | `"one_step"` (the fixed weight \((\tilde Z'\tilde Z)^{-1}\), where \(\tilde Z\) holds the within-transformed exogenous regressors and excluded instruments; the point estimate is that of 2SLS), `"two_step"` or `"iterated"` (repeat the second step until the coefficients converge) | `None` (`"two_step"`) | `estimator="gmm"` only |
 | `gmm_weight_type` | Weight matrix of the point estimate: `"classical"`, `"robust"` or `"cluster"` | `None` (`"classical"`) | `estimator="gmm"` only; not with `gmm_type="one_step"`, which has no weight type; there is no `"hac"`. `"classical"` gives the 2SLS point estimate. Also the weight used by `c_stat()` (with `estimator="2sls"` the weight follows `cov_type`) |
 | `gmm_max_iter` | Maximum number of estimations, 3 to 10,000 | `None` (`100`) | `gmm_type="iterated"` only |
@@ -32,7 +33,7 @@ Which options go with which setting (an option set where it is not used raises a
 |---|---|---|
 | `cov_type` `"classical"` (default), `"hc1"` to `"hc3"` | | |
 | `cov_type="cluster"` | `cluster` | |
-| `cov_type="dk"` | `dk_time` | `dk_bandwidth` |
+| `cov_type="dk"` | `dk_time` | `dk_bandwidth`, `dk_kernel` |
 | `estimator="gmm"`, `gmm_weight_type="cluster"` | `cluster` | |
 
 `cluster` is shared by `cov_type="cluster"` and, with `estimator="gmm"`, `gmm_weight_type="cluster"`. It is required as soon as either needs it, and it is rejected when neither the covariance nor the weight uses it, which is the case with the defaults. `gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` need `estimator="gmm"`; `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` also need `gmm_type="iterated"`, and `gmm_weight_type` is not allowed with `gmm_type="one_step"`. The estimator, GMM type and weight type actually used are echoed back on the results (`estimator`, `gmm_type`, `gmm_weight_type`; both GMM fields are `None` for `"2sls"`, and `gmm_weight_type` is `None` for `"one_step"`).

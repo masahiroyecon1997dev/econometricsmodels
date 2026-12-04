@@ -19,6 +19,7 @@ use crate::panel::re::variance::swamy_arora_variance_components;
 use crate::shared::error::CommonError;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn re_estimator_fit_with_only_time_invariant_regressors_has_no_hausman_test() {
@@ -224,6 +225,7 @@ fn re_estimator_fit_returns_error_when_dk_periods_do_not_cover_hausman_slopes() 
         hausman_two_slope_input(Some(&time)),
         ReEffects::OneWay,
         ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: Some(0),
             time: TimeKeys::lexicographic(time.clone()),
         },

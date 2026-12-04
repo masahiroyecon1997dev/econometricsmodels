@@ -515,3 +515,48 @@ def run_re_two_way_plm_r(
     )
     result["cov_params"] = normalize_cov_params(raw["cov_params"])
     return result
+
+
+_PLM_DK_KERNEL_R_SCRIPT = (
+    Path(__file__).resolve().parent / "run_plm_dk_kernel.R"
+)
+
+
+def run_dk_kernel_plm_r(
+    csv_path: Path,
+    formula: str,
+    model: str,
+    kernel: str,
+    *,
+    entity_col: str,
+    time_col: str,
+    bandwidth: int,
+) -> dict:
+    """`run_plm_dk_kernel.R`を呼び、Parzen・QSカーネルのDriscoll-Kraayを
+    plm＋sandwichで計算する。
+
+    Args:
+        csv_path: データCSV。
+        formula: `plm`の回帰式（`fe_iv`は操作変数構文）。
+        model: "fe" / "re" / "fe_iv" / "hausman"。
+        kernel: "parzen" / "qs"。
+        entity_col: 個体識別子の列名。
+        time_col: 時点識別子の列名。
+        bandwidth: 実際に使うバンド幅。
+    """
+    raw = run_r(
+        _PLM_DK_KERNEL_R_SCRIPT,
+        csv_path,
+        formula,
+        model,
+        extra_args=[kernel, entity_col, time_col, str(bandwidth)],
+    )
+    if model == "hausman":
+        return raw
+    # `fe`・`fe_iv`は切片が無く、`re`の切片は`"const"`に揃える。
+    scalar_keys = ["stat_df"]
+    if model != "fe_iv":
+        scalar_keys += _PLM_SCALAR_KEYS
+    result = normalize_names(raw, scalar_keys=scalar_keys)
+    result["cov_params"] = normalize_cov_params(raw["cov_params"])
+    return result

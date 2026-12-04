@@ -624,6 +624,7 @@ def test_dk_requires_dk_time(df):
         ("dk", "cluster", "entity"),
         ("hc1", "dk_time", "time"),
         ("cluster", "dk_bandwidth", 2),
+        ("hc1", "dk_kernel", "qs"),
     ],
 )
 def test_an_option_the_cov_type_does_not_use_raises(

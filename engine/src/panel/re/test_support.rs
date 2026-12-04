@@ -7,6 +7,7 @@ use crate::panel::re::ReCovType;
 use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
+use crate::shared::kernel::HacKernel;
 
 pub(super) fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|s| s.to_string()).collect()
@@ -241,6 +242,7 @@ pub(super) fn all_cov_types(time: &[String]) -> Vec<(&'static str, ReCovType)> {
         (
             "dk",
             ReCovType::Dk {
+                kernel: HacKernel::Bartlett,
                 bandwidth: Some(1),
                 time: TimeKeys::lexicographic(time.to_vec()),
             },

@@ -126,6 +126,7 @@ pub(super) fn build_fe_iv_input(
             cluster: options.cluster.as_deref(),
             dk_time: options.dk_time.as_deref(),
             dk_bandwidth: options.dk_bandwidth,
+            dk_kernel: values.dk_kernel,
         },
     )?;
     let gmm = if values.is_gmm() {

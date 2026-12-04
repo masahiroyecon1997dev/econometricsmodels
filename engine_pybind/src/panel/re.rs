@@ -44,13 +44,14 @@
 use std::collections::BTreeMap;
 
 use engine::panel::re::{ReCovType, ReEffects, ReEstimator, ReInput, VarianceMethod};
+use engine::shared::kernel::HacKernel;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, extract_effects, extract_time_keys,
-    group_counts, groups_dict, panel_error_to_pyerr, parse_panel_cov_kind, require_dk_time,
-    validate_panel_roles,
+    PanelCovKind, PanelModel, check_panel_cov_options, dk_kernel_name, extract_effects,
+    extract_time_keys, group_counts, groups_dict, panel_error_to_pyerr, parse_dk_kernel,
+    parse_panel_cov_kind, require_dk_time, validate_panel_roles,
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
@@ -59,8 +60,8 @@ use crate::shared::column_extraction::{
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_opt_column, extract_strict_opt_int, extract_strict_text,
-    parse_choice,
+    extract_strict_float, extract_strict_opt_column, extract_strict_opt_int,
+    extract_strict_opt_text, extract_strict_text, parse_choice,
 };
 
 /// Estimation options for RE (random effects panel regression).
@@ -70,7 +71,7 @@ use crate::shared::option_values::{
 /// Options by purpose:
 ///
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
-///   `"dk"` also `dk_time` (required) and `dk_bandwidth`.
+///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`.
 /// - Variance components: `variance_method`.
 /// - Confidence intervals: `confidence_level`.
 // 各フィールドの意味・既定値の根拠は`docs/spec/panel-common.md`・`docs/spec/re-spec.md`。
@@ -112,10 +113,23 @@ pub struct REOptions {
     pub dk_time: Option<String>,
 
     /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods).
-    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods),
+    /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
+    /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
+    /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
+    /// can be far too small and the joint tests meaninglessly large, without an error. This can
+    /// happen with the default too when `k` is close to `t`. Specifying it with any other
+    /// `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub dk_bandwidth: Option<i64>,
+
+    /// Kernel that weights the lags of the Driscoll-Kraay HAC when `cov_type="dk"`: one of
+    /// "bartlett", "parzen" or "qs" (quadratic spectral), case-insensitive. `None` (default)
+    /// means "bartlett". With bandwidth `L` and lag `j`, "bartlett" and "parzen" are functions
+    /// of `j / (L + 1)` over lags 1 to `L`, and "qs" is a function of `j / L` over all lags.
+    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    #[pyo3(get)]
+    pub dk_kernel: Option<String>,
 
     /// Estimator of the variance components `σ_ε²`, `σ_u²` (and `σ_λ²`
     /// for two-way effects), one of "swamy_arora" (default), "wallace_hussain", "amemiya"
@@ -140,6 +154,7 @@ crate::shared::pickle::impl_pickle_state!(REOptions {
     cluster,
     dk_time,
     dk_bandwidth,
+    dk_kernel,
     variance_method,
 });
 
@@ -165,6 +180,7 @@ impl REOptions {
         cluster = None,
         dk_time = None,
         dk_bandwidth = None,
+        dk_kernel = None,
         variance_method = "swamy_arora".to_string(),
     ))]
     fn new(
@@ -175,6 +191,9 @@ impl REOptions {
         #[pyo3(from_py_with = crate::shared::option_values::dk_bandwidth_arg)] dk_bandwidth: Option<
             i64,
         >,
+        #[pyo3(from_py_with = crate::shared::option_values::dk_kernel_arg)] dk_kernel: Option<
+            String,
+        >,
         #[pyo3(from_py_with = crate::shared::option_values::variance_method_arg)]
         variance_method: String,
     ) -> Self {
@@ -184,6 +203,7 @@ impl REOptions {
             cluster,
             dk_time,
             dk_bandwidth,
+            dk_kernel,
             variance_method,
         }
     }
@@ -213,6 +233,12 @@ impl REOptions {
     }
 
     #[setter]
+    fn set_dk_kernel(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.dk_kernel = extract_strict_opt_text(value, "dk_kernel")?;
+        Ok(())
+    }
+
+    #[setter]
     fn set_dk_time(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.dk_time = extract_strict_opt_column(value, "dk_time")?;
         Ok(())
@@ -227,12 +253,13 @@ impl REOptions {
     fn __repr__(&self) -> String {
         format!(
             "REOptions(cov_type={}, confidence_level={}, cluster={}, dk_time={}, \
-             dk_bandwidth={}, variance_method={})",
+             dk_bandwidth={}, dk_kernel={}, variance_method={})",
             self.cov_type.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
             self.dk_time.py_repr(),
             self.dk_bandwidth.py_repr(),
+            self.dk_kernel.py_repr(),
             self.variance_method.py_repr()
         )
     }
@@ -357,6 +384,10 @@ pub struct REResult {
     /// of unique time periods in `dk_time`. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
     pub dk_bandwidth_used: Option<i64>,
+    /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
+    /// "parzen" or "qs". `None` unless `cov_type="dk"`.
+    #[pyo3(get)]
+    pub dk_kernel_used: Option<String>,
     /// Overall F-test statistic of the slope coefficients. `None` when the test is not
     /// defined: there are no slope coefficients.
     #[pyo3(get)]
@@ -443,6 +474,7 @@ crate::shared::pickle::impl_pickle_state!(REResult {
     theta_total,
     cov_type,
     dk_bandwidth_used,
+    dk_kernel_used,
     f_statistic,
     f_p_value,
     f_df_num,
@@ -488,6 +520,7 @@ impl REResult {
 fn resolve_re_cov_type(
     df: &DataFrame,
     kind: PanelCovKind,
+    dk_kernel: HacKernel,
     options: &REOptions,
 ) -> PyResult<ReCovType> {
     Ok(match kind {
@@ -505,6 +538,7 @@ fn resolve_re_cov_type(
         PanelCovKind::Dk => {
             let dk_time = require_dk_time(options.dk_time.as_deref())?;
             ReCovType::Dk {
+                kernel: dk_kernel,
                 bandwidth: options.dk_bandwidth,
                 time: extract_time_keys(df, dk_time, ColumnSource::new("dk_time", "data"))?,
             }
@@ -571,11 +605,13 @@ pub(crate) fn build_re_input(
     // オプション列 → エンジン。
     let cov_kind = parse_panel_cov_kind(&options.cov_type, PanelModel::Re)?;
     let variance_method = parse_variance_method(&options.variance_method)?;
+    let dk_kernel = parse_dk_kernel(options.dk_kernel.as_deref())?;
     check_panel_cov_options(
         cov_kind,
         options.cluster.as_deref(),
         options.dk_time.as_deref(),
         options.dk_bandwidth,
+        options.dk_kernel.as_deref(),
         &effects,
     )?;
 
@@ -596,7 +632,7 @@ pub(crate) fn build_re_input(
     };
 
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ）─────────────
-    let cov_type = resolve_re_cov_type(df, cov_kind, options)?;
+    let cov_type = resolve_re_cov_type(df, cov_kind, dk_kernel, options)?;
 
     let input = ReInput::from_group_codes(&y_slice, &x_slices, x, entity_groups, time_keys, y)
         .map_err(panel_error_to_pyerr)?
@@ -717,6 +753,9 @@ fn fit_frame(
         theta_total: two_way_theta.map(|t| t.2),
         cov_type: cov_type_name,
         dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+        dk_kernel_used: estimator
+            .dk_kernel_used()
+            .map(|kernel| dk_kernel_name(kernel).to_string()),
         f_statistic: estimator.f_statistic(),
         f_p_value: estimator.f_p_value(),
         f_df_num: estimator.f_df().map(|(num, _)| num),
@@ -746,6 +785,7 @@ mod tests {
         REOptions::new(
             "classical".to_string(),
             0.95,
+            None,
             None,
             None,
             None,
@@ -960,10 +1000,21 @@ mod tests {
 
         options.dk_time = Some("t".to_string());
         let BuiltReInput { cov_type, .. } = build(&options).unwrap();
-        let ReCovType::Dk { bandwidth, .. } = cov_type else {
+        let ReCovType::Dk {
+            kernel, bandwidth, ..
+        } = cov_type
+        else {
             panic!("expected ReCovType::Dk");
         };
+        assert_eq!(kernel, HacKernel::Bartlett);
         assert_eq!(bandwidth, Some(2));
+
+        options.dk_kernel = Some("QS".to_string());
+        let BuiltReInput { cov_type, .. } = build(&options).unwrap();
+        let ReCovType::Dk { kernel, .. } = cov_type else {
+            panic!("expected ReCovType::Dk");
+        };
+        assert_eq!(kernel, HacKernel::QuadraticSpectral);
     }
 
     #[test]

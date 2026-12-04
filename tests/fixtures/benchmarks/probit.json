@@ -155,7 +155,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.873503+00:00",
+          "generated_at": "2026-12-04T11:26:44.219161+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -239,7 +239,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.883374+00:00",
+          "generated_at": "2026-12-04T11:26:44.266457+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -402,7 +402,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.895839+00:00",
+          "generated_at": "2026-12-04T11:26:44.323821+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -565,7 +565,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.536983+00:00",
+          "generated_at": "2026-12-04T11:26:45.603714+00:00",
           "model": "probit",
           "cov_type_requested": "cluster",
           "method_requested": "newton",
@@ -728,7 +728,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.550385+00:00",
+          "generated_at": "2026-12-04T11:26:45.658470+00:00",
           "model": "probit",
           "cov_type_requested": "cluster",
           "method_requested": "newton",
@@ -891,7 +891,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.561768+00:00",
+          "generated_at": "2026-12-04T11:26:45.713838+00:00",
           "model": "probit",
           "cov_type_requested": "cluster",
           "method_requested": "newton",
@@ -1047,7 +1047,7 @@
           "_meta": {
             "reference": "statsmodels",
             "statsmodels_version": "0.15.0",
-            "generated_at": "2026-10-17T09:12:23.575350+00:00",
+            "generated_at": "2026-12-04T11:26:45.760224+00:00",
             "model": "probit",
             "cov_type_requested": "classical",
             "method_requested": "newton",
@@ -1123,7 +1123,7 @@
           "_meta": {
             "reference": "statsmodels",
             "statsmodels_version": "0.15.0",
-            "generated_at": "2026-10-17T09:12:23.584998+00:00",
+            "generated_at": "2026-12-04T11:26:45.801205+00:00",
             "model": "probit",
             "cov_type_requested": "opg",
             "method_requested": "newton",
@@ -1278,7 +1278,7 @@
           "_meta": {
             "reference": "statsmodels",
             "statsmodels_version": "0.15.0",
-            "generated_at": "2026-10-17T09:12:23.596336+00:00",
+            "generated_at": "2026-12-04T11:26:45.885381+00:00",
             "model": "probit",
             "cov_type_requested": "hc0",
             "method_requested": "newton",
@@ -1433,7 +1433,7 @@
           "_meta": {
             "reference": "statsmodels",
             "statsmodels_version": "0.15.0",
-            "generated_at": "2026-10-17T09:12:23.608370+00:00",
+            "generated_at": "2026-12-04T11:26:45.940542+00:00",
             "model": "probit",
             "cov_type_requested": "cluster",
             "method_requested": "newton",
@@ -1598,7 +1598,7 @@
           "_meta": {
             "reference": "statsmodels",
             "statsmodels_version": "0.15.0",
-            "generated_at": "2026-10-17T09:12:23.620275+00:00",
+            "generated_at": "2026-12-04T11:26:45.995652+00:00",
             "model": "probit",
             "cov_type_requested": "classical",
             "method_requested": "newton",
@@ -1682,7 +1682,7 @@
           "_meta": {
             "reference": "statsmodels",
             "statsmodels_version": "0.15.0",
-            "generated_at": "2026-10-17T09:12:23.630898+00:00",
+            "generated_at": "2026-12-04T11:26:46.019124+00:00",
             "model": "probit",
             "cov_type_requested": "opg",
             "method_requested": "newton",
@@ -1845,7 +1845,7 @@
           "_meta": {
             "reference": "statsmodels",
             "statsmodels_version": "0.15.0",
-            "generated_at": "2026-10-17T09:12:23.642029+00:00",
+            "generated_at": "2026-12-04T11:26:46.069233+00:00",
             "model": "probit",
             "cov_type_requested": "hc0",
             "method_requested": "newton",
@@ -2008,7 +2008,7 @@
           "_meta": {
             "reference": "statsmodels",
             "statsmodels_version": "0.15.0",
-            "generated_at": "2026-10-17T09:12:23.653160+00:00",
+            "generated_at": "2026-12-04T11:26:46.112964+00:00",
             "model": "probit",
             "cov_type_requested": "cluster",
             "method_requested": "newton",
@@ -2174,7 +2174,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.906569+00:00",
+          "generated_at": "2026-12-04T11:26:44.366936+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -2258,7 +2258,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.914847+00:00",
+          "generated_at": "2026-12-04T11:26:44.408250+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -2421,7 +2421,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.925765+00:00",
+          "generated_at": "2026-12-04T11:26:44.446264+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -2586,7 +2586,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.937740+00:00",
+          "generated_at": "2026-12-04T11:26:44.494655+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -2670,7 +2670,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.947327+00:00",
+          "generated_at": "2026-12-04T11:26:44.584753+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -2833,7 +2833,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.959062+00:00",
+          "generated_at": "2026-12-04T11:26:44.637242+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -2998,7 +2998,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.970076+00:00",
+          "generated_at": "2026-12-04T11:26:44.679842+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -3082,7 +3082,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.980667+00:00",
+          "generated_at": "2026-12-04T11:26:44.719411+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -3245,7 +3245,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:22.991791+00:00",
+          "generated_at": "2026-12-04T11:26:44.774321+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -3410,7 +3410,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.002924+00:00",
+          "generated_at": "2026-12-04T11:26:44.827978+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -3494,7 +3494,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.012693+00:00",
+          "generated_at": "2026-12-04T11:26:44.857906+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -3657,7 +3657,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.023861+00:00",
+          "generated_at": "2026-12-04T11:26:44.913949+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -3822,7 +3822,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.036187+00:00",
+          "generated_at": "2026-12-04T11:26:44.962109+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -3906,7 +3906,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.045403+00:00",
+          "generated_at": "2026-12-04T11:26:45.005740+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -4069,7 +4069,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.057106+00:00",
+          "generated_at": "2026-12-04T11:26:45.058840+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -4795,7 +4795,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.212175+00:00",
+          "generated_at": "2026-12-04T11:26:45.176801+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -5032,7 +5032,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.271635+00:00",
+          "generated_at": "2026-12-04T11:26:45.285104+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -5756,7 +5756,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.445041+00:00",
+          "generated_at": "2026-12-04T11:26:45.387514+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -5921,7 +5921,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.472105+00:00",
+          "generated_at": "2026-12-04T11:26:45.440008+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -6005,7 +6005,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.492219+00:00",
+          "generated_at": "2026-12-04T11:26:45.482512+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -6168,7 +6168,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.518324+00:00",
+          "generated_at": "2026-12-04T11:26:45.542456+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -6333,7 +6333,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.944489+00:00",
+          "generated_at": "2026-12-04T11:26:46.481318+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "bfgs",
@@ -6496,7 +6496,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.982611+00:00",
+          "generated_at": "2026-12-04T11:26:46.534001+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "lbfgs",
@@ -6785,7 +6785,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.811280+00:00",
+          "generated_at": "2026-12-04T11:26:46.202450+00:00",
           "model": "probit",
           "cov_type_requested": "classical",
           "method_requested": "newton",
@@ -6895,7 +6895,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.839306+00:00",
+          "generated_at": "2026-12-04T11:26:46.275477+00:00",
           "model": "probit",
           "cov_type_requested": "opg",
           "method_requested": "newton",
@@ -7180,7 +7180,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.865844+00:00",
+          "generated_at": "2026-12-04T11:26:46.346004+00:00",
           "model": "probit",
           "cov_type_requested": "hc0",
           "method_requested": "newton",
@@ -7467,7 +7467,7 @@
         "_meta": {
           "reference": "statsmodels",
           "statsmodels_version": "0.15.0",
-          "generated_at": "2026-10-17T09:12:23.917779+00:00",
+          "generated_at": "2026-12-04T11:26:46.425054+00:00",
           "model": "probit",
           "cov_type_requested": "cluster",
           "method_requested": "newton",
@@ -7480,9 +7480,9 @@
   },
   "_meta": {
     "method": "probit",
-    "generated_at": "2026-10-17T09:12:23.982723+00:00",
+    "generated_at": "2026-12-04T11:26:46.534165+00:00",
     "primary_reference": "statsmodels",
     "statsmodels_version": "0.15.0",
-    "note": "perfect_multicollinearityシナリオはここに含まない（ComputationErrorの発生確認のみ、テストコード側で対応）。cov_type='hc1'はstatsmodelsのdiscrete modelで未実装（HC0と同一値を返す）ため含まない。probit_crosscheck.json（R側）が主リファレンスを担う。cov_type='opg'の限界効果（margeff）はstatsmodels側では算出できないためnullになっている（benchmark/nonlinear/references/statsmodels_ref.py参照）。near_separationはprobit特有の病理（準完全分離）の境界値ケース（較正値はlogitと異なりbeta1=10、benchmark/nonlinear/datasets.py参照）。complete_separationシナリオ（真の完全分離、n=500、logitと同じnonlinear/common.rsのrun_solverを共有）も同様にここに含まない（ComputationErrorの発生確認のみ、テストコード側で対応）。scale_varianceは真のDGPを未スケーリングのXで計算した後に列のみをスケーリングする設計のため成功パス。n=k+1（自由度1ちょうど）の境界値ケースはLogitと同じ理由で非採用（n<=kではMLEが構造的にほぼ確実に完全分離を起こすため）。G<=q（傾き係数の数）でのクラスターロバストSE（cluster_g2・mroz/city）はValidationErrorになるため成功パスフィクスチャを持たない。clusterはbaselineシナリオ（均等・不均衡の疑似グループ、境界G=q+1のcluster_g4）とapple（実データ、州でG=49）。全統計量・限界効果を持つ。baseline.confidence_levelは非既定の信頼水準（0.90）を全cov_type（opgを含む。opgのmargeffはnull）とクラスター（均等な疑似グループ）で確認する。baseline.no_interceptはinclude_intercept=False（切片なし）を全cov_type（opgを含む。opgのmargeffはnull）とクラスター（均等な疑似グループ）で確認する。log_likelihood_nullは常に切片のみのモデルを参照するため、lr_statisticが負値になりうる。bfgs/lbfgsのnear_separation・cluster・apple組み合わせは、ここにsolver別のフィクスチャを持たず、statsmodelsのnewtonで生成した同じシナリオ・cov_typeのエントリを参照にする（statsmodels自身のbfgs/lbfgsは収束許容が緩く、near_separationでは本実装のbfgs/lbfgsと最大~7e-3（Logit。Probitは~8e-4）差が出るため）。methodはbfgs/lbfgsがnewtonと同じ最尤解・標準誤差に収束することを主リファレンスに対して確認するためのfixture（baselineシナリオ・classicalcov_typeの1ケースのみ）。many_regressorsはk=20・列ごとに0.1〜100倍のスケール差を持つ高次元シナリオ（OLSの同種ケース相当）。真のDGPは未スケーリングのXで計算し、係数の大きさは分離を避けるためOLSよりずっと小さく較正済み。outlier_regressorはx1の5%を外れ値に置き換えた成功パス（OLSの同種ケース相当）。"
+    "note": "perfect_multicollinearityシナリオはここに含まない（ComputationErrorの発生確認のみ、テストコード側で対応）。cov_type='hc1'はstatsmodelsのdiscrete modelで未実装（HC0と同一値を返す）ため含まない。probit_crosscheck.json（R側）が主リファレンスを担う。cov_type='opg'の限界効果（margeff）はstatsmodels側では算出できないためnullになっている（benchmark/nonlinear/references/statsmodels_ref.py参照）。near_separationはprobit特有の病理（準完全分離）の境界値ケース（較正値はlogitと異なりbeta1=10、benchmark/nonlinear/datasets.py参照）。complete_separationシナリオ（真の完全分離、n=500、logitと同じnonlinear/common/solver.rsのrun_solverを共有）も同様にここに含まない（ComputationErrorの発生確認のみ、テストコード側で対応）。scale_varianceは真のDGPを未スケーリングのXで計算した後に列のみをスケーリングする設計のため成功パス。n=k+1（自由度1ちょうど）の境界値ケースはLogitと同じ理由で非採用（n<=kではMLEが構造的にほぼ確実に完全分離を起こすため）。G<=q（傾き係数の数）でのクラスターロバストSE（cluster_g2・mroz/city）はValidationErrorになるため成功パスフィクスチャを持たない。clusterはbaselineシナリオ（均等・不均衡の疑似グループ、境界G=q+1のcluster_g4）とapple（実データ、州でG=49）。全統計量・限界効果を持つ。baseline.confidence_levelは非既定の信頼水準（0.90）を全cov_type（opgを含む。opgのmargeffはnull）とクラスター（均等な疑似グループ）で確認する。baseline.no_interceptはinclude_intercept=False（切片なし）を全cov_type（opgを含む。opgのmargeffはnull）とクラスター（均等な疑似グループ）で確認する。log_likelihood_nullは常に切片のみのモデルを参照するため、lr_statisticが負値になりうる。bfgs/lbfgsのnear_separation・cluster・apple組み合わせは、ここにsolver別のフィクスチャを持たず、statsmodelsのnewtonで生成した同じシナリオ・cov_typeのエントリを参照にする（statsmodels自身のbfgs/lbfgsは収束許容が緩く、near_separationでは本実装のbfgs/lbfgsと最大~7e-3（Logit。Probitは~8e-4）差が出るため）。methodはbfgs/lbfgsがnewtonと同じ最尤解・標準誤差に収束することを主リファレンスに対して確認するためのfixture（baselineシナリオ・classicalcov_typeの1ケースのみ）。many_regressorsはk=20・列ごとに0.1〜100倍のスケール差を持つ高次元シナリオ（OLSの同種ケース相当）。真のDGPは未スケーリングのXで計算し、係数の大きさは分離を避けるためOLSよりずっと小さく較正済み。outlier_regressorはx1の5%を外れ値に置き換えた成功パス（OLSの同種ケース相当）。"
   }
 }

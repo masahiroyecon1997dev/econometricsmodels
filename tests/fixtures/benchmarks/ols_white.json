@@ -10,7 +10,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.083125+00:00",
+        "generated_at": "2026-12-04T11:26:10.341254+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
@@ -25,7 +25,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.088681+00:00",
+        "generated_at": "2026-12-04T11:26:10.363360+00:00",
         "formula": "y ~ x1",
         "include_intercept": true
       }
@@ -40,7 +40,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.094492+00:00",
+        "generated_at": "2026-12-04T11:26:10.393809+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
@@ -55,7 +55,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.101729+00:00",
+        "generated_at": "2026-12-04T11:26:10.422312+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
@@ -70,7 +70,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.109967+00:00",
+        "generated_at": "2026-12-04T11:26:10.456949+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
@@ -85,7 +85,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.118145+00:00",
+        "generated_at": "2026-12-04T11:26:10.486850+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
@@ -100,7 +100,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.125757+00:00",
+        "generated_at": "2026-12-04T11:26:10.518151+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
@@ -115,7 +115,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.133197+00:00",
+        "generated_at": "2026-12-04T11:26:10.552014+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
@@ -130,22 +130,22 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.139945+00:00",
+        "generated_at": "2026-12-04T11:26:10.575418+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
     },
     "many_regressors": {
-      "lm": 215.51604425734706,
-      "lm_p_value": 0.7449821644254134,
-      "f": 0.8860256055395059,
+      "lm": 215.51604425734712,
+      "lm_p_value": 0.7449821644254127,
+      "f": 0.8860256055395063,
       "f_p_value": 0.8281122417549442,
       "n_obs": 500,
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.368171+00:00",
+        "generated_at": "2026-12-04T11:26:10.721611+00:00",
         "formula": "y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15 + x16 + x17 + x18 + x19 + x20",
         "include_intercept": true
       }
@@ -160,7 +160,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.384847+00:00",
+        "generated_at": "2026-12-04T11:26:10.753013+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": true
       }
@@ -175,7 +175,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.406345+00:00",
+        "generated_at": "2026-12-04T11:26:10.781220+00:00",
         "formula": "y ~ x1 + x2 + x3",
         "include_intercept": false
       }
@@ -192,7 +192,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.432226+00:00",
+        "generated_at": "2026-12-04T11:26:10.820408+00:00",
         "formula": "lwage ~ educ + exper + tenure",
         "include_intercept": true
       }
@@ -207,7 +207,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.477206+00:00",
+        "generated_at": "2026-12-04T11:26:10.895655+00:00",
         "formula": "colgpa ~ sat + hsperc + tothrs",
         "include_intercept": true
       }
@@ -222,7 +222,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.496320+00:00",
+        "generated_at": "2026-12-04T11:26:10.945380+00:00",
         "formula": "lwage ~ educ + exper + tenure + female + married",
         "include_intercept": true
       }
@@ -237,7 +237,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.514024+00:00",
+        "generated_at": "2026-12-04T11:26:10.993173+00:00",
         "formula": "lwage ~ educ + exper + expersq + tenure + tenursq",
         "include_intercept": true
       }
@@ -252,7 +252,7 @@
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_white",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-10T22:39:43.538856+00:00",
+        "generated_at": "2026-12-04T11:26:11.028922+00:00",
         "formula": "lwage ~ educ + exper + northcen + south + west",
         "include_intercept": true
       }
@@ -260,7 +260,7 @@
   },
   "_meta": {
     "method": "ols_white",
-    "generated_at": "2026-10-10T22:39:43.538959+00:00",
+    "generated_at": "2026-12-04T11:26:11.029101+00:00",
     "primary_reference": "statsmodels.stats.diagnostic.het_white",
     "statsmodels_version": "0.15.0",
     "note": "baseline_df1（n=5）は補助回帰の列数に対して観測数が足りずValidationErrorになるため含めない。baseline_no_interceptはinclude_intercept=Falseのモデルの残差を使い、補助回帰には常に定数を含める。wooldridge.wage1_dummiesはダミー変数（female, married）の二乗が元のダミーと同一の列になるケースで、statsmodelsのhet_whiteも補助回帰のランクで自由度を数えるため、LM・F版・p値までRと一致する。"

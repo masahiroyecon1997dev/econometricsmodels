@@ -6608,9 +6608,9 @@
   "_meta": {
     "method": "gmm",
     "purpose": "linearmodels主リファレンス（iv_gmm.json）とは独立した実装（R: momentfit）によるクロスチェック用。係数・標準誤差・z値・p値・信頼区間・nobs/df_resid・ロバストWald検定（f_statistic/f_p_value）・Hansen J（過剰識別のときのみ）を含む（iv-spec.md 4章）",
-    "generated_at": "2026-11-28T23:45:13.607417+00:00",
+    "generated_at": "2026-12-04T11:37:55.027751+00:00",
     "r_version": "4.5.3",
     "momentfit_version": "1.0.1",
-    "note": "ivregはGMM非対応のためmomentfitを使う。構成（シナリオ×重み×共分散）はiv_gmm.json（generate_iv_gmm_fixtures.py）と揃える。hc2/hc3・反復GMM・1段階GMM・弱操作変数F・R²・Wu-Hausmanは対象外。momentfitを本実装・linearmodelsと揃える設定（初期重みtsls、非中心化モーメント、HAC・クラスター重みのピボット欠落バグが修正されたmomentfit 1.0-1以上、HACのbwはラグ数+1、Hansen Jは推定時の重みで評価、標準誤差の小標本補正の手計算係数）の詳細と原因は`benchmark/iv/references/run_momentfit.R`のヘッダコメント参照。f_statistic/f_p_valueは傾き係数のカイ二乗形式Wald（qで割らない）、test_stats/p_values/conf_intはz分布。hac_lagはhacが重みまたは共分散に含まれるエントリのみ（重みと共分散で共用）。just_identifiedシナリオはhansen_j_statistic/hansen_j_p_valueがnull（丁度識別）。no_intercept（`include_intercept=False`、式の両辺に`0 +`）はbaseline・just_identified・x_exog_empty・multi_endogのclassical重み×classical/hc0/hc1/hac（baselineには追加でcluster共分散、robust/cluster/hac重み×classical共分散、multi_endogにはrobust重み×classical共分散）。momentfitは切片なしだと`tsls()`・`initW='tsls'`が2SLSと一致しないため、重みを明示して推定する（`run_momentfit.R`ヘッダコメント8.参照）。wooldridge.cardはcluster重み・cluster共分散を含まない（クラスター列が無いため）。"
+    "note": "ivregはGMM非対応のためmomentfitを使う。構成（シナリオ×重み×共分散）はiv_gmm.json（generate_iv_gmm_fixtures.py）と揃える。hc2/hc3・反復GMM・1段階GMM・弱操作変数F・R²・Wu-Hausmanは対象外。momentfitを本実装・linearmodelsと揃える設定（初期重みtsls、非中心化モーメント、HAC・クラスター重みのピボット欠落バグが修正されたmomentfit 1.0-1以上、HACのbwはラグ数+1、Hansen Jは推定時の重みで評価、標準誤差の小標本補正の手計算係数）の詳細と原因は`benchmark/iv/references/run_momentfit.R`のヘッダコメント参照。f_statistic/f_p_valueは傾き係数のカイ二乗形式Wald（qで割らない）、test_stats/p_values/conf_intはz分布。hac_lagはhacが重みまたは共分散に含まれるエントリのみ（重みと共分散で共用）。just_identifiedシナリオはhansen_j_statistic/hansen_j_p_valueがnull（丁度識別）。no_intercept（`include_intercept=False`、式の両辺に`0 +`）はbaseline・just_identified・x_exog_empty・multi_endogのclassical重み×classical/hc0/hc1/hac（baselineには追加でcluster共分散、robust/cluster/hac重み×classical共分散、multi_endogにはrobust重み×classical共分散）。momentfitは切片なしだと`tsls()`・`initW='tsls'`が2SLSと一致しないため、重みを明示して推定する（`run_momentfit.R`ヘッダコメント8.参照）。wooldridge.cardのclusterは居住地域の列でのcluster共分散（classical重み）だけを持ち、cluster重みは含まない。"
   }
 }

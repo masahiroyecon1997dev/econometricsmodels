@@ -45,7 +45,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.351169+00:00",
+            "generated_at": "2026-12-04T11:27:53.658645+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -97,7 +97,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.377250+00:00",
+            "generated_at": "2026-12-04T11:27:53.752560+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -151,7 +151,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.452885+00:00",
+            "generated_at": "2026-12-04T11:27:53.893005+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -203,7 +203,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.489734+00:00",
+            "generated_at": "2026-12-04T11:27:54.023971+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -259,7 +259,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.517597+00:00",
+            "generated_at": "2026-12-04T11:27:54.128383+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -311,7 +311,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.560828+00:00",
+            "generated_at": "2026-12-04T11:27:54.238411+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -365,7 +365,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.597784+00:00",
+            "generated_at": "2026-12-04T11:27:54.371308+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -417,7 +417,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.634160+00:00",
+            "generated_at": "2026-12-04T11:27:54.512379+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -473,7 +473,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.657963+00:00",
+            "generated_at": "2026-12-04T11:27:54.613088+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -525,7 +525,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.683627+00:00",
+            "generated_at": "2026-12-04T11:27:54.719282+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -579,7 +579,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.715272+00:00",
+            "generated_at": "2026-12-04T11:27:54.854055+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -631,7 +631,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.747822+00:00",
+            "generated_at": "2026-12-04T11:27:54.990953+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -687,7 +687,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.772936+00:00",
+            "generated_at": "2026-12-04T11:27:55.071444+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -739,7 +739,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.797021+00:00",
+            "generated_at": "2026-12-04T11:27:55.169044+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -793,7 +793,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.836349+00:00",
+            "generated_at": "2026-12-04T11:27:55.304754+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -845,7 +845,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.872899+00:00",
+            "generated_at": "2026-12-04T11:27:55.446941+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -901,7 +901,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.900261+00:00",
+            "generated_at": "2026-12-04T11:27:55.552513+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -953,7 +953,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.927742+00:00",
+            "generated_at": "2026-12-04T11:27:55.644529+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -1007,7 +1007,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.962117+00:00",
+            "generated_at": "2026-12-04T11:27:55.768255+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -1059,7 +1059,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:56.996014+00:00",
+            "generated_at": "2026-12-04T11:27:55.909858+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -1115,7 +1115,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.022705+00:00",
+            "generated_at": "2026-12-04T11:27:56.005354+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -1167,7 +1167,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.051416+00:00",
+            "generated_at": "2026-12-04T11:27:56.115011+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -1221,7 +1221,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.091997+00:00",
+            "generated_at": "2026-12-04T11:27:56.284282+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -1273,7 +1273,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.134200+00:00",
+            "generated_at": "2026-12-04T11:27:56.452344+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -1329,7 +1329,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.161690+00:00",
+            "generated_at": "2026-12-04T11:27:56.552848+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -1381,7 +1381,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.187216+00:00",
+            "generated_at": "2026-12-04T11:27:56.662377+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -1435,7 +1435,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.221962+00:00",
+            "generated_at": "2026-12-04T11:27:56.787737+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -1487,7 +1487,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.257873+00:00",
+            "generated_at": "2026-12-04T11:27:56.934149+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -1543,7 +1543,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.285051+00:00",
+            "generated_at": "2026-12-04T11:27:57.060737+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -1595,7 +1595,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.310531+00:00",
+            "generated_at": "2026-12-04T11:27:57.262110+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -1649,7 +1649,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.345216+00:00",
+            "generated_at": "2026-12-04T11:27:57.533518+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -1701,7 +1701,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.380252+00:00",
+            "generated_at": "2026-12-04T11:27:57.711852+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -1757,7 +1757,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.410085+00:00",
+            "generated_at": "2026-12-04T11:27:57.802703+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -1809,7 +1809,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.436161+00:00",
+            "generated_at": "2026-12-04T11:27:57.896744+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -1863,7 +1863,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.471953+00:00",
+            "generated_at": "2026-12-04T11:27:58.027386+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -1915,7 +1915,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.507545+00:00",
+            "generated_at": "2026-12-04T11:27:58.147140+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -2133,7 +2133,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.546707+00:00",
+            "generated_at": "2026-12-04T11:27:58.275651+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -2347,7 +2347,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.581760+00:00",
+            "generated_at": "2026-12-04T11:27:58.412776+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -2563,7 +2563,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.628377+00:00",
+            "generated_at": "2026-12-04T11:27:58.579782+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -2777,7 +2777,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.676407+00:00",
+            "generated_at": "2026-12-04T11:27:58.757983+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -2833,7 +2833,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.702473+00:00",
+            "generated_at": "2026-12-04T11:27:58.849786+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -2885,7 +2885,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.727411+00:00",
+            "generated_at": "2026-12-04T11:27:59.044784+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -2939,7 +2939,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.763961+00:00",
+            "generated_at": "2026-12-04T11:28:01.030698+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -2991,7 +2991,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.799425+00:00",
+            "generated_at": "2026-12-04T11:28:01.204337+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -3047,7 +3047,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.823615+00:00",
+            "generated_at": "2026-12-04T11:28:01.331885+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -3099,7 +3099,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.850762+00:00",
+            "generated_at": "2026-12-04T11:28:01.520351+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -3153,7 +3153,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.891814+00:00",
+            "generated_at": "2026-12-04T11:28:01.851888+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -3205,7 +3205,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.927292+00:00",
+            "generated_at": "2026-12-04T11:28:02.155163+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -3261,7 +3261,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.952155+00:00",
+            "generated_at": "2026-12-04T11:28:02.250644+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -3313,7 +3313,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:57.980629+00:00",
+            "generated_at": "2026-12-04T11:28:02.433536+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -3367,7 +3367,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.029093+00:00",
+            "generated_at": "2026-12-04T11:28:02.688415+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -3419,7 +3419,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.063684+00:00",
+            "generated_at": "2026-12-04T11:28:03.172596+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -3475,7 +3475,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.090579+00:00",
+            "generated_at": "2026-12-04T11:28:03.536326+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -3527,7 +3527,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.120690+00:00",
+            "generated_at": "2026-12-04T11:28:03.889380+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -3581,7 +3581,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.159699+00:00",
+            "generated_at": "2026-12-04T11:28:04.329407+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -3633,7 +3633,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.199808+00:00",
+            "generated_at": "2026-12-04T11:28:04.804124+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -3688,7 +3688,7 @@
         "_meta": {
           "reference": "linearmodels",
           "linearmodels_version": "7.1",
-          "generated_at": "2026-11-07T22:12:58.236980+00:00",
+          "generated_at": "2026-12-04T11:28:05.106686+00:00",
           "cov_type_requested": "classical",
           "cov_type_linearmodels": "unadjusted",
           "effects": "one_way",
@@ -3749,7 +3749,7 @@
         "_meta": {
           "reference": "linearmodels",
           "linearmodels_version": "7.1",
-          "generated_at": "2026-11-07T22:12:58.270722+00:00",
+          "generated_at": "2026-12-04T11:28:05.262388+00:00",
           "cov_type_requested": "classical",
           "cov_type_linearmodels": "unadjusted",
           "effects": "two_way",
@@ -3810,7 +3810,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.320718+00:00",
+            "generated_at": "2026-12-04T11:28:05.736360+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "one_way",
@@ -3866,7 +3866,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.363557+00:00",
+            "generated_at": "2026-12-04T11:28:05.972106+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "one_way",
@@ -3924,7 +3924,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.415115+00:00",
+            "generated_at": "2026-12-04T11:28:06.500806+00:00",
             "cov_type_requested": "classical",
             "cov_type_linearmodels": "unadjusted",
             "effects": "two_way",
@@ -3980,7 +3980,7 @@
           "_meta": {
             "reference": "linearmodels",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-11-07T22:12:58.465268+00:00",
+            "generated_at": "2026-12-04T11:28:06.873632+00:00",
             "cov_type_requested": "hc1",
             "cov_type_linearmodels": "robust",
             "effects": "two_way",
@@ -3994,9 +3994,9 @@
   },
   "_meta": {
     "method": "fe",
-    "generated_at": "2026-11-07T22:12:58.465406+00:00",
+    "generated_at": "2026-12-04T11:28:06.874026+00:00",
     "primary_reference": "linearmodels",
     "linearmodels_version": "7.1",
-    "note": "singleton_entity/singleton_time/zero_variance_regressorシナリオはここに含まない（いずれもValidationErrorの発生確認のみ、テストコード側で対応）。unbalanced/unbalanced_sparse/unbalanced_disconnectedは組合せが欠ける不均衡パネルで、2-wayは交互射影で推定する（unbalanced_disconnectedは個体と時点のつながりが2つの連結成分に分かれる。自由度はlinearmodelsもk+N+T-1のまま）。hc2/hc3はlinearmodels.PanelOLSが提供しないため対象外（generate_fe_crosscheck_fixtures.pyのfixestクロスチェックのみで検証する単一参照実装の例外、panel-common.md5.4節と同型）。aic/bicも同じ理由でlinearmodelsに無く、generate_fe_crosscheck_fixtures.py側のみに含まれる。2-way FEのr_squared_withinはlinearmodels自身がentityのみdemeanの別定義を使うため、この値をそのまま数値比較に使わないこと（fixestのfitstat(m,'wr2')で検証、linearmodels_ref.pyモジュールdoc参照）。wagepan（Wooldridge、N=545人×T=8年、1980-1987、バランスパネル）はmarried/union/expersqのみ使用——educ/black/hisp等の時間不変変数はwithin変換で分散ゼロになり除外、exper自体も2-way FEでentity+time効果と完全共線になるため除外している（benchmark/common/constants.pyのWAGEPAN_X参照）。cluster/dkはここに含まない（本実装の小標本補正がfixest・Stata型に変わりlinearmodelsとは一致しないため、fixestクロスチェックのみで検証する、モジュールdoc・COV_TYPESのコメント参照）。moderate_multicollinearity/high_condition_number/scale_variance_mild/many_regressors/outlier_regressor/high_varianceは悪条件・高次元・外れ値シナリオ（`benchmark/panel/datasets.py`参照）。baseline_df1は自由度ちょうど1の境界成功パス。1-way（entity=3×period=2、k=2、df_resid=6-3-2=1）と2-way（entity=3×period=3、k=3、df_resid=9-(3+3+3-1)=1）で別データ（fe_baseline_df1_one_way.csv/fe_baseline_df1_two_way.csv）。"
+    "note": "singleton_entity/singleton_time/zero_variance_regressorシナリオはここに含まない（いずれもValidationErrorの発生確認のみ、テストコード側で対応）。unbalanced/unbalanced_sparse/unbalanced_disconnectedは組合せが欠ける不均衡パネルで、2-wayは交互射影で推定する（unbalanced_disconnectedは個体と時点のつながりが2つの連結成分に分かれる。自由度はlinearmodelsもk+N+T-1のまま）。hc2/hc3はlinearmodels.PanelOLSが提供しないため対象外（generate_fe_crosscheck_fixtures.pyのfixestクロスチェックのみで検証する単一参照実装の例外、panel-common.md5.4節と同型）。aic/bicも同じ理由でlinearmodelsに無く、generate_fe_crosscheck_fixtures.py側のみに含まれる。2-way FEのr_squared_withinはlinearmodels自身がentityのみdemeanの別定義を使うため、この値をそのまま数値比較に使わないこと（fixestのfitstat(m,'wr2')で検証、linearmodels_ref.pyモジュールdoc参照）。wagepan（Wooldridge、N=545人×T=8年、1980-1987、バランスパネル）はmarried/union/expersqのみ使用——educ/black/hisp等の時間不変変数はwithin変換で分散ゼロになり除外、exper自体も2-way FEでentity+time効果と完全共線になるため除外している（benchmark/common/constants.pyのWAGEPAN_X参照）。cluster/dkはここに含まない（本実装の小標本補正がfixest・Stata型に変わりlinearmodelsとは一致しないため、fixestクロスチェックのみで検証する、`fe_cases.py`の`REFERENCE_COV_TYPES`のコメント参照）。moderate_multicollinearity/high_condition_number/scale_variance_mild/many_regressors/outlier_regressor/high_varianceは悪条件・高次元・外れ値シナリオ（`benchmark/panel/datasets.py`参照）。baseline_df1は自由度ちょうど1の境界成功パス。1-way（entity=3×period=2、k=2、df_resid=6-3-2=1）と2-way（entity=3×period=3、k=3、df_resid=9-(3+3+3-1)=1）で別データ（fe_baseline_df1_one_way.csv/fe_baseline_df1_two_way.csv）。"
   }
 }

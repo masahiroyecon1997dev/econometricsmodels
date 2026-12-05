@@ -2,13 +2,13 @@
 
 **Probit**: [Usage](../usage/probit.md) · **Options and results** · [Definitions](../methods/probit.md)
 
-`Probit` estimates a binary probit regression model by maximum likelihood. It shares the API of [Logit](logit.md) (`data`/`y`/`x`/`options` constructor, `.fit()`, `predict()`, `augment()`, `pred_table()`, `marginal_effects()`) and differs only in the link function: the standard normal CDF in place of the logistic CDF.
+`Probit` estimates a binary probit regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`), and its results add `marginal_effects()`, `predict()`, `augment()` and `pred_table()`. Its link function is the standard normal CDF; [Logit](logit.md) is the same model with the logistic CDF.
 
 The definitions are in [Definitions: Probit](../methods/probit.md).
 
 ## Options at a glance
 
-Pass a `ProbitOptions` as `options=`. It has the same fields as `LogitOptions`.
+Pass a `ProbitOptions` as `options=`.
 
 | Option | Purpose | Default | Notes |
 |---|---|---|---|

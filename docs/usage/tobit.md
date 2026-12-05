@@ -12,6 +12,7 @@ df = pl.DataFrame(
     {
         "y": [0.0, 0.0, 1.2, 2.5, 3.1, 4.8, 6.0],
         "x1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0],
+        "group": [1, 1, 2, 2, 3, 3, 4],
     }
 )
 
@@ -57,7 +58,32 @@ print(two_sided.params)
 
 ## Standard errors and solvers
 
-`TobitOptions` takes the same `cov_type` (`"classical"`, `"opg"`, `"hc0"`, `"hc1"`, `"cluster"`) and `solver` choices as `LogitOptions`, and the guidance on [choosing between them](logit.md#standard-errors-and-solvers), including how closely the solvers agree, applies unchanged; the number of parameters in the factor of `"hc1"` also counts `sigma`. The tests use the normal distribution. See [Options and results](../api/tobit.md) for the full list of options.
+`TobitOptions` supports `cov_type` (`"classical"`, `"opg"`, `"hc0"`, `"hc1"`, or `"cluster"`) and `solver` (`"newton"`, `"bfgs"`, or `"lbfgs"`); see [Options and results](../api/tobit.md) for the full list of options. The coefficients and `sigma` do not depend on `cov_type`. Tests and confidence intervals always use the normal distribution. All three solvers target the same estimate; in the verification scenarios `"bfgs"` and `"lbfgs"` agree with `"newton"` to about `2e-7` in relative terms (see [Solvers and convergence](../methods/logit.md#solvers-and-convergence)). Use `"newton"` when the closest agreement is needed.
+
+Keep the default unless you have a reason to change it, and use `"cluster"` when the observations are grouped.
+
+| `cov_type` | Use it when |
+|---|---|
+| `"classical"` (default) | You trust the model specification (the inverse of the observed information matrix) |
+| `"opg"` | You trust the model specification and want the estimate based on the outer product of the scores |
+| `"hc0"`, `"hc1"` | You want standard errors that do not rely on the model being exactly right (a sandwich estimator; under misspecification they describe the pseudo-true parameters the estimate converges to); `"hc1"` rescales `"hc0"` by `n / (n - p)`, with `n` observations and `p` parameters (the coefficients, the constant included, and `sigma`) |
+| `"cluster"` | You expect observations to be correlated within groups (name the column in `cluster=`) |
+
+HC2, HC3 and HAC are not available for the maximum-likelihood models.
+
+Robust standard errors do not repair the estimates themselves. If the errors of the latent outcome are heteroskedastic or not normal, the Tobit estimates are generally inconsistent, whichever `cov_type` you choose.
+
+```python
+robust = Tobit(df, y="y", x=["x1"], options=TobitOptions(cov_type="hc0")).fit()
+clustered = Tobit(
+    df, y="y", x=["x1"], options=TobitOptions(cov_type="cluster", cluster="group")
+).fit()
+
+print(robust.std_errors["x1"], clustered.std_errors["x1"])
+print(result.converged, result.n_iter)  # convergence of the default solver
+```
+
+For `"cluster"` there must be more clusters than slope coefficients. A fit that does not converge raises a `ComputationError`.
 
 ## Predictions and marginal effects
 
@@ -79,12 +105,12 @@ for row in result.marginal_effects(target="expected_observed"):
 # predict() returns a plain list of floats
 fitted = result.predict(target="expected_observed")
 
-# new_data (out-of-sample) works the same way as OLS/Logit/Probit
+# out-of-sample: new_data needs the columns of x, matched by name
 new_data = pl.DataFrame({"x1": [1.0, 2.0]})
 predicted = result.predict(new_data=new_data, target="expected_observed")
 ```
 
-`augment()` takes the same `target`/`new_data` arguments as `predict()`, but returns a polars DataFrame instead of a plain list. Like Logit/Probit's `"predicted_probability"` column, the appended column has a `predicted_` prefix; here it is named `"predicted_{target}"` (e.g. `"predicted_expected_observed"`), since `predict()`'s meaning depends on `target` — this also lets you call `augment()` once per `target` on the same DataFrame without a column name collision.
+`augment()` takes the same `target`/`new_data` arguments as `predict()`, but returns a polars DataFrame instead of a plain list. The appended column is named `"predicted_{target}"` (e.g. `"predicted_expected_observed"`), since `predict()`'s meaning depends on `target` — this also lets you call `augment()` once per `target` on the same DataFrame without a column name collision.
 
 ```python
 augmented = result.augment(target="expected_observed")

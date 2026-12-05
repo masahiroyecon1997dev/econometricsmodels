@@ -2,7 +2,7 @@
 
 **Logit**: **Usage** · [Options and results](../api/logit.md) · [Definitions](../methods/logit.md)
 
-`Logit` estimates a binary logistic regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. With an intercept (the default), a `y` that has the same value in every row raises a `ValidationError`. For three or more ordered categories, use [OrderedLogit](ordered_logit.md) or [OrderedProbit](ordered_probit.md). [Probit](probit.md) has the same interface as `Logit` with a normal link in place of the logistic one, and everything on this page applies to it.
+`Logit` estimates a binary logistic regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. With an intercept (the default), a `y` that has the same value in every row raises a `ValidationError`. For three or more ordered categories, use [OrderedLogit](ordered_logit.md) or [OrderedProbit](ordered_probit.md). [Probit](probit.md) has the same interface as `Logit` with a normal link in place of the logistic one; see [Probit or Logit](probit.md#probit-or-logit) for how to choose between them.
 
 ```python
 import polars as pl
@@ -33,7 +33,7 @@ Keep the default unless you have a reason to change it, and use `"cluster"` when
 |---|---|
 | `"classical"` (default) | You trust the model specification (the inverse of the observed information matrix) |
 | `"opg"` | You trust the model specification and want the estimate based on the outer product of the scores |
-| `"hc0"`, `"hc1"` | You want standard errors that stay valid when the model is not exactly right (a sandwich estimator); `"hc1"` rescales `"hc0"` by `n / (n - k)`, with `n` observations and `k` coefficients (the constant included) |
+| `"hc0"`, `"hc1"` | You want standard errors that do not rely on the model being exactly right (a sandwich estimator; under misspecification they describe the pseudo-true parameters the estimate converges to); `"hc1"` rescales `"hc0"` by `n / (n - k)`, with `n` observations and `k` coefficients (the constant included) |
 | `"cluster"` | You expect observations to be correlated within groups (name the column in `cluster=`) |
 
 HC2, HC3 and HAC are not available for the maximum-likelihood models.

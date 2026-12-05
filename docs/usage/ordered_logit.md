@@ -63,7 +63,7 @@ Keep the default unless you have a reason to change it, and use `"cluster"` when
 |---|---|
 | `"classical"` (default) | You trust the model specification (the inverse of the observed information matrix) |
 | `"opg"` | You trust the model specification and want the estimate based on the outer product of the scores |
-| `"hc0"`, `"hc1"` | You want standard errors that stay valid when the model is not exactly right (a sandwich estimator); `"hc1"` rescales `"hc0"` by `n / (n - p)`, with `n` observations and `p` parameters (the slope coefficients and the cutpoints) |
+| `"hc0"`, `"hc1"` | You want standard errors that do not rely on the model being exactly right (a sandwich estimator; under misspecification they describe the pseudo-true parameters the estimate converges to); `"hc1"` rescales `"hc0"` by `n / (n - p)`, with `n` observations and `p` parameters (the slope coefficients and the cutpoints) |
 | `"cluster"` | You expect observations to be correlated within groups (name the column in `cluster=`) |
 
 HC2, HC3 and HAC are not available for the maximum-likelihood models.

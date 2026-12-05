@@ -265,20 +265,14 @@ impl ReEstimator {
     /// 目的で、`cov_type`ごとの標準誤差は本メソッドが下記で独自に計算し直すため、
     /// `FeEstimator::fit`と同じ理由）。
     ///
-    /// ## `cov_type`対応（3.1節）
+    /// ## `cov_type`対応（`panel-common.md`3.1節）
     ///
-    /// `linearmodels.RandomEffects.fit()`のソース確認により、REは`cov_type`によらず
-    /// 常に`extra_df=0`を使うことが判明した（FEのような`neffects`・
-    /// `entity_nested_within_cluster`の条件分岐が一切不要）。REの変換済み設計行列
-    /// （`x_all`、切片も含めて全パラメータが実際に列として含まれる）には「省略された
-    /// 固定効果ダミー」が無いため、HC2/HC3のレバレッジも`panel::common`の`leverage_full`
-    /// （LSDV相当の欠落ダミー補正。`PanelStructure::FixedEffects`が選ぶ）ではなく`shared::covariance::leverages`（＝素の
-    /// `h_ii = x_i(X'X)⁻¹x_i'`、REの実際の設計行列に対して直接計算するだけで良い）で
-    /// 足りる。これにより、`panel::common`の`panel_classical_cov_params`/
-    /// `panel_hc_cov_params`/`panel_cluster_cov_params`/`panel_driscoll_kraay_cov_params`
-    /// （元はFE専用実装だったが、この事実が判明したことで数式自体はFE/RE間で
-    /// 完全に共有できることが分かり、`common.rs`へ移設した）を`extra_df=0`・
-    /// `shared::covariance::leverages`で呼ぶだけで実装できる。
+    /// REは`cov_type`によらず、固定効果ぶんの追加の自由度を持たない（`linearmodels.RandomEffects`の
+    /// `extra_df=0`と同じ。FEのような`neffects`や、クラスター変数が固定効果を包含するかの分岐は要らない）。
+    /// 変換済み設計行列は切片を含めて全パラメータが実際の列で、省略された固定効果ダミーが無いので、
+    /// HC2/HC3のレバレッジは素の`h_ii = x_i(X'X)⁻¹x_i'`（`shared::covariance::leverages`）でよい
+    /// （FEの`leverage_full`のような欠落ダミーの補正は要らない）。共分散の式はFEと共有し
+    /// （`panel_cov_params`）、違いは`PanelStructure::RandomEffects`で選ぶ。
     ///
     /// - **Classical/HC1**: `plm`（`vcov`・`vcovHC(method = "white1", type = "HC1")`）と、
     ///   バランスパネルでは`linearmodels`（`cov_type="unadjusted"`/`"robust"`）とも数値一致。
@@ -291,7 +285,7 @@ impl ReEstimator {
     ///   判定が不要）なため、`K`（`panel_cluster_cov_params`の`(n-1)/(n-K)`）は
     ///   単純に`df_model`（変換済み定数列を含む設計行列の全列数）をそのまま渡せば
     ///   よい——`OlsEstimator`自身の`cluster_cov_params`と数式的に同一になる
-    ///   （`plm::vcovHC(type="sss")`と同じ式であることを確認済み）。`groups`が`None`
+    ///   （`plm::vcovHC(type="sss")`と同じ式）。`groups`が`None`
     ///   なら`PanelError::ClusterColumnRequired`（`effects`の列で補わない）。
     /// - **HAC（Driscoll-Kraay）**: FEと同じfixestの`vcov="DK"`型の補正
     ///   （`K=df_model`・`G`相当は`t_periods`。`linearmodels`の`cov_type="kernel"`とは一致しない）。時系列順序は
@@ -301,7 +295,7 @@ impl ReEstimator {
     /// `G-1`、`Dk`のとき`t_periods-1`に切り替える**（fixestの`ssc()`既定
     /// `t.df="min"`、FEと同じパターン）。`df_resid`自体は`cov_type`に
     /// よらず常に`n-df_model`のまま。**RE自身のF統計量（`f_statistic()`/
-    /// `f_p_value()`）もFEと同じく`cov_type`に連動し、分母自由度は`df_inference`
+    /// `f_p_value()`）もFEと同じく`cov_type`に連動し、分母自由度は`df_inference`**
     /// （`f_df()`、モジュールdoc「自由度・標準誤差・F統計量」参照）。
     ///
     /// # Errors

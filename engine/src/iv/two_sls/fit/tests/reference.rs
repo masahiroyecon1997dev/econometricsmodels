@@ -12,6 +12,10 @@ use faer::Side;
 use faer::prelude::Solve;
 use statrs::distribution::{ContinuousCDF, FisherSnedecor};
 
+/// `x_exog`に実変数（`x1`）を含む、教科書的な2SLSの典型ケース（外生変数＋内生変数＋操作変数が
+/// 同時に存在する、過剰識別）のテストデータとfit済み`TwoSlsEstimator`。
+/// `(x1, x_endog, z1, z2, y, estimator)`を返す。射影公式と第一段階の閉形式解の独立検証が
+/// 同じデータ・同じfit呼び出しを共有する（片方だけデータを変えると、気づかずに非退化性が崩れうる）。
 #[allow(clippy::type_complexity)]
 fn nontrivial_x_exog_fitted_estimator() -> (
     Vec<f64>,
@@ -227,8 +231,7 @@ fn fit_computes_r_squared_matching_manual_formula() {
 /// 第一段階回帰（`x_endog[j] ~ x_exog + instruments`）の係数を、通常のOLS閉形式解
 /// `β̂=(Z'Z)⁻¹Z'x_endog`（`Z=[x_exog, instruments]`）で独立に計算し、
 /// `compute_first_stage`が返す`OlsEstimator`の`params()`と数値一致することを
-/// 確認する（既存テストは操作変数が内生変数を完全予測する退化ケースでしか第一段階を
-/// 検証しておらず、一般的な非退化ケースでの独立検証が無かったため追加）。
+/// 確認する（操作変数が内生変数を完全予測しない、一般的な非退化ケースの独立検証）。
 #[test]
 fn first_stage_estimators_match_independently_recomputed_ols_closed_form() {
     use faer::Side;

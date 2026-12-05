@@ -266,10 +266,8 @@ fn fe_estimator_fit_one_way_cluster_on_entity_matches_fixest_nested_k() {
     assert!((*fe.p_values().get(0, 0) - 0.102_527_902_595_719_5).abs() < 1e-6);
     assert!((fe.f_statistic().unwrap() - fe.test_stats().get(0, 0).powi(2)).abs() < 1e-9);
     assert!((fe.f_p_value().unwrap() - *fe.p_values().get(0, 0)).abs() < 1e-9);
-    // `f_df()`（カバレッジ監査で判明した未検証の単純getter。分母自由度が
-    // `df_resid`から`df_inference`に変わったため、`df_resid`
-    // （`n-df_model=12-5=7`）とは異なる`df_inference`（`G-1=n_entities-1=3`）を
-    // 返すことを確認する）。
+    // `f_df()`。分母自由度は`df_inference`なので、`df_resid`（`n-df_model=12-5=7`）とは異なる
+    // `G-1=n_entities-1=3`を返すことを確認する。
     assert_eq!(fe.df_resid(), 7);
     assert_eq!(fe.df_inference(), 3);
     assert_eq!(fe.f_df(), Some((1, 3)));

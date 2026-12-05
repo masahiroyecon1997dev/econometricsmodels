@@ -1,13 +1,9 @@
 //! 系統をまたいで共有するバリデーションエラー型。
 //!
-//! `engine::linear::common::LeastSquaresError`と`engine::nonlinear::common::MleError`で、
-//! `DimensionMismatch`/`InsufficientObservations`/`InvalidConfidenceLevel`/
-//! `MissingClusterColumn`/`InsufficientClusters`等のバリアントがエラーメッセージの文言まで
-//! 完全に重複していた（その後、OLS/2SLS/GMMで重複していた`InvalidHacLags`や、数値的な
-//! ほぼ特異性を表す`NearSingularMatrix`、実装の誤りを表す`Internal`も加えている）。
-//! IV/panel/causal/io/time_series等、今後7系統・20〜30手法に増える前提のため、
-//! 系統をまたぐ共通バリデーション・計算エラーをここに集約し、各系統のエラー型はthiserrorの
-//! `#[error(transparent)] Common(#[from] CommonError)`で包む設計にする。
+//! `DimensionMismatch`/`InsufficientObservations`/`InvalidConfidenceLevel`/`MissingClusterColumn`/
+//! `InsufficientClusters`/`InvalidHacLags`/`NearSingularMatrix`/`Internal`等、系統をまたいで同じ意味・文面になる
+//! バリアントをここに集約し、各系統のエラー型はthiserrorの`#[error(transparent)] Common(#[from] CommonError)`で
+//! 包む（系統ごとに重複させると、文面や条件が片方だけずれる）。
 //!
 //! 文面と`ValidationError`/`ComputationError`の別は、各バリアントの[`ErrorInfo::report()`]が返す
 //! `code`を引いてカタログ（`shared::error_catalog`）が決める。

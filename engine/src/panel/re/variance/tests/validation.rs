@@ -16,12 +16,11 @@ use crate::shared::error_catalog::Stage;
 #[test]
 fn swamy_arora_variance_components_does_not_panic_when_entity_means_are_all_zero() {
     // 全エンティティの`ȳ_i.`が完全に一致し、かつその共通値がちょうど0のデータ。between回帰は
-    // 「切片=0・傾き=0」という完全な当てはめ（`SSR_between=0`）になる。between回帰が
-    // 係数の標準誤差・t統計量を計算していた頃は、切片・傾きの標準誤差が0で
-    // `stat=0.0/0.0=NaN`となり`StudentsT::cdf(NaN)`がパニックしていた（`shared/inference.rs`の
+    // 「切片=0・傾き=0」という完全な当てはめ（`SSR_between=0`）になる。between回帰は残差平方和しか
+    // 使わないので推論統計量を計算しない（計算すると切片・傾きの標準誤差が0で`stat=0.0/0.0=NaN`になり
+    // `StudentsT::cdf(NaN)`がパニックする。`shared/inference.rs`の
     // `compute_inference_stat_returns_nan_p_value_without_panicking_when_coef_and_se_are_both_zero`
-    // で別途固定）。現在のbetween回帰は残差平方和しか使わないため推論統計量を計算せず、
-    // `σ_u² = max(0, −σ_ε²(N − p)/(O − Σ T_i h_i)) = 0`で成功する。
+    // で別途固定）。`σ_u² = max(0, −σ_ε²(N − p)/(O − Σ T_i h_i)) = 0`で成功する。
     let entity = strings(&["a", "a", "b", "b", "c", "c"]);
     let x = vec![1.0, 3.0, 2.0, 6.0, 1.0, 4.0];
     let y = [1.0, -1.0, 2.0, -2.0, 3.0, -3.0];

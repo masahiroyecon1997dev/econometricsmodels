@@ -157,7 +157,7 @@ impl TwoSlsEstimator {
     /// - `cov_type=Cluster`でクラスター数`g`が傾き係数の数`q`（`k - k_constant`）以下:
     ///   `IvError::Common(CommonError::InsufficientClustersForInference)`（`rank(Ŝ) ≤ g-1`
     ///   のためロバストWald/F検定の`q×q`部分行列が構造的に特異。`g > q`でも
-    ///   悪条件で数値的にほぼ特異なら従来どおり`CommonError::NearSingularMatrix`が
+    ///   悪条件で数値的にほぼ特異なら`CommonError::NearSingularMatrix`が
     ///   backstop）
     ///
     /// Wu-Hausman検定（`wu_hausman_statistic()`/`wu_hausman_p_value()`）の

@@ -67,9 +67,7 @@ pub(crate) fn leverage_full(
 /// FE次元（`entity`または`time`）の各値が`cluster`上でちょうど1つの値にしか対応しないか
 /// （＝`cluster`がその次元と同じか、それを包含するより粗い分割か）を判定する
 /// （fixestの`ssc_compute_K`が言う「FEがクラスター変数にネストしている」の定義。
-/// `fe_cluster_k_correction`のdocコメント参照）。元は`entity_nested_within_cluster`
-/// という1-way専用の名前だったが、2-way FEでtime次元にも同じ判定を適用する必要が
-/// あるため汎用化した（ロジック自体は無変更）。
+/// `fe_cluster_k_correction`のdocコメント参照）。
 fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes) -> bool {
     // FE次元の各水準が最初に対応したクラスターコード（未出現は`usize::MAX`）。
     let mut mapping = vec![usize::MAX; dim.n_groups()];

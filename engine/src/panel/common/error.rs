@@ -287,7 +287,7 @@ pub enum PanelError {
     /// `h_1 + h_2 = 0`と合わせて`h_1 = h_2 = 0`、DK共分散は恒等的にゼロになる
     /// （`InsufficientDkPeriodsForInference`の`rank(S) ≤ t-1 = 1`よりさらに強い退化で、
     /// `k = 1`でも成立しない）。数値的な特異性判定では`1×1`行列を検出できず、
-    /// 約`1e-16`の標準誤差と巨大なF統計量を黙って返していたため入力から弾く。
+    /// 約`1e-16`の標準誤差と巨大なF統計量を黙って返すため入力から弾く。
     /// 1水準でもこのパターンを崩せば退化しない（その場合は通す）。
     /// REは残差がwithin変換されないため対象外。
     #[error("{}", self.catalog_message())]
@@ -402,8 +402,8 @@ pub enum PanelError {
     /// `OlsEstimator::fit_auxiliary(include_intercept=false)`委譲が失敗した。
     ///
     /// `WithinRegressionFailed`（FEのwithin変換済みデータ）・`BetweenRegressionFailed`
-    /// （REのbetween回帰）とは対象が異なるため別バリアントにする（同じ判断の3件目、
-    /// `common.rs`のモジュールdoc参照）。
+    /// （REのbetween回帰）とは対象が異なるため別バリアントにする（`common.rs`の
+    /// モジュールdoc参照）。
     #[error("{}", self.catalog_message())]
     QuasiDemeanedRegressionFailed {
         #[source]

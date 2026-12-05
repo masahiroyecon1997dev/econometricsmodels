@@ -16,7 +16,7 @@ FE固有の内容のみを記載する。
 
 - `y: str`、`x: list[str]`はOLSと同じ。`effects: list[str]`は独立の必須引数（`y`/`x`と同格、1〜5要素。1要素=1-way、
   2要素=2-way、3要素以上=高次元。`effects[0]`が個体、`effects[1]`が時点、3つ目以降は同一性だけのキー）。6要素以上は`EFFECTS_TOO_MANY`
-  （`ValidationError`）。`FEOptions.time`は廃止した（理由は`panel-common.md`1.1節）。
+  （`ValidationError`）。`FEOptions`に`time`は無い（理由は`panel-common.md`1.1節）。
 - `FEOptions`（`#[pyclass]`）:
 
   | フィールド | 型 | デフォルト | 説明 |
@@ -31,23 +31,20 @@ FE固有の内容のみを記載する。
 - **`include_intercept`は無い**: withinの変換で切片が構造的に消えるため、OLS/WLS/IVと異なり
   このオプション自体が意味を持たない（`FeEstimator::fit`は`OlsInput::from_columns`を常に
   `include_intercept=false`で作る）。
-- **`x`は空リストを許容しない**: v1では固定効果のみのモデル（`k=0`）を許容して
-  いたが、独立して吟味された設計記録が無く、説明変数ゼロは因果推論として意味を持たない
-  （個体・時間固定効果によるyの分解という別の操作になる）ためユーザー指摘を受けて拒否に
-  変更した。**この検証は`engine_pybind`層のみ**（`build_fe_input`の`validate_role_non_empty`）。
-  `engine`側（`FeInput::from_group_codes`・`FeEstimator::fit`）はk=0を引き続き受理する設計を
-  維持している（`FeEstimator::fit`は`OlsEstimator`を経由せず、0列も受理する
-  `OrthonormalDesign`（QR）を直接使う。RE自身の内部`OlsEstimator::fit`呼び出しは
-  between回帰・最終回帰どちらも構造的にk=0にならないため無変更）。
+- **`x`は空リストを許容しない**: 固定効果のみのモデル（`k=0`）は個体・時間固定効果によるyの分解という
+  別の操作で、説明変数ゼロは因果推論として意味を持たないため。**この検証は`engine_pybind`層のみ**
+  （`build_fe_input`の`validate_role_non_empty`）。`engine`側（`FeInput::from_group_codes`・
+  `FeEstimator::fit`）はk=0を受理する（`FeEstimator::fit`は`OlsEstimator`を経由せず、0列も受理する
+  `OrthonormalDesign`（QR）を直接使う。REの最終回帰は定数列を含むので`k=0`にならない）。
 - 列名を受け取る引数は`effects`/`cluster`/`dk_time`のいずれも`_col`サフィックスを
   付けない（`y`/`x`と同じ規約）。`dk_time`は`cov_type="dk"`の値を接頭辞にした名前。
 - **2-wayは不均衡パネルも扱う**（組合せが欠けてよい）。同じ`(effects[0], effects[1])`が複数の行にあってもよい
   （`effects`の列は州と郡のような組合せでもよく、entity/timeの意味を持たない）。重複は検査しない。
   バランスパネルの判定は「`n_obs == 個体数 * 時点数`かつ重複なし」（`covers_every_combination`。重複と欠落が
   相殺して行数が`N × T`に一致する入力もバランスとは見なさない）で、バランスのときだけ閉形式、それ以外は
-  交互射影（重複する行も不均衡の一種）。2-way REは従来どおり
+  交互射影（重複する行も不均衡の一種）。2-way REは
   バランスパネルを必須とし（`validate_balanced_panel`、`PANEL_NOT_BALANCED_FOR_TWO_WAY`）、これはREの
-  GLS変換が閉形式を前提にするため。1-wayは不均衡パネルもv1から無条件でサポートする。
+  GLS変換が閉形式を前提にするため。1-wayは不均衡パネルも無条件でサポートする。
 - **1-wayは個体と時点の組の重複を検証しない**。1-wayには時点の列が無く、組という概念自体が
   ないため（個体内の観測の並びと数だけが意味を持つ。同じ行が重複していても各行は独立な
   観測として扱う）。`cov_type="dk"`と`dk_time`を併用する場合も、重複する`(effects[0], dk_time)`は
@@ -196,15 +193,15 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
 
 `FeCovType` enum（`Classical`/`Hc1`/`Hc2`/`Hc3`/`Cluster{groups}`/`Dk{bandwidth, time}`）を
 `OlsEstimator`の`CovType`とは別に新設（HC0を含まない、無効な組み合わせを型で表現不可能にする
-設計）。`OlsEstimator`の既存cov_type計算式はそのまま流用できない——linearmodels/fixestの
-ソース確認・実地数値検証で判明した3点の相違:
+設計）。`OlsEstimator`のcov_type計算式はそのまま流用できない。linearmodels/fixestとの照合上、
+次の3点が異なる:
 
 1. **HC0はスコープ外**（仕様判断。fixest 0.14.2は`vcov = "HC0"`を受け付けないが、plm 2.6.7は提供するため、他パッケージの有無は理由にしない）。
 2. **HC1〜HC3は独自計算**: HC1は小標本補正係数が`n/(n-k)`ではなく`n/df_resid`。HC2/HC3の
    レバレッジは、within変換後の設計行列ではなくLSDV相当のフルレバレッジ
    `h_ii_full = 1/T_entity(i) + h_ii_within`（1-wayは分割回帰＝Frisch-Waugh-Lovellのレバレッジ
    分解則、2-wayはさらに`+ 1/N_time(i) - 1/n`）を使う（fixestと数値一致確認済み）。
-3. **Clusterも独自計算**（**【linearmodels方式からfixest方式へ変更】**）:
+3. **Clusterも独自計算**:
    補正係数はOLSと同じ`(G/(G-1))×((n-1)/(n-K))`だが、**`K`（`(n-1)/(n-K)`の分母）は
    fixestの`ssc()`小標本補正（既定`K.fixef="nonnested"`）に合わせたFE固有ロジック**
    （`fe_cluster_k_correction`、`engine/src/panel/common/fe_adjustment.rs`）で決める——linearmodelsが
@@ -238,9 +235,8 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
 （`panel-common.md`参照）。2-way clustering（個体+時点同時）はv1スコープ外。
 
 **Driscoll-Kraay型パネルHAC（`FeCovType::Dk { bandwidth, time }`）**: カーネル本体
-（カーネルの重み・ラグ項の積算）は`linearmodels.panel.covariance.DriscollKraay`のソース
-確認に基づく実装。**小標本補正のみfixestの`vcov="DK"`（`ssc()`に
-従う）に変更した**。
+（カーネルの重み・ラグ項の積算）は`linearmodels.panel.covariance.DriscollKraay`のソースに
+基づく。**小標本補正だけはfixestの`vcov="DK"`（`ssc()`）に従う**。
 
 1. **カーネルはBartlett（既定）・Parzen・QSの閉じた3択**（`shared::kernel::HacKernel`。定義は
    `docs/methods/fe.md`）。OLS/WLS/IVの`hac`はBartlettだけで、パネルと揃っていない。
@@ -286,9 +282,8 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
    （fixestの`ssc()`は時点数`t_periods`をクラスターの`G`と同じ役割で使う。`K`は
    fixestの既定`K.fixef="full"`——DKにはクラスター変数という概念が無くネスト判定
    自体が発生しないため——により常に`K=df_model`）。
-6. **`FeCovType::Dk.time`は必須で、`FeInput`の2つ目の次元（`time_codes()`）にはフォールバックしない**: 当初は
-   `Option`で、`None`なら2-wayの時点キーを暗黙に借用していたが、どの列がDKの時点かを利用者が
-   明示しない設計は、意図と違う列が選ばれても気づけないため廃止した。`FeInput`の2つ目の次元は
+6. **`FeCovType::Dk.time`は必須で、`FeInput`の2つ目の次元（`time_codes()`）にはフォールバックしない**: どの列がDKの
+   時点かを利用者が明示しないと、意図と違う列が選ばれても気づけないため。`FeInput`の2つ目の次元は
    2-wayの固定効果の時間次元（`effects[1]`）専用で、DKの時点列とは独立。
 7. **`bandwidth == t_periods - 1`ではfixestと一致しない（fixest側の実装誤り、本実装は
    標準のBartlettカーネルを維持）**: `bandwidth`が許容範囲`[0, t_periods)`の上限ちょうど
@@ -321,8 +316,8 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
 
 ### 3.4 パネル固有R²（`r_squared_within`/`between`/`overall`）
 
-`linearmodels==7.0`のソース確認・実地数値検証で判明した3点（素朴に「実際に使ったFE構造で
-demeanしたR²」を3種とも定義すると誤る）:
+素朴に「実際に使ったFE構造でdemeanしたR²」を3種とも定義すると誤るので、次の3点にする
+（`linearmodels==7.0`のソースと数値で確認）:
 
 1. **`r_squared_within`は「実際に使ったFE構造でdemeanした残差」を採用**（1-wayはentityの
    み、2-wayはentity+time）。**`linearmodels`自身の`rsquared_within`は常にentityのみの
@@ -411,8 +406,8 @@ demeanしたR²」を3種とも定義すると誤る）:
   run_fixest_benchmark.R`）。
 - **【例外】** `cov_type="cluster"`/`"dk"`の標準誤差・推論統計量
   （`std_errors`/`test_stats`/`p_values`/`conf_lower`/`conf_upper`）は`linearmodels`
-  ではなく`fixest`を正とする（3.3節参照、`linearmodels`独自の`extra_df`補正から
-  fixest・Stata型`G/(G-1)×(n-1)/(n-K)`補正に変更したため）。fixestの`ssc()`既定のまま
+  ではなく`fixest`を正とする（3.3節参照、`linearmodels`独自の`extra_df`補正が
+  本実装のfixest・Stata型`G/(G-1)×(n-1)/(n-K)`補正と違うため）。fixestの`ssc()`既定のまま
   1-way・2-wayとも機械精度で一致する（p値・信頼区間を含む）。DKはfixestの既定バンド幅が
   本実装と異なるため、本実装の既定式`floor(4*(T/100)^(2/9))`で求めた値を`DK(lag)`へ明示的に
   渡す。`linearmodels`との比較は`classical`（`unadjusted`）・`hc1`（`robust`）のみ、

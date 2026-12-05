@@ -148,8 +148,7 @@ fn fe_estimator_fit_with_no_regressors_estimates_fixed_effects_only_model() {
 
 #[test]
 fn fe_estimator_fit_exposes_input_and_cov_type_via_getters() {
-    // `input()`/`cov_type()`（カバレッジ監査で判明した未検証の単純
-    // getter）。`ols::fit_exposes_input_cov_type_and_residuals_via_getters`と同型。
+    // `input()`/`cov_type()`。`ols::fit_exposes_input_cov_type_and_residuals_via_getters`と同型。
     let entity = strings(&["a", "a", "b", "b"]);
     let x1 = vec![1.0, 2.0, 3.0, 4.0];
     let y = [7.0, 9.2, 11.0, 12.6];
@@ -170,12 +169,10 @@ fn fe_estimator_fit_exposes_input_and_cov_type_via_getters() {
         fe.cov_type(),
         FeCovType::Cluster { groups: Some(groups) } if groups.codes() == [0, 0, 1, 1]
     ));
-    // `df_inference()`/`stat_dist()`（カバレッジ監査で判明した未検証の単純
-    // getter、新設）。個体（`n_entities=2`）でクラスタリングするため
+    // `df_inference()`/`stat_dist()`。個体（`n_entities=2`）でクラスタリングするため
     // `df_inference = G-1 = 1`（`df_resid`の`n-df_model=4-3=1`とはこの
-    // データではたまたま同じ値になるが、由来は別——後続の
-    // `..._one_way_cluster_on_entity_matches_fixest_nested_k`等で
-    // `df_resid`と乖離するケースを別途確認済み）。
+    // データではたまたま同じ値になるが、由来は別——`df_resid`と乖離するケースは
+    // `..._one_way_cluster_on_entity_matches_fixest_nested_k`等で確認する）。
     assert_eq!(fe.df_inference(), 1);
     assert_eq!(fe.stat_dist(), inference::StatDist::T { df: 1 });
 }

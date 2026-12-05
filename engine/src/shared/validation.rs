@@ -27,11 +27,9 @@ pub const GMM_MAX_ITER_MIN: i64 = 3;
 /// （nonlinear系統はz検定のため`G`自体は使わないが、検証結果として返す型は揃える）。
 ///
 /// `groups`は呼び出し側が一度だけ作った整数コード（`GroupCodes`）で、ユニーク数は
-/// コード化の時点で分かっているため、`String`を数え直さない（以前は`HashSet<&String>`で
-/// 呼び出しごとに全行をハッシュしており、n=1,000,000・G=100,000で1回約0.17秒だった）。
-/// OLS・nonlinear・IV・panelで同一のロジック・エラーメッセージが必要だったため共有化した
-/// （`ensure_well_conditioned_symmetric_matrix`を`engine::shared::linear_algebra`に
-/// 共有化したのと同じ理由：モデル固有の計算に一切依存しない純粋な検証ロジックのため）。
+/// コード化の時点で分かっているため、`String`を数え直さない（呼び出しごとに全行をハッシュすると、
+/// n=1,000,000・G=100,000で1回約0.17秒かかる）。モデル固有の計算に依存しない検証なので、
+/// OLS・nonlinear・IV・panelで共有する。
 ///
 /// `groups.nobs() != n`（コードの行数がデータの行数と食い違う）は`CommonError::
 /// ClusterDimensionMismatch`で弾く。`GroupCodes`は公開型で、呼び出し側が任意の長さの

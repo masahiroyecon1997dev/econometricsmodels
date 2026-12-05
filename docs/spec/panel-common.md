@@ -21,30 +21,28 @@ Swamy-Arora分散成分推定の具体式、固定効果の復元等）は[`fe-s
   `n_columns`・`max_columns`）。文面は上限だけを示す中立の形にしている（REは交差ランダム効果が標準的な
   推定量でないため上限が2のまま、FEの5は実務で想定する次元数に余裕を持たせて極端な値を弾く上限、と
   理由は違うが、同じcodeは同じhintという規則のため）。
-- `FEOptions.time`・`REOptions.time`は廃止した。`dk_time`（Driscoll-Kraay型HACの時点列、`str | None`）は
+- `FEOptions`・`REOptions`に`time`は無い。`dk_time`（Driscoll-Kraay型HACの時点列、`str | None`）は
   `effects`とは独立のまま`Options`に置く。**`cov_type="dk"`では`dk_time`が必須で、`effects`の列を
   借用しない**（未指定は`ValidationError`、one-way・two-wayとも同じ）。どの列がDKの時点かを利用者が
   明示しない設計は、意図と違う列が選ばれても気づけないため。`dk_time`は2-wayでも常にDK計算に使われ、
   「2-wayの固定効果構造に使う時点粒度」と「DK HACカーネルに使う時系列粒度」が異なるケースにも
   対応する。engine側は`FeCovType::Dk { bandwidth, time: TimeKeys }`（`time`は必須）として実装
-  （`engine/src/panel/fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC対応」参照）。REも同じ規約
+  （`engine/src/panel/fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」参照）。REも同じ規約
   （`ReInput.time`が2-wayの時間次元、DKの時点列は`ReCovType::Dk { time }`で別に渡す）。
 - **`effects`にまとめた理由（個体と時点を1つの必須引数にする）**（全手法共通の基準は
   [`api-conventions.md`](./api-conventions.md)）:
   - 基準は「必須の列は引数、任意または条件付き必須の設定は`Options`」の1本。個体と時点は
     「効果の次元」として同じ役割なので、1つの必須引数にまとめた。`entity`が引数で`time`が`Options`と
-    いう非対称は利用者に分かりにくく、`time`はone-wayかtwo-wayかという推定量そのものを変えるのに、
-    推論の設定と同じ`Options`に置かれていた。`dk_time`との混同も避けられる。
+    いう非対称は利用者に分かりにくい。`time`はone-wayかtwo-wayかという推定量そのものを変えるので、
+    推論の設定と同じ`Options`には置かない。`dk_time`との混同も避けられる。
   - 3次元以上の固定効果（高次元FE）は別APIにせず、同じ`effects`の上限を上げるだけで足りる。
-    以前の「必須の`entity`以外の次元は`Options`側に並べる想定」とは逆の判断になった。
   - 先頭要素がデフォルトのクラスターキー（fixestの慣習と同じ。3.2節）。REは2要素の順序に意味があり
     （`effects[0]`が個体: `sigma2_u`・`theta_entity`、`effects[1]`が時点: `sigma2_lambda`・
     `theta_time`）、バランスパネルでは入れ替えてもモデルが対称なので検証では検出できず、
     ドキュメントとテストで保証する。FEは入れ替えても係数・SEは同じだが、デフォルトのクラスターキー、
     `fixed_effects()`のキー順、時点側の基準期間が変わる。
-  - 列の型の規則は位置で決まる: `effects[0]`は従来の`entity`と同じ規則（同一性だけのキー）、
-    `effects[1]`は従来の`time`と同じ規則（時点のキー）。推定値と受け付ける入力を変えないため。
-    規則の統一は3次元以上を扱うときに検討する。
+  - 列の型の規則は位置で決まる: `effects[0]`は同一性だけのキー、`effects[1]`は時点のキー、
+    3つ目以降は同一性だけのキー。
   - エラーの`argument`は`"effects"`に統一し、どの列かは`column`で示す。`SINGLETON_GROUP`のparamsは
     `{argument, column, group, n_dropped_rows}`（`column`は`effects`の該当要素の列名。エンジンは`FeInput`/`ReInput`の
     `with_effect_names`で列名を受け取り、計算には使わない）。
@@ -98,21 +96,15 @@ one-wayでも常に`{列名: {水準: 効果}}`の入れ子）は、次元が増
 この構造自体が成り立たない見込みのため、列名キーにしても備えにならず、1-wayの`theta`（個体の水準がキーの
 dict）と名前が衝突する。不均衡な2-way RE対応時に形が決まってから再検討する。
 
-**pickle**: `FEOptions`/`REOptions`のフィールド集合が変わり、`FEResult`/`REResult`の状態キー
-（`n_entities`・`n_periods`が`effects`・`group_counts`に）も変わるため、旧版のpickleは読めない
-（キー集合の検査で検出される。`FORMAT_VERSION`は上げていない）。
+### 2.2 観測数の名前は`n_obs`
 
-### 2.2 OLSの`nobs`→`n_obs`リネーム
-
-既存`OLSResult.nobs`（`linear/ols/result.rs`）とLogitの`LogitResult.n_obs`（`logit.rs:206`）で表記が
-不一致だったため、`n_obs`へ統一した（OLS・WLS双方のResult型・Python側プロパティを
-リネーム済み）。
+観測数の結果フィールドは全手法で`n_obs`にする（`nobs`ではない）。
 
 ### 2.3 R²の種類（within/between/overall）
 
 - `r_squared_within` / `r_squared_between` / `r_squared_overall`の3フィールドを`fit()`の
   戻り値に含める。
-- **bareの`r_squared`/`adj_r_squared`は廃止する**（OLSの`r_squared`をそのまま流用しない）。
+- **bareの`r_squared`/`adj_r_squared`は持たない**（OLSの`r_squared`をそのまま流用しない）。
   パネルモデルでは「どのR²か」が一意に決まらないため、曖昧な単一フィールドを残さず
   明示的な3フィールドのみとする。
 - 修正済み（adjusted）版の3種展開はv1スコープ外とし、必要になった時点で別途検討する
@@ -134,11 +126,11 @@ dict）と名前が衝突する。不均衡な2-way RE対応時に形が決ま�
 
 ### 3.1 `cov_type`のサポート対象
 
-`classical` / `hc0`〜`hc3` / `cluster` / `dk`（当初の名前は`hac`。OLSの`hac`と別の推定量のため改名）をすべて実装する予定だったが、**`hc0`は
-スコープ外とした**（仕様判断。他パッケージの有無は理由にしない: fixestは`vcov = "HC0"`を受け付けないが、plm 2.6.7は提供する）ため、`FeCovType` enumは`Hc1`/`Hc2`/`Hc3`のみを持つ。詳細・数式は
-`engine/src/panel/fe.rs`モジュールdoc「`cov_type`対応」参照。以下`hc0`を除く
-`classical`/`hc1`〜`hc3`/`cluster`/`dk`が実装対象。ただし**`dk`はOLSの`hac`の実装を
-そのまま流用しない**。OLSの`hac`はグローバルな時系列順序（`dk_time`）に対する単純な
+`classical` / `hc1`〜`hc3` / `cluster` / `dk`。**`hc0`はスコープ外**（仕様判断。他パッケージの有無は
+理由にしない: fixestは`vcov = "HC0"`を受け付けないが、plm 2.6.7は提供する）ため、`FeCovType` enumは
+`Hc1`/`Hc2`/`Hc3`のみを持つ。`dk`はOLSの`hac`と別の推定量なので別の名前にしている。詳細・数式は
+`engine/src/panel/fe.rs`モジュールdoc「`cov_type`対応」参照。**`dk`はOLSの`hac`の実装を
+そのまま流用しない**。OLSの`hac`はグローバルな時系列順序（`hac_time`）に対する単純な
 Newey-West型HACだが、これをパネルにそのまま適用すると異なるエンティティの観測を単一の
 時系列カーネルに混ぜてしまい、経済学的に不正確になる。パネル用に**Driscoll-Kraay型の
 パネルHAC**（fixestの`vcov="DK"`、Stataの`xtscc`相当。時間方向にクロスセクション平均を
@@ -151,8 +143,8 @@ Newey-West型HACだが、これをパネルにそのまま適用すると異な�
   `cov_type="cluster"`（`FEIV`の`gmm_weight_type="cluster"`も）では**`cluster`が必須**で、未指定は
   `CLUSTER_REQUIRED`の`ValidationError`（ヒントの例に`effects`の先頭の列名を出す）。`effects`の列を暗黙に
   クラスターにしない。
-  - 理由: 他の列引数（`hac_time`・`dk_time`）は暗黙に補わないのに、`cluster`だけを推測していた。`effects`の
-    列の役割は順序で決まり順序は検査しないので、時点の列を先に渡すと警告なしに時点でクラスターしていた。
+  - 理由: 他の列引数（`hac_time`・`dk_time`）は暗黙に補わないので、`cluster`も推測しない。`effects`の
+    列の役割は順序で決まり順序は検査しないので、時点の列を先に渡すと警告なしに時点でクラスターすることになる。
     利用側（アプリ・スクリプト）は自分の既定値を渡せる。
   - パネルでは個体内の系列相関がほぼ常にあり、classical・`hc0`〜`hc3`の標準誤差は過小になりやすい
     （Cameron & Miller 2015）。これは公開ドキュメントで警告し、`cluster`の指定を勧める。
@@ -184,20 +176,16 @@ FE/REのClassical/HC1-3以外の全cov_typeに広げたもの）。`df_resid`自
   補正が必要な統計量（R²・調整済みR²・log_likelihood）だけ`weighted_fit_statistics`で
   計算し直す設計。「無理のない共通化」の実例として以降の方針の土台にする。
 
-### 4.2 系統横断で切り出した共通化（FE/RE/IV着手前に実施済み）
+### 4.2 系統横断で共有する部品
 
-1. **t/z検定の後処理の共通関数化**: OLS（t分布、`ols.rs:396-420`）とLogit（z分布、
-   `logit.rs:694-717`）で、`std_err`/`stat`/`p_value`/`conf_low`/`conf_high`を計算する
-   ループがほぼ同型のまま系統ごとに独立実装されていた。`statrs::distribution::ContinuousCDF`を
-   ジェネリックに取る関数として`engine/src/shared/inference.rs`（系統をまたいで共有する位置）に
-   切り出した。OLS・Logitに加えて、同型の重複がある`probit.rs`（z分布）・`nonlinear/common.rs`の
-   `marginal_effects_from_w_s`（限界効果のSE/z値/CI、Logit/Probit共通）も対象に含めた。
-   FE/RE（t分布）・IVの2SLS（t分布）・GMM（z分布、[`iv-spec.md`](./iv-spec.md)3.3節）もこの
-   関数を使う。
-2. **`engine_pybind`の`cov_type`文字列パース＋`cluster`/`dk_time`抽出ブロックの共通化**:
-   `ols.rs:297-316`と`wls.rs:124-143`がほぼ完全一致で重複していたため共通関数化した。
-3. **`validate_no_duplicate_roles`の複数列ロール対応拡張**: IVの`instruments`（複数列
-   ロール）に必要（詳細は[`iv-spec.md`](./iv-spec.md)3.1節）。
+1. **t/z検定の後処理**: `std_err`/`stat`/`p_value`/`conf_low`/`conf_high`の計算は、
+   `statrs::distribution::ContinuousCDF`をジェネリックに取る関数として`engine/src/shared/inference.rs`に
+   置く。OLS・nonlinear（限界効果を含む）・FE/RE・IVの2SLS（t分布）・GMM（z分布、
+   [`iv-spec.md`](./iv-spec.md)3.3節）が使う。
+2. **`engine_pybind`の`cov_type`文字列のパースと`cluster`等の列の抽出**は、手法間で同じになる部分を
+   共通関数にする。
+3. **`validate_no_duplicate_roles`は複数列の役割に対応する**: IVの`instruments`（複数列の役割）に
+   必要（詳細は[`iv-spec.md`](./iv-spec.md)3.1節）。
 
 ### 4.3 FEの内部実装方針
 
@@ -265,7 +253,7 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
 - **件数**: `n_groups`は`effects`（列名）と`group_counts`（件数）の2つの非公開フィールドから`dict[str, int]`を作る。
   FEは`FeEstimator::n_groups()`（次元ごとの水準数）、REは`ReInput`が構築時に数えた個体数と推定量が`fit`内で数えた
   時点数を使い、`engine_pybind`で数え直さない。
-  pickleの状態キーも`effects`・`group_counts`（旧版のpickleはキー集合の検査で弾かれる）。
+  pickleの状態キーも`effects`・`group_counts`。
 - **getterの使い分け**: FEの`params`・`residuals`・`log_likelihood`はwithin変換後の最小二乗の値、名前・`n_obs`は`within_input()`、
   標準誤差・自由度・F・AIC/BIC・R²はFEが`cov_type`とパネルの自由度で計算し直した値。REの`log_likelihood`・`aic`・`bic`は
   内部の`OlsEstimator`の値をそのまま使う（REの`df_model`は`OlsInput::k()`と一致するので再計算が要らない。`ReEstimator`は
@@ -294,13 +282,13 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
   浮動小数のビット列）でハッシュして仮コードを振り、ユニークな値ごとにだけ文字列表現を作って`engine`（`GroupCodes::from_factorized*`・
   `TimeKeys::*_factorized`）に渡す。辞書順・同じ文字列になる値のまとめ方・時点の順序づけは`engine`の規則で、`engine_pybind`は
   等しさの判定と時点の代表値の取り出しだけを担う。`extract_time_keys`は`TimeKeys`がpanelの型なので`panel/common.rs`に置く。
-  旧経路（行ごとに`String`を作る`extract_group_key_column`）は、同じコードになることを確かめるテストのオラクルとして
+  行ごとに`String`を作る経路（`extract_group_key_column`）は、同じコードになることを確かめるテストのオラクルとして
   `#[cfg(test)]`で残している。
 - **空・空白だけのラベルは`factorize_checked_key`で拒否する**（`COLUMN_BLANK_LABEL`。`effects`・`cluster`・`dk_time`の全てが通る1か所）。
-  時点列に空文字列が入ると以前は`SINGLETON_GROUP`に見えて原因が分からなかった。仮グループごとの代表値だけを`str::trim`で調べるので
+  この検査が無いと、時点列の空文字列は`SINGLETON_GROUP`に見えて原因が分からない。仮グループごとの代表値だけを`str::trim`で調べるので
   費用は仮グループの数に比例し、全行を数え直すのは該当があったときだけ。データに現れないカテゴリは検査しない。`"NA"`・`"null"`や
   前後に空白のあるラベルは正当なラベルとして通す。nullの検査が先なので、nullと空白が混在すればnullが先に報告される。
-  旧経路のオラクルはこの検査を持たないので、オラクルと比べるテストのラベルに空文字列を使わない。
+  このオラクルは空ラベルの検査を持たないので、オラクルと比べるテストのラベルに空文字列を使わない。
 
 ## 5. リファレンス実装・テスト方針
 
@@ -312,11 +300,11 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
 
 **【例外】** 標準誤差・推論統計量（`std_errors`/`test_stats`/`p_values`/
 `conf_lower`/`conf_upper`）については、`linearmodels`ではなくR（FEは`fixest`、REは
-`plm`・plm相当のStata型補正）を正とする。FE/REの`cluster`/`dk`の小標本補正を
-fixest（R）・Stata型に変更したため（`linearmodels`は独自の`n/(n-extra_df-k)`補正を
+`plm`・plm相当のStata型補正）を正とする。FE/REの`cluster`/`dk`の小標本補正は
+fixest（R）・Stata型のため（`linearmodels`は独自の`n/(n-extra_df-k)`補正を
 使い、fixest・Stataの利用者が期待する値と一致しない）、この2つのcov_typeについては
-`linearmodels`との数値一致を意図的に崩している。`classical`/`hc1`の標準誤差は
-引き続き`linearmodels`と数値一致する（変更なし。`hc2`/`hc3`は`linearmodels`に無くR（FEは`fixest`、
+`linearmodels`とは意図的に数値が一致しない。`classical`/`hc1`の標準誤差は
+`linearmodels`と数値一致する（`hc2`/`hc3`は`linearmodels`に無くR（FEは`fixest`、
 REは`plm`）のみ）。
 
 ### 5.2 Rクロスチェックパッケージ

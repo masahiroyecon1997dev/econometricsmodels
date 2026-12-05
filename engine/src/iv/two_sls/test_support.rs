@@ -51,14 +51,6 @@ pub(super) fn just_identified_input() -> IvInput {
     .unwrap()
 }
 
-/// `x_exog`に実変数（`x1`）を含む、教科書的な2SLSの典型ケース（外生変数＋内生変数＋
-/// 操作変数が同時に存在する、過剰識別）のテストデータとfit済み`TwoSlsEstimator`。
-/// `(x1, x_endog, z1, z2, y, estimator)`を返す。射影公式・第一段階の閉形式解の
-/// 独立検証（`first_stage_estimators_match_independently_recomputed_ols_closed_form`・
-/// `fit_matches_independently_recomputed_projection_formula_with_nontrivial_x_exog`）が
-/// 同じデータ・同じfit呼び出しを共有するため、ここに集約する（重複していた際、
-/// 片方だけデータを更新すると気づかずに非退化性が崩れるリスクがあったため、
-/// レビューを受けて統合）。
 /// `nontrivial_x_exog_*`ヘルパー群が共有する生データ（`(x1, x_endog, z1, z2, y)`）。
 /// cov_typeごとに別々の`IvInput`が必要なテスト（cov_type対応のSE検証群）が同じデータで
 /// 独立に`fit()`しなおせるように、フィット済みestimatorとは切り離して公開する。

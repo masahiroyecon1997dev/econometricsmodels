@@ -135,7 +135,7 @@ pub fn compute_first_stage_with<T>(
 /// 制限モデルの設計行列は制限なしモデル（`OlsEstimator::fit`が`new_checked`で、ランクと
 /// 列を揃えた条件数を既に検証済み）の列の真部分集合のため、フルランクで、列を揃えた条件数も
 /// 制限なしモデル以下（特異値の交差定理）。共有関数の`Internal`エラーは理論上到達不能
-/// （`xtx_inverse`と同じ防御的`Result`化）。万一到達したときは、従来どおり
+/// （`xtx_inverse`と同じ防御的`Result`化）。万一到達したときは、
 /// 内生変数名つきの`FirstStageFailed`にする。
 fn partial_f_statistic(
     input: &IvInput,
@@ -251,7 +251,7 @@ mod tests {
         assert_eq!(params(&undefined[0].1), params(&defined[0].1));
     }
 
-    /// クラスターが1つだけの入力は、全体F検定を飛ばす第一段階でも従来どおり
+    /// クラスターが1つだけの入力は、全体F検定を飛ばす第一段階でも
     /// `FirstStageFailed`（`InsufficientClusters`）で失敗する。
     #[test]
     fn compute_first_stage_still_rejects_a_single_cluster() {

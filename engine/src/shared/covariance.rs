@@ -251,8 +251,7 @@ pub(crate) fn default_hac_lags(m: usize) -> usize {
 /// ラグ数（`usize`）に解決する。
 ///
 /// `Some(l)`は`0 <= l < n`を検証してそのまま使い、範囲外は`CommonError::InvalidHacLags`。
-/// `None`は[`default_hac_lags`]で自動計算する。OLS/WLS・2SLS・GMMが共有する（以前は
-/// エラー型ごとに同じ本体を3か所に持っていた）。
+/// `None`は[`default_hac_lags`]で自動計算する。OLS/WLS・2SLS・GMMが共有する。
 pub(crate) fn resolve_hac_lags(lags: Option<i64>, n: usize) -> Result<usize, CommonError> {
     match lags {
         Some(l) => {

@@ -33,8 +33,8 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 - **`fit()`冒頭の検査順**（`engine::iv::common::validate_iv_fit_inputs`。2SLS・GMM・`engine_pybind`が共有する）:
   `confidence_level`の範囲 → `gmm_type="iterated"`の`gmm_max_iter` → `gmm_tol` → 識別の順序条件 → 観測数 →
   クラスター数 → 被説明変数の定数。設定値の検査をデータの大きさに依る検査より先に行い、OLS・Logit・Probit・Tobitと
-  順序を揃える（`error-handling.md`5.2節）。2SLSの`confidence_level`は段階の包みが付かない（以前は第一段階・第二段階の
-  `OlsEstimator`が検査し、観測数などの後に報告されていた）。
+  順序を揃える（`error-handling.md`5.2節）。2SLSの`confidence_level`は段階の包みが付かない（`fit()`冒頭で一度だけ検査する。第一段階の
+  `OlsEstimator`に任せると、観測数などの後に段階つきで報告されることになる）。
 - **識別の順序条件**（`len(instruments) >= len(x_endog)`）を満たさない場合は`fit()`冒頭
   （第一段階回帰の前）で`IvError::InsufficientInstruments`（`ValidationError`）にする。
 - **観測数**（`engine::iv::common::validate_iv_fit_inputs`が呼ぶ`validate_observation_counts`）は`fit()`冒頭（第一段階回帰の前）で、
@@ -139,8 +139,8 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   誤解させるため統計的な誠実さを優先して含めない）。
 - **`r_squared`/`adj_r_squared`はFE/REのような3分割はせず、OLSと同じ単一フィールド**
   （IVはパネルのwithin/between区別を持たない）。
-- **全体検定は`wald_statistic`/`wald_p_value`/`wald_dist`/`wald_df_num`/`wald_df_denom`**
-  （旧`f_statistic`/`f_p_value`）。2SLSはF型（Wald統計量を傾き係数の数で割ったもの、
+- **全体検定は`wald_statistic`/`wald_p_value`/`wald_dist`/`wald_df_num`/`wald_df_denom`**。
+  2SLSはF型（Wald統計量を傾き係数の数で割ったもの、
   `wald_dist="f"`、`wald_df_denom`は`df_resid`で`cov_type="cluster"`のときだけ`G-1`）、
   GMMは割らないχ²型（`wald_dist="chi2"`、`wald_df_denom=None`）。どちらもWald検定なので
   `wald`という名前が正確で、OLSの`f_statistic`に相当するのは2SLSの`wald_statistic`。
@@ -183,8 +183,8 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   Wald二次形式（対称化込み）も共有版（`wald_f_test`・`wald_chi2_test`）を使う。
   OLS固有の調整はここに持ち込まない。GMMのモーメント共分散行列（`shared/gmm_weight.rs`）と`cov_type`用の
   `Ω̂`（`gmm/sandwich.rs`）も同じ共有関数を`Z`で呼ぶ。カーネル和やWaldの形まで推定量ごとに持つと、`Par::Seq`の指定や
-  Waldの対称化のような数値上の修正が複製の数だけ必要になり、適用漏れが起きる（IV・Tobitだけ対称化が無く、傾きが
-  準共線だとWald統計量が大きく外れた。`tests/cross_method/test_wald_ill_conditioned.py`）。
+  Waldの対称化のような数値上の修正が複製の数だけ必要になり、適用漏れが起きる（対称化が無いと、傾きが
+  準共線のときWald統計量が大きく外れる。`tests/cross_method/test_wald_ill_conditioned.py`）。
 - **GMMのSEサンドイッチは常に一般形**: `Avar(β̂) = B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`
   （`B=X'ZWZ'X`、`W=S_used⁻¹`は点推定に実際に使った重み）。`gmm_weight_type`と`cov_type`は
   独立な選択のため一般に一致せず、「効率的GMM」の特殊ケースでも`B⁻¹`のみへの簡略化分岐は
@@ -273,7 +273,7 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   `estimator="gmm"`のときのみ、`gmm_weight_type`はさらに`gmm_type`が`"two_step"`/
   `"iterated"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`は`"iterated"`
   のときのみ有効。`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`の
-  どちらか一方でも使えば有効。既定値が非`None`だったオプションは、指定有無を区別する
+  どちらか一方でも使えば有効。実効既定値を持つオプションは、指定有無を区別する
   ため既定値を`None`にして使われるモードでのみ実効既定値に解決する。
 - **`gmm_max_iter`は初回推定を含めて数え、3以上10000以下を必須とする**（linearmodelsの`iter_limit`と
   同じ数え方。上限は`max_iter`と共通の`MAX_ITER_LIMIT`で、収束しない問題が実質的に終わらなく
@@ -455,7 +455,7 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
 - **未実装**: LIML（このプロジェクトに推定量が無い）、内生変数が2個以上（原論文は1個。拡張を実装した参照実装が無く、
   検証手段が無いので`None`）。
 - **`Ŵ2`が特異のとき**: 論文は`Ŵ2`の正定値を仮定するので、Kleibergen-Paapに揃えて未定義とする（最小固有値が最大固有値の
-  `1e-10`倍以下は`None`。以前はトレースと固有値だけで値を返していた）。丸め誤差の範囲の負の固有値は0にそろえ、最小固有値が
+  `1e-10`倍以下は`None`）。丸め誤差の範囲の負の固有値は0にそろえ、最小固有値が
   最大固有値の`-1e-10`倍より小さい不定値も`None`。
 - **定義できないとき共有関数は`None`**（`compute_effective_f`が`WeakInstrumentStatisticUndefined`に直す。内生変数が1個でない・`alpha`が範囲外は先に`EffectiveFEndogenousCount`・`AlphaOutOfRange`）: 内生変数が1個でない、操作変数が無い、`alpha`が(0,1)の外、
   3.4.1節と同じ前処理の条件（`X`がフルランクでない、`Z`が`X`の張る空間に入る、`Z̃`が共線）、一次段階が完全フィット
@@ -482,7 +482,7 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
 
 - 自由度は`len(instruments) - len(x_endog)`。**丁度識別（自由度0）の場合は`None`**。
 - **2SLSは`cov_type`に追従する**（Wu-Hausmanと同じ。弱操作変数診断が常に等分散前提なのとは対照的）。
-  `classical`は従来どおりSargan、それ以外は2SLS残差から`cov_type`に対応する重み`S`を作り、その`S`で
+  `classical`はSargan、それ以外は2SLS残差から`cov_type`に対応する重み`S`を作り、その`S`で
   GMMを再推定した解でのHansen J（`two_sls/overid.rs`。再推定は`shared/gmm_iteration.rs`の
   `gmm_whiten_for_weight`と`shared/gmm.rs`の`gmm_solve`で、`gmm_iterate`のループ本体と共有する）。理由と性質:
   - **2SLS推定値そのものでの`(Z'e)'S⁻¹(Z'e)`は採らない**。2SLSは`S⁻¹`を重みに使わないので`Z'e`の
@@ -494,8 +494,8 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   - **`hc0`〜`hc3`は同じ値**。`S`は小標本補正もレバレッジ補正も入れない素の`Σ ε̂ᵢ²zᵢzᵢ'`
     （`gmm_weight_type="robust"`と同じ。`J`は`S`の尺度に依存するので、`n/(n-k)`のような一様な補正も
     入れない。クラスターの`(G/(G-1))((n-1)/(n-k))`、HACのBartlettカーネル以外の補正も同様）。
-  - **`None`になる条件**（`fit()`は失敗させない。診断1つのために必須の出力を捨てない。近共線な外生変数×クラスターで、
-    以前成功していた2SLSが`ComputationError`になる退行が実際に出た。`tests/cross_method/test_near_collinear_exact.py`が守る）: 丁度識別、`cov_type=cluster`でクラスター数`G`が全操作変数の数`l`より少ない
+  - **`None`になる条件**（`fit()`は失敗させない。診断1つのために必須の出力を捨てない。失敗にすると、近共線な外生変数×クラスターで
+    2SLSの推定そのものが`ComputationError`になる。`tests/cross_method/test_near_collinear_exact.py`が守る）: 丁度識別、`cov_type=cluster`でクラスター数`G`が全操作変数の数`l`より少ない
     （`rank(S) ≤ G`で`S`が必ず特異。`gmm_weight_type="cluster"`は点推定に必要なので
     `InsufficientClustersForWeightMatrix`で弾くのとは対照的）、重みの白色化・`Ĝ`の分解が
     `NearSingularMatrix`（`GmmWeight`・`GmmBread`）で失敗する（近共線な外生変数×クラスターの重みなど。
@@ -771,7 +771,7 @@ error.rs`）:
 `IvInput`を作り直して`compute_*`を呼ぶ（2SLSでもGMMでも同じ）。判断:
 
 - **事後診断のメソッドにする**: `alpha`・`cov_type`の選択が利用者のものになる、`fit()`の計算量（IVの性能比較）を増やさない、
-  C統計量（`source_data`を保持して2回GMMを推定し直す）と同じ仕組みを共有できる。Sargan・Wu-Hausman（2SLSとGMM）・部分Fは従来どおり`fit()`のプロパティ。
+  C統計量（`source_data`を保持して2回GMMを推定し直す）と同じ仕組みを共有できる。Sargan・Wu-Hausman（2SLSとGMM）・部分Fは`fit()`のプロパティ。
 - **`cov_type`は`fit()`のものを使う**（メソッドの引数にしない）。`cluster`・`hac_lags`・`hac_time`の列も`fit()`のオプションから。
   CDは等分散で`cov_type`に依存しない。
 - **戻り値は診断ごとの専用のfrozen dataclass**（`DiagnosticResult`を継承しない。CDと有効Fにp値が無いため）。臨界値は

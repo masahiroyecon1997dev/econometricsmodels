@@ -16,7 +16,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
 
 - `y: str`、`x: list[str]`はOLSと同じ。`effects: list[str]`は独立の必須引数（1〜2要素。1要素=1-way、2要素=2-way。
   `effects[0]`が個体、`effects[1]`が時点）。3要素以上は`EFFECTS_TOO_MANY`（`ValidationError`）。
-  `REOptions.time`は廃止した（理由は`panel-common.md`1.1節）。REの`effects`の順序には意味がある
+  `REOptions`に`time`は無い（理由は`panel-common.md`1.1節）。REの`effects`の順序には意味がある
   （`sigma2_u`・`theta_entity`が`effects[0]`、`sigma2_lambda`・`theta_time`が`effects[1]`）。バランス
   パネルでは入れ替えてもモデルが対称なので検証では検出できず、ドキュメントとテストで保証する。
 - `REOptions`（`#[pyclass]`）:
@@ -132,8 +132,8 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
     （`σ_ε²`を推定するwithin変動が無い）なら`OUTCOME_CONSTANT_WITHIN_ENTITY`（`ValidationError`、
     文脈句は付けない）、within回帰の残差が0（ノイズ無しのデータ。`σ_ε² = 0`で`θ = 1`となり
     最終回帰の定数列が0になる）なら`PERFECT_FIT`（`ComputationError`、`stage`は
-    `VARIANCE_COMPONENT_WITHIN_REGRESSION`）。以前は最終回帰の特異性（`DESIGN_MATRIX_SINGULAR`）に
-    落ちていた。
+    `VARIANCE_COMPONENT_WITHIN_REGRESSION`）。内部FEで検出しないと、最終回帰の特異性
+    （`DESIGN_MATRIX_SINGULAR`）として現れて原因が分からない。
     **閾値のすぐ上の狭い帯**（σ_ε²を求めるwithin回帰の相対ノイズが約`3e-8`付近。下は`PERFECT_FIT`、約`1e-7`以上は通常どおり推定できる）は完全フィットではないが、
     σ_ε²が極小で`θ ≈ 1`となり、最終回帰の準偏差変換した定数列`1 - θ_i`がほぼ0になる。これは
     定数列が他の列より桁違いに小さい（単位の違いにすぎない）だけで共線ではなく、全体のWald/F検定は
@@ -285,8 +285,7 @@ wx.shape[1]`）と自動的に一致する。委譲先の`OlsEstimator`の`aic()
 
 ### 3.4 `cov_type`対応
 
-`linearmodels.RandomEffects.fit()`のソース確認で判明した重要な事実——**REは`cov_type`に
-よらず常に`extra_df=0`**（FEのような`neffects`・「クラスター変数がentityを包含するか」の
+`linearmodels.RandomEffects.fit()`と同じく、**REは`cov_type`によらず常に`extra_df=0`**（FEのような`neffects`・「クラスター変数がentityを包含するか」の
 条件分岐が一切不要）。REの変換済み設計行列には「省略された固定効果ダミー」が無く、切片も
 含め全パラメータが実際に列として含まれているため、HC2/HC3のレバレッジもFEのLSDV相当の
 フルレバレッジ補正ではなく、素の`h_ii = x_i(X'X)⁻¹x_i'`（実際の設計行列に対して直接計算する
@@ -306,14 +305,12 @@ wx.shape[1]`）と自動的に一致する。委譲先の`OlsEstimator`の`aic()
   type="HC2"/"HC3")`と比べる（バランス・不均衡とも`plm`自身のREと機械精度で一致する）。
 - `ReCovType::Cluster`の`q`（傾き係数の数、切片を除く）は`df_model - 1`。`ReCovType::Dk`は
   `time`（必須の`TimeKeys`、`REOptions.dk_time`由来）を持つ。2-wayの時間次元（`ReInput.time`、`effects[1]`由来）とは独立で借用しない。
-- **【linearmodels方式からfixest（R）・Stata型に変更】**: `Cluster`は当初
-  `linearmodels`/`plm`に合わせStata流`(G/(G-1))×((n-1)/(n-k))`補正を使わずに独自計算して
-  いたが、fixest・Stataの`xtreg,re vce(cluster)`利用者が期待する値と一致しないため変更した。
-  REは`extra_df`が常に`0`（固定効果ダミーが設計行列に無くFEのようなネスト判定が不要）
-  なため、`K`（`panel_cluster_cov_params`の`(n-1)/(n-K)`）は単純に`df_model`をそのまま
-  渡せばよい——`OlsEstimator`自身の`cluster_cov_params`と数式的に同一になる
-  （`plm::vcovHC(type="sss")`と同じ式）。`Dk`も同様にfixestの`vcov="DK"`に合わせ、
-  `K=df_model`・`G`相当は`t_periods`を使う補正に変更した（FEの`Dk`と同じ式、3.3節参照）。
+- **`Cluster`・`Dk`はfixest（R）・Stata型の小標本補正**: `linearmodels`の`n/(n-k)`型は、fixest・Stataの
+  `xtreg,re vce(cluster)`利用者が期待する値と一致しないので使わない。REは`extra_df`が常に`0`
+  （固定効果ダミーが設計行列に無くFEのようなネスト判定が不要）なため、`Cluster`の`K`
+  （`panel_cluster_cov_params`の`(n-1)/(n-K)`）は単純に`df_model`を渡せばよい——`OlsEstimator`自身の
+  `cluster_cov_params`と数式的に同一になる（`plm::vcovHC(type="sss")`と同じ式）。`Dk`もfixestの
+  `vcov="DK"`に合わせ、`K=df_model`・`G`相当は`t_periods`（FEの`Dk`と同じ式、`fe-spec.md`3.3節）。
 - **t検定・信頼区間の自由度（`df_inference`）は`cov_type=Cluster`のとき`G-1`、`Dk`のとき
   `t_periods-1`に切り替える**（fixestの`ssc()`既定`t.df="min"`、FEと同じ
   パターン）。それ以外（Classical/HC1-3）は`df_resid`のまま。**F統計量（3.5節）も
@@ -441,24 +438,19 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
 
   | RE本体の`cov_type` | 補助回帰の共分散 | `plm`の参照 |
   |---|---|---|
-  | `classical` | `OlsEstimator`のClassical | `phtest(method = "aux")` |
-  | `hc1`/`hc2`/`hc3` | `OlsEstimator`のHc1/Hc2/Hc3 | `vcovHC(method = "white1", type = "HC1"/"HC2"/"HC3")` |
-  | `cluster` | `OlsEstimator`のCluster（`cluster`列） | `vcovHC(method = "arellano", type = "sss")` |
+  | `classical` | OLSの`CovType::Classical`（`AuxiliaryFit`） | `phtest(method = "aux")` |
+  | `hc1`/`hc2`/`hc3` | OLSの`CovType::Hc1`/`Hc2`/`Hc3`（`AuxiliaryFit`） | `vcovHC(method = "white1", type = "HC1"/"HC2"/"HC3")` |
+  | `cluster` | `panel_cluster_cov_params`を補助回帰に適用（`cluster`列） | `vcovHC(method = "arellano", type = "sss")` |
   | `dk` | Driscoll-Kraay（`panel_driscoll_kraay_cov_params`を補助回帰に適用） | `vcovSCC(maxlag = dk_bandwidth, type = "HC1")` |
 
-  - **【補正式の混在を解消済み】**: 当初、補助回帰は`OlsEstimator`の補正式
-    （Cluster: `G/(G-1)·(n-1)/(n-k)`、Stata・R型）を使う一方、RE本体のcluster標準誤差は
-    `linearmodels`型の`n/(n-k)`のみだったため、同一の`REResult`内で補正式が混在していた
-    （当時の既知の制約）。RE本体のCluster/Dkもfixest（R）・Stata型
-    （`K=df_model`を使う`G/(G-1)·(n-1)/(n-K)`、3.4節参照）に揃えたため、この混在は
-    解消済み——補助回帰・RE本体のいずれもStata/fixest型の補正を使う（補助回帰は
-    RE本体とは別の回帰（説明変数`2k+1`個）である点は変わらない）。
+  - **補助回帰とRE本体の`cluster`・`dk`は同じfixest型の補正を使う**（同一の`REResult`内で補正式を
+    混在させない）。違うのは補助回帰が別の回帰（説明変数`2k+1`個）である点だけ。
   - **`cluster`に`effects`の先頭以外を指定した場合**: `plm`がクラスターにできるのはgroup/timeのみで
     リファレンスが無い。式自体はOLS本体の`CovType::Cluster`（statsmodelsで検証済み）と同じ
     ため計算して値を返す（`plm`との照合はentityクラスターのみ）。
   - **`dk`のバンド幅**: RE本体と同じ解決規則（`dk_bandwidth`、省略時
     `floor(4*(T/100)^(2/9))`）。スケールは補助回帰の`(t_periods/(t_periods-1))×
-    ((n-1)/(n-k_aux))`（RE本体のDkと同じfixest型補正に変更、Wald検定の分母自由度も
+    ((n-1)/(n-k_aux))`（RE本体のDkと同じfixest型補正。Wald検定の分母自由度も
     `t_periods-1`に揃える）。カーネル（`dk_kernel`）もRE本体と同じ。
   - 統計量の定義（Wald統計量）は`cov_type`によらず一定で、Wu-Hausman（IV、F版）とは異なる。
   - DKは時点数`T`→∞の漸近論に基づくため、`T`が短いと検定サイズが歪みうる。
@@ -479,8 +471,8 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
   クラスター数を増やす。singleton entity等による内部1-way FE推定の失敗は、
   分散成分（σ_ε²）推定が先に失敗するため`RE.fit()`自体が失敗する（時間不変変数は
   内部FE推定に渡さないので失敗の原因にならない）。
-- **旧実装（削除済み）**: `Var(β_FE)-Var(β_RE)`の二次形式に`abs()`を適用する版は、
-  非正定値の問題を隠す（負の二次形式が「大きな正の統計量」に化ける）ため置き換えた。
+- **`Var(β_FE)-Var(β_RE)`の二次形式（教科書の形のハウスマン統計量）は採らない**: 非正定値になりえ、
+  `abs()`で隠すと負の二次形式が「大きな正の統計量」に化ける。
 
 ### 3.8 engine_pybind: エラー変換
 
@@ -511,8 +503,8 @@ FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類�
   `linearmodels`（`small_sample=True`）で、手計算（`tests/support/_re_oracle.py`の`swamy_arora_one_way_sigma2_u`、`plm`のソースどおりに
   観測ごとの行列で書いたもの）は補助の検算。
 - **【例外】** `cov_type="cluster"`/`"dk"`の標準誤差・推論統計量は
-  `linearmodels`ではなく`plm`を正とする（`linearmodels`独自の`n/(n-k)`補正から
-  Stata・R型の補正（3.4節参照）に変更したため）。参照値は`plm::vcovHC(method = "arellano",
+  `linearmodels`ではなく`plm`を正とする（本実装のStata・R型の補正（3.4節参照）が、`linearmodels`独自の
+  `n/(n-k)`補正と違うため）。参照値は`plm::vcovHC(method = "arellano",
   type = "sss")`（cluster）・`plm::vcovSCC(maxlag = <bandwidth>, type = "sss")`（dk。バンド幅は
   本実装の既定式`floor(4*(T/100)^(2/9))`で求めた値を明示的に渡す）で、`plm`はz検定のため
   t統計量・p値・信頼区間は`plm`の標準誤差から本実装と同じt分布（自由度clusterは`G-1`、

@@ -75,8 +75,8 @@ pub(crate) fn panel_hc_cov_params(
 
 /// クラスターロバスト係数分散共分散行列（k×k）。`shared::covariance::cluster_cov_params`と同じ
 /// Stata流`(G/(G-1))×((n-1)/(n-K))`小標本補正を使う（fixest（R）・Stataの`xtreg`/
-/// `reghdfe`との数値一致のため、linearmodels方式`n/(n-extra_df-k)`から
-/// 変更した。`fe.rs`モジュールdoc「`cov_type`対応」参照）。`G`はこの関数が
+/// `reghdfe`と数値一致させるためで、linearmodels方式の`n/(n-extra_df-k)`は使わない。
+/// `fe.rs`モジュールdoc「`cov_type`対応」参照）。`G`はこの関数が
 /// `groups`から数える（`shared::covariance::cluster_cov_params`と同じ）。`K`（`(n-1)/(n-K)`の分母）は
 /// 呼び出し側が決める`k_correction`引数で渡す——FEは固定効果ダミーとクラスター変数の
 /// ネスト関係で決まるfixest固有のK計算（`fe_cluster_k_correction`）、REは
@@ -156,8 +156,8 @@ pub(crate) fn validate_dk_periods_cover_tested_coefficients(
 /// `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l>=1} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`
 /// （重み`w_l`と使うラグは`kernel`と`bandwidth`が決める。`HacKernel`参照）をまず求め、
 /// 最後に`(t_periods/(t_periods-1)) × ((n-1)/(n-k_correction)) × (X̃'X̃)⁻¹ Ŝ (X̃'X̃)⁻¹`に
-/// スケールする（fixestの`vcov="DK"`との数値一致のため、
-/// linearmodels方式`n/df_resid`から変更した。fixestは時点数`t_periods`を
+/// スケールする（fixestの`vcov="DK"`と数値一致させるためで、linearmodels方式の
+/// `n/df_resid`は使わない。fixestは時点数`t_periods`を
 /// クラスター数`G`相当として扱い、`K.fixef="full"`が既定（クラスター変数が無いため
 /// ネスト判定自体が発生しない）——`k_correction`は呼び出し側がFE/REそれぞれの
 /// `df_model`をそのまま渡す。`panel_cluster_cov_params`の`G/(G-1)×(n-1)/(n-K)`と

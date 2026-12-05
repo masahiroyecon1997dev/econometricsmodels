@@ -605,12 +605,10 @@ fn fe_estimator_fit_one_way_hac_with_single_time_period_is_rejected() {
     // （`resolve_dk_bandwidth`のNone分岐が`bandwidth=t_periods`を
     // 返しうる唯一のケース）。
     //
-    // DKの小標本補正を`(t_periods/(t_periods-1))×((n-1)/(n-K))`
-    // （fixestの`ssc()`、`t_periods`をclusterの`G`と同じ役割で使う）に変更した結果、
-    // `t_periods=1`は`t_periods/(t_periods-1)=1/0`が発散し計算が成立しなくなった
-    // （クラスターの`G=1`が`validate_cluster_groups`で拒否されるのと同じ理由）。
-    // `resolve_dk_bandwidth`が`PanelError::InsufficientDkPeriods`で早期に拒否する
-    // （`G/(G-1)`型の補正は`t_periods=1`で未定義になる）。
+    // DKの小標本補正`(t_periods/(t_periods-1))×((n-1)/(n-K))`（fixestの`ssc()`、`t_periods`を
+    // clusterの`G`と同じ役割で使う）は`t_periods=1`で`1/0`になり定義できない（クラスターの`G=1`が
+    // `validate_cluster_groups`で拒否されるのと同じ理由）。`resolve_dk_bandwidth`が
+    // `PanelError::InsufficientDkPeriods`で早期に拒否する。
     let entity = strings(&["a", "a", "b", "b", "c", "c"]);
     let time = strings(&["1", "1", "1", "1", "1", "1"]);
     let y = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];

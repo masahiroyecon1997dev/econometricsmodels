@@ -384,7 +384,7 @@ mod tests {
         );
     }
 
-    /// `Classical`は従来どおりのSarganで、等分散の2段階GMMのHansen Jとも一致する。
+    /// `Classical`はSarganで、等分散の2段階GMMのHansen Jとも一致する。
     #[test]
     fn classical_keeps_the_sargan_statistic() {
         let estimator = two_sls(CovType::Classical);

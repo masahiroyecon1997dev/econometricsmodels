@@ -314,8 +314,7 @@ fn re_estimator_fit_cluster_by_entity_matches_fixest_style_correction() {
 
     assert!((*re.std_errors().get(0, 0) - 2.138_005_211_311_433_4).abs() < 1e-9);
     assert!((*re.std_errors().get(1, 0) - 0.182_210_748_005_084).abs() < 1e-9);
-    // `df_inference()`/`stat_dist()`（カバレッジ監査で判明した未検証の単純
-    // getter、新設）。`n=7`・`df_model=2`（`n_entities=3`個の
+    // `df_inference()`/`stat_dist()`。`n=7`・`df_model=2`（`n_entities=3`個の
     // クラスターがある）で`df_resid=5`だが`df_inference=G-1=2`
     // （両者が乖離することを確認するため、意図的に`cov_type=Classical`ではなく
     // このテストで検証する）。

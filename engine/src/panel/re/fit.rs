@@ -39,7 +39,7 @@ pub(super) fn fit_re(
     confidence_level: f64,
 ) -> Result<ReEstimator, PanelError> {
     // faerのグローバル並列度をPar::Seqに固定する（`crate::shared::parallelism`。
-    // 委譲先の`FeEstimator::fit`/`OlsEstimator::fit`自身も呼ぶが、`cargo test -p engine`
+    // 委譲先の`FeEstimator::fit`/`OlsEstimator::fit_auxiliary`自身も呼ぶが、`cargo test -p engine`
     // で`ReEstimator::fit`を直接叩く経路との統一のためここでも呼ぶ、
     // `.claude/rules/rust-style.md`「パフォーマンス」参照）。
     crate::shared::parallelism::ensure_serial();
@@ -149,18 +149,11 @@ pub(super) fn fit_re(
     let df_model = estimator.input().k();
     let df_resid = n - df_model;
 
-    // `cov_type`別の共分散行列の計算に使う共通の材料。`OlsEstimator`は
-    // `cov_params`をprivateで保持しており再利用できないため、`estimator.input().x()`
-    // （既に持っている変換済み設計行列、`OlsInput::x()`は公開）から独立に計算し直す
-    // （`FeEstimator::fit`と同型だが、REは`design_matrix_from_columns`で組み立て
-    // 直す必要が無い——`x_all`は既に`Mat`化済み）。
+    // `cov_type`別の共分散行列の計算に使う共通の材料。`estimator`の共分散は`Classical`固定なので、
+    // 変換済みの設計行列（`estimator.input().x()`）と残差から`cov_type`の共分散を計算し直す。
     let x_mat = estimator.input().x();
     let residuals: Vec<f64> = (0..n).map(|i| *estimator.residuals().get(i, 0)).collect();
 
-    // `df_inference`はt検定・信頼区間に使う自由度。`cov_type=Cluster`のとき`G-1`、
-    // `Dk`のとき`t_periods-1`に切り替える（fixestの`ssc()`既定`t.df="min"`、
-    // 。`FeEstimator::fit`と同じ切り替えパターン）。それ以外
-    // （Classical/HC1-3）は`df_resid`のまま。
     // `cov_type`別の共分散行列と、t検定・信頼区間の自由度`df_inference`（`Cluster`は`G-1`、
     // `Dk`は`t_periods-1`、それ以外は`df_resid`）。REの変換済み設計行列には省略された固定効果
     // ダミーが無いため、FEのような補正（フルレバレッジ・fixest流のK）は不要
@@ -231,7 +224,7 @@ pub(super) fn fit_re(
     drop(design);
 
     // `StudentsT::new`は自由度が正でない場合に失敗するが、`df_inference`は
-    // `df_resid >= 1`（`OlsEstimator::fit`成功時点で保証済み）・
+    // `df_resid >= 1`（`OlsEstimator::fit_auxiliary`成功時点で保証済み）・
     // `n_groups - 1 >= 1`（`validate_cluster_count_covers_slopes`が保証）・
     // `t_periods - 1 >= 1`（`resolve_dk_bandwidth`が`PanelError::
     // InsufficientDkPeriods`で`t_periods<2`を拒否済み、`fe/fit.rs`と同じ保証）の
@@ -263,7 +256,7 @@ pub(super) fn fit_re(
     );
 
     // ハウスマン検定（`re-spec.md`3.7節、`re.rs`のモジュールdoc「ハウスマン検定」参照）。
-    // 比較用の内部FEは、`swamy_arora_variance_components`が返すFE推定量（RE本体と同じ
+    // 比較用の内部FEは、分散成分の推定（`variance_components`）が返すFE推定量（RE本体と同じ
     // 個体効果構造、1-wayはentity、2-wayはentity+time）を再利用する。
     let hausman_result = re_hausman_test(
         &fe_for_sigma2_eps,

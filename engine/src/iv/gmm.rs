@@ -36,7 +36,7 @@
 //! ## 収束条件（`Iterated`の`tol`）
 //!
 //! `Iterated`では各ステップで係数`β̂_k`と`β̂_{k-1}`をelementwiseで比較し、
-//! `gmm_coefficients_converged`（絶対誤差と相対誤差の併用、`tests/api_tests`のクロス
+//! `gmm_coefficients_converged`（絶対誤差と相対誤差の併用、`tests/`の数値クロス
 //! チェックで使う`tol = max(rtol * |ref|, atol)`と同じ考え方——`atol`はユーザーに公開せず
 //! 内部固定値`GMM_CONVERGENCE_ATOL`とする。係数がゼロに近いときに相対誤差だけで判定すると
 //! 不安定になることを防ぐための床で、ユーザーが調整する必要は薄い）で収束と判定できた
@@ -174,8 +174,8 @@
 //! （`docs/spec/iv-spec.md`2章で確定済み: 「GMMは3.2節でz分布と決定済みで古典的F検定の正当化が
 //! 無いため……常にWald版にする」）。2SLSの`shared::wald::wald_f_test`と異なり共有の
 //! `wald_chi2_test`（`ChiSquared(df_model)`）を使い、`df_model`で割らない（`linearmodels`の
-//! `debiased=False`のときの`wald_statistic`と同じ規約、`run_linearmodels_benchmark.py`の
-//! モジュールdocstring参照）。
+//! `debiased=False`のときの`wald_statistic`と同じ規約、
+//! `benchmark/iv/references/linearmodels_ref.py`のモジュールdocstring参照）。
 //!
 //! `R²`/調整済み`R²`は2SLSと同じ式（`ssr`は最終残差`e = y - Xβ̂`から、`sst`は`y`の
 //! 平均からの偏差二乗和、`has_intercept`で分岐）。

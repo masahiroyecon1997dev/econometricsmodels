@@ -284,7 +284,7 @@ fn fit_matches_independently_recomputed_projection_formula_with_nontrivial_x_exo
     assert_params_close(estimator.params(), &expected_beta);
 }
 
-/// 弱操作変数診断（部分F統計量）が、`TwoSlsEstimator::fit`・`partial_wald_statistic`
+/// 弱操作変数診断（部分F統計量）が、`TwoSlsEstimator::fit`・`partial_f_statistic`
 /// （SUT）とは独立に手計算したネストF検定のオラクルと数値一致することを確認する。
 /// `nontrivial_x_exog_columns()`（過剰識別、x_exog=[x1]・instruments=[z1,z2]）を使う。
 #[test]

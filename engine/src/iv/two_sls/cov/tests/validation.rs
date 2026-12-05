@@ -127,13 +127,9 @@ fn fit_succeeds_when_cluster_count_is_between_structural_and_first_stage_slopes(
     );
 }
 
-/// `G=2`クラスター・`x_exog=[]`・丁度識別（`instruments`1本）という、
-/// ベンチマーク作成中に発見した`ComputationError`（`docs/spec/iv-spec.md`
-/// 3.7節参照）の再現条件そのもの。第一段階回帰の`OlsInput::
-/// from_columns`に`has_intercept=false`を渡していたため、`IvInput::x_exog()`が
-/// 焼き込み済みの定数項列まで「傾き係数」としてWald F検定の対象に含めてしまい
-/// （真のq=1のところq=2）、`rank(Ŝ)≤G-1=1`の構造的特異性で必ず失敗していた
-/// （`without_baked_in_intercept`の導入で修正、`common/input.rs`参照）。
+/// `G=2`クラスター・`x_exog=[]`・丁度識別（`instruments`1本）の境界。第一段階が焼き込み済みの定数項列まで
+/// 「傾き係数」に数えると、全体Wald F検定の`q`が2になって`rank(Ŝ)≤G-1=1`の構造的特異性で失敗する
+/// （`without_baked_in_intercept`、`common/input.rs`。`docs/spec/iv-spec.md`3.7節）。
 #[test]
 fn fit_succeeds_with_cluster_g2_boundary_when_x_exog_is_empty() {
     let y = vec![5.0, 3.0, 8.0, 6.0, 11.0, 10.0, 15.0, 13.0];
@@ -167,11 +163,8 @@ fn fit_succeeds_with_cluster_g2_boundary_when_x_exog_is_empty() {
     let first_stages = first_stage_estimators(&input, &cov_type, 0.95);
     let _estimator = TwoSlsEstimator::fit(input, cov_type, 0.95).unwrap();
 
-    // 第一段階（`endog1 ~ const + z1`）が、素の`OlsEstimator::fit`
-    // （同じG=2クラスター、`has_intercept=true`）と一致することを確認する
-    // （`compute_first_stage`の`has_intercept`修正が正しく効いていることの直接確認、
-    // `test_matches_closed_form_ols_when_instrument_perfectly_predicts_endog`と
-    // 同じ発想）。
+    // 第一段階（`endog1 ~ const + z1`）が、素の`OlsEstimator::fit`（同じG=2クラスター、
+    // `has_intercept=true`）と一致すること（第一段階が定数項を切片として扱うこと）を確認する。
     let (_, first_stage_estimator) = &first_stages[0];
     let ols_input = OlsInput::from_columns(
         &x_endog,
@@ -207,10 +200,8 @@ fn fit_succeeds_with_cluster_g2_boundary_when_x_exog_is_empty() {
             .collect::<Vec<_>>(),
     );
 
-    // `has_intercept=false`を渡していた旧版では、`first_stage()`が返す`r_squared`/
-    // `wald_statistic`も定数項を傾き係数扱いした非中心化TSS・過大なqで静かに間違って
-    // いた（`docs/spec/iv-spec.md`3.7節参照）。修正後は素の
-    // `OlsEstimator::fit`と一致する。
+    // 定数項を傾き係数として扱うと、`first_stage()`の`r_squared`・`wald_statistic`も非中心化TSS・
+    // 過大な`q`で静かに誤る。素の`OlsEstimator::fit`との一致で確かめる。
     assert!((first_stage_estimator.r_squared() - expected.r_squared()).abs() < 1e-10);
     assert!(
         (first_stage_estimator.f_statistic().unwrap() - expected.f_statistic().unwrap()).abs()

@@ -90,14 +90,11 @@ FE固有の内容のみを記載する。
   整数値でもカーネルによらず`float`（カーネルで型が変わると扱いにくい）。
 - **`dk_kernel_used`**: `cov_type="dk"`のとき使われたカーネルの名前（未指定でも`"bartlett"`が入る）。
   `dk`以外は`None`。`dk_bandwidth`の意味がカーネルで変わる（下記3.3節）ので、結果だけで読めるようにする。
-- **`n_groups`は`effects`の列名をキーにした`dict[str, int]`**（`effects`の順。one-wayは1項目、
-  two-wayは2項目）: `FEResult`は`effects`（列名）と`group_counts`（件数）を保持し、`n_groups`
-  getterで`dict`にする。1つ目は`FeInput::n_entities()`（構築時に一度だけ作ったエンティティ
-  コード`GroupCodes`のユニーク数）、2つ目は`FeEstimator::n_periods()`（`fit`内で自由度計算の
-  ために既に求めている時点のユニーク数。二重計算しない）から取る。2-wayはバランスパネル必須の
-  ため、2つ目の件数は各個体の観測数と一致する（将来2-wayの不均衡パネルに対応する場合は
-  定義を再検討する）。固定の`n_entities`/`n_periods`ではなく列名キーにした理由は
-  `panel-common.md`2.1節。REの`n_groups`も同じ定義（`re-spec.md`2章）。
+- **`n_groups`は`effects`の列名をキーにした`dict[str, int]`**（`effects`の順。項目数は`effects`の
+  列数）: `FEResult`は`effects`（列名）と`group_counts`（件数）を保持し、`n_groups` getterで`dict`にする。
+  件数は`FeEstimator::n_groups()`（`fit`が吸収した次元ごとの水準数）から取り、数え直さない。固定の
+  `n_entities`/`n_periods`ではなく列名キーにした理由は`panel-common.md`2.1節。REの`n_groups`も同じ定義
+  （`re-spec.md`2章）。
 - **`FeEstimator`は`OlsEstimator`を保持しない**: 係数・残差・`(X̃'X̃)⁻¹`・適合度は
   直交座標のQR（`β̂`・残差・`M̃`）から、`std_errors`/`test_stats`/`p_values`/
   `conf_lower`/`conf_upper`/`df_model`/`df_resid`/`f_statistic`/`f_p_value`/`aic`/`bic`/
@@ -127,8 +124,8 @@ polarsではなく`engine`側は抽出済みのコード（`GroupCodes`）を直
 - **2-way**: 閉形式の二重デミーニング`ỹ_it = y_it - ȳ_i. - ȳ_.t + ȳ..`を直接計算するのでは
   なく、「entityでquasi-demean（θ=1）→ その結果をtimeでquasi-demean（θ=1）」という2段階の
   `quasi_demean_column`呼び出しで実装している。バランスパネルではこの2段階が閉形式と厳密に
-  一致する（独立検算のproptestでも検証している）。バランスパネル検証
-  （`validate_balanced_panel`）は時点のキー未指定なら`PanelError::TwoWayRequiresTime`。
+  一致する（独立検算のproptestでも検証している）。時点のキー未指定は
+  `PanelError::TwoWayRequiresTime`。
   - **導出**: エンティティ数`N`・時点数`T`のバランスパネル（`n=NT`）で、entity-demean後の列を
     `e_it = y_it - ȳ_i.`とすると、`(1/N)Σ_i e_it = ȳ_.t - (1/N)Σ_i ȳ_i. = ȳ_.t - ȳ..`
     （各エンティティの観測数がすべて`T`なので`(1/N)Σ_i ȳ_i. = ȳ..`が成り立つ）。`e_it`を

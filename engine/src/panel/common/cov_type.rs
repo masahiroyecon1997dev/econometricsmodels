@@ -9,10 +9,9 @@ use crate::shared::kernel::HacKernel;
 /// 3次元以上の固定効果も指す別の型（`fe/input.rs`）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanelEffects {
-    /// entityのみ（FEは`fe-spec.md`3.1節、REは`re-spec.md`3章）。REでは`ReInput`に`time`が
-    /// あっても使わない。
+    /// entityのみ（`re-spec.md`3章）。`ReInput`に`time`があっても使わない。
     OneWay,
-    /// entity + time（バランスパネル必須。FEは`fe-spec.md`1章、REは`re-spec.md`3.1.1節）。入力の
+    /// entity + time（バランスパネル必須。`re-spec.md`3.1.1節）。入力の
     /// `time`が時間次元になる（無ければ`PanelError::TwoWayRequiresTime`）。
     TwoWay,
 }

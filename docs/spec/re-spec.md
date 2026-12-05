@@ -252,13 +252,13 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
 `quasi_demean_transform`（`quasi_demean_column`をθパラメータ化した共通の準偏差変換関数、FEは
 全エンティティに`θ_i = 1.0`を渡す特殊ケースとして扱う）を`y`・各`x`列に適用する。**REは
 切片を持つ**ため、切片復元用の定数列（すべて1.0）にも同じθを適用してから
-`OlsEstimator::fit(include_intercept=false)`に渡す（`linearmodels.RandomEffects.fit()`の
+`include_intercept=false`で`OlsEstimator::fit_auxiliary`に渡す（`linearmodels.RandomEffects.fit()`の
 ソースで、`exog`に含まれる定数列自体も他の説明変数と同じ`quasi_demean`処理を受けている
 ことを確認済み）。単純に`include_intercept=true`を使うと変換されない生の`1.0`列になって
 しまうため、この手動追加が必要。
 
 **2-wayのGLS変換**は`y - θ₁ȳᵢ. - θ₂ȳ.ₜ + θ₃ȳ..`で、`y`・各`x`列と切片復元用の定数列（変換後は
-`1 - θ₁ - θ₂ + θ₃`倍）に適用してから`OlsEstimator::fit(include_intercept=false)`に渡す。
+`1 - θ₁ - θ₂ + θ₃`倍）に適用してから`include_intercept=false`で`OlsEstimator::fit_auxiliary`に渡す。
 `quasi_demean_column`は1つのグルーピングしか扱えず、FEの2-wayのように「entityでquasi-demean→
 その結果をtimeでquasi-demean」の2段階適用（θ₁・θ₂のみ使う）では`θ₃ ≠ θ₁θ₂`のためGLS変換に
 ならない。そこで3つの平均を同時に引く`quasi_demean_two_way`（`panel/common/transform.rs`、バランスパネル前提）を
@@ -275,10 +275,9 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
 `OlsInput::k()`は`include_intercept`フラグの値に関わらず設計行列の実際の列数を返すため、
 `ReEstimator::fit`が`include_intercept=false`で変換済み定数列を手動追加していても、
 `estimator().input().k()`は`linearmodels`の`wx.shape[1]`（`df_resid = wy.shape[0] -
-wx.shape[1]`）と自動的に一致する。この副産物として`estimator().std_errors()`/`test_stats()`/
-`p_values()`/`conf_lower()`/`conf_upper()`/`aic()`/`bic()`は委譲した時点で既に正しいRE
-推定量になっている（`linearmodels.HomoskedasticCovariance`の`cov_type="unadjusted"`実装を
-確認済み）ため、FEのように`cov_params`を独自に作り直す必要は無い。
+wx.shape[1]`）と自動的に一致する。委譲先の`OlsEstimator`の`aic()`/`bic()`はそのままREの値になる。
+標準誤差・t値・p値・信頼区間は、委譲先の値（`Classical`固定）を使わず、`ReEstimator`が全`cov_type`で
+計算し直す（3.4節）。
 
 一方`estimator().f_statistic()`/`f_p_value()`・`r_squared()`/`adj_r_squared()`はこの時点でも
 正しくない（`has_intercept()==false`扱いになるため）。正しいF統計量・パネル固有R²は
@@ -293,12 +292,8 @@ wx.shape[1]`）と自動的に一致する。この副産物として`estimator(
 フルレバレッジ補正ではなく、素の`h_ii = x_i(X'X)⁻¹x_i'`（実際の設計行列に対して直接計算する
 だけ）で足りる。
 
-FE実装時（`panel::fe`）のcov_type計算関数（`design_matrix_from_columns`・`xtx_inverse`・
-分類/HC/cluster/DriscollKraay計算）は`panel/common/cov_params.rs`にFE/RE共有で移設済み（素のレバレッジは
-`shared::covariance::leverages`）——
-数式自体はFE実装時から変更しておらず、`k_correction`・レバレッジ配列を引数で受け取る汎用実装の
-ため呼び出し側（REは常に`k_correction=df_model`・素のレバレッジ）を差し替えるだけで
-再利用できる。
+`cov_type`ごとの共分散の計算（`panel/common/cov_params.rs`）はFE/REで共有し（`panel_cov_params`）、
+違いは`PanelStructure`で選ぶ（REは`k_correction=df_model`・素のレバレッジ`shared::covariance::leverages`）。
 
 `ReEstimator`は`cov_type`に関わらず常に自前のフィールド（`std_errors`/`test_stats`/`p_values`/
 `conf_lower`/`conf_upper`/`cov_type`）を保持する（Classical/HC1のような「`OlsEstimator`

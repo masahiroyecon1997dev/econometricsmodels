@@ -189,9 +189,10 @@ def _build_panel_index(
         pdf = pdf.set_index([entity_col, "__no_time__"])
     else:
         # linearmodelsのPanelDataは時点インデックスに数値または日付型しか
-        # 受け付けない。本実装は時点列を「辞書順=時系列順」の文字列IDとして
-        # 扱う契約（`docs/spec/fe-spec.md`3.3節参照）のため、辞書順に並べた
-        # カテゴリコード（0,1,2,...）に変換すれば意味を保ったまま数値化できる。
+        # 受け付けないので、`sorted()`の順のカテゴリコード（0,1,2,...）に
+        # 変換する。`sorted()`の順が時間順になる列（数値、または辞書順が
+        # 時間順の文字列）が前提（本実装の時点の順序の契約は`TimeKeys`、
+        # `docs/spec/fe-spec.md`3.3節）。
         pdf = df.to_pandas()
         time_categories = sorted(pdf[time_col].unique())
         pdf[time_col] = pd.Categorical(

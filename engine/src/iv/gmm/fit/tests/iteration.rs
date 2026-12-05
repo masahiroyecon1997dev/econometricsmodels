@@ -221,7 +221,7 @@ fn fit_one_step_has_no_weight_type_and_matches_classical_two_step() {
 }
 
 /// `S`を正のスカラー倍しても点推定`β̂`が変わらないこと（`gmm.rs`のモジュールdoc
-/// 「`weight_type`と点推定への影響」の根拠となる代数的性質）を、`gmm_point_estimate`を
+/// 「`GmmType`と点推定への影響」の根拠となる代数的性質）を、`gmm_point_estimate`を
 /// 直接呼んで検証する。
 #[test]
 fn gmm_point_estimate_is_invariant_to_positive_scaling_of_s() {

@@ -12,12 +12,10 @@ use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::kernel::HacKernel;
 
-/// `(X̃'X̃)⁻¹`を求める（`X̃`はFE/REそれぞれの変換後の設計行列）。HC1〜HC3・Clusterいずれの
-/// 計算でも共通して必要になる。`shared::covariance::xtx_inverse`と同じ発想だが、`OlsEstimator`が
-/// 保持する`cov_params`はprivateで再利用できないため独立に計算し直す。
+/// `(X̃'X̃)⁻¹`を求める（`X̃`は変換後の設計行列）。`shared::covariance::xtx_inverse`の薄いラッパーで、
+/// 失敗を`PanelError`にする。
 ///
-/// `X̃'X̃`が対称正定値であることは、`OlsEstimator::fit`が同じ`x`で既に成功している
-/// （＝特異ではないと確認済み）ことから理論上保証されるが、`OlsEstimator`と同じく
+/// 呼び出し元は同じ`x`への回帰が成功した（＝特異でないと確認した）後に呼ぶので失敗しない想定だが、
 /// 浮動小数点演算の境界的なケースに備えて`Result`化する。
 pub(crate) fn xtx_inverse(x: &Mat<f64>) -> Result<Mat<f64>, PanelError> {
     crate::shared::covariance::xtx_inverse(x).map_err(|_| {

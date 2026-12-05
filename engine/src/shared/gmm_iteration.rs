@@ -64,7 +64,7 @@ impl GmmType {
 }
 
 /// GMMの収束判定に使う絶対誤差の床。ユーザーには公開せず内部固定値とする
-/// （`gmm.rs`のモジュールdoc「収束条件」参照）。`tests/api_tests`のクロスチェックが
+/// （`gmm.rs`のモジュールdoc「収束条件」参照）。`tests/`の数値クロスチェックが
 /// 使う`ATOL`の既定値と同じ`1e-8`を踏襲する（`.claude/rules/testing-policy.md`
 /// 「許容誤差は相対誤差1e-8を基本」）。
 const GMM_CONVERGENCE_ATOL: f64 = 1e-8;
@@ -307,7 +307,7 @@ pub(crate) fn gmm_reweighted_step(
 
 /// 係数ベクトルが収束したかをelementwiseで判定する: 各係数`i`について
 /// `|next_i - prev_i| <= max(rtol * |prev_i|, GMM_CONVERGENCE_ATOL)`を満たせば収束
-/// （`tests/api_tests`の数値クロスチェックと同じ`tol = max(rtol * |ref|, atol)`の考え方、
+/// （`tests/`の数値クロスチェックと同じ`tol = max(rtol * |ref|, atol)`の考え方、
 /// `gmm.rs`のモジュールdoc「収束条件」参照）。全係数がこの条件を満たして初めて
 /// 収束とする（ベクトルノルムの比ではなくelementwise maxを取る設計、いずれか1つの係数が
 /// 収束していない状態を見逃さないため）。

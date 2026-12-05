@@ -228,7 +228,7 @@ fn weak_instrument_f_statistics_is_empty_when_x_endog_is_empty() {
 }
 
 /// `x_exog=[]`かつ`include_intercept=false`（制限モデルに回帰変数が1つも無い退化ケース、
-/// `partial_wald_statistic`の`x_exog_columns.is_empty()`分岐）でも計算できることを、
+/// `partial_f_statistic`の`x_exog_columns.is_empty()`分岐）でも計算できることを、
 /// 手計算したネストF検定のオラクル（制限モデルのSSRを`y_endog`自体の二乗和として
 /// 直接計算）と数値照合して確認する。
 #[test]

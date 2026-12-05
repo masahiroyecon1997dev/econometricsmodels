@@ -99,7 +99,7 @@
 //! 統計量は`k × F`、p値は`χ²_k.sf(stat)`、`hausman_df = k`。統計量は構造的に非負で、
 //! `Var(β_FE) - Var(β_RE)`の二次形式のような非正定値の問題は無い。
 //!
-//! - **比較相手はRE本体と同じ個体効果構造のFE**: `X̃`は`swamy_arora_variance_components`が返す
+//! - **比較相手はRE本体と同じ個体効果構造のFE**: `X̃`は分散成分の推定（`variance_components`）が返す
 //!   `FeEstimator`（1-wayはentityのみ、2-wayは`FeEffects::TwoWay`）のwithin変換から得る。
 //!   2-wayでは一次元でしか変わらない列は`X*`には入るが`X̃`には入らない。
 //! - **識別できない`X̃`の列は検定対象から外す**: バランスパネルで時点間でのみ変わる列は
@@ -109,7 +109,7 @@
 //!   検定対象の`x̃`だけで、`X*`の列同士が従属なら`PanelError::HausmanTestFailed`で失敗する。
 //!   `hausman_df`は残った列の数。
 //! - **`cov_type`連動**: 補助回帰のWald検定の共分散はRE本体の`cov_type`に対応させる（専用オプションは
-//!   設けない）。Classical/Hc1〜Hc3は`OlsEstimator`の同名`CovType`で当てはめる。Cluster・Dkは補助回帰を
+//!   設けない）。Classical/Hc1〜Hc3は`AuxiliaryFit`に同名の`CovType`を渡して当てはめる。Cluster・Dkは補助回帰を
 //!   Classicalで当てはめて係数・残差だけを得て、共分散を整数コード版の`panel_cluster_cov_params`
 //!   （`cluster`列のコード。`OlsEstimator`のクラスター共分散は`String`列で毎回
 //!   グループ化し直すため避ける）・`panel_driscoll_kraay_cov_params`で計算する。小標本補正の式は
@@ -214,8 +214,8 @@ pub struct ReEstimator {
     /// まま変更しないため別フィールドで保持する。`Dk`以外では`None`。
     dk_bandwidth_used: Option<f64>,
     /// 残差自由度`n - k`（`re-spec.md`3.3節）。`k`は変換済み定数列を含む設計行列の
-    /// 全列数（`estimator.input().k()`）。`OlsEstimator::fit`自体は`include_intercept=false`
-    /// （切片も含めて`x_all`に組み立て済みのため）で呼ばれているが、`OlsInput::k()`は
+    /// 全列数（`estimator.input().k()`）。委譲する`OlsEstimator::fit_auxiliary`には`include_intercept=false`
+    /// の入力（切片も含めて`x_all`に組み立て済みのため）を渡すが、`OlsInput::k()`は
     /// `include_intercept`の値によらず設計行列の実際の列数（`x.ncols()`）を返すため、
     /// 追加の計算をせず`estimator.input()`からそのまま導出できる（`linearmodels`ソースの
     /// `df_resid = wy.shape[0] - wx.shape[1]`と同じ値になることを確認済み、`re-spec.md`3.3節）。
@@ -252,7 +252,7 @@ pub struct ReEstimator {
 
 impl ReEstimator {
     /// `input`からSwamy-Arora分散成分（σ_ε²・σ_u²）を推定し、θ計算・準偏差変換した
-    /// `y`・`x`（切片復元用に同じθで変換した定数列を含む）を`OlsEstimator::fit`に
+    /// `y`・`x`（切片復元用に同じθで変換した定数列を含む）を`OlsEstimator::fit_auxiliary`に
     /// 委譲してREを推定する。
     ///
     /// パイプライン: `swamy_arora_variance_components`→
@@ -261,7 +261,7 @@ impl ReEstimator {
     /// 変換済みデータに既に切片相当の列を含めているため、FE同様これ以上の自動追加は
     /// 不要）。
     ///
-    /// `OlsEstimator::fit`自体は`CovType::Classical`固定で呼ぶ（`β̂`・残差の取得のみが
+    /// `OlsEstimator::fit_auxiliary`は`CovType::Classical`固定で呼ぶ（`β̂`・残差の取得のみが
     /// 目的で、`cov_type`ごとの標準誤差は本メソッドが下記で独自に計算し直すため、
     /// `FeEstimator::fit`と同じ理由）。
     ///
@@ -374,7 +374,7 @@ impl ReEstimator {
     /// `include_intercept=false`で渡している（モジュールdoc「`ReEstimator::fit`のパイプライン」）
     /// ため`has_intercept()==false`扱いになる（`f_statistic`は変換済み定数項も含めて
     /// 同時検定してしまい、`r_squared`は非中心化TSSを使ってしまう）ことに加え、
-    /// `OlsEstimator::fit`自体が常に`CovType::Classical`固定で呼ばれているため
+    /// `OlsEstimator::fit_auxiliary`が常に`CovType::Classical`固定で呼ばれているため
     /// （`fit()`のdocコメント「`cov_type`対応」参照）、`ReCovType::Hc1`等の非Classicalな
     /// `cov_type`を指定して`ReEstimator::fit`を呼んでいても`estimator()`側は
     /// Classicalのままである。正しい標準誤差・検定統計量は`ReEstimator`自身の

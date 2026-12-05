@@ -332,7 +332,7 @@ fn re_estimator_fit_dk_rejects_time_of_wrong_length() {
 fn re_estimator_fit_hac_rejects_bandwidth_at_least_t_periods() {
     // `fit()`のdocコメントに明記した`PanelError::InvalidDkBandwidth`の伝播経路を固定する
     // （`resolve_dk_bandwidth`自体はFE側のテストでカバー済みだが、RE経由の配線は
-    // 別途確認する。`fe_estimator_fit_hac_rejects_bandwidth_at_least_t_periods`と
+    // 別途確認する。`fe_estimator_fit_hac_rejects_bandwidth_out_of_range`と
     // 同型）。t_periods=3（time∈{1,2,3}）に対しbandwidth=3（`>=t`）を指定する。
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let time = strings(&["1", "2", "3", "1", "2", "1", "2"]);

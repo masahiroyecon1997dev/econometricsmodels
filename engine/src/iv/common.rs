@@ -7,7 +7,7 @@
 //! このファイルは公開パス（`crate::iv::common::*`）を保つ再エクスポートだけを持ち、中身は
 //! `common/`の子モジュールに役割別に置く: `error.rs`（`IvError`）・`input.rs`（`IvInput`と
 //! 列変換ヘルパー）・`validation.rs`（`fit()`冒頭の入力検証）・`first_stage.rs`（第一段階回帰と
-//! 弱操作変数診断）・
+//! 部分F統計量）・`weak_instruments.rs`（Cragg-Donald・Kleibergen-Paap・有効F）・
 //! `wu_hausman.rs`（Wu-Hausman内生性検定。2SLSとGMMが共有）・`estimate.rs`（`IvEstimate`）・`proptest_support.rs`（`#[cfg(test)]`の
 //! property-basedテスト用ケース生成器）。
 

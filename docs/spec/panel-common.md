@@ -228,6 +228,17 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
 `report()`が原因の`code`に`stage`を付ける（`stage`を付けられない`code`は包まずそのまま返す）。対象が異なる回帰は別バリアントにする。
 別の`PanelError`を計算の文脈つきで包むときは`PanelError::in_stage`（`InStage`）を使う。
 
+### 4.5 共通化しない（意図的に見送り）
+
+- OLSの`X'X`ベース分散計算とnonlinearのHessianベース分散計算は数式の前提が異なるため
+  統一しない（[`nonlinear-common.md`](./nonlinear-common.md)でも同じ判断）。IVのサンドイッチ型分散は、
+  中立な計算（classicalの共分散・HCの行スケールとミート・Newey-Westのカーネル和・クラスターのミートと
+  補正・Waldの二次形式）を`engine/src/shared/`の関数で共有し、スコアに依存する部分（レバレッジ・小標本
+  補正の分母）だけを推定量ごとに決める（[`iv-spec.md`](./iv-spec.md)3.1節）。
+- `engine_pybind`の`fit()`関数全体のマクロ・テンプレート化はしない。手法ごとの抽出列・
+  結果フィールドの差が大きく、無理に共通化すると可読性が落ちる。「抽出→バリデーション→
+  engine呼出→結果構築」という大枠の流れだけ踏襲し、実装は個別に書く。
+
 ### 4.6 共有部品の実装上の決定
 
 - **グループは整数コード（`GroupCodes`）で扱う**: entity・time・クラスター・DKの時点は`engine_pybind`が行ごとの`String`を作らずに
@@ -246,23 +257,14 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
   これらはここで決めて渡し、外積の和・カーネル和・クラスターの蓄積と補正式は`shared`を共有する。REのハウスマン補助回帰は
   `K`（`2k+1`）が違うので`panel_cov_params`を使わない。
 
-### 4.5 共通化しない（意図的に見送り）
-
-- OLSの`X'X`ベース分散計算とnonlinearのHessianベース分散計算は数式の前提が異なるため
-  統一しない（[`nonlinear-common.md`](./nonlinear-common.md)でも同じ判断が既にされている）。
-  IVのサンドイッチ型分散も無理にどちらかに寄せず独自実装でよい（[`iv-spec.md`](./iv-spec.md)
-  3.1節）。
-- `engine_pybind`の`fit()`関数全体のマクロ・テンプレート化はしない。手法ごとの抽出列・
-  結果フィールドの差が大きく、無理に共通化すると可読性が落ちる。「抽出→バリデーション→
-  engine呼出→結果構築」という大枠の流れだけ踏襲し、実装は個別に書く。
-
 ### 4.7 engine_pybind（FE・RE・FEIV）
 
 - **`fit`のテスト**: `fit`は`SelectedData`（GILが要る）を取るので`cargo test`から直接呼べない。検証は`maturin develop`後の
   Pythonからの数値照合（engineの単体テストと同じデータを`_lib.fit_*`に渡す）とエラー経路の確認で行う。純Rust部分の
   `fit_frame`（`py.detach`の中で走る）は`Python`なしで呼べるが、専用のユニットテストは置いていない。
 - **件数**: `n_groups`は`effects`（列名）と`group_counts`（件数）の2つの非公開フィールドから`dict[str, int]`を作る。
-  個体数は`FeInput`/`ReInput`が構築時に数えた値、時点数は推定量が`fit`内で数えた値を使い、`engine_pybind`で数え直さない。
+  FEは`FeEstimator::n_groups()`（次元ごとの水準数）、REは`ReInput`が構築時に数えた個体数と推定量が`fit`内で数えた
+  時点数を使い、`engine_pybind`で数え直さない。
   pickleの状態キーも`effects`・`group_counts`（旧版のpickleはキー集合の検査で弾かれる）。
 - **getterの使い分け**: FEの`params`・`residuals`・`log_likelihood`はwithin変換後の最小二乗の値、名前・`n_obs`は`within_input()`、
   標準誤差・自由度・F・AIC/BIC・R²はFEが`cov_type`とパネルの自由度で計算し直した値。REの`log_likelihood`・`aic`・`bic`は

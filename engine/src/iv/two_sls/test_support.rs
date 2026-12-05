@@ -191,7 +191,7 @@ pub(super) fn cluster_test_input_and_groups() -> (IvInput, Vec<String>) {
     (input, groups)
 }
 
-/// 正規方程式`β=(X'X)⁻¹X'y`を`faer`演算で直接解く、SUT（`partial_wald_statistic`・
+/// 正規方程式`β=(X'X)⁻¹X'y`を`faer`演算で直接解く、SUT（`partial_f_statistic`・
 /// `OlsEstimator`）とは独立した最小限のOLSオラクル（SEや検定統計量は不要なため
 /// 点推定のみ）。
 pub(super) fn manual_ols_beta(x: &Mat<f64>, y: &Mat<f64>) -> Mat<f64> {

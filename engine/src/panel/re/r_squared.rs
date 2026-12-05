@@ -12,7 +12,7 @@ use crate::panel::fe::FeEstimator;
 /// `re_r_squared_between`/`re_r_squared_overall`をそれぞれ計算する。
 ///
 /// `params`は`estimator().params()`（先頭が切片`β0`、以降が`input.x_names()`と同じ並びの
-/// 傾き係数）をそのまま渡す想定。`fe`は`swamy_arora_variance_components`が返したFE
+/// 傾き係数）をそのまま渡す想定。`fe`は分散成分の推定（`variance_components`）が返した内部FE
 /// 推定量（`re_r_squared_within`がwithin変換済みの`y`・`x`を再利用する）。
 pub(super) fn re_r_squared(
     input: &ReInput,
@@ -39,7 +39,7 @@ pub(super) fn re_r_squared(
 /// （切片項の寄与は自動的に消える）。時間不変の列もwithin変換後は全ゼロ列になり当てはめ値に
 /// 寄与しないため、`time_varying`（`fe`の説明変数が`input.x()`のどの列か）の係数だけを使う。
 ///
-/// within変換済みの`y`・`x`は、内部FE推定（`fe`、1-wayはentity、2-wayはentity+time）が`OlsEstimator`へ委譲した入力
+/// within変換済みの`y`・`x`は、内部FE推定（`fe`、1-wayはentity、2-wayはentity+time）が持つ入力
 /// （`fe.within_input()`、切片なし）をそのまま使う。`fe`はRE本体と同じ`y`・`x`・
 /// `entity`（2-wayは`time`も）にwithin変換を適用済みのため、ここで変換し直すのと
 /// ビット単位で同じ値になる（同じ変換を二度計算しないため再利用する）。

@@ -22,8 +22,7 @@
 //! （どの列がDKの時点かを明示させ、意図と違う列が選ばれても気づけない状況を避けるため。
 //! `dk_time`未指定は`ValidationError`、`parse_panel_cov_kind`参照）。2-wayでも`dk_time`が
 //! 常にDK計算に使われ、`effects[1]`と別の時間粒度（四半期の固定効果に年次のDK等）も指定できる
-//! （詳細な経緯・engine側の対応する変更は`engine/src/panel/fe.rs`モジュールdoc
-//! 「Driscoll-Kraay型パネルHAC対応」参照）。
+//! （`engine/src/panel/fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」参照）。
 //!
 //! ## `cov_type`の非対応値
 //!
@@ -732,7 +731,7 @@ pub(crate) fn build_fe_input(
 /// 取得する
 /// （`std_errors`/`test_stats`/`p_values`/`conf_lower`/`conf_upper`はFE自身が`cov_type`・
 /// 自由度調整を反映して計算し直した値のため、`FeEstimator`自身のgetterを使う——
-/// `engine/src/panel/fe.rs`モジュールdoc「`OlsEstimator`への委譲」参照）。
+/// `engine/src/panel/fe.rs`モジュールdoc「`FeEstimator::fit`のパイプライン」参照）。
 ///
 /// # Errors
 /// - `build_fe_input`が返すエラー（列抽出・y/x/effects/dk_timeの重複・`cov_type`文字列の

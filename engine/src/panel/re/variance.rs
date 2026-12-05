@@ -98,8 +98,7 @@ pub(super) struct VarianceComponents {
 ///   （`FeEstimator::fit`、`FeCovType::Classical`固定——`cov_type`は残差そのものには
 ///   影響しないため）を呼び、そのwithin回帰残差平方和とFE自身の`df_resid()`
 ///   （`n - k_tv - n_entities`、`k_tv`は時間変化のある列の数）から`SSR / df_resid`として求める
-///   （`re-spec.md`3.2節「σ_ε²の推定はFEのwithin回帰の残差分散をそのまま利用する」、
-///   RE→FE→`OlsEstimator`の委譲チェーン）。FEは分散ゼロの列を拒否するため、時間不変の列は
+///   （`re-spec.md`1章「σ_ε²の推定はFEのwithin回帰の残差分散をそのまま利用する」）。FEは分散ゼロの列を拒否するため、時間不変の列は
 ///   内部FEに渡さない（`time_varying_regressor_indices`。REは時間不変の列を許容する、
 ///   `re-spec.md`3.1節。`plm`が定数列を除いてwithin回帰の自由度を数えるのと同じ）。
 /// - **σ_u²（individual variance）**: 1-wayは`plm`の`swar`のトレース形（`dfcor = 3`）。
@@ -135,7 +134,7 @@ pub(super) fn swamy_arora_variance_components(
     confidence_level: f64,
 ) -> Result<VarianceComponents, PanelError> {
     // faerのグローバル並列度をPar::Seqに固定する（`crate::shared::parallelism`。
-    // 委譲先の`FeEstimator::fit`/`OlsEstimator::fit`自身も呼ぶが、`cargo test -p engine`で
+    // 委譲先の`FeEstimator::fit`自身も呼ぶが、`cargo test -p engine`で
     // この関数を直接叩く経路との統一のためここでも呼ぶ、
     // `.claude/rules/rust-style.md`「パフォーマンス」参照）。
     crate::shared::parallelism::ensure_serial();

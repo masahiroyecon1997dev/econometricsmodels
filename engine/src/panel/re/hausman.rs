@@ -86,15 +86,15 @@ fn hausman_wald_f(
 /// のは`plm::phtest(method = "aux")`と同じ扱い。バランスパネルでは`θ_i`が全個体共通のため
 /// どちらでも同値だが、不均衡パネルでは値が異なる。
 ///
-/// 補助回帰の共分散はRE本体の`cov_type`に連動させる（Classical/Hc1〜Hc3は`OlsEstimator`の
-/// 同名`CovType`、Cluster/Dkは`panel_cluster_cov_params`/`panel_driscoll_kraay_cov_params`を
+/// 補助回帰の共分散はRE本体の`cov_type`に連動させる（Classical/Hc1〜Hc3は`AuxiliaryFit`に
+/// 同名の`CovType`を渡し、Cluster/Dkは`panel_cluster_cov_params`/`panel_driscoll_kraay_cov_params`を
 /// 補助回帰の設計行列・残差に適用。`re.rs`のモジュールdoc「ハウスマン検定」参照）。クラスターは
 /// RE本体の共分散と同じ列（`cov_type`の`groups`）を使う。
 /// 統計量はWald統計量そのもの（`wald_test_last_columns`/`wald_f_test`が返すF統計量の`k`倍）、
 /// p値は`χ²_k.sf(stat)`。
 ///
-/// `fe`は`swamy_arora_variance_components`が返した1-way FE推定量で、`X̃`は
-/// その推定が`OlsEstimator`へ委譲したwithin変換済み設計行列（`fe.within_input().x()`）を
+/// `fe`は分散成分の推定（`variance_components`）が返した内部FE推定量で、`X̃`は
+/// その推定が持つwithin変換済みの設計行列（`fe.within_input().x()`）を
 /// 再利用する。`fe`はRE本体と同じ個体効果構造（1-wayは`time`なし、2-wayは`time`あり）で`within_transform_one_way`/`within_transform_two_way`を適用済みの
 /// ため、変換し直すのとビット単位で同じ値になる（同じ変換を二度計算しないため再利用する）。`y_star`/`x_star`はRE本体の
 /// 回帰に渡した準偏差変換済みの`y`と傾き`X`（変換済み定数列は含まない）そのもの。
@@ -128,7 +128,7 @@ pub(super) fn re_hausman_test(
         return Ok(None);
     }
 
-    // `X̃`は内部FE推定が`OlsEstimator`へ委譲したwithin変換済み設計行列（切片なし、
+    // `X̃`は内部FE推定が持つwithin変換済みの設計行列（切片なし、
     // `fe.within_input().x()`）から取り出す。`within_transform_one_way`/`within_transform_two_way`で
     // 変換し直すのとビット単位で同じ値（関数docコメント参照）。
     debug_assert_within_reuse_contract(fe, k_tv);
@@ -186,7 +186,7 @@ pub(super) fn re_hausman_test(
         OlsInput::from_column_slices(y_star, &columns, names, true, dep_var_name.to_string())
             .map_err(to_err)?;
 
-    // Classical/Hc1〜Hc3は`OlsEstimator`の同名`CovType`でそのまま当てはめる。Cluster・Dkは
+    // Classical/Hc1〜Hc3は`AuxiliaryFit`に同名の`CovType`を渡して当てはめる。Cluster・Dkは
     // `OlsEstimator`が`String`列でグループ化する・Newey-West型HACと別物のため使わず、
     // `params`・`residuals`がcov_typeによらないことを使って、Classicalで当てはめた補助回帰から
     // 得て共分散だけ整数コード版（`panel_cluster_cov_params`/`panel_driscoll_kraay_cov_params`）で

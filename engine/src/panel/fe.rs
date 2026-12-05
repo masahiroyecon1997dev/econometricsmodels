@@ -201,7 +201,7 @@ pub(crate) use within::{within_transform_one_way, within_transform_two_way};
 
 /// FEの推定結果。`within`変換したデータに最小二乗をあてはめ、`cov_type`
 /// ・自由度調整を反映した標準誤差等を計算し直す
-/// （モジュールdoc「`FeEstimator::fit`のパイプライン」「自由度調整」「`cov_type`対応」参照）。
+/// （モジュールdoc「`FeEstimator::fit`のパイプライン」「自由度とF統計量」「`cov_type`対応」参照）。
 ///
 /// フィールドはprivate（`.claude/rules/rust-style.md`「推定量構造体の設計」）。
 #[derive(Debug)]

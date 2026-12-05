@@ -56,8 +56,9 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   entity-demean値が単に0になるだけで、REの数学的定義自体はsingletonを許容するため）。この
   相違は「σ_ε²の推定はFEのwithin回帰の残差分散をそのまま利用する」という設計の意図的な
   帰結であり、ベンチマーク/テストフィクスチャは全エンティティ`T_i>=2`を確保して作成する。
-- between回帰は切片+傾き`k`個で`k+1`パラメータのため個体数`N > k+1`が必要（`N <=
-  k+1`だと`PanelError::BetweenRegressionFailed`。`linearmodels`自身も`N=k+1`ちょうど
+- between回帰は切片+傾き`K_b`個で`K_b+1`パラメータのため個体数`N > K_b+1`が必要（`N <=
+  K_b+1`だと`PanelError::BetweenRegressionFailed`。`K_b`は定数列と別名の列を落とした後の
+  傾きの数で、落とす列が無ければ説明変数の数`k`。`linearmodels`自身も`N=k+1`ちょうど
   で`ZeroDivisionError`になることを実地確認済み）。
 - 欠損値（null・NaN/無限大）は常にエラー（方針は[`docs/guide/validation.md`](../guide/validation.md)）。
 
@@ -483,7 +484,7 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
 pyerr`、FE/RE共有）を使う。RE固有の追加バリアントは`BetweenRegressionFailed`（between回帰の
 失敗）・`QuasiDemeanedRegressionFailed`（最終的な準偏差変換後の委譲回帰の失敗）で、いずれも
 FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類に従う（特異行列等なら
-`ComputationError`、それ以外は`ValidationError`）。例えばbetween回帰は`N <= k + 1`（`N`=個体数）
+`ComputationError`、それ以外は`ValidationError`）。例えばbetween回帰は`N <= K_b + 1`（`N`=個体数）
 だと内側が観測数不足になり`ValidationError`になる。
 
 ## 4. テスト

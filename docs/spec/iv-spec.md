@@ -540,7 +540,7 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   engineは列の数と長さしか検査しない）。点推定に使った行列と重みは補助回帰の前に手放し、第一段階の
   残差と同時に持つ時間を短くする。`fit`が回す側（`engine`の単体利用）の第一段階の失敗は`FirstStageFailed`。
 - **想定内の理由で失敗した場合は`fit()`全体を失敗させず`None`にする**（`FirstStageFailed`/
-  `SecondStageFailed`の"all-or-nothing"方針とは意図的に異なる）。想定内の理由は3つ:
+  `SecondStageFailed`の"all-or-nothing"方針とは意図的に異なる）。想定内の理由は5つ:
   (1) 拡張回帰が完全フィット（`y`が第二段階の説明変数と第一段階残差で丸め誤差の範囲で
   厳密に説明される。`sigma^2 = 0`でワルド統計量が定義できない）、第一段階残差が他の列と共線に
   なり設計行列が特異になる（第一段階の残差が0になる退化ケースは第一段階が`PERFECT_FIT`で
@@ -548,13 +548,16 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   列が多い（`k_exog+2*k_endog`列）ため、境界的なサンプルサイズでは第二段階は成功するが
   拡張回帰は観測数不足になりうる。(3) `cov_type`がHC2・HC3で、拡張回帰のレバレッジが1の行がある
   （`UnitLeverage`。構造式・第一段階が通っても、列が多い拡張回帰では起こりうる。係数の標準誤差の
-  `UnitLeverage`は`fit()`を失敗させる。FE-IVも同じ扱い）。**それ以外の失敗（数値的なほぼ特異性等）は`None`へ
-  握りつぶさず`IvError::HausmanRegressionFailed`として伝播する**（広すぎる`Err(_)`
+  `UnitLeverage`は`fit()`を失敗させる。FE-IVも同じ扱い）。(4) `cov_type=cluster`で、拡張回帰の傾き係数の数
+  （残差の列の分だけ構造式より多い）に対してクラスター数が足りない（`InsufficientClustersForInference`）。
+  (5) 拡張回帰のWald検定などが数値的にほぼ特異（`NearSingularMatrix`。傾き係数間の準多重共線性等）。
+  **それ以外の失敗は`None`へ握りつぶさず`IvError::HausmanRegressionFailed`として伝播する**（広すぎる`Err(_)`
   キャッチで実装バグを隠さないため）。
 - `x_endog=[]`のときも`None`（同じ意味論に統合）。
-- **p値のF分布の分母自由度は拡張回帰自身の`df_resid`（主構造式の`df_resid - n_endog`）**（`OlsEstimator::wald_test_last_columns`
-  と同じ）。統計量は主モデルの自由度に依存しないので、主構造式の`df_resid`を流用しても統計量は機械精度で一致し、p値
-  だけが最大0.2%程度（`small_n`、自由度37と36）ずれる。統計量とp値は別々に照合する。
+- **p値のF分布の分母自由度は拡張回帰の推論の自由度**（`cov_type=cluster`は`G-1`、それ以外は拡張回帰の`df_resid`で、
+  主構造式の`df_resid - n_endog`。`AuxiliaryFit::wald_last_columns`が返す値）。統計量は主モデルの自由度に依存しないので、
+  主構造式の`df_resid`を流用しても統計量は機械精度で一致し、p値だけが最大0.2%程度（`small_n`、自由度37と36）ずれる。
+  統計量とp値は別々に照合する。
 
 ### 3.7 `first_stage()`
 

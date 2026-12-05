@@ -14,7 +14,7 @@ $ARGUMENTS が指定されていればそのパターンに絞る。指定がな
 ## 手順
 
 1. `cargo test -p engine $ARGUMENTS` を実行する。
-2. `pytest tests $ARGUMENTS --check-no-skips` を実行する。スキップは0件のはず（出たら原因を調べる。全体実行で件数が変わったら、まず`_lib`のビルドの種類を疑う。`.claude/rules/testing-policy.md`「テストをスキップしない」）。
+2. `uv run --no-sync maturin develop` でデバッグ拡張をビルドし直してから、`uv run --no-sync pytest tests $ARGUMENTS --check-no-skips` を実行する。`cargo test`はPythonの拡張を更新しないので、ビルドし直さないと古い拡張を検証して成功しうる。`--no-sync`を外すと`uv run`が拡張をreleaseで再ビルドし、テスト専用関数が消える。スキップは0件のはず（出たら原因を調べる。全体実行で件数が変わったら、まず`_lib`のビルドの種類を疑う。`.claude/rules/testing-policy.md`「テストをスキップしない」）。
 3. 失敗があれば、以下の観点で原因を切り分ける。
    - 実装のバグか
    - リファレンス実装（statsmodels/linearmodels/R）との前提の違い（計算方法の差異）か

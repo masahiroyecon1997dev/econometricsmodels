@@ -49,7 +49,7 @@ allowed-tools: Read, Write, Bash(python3 -m benchmark.:*), Bash(python -m benchm
 - Rスクリプトはパッケージ単位で1ファイルに分けている（旧`run_r_benchmark.R`の単一ディスパッチャから分割）。cov_type→vcov分岐自体（lmはHC0-3・weight対応、ivregはHC0-1のみ対応等の差分がある）は共通化していない。
   - `benchmark/linear/references/run_lm_crosscheck.R`: base R `lm` + sandwich/lmtestによるOLS/WLS標準誤差クロスチェック（classical/HC0-3/cluster/HAC対応、`weights`引数でWLSにも対応）。動作検証済み、正式なクロスチェックとして使用中。
   - `benchmark/linear/references/run_lm_predict_crosscheck.R`: `predict()`のクロスチェック用。
-  - `benchmark/panel/run_plm_benchmark.R`: plmパッケージ。未検証（Phase4着手時に確認）。
+  - `benchmark/panel/run_plm_benchmark.R`: plmパッケージ。REのクロスチェックに使用中（`benchmark/panel/references/r.py`の`run_re_plm_r`から呼ぶ）。`plm`のindex指定（individual/time列）は手法・データセットごとに調整が必要。
   - `benchmark/panel/cluster_cases.py`（Rスクリプトではない、panel系統のPythonヘルパー）: クラスターを動的に付与する凍結CSV（クラスター不均衡`fe_baseline_cluster_imbalanced.csv`、k=1の`fe_baseline_k1.csv`）のファイル名定数（`freeze.py`の`filename_suffix`と共有）と、クラスター列の生成（`cluster_imbalanced_groups`・`cluster_imbalanced_frame`・`cluster_g3_groups`）。生成側・テスト側で同じ列を共有する。
   - `benchmark/panel/_plm_common.R`: panel系のplm Rスクリプトが共有する部品（cov_type別のplm `vcov`関数`plm_vcov_function`・t検定の自由度`plm_t_df`・t統計量/p値/信頼区間への変換`plm_t_inference`）。`source()`で読み込む（`benchmark/common/_common.R`と同じ方式）。cov_type→vcovの対応を変えるときはここだけを直す（FEの`run_plm_fe_benchmark.R`はvcovの式が異なり`plm_t_inference`だけを使う）。
   - `benchmark/panel/constants.py`（FE/RE）: 複数のケース定義・生成スクリプト・テストが共有する定数（`PANEL_COV_TYPES`・`HAUSMAN_KEY`・`SCENARIO_X_COLS`）。
@@ -77,5 +77,4 @@ allowed-tools: Read, Write, Bash(python3 -m benchmark.:*), Bash(python -m benchm
 ## 既知の未確定事項
 
 - **Wooldridgeデータセットは`benchmark/<系統>/freeze.py`での固定化対象外**（`wooldridge`パッケージ自体はMITライセンスだが、同梱データの著作権が原典の教科書側にある可能性があり、フィルタ後の部分集合であってもリポジトリにCSVとして再配布してよいか未確認のため。ユーザー確認済み）。合成データセットとは異なり、Wooldridgeデータは`load_wooldridge.py`経由で都度ロードし続ける。ライセンスが明確になれば固定化を再検討する。
-- `benchmark/panel/run_plm_benchmark.R`は引き続き未検証。特に`plm`のindex指定（individual/time列）は手法・データセットごとに調整が必要。
 - フィクスチャJSONの正式なディレクトリ構成・命名規則は、実際に`tests/`を作る際に確定する。

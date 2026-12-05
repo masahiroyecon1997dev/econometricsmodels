@@ -29,6 +29,7 @@ $ARGUMENTS
    - `cargo clippy --all-targets -- -D warnings` を実行し、警告ゼロにする。
    - `cargo fmt --check` を実行し、崩れていれば `cargo fmt` で修正する。
    - 関連する既存テストがあれば `cargo test` で実行し、デグレがないか確認する。
+   - 関連するpytestは、`uv run --no-sync maturin develop` で拡張をビルドし直してから `uv run --no-sync pytest` で実行する（ビルドし直さないと、変更前の拡張を検証して成功しうる）。
 
 4. **コードレビュー**
    - `.claude/agents/rust-reviewer.md`（`rust-reviewer`サブエージェント）に、変更したファイルと実装の背景（対応するIssue番号・設計判断）を渡してレビューを依頼する。実装直後は明示的な指示がなくてもプロアクティブに呼び出す（このスキル自身のIssue完了条件には含めない、後続ステップとして必ず実施する）。

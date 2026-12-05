@@ -78,6 +78,8 @@ $ARGUMENTS
 
 5. **検証**
    変更した層に応じて`cargo test` / `pytest`を実行し、デグレがないか確認する。
+   `engine`/`engine_pybind`を変更した場合の`pytest`は、`uv run --no-sync maturin develop`で
+   拡張をビルドし直してから`uv run --no-sync pytest`で実行する（古い拡張を検証して成功しうる）。
    `engine`/`engine_pybind`を変更した場合は`rust-reviewer`、`python_package`を変更した場合は
    `python-reviewer`をプロアクティブに呼び出す（CLAUDE.mdの既定運用と同じ）。
    **上記以外の層（`benchmark/`・`tests/`・ドキュメントのみの変更等）を含め、

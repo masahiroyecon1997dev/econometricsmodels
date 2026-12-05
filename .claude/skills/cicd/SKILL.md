@@ -26,7 +26,7 @@ $ARGUMENTS
    - `benchmark_performance.yml`: `performance/compare_<method>.py`（＋共通ハーネス`performance/_perf_harness.py`）を手法ごとのmatrixジョブ（`method: [ols, wls, ...]`）で定期実行、job summaryへの結果出力。タグpush + `workflow_dispatch`トリガー。
    - `cd_docs.yml`: mkdocs → GitHub Pages（未実装）。
 2. 既存のワークフローファイルがあれば内容を読み、既存の構成・命名規則に合わせる。
-3. path-triggerを適切に設定し、無関係な変更でCIが走らないようにする（engine側とpython側のワークフローを混在させない）。
+3. トリガーの`paths`フィルタは`push`に付け、engine側とpython側のワークフローを混在させない。必須ステータスチェックに登録するワークフロー（`ci_engine.yml`・`ci_python.yml`）の`pull_request`には`paths`フィルタを付けない（付けると、対象パスに触れないPRがマージ不能になる。CLAUDE.md 8章）。必須に登録しないワークフローは`pull_request`も絞ってよい（例: `ci_workflows.yml`）。
 4. 変更内容を提示し、問題なければファイルに反映する。
 
 ### B. CI失敗の調査の場合

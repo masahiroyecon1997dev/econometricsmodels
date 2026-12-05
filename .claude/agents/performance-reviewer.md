@@ -13,7 +13,7 @@ CLAUDE.md（特に1章・7章）、`.claude/rules/python-style.md`、`.claude/ru
 
 - `performance/compare_<method>.py` は手法固有の「変わる部分」を `PerfAdapter` にまとめ `run_cli()` に渡すだけ。計測ロジック（サブプロセス隔離・release ビルド検知・1スレッド固定・ウォームアップ1回＋`repeats` 回の中央値・ピーク RSS）はハーネス側が持つ。
 - `PerfAdapter` のスイープ軸デフォルト: `n_sweep=(10_000, 100_000, 1_000_000)`（`n_sweep_fixed_k=5`）、`k_sweep=(5, 20)`（`k_sweep_fixed_n=10_000`）。n・k軸は既定の標準誤差（`default_cov_case`）のみ。標準誤差の種類は cov 軸（`cov_cases` 全て、`cov_sweep_n=100_000`・`k=n_sweep_fixed_k`）で回す。method 軸は `extra_methods` を代表点1つ（既定の標準誤差・`k=n_sweep_fixed_k`・`n=n_sweep[-1]`）で回す。
-- 手法アダプタがこれらを**上書きしてよい**（数値破綻・リファレンス実装の計測不能等の正当な理由がある場合）。上書き時は「コメントに具体的理由（Issue 番号・実測根拠）」と「`docs/performance/<method>.md`『既知の限界』への記載」の両方を要求する。
+- 手法アダプタがこれらを**上書きしてよい**（数値破綻・リファレンス実装の計測不能等の正当な理由がある場合）。上書き時は「コメントに具体的理由（何が起きるか・実測根拠。Issue 番号は書かない、CLAUDE.md 6章）」と「`docs/performance/<method>.md`『既知の限界』への記載」の両方を要求する。
 
 ## レビュー観点
 
@@ -32,7 +32,7 @@ CLAUDE.md（特に1章・7章）、`.claude/rules/python-style.md`、`.claude/ru
 1. **DGP の中立性**: `build_dataframe(n, k, seed)` が決定的で、両ライブラリが**同一データ**を食う（engine=polars、リファレンス=同じ df の `.to_pandas()`）。派生列（cluster 群・weight 列）は `build_dataframe` で付与し、ライブラリごとに再乱択していないか。
 2. **シナリオ選択の妥当性**: 選んだ合成データシナリオ・seed・（該当手法では）打ち切り率・条件数・不均一分散の有無が「中立なデフォルト」か。engine に有利／リファレンスに不利な病理ケースを選んでいないか。選択理由が docstring / doc にあるか。
 3. **cov_cases**: その手法が対応する標準誤差を漏れなく並べているか（新しい cov_type を足したのにケースが無い、は指摘）。cluster は `cluster_cases()` の 2×2（パネルは entity 固定の1ケース）。リファレンス実装がその cov_type を**対称にネイティブサポート**するか（statsmodels discrete model の `opg` 非対応や `hc1` の暗黙フォールバック、linearmodels の HC2/HC3 非対応のような、同等物が無いケースを `CovCase.libraries` で engine 単独にしているか）。engine と同じ推定量を測っているか（係数・標準誤差が一致するか、GMM の反復回数が揃うか）。
-4. **method 軸**: `extra_methods` が候補を網羅しているか。除外がある場合は Issue 参照コメントがあるか（例: 発散する method の除外）。
+4. **method 軸**: `extra_methods` が候補を網羅しているか。除外がある場合は理由を書いたコメントがあるか（例: 発散する method の除外。Issue 番号ではなく理由を書く）。
 5. **スイープ範囲の上書き**: `n_sweep` / `k_sweep` / `k_sweep_libraries` / `extra_methods` がハーネスのデフォルトから外れる場合、コメントの理由と `docs/performance/<method>.md`「既知の限界」の記載が揃っているか。両者が食い違っていないか。
 6. **`repeats` / `seed`**: デフォルト（`default_repeats=3`）から変える場合の理由。少なすぎる repeats で外れ値に振られていないか。
 

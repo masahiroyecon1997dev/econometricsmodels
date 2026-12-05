@@ -94,11 +94,15 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 - **丁度識別（`len(instruments) == len(x_endog)`）では、GMMの点推定は`gmm_weight_type`に
   よらず2SLSと数値的に一致する**（GMMの一般的性質: モーメント条件を正確に0にできるため
   重み行列が点推定に影響しない）。共通GMM推定コアで自然に吸収され、特別な分岐は不要。
-- **2SLSはGMMの特殊ケース**（`gmm_weight_type="classical"`、`gmm_type="one_step"`）として点推定は
-  数値的に一致するが、実装（`TwoSlsEstimator`/`GmmEstimator`）は意図的に独立させている
-  （`TwoSlsEstimator`は`cov_type`対応の推論統計量一式・Sargan・Wu-Hausmanを持つのに対し
-  `GmmEstimator`は点推定の重みと過剰識別検定（Hansen J）が別物のため、委譲すると過剰設計になる。
-  Wu-Hausmanの補助回帰だけは2SLSと共有する、3.6節）。
+- **2SLSはGMMの特殊ケース**（`gmm_weight_type="classical"`、`gmm_type="one_step"`または`"two_step"`）として
+  点推定は数値的に一致するが（`fit_matches_two_sls_point_estimate_when_weight_type_is_classical`）、実装は
+  意図的に独立させ、`TwoSlsEstimator`を`GmmEstimator`に委譲しない。理由:
+  - 2SLSが要るのは重みの1通りだけで、`GmmType`と重みの組み合わせ全体を引きずるのは過剰設計になる。
+  - 持つ推論統計量が違う（2SLSはt・F分布とSargan、GMMはz・χ²分布とHansen J）。
+  - 2SLSは第一段階回帰の当てはめ値と残差を推定の中で使う。GMMはモーメント条件`Z'(y-Xβ)=0`を直接使い、
+    第一段階が要るのはWu-Hausman検定だけ。
+
+  Wu-Hausmanの補助回帰（3.6節）と、共分散・検定の中立な計算（3.1節）は共有する。
 - 欠損値（null・NaN/無限大）は常にエラー（方針は[`docs/guide/validation.md`](../guide/validation.md)）。
 
 ## 2. 結果構造体

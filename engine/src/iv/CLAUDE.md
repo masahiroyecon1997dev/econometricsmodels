@@ -39,7 +39,7 @@
 
 ## 2SLSとGMMの共有範囲
 
-- **`TwoSlsEstimator`と`GmmEstimator`の`fit()`は独立に実装し、GMMを2SLSへ委譲しない。共通の読み出し口は`common/estimate.rs`の`IvEstimate` trait（`engine_pybind`が`IVResult`の共通フィールドを一度だけ詰める口）で、推定量ごとに意味が違うもの（`sargan_*`・`hansen_j_*`・`wu_hausman_*`・`n_iter`等）は入れない。traitを広げるのは3つ目の推定量が出てから**: `Classical`のGMMと2SLSは点推定が一致するが、持つ推論統計量の範囲が違う（理由は`gmm.rs`のモジュールdoc「2SLSとの共通化の判断」）。詳細: `docs/spec/iv-spec.md`3.1節。
+- **`TwoSlsEstimator`と`GmmEstimator`の`fit()`は独立に実装し、GMMを2SLSへ委譲しない。共通の読み出し口は`common/estimate.rs`の`IvEstimate` trait（`engine_pybind`が`IVResult`の共通フィールドを一度だけ詰める口）で、推定量ごとに意味が違うもの（`sargan_*`・`hansen_j_*`・`wu_hausman_*`・`n_iter`等）は入れない。traitを広げるのは3つ目の推定量が出てから**: `Classical`のGMMと2SLSは点推定が一致するが、持つ推論統計量の範囲が違う（理由は`docs/spec/iv-spec.md`1.2節）。詳細: `docs/spec/iv-spec.md`1.2節・3.1節。
 - **共分散・検定の中立な計算（classicalの共分散・HCの行スケール`hc_scales`と`hc_meat`・`hac_meat`・`cluster_meat`と補正・HACラグの解決・Waldの二次形式`wald_quadratic_form`（対称化込み）と`wald_f_test`/`wald_chi2_test`）は`shared/`の共有関数を使い、推定量ごとに複製しない。スコアに依存する部分（HCのレバレッジ、小標本補正の分母）だけを推定量が決めて値として渡す（`HcScale`）**: 複製すると`Par::Seq`やWaldの対称化のような数値上の修正が片方に漏れる（IV・TobitだけWaldの対称化が無く、準共線で大きく外れた）。回帰ガード: `tests/cross_method/test_wald_ill_conditioned.py`。詳細: `docs/spec/iv-spec.md`3.1節。
 - **レバレッジが1の行（HC2・HC3）は共有の`hc_scales`が`UnitLeverage`を返す。呼び出し側でレバレッジを検査しない**: 係数の標準誤差と第一段階は失敗させ、診断（KP・有効Fは`hc_row_scales`が`None`、Wu-Hausmanは`None`）は`fit()`を止めない。詳細: `docs/spec/iv-spec.md`3.6節。
 - **2SLSの点推定・Sargan・部分F・Wu-Hausmanの列は`shared/instrumental_variables.rs`の行列版を使い、`OlsEstimator`で第二段階を回さない（`second_stage`フィールドを持たない）**: 共分散・全体FがQRを共有するので1本で済む。`n_absorbed`で固定効果つき（FEIV）も同じ関数を呼べる（個体ダミー入りとwithin変換が一致するFrisch-Waugh-Lovell）。回帰ガード: `dummies_in_the_regressors_equal_the_demeaned_data_with_absorbed_parameters`。詳細: `docs/spec/iv-spec.md`3.4.1節。

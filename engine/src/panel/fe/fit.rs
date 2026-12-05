@@ -190,7 +190,7 @@ pub(in crate::panel) fn fit_fe_from_within(
     // 残差`ỹ - Qb̃`）から求める。共分散・全体F検定と同じQR 1本で済ませ、ランク落ちは`R`（k×k）の
     // 列ピボットQRで判定する（n×kの列ピボットQRと`(X̃'X̃)⁻¹`を別に走らせない。`cov_type`ごとの
     // 標準誤差は下記でFE自身が計算し直すため、`OlsEstimator`の推論は使わない。`fe.rs`のモジュールdoc
-    // 「`cov_type`対応」参照）。`x=[]`（固定効果のみのモデル）だとwithin変換後の設計行列`x`も
+    // 「`FeEstimator::fit`のパイプライン」参照）。`x=[]`（固定効果のみのモデル）だとwithin変換後の設計行列`x`も
     // 0列になり`k=0`になるが、`OrthonormalDesign`は0列も受理する。
     let design = OrthonormalDesign::new_checked(within_input.x()).map_err(|err| {
         PanelError::WithinRegressionFailed {

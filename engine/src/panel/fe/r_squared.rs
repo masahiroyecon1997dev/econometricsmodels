@@ -27,10 +27,10 @@ pub(super) fn slope_only_residual(y: &[f64], x: &[Vec<f64>], params: &Mat<f64>, 
 /// 側で`self.weights.values2d`（サンプルウェイト、`PanelOLS`の`weights`引数）が全て`1.0`
 /// （＝ユーザーが明示的な重みを指定していない）なら`w`を無条件に全要素`1.0`へ上書きする
 /// （`if np.all(self.weights.values2d == 1.0): w = np.ones_like(w)`）。**FEは`weights`引数を
-/// サポートしない**（CLAUDE.md 1.3節「見送り」）ため、この分岐が常に成立し
+/// サポートしない**（`panel-common.md`1.3節）ため、この分岐が常に成立し
 /// `T_i`ベースの重みは実質的に到達不能（重み付き版は不均衡パネルで`linearmodels`と
 /// 数値が食い違う）。エンティティコード（`GroupCodes`、辞書順）で集計する（`panel_cluster_cov_params`
-/// と同じ理由でグループ間加算の順序を固定する、`fe.rs`のモジュールdoc参照）。
+/// と同じ理由でグループ間加算の順序を固定する、`panel-common.md`4.6節）。
 ///
 /// `TSS <= 0`（全エンティティ平均がゼロ等）なら`linearmodels`と同じく`0.0`を返す。
 pub(in crate::panel) fn fe_r_squared_between(

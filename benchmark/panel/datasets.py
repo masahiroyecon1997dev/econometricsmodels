@@ -5,10 +5,10 @@
 （不均衡パネル、singletonグループ、within変換後の分散ゼロ変数、
 クロスセクション相関＝Driscoll-Kraay HACの動機）を持つデータを生成する。
 
-`entity`/`time`列は文字列のゼロ埋めID（例: "e00", "t00"）にする。`time`は
-辞書順=時系列順になる形式で渡す契約（`engine/src/panel/fe.rs`モジュールdoc
-「Driscoll-Kraay型パネルHAC対応」参照、DK・2-way固定効果の正規化規約が
-この契約に依存する）。
+`entity`/`time`列は文字列のゼロ埋めID（例: "e00", "t00"）にする。文字列の時点は
+辞書順に並ぶので、ゼロ埋めで時系列順と一致させる（DKと2-way固定効果の正規化は
+時点の順序に依存する。`engine/src/panel/fe.rs`モジュールdoc
+「Driscoll-Kraay型パネルHAC」参照）。
 
 `alpha_i`（エンティティ固定効果）は`x1`と相関させている（`entity_latent`を
 共有する潜在変数として、`alpha_i`にも`x1`の水準にも同じ潜在変数を混ぜ込む）。

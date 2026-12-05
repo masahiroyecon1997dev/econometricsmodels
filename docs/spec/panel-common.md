@@ -27,7 +27,7 @@ Swamy-Arora分散成分推定の具体式、固定効果の復元等）は[`fe-s
   明示しない設計は、意図と違う列が選ばれても気づけないため。`dk_time`は2-wayでも常にDK計算に使われ、
   「2-wayの固定効果構造に使う時点粒度」と「DK HACカーネルに使う時系列粒度」が異なるケースにも
   対応する。engine側は`FeCovType::Dk { bandwidth, time: TimeKeys }`（`time`は必須）として実装
-  （`engine/src/panel/fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」参照）。REも同じ規約
+  （[`fe-spec.md`](./fe-spec.md)3.3節）。REも同じ規約
   （`ReInput.time`が2-wayの時間次元、DKの時点列は`ReCovType::Dk { time }`で別に渡す）。
 - **`effects`にまとめた理由（個体と時点を1つの必須引数にする）**（全手法共通の基準は
   [`api-conventions.md`](./api-conventions.md)）:
@@ -129,7 +129,7 @@ dict）と名前が衝突する。不均衡な2-way RE対応時に形が決ま�
 `classical` / `hc1`〜`hc3` / `cluster` / `dk`。**`hc0`はスコープ外**（仕様判断。他パッケージの有無は
 理由にしない: fixestは`vcov = "HC0"`を受け付けないが、plm 2.6.7は提供する）ため、`FeCovType` enumは
 `Hc1`/`Hc2`/`Hc3`のみを持つ。`dk`はOLSの`hac`と別の推定量なので別の名前にしている。詳細・数式は
-`engine/src/panel/fe.rs`モジュールdoc「`cov_type`対応」参照。**`dk`はOLSの`hac`の実装を
+[`fe-spec.md`](./fe-spec.md)3.3節と[`docs/methods/fe.md`](../methods/fe.md)参照。**`dk`はOLSの`hac`の実装を
 そのまま流用しない**。OLSの`hac`はグローバルな時系列順序（`hac_time`）に対する単純な
 Newey-West型HACだが、これをパネルにそのまま適用すると異なるエンティティの観測を単一の
 時系列カーネルに混ぜてしまい、経済学的に不正確になる。パネル用に**Driscoll-Kraay型の

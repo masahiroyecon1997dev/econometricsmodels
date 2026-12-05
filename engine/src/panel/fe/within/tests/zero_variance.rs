@@ -222,7 +222,7 @@ fn validate_no_zero_variance_regressors_with_no_regressors_succeeds() {
 
 #[test]
 fn validate_no_zero_variance_regressors_with_zero_observations_and_a_regressor_succeeds() {
-    // n=0（`column_is_zero_variance`のn=0分岐、`fe.rs`のモジュールdoc参照）は「回帰変数0列」
+    // n=0（`column_is_zero_variance`のn=0分岐）は「回帰変数0列」
     // （上のテスト）とは別に、「観測数0だが回帰変数自体は1列存在する」ケースでも
     // 明示的に確認する（列は空`Vec`になるが、列は存在する点が上と異なる）。
     let input = FeInput::from_columns(

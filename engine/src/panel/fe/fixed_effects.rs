@@ -16,15 +16,13 @@ use crate::shared::group_codes::GroupCodes;
 /// `fe-spec.md`3.5節）。`fe.rs`のモジュールdoc「固定効果自体（α_i）の復元」参照。
 ///
 /// `BTreeMap<String, f64>`（ID→効果）を使う理由: `fe-spec.md`3.5節のPython API形状
-/// （1-wayは`dict[str, float]`、2-wayは`dict[str, dict[str, float]]`）にそのまま対応でき、
-/// かつキー順序が決定的になる（`HashMap`だとプロセスごとのハッシュシードで反復順序が
+/// （`{列名: {水準: 効果}}`）の内側の`dict`にそのまま対応でき、かつキー順序が決定的になる（`HashMap`だとプロセスごとのハッシュシードで反復順序が
 /// 変わりうる、他のグループ集約と同じ理由）。
 #[derive(Debug, Clone, PartialEq)]
 pub enum FixedEffects {
     /// エンティティID → α_i。
     OneWay(BTreeMap<String, f64>),
-    /// entity効果・time効果それぞれのID→効果（`fe-spec.md`3.5節のPython API形状のトップレベルキー
-    /// `"entity"`/`"time"`に対応）。
+    /// entity効果・time効果それぞれのID→効果（Python側のトップレベルキーは`effects`の列名）。
     TwoWay {
         entity: BTreeMap<String, f64>,
         /// 時点ID → γ_t。**時点の昇順**（値の順序、`TimeKeys`のdoc参照）に並べ、先頭の

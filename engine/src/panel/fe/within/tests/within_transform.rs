@@ -6,9 +6,8 @@ use crate::panel::fe::test_support::*;
 use crate::panel::fe::within::within_transform_one_way;
 use crate::panel::fe::within::within_transform_two_way;
 
-/// N=2（a, b）× T=2（"1", "2"）のバランスパネル。`fe.rs`のモジュールdocの導出で使った例と
-/// 同じ数値（ȳ..=4.5, ȳ_a.=2, ȳ_b.=7, ȳ_.1=3, ȳ_.2=6 →
-/// 閉形式`ỹ_it = y_it - ȳ_i. - ȳ_.t + ȳ..`で[0.5, -0.5, -0.5, 0.5]）。
+/// N=2（a, b）× T=2（"1", "2"）のバランスパネル。手計算の値はȳ..=4.5, ȳ_a.=2, ȳ_b.=7,
+/// ȳ_.1=3, ȳ_.2=6で、閉形式`ỹ_it = y_it - ȳ_i. - ȳ_.t + ȳ..`は[0.5, -0.5, -0.5, 0.5]。
 fn balanced_two_way_input(y: [f64; 4], x_columns: &[Vec<f64>]) -> FeInput {
     let entity = strings(&["a", "a", "b", "b"]);
     let time = strings(&["1", "2", "1", "2"]);
@@ -182,7 +181,7 @@ mod columns {
 
     #[test]
     fn a_balanced_two_way_panel_uses_the_closed_form() {
-        // `fe.rs`のモジュールdocの導出と同じ値（`ỹ = [0.5, -0.5, -0.5, 0.5]`）。
+        // 閉形式の手計算の値（`ỹ = [0.5, -0.5, -0.5, 0.5]`）。
         let entity = codes(&["a", "a", "b", "b"]);
         let time = codes(&["1", "2", "1", "2"]);
         let out = transform(&[&entity, &time], &[vec![1.0, 3.0, 5.0, 9.0]]);

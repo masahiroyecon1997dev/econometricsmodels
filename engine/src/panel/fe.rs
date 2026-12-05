@@ -1,161 +1,78 @@
 //! FEの推定量（`FeEstimator`）。入力データ型（`FeInput`）・within変換・`fit`の本体は子モジュール`fe/`に置く。
 //!
-//! `engine`はpolars/PyO3を知らない（`.claude/rules/rust-style.md`「責務分離」）。
-//! `engine_pybind`がpolars DataFrameから`y`/`x`/`entity`/`time`を列ごとに抽出し、
-//! それらの列を`FeInput::from_group_codes`に渡す。`FeInput`はwithin変換前の生データを
-//! 保持するだけの入れ物で、`OlsInput`/`IvInput`と異なり`faer::Mat`は組み立てない
+//! `engine`はpolars/PyO3を知らないので、列の抽出は`engine_pybind`が行って`FeInput`に渡す。`FeInput`は
+//! within変換前の生データを持つだけで、`OlsInput`・`IvInput`と違い`faer::Mat`を組み立てない
 //! （within変換（`panel::common::quasi_demean_column`）が`&[f64]`の列単位で動くため）。
 //!
-//! 計算の定義式は`docs/methods/fe.md`、導出と実装上の判断は`docs/spec/fe-spec.md`が正本。
-//! ここには各部品の契約と、コードを読むだけでは分からない理由だけを置く。
+//! 定義式は`docs/methods/fe.md`、導出と実装上の判断は`docs/spec/fe-spec.md`が正本。ここには各部品の契約と、
+//! コードを読むだけでは分からない理由だけを置く。
 //!
 //! ## `FeEstimator::fit`のパイプライン
 //!
-//! 打ち切り設定の検査 → singleton検出 → within変換（2-wayは重複する組合せの検査を内包）→ 自由度検証 → 分散ゼロの
-//! 説明変数・定数の被説明変数の検出 → `cov_type`の要件（`check_cov_requirements`）→ `confidence_level`検証 →
-//! `OrthonormalDesign::new_checked`（QR）
-//! → 完全フィット検出 → `cov_type`別の共分散行列 → 自由度調整後の統計量の再計算。
+//! 設定値の検査（`confidence_level` → `max_iter` → `tol`） → singleton検出 → 生の値が一定の説明変数・
+//! 被説明変数の検出 → within変換 → 自由度の検証 → within変換後に分散のない説明変数・被説明変数の検出 →
+//! `cov_type`の要件（`check_cov_requirements`） → `OrthonormalDesign::new_checked`（QR） → 完全フィットの検出 →
+//! `cov_type`別の共分散行列 → 自由度を調整した統計量の計算。singletonや分散のない列は自動で除外せず
+//! エラーにする（`fe-spec.md`1章）。
 //!
-//! - FEはwithin変換後のデータに最小二乗をあてはめる（Frisch-Waugh-Lovell定理により点推定は
-//!   FE推定量`β̂`と一致する）。`OlsEstimator`は経由しない: FEが使うのは`β̂`・残差・
-//!   適合度だけで、標準誤差・F検定は`cov_type`ごとにFE自身が計算し直すため。`x=[]`
-//!   （固定効果のみのモデル）でも`OrthonormalDesign`は0列を受理する。
-//! - `OlsInput::from_columns`は`include_intercept=false`で作る（within変換で全体平均も差し引か
-//!   れ、変換後データに切片は不要）。within R²・対数尤度は`gaussian_goodness_of_fit`
-//!   （`has_intercept=false`、非中心化TSS）。
-//! - `confidence_level`の範囲外と設計行列の特異性は`PanelError::WithinRegressionFailed`
-//!   （`LeastSquaresError`を包む）。観測数不足（`n <= df_model`）は先に
-//!   `InsufficientDegreesOfFreedom`で弾く。
-//! - 1-way/2-way/3次元以上（`MultiWay`）は`FeEffects`で切り替える。3次元以上は`FeInput::from_effect_groups`で
-//!   効果の各列のコードを渡し、バランスパネルでも閉形式は使わず交互射影で固定効果を除く（同じ組合せの
-//!   重複する行も許す）。HC2/HC3のレバレッジは最大の次元を消して残りの次元の密な行列を解く（`dummy_leverage`）。
-//!
-//! ## within変換
-//!
-//! - **1-way**: `y`/各`x`列にentityでのquasi-demean（θ=1）を適用する。不均衡パネルも
-//!   無条件でサポートする。
-//! - **2-way**: `time`が無ければ`PanelError::TwoWayRequiresTime`。同じ`(entity, time)`の組合せが
-//!   複数の行にあってもよい（`effects`の列は州と郡のような組合せでもよい）。全ての組合せが過不足なく
-//!   1回ずつ現れるバランスパネルは、
-//!   閉形式の二重デミーニング`ỹ_it = y_it - ȳ_i. - ȳ_.t + ȳ..`を別実装せず、「entityで
-//!   quasi-demean → その結果をtimeでquasi-demean」の2段階適用にしている（バランスパネルでのみ
-//!   閉形式と一致する。導出は`fe-spec.md`3.1節）。組合せが欠ける不均衡パネルは、entityとtimeの
-//!   水準平均を交互に引く交互射影（`shared::alternating_projections`）で計算し、打ち切りは
-//!   `FeAbsorption`で指定する。HC2/HC3のレバレッジと`fixed_effects()`も不均衡では交互射影・密な
-//!   行列で求める。
-//!
-//! ## 事前検証（within変換の前後で行うもの）
-//!
-//! - **singleton**（`validate_no_singleton_groups_*`）: 観測数1のグループを、within変換の**前**に
-//!   生の`entity`/`time`から数えて`PanelError::SingletonGroup`にする。変換後に全列ゼロの行として
-//!   最小二乗側の特異行列エラーに現れる形にはしない。自動除外はしない。複数あれば観測順で
-//!   最初の1件を報告する。2-wayはentity・timeを対称に検出し、`time`の存在確認を最初に行う。
-//! - **分散ゼロの説明変数**（`validate_no_zero_variance_regressors`）: within変換後の列の分散が
-//!   ゼロなら`PanelError::ZeroVarianceAfterDemeaning`。時間不変の変数（1-way）と、time FEと
-//!   完全共線な列（2-way）を同じ検査で拾う（`column_is_zero_variance`）。該当する列は全て
-//!   `columns`で報告する。
-//! - **定数の列・被説明変数・完全フィット**: `fe-spec.md`1章。生の値が全ての行で同じ説明変数は
-//!   `RegressorConstant`（該当列は全て報告する）、同じ被説明変数は`OutcomeConstant`、固定効果を除いた後に分散がなくなる場合は
-//!   `ZeroVarianceAfterDemeaning`・`OutcomeConstantWithinEntity`、残差がゼロなら`PerfectFit`。
+//! - 固定効果の次元は`FeEffects`（1-way・2-way・3次元以上の`MultiWay`）で切り替える。1-wayと、全組合せが
+//!   ちょうど1回ずつ現れる2-wayは閉形式のquasi-demean（2-wayはentity→timeの順の2段階）、それ以外は
+//!   交互射影（打ち切りは`FeAbsorption`。`fe-spec.md`3.1節）。
+//! - `OlsEstimator`は経由しない。FEが使うのは`β̂`・残差・適合度だけで、標準誤差とF検定は`cov_type`ごとに
+//!   自分で計算する。`x=[]`（固定効果だけのモデル）も0列として受理する。
+//! - within変換で全体平均も差し引かれるので、`OlsInput::from_columns`は`include_intercept=false`で作り、
+//!   within R²・対数尤度は非中心化TSS（`has_intercept=false`）。
+//! - 範囲外の`confidence_level`・特異な設計行列・完全フィットは`PanelError::WithinRegressionFailed`。
 //!
 //! ## 自由度とF統計量
 //!
-//! - `df_model = k + neffects`（`neffects`は1-wayなら`n_entities`、2-wayなら
-//!   `n_entities + n_periods - 1`）、`df_resid = n - df_model`。素の最小二乗の
-//!   t検定・調整済みR²・AIC/BICは`df_resid = n - k`を前提にするためFEには使えず、FE自身で
-//!   計算する。t値・p値・信頼区間は、自由度`df_inference`のt分布（`Classical`/`Hc1`〜`Hc3`は
-//!   `df_resid`、`Cluster`は`G-1`、`Dk`は`t_periods-1`）で
-//!   `shared::inference`のヘルパーを使う。AIC/BICはペナルティ項の乗数を`k`ではなく`df_model`にする。
-//! - **F統計量**（`f_statistic`/`f_p_value`）: 傾き係数`k`個が同時にゼロというWald F検定
-//!   （`linearmodels.PanelOLS`と同じ定義。固定効果ダミーは検定対象に含めない。`fixest`の
-//!   `fitstat(m, "f")`はFEダミーを含むモデル全体の検定なので定義が異なる）。`cov_type`別の
-//!   `cov_params`と`β̂`を`shared::wald::wald_f_test`（`k_constant=0`）に渡す。`k=0`は`None`。
-//!   失敗は`PanelError::FTestFailed`。入力だけで構造的な特異性が判定できる場合
-//!   （Clusterの`G <= k`、Dkの`t_periods <= k`）は共分散計算の前に
-//!   `InsufficientClustersForInference`/`InsufficientDkPeriodsForInference`で弾く。2グループ
-//!   （Clusterの`G=2`・Dkの`t_periods=2`）で全グループが各側に1観測ずつだとwithin変換で
-//!   スコアが恒等的にゼロになるため`DegenerateClusterTwoGroups`/`DegenerateDkTwoPeriods`で弾く
-//!   （`two_group_split_is_degenerate`。2-wayではtime方向の同じ構造も対象）。数値的な悪条件は
-//!   `FTestFailed`が受ける。
-//! - `linearmodels.PanelOLS`は`aic`・`bic`を提供しないため、この2つの検証は`fixest`との
-//!   比較のみで行う。
+//! - `df_model = k + neffects`（`neffects`は各次元の水準数の合計から、2つ目以降の次元ごとに1を引いた数）、
+//!   `df_resid = n - df_model`。素の最小二乗のt検定・調整済みR²・AIC/BICは`n - k`が前提なので使えない。
+//! - t値・p値・信頼区間・F検定の自由度は、`cov_type=Cluster`なら`G-1`、`Dk`なら`t_periods-1`、それ以外は
+//!   `df_resid`（fixestの`t.df="min"`）。σ̂²・調整済みR²・AIC/BICは`cov_type`によらない。AIC/BICは
+//!   対数尤度をそのまま使い、罰則項の乗数だけを`k`から`df_model`にする。
+//! - F統計量は傾き係数`k`個のWald F検定（固定効果ダミーは含めない。`linearmodels.PanelOLS`と同じ定義で、
+//!   `fixest`の`fitstat(m, "f")`とは違う）。`k=0`は`None`、失敗は`PanelError::FTestFailed`。
+//! - 入力から構造的に特異と分かる場合（クラスター数・時点数が`k`以下、2グループの退化）は、数値的な
+//!   特異性判定に任せず共分散の計算より前に弾く（`fe-spec.md`3.3節）。
 //!
 //! ## パネル固有R²
 //!
-//! `r_squared_within`/`r_squared_between`/`r_squared_overall`の3つ（bareの`adj_r_squared`は持たない）。
-//!
-//! - **within**: 実際に使ったFE構造でdemeanした残差（1-wayはentity、2-wayはentity+time）で、
-//!   `gaussian_goodness_of_fit(.., has_intercept=false)`の`r_squared`。`linearmodels`の
-//!   `rsquared_within`は2-wayでもentityのみのdemeanで固定なので、2-wayでは意図的に
-//!   食い違う（2-wayは`fixest`の`fitstat(model, "wr2")`と比較する）。
-//! - **between/overall**: `linearmodels`の`_rsquared`と一致させる。FEの`x`は定数列を含められない
-//!   ため、非中心化TSSの分岐が常に適用される。`overall`は元の`y`・`x`に`β̂`だけを当てはめた残差
-//!   （固定効果を含まない。`FeEstimator::residuals()`とは別物）、`between`はエンティティ平均への
-//!   当てはめ。**`between`に`T_i`ベースの重みを付けてはいけない**: `linearmodels`の
-//!   `_prepare_between`は不均衡パネル用の重みを計算するが、サンプルウェイト未指定なら
-//!   `_rsquared`が`1.0`に上書きし、FEは`weights`を持たない。
-//! - どちらも`TSS <= 0`なら`0.0`。
+//! - `r_squared_within`: 実際に使ったFE構造でdemeanした残差のR²。`linearmodels`の`rsquared_within`は
+//!   2-wayでもentityだけを除くので、2-wayでは一致しない（`fixest`の`wr2`と比較する）。
+//! - `r_squared_between`・`r_squared_overall`: `linearmodels`と一致させる（非中心化TSS、`TSS <= 0`なら`0.0`）。
+//!   **betweenに`T_i`の重みを付けない**（`fe-spec.md`3.4節）。
 //!
 //! ## `cov_type`対応（`FeCovType`）
 //!
-//! `shared::covariance`の`classical_cov_params`/`hc_cov_params`/`cluster_cov_params`は
-//! そのまま使えない。計算は`panel/common/panel_cov.rs`の`panel_cov_params`（`PanelStructure::FixedEffects`）が
-//! 担い、以下の点でOLSと式が異なる（導出は`fe-spec.md`3.3節）。
+//! 計算は`panel/common/panel_cov.rs`の`panel_cov_params`（`PanelStructure::FixedEffects`）。OLSの式との
+//! 違いは次の3つ（理由は`fe-spec.md`3.3節）。
 //!
-//! 1. **HC0は提供しない**（小標本補正なしのサンドイッチはパネル/FEでは提供しない仕様判断。
-//!    他パッケージの有無は理由にしない）。
-//! 2. **HC1〜HC3**: HC1の補正は`n/(n-k)`ではなく`n/df_resid`（`neffects`込み）。HC2/HC3の
-//!    レバレッジはwithin変換後の設計行列のものではなく、固定効果ダミーを含むLSDV相当の
-//!    設計行列のもの（`leverage_full`）。
-//! 3. **Cluster**: 補正は`(G/(G-1))×((n-1)/(n-K))`で、`K`はfixestの`ssc()`既定
-//!    （`K.fixef="nonnested"`）に合わせたFE固有のロジック（`fe_cluster_k_correction`）。
-//!    蓄積`Σ_g S_g S_g'`は`cluster_meat`、補正式は`cluster_correction`を共有する。
+//! 1. HC0は提供しない。
+//! 2. HC1の補正は`n/df_resid`。HC2・HC3のレバレッジは固定効果ダミーを含む設計行列のもの（`leverage_full`）。
+//! 3. Clusterの小標本補正の`K`はfixestの`ssc()`の既定に合わせる（`fe_cluster_k_correction`）。
 //!
-//! **t値・p値・信頼区間・F検定の自由度は、`cov_type=Cluster`のとき`G-1`、`Dk`のとき
-//! `t_periods-1`**（fixestの`t.df="min"`）。`df_resid`自体（σ̂²・調整済みR²・AIC/BIC）は
-//! `cov_type`によらずパネル自由度調整済みの値のまま。`cov_type`の既定
-//! （`"classical"`）は`engine_pybind`の責務で、`FeEstimator::fit`は呼び出し側が
-//! 渡す`FeCovType`を使う（`Cluster { groups: None }`は`ClusterColumnRequired`）。
+//! `cov_type`の既定は`engine_pybind`の責務で、`FeEstimator::fit`は渡された`FeCovType`を使う。
+//! `Cluster { groups: None }`は`ClusterColumnRequired`（固定効果の列で補わない）。
 //!
 //! ## Driscoll-Kraay型パネルHAC（`FeCovType::Dk`）
 //!
-//! OLSの`CovType::Hac`は異なるエンティティの観測を単一の時系列カーネルに混ぜるため、パネルでは
-//! 別アルゴリズムとして実装する。
+//! OLSの`CovType::Hac`は違うエンティティの観測を1本の時系列カーネルに混ぜるので使わず、時点ごとの
+//! スコア和にカーネルを適用する（式は`docs/methods/fe.md`、判断は`fe-spec.md`3.3節）。
 //!
-//! - **式**: `Cov(β̂) = (t_periods/(t_periods-1)) × ((n-1)/(n-K)) × (X̃'X̃)⁻¹ Ŝ (X̃'X̃)⁻¹`、
-//!   `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l>=1} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`、
-//!   `ξ_t = Σ_{i: time_i=t} x̃_i ε̂_i`。`x̃`はwithin変換後の設計行列。fixestの`vcov="DK"`に
-//!   合わせ、`K = df_model`（DKにはクラスター変数が無くネスト判定が起きない）、`t_periods`を
-//!   クラスターの`G`と同じ役割（`G/(G-1)`補正・自由度`G-1`）で使う。`t_periods < 2`は
-//!   `resolve_dk_bandwidth`が`InsufficientDkPeriods`で拒否する。
-//! - **カーネル**: `FeCovType::Dk.kernel`（`shared::kernel::HacKernel`のBartlett・Parzen・QS）。重み`w_l`と
-//!   使うラグは`HacKernel`が決める。
-//! - **バンド幅**: `Some(bw)`なら、非整数をカーネルが受けるか（QSだけ。`DkBandwidthNotInteger`）、
-//!   次に`0 <= bw <= t - 1`かを検証（`InvalidDkBandwidth`）。`None`なら
-//!   カーネルによらず`floor(4*(t/100)^(2/9))`（`linearmodels`の既定。OLSの`hac_lags`が観測数`n`
-//!   ベースなのに対しDKは時点数`t`ベース）。
-//! - **時系列順序**: `time`は`TimeKeys`で、時点のラベルと**時間順のコード**を持つ。順序は列の値の
-//!   順序（数値は数値順、日付・日時は時系列順、`Enum`は定義順）で、呼び出し側が
-//!   `TimeKeys`のコンストラクタで指定する。辞書順は`1, 10, 11, 2, ...`と時間順がずれて標準誤差が
-//!   黙って変わるため使わない（`TimeKeys::lexicographic`・`FeInput::from_columns`は辞書順が時間順と
-//!   一致するISO 8601日付やゼロ埋め年月向けの簡便版）。
-//! - **1-way/2-wayとも対応**。DKの時点列は`FeCovType::Dk.time`として常に明示的に受け取る
-//!   （`FeInput`の2つ目の次元（`time_codes()`）にはフォールバックしない。どの列がDKの時点か呼び出し側が
-//!   明示しない設計は、意図と違う列が選ばれても気づけないため。`FeInput`の2つ目の次元（`time_codes()`）は
-//!   2-wayの固定効果の時間次元専用）。
+//! - **バンド幅**: `Some(bw)`は、カーネルが非整数を受けるか（`DkBandwidthNotInteger`）→
+//!   `0 <= bw <= t - 1`（`InvalidDkBandwidth`）の順に検証する。`None`は観測数ではなく時点数`t`から決める。
+//! - **時点の列**: `FeCovType::Dk.time`で必ず受け取り、`FeInput`の2つ目の次元で補わない（意図と違う列が
+//!   選ばれても気づけないため）。
+//! - **時間順**: `TimeKeys`の順序は列の値の順序で、呼び出し側が指定する。文字列の辞書順は時間順とずれると
+//!   標準誤差が黙って変わる（`TimeKeys::lexicographic`・`FeInput::from_columns`は、辞書順が時間順と
+//!   一致する列向けの簡便版）。
 //!
 //! ## 固定効果自体（α_i）の復元（`fixed_effects()`）
 //!
-//! `fit()`の戻り値本体には含めない別メソッド。`FeEstimator`が保持する変換前の入力と
-//! `params()`から呼び出し時に計算する。
-//!
-//! - **1-way**: `α_i = ȳ_i. - x̄_i.'β̂`（一意）。
-//! - **2-way**: `α_i`に定数を足し`γ_t`から引いても予測値が変わらないため一意に決まらない。
-//!   `fe-spec.md`3.5節の式をentity/timeにそのまま当てはめると大域平均を二重計上するため、
-//!   **`time`の時間順で最初の値`t_ref`を基準に`γ_{t_ref}=0`とし、`α_i`に大域的な水準を
-//!   吸収させる**（導出は`fe-spec.md`3.5節）。`fixest::fixef()`は基準時点を観測順で最初に
-//!   現れた値に取るように見えるため、数値が一致するのは両者の基準時点が一致する入力に限る。
-//!   本実装は観測順に依存しない時間順の規約を優先する。
+//! `fit()`の戻り値には含めず、保持する変換前の入力と`params()`から呼び出し時に求める。1-wayは一意。
+//! 2-way以上は正規化の自由度があり、2つ目の次元は**時間順で最初の水準を0**にして個体の効果に水準を
+//! 吸収させる（`fixest::fixef()`は基準の取り方が違い、値が一致するとは限らない。`fe-spec.md`3.5節）。
 //!
 //! # ファイル構成
 //!

@@ -16,8 +16,7 @@ pub(crate) fn absorbed_parameters(n_groups: &[usize]) -> usize {
         .saturating_sub(n_groups.len().saturating_sub(1))
 }
 
-/// LSDV相当のフルレバレッジ`h_ii_full`（HC2/HC3用、`fe.rs`のモジュールdoc「`cov_type`対応」の
-/// 導出参照）。分割回帰（Frisch-Waugh-Lovell）のレバレッジ分解則により、固定効果ダミーを
+/// LSDV相当のフルレバレッジ`h_ii_full`（HC2/HC3用、`fe-spec.md`3.3節）。分割回帰（Frisch-Waugh-Lovell）のレバレッジ分解則により、固定効果ダミーを
 /// 明示的に含めた設計行列でのレバレッジは、ダミーのみの回帰のレバレッジ（`h_dummy`）と
 /// within変換後のレバレッジ（`h_within`）の和になる（fixestの`vcov="HC2"`/`"HC3"`と数値一致を
 /// 1-way・2-way双方で確認済み）。
@@ -287,7 +286,7 @@ mod tests {
     fn fixef_dimension_nested_within_cluster_true_for_coarser_grouping() {
         // stateはentityより粗い分割（a,b→east、c,d→west）で、各entityは単一のstateに
         // 属するため「nested」と判定されるべき（fixestの実測でも同じ挙動を確認済み、
-        // `fe.rs`のモジュールdoc参照）。
+        // `fe-spec.md`3.3節）。
         let entity = codes(&["a", "a", "b", "b", "c", "c", "d", "d"]);
         let state = codes(&[
             "east", "east", "east", "east", "west", "west", "west", "west",

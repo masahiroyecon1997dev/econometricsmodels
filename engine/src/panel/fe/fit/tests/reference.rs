@@ -154,7 +154,7 @@ fn fe_estimator_fit_two_way_f_statistic_matches_linearmodels() {
 fn fe_estimator_fit_one_way_hc1_hc2_hc3_match_fixest_reference() {
     // 同じデータでの`fixest::feols(y ~ x | id)`の`vcov="HC1"/"HC2"/"HC3"`と
     // 数値比較する（linearmodelsはHC1相当の"robust"のみでHC2/HC3を提供しないため、
-    // 3種とも`fixest`のみで検証する例外、`fe.rs`のモジュールdoc「`cov_type`対応」参照）。
+    // 3種とも`fixest`のみで検証する例外、`docs/spec/fe-spec.md`4章）。
     let (entity, _time, x, y) = fixest_reference_input();
     let input =
         FeInput::from_columns(&y, &[x], vec!["x".to_string()], &entity, None, "y".into()).unwrap();

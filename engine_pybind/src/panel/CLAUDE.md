@@ -14,7 +14,7 @@
 - **FEの固定効果は`LazyFixedEffects`で遅延計算する。推定量をムーブする前に他のフィールドを計算する**: 使わない利用者に作らせない。`Arc`共有で`FEResult`は`Clone`できる。詳細: `fe-spec.md`3.5節。
 - **`x=[]`はバインディングで拒否し、`FEOptions`に`include_intercept`を足さない**: 他手法と揃える。回帰ガード（engine側のk=0）: `fe_estimator_fit_with_no_regressors_estimates_fixed_effects_only_model`。詳細: `panel-common.md`4.7節。
 - **`cov_type`の既定は`"classical"`で、`cluster`列を`effects`で補わない。`hc0`は未知の値と区別して`COV_TYPE_NOT_AVAILABLE_FOR_MODEL`**: 暗黙のクラスター列は誤りに気づけない。詳細: `panel-common.md`3.1節・3.2節。
-- **`cov_type`の検査は値（`parse_panel_cov_kind`・`parse_dk_kernel`）→組合せ（`check_panel_cov_options`）→列（`resolve_{fe,re}_cov_type`）の3段。非整数の`dk_bandwidth`の検査`check_dk_bandwidth_is_accepted`は`check_panel_cov_options`の末尾にあり、通らないFEIVのGMM経路は自分で呼ぶ。報告順を変えるときは`test_validation_order.py`を合わせる**: 詳細: `panel-common.md`4.7節。
+- **`cov_type`の検査は値（`parse_panel_cov_kind`・`parse_dk_kernel`）→組合せ（`check_panel_cov_options`）→列（`resolve_{fe,re}_cov_type`）の3段。非整数の`dk_bandwidth`の検査`check_dk_bandwidth_is_accepted`は`check_panel_cov_options`の末尾にあり、通らないFEIVのGMM経路は自分で呼ぶ。報告順を変えるときは`test_validation_order.py`を合わせる。役割の検査のテストは`validate_panel_roles`を直接呼ぶ形で`common.rs`に集める**: 詳細: `panel-common.md`4.7節。
 - **`dk`は`dk_time`必須で`effects`にフォールバックせず、`dk_time`は入力型ではなく`CovType::Dk`の`time`にだけ渡す**: 詳細: `panel-common.md`1.1節。
 - **`effects`の列の型は位置で決まる（`[0]`は同一性、`[1]`は時点、FEの3つ目以降は同一性）。エラーの`argument`は`"effects"`、列は`column`。REの順序の入れ替えはバランスパネルで検出できないのでドキュメントとテストで保証する**: 詳細: `re-spec.md`1章。
 - **`effects`・`cluster`・`dk_time`は行ごとの`String`を作らずにコード化し、順序と値のまとめ方はengineに任せる。`extract_group_key_column`はテストのオラクルとしてだけ残す**: 詳細: `panel-common.md`4.7節。

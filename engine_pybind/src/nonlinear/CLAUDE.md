@@ -5,7 +5,7 @@
 ## 入力の組み立て
 
 - **役割・列名の検証は`shared/validation.rs`を使う。MLE固有は`cov_type`・`solver`・`at`のパース（`nonlinear/common.rs`）と、Tobitの`"sigma"`列名の検査・`target`のパース（`tobit/`）**
-- **検査の順序は`extract_mle_columns`の1か所で決め、手法固有の`x`列名の検査は`extra_x_check`に関数で渡す（`SelectedData`・`Bound`は渡さない）**: 順序は`test_validation_order.py`が固定し、GILを持ち込むと`fit`のGIL解放が崩れる。詳細: `nonlinear-common.md`10章。
+- **検査の順序は`extract_mle_columns`の1か所で決め、手法固有の`x`列名の検査は`extra_x_check`に関数で渡す（`SelectedData`・`Bound`は渡さない）。正規形の文字列は`CovKind::name()`/`solver_name()`から作り、小文字化し直さない**: 順序は`test_validation_order.py`が固定し、GILを持ち込むと`fit`のGIL解放が崩れる。詳細: `nonlinear-common.md`10章。
 
 ## `*Options`と`*Result`
 

@@ -18,7 +18,7 @@
 
 - **`predict()`は`{str(code): 確率の列}`の`dict`で、`target`は付けない（別の量は別メソッド）**: キーがデータで決まる結果は`dict`（ユーザー承認済み）。キーの組み立てはPython側。
 - **`pred_table()`は`[{"actual": code, "predicted_<code>": n}]`の`K`行で、予測されないカテゴリの列も0で残す。Logit/Probitも同じ行指向**: `_lib`は行列を返すだけ（ユーザー確認済み）。
-- **閾値は`params`の`x`の後ろに`"下|上"`の名前で並ぶ。名前を分解させず`categories`・`cutpoints`・`cutpoint_names`で公開し、`include_intercept`は無い**
+- **閾値は`params`の`x`の後ろに`"下|上"`の名前で並ぶ。名前を分解させず`categories`・`cutpoints`・`cutpoint_names`で公開し、`include_intercept`は無い。`x`の列名との衝突はengineが`CUTPOINT_NAME_COLLISION`にするのでPython側で重複して検査しない**
 - **`marginal_effects()`はまだ無い**: 実装したら`test_mle_result_consistency.py`の手法固有の集合から共通の集合へ戻す。
 
 ## 結果

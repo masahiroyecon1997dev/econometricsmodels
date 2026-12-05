@@ -20,11 +20,14 @@ $ARGUMENTS
 ### A. ワークフローファイルの新規作成・編集の場合
 
 1. 対象が以下のどれかを確認する。
-   - `ci_engine.yml`: `cargo test` / `clippy` / `fmt`（`-p engine`）・`cargo audit`。`engine/` 配下の変更をトリガーとする。
-   - `ci_python.yml`: `pytest` / `Ruff`・`engine_pybind`のclippy/fmt・`pip-audit`。`python_package/` `engine_pybind/` 配下の変更をトリガーとする。
-   - `cd_release.yml`: maturin-actionでのマルチOS（Linux/macOS/Windows）wheelビルド。タグpush + `workflow_dispatch`トリガー。
-   - `benchmark_performance.yml`: `performance/compare_<method>.py`（＋共通ハーネス`performance/_perf_harness.py`）を手法ごとのmatrixジョブ（`method: [ols, wls, ...]`）で定期実行、job summaryへの結果出力。タグpush + `workflow_dispatch`トリガー。
-   - `cd_docs.yml`: mkdocs → GitHub Pages（未実装）。
+   - `ci_engine.yml`: `engine`の`cargo test`/`clippy`/`fmt`・`cargo audit`・ライセンス一覧の鮮度。`push`は`engine/`・`Cargo.*`・ライセンス関連のパス、`pull_request`は常に、週次の`schedule`（auditだけ）。
+   - `ci_python.yml`: `pytest`/`Ruff`・`engine_pybind`の`clippy`/`fmt`/`test`・`pip-audit`。`push`は`python_package/`・`engine_pybind/`・`tests/`・`benchmark/`・`tools/`・`performance/`・`pyproject.toml`・`uv.lock`等、`pull_request`は常に、週次の`schedule`（pip-auditだけ）。
+   - `ci_workflows.yml`: workflowとDependabot設定の静的解析（zizmor）。`.github/**`に触れるPRと週次。
+   - `cd_release.yml`: maturin-actionでのマルチOS（Linux/macOS/Windows）wheelビルド。タグpush + `workflow_dispatch`。
+   - `cd_docs.yml`: mkdocs → GitHub Pages。`push`（`docs/`・`python_package/`・`engine_pybind/`等） + `workflow_dispatch`。
+   - `benchmark_performance.yml`: `performance/compare_<method>.py`を手法ごとのmatrixで実行し、job summaryに出す。タグpush・`main`向けPR・`workflow_dispatch`（定期実行はしない）。
+   - `check_r_updates.yml`・`check_cargo_tool_updates.yml`: 依存の新版を週次で確認し、Issueで通知する。
+   - 各ワークフローの設計理由は`docs/spec/ci-cd-notes.md`。
 2. 既存のワークフローファイルがあれば内容を読み、既存の構成・命名規則に合わせる。
 3. トリガーの`paths`フィルタは`push`に付け、engine側とpython側のワークフローを混在させない。必須ステータスチェックに登録するワークフロー（`ci_engine.yml`・`ci_python.yml`）の`pull_request`には`paths`フィルタを付けない（付けると、対象パスに触れないPRがマージ不能になる。CLAUDE.md 8章）。必須に登録しないワークフローは`pull_request`も絞ってよい（例: `ci_workflows.yml`）。
 4. 変更内容を提示し、問題なければファイルに反映する。

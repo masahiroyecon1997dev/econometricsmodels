@@ -37,3 +37,5 @@ paths:
 - **docstring**: 現在の挙動と理由だけを書く。「従来は〜だった」「〜に統合した」のような変更履歴、レビュー指摘・ユーザー確認の記録は書かない（経緯はgit logが持つ）。回帰ガードとして「過去にこの入力で〜が起きた」ことが、そのテストの存在理由を説明する場合に限り、理由として残してよい。シナリオの件数は書かず、`NUMERIC_SCENARIOS`のように定数名で参照する。
 - **OrderedLogit・OrderedProbitのテスト本体は`tests/support/_ordered_choice_checks.py`に1つだけ置き、`test_ordered_{logit,probit}_*.py`は手法を渡す薄いラッパーにする**: 両手法の違いはリンクと許容誤差だけ（片方だけに足さない）。フィクスチャも`benchmark/nonlinear/fixtures/_ordered_fixtures.py`の共有ビルダー。Logit/Probitの`_binary_choice_checks.py`と同じ形。
 - Tobitの`_api.py`・`_validation.py`は`tests/conftest.py`の`censored_dataset`（`y=0`で左打ち切り）を使う。
+- 完全な多重共線性は`solver`によらず`fit()`冒頭のランクチェックが弾くので、検出経路を`solver`でparametrizeしない。非既定の`solver`の文字列×特異な入力×`ComputationError`のAPI境界テストは残す（文字列のパースと配線は`solver`ごと）。
+- `test_validation_order`の`feiv_gmm`は`base_opts={"estimator": "gmm"}`にし、重みが`cluster`列を使うケースでは`gmm_weight_type="cluster"`を明示する（GMMの既定の重み`classical`は`cluster`列を使わない）。

@@ -10,13 +10,13 @@
 
 ## GMMのオプション
 
-- **GMM専用オプションは既定`None`にし、使うモードでだけ実効既定値に解決する。使わないモードでの明示指定は`check_iv_options`で`ValidationError`。`cluster`・`hac_lags`・`hac_time`は`cov_type`と`gmm_weight_type`のどちらかが使えば有効**: 黙って無視すると書き忘れに気づけない。詳細: `iv-spec.md`3.3節。
+- **GMM専用オプションは既定`None`にし、使うモードでだけ実効既定値に解決する。使わないモードでの明示指定は`check_iv_options`で`ValidationError`。`cluster`・`hac_lags`・`hac_time`は`cov_type`と`gmm_weight_type`のどちらかが使えば有効**: 黙って無視すると書き忘れに気づけない。`one_step`は重みをengineに渡さず、結果の`gmm_weight_type`も`None`。詳細: `iv-spec.md`3.3節。
 - **`gmm_weight_type="hac"`も`hac_time`必須。`cluster`・`hac_*`は`cov_type`と共用し、重み用のフィールドを足さない**: 詳細: `iv-spec.md`3.10節。
 
 ## 結果
 
 - **`IVResult`は`build_result`が一度だけ組み立てる。足すフィールドは、共通なら`IvEstimate`、推定量ごとに違うなら`EstimatorSpecific`（`Default`なし）へ**: 分岐の書き漏れをコンパイラが検出する。
-- **統計量は`test_stats`（分布は`stat_dist`・`stat_df`）、`converged`・`n_iter`は2SLSでも持つ。推定量で結果の型や形を分けない**: 詳細: `iv-spec.md`2章・3.2節。
+- **統計量は`test_stats`（分布は`stat_dist`・`stat_df`）、`converged`・`n_iter`は2SLSでも持つ。推定量で結果の型や形を分けない。`overid_*`は2SLSがSargan系（`cov_type`に追従）、GMMがHansen J。2SLSのクラスターの`stat_df`は`G-1`で`df_resid`と一致しない**: 詳細: `iv-spec.md`2章・3.2節。
 - **`first_stage()`は推定量を保持せず、`fit`がすぐ`OLSResult`に変えた複製を返す。その`f_statistic`は弱操作変数の部分Fとは別物。二重計算をなくす変更は着手前にユーザーに確認する**: 詳細: `iv-spec.md`3.7節。
 - **内生変数名をキーにする`dict`は`x_endog`の順で返し、`HashMap`をpyclassの外へ返さない（`#[pyo3(get)]`も付けない）**: 順序が呼ぶたびに変わる。値は`dict_in_x_endog_order`。FEIVも同じ。回帰ガード: `test_per_endogenous_results_follow_the_order_of_x_endog`。詳細: `iv-spec.md`3.10節。
 - **GMMのWu-Hausmanには第一段階の`OLSResult`の残差を借用で`fit_with_first_stage_residuals`に渡す（engineは列の数と長さしか検査しない）**: 詳細: `iv-spec.md`3.6節。
@@ -24,7 +24,7 @@
 ## 事後診断（`cragg_donald()`・`kleibergen_paap()`・`effective_f()`・`c_stat()`）
 
 - **`fit()`では計算せず、保持する`source_data`・`options`・列名から`Rebuilt`が`fit()`と同じ入力を作り直す**: 詳細: `iv-spec.md`3.4.4節。
-- **`c_stat()`の引数は`resolve_c_stat_target`（FEIVと共用）が検査し、モデルに無い名前は`COLUMN_NOT_FOUND`ではなく`C_STATISTIC_UNKNOWN_VARIABLE`、両方未指定はここで`C_STATISTIC_NOTHING_TO_TEST`を返す**: `COLUMN_NOT_FOUND`の`hint`は`data`の列を指すので合わない。新しい事後診断は`test_pickle.py`の`TRANSIENT`・`test_gil_release.py`・`test_keyword_only_arguments.py`に登録する。詳細: `iv-spec.md`3.9.1節。
+- **`c_stat()`の引数は`resolve_c_stat_target`（FEIVと共用）が検査し、モデルに無い名前は`COLUMN_NOT_FOUND`ではなく`C_STATISTIC_UNKNOWN_VARIABLE`、両方未指定はここで`C_STATISTIC_NOTHING_TO_TEST`を返す。重みは`two_step`・`iterated`なら`fit()`の重み、それ以外（2SLS・1段階GMM）は`weight_type_for_cov_type`**: `COLUMN_NOT_FOUND`の`hint`は`data`の列を指すので合わない。新しい事後診断は`test_pickle.py`の`TRANSIENT`・`test_gil_release.py`・`test_keyword_only_arguments.py`に登録する。詳細: `iv-spec.md`3.9.1節。
 - **`diagnostics.rs`の出力型と`c_stat`の引数検査はFEIVも使う**: 変えるときは`panel/fe_iv/`も確認する。
 
 ## Rust側の罠

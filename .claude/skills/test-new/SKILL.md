@@ -16,7 +16,7 @@ $ARGUMENTS
 ## 手順
 
 1. **リファレンス実装の選定**
-   - 対象手法に応じて、主リファレンス（**statsmodels** / **linearmodels**）と、独立クロスチェック用の**Rパッケージ**（fixest, plm, AER, ivreg, momentfit等）を選定する。pyfixestはリファレンスに使わない（`.claude/rules/testing-policy.md`「リファレンス実装」参照）。
+   - 対象手法に応じて、主リファレンス（多くは**statsmodels** / **linearmodels**。TobitはR `AER::tobit`、FEIV・3次元以上のFEはR `fixest`、FE・REは`cov_type`によってRも主になる。一覧は`docs/guide/verification.md`）と、独立クロスチェック用の実装を選定する。pyfixestはリファレンスに使わない（`.claude/rules/testing-policy.md`「リファレンス実装」参照）。
    - 選定理由をユーザーに提示する。
 
 2. **ベンチマーク値の作成**
@@ -24,7 +24,7 @@ $ARGUMENTS
    - 使用したデータセット・コード・バージョン情報を記録し、再現可能な形で残す。
 
 3. **テストコードの作成**
-   - `tests/<系統>/`（`linear`/`nonlinear`/`iv`。`benchmark/` と同じ grain）に
+   - `tests/<系統>/`（`linear`/`nonlinear`/`iv`/`panel`。`benchmark/` と同じ grain）に
      `test_<手法>*.py` を作成する。ヘルパー（`_assertions.py`・`_helpers.py`・
      `_tolerances.py`、系統別の `_<手法>_helpers.py` 等）は `tests/support/` に置く
      （裸importは `pyproject.toml` の `pythonpath = [".", "tests/support"]` で解決）。

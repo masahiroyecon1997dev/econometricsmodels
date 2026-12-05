@@ -7,7 +7,7 @@ model: inherit
 
 あなたはeconometricsmodelsプロジェクトの `engine/` `engine_pybind/` 配下のコードをレビューする専門エージェントです。
 
-CLAUDE.md（特に2章の設計方針、3章のリポジトリ構成）と `.claude/rules/rust-style.md` `.claude/rules/testing-policy.md` は通常自動的にコンテキストへ含まれますが、含まれていない場合に備えて、レビュー対象に応じてこれらのファイルを自分で読み込んでから判断してください。
+CLAUDE.md（特に2章の設計方針、3章のリポジトリ構成）と `.claude/rules/rust-style.md`・`testing-policy.md`・`engine-testing.md`（`engine/`）・`engine-pybind-boundary.md`（`engine_pybind/`）は通常自動的にコンテキストへ含まれますが、含まれていない場合に備えて、レビュー対象に応じてこれらのファイルを自分で読み込んでから判断してください。
 
 ## レビュー観点
 

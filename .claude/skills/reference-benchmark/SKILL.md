@@ -13,7 +13,7 @@ allowed-tools: Read, Write, Bash(python3 -m benchmark.:*), Bash(python -m benchm
 
 手法ごとの主リファレンスとクロスチェックの一覧は`docs/guide/verification.md`が正本。
 
-- OLS/WLS/Logit/Probit/順序モデルはstatsmodels、IV・FE（一元配置）はlinearmodels等が主で、TobitはR `AER::tobit`、FEの多元配置・FEIVはR `fixest`が主。
+- OLS/WLS/Logit/Probit/順序モデルはstatsmodels（順序モデルのHC1・OPGはR `MASS::polr`）、IVはlinearmodels、TobitはR `AER::tobit`、FEIV・3次元以上のFEはR `fixest`が主。FE（1・2次元）とREは`cov_type`によってlinearmodelsとR（`fixest`・`plm`）を使い分ける。
 - 新しい統計量・`cov_type`は、**主リファレンスと独立実装の一致を先に確認してからフィクスチャを固定する**。対象は係数・標準誤差に限らず、公開する統計量の全て。
 - pyfixestはリファレンスに使わない（`testing-policy.md`「リファレンス実装」）。
 - statsmodelsの離散選択モデルは、`hc1`が小標本補正されずHC0と同じ値、`opg`は非対応（`score_obs`から手計算し、限界効果はR `marginaleffects`の`vcov=`）。詳細は`docs/spec/logit-spec.md`「テスト」。
@@ -24,6 +24,7 @@ Pythonパッケージなので、**リポジトリルートから`python -m benc
 
 - `common/`: 系統をまたぐヘルパー。凍結CSVの入出力（`datasets_io.py`）、DGPの部品（`dgp.py`・`dgp_constants.py`）、`__main__`の共通処理（`driver.py`）、`cov_params`の分割（`cov_fixtures.py`）、R呼び出し（`reference/r.py`）と名前の正規化（`reference/normalize.py`）、係数の抽出（`reference/extract.py`）、`_common.R`、`load_wooldridge.py`。
 - `<系統>/datasets.py`（DGPと`SCENARIOS`）・`freeze.py`（CSVの固定）・`references/`（「データとオプション→結果dict」のアダプタと`.R`）・`fixtures/generate_<手法>_fixtures.py`（全シナリオ×全オプションを回してJSONを書く）。
+- アダプタのモジュール名はライブラリ名と同じにせず`_ref`を付ける（`statsmodels_ref.py`。同名だと`sys.path`経由で衝突する）。
 - 生成側とテスト側が共有するケース定義は`constants.py`・`*_cases.py`（テストは`generate_*`をimportしない）。
 - `regenerate_all.py`: CSVと全フィクスチャの一括再生成（`--datasets-only`・`--fixtures-only`・`--jobs N`・`--only PATTERN`）。新しい生成スクリプトは`_FIXTURE_MODULES`に足す。線形代数は1スレッドに固定される。
 - 既存の実装例はOLS（`linear/fixtures/generate_ols_fixtures.py`・`generate_ols_crosscheck_fixtures.py`）。

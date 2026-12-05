@@ -1554,6 +1554,23 @@ def check_no_intercept_cluster_matches_statsmodels(
     )
 
 
+def check_no_intercept_cluster_imbalanced_matches_statsmodels(
+    config: BinaryChoiceReferenceConfig, fixtures
+) -> None:
+    """`include_intercept=False`×不均衡クラスタ（サイズ[2, 3, 5, 10, 30, 50]のタイル）。"""
+    res = _baseline_cluster_fit(
+        config, "cluster_imbalanced", include_intercept=False
+    )
+    check_result(
+        config,
+        res,
+        fixtures["synthetic"]["baseline"]["no_intercept"][
+            "cluster_imbalanced"
+        ],
+        "no_intercept/cluster_imbalanced",
+    )
+
+
 def check_confidence_level_matches_statsmodels(
     config: BinaryChoiceReferenceConfig, fixtures, cov_type
 ) -> None:

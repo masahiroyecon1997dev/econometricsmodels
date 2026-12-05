@@ -118,6 +118,15 @@ def build_fixtures() -> dict:
         include_intercept=False,
         groups=balanced_cluster_groups(n),
     )
+    fixtures["baseline"]["no_intercept"]["cluster_imbalanced"] = run(
+        dataset_source="synthetic",
+        dataset="baseline",
+        formula=None,
+        cov_type="cluster",
+        model="logit",
+        include_intercept=False,
+        groups=imbalanced_cluster_groups(n),
+    )
     # confidence_level非既定（0.95以外）。係数と限界効果の信頼区間を、全cov_type
     # （STATSMODELS_COV_TYPES + cluster）で確認する（OLS/WLSと同じ）。opgの限界効果は
     # statsmodels側では算出しないためnull。
@@ -215,7 +224,7 @@ def build_fixtures() -> dict:
             "baseline.confidence_levelは非既定の信頼水準（0.90）を全cov_type（opgを含む。"
             "opgのmargeffはnull）とクラスター（均等な疑似グループ）で確認する。"
             "baseline.no_interceptはinclude_intercept=False（切片なし）を"
-            "全cov_type（opgを含む。opgのmargeffはnull）とクラスター（均等な疑似グループ）"
+            "全cov_type（opgを含む。opgのmargeffはnull）とクラスター（均等・不均衡の疑似グループ）"
             "で確認する。log_likelihood_nullは常に切片のみのモデルを参照するため、"
             "lr_statisticが負値になりうる。"
             "bfgs/lbfgsのnear_separation・cluster・apple組み合わせは、ここにsolver別の"

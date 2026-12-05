@@ -107,7 +107,7 @@ In the [verification scenarios](../guide/verification.md) the coefficients and c
 
 ### Separation
 
-Separation does not depend on the distribution of the error. The maximum-likelihood estimate does not exist when some combination of the regressors orders the categories perfectly, either strictly or with ties between adjacent categories, for example with a dummy variable that equals 1 only in the highest category. It is checked exactly after the optimizer converges. Detected separation raises a `ComputationError` (`SEPARATION_DETECTED`); with `raise_on_non_convergence=False` the result is returned with `converged=False` instead. The condition is defined in [OrderedLogit: separation](ordered_logit.md#separation).
+Separation does not depend on the distribution of the error. The maximum-likelihood estimate does not exist when some combination of the regressors orders the categories perfectly, either strictly or with ties between adjacent categories, for example with a dummy variable that equals 1 only in the highest category. It is checked after the optimizer converges, up to numerical tolerances. Detected separation raises a `ComputationError` (`SEPARATION_DETECTED`); with `raise_on_non_convergence=False` the result is returned with `converged=False` instead. The condition, and what the tolerances mean for data close to separation, are described in [OrderedLogit: separation](ordered_logit.md#separation).
 
 ## Covariance of the parameters: `cov_type`
 

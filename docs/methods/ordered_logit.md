@@ -2,7 +2,7 @@
 
 **OrderedLogit**: [Usage](../usage/ordered_logit.md) · [Options and results](../api/ordered_logit.md) · **Definitions**
 
-This page defines what `OrderedLogit` computes: the model and its parameters, the estimator, the covariance estimators behind `cov_type`, the test distributions, the fit statistics, separation and the predictions. For the arguments and return values see the [OrderedLogit API reference](../api/ordered_logit.md); for how the test distributions differ from R and statsmodels see [Inference conventions](../guide/inference-conventions.md). Most of the machinery is shared with [Logit](logit.md); this page states where it differs. [OrderedProbit](ordered_probit.md) uses the same definitions with a normal link; its page defines the parts that depend on the link.
+This page defines what `OrderedLogit` computes: the model and its parameters, the estimator, the covariance estimators behind `cov_type`, the test distributions, the fit statistics, separation, the predictions and the marginal effects. For the arguments and return values see the [OrderedLogit API reference](../api/ordered_logit.md); for how the test distributions differ from R and statsmodels see [Inference conventions](../guide/inference-conventions.md). Most of the machinery is shared with [Logit](logit.md); this page states where it differs. [OrderedProbit](ordered_probit.md) uses the same definitions with a normal link; its page defines the parts that depend on the link.
 
 ## Model and parameters
 
@@ -130,3 +130,26 @@ The LR statistic has this distribution asymptotically, under the null hypothesis
 \]
 
 with ties going to the lower code. Every category has a row and a column, even when no observation is predicted in it. Classifying by the highest probability rarely predicts a category that has a small share of the sample, or a narrow interval between its cutpoints, so a column of zeros does not by itself mean that the model fits badly.
+
+## Marginal effects
+
+`marginal_effects(at=...)` returns the effect of each column of `x` on the probability of each category, with delta-method standard errors and z statistics: one row per (column, category), ordered by the columns of `x` and, within a column, by increasing category code. Differentiating the category probabilities gives
+
+\[
+\frac{\partial P(y_i = c_j \mid x_i)}{\partial x_{im}} = w_{ij}\,\hat\beta_m , \qquad
+w_{ij} = \lambda(\hat\tau_{j-1} - x_i'\hat\beta) - \lambda(\hat\tau_j - x_i'\hat\beta) ,
+\]
+
+where \(\lambda(u) = \Lambda(u)\{1-\Lambda(u)\}\) is the logistic density and \(\lambda(\pm\infty) = 0\). The effect on the lowest category has the opposite sign of \(\hat\beta_m\), the effect on the highest category has its sign, and an intermediate category can move either way. Because the probabilities of the \(K\) categories sum to 1, the effects of a column sum to zero over the categories.
+
+The point of evaluation is chosen by `at`, as for [Logit](logit.md#marginal-effects): `"overall"` (default) averages the effect over the estimation data (average marginal effects), and `"mean"` and `"median"` evaluate it once, with \(x_i\) replaced by the vector of column means or medians of `x`.
+
+The effect is the derivative for every column, including a 0/1 dummy variable; it is not the discrete change from 0 to 1. The standard error is \(\sqrt{J \hat\Sigma J'}\), where \(J\) is the gradient of the effect with respect to all \(k + K - 1\) parameters (the slope coefficients and the cutpoints) and \(\hat\Sigma\) is the covariance matrix chosen by `cov_type`. With \(u_{ij} = \hat\tau_j - x_i'\hat\beta\), the gradient of \(w_{ij}\) is
+
+\[
+\frac{\partial w_{ij}}{\partial \beta} = \{\lambda'(u_{ij}) - \lambda'(u_{i,j-1})\}\,x_i , \qquad
+\frac{\partial w_{ij}}{\partial \tau_j} = -\lambda'(u_{ij}) , \qquad
+\frac{\partial w_{ij}}{\partial \tau_{j-1}} = \lambda'(u_{i,j-1}) ,
+\]
+
+and zero for the other cutpoints, where \(\lambda'(u) = \lambda(u)\{1 - 2\Lambda(u)\}\) is the derivative of the logistic density. As in the score, a term with \(\tau_0\) or \(\tau_K\) does not exist. The gradient of the effect \(w_{ij}\hat\beta_m\) follows by the product rule: \(\hat\beta_m\) times the gradient of \(w_{ij}\), plus \(w_{ij}\) in the element of \(\beta_m\). For `"overall"`, both the effect and its gradient are averaged over the observations. The confidence level of `marginal_effects()` is its own argument and need not equal the one used in `fit()`.

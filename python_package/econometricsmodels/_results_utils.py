@@ -88,6 +88,11 @@ class _MarginalEffectColumns(_ConfIntColumns, Protocol):
     def p_values(self) -> Sequence[float]: ...
 
 
+class _OrderedMarginalEffectColumns(_MarginalEffectColumns, Protocol):
+    @property
+    def categories(self) -> Sequence[int]: ...
+
+
 def by_param(
     param_names: Sequence[str], values: Sequence[float]
 ) -> dict[str, float]:
@@ -209,6 +214,31 @@ def marginal_effect_rows(
             raw.p_values,
             raw.conf_lower,
             raw.conf_upper,
+        )
+    ]
+
+
+def ordered_marginal_effect_rows(
+    raw: _OrderedMarginalEffectColumns,
+) -> list[dict[str, float | int | str]]:
+    """Build the row-oriented marginal effects table of an ordered model.
+
+    Same layout as `marginal_effect_rows`, with the category code of
+    each row under `category`, right after `param_name`.
+
+    Args:
+        raw: A `_lib` ordered marginal effects object.
+
+    Returns:
+        One dictionary per (regressor, category) with keys
+        `param_name`, `category`, `effect`, `std_error`, `test_stat`,
+        `p_value`, `conf_lower`, `conf_upper`.
+    """
+    return [
+        {"param_name": row["param_name"], "category": category}
+        | {key: value for key, value in row.items() if key != "param_name"}
+        for row, category in zip(
+            marginal_effect_rows(raw), raw.categories, strict=True
         )
     ]
 

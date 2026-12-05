@@ -253,7 +253,7 @@ def test_probit_and_tobit_at_and_augment_target_keep_the_case_given(
     ],
     ids=["OrderedLogit", "OrderedProbit"],
 )
-def test_ordered_cov_type_and_solver_keep_the_case_given(
+def test_ordered_cov_type_solver_and_at_keep_the_case_given(
     frame: pl.DataFrame, model: type, options_cls: type
 ) -> None:
     def fit(options) -> None:
@@ -267,3 +267,8 @@ def test_ordered_cov_type_and_solver_keep_the_case_given(
         ErrorCode.OPTION_UNKNOWN_VALUE, option="solver", value="Adam"
     ):
         fit(options_cls(solver="Adam"))
+    result = model(frame, "yo", ["x1"], options=options_cls()).fit()
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="at", value="Average"
+    ):
+        result.marginal_effects(at="Average")

@@ -59,9 +59,7 @@ COMMON_VALUES = {
     "cov_type",
     "solver",
 }
-COMMON_METHODS = {"predict", "augment"}
-# 限界効果。順序モデルの`marginal_effects()`は未実装（実装したら`COMMON_METHODS`へ戻す）。
-MARGINAL_EFFECTS_METHODS = {"marginal_effects"}
+COMMON_METHODS = {"predict", "augment", "marginal_effects"}
 # ラッパーだけが持つ（`_raw`の`conf_lower`/`conf_upper`から組み立てる）もの
 WRAPPER_ONLY_VALUES = {"conf_int"}
 WRAPPER_ONLY_METHODS = {"params_table"}
@@ -77,7 +75,7 @@ BINARY_CHOICE_VALUES = {
     "lr_df",
     "pseudo_r_squared",
 }
-BINARY_CHOICE_METHODS = {"pred_table", *MARGINAL_EFFECTS_METHODS}
+BINARY_CHOICE_METHODS = {"pred_table"}
 # 順序モデルは2値モデルの適合度（閾値だけのモデルとのLR検定）に、カテゴリと閾値の構造を足す。
 ORDERED_VALUES = {
     *BINARY_CHOICE_VALUES,
@@ -95,7 +93,7 @@ TOBIT_VALUES = {
     "wald_dist",
     "wald_df",
 }
-TOBIT_METHODS = {"censoring_fit_check", *MARGINAL_EFFECTS_METHODS}
+TOBIT_METHODS = {"censoring_fit_check"}
 
 SPECIFIC_VALUES = {
     "Logit": BINARY_CHOICE_VALUES,

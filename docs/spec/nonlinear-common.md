@@ -652,6 +652,18 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 - `augment()`は`predicted_probability_<コード>`を`K`列足す。どれかが元のデータにあれば、1列も足す前に
   `AUGMENT_COLUMN_EXISTS`にする。
 - `pred_table()`は学習データの`K×K`で、同点は小さいコード。予測されないカテゴリの列も0で残す。
+- **`marginal_effects()`は（説明変数, カテゴリ）ごとの行で、`x`の列の順、列の中ではカテゴリの昇順**。キーは
+  Logit/Probitの行に`category`（コードの`int`）を`param_name`の直後に足したもの。`at`・`confidence_level`・
+  離散差分をしないこと・切片の扱い以外は6章と同じ。定義式は公開ページ`docs/methods/ordered_logit.md`。
+  - **6章の共通骨格（`g = w·β_m`）をカテゴリごとに使う**: `marginal_effects_from_w_s`は行の数`k`と
+    パラメータ数`p = k+K-1`を分け、ヤコビアンは`k×p`（Logit/Probitは`p = k`）。カテゴリごとの`w_j`・`s_j`は
+    `common/ordered/marginal_effects.rs`でリンクに対して共有する。デルタ法を順序モデル専用に書かない
+    （推論の組み立てが2か所に分かれるため）。
+  - **`f' = f·g`の`g`（`pdf_log_slope`）は有限の引数でしか呼ばない**: 端のカテゴリには閾値が無いので
+    `(f, f')`を0にする（11.4節と同じ理由）。
+  - **`engine_pybind`は別のクラス`OrderedMarginalEffectsResult`で返す**: Logit等の`MarginalEffectsResult`に
+    `categories`を足すと、既存のクラスのpickleの状態が変わる。
+  - 効果の共分散行列は公開しない。0/1の列の離散差分は全手法でまとめて検討する。
 - `*Options`は`LogitOptions`から`include_intercept`を除いたもの。
 - 配線は10章と同じ（`extract_mle_columns`に`include_intercept: false`を渡す）。違いは、`predict`が`K`本の列を
   返してキーはPython側で組み立てること、pickleの状態に`categories`を持つこと（`pickle-support.md`）。
@@ -669,6 +681,21 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   値が安定していても偽になるので照合しない。
 - **R側の設定**（`run_polr_crosscheck.R`）: `ndeps=1e-5`・`reltol=1e-15`・再fit。共分散は`ginv`ではなく`solve`を
   使う（`ginv`は悪条件なHessianの小さい特異値を落とし、平均の大きい列のSEが壊れる）。
+- **限界効果はstatsmodelsに無いので、Rの葉だけと比べる**。主リファレンスはR`marginaleffects`（全`at`・全
+  `cov_type`、上の共分散を渡す）、クロスチェックはR`erer::ocME`（解析的なデルタ法。平均点と`vcov.polr`だけ
+  なので`classical`の`at="mean"`、説明変数2つ以上。`large_means`は`ginv`のため比べない）。加えてカテゴリ方向の
+  和が0の不変条件（Rと比べる全fit）と、engineの数値微分のテスト。marginaleffectsの罠:
+  - **共分散に名前を付けて渡す**: marginaleffectsは`polr`の係数を（閾値, 傾き）の順に並べ、`vcov()`は（傾き,
+    閾値）の順なので、名前の無い行列は警告だけでずれる。
+  - **0/1の列は+1ずらしたモデルで評価する**: 0/1の列を無効にする引数なしに離散差分（1-0）で計算する。
+    閾値を`τ + Σβ_m`にした推定値を`start`に`maxit=0`で`polr`を作り（推定値は変わらない）、共分散は線形写像で
+    変換する。
+  - **`datagrid`は`FUN_numeric`・`FUN_integer`・`FUN_binary`を全て指定する**: 既定は整数の列を丸め、0/1の列を
+    最頻値にするので、`mean`の代表点が他の列ごとずれる。
+  - **刻みは変数ごとに`1e-4·sd(x)`、デルタ法は`numderiv=fdcenter`（`eps=1e-4`）**: Logit/Probitの設定
+    （`1e-5·sd`・既定の`numderiv`）ではSEの相対誤差が`4e-3`〜`0.12`（30カテゴリで3.3）。それでも
+    `large_means`と`near_separation`の代表点はSEが`1e-3`級でずれるので、許容誤差を分ける
+    （`_ordered_choice_checks.py`の`MARGEFF_UNSTABLE`）。
 - **`scale_variance`**は両リファレンスの数値Hessianが壊れるので、列の尺度を戻したデータで回して係数と共分散を
   元の尺度へ変換する（列の尺度に対するMLEの変換不変性で厳密）。
 - `bfgs`/`lbfgs`は、閾値を別のパラメータ化で最適化するstatsmodelsの同名solverではなく、statsmodelsの`newton`と
@@ -682,9 +709,5 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 
 ### 11.9 未実装・将来課題
 
-- **`marginal_effects()`**（実装予定）。案: （変数, カテゴリ）ごとの行、`at`（`overall`/`mean`/`median`）、`β`と
-  `τ`についてのデルタ法、離散変数の自動判定はしない。主リファレンスはR`marginaleffects::avg_slopes(polr)`
-  （statsmodelsに順序モデルの限界効果は無い）。カテゴリ方向の和が0になる不変条件を併用する。実装したら
-  `test_mle_result_consistency.py`の`marginal_effects`を共通の集合へ戻す。
 - 平行線仮定の検定（Brant検定等）、`Enum`の`y`、クラス・累積確率の予測メソッド。
 - `nonlinear/common/`の整理（ファイルが増えて大きくなっている）。

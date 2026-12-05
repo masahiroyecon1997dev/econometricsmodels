@@ -51,13 +51,13 @@ for name, value in zip(result.cutpoint_names, result.cutpoints):
     print(name, value, result.std_errors[name])
 ```
 
-A positive coefficient moves probability towards the higher categories. The model has a latent outcome whose error has a standard deviation of 1, so `result.params["x1"]` is the shift of that latent outcome, in standard deviations of the error, when `x1` increases by one unit. Unlike those of OrderedLogit, the coefficients have no odds-ratio interpretation. The model assumes that the same coefficients apply at every cutpoint (the parallel-lines assumption, see [Definitions](../methods/ordered_probit.md#parallel-lines)); no test of this assumption is implemented.
+A positive coefficient moves probability towards the higher categories. The model has a latent outcome whose error has a standard deviation of 1, so `result.params["x1"]` is the shift of that latent outcome, in standard deviations of the error, when `x1` increases by one unit. Unlike those of OrderedLogit, the coefficients have no odds-ratio interpretation. The model assumes that the same coefficients apply at every cutpoint (the parallel-lines assumption, see [Definitions](../methods/ordered_probit.md#parallel-lines)); no test of this assumption is implemented. For the change in the probability of each category, use [marginal effects](#marginal-effects).
 
 ## Ordered probit or ordered logit
 
 OrderedProbit and [OrderedLogit](ordered_logit.md) differ only in the distribution of the latent error: standard normal here, standard logistic there. The logistic distribution has a standard deviation of π/√3 ≈ 1.81 instead of 1, so the two models measure the coefficients and the cutpoints on different scales. When neither the lowest nor the highest category is rare, ordered logit estimates are typically about 1.6 to 1.8 times the ordered probit ones (in the example above, 1.67 for `x1` and 1.64 and 1.67 for the cutpoints); with a rare end category the ratio can be well above that. The ratio is not reliable for an estimate that is close to zero relative to its standard error: for `x2` it is 2.7. Do not compare coefficients across the two models.
 
-What can be compared are the predicted probabilities, which are usually very close (in the example above they differ by at most about 0.02). The choice is therefore mostly a matter of convention in your field: choose OrderedLogit if you want to report odds ratios, and OrderedProbit if your field reports probit models or to match a binary Probit fitted elsewhere in the analysis. The two models have the same number of parameters, so their log-likelihoods, AIC and BIC can be compared directly (a higher log-likelihood, or a lower AIC, fits better). This is a comparison of fit, not a test, and in practice the difference is often small.
+What can be compared are the predicted probabilities and the [marginal effects](#marginal-effects), which are usually very close (in the example above the probabilities differ by at most about 0.02, and the average marginal effect of `x1` on category 1 is -0.139 here and -0.140 for OrderedLogit). The choice is therefore mostly a matter of convention in your field: choose OrderedLogit if you want to report odds ratios, and OrderedProbit if your field reports probit models or to match a binary Probit fitted elsewhere in the analysis. The two models have the same number of parameters, so their log-likelihoods, AIC and BIC can be compared directly (a higher log-likelihood, or a lower AIC, fits better). This is a comparison of fit, not a test, and in practice the difference is often small.
 
 ## Standard errors and solvers
 
@@ -130,6 +130,24 @@ for row in result.pred_table():
 ```
 
 Classifying by the highest probability rarely predicts small categories (those with a small share of the sample, or a narrow interval between their cutpoints), because their probability is seldom the largest even for the observations that are in them. A column of zeros in the table is therefore common even when the model fits well. Look at the predicted probabilities, not only at the table, to judge how well the model describes such a category.
+
+## Marginal effects
+
+`OrderedProbitResults.marginal_effects()` returns the effect of each column of `x` on the probability of each category, with delta-method standard errors: one row per (column, category), ordered by the columns of `x` and, within a column, by increasing category. Each row has the keys `param_name`, `category` (the category code), `effect`, `std_error`, `test_stat`, `p_value`, `conf_lower` and `conf_upper`. For each column the effects sum to zero over the categories, because the probabilities do. The value is the derivative for every column, so for a 0/1 column it is not the discrete change from 0 to 1. Use `at` to choose the representative point: `"overall"` (default, average marginal effects), `"mean"`, or `"median"`.
+
+```python
+for row in result.marginal_effects():
+    print(row["param_name"], row["category"], row["effect"], row["std_error"])
+# x1 1 -0.139 ...
+# x1 2 0.019 ...
+# x1 3 0.120 ...
+# x2 1 ...
+
+# Marginal effects evaluated at the mean of the columns of x
+mean_effects = result.marginal_effects(at="mean")
+```
+
+Read a row as the change in the probability of that category for a one-unit increase in the column: here, on average over the sample, a one-unit increase in `x1` lowers the probability of category 1 by about 0.14 (14 percentage points) and raises that of category 3 by about 0.12. With a positive coefficient the effect on the lowest category is negative and the effect on the highest category is positive; an intermediate category can move either way. The definition is on the [definitions page](../methods/ordered_probit.md#marginal-effects).
 
 ## Covariance matrix of the parameters
 

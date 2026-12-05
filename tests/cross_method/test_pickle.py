@@ -264,6 +264,9 @@ SAMPLES = {
     "OrderedLogitResult": _ordered_logit_raw,
     "OrderedProbitResult": _ordered_probit_raw,
     "MarginalEffectsResult": lambda: _logit_raw().marginal_effects(),
+    "OrderedMarginalEffectsResult": lambda: (
+        _ordered_logit_raw().marginal_effects()
+    ),
     "CensoringFitCheckResult": lambda: _tobit_raw().censoring_fit_check(),
     "CensoringFitCategoryResult": lambda: (
         _tobit_raw().censoring_fit_check().uncensored
@@ -590,7 +593,7 @@ def test_restored_tobit_result_keeps_every_method(
 def test_restored_ordered_result_keeps_every_method(
     model: type, options_cls: type, options: dict[str, str]
 ) -> None:
-    """カテゴリ・閾値、カテゴリ別の確率（`predict`・`augment`）、的中表が往復後も同じ値を返す。
+    """カテゴリ・閾値、カテゴリ別の確率（`predict`・`augment`）、的中表、限界効果が往復後も同じ値を返す。
 
     `y`のコードを0始まりにずらしても、`categories`と閾値の名前が往復で保たれる。
     """
@@ -610,6 +613,10 @@ def test_restored_ordered_result_keeps_every_method(
         )
         assert clone.pred_table() == result.pred_table()
         assert clone.augment().equals(result.augment())
+        for at in MARGEFF_AT:
+            assert clone.marginal_effects(
+                at=at, confidence_level=0.9
+            ) == result.marginal_effects(at=at, confidence_level=0.9)
         assert _same(result.params_table(), clone.params_table())
 
 
@@ -821,6 +828,7 @@ _RESULTS_WITHOUT_COV_PARAMS = frozenset(
         "CensoringFitCategoryResult",
         "CensoringFitCheckResult",
         "MarginalEffectsResult",
+        "OrderedMarginalEffectsResult",
     }
 )
 _RESULT_NAMES = sorted(name for name in SAMPLES if name.endswith("Result"))

@@ -199,9 +199,15 @@ impl MarginalEffects {
 /// 式であることを確認済み）。`pub`にしているのは`marginal_effects_from_w_s`からの
 /// 呼び出しに加え、Logit/Probitそれぞれのテスト（モデル固有の`overall_w_and_s`等が
 /// 返す実際の`w(θ)`を使った数値微分によるヤコビアンの独立検証）が直接呼ぶため。
+///
+/// 限界効果を持つのは先頭`k`個のパラメータ（説明変数の係数）だけで、`params`・`s`はその後ろに
+/// 限界効果を持たないパラメータ（順序モデルの閾値）を含んでよい。ヤコビアンは`k×p`
+/// （`p = s.len()`。Logit/Probitは`p = k`）。
 pub fn dydx_and_jacobian(k: usize, params: &[f64], w: f64, s: &[f64]) -> (Vec<f64>, Mat<f64>) {
     let dydx: Vec<f64> = (0..k).map(|j| w * params[j]).collect();
-    let jacobian = Mat::from_fn(k, k, |j, m| params[j] * s[m] + if j == m { w } else { 0.0 });
+    let jacobian = Mat::from_fn(k, s.len(), |j, m| {
+        params[j] * s[m] + if j == m { w } else { 0.0 }
+    });
     (dydx, jacobian)
 }
 
@@ -214,11 +220,12 @@ pub struct FittedModelForMarginalEffects<'a> {
     pub param_names: &'a [String],
     /// 定数項を含むか
     pub has_intercept: bool,
-    /// 説明変数の数（定数項を含む）
+    /// 説明変数の数（定数項を含む）。限界効果の行は先頭`k`個のパラメータから作る
     pub k: usize,
-    /// 係数（元のスケール）
+    /// 全パラメータ（元のスケール、長さ`p ≥ k`）。先頭`k`個が説明変数の係数で、残りは限界効果を
+    /// 持たないパラメータ（順序モデルの閾値。Logit/Probitは`p = k`）
     pub params: &'a [f64],
-    /// 係数の分散共分散行列（元のスケール、k×k）
+    /// 全パラメータの分散共分散行列（元のスケール、`p×p`）
     pub cov_params: &'a Mat<f64>,
 }
 
@@ -228,7 +235,7 @@ pub struct FittedModelForMarginalEffects<'a> {
 /// 等）で、これらを渡すだけでよい。
 ///
 /// `model`はモデルの入力データ・推定結果から呼び出し側が渡す
-/// （[`FittedModelForMarginalEffects`]参照）。
+/// （[`FittedModelForMarginalEffects`]参照）。`s`は全パラメータ（長さ`p`）についての`w`の勾配。
 ///
 /// # Errors
 /// `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`
@@ -247,6 +254,13 @@ pub fn marginal_effects_from_w_s(
         cov_params,
     } = model;
 
+    let p = params.len();
+    debug_assert!(k <= p, "k must not exceed the number of parameters");
+    debug_assert_eq!(s.len(), p, "s must have one entry per parameter");
+    debug_assert!(
+        cov_params.nrows() == p && cov_params.ncols() == p,
+        "cov_params must be p x p"
+    );
     let (dydx, jacobian) = dydx_and_jacobian(k, params, w, s);
 
     let normal = StandardNormal;
@@ -262,10 +276,10 @@ pub fn marginal_effects_from_w_s(
     let mut conf_upper = Vec::with_capacity(k - k_constant);
 
     for (j, &dydx_j) in dydx.iter().enumerate().skip(k_constant) {
-        let jac_row: Vec<f64> = (0..k).map(|m| *jacobian.get(j, m)).collect();
+        let jac_row: Vec<f64> = (0..p).map(|m| *jacobian.get(j, m)).collect();
         let mut var_j = 0.0;
-        for a in 0..k {
-            for b in 0..k {
+        for a in 0..p {
+            for b in 0..p {
                 var_j += jac_row[a] * (*cov_params.get(a, b)) * jac_row[b];
             }
         }
@@ -421,6 +435,52 @@ mod tests {
                     .abs()
                     < 1e-9
             );
+        }
+    }
+
+    /// 限界効果を持たない後ろのパラメータ（順序モデルの閾値）があるとき、行は先頭`k`個だけで、
+    /// 標準誤差は全パラメータ（`p×p`の共分散）についての二次形式になる。後ろのパラメータとの共分散を
+    /// 落とすと値が変わるように、係数と閾値の共分散を非零にしてある。
+    #[test]
+    fn marginal_effects_from_w_s_uses_trailing_parameters_without_rows() {
+        let param_names = vec!["x1".to_string(), "x2".to_string(), "1|2".to_string()];
+        let params = vec![0.7, -0.4, 1.3];
+        let (k, p) = (2, 3);
+        let w = -0.12;
+        let s = vec![0.03, -0.01, 0.08];
+        let cov_params = Mat::from_fn(p, p, |i, j| {
+            [
+                [0.05, 0.002, 0.01],
+                [0.002, 0.03, -0.006],
+                [0.01, -0.006, 0.04],
+            ][i][j]
+        });
+
+        let effects = marginal_effects_from_w_s(
+            FittedModelForMarginalEffects {
+                param_names: &param_names,
+                has_intercept: false,
+                k,
+                params: &params,
+                cov_params: &cov_params,
+            },
+            w,
+            &s,
+            0.95,
+        )
+        .unwrap();
+
+        assert_eq!(effects.param_names(), &param_names[..k]);
+        for (j, &param_j) in params.iter().enumerate().take(k) {
+            assert!((effects.effect()[j] - w * param_j).abs() < 1e-15);
+            let row: Vec<f64> = (0..p)
+                .map(|m| param_j * s[m] + if j == m { w } else { 0.0 })
+                .collect();
+            let var: f64 = (0..p)
+                .flat_map(|a| (0..p).map(move |b| (a, b)))
+                .map(|(a, b)| row[a] * cov_params.get(a, b) * row[b])
+                .sum();
+            assert!((effects.std_errors()[j] - var.sqrt()).abs() < 1e-14);
         }
     }
 

@@ -34,19 +34,42 @@
 # est/se・2Φ(-|z|)・est ± z_{1-α/2}·se で作る（正規分布、本実装と同じ）。
 # AIC・BIC は polr の logLik（df = 傾き + 閾値）から AIC()/BIC() でそのまま取る。
 # 帰無対数尤度は閾値だけのモデル polr(y ~ 1)。
+#
+# 限界効果（margeff、主リファレンス）: marginaleffects の avg_slopes（overall）・slopes（mean/median、
+# datagrid の FUN_numeric・FUN_integer・FUN_binary を全て指定する。既定では整数の列を丸め、0/1 の列を
+# 最頻値にするので、mean の代表点が他の列の効果ごとずれる）に type = "probs" と
+# 上の vc を渡す。行は（説明変数, カテゴリ）で、`group` がカテゴリのコード。
+# - **vc には名前を付けて渡す**: marginaleffects は polr の係数を（閾値, 傾き）の順に並べるので、名前の無い
+#   行列は（傾き, 閾値）の順の vc とずれ、警告だけで誤った SE になる。
+# - **0/1 の列は +1 ずらしたモデルで評価する**: marginaleffects は値が 0/1 の列を、無効にする引数なしに
+#   離散差分（1 - 0）で計算する（本実装は全列を微分する）。0/1 の列を +1 ずらすと連続の列として扱われ、
+#   傾きは同じで閾値が `τ' = τ + Σβ_m`（ずらした列の和）になる。`T` をこの線形写像として、推定値 `T·θ` を
+#   start に `maxit = 0` で polr を作り（再最適化しないので推定値は厳密に一致する）、共分散は `T vc T'`。
+#   微分は列の平行移動で変わらず、mean・median の代表点もずれた分だけ動くので、効果と SE は元のモデルと同じ。
+# - 数値微分の刻み: 効果は変数ごとに `eps = margeff_eps_sd_factor·sd(x)`、デルタ法のヤコビアンは
+#   `numderiv = list("fdcenter", eps = margeff_numderiv_eps)`。run_glm_crosscheck.R の設定（1e-5·sd・既定の
+#   numderiv）では SE の相対誤差が 4e-3〜0.12（30 カテゴリでは 3.3）になる。
+# 限界効果（margeff_erer、クロスチェック）: erer::ocME（解析的なデルタ法）。代表点は平均だけで、共分散は
+# vcov(polr)（ginv）を自分で呼ぶので classical のときだけ出す。rev.dum = FALSE（既定は 0/1 の列を離散差分に
+# 置き換える）、digits は丸めないよう大きくする。p 値は t 分布なので出さない。説明変数が 1 つだとエラーに
+# なるので、そのときは null。
 
-suppressPackageStartupMessages({
+suppressPackageStartupMessages(suppressMessages({
   library(MASS)
   library(sandwich)
   library(jsonlite)
-})
+  library(marginaleffects)
+  library(erer)
+}))
 
 polr_settings <- list(
   ndeps = 1e-5,
   reltol = 1e-15,
   maxit = 10000L,
   refit_rel_change_tol = 1e-13,
-  max_refit = 100L
+  max_refit = 100L,
+  margeff_eps_sd_factor = 1e-4,
+  margeff_numderiv_eps = 1e-4
 )
 
 args <- commandArgs(trailingOnly = TRUE)
@@ -178,6 +201,85 @@ new_x <- as.data.frame(rbind(means - sds, means, means + sds))
 names(new_x) <- x_cols
 probs_new <- predict(model, newdata = new_x, type = "probs")
 
+# 限界効果（ファイル冒頭のコメント参照）。
+binary_cols <- x_cols[vapply(x_cols, function(v) all(d[[v]] %in% c(0, 1)), logical(1))]
+shift_map <- diag(p)
+for (v in binary_cols) shift_map[k + seq_len(q), match(v, x_cols)] <- 1
+model_me <- model
+if (length(binary_cols)) {
+  d_me <- d
+  d_me[binary_cols] <- d_me[binary_cols] + 1
+  est_me <- drop(shift_map %*% est)
+  model_me <- suppressWarnings(polr(
+    formula, data = d_me, method = polr_method, start = est_me,
+    control = list(maxit = 0L)
+  ))
+  # 閾値は polr の内部で log 増分を往復するので、丸め誤差だけ許す。
+  start_gap <- max(abs(c(coef(model_me), model_me$zeta) - est_me) / pmax(abs(est_me), 1))
+  if (start_gap > 1e-13) stop(paste("polr(maxit = 0) moved the estimates:", start_gap))
+}
+vc_named <- shift_map %*% vc %*% t(shift_map)
+dimnames(vc_named) <- list(param_names, param_names)
+margeff_args <- function(v) {
+  list(
+    model_me,
+    variables = v,
+    vcov = vc_named,
+    type = "probs",
+    eps = polr_settings$margeff_eps_sd_factor * sd(d[[v]]),
+    numderiv = list("fdcenter", eps = polr_settings$margeff_numderiv_eps),
+    conf_level = confidence_level
+  )
+}
+format_ordered_margeff <- function(me_df) {
+  out <- list()
+  for (i in seq_len(nrow(me_df))) {
+    term <- as.character(me_df$term[i])
+    if (is.null(out[[term]])) out[[term]] <- list()
+    out[[term]][[as.character(me_df$group[i])]] <- list(
+      effect = me_df$estimate[i],
+      std_error = me_df$std.error[i],
+      test_stat = me_df$statistic[i],
+      p_value = me_df$p.value[i],
+      conf_lower = me_df$conf.low[i],
+      conf_upper = me_df$conf.high[i]
+    )
+  }
+  out
+}
+margeff_by_var <- function(call_fun) {
+  format_ordered_margeff(as.data.frame(do.call(rbind, lapply(x_cols, call_fun))))
+}
+at_point <- function(fun) {
+  function(v) {
+    do.call(slopes, c(margeff_args(v), list(
+      newdata = datagrid(model = model_me, FUN_numeric = fun, FUN_integer = fun,
+                         FUN_binary = fun)
+    )))
+  }
+}
+margeff <- list(
+  overall = margeff_by_var(function(v) do.call(avg_slopes, margeff_args(v))),
+  mean = margeff_by_var(at_point(mean)),
+  median = margeff_by_var(at_point(median))
+)
+
+margeff_erer <- NA  # JSON の null（NULL は {} になる）
+if (cov_type == "classical" && k >= 2L) {
+  me <- ocME(w = model, rev.dum = FALSE, digits = 15)$out
+  margeff_erer <- list()
+  for (v in x_cols) {
+    margeff_erer[[v]] <- list()
+    for (j in seq_along(codes)) {
+      tab <- me[[paste0("ME.", j)]]
+      margeff_erer[[v]][[code_names[j]]] <- list(
+        effect = unname(tab[v, "effect"]),
+        std_error = unname(tab[v, "error"])
+      )
+    }
+  }
+}
+
 result <- list(
   params = named(est),
   std_errors = named(se),
@@ -201,6 +303,8 @@ result <- list(
   predict_head = by_code(probs[seq_len(min(10L, n)), , drop = FALSE]),
   predict_sum = setNames(as.list(unname(colSums(probs))), code_names),
   predict_new_data = by_code(probs_new),
-  new_x = as.list(new_x)
+  new_x = as.list(new_x),
+  margeff = margeff,
+  margeff_erer = margeff_erer
 )
 cat(toJSON(result, auto_unbox = TRUE, digits = NA))

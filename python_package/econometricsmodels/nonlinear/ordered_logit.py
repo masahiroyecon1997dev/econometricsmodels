@@ -22,6 +22,7 @@ from .._results_utils import (
     by_param,
     conf_int_by_param,
     cov_params_by_param,
+    ordered_marginal_effect_rows,
     params_table_rows,
     results_repr,
 )
@@ -154,7 +155,8 @@ class OrderedLogitResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`.
     - Methods: `predict()` (probabilities of every category),
-      `augment()`, `pred_table()`, `params_table()`.
+      `augment()`, `pred_table()`, `marginal_effects()`,
+      `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -465,3 +467,42 @@ class OrderedLogitResults:
             }
             for actual, row in zip(categories, raw)
         ]
+
+    def marginal_effects(
+        self, *, at: str = "overall", confidence_level: float = 0.95
+    ) -> list[dict[str, float | int | str]]:
+        """Marginal effects on the probability of each category.
+
+        The effect of a column `x_m` on the probability of category
+        `j` is `dP(y = j)/dx_m`, with delta-method standard errors
+        over both the slope coefficients and the cutpoints. For each
+        column, the effects sum to zero over the categories.
+        `confidence_level` is an argument of its own: it need not equal
+        the `confidence_level` of the options used to fit the model.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects over the training data), `"mean"`, or
+                `"median"` (the column means or medians of `x`).
+                Case-insensitive.
+            confidence_level: Confidence level for the confidence
+                interval, in the range (0, 1). Defaults to 0.95.
+
+        Returns:
+            A list of dictionaries, one per (column of `x`, category),
+            ordered by the columns of `x` and, within a column, by
+            increasing category. Keys are `param_name`, `category`
+            (the outcome code), `effect`, `std_error`, `test_stat`,
+            `p_value`, `conf_lower`, `conf_upper`. `test_stat` is
+            always a z-statistic (normal distribution). Every column is
+            treated as continuous (no discrete change for 0/1
+            columns).
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`, or `confidence_level` is out of range. A
+                subclass of `ValueError`.
+        """
+        raw = self._raw.marginal_effects(at, confidence_level)
+        return ordered_marginal_effect_rows(raw)

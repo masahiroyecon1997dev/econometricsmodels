@@ -19,7 +19,7 @@
 - **`predict()`は`{str(code): 確率の列}`の`dict`で、`target`は付けない（別の量は別メソッド）**: キーがデータで決まる結果は`dict`（ユーザー承認済み）。キーの組み立てはPython側。
 - **`pred_table()`は`[{"actual": code, "predicted_<code>": n}]`の`K`行で、予測されないカテゴリの列も0で残す。Logit/Probitも同じ行指向**: `_lib`は行列を返すだけ（ユーザー確認済み）。
 - **閾値は`params`の`x`の後ろに`"下|上"`の名前で並ぶ。名前を分解させず`categories`・`cutpoints`・`cutpoint_names`で公開し、`include_intercept`は無い。`x`の列名との衝突はengineが`CUTPOINT_NAME_COLLISION`にするのでPython側で重複して検査しない**
-- **`marginal_effects()`はまだ無い**: 実装したら`test_mle_result_consistency.py`の手法固有の集合から共通の集合へ戻す。
+- **`marginal_effects()`は（`x`の列, カテゴリ）ごとの行で、`category`（`int`）を`param_name`の直後に足す。行の組み立ては`_results_utils.ordered_marginal_effect_rows`**: `_lib`は別のクラス`OrderedMarginalEffectsResult`を返す（`MarginalEffectsResult`のpickleの状態を変えないため）。
 
 ## 結果
 

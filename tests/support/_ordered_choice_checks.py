@@ -16,6 +16,12 @@ Logit/Probit と同じ形の検査（列の指定・欠損・dtype・オプシ�
 
 `pred_table()`は整数で完全に一致させる。許容誤差は`tests/support/_tolerances_nonlinear.py`の
 `ordered_<link>_reference`・`ordered_<link>_crosscheck`・`ordered_<link>_api`。
+
+限界効果（`marginal_effects()`）は statsmodels に無いので、R の葉（`_crosscheck`）の`margeff`
+（marginaleffects、主リファレンス）と`margeff_erer`（erer::ocME の平均点、クロスチェック）とだけ比べる。
+区分は効果（`rtol_margeff_effect`）、SE と z（`rtol_margeff_se`）、p 値と信頼区間の端点
+（`rtol_margeff_inference`。端点は 0 の近くで相対誤差が膨らむので`|差| ≤ rtol·max(|参照値|, SE)`）。
+marginaleffects の数値微分が不安定な葉（`MARGEFF_UNSTABLE`）は SE 以下を`*_unstable`の値で比べる。
 """
 
 from __future__ import annotations
@@ -26,10 +32,12 @@ import warnings
 from dataclasses import dataclass
 from itertools import pairwise
 
+import _error_expectations as msgs
 import numpy as np
 import pandas as pd
 import polars as pl
 from _assertions import (
+    assert_argument_case_insensitive,
     assert_close,
     assert_cov_params_close,
     assert_dict_close,
@@ -38,7 +46,7 @@ from _assertions import (
     assert_same_estimates,
     assert_same_keys,
 )
-from _constants import BENCHMARKS_DIR
+from _constants import BENCHMARKS_DIR, MARGEFF_AT
 from _errors import raises_error, raises_one_of_errors
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import respell, with_cluster_groups
@@ -696,10 +704,153 @@ def crosscheck_tolerances(model: OrderedChoiceModel) -> Tolerances:
     )
 
 
-def _check_r(model, res, ref: dict, label: str) -> None:
+# marginaleffects の数値微分のヤコビアンが不安定な（シナリオ, at）。`large_means`は平均の大きい列で
+# 刻みが相対的に小さくなり、`near_separation`の代表点は効果の勾配が急。実測は
+# `_tolerances_nonlinear.py`の`ordered_<link>_crosscheck`。
+MARGEFF_UNSTABLE = {
+    ("large_means", "overall"),
+    ("large_means", "mean"),
+    ("large_means", "median"),
+    ("near_separation", "mean"),
+    ("near_separation", "median"),
+}
+
+# 実データ（Wooldridge）のシナリオ。限界効果の効果は polr の点推定の誤差をそのまま受けるので、
+# 実データ用の許容誤差で比べる（`rtol_margeff_effect_real_data`）。
+MARGEFF_REAL_DATA_SCENARIOS = {"happiness", "beauty"}
+
+# erer::ocME は`vcov.polr`（ginv）を使うので、`large_means`では SE が本実装と最大50%ずれる
+# （`run_polr_crosscheck.R`の`solve`を使う理由と同じ）。比べない。
+ERER_EXCLUDED_SCENARIOS = {"large_means"}
+
+
+def _margeff_rows(res, at: str, confidence_level: float) -> dict:
+    rows = res.marginal_effects(at=at, confidence_level=confidence_level)
+    return {(row["param_name"], str(row["category"])): row for row in rows}
+
+
+def check_r_margeff(
+    model,
+    res,
+    ref: dict,
+    label: str,
+    *,
+    scenario: str,
+    confidence_level: float = 0.95,
+) -> None:
+    """限界効果を R の marginaleffects（全 at）と erer::ocME（平均点）の参照値と比べる。"""
+    tol = model.tolerances("crosscheck")
+    assert set(ref["margeff"]) == set(MARGEFF_AT), label
+    for at, by_var in ref["margeff"].items():
+        got = _margeff_rows(res, at, confidence_level)
+        expected_keys = {
+            (name, code)
+            for name, by_code in by_var.items()
+            for code in by_code
+        }
+        assert set(got) == expected_keys, f"{label}/{at}: 行の集合"
+        # 確率の和が1であることからの不変条件。全シナリオ・全 cov_type で見る。
+        atol_sum = model.tolerances("api")["atol_marginal_effect_sum"]
+        for name in by_var:
+            total = sum(
+                row["effect"] for (n, _), row in got.items() if n == name
+            )
+            assert abs(total) <= atol_sum, f"{label}/{at}/{name}: 和 {total}"
+        unstable = (scenario, at) in MARGEFF_UNSTABLE
+        rtol_effect = tol[
+            "rtol_margeff_effect_real_data"
+            if scenario in MARGEFF_REAL_DATA_SCENARIOS
+            else "rtol_margeff_effect"
+        ]
+        suffix = "_unstable" if unstable else ""
+        rtol_se = tol[f"rtol_margeff_se{suffix}"]
+        rtol_inference = tol[f"rtol_margeff_inference{suffix}"]
+        for (name, code), ours in got.items():
+            theirs = by_var[name][code]
+            where = f"{label}/{at}/{name}|{code}"
+            assert_close(
+                ours["effect"],
+                theirs["effect"],
+                f"{where}/effect",
+                rtol=rtol_effect,
+                atol=tol["atol"],
+            )
+            for key in ("std_error", "test_stat"):
+                assert_close(
+                    ours[key],
+                    theirs[key],
+                    f"{where}/{key}",
+                    rtol=rtol_se,
+                    atol=tol["atol"],
+                )
+            # 係数の p 値と同じく絶対誤差の下限を付ける。R の裾の p 値は 0 に
+            # 潰れることがあり、そこは同じ行の z が守る。
+            assert_close(
+                ours["p_value"],
+                theirs["p_value"],
+                f"{where}/p_value",
+                rtol=rtol_inference,
+                atol=tol["atol"],
+            )
+            scale = max(theirs["std_error"], tol["atol"])
+            for key in ("conf_lower", "conf_upper"):
+                assert_close(
+                    ours[key],
+                    theirs[key],
+                    f"{where}/{key}",
+                    rtol=rtol_inference,
+                    atol=rtol_inference * scale,
+                )
+    # erer::ocME は vcov.polr しか使えず、説明変数1つでは失敗するので、フィクスチャは
+    # classical かつ説明変数2つ以上のときだけ`margeff_erer`を持つ。欠けたフィクスチャを
+    # 黙ってスキップしないよう、有無をここで決める。
+    if res.cov_type == "classical" and len(ref["margeff"]["overall"]) >= 2:
+        assert ref["margeff_erer"] is not None, f"{label}/margeff_erer"
+    else:
+        assert ref["margeff_erer"] is None, f"{label}/margeff_erer"
+        return
+    if scenario in ERER_EXCLUDED_SCENARIOS:
+        return
+    got = _margeff_rows(res, "mean", confidence_level)
+    for name, by_code in ref["margeff_erer"].items():
+        for code, theirs in by_code.items():
+            where = f"{label}/erer/{name}|{code}"
+            assert_close(
+                got[(name, code)]["effect"],
+                theirs["effect"],
+                f"{where}/effect",
+                rtol=tol["rtol_erer_effect"],
+                atol=tol["atol"],
+            )
+            assert_close(
+                got[(name, code)]["std_error"],
+                theirs["std_error"],
+                f"{where}/std_error",
+                rtol=tol["rtol_erer_se"],
+                atol=tol["atol"],
+            )
+
+
+def _check_r(
+    model,
+    res,
+    ref: dict,
+    label: str,
+    *,
+    scenario: str,
+    confidence_level: float = 0.95,
+) -> None:
     tol = crosscheck_tolerances(model)
     check_result(res, ref, label, tol)
     check_r_predictions(res, ref, label, tol)
+    check_r_margeff(
+        model,
+        res,
+        ref,
+        label,
+        scenario=scenario,
+        confidence_level=confidence_level,
+    )
 
 
 def check_matches_r_polr(model, fixtures, scenario, cov_type) -> None:
@@ -709,12 +860,15 @@ def check_matches_r_polr(model, fixtures, scenario, cov_type) -> None:
         model.fit_scenario(scenario, cov_type),
         ref,
         f"{scenario}/{cov_type}",
+        scenario=scenario,
     )
 
 
 def check_cluster_case_matches_r_polr(model, fixtures, case) -> None:
     ref = fixtures["synthetic"]["baseline"][case]
-    _check_r(model, model.fit_baseline_cluster(case), ref, case)
+    _check_r(
+        model, model.fit_baseline_cluster(case), ref, case, scenario="baseline"
+    )
 
 
 def check_confidence_level_matches_r_polr(model, fixtures, cov_type) -> None:
@@ -722,7 +876,14 @@ def check_confidence_level_matches_r_polr(model, fixtures, cov_type) -> None:
     res = model.fit_scenario(
         "baseline", cov_type, confidence_level=CONFIDENCE_LEVEL_NON_DEFAULT
     )
-    _check_r(model, res, ref, f"confidence_level/{cov_type}")
+    _check_r(
+        model,
+        res,
+        ref,
+        f"confidence_level/{cov_type}",
+        scenario="baseline",
+        confidence_level=CONFIDENCE_LEVEL_NON_DEFAULT,
+    )
 
 
 def check_confidence_level_cluster_matches_r_polr(model, fixtures) -> None:
@@ -730,7 +891,14 @@ def check_confidence_level_cluster_matches_r_polr(model, fixtures) -> None:
     res = model.fit_baseline_cluster(
         "cluster", confidence_level=CONFIDENCE_LEVEL_NON_DEFAULT
     )
-    _check_r(model, res, ref, "confidence_level/cluster")
+    _check_r(
+        model,
+        res,
+        ref,
+        "confidence_level/cluster",
+        scenario="baseline",
+        confidence_level=CONFIDENCE_LEVEL_NON_DEFAULT,
+    )
 
 
 def check_solver_matches_r_polr(
@@ -740,19 +908,35 @@ def check_solver_matches_r_polr(
     bfgs/lbfgs と newton の差は点推定の許容誤差に収まる）。"""
     ref = fixtures["synthetic"][scenario][cov_type]
     res = model.fit_scenario(scenario, cov_type, solver=solver)
-    _check_r(model, res, ref, f"solver/{solver}/{scenario}/{cov_type}")
+    _check_r(
+        model,
+        res,
+        ref,
+        f"solver/{solver}/{scenario}/{cov_type}",
+        scenario=scenario,
+    )
 
 
 def check_happiness_matches_r_polr(model, fixtures, cov_type) -> None:
     ref = fixtures["wooldridge"]["happiness"][cov_type]
     _check_r(
-        model, model.fit_happiness(cov_type), ref, f"happiness/{cov_type}"
+        model,
+        model.fit_happiness(cov_type),
+        ref,
+        f"happiness/{cov_type}",
+        scenario="happiness",
     )
 
 
 def check_beauty_matches_r_polr(model, fixtures, cov_type) -> None:
     ref = fixtures["wooldridge"]["beauty"][cov_type]
-    _check_r(model, model.fit_beauty(cov_type), ref, f"beauty/{cov_type}")
+    _check_r(
+        model,
+        model.fit_beauty(cov_type),
+        ref,
+        f"beauty/{cov_type}",
+        scenario="beauty",
+    )
 
 
 # ── API（成功パスの構造・オプションの反映・predict/augment/pred_table） ──
@@ -1047,6 +1231,94 @@ def check_pred_table_classifies_by_highest_probability(model, dataset) -> None:
     for row in res.pred_table():
         for code in res.categories:
             assert row[f"predicted_{code}"] == expected[(row["actual"], code)]
+
+
+# ── marginal_effects() ────────────────────────────────────────────────
+
+MARGINAL_EFFECT_KEYS = [
+    "param_name",
+    "category",
+    "effect",
+    "std_error",
+    "test_stat",
+    "p_value",
+    "conf_lower",
+    "conf_upper",
+]
+
+
+def check_marginal_effects_rows_follow_regressors_then_categories(
+    model, dataset
+) -> None:
+    """行は（`x`の列, カテゴリ）ごとで、`x`の列の順、列の中ではカテゴリの昇順。キーの順も固定。
+
+    コードを0始まりにずらしても、`category`はそのコード（`int`）になる。
+    """
+    res = model.fit_dataset(_with_shifted_codes(dataset, -1))
+    for at in MARGEFF_AT:
+        rows = res.marginal_effects(at=at)
+        assert [(row["param_name"], row["category"]) for row in rows] == [
+            (name, code) for name in X for code in res.categories
+        ]
+        assert res.categories == [0, 1, 2, 3]
+        for row in rows:
+            assert list(row) == MARGINAL_EFFECT_KEYS
+            assert type(row["category"]) is int
+
+
+def check_marginal_effects_sum_to_zero_over_categories(model, dataset) -> None:
+    """各列の効果のカテゴリ方向の和は0（確率の和が1）。数値の正しさは R との照合が担う。"""
+    atol = model.tolerances("api")["atol_marginal_effect_sum"]
+    res = model.fit_dataset(dataset)
+    for at in MARGEFF_AT:
+        rows = res.marginal_effects(at=at)
+        for name in X:
+            total = sum(
+                row["effect"] for row in rows if row["param_name"] == name
+            )
+            assert abs(total) <= atol, f"{at}/{name}: {total}"
+
+
+def check_marginal_effects_mean_and_median_differ_from_overall(
+    model, dataset
+) -> None:
+    res = model.fit_dataset(dataset)
+    effects = {
+        at: [row["effect"] for row in res.marginal_effects(at=at)]
+        for at in MARGEFF_AT
+    }
+    assert effects["overall"] != effects["mean"]
+    assert effects["overall"] != effects["median"]
+
+
+def check_marginal_effects_at_is_case_insensitive(
+    model, dataset, at, spelling
+) -> None:
+    res = model.fit_dataset(dataset)
+    assert_argument_case_insensitive(
+        lambda label: res.marginal_effects(at=label), at, spelling
+    )
+
+
+def check_marginal_effects_confidence_level_is_independent_of_fit(
+    model, dataset
+) -> None:
+    """`marginal_effects()`の信頼水準は`fit()`の`confidence_level`と独立（引数でだけ変わる）。"""
+    base = model.fit_dataset(dataset)
+    low_option = model.fit_dataset(dataset, confidence_level=0.80)
+    assert low_option.marginal_effects() == base.marginal_effects()
+
+    wide = base.marginal_effects(confidence_level=0.99)
+    default = base.marginal_effects()
+    narrow = base.marginal_effects(confidence_level=0.80)
+    for w, d, n in zip(wide, default, narrow, strict=True):
+        assert (
+            n["conf_upper"] - n["conf_lower"]
+            < d["conf_upper"] - d["conf_lower"]
+            < w["conf_upper"] - w["conf_lower"]
+        )
+        assert w["effect"] == d["effect"] == n["effect"]
+        assert w["std_error"] == d["std_error"] == n["std_error"]
 
 
 # ── バリデーション（順序モデル固有の ValidationError・ComputationError） ──
@@ -1508,3 +1780,24 @@ def check_separation_verdict_matches_independent_lp(model) -> None:
     assert mismatches == []
     # どちらの判定も十分な件数がある（データの生成が片方に偏っていない）。
     assert counts[True] >= 30 and counts[False] >= 400, counts
+
+
+def check_marginal_effects_unknown_at_raises(model, dataset) -> None:
+    res = model.fit_dataset(dataset)
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="at",
+        value="bogus",
+        allowed=msgs.ALLOWED_MARGINAL_EFFECTS_AT,
+    ):
+        res.marginal_effects(at="bogus")
+
+
+def check_marginal_effects_confidence_level_out_of_range_raises(
+    model, dataset, confidence_level
+) -> None:
+    res = model.fit_dataset(dataset)
+    with raises_error(
+        ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE, value=confidence_level
+    ):
+        res.marginal_effects(confidence_level=confidence_level)

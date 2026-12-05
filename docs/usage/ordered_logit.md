@@ -51,7 +51,7 @@ for name, value in zip(result.cutpoint_names, result.cutpoints):
     print(name, value, result.std_errors[name])
 ```
 
-A positive coefficient moves probability towards the higher categories: `math.exp(result.params["x1"])` is the factor by which the odds of being above any given category change when `x1` increases by one unit. The model assumes that the same coefficients apply at every cutpoint (the proportional-odds or parallel-lines assumption, see [Definitions](../methods/ordered_logit.md#proportional-odds)); no test of this assumption is implemented.
+A positive coefficient moves probability towards the higher categories: `math.exp(result.params["x1"])` is the factor by which the odds of being above any given category change when `x1` increases by one unit. The model assumes that the same coefficients apply at every cutpoint (the proportional-odds or parallel-lines assumption, see [Definitions](../methods/ordered_logit.md#proportional-odds)); no test of this assumption is implemented. For the change in the probability of each category, use [marginal effects](#marginal-effects).
 
 ## Standard errors and solvers
 
@@ -124,6 +124,24 @@ for row in result.pred_table():
 ```
 
 Classifying by the highest probability rarely predicts small categories (those with a small share of the sample, or a narrow interval between their cutpoints), because their probability is seldom the largest even for the observations that are in them. A column of zeros in the table is therefore common even when the model fits well. Look at the predicted probabilities, not only at the table, to judge how well the model describes such a category.
+
+## Marginal effects
+
+`OrderedLogitResults.marginal_effects()` returns the effect of each column of `x` on the probability of each category, with delta-method standard errors: one row per (column, category), ordered by the columns of `x` and, within a column, by increasing category. Each row has the keys `param_name`, `category` (the category code), `effect`, `std_error`, `test_stat`, `p_value`, `conf_lower` and `conf_upper`. For each column the effects sum to zero over the categories, because the probabilities do. The value is the derivative for every column, so for a 0/1 column it is not the discrete change from 0 to 1. Use `at` to choose the representative point: `"overall"` (default, average marginal effects), `"mean"`, or `"median"`.
+
+```python
+for row in result.marginal_effects():
+    print(row["param_name"], row["category"], row["effect"], row["std_error"])
+# x1 1 -0.140 ...
+# x1 2 0.021 ...
+# x1 3 0.119 ...
+# x2 1 ...
+
+# Marginal effects evaluated at the mean of the columns of x
+mean_effects = result.marginal_effects(at="mean")
+```
+
+Read a row as the change in the probability of that category for a one-unit increase in the column: here, on average over the sample, a one-unit increase in `x1` lowers the probability of category 1 by about 0.14 (14 percentage points) and raises that of category 3 by about 0.12. With a positive coefficient the effect on the lowest category is negative and the effect on the highest category is positive; an intermediate category can move either way. The definition is on the [definitions page](../methods/ordered_logit.md#marginal-effects).
 
 ## Covariance matrix of the parameters
 

@@ -18,13 +18,15 @@
 //! # ファイル構成
 //!
 //! - `input.rs`: `OrderedProbitInput`
-//! - `fitted.rs`: `OrderedProbitFitted`（`from_parts`・予測・的中表）
+//! - `fitted.rs`: `OrderedProbitFitted`（`from_parts`・予測・的中表・限界効果）
 //! - `fit.rs`: `fit`の本体
 //! - `test_support.rs`: 複数ファイルのテストが共有するフィクスチャ（`#[cfg(test)]`）
 
 use faer::Mat;
 
-use crate::nonlinear::common::{MleError, MleFitOptions};
+use crate::nonlinear::common::{
+    MarginalEffectsAt, MleError, MleFitOptions, OrderedMarginalEffects,
+};
 use crate::shared::inference;
 
 mod fit;
@@ -243,6 +245,18 @@ impl OrderedProbitEstimator {
     /// 的中表（[`OrderedProbitFitted::pred_table`]）
     pub fn pred_table(&self) -> Mat<f64> {
         self.fitted.pred_table()
+    }
+
+    /// 限界効果（[`OrderedProbitFitted::marginal_effects`]）
+    ///
+    /// # Errors
+    /// `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`
+    pub fn marginal_effects(
+        &self,
+        at: MarginalEffectsAt,
+        confidence_level: f64,
+    ) -> Result<OrderedMarginalEffects, MleError> {
+        self.fitted.marginal_effects(at, confidence_level)
     }
 
     /// 予測・的中表に必要な状態を取り出す（`engine_pybind`の結果オブジェクトが保持する）

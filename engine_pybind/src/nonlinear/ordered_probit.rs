@@ -19,8 +19,9 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    BuiltMleInput, MleColumnSpec, extract_mle_columns, mle_error_to_pyerr, predict_out_of_sample,
-    resolve_mle_tol_default, solver_name,
+    BuiltMleInput, MleColumnSpec, OrderedMarginalEffectsResult, extract_mle_columns,
+    mle_error_to_pyerr, parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default,
+    solver_name,
 };
 use crate::shared::augment::append_predicted_columns;
 use crate::shared::column_extraction::SelectedData;
@@ -243,7 +244,8 @@ impl OrderedProbitOptions {
 /// `std_errors`, etc.) share the same order as `param_names`: the slope
 /// coefficients (one per column of `x`) followed by the cutpoints.
 ///
-/// `predict()` / `augment()` / `pred_table()` are separate methods, not fields.
+/// `predict()` / `augment()` / `pred_table()` / `marginal_effects()` are separate
+/// methods, not fields.
 // `OrderedLogitResult`・`LogitResult`と同じ設計（`skip_from_py_object`・フィールドごとの`#[pyo3(get)]`・`Clone`なし）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
@@ -471,6 +473,34 @@ impl OrderedProbitResult {
     /// describes the training data only.
     fn pred_table(&self) -> PyResult<Vec<Vec<f64>>> {
         guard(|| Ok(mat_to_rows(&self.fitted.pred_table())))
+    }
+
+    /// Marginal effects of each column of `x` on the probability of each
+    /// category, with delta-method standard errors over the slopes and the
+    /// cutpoints. One row per (column of `x`, category).
+    ///
+    /// Independent of `fit()`'s `confidence_level` (re-evaluated here so callers can
+    /// use a different confidence level without re-fitting).
+    ///
+    /// # Errors
+    /// - `at` is not one of `"overall"`, `"mean"`, `"median"` (case-insensitive):
+    ///   `ValidationError`
+    /// - `confidence_level` is outside `(0, 1)`: `ValidationError`
+    #[pyo3(signature = (at="overall".to_string(), confidence_level=0.95))]
+    fn marginal_effects(
+        &self,
+        py: Python<'_>,
+        at: String,
+        confidence_level: f64,
+    ) -> PyResult<OrderedMarginalEffectsResult> {
+        guard(|| {
+            let at = parse_marginal_effects_at(&at)?;
+            // 推定量だけを使う純Rustの計算なので、GILを手放して走らせる。
+            let effects = py
+                .detach(|| self.fitted.marginal_effects(at, confidence_level))
+                .map_err(mle_error_to_pyerr)?;
+            Ok(OrderedMarginalEffectsResult::from_engine(&effects))
+        })
     }
 }
 

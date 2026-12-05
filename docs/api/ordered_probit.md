@@ -2,9 +2,9 @@
 
 **OrderedProbit**: [Usage](../usage/ordered_probit.md) · **Options and results** · [Definitions](../methods/ordered_probit.md)
 
-`OrderedProbit` estimates an ordered probit regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`) and the options of [Probit](probit.md) except `include_intercept`: the cutpoints take the place of the intercept. Its results add the cutpoints (`categories`, `cutpoints`, `cutpoint_names`), `predict()` and `augment()` with the probability of every category, and a classification table with one row and one column per category (`pred_table()`). Its options and results have the same fields as those of [OrderedLogit](ordered_logit.md).
+`OrderedProbit` estimates an ordered probit regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`) and the options of [Probit](probit.md) except `include_intercept`: the cutpoints take the place of the intercept. Its results add the cutpoints (`categories`, `cutpoints`, `cutpoint_names`), `predict()` and `augment()` with the probability of every category, a classification table with one row and one column per category (`pred_table()`), and marginal effects on the probability of each category (`marginal_effects()`). Its options and results have the same fields as those of [OrderedLogit](ordered_logit.md).
 
-The model, the estimator, the `cov_type` options (`classical`, `opg`, `hc0`, `hc1`, `cluster`), the solvers, separation, the z tests, the likelihood-ratio test and the predictions are defined in [Definitions: OrderedProbit](../methods/ordered_probit.md).
+The model, the estimator, the `cov_type` options (`classical`, `opg`, `hc0`, `hc1`, `cluster`), the solvers, separation, the z tests, the likelihood-ratio test, the predictions and the marginal effects are defined in [Definitions: OrderedProbit](../methods/ordered_probit.md).
 
 ## Options at a glance
 

@@ -29,7 +29,7 @@
 //! - `marginal_effects.rs`: 限界効果とデルタ法
 //! - `predict.rs`: 線形予測子・予測確率・的中表
 //! - `normal.rs`: 標準正規分布の`φ`・`Φ`の評価（クランプ）
-//! - `ordered.rs`＋`ordered/`: 順序モデルのリンクと尤度・勾配・Hessianの骨格
+//! - `ordered.rs`＋`ordered/`: 順序モデルのリンクと尤度・勾配・Hessianの骨格・限界効果
 //! - `numerics.rs`: 補償和・ノルム・小さな密行列演算
 //! - `solver.rs`: `run_solver`と`BudgetedProblem`
 //! - `line_search.rs`: line searchの定数と停滞の判定
@@ -80,9 +80,10 @@ pub use marginal_effects::{
 pub use normal::{U_CLAMP, clamped_pdf_cdf};
 pub(crate) use numerics::compensated_sum;
 pub use options::{CovType, MleFitOptions, SolverType};
+pub use ordered::OrderedMarginalEffects;
 pub(crate) use ordered::{
-    LogisticLink, NormalLink, OrderedProblem, category_probabilities, cutpoints_increasing,
-    ordered_log_likelihood,
+    LogisticLink, NormalLink, OrderedFittedForMarginalEffects, OrderedProblem,
+    category_probabilities, cutpoints_increasing, ordered_log_likelihood, ordered_marginal_effects,
 };
 pub(crate) use predict::linear_predictor;
 pub use predict::{pred_table, predict_from_link, predict_new_data};

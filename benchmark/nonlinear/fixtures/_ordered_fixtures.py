@@ -118,6 +118,13 @@ _POLR_NOTE = (
     "pred_tableはpredict(type='class')と実際のカテゴリのクロス集計。scale_varianceは"
     "x1を1e6、x2を1e-3で割って戻したデータで推定し、βと共分散をdiag(1/s)で"
     "元の尺度に戻した（new_xも元の尺度）。"
+    "margeffはmarginaleffects（overallはavg_slopes、mean・medianはdatagridの"
+    "FUN_numeric・FUN_integerを指定したslopes）にtype='probs'と名前を付けたvcov"
+    "（polrの係数は閾値・傾きの順で、名前が無いとずれる）を渡し、効果の刻みは"
+    "変数ごとに1e-4·sd(x)、デルタ法はnumderiv=fdcenter（eps=1e-4）。"
+    "margeff_ererはerer::ocME（rev.dum=FALSE）の平均点の効果と解析的なデルタ法の"
+    "SEで、classicalかつ説明変数が2つ以上のときだけ（他はnull）。"
+    "scale_varianceの限界効果は効果・SE・信頼区間を1/s倍で元の尺度に戻した。"
 )
 
 # リンクごとに`_meta`の`note`の末尾へ足す文（logit は既存のフィクスチャの文面を保つため空）。
@@ -291,8 +298,13 @@ def build_polr_fixtures(link: str) -> dict:
     fixtures["_meta"] = {
         "method": dataset_prefix(link),
         "generated_at": datetime.now(UTC).isoformat(),
-        "primary_reference": "r-MASS-polr-sandwich (hc1, opg)",
-        "role": "crosscheck (classical, hc0, cluster); primary (hc1, opg)",
+        "primary_reference": (
+            "r-MASS-polr-sandwich (hc1, opg); r-marginaleffects (margeff)"
+        ),
+        "role": (
+            "crosscheck (classical, hc0, cluster); primary (hc1, opg, "
+            "margeff); crosscheck of margeff (margeff_erer)"
+        ),
         **polr_reference_versions(),
         "polr_reference_settings": polr_reference_settings(),
         "note": _POLR_NOTE + _POLR_NOTE_SUFFIX[link],

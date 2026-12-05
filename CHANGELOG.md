@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - FE, FEIV and RE: `dk_kernel` selects the kernel of the Driscoll-Kraay covariance (`cov_type="dk"`): `"bartlett"` (default), `"parzen"` or `"qs"` (quadratic spectral). The same kernel is used by the first-stage diagnostics of FEIV and the Hausman test of RE. `dk_bandwidth` has the same default for every kernel; with `"qs"` it scales the weights instead of limiting the lags and may be a non-integer value. The results echo the kernel used as `dk_kernel_used` (`None` unless `cov_type="dk"`). Default results are unchanged.
+- OrderedLogit and OrderedProbit: `marginal_effects(at="overall", confidence_level=0.95)` returns the effect of each column of `x` on the probability of each category, with delta-method standard errors over the slope coefficients and the cutpoints. It returns one row per (column, category), ordered by the columns of `x` and then by increasing category, with the keys of `LogitResults.marginal_effects()` plus `category` (the category code). `at` is `"overall"` (average marginal effects), `"mean"` or `"median"`. Every column is treated as continuous, including 0/1 columns, as in Logit and Probit. For each column the effects sum to zero over the categories.
 
 ### Changed
 

@@ -245,17 +245,39 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # atol は Logit/Probit のクロスチェックと同じく丸め誤差程度に下げ、相対誤差で比べる。
     # atol_r_probability: R のカテゴリ別確率との比較の絶対誤差の下限。logit は裾が重く、
     # 確率が桁落ちするほど小さくならないので 0（相対誤差だけで比べる）。
+    # 限界効果（R`marginaleffects`の全 at と`erer::ocME`の平均点。区分は`_ordered_choice_checks.py`
+    # の`check_r_margeff`）。marginaleffects は効果も SE も数値微分なので、点推定より緩い。
+    # rtol_margeff_effect: 効果。実測最大 1.4e-6（合成データ。実データは 3.7e-7）に約2倍のマージン。
+    # rtol_margeff_effect_real_data: 実データの効果。合成データと同じ値（実測は上記）。
+    # rtol_margeff_se: SE と z。実測最大 1.6e-5（beauty。合成データは 5.3e-6）。
+    # rtol_margeff_inference: p 値と信頼区間（端点は SE を尺度にした絶対誤差でも許す）。
+    #   実測最大 4.7e-5（sparse_category/opg の median の p 値）。
+    # rtol_margeff_se_unstable / rtol_margeff_inference_unstable: `MARGEFF_UNSTABLE`の（シナリオ, at）。
+    #   実測最大 SE 2.5e-4・p 値 5.9e-3（large_means/opg の mean）。
+    # rtol_erer_effect / rtol_erer_se: erer（解析的なデルタ法）との比較。実測最大 効果 1.4e-6・
+    #   SE 2.5e-7（high_condition_number）。効果は polr の点推定の誤差が乗る。
     "ordered_logit_crosscheck": {
         "rtol_params": 3e-6,
         "rtol_se": 1e-6,
         "rtol_inference": 3e-5,
         "atol": ATOL_LOGIT_PROBIT_CROSSCHECK,
         "atol_r_probability": 0.0,
+        "rtol_margeff_effect": 3e-6,
+        "rtol_margeff_effect_real_data": 3e-6,
+        "rtol_margeff_se": 4e-5,
+        "rtol_margeff_inference": 1e-4,
+        "rtol_margeff_se_unstable": 3e-3,
+        "rtol_margeff_inference_unstable": 3e-2,
+        "rtol_erer_effect": 1e-5,
+        "rtol_erer_se": 1e-6,
     },
     # OrderedLogit の`predict()`の各行の確率の和と 1 の差（本実装内の不変条件）。
     # 実測最大 2.2e-16（丸め誤差）。
+    # atol_marginal_effect_sum: `marginal_effects()`の効果の、各列のカテゴリ方向の和と 0 の差
+    #   （確率の和が1であることからの不変条件）。実測最大 1.2e-14（丸め誤差）。
     "ordered_logit_api": {
         "atol_probability_sum": 1e-12,
+        "atol_marginal_effect_sum": 1e-12,
     },
     # OrderedProbit の主リファレンス statsmodels `OrderedModel`（distr="probit"、newton、
     # tol=1e-14）。区分は OrderedLogit と同じ（`_ordered_choice_checks.py`）。
@@ -297,16 +319,37 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     #   約24倍のマージン。裾の確率の精度は engine の`ln_normal_cdf`のテストが多倍長の参照値で
     #   確かめている。statsmodels との確率の比較（baseline の学習データと新規データ3行。
     #   ごく小さい確率は含まない）は相対誤差だけ（atol=0）のまま。
+    # 限界効果は OrderedLogit と同じ区分。
+    # rtol_margeff_effect: 効果。合成データの実測最大 7.8e-7。
+    # rtol_margeff_effect_real_data: 実データの効果。実測最大 3.9e-6（beauty。点推定の
+    #   rtol_params と同じく polr が止まりきらない葉）なので rtol_params と同じ 1e-5。
+    # rtol_margeff_se: SE と z。実測最大 1.8e-5（合成データ。実データは 4.8e-6）。
+    # rtol_margeff_inference: p 値と信頼区間。実測最大 3.5e-5（sparse_category/hc0 の median の
+    #   信頼区間の上端。SE を尺度にした誤差）。
+    # rtol_margeff_se_unstable / rtol_margeff_inference_unstable: 実測最大 SE 1.5e-3
+    #   （near_separation/hc0 の median）・p 値 1.4e-2（large_means/opg の median）。
+    # rtol_erer_effect / rtol_erer_se: 実測最大 効果 3.9e-6・SE 2.6e-7（beauty）。
     "ordered_probit_crosscheck": {
         "rtol_params": 1e-5,
         "rtol_se": 5e-6,
         "rtol_inference": 2e-5,
         "atol": ATOL_LOGIT_PROBIT_CROSSCHECK,
         "atol_r_probability": 1e-15,
+        "rtol_margeff_effect": 3e-6,
+        "rtol_margeff_effect_real_data": 1e-5,
+        "rtol_margeff_se": 4e-5,
+        "rtol_margeff_inference": 1e-4,
+        "rtol_margeff_se_unstable": 3e-3,
+        "rtol_margeff_inference_unstable": 3e-2,
+        "rtol_erer_effect": 1e-5,
+        "rtol_erer_se": 1e-6,
     },
     # OrderedProbit の`predict()`の各行の確率の和と 1 の差（本実装内の不変条件）。
     # 実測最大 2.2e-16（丸め誤差）。
+    # atol_marginal_effect_sum: `marginal_effects()`の効果の、各列のカテゴリ方向の和と 0 の差
+    #   （確率の和が1であることからの不変条件）。実測最大 1.2e-14（丸め誤差）。
     "ordered_probit_api": {
         "atol_probability_sum": 1e-12,
+        "atol_marginal_effect_sum": 1e-12,
     },
 }

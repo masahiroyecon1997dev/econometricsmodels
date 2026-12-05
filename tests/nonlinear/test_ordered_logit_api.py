@@ -1,5 +1,5 @@
 """OrderedLogit の成功パスの構造・API・オプション反映・`predict()`/`augment()`/
-`pred_table()` の検証。
+`pred_table()`/`marginal_effects()` の検証。
 
 結果型・辞書キー（係数の列名の後に閾値の`"<下のコード>|<上のコード>"`）・
 `categories`/`cutpoints`/`cutpoint_names`の対応と、`OrderedLogitOptions` の各フィールドが
@@ -23,7 +23,11 @@ from econometricsmodels import (
     OrderedLogitResults,
 )
 
-from benchmark.nonlinear.constants import MLE_COV_TYPES, MLE_SOLVERS
+from benchmark.nonlinear.constants import (
+    MARGEFF_AT,
+    MLE_COV_TYPES,
+    MLE_SOLVERS,
+)
 
 MODEL = _ordered.OrderedChoiceModel(
     link="logit",
@@ -200,5 +204,48 @@ def test_pred_table_rows_and_columns_follow_categories(ordered_dataset):
 
 def test_pred_table_classifies_by_highest_probability(ordered_dataset):
     _ordered.check_pred_table_classifies_by_highest_probability(
+        MODEL, ordered_dataset
+    )
+
+
+# ── marginal_effects() ────────────────────────────────────────────────
+
+
+def test_marginal_effects_rows_follow_regressors_then_categories(
+    ordered_dataset,
+):
+    _ordered.check_marginal_effects_rows_follow_regressors_then_categories(
+        MODEL, ordered_dataset
+    )
+
+
+def test_marginal_effects_sum_to_zero_over_categories(ordered_dataset):
+    _ordered.check_marginal_effects_sum_to_zero_over_categories(
+        MODEL, ordered_dataset
+    )
+
+
+def test_marginal_effects_mean_and_median_differ_from_overall(
+    ordered_dataset,
+):
+    _ordered.check_marginal_effects_mean_and_median_differ_from_overall(
+        MODEL, ordered_dataset
+    )
+
+
+@pytest.mark.parametrize("at", MARGEFF_AT)
+@pytest.mark.parametrize("spelling", CASE_SPELLINGS)
+def test_marginal_effects_at_is_case_insensitive(
+    ordered_dataset, at, spelling
+):
+    _ordered.check_marginal_effects_at_is_case_insensitive(
+        MODEL, ordered_dataset, at, spelling
+    )
+
+
+def test_marginal_effects_confidence_level_is_independent_of_fit(
+    ordered_dataset,
+):
+    _ordered.check_marginal_effects_confidence_level_is_independent_of_fit(
         MODEL, ordered_dataset
     )

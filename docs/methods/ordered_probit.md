@@ -2,7 +2,7 @@
 
 **OrderedProbit**: [Usage](../usage/ordered_probit.md) · [Options and results](../api/ordered_probit.md) · **Definitions**
 
-This page defines what `OrderedProbit` computes. OrderedProbit is the same maximum-likelihood model as [OrderedLogit](ordered_logit.md) with a standard normal latent error in place of a standard logistic one. Everything that the distribution changes is defined in full here: the probabilities, the log-likelihood with its score and Hessian, the starting values, the evaluation of the probabilities in the tails and the scale of the coefficients. The parts that do not depend on the distribution (the cutpoint names, separation, the covariance estimators behind `cov_type`, the test distribution, the likelihood-ratio test and the classification table) are summarized and linked to their definitions on the [OrderedLogit page](ordered_logit.md). For the arguments and return values see the [OrderedProbit API reference](../api/ordered_probit.md); for how the test distributions differ from R and statsmodels see [Inference conventions](../guide/inference-conventions.md).
+This page defines what `OrderedProbit` computes. OrderedProbit is the same maximum-likelihood model as [OrderedLogit](ordered_logit.md) with a standard normal latent error in place of a standard logistic one. Everything that the distribution changes is defined in full here: the probabilities, the log-likelihood with its score and Hessian, the starting values, the evaluation of the probabilities in the tails and the scale of the coefficients. The parts that do not depend on the distribution (the cutpoint names, separation, the covariance estimators behind `cov_type`, the test distribution, the likelihood-ratio test and the classification table) are summarized and linked to their definitions on the [OrderedLogit page](ordered_logit.md). The marginal effects are defined here with the normal density; their layout and standard errors follow the OrderedLogit page. For the arguments and return values see the [OrderedProbit API reference](../api/ordered_probit.md); for how the test distributions differ from R and statsmodels see [Inference conventions](../guide/inference-conventions.md).
 
 ## Model and parameters
 
@@ -124,3 +124,13 @@ The model with the cutpoints only reproduces the sample share of every category 
 ## Predictions
 
 `predict()` returns the fitted probability of every category, \(\hat P(y_i = c_j \mid x_i) = \Phi(\hat\tau_j - x_i'\hat\beta) - \Phi(\hat\tau_{j-1} - x_i'\hat\beta)\), as a dictionary keyed by the category code (`str(c_j)`); for each observation the probabilities sum to 1. `augment()` returns them as `K` columns named `"predicted_probability_<code>"`, and `pred_table()` classifies each observation into the category with the highest predicted probability (ties go to the lower code). The handling of `new_data` and the classification table are as for [OrderedLogit](ordered_logit.md#predictions).
+
+## Marginal effects
+
+`marginal_effects(at=...)` returns the effect of each column of `x` on the probability of each category, defined as for [OrderedLogit](ordered_logit.md#marginal-effects) with the normal density in place of the logistic one:
+
+\[
+\frac{\partial P(y_i = c_j \mid x_i)}{\partial x_{im}} = \{\phi(\hat\tau_{j-1} - x_i'\hat\beta) - \phi(\hat\tau_j - x_i'\hat\beta)\}\,\hat\beta_m ,
+\]
+
+with \(\phi(\pm\infty) = 0\) and \(\phi'(u) = -u\,\phi(u)\) in the gradient of the delta method. The rows, the choice of `at`, the treatment of 0/1 columns and the standard errors are as for OrderedLogit.

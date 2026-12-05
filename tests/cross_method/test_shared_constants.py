@@ -222,7 +222,9 @@ def test_mle_solvers_are_every_accepted_value(method):
     assert sorted(MLE_SOLVERS) == _allowed(lambda: fit(df, solver=UNKNOWN))
 
 
-@pytest.mark.parametrize("method", ["logit", "probit", "tobit"])
+@pytest.mark.parametrize(
+    "method", ["logit", "probit", "tobit", "ordered-logit", "ordered-probit"]
+)
 def test_marginal_effects_at_values_are_every_accepted_value(method):
     res = MLE_FITS[method](make_frame())
     assert sorted(MARGEFF_AT) == _allowed(

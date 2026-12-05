@@ -51,7 +51,7 @@ _STATSMODELS_NEWTON_TOL = 1e-14
 _STATSMODELS_NEWTON_MAXITER = 200
 
 # `run_polr_crosscheck.R` が `library()` で読み込むパッケージ。
-_POLR_R_PACKAGES = ("MASS", "sandwich", "jsonlite")
+_POLR_R_PACKAGES = ("MASS", "sandwich", "jsonlite", "marginaleffects", "erer")
 
 
 def _check_link(link: str) -> str:
@@ -132,6 +132,37 @@ def _unscale(result: dict, x_scales: dict[str, float]) -> dict:
         row: dict(zip(names, cov[i].tolist(), strict=True))
         for i, row in enumerate(names)
     }
+    # 限界効果 `∂P/∂x = ∂P/∂x_raw / s`: 効果・SE・信頼区間は `1/s` 倍、z・p 値は不変。
+    if result.get("margeff") is not None:
+        out["margeff"] = {
+            at: _unscale_margeff(by_var, x_scales)
+            for at, by_var in result["margeff"].items()
+        }
+    if result.get("margeff_erer") is not None:
+        out["margeff_erer"] = _unscale_margeff(
+            result["margeff_erer"], x_scales
+        )
+    return out
+
+
+def _unscale_margeff(by_var: dict, x_scales: dict[str, float]) -> dict:
+    """`{変数: {コード: {effect, std_error, ...}}}` を元の尺度に変換する。"""
+    scaled = ("effect", "std_error", "conf_lower", "conf_upper")
+    out = {}
+    for name, by_code in by_var.items():
+        f = 1.0 / x_scales.get(name, 1.0)
+        out[name] = {}
+        for code, row in by_code.items():
+            new = {
+                key: value * f if key in scaled else value
+                for key, value in row.items()
+            }
+            if "conf_lower" in row and f < 0:
+                new["conf_lower"], new["conf_upper"] = (
+                    new["conf_upper"],
+                    new["conf_lower"],
+                )
+            out[name][code] = new
     return out
 
 
@@ -261,7 +292,10 @@ def run_polr_r(
 
     Returns:
         本実装の公開APIの名前の辞書（`predict_head`・`predict_sum`・
-        `predict_new_data`・`new_x` と、再fitの記録を含む）。
+        `predict_new_data`・`new_x`、限界効果の `margeff`（marginaleffects。
+        `{at: {変数: {コード: 行}}}`）と `margeff_erer`（erer::ocME の平均点。
+        `{変数: {コード: {effect, std_error}}}`、classical で説明変数が2つ以上の
+        ときだけで、それ以外は None）と、再fitの記録を含む）。
 
     Raises:
         RuntimeError: Rscript が非ゼロ終了した場合。
@@ -312,6 +346,8 @@ def run_polr_r(
         "predict_sum",
         "predict_new_data",
         "new_x",
+        "margeff",
+        "margeff_erer",
     ):
         result[key] = raw[key]
     if x_scales:

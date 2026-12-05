@@ -8,7 +8,7 @@
 //! `params`に変換するため、系統ごとに同じ判定ロジックを重複させない。
 
 use engine::nonlinear::common::{
-    CovType, MarginalEffects, MarginalEffectsAt, MleError, SolverType,
+    CovType, MarginalEffects, MarginalEffectsAt, MleError, OrderedMarginalEffects, SolverType,
 };
 use engine::shared::error::ClusterSetting;
 use polars::prelude::DataFrame;
@@ -246,6 +246,67 @@ impl MarginalEffectsResult {
     }
 }
 
+/// Result of `marginal_effects()` for OrderedLogit and OrderedProbit: one row per
+/// (column of `x`, category), ordered by the columns of `x` and, within a column,
+/// by increasing category. The fields line up row by row; `categories` holds the
+/// category code of each row.
+// Logit等の`MarginalEffectsResult`に列を足さず別の型にするのは、既存の型のpickleの状態を変えないため。
+#[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
+#[derive(Debug, Clone)]
+pub struct OrderedMarginalEffectsResult {
+    #[pyo3(get)]
+    pub param_names: Vec<String>,
+    #[pyo3(get)]
+    pub categories: Vec<i64>,
+    #[pyo3(get)]
+    pub effect: Vec<f64>,
+    #[pyo3(get)]
+    pub std_errors: Vec<f64>,
+    #[pyo3(get)]
+    pub test_stats: Vec<f64>,
+    #[pyo3(get)]
+    pub p_values: Vec<f64>,
+    #[pyo3(get)]
+    pub conf_lower: Vec<f64>,
+    #[pyo3(get)]
+    pub conf_upper: Vec<f64>,
+}
+
+crate::shared::pickle::impl_pickle_state!(OrderedMarginalEffectsResult {
+    param_names,
+    categories,
+    effect,
+    std_errors,
+    test_stats,
+    p_values,
+    conf_lower,
+    conf_upper,
+});
+
+impl OrderedMarginalEffectsResult {
+    /// `engine`の`OrderedMarginalEffects`を、Python向けの結果に詰め替える（順序モデル共通）。
+    pub(crate) fn from_engine(result: &OrderedMarginalEffects) -> Self {
+        let effects = result.effects();
+        Self {
+            param_names: effects.param_names().to_vec(),
+            categories: result.categories().to_vec(),
+            effect: effects.effect().to_vec(),
+            std_errors: effects.std_errors().to_vec(),
+            test_stats: effects.test_stats().to_vec(),
+            p_values: effects.p_values().to_vec(),
+            conf_lower: effects.conf_lower().to_vec(),
+            conf_upper: effects.conf_upper().to_vec(),
+        }
+    }
+}
+
+#[pymethods]
+impl OrderedMarginalEffectsResult {
+    fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
+        crate::shared::pickle::reduce(slf)
+    }
+}
+
 /// `cov_type`の種類。列名を持たない、文字列だけから決まる値。
 ///
 /// `cov_type`の検査は、DataFrameを見ない順に3つに分ける
@@ -376,7 +437,7 @@ pub(crate) fn solver_name(solver: SolverType) -> &'static str {
 }
 
 /// `at`文字列（大文字小文字を区別しない）を`engine::nonlinear::common::MarginalEffectsAt`に
-/// パースする。Logit/Probit共通（`marginal_effects`の受け口はいずれもこの関数を呼ぶ前に
+/// パースする。Logit/Probit/Tobit/順序モデル共通（`marginal_effects`の受け口はいずれもこの関数を呼ぶ前に
 /// `.to_lowercase()`する）。
 ///
 /// # Errors

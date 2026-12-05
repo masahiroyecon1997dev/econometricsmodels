@@ -314,3 +314,19 @@ def test_non_convergence_raises_computation_error_with_tiny_max_iter(
     _checks.check_non_convergence_raises_computation_error_with_tiny_max_iter(
         ordered_dataset, OrderedProbit, OrderedProbitOptions
     )
+
+
+# ── marginal_effects() ────────────────────────────────────────────────
+
+
+def test_marginal_effects_unknown_at_raises(ordered_dataset):
+    _ordered.check_marginal_effects_unknown_at_raises(MODEL, ordered_dataset)
+
+
+@pytest.mark.parametrize("confidence_level", [1.5, 0.0, -0.1])
+def test_marginal_effects_confidence_level_out_of_range_raises(
+    ordered_dataset, confidence_level
+):
+    _ordered.check_marginal_effects_confidence_level_out_of_range_raises(
+        MODEL, ordered_dataset, confidence_level
+    )

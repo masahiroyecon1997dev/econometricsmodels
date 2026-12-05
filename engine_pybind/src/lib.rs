@@ -11,7 +11,7 @@ use linear::ols::{
     BreuschGodfreyTestOutput, BreuschPaganTestOutput, OLSOptions, OLSResult, WhiteTestOutput,
 };
 use linear::wls::{WLSOptions, WLSResult};
-use nonlinear::common::MarginalEffectsResult;
+use nonlinear::common::{MarginalEffectsResult, OrderedMarginalEffectsResult};
 use nonlinear::logit::{LogitOptions, LogitResult};
 use nonlinear::ordered_logit::{OrderedLogitOptions, OrderedLogitResult};
 use nonlinear::ordered_probit::{OrderedProbitOptions, OrderedProbitResult};
@@ -500,7 +500,7 @@ fn _restore_pickled(
             kind_name.as_str(), py, state, mismatch();
             OLSOptions, OLSResult, WLSOptions, WLSResult, LogitOptions, LogitResult, MarginalEffectsResult,
             OrderedLogitOptions, OrderedLogitResult, OrderedProbitOptions, OrderedProbitResult,
-            ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
+            OrderedMarginalEffectsResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
             IVOptions, IVResult, FEOptions, FEResult, FEIVOptions, FEIVResult, REOptions, REResult,
         )
     })
@@ -527,6 +527,7 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<LogitOptions>()?;
     m.add_class::<LogitResult>()?;
     m.add_class::<MarginalEffectsResult>()?;
+    m.add_class::<OrderedMarginalEffectsResult>()?;
     m.add_function(wrap_pyfunction!(fit_ordered_logit, m)?)?;
     m.add_class::<OrderedLogitOptions>()?;
     m.add_class::<OrderedLogitResult>()?;

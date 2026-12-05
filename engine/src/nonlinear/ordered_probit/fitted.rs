@@ -1,9 +1,10 @@
-//! `OrderedProbitFitted`（予測・的中表に必要な最小の状態）と、その復元用の`from_parts`。
+//! `OrderedProbitFitted`（予測・的中表・限界効果に必要な最小の状態）と、その復元用の`from_parts`。
 
 use super::input::OrderedProbitInput;
 use crate::nonlinear::common::{
-    MleError, NormalLink, ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES, category_probabilities,
-    cutpoint_names, cutpoints_increasing, linear_predictor,
+    MarginalEffectsAt, MleError, NormalLink, ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES,
+    OrderedFittedForMarginalEffects, OrderedMarginalEffects, category_probabilities,
+    cutpoint_names, cutpoints_increasing, linear_predictor, ordered_marginal_effects,
 };
 use crate::shared::design_matrix::new_data_linear_predictor;
 use crate::shared::error::CommonError;
@@ -150,6 +151,30 @@ impl OrderedProbitFitted {
         // 和が有限なら`linear_predictor`と同じ順序（列の昇順の逐次加算）の値。
         let eta = |i: usize| new_data_linear_predictor(false, new_x_columns, i, slopes);
         self.probability_columns(n, eta, cutpoints)
+    }
+
+    /// 限界効果`∂P(y = j)/∂x_m`とデルタ法の標準誤差（`β`と閾値の両方について）。行は（説明変数, カテゴリ）
+    /// ごとで、`x`の列の順、同じ説明変数の中ではカテゴリの昇順。`at`は学習データでの平均（`Overall`）か、
+    /// 列ごとの平均・中央値からなる代表点。式は`nonlinear/common/ordered/marginal_effects.rs`のモジュールdoc。
+    ///
+    /// # Errors
+    /// `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`
+    pub fn marginal_effects(
+        &self,
+        at: MarginalEffectsAt,
+        confidence_level: f64,
+    ) -> Result<OrderedMarginalEffects, MleError> {
+        ordered_marginal_effects::<NormalLink>(
+            OrderedFittedForMarginalEffects {
+                x: self.input.x(),
+                x_names: self.input.x_names(),
+                categories: &self.categories,
+                params: &self.params,
+                cov_params: &self.cov_params,
+            },
+            at,
+            confidence_level,
+        )
     }
 
     /// 的中表（`K×K`、`table[actual][predicted]`の観測数）。予測カテゴリは最大確率のカテゴリ
@@ -319,5 +344,35 @@ mod tests {
                 "{categories:?} {params:?} {dim}: {result:?}"
             );
         }
+    }
+
+    /// 平均限界効果（`Overall`）は、学習データの`x1`を`±h`ずらした予測確率の差分の平均と一致する
+    /// （リンクと行の並びの配線の確認）。行は`x1`のカテゴリ1〜3で、効果の和は0。
+    #[test]
+    fn overall_marginal_effects_match_the_finite_difference_of_predict() {
+        let fitted = fitted();
+        let effects = fitted
+            .marginal_effects(MarginalEffectsAt::Overall, 0.95)
+            .unwrap();
+        assert_eq!(effects.categories(), [1, 2, 3]);
+        assert_eq!(effects.effects().param_names(), ["x1", "x1", "x1"]);
+
+        let x = fitted.input().x();
+        let n = fitted.input().nobs();
+        let h = 1e-6;
+        let shifted = |d: f64| vec![(0..n).map(|i| *x.get(i, 0) + d).collect::<Vec<_>>()];
+        let up = fitted.predict_new_data(&shifted(h));
+        let down = fitted.predict_new_data(&shifted(-h));
+        for j in 0..3 {
+            let numeric = (0..n)
+                .map(|i| (up[j][i] - down[j][i]) / (2.0 * h))
+                .sum::<f64>()
+                / n as f64;
+            assert!(
+                (effects.effects().effect()[j] - numeric).abs() < 1e-9,
+                "category {j}"
+            );
+        }
+        assert!(effects.effects().effect().iter().sum::<f64>().abs() < 1e-14);
     }
 }

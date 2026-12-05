@@ -1,5 +1,8 @@
 """FE-GMM（`FEIV`）の主リファレンス: within変換後のデータに`linearmodels.iv.IVGMM`を当てる。
 
+FE-2SLSの`classical`以外の過剰識別検定の主リファレンスもこのモジュール（`run_within_overid`。
+本実装の定義は同じ重みの2段階GMMのHansen J）。
+
 `FEIV`は、固定効果をwithin変換で除いた列に、定数項なしの線形GMMを当てる。このモジュールは、同じ
 within変換をこの関数の中で別の方法（1-wayは群の平均、2-way以上はダミー変数行列への最小二乗射影を
 `numpy.linalg.lstsq`で）で行い、`IVGMM`の係数・重み行列・Hansen J・反復回数を比べる。本実装の交互射影・
@@ -34,7 +37,13 @@ from scipy import stats
 
 from benchmark.common import hac_auto_lag
 from benchmark.common.reference.extract import cov_frame_to_dict
-from benchmark.panel.fe_iv_gmm_cases import ITERATED_TOL, GmmCase
+from benchmark.panel.fe_iv_cases import Case
+from benchmark.panel.fe_iv_gmm_cases import (
+    ITERATED_TOL,
+    TWO_STEP_CLUSTER,
+    TWO_STEP_ROBUST,
+    GmmCase,
+)
 from benchmark.panel.references.dummy_2sls_ref import (
     _r_squared,
     dummy_matrix,
@@ -277,3 +286,25 @@ def run_within_gmm(df: pd.DataFrame, gcase: GmmCase) -> dict:
 
     result.update(_r_squared(df, base, result["params"], resid))
     return result
+
+
+def run_within_overid(df: pd.DataFrame, case: Case) -> dict:
+    """FE-2SLSの`cov_type`が`hc1`・`cluster`のときの過剰識別検定の参照。
+
+    within変換後のデータへの2段階`IVGMM`（1段階目の重みは`(Z'Z)⁻¹`で2SLS）のHansen J。重みは
+    `hc1`がrobust、`cluster`が`cov_type`のクラスター。robust重みは`run_within_gmm`が
+    `(n − n_absorbed)/n`を掛ける。
+
+    Args:
+        df: データ（`entity`・`time`・`y`と、`case`の列）。
+        case: FE-2SLSのケース（`cov_type`が`hc1`か`cluster`）。
+
+    Returns:
+        `overid_statistic`・`overid_p_value`・`overid_df`。
+    """
+    specs = {"hc1": TWO_STEP_ROBUST, "cluster": TWO_STEP_CLUSTER}
+    result = run_within_gmm(df, GmmCase(case, specs[case.cov.cov_type]))
+    return {
+        key: result[key]
+        for key in ("overid_statistic", "overid_p_value", "overid_df")
+    }

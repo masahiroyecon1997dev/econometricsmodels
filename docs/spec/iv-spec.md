@@ -487,8 +487,9 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
 - 自由度は`len(instruments) - len(x_endog)`。**丁度識別（自由度0）の場合は`None`**。
 - **2SLSは`cov_type`に追従する**（Wu-Hausmanと同じ。弱操作変数診断が常に等分散前提なのとは対照的）。
   `classical`はSargan、それ以外は2SLS残差から`cov_type`に対応する重み`S`を作り、その`S`で
-  GMMを再推定した解でのHansen J（`two_sls/overid.rs`。再推定は`shared/gmm_iteration.rs`の
-  `gmm_whiten_for_weight`と`shared/gmm.rs`の`gmm_solve`で、`gmm_iterate`のループ本体と共有する）。理由と性質:
+  GMMを再推定した解でのHansen J（`two_sls/overid.rs`。再推定の核は固定効果つきの2SLSと共有の
+  `shared/gmm_overid.rs`で、`shared/gmm_iteration.rs`の`gmm_whiten_for_weight`と`shared/gmm.rs`の`gmm_solve`を
+  `gmm_iterate`のループ本体と共有する）。理由と性質:
   - **2SLS推定値そのものでの`(Z'e)'S⁻¹(Z'e)`は採らない**。2SLSは`S⁻¹`を重みに使わないので`Z'e`の
     漸近分散は`S`ではなく（階数`l-k`の特異行列）、`S⁻¹`はその一般化逆行列にならず、不均一分散下で
     χ²に従わない（単発のMonte Carlo（テストには含めない）、不均一分散・n=400・自由度3・名目5%・3000回で棄却率6.5%。再推定した版は3.5%）。

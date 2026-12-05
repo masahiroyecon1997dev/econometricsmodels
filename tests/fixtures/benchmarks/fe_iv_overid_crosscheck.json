@@ -1,0 +1,418 @@
+{
+  "synthetic": {
+    "baseline": {
+      "cluster": {
+        "overid_statistic": 0.32632563415763105,
+        "overid_p_value": 0.5678307402120286,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.6147308741023915,
+        "overid_p_value": 0.4330120925460903,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.3471513546662335,
+        "overid_p_value": 0.5557301255811353,
+        "overid_df": 1
+      },
+      "cluster_region_uneven": {
+        "overid_statistic": 0.5327314911589888,
+        "overid_p_value": 0.46546074235858725,
+        "overid_df": 1
+      }
+    },
+    "multi_endog": {
+      "cluster": {
+        "overid_statistic": 1.2701847999628868,
+        "overid_p_value": 0.25973201441861177,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 1.1221307783683214,
+        "overid_p_value": 0.289460104484021,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.8408039304866426,
+        "overid_p_value": 0.35916694750338574,
+        "overid_df": 1
+      }
+    },
+    "weak_instruments": {
+      "cluster": {
+        "overid_statistic": 0.39519827789483525,
+        "overid_p_value": 0.5295795439874944,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 1.3502866490122265,
+        "overid_p_value": 0.24522801069736072,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.4653805383340005,
+        "overid_p_value": 0.4951200486745474,
+        "overid_df": 1
+      }
+    },
+    "invalid_instrument": {
+      "cluster": {
+        "overid_statistic": 18.576346284697163,
+        "overid_p_value": 1.6323345524902834e-05,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 4.4944679098454206,
+        "overid_p_value": 0.03400469461867364,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 6.7710646200753075,
+        "overid_p_value": 0.00926475519684857,
+        "overid_df": 1
+      }
+    },
+    "exogenous_endog": {
+      "cluster": {
+        "overid_statistic": 0.7410061554534175,
+        "overid_p_value": 0.38933876117886124,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 2.0713387484378396,
+        "overid_p_value": 0.15008972183617675,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.5626615568910605,
+        "overid_p_value": 0.45318984426064846,
+        "overid_df": 1
+      }
+    },
+    "heteroskedastic": {
+      "cluster": {
+        "overid_statistic": 0.9150931441878855,
+        "overid_p_value": 0.33876665939394346,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 1.7223850268214114,
+        "overid_p_value": 0.18938632892343077,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 1.1972966574176676,
+        "overid_p_value": 0.2738626595744852,
+        "overid_df": 1
+      }
+    },
+    "autocorrelated": {
+      "cluster": {
+        "overid_statistic": 0.6211851656899028,
+        "overid_p_value": 0.43060721171313443,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.9617311807080197,
+        "overid_p_value": 0.3267510931460085,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.6026776155184169,
+        "overid_p_value": 0.43755821432863573,
+        "overid_df": 1
+      }
+    },
+    "short_panel": {
+      "cluster": {
+        "overid_statistic": 0.09049236724294084,
+        "overid_p_value": 0.7635521433935841,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.08462905435691422,
+        "overid_p_value": 0.7711195927001661,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.06034073786890377,
+        "overid_p_value": 0.805958198758716,
+        "overid_df": 1
+      }
+    },
+    "long_panel": {
+      "cluster": {
+        "overid_statistic": 1.0430892926971846,
+        "overid_p_value": 0.30710407107465826,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.9015442131292323,
+        "overid_p_value": 0.34236798807785074,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 2.402540160896426,
+        "overid_p_value": 0.12113840658443084,
+        "overid_df": 1
+      }
+    },
+    "unbalanced": {
+      "cluster": {
+        "overid_statistic": 0.44813443832557587,
+        "overid_p_value": 0.5032222137674346,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 1.5474821207910197,
+        "overid_p_value": 0.21350753327825214,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.7435941431465568,
+        "overid_p_value": 0.3885119728333085,
+        "overid_df": 1
+      }
+    },
+    "small_n": {
+      "cluster": {
+        "overid_statistic": 0.011493438122314827,
+        "overid_p_value": 0.9146244023391469,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.01683516239527772,
+        "overid_p_value": 0.8967639180404626,
+        "overid_df": 1
+      }
+    },
+    "df1_boundary": {
+      "cluster": {
+        "overid_statistic": 1.1262502471108158,
+        "overid_p_value": 0.2885765835436225,
+        "overid_df": 1
+      }
+    },
+    "high_variance": {
+      "cluster": {
+        "overid_statistic": 0.18363326299008803,
+        "overid_p_value": 0.6682692867044461,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.5134776030159428,
+        "overid_p_value": 0.4736372911333109,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.2643988677267046,
+        "overid_p_value": 0.6071140522915344,
+        "overid_df": 1
+      }
+    },
+    "moderate_multicollinearity": {
+      "cluster": {
+        "overid_statistic": 0.3627516578087786,
+        "overid_p_value": 0.5469819925790287,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 1.0648562699490232,
+        "overid_p_value": 0.3021101898400607,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.40446621463809856,
+        "overid_p_value": 0.5247916847479124,
+        "overid_df": 1
+      }
+    },
+    "high_condition_number": {
+      "cluster": {
+        "overid_statistic": 0.326985526284036,
+        "overid_p_value": 0.5674395340535081,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.6020651979982352,
+        "overid_p_value": 0.4377911426143606,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.3500367081156926,
+        "overid_p_value": 0.5540923512328012,
+        "overid_df": 1
+      }
+    },
+    "scale_variance_mild": {
+      "cluster": {
+        "overid_statistic": 0.3269855262840046,
+        "overid_p_value": 0.5674395340535265,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.6020651979985597,
+        "overid_p_value": 0.43779114261423724,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.35003670811568444,
+        "overid_p_value": 0.5540923512328058,
+        "overid_df": 1
+      }
+    },
+    "many_regressors": {
+      "cluster": {
+        "overid_statistic": 0.2380777058777526,
+        "overid_p_value": 0.6255979571673091,
+        "overid_df": 1
+      }
+    },
+    "outlier_regressor": {
+      "cluster": {
+        "overid_statistic": 0.26620008050644806,
+        "overid_p_value": 0.6058922565896518,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.4681975576530657,
+        "overid_p_value": 0.4938175469938286,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.2765509547762603,
+        "overid_p_value": 0.5989708059484307,
+        "overid_df": 1
+      }
+    },
+    "two_way": {
+      "baseline": {
+        "cluster": {
+          "overid_statistic": 0.12318057343825022,
+          "overid_p_value": 0.7256101789993532,
+          "overid_df": 1
+        },
+        "cluster_time": {
+          "overid_statistic": 0.41941931721045556,
+          "overid_p_value": 0.5172269359630428,
+          "overid_df": 1
+        },
+        "cluster_region": {
+          "overid_statistic": 0.21664363598367556,
+          "overid_p_value": 0.6416092862931819,
+          "overid_df": 1
+        }
+      },
+      "unbalanced": {
+        "cluster": {
+          "overid_statistic": 0.08005090901081985,
+          "overid_p_value": 0.7772284323525953,
+          "overid_df": 1
+        },
+        "cluster_time": {
+          "overid_statistic": 0.22808168986927854,
+          "overid_p_value": 0.6329498889690497,
+          "overid_df": 1
+        },
+        "cluster_region": {
+          "overid_statistic": 0.1667054989369417,
+          "overid_p_value": 0.6830564876740717,
+          "overid_df": 1
+        }
+      },
+      "multi_endog": {
+        "cluster": {
+          "overid_statistic": 0.8934670098523981,
+          "overid_p_value": 0.34453950729522587,
+          "overid_df": 1
+        },
+        "cluster_time": {
+          "overid_statistic": 0.8464024586658585,
+          "overid_p_value": 0.3575720609517362,
+          "overid_df": 1
+        },
+        "cluster_region": {
+          "overid_statistic": 0.6872757398407942,
+          "overid_p_value": 0.4070925511339034,
+          "overid_df": 1
+        }
+      },
+      "long_panel": {
+        "cluster": {
+          "overid_statistic": 0.041379177029293765,
+          "overid_p_value": 0.8388077665788398,
+          "overid_df": 1
+        },
+        "cluster_time": {
+          "overid_statistic": 0.04061246878091692,
+          "overid_p_value": 0.8402878055355948,
+          "overid_df": 1
+        },
+        "cluster_region": {
+          "overid_statistic": 0.030143292408377074,
+          "overid_p_value": 0.8621654982118789,
+          "overid_df": 1
+        }
+      }
+    },
+    "three_way": {
+      "cluster": {
+        "overid_statistic": 0.2703830020063376,
+        "overid_p_value": 0.6030749670012274,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.9015421288265734,
+        "overid_p_value": 0.342368546046724,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.4522464469527125,
+        "overid_p_value": 0.501270078607462,
+        "overid_df": 1
+      },
+      "cluster_sector": {
+        "overid_statistic": 0.7357094385698718,
+        "overid_p_value": 0.39103877402743636,
+        "overid_df": 1
+      }
+    },
+    "x_exog_empty": {
+      "cluster": {
+        "overid_statistic": 0.46567624283642367,
+        "overid_p_value": 0.49498305304292634,
+        "overid_df": 1
+      }
+    },
+    "confidence_level": {
+      "cluster": {
+        "overid_statistic": 0.32632563415763105,
+        "overid_p_value": 0.5678307402120286,
+        "overid_df": 1
+      }
+    },
+    "overid_df2": {
+      "cluster": {
+        "overid_statistic": 24.070824314717036,
+        "overid_p_value": 5.9304399487641724e-06,
+        "overid_df": 2
+      },
+      "cluster_region": {
+        "overid_statistic": 7.02803008697907,
+        "overid_p_value": 0.029777117680784712,
+        "overid_df": 2
+      }
+    }
+  },
+  "wooldridge": {},
+  "_meta": {
+    "method": "fe_iv",
+    "generated_at": "2026-12-05T07:34:40.691628+00:00",
+    "reference": "numpy (dummy-variable 2SLS, cluster-robust score test)",
+    "numpy_version": "2.5.5",
+    "scipy_version": "1.18.1",
+    "pandas_version": "3.0.3",
+    "note": "固定効果のダミー変数を入れた2SLSの残差と、追加の操作変数をX̂に回帰した残差の積のスコアをクラスターごとに足した、クラスターに頑健なscore検定。小標本補正は掛けない。"
+  }
+}

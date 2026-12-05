@@ -317,7 +317,7 @@ def lsdv(
 ) -> dict:
     """ダミー変数を明示した2SLS（1つ目の次元は全水準、2つ目以降は最初の水準を落とす）。
 
-    Frisch-Waugh-Lovellにより、within変換した2SLSの係数・共分散・Sargan・部分Fと一致する
+    Frisch-Waugh-Lovellにより、within変換した2SLSの係数・共分散・過剰識別検定・部分Fと一致する
     （`n_absorbed`は固定効果ダミーの数）。共分散はclassical・hc1・hc2・hc3（ダミー込みの`X̂`の
     ハット行列の対角をレバレッジに使う）。
     """
@@ -353,8 +353,19 @@ def lsdv(
             "hc3": e**2 / (1 - hat) ** 2,
         }[cov_type]
         cov = bread @ (x_hat.T * weight) @ x_hat @ bread
-    # Sargan: `e'Z(Z'Z)^-1 Z'e / (e'e / (n - n_absorbed))`。
-    sargan = float(e @ proj @ e) / float(e @ e / (n - n_absorbed))
+    # 過剰識別検定。classicalはSargan `e'Z(Z'Z)^-1 Z'e / (e'e / (n - n_absorbed))`、HCはロバストな
+    # score検定（追加の操作変数を`X̂`に回帰した残差`r`と`e`の積）に`(n - n_absorbed)/n`を掛けた値。
+    extra = inst[:, endog.shape[1] :]
+    if cov_type == "classical":
+        overid = float(e @ proj @ e) / float(e @ e / (n - n_absorbed))
+    elif extra.shape[1]:
+        r = extra - x_hat @ np.linalg.lstsq(x_hat, extra, rcond=None)[0]
+        scores = r * e[:, None]
+        total = scores.sum(axis=0)
+        overid = float(total @ np.linalg.solve(scores.T @ scores, total))
+        overid *= (n - n_absorbed) / n
+    else:
+        overid = None
     # 部分F（内生変数ごと）: 第一段階で、除外操作変数の係数がゼロ。
     full = np.hstack([exog, inst, dum])
     restricted = np.hstack([exog, dum])
@@ -376,7 +387,7 @@ def lsdv(
         "cov": cov[:k, :k],
         "dummy_params": beta[k:],
         "df_resid": df_resid,
-        "sargan": sargan,
+        "overid": overid,
         "partial_f": partial_f,
         "df2": df2,
     }
@@ -477,7 +488,7 @@ def test_estimates_match_the_dummy_variable_2sls(
         half = float(stats.t.ppf(0.975, result.stat_df)) * result.std_errors[j]
         close(result.conf_lower[j], result.params[j] - half, f"{label} lo")
         close(result.conf_upper[j], result.params[j] + half, f"{label} hi")
-    # Sarganは等分散前提で`cov_type`に依らない。丁度識別では`None`。
+    # 過剰識別検定は`cov_type`に追従する（HC1〜HC3は同じ値）。丁度識別では`None`。
     if spec == "exactly identified":
         assert result.overid_statistic is None
         assert result.overid_p_value is None
@@ -485,11 +496,11 @@ def test_estimates_match_the_dummy_variable_2sls(
     else:
         df = len(roles["instruments"]) - len(roles["x_endog"])
         assert result.overid_df == df
-        close(result.overid_statistic, oracle["sargan"], f"{label} Sargan")
+        close(result.overid_statistic, oracle["overid"], f"{label} overid")
         close(
             result.overid_p_value,
-            float(stats.chi2.sf(oracle["sargan"], df)),
-            f"{label} Sargan p",
+            float(stats.chi2.sf(oracle["overid"], df)),
+            f"{label} overid p",
         )
     # 部分F（内生変数ごと）。
     assert set(result.weak_instrument_f_statistics) == set(roles["x_endog"])

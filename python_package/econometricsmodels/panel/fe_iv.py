@@ -262,9 +262,11 @@ class FEIVResults:
     - Weak instruments (the same for both estimators):
       `weak_instrument_f_statistics`, `weak_instrument_f_df_num`,
       `weak_instrument_f_df_denom`.
-    - Overidentification (Sargan with `estimator="2sls"`, Hansen J with
-      `estimator="gmm"`; all `None` when just identified):
-      `overid_statistic`, `overid_p_value`, `overid_df`.
+    - Overidentification (with `estimator="2sls"` Sargan or Hansen J
+      according to `cov_type`, with `estimator="gmm"` Hansen J; `None`
+      when just identified and in some 2SLS cases, see
+      `overid_statistic`): `overid_statistic`, `overid_p_value`,
+      `overid_df`.
     - Endogeneity (the same for both estimators, under `cov_type`):
       `wu_hausman_statistic`, `wu_hausman_p_value`, `wu_hausman_df_num`,
       `wu_hausman_df_denom`.
@@ -287,9 +289,9 @@ class FEIVResults:
       called, the same for both estimators; not available for `estimator="2sls"`
       with `cov_type="dk"`): `c_stat()`.
 
-    Both estimators provide the same fields and methods, except that
-    `c_stat()` is not available with `cov_type="dk"` for
-    `estimator="2sls"`.
+    Both estimators provide the same fields and methods. With
+    `estimator="2sls"` and `cov_type="dk"`, `overid_*` are `None` and
+    `c_stat()` is not available.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -566,31 +568,48 @@ class FEIVResults:
     @property
     def overid_statistic(self) -> float | None:
         """Overidentification test statistic, computed from the
-        within-transformed data: Sargan for `estimator="2sls"`, Hansen J
-        for `estimator="gmm"`.
+        within-transformed data.
 
-        The Sargan statistic is always under the classical
-        (homoskedastic) formula, with the error variance `e'e / (n -
-        n_abs)` (`n_abs` is the number of absorbed
-        fixed-effect parameters), regardless of `cov_type`.
+        With `estimator="2sls"` it follows `cov_type`:
 
-        The Hansen J statistic is computed at the estimate, with the
-        covariance of the moment conditions of the weight actually used
-        (`gmm_weight_type`; the classical one for
-        `gmm_type="one_step"`). For the classical and robust weights that
-        covariance is multiplied by `n / (n - n_abs)` to account for
-        the absorbed fixed effects; the cluster weight is not adjusted.
-        On a short panel, prefer `gmm_weight_type="cluster"` (with
-        `cluster`), because the test with the robust weight is not in
-        general robust to heteroskedasticity. See Definitions: FEIV for
-        when the cluster weight needs no adjustment.
+        - `"classical"`: the Sargan statistic, which assumes
+          homoskedastic, uncorrelated errors, with the error variance
+          `e'e / (n - n_abs)` (`n_abs` is the number of absorbed
+          fixed-effect parameters).
+        - `"hc1"`, `"hc2"`, `"hc3"`: the Hansen J statistic with the
+          robust weight matrix, evaluated at the GMM estimate that uses
+          this weight matrix. The three give the same value.
+        - `"cluster"`: the same with the cluster weight matrix.
+        - `"dk"`: not computed (`None`).
+
+        These Hansen J statistics equal those of `estimator="gmm"` with
+        `gmm_type="two_step"` and the corresponding `gmm_weight_type`.
+
+        With `estimator="gmm"` it is the Hansen J statistic computed at
+        the estimate, with the covariance of the moment conditions of
+        the weight actually used (`gmm_weight_type`; the classical one
+        for `gmm_type="one_step"`).
+
+        With either estimator, for the classical and robust weights the
+        covariance of the moment conditions is multiplied by
+        `n / (n - n_abs)` to account for the absorbed fixed effects; the
+        cluster weight is not adjusted.
+        On a short panel, prefer the cluster weight (`cov_type="cluster"`
+        or `gmm_weight_type="cluster"`, with `cluster`), because the test
+        with the robust weight does not allow for correlation over time and
+        is not in general robust to heteroskedasticity. See Definitions:
+        FEIV for when the cluster weight needs no adjustment.
 
         `None` when just identified (`len(instruments) ==
-        len(x_endog)`, degrees of freedom 0). This is the only case in
-        which it is `None`: the weight matrix of the Sargan statistic does
-        not depend on `cov_type`, so there is no singular-weight case, and
-        with `estimator="gmm"` a singular weight matrix makes `fit()`
-        raise an error instead of returning `None`.
+        len(x_endog)`, degrees of freedom 0). With `estimator="2sls"` it
+        is also `None` with `cov_type="dk"`, and when the weight matrix
+        of the covariance is singular (the fit still succeeds). That
+        always happens with `cov_type="cluster"` when the number of
+        clusters is smaller than the number of exogenous regressors plus
+        excluded instruments, and it can happen rarely for numerical
+        reasons, for example with nearly collinear regressors. With
+        `estimator="gmm"` a singular weight matrix makes `fit()` raise
+        an error instead.
         """
         return self._raw.overid_statistic
 
@@ -598,8 +617,7 @@ class FEIVResults:
     def overid_p_value(self) -> float | None:
         """P-value of the overidentification test.
 
-        `None` under the same conditions as `overid_statistic`, which
-        are the same for `estimator="2sls"` and `estimator="gmm"`.
+        `None` under the same conditions as `overid_statistic`.
         """
         return self._raw.overid_p_value
 
@@ -607,8 +625,7 @@ class FEIVResults:
     def overid_df(self) -> int | None:
         """Degrees of freedom of the chi-squared overidentification test
         (`len(instruments) - len(x_endog)`). `None` under the same
-        conditions as `overid_statistic`, which are the same for
-        `estimator="2sls"` and `estimator="gmm"`."""
+        conditions as `overid_statistic`."""
         return self._raw.overid_df
 
     @property

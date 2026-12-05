@@ -13,7 +13,8 @@
 //!
 //! 第一段階・弱操作変数診断（部分F・`cragg_donald()`・`kleibergen_paap()`・`effective_f()`）・Wu-Hausmanは
 //! 第一段階だけに依存するので、どちらの推定量でも同じ（`common/first_stage.rs`を共有）。`estimator="2sls"`は
-//! 推論がt・F、過剰識別がSargan。`estimator="gmm"`は推論が正規分布・χ²、過剰識別がHansen J。
+//! 推論がt・F、過剰識別が`cov_type`に追従（`classical`はSargan、`hc1`〜`hc3`・`cluster`はHansen J、`dk`は
+//! `None`）。`estimator="gmm"`は推論が正規分布・χ²、過剰識別がHansen J。
 //! `fixed_effects()`はどちらの推定量でも、その推定量の係数から復元する。`c_stat()`もどちらでも使え、重みは
 //! GMMなら`fit()`の重み、2SLSなら`cov_type`の系統で決める（`dk`は重み行列が無いので
 //! `C_STATISTIC_COV_TYPE_NOT_SUPPORTED`）。持たないメソッドは無い。
@@ -75,18 +76,26 @@ impl crate::shared::pickle::PickleField for Vec<(String, FEResult)> {
 /// freedom) and `wald_*` is an F test. With `estimator="gmm"`, `test_stats` holds the
 /// z-statistics (normal distribution, `stat_df` is `None`) and `wald_*` is a chi-squared test.
 /// `r_squared_*` are computed from the structural residuals (`y - X b` with the actual endogenous
-/// regressors `X`) and can be negative. `overid_*` is the Sargan test (`estimator="2sls"`) or the
-/// Hansen J test (`estimator="gmm"`), computed from the within-transformed data (`None` when just
-/// identified). The Sargan test uses the error variance `e'e / (n - n_abs)`, where
-/// `n_abs` is the number of absorbed fixed-effect parameters. For the Hansen J test with the
-/// classical or robust weight (and `gmm_type="one_step"`), the covariance of the moment
-/// conditions is multiplied by `n / (n - n_abs)`; the cluster weight is not adjusted. The
-/// cluster weight needs no adjustment when every column of `effects` is nested in the clusters
-/// (for example one-way effects clustered by the entity, or by a coarser column). With an effect
-/// that crosses the clusters, such as a time effect in a two-way model, that holds only
-/// approximately, and it does not hold for clusters that cross the entities (such as time
-/// periods). Prefer the cluster weight on a short panel, where the test with the robust weight is
-/// not in general robust to heteroskedasticity.
+/// regressors `X`) and can be negative.
+///
+/// `overid_*` is the overidentification test computed from the within-transformed data (`None`
+/// when just identified). With `estimator="2sls"` it follows `cov_type`: the Sargan test for
+/// "classical"; the Hansen J test with the robust weight for "hc1", "hc2" and "hc3" (one value for
+/// the three), or with the cluster weight for "cluster", evaluated at the GMM estimate that uses
+/// this weight; and `None` for "dk". It is also `None` with `estimator="2sls"` when the weight
+/// matrix is singular (always with "cluster" and fewer clusters than the exogenous regressors plus
+/// excluded instruments, and rarely for numerical reasons); the fit still succeeds. With
+/// `estimator="gmm"` it is the Hansen J test of the fit.
+/// The Sargan test uses the error variance `e'e / (n - n_abs)`, where `n_abs` is the number of
+/// absorbed fixed-effect parameters. For the Hansen J test with the classical or robust weight
+/// (and `gmm_type="one_step"`), the covariance of the moment conditions is multiplied by
+/// `n / (n - n_abs)`; the cluster weight is not adjusted. The cluster weight needs no adjustment
+/// when every column of `effects` is nested in the clusters (for example one-way effects
+/// clustered by the entity, or by a coarser column). With an effect that crosses the clusters,
+/// such as a time effect in a two-way model, that holds only approximately, and it does not hold
+/// for clusters that cross the entities (such as time periods). Prefer the cluster weight on a
+/// short panel, where the test with the robust weight is not in general robust to
+/// heteroskedasticity.
 ///
 /// The weak-instrument partial F statistics and the Wu-Hausman test come from the first stage and
 /// from an auxiliary regression with the first-stage residuals added, so they do not depend on
@@ -207,8 +216,9 @@ pub struct FEIVResult {
     /// Denominator degrees of freedom of the weak-instrument F statistics.
     #[pyo3(get)]
     pub weak_instrument_f_df_denom: Option<usize>,
-    /// Overidentification statistic: Sargan for `estimator="2sls"`, Hansen J for
-    /// `estimator="gmm"`. `None` when the model is exactly identified.
+    /// Overidentification statistic: with `estimator="2sls"` it follows `cov_type` (Sargan or
+    /// Hansen J), with `estimator="gmm"` it is Hansen J. `None` when the model is exactly
+    /// identified, and in the 2SLS cases described on the class.
     #[pyo3(get)]
     pub overid_statistic: Option<f64>,
     #[pyo3(get)]
@@ -365,9 +375,9 @@ impl FEIVResult {
                 .collect(),
             weak_instrument_f_df_num: weak_df.map(|(num, _)| num),
             weak_instrument_f_df_denom: weak_df.map(|(_, denom)| denom),
-            overid_statistic: estimator.sargan_statistic(),
-            overid_p_value: estimator.sargan_p_value(),
-            overid_df: estimator.sargan_df(),
+            overid_statistic: estimator.overid_statistic(),
+            overid_p_value: estimator.overid_p_value(),
+            overid_df: estimator.overid_df(),
             wu_hausman_statistic: estimator.wu_hausman_statistic(),
             wu_hausman_p_value: estimator.wu_hausman_p_value(),
             wu_hausman_df_num: wu_hausman_df.map(|(num, _)| num),

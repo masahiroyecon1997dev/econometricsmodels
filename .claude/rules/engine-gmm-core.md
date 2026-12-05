@@ -7,11 +7,12 @@ paths:
   - engine/src/panel/fe_iv/gmm/**/*
   - engine/src/iv/two_sls/overid.rs
   - engine/src/panel/common/moment_cov.rs
+  - engine/src/panel/fe_iv/two_sls/overid.rs
 ---
 
 # GMMの核（IVのGMM・FE-GMM共通）
 
-このファイルは上の`paths`に一致するファイルを読み書きするときだけ自動ロードされる。IVのGMM（`engine/src/iv/gmm`）とFE-GMM（`engine/src/panel/fe_iv/gmm`）が、`engine/src/shared/`の点推定の反復（`gmm_iteration.rs`）・重み行列（`gmm_weight.rs`）・白色化した座標の解（`gmm.rs`）・C統計量の核（`gmm_c_statistic.rs`）を共有するので、系統のネストCLAUDE.mdではなくここに置く。設計の背景は`docs/spec/iv-spec.md`3.1節・3.3節・3.9節（白色化は`docs/spec/orthogonal-coordinates.md`4.2節、FE-GMMとの違いは`docs/spec/fe-iv-spec.md`3.5節）が正本。
+このファイルは上の`paths`に一致するファイルを読み書きするときだけ自動ロードされる。IVのGMM（`engine/src/iv/gmm`）とFE-GMM（`engine/src/panel/fe_iv/gmm`）、2SLSの過剰識別検定（`iv/two_sls/overid.rs`・`panel/fe_iv/two_sls/overid.rs`。再推定の核は`shared/gmm_overid.rs`）が、`engine/src/shared/`の点推定の反復（`gmm_iteration.rs`）・重み行列（`gmm_weight.rs`）・白色化した座標の解（`gmm.rs`）・C統計量の核（`gmm_c_statistic.rs`）を共有するので、系統のネストCLAUDE.mdではなくここに置く。設計の背景は`docs/spec/iv-spec.md`3.1節・3.3節・3.9節（白色化は`docs/spec/orthogonal-coordinates.md`4.2節、FE-GMMとの違いは`docs/spec/fe-iv-spec.md`3.5節）が正本。
 
 ## 点推定・重み・共分散
 

@@ -1967,13 +1967,39 @@
           }
         }
       }
+    },
+    "overid_df2": {
+      "classical": {
+        "cov_params": {
+          "x1": {
+            "x1": 0.0046699435272640885,
+            "endog1": -0.00029281727805244696
+          },
+          "endog1": {
+            "x1": -0.00029281727805244696,
+            "endog1": 0.003343406889524861
+          }
+        }
+      },
+      "hc1": {
+        "cov_params": {
+          "x1": {
+            "x1": 0.005023703181189987,
+            "endog1": -0.0003234811726048658
+          },
+          "endog1": {
+            "x1": -0.0003234811726048658,
+            "endog1": 0.00339704270562067
+          }
+        }
+      }
     }
   },
   "_meta": {
     "method": "fe_iv",
     "purpose": "ダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はnumpy）による、FE-2SLSの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_dummy_crosscheck.jsonと同じケース。",
     "source_fixture": "fe_iv_dummy_crosscheck.json",
-    "generated_at": "2026-12-04T11:40:49.814264+00:00",
+    "generated_at": "2026-12-05T07:34:35.370896+00:00",
     "linearmodels_version": "7.1",
     "numpy_version": "2.5.5",
     "scipy_version": "1.18.1",

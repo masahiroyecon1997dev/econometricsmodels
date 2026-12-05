@@ -31,6 +31,7 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR
 from _fe_iv_gmm_helpers import fit_case, leaf
+from _fe_iv_helpers import fit_case as fit_two_sls_case
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
@@ -95,3 +96,38 @@ def test_hansen_j_matches_momentfit(fixtures, case) -> None:
     assert res.overid_df == ref["overid_df"], label
     _close(res.overid_statistic, ref["overid_statistic"], f"{label}/hansen_j")
     _p_close(res.overid_p_value, ref["overid_p_value"], f"{label}/hansen_j_p")
+
+
+# `cov_type`に追従するFE-2SLSの過剰識別検定が一致するはずの、GMMのクロスチェックのケース
+# （2段階の`robust`重みは`cov_type="hc1"`、個体クラスターの重みは個体クラスター）。
+_TWO_SLS_OVERID_CASES = [
+    case
+    for case in CASES
+    if (case.spec.key, case.base.cov.key)
+    in (("two_step_robust", "hc1"), ("two_step_cluster", "cluster"))
+]
+
+
+def test_the_two_sls_overid_cases_cover_both_weights() -> None:
+    weights = {case.spec.weight for case in _TWO_SLS_OVERID_CASES}
+    assert weights == {"robust", "cluster"}
+    assert len(_TWO_SLS_OVERID_CASES) == 10
+
+
+@pytest.mark.parametrize(
+    "case", _TWO_SLS_OVERID_CASES, ids=lambda case: case.label
+)
+def test_two_sls_overid_matches_momentfit(fixtures, case) -> None:
+    """FE-2SLSの`overid_*`（`hc1`・`cluster`）は、対応する重みの2段階GMMのHansen J
+    （R momentfit）と同じ。"""
+    res = fit_two_sls_case(case.base)
+    ref = leaf(fixtures, case)
+    label = case.label
+
+    if ref["overid_statistic"] is None:
+        assert res.overid_statistic is None, label
+        assert res.overid_df is None, label
+        return
+    assert res.overid_df == ref["overid_df"], label
+    _close(res.overid_statistic, ref["overid_statistic"], f"{label}/overid")
+    _p_close(res.overid_p_value, ref["overid_p_value"], f"{label}/overid_p")

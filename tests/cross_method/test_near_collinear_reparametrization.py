@@ -271,10 +271,15 @@ def test_fe_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
             effects=["entity"],
             options=options,
         ).fit()
-        return {
+        statistics = {
             "wald": res.wald_statistic * res.wald_df_num,
             "wu_hausman": res.wu_hausman_statistic,
         }
+        # 過剰識別検定はHansen Jの`cov_type`だけを調べる。`classical`のSarganは正規方程式で解くので
+        # 近共線では不変にならず、`dk`は検定を持たない。
+        if cov_type in ("hc1", "cluster"):
+            statistics["overid"] = res.overid_statistic
+        return statistics
 
     df = _with_time(_panel_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x3", eps), f"FE-IV {cov_type}")

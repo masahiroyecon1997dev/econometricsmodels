@@ -100,6 +100,7 @@ _FIXTURE_MODULES = [
     # （linearmodels）・plm・ivDiag。ivDiag・第一段階のHC2・HC3は`Rscript`必須。
     "benchmark.panel.fixtures.generate_fe_iv_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_dummy_crosscheck_fixtures",
+    "benchmark.panel.fixtures.generate_fe_iv_overid_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_plm_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_weak_diagnostics_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_first_stage_hc_crosscheck_fixtures",

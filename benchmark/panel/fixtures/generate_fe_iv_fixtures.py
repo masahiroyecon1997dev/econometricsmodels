@@ -14,15 +14,21 @@ ivDiag（`generate_fe_iv_weak_diagnostics_crosscheck_fixtures.py`）。
 fixestがIVで提供しないHC2・HC3（rk Wald Fだけは`generate_fe_iv_first_stage_hc_crosscheck_fixtures.py`）、定義が違うCragg-Donald（`cd`）・Kleibergen-Paap（`kpr`）・within R²
 （`wr2`）、rk LM・有効Fは含めない。
 
-## Sarganの尺度
+## 過剰識別検定（`overid_*`）
 
-fixestの`sargan`は`e'e/n`の尺度（統計量の分子は同じ）。本実装は`e'e/(n − 吸収した効果数)`なので、
-`overid_statistic = fixestの値 × (n − neffects) / n`としてフィクスチャに置く（`neffects = df_model − k`。
-生の値は保存しない）。
+本実装の`overid_*`は`cov_type`に追従する。
+
+- `classical`はSargan。fixestの`sargan`は`e'e/n`の尺度（統計量の分子は同じ）で、本実装は
+  `e'e/(n − 吸収した効果数)`なので、`overid_statistic = fixestの値 × (n − neffects) / n`として
+  フィクスチャに置く（`neffects = df_model − k`。生の値は保存しない）。
+- `hc1`・`cluster`はHansen J。fixestに無いため、within変換後のデータへの2段階`IVGMM`
+  （`benchmark/panel/references/within_gmm_ref.py`の`run_within_overid`）の値を置く。
+- `dk`と丁度識別は`None`。
 
 ## ケース
 
-`benchmark/panel/fe_iv_cases.py`の`fixest_cases()`。1-way・2-way・3-way、`x_exog`が空、信頼水準0.90。
+`benchmark/panel/fe_iv_cases.py`の`fixest_cases()`（1-way・2-way・3-way、`x_exog`が空、信頼水準0.90）と、
+`overid_df2_cases()`（過剰識別の自由度が2）。
 
 係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_iv_cov.json`に書き出す。
 行列の出どころは
@@ -38,6 +44,10 @@ import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
+import linearmodels
+import numpy as np
+import pandas as pd
+import scipy
 from scipy import stats
 
 from benchmark.common import (
@@ -45,24 +55,33 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.panel.fe_iv_cases import Case, fixest_cases, formula
+from benchmark.panel.fe_iv_cases import (
+    Case,
+    fixest_cases,
+    formula,
+    overid_df2_cases,
+)
 from benchmark.panel.references.r import default_dk_bandwidth, run_fixest_iv_r
+from benchmark.panel.references.within_gmm_ref import run_within_overid
 
 _MAX_WORKERS = 4
 
 
-def _scaled_sargan(raw: dict, case: Case) -> dict:
-    """fixestの`e'e/n`尺度のSarganを、本実装の`e'e/(n − neffects)`尺度に直す。"""
-    fixest_stat = raw["sargan_fixest"]
+def _overid(raw: dict, case: Case) -> dict:
+    """`cov_type`に追従する過剰識別検定の参照値（モジュールdoc「過剰識別検定」）。"""
     df = len(case.instruments) - len(case.x_endog)
-    if fixest_stat is None or df == 0:
+    cov_type = case.cov.cov_type
+    if df == 0 or cov_type == "dk":
         return {
             "overid_statistic": None,
             "overid_p_value": None,
             "overid_df": None,
         }
+    if cov_type != "classical":
+        return run_within_overid(pd.read_csv(case.csv_path), case)
+    # fixestの`e'e/n`尺度のSarganを、本実装の`e'e/(n − neffects)`尺度に直す。
     n, m = raw["n_obs"], raw["neffects"]
-    stat = fixest_stat * (n - m) / n
+    stat = raw["sargan_fixest"] * (n - m) / n
     return {
         "overid_statistic": stat,
         "overid_p_value": float(stats.chi2.sf(stat, df)),
@@ -110,7 +129,7 @@ def run_case(case: Case) -> dict:
         "wu_hausman_p_value": raw["wu_hausman_p_value"],
         "wu_hausman_df_num": raw["wu_hausman_df_num"],
         "wu_hausman_df_denom": raw["wu_hausman_df_denom"],
-        **_scaled_sargan(raw, case),
+        **_overid(raw, case),
     }
 
 
@@ -124,7 +143,7 @@ def _package_version(package: str) -> str:
 
 
 def build_fixtures() -> dict:
-    cases = fixest_cases()
+    cases = [*fixest_cases(), *overid_df2_cases()]
     with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as pool:
         results = list(pool.map(run_case, cases))
     fixtures: dict = {}
@@ -136,7 +155,7 @@ def build_fixtures() -> dict:
     fixtures["_meta"] = {
         "method": "fe_iv",
         "generated_at": datetime.now(UTC).isoformat(),
-        "reference": "fixest (R)",
+        "reference": "fixest (R); linearmodels IVGMM (overid_* with hc1 and cluster)",
         "r_version": subprocess.run(
             ["Rscript", "-e", "cat(as.character(getRversion()))"],
             capture_output=True,
@@ -144,13 +163,18 @@ def build_fixtures() -> dict:
             check=True,
         ).stdout,
         "fixest_version": _package_version("fixest"),
+        "linearmodels_version": linearmodels.__version__,
+        "numpy_version": np.__version__,
+        "scipy_version": scipy.__version__,
+        "pandas_version": pd.__version__,
         "note": (
             "feolsの固定効果・操作変数構文。fixef.tol=1e-11、ssc()は既定のまま（clusterは"
             "K.fixef=nonnested・t.df=min、hetero・DKはK.fixef=full）。dkのバンド幅は本実装の既定式"
             "floor(4*(T/100)^(2/9))、または明示値（dk_bw1=1・dk_bw3=3・dk_bw_max=T-2）。hc2・hc3はfixestがIVで提供しない。"
             "Wu-Hausmanは第一段階の残差を足した補助回帰を同じvcovで回したWald F（iidのときfitstat 'wh'と一致）。"
-            "部分Fは内生変数ごとの第一段階（等分散）のWald F。overid_statisticはfixestのsargan（e'e/n尺度）に"
-            "(n-n_absorbed)/nを掛けた本実装の尺度（生の値は保存しない）。"
+            "部分Fは内生変数ごとの第一段階（等分散）のWald F。overid_statisticはcov_typeに追従し、classicalは"
+            "fixestのsargan（e'e/n尺度）に(n-n_absorbed)/nを掛けた本実装の尺度（生の値は保存しない）、hc1・clusterは"
+            "within変換後のデータへの2段階linearmodels IVGMMのHansen J（robust重みは(n-n_absorbed)/n倍）、dkはnull。"
             "rk_wald_fは内生変数が1個のときの第一段階のWald F（同じvcov）。"
             "Cragg-Donald（cd）・Kleibergen-Paap（kpr）・within R²（wr2）はfixestの定義が違うため含めない。"
         ),

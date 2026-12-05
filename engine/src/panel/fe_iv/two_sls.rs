@@ -21,11 +21,13 @@
 //!    当てはめ値から`X̂ = [x̃_exog, x̂̃_endog]`を作る。
 //! 5. 点推定`β̂ = (X̂'X̂)⁻¹X̂'ỹ`、構造残差`e = ỹ − X̃β̂`（`X̃`は実際の内生変数。第二段階の残差ではない）。
 //! 6. 弱操作変数の部分F統計量（内生変数ごと。第一段階の残差平方和から。分母の自由度は`n − l − neffects`）。
-//! 7. Sargan過剰識別検定（`len(instruments) > len(x_endog)`のとき。`σ̂² = e'e/(n − neffects)`、等分散前提）。
-//! 8. `panel_cov_params`に`X̂`・`(X̂'X̂)⁻¹`・構造残差を渡して`cov_type`別の共分散を求め、t分布の推論表と
+//! 7. `panel_cov_params`に`X̂`・`(X̂'X̂)⁻¹`・構造残差を渡して`cov_type`別の共分散を求め、t分布の推論表と
 //!    傾き係数のWald F検定を計算する。
-//! 9. Wu-Hausman内生性検定（`ỹ ~ [x̃_exog, x̃_endog, v̂]`の補助FE回帰を`cov_type`の共分散で回し、`v̂`のWald。
+//! 8. Wu-Hausman内生性検定（`ỹ ~ [x̃_exog, x̃_endog, v̂]`の補助FE回帰を`cov_type`の共分散で回し、`v̂`のWald。
 //!    構造式の共分散・F検定が計算できた後に回す）。
+//! 9. 過剰識別検定（`len(instruments) > len(x_endog)`のとき。`cov_type`に追従し、`Classical`はSargan、
+//!    `Hc1`〜`Hc3`・`Cluster`はHansen J、`Dk`は検定しない。`overid.rs`）。第一段階のwithin変換済みの
+//!    行列を借りるので、変換した列を手放した後に回す。
 //!
 //! # 自由度
 //!
@@ -51,7 +53,7 @@
 //! # ファイル構成
 //!
 //! - `fit.rs`: `fit_fe_two_sls`（上のパイプライン）
-//! - `sargan.rs`: Sargan過剰識別検定
+//! - `overid.rs`: 過剰識別検定（`cov_type`ごとの分岐とHansen J）。`sargan.rs`: そのうちのSargan
 //!
 //! 入力型`FeIvInput`・推定の前段（`prepare_within`）・第一段階（`run_first_stages`）・弱操作変数診断・
 //! Wu-Hausman内生性検定（補助FE回帰）は`common/`にあり、固定効果つきGMM（`gmm.rs`）と共有する。
@@ -67,6 +69,7 @@ use crate::shared::kleibergen_paap::KleibergenPaap;
 use crate::shared::weak_instruments::CraggDonald;
 
 mod fit;
+mod overid;
 mod sargan;
 
 /// FEIVの推定量。フィールドはprivate（`.claude/rules/rust-style.md`「推定量構造体の設計」）。
@@ -104,8 +107,8 @@ pub struct FeTwoSlsEstimator {
     first_stage_within: Option<FirstStageWithin>,
     /// 内生変数ごとの弱操作変数の部分F統計量（`x_endog`の順。名前つき）。内生変数が無ければ空。
     weak_instrument_f: Vec<(String, f64)>,
-    /// Sargan過剰識別検定。丁度識別、または内生変数が無いときは`None`。
-    sargan: Option<sargan::FeSarganTest>,
+    /// 過剰識別検定（`cov_type`に追従する）。`None`になる条件は`overid_statistic`のdoc。
+    overid: Option<overid::FeOverIdTest>,
     /// Wu-Hausman内生性検定。内生変数が無い、または補助回帰が診断だけの理由で失敗したときは`None`。
     wu_hausman: Option<FeWuHausmanTest>,
     /// 構造式の`y`・実際の`X = [x_exog, x_endog]`（変換前）。`fixed_effects()`が使う。
@@ -131,8 +134,9 @@ impl FeTwoSlsEstimator {
     /// - 第一段階の推定の失敗は、原因の`code`に`stage=FIRST_STAGE`を付けて返す（クラスター数・時点数が
     ///   `l`以下でも、標準誤差が計算できれば失敗にしない）
     /// - 構造方程式の最小二乗・完全適合は`PanelError::SecondStageFailed`
-    /// - Sargan・Wu-Hausmanは診断だけの理由（Wu-Hausmanの補助回帰の自由度不足・完全適合・特異など）で計算できなければ
-    ///   `None`にして、`fit`は失敗させない。Wu-Hausmanの補助回帰のそれ以外の失敗は`stage=WU_HAUSMAN_REGRESSION`つきで返す
+    /// - 過剰識別検定・Wu-Hausmanは診断だけの理由（過剰識別検定の重みがほぼ特異、Wu-Hausmanの補助回帰の
+    ///   自由度不足・完全適合・特異など）で計算できなければ`None`にして、`fit`は失敗させない。Wu-Hausmanの
+    ///   補助回帰のそれ以外の失敗は`stage=WU_HAUSMAN_REGRESSION`つきで返す
     /// - `cov_type=Cluster`で`groups`が`None`なら`PanelError::ClusterColumnRequired`
     /// - `cov_type`別の共分散の検証は`FeEstimator::fit`と同じ（クラスター数・時点数が傾きの数`k`以下、
     ///   2グループ退化、DKのバンド幅など）
@@ -387,23 +391,26 @@ impl FeTwoSlsEstimator {
         self.weak_view().effective_f(alpha)
     }
 
-    /// Sargan過剰識別検定の統計量。丁度識別（`len(instruments) == len(x_endog)`）では`None`。
-    /// 内生変数が無いときも`None`（IV本体は内生変数が無いと`df = len(instruments)`で検定するが、
-    /// FEIVは第一段階が無い構成を過剰識別検定の対象にしない）。
-    /// within変換後のデータで`e'Z̃(Z̃'Z̃)⁻¹Z̃'e / σ̂²`、`σ̂² = e'e/(n − neffects)`（`cov_type`に依らず
-    /// 等分散前提）。
-    pub fn sargan_statistic(&self) -> Option<f64> {
-        self.sargan.map(|test| test.statistic)
+    /// 過剰識別検定の統計量（within変換後のデータ）。`cov_type=Classical`はSargan
+    /// `e'Z̃(Z̃'Z̃)⁻¹Z̃'e / σ̂²`（`σ̂² = e'e/(n − neffects)`）。`Hc1`〜`Hc3`（3つとも同じ値）・`Cluster`は、
+    /// 対応する重みの2段階の固定効果つきGMMと同じHansen J。次の場合は`None`: 丁度識別
+    /// （`len(instruments) == len(x_endog)`）、内生変数が無い（IV本体は内生変数が無いと
+    /// `df = len(instruments)`で検定するが、FEIVは第一段階が無い構成を対象にしない）、`cov_type=Dk`、
+    /// `Cluster`でクラスター数が`k_exog + k_instruments`より少ない、`Classical`以外で重み・再推定が
+    /// 数値的にほぼ特異。
+    pub fn overid_statistic(&self) -> Option<f64> {
+        self.overid.map(|test| test.statistic)
     }
 
-    /// Sargan過剰識別検定のp値。`sargan_statistic()`と同じ条件で`None`。
-    pub fn sargan_p_value(&self) -> Option<f64> {
-        self.sargan.map(|test| test.p_value)
+    /// 過剰識別検定のp値。`overid_statistic()`と同じ条件で`None`。
+    pub fn overid_p_value(&self) -> Option<f64> {
+        self.overid.map(|test| test.p_value)
     }
 
-    /// Sargan過剰識別検定のχ²分布の自由度`len(instruments) − len(x_endog)`。丁度識別なら`None`。
-    pub fn sargan_df(&self) -> Option<usize> {
-        self.sargan.map(|test| test.df)
+    /// 過剰識別検定のχ²分布の自由度`len(instruments) − len(x_endog)`。`overid_statistic()`と同じ条件で
+    /// `None`。
+    pub fn overid_df(&self) -> Option<usize> {
+        self.overid.map(|test| test.df)
     }
 
     /// Wu-Hausman内生性検定の統計量（F）。内生変数が無いとき、または補助回帰が自由度不足・`v̂`の分散ゼロ・

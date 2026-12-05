@@ -1,17 +1,10 @@
-//! FEIVのSargan過剰識別検定。
+//! FE-2SLSのSargan過剰識別検定（`cov_type=Classical`）。
 
 use faer::Mat;
 
+use super::overid::FeOverIdTest;
 use crate::shared::error::CommonError;
 use crate::shared::instrumental_variables::sargan_test;
-
-/// [`fe_sargan_test`]の戻り値。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct FeSarganTest {
-    pub(super) statistic: f64,
-    pub(super) p_value: f64,
-    pub(super) df: usize,
-}
 
 /// within変換後のデータのSargan過剰識別検定。構造残差`e`を、変換後の全操作変数
 /// `Z̃ = [x̃_exog, z̃]`に回帰した`e'Z̃(Z̃'Z̃)⁻¹Z̃'e / σ̂²`を`χ²(df)`と比べる。
@@ -26,9 +19,9 @@ pub(super) struct FeSarganTest {
 /// `n_absorbed`は`absorbed_parameters`の数え方（連結成分が複数ある不均衡な2-wayでは実際のランクより
 /// 多い）なので、その場合は統計量がわずかに小さい（保守的な）側にずれる。
 ///
-/// 常に等分散（古典的）前提で、`cov_type`には依存しない。`df = len(instruments) − len(x_endog)`は
-/// 呼び出し側が決める（丁度識別は検定が無いので呼ばない）。`z_tilde.nrows() > n_absorbed`は
-/// 呼び出し側（`fit_fe_two_sls`の自由度の検査）が保証する。
+/// 等分散（古典的）前提。`cov_type`がそれ以外のときは`overid.rs`がHansen Jにする。
+/// `df = len(instruments) − len(x_endog)`は呼び出し側が決める（丁度識別は検定が無いので呼ばない）。
+/// `z_tilde.nrows() > n_absorbed`は呼び出し側（`fit_fe_two_sls`の自由度の検査）が保証する。
 ///
 /// # Errors
 /// `Z̃'Z̃`が分解できない場合の`CommonError::Internal`。第一段階が同じ列を設計行列として
@@ -39,11 +32,11 @@ pub(super) fn fe_sargan_test(
     ssr: f64,
     n_absorbed: usize,
     df: usize,
-) -> Result<FeSarganTest, CommonError> {
+) -> Result<FeOverIdTest, CommonError> {
     debug_assert!(z_tilde.nrows() > n_absorbed);
     let sigma2 = ssr / (z_tilde.nrows() - n_absorbed) as f64;
     let test = sargan_test(z_tilde, residuals, sigma2, df)?;
-    Ok(FeSarganTest {
+    Ok(FeOverIdTest {
         statistic: test.statistic,
         p_value: test.p_value,
         df,

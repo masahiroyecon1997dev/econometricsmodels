@@ -228,7 +228,7 @@ pub(crate) fn gmm_iterate(
 }
 
 /// 直前の残差`residuals`から重み行列`S`を作り、`Z`を白色化する（`gmm_reweighted_step`の前半）。
-/// 白色化した操作変数と、使った`S`を返す。2SLSの過剰識別検定（`iv/two_sls/overid.rs`）は
+/// 白色化した操作変数と、使った`S`を返す。2SLSの過剰識別検定（`shared/gmm_overid.rs`）は
 /// `gmm_reweighted_step`ではなくこの関数と`gmm_solve`を直接呼ぶ。
 ///
 /// 白色化は、古典的な重み`σ̂²Z'Z`は`Z`のQR分解、ロバスト・クラスター・HACは`S`（対角を揃えた

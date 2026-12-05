@@ -11,7 +11,7 @@ Pass an `FEIVOptions` as `options=`. `effects` is an argument of `FEIV`, not an 
 | Option | Purpose | Default | Notes |
 |---|---|---|---|
 | `estimator` | `"2sls"` or `"gmm"` | `"2sls"` | |
-| `cov_type` | Standard error type: `"classical"`, `"hc1"`, `"hc2"`, `"hc3"`, `"cluster"`, `"dk"` | `"classical"` | `"hc0"` is not available. Panel errors are usually correlated within a group over time, and classical standard errors are then typically too small: consider `"cluster"`. Also used by the first-stage regressions, by `kleibergen_paap()` and `effective_f()`, and by the Wu-Hausman test; with `estimator="gmm"` independent of `gmm_weight_type`. With `estimator="2sls"` it also sets the weight of `c_stat()`; `"dk"` has no weight matrix, so `c_stat()` raises a `ValidationError` with it |
+| `cov_type` | Standard error type: `"classical"`, `"hc1"`, `"hc2"`, `"hc3"`, `"cluster"`, `"dk"` | `"classical"` | `"hc0"` is not available. Panel errors are usually correlated within a group over time, and classical standard errors are then typically too small: consider `"cluster"`. Also used by the first-stage regressions, by `kleibergen_paap()` and `effective_f()`, and by the Wu-Hausman test; with `estimator="gmm"` independent of `gmm_weight_type`. With `estimator="2sls"` it also selects the overidentification test (Sargan with `"classical"`, Hansen J with `"hc1"` to `"hc3"` and `"cluster"`) and the weight of `c_stat()`; `"dk"` has no weight matrix, so with it `overid_*` are `None` and `c_stat()` raises a `ValidationError` |
 | `cluster` | Column that defines the clusters | `None` | Required with `cov_type="cluster"` or, with GMM, `gmm_weight_type="cluster"`; never taken from `effects` |
 | `dk_time` | Column that defines the time periods of the Driscoll-Kraay kernel | `None` | Required with `cov_type="dk"`; never taken from `effects` |
 | `dk_bandwidth` | Kernel bandwidth, from 0 to the number of `dk_time` periods minus 1 | `None` (automatic) | Only with `cov_type="dk"`; a whole number unless `dk_kernel="qs"` |
@@ -42,14 +42,14 @@ Which options go with which setting (an option set where it is not used raises a
 
 ## What each estimator provides
 
-Every field and method exists with both estimators. With `cov_type="dk"`, some of them are `None` or raise an error for `estimator="2sls"`, as the table shows. The estimators differ in the following:
+Both estimators have the same fields and methods. With `estimator="2sls"` and `cov_type="dk"`, `overid_*` are `None` and `c_stat()` raises a `ValidationError`. The estimators differ in the following:
 
 | Result | `estimator="2sls"` | `estimator="gmm"` |
 |---|---|---|
 | `first_stage()`, `fixed_effects()` | yes | yes (`fixed_effects()` uses that estimator's coefficients) |
 | `cragg_donald()`, `kleibergen_paap()`, `effective_f()` | yes | yes, the same values |
 | `weak_instrument_f_statistics` and its degrees of freedom, `wu_hausman_*` | yes | yes, the same values |
-| `overid_*` | follows `cov_type`: Sargan (`"classical"`), Hansen J (`"hc1"` to `"hc3"`, `"cluster"`), `None` (`"dk"`) | Hansen J, follows `gmm_weight_type` |
+| `overid_*` | follows `cov_type`: Sargan (`"classical"`), Hansen J (`"hc1"` to `"hc3"`, `"cluster"`), `None` (`"dk"`, or a singular weight matrix) | Hansen J, follows `gmm_weight_type` |
 | `c_stat()` weight | follows `cov_type` (`"dk"` raises a `ValidationError`) | follows `gmm_weight_type` (classical for `gmm_type="one_step"`) |
 | `stat_dist`, `wald_dist` | `"t"`, `"f"` | `"normal"`, `"chi2"` |
 

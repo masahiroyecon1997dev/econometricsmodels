@@ -598,7 +598,7 @@ class FEIVResults:
         cluster weight is not adjusted.
         On a short panel, prefer the cluster weight (`cov_type="cluster"`
         or `gmm_weight_type="cluster"`, with `cluster`), because the test
-        with the robust weight does not allow correlation over time and
+        with the robust weight does not allow for correlation over time and
         is not in general robust to heteroskedasticity. See Definitions:
         FEIV for when the cluster weight needs no adjustment.
 

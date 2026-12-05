@@ -82,9 +82,9 @@ impl crate::shared::pickle::PickleField for Vec<(String, FEResult)> {
 /// when just identified). With `estimator="2sls"` it follows `cov_type`: the Sargan test for
 /// "classical"; the Hansen J test with the robust weight for "hc1", "hc2" and "hc3" (one value for
 /// the three), or with the cluster weight for "cluster", evaluated at the GMM estimate that uses
-/// this weight; and `None` for "dk". With `estimator="2sls"` it is also `None`, while the fit
-/// succeeds, when the weight matrix is singular (always with "cluster" and fewer clusters than the
-/// exogenous regressors plus excluded instruments, and rarely for numerical reasons). With
+/// this weight; and `None` for "dk". It is also `None` with `estimator="2sls"` when the weight
+/// matrix is singular (always with "cluster" and fewer clusters than the exogenous regressors plus
+/// excluded instruments, and rarely for numerical reasons); the fit still succeeds. With
 /// `estimator="gmm"` it is the Hansen J test of the fit.
 /// The Sargan test uses the error variance `e'e / (n - n_abs)`, where `n_abs` is the number of
 /// absorbed fixed-effect parameters. For the Hansen J test with the classical or robust weight

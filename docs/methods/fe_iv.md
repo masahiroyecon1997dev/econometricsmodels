@@ -59,7 +59,7 @@ As in [FE](fe.md#test-distributions-and-confidence-intervals): the t distributio
 
 ## Diagnostics
 
-All the diagnostics use the within-transformed variables and count the absorbed fixed-effect parameters in their degrees of freedom. The statistics follow the definitions of the [IV diagnostics](iv.md#diagnostics) and [post-estimation diagnostics](iv.md#post-estimation-diagnostics), with the changes below.
+All the diagnostics use the within-transformed variables. How they count the absorbed fixed-effect parameters in their degrees of freedom is listed below; the Hansen J statistic with the cluster weight is not adjusted for them. The statistics follow the definitions of the [IV diagnostics](iv.md#diagnostics) and [post-estimation diagnostics](iv.md#post-estimation-diagnostics), with the changes below.
 
 ### Degrees of freedom of the diagnostics
 
@@ -68,6 +68,7 @@ The number of absorbed parameters \(n_{\text{abs}}\) that a diagnostic subtracts
 | Diagnostic | Absorbed parameters subtracted |
 |---|---|
 | Sargan, Hansen J (classical and robust weights), weak-instrument partial F, Cragg-Donald | \(n_{\text{abs}}\) (all the fixed effects) |
+| Hansen J (cluster weight) | none |
 | Kleibergen-Paap, effective F, with `"classical"`, `"hc1"` to `"hc3"`, `"dk"` | \(n_{\text{abs}}\) |
 | Kleibergen-Paap, effective F, with `"cluster"` | the \(K\) of the cluster small-sample correction of [FE](fe.md#cluster-robust-small-sample-factor) for the first stage, less its \(l\) slope coefficients; effects nested in the clusters are not counted |
 | Wu-Hausman | the degrees of freedom of its own auxiliary fixed-effects regression (below) |
@@ -92,7 +93,7 @@ F_j = \frac{(\mathrm{SSR}_r - \mathrm{SSR}_u)/m}{\mathrm{SSR}_u/(n-l-n_{\text{ab
 
 ### Overidentification: `overid_statistic`
 
-Computed from the within-transformed data, chi-squared with \(m - k_2\) degrees of freedom (`overid_df`); `None` when just identified. With `estimator="2sls"` the statistic follows `cov_type`:
+The statistic is computed from the within-transformed data and is chi-squared with \(m - k_2\) degrees of freedom (`overid_df`); it is `None` when just identified. With `estimator="2sls"` the statistic follows `cov_type`:
 
 | `cov_type` | `overid_statistic` |
 |---|---|
@@ -110,7 +111,7 @@ The Sargan statistic is
 
 It assumes homoskedastic and uncorrelated errors. The variance uses \(n - n_{\text{abs}}\), not \(n\): the within residuals have an expected sum of squares of about \(\sigma^2(n - n_{\text{abs}})\) (the estimated slopes are not subtracted, as in [IV](iv.md#overidentification-overid_statistic)), and dividing by \(n\) makes the statistic larger by the factor \(n/(n - n_{\text{abs}})\), which can reject too often when there are few periods. The numerator is the same as in the Sargan statistic of 2SLS with a dummy variable for every group (Frisch-Waugh-Lovell); the variance estimate uses the degrees of freedom that the absorbed fixed effects use up, whereas [IV](iv.md#overidentification-overid_statistic) divides by \(n\).
 
-For the other covariances, the matrix \(S\) of [the weight table](#model-and-weight-matrix) is built from the structural residuals \(\hat\varepsilon\) of 2SLS (robust or cluster), the coefficients are estimated again by GMM with the weight \(S^{-1}\), and
+For `"hc1"`, `"hc2"`, `"hc3"` and `"cluster"`, the matrix \(S\) of [the weight table](#model-and-weight-matrix) (the `"robust"` row for the three HC types, the `"cluster"` row for `"cluster"`) is built from the structural residuals \(\hat\varepsilon\) of 2SLS, the coefficients are estimated again by GMM with the weight \(S^{-1}\), and
 
 \[
 J = (\tilde Z'\hat\varepsilon_S)'\,(c\,S)^{-1}\,(\tilde Z'\hat\varepsilon_S), \qquad c =
@@ -121,7 +122,7 @@ where \(\hat\varepsilon_S\) are the structural residuals at the second estimate.
 
 `None` is also returned when the weight matrix is singular: with `"cluster"` whenever there are fewer clusters than the \(k_1 + m\) columns of \(\tilde Z\), and rarely for numerical reasons, for example with nearly collinear regressors. `fit()` still succeeds.
 
-Which one to use on a panel: the robust weight treats the transformed errors of different periods as uncorrelated, and on a short panel it is not in general robust to heteroskedasticity either, so `cov_type="cluster"` is usually the better choice. With few clusters the test with the cluster weight tends to reject less often than its nominal level.
+**Which `cov_type` to use on a panel.** The robust weight treats the transformed errors of different periods as uncorrelated, and on a short panel it is not in general robust to heteroskedasticity either, so `cov_type="cluster"` is usually the better choice. With few clusters the test with the cluster weight tends to reject less often than its nominal level.
 
 ### Endogeneity: `wu_hausman_statistic`
 
@@ -223,7 +224,7 @@ GMM is an asymptotic estimator with no finite-sample degrees of freedom: the coe
 
 ### GMM diagnostics
 
-All the GMM diagnostics use the within-transformed variables and count the absorbed fixed-effect parameters.
+All the GMM diagnostics use the within-transformed variables. They count the absorbed fixed-effect parameters, except that the J and C statistics with the cluster weight are not adjusted for them.
 
 #### Hansen J statistic
 

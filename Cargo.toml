@@ -47,3 +47,19 @@ proptest = "=1.12.0"
 # 境界の`guard`（engine_pybind/src/shared/errors.rs）は`catch_unwind`でpanicを`INTERNAL_ERROR`に変える。
 # `panic = "abort"`にすると捕まえられずプロセスごと落ちるため、`unwind`（既定）を明示して固定する。
 panic = "unwind"
+
+# devビルド（`maturin develop`・`cargo test`）も最適化する。無最適化のままだとfaer・polarsの
+# 計算が桁違いに遅く、テストの実行時間の大半を占める。`debug_assertions`と整数の桁あふれの
+# 検査は有効なままなので、テスト専用の関数（`raise_error_for_test`等）は使える。`cargo test`の
+# testプロファイルもこの設定を引き継ぐ。配布するwheel（release）には影響しない。
+# 代わりに、最初からのビルドと、編集後のテストの再コンパイルは遅くなる。自分のクレートは、
+# 2以上にしても実行はほとんど速くならず再コンパイルが長くなるので、1にする。
+# デバッガで変数が最適化で消えて追えないときは、一時的に0に戻す。
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.dev.package.engine]
+opt-level = 1
+
+[profile.dev.package.engine_pybind]
+opt-level = 1

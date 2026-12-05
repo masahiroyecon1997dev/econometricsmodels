@@ -1,18 +1,15 @@
 //! 2SLSの過剰識別検定（`cov_type`に追従する。docs/spec/iv-spec.md 3.5節）。
 //!
 //! `cov_type=Classical`は等分散前提のSargan検定（`sargan.rs`）。それ以外は、2SLS残差から
-//! `cov_type`に対応する重み`S`を作り、その`S`でGMMを再推定した解でのHansen J統計量
-//! `J = (Z'ê)'S⁻¹(Z'ê)`（`ê = y - Xβ̂(S)`）を使う。これは不均一分散・クラスター・自己相関に頑健な
-//! score検定（Wooldridge, 1995）と代数的に同じ量で、2SLS推定値そのもので評価した
-//! `(Z'e)'S⁻¹(Z'e)`とは別物（後者は`S⁻¹`が`Z'e`の漸近分散の一般化逆行列にならず、χ²に従わない）。
+//! `cov_type`に対応する重み`S`を作り、その`S`でGMMを再推定した解でのHansen J
+//! `J = (Z'ê)'S⁻¹(Z'ê)`（`ê = y - Xβ̂(S)`。`shared/gmm_overid.rs`。固定効果つきの2SLSと共有する）。
 //! 定義と理由は`docs/spec/iv-spec.md`3.5節・`docs/methods/iv.md`。
 
 use crate::iv::common::{IvError, IvInput, hcat};
 use crate::linear::ols::CovType;
 use crate::shared::covariance::time_ordering;
-use crate::shared::error::{ClusterSetting, CommonError, MatrixKind};
-use crate::shared::gmm::gmm_solve;
-use crate::shared::gmm_iteration::gmm_whiten_for_weight;
+use crate::shared::error::{ClusterSetting, CommonError};
+use crate::shared::gmm_overid::{ReweightedHansenJ, reweighted_hansen_j};
 use crate::shared::gmm_weight::WeightType;
 use faer::Mat;
 
@@ -28,13 +25,10 @@ pub(super) struct OverIdTest {
 /// `cov_type`に追従する過剰識別検定。自由度は`len(instruments) - len(x_endog)`
 /// （`fit()`冒頭で`k_instruments() >= k_endog()`を検証済み）。次の場合は`None`:
 /// - 丁度識別（自由度0）。
-/// - `cov_type=Cluster`でクラスター数`G`が全操作変数の数`l`より少ない。クラスターの`S`は
-///   `rank(S) ≤ G`なので`G < l`で必ず特異になり、検定が定義できない。入力だけで決まる条件で、
-///   診断の1つが定義できないだけなので`fit()`は失敗させない（Wu-Hausmanの拡張回帰が定義できない
-///   場合と同じ扱い。構造方程式の`G <= q`のように必須の出力が定義できない場合は`fit()`冒頭で弾く）。
-/// - 重み`S`の白色化、または再推定の`Ĝ = Z̃'X`の分解が数値的にほぼ特異で失敗する
-///   （`NearSingularMatrix`の`GmmWeight`・`GmmBread`）。近共線な外生変数とクラスターの重みなどで、
-///   `gmm_weight_type`が同じGMMも同じ入力で失敗する。この2種類以外の失敗は伝播する。
+/// - `cov_type=Cluster`でクラスター数`G`が全操作変数の数`l`より少ない、または重み・再推定が数値的に
+///   ほぼ特異（`shared::gmm_overid::reweighted_hansen_j`）。診断の1つが定義できないだけなので`fit()`は
+///   失敗させない（Wu-Hausmanの拡張回帰が定義できない場合と同じ扱い。構造方程式の`G <= q`のように
+///   必須の出力が定義できない場合は`fit()`冒頭で弾く）。
 ///
 /// `Hc0`〜`Hc3`は同じ検定を返す。重みの`S`は補正を含まない素のロバストな`Σᵢ êᵢ²zᵢzᵢ'`で
 /// （GMMの`gmm_weight_type="robust"`と同じ）、クラスターは`(G/(G-1))((n-1)/(n-k))`の補正なし、
@@ -45,8 +39,7 @@ pub(super) struct OverIdTest {
 /// `hac_lags_used`は`cov_type=Hac`のとき共分散の計算が解決したラグ数。
 ///
 /// # Errors
-/// 上の`None`にする条件以外の失敗（到達不能な内部の不整合等）。数値上の問題を`None`で隠しすぎない
-/// ため、`None`にするのは上の条件だけにする。
+/// 上の`None`にする条件以外の失敗（到達不能な内部の不整合等）。
 pub(super) fn overid_test(
     input: &IvInput,
     cov_type: &CovType,
@@ -64,10 +57,7 @@ pub(super) fn overid_test(
     robust_overid_test(input, cov_type, hac_lags_used, residuals, df)
 }
 
-/// `cov_type`がClassical以外のときの検定。2SLS残差から`S`を作って`Z`を白色化し
-/// （`gmm_whiten_for_weight`）、`gmm_solve`で再推定した解のHansen J。2段階GMMの2回目の推定と同じ処理で、
-/// `gmm_iterate`のループ本体（`gmm_reweighted_step`）と同じ部品を、`Z`を`X`の組み立て前に
-/// 手放せるよう2つに分けて呼ぶ。
+/// `cov_type`がClassical以外のときの検定（`shared::gmm_overid`に、`cov_type`に対応する重みを渡す）。
 fn robust_overid_test(
     input: &IvInput,
     cov_type: &CovType,
@@ -76,10 +66,8 @@ fn robust_overid_test(
     df: usize,
 ) -> Result<Option<OverIdTest>, IvError> {
     let n = input.nobs();
-    let z = hcat(input.x_exog(), input.instruments());
-    let l = z.ncols();
-    // `gmm_whiten_for_weight`は`weight_type`の種類だけを見る（クラスターのグループとHACのラグ数・
-    // 時系列順は別の引数で渡す）ので、中身は空でよい。`ztz`（`Z'Z`）は`Classical`でだけ使う。
+    // `weight_type`はどの種類かだけを見る（クラスターのグループとHACのラグ数・時系列順は別の引数で
+    // 渡す）ので、中身は空でよい。
     let (weight_type, cluster, hac) = match cov_type {
         CovType::Classical => {
             return Err(CommonError::internal(
@@ -107,41 +95,24 @@ fn robust_overid_test(
             let groups = groups.as_ref().ok_or(CommonError::MissingClusterColumn {
                 setting: ClusterSetting::CovType,
             })?;
-            if groups.n_groups() < l {
-                return Ok(None);
-            }
             (WeightType::Cluster { groups: None }, Some(groups), None)
         }
     };
 
-    // 古典的な重みではないので`Z'Z`は使わない。
-    let ztz = Mat::<f64>::zeros(0, 0);
-    // 重みの白色化と`Ĝ = Z̃'X`の分解が数値的に失敗するのは、検定が計算できないだけで、2SLSの
-    // 係数・標準誤差には関係しない（近共線な外生変数とクラスターの重みなど。2SLSの推定は直交座標で
-    // 近共線の設計行列まで扱えるが、`S`の階数と条件数はクラスターのスコアの数で決まる）。
-    // 診断の1つのために`fit()`を失敗させず、この2種類の失敗だけを`None`にする。それ以外の失敗は伝播する。
-    let near_singular = |err: CommonError| match err {
-        CommonError::NearSingularMatrix {
-            matrix: MatrixKind::GmmWeight | MatrixKind::GmmBread,
-        } => Ok(None),
-        other => Err(IvError::from(other)),
-    };
-    let (whitening, _s) =
-        match gmm_whiten_for_weight(&weight_type, cluster, hac.as_ref(), &z, &ztz, residuals) {
-            Ok(whitened) => whitened,
-            Err(err) => return near_singular(err),
-        };
-    // `Z`は白色化で使い終わった。`X`（n×k）を組み立てる前に手放して、ピークのヒープを
-    // `Z`と`Z̃`と`X`の3つではなく、`Z`と`Z̃`、`Z̃`と`X`のどちらかにする。
-    drop(z);
-    let x = hcat(input.x_exog(), input.x_endog());
-    let solution = match gmm_solve(&x, input.y(), whitening) {
-        Ok(solution) => solution,
-        Err(err) => return near_singular(err),
-    };
-    let gmm_residuals = input.y() - &x * solution.beta();
-    let test = solution.hansen_j_test(&gmm_residuals, 1.0, df)?;
-    Ok(Some(OverIdTest {
+    let test = reweighted_hansen_j(
+        hcat(input.x_exog(), input.instruments()),
+        || hcat(input.x_exog(), input.x_endog()),
+        &ReweightedHansenJ {
+            weight_type: &weight_type,
+            cluster,
+            hac: hac.as_ref(),
+            y: input.y(),
+            residuals,
+            s_scale: 1.0,
+            df,
+        },
+    )?;
+    Ok(test.map(|test| OverIdTest {
         statistic: test.statistic,
         p_value: test.p_value,
         df,

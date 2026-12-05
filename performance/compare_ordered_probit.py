@@ -76,7 +76,7 @@ k=5・K=4 でも200反復で収束しない（約16.5秒。OrderedLogit は n=10
   単独で測る（`compare_probit.py`・`compare_ordered_logit.py` と同じ形）。
 - **n=1,000,000 は大標本での健全性の回帰ガード**。`_perf_harness._run_isolated` は
   `check=True` なので、engine の `.fit()` が例外を投げれば benchmark ジョブが失敗
-  する。分離の判定（LP、1ラウンドに長さ `3n` の一時領域）も収束後に毎回走るので、
+  する。分離の判定（LP）も収束後に毎回走るので、
   その時間・ピークRSS もこの点に含まれる。
 - **n=200,000 は n スケーリングのデータ点＋安価な早期警告**。
 - **反復回数の上限**（`max_n_iter`）: n=1,000,000・newton の `n_iter` が7を超えると

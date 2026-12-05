@@ -1,26 +1,50 @@
 //! 分離検出のLPに渡す行。LPが行に求める操作（[`SeparationRows`]）と、2値モデルの行
 //! （[`SignedRows`]。標準化後の符号付き設計行列の行を、行列を複製せず元の`x`と`1/std`から都度計算する）。
+//!
+//! 行列を走査する処理は[`BLOCK_ROWS`]行ずつ進める。1ブロックの中で全ての列とそこから作る量を
+//! 使い切るので、行ノルムと目的関数のような依存する2つの量も、行列を1回読むだけで作れる。
 
 use faer::Mat;
 use std::borrow::Cow;
 
 use crate::nonlinear::common::ColumnScale;
 
+/// 行列を走査する処理が一度に扱う数。[`SeparationRows::margins_into`]ではLPの行数（順序モデルは
+/// 観測ごとに2行なので偶数にする）、行ノルムと目的関数を作る処理では観測数。
+pub(super) const BLOCK_ROWS: usize = 2048;
+
 /// 分離のLP（`lp.rs`）が制約の行に求める操作。行は単位長にそろえたベクトル`uᵣ`で、制約は
-/// `uᵣ'θ ≥ 0`。行の番号は`margins`の添字と同じで、無効な行（零ベクトル・存在しない行）は
+/// `uᵣ'θ ≥ 0`。行の番号は`0..n_rows()`で、無効な行（零ベクトル・存在しない行）は
 /// `is_active`が偽を返し、制約にもマージンの判定にも使わない。
 pub(super) trait SeparationRows {
+    /// 行の数（無効な行を含む）。
+    fn n_rows(&self) -> usize;
+
+    /// 観測ごとの行の数。観測`i`の行は`i * rows_per_observation()`から連続して並ぶ。
+    fn rows_per_observation(&self) -> usize;
+
     /// 行`r`が制約になるか。
     fn is_active(&self, r: usize) -> bool;
 
-    /// 全ての行の`uᵣ'θ`（無効な行は`0.0`）。
-    fn margins(&self, theta: &[f64]) -> Vec<f64>;
+    /// 行`start..start + out.len()`の`uᵣ'θ`を`out`に書く（無効な行は`0.0`）。`start`は
+    /// [`BLOCK_ROWS`]の倍数で、`out`の長さは[`BLOCK_ROWS`]以下（末尾のブロックだけ短い）。
+    fn margins_into(&self, theta: &[f64], start: usize, out: &mut [f64]);
 
     /// 行`r`の単位ベクトル`uᵣ`。有効な行（`is_active(r)`が真）にだけ呼ぶ。
     fn unit_row(&self, r: usize) -> Vec<f64>;
 
     /// LPの目的関数の係数`c = Σᵣ uᵣ`（有効な行の和）。
-    fn objective(&self) -> Vec<f64>;
+    fn objective(&self) -> &[f64];
+
+    /// 全ての行の`uᵣ'θ`。LPはブロックごとに走査して全行分の配列を持たないので、テスト専用。
+    #[cfg(test)]
+    fn margins(&self, theta: &[f64]) -> Vec<f64> {
+        let mut out = vec![0.0; self.n_rows()];
+        for (block, chunk) in out.chunks_mut(BLOCK_ROWS).enumerate() {
+            self.margins_into(theta, block * BLOCK_ROWS, chunk);
+        }
+        out
+    }
 }
 
 /// 設計行列の第`j`列の値。`Mat`は列方向に連続しているので通常は借用でき、要素ごとの境界チェックを
@@ -36,94 +60,145 @@ pub(super) fn column_values(x: &Mat<f64>, j: usize) -> Cow<'_, [f64]> {
 /// 標準化空間の符号付き設計行列の行`zᵢ = (2yᵢ-1)·x_stdᵢ`を、単位長にそろえて扱う。
 /// 標準化後の行列は持たず、`x`・`1/std`から都度計算する。
 pub(super) struct SignedRows<'a> {
-    x: &'a Mat<f64>,
+    /// `x`の列。
+    columns: Vec<Cow<'a, [f64]>>,
     inv_std: Vec<f64>,
     /// `(2yᵢ-1)/‖x_stdᵢ‖`。零ベクトルの行（制約にならない）は`0.0`。
     row_scale: Vec<f64>,
+    /// `Σᵢ uᵢ`。
+    objective: Vec<f64>,
 }
 
 impl<'a> SignedRows<'a> {
     pub(super) fn new(x: &'a Mat<f64>, scale: &ColumnScale, y: &Mat<f64>) -> Self {
         let n = x.nrows();
-        let k = x.ncols();
+        let columns: Vec<_> = (0..x.ncols()).map(|j| column_values(x, j)).collect();
         let inv_std: Vec<f64> = scale.stds().iter().map(|s| 1.0 / s).collect();
-        let mut sq_norm = vec![0.0_f64; n];
-        for (j, &inv) in inv_std.iter().enumerate().take(k) {
-            for (acc, &xv) in sq_norm.iter_mut().zip(column_values(x, j).iter()) {
-                let v = xv * inv;
-                *acc += v * v;
+        let y = column_values(y, 0);
+
+        let mut row_scale = vec![0.0_f64; n];
+        let mut sums = vec![0.0_f64; columns.len()];
+        for (block, scales) in row_scale.chunks_mut(BLOCK_ROWS).enumerate() {
+            let start = block * BLOCK_ROWS;
+            let range = start..start + scales.len();
+            // まず`scales`に行の2乗ノルムを積み、次に符号付きの`1/ノルム`へ置き換える。
+            for (column, &inv) in columns.iter().zip(&inv_std) {
+                for (acc, &xv) in scales.iter_mut().zip(&column[range.clone()]) {
+                    let v = xv * inv;
+                    *acc += v * v;
+                }
             }
-        }
-        let row_scale = sq_norm
-            .iter()
-            .enumerate()
-            .map(|(i, &sq)| {
-                let norm = sq.sqrt();
-                if norm > 0.0 && norm.is_finite() {
-                    let sign = if *y.get(i, 0) > 0.5 { 1.0 } else { -1.0 };
+            for (value, &yv) in scales.iter_mut().zip(&y[range.clone()]) {
+                let norm = value.sqrt();
+                *value = if norm > 0.0 && norm.is_finite() {
+                    let sign = if yv > 0.5 { 1.0 } else { -1.0 };
                     sign / norm
                 } else {
                     0.0
-                }
-            })
+                };
+            }
+            for (sum, column) in sums.iter_mut().zip(&columns) {
+                *sum = column[range.clone()]
+                    .iter()
+                    .zip(scales.iter())
+                    .fold(*sum, |acc, (&xv, &s)| acc + xv * s);
+            }
+        }
+        let objective = sums
+            .iter()
+            .zip(&inv_std)
+            .map(|(&s, &inv)| s * inv)
             .collect();
         Self {
-            x,
+            columns,
             inv_std,
             row_scale,
+            objective,
         }
-    }
-
-    fn n(&self) -> usize {
-        self.x.nrows()
-    }
-
-    fn k(&self) -> usize {
-        self.x.ncols()
     }
 }
 
 impl SeparationRows for SignedRows<'_> {
+    fn n_rows(&self) -> usize {
+        self.row_scale.len()
+    }
+
+    fn rows_per_observation(&self) -> usize {
+        1
+    }
+
     fn is_active(&self, i: usize) -> bool {
         self.row_scale[i] != 0.0
     }
 
-    /// 各行の`uᵢ'θ`（単位長の行と`θ`の内積）。零ベクトルの行は`0.0`。
-    fn margins(&self, theta: &[f64]) -> Vec<f64> {
-        let mut acc = vec![0.0_f64; self.n()];
-        for (j, (&inv, &t)) in self.inv_std.iter().zip(theta).enumerate() {
+    fn margins_into(&self, theta: &[f64], start: usize, out: &mut [f64]) {
+        let range = start..start + out.len();
+        out.fill(0.0);
+        for ((column, &inv), &t) in self.columns.iter().zip(&self.inv_std).zip(theta) {
             let w = inv * t;
             if w == 0.0 {
                 continue;
             }
-            for (a, &xv) in acc.iter_mut().zip(column_values(self.x, j).iter()) {
+            for (a, &xv) in out.iter_mut().zip(&column[range.clone()]) {
                 *a += xv * w;
             }
         }
-        for (a, &s) in acc.iter_mut().zip(&self.row_scale) {
+        for (a, &s) in out.iter_mut().zip(&self.row_scale[range]) {
             *a *= s;
         }
-        acc
     }
 
-    /// 行`i`の単位ベクトル`uᵢ`。
     fn unit_row(&self, i: usize) -> Vec<f64> {
-        (0..self.k())
-            .map(|j| *self.x.get(i, j) * self.inv_std[j] * self.row_scale[i])
+        self.columns
+            .iter()
+            .zip(&self.inv_std)
+            .map(|(column, &inv)| column[i] * inv * self.row_scale[i])
             .collect()
     }
 
-    /// LPの目的関数の係数`c = Σᵢ uᵢ`。
-    fn objective(&self) -> Vec<f64> {
-        (0..self.k())
-            .map(|j| {
-                let sum: f64 = column_values(self.x, j)
-                    .iter()
-                    .zip(&self.row_scale)
-                    .map(|(&xv, &s)| xv * s)
-                    .sum();
-                sum * self.inv_std[j]
-            })
-            .collect()
+    fn objective(&self) -> &[f64] {
+        &self.objective
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::test_support::*;
+    use super::*;
+    use crate::nonlinear::common::standardize_columns;
+
+    #[test]
+    fn blockwise_margins_and_objective_match_the_unit_rows() {
+        // 複数のブロックにまたがり、末尾のブロックが短い行数。
+        let n = 2 * BLOCK_ROWS + 7;
+        let mut rng = Lcg(5);
+        let a: Vec<f64> = (0..n).map(|_| 3.0 + rng.next_unit()).collect();
+        let b: Vec<f64> = (0..n).map(|_| 10.0 * rng.next_unit()).collect();
+        let y: Vec<f64> = (0..n).map(|i| f64::from(i % 3 == 0)).collect();
+        let x = design(&[&a, &b]);
+        let y = response(&y);
+        let (_, scale) = standardize_columns(&x, true);
+        let rows = SignedRows::new(&x, &scale, &y);
+
+        let theta = [0.3, -0.7, 0.2];
+        let margins = rows.margins(&theta);
+        assert_eq!(margins.len(), n);
+        let mut objective = [0.0; 3];
+        for (r, &margin) in margins.iter().enumerate() {
+            let u = rows.unit_row(r);
+            // 上の量は全て`row_scale`から作るので、`row_scale`自体は行ごとの性質で確かめる:
+            // 単位長で、切片の成分の符号が`2y-1`。
+            let norm = u.iter().map(|v| v * v).sum::<f64>().sqrt();
+            assert!((norm - 1.0).abs() < 1e-12, "row {r}: norm {norm}");
+            assert_eq!(u[0] > 0.0, *y.get(r, 0) > 0.5, "row {r}: sign");
+            let dot: f64 = u.iter().zip(&theta).map(|(a, b)| a * b).sum();
+            assert!((margin - dot).abs() < 1e-12, "row {r}: {margin} vs {dot}");
+            for (o, v) in objective.iter_mut().zip(&u) {
+                *o += v;
+            }
+        }
+        for (a, b) in objective.iter().zip(rows.objective()) {
+            assert!((a - b).abs() < 1e-9, "objective {a} vs {b}");
+        }
     }
 }

@@ -26,11 +26,81 @@
 
 use faer::Mat;
 
-use super::rows::{SeparationRows, column_values};
+use std::borrow::Cow;
+
+use super::rows::{BLOCK_ROWS, SeparationRows, column_values};
+
+/// 観測`i`のカテゴリ番号（0始まり）。
+fn category_index(y: &Mat<f64>, lowest: i64, i: usize) -> usize {
+    // 前提（モジュールdoc）により`yᵢ`は`lowest`以上の整数で、差は閾値の数以下。
+    (*y.get(i, 0) as i64 - lowest) as usize
+}
+
+/// 観測ごとの行のノルムの逆数と、目的関数の係数`Σᵣ uᵣ`を、行列を1回読んで作る。
+fn norms_and_objective(
+    columns: &[Cow<'_, [f64]>],
+    means: &[f64],
+    inv_std: &[f64],
+    y: &Mat<f64>,
+    lowest: i64,
+    n_cutpoints: usize,
+) -> (Vec<f64>, Vec<f64>) {
+    let mut inv_norm = vec![0.0_f64; y.nrows()];
+    // 観測ごとの`x̃ᵢ`の係数（下側の行で+、上側の行で-）を持つ、1ブロック分の作業領域。
+    let mut weights = [0.0_f64; BLOCK_ROWS];
+    let mut sums = vec![0.0_f64; columns.len()];
+    let mut cutpoint_sums = vec![0.0_f64; n_cutpoints];
+    for (block, norms) in inv_norm.chunks_mut(BLOCK_ROWS).enumerate() {
+        let start = block * BLOCK_ROWS;
+        let range = start..start + norms.len();
+        norms.fill(1.0);
+        for ((column, &mean), &inv) in columns.iter().zip(means).zip(inv_std) {
+            for (acc, &xv) in norms.iter_mut().zip(&column[range.clone()]) {
+                let v = (xv - mean) * inv;
+                *acc += v * v;
+            }
+        }
+        for value in norms.iter_mut() {
+            *value = if value.is_finite() {
+                1.0 / value.sqrt()
+            } else {
+                0.0
+            };
+        }
+
+        let weights = &mut weights[..norms.len()];
+        for ((i, weight), &inv) in range.clone().zip(weights.iter_mut()).zip(norms.iter()) {
+            let c = category_index(y, lowest, i);
+            *weight = 0.0;
+            if c < n_cutpoints {
+                *weight -= inv;
+                cutpoint_sums[c] += inv;
+            }
+            if c > 0 {
+                *weight += inv;
+                cutpoint_sums[c - 1] -= inv;
+            }
+        }
+        for ((sum, column), &mean) in sums.iter_mut().zip(columns).zip(means) {
+            *sum = column[range.clone()]
+                .iter()
+                .zip(weights.iter())
+                .fold(*sum, |acc, (&xv, &w)| acc + (xv - mean) * w);
+        }
+    }
+    let objective = sums
+        .iter()
+        .zip(inv_std)
+        .map(|(&s, &inv)| s * inv)
+        .chain(cutpoint_sums)
+        .collect();
+    (inv_norm, objective)
+}
 
 /// 順序モデルの分離のLPの行。行`r`は観測`r/2`の上側（`r`が偶数）または下側（奇数）。
 pub(super) struct OrderedRows<'a> {
-    x: &'a Mat<f64>,
+    /// `x`の列。
+    columns: Vec<Cow<'a, [f64]>>,
     y: &'a Mat<f64>,
     means: &'a [f64],
     inv_std: Vec<f64>,
@@ -40,6 +110,8 @@ pub(super) struct OrderedRows<'a> {
     n_cutpoints: usize,
     /// 観測ごとの行のノルムの逆数`1/√(‖x̃ᵢ‖²+1)`（上側・下側で同じ）。非有限なら`0.0`（制約にしない）。
     inv_norm: Vec<f64>,
+    /// `Σᵣ uᵣ`（長さは傾きの数+閾値の数）。
+    objective: Vec<f64>,
 }
 
 impl<'a> OrderedRows<'a> {
@@ -68,37 +140,31 @@ impl<'a> OrderedRows<'a> {
             (0..y.nrows()).all(|i| categories.contains(&(*y.get(i, 0) as i64))),
             "every y must be one of the categories"
         );
+        let columns: Vec<_> = (0..x.ncols()).map(|j| column_values(x, j)).collect();
         let inv_std: Vec<f64> = stds.iter().map(|s| 1.0 / s).collect();
-        let mut sq_norm = vec![1.0_f64; x.nrows()];
-        for (j, (&mean, &inv)) in means.iter().zip(&inv_std).enumerate() {
-            for (acc, &xv) in sq_norm.iter_mut().zip(column_values(x, j).iter()) {
-                let v = (xv - mean) * inv;
-                *acc += v * v;
-            }
-        }
-        let inv_norm = sq_norm
-            .iter()
-            .map(|&sq| if sq.is_finite() { 1.0 / sq.sqrt() } else { 0.0 })
-            .collect();
+        let lowest = categories.first().copied().unwrap_or(0);
+        let n_cutpoints = categories.len().saturating_sub(1);
+        let (inv_norm, objective) =
+            norms_and_objective(&columns, means, &inv_std, y, lowest, n_cutpoints);
         Self {
-            x,
+            columns,
             y,
             means,
             inv_std,
-            lowest: categories.first().copied().unwrap_or(0),
-            n_cutpoints: categories.len().saturating_sub(1),
+            lowest,
+            n_cutpoints,
             inv_norm,
+            objective,
         }
     }
 
     fn k(&self) -> usize {
-        self.x.ncols()
+        self.columns.len()
     }
 
     /// 観測`i`のカテゴリ番号（0始まり）。
     fn category(&self, i: usize) -> usize {
-        // 前提（モジュールdoc）により`yᵢ`は`lowest`以上の整数で、差は閾値の数以下。
-        (*self.y.get(i, 0) as i64 - self.lowest) as usize
+        category_index(self.y, self.lowest, i)
     }
 
     /// 観測`i`の上側（`upper=true`）・下側の行が存在するか。
@@ -106,44 +172,61 @@ impl<'a> OrderedRows<'a> {
         let c = self.category(i);
         if upper { c < self.n_cutpoints } else { c > 0 }
     }
-
-    /// 全観測の`x̃ᵢ'δ`。
-    fn index(&self, delta: &[f64]) -> Vec<f64> {
-        let mut acc = vec![0.0_f64; self.x.nrows()];
-        for (j, ((&mean, &inv), &d)) in self.means.iter().zip(&self.inv_std).zip(delta).enumerate()
-        {
-            let w = inv * d;
-            if w == 0.0 {
-                continue;
-            }
-            for (a, &xv) in acc.iter_mut().zip(column_values(self.x, j).iter()) {
-                *a += (xv - mean) * w;
-            }
-        }
-        acc
-    }
 }
 
 impl SeparationRows for OrderedRows<'_> {
+    fn n_rows(&self) -> usize {
+        2 * self.inv_norm.len()
+    }
+
+    fn rows_per_observation(&self) -> usize {
+        2
+    }
+
     fn is_active(&self, r: usize) -> bool {
         let i = r / 2;
         self.inv_norm[i] != 0.0 && self.has_side(i, r.is_multiple_of(2))
     }
 
-    fn margins(&self, theta: &[f64]) -> Vec<f64> {
+    fn margins_into(&self, theta: &[f64], start: usize, out: &mut [f64]) {
+        debug_assert!(
+            start.is_multiple_of(2) && out.len().is_multiple_of(2) && out.len() <= BLOCK_ROWS,
+            "a block holds both rows of each observation"
+        );
         let (delta, eta) = theta.split_at(self.k());
-        let index = self.index(delta);
-        let mut margins = vec![0.0_f64; 2 * index.len()];
-        for (i, &s) in index.iter().enumerate() {
-            let c = self.category(i);
-            if c < self.n_cutpoints {
-                margins[2 * i] = (eta[c] - s) * self.inv_norm[i];
+        let first = start / 2;
+        // このブロックの観測の`x̃ᵢ'δ`。
+        let mut index = [0.0_f64; BLOCK_ROWS / 2];
+        let index = &mut index[..out.len() / 2];
+        let range = first..first + index.len();
+        for (((column, &mean), &inv), &d) in self
+            .columns
+            .iter()
+            .zip(self.means)
+            .zip(&self.inv_std)
+            .zip(delta)
+        {
+            let w = inv * d;
+            if w == 0.0 {
+                continue;
             }
-            if c > 0 {
-                margins[2 * i + 1] = (s - eta[c - 1]) * self.inv_norm[i];
+            for (a, &xv) in index.iter_mut().zip(&column[range.clone()]) {
+                *a += (xv - mean) * w;
             }
         }
-        margins
+        for ((i, pair), &s) in range.zip(out.as_chunks_mut::<2>().0).zip(index.iter()) {
+            let c = self.category(i);
+            pair[0] = if c < self.n_cutpoints {
+                (eta[c] - s) * self.inv_norm[i]
+            } else {
+                0.0
+            };
+            pair[1] = if c > 0 {
+                (s - eta[c - 1]) * self.inv_norm[i]
+            } else {
+                0.0
+            };
+        }
     }
 
     fn unit_row(&self, r: usize) -> Vec<f64> {
@@ -156,8 +239,12 @@ impl SeparationRows for OrderedRows<'_> {
         // 上側は`(-x̃ᵢ, e_c)`、下側は`(x̃ᵢ, -e_{c-1})`。
         let sign = if upper { -1.0 } else { 1.0 };
         let scale = sign * self.inv_norm[i];
-        let mut row: Vec<f64> = (0..self.k())
-            .map(|j| (*self.x.get(i, j) - self.means[j]) * self.inv_std[j] * scale)
+        let mut row: Vec<f64> = self
+            .columns
+            .iter()
+            .zip(self.means)
+            .zip(&self.inv_std)
+            .map(|((column, &mean), &inv)| (column[i] - mean) * inv * scale)
             .collect();
         row.resize(self.k() + self.n_cutpoints, 0.0);
         let c = self.category(i);
@@ -166,38 +253,8 @@ impl SeparationRows for OrderedRows<'_> {
         row
     }
 
-    fn objective(&self) -> Vec<f64> {
-        // 観測ごとの`x̃ᵢ`の係数（下側の行で+、上側の行で-）と、閾値の係数。
-        let n = self.x.nrows();
-        let mut weight = vec![0.0_f64; n];
-        let mut objective = vec![0.0_f64; self.k() + self.n_cutpoints];
-        for (i, w) in weight.iter_mut().enumerate() {
-            let c = self.category(i);
-            let inv = self.inv_norm[i];
-            if c < self.n_cutpoints {
-                *w -= inv;
-                objective[self.k() + c] += inv;
-            }
-            if c > 0 {
-                *w += inv;
-                objective[self.k() + c - 1] -= inv;
-            }
-        }
-        for (j, ((&mean, &inv), out)) in self
-            .means
-            .iter()
-            .zip(&self.inv_std)
-            .zip(objective.iter_mut())
-            .enumerate()
-        {
-            let sum: f64 = column_values(self.x, j)
-                .iter()
-                .zip(&weight)
-                .map(|(&xv, &w)| (xv - mean) * w)
-                .sum();
-            *out = sum * inv;
-        }
-        objective
+    fn objective(&self) -> &[f64] {
+        &self.objective
     }
 }
 
@@ -436,38 +493,41 @@ mod tests {
 
     #[test]
     fn rows_are_unit_vectors_consistent_with_margins_and_objective() {
-        let (cols, y) = overlapping_data(30, 2, 3, 9);
-        let x = columns(&cols);
-        let (means, stds) = moments(&x);
-        let y = response(&y);
-        let categories = codes(3);
-        let rows = OrderedRows::new(&x, &means, &stds, &y, &categories);
-        let theta = [0.3, -0.7, -0.2, 0.4];
-        let margins = rows.margins(&theta);
-        assert_eq!(margins.len(), 2 * x.nrows());
-        let mut objective = [0.0; 4];
-        for (r, &margin) in margins.iter().enumerate() {
-            if !rows.is_active(r) {
-                assert_eq!(margin, 0.0);
-                continue;
+        // 2つ目は、行が複数のブロックにまたがり末尾のブロックが短い観測数。
+        for n in [30, BLOCK_ROWS + 5] {
+            let (cols, y) = overlapping_data(n, 2, 3, 9);
+            let x = columns(&cols);
+            let (means, stds) = moments(&x);
+            let y = response(&y);
+            let categories = codes(3);
+            let rows = OrderedRows::new(&x, &means, &stds, &y, &categories);
+            let theta = [0.3, -0.7, -0.2, 0.4];
+            let margins = rows.margins(&theta);
+            assert_eq!(margins.len(), 2 * x.nrows());
+            let mut objective = [0.0; 4];
+            for (r, &margin) in margins.iter().enumerate() {
+                if !rows.is_active(r) {
+                    assert_eq!(margin, 0.0);
+                    continue;
+                }
+                let u = rows.unit_row(r);
+                let norm: f64 = u.iter().map(|v| v * v).sum::<f64>().sqrt();
+                assert!((norm - 1.0).abs() < 1e-12);
+                let dot: f64 = u.iter().zip(&theta).map(|(a, b)| a * b).sum();
+                assert!((dot - margin).abs() < 1e-12);
+                for (o, v) in objective.iter_mut().zip(&u) {
+                    *o += v;
+                }
             }
-            let u = rows.unit_row(r);
-            let norm: f64 = u.iter().map(|v| v * v).sum::<f64>().sqrt();
-            assert!((norm - 1.0).abs() < 1e-12);
-            let dot: f64 = u.iter().zip(&theta).map(|(a, b)| a * b).sum();
-            assert!((dot - margin).abs() < 1e-12);
-            for (o, v) in objective.iter_mut().zip(&u) {
-                *o += v;
+            for (a, b) in objective.iter().zip(rows.objective()) {
+                assert!((a - b).abs() < 1e-10, "{a} vs {b}");
             }
-        }
-        for (a, b) in objective.iter().zip(rows.objective()) {
-            assert!((a - b).abs() < 1e-10, "{a} vs {b}");
-        }
-        // 最下位のカテゴリには上側の行だけ、最上位には下側の行だけがある。
-        for i in 0..x.nrows() {
-            let c = *y.get(i, 0);
-            assert_eq!(rows.is_active(2 * i), c < 3.0);
-            assert_eq!(rows.is_active(2 * i + 1), c > 1.0);
+            // 最下位のカテゴリには上側の行だけ、最上位には下側の行だけがある。
+            for i in 0..x.nrows() {
+                let c = *y.get(i, 0);
+                assert_eq!(rows.is_active(2 * i), c < 3.0);
+                assert_eq!(rows.is_active(2 * i + 1), c > 1.0);
+            }
         }
     }
 
@@ -590,7 +650,7 @@ mod tests {
             .collect();
         DenseSimplex
             .maximize(&BoxBoundedLp {
-                objective: &rows.objective(),
+                objective: rows.objective(),
                 constraint_rows: &constraint_rows,
                 rhs: &vec![0.0; constraint_rows.len()],
                 bound: 1.0,

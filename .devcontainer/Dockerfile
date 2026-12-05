@@ -122,6 +122,14 @@ RUN Rscript -e 'install.packages("remotes", repos = "https://cloud.r-project.org
     && Rscript -e 'remotes::install_version("lmtest", version = "0.9.40", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'install.packages("languageserver", repos = "https://cloud.r-project.org")'
 
+# erer（`ocME`）は順序モデルの限界効果の独立クロスチェック。依存のtseries→quantmod→curlの
+# ビルドにlibcurlの開発ヘッダが要る。R本体と上のパッケージのレイヤーを作り直さない（版が
+# 動くと固定した参照値と食い違う）よう、別のレイヤーにしてupgrade="never"で導入する。
+RUN apt update && apt install -y --no-install-recommends libcurl4-openssl-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && Rscript -e 'remotes::install_version("erer", version = "4.0", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'library(erer)'
+
 # 以降は一般ユーザーで実行
 USER ${USERNAME}
 WORKDIR /home/${USERNAME}

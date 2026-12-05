@@ -7,7 +7,7 @@
 ## ファイル構成
 
 - `common.rs`はFE/RE/FEIVが共有する部品の再エクスポートだけで、中身は`common/`（`error`・`index`・`time_keys`・`validation`・`transform`・`cov_type`・`cov_params`・`fe_adjustment`・`dummy_leverage`・`overall_wald`・`panel_cov`・`moment_cov`（FE-GMMの`Ω̂`）・`test_support`）。`panel_cov_params`（`PanelCovType`/`PanelEffects`。`FeCovType`/`ReCovType`/`ReEffects`は型別名。`FeEffects`はFE専用の別enumで3次元以上の`MultiWay`を持つ）のFE固有の補正は`PanelStructure::FixedEffects`、REは`RandomEffects`で選ぶ。
-- `fe.rs`・`re.rs`・`fe_iv/two_sls.rs`・`fe_iv/gmm.rs`はファサードで、ロジックは`fe/`（`input`・`within`・`fit`・`r_squared`・`fixed_effects`）・`re/`（`input`・`variance`・`variance_method`・`transform`・`fit`・`r_squared`・`hausman`）・`fe_iv/two_sls/`（`fit`・`sargan`）・`fe_iv/gmm/`（`fit`・`gmm_type`・`hansen_j`・`c_statistic`）にある。FE-2SLSとFE-GMMが共有する入力型（`FeIvInput`・`RoleColumns`・`PanelIndex`）・前段（`prepare_within`）・第一段階・弱操作変数診断・Wu-Hausmanは`fe_iv/common/`。`fit`を通すテストと`mod proptests`は各`fit/tests/`にテーマ別。
+- `fe.rs`・`re.rs`・`fe_iv/two_sls.rs`・`fe_iv/gmm.rs`はファサードで、ロジックは`fe/`（`input`・`within`・`fit`・`r_squared`・`fixed_effects`）・`re/`（`input`・`variance`・`variance_method`・`transform`・`fit`・`r_squared`・`hausman`）・`fe_iv/two_sls/`（`fit`・`overid`・`sargan`）・`fe_iv/gmm/`（`fit`・`gmm_type`・`hansen_j`・`c_statistic`）にある。FE-2SLSとFE-GMMが共有する入力型（`FeIvInput`・`RoleColumns`・`PanelIndex`）・前段（`prepare_within`）・第一段階・弱操作変数診断・Wu-Hausmanは`fe_iv/common/`。`fit`を通すテストと`mod proptests`は各`fit/tests/`にテーマ別。
 - 入力型の索引の持ち方は3通り: `FeIvInput`は`PanelIndex`（K次元の`Vec<GroupCodes>`＋列名）、`FeInput`は同じ形の自前の`groups`（`from_effect_groups`がK次元、`from_group_codes`は2次元の簡便版）、`ReInput`は2次元のまま`entity_codes`/`time`。空の役割は入力型では受理し、`x_endog`・`instruments`の空の拒否は`engine_pybind`、操作変数の不足は推定器が担う（`IvInput`と同じ層分け）。
 
 ## サブディレクトリのノート

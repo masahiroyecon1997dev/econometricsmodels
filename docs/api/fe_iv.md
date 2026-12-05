@@ -42,14 +42,14 @@ Which options go with which setting (an option set where it is not used raises a
 
 ## What each estimator provides
 
-Every field and method is available with both estimators; there is no result that one of them lacks. The estimators differ in the following:
+Every field and method exists with both estimators. With `cov_type="dk"`, some of them are `None` or raise an error for `estimator="2sls"`, as the table shows. The estimators differ in the following:
 
 | Result | `estimator="2sls"` | `estimator="gmm"` |
 |---|---|---|
 | `first_stage()`, `fixed_effects()` | yes | yes (`fixed_effects()` uses that estimator's coefficients) |
 | `cragg_donald()`, `kleibergen_paap()`, `effective_f()` | yes | yes, the same values |
 | `weak_instrument_f_statistics` and its degrees of freedom, `wu_hausman_*` | yes | yes, the same values |
-| `overid_*` | Sargan | Hansen J |
+| `overid_*` | follows `cov_type`: Sargan (`"classical"`), Hansen J (`"hc1"` to `"hc3"`, `"cluster"`), `None` (`"dk"`) | Hansen J, follows `gmm_weight_type` |
 | `c_stat()` weight | follows `cov_type` (`"dk"` raises a `ValidationError`) | follows `gmm_weight_type` (classical for `gmm_type="one_step"`) |
 | `stat_dist`, `wald_dist` | `"t"`, `"f"` | `"normal"`, `"chi2"` |
 

@@ -95,11 +95,11 @@ print(list(two_way.fixed_effects()))  # ["firm", "year"]
 
 ## Diagnostics and first-stage results
 
-The diagnostics are the same as in [IV](iv.md#diagnostics-and-first-stage-results): the weak-instrument partial F statistic, the overidentification test and the Wu-Hausman endogeneity test are computed by `fit()` and read as fields, and the Cragg-Donald, Kleibergen-Paap and effective F statistics are methods that you call afterwards. The first stage, the weak-instrument diagnostics and the Wu-Hausman test depend only on the first stage (and, for Wu-Hausman, on a least-squares auxiliary regression), so they are the same with `estimator="2sls"` and with `estimator="gmm"`: for the same data and `cov_type` the two estimators return the same values. Only the overidentification test differs (Sargan with 2SLS, Hansen J with GMM; see [GMM estimator](#gmm-estimator)).
+The diagnostics are the same as in [IV](iv.md#diagnostics-and-first-stage-results): the weak-instrument partial F statistic, the overidentification test and the Wu-Hausman endogeneity test are computed by `fit()` and read as fields, and the Cragg-Donald, Kleibergen-Paap and effective F statistics are methods that you call afterwards. The first stage, the weak-instrument diagnostics and the Wu-Hausman test depend only on the first stage (and, for Wu-Hausman, on a least-squares auxiliary regression), so they are the same with `estimator="2sls"` and with `estimator="gmm"`: for the same data and `cov_type` the two estimators return the same values. Only the overidentification test differs: with 2SLS it follows `cov_type`, with GMM it follows `gmm_weight_type` (see below and [GMM estimator](#gmm-estimator)).
 
 ```python
 print(result.weak_instrument_f_statistics)  # {"endog": ...}
-print(result.overid_statistic, result.overid_p_value)  # Sargan
+print(result.overid_statistic, result.overid_p_value)  # Sargan, as cov_type="classical"
 print(result.wu_hausman_statistic, result.wu_hausman_p_value)
 
 first_stage = result.first_stage()
@@ -109,7 +109,7 @@ print(first_stage["endog"].fixed_effects())
 
 How to read them is the same as for `IV` (see [Diagnostics and first-stage results](iv.md#diagnostics-and-first-stage-results)): a weak-instrument F below about 10 signals weak instruments, a small Sargan p-value signals an invalid instrument or a misspecified model, and a small Wu-Hausman p-value supports treating the regressor as endogenous. The differences from `IV` are:
 
-- **Overidentification with 2SLS.** With `estimator="2sls"` the statistic is always the Sargan statistic, whatever `cov_type` is. For a test that is robust to heteroskedasticity or clustering, use `estimator="gmm"` with `gmm_weight_type="cluster"` and `cluster` (see [GMM estimator](#gmm-estimator)).
+- **Overidentification with 2SLS.** As in `IV`, the test follows `cov_type`: the Sargan statistic with `"classical"`, and the Hansen J statistic with the robust weight (`"hc1"` to `"hc3"`) or the cluster weight (`"cluster"`). It differs from `IV` in two ways: with `cov_type="dk"` the statistic is `None`, and the absorbed fixed effects are counted in the Sargan and robust statistics. On a panel the errors are usually correlated within an entity over time, so prefer `cov_type="cluster"`; the robust weight does not allow for that correlation. See [Definitions: FEIV](../methods/fe_iv.md#overidentification-overid_statistic).
 - **Degrees of freedom.** Every statistic is computed from the within-transformed data, and the absorbed fixed effects are counted in its degrees of freedom. With \(n\) observations and \(n_{\text{abs}}\) absorbed fixed-effect parameters (the sum of the values of `n_groups`, less one for every column of `effects` after the first), the Sargan statistic uses the error variance \(\hat\varepsilon'\hat\varepsilon/(n - n_{\text{abs}})\) and the partial F has \(n - l - n_{\text{abs}}\) residual degrees of freedom, where \(l\) is the number of exogenous regressors plus instruments. [Definitions: FEIV](../methods/fe_iv.md#degrees-of-freedom-of-the-diagnostics) gives the count for each diagnostic.
 - **First stage.** `first_stage()` returns one [`FEResults`](../api/fe.md) per endogenous variable, in the order of `x_endog`, with the same fixed effects and `cov_type` as the structural equation. Its overall F statistic is `None`: it is not computed for a first stage.
 - **Fit statistics.** The structural R² statistics (`r_squared_within`, `r_squared_between`, `r_squared_overall`) are computed from the structural residuals, so they can be low or negative. `FEIV` has no log-likelihood, AIC or BIC.
@@ -195,9 +195,9 @@ print(iterated.n_iter, iterated.converged)
 
 ### Overidentification: the Hansen J test
 
-When there are more instruments than endogenous regressors, `fit()` computes the Hansen J statistic of the overidentifying restrictions, in `overid_statistic`, `overid_p_value` and `overid_df` (the Sargan statistic with 2SLS). A small p-value signals an invalid instrument or a misspecified model. It is `None` when the model is just identified.
+When there are more instruments than endogenous regressors, `fit()` computes the Hansen J statistic of the overidentifying restrictions, in `overid_statistic`, `overid_p_value` and `overid_df` (with 2SLS the test follows `cov_type` instead; see [Diagnostics and first-stage results](#diagnostics-and-first-stage-results)). A small p-value signals an invalid instrument or a misspecified model. It is `None` when the model is just identified.
 
-The covariance of the moment conditions in J is the one of the weight used for the point estimate, so J follows `gmm_weight_type`, and with the cluster weight it is robust to correlation within the clusters. With `gmm_weight_type="classical"` it equals the Sargan statistic of 2SLS. With the `"robust"` weight, J is corrected for the degrees of freedom used by the absorbed effects, but on a short panel it is not in general robust to heteroskedasticity, because the within transformation mixes the errors of different periods. Prefer the cluster weight there (see [Definitions: FEIV](../methods/fe_iv.md#hansen-j-statistic)).
+The covariance of the moment conditions in J is the one of the weight used for the point estimate, so J follows `gmm_weight_type`, and with the cluster weight it is robust to correlation within the clusters. With `gmm_weight_type="classical"` it equals the Sargan statistic of 2SLS, and with two steps and the `"robust"` or `"cluster"` weight it equals the statistic that 2SLS reports with `cov_type` `"hc1"` or `"cluster"`. With the `"robust"` weight, J is corrected for the degrees of freedom used by the absorbed effects, but on a short panel it is not in general robust to heteroskedasticity, because the within transformation mixes the errors of different periods. Prefer the cluster weight there (see [Definitions: FEIV](../methods/fe_iv.md#hansen-j-statistic)).
 
 ### What differs between the estimators
 

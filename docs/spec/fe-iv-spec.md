@@ -30,7 +30,7 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 2SLSとGMMで結果の項目・メソッドは同じにする（IVのGMMだけが`wu_hausman_*`を持たない差は別Issueで解消する）。**推定量が持たない項目・メソッドは無く**、
 `None`やエラーで表す差は設けない。違いは次のとおり:
 
-- 推論の分布（2SLSはt・F、GMMは正規・χ²）、過剰識別検定（Sargan・Hansen J）。
+- 推論の分布（2SLSはt・F、GMMは正規・χ²）、過剰識別検定（2SLSは`cov_type`に追従するSargan・Hansen J、GMMは重みのHansen J。3.4）。
 - `c_stat()`の重み: GMMは`fit()`の重み（`one_step`は`Classical`）、2SLSは`cov_type`の系統（3.5）。2SLSの`cov_type="dk"`はDK型の重みが型に無いので
   `C_STATISTIC_COV_TYPE_NOT_SUPPORTED`（`ValidationError`）で弾く（近似を黙って返さない。IVの`hac`は重みに対応があるが、FE-GMMは`Hac`・DKの重みを型に持たない）。
 - 第一段階・弱操作変数診断・Wu-Hausmanは第一段階（と最小二乗の補助回帰）だけに依存し、GMMの点推定にも重みにも依らない。`cov_type`は`fit`のもので、GMMの重みとは独立。
@@ -63,7 +63,7 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 `FEIVResults(raw, x_endog)`は2SLSの項目に加えて`estimator`・`gmm_type`・`gmm_weight_type`（`one_step`と2SLSは`None`）・`n_iter`・`converged`を持つ。
 `x_endog`を保持する（`_lib`の`weak_instrument_f_statistics`・`first_stage()`は`HashMap`で順序が不定なので、
 `x_endog`の順の`dict`に直す。pickleはラッパーごと往復する）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`dk_kernel_used`・`residuals`、
-Wald F（`wald_*`）、`first_stage()`（`dict[str, FEResults]`）、`weak_instrument_f_*`・`overid_*`（Sargan）・`wu_hausman_*`、R²3つ、`fixed_effects()`、
+Wald F（`wald_*`）、`first_stage()`（`dict[str, FEResults]`）、`weak_instrument_f_*`・`overid_*`（`cov_type`に追従。3.4）・`wu_hausman_*`、R²3つ、`fixed_effects()`、
 診断メソッド`cragg_donald()`・`kleibergen_paap()`・`effective_f(*, alpha)`（3.4）を持つ。`log_likelihood`・AIC・BICは出さない。
 
 `estimator="gmm"`の結果の推論は`stat_dist="normal"`（`stat_df`は`None`）、`wald_*`は`wald_dist="chi2"`（`wald_df_denom`は`None`、`wald_df_num`は`k`。Waldは`k`で割らない）、
@@ -82,7 +82,7 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
 
 診断の公開形は`CLAUDE.md`の規約（推定量の妥当性・識別に属するものは`fit()`時に計算してプロパティ、利用者の選択が入るものは独立メソッド）に従う。
 
-- `fit()`時に計算してプロパティ: 部分F（弱操作変数）・Wu-Hausman（両推定量）、Sargan（2SLS）、Hansen J（GMM）。
+- `fit()`時に計算してプロパティ: 部分F（弱操作変数）・Wu-Hausman（両推定量）、過剰識別検定（2SLSはSarganかHansen J、GMMはHansen J）。
 - 事後診断のメソッド: `cragg_donald()`・`kleibergen_paap()`・`effective_f()`・`c_stat()`・`fixed_effects()`（いずれも両推定量）。
   `fit()`では計算しない（`fit()`の計算量を増やさない）。`cov_type`は`fit()`のものを使い、メソッドの引数にしない。
 - メソッドのために結果が`fit()`に渡した`DataFrame`への参照（`source_data`。コピーしない）・列の役割・解決済みのオプションを保持し、**呼び出しのたびに再推定する**
@@ -183,10 +183,26 @@ IV本体の`compute_first_stage_with`と同じ方針。
 同じデータ・`cov_type`ならGMMと2SLSで同じ値になる（engineの`gmm/fit/tests/first_stage.rs`が構造6種×`cov_type`×GMM方式で確かめる）。
 
 
-- **Sargan**: 構造残差を`Z̃ = [x̃_exog, z̃]`に回帰した`n·R²`相当。**`σ̂² = e'e/(n − n_absorbed)`**（`fixest`の`sargan`は`e'e/n`で、小`T`で過剰に棄却する。
+- **過剰識別検定は`cov_type`に追従する**（IVの2SLSと同じ。`iv-spec.md`3.5節）。`classical`はSargan（次項）、`hc1`〜`hc3`はrobust重み、
+  `cluster`はcluster重みのHansen J（`two_sls/overid.rs`。再推定の核はIVと共有の`shared/gmm_overid.rs`）、`dk`は`None`。
+  - **重みと尺度は固定効果つきGMMと同じ**にする（`FeWeightType::for_cov_type`で`cov_type`から重みを決め（`c_stat`と共用）、`S`の倍率は`FeWeightType::s_scale`）。
+    同じ重みの2段階FE-GMMのHansen J（1段階目がFE-2SLS）と一致し、ダミー変数を明示した2SLSのscore検定（Wooldridge, 1995）に
+    robustは`(n − n_abs)/n`を掛けた値、clusterはそのままの値とも代数的に一致する。IVと同じく`hc1`〜`hc3`は同じ値で、`S`にHCの補正は入れない。
+  - **`dk`を`None`にする**理由: DK型の重みは型に無く、作っても短いパネルではほとんど棄却しない（単発のMonte Carlo（テストには含めない）、
+    操作変数が妥当・`N=100`・名目5%・4000回・Bartlett・既定のバンド幅: `T ≤ 20`で0〜0.1%、`T=50`で約2%、`T=200`で約4%）。統計量が時点数で頭打ちになる。
+    Sarganを返すと、頑健な`cov_type`で非頑健な値が黙って返る。
+  - **`None`になる条件**（`fit()`は失敗させない。IVと同じ）: 丁度識別・内生変数なし、`dk`、`cluster`でクラスター数`G < l = k_exog + k_instruments`、
+    重みの白色化・`Ĝ`の分解の`NearSingularMatrix`。
+  - 棄却率（同じ条件の単発のMonte Carlo、個体FE）: 不均一分散の`T=6`でSarganは10.7%、robustのJは5.2%、clusterは4.4%。系列相関の`T=20`では
+    Sarganが33.6%、robustが32.7%、clusterが4.7%（robustは系列相関を直さない。公開ドキュメントはclusterを勧める）。クラスターが少ないと
+    clusterのJは棄却が少なすぎる（10個体・系列相関で2.2%）。
+  - 再推定は、within変換した列を手放した後に回し、`Z̃`は弱操作変数診断が使う第一段階の行列を借りる（被説明変数には`ỹ`でなく構造残差を渡す。
+    `J`は代数的に同じ）。列を持ったまま`Z̃`を複製すると、n=1,000,000・除外操作変数6本のピークRSSが変更前の約940MBから`cluster`で約1080MBに増えた
+    （借用にすると約1000MB、`hc1`は約960MBで変更前と同程度。単発の計測）。
+- **Sargan**（`classical`）: 構造残差を`Z̃ = [x̃_exog, z̃]`に回帰した`n·R²`相当。**`σ̂² = e'e/(n − n_absorbed)`**（`fixest`の`sargan`は`e'e/n`で、小`T`で過剰に棄却する。
   実測の棄却率（名目5%、`N=100`）は`e'e/n`で`T=3`が10.5%・`T=6`が7.3%・`T=20`が5.2%、`e'e/(n−N)`で4.8%・5.1%・4.7%。within残差の二乗和の期待値が`σ²(n−N)`なので、
   `n`で割ると統計量が`T/(T−1)`倍になる）。自由度は`len(instruments) − len(x_endog)`で、丁度識別と内生変数なしは`None`（IV本体は内生変数なしで`df = len(instruments)`だが、
-  FEIVは内生変数が無い構成を対象にしない）。等分散前提で`cov_type`に依らない。`fixest`との差は文書で説明する。
+  FEIVは内生変数が無い構成を対象にしない）。等分散前提。`fixest`との差は文書で説明する。
 - **Wu-Hausman**: 補助FE回帰`ỹ ~ [x̃_exog, x̃_endog, v̂]`（`v̂`は第一段階の残差）を`cov_type`と同じ共分散で回し、`v̂`列のWald F。分母自由度は補助回帰のもの
   （Clusterは`G−1`、DKは`T−1`、それ以外は`n − k − k_endog − neffects`）。`fixest`の`wh`はiid前提なので、classical以外は一致しない（参照の作り方は6.2）。
   補助回帰は`tests_slopes=false`なので、`G`が`k+1`〜`k+k_endog`でも`v̂`の`k_endog × k_endog`部分行列で検定でき値を持つ（IV本体との違い）。
@@ -242,7 +258,7 @@ IV本体の`compute_first_stage_with`と同じ方針。
   公開の形は事後診断で、呼び出し時に`prepare_within`で変換し直す（設計行列を保持しない）。クラスター数が`Z_full`の列数に足りないと`CStatisticUndefined`（`ComputationError`）。
   `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`、丁度識別は`G ≤ l`）とはクラスが違う。検査の順は`fit`と同じ
   （`prepare_within`が先、`target`・`weight`の検査が後）。
-  **FE-2SLSの`c_stat()`**: engineに2SLS用の関数は足さず、同じ`fe_gmm_c_statistic`を`bindings`が決めた`FeWeightType`で呼ぶ（核は重みだけに依存し、点推定にも`cov_type`にも依らない）。
+  **FE-2SLSの`c_stat()`**: engineに2SLS用の関数は足さず、同じ`fe_gmm_c_statistic`を`bindings`が`FeWeightType::for_cov_type`で決めた重みで呼ぶ（核は重みだけに依存し、点推定にも`cov_type`にも依らない）。
   重みはIVの`weight_type_for_cov_type`と同じ規則: `Classical`→`Classical`、`Hc1`〜`Hc3`→`Robust`（`S`にHCの小標本補正は無い）、`Cluster`→`Cluster`（`cluster`列）。
   **`Dk`は重みを持たない**（DK型の重みは型に無く、ミクロパネルで実用にならない）。近似（時点でのクラスター・`Robust`）を黙って返さず、`C_STATISTIC_COV_TYPE_NOT_SUPPORTED`
   （`ValidationError`。`cov_type`・`allowed`を`params`に持つ）で弾く。引数の誤り（`C_STATISTIC_NOTHING_TO_TEST`等）の後、再推定の前に検査する。2SLSの`c_stat()`は、対応する重みの2段階GMMの`c_stat()`と一致する。
@@ -283,8 +299,9 @@ GMMは第一段階を点推定・共分散・Waldの後に回すので、共線�
 
 `tests/panel/test_fe_iv_{api,binding,reference,dummy_crosscheck,plm_crosscheck,weak_diagnostics_crosscheck,validation}.py`、
 `test_fe_iv_gmm_{api,binding,reference,crosscheck,c_statistic,reduction,validation,first_stage,fixed_effects}.py`、`test_fe_iv_c_statistic_2sls.py`、`tests/support/_fe_iv_helpers.py`（`overidentified_panel`: 過剰識別の合成パネル）・`_fe_iv_gmm_helpers.py`、許容誤差は`_tolerances_panel.py`のキー。
+過剰識別検定のengineのテストは`two_sls/fit/tests/overid.rs`（`cov_type`ごと）と`sargan.rs`。
 `test_*_binding.py`は`_lib`を直接見る（ダミー変数を明示したnumpy実装との照合・配線）、`test_*_validation.py`は入力検証。engineの単体テストは`engine/src/panel/fe_iv/`の`mod tests`
-（`fe_iv/fit/tests/`の`lsdv`・`sargan`・`wu_hausman`・`weak_instruments`、`gmm/`）。
+（`fe_iv/two_sls/fit/tests/`の`lsdv`・`overid`・`sargan`・`wu_hausman`・`weak_instruments`、`gmm/`）。
 
 GMMの第一段階・弱操作変数診断・Wu-Hausman・固定効果と2SLSの`c_stat()`の照合: `test_fe_iv_gmm_first_stage.py`はFE-2SLSの全ケース（`reduction_cases()`）で、fixestの参照値（部分F・rk Wald F・Wu-Hausman）とFE-2SLSの結果
 （第一段階・CD・rk LM・有効F）に一致することを確かめる。`test_fe_iv_gmm_fixed_effects.py`はFE-2SLSと係数が同じGMMでFE-2SLSの効果と、ロバスト重み（係数が違う）では手計算・正規方程式と照合する。
@@ -302,7 +319,12 @@ engineの単体テストの軸（FE-GMM）: FE-2SLSへの還元、ダミー変�
 
 ### 6.2 リファレンス
 
-**FE-2SLS**: 主は`fixest`（`feols`に操作変数。係数・classical/hc1/cluster/dkの標準誤差・Wald F・Wu-Hausman・Sargan・部分F・rk Wald F）。独立クロスチェックは
+**FE-2SLS**: 主は`fixest`（`feols`に操作変数。係数・classical/hc1/cluster/dkの標準誤差・Wald F・Wu-Hausman・Sargan・部分F・rk Wald F）。
+`hc1`・`cluster`の過剰識別検定（Hansen J）は`fixest`に無いので、主はwithin変換後のデータへの2段階`linearmodels.IVGMM`（`within_gmm_ref.py`の`run_within_overid`）、
+独立クロスチェックはダミー変数を明示した2SLSのscore検定（`hc1`は`wooldridge_overid`、クラスターはnumpy。linearmodelsにクラスター版が無い）と、
+FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラスター。流用で、新しくは生成しない）。クラスターのscore検定は`K`に依らないので
+クラスターの全ケース（`cluster_overid_cases()`、`fe_iv_overid_crosscheck.json`）で比べる。凍結シナリオの過剰識別は全て自由度1なので、`multi_endog`のCSVで
+内生変数を1個にした自由度2のケース（`overid_df2_cases()`）を足してある（`fixest_cases()`に入れるとFE-GMM等のケースも増えるので別にする）。独立クロスチェックは
 `plm(y ~ x | x2 + z, model = "within")`（1-wayの標準誤差）、`linearmodels.IV2SLS`にダミーを明示した2SLS（LSDV。係数・古典/HC1の標準誤差・Sargan・Wu-Hausman・部分F・CD・KP・R²。
 `PanelOLS._rsquared(params)`でR²）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
 `benchmark/iv/references/mop_oracle.py`にダミーを外生変数として渡す。
@@ -340,7 +362,7 @@ DKは時点数が傾き係数の数を超えるケースだけ作る。時点ラ
 `estimator="gmm"`: FEIVの20シナリオ（凍結CSVを流用）の`two_step`・`cluster`重みの推定に加え、baseline・多内生変数・不均衡・2-way・不均衡な2-way・3-wayの6構造で他の重み・`gmm_type`
 （iteratedはrobust・cluster重みだけ。classical重みの反復は2SLSと同じ）。実データは含めない。
 
-**許容誤差**: FEIV `1e-8`（絶対`1e-10`）が基本。実測（FE-2SLS）: fixestに係数4e-15・標準誤差1e-12・Sargan 3e-12・rk Wald F 4e-11、ダミー変数2SLSに係数7e-15・有効F（MOP）5e-11、
+**許容誤差**: FEIV `1e-8`（絶対`1e-10`）が基本。実測（FE-2SLS）: fixestに係数4e-15・標準誤差1e-12・Sargan 3e-12・rk Wald F 4e-11（`hc1`・`cluster`のHansen Jは`IVGMM`・ダミーのscore検定・`momentfit`に2e-13以下）、ダミー変数2SLSに係数7e-15・有効F（MOP）5e-11、
 ivDiagに（2-wayの不均衡パネル以外は3e-14以下、その不均衡パネルが）rk Wald F 2.0e-9・有効F 4.2e-9。`estimator="gmm"`: `IVGMM`に係数8e-14・標準誤差9e-13・共分散2e-12・信頼区間3e-10（悪条件のHC3）・Wald/J 5e-13、momentfitに係数7e-15。
 `df1_boundary`（4個体×2時点）のHC3は`1/(1−h)²`が丸め誤差を増幅してWaldが2e-7ずれるので、HC2・HC3の追加シナリオから外す（標準誤差は3e-11）。
 fixestの`sargan`と本実装は`(n − n_abs)/n`倍の差があるので、参照値に同じ倍率を掛けて比べる。

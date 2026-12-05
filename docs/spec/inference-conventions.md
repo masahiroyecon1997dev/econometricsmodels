@@ -32,9 +32,10 @@
 
 ## 4. 過剰識別検定（Sargan/Hansen J）の設計判断
 
-- Sargan検定（2SLS）が`cov_type`に依存しないのは、定義自体が等分散前提の検定であるため（`docs/spec/iv-spec.md`3.5節）。Hansen J検定（GMM）は点推定に使った重み行列`S`をそのまま使うのが定義そのもので、`gmm_weight_type`に連動する。
-- **頑健な過剰識別検定が必要な場合はGMM（Hansen J）を使う**、という役割分担が設計方針（実装時にユーザー確認済み）。
-- **不採用にした案**: `linearmodels`には2SLSの枠組みのままでも頑健な過剰識別検定（`wooldridge_overid`、スコア検定形式）が存在するが採用していない。GMMへの切り替えで頑健な検定が可能なため、2SLS側への追加実装は見送った。
+- **2SLS（IV・FEIV）の過剰識別検定は`cov_type`に追従する。** Sargan検定は定義自体が等分散前提なので`classical`だけにし、
+  それ以外は`cov_type`に対応する重みで再推定したHansen J（ロバストなscore検定と同じ量。`iv-spec.md`3.5節・`fe-iv-spec.md`3.4節）。
+  Hansen J検定（GMM）は点推定に使った重み行列`S`をそのまま使うのが定義そのもので、`gmm_weight_type`に連動する。
+- 重みを持たない`cov_type`（FEIVの`dk`）は`None`にする。非頑健なSarganを黙って返さない。
 
 ## 5. Hausman/Wu-Hausman検定
 

@@ -219,10 +219,17 @@ IV本体の`compute_first_stage_with`と同じ方針。
   2段階目の最適解は`D'ê ≠ 0`になり、次の重みを作る残差がwithin残差と変わる）。`Classical`重みの反復は2回目で収束し`n_iter=2`。
 - **共分散**: 重みと独立のサンドイッチ一般形（`panel_moment_covariance`）。`Ω̂`の小標本補正はFE-2SLSと同じ`fixest`流。HC2・HC3のレバレッジは`Z̃`の素のレバレッジ＋吸収した効果のレバレッジ
   （ダミーを操作変数に入れたときのハット行列の対角と一致）。`cov_params`は丸めの非対称を対称化する。`Wald χ²`の失敗は`Stage::OverallWaldTest`・`PanelError::WaldTestFailed`
-  （FE・RE・FE-2SLSのF検定の`FTestFailed`・`OVERALL_F_TEST`とは別の段階）。傾きの共分散が特異な原因がレバレッジ1の行なら、FE-2SLSと同じく
+  （FE・RE・FE-2SLSのF検定の`FTestFailed`・`OVERALL_F_TEST`とは別の段階）。推論は正規分布・χ²（`iv::gmm`と同じで、
+  FE-2SLSのt・Fとは違う）。`OneStep`と`Classical`重みの2段階・反復は2SLSと同じ係数になり、`Classical`・`Hc1`・
+  `Cluster`・`Dk`の共分散も`FeTwoSlsEstimator`と一致する（`Hc2`・`Hc3`は、`X̂`と`Z̃`でレバレッジが違うので
+  一致しない）。傾きの共分散が特異な原因がレバレッジ1の行なら、FE-2SLSと同じく
   `UnitLeverageSlopeCovariance`にして名指しする。レバレッジは`Z̃`でなく、残差が直交する列`Z S⁻¹Z'X`（白色化した座標の`Z̃Q`。`GmmSolution::effective_regressors`）に吸収した効果の分を足す:
   残差が0と言えるのはこの列のレバレッジが1の行だけで、操作変数だけのダミーは`Z̃`のレバレッジが1でも過剰識別では残差が0でない（1段階GMMではFE-2SLSの`X̂`と同じ行になる）。
   robust・cluster重みは、1段階目の残差が0の行の方向で`S`がほぼ特異になり、Wald検定より前の点推定が`NearSingularMatrix`で止まる（その方向の分散が0か丸め誤差になるので、`GMM_WEIGHT`と`GMM_BREAD`のどちらになるかは丸めで変わる。この経路は名指ししない）。
+- **`Robust`重みの限界**: within変換した誤差`ε̃_it`は個体内で相関し、`E[ε̃_it²]`は`σ_it²`だけでなく同じ個体の
+  他の時点の`σ_is²`にも依存する（等分散でも`σ²(1 − 1/T)`に縮む）。`S = Σ ẽ²z̃z̃'`はこれを無視するので小`T`で
+  偏る（下の`n/(n−neffects)`倍は等分散のときの尺度を直すだけで、不均一分散の下の偏りは残る）。係数の一致性は
+  保たれる。固定効果つきのモデルで個体でのクラスター重みを勧め、`Robust`を小`T`で勧めないのはこのため。
 - **Hansen J**: `fit()`時に計算してプロパティ。`S`は点推定に使ったもの。**`Cluster`以外（`OneStep`・`Classical`・`Robust`）は`S`を`n/(n−neffects)`倍する**（`Classical`は`σ̂²`の分母が`n−neffects`になり、
   FE-2SLSのSarganと一致する）。`Robust`の補正はStataの`xtivreg2, fe`に揃えた: ソース（`xtivreg2.ado`・`ivreg2.ado`・`livreg2`の`m_omega`）では群の数を常に`dofminus`に渡し、ロバストの`S`は`1/(N−dofminus)`、
   クラスターの`S`は`1/N`（Stataを実行した照合はしていない）。等分散のバランスパネルではwithin残差の分散が`σ²(n−neffects)/n`なので補正が厳密で、不均一分散の小`T`の偏りは残る。2次元以上は`Classical`と同じく

@@ -6,6 +6,7 @@ paths:
   - engine/src/shared/covariance.rs
   - engine/src/shared/group_codes.rs
   - engine/src/linear/**/*
+  - engine_pybind/src/shared/column_extraction/keys.rs
 ---
 
 # 直交座標のQR・条件数のガード・全体Wald・共分散・クラスターのコード（`engine/src/shared/`の最小二乗の核）

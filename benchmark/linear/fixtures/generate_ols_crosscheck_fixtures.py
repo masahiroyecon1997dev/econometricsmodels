@@ -36,7 +36,7 @@ AIC/BICはRの`AIC()`/`BIC()`標準関数（残差分散を1パラメータと�
 （`β_slopes' Σ⁻¹ β_slopes / q`）をcov_typeごとの共分散行列で計算しており、cov_typeに依存する。
 
 このスクリプト自体は`benchmark/`側に置く。生成される`ols_crosscheck.json`は
-`tests/fixtures/`に置く（`testing-policy.md`「ベンチマーク値のフィクスチャ化」参照）。
+`tests/fixtures/`に置く（`benchmark-fixtures.md`「ベンチマーク値のフィクスチャ化」参照）。
 
 合成データの入力は`tests/fixtures/benchmarks/data/`に固定済みのCSVを読む
 （`benchmark/linear/freeze.py`参照）。`imbalanced_cluster_groups`（純粋にnから

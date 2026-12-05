@@ -345,7 +345,7 @@ fn fit_returns_singular_design_matrix_error_for_constant_column_with_intercept()
 /// `fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_
 /// truncated_point_with_hc0_and_hc1` / `..._with_cluster` が担う（`cov_params`計算は
 /// Logit/Probit/Tobitで同一コード）。`?`自体は分岐ロジックを持たないため
-/// `testing-policy.md`のカバレッジ方針上これで足りる。
+/// `engine-testing.md`のカバレッジ方針上これで足りる。
 ///
 /// `Cluster`は`G=3 > q=2`（`q = k - k_constant`）にして`fit()`冒頭の
 /// `InsufficientClustersForInference`（`G <= q`）より手前を通す。

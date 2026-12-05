@@ -3,7 +3,7 @@
 //! 呼び出すところまでの一連の処理（データ抽出・pyclass定義、`FeEstimator::fit`への
 //! 配線、`fixed_effects()`メソッド）。
 //!
-//! 【責務分離】`.claude/rules/rust-style.md`「Python境界でのデータ受け渡し」参照。
+//! 【責務分離】`.claude/rules/engine-pybind-boundary.md`「Python境界でのデータ受け渡し」参照。
 //! polars DataFrameから列ごとの`Vec<f64>`/`Vec<String>`への抽出はここ（`column_extraction`
 //! 経由）の責務。`faer::Mat`の組み立ては`engine`側（`FeInput`は`Mat`を組み立てない設計、
 //! `engine/src/panel/fe.rs`モジュールdoc参照）に委ねる。

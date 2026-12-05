@@ -45,7 +45,7 @@ pub(super) fn validate_no_sigma_collision(x: &[String]) -> PyResult<()> {
 /// `validate_binary_y`相当の検証はここでは行わない
 /// （`y`は連続変数のため）。打ち切り境界（`options.lower`/`options.upper`）の不正・`y`との不整合は、
 /// `TobitEstimator::fit`が`confidence_level`・`max_iter`・`tol`の検査の後に検出する
-/// （engine層の責務、`.claude/rules/rust-style.md`「Python境界でのデータ受け渡し」参照）。
+/// （engine層の責務、`.claude/rules/engine-pybind-boundary.md`「Python境界でのデータ受け渡し」参照）。
 pub(crate) fn build_tobit_input(
     df: &DataFrame,
     y: String,

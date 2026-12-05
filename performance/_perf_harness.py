@@ -335,7 +335,7 @@ class PerfAdapter:
             `("bfgs", "lbfgs")`、IV の `("gmm",)` 等）。`default_method` は n/k
             スイープに含まれるため列挙しない。空なら method 軸なし。method 軸は
             既定の標準誤差・k=n_sweep_fixed_k・n=n_sweep[-1] の1点でのみ
-            回す（testing-policy.md「方法論」＝代表点で足りる）。
+            回す（performance-benchmarking.md「方法論」＝代表点で足りる）。
         k_sweep_libraries: k 軸スイープでのみ使うライブラリの部分集合。`None`
             なら `libraries` をそのまま使う。リファレンス実装が k を増やすと
             計測不能になる手法で、k 軸だけ engine 単独に絞るために使う。n 軸・

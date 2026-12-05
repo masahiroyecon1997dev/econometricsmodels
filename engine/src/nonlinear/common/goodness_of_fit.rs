@@ -80,7 +80,7 @@ pub struct GoodnessOfFit {
 ///
 /// # Errors
 /// `df_model>0`が保証されている経路でのみ`ChiSquared::new`を呼ぶため、失敗は理論上
-/// 到達不能（`.claude/rules/rust-style.md`「テスト」のカバレッジ方針参照）。呼び出し側の
+/// 到達不能（`.claude/rules/engine-testing.md`のカバレッジ方針参照）。呼び出し側の
 /// `?`演算子での伝播のため`Result`を返す。
 pub fn goodness_of_fit(
     llf: f64,

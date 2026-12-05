@@ -1,5 +1,5 @@
 //! property-basedテスト。`ols/fit/tests/proptests.rs`と同型の設計
-//! （`testing-policy.md`「property-basedテスト」参照）。
+//! （`engine-testing.md`「property-basedテスト」参照）。
 //!
 //! プロパティの有効性検証（バグ注入→検出確認→元に戻す）は、新規プロパティ
 //! `weights_all_one_matches_ols`（`weighted_fit_statistics`のAIC計算式にk+1の

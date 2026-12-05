@@ -99,6 +99,8 @@ econometricsmodels/
 
 フェーズ構成・手法の割り当て・着手順序はGitHub Issueを正本とする（このファイルには複製しない）。現在の実装状況はgit logも参照する。
 
+**新しい手法の設計前に**、`docs/planning/specs/`にある手法をまたぐ方針ノートを読む（引数とOptionsの置き場所等の決定事項）。
+
 **新しい手法の実装に着手する前に**、既存の類似手法（系統内、無ければ直近で実装した手法）の実装を`Explore`エージェント（読み取り専用の探索用サブエージェント）で調査してから着手する。設計判断・実装パターンを毎回メインセッションでファイルを読み込んで再発見するコストを避けるため。調査結果は各系統のネストCLAUDE.md（1章参照）に集約されているため、まずそちらと、その「サブディレクトリのノート」に挙がる子ファイル（新しい手法が使うソルバー・分離検出・GMM等。自動ではロードされないことがある）を確認し、記載が無い・古い場合にのみ既存コードの探索に切り替える。
 
 ## 5. Git運用
@@ -114,6 +116,8 @@ econometricsmodels/
 - **配布物に入らない依存の更新**（`test`・`docs`・`dev`・`benchmark`グループ、CIのaction等）: 緊急にはしない。`dev`/`release/*`で通常どおり更新する。
 - **Dependabotのsecurity updates**: `dependabot.yml`の`target-branch`を無視して、デフォルトブランチ（`main`）向けにPRが出る（Dependabotの仕様）。更新対象が配布物に入るなら上の緊急対応として扱い、入らないなら`release/*`側で同じ更新（`uv lock --upgrade-package <名前>`等）を行い、`main`向けのPRは閉じる。
 - **配布物に入るかの判断**: wheel/sdistに入るのは、`engine`/`engine_pybind`がビルドするRustクレートと、実行時依存（`pyproject.toml`の`dependencies`）。`cargo audit`は機能フラグを考慮せず`Cargo.lock`全体をスキャンするので、実際にビルドされるかは`cargo tree --target all -e normal,build -i <クレート>`で確認する（`docs/spec/ci-cd-notes.md`の「セキュリティ」節参照）。
+- **worktreeでの並行作業**: シェルの`VIRTUAL_ENV`は本体の`.venv`を指すので、worktreeでは`export VIRTUAL_ENV="$PWD/.venv"`してからビルドする（そのままだと本体の拡張を上書きする）。`cargo test -p engine_pybind`には、そのPythonの`PYO3_PYTHON`と`LD_LIBRARY_PATH`も要る。
+- **依存の更新で同時に直すもの**: `Cargo.lock`を変えたら`cargo about generate about.hbs -o THIRD-PARTY-LICENSES.html`で再生成する（`ci_engine.yml`の`licenses`ジョブが古さを検出する）。polarsの下限を変えるときは`pyproject.toml`と`ci_python.yml`の最古版の指定を揃える。
 - **保護設定**: `main`と`dev`へはローカルからの直pushを禁止し、pull request経由のみとする（ブランチ保護）。
 - **コミット署名**: `main`と`dev`は署名必須（ruleset）。署名鍵はホストにあり、署名のたびにホストの端末でパスフレーズの確認が出る。Claudeが守る点は`.claude/rules/commit-signing.md`を参照（ホスト環境の手順は利用者が個人で管理し、このリポジトリには置かない）。
 - **リリースの流れ**: `release/vX.Y.Z` → `dev`（PR）→ `main`（PR）→ タグpush（詳細は`.claude/skills/release-publish/SKILL.md`）。
@@ -123,13 +127,18 @@ econometricsmodels/
 
 ## 6. コーディング規約
 
-詳細は `.claude/rules/rust-style.md`（engine/engine_pybind配下で自動ロード）、`.claude/rules/python-style.md`（python_package配下で自動ロード）を参照。要点: Rustはthiserror+PyErr変換・unwrap/expect回避、Pythonは型ヒント＋Googleスタイルdocstring必須・Ruff line-length=79。
+詳細は `.claude/rules/rust-style.md`（engine/engine_pybind配下で自動ロード）、`.claude/rules/engine-pybind-boundary.md`（engine_pybind配下。PyO3境界）、`.claude/rules/python-style.md`（python_package配下で自動ロード）を参照。要点: Rustはthiserror+PyErr変換・unwrap/expect回避、Pythonは型ヒント＋Googleスタイルdocstring必須・Ruff line-length=79。
 
 **コメント・ドキュメントでの参照方針**: GitHub Issue番号、および`docs/planning/specs/`配下（各手法の設計ノート・進捗記録等、項目の追加・変更・削除が起こりうる内部管理ドキュメント。13章参照）への参照は、コード（Rust/Python問わず）・`Cargo.toml`等の設定ファイル・仕様書・各CLAUDE.md（ネストCLAUDE.md含む）のコメント/説明文に書き込まない。git log/GitHub側で常に追跡可能な経緯を重複記録する必然性がなく、かつ内部ドキュメントは変更・削除されうるためリンク切れ・文脈不明のノイズになる。一方、`docs/spec/`配下（実装済み手法の正式仕様書、13章参照）の節への参照は、今後も同期すべき生きた契約であるため許可する（例:「詳細は`docs/spec/ols-spec.md`「テスト」参照」）。過去形の由来説明からIssue番号を削除する際は、そこに書かれている理由（なぜそう実装したか）の文章は残す。複数Issueにまたがる経緯で、その変遷自体が非自明な価値を持つ場合はIssue番号を使わず平易な文章で要約し、単なる経緯の記録に過ぎない場合は削除する。
 
 ## 7. テスト方針
 
 詳細は `.claude/rules/testing-policy.md`（tests配下で自動ロード）を参照。要点: statsmodels/linearmodels/Rとの数値比較で検証（pyfixestはリファレンスに使わない）、許容誤差は相対誤差1e-8を基本（手法により例外あり）、engineの単体テストはテスト対象のロジックと同じファイルの`mod tests`、`tests/`はpytestに分離。
+
+場面ごとの規約は、対象のパスで自動ロードされる`.claude/rules/`の`testing-layout.md`・`benchmark-fixtures.md`・`performance-benchmarking.md`・`engine-testing.md`にある。
+
+**ビルドとテストの手順**: Rustを変えたら`uv run --no-sync maturin develop`で拡張をビルドし直してから`uv run --no-sync pytest`で実行する（`--no-sync`を外すと`uv run`が拡張をreleaseで再ビルドし、テスト専用関数が消える）。`cargo test -p engine`・`cargo test -p engine_pybind`は拡張を更新しない。CIの全体実行は`--check-error-coverage --check-cov-coverage --check-no-skips`を付ける。
+
 
 ## 8. バージョニング・CI/CD
 

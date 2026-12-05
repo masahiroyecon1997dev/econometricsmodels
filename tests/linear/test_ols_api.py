@@ -486,7 +486,7 @@ def test_cluster_se_exceeds_classical_under_intra_cluster_correlation():
     seed=42固定でratio≈3.48（30シードでの実測範囲2.09〜4.49に対し、
     十分なマージンを持たせた閾値1.5を使う）。
 
-    有効性検証について: `testing-policy.md`「property-basedテスト」節の
+    有効性検証について: `engine-testing.md`「property-basedテスト」節の
     本格的なバグ注入要件は`proptest`（engineクレート内）専用のため本テストには
     形式上適用されないが、参考として「assert文の機構自体が正しく機能するか」
     （classical同士の比較でratio=1.0を作りassertが落ちることを確認）のみ

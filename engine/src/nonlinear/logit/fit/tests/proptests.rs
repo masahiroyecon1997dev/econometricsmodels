@@ -1,5 +1,5 @@
 //! property-basedテスト。`ols/fit/tests/proptests.rs`と同型の設計だが、Logitは
-//! MLEベースのため不変条件が異なる（`testing-policy.md`「property-basedテスト」参照）。
+//! MLEベースのため不変条件が異なる（`engine-testing.md`「property-basedテスト」参照）。
 //! OLSの`coefficients_scale_linearly_with_y`（yに関する線形性）に相当する不変条件は
 //! 無い（yは0/1のためスケール自体に意味が無い）代わりに、MLEの一次条件
 //! （スコア方程式）が収束点で恒等的に成り立つことを検証する。

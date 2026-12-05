@@ -61,7 +61,7 @@ exclude = ["**/CLAUDE.md", "**/.gitkeep", "**/error_catalog_golden.txt"]
 # CI（ci_python.yml）が使う: pytest tests / ruff check . / ruff format --check .
 # benchmark_performance.ymlも（statsmodels・pyarrow目的で）このグループを使う。
 # statsmodelsはtests/fixtures/benchmarks/のフィクスチャ生成に使った主リファレンス実装のため、
-# `==`で厳密固定する（.claude/rules/testing-policy.md「ベンチマーク値のフィクスチャ化」参照）。
+# `==`で厳密固定する（.claude/rules/benchmark-fixtures.md「ベンチマーク値のフィクスチャ化」参照）。
 # バージョンを上げる場合はフィクスチャの再生成とセットで行うこと。
 test = [
     "pytest==9.2.0",

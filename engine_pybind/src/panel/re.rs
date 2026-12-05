@@ -2,7 +2,7 @@
 //! `engine::panel::re`（Swamy-Arora分散成分推定・準偏差変換・`cov_type`対応・ハウスマン検定）
 //! を呼び出すところまでの一連の処理（データ抽出・pyclass定義、`ReEstimator::fit`への配線）。
 //!
-//! 【責務分離】`.claude/rules/rust-style.md`「Python境界でのデータ受け渡し」参照。
+//! 【責務分離】`.claude/rules/engine-pybind-boundary.md`「Python境界でのデータ受け渡し」参照。
 //! polars DataFrameから列ごとの`Vec<f64>`/`Vec<String>`への抽出はここ（`column_extraction`
 //! 経由）の責務。`faer::Mat`の組み立ては`engine`側に委ねる。
 //!

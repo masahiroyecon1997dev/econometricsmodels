@@ -3,7 +3,7 @@
 //! のスコア計算式はLogitの`Σᵢ(yᵢ-pᵢ)xᵢ`をそのまま移植せず、Probit固有の
 //! `Σᵢλᵢxᵢ`（`ProbitProblem::gradient`と同じ一般化残差、プロパティ本体のdoc
 //! コメント参照）に置き換えている。それ以外の不変条件の理論的根拠・較正方針の
-//! 詳細は`logit/fit/tests/proptests.rs`側のdocコメント参照（`testing-policy.md`「property-basedテスト」
+//! 詳細は`logit/fit/tests/proptests.rs`側のdocコメント参照（`engine-testing.md`「property-basedテスト」
 //! 参照）。
 //!
 //! プロパティの有効性検証（バグ注入→検出確認→元に戻す）は3件とも実施済み:

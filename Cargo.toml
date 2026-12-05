@@ -39,7 +39,7 @@ libm = "=0.2.16"
 # モデル固有の尤度・勾配・Hessian計算自体は引き続きfaerで行い、argminに値を渡す境界でのみ変換する。
 argmin = "=0.11.0"
 argmin-math = { version = "=0.5.1", default-features = false, features = ["vec"] }
-# proptest: property-basedテスト（testing-policy.md「将来的に検討する技術」）。
+# proptest: property-basedテスト（engine-testing.md「property-basedテスト」）。
 # dev-dependency専用（配布物には含まれない）。
 proptest = "=1.12.0"
 

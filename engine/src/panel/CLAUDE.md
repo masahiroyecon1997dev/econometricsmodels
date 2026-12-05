@@ -37,7 +37,6 @@
 - **FE/RE/FEIVで`PanelError`を共有し、`FeError`/`ReError`を作らない。`report()`は全バリアントを`_`なしで列挙する（到達不能な`IdentifierDimensionMismatch`・`TwoWayRequiresTime`は`INTERNAL_ERROR`）**: `engine_pybind`の`panel_error_to_pyerr`は`to_pyerr`を呼ぶだけで更新は要らない。`code`の表は`docs/spec/fe-spec.md`3.6節。
 - **回帰の失敗を包むバリアント（`WithinRegressionFailed`等）は`#[from]`でなく`.map_err`で包み、対象が異なる回帰は別バリアントにする。別の`PanelError`を文脈つきで包むときは`in_stage`（`stage_allowed`な`code`だけ）**: `CommonError`が2経路で`PanelError`になる曖昧さを避ける。詳細: `docs/spec/panel-common.md`4.4節。
 - **`SingletonGroup`の`column`（`EffectNames`で運ぶ列名）はエラーに載せるためだけの値で、計算に使わない**: 既定は`"entity"`・`"time"`・`"effect3"`…。`n_dropped_rows`は取り除くことを繰り返したときの連鎖を含む。
-- **REで`confidence_level`が不正なときは`QuasiDemeanedRegressionFailed`ではなく`WithinRegressionFailed`として伝播する**: 分散成分推定の最初の委譲が真っ先に検証するため。
 
 ## property-basedテスト（`mod proptests`）
 

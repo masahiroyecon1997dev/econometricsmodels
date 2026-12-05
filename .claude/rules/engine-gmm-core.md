@@ -5,6 +5,8 @@ paths:
   - engine/src/iv/gmm/**/*
   - engine/src/panel/fe_iv/gmm.rs
   - engine/src/panel/fe_iv/gmm/**/*
+  - engine/src/iv/two_sls/overid.rs
+  - engine/src/panel/common/moment_cov.rs
 ---
 
 # GMMの核（IVのGMM・FE-GMM共通）
@@ -21,7 +23,7 @@ paths:
 - **GMMの係数・共分散・全体Wald・Hansen Jは白色化した操作変数の直交座標（`shared/gmm.rs`の`WhitenedInstruments`・`GmmSolution`）で求め、`X'ZS⁻¹Z'X`も`B⁻¹`も作らない。ロバスト・クラスターの`S`は条件数が`WEIGHT_CHOLESKY_MAX_CONDITION`を超えたら`S = A'A`の`A`のQRにし、`S`を明示的に作らない。`Ω̂`は`Z`ではなく`Z̃`から組んで`Ω̃`を直接得る**: どれも条件数が2乗になり、近共線な`Z`で精度を失った。ガードは`Ĝ`が`GMM_BREAD`、`Z`と重みが`GMM_WEIGHT`。回帰ガード: `tests/cross_method/test_near_collinear_exact.py`。詳細: `docs/spec/orthogonal-coordinates.md`4.2節。
 - **SEのサンドイッチは常に一般形`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`（`W`は点推定に使った重み）で、効率的GMMの特殊ケースでも`B⁻¹`だけに簡略化しない**: `gmm_weight_type`と`cov_type`は独立な選択。`OneStep`の`S_used`のスケールはサンドイッチ全体のスケール不変性で相殺する。回帰ガード: `gmm/sandwich/tests/reference.rs`の`fit_computes_hc1_std_errors_matching_manual_formula_with_one_step_gmm`。詳細: `docs/spec/iv-spec.md`3.1節。
 - **GMMの`cov_type=Classical`は残差を中心化して`σ̂²`を作る（HC0-3・HAC・クラスターの`Ω̂`は中心化しない）。`gmm_weight_type≠Classical`のケースを独立に（実装の式を複製しないオラクルで）検証する**: GMMの一次条件は一般に`ē=0`を保証しない。linearmodelsと同じ。詳細: `docs/spec/iv-spec.md`3.1節。
-- **HC1・クラスターの小標本補正の分母は構造パラメータの数`k`で、操作変数の数`l`にしない。2SLSの式を「`X̂`→`Z`、`k`→`l`」と機械的に置き換えない**: レバレッジ`z_i'(Z'Z)⁻¹z_i`は`Z`への置換が妥当だが、補正が表す消費した自由度は`k`次元の`β̂`のもの。新しい手法でも、各除算・各逆行列が実際にどの次元に依存するかを個別に確かめる（`gmm_hc_omega`/`gmm_cluster_omega`のdocコメント）。詳細: `docs/spec/iv-spec.md`3.1節。
+- **HC1・クラスターの小標本補正の分母は構造パラメータの数`k`で、操作変数の数`l`にしない。2SLSの式を「`X̂`→`Z`、`k`→`l`」と機械的に置き換えない**: レバレッジ`z_i'(Z'Z)⁻¹z_i`は`Z`への置換が妥当だが、補正が表す消費した自由度は`k`次元の`β̂`のもの。新しい手法でも、各除算・各逆行列が実際にどの次元に依存するかを個別に確かめる（`gmm_hc_omega`/`gmm_cluster_omega`のdocコメント）。詳細: `docs/spec/iv-spec.md`3.1節。 これはIVの規則で、FE-GMMの`Ω̂`（`panel/common/moment_cov.rs`）は`panel_cov_params`の補正に従う（HC1は`n/df_resid`、`df_resid = n − k − neffects`。クラスターは`K`）。
 
 ## C統計量
 

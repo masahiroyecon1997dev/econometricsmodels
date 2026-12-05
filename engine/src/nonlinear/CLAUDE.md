@@ -33,10 +33,6 @@
 - **2値選択モデルは収束後に`separation::verify_no_separation`を1回呼ぶ（順序モデルは`verify_no_ordered_separation`。Tobitは呼ばない）**: Tobitの分離は`σ→0`の退化として現れ、`y∈{0,1}`前提の符号条件が使えない。分離検出の罠は`.claude/rules/engine-separation.md`。
 - **`Φ`・生存関数・z検定のp値は`shared::normal`（`normal_cdf`・`normal_sf`・`StandardNormal`）を通し、`statrs`の`Normal::cdf`・`sf`を使わない**: `statrs`の`erfc`は相対誤差が最大約`1e-10`。密度`φ`と`inverse_cdf`は`statrs`のままでよい。テストで独立に再計算する`Φ`も`statrs`を参照にしない（`1e-12`の比較が合わない）。回帰ガード: `shared/normal.rs`のテスト（130桁の参照値）。詳細: `docs/spec/nonlinear-common.md`4章。
 
-## 順序モデルのリンク（`common/ordered/`）
-
-- **順序モデルの確率に`U_CLAMP`型のクランプを使わず、`ln F`は深い裾でも有限なもの（正規は`shared::normal::ln_normal_cdf`。`normal_cdf(x).ln()`は約`x<-38.5`で`-∞`）にする。スコアの比は`exp(ln f - ln P)`で作り、端のカテゴリ（`±∞`）では`g = f'/f`を呼ばず項を0にする**: クランプは`a`・`b`が同じ値に潰れて`P=0`になり、`P`経由の比は深い裾で`0/0`になる。正規の`g(±∞)=∓∞`は`0·∞=NaN`を作る。回帰ガード: `common/ordered/model.rs`の`interval_terms_stay_finite_and_concave_in_the_far_tail`・`interval_terms_match_finite_differences`、`ordered_probit/fit/tests/convergence.rs`の`all_solvers_converge_from_a_far_tail_starting_point`、`shared/normal.rs`の`ln_normal_cdf_*`。
-
 ## Probit/TobitのHessianの重み
 
 - **Probit/TobitのHessianの重みは、`λ`と`z`（`zeta`）を同じクランプ済みの引数から作る。新しい重み（期待情報等）を足すときも同じ**: 混在させると`|z|>U_CLAMP`の誤分類観測で重みが負になり、大域凹性が数値的に破れる。回帰ガード: `probit/problem.rs`の`hessian_weight_is_non_negative_even_when_misclassified_observation_exceeds_u_clamp`・`hessian_weight_is_non_negative_at_extreme_params`、Tobitの`censored_hessian_weight_is_non_negative_at_extreme_params`。詳細: `docs/spec/probit-spec.md`4章、`docs/spec/tobit-spec.md`4章。

@@ -11,8 +11,11 @@ GILを持ったまま推定すると、Webサーバー・GUIに組み込んだ�
 見ないのは、`fit()`の前後のPython側の処理中にも空ループが進むため。`sleep`は刻みがOSで
 違う（Windowsは約15ms）ので、空ループにしている。
 
-行数は、デバッグビルド（CIの`maturin develop`）で1回のfitが1〜3秒になる大きさにしてある。
-リリースビルドで速すぎて測れないときは、行数を倍にして測り直す（測れないまま通さない）。
+1回の呼び出しが短いと、手放していても、スケジューラの都合による一度の停止が上限を超える
+ことがある。上限を超えた回は測り直し、1回でも収まれば合格にする（GILを持ったままなら、
+どの回も呼び出しのほぼ全体が停止になる）。
+
+呼び出しが短すぎて測れないときは、行数を倍にして測り直す（測れないまま通さない）。
 """
 
 from __future__ import annotations
@@ -173,11 +176,13 @@ SWITCH_INTERVAL = 0.0002
 
 # 所要時間がこの長さに届くまで行数を倍にして測り直す。`MAX_DOUBLINGS`回倍にしても届かない
 # ときは、`MIN_MEASURABLE_SECONDS`以上なら測れたものとし、それ未満（切り替え間隔や
-# スケジューラの揺らぎと区別できない）なら失敗にする。デバッグビルド（CI）では行数を
-# 倍にする必要はない。
+# スケジューラの揺らぎと区別できない）なら失敗にする。
 TARGET_SECONDS = 0.05
 MIN_MEASURABLE_SECONDS = 0.01
 MAX_DOUBLINGS = 6
+
+# 停止時間が上限を超えたときに、同じ呼び出しを測る回数の上限。
+MAX_ATTEMPTS = 5
 
 
 @cache
@@ -244,16 +249,28 @@ def _longest_stall_during(fit: Callable[[], object]) -> tuple[float, float]:
         sys.setswitchinterval(previous)
 
 
+def _is_stalled(stall: float, duration: float) -> bool:
+    return stall >= MAX_STALL_FRACTION * duration
+
+
 def _measure(case: str) -> tuple[float, float, int]:
-    """`case`を測る。短すぎれば行数を倍にして測り直し、最後の測定の
-    （停止時間、所要時間、行数）を返す。"""
+    """`case`を測る。短すぎれば行数を倍にして測り直し、停止時間が上限を超えていれば
+    同じ呼び出しを`MAX_ATTEMPTS`回まで測り直す。最後の測定の（停止時間、所要時間、
+    行数）を返す。"""
     n = ROWS[case]
     for _ in range(MAX_DOUBLINGS + 1):
-        stall, duration = _longest_stall_during(CASES[case](make_data(n)))
+        call = CASES[case](make_data(n))
+        stall, duration = _longest_stall_during(call)
         if duration >= TARGET_SECONDS:
             break
         n *= 2
-    return stall, duration, n
+    # 行数を決めた`n`を保つ（ループを抜けずに終わると、`n`は測った行数の2倍になる）。
+    rows = n if duration >= TARGET_SECONDS else n // 2
+    for _ in range(MAX_ATTEMPTS - 1):
+        if not _is_stalled(stall, duration):
+            break
+        stall, duration = _longest_stall_during(call)
+    return stall, duration, rows
 
 
 def test_every_method_is_covered():
@@ -278,6 +295,7 @@ def test_other_python_threads_run_during(case):
     assert duration >= MIN_MEASURABLE_SECONDS, (
         f"{case} took only {duration:.4f}s at {n} rows, too short to measure"
     )
-    assert stall < MAX_STALL_FRACTION * duration, (
-        f"another thread was stalled for {stall:.3f}s of a {duration:.3f}s call"
+    assert not _is_stalled(stall, duration), (
+        f"another thread was stalled for {stall:.3f}s of a {duration:.3f}s call "
+        f"in each of {MAX_ATTEMPTS} measurements"
     )

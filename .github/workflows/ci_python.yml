@@ -45,7 +45,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # cache-key: Rustのキャッシュのキーはジョブidから作るので、ci_engine.ymlの`test`
+      # ジョブと同じになる。先に終わる向こうがengineの依存だけを保存すると、こちらは完全一致
+      # として保存せず、polars等を毎回コンパイルする。専用のキーで分ける。Pythonの版も
+      # 加えるのは、版が違うとpyo3に依存するクレートが作り直しになるため（キーを共有すると、
+      # 最初に保存した版以外は作り直しを毎回繰り返す）。
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          cache-key: pytest-py${{ matrix.python-version }}
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
@@ -55,11 +62,15 @@ jobs:
       # --frozen（無検証でuv.lockをそのまま使う）ではなくこちらを使う。
       # testグループのみ（`dev`はuvが既定で含める。maturinはdevグループに定義済み）。
       # benchmark/docsグループはCIでは使わない方針（pyproject.tomlのコメント参照）。
+      # --no-install-project: このプロジェクト自体はここで入れない。入れると拡張が
+      # releaseでビルドされ（数分かかる）、次の`maturin develop`が作り直して捨てる。
+      # 以降の`uv run`は--no-syncにする（付けないと`uv run`がプロジェクトを入れ直して
+      # releaseビルドが走る）。lockの不整合はこのステップの--lockedが検知する。
       - name: uv sync (test group)
-        run: uv sync --locked --group test
+        run: uv sync --locked --group test --no-install-project
 
       - name: maturin develop
-        run: uv run --locked --group test maturin develop
+        run: uv run --no-sync maturin develop
 
       # パッケージ健全性: import 時間の回帰ゲート。直前の
       # maturin develop でビルドしたデバッグ拡張をそのまま使う（追加ビルド無し・
@@ -68,13 +79,13 @@ jobs:
       # だけを見る。デバッグビルドの差分は悲観側に出るため、閾値内ならリリースは
       # さらに速いだけで安全側。詳細は docs/performance/package-health.md。
       - name: import time check (package health)
-        run: uv run --locked --group test python -m performance.check_import_time
+        run: uv run --no-sync python -m performance.check_import_time
 
       # エラーカタログ（Rustの正本）から生成したErrorCodeと公開ドキュメントの表が
       # 最新であること。カタログを変えたら `python tools/render_error_catalog.py`
       # で再生成してコミットする。
       - name: error catalog outputs (--check)
-        run: uv run --locked --group test python tools/render_error_catalog.py --check
+        run: uv run --no-sync python tools/render_error_catalog.py --check
 
       # --check-error-coverage: 全体実行の終了時に、移行済みのエラー`code`が
       # すべて一度はテストで送出されたこと（tests/support/_errors.py）を確認する。
@@ -83,13 +94,13 @@ jobs:
       # --check-no-skips: スキップ・xfailになったテストが1件でもあれば失敗にする
       # （テストはスキップしない方針。.claude/rules/testing-policy.md）。
       - name: pytest
-        run: uv run --locked --group test pytest tests --check-error-coverage --check-cov-coverage --check-no-skips
+        run: uv run --no-sync pytest tests --check-error-coverage --check-cov-coverage --check-no-skips
 
       - name: ruff check
-        run: uv run --locked --group test ruff check .
+        run: uv run --no-sync ruff check .
 
       - name: ruff format --check
-        run: uv run --locked --group test ruff format --check .
+        run: uv run --no-sync ruff format --check .
 
       # サポートする最古のpolarsでもテストが通ることを確認する(pyproject.tomlの
       # `polars>=`の下限と同じバージョンにする。通ることを確認した最古のバージョンが
@@ -164,7 +175,7 @@ jobs:
       # ためスキップされる（想定通り）。extension moduleのビルド（maturin develop）は
       # 監査結果に影響しないため、Rustツールチェーンのセットアップごと省略する。
       - name: uv sync (test + audit groups)
-        run: uv sync --locked --group test --group audit
+        run: uv sync --locked --group test --group audit --no-install-project
 
       - name: pip-audit
-        run: uv run --locked --group test --group audit pip-audit
+        run: uv run --no-sync pip-audit

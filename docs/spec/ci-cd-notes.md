@@ -34,8 +34,8 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
 - **`ci_python.yml`**（`python_package`/`engine_pybind`の品質検証、3ジョブ、
   `python_package/**`・`engine_pybind/**`・`pyproject.toml`・`uv.lock`・`tests/**`を
   トリガー。`engine/**`は含めない）:
-  - `test`ジョブ（Python 3.12/3.13/3.14マトリクス）: `uv sync --locked --group test` →
-    `uv run maturin develop` → **import時間チェック** → `pytest tests --check-error-coverage --check-cov-coverage --check-no-skips`（スキップ・xfailが1件でもあれば失敗。`.claude/rules/testing-policy.md`「テストをスキップしない」）→ `ruff check .` →
+  - `test`ジョブ（Python 3.12/3.13/3.14マトリクス）: `uv sync --locked --group test --no-install-project` →
+    `uv run --no-sync maturin develop` → **import時間チェック** → `pytest tests --check-error-coverage --check-cov-coverage --check-no-skips`（スキップ・xfailが1件でもあれば失敗。`.claude/rules/testing-policy.md`「テストをスキップしない」）→ `ruff check .` →
     `ruff format --check .`。Python 3.12のジョブだけ、最後に`polars==1.38.1`（`pyproject.toml`の
     `polars>=`の下限と同じ版。変えるときは両方と`docs/guide/verification.md`の表を揃える）を
     `uv pip install`で入れ替えて`pytest tests --check-no-skips`をもう一度回す（サポートする最古のpolarsの確認。
@@ -43,6 +43,14 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
     ため最後に置く）。下限を決めた根拠は、1.27以下は動かず、1.28〜1.31はEnum型の時点列が静かに
     別の値になり、1.32〜1.37はFloat16を読めないこと（1.38.1で全テストが通る）。
     `engine_pybind`はabi3を使っていないためPythonマイナーバージョンごとに別ビルドが必要。
+    `uv sync`に`--no-install-project`を付けるのは、付けないとプロジェクトがreleaseでビルドされ、
+    直後の`maturin develop`が作り直して捨てるため。以降の`uv run`は`--no-sync`にする（付けないと
+    `uv run`がプロジェクトを入れ直す）。`pip-audit`ジョブ・`cd_docs.yml`・
+    `benchmark_performance.yml`も同じ形にする。
+    `setup-rust-toolchain`には`cache-key: pytest-py<Pythonの版>`を付ける。版を含めるのは、版が違うと
+    pyo3に依存するクレートが作り直しになるため。専用のキーにするのは、Rustのキャッシュのキーがジョブidから
+    作られ、付けないと`ci_engine.yml`の`test`ジョブと衝突し、engineの依存だけのキャッシュを
+    復元して、polars等を毎回コンパイルする。
     import時間チェック（`python -m performance.check_import_time`）は
     直前の`maturin develop`（デバッグ）拡張をそのまま使い、`import econometricsmodels`
     −`import polars`の差分（min of 10）が50msを超えたらfailさせる（パッケージ健全性

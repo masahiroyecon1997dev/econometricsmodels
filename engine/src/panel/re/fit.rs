@@ -17,11 +17,13 @@ use super::variance_method::{VarianceMethod, variance_components};
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
 use crate::panel::common::{
-    PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure, panel_cov_params,
-    quasi_demean_column, quasi_demean_two_way, validate_confidence_level,
+    CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
+    check_cov_requirements, panel_cov_params, quasi_demean_column, quasi_demean_two_way,
+    validate_confidence_level,
 };
 use crate::panel::fe::FeEffects;
-use crate::shared::error::CommonError;
+use crate::shared::error::{CommonError, ErrorInfo};
+use crate::shared::error_catalog::{ErrorCode, Stage};
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::orthonormal::OrthonormalDesign;
@@ -45,6 +47,23 @@ pub(super) fn fit_re(
     // 設定値の検査は、分散成分の推定（内部のFEが行うsingleton・自由度などのデータを見る検査）より先に行う。
     validate_confidence_level(confidence_level)?;
 
+    // `cov_type`の要件の検査。分散成分の推定の内部の回帰が持つ検査（singleton・定数の`y`・自由度）より後、
+    // 特異行列・完全適合より先に報告する。
+    let check_requirements = || {
+        let n_slopes = input.x().len();
+        check_cov_requirements(
+            &cov_type,
+            CovRequirements {
+                n: input.nobs(),
+                df_model: n_slopes + 1,
+                n_slopes,
+                tests_slopes: true,
+                entity_name: input.effect_names().get(PanelDimension::ENTITY),
+                structure: PanelStructure::RandomEffects,
+                overall_test: Stage::OverallFTest,
+            },
+        )
+    };
     let VarianceComponents {
         sigma2_eps,
         sigma2_u,
@@ -52,7 +71,18 @@ pub(super) fn fit_re(
         fe: fe_for_sigma2_eps,
         means: entity_means,
         time_varying,
-    } = variance_components(&input, effects, variance_method, confidence_level)?;
+    } = variance_components(&input, effects, variance_method, confidence_level).map_err(|err| {
+        // 内部の回帰が特異行列・完全適合で止まったときだけ、先に要件を調べる。
+        if matches!(
+            err.report().code(),
+            ErrorCode::DesignMatrixSingular | ErrorCode::MatrixNearSingular | ErrorCode::PerfectFit
+        ) && let Err(requirement) = check_requirements()
+        {
+            return requirement;
+        }
+        err
+    })?;
+    check_requirements()?;
     debug_assert_eq!(fe_for_sigma2_eps.input().x().len(), time_varying.len());
     // 内部FEはRE本体と同じ個体効果構造（within R²・ハウスマン検定がその within 変換を再利用する前提）。
     debug_assert_eq!(

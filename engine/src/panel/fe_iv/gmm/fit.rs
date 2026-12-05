@@ -5,8 +5,9 @@
 use super::hansen_j::fe_hansen_j;
 use super::{FeGmmEstimator, FeGmmType};
 use crate::panel::common::{
-    PanelCovType, PanelDimension, PanelError, PanelMoment, PanelMomentInput, leverage_full,
-    panel_moment_covariance, validate_confidence_level,
+    CovRequirements, PanelCovType, PanelDimension, PanelError, PanelMoment, PanelMomentInput,
+    PanelStructure, check_cov_requirements, leverage_full, panel_moment_covariance,
+    validate_confidence_level,
 };
 use crate::panel::fe::{
     FeAbsorption, FeCovType, FeEffects, FeEstimator, fe_r_squared_between, fe_r_squared_overall,
@@ -17,6 +18,7 @@ use crate::panel::fe_iv::common::{
     run_first_stages, structural_fit_is_perfect,
 };
 use crate::shared::error::CommonError;
+use crate::shared::error_catalog::Stage;
 use crate::shared::gmm_iteration::{GmmInitialStep, GmmIteration, gmm_initial_step, gmm_iterate};
 use crate::shared::gmm_weight::validate_weight_type;
 use crate::shared::inference::{InferenceTable, inference_table};
@@ -85,6 +87,19 @@ pub(super) fn fit_fe_gmm<T>(
         Some(weight_type) => validate_weight_type(weight_type, n, k, l)?,
         None => None,
     };
+    // `cov_type`の要件は、点推定の特異行列・完全適合より先に報告する（重みの要件の次）。
+    check_cov_requirements(
+        &cov_type,
+        CovRequirements {
+            n,
+            df_model,
+            n_slopes: k,
+            tests_slopes: true,
+            entity_name: input.index().effect_name(PanelDimension::ENTITY),
+            structure: PanelStructure::FixedEffects { levels: &levels },
+            overall_test: Stage::OverallWaldTest,
+        },
+    )?;
 
     // Z̃ = [x̃_exog, z̃]（全操作変数）、X̃ = [x̃_exog, x̃_endog]（実際の内生変数）、ỹ。
     let column = |range: &std::ops::Range<usize>| -> Vec<&[f64]> {

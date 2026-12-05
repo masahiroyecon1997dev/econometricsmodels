@@ -13,7 +13,8 @@
 //!    変換。バランスな1-way・2-wayは閉形式、不均衡な2-wayと3次元以上は交互射影）。変換が残す誤差
 //!    （`noise`）は全列で共有し、分散ゼロ・完全適合の判定に足す。
 //! 3. 自由度の検証（構造式`n > k + neffects`を先に、次に第一段階`n > l + neffects`。`l = k_exog + k_instruments`）、
-//!    変換後の分散ゼロの列（役割ごとに報告）。
+//!    変換後の分散ゼロの列（役割ごとに報告）。続けて、構造式の`cov_type`の要件
+//!    （`check_cov_requirements`。第一段階より前なので、違反は`stage`なしで返る）。
 //! 4. 第一段階: 内生変数ごとに、変換済みの列を`FeEstimator`の後半（`fit_from_within`）で推定する
 //!    （`x̃_endog[j] ~ x̃_exog + 操作変数`）。`cov_type`は構造式と同じで、傾きのF検定はしない
 //!    （クラスター数・時点数が`l`以下でも標準誤差は計算する。IV本体の`first_stage()`と同じ）。
@@ -119,6 +120,8 @@ impl FeTwoSlsEstimator {
     /// # Errors
     /// - 操作変数が内生変数より少なければ`PanelError::InsufficientInstruments`
     /// - 2-wayで`effects`が1つなら`PanelError::TwoWayRequiresTime`
+    /// - `cov_type`の要件（クラスター数・時点数・バンド幅・2グループの退化）の違反は、第一段階・
+    ///   第二段階の特異行列・完全適合より先に、`stage`なしで返す
     /// - singleton（`PanelError::SingletonGroup`）、生の値が全ての行で同じ列
     ///   （`PanelError::RegressorConstant`は役割つき、被説明変数は`CommonError::OutcomeConstant`）、
     ///   within変換後に分散がなくなる列（`PanelError::ZeroVarianceAfterDemeaning`は役割つき、被説明変数は

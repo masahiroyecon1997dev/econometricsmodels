@@ -17,6 +17,10 @@
 //! 分散成分の推定 → θ計算・準偏差変換 → `OlsEstimator::fit_auxiliary`への委譲 → 自由度・F統計量・
 //! パネル固有R²・ハウスマン検定・`cov_type`別の共分散行列の再計算。
 //!
+//! `cov_type`の要件（`check_cov_requirements`）は分散成分の推定の直後に調べる。分散成分の推定が特異行列・
+//! 完全適合で失敗したときは、要件の違反があればそちらを返す（singleton・定数の`y`・自由度のエラーは
+//! 要件より先のまま）。
+//!
 //! - **分散成分**（`swamy_arora_variance_components`、`re-spec.md`3.1節）: σ_ε²は内部FE推定
 //!   （`FeEstimator`、1-wayはentity、2-wayはentity+time）のwithin回帰残差を再利用し、σ_u²は
 //!   between回帰（`between_regression`。エンティティ平均へのQRによる最小二乗で、残差平方和・

@@ -13,14 +13,15 @@ use super::FeTwoSlsEstimator;
 use super::sargan::fe_sargan_test;
 use crate::linear::common::LeastSquaresError;
 use crate::panel::common::{
-    PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure, leverage_full,
-    overall_f_test, panel_cov_params,
+    CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
+    check_cov_requirements, leverage_full, overall_f_test, panel_cov_params,
 };
 use crate::panel::fe::{
     FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, fe_r_squared_between,
     fe_r_squared_overall,
 };
 use crate::shared::error::CommonError;
+use crate::shared::error_catalog::Stage;
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::instrumental_variables::two_sls_point_estimate;
 use crate::shared::orthonormal::OrthonormalDesign;
@@ -67,6 +68,19 @@ pub(super) fn fit_fe_two_sls<T>(
     )?;
     let y_tilde = &tilde[0];
     let df_resid = n - df_model;
+    // 構造式の`cov_type`の要件は、第一段階と第二段階の特異行列・完全適合より先に報告する。
+    check_cov_requirements(
+        &cov_type,
+        CovRequirements {
+            n,
+            df_model,
+            n_slopes: k,
+            tests_slopes: true,
+            entity_name: input.index().effect_name(PanelDimension::ENTITY),
+            structure: PanelStructure::FixedEffects { levels: &levels },
+            overall_test: Stage::OverallFTest,
+        },
+    )?;
 
     // 第一段階: `x̃_endog[j] ~ x̃_exog + 操作変数`。変換済みの列を使い回す（固定効果つきGMMと共有）。
     let effect_names = effect_names(&input);

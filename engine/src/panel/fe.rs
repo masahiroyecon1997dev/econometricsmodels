@@ -12,7 +12,8 @@
 //! ## `FeEstimator::fit`のパイプライン
 //!
 //! 打ち切り設定の検査 → singleton検出 → within変換（2-wayは重複する組合せの検査を内包）→ 自由度検証 → 分散ゼロの
-//! 説明変数・定数の被説明変数の検出 → `confidence_level`検証 → `OrthonormalDesign::new_checked`（QR）
+//! 説明変数・定数の被説明変数の検出 → `cov_type`の要件（`check_cov_requirements`）→ `confidence_level`検証 →
+//! `OrthonormalDesign::new_checked`（QR）
 //! → 完全フィット検出 → `cov_type`別の共分散行列 → 自由度調整後の統計量の再計算。
 //!
 //! - FEはwithin変換後のデータに最小二乗をあてはめる（Frisch-Waugh-Lovell定理により点推定は
@@ -278,7 +279,8 @@ impl FeEstimator {
     /// → within変換（`within_transform_one_way`/`within_transform_two_way_with`/
     /// `within_transform_multi_way`。2-wayは全組合せがそろえば閉形式、そうでなければ、3次元以上は常に
     /// 交互射影）→ 自由度検証 → 分散ゼロ検出
-    /// （`validate_no_zero_variance_regressors`）→ 最小二乗
+    /// （`validate_no_zero_variance_regressors`）→ `cov_type`の要件（`check_cov_requirements`。特異行列・
+    /// 完全適合より先に報告する）→ 最小二乗
     /// （切片なし。理由はモジュールdoc参照）→ `cov_type`別の共分散行列の計算 → 自由度調整後の統計量の再計算。
     ///
     /// # Errors

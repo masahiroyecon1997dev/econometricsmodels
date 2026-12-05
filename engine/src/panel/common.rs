@@ -106,7 +106,10 @@ pub(crate) use index::EffectNames;
 pub use index::PanelIndex;
 pub(crate) use moment_cov::{PanelMoment, PanelMomentInput, panel_moment_covariance};
 pub(crate) use overall_wald::overall_f_test;
-pub(crate) use panel_cov::{PanelCov, PanelCovInput, PanelStructure, panel_cov_params};
+pub(crate) use panel_cov::{
+    CovRequirements, PanelCov, PanelCovInput, PanelStructure, check_cov_requirements,
+    panel_cov_params,
+};
 pub use time_keys::TimeKeys;
 pub(crate) use transform::{
     TwoWayTheta, WithinTransform, quasi_demean_column, quasi_demean_two_way,

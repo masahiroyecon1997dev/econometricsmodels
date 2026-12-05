@@ -25,7 +25,8 @@
 //!    残らない列の検査。
 //! 3. 重み行列の検証（`weight_type`が`Cluster`のとき、クラスター数`G`と操作変数の数`l`の関係。
 //!    `iv::gmm`と同じ`shared::gmm_weight::validate_weight_type`）。重みは`FeWeightType`（`Classical`・`Robust`・`Cluster`）で、
-//!    行単位のNewey-Westの重み（`Hac`）は型に無い。
+//!    行単位のNewey-Westの重み（`Hac`）は型に無い。続けて、`cov_type`の要件（`check_cov_requirements`。
+//!    点推定の特異行列・完全適合・非収束より先に返す）。
 //! 4. 初期推定`W₀ = (Z̃'Z̃)⁻¹`（2SLSと同じ点推定）。構造残差が丸め誤差の範囲で0なら完全適合。
 //! 5. 方式（`OneStep`・`TwoStep`・`Iterated`）に応じて「直前の残差から`S`を作り直して再推定」を繰り返す
 //!    （`shared::gmm_iteration::gmm_iterate`。`iv::gmm`と同じコア）。

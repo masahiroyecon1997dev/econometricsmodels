@@ -16,11 +16,12 @@ use super::within::{
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::OlsInput;
 use crate::panel::common::{
-    ColumnRole, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
-    absorbed_parameters, ensure_no_constant_columns, leverage_full, overall_f_test,
-    panel_cov_params, validate_confidence_level,
+    ColumnRole, CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError,
+    PanelStructure, absorbed_parameters, check_cov_requirements, ensure_no_constant_columns,
+    leverage_full, overall_f_test, panel_cov_params, validate_confidence_level,
 };
 use crate::shared::error::CommonError;
+use crate::shared::error_catalog::Stage;
 use crate::shared::goodness_of_fit::{gaussian_goodness_of_fit, is_perfect_fit};
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::inference::{InferenceTable, inference_table};
@@ -143,6 +144,21 @@ pub(in crate::panel) fn fit_fe_from_within(
             column: input.dep_var_name().to_string(),
         });
     }
+
+    // `cov_type`の要件（クラスター数・時点数・バンド幅の範囲）は、最小二乗の特異行列・完全適合より先に
+    // 報告する。
+    check_cov_requirements(
+        &cov_type,
+        CovRequirements {
+            n,
+            df_model,
+            n_slopes: k,
+            tests_slopes: tests_overall_f,
+            entity_name: input.effect_names().get(PanelDimension::ENTITY),
+            structure: PanelStructure::FixedEffects { levels: &levels },
+            overall_test: Stage::OverallFTest,
+        },
+    )?;
 
     // `OlsInput::from_columns`が返しうる`LeastSquaresError::Common(DimensionMismatch)`は
     // ここでは理論上到達不能: `y`/`x`はどちらも`within_transform_*`が`input.y()`/

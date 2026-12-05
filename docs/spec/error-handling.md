@@ -106,6 +106,11 @@
 3. `y`の値・打ち切り境界（Logit・Probit・Tobit）。順序モデルは`y`の形（整数 → カテゴリ数 → 欠番 → 閾値名と`x`の列名の衝突）
 4. 観測数・自由度、クラスター数・時点数、定数のy、特異行列（順序モデルは定数のyと特異行列の間に定数列の検査`REGRESSOR_CONSTANT_WITH_CUTPOINTS`）
 
+FE・FEIV・REは次の2点が異なる。
+
+- 定数の列・定数の`y`（`REGRESSOR_CONSTANT`・`OUTCOME_CONSTANT`）は固定効果を除く前に調べるので、自由度・クラスター数・時点数より先になる。REは定数の`y`だけが該当する（定数の`x`列は時間不変の列として扱い、後の回帰で特異行列になる）。
+- クラスター数・時点数・`dk_bandwidth`の範囲は共分散の計算でも調べるが、特異行列・完全適合より先に報告するため、最小二乗の前に`check_cov_requirements`を呼ぶ。REは分散成分の推定の内部の回帰が特異行列・完全適合で失敗したときにだけ、そこで先に調べる（無条件に前へ置くと、内部の回帰が持つsingleton・自由度の検査より先になる）。
+
 理由と実装上の注意:
 
 - **同じ検査を複数箇所に重ねてよいが、順序は先頭の1か所が決める**。IVは`validate_iv_fit_inputs`（`confidence_level`・`gmm_type`の反復設定を引数に取る）、FE・RE・FEIVは`panel::common::validate_confidence_level`をそれぞれの`fit`の先頭で呼ぶ。FEIVの第一段階やREの内部FEのように、入れ子の回帰が`confidence_level`をもう一度検査する箇所は、先頭で検査済みなので通らない（残してあるのは`fit_fe_from_within`などを単独で呼ぶ経路への備え）。

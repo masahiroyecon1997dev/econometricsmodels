@@ -32,6 +32,7 @@
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -47,6 +48,7 @@ from econometricsmodels import (
     OLS,
     RE,
     WLS,
+    ComputationError,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -1191,3 +1193,142 @@ def test_setting_is_reported_before_the_observation_count(df, method, fault):
     args = {**method.base_args, **args_changes}
     with raises_fault(FAULTS[fault], method):
         method.run(df.head(2), args, {**method.base_opts, **opts})
+
+
+# ── パネルの`cov_type`の要件と、特異行列・完全適合の順序 ──────────────
+#
+# クラスター数・時点数・`dk_bandwidth`の範囲は、特異行列・完全適合より先に報告する。
+# 定数の`y`・singleton・自由度の不足は、それより先のまま。
+
+_PANEL_METHODS = ("fe", "re", "feiv", "feiv_gmm")
+# 要件の違反。値は`(オプション, 期待するcode)`。`x`は3列なので`three`は`G <= q`。
+_COV_FAULTS = {
+    "one_cluster": (
+        {"cov_type": "cluster", "cluster": "one"},
+        ErrorCode.CLUSTER_COUNT_TOO_SMALL,
+    ),
+    "clusters_not_above_slopes": (
+        {"cov_type": "cluster", "cluster": "three"},
+        ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES,
+    ),
+    "periods_not_above_slopes": (
+        {"cov_type": "dk", "dk_time": "three"},
+        ErrorCode.DK_PERIODS_NOT_ABOVE_COEFFICIENTS,
+    ),
+    "one_period": (
+        {"cov_type": "dk", "dk_time": "one"},
+        ErrorCode.DK_PERIODS_TOO_FEW,
+    ),
+    "bandwidth_out_of_range": (
+        {"cov_type": "dk", "dk_time": "t", "dk_bandwidth": 99},
+        ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
+    ),
+}
+# 回帰が失敗する入力。値は`(y, x, それだけのときのcode)`。
+_SINGULAR_INPUTS = {
+    "collinear_x": (
+        "y",
+        ["x1", "x2", "x1_doubled"],
+        {ErrorCode.DESIGN_MATRIX_SINGULAR, ErrorCode.MATRIX_NEAR_SINGULAR},
+    ),
+    "perfect_fit": ("y_exact", ["x1", "x2", "x3"], {ErrorCode.PERFECT_FIT}),
+}
+
+
+@pytest.fixture(scope="module")
+def panel_order_df() -> pl.DataFrame:
+    """10個体×6期。`one`はクラスター・時点が1つ、`three`はクラスターが3つの列。"""
+    n = 60
+    wave = [
+        pl.Series([math.sin(k * i + k) for i in range(n)]) for k in range(1, 8)
+    ]
+    return pl.DataFrame(
+        {
+            "x1": wave[0],
+            "x2": wave[1],
+            "x3": wave[2],
+            "z1": wave[3],
+            "z2": wave[4],
+            "e": wave[0] + wave[3] + wave[4] + wave[5],
+            "noise": wave[6],
+            "id": [i // 6 for i in range(n)],
+            "t": [i % 6 for i in range(n)],
+            "one": [0] * n,
+            "three": [i // 20 for i in range(n)],
+        }
+    ).with_columns(
+        (pl.col("x1") + pl.col("x2") + pl.col("noise")).alias("y"),
+        (pl.col("x1") + pl.col("x2")).alias("y_exact"),
+        (2 * pl.col("x1")).alias("x1_doubled"),
+        pl.lit(1.0).alias("y_constant"),
+    )
+
+
+def _fit_panel(
+    df: pl.DataFrame, method: str, y: str, x: list[str], options: dict
+):
+    if method.startswith("feiv"):
+        if method == "feiv_gmm":
+            options = {"estimator": "gmm", **options}
+        # 内生変数1つを加え、完全適合の`y`はそのまま説明できる形にする。
+        return FEIV(
+            df,
+            y=y,
+            x_exog=x,
+            x_endog=["e"],
+            instruments=["z1", "z2"],
+            effects=["id"],
+            options=FEIVOptions(**options),
+        ).fit()
+    estimator, options_class = {
+        "fe": (FE, FEOptions),
+        "re": (RE, REOptions),
+    }[method]
+    return estimator(
+        df, y=y, x=x, effects=["id"], options=options_class(**options)
+    ).fit()
+
+
+@pytest.mark.parametrize("singular", _SINGULAR_INPUTS)
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_cov_requirements_are_reported_before_a_failed_regression(
+    panel_order_df, method, fault, singular
+):
+    y, x, alone_codes = _SINGULAR_INPUTS[singular]
+    options, code = _COV_FAULTS[fault]
+    # 前提: 回帰の入力は、それだけで特異行列か完全適合の一方になる。
+    with pytest.raises(ComputationError) as alone:
+        _fit_panel(panel_order_df, method, y, x, {})
+    assert alone.value.code in alone_codes
+    with raises_error(code):
+        _fit_panel(panel_order_df, method, y, x, options)
+
+
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_constant_y_is_reported_before_cov_requirements(
+    panel_order_df, method, fault
+):
+    options, _ = _COV_FAULTS[fault]
+    with raises_error(ErrorCode.OUTCOME_CONSTANT):
+        _fit_panel(
+            panel_order_df, method, "y_constant", ["x1", "x2", "x3"], options
+        )
+
+
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_singleton_is_reported_before_cov_requirements(
+    panel_order_df, method, fault
+):
+    """末尾の1行だけを別の個体にする。回帰が特異でも、singletonが先。"""
+    df = panel_order_df.with_columns(
+        pl.when(pl.int_range(pl.len()) == pl.len() - 1)
+        .then(99)
+        .otherwise(pl.col("id"))
+        .alias("id")
+    )
+    options, _ = _COV_FAULTS[fault]
+    with raises_error(ErrorCode.SINGLETON_GROUP):
+        _fit_panel(df, method, "y", ["x1", "x2", "x1_doubled"], options)

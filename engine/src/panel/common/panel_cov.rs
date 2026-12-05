@@ -80,6 +80,69 @@ pub(crate) struct PanelCov {
     pub(crate) dk_bandwidth_used: Option<f64>,
 }
 
+/// [`check_cov_requirements`]の材料。同名のフィールドの意味は[`PanelCovInput`]と同じ。
+pub(crate) struct CovRequirements<'a> {
+    pub(crate) n: usize,
+    pub(crate) df_model: usize,
+    pub(crate) n_slopes: usize,
+    pub(crate) tests_slopes: bool,
+    pub(crate) entity_name: &'a str,
+    pub(crate) structure: PanelStructure<'a>,
+    /// DKの時点数が足りないときに付ける、傾き係数の同時検定の段階（F検定かWald検定）。
+    pub(crate) overall_test: Stage,
+}
+
+/// `cov_type`がデータの大きさに依る要件（クラスターの指定・クラスター数・時点数・DKのバンド幅の範囲・
+/// 2グループの退化）を満たすかだけを検査する。残差を使わないので最小二乗より前に呼べる。要件の違反を
+/// 特異行列・完全適合より先に報告するために使う。検査は[`panel_cov_params`]・`panel_moment_covariance`と
+/// 同じ`cluster_setup`・`dk_setup`。それ以外の`cov_type`は何もしない。
+///
+/// # Errors
+/// [`panel_cov_params`]の`Cluster`・`Dk`のエラーと同じ。
+pub(crate) fn check_cov_requirements(
+    cov_type: &PanelCovType,
+    requirements: CovRequirements<'_>,
+) -> Result<(), PanelError> {
+    let CovRequirements {
+        n,
+        df_model,
+        n_slopes,
+        tests_slopes,
+        entity_name,
+        structure,
+        overall_test,
+    } = requirements;
+    match cov_type {
+        PanelCovType::Classical | PanelCovType::Hc1 | PanelCovType::Hc2 | PanelCovType::Hc3 => {
+            Ok(())
+        }
+        PanelCovType::Cluster { groups } => cluster_setup(
+            groups.as_ref(),
+            entity_name,
+            n,
+            df_model,
+            n_slopes,
+            tests_slopes,
+            structure,
+        )
+        .map(drop),
+        PanelCovType::Dk {
+            kernel,
+            bandwidth,
+            time,
+        } => dk_setup(
+            time,
+            (*kernel, *bandwidth),
+            n,
+            n_slopes,
+            tests_slopes,
+            structure,
+            overall_test,
+        )
+        .map(drop),
+    }
+}
+
 /// `cov_type`に応じたパネル手法の係数分散共分散行列と推論の自由度。FE・REの`fit()`が共有する
 /// （`FeCovType`・`ReCovType`は[`PanelCovType`]の別名）。計算式そのものは
 /// `panel_{classical,hc,cluster,driscoll_kraay}_cov_params`が持ち、ここは`cov_type`ごとの

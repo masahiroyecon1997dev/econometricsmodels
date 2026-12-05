@@ -10,7 +10,7 @@
 いずれも正の値）をそのまま使う。詳細は`docs/spec/wls-spec.md`参照。
 
 このスクリプト自体は`benchmark/`側に置く。生成される`wls.json`は
-`tests/fixtures/benchmarks/`に置く（`.claude/rules/testing-policy.md`
+`tests/fixtures/benchmarks/`に置く（`.claude/rules/benchmark-fixtures.md`
 「ベンチマーク値のフィクスチャ化」参照）。合成データの入力は`tests/
 fixtures/benchmarks/data/`に固定済みのCSVを読む（`benchmark/linear/freeze.py`
 参照）。401ksubs（Wooldridge）は`load_wooldridge.py`経由で都度ロードする

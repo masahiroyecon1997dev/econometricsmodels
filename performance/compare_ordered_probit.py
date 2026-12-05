@@ -1,6 +1,6 @@
 """OrderedProbitの実行時間・メモリ使用量を statsmodels と比較するベンチマークスクリプト。
 
-CLAUDE.md 1章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
+CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
 `OrderedProbit(...).fit()` 全体（Python API呼び出し、Arrow変換・PyO3オーバーヘッド込みの
 エンドツーエンド）を計測する。
 

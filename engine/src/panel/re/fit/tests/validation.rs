@@ -478,10 +478,9 @@ fn re_estimator_fit_reports_an_invalid_confidence_level_before_the_data_checks()
 
 #[test]
 fn re_estimator_fit_propagates_invalid_confidence_level_error() {
-    // `confidence_level`の範囲チェック（`(0, 1)`の範囲外）は、
-    // `swamy_arora_variance_components`内部の最初の委譲（`FeEstimator::fit`）が
-    // 真っ先に検証するため、`QuasiDemeanedRegressionFailed`ではなく
-    // `WithinRegressionFailed`として伝播する（`FeEstimator::fit`自身の
+    // `confidence_level`の範囲チェック（`(0, 1)`の範囲外）は、`fit_re`が冒頭の
+    // `validate_confidence_level`（`WithinRegressionFailed`で包む）で行うため、
+    // `QuasiDemeanedRegressionFailed`ではなく`WithinRegressionFailed`として伝播する（FEの
     // `fe_estimator_fit_propagates_invalid_confidence_level_error`と同型）。
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let x1 = vec![1.0, 2.0, 4.0, 2.0, 3.0, 5.0, 6.0];

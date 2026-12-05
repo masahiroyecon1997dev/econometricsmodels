@@ -237,7 +237,7 @@ pub(super) fn line_search_step_satisfies_wolfe(
 /// 前者は`bfgs`/`lbfgs`の退化した目的関数で実際に起こりうる（`MoreThuenteLineSearch`が
 /// `Executor::run()`の`Err`として返す）。後者の`Internal`は、本プロジェクトが制御する全ての
 /// エラー経路が`MleError`を返すため実測ではカバーされていない防御的なフォールバックで、
-/// 意図的にargminの内部を破壊するテストは書かない（`.claude/rules/testing-policy.md`
+/// 意図的にargminの内部を破壊するテストは書かない（`.claude/rules/engine-testing.md`
 /// 「engine（Rust）のカバレッジ方針」の理論上到達不能な防御的エラーパスと同じ性質）。
 pub(super) fn convert_optimizer_error(e: OptimizerError) -> MleError {
     match e.downcast::<MleError>() {

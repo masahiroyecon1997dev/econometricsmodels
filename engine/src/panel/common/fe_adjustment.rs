@@ -119,7 +119,7 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
 /// 上記のため、`fit()`経由の統合テストではこのフロアの分岐（`raw_k < k+1`になる入力）を
 /// 実際には構成できない。フロア自体の検証は`fe_cluster_k_correction`を直接呼ぶ
 /// ユニットテスト（`fe_cluster_k_correction_floor_is_a_no_op_under_realistic_inputs`）で、
-/// 上記の恒等式そのものを回帰ガードする（`.claude/rules/rust-style.md`「テスト」の
+/// 上記の恒等式そのものを回帰ガードする（`.claude/rules/engine-testing.md`の
 /// 「理論上到達不能な経路は`Result`化しdocで理由を明記すればカバレッジ対象外でよい」
 /// 方針と同型——ここでは`Result`ではなく`usize`の恒等式だが、同じ考え方で
 /// 「なぜ到達しないか」を明記する）。

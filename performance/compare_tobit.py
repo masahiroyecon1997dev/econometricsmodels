@@ -1,6 +1,6 @@
 """Tobit の実行時間・ピークRSS を計測するベンチマークスクリプト（engine 単独）。
 
-CLAUDE.md 1章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
+CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
 `Tobit(...).fit()` 全体（Python API 呼び出し、Arrow 変換・PyO3 オーバーヘッド込みの
 エンドツーエンド）を計測する。
 
@@ -61,7 +61,7 @@ OLS/WLS/Logit/Probit は statsmodels、IV は linearmodels をリファレンス
   以下ならコスト比較を省く（`BelowCostResolution`）対応の**両方**を戻した状態
   （実測11反復・約8.6秒）。**片方だけ戻しても `n_iter`・時間とも変わらない**
   （この標本では互いに冗長な保護）ため検知できない。
-- **このガードの限界**（深いカバレッジは docstring 末尾「今後」および
+- **このガードの限界**（深いカバレッジは
   `docs/performance/tobit.md`「今後の検討事項」の凍結フィクスチャ + `AER::tobit` に委ねる）:
   - **単一 seed**（42）。このバグが示した seed 感度（seed=1 は n=200,000 で破綻）は
     `run_cli` の `--seed` がレポート全体で1つのため、この仕組みでは検査できない。
@@ -80,15 +80,11 @@ OLS/WLS/Logit/Probit は statsmodels、IV は linearmodels をリファレンス
 
 ## method（オプティマイザ）の範囲
 
-既定は Newton-Raphson で、n/k スイープは newton で回す。加えて `lbfgs` を
+既定は Newton-Raphson で、n/k スイープは newton で回す。加えて `bfgs`・`lbfgs` を
 **method 軸**として代表点1つ（classical・k=5・n=100,000）で計測する。
-**`bfgs` は現状 method 軸から除外している**: engine の Tobit BFGS 経路は n>=10,000
-で `MoreThuenteLineSearch: NaN or Inf` により発散する（Issue #292。
-`_perf_harness._run_isolated` は `check=True` なので、そのまま入れると benchmark
-ジョブごと失敗する）。#292 解消後に `extra_methods` へ戻す。
 
 quasi-Newton のパフォーマンス劣化の早期検知として、`check_report`
-（`_check_method_ratios`）で engine の `lbfgs/newton` 実行時間比を計算し、5x を
+（`_check_method_ratios`）で engine の quasi-Newton/newton 実行時間比を計算し、5x を
 超えたら job summary に `> [!WARNING]` を出す（CI failure にはしない。実時間の
 絶対値ではなく同一ジョブ内の比を見るため、共有ランナーの速度差に影響されない。
 同種の過去の劣化と同系統のガード）。
@@ -171,15 +167,14 @@ def _fit_once_engine(ctx: FitContext):
     return Tobit(ctx.df, y=ctx.y_col, x=ctx.x_cols, options=options).fit()
 
 
-# engine の quasi-Newton（lbfgs）が newton のこの倍数より遅ければ警告する。
-# 実測（n=100,000, k=5, classical）は lbfgs/newton ~3x（run 間で 3.2〜3.6x）
-# なので、劣化して初めて発火する余裕を持たせた値（module docstring「method の
-# 範囲」参照）。
+# engine の quasi-Newton（bfgs・lbfgs）が newton のこの倍数より遅ければ警告する。
+# lbfgs/newton が約3x だった時点の実測に余裕を持たせて決めた値（現在の公開ページの
+# CI 値は約1.1x。bfgs の CI 値はまだ無い。module docstring「method の範囲」参照）。
 _QUASI_NEWTON_RATIO_LIMIT = 5.0
 
 
 def _check_method_ratios(report: dict) -> list[str]:
-    """engine の method 軸（lbfgs）が newton の `_QUASI_NEWTON_RATIO_LIMIT` 倍より
+    """engine の method 軸（bfgs・lbfgs）が newton の `_QUASI_NEWTON_RATIO_LIMIT` 倍より
     遅ければ警告文字列を返す（`PerfAdapter.check_report`）。
 
     基準の newton は n 軸の classical・n=method_sweep_n・engine の行を使う
@@ -243,10 +238,10 @@ TOBIT_ADAPTER = PerfAdapter(
     # 反復回数の上限（実測6、補償和と BelowCostResolution を両方戻すと11。
     # docstring「反復回数の上限」参照）。
     max_n_iter={("newton", 1_000_000): 8},
-    # method 軸: lbfgs のみ（bfgs は #292 で発散するため除外）。代表点は
-    # classical・k=5・n=100,000。既定の newton は n/k スイープに含まれる。
-    extra_methods=("lbfgs",),
-    # quasi-Newton の劣化ガード（lbfgs/newton 比が 5x 超で job summary に警告）。
+    # method 軸: quasi-Newton の2つ。代表点は classical・k=5・n=100,000。
+    # 既定の newton は n/k スイープに含まれる。
+    extra_methods=("bfgs", "lbfgs"),
+    # quasi-Newton の劣化ガード（newton 比が 5x 超で job summary に警告）。
     check_report=_check_method_ratios,
 )
 

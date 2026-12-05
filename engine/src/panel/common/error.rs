@@ -303,8 +303,8 @@ pub enum PanelError {
     #[error("{}", self.catalog_message())]
     DegenerateClusterTwoGroups,
 
-    /// within変換済みデータに対する最小二乗推定（`shared::least_squares::least_squares`の
-    /// 直接呼び出し、`panel-common.md`4.3節）が失敗した。
+    /// within変換済みデータに対する最小二乗推定（`OrthonormalDesign`による分解と完全適合の判定、
+    /// `panel-common.md`4.3節）が失敗した。
     ///
     /// 委譲先が返す`LeastSquaresError`をそのまま保持する（IVの`SecondStageFailed
     /// { source }`と同型のラップ）。`#[from]`で透過させず明示的に

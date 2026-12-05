@@ -1,6 +1,6 @@
 # FEIV: パフォーマンス計測
 
-`FEIV(...).fit()`（2SLS・GMM。Rust engine + PyO3）の実行時間・ピークメモリの記録。CLAUDE.md 1章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けることが目的。
+`FEIV(...).fit()`（2SLS・GMM。Rust engine + PyO3）の実行時間・ピークメモリの記録。CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けることが目的。
 
 他手法ページ（`ols.md` 等）と違い **engine 単独の計測**で、リファレンス実装との相対比較は行わない（`tobit.md` と同じ）。engine の FEIV が軸ごとに「時間がかかりすぎていないか」（絶対値・スケーリングの推移）を観察する。正確性の数値照合は `tests/panel/test_fe_iv_*.py`（fixest・linearmodels・plm・ivDiag）が担う。
 

@@ -1,5 +1,5 @@
 //! property-basedテスト。他のテーマ（固定シナリオでの値の一致確認）とは別に、
-//! OLSが満たすべき不変条件をランダムなデータで検証する（`testing-policy.md`
+//! OLSが満たすべき不変条件をランダムなデータで検証する（`engine-testing.md`
 //! 「property-basedテスト」参照）。
 
 use crate::linear::ols::CovType;

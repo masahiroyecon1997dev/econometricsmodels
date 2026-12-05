@@ -492,7 +492,9 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 
 ## 10. engine_pybind（Logit・Probit・Tobit）
 
-- **入力の組み立て**: `build_{logit,probit,tobit}_input`は3手法共通の`extract_mle_columns`（`engine_pybind/src/nonlinear/common.rs`）が
+この章はLogit・Probit・Tobitについて書く。順序モデル（OrderedLogit・OrderedProbit）の配線も同じ形で、違いは11.7節。
+
+- **入力の組み立て**: `build_{logit,probit,tobit}_input`はMLEの手法で共通の`extract_mle_columns`（`engine_pybind/src/nonlinear/common.rs`）が
   DataFrameを見ない検査（`cov_type`の値→`solver`の値→組合せ）→役割→（Tobitの`"sigma"`の衝突。`extra_x_check`に関数で渡す）→
   `y`/`x`の列→`cluster`列を行い、その後`*Input::from_columns`（次元だけ。Tobitの打ち切り境界は`fit()`が検査する）を呼ぶ。順序を
   変えるときは`extract_mle_columns`の1か所だけを直す（`tests/cross_method/test_validation_order.py`が固定する）。`SelectedData`・

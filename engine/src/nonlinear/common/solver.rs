@@ -408,7 +408,7 @@ fn last_iterate_ties_best_cost(cost: f64, best_cost: f64) -> bool {
 /// 二度と発生させなくなった（`MoreThuenteLineSearch`自体もこの`TerminationReason`は
 /// 使わない）ため、分岐ごと削除した。
 ///
-/// **残る`ok_or_else`の2箇所は理論上到達不能**（`.claude/rules/rust-style.md`「テスト」の
+/// **残る`ok_or_else`の2箇所は理論上到達不能**（`.claude/rules/engine-testing.md`の
 /// カバレッジ方針、Logitのカバレッジ確認時に判明・受け入れ済み）:
 /// - `state.get_best_param()`が`None`になるのは`Executor::run()`が`init()`/`next_iter()`を
 ///   一度も呼ばずに終了した場合のみだが、`init()`が必ず初期パラメータを`state`に設定する

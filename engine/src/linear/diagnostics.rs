@@ -7,7 +7,7 @@
 //! `training_data`から説明変数を再抽出して渡す）。
 //!
 //! - White検定・Breusch-Pagan検定: 残差の二乗を補助回帰する検定で、補助回帰に
-//!   `OlsEstimator::fit`（`CovType::Classical`）を再利用する。違いは補助回帰の説明変数だけで、
+//!   `OlsEstimator::fit_auxiliary`（`CovType::Classical`）を再利用する。違いは補助回帰の説明変数だけで、
 //!   以降の処理（項の除外・標準化・統計量・p値）は共有する。
 //! - Breusch-Godfrey検定: `R²`と残差二乗和だけが要るため`fit`は使わず、列ノルムでスケールした
 //!   列ピボットQRで補助回帰の残差二乗和を直接求める。

@@ -16,7 +16,7 @@ paths:
   - `_validation.py`: `ValidationError`/`ComputationError`の境界を確認するテスト。入力・オプションを弾くテストは、拒否する別名の確認（`cov_type="nonrobust"`の拒否等）も含めてこちらに置く。境界の反対側の成功パス（分離と誤検出しない、境界ちょうどで収束する等）も、境界のテストと対にして同じ見出しの下に置く（離すと、境界のどちら側を何が守っているかが読み取れなくなるため）。
   - `_reference.py`: 主リファレンス（statsmodels/linearmodels/R `AER`等）との数値照合。
   - `_crosscheck.py`: 独立実装（R）との数値照合。
-- **見出し = 機能別**（`# ── predict() ──`のようなセクション見出し）。見出しの文言と並び順は次のとおりに揃える（該当する機能がある手法のみ）。見出しの罫線は表示幅72桁にそろえる。1ファイルが大きくなっても、見出しの軸（機能別）を結果別に変えない。
+- **見出し = 機能別**（`# ── predict() ──`のようなセクション見出し）。見出しの文言と並び順は次のとおりに揃える（該当する機能がある手法のみ）。1ファイルが大きくなっても、見出しの軸（機能別）を結果別に変えない。
   - `_api.py`: 「成功パス・結果型」「API構造」「オプションの反映」「predict()」「augment()」「pred_table()」「censoring_fit_check()」「marginal_effects()」の順。手法固有の見出し（`fixed_effects()`・ハウスマン検定・OLSとの不変条件・`hac_lags_used`等）はこれらの後ろに置く。
     - 手法固有の見出しの並びは、手法固有の機能（`fixed_effects()`・ハウスマン検定・OLSとの不変条件・IVの`GMM（estimator="gmm"）`等）→「統計的健全性チェック（クラスターSE）」→ HAC/DKの実使用値（「HACの実使用ラグ数（hac_lags_used）」「Driscoll-Kraayバンド幅の実使用値（dk_bandwidth_used）」）の順。HAC/DK/GMMのテストを「成功パス・結果型」に置かない。
     - 見出し内の並びは、手法間で共通のテストを先頭に同じ順で置き、手法固有のテストを後ろに置く（同名のテストが手法ごとに別の位置にあると、抜けに気づけないため）。「成功パス・結果型」は`test_fit_succeeds_and_returns_<手法>_results`→`test_default_options_use_*`→その他。「API構造」は`param_names`系→`params_table_structure`→`conf_int_structure`→`params_std_errors_test_stats_p_values_share_keys`→`n_obs`系→その他。「オプションの反映」は`test_cov_type_is_case_insensitive`→`test_confidence_level_changes_interval_width`→`test_include_intercept_false_*`→HACのオプション→solver等のその他のオプション。

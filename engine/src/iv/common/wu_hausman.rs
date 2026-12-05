@@ -30,14 +30,14 @@ pub(crate) struct WuHausmanTest {
 /// 第二段階は成功するが拡張回帰は`InsufficientObservations`になりうる。また
 /// 構造式の`y`が第二段階の説明変数と第一段階残差で（丸め誤差の範囲で）厳密に
 /// 説明される入力は、拡張回帰が完全フィット（`PerfectFit`）になり、`sigma^2`が0で
-/// ワルド統計量が定義できない。傾き係数間の準多重共線性等では`wald_test_last_columns`側が
+/// ワルド統計量が定義できない。傾き係数間の準多重共線性等では`AuxiliaryFit::wald_last_columns`側が
 /// `NearSingularMatrix`になりうる（列の単位だけでは起きない）。`SingularMatrix`（残差列が他の列と共線）は、第一段階が
 /// 完全フィットで先に止まり第二段階の列も独立なため通常は起きないが、防御として同じ扱いにする。
 /// さらに`cov_type=Cluster`では、構造式の傾き係数の数`q`が`fit()`冒頭のチェックを
 /// 通っていても、拡張回帰は残差列の分だけ`q`が増える（`q_aug = q + k_endog`）ため
-/// `g <= q_aug`となり拡張回帰の`OlsEstimator::fit`が`InsufficientClustersForInference`
+/// `g <= q_aug`となり拡張回帰の`AuxiliaryFit::fit`が`InsufficientClustersForInference`
 /// を返しうる（Wu-Hausmanが実際に使うのは末尾`k_endog`列の`k_endog×k_endog`部分
-/// 行列——`rank(Ŝ) ≤ g - 1 ≥ k_endog`なら計算可能——だが、`OlsEstimator::fit`の
+/// 行列——`rank(Ŝ) ≤ g - 1 ≥ k_endog`なら計算可能——だが、`AuxiliaryFit::fit`の
 /// overall F検定がその手前で弾く）。これも上記の他の理由と同じく診断統計量だけの
 /// 問題なので`None`へdegradeする。
 /// 拡張回帰の`cov_type`がHC2・HC3で、レバレッジが1の行があるとき（`UnitLeverage`）も同様。

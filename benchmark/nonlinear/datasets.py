@@ -373,7 +373,7 @@ TOBIT_ERROR_PATH_SCENARIOS = ("perfect_multicollinearity", "scale_variance")
 # 潜在変数 y* の経験分位点として決めるため、目標比率を（境界ちょうどの同値を除けば）
 # ほぼ正確に達成する。生成された境界値は benchmark/nonlinear/freeze.py が
 # tests/fixtures/benchmarks/data/tobit_censoring_bounds.json に固定し、フィクスチャ生成・
-# pytest 双方がそれを読む（datasets.py を直接呼ばない、testing-policy.md
+# pytest 双方がそれを読む（datasets.py を直接呼ばない、benchmark-fixtures.md
 # 「ベンチマーク値のフィクスチャ化」）。
 _TOBIT_SCENARIO_CONFIG: dict[str, dict[str, object]] = {
     "light_censoring": {"kind": "left", "frac": 0.15},

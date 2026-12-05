@@ -32,7 +32,7 @@ iv_crosscheck.json）を生成するスクリプト。
   エントリに含める。
 
 このスクリプト自体は`benchmark/`側に置く。生成される`iv_crosscheck.json`は
-`tests/fixtures/benchmarks/`に置く（`testing-policy.md`「ベンチマーク値の
+`tests/fixtures/benchmarks/`に置く（`benchmark-fixtures.md`「ベンチマーク値の
 フィクスチャ化」参照）。
 
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのCSVを読む

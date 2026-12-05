@@ -2,7 +2,7 @@
 name: implement-rust
 description: engine/engine_pybind側の実装計画立案・実装・規約チェックまでを一括で行う
 argument-hint: "[実装したい内容]"
-allowed-tools: Read, Write, Edit, Bash(cargo build:*), Bash(cargo clippy:*), Bash(cargo fmt:*), Bash(cargo test:*), Grep, Glob
+allowed-tools: Read, Write, Edit, Bash(cargo build:*), Bash(cargo clippy:*), Bash(cargo fmt:*), Bash(cargo test:*), Bash(uv run --no-sync maturin develop:*), Bash(uv run --no-sync pytest:*), Bash(uv run --no-sync python tools/render_error_catalog.py:*), Grep, Glob
 ---
 
 # Rust実装
@@ -23,6 +23,7 @@ $ARGUMENTS
 2. **実装**
    - エラーハンドリングは **thiserror** で独自エラー型を定義する。`engine_pybind`（PyO3境界）で `PyErr` に変換する。
    - `unwrap` / `expect` はプロトタイプ段階を除き避ける。
+   - エラーを足す・変えるときは、`.claude/rules/rust-style.md`「エラーハンドリング」の手順を踏む（既存の`code`で表せないかの確認、カタログとゴールデンの更新、`report()`、`tools/render_error_catalog.py`での生成、`MIGRATED_CODES`）。
 
 3. **実装後の規約チェック**
    - `cargo build` でコンパイルが通ることを確認する。

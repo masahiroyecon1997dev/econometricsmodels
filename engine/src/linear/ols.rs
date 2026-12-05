@@ -19,6 +19,7 @@
 //! - `cov_params.rs`: cov_type別の共分散行列と推論の自由度、HACラグの解決、クラスター数の事前検証
 //! - `fit.rs`: `fit`の本体（検証順序・最小二乗・共分散・t検定・適合度・F検定のオーケストレーション）
 //! - `wald.rs`: 設計行列の末尾`q`列に対するWald検定（`wald_test_last_columns`）
+//! - `auxiliary.rs`: 推定量を作らない補助回帰（`AuxiliaryFit`。Wu-Hausman・REのハウスマン検定が使う）
 //! - `predict.rs`: `predict_new_data`
 
 use faer::Mat;

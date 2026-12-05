@@ -41,7 +41,7 @@ result <- list(
   f_df_denom = as.numeric(fs[["dendf"]]),
   n_obs = nrow(df)
 )
-# フィクスチャにリファレンス実装のバージョンを残す（testing-policy「ベンチマーク値の
+# フィクスチャにリファレンス実装のバージョンを残す（benchmark-fixtures「ベンチマーク値の
 # フィクスチャ化」）。
 result[["_meta"]] <- list(
   reference = "R lmtest::bptest(studentize = TRUE) + lm",

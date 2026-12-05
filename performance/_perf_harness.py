@@ -27,7 +27,7 @@
 - **DataFrame→pandas変換は計測区間の外**: リファレンス実装（statsmodels/linearmodels）は
   pandas入力を前提とするため `df.to_pandas()` が必要だが、これはライブラリ本体の
   仕事ではなく変換コストなので、`_worker()` が計測ループの外で1回だけ実施し、
-  `FitContext.pandas_df` として渡す（`.claude/rules/testing-policy.md`「パフォーマンス
+  `FitContext.pandas_df` として渡す（`.claude/rules/performance-benchmarking.md`「パフォーマンス
   比較（ベンチマーク）の方法論」）。**単純な`to_pandas()`だけでは足りない手法
   （linearmodelsがMultiIndex(entity, time)を要求するパネル系のFE/RE等）は、
   `PerfAdapter.build_pandas_df`でこの変換ステップ自体を差し替えられる**——

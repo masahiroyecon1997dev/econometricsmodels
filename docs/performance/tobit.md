@@ -1,15 +1,15 @@
 # Tobit: パフォーマンス比較
 
-`Tobit(...).fit()`（Rust engine + PyO3）の実行時間・ピークメモリの記録。CLAUDE.md 1章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けることが目的。
+`Tobit(...).fit()`（Rust engine + PyO3）の実行時間・ピークメモリの記録。CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けることが目的。
 
 他手法ページ（`ols.md` 等）と違い **engine 単独の計測**で、リファレンス実装との相対比較は行わない。engine の Tobit が軸ごとに「時間がかかりすぎていないか」（絶対値・スケーリングの推移）を観察する。正確性の数値照合は R ベースの `tests/nonlinear/test_tobit_reference.py`（`AER::tobit`）・`test_tobit_crosscheck.py`（`censReg`）が担う。
 
 再実行可能なスクリプトは `performance/compare_tobit.py`（手法非依存の計測ハーネス `performance/_perf_harness.py` ＋ Tobit 固有アダプタ、コミット対象）。生の計測結果 JSON はコミットしない（`.gitignore` の `docs/performance/results/*.json` 参照）。
 
 > [!NOTE]
-> **py4etrics 撤去（2026-09）**: 2026-09 以前はリファレンス実装として py4etrics（`statsmodels.GenericLikelihoodModel` ベースの Tobit）を n 軸・method 軸に並べていた。statsmodels 0.15.0 更新に合わせ、(1) py4etrics が実質メンテ停止（最終リリース 2024-01、依存ピン無し）で statsmodels 0.15.0 では import 不能、(2) 数値微分ヘッシアンのため k>=8 で事実上フリーズし k 軸は元々 engine 単独だった、(3)「engine の解析的スコア／ヘッシアン vs statsmodels の有限差分」という交絡を含み Rust 化そのものの寄与を単独では取り出せない、の3点から撤去した。撤去前の最終クロス比較スナップショット（statsmodels 0.14.6 / py4etrics 0.1.9、2026-09-06〜07 実測）は末尾「[アーカイブ] py4etrics 比較スナップショット」に凍結してある。engine 列の数値は engine 側が変わらない限りそのまま最新値。
+> **py4etrics 撤去（2026-09）**: 2026-09 以前はリファレンス実装として py4etrics（`statsmodels.GenericLikelihoodModel` ベースの Tobit）を n 軸・method 軸に並べていた。statsmodels 0.15.0 更新に合わせ、(1) py4etrics が実質メンテ停止（最終リリース 2024-01、依存ピン無し）で statsmodels 0.15.0 では import 不能、(2) 数値微分ヘッシアンのため k>=8 で事実上フリーズし k 軸は元々 engine 単独だった、(3)「engine の解析的スコア／ヘッシアン vs statsmodels の有限差分」という交絡を含み Rust 化そのものの寄与を単独では取り出せない、の3点から撤去した。撤去前の最終クロス比較スナップショット（statsmodels 0.14.6 / py4etrics 0.1.9、2026-09-06〜07 実測）は末尾「[アーカイブ] py4etrics 比較スナップショット」に凍結してある。スナップショットの数値は engine 側も含めて当時のもので、現行値は公開ページを参照する。
 >
-> このため **Tobit について「CLAUDE.md 1章 の Rust 高速化を裏付けるライブの相対比較」は他5手法と非対称で、定量根拠は 2026-09 の凍結スナップショットに依存する**。かつその ~80〜200x は「Rust vs Python」に「解析的スコア／ヘッシアン vs 有限差分」の寄与が混ざった値で、**クリーンな Rust 化単独の高速化率として引用しない**こと（アーカイブ節「考察（当時）」参照）。将来インプロセス計測できる保守されたネイティブ Tobit 実装が現れた場合はライブ比較を再検討する。
+> このため **Tobit について「CLAUDE.md 2章 の Rust 高速化を裏付けるライブの相対比較」が無く、定量根拠は 2026-09 の凍結スナップショットに依存する**。かつその ~80〜200x は「Rust vs Python」に「解析的スコア／ヘッシアン vs 有限差分」の寄与が混ざった値で、**クリーンな Rust 化単独の高速化率として引用しない**こと（アーカイブ節「考察（当時）」参照）。将来インプロセス計測できる保守されたネイティブ Tobit 実装が現れた場合はライブ比較を再検討する。
 
 > **役割分担**: 計測結果の表と性能特性の解釈は、公開ページ（英語。CIの計測値から生成）の[Performance](../guide/performance.md)・[Performance results](../guide/performance-results.md)に置く。このノートは計測方法論・設計判断・既知の限界・今後の検討を記録する。
 
@@ -24,8 +24,8 @@
     - n 軸（k=5 固定、newton）: classical のみ n=10,000〜**100,000**。加えて **n=200,000 / 1,000,000**（`n_sweep_engine_only`、seed=42 のみ）。n=1,000,000 が過去の再現点で修正の回帰ガード、n=200,000 は追加のスケーリング点（下記「n 軸の大標本ガード」）。
     - k 軸（n=10,000 固定、newton）: k=5・20、classical のみ。
     - cov 軸（n=100,000・k=5、newton）: 上記「cov_type」。
-    - method 軸: `lbfgs` を代表点1つ（classical・k=5・n=100,000）で計測。**`bfgs` は除外**（engine の Tobit BFGS が n>=10,000 で `MoreThuenteLineSearch: NaN or Inf` 発散、#292。解消後に `extra_methods` へ戻す）。
-- **quasi-Newton の劣化ガード**: `compare_tobit.py` の `check_report`（`_check_method_ratios`）が engine の `lbfgs/newton` 実行時間比を計算し、5x を超えたら job summary に `> [!WARNING]` を出す（CI failure にはしない。実時間の絶対値ではなく同一ジョブ内の比なので共有ランナーの速度差に影響されない。同種の過去の劣化と同系統の早期検知）。
+    - method 軸: `bfgs`・`lbfgs` を代表点1つ（classical・k=5・n=100,000）で計測。
+- **quasi-Newton の劣化ガード**: `compare_tobit.py` の `check_report`（`_check_method_ratios`）が engine の quasi-Newton（bfgs・lbfgs）/newton の実行時間比を計算し、5x を超えたら job summary に `> [!WARNING]` を出す（CI failure にはしない。実時間の絶対値ではなく同一ジョブ内の比なので共有ランナーの速度差に影響されない。同種の過去の劣化と同系統の早期検知）。
 
 ## n 軸の大標本ガード（classical のみ n=200,000 / 1,000,000、seed=42）
 
@@ -54,8 +54,7 @@ uv run python -m performance.render_performance_summary \
 ## 今後の検討事項
 
 - **~~engineのTobitのHessian特異化~~（解消済み）**: `d797f9b` / `5b79ffe` で `FaerNewton` の収束判定に停滞検出（`RegularizedStep::NoProgress` + 勾配停滞 + 目標近傍 + コストHessian正定値）を追加。n 軸に engine 単独の n=200,000 / 1,000,000 行を追加済み（回帰ガード）。残る派生検討: (a) `NEWTON_STALL_GRAD_FACTOR` の絶対閾値を Newton 減少量 `√(gᵀH⁻¹g)` ベースのスケール不変な基準に置き換える（`docs/spec/nonlinear-common.md` 9章）、(b) 大 n の凍結フィクスチャ + `AER::tobit` 数値クロスチェック（正確性は scipy 数値微分MLE との照合で logLik 相対誤差 2.6e-13 を確認済みのため優先度は低い）。
-- **engineのTobit BFGSが発散する**（#292）: n>=10,000 で `MoreThuenteLineSearch: NaN or Inf`。解消後に method軸へ bfgs を戻す。
-- **engineのquasi-Newton（L-BFGS）が遅い**: Logit/Probit と共通。Tobit では lbfgs/newton ~3x（probit の ~7x よりは軽い）。`_check_method_ratios` が 5x 超で job summary に警告する。
+- **quasi-Newton の劣化ガードの閾値**: 5x は lbfgs/newton が約3x だった時点で決めた値。公開ページの v0.10.0 の CI 値は約1.1x で、bfgs の CI 値はまだ無い。次の CI 実行で bfgs の値を確認してから、閾値を下げるかを決める。
 - **engineのマルチスレッド線形代数の不安定性**: OLSと共通。
 - **releaseビルドでの再計測が前提**: 改善見込みの見積もりは、debugビルドの数値（誤り）ではなく本ドキュメントのreleaseビルド数値を基準にすること。
 - **Tobit のライブ性能リファレンス**: 現状は engine 単独。将来 statsmodels がネイティブ Tobit を持つ、またはインプロセス計測できる保守された実装が現れた場合は n 軸・method 軸のリファレンスとして再検討する（py4etrics 撤去の経緯は冒頭ノート）。
@@ -64,7 +63,7 @@ uv run python -m performance.render_performance_summary \
 
 ## [アーカイブ] py4etrics 比較スナップショット（statsmodels 0.14.6 / py4etrics 0.1.9）
 
-以下は py4etrics を撤去する前（2026-09-06〜07 実測）の engine vs py4etrics クロス比較の凍結記録。**py4etrics は撤去済み**（冒頭ノート）で、これらの表・考察は当時のもの。engine 列の数値は engine 側が変わらない限り現行値としても読める。
+以下は py4etrics を撤去する前（2026-09-06〜07 実測）の engine vs py4etrics クロス比較の凍結記録。**py4etrics は撤去済み**（冒頭ノート）で、これらの表・考察は当時のもの。engine 列の数値も当時のもの（当時発散していた bfgs は解消済み）。
 
 ### 計測方法（当時）
 
@@ -144,5 +143,5 @@ engine の `lbfgs/newton` 比は約 3.2x で、`_check_method_ratios` の想定�
 - **engine vs py4etrics の比較は n=100,000 まで**: py4etrics は数値微分ゆえ大 n で極端に遅い（newton・n=100,000・k=5 で約13秒。engine は約0.14秒）。n=1,000,000 は分オーダーで、両者の比較として非現実的。
 - **engine 単独 n=200,000 / 1,000,000 の位置づけ**（`n_sweep_engine_only`、cov_type=classical・newton・seed=42）: 現行の「n 軸の大標本ガード」節に移設。
 - **k軸が engine 単独・k は 20 まで**: py4etrics の数値微分ヘッシアンが k>=8 で破綻するため k 軸は engine のみ（「計測方法（当時）」参照）。
-- **method軸に bfgs を含まない**: engine の Tobit BFGS 経路が n>=10,000 で発散する（**Issue #292**）。#292 解消後に `compare_tobit.py` の `extra_methods` へ戻す。
+- **method軸に bfgs を含まない**（当時）: engine の Tobit BFGS 経路が n>=10,000 で発散していた。解消済みで、現行の method 軸は bfgs を含む。
 - その他は `ols.md`「既知の限界」と共通。特に **engineのマルチスレッド線形代数が多コア機・負荷下で不安定になる問題**のため、本計測はengine・py4etricsとも1スレッドに固定しており、数値は「シングルスレッドでの計算コア効率」である。

@@ -106,8 +106,8 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
   導出する案は実測で高速化しないことを確認済み）。OLSの標準誤差は`R⁻¹M̃R⁻ᵀ`で作るので使わない
   （RE・Wallace-Hussainのトレース形は`(Z'Z)⁻¹ = R⁻¹R⁻ᵀ`を`OrthonormalDesign::gram_inverse`で作る）。
 - **回帰変数が0個（k=0）**: 公開の`OlsEstimator::fit`は`NoRegressors`で拒否する。0列を扱えるのは`OrthonormalDesign`
-  （係数が空・残差が`y`）で、構造的にk=0が起こりうるFE（`x=[]`の固定効果のみのモデル）だけがこれを直接使う。
-  REのbetween回帰（切片固定）と最終回帰（定数列を必ず足す）は構造的にk=0にならない。WLSは利用者の入力をそのまま受け、
+  （係数が空・残差が`y`）で、構造的にk=0が起こりうる呼び出し元（FEの`x=[]`の固定効果のみのモデル、部分F統計量の
+  制限モデル）がこれを直接使う。REの最終回帰（定数列を必ず足す）は構造的にk=0にならない。WLSは利用者の入力をそのまま受け、
   `fit`の検査に守られているだけ。IVの第二段階は`OlsEstimator`を使わないので`validate_second_stage`が自前で
   `NoRegressors`（`SecondStageFailed`）にする（Pythonからは`engine_pybind`の`x_endog`の空の検査が先）。nonlinearは
   別の`validate_has_regressors`で拒否する。
@@ -363,7 +363,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   （`extract_f64_column`・`missing_column_error`）が`COLUMN_NOT_FOUND`・`COLUMN_UNSUPPORTED_DTYPE`にする。検査の順序は列を引く位置で
   決まる（`tests/cross_method/test_validation_order.py`）。`augment()`は取り込んだ`DataFrame`ではなく元のオブジェクトに予測値を
   足すので、推定に使わない列も出力に残る（参照を持つだけでコピーしない）。
-- **役割の検査**: `engine_pybind/src/shared/validation.rs`の`validate_role_non_empty`・`validate_no_duplicate_x`・`validate_no_const_collision`・
+- **役割の検査**: `engine_pybind/src/shared/validation.rs`の`validate_role_non_empty`・`validate_no_duplicate_within_role`・`validate_no_const_collision`・
   `validate_no_duplicate_roles`を全手法が使い、同じ検査を独自実装しない。`y`/`x`は`validate_common_roles`（OLS・Logit・Probit・Tobit）か
   `validate_weighted_roles`（WLS）でまとめて呼び、「空の`x`→`y`/`x`の重複→（WLSのみ）`weight`/`y`の重複→`x`内の重複→`"const"`」の順に
   する（役割間の重複を先に報告し、`docs/guide/validation.md`の順序を全手法で揃える。`weight`を別に呼ぶと崩れる）。

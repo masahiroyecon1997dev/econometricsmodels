@@ -2,7 +2,7 @@
 name: test-new
 description: 新しい推定手法について、リファレンス実装とのベンチマーク作成とテストコード作成を行う
 argument-hint: "[対象の推定手法名]"
-allowed-tools: Read, Write, Edit, Bash(pytest:*), Bash(Rscript benchmark/:*)
+allowed-tools: Read, Write, Edit, Bash(uv run --no-sync maturin develop:*), Bash(uv run --no-sync pytest:*), Bash(uv run --no-sync python -m benchmark.*), Bash(pytest:*), Bash(Rscript benchmark/:*)
 ---
 
 # 新規手法のテスト作成
@@ -20,10 +20,13 @@ $ARGUMENTS
    - 選定理由をユーザーに提示する。
 
 2. **ベンチマーク値の作成**
+   - 生成とフィクスチャ化は`/reference-benchmark`の手順で行う。
    - リファレンス実装で対象手法を実行し、期待される推定値（係数・標準誤差等）を算出する。
    - 使用したデータセット・コード・バージョン情報を記録し、再現可能な形で残す。
 
 3. **テストコードの作成**
+   - ファイルは`_api`・`_validation`・`_reference`・`_crosscheck`の4種類に分ける（構成・見出し・命名は`.claude/rules/testing-layout.md`）。
+   - `tests/cross_method/`の横断テストに新手法を登録する（登録先の一覧の例は`docs/spec/fe-iv-spec.md`6.1節。`test_gil_release`はメソッドを自動検出しないので明示する）。足した`code`は`tests/support/_errors.py`の`MIGRATED_CODES`に足す。
    - `tests/<系統>/`（`linear`/`nonlinear`/`iv`/`panel`。`benchmark/` と同じ grain）に
      `test_<手法>*.py` を作成する。ヘルパー（`_assertions.py`・`_helpers.py`・
      `_tolerances.py`、系統別の `_<手法>_helpers.py` 等）は `tests/support/` に置く
@@ -41,9 +44,13 @@ $ARGUMENTS
    - `docs/guide/inference-conventions.md`の手法別の表に1行追加する（`docs/spec/inference-conventions.md`には重複させない）。
    - 許容誤差・リファレンスの食い違い（spec・コード・公開ページ）に気づいたら独自判断で埋めず、先にユーザーへ確認する（CLAUDE.md 14章）。
 
+6. **網羅性のレビュー**
+   - `testing-completeness-reviewer`サブエージェントに対象手法を渡してレビューする（コミット前に実施する）。指摘の反映は、設計判断に関わるものをユーザーに確認してから行う。
+
 ## 完了条件
 
 - リファレンス実装（statsmodels/linearmodels/R）との比較テストが`tests/`に存在する
 - 許容誤差とその根拠がコードコメントに明記されている
+- `testing-completeness-reviewer`のレビューを実施済み
 - `docs/guide/verification.md`と`docs/guide/inference-conventions.md`に対象手法が反映されている
 - 性能比較（`performance/compare_<method>.py`）を追加した場合は、`benchmark_performance.yml`のmatrixに手法を足す（公開ページ`docs/guide/performance-results.md`は次回リリース時にCIのartifactから自動生成されるため手書きしない。`docs/guide/performance.md`の手書き部分に新手法固有の注意があれば追記する）

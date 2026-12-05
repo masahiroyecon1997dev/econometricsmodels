@@ -14,6 +14,7 @@ disable-model-invocation: true
 
 - `/release`でバージョンバンプ・CHANGELOGのコミットが完了していること（このコマンドはそこから先の、PR作成〜タグ付け〜PyPI公開確認を担う）。
 - 対象バージョン: `$ARGUMENTS`（例: `0.2.0`）。以下`vX.Y.Z`と表記する。
+- 緊急対応のパッチリリース（`fix/*`を`main`へ直接PRする場合）は、手順1・2のブランチの流れが異なる。`docs/spec/ci-cd-notes.md`「依存の更新と緊急対応」を読み、着手前にユーザーに確認する。
 
 ## 手順
 
@@ -47,6 +48,11 @@ disable-model-invocation: true
 
 15. `gh release view vX.Y.Z --json isDraft,isImmutable,assets`でGitHub Releaseの内容を確認する。`isDraft`が`false`、`isImmutable`が`true`、アセット一覧がホイール・sdistの全てであること。
 16. PyPI公開URL（`https://pypi.org/project/econometricsmodels/X.Y.Z/`）とGitHub ReleaseのURLをユーザーに報告する。
+
+### 6. 公開後の後処理
+
+17. `main`を`dev`へ取り込む（`dev`は保護されているのでPR経由。マージはユーザーに依頼する）。
+18. 次のリリースの作業ブランチ`release/vX.Y.Z`を、取り込み後の`dev`から切る（版番号とpushはユーザーに確認する）。緊急対応のパッチリリースでは、代わりに`main`の変更を`dev`と作業中の`release/*`へ取り込む。
 
 ## 注意
 

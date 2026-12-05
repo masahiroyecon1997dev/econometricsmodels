@@ -165,7 +165,7 @@ pub(in crate::panel) fn fit_fe_from_within(
     // `input.x()`（`FeInput::from_group_codes`が既に同じ長さであることを検証済み）から
     // 1対1で生成した同じ長さの列であり、この関数内で長さがずれる操作をしていない。
     // それでも`Result`を返す契約（`from_columns`のシグネチャ）をそのまま守り、
-    // `unwrap`はしない（`.claude/rules/rust-style.md`「テスト」の「理論上到達不能でも
+    // `unwrap`はしない（`.claude/rules/engine-testing.md`の「理論上到達不能でも
     // `Result`化する」方針に揃える）。
     // `ỹ'ỹ`（within変換後の`y`の平均は0なので、総平方和は非中心化の`Σỹ²`）は、`y`を解放する前に求める。
     let sst_within: f64 = y.iter().map(|v| v * v).sum();
@@ -271,7 +271,7 @@ pub(in crate::panel) fn fit_fe_from_within(
     // （`resolve_dk_bandwidth`が`PanelError::InsufficientDkPeriods`で`t_periods < 2`を
     // 拒否済み、`fe_estimator_fit_one_way_hac_with_single_time_period_is_rejected`参照）の
     // いずれかであり理論上到達不能（`ReEstimator::fit`と同じ「保証済みの不変条件に対する
-    // 防御的`Result`化」、`.claude/rules/rust-style.md`「テスト」参照）。
+    // 防御的`Result`化」、`.claude/rules/engine-testing.md`参照）。
     let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
         .map_err(|e| CommonError::internal(e.to_string()))?;
     let InferenceTable {

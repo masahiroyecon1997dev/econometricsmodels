@@ -37,7 +37,7 @@ Issue番号・内部管理ドキュメント（`docs/planning/specs/`配下の�
 
 - **`uvx`（`uvx <tool> ...`）は使わない**。`uvx`は実行のたびにPyPIから解決するため、バージョンが実行タイミングで変わりうる上、ハッシュ検証がない（サプライチェーン攻撃への露出面が広い）。
 - maturin・statsmodels等、CLIとして実行する開発ツールは`pyproject.toml`の`[dependency-groups]`の用途に合うグループ（ビルドツールは`dev`、テストのリファレンス実装は`test`）にバージョン固定（`==`）で追加し、`uv lock`でハッシュごと`uv.lock`に記録する。実行は`uv run <tool> ...`（例: `uv run maturin build`）を使う。
-- `[build-system] requires`（PEP 517、`pip install .`時に使われる方）も、範囲指定（`>=1.0,<2.0`等）ではなく`==`で固定する。
+- `[build-system] requires`（PEP 517、`pip install .`時に使われる方）も、範囲指定（`>=1.0,<2.0`等）ではなく`==`で固定する。maturinは`dev`グループと同じ版にし、上げるときは両方を直す。
 - バージョンを上げる際は、`uv lock --upgrade-package <package>`を使い、事前に差分・changelogを確認してから行う（無警戒に最新へ追従しない）。
 
 ## テスト

@@ -8,7 +8,7 @@ CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラス
 
 - Logit ≡ Probit（クラス名以外は完全一致）。
 - Tobit = Logit + `lower`/`upper`（末尾）。`tol`のdocだけは意図的に異なるため、
-  その差だけを許す。Logit/Probitだけが、完全分離の近くでbfgs/lbfgsとnewtonの
+  その差だけを許す（参照する定義ページと、次の目安）。Logit/Probitだけが、完全分離の近くでbfgs/lbfgsとnewtonの
   一致が悪くなる目安を述べる（Tobitには分離が無い）。
 - OrderedLogit = OrderedProbit = Logit − `include_intercept`（閾値が切片の役割をするので
   持たない）。`tol`のdocはTobitと同じ文面（分離の近くの一致の目安を述べない）で、
@@ -33,10 +33,19 @@ from econometricsmodels import (
 BASE_CLASSES = (LogitOptions, ProbitOptions)
 ALL_CLASSES = (LogitOptions, ProbitOptions, TobitOptions)
 TOBIT_ONLY = ("lower", "upper")
-# docが意図的に手法ごとに異なる共通フィールドと、その差（Logit側の語句, Tobit側の語句）。
+# `tol`のdocが参照する定義ページ。Tobitは内部のパラメータ化が違うので自分のページを指す。
+SHARED_TOL_REFERENCE = (
+    'see "Solvers and convergence" in the definitions of Logit, '
+    "OrderedLogit or OrderedProbit"
+)
+TOBIT_TOL_REFERENCE = 'see "Model and estimator" in the definitions of Tobit'
+# docが意図的に手法ごとに異なる共通フィールドと、その差（Logit側の語句, Tobit側の語句の組）。
 # 比較は空白を1つに畳んで行う（折り返しの位置は語句の長さで変わるため）。
 DOC_DIFFERS_BY_DESIGN = {
-    "tol": (" (about `2e-6` near separation)", ""),
+    "tol": (
+        (" (about `2e-6` near separation)", ""),
+        (SHARED_TOL_REFERENCE, TOBIT_TOL_REFERENCE),
+    ),
 }
 NEWTON_TOL = 1e-6
 NON_NEWTON_TOL = 1e-8
@@ -236,13 +245,15 @@ def test_field_docs_match_across_classes(name: str) -> None:
 @pytest.mark.parametrize("name", DOC_DIFFERS_BY_DESIGN)
 def test_docs_differ_only_by_the_intended_words(name: str) -> None:
     # 意図した語句の差だけを許し、それ以外の乖離は検出する
-    logit_word, tobit_word = DOC_DIFFERS_BY_DESIGN[name]
     logit, probit, tobit = (
         " ".join(getattr(cls, name).__doc__.split()) for cls in ALL_CLASSES
     )
     assert logit == probit
-    assert logit_word in logit
-    assert logit.replace(logit_word, tobit_word) == tobit
+    expected = logit
+    for logit_word, tobit_word in DOC_DIFFERS_BY_DESIGN[name]:
+        assert logit_word in expected
+        expected = expected.replace(logit_word, tobit_word)
+    assert expected == tobit
     assert logit != tobit
 
 
@@ -347,15 +358,17 @@ ORDERED_TOL_DOC_WORDS = {
 @pytest.mark.parametrize("name", _ordered_shared_names())
 @pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
 def test_ordered_field_docs_match(ordered_cls: type, name: str) -> None:
-    # `tol`は分離の近くの目安を述べないTobitの文面（差の目安の数値だけが違う）、
-    # それ以外はLogitと同じ
+    # `tol`は分離の近くの目安を述べないTobitの文面（差の目安の数値と、参照する定義ページ
+    # だけが違う）、それ以外はLogitと同じ
     ordered = getattr(ordered_cls, name).__doc__
     if name == "tol":
-        tobit = TobitOptions.tol.__doc__
+        tobit = " ".join(TobitOptions.tol.__doc__.split())
         assert TOBIT_TOL_DOC_WORD in tobit
-        assert ordered == tobit.replace(
+        assert TOBIT_TOL_REFERENCE in tobit
+        expected = tobit.replace(
             TOBIT_TOL_DOC_WORD, ORDERED_TOL_DOC_WORDS[ordered_cls]
-        )
+        ).replace(TOBIT_TOL_REFERENCE, SHARED_TOL_REFERENCE)
+        assert " ".join(ordered.split()) == expected
     else:
         assert ordered == getattr(LogitOptions, name).__doc__
 

@@ -68,7 +68,7 @@ For the standard errors, keep the default `cov_type` unless you have a reason to
 
 HC2, HC3 and HAC are not available for the maximum-likelihood models.
 
-If the model is misspecified, the estimates need not be close to the effects you have in mind: they converge to the values that fit the data best in the likelihood sense (the "pseudo-true" parameters). The sandwich standard errors measure the uncertainty around those values; they do not correct the estimates.
+If the model is misspecified, the estimates need not be close to the effects you have in mind: they converge to the values that fit the data best in the likelihood sense (the "pseudo-true" parameters). The sandwich standard errors measure the uncertainty around those values; they do not correct the estimates. In particular, if the error of the latent outcome is heteroskedastic or not logistic, the estimates are generally inconsistent (they do not approach the true values even in large samples), whichever `cov_type` you choose.
 
 ```python
 from econometricsmodels import OrderedLogitOptions

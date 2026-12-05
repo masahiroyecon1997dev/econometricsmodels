@@ -55,7 +55,7 @@ A positive coefficient moves probability towards the higher categories. The mode
 
 ## Ordered probit or ordered logit
 
-OrderedProbit and [OrderedLogit](ordered_logit.md) differ only in the distribution of the latent error: standard normal here, standard logistic there. The logistic distribution has a standard deviation of π/√3 ≈ 1.81 instead of 1, so the two models measure the coefficients and the cutpoints on different scales. Ordered logit estimates are typically about 1.6 to 1.8 times the ordered probit ones (in the example above, 1.67 for `x1` and 1.64 and 1.67 for the cutpoints). The ratio is not reliable for an estimate that is close to zero relative to its standard error: for `x2` it is 2.7. Do not compare coefficients across the two models.
+OrderedProbit and [OrderedLogit](ordered_logit.md) differ only in the distribution of the latent error: standard normal here, standard logistic there. The logistic distribution has a standard deviation of π/√3 ≈ 1.81 instead of 1, so the two models measure the coefficients and the cutpoints on different scales. When neither the lowest nor the highest category is rare, ordered logit estimates are typically about 1.6 to 1.8 times the ordered probit ones (in the example above, 1.67 for `x1` and 1.64 and 1.67 for the cutpoints); with a rare end category the ratio can be well above that. The ratio is not reliable for an estimate that is close to zero relative to its standard error: for `x2` it is 2.7. Do not compare coefficients across the two models.
 
 What can be compared are the predicted probabilities, which are usually very close (in the example above they differ by at most about 0.02). The choice is therefore mostly a matter of convention in your field: choose OrderedLogit if you want to report odds ratios, and OrderedProbit if your field reports probit models or to match a binary Probit fitted elsewhere in the analysis. The two models have the same number of parameters, so their log-likelihoods, AIC and BIC can be compared directly (a higher log-likelihood, or a lower AIC, fits better). This is a comparison of fit, not a test, and in practice the difference is often small.
 
@@ -74,7 +74,7 @@ For the standard errors, keep the default `cov_type` unless you have a reason to
 
 HC2, HC3 and HAC are not available for the maximum-likelihood models.
 
-If the model is misspecified, the estimates need not be close to the effects you have in mind: they converge to the values that fit the data best in the likelihood sense (the "pseudo-true" parameters). The sandwich standard errors measure the uncertainty around those values; they do not correct the estimates.
+If the model is misspecified, the estimates need not be close to the effects you have in mind: they converge to the values that fit the data best in the likelihood sense (the "pseudo-true" parameters). The sandwich standard errors measure the uncertainty around those values; they do not correct the estimates. In particular, if the error of the latent outcome is heteroskedastic or not normal, the estimates are generally inconsistent (they do not approach the true values even in large samples), whichever `cov_type` you choose.
 
 ```python
 from econometricsmodels import OrderedProbitOptions

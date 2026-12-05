@@ -6,7 +6,7 @@ This page defines what `Tobit` computes: the censored-normal likelihood, the cov
 
 ## Model and estimator
 
-The observed outcome \(y_i\) is a continuous latent regression, censored at a lower bound \(a\) (`lower`), an upper bound \(b\) (`upper`), or both. A side set to `None` is not censored.
+The observed outcome \(y_i\) is a latent outcome \(y_i^*\), which follows a linear regression, censored at a lower bound \(a\) (`lower`), an upper bound \(b\) (`upper`), or both. A side set to `None` is not censored.
 
 \[
 y_i^* = x_i'\beta + \varepsilon_i, \quad \varepsilon_i \sim N(0, \sigma^2), \qquad

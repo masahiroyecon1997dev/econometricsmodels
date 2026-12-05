@@ -414,11 +414,11 @@ fn re_estimator_fit_df_resid_and_df_model_with_no_slope_regressors() {
     assert_eq!(re.df_model(), 1);
     assert!((*re.estimator().params().get(0, 0) - 4.666_666_666_666_667).abs() < 1e-9);
 
-    // 傾き係数0個（定数項のみ）のモデルはOLS/FE同様`None`（2.1節）。
+    // 傾き係数0個（定数項のみ）のモデルはOLS/FE同様`None`（`panel-common.md`2.1節）。
     assert!(re.f_statistic().is_none());
     assert!(re.f_p_value().is_none());
 
-    // 傾き係数0個（`df_model==1`）ならパネル固有R²は3種とも0.0（2.3節）。
+    // 傾き係数0個（`df_model==1`）ならパネル固有R²は3種とも0.0（`panel-common.md`2.3節）。
     // `linearmodels`の`_rsquared`早期リターンと数値一致（実地検証済み）。
     assert_eq!(re.r_squared_within(), 0.0);
     assert_eq!(re.r_squared_between(), 0.0);

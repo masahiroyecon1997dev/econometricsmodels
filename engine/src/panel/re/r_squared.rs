@@ -6,7 +6,7 @@ use super::input::ReInput;
 use super::variance::{EntityMeans, debug_assert_within_reuse_contract};
 use crate::panel::fe::FeEstimator;
 
-/// パネル固有R²（`r_squared_within`/`between`/`overall`、2.3節）を計算する。
+/// パネル固有R²（`r_squared_within`/`between`/`overall`、`panel-common.md`2.3節）を計算する。
 /// `df_model==1`（傾き係数0個）なら`linearmodels`の早期リターンに倣い3種とも`0.0`
 /// （`re.rs`のモジュールdoc「パネル固有R²」参照）。それ以外は`re_r_squared_within`/
 /// `re_r_squared_between`/`re_r_squared_overall`をそれぞれ計算する。
@@ -32,7 +32,7 @@ pub(super) fn re_r_squared(
     )
 }
 
-/// `r_squared_within`（2.3節）: θ=1固定の通常のwithin変換（RE自身の
+/// `r_squared_within`（`panel-common.md`2.3節）: θ=1固定の通常のwithin変換（RE自身の
 /// Swamy-Arora準偏差変換とは無関係、`re.rs`のモジュールdoc参照）を`y`・各`x`列に適用し、
 /// 傾き係数`β_j`（`params`の先頭`β0`を除く）だけを当てはめた残差平方和/全平方和で
 /// 計算する。定数列自体はθ=1変換すると恒等的に全ゼロ列になるため明示的には組み立てない
@@ -70,7 +70,7 @@ fn re_r_squared_within(fe: &FeEstimator, time_varying: &[usize], params: &Mat<f6
     if tss > 0.0 { 1.0 - ssr / tss } else { 0.0 }
 }
 
-/// `r_squared_between`（2.3節）: エンティティ平均`ȳ_i.`・`x̄_i.`に`β0 + Σ_j x̄_ij・β_j`を
+/// `r_squared_between`（`panel-common.md`2.3節）: エンティティ平均`ȳ_i.`・`x̄_i.`に`β0 + Σ_j x̄_ij・β_j`を
 /// 当てはめたR²で、各エンティティを観測数`T_i`で重み付けする（`re-spec.md`3.6節）:
 /// `1 - Σ T_i (ȳ_i - β0 - x̄_i'β)² / Σ T_i (ȳ_i - ȳ)²`、`ȳ = Σ T_i ȳ_i / n`（全観測の平均）。
 ///
@@ -106,7 +106,7 @@ fn re_r_squared_between(means: &EntityMeans, params: &Mat<f64>) -> f64 {
     if tss > 0.0 { 1.0 - ssr / tss } else { 0.0 }
 }
 
-/// `r_squared_overall`（2.3節）: 変換前の元の`y`・`x`（全観測）に
+/// `r_squared_overall`（`panel-common.md`2.3節）: 変換前の元の`y`・`x`（全観測）に
 /// `β0 + Σ_j x_ij・β_j`を当てはめた残差平方和と、`y`自身の中心化TSSで計算する。
 /// FEの`fe_r_squared_overall`（切片を一切含めない「弱いR²」）と異なり、当てはめ値に
 /// 切片`β0`を含める（`re.rs`のモジュールdoc参照）。`estimator().residuals()`（quasi-demean済み

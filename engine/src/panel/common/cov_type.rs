@@ -16,7 +16,7 @@ pub enum PanelEffects {
     TwoWay,
 }
 
-/// パネル手法（FE・RE）が対応する`cov_type`（3.1節・3.2節）。FEの`FeCovType`・REの`ReCovType`は
+/// パネル手法（FE・RE）が対応する`cov_type`（`panel-common.md`3.1節・3.2節）。FEの`FeCovType`・REの`ReCovType`は
 /// この型の別名。`OlsEstimator`の`CovType`をそのまま再利用しない理由は`fe.rs`モジュールdoc
 /// 「`cov_type`対応」参照——HC0を含まない、パネル専用の閉じた選択肢にすることで「無効な組み合わせを
 /// 型で表現不可能にする」設計にしている（IVの`WeightType`と同じ判断）。`Dk`はOLSの`CovType::Hac`と
@@ -37,7 +37,7 @@ pub enum PanelCovType {
     /// 返す（`effects`の列を暗黙にクラスターにしない）。`Some`のコードの行数が`n`と食い違うと
     /// `CommonError::ClusterDimensionMismatch`（`GroupCodes`のdoc参照）。
     Cluster { groups: Option<GroupCodes> },
-    /// Driscoll-Kraay型パネルHAC（3.1節）。`kernel`は時点のラグに掛ける重み。`bandwidth`の非整数値は
+    /// Driscoll-Kraay型パネルHAC（`panel-common.md`3.1節）。`kernel`は時点のラグに掛ける重み。`bandwidth`の非整数値は
     /// QSだけが受ける（`HacKernel::accepts_bandwidth`）。`None`なら
     /// カーネルによらず`floor(4*(t/100)^(2/9))`（`t`はユニークな時点数）で自動計算する。
     ///

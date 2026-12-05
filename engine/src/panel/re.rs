@@ -182,7 +182,7 @@ pub struct ReEstimator {
     cov_params: Mat<f64>,
     /// `cov_type`別のt統計量。
     test_stats: Mat<f64>,
-    /// `cov_type`別のp値（自由度は`df_inference`、3.3節）。
+    /// `cov_type`別のp値（自由度は`df_inference`、`panel-common.md`3.3節）。
     p_values: Mat<f64>,
     /// 信頼区間の下限。
     conf_lower: Mat<f64>,
@@ -225,17 +225,17 @@ pub struct ReEstimator {
     /// 分子自由度（`k - 1`、定数項を除く）とは異なる値なので混同しないこと）。
     df_model: usize,
     /// 傾き係数`df_model - 1`個（定数項を除く）が同時にゼロという帰無仮説のF検定の
-    /// `(F統計量, p値)`（2.1節）。`estimator().f_statistic()`とは異なりREの切片を正しく
+    /// `(F統計量, p値)`（`panel-common.md`2.1節）。`estimator().f_statistic()`とは異なりREの切片を正しく
     /// 除外している（モジュールdoc「自由度・標準誤差・F統計量」参照）。傾き係数が無ければ`None`。
     f_test: Option<(f64, f64)>,
-    /// パネル固有R²（2.3節）。θ=1固定の通常のwithin変換（RE自身の
+    /// パネル固有R²（`panel-common.md`2.3節）。θ=1固定の通常のwithin変換（RE自身の
     /// Swamy-Arora準偏差変換とは無関係）での適合度。`df_model==1`（傾き係数0個）なら
-    /// `0.0`（`fit()`のdocコメント「パネル固有R²」参照）。
+    /// `0.0`（モジュールdoc「パネル固有R²」参照）。
     r_squared_within: f64,
-    /// パネル固有R²（2.3節）。エンティティ平均への適合度（中心化TSS、
+    /// パネル固有R²（`panel-common.md`2.3節）。エンティティ平均への適合度（中心化TSS、
     /// 切片`β0`込みの当てはめ）。`df_model==1`なら`0.0`。
     r_squared_between: f64,
-    /// パネル固有R²（2.3節）。変換前の元データへの適合度（中心化TSS、
+    /// パネル固有R²（`panel-common.md`2.3節）。変換前の元データへの適合度（中心化TSS、
     /// 切片`β0`込みの当てはめ）。`df_model==1`なら`0.0`。
     r_squared_overall: f64,
     /// ハウスマン検定統計量（`re-spec.md`3.7節）。検定できる傾き係数が無い（時間変化のある列が
@@ -409,7 +409,7 @@ impl ReEstimator {
         }
     }
 
-    /// `cov_type`別のp値（自由度は`df_inference`、3.3節）。
+    /// `cov_type`別のp値（自由度は`df_inference`、`panel-common.md`3.3節）。
     pub fn p_values(&self) -> &Mat<f64> {
         &self.p_values
     }
@@ -497,7 +497,7 @@ impl ReEstimator {
         self.df_model
     }
 
-    /// 傾き係数（定数項を除く）が同時にゼロという帰無仮説のF検定（2.1節）。
+    /// 傾き係数（定数項を除く）が同時にゼロという帰無仮説のF検定（`panel-common.md`2.1節）。
     /// 傾き係数が0個（定数項のみのモデル）なら`None`（フィールドdoc参照）。
     pub fn f_statistic(&self) -> Option<f64> {
         self.f_test.map(|(statistic, _)| statistic)
@@ -514,18 +514,18 @@ impl ReEstimator {
         self.f_test.map(|_| (self.df_model - 1, self.df_inference))
     }
 
-    /// パネル固有R²（2.3節）。θ=1固定の通常のwithin変換での適合度
-    /// （フィールドdoc「パネル固有R²」参照）。
+    /// パネル固有R²（`panel-common.md`2.3節）。θ=1固定の通常のwithin変換での適合度
+    /// （モジュールdoc「パネル固有R²」参照）。
     pub fn r_squared_within(&self) -> f64 {
         self.r_squared_within
     }
 
-    /// パネル固有R²（2.3節）。エンティティ平均への適合度。
+    /// パネル固有R²（`panel-common.md`2.3節）。エンティティ平均への適合度。
     pub fn r_squared_between(&self) -> f64 {
         self.r_squared_between
     }
 
-    /// パネル固有R²（2.3節）。変換前の元データへの適合度。
+    /// パネル固有R²（`panel-common.md`2.3節）。変換前の元データへの適合度。
     pub fn r_squared_overall(&self) -> f64 {
         self.r_squared_overall
     }

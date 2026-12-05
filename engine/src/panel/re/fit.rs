@@ -193,7 +193,7 @@ pub(super) fn fit_re(
     )?;
     let cov_params = design.coefficient_covariance(&meat);
 
-    // F統計量（2.1節）: 傾き係数`df_model - 1`個（定数項を除く）が同時にゼロという
+    // F統計量（`panel-common.md`2.1節）: 傾き係数`df_model - 1`個（定数項を除く）が同時にゼロという
     // 帰無仮説のWald F検定（`β'V⁻¹β/q`、`plm::pwaldtest(test="F", vcov=...)`と同じ二次形式）。
     // FEの`FeEstimator::fit`と同じく、`cov_type`別に計算し直した`cov_params`
     // （上で計算済み）・`df_inference`（`Cluster`のとき`G-1`、`Dk`のとき`t_periods-1`、
@@ -240,7 +240,7 @@ pub(super) fn fit_re(
         conf_upper,
     } = inference_table(estimator.params(), &cov_params, &t_dist, confidence_level);
 
-    // パネル固有R²（2.3節）。`input`はこの後`Self`に格納するため、
+    // パネル固有R²（`panel-common.md`2.3節）。`input`はこの後`Self`に格納するため、
     // ムーブ前にここで計算する。
     //
     // 2-wayでも、`fe_for_sigma2_eps`はRE本体と同じ個体効果構造（2-way）の内部FE推定量で、

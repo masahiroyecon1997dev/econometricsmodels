@@ -245,7 +245,7 @@ fn re_estimator_dk_bandwidth_used_reflects_resolved_bandwidth() {
 
 #[test]
 fn re_estimator_fit_f_statistic_follows_cov_type_and_matches_squared_t_statistic() {
-    // F統計量（2.1節）は`cov_type`別に計算し直した`cov_params`・`df_inference`の
+    // F統計量（`panel-common.md`2.1節）は`cov_type`別に計算し直した`cov_params`・`df_inference`の
     // Wald検定のため、傾き係数が1個（q=1）のこのデータでは「1自由度のF検定は
     // 両側t検定と代数的に等価」（`f_statistic = test_stat²`、`f_p_value = p_value`）が
     // 全`cov_type`で成り立つ。`cov_type`別の`cov_params`・分母自由度が正しく
@@ -365,7 +365,7 @@ fn re_estimator_fit_dk_follows_the_value_order_of_integer_periods() {
 #[test]
 fn re_estimator_fit_cluster_supports_explicit_groups_column() {
     // `groups`に`entity`以外の任意の列を明示指定できることを確認する
-    // （3.2節「`cluster`を明示指定すれば任意の列でもクラスター可能」）。
+    // （`panel-common.md`3.2節）。
     // ここでは`entity`をそのまま複製した列を渡し、entityでクラスタリングした
     // 参照値（`re_estimator_fit_cluster_by_entity_matches_fixest_style_
     // correction`）と同じ結果になることを確認する。

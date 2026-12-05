@@ -16,7 +16,7 @@ pub(super) fn slope_only_residual(y: &[f64], x: &[Vec<f64>], params: &Mat<f64>, 
     y[i] - fitted
 }
 
-/// エンティティ平均ベースのbetween R²（2.3節）。`linearmodels`の
+/// エンティティ平均ベースのbetween R²（`panel-common.md`2.3節）。`linearmodels`の
 /// `PanelOLS._rsquared`のbetween式と完全一致させる（`fe.rs`のモジュールdoc「パネル固有R²」参照）。
 ///
 /// `y`/`x`は**within変換前の元の列**（`FeInput::y`/`x`）を渡すこと。`params`は
@@ -61,7 +61,7 @@ pub(in crate::panel) fn fe_r_squared_between(
     if tss > 0.0 { 1.0 - ssr / tss } else { 0.0 }
 }
 
-/// 固定効果の切片項を含めないoverall R²（2.3節）。`linearmodels`の
+/// 固定効果の切片項を含めないoverall R²（`panel-common.md`2.3節）。`linearmodels`の
 /// `PanelOLS._rsquared`のoverall式と完全一致させる（`fe.rs`のモジュールdoc「パネル固有R²」参照）。
 ///
 /// `y`/`x`は**within変換前の元の列**を渡すこと。within推定の残差

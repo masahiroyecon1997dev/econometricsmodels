@@ -268,8 +268,8 @@ pub struct FeEstimator {
 impl FeEstimator {
     /// `input`を`effects`が指定する方向でwithin変換した上で最小二乗をあてはめ
     /// （`OrthonormalDesign::new_checked`のQR）、FEを推定する。パネル自由度調整（`fe-spec.md`3.2節）・`cov_type`対応
-    /// （3.1節・3.2節）を反映した標準誤差・t値・p値・信頼区間・AIC/BIC、
-    /// パネル固有R²（2.3節）を計算し直す（モジュールdoc「自由度とF統計量」
+    /// （`panel-common.md`3.1節・3.2節）を反映した標準誤差・t値・p値・信頼区間・AIC/BIC、
+    /// パネル固有R²（`panel-common.md`2.3節）を計算し直す（モジュールdoc「自由度とF統計量」
     /// 「`cov_type`対応」「パネル固有R²」参照）。
     ///
     /// パイプライン: 吸収する次元の解決（`absorbed_levels`。2-wayで`time`が無ければ

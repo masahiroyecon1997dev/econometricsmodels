@@ -241,7 +241,7 @@ fn re_estimator_fit_matches_plm_reference_on_unbalanced_panel() {
     assert!((re.estimator().aic() - 22.129_024_565_944_125).abs() < 1e-9);
     assert!((re.estimator().bic() - 22.020_844_864_054_75).abs() < 1e-9);
 
-    // F統計量（2.1節）はWald二次形式のため、傾き係数が1個（q=1）のこのデータでは
+    // F統計量（`panel-common.md`2.1節）はWald二次形式のため、傾き係数が1個（q=1）のこのデータでは
     // 「1自由度のF検定は両側t検定と代数的に等価」（`f_statistic = test_stat²`、
     // `f_p_value = p_value`）が成り立つ。`estimator().f_statistic().unwrap()`（定数項も検定に
     // 含めてしまい誤り）とは異なる正しい値であることを確認する。

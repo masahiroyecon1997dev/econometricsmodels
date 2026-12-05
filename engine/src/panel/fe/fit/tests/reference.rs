@@ -34,7 +34,7 @@ fn f_test_reference_input() -> (Vec<String>, Vec<String>, Vec<f64>, Vec<f64>, Ve
 #[test]
 fn fe_estimator_fit_one_way_matches_fixest_reference() {
     // Rの`fixest::feols(y ~ x | id)`（`id`: a/b/c/d各3観測）の実測値と数値比較する
-    // （5.2節・fixestがFEのRクロスチェック参照実装）。期待値はRで独立に計算・検算済み
+    // （`panel-common.md`5.2節・fixestがFEのRクロスチェック参照実装）。期待値はRで独立に計算・検算済み
     // （`options(digits=15)`でフルの浮動小数点精度を取得）。
     let (entity, _time, x, y) = fixest_reference_input();
     let input =
@@ -334,7 +334,7 @@ fn fe_estimator_fit_one_way_cluster_on_non_nested_variable_matches_fixest_full_k
 #[test]
 fn fe_estimator_fit_one_way_hac_matches_fixest_default_bandwidth() {
     // fixestの`feols(y~x|entity, vcov="DK", panel.id=~entity+time)`と数値比較する
-    // （5.1節、DKの主リファレンス）。n_periods=3のため既定バンド幅は
+    // （`panel-common.md`5.1節、DKの主リファレンス）。n_periods=3のため既定バンド幅は
     // `floor(4*(3/100)^(2/9))=1`（`resolve_dk_bandwidth`）。期待値はRで独立に
     // 計算・検算済み（`options(digits=16)`、実装時）。
     let (entity, time, x, y) = fixest_reference_input();

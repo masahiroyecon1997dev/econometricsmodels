@@ -12,7 +12,7 @@
 - **FEの`fixed_effects()`は`_lib`の`dict`を素通しし、型変換しない**: 詳細: `fe-spec.md`3.5節。
 - **`effects`は必須の`list[str]`（FEは1〜5、REは1〜2）で`[0]`が個体、`[1]`が時点。クラスターには暗黙に使わない。`dk_time`は独立で`cov_type="dk"`では必須**: 詳細: `panel-common.md`1.1節。
 - **REは`effects`の順序に意味があり（`sigma2_u`・`theta_entity`が`[0]`側）、バランスパネルでは入れ替えを検出できないのでドキュメントとテストで保証する**: FEは係数・SEは同じだが`fixed_effects()`のキー順と基準期間が変わる。詳細: `re-spec.md`1章。
-- **`n_groups`と`fixed_effects()`は列名キー（1-wayでも入れ子）。REの`sigma2_*`・`theta*`は列名キーにせず、使わない側を`None`にする**: 詳細: `panel-common.md`2.1節、`re-spec.md`2章。
+- **`n_groups`と`fixed_effects()`は列名キー（1-wayでも入れ子）。REの`sigma2_*`・`theta_*`は列名キーにせず、使わない側を`None`にする**: 詳細: `panel-common.md`2.1節、`re-spec.md`2章。
 - **REに`fixed_effects()`相当は足さない。`hausman_*`は検定できる係数が無いときだけ`None`**: 詳細: `re-spec.md`3.7節。
 - **REは`param_names[0]`が`"const"`で`df_resid = n - k`（FEの`n - 個体数 - k`とは別）。docstringに明記する**
 - **`variance_method`のdocstringはRust側（`engine_pybind/src/panel/re.rs`）が正本**

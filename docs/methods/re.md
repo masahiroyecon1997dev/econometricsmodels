@@ -27,7 +27,7 @@ For the two-way model the transformation is \(y_{it} - \theta_1\bar y_{i\cdot} -
 \theta_3 = \theta_1 + \theta_2 - 1 + \frac{\sigma_\varepsilon}{\sigma_4}
 \]
 
-and \(\sigma_1^2 = \sigma_\varepsilon^2 + T\sigma_u^2\), \(\sigma_2^2 = \sigma_\varepsilon^2 + N\sigma_\lambda^2\), \(\sigma_4^2 = \sigma_\varepsilon^2 + T\sigma_u^2 + N\sigma_\lambda^2\). With \(\theta = 0\) the estimator is pooled OLS; with \(\theta = 1\) it is the FE estimator. The weights are returned as `theta` (one-way); for two-way, \(\theta_1\) is `theta_entity`, \(\theta_2\) is `theta_time` and \(\theta_3\) is `theta_total`. A design with perfectly collinear columns raises an error instead of being estimated on a reduced set of columns, with the exception described under [correlated random effects](#time-invariant-regressors-and-correlated-random-effects).
+and \(\sigma_1^2 = \sigma_\varepsilon^2 + T\sigma_u^2\), \(\sigma_2^2 = \sigma_\varepsilon^2 + N\sigma_\lambda^2\), \(\sigma_4^2 = \sigma_\varepsilon^2 + T\sigma_u^2 + N\sigma_\lambda^2\). With \(\theta = 0\) the estimator is pooled OLS; with \(\theta = 1\) it is the FE estimator. In a one-way model the weights \(\theta_i\) are returned as `theta_entity`, a dictionary keyed by entity. In a two-way model every entity of `theta_entity` has the value \(\theta_1\) and every period of `theta_time` the value \(\theta_2\); \(\theta_3\) follows from the variance components and is not returned. A design with perfectly collinear columns raises an error instead of being estimated on a reduced set of columns, with the exception described under [correlated random effects](#time-invariant-regressors-and-correlated-random-effects).
 
 ## Variance components: `variance_method`
 

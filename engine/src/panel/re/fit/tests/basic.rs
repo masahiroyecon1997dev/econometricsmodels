@@ -8,6 +8,7 @@ use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
 use crate::panel::re::test_support::*;
+use crate::panel::re::transform::compute_two_way_theta;
 use crate::panel::re::variance::swamy_arora_variance_components;
 
 #[test]
@@ -181,8 +182,8 @@ fn fit_exposes_variance_components_and_weights() {
     );
     assert_rel(one_way.sigma2_u(), 2.781_216_088_364_69, 1e-9, "sigma2_u");
     assert_eq!(one_way.sigma2_lambda(), None);
-    assert_eq!(one_way.two_way_theta(), None);
-    let theta = one_way.theta_by_entity().unwrap();
+    assert_eq!(one_way.theta_by_time(), None);
+    let theta = one_way.theta_by_entity();
     assert_eq!(theta.len(), 6);
     for t in theta {
         assert_rel(*t, 0.422_786_083_747_044_6, 1e-9, "theta");
@@ -209,11 +210,26 @@ fn fit_exposes_variance_components_and_weights() {
         1e-9,
         "sigma2_lambda",
     );
-    assert_eq!(two_way.theta_by_entity(), None);
-    let (te, tt, tot) = two_way.two_way_theta().unwrap();
-    assert_rel(te, 0.764_301_210_325_029_3, 1e-9, "theta_entity");
-    assert_rel(tt, 0.791_153_185_965_248_8, 1e-9, "theta_time");
-    assert_rel(tot, 0.713_712_012_990_144_2, 1e-9, "theta_total");
+    let by_entity = two_way.theta_by_entity();
+    assert_eq!(by_entity.len(), 6);
+    for t in by_entity {
+        assert_rel(*t, 0.764_301_210_325_029_3, 1e-9, "theta_entity");
+    }
+    let by_time = two_way.theta_by_time().unwrap();
+    assert_eq!(by_time.len(), 4);
+    for t in by_time {
+        assert_rel(*t, 0.791_153_185_965_248_8, 1e-9, "theta_time");
+    }
+    // `θ₃`は公開しないので、変換が使う計算の値を確認する。
+    let total = compute_two_way_theta(
+        two_way.sigma2_eps(),
+        two_way.sigma2_u(),
+        two_way.sigma2_lambda().unwrap(),
+        6,
+        4,
+    )
+    .total;
+    assert_rel(total, 0.713_712_012_990_144_2, 1e-9, "theta_total");
 }
 
 #[test]

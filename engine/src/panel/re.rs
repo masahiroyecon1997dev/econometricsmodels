@@ -84,7 +84,7 @@
 use faer::Mat;
 
 use crate::linear::ols::OlsEstimator;
-use crate::panel::common::{PanelError, TwoWayTheta};
+use crate::panel::common::PanelError;
 use crate::shared::inference;
 use crate::shared::kernel::HacKernel;
 
@@ -140,11 +140,12 @@ pub struct ReEstimator {
     sigma2_eps: f64,
     sigma2_u: f64,
     sigma2_lambda: Option<f64>,
-    /// 1-wayの準偏差変換の重み`θ_i`（エンティティのコード順、`input.entity_labels()`と同順）。
-    /// 2-wayは`None`。
-    theta_by_entity: Option<Vec<f64>>,
-    /// 2-wayのGLS変換の3つの重み。1-wayは`None`。
-    two_way_theta: Option<TwoWayTheta>,
+    /// 個体方向の準偏差変換の重み`θ_i = 1 - sqrt(σ_ε² / (T_i σ_u² + σ_ε²))`（エンティティのコード順、
+    /// `input.entity_labels()`と同順）。2-way（バランス）では全個体で`θ₁`になる。
+    theta_by_entity: Vec<f64>,
+    /// 時点方向の重み`1 - sqrt(σ_ε² / (N_t σ_λ² + σ_ε²))`（時点のコード順＝時間順）。2-way
+    /// （バランス）では全時点で`θ₂`になる。1-wayは`None`。
+    theta_by_time: Option<Vec<f64>>,
     /// 2-wayのときのユニークな時点数（`input.time`、FEの`n_periods`と同じ定義）。1-wayは`None`
     /// （`dk_time`だけの指定でも`None`）。
     n_periods: Option<usize>,
@@ -330,7 +331,7 @@ impl ReEstimator {
         self.effects
     }
 
-    /// 分散成分の推定法（`fit`に渡した`VarianceMethod`）。`sigma2_*`・`theta`がどの推定法の値かを示す。
+    /// 分散成分の推定法（`fit`に渡した`VarianceMethod`）。`sigma2_*`・`theta_by_*`がどの推定法の値かを示す。
     pub fn variance_method(&self) -> VarianceMethod {
         self.variance_method
     }
@@ -354,14 +355,16 @@ impl ReEstimator {
         self.sigma2_lambda
     }
 
-    /// 1-wayの準偏差変換の重み`θ_i`（`input().entity_labels()`と同じ順）。2-wayは`None`。
-    pub fn theta_by_entity(&self) -> Option<&[f64]> {
-        self.theta_by_entity.as_deref()
+    /// 個体方向の重み`θ_i`（`input().entity_labels()`と同じ順）。2-wayでは全個体で`θ₁`。
+    /// 全体平均の重み`θ₃`はGLS変換の内部でだけ使い、公開しない。
+    pub fn theta_by_entity(&self) -> &[f64] {
+        &self.theta_by_entity
     }
 
-    /// 2-wayのGLS変換の重み`(θ₁, θ₂, θ₃)`（entity・time・total）。1-wayは`None`。
-    pub fn two_way_theta(&self) -> Option<(f64, f64, f64)> {
-        self.two_way_theta.map(|t| (t.entity, t.time, t.total))
+    /// 時点方向の重み（`input().time_keys()`の時点と同じ順＝時間順）。2-wayでは全時点で`θ₂`。
+    /// 1-wayは`None`。
+    pub fn theta_by_time(&self) -> Option<&[f64]> {
+        self.theta_by_time.as_deref()
     }
 
     /// 2-wayのときのユニークな時点数（`ReInput`の`time`）。1-wayは`None`。

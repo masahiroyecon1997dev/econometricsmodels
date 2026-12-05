@@ -239,47 +239,52 @@ def test_two_way_hausman_test_is_none_without_two_way_variation(panel):
     assert res.r_squared_within == 0.0
 
 
-def test_two_way_exposes_variance_components_and_weights_but_no_entity_theta(
-    panel,
-):
-    """2-wayは`sigma2_lambda`と3つの重みを持ち、1-wayの`theta`（個体ごと）は`None`
-    （値のplm::ercompとの照合は`test_re_two_way_reference.py`）。重みは分散成分から
-    `θ₁ = 1 - σ_ε/σ₁`・`θ₂ = 1 - σ_ε/σ₂`・`θ₃ = θ₁ + θ₂ - 1 + σ_ε/σ₄`と定まる。"""
+def test_two_way_exposes_variance_components_and_weights(panel):
+    """2-wayは`sigma2_lambda`と方向ごとの重みを持ち、バランスパネルでは全個体が
+    `θ₁ = 1 - σ_ε/σ₁`、全時点が`θ₂ = 1 - σ_ε/σ₂`（値のplm::ercompとの照合は
+    `test_re_two_way_reference.py`）。"""
     res = _fit(panel, REOptions(), x=("x1", "xi", "xt"))
     n, t = 6, 4
     eps, u, lam = res.sigma2_eps, res.sigma2_u, res.sigma2_lambda
-    sigma = [
-        math.sqrt(eps + t * u),
-        math.sqrt(eps + n * lam),
-        math.sqrt(eps + t * u + n * lam),
-    ]
-    theta1 = 1 - math.sqrt(eps) / sigma[0]
-    theta2 = 1 - math.sqrt(eps) / sigma[1]
-    theta3 = theta1 + theta2 - 1 + math.sqrt(eps) / sigma[2]
-    assert res.theta is None
-    assert res.theta_entity == pytest.approx(theta1, rel=1e-12)
-    assert res.theta_time == pytest.approx(theta2, rel=1e-12)
-    assert res.theta_total == pytest.approx(theta3, rel=1e-12)
+    theta1 = 1 - math.sqrt(eps / (eps + t * u))
+    theta2 = 1 - math.sqrt(eps / (eps + n * lam))
+    assert list(res.theta_entity) == [f"e{i}" for i in range(1, n + 1)]
+    assert list(res.theta_entity.values()) == pytest.approx(
+        [theta1] * n, rel=1e-12
+    )
+    assert len(res.theta_time) == t
+    assert list(res.theta_time.values()) == pytest.approx(
+        [theta2] * t, rel=1e-12
+    )
 
 
-def test_one_way_exposes_theta_per_entity_and_no_two_way_fields(panel):
-    """1-wayは`σ_λ²`と2-wayの重みが`None`で、`theta`はエンティティID→θ_i
+def test_theta_time_keys_follow_the_time_order(panel):
+    """`theta_time`のキーは時点の順（整数の時点は数値順で、文字列の辞書順ではない）。"""
+    df = panel.with_columns(
+        period=pl.col("time").rank("dense").cast(pl.Int64) * 4
+    )
+    res = RE(df, y="y", x=["x1"], effects=["entity", "period"]).fit()
+    assert list(res.theta_time) == ["4", "8", "12", "16"]
+
+
+def test_one_way_exposes_theta_per_entity_and_no_time_weights(panel):
+    """1-wayは`σ_λ²`と`theta_time`が`None`で、`theta_entity`はエンティティID→θ_i
     （バランスパネルなので全エンティティで同じ値、`1 - sqrt(σ_ε² / (T·σ_u² + σ_ε²))`）。
     値のplmとの照合は`test_re_time_invariant.py`。"""
     res = _fit(
         panel, REOptions(cov_type="classical"), x=("x1", "xt"), two_way=False
     )
     assert res.sigma2_lambda is None
-    assert res.theta_entity is None
     assert res.theta_time is None
-    assert res.theta_total is None
-    assert list(res.theta) == [f"e{i}" for i in range(1, 7)]
+    assert list(res.theta_entity) == [f"e{i}" for i in range(1, 7)]
     want = 1 - math.sqrt(res.sigma2_eps / (4 * res.sigma2_u + res.sigma2_eps))
-    assert list(res.theta.values()) == pytest.approx([want] * 6, rel=1e-12)
+    assert list(res.theta_entity.values()) == pytest.approx(
+        [want] * 6, rel=1e-12
+    )
 
 
-def test_theta_total_is_zero_when_a_variance_component_is_zero(panel):
-    """分散成分が0に切り上げられると`θ₃`は丸め誤差なしで0になる
+def test_weights_are_zero_when_a_variance_component_is_zero(panel):
+    """分散成分が0に切り上げられると重みは丸め誤差なしで0になる
     （グループ効果が無いDGPで`σ_u²`・`σ_λ²`がともに0）。"""
     df = panel.with_columns(
         y=2.0 * pl.col("x1")
@@ -288,11 +293,8 @@ def test_theta_total_is_zero_when_a_variance_component_is_zero(panel):
     res = _fit(df, REOptions(), x=("x1",))
     assert res.sigma2_u == 0.0
     assert res.sigma2_lambda == 0.0
-    assert (res.theta_entity, res.theta_time, res.theta_total) == (
-        0.0,
-        0.0,
-        0.0,
-    )
+    assert set(res.theta_entity.values()) == {0.0}
+    assert set(res.theta_time.values()) == {0.0}
 
 
 def test_one_way_has_no_n_periods(panel):
@@ -332,7 +334,7 @@ def test_one_way_accepts_time_only_regressor_like_plm(panel):
 
 
 # plm（`ercomp`）の準偏差変換の重み。`y ~ x1 + xt`（1-way、全エンティティで共通の
-# `1 - sqrt(σ_ε² / (T·σ_u² + σ_ε²))`）と`y ~ x1 + xi + xt`（2-way: id, time, total）。
+# `1 - sqrt(σ_ε² / (T·σ_u² + σ_ε²))`）と`y ~ x1 + xi + xt`（2-way: id, time, total。plmの値）。
 _ONE_WAY_REF = json.loads(
     (BENCHMARKS_DIR / "re_time_invariant.json").read_text()
 )["synthetic"]["small_hand_time_only"]["classical"]
@@ -747,13 +749,14 @@ def test_two_way_with_one_zero_component_equals_the_one_component_gls(zero):
         pytest.fail("no seed produced the zero variance component")
     assert (res.sigma2_u if zero == "entity" else res.sigma2_lambda) == 0.0
     assert (res.sigma2_lambda if zero == "entity" else res.sigma2_u) > 0.0
-    assert res.theta_total == 0.0
-
-    group, theta = (
-        (time, res.theta_time)
+    zeroed, kept = (
+        (res.theta_entity, res.theta_time)
         if zero == "entity"
-        else (entity, res.theta_entity)
+        else (res.theta_time, res.theta_entity)
     )
+    assert set(zeroed.values()) == {0.0}
+    (theta,) = set(kept.values())
+    group = time if zero == "entity" else entity
 
     def quasi(v):
         means = np.bincount(group, weights=v) / np.bincount(group)

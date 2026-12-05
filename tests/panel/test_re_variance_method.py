@@ -53,6 +53,7 @@ from _re_oracle import (
     CONDITIONING_SENSITIVE_KEYS,
     _Panel,
     assert_stats_close,
+    constant_weights,
     first_stage_variance_components,
     hand_computed,
     result_stats,
@@ -124,7 +125,6 @@ _TWO_WAY_PLM_KEYS = (
     "sigma2_lambda",
     "theta_entity",
     "theta_time",
-    "theta_total",
     "hausman_statistic",
     "hausman_p_value",
     "hausman_df",
@@ -191,6 +191,12 @@ def _plm_stats(case: Case, entry: dict, cov_type: str) -> dict:
     plm = entry[cov_type]
     if case.two_way:
         out = {key: plm[key] for key in _TWO_WAY_PLM_KEYS}
+        df = _frame(case)
+        for key, column in (
+            ("theta_entity", case.entity_col),
+            ("theta_time", case.time_col),
+        ):
+            out[key] = constant_weights(plm[key], df[column].unique())
     else:
         out = {key: plm[key] for key in _ONE_WAY_PLM_KEYS}
         if case.hausman:
@@ -249,7 +255,7 @@ ONE_WAY_METHOD_PARAMS = [
 @pytest.mark.parametrize(("case", "method", "cov_type"), PLM_PARAMS)
 def test_matches_plm(reference, case, method, cov_type):
     """分散成分・係数・標準誤差・t・p値・信頼区間・F統計量・ハウスマン検定がplmと一致する
-    （2-wayはさらに自由度・θ₁〜θ₃、対数尤度・AIC・BIC・R²はplmの係数からの手計算）。"""
+    （2-wayはさらに自由度・θ₁・θ₂、対数尤度・AIC・BIC・R²はplmの係数からの手計算）。"""
     entry = _plm_entry(reference, case)[method]
     res = _fit(case, cov_type, method)
 
@@ -277,8 +283,8 @@ def test_one_way_theta_matches_plm_variance_components(
         .with_columns(pl.col(case.entity_col).cast(pl.String))
     )
     t = dict(zip(counts[case.entity_col], counts["len"], strict=True))
-    assert set(res.theta) == set(t)
-    for entity, theta in res.theta.items():
+    assert set(res.theta_entity) == set(t)
+    for entity, theta in res.theta_entity.items():
         want = 1.0 - math.sqrt(
             plm["sigma2_eps"]
             / (t[entity] * plm["sigma2_u"] + plm["sigma2_eps"])
@@ -551,7 +557,7 @@ def test_clipped_entity_variance_makes_one_way_gls_the_pooled_ols(
     case = _case(case_name)
     res = _fit(case, "classical", method)
     assert res.sigma2_u == 0.0
-    assert set(res.theta.values()) == {0.0}
+    assert set(res.theta_entity.values()) == {0.0}
     df = _frame(case)
     pooled = sm.OLS(
         df[case.y_col].to_numpy(),
@@ -568,7 +574,7 @@ def test_clipped_time_variance_drops_the_time_weight(method):
     """時点効果の無いDGPで`σ_λ²`が0に切り上げられ、時点方向の重み`θ₂`が0になる。"""
     res = _fit(_case("tw_no_time_effect"), "classical", method)
     assert res.sigma2_lambda == 0.0
-    assert res.theta_time == 0.0
+    assert set(res.theta_time.values()) == {0.0}
     assert res.sigma2_u > 0.0
 
 

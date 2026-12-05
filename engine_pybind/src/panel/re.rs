@@ -333,7 +333,8 @@ pub struct REResult {
     group_counts: Vec<usize>,
     /// Estimator of the variance components actually used (echoes `REOptions.variance_method`,
     /// normalized to lowercase): "swamy_arora", "wallace_hussain" or "amemiya". `sigma2_eps`,
-    /// `sigma2_u`, `sigma2_lambda` and the weights `theta*` are the values of this estimator.
+    /// `sigma2_u`, `sigma2_lambda` and the weights `theta_entity` and `theta_time` are the values
+    /// of this estimator.
     #[pyo3(get)]
     pub variance_method: String,
     /// Estimated variance of the idiosyncratic error, `σ_ε²`. Swamy-Arora: the residual
@@ -354,30 +355,18 @@ pub struct REResult {
     /// estimate is raised to 0); `None` for one-way.
     #[pyo3(get)]
     pub sigma2_lambda: Option<f64>,
-    /// One-way quasi-demeaning weight of each entity,
-    /// `θ_i = 1 - sqrt(σ_ε² / (T_i * σ_u² + σ_ε²))` with `T_i` the number
-    /// of observations of the entity (0 when `σ_u²` is 0; different across entities only on
-    /// an unbalanced panel). The keys are the entity ids as strings, in lexicographic order (so
-    /// `"10"` precedes `"2"` for integer ids); `None` for two-way.
+    /// Quasi-demeaning weight of each entity (each level of the first `effects` column),
+    /// `θ_i = 1 - sqrt(σ_ε² / (T_i * σ_u² + σ_ε²))` with `T_i` the number of observations of
+    /// the entity (0 when `σ_u²` is 0). In a one-way model the data are transformed as
+    /// `x - θ_i * mean_i(x)`. The weights differ across entities only on an unbalanced panel.
+    /// The keys are the entity ids as strings, in lexicographic order (so `"10"` precedes
+    /// `"2"` for integer ids).
     #[pyo3(get)]
-    pub theta: Option<BTreeMap<String, f64>>,
-    /// Two-way weight of the entity means in the GLS transformation
-    /// `x - θ₁ * mean_i(x) - θ₂ * mean_t(x) + θ₃ * mean(x)`:
-    /// `θ₁ = 1 - σ_ε / σ₁` with `σ₁² = σ_ε² + T * σ_u²`;
-    /// `None` for one-way.
-    #[pyo3(get)]
-    pub theta_entity: Option<f64>,
-    /// Two-way weight of the time means: `θ₂ = 1 - σ_ε / σ₂` with
-    /// `σ₂² = σ_ε² + N * σ_λ²`; `None` for one-way.
-    #[pyo3(get)]
-    pub theta_time: Option<f64>,
-    /// Two-way weight of the overall mean:
-    /// `θ₃ = θ₁ + θ₂ - 1 + σ_ε / σ₄` with
-    /// `σ₄² = σ_ε² + T * σ_u² + N * σ_λ²`. It is not the product
-    /// `θ₁ * θ₂`, and it is exactly 0 when `σ_u²` or `σ_λ²` is 0;
-    /// `None` for one-way.
-    #[pyo3(get)]
-    pub theta_total: Option<f64>,
+    pub theta_entity: BTreeMap<String, f64>,
+    /// Weight of each time period (each level of the second `effects` column) for two-way
+    /// effects, `1 - sqrt(σ_ε² / (N_t * σ_λ² + σ_ε²))` with `N_t` the number of observations
+    /// of the period, in time order; `None` for one-way.
+    theta_time: Option<Vec<(String, f64)>>,
     /// Standard error type actually used (echoes `REOptions.cov_type`, normalized to
     /// lowercase; e.g. "classical", "hc1", "cluster", "dk").
     #[pyo3(get)]
@@ -472,10 +461,8 @@ crate::shared::pickle::impl_pickle_state!(REResult {
     sigma2_eps,
     sigma2_u,
     sigma2_lambda,
-    theta,
     theta_entity,
     theta_time,
-    theta_total,
     cov_type,
     dk_bandwidth_used,
     dk_kernel_used,
@@ -503,6 +490,25 @@ impl REResult {
     #[getter]
     fn n_groups<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
         groups_dict(py, &self.effects, &self.group_counts)
+    }
+
+    /// Weight of each time period (each level of the second `effects` column) for two-way
+    /// effects, `1 - sqrt(σ_ε² / (N_t * σ_λ² + σ_ε²))` with `N_t` the number of observations
+    /// of the period (0 when `σ_λ²` is 0), as a `dict[str, float]` in time order. `None` for
+    /// one-way.
+    #[getter]
+    fn theta_time<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, pyo3::types::PyDict>>> {
+        let Some(weights) = &self.theta_time else {
+            return Ok(None);
+        };
+        let dict = pyo3::types::PyDict::new(py);
+        for (period, weight) in weights {
+            dict.set_item(period, weight)?;
+        }
+        Ok(Some(dict))
     }
 
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
@@ -718,7 +724,6 @@ fn fit_frame(
     )
     .map_err(panel_error_to_pyerr)?;
     let ols = estimator.estimator();
-    let two_way_theta = estimator.two_way_theta();
     let group_counts = group_counts(estimator.input().n_entities(), estimator.n_periods());
 
     Ok(REResult {
@@ -743,18 +748,24 @@ fn fit_frame(
         sigma2_eps: estimator.sigma2_eps(),
         sigma2_u: estimator.sigma2_u(),
         sigma2_lambda: estimator.sigma2_lambda(),
-        theta: estimator.theta_by_entity().map(|theta| {
-            estimator
-                .input()
-                .entity_labels()
-                .iter()
-                .cloned()
-                .zip(theta.iter().copied())
-                .collect()
-        }),
-        theta_entity: two_way_theta.map(|t| t.0),
-        theta_time: two_way_theta.map(|t| t.1),
-        theta_total: two_way_theta.map(|t| t.2),
+        theta_entity: estimator
+            .input()
+            .entity_labels()
+            .iter()
+            .cloned()
+            .zip(estimator.theta_by_entity().iter().copied())
+            .collect(),
+        // `theta_by_time`は2-wayのときだけ`Some`で、そのとき`time_keys`もある。
+        theta_time: estimator
+            .theta_by_time()
+            .zip(estimator.input().time_keys())
+            .map(|(theta, time)| {
+                time.periods()
+                    .iter()
+                    .cloned()
+                    .zip(theta.iter().copied())
+                    .collect()
+            }),
         cov_type: cov_type_name,
         dk_bandwidth_used: estimator.dk_bandwidth_used(),
         dk_kernel_used: estimator

@@ -93,6 +93,8 @@ plain_pickle_field!(
     (f64, f64),
     BTreeMap<String, f64>,
     HashMap<String, f64>,
+    // 順序を持つ`dict`の中身（REの時点ごとの重み。時間順を保つ）。
+    Vec<(String, f64)>,
 );
 
 impl PickleField for Vec<f64> {

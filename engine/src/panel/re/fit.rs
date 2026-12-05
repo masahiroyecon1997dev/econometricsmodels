@@ -10,7 +10,7 @@ use super::hausman::re_hausman_test;
 use super::input::{ReCovType, ReEffects, ReInput};
 use super::r_squared::re_r_squared;
 use super::transform::{
-    compute_two_way_theta, quasi_demean_transform, quasi_demean_transform_two_way,
+    compute_theta, compute_two_way_theta, quasi_demean_transform, quasi_demean_transform_two_way,
 };
 use super::variance::VarianceComponents;
 use super::variance_method::{VarianceMethod, variance_components};
@@ -98,11 +98,11 @@ pub(super) fn fit_re(
     // `include_intercept=true`は使えない——それだと変換されない生の`1.0`列に
     // なってしまう）。2-wayでは定数列が`1 - θ₁ - θ₂ + θ₃`倍になる。
     let const_column = vec![1.0; input.nobs()];
-    let (y, x, const_transformed, theta_by_entity, two_way_theta) = match effects {
+    let (y, x, const_transformed, theta_by_entity, theta_by_time) = match effects {
         ReEffects::OneWay => {
             let (theta, y, x) = quasi_demean_transform(&input, sigma2_eps, sigma2_u);
             let c = quasi_demean_column(&const_column, input.entity_codes(), &theta);
-            (y, x, c, Some(theta), None)
+            (y, x, c, theta, None)
         }
         ReEffects::TwoWay => {
             let theta = compute_two_way_theta(
@@ -116,7 +116,10 @@ pub(super) fn fit_re(
             // `quasi_demean_transform_two_way`が`time`の存在を確認済み。
             let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
             let c = quasi_demean_two_way(&const_column, input.entity_codes(), time, theta);
-            (y, x, c, None, Some(theta))
+            // 公開する重みは方向ごとの`θ`（バランスパネルでは`theta.entity`・`theta.time`と同じ値）。
+            let by_entity = compute_theta(input.entity_codes(), sigma2_eps, sigma2_u);
+            let by_time = compute_theta(time, sigma2_eps, sigma2_lambda);
+            (y, x, c, by_entity, Some(by_time))
         }
     };
 
@@ -297,7 +300,7 @@ pub(super) fn fit_re(
             ReEffects::TwoWay => Some(sigma2_lambda),
         },
         theta_by_entity,
-        two_way_theta,
+        theta_by_time,
         n_periods,
         dk_bandwidth_used,
         df_resid,

@@ -236,7 +236,7 @@ mod tests {
             0.95,
         )
         .unwrap();
-        let theta = re.theta_by_entity().unwrap();
+        let theta = re.theta_by_entity();
         let counts = re.input().entity_codes().counts();
         assert_eq!(theta.len(), counts.len());
         assert!(counts.iter().any(|&c| c != counts[0]));

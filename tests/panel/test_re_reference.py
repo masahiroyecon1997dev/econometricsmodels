@@ -121,14 +121,12 @@ def _check_result(
     _assert_fields_close(res, ref, fields, label)
 
     # 分散成分（linearmodels `variance_decomposition`）と準偏差変換の重み
-    # （`theta`、エンティティごと）。1-wayは`σ_λ²`・2-wayの重みを持たない。
+    # （`theta_entity`）。1-wayは`σ_λ²`・`theta_time`を持たない。
     _assert_fields_close(res, ref, ("sigma2_eps", "sigma2_u"), label)
-    _assert_dict_close(res.theta, ref["theta"], f"{label}/theta")
-    assert len(res.theta) == len(ref["theta"]), f"{label}/theta length"
+    _assert_dict_close(res.theta_entity, ref["theta"], f"{label}/theta")
+    assert len(res.theta_entity) == len(ref["theta"]), f"{label}/theta length"
     assert res.sigma2_lambda is None, f"{label}/sigma2_lambda"
-    assert res.theta_entity is None, f"{label}/theta_entity"
     assert res.theta_time is None, f"{label}/theta_time"
-    assert res.theta_total is None, f"{label}/theta_total"
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ───────────────────────

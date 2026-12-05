@@ -224,7 +224,6 @@ def test_re_two_way_order_swaps_the_entity_and_time_components(panel):
     assert forward.sigma2_lambda == pytest.approx(reverse.sigma2_u, rel=1e-10)
     assert forward.theta_entity == pytest.approx(reverse.theta_time, rel=1e-10)
     assert forward.theta_time == pytest.approx(reverse.theta_entity, rel=1e-10)
-    assert forward.theta_total == pytest.approx(reverse.theta_total, rel=1e-10)
     assert forward.params == pytest.approx(reverse.params, rel=1e-10)
 
 

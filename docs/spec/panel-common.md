@@ -82,7 +82,7 @@ OLS（`OLSResult`、`engine_pybind/src/linear/ols/result.rs`）の項目を土�
 | `n_obs` | Logit由来の表記 | OLS/WLSも`n_obs`に統一済み |
 | `df_resid` / `df_model` | Logit由来、パネル向けに新規追加 | OLSには無いが、FEは自由度調整が`n - 個体数 - k`という非自明な式になるため明示的に返す価値が高い |
 | `n_groups` | 新規追加（FE/RE限定） | `dict[str, int]`（`effects`の列名→グループ数、`effects`の順）。次元ごとの件数は、次元が増えたり形が変わる（高次元FE・不均衡パネル）ときに構造が変わる標本の構造に属するので、固定の`n_entities`/`n_periods`ではなく列名キーにした |
-| `sigma2_eps` / `sigma2_u` / `sigma2_lambda` / `theta` / `theta_entity` / `theta_time` / `theta_total` | 新規追加（REのみ） | 分散成分（σ_ε²・σ_u²、2-wayのσ_λ²）と準偏差変換の重み（1-wayは個体ごとのθ、2-wayは3つの重み）。詳細は`re-spec.md`2章 |
+| `sigma2_eps` / `sigma2_u` / `sigma2_lambda` / `theta_entity` / `theta_time` | 新規追加（REのみ） | 分散成分（σ_ε²・σ_u²、2-wayのσ_λ²）と準偏差変換の重み（個体ごと、2-wayは時点ごとも）。詳細は`re-spec.md`2章 |
 | `cov_type` | OLS共通 | サポート対象は3.1節 |
 | `f_statistic` / `f_p_value` | OLS共通 | そのまま踏襲（ただしengine側の実装はOLSの単純な流用ではない。傾き係数`k`個の同時Wald検定をFE/RE独自の`cov_type`別`cov_params`・パネル自由度調整済み`df_resid`で行う） |
 | `log_likelihood` / `aic` / `bic` | OLS共通 | FE/REは最小二乗族で正規性下の尤度が定義できるため含める |
@@ -90,11 +90,9 @@ OLS（`OLSResult`、`engine_pybind/src/linear/ols/result.rs`）の項目を土�
 
 **列名キーにしたもの・しなかったもの**: 次元ごとの件数（`n_groups`）と固定効果の水準（FEの`fixed_effects()`は
 one-wayでも常に`{列名: {水準: 効果}}`の入れ子）は、次元が増えたり形が変わる（高次元FE・不均衡パネル）ときに
-構造が変わる標本の構造に属するので列名キーにした。一方、**`sigma2_u`・`sigma2_lambda`・`theta`・`theta_entity`・
-`theta_time`・`theta_total`は意図的に現状維持**する。分散成分はモデルのパラメータで、バランスの有無によらず
-意味が変わらない。`theta_*`はバランスパネルの閉形式の3つの係数に紐づいたスカラーで、不均衡な2-way REでは
-この構造自体が成り立たない見込みのため、列名キーにしても備えにならず、1-wayの`theta`（個体の水準がキーの
-dict）と名前が衝突する。不均衡な2-way RE対応時に形が決まってから再検討する。
+構造が変わる標本の構造に属するので列名キーにした。一方、**`sigma2_u`・`sigma2_lambda`・`theta_entity`・
+`theta_time`は列名キーにしない**。分散成分はモデルのパラメータで、バランスの有無によらず意味が変わらない。
+`theta_*`は水準をキーにした`dict`で、`effects`の1つ目・2つ目という役割が名前で決まる。
 
 ### 2.2 観測数の名前は`n_obs`
 

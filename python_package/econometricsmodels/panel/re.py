@@ -215,9 +215,8 @@ class REResults:
       `hausman_statistic`, `hausman_p_value`, `hausman_df`.
     - Variance components: `sigma2_eps`, `sigma2_u`, `sigma2_lambda`
       (two-way only), and `variance_method`.
-    - Quasi-demeaning weights: `theta` (one-way), `theta_entity`,
-      `theta_time`, `theta_total` (two-way). The ones that do not
-      apply are `None`.
+    - Quasi-demeaning weights: `theta_entity`, and `theta_time`
+      (two-way only; `None` for one-way).
     - Fit: `r_squared_within`, `r_squared_between`,
       `r_squared_overall`, `log_likelihood`, `aic`, `bic`.
     - Panel size: `n_obs`, `n_groups`.
@@ -238,7 +237,8 @@ class REResults:
 
     def __init__(self, raw: _lib.REResult) -> None:
         self._raw = raw
-        self._theta: dict[str, float] | None = None
+        self._theta_entity: dict[str, float] | None = None
+        self._theta_time: dict[str, float] | None = None
 
     def __repr__(self) -> str:
         return results_repr(type(self).__name__, self._raw)
@@ -356,9 +356,8 @@ class REResults:
         """Estimator of the variance components actually used (the
         normalized value of `REOptions.variance_method`):
         `"swamy_arora"`, `"wallace_hussain"` or `"amemiya"`. `sigma2_eps`,
-        `sigma2_u`, `sigma2_lambda` and the weights `theta`,
-        `theta_entity`, `theta_time` and `theta_total` are the values of
-        this estimator."""
+        `sigma2_u`, `sigma2_lambda` and the weights `theta_entity` and
+        `theta_time` are the values of this estimator."""
         return self._raw.variance_method
 
     @property
@@ -409,47 +408,43 @@ class REResults:
         return self._raw.sigma2_lambda
 
     @property
-    def theta(self) -> dict[str, float] | None:
-        """One-way quasi-demeaning weight of each entity,
+    def theta_entity(self) -> dict[str, float]:
+        """Quasi-demeaning weight of each entity (each level of the first
+        column of `effects`),
         `θ_i = 1 - sqrt(σ_ε² / (T_i·σ_u² + σ_ε²))`, where `T_i` is the
-        number of observations of entity `i`: the data are transformed
-        as `x - θ_i · mean_i(x)`. θ_i is 0 when σ_u² is 0 (pooled OLS)
+        number of observations of entity `i`. θ_i is 0 when σ_u² is 0,
         and it differs across entities only on an unbalanced panel.
 
+        In a one-way model the data are transformed as
+        `x - θ_i · mean_i(x)`. In a two-way model (balanced panel) every
+        entity has the same weight θ₁, and the transformation is
+        `x - θ₁·x̄ᵢ - θ₂·x̄ₜ + θ₃·x̄`, where θ₂ is the value of
+        `theta_time` and θ₃, which follows from the variance components,
+        is not returned.
+
         The keys are the entity ids as strings, in lexicographic order
-        (so `"10"` precedes `"2"` for integer ids, and `result.theta[1]`
-        raises `KeyError`; use `result.theta["1"]`). The same dictionary is
-        returned on every access: do not modify it. `None` for two-way
-        effects (see `theta_entity`, `theta_time` and `theta_total`)."""
+        (so `"10"` precedes `"2"` for integer ids, and
+        `result.theta_entity[1]` raises `KeyError`; use
+        `result.theta_entity["1"]`). The same dictionary is returned on
+        every access: do not modify it."""
         # 個体数に比例する辞書のため、最初の参照で一度だけ作る。
-        if self._theta is None and self._raw.theta is not None:
-            self._theta = self._raw.theta
-        return self._theta
+        if self._theta_entity is None:
+            self._theta_entity = self._raw.theta_entity
+        return self._theta_entity
 
     @property
-    def theta_entity(self) -> float | None:
-        """Two-way weight θ₁ of the entity means in the GLS
-        transformation `x - θ₁·x̄ᵢ - θ₂·x̄ₜ + θ₃·x̄`:
-        `θ₁ = 1 - σ_ε/σ₁` with `σ₁² = σ_ε² + T·σ_u²` (`T` is the group
-        count of the second column of `effects`, the periods).
-        It is 0 when σ_u² is 0. `None` for one-way."""
-        return self._raw.theta_entity
+    def theta_time(self) -> dict[str, float] | None:
+        """Weight of each time period (each level of the second column of
+        `effects`), `1 - sqrt(σ_ε² / (N_t·σ_λ² + σ_ε²))`, where `N_t` is
+        the number of observations of period `t`. It is 0 when σ_λ² is
+        0. In a two-way model on a balanced panel every period has the
+        same weight θ₂. `None` for one-way effects.
 
-    @property
-    def theta_time(self) -> float | None:
-        """Two-way weight θ₂ of the time means: `θ₂ = 1 - σ_ε/σ₂` with
-        `σ₂² = σ_ε² + N·σ_λ²` (`N` is the group count of the first
-        column of `effects`, the entities). It is 0 when σ_λ² is 0.
-        `None` for one-way."""
-        return self._raw.theta_time
-
-    @property
-    def theta_total(self) -> float | None:
-        """Two-way weight θ₃ of the overall mean:
-        `θ₃ = θ₁ + θ₂ - 1 + σ_ε/σ₄` with
-        `σ₄² = σ_ε² + T·σ_u² + N·σ_λ²`. It is not the product θ₁·θ₂, and
-        it is exactly 0 when σ_u² or σ_λ² is 0. `None` for one-way."""
-        return self._raw.theta_total
+        The keys are the periods as strings, in time order. The same
+        dictionary is returned on every access: do not modify it."""
+        if self._theta_time is None:
+            self._theta_time = self._raw.theta_time
+        return self._theta_time
 
     @property
     def cov_type(self) -> str:

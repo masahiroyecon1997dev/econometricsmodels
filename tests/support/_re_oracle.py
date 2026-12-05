@@ -33,6 +33,12 @@ from scipy import stats
 _REL_TOL = 1e-9
 
 
+def constant_weights(value: float, labels) -> dict[str, float]:
+    """全ての水準が同じ重みを持つ`theta_entity`・`theta_time`の期待値（バランスパネルの
+    2-way。plmの`theta`は方向ごとに1つの値）。"""
+    return {str(label): value for label in labels}
+
+
 def group_means(values: np.ndarray, codes: np.ndarray, count: np.ndarray):
     """`codes`（0始まり）ごとの平均。`count`は各グループの観測数。"""
     sums = np.zeros((len(count),) + values.shape[1:])
@@ -399,8 +405,7 @@ def hand_computed(
         sigma2_lambda = rest[0] if two_way else None
 
     # 準偏差変換の重み。
-    theta_dict = None
-    theta_triple = (None, None, None)
+    theta_time = None
     if two_way:
         s1 = sigma2_eps + n_per * sigma2_u
         s2 = sigma2_eps + n_ent * sigma2_lambda
@@ -408,7 +413,8 @@ def hand_computed(
         th1 = 1.0 - math.sqrt(sigma2_eps / s1)
         th2 = 1.0 - math.sqrt(sigma2_eps / s2)
         th3 = th1 + th2 - 1.0 + math.sqrt(sigma2_eps / s4)
-        theta_triple = (th1, th2, th3)
+        theta_entity = constant_weights(th1, df[entity_col].unique())
+        theta_time = constant_weights(th2, df[time_col].unique())
 
         def quasi(values: np.ndarray) -> np.ndarray:
             return (
@@ -421,7 +427,7 @@ def hand_computed(
         const_weight = 1.0 - th1 - th2 + th3
     else:
         theta = 1.0 - np.sqrt(sigma2_eps / (p.t_count * sigma2_u + sigma2_eps))
-        theta_dict = {
+        theta_entity = {
             str(label): float(th)
             for label, th in zip(
                 np.unique(df[entity_col].to_numpy()), theta, strict=True
@@ -500,10 +506,8 @@ def hand_computed(
         "sigma2_eps": sigma2_eps,
         "sigma2_u": sigma2_u,
         "sigma2_lambda": sigma2_lambda,
-        "theta": theta_dict,
-        "theta_entity": theta_triple[0],
-        "theta_time": theta_triple[1],
-        "theta_total": theta_triple[2],
+        "theta_entity": theta_entity,
+        "theta_time": theta_time,
         "dk_bandwidth_used": bandwidth if cov_type == "dk" else None,
         "hausman_statistic": None,
         "hausman_p_value": None,
@@ -588,10 +592,8 @@ def result_stats(res) -> dict:
         "sigma2_eps": res.sigma2_eps,
         "sigma2_u": res.sigma2_u,
         "sigma2_lambda": res.sigma2_lambda,
-        "theta": res.theta,
         "theta_entity": res.theta_entity,
         "theta_time": res.theta_time,
-        "theta_total": res.theta_total,
         "dk_bandwidth_used": res.dk_bandwidth_used,
         "hausman_statistic": res.hausman_statistic,
         "hausman_p_value": res.hausman_p_value,
@@ -603,7 +605,7 @@ def result_stats(res) -> dict:
 # p値の相対誤差に乗る。そのため許容誤差を`max(1, |ln p|)`倍に広げて比べる。
 _UNDERFLOW = 1e-300
 # 整数で返す統計量（厳密一致）。他の数値は浮動小数点で、参照値が整数に見えても
-# （例: plmの`theta_total`が`0`）許容誤差で比べる。
+# （例: plmの`sigma2_u`が`0`）許容誤差で比べる。
 _INTEGER_KEYS = {
     "f_df_num",
     "f_df_denom",

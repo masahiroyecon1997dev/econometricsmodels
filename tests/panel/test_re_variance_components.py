@@ -61,13 +61,13 @@ def test_theta_is_attached_to_the_right_entity_on_an_unsorted_unbalanced_panel()
     df = pl.DataFrame({"entity": labels, "y": y, "x": x})
     res = _fit(df, cov_type="classical")
 
-    assert list(res.theta) == ["a", "b", "c"]
-    for entity, theta in res.theta.items():
+    assert list(res.theta_entity) == ["a", "b", "c"]
+    for entity, theta in res.theta_entity.items():
         want = 1.0 - np.sqrt(
             res.sigma2_eps / (counts[entity] * res.sigma2_u + res.sigma2_eps)
         )
         assert theta == pytest.approx(want, rel=1e-12), entity
-    assert len(set(res.theta.values())) == 3  # T_iが違えばθ_iも違う
+    assert len(set(res.theta_entity.values())) == 3  # T_iが違えばθ_iも違う
 
 
 @pytest.mark.parametrize(
@@ -93,9 +93,9 @@ def test_theta_keys_are_the_entity_ids_as_strings_in_lexicographic_order(ids):
     )
     res = _fit(df, cov_type="classical")
 
-    assert list(res.theta) == sorted(str(i) for i in ids)
-    assert len(res.theta) == res.n_groups["entity"] == len(ids)
-    assert all(isinstance(v, float) for v in res.theta.values())
+    assert list(res.theta_entity) == sorted(str(i) for i in ids)
+    assert len(res.theta_entity) == res.n_groups["entity"] == len(ids)
+    assert all(isinstance(v, float) for v in res.theta_entity.values())
 
 
 @pytest.mark.parametrize(
@@ -118,7 +118,6 @@ def test_variance_components_do_not_depend_on_inference_options(options):
         "sigma2_lambda",
         "theta_entity",
         "theta_time",
-        "theta_total",
     ):
         assert getattr(res, name) == getattr(base, name), name
 
@@ -130,11 +129,10 @@ def test_two_way_with_only_the_time_variance_keeps_only_the_time_weight():
     res = _fit(df, two_way=True, cov_type="classical")
     assert res.sigma2_u == 0.0
     assert res.sigma2_lambda > 0.0
-    assert res.theta_entity == 0.0
-    assert res.theta_total == 0.0
-    assert res.theta_time > 0.0
+    assert set(res.theta_entity.values()) == {0.0}
+    (th,) = set(res.theta_time.values())
+    assert th > 0.0
 
-    th = res.theta_time
     y = (
         df["y"].to_numpy()
         - th
@@ -156,11 +154,10 @@ def test_two_way_with_only_the_entity_variance_keeps_only_the_entity_weight():
     res = _fit(df, two_way=True, cov_type="classical")
     assert res.sigma2_lambda == 0.0
     assert res.sigma2_u > 0.0
-    assert res.theta_time == 0.0
-    assert res.theta_total == 0.0
-    assert res.theta_entity > 0.0
+    assert set(res.theta_time.values()) == {0.0}
+    (th,) = set(res.theta_entity.values())
+    assert th > 0.0
     # 変換は個体平均だけを引く（個体効果だけのRE）。係数は変換後の回帰と一致する。
-    th = res.theta_entity
     y = (
         df["y"].to_numpy()
         - th
@@ -184,7 +181,7 @@ def test_one_way_negative_estimate_is_raised_to_zero():
     df = _panel(0, entity_sd=0.0, time_sd=0.0)
     res = _fit(df, cov_type="classical")
     assert res.sigma2_u == 0.0
-    assert set(res.theta.values()) == {0.0}
+    assert set(res.theta_entity.values()) == {0.0}
     x = df["x"].to_numpy()
     ols = np.linalg.lstsq(
         np.column_stack([np.ones(len(x)), x]), df["y"].to_numpy(), rcond=None
@@ -192,30 +189,22 @@ def test_one_way_negative_estimate_is_raised_to_zero():
     assert res.params["x"] == pytest.approx(ols[1], rel=1e-9)
 
 
-def test_one_way_with_only_dk_time_has_theta_and_no_two_way_fields():
+def test_one_way_with_only_dk_time_has_no_time_weights():
     res = _fit(_panel(5), cov_type="dk", dk_time="time", dk_bandwidth=1)
-    assert res.theta is not None
     assert res.sigma2_lambda is None
-    assert (res.theta_entity, res.theta_time, res.theta_total) == (
-        None,
-        None,
-        None,
-    )
+    assert res.theta_time is None
 
 
-def test_two_way_has_no_one_way_theta():
+def test_two_way_weights_are_given_per_group():
+    """バランスパネルの2-wayは、`theta_entity`・`theta_time`の全ての水準が同じ値。"""
     res = _fit(_panel(5, entity_sd=1.0), two_way=True, cov_type="classical")
-    assert res.theta is None
+    assert len(res.theta_entity) == res.n_groups["entity"]
+    assert len(res.theta_time) == res.n_groups["time"]
+    assert len(set(res.theta_entity.values())) == 1
+    assert len(set(res.theta_time.values())) == 1
     assert all(
         isinstance(v, float)
-        for v in (
-            res.sigma2_eps,
-            res.sigma2_u,
-            res.sigma2_lambda,
-            res.theta_entity,
-            res.theta_time,
-            res.theta_total,
-        )
+        for v in (res.sigma2_eps, res.sigma2_u, res.sigma2_lambda)
     )
 
 
@@ -246,7 +235,7 @@ def test_tiny_error_variance_gives_theta_close_to_one_or_a_perfect_fit():
         _panel(1, entity_sd=1.0, time_sd=0.0, noise_sd=1e-6),
         cov_type="classical",
     )
-    assert 0.9999 < min(ok.theta.values()) < 1.0
+    assert 0.9999 < min(ok.theta_entity.values()) < 1.0
     with raises_error(
         ErrorCode.PERFECT_FIT,
         stage="VARIANCE_COMPONENT_WITHIN_REGRESSION",
@@ -267,7 +256,7 @@ def test_noise_just_above_the_perfect_fit_threshold_estimates_the_within_slope()
         df = _panel(seed, entity_sd=1.0, time_sd=0.0, noise_sd=3e-8)
         res = _fit(df, cov_type="classical")
         fe = FE(df, y="y", x=["x"], effects=["entity"]).fit()
-        assert min(res.theta.values()) > 1 - 1e-6
+        assert min(res.theta_entity.values()) > 1 - 1e-6
         assert res.params["x"] == pytest.approx(fe.params["x"], rel=1e-10)
         # 標準誤差・F統計量はREとFEで自由度と定数列の扱いが違い、一致を期待できない
         # （標準誤差で約10〜40%）ため、有限であることだけを確かめる。
@@ -290,4 +279,4 @@ def test_theta_is_computed_once_per_result():
     """`theta`は個体数に比例する辞書のため、同じ結果オブジェクトでは同じ辞書を返す
     （参照のたびに作り直さない）。"""
     res = _fit(_panel(5), cov_type="classical")
-    assert res.theta is res.theta
+    assert res.theta_entity is res.theta_entity

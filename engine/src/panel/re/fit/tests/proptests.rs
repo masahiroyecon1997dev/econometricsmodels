@@ -14,6 +14,7 @@ use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
 use crate::panel::re::VarianceMethod;
 use crate::panel::re::test_support::fit_re;
+use crate::panel::re::transform::compute_two_way_theta;
 use crate::panel::re::transform::quasi_demean_transform;
 use crate::panel::re::variance::VarianceComponents;
 use crate::panel::re::variance::entity_means;
@@ -717,7 +718,15 @@ proptest! {
         }
         prop_assert!(est.is_ok(), "{:?}", est.as_ref().err());
         let est = est.unwrap();
-        let (theta1, theta2, theta3) = est.two_way_theta().unwrap();
+        let (theta1, theta2) = (est.theta_by_entity()[0], est.theta_by_time().unwrap()[0]);
+        let theta3 = compute_two_way_theta(
+            est.sigma2_eps(),
+            est.sigma2_u(),
+            est.sigma2_lambda().unwrap(),
+            case.n_entities,
+            case.n_periods,
+        )
+        .total;
 
         let n = case.y.len();
         let (n_e, n_t) = (case.n_entities, case.n_periods);
@@ -774,7 +783,15 @@ proptest! {
         let est = est.unwrap();
         let (sigma2_u, sigma2_lambda) =
             (est.sigma2_u(), est.sigma2_lambda().unwrap());
-        let (theta1, theta2, theta3) = est.two_way_theta().unwrap();
+        let (theta1, theta2) = (est.theta_by_entity()[0], est.theta_by_time().unwrap()[0]);
+        let theta3 = compute_two_way_theta(
+            est.sigma2_eps(),
+            sigma2_u,
+            sigma2_lambda,
+            case.n_entities,
+            case.n_periods,
+        )
+        .total;
         // 片方だけが0（両方0ならθはすべて0でpooled OLSになり別の性質）。
         prop_assume!((sigma2_u == 0.0) != (sigma2_lambda == 0.0));
         prop_assert_eq!(theta3, 0.0);

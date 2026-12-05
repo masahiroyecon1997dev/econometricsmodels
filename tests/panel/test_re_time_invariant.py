@@ -306,8 +306,8 @@ def test_exposed_variance_components_match_plm(reference, scenario):
         .select(pl.col("entity").cast(pl.String), "len")
         .iter_rows()
     )
-    assert set(counts) == set(res.theta)
-    for entity, theta in res.theta.items():
+    assert set(counts) == set(res.theta_entity)
+    for entity, theta in res.theta_entity.items():
         t_i = counts[entity]
         want = 1.0 - np.sqrt(
             ref["sigma2_eps"] / (t_i * ref["sigma2_u"] + ref["sigma2_eps"])

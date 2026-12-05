@@ -391,7 +391,7 @@ The residual sum of squares is at most `k · ε` times the total sum of squares 
 - **FE:** the within regression.
 - **FEIV, `estimator="2sls"`:** the structural residuals of the within-transformed data and each first stage. `wu_hausman_statistic` is `None` instead when only its auxiliary regression is exact.
 - **FEIV, `estimator="gmm"`:** the structural residuals of the within-transformed data (the initial estimate, for the GMM steps) and each first stage, which is checked after the GMM estimate. `wu_hausman_statistic` is `None` instead when only its auxiliary regression is exact.
-- **RE:** the within regression that estimates the idiosyncratic variance. Just above the threshold RE still estimates: `theta` is then almost 1, so the slopes are almost the within (FE) slopes.
+- **RE:** the within regression that estimates the idiosyncratic variance. Just above the threshold RE still estimates: the weights in `theta_entity` are then almost 1, so the slopes are almost the within (FE) slopes.
 - **IV:** the structural residuals (GMM: the initial estimate) and each first stage (an instrument that predicts an endogenous regressor exactly). `wu_hausman_statistic` is `None` instead when only its augmented regression is exact.
 
 How the cause is reported can depend on the estimator and on the solver. For instance, separated data in a binary-choice model may surface as detected separation, as non-convergence or as a singular Hessian, because the optimizer can fail before the separation check runs.

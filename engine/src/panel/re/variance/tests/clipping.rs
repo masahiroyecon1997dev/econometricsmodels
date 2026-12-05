@@ -56,7 +56,7 @@ fn one_way_exposed_variance_components_are_clipped_at_zero() {
     .unwrap();
     let re = ReEstimator::fit(input, ReEffects::OneWay, ReCovType::Classical, 0.95).unwrap();
     assert_eq!(re.sigma2_u(), 0.0);
-    assert!(re.theta_by_entity().unwrap().iter().all(|&t| t == 0.0));
+    assert!(re.theta_by_entity().iter().all(|&t| t == 0.0));
 }
 
 #[test]
@@ -81,7 +81,8 @@ fn exposed_variance_components_are_clipped_at_zero() {
     let re = ReEstimator::fit(input, ReEffects::TwoWay, ReCovType::Classical, 0.95).unwrap();
     assert_eq!(re.sigma2_u(), 0.0);
     assert_eq!(re.sigma2_lambda(), Some(0.0));
-    assert_eq!(re.two_way_theta(), Some((0.0, 0.0, 0.0)));
+    assert!(re.theta_by_entity().iter().all(|&t| t == 0.0));
+    assert!(re.theta_by_time().unwrap().iter().all(|&t| t == 0.0));
 }
 
 #[test]
@@ -106,7 +107,7 @@ fn swamy_arora_variance_components_clips_negative_sigma2_u_on_an_unbalanced_pane
     assert_eq!(vc.sigma2_u, 0.0);
 
     let re = ReEstimator::fit(input, ReEffects::OneWay, ReCovType::Classical, 0.95).unwrap();
-    assert!(re.theta_by_entity().unwrap().iter().all(|&t| t == 0.0));
+    assert!(re.theta_by_entity().iter().all(|&t| t == 0.0));
     assert_rel(
         *re.estimator().params().get(0, 0),
         -0.075_396_611_992_471_61,

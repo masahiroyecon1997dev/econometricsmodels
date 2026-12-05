@@ -378,7 +378,7 @@ proptest! {
         );
         prop_assume!(est.is_ok());
         let est = est.unwrap();
-        let theta = est.theta_by_entity().unwrap();
+        let theta = est.theta_by_entity();
         let n = case.y.len();
         let quasi = |v: &[f64]| -> Vec<f64> {
             let mut sums = vec![0.0; case.n_entities];

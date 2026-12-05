@@ -66,7 +66,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
 
 `REResult`（`#[pyclass]`）が公開する項目: `params` / `std_errors` / `test_stats`（**t検定**） /
 `p_values` / `conf_lower` / `conf_upper` / `param_names`（`param_names[0]`は常に`"const"`） /
-`residuals` / `dep_var_name` / `n_obs` / `df_resid` / `df_model` / `n_groups`（`dict[str, int]`、`effects`の列名→グループ数、`effects`の順） / `sigma2_eps` / `sigma2_u` / `sigma2_lambda`（2-wayのみ） / `theta`（1-wayのみ） / `theta_entity` / `theta_time` / `theta_total`（2-wayのみ） / `cov_type` / `dk_bandwidth_used` / `dk_kernel_used` /
+`residuals` / `dep_var_name` / `n_obs` / `df_resid` / `df_model` / `n_groups`（`dict[str, int]`、`effects`の列名→グループ数、`effects`の順） / `sigma2_eps` / `sigma2_u` / `sigma2_lambda`（2-wayのみ） / `theta_entity` / `theta_time`（2-wayのみ） / `cov_type` / `dk_bandwidth_used` / `dk_kernel_used` /
 `f_statistic` / `f_p_value`（傾き係数が無ければ`None`） / `log_likelihood` / `aic` / `bic` / `r_squared_within` /
 `r_squared_between` / `r_squared_overall` / `hausman_statistic` / `hausman_p_value` /
 `hausman_df`。
@@ -79,14 +79,17 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   分散のある列が無い、または残りがすべて識別できない列）だけ。
 - **`variance_method`**: 実際に使った推定法（正規化した小文字の`str`。`sigma2_*`・θが、どの推定法の値かを示す）。
 - **分散成分と準偏差変換の重み**: `sigma2_eps`（σ_ε²）・`sigma2_u`（σ_u²、負の推定値は0に切り上げた値）は1-way・
-  2-wayとも`float`。`sigma2_lambda`（σ_λ²、同じく0に切り上げ）は2-wayのみで1-wayは`None`。θは、1-wayは
-  `theta`（`dict[str, float]`、キーはエンティティIDの文字列表現を辞書順に並べたもの（整数IDでも`"10"`が`"2"`より前）→θ_i。`θ_i`は観測数`T_i`で決まるため不均衡パネル
-  でだけ個体間で異なる）、2-wayは`theta_entity`（θ₁）・`theta_time`（θ₂）・`theta_total`（θ₃、θ₁θ₂ではない）
-  の`float`で、使わない側は`None`（`hausman_*`と同じ「該当しなければ`None`」の型安定な形）。
-  値は`plm::ercomp`の`σ²`・`theta`（1-wayは不均衡パネルも）と一致し、1-wayは
-  `linearmodels`の`variance_decomposition`・`theta`とも一致する（不均衡パネルは
-  `fit(small_sample=True)`のとき。既定の`small_sample=False`はσ_u²の式が違う、3.1節）。分散成分と`theta*`は
-  列名キーにせず意図的にこの形のままにしている（理由は`panel-common.md`2.1節）。
+  2-wayとも`float`。`sigma2_lambda`（σ_λ²、同じく0に切り上げ）は2-wayのみで1-wayは`None`。重みは1-way・
+  2-wayで同じ形にする:
+  - `theta_entity`: `dict[str, float]`。キーはエンティティIDの文字列表現を辞書順に並べたもの（整数IDでも
+    `"10"`が`"2"`より前）。値は`1 - sqrt(σ_ε² / (T_i σ_u² + σ_ε²))`で、バランスの2-wayでは全個体が`θ₁`。
+  - `theta_time`: 2-wayのみ（1-wayは`None`）の`dict[str, float]`。キーは時点を時間順に並べたもの（FEの
+    `fixed_effects()`と同じ規約）。値は`1 - sqrt(σ_ε² / (N_t σ_λ² + σ_ε²))`で、バランスでは全時点が`θ₂`。
+  - 2-wayの全体平均の重み`θ₃`は公開しない。分散成分から定まり、GLS変換の内部でだけ使う。公開する項目を
+    個体・時点の重みに揃えるのは、不均衡パネルの2-way GLSが3つの重みの変換では表せないため。
+  - 値は`plm::ercomp`の`σ²`・`theta`（1-wayは不均衡パネルも）と一致し、1-wayは`linearmodels`の
+    `variance_decomposition`・`theta`とも一致する（不均衡パネルは`fit(small_sample=True)`のとき。既定の
+    `small_sample=False`はσ_u²の式が違う、3.1節）。
 - **`dk_bandwidth_used`**: `cov_type="dk"`のとき実際に使われたバンド幅（FEと同じ意味、`fe-spec.md`
   「結果構造体」参照）。`dk`以外は`None`。ハウスマン検定の補助回帰が内部で解決するバンド幅は
   本体と同じ値だが、この項目はRE本体の`fit()`で解決した値を報告する。

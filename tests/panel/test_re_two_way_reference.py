@@ -9,7 +9,7 @@
    全`cov_type`（classical・HC1〜HC3・cluster・Driscoll-Kraay）×合成データのシナリオ
    （一次元でしか変わらない列・絶対年の列・小パネル・不均一分散・系列相関・T=25の
    パネル等）＋実データ（wagepan）で、係数・標準誤差・t値・p値・信頼区間・F統計量・
-   F検定のp値・自由度・分散成分（σ_ε²・σ_u²・σ_λ²）・3つの重み・ハウスマン検定を比べる。
+   F検定のp値・自由度・分散成分（σ_ε²・σ_u²・σ_λ²）・重み・ハウスマン検定を比べる。
    対数尤度・AIC・BIC・パネル固有R²はplmが持たず、plmの係数からの手計算（独立性は限定的）
    との比較になる。
 2. **仕様どおりの独立な手計算**（`_re_oracle.py`）: numpy・statsmodels・scipyだけで
@@ -35,6 +35,7 @@ from _helpers import load_wooldridge_dataset
 from _re_oracle import (
     CONDITIONING_SENSITIVE_KEYS,
     assert_stats_close,
+    constant_weights,
     hand_computed,
     result_stats,
 )
@@ -206,15 +207,20 @@ _PLM_KEYS = (
     "sigma2_lambda",
     "theta_entity",
     "theta_time",
-    "theta_total",
     "hausman_statistic",
     "hausman_p_value",
     "hausman_df",
 )
 
 
-def _plm_stats(entry: dict) -> dict:
+def _plm_stats(case: Case, entry: dict) -> dict:
     out = {key: entry[key] for key in _PLM_KEYS}
+    df = case.frame()
+    for key, column in (
+        ("theta_entity", case.entity_col),
+        ("theta_time", case.time_col),
+    ):
+        out[key] = constant_weights(entry[key], df[column].unique())
     out["conf_int"] = {k: tuple(v) for k, v in entry["conf_int"].items()}
     return out
 
@@ -226,10 +232,10 @@ def _plm_stats(entry: dict) -> dict:
 @pytest.mark.parametrize("case", PLM_CASES, ids=lambda c: c.name)
 def test_matches_plm(reference, case, cov_type):
     """全統計量がplmと一致する（係数・標準誤差・t・p値・信頼区間・F統計量とそのp値・
-    自由度・分散成分・3つの重み・ハウスマン検定、plmが持たない対数尤度・AIC・BIC・
+    自由度・分散成分・重み・ハウスマン検定、plmが持たない対数尤度・AIC・BIC・
     パネル固有R²はplmの係数からの手計算）。"""
     res = case.fit(cov_type)
-    plm = _plm_stats(case.plm(reference)[cov_type])
+    plm = _plm_stats(case, case.plm(reference)[cov_type])
 
     assert_stats_close(
         result_stats(res),
@@ -300,7 +306,7 @@ def test_hand_computed_with_plm_variance_components_matches_plm(
             entry["sigma2_lambda"],
         ),
     )
-    plm = _plm_stats(entry)
+    plm = _plm_stats(case, entry)
     keys = [
         "params",
         "std_errors",
@@ -314,7 +320,6 @@ def test_hand_computed_with_plm_variance_components_matches_plm(
         "hausman_df",
         "theta_entity",
         "theta_time",
-        "theta_total",
     ]
     assert_stats_close(
         hand,

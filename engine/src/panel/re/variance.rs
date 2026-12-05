@@ -206,17 +206,20 @@ fn two_way_variance_components(
 
 /// between回帰（`between_regression`）の結果。
 #[derive(Debug)]
-struct BetweenFit {
+pub(super) struct BetweenFit {
     /// 残差平方和。重み付きなら`Σ w_i ê_i²`（1-wayは`Q_id = Σ T_i ē_i²`）。
-    ssr: f64,
+    pub(super) ssr: f64,
     /// 残差自由度`n_units - p`（`p = K_b + 1`は切片込みの列数、落とした列は数えない）。
-    df_resid: usize,
+    pub(super) df_resid: usize,
     /// `Σ w_i h_i`（`h_i`は重み付き設計行列のレバレッジ）。重みが`T_i`のとき
     /// `tr(B⁻¹S)`（`B = Σ T_i z̄_i z̄_i'`、`S = Σ T_i² z̄_i z̄_i'`）に等しく、不均衡1-wayの
     /// Swamy-Aroraのトレース形の分母`O - tr(B⁻¹S)`に使う。重みなしなら`p`。
-    weighted_leverage: f64,
+    pub(super) weighted_leverage: f64,
     /// 重みの和`Σ w_i`（1-wayは総観測数`O`）。重みなしなら単位数。
     total_weight: f64,
+    /// 重み付き設計行列（行は`√w_i [1, x̄_i]`の残した列）のQR分解の`Q`。不均衡の2-wayのトレース
+    /// （`variance_two_way.rs`の`cross_trace`）が使う。
+    pub(super) basis: Mat<f64>,
 }
 
 /// between回帰（個体平均または時点平均の`[1, x̄]`への最小二乗）。1-way・2-wayで共有する。
@@ -241,7 +244,7 @@ struct BetweenFit {
 /// 単位数が`K_b + 1`以下なら`PanelError::BetweenRegressionFailed`（`kind`が個体平均・時点平均の
 /// どちらの回帰かを持つ）。別名の列を落とした後の設計行列が特異になることは通常無い（相対`1e-7`で落とすので、
 /// `OrthonormalDesign::new_checked`のランク判定（等化した`R`に対する相対`k·ε`）より手前で落とす）が、非有限値などで失敗したときも同じバリアントで返す。
-fn between_regression(
+pub(super) fn between_regression(
     means: &EntityMeans,
     x_scales: &[f64],
     x_names: &[String],
@@ -308,12 +311,13 @@ fn between_regression(
         df_resid: n_units - n_params,
         weighted_leverage,
         total_weight,
+        basis: design.q().to_owned(),
     })
 }
 
 /// 各説明変数の元の列（単位平均ではなく観測値）の最大絶対値。between回帰の一定判定
 /// （`between_column_is_constant`）のスケールに使う。
-fn column_max_abs(x: &[Vec<f64>]) -> Vec<f64> {
+pub(super) fn column_max_abs(x: &[Vec<f64>]) -> Vec<f64> {
     x.iter()
         .map(|col| col.iter().fold(0.0_f64, |acc, v| acc.max(v.abs())))
         .collect()
@@ -379,12 +383,13 @@ pub(super) fn internal_fe(
 /// 内部FE推定の失敗のうち、REの利用者に「何の計算か」が伝わらないもの（自由度不足と、
 /// 内部の最小二乗・F検定の失敗）に、分散成分を推定するwithin回帰の文脈を付ける。
 /// singletonや不均衡な2-wayは、REにも通じるデータの事実を述べるのでそのまま返す。
-fn within_for_variance_component(err: PanelError) -> PanelError {
+pub(super) fn within_for_variance_component(err: PanelError) -> PanelError {
     let wrappable = matches!(
         err,
         PanelError::InsufficientDegreesOfFreedom { .. }
             | PanelError::WithinRegressionFailed { .. }
             | PanelError::FTestFailed { .. }
+            | PanelError::AbsorptionNotConverged { .. }
     );
     // `confidence_level`の範囲違反のように、どの計算で起きても同じ入力の誤りは包まない。
     if wrappable && err.report().code().spec().stage_allowed {

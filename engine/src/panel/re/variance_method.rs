@@ -195,7 +195,7 @@ fn first_stage_variance_components(
 }
 
 /// σ_ε²が正でなければθが定まらない。
-fn check_positive(sigma2_eps: f64, method: VarianceMethod) -> Result<(), PanelError> {
+pub(super) fn check_positive(sigma2_eps: f64, method: VarianceMethod) -> Result<(), PanelError> {
     if sigma2_eps > 0.0 && sigma2_eps.is_finite() {
         Ok(())
     } else {
@@ -207,7 +207,7 @@ fn check_positive(sigma2_eps: f64, method: VarianceMethod) -> Result<(), PanelEr
 }
 
 /// グループ（コード）ごとの平均。
-fn group_means(values: &[f64], groups: &GroupCodes) -> Vec<f64> {
+pub(super) fn group_means(values: &[f64], groups: &GroupCodes) -> Vec<f64> {
     let mut sums = vec![0.0; groups.n_groups()];
     for (&v, &g) in values.iter().zip(groups.codes()) {
         sums[g] += v;
@@ -226,9 +226,9 @@ struct PooledFit {
     xtx_inv: Mat<f64>,
 }
 
-/// 切片と全説明変数へのプールドOLS（Wallace-Hussainの1段目）。`Z = QR`のQR分解から、残差と
-/// `(Z'Z)⁻¹ = R⁻¹R⁻ᵀ`を求める（ランク落ち・悪条件の判定は`OrthonormalDesign::new_checked`）。
-fn pooled_fit(input: &ReInput) -> Result<PooledFit, PanelError> {
+/// 切片と全説明変数へのプールドOLS（Wallace-Hussainの1段目）の設計行列`Z = [1, X] = QR`と`y`。
+/// ランク落ち・悪条件の判定は`OrthonormalDesign::new_checked`。
+pub(super) fn pooled_design(input: &ReInput) -> Result<(OrthonormalDesign, Mat<f64>), PanelError> {
     let n = input.nobs();
     let k = input.x().len();
     let design = Mat::from_fn(
@@ -247,6 +247,12 @@ fn pooled_fit(input: &ReInput) -> Result<PooledFit, PanelError> {
             source: LeastSquaresError::from_rank_deficient(err, &design, &names),
         }
     })?;
+    Ok((qr, y))
+}
+
+/// [`pooled_design`]の残差と`(Z'Z)⁻¹ = R⁻¹R⁻ᵀ`。
+fn pooled_fit(input: &ReInput) -> Result<PooledFit, PanelError> {
+    let (qr, y) = pooled_design(input)?;
     let residuals = qr.residuals(&y, &qr.coordinates(&y));
     Ok(PooledFit {
         residuals,
@@ -256,7 +262,10 @@ fn pooled_fit(input: &ReInput) -> Result<PooledFit, PanelError> {
 
 /// Amemiyaの1段目の残差: `y - x'β̂_within - (ȳ - x̄'β̂_within)`。内部FEの説明変数は全列
 /// （within変動の無い列があれば呼び出し前に拒否済み）で、`fe.params()`が入力の列順に並ぶ。
-fn within_fit_residuals(input: &ReInput, fe: &crate::panel::fe::FeEstimator) -> Vec<f64> {
+pub(super) fn within_fit_residuals(
+    input: &ReInput,
+    fe: &crate::panel::fe::FeEstimator,
+) -> Vec<f64> {
     let n = input.nobs() as f64;
     let beta = fe.params();
     let k = input.x().len();
@@ -273,7 +282,7 @@ fn within_fit_residuals(input: &ReInput, fe: &crate::panel::fe::FeEstimator) -> 
 }
 
 /// `a`・`b`が`p×p`の対称行列でなくてもよい一般の積の対角和`tr(A·B)`。
-fn trace_of_product(a: &Mat<f64>, b: &Mat<f64>) -> f64 {
+pub(super) fn trace_of_product(a: &Mat<f64>, b: &Mat<f64>) -> f64 {
     let p = a.nrows();
     let mut sum = 0.0;
     for i in 0..p {

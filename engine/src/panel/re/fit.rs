@@ -157,7 +157,7 @@ pub(super) fn fit_re(
     // `cov_type`別の共分散行列と、t検定・信頼区間の自由度`df_inference`（`Cluster`は`G-1`、
     // `Dk`は`t_periods-1`、それ以外は`df_resid`）。REの変換済み設計行列には省略された固定効果
     // ダミーが無いため、FEのような補正（フルレバレッジ・fixest流のK）は不要
-    // （`PanelStructure::RandomEffects`、`fit()`のdocコメント「`cov_type`対応」参照）。
+    // （`PanelStructure::RandomEffects`、`re.rs`のモジュールdoc「自由度・標準誤差・F統計量」参照）。
     // 検定対象の傾きの数`q`は`df_model - 1`（`ols::fit`の`k - k_constant`と同じ規約）。
     //
     // 係数の共分散と全体F検定は、変換済み設計行列`X* = QR`の直交座標（`b̃ = Q'y*`、ミート`M̃`）で
@@ -203,7 +203,7 @@ pub(super) fn fit_re(
     // 先頭列が変換済み定数項なので`k_constant=1`、検定対象は傾き`df_model - 1`個。
     // Wald二次形式（`V`が正定値）のため負値にならない
     // （`linearmodels`のSST/SSR方式は極端な不均衡パネルで負値になる、`re.rs`のモジュールdoc
-    // 「F統計量」参照）。
+    // 「自由度・標準誤差・F統計量」参照）。
     let f_test = if df_model == 1 {
         // 傾き係数が無い（定数項のみ）モデル。検定対象が存在しないため`OlsEstimator::fit`
         // 自身の`df_model==0`分岐と同様定義なし（`None`）。

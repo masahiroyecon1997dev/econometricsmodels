@@ -209,8 +209,7 @@ fn re_estimator_fit_matches_plm_reference_on_unbalanced_panel() {
     // `ReCovType::Classical`は`estimator()`委譲
     // でも数値的に正しい（上記アサーション）が、`ReEstimator`自身は常に独自計算
     // した`std_errors()`/`test_stats()`/`p_values()`/`conf_lower()`/`conf_upper()`を
-    // 保持する設計にしたため（`fit()`のdocコメント「`ReEstimator`は常に自前の
-    // フィールドを保持する」参照）、`panel_classical_cov_params`経由の値が
+    // 保持する設計にしたため（`docs/spec/re-spec.md`3.4節）、`panel_classical_cov_params`経由の値が
     // `estimator()`委譲の値と一致する（＝独立した2つの経路が同じ答えを出す）ことも
     // 確認する。
     for j in 0..2 {
@@ -277,7 +276,7 @@ fn re_estimator_fit_hc2_hc3_match_plm_reference() {
     // `linearmodels`にはHC2/HC3の実装が無い（`RandomEffects`/`PanelOLS`どちらも
     // `_cov_estimators`が単一の"heteroskedastic"＝HC1相当のみ）ため、Rの
     // `plm::vcovHC(m, method = "white1", type = "HC2"/"HC3")`と比べる。レバレッジは
-    // 準偏差変換後の設計行列の素の`h_ii`（`fit()`のdocコメント「`cov_type`対応」参照）。
+    // 準偏差変換後の設計行列の素の`h_ii`（`docs/spec/re-spec.md`3.4節）。
     let hc2 = ReEstimator::fit(
         cov_type_reference_input(),
         ReEffects::OneWay,

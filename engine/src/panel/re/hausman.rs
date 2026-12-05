@@ -108,7 +108,7 @@ fn hausman_wald_f(
 /// 比較対象の傾き係数が0個、または検定できる列が残らないなら`Ok(None)`（検定対象が無い）。補助回帰・Wald検定の失敗
 /// （ランク落ち・クラスター数不足・共分散部分行列のほぼ特異性等）は、計算自体が成立しない
 /// ため`PanelError::HausmanTestFailed`として伝播し`fit()`全体を失敗させる（設計行列の
-/// 多重共線性と同じ方針。`re.rs`のモジュールdoc「`None`になるのは…」の項参照）。
+/// 多重共線性と同じ方針。`re.rs`のモジュールdoc「ハウスマン検定」参照）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn re_hausman_test(
     fe: &FeEstimator,

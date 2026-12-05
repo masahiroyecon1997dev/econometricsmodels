@@ -1,5 +1,5 @@
 //! `panel`系統のエラー型`PanelError`と、エラーメッセージに載せる次元・平均の種別。
-//! バリアントの方針と一覧は`common.rs`のモジュールdoc。
+//! バリアントの方針は`common.rs`のモジュールdoc。
 
 use std::fmt;
 

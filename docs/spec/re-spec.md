@@ -460,13 +460,16 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
   別名の列のとき。説明変数がすべて時間不変の場合や、全ての時間変化列の個体平均を加えた場合に
   発生する。`x=[]`は拒否される）。補助回帰のランク落ち・Wald検定の特異性など、計算自体が成立しない場合は
   `hausman_*`を`None`にせず`RE.fit()`が失敗する（設計行列の多重共線性でエラーにするのと
-  同じ方針。HC2・HC3の補助回帰にレバレッジが1の行があるときの`UNIT_LEVERAGE_OBSERVATION`も同じ）。ロバスト共分散が構造的に特異になる場合が典型で、`cluster`ではクラスター数`G`が
+  同じ方針。HC2・HC3の補助回帰にレバレッジが1の行があるときの`UNIT_LEVERAGE_OBSERVATION`も同じ）。ロバストに
+  検定するのは対象の`k×k`ブロックだけなので、補助回帰の係数全体の共分散が極端に悪条件でも、そのブロックが
+  良条件なら成功する。ロバスト共分散が構造的に特異になる場合が典型で、`cluster`ではクラスター数`G`が
   補助回帰の傾き係数の数（`X*`の全傾きと、別名を除いた`X̃`の和。時間不変の列も別名も無ければ`2k`）以下
   （`ValidationError`、OLSの`InsufficientClustersForInference`と
   同じ事前検証）、`dk`では時点数`T`がRE本体の傾き係数の数`q`（時間不変の列も数える。ハウスマン検定の対象より
   多いか同数）以下（`T <= q`、`ValidationError`、全体F検定の条件。
   DK共分散のrankは`T-1`以下のため。FEのF検定と同じ事前検証
-  `PanelError::InsufficientDkPeriodsForInference`）。RE本体は成功する入力でも、`cov_type="cluster"`で
+  `PanelError::InsufficientDkPeriodsForInference`。数値的な特異性判定に任せると、理論上0の固有値に乗る
+  丸め誤差が閾値を超えて巨大な無意味な統計量を返しうる。`T=6`・`k=6`で約3回に2回すり抜けることを実測）。RE本体は成功する入力でも、`cov_type="cluster"`で
   `G <= 2k`の場合はfitが失敗するため、`cov_type="classical"`等を指定するか
   クラスター数を増やす。singleton entity等による内部1-way FE推定の失敗は、
   分散成分（σ_ε²）推定が先に失敗するため`RE.fit()`自体が失敗する（時間不変変数は

@@ -45,7 +45,12 @@ jobs:
         with:
           persist-credentials: false
 
+      # cache-key: Rustのキャッシュのキーはジョブidから作るので、ci_engine.ymlの`test`
+      # ジョブと同じになる。先に終わる向こうがengineの依存だけを保存すると、こちらは完全一致
+      # として保存せず、polars等を毎回コンパイルする。専用のキーで分ける。
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          cache-key: pytest
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:

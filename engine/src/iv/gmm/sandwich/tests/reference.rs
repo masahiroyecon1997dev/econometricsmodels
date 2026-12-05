@@ -116,7 +116,7 @@ fn fit_computes_classical_and_hc_std_errors_matching_manual_sandwich_formula() {
 
     // classical: Ω̂ = σ̂²・Z'Z（σ̂² = Σ(ê-ē)²/df_resid、中心化。この専用テストは
     // weight_type=Robustを使っており、GMMの一次条件はē=0を保証しないため
-    // 中心化の有無が実際に効く。`gmm.rs`のモジュールdoc「classical」の項参照）。
+    // 中心化の有無が実際に効く。`gmm.rs`のモジュールdoc「標準誤差・検定統計量（`cov_type`対応）」参照）。
     let mean_residual: f64 = (0..n).map(|i| *residuals.get(i, 0)).sum::<f64>() / (n as f64);
     let centered_ssr: f64 = (0..n)
         .map(|i| (*residuals.get(i, 0) - mean_residual).powi(2))

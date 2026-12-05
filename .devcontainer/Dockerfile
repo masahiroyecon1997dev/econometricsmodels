@@ -67,6 +67,8 @@ RUN apt update && apt install -y --no-install-recommends gnupg \
 # CRAN公式のDebian向けAPTリポジトリ（bookworm-cran40）を追加しR 4.x系を導入する。
 # 2025年後半以降、CRANのDebian向け署名鍵配布はmarutter_pubkey.ascのURL経由ではなく
 # keyserver.ubuntu.comからのGPG鍵取得方式に変更されている（Ubuntu向けとは別方式）。
+# 署名鍵は2026-11に更新された（旧鍵95C0FAF38DB3CCAD0C080A7BDC78B2DDEABC47B7は2026-11-15に
+# 失効）。鍵は主鍵のフィンガープリント全体で指定する。
 # languageserverはVS CodeのR拡張機能用。
 # -------------------------
 # 鍵は/etc/apt/trusted.gpg.d/ではなく/etc/apt/keyrings/に置き、`signed-by`でCRANの
@@ -75,8 +77,8 @@ RUN apt update && apt install -y --no-install-recommends \
         gnupg dirmngr ca-certificates \
     && install -d -m 0755 /etc/apt/keyrings \
     && gpg --keyserver keyserver.ubuntu.com \
-        --recv-key '95C0FAF38DB3CCAD0C080A7BDC78B2DDEABC47B7' \
-    && gpg --armor --export '95C0FAF38DB3CCAD0C080A7BDC78B2DDEABC47B7' \
+        --recv-key 'BA4EE5DE858FFFA7CFD8563908FC7B745769E9E4' \
+    && gpg --armor --export 'BA4EE5DE858FFFA7CFD8563908FC7B745769E9E4' \
         > /etc/apt/keyrings/cran_debian_key.asc \
     && echo "deb [signed-by=/etc/apt/keyrings/cran_debian_key.asc] https://cloud.r-project.org/bin/linux/debian bookworm-cran40/" \
         > /etc/apt/sources.list.d/cran.list \

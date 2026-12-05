@@ -624,7 +624,8 @@ mod tests {
     }
 
     /// 切片なしで、偶数番目の観測の`x`が全て0（制約にならない行）。標本は偶数番目だけを取るので
-    /// 作業集合が空になり、制約なしの解から始まる。
+    /// 作業集合が空になり、制約なしの解から始まる。分離ありはその解が全ての制約を満たすので
+    /// LPを呼ばず、分離なしは違反した行を足してLPを解く。
     #[test]
     fn starts_from_the_unconstrained_solution_when_every_seed_row_is_inactive() {
         let n = 2 * SEED_ROWS;
@@ -638,13 +639,17 @@ mod tests {
             }
         });
         let (_, scale) = standardize_columns(&x, false);
-        // `x>0`なら1（分離）と、`x`の符号と無関係（分離なし）。
+        // `x>0`なら1（分離）と、そこから1観測だけを反転したもの（分離なし）。反転が少ないので
+        // 目的関数`Σuᵢ`は0にならない（0だとLPに入らず終わる）。
         let separated = Mat::from_fn(n, 1, |i, _| f64::from(i % 4 == 1));
-        let overlapping = Mat::from_fn(n, 1, |i, _| f64::from(i % 8 < 4));
+        let overlapping = Mat::from_fn(n, 1, |i, _| f64::from(i % 4 == 1 && i != 1));
         for (y, expected) in [(separated, true), (overlapping, false)] {
             let rows = SignedRows::new(&x, &scale, &y);
             assert_eq!(seed_rows(&rows).count(), 0);
-            assert_eq!(lp_finds_separation(&rows, &DenseSimplex).unwrap(), expected);
+            assert!(rows.objective()[0] > 0.0);
+            let solver = CountingSolver(Cell::new(0));
+            assert_eq!(lp_finds_separation(&rows, &solver).unwrap(), expected);
+            assert_eq!(solver.0.get() > 0, !expected, "separated={expected}");
         }
     }
 

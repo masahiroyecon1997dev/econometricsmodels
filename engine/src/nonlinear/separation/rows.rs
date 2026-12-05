@@ -36,7 +36,7 @@ pub(super) trait SeparationRows {
     /// LPの目的関数の係数`c = Σᵣ uᵣ`（有効な行の和）。
     fn objective(&self) -> &[f64];
 
-    /// 全ての行の`uᵣ'θ`。LPはブロックごとに走査して全行分の配列を持たないので、テスト専用。
+    /// 全ての行の`uᵣ'θ`。LPはブロックごとに走査して全行分のマージン配列を持たないので、テスト専用。
     #[cfg(test)]
     fn margins(&self, theta: &[f64]) -> Vec<f64> {
         let mut out = vec![0.0; self.n_rows()];

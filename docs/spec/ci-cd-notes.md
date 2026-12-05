@@ -47,8 +47,9 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
     直後の`maturin develop`が作り直して捨てるため。以降の`uv run`は`--no-sync`にする（付けないと
     `uv run`がプロジェクトを入れ直す）。`pip-audit`ジョブ・`cd_docs.yml`・
     `benchmark_performance.yml`も同じ形にする。
-    `setup-rust-toolchain`には`cache-key: pytest`を付ける。Rustのキャッシュのキーはジョブidから
-    作るので、付けないと`ci_engine.yml`の`test`ジョブと衝突し、engineの依存だけのキャッシュを
+    `setup-rust-toolchain`には`cache-key: pytest-py<Pythonの版>`を付ける。版を含めるのは、版が違うと
+    pyo3に依存するクレートが作り直しになるため。専用のキーにするのは、Rustのキャッシュのキーがジョブidから
+    作られ、付けないと`ci_engine.yml`の`test`ジョブと衝突し、engineの依存だけのキャッシュを
     復元して、polars等を毎回コンパイルする。
     import時間チェック（`python -m performance.check_import_time`）は
     直前の`maturin develop`（デバッグ）拡張をそのまま使い、`import econometricsmodels`

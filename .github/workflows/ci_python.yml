@@ -47,10 +47,12 @@ jobs:
 
       # cache-key: Rustのキャッシュのキーはジョブidから作るので、ci_engine.ymlの`test`
       # ジョブと同じになる。先に終わる向こうがengineの依存だけを保存すると、こちらは完全一致
-      # として保存せず、polars等を毎回コンパイルする。専用のキーで分ける。
+      # として保存せず、polars等を毎回コンパイルする。専用のキーで分ける。Pythonの版も
+      # 加えるのは、版が違うとpyo3に依存するクレートが作り直しになるため（キーを共有すると、
+      # 最初に保存した版以外は作り直しを毎回繰り返す）。
       - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
         with:
-          cache-key: pytest
+          cache-key: pytest-py${{ matrix.python-version }}
 
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:

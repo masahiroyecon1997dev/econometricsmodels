@@ -11,7 +11,7 @@
 # 第二段階OLSのレバレッジをそのまま使う実装）で計算でき、本実装
 # （engine/src/iv/two_sls/cov.rsのhc_cov_params、X̂ベースのレバレッジ）と数値一致することを
 # 実機確認済み（iv-spec.md 3.1節。旧記述「ivreg側に確立した参照実装が無い」は
-# `ivreg`がdevcontainerにインストールできなかった時期（CLAUDE.md 10章）の調査に
+# `ivreg`がdevcontainerにインストールできなかった時期（docs/spec/dev-environment.md）の調査に
 # 基づく誤りだった）。
 #
 # 弱操作変数F統計量・Sargan（過剰識別検定）はivregのsummary(diagnostics=TRUE)が

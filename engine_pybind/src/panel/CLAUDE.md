@@ -1,35 +1,27 @@
 # engine_pybind/src/panel/ 実装ノート（FE/FEIV/RE）
 
-このファイルは `engine_pybind/src/panel/` 配下のファイルを読み書きするときだけ自動ロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景は `docs/spec/panel-common.md`（4.7節がバインディング）/ `docs/spec/fe-spec.md` / `docs/spec/re-spec.md` / `docs/spec/fe-iv-spec.md`（4章がバインディング）が正本（このファイルはその要約ではなく差分の索引）。FEIVだけに関わる罠は`fe_iv/CLAUDE.md`に分けてある（下の「サブディレクトリのノート」）。
-
-**エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。実測値・調査の経緯・不採用案の詳細はspecに置き、ここには書かない。
+配下を読み書きすると自動ロードされる。背景は`docs/spec/panel-common.md`（4.7節がバインディング）・`fe-spec.md`・`re-spec.md`・`fe-iv-spec.md`（4章がバインディング）。FEIVだけの罠は`fe_iv/CLAUDE.md`（`panel/fe_iv.rs`を読むだけではロードされないので、手法をまたぐ変更では明示的に読む）。
 
 ## 構成
 
-- FE・REは`panel/fe.rs`・`panel/re.rs`に`*Options`/`*Result`と`build_*_input`（列の抽出・検証・`FeInput`/`ReInput`の構築）・`fit`を置き、`lib.rs`の`fit_fe`/`fit_re`が呼ぶ。FE・RE（・FEIV）で共有するもの（エラー変換・`cov_type`の検査・`effects`の検査と抽出・`n_groups`の組み立て・`extract_time_keys`）は`panel/common.rs`。FEIVは`panel/fe_iv.rs`＋`fe_iv/`（`options`・`option_values`・`gmm_setup`・`input`・`fit`・`result`）で、構成は`iv/common/`と同じ。
-- **`fit`は`cargo test`から直接呼べない（`SelectedData`がGILを要る）ので、数値はPythonからの照合で確かめる。FEIVは`tests/panel/test_fe_iv_binding.py`・`test_fe_iv_gmm_binding.py`が`_lib.fit_fe_iv`を直接呼ぶ**: 純Rust部分の`fit_frame`は`Python`なしで呼べるが、専用のユニットテストは無い。詳細: `docs/spec/panel-common.md`4.7節。
-
-## サブディレクトリのノート
-
-次のファイルは、そのディレクトリ配下のファイルを読み書きするときに、このファイルと一緒に自動ロードされる。`panel/fe_iv.rs`（モジュールの宣言）を読むだけではロードされないので、FE・REとFEIVをまたぐ変更では明示的に読む。
-
-- `fe_iv/CLAUDE.md`: FEIV（2SLSとGMMを1クラスにする・`gmm_weight_type`の既定・未使用オプションの検査・呼び出し時の再変換・標準誤差の数値の検証の分担）。
+- FE・REは`panel/fe.rs`・`re.rs`に`*Options`/`*Result`・`build_*_input`・`fit`を置き、共有（エラー変換・`cov_type`と`effects`の検査と抽出・`n_groups`）は`panel/common.rs`。FEIVは`panel/fe_iv.rs`＋`fe_iv/`。
+- **`fit`は`cargo test`から呼べないので数値はPythonから確かめる（FEIVの`test_fe_iv_binding.py`・`test_fe_iv_gmm_binding.py`は`_lib`を直接呼ぶ）**: 詳細: `panel-common.md`4.7節。
 
 ## FE・RE
 
-- **`n_groups`は`effects`と`group_counts`の非公開フィールドから`dict`にし、個体数・時点数を`engine_pybind`で数え直さない**: 個体数は`FeInput`/`ReInput`が構築時に数えた値、時点数は推定量が`fit`内で数えた値。pickleの状態キーも`effects`・`group_counts`。詳細: `docs/spec/panel-common.md`2.1節・4.7節。
-- **FEの推論・AIC/BIC・R²は`FeEstimator`が計算し直した値を、名前・`n_obs`は`within_input()`を使う。REの`log_likelihood`・`aic`・`bic`は`estimator()`（内部の`OlsEstimator`）の値をそのまま使い、FEのように再計算しない**: REの`df_model`は`OlsInput::k()`と一致し、`ReEstimator`は`aic()`等を持たない。詳細: `docs/spec/panel-common.md`4.7節、`docs/spec/re-spec.md`3.3節。
-- **`FEResult`の固定効果は`LazyFixedEffects`で遅延計算する（初回の`fixed_effects()`かpickle時。`OnceLock`）。`fit`の末尾で推定量を`LazyFixedEffects::new`へムーブするので、他のフィールドはそれより前に借用で計算しておく**: エンティティ数に比例する辞書を使わない利用者に作らせない。`Arc`で共有するので`FEResult`は`Clone`できる（FEIVの`first_stage()`が使う）。返す形は1-way・2-wayとも`{列名: {水準: 効果}}`の入れ子の`dict`。`REResult`は推定量を持たない（ハウスマン検定は`fit()`内で計算済み）。詳細: `docs/spec/panel-common.md`4.7節、`docs/spec/fe-spec.md`3.5節。
-- **`x=[]`はFE・REとも`validate_role_non_empty`で拒否する（engineのFEはk=0を受理するが、バインディングで止める）。`FEOptions`に`include_intercept`を足さない**: 他手法と揃えた（REのnullモデル・ICCは別途検討）。within変換で切片は消える。回帰ガード（engine側のk=0）: `fe_estimator_fit_with_no_regressors_estimates_fixed_effects_only_model`。詳細: `docs/spec/panel-common.md`4.7節。
-- **`cov_type`の既定は`"classical"`（他の手法と同じ）で、`cluster`列は`effects`の列で補わない（`CLUSTER_REQUIRED`）。`hc0`は未知の値と区別して`COV_TYPE_NOT_AVAILABLE_FOR_MODEL`で弾く**: `effects`の順序は検査しないので、暗黙のクラスター列は誤りに気づけない。`hc0`はOLS等では有効なので利用者が混同しやすい。詳細: `docs/spec/panel-common.md`3.1節・3.2節。
-- **`cov_type`の検査は`parse_panel_cov_kind`（値）→`check_panel_cov_options`（未使用のオプション→`dk_time`・`cluster`の欠落→非整数の`dk_bandwidth`）→`resolve_{fe,re}_cov_type`（列）の3段。非整数の検査`check_dk_bandwidth_is_accepted`は`check_panel_cov_options`の末尾にあり、これを通らないFEIVのGMMの経路は自分で最後に呼ぶ。`build_*_input`の報告順（DataFrameを見ない検査→`validate_panel_roles`→列の抽出）を変えるときは`tests/cross_method/test_validation_order.py`を合わせる**: 役割の検査のテストは`validate_panel_roles`を直接呼ぶ形で`common.rs`に集約する。詳細: `docs/spec/panel-common.md`4.7節。
-- **`effects`（固定効果の構造）と`dk_time`（DKの時系列順序）は別の役割で、`cov_type="dk"`では`dk_time`を必須にし`effects`の列にフォールバックしない。`dk_time`は`FeInput`/`ReInput`に渡さず`FeCovType::Dk`/`ReCovType::Dk`の`time`にだけ渡す**: DKは1-wayでも時点列を要り、固定効果の時点粒度とHACの時系列粒度が違うこともある。暗黙の列選びは意図と違っても気づけない。詳細: `docs/spec/panel-common.md`1.1節。
-- **`effects`の列の型は位置で決まる（`effects[0]`は同一性だけのキー、`effects[1]`は時点のキー、FEの3つ目以降は同一性だけ）。エラーの`argument`は`"effects"`に揃え、列は`column`で示す。REは`effects`の順序に意味がある（`[0]`が個体、`[1]`が時点）がバランスパネルでは入れ替えを検出できないので、ドキュメントとテストで保証する**: 詳細: `docs/spec/panel-common.md`4.7節、`docs/spec/re-spec.md`1章。
-- **`effects`・`cluster`・`dk_time`は行ごとの`String`を作らずにコード化する。順序と値のまとめ方は`engine`に任せ、`engine_pybind`は等しさの判定と時点の代表値の取り出しだけを担う。旧経路`extract_group_key_column`は`#[cfg(test)]`のオラクルとして残す**: 詳細: `docs/spec/panel-common.md`4.7節。
-- **空・空白だけのラベルは`factorize_checked_key`の1か所で`COLUMN_BLANK_LABEL`にし、検査は仮グループの代表値だけで行う（全行を数えるのは該当があったときだけ）。オラクルと比べるテストのラベルに空文字列を使わない**: 時点列の空文字列は以前`SINGLETON_GROUP`に見えた。旧経路のオラクルはこの検査を持たない。`"NA"`・前後に空白のあるラベルは正当なラベル。詳細: `docs/spec/panel-common.md`4.7節、`docs/guide/validation.md`。
-- **`REOptions`のフィールド（`variance_method`等）は末尾に追加する**: `FEOptions`と先頭の並びを揃える（`repr`の順とAPIページに出る）。`variance_method`は`build_re_input`の中でパースして返し、`fit`で別にパースしない。詳細: `docs/spec/re-spec.md`1章。
+- **`n_groups`は非公開の`effects`・`group_counts`（pickleの状態キーも同じ）から作り、`engine_pybind`で数え直さない**: 数はengineが数えた値（FE・FEIVは`FeEstimator::n_groups()`、REは`ReInput`の個体数と推定量の時点数）。
+- **FEの推論・AIC/BIC・R²は`FeEstimator`の値、名前・`n_obs`は`within_input()`。REの`log_likelihood`・`aic`・`bic`は`estimator()`の値をそのまま使う**: 詳細: `re-spec.md`3.3節。
+- **FEの固定効果は`LazyFixedEffects`で遅延計算する。推定量をムーブする前に他のフィールドを計算する**: 使わない利用者に作らせない。`Arc`共有で`FEResult`は`Clone`できる。詳細: `fe-spec.md`3.5節。
+- **`x=[]`はバインディングで拒否し、`FEOptions`に`include_intercept`を足さない**: 他手法と揃える。回帰ガード（engine側のk=0）: `fe_estimator_fit_with_no_regressors_estimates_fixed_effects_only_model`。詳細: `panel-common.md`4.7節。
+- **`cov_type`の既定は`"classical"`で、`cluster`列を`effects`で補わない。`hc0`は未知の値と区別して`COV_TYPE_NOT_AVAILABLE_FOR_MODEL`**: 暗黙のクラスター列は誤りに気づけない。詳細: `panel-common.md`3.1節・3.2節。
+- **`cov_type`の検査は値（`parse_panel_cov_kind`・`parse_dk_kernel`）→組合せ（`check_panel_cov_options`）→列（`resolve_{fe,re}_cov_type`）の3段。非整数の`dk_bandwidth`の検査`check_dk_bandwidth_is_accepted`は`check_panel_cov_options`の末尾にあり、通らないFEIVのGMM経路は自分で呼ぶ。報告順を変えるときは`test_validation_order.py`を合わせる**: 詳細: `panel-common.md`4.7節。
+- **`dk`は`dk_time`必須で`effects`にフォールバックせず、`dk_time`は入力型ではなく`CovType::Dk`の`time`にだけ渡す**: 詳細: `panel-common.md`1.1節。
+- **`effects`の列の型は位置で決まる（`[0]`は同一性、`[1]`は時点、FEの3つ目以降は同一性）。エラーの`argument`は`"effects"`、列は`column`。REの順序の入れ替えはバランスパネルで検出できないのでドキュメントとテストで保証する**: 詳細: `re-spec.md`1章。
+- **`effects`・`cluster`・`dk_time`は行ごとの`String`を作らずにコード化し、順序と値のまとめ方はengineに任せる。`extract_group_key_column`はテストのオラクルとしてだけ残す**: 詳細: `panel-common.md`4.7節。
+- **空・空白だけのラベルは`factorize_checked_key`の1か所で`COLUMN_BLANK_LABEL`にする（`"NA"`は正当なラベル）。オラクルと比べるテストに空文字列を使わない**: オラクルはこの検査を持たない。詳細: `panel-common.md`4.7節。
+- **`REOptions`のフィールドは末尾に足し、`variance_method`は`build_re_input`の中でパースする**: `FEOptions`と先頭の並びを揃える（`repr`とAPIページに出る）。
 
 ## Rust側の罠
 
-- **engine側で`PanelError`に新しいバリアントを足したら、`cargo build -p engine`だけでなく`cargo test --workspace`まで確かめる**: `panel_error_to_pyerr`は`to_pyerr`を呼ぶだけで`engine_pybind`の更新は要らないが、`report()`への`code`の足し忘れはengineのコンパイルエラーになる。
-- **本番未接続（`#[pymodule]`未登録）だがテストから呼ばれる関数を足すときは、呼び出しグラフを辿って波及する`#[expect(dead_code)]`が無いか確かめ、あれば`#[allow(dead_code)]`にする**: 呼ばれる既存の関数が`cargo test`/`clippy --all-targets`で到達可能になり、`unfulfilled_lint_expectations`が`-D warnings`でエラーになる。
+- **`PanelError`にバリアントを足したら`cargo test --workspace`まで確かめる**: `report()`の`code`の足し忘れはengineのコンパイルエラーになる。
+- **本番未接続でテストから呼ぶ関数を足すときは、呼び出し先の`#[expect(dead_code)]`を`#[allow]`にする**: `--all-targets`で`unfulfilled_lint_expectations`になる。

@@ -1,8 +1,6 @@
 # engine/src/iv/ 実装ノート（2SLS/GMM）
 
-このファイルは `engine/src/iv/` 配下のファイルを読み書きするときだけ自動ロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景・数式・実測は`docs/spec/iv-spec.md`（GMMの白色化は`docs/spec/orthogonal-coordinates.md`4.2節）が正本（このファイルはその要約ではなく差分の索引）。GMMだけ、または`common/`の第一段階・診断だけに関わる罠はサブディレクトリの`CLAUDE.md`に分けてある（下の「サブディレクトリのノート」）。
-
-**エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。実測値・調査の経緯・不採用案の詳細はspecに置き、ここには書かない。
+このファイルは `engine/src/iv/` 配下のファイルを読み書きするときだけ自動ロードされる。設計の背景・数式・実測は`docs/spec/iv-spec.md`（GMMの白色化は`docs/spec/orthogonal-coordinates.md`4.2節）が正本。GMMだけ、または`common/`の第一段階・診断だけに関わる罠はサブディレクトリの`CLAUDE.md`に分けてある（下の「サブディレクトリのノート」）。
 
 ## ファイル構成
 
@@ -20,8 +18,9 @@
 
 ## 新しいIV系手法の`fit()`に入れるもの
 
-- **`fit()`冒頭で`crate::shared::parallelism::ensure_serial()`を呼ぶ**（第一段階の`OlsEstimator::fit`でも呼ばれるが冪等）: faerの暗黙の全コア並列はtall-skinnyな設計行列で20〜200倍遅く不安定になる。回帰ガード: `two_sls/fit/tests/basic.rs`の`fit_pins_faer_global_parallelism_to_seq`。詳細: `.claude/rules/rust-style.md`「パフォーマンス」。
+- **`fit()`冒頭で`crate::shared::parallelism::ensure_serial()`を呼ぶ**（第一段階の`OlsEstimator::fit`でも呼ばれるが冪等）: faerの暗黙の全コア並列は遅く不安定になる。回帰ガード: `two_sls/fit/tests/basic.rs`の`fit_pins_faer_global_parallelism_to_seq`。詳細: `.claude/rules/rust-style.md`「パフォーマンス」。
 - **入力の検証は`common/validation.rs`の`validate_iv_fit_inputs`に集約し、2SLS・GMMの`fit()`と`engine_pybind`（`compute_first_stage`より前）が共有する。`k`・`l`・`q`の式を呼び出し側に複製しない**: 順序は`confidence_level` → `gmm_max_iter` → `gmm_tol` → 識別 → 観測数 → クラスター数 → 定数`y`。`engine_pybind`が先に呼ばないと第一段階が先に失敗し、Pythonから構造方程式の検証に到達できない。詳細: `docs/spec/iv-spec.md`1.1節。
+- **全体Waldの失敗は`shared::wald::name_unit_leverage_cause`で原因がレバレッジ1の行かを言い換える（`Q`を手放す前に呼ぶ）**: 言い換えないと`MATRIX_NEAR_SINGULAR`になり原因が分からない。
 
 ## 入力検証とクラスター
 
@@ -35,18 +34,18 @@
 
 - **新しい診断統計量では「`cov_type`に追従するか、固定の計算方式か」と「失敗したら`fit()`ごと失敗させるか、その統計量だけ`None`にするか（`None`にする理由をどこまで広げるか）」を独自に決めず、都度ユーザーに確認する**: 既存の判断は統計量ごとに違う（弱操作変数のFは常に等分散前提、Wu-Hausmanと2SLSの過剰識別検定は`cov_type`に追従、Sargan・GMMのHansen Jの失敗は伝播）。詳細: `docs/spec/iv-spec.md`3.4節〜3.6節。
 - **Sargan・GMMのHansen Jの計算失敗は`None`にせず`IvError`として伝播する**（2SLSのロバストな過剰識別検定は別）: 使う行列は点推定で反転済みの行列の再利用で、特異は理論上到達不能。詳細: `docs/spec/iv-spec.md`3.5節。
-- **2SLSの過剰識別検定（`two_sls/overid.rs`）は`cov_type`に追従する。`Classical`以外は2SLS残差から重み`S`を作ってGMMを再推定した解のHansen Jにし、2SLS残差のままの`(Z'e)'S⁻¹(Z'e)`は使わない。`None`にするのは丁度識別・`Cluster`で`G<l`・重みの白色化と`Ĝ`の分解の`NearSingularMatrix`の3つだけ**: 2SLS残差での形はχ²に従わず、不均一分散で棄却率が名目からずれる。診断1つのために`fit()`を失敗させない（近共線な外生変数×クラスターで実際に退行した）。回帰ガード: `two_sls/overid.rs`の`equals_the_two_step_gmm_hansen_j_of_the_same_weight`、`tests/cross_method/test_near_collinear_exact.py`。詳細: `docs/spec/iv-spec.md`3.5節。
+- **2SLSの過剰識別検定（`two_sls/overid.rs`）は`cov_type`に追従する。`Classical`以外は2SLS残差から重み`S`を作ってGMMを再推定した解のHansen Jにし、2SLS残差のままの`(Z'e)'S⁻¹(Z'e)`は使わない。`None`にするのは丁度識別・`Cluster`で`G<l`・重みの白色化と`Ĝ`の分解の`NearSingularMatrix`の3つだけ**: 2SLS残差での形はχ²に従わず、不均一分散で棄却率が名目からずれる。診断1つのために`fit()`を失敗させない。回帰ガード: `two_sls/overid.rs`の`equals_the_two_step_gmm_hansen_j_of_the_same_weight`、`tests/cross_method/test_near_collinear_exact.py`。詳細: `docs/spec/iv-spec.md`3.5節。
 
 ## 2SLSとGMMの共有範囲
 
 - **`TwoSlsEstimator`と`GmmEstimator`の`fit()`は独立に実装し、GMMを2SLSへ委譲しない。共通の読み出し口は`common/estimate.rs`の`IvEstimate` trait（`engine_pybind`が`IVResult`の共通フィールドを一度だけ詰める口）で、推定量ごとに意味が違うもの（`sargan_*`・`hansen_j_*`・`wu_hausman_*`・`n_iter`等）は入れない。traitを広げるのは3つ目の推定量が出てから**: `Classical`のGMMと2SLSは点推定が一致するが、持つ推論統計量の範囲が違う（理由は`docs/spec/iv-spec.md`1.2節）。詳細: `docs/spec/iv-spec.md`1.2節・3.1節。
-- **共分散・検定の中立な計算（classicalの共分散・HCの行スケール`hc_scales`と`hc_meat`・`hac_meat`・`cluster_meat`と補正・HACラグの解決・Waldの二次形式`wald_quadratic_form`（対称化込み）と`wald_f_test`/`wald_chi2_test`）は`shared/`の共有関数を使い、推定量ごとに複製しない。スコアに依存する部分（HCのレバレッジ、小標本補正の分母）だけを推定量が決めて値として渡す（`HcScale`）**: 複製すると`Par::Seq`やWaldの対称化のような数値上の修正が片方に漏れる（IV・TobitだけWaldの対称化が無く、準共線で大きく外れた）。回帰ガード: `tests/cross_method/test_wald_ill_conditioned.py`。詳細: `docs/spec/iv-spec.md`3.1節。
+- **共分散・検定の中立な計算（classicalの共分散・HCの行スケール`hc_scales`と`hc_meat`・`hac_meat`・`cluster_meat`と補正・HACラグの解決・Waldの二次形式`wald_quadratic_form`（対称化込み）と`wald_f_test`/`wald_chi2_test`）は`shared/`の共有関数を使い、推定量ごとに複製しない。スコアに依存する部分（HCのレバレッジ、小標本補正の分母）だけを推定量が決めて値として渡す（`HcScale`）**: 複製すると`Par::Seq`やWaldの対称化のような数値上の修正が片方に漏れる。回帰ガード: `tests/cross_method/test_wald_ill_conditioned.py`。詳細: `docs/spec/iv-spec.md`3.1節。
 - **レバレッジが1の行（HC2・HC3）は共有の`hc_scales`が`UnitLeverage`を返す。呼び出し側でレバレッジを検査しない**: 係数の標準誤差と第一段階は失敗させ、診断（KP・有効Fは`hc_row_scales`が`None`、Wu-Hausmanは`None`）は`fit()`を止めない。詳細: `docs/spec/iv-spec.md`3.6節。
 - **2SLSの点推定・Sargan・部分F・Wu-Hausmanの列は`shared/instrumental_variables.rs`の行列版を使い、`OlsEstimator`で第二段階を回さない（`second_stage`フィールドを持たない）**: 共分散・全体FがQRを共有するので1本で済む。`n_absorbed`で固定効果つき（FEIV）も同じ関数を呼べる（個体ダミー入りとwithin変換が一致するFrisch-Waugh-Lovell）。回帰ガード: `dummies_in_the_regressors_equal_the_demeaned_data_with_absorbed_parameters`。詳細: `docs/spec/iv-spec.md`3.4.1節。
 
 ## テスト
 
-- **HACのテストは`lags=None`・`lags=Some(正の値)`（Bartlettのループ本体）・`time_order`の3種を最初からそろえ、`cargo llvm-cov`の欠落行で確かめる**: `lags=Some(0)`とエラーパスだけではループ本体が通らず、%では気づかなかった。回帰ガード: `two_sls/cov/tests/hac.rs`の`manual_hac_std_errors`、`gmm/fit/tests/weight_robust_hac.rs`の`fit_computes_hac_weighted_estimate_matching_manual_formula_with_lags_two`・`fit_with_hac_weight_type_and_auto_lags_matches_explicit_lags_two`・`fit_with_hac_weight_type_respects_time_order`。詳細: `docs/spec/iv-spec.md`4章。
-- **新しいgetterを足したら、`fit_succeeds_when_over_identified`（`two_sls`・`gmm`の`fit/tests/basic.rs`）のメタデータのテストに追記する**: 値のテストは主要な値しか読まず、単純なgetterが未カバーになった。
+- **HACのテストは`lags=None`・`lags=Some(正の値)`（Bartlettのループ本体）・`time_order`の3種を最初からそろえ、`cargo llvm-cov`の欠落行で確かめる**: `lags=Some(0)`とエラーパスだけではループ本体が通らない（カバレッジの%では分からない）。回帰ガード: `two_sls/cov/tests/hac.rs`の`manual_hac_std_errors`、`gmm/fit/tests/weight_robust_hac.rs`の`fit_computes_hac_weighted_estimate_matching_manual_formula_with_lags_two`・`fit_with_hac_weight_type_and_auto_lags_matches_explicit_lags_two`・`fit_with_hac_weight_type_respects_time_order`。詳細: `docs/spec/iv-spec.md`4章。
+- **新しいgetterを足したら、メタデータのテスト（`two_sls/fit/tests/basic.rs`の`fit_succeeds_when_over_identified`、`gmm/fit/tests/basic.rs`の`fit_exposes_basic_metadata_getters`）に追記する**: 値のテストは主要な値しか読まず、単純なgetterが未カバーになった。
 - **linearmodelsとの対応関係（`cov_type`↔`cov_type`/`debiased`、Wu-Hausmanは`res.wooldridge_regression`と照合すること等）は`benchmark/iv/references/linearmodels_ref.py`のモジュールdocstringが正本。IVのpytestを書く前・GMMの`cov_type`対応を変える前にまずそこを読む**: 詳細: `docs/spec/iv-spec.md`3.1節・3.2節・4章。
 - **proptestの生成器は`common/proptest_support.rs`に一本化して2SLS・GMMで共有する。列順序の不変性へのバグ注入は`Z`ではなく`X`側の列で行い、GMMで`Z`の列の変換への不変性を安易に期待しない。`n > 50`のときだけ発現する注入でproptestだけが失敗することを確かめ、生成された`proptest-regressions/`はコミットしない**: 2段階GMMの重みは`Z`の変換に追従する。詳細: `docs/spec/iv-spec.md`4章「property-basedテスト」。

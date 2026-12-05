@@ -1,8 +1,6 @@
 # engine/src/panel/fe_iv/ 実装ノート（FEIV。2SLSとGMM）
 
-このファイルは `engine/src/panel/fe_iv/` 配下のファイルを読み書きするときだけ自動ロードされる（親の`engine/src/panel/CLAUDE.md`も一緒にロードされる）。ファサードの`fe_iv.rs`を読むだけではロードされない（`fe_iv/two_sls.rs`・`fe_iv/gmm.rs`はこのディレクトリにあるのでロードされる）。FE-GMMの`gmm.rs`・`gmm/`を読むとIVのGMMと共有する核の罠（`.claude/rules/engine-gmm-core.md`）が、`common/weak_instruments.rs`を読むと弱操作変数の診断の核の罠（`.claude/rules/engine-weak-instruments.md`）が一緒にロードされる。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景・実測は`docs/spec/fe-iv-spec.md`、定義式は`docs/methods/fe_iv.md`が正本。
-
-**エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。実測値・調査の経緯・不採用案の詳細はspecに置き、ここには書かない。
+このファイルは `engine/src/panel/fe_iv/` 配下のファイルを読み書きするときだけ自動ロードされる（親の`engine/src/panel/CLAUDE.md`も一緒にロードされる）。ファサードの`fe_iv.rs`を読むだけではロードされない（`fe_iv/two_sls.rs`・`fe_iv/gmm.rs`はこのディレクトリにあるのでロードされる）。FE-GMMの`gmm.rs`・`gmm/`を読むとIVのGMMと共有する核の罠（`.claude/rules/engine-gmm-core.md`）が、`common/weak_instruments.rs`を読むと弱操作変数の診断の核の罠（`.claude/rules/engine-weak-instruments.md`）が一緒にロードされる。設計の背景・実測は`docs/spec/fe-iv-spec.md`、定義式は`docs/methods/fe_iv.md`が正本。
 
 ## FEIV
 
@@ -17,6 +15,6 @@
 - **FE-GMMのWald失敗でレバレッジ1の行を名指しするときは、`Z̃`でなく`GmmSolution::effective_regressors`（`Z S⁻¹Z'X`の列空間）のレバレッジを使う**: 残差が0と言えるのはこの列に直交するからで、操作変数だけのダミーは`Z̃`のレバレッジが1でも残差が0でない。robust・cluster重みは、1段階目の残差が0の方向で重みがほぼ特異になり、Wald検定より前に`GMM_WEIGHT`か`GMM_BREAD`（丸めで変わる。テストで片方に固定しない）で止まる（名指ししない）。回帰ガード: `gmm/fit/tests/validation.rs`の`rows_fitted_only_by_an_excluded_instrument_are_not_named`（説明変数のダミーだけのテストはどちらの列でも通る）。
 - **FE-GMMの`Ω̂`は`panel_moment_covariance`に白色化した`Z̃`を渡して`Ω̃`を直接得る。HC2・HC3のレバレッジは`Z̃`の素のレバレッジ＋吸収した効果のレバレッジ（`leverage_full`）で、`iv::gmm`の定義とは違う。`panel_cov_params`は触らず、`Cluster`・`Dk`の事前検証と`K`だけを`cluster_setup`・`dk_setup`で共有する**: 詳細: `docs/spec/fe-iv-spec.md`3.5節、`docs/spec/orthogonal-coordinates.md`4.2節。
 - **弱操作変数診断の`n_absorbed`は診断・`cov_type`ごとに違う（部分F・CD・`Classical`・HC・DKは`neffects`、`Cluster`は`fe_cluster_k_correction`の`K − l`）。`Hc2`・`Hc3`は`ScoreCovariance::HcAbsorbed`、DKは`ScoreCovariance::Dk`**: 共有関数のシグネチャは変えず、呼び出し側が渡す数を決める。診断は第一段階だけに依存するので、同じデータ・`cov_type`ならGMMと2SLSで同じ値（`gmm/fit/tests/first_stage.rs`）。詳細: `docs/spec/fe-iv-spec.md`3.3節・3.4節。
-- **Wu-Hausmanの補助FE回帰は`tests_slopes=false`で回し、`G`が`k+1`〜`k+k_endog`でも値を持たせる（IV本体と違う）。構造式の共分散・F検定の後に回す。自由度不足・`v̂`の分散ゼロ・完全適合・特異は`None`、それ以外は`stage=WU_HAUSMAN_REGRESSION`で返す**: 使うのは`v̂`の`k_endog × k_endog`部分行列。詳細: `docs/spec/fe-iv-spec.md`3.4節。
+- **Wu-Hausmanの補助FE回帰は`tests_slopes=false`で回し、`G`が`k+1`〜`k+k_endog`でも値を持たせる（IV本体と違う）。構造式の共分散・F検定の後に回す。自由度不足・`v̂`の分散ゼロ・完全適合・特異・レバレッジ1の行は`None`、それ以外は`stage=WU_HAUSMAN_REGRESSION`で返す**: 使うのは`v̂`の`k_endog × k_endog`部分行列。詳細: `docs/spec/fe-iv-spec.md`3.4節。
 - **FE-GMMの`fixed_effects()`は構造式の`FeInput`を保持せず呼び出し時に`structural_fe_input`で組み立てる（`Result`を返す）。C統計量（`fe_gmm_c_statistic`）は推定量のメソッドにせず、呼び出し時に`prepare_within`で変換し直す。FE-2SLSの`c_stat()`用の関数はengineに足さない（バインディングが`FeWeightType`を決めて同じ関数を呼び、`Dk`は弾く）**: `fit()`後に`n(1+k)`個の複製を持たない。C統計量の検査は`prepare_within`が先、`target`・`weight`が後。詳細: `docs/spec/fe-iv-spec.md`3.5節。
 - **FE-GMMをダミー入りの`iv::gmm`と照合（FWL）するのは`OneStep`と`Classical`重みの2段階だけにする**: ロバスト・クラスター重みの2段階は重みを作る残差がwithin残差と違い、反復は3回目の推定から一致しない。詳細: `docs/spec/fe-iv-spec.md`3.5節・6.1節。

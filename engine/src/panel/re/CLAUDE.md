@@ -1,8 +1,6 @@
 # engine/src/panel/re/ 実装ノート（RE）
 
-このファイルは `engine/src/panel/re/` 配下のファイルを読み書きするときだけ自動ロードされる（親の`engine/src/panel/CLAUDE.md`も一緒にロードされる）。ファサードの`re.rs`を読むだけではロードされない。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景・実測は`docs/spec/re-spec.md`（FE/RE共通は`docs/spec/panel-common.md`）、定義式は`docs/methods/re.md`が正本。
-
-**エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。実測値・調査の経緯・不採用案の詳細はspecに置き、ここには書かない。
+このファイルは `engine/src/panel/re/` 配下のファイルを読み書きするときだけ自動ロードされる（親の`engine/src/panel/CLAUDE.md`も一緒にロードされる）。ファサードの`re.rs`を読むだけではロードされない。設計の背景・実測は`docs/spec/re-spec.md`（FE/RE共通は`docs/spec/panel-common.md`）、定義式は`docs/methods/re.md`が正本。
 
 ## RE
 
@@ -19,4 +17,4 @@
 - **σ_ε²=0の2つの場合を区別する**: σ_ε²=σ_u²=0の同時ゼロは`θ_i`が`0/0`でNaNが全観測に伝播する（未対応）。σ_ε²=0単独は内部FEが完全適合を先に`PerfectFit`（`stage=VARIANCE_COMPONENT_WITHIN_REGRESSION`）で止める。REの最終回帰（`fit_auxiliary`）とハウスマン補助回帰は完全フィット・定数の判定をしない（被説明変数が準偏差変換後の値）。詳細: `docs/spec/re-spec.md`3.1節。
 - **`quasi_demean_two_way`を2段階の`quasi_demean_column`で代替しない**: `θ₃ = θ₁ + θ₂ - 1 + σ_ε/σ₄ ≠ θ₁θ₂`。`σ_u²=0`または`σ_λ²=0`なら`θ₃`は厳密に0にする。詳細: `docs/spec/re-spec.md`3.2節。
 - **全エンティティの`ȳ_i.`が一致する退化データでは、between回帰は`σ_u²=0`で成功し、`OlsEstimator`の推論表は`0/0`のt統計量を`p_value=NaN`で返す（panicしない）。係数のSEが0になる退化データを`OlsEstimator`に渡すテストではこの挙動に注意する**: 回帰ガード: `swamy_arora_variance_components_does_not_panic_when_entity_means_are_all_zero`、`shared/inference.rs`のテスト。
-- **RE（1-way・2-way）の参照値は`tests/fixtures/benchmarks/re_two_way.json`・`re_time_invariant.json`・`re_variance_method.json`、`plm`が失敗する入力の唯一の参照は`tests/support/_re_oracle.py`。engineの単体テストの小パネル（6×4）の`plm`値は`re_two_way.json`の`small_hand_*`と同じ値を埋め込んでいる**: engineはJSONに依存しない。詳細: `docs/spec/re-spec.md`4章。
+- **REの参照値は`tests/fixtures/benchmarks/re*.json`（1-wayの`re`・`re_crosscheck`・`re_gls`、`re_two_way`・`re_time_invariant`・`re_variance_method`・`re_statsmodels_cluster`）、`plm`が失敗する入力の唯一の参照は`tests/support/_re_oracle.py`。engineの単体テストの小パネル（6×4）の`plm`値は`re_two_way.json`の`small_hand_*`と同じ値を埋め込んでいる**: engineはJSONに依存しない。詳細: `docs/spec/re-spec.md`4章。

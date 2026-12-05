@@ -1,8 +1,6 @@
 # engine/src/nonlinear/tobit/ 実装ノート（Tobit）
 
-このファイルは `engine/src/nonlinear/tobit/` 配下のファイルを読み書きするときだけ自動ロードされる（親の`engine/src/nonlinear/CLAUDE.md`も一緒にロードされる）。ファサードの`tobit.rs`を読むだけではロードされない。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景・数式・実測は`docs/spec/tobit-spec.md`・`docs/spec/orthogonal-coordinates.md`が正本。
-
-**エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。実測値・調査の経緯・不採用案の詳細はspecに置き、ここには書かない。
+このファイルは `engine/src/nonlinear/tobit/` 配下のファイルを読み書きするときだけ自動ロードされる（親の`engine/src/nonlinear/CLAUDE.md`も一緒にロードされる）。ファサードの`tobit.rs`を読むだけではロードされない。設計の背景・数式・実測は`docs/spec/tobit-spec.md`・`docs/spec/orthogonal-coordinates.md`が正本。
 
 ## スケーリングと座標
 

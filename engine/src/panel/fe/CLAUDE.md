@@ -1,12 +1,10 @@
 # engine/src/panel/fe/ 実装ノート（FE）
 
-このファイルは `engine/src/panel/fe/` 配下のファイルを読み書きするときだけ自動ロードされる（親の`engine/src/panel/CLAUDE.md`も一緒にロードされる）。ファサードの`fe.rs`を読むだけではロードされない。ここに書くのは「削除するとClaudeが同じ間違いを繰り返す」レベルの既知の罠のみ。設計の背景・実測は`docs/spec/fe-spec.md`（FE/RE共通は`docs/spec/panel-common.md`）、定義式は`docs/methods/fe.md`が正本。
-
-**エントリの書式**: `**ルール（してはいけないこと）**: 理由を1〜2行。回帰ガード: テスト名。詳細: specの節`。実測値・調査の経緯・不採用案の詳細はspecに置き、ここには書かない。
+このファイルは `engine/src/panel/fe/` 配下のファイルを読み書きするときだけ自動ロードされる（親の`engine/src/panel/CLAUDE.md`も一緒にロードされる）。ファサードの`fe.rs`を読むだけではロードされない。設計の背景・実測は`docs/spec/fe-spec.md`（FE/RE共通は`docs/spec/panel-common.md`）、定義式は`docs/methods/fe.md`が正本。
 
 ## FE
 
-- **`FeEstimator`は`OlsEstimator`を経由せず、within変換後の設計行列のQR（`OrthonormalDesign::new_checked`）1本で係数・残差・共分散・F検定を求める。n×kの列ピボットQRと`(X̃'X̃)⁻¹`を足さない**: 2本目のQRで+25〜41%遅くなった。直交座標なので傾きの相関が極端でも`hc1`・`cluster`が通る。`x=[]`（k=0）はengineでは受理する（拒否は`engine_pybind`）。完全適合と、設計行列のランク落ち・ほぼ特異は`WithinRegressionFailed`。`FTestFailed`はF検定の共分散部分行列が数値的にほぼ特異な場合だけ。詳細: `docs/spec/fe-spec.md`3.1節。
+- **`FeEstimator`は`OlsEstimator`を経由せず、within変換後の設計行列のQR（`OrthonormalDesign::new_checked`）1本で係数・残差・共分散・F検定を求める。n×kの列ピボットQRと`(X̃'X̃)⁻¹`を足さない**: 2本目のQRは大きく遅くなる。直交座標なので傾きの相関が極端でも`hc1`・`cluster`が通る。`x=[]`（k=0）はengineでは受理する（拒否は`engine_pybind`）。完全適合と、設計行列のランク落ち・ほぼ特異は`WithinRegressionFailed`。`FTestFailed`はF検定の共分散部分行列が数値的にほぼ特異な場合だけ。詳細: `docs/spec/fe-spec.md`3.1節。
 - **2-wayはバランス（`covers_every_combination`: `n == N×T`かつ重複なし）のときだけ閉形式（entity→timeの2段階のquasi-demean）、それ以外は交互射影。件数の一致だけでバランスと判定しない**: 重複と欠落が相殺する入力を見逃す。FEの2-wayは同じ組合せの重複行を許す（必ず不均衡側に入る）。`validate_balanced_panel`はREの2-wayだけが使う。詳細: `docs/spec/fe-spec.md`3.1節。
 - **不均衡な2-way・3次元以上（`MultiWay`）の交互射影は誤差が残るので、分散ゼロ・完全適合の判定に射影の誤差の見積もり（`Projected::error_bound`、`column_is_zero_variance_with_noise`）を足す**: 他の落とし穴: 自由度は連結成分の数によらず`k + N + T − 1`（fixest・linearmodelsと同じ）、HC2/HC3のダミーのレバレッジは小さい次元の密な行列で解く（`dummy_leverage`、水準数3000が上限。引き算の丸めはTwoSumで集める）、`fixed_effects()`は連結成分ごとに基準を0にする、鎖状のパネルは掃引が鎖長の2乗で増え`AbsorptionNotConverged`になる。詳細: `docs/spec/fe-spec.md`3.1節・3.5節・3次元以上の固定効果のテスト。
 - **singletonはwithin変換の前に生の各次元（`effects`の順）から数えて`SingletonGroup`にし、下流の特異行列エラーとして偶発的に検出させない**: 2-wayは`time`の存在確認が先。詳細: `docs/spec/fe-spec.md`3.1節。

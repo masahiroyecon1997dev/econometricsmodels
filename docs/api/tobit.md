@@ -2,7 +2,7 @@
 
 **Tobit**: [Usage](../usage/tobit.md) · **Options and results** · [Definitions](../methods/tobit.md)
 
-`Tobit` estimates a censored normal regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`), and its results add `marginal_effects()`, `predict()`, `augment()` and `censoring_fit_check()`. The tests are z tests, and `sigma` is reported as an estimated parameter (`param_names` is `["const", <x…>, "sigma"]`).
+`Tobit` estimates a censored normal regression model by maximum likelihood. It shares the general API shape with [OLS](ols.md) (`data`/`y`/`x`/`options` constructor, `.fit()`). Its results provide `predict()` and `augment()`, as OLS results do, and add `marginal_effects()` and `censoring_fit_check()`. The tests of individual parameters are z tests (the overall Wald test is chi-squared), and `sigma` is reported as an estimated parameter (`param_names` is `["const", <x…>, "sigma"]`).
 
 `TobitOptions.lower` (default `0.0`) and `upper` (default `None`) set the censoring bounds; `None` means that side is not censored. For a right-censored-only model pass `lower=None` explicitly. The likelihood, the bounds the data must satisfy, the Wald overall test, the four prediction `target` values and the censoring fit check are defined in [Definitions: Tobit](../methods/tobit.md).
 

@@ -55,18 +55,20 @@ A positive coefficient moves probability towards the higher categories: `math.ex
 
 ## Standard errors and solvers
 
-`OrderedLogitOptions` takes the same `cov_type` (`"classical"`, `"opg"`, `"hc0"`, `"hc1"` or `"cluster"`) and `solver` (`"newton"`, `"bfgs"` or `"lbfgs"`) as `LogitOptions`; see [Options and results](../api/ordered_logit.md) for the full list. The estimates do not depend on `cov_type`, and tests and confidence intervals always use the normal distribution (`stat_dist` is `"normal"`). All three solvers target the same estimate; in the verification scenarios `"bfgs"` and `"lbfgs"` agree with `"newton"` to about `5e-7` in relative terms (see [Solvers and convergence](../methods/ordered_logit.md#solvers-and-convergence)). Use `"newton"` when the closest agreement is needed.
+`OrderedLogitOptions` takes the same `cov_type` (`"classical"`, `"opg"`, `"hc0"`, `"hc1"` or `"cluster"`) and `solver` (`"newton"`, `"bfgs"` or `"lbfgs"`) as `LogitOptions`; see [Options and results](../api/ordered_logit.md) for the full list. The estimates do not depend on `cov_type`, and the tests of individual parameters and the confidence intervals use the normal distribution (`stat_dist` is `"normal"`), and the overall likelihood-ratio test uses a chi-squared distribution. All three solvers target the same estimate; in the verification scenarios `"bfgs"` and `"lbfgs"` agree with `"newton"` to about `5e-7` in relative terms (see [Solvers and convergence](../methods/ordered_logit.md#solvers-and-convergence)). Use `"newton"` when the closest agreement is needed.
 
-Keep the default unless you have a reason to change it, and use `"cluster"` when the observations are grouped.
+For the standard errors, keep the default `cov_type` unless you have a reason to change it, and use `"cluster"` when the observations are grouped.
 
 | `cov_type` | Use it when |
 |---|---|
 | `"classical"` (default) | You trust the model specification (the inverse of the observed information matrix) |
 | `"opg"` | You trust the model specification and want the estimate based on the outer product of the scores |
-| `"hc0"`, `"hc1"` | You want standard errors that do not rely on the model being exactly right (a sandwich estimator; under misspecification they describe the pseudo-true parameters the estimate converges to); `"hc1"` rescales `"hc0"` by `n / (n - p)`, with `n` observations and `p` parameters (the slope coefficients and the cutpoints) |
+| `"hc0"`, `"hc1"` | You want standard errors that remain meaningful if the model is not exactly right (a sandwich estimator, see the note below the table); `"hc1"` rescales `"hc0"` by `n / (n - p)`, with `n` observations and `p` parameters (the slope coefficients and the cutpoints) |
 | `"cluster"` | You expect observations to be correlated within groups (name the column in `cluster=`) |
 
 HC2, HC3 and HAC are not available for the maximum-likelihood models.
+
+If the model is misspecified, the estimates need not be close to the effects you have in mind: they converge to the values that fit the data best in the likelihood sense (the "pseudo-true" parameters). The sandwich standard errors measure the uncertainty around those values; they do not correct the estimates.
 
 ```python
 from econometricsmodels import OrderedLogitOptions

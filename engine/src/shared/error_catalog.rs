@@ -1494,7 +1494,7 @@ pub static CATALOG: &[ErrorSpec] = &[
             },
         ],
         message: r#"hac_lags must be from 0 to {max}, one less than the number of observations ({n_obs}), got {value}."#,
-        hint: Some(r#"Pass a smaller hac_lags, or omit it to use the default."#),
+        hint: Some(r#"Pass a value from 0 to {max}, or omit hac_lags to use the default."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1518,7 +1518,7 @@ pub static CATALOG: &[ErrorSpec] = &[
             },
         ],
         message: r#"dk_bandwidth must be from 0 to {max}, one less than the number of unique time periods in dk_time ({n_periods}), got {value}."#,
-        hint: Some(r#"Pass a smaller dk_bandwidth, or omit it to use the default."#),
+        hint: Some(r#"Pass a value from 0 to {max}, or omit dk_bandwidth to use the default."#),
         stage_allowed: false,
     },
     ErrorSpec {

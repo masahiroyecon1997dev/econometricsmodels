@@ -16,6 +16,7 @@ use crate::shared::covariance::leverages;
 use crate::shared::error::ClusterSetting;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use crate::shared::validation::{validate_cluster_count_covers_slopes, validate_cluster_groups};
 
 /// 設計行列の変換の違い（FE固有の補正を使うか）。`panel_cov_params`が`cov_type`別の補正を
@@ -76,7 +77,7 @@ pub(crate) struct PanelCov {
     /// `K`とは別軸の値。
     pub(crate) df_inference: usize,
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。
-    pub(crate) dk_bandwidth_used: Option<usize>,
+    pub(crate) dk_bandwidth_used: Option<f64>,
 }
 
 /// `cov_type`に応じたパネル手法の係数分散共分散行列と推論の自由度。FE・REの`fit()`が共有する
@@ -174,7 +175,7 @@ pub(crate) fn panel_cov_params(
                 bandwidth: bw,
             } = dk_setup(
                 dk_time,
-                *bandwidth,
+                (*kernel, *bandwidth),
                 n,
                 n_slopes,
                 tests_slopes,
@@ -250,7 +251,7 @@ pub(super) fn cluster_setup<'a>(
 pub(super) struct DkSetup<'a> {
     pub(super) time_codes: &'a GroupCodes,
     pub(super) t_periods: usize,
-    pub(super) bandwidth: usize,
+    pub(super) bandwidth: f64,
 }
 
 /// `Dk`の検証（時点列の長さ・バンド幅・`t_periods > q`・FEの時点2つの退化）とバンド幅の解決。
@@ -260,7 +261,7 @@ pub(super) struct DkSetup<'a> {
 /// [`panel_cov_params`]の`Dk`のエラーと同じ。
 pub(super) fn dk_setup<'a>(
     dk_time: &'a TimeKeys,
-    bandwidth: Option<i64>,
+    (kernel, bandwidth): (HacKernel, Option<f64>),
     n: usize,
     n_slopes: usize,
     tests_slopes: bool,
@@ -278,7 +279,7 @@ pub(super) fn dk_setup<'a>(
     }
     let time_codes = dk_time.codes();
     let t_periods = time_codes.n_groups();
-    let bandwidth = resolve_dk_bandwidth(bandwidth, t_periods)?;
+    let bandwidth = resolve_dk_bandwidth(kernel, bandwidth, t_periods)?;
     if tests_slopes {
         validate_dk_periods_cover_tested_coefficients(t_periods, n_slopes)
             .map_err(|e| e.in_stage(overall_test))?;

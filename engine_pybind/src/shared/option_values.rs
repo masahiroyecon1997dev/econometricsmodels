@@ -237,7 +237,7 @@ arg_extractors! {
     upper_arg => extract_strict_opt_float("upper") -> Option<f64>;
     gmm_max_iter_arg => extract_strict_opt_int("gmm_max_iter") -> Option<i64>;
     gmm_tol_arg => extract_strict_opt_float("gmm_tol") -> Option<f64>;
-    dk_bandwidth_arg => extract_strict_opt_int("dk_bandwidth") -> Option<i64>;
+    dk_bandwidth_arg => extract_strict_opt_float("dk_bandwidth") -> Option<f64>;
     dk_kernel_arg => extract_strict_opt_text("dk_kernel") -> Option<String>;
     cov_type_arg => extract_strict_text("cov_type") -> String;
     variance_method_arg => extract_strict_text("variance_method") -> String;

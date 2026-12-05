@@ -36,7 +36,7 @@ fn dk_std_error(time: TimeKeys, rows: Option<&[usize]>) -> f64 {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(3),
+            bandwidth: Some(3.0),
             time,
         },
         0.95,
@@ -129,15 +129,15 @@ fn fe_estimator_dk_bandwidth_used_reflects_resolved_bandwidth() {
             .unwrap()
             .dk_bandwidth_used()
     };
-    let dk = |bandwidth: Option<i64>| FeCovType::Dk {
+    let dk = |bandwidth: Option<f64>| FeCovType::Dk {
         kernel: HacKernel::Bartlett,
         bandwidth,
         time: TimeKeys::lexicographic(time.clone()),
     };
 
-    assert_eq!(bandwidth_used(dk(None)), Some(1));
-    assert_eq!(bandwidth_used(dk(Some(0))), Some(0));
-    assert_eq!(bandwidth_used(dk(Some(2))), Some(2));
+    assert_eq!(bandwidth_used(dk(None)), Some(1.0));
+    assert_eq!(bandwidth_used(dk(Some(0.0))), Some(0.0));
+    assert_eq!(bandwidth_used(dk(Some(2.0))), Some(2.0));
     assert_eq!(bandwidth_used(FeCovType::Classical), None);
 }
 
@@ -160,7 +160,7 @@ fn fe_estimator_fit_dk_uses_and_reports_the_kernel() {
     let dk = |kernel| {
         fit(FeCovType::Dk {
             kernel,
-            bandwidth: Some(2),
+            bandwidth: Some(2.0),
             time: TimeKeys::lexicographic(time.clone()),
         })
     };
@@ -203,7 +203,7 @@ fn fe_estimator_fit_one_way_hac_with_explicit_bandwidth_matches_default() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(1),
+            bandwidth: Some(1.0),
             time: dk_time,
         },
         0.95,
@@ -253,7 +253,7 @@ fn fe_estimator_fit_one_way_hac_with_bandwidth_two_scales_unchanged_kernel_by_ne
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(2),
+            bandwidth: Some(2.0),
             time: dk_time,
         },
         0.95,
@@ -292,7 +292,7 @@ fn fe_estimator_fit_two_way_hac_with_bandwidth_two_scales_unchanged_kernel_by_ne
         FeEffects::TwoWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(2),
+            bandwidth: Some(2.0),
             time: dk_time,
         },
         0.95,
@@ -335,7 +335,7 @@ fn fe_estimator_fit_one_way_hac_with_zero_bandwidth_matches_cluster_on_non_neste
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: dk_time,
         },
         0.95,
@@ -373,7 +373,7 @@ fn fe_estimator_fit_hac_accepts_periods_one_above_slopes() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: dk_time,
         },
         0.95,
@@ -493,7 +493,7 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
             FeCovType::Cluster { groups: None },
             FeCovType::Dk {
                 kernel: HacKernel::Bartlett,
-                bandwidth: Some(1),
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(time.clone()),
             },
         ];

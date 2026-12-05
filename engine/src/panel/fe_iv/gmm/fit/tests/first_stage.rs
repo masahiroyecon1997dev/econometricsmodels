@@ -34,7 +34,7 @@ fn cov_types(structure: &str) -> Vec<FeCovType> {
     if structure != "two_way_unbalanced" {
         covs.push(FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(1),
+            bandwidth: Some(1.0),
             time: TimeKeys::lexicographic(time_labels()),
         });
     }

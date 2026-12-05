@@ -129,7 +129,8 @@
 //!   `resolve_dk_bandwidth`が`InsufficientDkPeriods`で拒否する。
 //! - **カーネル**: `FeCovType::Dk.kernel`（`shared::kernel::HacKernel`のBartlett・Parzen・QS）。重み`w_l`と
 //!   使うラグは`HacKernel`が決める。
-//! - **バンド幅**: `Some(bw)`なら`0 <= bw < t`を検証（`InvalidDkBandwidth`）。`None`なら
+//! - **バンド幅**: `Some(bw)`なら、非整数をカーネルが受けるか（QSだけ。`DkBandwidthNotInteger`）、
+//!   次に`0 <= bw <= t - 1`かを検証（`InvalidDkBandwidth`）。`None`なら
 //!   カーネルによらず`floor(4*(t/100)^(2/9))`（`linearmodels`の既定。OLSの`hac_lags`が観測数`n`
 //!   ベースなのに対しDKは時点数`t`ベース）。
 //! - **時系列順序**: `time`は`TimeKeys`で、時点のラベルと**時間順のコード**を持つ。順序は列の値の
@@ -228,7 +229,7 @@ pub struct FeEstimator {
     /// `cov_type=Dk`のとき、実際に使われたバンド幅（`bandwidth`の明示指定値、または未指定時に
     /// `floor(4*(t/100)^(2/9))`で自動計算した値）。`FeCovType::Dk`の`bandwidth`はユーザー指定値の
     /// まま変更しないため別フィールドで保持する。`Dk`以外では`None`。
-    dk_bandwidth_used: Option<usize>,
+    dk_bandwidth_used: Option<f64>,
     /// 吸収した効果の次元ごとの水準数（`effects`の順。1-wayは個体数だけ、2-wayは個体数と時点数）。
     n_groups: Vec<usize>,
     /// 交互射影が`y`と各`x`の列から引いた各次元の効果（不均衡な2-wayと3次元以上）。`fixed_effects()`が
@@ -300,7 +301,8 @@ impl FeEstimator {
     /// - `cov_type=Dk`の`time`（DKの時点列）の長さが観測数と異なる場合は
     ///   `PanelError::IdentifierDimensionMismatch`
     /// - `cov_type=Dk`で時点数が2未満なら
-    ///   `PanelError::InsufficientDkPeriods`、`bandwidth`が不正なら
+    ///   `PanelError::InsufficientDkPeriods`、非整数の`bandwidth`をBartlett・Parzenに指定したら
+    ///   `PanelError::DkBandwidthNotInteger`、`bandwidth`が範囲外なら
     ///   `PanelError::InvalidDkBandwidth`、時点数が傾き係数の数以下なら
     ///   `PanelError::InsufficientDkPeriodsForInference`、時点数が2で全エンティティ（2-wayでは
     ///   全時点でも）が2時点に1観測ずつなら`PanelError::DegenerateDkTwoPeriods`
@@ -419,7 +421,7 @@ impl FeEstimator {
 
     /// `cov_type=Dk`のとき、実際に使われたバンド幅（`bandwidth`の明示指定値、または未指定時に
     /// 経験則で自動計算した値）。`Dk`以外は`None`。
-    pub fn dk_bandwidth_used(&self) -> Option<usize> {
+    pub fn dk_bandwidth_used(&self) -> Option<f64> {
         self.dk_bandwidth_used
     }
 

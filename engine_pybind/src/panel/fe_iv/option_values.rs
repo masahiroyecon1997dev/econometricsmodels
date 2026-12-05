@@ -10,8 +10,8 @@ use engine::shared::kernel::HacKernel;
 use pyo3::PyResult;
 
 use super::super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, check_panel_dk_options, parse_dk_kernel,
-    parse_panel_cov_kind, require_panel_cluster,
+    PanelCovKind, PanelModel, check_dk_bandwidth_is_accepted, check_panel_cov_options,
+    check_panel_dk_options, parse_dk_kernel, parse_panel_cov_kind, require_panel_cluster,
 };
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::reject_unused_option;
@@ -222,7 +222,7 @@ pub(super) fn check_fe_iv_options(
             effects,
         )?;
     }
-    Ok(())
+    check_dk_bandwidth_is_accepted(options.dk_bandwidth, options.dk_kernel.as_deref())
 }
 
 #[cfg(test)]
@@ -402,12 +402,24 @@ mod tests {
         for base in [default_options(), gmm_options()] {
             let ok = |configure: fn(&mut FEIVOptions)| options_are_ok(base.clone(), configure);
             assert!(!ok(|o| o.dk_time = Some("t".into())));
-            assert!(!ok(|o| o.dk_bandwidth = Some(1)));
+            assert!(!ok(|o| o.dk_bandwidth = Some(1.0)));
             assert!(!ok(|o| o.cov_type = "dk".into()));
             assert!(ok(|o| {
                 o.cov_type = "dk".into();
                 o.dk_time = Some("t".into());
-                o.dk_bandwidth = Some(1);
+                o.dk_bandwidth = Some(1.0);
+            }));
+            // 非整数はQSだけが受ける（`dk_kernel`の省略はBartlett）。
+            assert!(!ok(|o| {
+                o.cov_type = "dk".into();
+                o.dk_time = Some("t".into());
+                o.dk_bandwidth = Some(1.5);
+            }));
+            assert!(ok(|o| {
+                o.cov_type = "dk".into();
+                o.dk_time = Some("t".into());
+                o.dk_bandwidth = Some(1.5);
+                o.dk_kernel = Some("qs".into());
             }));
         }
     }

@@ -243,7 +243,7 @@ pub(super) fn all_cov_types(time: &[String]) -> Vec<(&'static str, ReCovType)> {
             "dk",
             ReCovType::Dk {
                 kernel: HacKernel::Bartlett,
-                bandwidth: Some(1),
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(time.to_vec()),
             },
         ),

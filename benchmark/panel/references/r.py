@@ -530,7 +530,7 @@ def run_dk_kernel_plm_r(
     *,
     entity_col: str,
     time_col: str,
-    bandwidth: int,
+    bandwidth: float,
 ) -> dict:
     """`run_plm_dk_kernel.R`を呼び、Parzen・QSカーネルのDriscoll-Kraayを
     plm＋sandwichで計算する。

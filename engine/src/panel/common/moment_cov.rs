@@ -46,7 +46,7 @@ pub(crate) struct PanelMoment {
     /// `Ω̂`（l×l）。小標本補正込み。
     pub(crate) omega: Mat<f64>,
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。
-    pub(crate) dk_bandwidth_used: Option<usize>,
+    pub(crate) dk_bandwidth_used: Option<f64>,
 }
 
 /// `cov_type`に応じたモーメント条件の分散共分散行列`Ω̂`。傾き係数のWald検定をする前提で検証する。
@@ -141,7 +141,7 @@ pub(crate) fn panel_moment_covariance(
                 bandwidth: bw,
             } = dk_setup(
                 dk_time,
-                *bandwidth,
+                (*kernel, *bandwidth),
                 n,
                 n_slopes,
                 true,
@@ -253,12 +253,16 @@ mod tests {
             bandwidth,
             time: time.clone(),
         };
-        let ok = panel_moment_covariance(&dk(Some(1)), &input(&z, &ztz, &e, 1, &levels)).unwrap();
-        assert_eq!(ok.dk_bandwidth_used, Some(1));
-        let bad_bandwidth = panel_moment_covariance(&dk(Some(3)), &input(&z, &ztz, &e, 1, &levels));
+        let ok = panel_moment_covariance(&dk(Some(1.0)), &input(&z, &ztz, &e, 1, &levels)).unwrap();
+        assert_eq!(ok.dk_bandwidth_used, Some(1.0));
+        let bad_bandwidth =
+            panel_moment_covariance(&dk(Some(3.0)), &input(&z, &ztz, &e, 1, &levels));
         assert_eq!(
             bad_bandwidth.err(),
-            Some(PanelError::InvalidDkBandwidth { bandwidth: 3, t: 3 })
+            Some(PanelError::InvalidDkBandwidth {
+                bandwidth: 3.0,
+                t: 3
+            })
         );
     }
 }

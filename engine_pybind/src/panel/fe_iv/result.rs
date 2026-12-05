@@ -149,9 +149,9 @@ pub struct FEIVResult {
     /// Standard error type actually used (echoes `FEIVOptions.cov_type`, normalized to lowercase).
     #[pyo3(get)]
     pub cov_type: String,
-    /// Driscoll-Kraay bandwidth actually used. `None` unless `cov_type="dk"`.
+    /// Driscoll-Kraay bandwidth actually used, as a `float`. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
-    pub dk_bandwidth_used: Option<i64>,
+    pub dk_bandwidth_used: Option<f64>,
     /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
     /// "parzen" or "qs". `None` unless `cov_type="dk"`.
     #[pyo3(get)]
@@ -344,7 +344,7 @@ impl FEIVResult {
             effects,
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
-            dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+            dk_bandwidth_used: estimator.dk_bandwidth_used(),
             dk_kernel_used: estimator
                 .dk_kernel_used()
                 .map(|kernel| dk_kernel_name(kernel).to_string()),
@@ -429,7 +429,7 @@ impl FEIVResult {
             effects,
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
-            dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+            dk_bandwidth_used: estimator.dk_bandwidth_used(),
             dk_kernel_used: estimator
                 .dk_kernel_used()
                 .map(|kernel| dk_kernel_name(kernel).to_string()),

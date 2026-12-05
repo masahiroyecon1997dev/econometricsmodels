@@ -25,7 +25,7 @@ FE固有の内容のみを記載する。
   | `confidence_level` | `float` | `0.95` | |
   | `cluster` | `str \| None` | `None` | クラスターのグループキー列名。`cov_type="cluster"`では必須（未指定は`CLUSTER_REQUIRED`。`effects`の列は借用しない。`panel-common.md`参照）。他の`cov_type`で指定すると`ValidationError` |
   | `dk_time` | `str \| None` | `None` | DK HACの時点列（`cov_type="dk"`では必須、未指定は1-way・2-wayとも`ValidationError`）。`effects`とは独立で、2-wayでも常にこちらがDK計算に使われる（`effects`の列は借用しない）（固定効果は四半期、DKは年次、等も指定できる）。`cov_type="dk"`以外で指定すると`ValidationError` |
-  | `dk_bandwidth` | `int \| None` | `None` | DK HACのバンド幅（時点数`t`ベース、OLSの`hac_lags`とは意味が異なるため別名）。省略時は`floor(4*(t/100)^(2/9))`で自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
+  | `dk_bandwidth` | `float \| None` | `None` | DK HACのバンド幅（時点数`t`ベース、OLSの`hac_lags`とは意味が異なるため別名）。`[0, t-1]`で、非整数は`dk_kernel="qs"`だけ（3.3節）。省略時は`floor(4*(t/100)^(2/9))`で自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
   | `dk_kernel` | `str \| None` | `None` | DK HACのカーネル。`"bartlett"`（`None`も同じ）/ `"parzen"` / `"qs"`（大小無視、別名なし）。`cov_type="dk"`以外で指定すると`ValidationError` |
 
 - **`include_intercept`は無い**: withinの変換で切片が構造的に消えるため、OLS/WLS/IVと異なり
@@ -87,6 +87,7 @@ FE固有の内容のみを記載する。
 - **`dk_bandwidth_used`**: `cov_type="dk"`のとき実際に使われたバンド幅（`dk_bandwidth`明示指定ならその値、
   未指定なら`resolve_dk_bandwidth`が`floor(4*(t/100)^(2/9))`で解決した値、`t`は`dk_time`のユニーク数）。
   `dk`以外は`None`。OLS/IVの`hac_lags_used`とは基準が観測数`n`でなく時点数`t`のため別名にしている。
+  整数値でもカーネルによらず`float`（カーネルで型が変わると扱いにくい）。
 - **`dk_kernel_used`**: `cov_type="dk"`のとき使われたカーネルの名前（未指定でも`"bartlett"`が入る）。
   `dk`以外は`None`。`dk_bandwidth`の意味がカーネルで変わる（下記3.3節）ので、結果だけで読めるようにする。
 - **`n_groups`は`effects`の列名をキーにした`dict[str, int]`**（`effects`の順。one-wayは1項目、
@@ -246,18 +247,25 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
 
 1. **カーネルはBartlett（既定）・Parzen・QSの閉じた3択**（`shared::kernel::HacKernel`。定義は
    `docs/methods/fe.md`）。OLS/WLS/IVの`hac`はBartlettだけで、パネルと揃っていない。
-   - `dk_bandwidth`は3カーネルとも整数。QSの重みはバンド幅に連続で実数も一般的だが、
-     `dk_bandwidth`・`dk_bandwidth_used`の型を変えるほどの必要が、データ依存のバンド幅選択を
-     持たない現状には無い。
+   - `dk_bandwidth`は実数（`f64`）。QSの重みはバンド幅に連続で実数が一般的で、データ依存の
+     バンド幅選択（Andrews 1991）も実数を返す。
+   - Bartlett・Parzenは整数値だけを受ける（型でなく値で判定し、`2.0`は受ける）。切り捨て
+     （linearmodels）は指定と違う値を黙って使い、`j/(L+1)`に実数の`L`を入れる定義はlinearmodelsと
+     一致しない。判定は`HacKernel::accepts_bandwidth`の1か所で、`engine_pybind`はデータを読む前に、
+     `engine`は`resolve_dk_bandwidth`で呼ぶ。有限でない値は「整数でない」ではなく範囲外にする。
    - Bartlett・Parzenは`j/(L+1)`で`L`まで、QSは`j/L`で全ラグ`T-1`まで（打ち切りが無い。計算量は
      `O(T²k²)`）。QSの`L = 0`は`L → 0`の極限としてラグ0だけにする（`j/0`を避け、他のカーネルの
      `0`と同じ意味にする）。
-   - `L < T`の検証と`t <= q`・時点2つの退化の検査はカーネルによらない（`Ŝ`の階数は`Σ_t h_t = 0`から
+   - `L <= T-1`の検証と`t <= q`・時点2つの退化の検査はカーネルによらない（`Ŝ`の階数は`Σ_t h_t = 0`から
      どのカーネルでも`T-1`以下）。QSは`L`が`T`に比べて大きいと重みが全て1に近づき`Ŝ`が0に
-     近づくので、`L < T`はこの退化を避ける役割も持つ。
+     近づくので、`L <= T-1`はこの退化を避ける役割も持つ。
+   - QSの`L`は尺度なので`T-1`より大きい値も定義でき、`T`が短く系列相関が強いとデータ依存の
+     選択値が超えうるが、受けない: 上の退化に加え、重みの式が小さい`z`で桁落ちする
+     （`L = 1e8`でラグ1の重みが約0.94になり、本来はほぼ1）。データ依存の選択を足すときに、自動値を
+     切り詰めるか上限を広げるかを決める（上限を広げるのは破壊的変更ではない）。
 2. **バンド幅**はカーネルによらず`linearmodels`のデフォルトルール`floor(4*(t/100)^(2/9))`（Bartlett向けの
    経験則。Parzen・QS向けの定数・指数は使わない）（`t`=ユニークな
-   時点数、OLSの`hac_lags`が観測数`n`ベースなのと違う点に注意）。明示指定は`[0, t)`範囲検証
+   時点数、OLSの`hac_lags`が観測数`n`ベースなのと違う点に注意）。明示指定は`[0, t-1]`範囲検証
    （`PanelError::InvalidDkBandwidth`）。`t<2`は`G=1`のクラスターと同じ理由
    （`t/(t-1)`が発散する）で`PanelError::InsufficientDkPeriods`として拒否する。
    また`t <= k`（時点数が傾き係数の数以下）も`PanelError::InsufficientDkPeriodsForInference`

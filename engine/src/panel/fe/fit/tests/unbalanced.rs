@@ -677,7 +677,7 @@ fn cluster_and_driscoll_kraay_covariances_work_on_an_unbalanced_panel() {
     let data = panel(1, 30, 10, 0.5, 57);
     let dk = |data: &Panel| FeCovType::Dk {
         kernel: HacKernel::Bartlett,
-        bandwidth: Some(1),
+        bandwidth: Some(1.0),
         time: dk_time_from(&data.input()),
     };
     let covs: [(&str, CovFactory); 3] = [

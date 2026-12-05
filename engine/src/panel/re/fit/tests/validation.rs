@@ -145,7 +145,7 @@ fn two_way_dk_prevalidation_requires_more_periods_than_slopes() {
     let labels: Vec<String> = values.iter().map(|v| v.to_string()).collect();
     let dk = || ReCovType::Dk {
         kernel: HacKernel::Bartlett,
-        bandwidth: Some(1),
+        bandwidth: Some(1.0),
         time: TimeKeys::by_integer(labels.clone(), &values).unwrap(),
     };
     let err = ReEstimator::fit(
@@ -353,7 +353,7 @@ fn re_estimator_fit_hac_rejects_bandwidth_at_least_t_periods() {
         ReEffects::OneWay,
         ReCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(3),
+            bandwidth: Some(3.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,
@@ -361,7 +361,10 @@ fn re_estimator_fit_hac_rejects_bandwidth_at_least_t_periods() {
 
     assert_eq!(
         result.unwrap_err(),
-        PanelError::InvalidDkBandwidth { bandwidth: 3, t: 3 }
+        PanelError::InvalidDkBandwidth {
+            bandwidth: 3.0,
+            t: 3
+        }
     );
 }
 

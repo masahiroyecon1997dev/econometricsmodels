@@ -75,7 +75,7 @@ def run_panel(
     entity: str,
     time: str,
     kernel: str,
-    bandwidth: int | None,
+    bandwidth: float | None,
 ) -> dict:
     """FE（`fe_one_way`・`fe_two_way`）・RE（`re`）。
 
@@ -125,7 +125,7 @@ def run_fe_iv(
     entity: str,
     time: str,
     kernel: str,
-    bandwidth: int | None,
+    bandwidth: float | None,
 ) -> dict:
     """1-wayの個体固定効果の2SLS（モジュールdoc「FE-IV」参照）。"""
     pdf = df.to_pandas()

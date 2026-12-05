@@ -62,11 +62,11 @@ fn assert_mat_close(actual: &Mat<f64>, expected: &Mat<f64>, label: &str) {
 }
 
 /// `rows`の行に対応する時点（全行分のラベルから拾う）。
-fn dk(bandwidth: Option<i64>, rows: &[usize]) -> FeCovType {
+fn dk(bandwidth: Option<f64>, rows: &[usize]) -> FeCovType {
     dk_with(HacKernel::Bartlett, bandwidth, rows)
 }
 
-fn dk_with(kernel: HacKernel, bandwidth: Option<i64>, rows: &[usize]) -> FeCovType {
+fn dk_with(kernel: HacKernel, bandwidth: Option<f64>, rows: &[usize]) -> FeCovType {
     let all = time_labels();
     let picked: Vec<String> = rows.iter().map(|&r| all[r].clone()).collect();
     FeCovType::Dk {
@@ -106,11 +106,11 @@ fn covariance_reduces_to_fe_2sls_for_classical_weight() {
                 FeCovType::Hc1,
                 entity_cluster(),
                 time_cluster(&rows),
-                dk(Some(0), &rows),
-                dk(Some(2), &rows),
+                dk(Some(0.0), &rows),
+                dk(Some(2.0), &rows),
                 dk(None, &rows),
-                dk_with(HacKernel::Parzen, Some(2), &rows),
-                dk_with(HacKernel::QuadraticSpectral, Some(2), &rows),
+                dk_with(HacKernel::Parzen, Some(2.0), &rows),
+                dk_with(HacKernel::QuadraticSpectral, Some(2.0), &rows),
             ];
             for cov_type in cov_types {
                 let input = make();
@@ -153,7 +153,7 @@ fn covariance_reduces_to_fe_2sls_for_classical_weight() {
 fn just_identified_covariance_equals_fe_2sls_for_any_weight() {
     let rows = super::all_rows();
     let make = || input_spec(&rows, &[entity_labels(), time_labels()], 1, 1, 1);
-    for cov_type in [FeCovType::Hc1, entity_cluster(), dk(Some(1), &rows)] {
+    for cov_type in [FeCovType::Hc1, entity_cluster(), dk(Some(1.0), &rows)] {
         let input = make();
         let two_sls_cov = cluster_on_entity(cov_type.clone(), &input.index().effect_codes()[0]);
         let expected = FeTwoSlsEstimator::fit(input, FeEffects::TwoWay, two_sls_cov, 0.95).unwrap();
@@ -334,7 +334,7 @@ fn manual_omega(cov_type: &FeCovType, z: &Mat<f64>, e: &Mat<f64>, k: usize) -> M
             omega
         }
         FeCovType::Dk { bandwidth, .. } => {
-            let bw = bandwidth.unwrap_or(0) as usize;
+            let bw = bandwidth.unwrap_or(0.0) as usize;
             // ξ_t = Σ_{i: 時点t} e_i z_i。
             let xi = |t: usize, a: usize| -> f64 {
                 (0..n)
@@ -378,8 +378,8 @@ fn covariance_matches_manual_computation() {
         FeCovType::Hc3,
         entity_cluster(),
         time_cluster_cov,
-        dk(Some(0), &rows),
-        dk(Some(2), &rows),
+        dk(Some(0.0), &rows),
+        dk(Some(2.0), &rows),
     ];
     for (k_exog, k_endog, k_inst) in [(1, 1, 2), (0, 2, 3)] {
         let make = || input_spec(&rows, &[entity_labels()], k_exog, k_endog, k_inst);
@@ -559,7 +559,7 @@ fn dk_periods_must_exceed_the_number_of_coefficients_and_bandwidth_must_fit() {
         wide(),
         FeEffects::OneWay,
         FeGmmType::OneStep,
-        dk(Some(1), &rows),
+        dk(Some(1.0), &rows),
     ));
     assert!(matches!(err, PanelError::InStage { .. }), "{err:?}");
     // GMMの検定はχ²なので、段階はF検定でなくWald検定。
@@ -569,14 +569,20 @@ fn dk_periods_must_exceed_the_number_of_coefficients_and_bandwidth_must_fit() {
             .message()
             .starts_with("In the overall Wald test of the slope coefficients: ")
     );
-    // バンド幅は`[0, T)`。
+    // バンド幅は`[0, T - 1]`。
     let err = error_of(fit_with(
         input_spec(&rows, &[entity_labels()], 1, 1, 2),
         FeEffects::OneWay,
         FeGmmType::OneStep,
-        dk(Some(4), &rows),
+        dk(Some(4.0), &rows),
     ));
-    assert_eq!(err, PanelError::InvalidDkBandwidth { bandwidth: 4, t: 4 });
+    assert_eq!(
+        err,
+        PanelError::InvalidDkBandwidth {
+            bandwidth: 4.0,
+            t: 4
+        }
+    );
 }
 
 #[test]

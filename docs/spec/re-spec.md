@@ -27,7 +27,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   | `confidence_level` | `float` | `0.95` | |
   | `dk_time` | `str \| None` | `None` | `cov_type="dk"`時のDK時点列（`FEOptions.dk_time`と同名・同じ意味。`"dk"`では必須で、`effects`の列は借用されない）。RE自身の準偏差変換には使わない。`"dk"`以外で指定すると`ValidationError` |
   | `cluster` | `str \| None` | `None` | クラスターのグループキー列名。`cov_type="cluster"`では必須（未指定は`CLUSTER_REQUIRED`。`effects`の列は借用しない。`panel-common.md`参照）。他の`cov_type`で指定すると`ValidationError` |
-  | `dk_bandwidth` | `int \| None` | `None` | DK HACのバンド幅。省略時は自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
+  | `dk_bandwidth` | `float \| None` | `None` | DK HACのバンド幅（`FEOptions.dk_bandwidth`と同じ。`fe-spec.md`3.3節）。省略時は自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
   | `dk_kernel` | `str \| None` | `None` | DK HACのカーネル（`FEOptions.dk_kernel`と同じ。`fe-spec.md`3.3節）。ハウスマン検定の補助回帰も同じカーネルを使う |
   | `variance_method` | `str` | `"swamy_arora"` | 分散成分の推定法: `"swamy_arora"`（既定、3.1節）/ `"wallace_hussain"` / `"amemiya"`（3.1.2節。`plm`の`random.method`の`swar`・`walhus`・`amemiya`）。大小無視。1-way・2-wayとも指定でき、末尾に置く（先頭5個の並びは`FEOptions`と同じ。引数はキーワード専用）。未知の値は`ValidationError` |
 

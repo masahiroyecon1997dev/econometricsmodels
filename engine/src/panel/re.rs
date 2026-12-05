@@ -208,7 +208,7 @@ pub struct ReEstimator {
     /// `cov_type=Dk`のとき、実際に使われたバンド幅（`bandwidth`の明示指定値、または未指定時に
     /// `floor(4*(t/100)^(2/9))`で自動計算した値）。`ReCovType::Dk`の`bandwidth`はユーザー指定値の
     /// まま変更しないため別フィールドで保持する。`Dk`以外では`None`。
-    dk_bandwidth_used: Option<usize>,
+    dk_bandwidth_used: Option<f64>,
     /// 残差自由度`n - k`（`re-spec.md`3.3節）。`k`は変換済み定数列を含む設計行列の
     /// 全列数（`estimator.input().k()`）。`OlsEstimator::fit`自体は`include_intercept=false`
     /// （切片も含めて`x_all`に組み立て済みのため）で呼ばれているが、`OlsInput::k()`は
@@ -310,7 +310,8 @@ impl ReEstimator {
     ///   InsufficientClusters`/`InsufficientClustersForInference`（`PanelError::
     ///   Common`経由）。
     /// - `cov_type=Dk`で`Dk.time`の長さが`n`と食い違う場合は`PanelError::IdentifierDimensionMismatch`、
-    ///   時点数が2未満なら`PanelError::InsufficientDkPeriods`、`bandwidth`が不正な場合は
+    ///   時点数が2未満なら`PanelError::InsufficientDkPeriods`、非整数の`bandwidth`をBartlett・Parzenに
+    ///   指定した場合は`PanelError::DkBandwidthNotInteger`、`bandwidth`が範囲外の場合は
     ///   `PanelError::InvalidDkBandwidth`、時点数がハウスマン検定の対象数`k`以下なら
     ///   `PanelError::InsufficientDkPeriodsForInference`。
     /// - ハウスマン検定の補助回帰・Wald検定が失敗した場合は`PanelError::HausmanTestFailed`。
@@ -478,7 +479,7 @@ impl ReEstimator {
 
     /// `cov_type=Dk`のとき、実際に使われたバンド幅（`bandwidth`の明示指定値、または未指定時に
     /// 経験則で自動計算した値）。`Dk`以外は`None`。
-    pub fn dk_bandwidth_used(&self) -> Option<usize> {
+    pub fn dk_bandwidth_used(&self) -> Option<f64> {
         self.dk_bandwidth_used
     }
 

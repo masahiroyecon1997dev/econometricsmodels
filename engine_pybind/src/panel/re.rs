@@ -60,7 +60,7 @@ use crate::shared::column_extraction::{
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_opt_column, extract_strict_opt_int,
+    extract_strict_float, extract_strict_opt_column, extract_strict_opt_float,
     extract_strict_opt_text, extract_strict_text, parse_choice,
 };
 
@@ -112,8 +112,11 @@ pub struct REOptions {
     #[pyo3(get)]
     pub dk_time: Option<String>,
 
-    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods),
+    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`, from 0 to `t - 1` (`t` = number
+    /// of unique time periods). It may be given as an `int` or a `float` and is stored as a
+    /// `float`. "bartlett" and "parzen" take a whole number only (2 and 2.0 are accepted, 2.5
+    /// raises `ValidationError`); "qs" takes any value in the range. When `None`, computed
+    /// automatically via `floor(4*(t/100)^(2/9))`,
     /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
     /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
     /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
@@ -121,7 +124,7 @@ pub struct REOptions {
     /// happen with the default too when `k` is close to `t`. Specifying it with any other
     /// `cov_type` raises `ValidationError`.
     #[pyo3(get)]
-    pub dk_bandwidth: Option<i64>,
+    pub dk_bandwidth: Option<f64>,
 
     /// Kernel that weights the lags of the Driscoll-Kraay HAC when `cov_type="dk"`: one of
     /// "bartlett", "parzen" or "qs" (quadratic spectral), case-insensitive. `None` (default)
@@ -189,7 +192,7 @@ impl REOptions {
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_time_arg)] dk_time: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_bandwidth_arg)] dk_bandwidth: Option<
-            i64,
+            f64,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::dk_kernel_arg)] dk_kernel: Option<
             String,
@@ -216,7 +219,7 @@ impl REOptions {
 
     #[setter]
     fn set_dk_bandwidth(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.dk_bandwidth = extract_strict_opt_int(value, "dk_bandwidth")?;
+        self.dk_bandwidth = extract_strict_opt_float(value, "dk_bandwidth")?;
         Ok(())
     }
 
@@ -381,9 +384,10 @@ pub struct REResult {
     pub cov_type: String,
     /// Driscoll-Kraay bandwidth actually used: the explicit `dk_bandwidth` if given, otherwise
     /// the value chosen automatically, `floor(4 * (t / 100) ^ (2 / 9))` where `t` is the number
-    /// of unique time periods in `dk_time`. `None` unless `cov_type="dk"`.
+    /// of unique time periods in `dk_time`. A `float` also when it is a whole number.
+    /// `None` unless `cov_type="dk"`.
     #[pyo3(get)]
-    pub dk_bandwidth_used: Option<i64>,
+    pub dk_bandwidth_used: Option<f64>,
     /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
     /// "parzen" or "qs". `None` unless `cov_type="dk"`.
     #[pyo3(get)]
@@ -752,7 +756,7 @@ fn fit_frame(
         theta_time: two_way_theta.map(|t| t.1),
         theta_total: two_way_theta.map(|t| t.2),
         cov_type: cov_type_name,
-        dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+        dk_bandwidth_used: estimator.dk_bandwidth_used(),
         dk_kernel_used: estimator
             .dk_kernel_used()
             .map(|kernel| dk_kernel_name(kernel).to_string()),
@@ -985,7 +989,7 @@ mod tests {
         let df = well_formed_df();
         let mut options = default_options();
         options.cov_type = "dk".to_string();
-        options.dk_bandwidth = Some(2);
+        options.dk_bandwidth = Some(2.0);
         let build = |options: &REOptions| {
             build_re_input(
                 &df,
@@ -1007,7 +1011,7 @@ mod tests {
             panic!("expected ReCovType::Dk");
         };
         assert_eq!(kernel, HacKernel::Bartlett);
-        assert_eq!(bandwidth, Some(2));
+        assert_eq!(bandwidth, Some(2.0));
 
         options.dk_kernel = Some("QS".to_string());
         let BuiltReInput { cov_type, .. } = build(&options).unwrap();

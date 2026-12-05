@@ -5,8 +5,8 @@
 # `plm::vcovSCC`はラグの重みを関数`wj(j, maxlag)`で受け取るので、`sandwich::kweights`の
 # カーネルを渡す（重みの定義式はこのスクリプトに書かない）。
 #
-# - parzen: `kweights(j / (L + 1), "Parzen")`、`maxlag = L`
-# - qs: `kweights(j / L, "Quadratic Spectral")`、`maxlag = T - 1`（打ち切りが無い）
+# - parzen: `kweights(j / (L + 1), "Parzen")`、`maxlag = L`（`L`は整数）
+# - qs: `kweights(j / L, "Quadratic Spectral")`、`maxlag = T - 1`（打ち切りが無い。`L`は非整数も取る）
 #
 # ## modelと小標本補正（Bartlettの各スクリプトと同じ規約）
 #
@@ -42,7 +42,7 @@ model_name <- args[3]
 kernel <- args[4]
 entity_col <- args[5]
 time_col <- args[6]
-bandwidth <- as.integer(args[7])
+bandwidth <- as.numeric(args[7])
 
 df <- read.csv(data_path, check.names = FALSE)
 
@@ -59,7 +59,7 @@ if (kernel == "parzen") {
   maxlag <- bandwidth
   wj <- function(j, maxlag) kweights(j / (bandwidth + 1), "Parzen")
 } else if (kernel == "qs") {
-  stopifnot(bandwidth >= 1)
+  stopifnot(bandwidth > 0)
   maxlag <- n_periods - 1
   wj <- function(j, maxlag) kweights(j / bandwidth, "Quadratic Spectral")
 } else {

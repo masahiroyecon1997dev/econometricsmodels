@@ -259,7 +259,7 @@ pub(super) fn re_hausman_test(
             // RE本体のDK計算（`fit()`）が先に検証済みのため、ここでは再検証しない。
             let time = time.codes();
             let t_periods = time.n_groups();
-            let bw = resolve_dk_bandwidth(*bandwidth, t_periods)?;
+            let bw = resolve_dk_bandwidth(*kernel, *bandwidth, t_periods)?;
             let design = aux.design();
             let coordinates = aux.coordinates();
             let residuals: Vec<f64> = (0..n).map(|i| *aux.residuals().get(i, 0)).collect();

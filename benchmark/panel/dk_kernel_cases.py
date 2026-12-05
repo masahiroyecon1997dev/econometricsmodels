@@ -29,6 +29,16 @@ KERNELS = ("parzen", "qs")
 # バンド幅のキー。`default`は`dk_bandwidth`を指定しない（既定式）、`bw_max`は`T-1`
 # （許容範囲の上限）。0はラグ0だけでカーネルに依らないので、engineの単体テストが確かめる。
 BANDWIDTH_KEYS = ("default", "bw1", "bw3", "bw_max")
+# 非整数のバンド幅（QSだけが受ける）。1未満と1より大きい値。
+FRACTIONAL_BANDWIDTH_KEYS = ("bw0.5", "bw2.5")
+
+
+def bandwidth_keys(kernel: str) -> tuple[str, ...]:
+    """カーネルごとに照合するバンド幅のキー。"""
+    if kernel == "qs":
+        return BANDWIDTH_KEYS + FRACTIONAL_BANDWIDTH_KEYS
+    return BANDWIDTH_KEYS
+
 
 WAGEPAN = "wagepan"
 
@@ -102,12 +112,19 @@ def n_periods(df: pl.DataFrame, model: str, dataset: str) -> int:
     return df[spec(model, dataset).time].n_unique()
 
 
-def bandwidth_option(key: str, t_periods: int) -> int | None:
+def bandwidth_option(key: str, t_periods: int) -> float | None:
     """`dk_bandwidth`に渡す値。"""
-    return {"default": None, "bw1": 1, "bw3": 3, "bw_max": t_periods - 1}[key]
+    return {
+        "default": None,
+        "bw1": 1,
+        "bw3": 3,
+        "bw_max": t_periods - 1,
+        "bw0.5": 0.5,
+        "bw2.5": 2.5,
+    }[key]
 
 
-def resolved_bandwidth(key: str, t_periods: int) -> int:
+def resolved_bandwidth(key: str, t_periods: int) -> float:
     """実際に使うバンド幅（`default`は本実装の既定式の値）。"""
     value = bandwidth_option(key, t_periods)
     return hac_auto_lag(t_periods) if value is None else value
@@ -119,5 +136,5 @@ def cases(models: tuple[str, ...]) -> list[Case]:
         for model in models
         for dataset in MODEL_DATASETS[model]
         for kernel in KERNELS
-        for key in BANDWIDTH_KEYS
+        for key in bandwidth_keys(kernel)
     ]

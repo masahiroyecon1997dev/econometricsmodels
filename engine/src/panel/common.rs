@@ -19,7 +19,8 @@
 //! - `UnbalancedPanelForTwoWay`: 2-way REのバランスパネル必須（2-way FEは不均衡パネルを扱う）
 //! - `ZeroVarianceAfterDemeaning`: within変換後に分散ゼロの説明変数（`fe-spec.md`1章）
 //! - `TwoWayRequiresTime`: 2-way FE・RE指定時の`time`必須（`panel-common.md`1.1節）
-//! - `InvalidDkBandwidth`: `FeCovType::Dk`の明示的な`bandwidth`が`[0, t)`の範囲外
+//! - `DkBandwidthNotInteger`: 非整数の`bandwidth`をBartlett・Parzenに指定
+//! - `InvalidDkBandwidth`: `FeCovType::Dk`の明示的な`bandwidth`が`[0, t - 1]`の範囲外
 //!   （`t`はユニークな時点数。`CommonError::InvalidHacLags`と同型だが
 //!   上限が観測数`n`ではなく時点数`t`）
 //! - `InsufficientDkPeriodsForInference`: DK指定時に時点数`t`が同時Wald検定の対象係数の

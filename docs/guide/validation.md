@@ -131,7 +131,7 @@ A call is checked in a fixed order, the same for every method, and the **first**
 
 1. **Argument types.** A wrong type raises `TypeError` (see [Wrong argument types](#wrong-argument-types)), before anything else.
 2. **Option values.** An unknown string for `estimator`, `cov_type`, `gmm_type`, `gmm_weight_type`, `solver`, `variance_method` or `dk_kernel`, checked in this order (a method without the option skips it). An unknown value is reported even if the option would not be used, for example `gmm_type="bogus"` with `estimator="2sls"`.
-3. **Option combinations.** An option that the chosen `cov_type` or estimator does not use (for example `cluster` with `cov_type="classical"`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, `dk_time` with `cov_type="dk"`, or `cluster` with `cov_type="cluster"`). In IV and FEIV the options that `cov_type` requires come before the ones that `gmm_weight_type` requires.
+3. **Option combinations.** An option that the chosen `cov_type` or estimator does not use (for example `cluster` with `cov_type="classical"`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, `dk_time` with `cov_type="dk"`, or `cluster` with `cov_type="cluster"`). In IV and FEIV the options that `cov_type` requires come before the ones that `gmm_weight_type` requires. Last, in FE, FEIV and RE, a non-integer `dk_bandwidth` with a kernel that takes a whole number (`"bartlett"` or `"parzen"`).
 4. **The number of columns in `effects`** (FE, FEIV and RE). An empty list, more than five columns in FE or FEIV, or more than two in RE. This comes before the checks of an empty `x` or an empty role in step 5.
 5. **Roles.** In this order: an empty `x`; in IV and FEIV, which take no `x`, an empty `x_endog` and then an empty `instruments` (`x_exog` may be empty); the same column used in two roles (`y`, `weight` in WLS, `effects` and `x`; in IV and FEIV, `x_exog`, `x_endog` and `instruments` take the place of `x`); a column named twice in `x` (in IV and FEIV, in any of `x_exog`, `x_endog` and `instruments`); a column named twice in `effects`; and, for `dk_time`, the roles it may not share. Then, when an intercept is added, `"const"` in `x` (in IV, in any of `x_exog`, `x_endog` and `instruments`).
 6. **The `y`, `x` and other model columns.** A column that does not exist, has an unsupported dtype or contains missing values. The order is `y`, then `x` (in IV and FEIV, `x_exog`, `x_endog` and `instruments`), then `effects`.
@@ -316,7 +316,7 @@ Not an error: unlike FE, RE accepts a time-invariant regressor, and a regressor 
 
 **FE, FEIV, RE**
 
-- `cov_type="dk"` without `dk_time` (neither borrows a column of `effects` for it), with an unknown `dk_kernel`, with an invalid `dk_bandwidth`, with too few time periods for the number of coefficients tested, or with a degenerate two-period structure.
+- `cov_type="dk"` without `dk_time` (neither borrows a column of `effects` for it), with an unknown `dk_kernel`, with an invalid `dk_bandwidth` (outside 0 to the number of periods minus 1, or not a whole number with the Bartlett or Parzen kernel), with too few time periods for the number of coefficients tested, or with a degenerate two-period structure.
 - `cov_type="cluster"` with two clusters in which every entity (and, with two-way effects, every period) is observed exactly once in each: the covariance is identically zero (`CLUSTER_TWO_GROUPS_DEGENERATE`).
 
 ## When `ComputationError` is raised

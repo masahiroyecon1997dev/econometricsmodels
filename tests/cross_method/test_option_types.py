@@ -84,13 +84,13 @@ FIELDS = [
     (IVOptions, "gmm_max_iter", "int"),
     (IVOptions, "gmm_tol", "float"),
     (FEOptions, "confidence_level", "float"),
-    (FEOptions, "dk_bandwidth", "int"),
+    (FEOptions, "dk_bandwidth", "float"),
     (FEIVOptions, "confidence_level", "float"),
-    (FEIVOptions, "dk_bandwidth", "int"),
+    (FEIVOptions, "dk_bandwidth", "float"),
     (FEIVOptions, "gmm_max_iter", "int"),
     (FEIVOptions, "gmm_tol", "float"),
     (REOptions, "confidence_level", "float"),
-    (REOptions, "dk_bandwidth", "int"),
+    (REOptions, "dk_bandwidth", "float"),
 ]
 
 # `None`を渡せる（既定が`None`、または`None`が「自動」を表す）フィールド。
@@ -400,7 +400,7 @@ def test_huge_dk_bandwidth_is_validation_error(df, cls, huge, how):
 
     with raises_error(
         ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
-        value=I64_MAX if huge > 0 else I64_MIN,
+        value=float(huge),
         n_periods=6,
         max=5,
     ):

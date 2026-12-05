@@ -8,7 +8,7 @@ use crate::shared::error_catalog::ErrorCode;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::kernel::HacKernel;
 
-fn dk(bandwidth: Option<i64>) -> FeCovType {
+fn dk(bandwidth: Option<f64>) -> FeCovType {
     FeCovType::Dk {
         kernel: HacKernel::Bartlett,
         bandwidth,
@@ -24,7 +24,7 @@ fn dk_without_lags_equals_clustering_by_time() {
         groups: Some(GroupCodes::from_labels(&time_labels())),
     };
     let reference = fit(one_way_input(), FeEffects::OneWay, by_time).unwrap();
-    let estimator = fit(one_way_input(), FeEffects::OneWay, dk(Some(0))).unwrap();
+    let estimator = fit(one_way_input(), FeEffects::OneWay, dk(Some(0.0))).unwrap();
     for r in 0..2 {
         for c in 0..2 {
             let (a, b) = (
@@ -38,7 +38,7 @@ fn dk_without_lags_equals_clustering_by_time() {
         }
     }
     assert_eq!(estimator.df_inference(), 3);
-    assert_eq!(estimator.dk_bandwidth_used(), Some(0));
+    assert_eq!(estimator.dk_bandwidth_used(), Some(0.0));
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn dk_with_as_many_slopes_as_periods_is_rejected() {
     let err = fit(
         input_spec(&rows, &[entity_labels()], 2, 2, 3),
         FeEffects::OneWay,
-        dk(Some(0)),
+        dk(Some(0.0)),
     )
     .map(|_| ())
     .unwrap_err();
@@ -73,7 +73,7 @@ fn dk_with_as_many_first_stage_slopes_as_periods_still_gives_the_standard_errors
     let (estimator, stages) = fit_with_stages(
         input_spec(&rows, &[entity_labels()], 1, 1, 3),
         FeEffects::OneWay,
-        dk(Some(0)),
+        dk(Some(0.0)),
     )
     .unwrap();
     assert!(estimator.f_statistic().is_some());

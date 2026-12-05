@@ -194,6 +194,9 @@ class FEIV:
                   `cov_type` nor (with GMM) `gmm_weight_type` is
                   `"cluster"`; or `cov_type="dk"` is requested without
                   `dk_time`.
+                - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
+                  `dk_time` periods), or is not a whole number with the
+                  `"bartlett"` or `"parzen"` kernel.
                 - `cov_type="cluster"` or `gmm_weight_type="cluster"`
                   is requested without `cluster` (the columns of
                   `effects` are not used instead).
@@ -412,13 +415,14 @@ class FEIVResults:
         return self._raw.cov_type
 
     @property
-    def dk_bandwidth_used(self) -> int | None:
+    def dk_bandwidth_used(self) -> float | None:
         """Driscoll-Kraay bandwidth actually used: the explicit
         `dk_bandwidth` if given, otherwise the value chosen automatically,
         `floor(4 * (t / 100) ** (2 / 9))` where `t` is the number of
         unique time periods in `FEIVOptions.dk_time`. With
         `dk_kernel="qs"` it is not the last lag used: it scales the
-        weights of all `t - 1` lags (0 uses lag 0 only). `None` unless
+        weights of all `t - 1` lags (0 uses lag 0 only). A `float`
+        also when it is a whole number. `None` unless
         `cov_type="dk"`."""
         return self._raw.dk_bandwidth_used
 

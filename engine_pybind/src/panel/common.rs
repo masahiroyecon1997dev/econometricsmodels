@@ -178,16 +178,17 @@ pub(crate) fn require_panel_cluster(
 ///
 /// `cluster`は`Cluster`、`dk_time`/`dk_bandwidth`/`dk_kernel`は`Dk`でなければ使われない。その状態で
 /// 指定されていれば`ValidationError`にする。`Dk`では`dk_time`、`Cluster`では`cluster`が必須。
-/// 使われないオプションの検査が先で、必須の欠落が後。
+/// 使われないオプションの検査が先で、必須の欠落、`dk_bandwidth`の値とカーネルの組合せの順。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、`Dk`で`dk_time`が未指定の場合、または`Cluster`で
-/// `cluster`が未指定の場合は`ValidationError`。
+/// 使われないオプションが指定されている場合、`Dk`で`dk_time`が未指定の場合、`Cluster`で
+/// `cluster`が未指定の場合、または非整数の`dk_bandwidth`をBartlett・Parzenに指定した場合は
+/// `ValidationError`。
 pub(crate) fn check_panel_cov_options(
     kind: PanelCovKind,
     cluster: Option<&str>,
     dk_time: Option<&str>,
-    dk_bandwidth: Option<i64>,
+    dk_bandwidth: Option<f64>,
     dk_kernel: Option<&str>,
     effects: &[String],
 ) -> PyResult<()> {
@@ -201,7 +202,29 @@ pub(crate) fn check_panel_cov_options(
     if kind == PanelCovKind::Cluster {
         require_panel_cluster(cluster, ClusterSetting::CovType, effects)?;
     }
-    Ok(())
+    check_dk_bandwidth_is_accepted(dk_bandwidth, dk_kernel)
+}
+
+/// 非整数の`dk_bandwidth`を、整数値だけを受けるカーネル（`HacKernel::accepts_bandwidth`）に指定して
+/// いないことを検査する。DataFrameは見ない。`cov_type`で使われない指定は[`check_panel_dk_options`]が
+/// 先に弾くので、組合せの検査の最後に呼ぶ。値の範囲は時点数が要るので`engine`が検査する。
+///
+/// # Errors
+/// 非整数の`dk_bandwidth`でカーネルがBartlett（`dk_kernel`の省略を含む）・Parzenの場合は
+/// `ValidationError`。
+pub(crate) fn check_dk_bandwidth_is_accepted(
+    dk_bandwidth: Option<f64>,
+    dk_kernel: Option<&str>,
+) -> PyResult<()> {
+    let kernel = parse_dk_kernel(dk_kernel)?;
+    match dk_bandwidth {
+        Some(bandwidth) if !kernel.accepts_bandwidth(bandwidth) => {
+            Err(panel_error_to_pyerr(PanelError::DkBandwidthNotInteger {
+                bandwidth,
+            }))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// [`check_panel_cov_options`]のうち`dk_time`・`dk_bandwidth`・`dk_kernel`の部分（`Dk`でなければ使われない。`Dk`では`dk_time`が
@@ -213,7 +236,7 @@ pub(crate) fn check_panel_cov_options(
 pub(crate) fn check_panel_dk_options(
     kind: PanelCovKind,
     dk_time: Option<&str>,
-    dk_bandwidth: Option<i64>,
+    dk_bandwidth: Option<f64>,
     dk_kernel: Option<&str>,
 ) -> PyResult<()> {
     let is_dk = kind == PanelCovKind::Dk;
@@ -561,7 +584,8 @@ mod tests {
                 .is_err()
         );
         assert!(
-            check_panel_cov_options(PanelCovKind::Cluster, None, None, Some(2), None, &[]).is_err()
+            check_panel_cov_options(PanelCovKind::Cluster, None, None, Some(2.0), None, &[])
+                .is_err()
         );
         assert!(
             check_panel_cov_options(PanelCovKind::Dk, Some("g"), Some("t"), None, None, &[])
@@ -575,7 +599,8 @@ mod tests {
             check_panel_cov_options(PanelCovKind::Cluster, None, None, None, None, &[]).is_err()
         );
         assert!(
-            check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), Some(2), None, &[]).is_ok()
+            check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), Some(2.0), None, &[])
+                .is_ok()
         );
     }
 
@@ -589,7 +614,7 @@ mod tests {
         ] {
             assert!(check_panel_cov_options(kind, Some("g"), None, None, None, &[]).is_err());
             assert!(check_panel_cov_options(kind, None, Some("t"), None, None, &[]).is_err());
-            assert!(check_panel_cov_options(kind, None, None, Some(2), None, &[]).is_err());
+            assert!(check_panel_cov_options(kind, None, None, Some(2.0), None, &[]).is_err());
             assert!(check_panel_cov_options(kind, None, None, None, None, &[]).is_ok());
         }
     }
@@ -608,6 +633,18 @@ mod tests {
             assert!(check_panel_dk_options(kind, None, None, Some("bartlett")).is_err());
         }
         assert!(check_panel_dk_options(PanelCovKind::Dk, Some("t"), None, Some("qs")).is_ok());
+    }
+
+    #[test]
+    fn a_fractional_dk_bandwidth_is_accepted_only_by_quadratic_spectral() {
+        for kernel in [None, Some("bartlett"), Some("parzen")] {
+            assert!(check_dk_bandwidth_is_accepted(Some(2.5), kernel).is_err());
+            assert!(check_dk_bandwidth_is_accepted(Some(2.0), kernel).is_ok());
+            assert!(check_dk_bandwidth_is_accepted(None, kernel).is_ok());
+            // 有限でない値はengineの範囲の検査に任せる。
+            assert!(check_dk_bandwidth_is_accepted(Some(f64::NAN), kernel).is_ok());
+        }
+        assert!(check_dk_bandwidth_is_accepted(Some(2.5), Some("QS")).is_ok());
     }
 
     #[test]

@@ -126,7 +126,7 @@ pub struct FeGmmEstimator {
     df_resid: usize,
     /// 吸収した効果の次元ごとの水準数（`effects`の順）。
     n_groups: Vec<usize>,
-    dk_bandwidth_used: Option<usize>,
+    dk_bandwidth_used: Option<f64>,
     std_errors: Mat<f64>,
     cov_params: Mat<f64>,
     test_stats: Mat<f64>,
@@ -353,7 +353,7 @@ impl FeGmmEstimator {
     }
 
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。
-    pub fn dk_bandwidth_used(&self) -> Option<usize> {
+    pub fn dk_bandwidth_used(&self) -> Option<f64> {
         self.dk_bandwidth_used
     }
 

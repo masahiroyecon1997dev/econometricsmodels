@@ -226,7 +226,7 @@ fn re_estimator_fit_returns_error_when_dk_periods_do_not_cover_hausman_slopes() 
         ReEffects::OneWay,
         ReCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,

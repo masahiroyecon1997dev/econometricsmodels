@@ -285,7 +285,7 @@ fn dk_without_lags_equals_clustering_by_time() {
     };
     let dk = FeCovType::Dk {
         kernel: HacKernel::Bartlett,
-        bandwidth: Some(0),
+        bandwidth: Some(0.0),
         time: TimeKeys::lexicographic(time_labels()),
     };
     let reference = fit(one_way_input(), FeEffects::OneWay, by_time).unwrap();

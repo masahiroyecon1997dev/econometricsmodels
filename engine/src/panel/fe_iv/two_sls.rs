@@ -84,7 +84,7 @@ pub struct FeTwoSlsEstimator {
     df_resid: usize,
     /// t検定・信頼区間・F検定の自由度（`Cluster`は`G − 1`、`Dk`は`T − 1`、それ以外は`df_resid`）。
     df_inference: usize,
-    dk_bandwidth_used: Option<usize>,
+    dk_bandwidth_used: Option<f64>,
     /// 吸収した効果の次元ごとの水準数（`effects`の順）。
     n_groups: Vec<usize>,
     std_errors: Mat<f64>,
@@ -264,7 +264,7 @@ impl FeTwoSlsEstimator {
     }
 
     /// `cov_type=Dk`のとき実際に使われたバンド幅。
-    pub fn dk_bandwidth_used(&self) -> Option<usize> {
+    pub fn dk_bandwidth_used(&self) -> Option<f64> {
         self.dk_bandwidth_used
     }
 

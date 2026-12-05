@@ -71,7 +71,7 @@ fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_un
             ReCovType::Cluster { groups: None },
             ReCovType::Dk {
                 kernel: HacKernel::Bartlett,
-                bandwidth: Some(1),
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(if balanced {
                     (0..24).map(|i| format!("t{}", i % 4)).collect()
                 } else {
@@ -127,7 +127,7 @@ fn two_way_cluster_and_dk_time_columns_other_than_entity_and_time_are_used() {
             ReEffects::TwoWay,
             ReCovType::Dk {
                 kernel: HacKernel::Bartlett,
-                bandwidth: Some(1),
+                bandwidth: Some(1.0),
                 time: TimeKeys::by_integer(labels.clone(), &values).unwrap(),
             },
             0.95,
@@ -172,7 +172,7 @@ fn two_way_driscoll_kraay_without_lags_equals_clustering_by_time() {
         ReEffects::TwoWay,
         ReCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(c.time.clone()),
         },
         0.95,
@@ -217,7 +217,7 @@ fn re_estimator_dk_bandwidth_used_reflects_resolved_bandwidth() {
     // `Dk`以外は`None`。
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let time = strings(&["1", "2", "3", "1", "2", "1", "2"]);
-    let dk = |bandwidth: Option<i64>| ReCovType::Dk {
+    let dk = |bandwidth: Option<f64>| ReCovType::Dk {
         kernel: HacKernel::Bartlett,
         bandwidth,
         time: TimeKeys::lexicographic(time.clone()),
@@ -237,9 +237,9 @@ fn re_estimator_dk_bandwidth_used_reflects_resolved_bandwidth() {
             .dk_bandwidth_used()
     };
 
-    assert_eq!(bandwidth_used(dk(None)), Some(1));
-    assert_eq!(bandwidth_used(dk(Some(0))), Some(0));
-    assert_eq!(bandwidth_used(dk(Some(2))), Some(2));
+    assert_eq!(bandwidth_used(dk(None)), Some(1.0));
+    assert_eq!(bandwidth_used(dk(Some(0.0))), Some(0.0));
+    assert_eq!(bandwidth_used(dk(Some(2.0))), Some(2.0));
     assert_eq!(bandwidth_used(ReCovType::Hc1), None);
 }
 
@@ -277,7 +277,7 @@ fn re_estimator_fit_f_statistic_follows_cov_type_and_matches_squared_t_statistic
         (
             ReCovType::Dk {
                 kernel: HacKernel::Bartlett,
-                bandwidth: Some(1),
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(time.clone()),
             },
             2,
@@ -333,7 +333,7 @@ fn re_estimator_fit_dk_follows_the_value_order_of_integer_periods() {
             ReEffects::OneWay,
             ReCovType::Dk {
                 kernel: HacKernel::Bartlett,
-                bandwidth: Some(3),
+                bandwidth: Some(3.0),
                 time,
             },
             0.95,
@@ -487,7 +487,7 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
             ReCovType::Cluster { groups: None },
             ReCovType::Dk {
                 kernel: HacKernel::Bartlett,
-                bandwidth: Some(1),
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(time.clone()),
             },
         ];

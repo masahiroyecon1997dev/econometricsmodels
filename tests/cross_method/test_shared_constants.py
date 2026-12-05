@@ -528,11 +528,18 @@ def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
         "fe_iv",
         "hausman",
     )
-    # 時点数10のときの`dk_bandwidth`（既定・1・3・`T-1`）。
-    assert [
-        dk_kernel_cases.bandwidth_option(key, 10)
-        for key in dk_kernel_cases.BANDWIDTH_KEYS
-    ] == [None, 1, 3, 9]
+    # 時点数10のときの`dk_bandwidth`（既定・1・3・`T-1`と、QSだけの非整数）。
+    options = {
+        kernel: [
+            dk_kernel_cases.bandwidth_option(key, 10)
+            for key in dk_kernel_cases.bandwidth_keys(kernel)
+        ]
+        for kernel in dk_kernel_cases.KERNELS
+    }
+    assert options == {
+        "parzen": [None, 1, 3, 9],
+        "qs": [None, 1, 3, 9, 0.5, 2.5],
+    }
 
 
 # ── シナリオの一覧 ────────────────────────────────────────────────────

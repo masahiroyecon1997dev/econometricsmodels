@@ -202,7 +202,7 @@ fn fe_estimator_fit_two_way_without_time_reports_requires_time_before_any_other_
             FeCovType::Cluster { groups: None },
             FeCovType::Dk {
                 kernel: HacKernel::Bartlett,
-                bandwidth: Some(100),
+                bandwidth: Some(100.0),
                 time: lex_time(&["1", "2", "3"]),
             },
         ]
@@ -654,7 +654,7 @@ fn fe_estimator_fit_hac_rejects_periods_not_covering_slopes() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: dk_time,
         },
         0.95,
@@ -675,7 +675,7 @@ fn fe_estimator_fit_hac_counts_periods_from_time_override() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(three_period_time()),
         },
         0.95,
@@ -730,7 +730,7 @@ fn fe_estimator_fit_hac_uses_resolved_dk_time_for_degeneracy_check() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: lex_time(&TWO_PERIOD_LABELS),
         },
         0.95,
@@ -743,7 +743,7 @@ fn fe_estimator_fit_hac_uses_resolved_dk_time_for_degeneracy_check() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: lex_time(&THREE_PERIOD_LABELS),
         },
         0.95,
@@ -789,7 +789,7 @@ fn fe_estimator_fit_two_way_hac_rejects_two_entity_split_override() {
         FeEffects::TwoWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: lex_time(&["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"]),
         },
         0.95,
@@ -810,7 +810,7 @@ fn fe_estimator_fit_hac_rejects_time_override_with_wrong_length() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(time[..n - 1].to_vec()),
         },
         0.95,
@@ -846,7 +846,7 @@ fn fe_estimator_fit_hac_rejects_bandwidth_out_of_range() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(3),
+            bandwidth: Some(3.0),
             time: dk_time,
         },
         0.95,
@@ -854,7 +854,10 @@ fn fe_estimator_fit_hac_rejects_bandwidth_out_of_range() {
 
     assert_eq!(
         result.unwrap_err(),
-        PanelError::InvalidDkBandwidth { bandwidth: 3, t: 3 }
+        PanelError::InvalidDkBandwidth {
+            bandwidth: 3.0,
+            t: 3
+        }
     );
 }
 
@@ -877,7 +880,7 @@ fn fe_estimator_fit_hac_rejects_negative_bandwidth() {
         FeEffects::OneWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(-1),
+            bandwidth: Some(-1.0),
             time: dk_time,
         },
         0.95,
@@ -886,7 +889,7 @@ fn fe_estimator_fit_hac_rejects_negative_bandwidth() {
     assert_eq!(
         result.unwrap_err(),
         PanelError::InvalidDkBandwidth {
-            bandwidth: -1,
+            bandwidth: -1.0,
             t: 3
         }
     );

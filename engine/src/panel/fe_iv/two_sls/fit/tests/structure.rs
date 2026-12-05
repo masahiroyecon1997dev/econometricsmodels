@@ -261,13 +261,13 @@ fn the_inference_degrees_of_freedom_depend_on_the_cov_type() {
         FeEffects::TwoWay,
         FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(1),
+            bandwidth: Some(1.0),
             time,
         },
     )
     .unwrap();
     assert_eq!(dk.df_inference(), 3);
-    assert_eq!(dk.dk_bandwidth_used(), Some(1));
+    assert_eq!(dk.dk_bandwidth_used(), Some(1.0));
 }
 
 // ── 不変性 ────────────────────────────────────────────────────────

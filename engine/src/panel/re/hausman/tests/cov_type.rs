@@ -134,7 +134,7 @@ fn re_estimator_fit_hausman_dk_with_zero_bandwidth_equals_time_clustered_aux() {
         ReEffects::OneWay,
         ReCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,
@@ -179,7 +179,7 @@ fn re_estimator_fit_hausman_dk_default_bandwidth_matches_auto_resolved_value() {
         ReEffects::OneWay,
         ReCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(1),
+            bandwidth: Some(1.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,
@@ -208,9 +208,15 @@ fn re_estimator_fit_hausman_dk_uses_the_kernel() {
         assert_eq!(re.dk_kernel_used(), Some(kernel));
         re.hausman_statistic().unwrap()
     };
-    let bartlett = statistic(HacKernel::Bartlett, 1);
+    let bartlett = statistic(HacKernel::Bartlett, 1.0);
     for kernel in [HacKernel::Parzen, HacKernel::QuadraticSpectral] {
-        assert_eq!(statistic(kernel, 0), statistic(HacKernel::Bartlett, 0));
-        assert!((statistic(kernel, 1) - bartlett).abs() > 1e-6, "{kernel:?}");
+        assert_eq!(statistic(kernel, 0.0), statistic(HacKernel::Bartlett, 0.0));
+        assert!(
+            (statistic(kernel, 1.0) - bartlett).abs() > 1e-6,
+            "{kernel:?}"
+        );
     }
+    // 非整数のバンド幅も補助回帰の共分散に渡る（QS）。
+    let qs = |bandwidth| statistic(HacKernel::QuadraticSpectral, bandwidth);
+    assert!((qs(1.5) - qs(1.0)).abs() > 1e-6);
 }

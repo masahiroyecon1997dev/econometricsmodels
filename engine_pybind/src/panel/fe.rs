@@ -67,7 +67,7 @@ use crate::shared::column_extraction::{
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_opt_int,
+    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_opt_float,
     extract_strict_opt_text, extract_strict_text,
 };
 
@@ -123,8 +123,11 @@ pub struct FEOptions {
     #[pyo3(get)]
     pub dk_time: Option<String>,
 
-    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods),
+    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`, from 0 to `t - 1` (`t` = number
+    /// of unique time periods). It may be given as an `int` or a `float` and is stored as a
+    /// `float`. "bartlett" and "parzen" take a whole number only (2 and 2.0 are accepted, 2.5
+    /// raises `ValidationError`); "qs" takes any value in the range. When `None`, computed
+    /// automatically via `floor(4*(t/100)^(2/9))`,
     /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
     /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
     /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
@@ -132,7 +135,7 @@ pub struct FEOptions {
     /// happen with the default too when `k` is close to `t`. Specifying it with any other
     /// `cov_type` raises `ValidationError`.
     #[pyo3(get)]
-    pub dk_bandwidth: Option<i64>,
+    pub dk_bandwidth: Option<f64>,
 
     /// Kernel that weights the lags of the Driscoll-Kraay HAC when `cov_type="dk"`: one of
     /// "bartlett", "parzen" or "qs" (quadratic spectral), case-insensitive. `None` (default)
@@ -205,7 +208,7 @@ impl FEOptions {
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_time_arg)] dk_time: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_bandwidth_arg)] dk_bandwidth: Option<
-            i64,
+            f64,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::dk_kernel_arg)] dk_kernel: Option<
             String,
@@ -234,7 +237,7 @@ impl FEOptions {
 
     #[setter]
     fn set_dk_bandwidth(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.dk_bandwidth = extract_strict_opt_int(value, "dk_bandwidth")?;
+        self.dk_bandwidth = extract_strict_opt_float(value, "dk_bandwidth")?;
         Ok(())
     }
 
@@ -351,9 +354,10 @@ pub struct FEResult {
     pub cov_type: String,
     /// Driscoll-Kraay bandwidth actually used: the explicit `dk_bandwidth` if given, otherwise
     /// the value chosen automatically, `floor(4 * (t / 100) ^ (2 / 9))` where `t` is the number
-    /// of unique time periods in `dk_time`. `None` unless `cov_type="dk"`.
+    /// of unique time periods in `dk_time`. A `float` also when it is a whole number.
+    /// `None` unless `cov_type="dk"`.
     #[pyo3(get)]
-    pub dk_bandwidth_used: Option<i64>,
+    pub dk_bandwidth_used: Option<f64>,
     /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
     /// "parzen" or "qs". `None` unless `cov_type="dk"`.
     #[pyo3(get)]
@@ -582,7 +586,7 @@ pub(crate) fn fixed_effects_dict(
 pub(crate) struct CovColumns<'a> {
     pub(crate) cluster: Option<&'a str>,
     pub(crate) dk_time: Option<&'a str>,
-    pub(crate) dk_bandwidth: Option<i64>,
+    pub(crate) dk_bandwidth: Option<f64>,
     pub(crate) dk_kernel: HacKernel,
 }
 
@@ -818,7 +822,7 @@ pub(crate) fn fe_result_fields(
         effects,
         group_counts,
         cov_type: cov_type_name,
-        dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+        dk_bandwidth_used: estimator.dk_bandwidth_used(),
         dk_kernel_used: estimator
             .dk_kernel_used()
             .map(|kernel| dk_kernel_name(kernel).to_string()),

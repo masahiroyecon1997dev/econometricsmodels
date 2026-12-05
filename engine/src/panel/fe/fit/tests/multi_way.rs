@@ -357,7 +357,7 @@ fn three_effects_support_cluster_and_driscoll_kraay_covariances() {
     let dk = data
         .fit(FeCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(1),
+            bandwidth: Some(1.0),
             time,
         })
         .unwrap();

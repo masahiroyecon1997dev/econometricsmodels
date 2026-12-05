@@ -23,7 +23,7 @@ pub enum PanelEffects {
 /// 型で表現不可能にする」設計にしている（IVの`WeightType`と同じ判断）。`Dk`はOLSの`CovType::Hac`と
 /// 異なるアルゴリズム（Driscoll-Kraay型パネルHAC、`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」
 /// 参照）。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PanelCovType {
     /// 等分散前提（`σ̂² (X̃'X̃)⁻¹`、`σ̂² = SSR/df_resid`）。
     Classical,
@@ -38,7 +38,8 @@ pub enum PanelCovType {
     /// 返す（`effects`の列を暗黙にクラスターにしない）。`Some`のコードの行数が`n`と食い違うと
     /// `CommonError::ClusterDimensionMismatch`（`GroupCodes`のdoc参照）。
     Cluster { groups: Option<GroupCodes> },
-    /// Driscoll-Kraay型パネルHAC（3.1節）。`kernel`は時点のラグに掛ける重み。`bandwidth`が`None`なら
+    /// Driscoll-Kraay型パネルHAC（3.1節）。`kernel`は時点のラグに掛ける重み。`bandwidth`の非整数値は
+    /// QSだけが受ける（`HacKernel::accepts_bandwidth`）。`None`なら
     /// カーネルによらず`floor(4*(t/100)^(2/9))`（`t`はユニークな時点数）で自動計算する。
     ///
     /// `time`: DK計算の時点ラベルと時間順のコード（必須）。2-wayの固定効果・個体効果の時間次元
@@ -47,7 +48,7 @@ pub enum PanelCovType {
     /// どの列が時点かを暗黙に借用すると、意図と違う列が選ばれても気づけないため。
     Dk {
         kernel: HacKernel,
-        bandwidth: Option<i64>,
+        bandwidth: Option<f64>,
         time: TimeKeys,
     },
 }

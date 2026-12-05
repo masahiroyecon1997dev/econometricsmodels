@@ -348,7 +348,7 @@ fn re_estimator_fit_hac_matches_fixest_style_correction() {
         ReEffects::OneWay,
         ReCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(0),
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,
@@ -371,7 +371,7 @@ fn re_estimator_fit_hac_matches_fixest_style_correction() {
         ReEffects::OneWay,
         ReCovType::Dk {
             kernel: HacKernel::Bartlett,
-            bandwidth: Some(1),
+            bandwidth: Some(1.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,

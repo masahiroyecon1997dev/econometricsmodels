@@ -77,8 +77,11 @@ pub struct FEIVOptions {
     #[pyo3(get)]
     pub dk_time: Option<String>,
 
-    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods),
+    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`, from 0 to `t - 1` (`t` = number
+    /// of unique time periods). It may be given as an `int` or a `float` and is stored as a
+    /// `float`. "bartlett" and "parzen" take a whole number only (2 and 2.0 are accepted, 2.5
+    /// raises `ValidationError`); "qs" takes any value in the range. When `None`, computed
+    /// automatically via `floor(4*(t/100)^(2/9))`,
     /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
     /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
     /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
@@ -86,7 +89,7 @@ pub struct FEIVOptions {
     /// happen with the default too when `k` is close to `t`. Specifying it with any other
     /// `cov_type` raises `ValidationError`.
     #[pyo3(get)]
-    pub dk_bandwidth: Option<i64>,
+    pub dk_bandwidth: Option<f64>,
 
     /// Kernel that weights the lags of the Driscoll-Kraay HAC when `cov_type="dk"`: one of
     /// "bartlett", "parzen" or "qs" (quadratic spectral), case-insensitive. `None` (default)
@@ -212,7 +215,7 @@ impl FEIVOptions {
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_time_arg)] dk_time: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_bandwidth_arg)] dk_bandwidth: Option<
-            i64,
+            f64,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::dk_kernel_arg)] dk_kernel: Option<
             String,
@@ -262,7 +265,7 @@ impl FEIVOptions {
 
     #[setter]
     fn set_dk_bandwidth(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.dk_bandwidth = extract_strict_opt_int(value, "dk_bandwidth")?;
+        self.dk_bandwidth = extract_strict_opt_float(value, "dk_bandwidth")?;
         Ok(())
     }
 

@@ -143,6 +143,9 @@ class RE:
                 - `cov_type` is unknown or `"hc0"` (not supported for
                   RE), or `variance_method` is unknown.
                 - `dk_kernel` is unknown.
+                - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
+                  `dk_time` periods), or is not a whole number with the
+                  `"bartlett"` or `"parzen"` kernel.
                 - `cluster`, `dk_time`, `dk_bandwidth` or `dk_kernel`
                   is given with a `cov_type` that does not use it, or
                   `cov_type="dk"` is requested without `dk_time`.
@@ -454,13 +457,14 @@ class REResults:
         return self._raw.cov_type
 
     @property
-    def dk_bandwidth_used(self) -> int | None:
+    def dk_bandwidth_used(self) -> float | None:
         """Driscoll-Kraay bandwidth actually used: the explicit
         `dk_bandwidth` if given, otherwise the value chosen automatically,
         `floor(4 * (t / 100) ** (2 / 9))` where `t` is the number of
         unique time periods in `REOptions.dk_time`. With
         `dk_kernel="qs"` it is not the last lag used: it scales the
-        weights of all `t - 1` lags (0 uses lag 0 only). `None` unless
+        weights of all `t - 1` lags (0 uses lag 0 only). A `float`
+        also when it is a whole number. `None` unless
         `cov_type="dk"`."""
         return self._raw.dk_bandwidth_used
 

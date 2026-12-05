@@ -239,14 +239,19 @@ pub enum PanelError {
     #[error("{}", self.catalog_message())]
     TwoWayRequiresTime,
 
-    /// `FeCovType::Dk`の明示的な`bandwidth`が`[0, t)`の範囲外（`t`はユニークな時点数）。
+    /// `FeCovType::Dk`の明示的な`bandwidth`が`[0, t - 1]`の範囲外（`t`はユニークな時点数。NaNを含む）。
     ///
     /// `CommonError::InvalidHacLags`と同型のバリデーションだが、上限が観測数`n`
     /// ではなく時点数`t`になる点が異なる（DKのバンド幅は「時点のラグ」であり「観測の
     /// ラグ」ではないため、`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」
     /// 参照）。
     #[error("{}", self.catalog_message())]
-    InvalidDkBandwidth { bandwidth: i64, t: usize },
+    InvalidDkBandwidth { bandwidth: f64, t: usize },
+
+    /// 非整数の`bandwidth`を、整数値だけを受けるカーネル（Bartlett・Parzen）に指定した
+    /// （`HacKernel::accepts_bandwidth`）。
+    #[error("{}", self.catalog_message())]
+    DkBandwidthNotInteger { bandwidth: f64 },
 
     /// `FeCovType::Dk`/`ReCovType::Dk`でユニークな時点数`t_periods`が1しかない。
     ///
@@ -607,6 +612,9 @@ impl ErrorInfo for PanelError {
                     .param("n_periods", *t)
                     .param("max", t.saturating_sub(1))
             }
+            Self::DkBandwidthNotInteger { bandwidth } => {
+                ErrorReport::new(ErrorCode::DkBandwidthNotInteger).param("value", *bandwidth)
+            }
             Self::InsufficientDkPeriods { t_periods } => {
                 ErrorReport::new(ErrorCode::DkPeriodsTooFew)
                     .param("n_periods", *t_periods)
@@ -666,11 +674,14 @@ mod tests {
 
     #[test]
     fn panel_cataloged_variants_display_the_catalog_message_and_common_delegates() {
-        let err = PanelError::InvalidDkBandwidth { bandwidth: 6, t: 6 };
+        let err = PanelError::InvalidDkBandwidth {
+            bandwidth: 6.0,
+            t: 6,
+        };
         assert_eq!(
             err.to_string(),
             "dk_bandwidth must be from 0 to 5, one less than the number of unique time periods \
-             in dk_time (6), got 6."
+             in dk_time (6), got 6.0."
         );
         let wrapped = PanelError::Common(CommonError::InvalidHacLags { hac_lags: 3, n: 3 });
         assert_eq!(wrapped.report().code(), ErrorCode::HacLagsOutOfRange);
@@ -706,9 +717,21 @@ mod tests {
 
     #[test]
     fn dk_bandwidth_error_maps_to_the_catalog() {
-        let report = PanelError::InvalidDkBandwidth { bandwidth: 7, t: 6 }.report();
+        let report = PanelError::InvalidDkBandwidth {
+            bandwidth: 7.0,
+            t: 6,
+        }
+        .report();
         assert_eq!(report.code(), ErrorCode::DkBandwidthOutOfRange);
         assert!(report.validate().is_ok());
+
+        let report = PanelError::DkBandwidthNotInteger { bandwidth: 2.5 }.report();
+        assert_eq!(report.code(), ErrorCode::DkBandwidthNotInteger);
+        assert!(report.validate().is_ok());
+        assert_eq!(
+            report.message(),
+            "dk_bandwidth must be a whole number unless dk_kernel is \"qs\", got 2.5."
+        );
     }
 
     #[test]
@@ -950,9 +973,13 @@ mod tests {
     #[test]
     fn panel_error_messages_are_human_readable() {
         assert_eq!(
-            PanelError::InvalidDkBandwidth { bandwidth: 7, t: 6 }.to_string(),
+            PanelError::InvalidDkBandwidth {
+                bandwidth: 7.0,
+                t: 6
+            }
+            .to_string(),
             "dk_bandwidth must be from 0 to 5, one less than the number of unique time periods \
-             in dk_time (6), got 7."
+             in dk_time (6), got 7.0."
         );
         assert!(
             PanelError::DegenerateDkTwoPeriods

@@ -86,7 +86,7 @@ pub(in crate::panel::fe_iv) struct WeakInstrumentView<'a> {
     pub(in crate::panel::fe_iv) cov_type: &'a FeCovType,
     /// 吸収した効果の次元ごとの水準数（`effects`の順）。
     pub(in crate::panel::fe_iv) n_groups: &'a [usize],
-    pub(in crate::panel::fe_iv) dk_bandwidth_used: Option<usize>,
+    pub(in crate::panel::fe_iv) dk_bandwidth_used: Option<f64>,
     /// 構造式の係数`β̂`（k, 1）。
     pub(in crate::panel::fe_iv) params: &'a Mat<f64>,
     /// 構造残差`ỹ − X̃β̂`（n, 1）。

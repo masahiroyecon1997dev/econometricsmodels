@@ -46,6 +46,7 @@ pub enum ErrorCode {
     GmmMaxIterOutOfRange,
     HacLagsOutOfRange,
     DkBandwidthOutOfRange,
+    DkBandwidthNotInteger,
     NlagsNotPositive,
     CovTypeNotAvailableForModel,
     InsufficientObservations,
@@ -139,6 +140,7 @@ impl ErrorCode {
         Self::GmmMaxIterOutOfRange,
         Self::HacLagsOutOfRange,
         Self::DkBandwidthOutOfRange,
+        Self::DkBandwidthNotInteger,
         Self::NlagsNotPositive,
         Self::CovTypeNotAvailableForModel,
         Self::InsufficientObservations,
@@ -233,6 +235,7 @@ impl ErrorCode {
             Self::GmmMaxIterOutOfRange => "GMM_MAX_ITER_OUT_OF_RANGE",
             Self::HacLagsOutOfRange => "HAC_LAGS_OUT_OF_RANGE",
             Self::DkBandwidthOutOfRange => "DK_BANDWIDTH_OUT_OF_RANGE",
+            Self::DkBandwidthNotInteger => "DK_BANDWIDTH_NOT_INTEGER",
             Self::NlagsNotPositive => "NLAGS_NOT_POSITIVE",
             Self::CovTypeNotAvailableForModel => "COV_TYPE_NOT_AVAILABLE_FOR_MODEL",
             Self::InsufficientObservations => "INSUFFICIENT_OBSERVATIONS",
@@ -1500,7 +1503,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         params: &[
             ParamSpec {
                 name: "value",
-                ty: ParamType::Int,
+                ty: ParamType::Float,
                 in_text: true,
             },
             ParamSpec {
@@ -1516,6 +1519,18 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"dk_bandwidth must be from 0 to {max}, one less than the number of unique time periods in dk_time ({n_periods}), got {value}."#,
         hint: Some(r#"Pass a smaller dk_bandwidth, or omit it to use the default."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::DkBandwidthNotInteger,
+        class: ErrorClass::Validation,
+        params: &[ParamSpec {
+            name: "value",
+            ty: ParamType::Float,
+            in_text: true,
+        }],
+        message: r#"dk_bandwidth must be a whole number unless dk_kernel is "qs", got {value}."#,
+        hint: Some(r#"Pass a whole number, or omit dk_bandwidth to use the default."#),
         stage_allowed: false,
     },
     ErrorSpec {

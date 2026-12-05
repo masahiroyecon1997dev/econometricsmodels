@@ -352,9 +352,9 @@ class FEResults:
         `floor(4 * (t / 100) ** (2 / 9))` where `t` is the number of
         unique time periods in `FEOptions.dk_time`. With
         `dk_kernel="qs"` it is not the last lag used: it scales the
-        weights of all `t - 1` lags (0 uses lag 0 only). A `float`
-        also when it is a whole number. `None` unless
-        `cov_type="dk"`."""
+        weights of all `t - 1` lags (0 uses lag 0 only). It is a
+        `float` even when the value is a whole number, whatever the
+        kernel. `None` unless `cov_type="dk"`."""
         return self._raw.dk_bandwidth_used
 
     @property

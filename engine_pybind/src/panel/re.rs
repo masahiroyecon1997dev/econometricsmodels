@@ -384,8 +384,8 @@ pub struct REResult {
     pub cov_type: String,
     /// Driscoll-Kraay bandwidth actually used: the explicit `dk_bandwidth` if given, otherwise
     /// the value chosen automatically, `floor(4 * (t / 100) ^ (2 / 9))` where `t` is the number
-    /// of unique time periods in `dk_time`. A `float` also when it is a whole number.
-    /// `None` unless `cov_type="dk"`.
+    /// of unique time periods in `dk_time`. It is a `float` even when the value is a whole
+    /// number, whatever the kernel. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
     pub dk_bandwidth_used: Option<f64>,
     /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),

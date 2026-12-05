@@ -149,7 +149,8 @@ pub struct FEIVResult {
     /// Standard error type actually used (echoes `FEIVOptions.cov_type`, normalized to lowercase).
     #[pyo3(get)]
     pub cov_type: String,
-    /// Driscoll-Kraay bandwidth actually used, as a `float`. `None` unless `cov_type="dk"`.
+    /// Driscoll-Kraay bandwidth actually used. It is a `float` even when the value is a whole
+    /// number, whatever the kernel. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
     pub dk_bandwidth_used: Option<f64>,
     /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),

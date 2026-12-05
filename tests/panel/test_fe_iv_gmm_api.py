@@ -333,13 +333,20 @@ def test_repr_has_header_and_one_row_per_coefficient(data):
 # ── Driscoll-Kraayのカーネル ─────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("kernel", ["parzen", "qs"])
+@pytest.mark.parametrize(
+    ("kernel", "bandwidth"), [("parzen", None), ("qs", None), ("qs", 2.5)]
+)
 def test_one_step_dk_standard_errors_equal_two_stage_least_squares(
-    data, kernel
+    data, kernel, bandwidth
 ):
     """`one_step`のサンドイッチは2SLSのサンドイッチと一致する。GMMはモーメント条件の分散、
     2SLSは係数の共分散と別の経路でカーネルを適用するので、両方に同じカーネルが渡ることの確認になる。"""
-    options = {"cov_type": "dk", "dk_time": "time", "dk_kernel": kernel}
+    options = {
+        "cov_type": "dk",
+        "dk_time": "time",
+        "dk_kernel": kernel,
+        "dk_bandwidth": bandwidth,
+    }
     gmm = _fit(data, ["a"], gmm_type="one_step", **options)
     two_sls = FEIV(
         data,

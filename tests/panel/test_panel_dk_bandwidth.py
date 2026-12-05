@@ -7,6 +7,7 @@ Bartlett・Parzenは整数値だけ（`2.0`は受ける）、QSは非整数も�
 from __future__ import annotations
 
 import math
+import pickle
 
 import polars as pl
 import pytest
@@ -107,7 +108,8 @@ def test_fraction_is_rejected_unless_qs(model, kernel, value):
     ids=str,
 )
 @pytest.mark.parametrize("kernel", [*WHOLE_NUMBER_KERNELS, "qs"])
-def test_out_of_range_value_is_rejected(kernel, value):
+@pytest.mark.parametrize("model", MODELS)
+def test_out_of_range_value_is_rejected(model, kernel, value):
     """有限でない値は、整数値だけを受けるカーネルでも範囲外として報告する。"""
     with raises_error(
         ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
@@ -116,7 +118,7 @@ def test_out_of_range_value_is_rejected(kernel, value):
         n_periods=T_PERIODS,
         max=T_PERIODS - 1,
     ):
-        _fit("fe", dk_kernel=kernel, dk_bandwidth=value)
+        _fit(model, dk_kernel=kernel, dk_bandwidth=value)
 
 
 @pytest.mark.parametrize("value", [-0.5, T_PERIODS - 0.5])
@@ -152,7 +154,8 @@ def test_fraction_reaches_the_methods_that_refit(estimator):
     fits = {
         bw: _fit(estimator, dk_kernel="qs", dk_bandwidth=bw) for bw in (2, 2.5)
     }
-    # `c_stat()`はDKでは2SLSが非対応なので、GMMだけ。
+    # `c_stat()`の重みはバンド幅に依らないので、非整数で推定した結果から呼べることだけを
+    # 確かめる。DKの`c_stat()`は2SLSが非対応なので、GMMだけ。
     if estimator == "feiv_gmm":
         for res in fits.values():
             assert res.c_stat(variables=["endog1"]).statistic >= 0.0
@@ -160,3 +163,16 @@ def test_fraction_reaches_the_methods_that_refit(estimator):
         a, b = (getattr(fits[bw], method)() for bw in (2, 2.5))
         assert a != b
     assert fits[2.5].first_stage()["endog1"].dk_bandwidth_used == 2.5
+
+
+@pytest.mark.parametrize("estimator", ["feiv", "feiv_gmm"])
+def test_restored_result_refits_with_the_fractional_bandwidth(estimator):
+    """pickleから復元した結果の推定し直しも、同じ非整数のバンド幅を使う。"""
+    result = _fit(estimator, dk_kernel="qs", dk_bandwidth=2.5)
+    restored = pickle.loads(pickle.dumps(result))
+    assert restored.dk_bandwidth_used == 2.5
+    for method in ("kleibergen_paap", "effective_f"):
+        assert getattr(restored, method)() == getattr(result, method)()
+    stage, expected = (r.first_stage()["endog1"] for r in (restored, result))
+    assert stage.dk_bandwidth_used == 2.5
+    assert stage.std_errors == expected.std_errors

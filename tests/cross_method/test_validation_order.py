@@ -8,7 +8,8 @@
 2. オプションの値: `estimator` → `cov_type` → `gmm_type` → `gmm_weight_type` →
    `solver` → `variance_method`。使われないオプションの未知の値も報告する
 3. オプションの組合せ: 使われないオプション → 必須オプションの欠落
-   （`cov_type`の`hac`/`dk`が先、`gmm_weight_type`の`hac`が後）
+   （`cov_type`の`hac`/`dk`が先、`gmm_weight_type`の`hac`が後） →
+   整数値だけを受けるカーネルへの非整数の`dk_bandwidth`（FE/RE/FEIV）
 4. ロールの構造: `x`が空 → ロール間の重複（`y`・`weight`・`effects`・`x`） → `x`内の重複 →
    `dk_time`のロール → `"const"`などの名前の衝突
    （FE/REの`effects`の列数の検査は、これより前に行われる）
@@ -186,6 +187,7 @@ _PANEL_FAULTS = (
     "unknown_dk_kernel",
     "missing_time_option",
     "missing_cluster_option",
+    "fractional_dk_bandwidth",
     "duplicate_x",
     "y_in_x",
     "empty_x",
@@ -416,7 +418,7 @@ class Fault:
 # 順位の第1要素が段階、第2要素が段階内の順。段階2の第2要素は仕様の報告順
 # （estimator → cov_type → gmm_type → gmm_weight_type → solver → variance_method → dk_kernel）。
 # 段階3は使われないオプション(0) → `cov_type`の必須オプションの欠落(1) →
-# `gmm_weight_type`の必須オプションの欠落(2)。段階6は`cov_type`の列(0, 1)が先、
+# `gmm_weight_type`の必須オプションの欠落(2) → 非整数の`dk_bandwidth`(3)。段階6は`cov_type`の列(0, 1)が先、
 # GMMの重み行列の列(2)が後。段階7は`confidence_level`(0) → `max_iter`(1) → `tol`(2) →
 # `gmm_max_iter`(3) → `gmm_tol`(4) → `y`の値・打ち切り境界(5)。順序モデルは`y`の値を
 # 整数(5) → カテゴリ数(6) → 欠番(7)の順に調べ、閾値の名前との衝突(8) → 定数の`y`(9) →
@@ -538,6 +540,12 @@ FAULTS = {
             (3, 2),
             code=ErrorCode.HAC_TIME_REQUIRED,
             params={"setting": "gmm_weight_type"},
+        ),
+        Fault(
+            "fractional_dk_bandwidth",
+            (3, 3),
+            code=ErrorCode.DK_BANDWIDTH_NOT_INTEGER,
+            params={"value": 2.5},
         ),
         Fault(
             "duplicate_x",
@@ -858,6 +866,8 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"dk_kernel": "qs"}
         case "unknown_dk_kernel":
             return {}, {"dk_kernel": "bogus"}
+        case "fractional_dk_bandwidth":
+            return {}, {"cov_type": "dk", "dk_time": "t", "dk_bandwidth": 2.5}
         case "unused_gmm_max_iter":
             return {}, {"gmm_max_iter": 10}
         case "unused_gmm_tol":
@@ -1197,8 +1207,9 @@ def test_setting_is_reported_before_the_observation_count(df, method, fault):
 
 # ── パネルの`cov_type`の要件と、特異行列・完全適合の順序 ──────────────
 #
-# クラスター数・時点数・`dk_bandwidth`の範囲は、特異行列・完全適合より先に報告する。
-# 定数の`y`・singleton・自由度の不足は、それより先のまま。
+# クラスター数・時点数・`dk_bandwidth`の範囲・2グループの退化は、特異行列・完全適合より先に
+# 報告する。定数の`y`・singleton・自由度の不足は、それより先のまま。定数の`x`の列は、FE・FEIV
+# では要件より先、RE（時間不変の列として扱う）では要件より後。
 
 _PANEL_METHODS = ("fe", "re", "feiv", "feiv_gmm")
 # 要件の違反。値は`(オプション, 期待するcode)`。`x`は3列なので`three`は`G <= q`。
@@ -1261,12 +1272,41 @@ def panel_order_df() -> pl.DataFrame:
         (pl.col("x1") + pl.col("x2")).alias("y_exact"),
         (2 * pl.col("x1")).alias("x1_doubled"),
         pl.lit(1.0).alias("y_constant"),
+        pl.lit(1.0).alias("x_constant"),
+        pl.col("x1").alias("x1_copy"),
+        pl.col("e").alias("e_copy"),
     )
 
 
+# 回帰の経路が分かれる指定。値は`(手法, effects, オプション)`。REは分散成分の推定方式ごとに
+# 内部の回帰が違う。
+_PANEL_VARIANTS = {
+    **{
+        f"{method}-{len(effects)}way": (method, effects, {})
+        for method in ("fe", "feiv", "feiv_gmm")
+        for effects in (["id"], ["id", "t"])
+    },
+    **{
+        f"re-{variance}-{len(effects)}way": (
+            "re",
+            effects,
+            {"variance_method": variance},
+        )
+        for variance in ("swamy_arora", "wallace_hussain", "amemiya")
+        for effects in (["id"], ["id", "t"])
+    },
+}
+
+
 def _fit_panel(
-    df: pl.DataFrame, method: str, y: str, x: list[str], options: dict
+    df: pl.DataFrame,
+    method: str,
+    y: str,
+    x: list[str],
+    options: dict,
+    effects: list[str] | None = None,
 ):
+    effects = ["id"] if effects is None else effects
     if method.startswith("feiv"):
         if method == "feiv_gmm":
             options = {"estimator": "gmm", **options}
@@ -1277,7 +1317,7 @@ def _fit_panel(
             x_exog=x,
             x_endog=["e"],
             instruments=["z1", "z2"],
-            effects=["id"],
+            effects=effects,
             options=FEIVOptions(**options),
         ).fit()
     estimator, options_class = {
@@ -1285,24 +1325,86 @@ def _fit_panel(
         "re": (RE, REOptions),
     }[method]
     return estimator(
-        df, y=y, x=x, effects=["id"], options=options_class(**options)
+        df, y=y, x=x, effects=effects, options=options_class(**options)
     ).fit()
 
 
 @pytest.mark.parametrize("singular", _SINGULAR_INPUTS)
 @pytest.mark.parametrize("fault", _COV_FAULTS)
-@pytest.mark.parametrize("method", _PANEL_METHODS)
+@pytest.mark.parametrize("variant", _PANEL_VARIANTS)
 def test_cov_requirements_are_reported_before_a_failed_regression(
-    panel_order_df, method, fault, singular
+    panel_order_df, variant, fault, singular
 ):
+    method, effects, base = _PANEL_VARIANTS[variant]
     y, x, alone_codes = _SINGULAR_INPUTS[singular]
     options, code = _COV_FAULTS[fault]
     # 前提: 回帰の入力は、それだけで特異行列か完全適合の一方になる。
     with pytest.raises(ComputationError) as alone:
-        _fit_panel(panel_order_df, method, y, x, {})
+        _fit_panel(panel_order_df, method, y, x, base, effects)
     assert alone.value.code in alone_codes
     with raises_error(code):
-        _fit_panel(panel_order_df, method, y, x, options)
+        _fit_panel(panel_order_df, method, y, x, {**base, **options}, effects)
+
+
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_degrees_of_freedom_are_reported_before_cov_requirements(
+    panel_order_df, method, fault
+):
+    """2個体×2期の4行は、傾き3個以上には自由度が足りない。"""
+    small = panel_order_df.filter((pl.col("id") < 2) & (pl.col("t") < 2))
+    options, _ = _COV_FAULTS[fault]
+    with raises_error(ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM):
+        _fit_panel(small, method, "y", ["x1", "x2", "x3"], options)
+
+
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_order_of_a_constant_x_column_and_cov_requirements(
+    panel_order_df, method, fault
+):
+    options, requirement_code = _COV_FAULTS[fault]
+    x = ["x1", "x2", "x_constant"]
+    # 前提: 定数の列は、それだけでエラーになる（REでは特異行列）。
+    alone_code = (
+        ErrorCode.DESIGN_MATRIX_SINGULAR
+        if method == "re"
+        else ErrorCode.REGRESSOR_CONSTANT
+    )
+    with raises_error(alone_code):
+        _fit_panel(panel_order_df, method, "y", x, {})
+    with raises_error(requirement_code if method == "re" else alone_code):
+        _fit_panel(panel_order_df, method, "y", x, options)
+
+
+# 2グループの退化。傾きが1個で、全個体が2グループに1観測ずつ（`t`が2期のデータ）。
+_DEGENERATE_FAULTS = {
+    "dk_two_periods": (
+        {"cov_type": "dk", "dk_time": "t"},
+        ErrorCode.DK_TWO_PERIODS_DEGENERATE,
+    ),
+    "cluster_two_groups": (
+        {"cov_type": "cluster", "cluster": "t"},
+        ErrorCode.CLUSTER_TWO_GROUPS_DEGENERATE,
+    ),
+}
+
+
+@pytest.mark.parametrize("effects", [["id"], ["id", "t"]], ids=len)
+@pytest.mark.parametrize("fault", _DEGENERATE_FAULTS)
+@pytest.mark.parametrize("method", ["fe", "feiv", "feiv_gmm"])
+def test_two_group_degeneracy_is_reported_before_a_perfect_fit(
+    panel_order_df, method, fault, effects
+):
+    """REは2グループの退化の対象外。"""
+    two_periods = panel_order_df.filter(pl.col("t") < 2)
+    # 傾きを1個にする（FEは`x1`、FEIVは内生変数だけ）。
+    y, x = ("x1_copy", ["x1"]) if method == "fe" else ("e_copy", [])
+    options, code = _DEGENERATE_FAULTS[fault]
+    with raises_error(ErrorCode.PERFECT_FIT):
+        _fit_panel(two_periods, method, y, x, {}, effects)
+    with raises_error(code):
+        _fit_panel(two_periods, method, y, x, options, effects)
 
 
 @pytest.mark.parametrize("fault", _COV_FAULTS)

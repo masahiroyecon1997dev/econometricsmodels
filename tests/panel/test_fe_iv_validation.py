@@ -483,8 +483,10 @@ def test_the_cluster_count_bound_follows_the_number_of_endogenous_variables(
 
 def test_a_single_cluster_raises(df):
     data = df.filter(pl.col("entity") == 0)
-    with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL, n_clusters=1):
+    with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL, n_clusters=1) as info:
         _fit(data, cov_type="cluster", cluster="entity")
+    # 第一段階より前に調べるので、`stage`は付かない。
+    assert "stage" not in info.value.params
 
 
 # ── ValidationError（入力データ: Driscoll-Kraay） ───────────────────────
@@ -505,6 +507,7 @@ def test_dk_periods_at_most_slopes_raises_and_one_more_is_accepted(df):
         n_periods=3,
         n_coefficients=3,
         min_periods=4,
+        stage="OVERALL_F_TEST",
     ):
         _fit(df.filter(pl.col("time") < 3), **kwargs)
     assert _fit(df.filter(pl.col("time") < 4), **kwargs).dk_bandwidth_used == 0

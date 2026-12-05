@@ -394,11 +394,11 @@ def test_dk_kernel_defaults_to_bartlett_and_is_none_unless_dk(data):
 # 参照パッケージの無いカーネルは、第一段階とWu-Hausman検定を、同じ列の`FE`と比べる。
 _DK_KERNEL_CASES = pytest.mark.parametrize(
     ("kernel", "bandwidth"),
-    [("parzen", None), ("parzen", 3), ("qs", None), ("qs", 3)],
+    [("parzen", None), ("parzen", 3), ("qs", None), ("qs", 3), ("qs", 2.5)],
 )
 
 
-def _dk_options(kernel: str, bandwidth: int | None) -> dict:
+def _dk_options(kernel: str, bandwidth: float | None) -> dict:
     return {
         "cov_type": "dk",
         "dk_time": "time",

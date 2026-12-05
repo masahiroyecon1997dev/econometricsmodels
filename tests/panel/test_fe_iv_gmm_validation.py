@@ -639,6 +639,15 @@ def test_non_convergence_raises_by_default_and_is_reported_on_request(df):
     ):
         _fit(df, **options)
     assert not _fit(df, **options, raise_on_non_convergence=False).converged
+    # `cov_type`の要件の違反は、反復の非収束より先に報告する。
+    with raises_error(ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE):
+        _fit(
+            df,
+            **options,
+            cov_type="dk",
+            dk_time="dkt",
+            dk_bandwidth=N_PERIODS,
+        )
 
 
 def test_collinear_exogenous_columns_are_a_singular_matrix(df):

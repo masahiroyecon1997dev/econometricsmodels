@@ -10,7 +10,7 @@ use super::super::common::{
     run_first_stages, structural_fit_is_perfect,
 };
 use super::FeTwoSlsEstimator;
-use super::sargan::fe_sargan_test;
+use super::overid::{FeOverIdInput, fe_overid_test};
 use crate::linear::common::LeastSquaresError;
 use crate::panel::common::{
     CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
@@ -160,24 +160,6 @@ pub(super) fn fit_fe_two_sls<T>(
         });
     }
 
-    // Sargan過剰識別検定。`Z̃ = [x̃_exog, z̃]`は第一段階の設計行列と同じ列。内生変数が無いときは検定しない。
-    let sargan = if k_endog > 0 && k_instruments > k_endog {
-        let z_columns: Vec<&[f64]> = exog_range
-            .clone()
-            .chain(instrument_range.clone())
-            .map(|c| tilde[c].as_slice())
-            .collect();
-        Some(fe_sargan_test(
-            &mat_from_columns(n, &z_columns),
-            &estimate.residuals,
-            estimate.ssr,
-            neffects,
-            k_instruments - k_endog,
-        )?)
-    } else {
-        None
-    };
-
     // 係数の共分散と全体F検定は、上のQRの直交座標（`b̃ = Q'ỹ`、構造残差のミート`M̃`）で求める。
     // `V = B M B`（`B = (X̂'X̂)⁻¹`）を作ってから反転すると、傾きの相関が極端に高いときに`B`の
     // 明示的な逆行列で桁落ちする。`M̃`は`panel_cov_params`に`x = Q`・`xtx_inv = 単位行列`を
@@ -252,6 +234,18 @@ pub(super) fn fit_fe_two_sls<T>(
         FirstStageWithin::from_tilde(n, &tilde, &exog_range, &endog_range, &instrument_range);
     drop(tilde);
 
+    // 過剰識別検定（`cov_type`に追従する）。再推定は`n × l`の行列を作るので、直交座標の行列と
+    // within変換した列を手放した後に、第一段階の`Z̃`を借りて回す（ピークメモリ）。
+    let overid = fe_overid_test(&FeOverIdInput {
+        cov_type: &cov_type,
+        first_stage: first_stage_within.as_ref(),
+        k_exog: exog_range.len(),
+        k_instruments,
+        residuals: &estimate.residuals,
+        ssr: estimate.ssr,
+        neffects,
+    })?;
+
     // 構造式の`y`・実際の`X`（変換前）。R²のbetween・overallと`fixed_effects()`が使う。
     let structural_x: Vec<Vec<f64>> = input
         .x_exog()
@@ -297,7 +291,7 @@ pub(super) fn fit_fe_two_sls<T>(
         f_test,
         first_stage_within,
         weak_instrument_f,
-        sargan,
+        overid,
         wu_hausman,
         structural,
         absorbed: structural_absorbed,

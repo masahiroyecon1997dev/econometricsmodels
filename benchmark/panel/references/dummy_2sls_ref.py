@@ -18,8 +18,14 @@ within変換・自由度の数え方（`n_absorbed`）・診断とは独立な�
   効果を`K`から除く（`K.fixef = "nonnested"`）ため、ダミーを全て数えるlinearmodelsと`K`が違う。
 - HC2・HC3: linearmodelsに無いため、numpyで書いたダミー変数2SLS（`_numpy_hc`）が唯一の参照
   （ダミー込みの`X̂`のハット行列の対角をレバレッジに使う）。
-- Sargan: linearmodelsの`sargan`は`e'e/n`の尺度（fixestと同じ）。本実装は`e'e/(n − n_absorbed)`なので、
-  `本実装 = linearmodelsの値 × (n − n_absorbed) / n`の関係にある（分子はFWLで同じ）。
+- 過剰識別（`classical`はSargan）: linearmodelsの`sargan`は`e'e/n`の尺度（fixestと同じ）。本実装は
+  `e'e/(n − n_absorbed)`なので、`本実装 = linearmodelsの値 × (n − n_absorbed) / n`の関係にある
+  （分子はFWLで同じ）。
+- 過剰識別（`hc1`）: `wooldridge_overid`（ロバストなscore検定）に`(n − n_absorbed) / n`を掛けた値。
+  score検定はダミーを入れても、within変換後の2段階GMMのHansen Jと代数的に同じ量になる。
+- 過剰識別（クラスター）: linearmodelsのscore検定にクラスター版が無いため、numpyで書いた
+  ダミー変数のscore検定（`_cluster_score_overid`。補正は掛けない）。この検定は`K`に依らないので、
+  クラスターの全ケースを比べる（`run_cluster_overid`）。
 - Wu-Hausman: `wooldridge_regression.stat / 内生変数の数`が本実装のF統計量（補助回帰の
   Wald統計量を内生変数の数で割ったもの）。`wu_hausman()`は別の定式化で一致しない。
 - 部分F・Cragg-Donald・Kleibergen-Paap: `first_stage`の`diagnostics["f.stat"]`（本実装の部分Fは
@@ -92,6 +98,37 @@ def _numpy_hc(
     weight = e**2 / (1.0 - hat) ** (1 if variant == "hc2" else 2)
     cov = bread @ (x_hat.T * weight) @ x_hat @ bread
     return {"params": beta, "cov": cov, "df_resid": len(y) - x_full.shape[1]}
+
+
+def _cluster_score_overid(
+    exog: np.ndarray,
+    endog: np.ndarray,
+    inst: np.ndarray,
+    resid: np.ndarray,
+    groups: np.ndarray,
+) -> float:
+    """クラスターに頑健なscore検定の統計量（numpy）。
+
+    追加の操作変数（後ろの`操作変数の数 − 内生変数の数`本）を`X̂`に回帰した残差`r`と構造残差の積
+    `s_i = e_i r_i`をクラスターごとに足し、`(Σs)' (Σ_g s_g s_g')⁻¹ (Σs)`を作る。
+
+    Args:
+        exog: 固定効果のダミーを含む外生変数。
+        endog: 内生変数。
+        inst: 除外操作変数。
+        resid: 2SLSの構造残差。
+        groups: クラスターのラベル。
+    """
+    z = np.hstack([exog, inst])
+    x_hat = np.hstack([exog, z @ np.linalg.lstsq(z, endog, rcond=None)[0]])
+    extra = inst[:, endog.shape[1] :]
+    r = extra - x_hat @ np.linalg.lstsq(x_hat, extra, rcond=None)[0]
+    scores = r * resid[:, None]
+    _, codes = np.unique(groups, return_inverse=True)
+    summed = np.zeros((codes.max() + 1, scores.shape[1]))
+    np.add.at(summed, codes, scores)
+    total = scores.sum(axis=0)
+    return float(total @ np.linalg.solve(summed.T @ summed, total))
 
 
 def _two_way_within_r_squared(
@@ -242,8 +279,21 @@ def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
         }
     overid = df_inst - q
     if overid > 0:
-        # linearmodelsの`e'e/n`の尺度を、本実装の`e'e/(n − n_absorbed)`の尺度に直す。
-        stat = float(res.sargan.stat) * (n - n_absorbed) / n
+        # `classical`・`hc1`は、`n`で割った尺度を本実装の`n − n_absorbed`の尺度に直す。クラスターは
+        # 直さない（モジュールdoc）。
+        scale = (n - n_absorbed) / n
+        if cov.cov_type == "classical":
+            stat = float(res.sargan.stat) * scale
+        elif cov.cov_type == "hc1":
+            stat = float(res.wooldridge_overid.stat) * scale
+        else:
+            stat = _cluster_score_overid(
+                exog.to_numpy(dtype=float),
+                endog.to_numpy(dtype=float),
+                inst.to_numpy(dtype=float),
+                np.asarray(res.resids, dtype=float),
+                df[cov.cluster].to_numpy(),
+            )
         result["overid_statistic"] = stat
         result["overid_p_value"] = float(stats.chi2.sf(stat, overid))
         result["overid_df"] = overid
@@ -254,3 +304,37 @@ def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
     residuals = np.asarray(res.resids, dtype=float)
     result.update(_r_squared(df, case, result["params"], residuals))
     return result
+
+
+def run_cluster_overid(df: pd.DataFrame, case: Case) -> dict:
+    """クラスターの過剰識別検定の参照: ダミー変数を明示した2SLS（numpy）のscore検定。
+
+    Args:
+        df: データ（`entity`・`time`・`y`と、`case`の列）。
+        case: `cov_type="cluster"`の過剰識別のケース。
+
+    Returns:
+        `overid_statistic`・`overid_p_value`・`overid_df`。
+    """
+    exog = np.hstack(
+        [
+            df[list(case.x_exog)].to_numpy(dtype=float),
+            dummy_matrix(df, case.effects).to_numpy(),
+        ]
+    )
+    endog = df[list(case.x_endog)].to_numpy(dtype=float)
+    inst = df[list(case.instruments)].to_numpy(dtype=float)
+    y = df["y"].to_numpy(dtype=float)
+    z = np.hstack([exog, inst])
+    x = np.hstack([exog, endog])
+    x_hat = z @ np.linalg.lstsq(z, x, rcond=None)[0]
+    beta = np.linalg.lstsq(x_hat, y, rcond=None)[0]
+    stat = _cluster_score_overid(
+        exog, endog, inst, y - x @ beta, df[case.cov.cluster].to_numpy()
+    )
+    overid = inst.shape[1] - endog.shape[1]
+    return {
+        "overid_statistic": stat,
+        "overid_p_value": float(stats.chi2.sf(stat, overid)),
+        "overid_df": overid,
+    }

@@ -337,6 +337,43 @@ def ivdiag_cases() -> list[Case]:
     return cases
 
 
+# 過剰識別の自由度が2以上のケースの`cov_type`。
+_OVERID_DF2_COVS = (CLASSICAL, HC1, CLUSTER_ENTITY, CLUSTER_REGION)
+
+
+def overid_df2_cases() -> list[Case]:
+    """過剰識別の自由度が2のケース（`multi_endog`の凍結CSVで、内生変数を`endog1`だけにし、操作変数
+    3本をそのまま使う）。
+
+    `fixest_cases()`の過剰識別は全て自由度1で、過剰識別検定の統計量の重み行列の非対角成分を外部の
+    参照と比べられないため、足す。`fixest_cases()`には入れない（`fixest_cases()`から作るFE-GMM等の
+    ケースを増やさない）。主リファレンスは`fixest_cases()`と同じ生成・テストで、ダミー変数を明示した
+    2SLSのクロスチェックは`classical`・`hc1`を比べる。
+    """
+    base = _case(("overid_df2",), "multi_endog", ("entity",), CLASSICAL)
+    return [
+        base._replace(
+            path=("overid_df2", cov.key), x_endog=("endog1",), cov=cov
+        )
+        for cov in _OVERID_DF2_COVS
+    ]
+
+
+def cluster_overid_cases() -> list[Case]:
+    """過剰識別検定だけを、ダミー変数を明示した2SLSのscore検定（numpy）と比べるクラスターのケース。
+
+    `fixest_cases()`と`overid_df2_cases()`の過剰識別のクラスターの全ケース。score検定はクラスターの
+    小標本補正の`K`に依らないので、標準誤差のクロスチェック（`dummy_cases()`）と違い、固定効果が
+    クラスターに入れ子のケースも比べられる。
+    """
+    return [
+        case
+        for case in [*fixest_cases(), *overid_df2_cases()]
+        if case.cov.cov_type == "cluster"
+        and len(case.instruments) > len(case.x_endog)
+    ]
+
+
 def formula(case: Case) -> str:
     """fixestの`feols`の式（固定効果・操作変数構文）。"""
     exog = " + ".join(case.x_exog) if case.x_exog else "1"

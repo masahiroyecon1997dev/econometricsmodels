@@ -5,14 +5,16 @@
 //! Pythonからの数値照合で行う。純Rust部分は`fit_frame`（`&DataFrame`だけを取り、`py.detach`の中で走る）。
 
 use engine::panel::fe::{FeAbsorption, FeEstimator, FixedEffects};
-use engine::panel::fe_iv::gmm::{CStatistic, CStatisticTarget, FeGmmEstimator, fe_gmm_c_statistic};
+use engine::panel::fe_iv::gmm::{
+    CStatistic, CStatisticTarget, FeGmmEstimator, FeWeightType, fe_gmm_c_statistic,
+};
 use engine::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::super::common::panel_error_to_pyerr;
 use super::super::fe::{FEResult, LazyFixedEffects, fe_result_fields};
-use super::gmm_setup::{c_statistic_weight, c_statistic_weight_for_cov_type};
+use super::gmm_setup::c_statistic_weight;
 use super::input::{BuiltFeIvInput, BuiltGmm, FeIvColumns, build_fe_iv_input};
 use super::options::FEIVOptions;
 use super::result::FEIVResult;
@@ -168,7 +170,7 @@ pub(super) fn estimate_again(
 }
 
 /// C統計量を、`fit()`と同じ入力で計算する。重みは、`estimator="gmm"`なら`fit()`の重み（`one_step`は`Classical`）、
-/// `estimator="2sls"`なら`cov_type`の系統から決める（[`c_statistic_weight_for_cov_type`]）。
+/// `estimator="2sls"`なら`cov_type`の系統から決める（`FeWeightType::for_cov_type`）。
 pub(super) fn compute_c_statistic(
     df: &DataFrame,
     columns: FeIvColumns,
@@ -187,7 +189,7 @@ pub(super) fn compute_c_statistic(
         Some(gmm) => c_statistic_weight(gmm.gmm_type),
         // `dk`は`FEIVResult::c_stat`が先に弾き（再推定の前）、`cluster`の無い`cluster`は`fit()`が弾くので、
         // 重みが作れないのは到達不能な状態。
-        None => c_statistic_weight_for_cov_type(cov_type).ok_or_else(|| {
+        None => FeWeightType::for_cov_type(cov_type).ok_or_else(|| {
             internal_error(
                 "the C statistic of a two-stage least squares fit has no weight for this covariance",
             )

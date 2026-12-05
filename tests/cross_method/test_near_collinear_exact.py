@@ -547,6 +547,57 @@ def test_gmm_hansen_j_matches_the_exact_value(method, cov_type, eps):
     )
 
 
+def _fe_iv_singular_weight_data(eps: float) -> pl.DataFrame:
+    """`x2 = x1 + eps·ノイズ`、60行・6個体・クラスター`g`が8つ（engineの同じ趣旨のテストと同じ列）。
+    固定効果が定数項を吸収するので、`_iv_data`ではクラスターの重みが特異にならない。"""
+    i = np.arange(60)
+    x1 = (i * 7) % 13 - 6.0
+    x2 = x1 + eps * ((i * 5) % 11 - 5.0)
+    z1, z2, z3 = (i * 3) % 7 - 3.0, (i * 11) % 9 - 4.0, (i * 2) % 5 - 2.0
+    endog = 0.8 * z1 + 0.5 * z2 + 0.3 * z3 + 0.4 * x1 + np.sin(i * 1.7)
+    y = 2 * x1 + 3 * x2 + 1.5 * endog + np.cos(i * 2.9)
+    return pl.DataFrame(
+        {
+            "y": y,
+            "x1": x1,
+            "x2": x2,
+            "endog": endog,
+            "z1": z1,
+            "z2": z2,
+            "z3": z3,
+            "entity": i % 6,
+            "g": i % 8,
+        }
+    )
+
+
+def test_fe_iv_overid_is_none_when_the_cluster_weight_is_near_singular():
+    """FE-2SLSも同じ。近共線でなければ（`eps = 1`）クラスターの重みでも計算できる。"""
+
+    def fit(eps: float, **options):
+        return FEIV(
+            _fe_iv_singular_weight_data(eps),
+            "y",
+            ["x1", "x2"],
+            ["endog"],
+            ["z1", "z2", "z3"],
+            effects=["entity"],
+            options=FEIVOptions(**options),
+        ).fit()
+
+    assert fit(1.0, cov_type="cluster", cluster="g").overid_df == 2
+
+    clustered = fit(1e-7, cov_type="cluster", cluster="g")
+    assert all(np.isfinite(v) for v in clustered.params.values())
+    assert clustered.overid_statistic is None
+    assert clustered.overid_p_value is None
+    assert clustered.overid_df is None
+
+    robust = fit(1e-7, cov_type="hc1")
+    assert robust.overid_statistic is not None
+    assert robust.overid_df == 2
+
+
 def test_iv_overid_is_none_when_the_cluster_weight_is_near_singular():
     """外生変数がほぼ共線（`eps = 1e-7`）でクラスターの重みがほぼ特異な2SLSは、`fit()`が成功し、
     係数は有限で、過剰識別検定の3つの値だけが`None`になる（同じ重みのGMMは失敗する）。

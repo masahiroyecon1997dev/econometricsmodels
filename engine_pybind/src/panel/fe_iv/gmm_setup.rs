@@ -5,7 +5,6 @@
 //! 弾く（`FeWeightType::Cluster`の`groups`は必須なので、ここでも同じエラーを備えとして持つ）。
 
 use engine::panel::common::PanelError;
-use engine::panel::fe::FeCovType;
 use engine::panel::fe_iv::gmm::{FeGmmType, FeWeightType};
 use engine::shared::error::ClusterSetting;
 use polars::prelude::DataFrame;
@@ -74,23 +73,10 @@ pub(super) fn c_statistic_weight(gmm_type: FeGmmType) -> FeWeightType {
     }
 }
 
-/// `estimator="2sls"`の`c_stat`が受け付ける`cov_type`（エラーの`allowed`に載せる）。
+/// `estimator="2sls"`の`c_stat`が受け付ける`cov_type`（エラーの`allowed`に載せる）。重みの対応は
+/// `FeWeightType::for_cov_type`。
 pub(super) const C_STATISTIC_2SLS_COV_TYPES: [&str; 5] =
     ["classical", "hc1", "hc2", "hc3", "cluster"];
-
-/// `estimator="2sls"`の`c_stat`の重み。2SLSには重みの選択が無いので、`cov_type`の系統から決める
-/// （IVの`weight_type_for_cov_type`と同じ規則）: `Classical`は`Classical`、`Hc1`〜`Hc3`は`Robust`
-/// （`S`にHC1・HC2・HC3の補正は無い）、`Cluster`は同じクラスター。`Dk`は重み行列を持たない
-/// （`FeWeightType`にDK型の重みは無い）ので`None`。`groups`の無い`Cluster`も`None`（`fit`が先に弾くので、
-/// 結果の`c_stat()`からは来ない）。`cov_type`を値で受け、`cluster`列のグループは移す。
-pub(super) fn c_statistic_weight_for_cov_type(cov_type: FeCovType) -> Option<FeWeightType> {
-    match cov_type {
-        FeCovType::Classical => Some(FeWeightType::Classical),
-        FeCovType::Hc1 | FeCovType::Hc2 | FeCovType::Hc3 => Some(FeWeightType::Robust),
-        FeCovType::Cluster { groups } => groups.map(|groups| FeWeightType::Cluster { groups }),
-        FeCovType::Dk { .. } => None,
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -294,22 +280,5 @@ mod tests {
             }),
             FeWeightType::Classical
         );
-    }
-
-    #[test]
-    fn two_sls_c_statistic_weight_follows_the_cov_type_family() {
-        let time = GroupCodes::from_labels_without_keys(&["x", "y", "x", "y"].map(String::from));
-        let weight = c_statistic_weight_for_cov_type;
-        assert_eq!(weight(FeCovType::Classical), Some(FeWeightType::Classical));
-        for hc in [FeCovType::Hc1, FeCovType::Hc2, FeCovType::Hc3] {
-            assert_eq!(weight(hc), Some(FeWeightType::Robust));
-        }
-        assert_eq!(
-            weight(FeCovType::Cluster {
-                groups: Some(time.clone())
-            }),
-            Some(FeWeightType::Cluster { groups: time })
-        );
-        assert_eq!(weight(FeCovType::Cluster { groups: None }), None);
     }
 }

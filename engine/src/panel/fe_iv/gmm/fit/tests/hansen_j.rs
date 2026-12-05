@@ -67,15 +67,15 @@ fn classical_weight_equals_fe_2sls_sargan() {
                 let estimator = fit(make(), effects, gmm_type).unwrap();
                 assert_close(
                     estimator.hansen_j_statistic().unwrap(),
-                    sargan.sargan_statistic().unwrap(),
+                    sargan.overid_statistic().unwrap(),
                     &label,
                 );
                 assert_close(
                     estimator.hansen_j_p_value().unwrap(),
-                    sargan.sargan_p_value().unwrap(),
+                    sargan.overid_p_value().unwrap(),
                     &label,
                 );
-                assert_eq!(estimator.hansen_j_df(), sargan.sargan_df(), "{label}");
+                assert_eq!(estimator.hansen_j_df(), sargan.overid_df(), "{label}");
             }
         }
     }

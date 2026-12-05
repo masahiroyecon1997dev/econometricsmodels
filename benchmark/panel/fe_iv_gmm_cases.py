@@ -246,7 +246,7 @@ def reduction_cases() -> list[GmmCase]:
     """FE-2SLSへの還元のケース。次の2つの場合に、GMMはFE-2SLSと同じ係数・標準誤差・共分散を返す。
 
     - 重みが`(Z'Z)⁻¹`の定数倍のとき（`one_step`と`two_step`の`classical`重み。過剰識別でも）。
-      Hansen Jもこのとき2SLSのSarganになる（`classical`重みのJは本実装の尺度）。FE-2SLSの全ケース
+      Hansen Jもこのとき2SLSの`cov_type="classical"`のSarganになる（`classical`重みのJは本実装の尺度）。FE-2SLSの全ケース
       （全シナリオ・全構造・全`cov_type`。`fixest_cases()`）で比べる。
     - 丁度識別（操作変数と内生変数が同数）のとき、どの重みでも。`just_identified`の1-wayの全`cov_type`で、
       `two_step`の`cluster`・`robust`重みも比べる。

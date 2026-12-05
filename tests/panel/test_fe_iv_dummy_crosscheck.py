@@ -10,10 +10,16 @@
 
 - 係数・標準誤差・係数の分散共分散行列・`df_resid`・`n_absorbed`（`df_model − 係数の数`）:
   classical・hc1（全構造）、1-wayの個体FE × 時点クラスター、HC2・HC3
-- Sargan・Wu-Hausman・Cragg-Donald・Kleibergen-Paap（rk LMとrk Wald F）・部分F・R²:
+- 過剰識別検定・Wu-Hausman・Cragg-Donald・Kleibergen-Paap（rk LMとrk Wald F）・部分F・R²:
   classical・hc1・時点クラスター
 - 有効F: classical・hc1・hc2・hc3・時点クラスター。linearmodelsではなくMOPの論文の式だけから書いた
   独立実装（`benchmark/iv/references/mop_oracle.py`）で、内生変数が1個のシナリオ
+
+## クラスターの過剰識別検定
+
+`tests/fixtures/benchmarks/fe_iv_overid_crosscheck.json`
+（`generate_fe_iv_overid_crosscheck_fixtures.py`で生成。numpyで書いたダミー変数2SLSのscore検定）と、
+`cluster_overid_cases()`の全ケースで比べる。
 
 ## 参照が1つだけの量（`docs/guide/verification-details.md`）
 
@@ -25,12 +31,13 @@
 - hc1のKleibergen-Paap rk LM: linearmodelsの`robust`のLMはHC0基準で、本実装に`hc0`は無い（rk Wald Fは
   hc1と一致するので比べる）
 
-定義の対応（Sargan・Wu-Hausmanの尺度、クラスターの`K`）は
+定義の対応（過剰識別検定・Wu-Hausmanの尺度、クラスターの`K`）は
 `benchmark/panel/references/dummy_2sls_ref.py`のモジュールdoc。
 """
 
 from __future__ import annotations
 
+import json
 from functools import partial
 
 import pytest
@@ -40,7 +47,11 @@ from _fe_iv_helpers import fit_case, leaf
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_cases import dummy_cases
+from benchmark.panel.fe_iv_cases import (
+    cluster_overid_cases,
+    dummy_cases,
+    overid_df2_cases,
+)
 
 _TOL = TOLERANCES["fe_iv_dummy_crosscheck"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
@@ -50,7 +61,10 @@ _p_close = partial(
     assert_close, rtol=_TOL["rtol_p_value"], atol=_TOL["atol_p_value"]
 )
 
-CASES = dummy_cases()
+CASES = [
+    *dummy_cases(),
+    *(c for c in overid_df2_cases() if c.cov.cov_type != "cluster"),
+]
 # linearmodelsに無く、numpyの手計算だけが参照のcov_type。
 NUMPY_ONLY_COV_TYPES = ("hc2", "hc3")
 
@@ -96,17 +110,18 @@ def test_diagnostics_match_the_dummy_variable_2sls(fixtures, case) -> None:
     ref = leaf(fixtures, case)
     label = case.label
 
-    # Sargan（linearmodelsの`e'e/n`の尺度を`(n − n_absorbed)/n`倍した値）。
+    # 過剰識別検定（classicalはSargan、hc1は`wooldridge_overid`を`(n − n_absorbed)/n`倍した値、
+    # 時点クラスターはnumpyのscore検定）。
     if ref["overid_statistic"] is None:
         assert res.overid_statistic is None, label
         assert res.overid_df is None, label
     else:
         assert res.overid_df == ref["overid_df"], label
         _close(
-            res.overid_statistic, ref["overid_statistic"], f"{label}/sargan"
+            res.overid_statistic, ref["overid_statistic"], f"{label}/overid"
         )
         _p_close(
-            res.overid_p_value, ref["overid_p_value"], f"{label}/sargan_p"
+            res.overid_p_value, ref["overid_p_value"], f"{label}/overid_p"
         )
 
     # Wu-Hausman（`wooldridge_regression`のWald統計量 ÷ 内生変数の数）。
@@ -184,3 +199,25 @@ def test_effective_f_is_not_in_the_fixture_for_several_endogenous_variables(
 ) -> None:
     """MOPの独立実装は内生変数が1個のときだけ。複数のシナリオには参照値を置いていない。"""
     assert "effective_f" not in leaf(fixtures, case)
+
+
+@pytest.fixture(scope="module")
+def cluster_overid_fixtures() -> dict:
+    return json.loads(
+        (BENCHMARKS_DIR / "fe_iv_overid_crosscheck.json").read_text()
+    )
+
+
+@pytest.mark.parametrize(
+    "case", cluster_overid_cases(), ids=lambda case: case.label
+)
+def test_cluster_overid_matches_the_dummy_variable_score_test(
+    cluster_overid_fixtures, case
+) -> None:
+    res = fit_case(case)
+    ref = leaf(cluster_overid_fixtures, case)
+    label = case.label
+
+    assert res.overid_df == ref["overid_df"], label
+    _close(res.overid_statistic, ref["overid_statistic"], f"{label}/overid")
+    _p_close(res.overid_p_value, ref["overid_p_value"], f"{label}/overid_p")

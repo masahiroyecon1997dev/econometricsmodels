@@ -200,6 +200,76 @@ def test_overid_and_wu_hausman_are_exposed(data):
     assert result.wu_hausman_statistic is not None
 
 
+def _overid(data, x_endog=("a",), instruments=("z1", "z2", "z3"), **options):
+    result = FEIV(
+        data,
+        y="y",
+        x_exog=["x1"],
+        x_endog=list(x_endog),
+        instruments=list(instruments),
+        effects=["entity"],
+        options=FEIVOptions(**options),
+    ).fit()
+    return result.overid_statistic, result.overid_p_value, result.overid_df
+
+
+def test_two_sls_overid_follows_cov_type(data):
+    classical = _overid(data)
+    robust = _overid(data, cov_type="hc1")
+    cluster = _overid(data, cov_type="cluster", cluster="entity")
+    assert classical[2] == robust[2] == cluster[2] == 2
+    # 3つは別の検定。HC1〜HC3は同じ重みなので同じ値。
+    assert len({classical[0], robust[0], cluster[0]}) == 3
+    assert _overid(data, cov_type="hc2") == robust
+    assert _overid(data, cov_type="hc3") == robust
+
+
+@pytest.mark.parametrize(
+    ("cov_options", "weight"),
+    [
+        ({"cov_type": "hc1"}, "robust"),
+        ({"cov_type": "cluster", "cluster": "entity"}, "cluster"),
+    ],
+)
+def test_two_sls_overid_equals_gmm_hansen_j_of_the_same_weight(
+    data, cov_options, weight
+):
+    gmm_options = {"estimator": "gmm", "gmm_weight_type": weight}
+    if weight == "cluster":
+        gmm_options["cluster"] = "entity"
+    two_sls = _overid(data, **cov_options)
+    gmm = _overid(data, **gmm_options)
+    assert two_sls[2] == gmm[2]
+    _assert_close(two_sls[0], gmm[0], "overid_statistic")
+    _assert_close(two_sls[1], gmm[1], "overid_p_value")
+
+
+def test_two_sls_overid_is_none_for_driscoll_kraay(long_data):
+    assert _overid(long_data, cov_type="dk", dk_time="time") == (
+        None,
+        None,
+        None,
+    )
+
+
+def test_two_sls_overid_is_none_with_fewer_clusters_than_instruments(data):
+    # l = 外生変数1 + 除外操作変数3 = 4。クラスター数3では重みが特異で、4では定義できる。
+    grouped = data.with_columns(
+        three=pl.col("entity") % 3, four=pl.col("entity") % 4
+    )
+    assert _overid(grouped, cov_type="cluster", cluster="three") == (
+        None,
+        None,
+        None,
+    )
+    statistic, p_value, df = _overid(
+        grouped, cov_type="cluster", cluster="four"
+    )
+    assert statistic is not None
+    assert p_value is not None
+    assert df == 2
+
+
 def test_just_identified_model_has_no_overid_test(data):
     result = FEIV(
         data,

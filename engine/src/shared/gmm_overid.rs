@@ -11,6 +11,8 @@
 //! （固定効果の吸収）は`s_scale`で渡す。推定量を通すテストは`iv/two_sls/overid.rs`と
 //! `panel/fe_iv/two_sls/overid.rs`にある。
 
+use std::borrow::Borrow;
+
 use faer::Mat;
 
 use crate::shared::error::{CommonError, MatrixKind};
@@ -26,7 +28,8 @@ pub(crate) struct ReweightedHansenJ<'a> {
     pub(crate) weight_type: &'a WeightType,
     pub(crate) cluster: Option<&'a GroupCodes>,
     pub(crate) hac: Option<&'a (usize, Vec<usize>)>,
-    /// 被説明変数（n×1）。
+    /// 被説明変数（n×1）。2SLSの構造残差を渡してもよい（再推定の係数が2SLSの係数との差になるだけで、
+    /// 再推定の残差と`J`は同じ）。
     pub(crate) y: &'a Mat<f64>,
     /// 2SLSの構造残差（n×1）。重みの`S`をここから作る。
     pub(crate) residuals: &'a Mat<f64>,
@@ -37,8 +40,8 @@ pub(crate) struct ReweightedHansenJ<'a> {
 }
 
 /// 全操作変数`z`（n×l）と、実際の内生変数を含む設計行列`x`（n×k）から、再推定した解のHansen Jを返す。
-/// `z`は白色化で使い終わったら手放し、`x`はその後に組み立てる（ピークのヒープを`Z`・`Z̃`・`X`の3つに
-/// しない）。
+/// `z`は白色化で使い終わったら手放し（所有する行列を渡した場合。呼び出し側が後も使う行列は参照で渡す）、
+/// `x`はその後に組み立てる（ピークのヒープを`Z`・`Z̃`・`X`の3つにしない）。
 ///
 /// 次の場合は`None`（検定が定義できないだけで、2SLSの係数・標準誤差には関係しないので、`fit()`は
 /// 失敗させない）:
@@ -52,7 +55,7 @@ pub(crate) struct ReweightedHansenJ<'a> {
 /// # Errors
 /// 上の`None`にする条件以外の失敗は伝播する（数値上の問題を`None`で隠しすぎないため）。
 pub(crate) fn reweighted_hansen_j(
-    z: Mat<f64>,
+    z: impl Borrow<Mat<f64>>,
     x: impl FnOnce() -> Mat<f64>,
     args: &ReweightedHansenJ<'_>,
 ) -> Result<Option<HansenJ>, CommonError> {
@@ -66,7 +69,7 @@ pub(crate) fn reweighted_hansen_j(
         df,
     } = *args;
     debug_assert!(!matches!(weight_type, WeightType::Classical));
-    if cluster.is_some_and(|groups| groups.n_groups() < z.ncols()) {
+    if cluster.is_some_and(|groups| groups.n_groups() < z.borrow().ncols()) {
         return Ok(None);
     }
 
@@ -79,7 +82,7 @@ pub(crate) fn reweighted_hansen_j(
     // 古典的な重みではないので`Z'Z`は使わない。
     let ztz = Mat::<f64>::zeros(0, 0);
     let (whitening, _s) =
-        match gmm_whiten_for_weight(weight_type, cluster, hac, &z, &ztz, residuals) {
+        match gmm_whiten_for_weight(weight_type, cluster, hac, z.borrow(), &ztz, residuals) {
             Ok(whitened) => whitened,
             Err(err) => return near_singular(err),
         };

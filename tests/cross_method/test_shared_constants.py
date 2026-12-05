@@ -469,6 +469,11 @@ FE_IV_CASES = {
         ["classical", "cluster_time", "hc1", "hc2", "hc3"],
     ),
     fe_iv_cases.first_stage_hc_cases: (46, ["hc2", "hc3"]),
+    fe_iv_cases.overid_df2_cases: (
+        4,
+        ["classical", "cluster", "cluster_region", "hc1"],
+    ),
+    fe_iv_cases.cluster_overid_cases: (70, _ALL_CLUSTERS),
     fe_iv_cases.plm_cases: (93, ["classical", "cluster", *_ALL_DK, "hc1"]),
     fe_iv_cases.ivdiag_cases: (98, ["classical", *_ALL_CLUSTERS, "hc1"]),
     fe_iv_gmm_cases.primary_cases: (

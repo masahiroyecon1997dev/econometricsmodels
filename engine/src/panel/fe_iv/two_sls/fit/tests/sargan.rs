@@ -1,6 +1,5 @@
-//! Sargan過剰識別検定。ダミー変数を明示した2SLSでの独立な再計算、`σ̂²`の分母、帰無仮説下のサイズを確かめる。
+//! Sargan過剰識別検定（`cov_type=Classical`）。ダミー変数を明示した2SLSでの独立な再計算、`σ̂²`の分母、帰無仮説下のサイズを確かめる。
 
-use crate::shared::kernel::HacKernel;
 use faer::Mat;
 use statrs::distribution::{ChiSquared, ContinuousCDF};
 
@@ -8,7 +7,6 @@ use super::{
     N_ENTITIES, all_rows, entity_labels, fit, fit_with_stages, input_spec, one_way_input,
     third_labels, time_labels,
 };
-use crate::panel::common::TimeKeys;
 use crate::panel::fe::{FeCovType, FeEffects};
 use crate::panel::fe_iv::common::{FeIvInput, RoleColumns};
 use crate::shared::group_codes::GroupCodes;
@@ -71,15 +69,15 @@ fn check(input: FeIvInput, effects: FeEffects, label: &str) {
     let expected = dummy_variable_sargan(&input);
     let df = input.k_instruments() - input.k_endog();
     let fitted = fit(input, effects, FeCovType::Classical).unwrap();
-    let statistic = fitted.sargan_statistic().unwrap();
+    let statistic = fitted.overid_statistic().unwrap();
     assert!(
         (statistic - expected).abs() <= 1e-9 * expected.abs(),
         "{label}: {statistic} vs {expected}"
     );
-    assert_eq!(fitted.sargan_df(), Some(df), "{label}");
+    assert_eq!(fitted.overid_df(), Some(df), "{label}");
     let p = 1.0 - ChiSquared::new(df as f64).unwrap().cdf(statistic);
     assert!(
-        (fitted.sargan_p_value().unwrap() - p).abs() < 1e-12,
+        (fitted.overid_p_value().unwrap() - p).abs() < 1e-12,
         "{label}"
     );
 }
@@ -122,31 +120,6 @@ fn matches_the_dummy_variable_2sls_across_structures_and_instrument_counts() {
     }
 }
 
-/// 等分散前提なので、`cov_type`を変えても値は同じ。
-#[test]
-fn does_not_depend_on_the_covariance_type() {
-    let reference = fit(one_way_input(), FeEffects::OneWay, FeCovType::Classical)
-        .unwrap()
-        .sargan_statistic()
-        .unwrap();
-    for cov in [
-        FeCovType::Hc1,
-        FeCovType::Hc3,
-        FeCovType::Cluster { groups: None },
-        FeCovType::Dk {
-            kernel: HacKernel::Bartlett,
-            bandwidth: None,
-            time: TimeKeys::lexicographic(time_labels()),
-        },
-    ] {
-        let statistic = fit(one_way_input(), FeEffects::OneWay, cov)
-            .unwrap()
-            .sargan_statistic()
-            .unwrap();
-        assert!((statistic - reference).abs() <= 1e-12 * reference.abs());
-    }
-}
-
 /// 分母が`e'e/n`でなく`e'e/(n − neffects)`であること: 構造残差から手で作る。`e'e/n`にすると
 /// `n / (n − neffects)`倍だけ小さくなる。
 #[test]
@@ -163,7 +136,7 @@ fn denominator_is_the_residual_degrees_of_freedom_of_the_absorbed_effects() {
     let quad: f64 = (0..input.nobs())
         .map(|i| e.get(i, 0) * projected.get(i, 0))
         .sum();
-    let statistic = fitted.sargan_statistic().unwrap();
+    let statistic = fitted.overid_statistic().unwrap();
     assert!((statistic - quad / (ssr / (n - neffects))).abs() <= 1e-9 * statistic.abs());
     assert!((statistic - quad / (ssr / n)).abs() > 1e-3 * statistic.abs());
 }
@@ -173,18 +146,18 @@ fn denominator_is_the_residual_degrees_of_freedom_of_the_absorbed_effects() {
 fn is_none_without_endogenous_variables() {
     let input = input_spec(&all_rows(), &[entity_labels()], 1, 0, 2);
     let fitted = fit(input, FeEffects::OneWay, FeCovType::Classical).unwrap();
-    assert_eq!(fitted.sargan_statistic(), None);
-    assert_eq!(fitted.sargan_p_value(), None);
-    assert_eq!(fitted.sargan_df(), None);
+    assert_eq!(fitted.overid_statistic(), None);
+    assert_eq!(fitted.overid_p_value(), None);
+    assert_eq!(fitted.overid_df(), None);
 }
 
 #[test]
 fn is_none_when_just_identified() {
     let input = input_spec(&all_rows(), &[entity_labels()], 1, 1, 1);
     let fitted = fit(input, FeEffects::OneWay, FeCovType::Classical).unwrap();
-    assert_eq!(fitted.sargan_statistic(), None);
-    assert_eq!(fitted.sargan_p_value(), None);
-    assert_eq!(fitted.sargan_df(), None);
+    assert_eq!(fitted.overid_statistic(), None);
+    assert_eq!(fitted.overid_p_value(), None);
+    assert_eq!(fitted.overid_df(), None);
 }
 
 /// 乱数（線形合同法）。標準正規はBox-Muller。再現できる決定的な擬似データを作るためだけに使う。
@@ -271,7 +244,7 @@ fn rejection_rate_under_the_null_is_close_to_the_nominal_level() {
             )
             .unwrap();
             let fitted = fit(input, FeEffects::OneWay, FeCovType::Classical).unwrap();
-            if fitted.sargan_statistic().unwrap() > critical {
+            if fitted.overid_statistic().unwrap() > critical {
                 rejections += 1;
             }
         }

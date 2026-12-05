@@ -3,7 +3,8 @@
 `tests/fixtures/benchmarks/fe_iv.json`と`fe_iv_cov.json`
 （`benchmark/panel/fixtures/generate_fe_iv_fixtures.py`で生成）を読み、`benchmark/panel/
 fe_iv_cases.py`の`fixest_cases()`の全ケース（1-way・2-way・3-way、`x_exog`が空、信頼水準0.90 ×
-classical・hc1・cluster（個体・時点・region・不均衡なregion・3つ目の効果）・dk）で、次を
+classical・hc1・cluster（個体・時点・region・不均衡なregion・3つ目の効果）・dk）と、
+`overid_df2_cases()`（過剰識別の自由度が2）で、次を
 相対誤差1e-8で比べる。
 
 - 係数・標準誤差・`t`値・`p`値・信頼区間・係数の分散共分散行列
@@ -12,7 +13,9 @@ classical・hc1・cluster（個体・時点・region・不均衡なregion・3つ
 - 内生変数ごとの部分F（`cov_type`によらず等分散）
 - Kleibergen-Paapのrk Wald F（内生変数が1個のとき。同じ`vcov`での第一段階の頑健Wald Fに等しい）
 - Wu-Hausman（第一段階の残差を足した補助回帰を、同じ`cov_type`で回したWald F）
-- Sargan（fixestの`e'e/n`の尺度を`(n − 吸収した効果数)/n`倍した本実装の尺度）
+- 過剰識別検定（`cov_type`に追従。classicalはfixestの`e'e/n`の尺度のSarganを`(n − 吸収した効果数)/n`
+  倍した本実装の尺度、hc1・clusterはfixestに無いためwithin変換後の2段階`linearmodels.IVGMM`の
+  Hansen J、dkは`None`）
 
 fixestが提供しないHC2・HC3（rk Wald Fだけは`test_fe_iv_first_stage_hc_crosscheck.py`）、定義が違うCragg-Donald・`kpr`・within R²、内生変数が複数のときのrk Wald F、
 rk LM・有効Fは比べない
@@ -43,7 +46,7 @@ from _fe_iv_helpers import expected_dk_bandwidth, fit_case, leaf
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_cases import fixest_cases
+from benchmark.panel.fe_iv_cases import fixest_cases, overid_df2_cases
 
 _TOL = TOLERANCES["fe_iv_reference"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
@@ -56,7 +59,7 @@ _p_dict_close = partial(
     assert_dict_close, rtol=_TOL["rtol_p_value"], atol=_TOL["atol_p_value"]
 )
 
-CASES = fixest_cases()
+CASES = [*fixest_cases(), *overid_df2_cases()]
 
 
 @pytest.fixture(scope="module")
@@ -136,7 +139,7 @@ def test_matches_fixest(fixtures, case) -> None:
         f"{label}/wu_hausman_p",
     )
 
-    # Sargan（丁度識別は`None`）。
+    # 過剰識別検定（丁度識別と`dk`は`None`）。
     if ref["overid_statistic"] is None:
         assert res.overid_statistic is None, label
         assert res.overid_p_value is None, label
@@ -144,8 +147,8 @@ def test_matches_fixest(fixtures, case) -> None:
     else:
         assert res.overid_df == ref["overid_df"], label
         _close(
-            res.overid_statistic, ref["overid_statistic"], f"{label}/sargan"
+            res.overid_statistic, ref["overid_statistic"], f"{label}/overid"
         )
         _p_close(
-            res.overid_p_value, ref["overid_p_value"], f"{label}/sargan_p"
+            res.overid_p_value, ref["overid_p_value"], f"{label}/overid_p"
         )

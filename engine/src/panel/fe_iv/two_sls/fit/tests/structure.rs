@@ -190,7 +190,7 @@ fn fit_with_first_stages_gives_the_same_estimator_as_fit() {
         collected.wu_hausman_statistic(),
         plain.wu_hausman_statistic()
     );
-    assert_eq!(collected.sargan_statistic(), plain.sargan_statistic());
+    assert_eq!(collected.overid_statistic(), plain.overid_statistic());
 }
 
 #[test]
@@ -310,6 +310,11 @@ fn adding_an_entity_constant_to_the_outcome_changes_nothing_but_the_fixed_effect
             "std_errors",
         );
     }
+    close(
+        estimator.overid_statistic().unwrap(),
+        reference.overid_statistic().unwrap(),
+        "overid_statistic",
+    );
 }
 
 #[test]
@@ -339,6 +344,11 @@ fn reordering_the_rows_does_not_change_the_estimates() {
             "std_errors",
         );
     }
+    close(
+        reordered.overid_statistic().unwrap(),
+        reference.overid_statistic().unwrap(),
+        "overid_statistic",
+    );
 }
 
 // ── 並列度 ────────────────────────────────────────────────────────

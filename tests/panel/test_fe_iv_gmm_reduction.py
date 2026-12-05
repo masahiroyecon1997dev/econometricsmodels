@@ -64,10 +64,12 @@ def _cases(reference: str):
 
 
 class _Fe2slsLeaf:
-    """FE-2SLSの葉を`leaf()`で引けるようにする（`path`はFE-2SLSのケースのもの）。"""
+    """FE-2SLSの葉を`leaf()`で引けるようにする（`path`はFE-2SLSのケースのもの。`cov`を渡すと、
+    同じ構造の別の`cov_type`の葉を指す）。"""
 
-    def __init__(self, case) -> None:
-        self.path = case.base.path
+    def __init__(self, case, cov: str | None = None) -> None:
+        path = case.base.path
+        self.path = path if cov is None else (*path[:-1], cov)
 
 
 def _fe_iv_leaf(fixtures: dict, case) -> dict:
@@ -123,10 +125,12 @@ def test_just_identified_fe_iv_gmm_reduces_to_fe_2sls(
 def test_hansen_j_of_a_classical_weight_is_the_fe_2sls_sargan(
     fixtures, case
 ) -> None:
-    """`one_step`と`classical`重みのHansen Jは、FE-2SLSのSargan（`fe_iv.json`の
-    `overid_statistic`。fixestの値に`(n − n_absorbed)/n`を掛けたもの）と同じ。丁度識別は`None`。"""
+    """`one_step`と`classical`重みのHansen Jは、FE-2SLSのSargan（`fe_iv.json`の同じ構造の
+    `classical`の`overid_statistic`。fixestの値に`(n − n_absorbed)/n`を掛けたもの）と同じ。
+    GMMのHansen Jは重みだけで決まるので、どの`cov_type`のケースも`classical`の葉と比べる。
+    丁度識別は`None`。"""
     res = fit_case(case)
-    ref = _fe_iv_leaf(fixtures["fixest"], case)
+    ref = leaf(fixtures["fixest"], _Fe2slsLeaf(case, "classical"))
     label = case.label
 
     if ref["overid_statistic"] is None:

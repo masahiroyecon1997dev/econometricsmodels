@@ -46,7 +46,8 @@ pub struct FEIVOptions {
     /// small, so consider `cov_type="cluster"` with `cluster`. With both estimators
     /// the first-stage regressions, the Wu-Hausman test and the diagnostics that depend on a
     /// covariance (`kleibergen_paap()` and `effective_f()`) follow it. With `estimator="2sls"`
-    /// it also sets the weight of `c_stat()`. With `estimator="gmm"` it is independent of
+    /// it also sets the overidentification test (`overid_*`; there is none for "dk") and the
+    /// weight of `c_stat()`. With `estimator="gmm"` it is independent of
     /// `gmm_weight_type` (the weight matrix of the point estimate): the sandwich covariance is
     /// built from the weight matrix actually used and the moment variance of this type, and "hc2"
     /// and "hc3" have not been compared with another implementation.

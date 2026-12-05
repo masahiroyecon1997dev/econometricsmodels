@@ -25,10 +25,11 @@ pub(super) struct OverIdTest {
 /// `cov_type`に追従する過剰識別検定。自由度は`len(instruments) - len(x_endog)`
 /// （`fit()`冒頭で`k_instruments() >= k_endog()`を検証済み）。次の場合は`None`:
 /// - 丁度識別（自由度0）。
-/// - `cov_type=Cluster`でクラスター数`G`が全操作変数の数`l`より少ない、または重み・再推定が数値的に
-///   ほぼ特異（`shared::gmm_overid::reweighted_hansen_j`）。診断の1つが定義できないだけなので`fit()`は
-///   失敗させない（Wu-Hausmanの拡張回帰が定義できない場合と同じ扱い。構造方程式の`G <= q`のように
-///   必須の出力が定義できない場合は`fit()`冒頭で弾く）。
+/// - `cov_type=Cluster`でクラスター数`G`が全操作変数の数`l`より少ない。
+/// - `Classical`以外で、重み・再推定が数値的にほぼ特異（`shared::gmm_overid::reweighted_hansen_j`）。
+///
+/// どれも診断の1つが定義できないだけなので`fit()`は失敗させない（Wu-Hausmanの拡張回帰が定義できない
+/// 場合と同じ扱い。構造方程式の`G <= q`のように必須の出力が定義できない場合は`fit()`冒頭で弾く）。
 ///
 /// `Hc0`〜`Hc3`は同じ検定を返す。重みの`S`は補正を含まない素のロバストな`Σᵢ êᵢ²zᵢzᵢ'`で
 /// （GMMの`gmm_weight_type="robust"`と同じ）、クラスターは`(G/(G-1))((n-1)/(n-k))`の補正なし、

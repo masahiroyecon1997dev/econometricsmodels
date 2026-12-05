@@ -60,9 +60,9 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 
 ### 2.4 結果
 
-`FEIVResults(raw, x_endog)`は2SLSの項目に加えて`estimator`・`gmm_type`・`gmm_weight_type`（`one_step`と2SLSは`None`）・`n_iter`・`converged`を持つ。
-`x_endog`を保持する（`_lib`の`weak_instrument_f_statistics`・`first_stage()`は`HashMap`で順序が不定なので、
-`x_endog`の順の`dict`に直す。pickleはラッパーごと往復する）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`dk_kernel_used`・`residuals`、
+`FEIVResults(raw)`は2SLSの項目に加えて`estimator`・`gmm_type`・`gmm_weight_type`（`one_step`と2SLSは`None`）・`n_iter`・`converged`を持つ。
+`weak_instrument_f_statistics`・`first_stage()`の`x_endog`の順は、`_lib`の結果が保証する（`IVResults`と同じ。
+`iv-spec.md`3.10節）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`dk_kernel_used`・`residuals`、
 Wald F（`wald_*`）、`first_stage()`（`dict[str, FEResults]`）、`weak_instrument_f_*`・`overid_*`（Sargan）・`wu_hausman_*`、R²3つ、`fixed_effects()`、
 診断メソッド`cragg_donald()`・`kleibergen_paap()`・`effective_f(*, alpha)`（3.4）を持つ。`log_likelihood`・AIC・BICは出さない。
 

@@ -23,6 +23,7 @@
 - **`IVResult`は`fit.rs`の`build_result`が一度だけ組み立てる。フィールドを足すときは、2SLSとGMMで共通なら`IvEstimate`に、推定量ごとに違うなら`EstimatorSpecific`（`Default`なし）に足す**: どちらも両分岐の書き漏れをコンパイラが検出する。詳細: `docs/spec/iv-spec.md`3.10節。
 - **統計量は全手法共通の名前`test_stats`にし、分布は`stat_dist`（2SLSは`"t"`、GMMは`"normal"`）と`stat_df`で示す。`IV2SLS`/`IVGMM`に型を分けたり`t_stats`/`z_stats`を両方持たせたりしない。2SLSのクラスターの`stat_df`は`G-1`で`df_resid`と一致しない**: 推定量を変えただけで結果の形が変わる。詳細: `docs/spec/iv-spec.md`3.2節、`docs/spec/inference-conventions.md`。
 - **`first_stage()`は推定量を保持せず、`fit`が第一段階の`OlsEstimator`を`ols_estimator_to_result`ですぐ`OLSResult`に変えて手放し（`compute_first_stage_with`）、複製（`clone_ref`）を返す。2SLSの第一段階の二重計算をなくす変更は着手前にユーザーに確認する**: 設計行列を内生変数の数だけ同時に持たない。返す`OLSResults.f_statistic`は`x_exog`込みの通常のF検定で、部分F（`weak_instrument_f_statistics`）とは別物。詳細: `docs/spec/iv-spec.md`3.7節・3.10節。
+- **内生変数名をキーにする結果の`dict`は`x_endog`の順で返し、`HashMap`をpyclassの外へそのまま返さない（`#[pyo3(get)]`も付けない）**: `dict`の順序が呼ぶたび・復元のたびに変わる。値は`dict_in_x_endog_order`、`Vec`で持つもの（`first_stage`）は順に挿入する。FEIVも同じ。回帰ガード: `tests/iv/test_iv_api.py`・`tests/panel/test_fe_iv_api.py`の`test_per_endogenous_results_follow_the_order_of_x_endog`。詳細: `docs/spec/iv-spec.md`3.10節。
 - **GMMのWu-Hausmanには、`fit`が回した第一段階の`OLSResult`の残差を借用で`GmmEstimator::fit_with_first_stage_residuals`に渡す（第一段階のOLS残差でなければならない。engineは列の数と長さしか検査しない）**: 第一段階を二重に回さず、残差を複製しない。Wu-Hausmanが`None`でも`fit()`は失敗しない。詳細: `docs/spec/iv-spec.md`3.6節。
 - **`converged`・`n_iter`は2SLSでも持つ（常に`true`・`1`）。`overid_*`は2SLSがSargan（`cov_type`に追従）、GMMがHansen J**: 結果の形を推定量で変えない。詳細: `docs/spec/iv-spec.md`2章・3.5節。
 

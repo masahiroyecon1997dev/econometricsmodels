@@ -118,8 +118,7 @@ def _assert_first_stage_matches_ols(
     ).fit()
     first_stage = res.first_stage()
 
-    # 返すdictのキーの順序は保証されない（`HashMap`由来）ため集合で比べる。
-    assert set(first_stage) == set(x_endog)
+    assert list(first_stage) == x_endog
 
     label_base = f"{estimator}/{cov_type}/intercept={include_intercept}"
     for name in x_endog:

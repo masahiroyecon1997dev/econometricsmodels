@@ -402,7 +402,8 @@ class IVResults:
     @property
     def weak_instrument_f_statistics(self) -> dict[str, float]:
         """Weak-instrument diagnostic: partial F-statistic for each
-        endogenous variable, keyed by variable name.
+        endogenous variable, keyed by variable name in the order of
+        `x_endog`.
 
         Tests the excluded instruments' joint significance after
         partialling out `x_exog`, always under the classical
@@ -553,8 +554,8 @@ class IVResults:
         evidence of instrument relevance).
 
         Returns:
-            A dictionary keyed by endogenous variable name (matching
-            `x_endog`), values are the first-stage `OLSResults`.
+            A dictionary keyed by endogenous variable name, in the order
+            of `x_endog`; the values are the first-stage `OLSResults`.
         """
         return {
             name: OLSResults(raw)

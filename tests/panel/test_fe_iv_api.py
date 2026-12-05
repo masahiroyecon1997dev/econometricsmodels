@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import pickle
 from functools import partial
 
 import numpy as np
@@ -157,10 +158,12 @@ def test_params_std_errors_test_stats_p_values_share_keys(data):
 @pytest.mark.parametrize("x_endog", [["a", "b"], ["b", "a"]])
 def test_per_endogenous_results_follow_the_order_of_x_endog(data, x_endog):
     """`weak_instrument_f_statistics`と`first_stage()`は`x_endog`の順に並ぶ
-    （`_lib`の辞書は順序を持たない）。"""
+    （何度呼んでも、pickleから復元しても同じ）。"""
     result = _fit(data, x_endog)
-    assert list(result.weak_instrument_f_statistics) == x_endog
-    assert list(result.first_stage()) == x_endog
+    for res in (result, pickle.loads(pickle.dumps(result))):
+        for _ in range(10):
+            assert list(res.weak_instrument_f_statistics) == x_endog
+            assert list(res.first_stage()) == x_endog
 
 
 def test_weak_instrument_f_statistics_match_the_engine(data):

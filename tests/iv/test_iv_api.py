@@ -14,6 +14,8 @@ R クロスチェックは `test_iv_crosscheck.py`（OLS/WLS/Logit/Probit の
 
 from __future__ import annotations
 
+import pickle
+
 import polars as pl
 import pytest
 from _assertions import (
@@ -187,6 +189,30 @@ def test_weak_instrument_f_statistics_keyed_by_endog_name(iv_dataset):
     res = our_fit(iv_dataset)
     assert set(res.weak_instrument_f_statistics.keys()) == {"endog1"}
     assert res.weak_instrument_f_statistics["endog1"] > 0.0
+
+
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize(
+    "x_endog",
+    [["endog3", "endog1", "endog2"], ["endog2", "endog3", "endog1"]],
+    ids=["312", "231"],
+)
+def test_per_endogenous_results_follow_the_order_of_x_endog(
+    estimator, x_endog
+):
+    """`weak_instrument_f_statistics`と`first_stage()`は`x_endog`の順に並ぶ
+    （名前順ではなく指定順。何度呼んでも、pickleから復元しても同じ）。"""
+    res = our_fit(
+        pl.read_csv(DATA_DIR / "iv_baseline_three_endog.csv"),
+        x_endog=x_endog,
+        instruments=THREE_ENDOG_INSTRUMENTS,
+        options=IVOptions(estimator=estimator),
+    )
+    for result in (res, pickle.loads(pickle.dumps(res))):
+        # 順序が実行ごとに変わる実装が偶然通らないよう、繰り返し確かめる。
+        for _ in range(10):
+            assert list(result.weak_instrument_f_statistics) == x_endog
+            assert list(result.first_stage()) == x_endog
 
 
 def test_overid_statistic_present_when_over_identified(iv_dataset):

@@ -685,6 +685,10 @@ error.rs`）:
   すぐ手放し、`first_stage()`は`clone_ref`で複製して返す（推定量そのものは保持しない）。2SLSの第一段階の二重計算（3.7節）を
   なくすなら`TwoSlsEstimator`に第一段階の結果を外から渡す`fit`の変種を足す案があるが、着手前に確認する。GMMの
   Wu-Hausmanには、この第一段階の`OLSResult`の残差を借用で渡す（3.6節）。
+- **内生変数名をキーにする`dict`は`x_endog`の順**: `first_stage()`は`x_endog`の順の`Vec`から、
+  `weak_instrument_f_statistics`は保持する`HashMap`を`x_endog`の順に読んで（`dict_in_x_endog_order`）
+  組み立てる。`HashMap`をそのまま返すと順序が実行ごとに変わる。バインディングが順序を決めるので、
+  Python側のラッパーは並べ替えない。FEIVも同じ関数を使う。
 
 ## 4. テスト
 

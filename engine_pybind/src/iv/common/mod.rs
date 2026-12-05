@@ -53,4 +53,4 @@ pub(crate) use diagnostics::{
 };
 pub(crate) use fit::fit;
 pub(crate) use options::IVOptions;
-pub(crate) use result::IVResult;
+pub(crate) use result::{IVResult, dict_in_x_endog_order};

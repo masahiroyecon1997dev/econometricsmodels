@@ -231,7 +231,7 @@ class FEIV:
             self._effects,
             self._options,
         )
-        return FEIVResults(raw, self._x_endog)
+        return FEIVResults(raw)
 
 
 class FEIVResults:
@@ -296,9 +296,8 @@ class FEIVResults:
         by `FEIV.fit()`.
     """
 
-    def __init__(self, raw: _lib.FEIVResult, x_endog: list[str]) -> None:
+    def __init__(self, raw: _lib.FEIVResult) -> None:
         self._raw = raw
-        self._x_endog = list(x_endog)
 
     def __repr__(self) -> str:
         return results_repr(type(self).__name__, self._raw)
@@ -547,8 +546,7 @@ class FEIVResults:
         Computed the same way for both `estimator="2sls"` and
         `estimator="gmm"`.
         """
-        stats = self._raw.weak_instrument_f_statistics
-        return {name: stats[name] for name in self._x_endog}
+        return self._raw.weak_instrument_f_statistics
 
     @property
     def weak_instrument_f_df_num(self) -> int | None:
@@ -698,8 +696,10 @@ class FEIVResults:
             A dictionary keyed by endogenous variable name, in the order
             of `x_endog`; the values are the first-stage `FEResults`.
         """
-        stages = self._raw.first_stage()
-        return {name: FEResults(stages[name]) for name in self._x_endog}
+        return {
+            name: FEResults(raw)
+            for name, raw in self._raw.first_stage().items()
+        }
 
     def fixed_effects(self) -> dict[str, dict[str, float]]:
         """The fixed effects themselves (`α_i` for the first column of

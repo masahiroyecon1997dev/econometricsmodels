@@ -22,7 +22,7 @@ use std::collections::HashMap;
 
 use crate::iv::common::{
     CStatisticOutput, CraggDonaldOutput, EffectiveFOutput, KleibergenPaapOutput,
-    ResolvedCStatTarget, resolve_c_stat_target,
+    ResolvedCStatTarget, dict_in_x_endog_order, resolve_c_stat_target,
 };
 use crate::shared::errors::{guard, internal_error, user_error};
 use engine::panel::fe_iv::gmm::FeGmmEstimator;
@@ -198,11 +198,7 @@ pub struct FEIVResult {
     pub r_squared_between: f64,
     #[pyo3(get)]
     pub r_squared_overall: f64,
-    /// Weak-instrument partial F statistic of each endogenous variable, keyed by its name.
-    /// Homoskedastic whatever `cov_type` is; its denominator degrees of freedom are
-    /// `n - l - n_abs`, where `l` is the number of exogenous variables plus instruments and
-    /// `n_abs` the number of absorbed fixed-effect parameters.
-    #[pyo3(get)]
+    // 順序を持たないので、公開するのは`x_endog`の順の`dict`に直すgetter。
     pub weak_instrument_f_statistics: HashMap<String, f64>,
     /// Numerator degrees of freedom of the weak-instrument F statistics (the number of excluded
     /// instruments).
@@ -544,22 +540,34 @@ impl FEIVResult {
         groups_dict(py, &self.effects, &self.group_counts)
     }
 
+    /// Weak-instrument partial F statistic of each endogenous variable, keyed by its name, in the
+    /// order of `x_endog`.
+    /// Homoskedastic whatever `cov_type` is; its denominator degrees of freedom are
+    /// `n - l - n_abs`, where `l` is the number of exogenous variables plus instruments and
+    /// `n_abs` the number of absorbed fixed-effect parameters.
+    #[getter]
+    fn weak_instrument_f_statistics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        guard(|| dict_in_x_endog_order(py, &self.x_endog, &self.weak_instrument_f_statistics))
+    }
+
     /// Per-endogenous-variable first-stage regression results
     /// (`x_endog[i] ~ x_exog + instruments`, with the same fixed effects and `cov_type`),
-    /// keyed by the endogenous variable name. The first stage does not depend on the second-stage
-    /// estimator, so it is the same for `estimator="2sls"` and `estimator="gmm"`.
+    /// keyed by the endogenous variable name, in the order of `x_endog`. The first stage does
+    /// not depend on the second-stage estimator, so it is the same for `estimator="2sls"` and
+    /// `estimator="gmm"`.
     ///
     /// Each value is a full `FEResults` (the same type FE's `fit_fe` returns). Its
     /// `f_statistic` is `None` (the overall test is not computed for a first stage) and its
     /// `fixed_effects()` is available. The weak-instrument partial F statistic is
     /// `weak_instrument_f_statistics`, computed separately.
-    fn first_stage(&self) -> PyResult<HashMap<String, FEResult>> {
+    fn first_stage<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         guard(|| {
-            Ok(self
-                .first_stage
-                .iter()
-                .map(|(name, result)| (name.clone(), result.clone()))
-                .collect())
+            // `self.first_stage`は`x_endog`の順の`Vec`なので、挿入順がそのまま`x_endog`の順になる。
+            let dict = PyDict::new(py);
+            for (name, result) in &self.first_stage {
+                dict.set_item(name, result.clone())?;
+            }
+            Ok(dict)
         })
     }
 

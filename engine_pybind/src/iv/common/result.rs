@@ -5,6 +5,7 @@ use crate::shared::errors::{guard, internal_error};
 use crate::shared::option_values::extract_strict_float;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 use std::collections::HashMap;
 
 use super::diagnostics::{
@@ -138,13 +139,7 @@ pub struct IVResult {
     pub r_squared: f64,
     #[pyo3(get)]
     pub adj_r_squared: f64,
-    /// Weak-instrument diagnostic: the partial F-statistic for each endogenous
-    /// variable (keyed by variable name), testing the excluded instruments' joint
-    /// significance after partialling out `x_exog`.
-    /// **Not** the same as the plain F-statistic of the corresponding regression in
-    /// `first_stage()`, which includes `x_exog`'s contribution too.
-    /// Computed the same way for both `estimator="2sls"` and `estimator="gmm"`.
-    #[pyo3(get)]
+    // 順序を持たないので、公開するのは`x_endog`の順の`dict`に直すgetter。
     pub weak_instrument_f_statistics: HashMap<String, f64>,
     /// Numerator degrees of freedom of the weak-instrument F statistics (number of excluded
     /// instruments; the same for every endogenous variable). Never `None`, because `x_endog`
@@ -214,6 +209,23 @@ pub struct IVResult {
     pub(super) x_exog: Vec<String>,
     pub(super) x_endog: Vec<String>,
     pub(super) instruments: Vec<String>,
+}
+
+/// 内生変数名をキーにした値を、`x_endog`の順の`dict`にする（IV・FEIVの結果が共有する）。
+/// `HashMap`をそのまま返すと、`dict`の順序が指定順にならず、実行ごとに変わる。
+pub(crate) fn dict_in_x_endog_order<'py>(
+    py: Python<'py>,
+    x_endog: &[String],
+    values: &HashMap<String, f64>,
+) -> PyResult<Bound<'py, PyDict>> {
+    let dict = PyDict::new(py);
+    for name in x_endog {
+        let value = values
+            .get(name)
+            .ok_or_else(|| internal_error("an endogenous variable without its statistic"))?;
+        dict.set_item(name, value)?;
+    }
+    Ok(dict)
 }
 
 impl IVResult {
@@ -322,8 +334,20 @@ impl IVResult {
         crate::shared::pickle::reduce(slf)
     }
 
+    /// Weak-instrument diagnostic: the partial F-statistic for each endogenous
+    /// variable (keyed by variable name, in the order of `x_endog`), testing the excluded
+    /// instruments' joint significance after partialling out `x_exog`.
+    /// **Not** the same as the plain F-statistic of the corresponding regression in
+    /// `first_stage()`, which includes `x_exog`'s contribution too.
+    /// Computed the same way for both `estimator="2sls"` and `estimator="gmm"`.
+    #[getter]
+    fn weak_instrument_f_statistics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        guard(|| dict_in_x_endog_order(py, &self.x_endog, &self.weak_instrument_f_statistics))
+    }
+
     /// Per-endogenous-variable first-stage regression results
-    /// (`x_endog[i] ~ x_exog + instruments`), keyed by the endogenous variable name.
+    /// (`x_endog[i] ~ x_exog + instruments`), keyed by the endogenous variable name, in the
+    /// order of `x_endog`.
     ///
     /// Each value is a full `OLSResults` (the same type OLS's `fit_ols` returns) — the
     /// first stage is a genuine, valid OLS regression in its own right, so no IV-specific
@@ -331,13 +355,14 @@ impl IVResult {
     /// include `x_exog`'s contribution and are **not** the weak-instrument partial
     /// F-statistic (`weak_instrument_f_statistics`, computed separately).
     /// Computed the same way for both `estimator="2sls"` and `estimator="gmm"`.
-    fn first_stage(&self, py: Python<'_>) -> PyResult<HashMap<String, OLSResult>> {
+    fn first_stage<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         guard(|| {
-            Ok(self
-                .first_stage
-                .iter()
-                .map(|(name, result)| (name.clone(), result.clone_ref(py)))
-                .collect())
+            // `self.first_stage`は`x_endog`の順の`Vec`なので、挿入順がそのまま`x_endog`の順になる。
+            let dict = PyDict::new(py);
+            for (name, result) in &self.first_stage {
+                dict.set_item(name, result.clone_ref(py))?;
+            }
+            Ok(dict)
         })
     }
 

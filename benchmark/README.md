@@ -14,7 +14,7 @@
 [`.claude/skills/reference-benchmark/SKILL.md`](../.claude/skills/reference-benchmark/SKILL.md)
 を参照してください。
 
-## 実行方法（Initiative A でパッケージ化）
+## 実行方法
 
 `benchmark/` は `__init__.py` を持つ Python パッケージです。スクリプトは
 **リポジトリルートから `-m` で**実行します（各ディレクトリへ `cd` して

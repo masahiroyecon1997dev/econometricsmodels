@@ -69,8 +69,8 @@ jobs:
       - name: maturin develop --release
         run: uv run --no-sync maturin develop --release
 
-      # リポジトリルートから `-m` で実行する（Initiative A のパッケージ化に伴い、
-      # `benchmark.*`（DGP）・`performance.*` を PYTHONPATH 非依存で解決するため）。
+      # リポジトリルートから `-m` で実行する
+      # （`benchmark.*`（DGP）・`performance.*` を PYTHONPATH 非依存で解決するため）。
       - name: compare_${{ matrix.method }}.py
         run: |
           uv run --no-sync \

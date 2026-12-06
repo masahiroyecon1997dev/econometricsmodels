@@ -7945,6 +7945,142 @@
           }
         ]
       }
+    },
+    "boundary_df0": {
+      "classical": {
+        "params": {
+          "x1": 1.3805785875852243,
+          "1|2": -1.6562345955979225,
+          "2|3": 0.15141832962408408
+        },
+        "std_errors": {
+          "x1": 1.4859089446618239,
+          "1|2": 1.6911033982214907,
+          "2|3": 1.511883111124207
+        },
+        "test_stats": {
+          "x1": 0.9291138548865984,
+          "1|2": -0.9793810345007649,
+          "2|3": 0.10015214040686805
+        },
+        "p_values": {
+          "x1": 0.35283008500195234,
+          "1|2": 0.3273917444397809,
+          "2|3": 0.9202235413210567
+        },
+        "conf_int": {
+          "x1": [
+            -1.5317494282578705,
+            4.292906603428319
+          ],
+          "1|2": [
+            -4.970736350245341,
+            1.6582671590494962
+          ],
+          "2|3": [
+            -2.81181811701373,
+            3.114654776261898
+          ]
+        },
+        "log_likelihood": -2.800259885980284,
+        "log_likelihood_null": -3.295836866004329,
+        "lr_statistic": 0.9911539600480905,
+        "lr_p_value": 0.3194605000487853,
+        "pseudo_r_squared": 0.15036453567705022,
+        "aic": 11.600519771960567,
+        "bic": 8.896356637964896,
+        "n_obs": 3,
+        "df_model": 1,
+        "df_resid": 0,
+        "converged": true,
+        "pred_table": [
+          {
+            "actual": 1,
+            "predicted_1": 0,
+            "predicted_2": 1,
+            "predicted_3": 0
+          },
+          {
+            "actual": 2,
+            "predicted_1": 1,
+            "predicted_2": 0,
+            "predicted_3": 0
+          },
+          {
+            "actual": 3,
+            "predicted_1": 0,
+            "predicted_2": 0,
+            "predicted_3": 1
+          }
+        ]
+      },
+      "hc0": {
+        "params": {
+          "x1": 1.3805785875852243,
+          "1|2": -1.6562345955979225,
+          "2|3": 0.15141832962408408
+        },
+        "std_errors": {
+          "x1": 0.8334497531430484,
+          "1|2": 1.9259660071558924,
+          "2|3": 1.108591001214635
+        },
+        "test_stats": {
+          "x1": 1.6564628909887864,
+          "1|2": -0.8599500663273455,
+          "2|3": 0.13658628787188568
+        },
+        "p_values": {
+          "x1": 0.09762811406539032,
+          "1|2": 0.38981656835728384,
+          "2|3": 0.8913578156073887
+        },
+        "conf_int": {
+          "x1": [
+            -0.2529529114989493,
+            3.014110086669398
+          ],
+          "1|2": [
+            -5.431058605071883,
+            2.1185894138760384
+          ],
+          "2|3": [
+            -2.0213801063417995,
+            2.3242167655899677
+          ]
+        },
+        "log_likelihood": -2.800259885980284,
+        "log_likelihood_null": -3.295836866004329,
+        "lr_statistic": 0.9911539600480905,
+        "lr_p_value": 0.3194605000487853,
+        "pseudo_r_squared": 0.15036453567705022,
+        "aic": 11.600519771960567,
+        "bic": 8.896356637964896,
+        "n_obs": 3,
+        "df_model": 1,
+        "df_resid": 0,
+        "converged": true,
+        "pred_table": [
+          {
+            "actual": 1,
+            "predicted_1": 0,
+            "predicted_2": 1,
+            "predicted_3": 0
+          },
+          {
+            "actual": 2,
+            "predicted_1": 1,
+            "predicted_2": 0,
+            "predicted_3": 0
+          },
+          {
+            "actual": 3,
+            "predicted_1": 0,
+            "predicted_2": 0,
+            "predicted_3": 1
+          }
+        ]
+      }
     }
   },
   "wooldridge": {
@@ -8582,7 +8718,7 @@
   },
   "_meta": {
     "method": "ordered_logit",
-    "generated_at": "2026-11-29T00:27:18.394994+00:00",
+    "generated_at": "2026-12-06T07:59:53.582696+00:00",
     "primary_reference": "statsmodels OrderedModel (distr='logit', method='newton')",
     "statsmodels_version": "0.15.0",
     "note": "statsmodelsの閾値（τ_1とlog(τ_j-τ_{j-1})）を累積和で直接のτに戻し、共分散はヤコビアンJでJVJ'に変換した。閾値のz・p値・信頼区間は変換後のSEから作った（正規分布）。newtonの収束判定はtol=1e-14。statsmodelsのHessian・スコアは数値微分なので、SE・cov_paramsには数値微分の誤差が乗る。scale_varianceはx1を1e6、x2を1e-3で割って戻したデータで推定し、βと共分散をdiag(1/s)で元の尺度に戻した。pred_tableはstatsmodelsの表からAllの行・列を落とし、位置のラベルをyのコードに読み替えた。cov_typeはclassical・hc0・cluster（hc1・opgはordered_logit_crosscheck.jsonのRが主リファレンス）。happinessのyはhappyを1=not too happy・2=pretty happy・3=very happyに直し、使う列の欠損行を除いた。beautyのyはlooks。"

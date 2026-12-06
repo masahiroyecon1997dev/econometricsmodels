@@ -113,6 +113,13 @@ fn first_stage_variance_components(
     confidence_level: f64,
 ) -> Result<VarianceComponents, PanelError> {
     crate::shared::parallelism::ensure_serial();
+    // 2-wayはバランス前提（不均衡は`variance_components`が別の経路へ回す）。
+    debug_assert!(
+        effects == ReEffects::OneWay
+            || input
+                .time_codes()
+                .is_some_and(|time| covers_every_combination(input.entity_codes(), time))
+    );
 
     let (fe, time_varying) = internal_fe(input, effects, confidence_level)?;
     let k = input.x().len();
@@ -207,6 +214,8 @@ fn first_stage_variance_components(
         fe,
         means: entity_means(input.y(), input.x(), entity),
         time_varying,
+        // 不均衡の2-wayは`variance_components`が先に別の経路へ回すので、ここの2-wayはバランス。
+        two_way_balanced: effects == ReEffects::TwoWay,
     })
 }
 

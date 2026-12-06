@@ -90,6 +90,10 @@ pub(super) struct VarianceComponents {
     /// この順で`input.x()`の列に対応する。時間不変の列（within変換後の分散がゼロ。2-wayでは
     /// 時点間でのみ・個体間でのみ変わる列も）は含まない。
     pub(super) time_varying: Vec<usize>,
+    /// 2-wayで全ての(個体, 時点)の組合せが1行ずつそろうバランスパネルか。分散成分の経路
+    /// （閉形式かトレース形か）と`fit`の変換（閉形式の3つの重みか対称平方根か）はこの1つの判定で
+    /// そろえる。1-wayでは常に`false`。
+    pub(super) two_way_balanced: bool,
 }
 
 /// Swamy-Arora法で分散成分（σ_ε²・σ_u²）を推定する（`re-spec.md`3.1節）。
@@ -165,6 +169,8 @@ fn two_way_variance_components(
 ) -> Result<VarianceComponents, PanelError> {
     let entity = input.entity_codes();
     let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
+    // バランス前提の閉形式（不均衡は`variance_components`が別の経路へ回す）。
+    debug_assert!(crate::panel::common::covers_every_combination(entity, time));
     let (fe, time_varying) = internal_fe(input, ReEffects::TwoWay, confidence_level)?;
     let ssr_within = residual_sum_of_squares(fe.residuals());
     let sigma2_eps = ssr_within / fe.df_resid() as f64;
@@ -199,6 +205,7 @@ fn two_way_variance_components(
         fe,
         means: entity_mean_stats,
         time_varying,
+        two_way_balanced: true,
     })
 }
 
@@ -436,6 +443,7 @@ fn one_way_variance_components(
         fe,
         means,
         time_varying,
+        two_way_balanced: false,
     })
 }
 

@@ -19,8 +19,8 @@ use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
 use crate::panel::common::{
     CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
-    check_cov_requirements, covers_every_combination, panel_cov_params, quasi_demean_column,
-    quasi_demean_two_way, validate_confidence_level,
+    check_cov_requirements, panel_cov_params, quasi_demean_column, quasi_demean_two_way,
+    validate_confidence_level,
 };
 use crate::panel::fe::{FeAbsorption, FeEffects};
 use crate::shared::error::{CommonError, ErrorInfo};
@@ -74,6 +74,7 @@ pub(super) fn fit_re(
         fe: fe_for_sigma2_eps,
         means: entity_means,
         time_varying,
+        two_way_balanced,
     } = variance_components(
         &input,
         effects,
@@ -117,7 +118,7 @@ pub(super) fn fit_re(
         ReEffects::TwoWay => {
             let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
             // バランスは3つの重みの閉形式、不均衡は対称平方根の数値積分。
-            let (y, x, c) = if covers_every_combination(input.entity_codes(), time) {
+            let (y, x, c) = if two_way_balanced {
                 let theta = compute_two_way_theta(
                     sigma2_eps,
                     sigma2_u,
@@ -361,10 +362,15 @@ fn unbalanced_two_way_transform(
     .map_err(|_| PanelError::TwoWayTransformSingular {
         variance_ratio: sigma2_u.max(sigma2_lambda) / sigma2_eps,
     })?;
-    // 列の順は`y`・`x`・定数列なので、後ろから取り出す。
-    let c = transformed.pop().unwrap_or_default();
+    // 列の順は`y`・`x`・定数列で、入力と同じ本数が返る契約。足りなければ実装の誤り。
+    let missing =
+        || CommonError::internal("the symmetric root returned fewer columns than it was given");
+    let c = transformed.pop().ok_or_else(missing)?;
+    if transformed.is_empty() {
+        return Err(missing().into());
+    }
     let x = transformed.split_off(1);
-    let y = transformed.pop().unwrap_or_default();
+    let y = transformed.pop().ok_or_else(missing)?;
     Ok((y, x, c))
 }
 

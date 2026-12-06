@@ -91,17 +91,21 @@ fn transform_input_columns(
         absorbed,
         noise,
     } = within_transform_columns(levels, &columns, absorption, leverage_needed)?;
+    // 入力と同じ本数の列が同じ順で返る契約。足りなければ実装の誤り。
+    let missing = || CommonError::internal("the within transform returned no column for y");
     let mut columns = columns.into_iter();
-    let y = columns.next().unwrap_or_default();
+    let y = columns.next().ok_or_else(missing)?;
     let x = columns.collect();
-    let absorbed = absorbed.map(|per_column| {
-        let mut per_column = per_column.into_iter();
-        let y = per_column.next().unwrap_or_default();
-        AbsorbedEffects {
-            y,
-            x: per_column.collect(),
-        }
-    });
+    let absorbed = absorbed
+        .map(|per_column| {
+            let mut per_column = per_column.into_iter();
+            let y = per_column.next().ok_or_else(missing)?;
+            Ok::<_, CommonError>(AbsorbedEffects {
+                y,
+                x: per_column.collect(),
+            })
+        })
+        .transpose()?;
     Ok(WithinOutput {
         y,
         x,

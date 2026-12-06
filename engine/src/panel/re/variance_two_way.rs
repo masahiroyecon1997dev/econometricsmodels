@@ -113,6 +113,7 @@ pub(super) fn two_way_unbalanced_variance_components(
         fe,
         means: entity_means(input.y(), input.x(), entity),
         time_varying,
+        two_way_balanced: false,
     })
 }
 
@@ -519,6 +520,21 @@ mod tests {
                 tol,
                 &format!("{label} sigma2_{name}"),
             );
+        }
+    }
+
+    #[test]
+    fn two_way_balanced_flag_follows_the_panel_layout() {
+        use crate::panel::re::variance_method::variance_components;
+        let abs = FeAbsorption::default();
+        let unbalanced = subset_input(&unbalanced_rows(), &["x1"], true);
+        let balanced = two_way_input(&["x1"]);
+        for method in METHODS {
+            let run = |input: &ReInput| {
+                variance_components(input, ReEffects::TwoWay, method, &abs, 0.95).unwrap()
+            };
+            assert!(!run(&unbalanced).two_way_balanced, "{method:?} unbalanced");
+            assert!(run(&balanced).two_way_balanced, "{method:?} balanced");
         }
     }
 

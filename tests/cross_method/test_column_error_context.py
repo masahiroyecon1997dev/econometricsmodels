@@ -134,6 +134,82 @@ def test_feiv_missing_column_names_the_role_of_the_column(
         _feiv(frame.drop(column), estimator=estimator)
 
 
+def _feiv_with_effects(
+    data: pl.DataFrame, effects: list[str], **options
+) -> None:
+    FEIV(
+        data,
+        "y",
+        ["x2"],
+        ["x1"],
+        ["z", "z2"],
+        effects,
+        options=FEIVOptions(**options),
+    ).fit()
+
+
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("column", ["entity", "t"])
+def test_feiv_effects_columns_name_the_effects_role(
+    frame: pl.DataFrame, column: str, estimator: str
+) -> None:
+    effects = ["entity", "t"]
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column=column,
+        argument="effects",
+        data_argument="data",
+    ):
+        _feiv_with_effects(frame.drop(column), effects, estimator=estimator)
+    nulls = frame.with_columns(pl.lit(None, dtype=pl.Int64).alias(column))
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column=column,
+        argument="effects",
+        data_argument="data",
+    ):
+        _feiv_with_effects(nulls, effects, estimator=estimator)
+
+
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+def test_feiv_cluster_role_is_named_cluster(
+    frame: pl.DataFrame, estimator: str
+) -> None:
+    options = {
+        "estimator": estimator,
+        "cov_type": "cluster",
+        "cluster": "cluster",
+    }
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="cluster",
+        argument="cluster",
+        data_argument="data",
+    ):
+        _feiv(frame.drop("cluster"), **options)
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column="cluster",
+        argument="cluster",
+        data_argument="data",
+    ):
+        _feiv(
+            frame.with_columns(pl.lit(None, dtype=pl.Int64).alias("cluster")),
+            **options,
+        )
+    with raises_error(
+        ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
+        column="cluster",
+        argument="cluster",
+        dtype="Time",
+        allowed=IDENTITY_ALLOWED,
+    ):
+        _feiv(
+            frame.with_columns(pl.lit(None).cast(pl.Time).alias("cluster")),
+            **options,
+        )
+
+
 def test_numeric_role_allows_numbers_and_booleans(frame: pl.DataFrame) -> None:
     broken = frame.with_columns(pl.lit("a").alias("y"))
     with raises_error(

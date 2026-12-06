@@ -68,6 +68,8 @@ def df() -> pl.DataFrame:
             "const_col": np.ones(N),
             "x1_shift": x1 + 5.0,
             "x1_plus_level": x1 + level,
+            "x1_plus_time": x1
+            + 0.5 * np.tile(np.arange(N_PERIODS), N_ENTITIES),
             "年齢": x1,
             "年齢コピー": x1,
             "zeros": np.zeros(N),
@@ -79,6 +81,7 @@ def df() -> pl.DataFrame:
             "endog": endog,
             "endog_copy": endog,
             "entity": entity,
+            "time": np.tile(np.arange(N_PERIODS), N_ENTITIES),
         }
     )
 
@@ -427,6 +430,26 @@ class TestFeIvDesign:
                 ["endog"],
                 ["z1", "z2"],
                 ["entity"],
+                options=options,
+            ).fit()
+
+    def test_columns_that_are_collinear_only_after_two_way_demeaning(
+        self, df, options
+    ):
+        # `x1_plus_time`は`x1`との差が時点ごとに一定なので、2-wayの変換後に同一になる。
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            stage="FIRST_STAGE",
+            endog_name="endog",
+            columns=["x1", "x1_plus_time"],
+        ):
+            FEIV(
+                df,
+                "y",
+                ["x1", "x1_plus_time"],
+                ["endog"],
+                ["z1", "z2"],
+                ["entity", "time"],
                 options=options,
             ).fit()
 

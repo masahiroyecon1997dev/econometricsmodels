@@ -127,6 +127,8 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     # 2e-13、R² 1e-14、有効F（MOPの
     # 独立実装）5e-11（悪条件・外れ値のシナリオを含む）。絶対誤差の下限は主リファレンスと同じ1e-10にする
     # （標準誤差は0.03〜0.1程度で、下限が1e-8だと実効の相対許容が1e-7を超えてしまう）。
+    # HC2・HC3のrk LM・rk Wald F（手計算のoracleの値。`test_fe_iv_dummy_crosscheck.py`）は同じキーを使う。
+    # 実測の最大（本実装との相対誤差）: rk Wald F 1.4e-12、rk LM 6.6e-12、rk LMのp値 3e-13。
     "fe_iv_dummy_crosscheck": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

@@ -6,8 +6,16 @@ HC2・HC3のrk LMとrk Wald Fは、複数の内生変数ではどのパッケー
 
 - linearmodels（`test_fe_iv_dummy_crosscheck.py`のフィクスチャ）: `hc1`のrk Wald F、
   クラスター（時点）のrk Wald Fとrk LM。内生変数が複数のシナリオを含む全ケース。
-  `classical`は比べない（内生変数が複数のとき、手計算の等分散の分散は1〜2%ずれる）。
-  HC2・HC3は`hc1`と、観測ごとの重みだけが違う。
+  `hc1`のrk LMは、linearmodelsの`robust`（HC0基準）を、その場で実行して比べる
+  （手計算の`hc1`のrk LMに`n/(n - l)`を掛けるとHC0基準になる）。観測ごとの重みの経路を、rk LMでも
+  確かめるため。
+- `classical`は比べない（内生変数が複数のとき、linearmodelsの`classical`はCragg-Donaldの統計量で、
+  手計算のスコアの形とは式が違い1〜2%ずれる。`kp_oracle.py`のモジュールdoc）。
+- HC2・HC3は`hc1`と、観測ごとの重みだけが違う（重みの経路は上のrk LMとrk Wald Fで確かめる）。
+
+実測の最大（相対）: linearmodelsに対してrk Wald F 4e-13（hc1 8e-14、クラスター 4e-13）、rk LM
+3e-14（クラスター 2e-15、hc1のHC0基準 3e-14）、fixestの第一段階に対してrk Wald F 2e-13。許容誤差は
+それぞれの比較で使う`fe_iv_dummy_crosscheck`・`fe_iv_first_stage_hc_crosscheck`の値（基本の1e-8）。
 - fixestの第一段階のWald F（`test_fe_iv_first_stage_hc_crosscheck.py`のフィクスチャ）: 内生変数が
   1個のHC2・HC3。レバレッジの定義（ダミーを含む`[外生変数, 除外操作変数]`のハット行列の対角）の確認。
 """
@@ -23,6 +31,7 @@ from _assertions import assert_close
 from _constants import BENCHMARKS_DIR
 from _fe_iv_helpers import leaf
 from _tolerances import TOLERANCES
+from linearmodels.iv import IV2SLS
 
 from benchmark.iv.references.kp_oracle import KleibergenPaap, kleibergen_paap
 from benchmark.panel.fe_iv_cases import (
@@ -87,8 +96,42 @@ def test_oracle_matches_linearmodels(dummy_fixtures, case) -> None:
         _lm_close(kp.rk_lm_statistic, ref["rk_lm_statistic"], f"{label}/rk_lm")
 
 
-def test_several_endogenous_variables_are_among_the_package_cases() -> None:
-    assert any(len(case.x_endog) > 1 for case in PACKAGE_CASES)
+@pytest.mark.parametrize(
+    "case",
+    [case for case in PACKAGE_CASES if case.cov.cov_type == "hc1"],
+    ids=lambda case: case.label,
+)
+def test_hc1_rk_lm_matches_linearmodels_robust(case) -> None:
+    """oracleの`hc1`のrk LMに`n/(n - l)`を掛けると、linearmodelsの`robust`（HC0基準）のrk LMになる。"""
+    df = pd.read_csv(case.csv_path)
+    exog = pd.concat(
+        [df[list(case.x_exog)], dummy_matrix(df, case.effects)], axis=1
+    )
+    instruments = df[list(case.instruments)]
+    reference = (
+        IV2SLS(df["y"], exog, df[list(case.x_endog)], instruments)
+        .fit(cov_type="robust")
+        .first_stage.kleibergen_paap.stat
+    )
+    n = len(df)
+    l_cols = exog.shape[1] + instruments.shape[1]
+    _lm_close(
+        _oracle(case, "hc1").rk_lm_statistic * n / (n - l_cols),
+        reference,
+        f"{case.label}/rk_lm_hc0",
+    )
+
+
+@pytest.mark.parametrize("cov_type", ["hc1", "cluster"])
+def test_several_endogenous_variables_are_among_the_package_cases(
+    cov_type,
+) -> None:
+    """検証が、内生変数が複数のシナリオを`hc1`とクラスターの両方で含む。"""
+    assert any(
+        len(case.x_endog) > 1
+        for case in PACKAGE_CASES
+        if case.cov.cov_type == cov_type
+    )
 
 
 # ── fixestの第一段階のWald Fとの照合（内生変数が1個のHC2・HC3） ────────

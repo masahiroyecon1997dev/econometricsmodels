@@ -3,9 +3,13 @@
 `docs/methods/iv.md`の定義（外生変数を除いた後の第一段階の係数行列の特異値分解と、最小特異値の
 方向のスコアの共分散）をnumpyで書き起こした。パッケージが計算しない`cov_type`（`hc2`・`hc3`）を
 複数の内生変数で確かめるために使う。**独立した実装ではない**（本実装と同じ定義を同じ人が書いた）。
-そのため、パッケージ（linearmodels）が計算する`classical`・`hc1`・`cluster`で一致することを、
-同じ関数で先に確かめてから、`hc2`・`hc3`に使う（`dummy_2sls_ref.py`の生成時と
-`tests/panel/test_fe_iv_kp_oracle.py`）。独立な参照が無い限界は`docs/guide/verification-details.md`に書く。
+そのため、パッケージ（linearmodels）が計算する`hc1`・`cluster`で一致することを、同じ関数で先に
+確かめてから、`hc2`・`hc3`に使う（`tests/panel/test_fe_iv_kp_oracle.py`）。独立な参照が無い限界は
+`docs/guide/verification-details.md`に書く。
+
+`classical`は検証に使わない: 内生変数が1個なら一致するが、複数のとき、linearmodelsの`classical`の
+rk Wald FはCragg-Donaldの統計量に一致し（実測）、ここのスコアの形（最小特異値の方向の分散）の
+`classical`とは式が違うため1〜2%ずれる。ずれるのは`classical`だけで、`hc*`・`cluster`には影響しない。
 
 固定効果は、ダミー変数を外生変数に入れて表す（`n_absorbed`は使わない）。`hc2`・`hc3`のレバレッジは
 `[外生変数, 除外操作変数]`のハット行列の対角で、ダミーを含む。

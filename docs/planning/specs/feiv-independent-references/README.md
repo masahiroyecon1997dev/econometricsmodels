@@ -48,7 +48,8 @@
   独立な参照ではないという限界を`verification-details.md`に明記した（ユーザー確認済み）。
 - oracleの妥当性を`tests/panel/test_fe_iv_kp_oracle.py`で確かめる: linearmodelsのhc1のrk Wald F、時点クラスターのrk Wald F・rk LM
   （内生変数が複数のシナリオを含む全ケース。相対誤差4e-13）、fixestの第一段階のWald F（内生変数が1個のHC2・HC3）。
-- oracleのclassicalは内生変数が複数のとき、linearmodelsと1〜2%ずれる（等分散の分散の組み方が違う。追っていない）ので使わない。
+- oracleのclassicalは内生変数が複数のとき、linearmodelsと1〜2%ずれる。原因: linearmodelsの複数内生変数のclassicalのrk Wald FはCragg-Donaldの統計量に一致し（実測）、oracleのスコアの形とは式が違う。HC系・クラスターには影響しないので、classicalは検証に使わない。
+- hc1のrk LMは、linearmodelsの`robust`（HC0基準）をその場で実行して比べる（oracleのhc1のrk LMに`n/(n-l)`を掛ける。25ケース、複数内生変数を含む、3e-14）。
 - HC2・HC3の値は`fe_iv_dummy_crosscheck.json`のhc2・hc3の葉（`rk_lm_*`・`rk_wald_f`）に入れ、
   `test_fe_iv_dummy_crosscheck.py`が本実装と比べる（実測: rk Wald F 1.4e-12、rk LM 6.6e-12）。
 - 有効Fは内生変数が1個のときだけ定義され、複数だと`effective_f()`はValidationError（参照の対象外）。

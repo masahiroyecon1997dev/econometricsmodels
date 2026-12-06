@@ -98,7 +98,7 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
 
 - 第一段階は内生変数ごとに`FeEstimator`の後半（変換済みの列を受け取る内部経路）で1回だけ推定し、`X̂`の作成（2SLS）と`first_stage()`の両方に使う
   （IVの第一段階が二重に計算される問題を最初から避ける）。ループは`fe_iv/common/first_stage.rs`の`run_first_stages`で、FE-2SLSとFE-GMMが共有する。
-  GMMは第一段階を**点推定・共分散・Waldの後**に回す（GMMのエラーを先に返し、点推定に使った行列は第一段階の前に手放す）。GMMの`fit()`は第一段階の分だけ重くなる。
+  GMMは第一段階を**点推定の前**に回す（共線な外生変数・操作変数を`GMM_WEIGHT`でなく`stage=FIRST_STAGE`・`columns`つきで報告するため。第一段階は点推定に依存しない）。第一段階の要約（残差・係数）は点推定の間も持つが、`tilde`は元々最後まで持つのでピークRSSは変わらない（実測、`docs/performance/fe_iv.md`）。GMMの`fit()`は第一段階の分だけ重くなる。
 - `first_stage()`は既存の`FEResults`を返す（`f_statistic`等は`None`）。結果を作るとき、**固定効果の辞書をその場で計算して`LazyFixedEffects::Computed`にする**
   （`FeEstimator`を保持しない。辞書は個体数に比例する小さなもの）。残るのは内生変数ごとの残差（8nバイト）とスカラー・係数類だけで、第一段階側でも
   `fixed_effects()`が使える。`FeEstimator`から`FEResult`を作る変換は`engine_pybind`内の`pub(crate)`関数で、Pythonから見える面は増えない。
@@ -272,7 +272,7 @@ IV本体の`compute_first_stage_with`と同じ方針。
 説明変数側の2つに`argument`パラメータ（`x`（FE）・`x_exog`・`x_endog`・`instruments`）を持たせ、文面とhintを`{argument}`で書く。個体内で一定の操作変数（時間不変）が典型的な誤りなので、
 hintで指摘する。変換後の分散ゼロ検出は全役割に対しこの2分類で報告する。該当列は役割ごとに全て`columns`で報告し、役割は`x_exog`・`x_endog`・`instruments`の順に最初に該当列がある役割だけを返す（`error-handling.md`5.3章）。
 
-GMMは第一段階を点推定・共分散・Waldの後に回すので、共線な外生変数・操作変数は先に`MATRIX_NEAR_SINGULAR`（`DESIGN_MATRIX_SINGULAR`＋`stage`ではない）になる。点推定が通ったうえで第一段階が失敗する入力（例えば内生変数を操作変数が完全に説明する）は、2SLSと同じく`stage=FIRST_STAGE`つきで返る。エラーの`model`は`"FEIV"`（推定量によらない。IVの`"IV"`と同じ）。
+GMMも第一段階を点推定の前に回すので、共線な外生変数・操作変数は2SLSと同じく`DESIGN_MATRIX_SINGULAR`（`stage=FIRST_STAGE`・`endog_name`・`columns`）で返り、内生変数を操作変数が完全に説明する入力も`stage=FIRST_STAGE`つきで返る。内生変数どうしの共線は、点推定の前に構造式の`X̃`のランクを検査して`stage=SECOND_STAGE`・`columns`つきで返す（検査が無いと`Ĝ`のランク落ちで`GMM_BREAD`になり列名が出ない）。GMMの重み・共分散・Waldのエラーは、これらの後に返る。`c_stat()`は第一段階を回さないので、共線な列は従来どおり`MATRIX_NEAR_SINGULAR`になりうる。エラーの`model`は`"FEIV"`（推定量によらない。IVの`"IV"`と同じ）。
 `C_STATISTIC_UNKNOWN_VARIABLE`・`C_STATISTIC_UNDEFINED`のhintはIV・FEIVで通じる中立な文面にしてある。
 
 `test_validation_order`での検査順（FEIV。`feiv`・`feiv_gmm`）: `effects`の列数 → `x_endog`の空 → 役割の重複 → 内の重複 → `dk_time`の役割。`INSUFFICIENT_INSTRUMENTS`はエンジンの`fit`の中

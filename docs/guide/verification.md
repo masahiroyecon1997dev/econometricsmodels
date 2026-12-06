@@ -211,7 +211,7 @@ Two further checks cover designs with almost collinear slopes, where the referen
 
 Tobit has the same second check, with the same limit as the other methods (it fits in the orthogonal coordinates of the standardized design matrix). The overall Wald statistic, `sigma` and its standard error must agree with the design with `x2` replaced by `(x2 - x1) / 2^k` to a relative `3e-9`, and the coefficient and standard error of the second slope to `2e-8`, for differences of `1e-5` down to `5e-8` between the slopes, for every covariance type (classical, `opg`, `hc0`, `hc1`, cluster), with and without an intercept and with every solver (measured at most about `3.5e-10` and `2e-9`). Given the same Hessian and scores, the statistic agrees with exact rational arithmetic to better than `1e-8`.
 
-The accept or reject boundary is tested too: designs just inside the condition-number limit must be estimated, designs just outside must raise `MATRIX_NEAR_SINGULAR` (`DESIGN_GRAM`, or `GMM_WEIGHT` and `GMM_BREAD` for the GMM estimators, which estimate the moment conditions before any first stage), and rescaling a column by `1e6`, `1e-6`, `1e12` or `1e-12` must not move the boundary. The designs of these checks include slopes with a correlation of `1 - 5e-15`.
+The accept or reject boundary is tested too: designs just inside the condition-number limit must be estimated, designs just outside must raise `MATRIX_NEAR_SINGULAR` (`DESIGN_GRAM`, or `GMM_WEIGHT` and `GMM_BREAD` for the GMM estimators, whose moment conditions are checked on their own), and rescaling a column by `1e6`, `1e-6`, `1e12` or `1e-12` must not move the boundary. The designs of these checks include slopes with a correlation of `1 - 5e-15`.
 
 ## Reproducing
 

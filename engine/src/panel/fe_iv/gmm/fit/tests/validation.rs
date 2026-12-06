@@ -537,11 +537,12 @@ fn entity_cluster_weight_is_accepted() {
     );
 }
 
-// ── 第一段階（点推定・共分散・Waldの後に回す）──────────────────────
+// ── 第一段階（点推定の前に回す）──────────────────────
 
-/// 点推定の後のエラー（反復GMMの非収束）は、第一段階を回さずに返る。
+/// 第一段階は点推定の前に回すので、点推定の後のエラー（反復GMMの非収束）が返るときも、内生変数の数だけ
+/// 回し終えている。
 #[test]
-fn an_error_after_the_point_estimate_is_reported_before_the_first_stage_is_run() {
+fn the_first_stage_is_run_before_an_error_of_the_point_estimate() {
     let mut calls = 0;
     let err = FeGmmEstimator::fit_with_first_stages(
         input_spec(&all_rows(), &[entity_labels()], 1, 1, 2),
@@ -563,7 +564,10 @@ fn an_error_after_the_point_estimate_is_reported_before_the_first_stage_is_run()
         err,
         PanelError::Common(CommonError::GmmNonConvergence { n_iter: 3 })
     );
-    assert_eq!(calls, 0, "the first stage must not run after a GMM error");
+    assert_eq!(
+        calls, 1,
+        "the first stage must run before the GMM point estimate"
+    );
 }
 
 /// 内生変数を操作変数が完全に説明すると、GMMの点推定は定義できるが、第一段階が完全適合になる。
@@ -605,4 +609,82 @@ fn a_first_stage_that_fits_perfectly_fails_the_fit_with_the_first_stage_stage() 
             endog_name: "w".to_string()
         })
     );
+}
+
+// ── 共線な列（第一段階・構造式の列名つきで、GMMの重みより先に報告する）──────────
+
+/// `one_way_input`の列に、指定した役割の列を足した入力を作る。
+fn input_with_extra_column(role: ColumnRole) -> FeIvInput {
+    let base = one_way_input();
+    let (mut exog, mut endog, mut instruments) = (
+        base.x_exog().to_vec(),
+        base.x_endog().to_vec(),
+        base.instruments().to_vec(),
+    );
+    let (mut exog_names, mut endog_names, mut instrument_names) = (
+        base.x_exog_names().to_vec(),
+        base.x_endog_names().to_vec(),
+        base.instrument_names().to_vec(),
+    );
+    match role {
+        ColumnRole::XExog => {
+            exog.push(exog[0].clone());
+            exog_names.push("x_copy".to_string());
+        }
+        ColumnRole::XEndog => {
+            endog.push(endog[0].clone());
+            endog_names.push("w_copy".to_string());
+        }
+        _ => {
+            instruments.push(instruments[0].clone());
+            instrument_names.push("z_copy".to_string());
+        }
+    }
+    FeIvInput::from_group_codes(
+        base.y(),
+        "y".to_string(),
+        RoleColumns {
+            names: exog_names,
+            columns: &exog,
+        },
+        RoleColumns {
+            names: endog_names,
+            columns: &endog,
+        },
+        RoleColumns {
+            names: instrument_names,
+            columns: &instruments,
+        },
+        vec![GroupCodes::from_labels(&entity_labels())],
+    )
+    .unwrap()
+}
+
+/// 共線な外生変数・操作変数は、GMMの重みの特異行列（`MATRIX_NEAR_SINGULAR`）でなく、FE-2SLSと同じ
+/// `DESIGN_MATRIX_SINGULAR`（`stage=FIRST_STAGE`）で返る。
+#[test]
+fn collinear_exogenous_and_instrument_columns_fail_in_the_first_stage() {
+    for role in [ColumnRole::XExog, ColumnRole::Instruments] {
+        let err = error_of(fit(
+            input_with_extra_column(role),
+            FeEffects::OneWay,
+            two_step(FeWeightType::Classical),
+        ));
+        let report = err.report();
+        assert_eq!(report.code(), ErrorCode::DesignMatrixSingular);
+        assert!(matches!(report.stage(), Some(Stage::FirstStage { .. })));
+    }
+}
+
+/// 共線な内生変数は、FE-2SLSの第二段階と同じ`stage=SECOND_STAGE`で返る（`GMM_BREAD`ではない）。
+#[test]
+fn collinear_endogenous_columns_fail_in_the_second_stage() {
+    let err = error_of(fit(
+        input_with_extra_column(ColumnRole::XEndog),
+        FeEffects::OneWay,
+        two_step(FeWeightType::Classical),
+    ));
+    let report = err.report();
+    assert_eq!(report.code(), ErrorCode::DesignMatrixSingular);
+    assert_eq!(report.stage(), Some(&Stage::SecondStage));
 }

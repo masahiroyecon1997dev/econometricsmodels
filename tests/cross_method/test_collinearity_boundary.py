@@ -111,8 +111,8 @@ _FITTERS: dict[str, Callable[[pl.DataFrame], object]] = {
 }
 
 
-# 固定効果つきのIV GMMは第一段階を持たないので、操作変数の列・`Ĝ`の判定（`GMM_WEIGHT`・`GMM_BREAD`）で
-# 止まる（受け入れる境界は他の手法とほぼ同じで、このデータでは約`4.2e-8`〜`4.5e-8`。他は約`3.8e-8`）。
+# 固定効果つきのIV GMMは、第一段階（`DESIGN_GRAM`）・構造式の`X̃`・操作変数の列・`Ĝ`の判定
+# （`GMM_WEIGHT`・`GMM_BREAD`）のどれかで止まる（受け入れる境界は他の手法とほぼ同じで、このデータでは約`4.2e-8`〜`4.5e-8`。他は約`3.8e-8`）。
 # 下の専用のテストで確かめる。
 def _FE_IV_GMM(df: pl.DataFrame) -> object:
     return FEIV(
@@ -405,7 +405,7 @@ def test_exact_collinearity_is_reported_with_the_columns_at_any_sample_size(
         OLS(df, "y", x).fit()
 
 
-# ── 固定効果つきのIV GMM（第一段階が無く、`GMM_WEIGHT`・`GMM_BREAD`で止まる） ──────
+# ── 固定効果つきのIV GMM（第一段階・`X̃`・`GMM_WEIGHT`・`GMM_BREAD`のどれかで止まる） ──────
 
 
 @pytest.mark.parametrize("scale", [1.0, 1e6, 1e-6, 1e12, 1e-12])
@@ -420,7 +420,7 @@ def test_fe_iv_gmm_accepts_the_same_range_and_does_not_depend_on_the_unit(
 @pytest.mark.parametrize("eps", [_NEAR_OUTSIDE, *_OUTSIDE, *_FAR_BEYOND])
 @pytest.mark.parametrize("scale", [1.0, 1e6, 1e-6])
 def test_fe_iv_gmm_rejects_designs_outside_the_limit(eps, scale):
-    """第一段階が無いので、`Z`（`GMM_WEIGHT`）か`Ĝ`（`GMM_BREAD`）の条件数で止まる。条件数が約`1e12`を
+    """第一段階・`X̃`・`Z`（`GMM_WEIGHT`）・`Ĝ`（`GMM_BREAD`）のどれかの条件数で止まる。条件数が約`1e12`を
     超えると共線として列名つきの`DESIGN_MATRIX_SINGULAR`にもなりうる。"""
     with pytest.raises(ComputationError) as info:
         _FE_IV_GMM(_data(eps, scale))
@@ -470,13 +470,22 @@ def test_gmm_estimates_when_the_weighted_moment_matrix_is_inside_the_limit(
     _fit_gmm_two_endogenous(method, _instrument_data(eps, "dd"))
 
 
-@pytest.mark.parametrize("method", ["iv_gmm", "fe_iv_gmm"])
 @pytest.mark.parametrize("eps", [1e-7, 1e-8, 1e-10])
-def test_gmm_rejects_a_nearly_collinear_weighted_moment_matrix(method, eps):
+def test_iv_gmm_rejects_a_nearly_collinear_weighted_moment_matrix(eps):
     """第一段階の設計行列は良条件で、内生変数の操作変数で説明される部分（`Ĝ = Z̃'X`）だけがほぼ共線の
     とき、`GMM_BREAD`で止まる（2SLSの第二段階の`DESIGN_GRAM`と同じ境界）。"""
     with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR, matrix="GMM_BREAD"):
-        _fit_gmm_two_endogenous(method, _instrument_data(eps, "dd"))
+        _fit_gmm_two_endogenous("iv_gmm", _instrument_data(eps, "dd"))
+
+
+@pytest.mark.parametrize("eps", [1e-8, 1e-10])
+def test_fe_iv_gmm_rejects_nearly_collinear_endogenous_variables_in_the_design(
+    eps,
+):
+    """FE-GMMは点推定の前に構造式の`X̃`の条件数を検査する（FE-2SLSの第二段階と同じ`DESIGN_GRAM`）ので、
+    `X̃`が限界を超えると`Ĝ`の`GMM_BREAD`より先に止まる（`1e-7`は`X̃`が限界の内側で、`Ĝ`だけが超える）。"""
+    with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR, matrix="DESIGN_GRAM"):
+        _fit_gmm_two_endogenous("fe_iv_gmm", _instrument_data(eps, "dd"))
 
 
 def test_the_cluster_weight_has_its_own_limit_through_its_score_matrix():
@@ -506,3 +515,8 @@ def test_the_cluster_weight_has_its_own_limit_through_its_score_matrix():
     fit(1e-6)
     with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR, matrix="GMM_WEIGHT"):
         fit(1e-7)
+
+
+def test_fe_iv_gmm_rejects_a_weighted_moment_matrix_outside_the_limit_only():
+    with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR, matrix="GMM_BREAD"):
+        _fit_gmm_two_endogenous("fe_iv_gmm", _instrument_data(1e-7, "dd"))

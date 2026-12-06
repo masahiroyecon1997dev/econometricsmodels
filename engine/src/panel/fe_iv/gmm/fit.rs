@@ -4,6 +4,7 @@
 
 use super::hansen_j::fe_hansen_j;
 use super::{FeGmmEstimator, FeGmmType};
+use crate::linear::common::LeastSquaresError;
 use crate::panel::common::{
     CovRequirements, PanelCovType, PanelDimension, PanelError, PanelMoment, PanelMomentInput,
     PanelStructure, check_cov_requirements, leverage_full, panel_moment_covariance,
@@ -28,7 +29,7 @@ use crate::shared::wald::{name_unit_leverage_cause, wald_chi2_test};
 
 /// [`FeGmmEstimator::fit_with_first_stages`]の本体。契約（エラー条件を含む）は`fit`のdocコメント参照。
 ///
-/// 第一段階の`FeEstimator`は、GMMの点推定・共分散・Waldの後に内生変数ごとに推定し、部分F統計量と
+/// 第一段階の`FeEstimator`は、GMMの点推定の前に内生変数ごとに推定し、部分F統計量と
 /// Wu-Hausmanに要る量を取り出した直後に`consume`へ渡して手放す（FE-2SLSと同じ。`common/first_stage.rs`）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn fit_fe_gmm<T>(
@@ -101,6 +102,31 @@ pub(super) fn fit_fe_gmm<T>(
         },
     )?;
 
+    // 第一段階と、第一段階だけに依存する診断（弱操作変数・Wu-Hausman用の残差）を点推定の前に回す。
+    // 共線な外生変数・操作変数をGMMの重み（`GMM_WEIGHT`）より先に、`stage=FIRST_STAGE`と`columns`つきで
+    // 報告するため（FE-2SLS・`IV`と同じ。第一段階は点推定に依存しない）。
+    let effect_names = effect_names(&input);
+    let FirstStages {
+        consumed,
+        weak_instrument_f,
+        summaries: mut first_stage_summaries,
+    } = run_first_stages(
+        &FirstStageArgs {
+            input: &input,
+            effects,
+            cov_type: &cov_type,
+            confidence_level,
+            effect_names: &effect_names,
+            tilde: &tilde,
+            absorbed: &absorbed,
+            noise,
+            neffects,
+            exog_range: &exog_range,
+            instrument_range: &instrument_range,
+        },
+        consume,
+    )?;
+
     // Z̃ = [x̃_exog, z̃]（全操作変数）、X̃ = [x̃_exog, x̃_endog]（実際の内生変数）、ỹ。
     let column = |range: &std::ops::Range<usize>| -> Vec<&[f64]> {
         tilde[range.clone()].iter().map(Vec::as_slice).collect()
@@ -116,6 +142,12 @@ pub(super) fn fit_fe_gmm<T>(
 
     let mut param_names = input.x_exog_names().to_vec();
     param_names.extend(input.x_endog_names().iter().cloned());
+
+    // 内生変数どうしの共線（`Ĝ`のランク落ち`GMM_BREAD`の原因の1つ）は、構造式の`X̃`で調べて列名を報告する
+    // （FE-2SLSの第二段階と同じ`stage=SECOND_STAGE`）。外生変数の共線は上の第一段階が先に報告する。
+    OrthonormalDesign::new_checked(&x).map_err(|err| PanelError::SecondStageFailed {
+        source: LeastSquaresError::from_rank_deficient(err, &x, &param_names),
+    })?;
 
     // 初期推定: W₀ = (Z̃'Z̃)⁻¹（2SLSと同じ重み）。
     let GmmInitialStep {
@@ -254,29 +286,7 @@ pub(super) fn fit_fe_gmm<T>(
     let r_squared_overall = fe_r_squared_overall(input.y(), &structural_x, &beta);
     drop((structural_x, residual_values));
 
-    // 第一段階と、第一段階だけに依存する診断（弱操作変数・Wu-Hausman）。GMMの点推定・共分散・Waldの後に
-    // 回す（GMMのエラーを先に返す。Wu-Hausmanは構造式のエラーが補助回帰のエラーに隠れないよう最後）。
-    let effect_names = effect_names(&input);
-    let FirstStages {
-        consumed,
-        weak_instrument_f,
-        summaries: mut first_stage_summaries,
-    } = run_first_stages(
-        &FirstStageArgs {
-            input: &input,
-            effects,
-            cov_type: &cov_type,
-            confidence_level,
-            effect_names: &effect_names,
-            tilde: &tilde,
-            absorbed: &absorbed,
-            noise,
-            neffects,
-            exog_range: &exog_range,
-            instrument_range: &instrument_range,
-        },
-        consume,
-    )?;
+    // Wu-Hausmanは構造式のエラーが補助回帰のエラーに隠れないよう最後に回す（第一段階は点推定の前に回した）。
     let wu_hausman = fe_wu_hausman_test(WuHausmanContext {
         input: &input,
         effects,

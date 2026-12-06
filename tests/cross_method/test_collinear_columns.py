@@ -19,6 +19,7 @@ from econometricsmodels import (
     RE,
     WLS,
     ErrorCode,
+    FEIVOptions,
     IVOptions,
     Logit,
     OLSOptions,
@@ -347,10 +348,15 @@ class TestIvDesign:
 
 
 class TestFeIvDesign:
-    """FE-2SLSはIVと同じく、第一段階・第二段階の文脈つきで共線な列を報告する。
-    FE-GMMの共線列は`MATRIX_NEAR_SINGULAR`で止まり列名を報告しないため、ここでは扱わない。"""
+    """FE-2SLS・FE-GMMはIVと同じく、第一段階・第二段階の文脈つきで共線な列を報告する。"""
 
-    def test_collinear_instruments_are_reported_in_the_first_stage(self, df):
+    @pytest.fixture(params=["2sls", "gmm"])
+    def options(self, request):
+        return FEIVOptions(estimator=request.param)
+
+    def test_collinear_instruments_are_reported_in_the_first_stage(
+        self, df, options
+    ):
         with raises_error(
             ErrorCode.DESIGN_MATRIX_SINGULAR,
             stage="FIRST_STAGE",
@@ -364,10 +370,11 @@ class TestFeIvDesign:
                 ["endog"],
                 ["z1", "z1_copy", "z2"],
                 ["entity"],
+                options=options,
             ).fit()
 
     def test_duplicated_exogenous_columns_are_reported_in_the_first_stage(
-        self, df
+        self, df, options
     ):
         with raises_error(
             ErrorCode.DESIGN_MATRIX_SINGULAR,
@@ -376,11 +383,17 @@ class TestFeIvDesign:
             columns=["x1", "x1_copy"],
         ):
             FEIV(
-                df, "y", ["x1", "x1_copy"], ["endog"], ["z1", "z2"], ["entity"]
+                df,
+                "y",
+                ["x1", "x1_copy"],
+                ["endog"],
+                ["z1", "z2"],
+                ["entity"],
+                options=options,
             ).fit()
 
     def test_collinear_endogenous_variables_are_reported_in_the_second_stage(
-        self, df
+        self, df, options
     ):
         with raises_error(
             ErrorCode.DESIGN_MATRIX_SINGULAR,
@@ -394,9 +407,12 @@ class TestFeIvDesign:
                 ["endog", "endog_copy"],
                 ["z1", "z2", "x2"],
                 ["entity"],
+                options=options,
             ).fit()
 
-    def test_columns_that_are_collinear_only_after_demeaning(self, df):
+    def test_columns_that_are_collinear_only_after_demeaning(
+        self, df, options
+    ):
         # `x1_plus_level`は`x1`との差が個体ごとに一定なので、個体内変換後に同一になる。
         with raises_error(
             ErrorCode.DESIGN_MATRIX_SINGULAR,
@@ -411,6 +427,7 @@ class TestFeIvDesign:
                 ["endog"],
                 ["z1", "z2"],
                 ["entity"],
+                options=options,
             ).fit()
 
 

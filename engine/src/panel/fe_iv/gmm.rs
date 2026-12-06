@@ -21,9 +21,11 @@
 //!    （重みと`cov_type`は独立）、正規分布の推論表と傾き係数の同時Wald χ²検定を計算する。
 //! 7. R²（構造残差ベース）。
 //! 8. Hansen J過剰識別検定（過剰識別のとき。`gmm/hansen_j.rs`）。
-//! 9. 第一段階・部分F・Wu-Hausman。**点推定・共分散・Waldの後**に回し、GMMのエラーを先に返す。点推定と
-//!    共分散に使った行列は、ピークメモリを増やさないよう第一段階の前に手放す。第一段階の失敗は
-//!    `stage=FIRST_STAGE`つきで`fit`全体を失敗させる。
+//! 9. 第一段階・部分F。**点推定の前**に回す（第一段階は点推定に依存しない）。共線な外生変数・操作変数を、
+//!    GMMの重みの`GMM_WEIGHT`より先に`stage=FIRST_STAGE`と`columns`つきで報告するため（FE-2SLS・`IV`と同じ）。
+//!    第一段階の失敗は`stage=FIRST_STAGE`つきで`fit`全体を失敗させる。内生変数どうしの共線は、構造式の`X̃`の
+//!    ランク検査で`stage=SECOND_STAGE`つきで報告する（`GMM_BREAD`にしない）。Wu-Hausmanの補助回帰だけは構造式の
+//!    エラーが隠れないよう、共分散・Waldの後に回す。
 //!
 //! # `cov_type`と自由度
 //!
@@ -154,7 +156,8 @@ impl FeGmmEstimator {
     /// - 第一段階の推定・部分F統計量の失敗（内生変数を操作変数が完全に説明して`PerfectFit`、設計行列の特異など）は、
     ///   原因の`code`に`stage=FIRST_STAGE`を付けて返す。Wu-Hausmanの補助回帰が診断だけの理由（自由度不足・完全適合・
     ///   特異など）で定義できないときは`None`にして`fit`は失敗させず、それ以外の失敗は`stage=WU_HAUSMAN_REGRESSION`つき
-    ///   （FE-2SLSと同じ）。第一段階とWu-Hausmanは点推定・共分散・Waldの後に回すので、GMMのエラーが先に返る
+    ///   （FE-2SLSと同じ）。第一段階は点推定の前に回すので、共線な外生変数・操作変数と第一段階の完全適合はGMMのエラーより先に返る。
+    ///   内生変数どうしの共線は`stage=SECOND_STAGE`つきの`DESIGN_MATRIX_SINGULAR`。Wu-Hausmanは共分散・Waldの後に回す
     /// - 構造残差が丸め誤差の範囲で0なら`CommonError::PerfectFit`（完全適合。GMMに第二段階は無いので`stage`は付けない。`iv::gmm`と同じ）
     /// - `Iterated`が収束せず`raise_on_non_convergence`なら`CommonError::GmmNonConvergence`
     /// - 不均衡な2-wayと3次元以上で、交互射影が収束しなければ`PanelError::AbsorptionNotConverged`

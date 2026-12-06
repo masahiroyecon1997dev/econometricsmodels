@@ -88,8 +88,9 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_p_value": 0.0,
         "rtol_p_value": 1e-6,
     },
-    # FE-GMMからFE-2SLSへの還元（丁度識別。`just_identified`の1-way全`cov_type`）。GMMの共分散は重みによらず
-    # FE-2SLSと同じなので、FE-2SLSの参照（fixest・plm。`fe_iv.json`・`fe_iv_plm_crosscheck.json`）の
+    # FE-GMMからFE-2SLSへの還元（`reduction_cases()`: 重みが`(Z'Z)⁻¹`の定数倍の`one_step`・`two_step`の
+    # `classical`重みは過剰識別でも全ケース、丁度識別は`just_identified`の1-wayでどの重みでも）。
+    # この場合のGMMの共分散はFE-2SLSと同じなので、FE-2SLSの参照（fixest・plm。`fe_iv.json`・`fe_iv_plm_crosscheck.json`）の
     # 係数・標準誤差・共分散行列と比べる。許容誤差は`fe_iv_reference`・`fe_iv_plm_crosscheck`と同じ。
     # 実測の最大: fixestに対して係数 1e-13（相対）、標準誤差 1e-12、共分散行列 2e-12、Sargan 3e-12、plmに対して
     # 係数 5e-14、標準誤差 3e-13、共分散行列 6e-13。

@@ -23,7 +23,7 @@ from _assertions import (
     assert_hac_time_reorders_rows,
     assert_same_estimates,
 )
-from _constants import WIDE_X
+from _constants import DATA_DIR, WIDE_X
 from _helpers import (
     CASE_SPELLINGS,
     HAC_AUTO_LAG_SAMPLE_SIZES,
@@ -50,13 +50,17 @@ from econometricsmodels import (
 )
 
 from benchmark.common import hac_auto_lag
-from benchmark.linear.constants import COV_TYPES, WIDE_BETA
+from benchmark.linear.constants import (
+    COV_TYPES,
+    WIDE_BETA,
+    WLS_REGRESSOR_WEIGHT_DATASET,
+)
 
 # predict()のstatsmodels照合は主リファレンス照合と同じ許容誤差
 # （`_tolerances_linear.py`の"wls_reference"）で行う（`test_ols_api.py`と同じ方針、
 # 独自の絶対誤差定数は持たない）。実測の最大相対誤差は、`wide_dataset`の`weight`列
 # （0.5〜1.5の独立な一様乱数）でも、説明変数に依存し範囲の広い重み
-# （`REGRESSOR_WEIGHT`、最大/最小が約35）でも約5e-14の機械精度で、重みの範囲が
+# （`regressor_weight_dataset`、最大/最小が約35）でも約5e-14の機械精度で、重みの範囲が
 # 広がっても誤差は増えない。
 _assert_close = partial(
     assert_close,
@@ -68,32 +72,31 @@ _assert_close = partial(
 # 差が`sqrt(CONSTANT_WEIGHT)`倍として現れるよう、1から十分離した値にする。
 CONSTANT_WEIGHT = 100.0
 
-# 説明変数に依存し、範囲の広い重み`exp(0.5*x1 - 0.5*x2)`を持つ列の名前
-# （`regressor_weight_dataset`）。`wide_dataset`では最大/最小が約35、
-# x1・x2との相関の絶対値が約0.6。
-REGRESSOR_WEIGHT = "regressor_weight"
+# 説明変数に依存し、範囲の広い重み`exp(0.5*x1 - 0.5*x2)`を`weight`列に持つ凍結データ
+# （`regressor_weight_dataset`、wideデータの重みだけを置き換えたもの）。最大/最小が
+# 約35、x1・x2との相関の絶対値が約0.6。
 # 上の性質が崩れていないことの確認用の下限（実測に余裕を持たせた値）。
 MIN_REGRESSOR_WEIGHT_RATIO = 10.0
 MIN_REGRESSOR_WEIGHT_ABS_CORR = 0.4
 
 
 @pytest.fixture(scope="module")
-def regressor_weight_dataset(wide_dataset: pl.DataFrame) -> pl.DataFrame:
-    """`wide_dataset`に、複数の説明変数（x1・x2）に依存する広い範囲の重み列
-    `REGRESSOR_WEIGHT`を足したもの。
+def regressor_weight_dataset() -> pl.DataFrame:
+    """説明変数（x1・x2）に依存し範囲の広い重みを`weight`列に持つ、wideデータ
+    （x1..x8）の凍結データ（`WLS_REGRESSOR_WEIGHT_DATASET`）。
 
     `wide_dataset`の`weight`列は0.5〜1.5の一様乱数で説明変数と独立なため、
     重み列と説明変数列の取り違えや、重みの変動が大きいときだけ現れる不具合は
-    そのままでは検出しにくい。足した列がその目的に足りる性質（範囲の広さ・
+    そのままでは検出しにくい。この重みがその目的に足りる性質（範囲の広さ・
     x1・x2との相関）を持つことを、ここで確認してから返す。
     """
-    df = wide_dataset.with_columns(
-        (0.5 * pl.col("x1") - 0.5 * pl.col("x2")).exp().alias(REGRESSOR_WEIGHT)
+    df = pl.read_csv(
+        DATA_DIR / f"synthetic_{WLS_REGRESSOR_WEIGHT_DATASET}.csv"
     )
-    weight = df[REGRESSOR_WEIGHT]
+    weight = df["weight"]
     assert weight.max() / weight.min() >= MIN_REGRESSOR_WEIGHT_RATIO
     for name in ("x1", "x2"):
-        corr = df.select(pl.corr(REGRESSOR_WEIGHT, name)).item()
+        corr = df.select(pl.corr("weight", name)).item()
         assert abs(corr) >= MIN_REGRESSOR_WEIGHT_ABS_CORR, name
     return df
 
@@ -306,13 +309,13 @@ def test_predict_new_data_matches_statsmodels(wide_dataset):
 def test_predict_none_with_regressor_dependent_weight_matches_statsmodels(
     regressor_weight_dataset,
 ):
-    """重みが説明変数に依存し範囲が広い場合（`REGRESSOR_WEIGHT`）も、
+    """重みが説明変数に依存し範囲が広い場合（`regressor_weight_dataset`）も、
     `predict(new_data=None)`がstatsmodels `sm.WLS`のfittedvaluesと一致すること。
     """
     df = regressor_weight_dataset
-    sm_res = sm_wls_fit(df, x=WIDE_X, weight=REGRESSOR_WEIGHT)
+    sm_res = sm_wls_fit(df, x=WIDE_X, weight="weight")
 
-    res = WLS(df, y="y", x=WIDE_X, weight=REGRESSOR_WEIGHT).fit()
+    res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
     predicted = res.predict()
 
     assert len(predicted) == len(df)
@@ -323,16 +326,16 @@ def test_predict_none_with_regressor_dependent_weight_matches_statsmodels(
 def test_predict_new_data_with_regressor_dependent_weight_matches_statsmodels(
     regressor_weight_dataset,
 ):
-    """重みが説明変数に依存し範囲が広い場合（`REGRESSOR_WEIGHT`）も、
+    """重みが説明変数に依存し範囲が広い場合（`regressor_weight_dataset`）も、
     新規データに対する`predict()`がstatsmodelsの`.predict()`と一致すること
     （列順を学習時（x1..x8）と逆順にして渡す）。
     """
     import statsmodels.api as sm
 
     df = regressor_weight_dataset
-    sm_res = sm_wls_fit(df, x=WIDE_X, weight=REGRESSOR_WEIGHT)
+    sm_res = sm_wls_fit(df, x=WIDE_X, weight="weight")
 
-    res = WLS(df, y="y", x=WIDE_X, weight=REGRESSOR_WEIGHT).fit()
+    res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
     new_data = wide_new_data()
     predicted = res.predict(new_data=new_data.select(reversed(WIDE_X)))
 
@@ -452,15 +455,15 @@ def test_augment_new_data_with_extra_column_preserves_it(wide_dataset):
 def test_augment_none_with_regressor_dependent_weight_matches_statsmodels(
     regressor_weight_dataset,
 ):
-    """重みが説明変数に依存し範囲が広い場合（`REGRESSOR_WEIGHT`）も、
+    """重みが説明変数に依存し範囲が広い場合（`regressor_weight_dataset`）も、
     `augment(new_data=None)`の`"predicted"`列がstatsmodels `sm.WLS`の
     fittedvaluesと一致し、学習データの全列（重み列を含む）が行順どおり
     保たれること。
     """
     df = regressor_weight_dataset
-    sm_res = sm_wls_fit(df, x=WIDE_X, weight=REGRESSOR_WEIGHT)
+    sm_res = sm_wls_fit(df, x=WIDE_X, weight="weight")
 
-    res = WLS(df, y="y", x=WIDE_X, weight=REGRESSOR_WEIGHT).fit()
+    res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
     augmented = res.augment()
 
     assert augmented.columns == [*df.columns, "predicted"]
@@ -475,16 +478,16 @@ def test_augment_none_with_regressor_dependent_weight_matches_statsmodels(
 def test_augment_new_data_with_regressor_dependent_weight_matches_statsmodels(
     regressor_weight_dataset,
 ):
-    """重みが説明変数に依存し範囲が広い場合（`REGRESSOR_WEIGHT`）も、
+    """重みが説明変数に依存し範囲が広い場合（`regressor_weight_dataset`）も、
     `augment(new_data=...)`の`"predicted"`列がstatsmodelsの`.predict()`と一致し、
     `new_data`の全列が渡した順のまま保たれること（列順は学習時と逆順）。
     """
     import statsmodels.api as sm
 
     df = regressor_weight_dataset
-    sm_res = sm_wls_fit(df, x=WIDE_X, weight=REGRESSOR_WEIGHT)
+    sm_res = sm_wls_fit(df, x=WIDE_X, weight="weight")
 
-    res = WLS(df, y="y", x=WIDE_X, weight=REGRESSOR_WEIGHT).fit()
+    res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
     new_data = wide_new_data()
     reversed_new_data = new_data.select(reversed(WIDE_X))
     augmented = res.augment(new_data=reversed_new_data)

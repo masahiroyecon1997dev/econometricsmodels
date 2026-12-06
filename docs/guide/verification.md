@@ -159,6 +159,7 @@ All synthetic datasets are generated once, frozen as CSV files in the repository
 
 - small samples, including the boundary of exactly one residual degree of freedom
 - large error variance, heteroskedasticity, autocorrelation (HAC)
+- WLS: weights that vary widely and depend on several regressors (`exp(0.5 x1 - 0.5 x2)`, a maximum-to-minimum ratio of about 35, on the eight-regressor dataset), checked under every `cov_type` and with cluster standard errors, in addition to the weights of the heteroskedastic scenario (a ratio of about 240, depending on `|x1|` only)
 - moderate multicollinearity, ill-conditioned designs (variables on very different scales, correlations above 0.99)
 - many regressors (`k = 20`), regressors with heavy-tailed outliers (for IV only the exogenous regressors are widened or contaminated, so the degree of overidentification does not change)
 - cluster structures with equal group sizes, strongly unequal group sizes (for example 2, 3, 5, 10, 30, 50) and the minimum number of clusters

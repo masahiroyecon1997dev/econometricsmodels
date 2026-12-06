@@ -193,7 +193,9 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
     # （generate_wls_fixtures.pyと同じ）。
     regressor_weight = WLS_REGRESSOR_WEIGHT_DATASET
     df_rw, _ = load_frozen_dataset("synthetic", regressor_weight)
-    x_cols_rw = [c for c in df_rw.columns if c not in ("y", WEIGHT_COLUMN_NAME)]
+    x_cols_rw = [
+        c for c in df_rw.columns if c not in ("y", WEIGHT_COLUMN_NAME)
+    ]
     formula_rw = "y ~ " + " + ".join(x_cols_rw)
     csv_path_rw = _write_csv(df_rw, tmpdir, regressor_weight)
     fixtures[regressor_weight] = {

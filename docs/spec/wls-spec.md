@@ -156,9 +156,19 @@ OLSの`augment()`（`ols-spec.md`「augment()」）と完全に同じ設計・�
   8.5・8.6と同じ変数構成`nettfa ~ inc + incsq + age + agesq + male + e401k`、重みは`1/inc`
   （`inv_inc`列）。Example 8.6のfeasible GLS（分散モデル自体の推定）は本実装のスコープ外のため
   不採用、既知の重み列を渡す設計に合わせた。
-- 合成データセット（`benchmark/linear/datasets.py`の7シナリオ）はOLS実装時から
+- 合成データセット（`benchmark/linear/datasets.py`の`NUMERIC_SCENARIOS`）はOLS実装時から
   `weight`列（heteroskedasticシナリオは`1/sigma_i^2`、他は`uniform(0.5, 1.5)`）を含むため、
-  WLS用の追加実装は不要だった。
+  WLS用の追加実装は不要だった。heteroskedasticの重みは最大/最小が約240倍と広いが`|x1|`にだけ
+  依存し、x1・x2・x3との相関はほぼ0。
+- 説明変数に依存し範囲の広い重みは、専用の凍結データ`synthetic_baseline_wide_regressor_weight.csv`
+  （`constants.WLS_REGRESSOR_WEIGHT_DATASET`。wideデータ〔n=100・x1..x8〕の`weight`だけを
+  `exp(0.5*x1 - 0.5*x2)`に置き換えたもの。最大/最小が約35、x1・x2との相関の絶対値が約0.6）で
+  確認する。heteroskedasticを置き換えず併存させる（重みと`|x1|`の関係を見る既存の検証を残す
+  ため）。乱数を使わないので`synthetic_baseline_wide.csv`と既存シナリオの乱数順序は変わらない。
+  `NUMERIC_SCENARIOS`には入れない（重みを使わない手法のフィクスチャに波及するため）。
+  statsmodels（`wls.json`）とR（`wls_crosscheck.json`）に、全`cov_type`（HAC含む）と
+  クラスター（行番号%10、G=10 > 傾き8個）を持たせ、相対誤差1e-8（実測は機械精度）で照合する。
+  `test_wls_api.py`の`regressor_weight_dataset`も同じ凍結データを読む。
 - `tests/linear/` の4ファイル分担（`test_wls_api.py`／`test_wls_validation.py`／
   `test_wls_reference.py`〔statsmodels主リファレンス〕／`test_wls_crosscheck.py`〔Rクロスチェック〕）
   は OLS と同じ。

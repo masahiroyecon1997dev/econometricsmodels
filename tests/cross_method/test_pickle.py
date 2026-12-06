@@ -498,6 +498,7 @@ def test_restored_linear_results_predict_and_augment(fit) -> None:
     augmented = clone.augment()
     assert augmented.equals(result.augment())
     assert "unused" in augmented.columns
+    assert augmented.columns[-2:] == ["predicted", "residuals"]
 
 
 def test_restored_ols_result_runs_the_diagnostic_tests() -> None:

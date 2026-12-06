@@ -376,7 +376,9 @@ class TobitResults:
                 E[y | y > 0, x]`).
 
         Returns:
-            Predicted values of `target`, one per observation, in
+            A `polars.Series` named `"predicted_<target>"` (the
+            lowercased `target`, as `augment()` names its column) of
+            the predicted values of `target`, one per observation, in
             row order.
 
         Raises:

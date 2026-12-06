@@ -230,9 +230,10 @@ def check_cov_type_is_case_insensitive(
 
 def check_predict_returns_probabilities(dataset, estimator_cls):
     res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    predicted = res.predict().to_list()
+    predicted = res.predict()
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == dataset.height
     for prob in predicted:
         assert isinstance(prob, float)
@@ -241,14 +242,15 @@ def check_predict_returns_probabilities(dataset, estimator_cls):
 
 def check_predict_new_data_returns_probabilities(dataset, estimator_cls):
     """`predict(new_data=...)`（out-of-sample）が学習データと構造の
-    異なる新規データに対しても同じ形状（確率の`list[float]`）を返すこと。
+    異なる新規データに対しても同じ形状（確率の`Float64`の`Series`）を返すこと。
     """
     res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
 
-    predicted = res.predict(new_data=new_data).to_list()
+    predicted = res.predict(new_data=new_data)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == 2
     for prob in predicted:
         assert isinstance(prob, float)

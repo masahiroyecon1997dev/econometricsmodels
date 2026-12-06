@@ -43,7 +43,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::shared::errors::{guard, internal_error};
+use crate::shared::errors::guard;
 use engine::panel::fe::FeAbsorption;
 use engine::panel::re::{ReCovType, ReEffects, ReEstimator, ReInput, VarianceMethod};
 use engine::shared::kernel::HacKernel;
@@ -534,7 +534,7 @@ impl REResult {
     /// Residuals as a `polars.Series` named `residuals`, in observation order.
     #[getter]
     fn residuals(&self) -> pyo3_polars::PySeries {
-        crate::shared::series::float_series("residuals", &self.residuals)
+        crate::shared::series::residuals_series(&self.residuals)
     }
 
     /// The data passed to `fit()` with the residuals appended as a new `"residuals"` column
@@ -545,11 +545,11 @@ impl REResult {
     ///   silently overwrite it).
     fn augment(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         guard(|| {
-            let source = self
-                .source_data
-                .as_ref()
-                .map(|source| source.bind(py))
-                .ok_or_else(|| internal_error("a result without its training data"))?;
+            let source = crate::shared::retained_frame::retained_source(
+                self.source_data.as_ref().map(|source| &source.0),
+                py,
+                "an REResult",
+            )?;
             crate::shared::augment::append_residuals(&source, &self.residuals)
         })
     }

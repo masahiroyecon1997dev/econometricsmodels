@@ -48,7 +48,7 @@ def test_default_options_use_classical_cov_type_one_way(fe_dataset):
 
 def test_residuals_length_matches_n_obs(fe_dataset):
     res = our_fit(fe_dataset)
-    assert len(res.residuals.to_list()) == res.n_obs == fe_dataset.height
+    assert len(res.residuals) == res.n_obs == fe_dataset.height
 
 
 # ── API構造 ───────────────────────────────────────────────────────────

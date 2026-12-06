@@ -445,9 +445,9 @@ impl LogitResult {
     fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<pyo3_polars::PySeries> {
         guard(|| {
             let Some(new_data) = new_data else {
-                return Ok(crate::shared::series::float_series(
+                return Ok(crate::shared::series::float_series_owned(
                     "predicted_probability",
-                    &self.fitted.predict(),
+                    self.fitted.predict(),
                 ));
             };
 
@@ -457,9 +457,9 @@ impl LogitResult {
                 self.fitted.input().has_intercept(),
                 |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
             )?;
-            Ok(crate::shared::series::float_series(
+            Ok(crate::shared::series::float_series_owned(
                 "predicted_probability",
-                &predicted,
+                predicted,
             ))
         })
     }

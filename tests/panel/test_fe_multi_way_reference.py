@@ -135,7 +135,7 @@ def test_matches_fixest(fixtures, scenario, key):
     label = f"{scenario}/{key}"
 
     # 行ごとの残差の一致は、固定効果の和の一致と同値（モジュールdoc）。
-    assert len(res.residuals.to_list()) == len(ref["residuals"])
+    assert len(res.residuals) == len(ref["residuals"])
     for row, (ours, theirs) in enumerate(
         zip(res.residuals.to_list(), ref["residuals"])
     ):

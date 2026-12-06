@@ -336,7 +336,8 @@ class ProbitResults:
                 `fit()`.
 
         Returns:
-            Predicted probabilities, one per observation, in row
+            A `polars.Series` named `"predicted_probability"` of the
+            predicted probabilities, one per observation, in row
             order.
 
         Raises:

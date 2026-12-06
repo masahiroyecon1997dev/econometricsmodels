@@ -16,7 +16,19 @@ import polars as pl
 import pytest
 from _dtype_helpers import make_frame
 from _errors import raises_error
-from econometricsmodels import FE, FEIV, IV, OLS, RE, WLS
+from econometricsmodels import (
+    FE,
+    FEIV,
+    IV,
+    OLS,
+    RE,
+    WLS,
+    Logit,
+    OrderedLogit,
+    OrderedProbit,
+    Probit,
+    Tobit,
+)
 from econometricsmodels.error_codes import ErrorCode
 
 X = ["x1", "x2"]
@@ -70,8 +82,9 @@ def test_ols_and_wls_append_residuals_after_the_prediction(frame, method):
     assert augmented["predicted"].equals(res.predict())
     assert augmented["residuals"].equals(res.residuals)
     # `y = predicted + residuals`（OLSとWLSの残差は元のスケール）。
+    # `y`が0に近い行でも比べられるよう、絶対誤差も許す（丸め誤差の大きさは`y`のスケール程度）。
     assert (augmented["predicted"] + augmented["residuals"]).to_list() == (
-        pytest.approx(frame["y"].to_list(), rel=1e-10)
+        pytest.approx(frame["y"].to_list(), rel=1e-10, abs=1e-10)
     )
 
 
@@ -117,3 +130,74 @@ def test_feiv_first_stage_results_can_be_augmented(frame):
     # 複製した第一段階もpickleの往復の後に使える。
     clone = pickle.loads(pickle.dumps(res))
     assert clone.first_stage()["x1"].augment().equals(augmented)
+
+
+# 残差の列を付けない手法（残差の定義が複数あり、`residuals`プロパティも無い）。
+NO_RESIDUALS = {
+    "Logit": lambda d: Logit(d, "y01", X).fit(),
+    "Probit": lambda d: Probit(d, "y01", X).fit(),
+    "Tobit": lambda d: Tobit(d, "yc", X).fit(),
+    "OrderedLogit": lambda d: OrderedLogit(d, "yo", X).fit(),
+    "OrderedProbit": lambda d: OrderedProbit(d, "yo", X).fit(),
+}
+
+
+@pytest.mark.parametrize("method", list(NO_RESIDUALS))
+def test_other_models_do_not_append_residuals(frame, method):
+    res = NO_RESIDUALS[method](frame)
+    assert "residuals" not in res.augment().columns
+    assert not hasattr(res, "residuals")
+
+
+@pytest.mark.parametrize("method", list(RESIDUALS_ONLY))
+def test_residuals_only_models_take_no_new_data(frame, method):
+    """予測値が無いので`new_data`を受け取らない（学習データだけに付ける）。"""
+    res = RESIDUALS_ONLY[method](frame)
+    with pytest.raises(TypeError):
+        res.augment(new_data=frame)
+
+
+def test_iv_first_stage_results_keep_no_source_data(frame):
+    """IVの`first_stage()`は`OLSResults`で、単一の元データを持たない（従来どおり）。
+
+    `new_data`なしの`augment()`は`AUGMENT_REQUIRES_NEW_DATA`、`new_data`ありは
+    予測値の列だけを付ける（`new_data`では残差を付けない）。
+    """
+    res = RESIDUALS_ONLY["IV"](frame)
+    first_stage = res.first_stage()["x1"]
+    with raises_error(ErrorCode.AUGMENT_REQUIRES_NEW_DATA):
+        first_stage.augment()
+    augmented = first_stage.augment(new_data=frame.select("x2", "z", "z2"))
+    assert augmented.columns[-1] == "predicted"
+    assert "residuals" not in augmented.columns
+
+
+def test_feiv_first_stage_of_every_endogenous_variable(frame):
+    """内生変数が複数なら、第一段階ごとに自分の残差の列を付ける。衝突は拒否する。"""
+    res = FEIV(
+        frame,
+        "y",
+        x_exog=[],
+        x_endog=["x1", "x2"],
+        instruments=["z", "z2"],
+        effects=["entity"],
+    ).fit()
+    first_stage = res.first_stage()
+    assert list(first_stage) == ["x1", "x2"]
+    augmented = [first_stage[name].augment() for name in first_stage]
+    for name, frame_with in zip(first_stage, augmented, strict=True):
+        assert frame_with["residuals"].equals(first_stage[name].residuals)
+    # 2つの第一段階の残差は別の値
+    assert not augmented[0]["residuals"].equals(augmented[1]["residuals"])
+    colliding = frame.with_columns(residuals=pl.lit(0.0))
+    refit = FEIV(
+        colliding,
+        "y",
+        x_exog=[],
+        x_endog=["x1", "x2"],
+        instruments=["z", "z2"],
+        effects=["entity"],
+    ).fit()
+    for name in refit.first_stage():
+        with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="residuals"):
+            refit.first_stage()[name].augment()

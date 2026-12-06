@@ -125,7 +125,8 @@ class OLSResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`, `hac_lags_used`.
     - Residuals: `residuals`.
-    - Methods: `predict()`, `augment()`, `params_table()`.
+    - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
+      and `"residuals"` for the training data), `params_table()`.
     - Post-estimation tests (never run by `fit()`): `white_test()`,
       `breusch_pagan_test()`, `breusch_godfrey_test()`.
 
@@ -353,7 +354,7 @@ class OLSResults:
         `"residuals"` column after `"predicted"`; with `new_data` there
         is no `"residuals"` column, even if `new_data` contains `y`,
         and there is no option to turn the column on or off (use
-        `drop`).
+        `DataFrame.drop` to remove it).
 
         Args:
             new_data: Same as `predict()`. If `None` (default), returns

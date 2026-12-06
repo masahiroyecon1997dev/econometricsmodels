@@ -335,7 +335,7 @@ impl WLSResult {
     /// Residuals as a `polars.Series` named `residuals`, in observation order.
     #[getter]
     fn residuals(&self) -> pyo3_polars::PySeries {
-        crate::shared::series::float_series("residuals", &self.residuals)
+        crate::shared::series::residuals_series(&self.residuals)
     }
 
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
@@ -375,7 +375,10 @@ impl WLSResult {
                 &self.params,
                 self.has_intercept,
             )?;
-            Ok(crate::shared::series::float_series("predicted", &predicted))
+            Ok(crate::shared::series::float_series_owned(
+                "predicted",
+                predicted,
+            ))
         })
     }
 

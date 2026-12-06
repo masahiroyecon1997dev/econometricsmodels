@@ -488,10 +488,11 @@ impl FEIVResult {
     /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`fit`が必ず付けるので`None`にはならない
     /// （pickleにも含まれる）。`None`なら到達不能な状態として`INTERNAL_ERROR`。
     fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.source_data
-            .as_ref()
-            .map(|source| source.bind(py).clone())
-            .ok_or_else(|| internal_error("an FEIVResult without its training data"))
+        crate::shared::retained_frame::retained_source(
+            self.source_data.as_ref(),
+            py,
+            "an FEIVResult",
+        )
     }
 
     /// `fit()`に渡した`FEIVOptions`の複製。`retained_source`と同じく`None`にはならない。
@@ -552,7 +553,7 @@ impl FEIVResult {
     /// Residuals as a `polars.Series` named `residuals`, in observation order.
     #[getter]
     fn residuals(&self) -> pyo3_polars::PySeries {
-        crate::shared::series::float_series("residuals", &self.residuals)
+        crate::shared::series::residuals_series(&self.residuals)
     }
 
     /// The data passed to `fit()` with the residuals appended as a new `"residuals"` column

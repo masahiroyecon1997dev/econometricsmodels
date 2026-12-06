@@ -448,9 +448,9 @@ impl OrderedLogitResult {
                 .fitted
                 .categories()
                 .iter()
-                .zip(&probabilities)
+                .zip(probabilities)
                 .map(|(code, values)| {
-                    crate::shared::series::float_series(
+                    crate::shared::series::float_series_owned(
                         &format!("{AUGMENT_COLUMN_PREFIX}{code}"),
                         values,
                     )

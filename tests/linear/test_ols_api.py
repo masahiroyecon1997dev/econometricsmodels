@@ -327,9 +327,10 @@ def test_predict_new_data_structure(wide_dataset):
     res = our_fit(wide_dataset, x=WIDE_X)
     new_data = wide_new_data(2)
 
-    predicted = res.predict(new_data=new_data).to_list()
+    predicted = res.predict(new_data=new_data)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == 2
     assert all(isinstance(value, float) for value in predicted)
 

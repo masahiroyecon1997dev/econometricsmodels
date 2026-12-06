@@ -82,7 +82,7 @@ def test_default_options_use_2sls_classical(iv_dataset):
 
 def test_residuals_length_matches_n_obs(iv_dataset):
     res = our_fit(iv_dataset)
-    assert len(res.residuals.to_list()) == res.n_obs == iv_dataset.height
+    assert len(res.residuals) == res.n_obs == iv_dataset.height
 
 
 def test_cluster_g2_boundary_succeeds_when_x_exog_is_empty():

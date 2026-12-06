@@ -238,7 +238,7 @@ impl TobitResult {
             let target = parse_marginal_effects_target(&target)?;
             let Some(new_data) = new_data else {
                 let predicted = self.fitted.predict(target).map_err(mle_error_to_pyerr)?;
-                return Ok(crate::shared::series::float_series(&name, &predicted));
+                return Ok(crate::shared::series::float_series_owned(&name, predicted));
             };
 
             let predicted = predict_out_of_sample(
@@ -251,7 +251,7 @@ impl TobitResult {
                         .map_err(mle_error_to_pyerr)
                 },
             )?;
-            Ok(crate::shared::series::float_series(&name, &predicted))
+            Ok(crate::shared::series::float_series_owned(&name, predicted))
         })
     }
 

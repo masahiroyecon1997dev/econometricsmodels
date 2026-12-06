@@ -557,7 +557,7 @@ def test_joint_test_and_r_squared_follow_the_structural_residuals(
         len(effects) - 1
     )
     assert result.dep_var_name == "y"
-    assert len(result.residuals.to_list()) == data.height
+    assert len(result.residuals) == data.height
 
 
 # ── 診断（Cragg-Donald・Kleibergen-Paap・有効F） ─────────────────

@@ -270,11 +270,12 @@ def test_supports_right_censoring_only():
         "expected_uncensored",
     ],
 )
-def test_predict_returns_list_of_floats(censored_dataset, target):
+def test_predict_returns_a_float_series(censored_dataset, target):
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    predicted = res.predict(target=target).to_list()
+    predicted = res.predict(target=target)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == censored_dataset.height
     assert all(isinstance(value, float) for value in predicted)
 
@@ -311,16 +312,17 @@ def test_predict_expected_uncensored_satisfies_decomposition_identity(
         "expected_uncensored",
     ],
 )
-def test_predict_new_data_returns_list_of_floats(censored_dataset, target):
+def test_predict_new_data_returns_a_float_series(censored_dataset, target):
     """`predict(new_data=...)`（out-of-sample）が学習データと構造の
     異なる新規データに対しても同じ形状（`float`のリスト）を返すこと。
     """
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
 
-    predicted = res.predict(target=target, new_data=new_data).to_list()
+    predicted = res.predict(target=target, new_data=new_data)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == 2
     assert all(isinstance(value, float) for value in predicted)
 

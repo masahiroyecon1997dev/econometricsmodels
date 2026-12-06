@@ -389,9 +389,10 @@ class OrderedProbitResults:
         Returns:
             A dictionary with one entry per category, in the order of
             `categories`. The key is the outcome code as a string
-            (`str(code)`, such as `"1"`) and the value is the
-            probability of that category for each observation, in row
-            order.
+            (`str(code)`, such as `"1"`) and the value is a
+            `polars.Series` named `"predicted_probability_<code>"` of
+            the probability of that category for each observation, in
+            row order.
 
         Raises:
             ValidationError: `new_data` is missing a required `x`

@@ -268,7 +268,7 @@ def test_result_follows_the_roles_and_the_defaults(
     assert result.wald_df_num == 2
     assert result.wald_df_denom is None
     assert result.n_obs == N
-    assert len(result.residuals.to_list()) == N
+    assert len(result.residuals) == N
     assert result.df_model == 2 + sum(
         {"entity": N_ENTITIES, "time": N_PERIODS - 1}[name] for name in effects
     )

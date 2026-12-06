@@ -60,7 +60,7 @@ def test_residuals_match_plm(reference, scenario):
     csv_name, effects = SCENARIOS[scenario]
     _, res = _fit(csv_name, effects)
     ref = reference["synthetic"][scenario]["plm"]
-    assert len(res.residuals.to_list()) == len(ref)
+    assert len(res.residuals) == len(ref)
     for row, (ours, theirs) in enumerate(
         zip(res.residuals.to_list(), ref, strict=True)
     ):
@@ -74,7 +74,7 @@ def test_residuals_match_linearmodels(reference, scenario):
     csv_name, effects = SCENARIOS[scenario]
     _, res = _fit(csv_name, effects)
     ref = reference["synthetic"][scenario]["linearmodels"]
-    assert len(res.residuals.to_list()) == len(ref)
+    assert len(res.residuals) == len(ref)
     for row, (ours, theirs) in enumerate(
         zip(res.residuals.to_list(), ref, strict=True)
     ):

@@ -132,7 +132,8 @@ class WLSResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`, `hac_lags_used`.
     - Residuals: `residuals`.
-    - Methods: `predict()`, `augment()`, `params_table()`.
+    - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
+      and `"residuals"` for the training data), `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -209,9 +210,10 @@ class WLSResults:
 
     @property
     def residuals(self) -> pl.Series:
-        """Residuals on the original (unweighted) scale (observation order, `y - Xβ̂`).
+        """Residuals on the original (unweighted) scale.
 
-        A `polars.Series` named `residuals`.
+        In observation order, `y - Xβ̂`. A `polars.Series` named
+        `residuals`.
         """
         return self._raw.residuals
 
@@ -334,7 +336,8 @@ class WLSResults:
                 same original (unweighted) scale as `residuals`.
 
         Returns:
-            Predicted values, one per observation, in row order (like
+            A `polars.Series` named `"predicted"` of the predicted
+            values, one per observation, in row order (like
             `residuals`).
 
         Raises:
@@ -351,7 +354,9 @@ class WLSResults:
         either case, matching `predict()`. For the training data
         (`new_data=None`) it also appends a `"residuals"` column (on the
         original scale, like `residuals`) after `"predicted"`; with
-        `new_data` there is no `"residuals"` column.
+        `new_data` there is no `"residuals"` column, even if `new_data`
+        contains `y`, and there is no option to turn the column on or
+        off (use `DataFrame.drop` to remove it).
 
         Args:
             new_data: Same as `predict()`. If `None` (default), returns

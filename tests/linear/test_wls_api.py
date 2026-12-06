@@ -389,13 +389,14 @@ def test_predict_with_include_intercept_false_and_x_named_const():
         _assert_close(value, expected, f"predicted/{i}")
 
 
-def test_predict_returns_list_of_floats(unit_weight_dataset):
-    """`predict()`が観測値ごとの`float`のリストを返すこと（`residuals`と同じ形）。"""
+def test_predict_returns_a_float_series(unit_weight_dataset):
+    """`predict()`が観測値ごとの`float`の`Series`を返すこと（`residuals`と同じ形）。"""
     df = unit_weight_dataset
     res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
 
-    predicted = res.predict().to_list()
-    assert isinstance(predicted, list)
+    predicted = res.predict()
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == df.height
     assert all(isinstance(value, float) for value in predicted)
 

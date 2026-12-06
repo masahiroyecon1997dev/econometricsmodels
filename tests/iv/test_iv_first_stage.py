@@ -172,9 +172,7 @@ def _assert_first_stage_matches_ols(
             )
         # 残差・予測値は要素ごとに比べる（切片ありの残差の和は0に近く、和の比較は
         # 無意味になる）。
-        assert len(ours.residuals.to_list()) == len(
-            direct.residuals.to_list()
-        ), label
+        assert len(ours.residuals) == len(direct.residuals.to_list()), label
         for i, (r_ours, r_direct) in enumerate(
             zip(
                 ours.residuals.to_list(),

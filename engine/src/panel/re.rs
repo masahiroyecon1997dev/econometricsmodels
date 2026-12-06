@@ -77,6 +77,7 @@
 //! - `variance_method.rs`: `VarianceMethod`と、Wallace-Hussain・Amemiyaの分散成分、3法の振り分け
 //! - `variance_two_way.rs`: 不均衡パネルの2-wayの分散成分（3法）
 //! - `transform.rs`: θの計算と準偏差変換
+//! - `symmetric_root.rs`: 不均衡パネルの2-wayのGLS変換（対称平方根の数値積分）
 //! - `fit.rs`: `fit`の本体（共分散・F統計量・R²・ハウスマン検定のオーケストレーション）
 //! - `r_squared.rs`: within・between・overall R²
 //! - `hausman.rs`: ハウスマン検定
@@ -98,7 +99,9 @@ mod test_support;
 mod transform;
 mod variance;
 mod variance_method;
-// `fit`はまだ不均衡の2-wayを拒否するので、テスト以外からは呼ばれない。
+// `fit`はまだ不均衡の2-wayを拒否するので、次の2つはテスト以外からは呼ばれない。
+#[cfg_attr(not(test), allow(dead_code))]
+mod symmetric_root;
 #[cfg_attr(not(test), allow(dead_code))]
 mod variance_two_way;
 

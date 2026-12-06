@@ -491,10 +491,22 @@ def _default_case(adapter: PerfAdapter) -> CovCase:
     return _find_case(adapter, adapter.default_cov_case)
 
 
-def _case_libraries(adapter: PerfAdapter, case: CovCase) -> list[str]:
-    if case.libraries is None:
-        return list(adapter.libraries)
-    return [lib for lib in adapter.libraries if lib in case.libraries]
+def _case_libraries(
+    adapter: PerfAdapter,
+    case: CovCase,
+    only: Sequence[str] | None = None,
+) -> list[str]:
+    """ケースで計測するライブラリ（`adapter.libraries` の順）。
+
+    `case.libraries` と、あれば `only`（k 軸・method 軸の絞り込み）の両方に
+    含まれるものだけを返す。
+    """
+    return [
+        lib
+        for lib in adapter.libraries
+        if (case.libraries is None or lib in case.libraries)
+        and (only is None or lib in only)
+    ]
 
 
 def _worker(
@@ -505,7 +517,7 @@ def _worker(
     k: int,
     seed: int,
     repeats: int,
-    method: str = "newton",
+    method: str,
 ) -> dict:
     case = _find_case(adapter, cov_case)
     build_dataframe = adapter.method_dataframes.get(
@@ -573,11 +585,11 @@ def _run_isolated(
     k: int,
     seed: int,
     repeats: int,
-    method: str = "newton",
+    method: str,
 ) -> dict:
     """1計測点をサブプロセスで実行する（プロセスRSS隔離のため、モジュール docstring参照）。"""
     # ワーカーは `-m` でリポジトリルートを cwd にして起動する。DGP 等を
-    # `import benchmark.*` で解決するため（Initiative A でパッケージ化）、
+    # `import benchmark.*` で解決するため、
     # ファイルパス直接起動だと解決できない。cwd=リポジトリルートなら `-m` が
     # ルートを sys.path に載せるため PYTHONPATH に依存しない。
     proc = subprocess.run(
@@ -610,139 +622,132 @@ def _run_isolated(
     return json.loads(proc.stdout)
 
 
+@dataclass(frozen=True)
+class MeasurePoint:
+    """1計測点（サブプロセス1回）を決める値。
+
+    n・k がともに int なので、取り違えないようキーワードで組み立てる。
+    """
+
+    axis: str
+    n: int
+    k: int
+    case: CovCase
+    library: str
+    method: str
+
+
 def _measure_point(
-    adapter: PerfAdapter,
-    axis: str,
-    n: int,
-    k: int,
-    case: CovCase,
-    library: str,
-    repeats: int,
-    seed: int,
-    method: str = "newton",
+    adapter: PerfAdapter, point: MeasurePoint, repeats: int, seed: int
 ) -> dict:
+    case = point.case
     measured = _run_isolated(
-        adapter, library, case.label, n, k, seed, repeats, method
+        adapter,
+        point.library,
+        case.label,
+        point.n,
+        point.k,
+        seed,
+        repeats,
+        point.method,
     )
     row = {
-        "axis": axis,
-        "n": n,
-        "k": k,
+        "axis": point.axis,
+        "n": point.n,
+        "k": point.k,
         "cov_type": case.cov_type,
         "cov_case": case.label,
         "cluster_layout": case.cluster_layout,
-        "method": method,
-        "library": library,
+        "method": point.method,
+        "library": point.library,
         **measured,
     }
     print(
-        f"[{axis}-sweep] n={n} k={k} cov_case={case.label} method={method} "
-        f"library={library}: time_median={row['time_median_s']:.4f}s "
+        f"[{point.axis}-sweep] n={point.n} k={point.k} "
+        f"cov_case={case.label} method={point.method} "
+        f"library={point.library}: time_median={row['time_median_s']:.4f}s "
         f"peak_rss={row['peak_rss_kb'] / 1024:.1f}MB",
         file=sys.stderr,
     )
     return row
 
 
-def run_n_sweep(adapter: PerfAdapter, repeats: int, seed: int) -> list[dict]:
-    """n 軸のスイープ（k は `adapter.n_sweep_fixed_k` 固定、既定の標準誤差のみ）。
+def _measure_all(
+    adapter: PerfAdapter,
+    points: Sequence[MeasurePoint],
+    repeats: int,
+    seed: int,
+) -> list[dict]:
+    return [_measure_point(adapter, p, repeats, seed) for p in points]
+
+
+def _n_points(adapter: PerfAdapter) -> list[MeasurePoint]:
+    """n 軸の計測点（k は `adapter.n_sweep_fixed_k` 固定、既定の標準誤差のみ）。
 
     `adapter.n_sweep_engine_only` が設定されていれば、その n では engine 単独・
     既定の標準誤差のみ追加で計測する（リファレンス実装が大 n で計測不能な手法の
     大標本回帰検知。`PerfAdapter` docstring 参照）。
     """
     case = _default_case(adapter)
-    results = []
-    for n in adapter.n_sweep:
-        for library in _case_libraries(adapter, case):
-            results.append(
-                _measure_point(
-                    adapter,
-                    "n",
-                    n,
-                    adapter.n_sweep_fixed_k,
-                    case,
-                    library,
-                    repeats,
-                    seed,
-                    adapter.default_method,
-                )
-            )
-    for n in adapter.n_sweep_engine_only:
-        results.append(
-            _measure_point(
-                adapter,
-                "n",
-                n,
-                adapter.n_sweep_fixed_k,
-                case,
-                "engine",
-                repeats,
-                seed,
-                adapter.default_method,
-            )
-        )
-    return results
+    k = adapter.n_sweep_fixed_k
+    method = adapter.default_method
+    points = [
+        MeasurePoint("n", n, k, case, library, method)
+        for n in adapter.n_sweep
+        for library in _case_libraries(adapter, case)
+    ]
+    points += [
+        MeasurePoint("n", n, k, case, "engine", method)
+        for n in adapter.n_sweep_engine_only
+    ]
+    return points
 
 
-def run_k_sweep(adapter: PerfAdapter, repeats: int, seed: int) -> list[dict]:
-    """k 軸のスイープ（n は `adapter.k_sweep_fixed_n` 固定、既定の標準誤差のみ）。
+def _k_points(adapter: PerfAdapter) -> list[MeasurePoint]:
+    """k 軸の計測点（n は `adapter.k_sweep_fixed_n` 固定、既定の標準誤差のみ）。
 
     `adapter.k_sweep_libraries` が設定されていればそのライブラリのみを回す
     （リファレンス実装が k 軸で計測不能な手法向け。`PerfAdapter` docstring 参照）。
     """
-    libraries = adapter.k_sweep_libraries or adapter.libraries
     case = _default_case(adapter)
-    results = []
-    for k in adapter.k_sweep:
-        for library in _case_libraries(adapter, case):
-            if library not in libraries:
-                continue
-            results.append(
-                _measure_point(
-                    adapter,
-                    "k",
-                    adapter.k_sweep_fixed_n,
-                    k,
-                    case,
-                    library,
-                    repeats,
-                    seed,
-                    adapter.default_method,
-                )
-            )
-    return results
+    libraries = _case_libraries(
+        adapter, case, only=adapter.k_sweep_libraries or None
+    )
+    return [
+        MeasurePoint(
+            "k",
+            adapter.k_sweep_fixed_n,
+            k,
+            case,
+            library,
+            adapter.default_method,
+        )
+        for k in adapter.k_sweep
+        for library in libraries
+    ]
 
 
-def run_cov_sweep(
-    adapter: PerfAdapter,
-    repeats: int,
-    seed: int,
-    cov_filter: Sequence[str] | None = None,
-) -> list[dict]:
-    """cov 軸（全 `cov_cases` を `cov_sweep_n`・k=`n_sweep_fixed_k` の1点で計測）。
+def _cov_points(
+    adapter: PerfAdapter, cov_filter: Sequence[str] | None = None
+) -> list[MeasurePoint]:
+    """cov 軸の計測点（全 `cov_cases` を `cov_sweep_n`・k=`n_sweep_fixed_k` の1点で）。
 
     method は `CovCase.method`（`None` なら `default_method`）。ケースごとに
     `CovCase.libraries` で絞ったライブラリを回す。`cov_filter` があればそのラベルの
     ケースだけを回す。
     """
-    results = []
-    for case in _cov_axis_cases(adapter, cov_filter):
-        for library in _case_libraries(adapter, case):
-            results.append(
-                _measure_point(
-                    adapter,
-                    "cov",
-                    adapter.cov_sweep_n,
-                    adapter.n_sweep_fixed_k,
-                    case,
-                    library,
-                    repeats,
-                    seed,
-                    case.method or adapter.default_method,
-                )
-            )
-    return results
+    return [
+        MeasurePoint(
+            "cov",
+            adapter.cov_sweep_n,
+            adapter.n_sweep_fixed_k,
+            case,
+            library,
+            case.method or adapter.default_method,
+        )
+        for case in _cov_axis_cases(adapter, cov_filter)
+        for library in _case_libraries(adapter, case)
+    ]
 
 
 def _cov_axis_cases(
@@ -753,40 +758,25 @@ def _cov_axis_cases(
     return [c for c in adapter.cov_cases if c.label in cov_filter]
 
 
-def run_method_sweep(
-    adapter: PerfAdapter, repeats: int, seed: int
-) -> list[dict]:
-    """method 軸（`adapter.extra_methods` を代表点1つで計測）。
+def _method_points(adapter: PerfAdapter) -> list[MeasurePoint]:
+    """method 軸の計測点（`adapter.extra_methods` を代表点1つで）。
 
     既定の標準誤差・k=n_sweep_fixed_k・n=n_sweep[-1] の1点で、
     追加 method（bfgs/lbfgs、gmm 等）× ライブラリを回す。`default_method` は
-    n/k スイープに含まれるため対象外。`extra_methods` が空なら何もしない。
+    n/k スイープに含まれるため対象外。`extra_methods` が空なら点は無い。
     """
     if not adapter.extra_methods:
         return []
     case = _default_case(adapter)
     n = adapter.n_sweep[-1]
     k = adapter.n_sweep_fixed_k
-    results = []
-    for method in adapter.extra_methods:
-        libraries = adapter.method_libraries.get(method)
-        for library in _case_libraries(adapter, case):
-            if libraries is not None and library not in libraries:
-                continue
-            results.append(
-                _measure_point(
-                    adapter,
-                    "method",
-                    n,
-                    k,
-                    case,
-                    library,
-                    repeats,
-                    seed,
-                    method,
-                )
-            )
-    return results
+    return [
+        MeasurePoint("method", n, k, case, library, method)
+        for method in adapter.extra_methods
+        for library in _case_libraries(
+            adapter, case, only=adapter.method_libraries.get(method)
+        )
+    ]
 
 
 def check_n_iter_limits(adapter: PerfAdapter, report: dict) -> list[str]:
@@ -856,13 +846,17 @@ def build_report(
     """指定した軸を計測してレポート dict を作る（`axes` は `AXES` の部分集合）。"""
     results: list[dict] = []
     if "n" in axes:
-        results += run_n_sweep(adapter, repeats, seed)
+        results += _measure_all(adapter, _n_points(adapter), repeats, seed)
     if "k" in axes:
-        results += run_k_sweep(adapter, repeats, seed)
+        results += _measure_all(adapter, _k_points(adapter), repeats, seed)
     if "cov" in axes:
-        results += run_cov_sweep(adapter, repeats, seed, cov_filter)
+        results += _measure_all(
+            adapter, _cov_points(adapter, cov_filter), repeats, seed
+        )
     if "method" in axes:
-        results += run_method_sweep(adapter, repeats, seed)
+        results += _measure_all(
+            adapter, _method_points(adapter), repeats, seed
+        )
     # リファレンス実装（`libraries` の "engine" 以降）が無い手法（Tobit）では
     # 相対比較ではなく engine 単独の推移を記録する。
     reference_libs = "/".join(adapter.libraries[1:])

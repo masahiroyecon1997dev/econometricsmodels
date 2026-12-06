@@ -178,7 +178,7 @@ def _check_method_ratios(report: dict) -> list[str]:
     遅ければ警告文字列を返す（`PerfAdapter.check_report`）。
 
     基準の newton は n 軸の classical・n=method_sweep_n・engine の行を使う
-    （`_perf_harness.run_method_sweep` が method 軸を回す条件と同じ）。
+    （`_perf_harness._method_points` が method 軸を回す条件と同じ）。
     """
     meta = report["_meta"]
     n = meta.get("method_sweep_n")

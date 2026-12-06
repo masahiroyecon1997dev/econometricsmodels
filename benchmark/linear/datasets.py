@@ -235,6 +235,28 @@ if __name__ == "__main__":
     preview_dataset(scenario_arg, generate_linear_dataset)
 
 
+def with_regressor_weight(
+    df: pl.DataFrame, coefs: tuple[float, ...]
+) -> pl.DataFrame:
+    """`weight`列を`exp(coefs[0]*x1 + coefs[1]*x2 + ...)`に置き換える。
+
+    WLSの「説明変数に依存し範囲の広い重み」シナリオ用。乱数を使わないので、
+    元のデータ（`y`・`x1..xk`）は変わらない。重みは常に正になる。
+
+    Args:
+        df: `generate_linear_dataset()`の出力（`weight`と`x1..`を持つ）。
+        coefs: `x1`から順に掛ける係数。
+
+    Returns:
+        `weight`だけを置き換えたDataFrame（列順は元のまま）。
+    """
+    index = sum(
+        (c * pl.col(f"x{j + 1}") for j, c in enumerate(coefs)),
+        start=pl.lit(0.0),
+    )
+    return df.with_columns(index.exp().alias("weight"))
+
+
 def with_bp_extra_columns(df: pl.DataFrame) -> pl.DataFrame:
     """Breusch-Pagan検定のベンチマーク用の列を足す: 定数列`one`、`x1`の複製`x1_copy`、
     `x1`の絶対値`abs_x1`。

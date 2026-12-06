@@ -91,6 +91,16 @@ HAC_LAGS_EXPLICIT = [0, 1]
 WIDE_K = 8
 WIDE_BETA = [1.25, 3.0, -2.5, 2.0, -1.0, 0.5, -3.5, 4.0, -0.25]
 
+# WLSの「説明変数に依存し範囲の広い重み」シナリオ（`synthetic_baseline_wide_regressor_weight.csv`）。
+# `synthetic_baseline_wide.csv`の`weight`列だけを`exp(0.5*x1 - 0.5*x2)`に置き換えた
+# 凍結データ（乱数は使わない）。heteroskedasticシナリオの重み（`1/sigma_i^2`）は最大/最小が
+# 約240倍と広いが`|x1|`にしか依存せず、x1・x2との符号つきの相関は0に近い。この
+# シナリオは複数の説明変数（x1・x2）と符号つきで相関し、最大/最小が約35になる重みで、
+# 標準誤差・F統計量等の重み付き統計量を確認する。`NUMERIC_SCENARIOS`には入れない
+# （OLS・検定系など重みを使わない手法のフィクスチャに波及させないため）。
+REGRESSOR_WEIGHT_COEFS = (0.5, -0.5)
+WLS_REGRESSOR_WEIGHT_DATASET = "baseline_wide_regressor_weight"
+
 # predict()のout-of-sample新規データ（x1/x2/x3、baselineシナリオのみ）。
 # 学習データの実現値とは無関係に、値域内で手で選んだ値。主リファレンス
 # （statsmodels、`generate_ols_fixtures.py`）とクロスチェック（R、

@@ -45,6 +45,7 @@ _IV_ARGS = {
     "instruments": ["z", "z2"],
 }
 _PANEL_ARGS = {"y": "y", "x": _X, "effects": ["entity"]}
+_TWO_WAY = ["entity", "t"]
 _FE_IV_ARGS = {**_IV_ARGS, "effects": ["entity"]}
 
 _ROW_KEYS = {
@@ -74,6 +75,16 @@ def _wide_frame() -> pl.DataFrame:
     return frame.with_columns(
         pl.Series("w", rng.uniform(0.5, 1.5, frame.height)),
         *(pl.Series(name, values) for name, values in extra.items()),
+    )
+
+
+def _unbalanced_frame() -> pl.DataFrame:
+    """パネルから数行を除いた不均衡パネル（全エンティティ・全時点は残る）。"""
+    frame = make_frame(7)
+    return (
+        frame.with_row_index("row")
+        .filter(~pl.col("row").is_in([1, 20, 33]))
+        .drop("row")
     )
 
 
@@ -172,6 +183,41 @@ CASES = [
         ("x2", "x1"),
     ),
     Case("re", _fit(RE, _PANEL_ARGS), "y", ("const", "x1", "x2")),
+    Case(
+        "fe_two_way",
+        _fit(FE, {**_PANEL_ARGS, "effects": _TWO_WAY}),
+        "y",
+        ("x1", "x2"),
+    ),
+    Case(
+        "re_two_way",
+        _fit(RE, {**_PANEL_ARGS, "effects": _TWO_WAY}),
+        "y",
+        ("const", "x1", "x2"),
+    ),
+    Case(
+        "re_two_way_unbalanced",
+        _fit(RE, {**_PANEL_ARGS, "effects": _TWO_WAY}),
+        "y",
+        ("const", "x1", "x2"),
+        _unbalanced_frame,
+    ),
+    Case(
+        "feiv_two_way",
+        _fit(FEIV, {**_FE_IV_ARGS, "effects": _TWO_WAY}),
+        "y",
+        ("x2", "x1"),
+    ),
+    Case(
+        "feiv_gmm_two_way",
+        _fit(
+            FEIV,
+            {**_FE_IV_ARGS, "effects": _TWO_WAY},
+            FEIVOptions(estimator="gmm"),
+        ),
+        "y",
+        ("x2", "x1"),
+    ),
 ]
 
 

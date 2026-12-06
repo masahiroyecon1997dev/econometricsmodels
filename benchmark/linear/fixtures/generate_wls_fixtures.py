@@ -47,6 +47,7 @@ from benchmark.linear.constants import (
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
     NUMERIC_SCENARIOS,
+    WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.datasets import add_age_bin
 from benchmark.linear.references.statsmodels_ref import (
@@ -167,6 +168,26 @@ def build_fixtures() -> dict:
                 "OLS側の横展開）。",
             )
 
+    # 説明変数に依存し範囲の広い重み（`exp(0.5*x1 - 0.5*x2)`、wideデータ。
+    # `REGRESSOR_WEIGHT_COEFS`参照）。全cov_type＋クラスターで確認する。
+    # `NUMERIC_SCENARIOS`には入れず、ここだけで持つ。
+    regressor_weight = WLS_REGRESSOR_WEIGHT_DATASET
+    fixtures[regressor_weight] = {
+        cov_type: run(
+            dataset_source="synthetic",
+            dataset=regressor_weight,
+            formula=None,
+            cov_type=cov_type,
+            weight_col="weight",
+        )
+        for cov_type in COV_TYPES
+    }
+    fixtures[regressor_weight]["cluster"] = _run_cluster_case(
+        scenario=regressor_weight,
+        note="説明変数に依存し範囲の広い重み×クラスターロバストSEの確認用。"
+        "均等な疑似グループ（行番号%10、G=10 > 傾き8個）。",
+    )
+
     fixtures["401ksubs"] = {
         cov_type: _run_401ksubs_case(cov_type)
         for cov_type in NON_HAC_COV_TYPES
@@ -213,6 +234,10 @@ def build_fixtures() -> dict:
             "COV_TYPES全種＋clusterと組み合わせて確認する（OLS側と同じ）。"
             "baseline.hac_lagsは自動選択とは別に明示したHACラグ"
             f"（{HAC_LAGS_EXPLICIT}、キーは文字列。0はHC0相当）。"
+            "baseline_wide_regressor_weightは、wideデータ（n=100・x1..x8）の重みを"
+            "exp(0.5*x1 - 0.5*x2)（最大/最小が約35で、x1・x2と符号つきで相関）に"
+            "置き換えたシナリオ。NUMERIC_SCENARIOSには入れず、COV_TYPES全種＋"
+            "clusterで確認する。"
             "baseline.confidence_levelはconfidence_level="
             f"{CONFIDENCE_LEVEL_NON_DEFAULT}（既定0.95以外）をCOV_TYPES全種＋"
             "clusterと組み合わせて確認する（幅の広さの単調性だけでなく、"

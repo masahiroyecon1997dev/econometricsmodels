@@ -108,6 +108,8 @@
 
 FE・FEIV・REは次の2点が異なる。
 
+FEIVの`estimator="gmm"`は、項目4の特異行列について、`check_cov_requirements`の後に第一段階（外生変数・操作変数の共線。`stage=FIRST_STAGE`）→ 構造式の`X̃`の完全な共線（内生変数の重複。`stage=SECOND_STAGE`。`MAX_EQUILIBRATED_CONDITION`を超えるだけでは弾かない）→ GMMの重み（`GMM_WEIGHT`）・`Ĝ`（`GMM_BREAD`）の順に調べる。FE-2SLSと同じ列名つきの報告にするため。
+
 - 定数の列・定数の`y`（`REGRESSOR_CONSTANT`・`OUTCOME_CONSTANT`）は固定効果を除く前に調べるので、自由度・クラスター数・時点数より先になる。REは定数の`y`だけが該当する（定数の`x`列は時間不変の列として扱い、後の回帰で特異行列になる）。
 - クラスター数・時点数・`dk_bandwidth`の範囲は共分散の計算でも調べるが、特異行列・完全適合より先に報告するため、最小二乗の前に`check_cov_requirements`を呼ぶ。REは分散成分の推定の内部の回帰が特異行列・完全適合で失敗したときにだけ、そこで先に調べる（無条件に前へ置くと、内部の回帰が持つsingleton・自由度の検査より先になる）。
 

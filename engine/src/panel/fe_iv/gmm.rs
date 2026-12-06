@@ -23,8 +23,8 @@
 //! 8. Hansen J過剰識別検定（過剰識別のとき。`gmm/hansen_j.rs`）。
 //! 9. 第一段階・部分F。**点推定の前**に回す（第一段階は点推定に依存しない）。共線な外生変数・操作変数を、
 //!    GMMの重みの`GMM_WEIGHT`より先に`stage=FIRST_STAGE`と`columns`つきで報告するため（FE-2SLS・`IV`と同じ）。
-//!    第一段階の失敗は`stage=FIRST_STAGE`つきで`fit`全体を失敗させる。内生変数どうしの共線は、構造式の`X̃`の
-//!    ランク検査で`stage=SECOND_STAGE`つきで報告する（`GMM_BREAD`にしない）。Wu-Hausmanの補助回帰だけは構造式の
+//!    第一段階の失敗は`stage=FIRST_STAGE`つきで`fit`全体を失敗させる。内生変数どうしの完全な共線は、構造式の`X̃`の
+//!    ランク検査（完全な共線だけ。条件数が`5e7`を超えるだけでは弾かない）で`stage=SECOND_STAGE`つきで報告する（`GMM_BREAD`にしない）。Wu-Hausmanの補助回帰だけは構造式の
 //!    エラーが隠れないよう、共分散・Waldの後に回す。
 //!
 //! # `cov_type`と自由度

@@ -613,8 +613,9 @@ fn a_first_stage_that_fits_perfectly_fails_the_fit_with_the_first_stage_stage() 
 
 // ── 共線な列（第一段階・構造式の列名つきで、GMMの重みより先に報告する）──────────
 
-/// `one_way_input`の列に、指定した役割の列を足した入力を作る。
-fn input_with_extra_column(role: ColumnRole) -> FeIvInput {
+/// `one_way_input`の列に、指定した役割の列（`XExog`・`XEndog`・`Instruments`）を複製して足した入力と、複製元の列名・
+/// 複製した列名を返す。
+fn input_with_extra_column(role: ColumnRole) -> (FeIvInput, String, String) {
     let base = one_way_input();
     let (mut exog, mut endog, mut instruments) = (
         base.x_exog().to_vec(),
@@ -626,21 +627,25 @@ fn input_with_extra_column(role: ColumnRole) -> FeIvInput {
         base.x_endog_names().to_vec(),
         base.instrument_names().to_vec(),
     );
-    match role {
+    let (original, copy) = match role {
         ColumnRole::XExog => {
             exog.push(exog[0].clone());
             exog_names.push("x_copy".to_string());
+            (exog_names[0].clone(), "x_copy".to_string())
         }
         ColumnRole::XEndog => {
             endog.push(endog[0].clone());
             endog_names.push("w_copy".to_string());
+            (endog_names[0].clone(), "w_copy".to_string())
         }
-        _ => {
+        ColumnRole::Instruments => {
             instruments.push(instruments[0].clone());
             instrument_names.push("z_copy".to_string());
+            (instrument_names[0].clone(), "z_copy".to_string())
         }
-    }
-    FeIvInput::from_group_codes(
+        ColumnRole::X => unreachable!("FEIV has no `x` role"),
+    };
+    let input = FeIvInput::from_group_codes(
         base.y(),
         "y".to_string(),
         RoleColumns {
@@ -657,34 +662,74 @@ fn input_with_extra_column(role: ColumnRole) -> FeIvInput {
         },
         vec![GroupCodes::from_labels(&entity_labels())],
     )
-    .unwrap()
+    .unwrap();
+    (input, original, copy)
+}
+
+/// エラーの`columns`の値。
+fn reported_columns(report: &crate::shared::error_catalog::ErrorReport) -> Vec<String> {
+    use crate::shared::error_catalog::ParamValue;
+    report
+        .all_params()
+        .into_iter()
+        .find_map(|(name, value)| match (name.as_str(), value) {
+            ("columns", ParamValue::StrList(columns)) => Some(columns),
+            _ => None,
+        })
+        .expect("the error carries `columns`")
 }
 
 /// 共線な外生変数・操作変数は、GMMの重みの特異行列（`MATRIX_NEAR_SINGULAR`）でなく、FE-2SLSと同じ
-/// `DESIGN_MATRIX_SINGULAR`（`stage=FIRST_STAGE`）で返る。
+/// `DESIGN_MATRIX_SINGULAR`（`stage=FIRST_STAGE`、`endog_name`、複製元と複製の`columns`）で返る。
 #[test]
 fn collinear_exogenous_and_instrument_columns_fail_in_the_first_stage() {
     for role in [ColumnRole::XExog, ColumnRole::Instruments] {
+        let (input, original, copy) = input_with_extra_column(role);
+        let endog_name = input.x_endog_names()[0].clone();
         let err = error_of(fit(
-            input_with_extra_column(role),
+            input,
             FeEffects::OneWay,
             two_step(FeWeightType::Classical),
         ));
         let report = err.report();
         assert_eq!(report.code(), ErrorCode::DesignMatrixSingular);
-        assert!(matches!(report.stage(), Some(Stage::FirstStage { .. })));
+        assert_eq!(report.stage(), Some(&Stage::FirstStage { endog_name }));
+        let mut columns = reported_columns(&report);
+        columns.sort();
+        let mut expected = vec![original, copy];
+        expected.sort();
+        assert_eq!(columns, expected);
     }
 }
 
 /// 共線な内生変数は、FE-2SLSの第二段階と同じ`stage=SECOND_STAGE`で返る（`GMM_BREAD`ではない）。
 #[test]
 fn collinear_endogenous_columns_fail_in_the_second_stage() {
+    let (input, original, copy) = input_with_extra_column(ColumnRole::XEndog);
     let err = error_of(fit(
-        input_with_extra_column(ColumnRole::XEndog),
+        input,
         FeEffects::OneWay,
         two_step(FeWeightType::Classical),
     ));
     let report = err.report();
     assert_eq!(report.code(), ErrorCode::DesignMatrixSingular);
     assert_eq!(report.stage(), Some(&Stage::SecondStage));
+    let mut columns = reported_columns(&report);
+    columns.sort();
+    let mut expected = vec![original, copy];
+    expected.sort();
+    assert_eq!(columns, expected);
+}
+
+/// 第一段階の共線は、GMMの重みの特異（`GMM_WEIGHT`）と重なっても先に報告される。
+#[test]
+fn a_first_stage_collinearity_is_reported_before_the_weight_matrix() {
+    // 操作変数の複製は`Z̃`も特異にする（重みの`Z'Z`）。第一段階が先に回るので`DESIGN_MATRIX_SINGULAR`。
+    let (input, _, _) = input_with_extra_column(ColumnRole::Instruments);
+    let err = error_of(fit(
+        input,
+        FeEffects::OneWay,
+        two_step(FeWeightType::Robust),
+    ));
+    assert_eq!(err.report().code(), ErrorCode::DesignMatrixSingular);
 }

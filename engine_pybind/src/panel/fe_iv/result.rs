@@ -141,7 +141,6 @@ pub struct FEIVResult {
     pub param_names: Vec<String>,
     /// Structural residuals `y - X b` of the within-transformed data, with the actual
     /// endogenous regressors `X`.
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -302,7 +301,18 @@ crate::shared::pickle::impl_pickle_state!(FEIVResult {
 
 impl FEIVResult {
     /// `fit`が結果を組み立てた後、診断が入力を作り直すための元のデータとオプションを付ける（GILを持って呼ぶ）。
-    pub(super) fn retain_source(&mut self, source: Py<PyAny>, options: FEIVOptions) {
+    pub(super) fn retain_source(
+        &mut self,
+        py: Python<'_>,
+        source: Py<PyAny>,
+        options: FEIVOptions,
+    ) {
+        // 第一段階の`FEResult`も同じデータの行に対する残差なので、同じ元のデータを持たせる（`augment()`のため）。
+        for (_, first_stage) in &mut self.first_stage {
+            first_stage.source_data = Some(crate::shared::retained_frame::RetainedFrame(
+                source.clone_ref(py),
+            ));
+        }
         self.source_data = Some(source);
         self.options = Some(options);
     }
@@ -478,10 +488,11 @@ impl FEIVResult {
     /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`fit`が必ず付けるので`None`にはならない
     /// （pickleにも含まれる）。`None`なら到達不能な状態として`INTERNAL_ERROR`。
     fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.source_data
-            .as_ref()
-            .map(|source| source.bind(py).clone())
-            .ok_or_else(|| internal_error("an FEIVResult without its training data"))
+        crate::shared::retained_frame::retained_source(
+            self.source_data.as_ref(),
+            py,
+            "an FEIVResult",
+        )
     }
 
     /// `fit()`に渡した`FEIVOptions`の複製。`retained_source`と同じく`None`にはならない。
@@ -539,6 +550,25 @@ impl FEIVResult {
 
 #[pymethods]
 impl FEIVResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::residuals_series(&self.residuals)
+    }
+
+    /// The data passed to `fit()` with the residuals appended as a new `"residuals"` column
+    /// (row order preserved).
+    ///
+    /// # Errors
+    /// - The data already has a column named `"residuals"`: `ValidationError` (would otherwise
+    ///   silently overwrite it).
+    fn augment(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        guard(|| {
+            let source = self.retained_source(py)?;
+            crate::shared::augment::append_residuals(&source, &self.residuals)
+        })
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }

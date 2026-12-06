@@ -179,7 +179,8 @@ class IVResults:
     - Settings echoed back: `cov_type`, `hac_lags_used`.
     - Residuals: `residuals` (structural residuals).
     - Methods: `first_stage()` (one `OLSResults` per endogenous
-      variable), `params_table()`.
+      variable), `augment()` (the data plus a `"residuals"` column),
+      `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called):
       `cragg_donald()`, `kleibergen_paap()`, `effective_f()`.
     - Exogeneity and instrument validity, for either estimator (method,
@@ -264,11 +265,34 @@ class IVResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
+    def residuals(self) -> pl.Series:
         """Structural residuals (in observation order, `y - Xβ̂`, using
         the actual endogenous variables rather than their first-stage
-        fitted values)."""
+        fitted values).
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:

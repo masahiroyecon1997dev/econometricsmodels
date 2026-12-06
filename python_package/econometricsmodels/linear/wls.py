@@ -132,7 +132,8 @@ class WLSResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`, `hac_lags_used`.
     - Residuals: `residuals`.
-    - Methods: `predict()`, `augment()`, `params_table()`.
+    - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
+      and `"residuals"` for the training data), `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -208,8 +209,12 @@ class WLSResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
-        """Residuals on the original (unweighted) scale (observation order, `y - Xβ̂`)."""
+    def residuals(self) -> pl.Series:
+        """Residuals on the original (unweighted) scale.
+
+        In observation order, `y - Xβ̂`. A `polars.Series` named
+        `residuals`.
+        """
         return self._raw.residuals
 
     @property
@@ -313,7 +318,7 @@ class WLSResults:
         """
         return params_table_rows(self._raw)
 
-    def predict(self, *, new_data: pl.DataFrame | None = None) -> list[float]:
+    def predict(self, *, new_data: pl.DataFrame | None = None) -> pl.Series:
         """Predicted values.
 
         Weights play no role: the predicted value is `x_i'β̂` on the
@@ -331,7 +336,8 @@ class WLSResults:
                 same original (unweighted) scale as `residuals`.
 
         Returns:
-            Predicted values, one per observation, in row order (like
+            A `polars.Series` named `"predicted"` of the predicted
+            values, one per observation, in row order (like
             `residuals`).
 
         Raises:
@@ -345,7 +351,12 @@ class WLSResults:
         """Source data with the predicted values appended as a column.
 
         Same design as `OLSResults.augment()`: weights play no role in
-        either case, matching `predict()`.
+        either case, matching `predict()`. For the training data
+        (`new_data=None`) it also appends a `"residuals"` column (on the
+        original scale, like `residuals`) after `"predicted"`; with
+        `new_data` there is no `"residuals"` column, even if `new_data`
+        contains `y`, and there is no option to turn the column on or
+        off (use `DataFrame.drop` to remove it).
 
         Args:
             new_data: Same as `predict()`. If `None` (default), returns
@@ -354,11 +365,13 @@ class WLSResults:
 
         Returns:
             A polars DataFrame: the source data's columns plus
-            `"predicted"`, in the same row order as the source.
+            `"predicted"` (and `"residuals"` for the training data), in
+            the same row order as the source.
 
         Raises:
             ValidationError: Same as `predict()`, or the source data
-                already has a column named `"predicted"` (which would
-                otherwise be silently overwritten).
+                already has a column named `"predicted"` or, for the
+                training data, `"residuals"` (which would otherwise be
+                silently overwritten).
         """
         return self._raw.augment(new_data)

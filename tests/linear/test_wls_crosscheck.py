@@ -56,6 +56,7 @@ from benchmark.linear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
+    WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.constants import (
     NUMERIC_SCENARIOS as SYNTHETIC_SCENARIOS,
@@ -299,6 +300,61 @@ def test_hac_matches_r(crosscheck, scenario):
     ).fit()
 
     label = f"{scenario}/hac/R"
+    _assert_dict_close(res.params, ref["params"], f"{label} params")
+    _assert_dict_close(
+        res.std_errors, ref["std_errors"], f"{label} std_errors"
+    )
+    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+
+
+@pytest.mark.parametrize("cov_type", [*NON_HAC_COV_TYPES, "hac"])
+def test_regressor_weight_matches_r(crosscheck, cov_type):
+    """説明変数（x1・x2）に依存し範囲の広い重み`exp(0.5*x1 - 0.5*x2)`
+    （wideデータ、`WLS_REGRESSOR_WEIGHT_DATASET`）で、全cov_typeの統計量が
+    Rと一致すること。HACはフィクスチャのラグ（`hac_lag`）を使う
+    （`test_hac_matches_r`と同じ）。
+    """
+    scenario = WLS_REGRESSOR_WEIGHT_DATASET
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    ref = crosscheck["synthetic"][scenario][cov_type]
+    if cov_type == "hac":
+        options = WLSOptions(
+            cov_type="hac", hac_lags=ref["hac_lag"], hac_time=ROW_TIME
+        )
+    else:
+        options = WLSOptions(cov_type=cov_type)
+    res = WLS(
+        with_row_time(df), y="y", x=x_cols, weight="weight", options=options
+    ).fit()
+
+    label = f"{scenario}/{cov_type}/R"
+    _assert_dict_close(res.params, ref["params"], f"{label} params")
+    _assert_dict_close(
+        res.std_errors, ref["std_errors"], f"{label} std_errors"
+    )
+    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+
+
+def test_regressor_weight_cluster_matches_r(crosscheck):
+    """説明変数に依存し範囲の広い重み×クラスターロバストSE。
+    `generate_wls_crosscheck_fixtures.py`と同じ疑似グループ
+    （行番号%10、G=10 > 傾き8個）。
+    """
+    scenario = WLS_REGRESSOR_WEIGHT_DATASET
+    df = with_cluster_groups(
+        pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv"), 10
+    )
+    x_cols = [
+        c for c in df.columns if c not in ("y", "weight", "cluster_group")
+    ]
+    options = WLSOptions(cov_type="cluster", cluster="cluster_group")
+    res = WLS(
+        with_row_time(df), y="y", x=x_cols, weight="weight", options=options
+    ).fit()
+
+    ref = crosscheck["synthetic"][scenario]["cluster"]
+    label = f"{scenario}/cluster/R"
     _assert_dict_close(res.params, ref["params"], f"{label} params")
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"

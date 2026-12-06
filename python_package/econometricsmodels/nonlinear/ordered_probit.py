@@ -365,7 +365,7 @@ class OrderedProbitResults:
 
     def predict(
         self, *, new_data: pl.DataFrame | None = None
-    ) -> dict[str, list[float]]:
+    ) -> dict[str, pl.Series]:
         """Predicted probability of every category.
 
         Note:
@@ -374,7 +374,9 @@ class OrderedProbitResults:
             To get a classification, take the category with the
             highest probability yourself, or use `pred_table()`
             (training data only). `pl.DataFrame(result.predict())`
-            gives one column per category.
+            gives one column per category, named by the keys. Each
+            `Series` is named `"predicted_probability_<code>"`, as the
+            columns of `augment()` are.
 
         Args:
             new_data: New data to predict on. Must contain columns with
@@ -387,9 +389,10 @@ class OrderedProbitResults:
         Returns:
             A dictionary with one entry per category, in the order of
             `categories`. The key is the outcome code as a string
-            (`str(code)`, such as `"1"`) and the value is the
-            probability of that category for each observation, in row
-            order.
+            (`str(code)`, such as `"1"`) and the value is a
+            `polars.Series` named `"predicted_probability_<code>"` of
+            the probability of that category for each observation, in
+            row order.
 
         Raises:
             ValidationError: `new_data` is missing a required `x`
@@ -409,7 +412,7 @@ class OrderedProbitResults:
         Same `new_data` semantics as `predict()`, but returns a polars
         DataFrame (the training data, or `new_data` when given, plus
         one `"predicted_probability_<code>"` column per category)
-        instead of a dictionary of lists. It exists to attach
+        instead of a dictionary of `polars.Series`. It exists to attach
         predictions back to their source rows. The column for a
         category is `"predicted_probability_"` followed by its key in
         `predict()`.

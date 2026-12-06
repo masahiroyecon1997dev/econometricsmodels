@@ -1,0 +1,358 @@
+{
+  "synthetic": {
+    "baseline": {
+      "dk": {
+        "rk_lm_statistic": 2.43530134344477,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.295924574880308,
+        "rk_wald_f": 1351.55900895758
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.32525633845994,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.189639918780666,
+        "rk_wald_f": 1614.67543739615
+      },
+      "dk_bw3": {
+        "rk_lm_statistic": 1.97410595173817,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.372673351645932,
+        "rk_wald_f": 2918.73599665154
+      },
+      "dk_bw_max": {
+        "rk_lm_statistic": 1.69564155168847,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.428347380531183,
+        "rk_wald_f": 3063.68032811012
+      }
+    },
+    "just_identified": {
+      "dk": {
+        "rk_lm_statistic": 2.42940104778278,
+        "rk_lm_df": 1,
+        "rk_lm_p_value": 0.119078389208131,
+        "rk_wald_f": 347.812327075869
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.33284626517037,
+        "rk_lm_df": 1,
+        "rk_lm_p_value": 0.0679092599068446,
+        "rk_wald_f": 122.101730656229
+      }
+    },
+    "multi_endog": {
+      "dk": {
+        "rk_lm_statistic": 2.24634120164372,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.325246929904173,
+        "rk_wald_f": 218.203859384415
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.11487920452496,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.210674792498129,
+        "rk_wald_f": 184.637587039684
+      }
+    },
+    "weak_instruments": {
+      "dk": {
+        "rk_lm_statistic": 2.42703950700202,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.297149543479432,
+        "rk_wald_f": 30.9344571041998
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.35181464659035,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.187138307483401,
+        "rk_wald_f": 37.4540535301095
+      }
+    },
+    "invalid_instrument": {
+      "dk": {
+        "rk_lm_statistic": 2.43701725128977,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.295670794112195,
+        "rk_wald_f": 1370.30647239626
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.33911161352053,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.188330702286745,
+        "rk_wald_f": 1148.90750389936
+      }
+    },
+    "exogenous_endog": {
+      "dk": {
+        "rk_lm_statistic": 2.24190518227939,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.325969131372642,
+        "rk_wald_f": 299.828948289944
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.10563714268361,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.211650580064319,
+        "rk_wald_f": 144.647322496584
+      }
+    },
+    "heteroskedastic": {
+      "dk": {
+        "rk_lm_statistic": 2.43530134344477,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.295924574880308,
+        "rk_wald_f": 1351.55900895758
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.32525633845994,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.189639918780666,
+        "rk_wald_f": 1614.67543739615
+      }
+    },
+    "autocorrelated": {
+      "dk": {
+        "rk_lm_statistic": 2.43530134344477,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.295924574880308,
+        "rk_wald_f": 1351.55900895758
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.32525633845994,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.189639918780666,
+        "rk_wald_f": 1614.67543739615
+      }
+    },
+    "short_panel": {
+      "dk": {
+        "rk_lm_statistic": 1.82623799516865,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.401270707824455,
+        "rk_wald_f": 38044.5886918539
+      }
+    },
+    "long_panel": {
+      "dk": {
+        "rk_lm_statistic": 6.62679481148289,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.0363923239984353,
+        "rk_wald_f": 526.094088745796
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 9.61196103603277,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.00818067578058484,
+        "rk_wald_f": 471.625203714431
+      },
+      "dk_bw3": {
+        "rk_lm_statistic": 5.05705822134066,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.0797762761028731,
+        "rk_wald_f": 799.136578309162
+      },
+      "dk_bw_max": {
+        "rk_lm_statistic": 1.48262367054612,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.476488431013406,
+        "rk_wald_f": 3788.48055667642
+      }
+    },
+    "unbalanced": {
+      "dk": {
+        "rk_lm_statistic": 2.40810327845968,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.299976350461046,
+        "rk_wald_f": 2331.65428236434
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.23611908553383,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.198283085868115,
+        "rk_wald_f": 956.159820018394
+      }
+    },
+    "small_n": {
+      "dk": {
+        "rk_lm_statistic": 2.38724828110852,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.303120718915871,
+        "rk_wald_f": 711.833505133255
+      }
+    },
+    "high_variance": {
+      "dk": {
+        "rk_lm_statistic": 2.43530134344477,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.295924574880308,
+        "rk_wald_f": 1351.55900895758
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.32525633845994,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.189639918780666,
+        "rk_wald_f": 1614.67543739615
+      }
+    },
+    "moderate_multicollinearity": {
+      "dk": {
+        "rk_lm_statistic": 2.45145302986758,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.293544358474735,
+        "rk_wald_f": 2923.95463988598
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.32032992860762,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.190107616544046,
+        "rk_wald_f": 3715.2195692212
+      }
+    },
+    "high_condition_number": {
+      "dk": {
+        "rk_lm_statistic": 2.43411620559638,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.296099982552723,
+        "rk_wald_f": 1480.93080983836
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.32362421193392,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.189794740114993,
+        "rk_wald_f": 1874.82170636017
+      }
+    },
+    "scale_variance_mild": {
+      "dk": {
+        "rk_lm_statistic": 2.43411620559638,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.296099982552722,
+        "rk_wald_f": 1480.93080983836
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.32362421193392,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.189794740114993,
+        "rk_wald_f": 1874.82170636017
+      }
+    },
+    "outlier_regressor": {
+      "dk": {
+        "rk_lm_statistic": 2.43367081876083,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.296165929412534,
+        "rk_wald_f": 1296.55983921514
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.31787118253063,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.190341473441467,
+        "rk_wald_f": 1489.42815138315
+      }
+    },
+    "two_way": {
+      "baseline": {
+        "dk": {
+          "rk_lm_statistic": 2.45493072480828,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.293034373131427,
+          "rk_wald_f": 558.27452298609
+        },
+        "dk_bw1": {
+          "rk_lm_statistic": 3.3448013938556,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.187795683519223,
+          "rk_wald_f": 518.063789090273
+        },
+        "dk_bw3": {
+          "rk_lm_statistic": 1.98783308345022,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.370124241553682,
+          "rk_wald_f": 1059.46852030861
+        },
+        "dk_bw_max": {
+          "rk_lm_statistic": 1.7101493350061,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.425251437433805,
+          "rk_wald_f": 1246.31056900789
+        }
+      },
+      "unbalanced": {
+        "dk": {
+          "rk_lm_statistic": 2.39816613398887,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.301470513481845,
+          "rk_wald_f": 1538.09393434994
+        },
+        "dk_bw1": {
+          "rk_lm_statistic": 3.26177773860652,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.195755495720805,
+          "rk_wald_f": 475.485280044179
+        }
+      },
+      "multi_endog": {
+        "dk": {
+          "rk_lm_statistic": 2.2521817467249,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.324298505728414,
+          "rk_wald_f": 289.751674361782
+        },
+        "dk_bw1": {
+          "rk_lm_statistic": 3.13855247378679,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.208195812288135,
+          "rk_wald_f": 219.226406422269
+        }
+      },
+      "long_panel": {
+        "dk": {
+          "rk_lm_statistic": 6.76531777713597,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.0339570465922877,
+          "rk_wald_f": 388.844791360941
+        },
+        "dk_bw1": {
+          "rk_lm_statistic": 9.85185938615532,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.00725597731118843,
+          "rk_wald_f": 382.681320975001
+        },
+        "dk_bw3": {
+          "rk_lm_statistic": 5.20951633823361,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.0739210114196778,
+          "rk_wald_f": 535.732284192664
+        },
+        "dk_bw_max": {
+          "rk_lm_statistic": 1.51034306872986,
+          "rk_lm_df": 2,
+          "rk_lm_p_value": 0.46992999867264,
+          "rk_wald_f": 3387.89524007564
+        }
+      }
+    },
+    "three_way": {
+      "dk": {
+        "rk_lm_statistic": 2.44776903825196,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.294085564248813,
+        "rk_wald_f": 564.162061005068
+      },
+      "dk_bw1": {
+        "rk_lm_statistic": 3.34427459783483,
+        "rk_lm_df": 2,
+        "rk_lm_p_value": 0.187845155043686,
+        "rk_wald_f": 541.755819301154
+      }
+    }
+  },
+  "wooldridge": {},
+  "_meta": {
+    "method": "fe_iv",
+    "generated_at": "2026-12-06T10:43:39.547790+00:00",
+    "reference": "ivreg2r (R)",
+    "ivreg2r_version": "0.1.0",
+    "note": "固定効果は全水準のダミー変数（1つ目の効果は全水準、2つ目以降は最初の水準を落とす）を外生変数に入れて表す（定数項なし）。dkraayは本実装のバンド幅+1（ivreg2のBartlettの重みは1-j/bw）。rk_lm_*はdiagnostics()のunderid、rk_wald_fはweak_id_robust。有効Fはivreg2rが返さないので含めない。"
+  }
+}

@@ -4,8 +4,8 @@
 固定効果のダミー変数を外生変数に入れた2SLS（`linearmodels.iv.IV2SLS`）を参照にする。within変換
 （交互射影）を使わない独立な計算で、係数・標準誤差・共分散・過剰識別検定・Wu-Hausman・部分F・
 Cragg-Donald・Kleibergen-Paap・有効F（MOPの論文の式だけから書いた独立実装）・R²を比べる。
-linearmodelsにHC2・HC3が無いため、そのケースの標準誤差だけはnumpyで書いたダミー変数2SLSが
-唯一の参照になる（`docs/guide/verification-details.md`の単一リファレンスの例外）。
+linearmodelsにHC2・HC3が無いため、そのケースの標準誤差は、ダミー変数を入れたRの`ivreg` +
+`sandwich::vcovHC`を参照にする。numpyで書いたダミー変数2SLSとの一致（相対誤差1e-9以内）を生成時に確かめる。
 
 定義と本実装との対応（Sargan・Wu-Hausmanの尺度、KP rk LMがHC0基準であること、クラスターの
 `K`の数え方）は`benchmark/panel/references/dummy_2sls_ref.py`のモジュールdocが正本。
@@ -50,7 +50,7 @@ def build_fixtures() -> dict:
     fixtures["_meta"] = {
         "method": "fe_iv",
         "generated_at": datetime.now(UTC).isoformat(),
-        "reference": "linearmodels IV2SLS (dummy variables) / numpy (HC2, HC3)",
+        "reference": "linearmodels IV2SLS (dummy variables) / R ivreg + sandwich (HC2, HC3; numpy check)",
         "linearmodels_version": linearmodels.__version__,
         "numpy_version": np.__version__,
         "scipy_version": scipy.__version__,
@@ -58,7 +58,7 @@ def build_fixtures() -> dict:
         "note": (
             "固定効果のダミー変数（1つ目は全水準、2つ目以降は最初の水準を落とす）を外生変数に入れた"
             "2SLS。classicalはunadjusted、hc1はrobust（どちらもdebiased=True）、cluster_timeは1-wayの"
-            "個体FEでの時点クラスター。hc2・hc3はlinearmodelsに無くnumpyの手計算（有効FはMOPの論文の式）。"
+            "個体FEでの時点クラスター。hc2・hc3はlinearmodelsに無くRのivreg + sandwich::vcovHC（numpyの手計算との一致を生成時に確認。有効FはMOPの論文の式）。"
             "overid_statisticはclassicalがlinearmodelsのsargan、hc1がwooldridge_overidに(n-n_absorbed)/nを"
             "掛けた本実装の尺度、cluster_timeはnumpyで書いたクラスターのscore検定。"
             "wu_hausman_statisticはwooldridge_regression.statを内生変数の数で割ったF。"
@@ -77,6 +77,6 @@ if __name__ == "__main__":
         description=__doc__,
         cov_output=BENCHMARKS_DIR / "fe_iv_dummy_cov_crosscheck.json",
         cov_purpose=(
-            "ダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はnumpy）による、FE-2SLSの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_dummy_crosscheck.jsonと同じケース。"
+            "ダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はR ivreg + sandwich）による、FE-2SLSの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_dummy_crosscheck.jsonと同じケース。"
         ),
     )

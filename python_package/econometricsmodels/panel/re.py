@@ -235,7 +235,8 @@ class REResults:
     - Settings echoed back: `cov_type`, `dk_bandwidth_used`,
       `dk_kernel_used`.
     - Residuals: `residuals` (of the GLS-transformed regression).
-    - Methods: `params_table()`.
+    - Methods: `augment()` (the data plus a `"residuals"` column),
+      `params_table()`.
 
     The Hausman test is the regression-based (auxiliary regression)
     version; see the docstring of `hausman_statistic` and the
@@ -317,12 +318,41 @@ class REResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
+    def residuals(self) -> pl.Series:
         """Residuals of the GLS-transformed regression (in observation
-        order): quasi-demeaned residuals, or, for two-way effects on an
-        unbalanced panel, residuals of the data multiplied by
-        `σ_ε·Ω^(-1/2)`."""
+        order): the quasi-demeaned residuals `y* - X*β̂`, which are
+        `σ_ε·Ω^(-1/2)` times `y - Xβ̂`, where `Ω` is the covariance
+        matrix of the errors (it contains `σ_ε²`, so `σ_ε·Ω^(-1/2)`
+        does not depend on the scale of `Ω`'s units). The estimated
+        random effect is removed, so `y - Xβ̂` is not equal to them. For one-way and
+        balanced two-way effects they equal `residuals` of R's `plm`
+        (and, one-way, `resids` of linearmodels' `RandomEffects`).
+        For two-way effects on an unbalanced panel the same quantity
+        is returned, whereas `plm` returns `y - Xβ̂` there.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:

@@ -281,7 +281,8 @@ class FEIVResults:
     - Methods: `first_stage()` (one `FEResults` per endogenous
       variable; the same for both estimators), `fixed_effects()` (the
       estimated effect of every group, for each effects column of the
-      model), `params_table()`.
+      model), `augment()` (the data plus a `"residuals"` column),
+      `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called, the
       same for both estimators): `cragg_donald()`,
       `kleibergen_paap()`, `effective_f()`.
@@ -369,12 +370,38 @@ class FEIVResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
+    def residuals(self) -> pl.Series:
         """Structural residuals, in observation order: the
         within-transformed `y` minus the within-transformed `X` times
         `β̂`, with the actual endogenous variables (not their
-        first-stage fitted values)."""
+        first-stage fitted values). This is the same as
+        `y - Xβ̂ - α̂`, with the estimated fixed effects `α̂`
+        subtracted, so it is on the scale of `y` but `y - Xβ̂` is not
+        equal to it.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:

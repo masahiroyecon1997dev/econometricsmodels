@@ -24,7 +24,7 @@ import ast
 from pathlib import Path
 
 import pytest
-from _constants import MARGEFF_AT
+from _constants import DATA_DIR, MARGEFF_AT
 from _dtype_helpers import make_frame
 from econometricsmodels import (
     FE,
@@ -78,6 +78,7 @@ from benchmark.panel import (
     fe_iv_gmm_cases,
     re_cases,
     re_gls_cases,
+    re_residuals_cases,
     re_statsmodels_cluster_cases,
     re_time_invariant_cases,
     re_two_way_cases,
@@ -398,6 +399,14 @@ PINNED_LISTS = {
         re_variance_method_cases.PARTIAL_COV_TYPES,
         ["classical", "cluster"],
     ),
+    "re_residuals.SCENARIOS": (
+        list(re_residuals_cases.SCENARIOS),
+        ["one_way_balanced", "one_way_unbalanced", "two_way_balanced"],
+    ),
+    "re_residuals.LINEARMODELS_SCENARIOS": (
+        re_residuals_cases.LINEARMODELS_SCENARIOS,
+        ["one_way_balanced", "one_way_unbalanced"],
+    ),
     "re_gls.COV_TYPES": (re_gls_cases.COV_TYPES, ["classical", "cluster"]),
     "re_gls.SCENARIOS": (
         list(re_gls_cases.SCENARIOS),
@@ -529,6 +538,7 @@ FE_IV_CASES = {
     fe_iv_cases.cluster_overid_cases: (70, _ALL_CLUSTERS),
     fe_iv_cases.plm_cases: (93, ["classical", "cluster", *_ALL_DK, "hc1"]),
     fe_iv_cases.ivdiag_cases: (98, ["classical", *_ALL_CLUSTERS, "hc1"]),
+    fe_iv_cases.ivreg2r_dk_cases: (50, _ALL_DK),
     fe_iv_gmm_cases.primary_cases: (
         269,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],
@@ -617,6 +627,15 @@ def test_linear_numeric_scenarios_cover_every_dataset_scenario():
         "baseline_df1",
     ]
     assert sorted(linear_constants.NUMERIC_SCENARIOS) == sorted(expected)
+
+
+def test_wls_regressor_weight_dataset_is_frozen_outside_numeric_scenarios():
+    # 説明変数に依存し範囲の広い重みのデータは、WLSのフィクスチャだけで使う専用データ。
+    # `NUMERIC_SCENARIOS`に入れると、重みを使わない手法のフィクスチャにも波及する。
+    name = linear_constants.WLS_REGRESSOR_WEIGHT_DATASET
+    assert name == "baseline_wide_regressor_weight"
+    assert name not in linear_constants.NUMERIC_SCENARIOS
+    assert (DATA_DIR / f"synthetic_{name}.csv").exists()
 
 
 def test_binary_choice_numeric_scenarios_cover_every_dataset_scenario():

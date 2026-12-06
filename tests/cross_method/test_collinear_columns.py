@@ -13,11 +13,13 @@ import pytest
 from _errors import raises_error
 from econometricsmodels import (
     FE,
+    FEIV,
     IV,
     OLS,
     RE,
     WLS,
     ErrorCode,
+    FEIVOptions,
     IVOptions,
     Logit,
     OLSOptions,
@@ -66,6 +68,8 @@ def df() -> pl.DataFrame:
             "const_col": np.ones(N),
             "x1_shift": x1 + 5.0,
             "x1_plus_level": x1 + level,
+            "x1_plus_time": x1
+            + 0.5 * np.tile(np.arange(N_PERIODS), N_ENTITIES),
             "年齢": x1,
             "年齢コピー": x1,
             "zeros": np.zeros(N),
@@ -77,6 +81,7 @@ def df() -> pl.DataFrame:
             "endog": endog,
             "endog_copy": endog,
             "entity": entity,
+            "time": np.tile(np.arange(N_PERIODS), N_ENTITIES),
         }
     )
 
@@ -342,6 +347,110 @@ class TestIvDesign:
         ):
             IV(
                 df, "y", ["x1"], ["endog", "endog_copy"], ["z1", "z2", "x2"]
+            ).fit()
+
+
+class TestFeIvDesign:
+    """FE-2SLS・FE-GMMはIVと同じく、第一段階・第二段階の文脈つきで共線な列を報告する。"""
+
+    @pytest.fixture(params=["2sls", "gmm"])
+    def options(self, request):
+        return FEIVOptions(estimator=request.param)
+
+    def test_collinear_instruments_are_reported_in_the_first_stage(
+        self, df, options
+    ):
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            stage="FIRST_STAGE",
+            endog_name="endog",
+            columns=["z1", "z1_copy"],
+        ):
+            FEIV(
+                df,
+                "y",
+                ["x1"],
+                ["endog"],
+                ["z1", "z1_copy", "z2"],
+                ["entity"],
+                options=options,
+            ).fit()
+
+    def test_duplicated_exogenous_columns_are_reported_in_the_first_stage(
+        self, df, options
+    ):
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            stage="FIRST_STAGE",
+            endog_name="endog",
+            columns=["x1", "x1_copy"],
+        ):
+            FEIV(
+                df,
+                "y",
+                ["x1", "x1_copy"],
+                ["endog"],
+                ["z1", "z2"],
+                ["entity"],
+                options=options,
+            ).fit()
+
+    def test_collinear_endogenous_variables_are_reported_in_the_second_stage(
+        self, df, options
+    ):
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            stage="SECOND_STAGE",
+            columns=["endog", "endog_copy"],
+        ):
+            FEIV(
+                df,
+                "y",
+                ["x1"],
+                ["endog", "endog_copy"],
+                ["z1", "z2", "x2"],
+                ["entity"],
+                options=options,
+            ).fit()
+
+    def test_columns_that_are_collinear_only_after_demeaning(
+        self, df, options
+    ):
+        # `x1_plus_level`は`x1`との差が個体ごとに一定なので、個体内変換後に同一になる。
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            stage="FIRST_STAGE",
+            endog_name="endog",
+            columns=["x1", "x1_plus_level"],
+        ):
+            FEIV(
+                df,
+                "y",
+                ["x1", "x1_plus_level"],
+                ["endog"],
+                ["z1", "z2"],
+                ["entity"],
+                options=options,
+            ).fit()
+
+    def test_columns_that_are_collinear_only_after_two_way_demeaning(
+        self, df, options
+    ):
+        # `x1_plus_time`は`x1`との差が時点ごとに一定なので、2-wayの変換後に同一になる。
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            stage="FIRST_STAGE",
+            endog_name="endog",
+            columns=["x1", "x1_plus_time"],
+        ):
+            FEIV(
+                df,
+                "y",
+                ["x1", "x1_plus_time"],
+                ["endog"],
+                ["z1", "z2"],
+                ["entity", "time"],
+                options=options,
             ).fit()
 
 

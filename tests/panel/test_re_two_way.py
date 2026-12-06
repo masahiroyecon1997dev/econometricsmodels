@@ -693,8 +693,8 @@ def test_two_way_results_do_not_depend_on_the_row_order(panel):
     assert shuffled.hausman_statistic == pytest.approx(
         base.hausman_statistic, rel=1e-9
     )
-    assert shuffled.residuals == pytest.approx(
-        [base.residuals[i] for i in order], rel=1e-9
+    assert shuffled.residuals.to_list() == pytest.approx(
+        [base.residuals.to_list()[i] for i in order], rel=1e-9
     )
 
 
@@ -702,7 +702,7 @@ def test_two_way_residuals_match_hand_computed(panel):
     """`residuals`は準偏差変換した回帰の残差（入力の行順）。"""
     res = _fit(panel, REOptions(cov_type="classical"), x=("x1", "xi"))
     hand = hand_computed(panel, ["x1", "xi"], "classical", two_way=True)
-    assert res.residuals == pytest.approx(
+    assert res.residuals.to_list() == pytest.approx(
         hand["residuals"], rel=1e-8, abs=1e-12
     )
 
@@ -928,8 +928,8 @@ def test_unbalanced_fit_does_not_depend_on_the_row_order(panel):
     backward = _fit(df.reverse(), REOptions(), x=("x1",))
     assert backward.params == pytest.approx(forward.params, rel=1e-10)
     assert backward.std_errors == pytest.approx(forward.std_errors, rel=1e-10)
-    assert backward.residuals[::-1] == pytest.approx(
-        forward.residuals, abs=1e-10
+    assert backward.residuals.to_list()[::-1] == pytest.approx(
+        forward.residuals.to_list(), abs=1e-10
     )
 
 

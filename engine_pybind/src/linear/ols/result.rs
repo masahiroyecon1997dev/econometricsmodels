@@ -1,7 +1,7 @@
 //! `OLSResult`（OLSの推定結果）と、その`#[pymethods]`（`predict`・`augment`・事後診断の入口）。
 
 use crate::linear::common::predict_out_of_sample;
-use crate::shared::augment::append_predicted_column;
+use crate::shared::augment::{RESIDUALS_COLUMN, append_predicted_columns};
 use crate::shared::errors::{guard, user_error};
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use pyo3::prelude::*;
@@ -52,7 +52,6 @@ pub struct OLSResult {
     pub conf_upper: Vec<f64>,
     #[pyo3(get)]
     pub param_names: Vec<String>,
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -254,6 +253,12 @@ impl OLSResult {
 
 #[pymethods]
 impl OLSResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::residuals_series(&self.residuals)
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }
@@ -272,18 +277,25 @@ impl OLSResult {
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`
     ///   (same validation as `fit()`'s column extraction, via `extract_f64_column`).
     #[pyo3(signature = (new_data=None))]
-    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<f64>> {
+    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<pyo3_polars::PySeries> {
         guard(|| {
             let Some(new_data) = new_data else {
-                return Ok(self.fitted_values.clone());
+                return Ok(crate::shared::series::float_series(
+                    "predicted",
+                    &self.fitted_values,
+                ));
             };
 
-            predict_out_of_sample(
+            let predicted = predict_out_of_sample(
                 new_data,
                 &self.param_names,
                 &self.params,
                 self.has_intercept,
-            )
+            )?;
+            Ok(crate::shared::series::float_series_owned(
+                "predicted",
+                predicted,
+            ))
         })
     }
 
@@ -304,7 +316,8 @@ impl OLSResult {
     #[pyo3(signature = (new_data=None))]
     fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
         guard(|| {
-            let (source, predicted) = match new_data {
+            // 残差の列は学習データのときだけ付ける（`new_data`に`y`があっても付けない）。
+            let (source, columns) = match new_data {
                 Some(new_data) => {
                     let predicted = predict_out_of_sample(
                         new_data,
@@ -312,18 +325,24 @@ impl OLSResult {
                         &self.params,
                         self.has_intercept,
                     )?;
-                    (new_data.clone(), predicted)
+                    (new_data.clone(), vec![("predicted".to_string(), predicted)])
                 }
                 None => {
                     let source = self
                         .source_data
                         .as_ref()
                         .ok_or_else(|| user_error(ErrorCode::AugmentRequiresNewData, Vec::new()))?;
-                    (source.bind(py).clone(), self.fitted_values.clone())
+                    (
+                        source.bind(py).clone(),
+                        vec![
+                            ("predicted".to_string(), self.fitted_values.clone()),
+                            (RESIDUALS_COLUMN.to_string(), self.residuals.clone()),
+                        ],
+                    )
                 }
             };
 
-            append_predicted_column(&source, "predicted", predicted)
+            append_predicted_columns(&source, columns)
         })
     }
 

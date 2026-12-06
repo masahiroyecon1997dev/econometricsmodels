@@ -81,7 +81,7 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
     `param_name`（`param_names`）・`param`（`params`）・`std_error`（`std_errors`）・`test_stat`（`test_stats`）・
     `p_value`（`p_values`）。`conf_lower`/`conf_upper`は`conf_int`の下限・上限。Tobitの`sigma`の行も同じキーで、
     値が係数でなくても`param`で正確に表せる。`marginal_effects()`の行は`param`の代わりに`effect`を持つ。
-  - `residuals`: `list[float]`をそのまま素通し。
+  - `residuals`: `Vec<f64>`をRust側のgetterで`polars.Series`（名前`residuals`）にして返す（`shared/series.rs`）。
 
 ## 3. 内部実装の計算仕様
 
@@ -266,7 +266,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 
 ### 3.4 `predict()`
 
-- `OLSResults.predict(new_data: pl.DataFrame | None = None) -> list[float]`
+- `OLSResults.predict(new_data: pl.DataFrame | None = None) -> pl.Series`
   （`OLS`側ではなく`OLSResults`側。`OLS`はfit前の設定を保持するだけのステートレスな値のため）。
 - `new_data=None`（デフォルト）: 学習データに対する予測値`ŷ = Xβ̂`を返す（`fit()`時に計算し
   内部に保持。独立したプロパティとしては公開せず`predict()`経由のみ）。
@@ -278,7 +278,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   （`shared::design_matrix::new_data_linear_predictor`。非線形モデルの`predict(new_data)`も同じ関数を通す）。
   「`NaN`のときだけ」にしないのは、部分和だけが溢れると誤った`±inf`が列の順序しだいで返るため。
   エラーにしないのは、真の値が範囲外の`±inf`に意味がある（確率の0・1）ため。
-- 戻り値は観測順の`list[float]`（`residuals`と同じ形）。学習データ・新規データのどちらでも
+- 戻り値は観測順の`polars.Series`（名前`predicted`。`residuals`と同じ形）。Rust側で`Vec<f64>`から直接作り、Pythonのリストを経由しない。学習データ・新規データのどちらでも
   同じ型で返す（統計学の慣習では学習データへの予測を「fitted values」、新規データへの予測を
   「predicted values」と呼び分けるが、本APIは`new_data`の有無で戻り値の型・構造を変えない
   設計方針のため呼び分けない）。点予測だけを返すので単一キーの`dict`にする意味がなく、

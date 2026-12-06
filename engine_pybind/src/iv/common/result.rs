@@ -70,7 +70,6 @@ pub struct IVResult {
     pub conf_upper: Vec<f64>,
     #[pyo3(get)]
     pub param_names: Vec<String>,
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -232,10 +231,7 @@ impl IVResult {
     /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`fit`が必ず付けるので`None`にはならない
     /// （pickleにも含まれる）。`None`なら到達不能な状態として`INTERNAL_ERROR`。
     pub(super) fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.source_data
-            .as_ref()
-            .map(|source| source.bind(py).clone())
-            .ok_or_else(|| internal_error("an IVResult without its training data"))
+        crate::shared::retained_frame::retained_source(self.source_data.as_ref(), py, "an IVResult")
     }
 
     /// `fit()`に渡した`IVOptions`の複製。`retained_source`と同じく`None`にはならない。
@@ -330,6 +326,25 @@ crate::shared::pickle::impl_pickle_state!(IVResult {
 
 #[pymethods]
 impl IVResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::residuals_series(&self.residuals)
+    }
+
+    /// The data passed to `fit()` with the residuals appended as a new `"residuals"` column
+    /// (row order preserved).
+    ///
+    /// # Errors
+    /// - The data already has a column named `"residuals"`: `ValidationError` (would otherwise
+    ///   silently overwrite it).
+    fn augment(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        guard(|| {
+            let source = self.retained_source(py)?;
+            crate::shared::augment::append_residuals(&source, &self.residuals)
+        })
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }

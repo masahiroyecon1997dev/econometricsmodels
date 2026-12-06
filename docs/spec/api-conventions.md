@@ -65,7 +65,7 @@
 **`target`のような選択引数は、全ての選択肢で返り値の形と型が同じときに使う。形が変わるなら別メソッドにする。**
 
 - 例: Tobitの`predict(target=...)`・`augment(target=...)`・`marginal_effects(target=...)`は、4つの`target`の
-  どれでも観測ごとに1値（`list[float]`、`augment()`は1列）を返すので、選択引数にしている。
+  どれでも観測ごとに1値（`polars.Series`、`augment()`は1列）を返すので、選択引数にしている。
   `marginal_effects(at=...)`も同じ。
 - 反例: カテゴリ別の確率（カテゴリ数`K`の列）を返す予測と、観測ごとに1値の予測（予測クラス・線形予測子）は
   形が違うので、`target`で切り替えず、別メソッドにする。

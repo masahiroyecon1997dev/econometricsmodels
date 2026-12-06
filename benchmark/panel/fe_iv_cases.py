@@ -232,7 +232,7 @@ def _with_cov(case: Case, cov: CovCase) -> Case:
 def dummy_cases() -> list[Case]:
     """ダミー変数を明示した2SLS（linearmodels・numpy）のケース。
 
-    classical・hc1と、1-wayの個体FE × 時点クラスター、全構造のHC2・HC3（numpyだけが参照）。
+    classical・hc1と、1-wayの個体FE × 時点クラスター、全構造のHC2・HC3（R `ivreg` + `sandwich`が参照）。
     個体クラスターと2-wayのクラスターは、`K`の数え方がlinearmodelsと違うため含めない
     （`dummy_2sls_ref.py`のモジュールdoc）。
     """
@@ -335,6 +335,19 @@ def ivdiag_cases() -> list[Case]:
         ):
             cases.append(_with_cov(case, CLUSTER_SECTOR))
     return cases
+
+
+def ivreg2r_dk_cases() -> list[Case]:
+    """R `ivreg2r`のケース。`fixest_cases()`のDriscoll-Kraay（既定・明示のバンド幅）の全ケース。
+
+    1-way・2-way・3-way、内生変数が複数のシナリオ・不均衡なパネルを含む。ivreg2rが返すのはrk LM
+    とrk Wald Fで、有効Fは返さない。
+    """
+    return [
+        case
+        for case in fixest_cases()
+        if case.cov.cov_type == "dk" and case.path[0] != "confidence_level"
+    ]
 
 
 # 過剰識別の自由度が2以上のケースの`cov_type`。

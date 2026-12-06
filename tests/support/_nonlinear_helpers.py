@@ -372,7 +372,7 @@ def check_predictions(
     予測確率`predict_new_data`。`augment()`は`predict()`と同じ確率を
     `predicted_probability`列に付けた表なので、同じ参照値で比べる。
     """
-    predicted = res.predict()
+    predicted = res.predict().to_list()
     # 分類表は整数の一致で比べるため、0.5のごく近くに確率を持つ観測があると、
     # 実装とRの確率の微小なずれ（~1e-7）で分類が分かれて誤って落ちる。データに
     # その余裕があることを先に確かめ、無ければ原因が分かる形で落とす
@@ -421,7 +421,7 @@ def check_predictions(
 
     new_data = pl.DataFrame(ref["new_x"])
     ref_new = ref["predict_new_data"]
-    predicted_new = res.predict(new_data=new_data)
+    predicted_new = res.predict(new_data=new_data).to_list()
     assert len(predicted_new) == len(ref_new), f"{label}/predict_new/length"
     augmented_new = res.augment(new_data=new_data)
     assert augmented_new["predicted_probability"].to_list() == predicted_new, (

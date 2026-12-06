@@ -524,7 +524,7 @@ def test_joint_test_and_r_squared_follow_the_structural_residuals(
     data = prepare(make_data())
     result = fit(data, effects=effects, cov_type="classical")
     # within R²: `1 − e'e / ỹ'ỹ`（`ỹ`は固定効果を除いた`y`、`e`は構造残差）。
-    e = np.asarray(result.residuals)
+    e = np.asarray(result.residuals.to_list())
     oracle = lsdv(data, effects, **_SPECS["one endogenous"])
     y = data["y"].to_numpy()
     d = np.hstack(

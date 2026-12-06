@@ -125,7 +125,8 @@ class OLSResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`, `hac_lags_used`.
     - Residuals: `residuals`.
-    - Methods: `predict()`, `augment()`, `params_table()`.
+    - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
+      and `"residuals"` for the training data), `params_table()`.
     - Post-estimation tests (never run by `fit()`): `white_test()`,
       `breusch_pagan_test()`, `breusch_godfrey_test()`.
 
@@ -201,8 +202,11 @@ class OLSResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
-        """Residuals (in observation order, `y - Xβ̂`)."""
+    def residuals(self) -> pl.Series:
+        """Residuals (in observation order, `y - Xβ̂`).
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
 
     @property
@@ -312,7 +316,7 @@ class OLSResults:
         """
         return params_table_rows(self._raw)
 
-    def predict(self, *, new_data: pl.DataFrame | None = None) -> list[float]:
+    def predict(self, *, new_data: pl.DataFrame | None = None) -> pl.Series:
         """Predicted values.
 
         Also available for new data through `new_data`; there is no
@@ -328,7 +332,8 @@ class OLSResults:
                 values for the training data used in `fit()`.
 
         Returns:
-            Predicted values, one per observation, in row order (like
+            A `polars.Series` named `"predicted"` of the predicted
+            values, one per observation, in row order (like
             `residuals`).
 
         Raises:
@@ -343,8 +348,13 @@ class OLSResults:
 
         Same `new_data` semantics as `predict()`, but returns a polars
         DataFrame (the training data, or `new_data` when given, plus a
-        new `"predicted"` column) instead of a plain list. It exists
-        to attach predictions back to their source rows.
+        new `"predicted"` column) instead of a `polars.Series`. It exists
+        to attach predictions back to their source rows. For the
+        training data (`new_data=None`) it also appends a
+        `"residuals"` column after `"predicted"`; with `new_data` there
+        is no `"residuals"` column, even if `new_data` contains `y`,
+        and there is no option to turn the column on or off (use
+        `DataFrame.drop` to remove it).
 
         Args:
             new_data: Same as `predict()`. If `None` (default), returns
@@ -353,12 +363,14 @@ class OLSResults:
 
         Returns:
             A polars DataFrame: the source data's columns plus
-            `"predicted"`, in the same row order as the source.
+            `"predicted"` (and `"residuals"` for the training data), in
+            the same row order as the source.
 
         Raises:
             ValidationError: Same as `predict()`, or the source data
-                already has a column named `"predicted"` (which would
-                otherwise be silently overwritten). Also raised for
+                already has a column named `"predicted"` or, for the
+                training data, `"residuals"` (which would otherwise be
+                silently overwritten). Also raised for
                 `new_data=None` when this result has no retained
                 training data (currently only possible for the
                 `OLSResults` returned by `IVResults.first_stage()`,

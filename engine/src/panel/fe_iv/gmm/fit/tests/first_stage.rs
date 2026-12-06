@@ -306,8 +306,8 @@ fn one_first_stage_per_endogenous_variable_in_order() {
     );
 }
 
-/// GMMのエラーは、第一段階より先に返る（第一段階・Wu-Hausmanは点推定・共分散・Waldの後に回す）:
-/// クラスター重みの列の長さが観測数と違えば、第一段階を回さずに`fit`が失敗する。
+/// 重みの検証（`validate_weight_type`）は第一段階より先に行う（第一段階は点推定の前だが、重みと`cov_type`の
+/// 検証の後）: クラスター重みの列の長さが観測数と違えば、第一段階を回さずに`fit`が失敗する。
 #[test]
 fn gmm_errors_are_reported_before_the_first_stage_is_run() {
     let (input, effects) = model("one_way");
@@ -332,5 +332,8 @@ fn gmm_errors_are_reported_before_the_first_stage_is_run() {
             n: 40
         }))
     );
-    assert_eq!(calls, 0, "the first stage must not run after a GMM error");
+    assert_eq!(
+        calls, 0,
+        "the first stage must not run after a weight validation error"
+    );
 }

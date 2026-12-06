@@ -88,8 +88,9 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_p_value": 0.0,
         "rtol_p_value": 1e-6,
     },
-    # FE-GMMからFE-2SLSへの還元（丁度識別。`just_identified`の1-way全`cov_type`）。GMMの共分散は重みによらず
-    # FE-2SLSと同じなので、FE-2SLSの参照（fixest・plm。`fe_iv.json`・`fe_iv_plm_crosscheck.json`）の
+    # FE-GMMからFE-2SLSへの還元（`reduction_cases()`: 重みが`(Z'Z)⁻¹`の定数倍の`one_step`・`two_step`の
+    # `classical`重みは過剰識別でも全ケース、丁度識別は`just_identified`の1-wayでどの重みでも）。
+    # この場合のGMMの共分散はFE-2SLSと同じなので、FE-2SLSの参照（fixest・plm。`fe_iv.json`・`fe_iv_plm_crosscheck.json`）の
     # 係数・標準誤差・共分散行列と比べる。許容誤差は`fe_iv_reference`・`fe_iv_plm_crosscheck`と同じ。
     # 実測の最大: fixestに対して係数 1e-13（相対）、標準誤差 1e-12、共分散行列 2e-12、Sargan 3e-12、plmに対して
     # 係数 5e-14、標準誤差 3e-13、共分散行列 6e-13。
@@ -119,13 +120,15 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_p_value": 0.0,
         "rtol_p_value": 1e-6,
     },
-    # FE-2SLSのダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はnumpy）によるクロスチェック
+    # FE-2SLSのダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はR ivreg + sandwich）によるクロスチェック
     # （`fe_iv_dummy_crosscheck.json`・`fe_iv_dummy_cov_crosscheck.json`）。Frisch-Waugh-Lovellで本実装と
     # 同じ量を、within変換を使わずに計算する。実測の最大: 係数 3e-13、標準誤差 4e-13、共分散行列 7e-13、
     # Wu-Hausman 8e-14、Cragg-Donald 3e-15、rk LM 3e-15、rk Wald F 4e-13、Sargan 1e-12、Hansen J（score検定）
     # 2e-13、R² 1e-14、有効F（MOPの
     # 独立実装）5e-11（悪条件・外れ値のシナリオを含む）。絶対誤差の下限は主リファレンスと同じ1e-10にする
     # （標準誤差は0.03〜0.1程度で、下限が1e-8だと実効の相対許容が1e-7を超えてしまう）。
+    # HC2・HC3のrk LM・rk Wald F（手計算のoracleの値。`test_fe_iv_dummy_crosscheck.py`）は同じキーを使う。
+    # 実測の最大（本実装との相対誤差）: rk Wald F 1.4e-12、rk LM 6.6e-12、rk LMのp値 3e-13。
     "fe_iv_dummy_crosscheck": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
@@ -149,6 +152,16 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     "fe_iv_weak_diagnostics_crosscheck": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": 0.0,
+    },
+    # FE-2SLSのDriscoll-Kraayの弱操作変数診断（rk LMとrk Wald F）のivreg2rによるクロスチェック
+    # （`fe_iv_dk_diagnostics_crosscheck.json`。`ivreg2r`は全水準のダミー変数入りの2SLSとして渡す）。
+    # 実測の最大（相対。DKの全ケース）: rk LM 1.3e-14、rk Wald F 2.9e-13、rk LMのp値 1.7e-14。許容誤差は
+    # 基本の1e-8（ivreg2rの値は全桁で取り出している。`run_ivreg2r_dk.R`参照）。
+    "fe_iv_dk_diagnostics_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": 0.0,
+        "atol_p_value": 0.0,
+        "rtol_p_value": 1e-8,
     },
     # FE-2SLSのHC2・HC3のrk Wald Fの、R fixestの第一段階（通常の`feols`）のWald Fとの照合
     # （`fe_iv_first_stage_hc_crosscheck.json`。fixestはIVのHC2・HC3を提供しない）。実測の最大:
@@ -246,6 +259,12 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_CROSSCHECK_FLOOR,
         "rtol_p_value": 1e-6,
+    },
+    # REの`residuals`（準偏差変換後の回帰の残差）の、plmとlinearmodelsとの照合
+    # （`tests/panel/test_re_residuals.py`、`generate_re_residuals_fixtures.py`）。
+    "re_residuals": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
     },
     # REのRクロスチェックはplm（全cov_type、hc2/hc3・cluster/dkとハウスマン検定は
     # 単一参照実装の例外、`benchmark/panel/run_plm_benchmark.R`・

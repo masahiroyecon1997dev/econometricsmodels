@@ -171,7 +171,7 @@ def test_predict_none_matches_frozen_statsmodels(fixtures, scenario):
     x_cols = [c for c in df.columns if c not in ("y", "weight")]
     res = OLS(with_row_time(df), y="y", x=x_cols, options=OLSOptions()).fit()
 
-    predicted = res.predict()
+    predicted = res.predict().to_list()
     ref = fixtures["synthetic"][scenario]["predict"]["fitted"]
 
     assert len(predicted) == len(ref)
@@ -199,7 +199,7 @@ def test_predict_new_data_matches_frozen_statsmodels(fixtures):
             "x2": PREDICT_NEW_DATA["x2"],
         }
     )
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
     ref = fixtures["synthetic"]["baseline"]["predict"]["predicted"]
 
     assert len(predicted) == len(ref)

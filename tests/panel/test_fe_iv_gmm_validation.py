@@ -650,23 +650,34 @@ def test_non_convergence_raises_by_default_and_is_reported_on_request(df):
         )
 
 
-def test_collinear_exogenous_columns_are_a_singular_matrix(df):
-    """外生変数の共線性は、完全な多重共線性として`ComputationError`（数値比較の対象外で、想定した
-    エラーの送出だけを確認する）。GMMには第一段階が無く、操作変数の設計行列`Z'Z`の特異として
-    `MATRIX_NEAR_SINGULAR`になる（列の名前は付かない）。"""
-    with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR):
+def test_collinear_exogenous_columns_are_reported_in_the_first_stage(df):
+    """外生変数の共線性は、FE-2SLSと同じく第一段階の`DESIGN_MATRIX_SINGULAR`で列名つきで報告する
+    （第一段階を点推定の前に回すので、GMMの重みの`MATRIX_NEAR_SINGULAR`にならない）。"""
+    with raises_error(
+        ErrorCode.DESIGN_MATRIX_SINGULAR,
+        stage="FIRST_STAGE",
+        columns=["x1", "x1c"],
+    ):
         _fit(df.with_columns(x1c=pl.col("x1")), x_exog=["x1", "x1c"])
 
 
-def test_collinear_instruments_are_a_singular_matrix(df):
-    with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR):
+def test_collinear_instruments_are_reported_in_the_first_stage(df):
+    with raises_error(
+        ErrorCode.DESIGN_MATRIX_SINGULAR,
+        stage="FIRST_STAGE",
+        columns=["z1", "z1c"],
+    ):
         _fit(df.with_columns(z1c=pl.col("z1")), instruments=["z1", "z1c"])
 
 
 def test_the_cov_type_does_not_change_the_error_of_a_singular_matrix(df):
     data = df.with_columns(z1c=pl.col("z1"))
     for cov_type in ("classical", "hc1", "cluster"):
-        with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR):
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            stage="FIRST_STAGE",
+            columns=["z1", "z1c"],
+        ):
             _fit(
                 data,
                 instruments=["z1", "z1c"],

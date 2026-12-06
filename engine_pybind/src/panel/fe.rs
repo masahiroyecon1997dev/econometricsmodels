@@ -333,8 +333,10 @@ pub struct FEResult {
     pub conf_upper: Vec<f64>,
     #[pyo3(get)]
     pub param_names: Vec<String>,
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
+    /// The data passed to `fit()`, kept for `augment()` (and pickled with the result).
+    /// `None` only while `fit` is still assembling the result.
+    pub(crate) source_data: Option<crate::shared::retained_frame::RetainedFrame>,
     #[pyo3(get)]
     pub dep_var_name: String,
     #[pyo3(get)]
@@ -469,6 +471,7 @@ crate::shared::pickle::impl_pickle_state!(FEResult {
     conf_upper,
     param_names,
     residuals,
+    source_data,
     dep_var_name,
     n_obs,
     df_resid,
@@ -493,6 +496,29 @@ crate::shared::pickle::impl_pickle_state!(FEResult {
 
 #[pymethods]
 impl FEResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::residuals_series(&self.residuals)
+    }
+
+    /// The data passed to `fit()` with the residuals appended as a new `"residuals"` column
+    /// (row order preserved).
+    ///
+    /// # Errors
+    /// - The data already has a column named `"residuals"`: `ValidationError` (would otherwise
+    ///   silently overwrite it).
+    fn augment(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        guard(|| {
+            let source = crate::shared::retained_frame::retained_source(
+                self.source_data.as_ref().map(|source| &source.0),
+                py,
+                "an FEResult",
+            )?;
+            crate::shared::augment::append_residuals(&source, &self.residuals)
+        })
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }
@@ -748,10 +774,12 @@ pub(crate) fn fit(
     options: &FEOptions,
 ) -> PyResult<FEResult> {
     // 取り込み済みの`frame`以降はPythonオブジェクトに触れないので、GILを手放して走らせる
-    // （他のPythonスレッドを止めず、複数のfitをスレッドで並行できる）。`source`は使わず、
-    // 関数の末尾（`detach`から戻ってGILを持った状態）で`data`ごとdropされる。
-    let SelectedData { frame, .. } = data;
-    py.detach(|| fit_frame(&frame, y, x, effects, options))
+    // （他のPythonスレッドを止めず、複数のfitをスレッドで並行できる）。`source`は`augment()`のために
+    // 結果に持たせる（GILを持って付ける）。
+    let SelectedData { source, frame } = data;
+    let mut result = py.detach(|| fit_frame(&frame, y, x, effects, options))?;
+    result.source_data = Some(crate::shared::retained_frame::RetainedFrame(source));
+    Ok(result)
 }
 
 /// [`fit`]の純Rust部分（GILを手放した状態で走る）。`PyErr`は遅延生成でGILを要求しない
@@ -814,6 +842,7 @@ pub(crate) fn fe_result_fields(
         conf_upper: mat_to_vec(estimator.conf_upper()),
         param_names: estimator.within_input().param_names().to_vec(),
         residuals: mat_to_vec(estimator.residuals()),
+        source_data: None,
         dep_var_name: estimator.within_input().dep_var_name().to_string(),
         n_obs: estimator.within_input().nobs(),
         df_resid: estimator.df_resid(),

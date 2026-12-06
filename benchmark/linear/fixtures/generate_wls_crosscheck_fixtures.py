@@ -59,6 +59,7 @@ from benchmark.linear.constants import (
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
     NUMERIC_SCENARIOS,
+    WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.datasets import add_age_bin
 from benchmark.linear.references.r import run_lm_r
@@ -187,6 +188,26 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
                 df, csv_path, formula
             )
 
+    # 説明変数に依存し範囲の広い重み（`exp(0.5*x1 - 0.5*x2)`、wideデータ。
+    # `REGRESSOR_WEIGHT_COEFS`参照）。全cov_type＋クラスターで確認する
+    # （generate_wls_fixtures.pyと同じ）。
+    regressor_weight = WLS_REGRESSOR_WEIGHT_DATASET
+    df_rw, _ = load_frozen_dataset("synthetic", regressor_weight)
+    x_cols_rw = [
+        c for c in df_rw.columns if c not in ("y", WEIGHT_COLUMN_NAME)
+    ]
+    formula_rw = "y ~ " + " + ".join(x_cols_rw)
+    csv_path_rw = _write_csv(df_rw, tmpdir, regressor_weight)
+    fixtures[regressor_weight] = {
+        cov_type: run_lm_r(
+            csv_path_rw, formula_rw, cov_type, weight_col=WEIGHT_COLUMN_NAME
+        )
+        for cov_type in COV_TYPES
+    }
+    fixtures[regressor_weight]["cluster"] = _run_cluster_case(
+        df_rw, csv_path_rw, formula_rw
+    )
+
     return fixtures
 
 
@@ -307,6 +328,10 @@ def build_fixtures() -> dict:
             "（cluster_g2）を含む（OLSの同種ケース相当。グルーピングパターンの"
             "バリエーションはbaselineシナリオのみ、他シナリオは均等疑似グループ"
             "1パターンのみ、後述）。"
+            "baseline_wide_regressor_weightは、wideデータ（n=100・x1..x8）の重みを"
+            "exp(0.5*x1 - 0.5*x2)（最大/最小が約35で、x1・x2と符号つきで相関）に"
+            "置き換えたシナリオ。NUMERIC_SCENARIOSには入れず、COV_TYPES全種＋"
+            "clusterで確認する（generate_wls_fixtures.pyと同じ）。"
             "high_condition_number/baseline_df1は境界値・悪条件ケース"
             "（OLSの同種ケース相当）。high_condition_number/"
             "moderate_multicollinearityにもclusterエントリを持つ（悪条件・"

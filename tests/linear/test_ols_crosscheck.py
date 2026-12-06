@@ -183,7 +183,7 @@ def test_predict_none_matches_r_fitted_values(crosscheck, scenario):
     x_cols = [c for c in df.columns if c not in ("y", "weight")]
     res = OLS(with_row_time(df), y="y", x=x_cols).fit()
 
-    predicted = res.predict()
+    predicted = res.predict().to_list()
     ref = crosscheck["synthetic"][scenario]["predict"]["fitted"]
 
     assert len(predicted) == len(ref)
@@ -206,7 +206,7 @@ def test_predict_new_data_matches_r(crosscheck):
             "x2": PREDICT_NEW_DATA["x2"],
         }
     )
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
     ref = crosscheck["synthetic"]["baseline"]["predict"]["predicted"]
 
     assert len(predicted) == len(ref)

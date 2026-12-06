@@ -207,6 +207,13 @@ class OrderedChoiceModel:
 # ── 参照値との照合の部品 ─────────────────────────────────────────────
 
 
+def _predict_lists(res, **kwargs) -> dict[str, list[float]]:
+    """`predict()`の`dict[str, Series]`を、値を`list[float]`にして返す。"""
+    return {
+        key: series.to_list() for key, series in res.predict(**kwargs).items()
+    }
+
+
 def _check_inference(res, ref: dict, label: str, tol: Tolerances) -> None:
     assert_same_keys(res.params, ref["params"], f"{label}/params")
     assert list(res.params) == list(ref["params"]), f"{label}/params: 並び"
@@ -255,7 +262,7 @@ def _check_pred_table(res, ref: dict, label: str) -> None:
     最大確率の2カテゴリが拮抗する観測があると、実装間の確率の微小なずれで分類が
     分かれるので、その余裕があることを先に確かめる（Logit/Probit と同じ考え方）。
     """
-    probs = res.predict()
+    probs = _predict_lists(res)
     columns = [probs[str(code)] for code in res.categories]
     margin = min(
         top - runner_up
@@ -300,7 +307,7 @@ def check_in_sample_predict(
     res, ref: dict, label: str, tol: Tolerances
 ) -> None:
     """学習データのカテゴリ別確率（全行）を statsmodels の`predict`と比べる。"""
-    ours = res.predict()
+    ours = _predict_lists(res)
     assert list(ours) == list(ref["predict"]), f"{label}/predict/keys"
     for code, ref_column in ref["predict"].items():
         assert len(ours[code]) == len(ref_column), f"{label}/predict/{code}"
@@ -320,7 +327,7 @@ def check_r_predictions(res, ref: dict, label: str, tol: Tolerances) -> None:
     `polr`の`predict()`は確率を累積分布関数の差で計算するので、ごく小さい確率は桁落ちして
     0 や数 eps の絶対誤差を持つ値になる。比較の絶対誤差の下限は`tol.atol_r_probability`。
     """
-    ours = res.predict()
+    ours = _predict_lists(res)
     assert list(ours) == list(ref["predict_head"]), f"{label}/predict/keys"
     for code, head in ref["predict_head"].items():
         assert len(head) == min(PREDICT_HEAD_ROWS, res.n_obs)
@@ -340,7 +347,7 @@ def check_r_predictions(res, ref: dict, label: str, tol: Tolerances) -> None:
             atol=tol.atol_r_probability,
         )
     new_data = pl.DataFrame(ref["new_x"])
-    ours_new = res.predict(new_data=new_data)
+    ours_new = _predict_lists(res, new_data=new_data)
     for code, values in ref["predict_new_data"].items():
         for i, value in enumerate(values):
             assert_close(
@@ -676,7 +683,7 @@ def check_predict_new_data_matches_statsmodels(model) -> None:
             exog=pd.DataFrame(new_data.select(x).to_dict(as_series=False))
         )
     )
-    ours = res.predict(new_data=new_data)
+    ours = _predict_lists(res, new_data=new_data)
     rtol = ReferenceTolerances.of(model).default.rtol_params
     for j, code in enumerate(res.categories):
         for i in range(new_data.height):
@@ -1052,7 +1059,7 @@ def check_raise_on_non_convergence_false_returns_result_without_raising(
 def check_predict_returns_category_probabilities(model, dataset) -> None:
     """キーはカテゴリのコードの文字列（昇順）で、各行の確率の和は1。"""
     res = model.fit_dataset(dataset)
-    probs = res.predict()
+    probs = _predict_lists(res)
     assert list(probs) == CODES
     for column in probs.values():
         assert len(column) == res.n_obs
@@ -1073,7 +1080,9 @@ def check_predict_new_data_with_training_rows_matches_in_sample(
 ) -> None:
     """学習データの`x`を`new_data`に渡すと、学習データの予測と同じ値になる。"""
     res = model.fit_dataset(dataset)
-    assert res.predict(new_data=dataset.select(X)) == res.predict()
+    assert _predict_lists(res, new_data=dataset.select(X)) == _predict_lists(
+        res
+    )
 
 
 def check_predict_new_data_returns_probabilities_for_new_rows(
@@ -1082,7 +1091,7 @@ def check_predict_new_data_returns_probabilities_for_new_rows(
     """`new_data`は`y`を持たなくてよく、行数は`new_data`に従う。"""
     res = model.fit_dataset(dataset)
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
-    probs = res.predict(new_data=new_data)
+    probs = _predict_lists(res, new_data=new_data)
     assert list(probs) == CODES
     assert all(len(column) == 2 for column in probs.values())
 
@@ -1100,7 +1109,7 @@ def check_predict_new_data_at_an_extreme_linear_predictor(
     new_data = pl.DataFrame(
         {"x1": [big, -big, largest, -largest], "x2": [0.0] * 4}
     )
-    assert res.predict(new_data=new_data) == {
+    assert _predict_lists(res, new_data=new_data) == {
         "1": [0.0, 1.0, 0.0, 1.0],
         "2": [0.0] * 4,
         "3": [0.0] * 4,
@@ -1120,7 +1129,7 @@ def check_augment_none_returns_training_data_with_probability_columns(
     assert augmented.columns == [*dataset.columns, *new_columns]
     for col in dataset.columns:
         assert augmented[col].to_list() == dataset[col].to_list()
-    probs = res.predict()
+    probs = _predict_lists(res)
     for code, col in zip(CODES, new_columns):
         assert augmented[col].dtype == pl.Float64
         assert augmented[col].to_list() == probs[code]
@@ -1134,7 +1143,7 @@ def check_augment_new_data_returns_new_data_with_probability_columns(
     augmented = res.augment(new_data=new_data)
     new_columns = [f"predicted_probability_{c}" for c in CODES]
     assert augmented.columns == ["x1", "x2", *new_columns]
-    probs = res.predict(new_data=new_data)
+    probs = _predict_lists(res, new_data=new_data)
     for code, col in zip(CODES, new_columns):
         assert augmented[col].to_list() == probs[code]
 
@@ -1169,7 +1178,7 @@ def check_pred_table_rows_and_columns_follow_categories(
 def check_pred_table_classifies_by_highest_probability(model, dataset) -> None:
     """分類は`predict()`の確率が最大のカテゴリ（同点は小さいコード）。"""
     res = model.fit_dataset(dataset)
-    probs = res.predict()
+    probs = _predict_lists(res)
     predicted = [
         int(max(CODES, key=lambda c, i=i: (probs[c][i], -int(c))))
         for i in range(res.n_obs)

@@ -291,6 +291,12 @@ def _same(a: object, b: object) -> bool:
         return a == b or (math.isnan(a) and math.isnan(b))
     if isinstance(a, pl.DataFrame):
         return isinstance(b, pl.DataFrame) and a.equals(b)
+    if isinstance(a, pl.Series):
+        return (
+            isinstance(b, pl.Series)
+            and a.name == b.name
+            and a.equals(b, null_equal=True)
+        )
     if isinstance(a, dict):
         return (
             isinstance(b, dict)
@@ -443,10 +449,11 @@ def test_restored_result_without_intercept_predicts_new_data() -> None:
     result = OLS(_frame(), y="y", x=["x1", "x2"], options=options).fit()
     clone = pickle.loads(pickle.dumps(result))
     new_data = _frame().head(5)
-    assert clone.predict(new_data=new_data) == result.predict(
-        new_data=new_data
+    assert (
+        clone.predict(new_data=new_data).to_list()
+        == result.predict(new_data=new_data).to_list()
     )
-    assert clone.predict() == result.predict()
+    assert clone.predict().to_list() == result.predict().to_list()
 
 
 # ── ラッパー（OLSResults・WLSResults・REResults）─────────────────
@@ -482,14 +489,16 @@ def test_restored_linear_results_predict_and_augment(fit) -> None:
     """`source_data`が往復に含まれるので、元のデータの全列が`augment()`に残る。"""
     result = fit()
     clone = pickle.loads(pickle.dumps(result))
-    assert clone.predict() == result.predict()
+    assert clone.predict().to_list() == result.predict().to_list()
     new_data = _frame().head(5)
-    assert clone.predict(new_data=new_data) == result.predict(
-        new_data=new_data
+    assert (
+        clone.predict(new_data=new_data).to_list()
+        == result.predict(new_data=new_data).to_list()
     )
     augmented = clone.augment()
     assert augmented.equals(result.augment())
     assert "unused" in augmented.columns
+    assert augmented.columns[-2:] == ["predicted", "residuals"]
 
 
 def test_restored_ols_result_runs_the_diagnostic_tests() -> None:
@@ -518,9 +527,10 @@ def test_restored_binary_choice_result_keeps_every_method(
     ).fit()
     clone = pickle.loads(pickle.dumps(result))
     new_data = _frame().head(7)
-    assert clone.predict() == result.predict()
-    assert clone.predict(new_data=new_data) == result.predict(
-        new_data=new_data
+    assert clone.predict().to_list() == result.predict().to_list()
+    assert (
+        clone.predict(new_data=new_data).to_list()
+        == result.predict(new_data=new_data).to_list()
     )
     assert clone.pred_table() == result.pred_table()
     assert clone.pred_table(threshold=0.3) == result.pred_table(threshold=0.3)
@@ -563,10 +573,14 @@ def test_restored_tobit_result_keeps_every_method(
             options.lower is None or options.upper is None
         ):
             continue
-        assert clone.predict(target=target) == result.predict(target=target)
-        assert clone.predict(
-            new_data=new_data, target=target
-        ) == result.predict(new_data=new_data, target=target)
+        assert (
+            clone.predict(target=target).to_list()
+            == result.predict(target=target).to_list()
+        )
+        assert (
+            clone.predict(new_data=new_data, target=target).to_list()
+            == result.predict(new_data=new_data, target=target).to_list()
+        )
         for at in MARGEFF_AT:
             assert _same(
                 clone.marginal_effects(at=at, target=target),
@@ -609,9 +623,11 @@ def test_restored_ordered_result_keeps_every_method(
         assert clone.cutpoint_names == result.cutpoint_names
         assert clone.param_names == result.param_names
         new_data = frame.head(7)
-        assert clone.predict() == result.predict()
-        assert clone.predict(new_data=new_data) == result.predict(
-            new_data=new_data
+        assert pl.DataFrame(clone.predict()).equals(
+            pl.DataFrame(result.predict())
+        )
+        assert pl.DataFrame(clone.predict(new_data=new_data)).equals(
+            pl.DataFrame(result.predict(new_data=new_data))
         )
         assert clone.pred_table() == result.pred_table()
         assert clone.augment().equals(result.augment())
@@ -1162,7 +1178,7 @@ def test_restore_rebuilds_the_design_from_any_numeric_dtype(model) -> None:
     for dep in ("y_int", "y_bool"):
         result = model(frame, y=dep, x=["x_int", "x_dec", "x1"]).fit()
         clone = pickle.loads(pickle.dumps(result))
-        assert clone.predict() == result.predict()
+        assert clone.predict().to_list() == result.predict().to_list()
         assert clone.pred_table() == result.pred_table()
         assert clone.marginal_effects() == result.marginal_effects()
 
@@ -1173,12 +1189,12 @@ def test_restored_design_matrix_comes_from_source_data() -> None:
     result = Logit(frame, y="y01", x=["x1", "x2"]).fit()
     kind, version, state = _reduce_args(result._raw)
     same = _lib._restore_pickled(kind, version, state)
-    assert same.predict() == result._raw.predict()
+    assert same.predict().to_list() == result._raw.predict().to_list()
     shifted = frame.with_columns(pl.col("x1") + 1.0)
     other = _lib._restore_pickled(
         kind, version, {**state, "source_data": shifted}
     )
-    assert other.predict() != result._raw.predict()
+    assert other.predict().to_list() != result._raw.predict().to_list()
 
 
 def test_logit_pickle_is_close_to_the_size_of_the_data() -> None:
@@ -1305,6 +1321,6 @@ def test_results_and_options_cross_a_spawned_process() -> None:
     assert returned.std_errors == local.std_errors
     assert returned.augment().equals(local.augment())
     assert described["params"] == sent.params
-    assert described["predicted"] == sent.predict()
+    assert described["predicted"] == sent.predict().to_list()
     assert described["white"] == sent.white_test().statistic
     assert described["cov_type"] == "hc1"

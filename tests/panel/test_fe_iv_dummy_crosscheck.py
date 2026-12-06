@@ -23,11 +23,15 @@
 
 ## 参照が1つだけの量（`docs/guide/verification-details.md`）
 
-- HC2・HC3の標準誤差・共分散: linearmodelsに無く、numpyで書いたダミー変数2SLSが唯一の参照
-- HC2・HC3・DKのKleibergen-Paap: ダミー変数を入れても、linearmodelsが計算するのはclassical・robust・
-  clusteredだけ。有効Fのうちhc2・hc3は上のMOP実装が参照。rk Wald Fのhc2・hc3（内生変数が1個）は
-  fixestの第一段階のWald Fが参照（`test_fe_iv_first_stage_hc_crosscheck.py`）。rk LMのhc2・hc3・
-  DKは参照が無い
+- HC2・HC3の標準誤差・共分散: linearmodelsに無く、ダミー変数を入れた2SLSへのR `ivreg` +
+  `sandwich::vcovHC`が参照（numpyの手計算との一致は生成時に確かめる）
+- HC2・HC3のKleibergen-Paap（rk LMとrk Wald F）: `benchmark/iv/references/kp_oracle.py`の手計算が唯一の
+  参照で、独立な参照ではない（`test_fe_iv_kp_oracle.py`が、パッケージのある`hc1`・クラスターと、fixestの
+  第一段階のWald Fとの一致を確かめる）。
+- DKのKleibergen-Paap: `test_fe_iv_dk_diagnostics_crosscheck.py`（R ivreg2r）。
+- 有効Fのhc2・hc3は上のMOP実装が参照。rk Wald Fのhc2・hc3（内生変数が1個）は、fixestの第一段階のWald Fも
+  参照（`test_fe_iv_first_stage_hc_crosscheck.py`）。linearmodelsが計算するのはclassical・robust・
+  clusteredのKleibergen-Paapだけ
 - hc1のKleibergen-Paap rk LM: linearmodelsの`robust`のLMはHC0基準で、本実装に`hc0`は無い（rk Wald Fは
   hc1と一致するので比べる）
 
@@ -65,7 +69,7 @@ CASES = [
     *dummy_cases(),
     *(c for c in overid_df2_cases() if c.cov.cov_type != "cluster"),
 ]
-# linearmodelsに無く、numpyの手計算だけが参照のcov_type。
+# linearmodelsに無く、R `ivreg` + `sandwich`が参照のcov_type。
 NUMPY_ONLY_COV_TYPES = ("hc2", "hc3")
 
 
@@ -221,3 +225,26 @@ def test_cluster_overid_matches_the_dummy_variable_score_test(
     assert res.overid_df == ref["overid_df"], label
     _close(res.overid_statistic, ref["overid_statistic"], f"{label}/overid")
     _p_close(res.overid_p_value, ref["overid_p_value"], f"{label}/overid_p")
+
+
+# ── HC2・HC3のKleibergen-Paap（手計算。独立な参照ではない） ──────────
+
+
+@pytest.mark.parametrize(
+    "case",
+    [case for case in CASES if case.cov.cov_type in NUMPY_ONLY_COV_TYPES],
+    ids=lambda case: case.label,
+)
+def test_hc2_hc3_kleibergen_paap_matches_the_hand_computation(
+    fixtures, case
+) -> None:
+    """rk LMとrk Wald Fを、`kp_oracle`の手計算（ダミー変数入り）と比べる。複数の内生変数のシナリオも含む。
+    オラクル自体の妥当性は`test_fe_iv_kp_oracle.py`。"""
+    kp = fit_case(case).kleibergen_paap()
+    ref = leaf(fixtures, case)
+    label = case.label
+
+    _close(kp.rk_wald_f, ref["rk_wald_f"], f"{label}/rk_wald_f")
+    _close(kp.rk_lm_statistic, ref["rk_lm_statistic"], f"{label}/rk_lm")
+    assert kp.rk_lm_df == ref["rk_lm_df"], label
+    _p_close(kp.rk_lm_p_value, ref["rk_lm_p_value"], f"{label}/rk_lm_p")

@@ -314,7 +314,7 @@ class LogitResults:
         """
         return params_table_rows(self._raw)
 
-    def predict(self, *, new_data: pl.DataFrame | None = None) -> list[float]:
+    def predict(self, *, new_data: pl.DataFrame | None = None) -> pl.Series:
         """Predicted probabilities `p_i = Λ(x_i'β̂)`.
 
         Note:
@@ -336,7 +336,8 @@ class LogitResults:
                 `fit()`.
 
         Returns:
-            Predicted probabilities, one per observation, in row
+            A `polars.Series` named `"predicted_probability"` of the
+            predicted probabilities, one per observation, in row
             order.
 
         Raises:
@@ -352,7 +353,7 @@ class LogitResults:
 
         Same `new_data` semantics as `predict()`, but returns a polars
         DataFrame (the training data, or `new_data` when given, plus a
-        new `"predicted_probability"` column) instead of a plain list.
+        new `"predicted_probability"` column) instead of a `polars.Series`.
         It exists to attach predictions back to their source rows.
 
         Args:

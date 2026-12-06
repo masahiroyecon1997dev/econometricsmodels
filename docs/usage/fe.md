@@ -29,7 +29,7 @@ print(result.r_squared_within)
 print(result.fixed_effects())  # {"id": {"a": ..., "b": ..., "c": ...}} for one-way
 ```
 
-FE has no `predict()`, `augment()` or `summary()`. See [Options and results](../api/fe.md) for the full list of options.
+FE has no `predict()` or `summary()`. `augment()` returns the data passed to `fit()` with the residuals appended as a `"residuals"` column (a `ValidationError` if the data already has a column of that name). See [Options and results](../api/fe.md) for the full list of options.
 
 ## Two-way effects
 

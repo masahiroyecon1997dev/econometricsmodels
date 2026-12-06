@@ -10,6 +10,17 @@ use pyo3_polars::PySeries;
 
 use super::errors::{internal_error, user_error};
 
+/// `augment()`が足す残差の列の名前。
+pub const RESIDUALS_COLUMN: &str = "residuals";
+
+/// `source`に残差を`"residuals"`列として付加した`polars.DataFrame`を返す（IV・FE・FEIV・REの`augment()`）。
+///
+/// # Errors
+/// [`append_predicted_columns`]と同じ（`source`が既に`"residuals"`列を持つと`ValidationError`）。
+pub fn append_residuals(source: &Bound<'_, PyAny>, residuals: &[f64]) -> PyResult<Py<PyAny>> {
+    append_predicted_column(source, RESIDUALS_COLUMN, residuals.to_vec())
+}
+
 /// `source`（Pythonの`polars.DataFrame`）に`values`を`column_name`という名前の新しい列として
 /// 付加した、新しい`polars.DataFrame`を返す。元の列と行の順序は保たれる。
 ///

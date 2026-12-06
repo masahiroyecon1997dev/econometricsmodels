@@ -270,18 +270,19 @@ def test_supports_right_censoring_only():
         "expected_uncensored",
     ],
 )
-def test_predict_returns_list_of_floats(censored_dataset, target):
+def test_predict_returns_a_float_series(censored_dataset, target):
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
     predicted = res.predict(target=target)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == censored_dataset.height
     assert all(isinstance(value, float) for value in predicted)
 
 
 def test_predict_prob_uncensored_is_a_probability(censored_dataset):
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    for prob in res.predict(target="prob_uncensored"):
+    for prob in res.predict(target="prob_uncensored").to_list():
         assert 0.0 <= prob <= 1.0
 
 
@@ -293,9 +294,9 @@ def test_predict_expected_uncensored_satisfies_decomposition_identity(
     が成り立ち、`E[y|y>0,x]`は常に下限0以上。
     """
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    observed = res.predict(target="expected_observed")
-    prob = res.predict(target="prob_uncensored")
-    conditional = res.predict(target="expected_uncensored")
+    observed = res.predict(target="expected_observed").to_list()
+    prob = res.predict(target="prob_uncensored").to_list()
+    conditional = res.predict(target="expected_uncensored").to_list()
 
     for obs, p, cond in zip(observed, prob, conditional, strict=True):
         assert cond > 0.0
@@ -311,7 +312,7 @@ def test_predict_expected_uncensored_satisfies_decomposition_identity(
         "expected_uncensored",
     ],
 )
-def test_predict_new_data_returns_list_of_floats(censored_dataset, target):
+def test_predict_new_data_returns_a_float_series(censored_dataset, target):
     """`predict(new_data=...)`（out-of-sample）が学習データと構造の
     異なる新規データに対しても同じ形状（`float`のリスト）を返すこと。
     """
@@ -320,7 +321,8 @@ def test_predict_new_data_returns_list_of_floats(censored_dataset, target):
 
     predicted = res.predict(target=target, new_data=new_data)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == 2
     assert all(isinstance(value, float) for value in predicted)
 
@@ -333,7 +335,7 @@ def test_predict_target_is_case_insensitive(
     """`target`が大文字小文字を区別せず、どの綴りでも正規形と同じ予測値になること。"""
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
     assert_argument_case_insensitive(
-        lambda label: res.predict(target=label), target, spelling
+        lambda label: res.predict(target=label).to_list(), target, spelling
     )
 
 
@@ -345,8 +347,8 @@ def _predict_at_linear_predictor(
     """
     x1 = (np.array(linear_predictors) - res.params["const"]) / res.params["x1"]
     new_data = pl.DataFrame({"x1": x1, "x2": np.zeros_like(x1)})
-    used = res.predict(new_data=new_data, target="expected_latent")
-    predicted = res.predict(new_data=new_data, target=target)
+    used = res.predict(new_data=new_data, target="expected_latent").to_list()
+    predicted = res.predict(new_data=new_data, target=target).to_list()
     return used, predicted
 
 
@@ -443,8 +445,8 @@ def test_a_bound_that_never_binds_does_not_change_the_results(dataset):
     for target in ["expected_observed", "prob_uncensored"]:
         for i, (actual, expected) in enumerate(
             zip(
-                with_far.predict(target=target),
-                without.predict(target=target),
+                with_far.predict(target=target).to_list(),
+                without.predict(target=target).to_list(),
                 strict=True,
             )
         ):
@@ -496,7 +498,7 @@ def test_predict_with_include_intercept_false_and_x_named_const(target):
         "expected_observed": xb * norm.cdf(z) + res.sigma * norm.pdf(z),
     }[target]
 
-    predicted = res.predict(new_data=new_data, target=target)
+    predicted = res.predict(new_data=new_data, target=target).to_list()
 
     assert len(predicted) == 3
     rtol = TOLERANCES["tobit_api"]["rtol_predict_closed_form"]
@@ -513,7 +515,7 @@ def test_predict_augment_take_new_data_as_keyword_only_arg(
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
 
-    assert len(res.predict(new_data=new_data)) == 2
+    assert len(res.predict(new_data=new_data).to_list()) == 2
     augmented = res.augment(new_data=new_data)
     assert augmented.height == 2
     assert "predicted_expected_observed" in augmented.columns
@@ -553,7 +555,7 @@ def test_augment_none_returns_training_data_with_predicted_column(
     for col in censored_dataset.columns:
         assert augmented[col].to_list() == censored_dataset[col].to_list()
 
-    expected = res.predict(target=target)
+    expected = res.predict(target=target).to_list()
     assert augmented[column_name].to_list() == expected
 
 
@@ -569,7 +571,9 @@ def test_augment_new_data_returns_new_data_with_predicted_column(
     assert augmented.height == 2
     assert augmented.columns == ["x1", "x2", "predicted_expected_observed"]
 
-    expected = res.predict(target="expected_observed", new_data=new_data)
+    expected = res.predict(
+        target="expected_observed", new_data=new_data
+    ).to_list()
     assert augmented["predicted_expected_observed"].to_list() == expected
 
 
@@ -583,7 +587,7 @@ def test_augment_without_intercept_matches_predict(censored_dataset):
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"], options=options).fit()
 
     augmented_none = res.augment()
-    expected_none = res.predict()
+    expected_none = res.predict().to_list()
     assert (
         augmented_none["predicted_expected_observed"].to_list()
         == expected_none
@@ -591,7 +595,7 @@ def test_augment_without_intercept_matches_predict(censored_dataset):
 
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
     augmented_new = res.augment(new_data=new_data)
-    expected_new = res.predict(new_data=new_data)
+    expected_new = res.predict(new_data=new_data).to_list()
     assert (
         augmented_new["predicted_expected_observed"].to_list() == expected_new
     )

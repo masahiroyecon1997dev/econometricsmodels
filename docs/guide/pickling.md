@@ -35,7 +35,7 @@ A restored result behaves like the original. Every property returns the same val
 
 ```python
 # Continues the first example (`result`, `restored`).
-print(restored.predict() == result.predict())  # True
+print(restored.predict().equals(result.predict()))  # True
 print(restored.augment().equals(result.augment()))  # True
 print(restored.white_test() == result.white_test())  # True
 ```
@@ -120,14 +120,14 @@ A pickle contains everything the result needs. For the results whose methods rea
 |---|---|---|
 | `OLSResults`, `WLSResults` | yes | `augment()`; for `OLSResults` also the diagnostic tests |
 | `LogitResults`, `ProbitResults`, `TobitResults`, `OrderedLogitResults`, `OrderedProbitResults` | yes | `augment()`; the design matrix is also rebuilt from it when the pickle is restored |
-| `IVResults` (also holds the first-stage results and the options) | yes | `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
-| `FEIVResults` (also holds the first-stage results and the options) | yes | `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()`, which estimate the model again (with either estimator) |
-| `FEResults`, `REResults` | no (the pickles hold the estimates and the residuals) | |
+| `IVResults` (also holds the first-stage results and the options) | yes | `augment()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
+| `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`, `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()`, which estimate the model again (with either estimator) |
+| `FEResults`, `REResults` | yes | `augment()` |
 | The results of `IVResults.first_stage()` | no | |
 
 Keeping the data is what lets a restored result call these methods. An `OLSResults` returned by `IVResults.first_stage()` has no data, so it raises `AUGMENT_REQUIRES_NEW_DATA` in `augment()` without `new_data` and `TRAINING_DATA_NOT_RETAINED` in the diagnostic tests (see [Validation and errors](validation.md) and [Error codes](error-codes.md)).
 
-The consequence is size: **for the results that keep the data, a pickle is at least as large as the DataFrame you fitted on.** For a DataFrame of three float columns with 100,000 rows (about 2.4 MB), the pickle of a `LogitResults` is about 2.4 MB (the DataFrame plus the coefficients), and that of an `OLSResults` about 4.0 MB, because it also holds the residuals and fitted values (two values per row). Logit, Probit, Tobit, OrderedLogit and OrderedProbit do not store their design matrix: it is rebuilt from the DataFrame when the pickle is restored, with the same column extraction as `fit()`, so restoring costs about as much as reading the columns again. The pickles of `FEResults` and `REResults` are usually smaller than the DataFrame, because they hold no copy of it. The time to pickle grows in proportion to the size.
+The consequence is size: **for the results that keep the data, a pickle is at least as large as the DataFrame you fitted on.** For a DataFrame of three float columns with 100,000 rows (about 2.4 MB), the pickle of a `LogitResults` is about 2.4 MB (the DataFrame plus the coefficients), and that of an `OLSResults` about 4.0 MB, because it also holds the residuals and fitted values (two values per row). Logit, Probit, Tobit, OrderedLogit and OrderedProbit do not store their design matrix: it is rebuilt from the DataFrame when the pickle is restored, with the same column extraction as `fit()`, so restoring costs about as much as reading the columns again. `FEResults` and `REResults` keep the DataFrame too, so their pickles are also at least as large as it. The time to pickle grows in proportion to the size.
 
 When only the numbers are needed, take them out of the result before sending it, instead of sending the result:
 

@@ -262,11 +262,11 @@ def _predicted_columns(result, added: list[str]) -> dict[str, list[float]]:
     prediction = result.predict()
     if isinstance(prediction, dict):
         return {
-            f"predicted_probability_{code}": column
+            f"predicted_probability_{code}": column.to_list()
             for code, column in prediction.items()
         }
     assert len(added) == 1
-    return {added[0]: prediction}
+    return {added[0]: prediction.to_list()}
 
 
 def _new_data() -> pl.DataFrame:
@@ -497,6 +497,13 @@ def test_augment_appends_the_prediction_after_the_original_columns(
 
     added = [c for c in augmented.columns if c not in data.columns]
     assert augmented.columns == [*data.columns, *added]
+    if "residuals" in added:
+        # OLSとWLSは学習データのとき残差の列も付ける（予測値の列の後ろ）。
+        assert added[-1] == "residuals"
+        assert augmented["residuals"].to_list() == pytest.approx(
+            result.residuals.to_list(), rel=1e-12
+        )
+        added.remove("residuals")
     expected = _predicted_columns(result, added)
     assert added == list(expected)
     for name, values in expected.items():

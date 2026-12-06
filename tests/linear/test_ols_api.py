@@ -84,7 +84,7 @@ def test_residuals_sum_near_zero(dataset):
     """残差の和が0に近いこと（定数項ありOLSの性質）。"""
     our_res = our_fit(dataset)
     assert_close(
-        sum(our_res.residuals),
+        sum(our_res.residuals.to_list()),
         0.0,
         "sum(residuals)",
         rtol=0.0,
@@ -241,7 +241,7 @@ def test_predict_none_matches_statsmodels_fitted_values(wide_dataset):
     sm_res = sm_fit(wide_dataset, x=WIDE_X)
     res = our_fit(wide_dataset, x=WIDE_X)
 
-    predicted = res.predict()
+    predicted = res.predict().to_list()
 
     assert len(predicted) == len(wide_dataset)
     for i, (value, expected) in enumerate(zip(predicted, sm_res.fittedvalues)):
@@ -258,7 +258,9 @@ def test_predict_new_data_matches_statsmodels(wide_dataset):
     sm_res = sm_fit(wide_dataset, x=WIDE_X)
 
     new_data = wide_new_data()
-    predicted = res.predict(new_data=new_data.select(reversed(WIDE_X)))
+    predicted = res.predict(
+        new_data=new_data.select(reversed(WIDE_X))
+    ).to_list()
 
     expected = sm_res.predict(sm.add_constant(new_data.to_numpy()))
 
@@ -281,7 +283,7 @@ def test_predict_new_data_without_intercept_matches_statsmodels():
 
     new_x1 = np.array([1.0, 2.0, -3.0])
     new_data = pl.DataFrame({"x1": new_x1})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
     expected = sm_res.predict(new_x1.reshape(-1, 1))
 
     for i, (value, exp) in enumerate(zip(predicted, expected)):
@@ -310,7 +312,7 @@ def test_predict_with_include_intercept_false_and_x_named_const():
     res = OLS(df, y="y", x=["const", "x2"], options=options).fit()
 
     new_data = pl.DataFrame({"const": [100.0, 200.0], "x2": [10.0, 20.0]})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
 
     coef_const = res.params["const"]
     coef_x2 = res.params["x2"]
@@ -327,7 +329,8 @@ def test_predict_new_data_structure(wide_dataset):
 
     predicted = res.predict(new_data=new_data)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == 2
     assert all(isinstance(value, float) for value in predicted)
 
@@ -347,12 +350,17 @@ def test_augment_none_returns_training_data_with_predicted_column(
 
     assert isinstance(augmented, pl.DataFrame)
     assert augmented.height == wide_dataset.height
-    assert augmented.columns == [*wide_dataset.columns, "predicted"]
+    assert augmented.columns == [
+        *wide_dataset.columns,
+        "predicted",
+        "residuals",
+    ]
     for col in wide_dataset.columns:
         assert augmented[col].to_list() == wide_dataset[col].to_list()
 
-    expected = res.predict()
+    expected = res.predict().to_list()
     assert augmented["predicted"].to_list() == expected
+    assert augmented["residuals"].to_list() == res.residuals.to_list()
 
 
 def test_augment_new_data_returns_new_data_with_predicted_column(
@@ -372,7 +380,7 @@ def test_augment_new_data_returns_new_data_with_predicted_column(
     for col in WIDE_X:
         assert augmented[col].to_list() == new_data[col].to_list()
 
-    expected = res.predict(new_data=new_data)
+    expected = res.predict(new_data=new_data).to_list()
     assert augmented["predicted"].to_list() == expected
 
 
@@ -401,12 +409,12 @@ def test_augment_without_intercept_matches_predict():
     res = OLS(df, y="y", x=["x1"], options=options).fit()
 
     augmented_none = res.augment()
-    expected_none = res.predict()
+    expected_none = res.predict().to_list()
     assert augmented_none["predicted"].to_list() == expected_none
 
     new_data = pl.DataFrame({"x1": [10.0, 20.0]})
     augmented_new = res.augment(new_data=new_data)
-    expected_new = res.predict(new_data=new_data)
+    expected_new = res.predict(new_data=new_data).to_list()
     assert augmented_new["predicted"].to_list() == expected_new
 
 

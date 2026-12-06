@@ -30,6 +30,10 @@ A one-way model and a two-way model on a balanced panel (every combination of en
 - Rows may repeat the same combination of values of the columns of `effects` (the columns need not be an entity and a period). A panel with a repeated combination is not balanced, because balance requires every combination exactly once.
 - The following are rejected rather than handled: a group with a single observation in any column of `effects`, a regressor that the effects absorb completely (for example one that is constant within every entity), and an outcome with no variation left after the effects are removed. See [Validation and errors](../guide/validation.md).
 
+## Residuals: `residuals`
+
+`residuals` are the residuals of the within regression, \(\hat\varepsilon_{it} = y_{it} - x_{it}'\hat\beta - \hat\alpha_{it}\), where \(\hat\alpha_{it}\) is the sum of the estimated effects of the observation ([`fixed_effects()`](#fixed-effects-fixed_effects)). They are on the scale of \(y\), but the fixed effects are removed, so \(y_{it} - x_{it}'\hat\beta\) is not equal to them. They are the `resid` of `fixest` and the `resids` of `linearmodels`' `PanelOLS`.
+
 ## Degrees of freedom
 
 \[

@@ -222,6 +222,7 @@ class FEResults:
     - Residuals: `residuals` (within-transformed).
     - Methods: `fixed_effects()` (the estimated effect of every group,
       for each effects column of the model),
+      `augment()` (the data plus a `"residuals"` column),
       `params_table()`.
 
     Note:
@@ -298,9 +299,38 @@ class FEResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
-        """Within-transformed residuals (in observation order)."""
+    def residuals(self) -> pl.Series:
+        """Residuals with the fixed effects removed (in observation
+        order): `y - Xβ̂ - α̂`, where `α̂` is the sum of the estimated
+        effects of the observation (`fixed_effects()`). They are the
+        residuals of the within regression, on the scale of `y`, and
+        equal `resid` of fixest and `resids` of linearmodels'
+        `PanelOLS`. Because the effects are removed, `y - Xβ̂` is not
+        equal to them.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:

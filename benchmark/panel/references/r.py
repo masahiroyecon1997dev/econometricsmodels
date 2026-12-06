@@ -101,6 +101,12 @@ def default_dk_bandwidth(csv_path: Path, time_col: str = "time") -> int:
     return hac_auto_lag(pl.read_csv(csv_path)[time_col].n_unique())
 
 
+# RE（plm）の行ごとの`residuals`。`cov_type`に依らないので、`run_r`の3番目の
+# 引数（`cov_type`の位置）に`oneway`か`twoways`を渡す。
+_PLM_RE_RESIDUALS_R_SCRIPT = (
+    Path(__file__).resolve().parent / "run_plm_re_residuals.R"
+)
+
 # 2-way RE（plm、`model = "random"`・`effect = "twoways"`）。係数・標準誤差・
 # 分散成分・重み・ハウスマン検定・手計算のR²・AIC/BICを1回で返す。
 _PLM_RE_TWO_WAY_R_SCRIPT = (
@@ -615,3 +621,31 @@ def run_dk_kernel_plm_r(
     result = normalize_names(raw, scalar_keys=scalar_keys)
     result["cov_params"] = normalize_cov_params(raw["cov_params"])
     return result
+
+
+def run_re_residuals_plm_r(
+    csv_path: Path,
+    formula: str,
+    *,
+    two_way: bool,
+    entity_col: str = "entity",
+    time_col: str = "time",
+) -> list[float]:
+    """`run_plm_re_residuals.R`を呼び、plmのREの行ごとの`residuals`
+    （準偏差変換後の回帰の残差、CSVの行の順）を得る。
+
+    Args:
+        csv_path: データCSV。
+        formula: `plm`の回帰式（例: "y ~ x1 + x2"）。
+        two_way: `True`なら個体＋時点の2-way（バランスパネル）、`False`なら1-way。
+        entity_col: エンティティ識別子の列名。
+        time_col: 時点識別子の列名。
+    """
+    raw = run_r(
+        _PLM_RE_RESIDUALS_R_SCRIPT,
+        csv_path,
+        formula,
+        "twoways" if two_way else "oneway",
+        extra_args=[entity_col, time_col],
+    )
+    return [float(v) for v in raw["residuals"]]

@@ -77,6 +77,8 @@ for cov_type in ("classical", "hc3"):
 
 `OLSResults` exposes coefficients, standard errors, etc. as dictionaries keyed by coefficient name (`str`). If you need a row-oriented listing — e.g. for a REST API response — use `params_table()`.
 
+`residuals` (in observation order) is a polars `Series` named `"residuals"`, not a list. Use `result.residuals.to_list()` for a plain list, for example before `json.dumps`.
+
 ```python
 for row in result.params_table():
     print(row["param_name"], row["param"], row["std_error"], row["p_value"])
@@ -135,10 +137,10 @@ fitted = result.predict()
 new_data = pl.DataFrame({"x1": [13.0, 14.0]})
 predicted = result.predict(new_data=new_data)
 
-print(predicted)  # [..., ...] (a plain list of floats)
+print(predicted)  # a polars Series named "predicted"
 ```
 
-`OLSResults.augment()` takes the same `new_data` argument, but instead returns the source data (the training data, or `new_data` when given) with the predicted values appended as a `"predicted"` column — a polars DataFrame rather than a plain list. No other method returns a DataFrame: results give plain Python values (numbers, lists and `dict`s) and the package's own result objects, such as those of the diagnostic methods. WLS, Logit, Probit, Tobit, OrderedLogit and OrderedProbit also have `augment()`.
+`OLSResults.augment()` takes the same `new_data` argument, but instead returns the source data (the training data, or `new_data` when given) with the predicted values appended as a `"predicted"` column — a polars DataFrame rather than a Series. For the training data (`new_data=None`) a `"residuals"` column follows `"predicted"`; with `new_data` there is none, even if `new_data` contains `y`. If the data already has a column named `"predicted"` or `"residuals"`, `augment()` raises a `ValidationError` instead of overwriting it. Besides `augment()`, `predict()` and `residuals` return a polars `Series` (named `"predicted"` and `"residuals"`, like the columns of `augment()`); the other results are plain Python values (numbers, lists and `dict`s) and the package's own result objects, such as those of the diagnostic methods. WLS, Logit, Probit, Tobit, OrderedLogit and OrderedProbit also have `augment()`.
 
 ```python
 augmented = result.augment(new_data=new_data)

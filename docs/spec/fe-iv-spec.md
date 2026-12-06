@@ -98,7 +98,7 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
 
 - 第一段階は内生変数ごとに`FeEstimator`の後半（変換済みの列を受け取る内部経路）で1回だけ推定し、`X̂`の作成（2SLS）と`first_stage()`の両方に使う
   （IVの第一段階が二重に計算される問題を最初から避ける）。ループは`fe_iv/common/first_stage.rs`の`run_first_stages`で、FE-2SLSとFE-GMMが共有する。
-  GMMは第一段階を**点推定・共分散・Waldの後**に回す（GMMのエラーを先に返し、点推定に使った行列は第一段階の前に手放す）。GMMの`fit()`は第一段階の分だけ重くなる。
+  GMMは第一段階を**点推定の前**に回す（共線な外生変数・操作変数を`GMM_WEIGHT`でなく`stage=FIRST_STAGE`・`columns`つきで報告するため。第一段階は点推定に依存しない）。第一段階の要約（残差・係数）は点推定の間も持つが、`tilde`は元々最後まで持つのでピークRSSは変わらない（実測、`docs/performance/fe_iv.md`）。GMMの`fit()`は第一段階の分だけ重くなる。
 - `first_stage()`は既存の`FEResults`を返す（`f_statistic`等は`None`）。結果を作るとき、**固定効果の辞書をその場で計算して`LazyFixedEffects::Computed`にする**
   （`FeEstimator`を保持しない。辞書は個体数に比例する小さなもの）。残るのは内生変数ごとの残差（8nバイト）とスカラー・係数類だけで、第一段階側でも
   `fixed_effects()`が使える。`FeEstimator`から`FEResult`を作る変換は`engine_pybind`内の`pub(crate)`関数で、Pythonから見える面は増えない。
@@ -272,7 +272,7 @@ IV本体の`compute_first_stage_with`と同じ方針。
 説明変数側の2つに`argument`パラメータ（`x`（FE）・`x_exog`・`x_endog`・`instruments`）を持たせ、文面とhintを`{argument}`で書く。個体内で一定の操作変数（時間不変）が典型的な誤りなので、
 hintで指摘する。変換後の分散ゼロ検出は全役割に対しこの2分類で報告する。該当列は役割ごとに全て`columns`で報告し、役割は`x_exog`・`x_endog`・`instruments`の順に最初に該当列がある役割だけを返す（`error-handling.md`5.3章）。
 
-GMMは第一段階を点推定・共分散・Waldの後に回すので、共線な外生変数・操作変数は先に`MATRIX_NEAR_SINGULAR`（`DESIGN_MATRIX_SINGULAR`＋`stage`ではない）になる。点推定が通ったうえで第一段階が失敗する入力（例えば内生変数を操作変数が完全に説明する）は、2SLSと同じく`stage=FIRST_STAGE`つきで返る。エラーの`model`は`"FEIV"`（推定量によらない。IVの`"IV"`と同じ）。
+GMMも第一段階を点推定の前に回すので、共線な外生変数・操作変数は2SLSと同じく`DESIGN_MATRIX_SINGULAR`（`stage=FIRST_STAGE`・`endog_name`・`columns`）で返り、内生変数を操作変数が完全に説明する入力も`stage=FIRST_STAGE`つきで返る。内生変数どうしの完全な共線は、点推定の前に構造式の`X̃`のランクを検査して`stage=SECOND_STAGE`・`columns`つきで返す（検査が無いと`Ĝ`のランク落ちで`GMM_BREAD`になり列名が出ない）。この検査は`Columns`（列のランク落ち・条件数`1e12`超）だけを弾き、`MAX_EQUILIBRATED_CONDITION`（`5e7`）を超えるだけの`GramMatrix`は弾かない: GMMの推定量は`X̃`の正規方程式でなく`(X'ZWZ'X)⁻¹`を使うので`X̃`単独の悪条件は推定の妨げにならず、`Ĝ`の悪条件は`GMM_BREAD`が見る（FE-2SLSが検査するのは`X̂`で、`X̃`ではない）。GMMの重み・共分散・Waldのエラーは、これらの後に返る。`c_stat()`は`fit()`が成功した結果からしか呼べず、`fit()`が共線を先に弾く。`c_stat()`が検定する操作変数・内生変数の入れ替えは、`fit()`が通った列の部分集合・移動なので、共線列の報告が`c_stat()`で別に要ることはない。エラーの`model`は`"FEIV"`（推定量によらない。IVの`"IV"`と同じ）。
 `C_STATISTIC_UNKNOWN_VARIABLE`・`C_STATISTIC_UNDEFINED`のhintはIV・FEIVで通じる中立な文面にしてある。
 
 `test_validation_order`での検査順（FEIV。`feiv`・`feiv_gmm`）: `effects`の列数 → `x_endog`の空 → 役割の重複 → 内の重複 → `dk_time`の役割。`INSUFFICIENT_INSTRUMENTS`はエンジンの`fit`の中
@@ -326,7 +326,7 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 クラスターの全ケース（`cluster_overid_cases()`、`fe_iv_overid_crosscheck.json`）で比べる。凍結シナリオの過剰識別は全て自由度1なので、`multi_endog`のCSVで
 内生変数を1個にした自由度2のケース（`overid_df2_cases()`）を足してある（`fixest_cases()`に入れるとFE-GMM等のケースも増えるので別にする）。独立クロスチェックは
 `plm(y ~ x | x2 + z, model = "within")`（1-wayの標準誤差）、`linearmodels.IV2SLS`にダミーを明示した2SLS（LSDV。係数・古典/HC1の標準誤差・Sargan・Wu-Hausman・部分F・CD・KP・R²。
-`PanelOLS._rsquared(params)`でR²）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
+`PanelOLS._rsquared(params)`でR²）、`ivreg2r`（DKのrk LM・rk Wald F。`ivreg2r_dk_cases()`の全ケースで、全水準のダミーを外生変数に入れ、`dkraay`に本実装のバンド幅+1を渡す。実測3e-13。有効Fは返さない。`test_fe_iv_dk_diagnostics_crosscheck.py`）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
 `benchmark/iv/references/mop_oracle.py`にダミーを外生変数として渡す。
 
 **FE-GMM**: 主は`linearmodels.IVGMM`をwithin変換後のデータ（切片なし）に適用（係数・重み・Hansen J・反復回数）。標準誤差は漸近共分散×小標本補正のスカラー（手書き）。
@@ -345,7 +345,7 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 
 **`plm`**: `vcovHC(white1, HC0)`×`n/(n−k−G)`がHC1、`vcovHC(arellano, HC0)`×`G/(G−1)·(n−1)/(n−k−1)`が個体クラスター、`vcovSCC(HC0, maxlag)`×`T/(T−1)·(n−1)/(n−k−G)`がDKに一致する
 （構造残差と`X̂`のサンドイッチ。第二段階の残差を使うと一致しない）。`plm`のHC2・HC3はレバレッジに固定効果の分を含まず本実装と定義が違うので、参照にしない。
-HC2・HC3は手計算のダミー変数2SLS（numpy）だけが参照（`verification-details.md`の単一リファレンスの例外に載せる）。
+HC2・HC3はダミー変数入りの2SLSに対するR `ivreg` + `sandwich::vcovHC`が参照（定数項なし。レバレッジは第二段階の`X̂`のもので本実装と同じ定義。numpyの手計算との一致は生成時に確かめる）。fixest・plmは使えない。
 
 **`linearmodels.IV2SLS`にダミーを入れた照合**: クラスターはダミーを全て`K`に数えるので、一致するのは**1-wayの個体FE × 時点クラスター**だけ。hc1のrk LMはlinearmodelsがHC0基準なので比べない。
 `PanelOLS._rsquared(params)`の返り値の順は`(overall, within, between)`。2-wayのwithinはlinearmodelsが個体のみの別定義なので、ダミー射影の手計算にする。3-wayは`PanelOLS`が扱えずR²の参照なし。

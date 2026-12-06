@@ -15,9 +15,11 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+import numpy as np
 import polars as pl
 import pytest
 from _assertions import assert_params_table_matches_attributes
+from _constants import WIDE_X
 from _dtype_helpers import make_frame
 from econometricsmodels import (
     FE,
@@ -56,6 +58,25 @@ _ROW_KEYS = {
 }
 
 
+def _base_frame() -> pl.DataFrame:
+    return make_frame(7)
+
+
+def _wide_frame() -> pl.DataFrame:
+    """説明変数を`x1`〜`x8`にし、重み`w`を1ではない値にした入力。
+
+    列の数が多いときに並びが保たれることと、重みが1でないWLSで構造が変わらない
+    ことを確かめるための入力。
+    """
+    rng = np.random.default_rng(11)
+    frame = make_frame(7)
+    extra = {name: rng.normal(0.0, 1.0, frame.height) for name in WIDE_X[2:]}
+    return frame.with_columns(
+        pl.Series("w", rng.uniform(0.5, 1.5, frame.height)),
+        *(pl.Series(name, values) for name, values in extra.items()),
+    )
+
+
 @dataclass(frozen=True)
 class Case:
     """手法ごとの呼び出し方と、期待するパラメータ名の並び。"""
@@ -67,6 +88,8 @@ class Case:
     y: str
     # `param_names`の期待値。
     param_names: tuple[str, ...]
+    # 入力の作り方。
+    data: Callable[[], pl.DataFrame] = _base_frame
 
 
 def _fit(model_cls, args: dict[str, Any], options=None):
@@ -84,6 +107,20 @@ CASES = [
         _fit(WLS, {"y": "y", "x": _X, "weight": "w"}),
         "y",
         ("const", "x1", "x2"),
+    ),
+    Case(
+        "ols_wide",
+        _fit(OLS, {"y": "y", "x": WIDE_X}),
+        "y",
+        ("const", *WIDE_X),
+        _wide_frame,
+    ),
+    Case(
+        "wls_wide",
+        _fit(WLS, {"y": "y", "x": WIDE_X, "weight": "w"}),
+        "y",
+        ("const", *WIDE_X),
+        _wide_frame,
     ),
     Case(
         "logit",
@@ -138,26 +175,23 @@ CASES = [
 ]
 
 
-@pytest.fixture(scope="module")
-def frame() -> pl.DataFrame:
-    return make_frame(7)
-
-
 @pytest.fixture(scope="module", params=CASES, ids=lambda case: case.name)
-def fitted(request, frame):
+def fitted(request):
+    """`(ケース, 入力, 推定結果)`。"""
     case = request.param
-    return case, case.fit(frame)
+    df = case.data()
+    return case, df, case.fit(df)
 
 
 def test_param_names_follow_the_documented_order(fitted):
     """`param_names`は手法ごとの並び（定数項・傾き・`sigma`・閾値の位置）になる。"""
-    case, res = fitted
+    case, _, res = fitted
     assert res.param_names == list(case.param_names)
 
 
 def test_params_table_has_one_row_per_parameter(fitted):
     """`params_table()`は、パラメータ1つにつき1行で、行のキーと値が属性と一致する。"""
-    case, res = fitted
+    case, _, res = fitted
     table = res.params_table()
 
     assert isinstance(table, list)
@@ -169,7 +203,7 @@ def test_params_table_has_one_row_per_parameter(fitted):
 
 def test_conf_int_has_an_ordered_interval_per_parameter(fitted):
     """`conf_int`は、パラメータ名をキーにした（下限, 上限）で、下限が上限より小さい。"""
-    case, res = fitted
+    case, _, res = fitted
     assert isinstance(res.conf_int, dict)
     assert list(res.conf_int) == list(case.param_names)
     for name, (lower, upper) in res.conf_int.items():
@@ -178,14 +212,14 @@ def test_conf_int_has_an_ordered_interval_per_parameter(fitted):
 
 def test_estimate_dicts_share_the_parameter_names(fitted):
     """`params`・`std_errors`・`test_stats`・`p_values`は、同じキーを同じ順に持つ。"""
-    case, res = fitted
+    case, _, res = fitted
     expected = list(case.param_names)
     for field in ("params", "std_errors", "test_stats", "p_values"):
         assert list(getattr(res, field)) == expected, field
 
 
-def test_n_obs_and_dep_var_name(fitted, frame):
+def test_n_obs_and_dep_var_name(fitted):
     """`n_obs`は入力の行数、`dep_var_name`は`y`に渡した列名。"""
-    case, res = fitted
-    assert res.n_obs == frame.height
+    case, df, res = fitted
+    assert res.n_obs == df.height
     assert res.dep_var_name == case.y

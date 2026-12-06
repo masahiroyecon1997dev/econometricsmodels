@@ -28,6 +28,10 @@
 出ることを確かめる。2つの故障が互いの成立を打ち消す組（片方が`cov_type`を書き換えて、
 もう片方の故障が「使われている」状態になる等）と、同じキーに別の値を入れる組は、
 組合せから除く（`compose`）。
+
+同じ順位の組は、手法ごとの`SAME_RANK_ORDER`に書いた順序で確かめる（未使用のオプション
+同士、`y`と`weight`の重複、`x_exog`・`x_endog`・`instruments`の列の探索順等）。この順序は
+実装が今決めているもので、公開の契約ではない。
 """
 
 from __future__ import annotations
@@ -109,6 +113,7 @@ _LINEAR_FAULTS = (
     "unknown_cov_type",
     "unused_cluster",
     "unused_hac_lags",
+    "unused_hac_time",
     "missing_time_option",
     "missing_cluster_option",
     "duplicate_x",
@@ -160,16 +165,25 @@ _IV_FAULTS = (
     "unknown_gmm_weight_type",
     "unused_cluster",
     "unused_hac_lags",
+    "unused_hac_time",
     "unused_gmm_max_iter",
     "unused_gmm_tol",
+    "unused_raise_on_non_convergence",
     "missing_time_option",
     "missing_cluster_option",
     "duplicate_x",
+    "duplicate_endog",
+    "duplicate_instrument",
     "y_in_x",
+    "shared_endog_exog",
+    "shared_instrument_endog",
     "const_in_x",
+    "const_in_endog",
+    "const_in_instrument",
     "empty_x",
     "missing_y",
     "missing_x",
+    "missing_endog",
     "missing_instrument",
     "missing_cluster_column",
     "missing_time_column",
@@ -189,6 +203,7 @@ _PANEL_FAULTS = (
     "missing_cluster_option",
     "fractional_dk_bandwidth",
     "duplicate_x",
+    "duplicate_effects",
     "y_in_x",
     "empty_x",
     "effects_empty",
@@ -213,13 +228,23 @@ _PANEL_ARGS = {"y": "y", "x": _X, "effects": ["entity"]}
 _FE_IV_ARGS = {**_IV_ARGS, "effects": ["entity"]}
 # FEIVの`x_endog`・`instruments`の空の検査は`effects`の列数の次。FEIVは固定効果が切片を
 # 吸収して切片を足さないので、`const_in_x`は当てはめない。
-_FE_IV_FAULTS = (*_PANEL_FAULTS, "missing_instrument")
+_FE_IV_FAULTS = (
+    *_PANEL_FAULTS,
+    "duplicate_endog",
+    "duplicate_instrument",
+    "shared_endog_exog",
+    "shared_instrument_endog",
+    "missing_endog",
+    "missing_instrument",
+)
 _FE_GMM_FAULTS = (
     *_FE_IV_FAULTS,
     "unknown_gmm_type",
     "unknown_gmm_weight_type",
     "unused_gmm_max_iter",
     "unused_gmm_tol",
+    "unused_raise_on_non_convergence",
+    "unused_gmm_weight_type",
     "missing_weight_cluster_option",
 )
 
@@ -423,7 +448,7 @@ class Fault:
 # `gmm_max_iter`(3) → `gmm_tol`(4) → `y`の値・打ち切り境界(5)。順序モデルは`y`の値を
 # 整数(5) → カテゴリ数(6) → 欠番(7)の順に調べ、閾値の名前との衝突(8) → 定数の`y`(9) →
 # 定数の列(10)が続く。
-# 同じ順位の故障は、組にしない。
+# 同じ順位の故障は`rank`では組にせず、`SAME_RANK_ORDER`が手法ごとの順序を持つ。
 FAULTS = {
     f.id: f
     for f in [
@@ -512,6 +537,18 @@ FAULTS = {
             params={"option": "gmm_tol"},
         ),
         Fault(
+            "unused_hac_time",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "hac_time"},
+        ),
+        Fault(
+            "unused_raise_on_non_convergence",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "raise_on_non_convergence"},
+        ),
+        Fault(
             "unused_gmm_weight_type",
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
@@ -554,6 +591,44 @@ FAULTS = {
             params=_dup_x,
         ),
         Fault(
+            "duplicate_endog",
+            (4, 3),
+            code=ErrorCode.ROLE_DUPLICATE_COLUMN,
+            params={"column": "x1", "argument": "x_endog"},
+        ),
+        Fault(
+            "duplicate_instrument",
+            (4, 3),
+            code=ErrorCode.ROLE_DUPLICATE_COLUMN,
+            params={"column": "z", "argument": "instruments"},
+        ),
+        Fault(
+            "duplicate_effects",
+            (4, 3),
+            code=ErrorCode.ROLE_DUPLICATE_COLUMN,
+            params={"column": "entity", "argument": "effects"},
+        ),
+        Fault(
+            "shared_endog_exog",
+            (4, 2),
+            code=ErrorCode.ROLE_COLUMN_OVERLAP,
+            params={
+                "column": "x2",
+                "argument": "x_endog",
+                "other_argument": "x_exog",
+            },
+        ),
+        Fault(
+            "shared_instrument_endog",
+            (4, 2),
+            code=ErrorCode.ROLE_COLUMN_OVERLAP,
+            params={
+                "column": "x1",
+                "argument": "instruments",
+                "other_argument": "x_endog",
+            },
+        ),
+        Fault(
             "y_in_x",
             (4, 2),
             code=ErrorCode.ROLE_COLUMN_OVERLAP,
@@ -564,6 +639,18 @@ FAULTS = {
             (4, 6),
             code=ErrorCode.INTERCEPT_NAME_COLLISION,
             params=lambda m: {"argument": m.x_role},
+        ),
+        Fault(
+            "const_in_endog",
+            (4, 6),
+            code=ErrorCode.INTERCEPT_NAME_COLLISION,
+            params={"argument": "x_endog"},
+        ),
+        Fault(
+            "const_in_instrument",
+            (4, 6),
+            code=ErrorCode.INTERCEPT_NAME_COLLISION,
+            params={"argument": "instruments"},
         ),
         Fault(
             "empty_x",
@@ -642,6 +729,12 @@ FAULTS = {
             (5, 1),
             column="no_such_weight",
             argument="weight",
+        ),
+        Fault(
+            "missing_endog",
+            (5, 1),
+            column="no_such_endog",
+            argument="x_endog",
         ),
         Fault(
             "missing_instrument",
@@ -820,15 +913,27 @@ _Y_CHANGERS = frozenset(
     }
 )
 # `gmm_type="iterated"`を選ぶと使われてしまう、`gmm_max_iter`/`gmm_tol`の未使用の故障。
-_UNUSED_WITHOUT_ITERATED = frozenset({"unused_gmm_max_iter", "unused_gmm_tol"})
+_UNUSED_WITHOUT_ITERATED = frozenset(
+    {
+        "unused_gmm_max_iter",
+        "unused_gmm_tol",
+        "unused_raise_on_non_convergence",
+    }
+)
 # `hac`/`dk`を選ぶと使われてしまう、`hac_lags`/`dk_*`の未使用の故障。
 _UNUSED_WITHOUT_TIME_COV = frozenset(
     {
         "unused_hac_lags",
+        "unused_hac_time",
         "unused_dk_bandwidth",
         "unused_dk_time",
         "unused_dk_kernel",
     }
+)
+# `"const"`を別々のロールに入れる故障。同時に混ぜると`"const"`がロール間の重複
+# （段階4の前の順位のエラー）になり、`"const"`の衝突が成立しない。
+_CONST_FAULTS = frozenset(
+    {"const_in_x", "const_in_endog", "const_in_instrument"}
 )
 # `cluster`を指定していないことが故障になるもの。
 _MISSING_CLUSTER = frozenset(
@@ -858,6 +963,10 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"cluster": "cluster"}
         case "unused_hac_lags":
             return {}, {"hac_lags": 2}
+        case "unused_hac_time":
+            return {}, {"hac_time": "t"}
+        case "unused_raise_on_non_convergence":
+            return {}, {"raise_on_non_convergence": False}
         case "unused_dk_bandwidth":
             return {}, {"dk_bandwidth": 2}
         case "unused_dk_time":
@@ -884,6 +993,32 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"gmm_weight_type": "cluster"}
         case "duplicate_x":
             return {x_role: [base_x[0], base_x[0]]}, {}
+        case "duplicate_endog":
+            return {"x_endog": [*method.base_args["x_endog"]] * 2}, {}
+        case "duplicate_instrument":
+            return {
+                "instruments": [method.base_args["instruments"][0]] * 2
+            }, {}
+        case "duplicate_effects":
+            return {"effects": ["entity", "entity"]}, {}
+        case "shared_endog_exog":
+            # `x_endog`に、`x_exog`と同じ列を足す。
+            return {"x_endog": [*method.base_args["x_endog"], "x2"]}, {}
+        case "shared_instrument_endog":
+            # `instruments`に、`x_endog`と同じ列を足す。
+            return {
+                "instruments": [*method.base_args["instruments"], "x1"]
+            }, {}
+        case "const_in_endog":
+            return {"x_endog": ["const", *method.base_args["x_endog"]]}, {}
+        case "const_in_instrument":
+            return {
+                "instruments": ["const", *method.base_args["instruments"]]
+            }, {}
+        case "missing_endog":
+            return {
+                "x_endog": [*method.base_args["x_endog"], "no_such_endog"]
+            }, {}
         case "y_in_x":
             return {x_role: [method.base_args["y"], *base_x]}, {}
         case "const_in_x":
@@ -983,7 +1118,10 @@ def compose(
     - `gmm_max_iter`/`gmm_tol`の未使用の故障と、`gmm_type="iterated"`を選ぶ故障
       （選ぶと`gmm_max_iter`/`gmm_tol`は使われる）
     - 「`cluster`が無い」故障と、`cluster`を指定する故障
+    - `"const"`を別々のロールに入れる故障同士（`"const"`がロール間の重複になる）
     """
+    if early in _CONST_FAULTS and late in _CONST_FAULTS:
+        return None
     e_args, e_opts = changes(method, early)
     l_args, l_opts = changes(method, late)
     # `cluster`を指定する故障と混ぜると、`cluster`の欠落が成立しない。
@@ -1020,6 +1158,115 @@ def compose(
 
 BOUNDARIES = [(2, 3), (3, 4), (4, 5), (5, 6), (6, 7)]
 
+# 同じ順位の故障の報告順。手法ごとに、段階ごとの順序つきの組を並べる。順序が手法で違う
+# （例: 未使用のオプションは、FE/REが`cluster` → `dk_*`、OLS/WLSが`cluster` → `hac_*`）ので、
+# 順位ではなく手法ごとの表で固定する。これらの順序は実装が今決めているもので、公開の
+# 契約ではない（`docs/guide/validation.md`には載せない）。段階7（推定の検査）の同順位は、
+# 順序を決めてから足す。
+#
+# 組の中で`compose`が混ぜられない対（同じ引数に別の値を入れる`uint128_x`と`missing_x`等）は、
+# 検査から外れる。`"const"`を別々のロールに入れる故障（`const_in_x`・`const_in_endog`・
+# `const_in_instrument`）は、同時に入れると`"const"`がロール間の重複になるので、表に載せない。
+_UNUSED_HAC = ("unused_cluster", "unused_hac_lags", "unused_hac_time")
+_UNUSED_DK = (
+    "unused_cluster",
+    "unused_dk_time",
+    "unused_dk_bandwidth",
+    "unused_dk_kernel",
+)
+_UNUSED_GMM_ITER = (
+    "unused_gmm_max_iter",
+    "unused_gmm_tol",
+    "unused_raise_on_non_convergence",
+)
+_IV_ROLE_ORDER = (
+    ("y_in_x", "shared_endog_exog", "shared_instrument_endog"),
+    ("duplicate_x", "duplicate_endog", "duplicate_instrument"),
+    ("uint128_x", "missing_x", "missing_endog", "missing_instrument"),
+)
+_FE_IV_ROLE_ORDER = (
+    (
+        "effects_second_is_y",
+        "y_in_x",
+        "shared_endog_exog",
+        "shared_instrument_endog",
+    ),
+    (
+        "duplicate_x",
+        "duplicate_endog",
+        "duplicate_instrument",
+        "duplicate_effects",
+    ),
+    ("uint128_x", "missing_x", "missing_endog", "missing_instrument"),
+    ("missing_effects_first", "missing_effects_second"),
+)
+_PANEL_ROLE_ORDER = (
+    ("effects_second_is_y", "y_in_x"),
+    ("duplicate_x", "duplicate_effects"),
+    ("missing_effects_first", "missing_effects_second"),
+)
+SAME_RANK_ORDER: dict[str, tuple[tuple[str, ...], ...]] = {
+    "ols": (_UNUSED_HAC,),
+    "wls": (
+        _UNUSED_HAC,
+        ("y_in_x", "weight_is_y"),
+        ("uint128_x", "missing_x", "missing_weight"),
+    ),
+    "tobit": (("const_in_x", "sigma_in_x"),),
+    "iv": (
+        (*_UNUSED_GMM_ITER, *_UNUSED_HAC),
+        *_IV_ROLE_ORDER,
+    ),
+    "iv_gmm": (
+        ("unused_gmm_weight_type", *_UNUSED_GMM_ITER, *_UNUSED_HAC),
+        *_IV_ROLE_ORDER,
+    ),
+    "fe": (_UNUSED_DK, *_PANEL_ROLE_ORDER),
+    "re": (_UNUSED_DK, *_PANEL_ROLE_ORDER),
+    "feiv": (_UNUSED_DK, *_FE_IV_ROLE_ORDER),
+    "feiv_gmm": (
+        ("unused_gmm_weight_type", *_UNUSED_GMM_ITER, *_UNUSED_DK),
+        *_FE_IV_ROLE_ORDER,
+    ),
+}
+
+# 同じ引数に別の値を入れる同順位の組は`compose`で混ぜられないので、両方を1つの入力に
+# 入れた形を書く。`(早い方, 遅い方)`をキーにして`(args, options)`の差分を持つ。
+_COMBINED_SAME_RANK: dict[tuple[str, str], Callable[[Method], Changes]] = {
+    ("const_in_x", "sigma_in_x"): lambda m: (
+        {"x": ["const", *m.base_args["x"], "sigma"]},
+        {},
+    ),
+    ("missing_effects_first", "missing_effects_second"): lambda m: (
+        {"effects": ["no_such_e", "no_such_t"]},
+        {},
+    ),
+}
+
+
+def _compose_same_rank(
+    method: Method, early: str, late: str
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """同順位の2つの故障を混ぜた`(args, options)`。混ぜられない組は`None`。"""
+    combined = _COMBINED_SAME_RANK.get((early, late))
+    if combined is None:
+        return compose(method, early, late)
+    args_changes, opts = combined(method)
+    return (
+        {**method.base_args, **args_changes},
+        {**method.base_opts, **opts},
+    )
+
+
+def _same_rank_pairs(method: Method) -> list[tuple[str, str]]:
+    """`SAME_RANK_ORDER`の各組の中の、混ぜられる故障の組（早い方, 遅い方）。"""
+    pairs = []
+    for group in SAME_RANK_ORDER.get(method.name, ()):
+        for early, late in itertools.combinations(group, 2):
+            if _compose_same_rank(method, early, late) is not None:
+                pairs.append((early, late))
+    return pairs
+
 
 def _pairs(method: Method) -> list[tuple[str, str]]:
     """`method`で混ぜられる、順位の異なる故障の組（早い方, 遅い方）。"""
@@ -1039,6 +1286,14 @@ def _pair_params():
         pytest.param(m, a, b, id=f"{m.name}-{a}-before-{b}")
         for m in METHODS
         for a, b in _pairs(m)
+    ]
+
+
+def _same_rank_params():
+    return [
+        pytest.param(m, a, b, id=f"{m.name}-{a}-before-{b}")
+        for m in METHODS
+        for a, b in _same_rank_pairs(m)
     ]
 
 
@@ -1124,6 +1379,50 @@ def test_earlier_error_is_reported_first(df, method, early, late):
     args, opts = composed
     with raises_fault(FAULTS[early], method):
         method.run(df, args, opts)
+
+
+@pytest.mark.parametrize(("method", "early", "late"), _same_rank_params())
+def test_same_rank_earlier_error_is_reported_first(df, method, early, late):
+    """同じ順位の誤りが2つあると、`SAME_RANK_ORDER`で先の方が報告される。"""
+    composed = _compose_same_rank(method, early, late)
+    assert composed is not None
+    args, opts = composed
+    with raises_fault(FAULTS[early], method):
+        method.run(df, args, opts)
+
+
+@pytest.mark.parametrize("method", _method_params())
+def test_same_rank_order_names_only_faults_of_the_method(method):
+    """`SAME_RANK_ORDER`の組の故障は、その手法に当てはまり、順位が同じ。"""
+    for group in SAME_RANK_ORDER.get(method.name, ()):
+        for fault in group:
+            assert fault in method.faults, fault
+        assert len({FAULTS[f].rank for f in group}) == 1, group
+
+
+@pytest.mark.parametrize("method", _method_params())
+def test_same_rank_order_lists_every_mixable_pair(method):
+    """同順位で混ぜられる故障の組は、すべて`SAME_RANK_ORDER`の同じ組に入っている。
+
+    新しい故障を足したとき、同順位の故障との順序を決め忘れないための検査。
+    `compose`が混ぜられない組は`_COMBINED_SAME_RANK`の組を含めて対象外なので、
+    それらは表に手で書く。段階7の同順位も対象外。
+    """
+    listed = {
+        frozenset(pair)
+        for group in SAME_RANK_ORDER.get(method.name, ())
+        for pair in itertools.combinations(group, 2)
+    }
+    missing = [
+        (a, b)
+        for a, b in itertools.combinations(method.faults, 2)
+        if FAULTS[a].rank == FAULTS[b].rank
+        and FAULTS[a].rank[0] < 7
+        and frozenset((a, b)) not in listed
+        and compose(method, a, b) is not None
+        and compose(method, b, a) is not None
+    ]
+    assert not missing
 
 
 @pytest.mark.parametrize("method", _method_params())

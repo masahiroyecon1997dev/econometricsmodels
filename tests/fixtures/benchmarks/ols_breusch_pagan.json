@@ -12,7 +12,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.187085+00:00",
+        "generated_at": "2026-12-06T03:05:21.311990+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -39,7 +39,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.191834+00:00",
+        "generated_at": "2026-12-06T03:05:21.316982+00:00",
         "y": "y",
         "x": [
           "x1"
@@ -62,7 +62,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.195498+00:00",
+        "generated_at": "2026-12-06T03:05:21.320922+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -89,7 +89,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.201427+00:00",
+        "generated_at": "2026-12-06T03:05:21.325691+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -116,7 +116,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.206690+00:00",
+        "generated_at": "2026-12-06T03:05:21.330342+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -143,7 +143,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.212133+00:00",
+        "generated_at": "2026-12-06T03:05:21.334805+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -170,7 +170,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.217920+00:00",
+        "generated_at": "2026-12-06T03:05:21.339126+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -197,7 +197,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.223584+00:00",
+        "generated_at": "2026-12-06T03:05:21.343904+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -224,7 +224,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.230491+00:00",
+        "generated_at": "2026-12-06T03:05:21.349299+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -251,7 +251,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.250171+00:00",
+        "generated_at": "2026-12-06T03:05:21.360594+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -312,7 +312,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.257007+00:00",
+        "generated_at": "2026-12-06T03:05:21.367127+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -339,7 +339,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.260295+00:00",
+        "generated_at": "2026-12-06T03:05:21.372330+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -366,7 +366,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.268279+00:00",
+        "generated_at": "2026-12-06T03:05:21.385540+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -391,7 +391,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.275928+00:00",
+        "generated_at": "2026-12-06T03:05:21.389994+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -418,7 +418,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.282725+00:00",
+        "generated_at": "2026-12-06T03:05:21.394484+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -443,7 +443,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.288687+00:00",
+        "generated_at": "2026-12-06T03:05:21.399294+00:00",
         "y": "y",
         "x": [
           "x1"
@@ -467,7 +467,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.296516+00:00",
+        "generated_at": "2026-12-06T03:05:21.403436+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -494,7 +494,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.301981+00:00",
+        "generated_at": "2026-12-06T03:05:21.407468+00:00",
         "y": "y",
         "x": [
           "x1"
@@ -518,7 +518,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.310121+00:00",
+        "generated_at": "2026-12-06T03:05:21.412000+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -546,7 +546,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.319178+00:00",
+        "generated_at": "2026-12-06T03:05:21.435905+00:00",
         "y": "price",
         "x": [
           "lotsize",
@@ -573,7 +573,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.325497+00:00",
+        "generated_at": "2026-12-06T03:05:21.442290+00:00",
         "y": "lprice",
         "x": [
           "llotsize",
@@ -600,7 +600,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.335437+00:00",
+        "generated_at": "2026-12-06T03:05:21.451042+00:00",
         "y": "lwage",
         "x": [
           "educ",
@@ -627,7 +627,7 @@
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
         "robust": true,
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-10-11T00:16:04.344092+00:00",
+        "generated_at": "2026-12-06T03:05:21.458514+00:00",
         "y": "lwage",
         "x": [
           "educ",
@@ -639,11 +639,46 @@
         ],
         "include_intercept": true
       }
+    },
+    "mroz": {
+      "lm": 24.22405777999831,
+      "lm_p_value": 0.0010404864352700812,
+      "f": 3.537619334517101,
+      "f_p_value": 0.0009523498128280206,
+      "df": 7,
+      "n_obs": 753,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.het_breuschpagan",
+        "robust": true,
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-06T03:05:21.469189+00:00",
+        "y": "inlf",
+        "x": [
+          "nwifeinc",
+          "educ",
+          "exper",
+          "expersq",
+          "age",
+          "kidslt6",
+          "kidsge6"
+        ],
+        "variables": [
+          "nwifeinc",
+          "educ",
+          "exper",
+          "expersq",
+          "age",
+          "kidslt6",
+          "kidsge6"
+        ],
+        "include_intercept": true
+      }
     }
   },
   "_meta": {
     "method": "ols_breusch_pagan",
-    "generated_at": "2026-10-11T00:16:04.344119+00:00",
+    "generated_at": "2026-12-06T03:05:21.469215+00:00",
     "primary_reference": "statsmodels.stats.diagnostic.het_breuschpagan(robust=True)",
     "statsmodels_version": "0.15.0",
     "note": "補助回帰には常に定数を含める（exog_hetに定数列を足して渡す）。baseline_constant_and_duplicateは定数列・重複列を含むZだが、het_breuschpagan（LMのp値の自由度を列数-1で数える）には除いた後の列を渡す。定数・重複列を落とす挙動そのものはRと照合する。"

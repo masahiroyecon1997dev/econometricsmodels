@@ -756,6 +756,8 @@ def test_heteroskedastic_variance_is_rejected_when_z_is_the_driving_variable():
 def test_wooldridge_matches_statsmodels(reference, load_wooldridge, case):
     fitted, variables = _fit_wooldridge_case(case, load_wooldridge)
     _check_against(fitted, variables, reference["wooldridge"][case], case)
+    # どの実データのケースも`Z`に定数列・重複列を含まないので、除かれる項は無い。
+    assert fitted.breusch_pagan_test(variables=variables).dropped_terms == []
 
 
 @pytest.mark.parametrize("case", list(TEXTBOOK_HPRICE1))

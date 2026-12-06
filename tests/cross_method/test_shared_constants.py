@@ -477,6 +477,21 @@ PINNED_LISTS = {
         list(linear_constants.WOOLDRIDGE_HAC_CASES),
         ["prminwge"],
     ),
+    "ols.WHITE_WOOLDRIDGE_CASES": (
+        list(linear_constants.WHITE_WOOLDRIDGE_CASES),
+        [
+            "wage1",
+            "gpa2",
+            "wage1_dummies",
+            "wage1_polynomial",
+            "wage1_region",
+            "mroz",
+        ],
+    ),
+    "ols.BP_WOOLDRIDGE_CASES": (
+        list(linear_constants.BP_WOOLDRIDGE_CASES),
+        ["hprice1", "hprice1_log", "wage1", "wage1_outside_model", "mroz"],
+    ),
 }
 
 

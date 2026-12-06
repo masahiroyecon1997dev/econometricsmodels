@@ -151,7 +151,8 @@ WHITE_SYNTHETIC_SCENARIOS = [
 # `wage1_polynomial`は利用者が二乗列（expersq・tenursq）をモデルに入れたケースで、補助回帰の
 # `exper^2`・`tenure^2`がそれらと重複する（多項式回帰という最も典型的な使い方）。
 # `wage1_region`は排他的な地域ダミー（northcen・south・west）で、ダミー同士の積が全て0に
-# なる（定数列として除かれる）。
+# なる（定数列として除かれる）。`mroz`は線形確率モデル（被説明変数が0/1で、誤差の分散がxに
+# 依存する）で、モデルに入っている`expersq`と補助回帰の`exper^2`が重複する。
 WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
     "wage1": ("wage1", WOOLDRIDGE_FORMULAS["wage1"]),
     "gpa2": ("gpa2", WOOLDRIDGE_FORMULAS["gpa2"]),
@@ -167,6 +168,7 @@ WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
         "wage1",
         "lwage ~ educ + exper + northcen + south + west",
     ),
+    "mroz": ("mroz", WOOLDRIDGE_FORMULAS["mroz"]),
 }
 
 # Breusch-Godfrey検定（`OLSResults.breusch_godfrey_test()`）のベンチマーク対象。主リファレンス
@@ -267,7 +269,8 @@ BP_SYNTHETIC_CASES: dict[str, dict] = {
 # Wooldridge実データ。`hprice1`・`hprice1_log`は教科書（Wooldridge, Introductory
 # Econometrics, 例8.4）の住宅価格モデルで、価格の水準では不均一分散が強く（LM≈14.09）、
 # 対数にすると弱まる（LM≈4.22）。`wage1_outside_model`はモデルに入れていない列（`tenure`・
-# `female`）を`Z`にするケース。
+# `female`）を`Z`にするケース。`mroz`は線形確率モデル（被説明変数が0/1で、誤差の分散がxに
+# 依存する）。
 BP_WOOLDRIDGE_CASES: dict[str, dict] = {
     "hprice1": {
         "dataset": "hprice1",
@@ -283,4 +286,5 @@ BP_WOOLDRIDGE_CASES: dict[str, dict] = {
         "formula": "lwage ~ educ + exper",
         "variables": ["tenure", "female"],
     },
+    "mroz": {"dataset": "mroz", "formula": WOOLDRIDGE_FORMULAS["mroz"]},
 }

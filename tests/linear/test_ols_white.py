@@ -77,6 +77,7 @@ WOOLDRIDGE_EXPECTED_DROPPED = {
         "northcen:west",
         "south:west",
     ],
+    "mroz": ["exper^2"],
 }
 
 

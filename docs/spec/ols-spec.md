@@ -495,7 +495,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   `WHITE_SYNTHETIC_SCENARIOS`（`baseline_df1`〔n=5で補助回帰に足りない〕・`scale_variance`・
   `perfect_multicollinearity`〔元の`fit()`が失敗〕を除く、説明変数1個の`baseline_k1`を含む）、
   baselineの`include_intercept=False`、Wooldridge実データ（`wage1`・`gpa2`・ダミーを含む
-  `wage1_dummies`・二乗列を含む`wage1_polynomial`・排他的ダミーの`wage1_region`）を、statsmodels・R
+  `wage1_dummies`・二乗列を含む`wage1_polynomial`・排他的ダミーの`wage1_region`・線形確率モデルの`mroz`）を、statsmodels・R
   の両方と照合する。観測数の境界（`n = k`で拒否、`n = k + 1`で成功し`df_denom = 1`）と、重複除外後の
   列数での境界判定も確認する。許容誤差は`ols_white_reference`/`ols_white_crosscheck`（`rtol=1e-8`、
   実測最大相対誤差約2e-12）。p値は絶対誤差フロアを使わず相対誤差のみで比較する（裾の1e-39級の
@@ -593,7 +593,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   合成データの`BP_SYNTHETIC_CASES`（`Z`＝モデルのxで`WHITE_SYNTHETIC_SCENARIOS`、`baseline`の`Z`をモデルの
   一部・モデル外の列にしたケース、切片なし、定数列・重複列を含むケース、`baseline_df1`〔n=5で`df_denom = 1`の成功パス。White検定では列数不足〕、誤差分散が`|x1|`に比例する`heteroskedastic`で`Z = |x1|`にして実際に棄却する裾のp値の経路）と、Wooldridge実データ
   （`hprice1`・`hprice1_log`〔教科書の例8.4の公表値とも照合〕・`wage1`・モデル外の列を`Z`にした
-  `wage1_outside_model`）を、statsmodels・Rの両方と照合する。観測数の境界（`n = q + 1`で拒否、
+  `wage1_outside_model`・線形確率モデルの`mroz`）を、statsmodels・Rの両方と照合する。観測数の境界（`n = q + 1`で拒否、
   `n = q + 2`で成功し`df_denom = 1`）も確認する。許容誤差は`ols_breusch_pagan_reference`/
   `ols_breusch_pagan_crosscheck`（`rtol=1e-8`、実測最大相対誤差約2e-12）。p値は相対誤差のみで比較する。
 

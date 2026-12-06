@@ -273,11 +273,27 @@
         "lmtest_version": "0.9.40",
         "jsonlite_version": "2.0.0"
       }
+    },
+    "mroz": {
+      "lm": 121.000139124804,
+      "lm_p_value": 1.10336978203284e-11,
+      "df": 34,
+      "f": 4.04309935854675,
+      "f_p_value": 6.59282581517871e-13,
+      "f_df_num": 34,
+      "f_df_denom": 718,
+      "n_obs": 753,
+      "_meta": {
+        "reference": "R lmtest::bptest(studentize = TRUE) + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
     }
   },
   "_meta": {
     "method": "ols_white_crosscheck",
-    "generated_at": "2026-10-10T22:39:46.940011+00:00",
+    "generated_at": "2026-12-06T03:05:18.441477+00:00",
     "reference": "R lmtest::bptest(studentize = TRUE) + lm",
     "r_version": "R version 4.5.3 (2026-03-11)",
     "lmtest_version": "0.9.40",

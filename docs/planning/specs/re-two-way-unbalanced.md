@@ -158,8 +158,54 @@ between回帰（`Q_id`・`Q_ts`はそれぞれの残差）。between回帰の列
 ## 5. 未確認の点
 
 - Wansbeek and Kapteyn (1989)の推定量との対応。
+- 分散比（`σ²/σ_ε²`）が1e14を超え、`TWO_WAY_TRANSFORM_SINGULAR`になる手前の領域の精度（1e14までは2-way FEに
+  理論どおり近づくことを確認済み）。
+- 不均衡の経路で`WallaceHussain`・`Amemiya`の`σ_ε² <= 0`になる入力のテストは無い。
 
-## 6. 着手前に確認すること
+## 6. 参照値の作り方（決定済み）
 
-- ロバスト共分散などの参照の作り方。案: numpyの固有値分解で対称平方根を作り、変換後のデータの
-  HC1〜HC3・clusterはstatsmodelsのOLS、DKは`plm`のpoolingモデルに`vcovSCC`を当てる。
+密な`Ω`をnumpyの固有値分解で`Ω^{-1/2}`にして`y`・`X`を変換し、HC1〜HC3・cluster（とハウスマン検定のWald）は
+statsmodelsのOLS、DKは`plm`のpoolingモデルに`vcovSCC`を当てる。
+
+## 7. 引き継ぎ（段階0〜4まで完了。次は段階5）
+
+ブランチは`release/v0.11.0`。段階ごとにコミット済み（段階4は`feat(re): 不均衡パネルの2-way変量効果を推定できる
+ようにする`）。Issueは#527（食い違いと決定はコメントに追記済みで、本文より優先する）。
+
+### 実装の現状
+
+- engine: `re/variance_two_way.rs`（不均衡の分散成分と内部FE、次元の上限3000）、`re/symmetric_root.rs`（変換）、
+  `re/fit.rs`（`covers_every_combination`で分岐）、`ReEstimator::fit_with_absorption`。
+- engineのテスト: `re/fit/tests/unbalanced_two_way.rs`（`plm`の係数3法、密な固有値分解で変換したOLSとの
+  classical・HC1〜HC3の照合など）と、各モジュール内のテスト。
+- pytest: `tests/panel/test_re_two_way.py`の「不均衡パネル」節に、密なGLSとの係数の照合・`theta_*`・オプション・
+  エラーのテストがある。**参照フィクスチャとの照合はまだ無い**。
+
+### 段階5で触る場所
+
+- `benchmark/panel/re_two_way_cases.py`、`fixtures/generate_re_two_way_fixtures.py`、
+  `references/run_plm_re_two_way_benchmark.R`（バランス専用。不均衡では`plm`の`vcov`・F・`phtest`・`ercomp`の
+  `theta`が使えない。使えるのは係数と`ercomp`の`sigma2`）。
+- `tests/support/_re_oracle.py`の`hand_computed`（2-wayはバランスの3つの重みを前提にしている。不均衡の変換と
+  分散成分の経路を足す）、`tests/panel/test_re_two_way_reference.py`、
+  `tests/support/_tolerances_panel.py`の`re_two_way`。
+- データは`benchmark/panel/datasets.py`と`freeze.py`（`fe_unbalanced*.csv`がある）。フィクスチャの一括再生成は
+  `benchmark/regenerate_all.py`。
+
+### 参照で分かっている注意点
+
+- `plm`は重複行を受け付けない（重複行の参照は独立実装だけ）。重複行があると`plm`の式の`N`・`T`は成り立たない
+  （2章）。
+- 古典的な分散は`s² (X*'X*)⁻¹`（変換後回帰の残差分散）。statsmodelsの`GLS`（密な`Ω`）はこの定義と一致するが、
+  HC1〜HC3・clusterは変換の取り方が違うので比べられない。
+- ハウスマン検定の定数項は未変換の`1`。
+- 非連結なパネルの自由度は`N + T - 1`（ランクより多い。`plm`・FEと同じ）。
+- 相関ランダム効果（Mundlak型）の不均衡2-wayは、`plm`が特異で失敗する見込み（未確認）。
+
+### 残りの作業
+
+段階5 → 段階6（`re-spec.md`の1章・3章・4章・5章、`panel-common.md`、`docs/methods/re.md`のGLSの定義、
+`usage/`・`guide/verification*.md`。「2-way REはバランスのみ」の残りの記述を直す）→ 段階7（性能比較）。
+レビュー用サブエージェント（rust・python・testing-completeness）は、実行してよいかの返事をまだもらっていない。
+ビルドは`uv run --no-sync maturin develop`、全体テストは
+`uv run --no-sync pytest tests --check-error-coverage --check-cov-coverage --check-no-skips`（約5分）。

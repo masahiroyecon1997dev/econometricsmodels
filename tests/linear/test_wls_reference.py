@@ -68,6 +68,7 @@ from benchmark.linear.constants import (
     COV_TYPES,
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
+    WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.constants import (
     NUMERIC_SCENARIOS as SCENARIOS,
@@ -257,6 +258,55 @@ def test_weight_in_x_matches_statsmodels(fixtures):
         res,
         fixtures["synthetic"]["baseline"]["weight_in_x"],
         "baseline/weight_in_x",
+    )
+
+
+@pytest.mark.parametrize("cov_type", COV_TYPES)
+def test_regressor_weight_matches_statsmodels(fixtures, cov_type):
+    """説明変数（x1・x2）に依存し範囲の広い重み`exp(0.5*x1 - 0.5*x2)`
+    （wideデータ、`WLS_REGRESSOR_WEIGHT_DATASET`）で、全cov_typeの統計量が
+    凍結フィクスチャと一致すること。
+
+    重みが一様乱数（`NUMERIC_SCENARIOS`）や`|x1|`にだけ依存する重み
+    （heteroskedastic）のときは見えない、重みの変動が大きく複数の説明変数と
+    相関するときだけ現れる不具合を拾う。
+    """
+    scenario = WLS_REGRESSOR_WEIGHT_DATASET
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    kwargs = {"hac_time": ROW_TIME} if cov_type == "hac" else {}
+    options = WLSOptions(cov_type=cov_type, **kwargs)
+    res = WLS(
+        with_row_time(df), y="y", x=x_cols, weight="weight", options=options
+    ).fit()
+
+    _check_result(
+        res,
+        fixtures["synthetic"][scenario][cov_type],
+        f"{scenario}/{cov_type}",
+    )
+
+
+def test_regressor_weight_cluster_matches_statsmodels(fixtures):
+    """説明変数に依存し範囲の広い重み×クラスターロバストSE。
+    `generate_wls_fixtures.py`と同じ疑似グループ（行番号%10、G=10 > 傾き8個）。
+    """
+    scenario = WLS_REGRESSOR_WEIGHT_DATASET
+    df = with_cluster_groups(
+        pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv"), 10
+    )
+    x_cols = [
+        c for c in df.columns if c not in ("y", "weight", "cluster_group")
+    ]
+    options = WLSOptions(cov_type="cluster", cluster="cluster_group")
+    res = WLS(
+        with_row_time(df), y="y", x=x_cols, weight="weight", options=options
+    ).fit()
+
+    _check_result(
+        res,
+        fixtures["synthetic"][scenario]["cluster"],
+        f"{scenario}/cluster",
     )
 
 

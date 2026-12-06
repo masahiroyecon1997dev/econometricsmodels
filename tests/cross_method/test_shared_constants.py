@@ -24,7 +24,7 @@ import ast
 from pathlib import Path
 
 import pytest
-from _constants import MARGEFF_AT
+from _constants import DATA_DIR, MARGEFF_AT
 from _dtype_helpers import make_frame
 from econometricsmodels import (
     FE,
@@ -617,6 +617,15 @@ def test_linear_numeric_scenarios_cover_every_dataset_scenario():
         "baseline_df1",
     ]
     assert sorted(linear_constants.NUMERIC_SCENARIOS) == sorted(expected)
+
+
+def test_wls_regressor_weight_dataset_is_frozen_outside_numeric_scenarios():
+    # 説明変数に依存し範囲の広い重みのデータは、WLSのフィクスチャだけで使う専用データ。
+    # `NUMERIC_SCENARIOS`に入れると、重みを使わない手法のフィクスチャにも波及する。
+    name = linear_constants.WLS_REGRESSOR_WEIGHT_DATASET
+    assert name == "baseline_wide_regressor_weight"
+    assert name not in linear_constants.NUMERIC_SCENARIOS
+    assert (DATA_DIR / f"synthetic_{name}.csv").exists()
 
 
 def test_binary_choice_numeric_scenarios_cover_every_dataset_scenario():

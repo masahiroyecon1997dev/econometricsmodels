@@ -32,8 +32,10 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
 - `start_params`（ユーザー指定初期値）は提供しない。反復最適化の初期値（warm start）は、標準化空間の
   設計行列に対する線形確率モデル（LPM）最小二乗解に、logitのIRLS 1ステップ相当のスケール補正を
   施したものを内部で自動生成する（3.2節、`solver`に依らず共通）。
-- `n<=k`は`InsufficientObservations`（OLSと同じ閾値だが根拠は異なる: OLSは残差自由度がゼロ以下という
-  数学的必要条件、Logitは`n<=k`がほぼ確実に完全分離を引き起こすという経験則的な安全側の判断）。
+- `n<=k`は`InsufficientObservations`（OLSと同じ閾値だが根拠は異なる: OLSは残差自由度がゼロ以下で分散を推定できない
+  ことが理由、Logit/Probitは有限で一意なMLEが存在しない（`n<k`はランク落ち、`n==k`でフルランクなら`Xθ`を任意に
+  できて完全分離）という数学的な必要条件。`n>k`は必要条件であって十分条件ではない。最適化の前に
+  `SingularDesignMatrix`/`SeparationDetected`より明確なコードで早期に報告する）。
   `k==0`（`include_intercept=false`かつ`x`が空、`n<=k`チェックをすり抜けうる病的な入力）は別途
   `NoRegressors { n }`で検証する。
 - `include_intercept=True`のとき`x`に`"const"`列があるとエラー（OLSと同じ、自動追加する定数項と衝突）。

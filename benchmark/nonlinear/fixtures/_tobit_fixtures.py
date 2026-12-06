@@ -37,10 +37,12 @@ from benchmark.common import (
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.nonlinear.constants import (
+    BOUNDARY_COV_TYPES,
     NON_CLUSTER_COV_TYPES,
     NON_NEWTON_SOLVERS,
 )
 from benchmark.nonlinear.datasets import (
+    TOBIT_BOUNDARY_SCENARIOS,
     TOBIT_ERROR_PATH_SCENARIOS,
     TOBIT_SCENARIOS,
 )
@@ -52,7 +54,10 @@ from benchmark.nonlinear.references.scipy_tobit import (
 
 # 数値比較する合成シナリオ（エラーパス専用シナリオを除いた全て）。
 NUMERIC_SCENARIOS = [
-    s for s in TOBIT_SCENARIOS if s not in TOBIT_ERROR_PATH_SCENARIOS
+    s
+    for s in TOBIT_SCENARIOS
+    if s not in TOBIT_ERROR_PATH_SCENARIOS
+    and s not in TOBIT_BOUNDARY_SCENARIOS
 ]
 
 # 各シナリオで回す cov_type は `NON_CLUSTER_COV_TYPES`。cluster はグルーピングの動作確認が
@@ -177,7 +182,7 @@ def build(engine: str) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
 
-        for scenario in NUMERIC_SCENARIOS:
+        for scenario in [*NUMERIC_SCENARIOS, *TOBIT_BOUNDARY_SCENARIOS]:
             lower, upper = bounds[scenario]
             df, true_beta = load_frozen_dataset("tobit", scenario)
             csv_path = tmpdir / f"{scenario}.csv"
@@ -189,7 +194,12 @@ def build(engine: str) -> dict:
             formula = "y ~ " + " + ".join(x_cols)
 
             fixtures[scenario] = {}
-            for cov_type in NON_CLUSTER_COV_TYPES:
+            cov_types = (
+                BOUNDARY_COV_TYPES
+                if scenario in TOBIT_BOUNDARY_SCENARIOS
+                else NON_CLUSTER_COV_TYPES
+            )
+            for cov_type in cov_types:
                 result = _run(
                     csv_path,
                     formula,

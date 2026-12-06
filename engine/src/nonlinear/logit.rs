@@ -118,7 +118,7 @@ pub struct LogitEstimator {
     /// `include_intercept`の値に関わらず常にこの式）
     df_model: usize,
     /// 残差自由度 `n-k`
-    df_resid: usize,
+    df_resid: i64,
 }
 
 impl LogitEstimator {
@@ -304,7 +304,7 @@ impl LogitEstimator {
     }
 
     /// 残差自由度（`n-k`）
-    pub fn df_resid(&self) -> usize {
+    pub fn df_resid(&self) -> i64 {
         self.df_resid
     }
 

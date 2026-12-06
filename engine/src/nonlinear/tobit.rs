@@ -185,7 +185,7 @@ pub struct TobitEstimator {
     df_model: usize,
     /// 残差自由度 `n-(k+1)`（`σ`を含む総パラメータ数を差し引く。AER::tobit/survregの
     /// `df.residual`と同じ規約、`docs/spec/tobit-spec.md`2章参照）
-    df_resid: usize,
+    df_resid: i64,
     /// Wald検定統計量（`shared::wald::wald_chi2_test`のdocコメント参照）。`df_model==0`のときNaN
     wald_statistic: f64,
     /// Wald検定のp値（自由度`df_model`のカイ二乗分布、上側確率）。`df_model==0`のときNaN
@@ -220,9 +220,9 @@ impl TobitEstimator {
     /// `Opg`/`Hc0`/`Hc1`/`Cluster`は収束点での観測ごとのスコア（`TobitProblem::scores`）が必要なため、標準化空間の設計行列を
     /// 保持したまま`TobitProblem`をクローンしておき（`Classical`のときは不要な複製を
     /// 避けるため条件付きで行う、`LogitEstimator::fit`と同じ理由）、`run_solver`が返す
-    /// 収束点のパラメータで評価する。観測数の十分性検証（`validate_sufficient_
-    /// observations`）には`x`の列数`k`ではなく総最適化パラメータ数`k+1`を使う
-    /// （`validate_sufficient_observations`のdocコメント参照）。
+    /// 収束点のパラメータで評価する。観測数の検証は、`n<=k`を`validate_sufficient_observations`、
+    /// 小標本補正が要る`cov_type`の`n<=k+1`を`validate_observations_for_small_sample_correction`で行う
+    /// （どちらのdocコメントも参照）。
     /// Logit/Probitの`validate_has_regressors`（`k==0`検証）はTobitでは呼ばない
     /// （`logσ`が常に存在するため対応するケースが生じない、同関数のdocコメント参照）。
     /// 推定オプションの検証は3手法共通の`validate_mle_options`を使い、Logit/Probit用の
@@ -251,7 +251,8 @@ impl TobitEstimator {
     /// - `tol`が0以下: `MleError::InvalidTol`
     /// - 打ち切り境界が両方`None`・非有限・順序が逆、または`y`が境界の範囲外（`TobitInput::validate_censoring_bounds`）:
     ///   `MleError::CensoringBoundsMissing`・`CensoringBoundNotFinite`・`CensoringBoundsNotOrdered`・`YOutOfCensoringBounds`
-    /// - 観測数`n`が総パラメータ数`k+1`以下: `CommonError::InsufficientObservations`
+    /// - 観測数`n`が`k`以下、または`cov_type`が`Hc1`・`Cluster`で総パラメータ数`k+1`以下: `CommonError::InsufficientObservations`
+    ///   （`n<=k`は`σ→0`で尤度が非有界。`n==k+1`は小標本補正が定義できない場合だけ弾く）
     /// - 非打ち切り観測（`y`が`lower`/`upper`いずれの境界にも一致しない観測）が1件も無い:
     ///   `MleError::NoUncensoredObservations`（`validate_has_uncensored_observations`参照）
     /// - 切片があり`y`が（丸め誤差の範囲で）全行で同じ値（上の非打ち切り観測の検証の後）: `CommonError::OutcomeConstant`
@@ -352,7 +353,7 @@ impl TobitEstimator {
     }
 
     /// 残差自由度
-    pub fn df_resid(&self) -> usize {
+    pub fn df_resid(&self) -> i64 {
         self.df_resid
     }
 

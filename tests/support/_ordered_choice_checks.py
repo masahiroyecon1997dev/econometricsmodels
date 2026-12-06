@@ -1402,7 +1402,10 @@ def check_column_named_like_a_non_existent_cutpoint_succeeds(
 
 
 def check_insufficient_observations_raises(model, dataset) -> None:
-    """観測数は傾きと閾値の総数より多くなければならない（`n = k + K - 1`で失敗）。"""
+    """小標本補正が要る`hc1`は、観測数が傾きと閾値の総数より多くなければならない。
+
+    `n = k + K - 1`でも、他の`cov_type`は観測数だけでは弾かない。
+    """
     df = _with_y(dataset, [1, 2, 3, 2])
     with raises_error(
         ErrorCode.INSUFFICIENT_OBSERVATIONS,
@@ -1410,7 +1413,12 @@ def check_insufficient_observations_raises(model, dataset) -> None:
         n_params=4,
         min_obs=5,
     ):
-        model.estimator_cls(df, y="y", x=X).fit()
+        model.estimator_cls(
+            df,
+            y="y",
+            x=X,
+            options=model.options_cls(cov_type="hc1"),
+        ).fit()
 
 
 def check_boundary_df1_succeeds(model) -> None:

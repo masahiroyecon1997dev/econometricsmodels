@@ -34,7 +34,10 @@ import pytest
 from _constants import BENCHMARKS_DIR
 from _tolerances import TOLERANCES
 
-from benchmark.nonlinear.constants import NON_CLUSTER_COV_TYPES
+from benchmark.nonlinear.constants import (
+    BOUNDARY_COV_TYPES,
+    NON_CLUSTER_COV_TYPES,
+)
 
 _TOL = TOLERANCES["tobit_reference"]
 FIXTURE_PATH = BENCHMARKS_DIR / "tobit.json"
@@ -52,6 +55,16 @@ def _tolerances(scenario: str) -> dict:
         "rtol_point": rtol,
         "rtol_inference": rtol,
         "rtol_conf_int": rtol_conf_int,
+        "atol": _TOL["atol"],
+    }
+
+
+def _boundary_tolerances() -> dict:
+    rtol = _TOL["rtol_boundary_df0"]
+    return {
+        "rtol_point": rtol,
+        "rtol_inference": rtol,
+        "rtol_conf_int": rtol,
         "atol": _TOL["atol"],
     }
 
@@ -76,6 +89,18 @@ def test_matches_aer_tobit(fixtures, scenario, cov_type):
     res = _checks.build_fit(scenario, cov_type, ref)
     _checks.check_result(
         res, ref, f"{scenario}/{cov_type}", **_tolerances(scenario)
+    )
+
+
+@pytest.mark.parametrize("cov_type", BOUNDARY_COV_TYPES)
+@pytest.mark.parametrize("scenario", _checks.BOUNDARY_SCENARIOS)
+def test_boundary_df0_matches_aer_tobit(fixtures, scenario, cov_type):
+    """`n = k + 1`（残差自由度0）は、`hc1`・`cluster`・`opg`以外で推定できる。"""
+    ref = fixtures["synthetic"][scenario][cov_type]
+    res = _checks.build_fit(scenario, cov_type, ref)
+    assert res.df_resid == 0
+    _checks.check_result(
+        res, ref, f"{scenario}/{cov_type}", **_boundary_tolerances()
     )
 
 

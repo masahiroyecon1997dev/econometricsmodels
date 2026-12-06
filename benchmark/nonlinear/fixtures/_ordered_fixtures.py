@@ -46,10 +46,12 @@ from benchmark.common.dgp_constants import (
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.common.load_wooldridge import load_happiness_ordered
 from benchmark.nonlinear.constants import (
+    BOUNDARY_COV_TYPES,
     CONFIDENCE_LEVEL_NON_DEFAULT,
     NON_CLUSTER_COV_TYPES,
     ORDERED_STATSMODELS_COV_TYPES,
 )
+from benchmark.nonlinear.datasets import ORDERED_BOUNDARY_SCENARIOS
 from benchmark.nonlinear.references.ordered import (
     polr_reference_settings,
     polr_reference_versions,
@@ -77,6 +79,10 @@ NUMERIC_SCENARIOS = [
     "large_means",
     "heteroskedastic",
 ]
+
+# 観測数が総パラメータ数に等しく、`BOUNDARY_COV_TYPES`だけで比べるシナリオ
+# （`ORDERED_BOUNDARY_SCENARIOS`。`NUMERIC_SCENARIOS`の全`cov_type`の対象外）。
+BOUNDARY_SCENARIOS = list(ORDERED_BOUNDARY_SCENARIOS)
 
 # 参照実装を尺度を戻したデータで回すシナリオと、凍結CSVの列に掛かっている倍率
 # （`benchmark/nonlinear/references/ordered.py`のモジュール docstring 参照）。
@@ -181,6 +187,13 @@ def build_statsmodels_fixtures(link: str) -> dict:
             for cov_type in ORDERED_STATSMODELS_COV_TYPES
         }
 
+    for scenario in BOUNDARY_SCENARIOS:
+        df, x_cols = load_scenario(link, scenario)
+        fixtures[scenario] = {
+            cov_type: run_statsmodels_ordered(df, x_cols, cov_type, link=link)
+            for cov_type in BOUNDARY_COV_TYPES
+        }
+
     df, x_cols = load_scenario(link, "baseline")
     clusters = baseline_cluster_groups(df.height)
     for name, groups in clusters.items():
@@ -252,6 +265,13 @@ def build_polr_fixtures(link: str) -> dict:
         fixtures[scenario] = {
             cov_type: run_polr_r(df, cov_type, x_scales=scales, link=link)
             for cov_type in NON_CLUSTER_COV_TYPES
+        }
+
+    for scenario in BOUNDARY_SCENARIOS:
+        df, _ = load_scenario(link, scenario)
+        fixtures[scenario] = {
+            cov_type: run_polr_r(df, cov_type, link=link)
+            for cov_type in BOUNDARY_COV_TYPES
         }
 
     df, _ = load_scenario(link, "baseline")

@@ -12,7 +12,8 @@ use super::scaling::TobitScaling;
 use super::statistics::{log_likelihood, validate_has_uncensored_observations};
 use crate::nonlinear::common::{
     MleError, MleFitOptions, cov_params_for_type, run_solver_keeping_problem, scores_needed,
-    validate_cluster_cov_type, validate_mle_options, validate_outcome_not_constant,
+    validate_cluster_cov_type, validate_mle_options,
+    validate_observations_for_small_sample_correction, validate_outcome_not_constant,
     validate_sufficient_observations,
 };
 use crate::shared::inference;
@@ -43,7 +44,8 @@ pub(super) fn fit_tobit(
 
     let n = input.nobs();
     let k = input.k();
-    validate_sufficient_observations(n, k + 1)?;
+    validate_sufficient_observations(n, k)?;
+    validate_observations_for_small_sample_correction(&cov_type, n, k + 1)?;
     validate_cluster_cov_type(&cov_type, n, k - usize::from(input.has_intercept()))?;
     validate_has_uncensored_observations(input.y(), input.lower(), input.upper())?;
     // 非打ち切り観測がある（全行が境界に一致する場合は上で`NoUncensoredObservations`になる）うえで、
@@ -136,7 +138,7 @@ pub(super) fn fit_tobit(
     // `docs/spec/tobit-spec.md`「適合度統計量」参照）。
     let aic = -2.0 * llf + 2.0 * ((k + 1) as f64);
     let bic = -2.0 * llf + (n as f64).ln() * ((k + 1) as f64);
-    let df_resid = n - (k + 1);
+    let df_resid = n as i64 - (k as i64 + 1);
 
     let k_constant = usize::from(input.has_intercept());
     let df_model = k - k_constant;

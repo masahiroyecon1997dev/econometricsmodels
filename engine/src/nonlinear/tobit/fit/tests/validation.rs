@@ -222,30 +222,41 @@ fn fit_returns_invalid_tol_error() {
 
 #[test]
 fn fit_returns_insufficient_observations_error() {
-    // n=2, 総パラメータ数k+1=2(切片1+logσ1) → n<=k+1でエラー
-    // （`validate_sufficient_observations`にx列数ではなくk+1を渡す設計）。
-    let input = intercept_only_uncensored_input(&[1.0, 2.0]);
-    let result = TobitEstimator::fit(
-        input,
-        MleFitOptions {
-            solver: SolverType::Newton,
-            max_iter: 100,
-            tol: 1e-8,
-            raise_on_non_convergence: true,
-            cov_type: CovType::Classical,
-            confidence_level: 0.95,
-        },
+    // n=1 <= k=1（切片1）: `X`が正方で`σ→0`で尤度が非有界になる入力は、観測数不足として弾く。
+    let input = intercept_only_uncensored_input(&[1.0]);
+    let err = TobitEstimator::fit(input, tobit_options()).unwrap_err();
+    assert_eq!(
+        err,
+        MleError::Common(CommonError::InsufficientObservations { n: 1, k: 1 })
     );
-    let err = result.unwrap_err();
+    assert_eq!(
+        err.report().message(),
+        "Not enough observations: 1 observation(s) for 1 parameter(s); at least 2 are needed."
+    );
+}
+
+#[test]
+fn fit_allows_observations_equal_to_the_total_parameter_count_except_for_small_sample_corrections()
+{
+    // n=2=k+1（切片1+logσ1）。全観測が非打ち切りなら残差自由度は0だが、`σ̂²=RSS/n`は有限に存在する。
+    let fitted = TobitEstimator::fit(
+        intercept_only_uncensored_input(&[1.0, 2.0]),
+        tobit_options(),
+    )
+    .unwrap();
+    assert_eq!(fitted.df_resid(), 0);
+    // `n/(n-k-1)`・`(n-1)/(n-k-1)`が定義できない`hc1`は、観測数不足として弾く。
+    let err = TobitEstimator::fit(
+        intercept_only_uncensored_input(&[1.0, 2.0]),
+        MleFitOptions {
+            cov_type: CovType::Hc1,
+            ..tobit_options()
+        },
+    )
+    .unwrap_err();
     assert_eq!(
         err,
         MleError::Common(CommonError::InsufficientObservations { n: 2, k: 2 })
-    );
-    // `n_params`は`β`の数に`log σ`を足した値になる。
-    let report = err.report();
-    assert_eq!(
-        report.message(),
-        "Not enough observations: 2 observation(s) for 2 parameter(s); at least 3 are needed."
     );
 }
 
@@ -592,20 +603,12 @@ fn fit_reports_settings_before_the_censoring_bounds_and_the_observation_count() 
     // 境界が有効で`y`も範囲内なら、観測数。
     assert_eq!(
         TobitEstimator::fit(
-            TobitInput::from_columns(
-                &[0.0, 1.0],
-                &[],
-                vec![],
-                true,
-                "y".to_string(),
-                Some(0.0),
-                None
-            )
-            .unwrap(),
+            TobitInput::from_columns(&[1.0], &[], vec![], true, "y".to_string(), Some(0.0), None)
+                .unwrap(),
             options(0.95, 10, 1e-8),
         )
         .unwrap_err(),
-        MleError::Common(CommonError::InsufficientObservations { n: 2, k: 2 })
+        MleError::Common(CommonError::InsufficientObservations { n: 1, k: 1 })
     );
 }
 

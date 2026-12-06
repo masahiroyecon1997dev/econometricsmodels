@@ -119,7 +119,7 @@ Every `cov_type` uses the standard normal distribution, for the coefficients and
 
 ## Overall test and fit statistics
 
-The model with the cutpoints only reproduces the sample share of every category whatever the distribution, so its log-likelihood has the same closed form as in OrderedLogit, \(\ell_0 = \sum_{j} n_j \ln(n_j/n)\). The likelihood-ratio statistic \(2(\ell - \ell_0)\) is compared with \(\chi^2(k)\) (`lr_df` and `df_model` are \(k\), and `df_resid` is \(n - p\)); McFadden's pseudo R², AIC and BIC (with \(p = k + K - 1\) parameters) are defined as in [OrderedLogit](ordered_logit.md#overall-test-and-fit-statistics).
+The model with the cutpoints only reproduces the sample share of every category whatever the distribution, so its log-likelihood has the same closed form as in OrderedLogit, \(\ell_0 = \sum_{j} n_j \ln(n_j/n)\). The likelihood-ratio statistic \(2(\ell - \ell_0)\) is compared with \(\chi^2(k)\) (`lr_df` and `df_model` are \(k\), and `df_resid` is \(n - p\) (negative when \(n < p\); it is reported only and is not used in any test)); McFadden's pseudo R², AIC and BIC (with \(p = k + K - 1\) parameters) are defined as in [OrderedLogit](ordered_logit.md#overall-test-and-fit-statistics).
 
 ## Predictions
 

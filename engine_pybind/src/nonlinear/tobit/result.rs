@@ -73,7 +73,7 @@ pub struct TobitResult {
     #[pyo3(get)]
     pub df_model: usize,
     #[pyo3(get)]
-    pub df_resid: usize,
+    pub df_resid: i64,
     /// Wald test statistic for overall model significance (all slope coefficients
     /// jointly zero). `NaN` when `df_model == 0` (no slope coefficients to test).
     #[pyo3(get)]

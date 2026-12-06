@@ -65,7 +65,7 @@ pub struct GoodnessOfFit {
     /// モデルの自由度（LR検定の自由度）。[`goodness_of_fit`]では`k-1`
     pub df_model: usize,
     /// 残差自由度 `n-k`（`k`は総パラメータ数）
-    pub df_resid: usize,
+    pub df_resid: i64,
 }
 
 /// 収束点の対数尤度`llf`・切片のみモデルの対数尤度`llnull`（[`log_likelihood_null`]）・
@@ -120,7 +120,7 @@ pub(crate) fn goodness_of_fit_with_df_model(
         aic: -2.0 * llf + 2.0 * (k as f64),
         bic: -2.0 * llf + (n as f64).ln() * (k as f64),
         df_model,
-        df_resid: n - k,
+        df_resid: n as i64 - k as i64,
     })
 }
 
@@ -160,7 +160,7 @@ mod tests {
 
         assert!((gof.lr_statistic - 2.0 * (llf - llnull)).abs() < 1e-12);
         assert_eq!(gof.df_model, k - 1);
-        assert_eq!(gof.df_resid, n - k);
+        assert_eq!(gof.df_resid, (n - k) as i64);
         assert!((gof.pseudo_r_squared - (1.0 - llf / llnull)).abs() < 1e-12);
         assert!((gof.aic - (-2.0 * llf + 2.0 * k as f64)).abs() < 1e-12);
         assert!((gof.bic - (-2.0 * llf + (n as f64).ln() * k as f64)).abs() < 1e-12);

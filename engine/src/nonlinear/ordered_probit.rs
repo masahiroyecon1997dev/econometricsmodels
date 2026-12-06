@@ -77,7 +77,7 @@ pub struct OrderedProbitEstimator {
     /// モデルの自由度（傾きの数`k`。帰無モデルにも閾値が残るので閾値は数えない）
     df_model: usize,
     /// 残差自由度`n - (k+K-1)`
-    df_resid: usize,
+    df_resid: i64,
 }
 
 impl OrderedProbitEstimator {
@@ -103,7 +103,8 @@ impl OrderedProbitEstimator {
     /// - `y`のコードに欠番: `MleError::OutcomeCategoriesNotConsecutive`
     /// - `x`の列名が閾値の名前と一致: `MleError::CutpointNameCollision`
     /// - `x`が空: `CommonError::NoRegressors`
-    /// - 観測数`n`が総パラメータ数`k+K-1`以下: `CommonError::InsufficientObservations`
+    /// - `cov_type`が`Hc1`・`Cluster`で、観測数`n`が総パラメータ数`k+K-1`以下: `CommonError::InsufficientObservations`
+    ///   （小標本補正が定義できないため。他の`cov_type`は`n`だけでは弾かず、分離・特異は後続の検査が報告する）
     /// - `cov_type=Cluster`でグループキー未指定・クラスター数が2未満・傾きの数`k`以下:
     ///   `CommonError::MissingClusterColumn`・`InsufficientClusters`・`InsufficientClustersForInference`
     /// - `y`の値が1種類: `CommonError::OutcomeConstant`
@@ -228,7 +229,7 @@ impl OrderedProbitEstimator {
         self.df_model
     }
 
-    pub fn df_resid(&self) -> usize {
+    pub fn df_resid(&self) -> i64 {
         self.df_resid
     }
 

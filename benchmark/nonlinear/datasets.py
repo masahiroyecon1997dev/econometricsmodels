@@ -359,7 +359,15 @@ TOBIT_SCENARIOS = [
     # 打ち切り境界は y* の経験分位点で
     # 決まるため左打ち切り30%を維持する。
     "outlier_regressor",
+    # n = k + 1（定数項と傾き1個で3観測、残差自由度0）。非打ち切りが2件・左打ち切りが1件で、
+    # 有限のMLEが存在する。小標本補正が定義できないので、数値比較は`TOBIT_BOUNDARY_COV_TYPES`
+    # （classical・hc0）だけで行う。
+    "boundary_df0",
 ]
+
+# 全`cov_type`を回す数値比較（`NUMERIC_SCENARIOS`）の対象外にして、専用のケースで確かめる
+# シナリオ（観測数が総パラメータ数に等しく、hc1・cluster・opgが定義できない）。
+TOBIT_BOUNDARY_SCENARIOS = ("boundary_df0",)
 
 # 参照実装との数値比較の対象外のシナリオ。perfect_multicollinearity は ComputationError の
 # 発生確認のみ。scale_variance は失敗せず、単位を揃えたデータと全体 Wald 統計量・p 値が
@@ -412,7 +420,12 @@ _TOBIT_SCENARIO_CONFIG: dict[str, dict[str, object]] = {
     "perfect_multicollinearity": {"kind": "left", "frac": 0.30},
     "many_regressors": {"kind": "left", "frac": 0.30},
     "outlier_regressor": {"kind": "left", "frac": 0.30},
+    "boundary_df0": {"kind": "left", "frac": 1.0 / 3.0},
 }
+
+# boundary_df0（n=3）の固定seed。3観測では打ち切り観測の位置によってσ→0に退化する
+# seedが多いので、本実装・AER::tobit・censRegがそろって収束するseedを選んだ。
+_TOBIT_BOUNDARY_DF0_SEED = 22
 
 # many_regressorsの傾き係数の大きさ（絶対値、OLSのmany_regressorsと同じ発想・
 # 同じ値）。Tobitは連続な潜在変数y*の線形回帰なのでlogit/probitのような分離の
@@ -500,6 +513,10 @@ def generate_censored_regression_dataset(
     validate_choice(scenario, TOBIT_SCENARIOS, "scenario")
     config = _TOBIT_SCENARIO_CONFIG[scenario]
 
+    if scenario == "boundary_df0":
+        seed = _TOBIT_BOUNDARY_DF0_SEED
+        n = 3
+        k = 1
     rng = np.random.default_rng(seed)
 
     if scenario == "small_n":
@@ -601,7 +618,15 @@ ORDERED_SCENARIOS = [
     "boundary_df1",
     "large_means",
     "heteroskedastic",
+    # n = k + K - 1（k=1・K=3で3観測、残差自由度0）。`x`と`y`の順序が単調でなく、分離せず
+    # 有限のMLEが存在する。小標本補正・OPGが定義できないので、数値比較は
+    # `ORDERED_BOUNDARY_COV_TYPES`（classical・hc0）だけで行う。
+    "boundary_df0",
 ]
+
+# 全`cov_type`を回す数値比較（`NUMERIC_SCENARIOS`）の対象外にして、専用のケースで確かめる
+# シナリオ（観測数が総パラメータ数以下で、hc1・cluster・opgが定義できない）。
+ORDERED_BOUNDARY_SCENARIOS = ("boundary_df0",)
 
 # 有限のMLEが存在しない、または設計行列が特異なシナリオ（参照との照合はせず、
 # ComputationErrorの確認だけに使う）。
@@ -638,6 +663,10 @@ _ORDERED_HETEROSKEDASTIC_LOG_SLOPE = 0.5
 # 多くのseedが分離するので、LPが分離と判定せずstatsmodels（newton）が収束するseedを
 # 選んだ（logitのseed 4はprobitでは分離する）。
 _ORDERED_BOUNDARY_DF1_SEED = {"logit": 4, "probit": 7}
+
+# boundary_df0（n = k + K - 1 = 3）の固定seed（リンクごと）。3観測では`x`と`y`の順序が
+# 単調だと分離するので、非単調で、本実装・statsmodels・polrがそろって収束するseedを選んだ。
+_ORDERED_BOUNDARY_DF0_SEED = {"logit": 37, "probit": 23}
 
 _LINK_PPF = {
     "logit": lambda p: np.log(p / (1.0 - p)),
@@ -710,6 +739,8 @@ def generate_ordered_choice_dataset(
 
     if scenario == "boundary_df1":
         seed = _ORDERED_BOUNDARY_DF1_SEED[link]
+    if scenario == "boundary_df0":
+        seed = _ORDERED_BOUNDARY_DF0_SEED[link]
     rng = np.random.default_rng(seed)
 
     if scenario in ("small_n", "k_min"):
@@ -724,6 +755,10 @@ def generate_ordered_choice_dataset(
         k = 1
         n_categories = 3
         n = k + n_categories
+    if scenario == "boundary_df0":
+        k = 1
+        n_categories = 3
+        n = k + n_categories - 1
 
     if scenario == "many_regressors":
         # 2値モデルのmany_regressorsと同じ較正（列ごとに大きさをずらした小さな係数）。

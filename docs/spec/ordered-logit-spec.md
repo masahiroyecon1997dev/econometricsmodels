@@ -24,7 +24,7 @@ OrderedProbitと共通の判断（入力の検証・パラメータ化・最適�
 
 - 許容誤差は`ordered_logit_reference`・`ordered_logit_crosscheck`・`ordered_logit_api`（実測値と根拠は
   `tests/support/_tolerances_nonlinear.py`）。`large_means`のSE系は専用の値。
-- 合成データは、`near_separation`が`β1=8`（分離せず、SEがbaselineの約9倍）、`boundary_df1`がseed 4。
+- 合成データは、`near_separation`が`β1=8`（分離せず、SEがbaselineの約9倍）、`boundary_df1`がseed 4、`boundary_df0`（`n=k+K-1=3`、残差自由度0）がseed 37（`x`と`y`の順序が単調だと分離するので、非単調で本実装・statsmodels・polrがそろって収束するseedを選んだ）。`boundary_df0`は`hc1`・`cluster`・`opg`が定義できない（または特異になる）ため`classical`・`hc0`だけで比べる。
 - engineの参照値（statsmodels）は`ordered_logit/fit/tests/reference.rs`。
 - 準完全分離（最上位カテゴリだけのダミー）を`raise_on_non_convergence=false`で推定すると、engineのテストの
   データでは`SingularHessian`になる（OrderedProbitは`converged=false`の結果。どちらも11.5節の契約の範囲内で、

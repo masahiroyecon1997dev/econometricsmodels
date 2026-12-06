@@ -103,9 +103,14 @@ fn regressors_observations_and_clusters_are_checked_after_the_outcome() {
         err(input_from(&y, vec![])),
         CommonError::NoRegressors { n: 3 }.into()
     );
-    // n=3 ≤ k + K - 1 = 3。
+    // n=3 ≤ k + K - 1 = 3は、小標本補正が要る`hc1`だけが観測数不足として弾く。
     assert_eq!(
-        err(input_from(&y, vec![spread(3)])),
+        fit(
+            input_from(&y, vec![spread(3)]),
+            SolverType::Newton,
+            CovType::Hc1
+        )
+        .unwrap_err(),
         CommonError::InsufficientObservations { n: 3, k: 3 }.into()
     );
     // クラスター数2 ≤ 傾きの数2。定数の`y`より先に報告する。
@@ -165,4 +170,29 @@ fn constant_outcome_constant_columns_and_singular_design_are_reported_in_order()
             columns: names(&["x2", "x3"])
         }
     );
+}
+
+#[test]
+fn observations_at_or_below_the_parameter_count_are_not_rejected_by_count_alone() {
+    // n=3=k+K-1。`x`と`y`の順序が単調でなければ分離せず、有限のMLEが存在する。
+    let fitted = fit(
+        input_from(&[1.0, 3.0, 2.0], vec![vec![1.0, 2.0, 3.0]]),
+        SolverType::Newton,
+        CovType::Classical,
+    )
+    .unwrap();
+    assert_eq!(fitted.df_resid(), 0);
+    // 単調（分離する）なら、観測数ではなく分離として報告する。
+    assert_eq!(
+        err(input_from(&[1.0, 2.0, 3.0], vec![vec![1.0, 2.0, 3.0]])),
+        MleError::SeparationDetected
+    );
+    // n=3 < k+K-1=4（傾き2個）。`df_resid`は負になりうるので、観測数ではなく設計の問題として報告する。
+    assert!(matches!(
+        err(input_from(
+            &[1.0, 3.0, 2.0],
+            vec![vec![1.0, 2.0, 3.0], vec![0.5, -1.0, 2.0]]
+        )),
+        MleError::SeparationDetected | MleError::SingularDesignMatrix { .. }
+    ));
 }

@@ -117,7 +117,7 @@ R^2_{\mathrm{McFadden}} = 1 - \frac{\ell}{\ell_0}
 \mathrm{AIC} = -2\ell + 2p, \qquad \mathrm{BIC} = -2\ell + p \ln n
 \]
 
-The LR statistic has this distribution asymptotically, under the null hypothesis that every slope coefficient is zero. Its degrees of freedom are the number of slope coefficients \(k\), because the null model keeps the cutpoints; \(k\) is reported as `lr_df` and as `df_model`, and `df_resid` is \(n - p\). The overall test is the likelihood-ratio test whatever `cov_type` is used.
+The LR statistic has this distribution asymptotically, under the null hypothesis that every slope coefficient is zero. Its degrees of freedom are the number of slope coefficients \(k\), because the null model keeps the cutpoints; \(k\) is reported as `lr_df` and as `df_model`, and `df_resid` is \(n - p\) (negative when \(n < p\); it is reported only and is not used in any test). The overall test is the likelihood-ratio test whatever `cov_type` is used.
 
 ## Predictions
 

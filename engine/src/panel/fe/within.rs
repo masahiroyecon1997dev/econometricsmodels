@@ -90,6 +90,7 @@ fn transform_input_columns(
         columns,
         absorbed,
         noise,
+        ..
     } = within_transform_columns(levels, &columns, absorption, leverage_needed)?;
     // 入力と同じ本数の列が同じ順で返る契約。足りなければ実装の誤り。
     let missing = || CommonError::internal("the within transform returned no column for y");
@@ -121,6 +122,8 @@ pub(crate) struct WithinColumns {
     pub(crate) absorbed: Option<Vec<Vec<Vec<f64>>>>,
     /// [`WithinOutput::noise`]と同じ。全ての列の最大。
     pub(crate) noise: f64,
+    /// 列ごとの`noise`（列の順は入力と同じ）。使う列だけで最大を取り直すために持つ。
+    pub(crate) column_noise: Vec<f64>,
 }
 
 /// `levels`（吸収する次元、`effects`の順）で`columns`の各列から固定効果を除く。FEの`y`・`x`と、
@@ -150,6 +153,7 @@ pub(crate) fn within_transform_columns(
                 columns: columns.iter().map(|col| within.apply(col)).collect(),
                 absorbed: None,
                 noise: 0.0,
+                column_noise: vec![0.0; columns.len()],
             })
         }
         [entity, time] => {
@@ -163,6 +167,7 @@ pub(crate) fn within_transform_columns(
                     columns: columns.iter().map(|col| within.apply(col)).collect(),
                     absorbed: None,
                     noise: 0.0,
+                    column_noise: vec![0.0; columns.len()],
                 });
             }
             project_out_columns(levels, columns, absorption)
@@ -194,6 +199,7 @@ fn project_out_columns(
     };
     // 元の列の絶対値の最大に対する、変換後の値に残る誤差の見積もりの最大。
     let mut relative_error = 0.0_f64;
+    let mut column_noise = Vec::with_capacity(columns.len());
     let mut projected_columns = Vec::with_capacity(columns.len());
     let mut absorbed = Vec::with_capacity(columns.len());
     for col in columns {
@@ -204,9 +210,13 @@ fn project_out_columns(
                 relative_change: failure.relative_change,
             })?;
         let scale = col.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
-        if scale > 0.0 {
-            relative_error = relative_error.max(projected.error_bound / scale);
-        }
+        let column_error = if scale > 0.0 {
+            projected.error_bound / scale
+        } else {
+            0.0
+        };
+        relative_error = relative_error.max(column_error);
+        column_noise.push(ABSORPTION_NOISE_SAFETY * column_error);
         projected_columns.push(projected.values);
         absorbed.push(projected.effects);
     }
@@ -214,6 +224,7 @@ fn project_out_columns(
         columns: projected_columns,
         absorbed: Some(absorbed),
         noise: ABSORPTION_NOISE_SAFETY * relative_error,
+        column_noise,
     })
 }
 

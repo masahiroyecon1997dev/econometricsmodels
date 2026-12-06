@@ -104,6 +104,7 @@ mod r_squared;
 mod test_support;
 mod within;
 
+pub(in crate::panel) use fit::{validate_fit_data, validate_fit_settings};
 pub use fixed_effects::FixedEffects;
 pub(in crate::panel) use fixed_effects::fixed_effects_of;
 pub use input::{FeAbsorption, FeCovType, FeEffects, FeInput};

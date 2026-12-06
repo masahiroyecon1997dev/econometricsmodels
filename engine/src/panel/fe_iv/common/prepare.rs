@@ -124,6 +124,7 @@ pub(in crate::panel::fe_iv) fn prepare_within<'a>(
         columns: tilde,
         absorbed,
         noise,
+        ..
     } = within_transform_columns(&levels, &columns, absorption, leverage_needed)?;
     let (exog_range, endog_range, instrument_range) = (
         1..1 + k_exog,

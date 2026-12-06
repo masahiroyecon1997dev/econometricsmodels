@@ -27,8 +27,10 @@ use crate::panel::common::{
     BetweenMeans, PanelDimension, PanelError, ensure_no_singleton_groups, xtx_inverse,
 };
 use crate::panel::fe::{
-    FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, within_transform_columns,
+    AbsorbedEffects, FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, WithinColumns,
+    WithinOutput, validate_fit_data, validate_fit_settings, within_transform_columns,
 };
+use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::least_squares::residual_sum_of_squares;
 use crate::shared::validation::column_is_zero_variance_with_noise;
@@ -128,20 +130,81 @@ fn internal_fe_unbalanced(
     let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
     ensure_no_singleton_groups(input.effect_names(), &[entity, time])?;
     check_dense_dimension(input, time)?;
-    let columns: Vec<&[f64]> = input.x().iter().map(Vec::as_slice).collect();
+    // 設定値の検査は、重い射影より先に行う（`FeEstimator::fit`と同じ順）。
+    validate_fit_settings(confidence_level, absorption).map_err(within_for_variance_component)?;
+    // `y`と全ての`x`を1回の射影で変換する。時間変化のある列を選んだ後は、同じ列を
+    // `FeEstimator::fit_from_within`へ渡して、射影を繰り返さない。
+    let k = input.x().len();
+    let columns: Vec<&[f64]> = input
+        .x()
+        .iter()
+        .map(Vec::as_slice)
+        .chain(std::iter::once(input.y()))
+        .collect();
     let within = within_transform_columns(&[entity, time], &columns, absorption, false)
         .map_err(within_for_variance_component)?;
-    let time_varying: Vec<usize> = (0..input.x().len())
+    // 時間変化のある列の選択は、`x`の列だけの射影誤差で行う（`y`の誤差を混ぜない）。
+    let x_noise = within.column_noise[..k]
+        .iter()
+        .fold(0.0_f64, |m, &v| m.max(v));
+    let time_varying: Vec<usize> = (0..k)
         .filter(|&j| {
-            !column_is_zero_variance_with_noise(&input.x()[j], &within.columns[j], within.noise)
+            !column_is_zero_variance_with_noise(&input.x()[j], &within.columns[j], x_noise)
         })
         .collect();
-    let fe = FeEstimator::fit_with_absorption(
-        FeInput::from_re_input(input, &time_varying, ReEffects::TwoWay),
+    let fe_input = FeInput::from_re_input(input, &time_varying, ReEffects::TwoWay);
+    validate_fit_data(&fe_input, FeEffects::TwoWay).map_err(within_for_variance_component)?;
+
+    let WithinColumns {
+        mut columns,
+        absorbed,
+        column_noise,
+        ..
+    } = within;
+    // 推定に渡す誤差は、`FeEstimator::fit`と同じ、使う列（時間変化の`x`と`y`）の最大。
+    let noise = time_varying
+        .iter()
+        .map(|&j| column_noise[j])
+        .chain(column_noise.last().copied())
+        .fold(0.0_f64, f64::max);
+    // 列の順は`x`・`y`で、入力と同じ本数が返る契約。足りなければ実装の誤り。
+    let missing =
+        || CommonError::internal("the within transform returned fewer columns than it was given");
+    let y = columns.pop().ok_or_else(missing)?;
+    let take = |columns: &mut [Vec<f64>], j: usize| {
+        columns.get_mut(j).map(std::mem::take).ok_or_else(missing)
+    };
+    let x = time_varying
+        .iter()
+        .map(|&j| take(&mut columns, j))
+        .collect::<Result<Vec<_>, _>>()?;
+    let absorbed = absorbed
+        .map(|mut per_column| {
+            let y = per_column.pop().ok_or_else(missing)?;
+            let x = time_varying
+                .iter()
+                .map(|&j| {
+                    per_column
+                        .get_mut(j)
+                        .map(std::mem::take)
+                        .ok_or_else(missing)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok::<_, CommonError>(AbsorbedEffects { y, x })
+        })
+        .transpose()?;
+    let fe = FeEstimator::fit_from_within(
+        fe_input,
         FeEffects::TwoWay,
         FeCovType::Classical,
         confidence_level,
-        absorption,
+        WithinOutput {
+            y,
+            x,
+            absorbed,
+            noise,
+        },
+        true,
     )
     .map_err(within_for_variance_component)?;
     Ok((fe, time_varying))

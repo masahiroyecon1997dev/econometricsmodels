@@ -33,6 +33,47 @@ fn absorbed_levels(effects: FeEffects, input: &FeInput) -> Result<Vec<&GroupCode
     effects.levels(input.effect_codes())
 }
 
+/// 設定値の検査。データを見る検査（singleton・定数列・自由度など）より先に、
+/// `confidence_level` → `max_iter` → `tol`の順で行う。
+///
+/// # Errors
+/// `PanelError::WithinRegressionFailed`（`confidence_level`の範囲外）・`PanelError::InvalidMaxIter`・
+/// `PanelError::InvalidTol`。
+pub(in crate::panel) fn validate_fit_settings(
+    confidence_level: f64,
+    absorption: &FeAbsorption,
+) -> Result<(), PanelError> {
+    validate_confidence_level(confidence_level)?;
+    absorption.validate()
+}
+
+/// 重いwithin変換の前にできる、データの検査（singleton・生の定数列・定数の`y`）。REの内部FEが、
+/// 変換済みの列を`fit_from_within`へ渡す前に、`fit`と同じ順で行うために共有する。
+///
+/// 生の値が全ての行で同じ列は、固定効果を除く前に分かる。固定効果を除いた後で分散がなくなる
+/// 場合（時間不変の列など）とは、エラーを分ける。
+///
+/// # Errors
+/// `PanelError::SingletonGroup`・定数の列は`PanelError`の`ConstantColumn`系・`CommonError::OutcomeConstant`。
+pub(in crate::panel) fn validate_fit_data(
+    input: &FeInput,
+    effects: FeEffects,
+) -> Result<(), PanelError> {
+    match effects {
+        FeEffects::OneWay => validate_no_singleton_groups_one_way(input)?,
+        FeEffects::TwoWay => validate_no_singleton_groups_two_way(input)?,
+        FeEffects::MultiWay => validate_no_singleton_groups_multi_way(input)?,
+    }
+    ensure_no_constant_columns(ColumnRole::X, input.x_names(), input.x())?;
+    if has_no_variation(input.y()) {
+        return Err(CommonError::OutcomeConstant {
+            column: input.dep_var_name().to_string(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
 /// [`FeEstimator::fit`]の本体。契約（エラー条件を含む）は`fit`のdocコメント参照。
 pub(super) fn fit_fe(
     input: FeInput,
@@ -51,26 +92,8 @@ pub(super) fn fit_fe(
     // 1-way/2-way/高次元を分岐する。
     absorbed_levels(effects, &input)?;
 
-    // 設定値の検査は、データを見る検査（singleton・定数列・自由度など）より先に、
-    // `confidence_level` → `max_iter` → `tol`の順で行う。
-    validate_confidence_level(confidence_level)?;
-    absorption.validate()?;
-
-    match effects {
-        FeEffects::OneWay => validate_no_singleton_groups_one_way(&input)?,
-        FeEffects::TwoWay => validate_no_singleton_groups_two_way(&input)?,
-        FeEffects::MultiWay => validate_no_singleton_groups_multi_way(&input)?,
-    }
-
-    // 生の値が全ての行で同じ列は、固定効果を除く前に分かる。固定効果を除いた後で分散がなくなる
-    // 場合（時間不変の列など）とは、エラーを分ける。重い変換や自由度の検証より先に調べる。
-    ensure_no_constant_columns(ColumnRole::X, input.x_names(), input.x())?;
-    if has_no_variation(input.y()) {
-        return Err(CommonError::OutcomeConstant {
-            column: input.dep_var_name().to_string(),
-        }
-        .into());
-    }
+    validate_fit_settings(confidence_level, absorption)?;
+    validate_fit_data(&input, effects)?;
 
     // HC2/HC3は固定効果ダミーのレバレッジが要る。組合せが欠ける2-wayと3次元以上は、最大の次元を除いた
     // 次元の水準数の合計の密な行列を解く。

@@ -16,7 +16,7 @@
 //! ## `effects`と`REOptions.dk_time`は別物（`FEOptions`と同じ規約）
 //!
 //! ランダム効果の次元は必須引数`effects`（`list[str]`、1〜2要素）で指定する。1要素が1-way、
-//! 2要素が2-way（`effects[0]`が個体、`effects[1]`が時点、バランスパネルのみ）。2-wayは順序に
+//! 2要素が2-way（`effects[0]`が個体、`effects[1]`が時点。不均衡パネルも扱う）。2-wayは順序に
 //! 意味がある（`sigma2_u`・`theta_entity`が個体、`sigma2_lambda`・`theta_time`が時点）。
 //! 3要素以上は標準的な推定量ではないため`EFFECTS_TOO_MANY`の`ValidationError`にする。
 //! `dk_time`はDriscoll-Kraay型パネルHAC（`cov_type="dk"`）専用の時点列で、`effects`とは独立に
@@ -156,8 +156,10 @@ pub struct REOptions {
     /// two-way model on an **unbalanced** panel, in the within regression used by the
     /// variance components (one-way and balanced two-way models are computed in closed form
     /// and ignore it). Same meaning and default as `FEOptions.tol`: a pass stops when the
-    /// largest group mean it subtracts is at most `tol` times the size of the column. Must be
-    /// a positive finite number. Defaults to 1e-12.
+    /// largest group mean it subtracts is at most `tol` times the size of the column. A loose
+    /// `tol` also coarsens the detection of regressors that are collinear with the effects
+    /// (those that vary in at most one dimension). Every model checks that it is a positive
+    /// finite number. Defaults to 1e-12.
     #[pyo3(get)]
     pub tol: f64,
 
@@ -398,14 +400,17 @@ pub struct REResult {
     /// Quasi-demeaning weight of each entity (each level of the first `effects` column),
     /// `θ_i = 1 - sqrt(σ_ε² / (T_i * σ_u² + σ_ε²))` with `T_i` the number of observations of
     /// the entity (0 when `σ_u²` is 0). In a one-way model the data are transformed as
-    /// `x - θ_i * mean_i(x)`. The weights differ across entities only on an unbalanced panel.
-    /// The keys are the entity ids as strings, in lexicographic order (so `"10"` precedes
+    /// `x - θ_i * mean_i(x)`. The weights differ across entities only on an unbalanced panel. In
+    /// a two-way model on an unbalanced panel the transformation is not a set of weights, so
+    /// these values describe the size of each entity's effect and cannot be used to rebuild the
+    /// transformed data. The keys are the entity ids as strings, in lexicographic order (so `"10"` precedes
     /// `"2"` for integer ids).
     #[pyo3(get)]
     pub theta_entity: BTreeMap<String, f64>,
     /// Weight of each time period (each level of the second `effects` column) for two-way
     /// effects, `1 - sqrt(σ_ε² / (N_t * σ_λ² + σ_ε²))` with `N_t` the number of observations
-    /// of the period, in time order; `None` for one-way.
+    /// of the period, in time order; `None` for one-way. Descriptive on an unbalanced panel,
+    /// like `theta_entity`.
     theta_time: Option<Vec<(String, f64)>>,
     /// Standard error type actually used (echoes `REOptions.cov_type`, normalized to
     /// lowercase; e.g. "classical", "hc1", "cluster", "dk").

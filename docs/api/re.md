@@ -2,7 +2,7 @@
 
 **RE**: [Usage](../usage/re.md) · **Options and results** · [Definitions](../methods/re.md)
 
-`RE` estimates a random effects (GLS) panel regression, with the same constructor and `.fit()` as [OLS](ols.md). Like [FE](fe.md), it requires `effects`: one column (entity effects) or two (entity then time effects) (see [why `effects` is an argument](../guide/api-conventions.md#why-fe-feiv-and-re-have-effects)). In a two-way model the order matters: the first column gives `sigma2_u` and `theta_entity`, the second gives `sigma2_lambda` and `theta_time`. Swapping the columns therefore changes the estimates. The number of groups of each column is in `REResults.n_groups`, a dictionary keyed by column name in the order of `effects`. Unlike FE, RE keeps an intercept (`REResults.param_names[0]` is always `"const"`) and accepts time-invariant regressors. The variance components, the GLS transformation, the covariance estimators and the Hausman test are defined in [Definitions: RE](../methods/re.md). The Hausman test is computed by `fit()` and exposed as `hausman_statistic`, `hausman_p_value` and `hausman_df`.
+`RE` estimates a random effects (GLS) panel regression, with the same constructor and `.fit()` as [OLS](ols.md). Like [FE](fe.md), it requires `effects`: one column (entity effects) or two (entity then time effects) (see [why `effects` is an argument](../guide/api-conventions.md#why-fe-feiv-and-re-have-effects)). In a two-way model the order matters: the first column gives `sigma2_u` and `theta_entity`, the second gives `sigma2_lambda` and `theta_time`. Swapping the columns therefore changes the estimates. The number of groups of each column is in `REResults.n_groups`, a dictionary keyed by column name in the order of `effects`. Unlike FE, RE keeps an intercept (`REResults.param_names[0]` is always `"const"`) and accepts time-invariant regressors. Two-way effects accept unbalanced panels, including repeated rows for the same entity and period; the effect with fewer levels may then have at most 3,000 levels (`TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE`). The variance components, the GLS transformation, the covariance estimators and the Hausman test are defined in [Definitions: RE](../methods/re.md). The Hausman test is computed by `fit()` and exposed as `hausman_statistic`, `hausman_p_value` and `hausman_df`.
 
 ## Options at a glance
 
@@ -17,6 +17,8 @@ Pass an `REOptions` as `options=`. `effects` is an argument of `RE`, not an opti
 | `dk_kernel` | Kernel: `"bartlett"`, `"parzen"` or `"qs"` (quadratic spectral) | `None` (`"bartlett"`) | Only with `cov_type="dk"`; see [Definitions: FE](../methods/fe.md#driscoll-kraay-dk) |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 | `variance_method` | `"swamy_arora"`, `"wallace_hussain"` or `"amemiya"` | `"swamy_arora"` | See [Definitions](../methods/re.md#variance-components-variance_method) |
+| `tol` | Convergence tolerance of the alternating projections that remove the effects in the within regression behind the variance components | `None` (`1e-12`) | Used only by a two-way model on an unbalanced panel; every model checks the value. Same meaning as [`FEOptions.tol`](fe.md) |
+| `max_iter` | Maximum number of those passes, from 1 to 10,000 | `10000` | Used only by a two-way model on an unbalanced panel; every model checks the value. If it is reached, `fit()` raises `ABSORPTION_NOT_CONVERGED` |
 
 Which options go with which `cov_type` (an option set where it is not used raises a `ValidationError`):
 

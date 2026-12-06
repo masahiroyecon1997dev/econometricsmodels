@@ -147,10 +147,10 @@ pub struct ReEstimator {
     sigma2_u: f64,
     sigma2_lambda: Option<f64>,
     /// 個体方向の準偏差変換の重み`θ_i = 1 - sqrt(σ_ε² / (T_i σ_u² + σ_ε²))`（エンティティのコード順、
-    /// `input.entity_labels()`と同順）。2-way（バランス）では全個体で`θ₁`になる。
+    /// `input.entity_labels()`と同順）。2-wayのバランスパネルでは全個体で`θ₁`になる。不均衡の2-wayでは説明用の値で、変換は再現できない。
     theta_by_entity: Vec<f64>,
-    /// 時点方向の重み`1 - sqrt(σ_ε² / (N_t σ_λ² + σ_ε²))`（時点のコード順＝時間順）。2-way
-    /// （バランス）では全時点で`θ₂`になる。1-wayは`None`。
+    /// 時点方向の重み`1 - sqrt(σ_ε² / (N_t σ_λ² + σ_ε²))`（時点のコード順＝時間順）。2-wayの
+    /// バランスパネルでは全時点で`θ₂`になる（不均衡は説明用の値）。1-wayは`None`。
     theta_by_time: Option<Vec<f64>>,
     /// 2-wayのときのユニークな時点数（`input.time`、FEの`n_periods`と同じ定義）。1-wayは`None`
     /// （`dk_time`だけの指定でも`None`）。

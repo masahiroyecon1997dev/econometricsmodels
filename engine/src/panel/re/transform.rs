@@ -206,8 +206,7 @@ mod tests {
 
     #[test]
     fn quasi_demean_transform_supports_unbalanced_panel_without_error() {
-        // REはentity方向のみ（`re-spec.md`3.2節）のため、FEの2-wayと異なりバランスパネルを
-        // 要求しない。singletonエンティティ（T=1）を含む不均衡パネルでも
+        // 1-wayのREはentity方向のみ（`re-spec.md`3.2節）のため、バランスパネルを要求しない。singletonエンティティ（T=1）を含む不均衡パネルでも
         // （`swamy_arora_variance_components`と違い内部でFE推定を呼ばないため）
         // エラーにならず変換できることを確認する。
         let entity = strings(&["a", "a", "a", "b", "b", "c"]);

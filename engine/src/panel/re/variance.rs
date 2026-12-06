@@ -106,7 +106,7 @@ pub(super) struct VarianceComponents {
 ///   `OrthonormalDesign`のQRによる最小二乗。REは切片を持つためFEと異なりbetween回帰にも切片が要る）の
 ///   重み付き残差平方和`Q_id`・列数`p`・`Σ T_i h_i`から`one_way_sigma2_u`で求める。
 ///   バランスパネルでは`ssr/(N - p) - σ_ε²/T`（`linearmodels`と同じ）に一致する。
-///   2-way（バランスのみ）は`two_way_variance_components`のdoc参照。
+///   2-wayのバランスパネルは`two_way_variance_components`、不均衡は`variance_two_way.rs`のdoc参照。
 ///
 /// **自由度は委譲先の値を使う**: σ_ε²の分母は内部FEの`df_resid()`（`n - k_tv - N`）、
 /// σ_u²の`N - p`はbetween回帰が実際に残した列の数から決める。`n`・`N`・`k`から式を
@@ -224,7 +224,8 @@ pub(super) struct BetweenFit {
 ///
 /// `weights`を渡すと各単位を`w_i`で重み付けした最小二乗（行を`√w_i`倍した設計行列のQR）にする。
 /// 1-wayは`T_i`を渡し、個体平均を観測レベルに展開したプールドOLSと同じ当てはめになる
-/// （`plm`の`swar`の`Between`モデル、`re-spec.md`3.1節）。2-way（バランスパネル）は重みなし。
+/// （`plm`の`swar`の`Between`モデル、`re-spec.md`3.1節）。2-wayのバランスパネルは重みなし（不均衡は
+/// `variance_two_way.rs`が時点・個体の観測数で重み付ける）。
 ///
 /// 平均が単位間でほぼ一定の列（バランスパネルで個体平均が一定になる、時点間でのみ変わる列等）は
 /// 切片と共線になるため落とし、`K_b`にも数えない（`plm`と同じ、`two_way_variance_components`のdoc参照）。

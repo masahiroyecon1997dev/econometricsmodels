@@ -76,7 +76,8 @@ fn re_r_squared_within(fe: &FeEstimator, time_varying: &[usize], params: &Mat<f6
 ///
 /// 分母は全平方和の分解`Σ(y - ȳ)² = Σ(y - ȳ_i)² + Σ T_i (ȳ_i - ȳ)²`の個体間の部分で、
 /// 分散成分のbetween回帰（`between_regression`、重み`T_i`）とも揃う。バランスパネル（`T_i`が全て等しい）
-/// では重みなしの値（`linearmodels`の`rsquared_between`）に一致する。2-wayはバランスのみなので常にこの場合。
+/// では重みなしの値（`linearmodels`の`rsquared_between`）に一致する。2-wayは個体の観測数で重み付ける定義が
+/// 不均衡でも同じ。
 ///
 /// FEの`fe_r_squared_between`は重みなし（`linearmodels`の`PanelOLS`と同じ）のままで、不均衡パネルでは
 /// 定義が異なる。FEとの違いはもう1点あり、当てはめ値に切片`β0`を含める（`re.rs`のモジュールdoc参照）。

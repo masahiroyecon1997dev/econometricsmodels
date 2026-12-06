@@ -129,7 +129,7 @@ between回帰（`Q_id`・`Q_ts`はそれぞれの残差）。between回帰の列
   2段目の線形従属の判定で落ちること）。
 - `PANEL_NOT_BALANCED_FOR_TWO_WAY`と`validate_balanced_panel`を削除し、エラーカタログを生成し直す。
 
-### 段階5: 参照値とテスト
+### 段階5: 参照値とテスト【完了】
 
 | 対象 | 参照 |
 |---|---|
@@ -143,7 +143,7 @@ between回帰（`Q_id`・`Q_ts`はそれぞれの残差）。between回帰の列
 - バリデーション: 上限、`tol`・`max_iter`、非収束、`amemiya`の拒否、分散成分の異常値。
 - `testing-completeness-reviewer`・`rust-reviewer`・`python-reviewer`でレビューする。
 
-### 段階6: ドキュメント
+### 段階6: ドキュメント【完了】
 
 - `docs/spec/re-spec.md`（1章・2章・3章・4章・5章）、`panel-common.md`、`engine/src/panel/re/CLAUDE.md`。
 - `docs/methods/re.md`・`docs/usage/re.md`・`docs/api/re.md`、docstring（不均衡の`theta_*`は説明用の値で、
@@ -168,35 +168,23 @@ between回帰（`Q_id`・`Q_ts`はそれぞれの残差）。between回帰の列
 密な`Ω`をnumpyの固有値分解で`Ω^{-1/2}`にして`y`・`X`を変換し、HC1〜HC3・cluster（とハウスマン検定のWald）は
 statsmodelsのOLS、DKは`plm`のpoolingモデルに`vcovSCC`を当てる。
 
-## 7. 引き継ぎ（段階0〜5まで実装済み。次はレビューと段階6）
+## 7. 引き継ぎ（段階0〜6まで完了。次は段階7）
 
 ブランチは`release/v0.11.0`。段階ごとにコミットする。Issueは#527（食い違いと決定はコメントに追記済みで、
 本文より優先する）。
 
 ### 実装の現状
 
-- engine: `re/variance_two_way.rs`（不均衡の分散成分と内部FE、次元の上限3000）、`re/symmetric_root.rs`（変換）、
-  `re/fit.rs`（`covers_every_combination`で分岐）、`ReEstimator::fit_with_absorption`。
-- 参照: `benchmark/panel/references/dense_two_way.py`（密な対称平方根。生成スクリプトとテストが共有）、
-  `run_plm_re_two_way_unbalanced_benchmark.R`（係数・分散成分・`vcovSCC`）、
-  `fixtures/generate_re_two_way_unbalanced_fixtures.py`、ケースは`re_two_way_cases.py`の`UNBALANCED_CASES`。
-- テスト: `tests/panel/test_re_two_way_unbalanced_reference.py`、`_re_oracle.py`の不均衡の経路、
-  `test_re_two_way.py`の「不均衡パネル」節。
-
-### 段階5で分かった`plm`の挙動（段階6の`verification-details.md`に書く）
-
-- 不均衡版`wagepan`の`swar`は、個人内一定の`educ`が2-way within変換後に丸め誤差（約1e-8）として残り、
-  within回帰に入って`σ_ε²`が4e-4ずれる。`educ`ありは`wallace_hussain`だけを照合し、`swar`は`educ`なしの
-  ケースで照合する（ユーザー確認済み）。
-- 不均衡版`wagepan`の絶対年の列は、between回帰が数値的に特異になり失敗する（年を最初の年からの年数にした）。
-- Mundlak型の`swar`は、別名の列を数えるため「係数が時点数以上」で失敗する（`wallace_hussain`は一致）。
-- 絶対年の合成データは、係数と`σ_λ²`の丸め誤差が1.5e-8まで拡大する（年を中心化すると機械精度で一致）。
-- 重複行は参照を持たない（密行列の独立実装だけ）。
+- 実装・参照・テスト・ドキュメントは揃っている（理由は`docs/spec/re-spec.md`3.1.3・3.2・4章に集約済み）。
+- レビュー（rust・python・testing-completeness）の指摘は、`amemiya`の中心化・対称平方根の経路選択・
+  `VARIANCE_COMPONENTS_MOMENTS_SINGULAR`・テストの追加まで直した（`e4db77b2`）。
+- 残している指摘: 分散成分の内部FEと分散ゼロ判定で`x`の交互射影を2回回している（段階7で測って判断）。
+  `unwrap_or_default()`（`fit.rs`）を`INTERNAL_ERROR`にする、`covers_every_combination`を2回計算している
+  （どちらも軽微）。
 
 ### 残りの作業
 
-`testing-completeness-reviewer`・`rust-reviewer`・`python-reviewer`のレビュー（実行してよいかの返事待ち）→
-段階6（`re-spec.md`の1章・3章・4章・5章、`panel-common.md`、`docs/methods/re.md`のGLSの定義、`usage/`・
-`guide/verification*.md`。「2-way REはバランスのみ」の残りの記述を直す）→ 段階7（性能比較）。
+段階7（`performance/compare_re.py`に2-wayのバランス・不均衡の軸を足す。比較対象が無いので本パッケージのみ。
+`performance-reviewer`でレビュー）。完了したらこのファイルを削除する（1節の理由は`re-spec.md`に集約済み）。
 ビルドは`uv run --no-sync maturin develop`、全体テストは
 `uv run --no-sync pytest tests --check-error-coverage --check-cov-coverage --check-no-skips`。

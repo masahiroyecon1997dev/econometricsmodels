@@ -453,7 +453,10 @@ class REResults:
         `effects`), `1 - sqrt(σ_ε² / (N_t·σ_λ² + σ_ε²))`, where `N_t` is
         the number of observations of period `t`. It is 0 when σ_λ² is
         0. In a two-way model on a balanced panel every period has the
-        same weight θ₂. `None` for one-way effects.
+        same weight θ₂. On an unbalanced panel the values only
+        describe the size of each period's effect: the transformation
+        is not a set of weights and cannot be rebuilt from them.
+        `None` for one-way effects.
 
         The keys are the periods as strings, in time order. The same
         dictionary is returned on every access: do not modify it."""
@@ -567,9 +570,11 @@ class REResults:
         """Regression-based Hausman test statistic (chi-squared
         version, `hausman_df × F` of the Wald test that the
         `hausman_df` within-transformed slope regressors are jointly
-        zero in the auxiliary regression of the quasi-demeaned `y` on
-        the quasi-demeaned regressors and the within-transformed
-        regressors). Always non-negative. The comparison is against FE
+        zero in the auxiliary regression of the transformed `y` on
+        the transformed regressors and the within-transformed
+        regressors; on an unbalanced two-way panel the transformation
+        is multiplication by the inverse square root of the covariance
+        matrix of the errors, not quasi-demeaning). Always non-negative. The comparison is against FE
         with the same structure as RE (entity, or entity and time for
         two-way effects). The Wald test's covariance follows
         `cov_type` (`"cluster"` gives the cluster-robust

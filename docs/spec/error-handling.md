@@ -82,7 +82,7 @@
 第一段階・within回帰・補助回帰などの中で起きたエラーを、`FIRST_STAGE_FAILED`のようなラッパーの`code`にすると、クラスが内側に追従し3章の不変条件と矛盾する。そのため、**原因の`code`をそのまま送出し、文脈を`params["stage"]`（と補助値）で付ける**。`message`は`stage`ごとの前置き（`In the first stage regression for 'x1': `）に原因のテンプレートを続ける。
 
 - `stage`を付けられる`code`はカタログの`stage_allowed`で決める（観測数不足・自由度不足・特異行列など、入れ子の回帰で起きうるもの）。`confidence_level`の範囲違反のように、入れ子の回帰と無関係な`code`には付けない。
-- エンジン側では、IVは`FirstStageFailed`等、パネルは`PanelError::InStage{stage, source}`で包み、`report()`が`stage`を足す。RE内部のwithin回帰（σ_ε²の推定）は、自由度不足・最小二乗の失敗・F検定の失敗のみ`VARIANCE_COMPONENT_WITHIN_REGRESSION`で包み、データの事実を述べる`SINGLETON_GROUP`と`PANEL_NOT_BALANCED_FOR_TWO_WAY`は包まない。
+- エンジン側では、IVは`FirstStageFailed`等、パネルは`PanelError::InStage{stage, source}`で包み、`report()`が`stage`を足す。RE内部のwithin回帰（σ_ε²の推定）は、自由度不足・最小二乗の失敗・F検定の失敗のみ`VARIANCE_COMPONENT_WITHIN_REGRESSION`で包み、データの事実を述べる`SINGLETON_GROUP`は包まない。不均衡の2-wayの交互射影の非収束（`ABSORPTION_NOT_CONVERGED`）も同じ`stage`で包む。
 - 診断検定の補助回帰は、検定名を`test`（`WHITE`/`BREUSCH_PAGAN`/`BREUSCH_GODFREY`）で`stage`の補助値に持つ。
 
 ## 5.1 共線な列の報告（`DESIGN_MATRIX_SINGULAR`の`columns`）

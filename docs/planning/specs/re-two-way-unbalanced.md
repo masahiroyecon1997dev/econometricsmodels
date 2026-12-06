@@ -119,7 +119,7 @@ between回帰（`Q_id`・`Q_ts`はそれぞれの残差）。between回帰の列
   `M X̃ = X̃`、片方・両方の分散が0、非連結、重複行、`effects`の入れ替え。
 - 3章の計測とキャッシュ上限の決定。
 
-### 段階4: `fit`への接続
+### 段階4: `fit`への接続【完了】
 
 - `internal_fe`のバランス検証を外し、上限の検査（新しい`code`、`ValidationError`）を足す。順序は
   singleton → 上限。

@@ -42,9 +42,9 @@ FE固有の内容のみを記載する。
   （`effects`の列は州と郡のような組合せでもよく、entity/timeの意味を持たない）。重複は検査しない。
   バランスパネルの判定は「`n_obs == 個体数 * 時点数`かつ重複なし」（`covers_every_combination`。重複と欠落が
   相殺して行数が`N × T`に一致する入力もバランスとは見なさない）で、バランスのときだけ閉形式、それ以外は
-  交互射影（重複する行も不均衡の一種）。2-way REは
-  バランスパネルを必須とし（`validate_balanced_panel`、`PANEL_NOT_BALANCED_FOR_TWO_WAY`）、これはREの
-  GLS変換が閉形式を前提にするため。1-wayは不均衡パネルも無条件でサポートする。
+  交互射影（重複する行も不均衡の一種）。2-way REも
+  同じ判定で、GLS変換の閉形式（バランス）と不均衡の経路を分ける（`re-spec.md`）。1-wayは不均衡パネルも
+  無条件でサポートする。
 - **1-wayは個体と時点の組の重複を検証しない**。1-wayには時点の列が無く、組という概念自体が
   ないため（個体内の観測の並びと数だけが意味を持つ。同じ行が重複していても各行は独立な
   観測として扱う）。`cov_type="dk"`と`dk_time`を併用する場合も、重複する`(effects[0], dk_time)`は
@@ -377,7 +377,8 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
 | `Common(CommonError)` | `CommonError`と同じ | `CommonError`と同じ |
 | `InsufficientDegreesOfFreedom` | `INSUFFICIENT_DEGREES_OF_FREEDOM`（`n_effects`は1-wayで個体数、2-wayで個体数+時点数-1） | `ValidationError` |
 | `SingletonGroup` | `SINGLETON_GROUP`（params: `argument`=`"effects"`・`column`・`group`・`n_dropped_rows`。`column`は`effects`の該当要素の列名で、エンジンは`with_effect_names`で受け取り計算には使わない） | `ValidationError` |
-| `UnbalancedPanelForTwoWay` | `PANEL_NOT_BALANCED_FOR_TWO_WAY`（2-way REだけ） | `ValidationError` |
+| `TwoWayRandomEffectsDimensionTooLarge` | `TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE`（不均衡の2-way REだけ） | `ValidationError` |
+| `TwoWayTransformSingular` | `TWO_WAY_TRANSFORM_SINGULAR`（不均衡の2-way REだけ） | `ComputationError` |
 | `InvalidTol` / `InvalidMaxIter` | `TOLERANCE_NOT_POSITIVE_FINITE` / `MAX_ITER_OUT_OF_RANGE` | `ValidationError` |
 | `LeverageDimensionTooLarge` | `LEVERAGE_DIMENSION_TOO_LARGE`（組合せが欠ける2-wayと3次元以上のHC2/HC3） | `ValidationError` |
 | `AbsorptionNotConverged` | `ABSORPTION_NOT_CONVERGED` | `ComputationError` |

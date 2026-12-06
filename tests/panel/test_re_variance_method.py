@@ -825,19 +825,13 @@ def test_singleton_entity_is_a_validation_error_for_every_method(method):
         _fit(case, "classical", method, kept)
 
 
-@pytest.mark.parametrize("method", METHODS)
-def test_two_way_unbalanced_panel_still_raises(method):
+@pytest.mark.parametrize("method", ALL_METHODS)
+def test_two_way_unbalanced_panel_is_estimated(method):
     case = _case("tw_baseline")
     df = _frame(case).slice(1)
-    with raises_error(
-        ErrorCode.PANEL_NOT_BALANCED_FOR_TWO_WAY,
-        n_obs=df.height,
-        first_column=case.entity_col,
-        n_first_groups=40,
-        second_column=case.time_col,
-        n_second_groups=6,
-    ):
-        _fit(case, "classical", method, df)
+    res = _fit(case, "classical", method, df)
+    assert res.n_obs == df.height
+    assert res.variance_method == method
 
 
 def test_variance_method_does_not_change_the_hausman_degrees_of_freedom():

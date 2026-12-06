@@ -131,12 +131,10 @@ fn within_for_variance_component_wraps_only_stage_capable_internal_fe_errors() {
             group_id: "a".to_string(),
             n_dropped_rows: 0,
         },
-        || PanelError::UnbalancedPanelForTwoWay {
-            n_obs: 5,
-            entity_column: "entity".to_string(),
-            n_entities: 2,
-            time_column: "time".to_string(),
-            n_periods: 3,
+        || PanelError::TwoWayRandomEffectsDimensionTooLarge {
+            column: "time".to_string(),
+            n_levels: 4000,
+            max_levels: 3000,
         },
         // どの計算で起きても同じ入力の誤り（`stage`を付けない`code`）。
         || PanelError::WithinRegressionFailed {

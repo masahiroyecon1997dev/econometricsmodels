@@ -9,6 +9,7 @@ use super::ReEstimator;
 use super::hausman::re_hausman_test;
 use super::input::{ReCovType, ReEffects, ReInput};
 use super::r_squared::re_r_squared;
+use super::symmetric_root::symmetric_root_two_way;
 use super::transform::{
     compute_theta, compute_two_way_theta, quasi_demean_transform, quasi_demean_transform_two_way,
 };
@@ -18,10 +19,10 @@ use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
 use crate::panel::common::{
     CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
-    check_cov_requirements, panel_cov_params, quasi_demean_column, quasi_demean_two_way,
-    validate_confidence_level,
+    check_cov_requirements, covers_every_combination, panel_cov_params, quasi_demean_column,
+    quasi_demean_two_way, validate_confidence_level,
 };
-use crate::panel::fe::FeEffects;
+use crate::panel::fe::{FeAbsorption, FeEffects};
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::error_catalog::{ErrorCode, Stage};
 use crate::shared::group_codes::GroupCodes;
@@ -37,6 +38,7 @@ pub(super) fn fit_re(
     cov_type: ReCovType,
     variance_method: VarianceMethod,
     confidence_level: f64,
+    absorption: &FeAbsorption,
 ) -> Result<ReEstimator, PanelError> {
     // faerのグローバル並列度をPar::Seqに固定する（`crate::shared::parallelism`。
     // 委譲先の`FeEstimator::fit`/`OlsEstimator::fit_auxiliary`自身も呼ぶが、`cargo test -p engine`
@@ -46,6 +48,7 @@ pub(super) fn fit_re(
 
     // 設定値の検査は、分散成分の推定（内部のFEが行うsingleton・自由度などのデータを見る検査）より先に行う。
     validate_confidence_level(confidence_level)?;
+    absorption.validate()?;
 
     // `cov_type`の要件の検査。分散成分の推定の内部の回帰が持つ検査（singleton・定数の`y`・自由度）より後、
     // 特異行列・完全適合より先に報告する。
@@ -71,7 +74,14 @@ pub(super) fn fit_re(
         fe: fe_for_sigma2_eps,
         means: entity_means,
         time_varying,
-    } = variance_components(&input, effects, variance_method, confidence_level).map_err(|err| {
+    } = variance_components(
+        &input,
+        effects,
+        variance_method,
+        absorption,
+        confidence_level,
+    )
+    .map_err(|err| {
         // 内部の回帰が特異行列・完全適合で止まったときだけ、先に要件を調べる。
         if matches!(
             err.report().code(),
@@ -105,18 +115,29 @@ pub(super) fn fit_re(
             (y, x, c, theta, None)
         }
         ReEffects::TwoWay => {
-            let theta = compute_two_way_theta(
-                sigma2_eps,
-                sigma2_u,
-                sigma2_lambda,
-                input.n_entities(),
-                input.time_codes().map_or(0, GroupCodes::n_groups),
-            );
-            let (y, x) = quasi_demean_transform_two_way(&input, theta)?;
-            // `quasi_demean_transform_two_way`が`time`の存在を確認済み。
             let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
-            let c = quasi_demean_two_way(&const_column, input.entity_codes(), time, theta);
-            // 公開する重みは方向ごとの`θ`（バランスパネルでは`theta.entity`・`theta.time`と同じ値）。
+            // バランスは3つの重みの閉形式、不均衡は対称平方根の数値積分。
+            let (y, x, c) = if covers_every_combination(input.entity_codes(), time) {
+                let theta = compute_two_way_theta(
+                    sigma2_eps,
+                    sigma2_u,
+                    sigma2_lambda,
+                    input.n_entities(),
+                    time.n_groups(),
+                );
+                let (y, x) = quasi_demean_transform_two_way(&input, theta)?;
+                let c = quasi_demean_two_way(&const_column, input.entity_codes(), time, theta);
+                (y, x, c)
+            } else {
+                unbalanced_two_way_transform(
+                    &input,
+                    &const_column,
+                    time,
+                    (sigma2_eps, sigma2_u, sigma2_lambda),
+                )?
+            };
+            // 公開する重みは方向ごとの`θ`。バランスでは閉形式の`θ₁`・`θ₂`と同じ値で、不均衡では
+            // 水準ごとの縮小の程度を表すだけで、変換はこの重みからは作れない。
             let by_entity = compute_theta(input.entity_codes(), sigma2_eps, sigma2_u);
             let by_time = compute_theta(time, sigma2_eps, sigma2_lambda);
             (y, x, c, by_entity, Some(by_time))
@@ -313,6 +334,38 @@ pub(super) fn fit_re(
         hausman_p_value,
         hausman_df,
     })
+}
+
+/// 変換後の`y`・各`x`列・定数列。
+type Transformed = (Vec<f64>, Vec<Vec<f64>>, Vec<f64>);
+
+/// 不均衡パネルの2-wayのGLS変換（`symmetric_root_two_way`）を`y`・`x`・定数列に適用する。
+fn unbalanced_two_way_transform(
+    input: &ReInput,
+    const_column: &[f64],
+    time: &GroupCodes,
+    (sigma2_eps, sigma2_u, sigma2_lambda): (f64, f64, f64),
+) -> Result<Transformed, PanelError> {
+    let columns: Vec<&[f64]> = std::iter::once(input.y())
+        .chain(input.x().iter().map(Vec::as_slice))
+        .chain(std::iter::once(const_column))
+        .collect();
+    let mut transformed = symmetric_root_two_way(
+        &columns,
+        input.entity_codes(),
+        time,
+        sigma2_eps,
+        sigma2_u,
+        sigma2_lambda,
+    )
+    .map_err(|_| PanelError::TwoWayTransformSingular {
+        variance_ratio: sigma2_u.max(sigma2_lambda) / sigma2_eps,
+    })?;
+    // 列の順は`y`・`x`・定数列なので、後ろから取り出す。
+    let c = transformed.pop().unwrap_or_default();
+    let x = transformed.split_off(1);
+    let y = transformed.pop().unwrap_or_default();
+    Ok((y, x, c))
 }
 
 #[cfg(test)]

@@ -93,6 +93,8 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "dk_bandwidth": 2,
         "dk_kernel": "qs",
         "variance_method": "amemiya",
+        "tol": 1e-8,
+        "max_iter": 500,
     },
     IVOptions: {
         "estimator": "gmm",
@@ -188,10 +190,9 @@ def test_repr_lists_fields_in_signature_order(cls: type) -> None:
 
 def test_re_options_field_order_matches_fe_options():
     """`REOptions`のフィールドの並びは`FEOptions`と同じ（`confidence_level`の次が
-    `cluster`、`dk_time`）。REだけの`variance_method`は末尾に置く（共通のフィールドの並びを保つ）。
-    並びは`repr`の出力順とAPIページの表示順に現れる。"""
+    `cluster`、`dk_time`）。REだけの`variance_method`は共通の推論の設定の後ろに置き、
+    交互射影の`tol`・`max_iter`は末尾。並びは`repr`の出力順とAPIページの表示順に現れる。"""
     re_names = list(inspect.signature(REOptions).parameters)
     fe_names = list(inspect.signature(FEOptions).parameters)
-    # `tol`・`max_iter`はFEの不均衡な2-wayの交互射影だけの設定（REにはない）。
     shared = [n for n in fe_names if n not in ("tol", "max_iter")]
-    assert re_names == [*shared, "variance_method"]
+    assert re_names == [*shared, "variance_method", "tol", "max_iter"]

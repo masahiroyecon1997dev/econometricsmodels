@@ -156,25 +156,19 @@ pub enum PanelError {
         n_dropped_rows: usize,
     },
 
-    /// 2-way RE（entity + time）に不均衡（unbalanced）パネルが渡された。
-    ///
-    /// 2-way REのGLS変換（`quasi_demean_two_way`）はバランスパネルを前提にした閉形式で、不均衡では
-    /// 成り立たない。2-way FEは不均衡パネル（同じ組合せの重複する行を含む）を交互射影で扱うため、
-    /// このエラーは返さない。1-wayは不均衡でも成立する。
-    ///
-    /// 「バランス」の判定は観測数カウント（`n_obs == n_entities * n_periods`）だけでは不十分で、
-    /// あるペアの重複と別ペアの欠落が相殺してカウントだけ一致する入力もありうる。このエラーを
-    /// 構築する検証は、(entity, time)ペアの一意性・全組合せの充足まで確認する
-    /// （`validate_balanced_panel`）。`entity_column`・`time_column`は`effects`の1つ目・2つ目の
-    /// 列名（メッセージ用）。
+    /// 不均衡パネルの2-way REで、水準の少ない方の次元の水準数が上限を超える（GLS変換がその次元の
+    /// 密な行列を解くため）。`column`はその次元の列名。
     #[error("{}", self.catalog_message())]
-    UnbalancedPanelForTwoWay {
-        n_obs: usize,
-        entity_column: String,
-        n_entities: usize,
-        time_column: String,
-        n_periods: usize,
+    TwoWayRandomEffectsDimensionTooLarge {
+        column: String,
+        n_levels: usize,
+        max_levels: usize,
     },
+
+    /// 不均衡パネルの2-way REのGLS変換の行列が数値的に正定値でない（効果の分散が`σ_ε²`に比べて
+    /// 倍精度で扱えないほど大きい）。`variance_ratio`は大きい方の`σ²/σ_ε²`。
+    #[error("{}", self.catalog_message())]
+    TwoWayTransformSingular { variance_ratio: f64 },
 
     /// HC2/HC3のダミーのレバレッジを密な行列で解く場合（組合せが欠ける2-way、3次元以上）は、最大の次元を除いた
     /// 次元の水準数の合計の2乗の行列を解くため、その合計に上限がある。
@@ -557,18 +551,20 @@ impl ErrorInfo for PanelError {
                 .param("data_argument", "data")
                 .param("group", group_id.as_str())
                 .param("n_dropped_rows", *n_dropped_rows),
-            Self::UnbalancedPanelForTwoWay {
-                n_obs,
-                entity_column,
-                n_entities,
-                time_column,
-                n_periods,
-            } => ErrorReport::new(ErrorCode::PanelNotBalancedForTwoWay)
-                .param("n_obs", *n_obs)
-                .param("first_column", entity_column.as_str())
-                .param("n_first_groups", *n_entities)
-                .param("second_column", time_column.as_str())
-                .param("n_second_groups", *n_periods),
+            Self::TwoWayRandomEffectsDimensionTooLarge {
+                column,
+                n_levels,
+                max_levels,
+            } => ErrorReport::new(ErrorCode::TwoWayRandomEffectsDimensionTooLarge)
+                .param("column", column.as_str())
+                .param("argument", "effects")
+                .param("data_argument", "data")
+                .param("n_levels", *n_levels)
+                .param("max_levels", *max_levels),
+            Self::TwoWayTransformSingular { variance_ratio } => {
+                ErrorReport::new(ErrorCode::TwoWayTransformSingular)
+                    .param("variance_ratio", *variance_ratio)
+            }
             Self::LeverageDimensionTooLarge {
                 n_levels,
                 max_levels,
@@ -776,15 +772,20 @@ mod tests {
                 "The group '2020' of column 'year' (given as effects) in data has only one observation, and singleton groups are not dropped automatically; removing them repeatedly would drop 0 row(s).",
             ),
             (
-                PanelError::UnbalancedPanelForTwoWay {
-                    n_obs: 5,
-                    entity_column: "firm".to_string(),
-                    n_entities: 2,
-                    time_column: "year".to_string(),
-                    n_periods: 3,
+                PanelError::TwoWayRandomEffectsDimensionTooLarge {
+                    column: "year".to_string(),
+                    n_levels: 4000,
+                    max_levels: 3000,
                 },
-                ErrorCode::PanelNotBalancedForTwoWay,
-                "Two-way random effects require a balanced panel: 5 observation(s) for 2 groups of 'firm' and 3 of 'year', but every combination needs exactly one.",
+                ErrorCode::TwoWayRandomEffectsDimensionTooLarge,
+                "Column 'year' (given as effects) in data has 4000 levels, but two-way random effects on an unbalanced panel support at most 3000 in the smaller effect.",
+            ),
+            (
+                PanelError::TwoWayTransformSingular {
+                    variance_ratio: 2.5,
+                },
+                ErrorCode::TwoWayTransformSingular,
+                "The two-way GLS transformation cannot be computed: an estimated effect variance is 2.5 times the idiosyncratic variance, too large for double precision.",
             ),
             (
                 PanelError::LeverageDimensionTooLarge {

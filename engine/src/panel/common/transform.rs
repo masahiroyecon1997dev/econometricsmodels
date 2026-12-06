@@ -103,7 +103,7 @@ pub(crate) struct TwoWayTheta {
 /// 用意した。θ=1・1・1なら2-way within変換（二重デミーニング）になる。
 ///
 /// 平均はバランスパネルを前提に`GroupCodes::counts()`で割る（総平均は`n`で割る）。
-/// バランスパネルであることの検証は呼び出し側の責務（`validate_balanced_panel`）。
+/// バランスパネルであることの確認は呼び出し側の責務（`covers_every_combination`）。
 ///
 /// # Panics
 /// `entity`・`time`の観測数が`col.len()`と一致しない場合（`quasi_demean_column`と同じ内部契約）。

@@ -2,7 +2,7 @@
 
 **RE**: **Usage** · [Options and results](../api/re.md) · [Definitions](../methods/re.md)
 
-`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects on a balanced panel (two columns in `effects`). The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`.
+`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects (two columns in `effects`), on balanced or unbalanced panels. The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`.
 
 ```python
 import polars as pl
@@ -50,7 +50,7 @@ panel = pl.DataFrame(
 
 one_way = RE(panel, y="y", x=["x1", "x2"], effects=["firm"]).fit()
 
-# Entity and time effects (balanced panel): two columns in `effects`
+# Entity and time effects: two columns in `effects`
 two_way = RE(panel, y="y", x=["x1", "x2"], effects=["firm", "year"]).fit()
 print(two_way.sigma2_u, two_way.sigma2_lambda, two_way.sigma2_eps)
 ```
@@ -82,7 +82,7 @@ dk = RE(
 print(one_way.sigma2_u, wallace.sigma2_u, dk.std_errors)
 ```
 
-`variance_method` chooses how the variance of the entity effect (`sigma2_u`), of the time effect (`sigma2_lambda`, two-way only) and of the idiosyncratic error (`sigma2_eps`) are estimated: `"swamy_arora"` (the default), `"wallace_hussain"` or `"amemiya"`. The formulas, the time-invariant regressors that `"amemiya"` rejects and the unbalanced two-way panels that every method rejects are in [Definitions: RE](../methods/re.md#variance-components-variance_method). On an unbalanced panel the default Swamy-Arora estimator follows R's `plm` and matches linearmodels' `RandomEffects` only with `small_sample=True`, so `sigma2_u` and the estimates differ from linearmodels' default there (see [Inference conventions](../guide/inference-conventions.md#linearmodels)). Time-invariant regressors are accepted (FE rejects them).
+`variance_method` chooses how the variance of the entity effect (`sigma2_u`), of the time effect (`sigma2_lambda`, two-way only) and of the idiosyncratic error (`sigma2_eps`) are estimated: `"swamy_arora"` (the default), `"wallace_hussain"` or `"amemiya"`. The formulas and the time-invariant regressors that `"amemiya"` rejects are in [Definitions: RE](../methods/re.md#variance-components-variance_method). On an unbalanced panel the default Swamy-Arora estimator follows R's `plm` and matches linearmodels' `RandomEffects` only with `small_sample=True`, so `sigma2_u` and the estimates differ from linearmodels' default there (see [Inference conventions](../guide/inference-conventions.md#linearmodels)). Time-invariant regressors are accepted (FE rejects them).
 
 ## Reading the Hausman test
 

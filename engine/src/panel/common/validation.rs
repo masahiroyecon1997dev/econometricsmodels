@@ -269,33 +269,6 @@ fn rows_dropped_across_dimensions(groups: &[&GroupCodes]) -> usize {
     dropped
 }
 
-/// 2-way REがバランスパネル（`entity` × `time`の全組合せが過不足なく1回ずつ存在する）
-/// であることを検証する（`fe-spec.md`3.1節）。
-///
-/// 観測数カウントの一致（`n_obs == n_entities * n_periods`）だけでは不十分
-/// （`PanelError::UnbalancedPanelForTwoWay`のdocコメント参照: あるペアの重複と別ペアの
-/// 欠落が相殺してカウントだけ一致する入力がありうる）ため、判定は[`covers_every_combination`]
-/// に任せる。
-///
-/// `entity.nobs() == time.nobs()`は`FeInput::from_group_codes`が既に保証している契約
-/// （呼び出し側は常に同じ`FeInput`からこの2つを渡す）。
-pub(crate) fn validate_balanced_panel(
-    entity: &GroupCodes,
-    time: &GroupCodes,
-    names: &EffectNames,
-) -> Result<(), PanelError> {
-    if covers_every_combination(entity, time) {
-        return Ok(());
-    }
-    Err(PanelError::UnbalancedPanelForTwoWay {
-        n_obs: entity.nobs(),
-        entity_column: names.get(PanelDimension::ENTITY).to_string(),
-        n_entities: entity.n_groups(),
-        time_column: names.get(PanelDimension::TIME).to_string(),
-        n_periods: time.n_groups(),
-    })
-}
-
 /// `entity` × `time`の全組合せが過不足なく1回ずつ現れるか（バランスパネルか）。閉形式の2段階変換と
 /// バランス用のレバレッジ（`1/T_i + 1/N_t − 1/n`）を使ってよい条件。
 ///
@@ -345,8 +318,8 @@ pub(crate) fn time_varying_regressor_indices(x: &[Vec<f64>], entity: &GroupCodes
 /// 時点間でのみ（個体間でのみ）変わる列は2-way within変換後に全ゼロ列になり、時間不変の列と
 /// 同じく「分散ゼロ」と判定される。
 ///
-/// **バランスパネルであることの検証はしない**（呼び出し側が`validate_balanced_panel`で
-/// 済ませている前提。不均衡だと2段階適用は二重デミーニングと一致しない）。
+/// **バランスパネル専用**（呼び出し側が`covers_every_combination`で確かめる。不均衡だと2段階適用は
+/// 二重デミーニングと一致しないので、REは`variance_two_way.rs`で交互射影の値から判定する）。
 pub(crate) fn two_way_time_varying_regressor_indices(
     x: &[Vec<f64>],
     entity: &GroupCodes,

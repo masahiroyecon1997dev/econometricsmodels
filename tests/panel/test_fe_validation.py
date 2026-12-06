@@ -377,11 +377,7 @@ def test_insufficient_degrees_of_freedom_two_way_raises():
     """2-way: `df_model = k + n_entities + n_periods - 1`。
 
     entity 3×time 3のバランスパネル（n=9）・`x`4本（k=4）で
-    `df_model = 4 + 3 + 3 - 1 = 9 = n`。バランスパネルにしているのは、
-    2-way FEの自由度チェックより前に`UnbalancedPanelForTwoWay`の検証
-    （`within_transform_two_way`内）が走るため（別経路のエラーを誤って
-    踏まないように、`unbalanced_two_way`シナリオとは無関係に自前で
-    バランスさせる）。
+    `df_model = 4 + 3 + 3 - 1 = 9 = n`。
     """
     entities = [e for e in ("e1", "e2", "e3") for _ in range(3)]
     times = ["t1", "t2", "t3"] * 3

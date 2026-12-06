@@ -30,8 +30,10 @@ use super::input::{ReEffects, ReInput};
 use super::variance::{
     EntityMeans, VarianceComponents, entity_means, internal_fe, swamy_arora_variance_components,
 };
+use super::variance_two_way::two_way_unbalanced_variance_components;
 use crate::linear::common::LeastSquaresError;
-use crate::panel::common::PanelError;
+use crate::panel::common::{PanelError, covers_every_combination};
+use crate::panel::fe::FeAbsorption;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::orthonormal::OrthonormalDesign;
 
@@ -67,7 +69,8 @@ impl VarianceMethod {
 /// `method`に応じて分散成分を推定する。`ReEstimator::fit_with_variance_method`の入り口。
 ///
 /// # Errors
-/// - 内部FE推定の失敗（singleton・自由度不足・不均衡な2-way等）は`PanelError`のまま伝播する。
+/// - 内部FE推定の失敗（singleton・自由度不足・交互射影の非収束等）は`PanelError`のまま伝播する。
+/// - 不均衡の2-wayのエラーは`two_way_unbalanced_variance_components`参照。
 /// - `SwamyArora`のbetween回帰の失敗は`PanelError::BetweenRegressionFailed`。
 /// - `WallaceHussain`の1段目（プールドOLS）が特異なら`PanelError::PooledRegressionFailed`。
 /// - `Amemiya`でwithin変動の無い列があれば`PanelError::AmemiyaRequiresWithinVariation`。
@@ -78,8 +81,21 @@ pub(super) fn variance_components(
     input: &ReInput,
     effects: ReEffects,
     method: VarianceMethod,
+    absorption: &FeAbsorption,
     confidence_level: f64,
 ) -> Result<VarianceComponents, PanelError> {
+    // 不均衡の2-wayは、3法ともトレース形の別の経路。バランスと1-wayは交互射影を使わない。
+    if effects == ReEffects::TwoWay {
+        let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
+        if !covers_every_combination(input.entity_codes(), time) {
+            return two_way_unbalanced_variance_components(
+                input,
+                method,
+                absorption,
+                confidence_level,
+            );
+        }
+    }
     match method {
         VarianceMethod::SwamyArora => {
             swamy_arora_variance_components(input, effects, confidence_level)
@@ -155,7 +171,7 @@ fn first_stage_variance_components(
             }
         }
         ReEffects::TwoWay => {
-            // `internal_fe`が`time`の存在とバランスパネルを検証済み。
+            // `internal_fe`が`time`の存在を確認済みで、不均衡は`variance_components`が別の経路にする。
             let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
             let time_mean_e = group_means(&residuals, time);
             let n_periods = time.n_groups();

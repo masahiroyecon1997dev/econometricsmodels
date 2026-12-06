@@ -23,13 +23,36 @@ use super::variance_method::{
     VarianceMethod, check_positive, group_means, pooled_design, trace_of_product,
     within_fit_residuals,
 };
-use crate::panel::common::{BetweenMeans, PanelError, ensure_no_singleton_groups, xtx_inverse};
+use crate::panel::common::{
+    BetweenMeans, PanelDimension, PanelError, ensure_no_singleton_groups, xtx_inverse,
+};
 use crate::panel::fe::{
     FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, within_transform_columns,
 };
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::least_squares::residual_sum_of_squares;
 use crate::shared::validation::column_is_zero_variance_with_noise;
+
+/// 水準の少ない方の次元の水準数の上限（GLS変換がその次元の2乗の密な行列を節点ごとに分解する）。
+const MAX_DENSE_LEVELS: usize = 3000;
+
+/// 水準の少ない方の次元が上限を超えないことを確かめる。入力だけで決まるので、重い射影の前に調べる。
+fn check_dense_dimension(input: &ReInput, time: &GroupCodes) -> Result<(), PanelError> {
+    let entity = input.entity_codes();
+    let (dimension, n_levels) = if entity.n_groups() < time.n_groups() {
+        (PanelDimension::ENTITY, entity.n_groups())
+    } else {
+        (PanelDimension::TIME, time.n_groups())
+    };
+    if n_levels > MAX_DENSE_LEVELS {
+        return Err(PanelError::TwoWayRandomEffectsDimensionTooLarge {
+            column: input.effect_names().get(dimension).to_string(),
+            n_levels,
+            max_levels: MAX_DENSE_LEVELS,
+        });
+    }
+    Ok(())
+}
 
 /// `M`の3行と右辺の二乗和`q`。行・列の順は`(w, id, ts)`・`(σ_ε², σ_u², σ_λ²)`。
 type Moments = ([[f64; 3]; 3], [f64; 3]);
@@ -103,6 +126,7 @@ fn internal_fe_unbalanced(
     let entity = input.entity_codes();
     let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
     ensure_no_singleton_groups(input.effect_names(), &[entity, time])?;
+    check_dense_dimension(input, time)?;
     let columns: Vec<&[f64]> = input.x().iter().map(Vec::as_slice).collect();
     let within = within_transform_columns(&[entity, time], &columns, absorption, false)
         .map_err(within_for_variance_component)?;

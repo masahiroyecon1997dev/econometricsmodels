@@ -43,6 +43,7 @@
 
 use std::collections::BTreeMap;
 
+use engine::panel::fe::FeAbsorption;
 use engine::panel::re::{ReCovType, ReEffects, ReEstimator, ReInput, VarianceMethod};
 use engine::shared::kernel::HacKernel;
 use polars::prelude::DataFrame;
@@ -60,7 +61,7 @@ use crate::shared::column_extraction::{
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_opt_column, extract_strict_opt_float,
+    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_opt_float,
     extract_strict_opt_text, extract_strict_text, parse_choice,
 };
 
@@ -73,6 +74,7 @@ use crate::shared::option_values::{
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
 ///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`.
 /// - Variance components: `variance_method`.
+/// - Two-way effects on an unbalanced panel: `tol` and `max_iter`.
 /// - Confidence intervals: `confidence_level`.
 // 各フィールドの意味・既定値の根拠は`docs/spec/panel-common.md`・`docs/spec/re-spec.md`。
 // module/from_py_objectの理由は`OLSOptions`と同じ（`engine_pybind/src/linear/ols/options.rs`参照）。
@@ -141,7 +143,7 @@ pub struct REOptions {
     /// formula for balanced and unbalanced one-way panels (it equals `linearmodels`' estimator
     /// on a balanced panel, and on an unbalanced panel when `linearmodels` is fitted with
     /// `small_sample=True`); "wallace_hussain" and "amemiya" use closed forms on a balanced
-    /// panel and the trace-term forms on an unbalanced one-way panel. `plm` uses the trace-term
+    /// panel and the trace-term forms on an unbalanced one. `plm` uses the trace-term
     /// forms whenever the entities are not observed in the same periods, so on a one-way panel
     /// whose entities have the same number of observations but different periods these two
     /// methods give values different from `plm`'s. "amemiya" raises `ValidationError` when a
@@ -149,6 +151,21 @@ pub struct REOptions {
     /// most one dimension).
     #[pyo3(get)]
     pub variance_method: String,
+
+    /// Convergence tolerance of the alternating projections that remove the effects of a
+    /// two-way model on an **unbalanced** panel, in the within regression used by the
+    /// variance components (one-way and balanced two-way models are computed in closed form
+    /// and ignore it). Same meaning and default as `FEOptions.tol`: a pass stops when the
+    /// largest group mean it subtracts is at most `tol` times the size of the column. Must be
+    /// a positive finite number. Defaults to 1e-12.
+    #[pyo3(get)]
+    pub tol: f64,
+
+    /// Maximum number of passes of the alternating projections (see `tol`), from 1 to
+    /// 10,000. Defaults to `10000`. A panel whose groups are only thinly connected needs
+    /// many passes; if the limit is reached, `ComputationError` is raised.
+    #[pyo3(get)]
+    pub max_iter: i64,
 }
 
 crate::shared::pickle::impl_pickle_state!(REOptions {
@@ -159,6 +176,8 @@ crate::shared::pickle::impl_pickle_state!(REOptions {
     dk_bandwidth,
     dk_kernel,
     variance_method,
+    tol,
+    max_iter,
 });
 
 impl REOptions {
@@ -185,7 +204,10 @@ impl REOptions {
         dk_bandwidth = None,
         dk_kernel = None,
         variance_method = "swamy_arora".to_string(),
+        tol = None,
+        max_iter = 10000,
     ))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
@@ -199,6 +221,8 @@ impl REOptions {
         >,
         #[pyo3(from_py_with = crate::shared::option_values::variance_method_arg)]
         variance_method: String,
+        #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
     ) -> Self {
         Self {
             cov_type,
@@ -208,7 +232,21 @@ impl REOptions {
             dk_bandwidth,
             dk_kernel,
             variance_method,
+            tol: tol.unwrap_or_else(|| FeAbsorption::default().tol),
+            max_iter,
         }
+    }
+
+    #[setter]
+    fn set_tol(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.tol = extract_strict_float(value, "tol")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_max_iter(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.max_iter = extract_strict_int(value, "max_iter")?;
+        Ok(())
     }
 
     #[setter]
@@ -256,14 +294,16 @@ impl REOptions {
     fn __repr__(&self) -> String {
         format!(
             "REOptions(cov_type={}, confidence_level={}, cluster={}, dk_time={}, \
-             dk_bandwidth={}, dk_kernel={}, variance_method={})",
+             dk_bandwidth={}, dk_kernel={}, variance_method={}, tol={}, max_iter={})",
             self.cov_type.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
             self.dk_time.py_repr(),
             self.dk_bandwidth.py_repr(),
             self.dk_kernel.py_repr(),
-            self.variance_method.py_repr()
+            self.variance_method.py_repr(),
+            self.tol.py_repr(),
+            self.max_iter.py_repr()
         )
     }
 }
@@ -485,8 +525,7 @@ crate::shared::pickle::impl_pickle_state!(REResult {
 impl REResult {
     /// Number of groups (unique values) of each column of `effects`, as a `dict[str, int]`
     /// keyed by column name, in the order the columns were given. One entry for a one-way
-    /// model, two for a two-way model. A two-way model requires a balanced panel, so the
-    /// count of the second column equals the number of observations per group of the first.
+    /// model, two for a two-way model.
     #[getter]
     fn n_groups<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
         groups_dict(py, &self.effects, &self.group_counts)
@@ -715,12 +754,17 @@ fn fit_frame(
         variance_method,
     } = build_re_input(df, y, x, effects.clone(), options)?;
 
-    let estimator = ReEstimator::fit_with_variance_method(
+    let absorption = FeAbsorption {
+        tol: options.tol,
+        max_iter: options.max_iter,
+    };
+    let estimator = ReEstimator::fit_with_absorption(
         input,
         re_effects,
         cov_type,
         variance_method,
         options.confidence_level,
+        &absorption,
     )
     .map_err(panel_error_to_pyerr)?;
     let ols = estimator.estimator();
@@ -805,6 +849,8 @@ mod tests {
             None,
             None,
             "swamy_arora".to_string(),
+            None,
+            10000,
         )
     }
 

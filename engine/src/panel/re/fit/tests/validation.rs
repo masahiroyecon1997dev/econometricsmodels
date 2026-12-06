@@ -194,11 +194,15 @@ fn two_way_fit_rejects_unbalanced_panel_singletons_and_missing_time() {
     };
     let fit = |input| ReEstimator::fit(input, ReEffects::TwoWay, ReCovType::Classical, 0.95);
 
-    // 1行欠けた不均衡パネル。
-    assert!(matches!(
-        fit(build(&|r| r != 5, true)).unwrap_err(),
-        PanelError::UnbalancedPanelForTwoWay { .. }
-    ));
+    // 1行欠けた不均衡パネルは推定できる。
+    assert_eq!(
+        fit(build(&|r| r != 5, true))
+            .unwrap()
+            .estimator()
+            .input()
+            .nobs(),
+        23
+    );
     // 先頭エンティティが1観測だけ（singleton）。
     assert!(matches!(
         fit(build(&|r| r >= 4 || r == 0, true)).unwrap_err(),

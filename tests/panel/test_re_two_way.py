@@ -838,33 +838,152 @@ def test_dk_time_is_independent_of_time(panel):
     assert res.dk_bandwidth_used == 1
 
 
-def test_unbalanced_panel_raises(panel):
-    df = panel.slice(1, panel.height - 1)  # 先頭1行を欠く
-    with raises_error(
-        ErrorCode.PANEL_NOT_BALANCED_FOR_TWO_WAY,
-        n_obs=23,
-        first_column="entity",
-        n_first_groups=6,
-        second_column="time",
-        n_second_groups=4,
-    ):
-        _fit(df, REOptions())
+# ── 不均衡パネル ─────────────────────────────────────────────────
 
 
-def test_repeated_pair_with_matching_row_count_is_unbalanced(panel):
-    """行数が全組合せの数と同じでも、組合せが重複して別の組合せが欠けて
-    いれば不均衡パネルとして拒否される。"""
-    df = pl.concat([panel.slice(1, panel.height - 1), panel.slice(5, 1)])
-    assert df.height == panel.height
-    with raises_error(
-        ErrorCode.PANEL_NOT_BALANCED_FOR_TWO_WAY,
-        n_obs=24,
-        first_column="entity",
-        n_first_groups=6,
-        second_column="time",
-        n_second_groups=4,
+def _dense_gls(res, df: pl.DataFrame, x: tuple[str, ...]) -> np.ndarray:
+    """推定された分散成分から密な`Ω`を組んだGLSの係数。"""
+    ratio_u = res.sigma2_u / res.sigma2_eps
+    ratio_lambda = res.sigma2_lambda / res.sigma2_eps
+    entity = df["entity"].to_numpy()
+    time = df["time"].to_numpy()
+    omega = (
+        np.eye(df.height)
+        + ratio_u * (entity[:, None] == entity[None, :])
+        + ratio_lambda * (time[:, None] == time[None, :])
+    )
+    design = np.column_stack(
+        [np.ones(df.height)] + [df[c].to_numpy() for c in x]
+    )
+    weighted = np.linalg.solve(omega, design)
+    return np.linalg.solve(weighted.T @ design, weighted.T @ df["y"])
+
+
+@pytest.mark.parametrize("variance_method", ["swamy_arora", "wallace_hussain"])
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # 1行欠け
+        list(range(1, 24)),
+        # 行数は全組合せの数と同じだが、組合せが重複して別の組合せが欠ける
+        [*range(1, 24), 5],
+    ],
+    ids=["missing", "repeated"],
+)
+def test_unbalanced_panel_is_estimated_by_exact_gls(
+    panel, rows, variance_method
+):
+    """不均衡パネル（重複行を含む）の係数は、推定した分散成分の厳密なGLS。"""
+    df = panel[rows]
+    options = REOptions(variance_method=variance_method)
+    res = _fit(df, options, x=("x1",))
+    assert res.n_obs == df.height
+    assert list(res.params.values()) == pytest.approx(
+        _dense_gls(res, df, ("x1",)), rel=1e-9
+    )
+
+
+def test_unbalanced_weights_follow_the_group_sizes(panel):
+    """不均衡パネルの`theta_entity`・`theta_time`は、水準の観測数ごとの値。"""
+    df = panel[list(range(1, 24))]
+    res = _fit(df, REOptions(), x=("x1",))
+    for weights, column, sigma2 in (
+        (res.theta_entity, "entity", res.sigma2_u),
+        (res.theta_time, "time", res.sigma2_lambda),
     ):
-        _fit(df, REOptions())
+        counts = dict(
+            df.group_by(column)
+            .len()
+            .select(pl.col(column).cast(pl.String), "len")
+            .iter_rows()
+        )
+        assert set(weights) == set(counts)
+        for level, theta in weights.items():
+            want = 1 - math.sqrt(
+                res.sigma2_eps / (counts[level] * sigma2 + res.sigma2_eps)
+            )
+            assert theta == pytest.approx(want, rel=1e-12)
+
+
+def test_unbalanced_fit_does_not_depend_on_the_row_order(panel):
+    df = panel[list(range(1, 24))]
+    forward = _fit(df, REOptions(), x=("x1",))
+    backward = _fit(df.reverse(), REOptions(), x=("x1",))
+    assert backward.params == pytest.approx(forward.params, rel=1e-10)
+    assert backward.std_errors == pytest.approx(forward.std_errors, rel=1e-10)
+    assert backward.residuals[::-1] == pytest.approx(
+        forward.residuals, abs=1e-10
+    )
+
+
+def test_absorption_options_apply_only_to_unbalanced_panels(panel):
+    """`tol`・`max_iter`はバランスパネルと1-wayでは使わず、不均衡の2-wayでは
+    交互射影の収束の失敗が分散成分の推定の段階として報告される。"""
+    tight = REOptions(max_iter=1)
+    assert _fit(panel, tight, x=("x1",)).n_obs == 24
+    unbalanced = panel[list(range(1, 24))]
+    assert _fit(unbalanced, tight, x=("x1",), two_way=False).n_obs == 23
+    with raises_error(
+        ErrorCode.ABSORPTION_NOT_CONVERGED,
+        stage="VARIANCE_COMPONENT_WITHIN_REGRESSION",
+    ):
+        _fit(unbalanced, tight, x=("x1",))
+
+
+@pytest.mark.parametrize(
+    ("options", "code"),
+    [
+        ({"max_iter": 0}, ErrorCode.MAX_ITER_OUT_OF_RANGE),
+        ({"tol": 0.0}, ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE),
+    ],
+)
+def test_absorption_options_are_validated(panel, options, code):
+    with raises_error(code):
+        _fit(panel, REOptions(**options), x=("x1",))
+
+
+def test_too_many_levels_in_the_smaller_dimension_raises():
+    """不均衡の2-wayは、水準の少ない方の次元が3,000を超えると拒否する
+    （3,001水準ずつの鎖。どの水準も2行）。"""
+    levels = 3001
+    ids = np.arange(levels)
+    df = pl.DataFrame(
+        {
+            "entity": np.repeat(ids, 2),
+            "time": np.column_stack([ids, (ids + 1) % levels]).ravel(),
+            "x1": np.sin(np.arange(2 * levels)),
+            "y": np.cos(np.arange(2 * levels)),
+        }
+    )
+    with raises_error(
+        ErrorCode.TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE,
+        column="time",
+        argument="effects",
+        data_argument="data",
+        n_levels=levels,
+        max_levels=3000,
+    ):
+        _fit(df, REOptions(), x=("x1",))
+
+
+def test_variance_ratio_beyond_double_precision_raises():
+    """効果の分散が誤差の分散の約1e22倍になる不均衡パネル。"""
+    rng = np.random.default_rng(0)
+    n_entities, n_periods = 30, 8
+    entity = np.repeat(np.arange(n_entities), n_periods)
+    time = np.tile(np.arange(n_periods), n_entities)
+    keep = rng.uniform(size=entity.size) > 0.3
+    entity, time = entity[keep], time[keep]
+    x = rng.normal(size=entity.size)
+    y = (
+        x
+        + 1e6 * rng.normal(size=n_entities)[entity]
+        + 1e6 * rng.normal(size=n_periods)[time]
+        + 1e-5 * rng.normal(size=entity.size)
+    )
+    df = pl.DataFrame({"entity": entity, "time": time, "x1": x, "y": y})
+    with raises_error(ErrorCode.TWO_WAY_TRANSFORM_SINGULAR):
+        _fit(df, REOptions(), x=("x1",))
 
 
 def test_unbalanced_panel_is_allowed_for_one_way(panel):

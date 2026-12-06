@@ -6,6 +6,7 @@
 use crate::linear::ols::CovType;
 use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
+use crate::panel::fe::FeAbsorption;
 use crate::panel::re::ReCovType;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::input::ReEffects;
@@ -101,9 +102,15 @@ fn labels(case: &Case) -> Vec<String> {
 }
 
 fn sigma(input: &ReInput, method: VarianceMethod) -> Option<(f64, f64)> {
-    variance_components(input, ReEffects::OneWay, method, 0.95)
-        .ok()
-        .map(|vc| (vc.sigma2_eps, vc.sigma2_u))
+    variance_components(
+        input,
+        ReEffects::OneWay,
+        method,
+        &FeAbsorption::default(),
+        0.95,
+    )
+    .ok()
+    .map(|vc| (vc.sigma2_eps, vc.sigma2_u))
 }
 
 /// `plm::ercomp`（`dfcor = 3`）のソースどおりに、`Z`の`Between`・`Sum`・within変換を
@@ -269,7 +276,7 @@ proptest! {
             &build(&case, &case.y, &case.x, &entity),
             ReEffects::OneWay,
             method,
-            0.95,
+            &FeAbsorption::default(), 0.95,
         );
         prop_assume!(ours.is_ok());
         let ours = ours.unwrap();

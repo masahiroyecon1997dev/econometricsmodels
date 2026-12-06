@@ -25,7 +25,8 @@
 //! - **時間不変の説明変数**を許容する（FEは拒否する）。内部FEには時間変化のある列だけを渡し、
 //!   `VarianceComponents.time_varying`がその添字を返す。最終回帰・`df_model`・F統計量・`cov_type`・
 //!   between/overall R²は全列、within R²とハウスマン検定は時間変化のある列だけを使う。
-//! - **θと準偏差変換**（3.2節）: `T_i`を直接使う式なので不均衡パネルも扱える（2-wayはバランスパネルのみ）。
+//! - **θと準偏差変換**（3.2節）: 1-wayは`T_i`を直接使う式なので不均衡パネルも扱える。2-wayは、バランスなら
+//!   3つの重みの閉形式、不均衡なら対称平方根`σ_ε Ω^{-1/2}`の数値積分（`symmetric_root.rs`）。
 //! - **切片**: REはFEと違い切片を持つが、`include_intercept=true`は変換されない`1.0`の列を足すので使えない。
 //!   `1.0`の列を`y`・`x`と同じθで変換して設計行列の先頭に加え、`include_intercept=false`で委譲する。
 //!   `param_names`は`["const", x_names...]`。
@@ -87,6 +88,7 @@ use faer::Mat;
 
 use crate::linear::ols::OlsEstimator;
 use crate::panel::common::PanelError;
+use crate::panel::fe::FeAbsorption;
 use crate::shared::inference;
 use crate::shared::kernel::HacKernel;
 
@@ -94,15 +96,12 @@ mod fit;
 mod hausman;
 mod input;
 mod r_squared;
+mod symmetric_root;
 #[cfg(test)]
 mod test_support;
 mod transform;
 mod variance;
 mod variance_method;
-// `fit`はまだ不均衡の2-wayを拒否するので、次の2つはテスト以外からは呼ばれない。
-#[cfg_attr(not(test), allow(dead_code))]
-mod symmetric_root;
-#[cfg_attr(not(test), allow(dead_code))]
 mod variance_two_way;
 
 pub use input::{ReCovType, ReEffects, ReInput};
@@ -247,7 +246,40 @@ impl ReEstimator {
         variance_method: VarianceMethod,
         confidence_level: f64,
     ) -> Result<Self, PanelError> {
-        fit::fit_re(input, effects, cov_type, variance_method, confidence_level)
+        Self::fit_with_absorption(
+            input,
+            effects,
+            cov_type,
+            variance_method,
+            confidence_level,
+            &FeAbsorption::default(),
+        )
+    }
+
+    /// `fit_with_variance_method`の、内部の2-way FE推定の交互射影の設定`absorption`を指定する版。
+    /// `absorption`が効くのは不均衡パネルの2-wayだけ（値の範囲は常に検査する）。
+    ///
+    /// # Errors
+    /// `fit_with_variance_method`と同じ。加えて`absorption`の値が範囲外なら
+    /// `PanelError::InvalidMaxIter`・`InvalidTol`、交互射影が収束しなければ
+    /// `PanelError::AbsorptionNotConverged`（`stage`付き）。不均衡の2-wayでは
+    /// `PanelError::TwoWayRandomEffectsDimensionTooLarge`・`TwoWayTransformSingular`。
+    pub fn fit_with_absorption(
+        input: ReInput,
+        effects: ReEffects,
+        cov_type: ReCovType,
+        variance_method: VarianceMethod,
+        confidence_level: f64,
+        absorption: &FeAbsorption,
+    ) -> Result<Self, PanelError> {
+        fit::fit_re(
+            input,
+            effects,
+            cov_type,
+            variance_method,
+            confidence_level,
+            absorption,
+        )
     }
 
     /// 準偏差変換前の入力データ。

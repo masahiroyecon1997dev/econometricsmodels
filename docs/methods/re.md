@@ -11,7 +11,7 @@ y_{it} = \beta_0 + x_{it}'\beta + u_i + \varepsilon_{it} \quad \text{(one-way)},
 y_{it} = \beta_0 + x_{it}'\beta + u_i + \lambda_t + \varepsilon_{it} \quad \text{(two-way)}
 \]
 
-The effects are random: \(u_i\), \(\lambda_t\) and \(\varepsilon_{it}\) are uncorrelated with the regressors and with each other, with variances \(\sigma_u^2\), \(\sigma_\lambda^2\) and \(\sigma_\varepsilon^2\). Unlike FE, RE keeps the intercept (`const` is always the first parameter) and **allows time-invariant regressors**. With two columns in `effects` it estimates entity effects (the first column) and time effects (the second column) on a balanced panel; with one column it estimates only entity effects, and an unbalanced panel is allowed. An entity with a single observation is rejected, as in FE.
+The effects are random: \(u_i\), \(\lambda_t\) and \(\varepsilon_{it}\) are uncorrelated with the regressors and with each other, with variances \(\sigma_u^2\), \(\sigma_\lambda^2\) and \(\sigma_\varepsilon^2\). Unlike FE, RE keeps the intercept (`const` is always the first parameter) and **allows time-invariant regressors**. With two columns in `effects` it estimates entity effects (the first column) and time effects (the second column); with one column it estimates only entity effects. Unbalanced panels are allowed in both cases. An entity with a single observation is rejected, as in FE.
 
 The estimator is feasible GLS, computed as OLS on quasi-demeaned data (all columns, including the constant, are transformed); \(y^*\) and \(X^*\) denote the quasi-demeaned outcome and regressors:
 
@@ -52,14 +52,14 @@ where \(\mathrm{SSR}_{\text{within}}\) is the sum of squared residuals of the wi
 \hat\sigma_u^2 = \max\Big(0,\ \frac{\mathrm{SSR}_{\text{between}}}{N - K_b - 1} - \frac{\hat\sigma_\varepsilon^2}{T}\Big),
 \]
 
-which is the formula `linearmodels` and `plm` use on a balanced panel. The weighted form above therefore covers balanced and unbalanced panels with one formula. On an unbalanced panel, `linearmodels` with its default `small_sample=False` instead uses the unweighted between regression and the harmonic mean of the \(T_i\) in place of \(T\), which gives a different \(\hat\sigma_u^2\). In the two-way model (balanced panels only) \(\hat\sigma_\varepsilon^2\) uses \(n - N - T + 1 - k_{tv}\), and \(\hat\sigma_u^2\), \(\hat\sigma_\lambda^2\) use the entity-mean and time-mean regressions with \(\sigma_\varepsilon^2/T\) and \(\sigma_\varepsilon^2/N\) subtracted.
+which is the formula `linearmodels` and `plm` use on a balanced panel. The weighted form above therefore covers balanced and unbalanced panels with one formula. On an unbalanced panel, `linearmodels` with its default `small_sample=False` instead uses the unweighted between regression and the harmonic mean of the \(T_i\) in place of \(T\), which gives a different \(\hat\sigma_u^2\). In the two-way model on a balanced panel \(\hat\sigma_\varepsilon^2\) uses \(n - N - T + 1 - k_{tv}\), and \(\hat\sigma_u^2\), \(\hat\sigma_\lambda^2\) use the entity-mean and time-mean regressions with \(\sigma_\varepsilon^2/T\) and \(\sigma_\varepsilon^2/N\) subtracted. On an unbalanced two-way panel the three components solve the moment equations of R's `plm` (`ercomp`) jointly.
 
 **Wallace-Hussain and Amemiya** follow `plm` (`random.method = "walhus"` and `"amemiya"`).
 
-- *Closed and trace-term forms.* On a balanced panel (a one-way panel whose entities all have the same number of observations; two-way panels are always balanced) they use closed forms, and on an unbalanced one-way panel the trace-term forms.
+- *Closed and trace-term forms.* On a balanced panel (a one-way panel whose entities all have the same number of observations, or a two-way panel in which every combination appears exactly once) they use closed forms, and on an unbalanced panel the trace-term forms.
 - *Not continuous.* The two forms do not give the same value even on a balanced panel, so the estimated variance components are not continuous when a row is dropped from a balanced panel. Swamy-Arora has no such jump, because its trace-term form reduces to the balanced formula.
 - *Difference from `plm`.* `plm` treats a panel as balanced only when the entities also share the same periods. On a one-way panel whose entities have the same number of observations but different periods, these two methods therefore give values different from `plm`'s.
-- *Unbalanced two-way panels.* Two-way RE requires a balanced panel with every `variance_method`; an unbalanced two-way panel is rejected.
+- *Unbalanced two-way panels.* All three methods are available. The three-weight transformation holds only on balanced panels; on an unbalanced panel the data are multiplied by the symmetric square root \(\sigma_\varepsilon\Omega^{-1/2}\) of the inverse covariance matrix of the errors, so the coefficients are exact GLS.
 - *Non-positive \(\sigma_\varepsilon^2\).* If the estimate is not positive, `fit()` raises an error, whereas `plm` 2.6.7 sets it to 0 and continues (in a test case with unequal group sizes it then returned `theta = 1` for every entity).
 - *Regressors without within variation.* `"amemiya"` rejects them (they would bias \(\sigma_u^2\)); `"wallace_hussain"` and `"swamy_arora"` accept them.
 

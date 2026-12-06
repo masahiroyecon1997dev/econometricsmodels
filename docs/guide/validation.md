@@ -308,7 +308,8 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 - The outcome is constant within every entity.
 - A group with a single observation: a singleton entity or, in a two-way model (two columns in `effects`), a singleton time period (`SINGLETON_GROUP`, with `n_dropped_rows` as in FE).
 - `y` has the same value in every row (`OUTCOME_CONSTANT`).
-- A two-way model on an unbalanced panel (`PANEL_NOT_BALANCED_FOR_TWO_WAY`).
+- A two-way model on an unbalanced panel whose effect with fewer levels has more than 3,000 of them (`TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE`).
+- `max_iter` or `tol` out of range. On an unbalanced two-way panel, removing the effects may also fail to converge (`ABSORPTION_NOT_CONVERGED`, a `ComputationError`), and an effect variance may be too large for the GLS transformation (`TWO_WAY_TRANSFORM_SINGULAR`, a `ComputationError`).
 - With `cov_type="cluster"`, too few clusters for the Hausman auxiliary regression (counting only the identified columns).
 - An unknown `variance_method`, or `variance_method="amemiya"` with a regressor that has no within variation (time-invariant; in a two-way model, varying in at most one dimension): use `"swamy_arora"` or `"wallace_hussain"`.
 
@@ -408,7 +409,7 @@ The absence of an error says nothing about the following. They are your responsi
 - **Instrument validity and strength.** In IV and FEIV only the order condition (at least as many instruments as endogenous regressors) is checked up front. The rank condition is not, so irrelevant instruments may surface later as a singular first stage (IV and FEIV) or as a singular matrix (`MATRIX_NEAR_SINGULAR`, FEIV with `estimator="gmm"`, where the GMM estimate is computed before the first stage). The weak-instrument F statistic (IV and FEIV) is reported without a verdict, and the overidentification test is `None` when the model is just identified.
 - **Stationarity, outliers and influential observations.**
 - **Near-separation.** Data that are close to separation have a finite estimate and are not rejected for being close. The exception is data so close to separation that the separation check cannot tell them apart within its numerical tolerances: these are reported as separated (`SEPARATION_DETECTED`). Data that pass the check can still have very large standard errors, and the optimizer may need more iterations (`"bfgs"` in particular can stop with `NOT_CONVERGED` at the default `max_iter`; increase `max_iter` or use `"newton"`).
-- **Panel structure beyond what the estimator needs.** FE and FEIV accept unbalanced panels with one to five columns in `effects`, and also accept groups that form several disconnected sets; a combination of `effects` values may appear in more than one row, and nothing checks for it. Only two-way RE requires a balanced panel (every combination exactly once, so a repeated combination is reported as `PANEL_NOT_BALANCED_FOR_TWO_WAY`).
+- **Panel structure beyond what the estimator needs.** FE, FEIV and RE accept unbalanced panels (FE and FEIV with one to five columns in `effects`, RE with one or two), and also accept groups that form several disconnected sets; a combination of `effects` values may appear in more than one row, and nothing checks for it.
 - **Numeric precision.** Numeric columns are converted to 64-bit floating point without a warning, so integers beyond 2^53 and decimals with many digits can lose precision. See [Accepted data](accepted-data.md#how-values-are-converted).
 
 ## Where to look next

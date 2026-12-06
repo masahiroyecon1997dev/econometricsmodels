@@ -5,6 +5,7 @@
 //! - `proptests.rs`: property-basedテスト
 
 use crate::panel::common::PanelError;
+use crate::panel::fe::FeAbsorption;
 use crate::panel::re::input::ReEffects;
 use crate::panel::re::input::ReInput;
 use crate::panel::re::variance::VarianceComponents;
@@ -66,5 +67,5 @@ pub(super) fn components(
     effects: ReEffects,
     method: VarianceMethod,
 ) -> Result<VarianceComponents, PanelError> {
-    variance_components(input, effects, method, 0.95)
+    variance_components(input, effects, method, &FeAbsorption::default(), 0.95)
 }

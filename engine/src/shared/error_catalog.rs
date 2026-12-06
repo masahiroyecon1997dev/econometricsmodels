@@ -91,7 +91,8 @@ pub enum ErrorCode {
     InsufficientDegreesOfFreedom,
     SingletonGroup,
     EffectsTooMany,
-    PanelNotBalancedForTwoWay,
+    TwoWayRandomEffectsDimensionTooLarge,
+    TwoWayTransformSingular,
     LeverageDimensionTooLarge,
     RegressorConstant,
     RegressorNoWithinVariation,
@@ -185,7 +186,8 @@ impl ErrorCode {
         Self::InsufficientDegreesOfFreedom,
         Self::SingletonGroup,
         Self::EffectsTooMany,
-        Self::PanelNotBalancedForTwoWay,
+        Self::TwoWayRandomEffectsDimensionTooLarge,
+        Self::TwoWayTransformSingular,
         Self::LeverageDimensionTooLarge,
         Self::RegressorConstant,
         Self::RegressorNoWithinVariation,
@@ -284,7 +286,10 @@ impl ErrorCode {
             Self::InsufficientDegreesOfFreedom => "INSUFFICIENT_DEGREES_OF_FREEDOM",
             Self::SingletonGroup => "SINGLETON_GROUP",
             Self::EffectsTooMany => "EFFECTS_TOO_MANY",
-            Self::PanelNotBalancedForTwoWay => "PANEL_NOT_BALANCED_FOR_TWO_WAY",
+            Self::TwoWayRandomEffectsDimensionTooLarge => {
+                "TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE"
+            }
+            Self::TwoWayTransformSingular => "TWO_WAY_TRANSFORM_SINGULAR",
             Self::LeverageDimensionTooLarge => "LEVERAGE_DIMENSION_TOO_LARGE",
             Self::RegressorConstant => "REGRESSOR_CONSTANT",
             Self::RegressorNoWithinVariation => "REGRESSOR_NO_WITHIN_VARIATION",
@@ -1766,7 +1771,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"Removing the fixed effects did not converge after {n_sweeps} pass(es); the last pass still changed the data by {relative_change} relative to its scale."#,
         hint: Some(r#"Increase tol, or max_iter if it is below its maximum."#),
-        stage_allowed: false,
+        stage_allowed: true,
     },
     ErrorSpec {
         code: ErrorCode::LineSearchFailed,
@@ -2482,38 +2487,50 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
-        code: ErrorCode::PanelNotBalancedForTwoWay,
+        code: ErrorCode::TwoWayRandomEffectsDimensionTooLarge,
         class: ErrorClass::Validation,
         params: &[
             ParamSpec {
-                name: "n_obs",
-                ty: ParamType::Int,
-                in_text: true,
-            },
-            ParamSpec {
-                name: "first_column",
+                name: "column",
                 ty: ParamType::Str,
                 in_text: true,
             },
             ParamSpec {
-                name: "n_first_groups",
-                ty: ParamType::Int,
-                in_text: true,
-            },
-            ParamSpec {
-                name: "second_column",
+                name: "argument",
                 ty: ParamType::Str,
                 in_text: true,
             },
             ParamSpec {
-                name: "n_second_groups",
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_levels",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "max_levels",
                 ty: ParamType::Int,
                 in_text: true,
             },
         ],
-        message: r#"Two-way random effects require a balanced panel: {n_obs} observation(s) for {n_first_groups} groups of '{first_column}' and {n_second_groups} of '{second_column}', but every combination needs exactly one."#,
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {n_levels} levels, but two-way random effects on an unbalanced panel support at most {max_levels} in the smaller effect."#,
+        hint: Some(r#"Pass a single column in effects, or reduce the levels of that column."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TwoWayTransformSingular,
+        class: ErrorClass::Computation,
+        params: &[ParamSpec {
+            name: "variance_ratio",
+            ty: ParamType::Float,
+            in_text: true,
+        }],
+        message: r#"The two-way GLS transformation cannot be computed: an estimated effect variance is {variance_ratio} times the idiosyncratic variance, too large for double precision."#,
         hint: Some(
-            r#"Make every entity observed in every period, or estimate one-way effects by passing a single column in effects."#,
+            r#"Check whether the outcome is almost entirely determined by the effects, or estimate fixed effects instead."#,
         ),
         stage_allowed: false,
     },

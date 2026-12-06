@@ -41,8 +41,10 @@ class RE:
     Unlike FE, RE has an intercept. `effects` with one column
     estimates one-way (entity) random effects; with two columns, the
     entity and then the time period, it estimates two-way random
-    effects, which requires a balanced panel (`ValidationError`
-    otherwise). More than two columns are not supported. The order of
+    effects. Panels may be unbalanced; an unbalanced two-way model is
+    estimated by exact GLS and needs the effect with fewer levels to
+    have at most 3,000 of them. More than two columns are not
+    supported. The order of
     the two columns matters: the first is the entity dimension
     (`sigma2_u`, `theta_entity`) and the second the time dimension
     (`sigma2_lambda`, `theta_time`). The Hausman test and the panel R²
@@ -62,7 +64,7 @@ class RE:
         effects: List of one or two column names that define the random
             effects. The first is the entity (individual/panel unit)
             identifier; the optional second is the time period,
-            which makes the model two-way (balanced panels only). The
+            which makes the model two-way. The
             order matters: the first column gives `sigma2_u` and
             `theta_entity`, the second `sigma2_lambda` and `theta_time`
             (see above).
@@ -151,8 +153,9 @@ class RE:
                   `cov_type="dk"` is requested without `dk_time`.
                 - `cov_type="cluster"` is requested without `cluster`
                   (the columns of `effects` are not used instead).
-                - A two-way model (two columns in `effects`) is fitted
-                  on an unbalanced panel.
+                - A two-way model on an unbalanced panel whose effect
+                  with fewer levels has more than 3,000 of them.
+                - `max_iter` or `tol` is out of range.
                 - A group of a column in `effects` has a single
                   observation (an entity or, in a two-way model, a
                   time period).
@@ -180,6 +183,10 @@ class RE:
                   gives a non-positive estimate of σ_ε².
                 - The within regression that estimates σ_ε² fits
                   perfectly (residuals zero up to rounding).
+                - On an unbalanced two-way panel, removing the effects
+                  does not converge within `max_iter` passes, or an
+                  effect variance is too large relative to σ_ε² for the
+                  GLS transformation to be computed.
         """
         raw = _lib.fit_re(
             self._data, self._y, self._x, self._effects, self._options
@@ -223,7 +230,7 @@ class REResults:
     - Model size: `df_model`, `df_resid`, `dep_var_name`.
     - Settings echoed back: `cov_type`, `dk_bandwidth_used`,
       `dk_kernel_used`.
-    - Residuals: `residuals` (quasi-demeaned).
+    - Residuals: `residuals` (of the GLS-transformed regression).
     - Methods: `params_table()`.
 
     The Hausman test is the regression-based (auxiliary regression)
@@ -307,7 +314,10 @@ class REResults:
 
     @property
     def residuals(self) -> list[float]:
-        """Quasi-demeaned residuals (in observation order)."""
+        """Residuals of the GLS-transformed regression (in observation
+        order): quasi-demeaned residuals, or, for two-way effects on an
+        unbalanced panel, residuals of the data multiplied by
+        `σ_ε·Ω^(-1/2)`."""
         return self._raw.residuals
 
     @property
@@ -345,9 +355,7 @@ class REResults:
     def n_groups(self) -> dict[str, int]:
         """Number of groups (unique values) of each column in
         `effects`, keyed by column name in the order given: one entry
-        for a one-way model, two for a two-way model. Two-way requires
-        a balanced panel, so the count of the second column equals the
-        number of observations per group of the first. For example
+        for a one-way model, two for a two-way model. For example
         `{"id": 3, "t": 2}`."""
         return self._raw.n_groups
 
@@ -374,11 +382,12 @@ class REResults:
           squares of the first-stage residuals divided by `n - N`
           (`n - N - T + 1` for two-way effects); the number of
           regressors is not subtracted.
-        - Wallace-Hussain and Amemiya, unbalanced one-way panel: the
-          trace-term form of `plm`.
+        - Wallace-Hussain and Amemiya, unbalanced panel: the trace-term
+          form of `plm`.
 
         A one-way panel is balanced here when every entity has the same
-        number of observations, and a two-way panel always is. The
+        number of observations, and a two-way panel when every
+        combination of the two effects appears exactly once. The
         balanced and trace-term forms give different values even on the
         same balanced panel, so the values are not continuous when a row
         is dropped.
@@ -416,11 +425,13 @@ class REResults:
         and it differs across entities only on an unbalanced panel.
 
         In a one-way model the data are transformed as
-        `x - θ_i · mean_i(x)`. In a two-way model (balanced panel) every
-        entity has the same weight θ₁, and the transformation is
+        `x - θ_i · mean_i(x)`. In a two-way model on a balanced panel
+        every entity has the same weight θ₁, and the transformation is
         `x - θ₁·x̄ᵢ - θ₂·x̄ₜ + θ₃·x̄`, where θ₂ is the value of
         `theta_time` and θ₃, which follows from the variance components,
-        is not returned.
+        is not returned. In a two-way model on an unbalanced panel the
+        weights only describe how strongly each group is shrunk: the
+        GLS transformation cannot be rebuilt from them.
 
         The keys are the entity ids as strings, in lexicographic order
         (so `"10"` precedes `"2"` for integer ids, and

@@ -8,7 +8,7 @@ use super::input::{ReEffects, ReInput};
 use crate::linear::common::LeastSquaresError;
 use crate::panel::common::{
     BetweenMeans, PanelError, ensure_no_singleton_groups, time_varying_regressor_indices,
-    two_way_time_varying_regressor_indices, validate_balanced_panel,
+    two_way_time_varying_regressor_indices,
 };
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator, FeInput};
 use crate::shared::error::{CommonError, ErrorInfo};
@@ -145,7 +145,7 @@ pub(super) fn swamy_arora_variance_components(
     }
 }
 
-/// 2-wayのSwamy-Arora分散成分（`re-spec.md`3.1.1節）。バランスパネル専用。
+/// バランスパネルの2-wayのSwamy-Arora分散成分（`re-spec.md`3.1.1節）。
 ///
 /// `plm::ercomp(effect = "twoways", method = "swar")`のバランスパネルの式で、3つの成分が
 /// 独立な3本の式で決まる:
@@ -159,8 +159,6 @@ pub(super) fn swamy_arora_variance_components(
 /// between回帰では、平均が単位間で変わらない列（個体間のbetween回帰における時点間でのみ
 /// 変わる列、時点間のbetween回帰における個体間でのみ変わる列）を除き、`K_b`にも数えない
 /// （`plm`と同じ。切片と共線になるため）。
-///
-/// 検証の順序は2-way FEと同じ（singleton検出→バランスパネルの検証）。
 fn two_way_variance_components(
     input: &ReInput,
     confidence_level: f64,
@@ -339,10 +337,11 @@ fn between_column_is_constant(column: &[f64], raw_scale: f64, max_terms: f64) ->
 /// 分散成分の推定に使う内部のFE推定量と、それに渡した説明変数（within変動のある列）の添字を作る。
 /// 全ての`variance_method`で共通（ハウスマン検定・within R²・σ_ε²がこのFEを再利用する）。
 ///
-/// 2-wayは検証の順序を2-way FEと同じにする（singleton検出→バランスパネルの検証）。
+/// 2-wayはバランスパネル専用（不均衡は`variance_two_way.rs`が内部FEを作る。`variance_components`が
+/// 振り分ける）。
 ///
 /// # Errors
-/// 内部FE推定の失敗（singleton・自由度不足・不均衡な2-way等）は`PanelError`（FE用バリアント）
+/// 内部FE推定の失敗（singleton・自由度不足等）は`PanelError`（FE用バリアント）
 /// のまま伝播する。2-wayで`time`が無ければ`PanelError::TwoWayRequiresTime`。
 pub(super) fn internal_fe(
     input: &ReInput,
@@ -366,7 +365,6 @@ pub(super) fn internal_fe(
             let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
             let names = input.effect_names();
             ensure_no_singleton_groups(names, &[entity, time])?;
-            validate_balanced_panel(entity, time, names)?;
             let time_varying = two_way_time_varying_regressor_indices(input.x(), entity, time);
             let fe = FeEstimator::fit(
                 FeInput::from_re_input(input, &time_varying, ReEffects::TwoWay),

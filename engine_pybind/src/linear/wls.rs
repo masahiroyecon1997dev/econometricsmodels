@@ -238,7 +238,6 @@ pub struct WLSResult {
     pub param_names: Vec<String>,
     /// Original-scale (unweighted) residuals `y_i - x_i'β̂`. Not the weighted residuals
     /// used internally for the standard error calculations.
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -333,6 +332,12 @@ crate::shared::pickle::impl_pickle_state!(WLSResult {
 
 #[pymethods]
 impl WLSResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::float_series("residuals", &self.residuals)
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }
@@ -355,18 +360,22 @@ impl WLSResult {
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`
     ///   (same validation as `fit()`'s column extraction, via `extract_f64_column`).
     #[pyo3(signature = (new_data=None))]
-    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<f64>> {
+    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<pyo3_polars::PySeries> {
         guard(|| {
             let Some(new_data) = new_data else {
-                return Ok(self.fitted_values.clone());
+                return Ok(crate::shared::series::float_series(
+                    "predicted",
+                    &self.fitted_values,
+                ));
             };
 
-            predict_out_of_sample(
+            let predicted = predict_out_of_sample(
                 new_data,
                 &self.param_names,
                 &self.params,
                 self.has_intercept,
-            )
+            )?;
+            Ok(crate::shared::series::float_series("predicted", &predicted))
         })
     }
 

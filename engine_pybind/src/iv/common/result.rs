@@ -70,7 +70,6 @@ pub struct IVResult {
     pub conf_upper: Vec<f64>,
     #[pyo3(get)]
     pub param_names: Vec<String>,
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -330,6 +329,12 @@ crate::shared::pickle::impl_pickle_state!(IVResult {
 
 #[pymethods]
 impl IVResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::float_series("residuals", &self.residuals)
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }

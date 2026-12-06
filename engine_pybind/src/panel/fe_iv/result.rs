@@ -141,7 +141,6 @@ pub struct FEIVResult {
     pub param_names: Vec<String>,
     /// Structural residuals `y - X b` of the within-transformed data, with the actual
     /// endogenous regressors `X`.
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -539,6 +538,12 @@ impl FEIVResult {
 
 #[pymethods]
 impl FEIVResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::float_series("residuals", &self.residuals)
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }

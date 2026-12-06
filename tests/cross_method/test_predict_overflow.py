@@ -84,7 +84,7 @@ def test_linear_prediction_survives_overflowing_terms(
 ) -> None:
     res = fit(data)
     expected = _exact_linear_predictors(res.params)
-    predicted = res.predict(new_data=NEW_DATA, **predict_options)
+    predicted = res.predict(new_data=NEW_DATA, **predict_options).to_list()
     np.testing.assert_allclose(predicted, expected, **TOL)
 
 
@@ -94,7 +94,7 @@ def test_binary_probability_survives_overflowing_terms(
 ) -> None:
     res = model(data, "binary", X).fit()
     expected = [float(v > 0) for v in _exact_linear_predictors(res.params)]
-    assert res.predict(new_data=NEW_DATA) == expected
+    assert res.predict(new_data=NEW_DATA).to_list() == expected
 
 
 @pytest.mark.parametrize("model", [OrderedLogit, OrderedProbit])
@@ -103,7 +103,10 @@ def test_category_probabilities_survive_overflowing_terms(
 ) -> None:
     res = model(data, "ordered", X).fit()
     positive = [v > 0 for v in _exact_linear_predictors(res.params)]
-    assert res.predict(new_data=NEW_DATA) == {
+    assert {
+        key: series.to_list()
+        for key, series in res.predict(new_data=NEW_DATA).items()
+    } == {
         "1": [float(not p) for p in positive],
         "2": [0.0, 0.0],
         "3": [float(p) for p in positive],

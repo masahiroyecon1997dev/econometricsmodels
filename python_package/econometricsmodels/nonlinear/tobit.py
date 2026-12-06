@@ -340,7 +340,7 @@ class TobitResults:
         *,
         new_data: pl.DataFrame | None = None,
         target: str = "expected_observed",
-    ) -> list[float]:
+    ) -> pl.Series:
         """Predicted values for `target`, on the training data or `new_data`.
 
         Args:
@@ -402,8 +402,8 @@ class TobitResults:
 
         Same `target`/`new_data` semantics as `predict()`, but returns
         a polars DataFrame (the training data, or `new_data` when
-        given, plus a new predicted-value column) instead of a plain
-        list. It exists to attach predictions back to their source
+        given, plus a new predicted-value column) instead of a
+        `polars.Series`. It exists to attach predictions back to their source
         rows.
 
         The appended column is named `"predicted_{target}"`, using the

@@ -103,7 +103,7 @@ print(result.aic, result.bic)
 
 ## Predicted probabilities and classification table
 
-`OrderedProbitResults.predict()` returns the predicted probability of every category, not a predicted category. The result is a dictionary keyed by the category code as a string (`"1"`, `"2"`, ...), in the order of `categories`; each value lists the probabilities in row order, and for each row they sum to 1. `pl.DataFrame(result.predict())` turns it into a table with one column per category. With no arguments it uses the training data; passing `new_data` (the columns of `x`, matched by name; the outcome is not needed) returns out-of-sample predictions instead, with the same `new_data` semantics as `OLSResults.predict()`.
+`OrderedProbitResults.predict()` returns the predicted probability of every category, not a predicted category. The result is a dictionary keyed by the category code as a string (`"1"`, `"2"`, ...), in the order of `categories`; each value is a polars `Series` of the probabilities in row order, named `"predicted_probability_<code>"` like the columns of `augment()`, and for each row they sum to 1. `pl.DataFrame(result.predict())` turns it into a table with one column per category. With no arguments it uses the training data; passing `new_data` (the columns of `x`, matched by name; the outcome is not needed) returns out-of-sample predictions instead, with the same `new_data` semantics as `OLSResults.predict()`.
 
 ```python
 probabilities = result.predict()

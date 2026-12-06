@@ -317,7 +317,7 @@ class REResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
+    def residuals(self) -> pl.Series:
         """Residuals of the GLS-transformed regression (in observation
         order): the quasi-demeaned residuals `y* - X*β̂`, which are
         `σ_ε·Ω^(-1/2)` times `y - Xβ̂`, where `Ω` is the covariance
@@ -327,7 +327,10 @@ class REResults:
         balanced two-way effects they equal `residuals` of R's `plm`
         (and, one-way, `resids` of linearmodels' `RandomEffects`).
         For two-way effects on an unbalanced panel the same quantity
-        is returned, whereas `plm` returns `y - Xβ̂` there."""
+        is returned, whereas `plm` returns `y - Xβ̂` there.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
 
     @property

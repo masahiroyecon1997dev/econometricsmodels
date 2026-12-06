@@ -757,8 +757,10 @@ def test_expected_uncensored_raises_computation_error_for_narrow_interval():
         res.marginal_effects(target="expected_uncensored")
 
     for target in ["expected_latent", "expected_observed", "prob_uncensored"]:
-        assert len(res.predict(target=target)) == data.height
-        assert len(res.predict(target=target, new_data=new_data)) == 2
+        assert len(res.predict(target=target).to_list()) == data.height
+        assert (
+            len(res.predict(target=target, new_data=new_data).to_list()) == 2
+        )
         assert res.augment(target=target).height == data.height
         assert len(res.marginal_effects(target=target)) == 1
 
@@ -771,7 +773,7 @@ def test_expected_uncensored_is_computed_when_the_interval_is_wide_enough():
         data, y="y", x=["x1"], options=TobitOptions(lower=0.0, upper=1.0)
     ).fit()
     assert 1.0 / res.sigma >= 0.01
-    predicted = res.predict(target="expected_uncensored")
+    predicted = res.predict(target="expected_uncensored").to_list()
     assert all(0.0 <= value <= 1.0 for value in predicted)
     assert len(res.marginal_effects(target="expected_uncensored")) == 1
 

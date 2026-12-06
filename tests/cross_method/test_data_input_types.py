@@ -262,11 +262,11 @@ def _predicted_columns(result, added: list[str]) -> dict[str, list[float]]:
     prediction = result.predict()
     if isinstance(prediction, dict):
         return {
-            f"predicted_probability_{code}": column
+            f"predicted_probability_{code}": column.to_list()
             for code, column in prediction.items()
         }
     assert len(added) == 1
-    return {added[0]: prediction}
+    return {added[0]: prediction.to_list()}
 
 
 def _new_data() -> pl.DataFrame:

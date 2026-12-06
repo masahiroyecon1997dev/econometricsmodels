@@ -48,6 +48,7 @@ Staggered DIDの採用手法等）は、各手法の着手時に設計ノート�
 - 破壊的変更。`a + b`が連結から要素ごとの加算に黙って変わることと、そのままではJSONにできないことを、
   CHANGELOGに書く。`CLAUDE.md`と`docs/spec/api-conventions.md`等の「`predict()`は`list[float]`」の記述も
   実装時に直す。
+- 実装済み: Rust側のgetter・`predict()`が`Vec<f64>`から直接`Series`を作る（`shared/series.rs`）。名前は`augment()`の列名と同じ。順序モデルは`dict[str, Series]`（キーは`str(コード)`、各`Series`の名前は`predicted_probability_<code>`）。
 
 ### 1.8 `augment()`に残差を付ける
 

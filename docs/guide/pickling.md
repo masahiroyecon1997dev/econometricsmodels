@@ -35,7 +35,7 @@ A restored result behaves like the original. Every property returns the same val
 
 ```python
 # Continues the first example (`result`, `restored`).
-print(restored.predict() == result.predict())  # True
+print(restored.predict().equals(result.predict()))  # True
 print(restored.augment().equals(result.augment()))  # True
 print(restored.white_test() == result.white_test())  # True
 ```

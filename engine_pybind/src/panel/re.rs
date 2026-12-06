@@ -359,7 +359,6 @@ pub struct REResult {
     pub conf_upper: Vec<f64>,
     #[pyo3(get)]
     pub param_names: Vec<String>,
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -528,6 +527,12 @@ crate::shared::pickle::impl_pickle_state!(REResult {
 
 #[pymethods]
 impl REResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::float_series("residuals", &self.residuals)
+    }
+
     /// Number of groups (unique values) of each column of `effects`, as a `dict[str, int]`
     /// keyed by column name, in the order the columns were given. One entry for a one-way
     /// model, two for a two-way model.

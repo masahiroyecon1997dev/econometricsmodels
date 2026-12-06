@@ -132,7 +132,9 @@ def test_residuals_are_original_scale_not_weighted(dataset):
     # 元スケールの残差は「予測値からの素の差」であり、重みを掛けたスケール
     # （`sqrt(CONSTANT_WEIGHT)`倍）にはならないはず。
     ols_res = OLS(dataset, y="y", x=["x1", "x2"]).fit()
-    for i, (wls_r, ols_r) in enumerate(zip(res.residuals, ols_res.residuals)):
+    for i, (wls_r, ols_r) in enumerate(
+        zip(res.residuals.to_list(), ols_res.residuals.to_list())
+    ):
         _assert_rounding_close(wls_r, ols_r, f"residuals[{i}]")
 
 
@@ -278,7 +280,7 @@ def test_predict_none_matches_statsmodels_fitted_values(wide_dataset):
     sm_res = sm_wls_fit(df, x=WIDE_X)
 
     res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
-    predicted = res.predict()
+    predicted = res.predict().to_list()
 
     assert len(predicted) == len(df)
     for i, (value, expected) in enumerate(zip(predicted, sm_res.fittedvalues)):
@@ -297,7 +299,9 @@ def test_predict_new_data_matches_statsmodels(wide_dataset):
 
     res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
     new_data = wide_new_data()
-    predicted = res.predict(new_data=new_data.select(reversed(WIDE_X)))
+    predicted = res.predict(
+        new_data=new_data.select(reversed(WIDE_X))
+    ).to_list()
 
     expected = sm_res.predict(sm.add_constant(new_data.to_numpy()))
 
@@ -316,7 +320,7 @@ def test_predict_none_with_regressor_dependent_weight_matches_statsmodels(
     sm_res = sm_wls_fit(df, x=WIDE_X, weight="weight")
 
     res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
-    predicted = res.predict()
+    predicted = res.predict().to_list()
 
     assert len(predicted) == len(df)
     for i, (value, expected) in enumerate(zip(predicted, sm_res.fittedvalues)):
@@ -337,7 +341,9 @@ def test_predict_new_data_with_regressor_dependent_weight_matches_statsmodels(
 
     res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
     new_data = wide_new_data()
-    predicted = res.predict(new_data=new_data.select(reversed(WIDE_X)))
+    predicted = res.predict(
+        new_data=new_data.select(reversed(WIDE_X))
+    ).to_list()
 
     expected = sm_res.predict(sm.add_constant(new_data.to_numpy()))
 
@@ -371,7 +377,7 @@ def test_predict_with_include_intercept_false_and_x_named_const():
     ).fit()
 
     new_data = pl.DataFrame({"const": [100.0, 200.0], "x2": [10.0, 20.0]})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
 
     coef_const = res.params["const"]
     coef_x2 = res.params["x2"]
@@ -388,7 +394,7 @@ def test_predict_returns_list_of_floats(unit_weight_dataset):
     df = unit_weight_dataset
     res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
 
-    predicted = res.predict()
+    predicted = res.predict().to_list()
     assert isinstance(predicted, list)
     assert len(predicted) == df.height
     assert all(isinstance(value, float) for value in predicted)
@@ -414,7 +420,7 @@ def test_augment_none_returns_training_data_with_predicted_column(
     for col in df.columns:
         assert augmented[col].to_list() == df[col].to_list()
 
-    expected = res.predict()
+    expected = res.predict().to_list()
     assert augmented["predicted"].to_list() == expected
 
 
@@ -435,7 +441,7 @@ def test_augment_new_data_returns_new_data_with_predicted_column(
     for col in WIDE_X:
         assert augmented[col].to_list() == new_data[col].to_list()
 
-    expected = res.predict(new_data=new_data)
+    expected = res.predict(new_data=new_data).to_list()
     assert augmented["predicted"].to_list() == expected
 
 
@@ -517,12 +523,12 @@ def test_augment_without_intercept_matches_predict():
     res = WLS(df, y="y", x=["x1"], weight="weight", options=options).fit()
 
     augmented_none = res.augment()
-    expected_none = res.predict()
+    expected_none = res.predict().to_list()
     assert augmented_none["predicted"].to_list() == expected_none
 
     new_data = pl.DataFrame({"x1": [10.0, 20.0]})
     augmented_new = res.augment(new_data=new_data)
-    expected_new = res.predict(new_data=new_data)
+    expected_new = res.predict(new_data=new_data).to_list()
     assert augmented_new["predicted"].to_list() == expected_new
 
 
@@ -596,7 +602,7 @@ def test_weight_one_matches_ols(unit_weight_dataset, option_kwargs):
             getattr(wls_res, stat), getattr(ols_res, stat), stat
         )
     for i, (wls_r, ols_r) in enumerate(
-        zip(wls_res.residuals, ols_res.residuals)
+        zip(wls_res.residuals.to_list(), ols_res.residuals.to_list())
     ):
         _assert_rounding_close(wls_r, ols_r, f"residuals[{i}]")
 
@@ -636,13 +642,14 @@ def test_weight_one_matches_ols_predict(unit_weight_dataset):
     wls_res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
 
     for i, (wls_val, ols_val) in enumerate(
-        zip(wls_res.predict(), ols_res.predict())
+        zip(wls_res.predict().to_list(), ols_res.predict().to_list())
     ):
         _assert_rounding_close(wls_val, ols_val, f"predict()[{i}]")
 
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
     for wls_val, ols_val in zip(
-        wls_res.predict(new_data=new_data), ols_res.predict(new_data=new_data)
+        wls_res.predict(new_data=new_data).to_list(),
+        ols_res.predict(new_data=new_data).to_list(),
     ):
         assert wls_val == ols_val
 

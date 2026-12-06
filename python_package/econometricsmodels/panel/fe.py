@@ -298,14 +298,17 @@ class FEResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
+    def residuals(self) -> pl.Series:
         """Residuals with the fixed effects removed (in observation
         order): `y - Xβ̂ - α̂`, where `α̂` is the sum of the estimated
         effects of the observation (`fixed_effects()`). They are the
         residuals of the within regression, on the scale of `y`, and
         equal `resid` of fixest and `resids` of linearmodels'
         `PanelOLS`. Because the effects are removed, `y - Xβ̂` is not
-        equal to them."""
+        equal to them.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
 
     @property

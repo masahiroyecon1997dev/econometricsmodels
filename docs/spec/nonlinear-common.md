@@ -421,7 +421,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   （`param_name`/`effect`/`std_error`/`test_stat`/`p_value`/`conf_lower`/`conf_upper`。`effect`は
   `params_table`の値の列`param`に当たる限界効果の列で、`effect`以外のキーは`params_table`と同名）。「見る/見ない」を切り替える
   フラグは設けない（可変なのは`at`のみ）。
-- `predict()`: 予測確率（Logit/Probit）。観測順の`list[float]`。順序モデルはカテゴリごとの確率の`dict`（11.7節）。
+- `predict()`: 予測確率（Logit/Probit）。観測順の`polars.Series`（名前`predicted_probability`）。順序モデルはカテゴリごとの確率の`dict`（11.7節）。
 - `pred_table()`: 分類の的中表（コアのReturnには含めない）。Logit/Probitは分類の閾値を引数に取る
   2×2、順序モデルは確率が最大のカテゴリに分類する`K×K`（11.7節）。Tobitには無い。
 
@@ -647,7 +647,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 - **閾値は`params`等の傾きの後ろに並べ、名前は`"下のコード|上のコード"`**: `MASS::polr`の`zeta`と名前も値の
   意味も同じ。statsmodelsの`"1/2"`は閾値の差の対数を指すので、表記を合わせると取り違えを招く。名前を
   分解させないために`categories`・`cutpoints`・`cutpoint_names`で構造を公開する。
-- **`predict()`は`dict[str, list[float]]`**（理由は`inference-conventions.md`6章）。`target`は付けない（返り値の
+- **`predict()`は`dict[str, polars.Series]`**（各`Series`の名前は`predicted_probability_<code>`）（理由は`inference-conventions.md`6章）。`target`は付けない（返り値の
   形が変わる）。クラス・累積確率が要るときは別メソッドで足す。
 - `augment()`は`predicted_probability_<コード>`を`K`列足す。どれかが元のデータにあれば、1列も足す前に
   `AUGMENT_COLUMN_EXISTS`にする。

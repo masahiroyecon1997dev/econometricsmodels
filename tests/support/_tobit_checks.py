@@ -227,7 +227,7 @@ def _check_predict_head(
     res, ref_predict: dict, label: str, *, rtol: float, atol: float
 ) -> None:
     for target in MARGEFF_TARGETS:
-        ours = res.predict(target=target)
+        ours = res.predict(target=target).to_list()
         ref_vals = ref_predict[target]
         assert len(ref_vals) <= len(ours), f"{label}/predict/{target}/length"
         for i, ref_v in enumerate(ref_vals):
@@ -257,7 +257,7 @@ def _check_predict_new_data(
     """
     new_data = pl.DataFrame(ref_new_x)
     for target in MARGEFF_TARGETS:
-        ours = res.predict(target=target, new_data=new_data)
+        ours = res.predict(target=target, new_data=new_data).to_list()
         ref_vals = ref_predict[target]
         assert len(ours) == len(ref_vals), (
             f"{label}/predict_new_data/{target}/length"
@@ -290,7 +290,7 @@ def _check_third_party_expected_uncensored(
     Rの推定した`(β, σ)`から計算した値と、本実装が自分の推定値から計算した値を比べる。
     標準誤差は`scipy`に対応物が無いため対象外（Rの`numDeriv`検証が担う）。
     """
-    ours_head = res.predict(target="expected_uncensored")
+    ours_head = res.predict(target="expected_uncensored").to_list()
     for i, ref_v in enumerate(ref["predict_head"]):
         assert_close(
             ours_head[i],
@@ -301,7 +301,7 @@ def _check_third_party_expected_uncensored(
         )
     ours_new = res.predict(
         target="expected_uncensored", new_data=pl.DataFrame(ref_new_x)
-    )
+    ).to_list()
     assert len(ours_new) == len(ref["predict_new_data"])
     for i, ref_v in enumerate(ref["predict_new_data"]):
         assert_close(

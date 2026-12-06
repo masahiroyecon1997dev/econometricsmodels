@@ -230,7 +230,7 @@ def check_cov_type_is_case_insensitive(
 
 def check_predict_returns_probabilities(dataset, estimator_cls):
     res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    predicted = res.predict()
+    predicted = res.predict().to_list()
 
     assert isinstance(predicted, list)
     assert len(predicted) == dataset.height
@@ -246,7 +246,7 @@ def check_predict_new_data_returns_probabilities(dataset, estimator_cls):
     res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
 
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
 
     assert isinstance(predicted, list)
     assert len(predicted) == 2
@@ -275,7 +275,7 @@ def check_augment_none_returns_training_data_with_probability_column(
     for col in dataset.columns:
         assert augmented[col].to_list() == dataset[col].to_list()
 
-    expected = res.predict()
+    expected = res.predict().to_list()
     assert augmented["predicted_probability"].to_list() == expected
 
 
@@ -294,7 +294,7 @@ def check_augment_new_data_returns_new_data_with_probability_column(
     assert augmented.height == 2
     assert augmented.columns == ["x1", "x2", "predicted_probability"]
 
-    expected = res.predict(new_data=new_data)
+    expected = res.predict(new_data=new_data).to_list()
     assert augmented["predicted_probability"].to_list() == expected
 
 
@@ -316,12 +316,12 @@ def check_augment_without_intercept_matches_predict(
     res = estimator_cls(df, y="y", x=["x1"], options=options).fit()
 
     augmented_none = res.augment()
-    expected_none = res.predict()
+    expected_none = res.predict().to_list()
     assert augmented_none["predicted_probability"].to_list() == expected_none
 
     new_data = pl.DataFrame({"x1": [10.0, 20.0]})
     augmented_new = res.augment(new_data=new_data)
-    expected_new = res.predict(new_data=new_data)
+    expected_new = res.predict(new_data=new_data).to_list()
     assert augmented_new["predicted_probability"].to_list() == expected_new
 
 
@@ -1795,7 +1795,7 @@ def check_predict_new_data_matches_statsmodels(
     new_data = pl.DataFrame(
         {"x2": [0.5, -1.0], "x3": [0.2, 0.1], "x1": [1.0, -0.5]}
     )
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
 
     sm_new_x = sm.add_constant(
         np.column_stack(
@@ -1831,7 +1831,7 @@ def check_predict_new_data_without_intercept_matches_statsmodels(
 
     new_x1 = [1.0, 2.0, -3.0]
     new_data = pl.DataFrame({"x1": new_x1})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
     expected = sm_fitted.predict([[v] for v in new_x1])
 
     assert len(predicted) == 3
@@ -1871,7 +1871,7 @@ def check_predict_with_include_intercept_false_and_x_named_const(
     res = estimator_cls(df, y="y", x=["const", "x2"], options=options).fit()
 
     new_data = pl.DataFrame({"const": [100.0, 200.0], "x2": [10.0, 20.0]})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
 
     coef_const = res.params["const"]
     coef_x2 = res.params["x2"]

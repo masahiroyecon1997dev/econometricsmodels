@@ -208,8 +208,11 @@ class WLSResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
-        """Residuals on the original (unweighted) scale (observation order, `y - Xβ̂`)."""
+    def residuals(self) -> pl.Series:
+        """Residuals on the original (unweighted) scale (observation order, `y - Xβ̂`).
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
 
     @property
@@ -313,7 +316,7 @@ class WLSResults:
         """
         return params_table_rows(self._raw)
 
-    def predict(self, *, new_data: pl.DataFrame | None = None) -> list[float]:
+    def predict(self, *, new_data: pl.DataFrame | None = None) -> pl.Series:
         """Predicted values.
 
         Weights play no role: the predicted value is `x_i'β̂` on the

@@ -439,18 +439,25 @@ impl ProbitResult {
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`
     ///   (same validation as `fit()`'s column extraction, via `extract_f64_column`).
     #[pyo3(signature = (new_data=None))]
-    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<f64>> {
+    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<pyo3_polars::PySeries> {
         guard(|| {
             let Some(new_data) = new_data else {
-                return Ok(self.fitted.predict());
+                return Ok(crate::shared::series::float_series(
+                    "predicted_probability",
+                    &self.fitted.predict(),
+                ));
             };
 
-            predict_out_of_sample(
+            let predicted = predict_out_of_sample(
                 new_data,
                 self.fitted.input().param_names(),
                 self.fitted.input().has_intercept(),
                 |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
-            )
+            )?;
+            Ok(crate::shared::series::float_series(
+                "predicted_probability",
+                &predicted,
+            ))
         })
     }
 

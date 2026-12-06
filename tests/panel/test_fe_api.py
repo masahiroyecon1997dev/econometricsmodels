@@ -48,7 +48,7 @@ def test_default_options_use_classical_cov_type_one_way(fe_dataset):
 
 def test_residuals_length_matches_n_obs(fe_dataset):
     res = our_fit(fe_dataset)
-    assert len(res.residuals) == res.n_obs == fe_dataset.height
+    assert len(res.residuals.to_list()) == res.n_obs == fe_dataset.height
 
 
 # ── API構造 ───────────────────────────────────────────────────────────
@@ -186,7 +186,7 @@ def test_fixed_effects_two_way_on_an_unbalanced_panel_reproduce_the_residuals(
         + df["time"].replace_strict(effects["time"], return_dtype=pl.Float64)
     )
     residual = (df["y"] - fitted).to_list()
-    assert residual == pytest.approx(res.residuals, abs=1e-8)
+    assert residual == pytest.approx(res.residuals.to_list(), abs=1e-8)
     # 時点の効果は時間順に並び、少なくとも先頭の時点は基準（0）。
     assert next(iter(effects["time"].values())) == 0.0
 

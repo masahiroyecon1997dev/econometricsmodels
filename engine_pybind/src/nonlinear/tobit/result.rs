@@ -227,14 +227,21 @@ impl TobitResult {
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`
     ///   (same validation as `fit()`'s column extraction, via `extract_f64_column`).
     #[pyo3(signature = (new_data=None, target="expected_observed".to_string()))]
-    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>, target: String) -> PyResult<Vec<f64>> {
+    fn predict(
+        &self,
+        new_data: Option<&Bound<'_, PyAny>>,
+        target: String,
+    ) -> PyResult<pyo3_polars::PySeries> {
         guard(|| {
+            // `augment()`の列名`predicted_{target}`と同じ名前にする。
+            let name = format!("predicted_{}", target.to_lowercase());
             let target = parse_marginal_effects_target(&target)?;
             let Some(new_data) = new_data else {
-                return self.fitted.predict(target).map_err(mle_error_to_pyerr);
+                let predicted = self.fitted.predict(target).map_err(mle_error_to_pyerr)?;
+                return Ok(crate::shared::series::float_series(&name, &predicted));
             };
 
-            predict_out_of_sample(
+            let predicted = predict_out_of_sample(
                 new_data,
                 self.fitted.input().param_names(),
                 self.fitted.input().has_intercept(),
@@ -243,7 +250,8 @@ impl TobitResult {
                         .predict_new_data(target, x_columns)
                         .map_err(mle_error_to_pyerr)
                 },
-            )
+            )?;
+            Ok(crate::shared::series::float_series(&name, &predicted))
         })
     }
 

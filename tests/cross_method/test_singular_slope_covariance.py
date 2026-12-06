@@ -341,7 +341,7 @@ def test_a_column_that_is_only_an_instrument_does_not_stop_the_fit(
     ).fit()
     assert all(np.isfinite(v) for v in result.std_errors.values())
     # 残差が0（丸め誤差）でないことの確認で、許容誤差内の一致ではない。
-    assert abs(result.residuals[0]) > 1e-6
+    assert abs(result.residuals.to_list()[0]) > 1e-6
 
 
 # 連結しない2×2ブロック（行`BLOCK_ROW`から4行）の1セルだけが非ゼロの`x2`。ブロックの4行は

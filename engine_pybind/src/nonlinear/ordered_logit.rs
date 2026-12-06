@@ -440,8 +440,23 @@ impl OrderedLogitResult {
     /// - A required `x` column is missing from `new_data`, cannot be cast to a
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`.
     #[pyo3(signature = (new_data=None))]
-    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<Vec<f64>>> {
-        guard(|| self.probability_columns(new_data))
+    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<pyo3_polars::PySeries>> {
+        guard(|| {
+            let probabilities = self.probability_columns(new_data)?;
+            // `augment()`の列名と同じ名前（`categories`の順）。
+            Ok(self
+                .fitted
+                .categories()
+                .iter()
+                .zip(&probabilities)
+                .map(|(code, values)| {
+                    crate::shared::series::float_series(
+                        &format!("{AUGMENT_COLUMN_PREFIX}{code}"),
+                        values,
+                    )
+                })
+                .collect())
+        })
     }
 
     /// The source data (training data, or `new_data` when given) with one

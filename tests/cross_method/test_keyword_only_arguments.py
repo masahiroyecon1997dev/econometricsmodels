@@ -313,19 +313,19 @@ def test_result_methods_reject_positional_arguments(
 ) -> None:
     new_data = frame.select("x1", "x2")
     for call in (
-        lambda: ols_result.predict(new_data),
+        lambda: ols_result.predict(new_data).to_list(),
         lambda: ols_result.augment(new_data),
         lambda: ols_result.white_test("f"),
         lambda: ols_result.breusch_pagan_test(["x1"]),
         lambda: ols_result.breusch_godfrey_test("t", 1, "f"),
         lambda: logit_result.pred_table(0.9),
         lambda: logit_result.marginal_effects("mean"),
-        lambda: tobit_result.predict(new_data),
+        lambda: tobit_result.predict(new_data).to_list(),
         lambda: tobit_result.marginal_effects("mean"),
-        lambda: ordered_logit_result.predict(new_data),
+        lambda: ordered_logit_result.predict(new_data).to_list(),
         lambda: ordered_logit_result.augment(new_data),
         lambda: ordered_logit_result.marginal_effects("mean"),
-        lambda: ordered_probit_result.predict(new_data),
+        lambda: ordered_probit_result.predict(new_data).to_list(),
         lambda: ordered_probit_result.augment(new_data),
         lambda: ordered_probit_result.marginal_effects("mean"),
         lambda: iv_result.effective_f(0.05),

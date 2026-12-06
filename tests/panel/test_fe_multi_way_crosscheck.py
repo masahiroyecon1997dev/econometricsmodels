@@ -72,7 +72,9 @@ def test_matches_absorbing_ls(crosscheck, scenario, cov_type):
             assert_dict_close, rtol=RTOL_P_VALUE, atol=ATOL_P_VALUE
         ),
     )
-    for row, (ours, theirs) in enumerate(zip(res.residuals, ref["residuals"])):
+    for row, (ours, theirs) in enumerate(
+        zip(res.residuals.to_list(), ref["residuals"])
+    ):
         assert_close(
             ours, theirs, f"{label}/residuals/{row}", rtol=RTOL, atol=ATOL
         )

@@ -264,10 +264,13 @@ class IVResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
+    def residuals(self) -> pl.Series:
         """Structural residuals (in observation order, `y - Xβ̂`, using
         the actual endogenous variables rather than their first-stage
-        fitted values)."""
+        fitted values).
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
 
     @property

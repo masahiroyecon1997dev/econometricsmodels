@@ -228,7 +228,7 @@ def test_no_constant_is_added_for_a_model_without_an_intercept(ar1):
     fitted = OLS(ar1, y="y", x=["x"], options=options).fit()
     res = fitted.breusch_godfrey_test("t", 2)
 
-    resid = np.asarray(fitted.residuals)
+    resid = np.asarray(fitted.residuals.to_list())
     x = ar1["x"].to_numpy()
     with_constant = sm.OLS(
         resid,

@@ -758,7 +758,7 @@ def result_stats(res) -> dict:
         "f_p_value": res.f_p_value,
         "f_df_num": res.f_df_num,
         "f_df_denom": res.f_df_denom,
-        "residuals": res.residuals,
+        "residuals": res.residuals.to_list(),
         "stat_df": res.stat_df,
         "df_resid": res.df_resid,
         "df_model": res.df_model,

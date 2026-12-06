@@ -104,7 +104,7 @@ For `"cluster"` there must be more clusters than slope coefficients. By default,
 for row in result.marginal_effects(target="expected_observed"):
     print(row["param_name"], row["effect"], row["std_error"])
 
-# predict() returns a plain list of floats
+# predict() returns a polars Series named "predicted_<target>"
 fitted = result.predict(target="expected_observed")
 
 # out-of-sample: new_data needs the columns of x, matched by name
@@ -112,7 +112,7 @@ new_data = pl.DataFrame({"x1": [1.0, 2.0]})
 predicted = result.predict(new_data=new_data, target="expected_observed")
 ```
 
-`augment()` takes the same `target`/`new_data` arguments as `predict()`, but returns a polars DataFrame instead of a plain list. The appended column is named `"predicted_{target}"` (e.g. `"predicted_expected_observed"`), since `predict()`'s meaning depends on `target` — this also lets you call `augment()` once per `target` on the same DataFrame without a column name collision.
+`augment()` takes the same `target`/`new_data` arguments as `predict()`, but returns a polars DataFrame instead of a Series. The appended column is named `"predicted_{target}"` (e.g. `"predicted_expected_observed"`), since `predict()`'s meaning depends on `target` — this also lets you call `augment()` once per `target` on the same DataFrame without a column name collision.
 
 ```python
 augmented = result.augment(target="expected_observed")

@@ -369,14 +369,17 @@ class FEIVResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
+    def residuals(self) -> pl.Series:
         """Structural residuals, in observation order: the
         within-transformed `y` minus the within-transformed `X` times
         `β̂`, with the actual endogenous variables (not their
         first-stage fitted values). This is the same as
         `y - Xβ̂ - α̂`, with the estimated fixed effects `α̂`
         subtracted, so it is on the scale of `y` but `y - Xβ̂` is not
-        equal to it."""
+        equal to it.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
 
     @property

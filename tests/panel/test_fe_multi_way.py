@@ -113,7 +113,7 @@ def test_fixed_effects_have_one_entry_per_column_and_rebuild_the_outcome():
     )
     fitted = total + sum(ours.params[name] * df[name] for name in ("x1", "x2"))
     assert (df["y"] - fitted).to_list() == pytest.approx(
-        ours.residuals, abs=1e-8
+        ours.residuals.to_list(), abs=1e-8
     )
     # 基準の水準（連結なら2列目以降の最初の水準）は0。
     assert fixed["year"]["0"] == 0.0
@@ -223,7 +223,7 @@ def test_a_third_column_nested_in_the_first_keeps_the_row_effects():
         nested.params[name] * df[name] for name in ("x1", "x2")
     )
     assert (df["y"] - fitted).to_list() == pytest.approx(
-        nested.residuals, abs=1e-8
+        nested.residuals.to_list(), abs=1e-8
     )
 
 

@@ -7,10 +7,10 @@
 ユーザー承認済み。「使いやすさ」を理由に再提案しない（CLAUDE.md 2章の非交渉事項に準ずる）。
 
 - **`summary()`とDataFrame版の`conf_int()`は作らない。短い`__repr__`を`summary()`へ育てない**: 薄いラッパーのスコープ。詳細: `ols-spec.md`2章。
-- **`predict(new_data=None)`の1メソッドで観測順の`list[float]`を返す（`fitted_values`の別名は作らず、区間は別メソッド）。WLSの重みは予測値に関与しない**: 詳細: `ols-spec.md`3.4節。
+- **`predict(new_data=None)`の1メソッドで観測順の`polars.Series`（名前`predicted`）を返す（`fitted_values`の別名は作らず、区間は別メソッド）。WLSの重みは予測値に関与しない**: 詳細: `ols-spec.md`3.4節。
 - **`augment(new_data=None)`だけがDataFrameを返し、列名は`"predicted"`。フラグで戻り値の型を変えない。Pythonは素通しする**: 詳細: `ols-spec.md`3.5節。
 - **事後診断は`fit()`で計算せず、`DiagnosticResult`継承の結果へ詰め替えるだけ。`breusch_godfrey_test`の`time`・`nlags`は必須。Breusch-Paganの`variables`はモデル外の列・`y`も拒否しない。WLS・IVは未対応**: 詳細: `ols-spec.md`3.9〜3.11節。
-- **`*Options`は`_lib`から再輸出し、`params`等は`dict[str, float]`、`residuals`は`list[float]`。DataFrameに変換しない（`augment()`を除く）**
+- **`*Options`は`_lib`から再輸出し、`params`等は`dict[str, float]`、`residuals`は`polars.Series`（Rust側のgetterで作る）。DataFrameに変換しない（`augment()`を除く）**
 
 ## 実装パターン
 

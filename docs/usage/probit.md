@@ -89,7 +89,7 @@ print(result.aic, result.bic)
 
 ```python
 predicted = result.predict()
-print(predicted)  # [0.10, 0.18, 0.29, ...] (a plain list of probabilities)
+print(predicted)  # a polars Series named "predicted_probability"
 
 new_data = pl.DataFrame({"x1": [1.0, 2.0]})
 predicted = result.predict(new_data=new_data)
@@ -100,7 +100,7 @@ for row in table:
     print(row["actual"], row["predicted_0"], row["predicted_1"])
 ```
 
-`ProbitResults.augment()` takes the same `new_data` argument as `predict()`, but returns a polars DataFrame (the source data plus a new `"predicted_probability"` column) instead of a plain list.
+`ProbitResults.augment()` takes the same `new_data` argument as `predict()`, but returns a polars DataFrame (the source data plus a new `"predicted_probability"` column) instead of a Series.
 
 ```python
 augmented = result.augment(new_data=new_data)

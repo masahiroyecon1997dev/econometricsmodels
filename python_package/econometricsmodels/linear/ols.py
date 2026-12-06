@@ -201,8 +201,11 @@ class OLSResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
-        """Residuals (in observation order, `y - Xβ̂`)."""
+    def residuals(self) -> pl.Series:
+        """Residuals (in observation order, `y - Xβ̂`).
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
 
     @property
@@ -312,7 +315,7 @@ class OLSResults:
         """
         return params_table_rows(self._raw)
 
-    def predict(self, *, new_data: pl.DataFrame | None = None) -> list[float]:
+    def predict(self, *, new_data: pl.DataFrame | None = None) -> pl.Series:
         """Predicted values.
 
         Also available for new data through `new_data`; there is no
@@ -328,7 +331,8 @@ class OLSResults:
                 values for the training data used in `fit()`.
 
         Returns:
-            Predicted values, one per observation, in row order (like
+            A `polars.Series` named `"predicted"` of the predicted
+            values, one per observation, in row order (like
             `residuals`).
 
         Raises:
@@ -343,7 +347,7 @@ class OLSResults:
 
         Same `new_data` semantics as `predict()`, but returns a polars
         DataFrame (the training data, or `new_data` when given, plus a
-        new `"predicted"` column) instead of a plain list. It exists
+        new `"predicted"` column) instead of a `polars.Series`. It exists
         to attach predictions back to their source rows.
 
         Args:

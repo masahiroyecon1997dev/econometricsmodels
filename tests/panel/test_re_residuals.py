@@ -60,8 +60,10 @@ def test_residuals_match_plm(reference, scenario):
     csv_name, effects = SCENARIOS[scenario]
     _, res = _fit(csv_name, effects)
     ref = reference["synthetic"][scenario]["plm"]
-    assert len(res.residuals) == len(ref)
-    for row, (ours, theirs) in enumerate(zip(res.residuals, ref, strict=True)):
+    assert len(res.residuals.to_list()) == len(ref)
+    for row, (ours, theirs) in enumerate(
+        zip(res.residuals.to_list(), ref, strict=True)
+    ):
         assert_close(
             ours, theirs, f"{scenario}/plm/{row}", rtol=RTOL, atol=ATOL
         )
@@ -72,8 +74,10 @@ def test_residuals_match_linearmodels(reference, scenario):
     csv_name, effects = SCENARIOS[scenario]
     _, res = _fit(csv_name, effects)
     ref = reference["synthetic"][scenario]["linearmodels"]
-    assert len(res.residuals) == len(ref)
-    for row, (ours, theirs) in enumerate(zip(res.residuals, ref, strict=True)):
+    assert len(res.residuals.to_list()) == len(ref)
+    for row, (ours, theirs) in enumerate(
+        zip(res.residuals.to_list(), ref, strict=True)
+    ):
         assert_close(
             ours,
             theirs,
@@ -89,7 +93,7 @@ def test_residuals_differ_from_original_scale_residuals(scenario):
     csv_name, effects = SCENARIOS[scenario]
     df, res = _fit(csv_name, effects)
     original = _original_residuals(df, res)
-    assert np.max(np.abs(np.array(res.residuals) - original)) > 1e-3
+    assert np.max(np.abs(np.array(res.residuals.to_list()) - original)) > 1e-3
 
 
 @pytest.mark.parametrize("csv_name", ["fe_unbalanced_two_way", "fe_baseline"])
@@ -115,7 +119,7 @@ def test_two_way_residuals_equal_gls_transform_of_original_residuals(csv_name):
     root_inverse = vectors @ np.diag(values**-0.5) @ vectors.T
     expected = root_inverse @ _original_residuals(df, res)
     for row, (ours, theirs) in enumerate(
-        zip(res.residuals, expected, strict=True)
+        zip(res.residuals.to_list(), expected, strict=True)
     ):
         assert_close(
             ours, theirs, f"{csv_name}/dense/{row}", rtol=RTOL, atol=ATOL

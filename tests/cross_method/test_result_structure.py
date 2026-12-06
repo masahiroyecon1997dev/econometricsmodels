@@ -31,10 +31,15 @@ from econometricsmodels import (
     FEIVOptions,
     IVOptions,
     Logit,
+    LogitOptions,
+    OLSOptions,
     OrderedLogit,
     OrderedProbit,
     Probit,
+    ProbitOptions,
     Tobit,
+    TobitOptions,
+    WLSOptions,
 )
 
 _X = ["x1", "x2"]
@@ -214,6 +219,65 @@ CASES = [
             FEIV,
             {**_FE_IV_ARGS, "effects": _TWO_WAY},
             FEIVOptions(estimator="gmm"),
+        ),
+        "y",
+        ("x2", "x1"),
+    ),
+    # `include_intercept=False`では定数項が無い。
+    Case(
+        "ols_no_intercept",
+        _fit(OLS, {"y": "y", "x": _X}, OLSOptions(include_intercept=False)),
+        "y",
+        ("x1", "x2"),
+    ),
+    Case(
+        "wls_no_intercept",
+        _fit(
+            WLS,
+            {"y": "y", "x": _X, "weight": "w"},
+            WLSOptions(include_intercept=False),
+        ),
+        "y",
+        ("x1", "x2"),
+    ),
+    Case(
+        "logit_no_intercept",
+        _fit(
+            Logit, {"y": "y01", "x": _X}, LogitOptions(include_intercept=False)
+        ),
+        "y01",
+        ("x1", "x2"),
+    ),
+    Case(
+        "probit_no_intercept",
+        _fit(
+            Probit,
+            {"y": "y01", "x": _X},
+            ProbitOptions(include_intercept=False),
+        ),
+        "y01",
+        ("x1", "x2"),
+    ),
+    Case(
+        "tobit_no_intercept",
+        _fit(
+            Tobit, {"y": "yc", "x": _X}, TobitOptions(include_intercept=False)
+        ),
+        "yc",
+        ("x1", "x2", "sigma"),
+    ),
+    Case(
+        "iv_no_intercept",
+        _fit(IV, _IV_ARGS, IVOptions(include_intercept=False)),
+        "y",
+        ("x2", "x1"),
+    ),
+    Case(
+        "iv_gmm_no_intercept",
+        _fit(
+            IV,
+            _IV_ARGS,
+            IVOptions(estimator="gmm", include_intercept=False),
         ),
         "y",
         ("x2", "x1"),

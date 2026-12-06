@@ -15,7 +15,7 @@
 use crate::linear::ols::CovType;
 use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
-use crate::linear::wls::WlsEstimator;
+use crate::linear::wls::{WlsEstimator, WlsInput};
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -74,9 +74,12 @@ proptest! {
     ) {
         let names = x_names(k);
         let result = WlsEstimator::fit(
-            &y, &x_cols, names, true, "y".to_string(),
-            &weights,
-            "weight".to_string(), CovType::Classical, 0.95,
+            WlsInput {
+                y: &y, x_columns: &x_cols, x_names: names,
+                include_intercept: true, dep_var_name: "y".to_string(),
+                weights: &weights, weight_name: "weight".to_string(),
+            },
+            CovType::Classical, 0.95,
         );
         prop_assume!(result.is_ok());
         let wls = result.unwrap();
@@ -104,9 +107,12 @@ proptest! {
         let names = x_names(k);
 
         let wls_result = WlsEstimator::fit(
-            &y, &x_cols, names.clone(), true, "y".to_string(),
-            &weights,
-            "weight".to_string(), CovType::Classical, 0.95,
+            WlsInput {
+                y: &y, x_columns: &x_cols, x_names: names.clone(),
+                include_intercept: true, dep_var_name: "y".to_string(),
+                weights: &weights, weight_name: "weight".to_string(),
+            },
+            CovType::Classical, 0.95,
         );
         let ols_input = OlsInput::from_columns(&y, &x_cols, names, true, "y".to_string()).unwrap();
         let ols_result = OlsEstimator::fit(ols_input, CovType::Classical, 0.95);
@@ -143,18 +149,24 @@ proptest! {
     ) {
         let names = x_names(k);
         let result1 = WlsEstimator::fit(
-            &y, &x_cols, names.clone(), true, "y".to_string(),
-            &weights,
-            "weight".to_string(), CovType::Classical, 0.95,
+            WlsInput {
+                y: &y, x_columns: &x_cols, x_names: names.clone(),
+                include_intercept: true, dep_var_name: "y".to_string(),
+                weights: &weights, weight_name: "weight".to_string(),
+            },
+            CovType::Classical, 0.95,
         );
         prop_assume!(result1.is_ok());
         let wls1 = result1.unwrap();
 
         let y_scaled: Vec<f64> = y.iter().map(|v| v * c).collect();
         let result2 = WlsEstimator::fit(
-            &y_scaled, &x_cols, names, true, "y".to_string(),
-            &weights,
-            "weight".to_string(), CovType::Classical, 0.95,
+            WlsInput {
+                y: &y_scaled, x_columns: &x_cols, x_names: names,
+                include_intercept: true, dep_var_name: "y".to_string(),
+                weights: &weights, weight_name: "weight".to_string(),
+            },
+            CovType::Classical, 0.95,
         );
         prop_assume!(result2.is_ok());
         let wls2 = result2.unwrap();
@@ -174,9 +186,12 @@ proptest! {
     ) {
         let names = x_names(k);
         let result1 = WlsEstimator::fit(
-            &y, &x_cols, names.clone(), true, "y".to_string(),
-            &weights,
-            "weight".to_string(), CovType::Classical, 0.95,
+            WlsInput {
+                y: &y, x_columns: &x_cols, x_names: names.clone(),
+                include_intercept: true, dep_var_name: "y".to_string(),
+                weights: &weights, weight_name: "weight".to_string(),
+            },
+            CovType::Classical, 0.95,
         );
         prop_assume!(result1.is_ok());
         let wls1 = result1.unwrap();
@@ -187,9 +202,12 @@ proptest! {
         let permuted_names: Vec<String> = order.iter().map(|&i| names[i].clone()).collect();
 
         let result2 = WlsEstimator::fit(
-            &y, &permuted_x, permuted_names, true, "y".to_string(),
-            &weights,
-            "weight".to_string(), CovType::Classical, 0.95,
+            WlsInput {
+                y: &y, x_columns: &permuted_x, x_names: permuted_names,
+                include_intercept: true, dep_var_name: "y".to_string(),
+                weights: &weights, weight_name: "weight".to_string(),
+            },
+            CovType::Classical, 0.95,
         );
         prop_assume!(result2.is_ok());
         let wls2 = result2.unwrap();
@@ -215,17 +233,23 @@ proptest! {
     ) {
         let names = x_names(k);
         let result1 = WlsEstimator::fit(
-            &y, &x_cols, names.clone(), true, "y".to_string(),
-            &weights,
-            "weight".to_string(), CovType::Hc0, 0.95,
+            WlsInput {
+                y: &y, x_columns: &x_cols, x_names: names.clone(),
+                include_intercept: true, dep_var_name: "y".to_string(),
+                weights: &weights, weight_name: "weight".to_string(),
+            },
+            CovType::Hc0, 0.95,
         );
         prop_assume!(result1.is_ok());
         let wls_hc0 = result1.unwrap();
 
         let result2 = WlsEstimator::fit(
-            &y, &x_cols, names, true, "y".to_string(),
-            &weights,
-            "weight".to_string(), CovType::Hc1, 0.95,
+            WlsInput {
+                y: &y, x_columns: &x_cols, x_names: names,
+                include_intercept: true, dep_var_name: "y".to_string(),
+                weights: &weights, weight_name: "weight".to_string(),
+            },
+            CovType::Hc1, 0.95,
         );
         prop_assume!(result2.is_ok());
         let wls_hc1 = result2.unwrap();

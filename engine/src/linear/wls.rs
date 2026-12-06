@@ -18,13 +18,18 @@
 //! ロジックは子モジュールに置き、テストは各ファイルの`mod tests`に置く（`fit`を通すテストと、テストが大きいファイルは`<ファイル名>/tests/`にテーマ別で置く）。
 //!
 //! - `fit.rs`: `fit`の本体（重み変換した`OlsInput`の推定→元スケールの予測値・残差→適合度の組み立て）
+//! - `input.rs`: `fit`への入力（`WlsInput`）
 //! - `statistics.rs`: 元スケールの予測値・残差と、重み付きのR²・対数尤度・AIC・BICの計算
 
 use super::common::LeastSquaresError;
 use super::ols::{CovType, OlsEstimator};
+use crate::shared::goodness_of_fit::GaussianGoodnessOfFit;
 
 mod fit;
+mod input;
 mod statistics;
+
+pub use input::WlsInput;
 
 /// WLSの推定結果。
 ///
@@ -48,44 +53,23 @@ pub struct WlsEstimator {
     fitted_values: Vec<f64>,
     /// 元スケール（unweighted）の残差 `y_i - x_i'β̂`
     residuals: Vec<f64>,
-    r_squared: f64,
-    adj_r_squared: f64,
-    log_likelihood: f64,
-    aic: f64,
-    bic: f64,
+    /// 元の`y`・`weights`から計算し直した適合度統計量（モジュール冒頭のdocコメント参照）
+    fit_stats: GaussianGoodnessOfFit,
 }
 
 impl WlsEstimator {
-    /// 列ごとの`Vec<f64>`（`engine_pybind`がpolars DataFrameから抽出済み）と重み配列から
-    /// WLSを推定する。
+    /// 元の（変換前の）列と重み（[`WlsInput`]）からWLSを推定する。
     ///
     /// # Errors
     /// `OlsInput::from_columns_weighted`・`OlsEstimator::fit`が返しうるエラーをそのまま返す
     /// （次元不一致・非正の重み・観測数不足・特異行列・信頼水準の範囲外・クラスター数不足・
     /// `hac_lags`の範囲外等）。
-    #[allow(clippy::too_many_arguments)]
     pub fn fit(
-        y: &[f64],
-        x_columns: &[Vec<f64>],
-        x_names: Vec<String>,
-        include_intercept: bool,
-        dep_var_name: String,
-        weights: &[f64],
-        weight_name: String,
+        input: WlsInput<'_>,
         cov_type: CovType,
         confidence_level: f64,
     ) -> Result<Self, LeastSquaresError> {
-        fit::fit_wls(
-            y,
-            x_columns,
-            x_names,
-            include_intercept,
-            dep_var_name,
-            weights,
-            weight_name,
-            cov_type,
-            confidence_level,
-        )
+        fit::fit_wls(input, cov_type, confidence_level)
     }
 
     /// 変換後データ（重み付き）に対する`OlsEstimator`本体。
@@ -109,26 +93,26 @@ impl WlsEstimator {
     /// 決定係数（切片ありなら元のyの重み付き平均を使ったcentered TSS、
     /// 切片なしならuncentered TSSに基づく。statsmodelsの`WLS`と同じ定義）。
     pub fn r_squared(&self) -> f64 {
-        self.r_squared
+        self.fit_stats.r_squared
     }
 
     /// 自由度調整済み決定係数。
     pub fn adj_r_squared(&self) -> f64 {
-        self.adj_r_squared
+        self.fit_stats.adj_r_squared
     }
 
     /// 対数尤度（`sqrt(weight)`変換のヤコビアン補正込み）。
     pub fn log_likelihood(&self) -> f64 {
-        self.log_likelihood
+        self.fit_stats.log_likelihood
     }
 
     /// 赤池情報量規準。
     pub fn aic(&self) -> f64 {
-        self.aic
+        self.fit_stats.aic
     }
 
     /// ベイズ情報量規準。
     pub fn bic(&self) -> f64 {
-        self.bic
+        self.fit_stats.bic
     }
 }

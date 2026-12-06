@@ -16,7 +16,7 @@
 //! 説明・非公開関数のdocコメント等）は日本語のまま。
 
 use crate::shared::errors::guard;
-use engine::linear::wls::WlsEstimator;
+use engine::linear::wls::{WlsEstimator, WlsInput};
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
@@ -480,13 +480,15 @@ fn fit_frame(
     )?;
 
     let wls_estimator = WlsEstimator::fit(
-        &y_slice,
-        &x_slices,
-        x,
-        options.include_intercept,
-        y,
-        &weight_slice,
-        weight.clone(),
+        WlsInput {
+            y: &y_slice,
+            x_columns: &x_slices,
+            x_names: x,
+            include_intercept: options.include_intercept,
+            dep_var_name: y,
+            weights: &weight_slice,
+            weight_name: weight.clone(),
+        },
         cov_type,
         options.confidence_level,
     )

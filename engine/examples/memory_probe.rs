@@ -26,7 +26,7 @@ use engine::iv::common::IvInput;
 use engine::iv::gmm::{GmmEstimator, GmmType, WeightType};
 use engine::iv::two_sls::TwoSlsEstimator;
 use engine::linear::ols::{CovType, OlsEstimator, OlsInput};
-use engine::linear::wls::WlsEstimator;
+use engine::linear::wls::{WlsEstimator, WlsInput};
 use engine::nonlinear::common::{CovType as MleCovType, MleFitOptions, SolverType};
 use engine::nonlinear::logit::{LogitEstimator, LogitInput};
 use engine::nonlinear::tobit::{TobitEstimator, TobitInput};
@@ -345,13 +345,15 @@ fn main() {
         if wanted(&filters, label) {
             measure(label, n, || {
                 WlsEstimator::fit(
-                    &small.y,
-                    &small.x,
-                    small.names.clone(),
-                    true,
-                    "y".into(),
-                    &small.weights,
-                    "weight".to_string(),
+                    WlsInput {
+                        y: &small.y,
+                        x_columns: &small.x,
+                        x_names: small.names.clone(),
+                        include_intercept: true,
+                        dep_var_name: "y".into(),
+                        weights: &small.weights,
+                        weight_name: "weight".to_string(),
+                    },
                     cov,
                     confidence,
                 )

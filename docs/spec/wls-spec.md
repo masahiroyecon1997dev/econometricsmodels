@@ -111,7 +111,11 @@ $\tfrac12\sum_i\ln w_i$）は公開ページ[`docs/methods/wls.md`](../methods/w
 **実装**: `OlsEstimator`/`OlsInput`自体は重みを一切知らない設計を維持したまま、
 `WlsEstimator::fit`側（元の、変換前の`y`・重みにアクセスできる層）で上記5フィールドを計算し直す
 `weighted_fit_statistics`関数（`wls/statistics.rs`。`fit_wls`が呼ぶ）で計算している（`residuals`と同じ
-「WLS固有の後処理を`WlsEstimator`層に置く」パターン）。
+「WLS固有の後処理を`WlsEstimator`層に置く」パターン）。式そのもの（R²・調整済みR²・対数尤度・AIC・BIC）は
+OLS・FEと共有の`shared::goodness_of_fit::gaussian_goodness_of_fit_from_sums`に1か所だけ持ち、WLSは
+重み付き平均の`SST`（`total_sum_of_squares`）を渡して、ヤコビアン補正を`with_log_likelihood_shift`で足す。
+結果は`GaussianGoodnessOfFit`で、`WlsEstimator`は5フィールドをこの1つにまとめて持つ。`fit`の入力は
+`WlsInput`（構造体リテラルで組み立てる）で、`OlsEstimator::fit(input, cov_type, confidence_level)`と同じ3引数。
 
 ### 3.5 `predict()`
 

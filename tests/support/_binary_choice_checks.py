@@ -85,9 +85,6 @@ def check_default_options_use_classical_and_converge(dataset, estimator_cls):
     assert res.converged
 
 
-# ── test_<solver>_api.py: API構造 ───────────────────────────────────
-
-
 # ── test_<solver>_api.py: オプションの反映 ──────────────────────────
 #
 # cov_type 以外の Options フィールド（solver・include_intercept・

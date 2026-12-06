@@ -2,7 +2,7 @@
 
 `params`・`std_errors`・`test_stats`・`p_values`・`conf_int`・`params_table()`・
 `n_obs`・`dep_var_name`が、手法によらず同じ形で公開されていることを確かめる。
-手法ごとに違うのは、パラメータ名の並びだけ（`EXPECTED_PARAM_NAMES`）。新しい手法は
+手法ごとに違うのは、呼び方と、パラメータ名の並び（`Case.param_names`）だけ。新しい手法は
 `CASES`に足せば、構造の検査がすべて掛かる（`_api.py`に同じ検査を書き写さない）。
 
 手法固有の構造（FE/REの`n_groups`、Tobitの`sigma`、順序モデルのカテゴリと閾値、IVの

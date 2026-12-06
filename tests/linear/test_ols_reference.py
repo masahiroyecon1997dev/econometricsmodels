@@ -17,8 +17,9 @@
    - `include_intercept=False`（切片なし）・`confidence_level`非既定: `baseline`
      シナリオで全cov_type（classical/HC0-3/cluster/HAC）と組み合わせる
 2. **ライブ statsmodels との照合**: 共有 `dataset` フィクスチャ（n=100）で
-   毎回 statsmodels を実行し、係数・標準誤差・R²・F統計量が一致することを
-   確認する（statsmodels の更新による挙動変化の検知が目的）。
+   毎回 statsmodels を実行し、係数・標準誤差（HAC以外の全cov_type）と、
+   R²・F統計量（classical）が一致することを確認する（statsmodels の更新による
+   挙動変化の検知が目的）。
 3. **有理数の厳密値との照合**: 列のスケール・相関が大きい実データ
    （`EXACT_CLUSTER_CASES`）のクラスターロバストの係数・標準誤差・全体F統計量を、
    `fractions`による厳密値と比べる（リファレンス実装ではなくオラクルとの比較で、
@@ -496,7 +497,7 @@ def test_wooldridge_prminwge_hac_matches_statsmodels(
 
 @pytest.mark.parametrize("cov_type", [*NON_HAC_COV_TYPES, "cluster"])
 def test_statistics_match_live_statsmodels(dataset, cov_type):
-    """係数・標準誤差が、実行時のstatsmodelsと全cov_typeで一致すること。
+    """係数・標準誤差が、実行時のstatsmodelsとHAC以外の全cov_typeで一致すること。
 
     凍結フィクスチャが古くなっていないか、statsmodels側の挙動が変わっていないかを
     検知するための照合。係数以外のR²・調整済みR²・F統計量は、cov_typeに依らない

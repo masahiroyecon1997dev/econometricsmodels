@@ -56,6 +56,8 @@ def frame() -> pl.DataFrame:
 
 CLUSTER = {"cov_type": "cluster", "cluster": "cluster"}
 
+# nullを入れる、先頭でも末尾でもない行。
+MIDDLE_ROW = 2
 CLUSTER_FITS = {
     "OLS": lambda d: OLS(d, "y", ["x1"], options=OLSOptions(**CLUSTER)).fit(),
     "WLS": lambda d: WLS(
@@ -515,24 +517,28 @@ def test_null_key_raises_for_every_method(frame, column, method, fit, dtype):
     （位置による違いは`test_null_key_is_rejected_at_any_row`が確かめる）。
     """
     df = _with_key(frame, column, dtype)
-    df = df.with_columns(df[column].scatter(2, None).alias(column))
+    df = df.with_columns(df[column].scatter(MIDDLE_ROW, None).alias(column))
 
     _assert_missing_key_raises(fit, df, column, method, count=1)
 
 
-@pytest.mark.parametrize("row", ["first", "middle", "last"])
-def test_null_key_is_rejected_at_any_row(frame, row):
+@pytest.mark.parametrize("position", ["first", "middle", "last"])
+def test_null_key_is_rejected_at_any_row(frame, position):
     """nullの行が先頭・中間・末尾のどこでも、同じエラーで拒否する。
 
     検査が行ごとの走査に変わっても位置で取りこぼさないための、1手法・1dtypeの
     ガード。他の手法・dtypeは`test_null_key_raises_for_every_method`が覆う。
     """
-    index = {"first": 0, "middle": 2, "last": frame.height - 1}[row]
-    method, fit = next(iter(CLUSTER_FITS.items()))
+    row = {"first": 0, "middle": MIDDLE_ROW, "last": frame.height - 1}[
+        position
+    ]
+    method = "OLS"
     df = _with_key(frame, "cluster", pl.Int64)
-    df = df.with_columns(df["cluster"].scatter(index, None).alias("cluster"))
+    df = df.with_columns(df["cluster"].scatter(row, None).alias("cluster"))
 
-    _assert_missing_key_raises(fit, df, "cluster", method, count=1)
+    _assert_missing_key_raises(
+        CLUSTER_FITS[method], df, "cluster", method, count=1
+    )
 
 
 @pytest.mark.parametrize("dtype", [pl.Null, pl.Int64, pl.String], ids=str)

@@ -94,8 +94,9 @@ pub struct OrderedLogitOptions {
     ///   decreasing at floating-point precision and its norm is below
     ///   `1e4 * tol`.
     /// - `"bfgs"` and `"lbfgs"`: the total gradient norm divided by the number of
-    ///   observations must fall below `tol` (default `1e-8`), matching how
-    ///   statsmodels/scipy normalize convergence checks by `nobs`.
+    ///   observations must fall below `tol` (default `1e-8`), matching
+    ///   statsmodels, which passes the log-likelihood divided by `nobs` to
+    ///   scipy's optimizers.
     ///
     /// A `tol` passed explicitly is interpreted as described for the chosen
     /// `solver`. The two defaults are not interchangeable: swapping them

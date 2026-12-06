@@ -212,8 +212,8 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
   「観測あたり平均勾配」基準`‖∇ℓ(θ)‖ / n < tol`（既定`1e-8`）を使う。実装上は`run_solver`
   （`nonlinear/common/solver.rs`）が`tol * n_obs`を実効的な絶対閾値としてソルバーへ渡す形で、
   `FaerBfgs`/`FaerLbfgs`自体は正規化を知らない。`n_obs`は各モデルの`fit()`が観測数
-  （`y.nrows()`）をそのまま渡す。statsmodels（scipy）が対数尤度・スコア・Hessianを観測数`n`で
-  割ってから最適化する設計（`statsmodels.base.model.LikelihoodModel.fit`の`f=-loglike/nobs`等）に
+  （`y.nrows()`）をそのまま渡す。statsmodelsが対数尤度とスコアを観測数`n`で
+  割ってからscipyの`bfgs`/`l-bfgs`に渡す設計（`statsmodels.base.model.LikelihoodModel.fit`の`f=-loglike/nobs`等）に
   倣ったもの。`newton`は2次収束のため`tol`の絶対閾値のままでも大標本での追加反復はごく僅かで
   済むが、`bfgs`/`lbfgs`は超1次収束のため、正規化前は同じ絶対閾値を満たすのに`n`が大きいほど
   反復・関数評価が増えていた（実測: `n`=100,000→1,000,000で`bfgs`の反復回数が16→17〜22）。

@@ -69,9 +69,7 @@ from _helpers import (
 )
 from _ols_helpers import (
     our_fit,
-    our_fit_cluster,
     sm_fit,
-    sm_fit_cluster,
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import OLS, OLSOptions
@@ -522,8 +520,8 @@ def test_std_errors_match_statsmodels(dataset, cov_type):
 
 def test_cluster_se_match_statsmodels(dataset):
     """クラスター標準誤差がstatsmodelsと一致すること。"""
-    sm_res = sm_fit_cluster(dataset)
-    our_res = our_fit_cluster(dataset)
+    sm_res = sm_fit(dataset, "cluster")
+    our_res = our_fit(dataset, "cluster")
 
     for name, sm_val in zip(["const", "x1", "x2"], sm_res.bse):
         _assert_close(our_res.std_errors[name], sm_val, f"cluster_se/{name}")
@@ -546,12 +544,17 @@ def test_f_statistic_match_statsmodels(dataset):
     _assert_close(our_res.f_statistic, sm_res.fvalue, "f_statistic")
 
 
-def test_wide_dataset_per_name_statistics_match_statsmodels(wide_dataset):
-    """説明変数8列（x1..x8）で、係数・標準誤差・t値・p値・信頼区間が列名ごとに
-    statsmodelsと一致すること（列の取り違えは、値の並びが入れ替わる形で現れる）。
+@pytest.mark.parametrize("cov_type", ["classical", "cluster"])
+def test_wide_dataset_per_name_statistics_match_statsmodels(
+    wide_dataset, cov_type
+):
+    """説明変数8列（x1..x8）で、係数・標準誤差・t値・p値・信頼区間が列名ごとに、
+    また全体Fがstatsmodelsと一致すること（列の取り違えは、値の並びが入れ替わる形で
+    現れる）。`cluster`はクラスターごとのスコアを列別に合計するため、classicalとは
+    別に確認する（クラスター数10 > 傾き数8）。
     """
-    sm_res = sm_fit(wide_dataset, x=WIDE_X)
-    res = our_fit(wide_dataset, x=WIDE_X)
+    sm_res = sm_fit(wide_dataset, cov_type, x=WIDE_X)
+    res = our_fit(wide_dataset, cov_type, x=WIDE_X)
     sm_ci = sm_res.conf_int(alpha=0.05)
 
     for i, name in enumerate(res.param_names):
@@ -561,6 +564,7 @@ def test_wide_dataset_per_name_statistics_match_statsmodels(wide_dataset):
         _assert_close(res.p_values[name], sm_res.pvalues[i], f"p/{name}")
         _assert_close(res.conf_int[name][0], sm_ci[i][0], f"ci_lower/{name}")
         _assert_close(res.conf_int[name][1], sm_ci[i][1], f"ci_upper/{name}")
+    _assert_close(res.f_statistic, sm_res.fvalue, "f_statistic")
 
 
 # ── 厳密値（有理数）との照合（実データ） ──────────────────────────────

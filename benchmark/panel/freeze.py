@@ -24,6 +24,7 @@ from benchmark.panel.datasets import (
     generate_fe_dataset,
     re_equal_counts_shifted_time_panel,
     re_two_way_small_panel,
+    re_two_way_unbalanced_panels,
     re_zero_variance_component_panels,
 )
 from benchmark.panel.fe_iv_datasets import (
@@ -120,6 +121,9 @@ def freeze(output_dir: Path) -> None:
     re_equal_counts_shifted_time_panel().write_csv(
         output_dir / "re_equal_counts_shifted_time.csv"
     )
+    # 不均衡パネルの2-way REの参照値用。
+    for name, panel in re_two_way_unbalanced_panels().items():
+        panel.write_csv(output_dir / f"{name}.csv")
     (output_dir / "fe_true_beta.json").write_text(
         json.dumps(true_betas, indent=2)
     )

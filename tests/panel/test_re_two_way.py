@@ -986,6 +986,36 @@ def test_variance_ratio_beyond_double_precision_raises():
         _fit(df, REOptions(), x=("x1",))
 
 
+def test_unbalanced_amemiya_rejects_one_dimensional_columns(panel):
+    """不均衡パネルでも、片方の次元でしか変わらない列があるAmemiyaは列名を示して拒否する。"""
+    options = REOptions(variance_method="amemiya")
+    with raises_error(
+        ErrorCode.AMEMIYA_REQUIRES_WITHIN_VARIATION,
+        argument="x",
+        data_argument="data",
+        columns=["xi", "xt"],
+    ):
+        _fit(panel[list(range(1, 24))], options, x=("x1", "xi", "xt"))
+
+
+def test_unbalanced_non_positive_sigma2_eps_is_a_computation_error():
+    """不均衡パネルのWallace-Hussainは、3本の連立が負の`σ_ε²`を返しうる。"""
+    df = pl.DataFrame(
+        {
+            "entity": [0, 1, 1, 2, 2, 0, 2],
+            "time": [0, 0, 2, 1, 2, 1, 2],
+            "x1": [-1.0, 0.0, 0.0, -1.0, 1.0, 0.0, -1.0],
+            "y": [11.0, 10.0, 9.0, -6.0, 1.0, 0.0, -3.0],
+        }
+    )
+    with raises_error(
+        ErrorCode.NON_POSITIVE_IDIOSYNCRATIC_VARIANCE,
+        variance_method="wallace_hussain",
+    ) as info:
+        _fit(df, REOptions(variance_method="wallace_hussain"), x=("x1",))
+    assert info.value.params["sigma2_eps"] < 0
+
+
 def test_unbalanced_panel_is_allowed_for_one_way(panel):
     df = panel.slice(1, panel.height - 1)
     assert (

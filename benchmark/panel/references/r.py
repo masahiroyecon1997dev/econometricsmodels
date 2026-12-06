@@ -32,6 +32,13 @@ _FIXEST_SCALAR_KEYS = (
 
 _PLM_SCALAR_KEYS = ("f_statistic", "f_p_value")
 
+# 本実装の`variance_method`と、plmの`random.method`の名前。
+_PLM_RANDOM_METHODS = {
+    "swamy_arora": "swar",
+    "wallace_hussain": "walhus",
+    "amemiya": "amemiya",
+}
+
 # 2-way RE（plm）で名前正規化せず通すスカラー統計量。
 _PLM_RE_TWO_WAY_SCALAR_KEYS = (
     *_PLM_SCALAR_KEYS,
@@ -515,6 +522,54 @@ def run_re_two_way_plm_r(
     )
     result["cov_params"] = normalize_cov_params(raw["cov_params"])
     return result
+
+
+_PLM_RE_TWO_WAY_UNBALANCED_R_SCRIPT = (
+    Path(__file__).resolve().parent
+    / "run_plm_re_two_way_unbalanced_benchmark.R"
+)
+
+
+def run_re_two_way_unbalanced_plm_r(
+    csv_path: Path,
+    formula: str,
+    mode: str,
+    *,
+    entity_col: str = "entity",
+    time_col: str = "time",
+    maxlag: int | None = None,
+    variance_method: str | None = None,
+) -> dict:
+    """`run_plm_re_two_way_unbalanced_benchmark.R`を呼ぶ（不均衡パネルの2-way RE）。
+
+    Args:
+        csv_path: データCSV（`mode="dk"`では変換後の列を持つCSV）。
+        formula: `plm`の回帰式（`mode="dk"`では使わない）。
+        mode: "estimate"（係数と分散成分）または"dk"（変換後の列のDriscoll-Kraay）。
+        entity_col: エンティティ識別子の列名。
+        time_col: 時点識別子の列名。
+        maxlag: `mode="dk"`のバンド幅（`vcovSCC`の`maxlag`）。
+        variance_method: 本実装の`variance_method`の名前（"swamy_arora"・
+            "wallace_hussain"・"amemiya"、`mode="estimate"`用）。
+    """
+    extra = [entity_col, time_col]
+    if mode == "dk":
+        if maxlag is None:
+            raise ValueError("maxlag is required for mode='dk'")
+        extra.append(str(maxlag))
+    random_method = (
+        None
+        if variance_method is None
+        else _PLM_RANDOM_METHODS[variance_method]
+    )
+    return run_r(
+        _PLM_RE_TWO_WAY_UNBALANCED_R_SCRIPT,
+        csv_path,
+        formula,
+        mode,
+        extra_args=extra,
+        env=_random_method_env(random_method),
+    )
 
 
 _PLM_DK_KERNEL_R_SCRIPT = (

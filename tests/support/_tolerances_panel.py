@@ -320,6 +320,18 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol_p_value": 1e-8,
         "rtol_absolute_year": 1e-6,
     },
+    # 不均衡パネルの2-way RE（`tests/panel/test_re_two_way_unbalanced_reference.py`）の本実装と、
+    # plm（係数・分散成分・Driscoll-Kraay）、密な行列の固有値分解で書いた独立な手計算、
+    # statsmodels（密な`Ω`のGLS）の比較。本実装は対称平方根を数値積分で計算する。
+    # 実測最大 1.3e-9（不均衡版wagepanのDriscoll-Kraayのハウスマン統計量。そのp値は5.8e-8で、`max(1, |ln p|)`倍の拡大の範囲内）。p値は相対誤差のみ。
+    # `rtol_absolute_year`は`re_two_way`と同じ（絶対年の列を含む入力の、丸め誤差が拡大する
+    # 統計量だけ。実測最大 1.5e-8、`plm`との照合の`σ_λ²`。`plm`との照合では係数と`σ_λ²`も緩める）。
+    "re_two_way_unbalanced": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "rtol_p_value": 1e-8,
+        "rtol_absolute_year": 1e-7,
+    },
     # `variance_method`（Wallace-Hussain・Amemiya）のplm照合
     # （`tests/panel/test_re_variance_method.py`）。閉形式（バランス）・トレース項の式
     # （不均衡の1-way）・相関ランダム効果（Mundlak型）とも、plmと機械精度で一致する（実測最大

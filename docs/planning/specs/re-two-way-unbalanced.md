@@ -160,52 +160,43 @@ between回帰（`Q_id`・`Q_ts`はそれぞれの残差）。between回帰の列
 - Wansbeek and Kapteyn (1989)の推定量との対応。
 - 分散比（`σ²/σ_ε²`）が1e14を超え、`TWO_WAY_TRANSFORM_SINGULAR`になる手前の領域の精度（1e14までは2-way FEに
   理論どおり近づくことを確認済み）。
-- 不均衡の経路で`WallaceHussain`・`Amemiya`の`σ_ε² <= 0`になる入力のテストは無い。
+- 不均衡の`Amemiya`の`σ_ε² <= 0`は起きない（`w`行が`σ_ε²`だけなので`Q_w / 自由度`になる）。
+  `WallaceHussain`は起きる（pytestに入力がある）。
 
 ## 6. 参照値の作り方（決定済み）
 
 密な`Ω`をnumpyの固有値分解で`Ω^{-1/2}`にして`y`・`X`を変換し、HC1〜HC3・cluster（とハウスマン検定のWald）は
 statsmodelsのOLS、DKは`plm`のpoolingモデルに`vcovSCC`を当てる。
 
-## 7. 引き継ぎ（段階0〜4まで完了。次は段階5）
+## 7. 引き継ぎ（段階0〜5まで実装済み。次はレビューと段階6）
 
-ブランチは`release/v0.11.0`。段階ごとにコミット済み（段階4は`feat(re): 不均衡パネルの2-way変量効果を推定できる
-ようにする`）。Issueは#527（食い違いと決定はコメントに追記済みで、本文より優先する）。
+ブランチは`release/v0.11.0`。段階ごとにコミットする。Issueは#527（食い違いと決定はコメントに追記済みで、
+本文より優先する）。
 
 ### 実装の現状
 
 - engine: `re/variance_two_way.rs`（不均衡の分散成分と内部FE、次元の上限3000）、`re/symmetric_root.rs`（変換）、
   `re/fit.rs`（`covers_every_combination`で分岐）、`ReEstimator::fit_with_absorption`。
-- engineのテスト: `re/fit/tests/unbalanced_two_way.rs`（`plm`の係数3法、密な固有値分解で変換したOLSとの
-  classical・HC1〜HC3の照合など）と、各モジュール内のテスト。
-- pytest: `tests/panel/test_re_two_way.py`の「不均衡パネル」節に、密なGLSとの係数の照合・`theta_*`・オプション・
-  エラーのテストがある。**参照フィクスチャとの照合はまだ無い**。
+- 参照: `benchmark/panel/references/dense_two_way.py`（密な対称平方根。生成スクリプトとテストが共有）、
+  `run_plm_re_two_way_unbalanced_benchmark.R`（係数・分散成分・`vcovSCC`）、
+  `fixtures/generate_re_two_way_unbalanced_fixtures.py`、ケースは`re_two_way_cases.py`の`UNBALANCED_CASES`。
+- テスト: `tests/panel/test_re_two_way_unbalanced_reference.py`、`_re_oracle.py`の不均衡の経路、
+  `test_re_two_way.py`の「不均衡パネル」節。
 
-### 段階5で触る場所
+### 段階5で分かった`plm`の挙動（段階6の`verification-details.md`に書く）
 
-- `benchmark/panel/re_two_way_cases.py`、`fixtures/generate_re_two_way_fixtures.py`、
-  `references/run_plm_re_two_way_benchmark.R`（バランス専用。不均衡では`plm`の`vcov`・F・`phtest`・`ercomp`の
-  `theta`が使えない。使えるのは係数と`ercomp`の`sigma2`）。
-- `tests/support/_re_oracle.py`の`hand_computed`（2-wayはバランスの3つの重みを前提にしている。不均衡の変換と
-  分散成分の経路を足す）、`tests/panel/test_re_two_way_reference.py`、
-  `tests/support/_tolerances_panel.py`の`re_two_way`。
-- データは`benchmark/panel/datasets.py`と`freeze.py`（`fe_unbalanced*.csv`がある）。フィクスチャの一括再生成は
-  `benchmark/regenerate_all.py`。
-
-### 参照で分かっている注意点
-
-- `plm`は重複行を受け付けない（重複行の参照は独立実装だけ）。重複行があると`plm`の式の`N`・`T`は成り立たない
-  （2章）。
-- 古典的な分散は`s² (X*'X*)⁻¹`（変換後回帰の残差分散）。statsmodelsの`GLS`（密な`Ω`）はこの定義と一致するが、
-  HC1〜HC3・clusterは変換の取り方が違うので比べられない。
-- ハウスマン検定の定数項は未変換の`1`。
-- 非連結なパネルの自由度は`N + T - 1`（ランクより多い。`plm`・FEと同じ）。
-- 相関ランダム効果（Mundlak型）の不均衡2-wayは、`plm`が特異で失敗する見込み（未確認）。
+- 不均衡版`wagepan`の`swar`は、個人内一定の`educ`が2-way within変換後に丸め誤差（約1e-8）として残り、
+  within回帰に入って`σ_ε²`が4e-4ずれる。`educ`ありは`wallace_hussain`だけを照合し、`swar`は`educ`なしの
+  ケースで照合する（ユーザー確認済み）。
+- 不均衡版`wagepan`の絶対年の列は、between回帰が数値的に特異になり失敗する（年を最初の年からの年数にした）。
+- Mundlak型の`swar`は、別名の列を数えるため「係数が時点数以上」で失敗する（`wallace_hussain`は一致）。
+- 絶対年の合成データは、係数と`σ_λ²`の丸め誤差が1.5e-8まで拡大する（年を中心化すると機械精度で一致）。
+- 重複行は参照を持たない（密行列の独立実装だけ）。
 
 ### 残りの作業
 
-段階5 → 段階6（`re-spec.md`の1章・3章・4章・5章、`panel-common.md`、`docs/methods/re.md`のGLSの定義、
-`usage/`・`guide/verification*.md`。「2-way REはバランスのみ」の残りの記述を直す）→ 段階7（性能比較）。
-レビュー用サブエージェント（rust・python・testing-completeness）は、実行してよいかの返事をまだもらっていない。
+`testing-completeness-reviewer`・`rust-reviewer`・`python-reviewer`のレビュー（実行してよいかの返事待ち）→
+段階6（`re-spec.md`の1章・3章・4章・5章、`panel-common.md`、`docs/methods/re.md`のGLSの定義、`usage/`・
+`guide/verification*.md`。「2-way REはバランスのみ」の残りの記述を直す）→ 段階7（性能比較）。
 ビルドは`uv run --no-sync maturin develop`、全体テストは
-`uv run --no-sync pytest tests --check-error-coverage --check-cov-coverage --check-no-skips`（約5分）。
+`uv run --no-sync pytest tests --check-error-coverage --check-cov-coverage --check-no-skips`。

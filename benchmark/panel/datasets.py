@@ -691,6 +691,94 @@ def re_equal_counts_shifted_time_panel() -> pl.DataFrame:
     )
 
 
+# 不均衡パネルの2-way REの参照値用（`benchmark/panel/freeze.py`が固定する）。バランスの
+# 合成シナリオから行を落とす確率・乱数シードと、ファイル名の接頭辞。
+RE_UNBALANCED_PREFIX = "re_unb_"
+_RE_UNBALANCED_KEEP_PROB = 0.8
+_RE_UNBALANCED_SEED = 7
+# 落とした版を作るシナリオ（`baseline`の落とした版は`fe_unbalanced.csv`を使う）。
+RE_UNBALANCED_THINNED_SCENARIOS = [
+    "small_panel",
+    "high_variance",
+    "heteroskedastic",
+    "autocorrelated",
+    "cross_sectionally_correlated",
+    "moderate_multicollinearity",
+    "high_condition_number",
+    "scale_variance_mild",
+    "outlier_regressor",
+    "one_dimensional_regressors",
+    "absolute_year_regressor",
+]
+# `low_missing`で落とす行（0始まり。別々の個体・時点の2行）。
+_RE_LOW_MISSING_ROWS = (7, 63)
+# `repeated_rows`で、同じ個体と時点の組を持つ行を足す数。
+_RE_REPEATED_ROWS = 12
+
+
+def _thin_both(df: pl.DataFrame) -> pl.DataFrame:
+    rng = np.random.default_rng(_RE_UNBALANCED_SEED)
+    return _drop_rows_keep_min_counts_both(
+        df, rng, _RE_UNBALANCED_KEEP_PROB, min_count=2
+    )
+
+
+def _with_group_means(df: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
+    """相関ランダム効果（Mundlak型）の指定に使う、個体平均と時点平均の列を足す。"""
+    return df.with_columns(
+        [pl.col(c).mean().over("entity").alias(f"{c}_entity") for c in columns]
+        + [pl.col(c).mean().over("time").alias(f"{c}_time") for c in columns]
+    )
+
+
+def re_two_way_unbalanced_panels() -> dict[str, pl.DataFrame]:
+    """不均衡パネルの2-way RE用の合成パネル（ファイル名（拡張子なし）→データ）。
+
+    バランスの合成シナリオから個体・時点に2行以上残して行を落としたものと、次の構造を持つ
+    もの。`low_missing`（2行だけ欠ける）、`nearly_disconnected`（2つの連結成分を1行だけが
+    つなぐ）、`repeated_rows`（同じ個体と時点の組の行が複数ある。`plm`は受け付けない）、
+    `mundlak`（説明変数の個体平均・時点平均の列を持つ）。
+    """
+    panels = {
+        scenario: _thin_both(generate_fe_dataset(scenario)[0])
+        for scenario in RE_UNBALANCED_THINNED_SCENARIOS
+    }
+    baseline = generate_fe_dataset("baseline")[0]
+    panels["low_missing"] = (
+        baseline.with_row_index("_row")
+        .filter(~pl.col("_row").is_in(_RE_LOW_MISSING_ROWS))
+        .drop("_row")
+    )
+
+    disconnected = generate_fe_dataset("unbalanced_disconnected")[0]
+    # 前半の個体（先頭の行）と後半の時点を結ぶ1行を足す。
+    bridge = baseline.filter(
+        (pl.col("entity") == disconnected["entity"].min())
+        & (pl.col("time") == baseline["time"].max())
+    )
+    panels["nearly_disconnected"] = pl.concat([disconnected, bridge])
+
+    thinned = _thin_both(baseline)
+    rng = np.random.default_rng(_RE_UNBALANCED_SEED)
+    rows = np.sort(
+        rng.choice(thinned.height, size=_RE_REPEATED_ROWS, replace=False)
+    )
+    repeated = thinned[rows.tolist()]
+    # 組は同じで値が違う行にする（同じ観測の複製ではなく、組内の反復測定）。
+    repeated = repeated.with_columns(
+        pl.Series(
+            c, repeated[c].to_numpy() + rng.normal(size=_RE_REPEATED_ROWS)
+        )
+        for c in ("y", "x1", "x2")
+    )
+    panels["repeated_rows"] = pl.concat([thinned, repeated])
+    panels["mundlak"] = _with_group_means(thinned, ["x1", "x2"])
+    return {
+        f"{RE_UNBALANCED_PREFIX}{name}": panel
+        for name, panel in panels.items()
+    }
+
+
 if __name__ == "__main__":
     from benchmark.common import preview_dataset
 

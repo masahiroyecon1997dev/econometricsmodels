@@ -15,6 +15,11 @@
   別名）は`X̃`から外す。
 - パネル固有R²（within・between・overall）。
 
+2-wayは、全ての個体と時点の組が1行ずつならバランスパネルの3つの重みの変換を使い、そうで
+なければ不均衡パネルとして扱う。不均衡では、within変換を個体と時点のダミーへの射影、
+準偏差変換を密な`Ω`の固有値分解で作った対称平方根（`benchmark/panel/references/dense_two_way.py`）
+にし、分散成分は二乗和の期待値を観測数×観測数の行列で直接書いて解く。
+
 `sigma2`を与えると、分散成分をその値に固定する（plmの推定値を与えてplmと比べるため）。
 返す辞書のキーは本実装の`REResults`の統計量名に合わせてある。
 """
@@ -22,12 +27,20 @@
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 
 import numpy as np
 import polars as pl
 import statsmodels.api as sm
 from _assertions import assert_close, assert_cov_params_close
 from scipy import stats
+
+from benchmark.panel.references.dense_two_way import (
+    dummy_matrix,
+    inverse_symmetric_root,
+    two_way_basis,
+    two_way_within,
+)
 
 # 一定・ゼロかどうかの判定は、列の生スケールに対する相対値で行う。
 _REL_TOL = 1e-9
@@ -91,6 +104,29 @@ def covariance(
     return scale * bread @ meat @ bread, n_periods - 1
 
 
+# 同じパネルを`cov_type`ごとに何度も計算するため、観測数×観測数の分解は使い回す
+# （変換は大きいパネルで1つ約65MB。ケースと分散成分の推定法の組が交互に来ても作り直さない数）。
+@lru_cache(maxsize=2)
+def _cached_basis(ecodes: bytes, tcodes: bytes) -> np.ndarray:
+    return two_way_basis(*_codes(ecodes, tcodes))
+
+
+@lru_cache(maxsize=4)
+def _cached_root(
+    ecodes: bytes, tcodes: bytes, ratio_u: float, ratio_lambda: float
+) -> np.ndarray:
+    return inverse_symmetric_root(
+        *_codes(ecodes, tcodes), ratio_u, ratio_lambda
+    )
+
+
+def _codes(ecodes: bytes, tcodes: bytes) -> tuple[np.ndarray, np.ndarray]:
+    return (
+        np.frombuffer(ecodes, dtype=np.int64),
+        np.frombuffer(tcodes, dtype=np.int64),
+    )
+
+
 class _Panel:
     """`df`のエンティティ・時点コードと、各種平均・within変換。"""
 
@@ -114,6 +150,13 @@ class _Panel:
             self.e_count = np.bincount(self.tcodes).astype(
                 float
             )  # 時点ごとの観測数
+            # 全ての個体と時点の組が1行ずつか。
+            pairs = set(
+                zip(self.ecodes.tolist(), self.tcodes.tolist(), strict=True)
+            )
+            self.balanced = (
+                self.n == len(pairs) == self.n_entities * self.n_periods
+            )
         self.scale = np.abs(self.x).max(axis=0)
 
     def entity_mean(self, v: np.ndarray) -> np.ndarray:
@@ -122,7 +165,13 @@ class _Panel:
     def time_mean(self, v: np.ndarray) -> np.ndarray:
         return group_means(v, self.tcodes, self.e_count)
 
+    def basis(self) -> np.ndarray:
+        """個体と時点のダミーが張る空間の正規直交基底。"""
+        return _cached_basis(self.ecodes.tobytes(), self.tcodes.tobytes())
+
     def within(self, v: np.ndarray, two_way: bool) -> np.ndarray:
+        if two_way and not self.balanced:
+            return two_way_within(v, self.basis())
         out = v - self.entity_mean(v)[self.ecodes]
         if two_way:
             out = out - self.time_mean(v)[self.tcodes] + v.mean(axis=0)
@@ -321,6 +370,97 @@ def first_stage_variance_components(
     return float(eps), max(0.0, float(u)), None
 
 
+def unbalanced_two_way_variance_components(
+    p: _Panel, method: str
+) -> tuple[float, float, float]:
+    """不均衡パネルの2-wayの(σ_ε², σ_u², σ_λ²)（負のσ_u²・σ_λ²は0に切り上げ）。
+
+    1段目の回帰の残差を`R y`と書くと、二乗和`‖F R y‖²`（`F`はwithin変換`W`・個体平均
+    `P_e`・時点平均`P_t`）の期待値は`Σ_c σ_c²‖F R D_c‖²`（`D_c`は単位行列・個体ダミー・
+    時点ダミー）。この3×3の連立方程式を解く。`plm`のトレース形の式は使わず、行列をそのまま
+    掛ける。
+
+    `swamy_arora`の1段目は`F`ごとに別の回帰（within回帰、個体平均・時点平均の観測数で
+    重み付けしたbetween回帰）。`wallace_hussain`はプールドOLS、`amemiya`はwithin推定
+    （切片は`ȳ - x̄'β̂`）。残差の自由度は、非連結なパネルでも個体と時点が使う分を
+    `N + T - 1`と数える（`plm`と同じ）。
+    """
+    n = p.n
+    basis = p.basis()
+    d_e, d_t = dummy_matrix(p.ecodes), dummy_matrix(p.tcodes)
+    sources = [np.eye(n), d_e, d_t]
+
+    def w(v: np.ndarray) -> np.ndarray:
+        return two_way_within(v, basis)
+
+    def mean_e(v: np.ndarray) -> np.ndarray:
+        return p.entity_mean(v)[p.ecodes]
+
+    def mean_t(v: np.ndarray) -> np.ndarray:
+        return p.time_mean(v)[p.tcodes]
+
+    def residual_maker(design: np.ndarray):
+        q = np.linalg.qr(design)[0]
+        return lambda v: v - q @ (q.T @ v)
+
+    x_w = w(p.x)
+    varying = np.flatnonzero(
+        np.abs(x_w).max(axis=0) > _REL_TOL * np.maximum(p.scale, 1.0)
+    )
+    ones = np.ones((n, 1))
+    if method == "swamy_arora":
+        xw = x_w[:, varying]
+        drop = residual_maker(xw)
+
+        def between(mean, group_mean: np.ndarray):
+            kept = _between_kept(group_mean, p.scale)
+            maker = residual_maker(np.column_stack([ones, mean(p.x[:, kept])]))
+            return lambda v: maker(mean(v))
+
+        forms = [
+            lambda v: drop(w(v)),
+            between(mean_e, p.entity_mean(p.x)),
+            between(mean_t, p.time_mean(p.x)),
+        ]
+    else:
+        if method == "wallace_hussain":
+            residual = residual_maker(np.column_stack([ones, p.x]))
+        else:
+            assert method == "amemiya" and len(varying) == p.k
+            pinv = np.linalg.pinv(x_w)
+
+            def residual(v: np.ndarray) -> np.ndarray:
+                out = v - p.x @ (pinv @ w(v))
+                return out - out.mean(axis=0)
+
+        forms = [
+            lambda v: w(residual(v)),
+            lambda v: mean_e(residual(v)),
+            lambda v: mean_t(residual(v)),
+        ]
+
+    moments = np.array(
+        [[np.sum(form(d) ** 2) for d in sources] for form in forms]
+    )
+    q = np.array([np.sum(form(p.y) ** 2) for form in forms])
+    # 非連結なパネルでは、個体と時点のダミーのランクが`N + T - 1`より小さい。
+    moments[0, 0] += basis.shape[1] - (p.n_entities + p.n_periods - 1)
+    eps, u, lam = np.linalg.solve(moments, q)
+    return float(eps), max(0.0, float(u)), max(0.0, float(lam))
+
+
+def group_weights(
+    sigma2: float, sigma2_eps: float, labels: np.ndarray
+) -> dict[str, float]:
+    """水準ごとの観測数`n_g`から作る`1 - sqrt(σ_ε² / (n_g σ² + σ_ε²))`（不均衡パネルの
+    2-wayの`theta_entity`・`theta_time`）。"""
+    levels, counts = np.unique(labels, return_counts=True)
+    return {
+        str(level): 1.0 - math.sqrt(sigma2_eps / (c * sigma2 + sigma2_eps))
+        for level, c in zip(levels, counts, strict=True)
+    }
+
+
 def hand_computed(
     df: pl.DataFrame,
     x_cols: list[str],
@@ -342,7 +482,8 @@ def hand_computed(
     定義（1-way: `plm`の`swar`のトレース形`swamy_arora_one_way_sigma2_u`、2-way: バランス
     パネルのSwamy-Arora）。`cluster`は観測ごとのクラスターのコード（省略時はentity）。
     DKの時点は`dk_time_col`（省略時は`time_col`）、バンド幅は`dk_bandwidth`（省略時は
-    本実装の既定式`floor(4·(T/100)^(2/9))`）。2-wayは、バランスパネルが前提。
+    本実装の既定式`floor(4·(T/100)^(2/9))`）。2-wayの不均衡パネル（組が欠けるか重複する）は
+    モジュールdocの密行列の経路。
     `variance_method`は分散成分の推定法（`"swamy_arora"`以外は
     `first_stage_variance_components`、`sigma2`の指定が優先）。
 
@@ -366,8 +507,7 @@ def hand_computed(
         if dk_bandwidth is not None
         else math.floor(4.0 * (n_dk_periods / 100.0) ** (2.0 / 9.0))
     )
-    if two_way:
-        assert n == n_ent * n_per, "two-way oracle needs a balanced panel"
+    unbalanced_two_way = two_way and not p.balanced
 
     y_w = p.within(p.y, two_way)
     x_w = p.within(p.x, two_way)
@@ -388,7 +528,11 @@ def hand_computed(
     # σ_u²（entity平均へのbetween回帰）・σ_λ²（time平均へのbetween回帰）。
     y_ent = p.entity_mean(p.y)
     ssr_u, df_u = _between_ssr_and_df(p.entity_mean(p.x), y_ent, p.scale)
-    if two_way:
+    if unbalanced_two_way:
+        if sigma2 is None:
+            sigma2 = unbalanced_two_way_variance_components(p, variance_method)
+        sigma2_u = sigma2_lambda = None
+    elif two_way:
         sigma2_u = max(0.0, ssr_u / df_u - sigma2_eps / n_per)
         y_per = p.time_mean(p.y)
         ssr_l, df_l = _between_ssr_and_df(p.time_mean(p.x), y_per, p.scale)
@@ -406,7 +550,25 @@ def hand_computed(
 
     # 準偏差変換の重み。
     theta_time = None
-    if two_way:
+    if unbalanced_two_way:
+        theta_entity = group_weights(
+            sigma2_u, sigma2_eps, df[entity_col].to_numpy()
+        )
+        theta_time = group_weights(
+            sigma2_lambda, sigma2_eps, df[time_col].to_numpy()
+        )
+        root = _cached_root(
+            p.ecodes.tobytes(),
+            p.tcodes.tobytes(),
+            sigma2_u / sigma2_eps,
+            sigma2_lambda / sigma2_eps,
+        )
+
+        def quasi(values: np.ndarray) -> np.ndarray:
+            return root @ values
+
+        const_col = quasi(np.ones(n))
+    elif two_way:
         s1 = sigma2_eps + n_per * sigma2_u
         s2 = sigma2_eps + n_ent * sigma2_lambda
         s4 = sigma2_eps + n_per * sigma2_u + n_ent * sigma2_lambda
@@ -424,7 +586,7 @@ def hand_computed(
                 + th3 * values.mean(axis=0)
             )
 
-        const_weight = 1.0 - th1 - th2 + th3
+        const_col = np.full(n, 1.0 - th1 - th2 + th3)
     else:
         theta = 1.0 - np.sqrt(sigma2_eps / (p.t_count * sigma2_u + sigma2_eps))
         theta_entity = {
@@ -442,11 +604,10 @@ def hand_computed(
             )
             return values - th * p.entity_mean(values)[p.ecodes]
 
-        const_weight = None
+        const_col = quasi(np.ones(n))
 
     y_star = quasi(p.y)
     x_star = quasi(p.x)
-    const_col = np.full(n, const_weight) if two_way else quasi(np.ones(n))
     design = np.column_stack([const_col, x_star])
     k_cols = k + 1
     beta = np.linalg.lstsq(design, y_star, rcond=None)[0]

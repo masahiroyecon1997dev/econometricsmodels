@@ -33,6 +33,11 @@ import numpy as np
 import polars as pl
 import statsmodels.api as sm
 from _assertions import assert_close, assert_cov_params_close
+from linearmodels.iv.covariance import (
+    kernel_weight_bartlett,
+    kernel_weight_parzen,
+    kernel_weight_quadratic_spectral,
+)
 from scipy import stats
 
 from benchmark.panel.references.dense_two_way import (
@@ -72,12 +77,14 @@ def covariance(
     groups: np.ndarray,
     tcodes: np.ndarray,
     bandwidth: int,
+    kernel: str = "bartlett",
 ) -> tuple[np.ndarray, int]:
     """`design`への`y`のOLSの共分散行列と、推論の自由度を返す。
 
     classical・HC1〜HC3・clusterはstatsmodelsが計算する（HC1は`n/(n-K)`、
     clusterは`G/(G-1)·(n-1)/(n-K)`、自由度は`G-1`）。Driscoll-Kraayは
-    Bartlett重みのHAC（`T/(T-1)·(n-1)/(n-K)`、自由度は`T-1`）をnumpyで書く。
+    HAC（`T/(T-1)·(n-1)/(n-K)`、自由度は`T-1`）をnumpyで書く。カーネルの重みは
+    linearmodelsの関数を使う。
     """
     n, k_cols = design.shape
     if cov_type == "classical":
@@ -96,9 +103,18 @@ def covariance(
     scores = np.zeros((n_periods, k_cols))
     np.add.at(scores, tcodes, design * resid[:, None])
     meat = scores.T @ scores
-    for lag in range(1, bandwidth + 1):
+    if kernel == "qs":
+        # 打ち切らず、全てのラグに重みが付く。
+        weights = kernel_weight_quadratic_spectral(bandwidth, n_periods - 1)
+    else:
+        weight_function = {
+            "bartlett": kernel_weight_bartlett,
+            "parzen": kernel_weight_parzen,
+        }[kernel]
+        weights = weight_function(bandwidth)
+    for lag in range(1, len(weights)):
         gamma = scores[lag:].T @ scores[:-lag]
-        meat += (1.0 - lag / (bandwidth + 1.0)) * (gamma + gamma.T)
+        meat += weights[lag] * (gamma + gamma.T)
     bread = np.linalg.inv(design.T @ design)
     scale = n_periods / (n_periods - 1.0) * (n - 1.0) / (n - k_cols)
     return scale * bread @ meat @ bread, n_periods - 1
@@ -474,6 +490,8 @@ def hand_computed(
     y_col: str = "y",
     dk_time_col: str | None = None,
     dk_bandwidth: int | None = None,
+    dk_kernel: str = "bartlett",
+    confidence_level: float = 0.95,
     variance_method: str = "swamy_arora",
 ) -> dict:
     """`re-spec.md`3章の手順を、本実装を呼ばずに書き下した参照値（モジュールdoc参照）。
@@ -615,12 +633,12 @@ def hand_computed(
     ssr = float(resid @ resid)
 
     cov, df_inf = covariance(
-        y_star, design, cov_type, groups, dk_codes, bandwidth
+        y_star, design, cov_type, groups, dk_codes, bandwidth, dk_kernel
     )
     se = np.sqrt(np.diag(cov))
     t_stats = beta / se
     p_values = 2.0 * stats.t.sf(np.abs(t_stats), df_inf)
-    crit = stats.t.ppf(0.975, df_inf)
+    crit = stats.t.ppf(0.5 + confidence_level / 2.0, df_inf)
     names = ["const", *x_cols]
 
     slopes = beta[1:]
@@ -695,7 +713,7 @@ def hand_computed(
         aux = np.column_stack([np.ones(n), x_star, x_w[:, tested]])
         gamma = np.linalg.lstsq(aux, y_star, rcond=None)[0]
         aux_cov, _ = covariance(
-            y_star, aux, cov_type, groups, dk_codes, bandwidth
+            y_star, aux, cov_type, groups, dk_codes, bandwidth, dk_kernel
         )
         idx = slice(1 + k, 1 + k + len(tested))
         stat = float(

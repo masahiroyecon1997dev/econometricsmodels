@@ -4,7 +4,7 @@
 # 不均衡パネルの2-wayでは、plmの変量効果モデルの`vcov`が`σ_ε²`を掛けておらず、F統計量・
 # `phtest`も使えない。そこでplmから使うのは、次の値だけ。
 #
-# - `estimate`: 係数と、`ercomp`の分散成分（σ_ε², σ_u², σ_λ²）。分散成分の推定法は環境変数
+# - `estimate`: 係数と、`ercomp`の分散成分（σ_ε², σ_u², σ_λ²）・水準ごとの重み（`theta`）。分散成分の推定法は環境変数
 #   `PLM_RANDOM_METHOD`（`swar`・`walhus`・`amemiya`）。
 # - `dk`: Driscoll-Kraayの共分散。呼び出し側がplmの分散成分から密行列の対称平方根で変換した列
 #   （`y`・定数列`c`・説明変数`x0`…・2-way within変換した`w0`…）を受け取り、plmのpooling
@@ -47,8 +47,13 @@ if (mode == "estimate") {
     effect = "twoways",
     random.method = Sys.getenv("PLM_RANDOM_METHOD", "swar")
   )
-  sigma2 <- ercomp(model)$sigma2
+  components <- ercomp(model)
+  sigma2 <- components$sigma2
+  # 重みは観測ごとのベクトル（名前は個体・時点）で返るので、水準ごとの値にする。
+  per_level <- function(v) as.list(v[!duplicated(names(v))])
   result <- list(
+    theta_entity = per_level(components$theta$id),
+    theta_time = per_level(components$theta$time),
     params = as.list(coef(model)),
     sigma2_eps = unname(sigma2["idios"]),
     sigma2_u = unname(sigma2["id"]),

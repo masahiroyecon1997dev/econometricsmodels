@@ -406,10 +406,12 @@ fn amemiya_moments(
         (0.0, 0.0)
     } else {
         let inverse = xtx_inverse(fe.within_input().x())?;
-        let centred = Mat::from_fn(input.nobs(), k, |i, j| {
-            let column = &input.x()[j];
-            column[i] - column.iter().sum::<f64>() / observations
-        });
+        let means: Vec<f64> = input
+            .x()
+            .iter()
+            .map(|column| column.iter().sum::<f64>() / observations)
+            .collect();
+        let centred = Mat::from_fn(input.nobs(), k, |i, j| input.x()[j][i] - means[j]);
         (
             trace_of_product(&inverse, &DimensionProducts::new(&centred, entity).b),
             trace_of_product(&inverse, &DimensionProducts::new(&centred, time).b),

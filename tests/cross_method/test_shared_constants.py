@@ -372,6 +372,7 @@ PINNED_LISTS = {
             "one_dimensional_time_only",
             "absolute_year",
             "absolute_year_centred",
+            "one_dimensional_only",
             "mundlak",
             "repeated_rows",
         ],

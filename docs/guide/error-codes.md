@@ -167,7 +167,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `BREUSCH_GODFREY_MATRIX_TOO_LARGE` | `n_obs` (int)<br>`n_columns` (int) | The auxiliary regression matrix of the Breusch-Godfrey test ({n_obs} rows by {n_columns} columns) is too large to allocate. | Use a smaller nlags. |
 | `TWO_WAY_TRANSFORM_SINGULAR` | `variance_ratio` (float) | The two-way GLS transformation cannot be computed: an estimated effect variance is {variance_ratio} times the idiosyncratic variance, too large for double precision. | Check whether the outcome is almost entirely determined by the effects, or estimate fixed effects instead. |
 | `NON_POSITIVE_IDIOSYNCRATIC_VARIANCE` | `sigma2_eps` (float)<br>`variance_method` (str) | The estimated idiosyncratic variance is not positive ({sigma2_eps}) with variance_method="{variance_method}", so the random-effects weights are undefined. | Try a different variance_method. |
-| `VARIANCE_COMPONENTS_MOMENTS_SINGULAR` | `variance_method` (str) | The moment equations that estimate the variance components are singular with variance_method="{variance_method}". | Try a different variance_method. |
+| `VARIANCE_COMPONENTS_MOMENTS_SINGULAR` | `variance_method` (str) | The moment equations that estimate the variance components are singular with variance_method="{variance_method}". | Check the effects columns, for example whether two of them define the same groups. |
 
 ### Stages
 

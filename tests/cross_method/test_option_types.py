@@ -85,12 +85,16 @@ FIELDS = [
     (IVOptions, "gmm_tol", "float"),
     (FEOptions, "confidence_level", "float"),
     (FEOptions, "dk_bandwidth", "float"),
+    (FEOptions, "tol", "float"),
+    (FEOptions, "max_iter", "int"),
     (FEIVOptions, "confidence_level", "float"),
     (FEIVOptions, "dk_bandwidth", "float"),
     (FEIVOptions, "gmm_max_iter", "int"),
     (FEIVOptions, "gmm_tol", "float"),
     (REOptions, "confidence_level", "float"),
     (REOptions, "dk_bandwidth", "float"),
+    (REOptions, "tol", "float"),
+    (REOptions, "max_iter", "int"),
 ]
 
 # `None`を渡せる（既定が`None`、または`None`が「自動」を表す）フィールド。

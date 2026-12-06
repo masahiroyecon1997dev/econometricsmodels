@@ -106,6 +106,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.SINGLETON_GROUP,
         ErrorCode.TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE,
         ErrorCode.TWO_WAY_TRANSFORM_SINGULAR,
+        ErrorCode.VARIANCE_COMPONENTS_MOMENTS_SINGULAR,
         ErrorCode.ABSORPTION_NOT_CONVERGED,
         ErrorCode.LEVERAGE_DIMENSION_TOO_LARGE,
         ErrorCode.EFFECTS_TOO_MANY,
@@ -151,10 +152,6 @@ UNREACHABLE_CODES: dict[str, str] = {
     ErrorCode.BREUSCH_GODFREY_MATRIX_TOO_LARGE: (
         "補助回帰の行列を確保できない大きさのときだけ。`n <= k_aux`の検査が先に"
         "働き、確保の失敗を起こせる入力はテストでは作れない"
-    ),
-    ErrorCode.VARIANCE_COMPONENTS_MOMENTS_SINGULAR: (
-        "Amemiyaの不均衡1-wayのモーメント連立の行列式は、通常の入力では正になる。"
-        "特異になる実入力は見つかっていない（防御として残している）"
     ),
     ErrorCode.LINE_SEARCH_FAILED: (
         "最適化の直線探索が上限回数で収束しないときだけ。病的な尤度でないと起きず、"

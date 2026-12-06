@@ -58,6 +58,7 @@ RTOL = _TOL["rtol"]
 ATOL = _TOL["atol"]
 RTOL_P_VALUE = _TOL["rtol_p_value"]
 RTOL_ABSOLUTE_YEAR = _TOL["rtol_absolute_year"]
+RTOL_SMALL_COMPONENT = _TOL["rtol_small_component"]
 
 _CASES = {**UNBALANCED_CASES, **WAGEPAN_UNBALANCED_CASES}
 
@@ -125,11 +126,18 @@ class Data:
         """絶対年の列を含む入力は、丸め誤差が拡大する統計量（`CONDITIONING_SENSITIVE_KEYS`
         と`extra_keys`）だけ許容誤差を緩める。"""
         tol = {"rtol": RTOL, "atol": ATOL, "rtol_p_value": RTOL_P_VALUE}
+        by_key: dict[str, float] = {}
+        if self.name.startswith("wagepan"):
+            # `σ_λ²`が`σ_ε²`の1e-4倍と小さく、`plm`の`σ_λ²`の相対誤差がそのまま
+            # `theta_time`の水準ごとの値に出る。
+            by_key["theta_time"] = RTOL_SMALL_COMPONENT
         if self.name == "absolute_year":
-            tol["rtol_by_key"] = dict.fromkeys(
+            by_key |= dict.fromkeys(
                 CONDITIONING_SENSITIVE_KEYS | set(extra_keys),
                 RTOL_ABSOLUTE_YEAR,
             )
+        if by_key:
+            tol["rtol_by_key"] = by_key
         return tol
 
 
@@ -195,7 +203,7 @@ METHOD_PARAMS = [
 
 
 @pytest.mark.parametrize(("name", "method"), PLM_PARAMS)
-def test_coefficients_and_variance_components_match_plm(
+def test_coefficients_variance_components_and_weights_match_plm(
     reference, name, method
 ):
     data = _data(name)
@@ -206,10 +214,17 @@ def test_coefficients_and_variance_components_match_plm(
         result_stats(res),
         plm,
         f"{name}/{method}",
-        keys=["params", "sigma2_eps", "sigma2_u", "sigma2_lambda"],
+        keys=[
+            "params",
+            "sigma2_eps",
+            "sigma2_u",
+            "sigma2_lambda",
+            "theta_entity",
+            "theta_time",
+        ],
         # `plm`は絶対年の列で係数と分散成分の丸め誤差も拡大する（年を中心化した
         # `absolute_year_centred`と、密な行列の手計算は`rtol`で一致する）。
-        **data.tolerances("params", "sigma2_lambda"),
+        **data.tolerances("params", "sigma2_lambda", "theta_time"),
     )
 
 
@@ -315,6 +330,86 @@ def test_hand_computed_with_plm_variance_components_matches_plm(
         keys=["params"],
         **data.tolerances("params"),
     )
+
+
+# ── 独立な手計算との照合（オプション） ───────────────────────────
+
+
+def _with_option_columns(df: pl.DataFrame) -> pl.DataFrame:
+    """個体と別のクラスター列（大きさの偏った5グループ）と、時点と別の並び順の
+    DK時点列を足す。"""
+    entity = np.unique(df["entity"].to_numpy(), return_inverse=True)[1]
+    return df.with_columns(
+        grp=pl.Series(np.searchsorted([2, 5, 10, 20], entity, side="right")),
+        dk_perm=pl.col("time").replace_strict(
+            {
+                f"t{t}": order
+                for t, order in enumerate([30, 10, 50, 20, 60, 40])
+            },
+            return_dtype=pl.Int64,
+        ),
+    )
+
+
+# (REOptionsの引数, 手計算の引数)。
+_OPTION_CASES = {
+    "cluster_time": ({"cov_type": "cluster", "cluster": "time"}, "time"),
+    "cluster_other_column": ({"cov_type": "cluster", "cluster": "grp"}, "grp"),
+    "dk_other_time": (
+        {"cov_type": "dk", "dk_time": "dk_perm"},
+        {"dk_time_col": "dk_perm"},
+    ),
+    **{
+        f"dk_{kernel}_{bandwidth}": (
+            {
+                "cov_type": "dk",
+                "dk_time": "time",
+                "dk_kernel": kernel,
+                "dk_bandwidth": bandwidth,
+            },
+            {"dk_kernel": kernel, "dk_bandwidth": bandwidth},
+        )
+        for kernel, bandwidth in [
+            ("bartlett", 0),
+            ("bartlett", 3),
+            ("parzen", 2),
+            ("qs", 2),
+        ]
+    },
+    "confidence_level": (
+        {"cov_type": "hc1", "confidence_level": 0.9},
+        {"confidence_level": 0.9},
+    ),
+}
+
+
+@pytest.mark.parametrize("option", list(_OPTION_CASES))
+def test_options_match_hand_computed(option):
+    """クラスター列・DKの時点列・カーネル・バンド幅・信頼水準の指定が、変換後の
+    回帰の共分散と推論（ハウスマン検定を含む）に使われる。"""
+    options, oracle_args = _OPTION_CASES[option]
+    data = _data("heteroskedastic")
+    df = _with_option_columns(data.df)
+    if isinstance(oracle_args, str):
+        codes = np.unique(df[oracle_args].to_numpy(), return_inverse=True)[1]
+        oracle_args = {"cluster": codes}
+    res = RE(
+        df,
+        y="y",
+        x=data.case.x_cols,
+        effects=["entity", "time"],
+        options=REOptions(**options),
+    ).fit()
+    hand = hand_computed(
+        df,
+        data.case.x_cols,
+        options["cov_type"],
+        two_way=True,
+        sigma2=_oracle_sigma2(data.name, "swamy_arora"),
+        **oracle_args,
+    )
+
+    assert_stats_close(result_stats(res), hand, option, **data.tolerances())
 
 
 # ── ライブ statsmodels との照合 ──────────────────────────────────

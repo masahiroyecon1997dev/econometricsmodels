@@ -222,6 +222,8 @@ SAMPLES = {
         cluster="cluster",
         variance_method="wallace_hussain",
         dk_kernel="parzen",
+        tol=1e-6,
+        max_iter=50,
     ),
     "OLSResult": lambda: _fit_ols()._raw,
     "WLSResult": lambda: _fit_wls()._raw,

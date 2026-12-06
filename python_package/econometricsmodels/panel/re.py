@@ -181,6 +181,10 @@ class RE:
                   pooled regression.
                 - `variance_method="wallace_hussain"` or `"amemiya"`
                   gives a non-positive estimate of σ_ε².
+                - On an unbalanced panel, the moment equations for the
+                  variance components are singular (for a two-way model,
+                  for example, when the two `effects` columns define the
+                  same groups).
                 - The within regression that estimates σ_ε² fits
                   perfectly (residuals zero up to rounding).
                 - On an unbalanced two-way panel, removing the effects

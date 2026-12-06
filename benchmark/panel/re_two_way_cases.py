@@ -186,6 +186,13 @@ UNBALANCED_CASES: dict[str, UnbalancedCase] = {
         (_SWAR, _WALHUS),
         amemiya=False,
     ),
+    # 説明変数がすべて片方の次元でしか変わらない（内部の2-way FEは説明変数0個）。
+    "one_dimensional_only": UnbalancedCase(
+        "re_unb_one_dimensional_regressors",
+        ["xi", "xt"],
+        (),
+        amemiya=False,
+    ),
     # 相関ランダム効果（Mundlak型）。`plm`の`swar`は時点平均の回帰の係数の数を別名の列を
     # 落とさずに数えるため推定できない。傾き係数の数が時点数と同じなのでDKは推定できない。
     "mundlak": UnbalancedCase(

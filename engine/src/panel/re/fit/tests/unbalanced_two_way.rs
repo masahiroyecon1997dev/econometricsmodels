@@ -359,3 +359,36 @@ fn more_than_3000_levels_in_the_smaller_dimension_are_rejected() {
         }
     );
 }
+
+#[test]
+fn effects_that_define_the_same_groups_make_the_moment_equations_singular() {
+    // 個体と時点が同じ区分（各4行の8グループ）だと、2つの効果の分散を分けられない。
+    let labels: Vec<String> = (0..32).map(|i| format!("g{}", i / 4)).collect();
+    let x: Vec<f64> = (0..32).map(|i| (i as f64 * 0.9).sin()).collect();
+    let y: Vec<f64> = (0..32).map(|i| (i as f64 * 2.3 + 1.0).cos()).collect();
+    for method in METHODS {
+        let input = ReInput::from_columns(
+            &y,
+            std::slice::from_ref(&x),
+            strings(&["x1"]),
+            &labels,
+            Some(&labels),
+            "y".into(),
+        )
+        .unwrap();
+        let err = ReEstimator::fit_with_variance_method(
+            input,
+            ReEffects::TwoWay,
+            ReCovType::Classical,
+            method,
+            0.95,
+        )
+        .unwrap_err();
+        assert_eq!(
+            err,
+            PanelError::VarianceComponentsMomentsSingular {
+                method: method.as_str()
+            }
+        );
+    }
+}

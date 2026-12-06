@@ -4,7 +4,7 @@
 ## 比較する統計量（`run_plm_re_two_way_unbalanced_benchmark.R`）
 
 - 分散成分の推定法ごと（`swamy_arora`・`wallace_hussain`・`amemiya`）: `plm`の係数と、
-  `ercomp`の分散成分。
+  `ercomp`の分散成分・水準ごとの重み。
 - `dk`: Driscoll-Kraayの標準誤差・共分散行列とハウスマン検定。`plm`の分散成分から密行列の
   対称平方根で変換した列（`references/dense_two_way.py`）に、`plm`のpoolingモデルの
   `vcovSCC`を当てる。
@@ -210,7 +210,7 @@ def build_fixtures() -> dict:
         ),
         "note": (
             "不均衡パネルの2-way RE。分散成分の推定法ごとの値はplmの係数と"
-            "ercompの分散成分。dkは、plmの分散成分（`variance_method`の推定法）"
+            "ercompの分散成分・重み。dkは、plmの分散成分（`variance_method`の推定法）"
             "からnumpyの固有値分解で作った対称平方根で変換した列に、plmの"
             "poolingモデルのvcovSCC(type='sss')を当てた値。バンド幅は本実装の"
             "既定floor(4*(T/100)^(2/9))をmaxlagに渡している。"

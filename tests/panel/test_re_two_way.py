@@ -1,8 +1,9 @@
-"""2-way RE（`effects`に個体列と時点列を渡す、バランスパネル）の構造・API・バリデーションのテスト。
+"""2-way RE（`effects`に個体列と時点列を渡す）の構造・API・バリデーションのテスト。
 
 参照実装（plm）・仕様どおりの手計算との網羅的な数値照合（全`cov_type`・複数シナリオ・
-実データ）は`test_re_two_way_reference.py`が担う。ここでは小さなバランスパネル
-（`re_two_way_small.csv`）で、`n_groups`・自由度・Hausman検定（手計算との照合、クラスター数・
+実データ）は`test_re_two_way_reference.py`（不均衡パネルは
+`test_re_two_way_unbalanced_reference.py`）が担う。ここでは小さなバランスパネル
+（`re_two_way_small.csv`）とそこから行を落とした不均衡パネルで、`n_groups`・自由度・Hausman検定（手計算との照合、クラスター数・
 時点数の境界、`cluster`・`dk_time`の列指定）・分散成分と重みの構造・オプションの
 バリデーションを確認する。
 
@@ -511,9 +512,20 @@ def test_two_way_accepts_regressors_that_vary_in_only_one_dimension(panel, x):
     assert all(math.isfinite(v) for v in res.params.values())
 
 
-def test_two_way_constant_column_raises_computation_error(panel):
+def _shape(df: pl.DataFrame, unbalanced: bool) -> pl.DataFrame:
+    """`unbalanced`なら先頭の1行を落として不均衡パネル（対称平方根の経路）にする。"""
+    return df.slice(1) if unbalanced else df
+
+
+_SHAPES = pytest.mark.parametrize(
+    "unbalanced", [False, True], ids=["balanced", "unbalanced"]
+)
+
+
+@_SHAPES
+def test_two_way_constant_column_raises_computation_error(panel, unbalanced):
     """切片と共線な定数列は、between回帰では落ちて最終回帰が特異になる。"""
-    df = panel.with_columns(c=pl.lit(2.0))
+    df = _shape(panel, unbalanced).with_columns(c=pl.lit(2.0))
     with raises_error(
         ErrorCode.DESIGN_MATRIX_SINGULAR, stage="QUASI_DEMEANED_REGRESSION"
     ):
@@ -529,6 +541,7 @@ def _baseline() -> pl.DataFrame:
     )
 
 
+@_SHAPES
 @pytest.mark.parametrize(
     ("columns", "x", "stage"),
     [
@@ -563,11 +576,11 @@ def _baseline() -> pl.DataFrame:
         "xt_collinear",
     ],
 )
-def test_two_way_computation_error_paths(columns, x, stage):
+def test_two_way_computation_error_paths(columns, x, stage, unbalanced):
     """2-wayは分散成分に内部の2-way FEと2本のbetween回帰を使うため、失敗する経路が
     1-wayと別になる。どれも`ComputationError`（`DESIGN_MATRIX_SINGULAR`）で、`stage`が
     失敗した回帰を示す。between回帰は別名の列を落とすため、最終回帰が特異性を検出する。"""
-    df = _baseline().with_columns(**columns)
+    df = _shape(_baseline().with_columns(**columns), unbalanced)
     with raises_error(ErrorCode.DESIGN_MATRIX_SINGULAR, stage=stage):
         _fit(df, REOptions(), x=x)
 
@@ -588,11 +601,12 @@ def test_two_way_is_invariant_to_the_units_of_the_regressors(cov_type):
     )
 
 
-def test_two_way_noiseless_data_is_a_perfect_fit():
+@_SHAPES
+def test_two_way_noiseless_data_is_a_perfect_fit(unbalanced):
     """誤差の無いデータ（`σ_ε² = 0`）は、分散成分を求める内部の2-way within回帰が
     完全フィット（`PERFECT_FIT`）として止まる。標準誤差が定義できない（残差が丸め誤差の
     範囲で0）ため、OLS・FEと同じく拒否する。"""
-    df = _baseline().with_columns(
+    df = _shape(_baseline(), unbalanced).with_columns(
         y=1.0 + 2.0 * pl.col("x1") - 1.0 * pl.col("x2")
     )
     with raises_error(
@@ -619,9 +633,12 @@ def test_two_way_with_too_few_degrees_of_freedom_for_the_internal_fe_raises(
         _fit(df, REOptions(), x=("x1",))
 
 
-def test_two_way_with_many_regressors_raises_because_time_means_cannot_be_fitted():
+@_SHAPES
+def test_two_way_with_many_regressors_raises_because_time_means_cannot_be_fitted(
+    unbalanced,
+):
     """`k = 20`・`T = 6`: 時点平均のbetween回帰が`T <= K_b + 1`で失敗する。"""
-    many = pl.read_csv(DATA_DIR / "fe_many_regressors.csv")
+    many = _shape(pl.read_csv(DATA_DIR / "fe_many_regressors.csv"), unbalanced)
     with raises_error(
         ErrorCode.INSUFFICIENT_OBSERVATIONS,
         stage="BETWEEN_REGRESSION_TIME",
@@ -930,16 +947,168 @@ def test_absorption_options_apply_only_to_unbalanced_panels(panel):
         _fit(unbalanced, tight, x=("x1",))
 
 
-@pytest.mark.parametrize(
-    ("options", "code"),
-    [
-        ({"max_iter": 0}, ErrorCode.MAX_ITER_OUT_OF_RANGE),
-        ({"tol": 0.0}, ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE),
-    ],
+# (データ, 2-wayか)。値の検査は、交互射影を使わないバランス・1-wayでも行う。
+_ABSORPTION_SHAPES = pytest.mark.parametrize(
+    ("unbalanced", "two_way"),
+    [(False, True), (True, True), (False, False)],
+    ids=["balanced", "unbalanced", "one_way"],
 )
-def test_absorption_options_are_validated(panel, options, code):
-    with raises_error(code):
-        _fit(panel, REOptions(**options), x=("x1",))
+
+
+@_ABSORPTION_SHAPES
+@pytest.mark.parametrize("tol", [0.0, -1e-9, float("inf"), float("nan")])
+def test_absorption_tol_must_be_positive_and_finite(
+    panel, tol, unbalanced, two_way
+):
+    with raises_error(ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE, option="tol"):
+        _fit(
+            _shape(panel, unbalanced),
+            REOptions(tol=tol),
+            x=("x1",),
+            two_way=two_way,
+        )
+
+
+@_ABSORPTION_SHAPES
+@pytest.mark.parametrize("max_iter", [0, -1, 10_001])
+def test_absorption_max_iter_must_be_in_range(
+    panel, max_iter, unbalanced, two_way
+):
+    with raises_error(
+        ErrorCode.MAX_ITER_OUT_OF_RANGE, value=max_iter, min=1, max=10_000
+    ):
+        _fit(
+            _shape(panel, unbalanced),
+            REOptions(max_iter=max_iter),
+            x=("x1",),
+            two_way=two_way,
+        )
+
+
+@pytest.mark.parametrize("max_iter", [1, 10_000])
+def test_absorption_max_iter_range_ends_are_accepted(panel, max_iter):
+    """範囲の両端はバランスパネル（交互射影を使わない）で受理される。"""
+    assert _fit(panel, REOptions(max_iter=max_iter), x=("x1",)).n_obs == 24
+
+
+def test_absorption_tol_controls_the_alternating_projections(panel):
+    """既定の`tol`では3回の反復で収束しないパネルが、緩い`tol`では収束する。"""
+    unbalanced = panel.slice(1)
+    with raises_error(ErrorCode.ABSORPTION_NOT_CONVERGED, n_sweeps=3):
+        _fit(unbalanced, REOptions(max_iter=3), x=("x1",))
+    loose = _fit(unbalanced, REOptions(max_iter=3, tol=0.1), x=("x1",))
+    assert loose.n_obs == 23
+
+
+def test_effects_that_define_the_same_groups_are_singular():
+    """個体と時点が同じ区分のパネルは、2つの効果の分散を分けられず、どの
+    `variance_method`でも分散成分のモーメント方程式が特異になる。"""
+    groups = np.repeat(np.arange(8), 4)
+    rows = np.arange(32)
+    df = pl.DataFrame(
+        {
+            "entity": groups,
+            "time": groups,
+            "x1": np.sin(0.9 * rows),
+            "y": np.cos(2.3 * rows + 1.0),
+        }
+    )
+    for method in ("swamy_arora", "wallace_hussain", "amemiya"):
+        with raises_error(
+            ErrorCode.VARIANCE_COMPONENTS_MOMENTS_SINGULAR,
+            variance_method=method,
+        ):
+            _fit(df, REOptions(variance_method=method), x=("x1",))
+
+
+@pytest.fixture(scope="module")
+def five_rows(panel) -> pl.DataFrame:
+    """2個体×2時点に同じ組の行を1つ足した、観測5の不均衡パネル。"""
+    square = panel.filter(
+        pl.col("entity").is_in(["e1", "e2"]) & (pl.col("time") <= 2)
+    )
+    extra = square[[0]].with_columns(
+        x1=pl.col("x1") + 0.7,
+        x2=pl.col("x2") - 0.3,
+        y=pl.col("y") + 1.1,
+    )
+    return pl.concat([square, extra])
+
+
+@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+def test_unbalanced_internal_fe_degrees_of_freedom_boundary(five_rows, method):
+    """内部の2-way FEの自由度（`n - N - T + 1 - k_tv`）が1なら推定でき、0なら
+    拒否する。"""
+    options = REOptions(variance_method=method)
+    res = _fit(five_rows, options, x=("x1",))
+    assert res.df_resid == 3
+    assert list(res.params.values()) == pytest.approx(
+        _dense_gls(res, five_rows, ("x1",)), rel=1e-9
+    )
+    with raises_error(
+        ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
+        n_obs=5,
+        n_params=2,
+        n_effects=3,
+        min_obs=6,
+        stage="VARIANCE_COMPONENT_WITHIN_REGRESSION",
+    ):
+        _fit(five_rows, options, x=("x1", "x2"))
+
+
+def test_unbalanced_pooled_regression_failure_is_a_computation_error(panel):
+    """個体間でのみ変わる列とその定数倍で、Wallace-HussainのプールドOLSが特異に
+    なる。"""
+    df = panel.slice(1).with_columns(xi2=2.0 * pl.col("xi"))
+    with raises_error(
+        ErrorCode.DESIGN_MATRIX_SINGULAR, stage="POOLED_REGRESSION"
+    ):
+        _fit(
+            df,
+            REOptions(variance_method="wallace_hussain"),
+            x=("x1", "xi", "xi2"),
+        )
+
+
+def test_unbalanced_cluster_count_must_cover_the_auxiliary_slopes(panel):
+    """不均衡では`xi`・`xt`の時点平均も変わるので、between回帰を使わない
+    `wallace_hussain`で確かめる。"""
+    with raises_error(
+        ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES,
+        setting="cov_type",
+        n_clusters=4,
+        n_slopes=4,
+        min_clusters=5,
+    ):
+        _fit(
+            panel.slice(1),
+            REOptions(
+                cov_type="cluster",
+                cluster="time",
+                variance_method="wallace_hussain",
+            ),
+            x=("x1", "xi", "xt"),
+        )
+
+
+def test_unbalanced_dk_periods_must_exceed_the_slopes(panel):
+    with raises_error(
+        ErrorCode.DK_PERIODS_NOT_ABOVE_COEFFICIENTS,
+        n_periods=3,
+        n_coefficients=3,
+        min_periods=4,
+        stage="OVERALL_F_TEST",
+    ):
+        _fit(
+            panel.slice(1),
+            REOptions(
+                cov_type="dk",
+                dk_time="dk3",
+                dk_bandwidth=1,
+                variance_method="wallace_hussain",
+            ),
+            x=("x1", "xi", "xt"),
+        )
 
 
 def test_too_many_levels_in_the_smaller_dimension_raises():
@@ -966,6 +1135,44 @@ def test_too_many_levels_in_the_smaller_dimension_raises():
         _fit(df, REOptions(), x=("x1",))
 
 
+def _two_per_level_chain(levels: int) -> pl.DataFrame:
+    """個体が`levels`水準、時点が`levels + 1`水準で、どの水準も2行以上の鎖。"""
+    ids = np.arange(levels)
+    entity = np.concatenate([np.repeat(ids, 2), [0, 1]])
+    time = np.concatenate(
+        [np.column_stack([ids, ids + 1]).ravel(), [levels, 0]]
+    )
+    rows = np.arange(entity.size)
+    return pl.DataFrame(
+        {"entity": entity, "time": time, "x1": np.sin(rows), "y": np.cos(rows)}
+    )
+
+
+def test_the_dimension_limit_names_the_dimension_with_fewer_levels():
+    with raises_error(
+        ErrorCode.TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE,
+        column="entity",
+        n_levels=3001,
+        max_levels=3000,
+    ):
+        _fit(_two_per_level_chain(3001), REOptions(), x=("x1",))
+
+
+def test_singletons_are_reported_before_the_dimension_limit():
+    df = _two_per_level_chain(3001)
+    singleton = df.tail(1).with_columns(entity=pl.lit(9999, dtype=pl.Int64))
+    with raises_error(
+        ErrorCode.SINGLETON_GROUP, column="entity", group="9999"
+    ):
+        _fit(pl.concat([df, singleton]), REOptions(), x=("x1",))
+
+
+def test_the_dimension_limit_does_not_apply_to_one_way():
+    df = _two_per_level_chain(3001)
+    res = _fit(df, REOptions(), x=("x1",), two_way=False)
+    assert res.n_groups["entity"] == 3001
+
+
 def test_variance_ratio_beyond_double_precision_raises():
     """効果の分散が誤差の分散の約1e22倍になる不均衡パネル。"""
     rng = np.random.default_rng(0)
@@ -982,8 +1189,9 @@ def test_variance_ratio_beyond_double_precision_raises():
         + 1e-5 * rng.normal(size=entity.size)
     )
     df = pl.DataFrame({"entity": entity, "time": time, "x1": x, "y": y})
-    with raises_error(ErrorCode.TWO_WAY_TRANSFORM_SINGULAR):
+    with raises_error(ErrorCode.TWO_WAY_TRANSFORM_SINGULAR) as info:
         _fit(df, REOptions(), x=("x1",))
+    assert info.value.params["variance_ratio"] > 1e20
 
 
 def test_unbalanced_amemiya_rejects_one_dimensional_columns(panel):

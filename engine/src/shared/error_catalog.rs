@@ -2744,7 +2744,9 @@ pub static CATALOG: &[ErrorSpec] = &[
             in_text: true,
         }],
         message: r#"The moment equations that estimate the variance components are singular with variance_method="{variance_method}"."#,
-        hint: Some(r#"Try a different variance_method."#),
+        hint: Some(
+            r#"Check the effects columns, for example whether two of them define the same groups."#,
+        ),
         stage_allowed: false,
     },
 ];

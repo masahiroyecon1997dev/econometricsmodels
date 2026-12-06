@@ -10,7 +10,7 @@
 //! 次元にする（対称平方根は一意なので、役割の入れ替えで値は変わらない）。
 //!
 //! 節点ごとの重みは`a`の水準の観測数`τ`にしか依存しないので、行の走査は節点の外にまとめ、水準は`τ`の
-//! 等しいものどうしで処理する。保持するのは`節点数 × n_b × 列数`の右辺と、`node_budget`で抑えた
+//! 等しいものどうしで処理する（`τ`の種類が多いときは節点ごとに直接作る）。保持するのは`節点数 × n_b × 列数`の右辺と、`node_budget`で抑えた
 //! `n_b × n_b`の行列だけで、`n_a × n_b`や`τ`の種類の数に比例する行列は作らない。
 
 use faer::linalg::matmul::triangular::{BlockStructure, matmul};
@@ -24,6 +24,11 @@ use crate::shared::group_codes::{GroupCodes, GroupIndices};
 /// 同時に保持する節点ごとの`n_b × n_b`行列の要素数の上限（約100MB）。超える分は節点を分けて、
 /// `τ`ごとの外積の和を作り直す。
 const NODE_BUDGET: usize = 12_500_000;
+
+/// 経路の選択に使う演算量の重み。密な行列積の1要素を1とした、組を直接足し込む1組と、保持した外積の和の
+/// 加算1要素の重み（どちらもメモリへの飛び飛び・往復の書き込みで遅い。実測から丸めた値）。
+const SPARSE_PAIR_COST: f64 = 40.0;
+const ACCUMULATE_COST: f64 = 30.0;
 
 /// 外積の和を密な行列積で作るときの、一度に並べる`a`の水準数。
 const DENSE_BLOCK: usize = 1024;
@@ -179,6 +184,17 @@ fn tau_groups(groups: &GroupCodes) -> Vec<TauGroup> {
         .collect()
 }
 
+/// `add_gram`が使う、`levels`の組の数`Σ n_g²`と、組を直接足し込むか（密な行列積より要素数が十分
+/// 少ないか）。
+fn gram_plan(levels: &[usize], nb: usize, a_rows: &GroupIndices) -> (usize, bool) {
+    let pairs = levels.iter().fold(0_usize, |sum, &g| {
+        let rows = a_rows.rows(g).len();
+        sum.saturating_add(rows.saturating_mul(rows))
+    });
+    let dense = levels.len().saturating_mul(nb.saturating_mul(nb));
+    (pairs, pairs.saturating_mul(8) < dense)
+}
+
 /// `out`に`Σ_{g ∈ levels} w_g n_g n_g'`を足す（`n_g`は`a`の水準`g`の行が現れる`b`の水準ごとの行数、
 /// `w_g = weight(g) > 0`）。使うのは下三角だけで、上三角の値は不定。
 ///
@@ -191,12 +207,7 @@ fn add_gram(
     b_codes: &[usize],
 ) {
     let nb = out.nrows();
-    let pairs = levels.iter().fold(0_usize, |sum, &g| {
-        let rows = a_rows.rows(g).len();
-        sum.saturating_add(rows.saturating_mul(rows))
-    });
-    let dense_cost = levels.len().saturating_mul(nb.saturating_mul(nb));
-    if pairs.saturating_mul(8) < dense_cost {
+    if gram_plan(levels, nb, a_rows).1 {
         for &g in levels {
             let rows = a_rows.rows(g);
             let value = weight(g);
@@ -232,10 +243,93 @@ fn add_gram(
     }
 }
 
+/// `sum`の下三角に`factor · gram`を足す。
+fn add_scaled_lower(sum: &mut Mat<f64>, gram: &Mat<f64>, factor: f64) {
+    for q in 0..sum.ncols() {
+        let source = &gram.col_as_slice(q)[q..];
+        for (target, value) in sum.col_as_slice_mut(q)[q..].iter_mut().zip(source) {
+            *target += factor * value;
+        }
+    }
+}
+
+/// `add_gram`が`levels`に費やす演算量の見積もり（密な行列積の1要素を1とする）。
+fn gram_cost(levels: &[usize], nb: usize, a_rows: &GroupIndices) -> f64 {
+    let (pairs, direct) = gram_plan(levels, nb, a_rows);
+    if direct {
+        SPARSE_PAIR_COST * pairs as f64
+    } else {
+        levels.len() as f64 * (nb as f64).powi(2)
+    }
+}
+
+/// `τ`ごとの外積の和を作って全節点で使い回す方が、節点ごとに直接作るより速いか。
+///
+/// 使い回すと`τ`の種類ごとに`n_b × n_b`の行列の初期化と節点数回の加算が要るので、`τ`の種類が多く
+/// 水準が分散していると、直接作る方が速い。
+fn reusing_tau_sums_pays_off(
+    n_nodes: usize,
+    nb: usize,
+    taus: &[TauGroup],
+    a_rows: &GroupIndices,
+) -> bool {
+    let n_nodes = n_nodes as f64;
+    let accumulate = ACCUMULATE_COST * (nb as f64) * (nb as f64 + 1.0) / 2.0;
+    let (mut shared, mut direct) = (0.0, 0.0);
+    for group in taus {
+        let cost = gram_cost(&group.levels, nb, a_rows);
+        shared += cost + (n_nodes + 1.0) * accumulate;
+        direct += n_nodes * cost;
+    }
+    shared < direct
+}
+
+/// `τ`ごとの`Σ_g n_g n_g'`を一度作り、全節点に重み付きで足す。
+fn grams_from_tau_sums(
+    nodes: &[Node],
+    rho_a: f64,
+    nb: usize,
+    taus: &[TauGroup],
+    a_rows: &GroupIndices,
+    b_codes: &[usize],
+) -> Vec<Mat<f64>> {
+    let mut sums: Vec<Mat<f64>> = nodes.iter().map(|_| Mat::<f64>::zeros(nb, nb)).collect();
+    let mut gram = Mat::<f64>::zeros(nb, nb);
+    for group in taus {
+        gram.fill(0.0);
+        add_gram(&mut gram, &group.levels, |_| 1.0, a_rows, b_codes);
+        for (node, sum) in nodes.iter().zip(&mut sums) {
+            add_scaled_lower(sum, &gram, rho_a / (node.c + rho_a * group.tau as f64));
+        }
+    }
+    sums
+}
+
+/// 節点ごとに、重み付きの和を直接作る。
+fn grams_per_node(
+    nodes: &[Node],
+    rho_a: f64,
+    nb: usize,
+    taus: &[TauGroup],
+    a_rows: &GroupIndices,
+    b_codes: &[usize],
+) -> Vec<Mat<f64>> {
+    let levels: Vec<usize> = taus.iter().flat_map(|g| g.levels.iter().copied()).collect();
+    nodes
+        .iter()
+        .map(|node| {
+            let mut sum = Mat::<f64>::zeros(nb, nb);
+            let weight = |g: usize| rho_a / (node.c + rho_a * a_rows.rows(g).len() as f64);
+            add_gram(&mut sum, &levels, weight, a_rows, b_codes);
+            sum
+        })
+        .collect()
+}
+
 /// 節点`nodes`ごとの`Σ_g f_g n_g n_g'`（`f_g = ρ_a / (c + ρ_a n_g)`、下三角）。
 ///
-/// 重みは観測数`τ`にしか依存しないので、複数の節点を同時に扱えるときは、`τ`ごとの外積の和を一度作って
-/// 全節点に重み付きで足す。節点が1つなら使い回せないので、重み付きの和を直接作る。
+/// 重みは観測数`τ`にしか依存しないので、`τ`ごとの外積の和を全節点で使い回せる。演算量の見積もりで、
+/// 使い回すか節点ごとに直接作るかを選ぶ。
 fn weighted_grams(
     nodes: &[Node],
     rho_a: f64,
@@ -244,23 +338,12 @@ fn weighted_grams(
     a_rows: &GroupIndices,
     b_codes: &[usize],
 ) -> Vec<Mat<f64>> {
-    let factor = |node: &Node, tau: usize| rho_a / (node.c + rho_a * tau as f64);
-    let mut sums: Vec<Mat<f64>> = nodes.iter().map(|_| Mat::<f64>::zeros(nb, nb)).collect();
-    if let ([node], [sum]) = (nodes, sums.as_mut_slice()) {
-        let levels: Vec<usize> = taus.iter().flat_map(|g| g.levels.iter().copied()).collect();
-        let weight = |g: usize| factor(node, a_rows.rows(g).len());
-        add_gram(sum, &levels, weight, a_rows, b_codes);
-        return sums;
-    }
-    let mut gram = Mat::<f64>::zeros(nb, nb);
-    for group in taus {
-        gram.fill(0.0);
-        add_gram(&mut gram, &group.levels, |_| 1.0, a_rows, b_codes);
-        for (node, sum) in nodes.iter().zip(&mut sums) {
-            *sum += &gram * Scale(factor(node, group.tau));
-        }
-    }
-    sums
+    let build = if reusing_tau_sums_pays_off(nodes.len(), nb, taus, a_rows) {
+        grams_from_tau_sums
+    } else {
+        grams_per_node
+    };
+    build(nodes, rho_a, nb, taus, a_rows, b_codes)
 }
 
 /// `A^{-1/2} v`（`a.rho > 0`・`b.rho > 0`）。
@@ -701,6 +784,54 @@ mod tests {
                 assert_columns(&run(budget), &all_at_once, 1e-13, label);
             }
         }
+    }
+
+    #[test]
+    fn reusing_tau_sums_and_summing_per_node_give_the_same_grams() {
+        let nodes = quadrature_nodes(50.0);
+        for (label, rows) in unbalanced_panels() {
+            let panel = Panel::new(&rows);
+            let a_rows = panel.entity.group_indices();
+            let taus = tau_groups(&panel.entity);
+            let nb = panel.time.n_groups();
+            let codes = panel.time.codes();
+            let reused = grams_from_tau_sums(&nodes, 1.3, nb, &taus, &a_rows, codes);
+            let direct = grams_per_node(&nodes, 1.3, nb, &taus, &a_rows, codes);
+            for (one, other) in reused.iter().zip(&direct) {
+                for q in 0..nb {
+                    for r in q..nb {
+                        let (x, y) = (one[(r, q)], other[(r, q)]);
+                        assert!(
+                            (x - y).abs() <= 1e-13 * y.abs(),
+                            "{label} ({r},{q}) {x} {y}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tau_sums_are_reused_only_when_it_saves_work() {
+        // 個体ごとに`count(e)`行を、時点にずらして置いたパネル。
+        let panel = |n_entities: usize, n_periods: usize, count: &dyn Fn(usize) -> usize| {
+            let rows: Rows = (0..n_entities)
+                .flat_map(|e| (0..count(e)).map(move |k| (e, (e * 31 + k) % n_periods)))
+                .collect();
+            Panel::new(&rows)
+        };
+        let pays_off = |panel: &Panel| {
+            reusing_tau_sums_pays_off(
+                12,
+                panel.time.n_groups(),
+                &tau_groups(&panel.entity),
+                &panel.entity.group_indices(),
+            )
+        };
+        // 観測数の種類が少なく、種類あたりの個体が多い: 使い回す。
+        assert!(pays_off(&panel(4000, 20, &|e| 2 + e % 3)));
+        // 観測数の種類が多く、時点も多い: 節点ごとに直接作る。
+        assert!(!pays_off(&panel(300, 200, &|e| 2 + e % 150)));
     }
 
     #[test]

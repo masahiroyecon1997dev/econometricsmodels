@@ -38662,6 +38662,542 @@
         ]
       }
     },
+    "boundary_df0": {
+      "classical": {
+        "params": {
+          "const": -0.618639226859162,
+          "x1": -0.783083298181632,
+          "sigma": 1.06652371899522
+        },
+        "std_errors": {
+          "const": 0.892896557198515,
+          "x1": 0.824590340850001,
+          "sigma": 0.563365493400684
+        },
+        "test_stats": {
+          "const": -0.692845349073983,
+          "x1": -0.949663438180003,
+          "sigma": 1.89312929437208
+        },
+        "p_values": {
+          "const": 0.488406609455393,
+          "x1": 0.342283293112849,
+          "sigma": 0.0583406773056533
+        },
+        "conf_int": {
+          "const": [
+            -2.36868432088806,
+            1.13140586716973
+          ],
+          "x1": [
+            -2.39925066824724,
+            0.833084071883976
+          ],
+          "sigma": [
+            -0.0376523582027626,
+            2.17069979619319
+          ]
+        },
+        "sigma": 1.06652371899522,
+        "log_likelihood": -3.29313967625604,
+        "aic": 12.5862793525121,
+        "bic": 9.88211621851641,
+        "wald_statistic": 0.901860645815865,
+        "wald_p_value": 0.342283293112849,
+        "n_obs": 3,
+        "df_model": 1,
+        "df_resid": 0,
+        "margeff": {
+          "expected_latent": {
+            "overall": {
+              "x1": {
+                "effect": -0.783083298181632,
+                "std_error": 0.824590340850001,
+                "test_stat": -0.949663438180003,
+                "p_value": 0.342283293112849,
+                "conf_lower": -2.39925066824724,
+                "conf_upper": 0.833084071883976
+              }
+            },
+            "mean": {
+              "x1": {
+                "effect": -0.783083298181632,
+                "std_error": 0.824590340850001,
+                "test_stat": -0.949663438180003,
+                "p_value": 0.342283293112849,
+                "conf_lower": -2.39925066824724,
+                "conf_upper": 0.833084071883976
+              }
+            },
+            "median": {
+              "x1": {
+                "effect": -0.783083298181632,
+                "std_error": 0.824590340850001,
+                "test_stat": -0.949663438180003,
+                "p_value": 0.342283293112849,
+                "conf_lower": -2.39925066824724,
+                "conf_upper": 0.833084071883976
+              }
+            }
+          },
+          "expected_observed": {
+            "overall": {
+              "x1": {
+                "effect": -0.450950827640221,
+                "std_error": 0.411781270956624,
+                "test_stat": -1.09512223951468,
+                "p_value": 0.273463086707891,
+                "conf_lower": -1.25802728822333,
+                "conf_upper": 0.356125632942891
+              }
+            },
+            "mean": {
+              "x1": {
+                "effect": -0.456500922686422,
+                "std_error": 0.405482832726933,
+                "test_stat": -1.12582059175325,
+                "p_value": 0.260241466312271,
+                "conf_lower": -1.25123267118049,
+                "conf_upper": 0.338230825807646
+              }
+            },
+            "median": {
+              "x1": {
+                "effect": -0.555012575303504,
+                "std_error": 0.578458244365073,
+                "test_stat": -0.959468692356,
+                "p_value": 0.337322684251361,
+                "conf_lower": -1.68876990081932,
+                "conf_upper": 0.578744750212309
+              }
+            }
+          },
+          "prob_uncensored": {
+            "overall": {
+              "x1": {
+                "effect": -0.201275714806247,
+                "std_error": 0.082804817480274,
+                "test_stat": -2.43072469611077,
+                "p_value": 0.0150686593926865,
+                "conf_lower": -0.363570174813997,
+                "conf_upper": -0.0389812547984973
+              }
+            },
+            "mean": {
+              "x1": {
+                "effect": -0.286563594634408,
+                "std_error": 0.290630927513853,
+                "test_stat": -0.986005161548916,
+                "p_value": 0.324130580008742,
+                "conf_lower": -0.856189745355031,
+                "conf_upper": 0.283062556086215
+              }
+            },
+            "median": {
+              "x1": {
+                "effect": -0.251838033092474,
+                "std_error": 0.253820727616261,
+                "test_stat": -0.992188602789034,
+                "p_value": 0.321105531149675,
+                "conf_lower": -0.749317517750096,
+                "conf_upper": 0.245641451565148
+              }
+            }
+          },
+          "expected_uncensored": {
+            "overall": {
+              "x1": {
+                "effect": -0.351469207594031,
+                "std_error": 0.360050109875486,
+                "test_stat": -0.976167477675753,
+                "p_value": 0.328981476918017,
+                "conf_lower": -1.05715445557967,
+                "conf_upper": 0.354216040391611
+              }
+            },
+            "mean": {
+              "x1": {
+                "effect": -0.322271477185308,
+                "std_error": 0.287538007698921,
+                "test_stat": -1.12079609845094,
+                "p_value": 0.262374665282855,
+                "conf_lower": -0.885835616461594,
+                "conf_upper": 0.241292662090978
+              }
+            },
+            "median": {
+              "x1": {
+                "effect": -0.391355766893049,
+                "std_error": 0.411434553775484,
+                "test_stat": -0.951198102594485,
+                "p_value": 0.341503821456238,
+                "conf_lower": -1.19775267428831,
+                "conf_upper": 0.415041140502208
+              }
+            }
+          }
+        },
+        "predict_head": {
+          "expected_latent": [
+            0.40114588152313,
+            -0.131024715904994,
+            -1.75198011301431
+          ],
+          "expected_observed": [
+            0.482060909458315,
+            0.0640213859954047,
+            -0.623307939801948
+          ],
+          "prob_uncensored": [
+            0.852846955803666,
+            0.708752921422635,
+            0.165997283972349
+          ],
+          "expected_uncensored": [
+            0.689009695510284,
+            0.385105794049223,
+            -0.150867513519854
+          ]
+        },
+        "predict_new_data": {
+          "expected_latent": [
+            -1.61545892631482,
+            0.627552961384043
+          ],
+          "expected_observed": [
+            -0.598378522743738,
+            0.680276547076949
+          ],
+          "prob_uncensored": [
+            0.199866436038203,
+            0.896346851964756
+          ],
+          "expected_uncensored": [
+            -0.122131120770838,
+            0.841896413522932
+          ]
+        },
+        "new_x": {
+          "x1": [
+            1.27294210177939,
+            -1.59139160691709
+          ]
+        },
+        "censoring_fit_check": [
+          {
+            "category": "lower",
+            "observed_rate": 0.333333333333333,
+            "model_implied_rate": 0.42413427960045
+          },
+          {
+            "category": "uncensored",
+            "observed_rate": 0.666666666666667,
+            "model_implied_rate": 0.57586572039955
+          }
+        ],
+        "censoring_bounds": [
+          -0.717341,
+          null
+        ],
+        "x_cols": [
+          "x1"
+        ],
+        "include_intercept": true,
+        "third_party_expected_uncensored": {
+          "predict_head": [
+            0.6890096955102867,
+            0.38510579404922596,
+            -0.15086751351985028
+          ],
+          "predict_new_data": [
+            -0.12213112077083599,
+            0.8418964135229325
+          ],
+          "margeff_effect": {
+            "overall": {
+              "x1": -0.3514692075940301
+            },
+            "mean": {
+              "x1": -0.3222714771853076
+            },
+            "median": {
+              "x1": -0.39135576689304846
+            }
+          }
+        },
+        "true_beta": [
+          -0.5346123382716956,
+          -1.2028184824996684
+        ]
+      },
+      "hc0": {
+        "params": {
+          "const": -0.618639226859162,
+          "x1": -0.783083298181632,
+          "sigma": 1.06652371899522
+        },
+        "std_errors": {
+          "const": 0.623624436799468,
+          "x1": 0.535038398166213,
+          "sigma": 0.125516365071793
+        },
+        "test_stats": {
+          "const": -0.992006070246556,
+          "x1": -1.46360205335835,
+          "sigma": 8.49708895238628
+        },
+        "p_values": {
+          "const": 0.321194564280493,
+          "x1": 0.143302711200994,
+          "sigma": 1.94404459885086e-17
+        },
+        "conf_int": {
+          "const": [
+            -1.84092066286519,
+            0.603642209146871
+          ],
+          "x1": [
+            -1.83173928893341,
+            0.265572692570145
+          ],
+          "sigma": [
+            0.820516163984121,
+            1.31253127400631
+          ]
+        },
+        "sigma": 1.06652371899522,
+        "log_likelihood": -3.29313967625604,
+        "aic": 12.5862793525121,
+        "bic": 9.88211621851641,
+        "wald_statistic": 2.14213097059478,
+        "wald_p_value": 0.143302711200994,
+        "n_obs": 3,
+        "df_model": 1,
+        "df_resid": 0,
+        "margeff": {
+          "expected_latent": {
+            "overall": {
+              "x1": {
+                "effect": -0.783083298181632,
+                "std_error": 0.535038398166213,
+                "test_stat": -1.46360205335835,
+                "p_value": 0.143302711200994,
+                "conf_lower": -1.83173928893341,
+                "conf_upper": 0.265572692570145
+              }
+            },
+            "mean": {
+              "x1": {
+                "effect": -0.783083298181632,
+                "std_error": 0.535038398166213,
+                "test_stat": -1.46360205335835,
+                "p_value": 0.143302711200994,
+                "conf_lower": -1.83173928893341,
+                "conf_upper": 0.265572692570145
+              }
+            },
+            "median": {
+              "x1": {
+                "effect": -0.783083298181632,
+                "std_error": 0.535038398166213,
+                "test_stat": -1.46360205335835,
+                "p_value": 0.143302711200994,
+                "conf_lower": -1.83173928893341,
+                "conf_upper": 0.265572692570145
+              }
+            }
+          },
+          "expected_observed": {
+            "overall": {
+              "x1": {
+                "effect": -0.450950827640221,
+                "std_error": 0.333519027020348,
+                "test_stat": -1.35209925403359,
+                "p_value": 0.176343565937814,
+                "conf_lower": -1.10463610875894,
+                "conf_upper": 0.202734453478501
+              }
+            },
+            "mean": {
+              "x1": {
+                "effect": -0.456500922686422,
+                "std_error": 0.357201998059029,
+                "test_stat": -1.27799095516533,
+                "p_value": 0.201252615455643,
+                "conf_lower": -1.15660397408786,
+                "conf_upper": 0.24360212871502
+              }
+            },
+            "median": {
+              "x1": {
+                "effect": -0.555012575303504,
+                "std_error": 0.456445140611991,
+                "test_stat": -1.21594585180457,
+                "p_value": 0.224005549780069,
+                "conf_lower": -1.44962861182133,
+                "conf_upper": 0.339603461214319
+              }
+            }
+          },
+          "prob_uncensored": {
+            "overall": {
+              "x1": {
+                "effect": -0.201275714806247,
+                "std_error": 0.0478106036721783,
+                "test_stat": -4.20985512306702,
+                "p_value": 2.55534495231401e-05,
+                "conf_lower": -0.294982776082835,
+                "conf_upper": -0.107568653529659
+              }
+            },
+            "mean": {
+              "x1": {
+                "effect": -0.286563594634408,
+                "std_error": 0.17040731007781,
+                "test_stat": -1.68163909461137,
+                "p_value": 0.092638844867745,
+                "conf_lower": -0.620555785089265,
+                "conf_upper": 0.047428595820449
+              }
+            },
+            "median": {
+              "x1": {
+                "effect": -0.251838033092474,
+                "std_error": 0.146475245573732,
+                "test_stat": -1.71932146012826,
+                "p_value": 0.0855558544542284,
+                "conf_lower": -0.538924239043649,
+                "conf_upper": 0.0352481728587009
+              }
+            }
+          },
+          "expected_uncensored": {
+            "overall": {
+              "x1": {
+                "effect": -0.351469207594031,
+                "std_error": 0.288131624138457,
+                "test_stat": -1.21982170004754,
+                "p_value": 0.222532473319405,
+                "conf_lower": -0.916196813712439,
+                "conf_upper": 0.213258398524377
+              }
+            },
+            "mean": {
+              "x1": {
+                "effect": -0.322271477185308,
+                "std_error": 0.245125321501864,
+                "test_stat": -1.31472128301873,
+                "p_value": 0.188603591052051,
+                "conf_lower": -0.802708279027762,
+                "conf_upper": 0.158165324657146
+              }
+            },
+            "median": {
+              "x1": {
+                "effect": -0.391355766893049,
+                "std_error": 0.331653928154616,
+                "test_stat": -1.18001245777677,
+                "p_value": 0.237995260162121,
+                "conf_lower": -1.04138552140733,
+                "conf_upper": 0.258673987621234
+              }
+            }
+          }
+        },
+        "predict_head": {
+          "expected_latent": [
+            0.40114588152313,
+            -0.131024715904994,
+            -1.75198011301431
+          ],
+          "expected_observed": [
+            0.482060909458315,
+            0.0640213859954047,
+            -0.623307939801948
+          ],
+          "prob_uncensored": [
+            0.852846955803666,
+            0.708752921422635,
+            0.165997283972349
+          ],
+          "expected_uncensored": [
+            0.689009695510284,
+            0.385105794049223,
+            -0.150867513519854
+          ]
+        },
+        "predict_new_data": {
+          "expected_latent": [
+            -1.61545892631482,
+            0.627552961384043
+          ],
+          "expected_observed": [
+            -0.598378522743738,
+            0.680276547076949
+          ],
+          "prob_uncensored": [
+            0.199866436038203,
+            0.896346851964756
+          ],
+          "expected_uncensored": [
+            -0.122131120770838,
+            0.841896413522932
+          ]
+        },
+        "new_x": {
+          "x1": [
+            1.27294210177939,
+            -1.59139160691709
+          ]
+        },
+        "censoring_fit_check": [
+          {
+            "category": "lower",
+            "observed_rate": 0.333333333333333,
+            "model_implied_rate": 0.42413427960045
+          },
+          {
+            "category": "uncensored",
+            "observed_rate": 0.666666666666667,
+            "model_implied_rate": 0.57586572039955
+          }
+        ],
+        "censoring_bounds": [
+          -0.717341,
+          null
+        ],
+        "x_cols": [
+          "x1"
+        ],
+        "include_intercept": true,
+        "third_party_expected_uncensored": {
+          "predict_head": [
+            0.6890096955102867,
+            0.38510579404922596,
+            -0.15086751351985028
+          ],
+          "predict_new_data": [
+            -0.12213112077083599,
+            0.8418964135229325
+          ],
+          "margeff_effect": {
+            "overall": {
+              "x1": -0.3514692075940301
+            },
+            "mean": {
+              "x1": -0.3222714771853076
+            },
+            "median": {
+              "x1": -0.39135576689304846
+            }
+          }
+        },
+        "true_beta": [
+          -0.5346123382716956,
+          -1.2028184824996684
+        ]
+      }
+    },
     "solver": {
       "bfgs": {
         "params": {
@@ -45656,7 +46192,7 @@
     "primary_reference": "r-AER-tobit-survreg",
     "role": "primary",
     "purpose": "Tobit（打ち切り回帰）の 主リファレンス。engine=survreg。係数・標準誤差・z値・p値・信頼区間（末尾に sigma を含む）・対数尤度・AIC・BIC・全体 Wald 統計量/ p値・限界効果（expected_latent/expected_observed/prob_uncensored/expected_uncensored × overall/mean/median）・予測値（先頭10行）・打ち切り適合度を含む。AER::tobit は survival::survreg の薄いラッパーで、係数・スケール・vcov・logLik は survreg 由来。survreg / censReg はいずれも (β, log σ) をパラメータ化するため、本実装が公開する (β, σ) 空間へ ヤコビアン diag(1,…,1, σ) で変換済み。",
-    "generated_at": "2026-11-29T00:08:04.314320+00:00",
+    "generated_at": "2026-12-06T09:42:35.296873+00:00",
     "r_version": "4.5.3",
     "AER_version": "1.2.17",
     "survival_version": "3.8.6",
@@ -45665,6 +46201,6 @@
     "sandwich_version": "3.1.3",
     "numDeriv_version": "2016.8.1.1",
     "scipy_version": "1.18.1",
-    "note": "合成シナリオは打ち切り比率（light/moderate/heavy）・打ち切り方向（right/interval）・両側の裾に入る区間打ち切り（interval_wide_spread: 非打ち切り区間が線形予測子の散らばりよりずっと狭く、標準化した下限 >=3 かつ上限が有限、および上限 <=-3 かつ下限が有限の観測を含む）・誤差構造（high_variance/heteroskedastic）・悪条件（small_n/moderate_multicollinearity/high_condition_number/scale_variance_mild）を含む。heteroskedastic は Tobit MLE の等分散仮定に対する誤設定で opg/hc0/hc1 と classical が乖離する（点推定は擬似真値に一致）。perfect_multicollinearity / scale_variance シナリオは含まない（ComputationError の発生確認のみ、test_tobit_validation.py で凍結 CSV に対して確認）。cluster は合成データ（moderate_censoring、均等疑似グループ・不均衡グループ・G=2 境界）を含む。`G <= q`（傾き係数の数）のケース（旧 mroz/city、G=2・q=7）は ValidationError になるため成功パスフィクスチャを持たない。method（bfgs/lbfgs）はリファレンスが method 非依存のため baseline 相当・classical の値を共有する。no_intercept（include_intercept=False）は baseline 相当・4 cov_type の切片なしフィット。mroz（hours 生スケール、Example 17.2）は engine 側の修正によりフィットでき、非クラスターの4 cov_type で数値照合する（G<=q のためクラスターケースは持たない、上記）。censReg 交差検証は生スケール mroz で maxLik の収束が survreg ほど詰まらず標準誤差系で相対 ~1e-7 乖離するため、テスト側で mroz 専用に許容誤差を緩める（tests/support/_tolerances.py）。AIC/BIC は R の AIC()/BIC() ジェネリック、classical の全体 Wald は AER:::summary.tobit$wald、スコア・限界効果/予測の閉形式は numDeriv 数値微分と run_tobit_crosscheck.R 内で一致確認済み（formula 非依存の独立検証、testing-policy.md「リファレンス実装」2.）。意図的にフィクスチャ化しない組み合わせ: confidence_level 非既定（幅の単調性のみ test_tobit_api.py で確認）、method×非classical、cluster×右/区間打ち切り、実データ×cluster 成功パス。パラメータ名は切片を 'const' に正規化済み。"
+    "note": "合成シナリオは打ち切り比率（light/moderate/heavy）・打ち切り方向（right/interval）・両側の裾に入る区間打ち切り（interval_wide_spread: 非打ち切り区間が線形予測子の散らばりよりずっと狭く、標準化した下限 >=3 かつ上限が有限、および上限 <=-3 かつ下限が有限の観測を含む）・誤差構造（high_variance/heteroskedastic）・悪条件（small_n/moderate_multicollinearity/high_condition_number/scale_variance_mild）を含む。boundary_df0（n=k+1=3、非打ち切り2件・左打ち切り1件、残差自由度0）は classical と hc0 だけで比べる（hc1・cluster・opg は n>k+1 を要する）。heteroskedastic は Tobit MLE の等分散仮定に対する誤設定で opg/hc0/hc1 と classical が乖離する（点推定は擬似真値に一致）。perfect_multicollinearity / scale_variance シナリオは含まない（ComputationError の発生確認のみ、test_tobit_validation.py で凍結 CSV に対して確認）。cluster は合成データ（moderate_censoring、均等疑似グループ・不均衡グループ・G=2 境界）を含む。`G <= q`（傾き係数の数）のケース（旧 mroz/city、G=2・q=7）は ValidationError になるため成功パスフィクスチャを持たない。method（bfgs/lbfgs）はリファレンスが method 非依存のため baseline 相当・classical の値を共有する。no_intercept（include_intercept=False）は baseline 相当・4 cov_type の切片なしフィット。mroz（hours 生スケール、Example 17.2）は engine 側の修正によりフィットでき、非クラスターの4 cov_type で数値照合する（G<=q のためクラスターケースは持たない、上記）。censReg 交差検証は生スケール mroz で maxLik の収束が survreg ほど詰まらず標準誤差系で相対 ~1e-7 乖離するため、テスト側で mroz 専用に許容誤差を緩める（tests/support/_tolerances.py）。AIC/BIC は R の AIC()/BIC() ジェネリック、classical の全体 Wald は AER:::summary.tobit$wald、スコア・限界効果/予測の閉形式は numDeriv 数値微分と run_tobit_crosscheck.R 内で一致確認済み（formula 非依存の独立検証、testing-policy.md「リファレンス実装」2.）。意図的にフィクスチャ化しない組み合わせ: confidence_level 非既定（幅の単調性のみ test_tobit_api.py で確認）、method×非classical、cluster×右/区間打ち切り、実データ×cluster 成功パス。パラメータ名は切片を 'const' に正規化済み。"
   }
 }

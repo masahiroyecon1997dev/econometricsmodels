@@ -14,7 +14,7 @@ use crate::nonlinear::common::{
     validate_categorical_y, validate_cluster_cov_type, validate_consecutive_categories,
     validate_full_rank_with_cutpoints, validate_has_regressors, validate_mle_options,
     validate_no_constant_regressors, validate_no_cutpoint_name_collision,
-    validate_sufficient_observations,
+    validate_observations_for_cov_type, validate_sufficient_observations,
 };
 use crate::nonlinear::separation::verify_no_ordered_separation;
 use crate::shared::error::CommonError;
@@ -60,7 +60,9 @@ pub(super) fn fit_ordered_logit(
     validate_has_regressors(n, k)?;
     let n_cutpoints = categories.len().saturating_sub(1);
     let n_params = k + n_cutpoints;
-    validate_sufficient_observations(n, n_params)?;
+    // `n<=k`は、暗黙の切片を加えた設計`[1 | x]`（`n×(k+1)`）が必ずランク落ちになる必要条件の違反。
+    validate_sufficient_observations(n, k)?;
+    validate_observations_for_cov_type(&cov_type, n, n_params)?;
     validate_cluster_cov_type(&cov_type, n, k)?;
     // 4. 定数の`y`（閾値が切片の役割をするので常に対象）。相対閾値の`has_no_variation`ではなく
     //    カテゴリの数で判定する（コードの絶対値が大きいと3カテゴリ以上の`y`も定数とみなされるため）。

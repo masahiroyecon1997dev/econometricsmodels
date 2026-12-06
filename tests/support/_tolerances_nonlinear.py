@@ -61,6 +61,14 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         # 相対誤差が増幅する（実測最大 ~1.4e-8、構成要素の係数・SE は ~3e-10）。
         # 合成シナリオの conf_int は 1e-8（実測 ≤1e-9）を維持し、mroz のみ緩める。
         "rtol_mroz_conf_int": 3e-8,
+        # boundary_df0（n=3、残差自由度0）は尤度が平らで、newton が既定の`tol`で停止する点が
+        # 厳密な最適解（scipy で `xatol=1e-14` まで詰めた値）から σ で相対 7.6e-8 ずれる
+        # （survreg は 3e-9）。そのずれが切片で 3.0e-7、SE 3.7e-7、p値 4.5e-7（実測最大）に広がり、
+        # 信頼区間の下端（σ の `σ - 1.96·se` が 0 に近く≈0.03）で 3.2e-6、限界効果で 2.0e-6 まで
+        # 増幅される。点推定・検定統計量・信頼区間ごとに、実測最大の約3倍を置く。
+        "rtol_boundary_df0_point": 1e-6,
+        "rtol_boundary_df0_inference": 5e-6,
+        "rtol_boundary_df0_conf_int": 1e-5,
         # solver="bfgs"/"lbfgs" は newton と異なる最適化経路で、リファレンス
         # （survreg、solver 非依存）から僅かにずれた点に収束する。Logit の
         # `rtol_solver`（1e-3）と同じ位置づけだが Tobit は最適化がよく条件付けられて
@@ -155,6 +163,10 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         # censReg 側の収束限界であって本実装の問題ではない（mroz の厳密照合は
         # `test_tobit_reference.py` が担う）。
         "rtol_mroz": 1e-4,
+        # boundary_df0（`tobit_reference`の同名エントリ参照。実測は主リファレンスと同じ）。
+        "rtol_boundary_df0_point": 1e-6,
+        "rtol_boundary_df0_inference": 5e-6,
+        "rtol_boundary_df0_conf_int": 1e-5,
         # solver="bfgs"/"lbfgs" ケース（`tobit_reference` の同名エントリ参照。ただし
         # crosscheckの実測は変わっていないため1e-7のまま、tobit_referenceのみ
         # 2e-7に緩めた）。

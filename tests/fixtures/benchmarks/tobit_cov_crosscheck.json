@@ -4281,6 +4281,46 @@
         }
       }
     },
+    "boundary_df0": {
+      "classical": {
+        "cov_params": {
+          "const": {
+            "const": 0.797264261369567,
+            "x1": 0.450999982624185,
+            "sigma": -0.208017282391467
+          },
+          "x1": {
+            "const": 0.450999982624185,
+            "x1": 0.679949229773702,
+            "sigma": -0.205878188521546
+          },
+          "sigma": {
+            "const": -0.208017282391467,
+            "x1": -0.205878188521546,
+            "sigma": 0.317380678947455
+          }
+        }
+      },
+      "hc0": {
+        "cov_params": {
+          "const": {
+            "const": 0.388907438101248,
+            "x1": 0.0335605089322191,
+            "sigma": 0.0187200051151227
+          },
+          "x1": {
+            "const": 0.0335605089322192,
+            "x1": 0.286266087391173,
+            "sigma": -0.0632611606779773
+          },
+          "sigma": {
+            "const": 0.0187200051151227,
+            "x1": -0.0632611606779773,
+            "sigma": 0.0157543578878045
+          }
+        }
+      }
+    },
     "solver": {
       "bfgs": {
         "cov_params": {
@@ -4897,7 +4937,7 @@
     "primary_reference": "r-censReg-maxLik",
     "purpose": "R censReg（maxLik）による、Tobitの係数の分散共分散行列（cov_typeごと、末尾にsigmaを含む）。標準誤差のフィクスチャtobit_crosscheck.jsonと同じケース。",
     "source_fixture": "tobit_crosscheck.json",
-    "generated_at": "2026-11-29T00:13:22.903155+00:00",
+    "generated_at": "2026-12-06T09:44:24.601262+00:00",
     "r_version": "4.5.3",
     "AER_version": "1.2.17",
     "survival_version": "3.8.6",

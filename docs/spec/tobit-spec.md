@@ -44,7 +44,8 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
   非識別の十分条件であり必要条件ではない（厳密には「打ち切りカテゴリが`x`の線形結合で完全分離
   可能」であること）が、連続`x`で非分離配置が実データに現れることは考えにくいため保守的に単純化
   している。
-- `n<=k`（`InsufficientObservations`）・`k==0`（`NoRegressors`）・`"const"`列衝突・欠損値
+- `n<=k`（`InsufficientObservations`。`X`が正方なら`σ→0`で尤度が非有界になる必要条件の違反）。`n==k+1`は推定できる（全観測が非打ち切りなら`σ̂²=RSS/n`が有限）が、`hc1`/`cluster`は`n/(n-k-1)`等が定義できないため`n<=k+1`を弾く。`n>k`でも`σ→0`に退化する入力は`NonConvergence`で捕捉する。
+  その他の検査として、`k==0`（`NoRegressors`）・`"const"`列衝突・欠損値
   （NaN/無限大）・`x`列のnull・`cluster`のnull検証はLogitと共通（共有インフラ）。`x`に`"sigma"`
   列があると、`TobitResult`が`param_names`末尾に付ける合成名`"sigma"`と衝突するためエラー
   （`"const"`列衝突と同型、engine_pybind境界の`validate_no_sigma_collision`）。
@@ -70,7 +71,7 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
   （`AER::tobit`の`summary.tobit`と同じ方式。切片以外の係数が同時にゼロという帰無仮説を
   `cov_params`から直接計算し、`llnull`のための追加最適化が不要）。
 - `df_model = k - k_constant`（OLSと同じ定義。Logit/Probitの`k-1`固定とは異なる）。
-  `df_resid = n - (k+1)`（`AER::tobit`/`survreg`の`df.residual`と同じく`σ`を含む総パラメータ数を
+  `df_resid = n - (k+1)`（`n<=k`を弾くので非負。順序モデルは符号付きで負になりうる）（`AER::tobit`/`survreg`の`df.residual`と同じく`σ`を含む総パラメータ数を
   差し引く）。`aic`/`bic`も総パラメータ数`k+1`を使う（`σ`は真に推定されたパラメータ）。
 - `cov_params`（`β∪{σ}`の`(k+1)×(k+1)`）はPython側に公開する（`ols-spec.md`「結果構造体」参照）。
   `predict()`/`marginal_effects()`/`censoring_fit_check()`が使う状態は、非公開フィールド
@@ -421,6 +422,12 @@ Tobit固有の差分:
   `heteroskedastic`＝`σ_i = exp(0.5·x1)`の乗法的不均一分散で Tobit MLE の等分散仮定に対する誤設定
   → ロバスト共分散 opg/hc0/hc1 と classical が乖離、点推定は擬似真値に一致）、悪条件
   （`small_n`、`moderate_multicollinearity`、`high_condition_number`、`scale_variance_mild`）。
+  `boundary_df0`（`n=k+1=3`、非打ち切り2件・左打ち切り1件、残差自由度0）は、`classical`・`hc0`だけで比べる
+  （`hc1`・`cluster`は小標本補正、`opg`は`Ψ=Σsᵢsᵢ'`の可逆性が`n>p`を要する。MLEではスコアの和が0で`rank(Ψ)<=n-1`のため。`opg`は`n=k+1`では標準誤差が桁違いに大きくなるので、観測数不足として弾く）。seed 22は、3観測では
+  打ち切り観測の位置で`σ→0`に退化するseedが多いので、本実装・`AER::tobit`・`censReg`がそろって
+  収束するものを選んだ。`newton`が既定の`tol`でσの最大値の相対`7.6e-8`手前で止まる（尤度が平ら）ため、
+  許容誤差は点推定`1e-6`・SE等`5e-6`・信頼区間`1e-5`（`tests/support/_tolerances_nonlinear.py`。実測最大の約3倍）。R側は`summary.tobit`が残差自由度0で失敗するので、
+  Wald統計量の独立チェックを残差自由度が正のときだけ行う。
   `perfect_multicollinearity`は`ComputationError`パス専用、`scale_variance`（比 1e6）は参照実装との
   数値比較の対象外（Tobit の全体 Wald 検定は相関スケール化した部分行列で判定するため失敗せず、
   単位を揃えたデータと統計量が一致することを`test_tobit_validation.py`で確認する。

@@ -62,5 +62,9 @@
   "outlier_regressor": [
     -0.039488,
     null
+  ],
+  "boundary_df0": [
+    -0.717341,
+    null
   ]
 }

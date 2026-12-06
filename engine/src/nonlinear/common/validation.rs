@@ -274,12 +274,36 @@ pub fn validate_has_regressors(n: usize, k: usize) -> Result<(), MleError> {
     Ok(())
 }
 
-/// 観測数`n`がパラメータ数`k`以下の場合にエラーを返す。`k`の意味は呼び出し側に委ねる
-/// （Logit/Probitでは`input.k()`＝`β`の数（定数項含む）、Tobitでは`k+1`＝`β`の数+`logσ`、
-/// つまり総最適化パラメータ数を渡す。`tobit.rs`のモジュールdocコメント参照）。
+/// 観測数`n`がパラメータ数`k`以下の場合にエラーを返す。`k`の意味は呼び出し側に委ねる。
+///
+/// Logit/Probitでは`k`は`β`の数（定数項含む）で、`n<=k`は有限で一意なMLEが存在しない入力
+/// （`n<k`はランク落ち、`n==k`でフルランクなら`Xθ`を任意にでき完全分離になる）なので、
+/// 必要条件の違反を最適化の前に早期に報告する検査である。Tobitでは`β`の数`k`を渡す
+/// （`n==k`で`X`が正方なら`σ→0`で尤度が非有界）。`n>k`でも退化は起こりうるが、
+/// それは収束後の検査（`NonConvergence`等）が捕捉する。順序ロジット/プロビットでは呼ばない
+/// （有限のMLEが存在する`n<=k+K-1`があり、分離・特異は収束前後の既存の検査が捕捉する）。
 pub fn validate_sufficient_observations(n: usize, k: usize) -> Result<(), MleError> {
     if n <= k {
         return Err(CommonError::InsufficientObservations { n, k }.into());
+    }
+    Ok(())
+}
+
+/// `cov_type`が`Hc1`・`Cluster`・`Opg`のとき、`n>p`（`p`は総最適化パラメータ数）を要求する。
+/// `Hc1`・`Cluster`は小標本補正（`n/(n-p)`・`(n-1)/(n-p)`）が定義できる条件で、`Opg`は
+/// `Ψ=Σ sᵢsᵢ'`が可逆になる条件（MLEではスコアの和が0なので`rank(Ψ)<=n-1`であり、`n>p`が要る。
+/// 満たさないと標準誤差が桁違いに大きい値になり、エラーにならない場合がある）。
+/// `Classical`・`Hc0`は`n<=p`でも推定できる（Tobitの`n==k+1`、順序モデルの`n<=k+K-1`）。
+pub fn validate_observations_for_cov_type(
+    cov_type: &CovType,
+    n: usize,
+    p: usize,
+) -> Result<(), MleError> {
+    if matches!(
+        cov_type,
+        CovType::Hc1 | CovType::Opg | CovType::Cluster { .. }
+    ) {
+        validate_sufficient_observations(n, p)?;
     }
     Ok(())
 }

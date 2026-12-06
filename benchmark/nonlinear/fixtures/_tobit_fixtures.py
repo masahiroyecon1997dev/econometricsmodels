@@ -37,10 +37,12 @@ from benchmark.common import (
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.nonlinear.constants import (
+    BOUNDARY_COV_TYPES,
     NON_CLUSTER_COV_TYPES,
     NON_NEWTON_SOLVERS,
 )
 from benchmark.nonlinear.datasets import (
+    TOBIT_BOUNDARY_SCENARIOS,
     TOBIT_ERROR_PATH_SCENARIOS,
     TOBIT_SCENARIOS,
 )
@@ -52,7 +54,10 @@ from benchmark.nonlinear.references.scipy_tobit import (
 
 # 数値比較する合成シナリオ（エラーパス専用シナリオを除いた全て）。
 NUMERIC_SCENARIOS = [
-    s for s in TOBIT_SCENARIOS if s not in TOBIT_ERROR_PATH_SCENARIOS
+    s
+    for s in TOBIT_SCENARIOS
+    if s not in TOBIT_ERROR_PATH_SCENARIOS
+    and s not in TOBIT_BOUNDARY_SCENARIOS
 ]
 
 # 各シナリオで回す cov_type は `NON_CLUSTER_COV_TYPES`。cluster はグルーピングの動作確認が
@@ -177,7 +182,7 @@ def build(engine: str) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
 
-        for scenario in NUMERIC_SCENARIOS:
+        for scenario in [*NUMERIC_SCENARIOS, *TOBIT_BOUNDARY_SCENARIOS]:
             lower, upper = bounds[scenario]
             df, true_beta = load_frozen_dataset("tobit", scenario)
             csv_path = tmpdir / f"{scenario}.csv"
@@ -189,7 +194,12 @@ def build(engine: str) -> dict:
             formula = "y ~ " + " + ".join(x_cols)
 
             fixtures[scenario] = {}
-            for cov_type in NON_CLUSTER_COV_TYPES:
+            cov_types = (
+                BOUNDARY_COV_TYPES
+                if scenario in TOBIT_BOUNDARY_SCENARIOS
+                else NON_CLUSTER_COV_TYPES
+            )
+            for cov_type in cov_types:
                 result = _run(
                     csv_path,
                     formula,
@@ -321,7 +331,9 @@ def build(engine: str) -> dict:
             "非打ち切り区間が線形予測子の散らばりよりずっと狭く、標準化した下限 >=3 かつ"
             "上限が有限、および上限 <=-3 かつ下限が有限の観測を含む）・誤差構造（high_variance/heteroskedastic）・悪条件"
             "（small_n/moderate_multicollinearity/high_condition_number/"
-            "scale_variance_mild）を含む。heteroskedastic は Tobit MLE の等分散仮定に"
+            "scale_variance_mild）を含む。boundary_df0（n=k+1=3、非打ち切り2件・左打ち切り1件、"
+            "残差自由度0）は classical と hc0 だけで比べる（hc1・cluster・opg は n>k+1 を要する）。"
+            "heteroskedastic は Tobit MLE の等分散仮定に"
             "対する誤設定で opg/hc0/hc1 と classical が乖離する（点推定は擬似真値に一致）。"
             "perfect_multicollinearity / scale_variance シナリオは含まない"
             "（ComputationError の発生確認のみ、test_tobit_validation.py で凍結 CSV に対して確認）。"

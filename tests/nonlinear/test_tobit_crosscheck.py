@@ -31,7 +31,10 @@ import pytest
 from _constants import BENCHMARKS_DIR
 from _tolerances import TOLERANCES
 
-from benchmark.nonlinear.constants import NON_CLUSTER_COV_TYPES
+from benchmark.nonlinear.constants import (
+    BOUNDARY_COV_TYPES,
+    NON_CLUSTER_COV_TYPES,
+)
 
 _TOL = TOLERANCES["tobit_crosscheck"]
 FIXTURE_PATH = BENCHMARKS_DIR / "tobit_crosscheck.json"
@@ -58,6 +61,15 @@ def _tolerances(scenario: str) -> dict:
     }
 
 
+def _boundary_tolerances() -> dict:
+    return {
+        "rtol_point": _TOL["rtol_boundary_df0_point"],
+        "rtol_inference": _TOL["rtol_boundary_df0_inference"],
+        "rtol_conf_int": _TOL["rtol_boundary_df0_conf_int"],
+        "atol": _TOL["atol"],
+    }
+
+
 def _solver_tolerances() -> dict:
     rtol = _TOL["rtol_solver"]
     return {
@@ -78,6 +90,18 @@ def test_matches_censreg(fixtures, scenario, cov_type):
     res = _checks.build_fit(scenario, cov_type, ref)
     _checks.check_result(
         res, ref, f"{scenario}/{cov_type}", **_tolerances(scenario)
+    )
+
+
+@pytest.mark.parametrize("cov_type", BOUNDARY_COV_TYPES)
+@pytest.mark.parametrize("scenario", _checks.BOUNDARY_SCENARIOS)
+def test_boundary_df0_matches_censreg(fixtures, scenario, cov_type):
+    """`n = k + 1`（残差自由度0）は、`hc1`・`cluster`・`opg`以外で推定できる。"""
+    ref = fixtures["synthetic"][scenario][cov_type]
+    res = _checks.build_fit(scenario, cov_type, ref)
+    assert res.df_resid == 0
+    _checks.check_result(
+        res, ref, f"{scenario}/{cov_type}", **_boundary_tolerances()
     )
 
 

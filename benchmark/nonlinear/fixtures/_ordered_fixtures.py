@@ -46,10 +46,12 @@ from benchmark.common.dgp_constants import (
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.common.load_wooldridge import load_happiness_ordered
 from benchmark.nonlinear.constants import (
+    BOUNDARY_COV_TYPES,
     CONFIDENCE_LEVEL_NON_DEFAULT,
     NON_CLUSTER_COV_TYPES,
     ORDERED_STATSMODELS_COV_TYPES,
 )
+from benchmark.nonlinear.datasets import ORDERED_BOUNDARY_SCENARIOS
 from benchmark.nonlinear.references.ordered import (
     polr_reference_settings,
     polr_reference_versions,
@@ -78,6 +80,10 @@ NUMERIC_SCENARIOS = [
     "heteroskedastic",
 ]
 
+# 観測数が総パラメータ数に等しく、`BOUNDARY_COV_TYPES`だけで比べるシナリオ
+# （`ORDERED_BOUNDARY_SCENARIOS`。`NUMERIC_SCENARIOS`の全`cov_type`の対象外）。
+BOUNDARY_SCENARIOS = list(ORDERED_BOUNDARY_SCENARIOS)
+
 # 参照実装を尺度を戻したデータで回すシナリオと、凍結CSVの列に掛かっている倍率
 # （`benchmark/nonlinear/references/ordered.py`のモジュール docstring 参照）。
 ORDERED_X_SCALES = {
@@ -102,6 +108,8 @@ _STATSMODELS_NOTE = (
     "元の尺度に戻した。pred_tableはstatsmodelsの表からAllの行・列を落とし、"
     "位置のラベルをyのコードに読み替えた。cov_typeはclassical・hc0・cluster"
     "（hc1・opgは{prefix}_crosscheck.jsonのRが主リファレンス）。"
+    "boundary_df0（n=k+K-1、残差自由度0）はclassicalとhc0だけで比べた"
+    "（hc1・cluster・opgはn>pを要する）。"
     "happinessのyはhappyを1=not too happy・2=pretty happy・3=very happyに直し、"
     "使う列の欠損行を除いた。beautyのyはlooks。"
 )
@@ -125,6 +133,7 @@ _POLR_NOTE = (
     "margeff_ererはerer::ocME（rev.dum=FALSE）の平均点の効果と解析的なデルタ法の"
     "SEで、classicalかつ説明変数が2つ以上のときだけ（他はnull）。"
     "scale_varianceの限界効果は効果・SE・信頼区間を1/s倍で元の尺度に戻した。"
+    "boundary_df0（n=k+K-1、残差自由度0）はclassicalとhc0だけで比べた。"
 )
 
 # リンクごとに`_meta`の`note`の末尾へ足す文（logit は既存のフィクスチャの文面を保つため空）。
@@ -179,6 +188,13 @@ def build_statsmodels_fixtures(link: str) -> dict:
                 link=link,
             )
             for cov_type in ORDERED_STATSMODELS_COV_TYPES
+        }
+
+    for scenario in BOUNDARY_SCENARIOS:
+        df, x_cols = load_scenario(link, scenario)
+        fixtures[scenario] = {
+            cov_type: run_statsmodels_ordered(df, x_cols, cov_type, link=link)
+            for cov_type in BOUNDARY_COV_TYPES
         }
 
     df, x_cols = load_scenario(link, "baseline")
@@ -252,6 +268,13 @@ def build_polr_fixtures(link: str) -> dict:
         fixtures[scenario] = {
             cov_type: run_polr_r(df, cov_type, x_scales=scales, link=link)
             for cov_type in NON_CLUSTER_COV_TYPES
+        }
+
+    for scenario in BOUNDARY_SCENARIOS:
+        df, _ = load_scenario(link, scenario)
+        fixtures[scenario] = {
+            cov_type: run_polr_r(df, cov_type, link=link)
+            for cov_type in BOUNDARY_COV_TYPES
         }
 
     df, _ = load_scenario(link, "baseline")

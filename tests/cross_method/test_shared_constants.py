@@ -651,9 +651,37 @@ def test_binary_choice_numeric_scenarios_cover_every_dataset_scenario():
 def test_ordered_numeric_scenarios_cover_every_dataset_scenario():
     expected = _without(
         nonlinear_datasets.ORDERED_SCENARIOS,
-        nonlinear_datasets.ORDERED_ERROR_PATH_SCENARIOS,
+        [
+            *nonlinear_datasets.ORDERED_ERROR_PATH_SCENARIOS,
+            *nonlinear_datasets.ORDERED_BOUNDARY_SCENARIOS,
+        ],
     )
     assert sorted(_ordered_fixtures.NUMERIC_SCENARIOS) == sorted(expected)
+
+
+def test_ordered_boundary_scenarios_are_the_dataset_boundary_scenarios():
+    # 全`cov_type`を回す`NUMERIC_SCENARIOS`とは別に、`BOUNDARY_COV_TYPES`だけで比べる。
+    assert _ordered_fixtures.BOUNDARY_SCENARIOS == ["boundary_df0"]
+    assert set(nonlinear_datasets.ORDERED_BOUNDARY_SCENARIOS) <= set(
+        nonlinear_datasets.ORDERED_SCENARIOS
+    )
+
+
+def test_tobit_boundary_scenarios_are_the_dataset_boundary_scenarios():
+    assert _tobit_fixtures.TOBIT_BOUNDARY_SCENARIOS == ("boundary_df0",)
+    assert set(_tobit_fixtures.TOBIT_BOUNDARY_SCENARIOS) <= set(
+        nonlinear_datasets.TOBIT_SCENARIOS
+    )
+    assert not set(_tobit_fixtures.NUMERIC_SCENARIOS) & set(
+        _tobit_fixtures.TOBIT_BOUNDARY_SCENARIOS
+    )
+
+
+def test_boundary_cov_types_exclude_the_ones_that_need_the_sample_size():
+    # hc1・clusterは小標本補正、opgはスコアの外積和（階数が`n`以下）が観測数に依る。
+    from benchmark.nonlinear.constants import BOUNDARY_COV_TYPES
+
+    assert BOUNDARY_COV_TYPES == ["classical", "hc0"]
 
 
 def test_fe_scenarios_cover_every_dataset_scenario():

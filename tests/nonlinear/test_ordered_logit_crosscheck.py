@@ -29,8 +29,14 @@ from econometricsmodels import (
     OrderedLogitResults,
 )
 
-from benchmark.nonlinear.constants import NON_CLUSTER_COV_TYPES
-from benchmark.nonlinear.fixtures._ordered_fixtures import NUMERIC_SCENARIOS
+from benchmark.nonlinear.constants import (
+    BOUNDARY_COV_TYPES,
+    NON_CLUSTER_COV_TYPES,
+)
+from benchmark.nonlinear.fixtures._ordered_fixtures import (
+    BOUNDARY_SCENARIOS,
+    NUMERIC_SCENARIOS,
+)
 
 MODEL = _ordered.OrderedChoiceModel(
     link="logit",
@@ -52,6 +58,14 @@ def fixtures() -> dict:
 @pytest.mark.parametrize("scenario", NUMERIC_SCENARIOS)
 def test_matches_r_polr(fixtures, scenario, cov_type):
     _ordered.check_matches_r_polr(MODEL, fixtures, scenario, cov_type)
+
+
+@pytest.mark.parametrize("cov_type", BOUNDARY_COV_TYPES)
+@pytest.mark.parametrize("scenario", BOUNDARY_SCENARIOS)
+def test_boundary_df0_matches_r_polr(fixtures, scenario, cov_type):
+    """`n = k + K - 1`（残差自由度0）は、`hc1`・`cluster`・`opg`以外で推定できる。"""
+    _ordered.check_matches_r_polr(MODEL, fixtures, scenario, cov_type)
+    assert MODEL.fit_scenario(scenario, cov_type).df_resid == 0
 
 
 def test_cluster_matches_r_polr(fixtures):

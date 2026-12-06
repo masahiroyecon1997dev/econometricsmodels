@@ -1411,7 +1411,10 @@ def check_column_named_like_a_non_existent_cutpoint_succeeds(
 
 
 def check_insufficient_observations_raises(model, dataset) -> None:
-    """観測数は傾きと閾値の総数より多くなければならない（`n = k + K - 1`で失敗）。"""
+    """小標本補正が要る`hc1`は、観測数が傾きと閾値の総数より多くなければならない。
+
+    `n = k + K - 1`でも、他の`cov_type`は観測数だけでは弾かない。
+    """
     df = _with_y(dataset, [1, 2, 3, 2])
     with raises_error(
         ErrorCode.INSUFFICIENT_OBSERVATIONS,
@@ -1419,6 +1422,61 @@ def check_insufficient_observations_raises(model, dataset) -> None:
         n_params=4,
         min_obs=5,
     ):
+        model.estimator_cls(
+            df,
+            y="y",
+            x=X,
+            options=model.options_cls(cov_type="hc1"),
+        ).fit()
+
+
+def check_observations_not_above_slopes_raises(model, dataset) -> None:
+    """`n <= k`は、暗黙の切片を加えた設計が必ずランク落ちになるので観測数不足。"""
+    df = _with_y(dataset, [1, 2, 3]).with_columns(
+        (pl.col("x1") ** 2).alias("x3")
+    )
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        n_obs=3,
+        n_params=3,
+        min_obs=4,
+    ):
+        model.estimator_cls(df, y="y", x=["x1", "x2", "x3"]).fit()
+
+
+def check_opg_and_cluster_need_more_observations_than_parameters(
+    model, dataset
+) -> None:
+    """`opg`・`cluster`も`hc1`と同じく`n > k + K - 1`を要する。
+
+    OPG行列はMLEでスコアの和が0なので階数が`n - 1`以下になり、`n <= p`では逆行列が
+    定義できない。`cluster`は小標本補正が定義できない。
+    """
+    df = _with_y(dataset, [1, 2, 3, 2]).with_columns(
+        pl.Series("g", ["a", "b", "a", "b"])
+    )
+    for opts in (
+        model.options_cls(cov_type="opg"),
+        model.options_cls(cov_type="cluster", cluster="g"),
+    ):
+        with raises_error(
+            ErrorCode.INSUFFICIENT_OBSERVATIONS,
+            n_obs=4,
+            n_params=4,
+            min_obs=5,
+        ):
+            model.estimator_cls(df, y="y", x=X, options=opts).fit()
+
+
+def check_fewer_observations_than_parameters_is_reported_by_the_fit(
+    model, dataset
+) -> None:
+    """`k < n < k + K - 1`（`df_resid`が負になる入力）は、観測数ではなく分離として報告する。
+
+    `classical`・`hc0`は観測数だけでは弾かず、有限のMLEが無いことを収束後の検査が見つける。
+    """
+    df = _with_y(dataset, [1, 2, 3])
+    with raises_error(ErrorCode.SEPARATION_DETECTED):
         model.estimator_cls(df, y="y", x=X).fit()
 
 

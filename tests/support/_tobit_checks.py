@@ -49,6 +49,8 @@ from benchmark.nonlinear.fixtures import _tobit_fixtures
 # `benchmark.nonlinear.constants`。
 SCENARIOS = _tobit_fixtures.NUMERIC_SCENARIOS
 BASELINE_SCENARIO = _tobit_fixtures.BASELINE_SCENARIO
+# 観測数が総パラメータ数に等しい境界シナリオ（`BOUNDARY_COV_TYPES`だけで比べる）。
+BOUNDARY_SCENARIOS = list(_tobit_fixtures.TOBIT_BOUNDARY_SCENARIOS)
 
 MARGEFF_TARGETS = [
     "expected_latent",

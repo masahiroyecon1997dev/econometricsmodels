@@ -313,7 +313,7 @@ pub struct OrderedProbitResult {
     #[pyo3(get)]
     pub df_model: usize,
     #[pyo3(get)]
-    pub df_resid: usize,
+    pub df_resid: i64,
     #[pyo3(get)]
     pub converged: bool,
     #[pyo3(get)]

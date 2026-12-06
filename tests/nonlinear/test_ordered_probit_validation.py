@@ -124,6 +124,26 @@ def test_insufficient_observations_raises(ordered_dataset):
     _ordered.check_insufficient_observations_raises(MODEL, ordered_dataset)
 
 
+def test_observations_not_above_slopes_raises(ordered_dataset):
+    _ordered.check_observations_not_above_slopes_raises(MODEL, ordered_dataset)
+
+
+def test_opg_and_cluster_need_more_observations_than_parameters(
+    ordered_dataset,
+):
+    _ordered.check_opg_and_cluster_need_more_observations_than_parameters(
+        MODEL, ordered_dataset
+    )
+
+
+def test_fewer_observations_than_parameters_is_reported_by_the_fit(
+    ordered_dataset,
+):
+    _ordered.check_fewer_observations_than_parameters_is_reported_by_the_fit(
+        MODEL, ordered_dataset
+    )
+
+
 def test_boundary_df1_succeeds():
     _ordered.check_boundary_df1_succeeds(MODEL)
 

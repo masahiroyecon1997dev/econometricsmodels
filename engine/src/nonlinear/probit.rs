@@ -157,7 +157,7 @@ pub struct ProbitEstimator {
     /// `include_intercept`の値に関わらず常にこの式。`LogitEstimator`と同じ）
     df_model: usize,
     /// 残差自由度 `n-k`
-    df_resid: usize,
+    df_resid: i64,
 }
 
 impl ProbitEstimator {
@@ -338,7 +338,7 @@ impl ProbitEstimator {
     }
 
     /// 残差自由度（`n-k`）
-    pub fn df_resid(&self) -> usize {
+    pub fn df_resid(&self) -> i64 {
         self.df_resid
     }
 

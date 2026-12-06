@@ -37,7 +37,22 @@ linearmodels（`RandomEffects`）に対応が無いため engine 単独で測る
 比較）には影響しない。`_fit_once_engine`は`cov_type="dk"`のときのみ
 `dk_time=_TIME_COL`を渡す（`dk`以外で渡すと`ValidationError`）。
 
-2-way軸は無い（RE自体がv1で2-wayをスコープ外にしているため、`extra_methods=()`）。
+## 2-wayの計測（method軸の流用）
+
+2-way（`effects=[entity, time]`）は`compare_fe.py`と同じ`extra_methods`の仕組みを流用し、代表点1つ
+（既定の標準誤差・k=n_sweep_fixed_k・n=n_sweep[-1]）だけ追加計測する。`linearmodels.RandomEffects`は
+1-wayしか持たないので、2-wayは **engine単独**（`PerfAdapter.method_libraries`）で、比較相手は無い。
+
+| method | `effects` | データ | 見るもの |
+|---|---|---|---|
+| `one_way` | entity | 均衡（N×T=6） | n・k・cov軸の既定 |
+| `two_way` | entity, time | 均衡（T=12） | 3つの重みの閉形式 |
+| `two_way_unbalanced` | entity, time | 均衡（T=12）の各行を確率0.7で残す（個体は最低2行） | 対称平方根の変換。小さい方の次元（時点）は12水準なので変換は軽く、内部の交互射影が主 |
+| `two_way_unbalanced_square` | entity, time | 個体数＝時点数＝`√n`の均衡パネルから各行を確率0.7で残す | 小さい方の次元が約1,000水準で、対称平方根の変換（節点ごとの密行列の分解）が主 |
+
+2-wayの時点数が12なのは、時点平均のbetween回帰が`k + 1`個の係数を推定し`T > k + 1`が要るため（T=6では
+k=5の代表点で`fit()`が拒否する）。`two_way_unbalanced_square`は、実際の観測数が要求した`n`の約7割になる点と、水準数が`√n`なので次元の上限
+（3,000）を超える`n`（約900万以上）では使えない点に注意する。
 
 ## dk は k=5 < T=6 の境界に依存する
 
@@ -89,7 +104,10 @@ RE の `cluster` と `dk` は、engine が fixest/Stata 型の小標本補正と
 
 from __future__ import annotations
 
+import math
+
 import linearmodels
+import numpy as np
 import pandas as pd
 import polars as pl
 
@@ -105,8 +123,21 @@ from performance._perf_harness import (
 _ENTITY_COL = "entity"
 _TIME_COL = "time"
 
+# method（固定効果の構造）ごとの`effects`。
+_EFFECTS = {
+    "one_way": [_ENTITY_COL],
+    "two_way": [_ENTITY_COL, _TIME_COL],
+    "two_way_unbalanced": [_ENTITY_COL, _TIME_COL],
+    "two_way_unbalanced_square": [_ENTITY_COL, _TIME_COL],
+}
+_TWO_WAY_METHODS = tuple(m for m in _EFFECTS if m != "one_way")
+
 # T（時点数）を固定しNをスイープする（`compare_fe.py`と同じ方針・同じ値）。
 _N_PERIODS_FIXED = 6
+
+# 2-wayの時点数。時点平均のbetween回帰が`[1, x̄_t]`の`k + 1`個の係数を推定するので、`T > k + 1`が要る
+# （k軸の上限の20には足りないが、2-wayはn_sweep_fixed_k=5の代表点だけで測る）。
+_N_PERIODS_TWO_WAY = 12
 
 # DKバンド幅は時点数Tベース（`compare_fe.py`と同じ理由）。
 _DK_BANDWIDTH = hac_auto_lag(_N_PERIODS_FIXED)
@@ -126,16 +157,58 @@ _COV_CASES = (
 )
 
 
-def _build_dataframe(n: int, k: int, seed: int) -> pl.DataFrame:
-    n_entities = max(1, n // _N_PERIODS_FIXED)
+def _build_dataframe(
+    n: int, k: int, seed: int, n_periods: int = _N_PERIODS_FIXED
+) -> pl.DataFrame:
+    n_entities = max(1, n // n_periods)
     df, _ = generate_fe_dataset(
         "baseline",
         n_entities=n_entities,
-        n_periods=_N_PERIODS_FIXED,
+        n_periods=n_periods,
         k=k,
         seed=seed,
     )
     return df
+
+
+# 不均衡パネルは、各行を確率`_KEEP_PROB`で残して作る（個体は最低`_MIN_ROWS`行）。データ生成の乱数列と
+# 重ならないよう、間引きには`seed`から派生した別の乱数列を使う（`compare_fe.py`と同じ方針）。
+_UNBALANCED_STREAM = 1
+_KEEP_PROB = 0.7
+_MIN_ROWS = 2
+
+
+def _thin(df: pl.DataFrame, seed: int) -> pl.DataFrame:
+    """均衡パネルの行を無作為に間引く（個体は最低`_MIN_ROWS`行を残す）。"""
+    rng = np.random.default_rng([seed, _UNBALANCED_STREAM])
+    return (
+        df.with_columns(pl.Series("keep", rng.random(df.height) < _KEEP_PROB))
+        .filter(
+            pl.col("keep")
+            | (pl.col("keep").sum().over(_ENTITY_COL) < _MIN_ROWS)
+            & (pl.int_range(pl.len()).over(_ENTITY_COL) < _MIN_ROWS)
+        )
+        .drop("keep")
+    )
+
+
+def _build_two_way_dataframe(n: int, k: int, seed: int) -> pl.DataFrame:
+    return _build_dataframe(n, k, seed, _N_PERIODS_TWO_WAY)
+
+
+def _build_unbalanced_dataframe(n: int, k: int, seed: int) -> pl.DataFrame:
+    return _thin(_build_dataframe(n, k, seed, _N_PERIODS_TWO_WAY), seed)
+
+
+def _build_unbalanced_square_dataframe(
+    n: int, k: int, seed: int
+) -> pl.DataFrame:
+    """個体数＝時点数＝`√n`の均衡パネルから行を間引く（モジュールdocstring参照）。"""
+    side = max(2, math.isqrt(n))
+    df, _ = generate_fe_dataset(
+        "baseline", n_entities=side, n_periods=side, k=k, seed=seed
+    )
+    return _thin(df, seed)
 
 
 def _build_pandas_df(df: pl.DataFrame) -> pd.DataFrame:
@@ -167,7 +240,7 @@ def _fit_once_engine(ctx: FitContext):
         ctx.df,
         y=ctx.y_col,
         x=ctx.x_cols,
-        effects=[_ENTITY_COL],
+        effects=_EFFECTS[ctx.method],
         options=options,
     ).fit()
 
@@ -175,6 +248,9 @@ def _fit_once_engine(ctx: FitContext):
 def _fit_once_linearmodels(ctx: FitContext):
     from linearmodels.panel import RandomEffects
 
+    if ctx.method != "one_way":
+        # `RandomEffects`は1-wayしか持たない（`method_libraries`でengine単独にしている）。
+        raise ValueError(f"linearmodels has no {ctx.method!r} model")
     mod = RandomEffects(
         ctx.pandas_df[ctx.y_col], ctx.pandas_df[["const", *ctx.x_cols]]
     )
@@ -235,6 +311,14 @@ RE_ADAPTER = PerfAdapter(
     build_dataframe=_build_dataframe,
     build_pandas_df=_build_pandas_df,
     fit_once=_fit_once,
+    default_method="one_way",
+    extra_methods=_TWO_WAY_METHODS,
+    method_dataframes={
+        "two_way": _build_two_way_dataframe,
+        "two_way_unbalanced": _build_unbalanced_dataframe,
+        "two_way_unbalanced_square": _build_unbalanced_square_dataframe,
+    },
+    method_libraries=dict.fromkeys(_TWO_WAY_METHODS, ("engine",)),
 )
 
 
@@ -242,6 +326,9 @@ RE_ADAPTER = PerfAdapter(
 # 崩れたら、計測の途中で engine の ValidationError になる前にここで気づく。
 if RE_ADAPTER.n_sweep_fixed_k >= _N_PERIODS_FIXED:
     raise ValueError("cov-sweep dk needs n_sweep_fixed_k < _N_PERIODS_FIXED")
+# 2-wayの時点平均のbetween回帰は`T > k + 1`が要る（`_N_PERIODS_TWO_WAY`のコメント参照）。
+if _N_PERIODS_TWO_WAY <= RE_ADAPTER.n_sweep_fixed_k + 1:
+    raise ValueError("two-way needs _N_PERIODS_TWO_WAY > n_sweep_fixed_k + 1")
 
 
 if __name__ == "__main__":

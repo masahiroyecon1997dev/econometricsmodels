@@ -16,7 +16,7 @@
 - **`RandomEffects`の切片**: `linearmodels.RandomEffects`は明示的な定数列が無いと切片を推定しないため、`build_pandas_df`でMultiIndex構築に加え`pdf["const"] = 1.0`を追加する（計測区間の外）。
 - **cov_type**: n軸・k軸は既定の classical のみ。標準誤差の種類は **cov軸**（n=100,000・k=5）で全て測る: classical・hc1・hc2・hc3・cluster（entity）・dk（FEと同じ構成、`fe.md`参照）。cluster の行は`cluster`に個体の列を指定するので、binding がその列を抽出・コード化する時間を含む（0.11.0 より前の、engine が`effects`の列を流用していた数値とは、この分の差が出うる）。`hc2`/`hc3` は linearmodels に対応が無いため engine 単独。以前は classical と hac(dk) の2点を実装時の実測で手書き選定していた（hac が最重量: engine 0.4151s、classical の 0.2692s に対し +54%）。
 - **`dk_time`**: `REOptions.dk_time`は`cov_type="dk"`のHAC時点列専用（ハウスマン検定は常に1-way比較で影響を受けない）。本スクリプトは`cov_type="dk"`のときのみ`dk_time`を渡す。
-- **2-way軸なし**: REはv1で2-wayをスコープ外にしているため（`extra_methods=()`）、FEと異なりmethod軸は無い。
+- **2-wayのmethod軸（engine単独）**: `fe.md`と同じく`extra_methods`を流用し、代表点1つ（classical・k=5・n=1,000,000）で`two_way`（均衡）・`two_way_unbalanced`（各行を確率0.7で残す）・`two_way_unbalanced_square`（個体数＝時点数＝`√n`）を測る。`linearmodels.RandomEffects`は1-wayしか持たず比較相手が無いので、`PerfAdapter.method_libraries`で engine 単独にした。2-wayは時点平均のbetween回帰が`k + 1`個の係数を推定し`T > k + 1`が要るため、時点数は1-wayの6ではなく12にする（T=6・k=5では`fit()`が拒否する）。`two_way_unbalanced`は小さい方の次元が12水準で対称平方根の変換が軽く、`two_way_unbalanced_square`は約1,000水準で変換（節点ごとの密行列の分解）が主になる。後者は水準数が`√n`なので、次元の上限（3,000）を超える約900万行以上では測れない。2-wayのclusterなどは測らない（変換後のデータへの共分散で、1-wayと同じ計算）。
 - **計測範囲の対称性**: engine（`ReEstimator::fit`）は係数・標準誤差と同じ`.fit()`の中でパネル固有R²・F統計量まで常に一括計算する。linearmodelsの`PanelResults`は遅延評価プロパティのため、`.fit()`直後に`params`/`std_errors`/`tstats`/`pvalues`/`rsquared_within`/`rsquared_between`/`rsquared_overall`/`f_statistic.stat`へ明示アクセスして確定させる（`f_statistic`はcov_type非依存のhomoskedastic固定——FEの`f_statistic_robust`とは異なり、engineの`ReEstimator`のF統計量自体がcov_typeに連動しない独自定義のため）。`aic`/`bic`はlinearmodelsが提供しないため対称性を取る対象に含めない。
 - **スイープ軸**: n軸（k=5固定、n=10,000 / 100,000 / 1,000,000）、k軸（n=10,000固定、k=5・20）、cov軸（上記）。n軸・k軸は既定の classical のみ。k軸で dk を測らない理由は「既知の限界」参照。
 
@@ -31,6 +31,7 @@
 - **ハウスマン検定の分だけ engine が余分に計算している（非対称）**: engine の `RE.fit()` は常にハウスマン検定（内部の FE within 推定と補助回帰）まで計算するが、`linearmodels.RandomEffects` には対応する処理が無く、揃えようがない。RE の速度比は engine に不利な方向（過小評価）に偏る。
 - **FE/RE の `cluster` と `dk` は linearmodels と数値が一致しない**: engine は fixest/Stata 型の小標本補正と自由度を意図的に使う（cluster は `G/(G-1)·(n-1)/(n-K)` と t(G-1)、dk は `T/(T-1)·(n-1)/(n-K)` と t(T-1)。linearmodels は `df_resid`）。n=3,000 で標準誤差の最大相対差は FE cluster 1e-3、RE cluster 8e-4、dk 約9.5%（`sqrt(6/5)` と一致、T=6）。差は補正のスカラーで計算量は同等なため、cluster と dk の行も linearmodels と比較するが、速度比は「同等の計算量の推定量どうし」の比較であって数値の一致を保証しない。`classical` と `hc1` は機械精度（1e-15）で一致する。
 - **dk は k=5 でのみ測る（FEと同じ）**: `fit()`が常に計算するハウスマン検定は`X̃`の`k`個を同時Wald検定するが、Driscoll-Kraay共分散のrankは`T-1`以下（時点ごとのスコアの和が正規方程式でゼロになるため）。n_periods=6に対しk=20では検定の部分行列が構造的に特異になるため、engineは`fit()`冒頭で`ValidationError`（`PanelError::InsufficientDkPeriodsForInference`）を返す。k軸は既定の classical のみで、cov軸の dk は k=5 < T=6 の境界ちょうどに依存する。
+- **2-wayのmethod軸は1-wayとデータの形が違い、engine単独で1点だけ**: 2-wayの行は時点数12（個体数`n/12`）、1-wayのn軸は時点数6（個体数`n/6`）で別のDGPなので、行どうしの差を1-wayから2-wayへのコスト差として読まない。2-wayは`linearmodels`に比較相手が無く（`method_libraries`でengine単独）、標準誤差の種類はclassicalだけで、`two_way_unbalanced_square`は水準数が`√n`のため約900万行以上（次元の上限3,000）では測れない。
 - **n=1,000,000での run-to-run 分散が大きい**: 2回のフルスイープでlinearmodelsのclassical/hacの大小関係が変わらないことは確認したが、絶対値は±20%程度変動した（classical 8.25s/10.21s）。計測は開発コンテナ上の少数回のスイープ（`repeats=3`の中央値）であり、大標本での環境ノイズ（メモリ確保・GC等）を排除しきれていない。
 - その他は`ols.md`「既知の限界」と共通。
 

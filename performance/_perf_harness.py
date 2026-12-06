@@ -336,6 +336,11 @@ class PerfAdapter:
             スイープに含まれるため列挙しない。空なら method 軸なし。method 軸は
             既定の標準誤差・k=n_sweep_fixed_k・n=n_sweep[-1] の1点でのみ
             回す（performance-benchmarking.md「方法論」＝代表点で足りる）。
+        method_libraries: method 軸で、method ごとに計測するライブラリを絞る
+            `{method: ライブラリ}`。ここに無い method は既定のケースのライブラリ
+            全て。リファレンス実装が持たない method（REの2-wayは linearmodels に
+            無い）を engine 単独にするために使う。キーは `extra_methods` の値で、
+            値は `libraries` の部分集合であること。
         k_sweep_libraries: k 軸スイープでのみ使うライブラリの部分集合。`None`
             なら `libraries` をそのまま使う。リファレンス実装が k を増やすと
             計測不能になる手法で、k 軸だけ engine 単独に絞るために使う。n 軸・
@@ -393,6 +398,7 @@ class PerfAdapter:
     max_n_iter: Mapping[tuple[str, int], int] = field(default_factory=dict)
     k_sweep: Sequence[int] = (5, 20)
     k_sweep_fixed_n: int = 10_000
+    method_libraries: Mapping[str, Sequence[str]] = field(default_factory=dict)
     k_sweep_libraries: Sequence[str] | None = None
     cluster: str | None = None
     weight_col: str | None = None
@@ -419,6 +425,17 @@ class PerfAdapter:
                 f"{sorted(unknown_methods)} are neither default_method nor "
                 "in extra_methods"
             )
+        for method, libraries in self.method_libraries.items():
+            if method not in self.extra_methods:
+                raise ValueError(
+                    f"{self.method}: method_libraries key {method!r} is not "
+                    "in extra_methods"
+                )
+            if set(libraries) - set(self.libraries):
+                raise ValueError(
+                    f"{self.method}: method_libraries[{method!r}] "
+                    f"{sorted(libraries)} are not in the adapter's libraries"
+                )
         n_axis_ns = {*self.n_sweep, *self.n_sweep_engine_only}
         for method, n in self.max_n_iter:
             if method != self.default_method or n not in n_axis_ns:
@@ -752,7 +769,10 @@ def run_method_sweep(
     k = adapter.n_sweep_fixed_k
     results = []
     for method in adapter.extra_methods:
+        libraries = adapter.method_libraries.get(method)
         for library in _case_libraries(adapter, case):
+            if libraries is not None and library not in libraries:
+                continue
             results.append(
                 _measure_point(
                     adapter,

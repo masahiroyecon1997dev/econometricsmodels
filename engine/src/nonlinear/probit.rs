@@ -197,7 +197,8 @@ impl ProbitEstimator {
     /// OLSのt分布とは異なる）。
     ///
     /// `n <= k`で`CommonError::InsufficientObservations`、`k == 0`で
-    /// `CommonError::NoRegressors`を返す閾値・使い分けは`LogitEstimator::fit`と同じ
+    /// `CommonError::NoRegressors`を返す閾値・使い分け・根拠（`n<=k`は有限で一意なMLEの
+    /// 必要条件の違反で、連結関数に依らない）は`LogitEstimator::fit`と同じ
     /// （後者はLogitのfaer内部panicを修正した経緯があり、
     /// Probitでは当初から同じ検証を入れている）。
     ///

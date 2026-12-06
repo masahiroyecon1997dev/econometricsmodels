@@ -161,14 +161,16 @@ impl LogitEstimator {
     /// 異なる）。
     ///
     /// `n <= k`（観測数が説明変数の数、定数項を含む、以下）のとき`CommonError::
-    /// InsufficientObservations`で弾く閾値はOLSと同じ式だが、根拠は異なる。OLSでは
-    /// 残差自由度`n-k`が0以下だと分散推定が原理的に不可能という数学的必要条件だが、
-    /// LogitのようなMLEベースのモデルでは`n<=k`はほぼ確実に完全分離
-    /// （perfect separation。ある説明変数の値でyの値が完全に分かれてしまい、
-    /// 尤度が発散してMLEが存在しない状態）を引き起こす経験則としての安全側の判断。
-    /// 数学的な必要条件ではないが、後続のProbit/Tobit実装でもこの閾値をそのまま
-    /// 踏襲する（他パッケージがこの水準で明示的な検証をしていない場合でも、
-    /// 発散した推定量を黙って返すよりは早期にエラーにする方針を優先する）。
+    /// InsufficientObservations`で弾く。閾値はOLSと同じ式だが根拠は異なる。OLSでは
+    /// 残差自由度`n-k`が0以下だと分散推定ができないことが理由だが、Logit/Probitでは
+    /// 有限で一意なMLEの存在条件である: `n<k`なら設計行列`X`のランクは`n`以下で`k`未満
+    /// （ランク落ち）、`n==k`で`X`がフルランクなら`X`は正則で`Xθ`を任意のベクトルにできるので、
+    /// `Xθ=c(2y-1)`（`c→∞`）で完全分離（perfect separation。尤度が発散してMLEが存在しない状態）が
+    /// 成り立つ（`y`が定数でない場合。切片ありの定数の`y`は`OutcomeConstant`）。
+    /// よって`n<=k`は必ずランク落ちか完全分離になり、`n>k`は有限で一意なMLEの必要条件
+    /// （十分条件ではない）。この検査は、最適化の前にそれを`InsufficientObservations`として
+    /// 早期に報告するもので、`SingularDesignMatrix`・`SeparationDetected`より先に返る。
+    /// この根拠はProbitにもそのまま成り立つ（`Xθ`を任意にできることに連結関数は関与しない）。
     ///
     /// # Errors
     /// - `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`

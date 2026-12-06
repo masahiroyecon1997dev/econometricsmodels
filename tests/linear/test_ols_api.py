@@ -349,12 +349,17 @@ def test_augment_none_returns_training_data_with_predicted_column(
 
     assert isinstance(augmented, pl.DataFrame)
     assert augmented.height == wide_dataset.height
-    assert augmented.columns == [*wide_dataset.columns, "predicted"]
+    assert augmented.columns == [
+        *wide_dataset.columns,
+        "predicted",
+        "residuals",
+    ]
     for col in wide_dataset.columns:
         assert augmented[col].to_list() == wide_dataset[col].to_list()
 
     expected = res.predict().to_list()
     assert augmented["predicted"].to_list() == expected
+    assert augmented["residuals"].to_list() == res.residuals.to_list()
 
 
 def test_augment_new_data_returns_new_data_with_predicted_column(

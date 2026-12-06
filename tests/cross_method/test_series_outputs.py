@@ -29,10 +29,17 @@ X = ["x1", "x2"]
 RESIDUALS = {
     "OLS": lambda d: OLS(d, "y", X).fit(),
     "WLS": lambda d: WLS(d, "y", X, "w").fit(),
-    "IV": lambda d: IV(d, "y", ["x1"], ["x2"], ["z", "z2"]).fit(),
+    "IV": lambda d: IV(
+        d, "y", x_endog=["x1"], x_exog=["x2"], instruments=["z", "z2"]
+    ).fit(),
     "FE": lambda d: FE(d, "y", X, ["entity"]).fit(),
     "FEIV": lambda d: FEIV(
-        d, "y", ["x1"], ["x2"], ["z", "z2"], ["entity"]
+        d,
+        "y",
+        x_endog=["x1"],
+        x_exog=["x2"],
+        instruments=["z", "z2"],
+        effects=["entity"],
     ).fit(),
     "RE": lambda d: RE(d, "y", X, ["entity"]).fit(),
 }

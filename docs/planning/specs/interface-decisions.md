@@ -65,6 +65,8 @@ Staggered DIDの採用手法等）は、各手法の着手時に設計ノート�
 - FE・REの結果は元データを保持していないので、保持するように変える。pickleはその分大きくなるが、
   「`residuals`を持つ結果は`augment()`で行に並べられる」という一貫性を優先する。
 
+- 実装済み: OLS・WLSは学習データで`predicted`の後ろに`residuals`を付け、IV・FEIV・FE・REは`augment()`で`residuals`だけを付ける。FE・REは`source_data`を保持する（`shared/retained_frame.rs`）。
+
 ### 1.9 プロパティとメソッドの基準
 
 **プロパティは「`fit()`とそのオプションだけで決まる推定結果」、それ以外はメソッドにする。**

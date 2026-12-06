@@ -281,7 +281,8 @@ class FEIVResults:
     - Methods: `first_stage()` (one `FEResults` per endogenous
       variable; the same for both estimators), `fixed_effects()` (the
       estimated effect of every group, for each effects column of the
-      model), `params_table()`.
+      model), `augment()` (the data plus a `"residuals"` column),
+      `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called, the
       same for both estimators): `cragg_donald()`,
       `kleibergen_paap()`, `effective_f()`.
@@ -381,6 +382,26 @@ class FEIVResults:
         A `polars.Series` named `residuals`.
         """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:

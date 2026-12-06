@@ -12,5 +12,6 @@ pub(crate) mod mat_conversion;
 pub(crate) mod option_repr;
 pub(crate) mod option_values;
 pub(crate) mod pickle;
+pub(crate) mod retained_frame;
 pub(crate) mod series;
 pub(crate) mod validation;

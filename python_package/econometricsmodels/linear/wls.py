@@ -348,7 +348,10 @@ class WLSResults:
         """Source data with the predicted values appended as a column.
 
         Same design as `OLSResults.augment()`: weights play no role in
-        either case, matching `predict()`.
+        either case, matching `predict()`. For the training data
+        (`new_data=None`) it also appends a `"residuals"` column (on the
+        original scale, like `residuals`) after `"predicted"`; with
+        `new_data` there is no `"residuals"` column.
 
         Args:
             new_data: Same as `predict()`. If `None` (default), returns
@@ -357,11 +360,13 @@ class WLSResults:
 
         Returns:
             A polars DataFrame: the source data's columns plus
-            `"predicted"`, in the same row order as the source.
+            `"predicted"` (and `"residuals"` for the training data), in
+            the same row order as the source.
 
         Raises:
             ValidationError: Same as `predict()`, or the source data
-                already has a column named `"predicted"` (which would
-                otherwise be silently overwritten).
+                already has a column named `"predicted"` or, for the
+                training data, `"residuals"` (which would otherwise be
+                silently overwritten).
         """
         return self._raw.augment(new_data)

@@ -86,11 +86,14 @@ pickleは永続化形式ではない。パッケージの版をまたぐ互換�
 - **FE**: 固定効果（`FixedEffects`、エンティティ数に比例する辞書）を状態に持つ。`fit()`では計算せず、初回の
   `fixed_effects()`かpickle時に推定量から計算して保持する（使わない利用者の`fit()`の速度を変えないため）。復元した
   結果は推定量を持たず、計算済みの固定効果だけを持つ。
+- **FE・RE**: `augment()`のために`fit()`に渡した`polars.DataFrame`（`source_data`）を状態に持つ（`RetainedFrame`。`FEResult`は`Clone`を
+  派生するので、`Py<PyAny>`を`Python::attach`で複製する型に包む）。pickleはその分大きくなり、`source_data`を持たない旧版のpickleは
+  `PICKLE_FORMAT_MISMATCH`になる。FEIVの`first_stage()`の`FEResult`にも同じ`source_data`を持たせる。
 - **IV**: 第一段階の`OlsEstimator`（設計行列を持つ）を、`fit`で`OLSResult`へ変換して保持する。`first_stage()`は
   `OLSResult::clone_ref`で複製して返し、pickleでは各`OLSResult`がそのまま状態に入る。設計行列を手放すので、
   メモリは減る。
 
-却下した案: 復元時に`source_data`から再推定する（毎回の推定コストがかかる。FE・REの結果と、IVの`first_stage()`
+却下した案: 復元時に`source_data`から再推定する（毎回の推定コストがかかる。IVの`first_stage()`
 由来の結果は元のデータを持たず使えない）、serdeを`engine`に導入する（依存が増え、非公開フィールドの扱いが複雑）、
 推定量の全フィールドを復元する（結果クラスに値のコピーがあり二重管理になる）。
 

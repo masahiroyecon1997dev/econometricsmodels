@@ -23,7 +23,7 @@ print(result.std_errors)
 print(result.hausman_statistic, result.hausman_p_value)
 ```
 
-`REOptions.cov_type` has the same default and support as [FE](fe.md#choosing-the-type-of-standard-error) (`"classical"` by default; `"cluster"` requires `cluster`; `"hc0"` unsupported), and the Driscoll-Kraay type (`cov_type="dk"`) needs `dk_time`. See [Options and results](../api/re.md) for the full list of options. Like FE, RE has no `predict()`, `augment()` or `summary()`.
+`REOptions.cov_type` has the same default and support as [FE](fe.md#choosing-the-type-of-standard-error) (`"classical"` by default; `"cluster"` requires `cluster`; `"hc0"` unsupported), and the Driscoll-Kraay type (`cov_type="dk"`) needs `dk_time`. See [Options and results](../api/re.md) for the full list of options. Like FE, RE has no `predict()` or `summary()`, and `augment()` appends only the `"residuals"` column.
 
 ## Two-way effects
 

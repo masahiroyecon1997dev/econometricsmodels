@@ -216,7 +216,7 @@ pub(crate) fn fit(
     let SelectedData { source, frame } = data;
     let mut result = py.detach(|| fit_frame(&frame, columns, options))?;
     // 診断・`fixed_effects()`・`c_stat()`が入力を作り直すための元のデータとオプション（GILを持って付ける）。
-    result.retain_source(source, options.clone());
+    result.retain_source(py, source, options.clone());
     Ok(result)
 }
 

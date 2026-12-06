@@ -66,7 +66,7 @@ print(result.std_errors)
 print(result.n_groups)  # {"firm": 8}
 ```
 
-There is no intercept, since the fixed effects absorb it. As in `IV`, `FEIVOptions.cov_type` defaults to `"classical"`. When each entity is observed over several periods, classical standard errors are typically too small, so consider `cov_type="cluster"` with `cluster` set to the entity column, or `"dk"` for dependence across entities in the same period. The choices are explained in [FE: choosing the type of standard error](fe.md#choosing-the-type-of-standard-error); `"hc0"` and `"hac"` are not available. Like `IV` and `FE`, `FEIV` has no `predict()`, `augment()` or `summary()`.
+There is no intercept, since the fixed effects absorb it. As in `IV`, `FEIVOptions.cov_type` defaults to `"classical"`. When each entity is observed over several periods, classical standard errors are typically too small, so consider `cov_type="cluster"` with `cluster` set to the entity column, or `"dk"` for dependence across entities in the same period. The choices are explained in [FE: choosing the type of standard error](fe.md#choosing-the-type-of-standard-error); `"hc0"` and `"hac"` are not available. Like `IV` and `FE`, `FEIV` has no `predict()` or `summary()`, and `augment()` appends only the `"residuals"` column.
 
 [GMM](#gmm-estimator) is chosen with `estimator="gmm"`. See [Options and results](../api/fe_iv.md) for the full list of options.
 

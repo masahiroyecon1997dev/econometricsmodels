@@ -24,7 +24,7 @@ use super::common::{
     check_cov_options, least_squares_error_to_pyerr, parse_cov_kind, predict_out_of_sample,
     resolve_cov_type,
 };
-use crate::shared::augment::append_predicted_column;
+use crate::shared::augment::{RESIDUALS_COLUMN, append_predicted_columns};
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{SelectedData, extract_f64_column, extract_f64_columns};
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
@@ -393,7 +393,8 @@ impl WLSResult {
     #[pyo3(signature = (new_data=None))]
     fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
         guard(|| {
-            let (source, predicted) = match new_data {
+            // 残差の列は学習データのときだけ付ける（`new_data`に`y`があっても付けない）。
+            let (source, columns) = match new_data {
                 Some(new_data) => {
                     let predicted = predict_out_of_sample(
                         new_data,
@@ -401,15 +402,18 @@ impl WLSResult {
                         &self.params,
                         self.has_intercept,
                     )?;
-                    (new_data.clone(), predicted)
+                    (new_data.clone(), vec![("predicted".to_string(), predicted)])
                 }
                 None => (
                     self.source_data.bind(py).clone(),
-                    self.fitted_values.clone(),
+                    vec![
+                        ("predicted".to_string(), self.fitted_values.clone()),
+                        (RESIDUALS_COLUMN.to_string(), self.residuals.clone()),
+                    ],
                 ),
             };
 
-            append_predicted_column(&source, "predicted", predicted)
+            append_predicted_columns(&source, columns)
         })
     }
 }

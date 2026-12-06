@@ -416,12 +416,13 @@ def test_augment_none_returns_training_data_with_predicted_column(
 
     assert isinstance(augmented, pl.DataFrame)
     assert augmented.height == df.height
-    assert augmented.columns == [*df.columns, "predicted"]
+    assert augmented.columns == [*df.columns, "predicted", "residuals"]
     for col in df.columns:
         assert augmented[col].to_list() == df[col].to_list()
 
     expected = res.predict().to_list()
     assert augmented["predicted"].to_list() == expected
+    assert augmented["residuals"].to_list() == res.residuals.to_list()
 
 
 def test_augment_new_data_returns_new_data_with_predicted_column(
@@ -472,7 +473,7 @@ def test_augment_none_with_regressor_dependent_weight_matches_statsmodels(
     res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
     augmented = res.augment()
 
-    assert augmented.columns == [*df.columns, "predicted"]
+    assert augmented.columns == [*df.columns, "predicted", "residuals"]
     for col in df.columns:
         assert augmented[col].to_list() == df[col].to_list(), col
     for i, (value, expected) in enumerate(

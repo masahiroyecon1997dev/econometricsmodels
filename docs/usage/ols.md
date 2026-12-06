@@ -140,7 +140,7 @@ predicted = result.predict(new_data=new_data)
 print(predicted)  # a polars Series named "predicted"
 ```
 
-`OLSResults.augment()` takes the same `new_data` argument, but instead returns the source data (the training data, or `new_data` when given) with the predicted values appended as a `"predicted"` column — a polars DataFrame rather than a Series. Besides `augment()`, `predict()` and `residuals` return a polars `Series` (named `"predicted"` and `"residuals"`, like the columns of `augment()`); the other results are plain Python values (numbers, lists and `dict`s) and the package's own result objects, such as those of the diagnostic methods. WLS, Logit, Probit, Tobit, OrderedLogit and OrderedProbit also have `augment()`.
+`OLSResults.augment()` takes the same `new_data` argument, but instead returns the source data (the training data, or `new_data` when given) with the predicted values appended as a `"predicted"` column — a polars DataFrame rather than a Series. For the training data (`new_data=None`) a `"residuals"` column follows `"predicted"`; with `new_data` there is none, even if `new_data` contains `y`. If the data already has a column named `"predicted"` or `"residuals"`, `augment()` raises a `ValidationError` instead of overwriting it. Besides `augment()`, `predict()` and `residuals` return a polars `Series` (named `"predicted"` and `"residuals"`, like the columns of `augment()`); the other results are plain Python values (numbers, lists and `dict`s) and the package's own result objects, such as those of the diagnostic methods. WLS, Logit, Probit, Tobit, OrderedLogit and OrderedProbit also have `augment()`.
 
 ```python
 augmented = result.augment(new_data=new_data)

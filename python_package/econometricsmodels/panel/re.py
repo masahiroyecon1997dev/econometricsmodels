@@ -235,7 +235,8 @@ class REResults:
     - Settings echoed back: `cov_type`, `dk_bandwidth_used`,
       `dk_kernel_used`.
     - Residuals: `residuals` (of the GLS-transformed regression).
-    - Methods: `params_table()`.
+    - Methods: `augment()` (the data plus a `"residuals"` column),
+      `params_table()`.
 
     The Hausman test is the regression-based (auxiliary regression)
     version; see the docstring of `hausman_statistic` and the
@@ -332,6 +333,26 @@ class REResults:
         A `polars.Series` named `residuals`.
         """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:

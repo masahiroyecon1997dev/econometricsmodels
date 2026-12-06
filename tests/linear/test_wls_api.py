@@ -21,7 +21,6 @@ import pytest
 from _assertions import (
     assert_close,
     assert_hac_time_reorders_rows,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
 from _constants import WIDE_X
@@ -151,54 +150,6 @@ def test_params_follow_the_column_order_of_the_true_coefficients(
 
 
 # ── API構造 ───────────────────────────────────────────────────────────
-
-
-def test_params_table_structure(wide_dataset):
-    res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 1 + len(WIDE_X)  # const, x1..x8
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == ["const", *WIDE_X]
-
-
-def test_conf_int_structure(wide_dataset):
-    res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
-    ci = res.conf_int
-
-    assert isinstance(ci, dict)
-    assert list(ci) == ["const", *WIDE_X]
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(wide_dataset):
-    res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
-    expected_keys = ["const", *WIDE_X]
-
-    assert list(res.params) == expected_keys
-    assert list(res.std_errors) == expected_keys
-    assert list(res.test_stats) == expected_keys
-    assert list(res.p_values) == expected_keys
-
-
-def test_n_obs_and_dep_var_name(unit_weight_dataset):
-    df = unit_weight_dataset
-    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
-    assert res.n_obs == 100
-    assert res.dep_var_name == "y"
 
 
 # ── オプションの反映 ──────────────────────────────────────────────────

@@ -22,7 +22,6 @@ from _assertions import (
     assert_close,
     assert_hac_time_reorders_rows,
     assert_option_case_insensitive,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
 from _constants import DATA_DIR
@@ -110,61 +109,6 @@ def test_cluster_g2_boundary_succeeds_when_x_exog_is_empty():
 
 
 # ── API構造 ───────────────────────────────────────────────────────────
-
-
-def test_param_names_order(iv_dataset):
-    """`param_names`は定数項→x_exog→x_endogの順（`IvInput::from_columns`の
-    設計行列の列順、`docs/spec/iv-spec.md`参照）。
-    """
-    res = our_fit(iv_dataset)
-    assert res.param_names == ["const", "x1", "endog1"]
-
-
-def test_params_table_structure(iv_dataset):
-    res = our_fit(iv_dataset)
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 3  # const, x1, endog1
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == ["const", "x1", "endog1"]
-
-
-def test_conf_int_structure(iv_dataset):
-    res = our_fit(iv_dataset)
-    ci = res.conf_int
-
-    assert isinstance(ci, dict)
-    assert set(ci.keys()) == {"const", "x1", "endog1"}
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(iv_dataset):
-    res = our_fit(iv_dataset)
-    expected_keys = {"const", "x1", "endog1"}
-
-    assert set(res.params.keys()) == expected_keys
-    assert set(res.std_errors.keys()) == expected_keys
-    assert set(res.test_stats.keys()) == expected_keys
-    assert set(res.p_values.keys()) == expected_keys
-
-
-def test_n_obs_and_dep_var_name(iv_dataset):
-    res = our_fit(iv_dataset)
-    assert res.n_obs == iv_dataset.height
-    assert res.dep_var_name == "y"
 
 
 def test_first_stage_structure(iv_dataset):

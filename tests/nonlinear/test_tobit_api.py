@@ -25,7 +25,6 @@ from _assertions import (
     assert_argument_case_insensitive,
     assert_close,
     assert_option_case_insensitive,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
 from _constants import MARGEFF_AT
@@ -67,64 +66,6 @@ def test_default_options_use_classical_left_censored_at_zero(
 
 
 # ── API構造 ───────────────────────────────────────────────────────────
-
-
-def test_param_names_include_const_first_and_sigma_last(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    assert res.param_names == ["const", "x1", "x2", "sigma"]
-
-
-def test_params_table_structure(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 4  # const, x1, x2, sigma
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == [
-        "const",
-        "x1",
-        "x2",
-        "sigma",
-    ]
-    # `sigma`は係数ではないが、他の行と同じキーで値が表せる。
-    sigma_row = table[-1]
-    assert sigma_row["param_name"] == "sigma"
-    assert sigma_row["param"] == res.params["sigma"]
-
-
-def test_conf_int_structure(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    ci = res.conf_int
-    assert set(ci.keys()) == {"const", "x1", "x2", "sigma"}
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    expected_keys = {"const", "x1", "x2", "sigma"}
-    assert set(res.params.keys()) == expected_keys
-    assert set(res.std_errors.keys()) == expected_keys
-    assert set(res.test_stats.keys()) == expected_keys
-    assert set(res.p_values.keys()) == expected_keys
-
-
-def test_n_obs_and_dep_var_name(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    assert res.n_obs == censored_dataset.height
-    assert res.dep_var_name == "y"
 
 
 def test_sigma_property_matches_params_sigma(censored_dataset):

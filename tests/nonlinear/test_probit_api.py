@@ -45,28 +45,6 @@ def test_default_options_use_classical_and_converge(binary_dataset):
 # ── API構造 ───────────────────────────────────────────────────────────
 
 
-def test_param_names_include_const_first(binary_dataset):
-    _checks.check_param_names_include_const_first(binary_dataset, Probit)
-
-
-def test_params_table_structure(binary_dataset):
-    _checks.check_params_table_structure(binary_dataset, Probit)
-
-
-def test_conf_int_structure(binary_dataset):
-    _checks.check_conf_int_structure(binary_dataset, Probit)
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(binary_dataset):
-    _checks.check_params_std_errors_test_stats_p_values_share_keys(
-        binary_dataset, Probit
-    )
-
-
-def test_n_obs_and_dep_var_name(binary_dataset):
-    _checks.check_n_obs_and_dep_var_name(binary_dataset, Probit)
-
-
 # ── オプションの反映 ──────────────────────────────────────────────────
 
 

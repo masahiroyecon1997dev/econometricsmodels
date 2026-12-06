@@ -53,30 +53,6 @@ def test_default_options_use_classical_and_converge(ordered_dataset):
 # ── API構造 ───────────────────────────────────────────────────────────
 
 
-def test_param_names_list_slopes_then_cutpoints(ordered_dataset):
-    _ordered.check_param_names_list_slopes_then_cutpoints(
-        MODEL, ordered_dataset
-    )
-
-
-def test_params_table_structure(ordered_dataset):
-    _ordered.check_params_table_structure(MODEL, ordered_dataset)
-
-
-def test_conf_int_structure(ordered_dataset):
-    _ordered.check_conf_int_structure(MODEL, ordered_dataset)
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(ordered_dataset):
-    _ordered.check_params_std_errors_test_stats_p_values_share_keys(
-        MODEL, ordered_dataset
-    )
-
-
-def test_n_obs_and_dep_var_name(ordered_dataset):
-    _ordered.check_n_obs_and_dep_var_name(MODEL, ordered_dataset)
-
-
 def test_categories_cutpoints_and_cutpoint_names_correspond(ordered_dataset):
     _ordered.check_categories_cutpoints_and_cutpoint_names_correspond(
         MODEL, ordered_dataset

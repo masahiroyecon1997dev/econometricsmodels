@@ -19,7 +19,6 @@ import polars as pl
 import pytest
 from _assertions import (
     assert_option_case_insensitive,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
 from _constants import DATA_DIR
@@ -69,60 +68,8 @@ def test_aic_bic_log_likelihood_are_finite(fe_dataset):
 # ── API構造 ───────────────────────────────────────────────────────────
 
 
-def test_param_names_start_with_const(fe_dataset):
-    """REは切片を持つため`param_names[0]`が常に"const"になる
-    （FEはwithin変換で切片が構造的に消えるため無い、との対比。
-    docs/spec/re-spec.md 2章）。
-    """
+def test_n_groups_counts_the_entities(fe_dataset):
     res = our_fit_re(fe_dataset)
-    assert res.param_names == ["const", "x1", "x2"]
-
-
-def test_params_table_structure(fe_dataset):
-    res = our_fit_re(fe_dataset)
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 3  # const, x1, x2
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == ["const", "x1", "x2"]
-
-
-def test_conf_int_structure(fe_dataset):
-    res = our_fit_re(fe_dataset)
-    ci = res.conf_int
-
-    assert isinstance(ci, dict)
-    assert set(ci.keys()) == {"const", "x1", "x2"}
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(fe_dataset):
-    res = our_fit_re(fe_dataset)
-    expected_keys = {"const", "x1", "x2"}
-
-    assert set(res.params.keys()) == expected_keys
-    assert set(res.std_errors.keys()) == expected_keys
-    assert set(res.test_stats.keys()) == expected_keys
-    assert set(res.p_values.keys()) == expected_keys
-
-
-def test_n_obs_dep_var_name_and_n_groups(fe_dataset):
-    res = our_fit_re(fe_dataset)
-    assert res.n_obs == fe_dataset.height
-    assert res.dep_var_name == "y"
     assert res.n_groups["entity"] == fe_dataset["entity"].n_unique()
 
 

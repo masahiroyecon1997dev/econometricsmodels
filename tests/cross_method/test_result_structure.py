@@ -1,0 +1,191 @@
+"""全手法共通の、推定結果の構造（API構造）のテスト。
+
+`params`・`std_errors`・`test_stats`・`p_values`・`conf_int`・`params_table()`・
+`n_obs`・`dep_var_name`が、手法によらず同じ形で公開されていることを確かめる。
+手法ごとに違うのは、パラメータ名の並びだけ（`EXPECTED_PARAM_NAMES`）。新しい手法は
+`CASES`に足せば、構造の検査がすべて掛かる（`_api.py`に同じ検査を書き写さない）。
+
+手法固有の構造（FE/REの`n_groups`、Tobitの`sigma`、順序モデルのカテゴリと閾値、IVの
+第一段階など）は、各手法の`_api.py`が確かめる。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import polars as pl
+import pytest
+from _assertions import assert_params_table_matches_attributes
+from _dtype_helpers import make_frame
+from econometricsmodels import (
+    FE,
+    FEIV,
+    IV,
+    OLS,
+    RE,
+    WLS,
+    FEIVOptions,
+    IVOptions,
+    Logit,
+    OrderedLogit,
+    OrderedProbit,
+    Probit,
+    Tobit,
+)
+
+_X = ["x1", "x2"]
+_IV_ARGS = {
+    "y": "y",
+    "x_exog": ["x2"],
+    "x_endog": ["x1"],
+    "instruments": ["z", "z2"],
+}
+_PANEL_ARGS = {"y": "y", "x": _X, "effects": ["entity"]}
+_FE_IV_ARGS = {**_IV_ARGS, "effects": ["entity"]}
+
+_ROW_KEYS = {
+    "param_name",
+    "param",
+    "std_error",
+    "test_stat",
+    "p_value",
+    "conf_lower",
+    "conf_upper",
+}
+
+
+@dataclass(frozen=True)
+class Case:
+    """手法ごとの呼び出し方と、期待するパラメータ名の並び。"""
+
+    name: str
+    # `fit()`を呼んで結果を返す。
+    fit: Callable[[pl.DataFrame], Any]
+    # 被説明変数の列名（`dep_var_name`の期待値）。
+    y: str
+    # `param_names`の期待値。
+    param_names: tuple[str, ...]
+
+
+def _fit(model_cls, args: dict[str, Any], options=None):
+    def run(df):
+        kwargs = {} if options is None else {"options": options}
+        return model_cls(df, **args, **kwargs).fit()
+
+    return run
+
+
+CASES = [
+    Case("ols", _fit(OLS, {"y": "y", "x": _X}), "y", ("const", "x1", "x2")),
+    Case(
+        "wls",
+        _fit(WLS, {"y": "y", "x": _X, "weight": "w"}),
+        "y",
+        ("const", "x1", "x2"),
+    ),
+    Case(
+        "logit",
+        _fit(Logit, {"y": "y01", "x": _X}),
+        "y01",
+        ("const", "x1", "x2"),
+    ),
+    Case(
+        "probit",
+        _fit(Probit, {"y": "y01", "x": _X}),
+        "y01",
+        ("const", "x1", "x2"),
+    ),
+    # `sigma`は最後。
+    Case(
+        "tobit",
+        _fit(Tobit, {"y": "yc", "x": _X}),
+        "yc",
+        ("const", "x1", "x2", "sigma"),
+    ),
+    # 傾き → 閾値（`<下のコード>|<上のコード>`）。
+    Case(
+        "ordered_logit",
+        _fit(OrderedLogit, {"y": "yo", "x": _X}),
+        "yo",
+        ("x1", "x2", "1|2", "2|3", "3|4"),
+    ),
+    Case(
+        "ordered_probit",
+        _fit(OrderedProbit, {"y": "yo", "x": _X}),
+        "yo",
+        ("x1", "x2", "1|2", "2|3", "3|4"),
+    ),
+    # 定数項 → `x_exog` → `x_endog`。
+    Case("iv", _fit(IV, _IV_ARGS), "y", ("const", "x2", "x1")),
+    Case(
+        "iv_gmm",
+        _fit(IV, _IV_ARGS, IVOptions(estimator="gmm")),
+        "y",
+        ("const", "x2", "x1"),
+    ),
+    # 固定効果が切片を吸収するので`const`は無い。
+    Case("fe", _fit(FE, _PANEL_ARGS), "y", ("x1", "x2")),
+    Case("feiv", _fit(FEIV, _FE_IV_ARGS), "y", ("x2", "x1")),
+    Case(
+        "feiv_gmm",
+        _fit(FEIV, _FE_IV_ARGS, FEIVOptions(estimator="gmm")),
+        "y",
+        ("x2", "x1"),
+    ),
+    Case("re", _fit(RE, _PANEL_ARGS), "y", ("const", "x1", "x2")),
+]
+
+
+@pytest.fixture(scope="module")
+def frame() -> pl.DataFrame:
+    return make_frame(7)
+
+
+@pytest.fixture(scope="module", params=CASES, ids=lambda case: case.name)
+def fitted(request, frame):
+    case = request.param
+    return case, case.fit(frame)
+
+
+def test_param_names_follow_the_documented_order(fitted):
+    """`param_names`は手法ごとの並び（定数項・傾き・`sigma`・閾値の位置）になる。"""
+    case, res = fitted
+    assert res.param_names == list(case.param_names)
+
+
+def test_params_table_has_one_row_per_parameter(fitted):
+    """`params_table()`は、パラメータ1つにつき1行で、行のキーと値が属性と一致する。"""
+    case, res = fitted
+    table = res.params_table()
+
+    assert isinstance(table, list)
+    assert [row["param_name"] for row in table] == list(case.param_names)
+    for row in table:
+        assert set(row) == _ROW_KEYS
+    assert_params_table_matches_attributes(res)
+
+
+def test_conf_int_has_an_ordered_interval_per_parameter(fitted):
+    """`conf_int`は、パラメータ名をキーにした（下限, 上限）で、下限が上限より小さい。"""
+    case, res = fitted
+    assert isinstance(res.conf_int, dict)
+    assert list(res.conf_int) == list(case.param_names)
+    for name, (lower, upper) in res.conf_int.items():
+        assert lower < upper, name
+
+
+def test_estimate_dicts_share_the_parameter_names(fitted):
+    """`params`・`std_errors`・`test_stats`・`p_values`は、同じキーを同じ順に持つ。"""
+    case, res = fitted
+    expected = list(case.param_names)
+    for field in ("params", "std_errors", "test_stats", "p_values"):
+        assert list(getattr(res, field)) == expected, field
+
+
+def test_n_obs_and_dep_var_name(fitted, frame):
+    """`n_obs`は入力の行数、`dep_var_name`は`y`に渡した列名。"""
+    case, res = fitted
+    assert res.n_obs == frame.height
+    assert res.dep_var_name == case.y

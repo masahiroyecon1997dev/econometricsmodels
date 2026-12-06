@@ -42,7 +42,6 @@ from _assertions import (
     assert_cov_params_close,
     assert_dict_close,
     assert_option_case_insensitive,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
     assert_same_keys,
 )
@@ -956,56 +955,6 @@ def check_default_options_use_classical_and_converge(model, dataset) -> None:
     assert res.cov_type == "classical"
     assert res.solver == "newton"
     assert res.converged
-
-
-def check_param_names_list_slopes_then_cutpoints(model, dataset) -> None:
-    """切片は無く、`x`の列の後に閾値が`categories`の順で並ぶ。"""
-    res = model.fit_dataset(dataset)
-    assert res.param_names == [*X, *CUTPOINT_NAMES]
-    assert list(res.params) == res.param_names
-
-
-def check_params_table_structure(model, dataset) -> None:
-    res = model.fit_dataset(dataset)
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-    assert [row["param_name"] for row in table] == res.param_names
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row) == expected_keys
-
-
-def check_conf_int_structure(model, dataset) -> None:
-    res = model.fit_dataset(dataset)
-    assert list(res.conf_int) == res.param_names
-    for lower, upper in res.conf_int.values():
-        assert lower < upper
-
-
-def check_params_std_errors_test_stats_p_values_share_keys(
-    model, dataset
-) -> None:
-    """閾値も係数と同じ表に SE・z・p 値を持つ。"""
-    res = model.fit_dataset(dataset)
-    for field in ("std_errors", "test_stats", "p_values"):
-        assert list(getattr(res, field)) == res.param_names, field
-    assert list(res.cov_params) == res.param_names
-    for row in res.cov_params.values():
-        assert list(row) == res.param_names
-
-
-def check_n_obs_and_dep_var_name(model, dataset) -> None:
-    res = model.fit_dataset(dataset)
-    assert res.n_obs == dataset.height
-    assert res.dep_var_name == "y"
 
 
 def check_categories_cutpoints_and_cutpoint_names_correspond(

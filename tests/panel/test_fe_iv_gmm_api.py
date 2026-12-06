@@ -108,33 +108,6 @@ def test_default_options_use_two_step_with_the_classical_weight(data):
 # ── API構造 ──────────────────────────────────────────────────────────────
 
 
-def test_params_table_structure(data):
-    result = _fit(data, ["a"])
-    rows = result.params_table()
-    assert [row["param_name"] for row in rows] == result.param_names
-    for row in rows:
-        name = row["param_name"]
-        assert row["param"] == result.params[name]
-        assert row["std_error"] == result.std_errors[name]
-        assert row["test_stat"] == result.test_stats[name]
-        assert row["p_value"] == result.p_values[name]
-        assert (row["conf_lower"], row["conf_upper"]) == result.conf_int[name]
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(data):
-    result = _fit(data, ["a", "b"])
-    keys = list(result.params)
-    assert keys == result.param_names
-    for table in (
-        result.std_errors,
-        result.test_stats,
-        result.p_values,
-        result.conf_int,
-        result.cov_params,
-    ):
-        assert list(table) == keys
-
-
 def test_overid_test_is_hansen_j(data):
     result = _fit(data, ["a"], instruments=["z1", "z2", "z3"])
     assert result.overid_df == 2

@@ -39,7 +39,6 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
     assert_option_case_insensitive,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
 from _constants import APPLE_CLUSTER, APPLE_X, DATA_DIR, MROZ_X
@@ -87,57 +86,6 @@ def check_default_options_use_classical_and_converge(dataset, estimator_cls):
 
 
 # ── test_<solver>_api.py: API構造 ───────────────────────────────────
-
-
-def check_params_table_structure(dataset, estimator_cls):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 3  # const, x1, x2
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == ["const", "x1", "x2"]
-
-
-def check_conf_int_structure(dataset, estimator_cls):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    ci = res.conf_int
-    assert set(ci.keys()) == {"const", "x1", "x2"}
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def check_params_std_errors_test_stats_p_values_share_keys(
-    dataset, estimator_cls
-):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    expected_keys = {"const", "x1", "x2"}
-    assert set(res.params.keys()) == expected_keys
-    assert set(res.std_errors.keys()) == expected_keys
-    assert set(res.test_stats.keys()) == expected_keys
-    assert set(res.p_values.keys()) == expected_keys
-
-
-def check_n_obs_and_dep_var_name(dataset, estimator_cls):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    assert res.n_obs == dataset.height
-    assert res.dep_var_name == "y"
-
-
-def check_param_names_include_const_first(dataset, estimator_cls):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    assert res.param_names == ["const", "x1", "x2"]
 
 
 # ── test_<solver>_api.py: オプションの反映 ──────────────────────────

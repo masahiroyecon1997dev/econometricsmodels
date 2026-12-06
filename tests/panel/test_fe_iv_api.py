@@ -126,35 +126,6 @@ def test_default_options_use_classical_cov_type(data):
 # ── API構造 ──────────────────────────────────────────────────────────────
 
 
-def test_params_table_structure(data):
-    result = _fit(data, ["a"])
-    rows = result.params_table()
-    assert [row["param_name"] for row in rows] == result.param_names
-    assert set(rows[0]) == {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(data):
-    result = _fit(data, ["a", "b"])
-    keys = result.param_names
-    for table in (
-        result.params,
-        result.std_errors,
-        result.test_stats,
-        result.p_values,
-        result.conf_int,
-        result.cov_params,
-    ):
-        assert list(table) == keys
-
-
 @pytest.mark.parametrize("x_endog", [["a", "b"], ["b", "a"]])
 def test_per_endogenous_results_follow_the_order_of_x_endog(data, x_endog):
     """`weak_instrument_f_statistics`と`first_stage()`は`x_endog`の順に並ぶ

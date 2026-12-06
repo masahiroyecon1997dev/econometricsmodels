@@ -18,7 +18,7 @@
      シナリオで全cov_type（classical/HC0-3/cluster/HAC）と組み合わせる
 2. **ライブ statsmodels との照合**: 共有 `dataset` フィクスチャ（n=100）で
    毎回 statsmodels を実行し、係数・標準誤差・R²・F統計量が一致することを
-   確認する（statsmodels の挙動変化そのものの検知が目的）。
+   確認する（statsmodels の更新による挙動変化の検知が目的）。
 3. **有理数の厳密値との照合**: 列のスケール・相関が大きい実データ
    （`EXACT_CLUSTER_CASES`）のクラスターロバストの係数・標準誤差・全体F統計量を、
    `fractions`による厳密値と比べる（リファレンス実装ではなくオラクルとの比較で、
@@ -494,9 +494,14 @@ def test_wooldridge_prminwge_hac_matches_statsmodels(
 # ── ライブ statsmodels との照合 ───────────────────────────────────────
 
 
-@pytest.mark.parametrize("cov_type", NON_HAC_COV_TYPES)
-def test_params_match_statsmodels(dataset, cov_type):
-    """回帰係数がstatsmodelsと一致すること（cov_typeによらず係数は同じ）。"""
+@pytest.mark.parametrize("cov_type", [*NON_HAC_COV_TYPES, "cluster"])
+def test_statistics_match_live_statsmodels(dataset, cov_type):
+    """係数・標準誤差が、実行時のstatsmodelsと全cov_typeで一致すること。
+
+    凍結フィクスチャが古くなっていないか、statsmodels側の挙動が変わっていないかを
+    検知するための照合。係数以外のR²・調整済みR²・F統計量は、cov_typeに依らない
+    古典的な値（`classical`）で確かめる。
+    """
     sm_res = sm_fit(dataset, cov_type)
     our_res = our_fit(dataset, cov_type)
 
@@ -504,44 +509,16 @@ def test_params_match_statsmodels(dataset, cov_type):
         _assert_close(
             our_res.params[name], sm_val, f"[{cov_type}] params/{name}"
         )
-
-
-@pytest.mark.parametrize("cov_type", NON_HAC_COV_TYPES)
-def test_std_errors_match_statsmodels(dataset, cov_type):
-    """標準誤差がstatsmodelsと一致すること。"""
-    sm_res = sm_fit(dataset, cov_type)
-    our_res = our_fit(dataset, cov_type)
-
     for name, sm_val in zip(["const", "x1", "x2"], sm_res.bse):
         _assert_close(
             our_res.std_errors[name], sm_val, f"[{cov_type}] se/{name}"
         )
-
-
-def test_cluster_se_match_statsmodels(dataset):
-    """クラスター標準誤差がstatsmodelsと一致すること。"""
-    sm_res = sm_fit(dataset, "cluster")
-    our_res = our_fit(dataset, "cluster")
-
-    for name, sm_val in zip(["const", "x1", "x2"], sm_res.bse):
-        _assert_close(our_res.std_errors[name], sm_val, f"cluster_se/{name}")
-
-
-def test_r_squared_match_statsmodels(dataset):
-    """R²と調整済みR²がstatsmodelsと一致すること。"""
-    sm_res = sm_fit(dataset)
-    our_res = our_fit(dataset)
-
-    _assert_close(our_res.r_squared, sm_res.rsquared, "r_squared")
-    _assert_close(our_res.adj_r_squared, sm_res.rsquared_adj, "adj_r_squared")
-
-
-def test_f_statistic_match_statsmodels(dataset):
-    """F統計量がstatsmodelsと一致すること。"""
-    sm_res = sm_fit(dataset)
-    our_res = our_fit(dataset)
-
-    _assert_close(our_res.f_statistic, sm_res.fvalue, "f_statistic")
+    if cov_type == "classical":
+        _assert_close(our_res.r_squared, sm_res.rsquared, "r_squared")
+        _assert_close(
+            our_res.adj_r_squared, sm_res.rsquared_adj, "adj_r_squared"
+        )
+        _assert_close(our_res.f_statistic, sm_res.fvalue, "f_statistic")
 
 
 @pytest.mark.parametrize("cov_type", ["classical", "cluster"])

@@ -345,7 +345,7 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 
 **`plm`**: `vcovHC(white1, HC0)`×`n/(n−k−G)`がHC1、`vcovHC(arellano, HC0)`×`G/(G−1)·(n−1)/(n−k−1)`が個体クラスター、`vcovSCC(HC0, maxlag)`×`T/(T−1)·(n−1)/(n−k−G)`がDKに一致する
 （構造残差と`X̂`のサンドイッチ。第二段階の残差を使うと一致しない）。`plm`のHC2・HC3はレバレッジに固定効果の分を含まず本実装と定義が違うので、参照にしない。
-HC2・HC3は手計算のダミー変数2SLS（numpy）だけが参照（`verification-details.md`の単一リファレンスの例外に載せる）。
+HC2・HC3はダミー変数入りの2SLSに対するR `ivreg` + `sandwich::vcovHC`が参照（定数項なし。レバレッジは第二段階の`X̂`のもので本実装と同じ定義。numpyの手計算との一致は生成時に確かめる）。fixest・plmは使えない。
 
 **`linearmodels.IV2SLS`にダミーを入れた照合**: クラスターはダミーを全て`K`に数えるので、一致するのは**1-wayの個体FE × 時点クラスター**だけ。hc1のrk LMはlinearmodelsがHC0基準なので比べない。
 `PanelOLS._rsquared(params)`の返り値の順は`(overall, within, between)`。2-wayのwithinはlinearmodelsが個体のみの別定義なので、ダミー射影の手計算にする。3-wayは`PanelOLS`が扱えずR²の参照なし。

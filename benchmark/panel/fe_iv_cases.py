@@ -232,7 +232,7 @@ def _with_cov(case: Case, cov: CovCase) -> Case:
 def dummy_cases() -> list[Case]:
     """ダミー変数を明示した2SLS（linearmodels・numpy）のケース。
 
-    classical・hc1と、1-wayの個体FE × 時点クラスター、全構造のHC2・HC3（numpyだけが参照）。
+    classical・hc1と、1-wayの個体FE × 時点クラスター、全構造のHC2・HC3（R `ivreg` + `sandwich`が参照）。
     個体クラスターと2-wayのクラスターは、`K`の数え方がlinearmodelsと違うため含めない
     （`dummy_2sls_ref.py`のモジュールdoc）。
     """

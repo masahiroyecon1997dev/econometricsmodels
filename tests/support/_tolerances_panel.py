@@ -120,7 +120,7 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_p_value": 0.0,
         "rtol_p_value": 1e-6,
     },
-    # FE-2SLSのダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はnumpy）によるクロスチェック
+    # FE-2SLSのダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はR ivreg + sandwich）によるクロスチェック
     # （`fe_iv_dummy_crosscheck.json`・`fe_iv_dummy_cov_crosscheck.json`）。Frisch-Waugh-Lovellで本実装と
     # 同じ量を、within変換を使わずに計算する。実測の最大: 係数 3e-13、標準誤差 4e-13、共分散行列 7e-13、
     # Wu-Hausman 8e-14、Cragg-Donald 3e-15、rk LM 3e-15、rk Wald F 4e-13、Sargan 1e-12、Hansen J（score検定）

@@ -23,7 +23,8 @@
 
 ## 参照が1つだけの量（`docs/guide/verification-details.md`）
 
-- HC2・HC3の標準誤差・共分散: linearmodelsに無く、numpyで書いたダミー変数2SLSが唯一の参照
+- HC2・HC3の標準誤差・共分散: linearmodelsに無く、ダミー変数を入れた2SLSへのR `ivreg` +
+  `sandwich::vcovHC`が参照（numpyの手計算との一致は生成時に確かめる）
 - HC2・HC3・DKのKleibergen-Paap: ダミー変数を入れても、linearmodelsが計算するのはclassical・robust・
   clusteredだけ。有効Fのうちhc2・hc3は上のMOP実装が参照。rk Wald Fのhc2・hc3（内生変数が1個）は
   fixestの第一段階のWald Fが参照（`test_fe_iv_first_stage_hc_crosscheck.py`）。rk LMのhc2・hc3・
@@ -65,7 +66,7 @@ CASES = [
     *dummy_cases(),
     *(c for c in overid_df2_cases() if c.cov.cov_type != "cluster"),
 ]
-# linearmodelsに無く、numpyの手計算だけが参照のcov_type。
+# linearmodelsに無く、R `ivreg` + `sandwich`が参照のcov_type。
 NUMPY_ONLY_COV_TYPES = ("hc2", "hc3")
 
 

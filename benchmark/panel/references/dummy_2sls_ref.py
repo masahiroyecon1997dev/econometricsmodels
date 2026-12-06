@@ -16,8 +16,9 @@ within変換・自由度の数え方（`n_absorbed`）・診断とは独立な�
   時点クラスターは`clustered`・`debiased=True`。クラスターは**1-wayの個体FE × 時点クラスター**だけ
   （固定効果がクラスターに入れ子にならない）。個体クラスターや2-wayでは、本実装がクラスターに入れ子の
   効果を`K`から除く（`K.fixef = "nonnested"`）ため、ダミーを全て数えるlinearmodelsと`K`が違う。
-- HC2・HC3: linearmodelsに無いため、numpyで書いたダミー変数2SLS（`_numpy_hc`）が唯一の参照
-  （ダミー込みの`X̂`のハット行列の対角をレバレッジに使う）。
+- HC2・HC3: linearmodelsに無いため、ダミーを外生変数に入れた`ivreg` + `sandwich::vcovHC`（`_ivreg_hc`。
+  定数項なし）が参照。レバレッジはダミー込みの`X̂`のハット行列の対角で、numpyで書いたダミー変数2SLS
+  （`_numpy_hc`）と1e-9以内で一致することを生成時に確かめる。
 - 過剰識別（`classical`はSargan）: linearmodelsの`sargan`は`e'e/n`の尺度（fixestと同じ）。本実装は
   `e'e/(n − n_absorbed)`なので、`本実装 = linearmodelsの値 × (n − n_absorbed) / n`の関係にある
   （分子はFWLで同じ）。
@@ -42,7 +43,9 @@ within変換・自由度の数え方（`n_absorbed`）・診断とは独立な�
 
 from __future__ import annotations
 
+import tempfile
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -52,6 +55,7 @@ from scipy import stats
 
 from benchmark.common.reference.extract import cov_frame_to_dict
 from benchmark.iv.references import mop_oracle as mop
+from benchmark.iv.references.r import run_ivreg_r
 from benchmark.panel.fe_iv_cases import Case
 
 # linearmodelsの`cov_type`・`debiased`への対応（`hc2`・`hc3`はnumpyで計算する）。
@@ -98,6 +102,28 @@ def _numpy_hc(
     weight = e**2 / (1.0 - hat) ** (1 if variant == "hc2" else 2)
     cov = bread @ (x_hat.T * weight) @ x_hat @ bread
     return {"params": beta, "cov": cov, "df_resid": len(y) - x_full.shape[1]}
+
+
+def _ivreg_hc(
+    df: pd.DataFrame, case: Case, dummies: pd.DataFrame, variant: str
+) -> dict:
+    """ダミー変数を入れた2SLSのHC2・HC3共分散（R `ivreg` + `sandwich::vcovHC`）。
+
+    `ivreg`はダミーを外生変数に入れ、定数項は入れない（1つ目の効果が全水準のダミーを持つため）。
+    `vcovHC`のレバレッジは第二段階OLS（`X̂`）のもので、本実装と同じ定義。
+    """
+    named = dummies.set_axis(
+        [f"fe_dummy_{i}" for i in range(dummies.shape[1])], axis=1
+    )
+    exog = [*case.x_exog, *named.columns]
+    formula = (
+        f"y ~ {' + '.join([*exog, *case.x_endog])} - 1"
+        f" | {' + '.join([*exog, *case.instruments])} - 1"
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "data.csv"
+        pd.concat([df, named], axis=1).to_csv(path, index=False)
+        return run_ivreg_r(path, formula, variant)
 
 
 def _cluster_score_overid(
@@ -217,6 +243,7 @@ def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
     slopes = [*case.x_exog, *case.x_endog]
 
     if cov.cov_type in ("hc2", "hc3"):
+        k = len(slopes)
         oracle = _numpy_hc(
             df["y"].to_numpy(),
             df[list(case.x_exog)].to_numpy(),
@@ -225,19 +252,24 @@ def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
             dummies.to_numpy(),
             cov.cov_type,
         )
-        k = len(slopes)
+        ref = _ivreg_hc(df, case, dummies, cov.cov_type)
         cov_mat = pd.DataFrame(
-            oracle["cov"][:k, :k], index=slopes, columns=slopes
+            [[ref["cov_params"][a][b] for b in slopes] for a in slopes],
+            index=slopes,
+            columns=slopes,
         )
-        params = pd.Series(oracle["params"][:k], index=slopes)
+        # 2つの独立実装（Rの`ivreg`と、numpyの手計算）が一致することを生成時に確かめる。
+        np.testing.assert_allclose(
+            cov_mat.to_numpy(), oracle["cov"][:k, :k], rtol=1e-9
+        )
+        assert ref["df_resid"] == oracle["df_resid"], case.label
         return {
-            "params": {name: float(params[name]) for name in slopes},
+            "params": {name: float(ref["params"][name]) for name in slopes},
             "std_errors": {
-                name: float(np.sqrt(cov_mat.loc[name, name]))
-                for name in slopes
+                name: float(ref["std_errors"][name]) for name in slopes
             },
             "cov_params": cov_frame_to_dict(cov_mat),
-            "df_resid": int(oracle["df_resid"]),
+            "df_resid": int(ref["df_resid"]),
             "n_absorbed": n_absorbed,
             **_effective_f(df, case, dummies, cov.cov_type),
         }

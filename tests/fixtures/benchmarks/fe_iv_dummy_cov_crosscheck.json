@@ -1999,7 +1999,7 @@
     "method": "fe_iv",
     "purpose": "ダミー変数を明示した2SLS（linearmodels IV2SLS、HC2・HC3はR ivreg + sandwich）による、FE-2SLSの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_dummy_crosscheck.jsonと同じケース。",
     "source_fixture": "fe_iv_dummy_crosscheck.json",
-    "generated_at": "2026-12-06T10:05:36.072056+00:00",
+    "generated_at": "2026-12-06T10:51:42.135409+00:00",
     "linearmodels_version": "7.1",
     "numpy_version": "2.5.5",
     "scipy_version": "1.18.1",

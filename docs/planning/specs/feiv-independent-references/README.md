@@ -41,15 +41,17 @@
 - コンテナを作り直すときは、Dockerfileの新しいレイヤーで`ivreg2r`が入る。再構築前は、ユーザーライブラリ
   （`/home/vscode/R/library`）に手で`remotes::install_version("ivreg2r", version = "0.1.0", upgrade = "never")`した。
 
-### 2. HC2・HC3のrk Wald F（複数内生変数）: 参照になるパッケージが無い
+### 2. HC2・HC3のrk LM・rk Wald F（複数内生変数を含む）: 手計算oracleで組み込み済み
 
-- 探した範囲: fixest（`kpr`はiid、または内生変数と操作変数が同数のときだけ）、`ivDiag`（内生変数1個）、linearmodels（classical・robust・clusteredのみ）、
-  `ivreg2r`（HC2・HC3なし）、`cragg`（Cragg-Donaldのみ）。
-- 方針（ユーザー確認済み）: 手計算oracleを使い、「独立した参照ではない」という限界を公開ドキュメントに明記する。
-  手順の案: Kleibergen-Paapの式だけからnumpyでrk Wald Fを書き、linearmodelsが持つclassical・hc1・clusterの
-  複数内生変数ケースで一致することを確かめてから、HC2・HC3（スコアに、ダミー込みのレバレッジで重みを付ける）に拡張する。
-  docs/methods/iv.mdの「Kleibergen-Paap」節が定義の正本。
-- 有効Fは内生変数が1個のときだけ定義され、複数だと`effective_f()`はValidationErrorを返す設計（参照の対象外）。
+- 参照になるパッケージは無い（fixest・ivDiag・linearmodels・ivreg2r・cragg）。手計算oracle
+  `benchmark/iv/references/kp_oracle.py`（`docs/methods/iv.md`のKleibergen-Paapの定義をnumpyで書いたもの）を使い、
+  独立な参照ではないという限界を`verification-details.md`に明記した（ユーザー確認済み）。
+- oracleの妥当性を`tests/panel/test_fe_iv_kp_oracle.py`で確かめる: linearmodelsのhc1のrk Wald F、時点クラスターのrk Wald F・rk LM
+  （内生変数が複数のシナリオを含む全ケース。相対誤差4e-13）、fixestの第一段階のWald F（内生変数が1個のHC2・HC3）。
+- oracleのclassicalは内生変数が複数のとき、linearmodelsと1〜2%ずれる（等分散の分散の組み方が違う。追っていない）ので使わない。
+- HC2・HC3の値は`fe_iv_dummy_crosscheck.json`のhc2・hc3の葉（`rk_lm_*`・`rk_wald_f`）に入れ、
+  `test_fe_iv_dummy_crosscheck.py`が本実装と比べる（実測: rk Wald F 1.4e-12、rk LM 6.6e-12）。
+- 有効Fは内生変数が1個のときだけ定義され、複数だと`effective_f()`はValidationError（参照の対象外）。
 
 ### 3. その他の残り（#689）
 

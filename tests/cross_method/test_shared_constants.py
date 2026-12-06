@@ -538,6 +538,7 @@ FE_IV_CASES = {
     fe_iv_cases.cluster_overid_cases: (70, _ALL_CLUSTERS),
     fe_iv_cases.plm_cases: (93, ["classical", "cluster", *_ALL_DK, "hc1"]),
     fe_iv_cases.ivdiag_cases: (98, ["classical", *_ALL_CLUSTERS, "hc1"]),
+    fe_iv_cases.ivreg2r_dk_cases: (50, _ALL_DK),
     fe_iv_gmm_cases.primary_cases: (
         269,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],

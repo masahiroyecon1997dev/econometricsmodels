@@ -326,7 +326,7 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 クラスターの全ケース（`cluster_overid_cases()`、`fe_iv_overid_crosscheck.json`）で比べる。凍結シナリオの過剰識別は全て自由度1なので、`multi_endog`のCSVで
 内生変数を1個にした自由度2のケース（`overid_df2_cases()`）を足してある（`fixest_cases()`に入れるとFE-GMM等のケースも増えるので別にする）。独立クロスチェックは
 `plm(y ~ x | x2 + z, model = "within")`（1-wayの標準誤差）、`linearmodels.IV2SLS`にダミーを明示した2SLS（LSDV。係数・古典/HC1の標準誤差・Sargan・Wu-Hausman・部分F・CD・KP・R²。
-`PanelOLS._rsquared(params)`でR²）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
+`PanelOLS._rsquared(params)`でR²）、`ivreg2r`（DKのrk LM・rk Wald F。`ivreg2r_dk_cases()`の全ケースで、全水準のダミーを外生変数に入れ、`dkraay`に本実装のバンド幅+1を渡す。実測3e-13。有効Fは返さない。`test_fe_iv_dk_diagnostics_crosscheck.py`）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
 `benchmark/iv/references/mop_oracle.py`にダミーを外生変数として渡す。
 
 **FE-GMM**: 主は`linearmodels.IVGMM`をwithin変換後のデータ（切片なし）に適用（係数・重み・Hansen J・反復回数）。標準誤差は漸近共分散×小標本補正のスカラー（手書き）。

@@ -99,12 +99,14 @@ _FIXTURE_MODULES = [
     "benchmark.panel.fixtures.generate_fe_multi_way_fixtures",
     "benchmark.panel.fixtures.generate_fe_multi_way_crosscheck_fixtures",
     # FE-2SLS（`FEIV`）。主リファレンスはR fixest、独立なクロスチェックはダミー変数を明示した2SLS
-    # （linearmodels）・plm・ivDiag。ivDiag・第一段階のHC2・HC3は`Rscript`必須。
+    # （linearmodels）・plm・ivDiag・ivreg2r（DKの弱操作変数診断）。ivDiag・ivreg2r・第一段階の
+    # HC2・HC3は`Rscript`必須。
     "benchmark.panel.fixtures.generate_fe_iv_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_dummy_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_overid_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_plm_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_weak_diagnostics_crosscheck_fixtures",
+    "benchmark.panel.fixtures.generate_fe_iv_dk_diagnostics_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_first_stage_hc_crosscheck_fixtures",
     # FE-GMM（`FEIV`）。固定効果をwithin変換で除いた列に、主リファレンスはlinearmodels IVGMM、
     # 独立なクロスチェックはR momentfitを当てる。C統計量はnumpyのオラクルとmomentfit。

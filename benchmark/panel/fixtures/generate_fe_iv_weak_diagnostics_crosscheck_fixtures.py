@@ -14,7 +14,8 @@ ivDiagが返すのは内生変数が1個のときの統計量だけで、標準�
 - **Kleibergen-Paap の rk Wald F**: robust は`F.robust`（本実装の`hc1`）、cluster は`F.cluster`。
 - **有効F**: `eff_F`（robust は`hc1`、cluster）。
 
-rk LM統計量・Stock-Yogoの臨界値・内生変数が複数のケース・DK・HC2・HC3は比べられない。
+rk LM統計量・Stock-Yogoの臨界値・内生変数が複数のケース・DK・HC2・HC3は比べられない
+（DKのrk LM・rk Wald Fは`generate_fe_iv_dk_diagnostics_crosscheck_fixtures.py`のivreg2r）。
 1-wayの固定効果は`classical`・`hc1`・クラスター（個体・時点・region・不均衡なregion・sector）、2-wayは
 `classical`・`hc1`・`sector`のクラスター。2-wayで個体・時点・regionのクラスターを含めないのは、
 ivDiag（lfe）が、固定効果のどれかがクラスターにネストするとネストしない固定効果も自由度から外すため

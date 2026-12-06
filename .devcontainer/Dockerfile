@@ -132,6 +132,13 @@ RUN apt update && apt install -y --no-install-recommends libcurl4-openssl-dev \
     && Rscript -e 'remotes::install_version("erer", version = "4.0", upgrade = "never", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'library(erer)'
 
+# ivreg2r（Stataのivreg2の移植）はFE-2SLS・FE-GMMのDriscoll-Kraayの弱操作変数診断
+# （Kleibergen-Paapのrk LMとrk Wald F）の独立クロスチェック。R本体と上のパッケージのレイヤーを
+# 作り直さない（版が動くと固定した参照値と食い違う）よう、別のレイヤーにしてupgrade="never"で
+# 導入し、直後にlibrary(ivreg2r)で実際に読み込めることを確かめる。
+RUN Rscript -e 'remotes::install_version("ivreg2r", version = "0.1.0", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'library(ivreg2r)'
+
 # 以降は一般ユーザーで実行
 USER ${USERNAME}
 WORKDIR /home/${USERNAME}

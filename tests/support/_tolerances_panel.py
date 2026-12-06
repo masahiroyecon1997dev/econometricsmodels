@@ -151,6 +151,16 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": 0.0,
     },
+    # FE-2SLSのDriscoll-Kraayの弱操作変数診断（rk LMとrk Wald F）のivreg2rによるクロスチェック
+    # （`fe_iv_dk_diagnostics_crosscheck.json`。`ivreg2r`は全水準のダミー変数入りの2SLSとして渡す）。
+    # 実測の最大（相対。DKの全ケース）: rk LM 1.3e-14、rk Wald F 2.9e-13、rk LMのp値 1.7e-14。許容誤差は
+    # 基本の1e-8（ivreg2rの値は全桁で取り出している。`run_ivreg2r_dk.R`参照）。
+    "fe_iv_dk_diagnostics_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": 0.0,
+        "atol_p_value": 0.0,
+        "rtol_p_value": 1e-8,
+    },
     # FE-2SLSのHC2・HC3のrk Wald Fの、R fixestの第一段階（通常の`feols`）のWald Fとの照合
     # （`fe_iv_first_stage_hc_crosscheck.json`。fixestはIVのHC2・HC3を提供しない）。実測の最大:
     # rk Wald F 1.5e-12（相対。自由度の境界`df1_boundary`のHC3、それ以外は4e-14以下）。

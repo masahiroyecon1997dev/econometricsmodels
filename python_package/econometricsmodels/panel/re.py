@@ -319,9 +319,15 @@ class REResults:
     @property
     def residuals(self) -> list[float]:
         """Residuals of the GLS-transformed regression (in observation
-        order): quasi-demeaned residuals, or, for two-way effects on an
-        unbalanced panel, residuals of the data multiplied by
-        `σ_ε·Ω^(-1/2)`."""
+        order): the quasi-demeaned residuals `y* - X*β̂`, which are
+        `σ_ε·Ω^(-1/2)` times `y - Xβ̂`, where `Ω` is the covariance
+        matrix of the errors (it contains `σ_ε²`, so `σ_ε·Ω^(-1/2)`
+        does not depend on the scale of `Ω`'s units). The estimated
+        random effect is removed, so `y - Xβ̂` is not equal to them. For one-way and
+        balanced two-way effects they equal `residuals` of R's `plm`
+        (and, one-way, `resids` of linearmodels' `RandomEffects`).
+        For two-way effects on an unbalanced panel the same quantity
+        is returned, whereas `plm` returns `y - Xβ̂` there."""
         return self._raw.residuals
 
     @property

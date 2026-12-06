@@ -65,6 +65,10 @@ which is the formula `linearmodels` and `plm` use on a balanced panel. The weigh
 - *Non-positive \(\sigma_\varepsilon^2\).* If the estimate is not positive, `fit()` raises an error, whereas `plm` 2.6.7 sets it to 0 and continues (in a test case with unequal group sizes it then returned `theta = 1` for every entity).
 - *Regressors without within variation.* `"amemiya"` rejects them (they would bias \(\sigma_u^2\)); `"wallace_hussain"` and `"swamy_arora"` accept them.
 
+## Residuals: `residuals`
+
+`residuals` are the residuals of the transformed regression, \(\hat\varepsilon^*_{it} = y^*_{it} - x^{*\prime}_{it}\hat\beta\) (the constant column is transformed too). In every case they equal \(\sigma_\varepsilon\Omega^{-1/2}(y - X\hat\beta)\), the quasi-demeaned residuals, so the estimated random effect is removed and \(y - X\hat\beta\) is not equal to them. They are on the scale of \(y\). In a one-way model, and in a two-way model on a balanced panel, they are the `residuals` of R's `plm`, and in a one-way model the `resids` of `linearmodels`' `RandomEffects`. In a two-way model on an unbalanced panel `plm` returns \(y - X\hat\beta\) instead; the transformation here is the exact GLS one given above.
+
 ## Degrees of freedom
 
 \(\mathrm{df}_{\text{model}} = k + 1\) counts all columns of the transformed regression, and \(\mathrm{df}_{\text{resid}} = n - k - 1\) (with \(k\) slope coefficients). Nothing is subtracted for the effects in either the one-way or the two-way model, because the GLS transformation does not absorb entity or time dummies.

@@ -95,6 +95,7 @@ _FIXTURE_MODULES = [
     "benchmark.panel.fixtures.generate_re_variance_method_fixtures",
     "benchmark.panel.fixtures.generate_re_statsmodels_cluster_fixtures",
     "benchmark.panel.fixtures.generate_re_gls_fixtures",
+    "benchmark.panel.fixtures.generate_re_residuals_fixtures",
     "benchmark.panel.fixtures.generate_fe_multi_way_fixtures",
     "benchmark.panel.fixtures.generate_fe_multi_way_crosscheck_fixtures",
     # FE-2SLS（`FEIV`）。主リファレンスはR fixest、独立なクロスチェックはダミー変数を明示した2SLS

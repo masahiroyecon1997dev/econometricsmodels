@@ -78,6 +78,7 @@ from benchmark.panel import (
     fe_iv_gmm_cases,
     re_cases,
     re_gls_cases,
+    re_residuals_cases,
     re_statsmodels_cluster_cases,
     re_time_invariant_cases,
     re_two_way_cases,
@@ -397,6 +398,14 @@ PINNED_LISTS = {
     "re_variance_method.PARTIAL_COV_TYPES": (
         re_variance_method_cases.PARTIAL_COV_TYPES,
         ["classical", "cluster"],
+    ),
+    "re_residuals.SCENARIOS": (
+        list(re_residuals_cases.SCENARIOS),
+        ["one_way_balanced", "one_way_unbalanced", "two_way_balanced"],
+    ),
+    "re_residuals.LINEARMODELS_SCENARIOS": (
+        re_residuals_cases.LINEARMODELS_SCENARIOS,
+        ["one_way_balanced", "one_way_unbalanced"],
     ),
     "re_gls.COV_TYPES": (re_gls_cases.COV_TYPES, ["classical", "cluster"]),
     "re_gls.SCENARIOS": (

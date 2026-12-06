@@ -299,7 +299,13 @@ class FEResults:
 
     @property
     def residuals(self) -> list[float]:
-        """Within-transformed residuals (in observation order)."""
+        """Residuals with the fixed effects removed (in observation
+        order): `y - Xβ̂ - α̂`, where `α̂` is the sum of the estimated
+        effects of the observation (`fixed_effects()`). They are the
+        residuals of the within regression, on the scale of `y`, and
+        equal `resid` of fixest and `resids` of linearmodels'
+        `PanelOLS`. Because the effects are removed, `y - Xβ̂` is not
+        equal to them."""
         return self._raw.residuals
 
     @property

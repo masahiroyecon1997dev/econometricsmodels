@@ -81,6 +81,10 @@ FE固有の内容のみを記載する。
 `f_p_value` / `f_df_num` / `f_df_denom`（`(k, df_resid)`、`k=0`で`f_statistic`/`f_p_value`ともども`None`） / `log_likelihood` / `aic` / `bic` / `r_squared_within` / `r_squared_between` /
 `r_squared_overall`。
 
+**`residuals`の定義**: 全ての`effects`の効果を除いた残差`y - Xb - α̂`（within回帰の残差。`y`と同じスケール）。
+`y - Xb`ではない。`fixest`の`resid`・`linearmodels`の`PanelOLS.resids`と同じ値で、多元FEは`fixest`と行ごとに
+照合している（`fe_multi_way`）。FEIVの構造残差も、効果を除いた値（`docs/spec/fe-iv-spec.md`）。
+
 - **`dk_bandwidth_used`**: `cov_type="dk"`のとき実際に使われたバンド幅（`dk_bandwidth`明示指定ならその値、
   未指定なら`resolve_dk_bandwidth`が`floor(4*(t/100)^(2/9))`で解決した値、`t`は`dk_time`のユニーク数）。
   `dk`以外は`None`。OLS/IVの`hac_lags_used`とは基準が観測数`n`でなく時点数`t`のため別名にしている。

@@ -373,7 +373,10 @@ class FEIVResults:
         """Structural residuals, in observation order: the
         within-transformed `y` minus the within-transformed `X` times
         `β̂`, with the actual endogenous variables (not their
-        first-stage fitted values)."""
+        first-stage fitted values). This is the same as
+        `y - Xβ̂ - α̂`, with the estimated fixed effects `α̂`
+        subtracted, so it is on the scale of `y` but `y - Xβ̂` is not
+        equal to it."""
         return self._raw.residuals
 
     @property

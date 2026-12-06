@@ -247,6 +247,12 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_CROSSCHECK_FLOOR,
         "rtol_p_value": 1e-6,
     },
+    # REの`residuals`（準偏差変換後の回帰の残差）の、plmとlinearmodelsとの照合
+    # （`tests/panel/test_re_residuals.py`、`generate_re_residuals_fixtures.py`）。
+    "re_residuals": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+    },
     # REのRクロスチェックはplm（全cov_type、hc2/hc3・cluster/dkとハウスマン検定は
     # 単一参照実装の例外、`benchmark/panel/run_plm_benchmark.R`・
     # `benchmark/panel/fixtures/generate_re_crosscheck_fixtures.py`参照）。

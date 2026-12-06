@@ -568,6 +568,12 @@ FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類�
 - Python主リファレンス: `linearmodels.RandomEffects`（`fit(small_sample=True)`、classical/hc1。
   バランスパネルでは既定と同じ値）。Rクロスチェック: `plm`（`model="random"`、
   `benchmark/panel/run_plm_benchmark.R`）。
+- **`residuals`**: 準偏差変換後の回帰の残差`y* - X*b = σ_ε·Ω^(-1/2)(y - Xb)`で、推定した変量効果を除いた値
+  （`y - Xb`ではない）。1-way・バランスな2-wayは`plm`の`residuals(model)`と、1-wayは`linearmodels`の
+  `RandomEffects.resids`（`small_sample=True`）と行ごとに機械精度で一致する（`re_residuals.json`、
+  `tests/panel/test_re_residuals.py`）。不均衡な2-wayは`plm`が変換前の`y - Xb`を返すので参照にならず、
+  密な`Ω^(-1/2)(y - Xb)`と比べる（`σ_ε·Ω^(-1/2)`は、バランスな場合の閉形式の準偏差変換`θ₁・θ₂・θ₃`を
+  不均衡に一般化したもの）。
 - **不均衡パネルの1-way**: `plm`（分散成分・θ・係数・全`cov_type`の標準誤差・F統計量・ハウスマン検定）と
   `linearmodels`（`small_sample=True`、classical/hc1の分散成分・θ・係数・標準誤差・F統計量・
   within/overall R²。`re.json`の`unbalanced`・`time_invariant_unbalanced`・

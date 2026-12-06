@@ -1162,7 +1162,7 @@ BOUNDARIES = [(2, 3), (3, 4), (4, 5), (5, 6), (6, 7)]
 # （例: 未使用のオプションは、FE/REが`cluster` → `dk_*`、OLS/WLSが`cluster` → `hac_*`）ので、
 # 順位ではなく手法ごとの表で固定する。これらの順序は実装が今決めているもので、公開の
 # 契約ではない（`docs/guide/validation.md`には載せない）。段階7（推定の検査）の同順位は、
-# 順序を決めてから足す。
+# `y`を書き換える故障同士かTobitだけの故障なので、混ぜられる組が無く、表に載せない。
 #
 # 組の中で`compose`が混ぜられない対（同じ引数に別の値を入れる`uint128_x`と`missing_x`等）は、
 # 検査から外れる。`"const"`を別々のロールに入れる故障（`const_in_x`・`const_in_endog`・
@@ -1406,7 +1406,7 @@ def test_same_rank_order_lists_every_mixable_pair(method):
 
     新しい故障を足したとき、同順位の故障との順序を決め忘れないための検査。
     `compose`が混ぜられない組は`_COMBINED_SAME_RANK`の組を含めて対象外なので、
-    それらは表に手で書く。段階7の同順位も対象外。
+    それらは表に手で書く。段階7は混ぜられる同順位の組が無いので対象外。
     """
     listed = {
         frozenset(pair)

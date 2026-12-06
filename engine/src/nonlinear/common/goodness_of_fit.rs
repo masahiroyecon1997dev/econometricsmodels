@@ -64,7 +64,8 @@ pub struct GoodnessOfFit {
     pub bic: f64,
     /// モデルの自由度（LR検定の自由度）。[`goodness_of_fit`]では`k-1`
     pub df_model: usize,
-    /// 残差自由度 `n-k`（`k`は総パラメータ数）
+    /// 残差自由度 `n-k`（`k`は総パラメータ数）。順序モデルは`n<k`で負になりうる（符号付き）。
+    /// 推論（検定）には使わない。
     pub df_resid: i64,
 }
 
@@ -191,6 +192,14 @@ mod tests {
         assert!((gof.bic - (-2.0 * llf + (10.0_f64).ln() * 5.0)).abs() < 1e-12);
         let expected_lr_p = ChiSquared::new(2.0).unwrap().sf(gof.lr_statistic);
         assert!((gof.lr_p_value - expected_lr_p).abs() < 1e-15);
+    }
+
+    /// 観測数が総パラメータ数より少ないとき、残差自由度は負の値をそのまま返す
+    /// （順序モデルで`n<k+K-1`でも有限のMLEが存在しうる入力がある）。
+    #[test]
+    fn df_resid_is_negative_when_observations_are_fewer_than_parameters() {
+        let gof = goodness_of_fit_with_df_model(-1.0, -2.0, 3, 5, 2).unwrap();
+        assert_eq!(gof.df_resid, -2);
     }
 
     /// カテゴリの観測数からの帰無モデルの対数尤度`Σ nⱼ ln(nⱼ/n)`。`K=2`では二値の式と一致し、

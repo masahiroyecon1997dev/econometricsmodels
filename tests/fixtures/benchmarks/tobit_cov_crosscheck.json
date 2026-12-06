@@ -4937,7 +4937,7 @@
     "primary_reference": "r-censReg-maxLik",
     "purpose": "R censReg（maxLik）による、Tobitの係数の分散共分散行列（cov_typeごと、末尾にsigmaを含む）。標準誤差のフィクスチャtobit_crosscheck.jsonと同じケース。",
     "source_fixture": "tobit_crosscheck.json",
-    "generated_at": "2026-12-06T07:54:33.560328+00:00",
+    "generated_at": "2026-12-06T09:44:24.601262+00:00",
     "r_version": "4.5.3",
     "AER_version": "1.2.17",
     "survival_version": "3.8.6",

@@ -4937,7 +4937,7 @@
     "primary_reference": "r-AER-tobit-survreg",
     "purpose": "R AER::tobit（survreg）による、Tobitの係数の分散共分散行列（cov_typeごと、末尾にsigmaを含む）。標準誤差のフィクスチャtobit.jsonと同じケース。",
     "source_fixture": "tobit.json",
-    "generated_at": "2026-12-06T08:06:54.379376+00:00",
+    "generated_at": "2026-12-06T09:42:36.338168+00:00",
     "r_version": "4.5.3",
     "AER_version": "1.2.17",
     "survival_version": "3.8.6",

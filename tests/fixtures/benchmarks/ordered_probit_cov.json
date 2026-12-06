@@ -5412,7 +5412,7 @@
     "primary_reference": "statsmodels OrderedModel (distr='probit', method='newton')",
     "purpose": "statsmodels主リファレンスによる、OrderedProbitの係数・閾値の分散共分散行列（cov_typeごと、直接のτの尺度）。標準誤差のフィクスチャordered_probit.jsonと同じケース。",
     "source_fixture": "ordered_probit.json",
-    "generated_at": "2026-12-06T08:23:34.349483+00:00",
+    "generated_at": "2026-12-06T10:16:53.360250+00:00",
     "statsmodels_version": "0.15.0"
   }
 }

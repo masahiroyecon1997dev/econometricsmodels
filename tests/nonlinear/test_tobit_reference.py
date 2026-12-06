@@ -60,11 +60,10 @@ def _tolerances(scenario: str) -> dict:
 
 
 def _boundary_tolerances() -> dict:
-    rtol = _TOL["rtol_boundary_df0"]
     return {
-        "rtol_point": rtol,
-        "rtol_inference": rtol,
-        "rtol_conf_int": rtol,
+        "rtol_point": _TOL["rtol_boundary_df0_point"],
+        "rtol_inference": _TOL["rtol_boundary_df0_inference"],
+        "rtol_conf_int": _TOL["rtol_boundary_df0_conf_int"],
         "atol": _TOL["atol"],
     }
 

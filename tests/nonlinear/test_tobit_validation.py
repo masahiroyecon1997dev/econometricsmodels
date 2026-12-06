@@ -252,6 +252,43 @@ def test_insufficient_observations_raises(censored_dataset):
         Tobit(df, y="y", x=["x1", "x2"]).fit()
 
 
+def test_observations_equal_to_slopes_raises(censored_dataset):
+    """`n == k`（定数項込み）は、`X`が正方で`sigma -> 0`で尤度が非有界になるので観測数不足。"""
+    df = censored_dataset.head(3)
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        n_obs=3,
+        n_params=3,
+        min_obs=4,
+    ):
+        Tobit(df, y="y", x=["x1", "x2"]).fit()
+
+
+def test_hc1_opg_and_cluster_need_more_observations_than_parameters(
+    censored_dataset,
+):
+    """`n == k + 1`（`sigma`を含む総パラメータ数`k + 1`以下）で、`hc1`・`opg`・`cluster`は観測数不足。
+
+    `hc1`・`cluster`は小標本補正が定義できず、`opg`はスコアの外積和の階数が`n - 1`以下で、
+    通すと標準誤差が桁違いに大きくなる。`classical`・`hc0`は推定できる。
+    """
+    df = censored_dataset.head(4).with_columns(
+        pl.Series("g", ["a", "b", "a", "b"])
+    )
+    for opts in (
+        TobitOptions(cov_type="hc1"),
+        TobitOptions(cov_type="opg"),
+        TobitOptions(cov_type="cluster", cluster="g"),
+    ):
+        with raises_error(
+            ErrorCode.INSUFFICIENT_OBSERVATIONS,
+            n_obs=4,
+            n_params=4,
+            min_obs=5,
+        ):
+            Tobit(df, y="y", x=["x1", "x2"], options=opts).fit()
+
+
 def test_censoring_bounds_missing_raises(censored_dataset):
     """`lower`/`upper`が両方`None`は`ValidationError`（`CENSORING_BOUNDS_MISSING`）。"""
     with raises_error(ErrorCode.CENSORING_BOUNDS_MISSING):

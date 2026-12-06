@@ -8718,9 +8718,9 @@
   },
   "_meta": {
     "method": "ordered_probit",
-    "generated_at": "2026-12-06T08:23:34.339554+00:00",
+    "generated_at": "2026-12-06T10:16:53.348508+00:00",
     "primary_reference": "statsmodels OrderedModel (distr='probit', method='newton')",
     "statsmodels_version": "0.15.0",
-    "note": "statsmodelsの閾値（τ_1とlog(τ_j-τ_{j-1})）を累積和で直接のτに戻し、共分散はヤコビアンJでJVJ'に変換した。閾値のz・p値・信頼区間は変換後のSEから作った（正規分布）。newtonの収束判定はtol=1e-14。statsmodelsのHessian・スコアは数値微分なので、SE・cov_paramsには数値微分の誤差が乗る。scale_varianceはx1を1e6、x2を1e-3で割って戻したデータで推定し、βと共分散をdiag(1/s)で元の尺度に戻した。pred_tableはstatsmodelsの表からAllの行・列を落とし、位置のラベルをyのコードに読み替えた。cov_typeはclassical・hc0・cluster（hc1・opgはordered_probit_crosscheck.jsonのRが主リファレンス）。happinessのyはhappyを1=not too happy・2=pretty happy・3=very happyに直し、使う列の欠損行を除いた。beautyのyはlooks。"
+    "note": "statsmodelsの閾値（τ_1とlog(τ_j-τ_{j-1})）を累積和で直接のτに戻し、共分散はヤコビアンJでJVJ'に変換した。閾値のz・p値・信頼区間は変換後のSEから作った（正規分布）。newtonの収束判定はtol=1e-14。statsmodelsのHessian・スコアは数値微分なので、SE・cov_paramsには数値微分の誤差が乗る。scale_varianceはx1を1e6、x2を1e-3で割って戻したデータで推定し、βと共分散をdiag(1/s)で元の尺度に戻した。pred_tableはstatsmodelsの表からAllの行・列を落とし、位置のラベルをyのコードに読み替えた。cov_typeはclassical・hc0・cluster（hc1・opgはordered_probit_crosscheck.jsonのRが主リファレンス）。boundary_df0（n=k+K-1、残差自由度0）はclassicalとhc0だけで比べた（hc1・cluster・opgはn>pを要する）。happinessのyはhappyを1=not too happy・2=pretty happy・3=very happyに直し、使う列の欠損行を除いた。beautyのyはlooks。"
   }
 }

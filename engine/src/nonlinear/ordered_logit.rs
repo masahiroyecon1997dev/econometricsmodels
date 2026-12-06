@@ -102,8 +102,9 @@ impl OrderedLogitEstimator {
     /// - `y`のコードに欠番: `MleError::OutcomeCategoriesNotConsecutive`
     /// - `x`の列名が閾値の名前と一致: `MleError::CutpointNameCollision`
     /// - `x`が空: `CommonError::NoRegressors`
-    /// - `cov_type`が`Hc1`・`Cluster`で、観測数`n`が総パラメータ数`k+K-1`以下: `CommonError::InsufficientObservations`
-    ///   （小標本補正が定義できないため。他の`cov_type`は`n`だけでは弾かず、分離・特異は後続の検査が報告する）
+    /// - 観測数`n`が傾きの数`k`以下: `CommonError::InsufficientObservations`（暗黙の切片を加えた設計が必ずランク落ち）
+    /// - `cov_type`が`Hc1`・`Opg`・`Cluster`で、観測数`n`が総パラメータ数`k+K-1`以下: `CommonError::InsufficientObservations`
+    ///   （小標本補正かOPGの逆行列が定義できないため。`Classical`・`Hc0`は`n<=k+K-1`でも弾かず、分離・特異は後続の検査が報告する）
     /// - `cov_type=Cluster`でグループキー未指定・クラスター数が2未満・傾きの数`k`以下:
     ///   `CommonError::MissingClusterColumn`・`InsufficientClusters`・`InsufficientClustersForInference`
     /// - `y`の値が1種類: `CommonError::OutcomeConstant`

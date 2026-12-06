@@ -1148,9 +1148,8 @@ _TOO_FEW_ROWS_CODE = {
     "logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "tobit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
-    # 順序モデルは観測数だけでは弾かない。先頭の2行は`y`が1値なので定数の`y`になる。
-    "ordered_logit": ErrorCode.OUTCOME_CONSTANT,
-    "ordered_probit": ErrorCode.OUTCOME_CONSTANT,
+    "ordered_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "ordered_probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv_gmm": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "fe": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,

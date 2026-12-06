@@ -62601,7 +62601,7 @@
   },
   "_meta": {
     "method": "ordered_probit",
-    "generated_at": "2026-12-06T08:41:20.773491+00:00",
+    "generated_at": "2026-12-06T10:31:24.485134+00:00",
     "primary_reference": "r-MASS-polr-sandwich (hc1, opg); r-marginaleffects (margeff)",
     "role": "crosscheck (classical, hc0, cluster); primary (hc1, opg, margeff); crosscheck of margeff (margeff_erer)",
     "MASS_version": "7.3.65",
@@ -62619,6 +62619,6 @@
       "margeff_eps_sd_factor": 0.0001,
       "margeff_numderiv_eps": 0.0001
     },
-    "note": "polrのHessianはoptim(hessian=TRUE)がlog増分のパラメータでpolrの解析勾配を差分したもの（ndepsを1e-5に締めた）。共分散はvcov.polrと同じヤコビアンで、ginvの代わりにsolveを使った（large_meansでginvが小さな特異値を落とすため）。polrの最適化はBFGS固定で、startに前回の推定値を渡す再fitを繰り返しても点推定は1e-7〜1e-6程度までしか締まらない（refit_count・refit_max_rel_changeに記録）。hc0・hc1はsandwich(bread.=n·classical, meat.=meat(adjust=FALSE/TRUE))、opgはvcovOPG（estfun.polrの解析スコア）、clusterはmeatCL(type='HC1', cadjust=TRUE)。z・p値・信頼区間は正規分布で作った。AIC・BICはpolrのlogLik（df=傾き+閾値）から。pred_tableはpredict(type='class')と実際のカテゴリのクロス集計。scale_varianceはx1を1e6、x2を1e-3で割って戻したデータで推定し、βと共分散をdiag(1/s)で元の尺度に戻した（new_xも元の尺度）。margeffはmarginaleffects（overallはavg_slopes、mean・medianはdatagridのFUN_numeric・FUN_integerを指定したslopes）にtype='probs'と名前を付けたvcov（polrの係数は閾値・傾きの順で、名前が無いとずれる）を渡し、効果の刻みは変数ごとに1e-4·sd(x)、デルタ法はnumderiv=fdcenter（eps=1e-4）。margeff_ererはerer::ocME（rev.dum=FALSE）の平均点の効果と解析的なデルタ法のSEで、classicalかつ説明変数が2つ以上のときだけ（他はnull）。scale_varianceの限界効果は効果・SE・信頼区間を1/s倍で元の尺度に戻した。polrはmethod='probit'。"
+    "note": "polrのHessianはoptim(hessian=TRUE)がlog増分のパラメータでpolrの解析勾配を差分したもの（ndepsを1e-5に締めた）。共分散はvcov.polrと同じヤコビアンで、ginvの代わりにsolveを使った（large_meansでginvが小さな特異値を落とすため）。polrの最適化はBFGS固定で、startに前回の推定値を渡す再fitを繰り返しても点推定は1e-7〜1e-6程度までしか締まらない（refit_count・refit_max_rel_changeに記録）。hc0・hc1はsandwich(bread.=n·classical, meat.=meat(adjust=FALSE/TRUE))、opgはvcovOPG（estfun.polrの解析スコア）、clusterはmeatCL(type='HC1', cadjust=TRUE)。z・p値・信頼区間は正規分布で作った。AIC・BICはpolrのlogLik（df=傾き+閾値）から。pred_tableはpredict(type='class')と実際のカテゴリのクロス集計。scale_varianceはx1を1e6、x2を1e-3で割って戻したデータで推定し、βと共分散をdiag(1/s)で元の尺度に戻した（new_xも元の尺度）。margeffはmarginaleffects（overallはavg_slopes、mean・medianはdatagridのFUN_numeric・FUN_integerを指定したslopes）にtype='probs'と名前を付けたvcov（polrの係数は閾値・傾きの順で、名前が無いとずれる）を渡し、効果の刻みは変数ごとに1e-4·sd(x)、デルタ法はnumderiv=fdcenter（eps=1e-4）。margeff_ererはerer::ocME（rev.dum=FALSE）の平均点の効果と解析的なデルタ法のSEで、classicalかつ説明変数が2つ以上のときだけ（他はnull）。scale_varianceの限界効果は効果・SE・信頼区間を1/s倍で元の尺度に戻した。boundary_df0（n=k+K-1、残差自由度0）はclassicalとhc0だけで比べた。polrはmethod='probit'。"
   }
 }

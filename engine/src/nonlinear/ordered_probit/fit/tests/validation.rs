@@ -187,12 +187,24 @@ fn observations_at_or_below_the_parameter_count_are_not_rejected_by_count_alone(
         err(input_from(&[1.0, 2.0, 3.0], vec![vec![1.0, 2.0, 3.0]])),
         MleError::SeparationDetected
     );
-    // n=3 < k+K-1=4（傾き2個）。`df_resid`は負になりうるので、観測数ではなく設計の問題として報告する。
-    assert!(matches!(
+    // n=3 <= k=3（`[1 | x]`が3×4で必ずランク落ち）は、設計の問題ではなく観測数不足として報告する。
+    assert_eq!(
+        err(input_from(
+            &[1.0, 3.0, 2.0],
+            vec![
+                vec![1.0, 2.0, 3.0],
+                vec![0.5, -1.0, 2.0],
+                vec![2.0, 0.0, 1.0]
+            ]
+        )),
+        CommonError::InsufficientObservations { n: 3, k: 3 }.into()
+    );
+    // n=3 < k+K-1=4（傾き2個）で`df_resid`が負になりうる入力は、有限のMLEが無く分離として報告する。
+    assert_eq!(
         err(input_from(
             &[1.0, 3.0, 2.0],
             vec![vec![1.0, 2.0, 3.0], vec![0.5, -1.0, 2.0]]
         )),
-        MleError::SeparationDetected | MleError::SingularDesignMatrix { .. }
-    ));
+        MleError::SeparationDetected
+    );
 }

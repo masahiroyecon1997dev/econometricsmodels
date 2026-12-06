@@ -46,8 +46,8 @@ STATSMODELS_COV_TYPES = [
 ORDERED_STATSMODELS_COV_TYPES = ["classical", "hc0"]
 
 # 観測数が総パラメータ数以下の境界シナリオ（Tobitの`boundary_df0`・順序モデルの`boundary_df0`）で
-# 比べる`cov_type`。`hc1`・`cluster`は小標本補正が定義できず、`opg`は観測ごとのスコアの
-# 外積和（階数が`n`以下）が特異になりうるので、観測情報行列に基づく2つだけにする。
+# 比べる`cov_type`。`hc1`・`cluster`は小標本補正、`opg`はスコアの外積和（MLEではスコアの和が0で階数が`n-1`以下）が
+# `n>p`を要するので、観測情報行列に基づく2つだけにする。
 BOUNDARY_COV_TYPES = ["classical", "hc0"]
 
 # `confidence_level`の非既定値のフィクスチャ（係数と限界効果の信頼区間）に使う値。

@@ -10450,7 +10450,7 @@
     "primary_reference": "r-MASS-polr-sandwich (hc1, opg); r-marginaleffects (margeff)",
     "purpose": "R（MASS::polr + sandwich）による、OrderedLogitの係数・閾値の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャordered_logit_crosscheck.jsonと同じケース。",
     "source_fixture": "ordered_logit_crosscheck.json",
-    "generated_at": "2026-12-06T08:17:04.295271+00:00",
+    "generated_at": "2026-12-06T10:11:19.415271+00:00",
     "MASS_version": "7.3.65",
     "sandwich_version": "3.1.3",
     "jsonlite_version": "2.0.0",

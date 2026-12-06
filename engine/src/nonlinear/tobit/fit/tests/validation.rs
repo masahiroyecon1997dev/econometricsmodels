@@ -726,3 +726,66 @@ fn fit_reports_the_cluster_check_before_the_constant_outcome() {
         })
     );
 }
+
+#[test]
+fn fit_rejects_cov_types_that_need_more_observations_than_parameters_at_n_equal_k_plus_1() {
+    // n=3=k+1（切片+傾き1個+σ）。`hc1`・`cluster`は小標本補正、`opg`は`Ψ=Σsᵢsᵢ'`の可逆性が`n>p`を要する
+    // （MLEではスコアの和が0で`rank(Ψ)<=n-1`。通すと標準誤差が桁違いに大きくなる）。
+    let input = || {
+        TobitInput::from_columns(
+            &[1.0, 0.0, 2.7],
+            &[vec![0.0, 1.0, 3.0]],
+            vec!["x".to_string()],
+            true,
+            "y".to_string(),
+            Some(0.0),
+            None,
+        )
+        .unwrap()
+    };
+    for cov_type in [CovType::Hc1, CovType::Opg] {
+        assert_eq!(
+            TobitEstimator::fit(
+                input(),
+                MleFitOptions {
+                    cov_type,
+                    ..tobit_options()
+                }
+            )
+            .unwrap_err(),
+            MleError::Common(CommonError::InsufficientObservations { n: 3, k: 3 })
+        );
+    }
+    // `classical`・`hc0`は推定できる。
+    for cov_type in [CovType::Classical, CovType::Hc0] {
+        let fitted = TobitEstimator::fit(
+            input(),
+            MleFitOptions {
+                cov_type,
+                ..tobit_options()
+            },
+        )
+        .unwrap();
+        assert_eq!(fitted.df_resid(), 0);
+    }
+}
+
+#[test]
+fn fit_reports_non_convergence_when_sigma_collapses_at_n_equal_k_plus_1() {
+    // `n>k`でも、非打ち切り観測が少なく打ち切り観測が整合すると`σ→0`で尤度が非有界になる。
+    // 入力の検査では捕捉できず、収束しないことで報告される。
+    let input = TobitInput::from_columns(
+        &[0.0, 0.5, 2.7],
+        &[vec![0.0, 1.0, 3.0]],
+        vec!["x".to_string()],
+        true,
+        "y".to_string(),
+        Some(0.0),
+        None,
+    )
+    .unwrap();
+    assert!(matches!(
+        TobitEstimator::fit(input, tobit_options()).unwrap_err(),
+        MleError::NonConvergence { .. }
+    ));
+}

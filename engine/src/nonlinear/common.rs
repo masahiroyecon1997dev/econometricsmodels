@@ -101,5 +101,5 @@ pub(crate) use validation::{
 };
 pub use validation::{
     validate_binary_y, validate_confidence_level, validate_has_regressors, validate_mle_options,
-    validate_observations_for_small_sample_correction, validate_sufficient_observations,
+    validate_observations_for_cov_type, validate_sufficient_observations,
 };

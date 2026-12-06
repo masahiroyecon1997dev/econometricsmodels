@@ -221,7 +221,7 @@ impl TobitEstimator {
     /// 保持したまま`TobitProblem`をクローンしておき（`Classical`のときは不要な複製を
     /// 避けるため条件付きで行う、`LogitEstimator::fit`と同じ理由）、`run_solver`が返す
     /// 収束点のパラメータで評価する。観測数の検証は、`n<=k`を`validate_sufficient_observations`、
-    /// 小標本補正が要る`cov_type`の`n<=k+1`を`validate_observations_for_small_sample_correction`で行う
+    /// 小標本補正が要る`cov_type`の`n<=k+1`を`validate_observations_for_cov_type`で行う
     /// （どちらのdocコメントも参照）。
     /// Logit/Probitの`validate_has_regressors`（`k==0`検証）はTobitでは呼ばない
     /// （`logσ`が常に存在するため対応するケースが生じない、同関数のdocコメント参照）。
@@ -251,8 +251,8 @@ impl TobitEstimator {
     /// - `tol`が0以下: `MleError::InvalidTol`
     /// - 打ち切り境界が両方`None`・非有限・順序が逆、または`y`が境界の範囲外（`TobitInput::validate_censoring_bounds`）:
     ///   `MleError::CensoringBoundsMissing`・`CensoringBoundNotFinite`・`CensoringBoundsNotOrdered`・`YOutOfCensoringBounds`
-    /// - 観測数`n`が`k`以下、または`cov_type`が`Hc1`・`Cluster`で総パラメータ数`k+1`以下: `CommonError::InsufficientObservations`
-    ///   （`n<=k`は`σ→0`で尤度が非有界。`n==k+1`は小標本補正が定義できない場合だけ弾く）
+    /// - 観測数`n`が`k`以下、または`cov_type`が`Hc1`・`Opg`・`Cluster`で総パラメータ数`k+1`以下: `CommonError::InsufficientObservations`
+    ///   （`n<=k`は`σ→0`で尤度が非有界。`n==k+1`は小標本補正かOPGの逆行列が定義できない場合だけ弾く）
     /// - 非打ち切り観測（`y`が`lower`/`upper`いずれの境界にも一致しない観測）が1件も無い:
     ///   `MleError::NoUncensoredObservations`（`validate_has_uncensored_observations`参照）
     /// - 切片があり`y`が（丸め誤差の範囲で）全行で同じ値（上の非打ち切り観測の検証の後）: `CommonError::OutcomeConstant`

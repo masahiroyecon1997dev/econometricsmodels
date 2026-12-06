@@ -5412,7 +5412,7 @@
     "primary_reference": "statsmodels OrderedModel (distr='logit', method='newton')",
     "purpose": "statsmodels主リファレンスによる、OrderedLogitの係数・閾値の分散共分散行列（cov_typeごと、直接のτの尺度）。標準誤差のフィクスチャordered_logit.jsonと同じケース。",
     "source_fixture": "ordered_logit.json",
-    "generated_at": "2026-12-06T07:59:53.598407+00:00",
+    "generated_at": "2026-12-06T09:49:33.703487+00:00",
     "statsmodels_version": "0.15.0"
   }
 }

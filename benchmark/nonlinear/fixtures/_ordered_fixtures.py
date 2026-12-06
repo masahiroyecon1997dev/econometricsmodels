@@ -108,6 +108,8 @@ _STATSMODELS_NOTE = (
     "元の尺度に戻した。pred_tableはstatsmodelsの表からAllの行・列を落とし、"
     "位置のラベルをyのコードに読み替えた。cov_typeはclassical・hc0・cluster"
     "（hc1・opgは{prefix}_crosscheck.jsonのRが主リファレンス）。"
+    "boundary_df0（n=k+K-1、残差自由度0）はclassicalとhc0だけで比べた"
+    "（hc1・cluster・opgはn>pを要する）。"
     "happinessのyはhappyを1=not too happy・2=pretty happy・3=very happyに直し、"
     "使う列の欠損行を除いた。beautyのyはlooks。"
 )
@@ -131,6 +133,7 @@ _POLR_NOTE = (
     "margeff_ererはerer::ocME（rev.dum=FALSE）の平均点の効果と解析的なデルタ法の"
     "SEで、classicalかつ説明変数が2つ以上のときだけ（他はnull）。"
     "scale_varianceの限界効果は効果・SE・信頼区間を1/s倍で元の尺度に戻した。"
+    "boundary_df0（n=k+K-1、残差自由度0）はclassicalとhc0だけで比べた。"
 )
 
 # リンクごとに`_meta`の`note`の末尾へ足す文（logit は既存のフィクスチャの文面を保つため空）。

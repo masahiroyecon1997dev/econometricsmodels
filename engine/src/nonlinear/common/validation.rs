@@ -289,15 +289,20 @@ pub fn validate_sufficient_observations(n: usize, k: usize) -> Result<(), MleErr
     Ok(())
 }
 
-/// `cov_type`が`Hc1`・`Cluster`のとき、小標本補正（`n/(n-p)`・`(n-1)/(n-p)`）が定義できるよう
-/// `n>p`（`p`は総最適化パラメータ数）を要求する。それ以外の`cov_type`は`n<=p`でも推定できる
-/// （Tobitの`n==k+1`、順序モデルの`n<=k+K-1`）。
-pub fn validate_observations_for_small_sample_correction(
+/// `cov_type`が`Hc1`・`Cluster`・`Opg`のとき、`n>p`（`p`は総最適化パラメータ数）を要求する。
+/// `Hc1`・`Cluster`は小標本補正（`n/(n-p)`・`(n-1)/(n-p)`）が定義できる条件で、`Opg`は
+/// `Ψ=Σ sᵢsᵢ'`が可逆になる条件（MLEではスコアの和が0なので`rank(Ψ)<=n-1`であり、`n>p`が要る。
+/// 満たさないと標準誤差が桁違いに大きい値になり、エラーにならない場合がある）。
+/// `Classical`・`Hc0`は`n<=p`でも推定できる（Tobitの`n==k+1`、順序モデルの`n<=k+K-1`）。
+pub fn validate_observations_for_cov_type(
     cov_type: &CovType,
     n: usize,
     p: usize,
 ) -> Result<(), MleError> {
-    if matches!(cov_type, CovType::Hc1 | CovType::Cluster { .. }) {
+    if matches!(
+        cov_type,
+        CovType::Hc1 | CovType::Opg | CovType::Cluster { .. }
+    ) {
         validate_sufficient_observations(n, p)?;
     }
     Ok(())

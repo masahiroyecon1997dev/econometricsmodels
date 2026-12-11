@@ -2599,7 +2599,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"These columns of {argument} in {data_argument} have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: {columns}."#,
+        message: r#"These columns of {argument} in {data_argument} have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: {columns}. Fixed effects absorb time-invariant variables, and Hausman-Taylor estimation is not available."#,
         hint: Some(r#"Remove these columns from {argument}."#),
         stage_allowed: false,
     },

@@ -827,7 +827,7 @@ mod tests {
                     columns: vec!["z1".to_string()],
                 },
                 ErrorCode::RegressorNoWithinVariation,
-                "These columns of instruments in data have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: 'z1'.",
+                "These columns of instruments in data have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: 'z1'. Fixed effects absorb time-invariant variables, and Hausman-Taylor estimation is not available.",
             ),
             (
                 PanelError::ZeroVarianceAfterDemeaning {
@@ -835,7 +835,7 @@ mod tests {
                     columns: vec!["b".to_string(), "a".to_string()],
                 },
                 ErrorCode::RegressorNoWithinVariation,
-                "These columns of x_endog in data have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: 'b', 'a'.",
+                "These columns of x_endog in data have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: 'b', 'a'. Fixed effects absorb time-invariant variables, and Hausman-Taylor estimation is not available.",
             ),
             (
                 PanelError::RegressorConstant {

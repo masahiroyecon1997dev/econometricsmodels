@@ -638,3 +638,78 @@ fn the_within_preparation_checks_apply() {
     .unwrap_err();
     assert_eq!(err, PanelError::TwoWayRequiresTime);
 }
+
+/// 検査は軽いものから並ぶ: `target`だけで決まる検査は、全列のwithin変換とその後の検査（変換後の分散ゼロ）より
+/// 先に報告される。対照として、同じ入力で`target`が正しければ、変換の後の検査が働く。
+#[test]
+fn target_errors_are_reported_before_the_transformation_errors() {
+    let base = one_way_input();
+    // 個体ごとに一定の外生変数（固定効果を除くと分散が残らない）。
+    let constant_within: Vec<f64> = (0..40).map(|r| (r / 4) as f64 + 0.5).collect();
+    let input = FeIvInput::from_group_codes(
+        base.y(),
+        "y".to_string(),
+        RoleColumns {
+            names: vec!["w".to_string()],
+            columns: &[constant_within],
+        },
+        RoleColumns {
+            names: vec!["x2".to_string()],
+            columns: base.x_endog(),
+        },
+        RoleColumns {
+            names: vec!["z1".to_string(), "z2".to_string()],
+            columns: base.instruments(),
+        },
+        vec![GroupCodes::from_labels(&entity_labels())],
+    )
+    .unwrap();
+
+    let after = error_of(&input, &target(&[0], &[]), &FeWeightType::Classical);
+    assert!(
+        matches!(after, PanelError::ZeroVarianceAfterDemeaning { .. }),
+        "{after:?}"
+    );
+
+    let empty = error_of(&input, &target(&[], &[]), &FeWeightType::Classical);
+    assert_eq!(
+        empty,
+        PanelError::Common(CommonError::CStatisticNothingToTest)
+    );
+    let too_many = error_of(&input, &target(&[], &[0, 1]), &FeWeightType::Classical);
+    assert!(
+        matches!(
+            too_many,
+            PanelError::Common(CommonError::CStatisticTooManyTestedInstruments { .. })
+        ),
+        "{too_many:?}"
+    );
+    let bad_position = error_of(&input, &target(&[1], &[]), &FeWeightType::Classical);
+    assert!(
+        matches!(
+            bad_position,
+            PanelError::Common(CommonError::Internal { .. })
+        ),
+        "{bad_position:?}"
+    );
+}
+
+/// 変換より前の検査（操作変数の数・singleton）は、`target`の検査より先に報告される（`fit`と同じ順序）。
+#[test]
+fn checks_before_the_transformation_precede_the_target_checks() {
+    // 操作変数1個で内生変数2個、`target`は空。
+    let input = input_spec(&all_rows(), &[entity_labels()], 1, 2, 1);
+    let err = error_of(&input, &target(&[], &[]), &FeWeightType::Classical);
+    assert_eq!(
+        err,
+        PanelError::InsufficientInstruments {
+            n_instruments: 1,
+            n_endog: 2,
+        }
+    );
+    // 個体0の行を1つだけ残し、`target`は空。
+    let rows: Vec<usize> = std::iter::once(0).chain(4..40).collect();
+    let singleton = input_spec(&rows, &[entity_labels()], 1, 1, 2);
+    let err = error_of(&singleton, &target(&[], &[]), &FeWeightType::Classical);
+    assert!(matches!(err, PanelError::SingletonGroup { .. }), "{err:?}");
+}

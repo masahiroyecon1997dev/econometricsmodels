@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking**: RE's `r_squared_between` now weights each entity by its number of observations and takes the total sum of squares around the mean of all observations, so its denominator is the between part of the total sum of squares. On a balanced panel the value is unchanged; on an unbalanced panel it differs from linearmodels' `rsquared_between` and from FE's `r_squared_between`, which do not weight.
 - GMM with `gmm_type="iterated"` (IV and FEIV): the absolute floor of the convergence check of the coefficients is now `min(gmm_tol, 1e-8)` instead of a fixed `1e-8`. With the default `gmm_tol` (`1e-6`) nothing changes. With `gmm_tol` below `1e-8`, a coefficient near zero now has to move by at most `gmm_tol` between iterations, so a fit that stopped on the old floor can need more iterations or raise `GMM_NON_CONVERGENCE`.
 - FE and FEIV: the message of `REGRESSOR_NO_WITHIN_VARIATION` now says that the fixed effects absorb time-invariant variables and that Hausman-Taylor estimation is not available.
+- FEIV with `estimator="gmm"`: `c_stat()` now checks `variables` and `instruments` (`C_STATISTIC_NOTHING_TO_TEST`, `C_STATISTIC_TOO_MANY_TESTED_INSTRUMENTS`) before the within transformation, so an invalid choice no longer pays for the transformation. When it occurs together with a problem that is only found after the transformation (no variation left within the effects, too few degrees of freedom), the choice error is reported first.
 
 ### Fixed
 

@@ -53,7 +53,7 @@ pub(in crate::panel::fe_iv) struct WithinPrepared<'a> {
     pub(in crate::panel::fe_iv) instrument_range: Range<usize>,
 }
 
-/// [`WithinPrepared`]を作る。
+/// [`WithinPrepared`]を作る（[`check_before_within`]の後に[`transform_and_check`]）。
 ///
 /// `confidence_level`は`Some`のとき、`absorption`の検証の前に`(0, 1)`かを調べる（推論をしない
 /// 推定量は`None`）。`first_stage`は、操作変数の自由度の不足（`n <= l + neffects`）を第一段階の
@@ -69,6 +69,22 @@ pub(in crate::panel::fe_iv) fn prepare_within<'a>(
     leverage_needed: bool,
     first_stage: bool,
 ) -> Result<WithinPrepared<'a>, PanelError> {
+    let levels = check_before_within(input, effects, absorption, confidence_level)?;
+    transform_and_check(input, levels, absorption, leverage_needed, first_stage)
+}
+
+/// 重いwithin変換より前にできる検査（設定値・操作変数の数・singleton・生の定数列）を行い、吸収する
+/// 次元（`effects`の順）を返す。`prepare_within`の前半。C統計量の`target`の検査のように、変換より前で
+/// 軽い検査を挟みたい呼び出し側が、後半の[`transform_and_check`]との間で行う。
+///
+/// # Errors
+/// [`prepare_within`]のエラーのうち、変換より前のもの。
+pub(in crate::panel::fe_iv) fn check_before_within<'a>(
+    input: &'a FeIvInput,
+    effects: FeEffects,
+    absorption: &FeAbsorption,
+    confidence_level: Option<f64>,
+) -> Result<Vec<&'a GroupCodes>, PanelError> {
     let groups = input.index().effect_codes();
     // 吸収する次元。`time`の無い2-wayや次元が足りない`MultiWay`はここで弾く。
     let levels = effects.levels(groups)?;
@@ -78,10 +94,7 @@ pub(in crate::panel::fe_iv) fn prepare_within<'a>(
     }
     absorption.validate()?;
 
-    let n = input.nobs();
-    let (k_exog, k_endog, k_instruments) = (input.k_exog(), input.k_endog(), input.k_instruments());
-    let k = input.k();
-    let l = k_exog + k_instruments;
+    let (k_endog, k_instruments) = (input.k_endog(), input.k_instruments());
 
     // 識別の順序条件（`IvInput`の検査と同じ`code`）。
     if k_instruments < k_endog {
@@ -113,6 +126,25 @@ pub(in crate::panel::fe_iv) fn prepare_within<'a>(
         }
         .into());
     }
+    Ok(levels)
+}
+
+/// 全列のwithin変換（1回だけ）と、変換の後の検査（自由度・変換後に分散が残らない列）。`prepare_within`の
+/// 後半で、`levels`は[`check_before_within`]の戻り値。
+///
+/// # Errors
+/// [`prepare_within`]のエラーのうち、変換とその後のもの。
+pub(in crate::panel::fe_iv) fn transform_and_check<'a>(
+    input: &'a FeIvInput,
+    levels: Vec<&'a GroupCodes>,
+    absorption: &FeAbsorption,
+    leverage_needed: bool,
+    first_stage: bool,
+) -> Result<WithinPrepared<'a>, PanelError> {
+    let n = input.nobs();
+    let (k_exog, k_endog, k_instruments) = (input.k_exog(), input.k_endog(), input.k_instruments());
+    let k = input.k();
+    let l = k_exog + k_instruments;
 
     // 全ての列を1回だけ変換する。列の順は`y`、`x_exog`、`x_endog`、`instruments`。
     let mut columns: Vec<&[f64]> = Vec::with_capacity(1 + k_exog + k_endog + k_instruments);

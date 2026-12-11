@@ -256,8 +256,9 @@ IV本体の`compute_first_stage_with`と同じ方針。
   重みは`fit()`の`gmm_type`・`cov_type`に依存せず、`two_step`・`iterated`は`gmm_weight_type`、`one_step`は`Classical`。`S`の尺度の規則はHansen Jと同じ
   （`Classical`・`Robust`は`S_e`を`n/(n−neffects)`倍し、`C`は`(n−neffects)/n`倍になる）。`J_e`は同じ重みの2段階`fit`のHansen Jと一致する（除外操作変数だけを検定するとき）。
   公開の形は事後診断で、呼び出し時に`prepare_within`で変換し直す（設計行列を保持しない）。クラスター数が`Z_full`の列数に足りないと`CStatisticUndefined`（`ComputationError`）。
-  `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`、丁度識別は`G ≤ l`）とはクラスが違う。検査の順は`fit`と同じ
-  （`prepare_within`が先、`target`・`weight`の検査が後）。
+  `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`、丁度識別は`G ≤ l`）とはクラスが違う。検査は軽いものから重いものへ並べる
+  （設定値・操作変数の数・singleton・生の定数列、`target`の検査、全列のwithin変換とその後の検査、`weight`の検査の順。
+  `target`が不正でも重い変換を払わない。`InsufficientInstruments`は`CStatisticNothingToTest`より先で、`fit`と同じ）。
   **FE-2SLSの`c_stat()`**: engineに2SLS用の関数は足さず、同じ`fe_gmm_c_statistic`を`bindings`が`FeWeightType::for_cov_type`で決めた重みで呼ぶ（核は重みだけに依存し、点推定にも`cov_type`にも依らない）。
   重みはIVの`weight_type_for_cov_type`と同じ規則: `Classical`→`Classical`、`Hc1`〜`Hc3`→`Robust`（`S`にHCの小標本補正は無い）、`Cluster`→`Cluster`（`cluster`列）。
   **`Dk`は重みを持たない**（DK型の重みは型に無く、ミクロパネルで実用にならない）。近似（時点でのクラスター・`Robust`）を黙って返さず、`C_STATISTIC_COV_TYPE_NOT_SUPPORTED`

@@ -89,6 +89,33 @@ pub(crate) struct CStatisticSettings<'a> {
     pub is_perfect_fit: &'a dyn Fn(&Mat<f64>, f64) -> bool,
 }
 
+/// `target`だけで決まる検査（`k_endog`・`q`は内生変数と除外操作変数の数）。行列を作る前に、列数だけで
+/// 呼べる（固定効果つきGMMは、重いwithin変換より前に呼ぶ）。[`gmm_c_statistic`]も同じ検査を行う。
+///
+/// # Errors
+/// - `CommonError::CStatisticNothingToTest`: `target`が空。
+/// - `CommonError::CStatisticTooManyTestedInstruments`: 外した後の除外操作変数が内生変数の数より少ない。
+/// - `target`の添字が範囲外・重複（呼び出し側の誤りで、`CommonError::Internal`）。
+pub(crate) fn validate_c_statistic_target(
+    target: &CStatisticTarget,
+    k_endog: usize,
+    q: usize,
+) -> Result<(), CommonError> {
+    if target.endog.is_empty() && target.instruments.is_empty() {
+        return Err(CommonError::CStatisticNothingToTest);
+    }
+    validate_positions(&target.endog, k_endog, "x_endog")?;
+    validate_positions(&target.instruments, q, "instruments")?;
+    if q - target.instruments.len() < k_endog {
+        return Err(CommonError::CStatisticTooManyTestedInstruments {
+            n_tested: target.instruments.len(),
+            n_instruments: q,
+            n_endog: k_endog,
+        });
+    }
+    Ok(())
+}
+
 /// C統計量を計算する。定義は上のモジュールdoc。
 ///
 /// # Errors
@@ -115,19 +142,8 @@ pub(crate) fn gmm_c_statistic(
     } = matrices;
     let n = y.nrows();
     let (k_exog, k_endog, q) = (x_exog.ncols(), x_endog.ncols(), instruments.ncols());
+    validate_c_statistic_target(target, k_endog, q)?;
     let df = target.endog.len() + target.instruments.len();
-    if df == 0 {
-        return Err(CommonError::CStatisticNothingToTest);
-    }
-    validate_positions(&target.endog, k_endog, "x_endog")?;
-    validate_positions(&target.instruments, q, "instruments")?;
-    if q - target.instruments.len() < k_endog {
-        return Err(CommonError::CStatisticTooManyTestedInstruments {
-            n_tested: target.instruments.len(),
-            n_instruments: q,
-            n_endog: k_endog,
-        });
-    }
 
     // Z_full = [x_exog, B₁, instruments]。Z_cは、その列のうちB₂を除いたもの。
     let m_endog = target.endog.len();

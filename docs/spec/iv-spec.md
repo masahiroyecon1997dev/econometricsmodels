@@ -516,8 +516,9 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   Classical以外の`Robust`/`Cluster`/`Hac`と絶対スケールを揃えるため）。
   `gmm_weight_type=Classical`かつ`two_step`のHansen Jは2SLSのSargan統計量と数値的に
   一致する。
-- **Sargan・GMMのHansen Jの計算失敗は`None`にせず`IvError`として伝播する**（使う行列はいずれも
-  点推定計算で既に反転成功済みの行列の再利用であり、理論上ここでの特異性は到達不能なため）。
+- **Sargan・GMMのHansen Jの計算失敗は`None`にせず`IvError`として伝播する**（理論上到達不能なため。
+  Sarganは`Z = QR`の`‖Q'e‖²`で求め、`Z'Z`を分解しないので失敗しない（`Z`のフルランクは第一段階が
+  検証済み。残るエラーは自由度0だけ）。Hansen Jが使う行列は点推定で既に反転成功済みの行列の再利用）。
   2SLSのロバストな版は新しい行列（`S`・`Ĝ`）を作るので、上のとおり別扱い。
 
 ### 3.6 内生性検定（`wu_hausman_statistic`/`wu_hausman_p_value`）

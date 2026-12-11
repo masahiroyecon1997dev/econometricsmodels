@@ -23,9 +23,12 @@ use crate::shared::instrumental_variables::sargan_test;
 /// `df = len(instruments) − len(x_endog)`は呼び出し側が決める（丁度識別は検定が無いので呼ばない）。
 /// `z_tilde.nrows() > n_absorbed`は呼び出し側（`fit_fe_two_sls`の自由度の検査）が保証する。
 ///
+/// 分子は`Z̃`のQR分解で求める（`Z̃'Z̃`を作らない）ので、`z_tilde`を1回複製する（`Z̃`は第一段階の
+/// 設計行列で、呼び出し側が持ち続ける）。`Z̃`のフルカラムランクは第一段階が検証済み。
+///
 /// # Errors
-/// `Z̃'Z̃`が分解できない場合の`CommonError::Internal`。第一段階が同じ列を設計行列として
-/// フルランクを検証済みなので到達しない。
+/// `df == 0`、または形の不一致のとき`CommonError::Internal`。呼び出し側が丁度識別を先に除き、`Z̃`と
+/// 残差は同じ行数なので到達しない。
 pub(super) fn fe_sargan_test(
     z_tilde: &Mat<f64>,
     residuals: &Mat<f64>,
@@ -35,7 +38,7 @@ pub(super) fn fe_sargan_test(
 ) -> Result<FeOverIdTest, CommonError> {
     debug_assert!(z_tilde.nrows() > n_absorbed);
     let sigma2 = ssr / (z_tilde.nrows() - n_absorbed) as f64;
-    let test = sargan_test(z_tilde, residuals, sigma2, df)?;
+    let test = sargan_test(z_tilde.clone(), residuals, sigma2, df)?;
     Ok(FeOverIdTest {
         statistic: test.statistic,
         p_value: test.p_value,

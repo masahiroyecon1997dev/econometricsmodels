@@ -36,12 +36,15 @@ use faer::dyn_stack::{MemBuffer, MemStack};
 use faer::linalg::householder::{
     apply_block_householder_sequence_on_the_left_in_place_scratch,
     apply_block_householder_sequence_on_the_left_in_place_with_conj,
+    apply_block_householder_sequence_transpose_on_the_left_in_place_scratch,
+    apply_block_householder_sequence_transpose_on_the_left_in_place_with_conj,
 };
 use faer::linalg::qr::no_pivoting::factor::{
     qr_in_place, qr_in_place_scratch, recommended_block_size,
 };
 use faer::{Conj, Mat, MatRef, Par};
 
+use super::error::CommonError;
 use super::linear_algebra::{RankDeficient, checked_col_piv_qr};
 
 /// 列を単位ノルムに揃えた設計行列の条件数の上限。これを超える設計は[`RankDeficient::GramMatrix`]
@@ -358,6 +361,63 @@ fn condition_number(matrix: &Mat<f64>) -> f64 {
 #[cfg(test)]
 fn equilibrated_condition(r: &Mat<f64>) -> f64 {
     condition_number(&equilibrate_columns(r))
+}
+
+/// `y`の`X`の列空間への射影の二乗ノルム `y'X(X'X)⁻¹X'y = ‖Q'y‖²`（`X = QR`、`Q`はn×k）。
+///
+/// `x`をその場でピボットなしQRに分解し（複製しない）、Householder列を転置で`y`に適用した`Q'y`の
+/// 先頭`k`成分の二乗和を返す。`X'X`も`Q`も作らない。`X'X`のCholeskyと違って悪条件の`X`でも失敗せず、
+/// `Q'y`の計算は後退安定なので丸め誤差は`X'X`の条件数（`cond(X)²`）では広がらない。
+///
+/// 呼び出し側が保証すること: `x`がフルカラムランク（別の分解で検証済み）。ランク落ちの`x`でも値は
+/// 有限だが、Householder列の張る空間が`X`の列空間より広くなるので意味を持たない（判定はしない）。
+///
+/// # Errors
+/// `n < k`、または`y`がn×1でないとき`CommonError::Internal`（呼び出し側の契約違反。faerの形の
+/// 検査でpanicさせない）。
+pub(crate) fn projected_squared_norm(x: Mat<f64>, y: &Mat<f64>) -> Result<f64, CommonError> {
+    let (n, k) = (x.nrows(), x.ncols());
+    if n < k || y.nrows() != n || y.ncols() != 1 {
+        return Err(CommonError::internal(format!(
+            "projected_squared_norm needs an n x k matrix with n >= k and an n x 1 vector, got {n} x {k} and {} x {}",
+            y.nrows(),
+            y.ncols()
+        )));
+    }
+    if k == 0 {
+        return Ok(0.0);
+    }
+    let par = faer::get_global_parallelism();
+    let block_size = recommended_block_size::<f64>(n, k);
+    let mut packed = x;
+    let mut coefficients = Mat::<f64>::zeros(block_size, k);
+    qr_in_place(
+        packed.as_mut(),
+        coefficients.as_mut(),
+        par,
+        MemStack::new(&mut MemBuffer::new(qr_in_place_scratch::<f64>(
+            n,
+            k,
+            block_size,
+            par,
+            Default::default(),
+        ))),
+        Default::default(),
+    );
+    let mut rotated = y.clone();
+    apply_block_householder_sequence_transpose_on_the_left_in_place_with_conj(
+        packed.as_ref(),
+        coefficients.as_ref(),
+        Conj::No,
+        rotated.as_mut(),
+        par,
+        MemStack::new(&mut MemBuffer::new(
+            apply_block_householder_sequence_transpose_on_the_left_in_place_scratch::<f64>(
+                n, block_size, 1,
+            ),
+        )),
+    );
+    Ok((0..k).map(|i| rotated.get(i, 0).powi(2)).sum())
 }
 
 /// 上三角`r`（k×k）で`r · x = b`を解く（後退代入。`b`はk×m）。
@@ -969,5 +1029,40 @@ mod tests {
     fn new_checked_accepts_a_design_without_columns() {
         let design = OrthonormalDesign::new_checked(&Mat::<f64>::zeros(5, 0)).unwrap();
         assert_eq!(design.q().ncols(), 0);
+    }
+
+    /// `‖Q'y‖²`は射影`X(X'X)⁻¹X'y`の二乗ノルムと一致し、列が無ければ0。正解は射影の残差から
+    /// 独立に作る（`y'y − ‖y − Xβ‖²`、`β`は列ピボットQRの最小二乗解）。
+    #[test]
+    fn projected_squared_norm_matches_the_projection_and_is_zero_without_columns() {
+        use faer::prelude::SolveLstsq;
+
+        let n = 9;
+        let x = Mat::from_fn(n, 3, |i, j| {
+            ((i * (j + 2) + j) % 7) as f64 - 3.0 + 0.1 * i as f64
+        });
+        let y = Mat::from_fn(n, 1, |i, _| ((i * 3 + 1) % 5) as f64 - 2.0);
+        let beta = checked_col_piv_qr(&x).unwrap().solve_lstsq(&y);
+        let residuals = &y - &x * &beta;
+        let squared = |m: &Mat<f64>| (0..n).map(|i| m.get(i, 0).powi(2)).sum::<f64>();
+        let expected = squared(&y) - squared(&residuals);
+
+        assert_relative(projected_squared_norm(x, &y).unwrap(), expected, 1e-12);
+        assert_eq!(projected_squared_norm(Mat::zeros(n, 0), &y).unwrap(), 0.0);
+    }
+
+    #[test]
+    fn projected_squared_norm_rejects_mismatched_shapes() {
+        let y = Mat::<f64>::zeros(3, 1);
+        for (x, y) in [
+            (Mat::<f64>::zeros(3, 4), y.clone()),
+            (Mat::<f64>::zeros(4, 2), y.clone()),
+            (Mat::<f64>::zeros(3, 2), Mat::<f64>::zeros(3, 2)),
+        ] {
+            assert!(matches!(
+                projected_squared_norm(x, &y),
+                Err(CommonError::Internal { .. })
+            ));
+        }
     }
 }

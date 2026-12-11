@@ -4,10 +4,10 @@
 引き算は正確で、2の冪での割り算も正確なので、OLS・WLS・IVでは、データの丸めを増やさない
 モデルの再表現になる（FE・RE・FE-IVは個体平均を引くときの丸めで、約`1e-9`の摂動が入る。
 許容誤差`1e-7`はその分を見込んでいる）。
-置き換えた設計は条件が良く、全体のWald/F統計量・Hausman・Wu-Hausman・分散成分は、傾きの正則な
-線形変換で変わらない。元の設計（条件数が最大2.8e7）と置き換えた設計の統計量の一致で、
-`tests/cross_method/test_near_collinear_exact.py`の有理数の厳密値が作れない場合
-（`hac`・`dk`、Hausman・Wu-Hausman）の精度を確かめる。REの全体Fは、返された`θ`を使う厳密値
+置き換えた設計は条件が良く、全体のWald/F統計量・Hausman・Wu-Hausman・過剰識別検定・分散成分は、
+傾きの正則な線形変換で変わらない。元の設計（条件数が最大2.8e7）と置き換えた設計の統計量の一致で、
+`tests/cross_method/test_near_collinear_exact.py`の有理数の厳密値と比べていない場合
+（`hac`・`dk`、Hausman・Wu-Hausman、2SLSの過剰識別検定）の精度を確かめる。REの全体Fは、返された`θ`を使う厳密値
 （同ファイル）でも確かめる。
 
 REのHausman補助回帰とbetween回帰は、相対残差`1e-7`未満の列を「別名」として落とす
@@ -155,10 +155,15 @@ def test_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
             ["z1", "z2", "z3"],
             options=options,
         ).fit()
-        return {
+        statistics = {
             "wald": res.wald_statistic * res.wald_df_num,
             "wu_hausman": res.wu_hausman_statistic,
         }
+        # 過剰識別検定（`classical`はSargan、それ以外は`cov_type`の重みのHansen J）。クラスターの
+        # 重みは`eps = 1e-7`で受け入れ限界を超えて`None`になるので、GMMと同じく`eps`を絞る。
+        if cov_type != "cluster" or eps > 1e-7:
+            statistics["overid"] = res.overid_statistic
+        return statistics
 
     df = _with_time(_iv_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x2", eps), f"IV {cov_type}")
@@ -275,9 +280,8 @@ def test_fe_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
             "wald": res.wald_statistic * res.wald_df_num,
             "wu_hausman": res.wu_hausman_statistic,
         }
-        # 過剰識別検定はHansen Jの`cov_type`だけを調べる。`classical`のSarganは正規方程式で解くので
-        # 近共線では不変にならず、`dk`は検定を持たない。
-        if cov_type in ("hc1", "cluster"):
+        # 過剰識別検定（`classical`はSargan、`hc1`・`cluster`はHansen J）。`dk`は検定を持たない。
+        if cov_type != "dk":
             statistics["overid"] = res.overid_statistic
         return statistics
 

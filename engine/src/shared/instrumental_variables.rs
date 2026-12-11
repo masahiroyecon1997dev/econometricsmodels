@@ -7,13 +7,12 @@
 //! 定数項の扱い（定数列を行列に含めるか）、Sarganの`σ̂²`の分母、固定効果で吸収したパラメータ数
 //! （`n_absorbed`。自由度から引く）、推定の失敗を自系統のエラー型に直すこと。
 
-use faer::prelude::Solve;
-use faer::{Mat, Side};
+use faer::Mat;
 use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::error::CommonError;
 use super::least_squares::residual_sum_of_squares;
-use super::orthonormal::OrthonormalDesign;
+use super::orthonormal::{OrthonormalDesign, projected_squared_norm};
 
 /// [`two_sls_point_estimate`]の結果。
 #[derive(Debug)]
@@ -69,29 +68,23 @@ pub(crate) struct SarganTest {
 /// Sargan過剰識別検定: `e'Z(Z'Z)⁻¹Z'e / σ̂²`を`χ²(df)`と比べる（`Z`は外生変数と除外操作変数を
 /// 並べた行列）。
 ///
+/// 分子は`Z = QR`の`‖Q'e‖²`で求める（`orthonormal::projected_squared_norm`。`Z'Z`を作らないので、
+/// 悪条件の`Z`でも分解に失敗せず、精度も`cond(Z)²`で落ちない）。`z`はその場で分解に使う。
+/// `Z`のフルカラムランクは呼び出し側が保証する（2SLSの第一段階が同じ列を設計行列として検証済み）。
+///
 /// `sigma2`（分母）は呼び出し側が決める。2SLSは`e'e/n`（`fixest`の`sargan`と一致）。
 /// `df = 除外操作変数の数 - 内生変数の数`は`1`以上であること（丁度識別は検定が無いので、
 /// 呼び出し側が先に分岐する）。
 ///
 /// # Errors
-/// `Z'Z`のCholesky分解が失敗（呼び出し側で第一段階が同じ`Z'Z`を分解済みなら到達しない）、
-/// または`df == 0`のとき`CommonError::Internal`。
+/// `df == 0`、または`z`と`residuals`の形が合わないとき`CommonError::Internal`（呼び出し側の誤り）。
 pub(crate) fn sargan_test(
-    z: &Mat<f64>,
+    z: Mat<f64>,
     residuals: &Mat<f64>,
     sigma2: f64,
     df: usize,
 ) -> Result<SarganTest, CommonError> {
-    let ztz = z.transpose() * z;
-    let zte = z.transpose() * residuals;
-    let llt_ztz = ztz
-        .llt(Side::Lower)
-        .map_err(|_| CommonError::internal("Z'Z could not be factorized in the Sargan test"))?;
-    let ztz_inv_zte = llt_ztz.solve(&zte);
-    let quad: f64 = (0..z.ncols())
-        .map(|i| (*zte.get(i, 0)) * (*ztz_inv_zte.get(i, 0)))
-        .sum();
-    let statistic = quad / sigma2;
+    let statistic = projected_squared_norm(z, residuals)? / sigma2;
     let chi2 = ChiSquared::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let p_value = chi2.sf(statistic);
     Ok(SarganTest { statistic, p_value })
@@ -187,6 +180,8 @@ mod tests {
     use super::*;
     use crate::shared::least_squares::least_squares;
     use crate::shared::linear_algebra::RankDeficient;
+    use faer::Side;
+    use faer::prelude::Solve;
 
     fn column(values: &[f64]) -> Mat<f64> {
         Mat::from_fn(values.len(), 1, |i, _| values[i])
@@ -289,7 +284,7 @@ mod tests {
         let (_, z, _, e) = data();
         let sigma2 = 0.37;
 
-        let test = sargan_test(&z, &e, sigma2, 2).unwrap();
+        let test = sargan_test(z.clone(), &e, sigma2, 2).unwrap();
 
         let ztz = z.transpose() * &z;
         let zte = z.transpose() * &e;
@@ -300,22 +295,47 @@ mod tests {
         assert!((test.p_value - expected_p).abs() < 1e-15);
 
         // 分母を2倍にすると統計量は半分になる（分母は呼び出し側が決める）。
-        let doubled = sargan_test(&z, &e, 2.0 * sigma2, 2).unwrap();
+        let doubled = sargan_test(z.clone(), &e, 2.0 * sigma2, 2).unwrap();
         assert!((doubled.statistic - 0.5 * test.statistic).abs() < 1e-12);
     }
 
     #[test]
-    fn sargan_test_rejects_zero_degrees_of_freedom_and_a_singular_gram_matrix() {
+    fn sargan_test_rejects_zero_degrees_of_freedom() {
         let (_, z, _, e) = data();
         assert!(matches!(
-            sargan_test(&z, &e, 1.0, 0),
+            sargan_test(z, &e, 1.0, 0),
             Err(CommonError::Internal { .. })
         ));
-        let singular = Mat::from_fn(6, 2, |i, _| i as f64);
-        assert!(matches!(
-            sargan_test(&singular, &e, 1.0, 1),
-            Err(CommonError::Internal { .. })
-        ));
+    }
+
+    /// フルランクだが`Z'Z`のCholeskyが失敗するほど悪条件の`Z`でも、統計量を返す。`Z = Q₀R₀`
+    /// （`Q₀`は正規直交、`R₀`は可逆）なら`Z`の列空間は`Q₀`と同じで、分子の正解は`‖Q₀'e‖²`。
+    /// 2列目が1列目とほぼ平行（`1e-9`の差）なので、`Z'Z`のSchur補行列（約`1e-18`）は1のulpより
+    /// 小さく、Choleskyは失敗するか（丸めの符号しだい）有効数字を失う。列を揃えた条件数
+    /// （約`2e9`）は第一段階のガード（`MAX_EQUILIBRATED_CONDITION`）を超えるので`fit`からは届かないが、
+    /// 部品として悪条件で失敗しないことを、ガードの手前より厳しい側で確かめる。
+    #[test]
+    fn sargan_test_handles_a_full_rank_z_whose_gram_matrix_cholesky_fails() {
+        let n = 8;
+        let raw = Mat::from_fn(n, 2, |i, j| ((i * 7 + j * 3 + 1) % 11) as f64 - 5.0);
+        let q0 = raw.qr().compute_thin_Q();
+        let mut r0 = Mat::<f64>::zeros(2, 2);
+        *r0.get_mut(0, 0) = 1.0;
+        *r0.get_mut(0, 1) = 1.0;
+        *r0.get_mut(1, 1) = 1e-9;
+        let z = &q0 * &r0;
+        let e = Mat::from_fn(n, 1, |i, _| ((i * 5 + 2) % 7) as f64 - 3.0);
+
+        let test = sargan_test(z, &e, 1.0, 1).unwrap();
+
+        let projected = q0.transpose() * &e;
+        let expected = projected.get(0, 0).powi(2) + projected.get(1, 0).powi(2);
+        // 丸め誤差は2列目の`1e-9`方向で約`ε/1e-9 ≈ 1e-7`の相対誤差になる。
+        assert!(
+            (test.statistic - expected).abs() <= 1e-5 * expected,
+            "{} {expected}",
+            test.statistic
+        );
     }
 
     #[test]
@@ -420,7 +440,7 @@ mod tests {
         });
         let est_a = point_estimate(&x_a, &x_hat_a, &mat(&[&y])).unwrap();
         let z_a = mat(&[d0, d1, d2, &x, &z1, &z2]);
-        let sargan_a = sargan_test(&z_a, &est_a.residuals, est_a.ssr / n as f64, 1).unwrap();
+        let sargan_a = sargan_test(z_a, &est_a.residuals, est_a.ssr / n as f64, 1).unwrap();
         let ssr_u_a = residual_sum_of_squares(&first_a.residuals);
         let f_a =
             partial_f_statistic(&mat(&[&d]), &mat(&[d0, d1, d2, &x]), ssr_u_a, 6, 2, 0).unwrap();
@@ -433,7 +453,7 @@ mod tests {
         let x_b = mat(&[&xt, &dt]);
         let x_hat_b = Mat::from_fn(n, 2, |i, j| if j == 0 { xt[i] } else { *d_hat_b.get(i, 0) });
         let est_b = point_estimate(&x_b, &x_hat_b, &mat(&[&yt])).unwrap();
-        let sargan_b = sargan_test(&z_b, &est_b.residuals, est_b.ssr / n as f64, 1).unwrap();
+        let sargan_b = sargan_test(z_b, &est_b.residuals, est_b.ssr / n as f64, 1).unwrap();
         let ssr_u_b = residual_sum_of_squares(&first_b.residuals);
         let f_b = partial_f_statistic(&mat(&[&dt]), &mat(&[&xt]), ssr_u_b, 3, 2, groups).unwrap();
 

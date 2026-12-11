@@ -33,7 +33,7 @@
 ## 診断統計量の方針と過剰識別検定
 
 - **新しい診断統計量では「`cov_type`に追従するか、固定の計算方式か」と「失敗したら`fit()`ごと失敗させるか、その統計量だけ`None`にするか（`None`にする理由をどこまで広げるか）」を独自に決めず、都度ユーザーに確認する**: 既存の判断は統計量ごとに違う（弱操作変数のFは常に等分散前提、Wu-Hausmanと2SLSの過剰識別検定は`cov_type`に追従、Sargan・GMMのHansen Jの失敗は伝播）。詳細: `docs/spec/iv-spec.md`3.4節〜3.6節。
-- **Sargan・GMMのHansen Jの計算失敗は`None`にせず`IvError`として伝播する**（2SLSのロバストな過剰識別検定は別）: 使う行列は点推定で反転済みの行列の再利用で、特異は理論上到達不能。詳細: `docs/spec/iv-spec.md`3.5節。
+- **Sargan・GMMのHansen Jの計算失敗は`None`にせず`IvError`として伝播する**（2SLSのロバストな過剰識別検定は別）: Sarganは`Z'Z`を作らずQRの`‖Q'e‖²`で求め、Hansen Jは点推定で反転済みの行列を再利用するので、失敗は理論上到達不能。詳細: `docs/spec/iv-spec.md`3.5節。
 - **2SLSの過剰識別検定（`two_sls/overid.rs`）は`cov_type`に追従する。`Classical`以外は2SLS残差から重み`S`を作ってGMMを再推定した解のHansen Jにし、2SLS残差のままの`(Z'e)'S⁻¹(Z'e)`は使わない。`None`にするのは丁度識別・`Cluster`で`G<l`・重みの白色化と`Ĝ`の分解の`NearSingularMatrix`の3つだけ**: 2SLS残差での形はχ²に従わず、不均一分散で棄却率が名目からずれる。診断1つのために`fit()`を失敗させない。再推定の核（`G<l`と`NearSingularMatrix`の`None`を含む）は`shared/gmm_overid.rs`で、固定効果つきの2SLSと共有する。回帰ガード: `two_sls/overid.rs`の`equals_the_two_step_gmm_hansen_j_of_the_same_weight`、`tests/cross_method/test_near_collinear_exact.py`。詳細: `docs/spec/iv-spec.md`3.5節。
 
 ## 2SLSとGMMの共有範囲

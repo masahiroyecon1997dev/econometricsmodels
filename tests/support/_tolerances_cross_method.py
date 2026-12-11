@@ -41,7 +41,10 @@ CROSS_METHOD_TOLERANCES: dict[str, dict[str, float]] = {
     # 再構成の精度で、全`cov_type`の実測の最大は2.4e-9（IVのcluster。GMMは1.4e-9）。実測の約12倍。
     "near_collinear_standard_error": {"rtol": 3e-8, "atol": 0.0},
     # 傾き2列を`(x1, (x2 - x1)/2^k)`に厳密に置き換えた設計との、全体Wald/F・Hausman・
-    # Wu-Hausmanの相対差（OLS・IV・FE・FE-IV・REの全`cov_type`、`eps = 1e-5, 1e-6, 1e-7`）。
+    # Wu-Hausman・過剰識別検定（IV・FE-IVのSarganとHansen J）の相対差（OLS・IV・FE・FE-IV・REの全
+    # `cov_type`、`eps = 1e-5, 1e-6, 1e-7`。IVのクラスターの過剰識別検定は`eps = 1e-5, 1e-6`だけ）。
+    # 過剰識別検定の実測の最大は2.9e-9（IVの`classical`のSargan、`eps = 1e-7`）。2SLSの`hac`の過剰識別検定
+    # （HAC重みのHansen J）は全ての`eps`で比べ、実測の最大は1.2e-9（`eps = 1e-7`）。
     # 実測の最大は7.3e-9（FE-IVのWu-Hausman）。変更前の実装は同じ設計で最大39%ずれ、一部は
     # 止まった。実測の約10倍。IV・FE-IVのGMM（Wald・Hansen J）も同じ許容誤差だが、HAC重み
     # （入力の丸めに敏感）は`eps = 1e-5`、クラスター重み（重みの因子の限界）は`eps = 1e-5, 1e-6`だけ。

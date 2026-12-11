@@ -20,7 +20,7 @@
 //! ## 収束条件
 //!
 //! `Iterated`は係数を要素ごとに比べ（`gmm_coefficients_converged`。相対`tol`と、係数がゼロに近いときの
-//! ための内部固定の絶対誤差の床`GMM_CONVERGENCE_ATOL`）、収束した時点で打ち切る。収束しなければ
+//! ための絶対誤差の床`min(tol, GMM_CONVERGENCE_ATOL)`。既定の`tol`では`1e-8`）、収束した時点で打ち切る。収束しなければ
 //! `raise_on_non_convergence=true`（既定）は`CommonError::GmmNonConvergence`、`false`は`converged=false`で
 //! 返す。`OneStep`・`TwoStep`は判定しないので`converged`は常に`true`、`n_iter`は1・2。
 //!

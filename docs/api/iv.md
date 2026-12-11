@@ -18,7 +18,7 @@ Pass an `IVOptions` as `options=`. For an option whose default is `None`, the va
 | `gmm_type` | `"one_step"`, `"two_step"` or `"iterated"` | `None` (`"two_step"`) | GMM only |
 | `gmm_weight_type` | Weight matrix for the point estimate: `"classical"`, `"robust"`, `"cluster"`, `"hac"` | `None` (`"classical"`) | GMM only; not with `gmm_type="one_step"`. Also the weight used by `c_stat()` |
 | `gmm_max_iter` | Maximum number of estimations, 3 to 10,000 | `None` (`100`) | `gmm_type="iterated"` only |
-| `gmm_tol` | Convergence tolerance | `None` (`1e-6`) | `gmm_type="iterated"` only |
+| `gmm_tol` | Convergence tolerance | `None` (`1e-6`) | `gmm_type="iterated"` only. The comparison with the previous coefficients also has an absolute floor of `min(gmm_tol, 1e-8)` |
 | `raise_on_non_convergence` | Raise an error if iteration does not converge | `None` (`True`) | `gmm_type="iterated"` only |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 | `include_intercept` | Add a constant to `x_exog` | `True` | |

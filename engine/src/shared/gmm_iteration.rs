@@ -63,10 +63,10 @@ impl GmmType {
     }
 }
 
-/// GMMの収束判定に使う絶対誤差の床。ユーザーには公開せず内部固定値とする
-/// （`gmm.rs`のモジュールdoc「収束条件」参照）。`tests/`の数値クロスチェックが
-/// 使う`ATOL`の既定値と同じ`1e-8`を踏襲する（`.claude/rules/testing-policy.md`
-/// 「許容誤差は相対誤差1e-8を基本」）。
+/// GMMの収束判定に使う絶対誤差の床の上限。実際の床は`min(tol, この値)`で、`gmm_tol`を`1e-8`より
+/// 小さくしたときは床もそれに合わせて小さくなる（係数がゼロ付近でも`gmm_tol`が効く）。既定の
+/// `gmm_tol = 1e-6`では`1e-8`のままで、判定は変わらない。`tests/`の数値クロスチェックが使う
+/// `ATOL`の既定値と同じ`1e-8`を踏襲する（`.claude/rules/testing-policy.md`「許容誤差は相対誤差1e-8を基本」）。
 const GMM_CONVERGENCE_ATOL: f64 = 1e-8;
 
 /// 重み`S`（対角を1に揃えた`D S D`）の条件数がこれ以下なら、`S`のCholesky分解で白色化する。
@@ -306,16 +306,18 @@ pub(crate) fn gmm_reweighted_step(
 }
 
 /// 係数ベクトルが収束したかをelementwiseで判定する: 各係数`i`について
-/// `|next_i - prev_i| <= max(rtol * |prev_i|, GMM_CONVERGENCE_ATOL)`を満たせば収束
+/// `|next_i - prev_i| <= max(rtol * |prev_i|, min(rtol, GMM_CONVERGENCE_ATOL))`を満たせば収束
 /// （`tests/`の数値クロスチェックと同じ`tol = max(rtol * |ref|, atol)`の考え方、
-/// `gmm.rs`のモジュールdoc「収束条件」参照）。全係数がこの条件を満たして初めて
+/// `gmm.rs`のモジュールdoc「収束条件」参照）。絶対誤差の床を`rtol`にも縛るのは、`rtol`を
+/// 小さくしても係数がゼロ付近だと床だけで収束と判定されるのを防ぐため。全係数がこの条件を満たして初めて
 /// 収束とする（ベクトルノルムの比ではなくelementwise maxを取る設計、いずれか1つの係数が
 /// 収束していない状態を見逃さないため）。
 fn gmm_coefficients_converged(prev: &Mat<f64>, next: &Mat<f64>, rtol: f64) -> bool {
     let k = prev.nrows();
+    let atol = rtol.min(GMM_CONVERGENCE_ATOL);
     (0..k).all(|i| {
         let diff = (*next.get(i, 0) - *prev.get(i, 0)).abs();
-        let tol = (rtol * prev.get(i, 0).abs()).max(GMM_CONVERGENCE_ATOL);
+        let tol = (rtol * prev.get(i, 0).abs()).max(atol);
         diff <= tol
     })
 }
@@ -337,6 +339,55 @@ pub(crate) fn gmm_point_estimate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn column(values: &[f64]) -> Mat<f64> {
+        Mat::from_fn(values.len(), 1, |i, _| values[i])
+    }
+
+    /// 既定の`tol = 1e-6`では絶対誤差の床は`1e-8`のまま: ゼロ付近の係数の差が`1e-8`以下なら収束、
+    /// それを超えれば未収束（床を`tol`に連動させる前と同じ判定）。
+    #[test]
+    fn convergence_floor_stays_1e_minus_8_at_the_default_tolerance() {
+        let prev = column(&[0.0, 5.0]);
+        assert!(gmm_coefficients_converged(
+            &prev,
+            &column(&[5e-9, 5.0]),
+            1e-6
+        ));
+        assert!(!gmm_coefficients_converged(
+            &prev,
+            &column(&[5e-8, 5.0]),
+            1e-6
+        ));
+    }
+
+    /// `tol`を`1e-8`より小さくすると床も`tol`まで下がり、ゼロ付近の係数でも`tol`が効く
+    /// （固定の`1e-8`のままなら、`5e-9`の差は収束と判定されていた）。
+    #[test]
+    fn convergence_floor_follows_a_tolerance_below_1e_minus_8() {
+        let prev = column(&[0.0, 5.0]);
+        assert!(!gmm_coefficients_converged(
+            &prev,
+            &column(&[5e-9, 5.0]),
+            1e-12
+        ));
+        assert!(gmm_coefficients_converged(
+            &prev,
+            &column(&[5e-13, 5.0]),
+            1e-12
+        ));
+        // 相対誤差の側は`tol`のまま: `5.0`の係数は`5e-12`の差まで許す。
+        assert!(gmm_coefficients_converged(
+            &prev,
+            &column(&[0.0, 5.0 + 4e-12]),
+            1e-12
+        ));
+        assert!(!gmm_coefficients_converged(
+            &prev,
+            &column(&[0.0, 5.0 + 6e-12]),
+            1e-12
+        ));
+    }
 
     fn iterated(max_iter: i64, tol: f64) -> GmmType {
         GmmType::Iterated {

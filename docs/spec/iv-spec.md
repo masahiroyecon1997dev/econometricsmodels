@@ -284,7 +284,8 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   なるのを防ぐ）。上限2回の反復は「two_stepに収束判定を付けたもの」になり紛らわしいため、
   2段階が欲しい場合は`gmm_type="two_step"`を使う（エラーメッセージでも案内する）。
 - **収束判定**: 係数のelementwise・絶対誤差と相対誤差の併用（`tol = max(rtol * |前回値|,
-  atol)`、`atol`は内部固定値`1e-8`）。全係数が満たして初めて収束とする。
+  atol)`、`atol = min(gmm_tol, 1e-8)`）。既定の`gmm_tol = 1e-6`では`atol = 1e-8`で、`gmm_tol`を
+  `1e-8`より小さくすると係数がゼロ付近でも判定が厳しくなる。全係数が満たして初めて収束とする。
 - **未収束時の挙動**: `raise_on_non_convergence=true`（既定）なら`IvError::
   GmmNonConvergence`（`ComputationError`）、`false`なら`converged=false`のまま結果を返す
   （MLEの`raise_on_non_convergence=false`→`converged=False`と同じ意味論）。

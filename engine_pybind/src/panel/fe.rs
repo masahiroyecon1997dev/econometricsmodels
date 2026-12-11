@@ -415,9 +415,11 @@ pub(crate) enum LazyFixedEffects {
 }
 
 impl LazyFixedEffects {
-    fn new(estimator: FeEstimator) -> Self {
+    /// `estimator`を共有して、固定効果を最初に求められたときに計算する。呼び出し側は同じ`Arc`から
+    /// 結果のほかのフィールドを読める（推定量を結果へ移す前に読む、という順序に頼らなくて済む）。
+    fn new(estimator: Arc<FeEstimator>) -> Self {
         Self::Lazy {
-            estimator: Arc::new(estimator),
+            estimator,
             cell: Arc::new(OnceLock::new()),
         }
     }
@@ -810,15 +812,16 @@ fn fit_frame(
         &absorption,
     )
     .map_err(panel_error_to_pyerr)?;
-    // 固定効果は`fixed_effects()`かpickleまで計算しない（`FeEstimator`を結果に持たせる）。
-    let mut result = fe_result_fields(&estimator, effects, cov_type_name, placeholder_effects());
-    result.fixed_effects = LazyFixedEffects::new(estimator);
-    Ok(result)
-}
-
-/// `fe_result_fields`の`fixed_effects`に仮に入れる値（呼び出し側が差し替える）。
-fn placeholder_effects() -> LazyFixedEffects {
-    LazyFixedEffects::Computed(FixedEffects::OneWay(BTreeMap::new()))
+    // 固定効果は`fixed_effects()`かpickleまで計算しない。そのため`FeEstimator`を`Arc`で結果に持たせ、
+    // 同じ`Arc`から他のフィールドを読む。
+    let estimator = Arc::new(estimator);
+    let fixed_effects = LazyFixedEffects::new(Arc::clone(&estimator));
+    Ok(fe_result_fields(
+        &estimator,
+        effects,
+        cov_type_name,
+        fixed_effects,
+    ))
 }
 
 /// `FeEstimator`から`FEResult`を作る。`fixed_effects`は呼び出し側が決める（FEは`FeEstimator`を持たせて計算を

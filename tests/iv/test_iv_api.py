@@ -545,6 +545,31 @@ def test_wu_hausman_of_gmm_follows_cov_type_not_the_weight(iv_dataset):
     assert classical.wu_hausman_p_value == robust_weight.wu_hausman_p_value
 
 
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+def test_wu_hausman_ignores_a_column_named_like_the_auxiliary_residual(
+    iv_dataset, estimator
+):
+    """外生変数の列名が補助回帰の第一段階残差の列名（`{内生変数}_first_stage_resid`）と
+    同じでも、Wu-Hausmanの結果は列名を変えただけの同じモデルと変わらない（補助列名は
+    補助回帰の内部のラベルで、結果は位置で読む）。"""
+    clash = "endog1_first_stage_resid"
+    options = IVOptions(estimator=estimator)
+    reference = our_fit(iv_dataset, options=options)
+    renamed = our_fit(
+        iv_dataset.rename({"x1": clash}), x_exog=[clash], options=options
+    )
+
+    assert renamed.wu_hausman_statistic == reference.wu_hausman_statistic
+    assert renamed.wu_hausman_p_value == reference.wu_hausman_p_value
+    assert renamed.wu_hausman_df_num == reference.wu_hausman_df_num
+    assert renamed.wu_hausman_df_denom == reference.wu_hausman_df_denom
+    assert renamed.param_names == [
+        "const",
+        clash,
+        "endog1",
+    ]
+
+
 def test_gmm_wu_hausman_degrades_to_none_with_few_clusters(
     iv_dataset,
 ):

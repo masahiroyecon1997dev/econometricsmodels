@@ -174,6 +174,31 @@ def test_overid_and_wu_hausman_are_exposed(data):
     assert result.wu_hausman_statistic is not None
 
 
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+def test_wu_hausman_ignores_a_column_named_like_the_auxiliary_residual(
+    data, estimator
+):
+    """外生変数の列名が補助回帰の第一段階残差の列名（`{内生変数}_first_stage_resid`）と
+    同じでも、Wu-Hausmanの結果は列名を変えただけの同じモデルと変わらない（補助列名は
+    補助回帰の内部のラベルで、結果は位置で読む）。"""
+    clash = "a_first_stage_resid"
+    reference = _fit(data, ["a"], estimator=estimator)
+    renamed = FEIV(
+        data.rename({"x1": clash}),
+        y="y",
+        x_exog=[clash],
+        x_endog=["a"],
+        instruments=["z1", "z2", "z3"],
+        effects=["entity"],
+        options=FEIVOptions(estimator=estimator),
+    ).fit()
+
+    assert renamed.wu_hausman_statistic == reference.wu_hausman_statistic
+    assert renamed.wu_hausman_p_value == reference.wu_hausman_p_value
+    assert renamed.wu_hausman_df_num == reference.wu_hausman_df_num
+    assert renamed.wu_hausman_df_denom == reference.wu_hausman_df_denom
+
+
 def _overid(data, x_endog=("a",), instruments=("z1", "z2", "z3"), **options):
     result = FEIV(
         data,

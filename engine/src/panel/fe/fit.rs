@@ -3,15 +3,17 @@
 //!
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く（`basic`・`reference`・`cov_type`・`validation`・`proptests`等）。
 
+use faer::Mat;
 use statrs::distribution::StudentsT;
 
 use super::FeEstimator;
 use super::input::{FeAbsorption, FeCovType, FeEffects, FeInput};
 use super::r_squared::{fe_r_squared_between, fe_r_squared_overall};
 use super::within::{
-    WithinOutput, validate_no_singleton_groups_multi_way, validate_no_singleton_groups_one_way,
-    validate_no_singleton_groups_two_way, validate_no_zero_variance_regressors,
-    within_transform_multi_way, within_transform_one_way, within_transform_two_way_with,
+    AbsorbedEffects, WithinOutput, validate_no_singleton_groups_multi_way,
+    validate_no_singleton_groups_one_way, validate_no_singleton_groups_two_way,
+    validate_no_zero_variance_regressors, within_transform_multi_way, within_transform_one_way,
+    within_transform_two_way_with,
 };
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::OlsInput;
@@ -115,6 +117,145 @@ pub(super) fn fit_fe(
     fit_fe_from_within(input, effects, cov_type, confidence_level, within, true)
 }
 
+/// `fit_fe_core_from_within`の結果。within変換済みの列から求める、係数・残差・共分散・F検定まで
+/// （推論表・R²・AIC/BICを除く）。[`FeCore::into_estimator`]で`FeEstimator`にする。
+///
+/// 係数・残差・直交座標の`b̃`・`M̃`だけが要る呼び出し（FEIVのWu-Hausmanの補助回帰）は、`into_estimator`
+/// を呼ばずにこれを読む。後半の統計量は、元の`y`・`x`の走査（between・overall R²）と`k`個の係数の
+/// 推論表で、補助回帰では使われない。
+pub(in crate::panel) struct FeCore {
+    input: FeInput,
+    effects: FeEffects,
+    cov_type: FeCovType,
+    /// 検査済みの信頼水準（区間を作る後半が使う）。
+    confidence_level: f64,
+    within_input: OlsInput,
+    params: Mat<f64>,
+    residuals: Mat<f64>,
+    ssr: f64,
+    df_model: usize,
+    df_resid: usize,
+    df_inference: usize,
+    dk_bandwidth_used: Option<f64>,
+    n_groups: Vec<usize>,
+    absorbed: Option<AbsorbedEffects>,
+    cov_params: Mat<f64>,
+    wald: Option<WaldCoordinates>,
+    f_test: Option<(f64, f64)>,
+}
+
+impl FeCore {
+    /// 係数`β̂`（`(k, 1)`）。
+    pub(in crate::panel) fn params(&self) -> &Mat<f64> {
+        &self.params
+    }
+
+    /// within回帰の残差（`(n, 1)`）。
+    pub(in crate::panel) fn residuals(&self) -> &Mat<f64> {
+        &self.residuals
+    }
+
+    /// t検定・F検定に使う自由度。
+    pub(in crate::panel) fn df_inference(&self) -> usize {
+        self.df_inference
+    }
+
+    /// 直交座標の`b̃`と`M̃`。傾き係数が無い（`k = 0`）ときは`None`。
+    pub(in crate::panel) fn wald_coordinates(&self) -> Option<&WaldCoordinates> {
+        self.wald.as_ref()
+    }
+
+    /// 推論表・パネル固有R²・AIC/BICを求めて`FeEstimator`にする（[`fit_fe_from_within`]の後半）。
+    ///
+    /// # Errors
+    /// `CommonError::Internal`（`StudentsT`を作れない。自由度は前半が保証するので到達しない）。
+    pub(in crate::panel) fn into_estimator(self) -> Result<FeEstimator, PanelError> {
+        let FeCore {
+            input,
+            effects,
+            cov_type,
+            confidence_level,
+            within_input,
+            params,
+            residuals: residual_mat,
+            ssr,
+            df_model,
+            df_resid,
+            df_inference,
+            dk_bandwidth_used,
+            n_groups,
+            absorbed,
+            cov_params,
+            wald: _,
+            f_test,
+        } = self;
+        let n = input.nobs();
+        let k = input.x_names().len();
+
+        // `StudentsT::new`は自由度が正でない場合に失敗するが、`df_inference`は
+        // `df_resid >= 1`（関数冒頭の`n <= df_model`検証）・`n_groups - 1 >= 1`
+        // （`validate_cluster_groups`が`n_groups >= 2`を保証）・`t_periods - 1 >= 1`
+        // （`resolve_dk_bandwidth`が`PanelError::InsufficientDkPeriods`で`t_periods < 2`を
+        // 拒否済み、`fe_estimator_fit_one_way_hac_with_single_time_period_is_rejected`参照）の
+        // いずれかであり理論上到達不能（`ReEstimator::fit`と同じ「保証済みの不変条件に対する
+        // 防御的`Result`化」、`.claude/rules/engine-testing.md`参照）。
+        let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
+            .map_err(|e| CommonError::internal(e.to_string()))?;
+        let InferenceTable {
+            std_errors,
+            test_stats,
+            p_values,
+            conf_lower,
+            conf_upper,
+        } = inference_table(&params, &cov_params, &t_dist, confidence_level);
+
+        // パネル固有R²（`fe.rs`のモジュールdoc「パネル固有R²」参照）。within R²は実際に使ったFE構造で
+        // demeanした残差ベースで、切片なしのwithin変換後データへの最小二乗の適合度
+        // （`has_intercept=false`、非中心化TSS）がそのままこの定義と一致する。
+        // between/overallはlinearmodelsの`_rsquared`と完全一致させるため、変換前の元の
+        // `y`/`x`から独立に計算し直す。
+        let fit_stats = gaussian_goodness_of_fit(within_input.y(), ssr, k, false);
+        let r_squared_within = fit_stats.r_squared;
+        let r_squared_between =
+            fe_r_squared_between(input.y(), input.x(), &params, input.entity_codes());
+        let r_squared_overall = fe_r_squared_overall(input.y(), input.x(), &params);
+
+        // `log_likelihood`自体は`SSR/n`のみに依存しdf非依存の式のためそのまま再利用できる
+        // （`fe.rs`のモジュールdoc参照）。ペナルティ項の乗数だけ`k`から`df_model`に差し替える。
+        let log_likelihood = fit_stats.log_likelihood;
+        let aic = -2.0 * log_likelihood + 2.0 * (df_model as f64);
+        let bic = -2.0 * log_likelihood + (n as f64).ln() * (df_model as f64);
+
+        Ok(FeEstimator {
+            input,
+            effects,
+            cov_type,
+            within_input,
+            params,
+            residuals: residual_mat,
+            log_likelihood,
+            df_model,
+            df_resid,
+            df_inference,
+            dk_bandwidth_used,
+            n_groups,
+            absorbed,
+            std_errors,
+            cov_params,
+            test_stats,
+            p_values,
+            conf_lower,
+            conf_upper,
+            r_squared_within,
+            r_squared_between,
+            r_squared_overall,
+            aic,
+            bic,
+            f_test,
+        })
+    }
+}
+
 /// within変換済みの列から、自由度の検証・最小二乗・`cov_type`別の共分散・統計量を求める
 /// （[`fit_fe`]の後半）。FEIVの第一段階が、全列を1回だけ変換した結果を使い回すために呼ぶ。
 ///
@@ -133,6 +274,30 @@ pub(in crate::panel) fn fit_fe_from_within(
     within: WithinOutput,
     tests_overall_f: bool,
 ) -> Result<FeEstimator, PanelError> {
+    fit_fe_core_from_within(
+        input,
+        effects,
+        cov_type,
+        confidence_level,
+        within,
+        tests_overall_f,
+    )?
+    .into_estimator()
+}
+
+/// [`fit_fe_from_within`]の前半: 係数・残差・共分散・F検定まで（推論表・R²・AIC/BICを除く）。
+/// `confidence_level`は範囲を検査して[`FeCore`]に持たせる（区間は[`FeCore::into_estimator`]が作る）。
+///
+/// # Errors
+/// [`fit_fe_from_within`]と同じ（後半の`into_estimator`だけが返す`Internal`を除く）。
+pub(in crate::panel) fn fit_fe_core_from_within(
+    input: FeInput,
+    effects: FeEffects,
+    cov_type: FeCovType,
+    confidence_level: f64,
+    within: WithinOutput,
+    tests_overall_f: bool,
+) -> Result<FeCore, PanelError> {
     let WithinOutput {
         y,
         x,
@@ -288,66 +453,23 @@ pub(in crate::panel) fn fit_fe_from_within(
     };
     drop(design);
 
-    // `StudentsT::new`は自由度が正でない場合に失敗するが、`df_inference`は
-    // `df_resid >= 1`（関数冒頭の`n <= df_model`検証）・`n_groups - 1 >= 1`
-    // （`validate_cluster_groups`が`n_groups >= 2`を保証）・`t_periods - 1 >= 1`
-    // （`resolve_dk_bandwidth`が`PanelError::InsufficientDkPeriods`で`t_periods < 2`を
-    // 拒否済み、`fe_estimator_fit_one_way_hac_with_single_time_period_is_rejected`参照）の
-    // いずれかであり理論上到達不能（`ReEstimator::fit`と同じ「保証済みの不変条件に対する
-    // 防御的`Result`化」、`.claude/rules/engine-testing.md`参照）。
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
-    let InferenceTable {
-        std_errors,
-        test_stats,
-        p_values,
-        conf_lower,
-        conf_upper,
-    } = inference_table(&params, &cov_params, &t_dist, confidence_level);
-
-    // パネル固有R²（`fe.rs`のモジュールdoc「パネル固有R²」参照）。within R²は実際に使ったFE構造で
-    // demeanした残差ベースで、切片なしのwithin変換後データへの最小二乗の適合度
-    // （`has_intercept=false`、非中心化TSS）がそのままこの定義と一致する。
-    // between/overallはlinearmodelsの`_rsquared`と完全一致させるため、変換前の元の
-    // `y`/`x`から独立に計算し直す。
-    let fit_stats = gaussian_goodness_of_fit(within_input.y(), ssr, k, false);
-    let r_squared_within = fit_stats.r_squared;
-    let r_squared_between =
-        fe_r_squared_between(input.y(), input.x(), &params, input.entity_codes());
-    let r_squared_overall = fe_r_squared_overall(input.y(), input.x(), &params);
-
-    // `log_likelihood`自体は`SSR/n`のみに依存しdf非依存の式のためそのまま再利用できる
-    // （`fe.rs`のモジュールdoc参照）。ペナルティ項の乗数だけ`k`から`df_model`に差し替える。
-    let log_likelihood = fit_stats.log_likelihood;
-    let aic = -2.0 * log_likelihood + 2.0 * (df_model as f64);
-    let bic = -2.0 * log_likelihood + (n as f64).ln() * (df_model as f64);
-
-    Ok(FeEstimator {
+    Ok(FeCore {
         input,
         effects,
         cov_type,
+        confidence_level,
         within_input,
         params,
         residuals: residual_mat,
-        log_likelihood,
+        ssr,
         df_model,
         df_resid,
         df_inference,
         dk_bandwidth_used,
         n_groups,
         absorbed,
-        std_errors,
         cov_params,
         wald,
-        test_stats,
-        p_values,
-        conf_lower,
-        conf_upper,
-        r_squared_within,
-        r_squared_between,
-        r_squared_overall,
-        aic,
-        bic,
         f_test,
     })
 }

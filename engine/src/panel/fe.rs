@@ -12,7 +12,8 @@
 //! 設定値の検査（`confidence_level` → `max_iter` → `tol`） → singleton検出 → 生の値が一定の説明変数・
 //! 被説明変数の検出 → within変換 → 自由度の検証 → within変換後に分散のない説明変数・被説明変数の検出 →
 //! `cov_type`の要件（`check_cov_requirements`） → `OrthonormalDesign::new_checked`（QR） → 完全フィットの検出 →
-//! `cov_type`別の共分散行列 → 自由度を調整した統計量の計算。singletonや分散のない列は自動で除外せず
+//! `cov_type`別の共分散行列・全体F検定（ここまでが`FeCore`） → 自由度を調整した統計量（推論表・パネル固有R²・
+//! AIC/BIC。`FeCore::into_estimator`）。singletonや分散のない列は自動で除外せず
 //! エラーにする（`fe-spec.md`1章）。
 //!
 //! - 固定効果の次元は`FeEffects`（1-way・2-way・3次元以上の`MultiWay`）で切り替える。1-wayと、全組合せが
@@ -94,7 +95,6 @@ use crate::linear::ols::OlsInput;
 use crate::panel::common::PanelError;
 use crate::shared::inference;
 use crate::shared::kernel::HacKernel;
-use crate::shared::orthonormal::WaldCoordinates;
 
 mod fit;
 mod fixed_effects;
@@ -104,7 +104,7 @@ mod r_squared;
 mod test_support;
 mod within;
 
-pub(in crate::panel) use fit::{validate_fit_data, validate_fit_settings};
+pub(in crate::panel) use fit::{FeCore, validate_fit_data, validate_fit_settings};
 pub use fixed_effects::FixedEffects;
 pub(in crate::panel) use fixed_effects::fixed_effects_of;
 pub use input::{FeAbsorption, FeCovType, FeEffects, FeInput};
@@ -158,10 +158,6 @@ pub struct FeEstimator {
     std_errors: Mat<f64>,
     /// `cov_type`別の係数の分散共分散行列 `(k, k)`。`std_errors`はこの対角成分の平方根。
     cov_params: Mat<f64>,
-    /// 全体F検定とFE-IVのWu-Hausman検定が使う直交座標の`b̃`と`M̃`（`shared::orthonormal`）。
-    /// `cov_params`を作ってから反転すると傾きの相関が極端に高いときに桁落ちするため、`V`を介さずに
-    /// 統計量を求める。傾き係数が無い（`k = 0`）ときは`None`。
-    wald: Option<WaldCoordinates>,
     test_stats: Mat<f64>,
     p_values: Mat<f64>,
     conf_lower: Mat<f64>,
@@ -286,6 +282,30 @@ impl FeEstimator {
         )
     }
 
+    /// [`Self::fit_from_within`]の前半だけを行う（推論表・パネル固有R²・AIC/BICを求めない）。係数・残差・
+    /// 直交座標の`b̃`・`M̃`だけが要る呼び出し（FEIVのWu-Hausmanの補助回帰）用。契約は
+    /// `fit::fit_fe_core_from_within`のdoc参照。
+    ///
+    /// # Errors
+    /// `fit`の、変換の後のエラーと同じ。
+    pub(in crate::panel) fn fit_core_from_within(
+        input: FeInput,
+        effects: FeEffects,
+        cov_type: FeCovType,
+        confidence_level: f64,
+        within: WithinOutput,
+        tests_overall_f: bool,
+    ) -> Result<FeCore, PanelError> {
+        fit::fit_fe_core_from_within(
+            input,
+            effects,
+            cov_type,
+            confidence_level,
+            within,
+            tests_overall_f,
+        )
+    }
+
     /// within変換前の入力データ。
     pub fn input(&self) -> &FeInput {
         &self.input
@@ -368,12 +388,6 @@ impl FeEstimator {
     /// `cov_type`別に計算し直した標準誤差（`(k, 1)`、`params()`と対応）。
     pub fn std_errors(&self) -> &Mat<f64> {
         &self.std_errors
-    }
-
-    /// 全体Wald検定と、FE-IVのWu-Hausman検定が使う直交座標の組（`b̃`と`M̃`）。説明変数が無い
-    /// （`k = 0`）モデルは`None`。
-    pub(crate) fn wald_coordinates(&self) -> Option<&WaldCoordinates> {
-        self.wald.as_ref()
     }
 
     /// `cov_type`別に計算し直した係数の分散共分散行列（`(k, k)`、`params()`と対応）。

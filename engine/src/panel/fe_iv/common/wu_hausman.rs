@@ -156,7 +156,7 @@ pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
             input.dep_var_name().to_string(),
         )?
         .with_effect_names(effect_names.to_vec());
-        let aux = FeEstimator::fit_from_within(
+        let aux = FeEstimator::fit_core_from_within(
             aux_input,
             effects,
             cov_type.clone(),

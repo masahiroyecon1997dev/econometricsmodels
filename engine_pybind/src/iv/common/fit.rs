@@ -2,6 +2,7 @@
 
 use crate::linear::ols::{OLSResult, ols_estimator_to_result};
 use crate::shared::column_extraction::SelectedData;
+use crate::shared::errors::internal_error;
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use engine::iv::common::{IvEstimate, compute_first_stage_with, validate_iv_fit_inputs};
 use engine::iv::gmm::GmmEstimator;
@@ -176,7 +177,7 @@ fn fit_frame(
             wu_hausman_df_num: estimator.wu_hausman_df().map(|(num, _)| num),
             wu_hausman_df_denom: estimator.wu_hausman_df().map(|(_, denom)| denom),
         };
-        return Ok(build_result(&estimator, shared, specific));
+        return build_result(&estimator, shared, specific);
     }
 
     let estimator = TwoSlsEstimator::fit(input, cov_type, options.confidence_level)
@@ -202,7 +203,7 @@ fn fit_frame(
         wu_hausman_df_num: estimator.wu_hausman_df().map(|(num, _)| num),
         wu_hausman_df_denom: estimator.wu_hausman_df().map(|(_, denom)| denom),
     };
-    Ok(build_result(&estimator, shared, specific))
+    build_result(&estimator, shared, specific)
 }
 
 /// `estimator`によらず同じ手順で決まる`IVResult`のフィールドのうち、推定量の読み出し口
@@ -251,8 +252,14 @@ fn build_result<E: IvEstimate>(
     estimator: &E,
     shared: SharedFit,
     specific: EstimatorSpecific,
-) -> IVResult {
-    IVResult {
+) -> PyResult<IVResult> {
+    // `x_endog`の空は入力の検査が拒否するので、全体検定は必ずある。
+    let (wald_statistic, wald_p_value) =
+        estimator
+            .wald_statistic()
+            .zip(estimator.wald_p_value())
+            .ok_or_else(|| internal_error("the joint test of an IV fit is missing"))?;
+    Ok(IVResult {
         params: mat_to_vec(estimator.params()),
         std_errors: mat_to_vec(estimator.std_errors()),
         cov_params: mat_to_rows(estimator.cov_params()),
@@ -275,8 +282,8 @@ fn build_result<E: IvEstimate>(
         estimator: shared.estimator,
         gmm_weight_type: specific.gmm_weight_type,
         gmm_type: specific.gmm_type,
-        wald_statistic: estimator.wald_statistic(),
-        wald_p_value: estimator.wald_p_value(),
+        wald_statistic,
+        wald_p_value,
         wald_dist: specific.wald_dist.to_string(),
         wald_df_num: specific.wald_df_num,
         wald_df_denom: specific.wald_df_denom,
@@ -298,5 +305,5 @@ fn build_result<E: IvEstimate>(
         x_exog: shared.names.x_exog,
         x_endog: shared.names.x_endog,
         instruments: shared.names.instruments,
-    }
+    })
 }

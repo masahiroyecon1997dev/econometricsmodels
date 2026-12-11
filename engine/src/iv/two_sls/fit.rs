@@ -135,12 +135,14 @@ pub(super) fn fit_two_sls(
     let k_constant = usize::from(input.has_intercept());
     let df_model = k - k_constant;
     let (wald_statistic, wald_p_value) = if df_model == 0 {
-        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため
-        // OLSと同様NaNを返す（0除算を避ける）。
-        (f64::NAN, f64::NAN)
+        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため`None`
+        // （バインディングは`x_endog`の空を拒否するので、Pythonからは届かない）。
+        (None, None)
     } else {
-        wald_f_test(&coordinates, &meat, k_constant, df_model, df_inference)
-            .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))?
+        let (statistic, p_value) =
+            wald_f_test(&coordinates, &meat, k_constant, df_model, df_inference)
+                .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))?;
+        (Some(statistic), Some(p_value))
     };
     drop(design);
     let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)

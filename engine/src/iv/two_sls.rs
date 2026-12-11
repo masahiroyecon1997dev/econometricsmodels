@@ -112,8 +112,8 @@ pub struct TwoSlsEstimator {
     adj_r_squared: f64,
     /// F統計量。`cov_type=Classical`なら古典的F検定、それ以外（HC0-3/HAC/cluster）は
     /// ロバストWald検定（OLSと同じ切り替えロジック、`docs/spec/iv-spec.md`2章）
-    wald_statistic: f64,
-    wald_p_value: f64,
+    wald_statistic: Option<f64>,
+    wald_p_value: Option<f64>,
     /// Wu-Hausman内生性検定（回帰ベース、`docs/spec/iv-spec.md`3.6節）の統計量。
     /// `x_endog=[]`（検定対象の内生変数が無い）、または拡張回帰が想定内の理由で推定不能
     /// （設計行列が特異・観測数不足、`fit()`のdocコメント参照）なら`None`。
@@ -213,7 +213,7 @@ impl TwoSlsEstimator {
         self.wu_hausman_df
     }
 
-    /// `wald_statistic()`の自由度`(分子, 分母)`（F）。傾き係数が無くNaNのときは`None`。
+    /// `wald_statistic()`の自由度`(分子, 分母)`（F）。傾き係数が無く検定対象が存在しないときは`None`（`wald_statistic()`と同じ条件）。
     pub fn wald_df(&self) -> Option<(usize, usize)> {
         (self.df_model > 0).then_some((self.df_model, self.df_inference))
     }
@@ -321,12 +321,12 @@ impl IvEstimate for TwoSlsEstimator {
     }
 
     /// F統計量。
-    fn wald_statistic(&self) -> f64 {
+    fn wald_statistic(&self) -> Option<f64> {
         self.wald_statistic
     }
 
     /// F統計量のp値。
-    fn wald_p_value(&self) -> f64 {
+    fn wald_p_value(&self) -> Option<f64> {
         self.wald_p_value
     }
 }

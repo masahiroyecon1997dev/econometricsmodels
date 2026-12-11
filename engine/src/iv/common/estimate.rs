@@ -74,9 +74,10 @@ pub trait IvEstimate {
     /// 自由度調整済み決定係数。
     fn adj_r_squared(&self) -> f64;
 
-    /// 係数の同時検定の統計量（2SLSはF、GMMはχ²の生の二次形式）。
-    fn wald_statistic(&self) -> f64;
+    /// 係数の同時検定の統計量（2SLSはF、GMMはχ²の生の二次形式）。傾き係数が無く検定対象が
+    /// 存在しないとき`None`。
+    fn wald_statistic(&self) -> Option<f64>;
 
-    /// 係数の同時検定のp値。
-    fn wald_p_value(&self) -> f64;
+    /// 係数の同時検定のp値。`wald_statistic()`と同じ条件で`None`。
+    fn wald_p_value(&self) -> Option<f64>;
 }

@@ -126,12 +126,11 @@ pub struct IVResult {
     /// undivided Wald statistic).
     #[pyo3(get)]
     pub wald_dist: String,
-    /// Numerator degrees of freedom of `wald_statistic` (number of slope coefficients;
-    /// `None` when there are none and the statistic is NaN).
+    /// Numerator degrees of freedom of `wald_statistic` (number of slope coefficients).
     #[pyo3(get)]
     pub wald_df_num: Option<usize>,
     /// Denominator degrees of freedom of `wald_statistic` for `"f"` (`df_resid`, or `G - 1`
-    /// with cluster-robust inference). `None` for `"chi2"` and when the statistic is NaN.
+    /// with cluster-robust inference). `None` for `"chi2"`.
     #[pyo3(get)]
     pub wald_df_denom: Option<usize>,
     #[pyo3(get)]

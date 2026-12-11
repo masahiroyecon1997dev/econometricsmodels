@@ -147,8 +147,10 @@ fn fit_matches_ols_when_x_endog_and_instruments_are_empty() {
         );
     }
     assert!((estimator.r_squared() - ols_estimator.r_squared()).abs() < 1e-8);
-    assert!((estimator.wald_statistic() - ols_estimator.f_statistic().unwrap()).abs() < 1e-8);
-    assert!((estimator.wald_p_value() - ols_estimator.f_p_value().unwrap()).abs() < 1e-8);
+    assert!(
+        (estimator.wald_statistic().unwrap() - ols_estimator.f_statistic().unwrap()).abs() < 1e-8
+    );
+    assert!((estimator.wald_p_value().unwrap() - ols_estimator.f_p_value().unwrap()).abs() < 1e-8);
     for j in 0..2 {
         assert!(
             (*estimator.p_values().get(j, 0) - *ols_estimator.p_values().get(j, 0)).abs() < 1e-8

@@ -420,7 +420,7 @@ class IVResults:
     def wald_df_denom(self) -> int | None:
         """Denominator degrees of freedom of `wald_statistic` for `"f"`
         (`df_resid`, or `G - 1` with cluster-robust inference). `None` for
-        `"chi2"` and when the statistic is NaN."""
+        `"chi2"`."""
         return self._raw.wald_df_denom
 
     @property

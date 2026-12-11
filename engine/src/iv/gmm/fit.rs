@@ -158,11 +158,13 @@ pub(super) fn fit_gmm(
     let adj_r_squared = 1.0 - ((n - k_constant) as f64 / df_resid as f64) * (1.0 - r_squared);
 
     let (wald_statistic, wald_p_value) = if df_model == 0 {
-        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため
-        // 2SLSと同様NaNを返す（0除算を避ける）。
-        (f64::NAN, f64::NAN)
+        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため`None`
+        // （バインディングは`x_endog`の空を拒否するので、Pythonからは届かない）。
+        (None, None)
     } else {
-        wald_chi2_test(&wald.coordinates, &wald.meat, k_constant, df_model)?
+        let (statistic, p_value) =
+            wald_chi2_test(&wald.coordinates, &wald.meat, k_constant, df_model)?;
+        (Some(statistic), Some(p_value))
     };
 
     // Wu-Hausman内生性検定（`common/wu_hausman.rs`。2SLSと共有）。補助回帰は第一段階の残差を足した最小二乗で、

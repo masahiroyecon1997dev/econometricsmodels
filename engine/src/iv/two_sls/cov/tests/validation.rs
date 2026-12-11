@@ -117,7 +117,7 @@ fn fit_succeeds_when_cluster_count_is_between_structural_and_first_stage_slopes(
     let (_, first_stage) = &first_stages[0];
     assert_eq!(first_stage.f_statistic(), None);
     assert_eq!(first_stage.f_df(), None);
-    assert!(estimator.wald_statistic().is_finite());
+    assert!(estimator.wald_statistic().unwrap().is_finite());
 
     let classical =
         TwoSlsEstimator::fit(nontrivial_x_exog_input(), CovType::Classical, 0.95).unwrap();

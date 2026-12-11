@@ -135,8 +135,8 @@ pub struct GmmEstimator {
     adj_r_squared: f64,
     /// F統計量。常にロバストWald検定（χ²、`df_model`で割らない生の二次形式、
     /// モジュール冒頭のdocコメント参照）。
-    wald_statistic: f64,
-    wald_p_value: f64,
+    wald_statistic: Option<f64>,
+    wald_p_value: Option<f64>,
     /// Hansen J過剰識別検定（`docs/spec/iv-spec.md`3.5節）の統計量。丁度識別
     /// （自由度`len(instruments) - len(x_endog)`が0）なら`None`（モジュール冒頭の
     /// docコメント「Hansen J過剰識別検定」参照）。
@@ -298,7 +298,7 @@ impl GmmEstimator {
         self.wu_hausman_df
     }
 
-    /// `wald_statistic()`の自由度（χ²）。傾き係数が無くNaNのときは`None`。分母の自由度は無い。
+    /// `wald_statistic()`の自由度（χ²）。傾き係数が無く検定対象が存在しないときは`None`（`wald_statistic()`と同じ条件）。分母の自由度は無い。
     pub fn wald_df(&self) -> Option<usize> {
         (self.df_model > 0).then_some(self.df_model)
     }
@@ -404,12 +404,12 @@ impl IvEstimate for GmmEstimator {
 
     /// F統計量。常にロバストWald検定（χ²、`df_model`で割らない生の二次形式、
     /// モジュール冒頭のdocコメント参照）。
-    fn wald_statistic(&self) -> f64 {
+    fn wald_statistic(&self) -> Option<f64> {
         self.wald_statistic
     }
 
     /// F統計量のp値。
-    fn wald_p_value(&self) -> f64 {
+    fn wald_p_value(&self) -> Option<f64> {
         self.wald_p_value
     }
 }

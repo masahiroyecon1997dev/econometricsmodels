@@ -431,17 +431,17 @@ fn fit_computes_f_statistic_matching_manual_wald_chi2_formula() {
     let chi2 = ChiSquared::new(1.0).unwrap();
     let expected_p = 1.0 - chi2.cdf(expected_wald);
 
-    assert!(
-        (estimator.wald_statistic() - expected_wald).abs() < 1e-8,
-        "got {}, expected {}",
-        estimator.wald_statistic(),
-        expected_wald
+    let (wald, wald_p) = (
+        estimator.wald_statistic().unwrap(),
+        estimator.wald_p_value().unwrap(),
     );
     assert!(
-        (estimator.wald_p_value() - expected_p).abs() < 1e-8,
-        "got {}, expected {}",
-        estimator.wald_p_value(),
-        expected_p
+        (wald - expected_wald).abs() < 1e-8,
+        "got {wald}, expected {expected_wald}"
+    );
+    assert!(
+        (wald_p - expected_p).abs() < 1e-8,
+        "got {wald_p}, expected {expected_p}"
     );
 }
 

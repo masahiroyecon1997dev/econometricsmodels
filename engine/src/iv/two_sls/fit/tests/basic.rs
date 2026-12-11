@@ -72,8 +72,8 @@ fn fit_sets_f_statistic_and_f_p_value_to_nan_for_const_only_model() {
 
     let estimator = TwoSlsEstimator::fit(input, CovType::Classical, 0.95).unwrap();
     assert_eq!(estimator.df_model(), 0);
-    assert!(estimator.wald_statistic().is_nan());
-    assert!(estimator.wald_p_value().is_nan());
+    assert_eq!(estimator.wald_statistic(), None);
+    assert_eq!(estimator.wald_p_value(), None);
 }
 
 #[test]

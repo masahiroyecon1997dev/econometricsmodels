@@ -11,8 +11,10 @@ import pickle
 
 import polars as pl
 import pytest
+from _assertions import assert_dict_differs
 from _constants import DATA_DIR
 from _errors import raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -84,13 +86,18 @@ def test_default_bandwidth_used_is_a_float(model):
 
 @pytest.mark.parametrize("model", MODELS)
 def test_qs_uses_a_fractional_bandwidth_as_is(model):
+    """QSカーネルは小数のバンド幅を丸めずに使う。重みは全てのラグに掛かるので、全ての係数で
+    隣の整数（2・3）のバンド幅と違う標準誤差になることを求める。"""
     results = {
         bw: _fit(model, dk_kernel="qs", dk_bandwidth=bw) for bw in (2, 2.5, 3)
     }
     assert results[2.5].dk_bandwidth_used == 2.5
     for neighbour in (2, 3):
-        assert results[2.5].std_errors != pytest.approx(
-            results[neighbour].std_errors
+        assert_dict_differs(
+            results[2.5].std_errors,
+            results[neighbour].std_errors,
+            f"dk_bandwidth=2.5 vs {neighbour}/std_errors",
+            min_rel=TOLERANCES["panel_dk_bandwidth"]["min_rel_effect"],
         )
 
 

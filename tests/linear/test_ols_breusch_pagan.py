@@ -69,12 +69,11 @@ _cc_close = partial(assert_close, rtol=CC_RTOL, atol=CC_ATOL)
 _cc_close_p = partial(assert_close, rtol=CC_RTOL, atol=CC_ATOL_P)
 
 # 教科書の公表値（Wooldridge, Introductory Econometrics, 例8.4）。小数2桁の丸めなので
-# 絶対誤差0.005で比較する。
+# 絶対誤差（`TOLERANCES["ols_breusch_pagan"]["atol_textbook"]`）で比較する。
 TEXTBOOK_HPRICE1 = {
     "hprice1": {"lm": 14.09, "f": 5.34},
     "hprice1_log": {"lm": 4.22, "f": 1.41},
 }
-TEXTBOOK_ATOL = 0.005
 
 # 合成データのケースのうち、補助回帰から除かれる変数が決まっているもの。
 SYNTHETIC_EXPECTED_DROPPED = {
@@ -322,8 +321,14 @@ def test_result_is_invariant_to_scale_and_location_of_the_variables():
 
     assert res.df == base.df
     _cc_close(res.statistic, base.statistic, "statistic")
-    # 残差自体が丸め誤差の分だけ変わるため、p値は少し緩く比較する。
-    assert res.p_value == pytest.approx(base.p_value, rel=1e-6)
+    # 残差自体が丸め誤差の分だけ変わるため、p値は統計量より緩く比較する。
+    assert_close(
+        res.p_value,
+        base.p_value,
+        "p_value",
+        rtol=TOLERANCES["ols_breusch_pagan"]["rtol_invariance_p_value"],
+        atol=0.0,
+    )
 
 
 def test_result_is_invariant_to_variable_order_and_scale_of_y(baseline):
@@ -767,12 +772,16 @@ def test_hprice1_matches_the_textbook_values(load_wooldridge, case):
     fitted, variables = _fit_wooldridge_case(case, load_wooldridge)
     expected = TEXTBOOK_HPRICE1[case]
 
-    assert fitted.breusch_pagan_test(
-        variables=variables, statistic="lm"
-    ).statistic == (pytest.approx(expected["lm"], abs=TEXTBOOK_ATOL))
-    assert fitted.breusch_pagan_test(
-        variables=variables, statistic="f"
-    ).statistic == (pytest.approx(expected["f"], abs=TEXTBOOK_ATOL))
+    for statistic in ("lm", "f"):
+        assert_close(
+            fitted.breusch_pagan_test(
+                variables=variables, statistic=statistic
+            ).statistic,
+            expected[statistic],
+            f"{case}/{statistic}",
+            rtol=0.0,
+            atol=TOLERANCES["ols_breusch_pagan"]["atol_textbook"],
+        )
 
 
 def test_smallest_sample_matches_statsmodels():

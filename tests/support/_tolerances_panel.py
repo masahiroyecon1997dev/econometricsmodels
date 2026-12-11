@@ -41,6 +41,10 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     "fe_iv_binding": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
+        # 頑健な`cov_type`のKleibergen-Paap rk Wald Fが、classicalの部分Fと違う値になること
+        # （`cov_type`が使われていること）の検出の下限。実測の最小の相対差は0.52（hc1）。
+        # その約1/10。
+        "min_rel_robust_effect": 0.05,
     },
     # FEIV（固定効果つきのGMM）の`_lib.fit_fe_iv`の照合（`fe_iv_gmm_binding`）。参照は、ダミー変数への回帰の
     # 残差で固定効果を除いた列から、点推定・重み行列（classical・robust・cluster）・サンドイッチ共分散
@@ -105,6 +109,9 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_REFERENCE_FLOOR,
         "atol_p_value": 0.0,
         "rtol_p_value": 1e-6,
+        # 2SLSの`c_stat()`が`cluster`の列を使うこと（地域と個体のクラスターで値が違うこと）の
+        # 検出の下限。実測の最小の相対差は0.92。その約1/10。
+        "min_rel_cluster_effect": 0.1,
     },
     # FE-2SLS（`FEIV`）の主リファレンスはR fixest（`fe_iv.json`・`fe_iv_cov.json`。1-way・2-way・3-way、
     # classical・hc1・cluster・dk、悪条件・外れ値・多列・自由度の境界を含む）。within変換後の閉形式・
@@ -304,6 +311,9 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         # ハウスマン検定のp値は絶対誤差の下限なし（下限があると、裾のp値が0.0に
         # 潰れる実装を見逃す）。全シナリオ、unbalancedも相対誤差のみで一致する。
         "atol_hausman_p_value": 0.0,
+        # `cluster`に`entity`の複製列を渡したハウスマン統計量が、`entity`と一致すること（同じ
+        # グループ分け）。実測の差は0。演算順の違いで出る差の余裕として1e-12を置く。
+        "rtol_invariant": 1e-12,
     },
     # 時間不変の説明変数を含むREの検証（`tests/panel/test_re_time_invariant.py`）。
     # 本実装と、仕様どおりに書いた独立な手計算（statsmodels・numpy）の比較、
@@ -387,9 +397,72 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     # 本実装内の不変条件: `cov_type="dk"`のFEIVの第一段階とWu-Hausman検定が、同じ列の
     # `FE`で組み直した値と一致すること（`tests/panel/test_fe_iv_api.py`）。同じ共分散の
     # 計算を通るので差は丸め誤差だけ。2SLSの`overid_statistic`と、同じ重みの2段階GMMのHansen Jの一致
-    # （同じ再推定の核）も使う。
+    # （同じ再推定の核）も使う。内生変数が1つのときのCragg-Donaldと部分F、classicalのrk Wald Fと
+    # Cragg-Donaldの一致（実測の最大1.9e-15）も同じキーで比べる。
     "fe_iv_api": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
     },
+    # --- 本実装内の不変条件・手計算との比較（APIテスト） ---
+    # 差が0か機械イプシロン程度になる比較は、演算順の違い（プラットフォーム・BLASの差）で出る差の
+    # 余裕として`1e-12`を下限にする。それより大きい実測には約10倍のマージンを置く。
+    # `min_rel_*`は一致の許容誤差ではなく、オプション・データの違いが結果を変えていることの
+    # 検出の下限（`assert_differs`）。実測の最小の相対差の約1/10にし、効果が弱まったら気づけるようにする。
+    # 2-way RE（`tests/panel/test_re_two_way.py`）。`re_two_way`は`test_re_two_way_reference.py`が使う。
+    "re_two_way_api": {
+        # 仕様どおりの手計算（`_re_oracle.py`のハウスマン検定・between回帰・残差と、密な`Ω`の
+        # 厳密なGLS。numpyで本実装と別のアルゴリズムで計算する）との比較。p値も同じ値で比べる。
+        # 独立な実装との比較なので基本方針の1e-8で比べる（実測の最大は9.3e-13、clusterの
+        # ハウスマン統計量）。
+        "rtol_hand": RTOL_MACHINE_PRECISION,
+        # 手計算の残差（0に近い行がある）の絶対誤差。実測の最大は1.6e-15。
+        "atol_hand_residual": ATOL_REFERENCE_FLOOR,
+        # 重み`θ`を、公開した分散成分から式どおりに組み立てた値と比べる。実測の差は0。
+        "rtol_identity": 1e-12,
+        # 列の順・行の順・`dk_bandwidth=0`のDKと時点クラスターの一致。実測の最大は8.1e-14
+        # （行の並べ替えのハウスマン統計量）。下限の1e-12を置く。
+        "rtol_invariant": 1e-12,
+        # 行の順を変えたときの残差（0に近い行がある）の絶対誤差。実測の最大は8.9e-16。
+        "atol_invariant_residual": 1e-12,
+        # plm（`re_time_invariant.json`）・statsmodels（plmの重みで準偏差変換した回帰、pooled OLS）
+        # との比較。リファレンスとの比較なので基本方針の1e-8で比べる（実測の最大は2.3e-13）。
+        "rtol_plm": RTOL_MACHINE_PRECISION,
+        "rtol_statsmodels": RTOL_MACHINE_PRECISION,
+        # `cluster`・`dk_time`の列を変えるとハウスマン統計量が変わること。実測の最小の相対差は0.19。
+        "min_rel_effect": 0.02,
+    },
+    # REの分散成分と重み（`tests/panel/test_re_variance_components.py`）。
+    "re_variance_components": {
+        # `θ`・`σ_ε²`を式どおりに組み立てた値と比べる。実測の差は0。
+        "rtol_identity": 1e-12,
+        # 手で準偏差変換した回帰（`numpy.linalg.lstsq`）の係数。独立な実装との比較なので
+        # 基本方針の1e-8で比べる（実測の最大は2.0e-15）。
+        "rtol_gls": RTOL_MACHINE_PRECISION,
+        # `θ`が1に近いときのREの傾きとFEの傾き。実測の最大は2.2e-16。
+        "rtol_fe_limit": 1e-12,
+    },
+    # 時点列の型・書き方・行順によらないこと（`tests/panel/test_time_order.py`）。
+    # 実測の最大は相対4.8e-16、固定効果の絶対誤差は0。
+    "time_order": {"rtol_invariant": 1e-12, "atol_invariant": 1e-12},
+    # 3つ以上の効果のFE（`tests/panel/test_fe_multi_way.py`）。
+    "fe_multi_way": {
+        # ダミー変数を明示した回帰（numpyのLSDV）の係数・標準誤差。独立な実装との比較なので
+        # 基本方針の1e-8で比べる（実測の最大は3.9e-14、hc3の標準誤差）。
+        "rtol_lsdv": RTOL_MACHINE_PRECISION,
+        # 固定効果と係数から組み立て直した残差（0に近い行がある）の絶対誤差。実測の最大は5.9e-15。
+        "atol_residual": 1e-12,
+        # 効果の列の順・列の型・入れ子の効果。実測の最大は7.4e-16。
+        "rtol_invariant": 1e-12,
+    },
+    # `dk_time`を渡しても係数は変わらない（`tests/panel/test_re_api.py`）。実測の差は0。
+    "re_api": {"rtol_invariant": 1e-12},
+    # QSカーネルの小数のバンド幅（2.5）が、隣の整数（2・3）と違う標準誤差になること
+    # （`tests/panel/test_panel_dk_bandwidth.py`）。実測の最小の相対差は0.006。
+    "panel_dk_bandwidth": {"min_rel_effect": 1e-3},
+    # `c_stat()`の統計量が`j_with_tested - j_without_tested`と一致する
+    # （`tests/panel/test_fe_iv_gmm_api.py`）。実測の差は0。
+    "fe_iv_gmm_api": {"rtol_identity": 1e-12},
+    # 固定効果と係数から組み立て直した残差の絶対誤差（`tests/panel/test_fe_api.py`）。
+    # 実測の最大は7.1e-15。下限の1e-12を置く。
+    "fe_api": {"atol_residual": 1e-12},
 }

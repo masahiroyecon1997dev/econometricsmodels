@@ -197,6 +197,12 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         # 効かない下限`-1e12`の有無で、同じデータの右打ち切りの予測値・限界効果を比べる。
         # 実測の相対差は0。
         "rtol_non_binding_bound": 1e-10,
+        # `expected_observed = prob_uncensored * expected_uncensored`の恒等式。実測の最大は
+        # 相対1.0e-14。約10倍のマージン。
+        "rtol_predict_identity": 1e-13,
+        # `censoring_fit_check()`の率の合計が1、観測した率が標本の割合と一致する。実測の最大は
+        # 1.1e-16。下限の1e-12を置く。
+        "rtol_rate": 1e-12,
     },
     # `predict(new_data=...)`を、同じ推定結果の係数からリンク関数（Logitは`1/(1+e^-z)`、
     # Probitは`scipy.stats.norm.cdf`）で組み立てた値と比べる

@@ -14,8 +14,10 @@ import pickle
 
 import polars as pl
 import pytest
+from _assertions import assert_dict_close, indexed
 from _dtype_helpers import make_frame
 from _errors import raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -31,6 +33,7 @@ from econometricsmodels import (
 )
 from econometricsmodels.error_codes import ErrorCode
 
+_TOL = TOLERANCES["augment_residuals"]
 X = ["x1", "x2"]
 
 # 学習データの`augment()`が`residuals`だけを付ける手法。
@@ -83,8 +86,12 @@ def test_ols_and_wls_append_residuals_after_the_prediction(frame, method):
     assert augmented["residuals"].equals(res.residuals)
     # `y = predicted + residuals`（OLSとWLSの残差は元のスケール）。
     # `y`が0に近い行でも比べられるよう、絶対誤差も許す（丸め誤差の大きさは`y`のスケール程度）。
-    assert (augmented["predicted"] + augmented["residuals"]).to_list() == (
-        pytest.approx(frame["y"].to_list(), rel=1e-10, abs=1e-10)
+    assert_dict_close(
+        indexed(augmented["predicted"] + augmented["residuals"]),
+        indexed(frame["y"]),
+        "predicted + residuals",
+        rtol=_TOL["rtol"],
+        atol=_TOL["atol"],
     )
 
 

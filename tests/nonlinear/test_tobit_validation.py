@@ -779,7 +779,8 @@ def test_expected_uncensored_raises_computation_error_for_narrow_interval():
     expected = {
         "lower": 0.0,
         "upper": 1.0,
-        "sigma": pytest.approx(res.sigma, rel=1e-12),
+        # エラーの`params`は当てはめた`sigma`そのもの（同じ値を渡す）。
+        "sigma": res.sigma,
     }
     new_data = pl.DataFrame({"x1": [0.2, 0.8]})
 

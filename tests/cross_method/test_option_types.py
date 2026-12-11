@@ -16,9 +16,11 @@ import _error_expectations as msgs
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_close
 from _dtype_helpers import N, make_frame
 from _error_expectations import escaped
 from _errors import approx_param, raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -649,7 +651,14 @@ def test_numpy_numbers_are_accepted():
 
     assert options.hac_lags == 3
     assert options.confidence_level == 0.9
-    assert LogitOptions(tol=np.float32(1e-3)).tol == pytest.approx(1e-3)
+    # `np.float32(1e-3)`は単精度に丸めた値で受け取る（`float`との差は単精度の丸め誤差）。
+    assert_close(
+        LogitOptions(tol=np.float32(1e-3)).tol,
+        1e-3,
+        "tol",
+        rtol=TOLERANCES["option_types"]["rtol_float32"],
+        atol=0.0,
+    )
 
 
 @pytest.mark.parametrize("how", SETTERS)

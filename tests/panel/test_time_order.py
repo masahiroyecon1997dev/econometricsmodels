@@ -19,7 +19,7 @@ from functools import partial
 
 import polars as pl
 import pytest
-from _assertions import assert_dict_close
+from _assertions import assert_close, assert_dict_close, indexed
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, RE, FEOptions, REOptions
@@ -30,6 +30,8 @@ N_PERIODS = 25
 FIXTURE_PATH = BENCHMARKS_DIR / "fe_crosscheck.json"
 RTOL = TOLERANCES["fe_crosscheck"]["rtol"]
 ATOL = TOLERANCES["fe_crosscheck"]["atol"]
+RTOL_INVARIANT = TOLERANCES["time_order"]["rtol_invariant"]
+ATOL_INVARIANT = TOLERANCES["time_order"]["atol_invariant"]
 
 _assert_dict_close = partial(assert_dict_close, rtol=RTOL, atol=ATOL)
 
@@ -119,14 +121,21 @@ def test_re_dk_matches_the_zero_padded_labels(frame, relabeling):
     got = _fit_re(df, "label")
     expected = _fit_re(df, "time")
 
-    for name in expected.std_errors:
-        assert got.std_errors[name] == pytest.approx(
-            expected.std_errors[name], rel=1e-12
-        ), name
-    assert got.f_statistic == pytest.approx(expected.f_statistic, rel=1e-12)
-    assert got.hausman_statistic == pytest.approx(
-        expected.hausman_statistic, rel=1e-12
+    assert_dict_close(
+        got.std_errors,
+        expected.std_errors,
+        "std_errors",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
     )
+    for stat in ("f_statistic", "hausman_statistic"):
+        assert_close(
+            getattr(got, stat),
+            getattr(expected, stat),
+            stat,
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
+        )
 
 
 def test_unpadded_labels_sorted_as_text_would_give_a_different_result(frame):
@@ -157,10 +166,13 @@ def test_categorical_labels_are_ordered_alphabetically(frame):
     as_text = _fit_fe(df, "text", two_way=False)
     as_categorical = _fit_fe(df, "cat", two_way=False)
 
-    for name in as_text.std_errors:
-        assert as_categorical.std_errors[name] == pytest.approx(
-            as_text.std_errors[name], rel=1e-12
-        )
+    assert_dict_close(
+        as_categorical.std_errors,
+        as_text.std_errors,
+        "std_errors",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
+    )
 
 
 @pytest.mark.parametrize("two_way", [False, True], ids=["one_way", "two_way"])
@@ -171,10 +183,13 @@ def test_dk_does_not_depend_on_row_order(frame, two_way):
     expected = _fit_fe(df, "label", two_way=two_way)
     got = _fit_fe(shuffled, "label", two_way=two_way)
 
-    for name in expected.std_errors:
-        assert got.std_errors[name] == pytest.approx(
-            expected.std_errors[name], rel=1e-10
-        ), name
+    assert_dict_close(
+        got.std_errors,
+        expected.std_errors,
+        "std_errors",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
+    )
 
 
 # ── two-way FEの固定効果: 基準時点とキーの順序 ───────────────────────
@@ -238,9 +253,18 @@ def test_two_way_time_effects_values_do_not_depend_on_how_labels_are_written(
         ["entity", "label"],
     ).fit()
 
-    expected_time = list(expected.fixed_effects()["label"].values())
-    got_time = list(got.fixed_effects()["label"].values())
-    assert got_time == pytest.approx(expected_time, rel=1e-10, abs=1e-10)
-    assert got.fixed_effects()["entity"] == pytest.approx(
-        expected.fixed_effects()["entity"], rel=1e-10, abs=1e-10
+    # 時点のラベルは入力ごとに違うので、時点の順で対応づける。
+    assert_dict_close(
+        indexed(got.fixed_effects()["label"].values()),
+        indexed(expected.fixed_effects()["label"].values()),
+        "fixed_effects/label",
+        rtol=RTOL_INVARIANT,
+        atol=ATOL_INVARIANT,
+    )
+    assert_dict_close(
+        got.fixed_effects()["entity"],
+        expected.fixed_effects()["entity"],
+        "fixed_effects/entity",
+        rtol=RTOL_INVARIANT,
+        atol=ATOL_INVARIANT,
     )

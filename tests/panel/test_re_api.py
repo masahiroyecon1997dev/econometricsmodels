@@ -18,6 +18,7 @@ import math
 import polars as pl
 import pytest
 from _assertions import (
+    assert_dict_close,
     assert_option_case_insensitive,
     assert_same_estimates,
 )
@@ -25,6 +26,7 @@ from _constants import DATA_DIR
 from _helpers import CASE_SPELLINGS, HAC_AUTO_LAG_SAMPLE_SIZES, respell
 from _panel_helpers import hac_lag_panel_frame
 from _re_helpers import our_fit_re
+from _tolerances import TOLERANCES
 from econometricsmodels import RE, REOptions, REResults
 
 from benchmark.common import hac_auto_lag
@@ -130,8 +132,13 @@ def test_dk_time_option_does_not_affect_coefficients(fe_dataset):
         fe_dataset, options=REOptions(cov_type="dk", dk_time="time")
     )
 
-    for name in classical.param_names:
-        assert classical.params[name] == pytest.approx(dk.params[name])
+    assert_dict_close(
+        classical.params,
+        dk.params,
+        "params",
+        rtol=TOLERANCES["re_api"]["rtol_invariant"],
+        atol=0.0,
+    )
     assert classical.df_model == dk.df_model == 3
 
 

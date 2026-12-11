@@ -119,6 +119,7 @@ RTOL = TOLERANCES["re_crosscheck"]["rtol"]
 ATOL = TOLERANCES["re_crosscheck"]["atol"]
 RTOL_P_VALUE = TOLERANCES["re_crosscheck"]["rtol_p_value"]
 RTOL_HAUSMAN = TOLERANCES["re_crosscheck"]["rtol_hausman"]
+RTOL_INVARIANT = TOLERANCES["re_crosscheck"]["rtol_invariant"]
 ATOL_HAUSMAN = TOLERANCES["re_crosscheck"]["atol_hausman"]
 RTOL_HAUSMAN_ILL_CONDITIONED = TOLERANCES["re_crosscheck"][
     "rtol_hausman_ill_conditioned"
@@ -552,8 +553,12 @@ def test_hausman_cluster_with_non_entity_column():
         ).fit()
 
     default = fit("entity")
-    assert fit("entity_copy").hausman_statistic == pytest.approx(
-        default.hausman_statistic, rel=1e-12
+    assert_close(
+        fit("entity_copy").hausman_statistic,
+        default.hausman_statistic,
+        "cluster=entity_copy/hausman_statistic",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
     )
     other = fit("group10")
     assert other.hausman_df == 2

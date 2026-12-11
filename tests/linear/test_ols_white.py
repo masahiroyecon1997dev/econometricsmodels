@@ -243,8 +243,14 @@ def test_result_is_invariant_to_scale_and_location_of_the_variables():
 
     assert res.df == base.df
     _cc_close(res.statistic, base.statistic, "statistic")
-    # 残差自体が丸め誤差の分だけ変わるため、p値は少し緩く比較する。
-    assert res.p_value == pytest.approx(base.p_value, rel=1e-6)
+    # 残差自体が丸め誤差の分だけ変わるため、p値は統計量より緩く比較する。
+    assert_close(
+        res.p_value,
+        base.p_value,
+        "p_value",
+        rtol=TOLERANCES["ols_white"]["rtol_invariance_p_value"],
+        atol=0.0,
+    )
 
 
 def test_to_dict_is_json_ready(baseline):

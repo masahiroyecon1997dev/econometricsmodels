@@ -304,8 +304,12 @@ def test_first_stage_regression_for_past_k_constant_bug():
         x_endog=x_endog,
         instruments=instruments,
     ).fit()
-    assert res.first_stage()["endog1"].r_squared == pytest.approx(
-        0.338, abs=5e-4
+    assert_close(
+        res.first_stage()["endog1"].r_squared,
+        0.338,
+        "first_stage/endog1/r_squared",
+        rtol=0.0,
+        atol=TOLERANCES["iv_first_stage"]["atol_published_r_squared"],
     )
 
 

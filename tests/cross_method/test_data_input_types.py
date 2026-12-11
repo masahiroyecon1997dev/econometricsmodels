@@ -10,6 +10,7 @@ import _error_expectations as msgs
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_dict_close, indexed
 from _dtype_helpers import (
     EXTENSION_DTYPES,
     NESTED_LOOKALIKE_DTYPES,
@@ -22,6 +23,7 @@ from _dtype_helpers import (
 )
 from _error_expectations import escaped
 from _errors import raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -244,6 +246,17 @@ NEW_DATA_METHODS = {
 PATHS = ["predict", "augment"]
 
 
+def _assert_same_values(got, expected, label: str) -> None:
+    """`predict()`等の戻り値（`_values`で1本の並びにする）が位置ごとに一致する。"""
+    assert_dict_close(
+        indexed(_values(got)),
+        indexed(_values(expected)),
+        label,
+        rtol=TOLERANCES["data_input_types"]["rtol"],
+        atol=0.0,
+    )
+
+
 def _values(prediction) -> list[float]:
     """`predict()`の戻り値を、比較できる1本の値の並びにする。
 
@@ -359,7 +372,7 @@ def test_new_data_accepts_numeric_dtypes(frame, method, path, dtype):
     if isinstance(got, pl.DataFrame):
         assert got.equals(expected)
     else:
-        assert _values(got) == pytest.approx(_values(expected), rel=1e-12)
+        _assert_same_values(got, expected, path)
 
 
 @pytest.mark.parametrize("path", PATHS)
@@ -380,7 +393,7 @@ def test_new_data_accepts_boolean_and_dummy_columns(
     if isinstance(got, pl.DataFrame):
         assert got.equals(expected)
     else:
-        assert _values(got) == pytest.approx(_values(expected), rel=1e-12)
+        _assert_same_values(got, expected, path)
 
 
 @pytest.mark.parametrize("path", PATHS)
@@ -429,7 +442,7 @@ def test_new_data_with_unused_columns_of_any_dtype(frame, method, path, dtype):
     expected = _call(result, path, _new_data())
 
     if path == "predict":
-        assert _values(got) == pytest.approx(_values(expected), rel=1e-12)
+        _assert_same_values(got, expected, path)
     else:
         assert got.columns[: len(_new_data().columns)] == _new_data().columns
         assert "extra" in got.columns
@@ -500,14 +513,14 @@ def test_augment_appends_the_prediction_after_the_original_columns(
     if "residuals" in added:
         # OLSとWLSは学習データのとき残差の列も付ける（予測値の列の後ろ）。
         assert added[-1] == "residuals"
-        assert augmented["residuals"].to_list() == pytest.approx(
-            result.residuals.to_list(), rel=1e-12
+        _assert_same_values(
+            augmented["residuals"], result.residuals, "residuals"
         )
         added.remove("residuals")
     expected = _predicted_columns(result, added)
     assert added == list(expected)
     for name, values in expected.items():
-        assert augmented[name].to_list() == pytest.approx(values, rel=1e-12)
+        _assert_same_values(augmented[name], values, name)
     assert augmented.select(data.columns).equals(data)
 
 

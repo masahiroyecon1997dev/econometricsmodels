@@ -16,13 +16,16 @@ from __future__ import annotations
 import polars as pl
 import pytest
 from _assertions import (
+    assert_dict_close,
     assert_option_case_insensitive,
     assert_same_estimates,
+    indexed,
 )
 from _constants import DATA_DIR
 from _fe_helpers import our_fit
 from _helpers import CASE_SPELLINGS, HAC_AUTO_LAG_SAMPLE_SIZES, respell
 from _panel_helpers import hac_lag_panel_frame
+from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions, FEResults
 
 from benchmark.common import hac_auto_lag
@@ -185,8 +188,13 @@ def test_fixed_effects_two_way_on_an_unbalanced_panel_reproduce_the_residuals(
         )
         + df["time"].replace_strict(effects["time"], return_dtype=pl.Float64)
     )
-    residual = (df["y"] - fitted).to_list()
-    assert residual == pytest.approx(res.residuals.to_list(), abs=1e-8)
+    assert_dict_close(
+        indexed(df["y"] - fitted),
+        indexed(res.residuals),
+        "residuals",
+        rtol=0.0,
+        atol=TOLERANCES["fe_api"]["atol_residual"],
+    )
     # 時点の効果は時間順に並び、少なくとも先頭の時点は基準（0）。
     assert next(iter(effects["time"].values())) == 0.0
 

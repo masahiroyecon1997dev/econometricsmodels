@@ -131,4 +131,14 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_hac_time_reorder": 1e-12,
         "min_rel_hac_time_row_order_effect": 1e-3,
     },
+    # 事後診断の、変数の尺度・位置の変換に対する不変性のp値（`tests/linear/test_ols_*.py`）。
+    # 残差自体が丸め誤差の分だけ変わり、p値の裾で拡大される。実測の最大はWhite 9.9e-11、
+    # Breusch-Pagan 1.1e-12、Breusch-Godfrey 1.1e-14。約10倍のマージン（下限1e-12）。
+    "ols_white": {"rtol_invariance_p_value": 1e-9},
+    "ols_breusch_pagan": {
+        "rtol_invariance_p_value": 2e-11,
+        # 教科書の公表値（小数2桁）。表示桁の丸めの半分。実測の最大は3.3e-3。
+        "atol_textbook": 0.005,
+    },
+    "ols_breusch_godfrey": {"rtol_invariance_p_value": 1e-12},
 }

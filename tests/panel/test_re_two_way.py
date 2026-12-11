@@ -20,10 +20,17 @@ import numpy as np
 import polars as pl
 import pytest
 import statsmodels.api as sm
+from _assertions import (
+    assert_close,
+    assert_dict_close,
+    assert_differs,
+    indexed,
+)
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import approx_param, raises_error
 from _helpers import assert_unit_change_invariant
 from _re_oracle import hand_computed
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     RE,
     ErrorCode,
@@ -39,6 +46,16 @@ from benchmark.panel.re_cases import (
 from benchmark.panel.re_two_way_cases import (
     SMALL_PANEL_CSV,
 )
+
+_TOL = TOLERANCES["re_two_way_api"]
+RTOL_HAND = _TOL["rtol_hand"]
+ATOL_HAND_RESIDUAL = _TOL["atol_hand_residual"]
+RTOL_IDENTITY = _TOL["rtol_identity"]
+RTOL_INVARIANT = _TOL["rtol_invariant"]
+ATOL_INVARIANT_RESIDUAL = _TOL["atol_invariant_residual"]
+RTOL_PLM = _TOL["rtol_plm"]
+RTOL_STATSMODELS = _TOL["rtol_statsmodels"]
+MIN_REL_EFFECT = _TOL["min_rel_effect"]
 
 
 @pytest.fixture(scope="module")
@@ -120,11 +137,19 @@ def test_two_way_hausman_test_matches_hand_computed(panel, x, df, cov_type):
     hand = _oracle(panel, x, cov_type)
 
     assert res.hausman_df == hand["hausman_df"] == df
-    assert res.hausman_statistic == pytest.approx(
-        hand["hausman_statistic"], rel=1e-8
+    assert_close(
+        res.hausman_statistic,
+        hand["hausman_statistic"],
+        "hausman_statistic",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
-    assert res.hausman_p_value == pytest.approx(
-        hand["hausman_p_value"], rel=1e-7
+    assert_close(
+        res.hausman_p_value,
+        hand["hausman_p_value"],
+        "hausman_p_value",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
     assert 0.0 <= res.hausman_p_value <= 1.0
 
@@ -143,16 +168,27 @@ def test_two_way_results_do_not_depend_on_the_column_order(panel):
     ]:
         res = _fit(panel, REOptions(cov_type="classical"), x=x)
         assert res.hausman_df == base.hausman_df
-        assert res.hausman_statistic == pytest.approx(
-            base.hausman_statistic, rel=1e-9
+        assert_close(
+            res.hausman_statistic,
+            base.hausman_statistic,
+            f"{x}/hausman_statistic",
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
         )
-        assert res.r_squared_within == pytest.approx(
-            base.r_squared_within, rel=1e-9
+        assert_close(
+            res.r_squared_within,
+            base.r_squared_within,
+            f"{x}/r_squared_within",
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
         )
-        for name in x:
-            assert res.params[name] == pytest.approx(
-                base.params[name], rel=1e-9
-            )
+        assert_dict_close(
+            res.params,
+            base.params,
+            f"{x}/params",
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
+        )
 
 
 def test_two_way_hausman_cluster_count_must_cover_the_auxiliary_slopes(panel):
@@ -172,8 +208,12 @@ def test_two_way_hausman_cluster_count_must_cover_the_auxiliary_slopes(panel):
         panel, ("x1", "xi"), "cluster", cluster=panel["time"].to_numpy() - 1
     )
     assert res.hausman_df == 1
-    assert res.hausman_statistic == pytest.approx(
-        hand["hausman_statistic"], rel=1e-8
+    assert_close(
+        res.hausman_statistic,
+        hand["hausman_statistic"],
+        "hausman_statistic",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
 
 
@@ -191,8 +231,12 @@ def test_two_way_hausman_dk_periods_must_exceed_the_slopes(panel):
         _fit(panel, options, x=("x1", "xi", "xt"))
     res = _fit(panel, options, x=("x1", "xi"))
     hand = _oracle(panel, ("x1", "xi"), "dk", dk_time_col="dk3")
-    assert res.hausman_statistic == pytest.approx(
-        hand["hausman_statistic"], rel=1e-8
+    assert_close(
+        res.hausman_statistic,
+        hand["hausman_statistic"],
+        "hausman_statistic",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
 
 
@@ -207,12 +251,19 @@ def test_two_way_hausman_uses_the_cluster_and_dk_time_columns(panel):
         x=("x1",),
     )
     hand = _oracle(panel, ("x1",), "cluster", cluster=groups)
-    assert clustered.hausman_statistic == pytest.approx(
-        hand["hausman_statistic"], rel=1e-8
+    assert_close(
+        clustered.hausman_statistic,
+        hand["hausman_statistic"],
+        "cluster=grp/hausman_statistic",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
     default = _fit(panel, _options("cluster"), x=("x1",))
-    assert default.hausman_statistic != pytest.approx(
-        clustered.hausman_statistic, rel=1e-3
+    assert_differs(
+        default.hausman_statistic,
+        clustered.hausman_statistic,
+        "cluster=entity vs grp/hausman_statistic",
+        min_rel=MIN_REL_EFFECT,
     )
 
     for x in [("x1",), ("x1", "xi", "xt")]:
@@ -222,12 +273,19 @@ def test_two_way_hausman_uses_the_cluster_and_dk_time_columns(panel):
             x=x,
         )
         hand = _oracle(panel, x, "dk", dk_time_col="dk_perm")
-        assert dk.hausman_statistic == pytest.approx(
-            hand["hausman_statistic"], rel=1e-8
+        assert_close(
+            dk.hausman_statistic,
+            hand["hausman_statistic"],
+            f"{x}/dk_time=dk_perm/hausman_statistic",
+            rtol=RTOL_HAND,
+            atol=0.0,
         )
         by_time = _fit(panel, _options("dk"), x=x)
-        assert by_time.hausman_statistic != pytest.approx(
-            dk.hausman_statistic, rel=1e-3
+        assert_differs(
+            by_time.hausman_statistic,
+            dk.hausman_statistic,
+            f"{x}/dk_time=time vs dk_perm/hausman_statistic",
+            min_rel=MIN_REL_EFFECT,
         )
 
 
@@ -250,12 +308,20 @@ def test_two_way_exposes_variance_components_and_weights(panel):
     theta1 = 1 - math.sqrt(eps / (eps + t * u))
     theta2 = 1 - math.sqrt(eps / (eps + n * lam))
     assert list(res.theta_entity) == [f"e{i}" for i in range(1, n + 1)]
-    assert list(res.theta_entity.values()) == pytest.approx(
-        [theta1] * n, rel=1e-12
+    assert_dict_close(
+        res.theta_entity,
+        dict.fromkeys(res.theta_entity, theta1),
+        "theta_entity",
+        rtol=RTOL_IDENTITY,
+        atol=0.0,
     )
     assert len(res.theta_time) == t
-    assert list(res.theta_time.values()) == pytest.approx(
-        [theta2] * t, rel=1e-12
+    assert_dict_close(
+        res.theta_time,
+        dict.fromkeys(res.theta_time, theta2),
+        "theta_time",
+        rtol=RTOL_IDENTITY,
+        atol=0.0,
     )
 
 
@@ -279,8 +345,12 @@ def test_one_way_exposes_theta_per_entity_and_no_time_weights(panel):
     assert res.theta_time is None
     assert list(res.theta_entity) == [f"e{i}" for i in range(1, 7)]
     want = 1 - math.sqrt(res.sigma2_eps / (4 * res.sigma2_u + res.sigma2_eps))
-    assert list(res.theta_entity.values()) == pytest.approx(
-        [want] * 6, rel=1e-12
+    assert_dict_close(
+        res.theta_entity,
+        dict.fromkeys(res.theta_entity, want),
+        "theta_entity",
+        rtol=RTOL_IDENTITY,
+        atol=0.0,
     )
 
 
@@ -326,10 +396,14 @@ def test_one_way_accepts_time_only_regressor_like_plm(panel):
         panel, REOptions(cov_type="classical"), x=("x1", "xt"), two_way=False
     )
 
-    for name, value in _ONE_WAY_REF["params"].items():
-        assert res.params[name] == pytest.approx(value, rel=1e-8)
-    for name, value in _ONE_WAY_REF["std_errors"].items():
-        assert res.std_errors[name] == pytest.approx(value, rel=1e-8)
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(res, field),
+            _ONE_WAY_REF[field],
+            field,
+            rtol=RTOL_PLM,
+            atol=0.0,
+        )
     assert res.df_resid == 21
     assert res.hausman_df == 1
 
@@ -413,18 +487,19 @@ def test_standard_errors_match_ols_on_the_plm_transformed_data(
     y, design = _transformed_design(panel, x, thetas, two_way)
     ref = sm.OLS(y, design).fit(use_t=True, **sm_kwargs)
     names = res.param_names
-    assert [res.params[n] for n in names] == pytest.approx(
-        list(ref.params), rel=1e-6
-    )
-    assert [res.std_errors[n] for n in names] == pytest.approx(
-        list(ref.bse), rel=1e-6
-    )
-    assert [res.test_stats[n] for n in names] == pytest.approx(
-        list(ref.tvalues), rel=1e-6
-    )
-    assert [res.p_values[n] for n in names] == pytest.approx(
-        list(ref.pvalues), rel=1e-5
-    )
+    for field, values in (
+        ("params", ref.params),
+        ("std_errors", ref.bse),
+        ("test_stats", ref.tvalues),
+        ("p_values", ref.pvalues),
+    ):
+        assert_dict_close(
+            getattr(res, field),
+            dict(zip(names, values, strict=True)),
+            field,
+            rtol=RTOL_STATSMODELS,
+            atol=0.0,
+        )
 
 
 @pytest.mark.parametrize(
@@ -452,27 +527,42 @@ def test_cluster_standard_errors_match_ols_on_the_plm_transformed_data(
         use_t=True,
     )
     names = res.param_names
-    assert [res.std_errors[n] for n in names] == pytest.approx(
-        list(ref.bse), rel=1e-6
-    )
     # t統計量・p値・信頼区間・F検定とその自由度（`G - 1`）はstatsmodelsがネイティブに計算する
     # （plmはz検定のため、`G - 1`の規約を独立に確かめられるのはここだけ）。
-    assert [res.test_stats[n] for n in names] == pytest.approx(
-        list(ref.tvalues), rel=1e-6
-    )
-    assert [res.p_values[n] for n in names] == pytest.approx(
-        list(ref.pvalues), rel=1e-5
-    )
-    assert np.ravel([res.conf_int[n] for n in names]) == pytest.approx(
-        np.ravel(ref.conf_int()), rel=1e-6
-    )
+    ref_ci = ref.conf_int()
+    for field, ours, values in (
+        ("std_errors", res.std_errors, ref.bse),
+        ("test_stats", res.test_stats, ref.tvalues),
+        ("p_values", res.p_values, ref.pvalues),
+        ("conf_lower", {n: res.conf_int[n][0] for n in names}, ref_ci[:, 0]),
+        ("conf_upper", {n: res.conf_int[n][1] for n in names}, ref_ci[:, 1]),
+    ):
+        assert_dict_close(
+            ours,
+            dict(zip(names, values, strict=True)),
+            field,
+            rtol=RTOL_STATSMODELS,
+            atol=0.0,
+        )
     k = len(names) - 1
     slopes = np.hstack([np.zeros((k, 1)), np.eye(k)])
     wald = ref.wald_test(slopes, use_f=True, scalar=True)
     assert res.stat_df == int(wald.df_denom) == len(set(groups)) - 1
     assert res.f_df_denom == res.stat_df
-    assert res.f_statistic == pytest.approx(float(wald.statistic), rel=1e-6)
-    assert res.f_p_value == pytest.approx(float(wald.pvalue), rel=1e-5)
+    assert_close(
+        res.f_statistic,
+        float(wald.statistic),
+        "f_statistic",
+        rtol=RTOL_STATSMODELS,
+        atol=0.0,
+    )
+    assert_close(
+        res.f_p_value,
+        float(wald.pvalue),
+        "f_p_value",
+        rtol=RTOL_STATSMODELS,
+        atol=0.0,
+    )
 
 
 def test_two_way_driscoll_kraay_without_lags_equals_time_clusters(panel):
@@ -489,8 +579,12 @@ def test_two_way_driscoll_kraay_without_lags_equals_time_clusters(panel):
         REOptions(cov_type="cluster", cluster="time"),
         x=("x1",),
     )
-    assert list(dk.std_errors.values()) == pytest.approx(
-        list(clustered.std_errors.values()), rel=1e-10
+    assert_dict_close(
+        dk.std_errors,
+        clustered.std_errors,
+        "std_errors",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
     )
 
 
@@ -664,14 +758,21 @@ def test_between_regression_success_boundary_matches_hand_computed(
     )
     res = _fit(df, REOptions(cov_type="classical"), x=("x1",))
     hand = hand_computed(df, ["x1"], "classical", two_way=True)
-    for name in res.param_names:
-        assert res.params[name] == pytest.approx(
-            hand["params"][name], rel=1e-9
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(res, field),
+            hand[field],
+            field,
+            rtol=RTOL_HAND,
+            atol=0.0,
         )
-        assert res.std_errors[name] == pytest.approx(
-            hand["std_errors"][name], rel=1e-9
-        )
-    assert res.sigma2_lambda == pytest.approx(hand["sigma2_lambda"], rel=1e-9)
+    assert_close(
+        res.sigma2_lambda,
+        hand["sigma2_lambda"],
+        "sigma2_lambda",
+        rtol=RTOL_HAND,
+        atol=0.0,
+    )
 
 
 def test_two_way_results_do_not_depend_on_the_row_order(panel):
@@ -683,18 +784,27 @@ def test_two_way_results_do_not_depend_on_the_row_order(panel):
     shuffled_df = panel[order.tolist()]
     shuffled = _fit(shuffled_df, options, x=("x1", "xi", "xt"))
 
-    for name in base.param_names:
-        assert shuffled.params[name] == pytest.approx(
-            base.params[name], rel=1e-9
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(shuffled, field),
+            getattr(base, field),
+            field,
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
         )
-        assert shuffled.std_errors[name] == pytest.approx(
-            base.std_errors[name], rel=1e-9
-        )
-    assert shuffled.hausman_statistic == pytest.approx(
-        base.hausman_statistic, rel=1e-9
+    assert_close(
+        shuffled.hausman_statistic,
+        base.hausman_statistic,
+        "hausman_statistic",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
     )
-    assert shuffled.residuals.to_list() == pytest.approx(
-        [base.residuals.to_list()[i] for i in order], rel=1e-9
+    assert_dict_close(
+        indexed(shuffled.residuals),
+        indexed(base.residuals.to_numpy()[order]),
+        "residuals",
+        rtol=RTOL_INVARIANT,
+        atol=ATOL_INVARIANT_RESIDUAL,
     )
 
 
@@ -702,8 +812,12 @@ def test_two_way_residuals_match_hand_computed(panel):
     """`residuals`は準偏差変換した回帰の残差（入力の行順）。"""
     res = _fit(panel, REOptions(cov_type="classical"), x=("x1", "xi"))
     hand = hand_computed(panel, ["x1", "xi"], "classical", two_way=True)
-    assert res.residuals.to_list() == pytest.approx(
-        hand["residuals"], rel=1e-8, abs=1e-12
+    assert_dict_close(
+        indexed(res.residuals),
+        indexed(hand["residuals"]),
+        "residuals",
+        rtol=RTOL_HAND,
+        atol=ATOL_HAND_RESIDUAL,
     )
 
 
@@ -718,12 +832,19 @@ def test_two_way_without_variance_components_equals_pooled_ols(panel):
     assert res.sigma2_lambda == 0.0
     design = sm.add_constant(df.select("x1", "xi").to_numpy())
     ols = sm.OLS(df["y"].to_numpy(), design).fit()
-    assert [res.params[n] for n in res.param_names] == pytest.approx(
-        list(ols.params), rel=1e-9
-    )
-    assert [res.std_errors[n] for n in res.param_names] == pytest.approx(
-        list(ols.bse), rel=1e-9
-    )
+    _assert_matches_statsmodels(res, ols)
+
+
+def _assert_matches_statsmodels(res, ols) -> None:
+    """係数・標準誤差が`statsmodels`のOLS（列は`res.param_names`の順）と一致する。"""
+    for field, values in (("params", ols.params), ("std_errors", ols.bse)):
+        assert_dict_close(
+            getattr(res, field),
+            dict(zip(res.param_names, values, strict=True)),
+            field,
+            rtol=RTOL_STATSMODELS,
+            atol=0.0,
+        )
 
 
 @pytest.mark.parametrize("zero", ["entity", "time"])
@@ -781,12 +902,7 @@ def test_two_way_with_one_zero_component_equals_the_one_component_gls(zero):
 
     design = np.column_stack([np.full(n_e * n_t, 1.0 - theta), quasi(x)])
     ols = sm.OLS(quasi(y), design).fit()
-    assert [res.params[n] for n in res.param_names] == pytest.approx(
-        list(ols.params), rel=1e-9
-    )
-    assert [res.std_errors[n] for n in res.param_names] == pytest.approx(
-        list(ols.bse), rel=1e-9
-    )
+    _assert_matches_statsmodels(res, ols)
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
@@ -895,8 +1011,12 @@ def test_unbalanced_panel_is_estimated_by_exact_gls(
     options = REOptions(variance_method=variance_method)
     res = _fit(df, options, x=("x1",))
     assert res.n_obs == df.height
-    assert list(res.params.values()) == pytest.approx(
-        _dense_gls(res, df, ("x1",)), rel=1e-9
+    assert_dict_close(
+        res.params,
+        dict(zip(res.param_names, _dense_gls(res, df, ("x1",)), strict=True)),
+        "params",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
 
 
@@ -914,22 +1034,32 @@ def test_unbalanced_weights_follow_the_group_sizes(panel):
             .select(pl.col(column).cast(pl.String), "len")
             .iter_rows()
         )
-        assert set(weights) == set(counts)
-        for level, theta in weights.items():
-            want = 1 - math.sqrt(
-                res.sigma2_eps / (counts[level] * sigma2 + res.sigma2_eps)
-            )
-            assert theta == pytest.approx(want, rel=1e-12)
+        want = {
+            level: 1
+            - math.sqrt(res.sigma2_eps / (n * sigma2 + res.sigma2_eps))
+            for level, n in counts.items()
+        }
+        assert_dict_close(weights, want, column, rtol=RTOL_IDENTITY, atol=0.0)
 
 
 def test_unbalanced_fit_does_not_depend_on_the_row_order(panel):
     df = panel[list(range(1, 24))]
     forward = _fit(df, REOptions(), x=("x1",))
     backward = _fit(df.reverse(), REOptions(), x=("x1",))
-    assert backward.params == pytest.approx(forward.params, rel=1e-10)
-    assert backward.std_errors == pytest.approx(forward.std_errors, rel=1e-10)
-    assert backward.residuals.to_list()[::-1] == pytest.approx(
-        forward.residuals.to_list(), abs=1e-10
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(backward, field),
+            getattr(forward, field),
+            field,
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
+        )
+    assert_dict_close(
+        indexed(backward.residuals.reverse()),
+        indexed(forward.residuals),
+        "residuals",
+        rtol=0.0,
+        atol=ATOL_INVARIANT_RESIDUAL,
     )
 
 
@@ -1042,8 +1172,18 @@ def test_unbalanced_internal_fe_degrees_of_freedom_boundary(five_rows, method):
     options = REOptions(variance_method=method)
     res = _fit(five_rows, options, x=("x1",))
     assert res.df_resid == 3
-    assert list(res.params.values()) == pytest.approx(
-        _dense_gls(res, five_rows, ("x1",)), rel=1e-9
+    assert_dict_close(
+        res.params,
+        dict(
+            zip(
+                res.param_names,
+                _dense_gls(res, five_rows, ("x1",)),
+                strict=True,
+            )
+        ),
+        "params",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
     with raises_error(
         ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,

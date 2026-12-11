@@ -199,7 +199,8 @@ def approx_param(value: float) -> object:
         return "nan"
     if math.isinf(value):
         return "inf" if value > 0 else "-inf"
-    return pytest.approx(value)
+    # エラーの`params`との照合（数値比較のアサーションではない）。
+    return pytest.approx(value)  # noqa: TID251
 
 
 def _type_matches(type_name: str, value: object) -> bool:

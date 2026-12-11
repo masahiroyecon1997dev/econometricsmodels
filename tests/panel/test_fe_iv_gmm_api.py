@@ -10,7 +10,11 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_dict_close, assert_option_case_insensitive
+from _assertions import (
+    assert_close,
+    assert_dict_close,
+    assert_option_case_insensitive,
+)
 from _helpers import CASE_SPELLINGS
 from _tolerances import TOLERANCES
 from econometricsmodels import (
@@ -223,8 +227,12 @@ def test_c_stat_wraps_the_engine_output(data):
     assert c.distribution == "chi2"
     assert c.variables == ["a"]
     assert c.instruments == ["z3"]
-    assert c.statistic == pytest.approx(
-        c.j_with_tested - c.j_without_tested, rel=1e-12
+    assert_close(
+        c.statistic,
+        c.j_with_tested - c.j_without_tested,
+        "c_stat",
+        rtol=TOLERANCES["fe_iv_gmm_api"]["rtol_identity"],
+        atol=0.0,
     )
 
 

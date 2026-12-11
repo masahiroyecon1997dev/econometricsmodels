@@ -438,7 +438,8 @@ class TestRaisesErrorHelper:
     def test_approx_param_compares_a_finite_value_with_a_tolerance(
         self,
     ) -> None:
-        assert approx_param(0.5) == pytest.approx(0.5)
+        assert approx_param(0.5) == 0.5 * (1 + 1e-9)
+        assert approx_param(0.5) != 0.6
         assert approx_param(0.5) != "nan"
 
     def test_fails_when_a_non_finite_float_param_is_a_float(self) -> None:
@@ -453,8 +454,10 @@ class TestRaisesErrorHelper:
     def test_accepts_pytest_approx_for_a_float_param(self) -> None:
         entry = BY_CODE["COLUMN_NON_FINITE"]
         params = _sample_params(entry, SAMPLE_SETS[0])
+        # `raises_error`が`params`の照合に`pytest.approx`を受け付けることの確認。
         with raises_error(
-            ErrorCode.COLUMN_NON_FINITE, value=pytest.approx(0.5)
+            ErrorCode.COLUMN_NON_FINITE,
+            value=pytest.approx(0.5),  # noqa: TID251
         ):
             _lib.raise_error_for_test("COLUMN_NON_FINITE", params)
 

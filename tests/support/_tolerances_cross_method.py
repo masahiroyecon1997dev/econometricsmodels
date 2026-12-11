@@ -7,6 +7,8 @@
 
 from __future__ import annotations
 
+from _tolerances_common import RTOL_MACHINE_PRECISION
+
 CROSS_METHOD_TOLERANCES: dict[str, dict[str, float]] = {
     # `x_j β_j`がオーバーフローする新しいデータの予測値を、有理数で求めた`x'β`と比べる。
     # 2項の打ち消し合いで相対誤差は機械イプシロンの`|β| / |β_a - β_c|`倍になる。実測の最大は
@@ -56,4 +58,61 @@ CROSS_METHOD_TOLERANCES: dict[str, dict[str, float]] = {
     # 列の単位（2の冪でない倍率`1e±6`・`1e12`）を変えたときの全体Wald統計量の相対差
     # （`eps = 1e-5`・`1e-7`）。実測の最大は4.0e-10。実測の約12倍。
     "near_collinear_tobit_unit": {"rtol": 5e-9, "atol": 0.0},
+    # --- 本実装内の不変条件・独立な再計算との比較（横断テスト） ---
+    # 同じ計算を通る比較（行・列の順、入力の型、恒等式）で差が0か機械イプシロン程度のときは、
+    # 演算順の違いで出る差の余裕として`1e-12`を下限にし、それより大きい実測には約10倍のマージンを
+    # 置く。`scipy`等の独立な実装で計算し直した値との比較は、基本方針の1e-8で比べる。`min_rel_*`は一致の許容誤差ではなく、
+    # オプション・データの違いが結果を変えていることの検出の下限（`assert_differs`）。実測の最小の
+    # 相対差の約1/10。
+    "test_dfs": {
+        # 公開したp値を、統計量と自由度から`scipy`のF分布・χ²分布で計算し直した値と比べる
+        # （自由度が実際にp値の計算に使われていることの確認。自由度が1違えば差は1e-8よりずっと
+        # 大きい）。独立な実装との比較なので基本方針の1e-8（実測の最大は6.1e-13、IV GMMのWu-Hausman）。
+        "rtol_p_value": RTOL_MACHINE_PRECISION,
+        # REのF統計量が`cov_type`で変わること。実測の最小の相対差は0.062（hc1）。
+        "min_rel_cov_type_effect": 0.005,
+    },
+    "effects_argument": {
+        # `effects`の並び（FE・FE-IV・GMM）、REでは成分の入れ替わり。実測の最大は1.7e-15。
+        "rtol_invariant": 1e-12,
+        # 効果の列でクラスタリングすると、名指しした列で標準誤差が変わること。
+        # 実測の最小の相対差は0.041（REの`x2`）。
+        "min_rel_cluster_effect": 0.004,
+    },
+    "input_dtypes": {
+        # 数値型（整数・Decimal・Float32等）の違いだけの推定の係数。実測の差は0。
+        "rtol_dtype": 1e-12,
+        # `hac_time`で並べ替えた推定と、事前に並べ替えたデータの推定（HACの全統計量・第一段階）。
+        # 実測の最大は8.9e-13（IV GMMの信頼区間）。
+        "rtol_hac_time": 1e-11,
+    },
+    "stat_dist": {
+        # p値を`stat_df`のt分布・正規分布・χ²分布から`scipy`で計算し直した値と比べる。
+        # 独立な実装との比較なので基本方針の1e-8（実測の最大は2.4e-13）。
+        "rtol_p_value": RTOL_MACHINE_PRECISION,
+        # 信頼区間の端点を`param ± t_crit·se`（`t_crit`は`scipy`）から組み立てた値と比べる。
+        # 実測の最大は1.7e-13。
+        "rtol_conf_int": RTOL_MACHINE_PRECISION,
+    },
+    # 入力の型（pandas以外の列の型）だけが違う`predict()`・`augment()`の値。実測の差は0。
+    "data_input_types": {"rtol": 1e-12},
+    # DKの時点列の型（日付・日時・小数の秒）と行順によらない標準誤差。実測の差は0。
+    "key_columns": {"rtol_invariant": 1e-12},
+    "cov_params": {
+        # 分散共分散行列の対称性。`sqrt(V_aa·V_bb)`に対する相対誤差（`assert_cov_params_close`と
+        # 同じ尺度）。実測の最大は成分自身に対する相対誤差で5.6e-15。
+        "rtol_symmetry": 1e-12,
+        # 対角成分の平方根が`std_errors`と一致する。実測の差は0。
+        "rtol_identity": 1e-12,
+        # 列を組み替えた回帰の係数・標準誤差（線形結合の分散）。実測の最大は3.1e-16。
+        "rtol_reparametrization": 1e-12,
+    },
+    # AIC・BICを対数尤度とパラメータ数から組み立て直した値。実測の差は0。
+    "mle_result_consistency": {"rtol_information_criterion": 1e-12},
+    # `np.float32(1e-3)`を受け取った値と`1e-3`の差は単精度の丸め誤差（実測4.75e-8）。上限は
+    # 単精度の丸めの相対誤差`2^-24 ≈ 5.96e-8`。
+    "option_types": {"rtol_float32": 6e-8},
+    # `predicted + residuals`が`y`に戻る（OLS・WLS）。実測の最大は相対2.4e-16・絶対2.2e-16。
+    # `y`が0に近い行のために、`y`の大きさ（1程度）に対する下限1e-12も置く。
+    "augment_residuals": {"rtol": 1e-12, "atol": 1e-12},
 }

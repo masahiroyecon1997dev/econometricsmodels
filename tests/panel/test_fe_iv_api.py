@@ -319,8 +319,10 @@ def test_cragg_donald_wraps_the_engine_output(data):
 
 def test_cragg_donald_equals_the_partial_f_for_one_endogenous_variable(data):
     result = _fit(data, ["a"])
-    assert result.cragg_donald().statistic == pytest.approx(
-        result.weak_instrument_f_statistics["a"], rel=1e-8
+    _assert_close(
+        result.cragg_donald().statistic,
+        result.weak_instrument_f_statistics["a"],
+        "cragg_donald",
     )
 
 
@@ -336,8 +338,10 @@ def test_kleibergen_paap_wraps_the_engine_output(data):
 
 def test_kleibergen_paap_follows_cov_type(data):
     classical = _fit(data, ["a"], cov_type="classical")
-    assert classical.kleibergen_paap().rk_wald_f == pytest.approx(
-        classical.cragg_donald().statistic, rel=1e-8
+    _assert_close(
+        classical.kleibergen_paap().rk_wald_f,
+        classical.cragg_donald().statistic,
+        "classical rk_wald_f",
     )
 
 

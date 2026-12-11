@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
-from _assertions import assert_close
+from _assertions import assert_close, assert_dict_close
 from _cross_method_helpers import (
     FE_DF_RESID_ONE_WAY,
     FE_DF_RESID_TWO_WAY,
@@ -48,6 +48,21 @@ from econometricsmodels import (
 from scipy import stats as sps
 
 NORMAL_P_VALUE = TOLERANCES["stat_dist_normal_p_value"]
+_TOL = TOLERANCES["stat_dist"]
+
+
+def _assert_p_values_from(res, survival) -> None:
+    """`p_values`が、各`test_stats`から両側`2 * survival(|stat|)`で計算し直した値と一致する。"""
+    assert_dict_close(
+        res.p_values,
+        {
+            name: 2.0 * float(survival(abs(stat)))
+            for name, stat in res.test_stats.items()
+        },
+        "p_values",
+        rtol=_TOL["rtol_p_value"],
+        atol=0.0,
+    )
 
 
 def _check_t(res, df_expected: int) -> None:
@@ -56,9 +71,7 @@ def _check_t(res, df_expected: int) -> None:
     assert set(res.test_stats) == set(res.params)
     # p値も`stat_df`のt分布から再計算できる（`stat_df`の値だけでなく、
     # 実際にp値の計算へその自由度が使われていることまで固定する）。
-    for name, t in res.test_stats.items():
-        p = 2.0 * sps.t.sf(abs(t), res.stat_df)
-        assert p == pytest.approx(res.p_values[name], rel=1e-8)
+    _assert_p_values_from(res, lambda t: sps.t.sf(t, res.stat_df))
 
 
 def _check_normal(res) -> None:
@@ -242,13 +255,15 @@ def test_fe_iv_gmm_uses_normal_and_chi2(panel_df, cov_type):
         options=options,
     ).fit()
     _check_normal(res)
-    for name, z in res.test_stats.items():
-        p = 2.0 * sps.norm.sf(abs(z))
-        assert p == pytest.approx(res.p_values[name], rel=1e-8)
+    _assert_p_values_from(res, sps.norm.sf)
     assert res.wald_dist == "chi2"
     assert res.wald_df_denom is None
-    assert res.wald_p_value == pytest.approx(
-        sps.chi2.sf(res.wald_statistic, res.wald_df_num), rel=1e-8
+    assert_close(
+        res.wald_p_value,
+        float(sps.chi2.sf(res.wald_statistic, res.wald_df_num)),
+        "wald_p_value",
+        rtol=_TOL["rtol_p_value"],
+        atol=0.0,
     )
 
 
@@ -288,9 +303,7 @@ def test_test_stats_are_consistent_with_stat_df_for_t_dist(panel_df):
 
     options = OLSOptions(cov_type="cluster", cluster="entity")
     res = OLS(panel_df, y="y", x=["x1", "x2"], options=options).fit()
-    for name, t in res.test_stats.items():
-        p = 2.0 * sps.t.sf(abs(t), res.stat_df)
-        assert p == pytest.approx(res.p_values[name], rel=1e-8)
+    _assert_p_values_from(res, lambda t: sps.t.sf(t, res.stat_df))
 
 
 # ── FE/REのstat_dfをcov_typeごとに網羅する ────────────────────────────
@@ -432,12 +445,17 @@ def test_confidence_interval_uses_stat_df_critical_value(
     crit = sps.t.ppf(0.5 + confidence_level / 2.0, res.stat_df)
     for row in res.params_table():
         half = crit * row["std_error"]
-        assert row["conf_lower"] == pytest.approx(
-            row["param"] - half, rel=1e-8
-        )
-        assert row["conf_upper"] == pytest.approx(
-            row["param"] + half, rel=1e-8
-        )
+        for side, want in (
+            ("conf_lower", row["param"] - half),
+            ("conf_upper", row["param"] + half),
+        ):
+            assert_close(
+                row[side],
+                want,
+                f"{row['param_name']}/{side}",
+                rtol=_TOL["rtol_conf_int"],
+                atol=0.0,
+            )
 
 
 # ── 不均衡パネル・不均衡クラスター ────────────────────────────────────

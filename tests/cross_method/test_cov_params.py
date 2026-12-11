@@ -11,6 +11,8 @@ from __future__ import annotations
 import math
 
 import pytest
+from _assertions import assert_close, assert_dict_close
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -37,6 +39,7 @@ from econometricsmodels import (
     WLSOptions,
 )
 
+_TOL = TOLERANCES["cov_params"]
 X = ["x1", "x2"]
 IV_ARGS = {
     "y": "y",
@@ -222,17 +225,29 @@ def test_cov_params_is_keyed_by_param_names_on_both_axes(res):
 
 
 def test_cov_params_is_symmetric(res):
+    """非対角成分の丸め誤差は`sqrt(V_aa·V_bb)`の大きさなので、その尺度で比べる
+    （成分自身の大きさで割ると、相関の小さい組で対称でも失敗する）。"""
     cov = res.cov_params
     for a in res.param_names:
         for b in res.param_names:
-            assert cov[a][b] == pytest.approx(cov[b][a], rel=1e-9, abs=1e-14)
+            scale = math.sqrt(cov[a][a] * cov[b][b])
+            assert_close(
+                cov[a][b],
+                cov[b][a],
+                f"cov_params/{a}/{b}",
+                rtol=0.0,
+                atol=_TOL["rtol_symmetry"] * scale,
+            )
 
 
 def test_cov_params_diagonal_is_squared_std_errors(res):
-    for name, se in res.std_errors.items():
-        assert math.sqrt(res.cov_params[name][name]) == pytest.approx(
-            se, rel=1e-10
-        )
+    assert_dict_close(
+        {name: math.sqrt(res.cov_params[name][name]) for name in res.params},
+        res.std_errors,
+        "sqrt(diag(cov_params))",
+        rtol=_TOL["rtol_identity"],
+        atol=0.0,
+    )
 
 
 def test_cov_params_gives_standard_error_of_a_linear_combination(panel_df):
@@ -249,11 +264,19 @@ def test_cov_params_gives_standard_error_of_a_linear_combination(panel_df):
         y="y",
         x=["x1", "diff"],
     ).fit()
-    assert reparametrized.params["x1"] == pytest.approx(
-        res.params["x1"] + res.params["x2"], rel=1e-9
+    assert_close(
+        reparametrized.params["x1"],
+        res.params["x1"] + res.params["x2"],
+        "b1 + b2",
+        rtol=_TOL["rtol_reparametrization"],
+        atol=0.0,
     )
-    assert math.sqrt(var) == pytest.approx(
-        reparametrized.std_errors["x1"], rel=1e-9
+    assert_close(
+        math.sqrt(var),
+        reparametrized.std_errors["x1"],
+        "se(b1 + b2)",
+        rtol=_TOL["rtol_reparametrization"],
+        atol=0.0,
     )
 
 

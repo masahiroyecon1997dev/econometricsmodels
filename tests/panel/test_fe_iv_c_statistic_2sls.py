@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
-from _assertions import assert_close
+from _assertions import assert_close, assert_differs
 from _errors import raises_error
 from _fe_iv_helpers import overidentified_panel
 from _tolerances import TOLERANCES
@@ -140,7 +140,12 @@ def test_two_sls_cluster_c_stat_uses_the_cluster_column(data, target) -> None:
     by_entity = _fit(
         data, FEIVOptions(cov_type="cluster", cluster="entity")
     ).c_stat(**TARGETS[target])
-    assert by_region.statistic != pytest.approx(by_entity.statistic, rel=1e-6)
+    assert_differs(
+        by_region.statistic,
+        by_entity.statistic,
+        f"region vs entity/{target}",
+        min_rel=_TOL["min_rel_cluster_effect"],
+    )
 
 
 def _dummy_iv(data: pl.DataFrame, effects: tuple[str, ...]):

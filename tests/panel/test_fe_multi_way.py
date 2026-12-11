@@ -9,8 +9,15 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_dict_close, indexed
 from _errors import raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions
+
+_TOL = TOLERANCES["fe_multi_way"]
+RTOL_LSDV = _TOL["rtol_lsdv"]
+ATOL_RESIDUAL = _TOL["atol_residual"]
+RTOL_INVARIANT = _TOL["rtol_invariant"]
 
 
 def _panel(seed: int = 3, duplicate: bool = False) -> pl.DataFrame:
@@ -89,12 +96,21 @@ def test_three_effects_match_the_dummy_variable_regression(
     beta, covariances, rank = _lsdv(df, effects)
     assert ours.df_model == rank
     assert list(ours.n_groups) == effects
-    assert [ours.params[name] for name in ("x1", "x2")] == pytest.approx(
-        beta, rel=1e-8
+    slopes = ("x1", "x2")
+    assert_dict_close(
+        ours.params,
+        dict(zip(slopes, beta, strict=True)),
+        "params",
+        rtol=RTOL_LSDV,
+        atol=0.0,
     )
     std_errors = np.sqrt(np.diag(covariances[cov_type])[:2])
-    assert [ours.std_errors[name] for name in ("x1", "x2")] == pytest.approx(
-        std_errors, rel=1e-6
+    assert_dict_close(
+        ours.std_errors,
+        dict(zip(slopes, std_errors, strict=True)),
+        "std_errors",
+        rtol=RTOL_LSDV,
+        atol=0.0,
     )
 
 
@@ -112,8 +128,12 @@ def test_fixed_effects_have_one_entry_per_column_and_rebuild_the_outcome():
         for name in effects
     )
     fitted = total + sum(ours.params[name] * df[name] for name in ("x1", "x2"))
-    assert (df["y"] - fitted).to_list() == pytest.approx(
-        ours.residuals.to_list(), abs=1e-8
+    assert_dict_close(
+        indexed(df["y"] - fitted),
+        indexed(ours.residuals),
+        "residuals",
+        rtol=0.0,
+        atol=ATOL_RESIDUAL,
     )
     # 基準の水準（連結なら2列目以降の最初の水準）は0。
     assert fixed["year"]["0"] == 0.0
@@ -136,7 +156,9 @@ def test_the_estimates_do_not_depend_on_the_order_of_the_effects():
     df = _panel()
     a = _fit(df, ["firm", "year", "industry"])
     b = _fit(df, ["industry", "firm", "year"])
-    assert a.params == pytest.approx(b.params, rel=1e-8)
+    assert_dict_close(
+        a.params, b.params, "params", rtol=RTOL_INVARIANT, atol=0.0
+    )
     assert a.df_model == b.df_model
 
 
@@ -146,7 +168,13 @@ def test_a_third_column_may_hold_any_key_type():
     )
     by_string = _fit(df, ["firm", "year", "industry"])
     by_integer = _fit(df, ["firm", "year", "code"])
-    assert by_string.params == pytest.approx(by_integer.params, rel=1e-10)
+    assert_dict_close(
+        by_string.params,
+        by_integer.params,
+        "params",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
+    )
 
 
 def test_a_singleton_in_the_third_column_is_reported_with_its_column():
@@ -211,7 +239,13 @@ def test_a_third_column_nested_in_the_first_keeps_the_row_effects():
     )
     nested = _fit(df, ["firm", "year", "region"])
     two_way = _fit(df, ["firm", "year"])
-    assert nested.params == pytest.approx(two_way.params, rel=1e-8)
+    assert_dict_close(
+        nested.params,
+        two_way.params,
+        "params",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
+    )
     fixed = nested.fixed_effects()
     total = sum(
         df[name]
@@ -222,8 +256,12 @@ def test_a_third_column_nested_in_the_first_keeps_the_row_effects():
     fitted = total + sum(
         nested.params[name] * df[name] for name in ("x1", "x2")
     )
-    assert (df["y"] - fitted).to_list() == pytest.approx(
-        nested.residuals.to_list(), abs=1e-8
+    assert_dict_close(
+        indexed(df["y"] - fitted),
+        indexed(nested.residuals),
+        "residuals",
+        rtol=0.0,
+        atol=ATOL_RESIDUAL,
     )
 
 

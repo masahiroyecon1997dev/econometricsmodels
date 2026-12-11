@@ -300,7 +300,13 @@ def test_predict_expected_uncensored_satisfies_decomposition_identity(
 
     for obs, p, cond in zip(observed, prob, conditional, strict=True):
         assert cond > 0.0
-        assert obs == pytest.approx(p * cond, rel=1e-8, abs=1e-12)
+        assert_close(
+            obs,
+            p * cond,
+            "expected_observed",
+            rtol=TOLERANCES["tobit_api"]["rtol_predict_identity"],
+            atol=0.0,
+        )
 
 
 @pytest.mark.parametrize(
@@ -694,14 +700,27 @@ def test_censoring_fit_check_includes_upper_when_upper_is_set(
     assert set(check) == expected_categories
     for key in ("observed_rate", "model_implied_rate"):
         total = sum(row[key] for row in check.values())
-        assert total == pytest.approx(1.0), key
+        assert_close(
+            total,
+            1.0,
+            f"sum of {key}",
+            rtol=TOLERANCES["tobit_api"]["rtol_rate"],
+            atol=0.0,
+        )
     for category, row in check.items():
-        assert row["model_implied_rate"] == pytest.approx(
-            row["observed_rate"], abs=0.05
-        ), category
+        # 回復バウンド（モデルの当てはまりの確認で、許容誤差内の一致ではない）。
+        assert abs(row["model_implied_rate"] - row["observed_rate"]) <= 0.05, (
+            category
+        )
     observed_upper = float((df["y"] == upper).mean())
     assert 0.0 < observed_upper < 1.0
-    assert check["upper"]["observed_rate"] == pytest.approx(observed_upper)
+    assert_close(
+        check["upper"]["observed_rate"],
+        observed_upper,
+        "upper/observed_rate",
+        rtol=TOLERANCES["tobit_api"]["rtol_rate"],
+        atol=0.0,
+    )
 
 
 # ── marginal_effects() ────────────────────────────────────────────────

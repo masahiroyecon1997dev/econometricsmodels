@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_close, assert_dict_close
 from _dtype_helpers import (
     NON_NUMERIC_DTYPES,
     NUMERIC_DTYPES,
@@ -22,6 +23,7 @@ from _dtype_helpers import (
 )
 from _errors import approx_param, raises_error
 from _helpers import ROW_TIME, with_row_time
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     IV,
@@ -38,6 +40,17 @@ from econometricsmodels import (
     Tobit,
     WLSOptions,
 )
+
+_TOL = TOLERANCES["input_dtypes"]
+RTOL_DTYPE = _TOL["rtol_dtype"]
+RTOL_HAC_TIME = _TOL["rtol_hac_time"]
+
+
+def _assert_same_params(result, expected) -> None:
+    """入力の型だけが違う推定で、係数が一致する。"""
+    assert_dict_close(
+        result.params, expected.params, "params", rtol=RTOL_DTYPE, atol=0.0
+    )
 
 
 @pytest.fixture(scope="module")
@@ -73,8 +86,7 @@ def test_numeric_dtype_as_x_matches_float64(base, dtype):
     result = OLS(df, y="y", x=["x1", "x2"]).fit()
 
     expected = OLS(base, y="y", x=["x1", "x2"]).fit()
-    for name, value in expected.params.items():
-        assert result.params[name] == pytest.approx(value, rel=1e-12)
+    _assert_same_params(result, expected)
 
 
 @pytest.mark.parametrize("dtype", NUMERIC_DTYPES, ids=dtype_id)
@@ -87,8 +99,7 @@ def test_numeric_dtype_as_y_matches_float64(base, dtype):
     result = OLS(df, y="y", x=["x1", "x2"]).fit()
 
     expected = OLS(df_float, y="y", x=["x1", "x2"]).fit()
-    for name, value in expected.params.items():
-        assert result.params[name] == pytest.approx(value, rel=1e-12)
+    _assert_same_params(result, expected)
 
 
 def test_to_dummies_columns_are_usable_as_regressors():
@@ -397,8 +408,7 @@ def test_numeric_dtypes_are_accepted_in_every_numeric_role(
     expected = ROLE_FITS[role](as_float)
 
     assert result.n_obs == N
-    for name, value in expected.params.items():
-        assert result.params[name] == pytest.approx(value, rel=1e-12)
+    _assert_same_params(result, expected)
 
 
 @pytest.mark.parametrize(
@@ -417,8 +427,7 @@ def test_boolean_is_accepted_in_every_numeric_role_except_weight(
     result = ROLE_FITS[role](df)
     expected = ROLE_FITS[role](as_float)
 
-    for name, value in expected.params.items():
-        assert result.params[name] == pytest.approx(value, rel=1e-12)
+    _assert_same_params(result, expected)
 
 
 @pytest.mark.parametrize("role", sorted(ORDERED_Y_ROLES))
@@ -551,8 +560,12 @@ def test_decimal_with_scale_keeps_its_value(roles_frame):
     result = ROLE_FITS["ols.x"](roles_frame.with_columns(as_decimal))
     expected = ROLE_FITS["ols.x"](roles_frame.with_columns(as_float))
 
-    assert result.params["col"] == pytest.approx(
-        expected.params["col"], rel=1e-12
+    assert_close(
+        result.params["col"],
+        expected.params["col"],
+        "params/col",
+        rtol=RTOL_DTYPE,
+        atol=0.0,
     )
 
 
@@ -900,8 +913,7 @@ def test_hac_time_matches_row_order_hac_on_sorted_rows(
 
     result = HAC_FITS[method](frame)
 
-    for name, value in expected.std_errors.items():
-        assert result.std_errors[name] == pytest.approx(value, rel=1e-9)
+    _assert_hac_close(result.std_errors, expected.std_errors, "std_errors")
     _assert_hac_dependent_stats_match(result, expected)
 
 
@@ -935,25 +947,39 @@ def _assert_hac_dependent_stats_match(result, expected) -> None:
         expected_value = getattr(expected, name)
         if expected_value is None:
             # 推定量によって定義されない統計量（`float | None`）は`None`同士で
-            # 比べる。pytest 9.2から`approx(None, rel=...)`は`TypeError`になる。
+            # 比べる（`assert_close`は`None`を受け付けない）。
             assert getattr(result, name) is None, name
         else:
-            assert getattr(result, name) == pytest.approx(
-                expected_value, rel=1e-9
-            ), name
+            assert_close(
+                getattr(result, name),
+                expected_value,
+                name,
+                rtol=RTOL_HAC_TIME,
+                atol=0.0,
+            )
     for name in _HAC_DICT_STATS:
         if not hasattr(expected, name):
             continue
-        for key, value in getattr(expected, name).items():
-            assert getattr(result, name)[key] == pytest.approx(
-                value, rel=1e-9
-            ), (name, key)
+        ours, ref = getattr(result, name), getattr(expected, name)
+        if name == "conf_int":
+            for side, bound in (("lower", 0), ("upper", 1)):
+                _assert_hac_close(
+                    {k: v[bound] for k, v in ours.items()},
+                    {k: v[bound] for k, v in ref.items()},
+                    f"conf_int/{side}",
+                )
+        else:
+            _assert_hac_close(ours, ref, name)
     if hasattr(expected, "first_stage"):
         for key, stage in expected.first_stage().items():
             actual = result.first_stage()[key]
-            for param, value in stage.std_errors.items():
-                assert actual.std_errors[param] == pytest.approx(
-                    value, rel=1e-9
+            for field in ("std_errors", "p_values"):
+                _assert_hac_close(
+                    getattr(actual, field),
+                    getattr(stage, field),
+                    f"first_stage/{key}/{field}",
                 )
-            for param, value in stage.p_values.items():
-                assert actual.p_values[param] == pytest.approx(value, rel=1e-9)
+
+
+def _assert_hac_close(ours, ref, label) -> None:
+    assert_dict_close(ours, ref, label, rtol=RTOL_HAC_TIME, atol=0.0)

@@ -22,6 +22,8 @@ import math
 from typing import Any
 
 import pytest
+from _assertions import assert_close
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     Logit,
     LogitOptions,
@@ -299,12 +301,23 @@ def test_scalar_attributes_are_consistent_with_each_other(
     assert result.dep_var_name == "y"
     assert result.n_obs == datasets[name].height
     assert result.df_resid == result.n_obs - n_params
-    assert result.aic == pytest.approx(
-        -2 * result.log_likelihood + 2 * n_params
-    )
-    assert result.bic == pytest.approx(
-        -2 * result.log_likelihood + n_params * math.log(result.n_obs)
-    )
+    for label, ours, want in (
+        ("aic", result.aic, -2 * result.log_likelihood + 2 * n_params),
+        (
+            "bic",
+            result.bic,
+            -2 * result.log_likelihood + n_params * math.log(result.n_obs),
+        ),
+    ):
+        assert_close(
+            ours,
+            want,
+            f"{name}/{label}",
+            rtol=TOLERANCES["mle_result_consistency"][
+                "rtol_information_criterion"
+            ],
+            atol=0.0,
+        )
     # 検定分布と自由度の組（正規分布なら自由度なし）
     assert (result.stat_dist, result.stat_df) == ("normal", None)
     assert result.converged is True

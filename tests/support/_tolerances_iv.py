@@ -97,6 +97,11 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     "iv_weak_diagnostics": {
         "rtol": 1e-10,
         "rtol_b_tsls": 1e-10,
+        # Stock-Yogo (2005)の表の値（小数2桁）。表示桁の丸めの半分。実測の差は0。
+        "atol_published_table": 0.005,
+        # Kleibergen-Paapのrk Wald Fが`cov_type`で変わること（検出の下限）。実測の最小の相対差は
+        # 0.10（hc1）。その約1/10。
+        "min_rel_cov_type_effect": 0.01,
     },
     # --- 弱操作変数診断の独立クロスチェック（R ivDiag）。 ---
     # `rtol`: Cragg-Donaldの`F`・rk Wald `F`・有効F。実測の最大相対差はCragg-Donald
@@ -154,4 +159,7 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
         # （同じ入力・同じ計算）。
         "rtol_wu_hausman_across_estimators": 1e-10,
     },
+    # 第一段階のR²を、仕様書（`docs/spec/iv-spec.md`）に載せた小数3桁の値と比べる
+    # （`tests/iv/test_iv_first_stage.py`）。表示桁の丸めの半分。実測の差は3.5e-4。
+    "iv_first_stage": {"atol_published_r_squared": 5e-4},
 }

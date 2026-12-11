@@ -21,7 +21,7 @@ from functools import partial
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_close
+from _assertions import assert_close, assert_differs
 from _constants import DATA_DIR
 from _errors import approx_param, raises_error
 from _helpers import with_cluster_groups
@@ -165,8 +165,12 @@ def test_cragg_donald_matches_the_published_stock_yogo_values(data) -> None:
     # table starts at three instruments.
     result = _fit(data).cragg_donald()
     assert result.tsls_size_critical_values is not None
-    assert result.tsls_size_critical_values[0.10] == pytest.approx(
-        19.93, abs=0.005
+    assert_close(
+        result.tsls_size_critical_values[0.10],
+        19.93,
+        "tsls_size_critical_values/0.10",
+        rtol=0.0,
+        atol=TOLERANCES["iv_weak_diagnostics"]["atol_published_table"],
     )
     assert result.tsls_bias_critical_values is None
 
@@ -229,7 +233,12 @@ def test_kleibergen_paap_cluster_matches_linearmodels(data) -> None:
 def test_kleibergen_paap_uses_the_cov_type_of_the_fit(data) -> None:
     classical = _fit(data).kleibergen_paap()
     robust = _fit(data, cov_type="hc1").kleibergen_paap()
-    assert robust.rk_wald_f != pytest.approx(classical.rk_wald_f, rel=1e-3)
+    assert_differs(
+        robust.rk_wald_f,
+        classical.rk_wald_f,
+        "hc1 vs classical/rk_wald_f",
+        min_rel=TOLERANCES["iv_weak_diagnostics"]["min_rel_cov_type_effect"],
+    )
 
 
 def test_kleibergen_paap_with_two_endogenous_variables(

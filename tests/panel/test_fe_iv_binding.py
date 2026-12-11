@@ -25,7 +25,7 @@ from functools import partial
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_close
+from _assertions import assert_close, assert_differs
 from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import ErrorCode, _lib
@@ -594,7 +594,12 @@ def test_diagnostics_for_one_endogenous_variable(
         kp = result.kleibergen_paap()
         assert kp.rk_wald_f is not None
         assert np.isfinite(kp.rk_wald_f)
-        assert kp.rk_wald_f != pytest.approx(oracle["partial_f"][0], rel=1e-6)
+        assert_differs(
+            kp.rk_wald_f,
+            oracle["partial_f"][0],
+            "rk_wald_f vs classical partial_f",
+            min_rel=_TOL["min_rel_robust_effect"],
+        )
         assert result.effective_f(0.05).statistic > 0
 
 

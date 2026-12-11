@@ -14,7 +14,9 @@ import random
 
 import polars as pl
 import pytest
+from _assertions import assert_close, assert_dict_close, assert_dict_differs
 from _errors import raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -26,6 +28,23 @@ from econometricsmodels import (
 
 N_ENTITIES = 8
 N_PERIODS = 5
+
+
+_TOL = TOLERANCES["effects_argument"]
+RTOL_INVARIANT = _TOL["rtol_invariant"]
+MIN_REL_CLUSTER_EFFECT = _TOL["min_rel_cluster_effect"]
+
+
+def _assert_same_inference(ours, ref) -> None:
+    """係数と標準誤差が`effects`の並びによらず一致する。"""
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(ours, field),
+            getattr(ref, field),
+            field,
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
+        )
 
 
 @pytest.fixture(scope="module")
@@ -184,6 +203,8 @@ def test_the_cluster_column_is_never_taken_from_effects(name, model, panel):
 def test_clustering_on_an_effect_column_follows_the_named_column(
     name, model, panel
 ):
+    """`cluster`に名指しした効果の列でクラスタリングする。クラスターの列はどの係数の
+    標準誤差にも効くので、全ての係数で`firm`と`year`のクラスターの値が違うことを求める。"""
     on_first = _fit(
         model, panel, ["firm", "year"], cov_type="cluster", cluster="firm"
     )
@@ -191,7 +212,12 @@ def test_clustering_on_an_effect_column_follows_the_named_column(
         model, panel, ["firm", "year"], cov_type="cluster", cluster="year"
     )
 
-    assert on_first.std_errors != pytest.approx(on_second.std_errors, rel=1e-6)
+    assert_dict_differs(
+        on_first.std_errors,
+        on_second.std_errors,
+        "cluster=firm vs year/std_errors",
+        min_rel=MIN_REL_CLUSTER_EFFECT,
+    )
 
 
 # ── 2要素の順序 ───────────────────────────────────────────────────────
@@ -201,8 +227,7 @@ def test_fe_two_way_coefficients_do_not_depend_on_the_order(panel):
     forward = _fit(FE, panel, ["firm", "year"])
     reverse = _fit(FE, panel, ["year", "firm"])
 
-    assert forward.params == pytest.approx(reverse.params, rel=1e-10)
-    assert forward.std_errors == pytest.approx(reverse.std_errors, rel=1e-10)
+    _assert_same_inference(forward, reverse)
     assert forward.df_resid == reverse.df_resid
 
 
@@ -211,8 +236,7 @@ def test_fe_two_way_order_does_not_change_the_clustered_std_errors(panel):
     forward = _fit(FE, panel, ["firm", "year"], **options)
     reverse = _fit(FE, panel, ["year", "firm"], **options)
 
-    assert forward.params == pytest.approx(reverse.params, rel=1e-10)
-    assert forward.std_errors == pytest.approx(reverse.std_errors, rel=1e-10)
+    _assert_same_inference(forward, reverse)
 
 
 def test_re_two_way_order_swaps_the_entity_and_time_components(panel):
@@ -220,11 +244,35 @@ def test_re_two_way_order_swaps_the_entity_and_time_components(panel):
     forward = _fit(RE, panel, ["firm", "year"], cov_type="classical")
     reverse = _fit(RE, panel, ["year", "firm"], cov_type="classical")
 
-    assert forward.sigma2_u == pytest.approx(reverse.sigma2_lambda, rel=1e-10)
-    assert forward.sigma2_lambda == pytest.approx(reverse.sigma2_u, rel=1e-10)
-    assert forward.theta_entity == pytest.approx(reverse.theta_time, rel=1e-10)
-    assert forward.theta_time == pytest.approx(reverse.theta_entity, rel=1e-10)
-    assert forward.params == pytest.approx(reverse.params, rel=1e-10)
+    for ours, swapped in (
+        ("sigma2_u", "sigma2_lambda"),
+        ("sigma2_lambda", "sigma2_u"),
+    ):
+        assert_close(
+            getattr(forward, ours),
+            getattr(reverse, swapped),
+            f"{ours} vs swapped {swapped}",
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
+        )
+    for ours, swapped in (
+        ("theta_entity", "theta_time"),
+        ("theta_time", "theta_entity"),
+    ):
+        assert_dict_close(
+            getattr(forward, ours),
+            getattr(reverse, swapped),
+            f"{ours} vs swapped {swapped}",
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
+        )
+    assert_dict_close(
+        forward.params,
+        reverse.params,
+        "params",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
+    )
 
 
 # ── FEIV ────────────────────────────────────────────────────────────────
@@ -297,8 +345,9 @@ def test_fe_iv_effects_order_changes_only_labels(panel_iv):
     one = _fit_iv(panel_iv, ["firm", "year"])
     other = _fit_iv(panel_iv, ["year", "firm"])
     assert list(other.n_groups) == ["year", "firm"]
-    for name in one.params:
-        assert other.params[name] == pytest.approx(one.params[name], rel=1e-9)
+    assert_dict_close(
+        other.params, one.params, "params", rtol=RTOL_INVARIANT, atol=0.0
+    )
 
 
 # ── FEIV ───────────────────────────────────────────────────────────────
@@ -365,8 +414,9 @@ def test_fe_iv_gmm_effects_order_changes_only_labels(panel_iv):
     one = _fit_gmm(panel_iv, ["firm", "year"])
     other = _fit_gmm(panel_iv, ["year", "firm"])
     assert list(other.n_groups) == ["year", "firm"]
-    for name in one.params:
-        assert other.params[name] == pytest.approx(one.params[name], rel=1e-9)
+    assert_dict_close(
+        other.params, one.params, "params", rtol=RTOL_INVARIANT, atol=0.0
+    )
 
 
 @pytest.mark.parametrize("estimator", ["2sls", "gmm"])

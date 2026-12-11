@@ -7,7 +7,10 @@
   キー集合の一致も確認する）。各テスト
   ファイルは`functools.partial`で許容誤差を束縛して`_assert_close`/
   `_assert_dict_close`として使う（`_assert_close`はスカラー版、
-  `_assert_dict_close`は辞書版で統一）。
+  `_assert_dict_close`は辞書版で統一）。位置で対応づける値の並び（残差等）は
+  `indexed`で辞書にして比べる。
+- `assert_differs`/`assert_dict_differs`: オプション・データの違いが結果を変えて
+  いること（相対差が下限`min_rel`より大きいこと）の確認。
 - `assert_inference_close`: 推論の5ブロック（`params`・`std_errors`・`test_stats`・
   `p_values`・`conf_int`）の比較。許容誤差を係数・信頼区間端点・p値で分けられる。
   リファレンスに`cov_params`（`_fixture_cov.load_fixtures_with_cov`が合流させる）があれば、
@@ -254,6 +257,55 @@ def assert_dict_close(
             f"{label}/{name}",
             rtol=rtol,
             atol=atol,
+        )
+
+
+def indexed(values: Iterable[float]) -> dict[str, float]:
+    """位置で対応づける値の並び（残差・予測値等）を`{"0": v0, "1": v1, ...}`にする。
+
+    `assert_dict_close`で比べるため。キー集合の一致の確認が長さの一致の確認になり、
+    失敗時のラベルに位置が出る。
+    """
+    return {str(i): float(v) for i, v in enumerate(values)}
+
+
+def assert_differs(
+    ours: float, ref: float, label: str, *, min_rel: float
+) -> None:
+    """`ours`が`ref`から相対差`min_rel`より大きく外れていること。
+
+    オプション・データの違いが結果を変えていること（効果があること）の確認に使う。
+    一致の許容誤差ではなく検出の下限なので、`min_rel`は実際の差より十分小さく、
+    効果が弱まったら気づける大きさにする。`ref`が0だと相対差が定義できないため失敗させる。
+    """
+    assert ref != 0.0, f"{label}: ref must be non-zero, got {ref!r}"
+    effect = abs(ours - ref) / abs(ref)
+    assert effect > min_rel, (
+        f"{label}: ours={ours!r}, ref={ref!r} differ by only {effect!r} "
+        f"in relative terms (<= min_rel={min_rel!r})"
+    )
+
+
+def assert_dict_differs(
+    ours: dict[str, float],
+    ref: dict[str, float],
+    label: str,
+    *,
+    min_rel: float,
+    keys: Iterable[str] | None = None,
+) -> None:
+    """係数名キーの辞書で、`keys`の全ての値が相対差`min_rel`より大きく外れていること。
+
+    キー集合が過不足なく一致することも確認する。`keys`を省くと全てのキーを対象にする。
+    変わらないことが正しい係数（切片等）を含む場合は、変わるはずの係数を`keys`で
+    名指しする（「どれか1つが変われば通る」弱い確認にはしない）。
+    """
+    assert_same_keys(ours, ref, label)
+    names = list(ref) if keys is None else list(keys)
+    assert names, f"{label}: no keys to compare"
+    for name in names:
+        assert_differs(
+            ours[name], ref[name], f"{label}/{name}", min_rel=min_rel
         )
 
 

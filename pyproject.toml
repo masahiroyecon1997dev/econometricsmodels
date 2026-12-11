@@ -122,6 +122,14 @@ line-length = 79
 [tool.ruff.format]
 exclude = ["docs/**/*.md"]
 
+# テストの数値比較は`tests/support/_assertions.py`の`assert_close`等と、
+# `TOLERANCES`の名前付き許容誤差で行う（`.claude/rules/testing-layout.md`「数値の比較」）。
+[tool.ruff.lint]
+extend-select = ["TID251"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"pytest.approx".msg = "数値比較は_assertions.assert_close/assert_dict_closeとTOLERANCESを使う"
+
 # pytest実行時にsys.pathへ載せるパス。
 # - "."   : `import benchmark.<系統>....` を1経路で解決（旧: 各テストファイルの
 #           `sys.path.insert`＋devcontainerのPYTHONPATHを全廃したもの）。

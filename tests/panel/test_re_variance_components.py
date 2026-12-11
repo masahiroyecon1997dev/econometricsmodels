@@ -12,8 +12,26 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_close, assert_dict_close
 from _errors import raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import FE, RE, ErrorCode, REOptions
+
+_TOL = TOLERANCES["re_variance_components"]
+RTOL_IDENTITY = _TOL["rtol_identity"]
+RTOL_GLS = _TOL["rtol_gls"]
+RTOL_FE_LIMIT = _TOL["rtol_fe_limit"]
+
+
+def _assert_params_match(res, beta) -> None:
+    """`const`・`x`の係数が、手で準偏差変換した回帰の係数`beta`と一致する。"""
+    assert_dict_close(
+        res.params,
+        dict(zip(("const", "x"), beta, strict=True)),
+        "params",
+        rtol=RTOL_GLS,
+        atol=0.0,
+    )
 
 
 def _panel(
@@ -66,7 +84,9 @@ def test_theta_is_attached_to_the_right_entity_on_an_unsorted_unbalanced_panel()
         want = 1.0 - np.sqrt(
             res.sigma2_eps / (counts[entity] * res.sigma2_u + res.sigma2_eps)
         )
-        assert theta == pytest.approx(want, rel=1e-12), entity
+        assert_close(
+            theta, want, f"theta_entity/{entity}", rtol=RTOL_IDENTITY, atol=0.0
+        )
     assert len(set(res.theta_entity.values())) == 3  # T_iが違えばθ_iも違う
 
 
@@ -145,8 +165,7 @@ def test_two_way_with_only_the_time_variance_keeps_only_the_time_weight():
     )
     design = np.column_stack([np.full(df.height, 1 - th), x])
     beta = np.linalg.lstsq(design, y, rcond=None)[0]
-    assert res.params["const"] == pytest.approx(beta[0], rel=1e-9)
-    assert res.params["x"] == pytest.approx(beta[1], rel=1e-9)
+    _assert_params_match(res, beta)
 
 
 def test_two_way_with_only_the_entity_variance_keeps_only_the_entity_weight():
@@ -171,8 +190,7 @@ def test_two_way_with_only_the_entity_variance_keeps_only_the_entity_weight():
     beta = np.linalg.lstsq(
         np.column_stack([np.full(df.height, 1 - th), x]), y, rcond=None
     )[0]
-    assert res.params["const"] == pytest.approx(beta[0], rel=1e-9)
-    assert res.params["x"] == pytest.approx(beta[1], rel=1e-9)
+    _assert_params_match(res, beta)
 
 
 def test_one_way_negative_estimate_is_raised_to_zero():
@@ -186,7 +204,7 @@ def test_one_way_negative_estimate_is_raised_to_zero():
     ols = np.linalg.lstsq(
         np.column_stack([np.ones(len(x)), x]), df["y"].to_numpy(), rcond=None
     )[0]
-    assert res.params["x"] == pytest.approx(ols[1], rel=1e-9)
+    assert_close(res.params["x"], ols[1], "params/x", rtol=RTOL_GLS, atol=0.0)
 
 
 def test_one_way_with_only_dk_time_has_no_time_weights():
@@ -224,7 +242,9 @@ def test_two_way_without_regressors_that_vary_in_both_dimensions():
     y = df["y"].to_numpy().reshape(8, 5)
     within = y - y.mean(axis=1, keepdims=True) - y.mean(axis=0) + y.mean()
     want = float((within**2).sum()) / ((8 - 1) * (5 - 1))
-    assert res.sigma2_eps == pytest.approx(want, rel=1e-12)
+    assert_close(
+        res.sigma2_eps, want, "sigma2_eps", rtol=RTOL_IDENTITY, atol=0.0
+    )
 
 
 def test_tiny_error_variance_gives_theta_close_to_one_or_a_perfect_fit():
@@ -257,7 +277,13 @@ def test_noise_just_above_the_perfect_fit_threshold_estimates_the_within_slope()
         res = _fit(df, cov_type="classical")
         fe = FE(df, y="y", x=["x"], effects=["entity"]).fit()
         assert min(res.theta_entity.values()) > 1 - 1e-6
-        assert res.params["x"] == pytest.approx(fe.params["x"], rel=1e-10)
+        assert_close(
+            res.params["x"],
+            fe.params["x"],
+            "params/x",
+            rtol=RTOL_FE_LIMIT,
+            atol=0.0,
+        )
         # 標準誤差・F統計量はREとFEで自由度と定数列の扱いが違い、一致を期待できない
         # （標準誤差で約10〜40%）ため、有限であることだけを確かめる。
         assert np.isfinite(res.f_statistic)

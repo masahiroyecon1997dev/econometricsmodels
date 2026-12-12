@@ -405,6 +405,14 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_REFERENCE_FLOOR,
         "rtol_ill_conditioned": 2e-7,
     },
+    # FE-2SLSのDriscoll-Kraay（Bartlett・Parzen・QS）のR ivreg2rとの比較（`tests/panel/
+    # test_fe_iv_dk_kernel_ivreg2r_crosscheck.py`、ケースは`benchmark/panel/dk_kernel_cases.py`の
+    # `ivreg2r_cases()`）。係数・標準誤差・共分散行列・全体のWald統計量。実測最大相対誤差: 係数 3e-15、
+    # 標準誤差 4e-14、共分散行列 9e-14（尺度は`assert_cov_params_close`の`sqrt(V_ii·V_jj)`）、Wald 2e-13。
+    "fe_iv_dk_kernel_ivreg2r_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
     # 本実装内の不変条件: `cov_type="dk"`のFEIVの第一段階とWu-Hausman検定が、同じ列の
     # `FE`で組み直した値と一致すること（`tests/panel/test_fe_iv_api.py`）。同じ共分散の
     # 計算を通るので差は丸め誤差だけ。2SLSの`overid_statistic`と、同じ重みの2段階GMMのHansen Jの一致

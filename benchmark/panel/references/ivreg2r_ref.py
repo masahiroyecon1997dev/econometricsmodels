@@ -24,6 +24,15 @@ import pandas as pd
 
 from benchmark.common import hac_auto_lag
 from benchmark.common.reference.r import run_r
+from benchmark.panel.dk_kernel_cases import (
+    Case as DkKernelCase,
+)
+from benchmark.panel.dk_kernel_cases import (
+    csv_path,
+    ivreg2r_bandwidth,
+    resolved_bandwidth,
+    spec,
+)
 from benchmark.panel.fe_iv_cases import Case
 from benchmark.panel.fe_iv_gmm_cases import CStatCase, GmmCase
 from benchmark.panel.references.dummy_2sls_ref import dummy_matrix
@@ -31,6 +40,9 @@ from benchmark.panel.references.within_gmm_ref import within_columns
 
 _R_SCRIPT = Path(__file__).resolve().parent / "run_ivreg2r_dk.R"
 _R_GMM_SCRIPT = Path(__file__).resolve().parent / "run_ivreg2r_gmm.R"
+_R_DK_KERNEL_SCRIPT = (
+    Path(__file__).resolve().parent / "run_ivreg2r_dk_kernel.R"
+)
 
 
 def dk_bandwidth(case: Case, df: pd.DataFrame) -> int:
@@ -38,6 +50,48 @@ def dk_bandwidth(case: Case, df: pd.DataFrame) -> int:
     if case.cov.dk_bandwidth is not None:
         return case.cov.dk_bandwidth
     return hac_auto_lag(df["time"].nunique())
+
+
+def run_ivreg2r_dk_kernel(case: DkKernelCase) -> dict:
+    """FE-2SLSのDriscoll-Kraay（Bartlett・Parzen・QS）の係数・共分散行列・全体のWaldを`ivreg2r`で求める。
+
+    固定効果はダミー変数で表す（`run_ivreg2r_dk`と同じ）。`small = TRUE`で本実装の小標本補正と一致するので、
+    スクリプトは補正を書かない。バンド幅は`ivreg2r_bandwidth`で`ivreg2r`の値にする。
+
+    Args:
+        case: ケース（`model="fe_iv"`）。
+
+    Returns:
+        `params`・`std_errors`・`cov_params`（傾きの係数）・`wald_statistic`・`wald_df_num`・`bandwidth`
+        （本実装のバンド幅）。
+    """
+    columns = spec(case.model, case.dataset)
+    path = csv_path(case.model, case.dataset)
+    df = pd.read_csv(path)
+    t_periods = df[columns.time].nunique()
+    bandwidth = resolved_bandwidth(case.bandwidth_key, t_periods)
+    dummies = dummy_matrix(df, (columns.entity,))
+    dummies.columns = [f"fe_dummy_{i}" for i in range(dummies.shape[1])]
+    exog = " + ".join([*columns.x, *dummies.columns])
+    formula = (
+        f"y ~ {exog} - 1 | {' + '.join(columns.x_endog)}"
+        f" | {' + '.join(columns.instruments)}"
+    )
+    slopes = [*columns.x, *columns.x_endog]
+    with tempfile.TemporaryDirectory() as tmp:
+        data_path = Path(tmp) / "data.csv"
+        pd.concat([df, dummies], axis=1).to_csv(data_path, index=False)
+        result = run_r(
+            _R_DK_KERNEL_SCRIPT,
+            data_path,
+            formula,
+            case.kernel,
+            extra_args=[
+                str(ivreg2r_bandwidth(case.kernel, bandwidth)),
+                ",".join(slopes),
+            ],
+        )
+    return {**result, "bandwidth": bandwidth}
 
 
 def run_ivreg2r_dk(case: Case) -> dict:

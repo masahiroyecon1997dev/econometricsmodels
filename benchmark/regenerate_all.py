@@ -115,6 +115,8 @@ _FIXTURE_MODULES = [
     # FE-GMM（`FEIV`）。固定効果をwithin変換で除いた列に、主リファレンスはlinearmodels IVGMM、
     # 独立なクロスチェックはR momentfitを当てる。C統計量はnumpyのオラクルとmomentfit。
     # Hansen JとC統計量は、`dofminus`つきのR ivreg2rも当てる。momentfit・ivreg2rは`Rscript`必須。
+    # FE-2SLSのDriscoll-Kraay（Bartlett・Parzen・QS）の係数・共分散行列・Waldは、R ivreg2rとも照合する。
+    "benchmark.panel.fixtures.generate_fe_iv_dk_kernel_ivreg2r_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_c_statistic_fixtures",

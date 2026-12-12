@@ -138,3 +138,27 @@ def cases(models: tuple[str, ...]) -> list[Case]:
         for kernel in KERNELS
         for key in bandwidth_keys(kernel)
     ]
+
+
+# ── FEIV（2SLS）のivreg2rによるクロスチェック ────────────────────────
+
+# `ivreg2r`は3つのカーネルを全て持つ（Bartlettを含む）。
+IVREG2R_KERNELS = ("bartlett", *KERNELS)
+
+
+def ivreg2r_bandwidth(kernel: str, bandwidth: float) -> float:
+    """本実装のバンド幅に対応する`ivreg2r`の`dkraay`の値。Bartlett・Parzenは`+ 1`（重みが
+    `j/bw`の関数）、QSは同じ値。`ivreg2r`は`bw <= T - 1`を要求する。"""
+    return bandwidth if kernel == "qs" else bandwidth + 1
+
+
+def ivreg2r_cases() -> list[Case]:
+    """`fe_iv`の合成データ × 3つのカーネル × バンド幅。`ivreg2r`が`bw <= T - 1`を要求するので、
+    Bartlett・Parzenの`bw_max`（本実装のバンド幅が`T - 1`）は含めない。Bartlettは整数のバンド幅だけ。"""
+    return [
+        Case(dataset, "fe_iv", kernel, key)
+        for dataset in MODEL_DATASETS["fe_iv"]
+        for kernel in IVREG2R_KERNELS
+        for key in bandwidth_keys(kernel)
+        if not (kernel != "qs" and key == "bw_max")
+    ]

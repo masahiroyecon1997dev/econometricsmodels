@@ -615,6 +615,28 @@ def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
     }
 
 
+def test_dk_kernel_ivreg2r_cases_cover_the_three_kernels_without_the_bw_max():
+    # R ivreg2rのクロスチェック: 3つのカーネル（Bartlettを含む）。`ivreg2r`は`bw <= T - 1`を
+    # 要求するので、Bartlett・Parzenの`bw_max`は無い。QSは`bw_max`と非整数のバンド幅を持つ。
+    assert dk_kernel_cases.IVREG2R_KERNELS == ("bartlett", "parzen", "qs")
+    keys: dict[str, list[str]] = {}
+    for case in dk_kernel_cases.ivreg2r_cases():
+        keys.setdefault(case.kernel, [])
+        if case.bandwidth_key not in keys[case.kernel]:
+            keys[case.kernel].append(case.bandwidth_key)
+    assert keys == {
+        "bartlett": ["default", "bw1", "bw3"],
+        "parzen": ["default", "bw1", "bw3"],
+        "qs": ["default", "bw1", "bw3", "bw_max", "bw0.5", "bw2.5"],
+    }
+    assert len(dk_kernel_cases.ivreg2r_cases()) == 36
+    # 本実装のバンド幅から`ivreg2r`の値への対応（Bartlett・Parzenは+1、QSは同じ値）。
+    assert [
+        dk_kernel_cases.ivreg2r_bandwidth(k, 3)
+        for k in dk_kernel_cases.IVREG2R_KERNELS
+    ] == [4, 4, 3]
+
+
 # ── シナリオの一覧 ────────────────────────────────────────────────────
 
 

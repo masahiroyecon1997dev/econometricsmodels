@@ -258,7 +258,33 @@ impl FeEstimator {
         confidence_level: f64,
         absorption: &FeAbsorption,
     ) -> Result<Self, PanelError> {
-        fit::fit_fe(input, effects, cov_type, confidence_level, absorption)
+        fit::fit_fe(
+            input,
+            effects,
+            cov_type,
+            confidence_level,
+            absorption,
+            false,
+        )
+    }
+
+    /// [`Self::fit_with_absorption`]と同じ推定・同じエラーで、within変換後の設計行列を複製せずその場で
+    /// QR分解し、推定量に持たせない（OLSの`fit_releasing_design`と同じ考え方）。Pythonの結果が`fit()`後に
+    /// 読むのは係数名・被説明変数名・観測数だけなので、`n×k`の設計行列を結果の寿命のあいだ持つ必要がない。
+    ///
+    /// 手放した後は`within_input().x()`が使えない（`x()`はpanicする）。RE・FEIVのように、推定後に
+    /// `within_input().x()`を読む呼び出しは[`Self::fit_with_absorption`]を使う。
+    ///
+    /// # Errors
+    /// [`Self::fit_with_absorption`]と同じ。
+    pub fn fit_releasing_design_with_absorption(
+        input: FeInput,
+        effects: FeEffects,
+        cov_type: FeCovType,
+        confidence_level: f64,
+        absorption: &FeAbsorption,
+    ) -> Result<Self, PanelError> {
+        fit::fit_fe(input, effects, cov_type, confidence_level, absorption, true)
     }
 
     /// within変換済みの列から推定する（`fit`の後半。FEIVの第一段階が、全列を1回だけ変換した結果を
@@ -281,6 +307,7 @@ impl FeEstimator {
             confidence_level,
             within,
             tests_overall_f,
+            false,
         )
     }
 
@@ -305,6 +332,7 @@ impl FeEstimator {
             confidence_level,
             within,
             tests_overall_f,
+            false,
         )
     }
 

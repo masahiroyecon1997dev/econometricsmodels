@@ -287,7 +287,8 @@ impl OlsInput {
 
     /// 設計行列 (n, k)。
     ///
-    /// クレート内専用。`OlsEstimator::fit_releasing_design`が設計行列を手放した推定量の入力は、
+    /// クレート内専用。`OlsEstimator::fit_releasing_design`・`FeEstimator::fit_releasing_design_with_absorption`が
+    /// 設計行列を手放した推定量の入力は、
     /// 公開の`OlsEstimator::input()`から取り出せるので、利用者から`x()`を呼べないようにしている。
     ///
     /// # Panics
@@ -296,14 +297,14 @@ impl OlsInput {
     pub(crate) fn x(&self) -> &Mat<f64> {
         assert!(
             !self.design_released,
-            "the design matrix was released by OlsEstimator::fit_releasing_design"
+            "the design matrix was released (OlsEstimator::fit_releasing_design or FeEstimator::fit_releasing_design_with_absorption)"
         );
         &self.x
     }
 
-    /// 設計行列を、複製せず所有権ごと取り出す（行が0の空の行列を残す）。`fit_releasing_design`が
-    /// その場でQR分解するために使う。以降`x()`は使えない。
-    pub(super) fn take_x(&mut self) -> Mat<f64> {
+    /// 設計行列を、複製せず所有権ごと取り出す（行が0の空の行列を残す）。`fit_releasing_design`と
+    /// FEの`fit_releasing_design_with_absorption`が、その場でQR分解するために使う。以降`x()`は使えない。
+    pub(crate) fn take_x(&mut self) -> Mat<f64> {
         let k = self.x.ncols();
         self.design_released = true;
         std::mem::replace(&mut self.x, Mat::zeros(0, k))

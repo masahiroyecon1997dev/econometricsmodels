@@ -51,7 +51,8 @@ mod transform;
 mod validation;
 
 pub(crate) use cov_params::{
-    panel_cluster_cov_params, panel_driscoll_kraay_cov_params, resolve_dk_bandwidth, xtx_inverse,
+    panel_classical_cov_params, panel_cluster_cov_params, panel_driscoll_kraay_cov_params,
+    resolve_dk_bandwidth, xtx_inverse,
 };
 pub use cov_type::{PanelCovType, PanelEffects};
 pub(crate) use dummy_leverage::check_leverage_dimension;

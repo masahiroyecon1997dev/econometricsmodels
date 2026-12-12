@@ -20,7 +20,8 @@ use crate::linear::ols::OlsInput;
 use crate::panel::common::{
     ColumnRole, CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError,
     PanelStructure, absorbed_parameters, check_cov_requirements, ensure_no_constant_columns,
-    leverage_full, overall_f_test, panel_cov_params, validate_confidence_level,
+    leverage_full, overall_f_test, panel_classical_cov_params, panel_cov_params,
+    validate_confidence_level,
 };
 use crate::shared::error::CommonError;
 use crate::shared::error_catalog::Stage;
@@ -83,6 +84,7 @@ pub(super) fn fit_fe(
     cov_type: FeCovType,
     confidence_level: f64,
     absorption: &FeAbsorption,
+    release_design: bool,
 ) -> Result<FeEstimator, PanelError> {
     // faerのグローバル並列度をPar::Seqに固定する（`crate::shared::parallelism`。
     // `cargo test -p engine`でFeEstimator::fitを直接叩く経路でも担保するためここで呼ぶ、`.claude/rules/rust-style.md`「パフォーマンス」
@@ -114,7 +116,15 @@ pub(super) fn fit_fe(
         FeEffects::MultiWay => within_transform_multi_way(&input, absorption, leverage_needed)?,
     };
 
-    fit_fe_from_within(input, effects, cov_type, confidence_level, within, true)
+    fit_fe_from_within(
+        input,
+        effects,
+        cov_type,
+        confidence_level,
+        within,
+        true,
+        release_design,
+    )
 }
 
 /// `fit_fe_core_from_within`の結果。within変換済みの列から求める、係数・残差・共分散・F検定まで
@@ -276,6 +286,7 @@ pub(in crate::panel) fn fit_fe_from_within(
     confidence_level: f64,
     within: WithinOutput,
     tests_overall_f: bool,
+    release_design: bool,
 ) -> Result<FeEstimator, PanelError> {
     fit_fe_core_from_within(
         input,
@@ -284,6 +295,7 @@ pub(in crate::panel) fn fit_fe_from_within(
         confidence_level,
         within,
         tests_overall_f,
+        release_design,
     )?
     .into_estimator()
 }
@@ -300,6 +312,7 @@ pub(in crate::panel) fn fit_fe_core_from_within(
     confidence_level: f64,
     within: WithinOutput,
     tests_overall_f: bool,
+    release_design: bool,
 ) -> Result<FeCore, PanelError> {
     let WithinOutput {
         y,
@@ -360,7 +373,7 @@ pub(in crate::panel) fn fit_fe_core_from_within(
     // `Result`化する」方針に揃える）。
     // `ỹ'ỹ`（within変換後の`y`の平均は0なので、総平方和は非中心化の`Σỹ²`）は、`y`を解放する前に求める。
     let sst_within: f64 = y.iter().map(|v| v * v).sum();
-    let within_input = OlsInput::from_columns(
+    let mut within_input = OlsInput::from_columns(
         &y,
         &x,
         input.x_names().to_vec(),
@@ -383,15 +396,34 @@ pub(in crate::panel) fn fit_fe_core_from_within(
     // 標準誤差は下記でFE自身が計算し直すため、`OlsEstimator`の推論は使わない。`fe.rs`のモジュールdoc
     // 「`FeEstimator::fit`のパイプライン」参照）。`x=[]`（固定効果のみのモデル）だとwithin変換後の設計行列`x`も
     // 0列になり`k=0`になるが、`OrthonormalDesign`は0列も受理する。
-    let design = OrthonormalDesign::new_checked(within_input.x()).map_err(|err| {
-        PanelError::WithinRegressionFailed {
+    // classicalのmeatは`σ²I`で、`Q`の行を読まない。設計行列を手放すときは`Q`を組み立てず、Householder列から
+    // `Q'y`と残差を求める（`n×k`の`Q`の分だけピークが下がる）。
+    let skips_q = release_design && matches!(cov_type, FeCovType::Classical);
+    let design = if release_design {
+        let x = within_input.take_x();
+        let factored = if skips_q {
+            OrthonormalDesign::new_checked_owned_without_q(x)
+        } else {
+            OrthonormalDesign::new_checked_owned(x)
+        };
+        factored.map_err(|err| PanelError::WithinRegressionFailed {
             source: LeastSquaresError::from_rank_deficient(
-                err,
-                within_input.x(),
+                err.kind,
+                &err.x,
                 within_input.param_names(),
             ),
-        }
-    })?;
+        })?
+    } else {
+        OrthonormalDesign::new_checked(within_input.x()).map_err(|err| {
+            PanelError::WithinRegressionFailed {
+                source: LeastSquaresError::from_rank_deficient(
+                    err,
+                    within_input.x(),
+                    within_input.param_names(),
+                ),
+            }
+        })?
+    };
     let coordinates = design.coordinates(within_input.y());
     let params = design.coefficients(&coordinates);
     let residual_mat = design.residuals(within_input.y(), &coordinates);
@@ -423,20 +455,31 @@ pub(in crate::panel) fn fit_fe_core_from_within(
         df_inference,
         dk_bandwidth_used,
         n_clusters,
-    } = panel_cov_params(
-        &cov_type,
-        &PanelCovInput {
-            x: design.q(),
-            residuals: &residuals,
-            xtx_inv: &design.identity(),
-            df_resid,
-            df_model,
-            n_slopes: k,
-            tests_slopes: tests_overall_f,
-            entity_name: input.effect_names().get(PanelDimension::ENTITY),
-            structure: PanelStructure::FixedEffects { levels: &levels },
-        },
-    )?;
+    } = if skips_q {
+        // `Q`を組み立てていないclassical: meatは`σ̂²I`で、`panel_cov_params`のclassicalの枝と同じ式を
+        // 直接呼ぶ（`Q`の行を読まない。`cov_type`の検証もclassicalは無い）。
+        PanelCov {
+            cov_params: panel_classical_cov_params(&design.identity(), ssr, df_resid, k),
+            df_inference: df_resid,
+            dk_bandwidth_used: None,
+            n_clusters: None,
+        }
+    } else {
+        panel_cov_params(
+            &cov_type,
+            &PanelCovInput {
+                x: design.q(),
+                residuals: &residuals,
+                xtx_inv: &design.identity(),
+                df_resid,
+                df_model,
+                n_slopes: k,
+                tests_slopes: tests_overall_f,
+                entity_name: input.effect_names().get(PanelDimension::ENTITY),
+                structure: PanelStructure::FixedEffects { levels: &levels },
+            },
+        )?
+    };
     let cov_params = design.coefficient_covariance(&meat);
     let wald = (k > 0).then_some(WaldCoordinates { coordinates, meat });
 

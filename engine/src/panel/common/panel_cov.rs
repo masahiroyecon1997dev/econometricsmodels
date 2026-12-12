@@ -182,6 +182,8 @@ pub(crate) fn panel_cov_params(
     };
 
     match cov_type {
+        // FEの`Q`を作らない経路（`fe/fit.rs`の`skips_q`）は、この枝と同じ式（`panel_classical_cov_params`）を
+        // `x`なしで直接呼ぶ。この枝を変えるときは、そちらも合わせる。
         PanelCovType::Classical => {
             let ssr: f64 = residuals.iter().map(|r| r * r).sum();
             Ok(plain(panel_classical_cov_params(xtx_inv, ssr, df_resid, k)))

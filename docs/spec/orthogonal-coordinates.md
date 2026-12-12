@@ -17,6 +17,7 @@ OLS・WLS・IV（2SLS・GMM）・FE・RE・FE-IV（2SLS・GMM）・Tobitが、�
 ## 2. 共有部品（`engine/src/shared/orthonormal.rs`）
 
 - `OrthonormalDesign`（`new`・`new_checked`・`checked_r_factor`）: 設計行列のQR。係数`R⁻¹b̃`・残差`y - Qb̃`・`V`・全体Fを同じQRから求める。ランク落ちは`R`（k×k）の列ピボットQRで判定するので、n×kの列ピボットQRを別に走らせない。`Q`は共分散計算の窓の中だけで作り、直後に破棄する。
+- `OrthonormalDesign::new_checked_owned`・`new_checked_owned_without_q`: 設計行列を受け取り、複製せずその場でQR分解する（`new_checked`は設計行列・QRの格納・`Q`の`3·n·k`が同時に生きる）。判定・`R`は`new_checked`と同じ。`_without_q`は`Q`を組み立てず、Householder列を持って`Q'y`（転置の適用）と残差（`b̃`の先頭`k`成分を0にして適用）を求める。`Q`の行を読まないclassicalの共分散向けで、`q()`はpanicする。`row_leverages()`は必要なときだけ`Q`をその場で組み立てる（F検定が特異で失敗したときの診断）。結果は`Q`を作る版と丸め誤差の範囲で一致する。
 - `WaldCoordinates`（`b̃`と`M̃`）: OLS・WLS・IVなどの推定量が保持し、末尾`q`列の検定にも使う。FEは推定量（`FeEstimator`）に持たせず、前半の`FeCore`が持つ（`into_estimator`で捨てる）。FE-IVのWu-Hausmanの補助回帰は推定量を作らず、この`FeCore`の値を読む。
 - `covariance_from_factor`・`solve_upper`: `V = R⁻¹M̃R⁻ᵀ`と`R⁻¹b`を三角行列の後退代入で求める（`R⁻¹`を明示的に作らない）。Tobitが`Q`の座標の共分散・係数を標準化空間に戻すのにも使う。
 

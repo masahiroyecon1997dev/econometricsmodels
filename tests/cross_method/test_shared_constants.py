@@ -59,8 +59,10 @@ from benchmark.iv import (
     datasets as iv_datasets,
 )
 from benchmark.iv.constants import IV_COV_TYPES
+from benchmark.iv.references import mop_oracle_cases
 from benchmark.linear import constants as linear_constants
 from benchmark.linear import datasets as linear_datasets
+from benchmark.nonlinear import constants as nonlinear_constants
 from benchmark.nonlinear import datasets as nonlinear_datasets
 from benchmark.nonlinear.constants import MLE_COV_TYPES, MLE_SOLVERS
 from benchmark.nonlinear.fixtures import (
@@ -77,6 +79,7 @@ from benchmark.panel import (
     fe_iv_datasets,
     fe_iv_gmm_cases,
     fe_iv_real,
+    fe_multi_way_cases,
     re_cases,
     re_gls_cases,
     re_residuals_cases,
@@ -217,6 +220,27 @@ def test_mle_cov_types_are_every_accepted_value(method):
     assert sorted(MLE_COV_TYPES) == _allowed(lambda: fit(df, cov_type=UNKNOWN))
 
 
+def test_iv_linearmodels_and_ivreg_only_cov_types_split_the_non_cluster_ones():
+    # `linearmodels`が持つ`cov_type`と、Rの`ivreg`だけが持つ`cov_type`で、
+    # `cluster`以外の全体になる（どちらかが減ると、受け付ける値が照合されなくなる）。
+    split = [
+        *iv_constants.LINEARMODELS_COV_TYPES,
+        *iv_constants.IVREG_ONLY_COV_TYPES,
+    ]
+    assert sorted(split) == sorted(c for c in IV_COV_TYPES if c != "cluster")
+
+
+def test_mle_statsmodels_cov_types_are_the_non_cluster_ones_it_implements():
+    # statsmodelsのdiscrete modelには`hc1`が無い。順序モデルはさらに`opg`も無い。
+    non_cluster = [c for c in MLE_COV_TYPES if c != "cluster"]
+    assert nonlinear_constants.STATSMODELS_COV_TYPES == [
+        c for c in non_cluster if c != "hc1"
+    ]
+    assert nonlinear_constants.ORDERED_STATSMODELS_COV_TYPES == [
+        c for c in non_cluster if c not in ("opg", "hc1")
+    ]
+
+
 @pytest.mark.parametrize("method", list(MLE_FITS))
 def test_mle_solvers_are_every_accepted_value(method):
     df = make_frame()
@@ -282,6 +306,15 @@ SIX = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
 FIVE = ["classical", "hc1", "hc2", "hc3", "cluster"]
 TWO = ["classical", "hc1"]
 
+
+def _cov_case(case):
+    return (case.key, case.cov_type, case.cluster, case.dk_bandwidth)
+
+
+def _variance_cases(cases):
+    return {case.name: (case.csv, case.x, case.methods) for case in cases}
+
+
 PINNED_LISTS = {
     "fe.REFERENCE_COV_TYPES": (fe_cases.REFERENCE_COV_TYPES, TWO),
     "fe.WAGEPAN_REFERENCE_COV_TYPES": (
@@ -326,27 +359,6 @@ PINNED_LISTS = {
         ["wagepan", "wagepan_unbalanced", "wagepan_time_invariant"],
     ),
     "re_two_way.COV_TYPES": (re_two_way_cases.COV_TYPES, SIX),
-    "re_two_way.SYNTHETIC_CASES": (
-        list(re_two_way_cases.SYNTHETIC_CASES),
-        [
-            "baseline",
-            "small_panel",
-            "high_variance",
-            "heteroskedastic",
-            "autocorrelated",
-            "cross_sectionally_correlated",
-            "moderate_multicollinearity",
-            "scale_variance_mild",
-            "outlier_regressor",
-            "one_dimensional_all",
-            "one_dimensional_entity_only",
-            "one_dimensional_time_only",
-            "one_dimensional_first",
-            "absolute_year",
-            "absolute_year_centred",
-            "high_condition_number",
-        ],
-    ),
     "re_two_way.VARIANCE_METHODS": (
         re_two_way_cases.VARIANCE_METHODS,
         ["swamy_arora", "wallace_hussain", "amemiya"],
@@ -383,10 +395,6 @@ PINNED_LISTS = {
         list(re_two_way_cases.WAGEPAN_UNBALANCED_CASES),
         ["wagepan_unbalanced", "wagepan_unbalanced_time_varying"],
     ),
-    "re_two_way.SMALL_PANEL_CASES": (
-        list(re_two_way_cases.SMALL_PANEL_CASES),
-        ["small_hand_all", "small_hand_x1", "small_hand_x1_x2"],
-    ),
     "re_time_invariant.COV_TYPES": (re_time_invariant_cases.COV_TYPES, SIX),
     "re_time_invariant.WAGEPAN_COV_TYPES": (
         re_time_invariant_cases.WAGEPAN_COV_TYPES,
@@ -409,15 +417,6 @@ PINNED_LISTS = {
         ["one_way_balanced", "one_way_unbalanced"],
     ),
     "re_gls.COV_TYPES": (re_gls_cases.COV_TYPES, ["classical", "cluster"]),
-    "re_gls.SCENARIOS": (
-        list(re_gls_cases.SCENARIOS),
-        [
-            "unbalanced",
-            "time_invariant_unbalanced",
-            "time_invariant_multi_unbalanced",
-            "baseline",
-        ],
-    ),
     "re_statsmodels_cluster.EXCLUDED_SCENARIOS": (
         re_statsmodels_cluster_cases.EXCLUDED_SCENARIOS,
         ["many_regressors"],
@@ -481,28 +480,692 @@ PINNED_LISTS = {
     ),
     "iv.STOCK_YOGO_MAX_N_ENDOG": (iv_constants.STOCK_YOGO_MAX_N_ENDOG, 3),
     "iv.STOCK_YOGO_MAX_EXCLUDED": (iv_constants.STOCK_YOGO_MAX_EXCLUDED, 30),
-    "ols.WOOLDRIDGE_CASES": (
-        list(linear_constants.WOOLDRIDGE_CASES),
-        ["wage1", "gpa2", "mroz"],
-    ),
     "ols.WOOLDRIDGE_HAC_CASES": (
         list(linear_constants.WOOLDRIDGE_HAC_CASES),
         ["prminwge"],
     ),
+    "ols.WOOLDRIDGE_CASES": (
+        linear_constants.WOOLDRIDGE_CASES,
+        {
+            "wage1": ("lwage", ["educ", "exper", "tenure"]),
+            "gpa2": ("colgpa", ["sat", "hsperc", "tothrs"]),
+            "mroz": (
+                "inlf",
+                [
+                    "nwifeinc",
+                    "educ",
+                    "exper",
+                    "expersq",
+                    "age",
+                    "kidslt6",
+                    "kidsge6",
+                ],
+            ),
+        },
+    ),
     "ols.WHITE_WOOLDRIDGE_CASES": (
-        list(linear_constants.WHITE_WOOLDRIDGE_CASES),
-        [
-            "wage1",
-            "gpa2",
-            "wage1_dummies",
-            "wage1_polynomial",
-            "wage1_region",
-            "mroz",
-        ],
+        linear_constants.WHITE_WOOLDRIDGE_CASES,
+        {
+            "wage1": ("wage1", "lwage ~ educ + exper + tenure"),
+            "gpa2": ("gpa2", "colgpa ~ sat + hsperc + tothrs"),
+            "wage1_dummies": (
+                "wage1",
+                "lwage ~ educ + exper + tenure + female + married",
+            ),
+            "wage1_polynomial": (
+                "wage1",
+                "lwage ~ educ + exper + expersq + tenure + tenursq",
+            ),
+            "wage1_region": (
+                "wage1",
+                "lwage ~ educ + exper + northcen + south + west",
+            ),
+            "mroz": (
+                "mroz",
+                (
+                    "inlf ~ nwifeinc + educ + exper + expersq + age + kidslt6 "
+                    "+ kidsge6"
+                ),
+            ),
+        },
     ),
     "ols.BP_WOOLDRIDGE_CASES": (
-        list(linear_constants.BP_WOOLDRIDGE_CASES),
-        ["hprice1", "hprice1_log", "wage1", "wage1_outside_model", "mroz"],
+        linear_constants.BP_WOOLDRIDGE_CASES,
+        {
+            "hprice1": {
+                "dataset": "hprice1",
+                "formula": "price ~ lotsize + sqrft + bdrms",
+            },
+            "hprice1_log": {
+                "dataset": "hprice1",
+                "formula": "lprice ~ llotsize + lsqrft + bdrms",
+            },
+            "wage1": {
+                "dataset": "wage1",
+                "formula": "lwage ~ educ + exper + tenure",
+            },
+            "wage1_outside_model": {
+                "dataset": "wage1",
+                "formula": "lwage ~ educ + exper",
+                "variables": ["tenure", "female"],
+            },
+            "mroz": {
+                "dataset": "mroz",
+                "formula": "inlf ~ nwifeinc + educ + exper + expersq + age "
+                "+ kidslt6 + kidsge6",
+            },
+        },
+    ),
+    "re_two_way.SYNTHETIC_CASES": (
+        re_two_way_cases.SYNTHETIC_CASES,
+        {
+            "baseline": ("baseline", ["x1", "x2"]),
+            "small_panel": ("small_panel", ["x1", "x2"]),
+            "high_variance": ("high_variance", ["x1", "x2"]),
+            "heteroskedastic": ("heteroskedastic", ["x1", "x2"]),
+            "autocorrelated": ("autocorrelated", ["x1", "x2"]),
+            "cross_sectionally_correlated": (
+                "cross_sectionally_correlated",
+                ["x1", "x2"],
+            ),
+            "moderate_multicollinearity": (
+                "moderate_multicollinearity",
+                ["x1", "x2"],
+            ),
+            "scale_variance_mild": ("scale_variance_mild", ["x1", "x2"]),
+            "outlier_regressor": ("outlier_regressor", ["x1", "x2"]),
+            "one_dimensional_all": (
+                "one_dimensional_regressors",
+                ["x1", "x2", "xi", "xt"],
+            ),
+            "one_dimensional_entity_only": (
+                "one_dimensional_regressors",
+                ["x1", "xi"],
+            ),
+            "one_dimensional_time_only": (
+                "one_dimensional_regressors",
+                ["x1", "xt"],
+            ),
+            "one_dimensional_first": (
+                "one_dimensional_regressors",
+                ["xi", "xt", "x1", "x2"],
+            ),
+            "absolute_year": ("absolute_year_regressor", ["x1", "x2", "year"]),
+            "absolute_year_centred": (
+                "absolute_year_regressor",
+                ["x1", "x2", "year_c"],
+            ),
+            "high_condition_number": ("high_condition_number", ["x1", "x2"]),
+        },
+    ),
+    "re_two_way.SMALL_PANEL_CASES": (
+        re_two_way_cases.SMALL_PANEL_CASES,
+        {
+            "small_hand_all": ["x1", "xi", "xt"],
+            "small_hand_x1": ["x1"],
+            "small_hand_x1_x2": ["x1", "x2"],
+        },
+    ),
+    "re_gls.SCENARIOS": (
+        re_gls_cases.SCENARIOS,
+        {
+            "unbalanced": ("fe_unbalanced", ["x1", "x2"]),
+            "time_invariant_unbalanced": (
+                "fe_time_invariant_unbalanced",
+                ["x1", "x2", "x_invariant"],
+            ),
+            "time_invariant_multi_unbalanced": (
+                "fe_time_invariant_multi_unbalanced",
+                ["x1", "x2", "x3", "z1", "z2"],
+            ),
+            "baseline": ("fe_baseline", ["x1", "x2"]),
+        },
+    ),
+    "ols.WHITE_SYNTHETIC_SCENARIOS": (
+        linear_constants.WHITE_SYNTHETIC_SCENARIOS,
+        [
+            "baseline",
+            "baseline_k1",
+            "small_n",
+            "high_variance",
+            "heteroskedastic",
+            "autocorrelated",
+            "moderate_multicollinearity",
+            "high_condition_number",
+            "scale_variance_mild",
+            "many_regressors",
+            "outlier_regressor",
+        ],
+    ),
+    "ols.BP_SYNTHETIC_CASES": (
+        linear_constants.BP_SYNTHETIC_CASES,
+        {
+            "baseline": {"scenario": "baseline"},
+            "baseline_k1": {"scenario": "baseline_k1"},
+            "small_n": {"scenario": "small_n"},
+            "high_variance": {"scenario": "high_variance"},
+            "heteroskedastic": {"scenario": "heteroskedastic"},
+            "autocorrelated": {"scenario": "autocorrelated"},
+            "moderate_multicollinearity": {
+                "scenario": "moderate_multicollinearity"
+            },
+            "high_condition_number": {"scenario": "high_condition_number"},
+            "scale_variance_mild": {"scenario": "scale_variance_mild"},
+            "many_regressors": {"scenario": "many_regressors"},
+            "outlier_regressor": {"scenario": "outlier_regressor"},
+            "baseline_df1": {"scenario": "baseline_df1"},
+            "heteroskedastic_abs_x1": {
+                "scenario": "heteroskedastic",
+                "extra_columns": True,
+                "variables": ["abs_x1"],
+            },
+            "heteroskedastic_no_intercept": {
+                "scenario": "heteroskedastic",
+                "include_intercept": False,
+            },
+            "baseline_subset": {"scenario": "baseline", "variables": ["x1"]},
+            "baseline_outside_model": {
+                "scenario": "baseline",
+                "x": ["x1"],
+                "variables": ["x2", "x3"],
+            },
+            "baseline_no_intercept": {
+                "scenario": "baseline",
+                "include_intercept": False,
+            },
+            "baseline_no_intercept_outside_model": {
+                "scenario": "baseline",
+                "x": ["x1"],
+                "variables": ["x2", "x3"],
+                "include_intercept": False,
+            },
+            "baseline_constant_and_duplicate": {
+                "scenario": "baseline",
+                "extra_columns": True,
+                "variables": ["one", "x1", "x2", "x1_copy"],
+                "reference_variables": ["x1", "x2"],
+            },
+        },
+    ),
+    "ols.BG_NLAGS": (
+        linear_constants.BG_NLAGS,
+        [1, 4],
+    ),
+    "ols.BG_NLAGS_BOUNDARY": (
+        linear_constants.BG_NLAGS_BOUNDARY,
+        {"small_n": 15},
+    ),
+    "ols.BG_NO_INTERCEPT_SCENARIOS": (
+        linear_constants.BG_NO_INTERCEPT_SCENARIOS,
+        ["baseline", "autocorrelated"],
+    ),
+    "ols.BG_WOOLDRIDGE_CASES": (
+        linear_constants.BG_WOOLDRIDGE_CASES,
+        {"phillips": ("phillips", "inf ~ unem", "year")},
+    ),
+    "ols.HAC_LAGS_EXPLICIT": (
+        linear_constants.HAC_LAGS_EXPLICIT,
+        [0, 1],
+    ),
+    "ols.CLUSTER_ILL_CONDITIONED_SCENARIOS": (
+        linear_constants.CLUSTER_ILL_CONDITIONED_SCENARIOS,
+        ["high_condition_number", "moderate_multicollinearity"],
+    ),
+    "iv.CLUSTER_ILL_CONDITIONED_SCENARIOS": (
+        iv_constants.CLUSTER_ILL_CONDITIONED_SCENARIOS,
+        ["high_condition_number", "moderate_multicollinearity"],
+    ),
+    "iv.NO_INTERCEPT_SCENARIOS": (
+        iv_datasets.NO_INTERCEPT_SCENARIOS,
+        {
+            "baseline": {
+                "dataset": "baseline",
+                "x_exog": ["x1"],
+                "x_endog": ["endog1"],
+                "instruments": ["z1", "z2"],
+            },
+            "just_identified": {
+                "dataset": "just_identified",
+                "x_exog": ["x1"],
+                "x_endog": ["endog1"],
+                "instruments": ["z1"],
+            },
+            "x_exog_empty": {
+                "dataset": "baseline",
+                "x_exog": [],
+                "x_endog": ["endog1"],
+                "instruments": ["z1", "z2"],
+            },
+            "multi_endog": {
+                "dataset": "baseline_multi_endog",
+                "x_exog": ["x1"],
+                "x_endog": ["endog1", "endog2"],
+                "instruments": ["z1", "z2", "z3"],
+            },
+        },
+    ),
+    "iv.MULTI_ENDOG_SCENARIOS": (
+        iv_datasets.MULTI_ENDOG_SCENARIOS,
+        [
+            "baseline",
+            "just_identified",
+            "weak_instruments",
+            "heteroskedastic",
+            "autocorrelated",
+            "small_n",
+        ],
+    ),
+    "iv.C_STAT_SINGLE_ENDOG_TESTS": (
+        iv_constants.C_STAT_SINGLE_ENDOG_TESTS,
+        {"endogeneity": (["endog1"], []), "orthogonality": ([], ["z2"])},
+    ),
+    "iv.C_STAT_MULTI_ENDOG_TESTS": (
+        iv_constants.C_STAT_MULTI_ENDOG_TESTS,
+        {
+            "endog1": (["endog1"], []),
+            "endog_both": (["endog1", "endog2"], []),
+            "orthogonality": ([], ["z3"]),
+            "endog1_and_orthogonality": (["endog1"], ["z3"]),
+        },
+    ),
+    "iv.C_STAT_CARD_TESTS": (
+        iv_constants.C_STAT_CARD_TESTS,
+        {"endogeneity": (["educ"], []), "orthogonality": ([], ["nearc4"])},
+    ),
+    "iv.IVREG_ONLY_COV_TYPES": (
+        iv_constants.IVREG_ONLY_COV_TYPES,
+        ["hc2", "hc3"],
+    ),
+    "iv.LINEARMODELS_COV_TYPES": (
+        iv_constants.LINEARMODELS_COV_TYPES,
+        ["classical", "hc0", "hc1", "hac"],
+    ),
+    "iv_mop_oracle.DATASETS": (
+        list(mop_oracle_cases.DATASETS),
+        ["D1", "D2_K4", "D2_K3"],
+    ),
+    "mle.STATSMODELS_COV_TYPES": (
+        nonlinear_constants.STATSMODELS_COV_TYPES,
+        ["classical", "opg", "hc0"],
+    ),
+    "ordered.ORDERED_STATSMODELS_COV_TYPES": (
+        nonlinear_constants.ORDERED_STATSMODELS_COV_TYPES,
+        ["classical", "hc0"],
+    ),
+    "fe.DK_EXPLICIT_BANDWIDTHS": (
+        fe_cases.DK_EXPLICIT_BANDWIDTHS,
+        {
+            "baseline": [0, 1, 3],
+            "autocorrelated": [0, 1, 3],
+            "unbalanced": [0, 1, 3],
+            "cross_sectionally_correlated": [0, 1, 3, 12],
+        },
+    ),
+    "re.DK_EXPLICIT_BANDWIDTHS": (
+        re_cases.DK_EXPLICIT_BANDWIDTHS,
+        {
+            "baseline": [0, 2, 3],
+            "autocorrelated": [0, 2, 3],
+            "unbalanced": [0, 2, 3],
+            "cross_sectionally_correlated": [0, 2, 3, 12],
+        },
+    ),
+    "fe.MAX_BANDWIDTH_SCENARIOS": (
+        fe_cases.MAX_BANDWIDTH_SCENARIOS,
+        ["baseline", "unbalanced", "small_panel"],
+    ),
+    "fe.TWO_WAY_CLUSTER_CASES": (
+        {
+            key: (case.csv_name, case.cluster, case.fixture_key)
+            for key, case in fe_cases.TWO_WAY_CLUSTER_CASES.items()
+        },
+        {
+            "time": ("fe_baseline.csv", "time", "two_way_cluster_time"),
+            "nonnested": (
+                "fe_baseline.csv",
+                "cluster_group",
+                "two_way_cluster_nonnested",
+            ),
+            "g3_boundary": (
+                "fe_baseline.csv",
+                "cluster_group",
+                "two_way_cluster_g3_boundary",
+            ),
+            "imbalanced": (
+                "fe_baseline_cluster_imbalanced.csv",
+                "cluster_group",
+                "two_way_cluster_imbalanced",
+            ),
+        },
+    ),
+    "fe_multi_way.MULTI_WAY_SCENARIOS": (
+        fe_multi_way_cases.MULTI_WAY_SCENARIOS,
+        [
+            "balanced",
+            "unbalanced",
+            "nested",
+            "sparse",
+            "disconnected",
+            "repeated",
+            "four_way",
+            "small",
+            "heteroskedastic",
+        ],
+    ),
+    "fe_multi_way.COV_CASES": (
+        [_cov_case(case) for case in fe_multi_way_cases.COV_CASES],
+        [
+            ("classical", "classical", None, None),
+            ("hc1", "hc1", None, None),
+            ("hc2", "hc2", None, None),
+            ("hc3", "hc3", None, None),
+            ("cluster", "cluster", "entity", None),
+            ("cluster_c", "cluster", "c", None),
+            ("cluster_time", "cluster", "time", None),
+            ("cluster_region", "cluster", "region", None),
+            ("dk", "dk", None, None),
+            ("dk_bw1", "dk", None, 1),
+        ],
+    ),
+    "re_variance_method.ONE_WAY_CASES": (
+        _variance_cases(re_variance_method_cases.ONE_WAY_CASES),
+        {
+            "ow_baseline": (
+                "fe_baseline",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "ow_time_invariant_balanced": (
+                "fe_zero_variance_regressor",
+                ("x1", "x2", "x_invariant"),
+                ("wallace_hussain",),
+            ),
+            "ow_time_only": (
+                "fe_one_dimensional_regressors",
+                ("x1", "xt"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "ow_all_time_invariant": (
+                "fe_zero_variance_regressor",
+                ("x_invariant",),
+                ("wallace_hussain",),
+            ),
+            "ow_unbalanced": (
+                "fe_unbalanced",
+                ("x1", "x2"),
+                ("swamy_arora", "wallace_hussain", "amemiya"),
+            ),
+            "ow_time_invariant_unbalanced": (
+                "fe_time_invariant_unbalanced",
+                ("x1", "x2", "x_invariant"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "ow_multi_unbalanced": (
+                "fe_time_invariant_multi_unbalanced",
+                ("x1", "x2", "x3"),
+                ("swamy_arora", "wallace_hussain", "amemiya"),
+            ),
+            "ow_multi_unbalanced_time_invariant": (
+                "fe_time_invariant_multi_unbalanced",
+                ("x1", "x2", "x3", "z1", "z2"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "ow_nearly_balanced": (
+                "fe_time_only_nearly_balanced",
+                ("x1", "x2", "trend"),
+                ("swamy_arora", "wallace_hussain", "amemiya"),
+            ),
+            "ow_absolute_year": (
+                "fe_absolute_year_regressor",
+                ("x1", "x2", "year"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "ow_small_panel": (
+                "fe_small_panel",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "ow_heteroskedastic": (
+                "fe_heteroskedastic",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "ow_wagepan": (
+                "wagepan",
+                ("married", "union", "expersq"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "ow_wagepan_time_invariant": (
+                "wagepan",
+                ("married", "union", "expersq", "educ", "black", "hisp"),
+                ("wallace_hussain",),
+            ),
+            "ow_no_entity_effect": (
+                "re_no_entity_effect",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "ow_no_entity_effect_unbalanced": (
+                "re_no_entity_effect_unbalanced",
+                ("x1", "x2"),
+                ("swamy_arora", "wallace_hussain", "amemiya"),
+            ),
+            "ow_mundlak": (
+                "fe_baseline",
+                ("x1", "x2", "x1_bar"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "ow_mundlak_reordered": (
+                "fe_baseline",
+                ("x1_bar", "x1", "x2"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "ow_mundlak_all_means": (
+                "fe_baseline",
+                ("x1", "x2", "x1_bar", "x2_bar"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "ow_mundlak_unbalanced": (
+                "fe_unbalanced",
+                ("x1", "x2", "x1_bar"),
+                ("wallace_hussain",),
+            ),
+            "ow_mundlak_time_invariant": (
+                "fe_time_invariant_multi_unbalanced",
+                ("x1", "x2", "z1", "x1_bar"),
+                ("wallace_hussain",),
+            ),
+            "ow_mundlak_near_kept": (
+                "fe_baseline",
+                ("x1", "x2", "x1_near"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "ow_mundlak_near_dropped": (
+                "fe_baseline",
+                ("x1", "x2", "x1_near"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "ow_mundlak_wagepan": (
+                "wagepan",
+                ("married", "union", "expersq", "married_bar", "union_bar"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "ow_equal_counts_shifted_time": (
+                "re_equal_counts_shifted_time",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "ow_equal_counts_shifted_time_swamy_arora": (
+                "re_equal_counts_shifted_time",
+                ("x1", "x2"),
+                ("swamy_arora",),
+            ),
+        },
+    ),
+    "re_variance_method.TWO_WAY_CASES": (
+        _variance_cases(re_variance_method_cases.TWO_WAY_CASES),
+        {
+            "tw_small_x1": (
+                "re_two_way_small",
+                ("x1",),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_small_one_dimensional": (
+                "re_two_way_small",
+                ("x1", "xi", "xt"),
+                ("wallace_hussain",),
+            ),
+            "tw_baseline": (
+                "fe_baseline",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_one_dimensional_both": (
+                "fe_one_dimensional_regressors",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_all_one_dimensional": (
+                "re_two_way_small",
+                ("xi", "xt"),
+                ("wallace_hussain",),
+            ),
+            "tw_one_dimensional": (
+                "fe_one_dimensional_regressors",
+                ("x1", "x2", "xi", "xt"),
+                ("wallace_hussain",),
+            ),
+            "tw_absolute_year": (
+                "fe_absolute_year_regressor",
+                ("x1", "x2", "year"),
+                ("wallace_hussain",),
+            ),
+            "tw_heteroskedastic": (
+                "fe_heteroskedastic",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_autocorrelated": (
+                "fe_autocorrelated",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_cross_sectionally_correlated": (
+                "fe_cross_sectionally_correlated",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_wagepan": (
+                "wagepan",
+                ("married", "union", "expersq"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_mundlak_entity": (
+                "fe_baseline",
+                ("x1", "x2", "x1_bar"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "tw_mundlak_time": (
+                "fe_baseline",
+                ("x1", "x2", "x1_tbar"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "tw_mundlak_both": (
+                "fe_baseline",
+                ("x1", "x2", "x1_bar", "x1_tbar"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "tw_mundlak_wagepan": (
+                "wagepan",
+                ("married", "union", "expersq", "married_bar"),
+                ("swamy_arora", "wallace_hussain"),
+            ),
+            "tw_no_entity_effect": (
+                "re_no_entity_effect",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_no_time_effect": (
+                "re_no_time_effect",
+                ("x1", "x2"),
+                ("wallace_hussain", "amemiya"),
+            ),
+            "tw_wagepan_educ_trend": (
+                "wagepan",
+                ("married", "union", "expersq", "educ", "yr"),
+                ("wallace_hussain",),
+            ),
+        },
+    ),
+    "re_variance_method.AMEMIYA_REJECTED_CASES": (
+        {
+            case.name: (
+                case.csv,
+                case.x,
+                case.methods,
+                case.two_way,
+                case.rejected_columns,
+            )
+            for case in re_variance_method_cases.AMEMIYA_REJECTED_CASES
+        },
+        {
+            "amemiya_time_invariant_balanced": (
+                "fe_zero_variance_regressor",
+                ("x1", "x2", "x_invariant"),
+                ("amemiya",),
+                False,
+                "x_invariant",
+            ),
+            "amemiya_time_invariant_unbalanced": (
+                "fe_time_invariant_unbalanced",
+                ("x1", "x2", "x_invariant"),
+                ("amemiya",),
+                False,
+                "x_invariant",
+            ),
+            "amemiya_two_time_invariant_unbalanced": (
+                "fe_time_invariant_multi_unbalanced",
+                ("x1", "x2", "x3", "z1", "z2"),
+                ("amemiya",),
+                False,
+                "z1, z2",
+            ),
+            "amemiya_all_time_invariant": (
+                "fe_zero_variance_regressor",
+                ("x_invariant",),
+                ("amemiya",),
+                False,
+                "x_invariant",
+            ),
+            "amemiya_wagepan_time_invariant": (
+                "wagepan",
+                ("married", "union", "expersq", "educ", "black", "hisp"),
+                ("amemiya",),
+                False,
+                "educ, black, hisp",
+            ),
+            "amemiya_mundlak": (
+                "fe_baseline",
+                ("x1", "x2", "x1_bar"),
+                ("amemiya",),
+                False,
+                "x1_bar",
+            ),
+            "amemiya_mundlak_two_way": (
+                "fe_baseline",
+                ("x1", "x2", "x1_bar", "x1_tbar"),
+                ("amemiya",),
+                True,
+                "x1_bar, x1_tbar",
+            ),
+            "amemiya_one_dimensional_two_way": (
+                "fe_one_dimensional_regressors",
+                ("x1", "x2", "xi", "xt"),
+                ("amemiya",),
+                True,
+                "xi, xt",
+            ),
+        },
     ),
 }
 

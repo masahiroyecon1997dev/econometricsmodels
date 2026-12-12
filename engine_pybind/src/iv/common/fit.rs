@@ -83,12 +83,14 @@ fn fit_frame(
         x_endog: x_endog.clone(),
         instruments: instruments.clone(),
     };
+    let built = build_iv_input(df, y, x_exog, x_endog, instruments, options)?;
+    let cov_type = built.cov_type()?.clone();
     let BuiltIvInput {
         input,
-        cov_type,
         cov_type_name,
         plan,
-    } = build_iv_input(df, y, x_exog, x_endog, instruments, options)?;
+        ..
+    } = built;
 
     // `confidence_level`の範囲・GMMの反復設定（`gmm_max_iter`・`gmm_tol`）に続けて、
     // 識別の順序条件（過小識別な入力で無駄な第一段階回帰を走らせない。この時点で

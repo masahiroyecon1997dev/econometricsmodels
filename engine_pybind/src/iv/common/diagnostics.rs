@@ -173,13 +173,13 @@ impl Rebuilt {
 
     /// 診断の計算（`compute`）に`IvInput`と`cov_type`を渡す。
     fn with_input<T>(self, compute: impl FnOnce(&IvInput, &CovType) -> PyResult<T>) -> PyResult<T> {
-        self.with_built(true, |built| compute(&built.input, &built.cov_type))
+        self.with_built(true, |built| compute(&built.input, built.cov_type()?))
     }
 
     /// 診断の計算（`compute`）に、`fit()`と同じ手順で作った入力一式（GMMの重みの設定を含む）を渡す。
     ///
     /// `needs_cov_type=false`なら、重み行列を持つGMMで`cov_type`の列を抽出しない（`BuiltIvInput::cov_type`は
-    /// 読んではならない仮の値になる。`build_iv_input_with`）。
+    /// `None`で、`cov_type()`は内部エラーを返す。`build_iv_input_with`）。
     fn with_built<T>(
         self,
         needs_cov_type: bool,
@@ -339,11 +339,11 @@ fn checked_names(names: Option<Vec<String>>, argument: &'static str) -> PyResult
 
 /// C統計量の重み: GMM（`two_step`・`iterated`）は`gmm_weight_type`の重み、2SLSと1段階GMM
 /// （重み行列を持たない）は`cov_type`の系統の重み。
-fn c_statistic_weight(built: &BuiltIvInput) -> WeightType {
+fn c_statistic_weight(built: &BuiltIvInput) -> PyResult<WeightType> {
     match built.plan.gmm.as_ref().map(|setup| &setup.gmm_type) {
-        Some(GmmType::TwoStep { weight } | GmmType::Iterated { weight, .. }) => weight.clone(),
+        Some(GmmType::TwoStep { weight } | GmmType::Iterated { weight, .. }) => Ok(weight.clone()),
         // 重み行列を持たない（2SLSと1段階GMM）。
-        Some(GmmType::OneStep) | None => weight_type_for_cov_type(&built.cov_type),
+        Some(GmmType::OneStep) | None => Ok(weight_type_for_cov_type(built.cov_type()?)),
     }
 }
 
@@ -424,7 +424,7 @@ pub(super) fn run_c_stat(
     py.detach(|| {
         // 重みはGMMなら`fit()`の重みで、`cov_type`の列は要らない（2SLSと`one_step`では抽出する）。
         rebuilt.with_built(false, |built| {
-            let weight = c_statistic_weight(built);
+            let weight = c_statistic_weight(built)?;
             let c =
                 compute_c_statistic(&built.input, &target, &weight).map_err(iv_error_to_pyerr)?;
             Ok(CStatisticOutput::from_engine(

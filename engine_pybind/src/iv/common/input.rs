@@ -3,6 +3,7 @@
 use crate::linear::common::resolve_cov_type;
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{extract_f64_column, extract_f64_columns};
+use crate::shared::errors::internal_error;
 use crate::shared::validation::{
     RoleValue, validate_no_const_collision, validate_no_duplicate_roles,
     validate_no_duplicate_within_role, validate_role_non_empty,
@@ -30,11 +31,20 @@ pub(crate) struct IvPlan {
 pub(crate) struct BuiltIvInput {
     pub(crate) input: IvInput,
     /// エンジンに渡す`cov_type`（`cluster`のグループや`hac`の時点順位を持つ）。`needs_cov_type=false`の
-    /// 重み行列を持つGMMでは列を抽出しない仮の`Classical`で、読んではならない。
-    pub(crate) cov_type: EngineCovType,
+    /// 重み行列を持つGMMでは列を抽出しないので`None`。読むときは[`BuiltIvInput::cov_type`]を使う。
+    cov_type: Option<EngineCovType>,
     /// `IVResult.cov_type`に格納する正規形（小文字）の名前。
     pub(crate) cov_type_name: String,
     pub(crate) plan: IvPlan,
+}
+
+impl BuiltIvInput {
+    /// エンジンに渡す`cov_type`。`needs_cov_type=false`で抽出しなかったときは到達不能で`INTERNAL_ERROR`。
+    pub(crate) fn cov_type(&self) -> PyResult<&EngineCovType> {
+        self.cov_type
+            .as_ref()
+            .ok_or_else(|| internal_error("the cov_type of an IV input was not extracted"))
+    }
 }
 
 /// Pythonから渡された `data` / `y` / `x_exog` / `x_endog` / `instruments` / `options` を
@@ -80,7 +90,7 @@ pub(crate) fn build_iv_input(
 }
 
 /// [`build_iv_input`]の本体。`needs_cov_type=false`で、重み行列を持つGMM（`two_step`・`iterated`）のとき、
-/// `cov_type`の列（`cluster`・`hac_time`）を抽出せず`BuiltIvInput::cov_type`に`Classical`の仮の値を入れる
+/// `cov_type`の列（`cluster`・`hac_time`）を抽出せず`BuiltIvInput::cov_type`を`None`にする
 /// （`c_stat`はGMMの重みだけを使い、`cov_type`は使わない）。2SLSと`one_step`は重みを`cov_type`から作るので、
 /// `needs_cov_type`によらず抽出する。
 ///
@@ -167,15 +177,15 @@ pub(crate) fn build_iv_input_with(
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ）─────────────
     let skip_cov_type = !needs_cov_type && values.is_gmm() && values.gmm_type != GmmKind::OneStep;
     let cov_type = if skip_cov_type {
-        EngineCovType::Classical
+        None
     } else {
-        resolve_cov_type(
+        Some(resolve_cov_type(
             df,
             values.cov,
             options.cluster.as_deref(),
             options.hac_lags,
             options.hac_time.as_deref(),
-        )?
+        )?)
     };
     // 重み行列の列（`estimator="gmm"`のみ）も、エンジンの検査より前に抽出する。
     let gmm = if values.is_gmm() {
@@ -266,7 +276,7 @@ mod tests {
         assert_eq!(input.k_exog(), 2); // const + x1
         assert_eq!(input.k_endog(), 1);
         assert_eq!(input.k_instruments(), 2);
-        assert_eq!(cov_type, EngineCovType::Classical);
+        assert_eq!(cov_type, Some(EngineCovType::Classical));
         assert_eq!(cov_type_name, "classical");
         assert_eq!(plan.estimator.name(), "2sls");
         assert!(plan.gmm.is_none());
@@ -591,14 +601,14 @@ mod tests {
 
         assert_eq!(
             cov_type,
-            EngineCovType::Cluster {
+            Some(EngineCovType::Cluster {
                 groups: Some(GroupCodes::from_labels_without_keys(&[
                     "a".to_string(),
                     "a".to_string(),
                     "b".to_string(),
                     "b".to_string()
                 ]))
-            }
+            })
         );
     }
 
@@ -648,11 +658,11 @@ mod tests {
 
         assert_eq!(
             cov_type,
-            EngineCovType::Hac {
+            Some(EngineCovType::Hac {
                 lags: Some(1),
                 // 値ではなく昇順の位置（順位）をエンジンに渡す。
                 time_order: vec![2.0, 0.0, 3.0, 1.0],
-            }
+            })
         );
     }
 
@@ -777,7 +787,8 @@ mod tests {
             let Ok(built) = build_without_cov_type(&options) else {
                 panic!("{gmm_type}: the cov_type column must not be read");
             };
-            assert_eq!(built.cov_type, EngineCovType::Classical);
+            assert!(built.cov_type().is_err());
+            assert!(built.cov_type.is_none());
             assert_eq!(built.cov_type_name, "cluster");
         }
     }

@@ -548,6 +548,7 @@ FE_IV_CASES = {
         362,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
     ),
+    fe_iv_gmm_cases.reduction_hc_cases: (8, ["hc2", "hc3"]),
     fe_iv_gmm_cases.c_stat_cases: (60, ["classical"]),
     fe_iv_gmm_cases.ivreg2r_hansen_j_cases: (18, ["classical"]),
     fe_iv_gmm_cases.ivreg2r_c_stat_cases: (42, ["classical"]),

@@ -291,7 +291,7 @@ GMMも第一段階を点推定の前に回すので、共線な外生変数・�
 ## 5. 公開ドキュメント
 
 `docs/usage`・`docs/api`・`docs/methods`に各1ページ（navはPanel models配下）。`methods`は差分のみ（FE・IVのDefinitionsへリンクし、固有の式だけ書く）。`api/fe_iv.md`は`CraggDonaldResult`等を
-再描画せずIVのページへリンクする（再描画するとautorefsの重複警告が出る）。公開時に書くこと: `Robust`重みの`J`・`C`は小`T`の不均一分散に頑健でないこと、GMMのHC2・HC3は他の実装と比較していないこと、
+再描画せずIVのページへリンクする（再描画するとautorefsの重複警告が出る）。公開時に書くこと: `Robust`重みの`J`・`C`は小`T`の不均一分散に頑健でないこと、過剰識別のGMMのHC2・HC3は他の実装と比較していないこと（丁度識別はFE-2SLSへの還元でR `ivreg` + `sandwich`と比べる）、
 クラスターの`K`が`fixest`流であること、`fit`と`c_stat`のクラスター数不足のクラス差、`n_absorbed`の診断別の違い、DKの`T ≤ d`。
 
 ## 6. テスト
@@ -351,7 +351,7 @@ HC2・HC3はダミー変数入りの2SLSに対するR `ivreg` + `sandwich::vcovH
 **`linearmodels.IV2SLS`にダミーを入れた照合**: クラスターはダミーを全て`K`に数えるので、一致するのは**1-wayの個体FE × 時点クラスター**だけ。hc1のrk LMはlinearmodelsがHC0基準なので比べない。
 `PanelOLS._rsquared(params)`の返り値の順は`(overall, within, between)`。2-wayのwithinはlinearmodelsが個体のみの別定義なので、ダミー射影の手計算にする。3-wayは`PanelOLS`が扱えずR²の参照なし。
 
-**単一リファレンスの統計量**（`verification-details.md`に載せる）: HC2・HC3、DKのKP・有効F、HC2・HC3のKP・有効F、複数内生変数のKP・有効F、R²・`df_*`、GMMのHC2・HC3。
+**単一リファレンスの統計量**（`verification-details.md`に載せる）: HC2・HC3、DKのKP・有効F、HC2・HC3のKP・有効F、複数内生変数のKP・有効F、R²・`df_*`、過剰識別のGMMのHC2・HC3（丁度識別はFE-2SLSへの還元で`ivreg` + `sandwich`と比べる。過剰識別はレバレッジが`X̂`と`Z̃`で違い還元できない）。
 
 ### 6.3 シナリオ
 

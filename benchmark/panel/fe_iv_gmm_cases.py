@@ -31,6 +31,7 @@ from benchmark.panel.fe_iv_cases import (
     HC3,
     Case,
     CovCase,
+    dummy_cases,
     fixest_cases,
 )
 from benchmark.panel.fe_iv_datasets import scenario_columns
@@ -190,7 +191,7 @@ def primary_cases() -> list[GmmCase]:
       `cluster`）× classical・hc1・個体クラスター。
     - `_FULL_STRUCTURES`: 既定 × 全ての`cov_type`（時点・region・sectorのクラスター、DK）とHC2・HC3。
       DK・HC2・HC3は`linearmodels`に無く、numpyの手計算が唯一の参照（FE-2SLSに還元できる
-      `just_identified`はfixestの値と比べる）。
+      `just_identified`のDKはfixest・plmの値と、HC2・HC3は`reduction_hc_cases()`でR `ivreg` + `sandwich`の値と比べる）。
     - `_SWEEP_STRUCTURES`: 既定以外の重みと推定方式 × classical・hc1・個体クラスター。
     """
     cases: list[GmmCase] = []
@@ -259,6 +260,29 @@ def reduction_cases() -> list[GmmCase]:
         for spec in (TWO_STEP_CLUSTER, TWO_STEP_ROBUST):
             cases.append(_gmm(case, spec))
     return cases
+
+
+def reduction_hc_cases() -> list[GmmCase]:
+    """FE-2SLSのHC2・HC3への還元のケース。丁度識別の`just_identified`（1-way）の全ての推定方式と重み。
+
+    fixestはIVのHC2・HC3を持たないので、参照はR `ivreg` + `sandwich`（`fe_iv_dummy_crosscheck.json`。
+    `dummy_cases()`のHC2・HC3）。HC2・HC3を持つGMMのパッケージはなく、還元だけが独立な参照になる。
+    過剰識別では還元できない: FE-2SLSのレバレッジは`X̂`（k列）、FE-GMMは`Z̃`（l列）の
+    ハット行列を使うので、重みが`(Z'Z)⁻¹`の定数倍でも標準誤差が違う（丁度識別では`l = k`で`X̂`と`Z̃`の
+    張る空間が同じため一致する）。
+    """
+    return [
+        _gmm(case, spec)
+        for case in dummy_cases()
+        if case.cov.cov_type in ("hc2", "hc3")
+        and case.path[:-1] == ("just_identified",)
+        for spec in (
+            ONE_STEP,
+            TWO_STEP_CLASSICAL,
+            TWO_STEP_CLUSTER,
+            TWO_STEP_ROBUST,
+        )
+    ]
 
 
 # ── C統計量 ─────────────────────────────────────────────────────────

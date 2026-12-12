@@ -114,6 +114,7 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     # 実測の最大（`reduction_cases()`の全ケース）: 第一段階の係数・標準誤差・t値、部分F、Cragg-Donald、rk LM、
     # rk Wald F、有効F、Wu-Hausmanの統計量とp値はFE-2SLSとビット一致（相対誤差 0）、固定効果は絶対誤差 3e-15。
     # fixestに対する部分F・rk Wald F・Wu-Hausmanは上のFE-2SLSの実測（4e-11以下）と同じ。
+    # 丁度識別のHC2・HC3（R `ivreg` + `sandwich`、全推定方式・重み）は係数 4e-15、標準誤差 2e-15（相対）。
     "fe_iv_gmm_reduction": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

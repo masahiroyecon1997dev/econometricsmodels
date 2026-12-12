@@ -64,6 +64,10 @@ pub enum LeastSquaresError {
     #[error("{}", self.catalog_message())]
     InvalidNlags { nlags: i64 },
 
+    /// RESET検定の冪`powers`が空、重複を含む、または2未満の値を含む。
+    #[error("{}", self.catalog_message())]
+    InvalidResetPowers { powers: Vec<i64> },
+
     /// 事後診断検定（White検定等）の補助回帰に対して観測数が足りない。補助回帰の列数`k`
     /// （定数を含む）は元のモデルの説明変数の数から決まり、元のモデルの`n > k`より大きく
     /// なりうるため、`CommonError::InsufficientObservations`とは別のエラーにする。
@@ -107,6 +111,7 @@ pub enum DiagnosticTest {
     BreuschPagan,
     BreuschGodfrey,
     JarqueBera,
+    Reset,
 }
 
 impl DiagnosticTest {
@@ -118,6 +123,7 @@ impl DiagnosticTest {
             Self::BreuschPagan => "BREUSCH_PAGAN",
             Self::BreuschGodfrey => "BREUSCH_GODFREY",
             Self::JarqueBera => "JARQUE_BERA",
+            Self::Reset => "RESET",
         }
     }
 }
@@ -167,6 +173,8 @@ impl ErrorInfo for LeastSquaresError {
             Self::InvalidNlags { nlags } => {
                 ErrorReport::new(ErrorCode::NlagsNotPositive).param("value", *nlags)
             }
+            Self::InvalidResetPowers { powers } => ErrorReport::new(ErrorCode::ResetPowersInvalid)
+                .param("value", format!("{powers:?}")),
             Self::InsufficientObservationsForAuxRegression { test, n, k } => {
                 ErrorReport::new(ErrorCode::InsufficientObservationsForDiagnostic)
                     .param("test", test.as_str())
@@ -287,6 +295,10 @@ mod tests {
                     test: DiagnosticTest::BreuschGodfrey,
                 },
                 ErrorCode::DiagnosticStatisticUndefined,
+            ),
+            (
+                LeastSquaresError::InvalidResetPowers { powers: vec![2, 2] },
+                ErrorCode::ResetPowersInvalid,
             ),
             (
                 LeastSquaresError::BreuschGodfreyMatrixTooLarge {

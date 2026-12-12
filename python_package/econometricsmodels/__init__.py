@@ -18,6 +18,7 @@ from .diagnostics import (
     EffectiveFResult,
     JarqueBeraTestResult,
     KleibergenPaapResult,
+    ResetTestResult,
     WhiteTestResult,
 )
 from .error_codes import ErrorCode
@@ -80,6 +81,7 @@ __all__ = [
     "ProbitResults",
     "REOptions",
     "REResults",
+    "ResetTestResult",
     "Tobit",
     "TobitOptions",
     "TobitResults",

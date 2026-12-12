@@ -48,6 +48,7 @@ pub enum ErrorCode {
     DkBandwidthOutOfRange,
     DkBandwidthNotInteger,
     NlagsNotPositive,
+    ResetPowersInvalid,
     CovTypeNotAvailableForModel,
     InsufficientObservations,
     ClusterCountTooSmall,
@@ -143,6 +144,7 @@ impl ErrorCode {
         Self::DkBandwidthOutOfRange,
         Self::DkBandwidthNotInteger,
         Self::NlagsNotPositive,
+        Self::ResetPowersInvalid,
         Self::CovTypeNotAvailableForModel,
         Self::InsufficientObservations,
         Self::ClusterCountTooSmall,
@@ -239,6 +241,7 @@ impl ErrorCode {
             Self::DkBandwidthOutOfRange => "DK_BANDWIDTH_OUT_OF_RANGE",
             Self::DkBandwidthNotInteger => "DK_BANDWIDTH_NOT_INTEGER",
             Self::NlagsNotPositive => "NLAGS_NOT_POSITIVE",
+            Self::ResetPowersInvalid => "RESET_POWERS_INVALID",
             Self::CovTypeNotAvailableForModel => "COV_TYPE_NOT_AVAILABLE_FOR_MODEL",
             Self::InsufficientObservations => "INSUFFICIENT_OBSERVATIONS",
             Self::ClusterCountTooSmall => "CLUSTER_COUNT_TOO_SMALL",
@@ -475,6 +478,7 @@ pub const TEST_LABELS: &[(&str, &str)] = &[
     ("BREUSCH_PAGAN", "Breusch-Pagan test"),
     ("BREUSCH_GODFREY", "Breusch-Godfrey test"),
     ("JARQUE_BERA", "Jarque-Bera test"),
+    ("RESET", "RESET test"),
 ];
 
 /// 診断検定の識別子（`WHITE`等）から、文に出す英語名（`White test`等）を引く。
@@ -1549,6 +1553,18 @@ pub static CATALOG: &[ErrorSpec] = &[
         }],
         message: r#"nlags must be a positive integer, got {value}."#,
         hint: Some(r#"Pass nlags of 1 or more."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::ResetPowersInvalid,
+        class: ErrorClass::Validation,
+        params: &[ParamSpec {
+            name: "value",
+            ty: ParamType::Str,
+            in_text: true,
+        }],
+        message: r#"powers must be a non-empty list of distinct integers, each 2 or more, got {value}."#,
+        hint: Some(r#"Pass distinct integers of 2 or more, for example powers=(2, 3)."#),
         stage_allowed: false,
     },
     ErrorSpec {

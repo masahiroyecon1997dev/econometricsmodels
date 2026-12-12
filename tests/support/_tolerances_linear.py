@@ -62,6 +62,20 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_REFERENCE_FLOOR,
         "atol_p_value": 0.0,
     },
+    # RESET検定（`OLSResults.reset_test()`）。F版はstatsmodelsの`linear_reset`、LM版は
+    # `n * (SSR_r - SSR_u) / SSR_r`をstatsmodelsの`OLS`の残差二乗和から独立に計算した値との
+    # 比較。残差二乗和から決まる閉形式のため機械精度一致（実測最大相対誤差は、`many_regressors`を
+    # 除いて統計量・p値とも3e-12以下）。p値は絶対誤差フロアを使わず相対誤差のみで比較する。
+    # `many_regressors`（説明変数が多く、`ŷ`の冪の列がほぼ共線）のF版だけは、`linear_reset`が
+    # Wald検定を係数の推定値から作るため桁落ちし、残差二乗和から作る本実装・Rの`anova`と
+    # 1.7e-6（F）・3.4e-6（p値）ずれる（LM版は1e-10で一致）。この2つだけ`rtol_ill_conditioned`
+    # （実測の約3倍）で比べる。
+    "ols_reset_reference": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "atol_p_value": 0.0,
+        "rtol_ill_conditioned": 1e-5,
+    },
     "wls_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
@@ -94,6 +108,14 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_CROSSCHECK_FLOOR,
         "atol_p_value": 0.0,
         "min_p_tseries": 1e-3,
+    },
+    # 独立実装（R `lm`に当てはめ値の冪を足して`anova`、`lmtest::resettest`は冪`2:3`の参考値）。
+    # 残差二乗和から決まる閉形式のため機械精度一致（実測最大相対誤差は統計量・p値とも
+    # 本実装との比較で3e-12以下、`many_regressors`も同じ）。p値は相対誤差のみで比べる。
+    "ols_reset_crosscheck": {
+        "rtol_strict": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+        "atol_p_value": 0.0,
     },
     # 独立実装（R `lmtest::bptest`＋同じ補助回帰のlm）。定数列・重複列を含む`Z`もここで
     # （Rに落とさせて）照合する。

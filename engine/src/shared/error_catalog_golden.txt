@@ -32,6 +32,7 @@ HAC_LAGS_OUT_OF_RANGE [Validation]: hac_lags must be from 0 to 3, one less than 
 DK_BANDWIDTH_OUT_OF_RANGE [Validation]: dk_bandwidth must be from 0 to 3, one less than the number of unique time periods in dk_time (3), got 1.5. Pass a value from 0 to 3, or omit dk_bandwidth to use the default.
 DK_BANDWIDTH_NOT_INTEGER [Validation]: dk_bandwidth must be a whole number unless dk_kernel is "qs", got 1.5. Pass a whole number, or omit dk_bandwidth to use the default.
 NLAGS_NOT_POSITIVE [Validation]: nlags must be a positive integer, got 3. Pass nlags of 1 or more.
+RESET_POWERS_INVALID [Validation]: powers must be a non-empty list of distinct integers, each 2 or more, got abc. Pass distinct integers of 2 or more, for example powers=(2, 3).
 COV_TYPE_NOT_AVAILABLE_FOR_MODEL [Validation]: cov_type="abc" is not available for abc. Use one of: "a", "b".
 INSUFFICIENT_OBSERVATIONS [Validation]: Not enough observations: 3 observation(s) for 3 parameter(s); at least 3 are needed. Add observations or remove regressors.
 CLUSTER_COUNT_TOO_SMALL [Validation]: abc="cluster" needs at least 3 clusters, but the cluster column has 3. Use a cluster column with more distinct values, or set a different abc.

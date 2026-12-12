@@ -1,6 +1,7 @@
 //! 残差の二乗を補助回帰する検定（White検定・Breusch-Pagan検定）の共通部分: 結果型、補助回帰の項の
 //! 選択（定数・重複の除外）、標準化、LM・F統計量とp値。
 
+use faer::Mat;
 use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
@@ -278,6 +279,48 @@ fn columns_equal(a: &[f64], b: &[f64], scale: f64) -> bool {
     a.iter()
         .zip(b)
         .all(|(x, y)| (x - y).abs() <= AUX_COLUMN_REL_TOL * scale)
+}
+
+/// 各列をユークリッドノルムで割る（列のスケール差による誤った特異判定を避ける）。ノルムが
+/// 0または非有限の列（全て0の列等）はそのまま残し、後段のランク判定で特異として扱う。
+/// 追加の確保を避けるためその場で書き換える。
+///
+/// `test`はエラーに付ける検定名。
+///
+/// # Errors
+/// 行列に非有限の値が含まれる: `LeastSquaresError`の診断系バリアント
+pub(super) fn scale_columns_by_norm(
+    matrix: &mut Mat<f64>,
+    test: DiagnosticTest,
+) -> Result<(), LeastSquaresError> {
+    let (n, k) = (matrix.nrows(), matrix.ncols());
+    // 最大絶対値で先に割ってからノルムを取る（要素が1e154超・1e-162未満でも二乗和が
+    // オーバーフロー・アンダーフローしないように）。
+    let norms: Vec<f64> = (0..k)
+        .map(|j| {
+            let max_abs = (0..n).fold(0.0_f64, |acc, t| acc.max(matrix.get(t, j).abs()));
+            if max_abs > 0.0 && max_abs.is_finite() {
+                max_abs
+                    * (0..n)
+                        .map(|t| (matrix.get(t, j) / max_abs).powi(2))
+                        .sum::<f64>()
+                        .sqrt()
+            } else {
+                max_abs
+            }
+        })
+        .collect();
+    if norms.iter().any(|v| !v.is_finite()) {
+        return Err(LeastSquaresError::DiagnosticVariableDegenerate { test });
+    }
+    for (j, &norm) in norms.iter().enumerate() {
+        if norm > 0.0 {
+            for t in 0..n {
+                *matrix.get_mut(t, j) /= norm;
+            }
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

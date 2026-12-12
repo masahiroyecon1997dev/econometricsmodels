@@ -28,6 +28,7 @@ __all__ = [
     "EffectiveFResult",
     "JarqueBeraTestResult",
     "KleibergenPaapResult",
+    "ResetTestResult",
     "WhiteTestResult",
 ]
 
@@ -155,6 +156,33 @@ class JarqueBeraTestResult(DiagnosticResult):
 
     skewness: float
     kurtosis: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResetTestResult(DiagnosticResult):
+    """Result of `OLSResults.reset_test()`.
+
+    `df` is the rank of the added columns (the numerator degrees of
+    freedom of the F test, and the chi-squared degrees of freedom of the
+    LM test). It is smaller than `len(powers)` when a power is dropped:
+    a column that is a linear combination of the model's columns or of an
+    earlier power (for example when the fitted values take only a few
+    distinct values) adds no information and is listed in
+    `dropped_powers`.
+
+    Attributes are read-only, but `powers` and `dropped_powers` are plain
+    lists: do not modify them in place, and note that the instance is
+    therefore not hashable. `to_dict()` returns copies.
+
+    Attributes:
+        powers: The powers of the fitted values that were requested, in
+            the given order.
+        dropped_powers: Powers whose column was left out because it adds
+            no rank.
+    """
+
+    powers: list[int]
+    dropped_powers: list[int]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

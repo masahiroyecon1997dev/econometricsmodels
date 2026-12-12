@@ -5,7 +5,7 @@ use faer::Mat;
 use faer::prelude::SolveLstsq;
 use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
-use super::aux_regression::aux_fit_error;
+use super::aux_regression::{aux_fit_error, scale_columns_by_norm};
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::shared::covariance::time_ordering;
 use crate::shared::error::CommonError;
@@ -115,7 +115,7 @@ pub fn breusch_godfrey_test(
             if t >= lag { sorted_resid[t - lag] } else { 0.0 }
         }
     });
-    scale_columns_by_norm(&mut aux)?;
+    scale_columns_by_norm(&mut aux, DiagnosticTest::BreuschGodfrey)?;
 
     crate::shared::parallelism::ensure_serial();
     let qr = checked_col_piv_qr(&aux).map_err(|err| {
@@ -196,45 +196,6 @@ fn allocate_aux_matrix(n: usize, k_aux: usize) -> Result<Mat<f64>, LeastSquaresE
         .try_reserve_exact(cells)
         .map_err(|_| too_large())?;
     Ok(matrix)
-}
-
-/// 各列をユークリッドノルムで割る（列のスケール差による誤った特異判定を避ける）。ノルムが
-/// 0または非有限の列（全て0の列等）はそのまま残し、後段のランク判定で特異として扱う。
-/// 追加の確保を避けるためその場で書き換える。
-///
-/// # Errors
-/// 行列に非有限の値が含まれる: `LeastSquaresError`の診断系バリアント
-fn scale_columns_by_norm(matrix: &mut Mat<f64>) -> Result<(), LeastSquaresError> {
-    let (n, k) = (matrix.nrows(), matrix.ncols());
-    // 最大絶対値で先に割ってからノルムを取る（要素が1e154超・1e-162未満でも二乗和が
-    // オーバーフロー・アンダーフローしないように）。
-    let norms: Vec<f64> = (0..k)
-        .map(|j| {
-            let max_abs = (0..n).fold(0.0_f64, |acc, t| acc.max(matrix.get(t, j).abs()));
-            if max_abs > 0.0 && max_abs.is_finite() {
-                max_abs
-                    * (0..n)
-                        .map(|t| (matrix.get(t, j) / max_abs).powi(2))
-                        .sum::<f64>()
-                        .sqrt()
-            } else {
-                max_abs
-            }
-        })
-        .collect();
-    if norms.iter().any(|v| !v.is_finite()) {
-        return Err(LeastSquaresError::DiagnosticVariableDegenerate {
-            test: DiagnosticTest::BreuschGodfrey,
-        });
-    }
-    for (j, &norm) in norms.iter().enumerate() {
-        if norm > 0.0 {
-            for t in 0..n {
-                *matrix.get_mut(t, j) /= norm;
-            }
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -467,12 +428,12 @@ mod tests {
     #[test]
     fn scale_columns_by_norm_does_not_overflow_for_huge_or_underflow_for_tiny_entries() {
         let mut huge = Mat::from_fn(2, 1, |t, _| if t == 0 { 3.0e200 } else { 4.0e200 });
-        scale_columns_by_norm(&mut huge).unwrap();
+        scale_columns_by_norm(&mut huge, DiagnosticTest::BreuschGodfrey).unwrap();
         assert!((huge.get(0, 0) - 0.6).abs() < 1e-12);
         assert!((huge.get(1, 0) - 0.8).abs() < 1e-12);
 
         let mut tiny = Mat::from_fn(2, 1, |t, _| if t == 0 { 3.0e-200 } else { 4.0e-200 });
-        scale_columns_by_norm(&mut tiny).unwrap();
+        scale_columns_by_norm(&mut tiny, DiagnosticTest::BreuschGodfrey).unwrap();
         assert!((tiny.get(0, 0) - 0.6).abs() < 1e-12);
     }
 
@@ -561,13 +522,13 @@ mod tests {
     #[test]
     fn scale_columns_by_norm_keeps_zero_columns_and_rejects_non_finite_values() {
         let mut scaled = Mat::from_fn(3, 2, |t, j| if j == 0 { (t + 1) as f64 * 2.0 } else { 0.0 });
-        scale_columns_by_norm(&mut scaled).unwrap();
+        scale_columns_by_norm(&mut scaled, DiagnosticTest::BreuschGodfrey).unwrap();
         let norm: f64 = (0..3).map(|t| scaled.get(t, 0).powi(2)).sum::<f64>().sqrt();
         assert!((norm - 1.0).abs() < 1e-12);
         assert_eq!(*scaled.get(1, 1), 0.0);
 
         let mut bad = Mat::from_fn(2, 1, |t, _| if t == 0 { f64::INFINITY } else { 1.0 });
-        assert!(scale_columns_by_norm(&mut bad).is_err());
+        assert!(scale_columns_by_norm(&mut bad, DiagnosticTest::BreuschGodfrey).is_err());
     }
 
     #[test]

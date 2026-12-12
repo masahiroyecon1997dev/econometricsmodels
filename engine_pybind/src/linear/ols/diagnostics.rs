@@ -1,4 +1,4 @@
-//! OLSの事後診断（White・Breusch-Pagan・Breusch-Godfrey・Jarque-Bera）の出力型と、`OLSResult`の診断メソッドの本体。
+//! OLSの事後診断（White・Breusch-Pagan・Breusch-Godfrey・Jarque-Bera・RESET）の出力型と、`OLSResult`の診断メソッドの本体。
 //!
 //! `OLSResult`の`#[pymethods]`は`result.rs`に1つだけ置く（`multiple-pymethods`を使わない）ので、
 //! メソッドの中身はここの自由関数（`run_*`）に置き、`result.rs`の各メソッドが`guard`で包んで呼ぶ。
@@ -7,14 +7,17 @@ use crate::linear::common::least_squares_error_to_pyerr;
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
     extract_column_list, extract_f64_columns, extract_model_x_columns, extract_time_order_ranks,
-    select_columns, x_column_names,
+    select_columns, type_name_of, x_column_names,
 };
 use crate::shared::option_values::{extract_strict_int, extract_strict_text, parse_choice};
 use crate::shared::validation::{validate_no_duplicate_within_role, validate_role_non_empty};
 use engine::linear::diagnostics::{
-    AuxRegressionTest, breusch_godfrey_test, breusch_pagan_test, jarque_bera_test, white_test,
+    AuxRegressionTest, breusch_godfrey_test, breusch_pagan_test, jarque_bera_test, reset_test,
+    white_test,
 };
+use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
+use pyo3::types::{PyList, PyTuple};
 
 use super::result::OLSResult;
 
@@ -173,6 +176,38 @@ pub struct JarqueBeraTestOutput {
     pub kurtosis: f64,
 }
 
+/// Raw result of `OLSResult.reset_test()`; the Python package wraps it in its
+/// `ResetTestResult` dataclass.
+///
+/// `statistic`/`p_value`/`df`/`df_denom`/`distribution` describe the selected version
+/// (`"lm"` or `"f"`). `df` is the rank of the added columns, which is smaller than the number
+/// of `powers` when some power is dropped; `dropped_powers` lists those powers.
+#[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
+#[derive(Debug, Clone)]
+pub struct ResetTestOutput {
+    #[pyo3(get)]
+    pub statistic: f64,
+    #[pyo3(get)]
+    pub p_value: f64,
+    /// Degrees of freedom of the LM test (chi-squared), or the numerator degrees of
+    /// freedom of the F test.
+    #[pyo3(get)]
+    pub df: usize,
+    /// Denominator degrees of freedom of the F test (`None` for the LM version).
+    #[pyo3(get)]
+    pub df_denom: Option<usize>,
+    /// `"chi2"` for the LM version, `"f"` for the F version.
+    #[pyo3(get)]
+    pub distribution: String,
+    /// The powers of the fitted values that were requested, in the given order.
+    #[pyo3(get)]
+    pub powers: Vec<i64>,
+    /// Powers whose column was left out because it is a linear combination of the model's
+    /// columns or of an earlier power.
+    #[pyo3(get)]
+    pub dropped_powers: Vec<i64>,
+}
+
 pub(super) fn run_white_test(
     model: &OLSResult,
     py: Python<'_>,
@@ -321,6 +356,83 @@ pub(super) fn run_jarque_bera_test(
             distribution: "chi2".to_string(),
             skewness: result.skewness,
             kurtosis: result.kurtosis,
+        })
+    })
+}
+
+/// `powers`引数（`list`または`tuple`の`int`）を取り出す。値の範囲（2以上・重複なし・非空）は
+/// engineが検査する。
+///
+/// # Errors
+/// `list`・`tuple`でない、または要素が`int`でない（`bool`・`float`を含む）: `TypeError`
+fn extract_powers(ob: &Bound<'_, PyAny>) -> PyResult<Vec<i64>> {
+    let not_a_sequence = || {
+        PyTypeError::new_err(format!(
+            "powers must be a list or tuple of int, got {}. \
+             Pass a tuple, for example powers=(2, 3).",
+            type_name_of(ob)
+        ))
+    };
+    let items: Vec<Bound<'_, PyAny>> = if let Ok(list) = ob.cast::<PyList>() {
+        list.iter().collect()
+    } else if let Ok(tuple) = ob.cast::<PyTuple>() {
+        tuple.iter().collect()
+    } else {
+        return Err(not_a_sequence());
+    };
+    items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| extract_strict_int(item, &format!("powers[{i}]")))
+        .collect()
+}
+
+pub(super) fn run_reset_test(
+    model: &OLSResult,
+    py: Python<'_>,
+    powers: &Bound<'_, PyAny>,
+    statistic: &str,
+) -> PyResult<ResetTestOutput> {
+    let powers = extract_powers(powers)?;
+    let version = parse_statistic_version(statistic)?;
+    let source = model.retained_source(py, "reset_test")?;
+
+    let x_names = x_column_names(&model.param_names, model.has_intercept);
+    let df = select_columns(&source, "data", x_names)?.frame;
+    // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
+    py.detach(|| {
+        let x_columns = extract_model_x_columns(
+            &df,
+            &model.param_names,
+            model.has_intercept,
+            ColumnSource::new("x", "data"),
+        )?;
+        let result = reset_test(
+            &x_columns,
+            model.has_intercept,
+            &model.residuals,
+            &model.fitted_values,
+            &powers,
+        )
+        .map_err(least_squares_error_to_pyerr)?;
+
+        let (statistic, p_value, df_denom, distribution) = match version {
+            StatisticVersion::F => (
+                result.f_statistic,
+                result.f_p_value,
+                Some(result.f_df_denom),
+                "f",
+            ),
+            StatisticVersion::Lm => (result.lm_statistic, result.lm_p_value, None, "chi2"),
+        };
+        Ok(ResetTestOutput {
+            statistic,
+            p_value,
+            df: result.df,
+            df_denom,
+            distribution: distribution.to_string(),
+            powers,
+            dropped_powers: result.dropped_powers,
         })
     })
 }

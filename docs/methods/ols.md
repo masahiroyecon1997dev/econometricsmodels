@@ -121,9 +121,9 @@ Two situations in which these statistics are undefined are rejected rather than 
 
 ## Post-estimation diagnostics
 
-The diagnostics are never computed by `fit()`; call them on the results. None of them depends on `cov_type`, and each returns a result with `statistic`, `p_value`, `df`, `df_denom` and `distribution` (the Jarque-Bera result also has `skewness` and `kurtosis`).
+The diagnostics are never computed by `fit()`; call them on the results. None of them depends on `cov_type`, and each returns a result with `statistic`, `p_value`, `df`, `df_denom` and `distribution` (the Jarque-Bera result also has `skewness` and `kurtosis`, and the RESET result has `powers` and `dropped_powers`).
 
-The Jarque-Bera test (see below) uses only the residuals and has no auxiliary regression or `statistic` argument. The other tests each regress a residual-based quantity on a set of auxiliary columns, and offer two versions chosen by `statistic`: `"lm"` (\(n R^2\) of the auxiliary regression, chi-squared) and `"f"` (the F test that the auxiliary coefficients are all zero). For the White and Breusch-Pagan tests the auxiliary regression always has a constant, \(q\) is the number of auxiliary columns excluding the constant, and the LM version has \(q\) degrees of freedom. The Breusch-Godfrey test differs in both respects: its degrees of freedom are \(m\), the number of lags, and its auxiliary regression adds no constant of its own (see below).
+The Jarque-Bera test (see below) uses only the residuals and has no auxiliary regression or `statistic` argument. The White, Breusch-Pagan and Breusch-Godfrey tests each regress a residual-based quantity on a set of auxiliary columns, and offer two versions chosen by `statistic`: `"lm"` (\(n R^2\) of the auxiliary regression, chi-squared) and `"f"` (the F test that the auxiliary coefficients are all zero). For the White and Breusch-Pagan tests the auxiliary regression always has a constant, \(q\) is the number of auxiliary columns excluding the constant, and the LM version has \(q\) degrees of freedom. The Breusch-Godfrey test differs in both respects: its degrees of freedom are \(m\), the number of lags, and its auxiliary regression adds no constant of its own (see below). The RESET test also has a `statistic` argument, but its two versions are defined from the residual sums of squares of two regressions (see below).
 
 ### `white_test()`
 
@@ -168,3 +168,23 @@ m_j = \frac1n \sum_i \big(\hat\varepsilon_i - \bar{\hat\varepsilon}\big)^j .
 \]
 
 \(n\) is the number of observations and \(K\) is the kurtosis itself (3 for a normal distribution), not the excess kurtosis. Under the null \(JB\) is asymptotically chi-squared with 2 degrees of freedom, so `df = 2` and the p-value is \(e^{-JB/2}\). There is no adjustment for the number of estimated coefficients, so the p-value is only approximate in small samples. The residuals are centered at their mean, which matters for a model fitted with `include_intercept=False`, whose residuals need not average to zero. The statistic is undefined if the residuals are (numerically) constant.
+
+### `reset_test(powers=(2, 3))`
+
+Ramsey's RESET tests the null that the functional form of the model is correct. It adds powers of the fitted values \(\hat y_i = x_i'\hat\beta\) to the regressors and tests that their coefficients are all zero:
+
+\[
+y_i = x_i'\beta + \sum_{p \in P} \gamma_p\, \hat y_i^{\,p} + u_i, \qquad H_0:\ \gamma_p = 0 \ \text{for all } p \in P ,
+\]
+
+where \(P\) is `powers`. Let \(SSR_r\) and \(SSR_u\) be the residual sums of squares of the model and of the model with the added columns, \(k\) the number of columns of \(X\) (with the constant) and \(q\) the number of added columns. The F version is
+
+\[
+F = \frac{(SSR_r - SSR_u)/q}{SSR_u/(n-k-q)} \sim F(q,\, n-k-q),
+\]
+
+and the LM version is \(LM = n\,(SSR_r - SSR_u)/SSR_r\), chi-squared with \(q\) degrees of freedom. Both are `statistic="f"` and `statistic="lm"`.
+
+- `powers` is a tuple or list of distinct integers, each 2 or more. A power of 1 is already in the model, a power of 0 is a constant, and negative or fractional powers are not defined for zero or negative fitted values. The default `(2, 3)` is the default of R and statsmodels.
+- \(q\) is the rank of the added columns. Usually it is the number of powers. When the fitted values take only a few distinct values (for example when the model has a single 3-level regressor), a power can be a linear combination of the model's columns or of an earlier power: it is dropped, listed in `dropped_powers`, and `df` is smaller than `len(powers)`. If no power adds rank (a model of one 0/1 dummy), the statistic is undefined.
+- The model's regressors are used as they are, so the test also applies to a model fitted with `include_intercept=False`. The fitted values are scaled by their largest absolute value before taking powers, which does not change the result.

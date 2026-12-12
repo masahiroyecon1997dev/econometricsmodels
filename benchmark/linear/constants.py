@@ -229,6 +229,61 @@ JB_WOOLDRIDGE_CASES = WHITE_WOOLDRIDGE_CASES
 # 切片なしのモデル（残差の平均が0とは限らず、平均で中心化する定義の確認になる）。
 JB_NO_INTERCEPT_SCENARIOS = ["baseline", "autocorrelated"]
 
+# RESET検定（`OLSResults.reset_test()`）のベンチマーク対象。主リファレンス（statsmodels
+# `linear_reset`、`generate_ols_reset_fixtures.py`）とクロスチェック（R、
+# `generate_ols_reset_crosscheck_fixtures.py`）の両フィクスチャ生成と、テストが同じケース定義を
+# 参照する。
+#
+# 合成データ: White検定と同じシナリオを既定の冪`(2, 3)`で検定する（`baseline_df1`はn=5で、
+# 説明変数3つ＋定数＋冪2つに観測数が足りず`ValidationError`になるため含めない）。`baseline`は
+# 冪の組を変えたケース（1つだけ・連続でない冪・3つ以上）、切片なしのモデルでも検定する
+# （冪が連続でない冪では、Rの`resettest`が切片ありのモデルの当てはめ値を中心化するため
+# statsmodelsとずれる。Rのクロスチェックは当てはめ値の冪を足した`lm`に`anova`をかける形で
+# 照合し、`resettest`は`2:3`の参考値として別に残す）。
+RESET_DEFAULT_POWERS = (2, 3)
+RESET_SYNTHETIC_CASES: dict[str, dict] = {
+    **{
+        scenario: {
+            "scenario": scenario,
+            "powers": RESET_DEFAULT_POWERS,
+            "include_intercept": True,
+        }
+        for scenario in WHITE_SYNTHETIC_SCENARIOS
+    },
+    "baseline_power_2": {
+        "scenario": "baseline",
+        "powers": (2,),
+        "include_intercept": True,
+    },
+    "baseline_powers_2_4": {
+        "scenario": "baseline",
+        "powers": (2, 4),
+        "include_intercept": True,
+    },
+    "baseline_powers_3_4_5": {
+        "scenario": "baseline",
+        "powers": (3, 4, 5),
+        "include_intercept": True,
+    },
+    "baseline_powers_2_3_4": {
+        "scenario": "baseline",
+        "powers": (2, 3, 4),
+        "include_intercept": True,
+    },
+    "baseline_no_intercept": {
+        "scenario": "baseline",
+        "powers": RESET_DEFAULT_POWERS,
+        "include_intercept": False,
+    },
+    "autocorrelated_no_intercept": {
+        "scenario": "autocorrelated",
+        "powers": RESET_DEFAULT_POWERS,
+        "include_intercept": False,
+    },
+}
+# Wooldridge実データ（既定の冪）。White検定と同じケース。
+RESET_WOOLDRIDGE_CASES = WHITE_WOOLDRIDGE_CASES
+
 # Breusch-Pagan検定（`OLSResults.breusch_pagan_test()`）のベンチマーク対象。主リファレンス
 # （statsmodels、`generate_ols_breusch_pagan_fixtures.py`）とクロスチェック（R、
 # `generate_ols_breusch_pagan_crosscheck_fixtures.py`）の両フィクスチャ生成と、テストが

@@ -28,6 +28,7 @@ from ..diagnostics import (
     BreuschGodfreyTestResult,
     BreuschPaganTestResult,
     JarqueBeraTestResult,
+    ResetTestResult,
     WhiteTestResult,
 )
 
@@ -130,7 +131,7 @@ class OLSResults:
       and `"residuals"` for the training data), `params_table()`.
     - Post-estimation tests (never run by `fit()`): `white_test()`,
       `breusch_pagan_test()`, `breusch_godfrey_test()`,
-      `jarque_bera_test()`.
+      `jarque_bera_test()`, `reset_test()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -637,4 +638,85 @@ class OLSResults:
             distribution=raw.distribution,
             skewness=raw.skewness,
             kurtosis=raw.kurtosis,
+        )
+
+    def reset_test(
+        self,
+        *,
+        powers: tuple[int, ...] | list[int] = (2, 3),
+        statistic: Literal["lm", "f"] = "lm",
+    ) -> ResetTestResult:
+        """RESET test (Ramsey) for functional form misspecification.
+
+        Adds the powers `powers` of the fitted values to the model's
+        independent variables and tests that their coefficients are all
+        zero. A rejection means that the model misses a nonlinearity
+        that the fitted values can pick up. The LM version is
+        `n * (SSR_r - SSR_u) / SSR_r` (chi-squared), where `SSR_r` and
+        `SSR_u` are the residual sums of squares of the model and of the
+        model with the added columns; the F version is the usual F test
+        of the added columns. The model's own regressors are used as
+        they are, so the test also applies to a model fitted with
+        `include_intercept=False`. It does not depend on `cov_type`.
+
+        The degrees of freedom are the rank of the added columns. A
+        power whose column is a linear combination of the model's
+        columns or of an earlier power (for example when the fitted
+        values take only a few distinct values, as in a model of 0/1
+        dummies) is dropped and listed in
+        `ResetTestResult.dropped_powers`. R's `lmtest::resettest()` and
+        statsmodels' `linear_reset()` count the added columns instead,
+        so they differ from this method only in such degenerate cases.
+        With `powers=(2, 3)`, the default of both, the F version equals
+        theirs. `resettest()` centers the fitted values of a model with
+        an intercept, which changes its statistic only when `powers` is
+        not the consecutive integers from 2 (for example `(3,)` or
+        `(2, 4)`); `linear_reset()` does not center.
+
+        This is a post-estimation diagnostic: it is never computed by
+        `fit()`. It re-reads the model's independent variables from the
+        data passed to `fit()`.
+
+        Args:
+            powers: The powers of the fitted values to add: a tuple or
+                list of distinct integers, each 2 or more (a power of 1
+                is already in the model). The default `(2, 3)` is the
+                default of R and statsmodels.
+            statistic: `"lm"` (default) for the LM version (chi-squared
+                distribution), or `"f"` for the F version
+                (case-insensitive).
+
+        Returns:
+            The test result, a `ResetTestResult`: `distribution` is
+            `"chi2"` and `df_denom` is `None` for the LM version, `"f"`
+            and an integer for the F version. It also holds the
+            requested `powers` and the `dropped_powers`.
+
+        Raises:
+            TypeError: `powers` is not a tuple or list of `int` (a
+                `bool` or `float` element too), or `statistic` is not a
+                `str`. A builtin exception, not a `ValidationError`.
+            ValidationError: `powers` is empty, repeats a value or has a
+                value below 2 (`RESET_POWERS_INVALID`); `statistic` is not
+                `"lm"` or `"f"`; there are not more observations than
+                the model's columns plus `len(powers)`; or this result
+                has no retained training data (currently only the
+                `OLSResults` returned by `IVResults.first_stage()`).
+            ComputationError: The statistic is undefined, because no
+                added column adds rank, the residuals are all zero or not
+                finite, or the added columns fit the residuals exactly (so
+                the F statistic has a zero denominator)
+                (`DIAGNOSTIC_STATISTIC_UNDEFINED`); or the design matrix
+                with the added columns is still singular or its values
+                are too large to scale.
+        """
+        raw = self._raw.reset_test(powers, statistic)
+        return ResetTestResult(
+            statistic=raw.statistic,
+            p_value=raw.p_value,
+            df=raw.df,
+            df_denom=raw.df_denom,
+            distribution=raw.distribution,
+            powers=raw.powers,
+            dropped_powers=raw.dropped_powers,
         )

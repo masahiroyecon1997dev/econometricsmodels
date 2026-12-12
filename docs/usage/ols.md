@@ -246,6 +246,22 @@ jb.to_dict()  # a JSON-ready dict
 
 **How to read it.** The null hypothesis is that the errors are normal. A small p-value means the residuals are skewed or have heavier or lighter tails than a normal distribution; `skewness` and `kurtosis` show which. The test is asymptotic and does not adjust for the number of coefficients, so in small samples the p-value is only a rough guide. Non-normal errors do not bias the OLS coefficients; they matter for the exact t and F tests in small samples. If normality is rejected in a large sample, the usual t and F tests remain approximately valid; in a small sample, treat the p-values of the coefficients with caution. The residuals are centered at their mean, so the test also applies to a model fitted with `include_intercept=False`, whose residuals need not average to zero. It does not depend on `cov_type`.
 
+## Diagnostics: RESET test for functional form
+
+`OLSResults.reset_test(*, powers=(2, 3), statistic="lm")` tests whether the model's functional form is adequate. It adds powers of the fitted values to the model and tests that their coefficients are all zero. It is a post-estimation diagnostic, never computed by `fit()`.
+
+```python
+reset = result.reset_test()  # powers 2 and 3, LM version (chi-squared)
+print(reset.statistic, reset.p_value, reset.df)
+reset_f = result.reset_test(statistic="f")  # F version
+reset_sq = result.reset_test(powers=(2,))  # only the square
+print(reset_sq.powers, reset_sq.dropped_powers)  # [2] []
+```
+
+**How to read it.** The null hypothesis is that the model is correctly specified, so adding nonlinear functions of the fitted values does not help. A small p-value means the model misses a nonlinearity (a squared term, an interaction, a log transformation) or has another kind of misspecification that the fitted values pick up. The test does not say which: if the p-value is small, add the candidate nonlinear terms (a square, an interaction or a log) to `x` and refit.
+
+`powers` are distinct integers of 2 or more; the default `(2, 3)` is the default of R and statsmodels. The default `statistic` is the LM version; use `statistic="f"` to compare with R's `resettest()` or statsmodels' `linear_reset()`, which report the F statistic. The degrees of freedom are the number of added columns that add rank: when the fitted values take only a few distinct values, a power can be a combination of the model's columns, and it is then left out and listed in `dropped_powers`. If no power adds rank (for example a model with a single 0/1 dummy), the test is not defined and raises `ComputationError` (`DIAGNOSTIC_STATISTIC_UNDEFINED`). The test uses the model's regressors as they are, so it also applies to a model fitted with `include_intercept=False`, and it does not depend on `cov_type`.
+
 ## See also
 
 [WLS](wls.md) (known weights), [IV](iv.md) (endogenous regressors), [FE](fe.md) (panel data), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

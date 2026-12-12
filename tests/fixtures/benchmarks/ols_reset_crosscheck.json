@@ -1,0 +1,417 @@
+{
+  "synthetic": {
+    "baseline": {
+      "f": 0.0967023691921898,
+      "f_p_value": 0.907843343657857,
+      "lm": 0.195677174695162,
+      "lm_p_value": 0.906795260169859,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "native_f": 0.0967023691921833,
+      "native_p_value": 0.907843343657863,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_k1": {
+      "f": 0.346943050215025,
+      "f_p_value": 0.707016980348102,
+      "lm": 0.698504773108632,
+      "lm_p_value": 0.705215120992886,
+      "df": 2,
+      "f_df_denom": 496,
+      "n_obs": 500,
+      "native_f": 0.346943050215007,
+      "native_p_value": 0.707016980348115,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "small_n": {
+      "f": 1.04779941389359,
+      "f_p_value": 0.376657202677884,
+      "lm": 2.60394018291431,
+      "lm_p_value": 0.271995409013029,
+      "df": 2,
+      "f_df_denom": 14,
+      "n_obs": 20,
+      "native_f": 1.04779941389359,
+      "native_p_value": 0.376657202677883,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "high_variance": {
+      "f": 0.0266729552245566,
+      "f_p_value": 0.973681028462496,
+      "lm": 0.053988006447772,
+      "lm_p_value": 0.973367078571282,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "native_f": 0.0266729552245359,
+      "native_p_value": 0.973681028462516,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "heteroskedastic": {
+      "f": 0.0681037573961474,
+      "f_p_value": 0.934172311379059,
+      "lm": 0.137823855771809,
+      "lm_p_value": 0.933408883751931,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "native_f": 0.0681037573961538,
+      "native_p_value": 0.934172311379053,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "autocorrelated": {
+      "f": 0.525606879417162,
+      "f_p_value": 0.591526712784811,
+      "lm": 1.06172223157746,
+      "lm_p_value": 0.588098330814308,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "native_f": 0.525606879417192,
+      "native_p_value": 0.591526712784793,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "moderate_multicollinearity": {
+      "f": 2.09813854028624,
+      "f_p_value": 0.123776547007852,
+      "lm": 4.21146972952372,
+      "lm_p_value": 0.121756167068547,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "native_f": 2.09813854028619,
+      "native_p_value": 0.123776547007858,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "high_condition_number": {
+      "f": 0.966183392613909,
+      "f_p_value": 0.381250511638252,
+      "lm": 1.94821604179009,
+      "lm_p_value": 0.377528951357866,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "native_f": 0.966183392613904,
+      "native_p_value": 0.381250511638254,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "scale_variance_mild": {
+      "f": 0.0847815099656579,
+      "f_p_value": 0.91872635680084,
+      "lm": 0.171563601464136,
+      "lm_p_value": 0.917794471455003,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "native_f": 0.0847815099656957,
+      "native_p_value": 0.918726356800805,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "many_regressors": {
+      "f": 1.95916214780884,
+      "f_p_value": 0.142109248675913,
+      "lm": 4.0737939247342,
+      "lm_p_value": 0.130432821522648,
+      "df": 2,
+      "f_df_denom": 477,
+      "n_obs": 500,
+      "native_f": 1.95916214780909,
+      "native_p_value": 0.142109248675878,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "outlier_regressor": {
+      "f": 0.136128959695619,
+      "f_p_value": 0.872762804959454,
+      "lm": 0.275412907591952,
+      "lm_p_value": 0.871354436994777,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "native_f": 0.136128959695643,
+      "native_p_value": 0.872762804959433,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_power_2": {
+      "f": 0.00133648150830002,
+      "f_p_value": 0.970852234046867,
+      "lm": 0.00134997767662588,
+      "lm_p_value": 0.970690686305164,
+      "df": 1,
+      "f_df_denom": 495,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_powers_2_4": {
+      "f": 0.810149947181008,
+      "f_p_value": 0.445381430903588,
+      "lm": 1.63461816909777,
+      "lm_p_value": 0.441618414870057,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_powers_3_4_5": {
+      "f": 0.533473420752935,
+      "f_p_value": 0.65951524541013,
+      "lm": 1.61789213746542,
+      "lm_p_value": 0.65533973670352,
+      "df": 3,
+      "f_df_denom": 493,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_powers_2_3_4": {
+      "f": 0.926410892481535,
+      "f_p_value": 0.427758829933912,
+      "lm": 2.80289339918034,
+      "lm_p_value": 0.423023833493656,
+      "df": 3,
+      "f_df_denom": 493,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_no_intercept": {
+      "f": 83.5822196348288,
+      "f_p_value": 5.31787253310966e-32,
+      "lm": 126.225775166992,
+      "lm_p_value": 3.89422630010637e-28,
+      "df": 2,
+      "f_df_denom": 495,
+      "n_obs": 500,
+      "native_f": 83.5822196348289,
+      "native_p_value": 5.31787253310958e-32,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "autocorrelated_no_intercept": {
+      "f": 51.8761950165567,
+      "f_p_value": 3.5163321174405e-21,
+      "lm": 86.6404809067864,
+      "lm_p_value": 1.53553109817439e-19,
+      "df": 2,
+      "f_df_denom": 495,
+      "n_obs": 500,
+      "native_f": 51.8761950165567,
+      "native_p_value": 3.51633211744055e-21,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    }
+  },
+  "wooldridge": {
+    "wage1": {
+      "f": 6.55655973768738,
+      "f_p_value": 0.00154110798462008,
+      "lm": 12.938156260035,
+      "lm_p_value": 0.00155065457612907,
+      "df": 2,
+      "f_df_denom": 520,
+      "n_obs": 526,
+      "native_f": 6.55655973768746,
+      "native_p_value": 0.00154110798461996,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "gpa2": {
+      "f": 32.7562717427347,
+      "f_p_value": 7.6869784259785e-15,
+      "lm": 64.5834820201165,
+      "lm_p_value": 9.45965000339545e-15,
+      "df": 2,
+      "f_df_denom": 4131,
+      "n_obs": 4137,
+      "native_f": 32.7562717427334,
+      "native_p_value": 7.68697842598839e-15,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "wage1_dummies": {
+      "f": 7.69227106551498,
+      "f_p_value": 0.000510431659351117,
+      "lm": 15.1715479578593,
+      "lm_p_value": 0.000507621747671331,
+      "df": 2,
+      "f_df_denom": 518,
+      "n_obs": 526,
+      "native_f": 7.69227106551511,
+      "native_p_value": 0.000510431659351053,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "wage1_polynomial": {
+      "f": 5.7121070034062,
+      "f_p_value": 0.00351741359448302,
+      "lm": 11.3503243875166,
+      "lm_p_value": 0.00343011258832554,
+      "df": 2,
+      "f_df_denom": 518,
+      "n_obs": 526,
+      "native_f": 5.7121070034063,
+      "native_p_value": 0.00351741359448267,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "wage1_region": {
+      "f": 7.40871306675024,
+      "f_p_value": 0.000672352344306062,
+      "lm": 14.627836410644,
+      "lm_p_value": 0.000666201616791203,
+      "df": 2,
+      "f_df_denom": 518,
+      "n_obs": 526,
+      "native_f": 7.40871306675025,
+      "native_p_value": 0.000672352344306059,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "mroz": {
+      "f": 2.49911910862585,
+      "f_p_value": 0.0828477493549838,
+      "lm": 5.03166075171608,
+      "lm_p_value": 0.0807957934673433,
+      "df": 2,
+      "f_df_denom": 743,
+      "n_obs": 753,
+      "native_f": 2.4991191086261,
+      "native_p_value": 0.0828477493549631,
+      "native_df": 2,
+      "_meta": {
+        "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    }
+  },
+  "_meta": {
+    "method": "ols_reset_crosscheck",
+    "generated_at": "2026-12-12T01:45:39.050792+00:00",
+    "reference": "R lm + anova (fitted^p added); lmtest::resettest for powers 2:3",
+    "r_version": "R version 4.5.3 (2026-03-11)",
+    "lmtest_version": "0.9.40",
+    "jsonlite_version": "2.0.0",
+    "note": "F・p値・自由度は、当てはめ値の冪を足したlmとの anova の値（足した列のランクで数える）。LM版はRに無いため、2つのlmの残差二乗和から計算した値。native_*はlmtest::resettestの値で、冪が2:3のケースだけ。resettestは切片ありのモデルで当てはめ値を中心化するため、連続でない冪では別の定義になる。"
+  }
+}

@@ -9,7 +9,7 @@
 - **`summary()`とDataFrame版の`conf_int()`は作らない。短い`__repr__`を`summary()`へ育てない**: 薄いラッパーのスコープ。詳細: `ols-spec.md`2章。
 - **`predict(new_data=None)`の1メソッドで観測順の`polars.Series`（名前`predicted`）を返す（`fitted_values`の別名は作らず、区間は別メソッド）。WLSの重みは予測値に関与しない**: 詳細: `ols-spec.md`3.4節。
 - **`augment(new_data=None)`だけがDataFrameを返し、列名は`"predicted"`。フラグで戻り値の型を変えない。Pythonは素通しする**: 詳細: `ols-spec.md`3.5節。
-- **事後診断は`fit()`で計算せず、`DiagnosticResult`継承の結果へ詰め替えるだけ。`breusch_godfrey_test`の`time`・`nlags`は必須。Breusch-Paganの`variables`はモデル外の列・`y`も拒否しない。`jarque_bera_test`は引数なしで残差だけを使い、元のデータを保持しない結果でも呼べる。WLS・IVは未対応**: 詳細: `ols-spec.md`3.9〜3.11節。
+- **事後診断は`fit()`で計算せず、`DiagnosticResult`継承の結果へ詰め替えるだけ。`breusch_godfrey_test`の`time`・`nlags`は必須。Breusch-Paganの`variables`はモデル外の列・`y`も拒否しない。`jarque_bera_test`は引数なしで残差だけを使い、元のデータを保持しない結果でも呼べる。`reset_test`の`powers`は異なる2以上の整数でキーワード専用（デフォルト`(2, 3)`）。WLS・IVは未対応**: 詳細: `ols-spec.md`3.9〜3.11節。
 - **`*Options`は`_lib`から再輸出し、`params`等は`dict[str, float]`、`residuals`は`polars.Series`（Rust側のgetterで作る）。DataFrameに変換しない（`augment()`を除く）**
 
 ## 実装パターン

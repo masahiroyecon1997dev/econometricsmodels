@@ -75,6 +75,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.MAX_ITER_OUT_OF_RANGE,
         ErrorCode.GMM_MAX_ITER_OUT_OF_RANGE,
         ErrorCode.NLAGS_NOT_POSITIVE,
+        ErrorCode.RESET_POWERS_INVALID,
         ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
         ErrorCode.DK_BANDWIDTH_NOT_INTEGER,
         ErrorCode.INSUFFICIENT_OBSERVATIONS,

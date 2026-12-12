@@ -148,6 +148,7 @@ _RESULT_METHODS = {
         "breusch_pagan_test",
         "breusch_godfrey_test",
         "jarque_bera_test",
+        "reset_test",
     ),
     "WLSResults": ("predict", "augment"),
     "LogitResults": ("predict", "augment", "pred_table", "marginal_effects"),

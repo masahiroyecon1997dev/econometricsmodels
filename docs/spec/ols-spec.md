@@ -625,9 +625,43 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   実データの`JB_WOOLDRIDGE_CASES`を両リファレンスと照合する。許容誤差は`ols_jarque_bera_reference`/
   `ols_jarque_bera_crosscheck`（`rtol=1e-8`、実測最大相対誤差約2e-12）。
 
+### 3.13 `reset_test()`（事後診断）
+
+- `OLSResults.reset_test(*, powers: tuple[int, ...] | list[int] = (2, 3), statistic: Literal["lm", "f"] = "lm")
+  -> ResetTestResult`。`fit()`では計算しない事後診断（`docs/spec/inference-conventions.md`6章）。
+  結果型は`DiagnosticResult`を継承した`ResetTestResult`（追加フィールドは`powers`・`dropped_powers`）。
+  `powers`にデフォルトがあるのでキーワード専用。`cov_type`には依存しない。
+- **定義**: [`docs/methods/ols.md`](../methods/ols.md)。当てはめ値`ŷ`の冪を足した回帰の残差二乗和から
+  `F`と`LM = n·(SSR_r - SSR_u)/SSR_r`を求める（`engine/src/linear/diagnostics/reset.rs`）。足すのは
+  `ŷ`の冪だけ（regressor・princompの型は扱わない）。
+- **`powers`**: 異なる2以上の整数（空・重複・2未満は`RESET_POWERS_INVALID`の`ValidationError`）。1は
+  `X`に入っている、0は定数、負・分数は`ŷ`が負で定義できず、多項式近似という検定の趣旨から外れる。
+  緩めるのは後方互換の変更で済むため、最初は厳しくする。型は`list`/`tuple`の`int`（`bool`・`float`は
+  `TypeError`）。
+- **自由度はランク**: 足した列のうち、元の列・先に足した列に従属するもの（`ŷ`が少数の値しか取らず
+  `ŷ^p`が`X`の列空間に入る）をRの`lm`と同じ規則（列順に見て従属する列を除く、許容誤差`1e-7`）で除き、
+  残った列数を`df`にする。除いた冪は`dropped_powers`。全ての冪が従属すると`F`の分子の自由度が0で
+  定義できず`DIAGNOSTIC_STATISTIC_UNDEFINED`。**R `lmtest::resettest`・statsmodels `linear_reset`は
+  列の本数で数える**ため、退化したケースだけこの2つと異なる（通常のケースは一致）。
+- **`ŷ`の扱い**: 最大絶対値で割ってから冪をとる（`ŷ^p`の桁あふれ・アンダーフローを避ける。列の
+  スケールは`SSR_u`に影響しない）。`SSR_u`は列ノルムでスケールした列ピボットQRで解く（Breusch-Godfrey
+  と同じ。補助回帰の行列は`X`と同サイズなので確保失敗の専用エラーは持たない）。
+- **リファレンスとの関係**: 主リファレンスはstatsmodels `linear_reset(test_type="fitted", use_f=True)`
+  （F版。LM版は無いので`n·(SSR_r - SSR_u)/SSR_r`を独立に計算）。Rは`lm`に`fit^p`を足して`anova`
+  （`lm`が従属する列を落とし、`anova`は残差自由度の差で数えるのでランク基準）。`lmtest::resettest`は
+  `y`を標準化し切片ありでは`y`を中心化してから`ŷ`を作る（既定の`2:3`では足した列が張る空間が同じで
+  一致するが、連続でない冪では別の定義になる）うえ、自由度は列の本数なので、冪が`2:3`で従属が
+  無いケースだけ参考値として照合する。`many_regressors`（`ŷ`の冪の列がほぼ共線）では、`linear_reset`が
+  係数から作るWald検定のFが桁落ちして残差二乗和ベースの値と1.7e-6ずれる（LM版は一致）。
+- **テスト**: `tests/linear/test_ols_reset.py`の1ファイルにまとめる（構造・定義式との一致・退化ケース・
+  エラーパス・statsmodels凍結フィクスチャ`ols_reset.json`・Rクロスチェック`ols_reset_crosscheck.json`）。
+  合成データの`RESET_SYNTHETIC_CASES`（White検定と同じシナリオ＋`baseline`の冪の組＋切片なし）と
+  Wooldridge実データの`RESET_WOOLDRIDGE_CASES`を両リファレンスと照合する。許容誤差は
+  `ols_reset_reference`/`ols_reset_crosscheck`（`rtol=1e-8`、`many_regressors`のF版だけ`1e-5`）。
+
 ## 4. 未実装・未対応
 
-- 診断検定のうち、RESET等（別メソッドとして順次追加。時間順が必要な検定は
+- 診断検定のうち、Durbin-Watson等（別メソッドとして順次追加。時間順が必要な検定は
   時間列を必須引数とする、`docs/spec/inference-conventions.md`6章）
 - `white_test()`・`breusch_pagan_test()`・`breusch_godfrey_test()`のWLS・IV（`first_stage()`以外）への展開（WLSは残差が重み付きかどうかで意味が変わるため別途検討）
 - `predict()`の信頼区間・予測区間（点予測のみ対応。追加する場合は別メソッド、3.4節参照）

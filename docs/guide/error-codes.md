@@ -105,6 +105,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `DK_BANDWIDTH_OUT_OF_RANGE` | `value` (float)<br>`n_periods` (int)<br>`max` (int) | dk_bandwidth must be from 0 to {max}, one less than the number of unique time periods in dk_time ({n_periods}), got {value}. | Pass a value from 0 to {max}, or omit dk_bandwidth to use the default. |
 | `DK_BANDWIDTH_NOT_INTEGER` | `value` (float) | dk_bandwidth must be a whole number unless dk_kernel is "qs", got {value}. | Pass a whole number, or omit dk_bandwidth to use the default. |
 | `NLAGS_NOT_POSITIVE` | `value` (int) | nlags must be a positive integer, got {value}. | Pass nlags of 1 or more. |
+| `RESET_POWERS_INVALID` | `value` (str) | powers must be a non-empty list of distinct integers, each 2 or more, got {value}. | Pass distinct integers of 2 or more, for example powers=(2, 3). |
 | `COV_TYPE_NOT_AVAILABLE_FOR_MODEL` | `value` (str)<br>`model` (str)<br>`allowed` (list of str) | cov_type="{value}" is not available for {model}. | Use one of: {allowed}. |
 | `INSUFFICIENT_OBSERVATIONS` | `n_obs` (int)<br>`n_params` (int)<br>`min_obs` (int)<br>`stage` (optional, see Stages) | Not enough observations: {n_obs} observation(s) for {n_params} parameter(s); at least {min_obs} are needed. | Add observations or remove regressors. |
 | `CLUSTER_COUNT_TOO_SMALL` | `setting` (str)<br>`n_clusters` (int)<br>`min_clusters` (int)<br>`stage` (optional, see Stages) | {setting}="cluster" needs at least {min_clusters} clusters, but the cluster column has {n_clusters}. | Use a cluster column with more distinct values, or set a different {setting}. |
@@ -197,5 +198,6 @@ When an error happens inside a nested regression, `params` also holds `stage` (o
 | `BREUSCH_PAGAN` | Breusch-Pagan test |
 | `BREUSCH_GODFREY` | Breusch-Godfrey test |
 | `JARQUE_BERA` | Jarque-Bera test |
+| `RESET` | RESET test |
 
 <!-- END GENERATED CATALOG -->

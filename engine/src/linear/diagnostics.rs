@@ -1,5 +1,5 @@
 //! OLSの事後診断検定（推定後に利用者が選んで呼ぶ検定）。現在はWhite検定・Breusch-Pagan検定・
-//! Breusch-Godfrey検定・Jarque-Bera検定。
+//! Breusch-Godfrey検定・Jarque-Bera検定・RESET検定。
 //!
 //! 事後診断は`fit()`では計算せず、検定ごとの独立した関数として提供する
 //! （`docs/spec/inference-conventions.md`6章）。入力は推定済みの残差と説明変数の列で、
@@ -22,11 +22,13 @@
 //! - `breusch_pagan.rs`: Breusch-Pagan検定
 //! - `breusch_godfrey.rs`: Breusch-Godfrey検定
 //! - `jarque_bera.rs`: Jarque-Bera検定（補助回帰を使わず、残差の歪度・尖度だけから求める）
+//! - `reset.rs`: RESET検定（当てはめ値の冪を足した回帰の残差二乗和を、列ピボットQRで求める）
 
 mod aux_regression;
 mod breusch_godfrey;
 mod breusch_pagan;
 mod jarque_bera;
+mod reset;
 #[cfg(test)]
 mod test_support;
 mod white;
@@ -35,4 +37,5 @@ pub use aux_regression::AuxRegressionTest;
 pub use breusch_godfrey::{BreuschGodfreyTest, breusch_godfrey_test};
 pub use breusch_pagan::{BreuschPaganTest, breusch_pagan_test};
 pub use jarque_bera::{JarqueBeraTest, jarque_bera_test};
+pub use reset::{ResetTest, reset_test};
 pub use white::{WhiteTest, white_test};

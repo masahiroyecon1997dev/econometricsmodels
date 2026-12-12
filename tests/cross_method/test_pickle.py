@@ -63,6 +63,7 @@ TRANSIENT = frozenset(
         "BreuschPaganTestOutput",
         "BreuschGodfreyTestOutput",
         "JarqueBeraTestOutput",
+        "ResetTestOutput",
         "CraggDonaldOutput",
         "KleibergenPaapOutput",
         "EffectiveFOutput",

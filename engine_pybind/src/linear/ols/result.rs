@@ -7,8 +7,9 @@ use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use pyo3::prelude::*;
 
 use super::diagnostics::{
-    BreuschGodfreyTestOutput, BreuschPaganTestOutput, JarqueBeraTestOutput, WhiteTestOutput,
-    run_breusch_godfrey_test, run_breusch_pagan_test, run_jarque_bera_test, run_white_test,
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, JarqueBeraTestOutput, ResetTestOutput,
+    WhiteTestOutput, run_breusch_godfrey_test, run_breusch_pagan_test, run_jarque_bera_test,
+    run_reset_test, run_white_test,
 };
 
 /// Estimation results for OLS.
@@ -458,5 +459,38 @@ impl OLSResult {
     #[pyo3(signature = ())]
     fn jarque_bera_test(&self, py: Python<'_>) -> PyResult<JarqueBeraTestOutput> {
         guard(|| run_jarque_bera_test(self, py))
+    }
+
+    /// RESET test (Ramsey's test for functional form misspecification).
+    ///
+    /// Adds the powers `powers` of the fitted values to the model's independent variables and
+    /// tests that their coefficients are all zero, as the LM version (`statistic="lm"`,
+    /// `n * (SSR_r - SSR_u) / SSR_r`, chi-squared) or the F version (`statistic="f"`). The
+    /// degrees of freedom are the rank of the added columns: a power whose column is a linear
+    /// combination of the model's columns or of an earlier power (for example when the fitted
+    /// values take only a few distinct values) is dropped and listed in `dropped_powers`.
+    ///
+    /// `powers` is a `list` or `tuple` of distinct `int` values, each 2 or more. It uses the
+    /// model's independent variables as they are, so the test does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - `powers` is not a `list` or `tuple` of `int`: `TypeError`. `statistic` is not a `str`:
+    ///   `TypeError`.
+    /// - `powers` is empty, has a repeated value or a value below 2, `statistic` is not
+    ///   `"lm"` or `"f"`, or there are not more observations than the model's columns plus
+    ///   `len(powers)`: `ValidationError`.
+    /// - This result has no retained source data (currently only `IVResult.first_stage()`
+    ///   results): `ValidationError`.
+    /// - No added column adds rank (every power is a linear combination of the model's
+    ///   columns), the residuals are zero or not finite, or the added columns fit the
+    ///   residuals exactly: `ComputationError`.
+    #[pyo3(signature = (powers, statistic="lm"))]
+    fn reset_test(
+        &self,
+        py: Python<'_>,
+        powers: &Bound<'_, PyAny>,
+        statistic: &str,
+    ) -> PyResult<ResetTestOutput> {
+        guard(|| run_reset_test(self, py, powers, statistic))
     }
 }

@@ -170,6 +170,17 @@ within変換後の最小二乗点推定はFE推定量と数学的に一致） �
 ランク落ちは`R`（k×k）の列ピボットQRで判定し、n×kの列ピボットQRと`(X̃'X̃)⁻¹`は走らせない（2本目のQRを足した版は
 FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
 
+**設計行列を手放す経路とピークRSS**: `engine_pybind`のFEは`FeEstimator::fit_releasing_design_with_absorption`を呼ぶ。
+within変換後の設計行列を`OrthonormalDesign::new_checked_owned`でその場でQR分解し、推定量に持たせない（`OlsEstimator::fit_releasing_design`と同じ考え方。`ols-spec.md`参照）。
+Pythonの結果が`fit()`の後に`within_input`から読むのは係数名・被説明変数名・観測数だけで、固定効果の復元（`fixed_effects()`）は元の`FeInput`と係数から行うので、`n×k`の設計行列は要らない。
+手放した後は`within_input().x()`がpanicする。RE（ハウスマン・分散成分・R²）とFE-IVは推定後に`x()`を読むので、従来の`fit_with_absorption`・`fit_from_within`のまま。
+`cov_type=Classical`のときはさらに`Q`を組み立てない（`OrthonormalDesign::new_checked_owned_without_q`）。classicalのmeatは`σ²I`で`Q`の行を読まず、`Q'y`と残差はHouseholder列を`y`に適用して求める。
+HC1〜3・クラスター・DKは`Q`の行（スコア・レバレッジ）が要るので従来どおり`Q`を作る。classicalの共分散は`panel_cov_params`を通さず、同じ式（`panel_classical_cov_params`）を`x`なしで直接呼ぶ。
+係数・標準誤差・統計量・残差は、classical以外は`fit_with_absorption`とビット単位で同じ。classicalは丸め誤差の範囲（相対`1e-10`以内）で一致する。
+n=100万・k=5・classical・1-wayのハーネス（`performance/compare_fe.py`、engine単独。devcontainer上、releaseビルドの数回の計測）のピークRSSは、設計行列を手放して約688→約610MB、`Q`を作らないことで約570MBになった（0.9.0は約540MB）。`fit()`の時間の中央値は変わらない（0.25秒前後。classicalは`Q`との行列積1回がHouseholder列の適用3回になるが、`O(nk)`で`Q`の構築より軽い）。
+ハーネスは先に1回`fit()`した結果を保持したまま繰り返すので、ピークは「保持している結果＋進行中の`fit()`」になる。`fit()`中のRSS増分だけを単発で測ると差が見えない。
+`Q`を共分散の直後に手放す・`fit`内の残差のVec複製をなくす変更は、測っても効果がなかった（ピークはQRの区間）。
+
 ### 3.2 自由度調整
 
 - **1-way**: `df_model = k + N`（`N`=個体数）、`df_resid = n - df_model`。

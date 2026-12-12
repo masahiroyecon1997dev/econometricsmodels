@@ -73,8 +73,19 @@ pub(crate) struct WaldCoordinates {
 /// `X = QR`（`Q`はn×k、`R`はk×kの上三角）。
 #[derive(Debug)]
 pub(crate) struct OrthonormalDesign {
+    /// `Q`（n×k）。[`Self::new_checked_owned_without_q`]で作ったときは行が0の空の行列で、
+    /// 代わりに`reflectors`を持つ。
     q: Mat<f64>,
     r: Mat<f64>,
+    /// `Q`を組み立てないときのHouseholder列（`X = Q_full [R; 0]`の`Q_full`）。
+    reflectors: Option<Reflectors>,
+}
+
+/// QRのHouseholder列（`qr_in_place`の格納と係数）。
+#[derive(Debug)]
+struct Reflectors {
+    packed: Mat<f64>,
+    coefficients: Mat<f64>,
 }
 
 impl OrthonormalDesign {
@@ -122,6 +133,7 @@ impl OrthonormalDesign {
             return Ok(Self {
                 q: Mat::zeros(n, 0),
                 r: Mat::zeros(0, 0),
+                reflectors: None,
             });
         }
         let qr = x.qr();
@@ -132,7 +144,11 @@ impl OrthonormalDesign {
         } else {
             Mat::zeros(0, k)
         };
-        Ok(Self { q, r })
+        Ok(Self {
+            q,
+            r,
+            reflectors: None,
+        })
     }
 
     /// [`Self::new_checked`]と同じ判定・同じ結果で、`x`を受け取って**複製せずに**その場で分解する。
@@ -163,47 +179,89 @@ impl OrthonormalDesign {
             return Ok(Self {
                 q: Mat::zeros(n, 0),
                 r: Mat::zeros(0, 0),
+                reflectors: None,
             });
         }
-        let par = faer::get_global_parallelism();
-        let block_size = recommended_block_size::<f64>(n, k);
-        let mut packed = x;
-        let mut coefficients = Mat::<f64>::zeros(block_size, k);
-        qr_in_place(
-            packed.as_mut(),
-            coefficients.as_mut(),
-            par,
-            MemStack::new(&mut MemBuffer::new(qr_in_place_scratch::<f64>(
-                n,
-                k,
-                block_size,
-                par,
-                Default::default(),
-            ))),
-            Default::default(),
-        );
-        let r = Mat::from_fn(k, k, |i, j| if i <= j { *packed.get(i, j) } else { 0.0 });
-        if let Err(kind) = validate_r(&r, true) {
-            // `X = Q [R; 0]`。`R`を上に置いた行列にHouseholder列を適用して、元の`x`を復元する。
-            let mut restored = Mat::<f64>::zeros(n, k);
-            restored.get_mut(..k, ..).copy_from(&r);
-            apply_householder_sequence(&packed, &coefficients, &mut restored, par);
-            return Err(ConsumedRankDeficient { kind, x: restored });
-        }
+        let FactoredQr {
+            packed,
+            coefficients,
+            r,
+        } = factor_owned_checked(x)?;
         let mut q = Mat::<f64>::identity(n, k);
-        apply_householder_sequence(&packed, &coefficients, &mut q, par);
-        Ok(Self { q, r })
+        apply_householder_sequence(
+            &packed,
+            &coefficients,
+            &mut q,
+            faer::get_global_parallelism(),
+        );
+        Ok(Self {
+            q,
+            r,
+            reflectors: None,
+        })
+    }
+
+    /// [`Self::new_checked_owned`]と同じ判定・同じ`R`で、`Q`を**組み立てない**。Householder列を持ち、
+    /// [`Self::coordinates`]（`Q'y`）と[`Self::residuals`]（`y - Q b̃`）をそれに適用して求める。`Q`の
+    /// 行が要らない共分散（classical。meatが`σ²I`）では、`n×k`の`Q`の分のピークが減る。
+    ///
+    /// [`Self::q`]は使えない（panicする）。[`Self::row_leverages`]は`Q`をその場で組み立てて求める
+    /// （F検定が特異で失敗したときの診断だけが呼ぶ）。
+    ///
+    /// # Errors
+    /// [`Self::new_checked_owned`]と同じ。
+    pub(crate) fn new_checked_owned_without_q(x: Mat<f64>) -> Result<Self, ConsumedRankDeficient> {
+        let (n, k) = (x.nrows(), x.ncols());
+        if n < k || k == 0 {
+            return Self::new_checked_owned(x);
+        }
+        let FactoredQr {
+            packed,
+            coefficients,
+            r,
+        } = factor_owned_checked(x)?;
+        Ok(Self {
+            q: Mat::zeros(0, k),
+            r,
+            reflectors: Some(Reflectors {
+                packed,
+                coefficients,
+            }),
+        })
     }
 
     /// 直交化した設計行列`Q`（n×k）。meat構築部品に`x`として渡す。
+    ///
+    /// # Panics
+    /// [`Self::new_checked_owned_without_q`]で作った設計では使えない（`Q`を持たない）。
     pub(crate) fn q(&self) -> &Mat<f64> {
+        assert!(
+            self.reflectors.is_none(),
+            "Q was not assembled (new_checked_owned_without_q)"
+        );
         &self.q
     }
 
     /// 各行のレバレッジ `h_ii = ‖q_i‖²`（`X(X'X)⁻¹X'`の対角）。`X'X`も`(X'X)⁻¹`も作らない。
     pub(crate) fn row_leverages(&self) -> Vec<f64> {
-        (0..self.q.nrows())
-            .map(|i| (0..self.q.ncols()).map(|j| self.q.get(i, j).powi(2)).sum())
+        let assembled;
+        let q = match &self.reflectors {
+            None => &self.q,
+            Some(reflectors) => {
+                let n = reflectors.packed.nrows();
+                let mut q = Mat::<f64>::identity(n, self.r.ncols());
+                apply_householder_sequence(
+                    &reflectors.packed,
+                    &reflectors.coefficients,
+                    &mut q,
+                    faer::get_global_parallelism(),
+                );
+                assembled = q;
+                &assembled
+            }
+        };
+        (0..q.nrows())
+            .map(|i| (0..q.ncols()).map(|j| q.get(i, j).powi(2)).sum())
             .collect()
     }
 
@@ -219,7 +277,20 @@ impl OrthonormalDesign {
 
     /// 係数の直交座標 `b̃ = Q'y`（= `Rβ̂`、k×1）。
     pub(crate) fn coordinates(&self, y: &Mat<f64>) -> Mat<f64> {
-        self.q.transpose() * y
+        match &self.reflectors {
+            None => self.q.transpose() * y,
+            Some(reflectors) => {
+                let k = self.r.ncols();
+                let mut rotated = y.clone();
+                apply_householder_sequence_transpose(
+                    &reflectors.packed,
+                    &reflectors.coefficients,
+                    &mut rotated,
+                    faer::get_global_parallelism(),
+                );
+                Mat::from_fn(k, 1, |i, _| *rotated.get(i, 0))
+            }
+        }
     }
 
     /// `(X'X)⁻¹ = R⁻¹R⁻ᵀ`（k×k）。`X'X`のCholeskyで逆行列を作るより、`X`の条件数の2乗で失う精度が
@@ -236,7 +307,35 @@ impl OrthonormalDesign {
 
     /// 残差 `y - Q b̃`（n×1）。`y - Xβ̂`と同じ値で、`β̂`を介さない。
     pub(crate) fn residuals(&self, y: &Mat<f64>, coordinates: &Mat<f64>) -> Mat<f64> {
-        y - &self.q * coordinates
+        match &self.reflectors {
+            None => y - &self.q * coordinates,
+            Some(reflectors) => {
+                // `y = Q_full [b̃; z]`なので、`y - Q b̃ = Q_full [0; z]`。`y - Q_full [b̃; 0]`と引くと、`z`が
+                // `y`より十分小さいときに桁落ちするので、回転した`y`の先頭`k`成分を0にして戻す（`coordinates`と
+                // 同じ回転を再計算する。引数の`b̃`は使わない。`Q`が無い設計で`b̃`と`z`を共有すると
+                // `n×1`の持ち回りが増えるだけで、ピークには効かない）。
+                let k = self.r.ncols();
+                let par = faer::get_global_parallelism();
+                let mut rotated = y.clone();
+                apply_householder_sequence_transpose(
+                    &reflectors.packed,
+                    &reflectors.coefficients,
+                    &mut rotated,
+                    par,
+                );
+                debug_assert_eq!(coordinates.nrows(), k);
+                for i in 0..k {
+                    *rotated.get_mut(i, 0) = 0.0;
+                }
+                apply_householder_sequence(
+                    &reflectors.packed,
+                    &reflectors.coefficients,
+                    &mut rotated,
+                    par,
+                );
+                rotated
+            }
+        }
     }
 
     /// 係数の共分散 `V = R⁻¹ M̃ R⁻ᵀ`（k×k）。`m_tilde`は対称なk×kの直交座標のミート。
@@ -288,6 +387,73 @@ fn validate_r(r: &Mat<f64>, check_rank: bool) -> Result<(), RankDeficient> {
         }
     }
     Ok(())
+}
+
+/// [`factor_owned_checked`]の結果: Householder列の格納・係数と`R`。
+struct FactoredQr {
+    packed: Mat<f64>,
+    coefficients: Mat<f64>,
+    r: Mat<f64>,
+}
+
+/// `x`（n×k、`n >= k`・`k >= 1`）をその場でQR分解し、格納・係数・`R`を返す。`R`の判定は
+/// [`OrthonormalDesign::new_checked`]と同じ。失敗したときは、列名の特定に要る元の`x`をQRから復元して返す。
+fn factor_owned_checked(x: Mat<f64>) -> Result<FactoredQr, ConsumedRankDeficient> {
+    let (n, k) = (x.nrows(), x.ncols());
+    let par = faer::get_global_parallelism();
+    let block_size = recommended_block_size::<f64>(n, k);
+    let mut packed = x;
+    let mut coefficients = Mat::<f64>::zeros(block_size, k);
+    qr_in_place(
+        packed.as_mut(),
+        coefficients.as_mut(),
+        par,
+        MemStack::new(&mut MemBuffer::new(qr_in_place_scratch::<f64>(
+            n,
+            k,
+            block_size,
+            par,
+            Default::default(),
+        ))),
+        Default::default(),
+    );
+    let r = Mat::from_fn(k, k, |i, j| if i <= j { *packed.get(i, j) } else { 0.0 });
+    if let Err(kind) = validate_r(&r, true) {
+        // `X = Q [R; 0]`。`R`を上に置いた行列にHouseholder列を適用して、元の`x`を復元する。
+        let mut restored = Mat::<f64>::zeros(n, k);
+        restored.get_mut(..k, ..).copy_from(&r);
+        apply_householder_sequence(&packed, &coefficients, &mut restored, par);
+        return Err(ConsumedRankDeficient { kind, x: restored });
+    }
+    Ok(FactoredQr {
+        packed,
+        coefficients,
+        r,
+    })
+}
+
+/// Householder列の転置を左から適用する（`Q_full' · matrix`）。
+fn apply_householder_sequence_transpose(
+    packed: &Mat<f64>,
+    coefficients: &Mat<f64>,
+    matrix: &mut Mat<f64>,
+    par: Par,
+) {
+    let columns = matrix.ncols();
+    apply_block_householder_sequence_transpose_on_the_left_in_place_with_conj(
+        packed.as_ref(),
+        coefficients.as_ref(),
+        Conj::No,
+        matrix.as_mut(),
+        par,
+        MemStack::new(&mut MemBuffer::new(
+            apply_block_householder_sequence_transpose_on_the_left_in_place_scratch::<f64>(
+                packed.nrows(),
+                coefficients.nrows(),
+                columns,
+            ),
+        )),
+    );
 }
 
 /// `qr_in_place`が詰めた行列`packed`（下三角がHouseholderの基底）とその係数`coefficients`の
@@ -909,6 +1075,79 @@ mod tests {
             let (_, borrowed_r) = borrowed.into_parts();
             assert_eq!(owned_r, borrowed_r, "design {index}: R");
         }
+    }
+
+    /// `Q`を組み立てない設計は、`R`がビット単位で同じで、`Q'y`・残差・レバレッジが`Q`を作る設計と
+    /// 丸め誤差の範囲で一致する。
+    #[test]
+    fn new_checked_owned_without_q_agrees_with_the_assembled_design() {
+        let (near, _, _) = near_collinear(1.0);
+        let designs = [
+            near,
+            pseudo_random_design(1_000, 7),
+            pseudo_random_design(37, 5),
+            pseudo_random_design(9, 9),
+            pseudo_random_design(300, 1),
+        ];
+        for (index, x) in designs.into_iter().enumerate() {
+            let n = x.nrows();
+            let y = Mat::from_fn(n, 1, |i, _| ((i * 5 + 3) % 11) as f64 - 4.5);
+            let with_q = OrthonormalDesign::new_checked_owned(x.clone()).unwrap();
+            let without_q = OrthonormalDesign::new_checked_owned_without_q(x).unwrap();
+            assert_eq!(without_q.r, with_q.r, "design {index}: R");
+
+            let (b_with, b_without) = (with_q.coordinates(&y), without_q.coordinates(&y));
+            let (e_with, e_without) = (
+                with_q.residuals(&y, &b_with),
+                without_q.residuals(&y, &b_without),
+            );
+            let (h_with, h_without) = (with_q.row_leverages(), without_q.row_leverages());
+            let scale = |m: &Mat<f64>| {
+                (0..m.nrows())
+                    .map(|i| m.get(i, 0).abs())
+                    .fold(1.0, f64::max)
+            };
+            for i in 0..b_with.nrows() {
+                assert!(
+                    (b_with.get(i, 0) - b_without.get(i, 0)).abs() <= 1e-12 * scale(&b_with),
+                    "design {index}: b[{i}]"
+                );
+            }
+            for i in 0..n {
+                assert!(
+                    (e_with.get(i, 0) - e_without.get(i, 0)).abs() <= 1e-12 * scale(&y),
+                    "design {index}: residual[{i}]"
+                );
+                assert!(
+                    (h_with[i] - h_without[i]).abs() <= 1e-12,
+                    "design {index}: h[{i}]"
+                );
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "Q was not assembled")]
+    fn new_checked_owned_without_q_refuses_to_expose_q() {
+        let design =
+            OrthonormalDesign::new_checked_owned_without_q(pseudo_random_design(20, 3)).unwrap();
+        let _ = design.q();
+    }
+
+    #[test]
+    fn new_checked_owned_without_q_rejects_like_new_checked_owned() {
+        let n = 12;
+        let x = Mat::from_fn(n, 3, |i, j| {
+            if j == 0 {
+                1.0
+            } else {
+                ((i * 7) % 5) as f64 - 2.0
+            }
+        });
+        let a = OrthonormalDesign::new_checked_owned(x.clone()).unwrap_err();
+        let b = OrthonormalDesign::new_checked_owned_without_q(x).unwrap_err();
+        assert_eq!(a.kind, b.kind);
+        assert_eq!(a.x, b.x);
     }
 
     #[test]

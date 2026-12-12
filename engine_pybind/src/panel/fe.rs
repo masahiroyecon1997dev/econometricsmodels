@@ -815,7 +815,7 @@ fn fit_frame(
         tol: options.tol,
         max_iter: options.max_iter,
     };
-    let estimator = FeEstimator::fit_with_absorption(
+    let estimator = FeEstimator::fit_releasing_design_with_absorption(
         input,
         fe_effects,
         cov_type,

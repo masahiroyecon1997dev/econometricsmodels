@@ -22,12 +22,13 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.linear.constants import (
-    WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX,
     WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
     WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS,
+    WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
+    wls_diagnostic_bp_variable_sets,
 )
 from benchmark.linear.datasets import (
     with_wls_diagnostic_extra_column,
@@ -45,7 +46,7 @@ def build_fixtures() -> dict:
         df, _ = load_frozen_dataset("synthetic", scenario)
         x_cols = [c for c in df.columns if c not in ("y", "weight")]
         extra = {
-            "bp_variable_sets": WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
+            "bp_variable_sets": wls_diagnostic_bp_variable_sets(x_cols),
             "extra_reset_powers": WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
         }
         df = with_wls_diagnostic_extra_column(df)
@@ -64,7 +65,12 @@ def build_fixtures() -> dict:
         lhs, rhs = formula.split("~")
         x_cols = [t.strip() for t in rhs.split("+")]
         fixtures["wooldridge"][case] = run_wls_diagnostics(
-            df, lhs.strip(), x_cols, "weight"
+            df,
+            lhs.strip(),
+            x_cols,
+            "weight",
+            bp_variable_sets=WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS,
+            extra_reset_powers=[(2, 3, 4)],
         )
 
     fixtures["_meta"] = {
@@ -79,8 +85,9 @@ def build_fixtures() -> dict:
             "（p値はRのクロスチェック）。Breusch-Godfreyはstatsmodelsが定数列を持たない"
             "モデルの補助回帰に定数を足し、WLSの変換後のモデル（切片列がsqrt(w)）では"
             "定義が合わないため対象外（Rのクロスチェックのみ）。既定以外のオプション（合成データのみ）: "
-            "breusch_pagan_variables（補助回帰の説明変数をモデルに無い列z_extraだけ・x1とz_extraに"
-            "したもの。重みを掛けない）、reset_extra_powers（冪(2,3,4)）。"
+            "breusch_pagan_variables（補助回帰の説明変数を、モデルに無い列だけ・モデルの列との組合せ・"
+            "全説明変数の並べ替えにしたもの。重みを掛けない）、reset_extra_powers（冪(2,)・(2,4)・(2,3,4)。"
+            "実データは(2,3,4)のみ）。"
         ),
     }
     return fixtures

@@ -38,7 +38,10 @@ from benchmark.common.dgp_constants import (
     SCALE_VARIANCE_X1_SCALE,
     SCALE_VARIANCE_X2_SCALE,
 )
-from benchmark.linear.constants import WLS_DIAGNOSTIC_EXTRA_COLUMN
+from benchmark.linear.constants import (
+    WLS_DIAGNOSTIC_EXTRA_COLUMN,
+    WLS_DIAGNOSTIC_EXTRA_COLUMN_2,
+)
 
 SCENARIOS = [
     "baseline",
@@ -279,9 +282,10 @@ def with_extreme_weight(df: pl.DataFrame, orders: float = 3.0) -> pl.DataFrame:
 
 
 def with_wls_diagnostic_extra_column(df: pl.DataFrame) -> pl.DataFrame:
-    """WLSの事後診断の`variables=`の照合用に、モデルに無い列`z_extra`を足す。
+    """WLSの事後診断の`variables=`の照合用に、モデルに無い列`z_extra`・`z_extra2`を足す。
 
-    行番号だけから決まる決定的な値（`[-0.5, 0.5)`の擬似乱数風の列）で、乱数も凍結データも使わない
+    行番号だけから決まる決定的な値（`[-0.5, 0.5)`の擬似乱数風の2列。法が異なり互いに独立に見える）で、
+    乱数も凍結データも使わない
     （生成スクリプトとテストが同じ式で作る）。重みや説明変数とは無関係な値なので、補助回帰に
     重みを掛けて渡すと統計量が変わる。
 
@@ -289,11 +293,15 @@ def with_wls_diagnostic_extra_column(df: pl.DataFrame) -> pl.DataFrame:
         df: 合成データ。
 
     Returns:
-        `z_extra`列を末尾に足したDataFrame。
+        `z_extra`・`z_extra2`列を末尾に足したDataFrame。
     """
     row = pl.int_range(pl.len())
     z = ((row * 37 + 11) % 97).cast(pl.Float64) / 97.0 - 0.5
-    return df.with_columns(z.alias(WLS_DIAGNOSTIC_EXTRA_COLUMN))
+    z2 = ((row * 53 + 7) % 89).cast(pl.Float64) / 89.0 - 0.5
+    return df.with_columns(
+        z.alias(WLS_DIAGNOSTIC_EXTRA_COLUMN),
+        z2.alias(WLS_DIAGNOSTIC_EXTRA_COLUMN_2),
+    )
 
 
 def wls_diagnostic_wooldridge_frame(dataset: str) -> pl.DataFrame:

@@ -28,14 +28,15 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.linear.constants import (
-    WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
     WLS_DIAGNOSTIC_DW_EXACT_MAX_N,
     WLS_DIAGNOSTIC_NLAGS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX,
     WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
     WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS,
+    WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
+    wls_diagnostic_bp_variable_sets,
 )
 from benchmark.linear.datasets import (
     with_wls_diagnostic_extra_column,
@@ -61,22 +62,19 @@ def _run_r(
     x_cols: list[str],
     n_obs: int,
     weight_col: str = "weight",
-    extra_options: bool = False,
+    bp_variable_sets: dict[str, list[str]] | None = None,
+    extra_reset_powers: list[tuple[int, ...]] | None = None,
 ) -> dict:
-    """Rスクリプトを実行する。`extra_options`なら、既定以外のオプション（BPの`variables`・RESETの
-    別の冪）の値も出す（合成データのケースだけ）。"""
+    """Rスクリプトを実行する。`bp_variable_sets`・`extra_reset_powers`を渡すと、既定以外のオプション
+    （BPの`variables`・RESETの別の冪）の値も出す。"""
     nlags = ",".join(str(m) for m in WLS_DIAGNOSTIC_NLAGS)
-    extra_args = (
-        [
-            "|".join(
-                f"{name}={' + '.join(cols)}"
-                for name, cols in WLS_DIAGNOSTIC_BP_VARIABLE_SETS.items()
-            ),
-            ",".join(str(p) for p in WLS_DIAGNOSTIC_RESET_EXTRA_POWERS),
-        ]
-        if extra_options
-        else []
-    )
+    extra_args = [
+        "|".join(
+            f"{name}={' + '.join(cols)}"
+            for name, cols in (bp_variable_sets or {}).items()
+        ),
+        ";".join(",".join(map(str, p)) for p in extra_reset_powers or []),
+    ]
     proc = subprocess.run(
         [
             "Rscript",
@@ -95,7 +93,10 @@ def _run_r(
         text=True,
         check=True,
     )
-    return json.loads(proc.stdout)
+    result = json.loads(proc.stdout)
+    for name, cols in (bp_variable_sets or {}).items():
+        result["breusch_pagan_variables"][name]["columns"] = list(cols)
+    return result
 
 
 def build_fixtures() -> dict:
@@ -109,8 +110,12 @@ def build_fixtures() -> dict:
             csv_path = tmpdir / f"{scenario}.csv"
             with_wls_diagnostic_extra_column(df).write_csv(csv_path)
             formula = "y ~ " + " + ".join(x_cols)
+            extra = {
+                "bp_variable_sets": wls_diagnostic_bp_variable_sets(x_cols),
+                "extra_reset_powers": WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
+            }
             fixtures["synthetic"][scenario] = _run_r(
-                csv_path, formula, x_cols, df.height, extra_options=True
+                csv_path, formula, x_cols, df.height, **extra
             )
             if scenario in WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS:
                 fixtures["synthetic"][
@@ -120,7 +125,7 @@ def build_fixtures() -> dict:
                     f"{formula} - 1",
                     x_cols,
                     df.height,
-                    extra_options=True,
+                    **extra,
                 )
 
         for case, (
@@ -132,7 +137,12 @@ def build_fixtures() -> dict:
             df.write_csv(csv_path)
             x_cols = [t.strip() for t in formula.split("~")[1].split("+")]
             fixtures["wooldridge"][case] = _run_r(
-                csv_path, formula, x_cols, df.height
+                csv_path,
+                formula,
+                x_cols,
+                df.height,
+                bp_variable_sets=WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS,
+                extra_reset_powers=[(2, 3, 4)],
             )
 
     meta = fixtures["synthetic"]["baseline"]["_meta"]

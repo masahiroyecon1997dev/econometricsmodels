@@ -27,17 +27,18 @@ from _durbin_watson_oracle import independent_exact_cdf
 from _helpers import ROW_TIME
 from _tolerances import TOLERANCES
 from _wls_diagnostics_cases import (
+    BP_VARIABLE_CASES,
+    RESET_POWER_CASES,
     WlsDiagnosticCase,
+    expected_bp_columns,
     load_synthetic_case,
     load_wooldridge_case,
 )
 from econometricsmodels import WLS, WLSOptions, WLSResults
 
 from benchmark.linear.constants import (
-    WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
     WLS_DIAGNOSTIC_DW_EXACT_MAX_N,
     WLS_DIAGNOSTIC_NLAGS,
-    WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
     wls_diagnostic_synthetic_cases,
 )
@@ -229,22 +230,17 @@ def test_durbin_watson_exact_p_value_matches_independent_numerical_inversion(
     assert_close(result.p_value, expected, name, rtol=0.0, atol=INDEP_ATOL)
 
 
-SYNTHETIC_CASES = [
-    ("synthetic", name) for name in wls_diagnostic_synthetic_cases()
-]
-
-
-@pytest.mark.parametrize(("group", "name"), SYNTHETIC_CASES)
-@pytest.mark.parametrize("variables", WLS_DIAGNOSTIC_BP_VARIABLE_SETS)
+@pytest.mark.parametrize(("group", "name", "variables"), BP_VARIABLE_CASES)
 def test_breusch_pagan_variables_matches_r(
     crosscheck, fitted, group, name, variables
 ):
-    """`variables=`で補助回帰の説明変数を指定する（モデルに無い列`z_extra`を含む）。補助変数は
-    重みを掛けない元の列と定数で、重みを掛けると値が変わる（`z_extra`は重みと無関係な値）。"""
+    """`variables=`で補助回帰の説明変数を指定する（モデルに無い列を含む）。補助変数は重みを掛けない
+    元の列と定数で、重みを掛けると値が変わる（`z_extra`は重みと無関係な値）。"""
     res = fitted[(group, name)]
     ref = crosscheck[group][name]["breusch_pagan_variables"][variables]
     label = f"{group}/{name}/breusch_pagan_variables/{variables}"
-    columns = WLS_DIAGNOSTIC_BP_VARIABLE_SETS[variables]
+    columns = expected_bp_columns(group, name, variables)
+    assert ref["columns"] == columns, label
     lm = res.breusch_pagan_test(variables=columns)
     _close(lm.statistic, ref["lm"], f"{label}/lm")
     _close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")
@@ -259,14 +255,17 @@ def test_breusch_pagan_variables_matches_r(
     _close_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
 
 
-@pytest.mark.parametrize(("group", "name"), SYNTHETIC_CASES)
-def test_reset_non_default_powers_matches_r(crosscheck, fitted, group, name):
-    """既定の`(2, 3)`と異なる冪（検定する項の数も変わる）。"""
+@pytest.mark.parametrize(("group", "name", "key"), RESET_POWER_CASES)
+def test_reset_non_default_powers_matches_r(
+    crosscheck, fitted, group, name, key
+):
+    """既定の`(2, 3)`と異なる冪（検定する項の数・連続でない冪も含む）。変換後のモデルは切片列を持たず
+    `lmtest::resettest`が当てはめ値を中心化しないので、全ての冪で`resettest`とも一致する。"""
     res = fitted[(group, name)]
-    ref = crosscheck[group][name]["reset_extra_powers"]
-    label = f"{group}/{name}/reset_extra_powers"
+    ref = crosscheck[group][name]["reset_extra_powers"][key]
+    label = f"{group}/{name}/reset_extra_powers/{key}"
     powers = tuple(ref["powers"])
-    assert powers == WLS_DIAGNOSTIC_RESET_EXTRA_POWERS
+    assert ",".join(map(str, powers)) == key
     f = res.reset_test(powers=powers, statistic="f")
     _close(f.statistic, ref["f"], f"{label}/f")
     _close_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
@@ -274,3 +273,7 @@ def test_reset_non_default_powers_matches_r(crosscheck, fitted, group, name):
     lm = res.reset_test(powers=powers)
     _close(lm.statistic, ref["lm"], f"{label}/lm")
     _close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")
+    ref_native = ref
+    _close(f.statistic, ref_native["native_f"], f"{label}/native_f")
+    _close_p(f.p_value, ref_native["native_p_value"], f"{label}/native_p")
+    assert f.df == ref_native["native_df"], label

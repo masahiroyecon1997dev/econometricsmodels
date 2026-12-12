@@ -28,11 +28,12 @@
 # 使用例:
 #   Rscript run_wls_diagnostics_crosscheck.R data.csv "y ~ x1 + x2" weight \
 #       "x1 + x2" "x1 + x2 + I(x1^2) + I(x2^2) + x1:x2" 1,4 2,3 TRUE \
-#       "outside=z_extra|mixed=x1 + z_extra" 2,3,4
+#       "outside=z_extra|mixed=x1 + z_extra" "2;2,4;2,3,4"
 #
 # 末尾の2つの引数は省略できる。9番目は`<名前>=<補助回帰の右辺>`を`|`でつないだ組で、Breusch-Paganの
 # 補助回帰の説明変数を変えた値を`breusch_pagan_variables`に出す（右辺の列は元のデータの列で、重みを
-# 掛けない。モデルに無い列でもよい）。10番目はRESETの別の冪（`reset_extra_powers`）。
+# 掛けない。モデルに無い列でもよい）。10番目はRESETの別の冪の組（`;`区切り。`reset_extra_powers`にキー`"2,4"`の形で出す。
+# `resettest`の値は`native_*`で全ての組に残す）。
 
 suppressMessages(library(lmtest))
 suppressMessages(library(tseries))
@@ -56,7 +57,7 @@ nlags <- as.integer(strsplit(args[6], ",")[[1]])
 powers <- as.integer(strsplit(args[7], ",")[[1]])
 dw_exact <- as.logical(args[8])
 bp_variable_sets <- if (length(args) >= 9 && nzchar(args[9])) strsplit(args[9], "|", fixed = TRUE)[[1]] else character(0)
-extra_powers <- if (length(args) >= 10 && nzchar(args[10])) as.integer(strsplit(args[10], ",")[[1]]) else NULL
+extra_power_sets <- if (length(args) >= 10 && nzchar(args[10])) strsplit(args[10], ";", fixed = TRUE)[[1]] else character(0)
 
 df$.w <- df[[args[3]]]
 weighted_fit <- lm(model_formula, data = df, weights = .w)
@@ -151,7 +152,7 @@ jb_result <- list(
 
 all_data$.fit <- as.numeric(fitted(tfit))
 base_fit <- lm(fit_formula, data = all_data)
-reset_for <- function(powers) {
+reset_for <- function(powers, native = identical(sort(powers), 2:3)) {
   aug_formula <- paste(".ys ~", rhs0, paste0("+ I(.fit^", powers, ")", collapse = " "))
   aug <- lm(as.formula(aug_formula), data = all_data)
   a <- anova(base_fit, aug)
@@ -167,7 +168,7 @@ reset_for <- function(powers) {
     df = q,
     f_df_denom = as.numeric(a$Res.Df[2])
   )
-  if (identical(sort(powers), 2:3)) {
+  if (native) {
     native <- resettest(base_fit, power = powers, type = "fitted")
     result[["native_f"]] <- as.numeric(native$statistic)
     result[["native_p_value"]] <- as.numeric(native$p.value)
@@ -176,7 +177,13 @@ reset_for <- function(powers) {
   result
 }
 reset_result <- reset_for(powers)
-reset_extra <- if (is.null(extra_powers)) NULL else c(list(powers = extra_powers), reset_for(extra_powers))
+# 変換後のモデルは切片列を持たない（`0 + ...`）ので、`resettest`は当てはめ値を中心化せず、連続でない冪でも
+# `anova`と一致する。別の冪の組は全て`native_*`を残す。
+reset_extra <- list()
+for (entry in extra_power_sets) {
+  set_powers <- as.integer(strsplit(entry, ",")[[1]])
+  reset_extra[[entry]] <- c(list(powers = I(set_powers)), reset_for(set_powers, native = TRUE))
+}
 
 by_method <- list()
 statistic <- NA
@@ -200,7 +207,7 @@ result <- list(
   durbin_watson = list(statistic = statistic, p_values = by_method)
 )
 if (length(bp_variables) > 0) result[["breusch_pagan_variables"]] <- bp_variables
-if (!is.null(reset_extra)) result[["reset_extra_powers"]] <- reset_extra
+if (length(reset_extra) > 0) result[["reset_extra_powers"]] <- reset_extra
 # フィクスチャにリファレンス実装のバージョンを残す（benchmark-fixtures「ベンチマーク値の
 # フィクスチャ化」）。
 result[["_meta"]] <- list(

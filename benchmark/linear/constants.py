@@ -416,17 +416,45 @@ WLS_DIAGNOSTIC_DW_EXACT_MAX_N = 1000
 # 切片なしのケースの名前に付ける接尾辞（`<シナリオ>_no_intercept`）。
 WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX = "_no_intercept"
 
-# 既定以外のオプションの照合（合成データのケースだけ）。
-# - `breusch_pagan_test(variables=...)`: モデルに無い列`z_extra`（`wls_diagnostic_extra_column`）だけの
-#   補助回帰と、モデルの列`x1`との組合せ。補助変数に重みを掛けないことを確かめるため、重みが
-#   一定でないケースで比べる。
-# - `reset_test(powers=...)`: 既定の`(2, 3)`と異なる冪（検定する項の数も変わる）。
+# 既定以外のオプションの照合。
+# - `breusch_pagan_test(variables=...)`: 補助回帰の説明変数を指定する。合成データは、モデルに無い列
+#   `z_extra`・`z_extra2`（`with_wls_diagnostic_extra_column`）だけ、モデルの列との組合せ、全説明変数の
+#   並べ替え。Wooldridge実データは、モデルに無い実列`marr`だけと、モデルの列`inc`との組合せ。補助変数に
+#   重みを掛けないことを確かめるため、重みが一定でないケースで比べる。
+# - `reset_test(powers=...)`: 既定の`(2, 3)`と異なる冪（検定する項の数・連続でない冪も含む）。
 WLS_DIAGNOSTIC_EXTRA_COLUMN = "z_extra"
-WLS_DIAGNOSTIC_BP_VARIABLE_SETS = {
-    "outside": [WLS_DIAGNOSTIC_EXTRA_COLUMN],
-    "mixed": ["x1", WLS_DIAGNOSTIC_EXTRA_COLUMN],
+WLS_DIAGNOSTIC_EXTRA_COLUMN_2 = "z_extra2"
+WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES = [
+    "outside",
+    "mixed",
+    "two_outside",
+    "reordered_all",
+]
+WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS = {
+    "outside": ["marr"],
+    "mixed": ["inc", "marr"],
 }
-WLS_DIAGNOSTIC_RESET_EXTRA_POWERS = (2, 3, 4)
+WLS_DIAGNOSTIC_RESET_EXTRA_POWERS = [(2,), (2, 4), (2, 3, 4)]
+
+
+def wls_diagnostic_bp_variable_sets(x_cols: list[str]) -> dict[str, list[str]]:
+    """合成データのケースの`breusch_pagan_test(variables=...)`に渡す列の組（名前 -> 列名）。
+
+    Args:
+        x_cols: モデルの説明変数（`x1`...）。
+
+    Returns:
+        `WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES`をキーとする辞書。
+    """
+    return {
+        "outside": [WLS_DIAGNOSTIC_EXTRA_COLUMN],
+        "mixed": [x_cols[0], WLS_DIAGNOSTIC_EXTRA_COLUMN],
+        "two_outside": [
+            WLS_DIAGNOSTIC_EXTRA_COLUMN,
+            WLS_DIAGNOSTIC_EXTRA_COLUMN_2,
+        ],
+        "reordered_all": list(reversed(x_cols)),
+    }
 
 
 def wls_diagnostic_synthetic_cases() -> list[str]:

@@ -744,13 +744,21 @@ PINNED_LISTS = {
         linear_constants.WLS_DIAGNOSTIC_EXTRA_COLUMN,
         "z_extra",
     ),
-    "wls.WLS_DIAGNOSTIC_BP_VARIABLE_SETS": (
-        linear_constants.WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
-        {"outside": ["z_extra"], "mixed": ["x1", "z_extra"]},
+    "wls.WLS_DIAGNOSTIC_EXTRA_COLUMN_2": (
+        linear_constants.WLS_DIAGNOSTIC_EXTRA_COLUMN_2,
+        "z_extra2",
+    ),
+    "wls.WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES": (
+        linear_constants.WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES,
+        ["outside", "mixed", "two_outside", "reordered_all"],
+    ),
+    "wls.WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS": (
+        linear_constants.WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS,
+        {"outside": ["marr"], "mixed": ["inc", "marr"]},
     ),
     "wls.WLS_DIAGNOSTIC_RESET_EXTRA_POWERS": (
         linear_constants.WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
-        (2, 3, 4),
+        [(2,), (2, 4), (2, 3, 4)],
     ),
     "ols.HAC_LAGS_EXPLICIT": (
         linear_constants.HAC_LAGS_EXPLICIT,

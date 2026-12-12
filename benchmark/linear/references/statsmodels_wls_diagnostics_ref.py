@@ -84,7 +84,7 @@ def run_wls_diagnostics(
     include_intercept: bool = True,
     powers: tuple[int, ...] = (2, 3),
     bp_variable_sets: dict[str, list[str]] | None = None,
-    extra_reset_powers: tuple[int, ...] | None = None,
+    extra_reset_powers: list[tuple[int, ...]] | None = None,
 ) -> dict:
     """WLSの重み付き残差に対する診断（Breusch-Godfreyを除く5つ）を返す。
 
@@ -99,7 +99,7 @@ def run_wls_diagnostics(
         bp_variable_sets: Noneでなければ、名前 -> `df`の列名のリスト。Breusch-Paganの補助回帰の
             説明変数を、その列（重みを掛けない）と定数にした値を`breusch_pagan_variables`に足す。
             モデルに無い列を含んでよい。
-        extra_reset_powers: Noneでなければ、この冪でのRESETの値を`reset_extra_powers`に足す。
+        extra_reset_powers: Noneでなければ、各冪でのRESETの値を`reset_extra_powers`（キーは`"2,4"`の形）に足す。
     """
     y = df[y_col].to_numpy()
     w = df[weight_col].to_numpy()
@@ -126,7 +126,10 @@ def run_wls_diagnostics(
     reset = _reset(transformed, powers)
 
     bp_variables = {
-        name: _breusch_pagan(wresid, df.select(cols).to_numpy())
+        name: {
+            "columns": list(cols),
+            **_breusch_pagan(wresid, df.select(cols).to_numpy()),
+        }
         for name, cols in (bp_variable_sets or {}).items()
     }
 
@@ -163,8 +166,11 @@ def run_wls_diagnostics(
         **(
             {
                 "reset_extra_powers": {
-                    "powers": list(extra_reset_powers),
-                    **_reset(transformed, extra_reset_powers),
+                    ",".join(map(str, p)): {
+                        "powers": list(p),
+                        **_reset(transformed, p),
+                    }
+                    for p in extra_reset_powers
                 }
             }
             if extra_reset_powers is not None

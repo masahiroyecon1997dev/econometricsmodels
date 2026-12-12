@@ -15,8 +15,13 @@ from _constants import DATA_DIR
 from _helpers import with_row_time
 
 from benchmark.linear.constants import (
+    WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX,
+    WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
+    WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
+    wls_diagnostic_bp_variable_sets,
+    wls_diagnostic_synthetic_cases,
 )
 from benchmark.linear.datasets import (
     with_wls_diagnostic_extra_column,
@@ -52,3 +57,41 @@ def load_wooldridge_case(name: str) -> WlsDiagnosticCase:
     x = [term.strip() for term in rhs.split("+")]
     df = wls_diagnostic_wooldridge_frame(dataset)
     return WlsDiagnosticCase(with_row_time(df), lhs.strip(), x, True)
+
+
+# 既定以外のオプションのケース。合成データは全ケース×全パターン、Wooldridge実データは`variables`の2組と
+# 冪`(2, 3, 4)`だけ（`benchmark/linear/constants.py`の`WLS_DIAGNOSTIC_*`）。
+_SYNTHETIC = [("synthetic", name) for name in wls_diagnostic_synthetic_cases()]
+_WOOLDRIDGE = [
+    ("wooldridge", name) for name in WLS_DIAGNOSTIC_WOOLDRIDGE_CASES
+]
+_SYNTHETIC_RESET_KEYS = [
+    ",".join(map(str, p)) for p in WLS_DIAGNOSTIC_RESET_EXTRA_POWERS
+]
+BP_VARIABLE_CASES = [
+    *(
+        (group, name, key)
+        for group, name in _SYNTHETIC
+        for key in WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES
+    ),
+    *(
+        (group, name, key)
+        for group, name in _WOOLDRIDGE
+        for key in WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS
+    ),
+]
+RESET_POWER_CASES = [
+    *(
+        (group, name, key)
+        for group, name in _SYNTHETIC
+        for key in _SYNTHETIC_RESET_KEYS
+    ),
+    *((group, name, "2,3,4") for group, name in _WOOLDRIDGE),
+]
+
+
+def expected_bp_columns(group: str, name: str, key: str) -> list[str]:
+    """`breusch_pagan_test(variables=...)`に渡す列（フィクスチャの`columns`と一致するはず）。"""
+    if group == "wooldridge":
+        return WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS[key]
+    return wls_diagnostic_bp_variable_sets(load_synthetic_case(name).x)[key]

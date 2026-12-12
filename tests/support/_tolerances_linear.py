@@ -99,11 +99,14 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # 作る本実装と1.6e-6（F）・3.2e-6（p値）ずれる（OLSの`ols_reset_reference`と同じ。LM版は
     # 1.4e-10で一致）。この1ケースだけ`rtol_ill_conditioned`（実測の約3倍）で比べる。p値は絶対誤差の
     # フロアを使わず相対誤差のみで比べる。
-    # 非既定の冪`(2, 3, 4)`のRESET（`reset_extra_powers`）も同じ桁落ちを受ける。`scale_variance_mild`は
-    # F統計量だけが相対1.4e-8ずれる（p値は2.3e-9、LM版は1.7e-12で一致）ので、その1項目だけ
-    # `rtol_reset_extra_powers_f`（実測の約3.5倍）で比べる。`many_regressors`は`linear_reset`のF版が
-    # 1.075（本実装・Rは0.973、約10%）、残差二乗和から作ったLM版が3.033（本実装・Rは3.047、約0.5%）と、
-    # 生の冪の回帰（ほぼ共線）が桁落ちするためstatsmodelsとは照合しない（Rのクロスチェックで機械精度一致）。
+    # 非既定の冪（`(2,)`・`(2, 4)`・`(2, 3, 4)`）のRESET（`reset_extra_powers`）も同じ桁落ちを受ける。
+    # F統計量・F版のp値だけが少しずれるケースは、その項目だけ緩める。`rtol_reset_extra_powers_f`（5e-8）は
+    # `scale_variance_mild`の`(2, 3, 4)`（F統計量1.4e-8、p値2.3e-9）と`baseline_extreme_weight`の`(2, 4)`
+    # （F統計量4.3e-9、p値1.5e-8）、実測の約3倍。`many_regressors`の`(2,)`は`rtol_ill_conditioned`
+    # （F統計量4.3e-7、p値7.4e-7。LM版は1e-12で一致）。`many_regressors`の`(2, 4)`・`(2, 3, 4)`は`linear_reset`の
+    # F版が1.456（本実装・Rは1.372、約6%）・1.075（同0.973、約10%）、残差二乗和から作ったLM版が
+    # 2.855（同2.859、約0.14%）・3.033（同3.047、約0.5%）と、生の冪の回帰（ほぼ共線）が桁落ちするので
+    # statsmodelsとは照合しない（Rのクロスチェックで機械精度一致）。
     "wls_diagnostics_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

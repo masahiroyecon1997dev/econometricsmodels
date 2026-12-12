@@ -26,16 +26,16 @@ from _constants import BENCHMARKS_DIR
 from _helpers import ROW_TIME
 from _tolerances import TOLERANCES
 from _wls_diagnostics_cases import (
+    BP_VARIABLE_CASES,
+    RESET_POWER_CASES,
     WlsDiagnosticCase,
+    expected_bp_columns,
     load_synthetic_case,
     load_wooldridge_case,
 )
 from econometricsmodels import WLS, WLSOptions, WLSResults
 
 from benchmark.linear.constants import (
-    WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
-    WLS_DIAGNOSTIC_EXTRA_COLUMN,
-    WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
     wls_diagnostic_synthetic_cases,
 )
@@ -54,13 +54,19 @@ _close_ill_p = partial(
 # `linear_reset`のF版が桁落ちするケース（`ols_reset_reference`の注記と同じ理由）。
 ILL_CONDITIONED_RESET_F_CASES = frozenset({"many_regressors"})
 
-# 非既定の冪(2, 3, 4)のRESETで、statsmodelsの`linear_reset`が生の冪の回帰で桁落ちするケース
-# （実測と根拠は`tests/support/_tolerances_linear.py`の`wls_diagnostics_reference`）。
-# `scale_variance_mild`はF統計量だけが相対1.4e-8ずれるので、その1項目だけ`rtol_reset_extra_powers_f`で比べる。
-# `many_regressors`はF・LMとも0.5〜10%ずれるので、ここでは照合しない（Rのクロスチェック
-# `test_wls_diagnostics_crosscheck.py`は同じケースを機械精度で照合している）。
-RESET_EXTRA_POWERS_F_ILL_CONDITIONED = frozenset({"scale_variance_mild"})
-RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE = frozenset({"many_regressors"})
+# 非既定の冪のRESETで、statsmodelsの`linear_reset`が生の冪の回帰で桁落ちするケース（実測と根拠は
+# `tests/support/_tolerances_linear.py`の`wls_diagnostics_reference`）。
+# - F統計量・F版のp値だけが少しずれるケース: (ケース, 冪) -> その項目の相対許容誤差のキー。
+# - 説明変数が多く冪が高い`many_regressors`はF・LMとも0.14〜10%ずれるので、ここでは照合しない
+#   （Rのクロスチェック`test_wls_diagnostics_crosscheck.py`は同じケースを機械精度で照合している）。
+RESET_EXTRA_POWERS_F_TOLERANCE = {
+    ("scale_variance_mild", "2,3,4"): "rtol_reset_extra_powers_f",
+    ("baseline_extreme_weight", "2,4"): "rtol_reset_extra_powers_f",
+    ("many_regressors", "2"): "rtol_ill_conditioned",
+}
+RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE = frozenset(
+    {("many_regressors", "2,4"), ("many_regressors", "2,3,4")}
+)
 
 CASES = [
     *(("synthetic", name) for name in wls_diagnostic_synthetic_cases()),
@@ -168,22 +174,17 @@ def test_durbin_watson_statistic_matches_statsmodels(
     assert result.nobs == ref["n_obs"]
 
 
-SYNTHETIC_CASES = [
-    ("synthetic", name) for name in wls_diagnostic_synthetic_cases()
-]
-
-
-@pytest.mark.parametrize(("group", "name"), SYNTHETIC_CASES)
-@pytest.mark.parametrize("variables", WLS_DIAGNOSTIC_BP_VARIABLE_SETS)
+@pytest.mark.parametrize(("group", "name", "variables"), BP_VARIABLE_CASES)
 def test_breusch_pagan_variables_matches_statsmodels(
     reference, fitted, group, name, variables
 ):
-    """`variables=`で補助回帰の説明変数を指定する（モデルに無い列`z_extra`を含む）。補助変数は
-    重みを掛けない元の列と定数で、重みを掛けると値が変わる（`z_extra`は重みと無関係な値）。"""
+    """`variables=`で補助回帰の説明変数を指定する（モデルに無い列を含む）。補助変数は重みを掛けない
+    元の列と定数で、重みを掛けると値が変わる（`z_extra`は重みと無関係な値）。"""
     res = fitted[(group, name)]
     ref = reference[group][name]["breusch_pagan_variables"][variables]
     label = f"{group}/{name}/breusch_pagan_variables/{variables}"
-    columns = WLS_DIAGNOSTIC_BP_VARIABLE_SETS[variables]
+    columns = expected_bp_columns(group, name, variables)
+    assert ref["columns"] == columns, label
     lm = res.breusch_pagan_test(variables=columns)
     _close(lm.statistic, ref["lm"], f"{label}/lm")
     _close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")
@@ -199,34 +200,38 @@ def test_breusch_pagan_variables_matches_statsmodels(
 
 
 @pytest.mark.parametrize(
-    ("group", "name"),
+    ("group", "name", "key"),
     [
         case
-        for case in SYNTHETIC_CASES
-        if case[1] not in RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE
+        for case in RESET_POWER_CASES
+        if case[1:] not in RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE
     ],
 )
 def test_reset_non_default_powers_matches_statsmodels(
-    reference, fitted, group, name
+    reference, fitted, group, name, key
 ):
-    """既定の`(2, 3)`と異なる冪（検定する項の数も変わる）。"""
+    """既定の`(2, 3)`と異なる冪（検定する項の数・連続でない冪も含む）。"""
     res = fitted[(group, name)]
-    ref = reference[group][name]["reset_extra_powers"]
-    label = f"{group}/{name}/reset_extra_powers"
-    close_f = (
-        partial(
-            assert_close,
-            rtol=REF["rtol_reset_extra_powers_f"],
-            atol=REF["atol"],
+    ref = reference[group][name]["reset_extra_powers"][key]
+    label = f"{group}/{name}/reset_extra_powers/{key}"
+    tolerance_key = RESET_EXTRA_POWERS_F_TOLERANCE.get((name, key))
+    close_f, close_f_p = (
+        (
+            partial(assert_close, rtol=REF[tolerance_key], atol=REF["atol"]),
+            partial(
+                assert_close,
+                rtol=REF[tolerance_key],
+                atol=REF["atol_p_value"],
+            ),
         )
-        if name in RESET_EXTRA_POWERS_F_ILL_CONDITIONED
-        else _close
+        if tolerance_key
+        else (_close, _close_p)
     )
     powers = tuple(ref["powers"])
-    assert powers == WLS_DIAGNOSTIC_RESET_EXTRA_POWERS
+    assert ",".join(map(str, powers)) == key
     f = res.reset_test(powers=powers, statistic="f")
     close_f(f.statistic, ref["f"], f"{label}/f")
-    _close_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
+    close_f_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
     assert (f.df, f.df_denom) == (ref["df"], ref["f_df_denom"]), label
     lm = res.reset_test(powers=powers)
     _close(lm.statistic, ref["lm"], f"{label}/lm")
@@ -242,20 +247,24 @@ def _koenker_lm(u: np.ndarray, columns: np.ndarray) -> float:
     return len(u) * r2
 
 
-@pytest.mark.parametrize(("group", "name"), SYNTHETIC_CASES)
+@pytest.mark.parametrize(
+    ("group", "name", "variables"),
+    [case for case in BP_VARIABLE_CASES if case[2] == "outside"],
+)
 def test_breusch_pagan_variables_reference_is_sensitive_to_weighting_them(
-    reference, fitted, group, name
+    reference, fitted, group, name, variables
 ):
-    """`variables=`の照合が、補助変数に重みを掛けた実装を見分けられることの確認。同じ`z_extra`に
+    """`variables=`の照合が、補助変数に重みを掛けた実装を見分けられることの確認。モデルに無い列に
     `sqrt(w)`を掛けて補助回帰した統計量は、フィクスチャの値（掛けない）と明確に異なる。"""
-    case = load_synthetic_case(name)
+    case = _load(group, name)
     sqrt_w = np.sqrt(case.df["weight"].to_numpy())
     wresid = fitted[(group, name)].residuals.to_numpy() * sqrt_w
-    z = case.df[WLS_DIAGNOSTIC_EXTRA_COLUMN].to_numpy()
-    expected = reference[group][name]["breusch_pagan_variables"]["outside"][
+    (column,) = expected_bp_columns(group, name, variables)
+    z = case.df[column].to_numpy()
+    expected = reference[group][name]["breusch_pagan_variables"][variables][
         "lm"
     ]
     # 掛けない補助変数は、フィクスチャ（statsmodels）とnumpyの手計算が一致する。
-    _close(_koenker_lm(wresid, z), expected, f"{name}/unweighted")
+    _close(_koenker_lm(wresid, z), expected, f"{group}/{name}/unweighted")
     weighted = _koenker_lm(wresid, z * sqrt_w)
     assert abs(weighted - expected) > 1e-3 * abs(expected), name

@@ -7,7 +7,8 @@ benchmarks/iv_weighted_crosscheck.json）を生成するスクリプト。
 
 - **linearmodels `IV2SLS(weights=...)`**（主リファレンス）: 係数・標準誤差・共分散行列・
   t値・p値・信頼区間・R²・調整済みR²・全体F・自由度、Sargan・Wooldridgeの過剰識別検定（hc0）・
-  Wu-Hausman（classical、Wooldridgeの回帰ベース検定はhc0）・第一段階の部分F。
+  Wu-Hausman（classical、Wooldridgeの回帰ベース検定はhc0）・第一段階の部分F・
+  Cragg-Donald・Kleibergen-Paapのrk LM（robustはhc0に対応）とrk Wald F（robustはhc1に対応）。
 - **R `ivreg2r::ivreg2(weights=)`**（独立実装）: 係数・標準誤差・R²・過剰識別検定
   （classicalはSargan、それ以外はHansen J）・Cragg-Donald Wald F・識別不足の検定
   （classicalはAnderson LM、robust・cluster・HACはKleibergen-Paap rk LM）。
@@ -342,6 +343,12 @@ def _linearmodels_case(df: pl.DataFrame, spec: dict, case: dict) -> dict:
         "f_p_value": float(stats.f.sf(f_statistic, q, df_inference)),
         "df_resid": df_resid,
     }
+    # 弱操作変数の診断（linearmodelsの`first_stage`）。rk LMはrobustがhc0、rk Wald Fはrobustがhc1に
+    # 対応する（`debiased`で自由度の補正が変わる）。Cragg-Donaldの統計量は`cov_type`に依らない。
+    first_stage = res.first_stage
+    out["kp_lm"] = float(first_stage.kleibergen_paap.stat)
+    out["kp_f"] = float(first_stage.kleibergen_paap_f)
+    out["cd_f"] = float(first_stage.cragg_donald_f)
     if lm_cov_type == "unadjusted":
         partial_f = res.first_stage.diagnostics["f.stat"]
         out["sargan"] = float(res.sargan.stat)

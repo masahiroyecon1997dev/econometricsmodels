@@ -54,4 +54,4 @@ The post-estimation tests of `OLSResults` (`white_test()`, `breusch_pagan_test()
 
 ## See also
 
-[OLS](ols.md), [IV](iv.md) (endogenous regressors), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[OLS](ols.md), [IV](iv.md) (endogenous regressors; 2SLS also accepts [analytic weights](iv.md#weighted-2sls-for-example-grouped-data)), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

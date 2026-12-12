@@ -147,7 +147,7 @@ Each bullet is a situation that raises a `ValidationError`.
 **Columns**
 
 - A named column does not exist.
-- The same column is used in two roles (for example `y` also in `x`, or the weight column as `y`). A column used as both the WLS weight and a regressor is allowed.
+- The same column is used in two roles (for example `y` also in `x`, or the weight column as `y`). A column used as both the weight (WLS, IV) and a regressor is allowed.
 - For the Driscoll-Kraay `dk_time` column only `y` and the first column of `effects` are checked: it may also be one of the regressors, or the same column as the second column of `effects`.
 - `x` is empty, or names a column twice.
 - In FE, FEIV and RE, `effects` is empty (`ROLE_EMPTY`) or has more columns than the model supports (`EFFECTS_TOO_MANY`: five in FE and FEIV, two in RE), both checked first (step 4); or it names a column twice; or a column of `effects` is also `y` or one of the regressors.

@@ -12,6 +12,8 @@ Residuals are always the **structural residuals** \(\hat\varepsilon = y - X\hat\
 
 ## Weights: `weight`
 
+`weight` turns every formula on this page into its weighted version by scaling each row by \(\sqrt{w_i}\).
+
 With `weight` (2SLS only), the weights \(w_i > 0\) are **analytic weights**: the error variance is proportional to \(1 / w_i\), as in [WLS](wls.md). Frequency and probability (sampling) weights are not supported. The estimate is the 2SLS estimate of the data multiplied row by row by \(\sqrt{w_i}\): \(\tilde y_i = \sqrt{w_i}\,y_i\), \(\tilde X_i = \sqrt{w_i}\,X_i\) and \(\tilde Z_i = \sqrt{w_i}\,Z_i\), **including the constant column**, which becomes \(\sqrt{w_i}\). Every formula of this page then applies to the scaled data, with \(\tilde\varepsilon_i = \sqrt{w_i}\,\hat\varepsilon_i\) in place of \(\hat\varepsilon_i\): the covariance estimators, the first-stage statistics, the overidentification test, the Wu-Hausman test and the post-estimation diagnostics (`cragg_donald()`, `kleibergen_paap()` and `effective_f()`). The number of observations, the degrees of freedom and the small-sample corrections depend on \(n\), \(k\) and the number of clusters, not on the weights.
 
 - Multiplying all weights by a constant changes no result: the weights are not normalized.

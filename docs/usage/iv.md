@@ -98,14 +98,24 @@ weighted = IV(
     options=IVOptions(weight="group_size"),
 ).fit()
 
-print(weighted.params)
-print(weighted.residuals)  # on the original scale
+unweighted = IV(
+    grouped,
+    y="y",
+    x_exog=[],
+    x_endog=["endog1"],
+    instruments=["z1", "z2"],
+).fit()
+
+print(weighted.params, unweighted.params)  # the weights change the estimate
+print(weighted.residuals)  # on the original scale, in the units of y
 print(type(weighted.first_stage()["endog1"]).__name__)  # WLSResults
 ```
 
 The weights are not normalized, and multiplying all of them by a constant changes no result. Every statistic, including the overidentification and Wu-Hausman tests and the post-estimation weak-instrument diagnostics, is computed for the weighted model; `residuals` stay on the original scale, and `first_stage()` returns `WLSResults`. `c_stat()` is not available for a weighted fit. See [Definitions: IV](../methods/iv.md#weights-weight).
 
 ## Diagnostics and first-stage results
+
+With `IVOptions.weight`, every diagnostic below is computed on the weighted data (see [Weighted 2SLS](#weighted-2sls-for-example-grouped-data)); only `c_stat()` is not available.
 
 ```python
 print(two_sls.weak_instrument_f_statistics)  # {"endog1": ...}
@@ -164,7 +174,7 @@ If no statistic can be computed for your data, the method raises a `ComputationE
 
 ## Exogeneity and instrument validity, post-estimation
 
-`c_stat()` is the C statistic (difference-in-Hansen test). Like the weak-instrument diagnostics it is a method that `fit()` never calls, and it works for both estimators. It asks whether a chosen subset of the model's assumptions holds: that some endogenous variables are in fact exogenous, or that some excluded instruments are uncorrelated with the error. It estimates the model twice, with and without those assumptions (the tested moment conditions), and compares the two Hansen J statistics.
+`c_stat()` is the C statistic (difference-in-Hansen test). Like the weak-instrument diagnostics it is a method that `fit()` never calls, and it works for both estimators (but not for a fit with `IVOptions.weight`; see [Weighted 2SLS](#weighted-2sls-for-example-grouped-data)). It asks whether a chosen subset of the model's assumptions holds: that some endogenous variables are in fact exogenous, or that some excluded instruments are uncorrelated with the error. It estimates the model twice, with and without those assumptions (the tested moment conditions), and compares the two Hansen J statistics.
 
 ```python
 # Are the endogenous variables in fact exogenous?

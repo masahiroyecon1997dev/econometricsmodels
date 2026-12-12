@@ -22,7 +22,7 @@ Pass an `IVOptions` as `options=`. For an option whose default is `None`, the va
 | `raise_on_non_convergence` | Raise an error if iteration does not converge | `None` (`True`) | `gmm_type="iterated"` only |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 | `include_intercept` | Add a constant to `x_exog` | `True` | |
-| `weight` | Column of analytic weights (the error variance is proportional to `1 / weight`) | `None` | 2SLS only: with `estimator="gmm"` it raises `ValidationError`. Every weight must be finite and strictly positive; the column must differ from `y`. `residuals` stay on the original scale and `first_stage()` returns `WLSResults`. `c_stat()` is not available. See [Definitions: IV](../methods/iv.md#weights-weight) |
+| `weight` | Column of analytic weights (the error variance is proportional to `1 / weight`) | `None` | 2SLS only (`estimator="gmm"` raises `ValidationError`). Every weight must be finite and strictly positive, and the column must differ from `y`. The effects on the results are in [Definitions: IV](../methods/iv.md#weights-weight) |
 
 Which options go with which `cov_type` (an option set where it is not used raises a `ValidationError`):
 
@@ -45,6 +45,8 @@ The fields of the results are listed by purpose at the top of the results class 
 ::: econometricsmodels.IVOptions
 
 ::: econometricsmodels.IVResults
+
+With `IVOptions.weight`, `first_stage()` returns `WLSResults` instead of `OLSResults`, and `c_stat()` raises `ValidationError`.
 
 `IVResults.cragg_donald()`, `kleibergen_paap()` and `effective_f()` return these result types (see [Usage](../usage/iv.md#weak-instrument-diagnostics-post-estimation)):
 

@@ -1778,7 +1778,7 @@
     "method": "iv_weighted",
     "purpose": "linearmodels IV2SLS(weights=)による、重み付き2SLSの係数の分散共分散行列（設定ごと）。標準誤差のフィクスチャiv_weighted_crosscheck.jsonと同じケース。",
     "source_fixture": "iv_weighted_crosscheck.json",
-    "generated_at": "2026-12-12T08:43:00.639466+00:00",
+    "generated_at": "2026-12-12T09:04:03.206252+00:00",
     "r_version": "4.5.3",
     "ivreg2r_version": "0.1.0",
     "linearmodels_version": "7.1"

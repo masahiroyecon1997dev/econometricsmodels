@@ -67,9 +67,9 @@ class IV:
         options: Estimation options. Defaults to `IVOptions()`
             (`estimator="2sls"`, classical, with intercept,
             confidence_level=0.95) when omitted. `IVOptions.weight`
-            names a column of analytic weights (2SLS only): it may not
-            be the same column as `y`, but it may also be one of
-            `x_exog`, `x_endog` or `instruments`.
+            names a column of analytic weights (2SLS only). It must
+            differ from `y`; it may also be one of `x_exog`,
+            `x_endog` or `instruments`.
 
     Examples:
         >>> import polars as pl
@@ -125,12 +125,11 @@ class IV:
                 chosen `estimator`/`gmm_type`/`cov_type` does not
                 use (e.g. `cluster` without `cov_type="cluster"`,
                 `gmm_max_iter` with a `gmm_type` other than
-                `"iterated"`), a `weight` column that is the same as
-                `y`, contains a value that is not finite or not
-                strictly positive, or is given with
-                `estimator="gmm"`, too few instruments for
-                identification, or `y` constant with an intercept). A
-                subclass of `ValueError`.
+                `"iterated"`), `weight` being the same column as `y`,
+                containing a value that is not finite or not strictly
+                positive, or given with `estimator="gmm"`, too few
+                instruments for identification, or `y` constant with
+                an intercept). A subclass of `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. a singular first- or second-stage
                 design matrix, or a perfect fit of the structural
@@ -601,7 +600,7 @@ class IVResults:
 
         When `IVOptions.weight` is given, each regression is instead
         the WLS regression with the same weight, and the values are
-        `WLSResults`: the R-squared and the log-likelihood are the
+        `WLSResults`: the R² and the log-likelihood are the
         weighted ones and `residuals` are on the original scale. Like
         the `OLSResults` here, these results keep no training data, so
         `augment()` without `new_data` raises `ValidationError`;

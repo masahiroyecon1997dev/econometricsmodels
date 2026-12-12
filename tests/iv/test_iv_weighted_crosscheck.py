@@ -6,7 +6,8 @@
 
 - linearmodels `IV2SLS(weights=...)`（主）: 係数・標準誤差・共分散行列・t値・p値・信頼区間・
   R²・調整済みR²・全体F・自由度、Sargan・Wooldridgeの過剰識別検定（hc0）・
-  Wu-Hausman・第一段階の部分F。
+  Wu-Hausman・第一段階の部分F・Cragg-Donald・Kleibergen-Paapのrk LM（hc1以外）と
+  rk Wald F（hc0以外。robustのLMはhc0、Fはhc1に対応する）。
 - R `ivreg2r::ivreg2(weights=)`（独立実装）: 係数・標準誤差・R²・過剰識別検定・
   Cragg-Donald・識別不足の検定（classicalはAnderson LM、それ以外はKleibergen-Paap rk LM）。
 
@@ -19,8 +20,9 @@
 linearmodelsがχ²形式（本パッケージはF形式で、内生変数の数で割った値）なので、統計量に
 自由度（内生変数の数）を掛けて比べる。
 
-Kleibergen-Paapのrk Wald F・有効F・MOP・Stock-Yogoの臨界値には、重み付きの独立した
-参照が無い（`ivreg2r`はrobustでもCragg-Donaldを返す）ため比べない。
+有効F・MOP・Stock-Yogoの臨界値には、重み付きの独立した参照が無い（linearmodelsに有効Fは
+無く、`ivreg2r`のStock-Yogoの臨界値は重みに依らない）ため比べない。Kleibergen-Paapの
+rk Wald Fは、`ivreg2r`がrobustでもCragg-Donaldを返すので、linearmodelsとだけ比べる。
 """
 
 from __future__ import annotations
@@ -129,6 +131,28 @@ def test_matches_linearmodels(dataset: str, spec: str, name: str) -> None:
         result.wald_p_value, lm["f_p_value"], "wald p", rtol=RTOL, atol=ATOL
     )
     assert result.df_resid == lm["df_resid"]
+
+    # 弱操作変数の診断。linearmodelsのrobustのrk LMはhc0、rk Wald Fはhc1に対応するので、
+    # もう一方のcov_typeでは比べない。Cragg-Donaldの統計量はcov_typeに依らない。
+    cov_type = config["options"]["cov_type"]
+    kp = result.kleibergen_paap()
+    assert_close(
+        result.cragg_donald().statistic,
+        lm["cd_f"],
+        "cragg_donald",
+        rtol=RTOL,
+        atol=ATOL,
+    )
+    if cov_type != "hc1":
+        assert kp.rk_lm_statistic is not None
+        assert_close(
+            kp.rk_lm_statistic, lm["kp_lm"], "rk lm", rtol=RTOL, atol=ATOL
+        )
+    if cov_type != "hc0":
+        assert kp.rk_wald_f is not None
+        assert_close(
+            kp.rk_wald_f, lm["kp_f"], "rk wald f", rtol=RTOL, atol=ATOL
+        )
 
     if "sargan" in lm:
         assert result.overid_statistic is not None

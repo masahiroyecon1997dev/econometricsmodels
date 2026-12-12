@@ -36,6 +36,8 @@ jobs:
     name: pytest / ruff (py${{ matrix.python-version }})
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    # 止まったテストが6時間居座らないようにする（通常は13〜45分）。
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -93,8 +95,10 @@ jobs:
       # フィクスチャが、すべて一度はテストで比較されたこと（tests/support/_fixture_cov.py）を確認する。
       # --check-no-skips: スキップ・xfailになったテストが1件でもあれば失敗にする
       # （テストはスキップしない方針。.claude/rules/testing-policy.md）。
+      # faulthandler_timeout: 1テストが300秒を超えたら、全スレッドのスタックを出す
+      # （止まったテストと止まった場所を、キャンセル前のログに残す）。
       - name: pytest
-        run: uv run --no-sync pytest tests --check-error-coverage --check-cov-coverage --check-no-skips
+        run: uv run --no-sync pytest tests -o faulthandler_timeout=300 --check-error-coverage --check-cov-coverage --check-no-skips
 
       - name: ruff check
         run: uv run --no-sync ruff check .

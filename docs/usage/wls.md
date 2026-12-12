@@ -46,7 +46,7 @@ for row in result.params_table():
     print(row["param_name"], row["param"], row["std_error"], row["p_value"])
 ```
 
-`WLSResults.predict()` and `WLSResults.augment()` work exactly like their `OLSResults` counterparts (see [Predicted values](ols.md#predicted-values)); weights play no role in either the training-data or out-of-sample case.
+`WLSResults.predict()` and `WLSResults.augment()` work exactly like their `OLSResults` counterparts (see [Predicted values](ols.md#predicted-values)); `predict()` needs no weight column, and `augment()` returns the original-scale `predicted` and `residuals`, not the weighted ones.
 
 ## Post-estimation tests
 
@@ -57,9 +57,18 @@ The tests are applied to the **weighted** residuals \(\sqrt{w_i}\,\hat\varepsilo
 ```python
 sample = pl.DataFrame(
     {
-        "y": [1.9, 3.2, 1.1, 5.4, 3.3, -0.3, 4.6, 1.5, 0.4, 3.9, 6.1, -0.2, 1.2, 2.8, 0.9, 2.7],
-        "x1": [0.5, 1.2, -0.3, 2.1, 0.9, -1.4, 1.8, 0.2, -0.7, 1.5, 2.4, -1.1, 0.0, 1.0, -0.2, 0.8],
-        "w": [1.0, 2.0, 0.5, 3.0, 1.5, 0.8, 2.5, 1.0, 0.6, 2.0, 3.5, 0.7, 1.0, 1.8, 0.9, 1.4],
+        "y": [
+            1.9, 3.2, 1.1, 5.4, 3.3, -0.3, 4.6, 1.5,
+            0.4, 3.9, 6.1, -0.2, 1.2, 2.8, 0.9, 2.7,
+        ],
+        "x1": [
+            0.5, 1.2, -0.3, 2.1, 0.9, -1.4, 1.8, 0.2,
+            -0.7, 1.5, 2.4, -1.1, 0.0, 1.0, -0.2, 0.8,
+        ],
+        "w": [
+            1.0, 2.0, 0.5, 3.0, 1.5, 0.8, 2.5, 1.0,
+            0.6, 2.0, 3.5, 0.7, 1.0, 1.8, 0.9, 1.4,
+        ],
         "t": list(range(16)),
     }
 )
@@ -74,7 +83,9 @@ print(fitted.reset_test().p_value)
 print(fitted.durbin_watson_test("t").p_value)
 ```
 
-The weight column is read again from the data passed to `fit()`, so the results of `WLS.fit()` can run the tests even after a pickle round trip. The first-stage `WLSResults` of a weighted [IV](iv.md) fit support them too.
+With weights that suit the data, `white_test()` and `breusch_pagan_test()` should not reject; a small p-value means the weights do not remove the heteroskedasticity. In this example `"t"` is only the order of the rows (an illustration), which `breusch_godfrey_test()` and `durbin_watson_test()` need; a small p-value from them points to serial correlation of the weighted errors. `jarque_bera_test()` tests normality and `reset_test()` the functional form of the weighted model.
+
+The weight column is read again from the data passed to `fit()`, so the results of `WLS.fit()` can run the tests even after a pickle round trip (see [Pickling](../guide/pickling.md)). The `WLSResults` returned by `first_stage()` of a weighted [IV](iv.md) fit support them too.
 
 ## Covariance matrix of the coefficients
 

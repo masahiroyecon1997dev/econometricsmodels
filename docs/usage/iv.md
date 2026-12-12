@@ -127,7 +127,7 @@ first_stage = two_sls.first_stage()
 print(first_stage["endog1"].params)  # OLSResults for endog1 ~ x_exog + instruments
 ```
 
-Each first-stage result keeps the data passed to `fit()` (the same object as the `IVResults` holds, not a copy), so `augment()` and the post-estimation tests of [OLS](ols.md#diagnostics-white-test-for-heteroskedasticity) (of [WLS](wls.md#post-estimation-tests) for a weighted fit) work on it as on a regression fitted directly with `OLS` or `WLS`.
+Each first-stage result keeps the data passed to `fit()` (the same object as the `IVResults` holds, not a copy). `augment()` and the post-estimation tests therefore work on it as on a regression fitted directly with `OLS`, or with `WLS` for a weighted fit. See [OLS: diagnostics](ols.md#diagnostics-white-test-for-heteroskedasticity) and [WLS: post-estimation tests](wls.md#post-estimation-tests).
 
 `fit()` computes the following diagnostics:
 

@@ -143,8 +143,8 @@ class WLSResults:
     - Residuals: `residuals`.
     - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
       and `"residuals"` for the training data), `params_table()`.
-    - Post-estimation tests (never run by `fit()`; applied to the
-      weighted residuals): `white_test()`, `breusch_pagan_test()`,
+    - Post-estimation tests (never run by `fit()`; the weighted
+      residuals are tested): `white_test()`, `breusch_pagan_test()`,
       `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()`,
       `durbin_watson_test()`.
 
@@ -153,7 +153,10 @@ class WLSResults:
         by `WLS.fit()`. `residuals` are on the original (unweighted)
         scale, `y_i - x_i'β̂`, which differs from the weighted
         residuals `sqrt(w_i) * (y_i - x_i'β̂)` used in the standard error
-        computation and in the post-estimation tests.
+        computation and in the post-estimation tests. The weighted
+        residuals are not a property of the result, so a test run by
+        hand on `residuals` gives a different value from the methods
+        here.
     """
 
     def __init__(self, raw: _lib.WLSResult) -> None:
@@ -655,8 +658,9 @@ class WLSResults:
         `tseries::jarque.bera.test()`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It uses only the residuals, so it does not depend on
-        `cov_type` or on the model's data.
+        `fit()`. It uses only the weighted residuals, so it does not
+        depend on `cov_type` or on the regressors; only the weight
+        column is read again from the data passed to `fit()`.
 
         Returns:
             The test result, a `JarqueBeraTestResult`: `distribution` is

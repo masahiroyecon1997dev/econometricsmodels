@@ -84,6 +84,8 @@ _FIXTURE_MODULES = [
     "benchmark.iv.fixtures.generate_iv_gmm_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_weak_diagnostics_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_c_statistic_crosscheck_fixtures",
+    # Stock-Yogoの臨界値表は、データに依らずR ivreg2rの`diagnostics()`と照合する（`Rscript`必須）。
+    "benchmark.iv.fixtures.generate_iv_stock_yogo_ivreg2r_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_plm_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_panel_dk_kernel_fixtures",

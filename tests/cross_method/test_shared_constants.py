@@ -478,6 +478,8 @@ PINNED_LISTS = {
         iv_constants.C_STAT_WEIGHTS,
         ["classical", "robust", "hac"],
     ),
+    "iv.STOCK_YOGO_MAX_N_ENDOG": (iv_constants.STOCK_YOGO_MAX_N_ENDOG, 3),
+    "iv.STOCK_YOGO_MAX_EXCLUDED": (iv_constants.STOCK_YOGO_MAX_EXCLUDED, 30),
     "ols.WOOLDRIDGE_CASES": (
         list(linear_constants.WOOLDRIDGE_CASES),
         ["wage1", "gpa2", "mroz"],

@@ -118,3 +118,8 @@ C_STAT_CARD_TESTS = {
 # 重み（`gmm_weight_type`）。`cluster`はクラスター列が要るので別に扱う。HACのラグ数は固定。
 C_STAT_WEIGHTS = ["classical", "robust", "hac"]
 C_STAT_HAC_LAGS = 2
+
+# Stock-Yogoの臨界値表のクロスチェック（R ivreg2r）の範囲。内生変数の数は1〜3（相対バイアスの表の最大。
+# サイズの表は2まで）、除外操作変数の数は内生変数の数以上30まで（本実装の表の最大。ivreg2rは100まで持つ）。
+STOCK_YOGO_MAX_N_ENDOG = 3
+STOCK_YOGO_MAX_EXCLUDED = 30

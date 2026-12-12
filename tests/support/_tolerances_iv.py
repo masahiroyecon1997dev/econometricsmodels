@@ -110,6 +110,13 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     "iv_weak_diagnostics_crosscheck": {
         "rtol": 1e-10,
     },
+    # --- Stock-Yogoの臨界値表の独立クロスチェック（R ivreg2r）。 ---
+    # 臨界値は小数2桁の表の値で、本実装の表（Stock-Yogoの章の転記）とivreg2r（Stataのivreg2由来の表）
+    # は同じ値を持つ。実測の差は、内生変数の数以上30までの`K2`の全87セルで0。許容誤差は基本の相対`RTOL_MACHINE_PRECISION`（1e-8）。
+    "iv_stock_yogo_ivreg2r_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": 0.0,
+    },
     # --- C統計量（`IVResults.c_stat()`）。リファレンスはlinearmodelsの`c_stat`（内生変数の
     # 外生性）と、`IVGMM`の部品を使った別計算（除外操作変数の直交性）、それらと一致を確認した
     # numpy版のオラクル（`c_statistic_oracle.py`）。 ---

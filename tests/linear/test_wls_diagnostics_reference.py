@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 from functools import partial
 
+import numpy as np
 import pytest
 from _assertions import assert_close
 from _constants import BENCHMARKS_DIR
@@ -33,6 +34,7 @@ from econometricsmodels import WLS, WLSOptions, WLSResults
 
 from benchmark.linear.constants import (
     WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
+    WLS_DIAGNOSTIC_EXTRA_COLUMN,
     WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
     wls_diagnostic_synthetic_cases,
@@ -52,11 +54,12 @@ _close_ill_p = partial(
 # `linear_reset`のF版が桁落ちするケース（`ols_reset_reference`の注記と同じ理由）。
 ILL_CONDITIONED_RESET_F_CASES = frozenset({"many_regressors"})
 
-# 非既定の冪(2, 3, 4)のRESETで、statsmodelsの`linear_reset`が生の冪の回帰で桁落ちするケース。
-# `scale_variance_mild`は相対1.4e-8ずれるだけなので`rtol_ill_conditioned`で比べる。
-# `many_regressors`は説明変数が多く冪が高いためF・LMとも1〜10%ずれる（Rのクロスチェック
-# `test_wls_diagnostics_crosscheck.py`は同じケースを機械精度で照合している）ので、ここでは照合しない。
-RESET_EXTRA_POWERS_ILL_CONDITIONED = frozenset({"scale_variance_mild"})
+# 非既定の冪(2, 3, 4)のRESETで、statsmodelsの`linear_reset`が生の冪の回帰で桁落ちするケース
+# （実測と根拠は`tests/support/_tolerances_linear.py`の`wls_diagnostics_reference`）。
+# `scale_variance_mild`はF統計量だけが相対1.4e-8ずれるので、その1項目だけ`rtol_reset_extra_powers_f`で比べる。
+# `many_regressors`はF・LMとも0.5〜10%ずれるので、ここでは照合しない（Rのクロスチェック
+# `test_wls_diagnostics_crosscheck.py`は同じケースを機械精度で照合している）。
+RESET_EXTRA_POWERS_F_ILL_CONDITIONED = frozenset({"scale_variance_mild"})
 RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE = frozenset({"many_regressors"})
 
 CASES = [
@@ -210,17 +213,49 @@ def test_reset_non_default_powers_matches_statsmodels(
     res = fitted[(group, name)]
     ref = reference[group][name]["reset_extra_powers"]
     label = f"{group}/{name}/reset_extra_powers"
-    close, close_p = (
-        (_close_ill, _close_ill_p)
-        if name in RESET_EXTRA_POWERS_ILL_CONDITIONED
-        else (_close, _close_p)
+    close_f = (
+        partial(
+            assert_close,
+            rtol=REF["rtol_reset_extra_powers_f"],
+            atol=REF["atol"],
+        )
+        if name in RESET_EXTRA_POWERS_F_ILL_CONDITIONED
+        else _close
     )
     powers = tuple(ref["powers"])
     assert powers == WLS_DIAGNOSTIC_RESET_EXTRA_POWERS
     f = res.reset_test(powers=powers, statistic="f")
-    close(f.statistic, ref["f"], f"{label}/f")
-    close_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
+    close_f(f.statistic, ref["f"], f"{label}/f")
+    _close_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
     assert (f.df, f.df_denom) == (ref["df"], ref["f_df_denom"]), label
     lm = res.reset_test(powers=powers)
-    close(lm.statistic, ref["lm"], f"{label}/lm")
-    close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")
+    _close(lm.statistic, ref["lm"], f"{label}/lm")
+    _close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")
+
+
+def _koenker_lm(u: np.ndarray, columns: np.ndarray) -> float:
+    """`u^2`を定数と`columns`に回帰した`n * R^2`（Koenker版のBreusch-Pagan）。"""
+    design = np.column_stack([np.ones(len(u)), columns])
+    y = u**2
+    fitted = design @ np.linalg.lstsq(design, y, rcond=None)[0]
+    r2 = 1.0 - np.sum((y - fitted) ** 2) / np.sum((y - y.mean()) ** 2)
+    return len(u) * r2
+
+
+@pytest.mark.parametrize(("group", "name"), SYNTHETIC_CASES)
+def test_breusch_pagan_variables_reference_is_sensitive_to_weighting_them(
+    reference, fitted, group, name
+):
+    """`variables=`の照合が、補助変数に重みを掛けた実装を見分けられることの確認。同じ`z_extra`に
+    `sqrt(w)`を掛けて補助回帰した統計量は、フィクスチャの値（掛けない）と明確に異なる。"""
+    case = load_synthetic_case(name)
+    sqrt_w = np.sqrt(case.df["weight"].to_numpy())
+    wresid = fitted[(group, name)].residuals.to_numpy() * sqrt_w
+    z = case.df[WLS_DIAGNOSTIC_EXTRA_COLUMN].to_numpy()
+    expected = reference[group][name]["breusch_pagan_variables"]["outside"][
+        "lm"
+    ]
+    # 掛けない補助変数は、フィクスチャ（statsmodels）とnumpyの手計算が一致する。
+    _close(_koenker_lm(wresid, z), expected, f"{name}/unweighted")
+    weighted = _koenker_lm(wresid, z * sqrt_w)
+    assert abs(weighted - expected) > 1e-3 * abs(expected), name

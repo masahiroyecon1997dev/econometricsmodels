@@ -99,11 +99,17 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # 作る本実装と1.6e-6（F）・3.2e-6（p値）ずれる（OLSの`ols_reset_reference`と同じ。LM版は
     # 1.4e-10で一致）。この1ケースだけ`rtol_ill_conditioned`（実測の約3倍）で比べる。p値は絶対誤差の
     # フロアを使わず相対誤差のみで比べる。
+    # 非既定の冪`(2, 3, 4)`のRESET（`reset_extra_powers`）も同じ桁落ちを受ける。`scale_variance_mild`は
+    # F統計量だけが相対1.4e-8ずれる（p値は2.3e-9、LM版は1.7e-12で一致）ので、その1項目だけ
+    # `rtol_reset_extra_powers_f`（実測の約3.5倍）で比べる。`many_regressors`は`linear_reset`のF版が
+    # 1.075（本実装・Rは0.973、約10%）、残差二乗和から作ったLM版が3.033（本実装・Rは3.047、約0.5%）と、
+    # 生の冪の回帰（ほぼ共線）が桁落ちするためstatsmodelsとは照合しない（Rのクロスチェックで機械精度一致）。
     "wls_diagnostics_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
         "atol_p_value": 0.0,
         "rtol_ill_conditioned": 1e-5,
+        "rtol_reset_extra_powers_f": 5e-8,
     },
     # WLSの事後診断と独立実装（R。変換後データの重みなし`lm`に`lmtest`・`tseries`を当てる）の比較。
     # 閉形式のため機械精度一致（実測最大相対誤差は4.4e-12以下）。厳密なDurbin-Watson p値は、Rが実装する

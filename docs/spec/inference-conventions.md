@@ -16,6 +16,8 @@
 
 **`stat_df`と`df_resid`の関係**: `stat_df`は実際にp値・信頼区間に使った自由度で、`df_resid`と一致するとは限らない（上記のcluster）。統計量がNaN/`None`のときは自由度も`None`。名前から分布が一意に決まらない`wald_*`（IV・Tobit）だけ`*_dist`を持つ。
 
+**t分布の臨界値（信頼区間）の精度**: `statrs`の`StudentsT::inverse_cdf`は自由度が大きいと精度が落ちる（AS 64のニュートン法が`1e-7`のステップで打ち切られ、`y = df/(df+t²)`の誤差が約`df/2`倍で残り、`1 - y`が小さいので`t`の相対誤差に効く。`df=2e4`・水準0.9で約`2e-7`、`df=1e6`・水準0.8で約`3e-4`）。そこで`engine::shared::inference::critical_value`は、分布ごとの`UpperQuantile`で上側分位点を求め、`StudentsT`だけ`statrs`の値を初期値に`sf(t) - tail = 0`をニュートン法で最大3回仕上げる（正規分布は従来どおり`inverse_cdf`）。精度の下限は`statrs`の`sf`自身（`beta_reg`の絶対誤差約`1e-11`）で、通常の水準（`tail`が0.005〜0.1）で`df ≲ 2e4`は約`5e-12`、`df=1e5`は約`2e-10`、`df=1e6`は約`1e-9`。`tail`が`1e-8`以下や0.5付近、`df`が1〜2の極端な裾は対象外。p値の`sf`も同じ精度の限界を持つ（`statrs`の`beta_reg`）。これより上が要るなら不完全ベータの自前実装が必要になる。テストは`engine/src/shared/inference.rs`のscipyとの比較。
+
 ## 2. ベンチマーク照合上の注意（他パッケージの既定値との違いの内部側）
 
 利用者向けの違いは公開ページを参照。ここでは照合の実務上の扱いのみ記す。

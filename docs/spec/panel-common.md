@@ -177,8 +177,10 @@ FE/REのClassical/HC1-3以外の全cov_typeに広げたもの）。`df_resid`自
 ### 4.2 系統横断で共有する部品
 
 1. **t/z検定の後処理**: `std_err`/`stat`/`p_value`/`conf_low`/`conf_high`の計算は、
-   `statrs::distribution::ContinuousCDF`をジェネリックに取る関数として`engine/src/shared/inference.rs`に
-   置く。OLS・nonlinear（限界効果を含む）・FE/RE・IVの2SLS（t分布）・GMM（z分布、
+   `statrs::distribution::ContinuousCDF`をジェネリックに取る関数（臨界値を求める`critical_value`と
+   `inference_table`だけは、分布ごとの精度で上側分位点を返す`UpperQuantile`を取る。t分布の
+   臨界値の精度は[`inference-conventions.md`](./inference-conventions.md)1章）として
+   `engine/src/shared/inference.rs`に置く。OLS・nonlinear（限界効果を含む）・FE/RE・IVの2SLS（t分布）・GMM（z分布、
    [`iv-spec.md`](./iv-spec.md)3.3節）が使う。
 2. **`engine_pybind`の`cov_type`文字列のパースと`cluster`等の列の抽出**は、手法間で同じになる部分を
    共通関数にする。

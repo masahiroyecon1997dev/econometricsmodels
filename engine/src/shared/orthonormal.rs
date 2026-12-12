@@ -230,6 +230,11 @@ impl OrthonormalDesign {
         })
     }
 
+    /// `Q`を組み立てているか（[`Self::new_checked_owned_without_q`]で作った設計では`false`）。
+    pub(crate) fn has_q(&self) -> bool {
+        self.reflectors.is_none()
+    }
+
     /// 直交化した設計行列`Q`（n×k）。meat構築部品に`x`として渡す。
     ///
     /// # Panics

@@ -167,6 +167,10 @@ pub(super) fn fit_re(
         input.dep_var_name().to_string(),
     )
     .map_err(|source| PanelError::QuasiDemeanedRegressionFailed { source })?;
+    // 準偏差変換後の列は`OlsInput`が行列として持つので、`Vec`の列は解放する（以降の最終回帰・共分散・
+    // ハウスマン検定は`estimator.input()`の列を借りる。同じ列を二重に持たない）。
+    drop(y);
+    drop(x_all);
     let estimator = OlsEstimator::fit_auxiliary(ols_input, CovType::Classical, confidence_level)
         .map_err(|source| PanelError::QuasiDemeanedRegressionFailed { source })?;
 
@@ -284,11 +288,15 @@ pub(super) fn fit_re(
     // ハウスマン検定（`re-spec.md`3.7節、`re.rs`のモジュールdoc「ハウスマン検定」参照）。
     // 比較用の内部FEは、分散成分の推定（`variance_components`）が返すFE推定量（RE本体と同じ
     // 個体効果構造、1-wayはentity、2-wayはentity+time）を再利用する。
+    let transformed = estimator.input();
+    let hausman_x: Vec<&[f64]> = (1..transformed.k())
+        .map(|j| transformed.x().col_as_slice(j))
+        .collect();
     let hausman_result = re_hausman_test(
         &fe_for_sigma2_eps,
         &time_varying,
-        &y,
-        &x_all[1..],
+        transformed.y().col_as_slice(0),
+        &hausman_x,
         &param_names[1..],
         input.dep_var_name(),
         &cov_type,

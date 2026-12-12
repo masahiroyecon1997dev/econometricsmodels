@@ -172,7 +172,7 @@ fn re_hausman_test_returns_none_when_auxiliary_regression_is_rank_deficient() {
     let fe = FeEstimator::fit(fe_input, FeEffects::OneWay, FeCovType::Classical, 0.95).unwrap();
     // `x*`に同じ列を2回入れて、補助回帰の設計行列を（`x̃`の識別可否とは無関係に）
     // 完全共線にする。
-    let x_star = vec![fe.input().x()[0].clone(), fe.input().x()[0].clone()];
+    let x_star = [fe.input().x()[0].as_slice(), fe.input().x()[0].as_slice()];
 
     let result = re_hausman_test(
         &fe,

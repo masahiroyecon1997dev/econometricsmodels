@@ -14,6 +14,10 @@ FE-2SLSの参照（R fixest: `fe_iv.json`、R plm: `fe_iv_plm_crosscheck.json`�
 丁度識別のHC2・HC3は、R `ivreg` + `sandwich`（`fe_iv_dummy_crosscheck.json`）と比べる
 （`reduction_hc_cases()`。過剰識別はFE-2SLSと同じレバレッジの定義ではないので還元できない）。
 
+`n_obs`・`df_model`・`df_resid`・吸収した効果の数（fixest）と`df_resid`（plm）も、還元した値と同じ。
+R²（within・between・overall）は還元で比べられない: fixestのR²は構造残差でなく第2段階の残差で作るので、
+FE-2SLSの構造残差のR²と定義が違う（`docs/guide/verification-details.md`のR²の項）。
+
 この還元は、主リファレンス（`IVGMM`）が持たないDK・時点クラスター・入れ子のクラスターの小標本補正
 （手書きのスカラー、`K`の数え方を含む）と、Hansen Jの`(n − n_absorbed)/n`の再スケールを、
 fixestの値により独立に確かめる。
@@ -98,6 +102,8 @@ def test_the_reference_cases_are_not_empty(reference) -> None:
 def test_just_identified_fe_iv_gmm_reduces_to_fe_2sls(
     fixtures, reference, case
 ) -> None:
+    """`reduction_cases()`の全ケース（重みが`(Z'Z)⁻¹`の定数倍のとき、丁度識別のとき）の係数・標準誤差・
+    z統計量・共分散行列・観測数と自由度を、FE-2SLSの参照と比べる。"""
     res = fit_case(case)
     ref = _fe_iv_leaf(fixtures[reference], case)
     label = f"{case.label}/{reference}"
@@ -124,6 +130,14 @@ def test_just_identified_fe_iv_gmm_reduces_to_fe_2sls(
     assert_cov_params_close(
         res.cov_params, ref["cov_params"], label, rtol=RTOL
     )
+    # 自由度と観測数。GMMの`df_*`は吸収した効果の数を使い、FE-2SLSと同じ値になる。plmは`df_resid`だけを持つ。
+    assert res.df_resid == ref["df_resid"], f"{label}/df_resid"
+    if reference == "fixest":
+        # キーが無ければ失敗させる（再生成でキーが落ちても黙って通さない）。
+        assert res.n_obs == ref["n_obs"], f"{label}/n_obs"
+        assert res.df_model == ref["df_model"], f"{label}/df_model"
+        # 吸収した効果の数は結果の属性に無く、`df_model − 傾き係数の数`から求める（`df_model`の検査と同じ根拠）。
+        assert res.df_model - len(res.params) == ref["n_absorbed"], label
 
 
 @pytest.mark.parametrize(

@@ -818,7 +818,7 @@ def test_iv_first_stage_results_keep_their_data_through_a_round_trip(
 ) -> None:
     """`IVResults.first_stage()`の結果も元のデータを持つので、往復した後も`augment()`と
     事後診断が使える。`IVResults`ごと往復しても、第一段階の結果だけを往復しても同じ
-    （重みありの第一段階は`WLSResults`で、事後診断は無い）。"""
+    （重みありの第一段階は`WLSResults`で、重みの列名を持つので同じ診断が使える）。"""
     fitted = _fit_iv_two_endogenous(variant)
     original = fitted.first_stage()
     if alone:
@@ -832,8 +832,6 @@ def test_iv_first_stage_results_keep_their_data_through_a_round_trip(
         clone = restored[name]
         assert _same(first.params, clone.params)
         assert clone.augment().equals(first.augment())
-        if variant == "2sls_weighted":
-            continue
         for method, args in FIRST_STAGE_TESTS:
             assert _same(
                 getattr(first, method)(*args).to_dict(),

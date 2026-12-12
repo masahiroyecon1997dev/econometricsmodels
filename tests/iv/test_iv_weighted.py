@@ -20,6 +20,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close
 from _errors import raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     IV,
     WLS,
@@ -34,6 +35,7 @@ X_EXOG = ["x1", "x2"]
 X_ENDOG = ["q1"]
 INSTRUMENTS = ["z1", "z2", "z3"]
 COV_TYPES = ["classical", "hc0", "hc1"]
+FIRST_STAGE_DIAGNOSTICS = TOLERANCES["iv_first_stage_diagnostics"]
 
 
 @pytest.fixture(scope="module")
@@ -306,7 +308,12 @@ def test_first_stage_diagnostics_match_the_direct_wls(data, cov_type):
         assert ours.keys() == expected.keys(), label
         for key, value in expected.items():
             if isinstance(value, float):
-                _assert_close(ours[key], value, 1e-10, f"{label}/{key}")
+                assert_close(
+                    ours[key],
+                    value,
+                    f"{label}/{key}",
+                    **FIRST_STAGE_DIAGNOSTICS,
+                )
             else:
                 assert ours[key] == value, f"{label}/{key}"
 

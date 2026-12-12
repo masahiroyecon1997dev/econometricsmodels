@@ -26,6 +26,7 @@ from pathlib import Path
 import pytest
 from _constants import DATA_DIR, MARGEFF_AT
 from _dtype_helpers import make_frame
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -1653,3 +1654,45 @@ def test_tests_do_not_import_fixture_generator_scripts():
         if module.startswith("benchmark.") and ".fixtures.generate_" in module
     )
     assert offenders == []
+
+
+# ── 公開ドキュメントに書いた許容誤差 ──────────────────────────────────
+
+
+def _documented(value: float) -> str:
+    """`1e-05`を、ドキュメントの書き方（`1e-5`）にする。"""
+    mantissa, exponent = f"{value:.0e}".split("e")
+    return f"`{mantissa}e-{abs(int(exponent))}`"
+
+
+@pytest.mark.parametrize(
+    ("key", "name", "needle"),
+    [
+        ("wls_diagnostics_reference", "rtol", "WLS post-estimation tests"),
+        (
+            "wls_diagnostics_reference",
+            "rtol_ill_conditioned",
+            "WLS post-estimation tests",
+        ),
+        (
+            "wls_diagnostics_crosscheck",
+            "atol_dw_exact",
+            "WLS post-estimation tests",
+        ),
+        ("wls_diagnostics_api", "rtol", "WLS post-estimation tests"),
+    ],
+)
+def test_verification_guide_states_the_wls_diagnostic_tolerances(
+    key, name, needle
+):
+    """`docs/guide/verification.md`のWLS診断の行に、テストが使う許容誤差が書かれている。"""
+    value = TOLERANCES[key][name]
+    rows = [
+        line
+        for line in (TESTS_DIR.parent / "docs/guide/verification.md")
+        .read_text()
+        .splitlines()
+        if line.startswith(f"| {needle}")
+    ]
+    assert rows, needle
+    assert any(_documented(value) in row for row in rows), (key, name, value)

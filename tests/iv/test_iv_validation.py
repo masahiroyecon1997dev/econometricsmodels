@@ -583,6 +583,65 @@ def test_first_stage_augment_with_new_data_appends_only_predicted(iv_dataset):
     assert augmented.columns == ["x1", "z1", "z2", "predicted"]
 
 
+@pytest.fixture(params=["unweighted", "weighted"])
+def first_stage_result(request, iv_dataset):
+    """重みなし（`OLSResults`）と重みあり（`WLSResults`）の第一段階。`new_data`の検査は
+    どちらも`OLS`・`WLS`と同じ経路を通る。"""
+    if request.param == "weighted":
+        df = iv_dataset.with_columns(
+            w=1.0 + (pl.int_range(pl.len()) % 3).cast(pl.Float64)
+        )
+        res = our_fit(df, options=IVOptions(weight="w"))
+    else:
+        res = our_fit(iv_dataset)
+    return res.first_stage()["endog1"]
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_missing_column_raises(
+    first_stage_result, method
+):
+    new_data = pl.DataFrame({"x1": [1.0, 2.0], "z1": [0.5, 0.1]})  # z2が無い
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="z2",
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_null_raises(first_stage_result, method):
+    new_data = pl.DataFrame(
+        {"x1": [1.0, None], "z1": [0.5, 0.1], "z2": [0.2, 0.3]}
+    )
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column="x1",
+        count=1,
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_non_finite_raises(first_stage_result, method):
+    new_data = pl.DataFrame(
+        {"x1": [1.0, float("nan")], "z1": [0.5, 0.1], "z2": [0.2, 0.3]}
+    )
+    with raises_error(
+        ErrorCode.COLUMN_NON_FINITE,
+        column="x1",
+        value="nan",
+        row=1,
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
+
+
 # ── ValidationError（オプション） ─────────────────────────────────────
 
 

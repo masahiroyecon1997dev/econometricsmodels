@@ -27,7 +27,7 @@ from _assertions import (
     assert_close,
     assert_differs,
 )
-from _errors import raises_error
+from _errors import approx_param, raises_error
 from _helpers import CASE_SPELLINGS, ROW_TIME
 from _tolerances import TOLERANCES
 from _wls_diagnostics_cases import WlsDiagnosticCase, load_synthetic_case
@@ -418,3 +418,350 @@ def test_diagnostics_work_when_the_weight_column_is_also_a_regressor():
     res = WLS(df, case.y, [*case.x, "weight"], "weight").fit()
     assert isinstance(res.white_test(), WhiteTestResult)
     assert np.isfinite(res.durbin_watson_test(ROW_TIME).statistic)
+
+
+# ── 引数と、再抽出する列（time・variables）の検証 ───────────────────────
+#
+# WLSの診断は`fit()`に渡したデータから`time`・`variables`・重みの列を取り出し直す別の経路なので、
+# OLSの診断テストで代替せず、WLSの結果から同じ検査が働くことを確かめる。
+
+
+def _baseline_fit(df: pl.DataFrame | None = None):
+    return _fit_wls(load_synthetic_case("baseline"), df)
+
+
+def _baseline_df() -> pl.DataFrame:
+    return load_synthetic_case("baseline").df
+
+
+TIME_CALLS = [
+    ("breusch_godfrey", lambda r, t: r.breusch_godfrey_test(t, 1)),
+    ("durbin_watson", lambda r, t: r.durbin_watson_test(t)),
+]
+
+
+@pytest.mark.parametrize(
+    ("label", "call"), TIME_CALLS, ids=[c[0] for c in TIME_CALLS]
+)
+class TestTimeColumn:
+    @pytest.mark.parametrize("time", [1, None, ["t"]])
+    def test_time_that_is_not_a_str_raises_type_error(self, label, call, time):
+        with pytest.raises(TypeError, match="time"):
+            call(_baseline_fit(), time)
+
+    def test_time_column_with_ties_raises_validation_error(self, label, call):
+        df = _baseline_df().with_columns((pl.col(ROW_TIME) // 2).alias("tie"))
+        with raises_error(
+            ErrorCode.COLUMN_VALUES_TIED,
+            column="tie",
+            first_row=0,
+            second_row=1,
+            argument="time",
+            data_argument="data",
+        ):
+            call(_baseline_fit(df), "tie")
+
+    @pytest.mark.parametrize(
+        "dtype", [pl.Int64, pl.Float64, pl.Date, pl.Datetime("us")], ids=str
+    )
+    def test_time_column_with_missing_values_raises_validation_error(
+        self, label, call, dtype
+    ):
+        df = _baseline_df()
+        t = df[ROW_TIME].cast(pl.Int32).cast(dtype).to_list()
+        t[5] = None
+        df = df.with_columns(pl.Series("tn", t, dtype=dtype))
+        with raises_error(
+            ErrorCode.COLUMN_CONTAINS_NULL,
+            column="tn",
+            count=1,
+            argument="time",
+            data_argument="data",
+        ):
+            call(_baseline_fit(df), "tn")
+
+    @pytest.mark.parametrize(
+        "bad", [float("nan"), float("inf"), float("-inf")], ids=str
+    )
+    def test_float_time_column_with_non_finite_values_raises_validation_error(
+        self, label, call, bad
+    ):
+        df = _baseline_df()
+        t = df[ROW_TIME].cast(pl.Float64).to_list()
+        t[3] = bad
+        df = df.with_columns(pl.Series("tf", t, dtype=pl.Float64))
+        with raises_error(
+            ErrorCode.COLUMN_NON_FINITE,
+            column="tf",
+            value=approx_param(bad),
+            row=3,
+            argument="time",
+            data_argument="data",
+        ):
+            call(_baseline_fit(df), "tf")
+
+    def test_time_column_with_an_unsupported_dtype_raises_validation_error(
+        self, label, call
+    ):
+        df = _baseline_df().with_columns(
+            pl.col(ROW_TIME).cast(pl.String).alias("label")
+        )
+        with raises_error(
+            ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
+            column="label",
+            dtype="String",
+            argument="time",
+            data_argument="data",
+        ):
+            call(_baseline_fit(df), "label")
+
+
+def test_time_is_required():
+    res = _baseline_fit()
+    with pytest.raises(TypeError):
+        res.durbin_watson_test()  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        res.breusch_godfrey_test()  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize(
+    "nlags", [True, 2.0, "2", None], ids=["bool", "float", "str", "none"]
+)
+def test_nlags_that_is_not_an_int_raises_type_error(nlags):
+    with pytest.raises(TypeError, match="nlags"):
+        _baseline_fit().breusch_godfrey_test(ROW_TIME, nlags)
+
+
+@pytest.mark.parametrize(
+    ("argument", "value"), [("alternative", "both"), ("method", "pan")]
+)
+def test_unknown_durbin_watson_choice_raises_validation_error(argument, value):
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option=argument,
+        value=value,
+        allowed=(
+            ["greater", "less", "two-sided"]
+            if argument == "alternative"
+            else ["exact", "normal"]
+        ),
+    ):
+        _baseline_fit().durbin_watson_test(ROW_TIME, **{argument: value})
+
+
+@pytest.mark.parametrize("argument", ["alternative", "method"])
+def test_durbin_watson_choice_that_is_not_a_str_raises_type_error(argument):
+    with pytest.raises(TypeError, match=argument):
+        _baseline_fit().durbin_watson_test(ROW_TIME, **{argument: 1})
+
+
+def test_options_are_keyword_only():
+    res = _baseline_fit()
+    with pytest.raises(TypeError):
+        res.durbin_watson_test(ROW_TIME, "greater")  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        res.breusch_pagan_test(None, "lm", False)  # type: ignore[misc]
+
+
+@pytest.mark.parametrize(
+    "method",
+    [
+        "white_test",
+        "breusch_pagan_test",
+        "reset_test",
+    ],
+)
+def test_statistic_that_is_not_a_str_raises_type_error(method):
+    with pytest.raises(TypeError):
+        getattr(_baseline_fit(), method)(statistic=1)
+
+
+@pytest.mark.parametrize("studentize", [1, 0, "yes", None, 1.0])
+def test_non_bool_studentize_raises_type_error(studentize):
+    with pytest.raises(TypeError, match="studentize"):
+        _baseline_fit().breusch_pagan_test(studentize=studentize)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "powers", [2, "2,3", None, 2.0, {2, 3}, np.array([2, 3]), range(2, 4)]
+)
+def test_powers_that_is_not_a_list_or_tuple_raises_type_error(powers):
+    with pytest.raises(TypeError, match="powers must be a list or tuple"):
+        _baseline_fit().reset_test(powers=powers)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "powers", [[2, "3"], (2, 3.0), [True, 3], (2, None), [2.5]]
+)
+def test_powers_element_that_is_not_an_int_raises_type_error(powers):
+    with pytest.raises(TypeError, match=r"powers\[\d\] must be an int"):
+        _baseline_fit().reset_test(powers=powers)
+
+
+@pytest.mark.parametrize(
+    ("powers", "shown"),
+    [
+        ((), "[]"),
+        ((2, 2), "[2, 2]"),
+        ((1, 3), "[1, 3]"),
+        ((0,), "[0]"),
+        ((-2, 3), "[-2, 3]"),
+    ],
+)
+def test_invalid_powers_raise_validation_error(powers, shown):
+    with raises_error(ErrorCode.RESET_POWERS_INVALID, value=shown):
+        _baseline_fit().reset_test(powers=powers)
+
+
+# `breusch_pagan_test(variables=...)`は、モデルの列と同じく元の列を重みを掛けずに取り出し直す。
+
+
+@pytest.mark.parametrize(
+    "variables", ["x1", ("x1", "x2"), {"x1"}, 1, pl.Series(["x1"])]
+)
+def test_variables_that_is_not_a_list_raises_type_error(variables):
+    with pytest.raises(
+        TypeError,
+        match=msgs.escaped(
+            msgs.VARIABLES_NOT_A_LIST,
+            type_name=msgs.fully_qualified_type_name(variables),
+        ),
+    ):
+        _baseline_fit().breusch_pagan_test(variables=variables)
+
+
+def test_variables_element_that_is_not_a_str_raises_type_error():
+    with pytest.raises(
+        TypeError,
+        match=msgs.escaped(
+            msgs.VARIABLES_ELEMENT_NOT_STR, index=1, type_name="int"
+        ),
+    ):
+        _baseline_fit().breusch_pagan_test(variables=["x1", 2])
+
+
+def test_empty_variables_raises_validation_error():
+    with raises_error(ErrorCode.ROLE_EMPTY, argument="variables"):
+        _baseline_fit().breusch_pagan_test(variables=[])
+
+
+def test_duplicate_variables_raise_validation_error():
+    with raises_error(
+        ErrorCode.ROLE_DUPLICATE_COLUMN, column="x1", argument="variables"
+    ):
+        _baseline_fit().breusch_pagan_test(variables=["x1", "x2", "x1"])
+
+
+def test_constant_variables_raise_validation_error():
+    df = _baseline_df().with_columns(pl.lit(3.0).alias("c"))
+    with raises_error(
+        ErrorCode.DIAGNOSTIC_VARIABLES_CONSTANT, test="BREUSCH_PAGAN"
+    ):
+        _baseline_fit(df).breusch_pagan_test(variables=["c"])
+
+
+def test_missing_variable_column_raises_validation_error():
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="nope",
+        argument="variables",
+        data_argument="data",
+    ):
+        _baseline_fit().breusch_pagan_test(variables=["x1", "nope"])
+
+
+def test_variable_with_an_unsupported_dtype_raises_validation_error():
+    df = _baseline_df().with_columns(pl.lit("a").alias("label"))
+    with raises_error(
+        ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
+        column="label",
+        dtype="String",
+        argument="variables",
+        data_argument="data",
+    ):
+        _baseline_fit(df).breusch_pagan_test(variables=["label"])
+
+
+def test_variable_with_missing_values_raises_validation_error():
+    df = _baseline_df().with_columns(
+        pl.when(pl.int_range(pl.len()) == 3)
+        .then(None)
+        .otherwise(pl.col("x2"))
+        .alias("z")
+    )
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column="z",
+        count=1,
+        argument="variables",
+        data_argument="data",
+    ):
+        _baseline_fit(df).breusch_pagan_test(variables=["z"])
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")], ids=str)
+def test_variable_with_non_finite_values_raises_validation_error(value):
+    df = _baseline_df().with_columns(
+        pl.when(pl.int_range(pl.len()) == 2)
+        .then(value)
+        .otherwise(pl.col("x2"))
+        .alias("z")
+    )
+    with raises_error(
+        ErrorCode.COLUMN_NON_FINITE,
+        column="z",
+        value=approx_param(value),
+        row=2,
+        argument="variables",
+        data_argument="data",
+    ):
+        _baseline_fit(df).breusch_pagan_test(variables=["z"])
+
+
+def test_explicit_variables_are_not_weighted():
+    """`variables`に元の列を渡すと既定（モデルの説明変数）と同じ。重みを掛けた列は使わない。"""
+    case = load_synthetic_case("heteroskedastic")
+    res = _fit_wls(case)
+    assert_close(
+        res.breusch_pagan_test(variables=list(case.x)).statistic,
+        res.breusch_pagan_test().statistic,
+        "explicit variables",
+        rtol=API["rtol"],
+        atol=API["atol_statistic"],
+    )
+
+
+# ── ComputationError ────────────────────────────────────────────────────
+#
+# 診断が`ComputationError`になるのは、重み付き残差が（数値的に）定数で`jarque_bera_test()`の統計量が
+# 定義できない場合と、`reset_test()`で足した冪がどれも階数を増やさない場合。完全な当てはまりは
+# `fit()`が先に拒否するので、診断だけが拒否する入力はこの2つに限られる。
+
+
+def test_constant_weighted_residuals_raise_computation_error():
+    """切片なしで`x = ±1`、`y`が定数だと係数は0で、残差は定数になる。重みが全て同じなら、
+    重み付き残差も定数。"""
+    df = pl.DataFrame({"y": [1.0] * 6, "x": [1.0, -1.0] * 3, "w": [2.0] * 6})
+    res = WLS(
+        df, "y", ["x"], "w", options=WLSOptions(include_intercept=False)
+    ).fit()
+    with raises_error(
+        ErrorCode.DIAGNOSTIC_STATISTIC_UNDEFINED, test="JARQUE_BERA"
+    ):
+        res.jarque_bera_test()
+
+
+def test_dummy_only_model_has_no_added_column_that_adds_rank():
+    """0/1のダミーだけのモデルは当てはめ値が2つの値しか取らず、全ての冪が元の列の線形結合になる。"""
+    rng = np.random.default_rng(7)
+    d = np.tile([0.0, 1.0], 20)
+    df = pl.DataFrame(
+        {
+            "y": 1.0 + 0.5 * d + rng.normal(size=40),
+            "d": d,
+            "w": np.tile([1.0, 2.0], 20),
+        }
+    )
+    res = WLS(df, "y", ["d"], "w").fit()
+    with raises_error(ErrorCode.DIAGNOSTIC_STATISTIC_UNDEFINED, test="RESET"):
+        res.reset_test()

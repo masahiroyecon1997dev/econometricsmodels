@@ -36,8 +36,9 @@ jobs:
     name: pytest / ruff (py${{ matrix.python-version }})
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    # 止まったテストが6時間居座らないようにする（通常は13〜45分）。
-    timeout-minutes: 75
+    # 止まったテストが6時間居座らないようにする（通常は13〜18分。3.12は最古のpolarsでの
+    # 2回目のpytestを含み、約18分かかる）。
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -98,7 +99,11 @@ jobs:
       # faulthandler_timeout: 1テストが300秒を超えたら、全スレッドのスタックを出す
       # （止まったテストと止まった場所を、キャンセル前のログに残す）。
       - name: pytest
-        run: uv run --no-sync pytest tests -o faulthandler_timeout=300 --check-error-coverage --check-cov-coverage --check-no-skips
+        run: |
+          free -m
+          # メモリの推移をログに残す（止まった時にメモリが原因かを見る）。stepの終了で止まる。
+          (while true; do sleep 30; date -u +%T; free -m | sed -n 2p; done) &
+          uv run --no-sync pytest tests -v -o faulthandler_timeout=300 --check-error-coverage --check-cov-coverage --check-no-skips
 
       - name: ruff check
         run: uv run --no-sync ruff check .

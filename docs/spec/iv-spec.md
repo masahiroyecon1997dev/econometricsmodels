@@ -736,6 +736,12 @@ error.rs`）:
 
 ## 4. テスト
 
+- **第一段階の結果が元のデータを保持すること**: `tests/iv/test_iv_first_stage.py`の後半が、`augment()`と事後診断6種を、
+  同じ列を`OLS`に直接渡した結果と比べる（推定量・`cov_type`（`cluster`・`hac`の列を含む）・切片の有無・シナリオ別。
+  診断は`cov_type`に依らないので`OLS`には渡さない）。重みありの`WLSResults`は`tests/iv/test_iv_weighted.py`で`WLS`の直接の
+  `augment()`と比べる。pickle・`copy`は`tests/cross_method/test_pickle.py`（往復後の診断、DataFrameが1回だけ入ること、
+  `IVResults`との同一性）。結果の`source_data`が`None`の状態は`retain_source`の付け忘れでしか起きず、Pythonから構成できない
+  ので`INTERNAL_ERROR`の経路は直接テストしない（付け忘れは上のテストが落ちる）。
 - **Python主リファレンス**: `linearmodels`（`IV2SLS`＝2SLS、`IVGMM`＝GMM）。
 - **Rクロスチェック（2SLS）**: `ivreg`。`classical`/`hc0`〜`hc3`/
   `cluster`/`hac`の`vcov`を`coeftest()`経由でそのまま使える。`summary(model,

@@ -782,25 +782,67 @@ def test_restored_iv_result_keeps_first_stage_and_diagnostics(
     assert _same(result.params_table(), clone.params_table())
 
 
-def test_ols_first_stage_result_keeps_its_data_through_a_round_trip() -> None:
-    """`IVResults.first_stage()`由来の結果も元のデータを持つので、往復した後も
-    `augment()`と事後診断が使える。"""
-    frame = _frame()
-    fitted = IV(
-        frame,
+# 第一段階の結果が元のデータを持つことの検証に使うIVの設定。重みはIV（2SLS）だけが受ける。
+IV_RETENTION_VARIANTS = {
+    "2sls": {},
+    "gmm": {"estimator": "gmm"},
+    "2sls_weighted": {"weight": "w"},
+}
+
+# (メソッド, 位置引数)。`order`は重複しない順序列。
+FIRST_STAGE_TESTS = [
+    ("white_test", ()),
+    ("breusch_pagan_test", ()),
+    ("breusch_godfrey_test", ("order", 2)),
+    ("jarque_bera_test", ()),
+    ("reset_test", ()),
+    ("durbin_watson_test", ("order",)),
+]
+
+
+def _fit_iv_two_endogenous(variant: str, frame: pl.DataFrame | None = None):
+    return IV(
+        _frame() if frame is None else frame,
         y="y",
-        x_endog=["x1"],
-        x_exog=["x2"],
+        x_endog=["x1", "x2"],
+        x_exog=[],
         instruments=["z", "z2"],
+        options=IVOptions(**IV_RETENTION_VARIANTS[variant]),
     ).fit()
-    first = fitted.first_stage()["x1"]
-    clone = pickle.loads(pickle.dumps(first))
-    assert _same(first.params, clone.params)
-    assert clone.augment().equals(first.augment())
-    assert clone.white_test().statistic == first.white_test().statistic
 
 
-def test_iv_pickle_holds_the_training_data_once() -> None:
+@pytest.mark.parametrize("alone", [False, True])
+@pytest.mark.parametrize("variant", IV_RETENTION_VARIANTS)
+def test_iv_first_stage_results_keep_their_data_through_a_round_trip(
+    variant: str, alone: bool
+) -> None:
+    """`IVResults.first_stage()`の結果も元のデータを持つので、往復した後も`augment()`と
+    事後診断が使える。`IVResults`ごと往復しても、第一段階の結果だけを往復しても同じ
+    （重みありの第一段階は`WLSResults`で、事後診断は無い）。"""
+    fitted = _fit_iv_two_endogenous(variant)
+    original = fitted.first_stage()
+    if alone:
+        restored = {
+            name: pickle.loads(pickle.dumps(first))
+            for name, first in original.items()
+        }
+    else:
+        restored = pickle.loads(pickle.dumps(fitted)).first_stage()
+    for name, first in original.items():
+        clone = restored[name]
+        assert _same(first.params, clone.params)
+        assert clone.augment().equals(first.augment())
+        if variant == "2sls_weighted":
+            continue
+        for method, args in FIRST_STAGE_TESTS:
+            assert _same(
+                getattr(first, method)(*args).to_dict(),
+                getattr(clone, method)(*args).to_dict(),
+            ), (name, method)
+
+
+@pytest.mark.parametrize("variant", IV_RETENTION_VARIANTS)
+def test_iv_pickle_holds_the_training_data_once(variant: str) -> None:
     """第一段階の結果は`IVResults`と同じデータへの参照を持つだけなので、1つのpickleの
     中に`DataFrame`は内生変数の数ではなく1回だけ入る（目印の文字列の出現数で数える）。"""
     marker = "FRAME-COPY-MARKER-0123456789"
@@ -809,16 +851,27 @@ def test_iv_pickle_holds_the_training_data_once() -> None:
         .then(pl.lit(marker))
         .otherwise(pl.lit(""))
     )
-    fitted = IV(
-        frame,
-        y="y",
-        x_endog=["x1", "x2"],
-        x_exog=[],
-        instruments=["z", "z2"],
-    ).fit()
+    fitted = _fit_iv_two_endogenous(variant, frame)
     assert len(fitted.first_stage()) == 2
     assert pickle.dumps(fitted).count(marker.encode()) == 1
     assert pickle.dumps(frame).count(marker.encode()) == 1
+
+
+@pytest.mark.parametrize("variant", IV_RETENTION_VARIANTS)
+def test_iv_first_stage_shares_the_training_data_with_the_iv_result(
+    variant: str,
+) -> None:
+    """第一段階の結果は`IVResults`と同じ`DataFrame`のオブジェクトを持つ（コピーしない）。
+    `copy.copy`はそれを共有し、`copy.deepcopy`は複製する。"""
+    fitted = _fit_iv_two_endogenous(variant)
+    source = _reduce_args(fitted._raw)[2]["source_data"]
+    for first in fitted.first_stage().values():
+        assert _reduce_args(first._raw)[2]["source_data"] is source
+        assert _reduce_args(copy.copy(first)._raw)[2]["source_data"] is source
+        assert (
+            _reduce_args(copy.deepcopy(first)._raw)[2]["source_data"]
+            is not source
+        )
 
 
 # ── 復元の失敗 ───────────────────────────────────────────────────

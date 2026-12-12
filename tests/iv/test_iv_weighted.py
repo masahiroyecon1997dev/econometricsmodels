@@ -253,11 +253,38 @@ def test_first_stage_is_ols_without_a_weight(data):
     assert isinstance(first, OLSResults)
 
 
-def test_first_stage_of_a_weighted_fit_augments_the_training_data(data):
-    first = _fit(data, weight="w").first_stage()["q1"]
+@pytest.mark.parametrize("cov_type", COV_TYPES)
+def test_first_stage_of_a_weighted_fit_augments_the_training_data(
+    data, cov_type
+):
+    """重みありの第一段階（`WLSResults`）の`augment()`は、`fit()`に渡したデータの全ての列を
+    残し、同じ重みで`WLS`を直接当てはめた結果の`augment()`と一致する。"""
+    first = _fit(data, cov_type, weight="w").first_stage()["q1"]
     augmented = first.augment()
     assert augmented.columns == [*data.columns, "predicted", "residuals"]
+    assert augmented.select(data.columns).equals(data)
     assert augmented["residuals"].to_list() == first.residuals.to_list()
+
+    direct = (
+        WLS(
+            data,
+            "q1",
+            [*X_EXOG, *INSTRUMENTS],
+            "w",
+            options=WLSOptions(cov_type=cov_type),
+        )
+        .fit()
+        .augment()
+    )
+    assert direct.columns == augmented.columns
+    for column in ("predicted", "residuals"):
+        np.testing.assert_allclose(
+            augmented[column].to_numpy(),
+            direct[column].to_numpy(),
+            rtol=1e-10,
+            atol=1e-12,
+            err_msg=column,
+        )
 
 
 def test_weighted_result_and_its_first_stage_survive_pickle(data):

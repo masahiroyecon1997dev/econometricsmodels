@@ -18,6 +18,12 @@
     - `cov_type`: classical/hc0〜hc3/hac/cluster（第一段階は`fit()`に渡した
       `cov_type`を引き継ぐ。GMMでも`gmm_weight_type`ではなく`cov_type`）
     - シナリオ: 通常（`x_exog=["x1"]`）、`x_exog=[]`、複数内生変数
+
+後半は、第一段階の結果が`fit()`に渡したデータを保持することの検証。`augment()`が
+元のデータに`predicted`・`residuals`を足すことと、事後診断（White・Breusch-Pagan・
+Breusch-Godfrey・Jarque-Bera・RESET・Durbin-Watson）が、同じ列を`OLS`に直接渡した
+結果の診断と一致することを、推定量・`cov_type`（`cluster`・`hac`の列を含む）・切片の
+有無・シナリオごとに確かめる（保持の付け忘れ・列の再抽出の誤りの回帰ガード）。
 """
 
 from __future__ import annotations
@@ -337,6 +343,10 @@ def test_row_time_column_is_not_a_regressor():
 DIAGNOSTIC_RTOL = TOLERANCES["iv_first_stage_diagnostics"]["rtol"]
 DIAGNOSTIC_ATOL = TOLERANCES["iv_first_stage_diagnostics"]["atol"]
 
+# 元データの保持は`cov_type`・推定量に依らないはずだが、`cluster`・`hac_time`の列を
+# 再抽出の対象から外す配線の誤りはここで落ちるので、列を使う`cov_type`を含める。
+RETENTION_COV_TYPES = ["classical", "hac", "cluster"]
+
 # (メソッド, 位置引数)。時間順が要る検定には`with_row_time`の列を渡す。
 FIRST_STAGE_DIAGNOSTICS = [
     ("white_test", ()),
@@ -348,29 +358,41 @@ FIRST_STAGE_DIAGNOSTICS = [
 ]
 
 
-@pytest.mark.parametrize(
-    ("method", "args"),
-    FIRST_STAGE_DIAGNOSTICS,
-    ids=[method for method, _ in FIRST_STAGE_DIAGNOSTICS],
-)
-@pytest.mark.parametrize("include_intercept", [True, False])
-@pytest.mark.parametrize("scenario", list(SCENARIOS))
-def test_first_stage_diagnostics_match_direct_ols(
-    scenario, include_intercept, method, args
+def _fit_for_retention(
+    scenario: str, estimator: str, cov_type: str, include_intercept: bool
 ):
-    """第一段階の結果は`fit()`に渡したデータを保持し、事後診断が、同じ列を
-    `OLS`に直接渡した結果の診断と一致する（再抽出する列と`has_intercept`の配線）。
-    """
     df, x_exog, x_endog, instruments = _load(scenario)
-    options = {"include_intercept": include_intercept}
+    shared = _shared_options(cov_type, include_intercept, 0.95)
     res = IV(
         df,
         y="y",
         x_exog=x_exog,
         x_endog=x_endog,
         instruments=instruments,
-        options=IVOptions(**options),
+        options=IVOptions(estimator=estimator, **shared),
     ).fit()
+    return df, x_exog, x_endog, instruments, res
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    FIRST_STAGE_DIAGNOSTICS,
+    ids=[method for method, _ in FIRST_STAGE_DIAGNOSTICS],
+)
+@pytest.mark.parametrize("include_intercept", [True, False])
+@pytest.mark.parametrize("cov_type", RETENTION_COV_TYPES)
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("scenario", list(SCENARIOS))
+def test_first_stage_diagnostics_match_direct_ols(
+    scenario, estimator, cov_type, include_intercept, method, args
+):
+    """第一段階の結果は`fit()`に渡したデータを保持し、事後診断が、同じ列を
+    `OLS`に直接渡した結果の診断と一致する（再抽出する列と`has_intercept`の配線）。
+    診断は`cov_type`に依らないので、`OLS`には`cov_type`を渡さない。
+    """
+    df, x_exog, x_endog, instruments, res = _fit_for_retention(
+        scenario, estimator, cov_type, include_intercept
+    )
     for name in x_endog:
         ours = getattr(res.first_stage()[name], method)(*args).to_dict()
         direct = getattr(
@@ -378,7 +400,7 @@ def test_first_stage_diagnostics_match_direct_ols(
                 df,
                 y=name,
                 x=x_exog + instruments,
-                options=OLSOptions(**options),
+                options=OLSOptions(include_intercept=include_intercept),
             ).fit(),
             method,
         )(*args).to_dict()
@@ -388,7 +410,7 @@ def test_first_stage_diagnostics_match_direct_ols(
                 assert_close(
                     ours[key],
                     expected,
-                    f"{scenario}/{name}/{method}/{key}",
+                    f"{scenario}/{estimator}/{cov_type}/{name}/{method}/{key}",
                     rtol=DIAGNOSTIC_RTOL,
                     atol=DIAGNOSTIC_ATOL,
                 )
@@ -396,17 +418,18 @@ def test_first_stage_diagnostics_match_direct_ols(
                 assert ours[key] == expected, f"{method}/{key}"
 
 
+@pytest.mark.parametrize("include_intercept", [True, False])
+@pytest.mark.parametrize("cov_type", RETENTION_COV_TYPES)
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
 @pytest.mark.parametrize("scenario", list(SCENARIOS))
-def test_first_stage_augment_appends_to_the_training_data(scenario):
-    """`augment()`は`fit()`に渡したデータに`predicted`と`residuals`の列を足す。"""
-    df, x_exog, x_endog, instruments = _load(scenario)
-    res = IV(
-        df,
-        y="y",
-        x_exog=x_exog,
-        x_endog=x_endog,
-        instruments=instruments,
-    ).fit()
+def test_first_stage_augment_appends_to_the_training_data(
+    scenario, estimator, cov_type, include_intercept
+):
+    """`augment()`は`fit()`に渡したデータの全ての列を残し、`predicted`と`residuals`の
+    列を足す。"""
+    df, _, _, _, res = _fit_for_retention(
+        scenario, estimator, cov_type, include_intercept
+    )
     for name, first in res.first_stage().items():
         augmented = first.augment()
         assert augmented.columns == [*df.columns, "predicted", "residuals"]

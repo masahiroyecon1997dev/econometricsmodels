@@ -304,8 +304,9 @@ pub struct WLSResult {
     has_intercept: bool,
     /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
-    /// does not read. `fit()` and `IVResults.first_stage()` attach it after building the result
-    /// (the same `DataFrame` object, not a copy), so it is never `None` for a result a user holds.
+    /// does not read. `WLS.fit()` attaches it after building the result, and so does `IV`'s `fit` for the
+    /// first-stage results of a weighted fit (the same `DataFrame` object as the `IVResult`'s, not a
+    /// copy), so it is never `None` for a result a user holds.
     source_data: Option<Py<PyAny>>,
 }
 

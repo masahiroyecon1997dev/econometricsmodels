@@ -58,7 +58,7 @@ Some reference behaviors differ here, so a few comparisons are left out:
 
 ### IV first stage
 
-The first-stage regressions returned by `first_stage()` are compared with a direct `OLS` fit of the same regression (same regressors, `cov_type`, `include_intercept` and `confidence_level`), for 2SLS and GMM, with and without a constant, under classical, HC1, HAC and cluster covariance, and with several endogenous variables. No external reference is needed: the OLS itself is verified separately, and this checks the IV-specific wiring (which columns are passed, and how the constant is handled). It matters because a wrong constant setting leaves the coefficients and standard errors correct and changes only R², adjusted R², the F statistic and the degrees of freedom.
+The first-stage regressions returned by `first_stage()` are compared with a direct `OLS` fit of the same regression (same regressors, `cov_type`, `include_intercept` and `confidence_level`), for 2SLS and GMM, with and without a constant, under classical, HC1, HAC and cluster covariance, and with several endogenous variables. No external reference is needed: the OLS itself is verified separately, and this checks the IV-specific wiring (which columns are passed, and how the constant is handled). The same comparison covers the data a first-stage result keeps: its `augment()` and post-estimation tests (White, Breusch-Pagan, Breusch-Godfrey, Jarque-Bera, RESET, Durbin-Watson) agree with those of the direct `OLS` fit. It matters because a wrong constant setting leaves the coefficients and standard errors correct and changes only R², adjusted R², the F statistic and the degrees of freedom.
 
 ### FE and RE: cluster and Driscoll-Kraay standard errors
 

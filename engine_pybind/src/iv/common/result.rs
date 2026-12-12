@@ -213,6 +213,7 @@ pub struct IVResult {
     // （参照を増やすだけでコピーしない）、`options`は`fit()`に渡した`IVOptions`の複製、
     // `x_exog`・`x_endog`・`instruments`は列名（`y`の列名は`dep_var_name`）。Python側には公開しない。
     // `source_data`と`options`は`fit`が結果を組み立てた後でGILを持って付ける（`OLSResult`と同じ）。
+    // `source_data`は`first_stage`の各結果にも同じ参照を付ける（`retain_source`）。
     pub(super) source_data: Option<Py<PyAny>>,
     pub(super) options: Option<IVOptions>,
     pub(super) x_exog: Vec<String>,

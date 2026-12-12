@@ -59,24 +59,31 @@ pub(super) struct BuiltGmm {
     pub(super) raise_on_non_convergence: bool,
 }
 
-/// [`BuiltFeIvInput::cov_type`]を取り出す。`needs_cov_type=false`で抽出しなかったときは到達不能で
-/// `INTERNAL_ERROR`。
-pub(super) fn require_cov_type(cov_type: Option<FeCovType>) -> PyResult<FeCovType> {
-    cov_type.ok_or_else(|| internal_error("the cov_type of an FE-IV input was not extracted"))
-}
-
 /// [`build_fe_iv_input`]の戻り値。
 #[derive(Debug)]
 pub(super) struct BuiltFeIvInput {
     pub(super) input: FeIvInput,
     pub(super) effects: FeEffects,
     /// エンジンに渡す`cov_type`（`cluster`のグループや`dk`の時点を持つ）。`needs_cov_type=false`の
-    /// GMMでは列を抽出しないので`None`。取り出すときは[`require_cov_type`]を使う。
-    pub(super) cov_type: Option<FeCovType>,
+    /// GMMでは列を抽出しないので`None`。取り出すときは[`BuiltFeIvInput::take_cov_type`]を使う。
+    cov_type: Option<FeCovType>,
     /// `FEIVResult.cov_type`に格納する正規形（小文字）の名前。
     pub(super) cov_type_name: String,
     /// `estimator="gmm"`のときの推定設定。`estimator="2sls"`なら`None`。
     pub(super) gmm: Option<BuiltGmm>,
+}
+
+impl BuiltFeIvInput {
+    /// [`BuiltFeIvInput::cov_type`]を所有権ごと取り出す（観測数に比例する`cov_type`のコードをコピーしない）。
+    /// `needs_cov_type=false`で抽出しなかったときは到達不能で`INTERNAL_ERROR`。
+    pub(super) fn take_cov_type(&mut self) -> PyResult<FeCovType> {
+        take_extracted(&mut self.cov_type)
+    }
+}
+
+fn take_extracted(slot: &mut Option<FeCovType>) -> PyResult<FeCovType> {
+    slot.take()
+        .ok_or_else(|| internal_error("the cov_type of an FE-IV input was not extracted"))
 }
 
 /// Pythonから渡された`data`・列名・`options`を検証し、`engine::panel::fe_iv::common::FeIvInput`と推定の設定を
@@ -203,14 +210,15 @@ pub(super) fn build_fe_iv_input_with(
 mod tests {
     use super::*;
 
-    /// 抽出した`cov_type`はそのまま返し、抽出しなかった（`None`）ときは内部エラーにする。
+    /// 抽出した`cov_type`は取り出せて、取り出した後や抽出しなかった（`None`）ときは内部エラーにする。
     /// `PyErr`の`Debug`はGIL取得を要るので`unwrap()`は使わない。
     #[test]
-    fn require_cov_type_returns_the_extracted_value_and_rejects_a_missing_one() {
+    fn take_extracted_returns_the_value_once_and_rejects_a_missing_one() {
+        let mut slot = Some(FeCovType::Classical);
         assert!(matches!(
-            require_cov_type(Some(FeCovType::Classical)),
+            take_extracted(&mut slot),
             Ok(FeCovType::Classical)
         ));
-        assert!(require_cov_type(None).is_err());
+        assert!(take_extracted(&mut slot).is_err());
     }
 }

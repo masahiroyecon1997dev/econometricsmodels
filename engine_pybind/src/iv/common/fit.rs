@@ -83,8 +83,8 @@ fn fit_frame(
         x_endog: x_endog.clone(),
         instruments: instruments.clone(),
     };
-    let built = build_iv_input(df, y, x_exog, x_endog, instruments, options)?;
-    let cov_type = built.cov_type()?.clone();
+    let mut built = build_iv_input(df, y, x_exog, x_endog, instruments, options)?;
+    let cov_type = built.take_cov_type()?;
     let BuiltIvInput {
         input,
         cov_type_name,

@@ -45,6 +45,14 @@ impl BuiltIvInput {
             .as_ref()
             .ok_or_else(|| internal_error("the cov_type of an IV input was not extracted"))
     }
+
+    /// [`BuiltIvInput::cov_type`]を所有権ごと取り出す（`fit()`が、観測数に比例する`cov_type`のコードを
+    /// コピーせずエンジンに移すため）。取り出した後は`None`になる。
+    pub(crate) fn take_cov_type(&mut self) -> PyResult<EngineCovType> {
+        self.cov_type
+            .take()
+            .ok_or_else(|| internal_error("the cov_type of an IV input was not extracted"))
+    }
 }
 
 /// Pythonから渡された `data` / `y` / `x_exog` / `x_endog` / `instruments` / `options` を

@@ -17,7 +17,6 @@ use super::super::fe::{FEResult, LazyFixedEffects, fe_result_fields};
 use super::gmm_setup::c_statistic_weight;
 use super::input::{
     BuiltFeIvInput, BuiltGmm, FeIvColumns, build_fe_iv_input, build_fe_iv_input_with,
-    require_cov_type,
 };
 use super::options::FEIVOptions;
 use super::result::FEIVResult;
@@ -90,19 +89,18 @@ impl Estimated {
 
 /// `first_stage_effects`が`Some`（効果の列名）のとき、第一段階を`FEResult`にして返す。
 fn estimate_built(
-    built: BuiltFeIvInput,
+    mut built: BuiltFeIvInput,
     options: &FEIVOptions,
     first_stage_effects: Option<&[String]>,
 ) -> PyResult<Estimated> {
+    let cov_type = built.take_cov_type()?;
     let BuiltFeIvInput {
         input,
         effects,
-        cov_type,
         cov_type_name,
         gmm,
         ..
     } = built;
-    let cov_type = require_cov_type(cov_type)?;
     let absorption = absorption(options);
     let mut first_stage: Vec<(String, FEResult)> = Vec::new();
     let consume = |name: &str, stage: FeEstimator| {
@@ -182,26 +180,26 @@ pub(super) fn compute_c_statistic(
     options: &FEIVOptions,
     target: &CStatisticTarget,
 ) -> PyResult<CStatistic> {
-    let BuiltFeIvInput {
-        input,
-        effects,
-        cov_type,
-        gmm,
-        ..
-    } = build_fe_iv_input_with(df, columns, options, false)?;
+    let mut built = build_fe_iv_input_with(df, columns, options, false)?;
     // 重みは値で受けて移す（`GroupCodes`は行数に比例する）。
-    let weight = match gmm {
+    let weight = match built.gmm.take() {
         Some(gmm) => c_statistic_weight(gmm.gmm_type),
         // `dk`は`FEIVResult::c_stat`が先に弾き（再推定の前）、`cluster`の無い`cluster`は`fit()`が弾くので、
         // 重みが作れないのは到達不能な状態。
-        None => FeWeightType::for_cov_type(require_cov_type(cov_type)?).ok_or_else(|| {
+        None => FeWeightType::for_cov_type(built.take_cov_type()?).ok_or_else(|| {
             internal_error(
                 "the C statistic of a two-stage least squares fit has no weight for this covariance",
             )
         })?,
     };
-    fe_gmm_c_statistic(&input, effects, &absorption(options), target, &weight)
-        .map_err(panel_error_to_pyerr)
+    fe_gmm_c_statistic(
+        &built.input,
+        built.effects,
+        &absorption(options),
+        target,
+        &weight,
+    )
+    .map_err(panel_error_to_pyerr)
 }
 
 /// Pythonから渡された`data`・列名・`options`を検証し、推定量を推定して`FEIVResult`として返す。

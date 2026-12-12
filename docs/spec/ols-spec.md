@@ -698,7 +698,9 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
 
 - 診断検定のうち、D'Agostino-Pearson等（別メソッドとして順次追加。時間順が必要な検定は
   時間列を必須引数とする、`docs/spec/inference-conventions.md`6章）
-- 事後診断（`white_test()`〜`durbin_watson_test()`）のWLSへの展開（重み付き残差・重み付き`X`で行う方針。実装中）と、IVの構造方程式向けの検定（Pagan-Hall・Cumby-Huizinga等）。`IVResults.first_stage()`の`OLSResults`は元のデータを保持するので、これらの診断を使える
+- IVの構造方程式向けの事後診断（Pagan-Hall・Cumby-Huizinga等）。2SLSの残差は`X`と直交せずOLSの式が使えない。
+  OLSの6つの診断は、WLS（重み付き残差・重み付き`X`で検定する。`wls-spec.md`3.8節）と、`IVResults.first_stage()`の
+  `OLSResults`・`WLSResults`（元のデータを保持する）で使える
 - `predict()`の信頼区間・予測区間（点予測のみ対応。追加する場合は別メソッド、3.4節参照）
 - HACの完全なデータ依存バンド幅自動選択（Newey & West 1994）: 参照実装がなく数値照合手段がないため見送り
 - `SingularMatrix`のエラーメッセージを状況に応じて分岐させる（優先度低）

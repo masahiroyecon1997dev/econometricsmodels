@@ -127,6 +127,8 @@ first_stage = two_sls.first_stage()
 print(first_stage["endog1"].params)  # OLSResults for endog1 ~ x_exog + instruments
 ```
 
+Each first-stage result keeps the data passed to `fit()` (the same object as the `IVResults` holds, not a copy), so `augment()` and the post-estimation tests of [OLS](ols.md#diagnostics-white-test-for-heteroskedasticity) (of [WLS](wls.md#post-estimation-tests) for a weighted fit) work on it as on a regression fitted directly with `OLS` or `WLS`.
+
 `fit()` computes the following diagnostics:
 
 - **Weak instruments** (`weak_instrument_f_statistics`, one per endogenous variable). The F statistic tests that the excluded instruments do not explain the endogenous variable in the first stage. A small value means the instruments are weak, and the IV estimate and its standard errors are then unreliable. A common rule of thumb is a value above about 10; no verdict is reported, and the statistic assumes homoskedastic errors (see [Inference conventions](../guide/inference-conventions.md#weak-instruments)).

@@ -205,14 +205,14 @@ These are in addition to the situations above.
 - A weight is zero, negative, null or NaN.
 - The weight column is missing.
 
-**OLS (`breusch_godfrey_test()`)**
+**OLS and WLS (`breusch_godfrey_test()`)**
 
 - `statistic` is not `"lm"` or `"f"`.
 - `nlags` is below 1, or too large for the number of observations (`n <= k + nlags`).
 - The `time` column does not exist, has an unsupported dtype, or contains missing values, NaN, infinity or duplicates (the row order is never used as the time order).
 - `time` or `statistic` that is not a `str`, or `nlags` that is not an `int` (a `bool` or `float` too), raises `TypeError`.
 
-**OLS (`breusch_pagan_test()`)**
+**OLS and WLS (`breusch_pagan_test()`)**
 
 - `statistic` is not `"lm"` or `"f"`.
 - `variables` is empty, names a column twice, or names a column that does not exist, has an unsupported dtype or contains missing values, NaN or infinity (a column that is not in the model is checked too).
@@ -220,24 +220,24 @@ These are in addition to the situations above.
 - Too few observations for the auxiliary regression.
 - `variables` that is not a `list` of `str`, or `statistic` or `studentize` that is not a `str` or `bool` respectively, raises `TypeError`.
 
-**OLS (`durbin_watson_test()`)**
+**OLS and WLS (`durbin_watson_test()`)**
 
 - `alternative` is not `"greater"`, `"less"` or `"two-sided"`, or `method` is not `"exact"` or `"normal"`.
 - `time` does not exist, has an unsupported dtype, or contains missing, non-finite or duplicate values.
 - A `time`, `alternative` or `method` that is not a `str` raises the builtin `TypeError`, not a `ValidationError`.
 
-**OLS (`reset_test()`)**
+**OLS and WLS (`reset_test()`)**
 
 - `powers` is empty, repeats a value or has a value below 2 (`RESET_POWERS_INVALID`).
 - `statistic` is not `"lm"` or `"f"`.
 - There are not more observations than the model's columns plus the number of `powers`.
 - A `powers` that is not a tuple or list of `int` (a `bool` or `float` element counts), or a `statistic` that is not a `str`, raises the builtin `TypeError`, not a `ValidationError`.
 
-**OLS (`jarque_bera_test()`)**
+**OLS and WLS (`jarque_bera_test()`)**
 
 - `jarque_bera_test()` takes no arguments, so it has no validation errors of its own.
 
-**OLS (`white_test()`)**
+**OLS and WLS (`white_test()`)**
 
 - `statistic` is not `"lm"` or `"f"`.
 - Every regressor is constant.
@@ -355,12 +355,12 @@ Not an error: unlike FE, RE accepts a time-invariant regressor, and a regressor 
 | Slope covariance of zero from a leverage-1 observation | OLS, WLS, FE, RE, IV, FEIV (robust `cov_type` other than `"hc2"` and `"hc3"`) | The overall F or Wald test (or the Hausman auxiliary regression of RE) is not defined because a combination of the slopes has a robust covariance of zero (`UNIT_LEVERAGE_SLOPE_COVARIANCE`). Details are under the table. |
 | Singular pooled regression, non-positive idiosyncratic variance | RE (`variance_method="wallace_hussain"` or `"amemiya"`) | The first-stage pooled regression of Wallace-Hussain is singular (for example a time-invariant regressor and a multiple of it), the estimated `σ_ε²` is not positive so the quasi-demeaning weights are undefined (`plm` 2.6.7 sets it to 0 and continues). |
 | Singular variance component equations | RE (unbalanced panels) | The moment equations that estimate the variance components are singular (`VARIANCE_COMPONENTS_MOMENTS_SINGULAR`). In a two-way model this happens with every `variance_method` when the two columns in `effects` define the same groups. In a one-way model it concerns `variance_method="wallace_hussain"` and `"amemiya"`. |
-| Auxiliary matrix too large | OLS (`breusch_godfrey_test()`) | The auxiliary regression matrix (`n` rows by the number of regressors plus `nlags` columns) cannot be allocated, which happens only when `nlags` is close to `n` and `n` is large. Use a smaller `nlags`. |
-| Durbin-Watson matrix too large | OLS (`durbin_watson_test()`) | With `method="exact"`, the `n x n` matrices of the eigendecomposition cannot be allocated (`DURBIN_WATSON_MATRIX_TOO_LARGE`), which happens only for a very large `n`. Use `method="normal"`. |
-| Degenerate diagnostic variable | OLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `reset_test()`) | Values in the auxiliary regression are too large or too small to scale; in `breusch_godfrey_test()`, only too large, when a column of the auxiliary matrix has a non-finite norm (`DIAGNOSTIC_VARIABLE_DEGENERATE`). Rescale the variables. |
+| Auxiliary matrix too large | OLS and WLS (`breusch_godfrey_test()`) | The auxiliary regression matrix (`n` rows by the number of regressors plus `nlags` columns) cannot be allocated, which happens only when `nlags` is close to `n` and `n` is large. Use a smaller `nlags`. |
+| Durbin-Watson matrix too large | OLS and WLS (`durbin_watson_test()`) | With `method="exact"`, the `n x n` matrices of the eigendecomposition cannot be allocated (`DURBIN_WATSON_MATRIX_TOO_LARGE`), which happens only for a very large `n`. Use `method="normal"`. |
+| Degenerate diagnostic variable | OLS and WLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `reset_test()`) | Values in the auxiliary regression are too large or too small to scale; in `breusch_godfrey_test()`, only too large, when a column of the auxiliary matrix has a non-finite norm (`DIAGNOSTIC_VARIABLE_DEGENERATE`). Rescale the variables. |
 | Weak-instrument statistic not defined | IV, FEIV (`cragg_donald()`, `kleibergen_paap()`, `effective_f()`) | A matrix the statistic needs is singular (`WEAK_INSTRUMENT_STATISTIC_UNDEFINED`). Typical causes are instruments that are collinear with the exogenous regressors or with each other, a first stage that fits perfectly, and a covariance of the first-stage scores that is rank deficient because there are too few observations or clusters. The message names the statistic. `kleibergen_paap()` raises only when neither statistic is defined; `effective_f()` also needs the covariance of the reduced-form coefficients to be positive definite. In FEIV with `cov_type="dk"`, both Kleibergen-Paap statistics are also undefined, and `effective_f()` raises, when the number of `dk_time` periods is at most the number of excluded instruments minus the number of endogenous variables plus one. `fit()` does not call these methods and is not affected. |
 | C statistic not defined | IV, FEIV (`c_stat()`) | A matrix the statistic needs is singular (`C_STATISTIC_UNDEFINED`). The usual cause is a covariance of the moment conditions that is rank deficient because there are too few clusters or observations: with a cluster weight, the number of clusters must be at least the number of columns of the full instrument set: the exogenous regressors, the tested endogenous variables and all excluded instruments. That can be more than `fit()` itself needed. Collinear instruments or a structural equation that fits perfectly also make the statistic undefined. `fit()` does not call this method and is not affected. |
-| Singular auxiliary regression | OLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`) | The auxiliary design stays linearly dependent after constant and duplicate terms are dropped (for example a full set of dummies in a model fitted with `include_intercept=False`), or the auxiliary R² is undefined. For `breusch_godfrey_test()` it also covers residuals that are all zero or fitted exactly by the auxiliary regression. Only columns identical to a constant or to an earlier column are dropped; a column that is a multiple of another (for example `2 * x1`) is not, and makes the auxiliary regression singular. The message names the test (`White test`, `Breusch-Pagan test` or `Breusch-Godfrey test`), so it is not confused with the model's own collinearity. |
+| Singular auxiliary regression | OLS and WLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`) | The auxiliary design stays linearly dependent after constant and duplicate terms are dropped (for example a full set of dummies in a model fitted with `include_intercept=False`), or the auxiliary R² is undefined. For `breusch_godfrey_test()` it also covers residuals that are all zero or fitted exactly by the auxiliary regression. Only columns identical to a constant or to an earlier column are dropped; a column that is a multiple of another (for example `2 * x1`) is not, and makes the auxiliary regression singular. The message names the test (`White test`, `Breusch-Pagan test` or `Breusch-Godfrey test`), so it is not confused with the model's own collinearity. |
 | Undefined diagnostic statistic | OLS (`jarque_bera_test()`, `reset_test()`, `durbin_watson_test()`) | In `jarque_bera_test()`, the residuals are (numerically) constant, for example all zero or a constant left by a model without an intercept, or they are not finite. In `reset_test()`, no added power adds rank (the fitted values take so few distinct values that every power is a combination of the model's columns, as in a model of one 0/1 dummy), the residuals are all zero or not finite, or the added columns fit the residuals exactly (`DIAGNOSTIC_STATISTIC_UNDEFINED` in both cases). In `durbin_watson_test()`, the residuals are all zero or not finite, or the moments of the statistic for `method="normal"` are not valid. |
 
 ### Perfect multicollinearity

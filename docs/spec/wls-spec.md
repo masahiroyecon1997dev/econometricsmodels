@@ -176,3 +176,49 @@ OLSの`augment()`（`ols-spec.md`「augment()」）と完全に同じ設計・�
 - `tests/linear/` の4ファイル分担（`test_wls_api.py`／`test_wls_validation.py`／
   `test_wls_reference.py`〔statsmodels主リファレンス〕／`test_wls_crosscheck.py`〔Rクロスチェック〕）
   は OLS と同じ。
+
+### 3.8 事後診断（White・Breusch-Pagan・Breusch-Godfrey・Jarque-Bera・RESET・Durbin-Watson）
+
+`WLSResults`は`OLSResults`と同じ6つの事後診断を、同じ引数・同じ結果型（`DiagnosticResult`の継承型）で持つ
+（`docs/spec/ols-spec.md`3.9〜3.14節、公開形は`docs/spec/inference-conventions.md`6章）。`fit()`では計算しない。
+
+- **重み付き残差`sqrt(w)·û`で検定する。残差の選択引数は作らない**: WLSは`sqrt(w)`倍したデータへのOLSで、重み付き残差は
+  重み付き`X`と直交するので、OLSの式（Breusch-GodfreyのFの分子、RESETの`SSR_r - SSR_u`、Durbin-Watsonの分布）が
+  変換後のモデルでそのまま成り立つ。元スケールの残差（`residuals`）は分散不均一を前提にした推定のもとで等分散を
+  期待する対象ではなく、`X`とも直交しないので、検定に使うと不正な統計量になる（選べる引数を足すと誤った方を選ぶ余地が
+  増えるだけ）。帰無仮説は「重み付けの後の誤差が等分散・無相関・正規」で、White・Breusch-Paganの棄却は
+  「重みが分散不均一を取り除いていない」ことを意味する。
+- **補助回帰の説明変数**: White・Breusch-Paganは**元の列**（重みを掛けない）と定数で行う（`variables`も元の列）。
+  帰無仮説が「重み付き誤差の分散が`x`に依存しない」ことで、`variables`が元の列名で指定される設計とも揃う。
+  Breusch-Godfrey・RESET・Durbin-Watsonはモデル自身の設計行列で定義される検定なので、変換後の`X`（切片列は
+  `sqrt(w)`。Breusch-Godfreyは補助回帰に定数を足さない）を使い、RESETの冪は重み付き当てはめ値`sqrt(w)·ŷ`から作る。
+  Jarque-Beraは重み付き残差だけを使う。重みが全て1ならOLSと一致し、重みの定数倍で統計量は変わらない。
+- **実装**: 本体はOLS・WLS共通の`engine_pybind/src/linear/diagnostics.rs`（`DiagnosticModel`に対して汎用）。
+  WLSの結果は重みの列名（`WLSResult.weight_name`。非公開で、重みあり`IV`の第一段階の結果も`IVOptions.weight`を持つ）
+  と`source_data`から`sqrt(w)`を作り直す。engineは`InterceptColumn`（`Absent`・`Ones`・`Values`）で切片列を受け取り、
+  WLSは`Values(sqrt(w))`を渡す（Breusch-Godfrey・RESET・Durbin-Watson。White・Breusch-Pagan・Jarque-Beraは
+  補助回帰の説明変数と残差を呼び出し側が渡すので変更が要らない）。OLSの結果は変わらない。
+- **リファレンス**: statsmodelsは`WLS.wresid`を`het_white`・`het_breuschpagan`・`jarque_bera`・`durbin_watson`に渡し
+  （補助回帰は元の列と定数）、RESETは変換後データ（`wendog`・`wexog`）へのOLSに`linear_reset`を当てる。
+  Breusch-Godfreyはstatsmodelsが定数列を持たないモデルの補助回帰に定数を足す（WLSの切片列`sqrt(w)`は定数と
+  みなされない）ので対象外で、Rのみで照合する。
+  **Rの`lmtest`を重み付きの`lm(weights = )`に直接当てた値は使わない**: `bptest`は重みを独自に扱い（元スケールの残差の
+  二乗を重み付き最小二乗で補助回帰する別の検定）、`bgtest`は重みを無視して重みなしで再推定し、`dwtest`は重み付き回帰を
+  拒否し、`resettest`は変換後のモデルと値が異なる（確認済み）。Rの参照値は、`weighted.residuals()`と`model.matrix()`から
+  作った`sqrt(w)`倍の変換後データを重みなしの`lm`に当てて作る（`run_wls_diagnostics_crosscheck.R`）。`sqrt(w)`倍の構成は
+  本実装と同じなので、独立性は検定の計算の分に限られる（statsmodelsの`wresid`との一致が重みの扱いの独立な確認）。
+- **許容誤差**（`tests/support/_tolerances_linear.py`の`wls_diagnostics_*`）: 統計量・p値は相対`1e-8`（実測は
+  `1e-12`級）。RESETのF版は`many_regressors`だけ、`linear_reset`の桁落ちでOLSと同じく`1e-5`（実測1.6e-6）。
+  厳密なDurbin-Watson p値のRとの比較は絶対`1e-2`（実測の最大は`baseline_wide_regressor_weight`の両側5.2e-3、片側2.6e-3。
+  OLSの最大4.4e-4より大きい）。独立な数値積分（`tests/support/_durbin_watson_oracle.py`。OLSと共有）とは`1e-8`で一致し、
+  ずれはRのPanのアルゴリズム側にある。実データ（n=2017）は厳密な計算が`O(n^3)`なので正規近似だけを照合する。
+- **テスト**: `tests/linear/test_wls_diagnostics.py`（変換後データへのOLSとの一致、重み1でOLSと一致、重みの定数倍で不変、
+  OLSと異なること、引数の大文字小文字、エラー、pickle）、`test_wls_diagnostics_reference.py`（statsmodels。
+  フィクスチャ`wls_diagnostics.json`）、`test_wls_diagnostics_crosscheck.py`（R。`wls_diagnostics_crosscheck.json`）。
+  ケースは合成データ（OLSのWhite検定のシナリオ、`baseline_wide_regressor_weight`、極端な重み
+  `baseline_extreme_weight`〔`10^(3 sin(0.7 i))`の専用凍結データ〕、切片なし）と`401ksubs`
+  （式は`nettfa ~ inc + age + male + e401k`、重み`1/inc`。横断面なので、Breusch-Godfrey・Durbin-Watsonは行順を
+  時間順とみなした数値の照合に留まる）。重みあり`IV`の第一段階の`WLSResults`の診断は、直接の`WLS`と
+  `tests/iv/test_iv_weighted.py`で照合する。
+- **既知の制限**: Whiteの補助回帰が多項式項（`inc`と`incsq`等）でほぼ共線になるモデルは、OLSと同じく`ComputationError`
+  （R・statsmodelsは続行する）。実データの式から多項式項を外したのはこのため。

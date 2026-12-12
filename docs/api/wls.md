@@ -25,7 +25,7 @@ Which options go with which `cov_type` (an option set where it is not used raise
 | `"hac"` | `hac_time` | `hac_lags` |
 | `"cluster"` | `cluster` | |
 
-`WLSResults` has no post-estimation tests: `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()` and `durbin_watson_test()` exist for `OLSResults` only.
+`WLSResults` has the same post-estimation tests as `OLSResults`: `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()` and `durbin_watson_test()`. They have the same arguments and result types, and are applied to the weighted residuals (see [Definitions: WLS](../methods/wls.md#post-estimation-diagnostics)).
 
 The fields of the results are listed by purpose at the top of the results class below.
 

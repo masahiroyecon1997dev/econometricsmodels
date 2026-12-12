@@ -68,3 +68,15 @@ AIC and BIC are computed from it as for OLS.
 `residuals` are on the **original scale**, \(y_i - x_i'\hat\beta\), not the weighted residuals \(\sqrt{w_i}\,\hat\varepsilon_i\) that the standard errors are built from. This matches `statsmodels`' `.resid` and keeps residual plots comparable with OLS.
 
 `predict()` returns \(x_i'\hat\beta\) on the original scale. The weights play no role in it, with or without `new_data`: a new observation needs no weight, and none is applied to the estimation data either.
+
+## Post-estimation diagnostics
+
+`WLSResults` has the same six post-estimation tests as [`OLSResults`](ols.md#post-estimation-diagnostics): `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()` and `durbin_watson_test()`. Their arguments, result types and statistics are those defined on the OLS page; this section describes what the weights change. None of them is computed by `fit()`, and none depends on `cov_type`.
+
+The tests are applied to the **weighted model**, the OLS regression of \(\tilde y\) on \(\tilde X\). Their residuals are the weighted residuals \(\tilde\varepsilon_i = \sqrt{w_i}\,\hat\varepsilon_i\), not the original-scale `residuals`. The null hypotheses are therefore about the errors *after weighting*. If the weights are right, \(\mathrm{Var}(\tilde\varepsilon_i) = \sigma^2\) for every \(i\), so a rejection by the White or Breusch-Pagan test says that the weights do not remove the heteroskedasticity. The original-scale residuals are heteroskedastic by design and are not what is tested. They are also not orthogonal to the regressors, which the Breusch-Godfrey F statistic, the RESET test and the Durbin-Watson distribution rely on; the weighted residuals are.
+
+- **White and Breusch-Pagan.** The squared weighted residuals \(\tilde\varepsilon_i^2\) are regressed on the **original** regressors \(x_i\) (for the White test also their squares and pairwise products) and a constant, not on the weighted ones: the null is that the variance of the weighted errors does not depend on \(x_i\). The `variables` of `breusch_pagan_test()` are original columns too.
+- **Breusch-Godfrey, RESET and Durbin-Watson.** These are defined from the model's own design matrix, so they use the weighted one, \(\tilde X\): the constant becomes the column \(\sqrt{w_i}\), and, as for OLS, the auxiliary regression of the Breusch-Godfrey test adds no constant of its own. The RESET test adds powers of the weighted fitted values \(\sqrt{w_i}\,\hat y_i\). The column `time` orders the observations as for OLS.
+- **Jarque-Bera.** It uses the weighted residuals.
+
+With all weights equal to 1 every test equals its OLS counterpart, and multiplying all weights by a constant changes no statistic. The weight column is re-read from the data passed to `fit()`.

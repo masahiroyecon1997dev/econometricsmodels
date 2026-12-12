@@ -118,7 +118,7 @@ A pickle contains everything the result needs. For the results whose methods rea
 
 | Results | Keeps the DataFrame | Reads it in |
 |---|---|---|
-| `OLSResults`, `WLSResults` | yes | `augment()`; for `OLSResults` also the diagnostic tests |
+| `OLSResults`, `WLSResults` | yes | `augment()` and the diagnostic tests |
 | `LogitResults`, `ProbitResults`, `TobitResults`, `OrderedLogitResults`, `OrderedProbitResults` | yes | `augment()`; the design matrix is also rebuilt from it when the pickle is restored |
 | `IVResults` (also holds the first-stage results and the options) | yes | `augment()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
 | `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`, `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()`, which estimate the model again (with either estimator) |

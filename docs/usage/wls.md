@@ -46,7 +46,35 @@ for row in result.params_table():
     print(row["param_name"], row["param"], row["std_error"], row["p_value"])
 ```
 
-The post-estimation tests of `OLSResults` (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()` and `durbin_watson_test()`) are not available for `WLSResults`. `WLSResults.predict()` and `WLSResults.augment()` work exactly like their `OLSResults` counterparts (see [Predicted values](ols.md#predicted-values)); weights play no role in either the training-data or out-of-sample case.
+`WLSResults.predict()` and `WLSResults.augment()` work exactly like their `OLSResults` counterparts (see [Predicted values](ols.md#predicted-values)); weights play no role in either the training-data or out-of-sample case.
+
+## Post-estimation tests
+
+`WLSResults` has the six post-estimation tests of `OLSResults`: `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()` and `durbin_watson_test()`. They take the same arguments and return the same result types as for OLS (see for example [the White test](ols.md#diagnostics-white-test-for-heteroskedasticity) and [the Durbin-Watson test](ols.md#diagnostics-durbin-watson-test-for-serial-correlation)), and like them are never computed by `fit()`.
+
+The tests are applied to the **weighted** residuals \(\sqrt{w_i}\,\hat\varepsilon_i\), not to `residuals` (which are on the original scale). The null hypothesis is therefore that the errors are homoskedastic (or serially uncorrelated, normal, ...) *after weighting*: a small p-value from `white_test()` or `breusch_pagan_test()` says that the weights do not remove the heteroskedasticity. The auxiliary regression of those two tests uses the original regressors. See [Definitions: WLS](../methods/wls.md#post-estimation-diagnostics).
+
+```python
+sample = pl.DataFrame(
+    {
+        "y": [1.9, 3.2, 1.1, 5.4, 3.3, -0.3, 4.6, 1.5, 0.4, 3.9, 6.1, -0.2, 1.2, 2.8, 0.9, 2.7],
+        "x1": [0.5, 1.2, -0.3, 2.1, 0.9, -1.4, 1.8, 0.2, -0.7, 1.5, 2.4, -1.1, 0.0, 1.0, -0.2, 0.8],
+        "w": [1.0, 2.0, 0.5, 3.0, 1.5, 0.8, 2.5, 1.0, 0.6, 2.0, 3.5, 0.7, 1.0, 1.8, 0.9, 1.4],
+        "t": list(range(16)),
+    }
+)
+fitted = WLS(sample, y="y", x=["x1"], weight="w").fit()
+
+white = fitted.white_test()
+print(white.statistic, white.p_value, white.df)
+print(fitted.breusch_pagan_test().p_value)
+print(fitted.breusch_godfrey_test("t", 2).p_value)  # time order and lags are required
+print(fitted.jarque_bera_test().p_value)
+print(fitted.reset_test().p_value)
+print(fitted.durbin_watson_test("t").p_value)
+```
+
+The weight column is read again from the data passed to `fit()`, so the results of `WLS.fit()` can run the tests even after a pickle round trip. The first-stage `WLSResults` of a weighted [IV](iv.md) fit support them too.
 
 ## Covariance matrix of the coefficients
 

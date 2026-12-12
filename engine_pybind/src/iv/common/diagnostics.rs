@@ -4,7 +4,8 @@
 //! メソッドの中身はここの自由関数（`run_*`）に置き、`result.rs`の各メソッドが`guard`で包んで呼ぶ。
 //! 診断は`fit()`では計算しない。結果が保持する元のデータと`y`・`x_exog`・`x_endog`・`instruments`・
 //! オプション（`cov_type`・`cluster`・`hac_lags`・`hac_time`）から`IvInput`を作り直して、エンジンの
-//! `compute_*`を呼ぶ（`fit()`と同じ`build_iv_input`なので、列の検査・並びは`fit()`と一致する）。
+//! `compute_*`を呼ぶ（`fit()`と同じ`build_iv_input`なので、列の検査・並びは`fit()`と一致する。`c_stat`の
+//! 重み行列を持つGMMだけ、使わない`cov_type`の列を抽出しない）。
 
 use engine::iv::common::{
     CraggDonald, EffectiveF, IvError, IvInput, KleibergenPaap, PatnaikCriticalValue,
@@ -21,7 +22,7 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::error::iv_error_to_pyerr;
-use super::input::{BuiltIvInput, build_iv_input};
+use super::input::{BuiltIvInput, build_iv_input_with};
 use super::options::IVOptions;
 use super::result::IVResult;
 use crate::shared::column_extraction::{extract_column_list, select_columns};
@@ -172,18 +173,26 @@ impl Rebuilt {
 
     /// 診断の計算（`compute`）に`IvInput`と`cov_type`を渡す。
     fn with_input<T>(self, compute: impl FnOnce(&IvInput, &CovType) -> PyResult<T>) -> PyResult<T> {
-        self.with_built(|built| compute(&built.input, &built.cov_type))
+        self.with_built(true, |built| compute(&built.input, &built.cov_type))
     }
 
     /// 診断の計算（`compute`）に、`fit()`と同じ手順で作った入力一式（GMMの重みの設定を含む）を渡す。
-    fn with_built<T>(self, compute: impl FnOnce(&BuiltIvInput) -> PyResult<T>) -> PyResult<T> {
-        let built = build_iv_input(
+    ///
+    /// `needs_cov_type=false`なら、重み行列を持つGMMで`cov_type`の列を抽出しない（`BuiltIvInput::cov_type`は
+    /// 読んではならない仮の値になる。`build_iv_input_with`）。
+    fn with_built<T>(
+        self,
+        needs_cov_type: bool,
+        compute: impl FnOnce(&BuiltIvInput) -> PyResult<T>,
+    ) -> PyResult<T> {
+        let built = build_iv_input_with(
             &self.frame,
             self.y,
             self.x_exog,
             self.x_endog,
             self.instruments,
             &self.options,
+            needs_cov_type,
         )?;
         compute(&built)
     }
@@ -413,7 +422,8 @@ pub(super) fn run_c_stat(
 
     let rebuilt = Rebuilt::new(model, py)?;
     py.detach(|| {
-        rebuilt.with_built(|built| {
+        // 重みはGMMなら`fit()`の重みで、`cov_type`の列は要らない（2SLSと`one_step`では抽出する）。
+        rebuilt.with_built(false, |built| {
             let weight = c_statistic_weight(built);
             let c =
                 compute_c_statistic(&built.input, &target, &weight).map_err(iv_error_to_pyerr)?;

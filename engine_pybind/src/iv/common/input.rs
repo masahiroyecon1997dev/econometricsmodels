@@ -14,7 +14,7 @@ use pyo3::prelude::*;
 
 use super::error::iv_error_to_pyerr;
 use super::gmm_setup::{GmmSetup, resolve_gmm_setup};
-use super::option_values::{IvEstimator, check_iv_options, parse_iv_option_values};
+use super::option_values::{GmmKind, IvEstimator, check_iv_options, parse_iv_option_values};
 use super::options::IVOptions;
 
 /// [`build_iv_input`]が返す、推定の分岐に必要な情報。
@@ -29,7 +29,8 @@ pub(crate) struct IvPlan {
 #[derive(Debug)]
 pub(crate) struct BuiltIvInput {
     pub(crate) input: IvInput,
-    /// エンジンに渡す`cov_type`（`cluster`のグループや`hac`の時点順位を持つ）。
+    /// エンジンに渡す`cov_type`（`cluster`のグループや`hac`の時点順位を持つ）。`needs_cov_type=false`の
+    /// 重み行列を持つGMMでは列を抽出しない仮の`Classical`で、読んではならない。
     pub(crate) cov_type: EngineCovType,
     /// `IVResult.cov_type`に格納する正規形（小文字）の名前。
     pub(crate) cov_type_name: String,
@@ -74,6 +75,26 @@ pub(crate) fn build_iv_input(
     x_endog: Vec<String>,
     instruments: Vec<String>,
     options: &IVOptions,
+) -> PyResult<BuiltIvInput> {
+    build_iv_input_with(df, y, x_exog, x_endog, instruments, options, true)
+}
+
+/// [`build_iv_input`]の本体。`needs_cov_type=false`で、重み行列を持つGMM（`two_step`・`iterated`）のとき、
+/// `cov_type`の列（`cluster`・`hac_time`）を抽出せず`BuiltIvInput::cov_type`に`Classical`の仮の値を入れる
+/// （`c_stat`はGMMの重みだけを使い、`cov_type`は使わない）。2SLSと`one_step`は重みを`cov_type`から作るので、
+/// `needs_cov_type`によらず抽出する。
+///
+/// # Errors
+/// [`build_iv_input`]と同じ。ただし`needs_cov_type=false`の重み行列を持つGMMでは、`cov_type`の列に起因する
+/// エラーを返さない（`fit()`で検証済みの入力に対してだけ呼ぶこと）。
+pub(crate) fn build_iv_input_with(
+    df: &DataFrame,
+    y: String,
+    x_exog: Vec<String>,
+    x_endog: Vec<String>,
+    instruments: Vec<String>,
+    options: &IVOptions,
+    needs_cov_type: bool,
 ) -> PyResult<BuiltIvInput> {
     // DataFrameを見ない検査を先に行う。報告順は`docs/guide/validation.md`
     // 「Order in which errors are reported」: オプションの値（`estimator` → `cov_type` →
@@ -144,13 +165,18 @@ pub(crate) fn build_iv_input(
         .transpose()?;
 
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ）─────────────
-    let cov_type = resolve_cov_type(
-        df,
-        values.cov,
-        options.cluster.as_deref(),
-        options.hac_lags,
-        options.hac_time.as_deref(),
-    )?;
+    let skip_cov_type = !needs_cov_type && values.is_gmm() && values.gmm_type != GmmKind::OneStep;
+    let cov_type = if skip_cov_type {
+        EngineCovType::Classical
+    } else {
+        resolve_cov_type(
+            df,
+            values.cov,
+            options.cluster.as_deref(),
+            options.hac_lags,
+            options.hac_time.as_deref(),
+        )?
+    };
     // 重み行列の列（`estimator="gmm"`のみ）も、エンジンの検査より前に抽出する。
     let gmm = if values.is_gmm() {
         Some(resolve_gmm_setup(df, options, &values)?)
@@ -717,5 +743,54 @@ mod tests {
             options.data_columns(),
             vec!["w".to_string(), "g".to_string()]
         );
+    }
+
+    /// `build_iv_input_with`の`needs_cov_type=false`が、重み行列を持つGMMだけ`cov_type`の列を読まない。
+    fn missing_cluster_options(estimator: &str, gmm_type: Option<&str>) -> IVOptions {
+        let mut options = default_options();
+        options.estimator = estimator.to_string();
+        options.gmm_type = gmm_type.map(str::to_string);
+        options.cov_type = "cluster".to_string();
+        options.cluster = Some("nope".to_string());
+        if gmm_type.is_some_and(|g| g != "one_step") {
+            options.gmm_weight_type = Some("robust".to_string());
+        }
+        options
+    }
+
+    fn build_without_cov_type(options: &IVOptions) -> PyResult<BuiltIvInput> {
+        build_iv_input_with(
+            &well_formed_df(),
+            "y".to_string(),
+            vec!["x1".to_string()],
+            vec!["endog1".to_string()],
+            vec!["z1".to_string(), "z2".to_string()],
+            options,
+            false,
+        )
+    }
+
+    #[test]
+    fn build_iv_input_with_skips_the_cov_type_columns_for_a_weighted_gmm() {
+        for gmm_type in ["two_step", "iterated"] {
+            let options = missing_cluster_options("gmm", Some(gmm_type));
+            let Ok(built) = build_without_cov_type(&options) else {
+                panic!("{gmm_type}: the cov_type column must not be read");
+            };
+            assert_eq!(built.cov_type, EngineCovType::Classical);
+            assert_eq!(built.cov_type_name, "cluster");
+        }
+    }
+
+    #[test]
+    fn build_iv_input_with_still_reads_the_cov_type_columns_for_one_step_and_2sls() {
+        // 2SLSと`one_step`は`c_stat`の重みを`cov_type`から作る。
+        for (estimator, gmm_type) in [("gmm", Some("one_step")), ("2sls", None)] {
+            let options = missing_cluster_options(estimator, gmm_type);
+            assert!(
+                build_without_cov_type(&options).is_err(),
+                "{estimator}/{gmm_type:?}"
+            );
+        }
     }
 }

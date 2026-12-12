@@ -24,7 +24,7 @@
 ## 事後診断（`cragg_donald()`・`kleibergen_paap()`・`effective_f()`・`c_stat()`）
 
 - **`fit()`では計算せず、保持する`source_data`・`options`・列名から`Rebuilt`が`fit()`と同じ入力を作り直す**: 詳細: `iv-spec.md`3.4.4節。
-- **`c_stat()`の引数は`resolve_c_stat_target`（FEIVと共用）が検査し、モデルに無い名前は`COLUMN_NOT_FOUND`ではなく`C_STATISTIC_UNKNOWN_VARIABLE`、両方未指定はここで`C_STATISTIC_NOTHING_TO_TEST`を返す。重みは`two_step`・`iterated`なら`fit()`の重み、それ以外（2SLS・1段階GMM）は`weight_type_for_cov_type`**: `COLUMN_NOT_FOUND`の`hint`は`data`の列を指すので合わない。新しい事後診断は`test_pickle.py`の`TRANSIENT`・`test_gil_release.py`・`test_keyword_only_arguments.py`に登録する。詳細: `iv-spec.md`3.9.1節。
+- **`c_stat()`の引数は`resolve_c_stat_target`（FEIVと共用）が検査し、モデルに無い名前は`COLUMN_NOT_FOUND`ではなく`C_STATISTIC_UNKNOWN_VARIABLE`、両方未指定はここで`C_STATISTIC_NOTHING_TO_TEST`を返す。重みは`two_step`・`iterated`なら`fit()`の重み、それ以外（2SLS・1段階GMM）は`weight_type_for_cov_type`。前者では`cov_type`の列を抽出しない（`build_iv_input_with(.., needs_cov_type=false)`。`BuiltIvInput.cov_type`は仮の`Classical`で読まない）**: `COLUMN_NOT_FOUND`の`hint`は`data`の列を指すので合わない。新しい事後診断は`test_pickle.py`の`TRANSIENT`・`test_gil_release.py`・`test_keyword_only_arguments.py`に登録する。詳細: `iv-spec.md`3.9.1節。
 - **`diagnostics.rs`の出力型と`c_stat`の引数検査はFEIVも使う**: 変えるときは`panel/fe_iv/`も確認する。
 
 ## 重み（`IVOptions.weight`）

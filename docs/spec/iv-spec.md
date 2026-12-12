@@ -656,7 +656,7 @@ error.rs`）:
 `compute_c_statistic`を呼ぶ（2SLSでも1段階GMMでも2段階GMMでも同じ）。判断:
 
 - **戻り値は`CStatisticResult(DiagnosticResult)`**: 統計量・p値・自由度・分布を持つ検定なので、ルートCLAUDE.md 2章の「検定は`DiagnosticResult`の継承型」に沿う。継承型に、検定した変数名（`x_endog`の順）・操作変数名（`instruments`の順）・2つのJ統計量を足す。`distribution`は`"chi2"`、`df_denom`は`None`。
-- **重みの決め方**: `estimator="gmm"`で`gmm_type`が`two_step`・`iterated`なら`gmm_weight_type`（`cluster`・`hac_lags`・`hac_time`を含む）、2SLSと`gmm_type="one_step"`（重み行列を持たない）は`cov_type`の系統（`weight_type_for_cov_type`）。1段階GMMは点推定が2SLSと同じなので2SLSと同じ扱いにした。
+- **重みの決め方**: `estimator="gmm"`で`gmm_type`が`two_step`・`iterated`なら`gmm_weight_type`（`cluster`・`hac_lags`・`hac_time`を含む）、2SLSと`gmm_type="one_step"`（重み行列を持たない）は`cov_type`の系統（`weight_type_for_cov_type`）。1段階GMMは点推定が2SLSと同じなので2SLSと同じ扱いにした。`two_step`・`iterated`の`c_stat`は`cov_type`を使わないので、入力の組み立てで`cov_type`の列（`cluster`・`hac_time`）を抽出しない（n=1,000,000で時間が1〜2割減り、`cov_type`だけがクラスターのときはピークRSSも下がる）。2SLSと1段階GMMは`cov_type`から重みを作るので抽出する。
   `gmm_type`・`gmm_max_iter`・`gmm_tol`・（GMMの）`cov_type`には依存しない。
 - **名前はPython側で位置にする**: `variables`は`x_endog`、`instruments`は除外操作変数の名前。空の一覧は`ROLE_EMPTY`、重複は`ROLE_DUPLICATE_COLUMN`、モデルに無い名前は`C_STATISTIC_UNKNOWN_VARIABLE`（`ColumnNotFound`は`hint`が`data`の列の綴りを指し、役割の名前としては合わないので別コード）、
   両方とも指定が無い場合・外した後の操作変数が足りない場合・`S_e`が特異な場合は、engineの`C_STATISTIC_NOTHING_TO_TEST`・`C_STATISTIC_TOO_MANY_TESTED_INSTRUMENTS`・`C_STATISTIC_UNDEFINED`。型の誤りは`TypeError`。

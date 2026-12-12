@@ -4,7 +4,7 @@
 use faer::Mat;
 use statrs::distribution::{ContinuousCDF, Normal};
 
-use super::aux_regression::{aux_fit_error, max_abs, scale_columns_by_norm};
+use super::aux_regression::{InterceptColumn, aux_fit_error, max_abs, scale_columns_by_norm};
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::shared::covariance::time_ordering;
 use crate::shared::error::CommonError;
@@ -58,7 +58,7 @@ pub struct DurbinWatsonTest {
 /// - 設計行列が特異: 補助回帰の診断系バリアント
 pub fn durbin_watson_test(
     x_columns: &[Vec<f64>],
-    has_intercept: bool,
+    intercept: InterceptColumn<'_>,
     residuals: &[f64],
     time_order: &[f64],
     alternative: DurbinWatsonAlternative,
@@ -68,7 +68,12 @@ pub fn durbin_watson_test(
         test: DiagnosticTest::DurbinWatson,
     };
     let n = residuals.len();
-    for column in x_columns.iter().map(Vec::len).chain([time_order.len()]) {
+    for column in x_columns
+        .iter()
+        .map(Vec::len)
+        .chain([time_order.len()])
+        .chain(intercept.len())
+    {
         if column != n {
             return Err(CommonError::DimensionMismatch {
                 y_rows: n,
@@ -77,7 +82,7 @@ pub fn durbin_watson_test(
             .into());
         }
     }
-    let k = x_columns.len() + usize::from(has_intercept);
+    let k = x_columns.len() + usize::from(intercept.is_present());
     if n <= k || n < 2 || residuals.iter().any(|u| !u.is_finite()) {
         return Err(undefined());
     }
@@ -98,17 +103,17 @@ pub fn durbin_watson_test(
 
     // 時間順に並べた設計行列（定数を先頭に）の正規直交基底`Q`。
     let mut design = Mat::from_fn(n, k, |t, j| {
-        if has_intercept && j == 0 {
-            1.0
+        if intercept.is_present() && j == 0 {
+            intercept.value(order[t])
         } else {
-            x_columns[j - usize::from(has_intercept)][order[t]]
+            x_columns[j - usize::from(intercept.is_present())][order[t]]
         }
     });
     scale_columns_by_norm(&mut design, DiagnosticTest::DurbinWatson)?;
     crate::shared::parallelism::ensure_serial();
     let qr = checked_col_piv_qr(&design).map_err(|err| {
         let mut names: Vec<String> = Vec::with_capacity(k);
-        if has_intercept {
+        if intercept.is_present() {
             names.push("const".to_string());
         }
         names.extend((0..x_columns.len()).map(|j| format!("x[{j}]")));
@@ -387,7 +392,7 @@ mod tests {
         let x = vec![(0..8).map(|t| (t * t) as f64).collect::<Vec<f64>>()];
         let result = durbin_watson_test(
             &x,
-            true,
+            InterceptColumn::Ones,
             &resid,
             &time(8),
             DurbinWatsonAlternative::Greater,
@@ -477,7 +482,15 @@ mod tests {
         let resid = RESID_A;
         let x = vec![X1.to_vec(), X2.to_vec()];
         let run = |alternative, method| {
-            durbin_watson_test(&x, true, &resid, &time(15), alternative, method).unwrap()
+            durbin_watson_test(
+                &x,
+                InterceptColumn::Ones,
+                &resid,
+                &time(15),
+                alternative,
+                method,
+            )
+            .unwrap()
         };
         for method in [DurbinWatsonMethod::Exact, DurbinWatsonMethod::Normal] {
             let greater = run(DurbinWatsonAlternative::Greater, method).p_value;
@@ -495,7 +508,7 @@ mod tests {
         assert!(matches!(
             durbin_watson_test(
                 &x,
-                true,
+                InterceptColumn::Ones,
                 &zero,
                 &time(5),
                 DurbinWatsonAlternative::Greater,
@@ -506,13 +519,72 @@ mod tests {
         assert!(
             durbin_watson_test(
                 &x,
-                true,
+                InterceptColumn::Ones,
                 &[1.0, -1.0, 0.5, 0.2, -0.3],
                 &time(4),
                 DurbinWatsonAlternative::Greater,
                 DurbinWatsonMethod::Exact
             )
             .is_err()
+        );
+    }
+    #[test]
+    fn durbin_watson_takes_the_intercept_column_as_given_for_weighted_models() {
+        // `Values`で渡した切片列は、同じ列を`X`の先頭に明示して`Absent`で渡した場合と同じ設計行列になる。
+        let s = sqrt_weights();
+        let scaled = scale_by(&cols(&[&X1, &X2]), &s);
+        let mut explicit = vec![s.clone()];
+        explicit.extend(scaled.iter().cloned());
+        let t = time(15);
+        for method in [DurbinWatsonMethod::Exact, DurbinWatsonMethod::Normal] {
+            let with_values = durbin_watson_test(
+                &scaled,
+                InterceptColumn::Values(&s),
+                &RESID_A,
+                &t,
+                DurbinWatsonAlternative::Greater,
+                method,
+            )
+            .unwrap();
+            let as_column = durbin_watson_test(
+                &explicit,
+                InterceptColumn::Absent,
+                &RESID_A,
+                &t,
+                DurbinWatsonAlternative::Greater,
+                method,
+            )
+            .unwrap();
+            assert_eq!(with_values, as_column, "{method:?}");
+        }
+    }
+
+    #[test]
+    fn durbin_watson_ones_equal_an_intercept_column_of_ones_and_a_wrong_length_is_rejected() {
+        let x = cols(&[&X1, &X2]);
+        let t = time(15);
+        let ones = vec![1.0; 15];
+        let run = |intercept| {
+            durbin_watson_test(
+                &x,
+                intercept,
+                &RESID_A,
+                &t,
+                DurbinWatsonAlternative::TwoSided,
+                DurbinWatsonMethod::Normal,
+            )
+        };
+        assert_eq!(
+            run(InterceptColumn::Ones).unwrap(),
+            run(InterceptColumn::Values(&ones)).unwrap()
+        );
+        let short = vec![1.0; 10];
+        assert_eq!(
+            run(InterceptColumn::Values(&short)).unwrap_err(),
+            LeastSquaresError::Common(CommonError::DimensionMismatch {
+                y_rows: 15,
+                x_rows: 10
+            })
         );
     }
 }

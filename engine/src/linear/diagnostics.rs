@@ -35,7 +35,7 @@ mod reset;
 mod test_support;
 mod white;
 
-pub use aux_regression::AuxRegressionTest;
+pub use aux_regression::{AuxRegressionTest, InterceptColumn};
 pub use breusch_godfrey::{BreuschGodfreyTest, breusch_godfrey_test};
 pub use breusch_pagan::{BreuschPaganTest, breusch_pagan_test};
 pub use durbin_watson::{

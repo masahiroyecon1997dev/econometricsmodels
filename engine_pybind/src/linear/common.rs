@@ -13,6 +13,7 @@
 //! バリアントごとの分岐は持たない。
 
 use engine::linear::common::LeastSquaresError;
+use engine::linear::diagnostics::InterceptColumn;
 use engine::linear::ols::CovType as EngineCovType;
 use engine::shared::error::ClusterSetting;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
@@ -27,6 +28,16 @@ use crate::shared::column_extraction::{
 use crate::shared::errors::{to_pyerr, user_error};
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::{reject_unused_option, require_cluster};
+
+/// 事後診断（Breusch-Godfrey・RESET・Durbin-Watson）に渡す、元のモデルの切片列。OLSの定数列は全て1
+/// （`Ones`）、切片なしのモデルは`Absent`。WLSは`sqrt(w)`の列（`InterceptColumn::Values`）を直接作る。
+pub(crate) fn intercept_column(has_intercept: bool) -> InterceptColumn<'static> {
+    if has_intercept {
+        InterceptColumn::Ones
+    } else {
+        InterceptColumn::Absent
+    }
+}
 
 /// `engine::linear::common::LeastSquaresError`をPython例外に変換する。
 ///

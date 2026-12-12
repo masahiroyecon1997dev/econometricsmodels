@@ -5,7 +5,7 @@ use faer::Mat;
 use faer::prelude::SolveLstsq;
 use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
-use super::aux_regression::{aux_fit_error, max_abs, scale_columns_by_norm};
+use super::aux_regression::{InterceptColumn, aux_fit_error, max_abs, scale_columns_by_norm};
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::shared::error::CommonError;
 use crate::shared::linear_algebra::{
@@ -41,8 +41,8 @@ pub struct ResetTest {
 ///   Rの`lm`と同じ規則（列順に見て、先の列に従属する列を除く。許容誤差`1e-7`）で除く。
 ///   `lm`に当てはめ値の冪を足して`anova`をかけたRの値と同じ。R `lmtest::resettest`・statsmodelsの
 ///   `linear_reset`は列の本数を数えるため、従属する列があるとこの2つとは自由度が合わない。
-/// - `X`は元のモデルのまま使い（`has_intercept`なら先頭に定数列を足す）、中心化しない。
-/// - 前提: `residuals`は`x_columns`（と`has_intercept`の定数）を説明変数とするOLSの残差で
+/// - `X`は元のモデルのまま使い（`intercept`が`Ones`・`Values`なら先頭にその列を足す）、中心化しない。
+/// - 前提: `residuals`は`x_columns`（と`intercept`の列）を説明変数とするOLSの残差で
 ///   `fitted_values`はその当てはめ値。`SSR_r - SSR_u`が`û`の列空間への射影の大きさになるのは、
 ///   `û`が`X`と直交するため。
 /// - `ŷ`は最大絶対値で割ってから冪をとる（`ŷ^p`のオーバーフロー・アンダーフローを避ける。
@@ -63,7 +63,7 @@ pub struct ResetTest {
 ///   `LeastSquaresError`の診断系バリアント
 pub fn reset_test(
     x_columns: &[Vec<f64>],
-    has_intercept: bool,
+    intercept: InterceptColumn<'_>,
     residuals: &[f64],
     fitted_values: &[f64],
     powers: &[i64],
@@ -80,7 +80,12 @@ pub fn reset_test(
         });
     }
     let n = residuals.len();
-    for column in x_columns.iter().map(Vec::len).chain([fitted_values.len()]) {
+    for column in x_columns
+        .iter()
+        .map(Vec::len)
+        .chain([fitted_values.len()])
+        .chain(intercept.len())
+    {
         if column != n {
             return Err(CommonError::DimensionMismatch {
                 y_rows: n,
@@ -90,7 +95,7 @@ pub fn reset_test(
         }
     }
 
-    let k = x_columns.len() + usize::from(has_intercept);
+    let k = x_columns.len() + usize::from(intercept.is_present());
     let k_with_powers = k.saturating_add(powers.len());
     if n <= k_with_powers {
         return Err(
@@ -119,10 +124,10 @@ pub fn reset_test(
 
     // 列: [定数]・`X`・`ŷ^p`（`powers`の順）。先に列ノルムでスケールし、独立判定とQRを同じ
     // スケールの列で行う（`X`の列が1e154を超えても二乗和が桁あふれしない）。
-    let x_offset = usize::from(has_intercept);
+    let x_offset = usize::from(intercept.is_present());
     let mut all = Mat::from_fn(n, k_with_powers, |t, j| {
         if j < x_offset {
-            1.0
+            intercept.value(t)
         } else if j < k {
             x_columns[j - x_offset][t]
         } else {
@@ -164,7 +169,7 @@ pub fn reset_test(
         let kept_names: Vec<String> = kept
             .iter()
             .map(|&j| match j {
-                _ if has_intercept && j == 0 => "const".to_string(),
+                _ if intercept.is_present() && j == 0 => "const".to_string(),
                 j if j < k => format!("x[{}]", j - x_offset),
                 j => format!("fitted^{}", powers[j - k]),
             })
@@ -494,7 +499,7 @@ mod tests {
         ];
         for (powers, expected, df, denom) in cases {
             let fitted: &[f64] = &FITTED_A23;
-            let result = reset_test(&x, true, &RESID_A23, fitted, powers).unwrap();
+            let result = reset_test(&x, InterceptColumn::Ones, &RESID_A23, fitted, powers).unwrap();
             check(&result, expected, df, denom, &format!("{powers:?}"));
             assert!(result.dropped_powers.is_empty());
         }
@@ -503,8 +508,14 @@ mod tests {
     #[test]
     fn reset_matches_statsmodels_and_r_without_an_intercept() {
         // 切片なしのモデル（残差の平均は0でない）。`X`は元のまま使い、定数を足さない。
-        let result =
-            reset_test(&x_with_intercept(), false, &RESID_C23, &FITTED_C23, &[2, 3]).unwrap();
+        let result = reset_test(
+            &x_with_intercept(),
+            InterceptColumn::Absent,
+            &RESID_C23,
+            &FITTED_C23,
+            &[2, 3],
+        )
+        .unwrap();
         check(
             &result,
             [
@@ -525,7 +536,14 @@ mod tests {
         // 足した2列のランクは1で、後の列（冪3）を除き、`F(1, 12)`になる（Rの`lm`＋`anova`と同じ。
         // 列の本数で数えるstatsmodels・`resettest`は`F(2, 11)`にする）。
         let x3: Vec<f64> = (0..15).map(|i| (i % 3) as f64).collect();
-        let result = reset_test(&[x3], true, &RESID_L23, &FITTED_L23, &[2, 3]).unwrap();
+        let result = reset_test(
+            &[x3],
+            InterceptColumn::Ones,
+            &RESID_L23,
+            &FITTED_L23,
+            &[2, 3],
+        )
+        .unwrap();
         check(
             &result,
             [
@@ -545,7 +563,14 @@ mod tests {
     fn reset_fails_when_no_added_column_adds_rank() {
         // 0/1のダミーだけのモデルは`ŷ`が2つの値しか取らず、全ての冪が`X`の列空間に入る。
         assert_eq!(
-            reset_test(&cols(&[&D]), true, &RESID_BIN, &FITTED_BIN, &[2, 3]).unwrap_err(),
+            reset_test(
+                &cols(&[&D]),
+                InterceptColumn::Ones,
+                &RESID_BIN,
+                &FITTED_BIN,
+                &[2, 3]
+            )
+            .unwrap_err(),
             LeastSquaresError::DiagnosticStatisticUndefined {
                 test: DiagnosticTest::Reset
             }
@@ -555,8 +580,9 @@ mod tests {
     #[test]
     fn reset_does_not_depend_on_the_order_of_powers_or_the_scale_of_the_model() {
         let x = x_with_intercept();
-        let base = reset_test(&x, true, &RESID_A23, &FITTED_A23, &[2, 3]).unwrap();
-        let swapped = reset_test(&x, true, &RESID_A23, &FITTED_A23, &[3, 2]).unwrap();
+        let base = reset_test(&x, InterceptColumn::Ones, &RESID_A23, &FITTED_A23, &[2, 3]).unwrap();
+        let swapped =
+            reset_test(&x, InterceptColumn::Ones, &RESID_A23, &FITTED_A23, &[3, 2]).unwrap();
         assert_close(swapped.f_statistic, base.f_statistic, "order_f");
         assert_close(swapped.lm_statistic, base.lm_statistic, "order_lm");
 
@@ -565,7 +591,7 @@ mod tests {
         for factor in [1e-60, 1e-3, 1e6, 1e60] {
             let resid: Vec<f64> = RESID_A23.iter().map(|v| v * factor).collect();
             let fitted: Vec<f64> = FITTED_A23.iter().map(|v| v * factor).collect();
-            let got = reset_test(&x, true, &resid, &fitted, &[2, 3]).unwrap();
+            let got = reset_test(&x, InterceptColumn::Ones, &resid, &fitted, &[2, 3]).unwrap();
             assert_close(got.f_statistic, base.f_statistic, "scale_f");
             assert_close(got.lm_statistic, base.lm_statistic, "scale_lm");
             assert_close(got.f_p_value, base.f_p_value, "scale_f_p");
@@ -585,7 +611,8 @@ mod tests {
             vec![i64::MIN],
         ] {
             assert_eq!(
-                reset_test(&x, true, &RESID_A23, &FITTED_A23, &powers).unwrap_err(),
+                reset_test(&x, InterceptColumn::Ones, &RESID_A23, &FITTED_A23, &powers)
+                    .unwrap_err(),
                 LeastSquaresError::InvalidResetPowers {
                     powers: powers.clone()
                 },
@@ -597,7 +624,14 @@ mod tests {
     #[test]
     fn reset_rejects_mismatched_lengths_and_too_few_observations() {
         let x = x_with_intercept();
-        let err = reset_test(&x, true, &RESID_A23, &FITTED_A23[..14], &[2, 3]).unwrap_err();
+        let err = reset_test(
+            &x,
+            InterceptColumn::Ones,
+            &RESID_A23,
+            &FITTED_A23[..14],
+            &[2, 3],
+        )
+        .unwrap_err();
         assert_eq!(
             err,
             LeastSquaresError::Common(CommonError::DimensionMismatch {
@@ -608,8 +642,14 @@ mod tests {
 
         // `n <= k + powers.len()`は拒否し、`n = k + powers.len() + 1`なら通る。
         let short = [cols(&[&X1[..4], &X2[..4]]), cols(&[&X1[..5], &X2[..5]])];
-        let err =
-            reset_test(&short[0], true, &RESID_A23[..4], &FITTED_A23[..4], &[2, 3]).unwrap_err();
+        let err = reset_test(
+            &short[0],
+            InterceptColumn::Ones,
+            &RESID_A23[..4],
+            &FITTED_A23[..4],
+            &[2, 3],
+        )
+        .unwrap_err();
         assert_eq!(
             err,
             LeastSquaresError::InsufficientObservationsForAuxRegression {
@@ -618,7 +658,13 @@ mod tests {
                 k: 5
             }
         );
-        let ok = reset_test(&short[1], true, &RESID_A23[..5], &FITTED_A23[..5], &[2]);
+        let ok = reset_test(
+            &short[1],
+            InterceptColumn::Ones,
+            &RESID_A23[..5],
+            &FITTED_A23[..5],
+            &[2],
+        );
         assert!(!matches!(
             ok,
             Err(LeastSquaresError::InsufficientObservationsForAuxRegression { .. })
@@ -632,24 +678,24 @@ mod tests {
             test: DiagnosticTest::Reset,
         };
         assert_eq!(
-            reset_test(&x, true, &[0.0; 15], &FITTED_A23, &[2, 3]).unwrap_err(),
+            reset_test(&x, InterceptColumn::Ones, &[0.0; 15], &FITTED_A23, &[2, 3]).unwrap_err(),
             undefined
         );
         assert_eq!(
-            reset_test(&x, true, &RESID_A23, &[0.0; 15], &[2, 3]).unwrap_err(),
+            reset_test(&x, InterceptColumn::Ones, &RESID_A23, &[0.0; 15], &[2, 3]).unwrap_err(),
             undefined
         );
         for bad in [f64::NAN, f64::INFINITY] {
             let mut resid = RESID_A23;
             resid[3] = bad;
             assert_eq!(
-                reset_test(&x, true, &resid, &FITTED_A23, &[2, 3]).unwrap_err(),
+                reset_test(&x, InterceptColumn::Ones, &resid, &FITTED_A23, &[2, 3]).unwrap_err(),
                 undefined
             );
             let mut fitted = FITTED_A23;
             fitted[3] = bad;
             assert_eq!(
-                reset_test(&x, true, &RESID_A23, &fitted, &[2, 3]).unwrap_err(),
+                reset_test(&x, InterceptColumn::Ones, &RESID_A23, &fitted, &[2, 3]).unwrap_err(),
                 undefined
             );
         }
@@ -662,7 +708,7 @@ mod tests {
         // 落とさないので、`F`の分母自由度は`n - k - q = 15 - 3 - 2 = 10`のまま。
         let result = reset_test(
             &cols(&[&X1, &X_NEAR]),
-            true,
+            InterceptColumn::Ones,
             &RESID_NEAR,
             &FITTED_NEAR,
             &[2, 3],
@@ -681,5 +727,72 @@ mod tests {
             "near collinear",
         );
         assert!(result.dropped_powers.is_empty());
+    }
+    #[test]
+    fn reset_takes_the_intercept_column_as_given_for_weighted_models() {
+        // `Values`で渡した切片列は、同じ列を`X`の先頭に明示して`Absent`で渡した場合と同じ設計行列になる。
+        let s = sqrt_weights();
+        let scaled = scale_by(&cols(&[&X1, &X2]), &s);
+        let mut explicit = vec![s.clone()];
+        explicit.extend(scaled.iter().cloned());
+        let fitted: Vec<f64> = X1
+            .iter()
+            .zip(&X2)
+            .map(|(a, b)| 1.0 + 0.8 * a - 0.5 * b)
+            .collect();
+        let with_values = reset_test(
+            &scaled,
+            InterceptColumn::Values(&s),
+            &RESID_A23,
+            &fitted,
+            &[2, 3],
+        )
+        .unwrap();
+        let as_column = reset_test(
+            &explicit,
+            InterceptColumn::Absent,
+            &RESID_A23,
+            &fitted,
+            &[2, 3],
+        )
+        .unwrap();
+        assert_eq!(with_values, as_column);
+    }
+
+    #[test]
+    fn reset_ones_equal_an_intercept_column_of_ones_and_a_wrong_length_is_rejected() {
+        let x = cols(&[&X1, &X2]);
+        let fitted: Vec<f64> = X1
+            .iter()
+            .zip(&X2)
+            .map(|(a, b)| 1.0 + 0.8 * a - 0.5 * b)
+            .collect();
+        let ones = vec![1.0; 15];
+        let a = reset_test(&x, InterceptColumn::Ones, &RESID_A23, &fitted, &[2, 3]).unwrap();
+        let b = reset_test(
+            &x,
+            InterceptColumn::Values(&ones),
+            &RESID_A23,
+            &fitted,
+            &[2, 3],
+        )
+        .unwrap();
+        assert_eq!(a, b);
+
+        let short = vec![1.0; 10];
+        assert_eq!(
+            reset_test(
+                &x,
+                InterceptColumn::Values(&short),
+                &RESID_A23,
+                &fitted,
+                &[2, 3]
+            )
+            .unwrap_err(),
+            LeastSquaresError::Common(CommonError::DimensionMismatch {
+                y_rows: 15,
+                x_rows: 10
+            })
+        );
     }
 }

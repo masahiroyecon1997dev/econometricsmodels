@@ -245,6 +245,44 @@ fn validate_aux_r_squared(raw: f64, test: DiagnosticTest) -> Result<f64, LeastSq
     Ok(raw.max(0.0))
 }
 
+/// 元のモデルの切片列（Breusch-Godfrey・RESET・Durbin-Watsonが、`X`の先頭に足す列）。
+///
+/// - `Absent`: 切片が無いモデル。定数を足さない（`include_intercept = false`）。
+/// - `Ones`: OLSの定数列（全ての行が1）。
+/// - `Values(v)`: 行`i`の値が`v[i]`の列。WLSは変換後のモデル`sqrt(w)·y = sqrt(w)·1·β0 + ...`の
+///   切片列が`sqrt(w)`なので、`sqrt(w)`を渡す（`x_columns`と`residuals`も`sqrt(w)`倍して渡す）。
+///   長さは残差と同じ（違えば`CommonError::DimensionMismatch`）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum InterceptColumn<'a> {
+    Absent,
+    Ones,
+    Values(&'a [f64]),
+}
+
+impl InterceptColumn<'_> {
+    /// 切片列があるか（係数の数`k`に1を足すか）。
+    pub(super) fn is_present(self) -> bool {
+        !matches!(self, Self::Absent)
+    }
+
+    /// 行`row`の値。列が無い（`Absent`）ときは呼ばれない（呼び出し側が`is_present`で分岐する）ので0。
+    pub(super) fn value(self, row: usize) -> f64 {
+        match self {
+            Self::Absent => 0.0,
+            Self::Ones => 1.0,
+            Self::Values(values) => values[row],
+        }
+    }
+
+    /// 長さが決まっている列の長さ（`Values`だけ）。残差の長さとの照合に使う。
+    pub(super) fn len(self) -> Option<usize> {
+        match self {
+            Self::Values(values) => Some(values.len()),
+            Self::Absent | Self::Ones => None,
+        }
+    }
+}
+
 /// 補助回帰の`fit`・ランク判定が返したエラーを、診断検定（`test`）の補助回帰の失敗として包む。
 /// 元のモデルの`fit()`は通過済みなので、そのまま返すと「利用者のモデルが原因」と誤解されるため、
 /// `stage`（補助回帰）を付けて報告する。実装の誤りを表す`Internal`だけは、利用者の入力と

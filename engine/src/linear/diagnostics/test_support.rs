@@ -85,3 +85,18 @@ pub(super) fn assert_close(actual: f64, expected: f64, label: &str) {
         "{label}: actual={actual}, expected={expected}"
     );
 }
+
+/// WLSの変換後のモデルの切片列（15観測の`sqrt(w)`）。重みは正で、観測ごとに異なる。
+pub(super) fn sqrt_weights() -> Vec<f64> {
+    (0..15)
+        .map(|i| (0.5 + 0.1 * i as f64 + 0.05 * ((i * 7) % 5) as f64).sqrt())
+        .collect()
+}
+
+/// 各列を`sqrt(w)`倍した説明変数の列（WLSの変換後の`X`のうち切片列を除いた部分）。
+pub(super) fn scale_by(columns: &[Vec<f64>], sqrt_w: &[f64]) -> Vec<Vec<f64>> {
+    columns
+        .iter()
+        .map(|c| c.iter().zip(sqrt_w).map(|(v, w)| v * w).collect())
+        .collect()
+}

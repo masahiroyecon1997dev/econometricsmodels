@@ -3,7 +3,7 @@
 //! `OLSResult`の`#[pymethods]`は`result.rs`に1つだけ置く（`multiple-pymethods`を使わない）ので、
 //! メソッドの中身はここの自由関数（`run_*`）に置き、`result.rs`の各メソッドが`guard`で包んで呼ぶ。
 
-use crate::linear::common::least_squares_error_to_pyerr;
+use crate::linear::common::{intercept_column, least_squares_error_to_pyerr};
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
     extract_column_list, extract_f64_columns, extract_model_x_columns, extract_time_order_ranks,
@@ -313,7 +313,7 @@ pub(super) fn run_breusch_godfrey_test(
         let time_order = extract_time_order_ranks(&df, &time, ColumnSource::new("time", "data"))?;
         let result = breusch_godfrey_test(
             &x_columns,
-            model.has_intercept,
+            intercept_column(model.has_intercept),
             &model.residuals,
             &time_order,
             nlags,
@@ -409,7 +409,7 @@ pub(super) fn run_reset_test(
         )?;
         let result = reset_test(
             &x_columns,
-            model.has_intercept,
+            intercept_column(model.has_intercept),
             &model.residuals,
             &model.fitted_values,
             &powers,
@@ -512,7 +512,7 @@ pub(super) fn run_durbin_watson_test(
         let time_order = extract_time_order_ranks(&df, &time, ColumnSource::new("time", "data"))?;
         let result = durbin_watson_test(
             &x_columns,
-            model.has_intercept,
+            intercept_column(model.has_intercept),
             &model.residuals,
             &time_order,
             alternative_value,

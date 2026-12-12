@@ -5,7 +5,7 @@ use faer::Mat;
 use faer::prelude::SolveLstsq;
 use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
-use super::aux_regression::{aux_fit_error, scale_columns_by_norm};
+use super::aux_regression::{InterceptColumn, aux_fit_error, scale_columns_by_norm};
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::shared::covariance::time_ordering;
 use crate::shared::error::CommonError;
@@ -32,13 +32,13 @@ pub struct BreuschGodfreyTest {
 ///
 /// - 補助回帰の説明変数は**元のモデルの`X`をそのまま**使い、元のモデルが定数を持たなければ
 ///   定数を足さない（R `lmtest::bgtest`・Greeneの定義。statsmodelsは切片なしのモデルでだけ
-///   補助回帰に定数を足すため定義が異なる）。`has_intercept`なら`X`の先頭に定数列を足す。
+///   補助回帰に定数を足すため定義が異なる）。`intercept`が`Ones`・`Values`なら`X`の先頭にその列を足す。
 /// - サンプル前期間のラグは0で埋める（statsmodels・R `bgtest`の既定・Stataと同じ）。
 ///   このため補助回帰の観測数は常に`n`。
 /// - 観測の時間順は`time_order`（値の昇順が時間順、同値が無いこと）で決める。行順を時間順と
 ///   みなす暗黙の既定は置かない。値の間隔（欠番）は見ず、並べた順にラグを取る。
 ///
-/// 前提: `residuals`は`x_columns`（と`has_intercept`の定数）を説明変数とするOLSの残差
+/// 前提: `residuals`は`x_columns`（と`intercept`の列）を説明変数とするOLSの残差
 /// （`X`と直交する）。この前提のもとで`û`を`X`に回帰した制約モデルの残差二乗和は`Σû²`に
 /// 等しく、補助回帰の残差二乗和`SSR_u`から`LM = n·(1 - SSR_u/Σû²)`、
 /// `F = ((Σû² - SSR_u)/m)/(SSR_u/(n - k - m))`（`m = nlags`）と書ける（R `bgtest`と同じ式）。
@@ -61,7 +61,7 @@ pub struct BreuschGodfreyTest {
 /// `time_order`に`NaN`が無いことが前提（`engine_pybind`が順位に変換済み）。
 pub fn breusch_godfrey_test(
     x_columns: &[Vec<f64>],
-    has_intercept: bool,
+    intercept: InterceptColumn<'_>,
     residuals: &[f64],
     time_order: &[f64],
     nlags: i64,
@@ -70,7 +70,12 @@ pub fn breusch_godfrey_test(
         return Err(LeastSquaresError::InvalidNlags { nlags });
     }
     let n = residuals.len();
-    for column in x_columns.iter().map(Vec::len).chain([time_order.len()]) {
+    for column in x_columns
+        .iter()
+        .map(Vec::len)
+        .chain([time_order.len()])
+        .chain(intercept.len())
+    {
         if column != n {
             return Err(CommonError::DimensionMismatch {
                 y_rows: n,
@@ -80,7 +85,7 @@ pub fn breusch_godfrey_test(
         }
     }
 
-    let k = x_columns.len() + usize::from(has_intercept);
+    let k = x_columns.len() + usize::from(intercept.is_present());
     // `nlags`が`usize`に収まらない巨大な値でも、観測数不足として扱えるよう飽和させる。
     let m = usize::try_from(nlags).unwrap_or(usize::MAX);
     let k_aux = k.saturating_add(m);
@@ -105,10 +110,10 @@ pub fn breusch_godfrey_test(
 
     let mut aux = allocate_aux_matrix(n, k_aux)?;
     aux.resize_with(n, k_aux, |t, j| {
-        if has_intercept && j == 0 {
-            1.0
+        if intercept.is_present() && j == 0 {
+            intercept.value(order[t])
         } else if j < k {
-            x_columns[j - usize::from(has_intercept)][order[t]]
+            x_columns[j - usize::from(intercept.is_present())][order[t]]
         } else {
             // 列`k + l - 1`は`l`次のラグ（サンプル前期間は0）。
             let lag = j - k + 1;
@@ -121,7 +126,7 @@ pub fn breusch_godfrey_test(
     let qr = checked_col_piv_qr(&aux).map_err(|err| {
         // 補助回帰の列は元のモデルの列名を持たないため、位置で名前を付ける。
         let mut names: Vec<String> = Vec::with_capacity(k_aux);
-        if has_intercept {
+        if intercept.is_present() {
             names.push("const".to_string());
         }
         names.extend((0..x_columns.len()).map(|j| format!("x[{j}]")));
@@ -265,7 +270,8 @@ mod tests {
         let x = cols(&[&X1, &X2]);
         let time = time_order_identity();
 
-        let one = breusch_godfrey_test(&x, true, &RESID_TIME_ORDER, &time, 1).unwrap();
+        let one =
+            breusch_godfrey_test(&x, InterceptColumn::Ones, &RESID_TIME_ORDER, &time, 1).unwrap();
         assert_bg(
             &one,
             0.046548638347058136,
@@ -276,7 +282,8 @@ mod tests {
         );
         assert_eq!((one.df, one.f_df_denom), (1, 11));
 
-        let three = breusch_godfrey_test(&x, true, &RESID_TIME_ORDER, &time, 3).unwrap();
+        let three =
+            breusch_godfrey_test(&x, InterceptColumn::Ones, &RESID_TIME_ORDER, &time, 3).unwrap();
         assert_bg(
             &three,
             4.400180501732203,
@@ -294,7 +301,8 @@ mod tests {
         let x = cols(&[&X1, &X2]);
         let time = time_order_identity();
 
-        let one = breusch_godfrey_test(&x, false, &RESID_NOCONST, &time, 1).unwrap();
+        let one =
+            breusch_godfrey_test(&x, InterceptColumn::Absent, &RESID_NOCONST, &time, 1).unwrap();
         assert_bg(
             &one,
             2.16721887092398,
@@ -305,7 +313,8 @@ mod tests {
         );
         assert_eq!(one.f_df_denom, 15 - 2 - 1);
 
-        let three = breusch_godfrey_test(&x, false, &RESID_NOCONST, &time, 3).unwrap();
+        let three =
+            breusch_godfrey_test(&x, InterceptColumn::Absent, &RESID_NOCONST, &time, 3).unwrap();
         assert_bg(
             &three,
             4.38167627945115,
@@ -324,10 +333,12 @@ mod tests {
         let resid: Vec<f64> = PERM.iter().map(|&t| RESID_TIME_ORDER[t]).collect();
         let time: Vec<f64> = PERM.iter().map(|&t| t as f64).collect();
 
-        let shuffled = breusch_godfrey_test(&cols(&[&x1, &x2]), true, &resid, &time, 3).unwrap();
+        let shuffled =
+            breusch_godfrey_test(&cols(&[&x1, &x2]), InterceptColumn::Ones, &resid, &time, 3)
+                .unwrap();
         let ordered = breusch_godfrey_test(
             &cols(&[&X1, &X2]),
-            true,
+            InterceptColumn::Ones,
             &RESID_TIME_ORDER,
             &time_order_identity(),
             3,
@@ -343,9 +354,14 @@ mod tests {
             "shuffled",
         );
         // 行順のまま（時間順を無視）だと別の値になる。
-        let ignored =
-            breusch_godfrey_test(&cols(&[&x1, &x2]), true, &resid, &time_order_identity(), 3)
-                .unwrap();
+        let ignored = breusch_godfrey_test(
+            &cols(&[&x1, &x2]),
+            InterceptColumn::Ones,
+            &resid,
+            &time_order_identity(),
+            3,
+        )
+        .unwrap();
         assert!((ignored.lm_statistic - ordered.lm_statistic).abs() > 1e-6);
     }
 
@@ -354,7 +370,7 @@ mod tests {
         let big1: Vec<f64> = X1.iter().map(|v| v * 1.0e6).collect();
         let base = breusch_godfrey_test(
             &cols(&[&X1, &X2]),
-            true,
+            InterceptColumn::Ones,
             &RESID_TIME_ORDER,
             &time_order_identity(),
             2,
@@ -362,7 +378,7 @@ mod tests {
         .unwrap();
         let scaled = breusch_godfrey_test(
             &cols(&[&big1, &X2]),
-            true,
+            InterceptColumn::Ones,
             &RESID_TIME_ORDER,
             &time_order_identity(),
             2,
@@ -378,10 +394,12 @@ mod tests {
         // nlags = 12（15列）は観測数不足。
         let x = cols(&[&X1, &X2]);
         let time = time_order_identity();
-        let ok = breusch_godfrey_test(&x, true, &RESID_TIME_ORDER, &time, 11).unwrap();
+        let ok =
+            breusch_godfrey_test(&x, InterceptColumn::Ones, &RESID_TIME_ORDER, &time, 11).unwrap();
         assert_eq!((ok.df, ok.f_df_denom), (11, 1));
 
-        let err = breusch_godfrey_test(&x, true, &RESID_TIME_ORDER, &time, 12).unwrap_err();
+        let err = breusch_godfrey_test(&x, InterceptColumn::Ones, &RESID_TIME_ORDER, &time, 12)
+            .unwrap_err();
         assert_eq!(
             err,
             LeastSquaresError::InsufficientObservationsForAuxRegression {
@@ -398,10 +416,22 @@ mod tests {
         // 結果は変わらない。
         let years: Vec<f64> = X1.iter().map(|v| 2000.0 + v).collect();
         let time = time_order_identity();
-        let base =
-            breusch_godfrey_test(&cols(&[&X1, &X2]), true, &RESID_TIME_ORDER, &time, 2).unwrap();
-        let shifted =
-            breusch_godfrey_test(&cols(&[&years, &X2]), true, &RESID_TIME_ORDER, &time, 2).unwrap();
+        let base = breusch_godfrey_test(
+            &cols(&[&X1, &X2]),
+            InterceptColumn::Ones,
+            &RESID_TIME_ORDER,
+            &time,
+            2,
+        )
+        .unwrap();
+        let shifted = breusch_godfrey_test(
+            &cols(&[&years, &X2]),
+            InterceptColumn::Ones,
+            &RESID_TIME_ORDER,
+            &time,
+            2,
+        )
+        .unwrap();
         assert!((shifted.lm_statistic - base.lm_statistic).abs() < 1e-6);
         assert!((shifted.f_statistic - base.f_statistic).abs() < 1e-6);
     }
@@ -411,7 +441,7 @@ mod tests {
         // 説明変数が残差そのものだと補助回帰が残差を完全に説明し、Fの分母が0になる。
         let err = breusch_godfrey_test(
             &cols(&[&RESID_TIME_ORDER]),
-            false,
+            InterceptColumn::Absent,
             &RESID_TIME_ORDER,
             &time_order_identity(),
             1,
@@ -443,19 +473,28 @@ mod tests {
         let time = time_order_identity();
         for nlags in [0, -1, i64::MIN] {
             assert_eq!(
-                breusch_godfrey_test(&x, true, &RESID_TIME_ORDER, &time, nlags).unwrap_err(),
+                breusch_godfrey_test(&x, InterceptColumn::Ones, &RESID_TIME_ORDER, &time, nlags)
+                    .unwrap_err(),
                 LeastSquaresError::InvalidNlags { nlags }
             );
         }
         // 巨大なnlagsは観測数不足として扱う（オーバーフローしない）。
         assert!(matches!(
-            breusch_godfrey_test(&x, true, &RESID_TIME_ORDER, &time, i64::MAX).unwrap_err(),
+            breusch_godfrey_test(
+                &x,
+                InterceptColumn::Ones,
+                &RESID_TIME_ORDER,
+                &time,
+                i64::MAX
+            )
+            .unwrap_err(),
             LeastSquaresError::InsufficientObservationsForAuxRegression { .. }
         ));
 
         let short_time = &time[..10];
         assert_eq!(
-            breusch_godfrey_test(&x, true, &RESID_TIME_ORDER, short_time, 1).unwrap_err(),
+            breusch_godfrey_test(&x, InterceptColumn::Ones, &RESID_TIME_ORDER, short_time, 1)
+                .unwrap_err(),
             LeastSquaresError::Common(CommonError::DimensionMismatch {
                 y_rows: 15,
                 x_rows: 10
@@ -463,7 +502,8 @@ mod tests {
         );
         let short_x = cols(&[&X1[..10], &X2[..10]]);
         assert!(matches!(
-            breusch_godfrey_test(&short_x, true, &RESID_TIME_ORDER, &time, 1).unwrap_err(),
+            breusch_godfrey_test(&short_x, InterceptColumn::Ones, &RESID_TIME_ORDER, &time, 1)
+                .unwrap_err(),
             LeastSquaresError::Common(CommonError::DimensionMismatch { .. })
         ));
     }
@@ -475,7 +515,7 @@ mod tests {
         lag1.extend_from_slice(&RESID_TIME_ORDER[..14]);
         let err = breusch_godfrey_test(
             &cols(&[&lag1]),
-            true,
+            InterceptColumn::Ones,
             &RESID_TIME_ORDER,
             &time_order_identity(),
             1,
@@ -511,7 +551,7 @@ mod tests {
             r
         }] {
             assert_eq!(
-                breusch_godfrey_test(&x, true, &resid, &time, 1).unwrap_err(),
+                breusch_godfrey_test(&x, InterceptColumn::Ones, &resid, &time, 1).unwrap_err(),
                 LeastSquaresError::DiagnosticStatisticUndefined {
                     test: DiagnosticTest::BreuschGodfrey
                 }
@@ -556,5 +596,71 @@ mod tests {
         m.resize_with(5, 3, |t, j| (t * 3 + j) as f64);
         assert_eq!((m.nrows(), m.ncols()), (5, 3));
         assert_eq!(*m.get(4, 2), 14.0);
+    }
+    #[test]
+    fn breusch_godfrey_takes_the_intercept_column_as_given_for_weighted_models() {
+        // 変換後のモデルの切片列`sqrt(w)`を`Values`で渡すことは、同じ列を`X`の先頭に明示して
+        // `Absent`で渡すことと同じ設計行列になる。
+        let s = sqrt_weights();
+        let scaled = scale_by(&cols(&[&X1, &X2]), &s);
+        let mut explicit = vec![s.clone()];
+        explicit.extend(scaled.iter().cloned());
+        let time = time_order_identity();
+        for nlags in [1, 3] {
+            let with_values = breusch_godfrey_test(
+                &scaled,
+                InterceptColumn::Values(&s),
+                &RESID_TIME_ORDER,
+                &time,
+                nlags,
+            )
+            .unwrap();
+            let as_column = breusch_godfrey_test(
+                &explicit,
+                InterceptColumn::Absent,
+                &RESID_TIME_ORDER,
+                &time,
+                nlags,
+            )
+            .unwrap();
+            assert_eq!(with_values, as_column, "nlags={nlags}");
+        }
+    }
+
+    #[test]
+    fn breusch_godfrey_ones_equal_an_intercept_column_of_ones() {
+        let x = cols(&[&X1, &X2]);
+        let time = time_order_identity();
+        let ones = vec![1.0; 15];
+        let a = breusch_godfrey_test(&x, InterceptColumn::Ones, &RESID_TIME_ORDER, &time, 2);
+        let b = breusch_godfrey_test(
+            &x,
+            InterceptColumn::Values(&ones),
+            &RESID_TIME_ORDER,
+            &time,
+            2,
+        );
+        assert_eq!(a.unwrap(), b.unwrap());
+    }
+
+    #[test]
+    fn breusch_godfrey_rejects_an_intercept_column_of_the_wrong_length() {
+        let x = cols(&[&X1, &X2]);
+        let time = time_order_identity();
+        let short = vec![1.0; 10];
+        assert_eq!(
+            breusch_godfrey_test(
+                &x,
+                InterceptColumn::Values(&short),
+                &RESID_TIME_ORDER,
+                &time,
+                1
+            )
+            .unwrap_err(),
+            LeastSquaresError::Common(CommonError::DimensionMismatch {
+                y_rows: 15,
+                x_rows: 10
+            })
+        );
     }
 }

@@ -16,7 +16,9 @@ mod estimator;
 mod options;
 mod result;
 
-pub use diagnostics::{BreuschGodfreyTestOutput, BreuschPaganTestOutput, WhiteTestOutput};
+pub use diagnostics::{
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, JarqueBeraTestOutput, WhiteTestOutput,
+};
 pub use estimator::fit;
 pub(crate) use estimator::ols_estimator_to_result;
 pub use options::OLSOptions;

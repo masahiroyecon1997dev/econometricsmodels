@@ -53,6 +53,15 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_REFERENCE_FLOOR,
         "atol_p_value": 0.0,
     },
+    # Jarque-Bera検定（`OLSResults.jarque_bera_test()`）。statsmodelsの`jarque_bera`との比較。
+    # 残差の歪度・尖度から決まる閉形式のため機械精度一致（実測最大相対誤差は統計量1.7e-12、
+    # 歪度1.7e-12。p値は`exp(-JB/2)`の閉形式で、裾の1e-152級も相対誤差で一致する）。p値は
+    # 絶対誤差フロアを使わず相対誤差のみで比較する（White検定と同じ理由）。
+    "ols_jarque_bera_reference": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "atol_p_value": 0.0,
+    },
     "wls_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
@@ -75,6 +84,16 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol_strict": RTOL_MACHINE_PRECISION,
         "atol": ATOL_CROSSCHECK_FLOOR,
         "atol_p_value": 0.0,
+    },
+    # 独立実装（R `tseries::jarque.bera.test`）。統計量・歪度・尖度は機械精度一致（実測最大
+    # 相対誤差1.7e-12）。p値はRの統計量からの`pchisq(lower.tail = FALSE)`と相対誤差のみで比べる。
+    # `tseries`自身のp値（`1 - pchisq`）は裾で桁落ちする（`heteroskedastic`・`gpa2`で0、
+    # `mroz`で相対差2.4e-9）ので、`p_value_tseries`が`min_p_tseries`以上のケースだけ照合する。
+    "ols_jarque_bera_crosscheck": {
+        "rtol_strict": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+        "atol_p_value": 0.0,
+        "min_p_tseries": 1e-3,
     },
     # 独立実装（R `lmtest::bptest`＋同じ補助回帰のlm）。定数列・重複列を含む`Z`もここで
     # （Rに落とさせて）照合する。

@@ -121,9 +121,9 @@ Two situations in which these statistics are undefined are rejected rather than 
 
 ## Post-estimation diagnostics
 
-The diagnostics are never computed by `fit()`; call them on the results. None of them depends on `cov_type`, and each returns a result with `statistic`, `p_value`, `df`, `df_denom` and `distribution`.
+The diagnostics are never computed by `fit()`; call them on the results. None of them depends on `cov_type`, and each returns a result with `statistic`, `p_value`, `df`, `df_denom` and `distribution` (the Jarque-Bera result also has `skewness` and `kurtosis`).
 
-Each test regresses a residual-based quantity on a set of auxiliary columns, and offers two versions chosen by `statistic`: `"lm"` (\(n R^2\) of the auxiliary regression, chi-squared) and `"f"` (the F test that the auxiliary coefficients are all zero). For the White and Breusch-Pagan tests the auxiliary regression always has a constant, \(q\) is the number of auxiliary columns excluding the constant, and the LM version has \(q\) degrees of freedom. The Breusch-Godfrey test differs in both respects: its degrees of freedom are \(m\), the number of lags, and its auxiliary regression adds no constant of its own (see below).
+The Jarque-Bera test (see below) uses only the residuals and has no auxiliary regression or `statistic` argument. The other tests each regress a residual-based quantity on a set of auxiliary columns, and offer two versions chosen by `statistic`: `"lm"` (\(n R^2\) of the auxiliary regression, chi-squared) and `"f"` (the F test that the auxiliary coefficients are all zero). For the White and Breusch-Pagan tests the auxiliary regression always has a constant, \(q\) is the number of auxiliary columns excluding the constant, and the LM version has \(q\) degrees of freedom. The Breusch-Godfrey test differs in both respects: its degrees of freedom are \(m\), the number of lags, and its auxiliary regression adds no constant of its own (see below).
 
 ### `white_test()`
 
@@ -132,7 +132,7 @@ Tests the null of homoskedastic errors with the \(n R^2\) form of the statistic,
 - The auxiliary regression always has a constant, even for a model fitted with `include_intercept=False`; `aux_terms` lists the terms, starting with `const`.
 - Terms that are constant, or numerically identical to an earlier term (for example the square of a dummy variable), are dropped and listed in `dropped_terms`. `df` counts the terms that remain.
 
-### `breusch_pagan_test(variables=None)`
+### `breusch_pagan_test(variables=None, studentize=True)`
 
 The auxiliary regression of \(\hat\varepsilon^2\) is on `variables` (a list of column names) instead of the regressors, their squares and products. By default `variables` is the model's regressors; it can also name columns that are not in the model. The constant is always included and constant or duplicate columns are dropped as above. The F version is \(F(q,\, n-q-1)\).
 
@@ -156,3 +156,15 @@ F = \frac{\big(\sum_t \hat\varepsilon_t^2 - \mathrm{SSR}_{\mathrm{aux}}\big)/m}{
 `time` and `nlags` have no defaults. The auxiliary regression uses `X` exactly as in the model, so no constant is added when the model has none.
 
 Here \(R^2\) is measured against \(\sum_t \hat\varepsilon_t^2\), not against the variation of \(\hat\varepsilon\) around its mean (an uncentered \(R^2\)). With an intercept the residuals have mean zero and the two coincide. Without one they differ, and the definition used here is that of R's `lmtest::bgtest`; statsmodels adds a constant to the auxiliary regression in that case, so its value differs.
+
+### `jarque_bera_test()`
+
+Tests the null that the errors are normally distributed, from the skewness and the kurtosis of the residuals \(\hat\varepsilon_i\):
+
+\[
+JB = \frac{n}{6}\left(S^2 + \frac{(K-3)^2}{4}\right), \qquad
+S = \frac{m_3}{m_2^{3/2}}, \quad K = \frac{m_4}{m_2^2}, \quad
+m_j = \frac1n \sum_i \big(\hat\varepsilon_i - \bar{\hat\varepsilon}\big)^j .
+\]
+
+\(n\) is the number of observations and \(K\) is the kurtosis itself (3 for a normal distribution), not the excess kurtosis. Under the null \(JB\) is asymptotically chi-squared with 2 degrees of freedom, so `df = 2` and the p-value is \(e^{-JB/2}\). There is no adjustment for the number of estimated coefficients, so the p-value is only approximate in small samples. The residuals are centered at their mean, which matters for a model fitted with `include_intercept=False`, whose residuals need not average to zero. The statistic is undefined if the residuals are (numerically) constant.

@@ -221,7 +221,11 @@ These are in addition to the situations above.
 - Every variable is constant.
 - Too few observations for the auxiliary regression.
 - The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
-- `variables` that is not a `list` of `str`, or `statistic` that is not a `str`, raises `TypeError`.
+- `variables` that is not a `list` of `str`, or `statistic` or `studentize` that is not a `str` or `bool` respectively, raises `TypeError`.
+
+**OLS (`jarque_bera_test()`)**
+
+- `jarque_bera_test()` takes no arguments, so it has no validation errors of its own. It uses only the residuals, so it also works on the `OLSResults` returned by `IVResults.first_stage()`.
 
 **OLS (`white_test()`)**
 
@@ -345,6 +349,7 @@ Not an error: unlike FE, RE accepts a time-invariant regressor, and a regressor 
 | Weak-instrument statistic not defined | IV, FEIV (`cragg_donald()`, `kleibergen_paap()`, `effective_f()`) | A matrix the statistic needs is singular (`WEAK_INSTRUMENT_STATISTIC_UNDEFINED`). Typical causes are instruments that are collinear with the exogenous regressors or with each other, a first stage that fits perfectly, and a covariance of the first-stage scores that is rank deficient because there are too few observations or clusters. The message names the statistic. `kleibergen_paap()` raises only when neither statistic is defined; `effective_f()` also needs the covariance of the reduced-form coefficients to be positive definite. In FEIV with `cov_type="dk"`, both Kleibergen-Paap statistics are also undefined, and `effective_f()` raises, when the number of `dk_time` periods is at most the number of excluded instruments minus the number of endogenous variables plus one. `fit()` does not call these methods and is not affected. |
 | C statistic not defined | IV, FEIV (`c_stat()`) | A matrix the statistic needs is singular (`C_STATISTIC_UNDEFINED`). The usual cause is a covariance of the moment conditions that is rank deficient because there are too few clusters or observations: with a cluster weight, the number of clusters must be at least the number of columns of the full instrument set: the exogenous regressors, the tested endogenous variables and all excluded instruments. That can be more than `fit()` itself needed. Collinear instruments or a structural equation that fits perfectly also make the statistic undefined. `fit()` does not call this method and is not affected. |
 | Singular auxiliary regression | OLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`) | The auxiliary design stays linearly dependent after constant and duplicate terms are dropped (for example a full set of dummies in a model fitted with `include_intercept=False`), or the auxiliary R² is undefined. For `breusch_godfrey_test()` it also covers residuals that are all zero or fitted exactly by the auxiliary regression. Only columns identical to a constant or to an earlier column are dropped; a column that is a multiple of another (for example `2 * x1`) is not, and makes the auxiliary regression singular. The message names the test (`White test`, `Breusch-Pagan test` or `Breusch-Godfrey test`), so it is not confused with the model's own collinearity. |
+| Undefined diagnostic statistic | OLS (`jarque_bera_test()`) | The residuals are (numerically) constant, for example all zero or a constant left by a model without an intercept, or they are not finite (`DIAGNOSTIC_STATISTIC_UNDEFINED`). |
 
 ### Perfect multicollinearity
 

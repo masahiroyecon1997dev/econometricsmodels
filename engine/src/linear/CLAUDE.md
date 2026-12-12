@@ -4,14 +4,14 @@
 
 ## モジュール構成
 
-- `ols.rs`・`wls.rs`・`diagnostics.rs`は外から見える面（構造体・getter・`fit*`の契約と委譲・`wald_test_last_columns`・再エクスポート）だけを持つファサードで、ロジックは`ols/`（`fit`・`auxiliary`・`wald`・`cov_type`・`cov_params`・`input`・`predict`）・`wls/`（`fit`・`statistics`）・`diagnostics/`（`aux_regression`・`white`・`breusch_pagan`・`breusch_godfrey`）にある。`ols/cov_params.rs`は`shared::covariance`の部品をOLS固有の規則でつなぐ層で、`LeastSquaresError`を返すので`shared/`に置けない。`fit`を通すテストと`mod proptests`は`ols/fit/tests/`、`cov_params.rs`のテストは`ols/cov_params/tests/`にテーマ別。
+- `ols.rs`・`wls.rs`・`diagnostics.rs`は外から見える面（構造体・getter・`fit*`の契約と委譲・`wald_test_last_columns`・再エクスポート）だけを持つファサードで、ロジックは`ols/`（`fit`・`auxiliary`・`wald`・`cov_type`・`cov_params`・`input`・`predict`）・`wls/`（`fit`・`statistics`）・`diagnostics/`（`aux_regression`・`white`・`breusch_pagan`・`breusch_godfrey`・`jarque_bera`）にある。`ols/cov_params.rs`は`shared::covariance`の部品をOLS固有の規則でつなぐ層で、`LeastSquaresError`を返すので`shared/`に置けない。`fit`を通すテストと`mod proptests`は`ols/fit/tests/`、`cov_params.rs`のテストは`ols/cov_params/tests/`にテーマ別。
 - 共分散・Wald検定・直交座標のQR・適合度・グループ化の部品は`engine/src/shared/`（`covariance`・`wald`・`orthonormal`・`goodness_of_fit`・`group_codes`。`least_squares`モジュールは、関数`least_squares`がテスト用の独立な参照実装で、`residual_sum_of_squares`は本体でも使う）にあり、`linear`のエラー型に依存しない（`CommonError`・`RankDeficient`を返し、呼び出し側が`map_err`する）。`engine`は列名を知らないので、列名の重複など列名が要る検証は`engine_pybind`の責務（`engine_pybind/src/linear/CLAUDE.md`）。
 
 ## サブディレクトリのノート
 
 次のファイルは、そのディレクトリ配下のファイルを読み書きするときに、このファイルと一緒に自動ロードされる。ファサードの`diagnostics.rs`を読むだけではロードされないので、ファサードだけを変えるときや、補助回帰（`ols/auxiliary.rs`）と診断をまたぐ変更では明示的に読む。
 
-- `diagnostics/CLAUDE.md`: 事後診断（White・Breusch-Paganの補助回帰の標準化と項の選び方、`R²`の非有限の判定、Breusch-GodfreyのQRと行列の確保）。
+- `diagnostics/CLAUDE.md`: 事後診断（White・Breusch-Paganの補助回帰の標準化と項の選び方、`R²`の非有限の判定、Breusch-GodfreyのQRと行列の確保、Jarque-Beraの中心化と尺度）。
 - `.claude/rules/engine-least-squares-core.md`（`engine/src/linear/`と`engine/src/shared/`の`orthonormal.rs`・`linear_algebra.rs`・`wald.rs`・`covariance.rs`・`group_codes.rs`を読むとロードされる）: 直交座標のQRと条件数のガード、特異性・悪条件の判定と全体Wald、共分散の演算順序と`Par::Seq`、クラスターの蓄積、`GroupCodes`の順序とキー。
 
 ## `fit()`に入れるもの

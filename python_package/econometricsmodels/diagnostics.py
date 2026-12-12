@@ -26,6 +26,7 @@ __all__ = [
     "CraggDonaldResult",
     "DiagnosticResult",
     "EffectiveFResult",
+    "JarqueBeraTestResult",
     "KleibergenPaapResult",
     "WhiteTestResult",
 ]
@@ -135,6 +136,25 @@ class BreuschGodfreyTestResult(DiagnosticResult):
     """
 
     nlags: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JarqueBeraTestResult(DiagnosticResult):
+    """Result of `OLSResults.jarque_bera_test()`.
+
+    `distribution` is always `"chi2"`, `df` is always 2 and `df_denom` is
+    always `None`. `skewness` and `kurtosis` are those of the residuals,
+    centered at their mean.
+
+    Attributes:
+        skewness: Skewness of the residuals (0 for a symmetric
+            distribution).
+        kurtosis: Kurtosis of the residuals, not the excess kurtosis: it
+            is 3 for a normal distribution.
+    """
+
+    skewness: float
+    kurtosis: float
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -1,4 +1,4 @@
-//! OLSの事後診断（White・Breusch-Pagan・Breusch-Godfrey）の出力型と、`OLSResult`の診断メソッドの本体。
+//! OLSの事後診断（White・Breusch-Pagan・Breusch-Godfrey・Jarque-Bera）の出力型と、`OLSResult`の診断メソッドの本体。
 //!
 //! `OLSResult`の`#[pymethods]`は`result.rs`に1つだけ置く（`multiple-pymethods`を使わない）ので、
 //! メソッドの中身はここの自由関数（`run_*`）に置き、`result.rs`の各メソッドが`guard`で包んで呼ぶ。
@@ -12,7 +12,7 @@ use crate::shared::column_extraction::{
 use crate::shared::option_values::{extract_strict_int, extract_strict_text, parse_choice};
 use crate::shared::validation::{validate_no_duplicate_within_role, validate_role_non_empty};
 use engine::linear::diagnostics::{
-    AuxRegressionTest, breusch_godfrey_test, breusch_pagan_test, white_test,
+    AuxRegressionTest, breusch_godfrey_test, breusch_pagan_test, jarque_bera_test, white_test,
 };
 use pyo3::prelude::*;
 
@@ -146,6 +146,33 @@ pub struct BreuschGodfreyTestOutput {
     pub nlags: usize,
 }
 
+/// Raw result of `OLSResult.jarque_bera_test()`; the Python package wraps it in its
+/// `JarqueBeraTestResult` dataclass.
+///
+/// `distribution` is always `"chi2"` with `df = 2`; `df_denom` is `None`. `skewness` and
+/// `kurtosis` are those of the residuals (`kurtosis` is 3 for a normal distribution, not
+/// the excess kurtosis).
+#[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
+#[derive(Debug, Clone)]
+pub struct JarqueBeraTestOutput {
+    #[pyo3(get)]
+    pub statistic: f64,
+    #[pyo3(get)]
+    pub p_value: f64,
+    #[pyo3(get)]
+    pub df: usize,
+    /// Always `None`: the test is chi-squared.
+    #[pyo3(get)]
+    pub df_denom: Option<usize>,
+    /// Always `"chi2"`.
+    #[pyo3(get)]
+    pub distribution: String,
+    #[pyo3(get)]
+    pub skewness: f64,
+    #[pyo3(get)]
+    pub kurtosis: f64,
+}
+
 pub(super) fn run_white_test(
     model: &OLSResult,
     py: Python<'_>,
@@ -275,6 +302,25 @@ pub(super) fn run_breusch_godfrey_test(
                 distribution: "chi2".to_string(),
                 nlags: result.df,
             },
+        })
+    })
+}
+
+pub(super) fn run_jarque_bera_test(
+    model: &OLSResult,
+    py: Python<'_>,
+) -> PyResult<JarqueBeraTestOutput> {
+    // 残差だけから計算する（元のデータの再抽出は要らない）。
+    py.detach(|| {
+        let result = jarque_bera_test(&model.residuals).map_err(least_squares_error_to_pyerr)?;
+        Ok(JarqueBeraTestOutput {
+            statistic: result.statistic,
+            p_value: result.p_value,
+            df: result.df,
+            df_denom: None,
+            distribution: "chi2".to_string(),
+            skewness: result.skewness,
+            kurtosis: result.kurtosis,
         })
     })
 }

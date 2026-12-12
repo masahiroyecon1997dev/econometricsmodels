@@ -233,6 +233,19 @@ bg.to_dict()  # a JSON-ready dict
 
 **How to read it.** The null hypothesis is that the errors are not serially correlated up to `nlags`. A small p-value is evidence of serial correlation, in which case the ordinary standard errors are not reliable: use `cov_type="hac"` or add the missing dynamics to the model. The rows may be in any order: they are sorted by `time` before the lags are taken. Only the order of the `time` values is used (gaps between periods are not checked), and the values must be distinct. Lags before the first observation are filled with zero. The test is meaningless for cross-sectional data.
 
+## Diagnostics: Jarque-Bera test for normality
+
+`OLSResults.jarque_bera_test()` tests whether the errors are normally distributed, from the skewness and the kurtosis of the residuals. Unlike the White, Breusch-Pagan and Breusch-Godfrey tests, which look at the variance and the serial correlation of the errors, this test looks at their shape. It is a post-estimation diagnostic, never computed by `fit()`. It takes no arguments and uses only the residuals.
+
+```python
+jb = result.jarque_bera_test()
+print(jb.statistic, jb.p_value)  # a small p-value rejects normality
+print(jb.skewness, jb.kurtosis)  # kurtosis is 3 for a normal distribution
+jb.to_dict()  # a JSON-ready dict
+```
+
+**How to read it.** The null hypothesis is that the errors are normal. A small p-value means the residuals are skewed or have heavier or lighter tails than a normal distribution; `skewness` and `kurtosis` show which. The test is asymptotic and does not adjust for the number of coefficients, so in small samples the p-value is only a rough guide. Non-normal errors do not bias the OLS coefficients; they matter for the exact t and F tests in small samples. If normality is rejected in a large sample, the usual t and F tests remain approximately valid; in a small sample, treat the p-values of the coefficients with caution. The residuals are centered at their mean, so the test also applies to a model fitted with `include_intercept=False`, whose residuals need not average to zero. It does not depend on `cov_type`.
+
 ## See also
 
 [WLS](wls.md) (known weights), [IV](iv.md) (endogenous regressors), [FE](fe.md) (panel data), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

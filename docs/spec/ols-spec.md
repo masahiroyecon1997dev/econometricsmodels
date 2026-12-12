@@ -597,9 +597,37 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   `n = q + 2`で成功し`df_denom = 1`）も確認する。許容誤差は`ols_breusch_pagan_reference`/
   `ols_breusch_pagan_crosscheck`（`rtol=1e-8`、実測最大相対誤差約2e-12）。p値は相対誤差のみで比較する。
 
+### 3.12 `jarque_bera_test()`（事後診断）
+
+- `OLSResults.jarque_bera_test() -> JarqueBeraTestResult`。引数なし。`fit()`では計算しない事後診断
+  （`docs/spec/inference-conventions.md`6章）。結果型は`DiagnosticResult`を継承した
+  `JarqueBeraTestResult`（追加フィールドは`skewness`・`kurtosis`）。`distribution="chi2"`・`df=2`・
+  `df_denom=None`。
+- **定義**: [`docs/methods/ols.md`](../methods/ols.md)。補助回帰を使わず、残差だけから計算する
+  （`engine/src/linear/diagnostics/jarque_bera.rs`）。元のデータを再抽出しないので、元のデータを保持しない
+  結果（`IVResults.first_stage()`の`OLSResults`）でも呼べる（他の診断は`TRAINING_DATA_NOT_RETAINED`）。
+- **中心化と自由度**: 残差を平均で中心化してからモーメントを取る。切片なしのモデルの残差は平均が0とは
+  限らず、statsmodels `jarque_bera`・R `tseries::jarque.bera.test`も中心化するため、これに揃える。
+  `n`は観測数のままで、回帰係数の数による補正はしない（自由度は2）。尖度は超過尖度ではなく`K`が3の定義
+  （statsmodelsと同じ。`kurtosis`フィールドもこの値）。
+- **数値の扱い**: 残差を最大偏差で割ってからモーメントを取り、残差が極端に大きい・小さいときの
+  桁あふれ・アンダーフローを避ける（`S`・`K`は尺度に依らない）。p値は`χ²(2)`の上側確率`exp(-JB/2)`
+  （自由度2の閉形式。`1 - cdf`のように裾で潰れない）。残差が空・非有限・数値的に定数（分散0）のときは
+  `DIAGNOSTIC_STATISTIC_UNDEFINED`（`test="JARQUE_BERA"`）。
+- **リファレンスとの関係**: 主リファレンスはstatsmodels `jarque_bera`、独立実装はR
+  `tseries::jarque.bera.test`。`tseries`のp値は`1 - pchisq`で計算され裾が桁落ちする（強く非正規な残差で
+  0に潰れる）ため、Rのp値は`tseries`の統計量から`pchisq(lower.tail = FALSE)`で求めて照合し、
+  `tseries`自身のp値は十分大きいケース（`min_p_tseries`以上）だけ照合する。Rは歪度・尖度を返さないので、
+  それらは中心化したモーメントによる定義式の確認に留まる。
+- **テスト**: `tests/linear/test_ols_jarque_bera.py`の1ファイルにまとめる（構造・定義式との一致・エラー
+  パス・statsmodels凍結フィクスチャ`ols_jarque_bera.json`・Rクロスチェック`ols_jarque_bera_crosscheck.json`）。
+  合成データの`JB_SYNTHETIC_SCENARIOS`（`baseline_df1`〔n=5〕を含む）と切片なしのケース、Wooldridge
+  実データの`JB_WOOLDRIDGE_CASES`を両リファレンスと照合する。許容誤差は`ols_jarque_bera_reference`/
+  `ols_jarque_bera_crosscheck`（`rtol=1e-8`、実測最大相対誤差約2e-12）。
+
 ## 4. 未実装・未対応
 
-- 診断検定のうち、RESET・Jarque-Bera等（別メソッドとして順次追加。時間順が必要な検定は
+- 診断検定のうち、RESET等（別メソッドとして順次追加。時間順が必要な検定は
   時間列を必須引数とする、`docs/spec/inference-conventions.md`6章）
 - `white_test()`・`breusch_pagan_test()`・`breusch_godfrey_test()`のWLS・IV（`first_stage()`以外）への展開（WLSは残差が重み付きかどうかで意味が変わるため別途検討）
 - `predict()`の信頼区間・予測区間（点予測のみ対応。追加する場合は別メソッド、3.4節参照）

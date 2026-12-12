@@ -106,6 +106,7 @@ pub enum DiagnosticTest {
     White,
     BreuschPagan,
     BreuschGodfrey,
+    JarqueBera,
 }
 
 impl DiagnosticTest {
@@ -116,6 +117,7 @@ impl DiagnosticTest {
             Self::White => "WHITE",
             Self::BreuschPagan => "BREUSCH_PAGAN",
             Self::BreuschGodfrey => "BREUSCH_GODFREY",
+            Self::JarqueBera => "JARQUE_BERA",
         }
     }
 }

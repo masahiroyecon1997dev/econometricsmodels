@@ -163,7 +163,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `UNCENSORED_INTERVAL_TOO_NARROW` | `lower` (float)<br>`upper` (float)<br>`sigma` (float) | The uncensored interval [{lower}, {upper}] is narrower than 1% of the estimated sigma ({sigma}), so the expected value among uncensored observations cannot be computed reliably. | Use another target. |
 | `INTERNAL_ERROR` | `detail` (str) | An internal error occurred: {detail}. This should not happen. | Report it as a bug, with the data or a minimal example that reproduces it. |
 | `DIAGNOSTIC_VARIABLE_DEGENERATE` | `test` (str) | The {test_label} cannot be computed: values in the auxiliary regression are too large or too small to scale. | Rescale the variables so that they are on similar scales. |
-| `DIAGNOSTIC_STATISTIC_UNDEFINED` | `test` (str) | The {test_label} statistic is undefined: the auxiliary regression is degenerate (zero residuals, a perfect fit or non-finite values). | Check the model for a perfect fit or non-finite values. |
+| `DIAGNOSTIC_STATISTIC_UNDEFINED` | `test` (str) | The {test_label} statistic is undefined: the residuals or the auxiliary regression are degenerate (zero or constant residuals, a perfect fit or non-finite values). | Check the model for a perfect fit, constant residuals or non-finite values. |
 | `BREUSCH_GODFREY_MATRIX_TOO_LARGE` | `n_obs` (int)<br>`n_columns` (int) | The auxiliary regression matrix of the Breusch-Godfrey test ({n_obs} rows by {n_columns} columns) is too large to allocate. | Use a smaller nlags. |
 | `TWO_WAY_TRANSFORM_SINGULAR` | `variance_ratio` (float) | The two-way GLS transformation cannot be computed: an estimated effect variance is {variance_ratio} times the idiosyncratic variance, too large for double precision. | Check whether the outcome is almost entirely determined by the effects, or estimate fixed effects instead. |
 | `NON_POSITIVE_IDIOSYNCRATIC_VARIANCE` | `sigma2_eps` (float)<br>`variance_method` (str) | The estimated idiosyncratic variance is not positive ({sigma2_eps}) with variance_method="{variance_method}", so the random-effects weights are undefined. | Try a different variance_method. |
@@ -196,5 +196,6 @@ When an error happens inside a nested regression, `params` also holds `stage` (o
 | `WHITE` | White test |
 | `BREUSCH_PAGAN` | Breusch-Pagan test |
 | `BREUSCH_GODFREY` | Breusch-Godfrey test |
+| `JARQUE_BERA` | Jarque-Bera test |
 
 <!-- END GENERATED CATALOG -->

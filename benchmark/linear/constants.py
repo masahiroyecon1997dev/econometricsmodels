@@ -218,6 +218,17 @@ BG_WOOLDRIDGE_CASES: dict[str, tuple[str, str, str]] = {
     "phillips": ("phillips", "inf ~ unem", "year"),
 }
 
+# Jarque-Bera検定（`OLSResults.jarque_bera_test()`）のベンチマーク対象。主リファレンス
+# （statsmodels、`generate_ols_jarque_bera_fixtures.py`）とクロスチェック（R、
+# `generate_ols_jarque_bera_crosscheck_fixtures.py`）の両フィクスチャ生成と、テストが
+# 同じケース定義を参照する。残差だけから計算するので、補助回帰の列数を気にする必要がなく、
+# 観測数がぎりぎりの`baseline_df1`（n=5）も含める。Wooldridge実データはWhite検定と同じ
+# （`mroz`は被説明変数が0/1で残差が強く非正規、`wage1`は水準で右に歪む）。
+JB_SYNTHETIC_SCENARIOS = [*WHITE_SYNTHETIC_SCENARIOS, "baseline_df1"]
+JB_WOOLDRIDGE_CASES = WHITE_WOOLDRIDGE_CASES
+# 切片なしのモデル（残差の平均が0とは限らず、平均で中心化する定義の確認になる）。
+JB_NO_INTERCEPT_SCENARIOS = ["baseline", "autocorrelated"]
+
 # Breusch-Pagan検定（`OLSResults.breusch_pagan_test()`）のベンチマーク対象。主リファレンス
 # （statsmodels、`generate_ols_breusch_pagan_fixtures.py`）とクロスチェック（R、
 # `generate_ols_breusch_pagan_crosscheck_fixtures.py`）の両フィクスチャ生成と、テストが

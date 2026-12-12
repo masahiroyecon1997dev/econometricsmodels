@@ -147,6 +147,7 @@ _RESULT_METHODS = {
         "white_test",
         "breusch_pagan_test",
         "breusch_godfrey_test",
+        "jarque_bera_test",
     ),
     "WLSResults": ("predict", "augment"),
     "LogitResults": ("predict", "augment", "pred_table", "marginal_effects"),

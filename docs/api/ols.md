@@ -44,3 +44,5 @@ The fields of the results are listed by purpose at the top of the results class 
 ::: econometricsmodels.BreuschPaganTestResult
 
 ::: econometricsmodels.BreuschGodfreyTestResult
+
+::: econometricsmodels.JarqueBeraTestResult

@@ -27,6 +27,7 @@ from .._results_utils import (
 from ..diagnostics import (
     BreuschGodfreyTestResult,
     BreuschPaganTestResult,
+    JarqueBeraTestResult,
     WhiteTestResult,
 )
 
@@ -128,7 +129,8 @@ class OLSResults:
     - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
       and `"residuals"` for the training data), `params_table()`.
     - Post-estimation tests (never run by `fit()`): `white_test()`,
-      `breusch_pagan_test()`, `breusch_godfrey_test()`.
+      `breusch_pagan_test()`, `breusch_godfrey_test()`,
+      `jarque_bera_test()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -456,11 +458,11 @@ class OLSResults:
         half the explained sum of squares of the auxiliary regression of
         `u² / mean(u²)`, which assumes normal errors (R's
         `bptest(studentize=FALSE)`, statsmodels' `robust=False`). The F
-        version is the same either way. The auxiliary
-        regression always includes a constant, even when the model was
-        fitted with `include_intercept=False`. Variables that are constant
-        or numerically identical to an earlier one (for example a copy of
-        a dummy) are dropped, and the degrees of freedom count the
+        version is the same either way. The auxiliary regression always
+        includes a constant, even when the model was fitted with
+        `include_intercept=False`. Variables that are constant or
+        numerically identical to an earlier one (for example a copy of a
+        dummy) are dropped, and the degrees of freedom count the
         variables that remain; `BreuschPaganTestResult.aux_terms` and
         `dropped_terms` report them. The test does not depend on
         `cov_type`.
@@ -596,4 +598,43 @@ class OLSResults:
             df_denom=raw.df_denom,
             distribution=raw.distribution,
             nlags=raw.nlags,
+        )
+
+    def jarque_bera_test(self) -> JarqueBeraTestResult:
+        """Jarque-Bera test for normality of the residuals.
+
+        The statistic is `n / 6 * (S² + (K - 3)² / 4)`, where `n` is the
+        number of observations and `S` and `K` are the skewness and the
+        kurtosis of the residuals, centered at their mean (`K` is 3 for a
+        normal distribution). Under the null hypothesis of normal errors
+        it is asymptotically chi-squared with 2 degrees of freedom; it
+        does not adjust for the number of estimated coefficients, so in
+        small samples the p-value is only approximate. This follows the
+        definition of statsmodels' `jarque_bera()` and R's
+        `tseries::jarque.bera.test()`.
+
+        This is a post-estimation diagnostic: it is never computed by
+        `fit()`. It uses only the residuals, so it does not depend on
+        `cov_type` or on the model's data.
+
+        Returns:
+            The test result, a `JarqueBeraTestResult`: `distribution` is
+            `"chi2"`, `df` is 2 and `df_denom` is `None`. It also holds
+            the `skewness` and the `kurtosis` (not the excess kurtosis)
+            of the residuals.
+
+        Raises:
+            ComputationError: The statistic is undefined, because the
+                residuals are (numerically) constant, for example all
+                zero, or not finite (`DIAGNOSTIC_STATISTIC_UNDEFINED`).
+        """
+        raw = self._raw.jarque_bera_test()
+        return JarqueBeraTestResult(
+            statistic=raw.statistic,
+            p_value=raw.p_value,
+            df=raw.df,
+            df_denom=raw.df_denom,
+            distribution=raw.distribution,
+            skewness=raw.skewness,
+            kurtosis=raw.kurtosis,
         )

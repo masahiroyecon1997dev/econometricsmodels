@@ -140,6 +140,7 @@ Where only one reference exists, or a reference differs in a documented way, the
 ### OLS
 
 - **OLS Breusch-Pagan test with constant or duplicate variables.** statsmodels counts the chi-squared degrees of freedom of `het_breuschpagan` from the number of columns, not their rank. It is therefore given the variables that remain after the constant and duplicate columns are dropped. The dropping itself is checked against R, which is given the columns as they are and counts the rank.
+- **OLS Jarque-Bera test p-value** is compared with R through `pchisq(statistic, 2, lower.tail = FALSE)` on the statistic of `tseries::jarque.bera.test`. The p-value that `tseries` itself returns is computed as `1 - pchisq(...)`, which loses the tail (it is 0 for strongly non-normal residuals and differs in the ninth significant digit for one of the test datasets), so it is compared only where it is at least 1e-3. R does not return the skewness and the kurtosis, so those are checked against the definition computed in R from the centered moments.
 - **OLS Breusch-Godfrey test without an intercept** is checked against R `lmtest::bgtest` only. statsmodels adds a constant to the auxiliary regression of a model without an intercept (R and Greene do not), so its value is a different statistic and is not used there.
 
 ### Logit and Probit

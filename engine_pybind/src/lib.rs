@@ -8,7 +8,8 @@ use pyo3::prelude::*;
 
 use iv::common::{IVOptions, IVResult};
 use linear::ols::{
-    BreuschGodfreyTestOutput, BreuschPaganTestOutput, OLSOptions, OLSResult, WhiteTestOutput,
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, JarqueBeraTestOutput, OLSOptions, OLSResult,
+    WhiteTestOutput,
 };
 use linear::wls::{WLSOptions, WLSResult};
 use nonlinear::common::{MarginalEffectsResult, OrderedMarginalEffectsResult};
@@ -520,6 +521,7 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<WhiteTestOutput>()?;
     m.add_class::<BreuschPaganTestOutput>()?;
     m.add_class::<BreuschGodfreyTestOutput>()?;
+    m.add_class::<JarqueBeraTestOutput>()?;
     m.add_function(wrap_pyfunction!(fit_wls, m)?)?;
     m.add_class::<WLSOptions>()?;
     m.add_class::<WLSResult>()?;

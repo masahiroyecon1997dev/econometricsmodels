@@ -16,6 +16,7 @@ from .diagnostics import (
     CStatisticResult,
     DiagnosticResult,
     EffectiveFResult,
+    JarqueBeraTestResult,
     KleibergenPaapResult,
     WhiteTestResult,
 )
@@ -61,6 +62,7 @@ __all__ = [
     "FEResults",
     "IVOptions",
     "IVResults",
+    "JarqueBeraTestResult",
     "KleibergenPaapResult",
     "Logit",
     "LogitOptions",

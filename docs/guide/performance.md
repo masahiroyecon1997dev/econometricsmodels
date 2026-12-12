@@ -82,7 +82,7 @@ Performance is a goal rather than a guarantee. The points below are the ones wor
 - Each running fit holds its own copy of the numeric columns it uses, so peak memory grows with the number of fits in flight.
 - A running fit cannot be interrupted with `KeyboardInterrupt`; the interrupt is raised when the fit returns.
 - To run fits in separate processes instead, see [Pickling and copying](pickling.md#sending-results-between-processes).
-- `fit()` takes the columns it needs from the `polars.DataFrame` while it still holds the lock, and releases the lock for what follows, including the conversion of those columns to numeric arrays and the estimation. The diagnostic tests on OLS results (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`) and `marginal_effects()` on Logit, Probit, Tobit, OrderedLogit and OrderedProbit results also release the lock while they compute. The other methods on a results object (`predict()`, `augment()` and so on) are cheap and still hold it.
+- `fit()` takes the columns it needs from the `polars.DataFrame` while it still holds the lock, and releases the lock for what follows, including the conversion of those columns to numeric arrays and the estimation. The diagnostic tests on OLS results (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`) and `marginal_effects()` on Logit, Probit, Tobit, OrderedLogit and OrderedProbit results also release the lock while they compute. The other methods on a results object (`predict()`, `augment()` and so on) are cheap and still hold it.
 
 ## Reproducing
 

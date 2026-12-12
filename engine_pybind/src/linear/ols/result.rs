@@ -7,8 +7,8 @@ use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use pyo3::prelude::*;
 
 use super::diagnostics::{
-    BreuschGodfreyTestOutput, BreuschPaganTestOutput, WhiteTestOutput, run_breusch_godfrey_test,
-    run_breusch_pagan_test, run_white_test,
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, JarqueBeraTestOutput, WhiteTestOutput,
+    run_breusch_godfrey_test, run_breusch_pagan_test, run_jarque_bera_test, run_white_test,
 };
 
 /// Estimation results for OLS.
@@ -442,5 +442,21 @@ impl OLSResult {
         statistic: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<BreuschGodfreyTestOutput> {
         guard(|| run_breusch_godfrey_test(self, py, time, nlags, statistic))
+    }
+
+    /// Jarque-Bera test for normality of the residuals.
+    ///
+    /// `JB = n / 6 * (S^2 + (K - 3)^2 / 4)` with `n` the number of observations and `S` and
+    /// `K` the skewness and kurtosis of the residuals (centered at their mean; `K` is 3 for a
+    /// normal distribution). It is asymptotically chi-squared with 2 degrees of freedom under
+    /// normal errors and does not adjust for the number of coefficients. It uses only the
+    /// residuals, so it needs no retained source data and does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - The residuals are constant (zero variance) or the statistic is not finite:
+    ///   `ComputationError`.
+    #[pyo3(signature = ())]
+    fn jarque_bera_test(&self, py: Python<'_>) -> PyResult<JarqueBeraTestOutput> {
+        guard(|| run_jarque_bera_test(self, py))
     }
 }

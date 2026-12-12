@@ -474,6 +474,7 @@ pub const TEST_LABELS: &[(&str, &str)] = &[
     ("WHITE", "White test"),
     ("BREUSCH_PAGAN", "Breusch-Pagan test"),
     ("BREUSCH_GODFREY", "Breusch-Godfrey test"),
+    ("JARQUE_BERA", "Jarque-Bera test"),
 ];
 
 /// 診断検定の識別子（`WHITE`等）から、文に出す英語名（`White test`等）を引く。
@@ -1936,8 +1937,10 @@ pub static CATALOG: &[ErrorSpec] = &[
             ty: ParamType::Str,
             in_text: true,
         }],
-        message: r#"The {test_label} statistic is undefined: the auxiliary regression is degenerate (zero residuals, a perfect fit or non-finite values)."#,
-        hint: Some(r#"Check the model for a perfect fit or non-finite values."#),
+        message: r#"The {test_label} statistic is undefined: the residuals or the auxiliary regression are degenerate (zero or constant residuals, a perfect fit or non-finite values)."#,
+        hint: Some(
+            r#"Check the model for a perfect fit, constant residuals or non-finite values."#,
+        ),
         stage_allowed: false,
     },
     ErrorSpec {

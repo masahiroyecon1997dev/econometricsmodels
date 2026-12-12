@@ -52,7 +52,7 @@ WEIGHT_NOT_POSITIVE [Validation]: The weight at row 3 (0-based) of column 'abc' 
 INSUFFICIENT_OBSERVATIONS_FOR_DIAGNOSTIC [Validation]: The White test needs at least 3 observations for its auxiliary regression (3 coefficient(s)), but there are 3. Add observations, or reduce the number of variables or lags.
 DIAGNOSTIC_VARIABLES_CONSTANT [Validation]: The White test cannot be computed: all of its variables are constant. Use variables that vary across observations.
 DIAGNOSTIC_VARIABLE_DEGENERATE [Computation]: The White test cannot be computed: values in the auxiliary regression are too large or too small to scale. Rescale the variables so that they are on similar scales.
-DIAGNOSTIC_STATISTIC_UNDEFINED [Computation]: The White test statistic is undefined: the auxiliary regression is degenerate (zero residuals, a perfect fit or non-finite values). Check the model for a perfect fit or non-finite values.
+DIAGNOSTIC_STATISTIC_UNDEFINED [Computation]: The White test statistic is undefined: the residuals or the auxiliary regression are degenerate (zero or constant residuals, a perfect fit or non-finite values). Check the model for a perfect fit, constant residuals or non-finite values.
 BREUSCH_GODFREY_MATRIX_TOO_LARGE [Computation]: The auxiliary regression matrix of the Breusch-Godfrey test (3 rows by 3 columns) is too large to allocate. Use a smaller nlags.
 TRAINING_DATA_NOT_RETAINED [Validation]: abc() needs the original training data, which this result does not keep (results returned by IVResults.first_stage() keep no training data). Call it on a result you fitted directly with OLS(...).fit().
 AUGMENT_REQUIRES_NEW_DATA [Validation]: augment() without new_data needs the original training data, which this result does not keep. Pass new_data.

@@ -101,6 +101,11 @@ WIDE_BETA = [1.25, 3.0, -2.5, 2.0, -1.0, 0.5, -3.5, 4.0, -0.25]
 REGRESSOR_WEIGHT_COEFS = (0.5, -0.5)
 WLS_REGRESSOR_WEIGHT_DATASET = "baseline_wide_regressor_weight"
 
+# WLSの「極端な重み」シナリオ（`with_extreme_weight`）。baseline（n=既定、k=3）の`weight`列だけを
+# 1e-3〜1e3に振った専用データ。説明変数とは無関係に決まる（乱数を使わない）。
+EXTREME_WEIGHT_ORDERS = 3.0
+WLS_EXTREME_WEIGHT_DATASET = "baseline_extreme_weight"
+
 # predict()のout-of-sample新規データ（x1/x2/x3、baselineシナリオのみ）。
 # 学習データの実現値とは無関係に、値域内で手で選んだ値。主リファレンス
 # （statsmodels、`generate_ols_fixtures.py`）とクロスチェック（R、
@@ -373,3 +378,54 @@ BP_WOOLDRIDGE_CASES: dict[str, dict] = {
 DW_SYNTHETIC_SCENARIOS = BG_SYNTHETIC_SCENARIOS
 DW_NO_INTERCEPT_SCENARIOS = ["baseline", "autocorrelated"]
 DW_WOOLDRIDGE_CASES = BG_WOOLDRIDGE_CASES
+
+
+# ── WLSの事後診断（`WLSResults.white_test()`等。重み付き残差`sqrt(w)*u`で検定する） ──
+# 主リファレンス（statsmodels）とRクロスチェックの生成スクリプトと、テストが同じ定義を参照する。
+# 合成データは、OLSのWhite検定のシナリオに、重みが説明変数に依存し範囲が広いシナリオと極端な重み
+# のシナリオを足したもの。`weight`列を重みに使う。切片なしは`baseline`と、重みが説明変数に依存する
+# シナリオ。Breusch-Godfrey・Durbin-Watsonは行順を時間順とみなす（合成データは行順がそのまま時間順）。
+WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS = [
+    *WHITE_SYNTHETIC_SCENARIOS,
+    WLS_REGRESSOR_WEIGHT_DATASET,
+    WLS_EXTREME_WEIGHT_DATASET,
+]
+WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS = [
+    "baseline",
+    WLS_REGRESSOR_WEIGHT_DATASET,
+]
+# Breusch-Godfreyのラグ次数。
+WLS_DIAGNOSTIC_NLAGS = [1, 4]
+# Wooldridge実データ: ケース名 -> (データセット, 式)。重みは`1 / inc`（`WLS`の実データテストと同じ
+# `inv_inc`、`fsize == 1`に絞る）。式は多項式項（`incsq`・`agesq`）を含めない: Whiteの補助回帰は
+# `inc`・`inc^2`・`inc^3`・`inc^4`のようにほぼ共線な項を作り、本実装は特異として
+# `ComputationError`にする（OLSの`white_test()`も同じ。R・statsmodelsは続行する）。横断面なので、Breusch-Godfrey・Durbin-Watsonは行順を時間順と
+# みなした数値の照合に留まる（検定としての意味は無い）。Durbin-Watsonは`n`が大きいので
+# 正規近似（`method="normal"`）だけを照合する（厳密なp値は`O(n^3)`）。
+WLS_DIAGNOSTIC_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
+    "401ksubs": (
+        "401ksubs",
+        "nettfa ~ inc + age + male + e401k",
+    ),
+}
+
+# Durbin-Watsonの厳密なp値（`O(n^3)`）を照合する観測数の上限。これを超えるケース（実データ）は
+# 正規近似だけを照合する。
+WLS_DIAGNOSTIC_DW_EXACT_MAX_N = 1000
+
+# 切片なしのケースの名前に付ける接尾辞（`<シナリオ>_no_intercept`）。
+WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX = "_no_intercept"
+
+
+def wls_diagnostic_synthetic_cases() -> list[str]:
+    """WLSの事後診断の合成データのケース名（シナリオ名と、切片なしの`<シナリオ>_no_intercept`）。
+
+    フィクスチャのキーと、テストのパラメータ化が同じ並びを使う。
+    """
+    return [
+        *WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS,
+        *(
+            f"{scenario}{WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX}"
+            for scenario in WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS
+        ),
+    ]

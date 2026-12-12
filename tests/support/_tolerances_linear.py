@@ -79,6 +79,50 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # Durbin-Watson検定（`OLSResults.durbin_watson_test()`）。statsmodelsの`durbin_watson`は
     # 統計量のみ。残差の差分の二乗和の比という閉形式のため機械精度一致。
     "ols_durbin_watson_reference": {"rtol": RTOL_MACHINE_PRECISION},
+    # WLSの事後診断（`WLSResults`）の本実装内の不変条件（変換後データへのOLSの診断との一致、重みが全て1の
+    # ときのOLSとの一致、重みの定数倍に対する不変性）。同じ計算を別の入口で通すだけなので機械精度で
+    # 一致する。`rtol`は演算順の違いの余裕（実測の最大相対誤差は`wls_diagnostics_api`の測定値を参照）。
+    # `min_rel_weighted_vs_ols`は、重みを使う診断がOLSの診断と異なること（効果）の検出の下限。
+    # `atol_p_value`は、厳密なDurbin-Watson p値の数値積分の絶対誤差（約1e-16。`1e-15`未満のp値は
+    # 解像しない）の余裕。`atol_statistic`は、RESETのLM統計量が小さいとき（`n·(SSR_r - SSR_u)/SSR_r`が
+    # 2つの残差二乗和の差で桁落ちする）の絶対誤差（実測の最大は4.3e-13）の余裕。
+    "wls_diagnostics_api": {
+        "rtol": 1e-10,
+        "atol_statistic": 1e-11,
+        "atol_p_value": 1e-14,
+        "min_rel_weighted_vs_ols": 1e-3,
+    },
+    # WLSの事後診断（`WLSResults.white_test()`等）と主リファレンス（statsmodels。重み付き残差
+    # `WLS.wresid`で検定する）の比較。White・Breusch-Pagan・Jarque-Bera・Durbin-Watsonの統計量は閉形式で、
+    # 機械精度一致（実測最大相対誤差は4.7e-13以下）。RESETは、`many_regressors`（説明変数が多く`ŷ`の冪の
+    # 列がほぼ共線）のF版だけ、`linear_reset`がWaldを係数の推定値から作るため桁落ちし、残差二乗和から
+    # 作る本実装と1.6e-6（F）・3.2e-6（p値）ずれる（OLSの`ols_reset_reference`と同じ。LM版は
+    # 1.4e-10で一致）。この1ケースだけ`rtol_ill_conditioned`（実測の約3倍）で比べる。p値は絶対誤差の
+    # フロアを使わず相対誤差のみで比べる。
+    "wls_diagnostics_reference": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "atol_p_value": 0.0,
+        "rtol_ill_conditioned": 1e-5,
+    },
+    # WLSの事後診断と独立実装（R。変換後データの重みなし`lm`に`lmtest`・`tseries`を当てる）の比較。
+    # 閉形式のため機械精度一致（実測最大相対誤差は4.4e-12以下）。厳密なDurbin-Watson p値は、Rが実装する
+    # Panのアルゴリズムの誤差で決まるため絶対誤差で比べる。説明変数が多く重みの範囲が広い
+    # `baseline_wide_regressor_weight`（n=100）で片側2.6e-3・両側5.2e-3ずれる（OLSの最大4.4e-4より
+    # 大きい）。本実装は独立な数値積分（`wls_diagnostics_independent`）と一致するので、ずれはR側にある。
+    # `1e-2`は実測の最大（両側）の約2倍。
+    "wls_diagnostics_crosscheck": {
+        "rtol_strict": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+        "atol_p_value": 0.0,
+        "atol_dw_exact": 1e-2,
+        # `tseries::jarque.bera.test`自身のp値（`1 - pchisq`）は裾で桁落ちするので、これ以上の
+        # p値だけ照合する（`ols_jarque_bera_crosscheck`と同じ）。
+        "min_p_tseries": 1e-3,
+    },
+    # 厳密なDurbin-Watson p値と、独立なnumpy/scipy計算（`MAM`の固有値＋Imhofの反転式の`quad`。
+    # 変換後の設計行列`sqrt(w)·[1, X]`）との比較。
+    "wls_diagnostics_independent": {"atol_exact": 1e-8},
     "wls_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

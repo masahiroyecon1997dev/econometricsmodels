@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import math
 import sys
 
 import numpy as np
@@ -255,6 +256,48 @@ def with_regressor_weight(
         start=pl.lit(0.0),
     )
     return df.with_columns(index.exp().alias("weight"))
+
+
+def with_extreme_weight(df: pl.DataFrame, orders: float = 3.0) -> pl.DataFrame:
+    """`weight`列を`10 ** (orders * sin(0.7 * i))`（`i`は行番号）に置き換える。
+
+    WLSの「極端な重み」シナリオ用。重みは`10**-orders`から`10**orders`の範囲（既定で
+    1e-3〜1e3）を行ごとに行き来し、説明変数とは無関係に決まる。乱数を使わないので、
+    元のデータ（`y`・`x1..xk`）は変わらない。重みは常に正になる。
+
+    Args:
+        df: `generate_linear_dataset()`の出力。
+        orders: 重みの桁数（常用対数の振幅）。
+
+    Returns:
+        `weight`だけを置き換えたDataFrame（列順は元のまま）。
+    """
+    row = pl.int_range(pl.len()).cast(pl.Float64)
+    exponent = orders * (0.7 * row).sin() * math.log(10.0)
+    return df.with_columns(exponent.exp().alias("weight"))
+
+
+def wls_diagnostic_wooldridge_frame(dataset: str) -> pl.DataFrame:
+    """WLSの事後診断ベンチマーク用のWooldridge実データ（重みの列`weight`を足したもの）。
+
+    生成スクリプト（statsmodels・R）とテストが同じ式で作る（Wooldridgeのデータは
+    CSVとして固定しない）。`401ksubs`は世帯人数1（`fsize == 1`）に絞り、`weight = 1 / inc`
+    （`WLS`の実データのテストと同じ重み）にする。
+
+    Args:
+        dataset: Wooldridgeのデータセット名。
+
+    Returns:
+        元の列に`weight`を足したDataFrame。
+    """
+    from benchmark.common.load_wooldridge import load as load_wooldridge
+
+    df = load_wooldridge(dataset)
+    if dataset == "401ksubs":
+        return df.filter(pl.col("fsize") == 1).with_columns(
+            (1.0 / pl.col("inc")).alias("weight")
+        )
+    raise ValueError(f"no WLS diagnostic weight defined for {dataset!r}")
 
 
 def with_bp_extra_columns(df: pl.DataFrame) -> pl.DataFrame:

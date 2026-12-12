@@ -287,6 +287,30 @@ def test_first_stage_of_a_weighted_fit_augments_the_training_data(
         )
 
 
+@pytest.mark.parametrize("cov_type", COV_TYPES)
+def test_first_stage_diagnostics_match_the_direct_wls(data, cov_type):
+    """重みありの第一段階（`WLSResults`）は元データと重みの列名を持つので、事後診断6種が、同じ重みで
+    `WLS`を直接当てはめた結果の診断と一致する（診断は`cov_type`に依らない）。"""
+    frame = data.with_columns(t=pl.int_range(pl.len()))
+    first = _fit(frame, cov_type, weight="w").first_stage()["q1"]
+    direct = WLS(frame, "q1", [*X_EXOG, *INSTRUMENTS], "w").fit()
+    for label, call in (
+        ("white", lambda r: r.white_test()),
+        ("breusch_pagan", lambda r: r.breusch_pagan_test()),
+        ("breusch_godfrey", lambda r: r.breusch_godfrey_test("t", 2)),
+        ("jarque_bera", lambda r: r.jarque_bera_test()),
+        ("reset", lambda r: r.reset_test()),
+        ("durbin_watson", lambda r: r.durbin_watson_test("t")),
+    ):
+        ours, expected = call(first).to_dict(), call(direct).to_dict()
+        assert ours.keys() == expected.keys(), label
+        for key, value in expected.items():
+            if isinstance(value, float):
+                _assert_close(ours[key], value, 1e-10, f"{label}/{key}")
+            else:
+                assert ours[key] == value, f"{label}/{key}"
+
+
 def test_weighted_result_and_its_first_stage_survive_pickle(data):
     result = _fit(data, "hc1", weight="w")
     restored = pickle.loads(pickle.dumps(result))

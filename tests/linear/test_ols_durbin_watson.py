@@ -24,6 +24,7 @@ import polars as pl
 import pytest
 from _assertions import assert_argument_case_insensitive, assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
+from _durbin_watson_oracle import independent_exact_cdf
 from _errors import raises_error
 from _helpers import (
     CASE_SPELLINGS,
@@ -40,7 +41,6 @@ from econometricsmodels import (
     ErrorCode,
     OLSOptions,
 )
-from scipy import integrate
 from statsmodels.stats.stattools import durbin_watson
 
 from benchmark.linear.constants import (
@@ -85,27 +85,6 @@ def _ar1_dataset(n: int = 60, rho: float = 0.6, seed: int = 0) -> pl.DataFrame:
         u[t] = rho * (u[t - 1] if t else 0.0) + e[t]
     x = rng.normal(size=n)
     return pl.DataFrame({"y": 1.0 + x + u, "x": x, "t": np.arange(n)})
-
-
-def _independent_exact_cdf(x: np.ndarray, d: float) -> float:
-    """`P(DW <= d)`の独立な計算: `MAM`の固有値（numpy）と、Imhofの反転式の数値積分
-    （`scipy.integrate.quad`）。`x`は設計行列（定数列を含む。時間順）。"""
-    n, k = x.shape
-    q, _ = np.linalg.qr(x)
-    m = np.eye(n) - q @ q.T
-    a = 2.0 * np.eye(n) - np.eye(n, k=1) - np.eye(n, k=-1)
-    a[0, 0] = a[-1, -1] = 1.0
-    eig = np.sort(np.linalg.eigvalsh(m @ a @ m))[k:]
-    w = eig - d
-
-    def integrand(u: float) -> float:
-        theta = 0.5 * np.sum(np.arctan(w * u))
-        rho = np.exp(0.25 * np.sum(np.log1p((w * u) ** 2)))
-        return float(np.sin(theta) / (u * rho))
-
-    with np.errstate(over="ignore"):
-        value, _ = integrate.quad(integrand, 0.0, np.inf, limit=2000)
-    return 0.5 - value / np.pi
 
 
 @pytest.fixture(scope="module")
@@ -474,7 +453,7 @@ def test_exact_p_value_matches_independent_numerical_inversion(n, intercept):
     x = df["x"].to_numpy()[:, None]
     if intercept:
         x = np.column_stack([np.ones(n), x])
-    expected = _independent_exact_cdf(x, res.statistic)
+    expected = independent_exact_cdf(x, res.statistic)
     assert_close(
         res.p_value,
         expected,
@@ -495,5 +474,5 @@ def test_exact_p_value_matches_independent_numerical_inversion_on_fixtures(
     x = np.column_stack(
         [np.ones(len(df))] + [df[c].to_numpy() for c in x_cols]
     )
-    expected = _independent_exact_cdf(x, res.statistic)
+    expected = independent_exact_cdf(x, res.statistic)
     assert_close(res.p_value, expected, scenario, rtol=0.0, atol=INDEP_ATOL)

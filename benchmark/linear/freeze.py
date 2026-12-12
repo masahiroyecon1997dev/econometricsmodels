@@ -20,6 +20,7 @@ from benchmark.common import (
     run_freeze_cli,
 )
 from benchmark.linear.constants import (
+    EXTREME_WEIGHT_ORDERS,
     REGRESSOR_WEIGHT_COEFS,
     WIDE_BETA,
     WIDE_K,
@@ -29,6 +30,7 @@ from benchmark.linear.datasets import (
 )
 from benchmark.linear.datasets import (
     generate_linear_dataset,
+    with_extreme_weight,
     with_regressor_weight,
 )
 
@@ -60,6 +62,17 @@ SYNTHETIC_WIDE_SCENARIOS = ["baseline"]
 # （`REGRESSOR_WEIGHT_COEFS`参照）。乱数を使わないので、wideのCSVも既存シナリオの
 # 乱数順序も変わらない。
 SYNTHETIC_REGRESSOR_WEIGHT_SCENARIOS = ["baseline"]
+
+
+# WLSの「極端な重み」シナリオ。baseline（既定のnとk）の`weight`列だけを1e-3〜1e3に
+# 置き換えた専用データ（`with_extreme_weight`参照）。乱数を使わないので、既存シナリオの乱数順序は
+# 変わらない。
+SYNTHETIC_EXTREME_WEIGHT_SCENARIOS = ["baseline"]
+
+
+def _generate_extreme_weight_dataset(scenario: str, **kwargs):
+    df, beta = generate_linear_dataset(scenario, **kwargs)
+    return with_extreme_weight(df, EXTREME_WEIGHT_ORDERS), beta
 
 
 def _generate_regressor_weight_dataset(scenario: str, **kwargs):
@@ -120,6 +133,15 @@ def freeze(output_dir: Path) -> None:
         n=100,
         k=WIDE_K,
         beta=np.array(WIDE_BETA),
+    )
+    freeze_scenarios(
+        output_dir,
+        _generate_extreme_weight_dataset,
+        SYNTHETIC_EXTREME_WEIGHT_SCENARIOS,
+        "synthetic",
+        true_betas,
+        filename_suffix="_extreme_weight",
+        key_suffix="_extreme_weight",
     )
     (output_dir / "synthetic_true_beta.json").write_text(
         json.dumps(true_betas, indent=2)

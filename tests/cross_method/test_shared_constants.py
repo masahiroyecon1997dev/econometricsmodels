@@ -703,6 +703,42 @@ PINNED_LISTS = {
         linear_constants.BG_WOOLDRIDGE_CASES,
         {"phillips": ("phillips", "inf ~ unem", "year")},
     ),
+    # WLSの事後診断（重み付き残差での検定）。合成データは、OLSのWhite検定のシナリオに、説明変数に
+    # 依存し範囲の広い重みと極端な重みのシナリオを足したもの。
+    "wls.WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS": (
+        linear_constants.WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS,
+        [
+            "baseline",
+            "baseline_k1",
+            "small_n",
+            "high_variance",
+            "heteroskedastic",
+            "autocorrelated",
+            "moderate_multicollinearity",
+            "high_condition_number",
+            "scale_variance_mild",
+            "many_regressors",
+            "outlier_regressor",
+            "baseline_wide_regressor_weight",
+            "baseline_extreme_weight",
+        ],
+    ),
+    "wls.WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS": (
+        linear_constants.WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS,
+        ["baseline", "baseline_wide_regressor_weight"],
+    ),
+    "wls.WLS_DIAGNOSTIC_NLAGS": (
+        linear_constants.WLS_DIAGNOSTIC_NLAGS,
+        [1, 4],
+    ),
+    "wls.WLS_DIAGNOSTIC_WOOLDRIDGE_CASES": (
+        linear_constants.WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
+        {"401ksubs": ("401ksubs", "nettfa ~ inc + age + male + e401k")},
+    ),
+    "wls.WLS_DIAGNOSTIC_DW_EXACT_MAX_N": (
+        linear_constants.WLS_DIAGNOSTIC_DW_EXACT_MAX_N,
+        1000,
+    ),
     "ols.HAC_LAGS_EXPLICIT": (
         linear_constants.HAC_LAGS_EXPLICIT,
         [0, 1],
@@ -1380,6 +1416,25 @@ def test_wls_regressor_weight_dataset_is_frozen_outside_numeric_scenarios():
     # `NUMERIC_SCENARIOS`に入れると、重みを使わない手法のフィクスチャにも波及する。
     name = linear_constants.WLS_REGRESSOR_WEIGHT_DATASET
     assert name == "baseline_wide_regressor_weight"
+    assert name not in linear_constants.NUMERIC_SCENARIOS
+    assert (DATA_DIR / f"synthetic_{name}.csv").exists()
+
+
+def test_wls_diagnostic_synthetic_cases_add_the_no_intercept_variants():
+    # フィクスチャのキーとテストのパラメータ化が同じ並びを使う（切片なしは`<シナリオ>_no_intercept`）。
+    cases = linear_constants.wls_diagnostic_synthetic_cases()
+    assert cases == [
+        *linear_constants.WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS,
+        "baseline_no_intercept",
+        "baseline_wide_regressor_weight_no_intercept",
+    ]
+
+
+def test_wls_extreme_weight_dataset_is_frozen_outside_numeric_scenarios():
+    # 極端な重みのデータは、WLSの事後診断のフィクスチャだけで使う専用データ。
+    # `NUMERIC_SCENARIOS`に入れると、重みを使わない手法のフィクスチャにも波及する。
+    name = linear_constants.WLS_EXTREME_WEIGHT_DATASET
+    assert name == "baseline_extreme_weight"
     assert name not in linear_constants.NUMERIC_SCENARIOS
     assert (DATA_DIR / f"synthetic_{name}.csv").exists()
 

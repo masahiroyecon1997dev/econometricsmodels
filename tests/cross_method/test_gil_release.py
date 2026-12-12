@@ -7,19 +7,15 @@ GILを持ったまま推定すると、Webサーバー・GUIに組み込んだ�
 判定は、`fit()`の実行中にバックグラウンドの空ループが止まっていた最長の時間で行う。GILを
 持ったままだと、Rustの計算が終わるまで空ループは一度も進めず、最長の停止時間は`fit()`の
 ほぼ全体になる（GILを握り続けるC関数で実測すると1.0）。手放していれば、GILを返して
-もらうまでの待ち（切り替え間隔）と、OSのスケジューラが空ループのスレッドを止めた時間に
-収まる。空ループの回数で見ないのは、`fit()`の前後のPython側の処理中にも空ループが進むため。`sleep`は刻みがOSで
+もらうまでの待ち（切り替え間隔）程度に収まる（8手法の実測で0.006以下）。空ループの回数で
+見ないのは、`fit()`の前後のPython側の処理中にも空ループが進むため。`sleep`は刻みがOSで
 違う（Windowsは約15ms）ので、空ループにしている。
 
-この方法では、GILを待った停止とOSがスレッドを止めた停止を区別できない。コア数より多くの
-スレッドが動く状態（テストの並列実行等）では、手放していても一度に十数msほど止められ、
-短い呼び出しでは所要時間の1割を超える。そこで上限は、所要時間に対する割合と停止時間の
-絶対値の下限の大きい方にする。計算の全体でGILを持ったままなら停止は所要時間のほぼ全体に
-なるので、所要時間を下限より十分に長くしておけば（足りなければ行数を倍にし、届かなければ
-失敗にする）、下限を足しても見逃さない。一部の区間だけGILを持つ場合は、その区間が上限
-（短い呼び出しでは下限の方）を超えたときだけ検出できる。それでも上限を超えた回は測り
-直し、1回でも収まれば合格にする（GILを持ったままなら、どの回も呼び出しのほぼ全体が
-停止になる）。
+1回の呼び出しが短いと、手放していても、スケジューラの都合による一度の停止が上限を超える
+ことがある。上限を超えた回は測り直し、1回でも収まれば合格にする（GILを持ったままなら、
+どの回も呼び出しのほぼ全体が停止になる）。
+
+呼び出しが短すぎて測れないときは、行数を倍にして測り直す（測れないまま通さない）。
 """
 
 from __future__ import annotations
@@ -28,7 +24,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
-from functools import lru_cache, partial
+from functools import cache, partial
 from typing import Any
 
 import econometricsmodels
@@ -89,46 +85,44 @@ FITS: dict[str, Callable[[pl.DataFrame], object]] = {
     "RE": lambda d: RE(d, y="y", x=X_NAMES, effects=["entity"]).fit(),
 }
 
-# ケースごとの行数（`PERIODS`の倍数）。開発環境（devプロファイルのビルド）で1回の呼び出しが
-# 0.15〜0.25秒程度になるように選んである。releaseビルドでは2〜4倍速く、行数を1〜2回倍にして
-# 測る。反復最適化・第一段階を持つ手法は、同じ行数でも桁違いに遅い。
+# ケースごとの行数（`PERIODS`の倍数）。反復最適化・第一段階を持つ手法は、同じ行数でも
+# 桁違いに遅い。
 ROWS = {
-    "OLS": 1_000_000,
-    "WLS": 1_000_000,
-    "Logit": 60_000,
-    "Probit": 50_000,
-    "Tobit": 40_000,
-    "OrderedLogit": 30_000,
-    "OrderedProbit": 30_000,
-    "IV": 200_000,
-    "FE": 600_000,
-    "FEIV": 160_000,
-    "FEIV.fit_gmm": 120_000,
-    "RE": 200_000,
+    "OLS": 200_000,
+    "WLS": 200_000,
+    "Logit": 20_000,
+    "Probit": 20_000,
+    "Tobit": 20_000,
+    "OrderedLogit": 20_000,
+    "OrderedProbit": 20_000,
+    "IV": 50_000,
+    "FE": 200_000,
+    "FEIV": 50_000,
+    "FEIV.fit_gmm": 50_000,
+    "RE": 50_000,
     # 推定後のメソッド。White検定は補助回帰の項数が多く、同じ行数でも遅い。
-    # `marginal_effects`は`fit()`より桁違いに速いので行数が大きく、測定の外の`fit()`に
-    # 時間がかかる（Logit・Probitで約10秒）。
-    "OLS.white_test": 200_000,
-    "OLS.breusch_pagan_test": 600_000,
-    "OLS.breusch_godfrey_test": 400_000,
-    "OLS.jarque_bera_test": 4_000_000,
-    "OLS.reset_test": 400_000,
-    # `method="normal"`（`"exact"`は`O(n^3)`で、この行数では測れない）。
-    "OLS.durbin_watson_test": 400_000,
-    "Logit.marginal_effects": 2_560_000,
-    "Probit.marginal_effects": 2_560_000,
-    "Tobit.marginal_effects": 1_200_000,
-    "OrderedLogit.marginal_effects": 500_000,
-    "OrderedProbit.marginal_effects": 1_280_000,
-    "IV.cragg_donald": 400_000,
-    "IV.kleibergen_paap": 400_000,
-    "IV.effective_f": 200_000,
-    "IV.c_stat": 400_000,
-    "FEIV.cragg_donald": 160_000,
-    "FEIV.kleibergen_paap": 120_000,
-    "FEIV.effective_f": 100_000,
-    "FEIV.fixed_effects": 160_000,
-    "FEIV.c_stat": 300_000,
+    # `marginal_effects`は`fit()`より桁違いに速いので、`fit()`（測定の外）に時間がかかり
+    # すぎない範囲で行数を増やしてある。
+    "OLS.white_test": 40_000,
+    "OLS.breusch_pagan_test": 200_000,
+    "OLS.breusch_godfrey_test": 100_000,
+    "OLS.jarque_bera_test": 200_000,
+    "OLS.reset_test": 100_000,
+    "OLS.durbin_watson_test": 100_000,
+    "Logit.marginal_effects": 40_000,
+    "Probit.marginal_effects": 40_000,
+    "Tobit.marginal_effects": 40_000,
+    "OrderedLogit.marginal_effects": 40_000,
+    "OrderedProbit.marginal_effects": 40_000,
+    "IV.cragg_donald": 50_000,
+    "IV.kleibergen_paap": 50_000,
+    "IV.effective_f": 50_000,
+    "IV.c_stat": 50_000,
+    "FEIV.cragg_donald": 50_000,
+    "FEIV.kleibergen_paap": 50_000,
+    "FEIV.effective_f": 50_000,
+    "FEIV.fixed_effects": 50_000,
+    "FEIV.c_stat": 50_000,
 }
 
 
@@ -189,34 +183,25 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
 
 
 # 最長の停止時間が`fit()`の所要時間に占める割合の上限。GILを持ったままだと1.0に近く、
-# 手放していれば負荷の無い開発環境で0.02以下。全体の1割を超えてGILを握る区間（例: 反復
-# ごとのHessian計算）が残っても検出できるよう、実測に対して十分な余裕を残して低くしてある。
-# ただし上限は`MIN_STALL_SECONDS`を下回らないので、所要時間が0.3秒未満の呼び出しでは、
-# 検出できる区間は1割より長い（0.1秒の呼び出しなら3割）。
+# 手放していれば0.006以下。全体の1割を超えてGILを握る区間（例: 反復ごとのHessian計算）が
+# 残っても検出できるよう、実測に対して十分な余裕を残して低くしてある。
 MAX_STALL_FRACTION = 0.10
-
-# 停止時間の上限の下限（秒）。OSがスレッドを止めた一度の停止で上限を超えないようにする。
-# 12コアの開発環境で他のテストを4つ並列に走らせた（load averageが12〜15）とき、手放した
-# 場合の最長の停止は約14msだったので、その約2倍にしてある。止められる長さはCPUの速さより
-# OSのスケジューラの割り当て時間と負荷で決まる。Windowsと、より過密な状態では未確認。
-MIN_STALL_SECONDS = 0.03
 
 # GILを返してもらうまでの待ちを短くして、手放した場合の停止時間を安定して小さくする。
 SWITCH_INTERVAL = 0.0002
 
-# 所要時間がこの長さに届くまで行数を倍にして測り直し、`MAX_DOUBLINGS`回倍にしても届かない
-# ときは失敗にする。GILを持ったままの停止（所要時間のほぼ全体）が`MIN_STALL_SECONDS`を
-# 2倍の余裕で超える長さにしてある。`ROWS`は開発環境でこれより長くなるように選んであり、
-# 倍にするのは速い環境で届かなかったときだけ。
-MIN_MEASURABLE_SECONDS = 2 * MIN_STALL_SECONDS
-MAX_DOUBLINGS = 3
+# 所要時間がこの長さに届くまで行数を倍にして測り直す。`MAX_DOUBLINGS`回倍にしても届かない
+# ときは、`MIN_MEASURABLE_SECONDS`以上なら測れたものとし、それ未満（切り替え間隔や
+# スケジューラの揺らぎと区別できない）なら失敗にする。
+TARGET_SECONDS = 0.05
+MIN_MEASURABLE_SECONDS = 0.01
+MAX_DOUBLINGS = 6
 
 # 停止時間が上限を超えたときに、同じ呼び出しを測る回数の上限。
 MAX_ATTEMPTS = 5
 
 
-# 行数の大きいケースがあるので、直前の1つだけを残す（行数が同じケースが続けば使い回す）。
-@lru_cache(maxsize=1)
+@cache
 def make_data(n: int) -> pl.DataFrame:
     """全手法で使える列を持つ`n`行のデータ。`y_bin`（二値）・`y_cens`（0で左打ち切り）・
     `y_ord`（潜在変数の四分位で区切った1〜4の順序カテゴリ）・`w`（重み）・`entity`（10期のパネル）・時間順`t`・内生変数`endog`と操作変数`z1`/`z2`を含む。"""
@@ -281,32 +266,27 @@ def _longest_stall_during(fit: Callable[[], object]) -> tuple[float, float]:
 
 
 def _is_stalled(stall: float, duration: float) -> bool:
-    return stall >= max(MAX_STALL_FRACTION * duration, MIN_STALL_SECONDS)
+    return stall >= MAX_STALL_FRACTION * duration
 
 
-def _measure(case: str) -> tuple[float, float, float, int]:
+def _measure(case: str) -> tuple[float, float, int]:
     """`case`を測る。短すぎれば行数を倍にして測り直し、停止時間が上限を超えていれば
-    同じ呼び出しを`MAX_ATTEMPTS`回まで測り直す。最後の測定の停止時間と所要時間、行数を
-    決めた測定の所要時間、行数を返す。
-
-    測れる長さかは、行数を決めた測定で判定する。測り直しの回は負荷の変化で短くなることが
-    あり、そこで判定すると、行数を決めた後で測れないことになってしまう。
-    """
+    同じ呼び出しを`MAX_ATTEMPTS`回まで測り直す。最後の測定の（停止時間、所要時間、
+    行数）を返す。"""
     n = ROWS[case]
     for _ in range(MAX_DOUBLINGS + 1):
         call = CASES[case](make_data(n))
         stall, duration = _longest_stall_during(call)
-        if duration >= MIN_MEASURABLE_SECONDS:
+        if duration >= TARGET_SECONDS:
             break
         n *= 2
     # 行数を決めた`n`を保つ（ループを抜けずに終わると、`n`は測った行数の2倍になる）。
-    rows = n if duration >= MIN_MEASURABLE_SECONDS else n // 2
-    sized_duration = duration
+    rows = n if duration >= TARGET_SECONDS else n // 2
     for _ in range(MAX_ATTEMPTS - 1):
         if not _is_stalled(stall, duration):
             break
         stall, duration = _longest_stall_during(call)
-    return stall, duration, sized_duration, rows
+    return stall, duration, rows
 
 
 def test_every_method_is_covered():
@@ -327,10 +307,9 @@ def test_every_method_is_covered():
 
 @pytest.mark.parametrize("case", CASES)
 def test_other_python_threads_run_during(case):
-    stall, duration, sized_duration, n = _measure(case)
-    assert sized_duration >= MIN_MEASURABLE_SECONDS, (
-        f"{case} took only {sized_duration:.4f}s at {n} rows, "
-        "too short to measure"
+    stall, duration, n = _measure(case)
+    assert duration >= MIN_MEASURABLE_SECONDS, (
+        f"{case} took only {duration:.4f}s at {n} rows, too short to measure"
     )
     assert not _is_stalled(stall, duration), (
         f"another thread was stalled for {stall:.3f}s of a {duration:.3f}s call "

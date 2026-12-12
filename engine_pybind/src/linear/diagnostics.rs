@@ -61,17 +61,22 @@ fn read_sqrt_weights<M: DiagnosticModel>(model: &M, df: &DataFrame) -> PyResult<
 }
 
 /// `values`を`sqrt(w)`倍する（重みを使わないモデルは借用のまま返す）。
+/// 重みは`fit()`と同じデータから読むので`values`と同じ長さ（`zip`が短い方に切り詰めないための前提）。
 fn weighted<'a>(values: &'a [f64], sqrt_weights: Option<&[f64]>) -> Cow<'a, [f64]> {
     match sqrt_weights {
-        Some(sw) => Cow::Owned(values.iter().zip(sw).map(|(v, w)| v * w).collect()),
+        Some(sw) => {
+            debug_assert_eq!(values.len(), sw.len());
+            Cow::Owned(values.iter().zip(sw).map(|(v, w)| v * w).collect())
+        }
         None => Cow::Borrowed(values),
     }
 }
 
-/// 説明変数の各列を`sqrt(w)`倍する（重みを使わないモデルは何もしない）。
+/// 説明変数の各列を`sqrt(w)`倍する（重みを使わないモデルは何もしない）。各列は重みと同じ長さ。
 fn scale_columns(columns: &mut [Vec<f64>], sqrt_weights: Option<&[f64]>) {
     if let Some(sw) = sqrt_weights {
         for column in columns {
+            debug_assert_eq!(column.len(), sw.len());
             for (v, w) in column.iter_mut().zip(sw) {
                 *v *= w;
             }

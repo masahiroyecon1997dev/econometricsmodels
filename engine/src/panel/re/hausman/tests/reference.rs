@@ -213,8 +213,9 @@ fn re_estimator_fit_hausman_matches_manual_auxiliary_regression() {
 #[test]
 fn re_estimator_fit_hausman_matches_fresh_within_transform_exactly() {
     // `re_hausman_test`の`X̃`は内部FEのwithin変換済み設計行列を再利用する。RE本体の入力に
-    // within変換をかけ直して組んだ補助回帰（`manual_hausman_aux`、列順も同じ）と
-    // ビット単位で一致する（不均衡パネル・2傾き）。
+    // within変換をかけ直して組んだ補助回帰（`manual_hausman_aux`、列順も同じ）と一致する
+    // （不均衡パネル・2傾き）。設計行列は同じ値で、classicalは`Q`を組み立てずにHouseholder列から
+    // `Q'y`・残差を求めるので、丸め誤差の範囲（相対`1e-12`）で一致する。
     let re = ReEstimator::fit(
         hausman_two_slope_input(None),
         ReEffects::OneWay,
@@ -224,5 +225,44 @@ fn re_estimator_fit_hausman_matches_fresh_within_transform_exactly() {
     .unwrap();
     let aux = manual_hausman_aux(re.input(), CovType::Classical);
     let (f_stat, _) = aux.wald_test_last_columns(2).unwrap();
-    assert_eq!(re.hausman_statistic(), Some(2.0 * f_stat));
+    let expected = 2.0 * f_stat;
+    let got = re.hausman_statistic().unwrap();
+    assert!(
+        (got - expected).abs() <= 1e-12 * expected.abs(),
+        "{got} vs {expected}"
+    );
+}
+
+#[test]
+fn re_estimator_fit_hausman_with_a_time_invariant_regressor_matches_the_manual_auxiliary_regression()
+ {
+    // 時間不変の列`z`を含む入力。補助回帰の`X*`には`z`も入り、`X̃`は時間変化のある`x1`・`x2`だけ。
+    // `X*`・`X̃`は`estimator.input()`の列を借りて渡すので、列の対応が崩れていないことを、
+    // 準偏差変換・within変換を自前で組んだ補助回帰（`OlsEstimator`、`Q`あり）との一致で確かめる。
+    let input = time_invariant_input(&["z", "x1", "x2"]);
+    let re = ReEstimator::fit(input, ReEffects::OneWay, ReCovType::Classical, 0.95).unwrap();
+    let input = re.input();
+    let VarianceComponents {
+        sigma2_eps,
+        sigma2_u,
+        ..
+    } = swamy_arora_variance_components(input, ReEffects::OneWay, 0.95).unwrap();
+    let (_, y_star, x_star) = quasi_demean_transform(input, sigma2_eps, sigma2_u);
+    let entity = input.entity_codes().clone();
+    let theta = vec![1.0; entity.n_groups()];
+    let mut columns = x_star;
+    for j in [1, 2] {
+        columns.push(quasi_demean_column(&input.x()[j], &entity, &theta));
+    }
+    let names = ["z", "x1", "x2", "x1_w", "x2_w"].map(String::from).to_vec();
+    let aux_input = OlsInput::from_columns(&y_star, &columns, names, true, "y".into()).unwrap();
+    let aux = OlsEstimator::fit(aux_input, CovType::Classical, 0.95).unwrap();
+    let (f_stat, _) = aux.wald_test_last_columns(2).unwrap();
+
+    assert_eq!(re.hausman_df(), Some(2));
+    let (got, expected) = (re.hausman_statistic().unwrap(), 2.0 * f_stat);
+    assert!(
+        (got - expected).abs() <= 1e-10 * expected.abs(),
+        "{got} vs {expected}"
+    );
 }

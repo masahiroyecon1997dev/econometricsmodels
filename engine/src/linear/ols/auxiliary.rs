@@ -15,6 +15,7 @@ use super::cov_type::CovType;
 use super::fit::preflight;
 use super::input::OlsInput;
 use crate::linear::common::LeastSquaresError;
+use crate::shared::covariance::classical_cov_params;
 use crate::shared::error::CommonError;
 use crate::shared::goodness_of_fit::is_perfect_fit;
 use crate::shared::least_squares::residual_sum_of_squares;
@@ -47,12 +48,43 @@ impl AuxiliaryFit {
         confidence_level: f64,
         check_outcome: bool,
     ) -> Result<Self, LeastSquaresError> {
+        Self::fit_inner(input, cov_type, confidence_level, check_outcome, true)
+    }
+
+    /// [`Self::fit`]と同じ検査・順序・係数で、`Q`を組み立てない（`OrthonormalDesign::new_checked_owned_without_q`）。
+    /// `Q`の行を読まないclassicalの共分散だけを求める呼び出し向けで、`n×k`の`Q`の分だけピークが下がる。
+    /// [`Self::design`]の`q()`は使えない。classical以外の共分散を求めると`CommonError::Internal`になる。
+    /// `Q'y`・残差は`Q`を作る版と丸め誤差の範囲で一致する。
+    ///
+    /// # Errors
+    /// [`Self::fit`]と同じ。
+    pub(crate) fn fit_without_q(
+        input: OlsInput,
+        cov_type: &CovType,
+        confidence_level: f64,
+        check_outcome: bool,
+    ) -> Result<Self, LeastSquaresError> {
+        Self::fit_inner(input, cov_type, confidence_level, check_outcome, false)
+    }
+
+    fn fit_inner(
+        input: OlsInput,
+        cov_type: &CovType,
+        confidence_level: f64,
+        check_outcome: bool,
+        assemble_q: bool,
+    ) -> Result<Self, LeastSquaresError> {
         preflight(&input, cov_type, confidence_level, false, check_outcome)?;
         let k = input.k();
         let outcome_sst = input.outcome_sst();
 
         let (x, y, names, has_intercept) = input.into_design();
-        let design = OrthonormalDesign::new_checked_owned(x)
+        let factored = if assemble_q {
+            OrthonormalDesign::new_checked_owned(x)
+        } else {
+            OrthonormalDesign::new_checked_owned_without_q(x)
+        };
+        let design = factored
             .map_err(|err| LeastSquaresError::from_rank_deficient(err.kind, &err.x, &names))?;
         let coordinates = design.coordinates(&y);
         let residuals = design.residuals(&y, &coordinates);
@@ -97,6 +129,22 @@ impl AuxiliaryFit {
         let (n, k) = (self.nobs(), self.k());
         let df_resid = n - k;
         let sigma2 = residual_sum_of_squares(&self.residuals) / df_resid as f64;
+        if !self.design.has_q() {
+            // `Q`を組み立てていないのはclassicalの共分散だけ（`fit_without_q`）。式は`compute_cov_params`の
+            // classicalの枝と同じ（`Q`の行を読まない）。
+            if !matches!(cov_type, CovType::Classical) {
+                return Err(CommonError::internal(
+                    "an auxiliary fit without Q only supports the classical covariance",
+                )
+                .into());
+            }
+            return Ok(CovParams {
+                cov_params: classical_cov_params(sigma2, &self.design.identity(), k),
+                df_inference: df_resid,
+                hac_lags_used: None,
+                n_clusters: None,
+            });
+        }
         compute_cov_params(
             cov_type,
             self.design.q(),
@@ -222,6 +270,65 @@ mod tests {
                 let got = aux.wald_f_last_columns(&cov_type, q).unwrap();
                 assert_eq!(got, expected, "{cov_type:?} q={q}");
             }
+        }
+    }
+
+    /// `Q`を組み立てない補助回帰は、classicalの検定を`Q`を作る版と丸め誤差の範囲（相対`1e-10`）で返し、
+    /// 検査（ランク落ち）のエラーは同じ。classical以外の共分散は内部エラーにする。
+    #[test]
+    fn fit_without_q_matches_fit_for_the_classical_covariance() {
+        let (y, x) = columns(60);
+        for q in 1..=3 {
+            let with_q =
+                AuxiliaryFit::fit(input(&y, &x), &CovType::Classical, 0.95, false).unwrap();
+            let without_q =
+                AuxiliaryFit::fit_without_q(input(&y, &x), &CovType::Classical, 0.95, false)
+                    .unwrap();
+            assert!(with_q.design().has_q() && !without_q.design().has_q());
+            let (a, b) = (
+                without_q.wald_last_columns(&CovType::Classical, q).unwrap(),
+                with_q.wald_last_columns(&CovType::Classical, q).unwrap(),
+            );
+            assert!(
+                (a.0 - b.0).abs() <= 1e-10 * b.0.abs().max(1.0),
+                "q={q}: {a:?} vs {b:?}"
+            );
+            assert!((a.1 - b.1).abs() <= 1e-10, "q={q}: {a:?} vs {b:?}");
+            assert_eq!(a.2, b.2);
+        }
+        let without_q =
+            AuxiliaryFit::fit_without_q(input(&y, &x), &CovType::Classical, 0.95, false).unwrap();
+        assert!(without_q.wald_last_columns(&CovType::Hc1, 1).is_err());
+    }
+
+    #[test]
+    fn fit_without_q_reports_the_same_collinear_columns_as_fit() {
+        let (y, x) = columns(60);
+        let mut collinear = x.clone();
+        collinear[3] = x[0].iter().map(|v| 2.0 * v).collect();
+        let a =
+            AuxiliaryFit::fit(input(&y, &collinear), &CovType::Classical, 0.95, false).unwrap_err();
+        let b =
+            AuxiliaryFit::fit_without_q(input(&y, &collinear), &CovType::Classical, 0.95, false)
+                .unwrap_err();
+        assert_eq!(format!("{a:?}"), format!("{b:?}"));
+    }
+
+    /// `Q`を組み立てない補助回帰のレバレッジ（失敗時の診断が呼ぶ）は、`Q`をその場で組み立てて求めるので、
+    /// `Q`を作る版と丸め誤差の範囲で一致する。
+    #[test]
+    fn fit_without_q_row_leverages_match_fit() {
+        let (y, x) = columns(60);
+        let with_q = AuxiliaryFit::fit(input(&y, &x), &CovType::Classical, 0.95, false).unwrap();
+        let without_q =
+            AuxiliaryFit::fit_without_q(input(&y, &x), &CovType::Classical, 0.95, false).unwrap();
+        let (a, b) = (
+            without_q.design().row_leverages(),
+            with_q.design().row_leverages(),
+        );
+        assert_eq!(a.len(), b.len());
+        for (i, (u, v)) in a.iter().zip(&b).enumerate() {
+            assert!((u - v).abs() <= 1e-12, "row {i}: {u} vs {v}");
         }
     }
 

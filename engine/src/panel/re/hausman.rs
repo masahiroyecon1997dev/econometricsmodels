@@ -41,7 +41,12 @@ fn hausman_aux_wald_f(
     k: usize,
     confidence_level: f64,
 ) -> Result<f64, LeastSquaresError> {
-    let aux = AuxiliaryFit::fit(aux_input, &cov_type, confidence_level, false)?;
+    // classicalの共分散は`Q`の行を読まないので、`Q`を組み立てない（`n×(2k+1)`の分だけピークが下がる）。
+    let aux = if matches!(cov_type, CovType::Classical) {
+        AuxiliaryFit::fit_without_q(aux_input, &cov_type, confidence_level, false)?
+    } else {
+        AuxiliaryFit::fit(aux_input, &cov_type, confidence_level, false)?
+    };
     aux.wald_f_last_columns(&cov_type, k)
         .map_err(|err| match err {
             // 共分散が特異な原因がレバレッジ1の行なら、その行を名指しする（補助回帰のHC2/HC3と同じ
@@ -114,7 +119,7 @@ pub(super) fn re_hausman_test(
     fe: &FeEstimator,
     time_varying: &[usize],
     y_star: &[f64],
-    x_star: &[Vec<f64>],
+    x_star: &[&[f64]],
     x_star_names: &[String],
     dep_var_name: &str,
     cov_type: &ReCovType,
@@ -145,7 +150,7 @@ pub(super) fn re_hausman_test(
                 .iter()
                 .fold(0.0_f64, |acc, v| acc.max(v.abs()));
             !hausman_within_column_is_aliased(
-                &x_star[time_varying[m]],
+                x_star[time_varying[m]],
                 x_within_mat.col_as_slice(m),
                 raw_scale,
             )
@@ -158,7 +163,7 @@ pub(super) fn re_hausman_test(
     // 特異になって`HausmanTestFailed`）。
     let ones = vec![1.0; y_star.len()];
     let mut candidates: Vec<&[f64]> = vec![ones.as_slice()];
-    candidates.extend(x_star.iter().map(Vec::as_slice));
+    candidates.extend(x_star.iter().copied());
     candidates.extend(tested.iter().map(|&m| x_within_mat.col_as_slice(m)));
     let independent = independent_columns_in_order(&candidates, COLLINEARITY_TOLERANCE);
     let tested: Vec<usize> = tested
@@ -173,7 +178,7 @@ pub(super) fn re_hausman_test(
 
     // 補助回帰の列は、`X*`（呼び出し側の列）と`X̃`（within変換済みの行列の列）の借用で並べる
     // （`Vec`に複製すると、設計行列と同時に列数ぶんの複製を持ち、ピークメモリが増える）。
-    let mut columns: Vec<&[f64]> = x_star.iter().map(Vec::as_slice).collect();
+    let mut columns: Vec<&[f64]> = x_star.to_vec();
     columns.extend(tested.iter().map(|&m| x_within_mat.col_as_slice(m)));
     let mut names = x_star_names.to_vec();
     names.extend(

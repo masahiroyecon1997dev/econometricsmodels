@@ -7,11 +7,12 @@ use super::LogitEstimator;
 use super::fitted::LogitFitted;
 use super::input::LogitInput;
 use super::model::log_likelihood;
-use super::problem::LogitProblem;
+use super::problem::{LogitProblem, LogitScoreRows};
 use crate::nonlinear::common::{
-    GoodnessOfFit, MleError, MleFitOptions, cov_params_for_type, destandardize_cov_params,
-    destandardize_params, goodness_of_fit, log_likelihood_null, ols_based_initial_params,
-    run_solver_keeping_problem, scores_needed, standardize_columns, validate_fit_preconditions,
+    GoodnessOfFit, MleError, MleFitOptions, ScoreRows, cov_params_for_type,
+    destandardize_cov_params, destandardize_params, goodness_of_fit, log_likelihood_null,
+    ols_based_initial_params, run_solver_keeping_problem, scores_needed, standardize_columns,
+    validate_fit_preconditions,
 };
 use crate::nonlinear::separation::verify_no_separation;
 use crate::shared::inference;
@@ -80,9 +81,14 @@ pub(super) fn fit_logit(
     )?;
     // `cov_type`がスコアを使う場合（`scores_needed`）、収束点でのスコア評価に標準化空間の問題が
     // 要る。`run_solver_keeping_problem`が返す問題をそのまま使い（最適化の前に複製しない）、
-    // 評価したらすぐ手放す。
-    let scores = scores_needed(&cov_type).then(|| problem.scores(&output.params));
-    drop(problem);
+    // スコアは`n×k`の行列にせず行ブロックごとに供給する（`LogitScoreRows`）ので、共分散を求めるまで持つ。
+    // classicalでは使わないので、ここで手放す。
+    let kept_problem = if scores_needed(&cov_type) {
+        Some(problem)
+    } else {
+        drop(problem);
+        None
+    };
 
     let params = destandardize_params(&output.params, &scale);
 
@@ -96,7 +102,18 @@ pub(super) fn fit_logit(
         output.converged,
         raise_on_non_convergence,
     )?;
-    let cov_params_std = cov_params_for_type(&cov_type, &hessian_std, scores.as_ref(), n, k)?;
+    let score_rows = kept_problem.as_ref().map(|problem| LogitScoreRows {
+        problem,
+        params: &output.params,
+    });
+    let cov_params_std = cov_params_for_type(
+        &cov_type,
+        &hessian_std,
+        score_rows.as_ref().map(|rows| rows as &dyn ScoreRows),
+        n,
+        k,
+    )?;
+    drop(kept_problem);
     let cov_params = destandardize_cov_params(&cov_params_std, &scale);
 
     let normal = StandardNormal;

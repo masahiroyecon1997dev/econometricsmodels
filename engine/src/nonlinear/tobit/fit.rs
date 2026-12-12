@@ -7,13 +7,14 @@ use super::TobitEstimator;
 use super::coordinates::DesignCoordinates;
 use super::fitted::TobitFitted;
 use super::input::TobitInput;
-use super::problem::TobitProblem;
+use super::problem::{TobitProblem, TobitScoreRows};
 use super::scaling::TobitScaling;
 use super::statistics::{log_likelihood, validate_has_uncensored_observations};
 use crate::nonlinear::common::{
-    MleError, MleFitOptions, cov_params_for_type, run_solver_keeping_problem, scores_needed,
-    validate_cluster_cov_type, validate_mle_options, validate_observations_for_cov_type,
-    validate_outcome_not_constant, validate_sufficient_observations,
+    MleError, MleFitOptions, ScoreRows, cov_params_for_type, run_solver_keeping_problem,
+    scores_needed, validate_cluster_cov_type, validate_mle_options,
+    validate_observations_for_cov_type, validate_outcome_not_constant,
+    validate_sufficient_observations,
 };
 use crate::shared::inference;
 use crate::shared::normal::StandardNormal;
@@ -77,9 +78,14 @@ pub(super) fn fit_tobit(
     )?;
     // `cov_type`がスコアを使う場合（`scores_needed`）、収束点でのスコア評価に標準化空間の問題が
     // 要る。`run_solver_keeping_problem`が返す問題をそのまま使い（最適化の前に複製しない）、
-    // 評価したらすぐ手放す。
-    let scores = scores_needed(&cov_type).then(|| problem.scores(&output.params));
-    drop(problem);
+    // スコアは`n×(k+1)`の行列にせず行ブロックごとに供給する（`TobitScoreRows`）ので、共分散を求めるまで持つ。
+    // classicalでは使わないので、ここで手放す。
+    let kept_problem = if scores_needed(&cov_type) {
+        Some(problem)
+    } else {
+        drop(problem);
+        None
+    };
     // Tobitの真の分離は係数発散ではなく`σ→0`退化として現れるため、Logit/Probitの分離検出
     // （`nonlinear::separation`）は行わない。全件打ち切りは
     // `validate_has_uncensored_observations`（`NoUncensoredObservations`）、
@@ -94,7 +100,18 @@ pub(super) fn fit_tobit(
 
     // `cov_type`別の共分散は`Q`の座標（`H`・スコアが良条件）で求め、`R⁻¹`で標準化空間に戻す。
     let hessian_q = Mat::from_fn(k + 1, k + 1, |i, j| output.hessian[i][j]);
-    let cov_q = cov_params_for_type(&cov_type, &hessian_q, scores.as_ref(), n, k + 1)?;
+    let score_rows = kept_problem.as_ref().map(|problem| TobitScoreRows {
+        problem,
+        params: &output.params,
+    });
+    let cov_q = cov_params_for_type(
+        &cov_type,
+        &hessian_q,
+        score_rows.as_ref().map(|rows| rows as &dyn ScoreRows),
+        n,
+        k + 1,
+    )?;
+    drop(kept_problem);
     let cov_params_std = coordinates.standardized_covariance(&cov_q);
     // 標準化空間`(β̃, s̃)`の分散共分散行列を、元のスケール`(β, σ)`空間へ
     // `Cov(β,σ) = J·Cov(β̃,s̃)·Jᵀ`で変換する（`J`は`TobitScaling::param_jacobian`。

@@ -8,7 +8,7 @@ use super::fitted::OrderedProbitFitted;
 use super::input::OrderedProbitInput;
 use crate::nonlinear::common::{
     CenteredScale, FeasibleRegion, GoodnessOfFit, MleError, MleFitOptions, NormalLink,
-    ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES, OrderedProblem, cov_params_for_type,
+    ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES, OrderedProblem, ScoreRows, cov_params_for_type,
     cutpoint_names, goodness_of_fit_with_df_model, log_likelihood_null_from_counts,
     ordered_log_likelihood, run_solver_keeping_problem_in_region, scores_needed,
     validate_categorical_y, validate_cluster_cov_type, validate_consecutive_categories,
@@ -131,8 +131,13 @@ pub(super) fn fit_ordered_probit(
         output.converged,
         raise_on_non_convergence,
     )?;
-    let cov_params_std =
-        cov_params_for_type(&cov_type, &hessian_std, scores.as_ref(), n, n_params)?;
+    let cov_params_std = cov_params_for_type(
+        &cov_type,
+        &hessian_std,
+        scores.as_ref().map(|s| s as &dyn ScoreRows),
+        n,
+        n_params,
+    )?;
     let cov_params = scale.destandardize_cov_params(&cov_params_std);
 
     let normal = StandardNormal;

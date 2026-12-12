@@ -115,9 +115,13 @@ _SWEEP_STRUCTURES = (
     ("two_way", "unbalanced"),
     ("three_way",),
 )
+# 主リファレンスで、既定以外の重みと推定方式を調べる構造。`_SWEEP_STRUCTURES`に、時点が多く個体が少ない
+# `long_panel`（20時点・12個体）を足す。C統計量・`ivreg2r`のケースは`_SWEEP_STRUCTURES`のまま。
+_PRIMARY_SWEEP_STRUCTURES = (*_SWEEP_STRUCTURES, ("long_panel",))
 # 独立クロスチェック（momentfit）の構造。
 _CROSSCHECK_STRUCTURES = (
     ("baseline",),
+    ("long_panel",),
     ("unbalanced",),
     ("two_way", "baseline"),
     ("two_way", "unbalanced"),
@@ -214,7 +218,7 @@ def primary_cases() -> list[GmmCase]:
         )
         for cov in (HC2, HC3):
             cases.append(_gmm(_with_cov(classical, cov), TWO_STEP_CLUSTER))
-    for structure_cases in _by_structure(_SWEEP_STRUCTURES).values():
+    for structure_cases in _by_structure(_PRIMARY_SWEEP_STRUCTURES).values():
         for case in structure_cases:
             if case.cov.key in BASIC_COVS:
                 for spec in OTHER_SPECS:

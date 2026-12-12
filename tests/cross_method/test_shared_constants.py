@@ -526,7 +526,7 @@ _ALL_DK = ["dk", "dk_bw1", "dk_bw3", "dk_bw_max"]
 # `cov`の組み合わせで作るので、どれかが欠けると件数が変わる。ケースを足したときも直す。
 FE_IV_CASES = {
     fe_iv_cases.fixest_cases: (
-        174,
+        176,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
     ),
     fe_iv_cases.dummy_cases: (
@@ -538,17 +538,17 @@ FE_IV_CASES = {
         4,
         ["classical", "cluster", "cluster_region", "hc1"],
     ),
-    fe_iv_cases.cluster_overid_cases: (70, _ALL_CLUSTERS),
+    fe_iv_cases.cluster_overid_cases: (72, _ALL_CLUSTERS),
     fe_iv_cases.plm_cases: (93, ["classical", "cluster", *_ALL_DK, "hc1"]),
     fe_iv_cases.ivdiag_cases: (98, ["classical", *_ALL_CLUSTERS, "hc1"]),
     fe_iv_cases.ivreg2r_dk_cases: (50, _ALL_DK),
     fe_iv_gmm_cases.primary_cases: (
-        269,
+        289,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],
     ),
-    fe_iv_gmm_cases.crosscheck_cases: (90, ["classical", "cluster", "hc1"]),
+    fe_iv_gmm_cases.crosscheck_cases: (108, ["classical", "cluster", "hc1"]),
     fe_iv_gmm_cases.reduction_cases: (
-        362,
+        366,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
     ),
     fe_iv_gmm_cases.reduction_hc_cases: (8, ["hc2", "hc3"]),

@@ -302,6 +302,11 @@
           "overid_statistic": 0.21664363598367556,
           "overid_p_value": 0.6416092862931819,
           "overid_df": 1
+        },
+        "cluster_region_uneven": {
+          "overid_statistic": 0.2201279732799584,
+          "overid_p_value": 0.6389424264575125,
+          "overid_df": 1
         }
       },
       "unbalanced": {
@@ -376,6 +381,11 @@
         "overid_statistic": 0.7357094385698718,
         "overid_p_value": 0.39103877402743636,
         "overid_df": 1
+      },
+      "cluster_region_uneven": {
+        "overid_statistic": 0.5589439899412528,
+        "overid_p_value": 0.45468603821259057,
+        "overid_df": 1
       }
     },
     "x_exog_empty": {
@@ -408,7 +418,7 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv",
-    "generated_at": "2026-12-05T07:34:40.691628+00:00",
+    "generated_at": "2026-12-12T05:13:58.849569+00:00",
     "reference": "numpy (dummy-variable 2SLS, cluster-robust score test)",
     "numpy_version": "2.5.5",
     "scipy_version": "1.18.1",

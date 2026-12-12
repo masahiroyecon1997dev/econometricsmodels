@@ -140,12 +140,15 @@ def cov_cases(scenario: str, n_effects: int) -> list[CovCase]:
     if n_effects <= 2:
         if _n_regions(n_entities) >= k + _MIN_CLUSTERS_MARGIN:
             cases.append(CLUSTER_REGION)
-        if scenario == "baseline" and n_effects == 1:
+        # 偏ったクラスター（`region_uneven`。大きさ2・3・5・10・20で、合計は`baseline`の40個体）は、1-wayと
+        # 2-wayのbaselineに足す（3-wayは下の`else`で足す）。他のシナリオの個体数とは合わない。
+        if scenario == "baseline":
             cases.append(CLUSTER_REGION_UNEVEN)
     else:
-        # 3-wayでは、3つ目の効果の列でのクラスタリングも加える。
+        # 3-wayでは、3つ目の効果の列でのクラスタリングと、偏ったクラスター（上と同じ40個体の`three_way`）も加える。
         cases.append(CLUSTER_REGION)
         cases.append(CLUSTER_SECTOR)
+        cases.append(CLUSTER_REGION_UNEVEN)
     # DKは2時点で退化し（時点スコアが恒等的にゼロ）、時点数が傾き係数の数以下だと検定の部分行列が
     # 特異になる（`ValidationError`）ので、`T > max(2, k)`のときだけ作る。
     dk_valid = n_periods > max(_DK_MIN_PERIODS - 1, k)

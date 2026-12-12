@@ -34,11 +34,44 @@
       "durbin_watson": {
         "statistic": 2.154775715177725
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0009093642858171158,
+          "lm_p_value": 0.9759429046012594,
+          "lm_original": 0.0009553201888365948,
+          "lm_original_p_value": 0.9753427070260571,
+          "f": 0.0009057284759528715,
+          "f_p_value": 0.9760030875565878,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 2.4179242362066256,
+          "lm_p_value": 0.2985069336523083,
+          "lm_original": 2.5401171727111205,
+          "lm_original_p_value": 0.280815169359082,
+          "f": 1.2075478638876291,
+          "f_p_value": 0.2998048887555449,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.5990869677393333,
+        "f_p_value": 0.6158471052750929,
+        "lm": 1.8161589051016374,
+        "lm_p_value": 0.6114249060087755,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.584798+00:00",
+        "generated_at": "2026-12-12T21:41:06.500009+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -87,11 +120,44 @@
       "durbin_watson": {
         "statistic": 0.6939207766879443
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 5.096355362493532,
+          "lm_p_value": 0.023976170567848915,
+          "lm_original": 2.884721792277105,
+          "lm_original_p_value": 0.08942345107400397,
+          "f": 5.128240614151734,
+          "f_p_value": 0.023968636496879095,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 5.136618669785653,
+          "lm_p_value": 0.0766650508443183,
+          "lm_original": 2.9075122830716964,
+          "lm_original_p_value": 0.23369086155085167,
+          "f": 2.5793982492917147,
+          "f_p_value": 0.07683436651714355,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 95.99452089981851,
+        "f_p_value": 5.818144497904386e-49,
+        "lm": 184.136583194496,
+        "lm_p_value": 1.1274537337890823e-39,
+        "df": 3,
+        "f_df_denom": 494
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.590377+00:00",
+        "generated_at": "2026-12-12T21:41:06.511927+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -140,11 +206,44 @@
       "durbin_watson": {
         "statistic": 1.836942046844149
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.558175458811816,
+          "lm_p_value": 0.45499631340632074,
+          "lm_original": 0.6742131034911836,
+          "lm_original_p_value": 0.411586572379266,
+          "f": 0.5565640777955048,
+          "f_p_value": 0.45599995208158106,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 2.3174194336994525,
+          "lm_p_value": 0.313890927882606,
+          "lm_original": 2.7991817336633176,
+          "lm_original_p_value": 0.2466978755805089,
+          "f": 1.1571205257355797,
+          "f_p_value": 0.31523564524400377,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.328865605100428,
+        "f_p_value": 0.8044920213317757,
+        "lm": 0.9945801173219293,
+        "lm_p_value": 0.8025634066205597,
+        "df": 3,
+        "f_df_denom": 495
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.597176+00:00",
+        "generated_at": "2026-12-12T21:41:06.525787+00:00",
         "y": "y",
         "x": [
           "x1"
@@ -191,11 +290,44 @@
       "durbin_watson": {
         "statistic": 1.2957936202057976
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.03498018908309808,
+          "lm_p_value": 0.8516371780452779,
+          "lm_original": 0.0397094837185854,
+          "lm_original_p_value": 0.8420496789596115,
+          "f": 0.03153732926182687,
+          "f_p_value": 0.8610300909567495,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 3.737212247278432,
+          "lm_p_value": 0.15433864093632382,
+          "lm_original": 4.242480466119886,
+          "lm_original_p_value": 0.11988285359439353,
+          "f": 1.9533123462519888,
+          "f_p_value": 0.17234650705639296,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.9165012718673123,
+        "f_p_value": 0.4600168757087588,
+        "lm": 3.4915434134205516,
+        "lm_p_value": 0.32186056912260935,
+        "df": 3,
+        "f_df_denom": 13
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.603005+00:00",
+        "generated_at": "2026-12-12T21:41:06.538918+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -244,11 +376,44 @@
       "durbin_watson": {
         "statistic": 2.154775715177725
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0009093642857616047,
+          "lm_p_value": 0.9759429046019935,
+          "lm_original": 0.0009553201889502816,
+          "lm_original_p_value": 0.9753427070245904,
+          "f": 0.0009057284759159454,
+          "f_p_value": 0.9760030875570769,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 2.4179242362066256,
+          "lm_p_value": 0.2985069336523083,
+          "lm_original": 2.540117172711234,
+          "lm_original_p_value": 0.28081516935906603,
+          "f": 1.2075478638876433,
+          "f_p_value": 0.2998048887555407,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.424861063737995,
+        "f_p_value": 0.7352617890487816,
+        "lm": 1.2893472925360625,
+        "lm_p_value": 0.7316642084462575,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.608990+00:00",
+        "generated_at": "2026-12-12T21:41:06.554458+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -297,11 +462,44 @@
       "durbin_watson": {
         "statistic": 2.1384653109039484
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.09935177496600556,
+          "lm_p_value": 0.7526089204143127,
+          "lm_original": 0.09559472570953176,
+          "lm_original_p_value": 0.7571815889710749,
+          "f": 0.09897403435813391,
+          "f_p_value": 0.7531960855322293,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 2.2942719335285466,
+          "lm_p_value": 0.3175449274869322,
+          "lm_original": 2.2075126112605403,
+          "lm_original_p_value": 0.33162306361211386,
+          "f": 1.1455093709624622,
+          "f_p_value": 0.318900150834492,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.7605784129431089,
+        "f_p_value": 0.5165988214651187,
+        "lm": 2.303472020557293,
+        "lm_p_value": 0.5118560863546178,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.614991+00:00",
+        "generated_at": "2026-12-12T21:41:06.571003+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -350,11 +548,44 @@
       "durbin_watson": {
         "statistic": 0.712939841712943
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.20503767792223737,
+          "lm_p_value": 0.6506849405151365,
+          "lm_original": 0.2058517072637187,
+          "lm_original_p_value": 0.6500384068271255,
+          "f": 0.2043013061413688,
+          "f_p_value": 0.6514679306832578,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 1.0170887871736034,
+          "lm_p_value": 0.6013703004986846,
+          "lm_original": 1.0211267772834844,
+          "lm_original_p_value": 0.6001573617065308,
+          "f": 0.5065234859412568,
+          "f_p_value": 0.6028975742857673,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.7067387083208319,
+        "f_p_value": 0.5483174582571908,
+        "lm": 2.1411124570480555,
+        "lm_p_value": 0.5436403125050036,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.621962+00:00",
+        "generated_at": "2026-12-12T21:41:06.587533+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -403,11 +634,44 @@
       "durbin_watson": {
         "statistic": 2.154775715177725
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0009093642857060935,
+          "lm_p_value": 0.9759429046027276,
+          "lm_original": 0.0009553201889502816,
+          "lm_original_p_value": 0.9753427070245904,
+          "f": 0.0009057284758383352,
+          "f_p_value": 0.9760030875581046,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 0.6370692614600659,
+          "lm_p_value": 0.7272138935714814,
+          "lm_original": 0.669264382650681,
+          "lm_original_p_value": 0.715601242298588,
+          "f": 0.3170273597174846,
+          "f_p_value": 0.7284580016183408,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.48152438454463037,
+        "f_p_value": 0.695272181133326,
+        "lm": 1.4608039324023092,
+        "lm_p_value": 0.6913458515614659,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.628351+00:00",
+        "generated_at": "2026-12-12T21:41:06.601731+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -456,11 +720,44 @@
       "durbin_watson": {
         "statistic": 2.154775715177725
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0009093642857616047,
+          "lm_p_value": 0.9759429046019935,
+          "lm_original": 0.0009553201889502816,
+          "lm_original_p_value": 0.9753427070245904,
+          "f": 0.0009057284758956037,
+          "f_p_value": 0.9760030875573462,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 2.270186189562373,
+          "lm_p_value": 0.32139220000511853,
+          "lm_original": 2.3849129923137298,
+          "lm_original_p_value": 0.3034748628418962,
+          "f": 1.1334287246877703,
+          "f_p_value": 0.3227582373108617,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.371004255201917,
+        "f_p_value": 0.773964624524409,
+        "lm": 1.1262734808173582,
+        "lm_p_value": 0.7707356439927906,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.636191+00:00",
+        "generated_at": "2026-12-12T21:41:06.616461+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -509,11 +806,44 @@
       "durbin_watson": {
         "statistic": 2.1547757151777263
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0009093642857616047,
+          "lm_p_value": 0.9759429046019935,
+          "lm_original": 0.0009553201889502816,
+          "lm_original_p_value": 0.9753427070245904,
+          "f": 0.0009057284758956029,
+          "f_p_value": 0.9760030875573462,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 2.4179242362065145,
+          "lm_p_value": 0.29850693365232484,
+          "lm_original": 2.5401171727111205,
+          "lm_original_p_value": 0.280815169359082,
+          "f": 1.2075478638875716,
+          "f_p_value": 0.29980488875556205,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.20883667057969826,
+        "f_p_value": 0.8902829581767583,
+        "lm": 0.634599226592234,
+        "lm_p_value": 0.8884679707579713,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.642870+00:00",
+        "generated_at": "2026-12-12T21:41:06.631184+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -562,11 +892,44 @@
       "durbin_watson": {
         "statistic": 1.8844777461943825
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.04432415721550287,
+          "lm_p_value": 0.8332516741653445,
+          "lm_original": 0.046163801868260634,
+          "lm_original_p_value": 0.8298783184623257,
+          "f": 0.04415077447836892,
+          "f_p_value": 0.8336592850015924,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 1.4960926787890294,
+          "lm_p_value": 0.4732902987157017,
+          "lm_original": 1.5581870099490516,
+          "lm_original_p_value": 0.4588217424747696,
+          "f": 0.7457896020853423,
+          "f_p_value": 0.4748896977437812,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 1.0751838305958301,
+        "f_p_value": 0.35920879681684953,
+        "lm": 3.0330710679925508,
+        "lm_p_value": 0.38655432043338367,
+        "df": 3,
+        "f_df_denom": 476
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.683007+00:00",
+        "generated_at": "2026-12-12T21:41:06.683564+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -632,11 +995,44 @@
       "durbin_watson": {
         "statistic": 2.024907097814119
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0452340268863316,
+          "lm_p_value": 0.8315742853958087,
+          "lm_original": 0.04195279836193322,
+          "lm_original_p_value": 0.8377097737332133,
+          "f": 0.045057167013016076,
+          "f_p_value": 0.8319857964836285,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 0.05916217832563353,
+          "lm_p_value": 0.9708521488612419,
+          "lm_original": 0.05487061640957336,
+          "lm_original_p_value": 0.9729376215989839,
+          "f": 0.029407082201915184,
+          "f_p_value": 0.9710227880299673,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.41561919428201305,
+        "f_p_value": 0.741863854873668,
+        "lm": 1.261371280080052,
+        "lm_p_value": 0.7383256345397637,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.691762+00:00",
+        "generated_at": "2026-12-12T21:41:06.697329+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -685,11 +1081,44 @@
       "durbin_watson": {
         "statistic": 1.8409330934339079
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.001459003839110462,
+          "lm_p_value": 0.9695306855481881,
+          "lm_original": 0.002615761205305489,
+          "lm_original_p_value": 0.959210366175871,
+          "f": 0.0014298446238119455,
+          "f_p_value": 0.9699134722760546,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 7.988029569916099,
+          "lm_p_value": 0.018425590640321267,
+          "lm_original": 14.321263108201805,
+          "lm_original_p_value": 0.0007765639561634692,
+          "f": 4.210532959244849,
+          "f_p_value": 0.017638029419076395,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 2.1544717647826412,
+        "f_p_value": 0.09909545859097912,
+        "lm": 6.842241810533274,
+        "lm_p_value": 0.07709971547663572,
+        "df": 3,
+        "f_df_denom": 88
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.701743+00:00",
+        "generated_at": "2026-12-12T21:41:06.711413+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -743,11 +1172,44 @@
       "durbin_watson": {
         "statistic": 1.0352884143950993
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.02723761176646189,
+          "lm_p_value": 0.8689139047766241,
+          "lm_original": 0.02194266592130134,
+          "lm_original_p_value": 0.8822397237958769,
+          "f": 0.026700132009434448,
+          "f_p_value": 0.8705386245954932,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 2.2802702023873245,
+          "lm_p_value": 0.31977581680329076,
+          "lm_original": 1.8369895162016547,
+          "lm_original_p_value": 0.3991193603422747,
+          "f": 1.1317377262998418,
+          "f_p_value": 0.32669274207766713,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 9.811795978569833,
+        "f_p_value": 1.1740045382874638e-05,
+        "lm": 24.853541198470023,
+        "lm_p_value": 1.6568392018715796e-05,
+        "df": 3,
+        "f_df_denom": 89
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.708311+00:00",
+        "generated_at": "2026-12-12T21:41:06.719761+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -801,11 +1263,44 @@
       "durbin_watson": {
         "statistic": 2.197934989383873
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.32960451033248184,
+          "lm_p_value": 0.5658920595610797,
+          "lm_original": 1.6438360944462147,
+          "lm_original_p_value": 0.19979995222351557,
+          "f": 0.3285026441975331,
+          "f_p_value": 0.566800823077536,
+          "df": 1
+        },
+        "mixed": {
+          "lm": 2.4692354141512274,
+          "lm_p_value": 0.2909459676948208,
+          "lm_original": 12.31481418555677,
+          "lm_original_p_value": 0.0021177372551524974,
+          "f": 1.2333006199673866,
+          "f_p_value": 0.292219430408439,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 2.3750439585082694,
+        "f_p_value": 0.0693512946176454,
+        "lm": 7.123349147871937,
+        "lm_p_value": 0.06806842415725536,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.714910+00:00",
+        "generated_at": "2026-12-12T21:41:06.734188+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -860,7 +1355,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T13:34:22.774595+00:00",
+        "generated_at": "2026-12-12T21:41:06.836470+00:00",
         "y": "nettfa",
         "x": [
           "inc",
@@ -879,9 +1374,9 @@
   },
   "_meta": {
     "method": "wls_diagnostics",
-    "generated_at": "2026-12-12T13:34:22.774656+00:00",
+    "generated_at": "2026-12-12T21:41:06.836563+00:00",
     "primary_reference": "statsmodels",
     "statsmodels_version": "0.15.0",
-    "note": "重み付き残差sqrt(w)*u（WLS.wresid）で検定する。White・Breusch-Paganの補助回帰の説明変数は元の列と定数（重みを掛けない）。RESETは変換後データ（wendog・wexog）へのOLSにlinear_resetを当てる。Durbin-Watsonは統計量のみ（p値はRのクロスチェック）。Breusch-Godfreyはstatsmodelsが定数列を持たないモデルの補助回帰に定数を足し、WLSの変換後のモデル（切片列がsqrt(w)）では定義が合わないため対象外（Rのクロスチェックのみ）。"
+    "note": "重み付き残差sqrt(w)*u（WLS.wresid）で検定する。White・Breusch-Paganの補助回帰の説明変数は元の列と定数（重みを掛けない）。RESETは変換後データ（wendog・wexog）へのOLSにlinear_resetを当てる。Durbin-Watsonは統計量のみ（p値はRのクロスチェック）。Breusch-Godfreyはstatsmodelsが定数列を持たないモデルの補助回帰に定数を足し、WLSの変換後のモデル（切片列がsqrt(w)）では定義が合わないため対象外（Rのクロスチェックのみ）。既定以外のオプション（合成データのみ）: breusch_pagan_variables（補助回帰の説明変数をモデルに無い列z_extraだけ・x1とz_extraにしたもの。重みを掛けない）、reset_extra_powers（冪(2,3,4)）。"
   }
 }

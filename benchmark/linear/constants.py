@@ -416,6 +416,18 @@ WLS_DIAGNOSTIC_DW_EXACT_MAX_N = 1000
 # 切片なしのケースの名前に付ける接尾辞（`<シナリオ>_no_intercept`）。
 WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX = "_no_intercept"
 
+# 既定以外のオプションの照合（合成データのケースだけ）。
+# - `breusch_pagan_test(variables=...)`: モデルに無い列`z_extra`（`wls_diagnostic_extra_column`）だけの
+#   補助回帰と、モデルの列`x1`との組合せ。補助変数に重みを掛けないことを確かめるため、重みが
+#   一定でないケースで比べる。
+# - `reset_test(powers=...)`: 既定の`(2, 3)`と異なる冪（検定する項の数も変わる）。
+WLS_DIAGNOSTIC_EXTRA_COLUMN = "z_extra"
+WLS_DIAGNOSTIC_BP_VARIABLE_SETS = {
+    "outside": [WLS_DIAGNOSTIC_EXTRA_COLUMN],
+    "mixed": ["x1", WLS_DIAGNOSTIC_EXTRA_COLUMN],
+}
+WLS_DIAGNOSTIC_RESET_EXTRA_POWERS = (2, 3, 4)
+
 
 def wls_diagnostic_synthetic_cases() -> list[str]:
     """WLSの事後診断の合成データのケース名（シナリオ名と、切片なしの`<シナリオ>_no_intercept`）。

@@ -32,6 +32,8 @@ from _wls_diagnostics_cases import (
 from econometricsmodels import WLS, WLSOptions, WLSResults
 
 from benchmark.linear.constants import (
+    WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
+    WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
     wls_diagnostic_synthetic_cases,
 )
@@ -49,6 +51,13 @@ _close_ill_p = partial(
 
 # `linear_reset`のF版が桁落ちするケース（`ols_reset_reference`の注記と同じ理由）。
 ILL_CONDITIONED_RESET_F_CASES = frozenset({"many_regressors"})
+
+# 非既定の冪(2, 3, 4)のRESETで、statsmodelsの`linear_reset`が生の冪の回帰で桁落ちするケース。
+# `scale_variance_mild`は相対1.4e-8ずれるだけなので`rtol_ill_conditioned`で比べる。
+# `many_regressors`は説明変数が多く冪が高いためF・LMとも1〜10%ずれる（Rのクロスチェック
+# `test_wls_diagnostics_crosscheck.py`は同じケースを機械精度で照合している）ので、ここでは照合しない。
+RESET_EXTRA_POWERS_ILL_CONDITIONED = frozenset({"scale_variance_mild"})
+RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE = frozenset({"many_regressors"})
 
 CASES = [
     *(("synthetic", name) for name in wls_diagnostic_synthetic_cases()),
@@ -154,3 +163,64 @@ def test_durbin_watson_statistic_matches_statsmodels(
         f"{group}/{name}/durbin_watson",
     )
     assert result.nobs == ref["n_obs"]
+
+
+SYNTHETIC_CASES = [
+    ("synthetic", name) for name in wls_diagnostic_synthetic_cases()
+]
+
+
+@pytest.mark.parametrize(("group", "name"), SYNTHETIC_CASES)
+@pytest.mark.parametrize("variables", WLS_DIAGNOSTIC_BP_VARIABLE_SETS)
+def test_breusch_pagan_variables_matches_statsmodels(
+    reference, fitted, group, name, variables
+):
+    """`variables=`で補助回帰の説明変数を指定する（モデルに無い列`z_extra`を含む）。補助変数は
+    重みを掛けない元の列と定数で、重みを掛けると値が変わる（`z_extra`は重みと無関係な値）。"""
+    res = fitted[(group, name)]
+    ref = reference[group][name]["breusch_pagan_variables"][variables]
+    label = f"{group}/{name}/breusch_pagan_variables/{variables}"
+    columns = WLS_DIAGNOSTIC_BP_VARIABLE_SETS[variables]
+    lm = res.breusch_pagan_test(variables=columns)
+    _close(lm.statistic, ref["lm"], f"{label}/lm")
+    _close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")
+    assert lm.df == ref["df"], label
+    original = res.breusch_pagan_test(variables=columns, studentize=False)
+    _close(original.statistic, ref["lm_original"], f"{label}/lm_original")
+    _close_p(
+        original.p_value, ref["lm_original_p_value"], f"{label}/lm_original_p"
+    )
+    f = res.breusch_pagan_test(variables=columns, statistic="f")
+    _close(f.statistic, ref["f"], f"{label}/f")
+    _close_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
+
+
+@pytest.mark.parametrize(
+    ("group", "name"),
+    [
+        case
+        for case in SYNTHETIC_CASES
+        if case[1] not in RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE
+    ],
+)
+def test_reset_non_default_powers_matches_statsmodels(
+    reference, fitted, group, name
+):
+    """既定の`(2, 3)`と異なる冪（検定する項の数も変わる）。"""
+    res = fitted[(group, name)]
+    ref = reference[group][name]["reset_extra_powers"]
+    label = f"{group}/{name}/reset_extra_powers"
+    close, close_p = (
+        (_close_ill, _close_ill_p)
+        if name in RESET_EXTRA_POWERS_ILL_CONDITIONED
+        else (_close, _close_p)
+    )
+    powers = tuple(ref["powers"])
+    assert powers == WLS_DIAGNOSTIC_RESET_EXTRA_POWERS
+    f = res.reset_test(powers=powers, statistic="f")
+    close(f.statistic, ref["f"], f"{label}/f")
+    close_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
+    assert (f.df, f.df_denom) == (ref["df"], ref["f_df_denom"]), label
+    lm = res.reset_test(powers=powers)
+    close(lm.statistic, ref["lm"], f"{label}/lm")
+    close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")

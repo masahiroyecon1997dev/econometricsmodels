@@ -22,12 +22,17 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.linear.constants import (
+    WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX,
+    WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
     WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
 )
-from benchmark.linear.datasets import wls_diagnostic_wooldridge_frame
+from benchmark.linear.datasets import (
+    with_wls_diagnostic_extra_column,
+    wls_diagnostic_wooldridge_frame,
+)
 from benchmark.linear.references.statsmodels_wls_diagnostics_ref import (
     run_wls_diagnostics,
 )
@@ -39,14 +44,19 @@ def build_fixtures() -> dict:
     for scenario in WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS:
         df, _ = load_frozen_dataset("synthetic", scenario)
         x_cols = [c for c in df.columns if c not in ("y", "weight")]
+        extra = {
+            "bp_variable_sets": WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
+            "extra_reset_powers": WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
+        }
+        df = with_wls_diagnostic_extra_column(df)
         fixtures["synthetic"][scenario] = run_wls_diagnostics(
-            df, "y", x_cols, "weight"
+            df, "y", x_cols, "weight", **extra
         )
         if scenario in WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS:
             fixtures["synthetic"][
                 f"{scenario}{WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX}"
             ] = run_wls_diagnostics(
-                df, "y", x_cols, "weight", include_intercept=False
+                df, "y", x_cols, "weight", include_intercept=False, **extra
             )
 
     for case, (dataset, formula) in WLS_DIAGNOSTIC_WOOLDRIDGE_CASES.items():
@@ -68,7 +78,9 @@ def build_fixtures() -> dict:
             "（wendog・wexog）へのOLSにlinear_resetを当てる。Durbin-Watsonは統計量のみ"
             "（p値はRのクロスチェック）。Breusch-Godfreyはstatsmodelsが定数列を持たない"
             "モデルの補助回帰に定数を足し、WLSの変換後のモデル（切片列がsqrt(w)）では"
-            "定義が合わないため対象外（Rのクロスチェックのみ）。"
+            "定義が合わないため対象外（Rのクロスチェックのみ）。既定以外のオプション（合成データのみ）: "
+            "breusch_pagan_variables（補助回帰の説明変数をモデルに無い列z_extraだけ・x1とz_extraに"
+            "したもの。重みを掛けない）、reset_extra_powers（冪(2,3,4)）。"
         ),
     }
     return fixtures

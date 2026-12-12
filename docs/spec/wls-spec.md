@@ -212,6 +212,14 @@ OLSの`augment()`（`ols-spec.md`「augment()」）と完全に同じ設計・�
   厳密なDurbin-Watson p値のRとの比較は絶対`1e-2`（実測の最大は`baseline_wide_regressor_weight`の両側5.2e-3、片側2.6e-3。
   OLSの最大4.4e-4より大きい）。独立な数値積分（`tests/support/_durbin_watson_oracle.py`。OLSと共有）とは`1e-8`で一致し、
   ずれはRのPanのアルゴリズム側にある。実データ（n=2017）は厳密な計算が`O(n^3)`なので正規近似だけを照合する。
+  非既定の冪`(2, 3, 4)`のRESETは、statsmodelsの`linear_reset`（生の冪の回帰）の桁落ちで、`scale_variance_mild`のF版が
+  相対1.4e-8ずれるので`1e-5`で比べ、`many_regressors`はF・LMとも1〜10%ずれるのでstatsmodelsとは照合しない
+  （Rとは全ケースで機械精度で一致する）。
+- **既定以外のオプションの照合**（合成データのケースだけ）: `breusch_pagan_test(variables=...)`を、モデルに無い列
+  `z_extra`だけ（`outside`）と、`x1`との組合せ（`mixed`）で照合する。補助変数に重みを掛けないことの確認が目的で、
+  `z_extra`は行番号だけから決まる列（`with_wls_diagnostic_extra_column`。乱数も凍結データも使わない）なので、重みを
+  掛けると統計量が変わる。`reset_test(powers=(2, 3, 4))`も照合する。Durbin-Watsonの`method="normal"`は既定の
+  オプションの照合（`test_durbin_watson_matches_r`）で済んでいる。
 - **テスト**: `tests/linear/test_wls_diagnostics.py`（変換後データへのOLSとの一致、重み1でOLSと一致、重みの定数倍で不変、
   OLSと異なること、引数の大文字小文字、エラー、pickle）、`test_wls_diagnostics_reference.py`（statsmodels。
   フィクスチャ`wls_diagnostics.json`）、`test_wls_diagnostics_crosscheck.py`（R。`wls_diagnostics_crosscheck.json`）。

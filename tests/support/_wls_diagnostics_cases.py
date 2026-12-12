@@ -18,7 +18,10 @@ from benchmark.linear.constants import (
     WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
 )
-from benchmark.linear.datasets import wls_diagnostic_wooldridge_frame
+from benchmark.linear.datasets import (
+    with_wls_diagnostic_extra_column,
+    wls_diagnostic_wooldridge_frame,
+)
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,8 @@ def load_synthetic_case(name: str) -> WlsDiagnosticCase:
     scenario = name.removesuffix(WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX)
     df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
     x = [c for c in df.columns if c not in ("y", "weight")]
+    # モデルに無い列`z_extra`（`breusch_pagan_test(variables=...)`の照合用）を足す。`x`には含めない。
+    df = with_wls_diagnostic_extra_column(df)
     return WlsDiagnosticCase(with_row_time(df), "y", x, include_intercept)
 
 

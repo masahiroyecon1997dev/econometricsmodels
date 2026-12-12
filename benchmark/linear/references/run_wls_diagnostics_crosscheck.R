@@ -27,7 +27,12 @@
 #
 # 使用例:
 #   Rscript run_wls_diagnostics_crosscheck.R data.csv "y ~ x1 + x2" weight \
-#       "x1 + x2" "x1 + x2 + I(x1^2) + I(x2^2) + x1:x2" 1,4 2,3 TRUE
+#       "x1 + x2" "x1 + x2 + I(x1^2) + I(x2^2) + x1:x2" 1,4 2,3 TRUE \
+#       "outside=z_extra|mixed=x1 + z_extra" 2,3,4
+#
+# 末尾の2つの引数は省略できる。9番目は`<名前>=<補助回帰の右辺>`を`|`でつないだ組で、Breusch-Paganの
+# 補助回帰の説明変数を変えた値を`breusch_pagan_variables`に出す（右辺の列は元のデータの列で、重みを
+# 掛けない。モデルに無い列でもよい）。10番目はRESETの別の冪（`reset_extra_powers`）。
 
 suppressMessages(library(lmtest))
 suppressMessages(library(tseries))
@@ -50,6 +55,8 @@ white_rhs <- args[5]
 nlags <- as.integer(strsplit(args[6], ",")[[1]])
 powers <- as.integer(strsplit(args[7], ",")[[1]])
 dw_exact <- as.logical(args[8])
+bp_variable_sets <- if (length(args) >= 9 && nzchar(args[9])) strsplit(args[9], "|", fixed = TRUE)[[1]] else character(0)
+extra_powers <- if (length(args) >= 10 && nzchar(args[10])) as.integer(strsplit(args[10], ",")[[1]]) else NULL
 
 df$.w <- df[[args[3]]]
 weighted_fit <- lm(model_formula, data = df, weights = .w)
@@ -100,6 +107,21 @@ bp_result <- c(
   aux_f(bp_rhs)
 )
 
+bp_variables <- list()
+for (entry in bp_variable_sets) {
+  parts <- strsplit(entry, "=", fixed = TRUE)[[1]]
+  rhs <- parts[2]
+  lm_test <- bptest(tfit, as.formula(paste("~", rhs)), data = all_data, studentize = TRUE)
+  original <- bptest(tfit, as.formula(paste("~", rhs)), data = all_data, studentize = FALSE)
+  bp_variables[[parts[1]]] <- c(
+    list(lm = as.numeric(lm_test$statistic), lm_p_value = as.numeric(lm_test$p.value),
+         lm_original = as.numeric(original$statistic),
+         lm_original_p_value = as.numeric(original$p.value),
+         df = as.numeric(lm_test$parameter)),
+    aux_f(rhs)
+  )
+}
+
 by_lag <- list()
 for (m in nlags) {
   lm_test <- bgtest(tfit, order = m, type = "Chisq", fill = 0)
@@ -129,27 +151,32 @@ jb_result <- list(
 
 all_data$.fit <- as.numeric(fitted(tfit))
 base_fit <- lm(fit_formula, data = all_data)
-aug_formula <- paste(".ys ~", rhs0, paste0("+ I(.fit^", powers, ")", collapse = " "))
-aug <- lm(as.formula(aug_formula), data = all_data)
-a <- anova(base_fit, aug)
-rss_r <- sum(resid(base_fit)^2)
-rss_u <- sum(resid(aug)^2)
-q <- as.numeric(a$Df[2])
-reset_lm <- n * (rss_r - rss_u) / rss_r
-reset_result <- list(
-  f = as.numeric(a$F[2]),
-  f_p_value = as.numeric(a[2, "Pr(>F)"]),
-  lm = reset_lm,
-  lm_p_value = pchisq(reset_lm, df = q, lower.tail = FALSE),
-  df = q,
-  f_df_denom = as.numeric(a$Res.Df[2])
-)
-if (identical(sort(powers), 2:3)) {
-  native <- resettest(base_fit, power = powers, type = "fitted")
-  reset_result[["native_f"]] <- as.numeric(native$statistic)
-  reset_result[["native_p_value"]] <- as.numeric(native$p.value)
-  reset_result[["native_df"]] <- as.numeric(native$parameter[1])
+reset_for <- function(powers) {
+  aug_formula <- paste(".ys ~", rhs0, paste0("+ I(.fit^", powers, ")", collapse = " "))
+  aug <- lm(as.formula(aug_formula), data = all_data)
+  a <- anova(base_fit, aug)
+  rss_r <- sum(resid(base_fit)^2)
+  rss_u <- sum(resid(aug)^2)
+  q <- as.numeric(a$Df[2])
+  reset_lm <- n * (rss_r - rss_u) / rss_r
+  result <- list(
+    f = as.numeric(a$F[2]),
+    f_p_value = as.numeric(a[2, "Pr(>F)"]),
+    lm = reset_lm,
+    lm_p_value = pchisq(reset_lm, df = q, lower.tail = FALSE),
+    df = q,
+    f_df_denom = as.numeric(a$Res.Df[2])
+  )
+  if (identical(sort(powers), 2:3)) {
+    native <- resettest(base_fit, power = powers, type = "fitted")
+    result[["native_f"]] <- as.numeric(native$statistic)
+    result[["native_p_value"]] <- as.numeric(native$p.value)
+    result[["native_df"]] <- as.numeric(native$parameter[1])
+  }
+  result
 }
+reset_result <- reset_for(powers)
+reset_extra <- if (is.null(extra_powers)) NULL else c(list(powers = extra_powers), reset_for(extra_powers))
 
 by_method <- list()
 statistic <- NA
@@ -172,6 +199,8 @@ result <- list(
   reset = reset_result,
   durbin_watson = list(statistic = statistic, p_values = by_method)
 )
+if (length(bp_variables) > 0) result[["breusch_pagan_variables"]] <- bp_variables
+if (!is.null(reset_extra)) result[["reset_extra_powers"]] <- reset_extra
 # フィクスチャにリファレンス実装のバージョンを残す（benchmark-fixtures「ベンチマーク値の
 # フィクスチャ化」）。
 result[["_meta"]] <- list(

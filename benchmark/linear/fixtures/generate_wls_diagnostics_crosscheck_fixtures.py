@@ -28,14 +28,19 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.linear.constants import (
+    WLS_DIAGNOSTIC_BP_VARIABLE_SETS,
     WLS_DIAGNOSTIC_DW_EXACT_MAX_N,
     WLS_DIAGNOSTIC_NLAGS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX,
+    WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
     WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS,
     WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
 )
-from benchmark.linear.datasets import wls_diagnostic_wooldridge_frame
+from benchmark.linear.datasets import (
+    with_wls_diagnostic_extra_column,
+    wls_diagnostic_wooldridge_frame,
+)
 from benchmark.linear.fixtures.generate_ols_white_crosscheck_fixtures import (
     aux_rhs,
 )
@@ -56,8 +61,22 @@ def _run_r(
     x_cols: list[str],
     n_obs: int,
     weight_col: str = "weight",
+    extra_options: bool = False,
 ) -> dict:
+    """Rスクリプトを実行する。`extra_options`なら、既定以外のオプション（BPの`variables`・RESETの
+    別の冪）の値も出す（合成データのケースだけ）。"""
     nlags = ",".join(str(m) for m in WLS_DIAGNOSTIC_NLAGS)
+    extra_args = (
+        [
+            "|".join(
+                f"{name}={' + '.join(cols)}"
+                for name, cols in WLS_DIAGNOSTIC_BP_VARIABLE_SETS.items()
+            ),
+            ",".join(str(p) for p in WLS_DIAGNOSTIC_RESET_EXTRA_POWERS),
+        ]
+        if extra_options
+        else []
+    )
     proc = subprocess.run(
         [
             "Rscript",
@@ -70,6 +89,7 @@ def _run_r(
             nlags,
             RESET_POWERS,
             "TRUE" if n_obs <= WLS_DIAGNOSTIC_DW_EXACT_MAX_N else "FALSE",
+            *extra_args,
         ],
         capture_output=True,
         text=True,
@@ -87,15 +107,21 @@ def build_fixtures() -> dict:
             df, _ = load_frozen_dataset("synthetic", scenario)
             x_cols = [c for c in df.columns if c not in ("y", "weight")]
             csv_path = tmpdir / f"{scenario}.csv"
-            df.write_csv(csv_path)
+            with_wls_diagnostic_extra_column(df).write_csv(csv_path)
             formula = "y ~ " + " + ".join(x_cols)
             fixtures["synthetic"][scenario] = _run_r(
-                csv_path, formula, x_cols, df.height
+                csv_path, formula, x_cols, df.height, extra_options=True
             )
             if scenario in WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS:
                 fixtures["synthetic"][
                     f"{scenario}{WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX}"
-                ] = _run_r(csv_path, f"{formula} - 1", x_cols, df.height)
+                ] = _run_r(
+                    csv_path,
+                    f"{formula} - 1",
+                    x_cols,
+                    df.height,
+                    extra_options=True,
+                )
 
         for case, (
             dataset,

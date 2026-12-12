@@ -38,6 +38,7 @@ from benchmark.common.dgp_constants import (
     SCALE_VARIANCE_X1_SCALE,
     SCALE_VARIANCE_X2_SCALE,
 )
+from benchmark.linear.constants import WLS_DIAGNOSTIC_EXTRA_COLUMN
 
 SCENARIOS = [
     "baseline",
@@ -275,6 +276,24 @@ def with_extreme_weight(df: pl.DataFrame, orders: float = 3.0) -> pl.DataFrame:
     row = pl.int_range(pl.len()).cast(pl.Float64)
     exponent = orders * (0.7 * row).sin() * math.log(10.0)
     return df.with_columns(exponent.exp().alias("weight"))
+
+
+def with_wls_diagnostic_extra_column(df: pl.DataFrame) -> pl.DataFrame:
+    """WLSの事後診断の`variables=`の照合用に、モデルに無い列`z_extra`を足す。
+
+    行番号だけから決まる決定的な値（`[-0.5, 0.5)`の擬似乱数風の列）で、乱数も凍結データも使わない
+    （生成スクリプトとテストが同じ式で作る）。重みや説明変数とは無関係な値なので、補助回帰に
+    重みを掛けて渡すと統計量が変わる。
+
+    Args:
+        df: 合成データ。
+
+    Returns:
+        `z_extra`列を末尾に足したDataFrame。
+    """
+    row = pl.int_range(pl.len())
+    z = ((row * 37 + 11) % 97).cast(pl.Float64) / 97.0 - 0.5
+    return df.with_columns(z.alias(WLS_DIAGNOSTIC_EXTRA_COLUMN))
 
 
 def wls_diagnostic_wooldridge_frame(dataset: str) -> pl.DataFrame:

@@ -77,6 +77,43 @@
           }
         }
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746901,
+          "lm_p_value": 0.975942904602188,
+          "lm_original": 0.000955320189064288,
+          "lm_original_p_value": 0.97534270702312,
+          "df": 1,
+          "f": 0.000905728475878202,
+          "f_p_value": 0.976003087557577,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 2.41792423620655,
+          "lm_p_value": 0.298506933652319,
+          "lm_original": 2.54011717271114,
+          "lm_original_p_value": 0.280815169359079,
+          "df": 2,
+          "f": 1.2075478638876,
+          "f_p_value": 0.299804888755553,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.599086967739538,
+        "f_p_value": 0.615847105274961,
+        "lm": 1.8161589051017,
+        "lm_p_value": 0.611424906008763,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
         "r_version": "R version 4.5.3 (2026-03-11)",
@@ -161,6 +198,43 @@
             "two.sided": 3.54797295101144e-48
           }
         }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 5.09635536249344,
+          "lm_p_value": 0.0239761705678501,
+          "lm_original": 2.88472179227712,
+          "lm_original_p_value": 0.0894234510740025,
+          "df": 1,
+          "f": 5.12824061415166,
+          "f_p_value": 0.0239686364968801,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 5.13661866978557,
+          "lm_p_value": 0.0766650508443213,
+          "lm_original": 2.9075122830717,
+          "lm_original_p_value": 0.233690861550852,
+          "df": 2,
+          "f": 2.57939824929168,
+          "f_p_value": 0.0768343665171463,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 95.994520899828,
+        "f_p_value": 5.81814449785247e-49,
+        "lm": 184.136583194496,
+        "lm_p_value": 1.12745373378905e-39,
+        "df": 3,
+        "f_df_denom": 494
       },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
@@ -247,6 +321,43 @@
           }
         }
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.558175458811734,
+          "lm_p_value": 0.454996313406354,
+          "lm_original": 0.67421310349103,
+          "lm_original_p_value": 0.411586572379319,
+          "df": 1,
+          "f": 0.55656407779545,
+          "f_p_value": 0.455999952081603,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 2.31741943369939,
+          "lm_p_value": 0.313890927882615,
+          "lm_original": 2.79918173366322,
+          "lm_original_p_value": 0.246697875580521,
+          "df": 2,
+          "f": 1.15712052573554,
+          "f_p_value": 0.315235645244015,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.328865605100463,
+        "f_p_value": 0.80449202133175,
+        "lm": 0.994580117321985,
+        "lm_p_value": 0.802563406620546,
+        "df": 3,
+        "f_df_denom": 495
+      },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
         "r_version": "R version 4.5.3 (2026-03-11)",
@@ -331,6 +442,43 @@
             "two.sided": 0.0931590382518037
           }
         }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0349801890830993,
+          "lm_p_value": 0.851637178045276,
+          "lm_original": 0.0397094837185929,
+          "lm_original_p_value": 0.842049678959597,
+          "df": 1,
+          "f": 0.031537329261827,
+          "f_p_value": 0.861030090956749,
+          "f_df_num": 1,
+          "f_df_denom": 18
+        },
+        "mixed": {
+          "lm": 3.73721224727843,
+          "lm_p_value": 0.154338640936324,
+          "lm_original": 4.24248046611989,
+          "lm_original_p_value": 0.119882853594393,
+          "df": 2,
+          "f": 1.95331234625199,
+          "f_p_value": 0.172346507056393,
+          "f_df_num": 2,
+          "f_df_denom": 17
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.91650127186665,
+        "f_p_value": 0.460016875709058,
+        "lm": 3.4915434134205,
+        "lm_p_value": 0.321860569122616,
+        "df": 3,
+        "f_df_denom": 13
       },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
@@ -417,6 +565,43 @@
           }
         }
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746878,
+          "lm_p_value": 0.975942904602188,
+          "lm_original": 0.000955320189064274,
+          "lm_original_p_value": 0.97534270702312,
+          "df": 1,
+          "f": 0.00090572847587815,
+          "f_p_value": 0.976003087557577,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 2.41792423620656,
+          "lm_p_value": 0.298506933652318,
+          "lm_original": 2.54011717271116,
+          "lm_original_p_value": 0.280815169359077,
+          "df": 2,
+          "f": 1.20754786388761,
+          "f_p_value": 0.299804888755551,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.424861063738013,
+        "f_p_value": 0.735261789048769,
+        "lm": 1.28934729253614,
+        "lm_p_value": 0.73166420844624,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
         "r_version": "R version 4.5.3 (2026-03-11)",
@@ -501,6 +686,43 @@
             "two.sided": 0.118765943351618
           }
         }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0993517749659892,
+          "lm_p_value": 0.752608920414332,
+          "lm_original": 0.0955947257094527,
+          "lm_original_p_value": 0.757181588971172,
+          "df": 1,
+          "f": 0.0989740343581034,
+          "f_p_value": 0.753196085532266,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 2.29427193352842,
+          "lm_p_value": 0.317544927486952,
+          "lm_original": 2.20751261126057,
+          "lm_original_p_value": 0.331623063612109,
+          "df": 2,
+          "f": 1.14550937096241,
+          "f_p_value": 0.318900150834508,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.760578412943828,
+        "f_p_value": 0.516598821464705,
+        "lm": 2.30347202055735,
+        "lm_p_value": 0.511856086354606,
+        "df": 3,
+        "f_df_denom": 493
       },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
@@ -587,6 +809,43 @@
           }
         }
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.205037677922279,
+          "lm_p_value": 0.650684940515103,
+          "lm_original": 0.205851707263704,
+          "lm_original_p_value": 0.650038406827137,
+          "df": 1,
+          "f": 0.204301306141406,
+          "f_p_value": 0.651467930683229,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 1.01708878717362,
+          "lm_p_value": 0.601370300498679,
+          "lm_original": 1.02112677728346,
+          "lm_original_p_value": 0.600157361706538,
+          "df": 2,
+          "f": 0.506523485941273,
+          "f_p_value": 0.602897574285758,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.706738708320966,
+        "f_p_value": 0.54831745825711,
+        "lm": 2.14111245704799,
+        "lm_p_value": 0.543640312505018,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
         "r_version": "R version 4.5.3 (2026-03-11)",
@@ -671,6 +930,43 @@
             "two.sided": 0.08305266677158
           }
         }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746844,
+          "lm_p_value": 0.975942904602189,
+          "lm_original": 0.000955320189064228,
+          "lm_original_p_value": 0.97534270702312,
+          "df": 1,
+          "f": 0.000905728475878099,
+          "f_p_value": 0.976003087557578,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 0.637069261460139,
+          "lm_p_value": 0.727213893571455,
+          "lm_original": 0.66926438265085,
+          "lm_original_p_value": 0.715601242298528,
+          "df": 2,
+          "f": 0.317027359717525,
+          "f_p_value": 0.728458001618312,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.481524384545208,
+        "f_p_value": 0.695272181132924,
+        "lm": 1.46080393240231,
+        "lm_p_value": 0.691345851561466,
+        "df": 3,
+        "f_df_denom": 493
       },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
@@ -757,6 +1053,43 @@
           }
         }
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746734,
+          "lm_p_value": 0.97594290460219,
+          "lm_original": 0.000955320189064162,
+          "lm_original_p_value": 0.975342707023121,
+          "df": 1,
+          "f": 0.000905728475878014,
+          "f_p_value": 0.976003087557579,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 2.27018618956235,
+          "lm_p_value": 0.321392200005122,
+          "lm_original": 2.38491299231362,
+          "lm_original_p_value": 0.303474862841912,
+          "df": 2,
+          "f": 1.13342872468777,
+          "f_p_value": 0.322758237310863,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.371004255203097,
+        "f_p_value": 0.773964624523556,
+        "lm": 1.1262734808173,
+        "lm_p_value": 0.770735643992805,
+        "df": 3,
+        "f_df_denom": 493
+      },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
         "r_version": "R version 4.5.3 (2026-03-11)",
@@ -841,6 +1174,43 @@
             "two.sided": 0.0830526667715853
           }
         }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746578,
+          "lm_p_value": 0.975942904602192,
+          "lm_original": 0.000955320189063955,
+          "lm_original_p_value": 0.975342707023124,
+          "df": 1,
+          "f": 0.000905728475877864,
+          "f_p_value": 0.976003087557581,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 2.4179242362065,
+          "lm_p_value": 0.298506933652326,
+          "lm_original": 2.54011717271111,
+          "lm_original_p_value": 0.280815169359084,
+          "df": 2,
+          "f": 1.20754786388758,
+          "f_p_value": 0.29980488875556,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.208836667648805,
+        "f_p_value": 0.890282960206166,
+        "lm": 0.63459922659206,
+        "lm_p_value": 0.888467970758012,
+        "df": 3,
+        "f_df_denom": 493
       },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
@@ -927,6 +1297,43 @@
           }
         }
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0443241572146912,
+          "lm_p_value": 0.833251674166849,
+          "lm_original": 0.0461638018673866,
+          "lm_original_p_value": 0.829878318463912,
+          "df": 1,
+          "f": 0.0441507744775709,
+          "f_p_value": 0.833659285003074,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 1.49609267879263,
+          "lm_p_value": 0.47329029871485,
+          "lm_original": 1.55818700995264,
+          "lm_original_p_value": 0.458821742473946,
+          "df": 2,
+          "f": 0.745789602087139,
+          "f_p_value": 0.474889697742931,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.97290599354327,
+        "f_p_value": 0.405256777465847,
+        "lm": 3.04719555850379,
+        "lm_p_value": 0.384405635091007,
+        "df": 3,
+        "f_df_denom": 476
+      },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
         "r_version": "R version 4.5.3 (2026-03-11)",
@@ -1011,6 +1418,43 @@
             "two.sided": 0.778940669489458
           }
         }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0452340268863492,
+          "lm_p_value": 0.831574285395776,
+          "lm_original": 0.0419527983617919,
+          "lm_original_p_value": 0.837709773733483,
+          "df": 1,
+          "f": 0.0450571670130114,
+          "f_p_value": 0.831985796483637,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 0.0591621783256693,
+          "lm_p_value": 0.970852148861225,
+          "lm_original": 0.0548706164095731,
+          "lm_original_p_value": 0.972937621598984,
+          "df": 2,
+          "f": 0.02940708220194,
+          "f_p_value": 0.971022788029943,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 0.415619194283234,
+        "f_p_value": 0.741863854872795,
+        "lm": 1.26137128008011,
+        "lm_p_value": 0.73832563453975,
+        "df": 3,
+        "f_df_denom": 493
       },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
@@ -1097,6 +1541,43 @@
           }
         }
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.00145900383910737,
+          "lm_p_value": 0.96953068554822,
+          "lm_original": 0.00261576120529465,
+          "lm_original_p_value": 0.959210366175955,
+          "df": 1,
+          "f": 0.00142984462381317,
+          "f_p_value": 0.969913472276042,
+          "f_df_num": 1,
+          "f_df_denom": 98
+        },
+        "mixed": {
+          "lm": 7.98802956991609,
+          "lm_p_value": 0.0184255906403214,
+          "lm_original": 14.3212631082018,
+          "lm_original_p_value": 0.000776563956163484,
+          "df": 2,
+          "f": 4.21053295924484,
+          "f_p_value": 0.0176380294190765,
+          "f_df_num": 2,
+          "f_df_denom": 97
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 2.15447176570568,
+        "f_p_value": 0.0990954584783576,
+        "lm": 6.84224181053329,
+        "lm_p_value": 0.0770997154766353,
+        "df": 3,
+        "f_df_denom": 88
+      },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
         "r_version": "R version 4.5.3 (2026-03-11)",
@@ -1182,6 +1663,43 @@
           }
         }
       },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0272376117664511,
+          "lm_p_value": 0.86891390477665,
+          "lm_original": 0.0219426659213269,
+          "lm_original_p_value": 0.882239723795809,
+          "df": 1,
+          "f": 0.02670013200942,
+          "f_p_value": 0.870538624595528,
+          "f_df_num": 1,
+          "f_df_denom": 98
+        },
+        "mixed": {
+          "lm": 2.28027020238733,
+          "lm_p_value": 0.319775816803289,
+          "lm_original": 1.83698951620166,
+          "lm_original_p_value": 0.399119360342274,
+          "df": 2,
+          "f": 1.13173772629985,
+          "f_p_value": 0.326692742077665,
+          "f_df_num": 2,
+          "f_df_denom": 97
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 9.81179597788662,
+        "f_p_value": 1.17400453916335e-05,
+        "lm": 24.85354119847,
+        "lm_p_value": 1.65683920187163e-05,
+        "df": 3,
+        "f_df_denom": 89
+      },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
         "r_version": "R version 4.5.3 (2026-03-11)",
@@ -1266,6 +1784,43 @@
             "two.sided": 0.0260077375391336
           }
         }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.329604510332522,
+          "lm_p_value": 0.565892059561056,
+          "lm_original": 1.64383609444613,
+          "lm_original_p_value": 0.199799952223531,
+          "df": 1,
+          "f": 0.32850264419756,
+          "f_p_value": 0.56680082307752,
+          "f_df_num": 1,
+          "f_df_denom": 498
+        },
+        "mixed": {
+          "lm": 2.46923541415116,
+          "lm_p_value": 0.290945967694831,
+          "lm_original": 12.3148141855564,
+          "lm_original_p_value": 0.00211773725515291,
+          "df": 2,
+          "f": 1.23330061996736,
+          "f_p_value": 0.292219430408446,
+          "f_df_num": 2,
+          "f_df_denom": 497
+        }
+      },
+      "reset_extra_powers": {
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "f": 2.37504395459408,
+        "f_p_value": 0.0693512949743045,
+        "lm": 7.12334914787174,
+        "lm_p_value": 0.0680684241572613,
+        "df": 3,
+        "f_df_denom": 493
       },
       "_meta": {
         "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
@@ -1360,7 +1915,7 @@
   },
   "_meta": {
     "method": "wls_diagnostics_crosscheck",
-    "generated_at": "2026-12-12T13:37:56.774716+00:00",
+    "generated_at": "2026-12-12T21:42:16.296769+00:00",
     "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
     "r_version": "R version 4.5.3 (2026-03-11)",
     "lmtest_version": "0.9.40",

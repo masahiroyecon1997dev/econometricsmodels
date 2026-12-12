@@ -36,6 +36,46 @@ from statsmodels.stats.diagnostic import (
 from statsmodels.stats.stattools import durbin_watson, jarque_bera
 
 
+def _reset(transformed, powers: tuple[int, ...]) -> dict:
+    """変換後のOLS（`transformed`）に`linear_reset`を当てた値（F版・LM版）。"""
+    reset = linear_reset(
+        transformed, power=list(powers), test_type="fitted", use_f=True
+    )
+    n = int(transformed.nobs)
+    t_exog = np.asarray(transformed.model.exog)
+    aug = np.column_stack(
+        [t_exog] + [np.asarray(transformed.fittedvalues) ** p for p in powers]
+    )
+    ssr_r = float(transformed.ssr)
+    ssr_u = float(sm.OLS(np.asarray(transformed.model.endog), aug).fit().ssr)
+    reset_lm = n * (ssr_r - ssr_u) / ssr_r
+    q = len(powers)
+    return {
+        "f": float(reset.fvalue),
+        "f_p_value": float(reset.pvalue),
+        "lm": float(reset_lm),
+        "lm_p_value": float(stats.chi2.sf(reset_lm, q)),
+        "df": q,
+        "f_df_denom": n - t_exog.shape[1] - q,
+    }
+
+
+def _breusch_pagan(wresid: np.ndarray, columns: np.ndarray) -> dict:
+    """補助回帰の説明変数を`columns`（重みを掛けない）と定数にしたBreusch-Pagan。"""
+    aux = sm.add_constant(columns, has_constant="add")
+    lm, lm_p, f, f_p = het_breuschpagan(wresid, aux, robust=True)
+    lm0, lm0_p, _, _ = het_breuschpagan(wresid, aux, robust=False)
+    return {
+        "lm": float(lm),
+        "lm_p_value": float(lm_p),
+        "lm_original": float(lm0),
+        "lm_original_p_value": float(lm0_p),
+        "f": float(f),
+        "f_p_value": float(f_p),
+        "df": int(columns.shape[1]),
+    }
+
+
 def run_wls_diagnostics(
     df: pl.DataFrame,
     y_col: str,
@@ -43,6 +83,8 @@ def run_wls_diagnostics(
     weight_col: str,
     include_intercept: bool = True,
     powers: tuple[int, ...] = (2, 3),
+    bp_variable_sets: dict[str, list[str]] | None = None,
+    extra_reset_powers: tuple[int, ...] | None = None,
 ) -> dict:
     """WLSの重み付き残差に対する診断（Breusch-Godfreyを除く5つ）を返す。
 
@@ -54,6 +96,10 @@ def run_wls_diagnostics(
         include_intercept: Falseなら切片なしのモデルを当てはめる。補助回帰（White・
             Breusch-Pagan）には常に定数を含める。
         powers: RESETで足す当てはめ値の冪。
+        bp_variable_sets: Noneでなければ、名前 -> `df`の列名のリスト。Breusch-Paganの補助回帰の
+            説明変数を、その列（重みを掛けない）と定数にした値を`breusch_pagan_variables`に足す。
+            モデルに無い列を含んでよい。
+        extra_reset_powers: Noneでなければ、この冪でのRESETの値を`reset_extra_powers`に足す。
     """
     y = df[y_col].to_numpy()
     w = df[weight_col].to_numpy()
@@ -76,18 +122,13 @@ def run_wls_diagnostics(
     transformed = sm.OLS(
         np.asarray(fit.model.wendog), np.asarray(fit.model.wexog)
     ).fit()
-    reset = linear_reset(
-        transformed, power=list(powers), test_type="fitted", use_f=True
-    )
     n = int(transformed.nobs)
-    t_exog = np.asarray(transformed.model.exog)
-    aug = np.column_stack(
-        [t_exog] + [np.asarray(transformed.fittedvalues) ** p for p in powers]
-    )
-    ssr_r = float(transformed.ssr)
-    ssr_u = float(sm.OLS(np.asarray(transformed.model.endog), aug).fit().ssr)
-    reset_lm = n * (ssr_r - ssr_u) / ssr_r
-    q = len(powers)
+    reset = _reset(transformed, powers)
+
+    bp_variables = {
+        name: _breusch_pagan(wresid, df.select(cols).to_numpy())
+        for name, cols in (bp_variable_sets or {}).items()
+    }
 
     return {
         "n_obs": n,
@@ -112,15 +153,23 @@ def run_wls_diagnostics(
             "skewness": float(skewness),
             "kurtosis": float(kurtosis),
         },
-        "reset": {
-            "f": float(reset.fvalue),
-            "f_p_value": float(reset.pvalue),
-            "lm": float(reset_lm),
-            "lm_p_value": float(stats.chi2.sf(reset_lm, q)),
-            "df": q,
-            "f_df_denom": n - t_exog.shape[1] - q,
-        },
+        "reset": reset,
         "durbin_watson": {"statistic": float(durbin_watson(wresid))},
+        **(
+            {"breusch_pagan_variables": bp_variables}
+            if bp_variable_sets is not None
+            else {}
+        ),
+        **(
+            {
+                "reset_extra_powers": {
+                    "powers": list(extra_reset_powers),
+                    **_reset(transformed, extra_reset_powers),
+                }
+            }
+            if extra_reset_powers is not None
+            else {}
+        ),
         "_meta": {
             "reference": "statsmodels",
             "functions": (

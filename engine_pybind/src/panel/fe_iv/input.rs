@@ -63,7 +63,8 @@ pub(super) struct BuiltGmm {
 pub(super) struct BuiltFeIvInput {
     pub(super) input: FeIvInput,
     pub(super) effects: FeEffects,
-    /// エンジンに渡す`cov_type`（`cluster`のグループや`dk`の時点を持つ）。
+    /// エンジンに渡す`cov_type`（`cluster`のグループや`dk`の時点を持つ）。`needs_cov_type=false`の
+    /// GMMでは列を抽出しない仮の`Classical`で、読んではならない。
     pub(super) cov_type: FeCovType,
     /// `FEIVResult.cov_type`に格納する正規形（小文字）の名前。
     pub(super) cov_type_name: String,
@@ -87,6 +88,22 @@ pub(super) fn build_fe_iv_input(
     df: &DataFrame,
     columns: FeIvColumns,
     options: &FEIVOptions,
+) -> PyResult<BuiltFeIvInput> {
+    build_fe_iv_input_with(df, columns, options, true)
+}
+
+/// [`build_fe_iv_input`]の本体。`needs_cov_type=false`で`estimator="gmm"`のとき、`cov_type`の列（`cluster`・
+/// `dk_time`）を抽出せず`BuiltFeIvInput::cov_type`に`Classical`の仮の値を入れる（`c_stat`はGMMの重みだけを
+/// 使い、`cov_type`は使わない）。`estimator="2sls"`では`needs_cov_type`によらず抽出する。
+///
+/// # Errors
+/// [`build_fe_iv_input`]と同じ。ただし`needs_cov_type=false`のGMMでは、`cov_type`の列の抽出で発覚する
+/// 問題は出ない（`fit()`が同じ列を同じ手順で検証済みの再計算でだけ使う）。
+pub(super) fn build_fe_iv_input_with(
+    df: &DataFrame,
+    columns: FeIvColumns,
+    options: &FEIVOptions,
+    needs_cov_type: bool,
 ) -> PyResult<BuiltFeIvInput> {
     let FeIvColumns {
         y,
@@ -119,16 +136,20 @@ pub(super) fn build_fe_iv_input(
         2 => FeEffects::TwoWay,
         _ => FeEffects::MultiWay,
     };
-    let cov_type = resolve_fe_cov_type(
-        df,
-        values.cov,
-        &CovColumns {
-            cluster: options.cluster.as_deref(),
-            dk_time: options.dk_time.as_deref(),
-            dk_bandwidth: options.dk_bandwidth,
-            dk_kernel: values.dk_kernel,
-        },
-    )?;
+    let cov_type = if needs_cov_type || !values.is_gmm() {
+        resolve_fe_cov_type(
+            df,
+            values.cov,
+            &CovColumns {
+                cluster: options.cluster.as_deref(),
+                dk_time: options.dk_time.as_deref(),
+                dk_bandwidth: options.dk_bandwidth,
+                dk_kernel: values.dk_kernel,
+            },
+        )?
+    } else {
+        FeCovType::Classical
+    };
     let gmm = if values.is_gmm() {
         Some(BuiltGmm {
             gmm_type: resolve_gmm_type(df, options, &values, &effects[0])?,

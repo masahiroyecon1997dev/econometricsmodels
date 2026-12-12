@@ -23,12 +23,14 @@ from __future__ import annotations
 import json
 from functools import partial
 
+import polars as pl
 import pytest
 from _assertions import assert_close
 from _constants import BENCHMARKS_DIR
 from _fe_iv_gmm_helpers import fit_c_stat_case, leaf
 from _fe_iv_helpers import real_leaf_paths
 from _tolerances import TOLERANCES
+from econometricsmodels import FEIV, FEIVOptions
 
 from benchmark.panel.fe_iv_gmm_cases import c_stat_cases, real_c_stat_cases
 
@@ -89,3 +91,50 @@ def test_the_fixture_holds_exactly_the_real_data_leaves(
     assert real_leaf_paths(fixtures[reference]) == {
         c.path for c in CASES if c.base.is_real
     }
+
+
+@pytest.mark.parametrize("weight", ["robust", "cluster"])
+@pytest.mark.parametrize("cov_type", ["hc1", "hc3", "cluster"])
+def test_c_stat_does_not_depend_on_the_fits_cov_type(
+    weight: str, cov_type: str
+) -> None:
+    """GMMの`c_stat()`の重みは`gmm_weight_type`で決まり、`fit()`の`cov_type`には依らない。
+
+    `c_stat()`は`cov_type`の列（`cluster`）を読み直さない。`cov_type`を変えても統計量・自由度・`J`が
+    `cov_type`の既定（classical）のfitと一致すること。
+    """
+    case = next(
+        c for c in c_stat_cases() if c.weight == weight and not c.base.is_real
+    )
+    base = case.base
+
+    def run(cov: str):
+        options = FEIVOptions(
+            estimator="gmm",
+            gmm_type="two_step",
+            gmm_weight_type=weight,
+            cov_type=cov,
+            cluster=(base.effects[0] if "cluster" in (cov, weight) else None),
+        )
+        return (
+            FEIV(
+                pl.read_csv(base.csv_path),
+                y="y",
+                x_exog=list(base.x_exog),
+                x_endog=list(base.x_endog),
+                instruments=list(base.instruments),
+                effects=list(base.effects),
+                options=options,
+            )
+            .fit()
+            .c_stat(
+                variables=list(case.variables) or None,
+                instruments=list(case.instruments) or None,
+            )
+        )
+
+    expected, actual = run("classical"), run(cov_type)
+    assert actual.statistic == expected.statistic
+    assert actual.df == expected.df
+    assert actual.j_with_tested == expected.j_with_tested
+    assert actual.j_without_tested == expected.j_without_tested

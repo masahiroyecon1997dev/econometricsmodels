@@ -15,7 +15,9 @@ use pyo3::prelude::*;
 use super::super::common::panel_error_to_pyerr;
 use super::super::fe::{FEResult, LazyFixedEffects, fe_result_fields};
 use super::gmm_setup::c_statistic_weight;
-use super::input::{BuiltFeIvInput, BuiltGmm, FeIvColumns, build_fe_iv_input};
+use super::input::{
+    BuiltFeIvInput, BuiltGmm, FeIvColumns, build_fe_iv_input, build_fe_iv_input_with,
+};
 use super::options::FEIVOptions;
 use super::result::FEIVResult;
 use crate::iv::common::{CraggDonaldOutput, EffectiveFOutput, KleibergenPaapOutput};
@@ -184,7 +186,7 @@ pub(super) fn compute_c_statistic(
         cov_type,
         gmm,
         ..
-    } = build_fe_iv_input(df, columns, options)?;
+    } = build_fe_iv_input_with(df, columns, options, false)?;
     // 重みは値で受けて移す（`GroupCodes`は行数に比例する）。
     let weight = match gmm {
         Some(gmm) => c_statistic_weight(gmm.gmm_type),

@@ -5,7 +5,9 @@ use faer::Mat;
 use faer::prelude::SolveLstsq;
 use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
-use super::aux_regression::{InterceptColumn, aux_fit_error, scale_columns_by_norm};
+use super::aux_regression::{
+    InterceptColumn, aux_fit_error, check_intercept_length, scale_columns_by_norm,
+};
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::shared::covariance::time_ordering;
 use crate::shared::error::CommonError;
@@ -70,12 +72,7 @@ pub fn breusch_godfrey_test(
         return Err(LeastSquaresError::InvalidNlags { nlags });
     }
     let n = residuals.len();
-    for column in x_columns
-        .iter()
-        .map(Vec::len)
-        .chain([time_order.len()])
-        .chain(intercept.len())
-    {
+    for column in x_columns.iter().map(Vec::len).chain([time_order.len()]) {
         if column != n {
             return Err(CommonError::DimensionMismatch {
                 y_rows: n,
@@ -84,6 +81,7 @@ pub fn breusch_godfrey_test(
             .into());
         }
     }
+    check_intercept_length(intercept, n)?;
 
     let k = x_columns.len() + usize::from(intercept.is_present());
     // `nlags`が`usize`に収まらない巨大な値でも、観測数不足として扱えるよう飽和させる。
@@ -657,10 +655,10 @@ mod tests {
                 1
             )
             .unwrap_err(),
-            LeastSquaresError::Common(CommonError::DimensionMismatch {
-                y_rows: 15,
-                x_rows: 10
-            })
+            LeastSquaresError::InterceptColumnLengthMismatch {
+                residual_rows: 15,
+                intercept_rows: 10
+            }
         );
     }
 }

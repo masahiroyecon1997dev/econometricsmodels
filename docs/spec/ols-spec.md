@@ -349,7 +349,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   | `Common(NearSingularMatrix { matrix })` | `MATRIX_NEAR_SINGULAR` | `ComputationError` |
   | `Common(OutcomeConstant)` | `OUTCOME_CONSTANT` | `ValidationError` |
   | `Common(PerfectFit)` | `PERFECT_FIT` | `ComputationError` |
-  | `Common(DimensionMismatch \| ClusterDimensionMismatch \| NoRegressors \| Internal)`・`WeightDimensionMismatch` | `INTERNAL_ERROR` | `ComputationError` |
+  | `Common(DimensionMismatch \| ClusterDimensionMismatch \| NoRegressors \| Internal)`・`WeightDimensionMismatch`・`InterceptColumnLengthMismatch` | `INTERNAL_ERROR` | `ComputationError` |
 
   `engine_pybind`が同じ`DataFrame`の列から`y`・`x`・`weight`を作るため、`INTERNAL_ERROR`の行は
   Python APIからは起こらない（起きたら実装の誤り）。事後診断検定のバリアント（`InvalidNlags`等）の

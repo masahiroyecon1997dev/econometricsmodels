@@ -45,6 +45,15 @@ pub enum LeastSquaresError {
     #[error("{}", self.catalog_message())]
     WeightDimensionMismatch { y_rows: usize, weight_rows: usize },
 
+    /// 事後診断に渡した切片列（`InterceptColumn::Values`）の長さが残差の長さと一致しない。
+    /// `engine_pybind`は重みの列から作るため、Python APIからは起こらない（起きたら実装の誤りなので
+    /// `INTERNAL_ERROR`として報告する）。
+    #[error("{}", self.catalog_message())]
+    InterceptColumnLengthMismatch {
+        residual_rows: usize,
+        intercept_rows: usize,
+    },
+
     /// WLSの重みが0以下（NaNを含む）。analytic weightとして扱うため正の値のみ許容する
     /// （`docs/spec/wls-spec.md`「API引数」参照）。
     #[error("{}", self.catalog_message())]
@@ -163,6 +172,15 @@ impl ErrorInfo for LeastSquaresError {
                 "detail",
                 format!("y has {y_rows} rows but weight has {weight_rows} rows"),
             ),
+            Self::InterceptColumnLengthMismatch {
+                residual_rows,
+                intercept_rows,
+            } => ErrorReport::new(ErrorCode::InternalError).param(
+                "detail",
+                format!(
+                    "the intercept column has {intercept_rows} rows but the residuals have {residual_rows} rows"
+                ),
+            ),
             Self::NonPositiveWeight {
                 column,
                 row,
@@ -268,6 +286,13 @@ mod tests {
                 LeastSquaresError::WeightDimensionMismatch {
                     y_rows: 1,
                     weight_rows: 2,
+                },
+                ErrorCode::InternalError,
+            ),
+            (
+                LeastSquaresError::InterceptColumnLengthMismatch {
+                    residual_rows: 3,
+                    intercept_rows: 2,
                 },
                 ErrorCode::InternalError,
             ),

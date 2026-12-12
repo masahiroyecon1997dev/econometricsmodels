@@ -60,6 +60,21 @@ pub(super) fn check_column_lengths(
     Ok(())
 }
 
+/// `Values`の切片列の長さが残差の長さ`n`と一致しない場合に、実装の誤りを表す内部エラーを返す
+/// （`engine_pybind`は重みの列から作るので、Python APIからは起こらない）。
+pub(super) fn check_intercept_length(
+    intercept: InterceptColumn<'_>,
+    n: usize,
+) -> Result<(), LeastSquaresError> {
+    match intercept.len() {
+        Some(len) if len != n => Err(LeastSquaresError::InterceptColumnLengthMismatch {
+            residual_rows: n,
+            intercept_rows: len,
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// 残差の二乗を、採用済みの補助回帰の項（`kept`、定数は含まない）と定数に回帰して
 /// LM・F統計量とp値を計算する（White検定・Breusch-Pagan検定の共通部分）。`test`は
 /// エラーメッセージの接頭辞に使う検定名。

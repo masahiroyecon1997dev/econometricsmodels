@@ -4,7 +4,9 @@
 use faer::Mat;
 use statrs::distribution::{ContinuousCDF, Normal};
 
-use super::aux_regression::{InterceptColumn, aux_fit_error, max_abs, scale_columns_by_norm};
+use super::aux_regression::{
+    InterceptColumn, aux_fit_error, check_intercept_length, max_abs, scale_columns_by_norm,
+};
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::shared::covariance::time_ordering;
 use crate::shared::error::CommonError;
@@ -68,12 +70,7 @@ pub fn durbin_watson_test(
         test: DiagnosticTest::DurbinWatson,
     };
     let n = residuals.len();
-    for column in x_columns
-        .iter()
-        .map(Vec::len)
-        .chain([time_order.len()])
-        .chain(intercept.len())
-    {
+    for column in x_columns.iter().map(Vec::len).chain([time_order.len()]) {
         if column != n {
             return Err(CommonError::DimensionMismatch {
                 y_rows: n,
@@ -82,6 +79,7 @@ pub fn durbin_watson_test(
             .into());
         }
     }
+    check_intercept_length(intercept, n)?;
     let k = x_columns.len() + usize::from(intercept.is_present());
     if n <= k || n < 2 || residuals.iter().any(|u| !u.is_finite()) {
         return Err(undefined());
@@ -581,10 +579,10 @@ mod tests {
         let short = vec![1.0; 10];
         assert_eq!(
             run(InterceptColumn::Values(&short)).unwrap_err(),
-            LeastSquaresError::Common(CommonError::DimensionMismatch {
-                y_rows: 15,
-                x_rows: 10
-            })
+            LeastSquaresError::InterceptColumnLengthMismatch {
+                residual_rows: 15,
+                intercept_rows: 10
+            }
         );
     }
 }

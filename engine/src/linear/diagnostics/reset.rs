@@ -5,7 +5,9 @@ use faer::Mat;
 use faer::prelude::SolveLstsq;
 use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
-use super::aux_regression::{InterceptColumn, aux_fit_error, max_abs, scale_columns_by_norm};
+use super::aux_regression::{
+    InterceptColumn, aux_fit_error, check_intercept_length, max_abs, scale_columns_by_norm,
+};
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::shared::error::CommonError;
 use crate::shared::linear_algebra::{
@@ -80,12 +82,7 @@ pub fn reset_test(
         });
     }
     let n = residuals.len();
-    for column in x_columns
-        .iter()
-        .map(Vec::len)
-        .chain([fitted_values.len()])
-        .chain(intercept.len())
-    {
+    for column in x_columns.iter().map(Vec::len).chain([fitted_values.len()]) {
         if column != n {
             return Err(CommonError::DimensionMismatch {
                 y_rows: n,
@@ -94,6 +91,7 @@ pub fn reset_test(
             .into());
         }
     }
+    check_intercept_length(intercept, n)?;
 
     let k = x_columns.len() + usize::from(intercept.is_present());
     let k_with_powers = k.saturating_add(powers.len());
@@ -789,10 +787,10 @@ mod tests {
                 &[2, 3]
             )
             .unwrap_err(),
-            LeastSquaresError::Common(CommonError::DimensionMismatch {
-                y_rows: 15,
-                x_rows: 10
-            })
+            LeastSquaresError::InterceptColumnLengthMismatch {
+                residual_rows: 15,
+                intercept_rows: 10
+            }
         );
     }
 }

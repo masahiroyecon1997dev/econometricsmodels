@@ -90,6 +90,9 @@ jobs:
       - name: error catalog outputs (--check)
         run: uv run --no-sync python tools/render_error_catalog.py --check
 
+      - name: install py-spy (hang diagnostics)
+        run: uv tool install py-spy
+
       # --check-error-coverage: 全体実行の終了時に、移行済みのエラー`code`が
       # すべて一度はテストで送出されたこと（tests/support/_errors.py）を確認する。
       # --check-cov-coverage: 全体実行の終了時に、読み込んだ係数の分散共分散行列の
@@ -103,6 +106,17 @@ jobs:
           free -m
           # メモリの推移をログに残す（止まった時にメモリが原因かを見る）。stepの終了で止まる。
           (while true; do sleep 30; date -u +%T; free -m | sed -n 2p; done) &
+          # 10分たっても終わらない（止まっている）ときに、ネイティブのスタックとスレッドごとの
+          # CPUを出す（通常は6〜7分で終わる。3.12は2回目のpytestで約10分）。
+          (
+            sleep 600
+            echo "=== hang diagnostics ==="
+            top -H -b -n 1 -w 200 | head -40
+            for pid in $(pgrep -f pytest); do
+              echo "--- py-spy dump --native pid=$pid ---"
+              sudo "$HOME/.local/bin/py-spy" dump --native --pid "$pid" || true
+            done
+          ) &
           uv run --no-sync pytest tests -v -o faulthandler_timeout=300 --check-error-coverage --check-cov-coverage --check-no-skips
 
       - name: ruff check

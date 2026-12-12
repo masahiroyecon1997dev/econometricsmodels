@@ -70,7 +70,10 @@ def run_ivreg2r_dk(case: Case) -> dict:
 
 
 def _n_absorbed(df: pd.DataFrame, effects: tuple[str, ...]) -> int:
-    """吸収した効果の数（水準数の合計から、2つ目以降の効果の定数項の重複を引く）。"""
+    """吸収した効果の数（水準数の合計から、2つ目以降の効果の定数項の重複を引く）。
+
+    この数え方は本実装の定義で、`ivreg2r`は検証しない（渡した値での計算だけを確かめる）。
+    """
     return sum(df[e].nunique() for e in effects) - (len(effects) - 1)
 
 

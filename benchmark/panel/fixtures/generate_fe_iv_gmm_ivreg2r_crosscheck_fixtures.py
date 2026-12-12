@@ -74,6 +74,8 @@ def build_fixtures() -> dict:
             "式へのorthog。"
         ),
     }
+    # 実データのケースは無い（他のFE-GMMのフィクスチャと同じ。変数の定義を決めてから別に足す）ため、
+    # `wooldridge`は空のまま、他のフィクスチャと形を揃える。
     return group_by_dataset_source(fixtures, [])
 
 

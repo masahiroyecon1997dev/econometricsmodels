@@ -31,10 +31,11 @@ from benchmark.panel.fe_iv_cases import (
     HC3,
     Case,
     CovCase,
+    case_columns,
     dummy_cases,
     fixest_cases,
+    real_cases,
 )
-from benchmark.panel.fe_iv_datasets import scenario_columns
 
 # 反復GMMの最大回数。線形の`IVGMM`の`iter_limit`と同じ意味（初期推定を数える）。
 ITERATED_MAX_ITER = 3
@@ -314,7 +315,7 @@ class CStatCase(NamedTuple):
 def c_stat_tests(scenario: str) -> list[tuple[str, tuple, tuple]]:
     """シナリオで作れる検定（`(名前, 検定する内生変数, 検定する除外操作変数)`）。検定の後に、
     内生変数と同数以上の除外操作変数が残るものだけ。"""
-    cols = scenario_columns(scenario)
+    cols = case_columns(scenario)
     endog = tuple(cols["x_endog"])
     inst = tuple(cols["instruments"])
     tests: list[tuple[str, tuple, tuple]] = [("variables", endog[:1], ())]
@@ -368,6 +369,71 @@ def ivreg2r_c_stat_cases() -> list[CStatCase]:
     return [
         case
         for case in c_stat_cases()
+        if not (case.variables and case.instruments)
+        or len(case.base.x_endog) > len(case.variables)
+    ]
+
+
+# ── 実データ（`fe_iv_real.py`: `crime4`・`jtrain`） ───────────────────────
+#
+# どちらも内生変数1個・操作変数2個（過剰識別、自由度1）の個体1-way。重みは2段階GMMの`classical`・`cluster`
+# （`ivreg2r`・`momentfit`が持つもの）。`cov_type`は`classical`・`hc1`・個体クラスター。DKは時点数が傾き係数の
+# 数以下で作れない。フィクスチャでは`wooldridge`の下（`GmmCase.base.is_real`）。
+
+_REAL_SPECS = (TWO_STEP_CLASSICAL, TWO_STEP_CLUSTER)
+_REAL_C_STAT_WEIGHTS = ("classical", "cluster")
+
+
+def real_primary_cases() -> list[GmmCase]:
+    """主リファレンス（`linearmodels.IVGMM`）と独立クロスチェック（`momentfit`）の、実データのケース。
+    `real_cases("fixest")`の`cov_type` × 2段階GMMの`classical`・`cluster`重み。"""
+    return [
+        _gmm(base, spec)
+        for base in real_cases("fixest")
+        for spec in _REAL_SPECS
+    ]
+
+
+def real_reduction_cases() -> list[GmmCase]:
+    """FE-2SLSへの還元の、実データのケース（重みが`(Z'Z)⁻¹`の定数倍の`one_step`・`two_step`の`classical`）。
+    参照はFE-2SLSの実データ（`fe_iv.json`・`fe_iv_plm_crosscheck.json`の`wooldridge`）。"""
+    return [
+        _gmm(base, spec)
+        for base in real_cases("fixest")
+        for spec in (ONE_STEP, TWO_STEP_CLASSICAL)
+    ]
+
+
+def real_c_stat_cases() -> list[CStatCase]:
+    """C統計量の、実データのケース。重み（`classical`・`cluster`）× 検定。"""
+    cases: list[CStatCase] = []
+    for base in real_cases("fixest"):
+        if base.cov.key != "classical":
+            continue
+        for weight in _REAL_C_STAT_WEIGHTS:
+            for test, variables, instruments in c_stat_tests(base.scenario):
+                cases.append(
+                    CStatCase(base, weight, test, variables, instruments)
+                )
+    return cases
+
+
+def real_ivreg2r_hansen_j_cases() -> list[GmmCase]:
+    """Hansen Jの`ivreg2r`の、実データのケース（`cov_type`に依らないので`classical`だけ）。"""
+    return [
+        _gmm(base, spec)
+        for base in real_cases("fixest")
+        if base.cov.key == "classical"
+        for spec in _REAL_SPECS
+    ]
+
+
+def real_ivreg2r_c_stat_cases() -> list[CStatCase]:
+    """C統計量の`ivreg2r`の、実データのケース。内生変数が1個なので、両方の検定（他の内生変数が残る
+    ときだけ作れる）は含めない。"""
+    return [
+        case
+        for case in real_c_stat_cases()
         if not (case.variables and case.instruments)
         or len(case.base.x_endog) > len(case.variables)
     ]

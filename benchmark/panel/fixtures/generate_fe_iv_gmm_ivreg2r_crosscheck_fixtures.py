@@ -29,7 +29,10 @@ from benchmark.common import (
 from benchmark.panel.fe_iv_gmm_cases import (
     ivreg2r_c_stat_cases,
     ivreg2r_hansen_j_cases,
+    real_ivreg2r_c_stat_cases,
+    real_ivreg2r_hansen_j_cases,
 )
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.ivreg2r_ref import (
     run_ivreg2r_c_stat,
     run_ivreg2r_hansen_j,
@@ -45,17 +48,26 @@ def _put(fixtures: dict, path: tuple[str, ...], value: dict) -> None:
     node[path[-1]] = value
 
 
+def _path(section: str, case) -> tuple[str, ...]:
+    """葉のキー。合成データは`<section>/<構造>/...`、実データは`<データ名>/<section>/...`
+    （`group_by_dataset_source`が`wooldridge`の下に振り分ける）。"""
+    base = case.base
+    if base.is_real:
+        return (base.scenario, section, *case.path[1:])
+    return (section, *case.path)
+
+
 def build_fixtures() -> dict:
-    j_cases = ivreg2r_hansen_j_cases()
-    c_cases = ivreg2r_c_stat_cases()
+    j_cases = [*ivreg2r_hansen_j_cases(), *real_ivreg2r_hansen_j_cases()]
+    c_cases = [*ivreg2r_c_stat_cases(), *real_ivreg2r_c_stat_cases()]
     with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as pool:
         j_results = list(pool.map(run_ivreg2r_hansen_j, j_cases))
         c_results = list(pool.map(run_ivreg2r_c_stat, c_cases))
     fixtures: dict = {}
     for case, result in zip(j_cases, j_results, strict=True):
-        _put(fixtures, ("hansen_j", *case.path), result)
+        _put(fixtures, _path("hansen_j", case), result)
     for case, result in zip(c_cases, c_results, strict=True):
-        _put(fixtures, ("c_stat", *case.path), result)
+        _put(fixtures, _path("c_stat", case), result)
     fixtures["_meta"] = {
         "method": "fe_iv_gmm",
         "generated_at": datetime.now(UTC).isoformat(),
@@ -74,9 +86,7 @@ def build_fixtures() -> dict:
             "式へのorthog。"
         ),
     }
-    # 実データのケースは無い（他のFE-GMMのフィクスチャと同じ。変数の定義を決めてから別に足す）ため、
-    # `wooldridge`は空のまま、他のフィクスチャと形を揃える。
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

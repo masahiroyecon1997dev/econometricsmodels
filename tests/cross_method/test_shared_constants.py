@@ -76,6 +76,7 @@ from benchmark.panel import (
     fe_iv_cases,
     fe_iv_datasets,
     fe_iv_gmm_cases,
+    fe_iv_real,
     re_cases,
     re_gls_cases,
     re_residuals_cases,
@@ -613,6 +614,57 @@ def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
         "parzen": [None, 1, 3, 9],
         "qs": [None, 1, 3, 9, 0.5, 2.5],
     }
+
+
+def test_fe_iv_real_data_cases_are_unchanged():
+    # 実データ（`wooldridge`パッケージ。CSVに固定しない）のケース。フィクスチャは同じ定数から作るので、
+    # 件数と中身をここで固定する。DK・時点でのクラスターは、時点数が傾き係数の数以下で作らない。
+    assert fe_iv_real.REAL_DATASETS == ("crime4", "jtrain")
+    assert fe_iv_real.real_columns("crime4") == {
+        "x_exog": [
+            "lprbconv",
+            "lprbpris",
+            "lavgsen",
+            "ldensity",
+            "d83",
+            "d84",
+            "d85",
+            "d86",
+            "d87",
+        ],
+        "x_endog": ["lprbarr"],
+        "instruments": ["ltaxpc", "lmix"],
+    }
+    assert fe_iv_real.real_columns("jtrain") == {
+        "x_exog": ["d88", "d89"],
+        "x_endog": ["hrsemp"],
+        "instruments": ["grant", "grant_1"],
+    }
+    # 行数と個体数・時点数（`jtrain`は欠損行と単一観測の1社を除いた後）。
+    assert fe_iv_real.real_frame("crime4").shape == (630, 15)
+    assert fe_iv_real.real_dimensions("crime4") == (90, 7)
+    assert fe_iv_real.real_frame("jtrain").shape == (139, 8)
+    assert fe_iv_real.real_dimensions("jtrain") == (47, 3)
+    covs = {
+        "fixest": ["classical", "cluster", "hc1"],
+        "dummy": ["classical", "hc1", "hc2", "hc3"],
+        "plm": ["classical", "cluster", "hc1"],
+        "ivdiag": ["classical", "cluster", "hc1"],
+    }
+    counts = {"fixest": 6, "dummy": 8, "plm": 6, "ivdiag": 6}
+    for reference, keys in covs.items():
+        cases = fe_iv_cases.real_cases(reference)
+        assert sorted({c.cov.key for c in cases}) == keys, reference
+        assert len(cases) == counts[reference], reference
+    gmm = {
+        fe_iv_gmm_cases.real_primary_cases: 12,
+        fe_iv_gmm_cases.real_reduction_cases: 12,
+        fe_iv_gmm_cases.real_c_stat_cases: 12,
+        fe_iv_gmm_cases.real_ivreg2r_hansen_j_cases: 4,
+        fe_iv_gmm_cases.real_ivreg2r_c_stat_cases: 8,
+    }
+    for builder, count in gmm.items():
+        assert len(builder()) == count, builder.__name__
 
 
 def test_dk_kernel_ivreg2r_cases_cover_the_three_kernels_without_the_bw_max():

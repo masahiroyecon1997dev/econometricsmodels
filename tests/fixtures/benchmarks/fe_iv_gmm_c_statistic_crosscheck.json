@@ -471,10 +471,107 @@
       }
     }
   },
-  "wooldridge": {},
+  "wooldridge": {
+    "crime4": {
+      "classical": {
+        "variables": {
+          "statistic": 4.487250357787122,
+          "p_value": 0.034148560556059686,
+          "df": 1,
+          "j_with_tested": 5.007317224766228,
+          "j_without_tested": 0.5200668669791083
+        },
+        "instruments": {
+          "statistic": 0.47686785007450794,
+          "p_value": 0.4898444876571021,
+          "df": 1,
+          "j_with_tested": 0.47686785007450794,
+          "j_without_tested": 0.0
+        },
+        "both": {
+          "statistic": 5.007317224766228,
+          "p_value": 0.08178523013419753,
+          "df": 2,
+          "j_with_tested": 5.007317224766228,
+          "j_without_tested": 0.0
+        }
+      },
+      "cluster": {
+        "variables": {
+          "statistic": 2.27283887706933,
+          "p_value": 0.13165853656299228,
+          "df": 1,
+          "j_with_tested": 2.88308937043633,
+          "j_without_tested": 0.610250493366999
+        },
+        "instruments": {
+          "statistic": 0.49049423582081,
+          "p_value": 0.483706919984909,
+          "df": 1,
+          "j_with_tested": 0.49049423582081,
+          "j_without_tested": 0.0
+        },
+        "both": {
+          "statistic": 2.88308937043633,
+          "p_value": 0.2365620623910543,
+          "df": 2,
+          "j_with_tested": 2.88308937043633,
+          "j_without_tested": 0.0
+        }
+      }
+    },
+    "jtrain": {
+      "classical": {
+        "variables": {
+          "statistic": 0.12050225884141087,
+          "p_value": 0.728490386526593,
+          "df": 1,
+          "j_with_tested": 3.263345016590269,
+          "j_without_tested": 3.142842757748855
+        },
+        "instruments": {
+          "statistic": 3.1364493782091727,
+          "p_value": 0.0765603083798383,
+          "df": 1,
+          "j_with_tested": 3.1364493782091727,
+          "j_without_tested": 0.0
+        },
+        "both": {
+          "statistic": 3.263345016590269,
+          "p_value": 0.19560215417153948,
+          "df": 2,
+          "j_with_tested": 3.263345016590269,
+          "j_without_tested": 0.0
+        }
+      },
+      "cluster": {
+        "variables": {
+          "statistic": 0.0587913686484691,
+          "p_value": 0.8084165307414534,
+          "df": 1,
+          "j_with_tested": 1.65883507538035,
+          "j_without_tested": 1.60004370673188
+        },
+        "instruments": {
+          "statistic": 1.59218869573986,
+          "p_value": 0.2070137087902582,
+          "df": 1,
+          "j_with_tested": 1.59218869573986,
+          "j_without_tested": 0.0
+        },
+        "both": {
+          "statistic": 1.65883507538035,
+          "p_value": 0.43630334257795844,
+          "df": 2,
+          "j_with_tested": 1.65883507538035,
+          "j_without_tested": 0.0
+        }
+      }
+    }
+  },
   "_meta": {
     "method": "fe_iv_gmm_c_statistic",
-    "generated_at": "2026-12-03T02:07:29.111304+00:00",
+    "generated_at": "2026-12-12T04:47:22.503236+00:00",
     "reference": "momentfit (R, within-transformed data)",
     "r_version": "4.5.3",
     "momentfit_version": "1.0.1",

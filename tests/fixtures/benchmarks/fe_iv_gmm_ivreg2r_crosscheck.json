@@ -405,10 +405,99 @@
       }
     }
   },
-  "wooldridge": {},
+  "wooldridge": {
+    "crime4": {
+      "hansen_j": {
+        "two_step_classical": {
+          "classical": {
+            "statistic": 0.476867850074504,
+            "df": 1,
+            "p_value": 0.489844487657104
+          }
+        },
+        "two_step_cluster": {
+          "classical": {
+            "statistic": 0.490494235820807,
+            "df": 1,
+            "p_value": 0.48370691998491
+          }
+        }
+      },
+      "c_stat": {
+        "classical": {
+          "variables": {
+            "statistic": 4.48725035778714,
+            "df": 1,
+            "p_value": 0.0341485605560594
+          },
+          "instruments": {
+            "statistic": 0.476867850074504,
+            "df": 1,
+            "p_value": 0.489844487657104
+          }
+        },
+        "cluster": {
+          "variables": {
+            "statistic": 2.27283887706933,
+            "df": 1,
+            "p_value": 0.131658536562993
+          },
+          "instruments": {
+            "statistic": 0.490494235820807,
+            "df": 1,
+            "p_value": 0.48370691998491
+          }
+        }
+      }
+    },
+    "jtrain": {
+      "hansen_j": {
+        "two_step_classical": {
+          "classical": {
+            "statistic": 3.13644937820917,
+            "df": 1,
+            "p_value": 0.0765603083798382
+          }
+        },
+        "two_step_cluster": {
+          "classical": {
+            "statistic": 1.59218869573986,
+            "df": 1,
+            "p_value": 0.207013708790261
+          }
+        }
+      },
+      "c_stat": {
+        "classical": {
+          "variables": {
+            "statistic": 0.12050225884142,
+            "df": 1,
+            "p_value": 0.728490386526584
+          },
+          "instruments": {
+            "statistic": 3.13644937820917,
+            "df": 1,
+            "p_value": 0.0765603083798382
+          }
+        },
+        "cluster": {
+          "variables": {
+            "statistic": 0.0587913686484676,
+            "df": 1,
+            "p_value": 0.808416530741456
+          },
+          "instruments": {
+            "statistic": 1.59218869573986,
+            "df": 1,
+            "p_value": 0.207013708790261
+          }
+        }
+      }
+    }
+  },
   "_meta": {
     "method": "fe_iv_gmm",
-    "generated_at": "2026-12-12T00:21:36.071019+00:00",
+    "generated_at": "2026-12-12T04:48:00.591931+00:00",
     "reference": "ivreg2r (R, within-transformed data)",
     "ivreg2r_version": "0.1.0",
     "note": "固定効果を除いた列に定数項なしの2段階GMM（gmm2s）を当て、dofminusに吸収した効果の数を渡す（xtivreg2, feと同じ規則）。classical・robust重みはn/(n-n_absorbed)倍のSの尺度、cluster重みは補正なし。hansen_jはdiagnostics()のoverid、c_statは内生変数だけの検定がendogeneity、操作変数だけの検定がorthog、両方の検定は検定する内生変数を外生変数側に移した式へのorthog。"

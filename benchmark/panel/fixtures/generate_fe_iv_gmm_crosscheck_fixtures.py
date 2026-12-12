@@ -30,7 +30,12 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.panel.fe_iv_gmm_cases import GmmCase, crosscheck_cases
+from benchmark.panel.fe_iv_gmm_cases import (
+    GmmCase,
+    crosscheck_cases,
+    real_primary_cases,
+)
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.within_gmm_r import run_within_momentfit
 
 _MAX_WORKERS = 4
@@ -50,7 +55,7 @@ def _r(expression: str) -> str:
 
 
 def build_fixtures() -> dict:
-    cases = crosscheck_cases()
+    cases = [*crosscheck_cases(), *real_primary_cases()]
     with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as pool:
         results = list(pool.map(_run, cases))
     fixtures: dict = {}
@@ -76,7 +81,7 @@ def build_fixtures() -> dict:
             "classical・robust重みとone_stepで(n-n_absorbed)/nを掛けた本実装の尺度。z分布・chi2。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

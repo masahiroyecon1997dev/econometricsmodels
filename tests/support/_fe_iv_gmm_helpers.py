@@ -82,8 +82,9 @@ def expected_dk_bandwidth(case: GmmCase) -> int:
 
 
 def leaf(fixtures: dict, case) -> dict:
-    """フィクスチャの`synthetic`からケースの葉を引く。"""
-    node = fixtures["synthetic"]
+    """フィクスチャからケースの葉を引く（合成データは`synthetic`、実データは`wooldridge`の下）。"""
+    base = getattr(case, "base", case)
+    node = fixtures["wooldridge" if base.is_real else "synthetic"]
     for key in case.path:
         node = node[key]
     return node

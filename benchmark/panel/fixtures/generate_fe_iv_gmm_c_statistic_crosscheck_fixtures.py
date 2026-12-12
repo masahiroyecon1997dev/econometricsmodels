@@ -26,7 +26,12 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.panel.fe_iv_gmm_cases import CStatCase, c_stat_cases
+from benchmark.panel.fe_iv_gmm_cases import (
+    CStatCase,
+    c_stat_cases,
+    real_c_stat_cases,
+)
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.within_c_stat_ref import (
     run_within_c_stat_momentfit,
 )
@@ -49,7 +54,7 @@ def _r(expression: str) -> str:
 
 
 def build_fixtures() -> dict:
-    cases = c_stat_cases()
+    cases = [*c_stat_cases(), *real_c_stat_cases()]
     with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as pool:
         results = list(pool.map(_run, cases))
     fixtures: dict = {}
@@ -71,7 +76,7 @@ def build_fixtures() -> dict:
             "固定効果を除いた列に定数項なしの式でmomentfitの部品を当てる（run_momentfit_c_stat.R）。classical・robust重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

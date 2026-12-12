@@ -27,9 +27,10 @@ import pytest
 from _assertions import assert_close
 from _constants import BENCHMARKS_DIR
 from _fe_iv_gmm_helpers import fit_c_stat_case, leaf
+from _fe_iv_helpers import real_leaf_paths
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_gmm_cases import c_stat_cases
+from benchmark.panel.fe_iv_gmm_cases import c_stat_cases, real_c_stat_cases
 
 _TOL = TOLERANCES["fe_iv_gmm_c_statistic"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
@@ -39,7 +40,8 @@ _p_close = partial(
     assert_close, rtol=_TOL["rtol_p_value"], atol=_TOL["atol_p_value"]
 )
 
-CASES = c_stat_cases()
+# 合成データと実データ（`real_c_stat_cases()`。`wooldridge`の下の葉を`leaf()`が引き分ける）。
+CASES = [*c_stat_cases(), *real_c_stat_cases()]
 REFERENCES = {
     "numpy_oracle": "fe_iv_gmm_c_statistic.json",
     "momentfit": "fe_iv_gmm_c_statistic_crosscheck.json",
@@ -77,3 +79,13 @@ def test_c_stat_matches_the_reference(fixtures, case, reference) -> None:
         ref["j_without_tested"],
         f"{label}/j_without_tested",
     )
+
+
+@pytest.mark.parametrize("reference", REFERENCES)
+def test_the_fixture_holds_exactly_the_real_data_leaves(
+    fixtures, reference
+) -> None:
+    """実データの葉が、ケースと過不足なく一致すること（ケースが減っても古い葉が黙って残らない）。"""
+    assert real_leaf_paths(fixtures[reference]) == {
+        c.path for c in CASES if c.base.is_real
+    }

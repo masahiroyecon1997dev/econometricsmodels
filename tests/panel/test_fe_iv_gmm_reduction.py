@@ -36,8 +36,9 @@ from _fe_iv_gmm_helpers import fit_case, leaf
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_cases import plm_cases
+from benchmark.panel.fe_iv_cases import plm_cases, real_cases
 from benchmark.panel.fe_iv_gmm_cases import (
+    real_reduction_cases,
     reduction_cases,
     reduction_hc_cases,
 )
@@ -45,9 +46,10 @@ from benchmark.panel.fe_iv_gmm_cases import (
 _TOL = TOLERANCES["fe_iv_gmm_reduction"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
 
-CASES = reduction_cases()
+# 合成データと実データ（`real_reduction_cases()`）。
+CASES = [*reduction_cases(), *real_reduction_cases()]
 # plmが参照にできる`cov_type`（`plm_cases()`のキー）。
-_PLM_PATHS = {case.path for case in plm_cases()}
+_PLM_PATHS = {case.path for case in [*plm_cases(), *real_cases("plm")]}
 REFERENCES = {
     "fixest": ("fe_iv.json", lambda case: True),
     "plm": (
@@ -83,6 +85,7 @@ class _Fe2slsLeaf:
     def __init__(self, case, cov: str | None = None) -> None:
         path = case.base.path
         self.path = path if cov is None else (*path[:-1], cov)
+        self.is_real = case.base.is_real
 
 
 def _fe_iv_leaf(fixtures: dict, case) -> dict:

@@ -37,7 +37,10 @@ from _tolerances import TOLERANCES
 from benchmark.panel.fe_iv_gmm_cases import (
     ivreg2r_c_stat_cases,
     ivreg2r_hansen_j_cases,
+    real_ivreg2r_c_stat_cases,
+    real_ivreg2r_hansen_j_cases,
 )
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 
 _TOL = TOLERANCES["fe_iv_gmm_ivreg2r_crosscheck"]
 _close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
@@ -47,6 +50,8 @@ _p_close = partial(
 
 J_CASES = ivreg2r_hansen_j_cases()
 C_CASES = ivreg2r_c_stat_cases()
+REAL_J_CASES = real_ivreg2r_hansen_j_cases()
+REAL_C_CASES = real_ivreg2r_c_stat_cases()
 
 
 @pytest.fixture(scope="module")
@@ -67,8 +72,14 @@ def _paths(node: dict, prefix: tuple[str, ...] = ()) -> set[tuple[str, ...]]:
 
 
 def _leaf(fixtures: dict, section: str, case) -> dict:
-    node = fixtures["synthetic"][section]
-    for key in case.path:
+    """合成データは`synthetic/<section>/<構造>/...`、実データは`wooldridge/<データ名>/<section>/...`。"""
+    if case.base.is_real:
+        node = fixtures["wooldridge"][case.base.scenario][section]
+        path = case.path[1:]
+    else:
+        node = fixtures["synthetic"][section]
+        path = case.path
+    for key in path:
         node = node[key]
     return node
 
@@ -78,6 +89,28 @@ def _leaf(fixtures: dict, section: str, case) -> dict:
 
 @pytest.mark.parametrize("case", J_CASES, ids=lambda case: case.label)
 def test_hansen_j_matches_ivreg2r(fixtures, case) -> None:
+    _check_hansen_j(fixtures, case)
+
+
+@pytest.mark.parametrize("case", C_CASES, ids=lambda case: case.label)
+def test_c_stat_matches_ivreg2r(fixtures, case) -> None:
+    _check_c_stat(fixtures, case)
+
+
+# ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
+
+
+@pytest.mark.parametrize("case", REAL_J_CASES, ids=lambda case: case.label)
+def test_real_data_hansen_j_matches_ivreg2r(fixtures, case) -> None:
+    _check_hansen_j(fixtures, case)
+
+
+@pytest.mark.parametrize("case", REAL_C_CASES, ids=lambda case: case.label)
+def test_real_data_c_stat_matches_ivreg2r(fixtures, case) -> None:
+    _check_c_stat(fixtures, case)
+
+
+def _check_hansen_j(fixtures, case) -> None:
     res = fit_case(case)
     ref = _leaf(fixtures, "hansen_j", case)
     label = case.label
@@ -87,8 +120,7 @@ def test_hansen_j_matches_ivreg2r(fixtures, case) -> None:
     _p_close(res.overid_p_value, ref["p_value"], f"{label}/hansen_j_p_value")
 
 
-@pytest.mark.parametrize("case", C_CASES, ids=lambda case: case.label)
-def test_c_stat_matches_ivreg2r(fixtures, case) -> None:
+def _check_c_stat(fixtures, case) -> None:
     res = fit_c_stat_case(case)
     ref = _leaf(fixtures, "c_stat", case)
     label = case.label
@@ -103,3 +135,15 @@ def test_the_fixture_holds_exactly_the_leaves_of_the_cases(fixtures) -> None:
     synthetic = fixtures["synthetic"]
     assert _paths(synthetic["hansen_j"]) == {c.path for c in J_CASES}
     assert _paths(synthetic["c_stat"]) == {c.path for c in C_CASES}
+    real = fixtures["wooldridge"]
+    assert set(real) == set(REAL_DATASETS)
+    assert {
+        (name, *path)
+        for name, sections in real.items()
+        for path in _paths(sections["hansen_j"])
+    } == {c.path for c in REAL_J_CASES}
+    assert {
+        (name, *path)
+        for name, sections in real.items()
+        for path in _paths(sections["c_stat"])
+    } == {c.path for c in REAL_C_CASES}

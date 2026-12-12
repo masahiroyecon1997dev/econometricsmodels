@@ -48,10 +48,11 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR
 from _fe_iv_gmm_helpers import expected_dk_bandwidth, fit_case, leaf
+from _fe_iv_helpers import real_leaf_paths
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_gmm_cases import primary_cases
+from benchmark.panel.fe_iv_gmm_cases import primary_cases, real_primary_cases
 
 _TOL = TOLERANCES["fe_iv_gmm_reference"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
@@ -64,7 +65,8 @@ _p_dict_close = partial(
     assert_dict_close, rtol=_TOL["rtol_p_value"], atol=_TOL["atol_p_value"]
 )
 
-CASES = primary_cases()
+# 合成データと実データ（`real_primary_cases()`。`wooldridge`の下の葉を`leaf()`が引き分ける）。
+CASES = [*primary_cases(), *real_primary_cases()]
 R_SQUARED = ("r_squared_within", "r_squared_between", "r_squared_overall")
 
 
@@ -145,3 +147,10 @@ def test_r_squared_matches_the_structural_residual_based_reference(
         return
     for field in R_SQUARED:
         _close(getattr(res, field), ref[field], f"{case.label}/{field}")
+
+
+def test_the_fixture_holds_exactly_the_real_data_leaves(fixtures) -> None:
+    """実データの葉が、ケースと過不足なく一致すること（ケースが減っても古い葉が黙って残らない）。"""
+    assert real_leaf_paths(fixtures) == {
+        c.path for c in CASES if c.base.is_real
+    }

@@ -32,10 +32,14 @@ from _assertions import (
 from _constants import BENCHMARKS_DIR
 from _fe_iv_gmm_helpers import fit_case, leaf
 from _fe_iv_helpers import fit_case as fit_two_sls_case
+from _fe_iv_helpers import real_leaf_paths
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_gmm_cases import crosscheck_cases
+from benchmark.panel.fe_iv_gmm_cases import (
+    crosscheck_cases,
+    real_primary_cases,
+)
 
 _TOL = TOLERANCES["fe_iv_gmm_crosscheck"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
@@ -48,7 +52,8 @@ _p_dict_close = partial(
     assert_dict_close, rtol=_TOL["rtol_p_value"], atol=_TOL["atol_p_value"]
 )
 
-CASES = crosscheck_cases()
+# 合成データと実データ（`real_primary_cases()`。`wooldridge`の下の葉を`leaf()`が引き分ける）。
+CASES = [*crosscheck_cases(), *real_primary_cases()]
 
 
 @pytest.fixture(scope="module")
@@ -111,7 +116,9 @@ _TWO_SLS_OVERID_CASES = [
 def test_the_two_sls_overid_cases_cover_both_weights() -> None:
     weights = {case.spec.weight for case in _TWO_SLS_OVERID_CASES}
     assert weights == {"robust", "cluster"}
-    assert len(_TWO_SLS_OVERID_CASES) == 10
+    # 合成データ10件（`robust`・`cluster`の重み）と、実データ2件（`crime4`・`jtrain`の`cluster`の重み。
+    # 実データは`robust`重みを持たない）。
+    assert len(_TWO_SLS_OVERID_CASES) == 12
 
 
 @pytest.mark.parametrize(
@@ -131,3 +138,10 @@ def test_two_sls_overid_matches_momentfit(fixtures, case) -> None:
     assert res.overid_df == ref["overid_df"], label
     _close(res.overid_statistic, ref["overid_statistic"], f"{label}/overid")
     _p_close(res.overid_p_value, ref["overid_p_value"], f"{label}/overid_p")
+
+
+def test_the_fixture_holds_exactly_the_real_data_leaves(fixtures) -> None:
+    """実データの葉が、ケースと過不足なく一致すること（ケースが減っても古い葉が黙って残らない）。"""
+    assert real_leaf_paths(fixtures) == {
+        c.path for c in CASES if c.base.is_real
+    }

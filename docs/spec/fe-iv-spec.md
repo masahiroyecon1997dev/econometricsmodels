@@ -299,8 +299,8 @@ GMMも第一段階を点推定の前に回すので、共線な外生変数・�
 
 ### 6.1 構成
 
-`tests/panel/test_fe_iv_{api,binding,reference,dummy_crosscheck,plm_crosscheck,weak_diagnostics_crosscheck,validation}.py`、
-`test_fe_iv_gmm_{api,binding,reference,crosscheck,c_statistic,reduction,validation,first_stage,fixed_effects}.py`、`test_fe_iv_c_statistic_2sls.py`、`tests/support/_fe_iv_helpers.py`（`overidentified_panel`: 過剰識別の合成パネル）・`_fe_iv_gmm_helpers.py`、許容誤差は`_tolerances_panel.py`のキー。
+`tests/panel/test_fe_iv_{api,binding,reference,dummy_crosscheck,plm_crosscheck,weak_diagnostics_crosscheck,dk_diagnostics_crosscheck,dk_kernel_ivreg2r_crosscheck,validation}.py`、
+`test_fe_iv_gmm_{api,binding,reference,crosscheck,ivreg2r_crosscheck,c_statistic,reduction,validation,first_stage,fixed_effects}.py`、`test_fe_iv_c_statistic_2sls.py`、`tests/support/_fe_iv_helpers.py`（`overidentified_panel`: 過剰識別の合成パネル）・`_fe_iv_gmm_helpers.py`、許容誤差は`_tolerances_panel.py`のキー。
 過剰識別検定のengineのテストは`two_sls/fit/tests/overid.rs`（`cov_type`ごと）と`sargan.rs`。
 `test_*_binding.py`は`_lib`を直接見る（ダミー変数を明示したnumpy実装との照合・配線）、`test_*_validation.py`は入力検証。engineの単体テストは`engine/src/panel/fe_iv/`の`mod tests`
 （`fe_iv/two_sls/fit/tests/`の`lsdv`・`overid`・`sargan`・`wu_hausman`・`weak_instruments`、`gmm/`）。
@@ -328,14 +328,14 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 クラスターの全ケース（`cluster_overid_cases()`、`fe_iv_overid_crosscheck.json`）で比べる。凍結シナリオの過剰識別は全て自由度1なので、`multi_endog`のCSVで
 内生変数を1個にした自由度2のケース（`overid_df2_cases()`）を足してある（`fixest_cases()`に入れるとFE-GMM等のケースも増えるので別にする）。独立クロスチェックは
 `plm(y ~ x | x2 + z, model = "within")`（1-wayの標準誤差）、`linearmodels.IV2SLS`にダミーを明示した2SLS（LSDV。係数・古典/HC1の標準誤差・Sargan・Wu-Hausman・部分F・CD・KP・R²。
-`PanelOLS._rsquared(params)`でR²）、`ivreg2r`（DKのrk LM・rk Wald F。`ivreg2r_dk_cases()`の全ケースで、全水準のダミーを外生変数に入れ、`dkraay`に本実装のバンド幅+1を渡す。実測3e-13。有効Fは返さない。`test_fe_iv_dk_diagnostics_crosscheck.py`。FE-GMMのHansen JとC統計量は別に、within変換後のデータに`dofminus`つきの2段階GMMを当てる: `ivreg2r_hansen_j_cases()`・`ivreg2r_c_stat_cases()`、実測3e-13）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
+`PanelOLS._rsquared(params)`でR²）、`ivreg2r`（DKのrk LM・rk Wald F。`ivreg2r_dk_cases()`の全ケースで、全水準のダミーを外生変数に入れ、`dkraay`に本実装のバンド幅+1を渡す。実測3e-13。有効Fは返さない。`test_fe_iv_dk_diagnostics_crosscheck.py`。KP統計量の内部は`kernel`によらずBartlett固定なので、この2つはBartlettだけ。DKの共分散・係数・全体のWaldは別に、`ivreg2(dkraay, kernel, small = TRUE)`で3つのカーネル（Bartlett・Parzen・QS）を比べる（`dk_kernel_cases.ivreg2r_cases()`、`test_fe_iv_dk_kernel_ivreg2r_crosscheck.py`、実測2e-13）。`small = TRUE`が本実装の小標本補正と一致するので、スクリプトに補正を書かない。`dkraay`はBartlett・Parzenが本実装のバンド幅+1、QSが同じ値で、`ivreg2r`は`dkraay <= T−1`を要求するのでBartlett・Parzenの`T−1`は比べない。`model_f`はダミーを含む全係数の検定なので、全体のWaldは傾きの係数と共分散行列から`b'V⁻¹b/q`を作る。DKでは`overid_statistic`が`None`なのでHansen Jは対象外。FE-GMMのHansen JとC統計量は別に、within変換後のデータに`dofminus`つきの2段階GMMを当てる: `ivreg2r_hansen_j_cases()`・`ivreg2r_c_stat_cases()`、実測3e-13）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
 `benchmark/iv/references/mop_oracle.py`にダミーを外生変数として渡す。
 
 **FE-GMM**: 主は`linearmodels.IVGMM`をwithin変換後のデータ（切片なし）に適用（係数・重み・Hansen J・反復回数）。標準誤差は漸近共分散×小標本補正のスカラー（手書き）。
 独立クロスチェックは`momentfit`（baseline系の全重み・全`gmm_type`とC統計量）。`fixest`・`plm`・`PanelOLS`にGMMは無い（`plm`には動的パネル用の`pgmm`のみ）。自前の部分は2つで、
 (1)within変換（群の平均、または2列以上でダミー変数行列への`numpy.linalg.lstsq`。本体の交互射影とは別の方法）、(2)標準誤差の小標本補正のスカラー倍。(2)は還元で独立に押さえる:
 `one_step`と`two_step`の`classical`重みは過剰識別でもFE-2SLSと同じ係数・標準誤差・共分散を返し（サンドイッチは重みの定数倍に依らない）、Hansen JはFE-2SLSのSarganになる。
-還元をFE-2SLSの全ケースに広げ、`fixest`・`plm`で小標本補正・`K`・Jの分子を確かめる。未確認で残るのは、過剰識別のrobust・cluster重みとの組合せ。
+還元をFE-2SLSの全ケースに広げ、`fixest`・`plm`で小標本補正・`K`・Jの分子と、`n_obs`・`df_model`・`df_resid`・吸収した効果の数を確かめる。過剰識別のrobust・cluster重みとの組合せ（Hansen JとC統計量の再スケールを含む）は、`ivreg2r`（`dofminus`）で確かめる。R²は還元で比べられない（fixestのR²は第2段階の残差で作り、構造残差と定義が違う）ので、`PanelOLS._rsquared`の参照のまま（3-wayは参照なし）。HC2・HC3は丁度識別だけFE-2SLSへ還元でき（`reduction_hc_cases()`、`ivreg` + `sandwich`と比べる）、過剰識別ではFE-2SLSのレバレッジが`X̂`、FE-GMMが`Z̃`のハット行列で標準誤差が約0.2〜0.5%違うので、numpyの手計算だけが参照。
 
 **`fixest`の落とし穴（参照スクリプトの設定）**:
 - `cd`は本実装と一致しない（baselineで206.9対172.7。自由度が違う。3.3の「ivDiagのクラスターの`K`」）。`kpr`はiid、または内生変数と操作変数が同数のときだけ実装され、rk LM・rk Wald Fのどちらにも一致しないので使わない。
@@ -362,7 +362,11 @@ DKは時点数が傾き係数の数を超えるケースだけ作る。時点ラ
 （`default_rng([seed, 7])`）から作り、既存シナリオの凍結CSVを変えない。
 
 `estimator="gmm"`: FEIVの20シナリオ（凍結CSVを流用）の`two_step`・`cluster`重みの推定に加え、baseline・多内生変数・不均衡・2-way・不均衡な2-way・3-wayの6構造で他の重み・`gmm_type`
-（iteratedはrobust・cluster重みだけ。classical重みの反復は2SLSと同じ）。実データは含めない。
+（iteratedはrobust・cluster重みだけ。classical重みの反復は2SLSと同じ）。時点が多く個体が少ない`long_panel`（20時点・12個体）も、主リファレンスと`momentfit`に足す（classical・HC1・個体クラスターだけ）。
+
+偏ったクラスター（`region_uneven`。大きさ2・3・5・10・20）は、1-wayのbaselineに加えて2-wayのbaselineと3-wayでも`fixest`と比べる（群の大きさが違うときの`K`の数え方）。連結成分が複数の不均衡2-wayと、`n − neffects`が小さいSargan（境界）は、データ生成器に新しいシナリオが要るので未対応。
+
+**実データ**（`wooldridge`パッケージ。CSVに固定せず、テストのたびにロードする）: `crime4`（90郡×7年、釣り合い、630行。`lcrmrte`を`lprbarr`に、操作変数`ltaxpc`・`lmix`、外生変数`lprbconv`・`lprbpris`・`lavgsen`・`ldensity`と年ダミー）と`jtrain`（`lscrap`が観測される行から単一観測の1社を除いた139行・47社、不釣り合い。`lscrap`を`hrsemp`に、操作変数`grant`・`grant_1`、年ダミー）。どちらも個体の1-way・内生変数1個・操作変数2個（過剰識別、自由度1）。定義は`benchmark/panel/fe_iv_real.py`で、導出した列（`entity`・`time`・`y`と元の列名）を一時ディレクトリのCSVに書き、`Case.csv_path`がそれを返すので、生成スクリプト・Rスクリプト・テストは合成データと同じ経路で読む（フィクスチャは`wooldridge`の下）。DKと時点でのクラスターは、時点数（7・3）が傾き係数の数（10・3）以下で全体の検定の部分行列が特異になるので作らない。範囲: 2SLSのclassical・HC1・個体クラスターを`fixest`・`plm`・`ivDiag`、classical・HC1・HC2・HC3をダミー変数2SLSと比べ、GMMは2段階のclassical・cluster重み（`momentfit`・`ivreg2r`が持つ重み）を`IVGMM`・`momentfit`・`ivreg2r`（Hansen JとC統計量）と比べる。1段階・反復・robust重みと、第一段階のHC2・HC3は合成データだけ。
 
 **許容誤差**: FEIV `1e-8`（絶対`1e-10`）が基本。実測（FE-2SLS）: fixestに係数4e-15・標準誤差1e-12・Sargan 3e-12・rk Wald F 4e-11（`hc1`・`cluster`のHansen Jは`IVGMM`・ダミーのscore検定・`momentfit`に2e-13以下）、ダミー変数2SLSに係数7e-15・有効F（MOP）5e-11、
 ivDiagに（2-wayの不均衡パネル以外は3e-14以下、その不均衡パネルが）rk Wald F 2.0e-9・有効F 4.2e-9。`estimator="gmm"`: `IVGMM`に係数8e-14・標準誤差9e-13・共分散2e-12・信頼区間3e-10（悪条件のHC3）・Wald/J 5e-13、momentfitに係数7e-15。

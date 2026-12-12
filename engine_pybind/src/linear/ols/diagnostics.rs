@@ -180,6 +180,7 @@ pub(super) fn run_breusch_pagan_test(
     py: Python<'_>,
     variables: Option<&Bound<'_, PyAny>>,
     statistic: &str,
+    studentize: bool,
 ) -> PyResult<BreuschPaganTestOutput> {
     let version = parse_statistic_version(statistic)?;
     let variables = variables
@@ -204,7 +205,7 @@ pub(super) fn run_breusch_pagan_test(
     // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
     py.detach(|| {
         let z_columns = extract_f64_columns(&df, z_names, ColumnSource::new(z_argument, "data"))?;
-        let result = breusch_pagan_test(&z_columns, z_names, &model.residuals)
+        let result = breusch_pagan_test(&z_columns, z_names, &model.residuals, studentize)
             .map_err(least_squares_error_to_pyerr)?;
 
         let (statistic, p_value, df_denom, distribution) = select_statistic(&result, version);

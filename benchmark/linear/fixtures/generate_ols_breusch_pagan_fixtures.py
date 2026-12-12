@@ -1,7 +1,8 @@
 """Breusch-Pagan検定のフィクスチャ（tests/fixtures/benchmarks/ols_breusch_pagan.json）を
 生成する。
 
-主リファレンスはstatsmodelsの`het_breuschpagan(robust=True)`（`benchmark/linear/
+主リファレンスはstatsmodelsの`het_breuschpagan`（`robust=True`がKoenker版、`robust=False`が
+元のBreusch-Pagan版。`benchmark/linear/
 references/statsmodels_breusch_pagan_ref.py`）。ケース定義（合成データのシナリオ・
 Wooldridge実データ）は`benchmark/linear/constants.py`の`BP_*`を使い、Rクロスチェック
 （`generate_ols_breusch_pagan_crosscheck_fixtures.py`）と常に同じケースを検証する。
@@ -64,7 +65,8 @@ def build_fixtures() -> dict:
         "method": "ols_breusch_pagan",
         "generated_at": datetime.now(UTC).isoformat(),
         "primary_reference": (
-            "statsmodels.stats.diagnostic.het_breuschpagan(robust=True)"
+            "statsmodels.stats.diagnostic.het_breuschpagan"
+            "(robust=True / robust=False)"
         ),
         "statsmodels_version": statsmodels.__version__,
         "note": (

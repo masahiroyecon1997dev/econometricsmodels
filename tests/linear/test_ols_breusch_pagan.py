@@ -174,6 +174,62 @@ def test_statistic_can_be_given_as_the_second_positional_argument(baseline):
     ) == fitted.breusch_pagan_test(statistic="f")
 
 
+def test_studentize_defaults_to_true(baseline):
+    fitted = baseline.fit()
+    assert fitted.breusch_pagan_test() == fitted.breusch_pagan_test(
+        studentize=True
+    )
+
+
+def test_studentize_false_changes_only_the_lm_statistic(baseline):
+    """元のBreusch-Pagan版（`ESS / 2`）はLM統計量だけが変わる。F版・自由度・補助回帰の項は
+    `studentize`に依らない。"""
+    fitted = baseline.fit()
+    koenker = fitted.breusch_pagan_test()
+    original = fitted.breusch_pagan_test(studentize=False)
+
+    assert original.distribution == "chi2"
+    assert original.df_denom is None
+    assert original.df == koenker.df
+    assert original.aux_terms == koenker.aux_terms
+    assert original.dropped_terms == koenker.dropped_terms
+    assert original.statistic != koenker.statistic
+    assert original.p_value != koenker.p_value
+    assert 0.0 <= original.p_value <= 1.0
+
+    f_koenker = fitted.breusch_pagan_test(statistic="f")
+    f_original = fitted.breusch_pagan_test(statistic="f", studentize=False)
+    assert f_original == f_koenker
+
+
+def test_studentize_false_matches_half_the_explained_sum_of_squares(baseline):
+    """`LM = ESS / 2`を、`u^2 / mean(u^2)`の補助回帰から独立に組み立てる
+    （statsmodels・Rとの照合とは別の、定義そのものの確認）。"""
+    fitted = baseline.fit()
+    df, x_cols = _synthetic("baseline")
+    resid = fitted.residuals.to_numpy()
+    y_aux = resid**2 / np.mean(resid**2)
+    exog = sm.add_constant(df.select(x_cols).to_numpy())
+    aux = sm.OLS(y_aux, exog).fit()
+
+    res = fitted.breusch_pagan_test(studentize=False)
+    _ref_close(res.statistic, aux.ess / 2.0, "ess/2")
+
+
+@pytest.mark.parametrize("scale", [1e-4, 1e4])
+def test_studentize_false_is_invariant_to_the_scale_of_y(scale):
+    """`u`を定数倍しても`u^2 / mean(u^2)`は変わらないので、LM統計量も変わらない。"""
+    df, x_cols = _synthetic("baseline")
+    base = OLS(df, y="y", x=x_cols).fit()
+    rescaled = OLS(df.with_columns(pl.col("y") * scale), y="y", x=x_cols).fit()
+
+    _ref_close(
+        rescaled.breusch_pagan_test(studentize=False).statistic,
+        base.breusch_pagan_test(studentize=False).statistic,
+        "scale",
+    )
+
+
 def test_variables_default_to_the_model_independent_variables(baseline):
     fitted = baseline.fit()
     default = fitted.breusch_pagan_test()
@@ -426,6 +482,17 @@ def test_none_statistic_raises_type_error(baseline):
     """`statistic`に`None`は渡せない（既定は`"lm"`。`variables`と違い`None`は無効）。"""
     with pytest.raises(TypeError):
         baseline.fit().breusch_pagan_test(statistic=None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("studentize", [1, 0, "yes", None, 1.0])
+def test_non_bool_studentize_raises_type_error(baseline, studentize):
+    with pytest.raises(TypeError, match="studentize"):
+        baseline.fit().breusch_pagan_test(studentize=studentize)  # type: ignore[arg-type]
+
+
+def test_studentize_cannot_be_given_as_a_positional_argument(baseline):
+    with pytest.raises(TypeError):
+        baseline.fit().breusch_pagan_test(None, "lm", False)  # type: ignore[misc]
 
 
 def test_unknown_statistic_raises_validation_error(baseline):
@@ -723,6 +790,22 @@ def _check_against(fitted, variables, ref: dict, label: str) -> None:
     assert lm.df == ref["df"], f"{label}/df"
     assert fitted.n_obs == ref["n_obs"], f"{label}/n_obs"
 
+    # 元のBreusch-Pagan版（`robust=False`）。F版は`studentize`に依らない。
+    original = fitted.breusch_pagan_test(
+        variables=variables, statistic="lm", studentize=False
+    )
+    f_original = fitted.breusch_pagan_test(
+        variables=variables, statistic="f", studentize=False
+    )
+    _ref_close(original.statistic, ref["lm_original"], f"{label}/lm_original")
+    _ref_close_p(
+        original.p_value,
+        ref["lm_original_p_value"],
+        f"{label}/lm_original_p_value",
+    )
+    assert original.df == ref["df"], f"{label}/df_original"
+    assert f_original == f, f"{label}/f_original"
+
 
 @pytest.mark.parametrize("case", list(BP_SYNTHETIC_CASES))
 def test_matches_statsmodels(reference, case):
@@ -826,6 +909,18 @@ def _check_against_r(fitted, variables, ref: dict, label: str) -> None:
     assert f.df == ref["f_df_num"], f"{label}/f_df_num"
     assert f.df_denom == ref["f_df_denom"], f"{label}/f_df_denom"
     assert fitted.n_obs == ref["n_obs"], f"{label}/n_obs"
+
+    # `bptest(studentize = FALSE)`（元のBreusch-Pagan版）。
+    original = fitted.breusch_pagan_test(
+        variables=variables, statistic="lm", studentize=False
+    )
+    _cc_close(original.statistic, ref["lm_original"], f"{label}/lm_original")
+    _cc_close_p(
+        original.p_value,
+        ref["lm_original_p_value"],
+        f"{label}/lm_original_p_value",
+    )
+    assert original.df == ref["df"], f"{label}/df_original"
 
 
 @pytest.mark.parametrize("case", list(BP_SYNTHETIC_CASES))

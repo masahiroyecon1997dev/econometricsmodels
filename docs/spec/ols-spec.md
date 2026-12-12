@@ -557,11 +557,11 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
 
 ### 3.11 `breusch_pagan_test()`（事後診断）
 
-- `OLSResults.breusch_pagan_test(*, variables: list[str] | None = None, statistic: Literal["lm", "f"] = "lm")
+- `OLSResults.breusch_pagan_test(*, variables: list[str] | None = None, statistic: Literal["lm", "f"] = "lm", studentize: bool = True)
   -> BreuschPaganTestResult`。`fit()`では計算しない事後診断（`docs/spec/inference-conventions.md`
   6章）。結果型は`DiagnosticResult`を継承した`BreuschPaganTestResult`（追加フィールドは
   `WhiteTestResult`と同じ`aux_terms`・`dropped_terms`）。`cov_type`には依存しない。
-- **定義**: 補助回帰・統計量の定義は[`docs/methods/ols.md`](../methods/ols.md)。Koenkerの標準化版のみ扱う。元のBreusch-Pagan（1979）の`ESS/2`版は誤差の正規性を仮定するため扱わない（R `bptest(studentize = TRUE)`・statsmodels `het_breuschpagan(robust = True)`の既定と同じ版）。後から`studentize`引数を足す場合は後方互換に追加できる。
+- **定義**: 補助回帰・統計量の定義は[`docs/methods/ols.md`](../methods/ols.md)。`studentize=True`（既定）はKoenkerの標準化版（R `bptest(studentize = TRUE)`・statsmodels `het_breuschpagan(robust = True)`と同じ）、`studentize=False`は元のBreusch-Pagan（1979）の`ESS/2`版（誤差の正規性を仮定する。R `bptest(studentize = FALSE)`・`robust = False`と同じ）。LM統計量だけが変わり、F版・自由度・補助回帰の項は同じ（`R²`は`u²`のスケールに依らない）。`ESS/2`は`R²·Σ(u²-m)²/(2m²)`（`m = mean(u²)`）として補助回帰の`R²`から求め、補助回帰は両版で共通。`studentize`は`bool`のみ（`None`・整数は`TypeError`）で、キーワード専用。
 - **`variables`**: 不均一分散の原因と疑う変数の列名のリスト（`x`と同じくlist渡し、式は使わない）。
   既定（`None`）はモデルの説明変数。**モデルに入っていない列や`y`列も指定できる**（拒否しない。
   BP検定の本質は`Z`を利用者が選ぶことで、R `varformula`・statsmodels `exog_het`も同じ）。型・検査は`x`と
@@ -601,7 +601,6 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
 
 - 診断検定のうち、RESET・Jarque-Bera等（別メソッドとして順次追加。時間順が必要な検定は
   時間列を必須引数とする、`docs/spec/inference-conventions.md`6章）
-- `breusch_pagan_test()`の元のBreusch-Pagan（1979）の`ESS/2`版（正規性を仮定する版）。必要になれば`studentize`引数で後方互換に追加できる
 - `white_test()`・`breusch_pagan_test()`・`breusch_godfrey_test()`のWLS・IV（`first_stage()`以外）への展開（WLSは残差が重み付きかどうかで意味が変わるため別途検討）
 - `predict()`の信頼区間・予測区間（点予測のみ対応。追加する場合は別メソッド、3.4節参照）
 - HACの完全なデータ依存バンド幅自動選択（Newey & West 1994）: 参照実装がなく数値照合手段がないため見送り

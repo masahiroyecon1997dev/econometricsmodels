@@ -3,6 +3,8 @@
     "baseline": {
       "lm": 5.217110161732041,
       "lm_p_value": 0.1565723237717845,
+      "lm_original": 5.004596876355151,
+      "lm_original_p_value": 0.17146084772761952,
       "f": 1.7433145549724127,
       "f_p_value": 0.1571983369474091,
       "df": 3,
@@ -10,9 +12,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.311990+00:00",
+        "generated_at": "2026-12-12T00:31:58.047816+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -30,6 +35,8 @@
     "baseline_k1": {
       "lm": 2.3544773403315067,
       "lm_p_value": 0.12492374846500931,
+      "lm_original": 2.5597503781406203,
+      "lm_original_p_value": 0.10961589006662677,
       "f": 2.356154455521903,
       "f_p_value": 0.12542451943008845,
       "df": 1,
@@ -37,9 +44,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.316982+00:00",
+        "generated_at": "2026-12-12T00:31:58.052316+00:00",
         "y": "y",
         "x": [
           "x1"
@@ -53,6 +63,8 @@
     "small_n": {
       "lm": 4.422197718524115,
       "lm_p_value": 0.21933594836866577,
+      "lm_original": 4.679630612162491,
+      "lm_original_p_value": 0.1968164611102661,
       "f": 1.5140168088306716,
       "f_p_value": 0.2490670969244126,
       "df": 3,
@@ -60,9 +72,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.320922+00:00",
+        "generated_at": "2026-12-12T00:31:58.056641+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -80,6 +95,8 @@
     "high_variance": {
       "lm": 5.217110161732041,
       "lm_p_value": 0.1565723237717845,
+      "lm_original": 5.004596876355208,
+      "lm_original_p_value": 0.17146084772761527,
       "f": 1.743314554972418,
       "f_p_value": 0.15719833694740792,
       "df": 3,
@@ -87,9 +104,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.325691+00:00",
+        "generated_at": "2026-12-12T00:31:58.061711+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -107,6 +127,8 @@
     "heteroskedastic": {
       "lm": 4.903655056282819,
       "lm_p_value": 0.17898947058361714,
+      "lm_original": 19.0645214037022,
+      "lm_original_p_value": 0.0002651276029102431,
       "f": 1.6375350863562919,
       "f_p_value": 0.17977477761936164,
       "df": 3,
@@ -114,9 +136,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.330342+00:00",
+        "generated_at": "2026-12-12T00:31:58.065634+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -134,6 +159,8 @@
     "autocorrelated": {
       "lm": 3.1027310568217947,
       "lm_p_value": 0.3760556766990983,
+      "lm_original": 2.793434431595074,
+      "lm_original_p_value": 0.4245818672708648,
       "f": 1.0323761069410626,
       "f_p_value": 0.3778652349256744,
       "df": 3,
@@ -141,9 +168,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.334805+00:00",
+        "generated_at": "2026-12-12T00:31:58.069627+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -161,6 +191,8 @@
     "moderate_multicollinearity": {
       "lm": 5.217110161732041,
       "lm_p_value": 0.1565723237717845,
+      "lm_original": 5.004596876355208,
+      "lm_original_p_value": 0.17146084772761527,
       "f": 1.7433145549724114,
       "f_p_value": 0.1571983369474093,
       "df": 3,
@@ -168,9 +200,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.339126+00:00",
+        "generated_at": "2026-12-12T00:31:58.073894+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -188,6 +223,8 @@
     "high_condition_number": {
       "lm": 5.217110161732097,
       "lm_p_value": 0.156572323771781,
+      "lm_original": 5.004596876355208,
+      "lm_original_p_value": 0.17146084772761527,
       "f": 1.7433145549724314,
       "f_p_value": 0.15719833694740534,
       "df": 3,
@@ -195,9 +232,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.343904+00:00",
+        "generated_at": "2026-12-12T00:31:58.078734+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -215,6 +255,8 @@
     "scale_variance_mild": {
       "lm": 5.217110161731931,
       "lm_p_value": 0.15657232377179162,
+      "lm_original": 5.004596876355038,
+      "lm_original_p_value": 0.17146084772762754,
       "f": 1.7433145549723787,
       "f_p_value": 0.1571983369474159,
       "df": 3,
@@ -222,9 +264,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.349299+00:00",
+        "generated_at": "2026-12-12T00:31:58.083349+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -242,6 +287,8 @@
     "many_regressors": {
       "lm": 17.636567079525378,
       "lm_p_value": 0.6113356308925961,
+      "lm_original": 16.390258172105632,
+      "lm_original_p_value": 0.6921372836074448,
       "f": 0.8756795244557268,
       "f_p_value": 0.6188625002278909,
       "df": 20,
@@ -249,9 +296,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.360594+00:00",
+        "generated_at": "2026-12-12T00:31:58.093765+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -303,6 +353,8 @@
     "outlier_regressor": {
       "lm": 1.372308340302053,
       "lm_p_value": 0.7120384525317691,
+      "lm_original": 1.2123295175432531,
+      "lm_original_p_value": 0.7500487284413125,
       "f": 0.4550254950904762,
       "f_p_value": 0.7138593362965133,
       "df": 3,
@@ -310,9 +362,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.367127+00:00",
+        "generated_at": "2026-12-12T00:31:58.100652+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -330,6 +385,8 @@
     "baseline_df1": {
       "lm": 4.125621375720571,
       "lm_p_value": 0.24821489835305152,
+      "lm_original": 1.710038582920217,
+      "lm_original_p_value": 0.6347042998735555,
       "f": 1.572782187320157,
       "f_p_value": 0.516491632754377,
       "df": 3,
@@ -337,9 +394,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.372330+00:00",
+        "generated_at": "2026-12-12T00:31:58.104646+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -357,6 +417,8 @@
     "heteroskedastic_abs_x1": {
       "lm": 104.08778459506834,
       "lm_p_value": 1.9354783355101828e-24,
+      "lm_original": 404.67442642285096,
+      "lm_original_p_value": 5.289143571914728e-90,
       "f": 130.9272983035581,
       "f_p_value": 4.459071489068788e-27,
       "df": 1,
@@ -364,9 +426,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.385540+00:00",
+        "generated_at": "2026-12-12T00:31:58.118914+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -382,6 +447,8 @@
     "heteroskedastic_no_intercept": {
       "lm": 4.328369506981955,
       "lm_p_value": 0.22811980794919573,
+      "lm_original": 10.947132822064077,
+      "lm_original_p_value": 0.012015210368598888,
       "f": 1.443745646237393,
       "f_p_value": 0.22922736995486254,
       "df": 3,
@@ -389,9 +456,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.389994+00:00",
+        "generated_at": "2026-12-12T00:31:58.123674+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -409,6 +479,8 @@
     "baseline_subset": {
       "lm": 2.240567171391039,
       "lm_p_value": 0.13443166259448003,
+      "lm_original": 2.1493001143538777,
+      "lm_original_p_value": 0.14263489696578427,
       "f": 2.241650037673814,
       "f_p_value": 0.1349710756450499,
       "df": 1,
@@ -416,9 +488,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.394484+00:00",
+        "generated_at": "2026-12-12T00:31:58.130608+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -434,6 +509,8 @@
     "baseline_outside_model": {
       "lm": 2.3768998060277324,
       "lm_p_value": 0.304693202211702,
+      "lm_original": 1.9210430894280535,
+      "lm_original_p_value": 0.3826932422804755,
       "f": 1.1869617820548357,
       "f_p_value": 0.306010454814131,
       "df": 2,
@@ -441,9 +518,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.399294+00:00",
+        "generated_at": "2026-12-12T00:31:58.135573+00:00",
         "y": "y",
         "x": [
           "x1"
@@ -458,6 +538,8 @@
     "baseline_no_intercept": {
       "lm": 2.379784144362407,
       "lm_p_value": 0.4974088916769027,
+      "lm_original": 1.238322347197311,
+      "lm_original_p_value": 0.7438284571682761,
       "f": 0.7906785790941384,
       "f_p_value": 0.4994756142744893,
       "df": 3,
@@ -465,9 +547,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.403436+00:00",
+        "generated_at": "2026-12-12T00:31:58.139948+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -485,6 +570,8 @@
     "baseline_no_intercept_outside_model": {
       "lm": 161.6347552423132,
       "lm_p_value": 7.970009833606647e-36,
+      "lm_original": 132.4728838327215,
+      "lm_original_p_value": 1.7134789551519282e-29,
       "f": 118.70674456083408,
       "f_p_value": 7.2162622451268e-43,
       "df": 2,
@@ -492,9 +579,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.407468+00:00",
+        "generated_at": "2026-12-12T00:31:58.145310+00:00",
         "y": "y",
         "x": [
           "x1"
@@ -509,6 +599,8 @@
     "baseline_constant_and_duplicate": {
       "lm": 3.591320493138317,
       "lm_p_value": 0.1660178034680093,
+      "lm_original": 3.4450319745564,
+      "lm_original_p_value": 0.178616186047916,
       "f": 1.797799231535268,
       "f_p_value": 0.16673871971170512,
       "df": 2,
@@ -516,9 +608,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.412000+00:00",
+        "generated_at": "2026-12-12T00:31:58.150566+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -537,6 +632,8 @@
     "hprice1": {
       "lm": 14.092385504350242,
       "lm_p_value": 0.0027820595556890867,
+      "lm_original": 30.022730368941552,
+      "lm_original_p_value": 1.3649466139872642e-06,
       "f": 5.338919363241418,
       "f_p_value": 0.002047744420936068,
       "df": 3,
@@ -544,9 +641,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.435905+00:00",
+        "generated_at": "2026-12-12T00:31:58.180924+00:00",
         "y": "price",
         "x": [
           "lotsize",
@@ -564,6 +664,8 @@
     "hprice1_log": {
       "lm": 4.223248117304391,
       "lm_p_value": 0.2383445905811842,
+      "lm_original": 10.688603136550455,
+      "lm_original_p_value": 0.013534585404839346,
       "f": 1.4115007400871553,
       "f_p_value": 0.2451454173524524,
       "df": 3,
@@ -571,9 +673,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.442290+00:00",
+        "generated_at": "2026-12-12T00:31:58.185764+00:00",
         "y": "lprice",
         "x": [
           "llotsize",
@@ -591,6 +696,8 @@
     "wage1": {
       "lm": 10.761205855317458,
       "lm_p_value": 0.013089754002949181,
+      "lm_original": 16.015744662165957,
+      "lm_original_p_value": 0.0011255868695951015,
       "f": 3.634139820417786,
       "f_p_value": 0.01285541706275208,
       "df": 3,
@@ -598,9 +705,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.451042+00:00",
+        "generated_at": "2026-12-12T00:31:58.192753+00:00",
         "y": "lwage",
         "x": [
           "educ",
@@ -618,6 +728,8 @@
     "wage1_outside_model": {
       "lm": 14.454422147620761,
       "lm_p_value": 0.0007265443186825246,
+      "lm_original": 18.566969613621723,
+      "lm_original_p_value": 9.294665729795208e-05,
       "f": 7.389041280489004,
       "f_p_value": 0.0006846701956276554,
       "df": 2,
@@ -625,9 +737,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.458514+00:00",
+        "generated_at": "2026-12-12T00:31:58.199824+00:00",
         "y": "lwage",
         "x": [
           "educ",
@@ -643,6 +758,8 @@
     "mroz": {
       "lm": 24.22405777999831,
       "lm_p_value": 0.0010404864352700812,
+      "lm_original": 12.00773220874612,
+      "lm_original_p_value": 0.1003048771731423,
       "f": 3.537619334517101,
       "f_p_value": 0.0009523498128280206,
       "df": 7,
@@ -650,9 +767,12 @@
       "_meta": {
         "reference": "statsmodels",
         "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-        "robust": true,
+        "robust": [
+          true,
+          false
+        ],
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-06T03:05:21.469189+00:00",
+        "generated_at": "2026-12-12T00:31:58.210527+00:00",
         "y": "inlf",
         "x": [
           "nwifeinc",
@@ -678,8 +798,8 @@
   },
   "_meta": {
     "method": "ols_breusch_pagan",
-    "generated_at": "2026-12-06T03:05:21.469215+00:00",
-    "primary_reference": "statsmodels.stats.diagnostic.het_breuschpagan(robust=True)",
+    "generated_at": "2026-12-12T00:31:58.210551+00:00",
+    "primary_reference": "statsmodels.stats.diagnostic.het_breuschpagan(robust=True / robust=False)",
     "statsmodels_version": "0.15.0",
     "note": "補助回帰には常に定数を含める（exog_hetに定数列を足して渡す）。baseline_constant_and_duplicateは定数列・重複列を含むZだが、het_breuschpagan（LMのp値の自由度を列数-1で数える）には除いた後の列を渡す。定数・重複列を落とす挙動そのものはRと照合する。"
   }

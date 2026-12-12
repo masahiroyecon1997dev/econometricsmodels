@@ -441,15 +441,22 @@ class OLSResults:
         *,
         variables: list[str] | None = None,
         statistic: Literal["lm", "f"] = "lm",
+        studentize: bool = True,
     ) -> BreuschPaganTestResult:
         """Breusch-Pagan test for heteroskedasticity.
 
         Regresses the squared residuals on a constant and the columns
-        named in `variables`, and tests that all slopes are zero. This is
-        Koenker's studentized version (`n * R²` of the auxiliary
-        regression), which does not assume normal errors; it is the
-        version of R's `lmtest::bptest()` (default) and of statsmodels'
-        `het_breuschpagan()` (`robust=True`, default). The auxiliary
+        named in `variables`, and tests that all slopes are zero. By
+        default (`studentize=True`) the LM statistic is Koenker's
+        studentized version (`n * R²` of the auxiliary regression), which
+        does not assume normal errors; it is the version of R's
+        `lmtest::bptest()` (default) and of statsmodels'
+        `het_breuschpagan()` (`robust=True`, default). With
+        `studentize=False` it is the original Breusch-Pagan statistic,
+        half the explained sum of squares of the auxiliary regression of
+        `u² / mean(u²)`, which assumes normal errors (R's
+        `bptest(studentize=FALSE)`, statsmodels' `robust=False`). The F
+        version is the same either way. The auxiliary
         regression always includes a constant, even when the model was
         fitted with `include_intercept=False`. Variables that are constant
         or numerically identical to an earlier one (for example a copy of
@@ -468,9 +475,14 @@ class OLSResults:
                 model's independent variables: any numeric column can be
                 used, including one that is not in the model. Defaults to
                 the model's independent variables.
-            statistic: `"lm"` (default) for the LM version `n * R²`
-                (chi-squared distribution), or `"f"` for the F version
+            statistic: `"lm"` (default) for the LM version (chi-squared
+                distribution; Koenker's `n * R²` unless
+                `studentize=False`), or `"f"` for the F version
                 of the same auxiliary regression (case-insensitive).
+            studentize: `True` (default) for Koenker's studentized LM
+                statistic, `False` for the original Breusch-Pagan LM
+                statistic, which assumes normal errors. It does not
+                change the F version.
 
         Returns:
             The test result, a `BreuschPaganTestResult`: `distribution`
@@ -480,9 +492,9 @@ class OLSResults:
             the constant) and the dropped ones (`dropped_terms`).
 
         Raises:
-            TypeError: `variables` is not a `list` of `str`, or
-                `statistic` is not a `str`. A builtin exception, not a
-                `ValidationError`.
+            TypeError: `variables` is not a `list` of `str`,
+                `statistic` is not a `str`, or `studentize` is not a
+                `bool`. A builtin exception, not a `ValidationError`.
             ValidationError: `statistic` is not `"lm"` or `"f"`;
                 `variables` is empty or names a column more than once; a
                 column does not exist, has an unsupported dtype or
@@ -498,7 +510,7 @@ class OLSResults:
                 statistic is undefined (`DIAGNOSTIC_STATISTIC_UNDEFINED`,
                 for example because the squared residuals are constant).
         """
-        raw = self._raw.breusch_pagan_test(variables, statistic)
+        raw = self._raw.breusch_pagan_test(variables, statistic, studentize)
         return BreuschPaganTestResult(
             statistic=raw.statistic,
             p_value=raw.p_value,

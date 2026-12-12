@@ -1,7 +1,7 @@
 """Breusch-Pagan検定のクロスチェック用フィクスチャ（tests/fixtures/benchmarks/
 ols_breusch_pagan_crosscheck.json）を生成する。
 
-独立実装はR（`lmtest::bptest(studentize = TRUE)`＋同じ補助回帰のlm、
+独立実装はR（`lmtest::bptest(studentize = TRUE / FALSE)`＋同じ補助回帰のlm、
 `benchmark/linear/references/run_bp_crosscheck.R`）。主リファレンスのstatsmodels
 （`generate_ols_breusch_pagan_fixtures.py`）と同じケース定義
 （`benchmark/linear/constants.py`の`BP_*`）を使う。
@@ -85,7 +85,7 @@ def build_fixtures() -> dict:
     fixtures["_meta"] = {
         "method": "ols_breusch_pagan_crosscheck",
         "generated_at": datetime.now(UTC).isoformat(),
-        "reference": "R lmtest::bptest(studentize = TRUE) + lm",
+        "reference": "R lmtest::bptest(studentize = TRUE / FALSE) + lm",
         # 全ケースで同じRの環境で実行するため、代表として1ケース分の版情報を持つ。
         "r_version": meta["r_version"],
         "lmtest_version": meta["lmtest_version"],

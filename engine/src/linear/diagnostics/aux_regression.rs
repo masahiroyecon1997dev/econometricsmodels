@@ -65,11 +65,16 @@ pub(super) fn check_column_lengths(
 ///
 /// 補助回帰の各列は標準化してから回帰する（`R²`は変わらず、列のスケールや平均の大きさによる
 /// 誤った失敗を避けるため）。
+///
+/// `studentize`が真ならKoenker版の`LM = n·R²`、偽なら元のBreusch-Pagan版の`LM = ESS/2`
+/// （`u²/mean(u²)`を回帰したときの回帰平方和の半分。誤差の正規性を仮定する）。F統計量は
+/// 被説明変数のスケールに依らないので、どちらでも同じ。
 pub(super) fn squared_residual_aux_test(
     test: DiagnosticTest,
     kept: Vec<(String, Vec<f64>)>,
     dropped_terms: Vec<String>,
     residuals: &[f64],
+    studentize: bool,
 ) -> Result<AuxRegressionTest, LeastSquaresError> {
     let n = residuals.len();
     let q = kept.len();
@@ -115,7 +120,11 @@ pub(super) fn squared_residual_aux_test(
     let q_f = q as f64;
     let f_df_denom = n - q - 1;
 
-    let lm_statistic = n_f * r_squared;
+    let lm_statistic = if studentize {
+        n_f * r_squared
+    } else {
+        r_squared * original_lm_scale(&squared_residuals, test)?
+    };
     let f_statistic = (r_squared / q_f) / ((1.0 - r_squared) / f_df_denom as f64);
 
     // `ChiSquared::new`・`FisherSnedecor::new`が失敗するのは自由度が0以下（または非有限）の
@@ -142,6 +151,34 @@ pub(super) fn squared_residual_aux_test(
         aux_terms,
         dropped_terms,
     })
+}
+
+/// 元のBreusch-Pagan版の`LM = R²·Σ(u² - m)² / (2m²)`（`m = mean(u²)`）の、`R²`にかかる係数。
+///
+/// `u²/m`の全平方和の半分で、`ESS/2 = R²·TSS/2`から導く。`m²`を作らず、先に`u²/m`
+/// （`n`以下）へ正規化してから二乗和を取る（`m`が極端に小さい・大きいときの
+/// アンダーフロー・オーバーフローを避けるため）。`m`が正の有限値でない（残差が全て0、または
+/// 二乗和がオーバーフロー）と定義できない。
+///
+/// # Errors
+/// `m`が正の有限値でない、または係数が非有限: `DiagnosticStatisticUndefined`
+fn original_lm_scale(
+    squared_residuals: &[f64],
+    test: DiagnosticTest,
+) -> Result<f64, LeastSquaresError> {
+    let mean = squared_residuals.iter().sum::<f64>() / squared_residuals.len() as f64;
+    if !(mean.is_finite() && mean > 0.0) {
+        return Err(LeastSquaresError::DiagnosticStatisticUndefined { test });
+    }
+    let scale = 0.5
+        * squared_residuals
+            .iter()
+            .map(|v| (v / mean - 1.0).powi(2))
+            .sum::<f64>();
+    if !scale.is_finite() {
+        return Err(LeastSquaresError::DiagnosticStatisticUndefined { test });
+    }
+    Ok(scale)
 }
 
 /// 補助回帰の候補項から、定数列（全て0を含む）、`involves_constant`が真の項、先に採用した
@@ -248,6 +285,41 @@ mod tests {
     use super::*;
     use crate::shared::error::ErrorInfo;
     use crate::shared::error_catalog::{ErrorCode, Stage};
+
+    #[test]
+    fn original_lm_scale_matches_the_definition_and_survives_extreme_magnitudes() {
+        let u2 = [1.0, 4.0, 9.0, 16.0];
+        let m = 7.5;
+        let expected = u2.iter().map(|v| (v - m) * (v - m)).sum::<f64>() / (2.0 * m * m);
+        let scale = original_lm_scale(&u2, DiagnosticTest::BreuschPagan).unwrap();
+        assert!((scale - expected).abs() <= 1e-14 * expected);
+
+        // `u²`を定数倍しても係数は変わらない（`m²`がアンダーフロー・オーバーフローする大きさでも）。
+        for factor in [1e-170, 1e150] {
+            let scaled: Vec<f64> = u2.iter().map(|v| v * factor).collect();
+            let got = original_lm_scale(&scaled, DiagnosticTest::BreuschPagan).unwrap();
+            assert!(
+                (got - expected).abs() <= 1e-12 * expected,
+                "factor={factor}"
+            );
+        }
+    }
+
+    #[test]
+    fn original_lm_scale_rejects_zero_and_non_finite_squared_residuals() {
+        for u2 in [
+            vec![0.0; 4],
+            vec![1.0, f64::INFINITY, 2.0, 3.0],
+            vec![f64::NAN; 3],
+        ] {
+            assert_eq!(
+                original_lm_scale(&u2, DiagnosticTest::BreuschPagan),
+                Err(LeastSquaresError::DiagnosticStatisticUndefined {
+                    test: DiagnosticTest::BreuschPagan
+                })
+            );
+        }
+    }
 
     #[test]
     fn validate_aux_r_squared_rejects_undefined_values_and_clamps_rounding_noise() {

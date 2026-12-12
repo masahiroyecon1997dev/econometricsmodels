@@ -205,7 +205,7 @@ The auxiliary regression always includes a constant, even when the model was fit
 
 ## Diagnostics: Breusch-Pagan test for heteroskedasticity
 
-`OLSResults.breusch_pagan_test(*, variables=None, statistic="lm")` is another post-estimation test for heteroskedasticity, never computed by `fit()`. It regresses the squared residuals on a constant and the columns you name in `variables`; with no `variables` it uses the model's regressors. Unlike the White test you choose which variables may drive the error variance, and they need not be in the model.
+`OLSResults.breusch_pagan_test(*, variables=None, statistic="lm", studentize=True)` is another post-estimation test for heteroskedasticity, never computed by `fit()`. It regresses the squared residuals on a constant and the columns you name in `variables`; with no `variables` it uses the model's regressors. Unlike the White test you choose which variables may drive the error variance, and they need not be in the model.
 
 ```python
 result = OLS(df, y="y", x=["x1", "x2"]).fit()
@@ -215,9 +215,10 @@ print(bp.aux_terms)  # ["const", "x1", "x2"]
 
 bp_size = result.breusch_pagan_test(variables=["firm_size"])  # any numeric column
 bp_f = result.breusch_pagan_test(variables=["x1"], statistic="f")  # F version
+bp_orig = result.breusch_pagan_test(studentize=False)  # original version
 ```
 
-**How to read it.** The null hypothesis is that the error variance is unrelated to the variables you named. A small p-value means the variance depends on them, so use a heteroskedasticity-robust `cov_type`. A large p-value says only that these variables do not explain the variance; others might. This is the studentized (Koenker) version, which does not assume normal errors. The auxiliary regression always includes a constant, constant or duplicate columns are dropped (`dropped_terms` shows them), and the test does not depend on `cov_type`.
+**How to read it.** The null hypothesis is that the error variance is unrelated to the variables you named. A small p-value means the variance depends on them, so use a heteroskedasticity-robust `cov_type`. A large p-value says only that these variables do not explain the variance; others might. By default this is the studentized (Koenker) version, which does not assume normal errors. `studentize=False` gives the original Breusch-Pagan statistic, which assumes normal errors and is sensitive to non-normal errors (such as heavy tails); it changes the LM version only, not the F version. The auxiliary regression always includes a constant, constant or duplicate columns are dropped (`dropped_terms` shows them), and the test does not depend on `cov_type`.
 
 ## Diagnostics: Breusch-Godfrey test for serial correlation
 

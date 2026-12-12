@@ -16,7 +16,7 @@ Every estimator is compared numerically against established reference implementa
 |---|---|---|
 | OLS | statsmodels `OLS` | R `lm` + `sandwich` / `lmtest` |
 | OLS White test (`white_test()`) | statsmodels `het_white` | R `lmtest::bptest` (Koenker's studentized version) and `lm` for the F version |
-| OLS Breusch-Pagan test (`breusch_pagan_test()`) | statsmodels `het_breuschpagan(robust=True)` | R `lmtest::bptest(studentize = TRUE)` and `lm` for the F version |
+| OLS Breusch-Pagan test (`breusch_pagan_test()`) | statsmodels `het_breuschpagan(robust=True)` and `(robust=False)` | R `lmtest::bptest(studentize = TRUE)` and `(studentize = FALSE)`, and `lm` for the F version |
 | OLS Breusch-Godfrey test (`breusch_godfrey_test()`) | statsmodels `acorr_breusch_godfrey` (models with an intercept) | R `lmtest::bgtest(fill = 0)`, the only reference for models without an intercept |
 | WLS | statsmodels `WLS` | R `lm(weights=)` + `sandwich` / `lmtest` |
 | Logit | statsmodels `Logit` | R `glm` + `sandwich`, `marginaleffects` |

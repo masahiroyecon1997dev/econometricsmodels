@@ -134,7 +134,15 @@ Tests the null of homoskedastic errors with the \(n R^2\) form of the statistic,
 
 ### `breusch_pagan_test(variables=None)`
 
-The same Koenker version of the Breusch-Pagan test, but the auxiliary regression of \(\hat\varepsilon^2\) is on `variables` (a list of column names) instead of the regressors, their squares and products. By default `variables` is the model's regressors; it can also name columns that are not in the model. The constant is always included and constant or duplicate columns are dropped as above. The F version is \(F(q,\, n-q-1)\).
+The auxiliary regression of \(\hat\varepsilon^2\) is on `variables` (a list of column names) instead of the regressors, their squares and products. By default `variables` is the model's regressors; it can also name columns that are not in the model. The constant is always included and constant or duplicate columns are dropped as above. The F version is \(F(q,\, n-q-1)\).
+
+By default (`studentize=True`) the LM statistic is Koenker's \(n R^2\), which does not assume normal errors. With `studentize=False` it is the original Breusch-Pagan statistic, which assumes normal errors:
+
+\[
+LM = \tfrac12\, \mathrm{ESS}, \qquad \mathrm{ESS} = \sum_i \big(\hat g_i - \bar g\big)^2,
+\]
+
+where \(\hat g_i\) are the fitted values of the auxiliary regression of \(g_i = \hat\varepsilon_i^2 / \hat\sigma^2\) on the constant and `variables`, \(\hat\sigma^2 = \frac1n \sum_i \hat\varepsilon_i^2\) and \(\bar g = 1\). It is chi-squared with \(q\) degrees of freedom. Equivalently \(LM = R^2 \sum_i (\hat\varepsilon_i^2 - \hat\sigma^2)^2 / (2\hat\sigma^4)\). The F version does not depend on `studentize`, because \(R^2\) is unchanged by rescaling the dependent variable.
 
 ### `breusch_godfrey_test(time, nlags)`
 

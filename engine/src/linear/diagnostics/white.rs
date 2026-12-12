@@ -48,7 +48,7 @@ pub fn white_test(
     check_column_lengths(x_columns, residuals.len())?;
 
     let (kept, dropped_terms) = build_white_aux_terms(x_columns, x_names);
-    squared_residual_aux_test(DiagnosticTest::White, kept, dropped_terms, residuals)
+    squared_residual_aux_test(DiagnosticTest::White, kept, dropped_terms, residuals, true)
 }
 
 /// 補助回帰の候補項（`x`・二乗・交差項、この順）を作り、定数列と、先に採用した項と

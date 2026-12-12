@@ -369,12 +369,15 @@ impl OLSResult {
         guard(|| run_white_test(self, py, statistic))
     }
 
-    /// Breusch-Pagan test for heteroskedasticity (Koenker's studentized version).
+    /// Breusch-Pagan test for heteroskedasticity.
     ///
     /// Regresses the squared residuals on a constant and the columns named in `variables`
     /// (always with a constant, even when the model was fitted with `include_intercept=False`)
-    /// and returns either the LM version (`statistic="lm"`, `n * R^2`, chi-squared) or the
-    /// F version (`statistic="f"`). It does not assume normal errors.
+    /// and returns either the LM version (`statistic="lm"`, chi-squared) or the F version
+    /// (`statistic="f"`). With `studentize=True` (default) the LM statistic is Koenker's
+    /// `n * R^2`, which does not assume normal errors. With `studentize=False` it is the
+    /// original Breusch-Pagan `ESS / 2` of the auxiliary regression of `u^2 / mean(u^2)`,
+    /// which assumes normal errors. The F version does not depend on `studentize`.
     ///
     /// `variables` is a list of column names of the data passed to `fit()`. It need not be
     /// the model's independent variables: any numeric column may be used, including one
@@ -385,7 +388,7 @@ impl OLSResult {
     ///
     /// # Errors
     /// - `variables` is not a `list` of `str`: `TypeError`. `statistic` is not a `str`:
-    ///   `TypeError`.
+    ///   `TypeError`. `studentize` is not a `bool`: `TypeError`.
     /// - `statistic` is not `"lm"` or `"f"`, `variables` is empty or names a column twice, a
     ///   column does not exist, has an unsupported dtype or contains missing values, NaN or
     ///   infinity, every variable is constant, or too few observations for the auxiliary
@@ -394,14 +397,15 @@ impl OLSResult {
     ///   results): `ValidationError`.
     /// - The auxiliary design matrix is still singular after dropping, or its R-squared
     ///   is undefined: `ComputationError`.
-    #[pyo3(signature = (variables=None, statistic="lm"))]
+    #[pyo3(signature = (variables=None, statistic="lm", studentize=true))]
     fn breusch_pagan_test(
         &self,
         py: Python<'_>,
         variables: Option<&Bound<'_, PyAny>>,
         statistic: &str,
+        studentize: bool,
     ) -> PyResult<BreuschPaganTestOutput> {
-        guard(|| run_breusch_pagan_test(self, py, variables, statistic))
+        guard(|| run_breusch_pagan_test(self, py, variables, statistic, studentize))
     }
 
     /// Breusch-Godfrey test for serial correlation of the errors.

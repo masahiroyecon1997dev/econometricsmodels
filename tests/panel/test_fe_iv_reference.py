@@ -42,11 +42,20 @@ from _assertions import (
     assert_inference_close,
 )
 from _constants import BENCHMARKS_DIR
-from _fe_iv_helpers import expected_dk_bandwidth, fit_case, leaf
+from _fe_iv_helpers import (
+    expected_dk_bandwidth,
+    fit_case,
+    leaf,
+    real_leaf_paths,
+)
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_cases import fixest_cases, overid_df2_cases
+from benchmark.panel.fe_iv_cases import (
+    fixest_cases,
+    overid_df2_cases,
+    real_cases,
+)
 
 _TOL = TOLERANCES["fe_iv_reference"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
@@ -60,6 +69,7 @@ _p_dict_close = partial(
 )
 
 CASES = [*fixest_cases(), *overid_df2_cases()]
+REAL_CASES = real_cases("fixest")
 
 
 @pytest.fixture(scope="module")
@@ -72,6 +82,18 @@ def fixtures() -> dict:
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.label)
 def test_matches_fixest(fixtures, case) -> None:
+    _check_matches_fixest(fixtures, case)
+
+
+# ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
+
+
+@pytest.mark.parametrize("case", REAL_CASES, ids=lambda case: case.label)
+def test_real_data_matches_fixest(fixtures, case) -> None:
+    _check_matches_fixest(fixtures, case)
+
+
+def _check_matches_fixest(fixtures, case) -> None:
     res = fit_case(case)
     ref = leaf(fixtures, case)
     label = case.label
@@ -152,3 +174,8 @@ def test_matches_fixest(fixtures, case) -> None:
         _p_close(
             res.overid_p_value, ref["overid_p_value"], f"{label}/overid_p"
         )
+
+
+def test_the_fixture_holds_exactly_the_real_data_leaves(fixtures) -> None:
+    """実データの葉が、ケースと過不足なく一致すること（ケースが減っても古い葉が黙って残らない）。"""
+    assert real_leaf_paths(fixtures) == {c.path for c in REAL_CASES}

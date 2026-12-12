@@ -26,7 +26,8 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.panel.fe_iv_cases import Case, plm_cases
+from benchmark.panel.fe_iv_cases import Case, plm_cases, real_cases
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.r import default_dk_bandwidth, run_fe_iv_plm_r
 
 
@@ -55,7 +56,7 @@ def run_case(case: Case) -> dict:
 
 def build_fixtures() -> dict:
     fixtures: dict = {}
-    for case in plm_cases():
+    for case in [*plm_cases(), *real_cases("plm")]:
         node = fixtures
         for key in case.path[:-1]:
             node = node.setdefault(key, {})
@@ -77,7 +78,7 @@ def build_fixtures() -> dict:
             "plmのHC2・HC3はレバレッジに固定効果の分を含まないため使わない。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

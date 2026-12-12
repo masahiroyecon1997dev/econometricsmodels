@@ -32,7 +32,12 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.panel.fe_iv_cases import dummy_cases, overid_df2_cases
+from benchmark.panel.fe_iv_cases import (
+    dummy_cases,
+    overid_df2_cases,
+    real_cases,
+)
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.dummy_2sls_ref import run_dummy_2sls
 
 
@@ -41,7 +46,7 @@ def build_fixtures() -> dict:
     df2_cases = [
         case for case in overid_df2_cases() if case.cov.cov_type != "cluster"
     ]
-    for case in [*dummy_cases(), *df2_cases]:
+    for case in [*dummy_cases(), *df2_cases, *real_cases("dummy")]:
         df = pd.read_csv(case.csv_path)
         node = fixtures
         for key in case.path[:-1]:
@@ -67,7 +72,7 @@ def build_fixtures() -> dict:
             "3-wayは置かない。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

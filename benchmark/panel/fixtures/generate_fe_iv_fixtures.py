@@ -28,7 +28,8 @@ fixestがIVで提供しないHC2・HC3（rk Wald Fだけは`generate_fe_iv_first
 ## ケース
 
 `benchmark/panel/fe_iv_cases.py`の`fixest_cases()`（1-way・2-way・3-way、`x_exog`が空、信頼水準0.90）と、
-`overid_df2_cases()`（過剰識別の自由度が2）。
+`overid_df2_cases()`（過剰識別の自由度が2）と、実データ（`crime4`・`jtrain`。`real_cases("fixest")`。
+classical・HC1・個体クラスター。`wooldridge`の下に置く）。
 
 係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_iv_cov.json`に書き出す。
 行列の出どころは
@@ -60,7 +61,9 @@ from benchmark.panel.fe_iv_cases import (
     fixest_cases,
     formula,
     overid_df2_cases,
+    real_cases,
 )
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.r import default_dk_bandwidth, run_fixest_iv_r
 from benchmark.panel.references.within_gmm_ref import run_within_overid
 
@@ -143,7 +146,7 @@ def _package_version(package: str) -> str:
 
 
 def build_fixtures() -> dict:
-    cases = [*fixest_cases(), *overid_df2_cases()]
+    cases = [*fixest_cases(), *overid_df2_cases(), *real_cases("fixest")]
     with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as pool:
         results = list(pool.map(run_case, cases))
     fixtures: dict = {}
@@ -179,7 +182,7 @@ def build_fixtures() -> dict:
             "Cragg-Donald（cd）・Kleibergen-Paap（kpr）・within R²（wr2）はfixestの定義が違うため含めない。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

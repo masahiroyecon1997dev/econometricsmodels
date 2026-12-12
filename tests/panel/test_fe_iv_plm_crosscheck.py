@@ -28,11 +28,11 @@ from functools import partial
 import pytest
 from _assertions import assert_dict_close, assert_inference_close
 from _constants import BENCHMARKS_DIR
-from _fe_iv_helpers import fit_case, leaf
+from _fe_iv_helpers import fit_case, leaf, real_leaf_paths
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_cases import plm_cases
+from benchmark.panel.fe_iv_cases import plm_cases, real_cases
 
 _TOL = TOLERANCES["fe_iv_plm_crosscheck"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
@@ -42,6 +42,7 @@ _p_dict_close = partial(
 )
 
 CASES = plm_cases()
+REAL_CASES = real_cases("plm")
 
 
 @pytest.fixture(scope="module")
@@ -54,6 +55,18 @@ def fixtures() -> dict:
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.label)
 def test_matches_plm(fixtures, case) -> None:
+    _check_matches_plm(fixtures, case)
+
+
+# ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
+
+
+@pytest.mark.parametrize("case", REAL_CASES, ids=lambda case: case.label)
+def test_real_data_matches_plm(fixtures, case) -> None:
+    _check_matches_plm(fixtures, case)
+
+
+def _check_matches_plm(fixtures, case) -> None:
     res = fit_case(case)
     ref = leaf(fixtures, case)
 
@@ -67,3 +80,8 @@ def test_matches_plm(fixtures, case) -> None:
     )
     assert res.df_resid == ref["df_resid"], case.label
     assert res.stat_df == ref["stat_df"], case.label
+
+
+def test_the_fixture_holds_exactly_the_real_data_leaves(fixtures) -> None:
+    """実データの葉が、ケースと過不足なく一致すること（ケースが減っても古い葉が黙って残らない）。"""
+    assert real_leaf_paths(fixtures) == {c.path for c in REAL_CASES}

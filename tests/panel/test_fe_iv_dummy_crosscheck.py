@@ -47,7 +47,7 @@ from functools import partial
 import pytest
 from _assertions import assert_close, assert_cov_params_close
 from _constants import BENCHMARKS_DIR
-from _fe_iv_helpers import fit_case, leaf
+from _fe_iv_helpers import fit_case, leaf, real_leaf_paths
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
@@ -55,6 +55,7 @@ from benchmark.panel.fe_iv_cases import (
     cluster_overid_cases,
     dummy_cases,
     overid_df2_cases,
+    real_cases,
 )
 
 _TOL = TOLERANCES["fe_iv_dummy_crosscheck"]
@@ -65,9 +66,12 @@ _p_close = partial(
     assert_close, rtol=_TOL["rtol_p_value"], atol=_TOL["atol_p_value"]
 )
 
+# 合成データと実データ（`real_cases("dummy")`。classical・HC1・HC2・HC3）。実データの葉は`wooldridge`の下で、
+# `leaf()`が引き分ける。
 CASES = [
     *dummy_cases(),
     *(c for c in overid_df2_cases() if c.cov.cov_type != "cluster"),
+    *real_cases("dummy"),
 ]
 # linearmodelsに無く、R `ivreg` + `sandwich`が参照のcov_type。
 NUMPY_ONLY_COV_TYPES = ("hc2", "hc3")
@@ -248,3 +252,8 @@ def test_hc2_hc3_kleibergen_paap_matches_the_hand_computation(
     _close(kp.rk_lm_statistic, ref["rk_lm_statistic"], f"{label}/rk_lm")
     assert kp.rk_lm_df == ref["rk_lm_df"], label
     _p_close(kp.rk_lm_p_value, ref["rk_lm_p_value"], f"{label}/rk_lm_p")
+
+
+def test_the_fixture_holds_exactly_the_real_data_leaves(fixtures) -> None:
+    """実データの葉が、ケースと過不足なく一致すること（ケースが減っても古い葉が黙って残らない）。"""
+    assert real_leaf_paths(fixtures) == {c.path for c in CASES if c.is_real}

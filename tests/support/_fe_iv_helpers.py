@@ -51,11 +51,28 @@ def expected_dk_bandwidth(case: Case) -> int:
 
 
 def leaf(fixtures: dict, case: Case) -> dict:
-    """フィクスチャの`synthetic`からケースの葉を引く。"""
-    node = fixtures["synthetic"]
+    """フィクスチャからケースの葉を引く（合成データは`synthetic`、実データは`wooldridge`の下）。"""
+    base = getattr(case, "base", case)
+    node = fixtures["wooldridge" if base.is_real else "synthetic"]
     for key in case.path:
         node = node[key]
     return node
+
+
+def real_leaf_paths(fixtures: dict) -> set[tuple[str, ...]]:
+    """フィクスチャの`wooldridge`の下の葉（値に辞書以外を持つ辞書）の経路の集合。
+    ケースが減っても古い葉が黙って残らず、足りない葉も気づけるように、ケースの`path`と突き合わせる。"""
+
+    def walk(node: dict, prefix: tuple[str, ...]) -> set[tuple[str, ...]]:
+        if not all(isinstance(child, dict) for child in node.values()):
+            return {prefix}
+        return {
+            path
+            for key, child in node.items()
+            for path in walk(child, (*prefix, key))
+        }
+
+    return walk(fixtures["wooldridge"], ())
 
 
 def overidentified_panel(

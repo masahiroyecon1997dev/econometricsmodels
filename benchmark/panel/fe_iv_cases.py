@@ -25,6 +25,11 @@ import polars as pl
 
 from benchmark.common import DATA_DIR, hac_auto_lag
 from benchmark.panel.fe_iv_datasets import SCENARIOS, scenario_columns
+from benchmark.panel.fe_iv_real import (
+    REAL_DATASETS,
+    real_columns,
+    real_csv_path,
+)
 
 CONFIDENCE_LEVEL_NON_DEFAULT = 0.90
 
@@ -84,7 +89,15 @@ class Case(NamedTuple):
 
     @property
     def csv_path(self):
+        """データのCSV。合成データは凍結CSV、実データ（`REAL_DATASETS`）は都度導出した一時CSV。"""
+        if self.scenario in REAL_DATASETS:
+            return real_csv_path(self.scenario)
         return DATA_DIR / f"fe_iv_{self.scenario}.csv"
+
+    @property
+    def is_real(self) -> bool:
+        """実データ（`wooldridge`パッケージ）のケースか。フィクスチャでは`wooldridge`の下に置く。"""
+        return self.scenario in REAL_DATASETS
 
     @property
     def n_effects(self) -> int:
@@ -385,6 +398,54 @@ def cluster_overid_cases() -> list[Case]:
         if case.cov.cov_type == "cluster"
         and len(case.instruments) > len(case.x_endog)
     ]
+
+
+# 実データ（`fe_iv_real.py`）のケース。個体の固定効果（1-way）。DKと時点でのクラスターは、時点数が傾き係数の数
+# 以下で全体の検定の部分行列が特異になるので作らない。`region`・`sector`の列も無い。
+_REAL_COVS = {
+    "fixest": (CLASSICAL, HC1, CLUSTER_ENTITY),
+    "dummy": (CLASSICAL, HC1),
+    "plm": (CLASSICAL, HC1, CLUSTER_ENTITY),
+    "ivdiag": (CLASSICAL, HC1, CLUSTER_ENTITY),
+}
+
+
+def case_columns(scenario: str) -> dict[str, list[str]]:
+    """シナリオ（合成データ）または実データの、説明変数・内生変数・操作変数の列。"""
+    if scenario in REAL_DATASETS:
+        return real_columns(scenario)
+    return scenario_columns(scenario)
+
+
+def _real_case(name: str, cov: CovCase) -> Case:
+    cols = real_columns(name)
+    return Case(
+        path=(name, cov.key),
+        scenario=name,
+        effects=("entity",),
+        x_exog=tuple(cols["x_exog"]),
+        x_endog=tuple(cols["x_endog"]),
+        instruments=tuple(cols["instruments"]),
+        cov=cov,
+    )
+
+
+def real_cases(reference: str = "fixest") -> list[Case]:
+    """実データのケース。`reference`は`fixest`・`dummy`（ダミー変数を明示した2SLS。HC2・HC3も）・
+    `plm`・`ivdiag`で、参照ごとに作れる`cov_type`が違う（`fixest_cases()`と同じ区別）。"""
+    cases = [
+        _real_case(name, cov)
+        for name in REAL_DATASETS
+        for cov in _REAL_COVS[reference]
+    ]
+    if reference == "dummy":
+        cases += [
+            _with_cov(case, hc)
+            for case in cases
+            if case.cov.key == "classical"
+            for hc in (HC2, HC3)
+        ]
+    return cases
 
 
 def formula(case: Case) -> str:

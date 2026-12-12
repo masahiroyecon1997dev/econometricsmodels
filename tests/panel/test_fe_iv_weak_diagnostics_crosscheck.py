@@ -31,15 +31,16 @@ from functools import partial
 import pytest
 from _assertions import assert_close
 from _constants import BENCHMARKS_DIR
-from _fe_iv_helpers import fit_case, leaf
+from _fe_iv_helpers import fit_case, leaf, real_leaf_paths
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_cases import ivdiag_cases
+from benchmark.panel.fe_iv_cases import ivdiag_cases, real_cases
 
 _TOL = TOLERANCES["fe_iv_weak_diagnostics_crosscheck"]
 _close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
 
 CASES = ivdiag_cases()
+REAL_CASES = real_cases("ivdiag")
 
 
 @pytest.fixture(scope="module")
@@ -53,6 +54,20 @@ def fixtures() -> dict:
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case.label)
 def test_weak_instrument_diagnostics_match_ivdiag(fixtures, case) -> None:
+    _check_matches_ivdiag(fixtures, case)
+
+
+# ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
+
+
+@pytest.mark.parametrize("case", REAL_CASES, ids=lambda case: case.label)
+def test_real_data_weak_instrument_diagnostics_match_ivdiag(
+    fixtures, case
+) -> None:
+    _check_matches_ivdiag(fixtures, case)
+
+
+def _check_matches_ivdiag(fixtures, case) -> None:
     res = fit_case(case)
     ref = leaf(fixtures, case)
     label = case.label
@@ -70,3 +85,8 @@ def test_weak_instrument_diagnostics_match_ivdiag(fixtures, case) -> None:
         res.kleibergen_paap().rk_wald_f, ref["rk_wald_f"], f"{label}/rk_wald_f"
     )
     _close(res.effective_f().statistic, ref["effective_f"], f"{label}/eff_f")
+
+
+def test_the_fixture_holds_exactly_the_real_data_leaves(fixtures) -> None:
+    """実データの葉が、ケースと過不足なく一致すること（ケースが減っても古い葉が黙って残らない）。"""
+    assert real_leaf_paths(fixtures) == {c.path for c in REAL_CASES}

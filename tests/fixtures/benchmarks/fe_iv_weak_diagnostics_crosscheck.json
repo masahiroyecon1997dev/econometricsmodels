@@ -493,10 +493,41 @@
       }
     }
   },
-  "wooldridge": {},
+  "wooldridge": {
+    "crime4": {
+      "classical": {
+        "cragg_donald_f": 24.2625474433664
+      },
+      "hc1": {
+        "cragg_donald_f": 24.2625474433664,
+        "rk_wald_f": 5.61416317514353,
+        "effective_f": 9.14089659413298
+      },
+      "cluster": {
+        "cragg_donald_f": 24.2625474433664,
+        "rk_wald_f": 4.49190292148311,
+        "effective_f": 7.43205442005466
+      }
+    },
+    "jtrain": {
+      "classical": {
+        "cragg_donald_f": 28.2727356592307
+      },
+      "hc1": {
+        "cragg_donald_f": 28.2727356592307,
+        "rk_wald_f": 25.5282671573866,
+        "effective_f": 26.5436643399288
+      },
+      "cluster": {
+        "cragg_donald_f": 28.2727356592307,
+        "rk_wald_f": 21.9731478459889,
+        "effective_f": 23.8278227827898
+      }
+    }
+  },
   "_meta": {
     "method": "fe_iv",
-    "generated_at": "2026-11-28T23:31:24.553068+00:00",
+    "generated_at": "2026-12-12T04:43:30.534983+00:00",
     "reference": "ivDiag (R)",
     "ivdiag_version": "1.0.9",
     "note": "ivDiagのFE引数で固定効果を吸収。cragg_donald_fはF.standard（cov_typeによらない）、rk_wald_fはhc1がF.robust・クラスターがF.cluster、effective_fはeff_F（hc1はrobust、クラスターはcluster。prec=14）。classicalはCragg-Donaldだけ。内生変数が複数のシナリオ・3-way・DK・HC2・HC3は比べられない。2-wayのクラスターは、固定効果がネストしないsectorだけ（ネストするとivDiagの自由度の数え方が違う）。"

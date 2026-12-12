@@ -92,6 +92,16 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_p_value": 0.0,
         "rtol_p_value": 1e-6,
     },
+    # FE-GMMのHansen JとC統計量のivreg2rによるクロスチェック（`fe_iv_gmm_ivreg2r_crosscheck.json`。
+    # within変換後のデータに2段階GMMを当て、`dofminus`に吸収した効果の数を渡す）。実測の最大（相対）: Hansen J
+    # 9.6e-14、C統計量 9.7e-14、p値 3.2e-13。許容誤差は基本の1e-8（ivreg2rの値は全桁で取り出している。
+    # `run_ivreg2r_gmm.R`参照）。p値は統計量から求めるχ²の裾なので、絶対誤差の下限を置かない。
+    "fe_iv_gmm_ivreg2r_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": 0.0,
+        "atol_p_value": 0.0,
+        "rtol_p_value": 1e-8,
+    },
     # FE-GMMからFE-2SLSへの還元（`reduction_cases()`: 重みが`(Z'Z)⁻¹`の定数倍の`one_step`・`two_step`の
     # `classical`重みは過剰識別でも全ケース、丁度識別は`just_identified`の1-wayでどの重みでも）。
     # この場合のGMMの共分散はFE-2SLSと同じなので、FE-2SLSの参照（fixest・plm。`fe_iv.json`・`fe_iv_plm_crosscheck.json`）の

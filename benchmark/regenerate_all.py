@@ -110,11 +110,12 @@ _FIXTURE_MODULES = [
     "benchmark.panel.fixtures.generate_fe_iv_first_stage_hc_crosscheck_fixtures",
     # FE-GMM（`FEIV`）。固定効果をwithin変換で除いた列に、主リファレンスはlinearmodels IVGMM、
     # 独立なクロスチェックはR momentfitを当てる。C統計量はnumpyのオラクルとmomentfit。
-    # momentfitは`Rscript`必須。
+    # Hansen JとC統計量は、`dofminus`つきのR ivreg2rも当てる。momentfit・ivreg2rは`Rscript`必須。
     "benchmark.panel.fixtures.generate_fe_iv_gmm_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_c_statistic_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_c_statistic_crosscheck_fixtures",
+    "benchmark.panel.fixtures.generate_fe_iv_gmm_ivreg2r_crosscheck_fixtures",
 ]
 
 

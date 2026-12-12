@@ -318,3 +318,32 @@ def c_stat_cases() -> list[CStatCase]:
                     CStatCase(base, weight, test, variables, instruments)
                 )
     return cases
+
+
+# ── ivreg2rによる独立クロスチェック ──────────────────────────────────
+
+
+def ivreg2r_hansen_j_cases() -> list[GmmCase]:
+    """FE-GMMのHansen Jの`ivreg2r`のケース。`_SWEEP_STRUCTURES` × 2段階GMMの3つの重み
+    （classical・robust・cluster）。Hansen Jは`cov_type`に依らないので、`classical`だけ。
+    `ivreg2r`は反復GMM・1段階GMMに相当する推定を持たない。"""
+    cases: list[GmmCase] = []
+    for structure_cases in _by_structure(_SWEEP_STRUCTURES).values():
+        base = next(c for c in structure_cases if c.cov.key == "classical")
+        for spec in (TWO_STEP_CLASSICAL, TWO_STEP_ROBUST, TWO_STEP_CLUSTER):
+            cases.append(_gmm(base, spec))
+    return cases
+
+
+def ivreg2r_c_stat_cases() -> list[CStatCase]:
+    """C統計量の`ivreg2r`のケース。`c_stat_cases()`のうち、`ivreg2r`で作れるもの。
+
+    内生変数だけの検定は`endog =`、除外操作変数だけの検定は`orthog =`で作る。両方の検定は、検定する
+    内生変数を外生変数側に移した式に`orthog`を当てるので、他の内生変数が残るときだけ作れる。
+    """
+    return [
+        case
+        for case in c_stat_cases()
+        if not (case.variables and case.instruments)
+        or len(case.base.x_endog) > len(case.variables)
+    ]

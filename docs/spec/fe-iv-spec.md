@@ -248,8 +248,8 @@ IV本体の`compute_first_stage_with`と同じ方針。
   保たれる。固定効果つきのモデルで個体でのクラスター重みを勧め、`Robust`を小`T`で勧めないのはこのため。
 - **Hansen J**: `fit()`時に計算してプロパティ。`S`は点推定に使ったもの。**`Cluster`以外（`OneStep`・`Classical`・`Robust`）は`S`を`n/(n−neffects)`倍する**（`Classical`は`σ̂²`の分母が`n−neffects`になり、
   FE-2SLSのSarganと一致する）。`Robust`の補正はStataの`xtivreg2, fe`に揃えた: ソース（`xtivreg2.ado`・`ivreg2.ado`・`livreg2`の`m_omega`）では群の数を常に`dofminus`に渡し、ロバストの`S`は`1/(N−dofminus)`、
-  クラスターの`S`は`1/N`（Stataを実行した照合はしていない）。等分散のバランスパネルではwithin残差の分散が`σ²(n−neffects)/n`なので補正が厳密で、不均一分散の小`T`の偏りは残る。2次元以上は`Classical`と同じく
-  吸収した全効果を数える（`xtivreg2`の定義と一致するのは1-way）。R・Pythonの参照はこの補正を持たず、参照スクリプト側で倍率を掛ける（互換モードではなく本実装の定義）。`Cluster`は効果がクラスターに入れ子なら
+  クラスターの`S`は`1/N`（Stataそのものは実行していない。`ivreg2r`（`ivreg2`の移植）に`dofminus`として吸収した効果の数を渡すと、`Classical`・`Robust`・`Cluster`の重みのHansen JとC統計量が全構造（1-way・2-way・3-way・不均衡）で本実装と一致する: `test_fe_iv_gmm_ivreg2r_crosscheck.py`。2次元以上の数え方は本実装の定義で、`ivreg2r`が確かめるのは数えた値を渡したときの計算）。等分散のバランスパネルではwithin残差の分散が`σ²(n−neffects)/n`なので補正が厳密で、不均一分散の小`T`の偏りは残る。2次元以上は`Classical`と同じく
+  吸収した全効果を数える（`xtivreg2`の定義と一致するのは1-way）。`momentfit`・`IVGMM`・numpyのオラクルはこの補正を持たず、参照スクリプト側で倍率を掛ける（互換モードではなく本実装の定義）。`Cluster`は効果がクラスターに入れ子なら
   `Σ_t z̃ẽ = Σ_t z̃ε`で補正が要らない（効果がクラスターを横切るときは近似、個体を横切るクラスター（時点）では成り立たない）。自由度は`k_instruments − k_endog`で、丁度識別・内生変数なしは`None`。
 - **`c_stat`**: 行列を受け取る核`gmm_c_statistic(&CStatisticMatrices, &CStatisticTarget, &CStatisticSettings)`を`shared`に置き、IV本体（`IvInput`を渡す薄い層）とFE-GMMが呼ぶ。
   `Z_full = [x̃_exog, x̃_{2B}, z̃]`と`Z_c`（検定する列を外す）で、`Z_full`の2段階GMMの`S_e`・`J_e`、`S_e`の部分行列`S_c`を重みにした`Z_c`の`J_c`、`C = J_e − J_c`を`χ²`で検定する。
@@ -327,7 +327,7 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 クラスターの全ケース（`cluster_overid_cases()`、`fe_iv_overid_crosscheck.json`）で比べる。凍結シナリオの過剰識別は全て自由度1なので、`multi_endog`のCSVで
 内生変数を1個にした自由度2のケース（`overid_df2_cases()`）を足してある（`fixest_cases()`に入れるとFE-GMM等のケースも増えるので別にする）。独立クロスチェックは
 `plm(y ~ x | x2 + z, model = "within")`（1-wayの標準誤差）、`linearmodels.IV2SLS`にダミーを明示した2SLS（LSDV。係数・古典/HC1の標準誤差・Sargan・Wu-Hausman・部分F・CD・KP・R²。
-`PanelOLS._rsquared(params)`でR²）、`ivreg2r`（DKのrk LM・rk Wald F。`ivreg2r_dk_cases()`の全ケースで、全水準のダミーを外生変数に入れ、`dkraay`に本実装のバンド幅+1を渡す。実測3e-13。有効Fは返さない。`test_fe_iv_dk_diagnostics_crosscheck.py`）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
+`PanelOLS._rsquared(params)`でR²）、`ivreg2r`（DKのrk LM・rk Wald F。`ivreg2r_dk_cases()`の全ケースで、全水準のダミーを外生変数に入れ、`dkraay`に本実装のバンド幅+1を渡す。実測3e-13。有効Fは返さない。`test_fe_iv_dk_diagnostics_crosscheck.py`。FE-GMMのHansen JとC統計量は別に、within変換後のデータに`dofminus`つきの2段階GMMを当てる: `ivreg2r_hansen_j_cases()`・`ivreg2r_c_stat_cases()`、実測3e-13）、`ivDiag`（1-wayのclassical・hc1・クラスターと2-wayのclassical・hc1・`sector`クラスターのCD・rk Wald F・有効F。2-wayで個体・時点・regionのクラスターを含めない理由は3.3の「ivDiagのクラスターの`K`」）。ダミー変数2SLSの有効Fは
 `benchmark/iv/references/mop_oracle.py`にダミーを外生変数として渡す。
 
 **FE-GMM**: 主は`linearmodels.IVGMM`をwithin変換後のデータ（切片なし）に適用（係数・重み・Hansen J・反復回数）。標準誤差は漸近共分散×小標本補正のスカラー（手書き）。

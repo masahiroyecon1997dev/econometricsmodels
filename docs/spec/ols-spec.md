@@ -381,7 +381,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   `IVOptions`の`fit`が展開して渡す。`cluster`・`hac_time`は該当する`cov_type`のときだけ抽出する。`WLSOptions`は`OLSOptions`と同じ
   フィールドを独立に持つ（共通の構造体にしない理由は`nonlinear-common.md`10章と同じ）。
 - **事後診断の配線**: `OLSResult`の`#[pymethods]`は`ols/result.rs`に1ブロックだけ置き（`multiple-pymethods`を使わない）、本体は
-  `ols/diagnostics.rs`の自由関数（`run_white_test`等）で、メソッドが`guard`で包んで呼ぶ。`OLSResult`は推定量を持たないので、
+  `linear/diagnostics.rs`の自由関数（`run_white_test`等。WLSと共通で`DiagnosticModel`に対して汎用）で、メソッドが`guard`で包んで呼ぶ。`OLSResult`は推定量を持たないので、
   `source_data`と`param_names`から`x`の列だけを取り込み直し、保持している残差と合わせてengineに渡す（`source_data`が
   無ければ到達不能で`INTERNAL_ERROR`）。`has_intercept`は保持フィールドを使う（`include_intercept=false`で`x`に`"const"`列が
   ありうるので`param_names[0]`から推定しない）。引数は`&Bound<PyAny>`で受けて`extract_strict_text`/`extract_strict_int`/

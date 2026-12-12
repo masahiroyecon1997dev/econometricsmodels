@@ -1,13 +1,18 @@
-//! OLSの事後診断（White・Breusch-Pagan・Breusch-Godfrey・Jarque-Bera・RESET・Durbin-Watson）の出力型と、`OLSResult`の診断メソッドの本体。
+//! OLS・WLSの事後診断（White・Breusch-Pagan・Breusch-Godfrey・Jarque-Bera・RESET・Durbin-Watson）の出力型と、
+//! 結果クラスの診断メソッドの本体。
 //!
-//! `OLSResult`の`#[pymethods]`は`result.rs`に1つだけ置く（`multiple-pymethods`を使わない）ので、
-//! メソッドの中身はここの自由関数（`run_*`）に置き、`result.rs`の各メソッドが`guard`で包んで呼ぶ。
+//! `OLSResult`・`WLSResult`の`#[pymethods]`は、それぞれ`ols/result.rs`・`wls.rs`に1つだけ置く
+//! （`multiple-pymethods`を使わない）ので、メソッドの中身はここの自由関数（`run_*`）に置き、各メソッドが
+//! `guard`で包んで呼ぶ。`run_*`は[`DiagnosticModel`]に対して汎用で、WLSの結果は`source_data`の重みの列から
+//! `sqrt(w)`を作り直し、重み付き残差・重み付き`X`で検定する（`docs/spec/wls-spec.md`の事後診断の節）。
+
+use std::borrow::Cow;
 
 use crate::linear::common::{intercept_column, least_squares_error_to_pyerr};
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
-    extract_column_list, extract_f64_columns, extract_model_x_columns, extract_time_order_ranks,
-    select_columns, type_name_of, x_column_names,
+    extract_column_list, extract_f64_column, extract_f64_columns, extract_model_x_columns,
+    extract_time_order_ranks, select_columns, type_name_of, x_column_names,
 };
 use crate::shared::option_values::{extract_strict_int, extract_strict_text, parse_choice};
 use crate::shared::validation::{validate_no_duplicate_within_role, validate_role_non_empty};
@@ -15,13 +20,66 @@ use engine::linear::diagnostics::{
     AuxRegressionTest, DurbinWatsonAlternative, DurbinWatsonMethod, breusch_godfrey_test,
     breusch_pagan_test, durbin_watson_test, jarque_bera_test, reset_test, white_test,
 };
+use polars::prelude::DataFrame;
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
 use pyo3::types::{PyList, PyTuple};
 
-use super::result::OLSResult;
+/// 事後診断が結果から読む値。`OLSResult`と`WLSResult`が実装する。`py.detach`のクロージャに借用で
+/// 持ち込むため`Sync`を要求する。
+pub(crate) trait DiagnosticModel: Sync {
+    /// `param_names`（`has_intercept`なら先頭が定数`"const"`）。
+    fn param_names(&self) -> &[String];
+    /// 元のモデルが切片を持つか（`param_names[0]`から推定しない）。
+    fn has_intercept(&self) -> bool;
+    /// 元のスケールの残差`y - Xb`（WLSも重みを掛けない値）。
+    fn residuals(&self) -> &[f64];
+    /// 元のスケールの当てはめ値`Xb`。
+    fn fitted_values(&self) -> &[f64];
+    /// `fit()`に渡されたDataFrame。保持していなければ到達不能で`INTERNAL_ERROR`。
+    fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>>;
+    /// 重みの列名。重みを使うモデル（WLS）だけ`Some`で、診断は重み付き残差・重み付き`X`で行う。
+    fn weight_name(&self) -> Option<&str>;
+}
 
-/// Raw result of `OLSResult.white_test()`; the Python package wraps it in its
+/// 診断が取り込む列の名前（`names`に、重みを使うモデルでは重みの列を足す）。
+fn with_weight_column<M: DiagnosticModel>(model: &M, mut names: Vec<String>) -> Vec<String> {
+    names.extend(model.weight_name().map(str::to_string));
+    names
+}
+
+/// 重みを使うモデルの`sqrt(w)`（観測順）。重みを使わないモデルは`None`。重みは`fit()`が正の有限値だけを
+/// 受理しているので、`sqrt`は定義できる。
+fn read_sqrt_weights<M: DiagnosticModel>(model: &M, df: &DataFrame) -> PyResult<Option<Vec<f64>>> {
+    model
+        .weight_name()
+        .map(|name| {
+            extract_f64_column(df, name, ColumnSource::new("weight", "data"))
+                .map(|weights| weights.iter().map(|w| w.sqrt()).collect())
+        })
+        .transpose()
+}
+
+/// `values`を`sqrt(w)`倍する（重みを使わないモデルは借用のまま返す）。
+fn weighted<'a>(values: &'a [f64], sqrt_weights: Option<&[f64]>) -> Cow<'a, [f64]> {
+    match sqrt_weights {
+        Some(sw) => Cow::Owned(values.iter().zip(sw).map(|(v, w)| v * w).collect()),
+        None => Cow::Borrowed(values),
+    }
+}
+
+/// 説明変数の各列を`sqrt(w)`倍する（重みを使わないモデルは何もしない）。
+fn scale_columns(columns: &mut [Vec<f64>], sqrt_weights: Option<&[f64]>) {
+    if let Some(sw) = sqrt_weights {
+        for column in columns {
+            for (v, w) in column.iter_mut().zip(sw) {
+                *v *= w;
+            }
+        }
+    }
+}
+
+/// Raw result of `OLSResult.white_test()` and `WLSResult.white_test()`; the Python package wraps it in its
 /// `WhiteTestResult` dataclass.
 ///
 /// `statistic`/`p_value`/`df`/`df_denom`/`distribution` describe the selected version
@@ -51,7 +109,7 @@ pub struct WhiteTestOutput {
     pub dropped_terms: Vec<String>,
 }
 
-/// Raw result of `OLSResult.breusch_pagan_test()`; the Python package wraps it in its
+/// Raw result of `OLSResult.breusch_pagan_test()` and `WLSResult.breusch_pagan_test()`; the Python package wraps it in its
 /// `BreuschPaganTestResult` dataclass.
 ///
 /// `statistic`/`p_value`/`df`/`df_denom`/`distribution` describe the selected version
@@ -123,7 +181,7 @@ fn select_statistic(
     }
 }
 
-/// Raw result of `OLSResult.breusch_godfrey_test()`; the Python package wraps it in its
+/// Raw result of `OLSResult.breusch_godfrey_test()` and `WLSResult.breusch_godfrey_test()`; the Python package wraps it in its
 /// `BreuschGodfreyTestResult` dataclass.
 ///
 /// `statistic`/`p_value`/`df`/`df_denom`/`distribution` describe the selected version
@@ -149,7 +207,7 @@ pub struct BreuschGodfreyTestOutput {
     pub nlags: usize,
 }
 
-/// Raw result of `OLSResult.jarque_bera_test()`; the Python package wraps it in its
+/// Raw result of `OLSResult.jarque_bera_test()` and `WLSResult.jarque_bera_test()`; the Python package wraps it in its
 /// `JarqueBeraTestResult` dataclass.
 ///
 /// `distribution` is always `"chi2"` with `df = 2`; `df_denom` is `None`. `skewness` and
@@ -176,7 +234,7 @@ pub struct JarqueBeraTestOutput {
     pub kurtosis: f64,
 }
 
-/// Raw result of `OLSResult.reset_test()`; the Python package wraps it in its
+/// Raw result of `OLSResult.reset_test()` and `WLSResult.reset_test()`; the Python package wraps it in its
 /// `ResetTestResult` dataclass.
 ///
 /// `statistic`/`p_value`/`df`/`df_denom`/`distribution` describe the selected version
@@ -208,21 +266,25 @@ pub struct ResetTestOutput {
     pub dropped_powers: Vec<i64>,
 }
 
-pub(super) fn run_white_test(
-    model: &OLSResult,
+pub(crate) fn run_white_test<M: DiagnosticModel>(
+    model: &M,
     py: Python<'_>,
     statistic: &str,
 ) -> PyResult<WhiteTestOutput> {
     let version = parse_statistic_version(statistic)?;
     let source = model.retained_source(py)?;
 
-    let x_names = x_column_names(&model.param_names, model.has_intercept);
-    let df = select_columns(&source, "data", x_names)?.frame;
+    // 補助回帰の説明変数は元の`x`（WLSも重みを掛けない）。残差だけ重み付き残差を使う。
+    let x_names = x_column_names(model.param_names(), model.has_intercept());
+    let needed = with_weight_column(model, x_names.to_vec());
+    let df = select_columns(&source, "data", &needed)?.frame;
     // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
     py.detach(|| {
         let x_columns = extract_f64_columns(&df, x_names, ColumnSource::new("x", "data"))?;
-        let result = white_test(&x_columns, x_names, &model.residuals)
-            .map_err(least_squares_error_to_pyerr)?;
+        let sqrt_weights = read_sqrt_weights(model, &df)?;
+        let residuals = weighted(model.residuals(), sqrt_weights.as_deref());
+        let result =
+            white_test(&x_columns, x_names, &residuals).map_err(least_squares_error_to_pyerr)?;
 
         let (statistic, p_value, df_denom, distribution) = select_statistic(&result, version);
         Ok(WhiteTestOutput {
@@ -237,8 +299,8 @@ pub(super) fn run_white_test(
     })
 }
 
-pub(super) fn run_breusch_pagan_test(
-    model: &OLSResult,
+pub(crate) fn run_breusch_pagan_test<M: DiagnosticModel>(
+    model: &M,
     py: Python<'_>,
     variables: Option<&Bound<'_, PyAny>>,
     statistic: &str,
@@ -256,18 +318,22 @@ pub(super) fn run_breusch_pagan_test(
             validate_no_duplicate_within_role("variables", names)?;
             names
         }
-        None => x_column_names(&model.param_names, model.has_intercept),
+        None => x_column_names(model.param_names(), model.has_intercept()),
     };
     let z_argument = if variables.is_some() {
         "variables"
     } else {
         "x"
     };
-    let df = select_columns(&source, "data", z_names)?.frame;
+    // 補助回帰の説明変数は元の列（WLSも重みを掛けない）。残差だけ重み付き残差を使う。
+    let needed = with_weight_column(model, z_names.to_vec());
+    let df = select_columns(&source, "data", &needed)?.frame;
     // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
     py.detach(|| {
         let z_columns = extract_f64_columns(&df, z_names, ColumnSource::new(z_argument, "data"))?;
-        let result = breusch_pagan_test(&z_columns, z_names, &model.residuals, studentize)
+        let sqrt_weights = read_sqrt_weights(model, &df)?;
+        let residuals = weighted(model.residuals(), sqrt_weights.as_deref());
+        let result = breusch_pagan_test(&z_columns, z_names, &residuals, studentize)
             .map_err(least_squares_error_to_pyerr)?;
 
         let (statistic, p_value, df_denom, distribution) = select_statistic(&result, version);
@@ -283,8 +349,8 @@ pub(super) fn run_breusch_pagan_test(
     })
 }
 
-pub(super) fn run_breusch_godfrey_test(
-    model: &OLSResult,
+pub(crate) fn run_breusch_godfrey_test<M: DiagnosticModel>(
+    model: &M,
     py: Python<'_>,
     time: &Bound<'_, PyAny>,
     nlags: &Bound<'_, PyAny>,
@@ -299,22 +365,27 @@ pub(super) fn run_breusch_godfrey_test(
     let version = parse_statistic_version(&statistic)?;
     let source = model.retained_source(py)?;
 
-    let mut needed: Vec<String> = x_column_names(&model.param_names, model.has_intercept).to_vec();
+    let mut needed = x_column_names(model.param_names(), model.has_intercept()).to_vec();
     needed.push(time.clone());
+    let needed = with_weight_column(model, needed);
     let df = select_columns(&source, "data", &needed)?.frame;
     // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
     py.detach(|| {
-        let x_columns = extract_model_x_columns(
+        let mut x_columns = extract_model_x_columns(
             &df,
-            &model.param_names,
-            model.has_intercept,
+            model.param_names(),
+            model.has_intercept(),
             ColumnSource::new("x", "data"),
         )?;
         let time_order = extract_time_order_ranks(&df, &time, ColumnSource::new("time", "data"))?;
+        // 重みを使うモデルは、変換後のモデル（`sqrt(w)`倍の`X`・切片列・残差）で検定する。
+        let sqrt_weights = read_sqrt_weights(model, &df)?;
+        scale_columns(&mut x_columns, sqrt_weights.as_deref());
+        let residuals = weighted(model.residuals(), sqrt_weights.as_deref());
         let result = breusch_godfrey_test(
             &x_columns,
-            intercept_column(model.has_intercept),
-            &model.residuals,
+            intercept_column(model.has_intercept(), sqrt_weights.as_deref()),
+            &residuals,
             &time_order,
             nlags,
         )
@@ -341,13 +412,25 @@ pub(super) fn run_breusch_godfrey_test(
     })
 }
 
-pub(super) fn run_jarque_bera_test(
-    model: &OLSResult,
+pub(crate) fn run_jarque_bera_test<M: DiagnosticModel>(
+    model: &M,
     py: Python<'_>,
 ) -> PyResult<JarqueBeraTestOutput> {
-    // 残差だけから計算する（元のデータの再抽出は要らない）。
+    // 残差だけから計算する。重みを使うモデルだけ、重みの列を読んで重み付き残差にする。
+    let weight_frame = match model.weight_name() {
+        Some(name) => {
+            let source = model.retained_source(py)?;
+            Some(select_columns(&source, "data", &[name.to_string()])?.frame)
+        }
+        None => None,
+    };
     py.detach(|| {
-        let result = jarque_bera_test(&model.residuals).map_err(least_squares_error_to_pyerr)?;
+        let sqrt_weights = match &weight_frame {
+            Some(df) => read_sqrt_weights(model, df)?,
+            None => None,
+        };
+        let residuals = weighted(model.residuals(), sqrt_weights.as_deref());
+        let result = jarque_bera_test(&residuals).map_err(least_squares_error_to_pyerr)?;
         Ok(JarqueBeraTestOutput {
             statistic: result.statistic,
             p_value: result.p_value,
@@ -387,8 +470,8 @@ fn extract_powers(ob: &Bound<'_, PyAny>) -> PyResult<Vec<i64>> {
         .collect()
 }
 
-pub(super) fn run_reset_test(
-    model: &OLSResult,
+pub(crate) fn run_reset_test<M: DiagnosticModel>(
+    model: &M,
     py: Python<'_>,
     powers: &Bound<'_, PyAny>,
     statistic: &str,
@@ -397,21 +480,27 @@ pub(super) fn run_reset_test(
     let version = parse_statistic_version(statistic)?;
     let source = model.retained_source(py)?;
 
-    let x_names = x_column_names(&model.param_names, model.has_intercept);
-    let df = select_columns(&source, "data", x_names)?.frame;
+    let x_names = x_column_names(model.param_names(), model.has_intercept());
+    let needed = with_weight_column(model, x_names.to_vec());
+    let df = select_columns(&source, "data", &needed)?.frame;
     // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
     py.detach(|| {
-        let x_columns = extract_model_x_columns(
+        let mut x_columns = extract_model_x_columns(
             &df,
-            &model.param_names,
-            model.has_intercept,
+            model.param_names(),
+            model.has_intercept(),
             ColumnSource::new("x", "data"),
         )?;
+        // 重みを使うモデルは、変換後のモデルの`X`・切片列・残差・当てはめ値（`sqrt(w)·ŷ`）で検定する。
+        let sqrt_weights = read_sqrt_weights(model, &df)?;
+        scale_columns(&mut x_columns, sqrt_weights.as_deref());
+        let residuals = weighted(model.residuals(), sqrt_weights.as_deref());
+        let fitted_values = weighted(model.fitted_values(), sqrt_weights.as_deref());
         let result = reset_test(
             &x_columns,
-            intercept_column(model.has_intercept),
-            &model.residuals,
-            &model.fitted_values,
+            intercept_column(model.has_intercept(), sqrt_weights.as_deref()),
+            &residuals,
+            &fitted_values,
             &powers,
         )
         .map_err(least_squares_error_to_pyerr)?;
@@ -437,7 +526,7 @@ pub(super) fn run_reset_test(
     })
 }
 
-/// Raw result of `OLSResult.durbin_watson_test()`; the Python package wraps it in its
+/// Raw result of `OLSResult.durbin_watson_test()` and `WLSResult.durbin_watson_test()`; the Python package wraps it in its
 /// `DurbinWatsonTestResult` dataclass.
 ///
 /// The statistic has no chi-squared or F reference distribution, so there is no `df`.
@@ -463,8 +552,8 @@ pub struct DurbinWatsonTestOutput {
     pub alternative: String,
 }
 
-pub(super) fn run_durbin_watson_test(
-    model: &OLSResult,
+pub(crate) fn run_durbin_watson_test<M: DiagnosticModel>(
+    model: &M,
     py: Python<'_>,
     time: &Bound<'_, PyAny>,
     alternative: Option<&Bound<'_, PyAny>>,
@@ -498,22 +587,27 @@ pub(super) fn run_durbin_watson_test(
     )?;
     let source = model.retained_source(py)?;
 
-    let mut needed: Vec<String> = x_column_names(&model.param_names, model.has_intercept).to_vec();
+    let mut needed = x_column_names(model.param_names(), model.has_intercept()).to_vec();
     needed.push(time.clone());
+    let needed = with_weight_column(model, needed);
     let df = select_columns(&source, "data", &needed)?.frame;
     // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
     py.detach(|| {
-        let x_columns = extract_model_x_columns(
+        let mut x_columns = extract_model_x_columns(
             &df,
-            &model.param_names,
-            model.has_intercept,
+            model.param_names(),
+            model.has_intercept(),
             ColumnSource::new("x", "data"),
         )?;
         let time_order = extract_time_order_ranks(&df, &time, ColumnSource::new("time", "data"))?;
+        // 重みを使うモデルは、変換後のモデル（`sqrt(w)`倍の`X`・切片列・残差）で検定する。
+        let sqrt_weights = read_sqrt_weights(model, &df)?;
+        scale_columns(&mut x_columns, sqrt_weights.as_deref());
+        let residuals = weighted(model.residuals(), sqrt_weights.as_deref());
         let result = durbin_watson_test(
             &x_columns,
-            intercept_column(model.has_intercept),
-            &model.residuals,
+            intercept_column(model.has_intercept(), sqrt_weights.as_deref()),
+            &residuals,
             &time_order,
             alternative_value,
             method_value,

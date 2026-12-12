@@ -5,10 +5,11 @@ use crate::shared::augment::{RESIDUALS_COLUMN, append_predicted_columns};
 use crate::shared::errors::guard;
 use pyo3::prelude::*;
 
-use super::diagnostics::{
-    BreuschGodfreyTestOutput, BreuschPaganTestOutput, DurbinWatsonTestOutput, JarqueBeraTestOutput,
-    ResetTestOutput, WhiteTestOutput, run_breusch_godfrey_test, run_breusch_pagan_test,
-    run_durbin_watson_test, run_jarque_bera_test, run_reset_test, run_white_test,
+use crate::linear::diagnostics::{
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, DiagnosticModel, DurbinWatsonTestOutput,
+    JarqueBeraTestOutput, ResetTestOutput, WhiteTestOutput, run_breusch_godfrey_test,
+    run_breusch_pagan_test, run_durbin_watson_test, run_jarque_bera_test, run_reset_test,
+    run_white_test,
 };
 
 /// Estimation results for OLS.
@@ -260,6 +261,32 @@ impl OLSResult {
     /// `IVResult.first_stage()`の結果は、`IVResult`と同じDataFrameを指す（コピーしない）。
     pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
         self.source_data = Some(source);
+    }
+}
+
+impl DiagnosticModel for OLSResult {
+    fn param_names(&self) -> &[String] {
+        &self.param_names
+    }
+
+    fn has_intercept(&self) -> bool {
+        self.has_intercept
+    }
+
+    fn residuals(&self) -> &[f64] {
+        &self.residuals
+    }
+
+    fn fitted_values(&self) -> &[f64] {
+        &self.fitted_values
+    }
+
+    fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Self::retained_source(self, py)
+    }
+
+    fn weight_name(&self) -> Option<&str> {
+        None
     }
 }
 

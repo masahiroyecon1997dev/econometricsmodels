@@ -11,12 +11,11 @@
 //! 公開API（`OLSOptions`/`OLSResult`）のdocコメントと、`ValidationError`のメッセージ文字列は英語。
 //! それ以外（このファイルの説明・非公開関数のdocコメント等）は日本語のまま。
 
-mod diagnostics;
 mod estimator;
 mod options;
 mod result;
 
-pub use diagnostics::{
+pub use crate::linear::diagnostics::{
     BreuschGodfreyTestOutput, BreuschPaganTestOutput, DurbinWatsonTestOutput, JarqueBeraTestOutput,
     ResetTestOutput, WhiteTestOutput,
 };

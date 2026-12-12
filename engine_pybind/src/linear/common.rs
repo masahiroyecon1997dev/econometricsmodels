@@ -29,13 +29,17 @@ use crate::shared::errors::{to_pyerr, user_error};
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::{reject_unused_option, require_cluster};
 
-/// 事後診断（Breusch-Godfrey・RESET・Durbin-Watson）に渡す、元のモデルの切片列。OLSの定数列は全て1
-/// （`Ones`）、切片なしのモデルは`Absent`。WLSは`sqrt(w)`の列（`InterceptColumn::Values`）を直接作る。
-pub(crate) fn intercept_column(has_intercept: bool) -> InterceptColumn<'static> {
-    if has_intercept {
-        InterceptColumn::Ones
-    } else {
-        InterceptColumn::Absent
+/// 事後診断（Breusch-Godfrey・RESET・Durbin-Watson）に渡す、元のモデルの切片列。切片なしのモデルは`Absent`、
+/// OLSの定数列は全て1（`Ones`）、WLSは変換後のモデルの切片列`sqrt(w)`（`Values`。`sqrt_weights`は重みを
+/// 使うモデルだけ`Some`）。
+pub(crate) fn intercept_column(
+    has_intercept: bool,
+    sqrt_weights: Option<&[f64]>,
+) -> InterceptColumn<'_> {
+    match (has_intercept, sqrt_weights) {
+        (false, _) => InterceptColumn::Absent,
+        (true, None) => InterceptColumn::Ones,
+        (true, Some(sqrt_weights)) => InterceptColumn::Values(sqrt_weights),
     }
 }
 

@@ -25,6 +25,12 @@ use super::common::{
     check_cov_options, least_squares_error_to_pyerr, parse_cov_kind, predict_out_of_sample,
     resolve_cov_type,
 };
+use super::diagnostics::{
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, DiagnosticModel, DurbinWatsonTestOutput,
+    JarqueBeraTestOutput, ResetTestOutput, WhiteTestOutput, run_breusch_godfrey_test,
+    run_breusch_pagan_test, run_durbin_watson_test, run_jarque_bera_test, run_reset_test,
+    run_white_test,
+};
 use crate::shared::augment::{RESIDUALS_COLUMN, append_predicted_columns};
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{SelectedData, extract_f64_column, extract_f64_columns};
@@ -427,11 +433,7 @@ impl WLSResult {
                     (new_data.clone(), vec![("predicted".to_string(), predicted)])
                 }
                 None => {
-                    let source = crate::shared::retained_frame::retained_source(
-                        self.source_data.as_ref(),
-                        py,
-                        "a WLSResult",
-                    )?;
+                    let source = self.retained_source(py)?;
                     (
                         source,
                         vec![
@@ -445,6 +447,192 @@ impl WLSResult {
             append_predicted_columns(&source, columns)
         })
     }
+
+    /// White test for heteroskedasticity.
+    ///
+    /// For a `WLSResult` the residuals are the weighted ones, `sqrt(w) * u`: the test asks whether the
+    /// errors are homoskedastic after weighting (whether the weights remove the heteroskedasticity).
+    /// The auxiliary regression uses the original regressors, not the weighted ones.
+    ///
+    /// Regresses the squared residuals on the independent variables, their squares and
+    /// their pairwise products (always with a constant, even when the model was fitted
+    /// with `include_intercept=False`) and returns either the LM version
+    /// (`statistic="lm"`, `n * R^2`, chi-squared) or the F version (`statistic="f"`).
+    /// Terms that are constant or numerically identical to an earlier term (for example
+    /// the square of a 0/1 dummy) are dropped, and the degrees of freedom count the terms
+    /// that remain. The test does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - `statistic` is not `"lm"` or `"f"`: `ValidationError`.
+    /// - Every regressor is constant: `ValidationError`.
+    /// - Too few observations for the auxiliary regression: `ValidationError`.
+    /// - The auxiliary design matrix is still singular after dropping, or its R-squared
+    ///   is undefined: `ComputationError`.
+    #[pyo3(signature = (statistic="lm"))]
+    fn white_test(&self, py: Python<'_>, statistic: &str) -> PyResult<WhiteTestOutput> {
+        guard(|| run_white_test(self, py, statistic))
+    }
+
+    /// Breusch-Pagan test for heteroskedasticity.
+    ///
+    /// For a `WLSResult` the residuals are the weighted ones, `sqrt(w) * u`: the test asks whether the
+    /// errors are homoskedastic after weighting. `variables` (default: the model's independent
+    /// variables) are the original columns, not weighted.
+    ///
+    /// Regresses the squared residuals on a constant and the columns named in `variables`
+    /// (always with a constant, even when the model was fitted with `include_intercept=False`)
+    /// and returns either the LM version (`statistic="lm"`, chi-squared) or the F version
+    /// (`statistic="f"`). With `studentize=True` (default) the LM statistic is Koenker's
+    /// `n * R^2`, which does not assume normal errors. With `studentize=False` it is the
+    /// original Breusch-Pagan `ESS / 2` of the auxiliary regression of `u^2 / mean(u^2)`,
+    /// which assumes normal errors. The F version does not depend on `studentize`.
+    ///
+    /// `variables` is a list of column names of the data passed to `fit()`. It need not be
+    /// the model's independent variables: any numeric column may be used, including one
+    /// that is not in the model. When it is `None`, the independent variables of the model
+    /// are used. Variables that are constant or numerically identical to an earlier one
+    /// (for example a copy of a dummy) are dropped, and the degrees of freedom count the
+    /// variables that remain. The test does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - `variables` is not a `list` of `str`: `TypeError`. `statistic` is not a `str`:
+    ///   `TypeError`. `studentize` is not a `bool`: `TypeError`.
+    /// - `statistic` is not `"lm"` or `"f"`, `variables` is empty or names a column twice, a
+    ///   column does not exist, has an unsupported dtype or contains missing values, NaN or
+    ///   infinity, every variable is constant, or too few observations for the auxiliary
+    ///   regression: `ValidationError`.
+    /// - The auxiliary design matrix is still singular after dropping, or its R-squared
+    ///   is undefined: `ComputationError`.
+    #[pyo3(signature = (variables=None, statistic="lm", studentize=true))]
+    fn breusch_pagan_test(
+        &self,
+        py: Python<'_>,
+        variables: Option<&Bound<'_, PyAny>>,
+        statistic: &str,
+        studentize: bool,
+    ) -> PyResult<BreuschPaganTestOutput> {
+        guard(|| run_breusch_pagan_test(self, py, variables, statistic, studentize))
+    }
+
+    /// Breusch-Godfrey test for serial correlation of the errors.
+    ///
+    /// For a `WLSResult` the test is applied to the weighted model: the residuals `sqrt(w) * u`, the
+    /// regressors scaled by `sqrt(w)`, and `sqrt(w)` as the intercept column.
+    ///
+    /// Regresses the residuals on the model's independent variables and their own lags
+    /// 1 to `nlags` (in the order given by the `time` column; lags before the first
+    /// observation are 0), and tests that the lag coefficients are zero. The auxiliary
+    /// regression uses the model's regressors as they are: no constant is added to a
+    /// model fitted with `include_intercept=False`. Returns the LM version
+    /// (`statistic="lm"`, `n * R^2`, chi-squared) or the F version (`statistic="f"`).
+    /// The test does not depend on `cov_type`.
+    ///
+    /// `time` names a column of the data passed to `fit()`; the row order is never
+    /// assumed to be the time order. The values only give the order (no gaps are
+    /// checked): lags are taken in that order.
+    ///
+    /// # Errors
+    /// - `time` or `statistic` is not a `str`, or `nlags` is not an `int` (`bool` and `float`
+    ///   included): `TypeError`.
+    /// - `statistic` is not `"lm"` or `"f"`, `nlags < 1`, or too few observations for the
+    ///   auxiliary regression (`n <= k + nlags`): `ValidationError`.
+    /// - `time` does not exist, has an unsupported dtype, or contains missing values, NaN,
+    ///   infinity or duplicates: `ValidationError`.
+    /// - The auxiliary design matrix is singular, or the residuals are all zero / fitted
+    ///   exactly by the auxiliary regression: `ComputationError`.
+    #[pyo3(signature = (time, nlags, statistic=None))]
+    fn breusch_godfrey_test(
+        &self,
+        py: Python<'_>,
+        time: &Bound<'_, PyAny>,
+        nlags: &Bound<'_, PyAny>,
+        statistic: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<BreuschGodfreyTestOutput> {
+        guard(|| run_breusch_godfrey_test(self, py, time, nlags, statistic))
+    }
+
+    /// Jarque-Bera test for normality of the residuals.
+    ///
+    /// For a `WLSResult` the residuals are the weighted ones, `sqrt(w) * u`.
+    ///
+    /// `JB = n / 6 * (S^2 + (K - 3)^2 / 4)` with `n` the number of observations and `S` and
+    /// `K` the skewness and kurtosis of the residuals (centered at their mean; `K` is 3 for a
+    /// normal distribution). It is asymptotically chi-squared with 2 degrees of freedom under
+    /// normal errors and does not adjust for the number of coefficients. It uses only the
+    /// residuals, so it needs no retained source data and does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - The residuals are constant (zero variance) or the statistic is not finite:
+    ///   `ComputationError`.
+    #[pyo3(signature = ())]
+    fn jarque_bera_test(&self, py: Python<'_>) -> PyResult<JarqueBeraTestOutput> {
+        guard(|| run_jarque_bera_test(self, py))
+    }
+
+    /// RESET test (Ramsey's test for functional form misspecification).
+    ///
+    /// For a `WLSResult` the test is applied to the weighted model: the residuals `sqrt(w) * u`, the
+    /// regressors scaled by `sqrt(w)`, `sqrt(w)` as the intercept column, and the weighted fitted
+    /// values `sqrt(w) * fitted` for the powers.
+    ///
+    /// Adds the powers `powers` of the fitted values to the model's independent variables and
+    /// tests that their coefficients are all zero, as the LM version (`statistic="lm"`,
+    /// `n * (SSR_r - SSR_u) / SSR_r`, chi-squared) or the F version (`statistic="f"`). The
+    /// degrees of freedom are the rank of the added columns: a power whose column is a linear
+    /// combination of the model's columns or of an earlier power (for example when the fitted
+    /// values take only a few distinct values) is dropped and listed in `dropped_powers`.
+    ///
+    /// `powers` is a `list` or `tuple` of distinct `int` values, each 2 or more. It uses the
+    /// model's independent variables as they are, so the test does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - `powers` is not a `list` or `tuple` of `int`: `TypeError`. `statistic` is not a `str`:
+    ///   `TypeError`.
+    /// - `powers` is empty, has a repeated value or a value below 2, `statistic` is not
+    ///   `"lm"` or `"f"`, or there are not more observations than the model's columns plus
+    ///   `len(powers)`: `ValidationError`.
+    /// - No added column adds rank (every power is a linear combination of the model's
+    ///   columns), the residuals are zero or not finite, or the added columns fit the
+    ///   residuals exactly: `ComputationError`.
+    #[pyo3(signature = (powers, statistic="lm"))]
+    fn reset_test(
+        &self,
+        py: Python<'_>,
+        powers: &Bound<'_, PyAny>,
+        statistic: &str,
+    ) -> PyResult<ResetTestOutput> {
+        guard(|| run_reset_test(self, py, powers, statistic))
+    }
+
+    /// Durbin-Watson test for first-order serial correlation of the errors.
+    ///
+    /// For a `WLSResult` the test is applied to the weighted model: the residuals `sqrt(w) * u`, the
+    /// regressors scaled by `sqrt(w)`, and `sqrt(w)` as the intercept column.
+    ///
+    /// The statistic is `d = sum((u_t - u_(t-1))^2) / sum(u_t^2)` with the residuals taken in
+    /// the order of the `time` column. The p-value is exact under normal errors given `X`
+    /// (`method="exact"`, from the eigenvalues of `M A M`, `O(n^3)`) or the normal
+    /// approximation from the moments of `d` (`method="normal"`, `O(n k^2)`). `alternative`
+    /// is `"greater"` (positive autocorrelation, small `d`), `"less"` or `"two-sided"`
+    /// (twice the smaller tail). The test does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - `time`, `alternative` or `method` is not a `str`: `TypeError`.
+    /// - `alternative` or `method` is not one of the allowed values, or `time` does not exist,
+    ///   has an unsupported dtype, or contains missing values, NaN, infinity or duplicates:
+    ///   `ValidationError`.
+    /// - The residuals are all zero or the statistic's distribution is undefined, or the
+    ///   design matrix is singular: `ComputationError`.
+    #[pyo3(signature = (time, alternative=None, method=None))]
+    fn durbin_watson_test(
+        &self,
+        py: Python<'_>,
+        time: &Bound<'_, PyAny>,
+        alternative: Option<&Bound<'_, PyAny>>,
+        method: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<DurbinWatsonTestOutput> {
+        guard(|| run_durbin_watson_test(self, py, time, alternative, method))
+    }
 }
 
 impl WLSResult {
@@ -452,6 +640,12 @@ impl WLSResult {
     /// `OLSResult::retain_source`と同じ）。
     pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
         self.source_data = Some(source);
+    }
+
+    /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`WLS.fit()`と`IVResult`の`fit`が結果を組み立てた後に
+    /// 必ず付けるので`None`にはならない。`None`なら到達不能な状態として`INTERNAL_ERROR`。
+    fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        crate::shared::retained_frame::retained_source(self.source_data.as_ref(), py, "a WLSResult")
     }
 
     /// 全フィールドの複製（`source_data`は同じDataFrameへの参照を増やすだけ）。`Py<PyAny>`は`Clone`を
@@ -527,6 +721,33 @@ impl WLSResult {
             weight_name: weight_name.clone(),
             source_data: source_data.as_ref().map(|data| data.clone_ref(py)),
         }
+    }
+}
+
+impl DiagnosticModel for WLSResult {
+    fn param_names(&self) -> &[String] {
+        &self.param_names
+    }
+
+    fn has_intercept(&self) -> bool {
+        self.has_intercept
+    }
+
+    fn residuals(&self) -> &[f64] {
+        &self.residuals
+    }
+
+    fn fitted_values(&self) -> &[f64] {
+        &self.fitted_values
+    }
+
+    fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Self::retained_source(self, py)
+    }
+
+    /// 重みの列名。`WLS.fit()`と重みありIVの第一段階が必ず付ける（`None`は到達不能）。
+    fn weight_name(&self) -> Option<&str> {
+        self.weight_name.as_deref()
     }
 }
 

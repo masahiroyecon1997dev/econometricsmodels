@@ -52,7 +52,7 @@ for row in result.params_table():
 
 `WLSResults` has the six post-estimation tests of `OLSResults`: `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()` and `durbin_watson_test()`. They take the same arguments and return the same result types as for OLS (see for example [the White test](ols.md#diagnostics-white-test-for-heteroskedasticity) and [the Durbin-Watson test](ols.md#diagnostics-durbin-watson-test-for-serial-correlation)), and like them are never computed by `fit()`.
 
-The tests are applied to the **weighted** residuals \(\sqrt{w_i}\,\hat\varepsilon_i\), not to `residuals` (which are on the original scale). The null hypothesis is therefore that the errors are homoskedastic (or serially uncorrelated, normal, ...) *after weighting*: a small p-value from `white_test()` or `breusch_pagan_test()` says that the weights do not remove the heteroskedasticity. The auxiliary regression of those two tests uses the original regressors. See [Definitions: WLS](../methods/wls.md#post-estimation-diagnostics).
+The tests are applied to the weighted residuals \(\sqrt{w_i}\,\hat\varepsilon_i\), not to `residuals`, so a small p-value from `white_test()` or `breusch_pagan_test()` says that the weights do not remove the heteroskedasticity. See [Definitions: WLS](../methods/wls.md#post-estimation-diagnostics).
 
 ```python
 sample = pl.DataFrame(

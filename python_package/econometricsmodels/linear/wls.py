@@ -410,12 +410,8 @@ class WLSResults:
     ) -> WhiteTestResult:
         """White test for heteroskedasticity.
 
-        On a WLS result the residuals are the weighted ones,
-        `sqrt(w_i) * û_i`, so the null hypothesis is that the errors are
-        homoskedastic after weighting: the test checks whether the weights
-        remove the heteroskedasticity. The auxiliary regression uses the
-        original independent variables, not the weighted ones. The weight
-        column is re-read from the data passed to `fit()`.
+        On a WLS result the test is applied to the weighted residuals
+        `sqrt(w_i) * û_i`; see "Definitions: WLS" in the documentation.
 
         Regresses the squared residuals on the independent variables,
         their squares and their pairwise products, and tests that all
@@ -475,13 +471,8 @@ class WLSResults:
     ) -> BreuschPaganTestResult:
         """Breusch-Pagan test for heteroskedasticity.
 
-        On a WLS result the residuals are the weighted ones,
-        `sqrt(w_i) * û_i`, so the null hypothesis is that the errors are
-        homoskedastic after weighting: the test checks whether the weights
-        remove the heteroskedasticity. The auxiliary regression uses the
-        original columns (`variables`, by default the independent
-        variables), not weighted ones. The weight column is re-read from
-        the data passed to `fit()`.
+        On a WLS result the test is applied to the weighted residuals
+        `sqrt(w_i) * û_i`; see "Definitions: WLS" in the documentation.
 
         Regresses the squared residuals on a constant and the columns
         named in `variables`, and tests that all slopes are zero. By
@@ -566,11 +557,8 @@ class WLSResults:
     ) -> BreuschGodfreyTestResult:
         """Breusch-Godfrey test for serial correlation of the errors.
 
-        On a WLS result the test is applied to the weighted model: the
-        residuals `sqrt(w_i) * û_i` are regressed on the independent
-        variables scaled by `sqrt(w_i)` (the constant becomes the column
-        `sqrt(w_i)`) and on their own lags. The weight column is re-read
-        from the data passed to `fit()`.
+        On a WLS result the test is applied to the weighted model; see
+        "Definitions: WLS" in the documentation.
 
         Regresses the residuals on the model's independent variables and
         on their own lags 1 to `nlags`, and tests that the lag
@@ -641,11 +629,8 @@ class WLSResults:
     def jarque_bera_test(self) -> JarqueBeraTestResult:
         """Jarque-Bera test for normality of the residuals.
 
-        On a WLS result the residuals tested are the weighted ones,
-        `sqrt(w_i) * û_i` (the errors of the weighted model are the ones
-        that are i.i.d. under the null), not the original-scale
-        `residuals`. The weight column is re-read from the data passed to
-        `fit()`.
+        On a WLS result the test is applied to the weighted residuals
+        `sqrt(w_i) * û_i`; see "Definitions: WLS" in the documentation.
 
         The statistic is `n / 6 * (S² + (K - 3)² / 4)`, where `n` is the
         number of observations and `S` and `K` are the skewness and the
@@ -692,11 +677,8 @@ class WLSResults:
     ) -> ResetTestResult:
         """RESET test (Ramsey) for functional form misspecification.
 
-        On a WLS result the test is applied to the weighted model: the
-        residuals `sqrt(w_i) * û_i`, the independent variables scaled by
-        `sqrt(w_i)` (the constant becomes the column `sqrt(w_i)`), and
-        the powers of the weighted fitted values `sqrt(w_i) * ŷ_i`. The
-        weight column is re-read from the data passed to `fit()`.
+        On a WLS result the test is applied to the weighted model; see
+        "Definitions: WLS" in the documentation.
 
         Adds the powers `powers` of the fitted values to the model's
         independent variables and tests that their coefficients are all
@@ -778,10 +760,8 @@ class WLSResults:
     ) -> DurbinWatsonTestResult:
         """Durbin-Watson test for first-order serial correlation.
 
-        On a WLS result the test is applied to the weighted model: the
-        residuals `sqrt(w_i) * û_i` and the independent variables scaled
-        by `sqrt(w_i)` (the constant becomes the column `sqrt(w_i)`). The
-        weight column is re-read from the data passed to `fit()`.
+        On a WLS result the test is applied to the weighted model; see
+        "Definitions: WLS" in the documentation.
 
         The statistic is `d = sum((u_t - u_(t-1))^2) / sum(u_t^2)`, with
         the residuals `u` taken in the order of the `time` column. It is

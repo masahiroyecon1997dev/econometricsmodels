@@ -17,6 +17,7 @@ use super::super::fe::{FEResult, LazyFixedEffects, fe_result_fields};
 use super::gmm_setup::c_statistic_weight;
 use super::input::{
     BuiltFeIvInput, BuiltGmm, FeIvColumns, build_fe_iv_input, build_fe_iv_input_with,
+    require_cov_type,
 };
 use super::options::FEIVOptions;
 use super::result::FEIVResult;
@@ -101,6 +102,7 @@ fn estimate_built(
         gmm,
         ..
     } = built;
+    let cov_type = require_cov_type(cov_type)?;
     let absorption = absorption(options);
     let mut first_stage: Vec<(String, FEResult)> = Vec::new();
     let consume = |name: &str, stage: FeEstimator| {
@@ -192,7 +194,7 @@ pub(super) fn compute_c_statistic(
         Some(gmm) => c_statistic_weight(gmm.gmm_type),
         // `dk`は`FEIVResult::c_stat`が先に弾き（再推定の前）、`cluster`の無い`cluster`は`fit()`が弾くので、
         // 重みが作れないのは到達不能な状態。
-        None => FeWeightType::for_cov_type(cov_type).ok_or_else(|| {
+        None => FeWeightType::for_cov_type(require_cov_type(cov_type)?).ok_or_else(|| {
             internal_error(
                 "the C statistic of a two-stage least squares fit has no weight for this covariance",
             )

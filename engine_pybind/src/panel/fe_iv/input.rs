@@ -22,6 +22,7 @@ use super::option_values::{check_fe_iv_options, parse_option_values};
 use super::options::FEIVOptions;
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{extract_f64_column, extract_f64_columns};
+use crate::shared::errors::internal_error;
 
 /// `fit()`に渡された列の役割（`y`・`x_exog`・`x_endog`・`instruments`・`effects`の列名）。
 #[derive(Debug, Clone)]
@@ -58,14 +59,20 @@ pub(super) struct BuiltGmm {
     pub(super) raise_on_non_convergence: bool,
 }
 
+/// [`BuiltFeIvInput::cov_type`]を取り出す。`needs_cov_type=false`で抽出しなかったときは到達不能で
+/// `INTERNAL_ERROR`。
+pub(super) fn require_cov_type(cov_type: Option<FeCovType>) -> PyResult<FeCovType> {
+    cov_type.ok_or_else(|| internal_error("the cov_type of an FE-IV input was not extracted"))
+}
+
 /// [`build_fe_iv_input`]の戻り値。
 #[derive(Debug)]
 pub(super) struct BuiltFeIvInput {
     pub(super) input: FeIvInput,
     pub(super) effects: FeEffects,
     /// エンジンに渡す`cov_type`（`cluster`のグループや`dk`の時点を持つ）。`needs_cov_type=false`の
-    /// GMMでは列を抽出しない仮の`Classical`で、読んではならない。
-    pub(super) cov_type: FeCovType,
+    /// GMMでは列を抽出しないので`None`。取り出すときは[`require_cov_type`]を使う。
+    pub(super) cov_type: Option<FeCovType>,
     /// `FEIVResult.cov_type`に格納する正規形（小文字）の名前。
     pub(super) cov_type_name: String,
     /// `estimator="gmm"`のときの推定設定。`estimator="2sls"`なら`None`。
@@ -93,7 +100,7 @@ pub(super) fn build_fe_iv_input(
 }
 
 /// [`build_fe_iv_input`]の本体。`needs_cov_type=false`で`estimator="gmm"`のとき、`cov_type`の列（`cluster`・
-/// `dk_time`）を抽出せず`BuiltFeIvInput::cov_type`に`Classical`の仮の値を入れる（`c_stat`はGMMの重みだけを
+/// `dk_time`）を抽出せず`BuiltFeIvInput::cov_type`を`None`にする（`c_stat`はGMMの重みだけを
 /// 使い、`cov_type`は使わない）。`estimator="2sls"`では`needs_cov_type`によらず抽出する。
 ///
 /// # Errors
@@ -137,7 +144,7 @@ pub(super) fn build_fe_iv_input_with(
         _ => FeEffects::MultiWay,
     };
     let cov_type = if needs_cov_type || !values.is_gmm() {
-        resolve_fe_cov_type(
+        Some(resolve_fe_cov_type(
             df,
             values.cov,
             &CovColumns {
@@ -146,9 +153,9 @@ pub(super) fn build_fe_iv_input_with(
                 dk_bandwidth: options.dk_bandwidth,
                 dk_kernel: values.dk_kernel,
             },
-        )?
+        )?)
     } else {
-        FeCovType::Classical
+        None
     };
     let gmm = if values.is_gmm() {
         Some(BuiltGmm {
@@ -190,4 +197,20 @@ pub(super) fn build_fe_iv_input_with(
         cov_type_name: values.cov.name().to_string(),
         gmm,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 抽出した`cov_type`はそのまま返し、抽出しなかった（`None`）ときは内部エラーにする。
+    /// `PyErr`の`Debug`はGIL取得を要るので`unwrap()`は使わない。
+    #[test]
+    fn require_cov_type_returns_the_extracted_value_and_rejects_a_missing_one() {
+        assert!(matches!(
+            require_cov_type(Some(FeCovType::Classical)),
+            Ok(FeCovType::Classical)
+        ));
+        assert!(require_cov_type(None).is_err());
+    }
 }

@@ -2,8 +2,8 @@
 //!
 //! テストは`hausman/tests.rs`と`hausman/tests/`にテーマ別で置く。
 
+use crate::shared::large_df::ChiSquare;
 use faer::Mat;
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::input::ReCovType;
 use super::variance::debug_assert_within_reuse_contract;
@@ -283,13 +283,13 @@ pub(super) fn re_hausman_test(
 
     let stat = k as f64 * f_stat;
     // `wald_f_test`が成功した時点でF統計量は有限（`ensure_well_conditioned_symmetric_matrix`
-    // 通過後の二次形式）、`k >= 1`で`ChiSquared::new`も失敗しないため、以下は防御的。
+    // 通過後の二次形式）、`k >= 1`で`ChiSquare::new`も失敗しないため、以下は防御的。
     if !stat.is_finite() {
         return Err(to_err(LeastSquaresError::Common(CommonError::internal(
             "the Hausman Wald statistic is not finite",
         ))));
     }
-    let chi2 = ChiSquared::new(k as f64).map_err(|e| {
+    let chi2 = ChiSquare::new(k as f64).map_err(|e| {
         to_err(LeastSquaresError::Common(CommonError::internal(
             e.to_string(),
         )))

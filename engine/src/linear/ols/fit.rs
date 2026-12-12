@@ -3,8 +3,8 @@
 //!
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く（`basic`・`reference`・`cov_type`・`validation`・`proptests`等）。
 
+use crate::shared::large_df::StudentT;
 use faer::Mat;
-use statrs::distribution::StudentsT;
 
 use super::OlsEstimator;
 use super::cov_params::{CovParams, compute_cov_params, validate_cluster_count};
@@ -175,8 +175,8 @@ pub(super) fn fit_ols(
         *std_errors.get_mut(j, 0) = (*cov_params.get(j, j)).sqrt();
     }
 
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
+    let t_dist =
+        StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let t_crit = inference::critical_value(&t_dist, confidence_level);
 
     let mut test_stats = Mat::zeros(k, 1);

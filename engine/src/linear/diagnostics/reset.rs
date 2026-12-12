@@ -1,9 +1,9 @@
 //! RESET検定（Ramseyの関数形の誤特定の検定、当てはめ値の冪を足す版）。`OlsEstimator::fit`を
 //! 使わず、列ノルムでスケールした列ピボットQRで、冪を足した回帰の残差二乗和だけを求める。
 
+use crate::shared::large_df::{ChiSquare, FSnedecor};
 use faer::Mat;
 use faer::prelude::SolveLstsq;
-use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
 use super::aux_regression::{
     InterceptColumn, aux_fit_error, check_intercept_length, max_abs, scale_columns_by_norm,
@@ -198,13 +198,13 @@ pub fn reset_test(
     let lm_statistic = n_f * explained / ssr_restricted;
     let f_statistic = (explained / q_f) / (ssr_unrestricted / f_df_denom as f64);
 
-    // `ChiSquared::new`・`FisherSnedecor::new`が失敗するのは自由度が0以下（または非有限）の
+    // `ChiSquare::new`・`FSnedecor::new`が失敗するのは自由度が0以下（または非有限）の
     // ときだけ。`q >= 1`と`n > k + powers.len() >= k + q`（`f_df_denom >= 1`）は上で検証済みの
     // ため到達不能。
-    let lm_p_value = ChiSquared::new(q_f)
+    let lm_p_value = ChiSquare::new(q_f)
         .map_err(|e| CommonError::internal(e.to_string()))?
         .sf(lm_statistic);
-    let f_p_value = FisherSnedecor::new(q_f, f_df_denom as f64)
+    let f_p_value = FSnedecor::new(q_f, f_df_denom as f64)
         .map_err(|e| CommonError::internal(e.to_string()))?
         .sf(f_statistic);
 

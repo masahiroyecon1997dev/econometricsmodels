@@ -10,10 +10,10 @@
 //! - Baum, C. F., Schaffer, M. E., & Stillman, S. (2007). Enhanced routines for instrumental
 //!   variables/GMM estimation and testing. Stata Journal, 7(4), 465-506(`ivreg2`のrk Wald F)。
 
+use crate::shared::large_df::ChiSquare;
 use faer::Mat;
 use faer::Side;
 use faer::prelude::SolveLstsq;
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::linear_algebra::{checked_col_piv_qr, inverse_cholesky_factor};
 use super::score_covariance::{ScoreCovariance, covariance_multiplier, hc_row_scales, score_meat};
@@ -32,7 +32,7 @@ impl RankTest {
     /// 上側確率(`χ²(df)`の生存関数)。`df`は1以上なので分布は作れる(作れなければNaN)。
     #[must_use]
     pub fn p_value(&self) -> f64 {
-        ChiSquared::new(self.df as f64).map_or(f64::NAN, |chi2| chi2.sf(self.statistic))
+        ChiSquare::new(self.df as f64).map_or(f64::NAN, |chi2| chi2.sf(self.statistic))
     }
 }
 

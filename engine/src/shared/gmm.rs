@@ -8,9 +8,9 @@
 //! GMM(within変換後のデータと自前の`Ω̂`)も同じ関数を呼ぶ。`IvInput`・系統のエラー型には依存しない。
 //! 明示的な形（`gmm_sandwich_covariance`・`hansen_j_statistic`）は、C統計量と単体テストの参照実装として残る。
 
+use crate::shared::large_df::ChiSquare;
 use faer::prelude::Solve;
 use faer::{Mat, Side};
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::error::{CommonError, MatrixKind};
 use super::orthonormal::{OrthonormalDesign, WaldCoordinates};
@@ -226,7 +226,7 @@ impl GmmSolution {
             ));
         }
         let statistic = self.hansen_j_statistic(residuals, extra_scale);
-        let chi2 = ChiSquared::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
+        let chi2 = ChiSquare::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
         Ok(HansenJ {
             statistic,
             p_value: chi2.sf(statistic),
@@ -417,7 +417,7 @@ pub(crate) fn hansen_j_test(
         ));
     }
     let statistic = hansen_j_statistic(z, residuals, s_used)?;
-    let chi2 = ChiSquared::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
+    let chi2 = ChiSquare::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let p_value = chi2.sf(statistic);
     Ok(HansenJ { statistic, p_value })
 }
@@ -426,6 +426,7 @@ pub(crate) fn hansen_j_test(
 mod tests {
     use super::*;
     use crate::shared::wald::wald_quadratic_form;
+    use statrs::distribution::{ChiSquared, ContinuousCDF};
 
     /// `Z̃ = Z D L⁻ᵀ`は`Z̃ Lᵀ = Z D`を満たす（列方向の前進代入が三角系の解になっている）。
     /// 下三角の`L`は任意（対角が1でなくてよい）、`D`は列ごとの尺度。

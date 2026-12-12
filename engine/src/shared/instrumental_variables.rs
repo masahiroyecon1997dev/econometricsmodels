@@ -7,8 +7,8 @@
 //! 定数項の扱い（定数列を行列に含めるか）、Sarganの`σ̂²`の分母、固定効果で吸収したパラメータ数
 //! （`n_absorbed`。自由度から引く）、推定の失敗を自系統のエラー型に直すこと。
 
+use crate::shared::large_df::ChiSquare;
 use faer::Mat;
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::error::CommonError;
 use super::least_squares::residual_sum_of_squares;
@@ -85,7 +85,7 @@ pub(crate) fn sargan_test(
     df: usize,
 ) -> Result<SarganTest, CommonError> {
     let statistic = projected_squared_norm(z, residuals)? / sigma2;
-    let chi2 = ChiSquared::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
+    let chi2 = ChiSquare::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let p_value = chi2.sf(statistic);
     Ok(SarganTest { statistic, p_value })
 }
@@ -182,6 +182,7 @@ mod tests {
     use crate::shared::linear_algebra::RankDeficient;
     use faer::Side;
     use faer::prelude::Solve;
+    use statrs::distribution::{ChiSquared, ContinuousCDF};
 
     fn column(values: &[f64]) -> Mat<f64> {
         Mat::from_fn(values.len(), 1, |i, _| values[i])

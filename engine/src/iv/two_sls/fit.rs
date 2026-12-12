@@ -17,11 +17,11 @@ use crate::shared::goodness_of_fit::{
 };
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::instrumental_variables::{TwoSlsPointEstimate, two_sls_point_estimate};
+use crate::shared::large_df::StudentT;
 use crate::shared::orthonormal::OrthonormalDesign;
 use crate::shared::validation::validate_has_regressors;
 use crate::shared::wald::{name_unit_leverage_cause, wald_f_test};
 use faer::Mat;
-use statrs::distribution::StudentsT;
 
 /// 第二段階の設計行列が回帰変数を持つかを検査する。`OlsEstimator::fit`が回帰の前に行う検査（回帰変数の有無）と
 /// 同じ条件で、失敗は`SecondStageFailed`にする。`confidence_level`の範囲は`validate_iv_fit_inputs`が
@@ -153,8 +153,8 @@ pub(super) fn fit_two_sls(
         (Some(statistic), Some(p_value))
     };
     drop(design);
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
+    let t_dist =
+        StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let InferenceTable {
         std_errors,
         test_stats,

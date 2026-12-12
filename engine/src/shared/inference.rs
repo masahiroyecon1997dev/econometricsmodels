@@ -7,8 +7,9 @@
 //! FE/RE・IVの2SLS（t分布）・GMM（z分布）は、係数の表全体を作る`inference_table`で共有する。
 
 use faer::Mat;
-use statrs::distribution::{Continuous, ContinuousCDF, Normal, StudentsT};
+use statrs::distribution::{Continuous, ContinuousCDF, Normal};
 
+use crate::shared::large_df::StudentT;
 use crate::shared::normal::StandardNormal;
 
 /// 検定統計量の従う分布（`test_stats`がt統計量かz統計量か、および自由度）。
@@ -81,8 +82,8 @@ const T_REFINE_MAX_STEPS: usize = 3;
 /// 届かず、最大回数で止まる。
 const T_REFINE_REL_TOL: f64 = 1e-12;
 
-impl UpperQuantile for StudentsT {
-    /// `statrs`の`inverse_cdf`を初期値に、`sf(t) - tail = 0`をニュートン法（`sf' = -pdf`）で解く。
+impl UpperQuantile for StudentT {
+    /// `df < LARGE_DF`: `statrs`の`inverse_cdf`を初期値に、`sf(t) - tail = 0`をニュートン法（`sf' = -pdf`）で解く。
     /// 反復中は`1 - tail`を作らず`tail`を直接使う（初期値だけ`inverse_cdf(1 - tail)`）。精度の
     /// 下限は`statrs`の`sf`自身（`beta_reg`の絶対誤差約`1e-11`）で、通常の`tail`（0.005〜0.1）
     /// では`df ≲ 2e4`で約`5e-12`、`df=1e5`で約`2e-10`、`df=1e6`で約`1e-9`。
@@ -90,10 +91,14 @@ impl UpperQuantile for StudentsT {
     /// ような極端な裾は対象外（3回で収束しないことがある）。`sf`・`pdf`が有限でないなど
     /// 反復が成り立たないときは、そこまでの値をそのまま返す。
     fn upper_quantile(&self, tail: f64) -> f64 {
-        let mut t = self.inverse_cdf(1.0 - tail);
+        if self.is_large() {
+            return self.upper_quantile_large(tail);
+        }
+        let dist = self.statrs();
+        let mut t = dist.inverse_cdf(1.0 - tail);
         for _ in 0..T_REFINE_MAX_STEPS {
-            let pdf = self.pdf(t);
-            let step = (self.sf(t) - tail) / pdf;
+            let pdf = dist.pdf(t);
+            let step = (dist.sf(t) - tail) / pdf;
             if !(pdf > 0.0 && step.is_finite()) {
                 break;
             }
@@ -205,14 +210,14 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use statrs::distribution::{Normal, StudentsT};
+    use statrs::distribution::Normal;
 
     #[test]
     fn compute_inference_stat_keeps_precision_in_the_far_tail() {
         // `1.0 - cdf`では裾でcdfが1.0に丸められp値が0.0になる（相対誤差が劣化する）ため
         // 生存関数`sf`を使う。R: `2*pt(-40, 20)` = 1.45746965543107e-20、
         // `2*pnorm(-20)` = 5.50724823721247e-89。
-        let t_dist = StudentsT::new(0.0, 1.0, 20.0).unwrap();
+        let t_dist = StudentT::new(20.0).unwrap();
         let crit = critical_value(&t_dist, 0.95);
         let t_result = compute_inference_stat(&t_dist, 40.0, 1.0, crit);
         assert!((t_result.p_value / 1.457_469_655_431_07e-20 - 1.0).abs() < 1e-8);
@@ -258,10 +263,31 @@ mod tests {
         (1000000.0, 0.99, 2.5758342201053344, 5e-9),
         ];
         for (df, level, expected, tol) in cases {
-            let t_dist = StudentsT::new(0.0, 1.0, df).unwrap();
+            let t_dist = StudentT::new(df).unwrap();
             let got = critical_value(&t_dist, level);
             assert!(
                 ((got - expected) / expected).abs() < tol,
+                "df={df} level={level}: {got} vs {expected}"
+            );
+        }
+    }
+
+    /// 自由度が約`1e7`を超えると`statrs`の`inverse_cdf`は誤差が`1e-2`を超え、約`1.5e7`以上で
+    /// 反復が終わらない。`LARGE_DF`以上は漸近展開に切り替えるので、終わって`scipy`と一致する。
+    #[test]
+    fn critical_value_matches_scipy_for_very_large_df() {
+        #[rustfmt::skip]
+        let cases: [(f64, f64, f64); 8] = [
+            (1e6, 0.95, 1.959966356814107), (1e6, 0.90, 1.6448551507220404),
+            (1e7, 0.95, 1.959964221767205), (1e7, 0.90, 1.6448537793284017),
+            (1.6e7, 0.95, 1.959964132807017), (1.6e7, 0.90, 1.6448537221870498),
+            (1e8, 0.95, 1.9599640082627663), (1e8, 0.90, 1.6448536421891635),
+        ];
+        for (df, level, expected) in cases {
+            let t_dist = StudentT::new(df).unwrap();
+            let got = critical_value(&t_dist, level);
+            assert!(
+                ((got - expected) / expected).abs() < 1e-12,
                 "df={df} level={level}: {got} vs {expected}"
             );
         }
@@ -272,7 +298,7 @@ mod tests {
     #[test]
     fn critical_value_round_trips_through_sf_for_large_df() {
         for df in [5_000.0, 19_998.0, 100_000.0] {
-            let t_dist = StudentsT::new(0.0, 1.0, df).unwrap();
+            let t_dist = StudentT::new(df).unwrap();
             for level in [0.8, 0.9, 0.95, 0.99] {
                 let crit = critical_value(&t_dist, level);
                 let tail = (1.0 - level) / 2.0;
@@ -303,7 +329,7 @@ mod tests {
             (5.0, 0.99, 4.032142983555228),
         ];
         for (df, level, expected) in cases {
-            let t_dist = StudentsT::new(0.0, 1.0, df).unwrap();
+            let t_dist = StudentT::new(df).unwrap();
             let got = critical_value(&t_dist, level);
             assert!(
                 ((got - expected) / expected).abs() < 1e-12,
@@ -315,7 +341,7 @@ mod tests {
     /// 上側確率が0（`level = 1`）でも反復は`pdf = 0`で止まり、パニックせず`inf`を返す。
     #[test]
     fn critical_value_does_not_panic_when_the_tail_is_zero() {
-        let t_dist = StudentsT::new(0.0, 1.0, 20_000.0).unwrap();
+        let t_dist = StudentT::new(20_000.0).unwrap();
         assert_eq!(critical_value(&t_dist, 1.0), f64::INFINITY);
     }
 
@@ -348,7 +374,7 @@ mod tests {
     {
         // coef=0.0, se=0.0だとstat=0.0/0.0=NaNになり、修正前はdist.cdf(NaN)が
         // panicしていた（statrsのbeta_reg内部でResult::unwrap()）。
-        let t_dist = StudentsT::new(0.0, 1.0, 10.0).unwrap();
+        let t_dist = StudentT::new(10.0).unwrap();
         let crit = critical_value(&t_dist, 0.95);
 
         let result = compute_inference_stat(&t_dist, 0.0, 0.0, crit);
@@ -363,7 +389,7 @@ mod tests {
     fn compute_inference_stat_still_handles_infinite_stat_when_only_se_is_zero() {
         // se=0.0だがcoef!=0.0のときはstat=±∞になりNaNではないため、修正後もcdfを
         // 呼ぶ経路のまま（statrsは無限大を正しく処理できる）。
-        let t_dist = StudentsT::new(0.0, 1.0, 10.0).unwrap();
+        let t_dist = StudentT::new(10.0).unwrap();
         let crit = critical_value(&t_dist, 0.95);
 
         let result = compute_inference_stat(&t_dist, 2.0, 0.0, crit);
@@ -374,7 +400,7 @@ mod tests {
 
     #[test]
     fn compute_inference_stat_works_with_students_t() {
-        let t_dist = StudentsT::new(0.0, 1.0, 10.0).unwrap();
+        let t_dist = StudentT::new(10.0).unwrap();
         let crit = critical_value(&t_dist, 0.95);
         let coef = -1.0;
         let se = 0.25;

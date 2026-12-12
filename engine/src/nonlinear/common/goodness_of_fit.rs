@@ -1,7 +1,7 @@
 //! 適合度統計量（切片のみモデルの対数尤度、尤度比検定、疑似R²、AIC・BIC）。
 
+use crate::shared::large_df::ChiSquare;
 use faer::Mat;
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::error::MleError;
 use crate::shared::error::CommonError;
@@ -80,7 +80,7 @@ pub struct GoodnessOfFit {
 /// 傾き係数が存在しないためOLSの`f_p_value`と同じ扱いでNaNを返す。
 ///
 /// # Errors
-/// `df_model>0`が保証されている経路でのみ`ChiSquared::new`を呼ぶため、失敗は理論上
+/// `df_model>0`が保証されている経路でのみ`ChiSquare::new`を呼ぶため、失敗は理論上
 /// 到達不能（`.claude/rules/engine-testing.md`のカバレッジ方針参照）。呼び出し側の
 /// `?`演算子での伝播のため`Result`を返す。
 pub fn goodness_of_fit(
@@ -110,7 +110,7 @@ pub(crate) fn goodness_of_fit_with_df_model(
         f64::NAN
     } else {
         let chi2 =
-            ChiSquared::new(df_model as f64).map_err(|e| CommonError::internal(e.to_string()))?;
+            ChiSquare::new(df_model as f64).map_err(|e| CommonError::internal(e.to_string()))?;
         chi2.sf(lr_statistic)
     };
 
@@ -127,6 +127,7 @@ pub(crate) fn goodness_of_fit_with_df_model(
 
 #[cfg(test)]
 mod tests {
+    use statrs::distribution::{ChiSquared, ContinuousCDF};
 
     use super::*;
 

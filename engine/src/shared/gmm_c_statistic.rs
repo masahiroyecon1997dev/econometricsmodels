@@ -29,8 +29,8 @@
 //! このファイルの`mod tests`で、推定量を通すテストは`iv/gmm/c_statistic/tests/`と
 //! `panel/fe_iv/gmm/fit/tests/c_statistic.rs`にある。
 
+use crate::shared::large_df::ChiSquare;
 use faer::Mat;
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::covariance::{resolve_hac_lags, time_ordering};
 use super::error::{ClusterSetting, CommonError};
@@ -211,8 +211,8 @@ pub(crate) fn gmm_c_statistic(
 
     // 3. 共通のSなので差は理論上非負。丸め誤差の分だけ負になりうる。
     let statistic = (j_with_tested - j_without_tested).max(0.0);
-    // `df >= 1`（上で空の`target`を弾いている）なので`ChiSquared::new`は失敗しない。
-    let p_value = ChiSquared::new(df as f64)
+    // `df >= 1`（上で空の`target`を弾いている）なので`ChiSquare::new`は失敗しない。
+    let p_value = ChiSquare::new(df as f64)
         .map_err(|_| {
             CommonError::internal("the degrees of freedom of the C statistic are invalid")
         })?

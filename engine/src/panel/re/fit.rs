@@ -3,7 +3,7 @@
 //!
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く（`basic`・`reference`・`cov_type`・`validation`・`proptests`等）。
 
-use statrs::distribution::StudentsT;
+use crate::shared::large_df::StudentT;
 
 use super::ReEstimator;
 use super::hausman::re_hausman_test;
@@ -249,15 +249,15 @@ pub(super) fn fit_re(
 
     drop(design);
 
-    // `StudentsT::new`は自由度が正でない場合に失敗するが、`df_inference`は
+    // `StudentT::new`は自由度が正でない場合に失敗するが、`df_inference`は
     // `df_resid >= 1`（`OlsEstimator::fit_auxiliary`成功時点で保証済み）・
     // `n_groups - 1 >= 1`（`validate_cluster_count_covers_slopes`が保証）・
     // `t_periods - 1 >= 1`（`resolve_dk_bandwidth`が`PanelError::
     // InsufficientDkPeriods`で`t_periods<2`を拒否済み、`fe/fit.rs`と同じ保証）の
     // いずれかであり理論上到達不能（`FeEstimator::fit`と同じ「保証済みの不変
     // 条件に対する防御的`Result`化」、`.claude/rules/rust-style.md`「テスト」参照）。
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
+    let t_dist =
+        StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let InferenceTable {
         std_errors,
         test_stats,

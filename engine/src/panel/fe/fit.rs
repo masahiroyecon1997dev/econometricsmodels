@@ -3,8 +3,8 @@
 //!
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く（`basic`・`reference`・`cov_type`・`validation`・`proptests`等）。
 
+use crate::shared::large_df::StudentT;
 use faer::Mat;
-use statrs::distribution::StudentsT;
 
 use super::FeEstimator;
 use super::input::{FeAbsorption, FeCovType, FeEffects, FeInput};
@@ -179,7 +179,7 @@ impl FeCore {
     /// 推論表・パネル固有R²・AIC/BICを求めて`FeEstimator`にする（[`fit_fe_from_within`]の後半）。
     ///
     /// # Errors
-    /// `CommonError::Internal`（`StudentsT`を作れない。自由度は前半が保証するので到達しない）。
+    /// `CommonError::Internal`（`StudentT`を作れない。自由度は前半が保証するので到達しない）。
     pub(in crate::panel) fn into_estimator(self) -> Result<FeEstimator, PanelError> {
         let FeCore {
             input,
@@ -204,15 +204,15 @@ impl FeCore {
         let n = input.nobs();
         let k = input.x_names().len();
 
-        // `StudentsT::new`は自由度が正でない場合に失敗するが、`df_inference`は
+        // `StudentT::new`は自由度が正でない場合に失敗するが、`df_inference`は
         // `df_resid >= 1`（関数冒頭の`n <= df_model`検証）・`n_groups - 1 >= 1`
         // （`validate_cluster_groups`が`n_groups >= 2`を保証）・`t_periods - 1 >= 1`
         // （`resolve_dk_bandwidth`が`PanelError::InsufficientDkPeriods`で`t_periods < 2`を
         // 拒否済み、`fe_estimator_fit_one_way_hac_with_single_time_period_is_rejected`参照）の
         // いずれかであり理論上到達不能（`ReEstimator::fit`と同じ「保証済みの不変条件に対する
         // 防御的`Result`化」、`.claude/rules/engine-testing.md`参照）。
-        let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-            .map_err(|e| CommonError::internal(e.to_string()))?;
+        let t_dist =
+            StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
         let InferenceTable {
             std_errors,
             test_stats,

@@ -1,8 +1,8 @@
 //! 残差の二乗を補助回帰する検定（White検定・Breusch-Pagan検定）の共通部分: 結果型、補助回帰の項の
 //! 選択（定数・重複の除外）、標準化、LM・F統計量とp値。
 
+use crate::shared::large_df::{ChiSquare, FSnedecor};
 use faer::Mat;
-use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
@@ -143,13 +143,13 @@ pub(super) fn squared_residual_aux_test(
     };
     let f_statistic = (r_squared / q_f) / ((1.0 - r_squared) / f_df_denom as f64);
 
-    // `ChiSquared::new`・`FisherSnedecor::new`が失敗するのは自由度が0以下（または非有限）の
+    // `ChiSquare::new`・`FSnedecor::new`が失敗するのは自由度が0以下（または非有限）の
     // ときだけ。`q >= 1`と`n > q + 1`（`f_df_denom >= 1`）は上で検証済みのため到達不能で、
     // `unwrap`を避けるための`Result`化に過ぎない。
-    let lm_p_value = ChiSquared::new(q_f)
+    let lm_p_value = ChiSquare::new(q_f)
         .map_err(|e| CommonError::internal(e.to_string()))?
         .sf(lm_statistic);
-    let f_p_value = FisherSnedecor::new(q_f, f_df_denom as f64)
+    let f_p_value = FSnedecor::new(q_f, f_df_denom as f64)
         .map_err(|e| CommonError::internal(e.to_string()))?
         .sf(f_statistic);
 

@@ -2,7 +2,7 @@
 //! 自由度の検証、第一段階、2SLSの点推定、`cov_type`別の共分散・統計量をつなぐオーケストレーション。
 //! パイプラインの契約はモジュールdoc（`two_sls.rs`）が正本。
 
-use statrs::distribution::StudentsT;
+use crate::shared::large_df::StudentT;
 
 use super::super::common::{
     FeIvInput, FirstStageArgs, FirstStageWithin, FirstStages, WithinPrepared, WuHausmanContext,
@@ -205,8 +205,8 @@ pub(super) fn fit_fe_two_sls<T>(
     drop(residuals);
     drop((coordinates, meat));
 
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
+    let t_dist =
+        StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let InferenceTable {
         std_errors,
         test_stats,

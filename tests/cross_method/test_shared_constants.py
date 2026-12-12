@@ -772,6 +772,10 @@ PINNED_LISTS = {
         iv_constants.C_STAT_CARD_TESTS,
         {"endogeneity": (["educ"], []), "orthogonality": ([], ["nearc4"])},
     ),
+    "iv_gmm.GMM_ITERATIONS_SCENARIOS": (
+        iv_constants.GMM_ITERATIONS_SCENARIOS,
+        [1, 3],
+    ),
     "iv.IVREG_ONLY_COV_TYPES": (
         iv_constants.IVREG_ONLY_COV_TYPES,
         ["hc2", "hc3"],

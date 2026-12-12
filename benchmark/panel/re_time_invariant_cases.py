@@ -33,7 +33,7 @@ COV_TYPES = PANEL_COV_TYPES
 
 X_COLS = ["x1", "x2", "x_invariant"]
 
-SCENARIO_X_COLS: dict[str, list[str]] = {
+TIME_INVARIANT_SCENARIO_X_COLS: dict[str, list[str]] = {
     "zero_variance_regressor": X_COLS,
     "time_invariant_unbalanced": X_COLS,
     "time_invariant_multi_unbalanced": ["x1", "x2", "x3", "z1", "z2"],

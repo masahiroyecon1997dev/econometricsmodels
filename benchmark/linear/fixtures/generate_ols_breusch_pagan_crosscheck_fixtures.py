@@ -24,6 +24,7 @@ from pathlib import Path
 
 from benchmark.common import (
     BENCHMARKS_DIR,
+    build_formula,
     load_frozen_dataset,
     run_fixture_cli,
 )
@@ -54,7 +55,7 @@ def _run_r_bp(csv_path: Path, model_formula: str, rhs: str) -> dict:
 def _run(case: dict, df, y_col: str, csv_path: Path) -> dict:
     df, x_cols, variables = resolve_bp_case(case, df)
     df.write_csv(csv_path)
-    formula = f"{y_col} ~ " + " + ".join(x_cols)
+    formula = build_formula(y_col, x_cols)
     if not case.get("include_intercept", True):
         formula += " - 1"
     return _run_r_bp(csv_path, formula, " + ".join(variables or x_cols))

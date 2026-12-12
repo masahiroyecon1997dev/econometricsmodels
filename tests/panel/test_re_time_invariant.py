@@ -70,8 +70,8 @@ from benchmark.panel.constants import (
 from benchmark.panel.re_time_invariant_cases import (
     COV_TYPES,
     SCENARIO_CSV,
-    SCENARIO_X_COLS,
     SCENARIOS,
+    TIME_INVARIANT_SCENARIO_X_COLS,
     WAGEPAN_COV_TYPES,
     WAGEPAN_X_TIME_INVARIANT,
     WAGEPAN_X_TREND,
@@ -231,7 +231,7 @@ def test_matches_plm(reference, scenario, cov_type):
     p値・信頼区間・F統計量とそのp値・ハウスマン検定）。時点間でのみ変わる列（`xt`・年）を
     含む入力も、plmと同じくbetween回帰から落とす。"""
     df = _frame(scenario)
-    x_cols = SCENARIO_X_COLS[scenario]
+    x_cols = TIME_INVARIANT_SCENARIO_X_COLS[scenario]
     res = _fit(df, x_cols, cov_type)
     ref = reference["synthetic"][scenario]
     plm = _plm_stats(ref[cov_type], ref[HAUSMAN_KEY][cov_type])
@@ -248,7 +248,7 @@ def test_hand_computed_with_plm_variance_components_matches_plm(
     plmの係数・標準誤差・t・p値・信頼区間・F統計量・ハウスマン検定と機械精度で
     一致する（分散成分から先の手計算がplmと同じ推定量であることの確認）。"""
     df = _frame(scenario)
-    x_cols = SCENARIO_X_COLS[scenario]
+    x_cols = TIME_INVARIANT_SCENARIO_X_COLS[scenario]
     ref = reference["synthetic"][scenario]
     plm = _plm_stats(ref[cov_type], ref[HAUSMAN_KEY][cov_type])
     hand = _hand_computed(
@@ -266,7 +266,7 @@ def test_hand_computed_variance_components_match_plm(reference, scenario):
     """手計算のσ_ε²（within回帰の残差分散、自由度`n - N - k_tv`）とσ_u²（`plm`の`swar`の
     トレース形）がplmと一致する。"""
     df = _frame(scenario)
-    hand = _hand_computed(df, SCENARIO_X_COLS[scenario])
+    hand = _hand_computed(df, TIME_INVARIANT_SCENARIO_X_COLS[scenario])
     ref = reference["synthetic"][scenario]["classical"]
     for name in ("sigma2_eps", "sigma2_u"):
         assert_close(
@@ -284,7 +284,7 @@ def test_exposed_variance_components_match_plm(reference, scenario):
     `theta`は`1 - sqrt(σ_ε² / (T_i·σ_u² + σ_ε²))`で、plmの`σ²`と各個体の観測数`T_i`から
     計算した値と比べる。"""
     df = _frame(scenario)
-    res = _fit(df, SCENARIO_X_COLS[scenario], "classical")
+    res = _fit(df, TIME_INVARIANT_SCENARIO_X_COLS[scenario], "classical")
     ref = reference["synthetic"][scenario]["classical"]
     assert_close(
         res.sigma2_eps,

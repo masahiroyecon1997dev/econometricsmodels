@@ -20,7 +20,7 @@ import statsmodels
 import statsmodels.formula.api as smf
 from statsmodels.stats.stattools import jarque_bera
 
-from benchmark.common import load_frozen_dataset
+from benchmark.common import build_formula, load_frozen_dataset
 from benchmark.common.load_wooldridge import load as load_wooldridge
 
 
@@ -42,7 +42,7 @@ def run_jarque_bera(
         df, _ = load_frozen_dataset("synthetic", dataset)
         if formula is None:
             x_cols = [c for c in df.columns if c not in ("y", "weight")]
-            formula = "y ~ " + " + ".join(x_cols)
+            formula = build_formula("y", x_cols)
     elif dataset_source == "wooldridge":
         df = load_wooldridge(dataset)
         if formula is None:

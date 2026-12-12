@@ -115,6 +115,10 @@ C_STAT_CARD_TESTS = {
     "endogeneity": (CARD_X_ENDOG, []),
     "orthogonality": ([], ["nearc4"]),
 }
+# `gmm_type`の反復回数。1-step（`iter_limit=1`）と、iterated GMM（3以上の固定回数
+# モード）の成功パス確認用（既定値2以外）。
+GMM_ITERATIONS_SCENARIOS = [1, 3]
+
 # 重み（`gmm_weight_type`）。`cluster`はクラスター列が要るので別に扱う。HACのラグ数は固定。
 C_STAT_WEIGHTS = ["classical", "robust", "hac"]
 C_STAT_HAC_LAGS = 2

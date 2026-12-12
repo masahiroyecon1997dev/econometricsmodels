@@ -65,7 +65,7 @@ from benchmark.common import (
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import K1_CSV
 from benchmark.panel.constants import (
-    SCENARIO_X_COLS,
+    scenario_x_cols,
 )
 from benchmark.panel.fe_cases import (
     DK_EXPLICIT_BANDWIDTHS,
@@ -86,7 +86,7 @@ def _run_effects(
     scenario: str, cov_type: str, *, maxlag: int | None = None
 ) -> dict:
     csv_path = DATA_DIR / f"fe_{scenario}.csv"
-    formula = build_formula("y", SCENARIO_X_COLS.get(scenario, ["x1", "x2"]))
+    formula = build_formula("y", scenario_x_cols(scenario))
     if cov_type == "dk" and maxlag is None:
         maxlag = default_dk_bandwidth(csv_path)
     return run_fe_plm_r(csv_path, formula, cov_type, maxlag=maxlag)

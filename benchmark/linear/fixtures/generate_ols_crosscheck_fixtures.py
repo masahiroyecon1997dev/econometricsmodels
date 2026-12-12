@@ -65,6 +65,7 @@ import polars as pl
 from benchmark.common import (
     BENCHMARKS_DIR,
     balanced_cluster_groups,
+    build_formula,
     imbalanced_cluster_groups,
     load_frozen_dataset,
     run_fixture_cli,
@@ -121,7 +122,7 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
         # 列名からformulaを組み立てる（many_regressorsのx1..x20等、3列以外の
         # シナリオにも対応するため。generate_ols_fixtures.pyのrun()と同じ発想）。
         x_cols = [c for c in df.columns if c not in ("y", "weight")]
-        formula = "y ~ " + " + ".join(x_cols)
+        formula = build_formula("y", x_cols)
         csv_path = _write_csv(df, tmpdir, scenario)
         n = df.height
 

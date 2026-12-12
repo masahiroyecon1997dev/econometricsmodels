@@ -59,7 +59,7 @@ from benchmark.panel.cluster_cases import (
     cluster_imbalanced_groups,
 )
 from benchmark.panel.constants import (
-    SCENARIO_X_COLS,
+    scenario_x_cols,
 )
 from benchmark.panel.re_statsmodels_cluster_cases import (
     SCENARIOS,
@@ -71,7 +71,7 @@ from benchmark.panel.references.statsmodels_ref import run_re_cluster
 
 def _run_synthetic(scenario: str) -> dict:
     csv_path = DATA_DIR / f"fe_{scenario}.csv"
-    x_cols = SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
+    x_cols = scenario_x_cols(scenario)
     formula = build_formula("y", x_cols)
     return run_re_cluster(export_re_transformed_r(csv_path, formula))
 

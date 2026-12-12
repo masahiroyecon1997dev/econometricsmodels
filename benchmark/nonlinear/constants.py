@@ -31,14 +31,10 @@ MARGEFF_AT = ["overall", "mean", "median"]
 # （OLS/WLSと同じ書き方）。
 NON_CLUSTER_COV_TYPES = [c for c in MLE_COV_TYPES if c != "cluster"]
 
+# Logit/Probitの主リファレンス（statsmodels）で照合できる`cov_type`。`hc1`は
 # statsmodelsのdiscrete modelに実装が無く、R（`sandwich::vcovHC`）が主リファレンスを
-# 担う`cov_type`（`benchmark/nonlinear/references/statsmodels_ref.py`のモジュールdoc参照）。
-R_ONLY_COV_TYPES = ["hc1"]
-
-# Logit/Probitの主リファレンス（statsmodels）で照合できる`cov_type`。
-STATSMODELS_COV_TYPES = [
-    c for c in NON_CLUSTER_COV_TYPES if c not in R_ONLY_COV_TYPES
-]
+# 担う（`benchmark/nonlinear/references/statsmodels_ref.py`のモジュールdoc参照）。
+STATSMODELS_COV_TYPES = ["classical", "opg", "hc0"]
 
 # OrderedLogitの主リファレンス（statsmodels `OrderedModel`）で照合できる`cov_type`
 # （cluster列を使わないもの）。`OrderedModel`は`opg`を持たず、スコアが数値微分なので

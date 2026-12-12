@@ -30,6 +30,7 @@ from benchmark.common import (
     SYNTHETIC_FORMULA,
     TOBIT_MROZ_FORMULA,
     balanced_cluster_groups,
+    build_formula,
     group_by_dataset_source,
     imbalanced_cluster_groups,
     load_frozen_dataset,
@@ -191,7 +192,7 @@ def build(engine: str) -> dict:
             # 3列以外のシナリオにも対応するため。OLSのgenerate_ols_fixtures.py
             # と同じ発想）。
             x_cols = [c for c in df.columns if c != "y"]
-            formula = "y ~ " + " + ".join(x_cols)
+            formula = build_formula("y", x_cols)
 
             fixtures[scenario] = {}
             cov_types = (

@@ -46,6 +46,7 @@ from benchmark.common import (
     BENCHMARKS_DIR,
     WEIGHT_COLUMN_NAME,
     balanced_cluster_groups,
+    build_formula,
     imbalanced_cluster_groups,
     load_frozen_dataset,
     run_fixture_cli,
@@ -79,7 +80,7 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
         # 列名からformulaを組み立てる（many_regressorsのx1..x20等、3列以外の
         # シナリオにも対応するため。generate_ols_crosscheck_fixtures.pyと同じ発想）。
         x_cols = [c for c in df.columns if c not in ("y", WEIGHT_COLUMN_NAME)]
-        formula = "y ~ " + " + ".join(x_cols)
+        formula = build_formula("y", x_cols)
         csv_path = _write_csv(df, tmpdir, scenario)
         n = df.height
 
@@ -196,7 +197,7 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
     x_cols_rw = [
         c for c in df_rw.columns if c not in ("y", WEIGHT_COLUMN_NAME)
     ]
-    formula_rw = "y ~ " + " + ".join(x_cols_rw)
+    formula_rw = build_formula("y", x_cols_rw)
     csv_path_rw = _write_csv(df_rw, tmpdir, regressor_weight)
     fixtures[regressor_weight] = {
         cov_type: run_lm_r(

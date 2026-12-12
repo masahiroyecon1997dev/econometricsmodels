@@ -37,7 +37,7 @@ from benchmark.common import (
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.constants import (
-    SCENARIO_X_COLS,
+    scenario_x_cols,
 )
 from benchmark.panel.re_cases import (
     REFERENCE_COV_TYPES,
@@ -48,15 +48,15 @@ from benchmark.panel.re_cases import (
     wagepan_dataset,
 )
 from benchmark.panel.re_time_invariant_cases import (
-    SCENARIO_X_COLS as TIME_INVARIANT_X_COLS,
+    TIME_INVARIANT_SCENARIO_X_COLS,
 )
 from benchmark.panel.references.linearmodels_ref import run_re
 
 
 def _scenario_x_cols(scenario: str) -> list[str]:
     if scenario in TIME_INVARIANT_SCENARIOS:
-        return TIME_INVARIANT_X_COLS[scenario]
-    return SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
+        return list(TIME_INVARIANT_SCENARIO_X_COLS[scenario])
+    return scenario_x_cols(scenario)
 
 
 def _run_wagepan(dataset: str, cov_type: str) -> dict:

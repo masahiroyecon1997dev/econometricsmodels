@@ -121,7 +121,7 @@ from benchmark.panel.cluster_cases import (
 )
 from benchmark.panel.constants import (
     HAUSMAN_KEY,
-    SCENARIO_X_COLS,
+    scenario_x_cols,
 )
 from benchmark.panel.fe_cases import NUMERIC_SCENARIOS, dk_three_periods_frame
 from benchmark.panel.re_cases import (
@@ -151,16 +151,11 @@ _STRUCTURALLY_SINGULAR = {
 }
 
 
-def _scenario_x_cols(scenario: str) -> list[str]:
-    """シナリオの説明変数の列名。"""
-    return SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
-
-
 def _scenario_inputs(scenario: str) -> tuple[Path, str]:
     """シナリオの`(CSVパス, plmの回帰式)`。"""
     return (
         DATA_DIR / f"fe_{scenario}.csv",
-        build_formula("y", _scenario_x_cols(scenario)),
+        build_formula("y", scenario_x_cols(scenario)),
     )
 
 

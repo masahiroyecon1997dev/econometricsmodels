@@ -21,6 +21,7 @@ from pathlib import Path
 
 from benchmark.common import (
     BENCHMARKS_DIR,
+    build_formula,
     load_frozen_dataset,
     run_fixture_cli,
 )
@@ -66,7 +67,7 @@ def build_fixtures() -> dict:
             x_cols = [c for c in df.columns if c not in ("y", "weight")]
             csv_path = tmpdir / f"{scenario}.csv"
             df.write_csv(csv_path)
-            formula = "y ~ " + " + ".join(x_cols)
+            formula = build_formula("y", x_cols)
             fixtures["synthetic"][scenario] = _run_r_bg(
                 csv_path, formula, bg_nlags(scenario)
             )

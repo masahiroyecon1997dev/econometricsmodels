@@ -35,7 +35,7 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.panel.constants import (
-    SCENARIO_X_COLS,
+    scenario_x_cols,
 )
 from benchmark.panel.fe_cases import (
     FE_SCENARIOS,
@@ -52,7 +52,7 @@ def _run_effects(scenario: str, cov_type: str, *, two_way: bool) -> dict:
     # 不正確になるため（実測で発覚）。
     return run(
         scenario,
-        SCENARIO_X_COLS.get(scenario, ["x1", "x2"]),
+        scenario_x_cols(scenario),
         cov_type,
         time_col="time",
         two_way=two_way,

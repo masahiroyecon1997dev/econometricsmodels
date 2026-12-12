@@ -87,8 +87,8 @@ from benchmark.panel.constants import (
 from benchmark.panel.re_time_invariant_cases import (
     COV_TYPES,
     SCENARIO_CSV,
-    SCENARIO_X_COLS,
     SCENARIOS,
+    TIME_INVARIANT_SCENARIO_X_COLS,
     WAGEPAN_COV_TYPES,
     WAGEPAN_X_TIME_INVARIANT,
     WAGEPAN_X_TREND,
@@ -106,7 +106,7 @@ def build_fixtures() -> dict:
         csv_path = (
             DATA_DIR / f"{SCENARIO_CSV.get(scenario, f'fe_{scenario}')}.csv"
         )
-        formula = build_formula("y", SCENARIO_X_COLS[scenario])
+        formula = build_formula("y", TIME_INVARIANT_SCENARIO_X_COLS[scenario])
         bandwidth = default_dk_bandwidth(csv_path)
         entry: dict = {}
         for cov_type in COV_TYPES:

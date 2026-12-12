@@ -34,6 +34,7 @@ from benchmark.common import (
     BENCHMARKS_DIR,
     DATA_DIR,
     balanced_cluster_groups,
+    build_formula,
     group_by_dataset_source,
     imbalanced_cluster_groups,
     run_fixture_cli,
@@ -284,7 +285,7 @@ def _run_cluster_case(
     )
 
     x_cols = [c for c in df.columns if c not in ("y", "weight")]
-    formula = "y ~ " + " + ".join(x_cols)
+    formula = build_formula("y", x_cols)
     fit_formula = formula if include_intercept else f"{formula} - 1"
 
     # use_t=Trueが無いと既定で正規分布を使ってしまい、本プロジェクトのt分布

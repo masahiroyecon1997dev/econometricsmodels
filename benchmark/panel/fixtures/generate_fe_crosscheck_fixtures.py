@@ -68,6 +68,7 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
     three_group_labels,
@@ -79,7 +80,7 @@ from benchmark.panel.cluster_cases import (
     cluster_imbalanced_frame,
 )
 from benchmark.panel.constants import (
-    SCENARIO_X_COLS,
+    scenario_x_cols,
 )
 from benchmark.panel.fe_cases import (
     CROSSCHECK_COV_TYPES,
@@ -94,19 +95,14 @@ from benchmark.panel.fe_cases import (
 )
 from benchmark.panel.references.r import default_dk_bandwidth, run_fixest_r
 
-NUMERIC_SCENARIOS = FE_SCENARIOS
-
-
-WAGEPAN_FORMULA_RHS = " + ".join(WAGEPAN_X)
-
 
 def _formula(x_cols: list[str], effects_suffix: str) -> str:
-    return f"y ~ {' + '.join(x_cols)} | {effects_suffix}"
+    return f"{build_formula('y', x_cols)} | {effects_suffix}"
 
 
 def _run_effects(scenario: str, cov_type: str, *, two_way: bool) -> dict:
     csv_path = DATA_DIR / f"fe_{scenario}.csv"
-    x_cols = SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
+    x_cols = scenario_x_cols(scenario)
     formula = _formula(x_cols, "entity + time" if two_way else "entity")
     cluster = "entity" if cov_type == "cluster" else None
     dk_lag = default_dk_bandwidth(csv_path) if cov_type == "dk" else None
@@ -119,7 +115,7 @@ def _run_dk_explicit_bandwidth(
     scenario: str, bandwidth: int, *, two_way: bool
 ) -> dict:
     csv_path = DATA_DIR / f"fe_{scenario}.csv"
-    x_cols = SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
+    x_cols = scenario_x_cols(scenario)
     formula = _formula(x_cols, "entity + time" if two_way else "entity")
     return run_fixest_r(csv_path, formula, "dk", dk_lag=bandwidth)
 
@@ -218,7 +214,7 @@ def _run_wagepan(csv_path: Path, cov_type: str, *, two_way: bool) -> dict:
     fe_part = (
         f"{WAGEPAN_ENTITY} + {WAGEPAN_TIME}" if two_way else WAGEPAN_ENTITY
     )
-    formula = f"{WAGEPAN_Y} ~ {WAGEPAN_FORMULA_RHS} | {fe_part}"
+    formula = f"{build_formula(WAGEPAN_Y, WAGEPAN_X)} | {fe_part}"
     cluster = WAGEPAN_ENTITY if cov_type == "cluster" else None
     dk_lag = (
         default_dk_bandwidth(csv_path, WAGEPAN_TIME)
@@ -238,7 +234,7 @@ def _run_wagepan(csv_path: Path, cov_type: str, *, two_way: bool) -> dict:
 def build_fixtures() -> dict:
     fixtures: dict = {}
 
-    for scenario in NUMERIC_SCENARIOS:
+    for scenario in FE_SCENARIOS:
         cov_types = SCENARIO_COV_TYPES.get(scenario, CROSSCHECK_COV_TYPES)
         fixtures[scenario] = {
             "one_way": {

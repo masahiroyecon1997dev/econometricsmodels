@@ -64,6 +64,7 @@ from benchmark.iv.constants import (
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
     CONFIDENCE_LEVEL_NON_DEFAULT,
     CROSS_WEIGHT_COV_COMBINATIONS,
+    GMM_ITERATIONS_SCENARIOS,
     LINEARMODELS_COV_TYPES,
     MULTI_ENDOG_OTHER_WEIGHT_TYPES,
     OTHER_WEIGHT_TYPES,
@@ -80,10 +81,6 @@ from benchmark.iv.datasets import (
     scenario_x_exog,
 )
 from benchmark.iv.references.linearmodels_ref import run_gmm
-
-# 1-step（iter_limit=1）・iterated GMM（3以上、固定回数モード）の成功パス確認用
-# （既定値2以外）。
-GMM_ITERATIONS_SCENARIOS = [1, 3]
 
 
 def build_fixtures() -> dict:

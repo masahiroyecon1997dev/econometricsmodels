@@ -39,6 +39,7 @@ from benchmark.common import (
     BENCHMARKS_DIR,
     MROZ_FORMULA,
     balanced_cluster_groups,
+    build_formula,
     imbalanced_cluster_groups,
     load_frozen_dataset,
     run_fixture_cli,
@@ -70,7 +71,7 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
         df, _ = load_frozen_dataset("logit", scenario)
         # many_regressorsはx1..x20なので、式は列名から組む。
         x_cols = [c for c in df.columns if c != "y"]
-        formula = "y ~ " + " + ".join(x_cols)
+        formula = build_formula("y", x_cols)
         csv_path = _write_csv(df, tmpdir, scenario)
 
         fixtures[scenario] = {}

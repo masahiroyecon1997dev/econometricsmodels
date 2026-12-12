@@ -88,6 +88,7 @@ from benchmark.iv.constants import (
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
     CONFIDENCE_LEVEL_NON_DEFAULT,
     CROSS_WEIGHT_COV_COMBINATIONS,
+    GMM_ITERATIONS_SCENARIOS,
     LINEARMODELS_COV_TYPES,
     MULTI_ENDOG_OTHER_WEIGHT_TYPES,
     OTHER_WEIGHT_TYPES,
@@ -872,7 +873,7 @@ _GMM_TYPE_OPTIONS = {
 }
 
 
-@pytest.mark.parametrize("n_iter", [1, 3])
+@pytest.mark.parametrize("n_iter", GMM_ITERATIONS_SCENARIOS)
 def test_gmm_type_matches_linearmodels(fixtures, n_iter):
     """`gmm_type`が既定値（`"two_step"`）以外（`"one_step"`・`"iterated"`）
     でも主リファレンスと一致することを確認する。

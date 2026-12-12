@@ -15,3 +15,10 @@ HAUSMAN_KEY = "hausman"
 SCENARIO_X_COLS: dict[str, list[str]] = {
     "many_regressors": [f"x{i}" for i in range(1, 21)],
 }
+
+DEFAULT_X_COLS = ["x1", "x2"]
+
+
+def scenario_x_cols(scenario: str) -> list[str]:
+    """シナリオの説明変数の列名（`SCENARIO_X_COLS`に無ければ`x1`・`x2`）。"""
+    return list(SCENARIO_X_COLS.get(scenario, DEFAULT_X_COLS))

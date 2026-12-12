@@ -45,6 +45,8 @@ WLS（Weighted Least Squares）の確定済み仕様。数式・定義の正本�
   意味（`ols-spec.md`「結果構造体」参照）。`WlsEstimator`が内部で保持する`OlsEstimator`の値をそのまま使う。
 - `n_clusters`・`cluster_used`も`OLSResult`と同じ意味（`cov_type="cluster"`のときだけ値を持つ。
   `ols-spec.md`「結果構造体」参照）。
+- 重みの列名（`weight_name`）を非公開で保持する（`Option`だが、利用者が手にする結果は常に`Some`。重みありIVの
+  第一段階の結果は`IVOptions.weight`）。事後診断が`source_data`の重みの列から`sqrt(w)`を作り直すため。pickleの状態に入る。
 - `residuals`は**元スケール（unweighted）の残差** `ε_i = y_i - x_i'β̂`を公開する（statsmodelsの
   `.resid`相当）。理由: 残差プロット等の診断用途では元スケールの方が直感的で、OLSの`residuals`
   とも定義が揃う。重み付き残差（`.wresid`相当、`ε̃_i = sqrt(w_i)ε_i`）はPhase1では公開しない。

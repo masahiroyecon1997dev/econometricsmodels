@@ -129,6 +129,7 @@ fn fit_frame(
                     sqrt_weights,
                     cov_type_name.clone(),
                     options.cluster.clone(),
+                    options.weight.clone(),
                 )),
                 None => FirstStageResult::Ols(ols_estimator_to_result(
                     &estimator,

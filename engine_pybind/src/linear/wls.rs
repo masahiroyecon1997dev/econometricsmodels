@@ -302,6 +302,10 @@ pub struct WLSResult {
     /// Python; only `predict()` reads it to decide whether to auto-prepend a
     /// constant column for out-of-sample data (same reasoning as `OLSResult`).
     has_intercept: bool,
+    /// Name of the weight column in `source_data`. Not exposed to Python; the post-estimation
+    /// tests read the column to rebuild `sqrt(w)`. `Some` for every result a user holds: `fit()`
+    /// sets it, and so does `IV`'s `fit` for the first-stage results of a weighted fit.
+    weight_name: Option<String>,
     /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
     /// does not read. `WLS.fit()` attaches it after building the result, and so does `IV`'s `fit` for the
@@ -341,6 +345,7 @@ crate::shared::pickle::impl_pickle_state!(WLSResult {
     bic,
     fitted_values,
     has_intercept,
+    weight_name,
     source_data,
 });
 
@@ -485,6 +490,7 @@ impl WLSResult {
             bic,
             fitted_values,
             has_intercept,
+            weight_name,
             source_data,
         } = self;
         Self {
@@ -518,6 +524,7 @@ impl WLSResult {
             bic: *bic,
             fitted_values: fitted_values.clone(),
             has_intercept: *has_intercept,
+            weight_name: weight_name.clone(),
             source_data: source_data.as_ref().map(|data| data.clone_ref(py)),
         }
     }
@@ -527,13 +534,15 @@ impl WLSResult {
 /// 係数・標準誤差・検定・全体F・自由度は変換後データへの代入のまま正しく、残差・当てはめ値・
 /// R²・調整済みR²・対数尤度・AIC・BICはWLSと同じ元スケール・重み付きの値にする
 /// （`engine::linear::wls::weighted_fit_from_scaled`）。`cov_type_name`・`cluster_used`は
-/// `ols_estimator_to_result`と同じ契約で、呼び出し元が正規形を渡す。`source_data`は`None`で
-/// 返し、`IVResult`の`fit`が`retain_source`で元のデータへの参照を付ける。
+/// `ols_estimator_to_result`と同じ契約で、呼び出し元が正規形を渡す。`weight_name`は`IVOptions.weight`
+/// （事後診断が`sqrt(w)`を作り直すための重みの列名）。`source_data`は`None`で返し、`IVResult`の`fit`が
+/// `retain_source`で元のデータへの参照を付ける。
 pub(crate) fn wls_estimator_to_result_from_scaled(
     estimator: &OlsEstimator,
     sqrt_weights: &[f64],
     cov_type_name: String,
     cluster_used: Option<String>,
+    weight_name: Option<String>,
 ) -> WLSResult {
     let fit = weighted_fit_from_scaled(estimator, sqrt_weights);
     WLSResult {
@@ -567,6 +576,7 @@ pub(crate) fn wls_estimator_to_result_from_scaled(
         bic: fit.bic,
         fitted_values: fit.fitted_values,
         has_intercept: estimator.input().has_intercept(),
+        weight_name,
         source_data: None,
     }
 }
@@ -697,6 +707,7 @@ fn fit_frame(
         bic: wls_estimator.bic(),
         fitted_values: wls_estimator.fitted_values().to_vec(),
         has_intercept: estimator.input().has_intercept(),
+        weight_name: Some(weight),
         source_data: Some(source),
     })
 }

@@ -857,6 +857,22 @@ def test_iv_pickle_holds_the_training_data_once(variant: str) -> None:
     assert pickle.dumps(frame).count(marker.encode()) == 1
 
 
+def test_wls_results_keep_the_weight_column_name() -> None:
+    """事後診断が`sqrt(w)`を作り直せるよう、WLSの結果と重みありIVの第一段階の結果は
+    重みの列名を持つ（往復しても変わらない）。"""
+    wls = _fit_wls()
+    assert _reduce_args(wls._raw)[2]["weight_name"] == "w"
+    assert (
+        _reduce_args(pickle.loads(pickle.dumps(wls))._raw)[2]["weight_name"]
+        == "w"
+    )
+    fitted = _fit_iv_two_endogenous("2sls_weighted")
+    for first in fitted.first_stage().values():
+        assert _reduce_args(first._raw)[2]["weight_name"] == "w"
+        clone = pickle.loads(pickle.dumps(first))
+        assert _reduce_args(clone._raw)[2]["weight_name"] == "w"
+
+
 @pytest.mark.parametrize("variant", IV_RETENTION_VARIANTS)
 def test_iv_first_stage_shares_the_training_data_with_the_iv_result(
     variant: str,

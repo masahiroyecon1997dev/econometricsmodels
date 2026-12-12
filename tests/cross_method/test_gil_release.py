@@ -113,6 +113,8 @@ ROWS = {
     "OLS.breusch_godfrey_test": 400_000,
     "OLS.jarque_bera_test": 4_000_000,
     "OLS.reset_test": 400_000,
+    # `method="normal"`（`"exact"`は`O(n^3)`で、この行数では測れない）。
+    "OLS.durbin_watson_test": 400_000,
     "Logit.marginal_effects": 2_560_000,
     "Probit.marginal_effects": 2_560_000,
     "Tobit.marginal_effects": 1_200_000,
@@ -153,6 +155,9 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     ),
     "OLS.jarque_bera_test": _post_case("OLS", lambda r: r.jarque_bera_test()),
     "OLS.reset_test": _post_case("OLS", lambda r: r.reset_test()),
+    "OLS.durbin_watson_test": _post_case(
+        "OLS", lambda r: r.durbin_watson_test("t", method="normal")
+    ),
     "Logit.marginal_effects": _post_case(
         "Logit", lambda r: r.marginal_effects()
     ),

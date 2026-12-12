@@ -262,6 +262,21 @@ print(reset_sq.powers, reset_sq.dropped_powers)  # [2] []
 
 `powers` are distinct integers of 2 or more; the default `(2, 3)` is the default of R and statsmodels. The default `statistic` is the LM version; use `statistic="f"` to compare with R's `resettest()` or statsmodels' `linear_reset()`, which report the F statistic. The degrees of freedom are the number of added columns that add rank: when the fitted values take only a few distinct values, a power can be a combination of the model's columns, and it is then left out and listed in `dropped_powers`. If no power adds rank (for example a model with a single 0/1 dummy), the test is not defined and raises `ComputationError` (`DIAGNOSTIC_STATISTIC_UNDEFINED`). The test uses the model's regressors as they are, so it also applies to a model fitted with `include_intercept=False`, and it does not depend on `cov_type`.
 
+## Diagnostics: Durbin-Watson test for serial correlation
+
+`OLSResults.durbin_watson_test(time, *, alternative="greater", method="exact")` tests for first-order serial correlation of the errors, in the order of the `time` column. `time` is required: the row order is never taken as the time order. It is a post-estimation diagnostic, never computed by `fit()`.
+
+```python
+dw = result.durbin_watson_test("year")  # exact p-value, positive autocorrelation
+print(dw.statistic, dw.p_value, dw.nobs)
+dw_big = result.durbin_watson_test("year", method="normal")  # for a very large n
+dw_two = result.durbin_watson_test("year", alternative="two-sided")
+```
+
+A small p-value (for example below 0.05 with the default `alternative="greater"`) rejects the null of no first-order serial correlation; judge by `p_value`, not by a fixed cutoff for `d`, because its null distribution depends on your regressors. See [Definitions: OLS](../methods/ols.md) for the formula.
+
+**How to read it.** The statistic is near 2 without serial correlation, and small for positive autocorrelation, so the default `alternative="greater"` rejects when `d` is small. `"less"` tests negative autocorrelation and `"two-sided"` both. The exact p-value is computed under normal errors given the regressors and needs an eigendecomposition of an `n x n` matrix (about a second for `n = 1500`, and cubic in `n`). There is no automatic switch: pass `method="normal"` (the normal approximation from the moments of `d`) once `n` reaches a few thousand. With `method="exact"`, treat a p-value below about 1e-15 as effectively zero: it may be shown as 0 or as rounding noise. The test is not valid when the regressors include a lagged dependent variable; use `breusch_godfrey_test()` then. It does not depend on `cov_type`.
+
 ## See also
 
 [WLS](wls.md) (known weights), [IV](iv.md) (endogenous regressors), [FE](fe.md) (panel data), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

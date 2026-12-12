@@ -23,8 +23,10 @@ __all__ = [
     "BreuschGodfreyTestResult",
     "BreuschPaganTestResult",
     "CStatisticResult",
+    "ChiSquareFResult",
     "CraggDonaldResult",
     "DiagnosticResult",
+    "DurbinWatsonTestResult",
     "EffectiveFResult",
     "JarqueBeraTestResult",
     "KleibergenPaapResult",
@@ -37,22 +39,20 @@ __all__ = [
 class DiagnosticResult:
     """Result of a post-estimation diagnostic test.
 
+    The part common to every hypothesis test. Tests with a chi-squared
+    or F reference distribution return `ChiSquareFResult`, which adds the
+    degrees of freedom. The Durbin-Watson test has neither, and returns
+    `DurbinWatsonTestResult` directly.
+
     Attributes:
         statistic: Value of the test statistic.
         p_value: P-value of the test.
-        df: Degrees of freedom of the chi-squared test, or the numerator
-            degrees of freedom of the F test.
-        df_denom: Denominator degrees of freedom of the F test, or `None`
-            for a chi-squared test.
-        distribution: Null distribution of `statistic`: `"chi2"` or
-            `"f"`.
+        distribution: Null distribution of `statistic`.
     """
 
     statistic: float
     p_value: float
-    df: int
-    df_denom: int | None
-    distribution: Literal["chi2", "f"]
+    distribution: str
 
     def to_dict(self) -> dict[str, Any]:
         """Return the result as a plain `dict`.
@@ -64,7 +64,25 @@ class DiagnosticResult:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class WhiteTestResult(DiagnosticResult):
+class ChiSquareFResult(DiagnosticResult):
+    """Result of a test with a chi-squared or an F null distribution.
+
+    Attributes:
+        df: Degrees of freedom of the chi-squared test, or the numerator
+            degrees of freedom of the F test.
+        df_denom: Denominator degrees of freedom of the F test, or `None`
+            for a chi-squared test.
+        distribution: Null distribution of `statistic`: `"chi2"` or
+            `"f"`.
+    """
+
+    df: int
+    df_denom: int | None
+    distribution: Literal["chi2", "f"]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WhiteTestResult(ChiSquareFResult):
     """Result of `OLSResults.white_test()`.
 
     The auxiliary regression always includes a constant, whether or not
@@ -96,7 +114,7 @@ class WhiteTestResult(DiagnosticResult):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class BreuschPaganTestResult(DiagnosticResult):
+class BreuschPaganTestResult(ChiSquareFResult):
     """Result of `OLSResults.breusch_pagan_test()`.
 
     The auxiliary regression always includes a constant, whether or not
@@ -125,7 +143,7 @@ class BreuschPaganTestResult(DiagnosticResult):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class BreuschGodfreyTestResult(DiagnosticResult):
+class BreuschGodfreyTestResult(ChiSquareFResult):
     """Result of `OLSResults.breusch_godfrey_test()`.
 
     `df` always equals `nlags` (the chi-squared degrees of freedom for the
@@ -140,7 +158,7 @@ class BreuschGodfreyTestResult(DiagnosticResult):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class JarqueBeraTestResult(DiagnosticResult):
+class JarqueBeraTestResult(ChiSquareFResult):
     """Result of `OLSResults.jarque_bera_test()`.
 
     `distribution` is always `"chi2"`, `df` is always 2 and `df_denom` is
@@ -159,7 +177,7 @@ class JarqueBeraTestResult(DiagnosticResult):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class ResetTestResult(DiagnosticResult):
+class ResetTestResult(ChiSquareFResult):
     """Result of `OLSResults.reset_test()`.
 
     `df` is the rank of the added columns (the numerator degrees of
@@ -183,6 +201,31 @@ class ResetTestResult(DiagnosticResult):
 
     powers: list[int]
     dropped_powers: list[int]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DurbinWatsonTestResult(DiagnosticResult):
+    """Result of `OLSResults.durbin_watson_test()`.
+
+    `statistic` is the Durbin-Watson `d` (near 2 without serial
+    correlation, near 0 for positive and near 4 for negative first-order
+    autocorrelation). The statistic is not chi-squared or F distributed,
+    so the result has no `df` or `df_denom`. `distribution` is
+    `"dw_exact"` for `method="exact"` and `"normal"` for
+    `method="normal"`.
+
+    Attributes:
+        distribution: `"dw_exact"` or `"normal"`.
+        nobs: Number of observations.
+        method: How the p-value was computed: `"exact"` or `"normal"`.
+        alternative: The alternative hypothesis: `"greater"` (positive
+            autocorrelation), `"less"` or `"two-sided"`.
+    """
+
+    distribution: Literal["dw_exact", "normal"]
+    nobs: int
+    method: Literal["exact", "normal"]
+    alternative: Literal["greater", "less", "two-sided"]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -351,7 +394,7 @@ class EffectiveFResult:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class CStatisticResult(DiagnosticResult):
+class CStatisticResult(ChiSquareFResult):
     """Result of `IVResults.c_stat()` and `FEIVResults.c_stat()`.
 
     The C statistic (difference-in-Hansen test) is the difference of the

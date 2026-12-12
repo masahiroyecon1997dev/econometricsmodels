@@ -659,9 +659,40 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   Wooldridge実データの`RESET_WOOLDRIDGE_CASES`を両リファレンスと照合する。許容誤差は
   `ols_reset_reference`/`ols_reset_crosscheck`（`rtol=1e-8`、`many_regressors`のF版だけ`1e-5`）。
 
+### 3.14 `durbin_watson_test()`（事後診断）
+
+- `OLSResults.durbin_watson_test(time, *, alternative="greater", method="exact") -> DurbinWatsonTestResult`。
+  `fit()`では計算しない事後診断。結果型は`DiagnosticResult`を直接継承（追加フィールドは`nobs`・`method`・
+  `alternative`）。`time`は必須（Breusch-Godfreyと同じ。`extract_time_order_ranks`、同値は`ValidationError`）。
+  `cov_type`には依存しない。`statistic`引数は持たない（LM/F版が無い）。
+- **`df`・`df_denom`を持たない**: 統計量の帰無分布が`X`に依存する非標準の分布でχ²でもFでもない。
+  `df`を`int | None`に広げず、`DiagnosticResult`を共通部分（`statistic`・`p_value`・`distribution`）に
+  絞り、`df`・`df_denom`は継承型`ChiSquareFResult`に移した（他の検定とC統計量はこちらを継承）。
+  `distribution`は`"dw_exact"`（`method="exact"`）と
+  `"normal"`（`method="normal"`）。
+- **`method`の既定は`"exact"`で、標本サイズによる暗黙の切替えはしない**（R `dwtest`の`n < 100`で
+  厳密という既定は採らない）。厳密法は`O(n³)`・メモリ`O(n²)`で、`n`の上限は設けず、遅いことを
+  docstringと公開ドキュメントで案内する（`n=1500`で約0.8秒）。大きい`n`は`method="normal"`。
+- **厳密法の計算**: `P(d ≤ c) = P(Σ(λ_i - c) z_i² < 0)`をImhofの反転式で求める
+  （`engine/src/linear/diagnostics/durbin_watson.rs`）。`λ_i`は`MAM`の大きい方から`n - k`個の固有値で、
+  `MAM`は`Q`（時間順の`X`の正規直交基底）から`A - Q(AQ)' - (AQ - QG)Q'`（`G = Q'AQ`）として組む。
+  積分は`u ∈ [0, u1]`（`ρ(u)`が`e^40`になる所まで）を16点Gauss-Legendreの区間（`θ`の動きが`π`以内）で、
+  残りを`s = ln u`の対数軸で`1/ρ`が無視できるまで積む。Pan（R `dwtest`）のアルゴリズムは使わない:
+  Rの厳密p値は`n=500`で最大4.4e-4ずれ、独立な`scipy.integrate.quad`の積分と本実装が1e-14台で一致する。
+- **固有値は0も捨てない**: R `dwtest`は`ev > 1e-10`だけを使うが、`n - k`個の固有値はすべて分布の一部。
+  違いは固有値が厳密に0のとき（`X`が定数と直交する等）だけ。
+- **正規近似**: `E[d] = P/(n-k)`、`Var[d] = 2(Q - P·E[d])/((n-k)(n-k+2))`（`P = tr(MA)`、`Q = tr((MA)²)`）
+  の正規分布。`O(nk²)`で、`Q`の基底から`tr(Q'AQ)`・`‖AQ‖²_F`・`tr((Q'AQ)²)`だけで求める（Rと同じ式）。
+- **p値の向き**: `greater`は`P(d ≤ d_obs)`、`less`は`1 - それ`、`two-sided`は`2·min`（正規近似でも同じ）。
+- **リファレンス**: statsmodels `durbin_watson`（統計量のみ）、R `lmtest::dwtest`（`exact = TRUE`/`FALSE`×
+  3つの対立仮説）、独立なnumpy/scipyの計算（`MAM`の固有値＋`quad`）。許容誤差は統計量・正規近似が
+  `1e-8`、厳密p値はRに対して絶対`1e-3`（Panの誤差）、独立計算に対して絶対`1e-8`。
+- **テスト**: `tests/linear/test_ols_durbin_watson.py`。フィクスチャは`ols_durbin_watson.json`
+  （statsmodels）・`ols_durbin_watson_crosscheck.json`（R）。ケースは`DW_*`（Breusch-Godfreyと同じ）。
+
 ## 4. 未実装・未対応
 
-- 診断検定のうち、Durbin-Watson等（別メソッドとして順次追加。時間順が必要な検定は
+- 診断検定のうち、D'Agostino-Pearson等（別メソッドとして順次追加。時間順が必要な検定は
   時間列を必須引数とする、`docs/spec/inference-conventions.md`6章）
 - `white_test()`・`breusch_pagan_test()`・`breusch_godfrey_test()`のWLS・IV（`first_stage()`以外）への展開（WLSは残差が重み付きかどうかで意味が変わるため別途検討）
 - `predict()`の信頼区間・予測区間（点予測のみ対応。追加する場合は別メソッド、3.4節参照）

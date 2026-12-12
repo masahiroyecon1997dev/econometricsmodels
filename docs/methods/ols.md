@@ -121,7 +121,7 @@ Two situations in which these statistics are undefined are rejected rather than 
 
 ## Post-estimation diagnostics
 
-The diagnostics are never computed by `fit()`; call them on the results. None of them depends on `cov_type`, and each returns a result with `statistic`, `p_value`, `df`, `df_denom` and `distribution` (the Jarque-Bera result also has `skewness` and `kurtosis`, and the RESET result has `powers` and `dropped_powers`).
+The diagnostics are never computed by `fit()`; call them on the results. None of them depends on `cov_type`, and each returns a result with `statistic`, `p_value` and `distribution`, and, except for the Durbin-Watson test, `df` and `df_denom` (the Jarque-Bera result also has `skewness` and `kurtosis`, the RESET result has `powers` and `dropped_powers`, and the Durbin-Watson result has `nobs`, `method` and `alternative`).
 
 The Jarque-Bera test (see below) uses only the residuals and has no auxiliary regression or `statistic` argument. The White, Breusch-Pagan and Breusch-Godfrey tests each regress a residual-based quantity on a set of auxiliary columns, and offer two versions chosen by `statistic`: `"lm"` (\(n R^2\) of the auxiliary regression, chi-squared) and `"f"` (the F test that the auxiliary coefficients are all zero). For the White and Breusch-Pagan tests the auxiliary regression always has a constant, \(q\) is the number of auxiliary columns excluding the constant, and the LM version has \(q\) degrees of freedom. The Breusch-Godfrey test differs in both respects: its degrees of freedom are \(m\), the number of lags, and its auxiliary regression adds no constant of its own (see below). The RESET test also has a `statistic` argument, but its two versions are defined from the residual sums of squares of two regressions (see below).
 
@@ -188,3 +188,18 @@ and the LM version is \(LM = n\,(SSR_r - SSR_u)/SSR_r\), chi-squared with \(q\) 
 - `powers` is a tuple or list of distinct integers, each 2 or more. A power of 1 is already in the model, a power of 0 is a constant, and negative or fractional powers are not defined for zero or negative fitted values. The default `(2, 3)` is the default of R and statsmodels.
 - \(q\) is the rank of the added columns. Usually it is the number of powers. When the fitted values take only a few distinct values (for example when the model has a single 3-level regressor), a power can be a linear combination of the model's columns or of an earlier power: it is dropped, listed in `dropped_powers`, and `df` is smaller than `len(powers)`. If no power adds rank (a model of one 0/1 dummy), the statistic is undefined.
 - The model's regressors are used as they are, so the test also applies to a model fitted with `include_intercept=False`. The fitted values are scaled by their largest absolute value before taking powers, which does not change the result.
+
+### `durbin_watson_test(time)`
+
+Tests the null of no first-order serial correlation of the errors. With the residuals \(\hat\varepsilon_t\) in the order of the `time` column,
+
+\[
+d = \frac{\sum_{t=2}^{n} (\hat\varepsilon_t - \hat\varepsilon_{t-1})^2}{\sum_{t=1}^{n} \hat\varepsilon_t^2} \approx 2(1 - \hat\rho) .
+\]
+
+\(d\) is near 2 without serial correlation, below 2 for positive and above 2 for negative autocorrelation. The test assumes fixed regressors (no lagged dependent variable) and normal errors. Its distribution depends on \(X\): with \(A\) the first-difference matrix (diagonal \(1, 2, \dots, 2, 1\), first sub- and super-diagonals \(-1\), all other entries 0), \(k\) the number of columns of \(X\) and \(M = I - X(X'X)^{-1}X'\), \(d = \varepsilon' M A M \varepsilon / \varepsilon' M \varepsilon\), which has the distribution of \(\sum_i \lambda_i z_i^2 / \sum_i z_i^2\) with \(z_i\) independent standard normal and \(\lambda_i\) the \(n-k\) largest eigenvalues of \(MAM\).
+
+- `method="exact"` (default) computes \(P(d \le c) = P(\sum_i (\lambda_i - c) z_i^2 < 0)\) by numerical inversion of the characteristic function (Imhof's formula). It needs an \(n \times n\) eigendecomposition, \(O(n^3)\) time and \(O(n^2)\) memory; there is no automatic switch by sample size. All \(n-k\) eigenvalues are used. R's `dwtest()` discards eigenvalues not larger than its `tol` (default \(10^{-10}\)), so the two differ only when an eigenvalue is that close to zero.
+- `method="normal"` uses a normal distribution with mean \(\mu = P/(n-k)\) and variance \(2(Q - P\mu)/((n-k)(n-k+2))\), where \(P = \operatorname{tr}(MA)\) and \(Q = \operatorname{tr}((MA)^2)\). It costs \(O(nk^2)\); use it for a large \(n\).
+
+`alternative="greater"` (default, positive autocorrelation) gives \(P(d \le d_{\mathrm{obs}})\), `"less"` gives \(P(d \ge d_{\mathrm{obs}})\), and `"two-sided"` gives twice the smaller of the two. The result has no `df` or `df_denom`, and `distribution` is `"dw_exact"` or `"normal"`. The statistic is undefined if the residuals are all zero.

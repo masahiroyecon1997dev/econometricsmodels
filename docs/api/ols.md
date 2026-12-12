@@ -39,6 +39,8 @@ The fields of the results are listed by purpose at the top of the results class 
 
 ::: econometricsmodels.DiagnosticResult
 
+::: econometricsmodels.ChiSquareFResult
+
 ::: econometricsmodels.WhiteTestResult
 
 ::: econometricsmodels.BreuschPaganTestResult
@@ -48,3 +50,5 @@ The fields of the results are listed by purpose at the top of the results class 
 ::: econometricsmodels.JarqueBeraTestResult
 
 ::: econometricsmodels.ResetTestResult
+
+::: econometricsmodels.DurbinWatsonTestResult

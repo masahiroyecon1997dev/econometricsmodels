@@ -71,6 +71,7 @@ pub enum ErrorCode {
     DiagnosticVariableDegenerate,
     DiagnosticStatisticUndefined,
     BreuschGodfreyMatrixTooLarge,
+    DurbinWatsonMatrixTooLarge,
     TrainingDataNotRetained,
     AugmentRequiresNewData,
     PickleFormatMismatch,
@@ -167,6 +168,7 @@ impl ErrorCode {
         Self::DiagnosticVariableDegenerate,
         Self::DiagnosticStatisticUndefined,
         Self::BreuschGodfreyMatrixTooLarge,
+        Self::DurbinWatsonMatrixTooLarge,
         Self::TrainingDataNotRetained,
         Self::AugmentRequiresNewData,
         Self::PickleFormatMismatch,
@@ -266,6 +268,7 @@ impl ErrorCode {
             Self::DiagnosticVariableDegenerate => "DIAGNOSTIC_VARIABLE_DEGENERATE",
             Self::DiagnosticStatisticUndefined => "DIAGNOSTIC_STATISTIC_UNDEFINED",
             Self::BreuschGodfreyMatrixTooLarge => "BREUSCH_GODFREY_MATRIX_TOO_LARGE",
+            Self::DurbinWatsonMatrixTooLarge => "DURBIN_WATSON_MATRIX_TOO_LARGE",
             Self::TrainingDataNotRetained => "TRAINING_DATA_NOT_RETAINED",
             Self::AugmentRequiresNewData => "AUGMENT_REQUIRES_NEW_DATA",
             Self::PickleFormatMismatch => "PICKLE_FORMAT_MISMATCH",
@@ -479,6 +482,7 @@ pub const TEST_LABELS: &[(&str, &str)] = &[
     ("BREUSCH_GODFREY", "Breusch-Godfrey test"),
     ("JARQUE_BERA", "Jarque-Bera test"),
     ("RESET", "RESET test"),
+    ("DURBIN_WATSON", "Durbin-Watson test"),
 ];
 
 /// 診断検定の識別子（`WHITE`等）から、文に出す英語名（`White test`等）を引く。
@@ -1976,6 +1980,18 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"The auxiliary regression matrix of the Breusch-Godfrey test ({n_obs} rows by {n_columns} columns) is too large to allocate."#,
         hint: Some(r#"Use a smaller nlags."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::DurbinWatsonMatrixTooLarge,
+        class: ErrorClass::Computation,
+        params: &[ParamSpec {
+            name: "n_obs",
+            ty: ParamType::Int,
+            in_text: true,
+        }],
+        message: r#"The matrices of the exact Durbin-Watson test ({n_obs} rows by {n_obs} columns) are too large to allocate."#,
+        hint: Some(r#"Use method normal."#),
         stage_allowed: false,
     },
     ErrorSpec {

@@ -7,9 +7,9 @@ use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use pyo3::prelude::*;
 
 use super::diagnostics::{
-    BreuschGodfreyTestOutput, BreuschPaganTestOutput, JarqueBeraTestOutput, ResetTestOutput,
-    WhiteTestOutput, run_breusch_godfrey_test, run_breusch_pagan_test, run_jarque_bera_test,
-    run_reset_test, run_white_test,
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, DurbinWatsonTestOutput, JarqueBeraTestOutput,
+    ResetTestOutput, WhiteTestOutput, run_breusch_godfrey_test, run_breusch_pagan_test,
+    run_durbin_watson_test, run_jarque_bera_test, run_reset_test, run_white_test,
 };
 
 /// Estimation results for OLS.
@@ -492,5 +492,34 @@ impl OLSResult {
         statistic: &str,
     ) -> PyResult<ResetTestOutput> {
         guard(|| run_reset_test(self, py, powers, statistic))
+    }
+
+    /// Durbin-Watson test for first-order serial correlation of the errors.
+    ///
+    /// The statistic is `d = sum((u_t - u_(t-1))^2) / sum(u_t^2)` with the residuals taken in
+    /// the order of the `time` column. The p-value is exact under normal errors given `X`
+    /// (`method="exact"`, from the eigenvalues of `M A M`, `O(n^3)`) or the normal
+    /// approximation from the moments of `d` (`method="normal"`, `O(n k^2)`). `alternative`
+    /// is `"greater"` (positive autocorrelation, small `d`), `"less"` or `"two-sided"`
+    /// (twice the smaller tail). The test does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - `time`, `alternative` or `method` is not a `str`: `TypeError`.
+    /// - `alternative` or `method` is not one of the allowed values, or `time` does not exist,
+    ///   has an unsupported dtype, or contains missing values, NaN, infinity or duplicates:
+    ///   `ValidationError`.
+    /// - This result has no retained source data (currently only `IVResult.first_stage()`
+    ///   results): `ValidationError`.
+    /// - The residuals are all zero or the statistic's distribution is undefined, or the
+    ///   design matrix is singular: `ComputationError`.
+    #[pyo3(signature = (time, alternative=None, method=None))]
+    fn durbin_watson_test(
+        &self,
+        py: Python<'_>,
+        time: &Bound<'_, PyAny>,
+        alternative: Option<&Bound<'_, PyAny>>,
+        method: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<DurbinWatsonTestOutput> {
+        guard(|| run_durbin_watson_test(self, py, time, alternative, method))
     }
 }

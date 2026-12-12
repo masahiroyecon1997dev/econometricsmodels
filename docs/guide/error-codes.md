@@ -166,6 +166,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `DIAGNOSTIC_VARIABLE_DEGENERATE` | `test` (str) | The {test_label} cannot be computed: values in the auxiliary regression are too large or too small to scale. | Rescale the variables so that they are on similar scales. |
 | `DIAGNOSTIC_STATISTIC_UNDEFINED` | `test` (str) | The {test_label} statistic is undefined: the residuals or the auxiliary regression are degenerate (zero or constant residuals, a perfect fit or non-finite values). | Check the model for a perfect fit, constant residuals or non-finite values. |
 | `BREUSCH_GODFREY_MATRIX_TOO_LARGE` | `n_obs` (int)<br>`n_columns` (int) | The auxiliary regression matrix of the Breusch-Godfrey test ({n_obs} rows by {n_columns} columns) is too large to allocate. | Use a smaller nlags. |
+| `DURBIN_WATSON_MATRIX_TOO_LARGE` | `n_obs` (int) | The matrices of the exact Durbin-Watson test ({n_obs} rows by {n_obs} columns) are too large to allocate. | Use method normal. |
 | `TWO_WAY_TRANSFORM_SINGULAR` | `variance_ratio` (float) | The two-way GLS transformation cannot be computed: an estimated effect variance is {variance_ratio} times the idiosyncratic variance, too large for double precision. | Check whether the outcome is almost entirely determined by the effects, or estimate fixed effects instead. |
 | `NON_POSITIVE_IDIOSYNCRATIC_VARIANCE` | `sigma2_eps` (float)<br>`variance_method` (str) | The estimated idiosyncratic variance is not positive ({sigma2_eps}) with variance_method="{variance_method}", so the random-effects weights are undefined. | Try a different variance_method. |
 | `VARIANCE_COMPONENTS_MOMENTS_SINGULAR` | `variance_method` (str) | The moment equations that estimate the variance components are singular with variance_method="{variance_method}". | Check the effects columns, for example whether two of them define the same groups. |
@@ -199,5 +200,6 @@ When an error happens inside a nested regression, `params` also holds `stage` (o
 | `BREUSCH_GODFREY` | Breusch-Godfrey test |
 | `JARQUE_BERA` | Jarque-Bera test |
 | `RESET` | RESET test |
+| `DURBIN_WATSON` | Durbin-Watson test |
 
 <!-- END GENERATED CATALOG -->

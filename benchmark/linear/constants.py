@@ -364,3 +364,12 @@ BP_WOOLDRIDGE_CASES: dict[str, dict] = {
     },
     "mroz": {"dataset": "mroz", "formula": WOOLDRIDGE_FORMULAS["mroz"]},
 }
+
+# Durbin-Watson検定（`OLSResults.durbin_watson_test()`）のベンチマーク対象。主リファレンス
+# （statsmodels `durbin_watson`、統計量のみ。`generate_ols_durbin_watson_fixtures.py`）と
+# クロスチェック（R `lmtest::dwtest`、p値も。`generate_ols_durbin_watson_crosscheck_fixtures.py`）
+# の両フィクスチャ生成と、テストが同じケース定義を参照する。合成データは行順を時間順として、
+# `wooldridge.phillips`は`year`昇順に並べた時系列として扱う。
+DW_SYNTHETIC_SCENARIOS = BG_SYNTHETIC_SCENARIOS
+DW_NO_INTERCEPT_SCENARIOS = ["baseline", "autocorrelated"]
+DW_WOOLDRIDGE_CASES = BG_WOOLDRIDGE_CASES

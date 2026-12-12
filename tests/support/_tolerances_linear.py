@@ -76,6 +76,9 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_p_value": 0.0,
         "rtol_ill_conditioned": 1e-5,
     },
+    # Durbin-Watson検定（`OLSResults.durbin_watson_test()`）。statsmodelsの`durbin_watson`は
+    # 統計量のみ。残差の差分の二乗和の比という閉形式のため機械精度一致。
+    "ols_durbin_watson_reference": {"rtol": RTOL_MACHINE_PRECISION},
     "wls_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
@@ -131,6 +134,20 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_CROSSCHECK_FLOOR,
         "atol_p_value": 0.0,
     },
+    # 独立実装（R `lmtest::dwtest`）。統計量は閉形式で機械精度一致。正規近似のp値も閉形式の
+    # モーメントなので機械精度一致。厳密なp値は、Rが実装するPanのアルゴリズム（誤差を
+    # 打ち切りで制御する数値積分）の誤差で決まるため、絶対誤差で比べる。Panのアルゴリズムは
+    # 観測数が増えると誤差が大きくなり、n=500の合成データで最大4.4e-4（`outlier_regressor`の
+    # 両側検定。片側は2.2e-4）ずれる。本実装は独立なnumpy/scipyの数値積分（下の
+    # `ols_durbin_watson_independent`）と1e-14台で一致するので、ずれはR側にある。n=20の
+    # `small_n`は2e-15で一致する（`phillips`はn=56）。`1e-3`は実測の最大の約2倍。
+    "ols_durbin_watson_crosscheck": {
+        "rtol_statistic": RTOL_MACHINE_PRECISION,
+        "rtol_normal": RTOL_MACHINE_PRECISION,
+        "atol_exact": 1e-3,
+    },
+    # 厳密なp値と、独立なnumpy/scipy計算（`MAM`の固有値＋Imhofの反転式の`quad`）との比較。
+    "ols_durbin_watson_independent": {"atol_exact": 1e-8},
     # classical/HC0-3/cluster/HACは機械精度一致（実測1e-14程度）のためRTOL_STRICTを
     # 適用する。HACのR側は`NeweyWest(adjust = FALSE)`: `adjust = TRUE`（`kernHAC`の既定。`NeweyWest`の既定は`FALSE`）は共分散全体に
     # `n/(n-k)`（IVのWu-Hausmanの補助回帰は`n/(n-k_aug)`）を掛けるが、本実装・statsmodels・

@@ -46,7 +46,7 @@ for row in result.params_table():
     print(row["param_name"], row["param"], row["std_error"], row["p_value"])
 ```
 
-The post-estimation tests of `OLSResults` (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()` and `reset_test()`) are not available for `WLSResults`. `WLSResults.predict()` and `WLSResults.augment()` work exactly like their `OLSResults` counterparts (see [Predicted values](ols.md#predicted-values)); weights play no role in either the training-data or out-of-sample case.
+The post-estimation tests of `OLSResults` (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()` and `durbin_watson_test()`) are not available for `WLSResults`. `WLSResults.predict()` and `WLSResults.augment()` work exactly like their `OLSResults` counterparts (see [Predicted values](ols.md#predicted-values)); weights play no role in either the training-data or out-of-sample case.
 
 ## Covariance matrix of the coefficients
 

@@ -149,6 +149,7 @@ _RESULT_METHODS = {
         "breusch_godfrey_test",
         "jarque_bera_test",
         "reset_test",
+        "durbin_watson_test",
     ),
     "WLSResults": ("predict", "augment"),
     "LogitResults": ("predict", "augment", "pred_table", "marginal_effects"),

@@ -95,6 +95,10 @@ pub enum LeastSquaresError {
     #[error("{}", self.catalog_message())]
     BreuschGodfreyMatrixTooLarge { n_obs: usize, n_columns: usize },
 
+    /// 厳密なDurbin-Watson検定の`n × n`の行列が大きすぎて確保できない。
+    #[error("{}", self.catalog_message())]
+    DurbinWatsonMatrixTooLarge { n_obs: usize },
+
     /// 診断検定の補助回帰が失敗した。元のモデルの`fit()`は通過済みのため、`source`の原因に
     /// 補助回帰であることを示す`stage`を付けて報告する。
     #[error("{}", self.catalog_message())]
@@ -112,6 +116,7 @@ pub enum DiagnosticTest {
     BreuschGodfrey,
     JarqueBera,
     Reset,
+    DurbinWatson,
 }
 
 impl DiagnosticTest {
@@ -124,6 +129,7 @@ impl DiagnosticTest {
             Self::BreuschGodfrey => "BREUSCH_GODFREY",
             Self::JarqueBera => "JARQUE_BERA",
             Self::Reset => "RESET",
+            Self::DurbinWatson => "DURBIN_WATSON",
         }
     }
 }
@@ -198,6 +204,9 @@ impl ErrorInfo for LeastSquaresError {
                 ErrorReport::new(ErrorCode::BreuschGodfreyMatrixTooLarge)
                     .param("n_obs", *n_obs)
                     .param("n_columns", *n_columns)
+            }
+            Self::DurbinWatsonMatrixTooLarge { n_obs } => {
+                ErrorReport::new(ErrorCode::DurbinWatsonMatrixTooLarge).param("n_obs", *n_obs)
             }
             Self::AuxiliaryRegressionFailed { test, source } => staged_report(
                 source.report(),
@@ -306,6 +315,10 @@ mod tests {
                     n_columns: 999_999,
                 },
                 ErrorCode::BreuschGodfreyMatrixTooLarge,
+            ),
+            (
+                LeastSquaresError::DurbinWatsonMatrixTooLarge { n_obs: 100_000 },
+                ErrorCode::DurbinWatsonMatrixTooLarge,
             ),
         ];
         for (err, code) in cases {

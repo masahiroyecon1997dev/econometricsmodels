@@ -27,6 +27,7 @@ from .._results_utils import (
 from ..diagnostics import (
     BreuschGodfreyTestResult,
     BreuschPaganTestResult,
+    DurbinWatsonTestResult,
     JarqueBeraTestResult,
     ResetTestResult,
     WhiteTestResult,
@@ -131,7 +132,7 @@ class OLSResults:
       and `"residuals"` for the training data), `params_table()`.
     - Post-estimation tests (never run by `fit()`): `white_test()`,
       `breusch_pagan_test()`, `breusch_godfrey_test()`,
-      `jarque_bera_test()`, `reset_test()`.
+      `jarque_bera_test()`, `reset_test()`, `durbin_watson_test()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -719,4 +720,93 @@ class OLSResults:
             distribution=raw.distribution,
             powers=raw.powers,
             dropped_powers=raw.dropped_powers,
+        )
+
+    def durbin_watson_test(
+        self,
+        time: str,
+        *,
+        alternative: Literal["greater", "less", "two-sided"] = "greater",
+        method: Literal["exact", "normal"] = "exact",
+    ) -> DurbinWatsonTestResult:
+        """Durbin-Watson test for first-order serial correlation.
+
+        The statistic is `d = sum((u_t - u_(t-1))^2) / sum(u_t^2)`, with
+        the residuals `u` taken in the order of the `time` column. It is
+        near 2 without serial correlation, and small for positive
+        autocorrelation. It is valid for a model whose regressors are
+        fixed (not lagged dependent variables) with normal errors.
+
+        The p-value is computed under normal errors, given the regressors:
+
+        * `method="exact"` (default): the exact distribution of `d`, the
+          ratio of quadratic forms in the errors, from the eigenvalues
+          of `M A M` (`M` the residual maker, `A` the first-difference
+          matrix) and a numerical inversion of its characteristic
+          function. It needs an `n x n` eigendecomposition: `O(n^3)` time
+          and `O(n^2)` memory, so it is slow for a large `n`. There is
+          no automatic switch by sample size.
+        * `method="normal"`: a normal approximation from the mean and
+          variance of `d`, `O(n k^2)`. Use it for a large `n`.
+
+        With `method="exact"`, p-values below about 1e-15 are not
+        resolved (they come out as 0 or as rounding noise).
+
+        This follows R's `lmtest::dwtest()` (`exact=TRUE` / `FALSE`),
+        which computes the exact p-value only for `n < 100` by default.
+        Unlike `dwtest()`, which discards eigenvalues not larger than
+        its `tol` (1e-10), the exact method keeps all `n - k`
+        eigenvalues, and it never falls back to the normal
+        approximation. statsmodels' `durbin_watson()` returns only the
+        statistic.
+        The test does not depend on `cov_type`.
+
+        This is a post-estimation diagnostic: it is never computed by
+        `fit()`. It re-reads the independent variables and the `time`
+        column from the data passed to `fit()`. The row order is never
+        assumed to be the time order, so `time` is required; only the
+        order of its values is used. A cross-sectional data set has no
+        meaningful order.
+
+        Args:
+            time: Name of a column of the data passed to `fit()` that
+                gives the time order (integers, floats, `Decimal`,
+                `Date` or `Datetime`; the values must be distinct).
+            alternative: `"greater"` (default) for positive
+                autocorrelation (the p-value is `P(d <= d_obs)`),
+                `"less"` for negative autocorrelation, or `"two-sided"`
+                (twice the smaller tail). Case-insensitive.
+            method: `"exact"` (default) or `"normal"`, as above
+                (case-insensitive).
+
+        Returns:
+            The test result, a `DurbinWatsonTestResult`: it has no `df`
+            or `df_denom`, and `distribution` is `"dw_exact"` or
+            `"normal"`.
+
+        Raises:
+            TypeError: `time`, `alternative` or `method` is not a `str`.
+                A builtin exception, not a `ValidationError`.
+            ValidationError: `alternative` or `method` is not an allowed
+                value; `time` does not exist, has an unsupported dtype,
+                or contains missing, non-finite or duplicate values; or
+                this result has no retained training data (currently
+                only the `OLSResults` returned by
+                `IVResults.first_stage()`).
+            ComputationError: The statistic is undefined, because the
+                residuals are all zero or not finite, or its distribution
+                has no valid moments
+                (`DIAGNOSTIC_STATISTIC_UNDEFINED`); the design matrix is
+                singular; or, with `method="exact"`, the `n x n` matrices
+                are too large to allocate
+                (`DURBIN_WATSON_MATRIX_TOO_LARGE`).
+        """
+        raw = self._raw.durbin_watson_test(time, alternative, method)
+        return DurbinWatsonTestResult(
+            statistic=raw.statistic,
+            p_value=raw.p_value,
+            distribution=raw.distribution,
+            nobs=raw.nobs,
+            method=raw.method,
+            alternative=raw.alternative,
         )

@@ -18,6 +18,7 @@ Every estimator is compared numerically against established reference implementa
 | OLS White test (`white_test()`) | statsmodels `het_white` | R `lmtest::bptest` (Koenker's studentized version) and `lm` for the F version |
 | OLS Breusch-Pagan test (`breusch_pagan_test()`) | statsmodels `het_breuschpagan(robust=True)` and `(robust=False)` | R `lmtest::bptest(studentize = TRUE)` and `(studentize = FALSE)`, and `lm` for the F version |
 | OLS Jarque-Bera test (`jarque_bera_test()`) | statsmodels `jarque_bera` | R `tseries::jarque.bera.test` and `lm` residuals |
+| OLS Durbin-Watson test (`durbin_watson_test()`) | statsmodels `durbin_watson` (statistic only) | R `lmtest::dwtest` (`exact = TRUE` and `FALSE`, three alternatives) |
 | OLS RESET test (`reset_test()`) | statsmodels `linear_reset` (F version) | R `lm` with the powers of the fitted values added and `anova`, and `lmtest::resettest` for powers 2 and 3 |
 | OLS Breusch-Godfrey test (`breusch_godfrey_test()`) | statsmodels `acorr_breusch_godfrey` (models with an intercept) | R `lmtest::bgtest(fill = 0)`, the only reference for models without an intercept |
 | WLS | statsmodels `WLS` | R `lm(weights=)` + `sandwich` / `lmtest` |

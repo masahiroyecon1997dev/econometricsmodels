@@ -1,4 +1,4 @@
-//! OLSの事後診断（White・Breusch-Pagan・Breusch-Godfrey・Jarque-Bera・RESET）の出力型と、`OLSResult`の診断メソッドの本体。
+//! OLSの事後診断（White・Breusch-Pagan・Breusch-Godfrey・Jarque-Bera・RESET・Durbin-Watson）の出力型と、`OLSResult`の診断メソッドの本体。
 //!
 //! `OLSResult`の`#[pymethods]`は`result.rs`に1つだけ置く（`multiple-pymethods`を使わない）ので、
 //! メソッドの中身はここの自由関数（`run_*`）に置き、`result.rs`の各メソッドが`guard`で包んで呼ぶ。
@@ -12,8 +12,8 @@ use crate::shared::column_extraction::{
 use crate::shared::option_values::{extract_strict_int, extract_strict_text, parse_choice};
 use crate::shared::validation::{validate_no_duplicate_within_role, validate_role_non_empty};
 use engine::linear::diagnostics::{
-    AuxRegressionTest, breusch_godfrey_test, breusch_pagan_test, jarque_bera_test, reset_test,
-    white_test,
+    AuxRegressionTest, DurbinWatsonAlternative, DurbinWatsonMethod, breusch_godfrey_test,
+    breusch_pagan_test, durbin_watson_test, jarque_bera_test, reset_test, white_test,
 };
 use pyo3::exceptions::PyTypeError;
 use pyo3::prelude::*;
@@ -433,6 +433,112 @@ pub(super) fn run_reset_test(
             distribution: distribution.to_string(),
             powers,
             dropped_powers: result.dropped_powers,
+        })
+    })
+}
+
+/// Raw result of `OLSResult.durbin_watson_test()`; the Python package wraps it in its
+/// `DurbinWatsonTestResult` dataclass.
+///
+/// The statistic has no chi-squared or F reference distribution, so there is no `df`.
+/// `distribution` is `"dw_exact"` for `method="exact"` and `"normal"` for
+/// `method="normal"`.
+#[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
+#[derive(Debug, Clone)]
+pub struct DurbinWatsonTestOutput {
+    #[pyo3(get)]
+    pub statistic: f64,
+    #[pyo3(get)]
+    pub p_value: f64,
+    /// `"dw_exact"` or `"normal"`.
+    #[pyo3(get)]
+    pub distribution: String,
+    #[pyo3(get)]
+    pub nobs: usize,
+    /// `"exact"` or `"normal"`.
+    #[pyo3(get)]
+    pub method: String,
+    /// `"greater"`, `"less"` or `"two-sided"`.
+    #[pyo3(get)]
+    pub alternative: String,
+}
+
+pub(super) fn run_durbin_watson_test(
+    model: &OLSResult,
+    py: Python<'_>,
+    time: &Bound<'_, PyAny>,
+    alternative: Option<&Bound<'_, PyAny>>,
+    method: Option<&Bound<'_, PyAny>>,
+) -> PyResult<DurbinWatsonTestOutput> {
+    let time = extract_strict_text(time, "time")?;
+    let alternative = match alternative {
+        Some(value) => extract_strict_text(value, "alternative")?,
+        None => "greater".to_string(),
+    };
+    let method = match method {
+        Some(value) => extract_strict_text(value, "method")?,
+        None => "exact".to_string(),
+    };
+    let alternative_value = parse_choice(
+        "alternative",
+        &alternative,
+        &[
+            ("greater", DurbinWatsonAlternative::Greater),
+            ("less", DurbinWatsonAlternative::Less),
+            ("two-sided", DurbinWatsonAlternative::TwoSided),
+        ],
+    )?;
+    let method_value = parse_choice(
+        "method",
+        &method,
+        &[
+            ("exact", DurbinWatsonMethod::Exact),
+            ("normal", DurbinWatsonMethod::Normal),
+        ],
+    )?;
+    let source = model.retained_source(py, "durbin_watson_test")?;
+
+    let mut needed: Vec<String> = x_column_names(&model.param_names, model.has_intercept).to_vec();
+    needed.push(time.clone());
+    let df = select_columns(&source, "data", &needed)?.frame;
+    // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
+    py.detach(|| {
+        let x_columns = extract_model_x_columns(
+            &df,
+            &model.param_names,
+            model.has_intercept,
+            ColumnSource::new("x", "data"),
+        )?;
+        let time_order = extract_time_order_ranks(&df, &time, ColumnSource::new("time", "data"))?;
+        let result = durbin_watson_test(
+            &x_columns,
+            model.has_intercept,
+            &model.residuals,
+            &time_order,
+            alternative_value,
+            method_value,
+        )
+        .map_err(least_squares_error_to_pyerr)?;
+        Ok(DurbinWatsonTestOutput {
+            statistic: result.statistic,
+            p_value: result.p_value,
+            distribution: match method_value {
+                DurbinWatsonMethod::Exact => "dw_exact",
+                DurbinWatsonMethod::Normal => "normal",
+            }
+            .to_string(),
+            nobs: result.nobs,
+            method: match method_value {
+                DurbinWatsonMethod::Exact => "exact",
+                DurbinWatsonMethod::Normal => "normal",
+            }
+            .to_string(),
+            alternative: match alternative_value {
+                DurbinWatsonAlternative::Greater => "greater",
+                DurbinWatsonAlternative::Less => "less",
+                DurbinWatsonAlternative::TwoSided => "two-sided",
+            }
+            .to_string(),
         })
     })
 }

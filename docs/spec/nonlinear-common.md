@@ -299,6 +299,7 @@ RSSの代わりにならない）。以下はn=100万・k=5＋定数でのピー
 - **スコアを使う`cov_type`**: 収束点のスコア評価には`run_solver_keeping_problem`が返す問題を使い、
   最適化の前に`problem`（標準化した設計行列を含む）を複製しない。hc0のLogit/Probitが202→187MB。
   スコア行列そのものはサンドイッチに要るので残る（hc0・クラスター・OPGのピークの下限）。
+- **スコアは`n×k`の行列にせず行ブロックで供給する（`ScoreRows`）**: Logit・Probit・Tobitの`fit()`は、収束点の問題（標準化した設計行列）を共分散を求めるまで持ち、スコアは`ScoreRows::fill_rows`で行ブロック（約1MB分の行数）ずつ作る。OPG・サンドイッチは行ブロックごとの`S_b'S_b`の和、クラスターは`cluster_meat`の足し込みと同じ順序で行ブロックを読む（クラスターはビット単位で同じ、OPG・サンドイッチは和の順序が変わるので丸め誤差の範囲で一致）。行列で持つ呼び出し（順序モデル・テスト）は`Mat<f64>`が`ScoreRows`を実装していて、従来と同じ行列積になる。classicalはスコアを使わないので、問題を早く手放す。ベンチマーク（`performance/compare_*.py`、n=100万・k=5、engine単独）のピークRSSは、Logitでhc0・OPGが約484→約410〜440MB、クラスターが約506→約460MB、Probitでhc0が約460→約410〜435MB、クラスターが約505→約460MBになった。Tobitは変動（classicalでも±25MB）に埋もれて効果を確認できなかった。時間は変わらない。共有の`hc_meat`（行スケールをかけた`n×k`のコピー）を同じ方法で行ブロックにしても、OLS・FE・IVのピークRSSは変わらなかった（ピークは別の箇所）ので、行列積のままにしている。
 - **Tobitの直交座標**: `DesignCoordinates::new`は`OrthonormalDesign::new_checked_owned`で、標準化
   した`x_std`を消費してその場で分解する（`new_checked`は`x_std`・QRの格納・`Q`の`3·n·k`を同時に
   持つ）。classicalが234→188MB、hc0が234→203MB。

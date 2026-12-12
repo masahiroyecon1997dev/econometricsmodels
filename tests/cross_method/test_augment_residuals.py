@@ -164,16 +164,16 @@ def test_residuals_only_models_take_no_new_data(frame, method):
         res.augment(new_data=frame)
 
 
-def test_iv_first_stage_results_keep_no_source_data(frame):
-    """IVの`first_stage()`は`OLSResults`で、単一の元データを持たない（従来どおり）。
-
-    `new_data`なしの`augment()`は`AUGMENT_REQUIRES_NEW_DATA`、`new_data`ありは
-    予測値の列だけを付ける（`new_data`では残差を付けない）。
+def test_iv_first_stage_results_keep_the_source_data(frame):
+    """IVの`first_stage()`は`fit()`に渡したデータを保持し、`new_data`なしの`augment()`は
+    予測値と残差の列を付ける。`new_data`ありは予測値の列だけを付ける（`new_data`では
+    残差を付けない）。
     """
     res = RESIDUALS_ONLY["IV"](frame)
     first_stage = res.first_stage()["x1"]
-    with raises_error(ErrorCode.AUGMENT_REQUIRES_NEW_DATA):
-        first_stage.augment()
+    own = first_stage.augment()
+    assert own.columns[-2:] == ["predicted", "residuals"]
+    assert own.select(frame.columns).equals(frame)
     augmented = first_stage.augment(new_data=frame.select("x2", "z", "z2"))
     assert augmented.columns[-1] == "predicted"
     assert "residuals" not in augmented.columns

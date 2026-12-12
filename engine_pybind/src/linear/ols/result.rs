@@ -2,8 +2,7 @@
 
 use crate::linear::common::predict_out_of_sample;
 use crate::shared::augment::{RESIDUALS_COLUMN, append_predicted_columns};
-use crate::shared::errors::{guard, user_error};
-use engine::shared::error_catalog::{ErrorCode, ParamValue};
+use crate::shared::errors::guard;
 use pyo3::prelude::*;
 
 use super::diagnostics::{
@@ -128,11 +127,9 @@ pub struct OLSResult {
     /// the predicted column to it (so every column is kept), and the diagnostic tests read the
     /// columns they need from it on demand.
     ///
-    /// `None` for `OLSResult`s built by `ols_estimator_to_result` without going
-    /// through this file's `fit()` (currently only `IVResult.first_stage()`,
-    /// `engine_pybind/src/iv/common/`): those per-equation regressions have no
-    /// single source DataFrame, so `augment(new_data=None)` and the diagnostic tests
-    /// on such a result raise `ValidationError` instead.
+    /// `None` only while a result is being built by `ols_estimator_to_result`; `fit()` and
+    /// `IVResult`'s `fit` attach the `DataFrame` (a reference, not a copy) before the result
+    /// reaches the user, so the methods that read it treat `None` as an internal error.
     pub(super) source_data: Option<Py<PyAny>>,
 }
 
@@ -248,22 +245,21 @@ impl OLSResult {
 // `#[pymethods]`ブロックの外に置く非公開実装（pyo3は`#[pymethods]`内の全メソッドを
 // Python公開シグネチャとして扱おうとするため、Pythonへ公開しないヘルパーはこちらに置く）。
 impl OLSResult {
-    /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。保持していない結果（`IVResult.first_stage()`）は
-    /// `TRAINING_DATA_NOT_RETAINED`。
-    pub(super) fn retained_source<'py>(
-        &self,
-        py: Python<'py>,
-        method: &str,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        self.source_data
-            .as_ref()
-            .map(|source| source.bind(py).clone())
-            .ok_or_else(|| {
-                user_error(
-                    ErrorCode::TrainingDataNotRetained,
-                    vec![("method", ParamValue::from(method))],
-                )
-            })
+    /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`OLS.fit()`と`IVResult`の`fit`が結果を
+    /// 組み立てた後に必ず付けるので`None`にはならない（pickleにも含まれる）。`None`なら到達不能な
+    /// 状態として`INTERNAL_ERROR`。
+    pub(super) fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        crate::shared::retained_frame::retained_source(
+            self.source_data.as_ref(),
+            py,
+            "an OLSResult",
+        )
+    }
+
+    /// 結果を組み立てた側が、`fit()`に渡された`polars.DataFrame`への参照を付ける（GILを持って呼ぶ）。
+    /// `IVResult.first_stage()`の結果は、`IVResult`と同じDataFrameを指す（コピーしない）。
+    pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
+        self.source_data = Some(source);
     }
 }
 
@@ -344,12 +340,9 @@ impl OLSResult {
                     (new_data.clone(), vec![("predicted".to_string(), predicted)])
                 }
                 None => {
-                    let source = self
-                        .source_data
-                        .as_ref()
-                        .ok_or_else(|| user_error(ErrorCode::AugmentRequiresNewData, Vec::new()))?;
+                    let source = self.retained_source(py)?;
                     (
-                        source.bind(py).clone(),
+                        source,
                         vec![
                             ("predicted".to_string(), self.fitted_values.clone()),
                             (RESIDUALS_COLUMN.to_string(), self.residuals.clone()),
@@ -374,8 +367,6 @@ impl OLSResult {
     ///
     /// # Errors
     /// - `statistic` is not `"lm"` or `"f"`: `ValidationError`.
-    /// - This result has no retained source data (currently only `IVResult.first_stage()`
-    ///   results): `ValidationError`.
     /// - Every regressor is constant: `ValidationError`.
     /// - Too few observations for the auxiliary regression: `ValidationError`.
     /// - The auxiliary design matrix is still singular after dropping, or its R-squared
@@ -409,8 +400,6 @@ impl OLSResult {
     ///   column does not exist, has an unsupported dtype or contains missing values, NaN or
     ///   infinity, every variable is constant, or too few observations for the auxiliary
     ///   regression: `ValidationError`.
-    /// - This result has no retained source data (currently only `IVResult.first_stage()`
-    ///   results): `ValidationError`.
     /// - The auxiliary design matrix is still singular after dropping, or its R-squared
     ///   is undefined: `ComputationError`.
     #[pyo3(signature = (variables=None, statistic="lm", studentize=true))]
@@ -445,8 +434,6 @@ impl OLSResult {
     ///   auxiliary regression (`n <= k + nlags`): `ValidationError`.
     /// - `time` does not exist, has an unsupported dtype, or contains missing values, NaN,
     ///   infinity or duplicates: `ValidationError`.
-    /// - This result has no retained source data (currently only `IVResult.first_stage()`
-    ///   results): `ValidationError`.
     /// - The auxiliary design matrix is singular, or the residuals are all zero / fitted
     ///   exactly by the auxiliary regression: `ComputationError`.
     #[pyo3(signature = (time, nlags, statistic=None))]
@@ -494,8 +481,6 @@ impl OLSResult {
     /// - `powers` is empty, has a repeated value or a value below 2, `statistic` is not
     ///   `"lm"` or `"f"`, or there are not more observations than the model's columns plus
     ///   `len(powers)`: `ValidationError`.
-    /// - This result has no retained source data (currently only `IVResult.first_stage()`
-    ///   results): `ValidationError`.
     /// - No added column adds rank (every power is a linear combination of the model's
     ///   columns), the residuals are zero or not finite, or the added columns fit the
     ///   residuals exactly: `ComputationError`.
@@ -523,8 +508,6 @@ impl OLSResult {
     /// - `alternative` or `method` is not one of the allowed values, or `time` does not exist,
     ///   has an unsupported dtype, or contains missing values, NaN, infinity or duplicates:
     ///   `ValidationError`.
-    /// - This result has no retained source data (currently only `IVResult.first_stage()`
-    ///   results): `ValidationError`.
     /// - The residuals are all zero or the statistic's distribution is undefined, or the
     ///   design matrix is singular: `ComputationError`.
     #[pyo3(signature = (time, alternative=None, method=None))]

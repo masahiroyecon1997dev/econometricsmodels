@@ -692,7 +692,8 @@ error.rs`）:
   から詰める。`IVResult`にフィールドを足すときはどちらに足すかを選び、両分岐の書き漏れはコンパイラが検出する。正規形の
   文字列（`cov_type`・`estimator`・`gmm_type`・`gmm_weight_type`）は`name()`から作り、小文字化し直さない。
 - **`first_stage()`**: 第一段階の`OlsEstimator`は`compute_first_stage_with`で`ols_estimator_to_result`により`OLSResult`へ変えて
-  すぐ手放し、`first_stage()`は`clone_ref`で複製して返す（推定量そのものは保持しない）。2SLSの第一段階の二重計算（3.7節）を
+  すぐ手放し、`first_stage()`は`clone_ref`で複製して返す（推定量そのものは保持しない）。各結果には`fit`が
+  `retain_source`で、`IVResult`と同じ元のDataFrameへの参照を付ける（`augment()`と事後診断のため。コピーしない）。2SLSの第一段階の二重計算（3.7節）を
   なくすなら`TwoSlsEstimator`に第一段階の結果を外から渡す`fit`の変種を足す案があるが、着手前に確認する。GMMの
   Wu-Hausmanには、この第一段階の`OLSResult`の残差を借用で渡す（3.6節）。
 - **内生変数名をキーにする`dict`は`x_endog`の順**: `first_stage()`は`x_endog`の順の`Vec`から、

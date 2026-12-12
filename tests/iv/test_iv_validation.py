@@ -570,17 +570,13 @@ def test_hac_time_with_tied_values_raises(
 # ── ValidationError（augment()） ──────────────────────────────────────
 
 
-def test_first_stage_augment_none_raises_validation_error(iv_dataset):
-    """`first_stage()`が返す`OLSResults`は、各内生変数の第一段階回帰専用に
-    構築され単一のソースDataFrameを持たないため、`augment(new_data=None)`は
-    `ValidationError`（`new_data`を指定した呼び出しは通常どおり動作する、
-    `docs/spec/ols-spec.md`「augment()」参照）。
+def test_first_stage_augment_with_new_data_appends_only_predicted(iv_dataset):
+    """`first_stage()`の結果の`augment(new_data=...)`は、`new_data`に予測値の列だけを
+    足す（`new_data`に`y`があっても残差は付けない）。`new_data`なしの呼び出しは、
+    `fit()`に渡したデータに残差も足す（`tests/iv/test_iv_first_stage.py`）。
     """
     res = our_fit(iv_dataset)
     first_stage = res.first_stage()["endog1"]
-
-    with raises_error(ErrorCode.AUGMENT_REQUIRES_NEW_DATA):
-        first_stage.augment()
 
     new_data = pl.DataFrame({"x1": [1.0], "z1": [0.5], "z2": [0.2]})
     augmented = first_stage.augment(new_data=new_data)

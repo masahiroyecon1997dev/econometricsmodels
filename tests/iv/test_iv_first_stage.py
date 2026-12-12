@@ -330,3 +330,86 @@ def test_row_time_column_is_not_a_regressor():
         "z1",
         "z2",
     ]
+
+
+# ── 第一段階の元データ（augment()・事後診断） ───────────────────────
+
+DIAGNOSTIC_RTOL = TOLERANCES["iv_first_stage_diagnostics"]["rtol"]
+DIAGNOSTIC_ATOL = TOLERANCES["iv_first_stage_diagnostics"]["atol"]
+
+# (メソッド, 位置引数)。時間順が要る検定には`with_row_time`の列を渡す。
+FIRST_STAGE_DIAGNOSTICS = [
+    ("white_test", ()),
+    ("breusch_pagan_test", ()),
+    ("breusch_godfrey_test", (ROW_TIME, 2)),
+    ("jarque_bera_test", ()),
+    ("reset_test", ()),
+    ("durbin_watson_test", (ROW_TIME,)),
+]
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    FIRST_STAGE_DIAGNOSTICS,
+    ids=[method for method, _ in FIRST_STAGE_DIAGNOSTICS],
+)
+@pytest.mark.parametrize("include_intercept", [True, False])
+@pytest.mark.parametrize("scenario", list(SCENARIOS))
+def test_first_stage_diagnostics_match_direct_ols(
+    scenario, include_intercept, method, args
+):
+    """第一段階の結果は`fit()`に渡したデータを保持し、事後診断が、同じ列を
+    `OLS`に直接渡した結果の診断と一致する（再抽出する列と`has_intercept`の配線）。
+    """
+    df, x_exog, x_endog, instruments = _load(scenario)
+    options = {"include_intercept": include_intercept}
+    res = IV(
+        df,
+        y="y",
+        x_exog=x_exog,
+        x_endog=x_endog,
+        instruments=instruments,
+        options=IVOptions(**options),
+    ).fit()
+    for name in x_endog:
+        ours = getattr(res.first_stage()[name], method)(*args).to_dict()
+        direct = getattr(
+            OLS(
+                df,
+                y=name,
+                x=x_exog + instruments,
+                options=OLSOptions(**options),
+            ).fit(),
+            method,
+        )(*args).to_dict()
+        assert ours.keys() == direct.keys()
+        for key, expected in direct.items():
+            if isinstance(expected, float):
+                assert_close(
+                    ours[key],
+                    expected,
+                    f"{scenario}/{name}/{method}/{key}",
+                    rtol=DIAGNOSTIC_RTOL,
+                    atol=DIAGNOSTIC_ATOL,
+                )
+            else:
+                assert ours[key] == expected, f"{method}/{key}"
+
+
+@pytest.mark.parametrize("scenario", list(SCENARIOS))
+def test_first_stage_augment_appends_to_the_training_data(scenario):
+    """`augment()`は`fit()`に渡したデータに`predicted`と`residuals`の列を足す。"""
+    df, x_exog, x_endog, instruments = _load(scenario)
+    res = IV(
+        df,
+        y="y",
+        x_exog=x_exog,
+        x_endog=x_endog,
+        instruments=instruments,
+    ).fit()
+    for name, first in res.first_stage().items():
+        augmented = first.augment()
+        assert augmented.columns == [*df.columns, "predicted", "residuals"]
+        assert augmented.select(df.columns).equals(df), name
+        assert augmented["predicted"].to_list() == first.predict().to_list()
+        assert augmented["residuals"].to_list() == first.residuals.to_list()

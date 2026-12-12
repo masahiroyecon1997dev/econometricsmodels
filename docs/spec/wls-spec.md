@@ -144,8 +144,8 @@ OLSの`predict()`（`ols-spec.md`「predict()」）と完全に同じ設計・�
 `WLSResults.augment(new_data: pl.DataFrame | None = None) -> pl.DataFrame`。
 OLSの`augment()`（`ols-spec.md`「augment()」）と完全に同じ設計・シグネチャを適用する。
 `predict()`と同様、重みは計算に一切関与しない。`WLSResult`（Rust）は`fit()`に渡された元の
-`polars.DataFrame`を非公開保持し（`OLSResult`と異なり`IVResult.first_stage()`のような別経路の構築元が
-無いため`Option`にせず常に保持する）、`augment(new_data=None)`はそれに予測値の列を足して返す
+`polars.DataFrame`を非公開保持し（`Option`だが、`WLS.fit()`と、重み付きIVの`first_stage()`を作る`IVResult`の`fit`が
+結果を組み立てた後に必ず付ける。`OLSResult`と同じ）、`augment(new_data=None)`はそれに予測値の列を足して返す
 （推定に使わない列も残る。`ols-spec.md`「augment()」）。
 
 ### 3.7 テスト

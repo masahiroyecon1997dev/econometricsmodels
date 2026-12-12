@@ -30,7 +30,7 @@
 ## 重み（`IVOptions.weight`）
 
 - **`weight`は2SLSだけ（`check_iv_options`が`estimator="gmm"`との併用を`OPTION_UNUSED`で弾く）。列は`IVOptions::data_columns()`に入れ、`build_iv_input`が`IvInput::from_columns_weighted`に渡す。事後診断の`Rebuilt`は`data_columns()`から同じ重みの入力を作り直すので、重みの経路を別に書かない。`c_stat()`は引数の検査の後、再推定の前に`C_STATISTIC_WEIGHT_NOT_SUPPORTED`にする**: 重み付きGMMは未対応。詳細: `iv-spec.md`3.11節。
-- **`first_stage`は`FirstStageResult`（`OLSResult`か`WLSResult`）を持ち、重みありは`wls_estimator_to_result_from_scaled`で`WLSResult`にする。第一段階の`WLSResult.source_data`は`None`（`OLSResult`と同じ）で、`augment()`は`AUGMENT_REQUIRES_NEW_DATA`。pickleは`PickleField for Vec<(String, FirstStageResult)>`が両方を復元する**: 回帰ガード: `tests/iv/test_iv_weighted.py`の`test_first_stage_is_the_wls_with_the_same_weight`・`test_weighted_result_and_its_first_stage_survive_pickle`。
+- **`first_stage`は`FirstStageResult`（`OLSResult`か`WLSResult`）を持ち、重みありは`wls_estimator_to_result_from_scaled`で`WLSResult`にする。第一段階の結果（`OLSResult`・`WLSResult`）の`source_data`は、`fit`が`IVResult::retain_source`で`IVResult`と同じDataFrameへの参照として付ける（構築時は`None`で、付け忘れるとaugment・事後診断が`INTERNAL_ERROR`）。pickleは`PickleField for Vec<(String, FirstStageResult)>`が両方を復元する**: 回帰ガード: `tests/iv/test_iv_weighted.py`の`test_first_stage_is_the_wls_with_the_same_weight`・`test_weighted_result_and_its_first_stage_survive_pickle`、`tests/iv/test_iv_first_stage.py`の`test_first_stage_diagnostics_match_direct_ols`、`tests/cross_method/test_pickle.py`の`test_iv_pickle_holds_the_training_data_once`。
 
 ## Rust側の罠
 

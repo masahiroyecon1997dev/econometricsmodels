@@ -317,9 +317,10 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   （`x`列だけを取り込み、予測値の列は`new_data`の`polars.DataFrame`に足す）。
 - **列名衝突は`ValidationError`**（ソースデータに既に`"predicted"`列がある場合、`include_intercept=True`
   時の`"const"`列衝突と同じ発想で黙って上書きしない。`engine_pybind::shared::augment::append_predicted_column`）。
-- `source_data`が`None`（`IVResult.first_stage()`が`OLSResult`を構築する経路——各内生変数の
-  第一段階回帰は単一のソースDataFrameを持たないため）の`OLSResults`に対して`augment(new_data=None)`を
-  呼ぶと`ValidationError`になる（`new_data`を指定した呼び出しは通常どおり動作する）。
+- `IVResult.first_stage()`の`OLSResults`も、`fit()`に渡されたDataFrameへの参照（`IVResult`と同じオブジェクトで
+  コピーしない）を持つので、`augment(new_data=None)`は`OLS`の結果と同じく動く。`source_data`は`Option`だが、
+  結果を組み立てた側（`OLS.fit()`と`IVResult`の`fit`）が必ず付けるので、`None`は到達不能で`INTERNAL_ERROR`にする
+  （FE・RE・IVと同じ`shared::retained_frame::retained_source`）。
 
 ### 3.6 engine/engine_pybind間のデータ受け渡し・エラー変換
 
@@ -381,8 +382,8 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   フィールドを独立に持つ（共通の構造体にしない理由は`nonlinear-common.md`10章と同じ）。
 - **事後診断の配線**: `OLSResult`の`#[pymethods]`は`ols/result.rs`に1ブロックだけ置き（`multiple-pymethods`を使わない）、本体は
   `ols/diagnostics.rs`の自由関数（`run_white_test`等）で、メソッドが`guard`で包んで呼ぶ。`OLSResult`は推定量を持たないので、
-  `source_data`と`param_names`から`x`の列だけを取り込み直し、保持している残差と合わせてengineに渡す（`source_data`が無い
-  `first_stage()`由来の結果は`ValidationError`）。`has_intercept`は保持フィールドを使う（`include_intercept=false`で`x`に`"const"`列が
+  `source_data`と`param_names`から`x`の列だけを取り込み直し、保持している残差と合わせてengineに渡す（`source_data`が
+  無ければ到達不能で`INTERNAL_ERROR`）。`has_intercept`は保持フィールドを使う（`include_intercept=false`で`x`に`"const"`列が
   ありうるので`param_names[0]`から推定しない）。引数は`&Bound<PyAny>`で受けて`extract_strict_text`/`extract_strict_int`/
   `extract_column_list`で型を厳密に検査する（`bool`・`float`は`TypeError`）。`nlags`は`i64`のままengineに渡す（範囲と飽和はengine）。
   Breusch-Paganの`variables`はモデルの`x`・`y`との重複を検査しない（モデル外の列・`y`も`Z`にできる）。元のデータの有無の検査は
@@ -481,8 +482,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   （`f64::max`はNaNを無視して0.0を返すため、丸める前に非有限を判定する）。
 - **エラー**: `statistic`が不正・観測数が補助回帰の列数（定数込み）以下
   （`LeastSquaresError::InsufficientObservationsForAuxRegression`、`CommonError::
-  InsufficientObservations`は元のモデルの`k`を指すためメッセージを分けた）・元のデータが
-  無い結果（`IVResults.first_stage()`由来）・全ての`x`が定数は`ValidationError`。補助回帰が除外後も
+  InsufficientObservations`は元のモデルの`k`を指すためメッセージを分けた）・全ての`x`が定数は`ValidationError`。補助回帰が除外後も
   特異（既知の制限: 全カテゴリのダミーを`include_intercept=False`で入れると補助回帰の定数と
   共線になる）、または補助回帰が推定できない場合は`ComputationError`（メッセージに
   `White test`と補助回帰であることを含め、元のモデルの共線性と取り違えないようにする）。
@@ -580,8 +580,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   除くのは定数と完全に同一な列だけで、`2 * x1`のような同一ではない共線列は除かず`ComputationError`
   （全カテゴリのダミーと定数の組み合わせも同様。`white_test()`と同じ制限）。補助回帰の各列は標準化して
   から回帰する（`R²`は変わらず、平均の大きい変数でも失敗しない）。
-- **エラー**: `statistic`が不正・観測数が補助回帰の列数（定数込み`q + 1`）以下・元のデータが無い結果
-  （`IVResults.first_stage()`由来）・全ての`variables`が定数は`ValidationError`。補助回帰が除外後も特異、
+- **エラー**: `statistic`が不正・観測数が補助回帰の列数（定数込み`q + 1`）以下・全ての`variables`が定数は`ValidationError`。補助回帰が除外後も特異、
   または`R²`が定義できない（残差の二乗が定数等）場合は`ComputationError`（メッセージに
   `Breusch-Pagan test`と補助回帰であることを含める）。
 - **実装**: engineの`linear::diagnostics::breusch_pagan_test`（`z`の列・列名・残差を受け取る）。
@@ -610,8 +609,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   `JarqueBeraTestResult`（追加フィールドは`skewness`・`kurtosis`）。`distribution="chi2"`・`df=2`・
   `df_denom=None`。
 - **定義**: [`docs/methods/ols.md`](../methods/ols.md)。補助回帰を使わず、残差だけから計算する
-  （`engine/src/linear/diagnostics/jarque_bera.rs`）。元のデータを再抽出しないので、元のデータを保持しない
-  結果（`IVResults.first_stage()`の`OLSResults`）でも呼べる（他の診断は`TRAINING_DATA_NOT_RETAINED`）。
+  （`engine/src/linear/diagnostics/jarque_bera.rs`）。元のデータを再抽出しない。
 - **中心化と自由度**: 残差を平均で中心化してからモーメントを取る。切片なしのモデルの残差は平均が0とは
   限らず、statsmodels `jarque_bera`・R `tseries::jarque.bera.test`も中心化するため、これに揃える。
   `n`は観測数のままで、回帰係数の数による補正はしない（自由度は2）。尖度は超過尖度ではなく`K`が3の定義
@@ -700,7 +698,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
 
 - 診断検定のうち、D'Agostino-Pearson等（別メソッドとして順次追加。時間順が必要な検定は
   時間列を必須引数とする、`docs/spec/inference-conventions.md`6章）
-- `white_test()`・`breusch_pagan_test()`・`breusch_godfrey_test()`のWLS・IV（`first_stage()`以外）への展開（WLSは残差が重み付きかどうかで意味が変わるため別途検討）
+- 事後診断（`white_test()`〜`durbin_watson_test()`）のWLSへの展開（重み付き残差・重み付き`X`で行う方針。実装中）と、IVの構造方程式向けの検定（Pagan-Hall・Cumby-Huizinga等）。`IVResults.first_stage()`の`OLSResults`は元のデータを保持するので、これらの診断を使える
 - `predict()`の信頼区間・予測区間（点予測のみ対応。追加する場合は別メソッド、3.4節参照）
 - HACの完全なデータ依存バンド幅自動選択（Newey & West 1994）: 参照実装がなく数値照合手段がないため見送り
 - `SingularMatrix`のエラーメッセージを状況に応じて分岐させる（優先度低）

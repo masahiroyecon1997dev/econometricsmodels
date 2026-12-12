@@ -15,10 +15,9 @@
 //! 公開API（`WLSOptions`/`WLSResult`）のdocコメントは英語。それ以外（このファイルの
 //! 説明・非公開関数のdocコメント等）は日本語のまま。
 
-use crate::shared::errors::{guard, user_error};
+use crate::shared::errors::guard;
 use engine::linear::ols::OlsEstimator;
 use engine::linear::wls::{WlsEstimator, WlsInput, weighted_fit_from_scaled};
-use engine::shared::error_catalog::ErrorCode;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
@@ -305,8 +304,8 @@ pub struct WLSResult {
     has_intercept: bool,
     /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
-    /// does not read. `None` for the first-stage results of a weighted `IV` fit
-    /// (`IVResults.first_stage()`), which do not keep the data (same as `OLSResult`).
+    /// does not read. `fit()` and `IVResults.first_stage()` attach it after building the result
+    /// (the same `DataFrame` object, not a copy), so it is never `None` for a result a user holds.
     source_data: Option<Py<PyAny>>,
 }
 
@@ -422,12 +421,13 @@ impl WLSResult {
                     (new_data.clone(), vec![("predicted".to_string(), predicted)])
                 }
                 None => {
-                    let source = self
-                        .source_data
-                        .as_ref()
-                        .ok_or_else(|| user_error(ErrorCode::AugmentRequiresNewData, Vec::new()))?;
+                    let source = crate::shared::retained_frame::retained_source(
+                        self.source_data.as_ref(),
+                        py,
+                        "a WLSResult",
+                    )?;
                     (
-                        source.bind(py).clone(),
+                        source,
                         vec![
                             ("predicted".to_string(), self.fitted_values.clone()),
                             (RESIDUALS_COLUMN.to_string(), self.residuals.clone()),
@@ -442,6 +442,12 @@ impl WLSResult {
 }
 
 impl WLSResult {
+    /// 結果を組み立てた側が、`fit()`に渡された`polars.DataFrame`への参照を付ける（GILを持って呼ぶ。
+    /// `OLSResult::retain_source`と同じ）。
+    pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
+        self.source_data = Some(source);
+    }
+
     /// 全フィールドの複製（`source_data`は同じDataFrameへの参照を増やすだけ）。`Py<PyAny>`は`Clone`を
     /// 実装しないので`#[derive(Clone)]`ではなく、`IVResult`が保持する第一段階の結果から
     /// `first_stage()`の戻り値を作るのに使う（`OLSResult::clone_ref`と同じ）。フィールドは分割代入で
@@ -520,8 +526,8 @@ impl WLSResult {
 /// 係数・標準誤差・検定・全体F・自由度は変換後データへの代入のまま正しく、残差・当てはめ値・
 /// R²・調整済みR²・対数尤度・AIC・BICはWLSと同じ元スケール・重み付きの値にする
 /// （`engine::linear::wls::weighted_fit_from_scaled`）。`cov_type_name`・`cluster_used`は
-/// `ols_estimator_to_result`と同じ契約で、呼び出し元が正規形を渡す。`source_data`は`None`
-/// （第一段階の結果はデータを保持しない）。
+/// `ols_estimator_to_result`と同じ契約で、呼び出し元が正規形を渡す。`source_data`は`None`で
+/// 返し、`IVResult`の`fit`が`retain_source`で元のデータへの参照を付ける。
 pub(crate) fn wls_estimator_to_result_from_scaled(
     estimator: &OlsEstimator,
     sqrt_weights: &[f64],

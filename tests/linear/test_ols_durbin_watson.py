@@ -34,12 +34,10 @@ from _helpers import (
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (
-    IV,
     OLS,
     DiagnosticResult,
     DurbinWatsonTestResult,
     ErrorCode,
-    IVOptions,
     OLSOptions,
 )
 from scipy import integrate
@@ -358,30 +356,6 @@ def test_time_column_with_ties_raises_validation_error(ar1):
         data_argument="data",
     ):
         fitted.durbin_watson_test("t")
-
-
-def test_result_without_training_data_raises_validation_error():
-    rng = np.random.default_rng(3)
-    n = 120
-    z1, z2, x1 = rng.normal(size=(3, n))
-    endog = 0.7 * z1 + 0.4 * z2 + 0.3 * x1 + rng.normal(size=n)
-    y = 1.0 + 0.5 * endog + 0.2 * x1 + rng.normal(size=n)
-    df = pl.DataFrame(
-        {"y": y, "endog1": endog, "x1": x1, "z1": z1, "z2": z2}
-    ).with_columns(pl.int_range(pl.len()).alias("t"))
-    res = IV(
-        df,
-        y="y",
-        x_endog=["endog1"],
-        x_exog=["x1"],
-        instruments=["z1", "z2"],
-        options=IVOptions(),
-    ).fit()
-    first_stage = res.first_stage()["endog1"]
-    with raises_error(
-        ErrorCode.TRAINING_DATA_NOT_RETAINED, method="durbin_watson_test"
-    ):
-        first_stage.durbin_watson_test("t")
 
 
 # ── 主リファレンス（statsmodels）との数値照合 ───────────────────────

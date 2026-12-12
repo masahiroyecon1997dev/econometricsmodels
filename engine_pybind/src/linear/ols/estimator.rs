@@ -157,8 +157,8 @@ pub(crate) fn ols_estimator_to_result(
         fitted_values: mat_to_vec(&estimator.fitted_values()),
         has_intercept: estimator.input().has_intercept(),
         // `fit()`（本ファイル）が呼び出し後に`Some(df)`で上書きする。この関数の
-        // もう一つの呼び出し元`iv::common::first_stage()`は単一のソースDataFrameを
-        // 持たないため`None`のまま（`OLSResult`のdocコメント参照）。
+        // もう一つの呼び出し元`iv::common`の`fit`は、結果を組み立てた後に`retain_source`で
+        // 同じDataFrameへの参照を付ける（`OLSResult`のdocコメント参照）。
         source_data: None,
     }
 }

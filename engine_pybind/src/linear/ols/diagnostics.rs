@@ -214,7 +214,7 @@ pub(super) fn run_white_test(
     statistic: &str,
 ) -> PyResult<WhiteTestOutput> {
     let version = parse_statistic_version(statistic)?;
-    let source = model.retained_source(py, "white_test")?;
+    let source = model.retained_source(py)?;
 
     let x_names = x_column_names(&model.param_names, model.has_intercept);
     let df = select_columns(&source, "data", x_names)?.frame;
@@ -248,7 +248,7 @@ pub(super) fn run_breusch_pagan_test(
     let variables = variables
         .map(|ob| extract_column_list(ob, "variables"))
         .transpose()?;
-    let source = model.retained_source(py, "breusch_pagan_test")?;
+    let source = model.retained_source(py)?;
 
     let z_names = match variables.as_deref() {
         Some(names) => {
@@ -297,7 +297,7 @@ pub(super) fn run_breusch_godfrey_test(
         None => "lm".to_string(),
     };
     let version = parse_statistic_version(&statistic)?;
-    let source = model.retained_source(py, "breusch_godfrey_test")?;
+    let source = model.retained_source(py)?;
 
     let mut needed: Vec<String> = x_column_names(&model.param_names, model.has_intercept).to_vec();
     needed.push(time.clone());
@@ -395,7 +395,7 @@ pub(super) fn run_reset_test(
 ) -> PyResult<ResetTestOutput> {
     let powers = extract_powers(powers)?;
     let version = parse_statistic_version(statistic)?;
-    let source = model.retained_source(py, "reset_test")?;
+    let source = model.retained_source(py)?;
 
     let x_names = x_column_names(&model.param_names, model.has_intercept);
     let df = select_columns(&source, "data", x_names)?.frame;
@@ -496,7 +496,7 @@ pub(super) fn run_durbin_watson_test(
             ("normal", DurbinWatsonMethod::Normal),
         ],
     )?;
-    let source = model.retained_source(py, "durbin_watson_test")?;
+    let source = model.retained_source(py)?;
 
     let mut needed: Vec<String> = x_column_names(&model.param_names, model.has_intercept).to_vec();
     needed.push(time.clone());

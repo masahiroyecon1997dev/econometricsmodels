@@ -63,8 +63,7 @@ pub(crate) fn fit(
     let SelectedData { source, frame } = data;
     let mut result = py.detach(|| fit_frame(&frame, y, x_exog, x_endog, instruments, options))?;
     // 診断のメソッドが`IvInput`を作り直すための元のデータとオプション（GILを持って付ける）。
-    result.source_data = Some(source);
-    result.options = Some(options.clone());
+    result.retain_source(py, source, options.clone());
     Ok(result)
 }
 

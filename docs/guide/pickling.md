@@ -123,9 +123,9 @@ A pickle contains everything the result needs. For the results whose methods rea
 | `IVResults` (also holds the first-stage results and the options) | yes | `augment()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
 | `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`, `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()`, which estimate the model again (with either estimator) |
 | `FEResults`, `REResults` | yes | `augment()` |
-| The results of `IVResults.first_stage()` | no | |
+| The results of `IVResults.first_stage()` | yes (the same DataFrame as the `IVResults`) | `augment()`, the diagnostic tests |
 
-Keeping the data is what lets a restored result call these methods. An `OLSResults` returned by `IVResults.first_stage()` has no data, so it raises `AUGMENT_REQUIRES_NEW_DATA` in `augment()` without `new_data` and `TRAINING_DATA_NOT_RETAINED` in the diagnostic tests (see [Validation and errors](validation.md) and [Error codes](error-codes.md)).
+Keeping the data is what lets a restored result call these methods.
 
 The consequence is size: **for the results that keep the data, a pickle is at least as large as the DataFrame you fitted on.** For a DataFrame of three float columns with 100,000 rows (about 2.4 MB), the pickle of a `LogitResults` is about 2.4 MB (the DataFrame plus the coefficients), and that of an `OLSResults` about 4.0 MB, because it also holds the residuals and fitted values (two values per row). Logit, Probit, Tobit, OrderedLogit and OrderedProbit do not store their design matrix: it is rebuilt from the DataFrame when the pickle is restored, with the same column extraction as `fit()`, so restoring costs about as much as reading the columns again. `FEResults` and `REResults` keep the DataFrame too, so their pickles are also at least as large as it. The time to pickle grows in proportion to the size.
 
@@ -149,7 +149,7 @@ Some results cost a little more than others:
 - `FEResults` computes the fixed effects when it is pickled or copied, if `fixed_effects()` has not been called yet (the work grows with the number of entities). `fit()` itself is not slowed down.
 - `IVResults` keeps the first-stage regression of every endogenous variable, so its pickle holds one result per endogenous variable.
 - `FEIVResults` keeps the first-stage regression of every endogenous variable as well, and the order of `x_endog`, so the dictionaries it returns keep that order after a round trip.
-- The results returned by `IVResults.first_stage()` keep no training data, so they cannot call `augment()` without `new_data` (`AUGMENT_REQUIRES_NEW_DATA`) or the diagnostic tests (`TRAINING_DATA_NOT_RETAINED`), before or after a round trip.
+- The results returned by `IVResults.first_stage()` keep the training data too. Inside the pickle of an `IVResults` the DataFrame is stored once, however many endogenous variables there are, but a first-stage result pickled on its own carries its own copy.
 
 ## `copy.copy` and `copy.deepcopy`
 

@@ -73,8 +73,6 @@ pub enum ErrorCode {
     DiagnosticStatisticUndefined,
     BreuschGodfreyMatrixTooLarge,
     DurbinWatsonMatrixTooLarge,
-    TrainingDataNotRetained,
-    AugmentRequiresNewData,
     PickleFormatMismatch,
     OutcomeConstant,
     OutcomeNotBinary,
@@ -171,8 +169,6 @@ impl ErrorCode {
         Self::DiagnosticStatisticUndefined,
         Self::BreuschGodfreyMatrixTooLarge,
         Self::DurbinWatsonMatrixTooLarge,
-        Self::TrainingDataNotRetained,
-        Self::AugmentRequiresNewData,
         Self::PickleFormatMismatch,
         Self::OutcomeConstant,
         Self::OutcomeNotBinary,
@@ -272,8 +268,6 @@ impl ErrorCode {
             Self::DiagnosticStatisticUndefined => "DIAGNOSTIC_STATISTIC_UNDEFINED",
             Self::BreuschGodfreyMatrixTooLarge => "BREUSCH_GODFREY_MATRIX_TOO_LARGE",
             Self::DurbinWatsonMatrixTooLarge => "DURBIN_WATSON_MATRIX_TOO_LARGE",
-            Self::TrainingDataNotRetained => "TRAINING_DATA_NOT_RETAINED",
-            Self::AugmentRequiresNewData => "AUGMENT_REQUIRES_NEW_DATA",
             Self::PickleFormatMismatch => "PICKLE_FORMAT_MISMATCH",
             Self::OutcomeConstant => "OUTCOME_CONSTANT",
             Self::OutcomeNotBinary => "OUTCOME_NOT_BINARY",
@@ -2006,26 +2000,6 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
-        code: ErrorCode::TrainingDataNotRetained,
-        class: ErrorClass::Validation,
-        params: &[ParamSpec {
-            name: "method",
-            ty: ParamType::Str,
-            in_text: true,
-        }],
-        message: r#"{method}() needs the original training data, which this result does not keep (results returned by IVResults.first_stage() keep no training data)."#,
-        hint: Some(r#"Call it on a result you fitted directly with OLS(...).fit()."#),
-        stage_allowed: false,
-    },
-    ErrorSpec {
-        code: ErrorCode::AugmentRequiresNewData,
-        class: ErrorClass::Validation,
-        params: &[],
-        message: r#"augment() without new_data needs the original training data, which this result does not keep."#,
-        hint: Some(r#"Pass new_data."#),
-        stage_allowed: false,
-    },
-    ErrorSpec {
         code: ErrorCode::PickleFormatMismatch,
         class: ErrorClass::Validation,
         params: &[ParamSpec {
@@ -3224,7 +3198,7 @@ mod tests {
     fn validate_rejects_missing_extra_duplicate_and_mistyped_params() {
         let missing = ErrorReport::new(ErrorCode::ColumnNotFound).param("column", "x");
         assert!(missing.validate().is_err());
-        let extra = ErrorReport::new(ErrorCode::AugmentRequiresNewData).param("column", "x");
+        let extra = ErrorReport::new(ErrorCode::DkTimeRequired).param("column", "x");
         assert!(extra.validate().is_err());
         let wrong = ErrorReport::new(ErrorCode::ConfidenceLevelOutOfRange).param("value", "0.5");
         assert!(wrong.validate().is_err());

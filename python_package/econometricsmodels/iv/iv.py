@@ -601,11 +601,14 @@ class IVResults:
         When `IVOptions.weight` is given, each regression is instead
         the WLS regression with the same weight, and the values are
         `WLSResults`: the R² and the log-likelihood are the
-        weighted ones and `residuals` are on the original scale. Like
-        the `OLSResults` here, these results keep no training data, so
-        `augment()` without `new_data` raises `ValidationError`;
-        `predict(new_data=...)` needs only the regressor columns, not
-        the weight.
+        weighted ones and `residuals` are on the original scale.
+
+        Each result keeps the data passed to `fit()` (the same object,
+        not a copy), so `augment()` appends `predicted` and `residuals`
+        to it, and the post-estimation tests of `OLSResults` (for
+        example `white_test()`) work as on a regression fitted directly
+        with `OLS`. `predict(new_data=...)` needs only the regressor
+        columns, not the weight.
 
         With `cov_type="cluster"` and a number of clusters that is larger
         than the slope coefficients of the structural equation but not

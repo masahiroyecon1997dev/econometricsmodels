@@ -387,13 +387,7 @@ class OLSResults:
             ValidationError: Same as `predict()`, or the source data
                 already has a column named `"predicted"` or, for the
                 training data, `"residuals"` (which would otherwise be
-                silently overwritten). Also raised for
-                `new_data=None` when this result has no retained
-                training data (currently only possible for the
-                `OLSResults` returned by `IVResults.first_stage()`,
-                which has no single source DataFrame to attach a
-                column to; calling `augment(new_data=...)` with an
-                explicit `new_data` still works normally in that case).
+                silently overwritten).
         """
         return self._raw.augment(new_data)
 
@@ -431,10 +425,8 @@ class OLSResults:
 
         Raises:
             ValidationError: `statistic` is not `"lm"` or `"f"`; every
-                regressor is constant; there are too few observations for
-                the auxiliary regression; or this result has no retained
-                training data (currently only the `OLSResults` returned
-                by `IVResults.first_stage()`).
+                regressor is constant; or there are too few observations for
+                the auxiliary regression.
             ComputationError: The auxiliary design matrix is still
                 singular after dropping terms; values in the auxiliary
                 regression are too large or too small to scale
@@ -516,10 +508,8 @@ class OLSResults:
                 `variables` is empty or names a column more than once; a
                 column does not exist, has an unsupported dtype or
                 contains missing values, NaN or infinity; every variable
-                is constant; there are too few observations for the
-                auxiliary regression; or this result has no retained
-                training data (currently only the `OLSResults` returned
-                by `IVResults.first_stage()`).
+                is constant; or there are too few observations for the
+                auxiliary regression.
             ComputationError: The auxiliary design matrix is still
                 singular after dropping variables; values in the auxiliary
                 regression are too large or too small to scale
@@ -591,11 +581,9 @@ class OLSResults:
                 builtin exception, not a `ValidationError`.
             ValidationError: `statistic` is not `"lm"` or `"f"`;
                 `nlags < 1`; there are too few observations for the
-                auxiliary regression (`n <= k + nlags`); `time` does not
-                exist, has an unsupported dtype, or contains missing,
-                non-finite or duplicate values; or this result has no
-                retained training data (currently only the `OLSResults`
-                returned by `IVResults.first_stage()`).
+                auxiliary regression (`n <= k + nlags`); or `time` does
+                not exist, has an unsupported dtype, or contains missing,
+                non-finite or duplicate values.
             ComputationError: The auxiliary design matrix is singular; a
                 column of the auxiliary matrix has a non-finite norm
                 (`DIAGNOSTIC_VARIABLE_DEGENERATE`); the statistic is
@@ -712,10 +700,8 @@ class OLSResults:
                 `str`. A builtin exception, not a `ValidationError`.
             ValidationError: `powers` is empty, repeats a value or has a
                 value below 2 (`RESET_POWERS_INVALID`); `statistic` is not
-                `"lm"` or `"f"`; there are not more observations than
-                the model's columns plus `len(powers)`; or this result
-                has no retained training data (currently only the
-                `OLSResults` returned by `IVResults.first_stage()`).
+                `"lm"` or `"f"`; or there are not more observations than
+                the model's columns plus `len(powers)`.
             ComputationError: The statistic is undefined, because no
                 added column adds rank, the residuals are all zero or not
                 finite, or the added columns fit the residuals exactly (so
@@ -801,11 +787,8 @@ class OLSResults:
             TypeError: `time`, `alternative` or `method` is not a `str`.
                 A builtin exception, not a `ValidationError`.
             ValidationError: `alternative` or `method` is not an allowed
-                value; `time` does not exist, has an unsupported dtype,
-                or contains missing, non-finite or duplicate values; or
-                this result has no retained training data (currently
-                only the `OLSResults` returned by
-                `IVResults.first_stage()`).
+                value; or `time` does not exist, has an unsupported dtype,
+                or contains missing, non-finite or duplicate values.
             ComputationError: The statistic is undefined, because the
                 residuals are all zero or not finite, or its distribution
                 has no valid moments

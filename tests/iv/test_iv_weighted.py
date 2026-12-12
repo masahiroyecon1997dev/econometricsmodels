@@ -253,10 +253,11 @@ def test_first_stage_is_ols_without_a_weight(data):
     assert isinstance(first, OLSResults)
 
 
-def test_first_stage_of_a_weighted_fit_has_no_data_to_augment(data):
+def test_first_stage_of_a_weighted_fit_augments_the_training_data(data):
     first = _fit(data, weight="w").first_stage()["q1"]
-    with raises_error(ErrorCode.AUGMENT_REQUIRES_NEW_DATA):
-        first.augment()
+    augmented = first.augment()
+    assert augmented.columns == [*data.columns, "predicted", "residuals"]
+    assert augmented["residuals"].to_list() == first.residuals.to_list()
 
 
 def test_weighted_result_and_its_first_stage_survive_pickle(data):

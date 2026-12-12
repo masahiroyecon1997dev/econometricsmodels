@@ -27,7 +27,6 @@ from _errors import raises_error
 from _helpers import wooldridge_loader
 from _tolerances import TOLERANCES
 from econometricsmodels import (
-    IV,
     OLS,
     DiagnosticResult,
     ErrorCode,
@@ -264,30 +263,6 @@ def test_result_is_frozen(baseline):
     res = baseline.fit().jarque_bera_test()
     with pytest.raises(dataclasses.FrozenInstanceError):
         res.statistic = 0.0  # type: ignore[misc]
-
-
-def test_works_for_a_result_without_retained_training_data():
-    """残差だけを使うので、元のデータを保持しない結果（`IVResults.first_stage()`が返す
-    `OLSResults`）でも呼べる。他の診断（White・Breusch-Pagan等）は
-    `TRAINING_DATA_NOT_RETAINED`になる。"""
-    rng = np.random.default_rng(3)
-    n = 120
-    z1, z2, x1 = rng.normal(size=(3, n))
-    endog = 0.7 * z1 + 0.4 * z2 + 0.3 * x1 + rng.normal(size=n)
-    y = 1.0 + 0.5 * endog + 0.2 * x1 + rng.normal(size=n)
-    df = pl.DataFrame({"y": y, "endog1": endog, "x1": x1, "z1": z1, "z2": z2})
-    res = IV(
-        df,
-        y="y",
-        x_endog=["endog1"],
-        x_exog=["x1"],
-        instruments=["z1", "z2"],
-    ).fit()
-    first_stage = res.first_stage()["endog1"]
-
-    result = first_stage.jarque_bera_test()
-    assert isinstance(result, JarqueBeraTestResult)
-    assert 0.0 <= result.p_value <= 1.0
 
 
 # ── ComputationError ────────────────────────────────────────────────

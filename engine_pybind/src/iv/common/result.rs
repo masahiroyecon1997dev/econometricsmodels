@@ -238,6 +238,17 @@ pub(crate) fn dict_in_x_endog_order<'py>(
 }
 
 impl IVResult {
+    /// `fit`が結果を組み立てた後、診断が入力を作り直すための元のデータとオプションを付ける（GILを持って呼ぶ）。
+    /// 第一段階の結果も同じ行に対する回帰なので、同じDataFrameへの参照を持たせる（`augment()`と事後診断のため。
+    /// 参照を増やすだけでコピーしない。`FEIVResult::retain_source`と同じ）。
+    pub(super) fn retain_source(&mut self, py: Python<'_>, source: Py<PyAny>, options: IVOptions) {
+        for (_, first_stage) in &mut self.first_stage {
+            first_stage.retain_source(source.clone_ref(py));
+        }
+        self.source_data = Some(source);
+        self.options = Some(options);
+    }
+
     /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`fit`が必ず付けるので`None`にはならない
     /// （pickleにも含まれる）。`None`なら到達不能な状態として`INTERNAL_ERROR`。
     pub(super) fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
@@ -279,6 +290,14 @@ impl FirstStageResult {
         match self {
             Self::Ols(result) => &result.residuals,
             Self::Wls(result) => &result.residuals,
+        }
+    }
+
+    /// `fit()`に渡された`polars.DataFrame`への参照を付ける（GILを持って呼ぶ。コピーしない）。
+    fn retain_source(&mut self, source: Py<PyAny>) {
+        match self {
+            Self::Ols(result) => result.retain_source(source),
+            Self::Wls(result) => result.retain_source(source),
         }
     }
 

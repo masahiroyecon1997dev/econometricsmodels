@@ -782,8 +782,9 @@ def test_restored_iv_result_keeps_first_stage_and_diagnostics(
     assert _same(result.params_table(), clone.params_table())
 
 
-def test_ols_first_stage_result_without_data_round_trips() -> None:
-    """`IVResults.first_stage()`由来の結果は元のデータを持たない。持たないまま往復する。"""
+def test_ols_first_stage_result_keeps_its_data_through_a_round_trip() -> None:
+    """`IVResults.first_stage()`由来の結果も元のデータを持つので、往復した後も
+    `augment()`と事後診断が使える。"""
     frame = _frame()
     fitted = IV(
         frame,
@@ -795,8 +796,29 @@ def test_ols_first_stage_result_without_data_round_trips() -> None:
     first = fitted.first_stage()["x1"]
     clone = pickle.loads(pickle.dumps(first))
     assert _same(first.params, clone.params)
-    with raises_error(ErrorCode.AUGMENT_REQUIRES_NEW_DATA):
-        clone.augment()
+    assert clone.augment().equals(first.augment())
+    assert clone.white_test().statistic == first.white_test().statistic
+
+
+def test_iv_pickle_holds_the_training_data_once() -> None:
+    """第一段階の結果は`IVResults`と同じデータへの参照を持つだけなので、1つのpickleの
+    中に`DataFrame`は内生変数の数ではなく1回だけ入る（目印の文字列の出現数で数える）。"""
+    marker = "FRAME-COPY-MARKER-0123456789"
+    frame = _frame().with_columns(
+        unused=pl.when(pl.int_range(pl.len()) == 0)
+        .then(pl.lit(marker))
+        .otherwise(pl.lit(""))
+    )
+    fitted = IV(
+        frame,
+        y="y",
+        x_endog=["x1", "x2"],
+        x_exog=[],
+        instruments=["z", "z2"],
+    ).fit()
+    assert len(fitted.first_stage()) == 2
+    assert pickle.dumps(fitted).count(marker.encode()) == 1
+    assert pickle.dumps(frame).count(marker.encode()) == 1
 
 
 # ── 復元の失敗 ───────────────────────────────────────────────────

@@ -194,7 +194,6 @@ Each bullet is a situation that raises a `ValidationError`.
 
 - Columns of `new_data` are missing, null or non-finite.
 - `augment()` is called on data that already has the column it would add (`AUGMENT_COLUMN_EXISTS`: `"predicted"`, `"predicted_probability"`, `"predicted_{target}"` or, in OrderedLogit and OrderedProbit, `"predicted_probability_<code>"`), instead of overwriting it.
-- `augment()` without `new_data`, or a post-estimation test, is called on a result that keeps no training data (`AUGMENT_REQUIRES_NEW_DATA`, `TRAINING_DATA_NOT_RETAINED`). Only the results returned by `IVResults.first_stage()` are like this; see [Pickling and copying](pickling.md).
 - A pickle written with a different format version is restored (`PICKLE_FORMAT_MISMATCH`, see [Pickling and copying](pickling.md#versions-and-trust)).
 
 ### Method-specific
@@ -211,7 +210,6 @@ These are in addition to the situations above.
 - `statistic` is not `"lm"` or `"f"`.
 - `nlags` is below 1, or too large for the number of observations (`n <= k + nlags`).
 - The `time` column does not exist, has an unsupported dtype, or contains missing values, NaN, infinity or duplicates (the row order is never used as the time order).
-- The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
 - `time` or `statistic` that is not a `str`, or `nlags` that is not an `int` (a `bool` or `float` too), raises `TypeError`.
 
 **OLS (`breusch_pagan_test()`)**
@@ -220,14 +218,12 @@ These are in addition to the situations above.
 - `variables` is empty, names a column twice, or names a column that does not exist, has an unsupported dtype or contains missing values, NaN or infinity (a column that is not in the model is checked too).
 - Every variable is constant.
 - Too few observations for the auxiliary regression.
-- The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
 - `variables` that is not a `list` of `str`, or `statistic` or `studentize` that is not a `str` or `bool` respectively, raises `TypeError`.
 
 **OLS (`durbin_watson_test()`)**
 
 - `alternative` is not `"greater"`, `"less"` or `"two-sided"`, or `method` is not `"exact"` or `"normal"`.
 - `time` does not exist, has an unsupported dtype, or contains missing, non-finite or duplicate values.
-- The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
 - A `time`, `alternative` or `method` that is not a `str` raises the builtin `TypeError`, not a `ValidationError`.
 
 **OLS (`reset_test()`)**
@@ -235,19 +231,17 @@ These are in addition to the situations above.
 - `powers` is empty, repeats a value or has a value below 2 (`RESET_POWERS_INVALID`).
 - `statistic` is not `"lm"` or `"f"`.
 - There are not more observations than the model's columns plus the number of `powers`.
-- The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
 - A `powers` that is not a tuple or list of `int` (a `bool` or `float` element counts), or a `statistic` that is not a `str`, raises the builtin `TypeError`, not a `ValidationError`.
 
 **OLS (`jarque_bera_test()`)**
 
-- `jarque_bera_test()` takes no arguments, so it has no validation errors of its own. It uses only the residuals, so it also works on the `OLSResults` returned by `IVResults.first_stage()`.
+- `jarque_bera_test()` takes no arguments, so it has no validation errors of its own.
 
 **OLS (`white_test()`)**
 
 - `statistic` is not `"lm"` or `"f"`.
 - Every regressor is constant.
 - Too few observations for the auxiliary regression, which has far more columns than the model (all squares and products of the regressors).
-- The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
 
 **Logit, Probit**
 

@@ -24,7 +24,7 @@ use pyo3::prelude::*;
 /// - GMM, `gmm_type="iterated"` only: `gmm_max_iter`, `gmm_tol`,
 ///   `raise_on_non_convergence`.
 /// - Confidence intervals: `confidence_level`.
-/// - Model: `include_intercept`.
+/// - Model: `include_intercept`; `weight` (an analytic weight column, `estimator="2sls"` only).
 // 各フィールドの意味・既定値の根拠は`docs/spec/iv-spec.md`。
 // module/from_py_objectの理由は`OLSOptions`/`LogitOptions`と同じ
 // （`engine_pybind/src/linear/ols/options.rs`のコメント参照）。
@@ -45,6 +45,17 @@ pub struct IVOptions {
     /// `x_endog`/`instruments` never get an automatic intercept column.
     #[pyo3(get)]
     pub include_intercept: bool,
+
+    /// Column name of an analytic weight (the error variance is proportional to
+    /// `1 / weight`), as in `WLS`: the fit is the 2SLS of the data multiplied by the square
+    /// root of the weight, including the intercept. Every weight must be finite and strictly
+    /// positive, and the column must differ from `y`; it may also be one of `x_exog`,
+    /// `x_endog` or `instruments`. Weights are not normalized, and multiplying all of them
+    /// by a constant changes no result. `residuals` stay on the original scale, and
+    /// `first_stage()` returns `WLSResults` instead of `OLSResults`. Only `estimator="2sls"`
+    /// supports it; specifying it with `estimator="gmm"` raises `ValidationError`.
+    #[pyo3(get)]
+    pub weight: Option<String>,
 
     /// Confidence level for confidence intervals, in the range (0, 1).
     /// Defaults to 0.95 (a 95% confidence interval).
@@ -116,6 +127,7 @@ crate::shared::pickle::impl_pickle_state!(IVOptions {
     estimator,
     cov_type,
     include_intercept,
+    weight,
     confidence_level,
     cluster,
     hac_lags,
@@ -128,10 +140,16 @@ crate::shared::pickle::impl_pickle_state!(IVOptions {
 });
 
 impl IVOptions {
-    /// このオプションが指名するデータの列（`cluster`・`hac_time`）。使われるかどうか（`cov_type`等）には
-    /// よらず、指名されたものを全て返す。`fit()`はこれらと`y`・`x`等だけをデータから取り込む。
+    /// このオプションが指名するデータの列（`weight`・`cluster`・`hac_time`）。使われるかどうか
+    /// （`cov_type`等）にはよらず、指名されたものを全て返す。`fit()`はこれらと`y`・`x`等だけを
+    /// データから取り込む。
     pub(crate) fn data_columns(&self) -> Vec<String> {
-        self.cluster.iter().chain(&self.hac_time).cloned().collect()
+        self.weight
+            .iter()
+            .chain(&self.cluster)
+            .chain(&self.hac_time)
+            .cloned()
+            .collect()
     }
 }
 
@@ -147,6 +165,7 @@ impl IVOptions {
         estimator = "2sls".to_string(),
         cov_type = "classical".to_string(),
         include_intercept = true,
+        weight = None,
         confidence_level = 0.95,
         cluster = None,
         hac_lags = None,
@@ -163,6 +182,7 @@ impl IVOptions {
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
         #[pyo3(from_py_with = crate::shared::option_values::include_intercept_arg)]
         include_intercept: bool,
+        #[pyo3(from_py_with = crate::shared::option_values::weight_arg)] weight: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::hac_lags_arg)] hac_lags: Option<i64>,
@@ -181,6 +201,7 @@ impl IVOptions {
             estimator,
             cov_type,
             include_intercept,
+            weight,
             confidence_level,
             cluster,
             hac_lags,
@@ -196,6 +217,12 @@ impl IVOptions {
     #[setter]
     fn set_include_intercept(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.include_intercept = extract_strict_bool(value, "include_intercept")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_weight(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.weight = extract_strict_opt_column(value, "weight")?;
         Ok(())
     }
 
@@ -267,13 +294,14 @@ impl IVOptions {
 
     fn __repr__(&self) -> String {
         format!(
-            "IVOptions(estimator={}, cov_type={}, include_intercept={}, \
+            "IVOptions(estimator={}, cov_type={}, include_intercept={}, weight={}, \
              confidence_level={}, cluster={}, hac_lags={}, hac_time={}, \
              gmm_type={}, gmm_weight_type={}, gmm_max_iter={}, gmm_tol={}, \
              raise_on_non_convergence={})",
             self.estimator.py_repr(),
             self.cov_type.py_repr(),
             self.include_intercept.py_repr(),
+            self.weight.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
             self.hac_lags.py_repr(),
@@ -295,6 +323,7 @@ pub(super) fn default_options() -> IVOptions {
         "2sls".to_string(),
         "classical".to_string(),
         true,
+        None,
         0.95,
         None,
         None,

@@ -1,6 +1,7 @@
 //! `IVResult`（IVの推定結果）と、その`#[pymethods]`（`first_stage`など）。
 
 use crate::linear::ols::OLSResult;
+use crate::linear::wls::WLSResult;
 use crate::shared::errors::{guard, internal_error};
 use crate::shared::option_values::extract_strict_float;
 use pyo3::IntoPyObjectExt;
@@ -206,7 +207,7 @@ pub struct IVResult {
     // `first_stage()`が読む。Python側には公開しない（`OLSResult`の`fitted_values`/
     // `has_intercept`、`LogitResult`/`ProbitResult`の`estimator`と同じ位置づけ）。
     // `estimator`非依存（`engine::iv::common::compute_first_stage`から構築）。
-    pub(super) first_stage: Vec<(String, OLSResult)>,
+    pub(super) first_stage: Vec<(String, FirstStageResult)>,
     // 弱操作変数の診断（`cragg_donald()`・`kleibergen_paap()`・`effective_f()`）が、`fit()`と同じ
     // `IvInput`を作り直すために保持する。`source_data`は`fit()`に渡された`polars.DataFrame`
     // （参照を増やすだけでコピーしない）、`options`は`fit()`に渡した`IVOptions`の複製、
@@ -263,12 +264,55 @@ impl crate::shared::pickle::PickleField for IVOptions {
     }
 }
 
-// 第一段階の結果（`OLSResult`）は、それぞれの`__reduce__`でpickleされるオブジェクトとして状態に入れる。
-impl crate::shared::pickle::PickleField for Vec<(String, OLSResult)> {
+/// 内生変数ごとの第一段階の結果。重みなしは`OLSResult`、重みあり（`IVOptions.weight`）は`WLSResult`
+/// （構造方程式と同じ重みのWLS。R²・対数尤度が重み付きの式になる）。
+#[derive(Debug)]
+pub(crate) enum FirstStageResult {
+    Ols(OLSResult),
+    Wls(WLSResult),
+}
+
+impl FirstStageResult {
+    /// 第一段階の残差（`OLSResult`は元の尺度。`WLSResult`も元の尺度）。GMMのWu-Hausmanが借用するのは
+    /// 重みなし（GMMは重み未対応）の`Ols`だけで、`Wls`は呼ばれない。
+    pub(super) fn residuals(&self) -> &[f64] {
+        match self {
+            Self::Ols(result) => &result.residuals,
+            Self::Wls(result) => &result.residuals,
+        }
+    }
+
+    pub(crate) fn clone_ref(&self, py: Python<'_>) -> Self {
+        match self {
+            Self::Ols(result) => Self::Ols(result.clone_ref(py)),
+            Self::Wls(result) => Self::Wls(result.clone_ref(py)),
+        }
+    }
+
+    /// `first_stage()`の戻り値と`__reduce__`の状態に入れる、Pythonのオブジェクト（複製）。
+    pub(super) fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        match self.clone_ref(py) {
+            Self::Ols(result) => Ok(Py::new(py, result)?.into_bound(py).into_any()),
+            Self::Wls(result) => Ok(Py::new(py, result)?.into_bound(py).into_any()),
+        }
+    }
+
+    fn from_py(item: &Bound<'_, PyAny>) -> Option<Self> {
+        let py = item.py();
+        if let Ok(result) = item.cast::<OLSResult>() {
+            return Some(Self::Ols(result.try_borrow().ok()?.clone_ref(py)));
+        }
+        let result = item.cast::<WLSResult>().ok()?;
+        Some(Self::Wls(result.try_borrow().ok()?.clone_ref(py)))
+    }
+}
+
+// 第一段階の結果（`OLSResult`・`WLSResult`）は、それぞれの`__reduce__`でpickleされるオブジェクトとして状態に入れる。
+impl crate::shared::pickle::PickleField for Vec<(String, FirstStageResult)> {
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let items = self
             .iter()
-            .map(|(name, result)| Ok((name.clone(), Py::new(py, result.clone_ref(py))?)))
+            .map(|(name, result)| Ok((name.clone(), result.to_py(py)?)))
             .collect::<PyResult<Vec<_>>>()?;
         items.into_bound_py_any(py)
     }
@@ -277,10 +321,7 @@ impl crate::shared::pickle::PickleField for Vec<(String, OLSResult)> {
         let items: Vec<(String, Bound<'_, PyAny>)> = obj.extract().ok()?;
         items
             .into_iter()
-            .map(|(name, item)| {
-                let result = item.cast::<OLSResult>().ok()?.try_borrow().ok()?;
-                Some((name, result.clone_ref(obj.py())))
-            })
+            .map(|(name, item)| Some((name, FirstStageResult::from_py(&item)?)))
             .collect()
     }
 }
@@ -386,7 +427,7 @@ impl IVResult {
             // `self.first_stage`は`x_endog`の順の`Vec`なので、挿入順がそのまま`x_endog`の順になる。
             let dict = PyDict::new(py);
             for (name, result) in &self.first_stage {
-                dict.set_item(name, result.clone_ref(py))?;
+                dict.set_item(name, result.to_py(py)?)?;
             }
             Ok(dict)
         })

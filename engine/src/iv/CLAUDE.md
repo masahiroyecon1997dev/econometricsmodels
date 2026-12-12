@@ -30,6 +30,8 @@
 - **クラスター列は`engine_pybind`が一度だけ整数コード（`GroupCodes`）にして渡し、engineは`String`列を受け取ってコード化し直さない。`cov_type`と`gmm_weight_type`のコードは同じ列名でも別物として扱う**: 第一段階・Wu-Hausmanの拡張回帰・反復GMMで同じコードを借りる。詳細: `docs/spec/iv-spec.md`3.1節。
 - **定数の`y`（切片あり）は第一段階より前に`validate_outcome_not_constant`で弾く。完全フィットは構造残差`y - Xβ̂`で判定する（2SLSは`ssr`の直後、GMMは初期推定の残差で`S`が0になる前）。第二段階（`X̂`への回帰）と部分Fの制限モデルでは判定しない**: 第二段階は別の量。テストで操作変数が内生変数を完全に予測するデータ（`x_endog = z`）を使うと第一段階が`PERFECT_FIT`（`stage=FIRST_STAGE`）で失敗する。詳細: `docs/spec/iv-spec.md`1.1節。
 
+- **重み（`IvInput::from_columns_weighted`）は2SLSだけ。公開する残差は元の尺度（`to_original_scale`）にし、共分散・Wald・過剰識別はスケール後の残差で計算し終えてから変換する。定数`y`・`SST`・完全フィットは元の尺度の（重み付き）値で判定し、スケール後の`y`の分散で判定しない**: スケール後の`y`は元の`y`が定数でも一定でない。GMMは重みありの入力を`validate_iv_fit_inputs`が弾く。回帰ガード: `two_sls/fit/tests/weighted.rs`の`fit_rejects_an_outcome_that_is_constant_on_the_original_scale`・`fit_reports_residuals_on_the_original_scale_and_r_squared_with_the_weighted_sst`。詳細: `docs/spec/iv-spec.md`3.11節。
+
 ## 診断統計量の方針と過剰識別検定
 
 - **新しい診断統計量では「`cov_type`に追従するか、固定の計算方式か」と「失敗したら`fit()`ごと失敗させるか、その統計量だけ`None`にするか（`None`にする理由をどこまで広げるか）」を独自に決めず、都度ユーザーに確認する**: 既存の判断は統計量ごとに違う（弱操作変数のFは常に等分散前提、Wu-Hausmanと2SLSの過剰識別検定は`cov_type`に追従、Sargan・GMMのHansen Jの失敗は伝播）。詳細: `docs/spec/iv-spec.md`3.4節〜3.6節。

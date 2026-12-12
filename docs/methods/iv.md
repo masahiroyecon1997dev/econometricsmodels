@@ -10,6 +10,16 @@ The structural equation is \(y = X\beta + \varepsilon\) with \(n\) observations 
 
 Residuals are always the **structural residuals** \(\hat\varepsilon = y - X\hat\beta\), computed with the actual endogenous variables rather than their first-stage fitted values. `residuals` returns them.
 
+## Weights: `weight`
+
+With `weight` (2SLS only), the weights \(w_i > 0\) are **analytic weights**: the error variance is proportional to \(1 / w_i\), as in [WLS](wls.md). Frequency and probability (sampling) weights are not supported. The estimate is the 2SLS estimate of the data multiplied row by row by \(\sqrt{w_i}\): \(\tilde y_i = \sqrt{w_i}\,y_i\), \(\tilde X_i = \sqrt{w_i}\,X_i\) and \(\tilde Z_i = \sqrt{w_i}\,Z_i\), **including the constant column**, which becomes \(\sqrt{w_i}\). Every formula of this page then applies to the scaled data, with \(\tilde\varepsilon_i = \sqrt{w_i}\,\hat\varepsilon_i\) in place of \(\hat\varepsilon_i\): the covariance estimators, the first-stage statistics, the overidentification test, the Wu-Hausman test and the post-estimation diagnostics (`cragg_donald()`, `kleibergen_paap()` and `effective_f()`). The number of observations, the degrees of freedom and the small-sample corrections depend on \(n\), \(k\) and the number of clusters, not on the weights.
+
+- Multiplying all weights by a constant changes no result: the weights are not normalized.
+- `residuals` are on the original scale, \(y_i - x_i'\hat\beta\), not the weighted residuals \(\tilde\varepsilon_i\).
+- \(R^2\) and the adjusted \(R^2\) use the weighted total sum of squares \(\sum_i w_i (y_i - \bar y_w)^2\), where \(\bar y_w\) is the weighted mean, centered when there is a constant.
+- `first_stage()` returns a [`WLSResults`](../api/wls.md) per endogenous variable (the first stage is the WLS regression with the same weight).
+- `c_stat()` is not available for a weighted fit, and `estimator="gmm"` does not accept `weight`.
+
 ## Estimators: `estimator`
 
 ### `"2sls"` (default)
@@ -264,4 +274,4 @@ References: Eichenbaum, Hansen and Singleton (1988), "A time-series analysis of 
 
 ## First stage: `first_stage()`
 
-Returns, per endogenous variable, the plain OLS regression of `x_endog[i]` on `x_exog` and `instruments` as an `OLSResults`. Its standard errors and overall F test follow the `cov_type` of the fit, for both estimators, whereas `weak_instrument_f_statistics` is always classical. Its `f_statistic` tests all slope coefficients including those of `x_exog`, so it is not the partial F statistic above. With `cov_type="cluster"` and as many clusters as, or fewer than, the slope coefficients of a first stage (but more than the structural equation's), that regression's overall F statistic is `None`.
+Returns, per endogenous variable, the plain OLS regression of `x_endog[i]` on `x_exog` and `instruments` as an `OLSResults` (a `WLSResults` with the same weight when `weight` is given; see [Weights](#weights-weight)). Its standard errors and overall F test follow the `cov_type` of the fit, for both estimators, whereas `weak_instrument_f_statistics` is always classical. Its `f_statistic` tests all slope coefficients including those of `x_exog`, so it is not the partial F statistic above. With `cov_type="cluster"` and as many clusters as, or fewer than, the slope coefficients of a first stage (but more than the structural equation's), that regression's overall F statistic is `None`.

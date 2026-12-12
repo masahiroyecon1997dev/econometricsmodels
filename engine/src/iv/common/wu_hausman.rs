@@ -3,9 +3,11 @@
 //! 補助回帰は第一段階の残差を足した最小二乗で、第二段階の推定量（2SLSかGMMか）にも、GMMの重みにも
 //! 依らない。`cov_type`は`fit()`に渡されたものを使う。
 
-use crate::iv::common::{IvError, IvInput, mat_column_slices, without_baked_in_intercept};
+use crate::iv::common::{
+    IvError, IvInput, mat_column_slices, ols_input_from_iv_columns, without_baked_in_intercept,
+};
 use crate::linear::common::LeastSquaresError;
-use crate::linear::ols::{AuxiliaryFit, CovType, OlsInput};
+use crate::linear::ols::{AuxiliaryFit, CovType};
 use crate::shared::error::CommonError;
 use crate::shared::instrumental_variables::wu_hausman_names;
 
@@ -82,11 +84,11 @@ pub(crate) fn wu_hausman_test(
     let y = input.y().col_as_slice(0);
 
     let hausman_result: Result<WuHausmanTest, LeastSquaresError> = (|| {
-        let hausman_input = OlsInput::from_column_slices(
+        let hausman_input = ols_input_from_iv_columns(
+            input,
             y,
             &hausman_columns,
             hausman_names,
-            input.has_intercept(),
             input.dep_var_name().to_string(),
         )?;
         // 被説明変数は元の構造式の`y`（説明変数側に第一段階残差が加わるだけ）なので、

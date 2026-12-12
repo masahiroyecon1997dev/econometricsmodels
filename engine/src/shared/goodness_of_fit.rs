@@ -67,6 +67,33 @@ pub(crate) fn total_sum_of_squares(y: &[f64], weights: Option<&[f64]>, has_inter
     }
 }
 
+/// [`total_sum_of_squares`]を、すでに`sqrt(w)`倍された`y_scaled = √w·y`から求める（元の`y`・`w`は不要）。
+/// `has_intercept`なら`Σw(y-ȳ_w)² = Σ(ỹ - ȳ_w√w)²`（`ȳ_w = Σ√w·ỹ / Σw`）、なければ`Σw·y² = Σỹ²`。
+/// `sqrt_weights`は`y_scaled`と同じ長さ。重みが全て1なら`total_sum_of_squares(y, None, _)`と一致する。
+pub(crate) fn scaled_total_sum_of_squares(
+    y_scaled: &[f64],
+    sqrt_weights: &[f64],
+    has_intercept: bool,
+) -> f64 {
+    debug_assert_eq!(y_scaled.len(), sqrt_weights.len());
+    if has_intercept {
+        let weight_sum: f64 = sqrt_weights.iter().map(|sw| sw * sw).sum();
+        let mean_numerator: f64 = y_scaled
+            .iter()
+            .zip(sqrt_weights)
+            .map(|(y, sw)| y * sw)
+            .sum();
+        let mean = mean_numerator / weight_sum;
+        y_scaled
+            .iter()
+            .zip(sqrt_weights)
+            .map(|(y, sw)| (y - mean * sw).powi(2))
+            .sum()
+    } else {
+        y_scaled.iter().map(|y| y * y).sum()
+    }
+}
+
 /// `y`（n×1）に`k`個の係数（切片を含む）をあてはめた残差平方和`ssr`から適合度統計量を求める。
 ///
 /// - `R² = 1 - SSR/SST`。`has_intercept`なら`SST = Σ(y-ȳ)²`、なければ`Σy²`（非中心化）。
@@ -234,5 +261,33 @@ mod tests {
         assert!((shifted.log_likelihood - (base.log_likelihood + 0.75)).abs() < 1e-12);
         assert!((shifted.aic - (base.aic - 1.5)).abs() < 1e-12);
         assert!((shifted.bic - (base.bic - 1.5)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn scaled_total_sum_of_squares_matches_the_weighted_definition() {
+        let y = [1.0, 4.0, 2.5, 7.0, 3.0];
+        let w = [0.5, 2.0, 1.5, 0.25, 3.0];
+        let sqrt_w: Vec<f64> = w.iter().map(|wi| f64::sqrt(*wi)).collect();
+        let y_scaled: Vec<f64> = y.iter().zip(&sqrt_w).map(|(yi, s)| yi * s).collect();
+        for has_intercept in [true, false] {
+            let expected = total_sum_of_squares(&y, Some(&w), has_intercept);
+            let actual = scaled_total_sum_of_squares(&y_scaled, &sqrt_w, has_intercept);
+            assert!(
+                (actual - expected).abs() <= 1e-12 * expected.abs(),
+                "has_intercept={has_intercept}: {actual} vs {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn scaled_total_sum_of_squares_with_unit_weights_equals_the_unweighted_value() {
+        let y = [1.0, 4.0, 2.5, 7.0, 3.0];
+        let ones = [1.0; 5];
+        for has_intercept in [true, false] {
+            assert_eq!(
+                scaled_total_sum_of_squares(&y, &ones, has_intercept),
+                total_sum_of_squares(&y, None, has_intercept)
+            );
+        }
     }
 }

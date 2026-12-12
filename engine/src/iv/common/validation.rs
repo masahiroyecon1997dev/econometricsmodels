@@ -2,7 +2,7 @@
 //! クラスター数・被説明変数の定数）。
 
 use super::error::IvError;
-use super::input::{IvInput, mat_column_to_vec};
+use super::input::IvInput;
 use crate::linear::ols::CovType;
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_iteration::GmmType;
@@ -77,8 +77,8 @@ pub(super) fn validate_structural_cluster_count(
 /// # Errors
 /// 切片があり、被説明変数がすべて同じ値: `CommonError::OutcomeConstant`
 fn validate_outcome_not_constant(input: &IvInput) -> Result<(), CommonError> {
-    let y = input.y();
-    if input.has_intercept() && has_no_variation(&mat_column_to_vec(y, 0)) {
+    // 重みありの`y`は`sqrt(w)`倍済みなので、元の尺度で判定する（スケール後は一定でない）。
+    if input.has_intercept() && has_no_variation(&input.original_y()) {
         return Err(CommonError::OutcomeConstant {
             column: input.dep_var_name().to_string(),
         });
@@ -112,6 +112,13 @@ pub fn validate_iv_fit_inputs(
         return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
     }
     if let Some(gmm_type) = gmm_type {
+        // 重みありの`IvInput`（`sqrt(w)`倍済み）はGMMに未対応。`engine_pybind`が利用者向けの
+        // `ValidationError`で先に弾くので、ここへ届くのはRust APIの誤用だけ。
+        if input.sqrt_weights().is_some() {
+            return Err(
+                CommonError::internal("weights are not supported for GMM".to_string()).into(),
+            );
+        }
         gmm_type.validate()?;
     }
     if input.k_instruments() < input.k_endog() {
@@ -376,6 +383,41 @@ mod tests {
         assert_eq!(
             validate_structural_cluster_count(&input, &CovType::Cluster { groups: None }),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn validate_iv_fit_inputs_rejects_a_weighted_input_for_gmm_only() {
+        let weighted = || {
+            IvInput::from_columns_weighted(
+                &[1.0, 2.0, 4.0, 3.0, 6.0, 5.0],
+                &[vec![1.0, 3.0, 2.0, 5.0, 4.0, 6.0]],
+                vec!["x1".to_string()],
+                &[vec![2.0, 1.0, 4.0, 3.0, 6.0, 7.0]],
+                vec!["endog1".to_string()],
+                &[
+                    vec![1.0, 2.0, 2.5, 4.0, 3.0, 5.0],
+                    vec![2.0, 1.0, 3.0, 5.0, 4.0, 7.0],
+                ],
+                vec!["z1".to_string(), "z2".to_string()],
+                true,
+                "y".to_string(),
+                &[1.0, 2.0, 1.5, 0.5, 3.0, 1.0],
+                "w".to_string(),
+            )
+            .unwrap()
+        };
+        assert!(validate_iv_fit_inputs(&weighted(), &CovType::Classical, 0.95, None).is_ok());
+        let err = validate_iv_fit_inputs(
+            &weighted(),
+            &CovType::Classical,
+            0.95,
+            Some(&GmmType::OneStep),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, IvError::Common(CommonError::Internal { .. })),
+            "{err:?}"
         );
     }
 }

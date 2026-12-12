@@ -30,6 +30,16 @@ mod input;
 mod statistics;
 
 pub use input::WlsInput;
+pub use statistics::ScaledWeightedFit;
+
+/// 変換後（`sqrt(w)`倍済み）の列で推定した`OlsEstimator`から、WLSと同じ元スケールの当てはめ値・残差と
+/// 重み付きの適合度統計量を得る（IVの第一段階が`WLSResult`を作るのに使う。`statistics`参照）。
+pub fn weighted_fit_from_scaled(
+    estimator: &OlsEstimator,
+    sqrt_weights: &[f64],
+) -> ScaledWeightedFit {
+    statistics::weighted_fit_from_scaled(estimator, sqrt_weights)
+}
 
 /// WLSの推定結果。
 ///

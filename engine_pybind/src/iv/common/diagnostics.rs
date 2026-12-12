@@ -403,6 +403,14 @@ pub(super) fn run_c_stat(
         instruments: tested_instruments,
     } = resolve_c_stat_target(variables, instruments, &model.x_endog, &model.instruments)?;
 
+    // C統計量の重み行列は重み付きデータで未定義（重み付きGMMは別の機能）。引数の検査の後、再推定の前に弾く。
+    if model.retained_options()?.weight.is_some() {
+        return Err(user_error(
+            ErrorCode::CStatisticWeightNotSupported,
+            Vec::new(),
+        ));
+    }
+
     let rebuilt = Rebuilt::new(model, py)?;
     py.detach(|| {
         rebuilt.with_built(|built| {

@@ -22,6 +22,7 @@ Pass an `IVOptions` as `options=`. For an option whose default is `None`, the va
 | `raise_on_non_convergence` | Raise an error if iteration does not converge | `None` (`True`) | `gmm_type="iterated"` only |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 | `include_intercept` | Add a constant to `x_exog` | `True` | |
+| `weight` | Column of analytic weights (the error variance is proportional to `1 / weight`) | `None` | 2SLS only: with `estimator="gmm"` it raises `ValidationError`. Every weight must be finite and strictly positive; the column must differ from `y`. `residuals` stay on the original scale and `first_stage()` returns `WLSResults`. `c_stat()` is not available. See [Definitions: IV](../methods/iv.md#weights-weight) |
 
 Which options go with which `cov_type` (an option set where it is not used raises a `ValidationError`):
 

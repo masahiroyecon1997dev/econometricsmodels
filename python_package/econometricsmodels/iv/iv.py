@@ -38,6 +38,7 @@ from ..diagnostics import (
     KleibergenPaapResult,
 )
 from ..linear.ols import OLSResults
+from ..linear.wls import WLSResults
 
 __all__ = ["IV", "IVOptions", "IVResults"]
 
@@ -178,9 +179,11 @@ class IVResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`, `hac_lags_used`,
       `n_clusters`, `cluster_used`.
-    - Residuals: `residuals` (structural residuals).
+    - Residuals: `residuals` (structural residuals, on the original
+      scale when `IVOptions.weight` is given).
     - Methods: `first_stage()` (one `OLSResults` per endogenous
-      variable), `augment()` (the data plus a `"residuals"` column),
+      variable, or `WLSResults` when `IVOptions.weight` is given),
+      `augment()` (the data plus a `"residuals"` column),
       `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called):
       `cragg_donald()`, `kleibergen_paap()`, `effective_f()`.
@@ -573,14 +576,18 @@ class IVResults:
         """
         return params_table_rows(self._raw)
 
-    def first_stage(self) -> dict[str, OLSResults]:
+    def first_stage(self) -> dict[str, OLSResults | WLSResults]:
         """Per-endogenous-variable first-stage regression results.
 
         Each first-stage regression is `x_endog[i] ~ x_exog +
         instruments`, estimated by plain OLS. Returns the existing
         `OLSResults` type rather than a new IV-specific type — the
         first stage is a genuine, valid OLS regression in its own
-        right. Its `f_statistic`/`f_p_value` include `x_exog`'s
+        right. When `IVOptions.weight` is given, each regression is
+        instead the WLS regression with the same weight and the values
+        are `WLSResults` (the R-squared and the log-likelihood are the
+        weighted ones, and `residuals` are on the original scale). Its
+        `f_statistic`/`f_p_value` include `x_exog`'s
         contribution and are **not** the weak-instrument partial
         F-statistic (`weak_instrument_f_statistics`).
 
@@ -597,10 +604,13 @@ class IVResults:
 
         Returns:
             A dictionary keyed by endogenous variable name, in the order
-            of `x_endog`; the values are the first-stage `OLSResults`.
+            of `x_endog`; the values are the first-stage `OLSResults`, or
+            `WLSResults` when `IVOptions.weight` is given.
         """
         return {
-            name: OLSResults(raw)
+            name: WLSResults(raw)
+            if isinstance(raw, _lib.WLSResult)
+            else OLSResults(raw)
             for name, raw in self._raw.first_stage().items()
         }
 

@@ -100,6 +100,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "estimator": "gmm",
         "cov_type": "hac",
         "include_intercept": False,
+        "weight": "w",
         "confidence_level": 0.9,
         "cluster": "g",
         "hac_lags": 3,

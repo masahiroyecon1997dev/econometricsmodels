@@ -12,6 +12,8 @@
 //! `iv/common`に置く。
 
 use super::error::IvError;
+use crate::linear::common::LeastSquaresError;
+use crate::linear::ols::OlsInput;
 use crate::shared::error::CommonError;
 use faer::Mat;
 
@@ -57,6 +59,10 @@ pub struct IvInput {
     dep_var_name: String,
     /// 定数項を含むか（`x_exog`の先頭列）
     has_intercept: bool,
+    /// 観測ごとの`sqrt(重み)`。重みなし（`from_columns`）のときは`None`。`Some`のとき`y`・
+    /// `x_exog`（定数項列を含む）・`x_endog`・`instruments`はすでに行ごとに`sqrt(重み)`倍されている
+    /// （`docs/spec/wls-spec.md`3.1節と同じ表現。`from_columns_weighted`）
+    sqrt_weights: Option<Vec<f64>>,
 }
 
 impl IvInput {
@@ -87,6 +93,93 @@ impl IvInput {
         instrument_names: Vec<String>,
         include_intercept: bool,
         dep_var_name: String,
+    ) -> Result<Self, IvError> {
+        Self::from_columns_impl(
+            y,
+            x_exog_columns,
+            x_exog_names,
+            x_endog_columns,
+            x_endog_names,
+            instrument_columns,
+            instrument_names,
+            include_intercept,
+            dep_var_name,
+            None,
+        )
+    }
+
+    /// `from_columns`の重み付き版。`y`・`x_exog`（自動追加される定数項列を含む）・`x_endog`・
+    /// `instruments`の各行を`sqrt(weights[i])`倍して保持する（`OlsInput::from_columns_weighted`と
+    /// 同じ表現）。以降の2SLS・診断は、この変換後の行列にそのまま当てはめれば重み付き推定になる。
+    /// `weights`が全て1.0のときは`from_columns`と数値的に完全に同じ結果になる。
+    ///
+    /// `weights`はanalytic weightとして扱う。`weight_name`は重みの列名で、非正の重みを報告するときの
+    /// `column`に使う。
+    ///
+    /// # Errors
+    /// - `from_columns`と同じ（行数の不一致）
+    /// - `weights`に0以下（NaN含む）の値が含まれる場合は`IvError::NonPositiveWeight`
+    /// - `weights`の長さが`y`と一致しない場合は`CommonError::Internal`（行数は`engine_pybind`が同じ
+    ///   `DataFrame`から抽出するので、呼び出し側の誤りでしか起こらない）
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_columns_weighted(
+        y: &[f64],
+        x_exog_columns: &[Vec<f64>],
+        x_exog_names: Vec<String>,
+        x_endog_columns: &[Vec<f64>],
+        x_endog_names: Vec<String>,
+        instrument_columns: &[Vec<f64>],
+        instrument_names: Vec<String>,
+        include_intercept: bool,
+        dep_var_name: String,
+        weights: &[f64],
+        weight_name: String,
+    ) -> Result<Self, IvError> {
+        if weights.len() != y.len() {
+            return Err(CommonError::internal(format!(
+                "y has {} rows but weight has {} rows",
+                y.len(),
+                weights.len()
+            ))
+            .into());
+        }
+        for (row, &w) in weights.iter().enumerate() {
+            // `w <= 0.0`だけではNaNを捕捉できない（NaNとの比較は常にfalse）。
+            if w.is_nan() || w <= 0.0 {
+                return Err(IvError::NonPositiveWeight {
+                    column: weight_name,
+                    row,
+                    weight: w,
+                });
+            }
+        }
+        Self::from_columns_impl(
+            y,
+            x_exog_columns,
+            x_exog_names,
+            x_endog_columns,
+            x_endog_names,
+            instrument_columns,
+            instrument_names,
+            include_intercept,
+            dep_var_name,
+            Some(weights),
+        )
+    }
+
+    /// `from_columns`・`from_columns_weighted`共通の組み立て。`weights`が`Some`のとき各行を`sqrt(w)`倍する。
+    #[allow(clippy::too_many_arguments)]
+    fn from_columns_impl(
+        y: &[f64],
+        x_exog_columns: &[Vec<f64>],
+        x_exog_names: Vec<String>,
+        x_endog_columns: &[Vec<f64>],
+        x_endog_names: Vec<String>,
+        instrument_columns: &[Vec<f64>],
+        instrument_names: Vec<String>,
+        include_intercept: bool,
+        dep_var_name: String,
+        weights: Option<&[f64]>,
     ) -> Result<Self, IvError> {
         debug_assert_eq!(
             x_exog_columns.len(),
@@ -119,13 +212,20 @@ impl IvInput {
             }
         }
 
+        // 行ごとの`sqrt(weight)`。切片列を含む全ての行列の行に掛ける（切片列だけ掛け忘れると
+        // 設計行列が数学的に不正になる。`docs/spec/wls-spec.md`3.1節）。重みなしは`1.0`倍で、
+        // `raw * 1.0`は丸め誤差なく`raw`と一致する。
+        let sqrt_weights: Option<Vec<f64>> =
+            weights.map(|w| w.iter().map(|wi| wi.sqrt()).collect());
+        let scale = |i: usize| sqrt_weights.as_ref().map_or(1.0, |sw| sw[i]);
+
         let k_exog = if include_intercept {
             x_exog_columns.len() + 1
         } else {
             x_exog_columns.len()
         };
         let x_exog = Mat::from_fn(n, k_exog, |i, j| {
-            if include_intercept {
+            let raw = if include_intercept {
                 if j == 0 {
                     1.0
                 } else {
@@ -133,12 +233,16 @@ impl IvInput {
                 }
             } else {
                 x_exog_columns[j][i]
-            }
+            };
+            raw * scale(i)
         });
-        let x_endog = Mat::from_fn(n, x_endog_columns.len(), |i, j| x_endog_columns[j][i]);
-        let instruments =
-            Mat::from_fn(n, instrument_columns.len(), |i, j| instrument_columns[j][i]);
-        let y_mat = Mat::from_fn(n, 1, |i, _| y[i]);
+        let x_endog = Mat::from_fn(n, x_endog_columns.len(), |i, j| {
+            x_endog_columns[j][i] * scale(i)
+        });
+        let instruments = Mat::from_fn(n, instrument_columns.len(), |i, j| {
+            instrument_columns[j][i] * scale(i)
+        });
+        let y_mat = Mat::from_fn(n, 1, |i, _| y[i] * scale(i));
 
         let mut x_exog_names_out = Vec::with_capacity(k_exog);
         if include_intercept {
@@ -156,6 +260,7 @@ impl IvInput {
             instrument_names,
             dep_var_name,
             has_intercept: include_intercept,
+            sqrt_weights,
         })
     }
 
@@ -196,6 +301,26 @@ impl IvInput {
         self.has_intercept
     }
 
+    /// 観測ごとの`sqrt(重み)`（重みなしなら`None`）。`y`・`x_exog`・`x_endog`・`instruments`は
+    /// すでにこの値で行ごとにスケールされている。
+    pub fn sqrt_weights(&self) -> Option<&[f64]> {
+        self.sqrt_weights.as_deref()
+    }
+
+    /// `sqrt(重み)`でスケール済みの列を、元の尺度に戻す（重みなしなら複製）。スケール後の残差から
+    /// 元の尺度の残差を得るために使う（`ε = ε̃ / √w`。重みが全て1なら値は変わらない）。
+    pub fn to_original_scale(&self, scaled: &[f64]) -> Vec<f64> {
+        match &self.sqrt_weights {
+            Some(sw) => scaled.iter().zip(sw).map(|(v, s)| v / s).collect(),
+            None => scaled.to_vec(),
+        }
+    }
+
+    /// 元の尺度の被説明変数（重みありなら`ỹ/√w`）。定数`y`の判定に使う。
+    pub(crate) fn original_y(&self) -> Vec<f64> {
+        self.to_original_scale(self.y.col_as_slice(0))
+    }
+
     /// 観測数 n
     pub fn nobs(&self) -> usize {
         self.y.nrows()
@@ -214,6 +339,32 @@ impl IvInput {
     /// 操作変数（除外操作変数のみ）の数
     pub fn k_instruments(&self) -> usize {
         self.instruments.ncols()
+    }
+}
+
+/// `IvInput`の列（重みありなら`sqrt(w)`倍済み）から補助回帰・第一段階の`OlsInput`を組み立てる。
+/// 重みありなら切片列も`sqrt(w)`倍にし（`OlsInput::from_scaled_column_slices`）、`outcome_sst`は元の
+/// `y`の重み付き`SST`になる。重みなしは`OlsInput::from_column_slices`と同じ。`columns`は
+/// [`without_baked_in_intercept`]で焼き込み済みの定数項列を除いたもの。
+pub(crate) fn ols_input_from_iv_columns(
+    input: &IvInput,
+    y: &[f64],
+    columns: &[&[f64]],
+    names: Vec<String>,
+    dep_var_name: String,
+) -> Result<OlsInput, LeastSquaresError> {
+    match input.sqrt_weights() {
+        Some(sqrt_weights) => OlsInput::from_scaled_column_slices(
+            y,
+            columns,
+            names,
+            input.has_intercept(),
+            dep_var_name,
+            sqrt_weights,
+        ),
+        None => {
+            OlsInput::from_column_slices(y, columns, names, input.has_intercept(), dep_var_name)
+        }
     }
 }
 
@@ -291,6 +442,7 @@ pub(crate) fn without_baked_in_intercept<'a, C>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::error::ErrorInfo;
 
     #[allow(clippy::type_complexity)]
     fn sample_columns() -> (Vec<f64>, Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<Vec<f64>>) {
@@ -548,5 +700,94 @@ mod tests {
     fn mat_to_columns_returns_empty_vec_for_zero_column_matrix() {
         let m: Mat<f64> = Mat::from_fn(3, 0, |_, _| 0.0);
         assert_eq!(mat_to_columns(&m), Vec::<Vec<f64>>::new());
+    }
+
+    fn weighted_input(weights: &[f64], include_intercept: bool) -> Result<IvInput, IvError> {
+        let (y, x_exog, x_endog, instruments) = sample_columns();
+        IvInput::from_columns_weighted(
+            &y,
+            &x_exog,
+            vec!["x1".to_string()],
+            &x_endog,
+            vec!["endog1".to_string()],
+            &instruments,
+            vec!["z1".to_string()],
+            include_intercept,
+            "y".to_string(),
+            weights,
+            "w".to_string(),
+        )
+    }
+
+    #[test]
+    fn from_columns_weighted_scales_every_matrix_including_the_intercept_column() {
+        let w = [0.25, 1.0, 4.0, 9.0, 16.0];
+        let input = weighted_input(&w, true).unwrap();
+        let (y, x_exog, x_endog, instruments) = sample_columns();
+        let sqrt_weights = input.sqrt_weights().unwrap();
+        for i in 0..5 {
+            let s = w[i].sqrt();
+            assert_eq!(sqrt_weights[i], s);
+            assert_eq!(*input.x_exog().get(i, 0), s); // 切片列も`sqrt(w)`倍
+            assert_eq!(*input.x_exog().get(i, 1), x_exog[0][i] * s);
+            assert_eq!(*input.x_endog().get(i, 0), x_endog[0][i] * s);
+            assert_eq!(*input.instruments().get(i, 0), instruments[0][i] * s);
+            assert_eq!(*input.y().get(i, 0), y[i] * s);
+        }
+        assert!(input.has_intercept());
+    }
+
+    #[test]
+    fn from_columns_weighted_with_unit_weights_equals_from_columns() {
+        let (y, x_exog, x_endog, instruments) = sample_columns();
+        for include_intercept in [true, false] {
+            let plain = IvInput::from_columns(
+                &y,
+                &x_exog,
+                vec!["x1".to_string()],
+                &x_endog,
+                vec!["endog1".to_string()],
+                &instruments,
+                vec!["z1".to_string()],
+                include_intercept,
+                "y".to_string(),
+            )
+            .unwrap();
+            let weighted = weighted_input(&[1.0; 5], include_intercept).unwrap();
+            assert_eq!(weighted.y(), plain.y());
+            assert_eq!(weighted.x_exog(), plain.x_exog());
+            assert_eq!(weighted.x_endog(), plain.x_endog());
+            assert_eq!(weighted.instruments(), plain.instruments());
+            assert!(plain.sqrt_weights().is_none());
+        }
+    }
+
+    #[test]
+    fn from_columns_weighted_rejects_non_positive_and_nan_weights() {
+        for bad in [0.0, -1.0, f64::NAN] {
+            let err = weighted_input(&[1.0, 1.0, bad, 1.0, 1.0], true).unwrap_err();
+            match err {
+                IvError::NonPositiveWeight { column, row, .. } => {
+                    assert_eq!(column, "w");
+                    assert_eq!(row, 2);
+                }
+                other => panic!("expected NonPositiveWeight, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn from_columns_weighted_reports_the_weight_catalog_code() {
+        let err = weighted_input(&[1.0, 1.0, -1.0, 1.0, 1.0], true).unwrap_err();
+        assert_eq!(
+            err.report().code(),
+            crate::shared::error_catalog::ErrorCode::WeightNotPositive
+        );
+    }
+
+    #[test]
+    fn from_columns_weighted_rejects_a_weight_vector_of_the_wrong_length() {
+        let err = weighted_input(&[1.0, 1.0, 1.0], true).unwrap_err();
+        assert!(matches!(err, IvError::Common(CommonError::Internal { .. })));
     }
 }

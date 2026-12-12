@@ -102,6 +102,15 @@ pub enum IvError {
     /// 診断なので`fit()`は失敗させず、診断のメソッドを呼んだときにだけ返す。`statistic`は文に出す名前。
     #[error("{}", self.catalog_message())]
     WeakInstrumentStatisticUndefined { statistic: &'static str },
+
+    /// 重みが0以下（NaN含む）。`column`は重みの列名（`LeastSquaresError::NonPositiveWeight`と同じ
+    /// `code`・`params`で報告する）。
+    #[error("{}", self.catalog_message())]
+    NonPositiveWeight {
+        column: String,
+        row: usize,
+        weight: f64,
+    },
 }
 
 impl ErrorInfo for IvError {
@@ -151,6 +160,16 @@ impl ErrorInfo for IvError {
                 ErrorReport::new(ErrorCode::WeakInstrumentStatisticUndefined)
                     .param("statistic", *statistic)
             }
+            Self::NonPositiveWeight {
+                column,
+                row,
+                weight,
+            } => ErrorReport::new(ErrorCode::WeightNotPositive)
+                .param("column", column.as_str())
+                .param("argument", "weight")
+                .param("data_argument", "data")
+                .param("row", *row)
+                .param("value", *weight),
         }
     }
 }

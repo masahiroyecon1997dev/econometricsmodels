@@ -105,6 +105,13 @@ pub(crate) fn build_iv_input(
         ("x_endog", RoleValue::Multi(&x_endog)),
         ("instruments", RoleValue::Multi(&instruments)),
     ])?;
+    // 重みの列は`y`とだけ照合する（`x_exog`・`x_endog`・`instruments`に含めてよい。WLSと同じ）。
+    if let Some(weight) = options.weight.as_deref() {
+        validate_no_duplicate_roles(&[
+            ("y", RoleValue::Single(&y)),
+            ("weight", RoleValue::Single(weight)),
+        ])?;
+    }
     validate_no_duplicate_within_role("x_exog", &x_exog)?;
     validate_no_duplicate_within_role("x_endog", &x_endog)?;
     validate_no_duplicate_within_role("instruments", &instruments)?;
@@ -129,6 +136,13 @@ pub(crate) fn build_iv_input(
     let instrument_columns =
         extract_f64_columns(df, &instruments, ColumnSource::new("instruments", "data"))?;
 
+    // ── 重みの列（`weight`を指定したときのみ）。0以下の重みの検証はengineが行う ─────
+    let weight_column = options
+        .weight
+        .as_deref()
+        .map(|weight| extract_f64_column(df, weight, ColumnSource::new("weight", "data")))
+        .transpose()?;
+
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ）─────────────
     let cov_type = resolve_cov_type(
         df,
@@ -144,17 +158,32 @@ pub(crate) fn build_iv_input(
         None
     };
 
-    let input = IvInput::from_columns(
-        &y_slice,
-        &x_exog_columns,
-        x_exog,
-        &x_endog_columns,
-        x_endog,
-        &instrument_columns,
-        instruments,
-        options.include_intercept,
-        y,
-    )
+    let input = match (&weight_column, options.weight.as_ref()) {
+        (Some(weights), Some(weight_name)) => IvInput::from_columns_weighted(
+            &y_slice,
+            &x_exog_columns,
+            x_exog,
+            &x_endog_columns,
+            x_endog,
+            &instrument_columns,
+            instruments,
+            options.include_intercept,
+            y,
+            weights,
+            weight_name.clone(),
+        ),
+        _ => IvInput::from_columns(
+            &y_slice,
+            &x_exog_columns,
+            x_exog,
+            &x_endog_columns,
+            x_endog,
+            &instrument_columns,
+            instruments,
+            options.include_intercept,
+            y,
+        ),
+    }
     .map_err(iv_error_to_pyerr)?;
 
     let plan = IvPlan {
@@ -598,6 +627,95 @@ mod tests {
                 // 値ではなく昇順の位置（順位）をエンジンに渡す。
                 time_order: vec![2.0, 0.0, 3.0, 1.0],
             }
+        );
+    }
+
+    fn weighted_df() -> DataFrame {
+        df!(
+            "y" => [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            "x1" => [2.0, 4.0, 1.0, 5.0, 3.0, 6.0],
+            "endog1" => [5.0, 4.0, 3.0, 6.0, 2.0, 1.0],
+            "z1" => [2.0, 1.0, 4.0, 3.0, 6.0, 5.0],
+            "z2" => [1.0, 3.0, 2.0, 5.0, 4.0, 6.0],
+            "w" => [0.5, 1.0, 2.0, 4.0, 1.5, 3.0],
+        )
+        .unwrap()
+    }
+
+    fn build_weighted(df: &DataFrame, options: &IVOptions) -> PyResult<BuiltIvInput> {
+        build_iv_input(
+            df,
+            "y".to_string(),
+            vec!["x1".to_string()],
+            vec!["endog1".to_string()],
+            vec!["z1".to_string(), "z2".to_string()],
+            options,
+        )
+    }
+
+    #[test]
+    fn build_iv_input_scales_the_data_by_the_square_root_of_the_weight() {
+        let df = weighted_df();
+        let mut options = default_options();
+        options.weight = Some("w".to_string());
+        let BuiltIvInput { input, .. } = build_weighted(&df, &options).unwrap();
+        let sqrt_weights = input.sqrt_weights().unwrap();
+        assert_eq!(sqrt_weights[3], 2.0);
+        // 切片列も`sqrt(w)`倍される。
+        assert_eq!(*input.x_exog().get(3, 0), 2.0);
+        assert_eq!(*input.y().get(3, 0), 8.0);
+    }
+
+    #[test]
+    fn build_iv_input_without_a_weight_keeps_the_data_unscaled() {
+        let BuiltIvInput { input, .. } =
+            build_weighted(&weighted_df(), &default_options()).unwrap();
+        assert!(input.sqrt_weights().is_none());
+        assert_eq!(*input.x_exog().get(3, 0), 1.0);
+    }
+
+    #[test]
+    fn build_iv_input_returns_error_when_the_weight_is_the_outcome() {
+        let mut options = default_options();
+        options.weight = Some("y".to_string());
+        assert!(build_weighted(&weighted_df(), &options).is_err());
+    }
+
+    #[test]
+    fn build_iv_input_accepts_a_weight_that_is_also_a_regressor() {
+        let df = weighted_df();
+        let mut options = default_options();
+        options.weight = Some("x1".to_string());
+        assert!(build_weighted(&df, &options).is_ok());
+    }
+
+    #[test]
+    fn build_iv_input_returns_error_for_a_missing_or_non_positive_weight() {
+        let mut options = default_options();
+        options.weight = Some("nope".to_string());
+        assert!(build_weighted(&weighted_df(), &options).is_err());
+
+        let df = df!(
+            "y" => [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            "x1" => [2.0, 4.0, 1.0, 5.0, 3.0, 6.0],
+            "endog1" => [5.0, 4.0, 3.0, 6.0, 2.0, 1.0],
+            "z1" => [2.0, 1.0, 4.0, 3.0, 6.0, 5.0],
+            "z2" => [1.0, 3.0, 2.0, 5.0, 4.0, 6.0],
+            "w" => [0.5, 1.0, 0.0, 4.0, 1.5, 3.0],
+        )
+        .unwrap();
+        options.weight = Some("w".to_string());
+        assert!(build_weighted(&df, &options).is_err());
+    }
+
+    #[test]
+    fn data_columns_include_the_weight_column() {
+        let mut options = default_options();
+        options.weight = Some("w".to_string());
+        options.cluster = Some("g".to_string());
+        assert_eq!(
+            options.data_columns(),
+            vec!["w".to_string(), "g".to_string()]
         );
     }
 }

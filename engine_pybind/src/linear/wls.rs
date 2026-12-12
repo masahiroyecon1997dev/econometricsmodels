@@ -15,8 +15,10 @@
 //! 公開API（`WLSOptions`/`WLSResult`）のdocコメントは英語。それ以外（このファイルの
 //! 説明・非公開関数のdocコメント等）は日本語のまま。
 
-use crate::shared::errors::guard;
-use engine::linear::wls::{WlsEstimator, WlsInput};
+use crate::shared::errors::{guard, user_error};
+use engine::linear::ols::OlsEstimator;
+use engine::linear::wls::{WlsEstimator, WlsInput, weighted_fit_from_scaled};
+use engine::shared::error_catalog::ErrorCode;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
@@ -303,8 +305,9 @@ pub struct WLSResult {
     has_intercept: bool,
     /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
-    /// does not read.
-    source_data: Py<PyAny>,
+    /// does not read. `None` for the first-stage results of a weighted `IV` fit
+    /// (`IVResults.first_stage()`), which do not keep the data (same as `OLSResult`).
+    source_data: Option<Py<PyAny>>,
 }
 
 crate::shared::pickle::impl_pickle_state!(WLSResult {
@@ -418,17 +421,146 @@ impl WLSResult {
                     )?;
                     (new_data.clone(), vec![("predicted".to_string(), predicted)])
                 }
-                None => (
-                    self.source_data.bind(py).clone(),
-                    vec![
-                        ("predicted".to_string(), self.fitted_values.clone()),
-                        (RESIDUALS_COLUMN.to_string(), self.residuals.clone()),
-                    ],
-                ),
+                None => {
+                    let source = self
+                        .source_data
+                        .as_ref()
+                        .ok_or_else(|| user_error(ErrorCode::AugmentRequiresNewData, Vec::new()))?;
+                    (
+                        source.bind(py).clone(),
+                        vec![
+                            ("predicted".to_string(), self.fitted_values.clone()),
+                            (RESIDUALS_COLUMN.to_string(), self.residuals.clone()),
+                        ],
+                    )
+                }
             };
 
             append_predicted_columns(&source, columns)
         })
+    }
+}
+
+impl WLSResult {
+    /// 全フィールドの複製（`source_data`は同じDataFrameへの参照を増やすだけ）。`Py<PyAny>`は`Clone`を
+    /// 実装しないので`#[derive(Clone)]`ではなく、`IVResult`が保持する第一段階の結果から
+    /// `first_stage()`の戻り値を作るのに使う（`OLSResult::clone_ref`と同じ）。フィールドは分割代入で
+    /// 網羅するので、足し忘れはコンパイルエラーになる。
+    pub(crate) fn clone_ref(&self, py: Python<'_>) -> Self {
+        let Self {
+            params,
+            std_errors,
+            cov_params,
+            test_stats,
+            stat_dist,
+            stat_df,
+            p_values,
+            conf_lower,
+            conf_upper,
+            param_names,
+            residuals,
+            dep_var_name,
+            n_obs,
+            cov_type,
+            hac_lags_used,
+            n_clusters,
+            cluster_used,
+            r_squared,
+            adj_r_squared,
+            f_statistic,
+            f_p_value,
+            f_df_num,
+            f_df_denom,
+            df_resid,
+            df_model,
+            log_likelihood,
+            aic,
+            bic,
+            fitted_values,
+            has_intercept,
+            source_data,
+        } = self;
+        Self {
+            params: params.clone(),
+            std_errors: std_errors.clone(),
+            cov_params: cov_params.clone(),
+            test_stats: test_stats.clone(),
+            stat_dist: stat_dist.clone(),
+            stat_df: *stat_df,
+            p_values: p_values.clone(),
+            conf_lower: conf_lower.clone(),
+            conf_upper: conf_upper.clone(),
+            param_names: param_names.clone(),
+            residuals: residuals.clone(),
+            dep_var_name: dep_var_name.clone(),
+            n_obs: *n_obs,
+            cov_type: cov_type.clone(),
+            hac_lags_used: *hac_lags_used,
+            n_clusters: *n_clusters,
+            cluster_used: cluster_used.clone(),
+            r_squared: *r_squared,
+            adj_r_squared: *adj_r_squared,
+            f_statistic: *f_statistic,
+            f_p_value: *f_p_value,
+            f_df_num: *f_df_num,
+            f_df_denom: *f_df_denom,
+            df_resid: *df_resid,
+            df_model: *df_model,
+            log_likelihood: *log_likelihood,
+            aic: *aic,
+            bic: *bic,
+            fitted_values: fitted_values.clone(),
+            has_intercept: *has_intercept,
+            source_data: source_data.as_ref().map(|data| data.clone_ref(py)),
+        }
+    }
+}
+
+/// 重み付きIVの第一段階（`sqrt(w)`倍済みの列で推定した`OlsEstimator`）を`WLSResult`に変換する。
+/// 係数・標準誤差・検定・全体F・自由度は変換後データへの代入のまま正しく、残差・当てはめ値・
+/// R²・調整済みR²・対数尤度・AIC・BICはWLSと同じ元スケール・重み付きの値にする
+/// （`engine::linear::wls::weighted_fit_from_scaled`）。`cov_type_name`・`cluster_used`は
+/// `ols_estimator_to_result`と同じ契約で、呼び出し元が正規形を渡す。`source_data`は`None`
+/// （第一段階の結果はデータを保持しない）。
+pub(crate) fn wls_estimator_to_result_from_scaled(
+    estimator: &OlsEstimator,
+    sqrt_weights: &[f64],
+    cov_type_name: String,
+    cluster_used: Option<String>,
+) -> WLSResult {
+    let fit = weighted_fit_from_scaled(estimator, sqrt_weights);
+    WLSResult {
+        params: mat_to_vec(estimator.params()),
+        std_errors: mat_to_vec(estimator.std_errors()),
+        cov_params: mat_to_rows(estimator.cov_params()),
+        test_stats: mat_to_vec(estimator.test_stats()),
+        stat_dist: estimator.stat_dist().name().to_string(),
+        stat_df: estimator.stat_dist().df().map(|df| df as i64),
+        p_values: mat_to_vec(estimator.p_values()),
+        conf_lower: mat_to_vec(estimator.conf_lower()),
+        conf_upper: mat_to_vec(estimator.conf_upper()),
+        param_names: estimator.input().param_names().to_vec(),
+        residuals: fit.residuals,
+        dep_var_name: estimator.input().dep_var_name().to_string(),
+        n_obs: estimator.input().nobs(),
+        cov_type: cov_type_name,
+        hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        cluster_used: estimator.n_clusters().and(cluster_used),
+        r_squared: fit.r_squared,
+        adj_r_squared: fit.adj_r_squared,
+        f_statistic: estimator.f_statistic(),
+        f_p_value: estimator.f_p_value(),
+        f_df_num: estimator.f_df().map(|(num, _)| num),
+        f_df_denom: estimator.f_df().map(|(_, denom)| denom),
+        df_resid: estimator.df_resid(),
+        df_model: estimator.df_model(),
+        log_likelihood: fit.log_likelihood,
+        aic: fit.aic,
+        bic: fit.bic,
+        fitted_values: fit.fitted_values,
+        has_intercept: estimator.input().has_intercept(),
+        source_data: None,
     }
 }
 
@@ -558,6 +690,6 @@ fn fit_frame(
         bic: wls_estimator.bic(),
         fitted_values: wls_estimator.fitted_values().to_vec(),
         has_intercept: estimator.input().has_intercept(),
-        source_data: source,
+        source_data: Some(source),
     })
 }

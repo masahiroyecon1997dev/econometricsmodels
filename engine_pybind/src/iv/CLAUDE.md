@@ -27,6 +27,11 @@
 - **`c_stat()`の引数は`resolve_c_stat_target`（FEIVと共用）が検査し、モデルに無い名前は`COLUMN_NOT_FOUND`ではなく`C_STATISTIC_UNKNOWN_VARIABLE`、両方未指定はここで`C_STATISTIC_NOTHING_TO_TEST`を返す。重みは`two_step`・`iterated`なら`fit()`の重み、それ以外（2SLS・1段階GMM）は`weight_type_for_cov_type`**: `COLUMN_NOT_FOUND`の`hint`は`data`の列を指すので合わない。新しい事後診断は`test_pickle.py`の`TRANSIENT`・`test_gil_release.py`・`test_keyword_only_arguments.py`に登録する。詳細: `iv-spec.md`3.9.1節。
 - **`diagnostics.rs`の出力型と`c_stat`の引数検査はFEIVも使う**: 変えるときは`panel/fe_iv/`も確認する。
 
+## 重み（`IVOptions.weight`）
+
+- **`weight`は2SLSだけ（`check_iv_options`が`estimator="gmm"`との併用を`OPTION_UNUSED`で弾く）。列は`IVOptions::data_columns()`に入れ、`build_iv_input`が`IvInput::from_columns_weighted`に渡す。事後診断の`Rebuilt`は`data_columns()`から同じ重みの入力を作り直すので、重みの経路を別に書かない。`c_stat()`は引数の検査の後、再推定の前に`C_STATISTIC_WEIGHT_NOT_SUPPORTED`にする**: 重み付きGMMは未対応。詳細: `iv-spec.md`3.11節。
+- **`first_stage`は`FirstStageResult`（`OLSResult`か`WLSResult`）を持ち、重みありは`wls_estimator_to_result_from_scaled`で`WLSResult`にする。第一段階の`WLSResult.source_data`は`None`（`OLSResult`と同じ）で、`augment()`は`AUGMENT_REQUIRES_NEW_DATA`。pickleは`PickleField for Vec<(String, FirstStageResult)>`が両方を復元する**: 回帰ガード: `tests/iv/test_iv_weighted.py`の`test_first_stage_is_the_wls_with_the_same_weight`・`test_weighted_result_and_its_first_stage_survive_pickle`。
+
 ## Rust側の罠
 
 - **共有エラー型にバリアントを足したら`cargo test --workspace`まで確かめる**: パッケージ境界の破壊は`-p engine`で出ない。

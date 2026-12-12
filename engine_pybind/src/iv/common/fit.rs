@@ -1,6 +1,7 @@
 //! Python境界の`fit`: `build_iv_input`の後にエンジンを呼び、`IVResult`を組み立てる。
 
-use crate::linear::ols::{OLSResult, ols_estimator_to_result};
+use crate::linear::ols::ols_estimator_to_result;
+use crate::linear::wls::wls_estimator_to_result_from_scaled;
 use crate::shared::column_extraction::SelectedData;
 use crate::shared::errors::internal_error;
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
@@ -14,7 +15,7 @@ use std::collections::HashMap;
 use super::error::iv_error_to_pyerr;
 use super::input::{BuiltIvInput, build_iv_input};
 use super::options::IVOptions;
-use super::result::IVResult;
+use super::result::{FirstStageResult, IVResult};
 
 /// Pythonから渡された `data` / `y` / `x_exog` / `x_endog` / `instruments` / `options` を
 /// 検証し、`build_iv_input`で構築した`IvInput`に対して`estimator`に応じた推定
@@ -119,23 +120,30 @@ fn fit_frame(
         options.confidence_level,
         |_, estimator| {
             let df_resid = estimator.df_resid();
-            (
-                ols_estimator_to_result(
+            // 第一段階も構造方程式と同じ`cov_type`・`cluster`で推定する（列名は
+            // `n_clusters`が`Some`のときだけ結果に出る）。重みありなら、`sqrt(w)`倍済みの列で推定した
+            // 推定量から、元の尺度の残差・重み付きのR²を持つ`WLSResult`にする。
+            let result = match input.sqrt_weights() {
+                Some(sqrt_weights) => FirstStageResult::Wls(wls_estimator_to_result_from_scaled(
+                    &estimator,
+                    sqrt_weights,
+                    cov_type_name.clone(),
+                    options.cluster.clone(),
+                )),
+                None => FirstStageResult::Ols(ols_estimator_to_result(
                     &estimator,
                     cov_type_name.clone(),
-                    // 第一段階も構造方程式と同じ`cov_type`・`cluster`で推定する（列名は
-                    // `n_clusters`が`Some`のときだけ結果に出る）。
                     options.cluster.clone(),
-                ),
-                df_resid,
-            )
+                )),
+            };
+            (result, df_resid)
         },
     )
     .map_err(iv_error_to_pyerr)?;
     let weak_instrument_f_df = first_stage_with_df
         .first()
         .map(|(_, (_, df_resid))| (input.k_instruments(), *df_resid));
-    let first_stage: Vec<(String, OLSResult)> = first_stage_with_df
+    let first_stage: Vec<(String, FirstStageResult)> = first_stage_with_df
         .into_iter()
         .map(|(name, (result, _))| (name, result))
         .collect();
@@ -156,7 +164,7 @@ fn fit_frame(
         let first_stage_residuals: Vec<&[f64]> = shared
             .first_stage
             .iter()
-            .map(|(_, result)| result.residuals.as_slice())
+            .map(|(_, result)| result.residuals())
             .collect();
         let estimator = GmmEstimator::fit_with_first_stage_residuals(
             input,
@@ -222,7 +230,7 @@ struct SharedFit {
     estimator: String,
     weak_instrument_f_statistics: HashMap<String, f64>,
     weak_instrument_f_df: Option<(usize, usize)>,
-    first_stage: Vec<(String, OLSResult)>,
+    first_stage: Vec<(String, FirstStageResult)>,
     names: RetainedNames,
 }
 

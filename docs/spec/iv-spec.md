@@ -700,6 +700,38 @@ error.rs`）:
   組み立てる。`HashMap`をそのまま返すと順序が実行ごとに変わる。バインディングが順序を決めるので、
   Python側のラッパーは並べ替えない。FEIVも同じ関数を使う。
 
+### 3.11 重み付き2SLS（`IVOptions.weight`）
+
+2SLSだけがanalytic weightの列`weight`を受け取る（GMM・FE・RE・FEIVは未対応）。判断:
+
+- **表現は`IvInput`の構築時の`sqrt(w)`倍**（`IvInput::from_columns_weighted`）。`y`・`x_exog`（自動追加の定数項列を含む）・`x_endog`・
+  `instruments`の各行に`sqrt(w_i)`を掛け、`sqrt_weights()`を保持する。2SLSの点推定・共分散・Wald・Sargan・過剰識別のGMM再推定・部分F・
+  Cragg-Donald・Kleibergen-Paap・有効Fは、スケール後の行列にそのまま当てるので無変更で重み付きになる（WLSが`OlsEstimator`を無変更で
+  再利用するのと同じ。`docs/spec/wls-spec.md`3.1節）。重みが全て1なら重みなしと同じコードパスで数値が一致する。
+- **切片列を作り直す箇所が罠**: 第一段階とWu-Hausmanの拡張回帰は、`has_intercept`に従って`OlsInput`に切片列を作らせる。スケール済みの列に
+  通常の`from_column_slices`を使うと切片が`1`のままになり、重みが静かに誤る。`ols_input_from_iv_columns`（`OlsInput::from_scaled_column_slices`）が
+  切片列を`sqrt(w)`にし、`SST`は元の`y`の重み付き平均で中心化した値をスケール後の`ỹ`から`Σ(ỹ-ȳ_w√w)²`で求める（元の`y`は持たない）。
+- **残差は元の尺度で公開し、内部はスケール後**: `TwoSlsEstimator::residuals`は`ε̃/√w`。共分散・Wald・過剰識別は`ε̃`で計算し終えてから変換する
+  （元の行列を二重に持たないためで、重みが1なら値は変わらない。WLSは元の列から再計算するが、IVは割り算で十分）。`R²`・調整済み`R²`・
+  完全フィットの判定・定数`y`の判定（`original_y`）も重み付き`SST`・元の尺度で行う。
+- **正規化しない**: 係数・標準誤差・Wald・Sargan・Hansen J・第一段階の統計量・CD・KPは重みの定数倍で不変（検査は相対閾値）。
+  `ssr`などの絶対尺度に依る内部量と、WLSと同じ`log_likelihood`のヤコビアン補正だけが尺度に依るが、IVの公開値には出ない。
+- **`first_stage()`は重みありなら`WLSResults`**: 第一段階は同じ重みのWLS回帰。`weighted_fit_from_scaled`（`linear/wls/statistics.rs`）が
+  元の尺度の当てはめ値・残差と、重み付きの`R²`・対数尤度・AIC・BICをスケール後の推定量から得て、`engine_pybind`が`WLSResult`にする
+  （`FirstStageResult`が`OLSResult`か`WLSResult`を持つ。`WLSResult.source_data`は`OLSResult`と同じく`Option`で、第一段階は`None`）。
+  型ヒントは`dict[str, OLSResults | WLSResults]`で、共通基底クラスは作らない（結果の型をまたぐ共通性は別に決める）。
+- **検証**: `weight`は有限・厳密に正（`WEIGHT_NOT_POSITIVE`・NaNは`COLUMN_NON_FINITE`）、`y`と同じ列は`ROLE_COLUMN_OVERLAP`、`x_exog`・`x_endog`・
+  `instruments`に含めるのは可。`estimator="gmm"`と併用すると`OPTION_UNUSED`（`check_iv_options`。GMMの`gmm_weight_type`の重み行列とは別物）。
+  engineも`validate_iv_fit_inputs`でGMMへの重みありの入力を弾く（`INTERNAL_ERROR`）。
+- **`c_stat()`は重みありの結果で`C_STATISTIC_WEIGHT_NOT_SUPPORTED`**: 重み行列が重み付きデータで未定義（重み付きGMMの機能）。引数の検査の後、再推定の前に弾く。
+  事後診断（`cragg_donald()`等）は`IVOptions.data_columns()`に`weight`が入るので、`Rebuilt`が`fit()`と同じ重みの`IvInput`を作り直す。
+- **テスト**: `tests/iv/test_iv_weighted_crosscheck.py`（linearmodels `IV2SLS(weights=)`と`ivreg2r::ivreg2(weights=)`。
+  フィクスチャ`iv_weighted_crosscheck.json`は広い重み・整数の重み・60群の集計データ×内生変数1個・2個。係数・標準誤差・Sargan/Hansen J・
+  Wu-Hausman・部分F・CD・KP rk LM）、`tests/iv/test_iv_weighted.py`（重み1の一致・定数倍の不変・手で`sqrt(w)`倍したデータとの一致（事後診断を含む）・
+  元の尺度の残差・第一段階がWLSと一致・pickle・検証）、engineの`two_sls/fit/tests/weighted.rs`（切片列を`1.0`に戻す変異で落ちることを確認済み）。
+  参照が無い: KP rk Wald F・有効F・MOP・Stock-Yogoの臨界値（`ivreg2r`はrobustでもCDを返す）。linearmodelsのWooldridge回帰ベース検定はχ²形式で、
+  本実装のF形式（内生変数の数で割った値）と比べるときに自由度を掛ける。
+
 ## 4. テスト
 
 - **Python主リファレンス**: `linearmodels`（`IV2SLS`＝2SLS、`IVGMM`＝GMM）。
@@ -782,6 +814,7 @@ error.rs`）:
 
 ## 5. 未実装・未対応
 
+- 重み付きGMM（`weight`と`estimator="gmm"`、重みありの`c_stat()`）と、FE・RE・FEIVの重み
 - Montiel Olea-Pflueger有効Fの複数内生変数への拡張（3.4.3節）
 - Wu-Hausman検定の変数ごとのサブセット検定（現状は内生変数全体のジョイント検定のみ）
 

@@ -12,7 +12,9 @@ use crate::iv::common::{
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::CovType;
 use crate::shared::error::CommonError;
-use crate::shared::goodness_of_fit::{is_perfect_fit, total_sum_of_squares};
+use crate::shared::goodness_of_fit::{
+    is_perfect_fit, scaled_total_sum_of_squares, total_sum_of_squares,
+};
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::instrumental_variables::{TwoSlsPointEstimate, two_sls_point_estimate};
 use crate::shared::orthonormal::OrthonormalDesign;
@@ -105,7 +107,12 @@ pub(super) fn fit_two_sls(
 
     // 構造残差が丸め誤差の範囲で0なら、標準誤差とそれを使う検定統計量は定義できない。
     // 第二段階回帰の残差ではなく構造残差で判定する（第二段階は`X̂`への回帰で別の量）。
-    let sst = total_sum_of_squares(y, None, input.has_intercept());
+    // 重みありの`y`は`sqrt(w)`倍済みなので、`SST`は元の`y`の重み付き平均で中心化した
+    // `Σw(y-ȳ_w)²`（スケール後の値から`Σ(ỹ-ȳ_w√w)²`で求める）。`ssr`はスケール後の`Σwe²`で、同じ尺度。
+    let sst = match input.sqrt_weights() {
+        Some(sqrt_weights) => scaled_total_sum_of_squares(y, sqrt_weights, input.has_intercept()),
+        None => total_sum_of_squares(y, None, input.has_intercept()),
+    };
     if is_perfect_fit(ssr, sst, k) {
         return Err(CommonError::PerfectFit.into());
     }
@@ -162,6 +169,15 @@ pub(super) fn fit_two_sls(
     let residual_columns: Vec<&[f64]> = first_stage_residuals.iter().map(Vec::as_slice).collect();
     let wu_hausman = wu_hausman_test(&input, &residual_columns, &cov_type, confidence_level)?;
     let overid = overid_test(&input, &cov_type, hac_lags_used, &residuals, ssr)?;
+    // 公開する残差は元の尺度（`ε = ε̃/√w`。WLSの`residuals`と同じ。重みなしは`residuals`と同じ値）。
+    // 共分散・Wald・過剰識別は上でスケール後の残差を使い終えている。
+    let original_scale_residuals = match input.sqrt_weights() {
+        Some(_) => {
+            let original = input.to_original_scale(residuals.col_as_slice(0));
+            Mat::from_fn(n, 1, |i, _| original[i])
+        }
+        None => residuals,
+    };
 
     Ok(TwoSlsEstimator {
         weak_instrument_f_statistics,
@@ -169,7 +185,7 @@ pub(super) fn fit_two_sls(
         param_names,
         dep_var_name: input.dep_var_name().to_string(),
         cov_type,
-        residuals,
+        residuals: original_scale_residuals,
         std_errors,
         cov_params,
         test_stats,

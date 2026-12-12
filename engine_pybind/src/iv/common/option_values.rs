@@ -190,6 +190,13 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
 
     let uses_weight = values.uses_weight();
     let is_iterated = values.is_iterated();
+    // 観測の重み（`weight`）は2SLSだけが使う（GMMの重み付けは未対応。`gmm_weight_type`の重み行列とは別物）。
+    reject_unused_option(
+        "weight",
+        options.weight.is_some(),
+        !values.is_gmm(),
+        "estimator=\"2sls\"",
+    )?;
     reject_unused_option("gmm_type", options.gmm_type.is_some(), values.is_gmm(), GMM)?;
     reject_unused_option(
         "gmm_weight_type",
@@ -266,6 +273,13 @@ mod tests {
             return false;
         };
         check_iv_options(&options, &values).is_ok()
+    }
+
+    #[test]
+    fn check_iv_options_allows_weight_only_for_2sls() {
+        assert!(options_are_ok(|o| o.weight = Some("w".into()), "2sls"));
+        assert!(!options_are_ok(|o| o.weight = Some("w".into()), "gmm"));
+        assert!(options_are_ok(|_| {}, "gmm"));
     }
 
     #[test]

@@ -1323,8 +1323,9 @@ def test_restore_rejects_a_source_data_that_is_not_a_dataframe(
         kind, version, state = _reduce_args(samples[name])
         for value in (42, "df", [1, 2], None):
             broken = {**state, "source_data": value}
-            if name == "OLSResult" and value is None:
-                # `IVResults.first_stage()`由来の結果は元のデータを持たない（`None`が正しい状態）。
+            if value is None:
+                # `IVResults.first_stage()`由来の結果（重みなしは`OLSResult`、重みありは`WLSResult`）は
+                # 元のデータを持たない（`None`が正しい状態）。
                 _lib._restore_pickled(kind, version, broken)
                 continue
             with raises_error(ErrorCode.PICKLE_FORMAT_MISMATCH, object=kind):

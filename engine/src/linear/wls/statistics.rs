@@ -61,3 +61,122 @@ pub(super) fn original_scale_fitted_and_residuals(
         })
         .unzip()
 }
+
+/// すでに`sqrt(w)`倍された列で推定した`OlsEstimator`（IVの第一段階。`OlsInput::from_scaled_column_slices`で
+/// 組んだもの）から、WLSと同じ元スケールの当てはめ値・残差と重み付きの適合度統計量を得る。
+///
+/// [`weighted_fit_statistics`]と同じ式だが、元の`y`・`weights`を持たないので、`SSR`は変換後の
+/// 残差の二乗和（`Σ(√w·ε)² = Σwε²`）、`SST`は`OlsInput`が持つ重み付き`SST`、`Σln w`は
+/// `2Σln√w`で求める。元スケールの当てはめ値・残差は変換後の値を`√w`で割る。
+pub(super) fn weighted_fit_from_scaled(
+    estimator: &OlsEstimator,
+    sqrt_weights: &[f64],
+) -> ScaledWeightedFit {
+    let n = estimator.input().nobs();
+    let k = estimator.input().k();
+    let has_intercept = estimator.input().has_intercept();
+    debug_assert_eq!(sqrt_weights.len(), n);
+
+    let scaled_residuals = estimator.residuals();
+    let ssr: f64 = (0..n).map(|i| scaled_residuals.get(i, 0).powi(2)).sum();
+    let sst = estimator.input().outcome_sst();
+    let sum_log_weights: f64 = sqrt_weights.iter().map(|sw| 2.0 * sw.ln()).sum();
+    let stats = gaussian_goodness_of_fit_from_sums(n, ssr, sst, k, has_intercept)
+        .with_log_likelihood_shift(0.5 * sum_log_weights, n, k);
+
+    let scaled_fitted = estimator.fitted_values();
+    ScaledWeightedFit {
+        fitted_values: (0..n)
+            .map(|i| scaled_fitted.get(i, 0) / sqrt_weights[i])
+            .collect(),
+        residuals: (0..n)
+            .map(|i| scaled_residuals.get(i, 0) / sqrt_weights[i])
+            .collect(),
+        r_squared: stats.r_squared,
+        adj_r_squared: stats.adj_r_squared,
+        log_likelihood: stats.log_likelihood,
+        aic: stats.aic,
+        bic: stats.bic,
+    }
+}
+
+/// [`weighted_fit_from_scaled`]の結果（元スケールの当てはめ値・残差と重み付きの適合度統計量）。
+#[derive(Debug, Clone)]
+pub struct ScaledWeightedFit {
+    pub fitted_values: Vec<f64>,
+    pub residuals: Vec<f64>,
+    pub r_squared: f64,
+    pub adj_r_squared: f64,
+    pub log_likelihood: f64,
+    pub aic: f64,
+    pub bic: f64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::linear::ols::{CovType, OlsInput};
+    use crate::linear::wls::{WlsEstimator, WlsInput};
+
+    /// 変換後の列から作った推定量の元スケールの値・適合度が、元の列から`WlsEstimator`が作る値と
+    /// 一致する（IVの第一段階が`WLSResult`を作る経路の検証）。
+    #[test]
+    fn weighted_fit_from_scaled_matches_wls_estimator() {
+        let y = [1.0, 4.0, 2.5, 7.0, 3.0, 5.5];
+        let x1 = vec![0.3, -1.0, 2.0, 0.5, 1.5, 2.2];
+        let w = [0.5, 2.0, 1.5, 0.25, 3.0, 1.2];
+        let sqrt_w: Vec<f64> = w.iter().map(|wi| f64::sqrt(*wi)).collect();
+        let scale = |v: &[f64]| -> Vec<f64> { v.iter().zip(&sqrt_w).map(|(a, s)| a * s).collect() };
+
+        for include_intercept in [true, false] {
+            let wls = WlsEstimator::fit(
+                WlsInput {
+                    y: &y,
+                    x_columns: std::slice::from_ref(&x1),
+                    x_names: vec!["x1".to_string()],
+                    include_intercept,
+                    dep_var_name: "y".to_string(),
+                    weights: &w,
+                    weight_name: "w".to_string(),
+                },
+                CovType::Classical,
+                0.95,
+            )
+            .unwrap();
+
+            let (y_s, x_s) = (scale(&y), scale(&x1));
+            let input = OlsInput::from_scaled_column_slices(
+                &y_s,
+                &[x_s.as_slice()],
+                vec!["x1".to_string()],
+                include_intercept,
+                "y".to_string(),
+                &sqrt_w,
+            )
+            .unwrap();
+            let estimator =
+                OlsEstimator::fit_with_optional_f_test(input, CovType::Classical, 0.95).unwrap();
+            let fit = weighted_fit_from_scaled(&estimator, &sqrt_w);
+
+            let close = |a: f64, b: f64| (a - b).abs() <= 1e-11 * b.abs().max(1.0);
+            assert!(close(fit.r_squared, wls.r_squared()), "r_squared");
+            assert!(
+                close(fit.adj_r_squared, wls.adj_r_squared()),
+                "adj_r_squared"
+            );
+            assert!(
+                close(fit.log_likelihood, wls.log_likelihood()),
+                "log_likelihood"
+            );
+            assert!(close(fit.aic, wls.aic()), "aic");
+            assert!(close(fit.bic, wls.bic()), "bic");
+            for i in 0..y.len() {
+                assert!(
+                    close(fit.fitted_values[i], wls.fitted_values()[i]),
+                    "fitted"
+                );
+                assert!(close(fit.residuals[i], wls.residuals()[i]), "residuals");
+            }
+        }
+    }
+}

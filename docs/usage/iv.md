@@ -74,6 +74,37 @@ print(gmm.params["endog1"], gmm.stat_dist)  # normal and chi-squared tests
 
 2SLS reports t and F statistics; GMM, which is an asymptotic estimator, reports normal and chi-squared statistics. The definitions are in [Definitions: IV](../methods/iv.md#estimators-estimator).
 
+## Weighted 2SLS, for example grouped data
+
+`IVOptions.weight` names a column of analytic weights, as in [WLS](wls.md): the error variance of an observation is proportional to `1 / weight`. A typical use is a regression on group means, where the weight is the group size. Only `estimator="2sls"` supports it.
+
+```python
+grouped = pl.DataFrame(
+    {
+        "y": [1.0, 2.2, 2.9, 4.4, 5.0, 6.1, 7.0, 8.2, 8.8, 10.1],
+        "endog1": [0.9, 1.8, 3.1, 3.7, 4.6, 5.8, 6.4, 7.5, 8.1, 9.2],
+        "z1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+        "z2": [2.0, 1.0, 4.0, 3.0, 6.0, 5.0, 8.0, 7.0, 10.0, 9.0],
+        "group_size": [12.0, 30.0, 18.0, 25.0, 40.0, 22.0, 15.0, 35.0, 28.0, 20.0],
+    }
+)
+
+weighted = IV(
+    grouped,
+    y="y",
+    x_exog=[],
+    x_endog=["endog1"],
+    instruments=["z1", "z2"],
+    options=IVOptions(weight="group_size"),
+).fit()
+
+print(weighted.params)
+print(weighted.residuals)  # on the original scale
+print(type(weighted.first_stage()["endog1"]).__name__)  # WLSResults
+```
+
+The weights are not normalized, and multiplying all of them by a constant changes no result. Every statistic, including the overidentification and Wu-Hausman tests and the post-estimation weak-instrument diagnostics, is computed for the weighted model; `residuals` stay on the original scale, and `first_stage()` returns `WLSResults`. `c_stat()` is not available for a weighted fit. See [Definitions: IV](../methods/iv.md#weights-weight).
+
 ## Diagnostics and first-stage results
 
 ```python

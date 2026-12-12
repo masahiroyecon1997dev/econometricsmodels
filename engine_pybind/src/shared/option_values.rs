@@ -247,6 +247,7 @@ arg_extractors! {
     gmm_type_arg => extract_strict_opt_text("gmm_type") -> Option<String>;
     cluster_arg => extract_strict_opt_column("cluster") -> Option<String>;
     hac_time_arg => extract_strict_opt_column("hac_time") -> Option<String>;
+    weight_arg => extract_strict_opt_column("weight") -> Option<String>;
     dk_time_arg => extract_strict_opt_column("dk_time") -> Option<String>;
     include_intercept_arg => extract_strict_bool("include_intercept") -> bool;
     raise_on_non_convergence_arg => extract_strict_bool("raise_on_non_convergence") -> bool;

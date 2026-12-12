@@ -1,8 +1,10 @@
 //! 内生変数ごとの第一段階回帰と、弱操作変数診断（部分F統計量）。2SLS/GMMが共有する。
 
 use super::error::IvError;
-use super::input::{IvInput, mat_column_slices, without_baked_in_intercept};
-use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
+use super::input::{
+    IvInput, mat_column_slices, ols_input_from_iv_columns, without_baked_in_intercept,
+};
+use crate::linear::ols::{CovType, OlsEstimator};
 use crate::shared::instrumental_variables;
 use crate::shared::least_squares::residual_sum_of_squares;
 
@@ -86,11 +88,11 @@ pub fn compute_first_stage_with<T>(
         // `y_endog`・`instrument_columns`はどちらも`IvInput`（同じnで構築済み）から
         // 取り出しているため、ここで`DimensionMismatch`が実際に発生することは理論上ない
         // （`two_sls/fit.rs`の同型の第一段階ループと同じ理由）。
-        let ols_input = OlsInput::from_column_slices(
+        let ols_input = ols_input_from_iv_columns(
+            input,
             y_endog,
             &instrument_columns,
             instrument_names.clone(),
-            input.has_intercept(),
             endog_name.clone(),
         )
         .map_err(|source| IvError::FirstStageFailed {

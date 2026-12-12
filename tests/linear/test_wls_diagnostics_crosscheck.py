@@ -273,7 +273,6 @@ def test_reset_non_default_powers_matches_r(
     lm = res.reset_test(powers=powers)
     _close(lm.statistic, ref["lm"], f"{label}/lm")
     _close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")
-    ref_native = ref
-    _close(f.statistic, ref_native["native_f"], f"{label}/native_f")
-    _close_p(f.p_value, ref_native["native_p_value"], f"{label}/native_p")
-    assert f.df == ref_native["native_df"], label
+    _close(f.statistic, ref["native_f"], f"{label}/native_f")
+    _close_p(f.p_value, ref["native_p_value"], f"{label}/native_p")
+    assert f.df == ref["native_df"], label

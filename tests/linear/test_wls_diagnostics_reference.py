@@ -57,12 +57,12 @@ ILL_CONDITIONED_RESET_F_CASES = frozenset({"many_regressors"})
 # 非既定の冪のRESETで、statsmodelsの`linear_reset`が生の冪の回帰で桁落ちするケース（実測と根拠は
 # `tests/support/_tolerances_linear.py`の`wls_diagnostics_reference`）。
 # - F統計量・F版のp値だけが少しずれるケース: (ケース, 冪) -> その項目の相対許容誤差のキー。
-# - 説明変数が多く冪が高い`many_regressors`はF・LMとも0.14〜10%ずれるので、ここでは照合しない
-#   （Rのクロスチェック`test_wls_diagnostics_crosscheck.py`は同じケースを機械精度で照合している）。
+# - 説明変数が多く冪が高い`many_regressors`はF・LMとも0.14〜10%ずれるので、統計量・p値は照合しない
+#   （自由度は照合する。Rのクロスチェック`test_wls_diagnostics_crosscheck.py`は同じケースを機械精度で照合している）。
 RESET_EXTRA_POWERS_F_TOLERANCE = {
     ("scale_variance_mild", "2,3,4"): "rtol_reset_extra_powers_f",
     ("baseline_extreme_weight", "2,4"): "rtol_reset_extra_powers_f",
-    ("many_regressors", "2"): "rtol_ill_conditioned",
+    ("many_regressors", "2"): "rtol_reset_many_regressors_f",
 }
 RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE = frozenset(
     {("many_regressors", "2,4"), ("many_regressors", "2,3,4")}
@@ -186,6 +186,11 @@ def test_breusch_pagan_variables_matches_statsmodels(
     columns = expected_bp_columns(group, name, variables)
     assert ref["columns"] == columns, label
     lm = res.breusch_pagan_test(variables=columns)
+    if variables == "reordered_all":
+        # 全説明変数は、並べ替えても既定（モデルの説明変数）と同じ値になる。
+        default = res.breusch_pagan_test()
+        _close(lm.statistic, default.statistic, f"{label}/default")
+        assert lm.df == default.df, label
     _close(lm.statistic, ref["lm"], f"{label}/lm")
     _close_p(lm.p_value, ref["lm_p_value"], f"{label}/lm_p")
     assert lm.df == ref["df"], label
@@ -199,14 +204,7 @@ def test_breusch_pagan_variables_matches_statsmodels(
     _close_p(f.p_value, ref["f_p_value"], f"{label}/f_p")
 
 
-@pytest.mark.parametrize(
-    ("group", "name", "key"),
-    [
-        case
-        for case in RESET_POWER_CASES
-        if case[1:] not in RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE
-    ],
-)
+@pytest.mark.parametrize(("group", "name", "key"), RESET_POWER_CASES)
 def test_reset_non_default_powers_matches_statsmodels(
     reference, fitted, group, name, key
 ):
@@ -214,6 +212,11 @@ def test_reset_non_default_powers_matches_statsmodels(
     res = fitted[(group, name)]
     ref = reference[group][name]["reset_extra_powers"][key]
     label = f"{group}/{name}/reset_extra_powers/{key}"
+    if (name, key) in RESET_EXTRA_POWERS_STATSMODELS_UNRELIABLE:
+        # 統計量・p値は照合しない（桁落ちするF・LM）。自由度は桁落ちと無関係なので照合する。
+        f = res.reset_test(powers=tuple(ref["powers"]), statistic="f")
+        assert (f.df, f.df_denom) == (ref["df"], ref["f_df_denom"]), label
+        return
     tolerance_key = RESET_EXTRA_POWERS_F_TOLERANCE.get((name, key))
     close_f, close_f_p = (
         (
@@ -247,24 +250,21 @@ def _koenker_lm(u: np.ndarray, columns: np.ndarray) -> float:
     return len(u) * r2
 
 
-@pytest.mark.parametrize(
-    ("group", "name", "variables"),
-    [case for case in BP_VARIABLE_CASES if case[2] == "outside"],
-)
+@pytest.mark.parametrize(("group", "name", "variables"), BP_VARIABLE_CASES)
 def test_breusch_pagan_variables_reference_is_sensitive_to_weighting_them(
     reference, fitted, group, name, variables
 ):
-    """`variables=`の照合が、補助変数に重みを掛けた実装を見分けられることの確認。モデルに無い列に
+    """`variables=`の照合が、補助変数に重みを掛けた実装を見分けられることの確認。指定した列に
     `sqrt(w)`を掛けて補助回帰した統計量は、フィクスチャの値（掛けない）と明確に異なる。"""
     case = _load(group, name)
     sqrt_w = np.sqrt(case.df["weight"].to_numpy())
     wresid = fitted[(group, name)].residuals.to_numpy() * sqrt_w
-    (column,) = expected_bp_columns(group, name, variables)
-    z = case.df[column].to_numpy()
+    columns = case.df.select(expected_bp_columns(group, name, variables))
+    z = columns.to_numpy()
     expected = reference[group][name]["breusch_pagan_variables"][variables][
         "lm"
     ]
     # 掛けない補助変数は、フィクスチャ（statsmodels）とnumpyの手計算が一致する。
     _close(_koenker_lm(wresid, z), expected, f"{group}/{name}/unweighted")
-    weighted = _koenker_lm(wresid, z * sqrt_w)
-    assert abs(weighted - expected) > 1e-3 * abs(expected), name
+    weighted = _koenker_lm(wresid, z * sqrt_w[:, None])
+    assert abs(weighted - expected) > 1e-3 * abs(expected), (name, variables)

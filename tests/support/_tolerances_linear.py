@@ -102,8 +102,8 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # 非既定の冪（`(2,)`・`(2, 4)`・`(2, 3, 4)`）のRESET（`reset_extra_powers`）も同じ桁落ちを受ける。
     # F統計量・F版のp値だけが少しずれるケースは、その項目だけ緩める。`rtol_reset_extra_powers_f`（5e-8）は
     # `scale_variance_mild`の`(2, 3, 4)`（F統計量1.4e-8、p値2.3e-9）と`baseline_extreme_weight`の`(2, 4)`
-    # （F統計量4.3e-9、p値1.5e-8）、実測の約3倍。`many_regressors`の`(2,)`は`rtol_ill_conditioned`
-    # （F統計量4.3e-7、p値7.4e-7。LM版は1e-12で一致）。`many_regressors`の`(2, 4)`・`(2, 3, 4)`は`linear_reset`の
+    # （F統計量4.3e-9、p値1.5e-8）、実測の約3倍。`many_regressors`の`(2,)`は`rtol_reset_many_regressors_f`
+    # （2.5e-6。F統計量4.3e-7、p値7.4e-7、実測の約3倍。LM版は1e-12で一致）。`many_regressors`の`(2, 4)`・`(2, 3, 4)`は`linear_reset`の
     # F版が1.456（本実装・Rは1.372、約6%）・1.075（同0.973、約10%）、残差二乗和から作ったLM版が
     # 2.855（同2.859、約0.14%）・3.033（同3.047、約0.5%）と、生の冪の回帰（ほぼ共線）が桁落ちするので
     # statsmodelsとは照合しない（Rのクロスチェックで機械精度一致）。
@@ -113,6 +113,7 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_p_value": 0.0,
         "rtol_ill_conditioned": 1e-5,
         "rtol_reset_extra_powers_f": 5e-8,
+        "rtol_reset_many_regressors_f": 2.5e-6,
     },
     # WLSの事後診断と独立実装（R。変換後データの重みなし`lm`に`lmtest`・`tseries`を当てる）の比較。
     # 閉形式のため機械精度一致（実測最大相対誤差は4.4e-12以下）。厳密なDurbin-Watson p値は、Rが実装する

@@ -115,6 +115,13 @@ ROWS = {
     "OLS.reset_test": 400_000,
     # `method="normal"`（`"exact"`は`O(n^3)`で、この行数では測れない）。
     "OLS.durbin_watson_test": 400_000,
+    # WLSの事後診断はOLSと同じ計算に、重みの列の取り込みと`sqrt(w)`倍が加わる。
+    "WLS.white_test": 200_000,
+    "WLS.breusch_pagan_test": 600_000,
+    "WLS.breusch_godfrey_test": 400_000,
+    "WLS.jarque_bera_test": 4_000_000,
+    "WLS.reset_test": 400_000,
+    "WLS.durbin_watson_test": 400_000,
     "Logit.marginal_effects": 2_560_000,
     "Probit.marginal_effects": 2_560_000,
     "Tobit.marginal_effects": 1_200_000,
@@ -157,6 +164,18 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     "OLS.reset_test": _post_case("OLS", lambda r: r.reset_test()),
     "OLS.durbin_watson_test": _post_case(
         "OLS", lambda r: r.durbin_watson_test("t", method="normal")
+    ),
+    "WLS.white_test": _post_case("WLS", lambda r: r.white_test()),
+    "WLS.breusch_pagan_test": _post_case(
+        "WLS", lambda r: r.breusch_pagan_test()
+    ),
+    "WLS.breusch_godfrey_test": _post_case(
+        "WLS", lambda r: r.breusch_godfrey_test(time="t", nlags=2)
+    ),
+    "WLS.jarque_bera_test": _post_case("WLS", lambda r: r.jarque_bera_test()),
+    "WLS.reset_test": _post_case("WLS", lambda r: r.reset_test()),
+    "WLS.durbin_watson_test": _post_case(
+        "WLS", lambda r: r.durbin_watson_test("t", method="normal")
     ),
     "Logit.marginal_effects": _post_case(
         "Logit", lambda r: r.marginal_effects()

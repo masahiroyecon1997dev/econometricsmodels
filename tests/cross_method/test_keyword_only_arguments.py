@@ -29,6 +29,7 @@ from econometricsmodels import (
     FEIV,
     IV,
     OLS,
+    WLS,
     FEIVOptions,
     IVOptions,
     Logit,
@@ -151,7 +152,16 @@ _RESULT_METHODS = {
         "reset_test",
         "durbin_watson_test",
     ),
-    "WLSResults": ("predict", "augment"),
+    "WLSResults": (
+        "predict",
+        "augment",
+        "white_test",
+        "breusch_pagan_test",
+        "breusch_godfrey_test",
+        "jarque_bera_test",
+        "reset_test",
+        "durbin_watson_test",
+    ),
     "LogitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "ProbitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "TobitResults": ("predict", "augment", "marginal_effects"),
@@ -204,6 +214,12 @@ def frame() -> pl.DataFrame:
 @pytest.fixture(scope="module")
 def ols_result(frame: pl.DataFrame):
     return OLS(frame, "y", ["x1", "x2"]).fit()
+
+
+@pytest.fixture(scope="module")
+def wls_result(frame: pl.DataFrame):
+    weighted = frame.with_columns(w=(pl.col("t") + 1).cast(pl.Float64))
+    return WLS(weighted, "y", ["x1", "x2"], "w").fit()
 
 
 @pytest.fixture(scope="module")
@@ -306,6 +322,7 @@ def test_estimators_reject_positional_options(frame: pl.DataFrame) -> None:
 def test_result_methods_reject_positional_arguments(
     frame: pl.DataFrame,
     ols_result,
+    wls_result,
     logit_result,
     tobit_result,
     ordered_logit_result,
@@ -321,6 +338,9 @@ def test_result_methods_reject_positional_arguments(
         lambda: ols_result.white_test("f"),
         lambda: ols_result.breusch_pagan_test(["x1"]),
         lambda: ols_result.breusch_godfrey_test("t", 1, "f"),
+        lambda: wls_result.white_test("f"),
+        lambda: wls_result.breusch_pagan_test(["x1"]),
+        lambda: wls_result.breusch_godfrey_test("t", 1, "f"),
         lambda: logit_result.pred_table(0.9),
         lambda: logit_result.marginal_effects("mean"),
         lambda: tobit_result.predict(new_data).to_list(),

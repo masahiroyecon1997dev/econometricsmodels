@@ -606,12 +606,11 @@ class IVResults:
         Each result keeps the data passed to `fit()` (the same object,
         not a copy), so `augment()` appends `predicted` and `residuals`
         to it, as for a regression fitted directly with `OLS` (or `WLS`).
-        The post-estimation tests (for example `white_test()`) are
-        methods of `OLSResults` only: they work as on a regression
-        fitted directly with `OLS`, while the `WLSResults` returned with
-        `IVOptions.weight` has `augment()` but no such tests. For both
-        types, `predict(new_data=...)` needs only the regressor columns,
-        not the weight.
+        The post-estimation tests (for example `white_test()`) work as
+        on a regression fitted directly with `OLS` (or with `WLS` and the
+        same weight, for the `WLSResults` returned with
+        `IVOptions.weight`). `predict(new_data=...)` needs only the
+        regressor columns, not the weight.
 
         With `cov_type="cluster"` and a number of clusters that is larger
         than the slope coefficients of the structural equation but not

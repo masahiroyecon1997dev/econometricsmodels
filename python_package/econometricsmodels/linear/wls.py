@@ -411,7 +411,9 @@ class WLSResults:
         """White test for heteroskedasticity.
 
         On a WLS result the test is applied to the weighted residuals
-        `sqrt(w_i) * û_i`; see "Definitions: WLS" in the documentation.
+        `sqrt(w_i) * û_i`, and its auxiliary regression uses the original
+        independent variables, not the weighted ones; see the section "Post-estimation diagnostics" on the WLS "Definitions"
+        page of the documentation.
 
         Regresses the squared residuals on the independent variables,
         their squares and their pairwise products, and tests that all
@@ -425,8 +427,8 @@ class WLSResults:
         null and does not depend on `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the independent variables from the data
-        passed to `fit()`.
+        `fit()`. It re-reads the independent variables and the weight
+        column from the data passed to `fit()`.
 
         Args:
             statistic: `"lm"` (default) for the LM version
@@ -472,7 +474,9 @@ class WLSResults:
         """Breusch-Pagan test for heteroskedasticity.
 
         On a WLS result the test is applied to the weighted residuals
-        `sqrt(w_i) * û_i`; see "Definitions: WLS" in the documentation.
+        `sqrt(w_i) * û_i`, and its auxiliary regression uses the original
+        columns (`variables`), not the weighted ones; see the section "Post-estimation diagnostics" on the WLS "Definitions"
+        page of the documentation.
 
         Regresses the squared residuals on a constant and the columns
         named in `variables`, and tests that all slopes are zero. By
@@ -495,8 +499,8 @@ class WLSResults:
         `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()`.
+        `fit()`. It re-reads the variables and the weight column from the
+        data passed to `fit()`.
 
         Args:
             variables: List of column names of the data passed to `fit()`
@@ -557,8 +561,10 @@ class WLSResults:
     ) -> BreuschGodfreyTestResult:
         """Breusch-Godfrey test for serial correlation of the errors.
 
-        On a WLS result the test is applied to the weighted model; see
-        "Definitions: WLS" in the documentation.
+        On a WLS result the test is applied to the weighted model, in
+        which the independent variables are scaled by `sqrt(w_i)` and the
+        constant becomes the column `sqrt(w_i)`; see the section "Post-estimation diagnostics" on the WLS "Definitions"
+        page of the documentation.
 
         Regresses the residuals on the model's independent variables and
         on their own lags 1 to `nlags`, and tests that the lag
@@ -573,8 +579,8 @@ class WLSResults:
         does not depend on `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the independent variables and the `time`
-        column from the data passed to `fit()`.
+        `fit()`. It re-reads the independent variables, the weight column
+        and the `time` column from the data passed to `fit()`.
 
         The row order is never assumed to be the time order, so there is
         no default for `time`. Only the order of the `time` values is
@@ -630,7 +636,8 @@ class WLSResults:
         """Jarque-Bera test for normality of the residuals.
 
         On a WLS result the test is applied to the weighted residuals
-        `sqrt(w_i) * û_i`; see "Definitions: WLS" in the documentation.
+        `sqrt(w_i) * û_i`; see the section "Post-estimation diagnostics" on the WLS "Definitions"
+        page of the documentation.
 
         The statistic is `n / 6 * (S² + (K - 3)² / 4)`, where `n` is the
         number of observations and `S` and `K` are the skewness and the
@@ -677,8 +684,11 @@ class WLSResults:
     ) -> ResetTestResult:
         """RESET test (Ramsey) for functional form misspecification.
 
-        On a WLS result the test is applied to the weighted model; see
-        "Definitions: WLS" in the documentation.
+        On a WLS result the test is applied to the weighted model, in
+        which the independent variables and the fitted values are scaled
+        by `sqrt(w_i)` and the constant becomes the column `sqrt(w_i)`;
+        see the section "Post-estimation diagnostics" on the WLS "Definitions"
+        page of the documentation.
 
         Adds the powers `powers` of the fitted values to the model's
         independent variables and tests that their coefficients are all
@@ -706,8 +716,8 @@ class WLSResults:
         `(2, 4)`); `linear_reset()` does not center.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the model's independent variables from the
-        data passed to `fit()`.
+        `fit()`. It re-reads the model's independent variables and the
+        weight column from the data passed to `fit()`.
 
         Args:
             powers: The powers of the fitted values to add: a tuple or
@@ -760,8 +770,10 @@ class WLSResults:
     ) -> DurbinWatsonTestResult:
         """Durbin-Watson test for first-order serial correlation.
 
-        On a WLS result the test is applied to the weighted model; see
-        "Definitions: WLS" in the documentation.
+        On a WLS result the test is applied to the weighted model, in
+        which the independent variables are scaled by `sqrt(w_i)` and the
+        constant becomes the column `sqrt(w_i)`; see the section "Post-estimation diagnostics" on the WLS "Definitions"
+        page of the documentation.
 
         The statistic is `d = sum((u_t - u_(t-1))^2) / sum(u_t^2)`, with
         the residuals `u` taken in the order of the `time` column. It is
@@ -794,8 +806,8 @@ class WLSResults:
         The test does not depend on `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the independent variables and the `time`
-        column from the data passed to `fit()`. The row order is never
+        `fit()`. It re-reads the independent variables, the weight column
+        and the `time` column from the data passed to `fit()`. The row order is never
         assumed to be the time order, so `time` is required; only the
         order of its values is used. A cross-sectional data set has no
         meaningful order.

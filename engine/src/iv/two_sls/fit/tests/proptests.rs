@@ -2,9 +2,10 @@
 //! `prop_assume!`によるフルランク安全弁）だが、IV固有の不変条件（操作変数の張る空間のみへの
 //! 依存・丁度識別の閉形式解）を検証する。ケース生成は`common::proptest_support`。
 
-use crate::iv::common::IvEstimate;
+use crate::iv::common::proptest_support::IvCase;
 use crate::iv::common::proptest_support::assert_approx_eq;
 use crate::iv::common::proptest_support::iv_case_strategy;
+use crate::iv::common::{IvEstimate, IvInput};
 use crate::iv::two_sls::TwoSlsEstimator;
 use crate::linear::ols::CovType;
 use proptest::prelude::*;
@@ -148,4 +149,113 @@ proptest! {
             assert_approx_eq(*scaled.std_errors().get(j, 0), c.abs() * *base.std_errors().get(j, 0), &format!("se[{j}]"));
         }
     }
+
+    /// 重みを定数倍しても、係数・標準誤差・過剰識別検定は変わらない（重みは正規化しない）。
+    #[test]
+    fn weighted_estimates_are_invariant_to_a_constant_factor_of_the_weights(
+        case in iv_case_strategy(false),
+        base_weights in proptest::collection::vec(0.2f64..5.0, 80),
+        factor in prop_oneof![1e-6f64..1e-2, 1e2f64..1e6],
+    ) {
+        let n = case.nobs();
+        let weights: Vec<f64> = base_weights[..n].to_vec();
+        let scaled: Vec<f64> = weights.iter().map(|w| w * factor).collect();
+        let a = TwoSlsEstimator::fit(weighted_input(&case, &weights, false), CovType::Hc0, 0.95);
+        let b = TwoSlsEstimator::fit(weighted_input(&case, &scaled, false), CovType::Hc0, 0.95);
+        prop_assume!(a.is_ok() && b.is_ok());
+        let (a, b) = (a.unwrap(), b.unwrap());
+        for j in 0..a.params().nrows() {
+            assert_approx_eq(*b.params().get(j, 0), *a.params().get(j, 0), &format!("beta[{j}]"));
+            assert_approx_eq(*b.std_errors().get(j, 0), *a.std_errors().get(j, 0), &format!("se[{j}]"));
+        }
+        if let (Some(ja), Some(jb)) = (a.overid_statistic(), b.overid_statistic()) {
+            assert_approx_eq(jb, ja, "overid");
+        }
+    }
+
+    /// 観測の並び順を逆にしても（重みも一緒に並べ替える）、係数・標準誤差は変わらない。
+    #[test]
+    fn weighted_estimates_are_invariant_to_the_order_of_observations(
+        case in iv_case_strategy(false),
+        base_weights in proptest::collection::vec(0.2f64..5.0, 80),
+    ) {
+        let n = case.nobs();
+        let weights: Vec<f64> = base_weights[..n].to_vec();
+        let a = TwoSlsEstimator::fit(weighted_input(&case, &weights, false), CovType::Hc1, 0.95);
+        let b = TwoSlsEstimator::fit(weighted_input(&case, &weights, true), CovType::Hc1, 0.95);
+        prop_assume!(a.is_ok() && b.is_ok());
+        let (a, b) = (a.unwrap(), b.unwrap());
+        for j in 0..a.params().nrows() {
+            assert_approx_eq(*b.params().get(j, 0), *a.params().get(j, 0), &format!("beta[{j}]"));
+            assert_approx_eq(*b.std_errors().get(j, 0), *a.std_errors().get(j, 0), &format!("se[{j}]"));
+        }
+    }
+
+    /// 整数の重みの点推定は、各行を重みの回数だけ複製した重みなしのデータの2SLSと一致する
+    /// （標準誤差は自由度が違うので比べない）。
+    #[test]
+    fn integer_weights_equal_replicating_the_rows_for_the_point_estimate(
+        case in iv_case_strategy(false),
+        counts in proptest::collection::vec(1usize..=4, 80),
+    ) {
+        let n = case.nobs();
+        let counts = &counts[..n];
+        let weights: Vec<f64> = counts.iter().map(|&c| c as f64).collect();
+        let replicate = |column: &[f64]| -> Vec<f64> {
+            column
+                .iter()
+                .zip(counts)
+                .flat_map(|(&v, &c)| std::iter::repeat_n(v, c))
+                .collect()
+        };
+        let replicated = |columns: &[Vec<f64>]| -> Vec<Vec<f64>> {
+            columns.iter().map(|c| replicate(c)).collect()
+        };
+        let plain = IvInput::from_columns(
+            &replicate(&case.y),
+            &replicated(&case.x_exog),
+            (0..case.x_exog.len()).map(|j| format!("x{j}")).collect(),
+            &replicated(&case.x_endog),
+            (0..case.x_endog.len()).map(|j| format!("e{j}")).collect(),
+            &replicated(&case.z),
+            (0..case.z.len()).map(|j| format!("z{j}")).collect(),
+            true,
+            "y".to_string(),
+        )
+        .unwrap();
+        let a = TwoSlsEstimator::fit(weighted_input(&case, &weights, false), CovType::Classical, 0.95);
+        let b = TwoSlsEstimator::fit(plain, CovType::Classical, 0.95);
+        prop_assume!(a.is_ok() && b.is_ok());
+        let (a, b) = (a.unwrap(), b.unwrap());
+        for j in 0..a.params().nrows() {
+            assert_approx_eq(*a.params().get(j, 0), *b.params().get(j, 0), &format!("beta[{j}]"));
+        }
+    }
+}
+
+/// `case`の列と`weights`から重み付きの`IvInput`を作る。`reversed`なら観測の並びを逆にする（重みも）。
+fn weighted_input(case: &IvCase, weights: &[f64], reversed: bool) -> IvInput {
+    let order = |column: &[f64]| -> Vec<f64> {
+        if reversed {
+            column.iter().rev().copied().collect()
+        } else {
+            column.to_vec()
+        }
+    };
+    let ordered =
+        |columns: &[Vec<f64>]| -> Vec<Vec<f64>> { columns.iter().map(|c| order(c)).collect() };
+    IvInput::from_columns_weighted(
+        &order(&case.y),
+        &ordered(&case.x_exog),
+        (0..case.x_exog.len()).map(|j| format!("x{j}")).collect(),
+        &ordered(&case.x_endog),
+        (0..case.x_endog.len()).map(|j| format!("e{j}")).collect(),
+        &ordered(&case.z),
+        (0..case.z.len()).map(|j| format!("z{j}")).collect(),
+        true,
+        "y".to_string(),
+        &order(weights),
+        "w".to_string(),
+    )
+    .unwrap()
 }

@@ -726,9 +726,10 @@ error.rs`）:
 - **`c_stat()`は重みありの結果で`C_STATISTIC_WEIGHT_NOT_SUPPORTED`**: 重み行列が重み付きデータで未定義（重み付きGMMの機能）。引数の検査の後、再推定の前に弾く。
   事後診断（`cragg_donald()`等）は`IVOptions.data_columns()`に`weight`が入るので、`Rebuilt`が`fit()`と同じ重みの`IvInput`を作り直す。
 - **テスト**: `tests/iv/test_iv_weighted_crosscheck.py`（linearmodels `IV2SLS(weights=)`と`ivreg2r::ivreg2(weights=)`。
-  フィクスチャ`iv_weighted_crosscheck.json`は広い重み・整数の重み・60群の集計データ×内生変数1個・2個。係数・標準誤差・Sargan/Hansen J・
-  Wu-Hausman・部分F・CD・KP rk LM）、`tests/iv/test_iv_weighted.py`（重み1の一致・定数倍の不変・手で`sqrt(w)`倍したデータとの一致（事後診断を含む）・
-  元の尺度の残差・第一段階がWLSと一致・pickle・検証）、engineの`two_sls/fit/tests/weighted.rs`（切片列を`1.0`に戻す変異で落ちることを確認済み）。
+  フィクスチャ`iv_weighted_crosscheck.json`は広い重み・整数の重み・60群の集計データ×内生変数1個・2個×設定9通り
+  （classical・hc0・hc1・cluster（重みがクラスター内で変動／一定）・hac、切片なしのclassical・hc0・hc1）。係数・標準誤差・共分散行列・
+  t値・p値・信頼区間・R²・調整済みR²・全体F・Sargan/Hansen J・Wu-Hausman・部分F・CD・KP rk LM）、`tests/iv/test_iv_weighted.py`（重み1の一致・定数倍の不変・手で`sqrt(w)`倍したデータとの一致（事後診断を含む）・
+  元の尺度の残差・第一段階がWLSと一致（全体Fを含む）・極端な定数倍と重みの幅・null/inf/文字列の重み・最小標本・pickle・検証）、engineの`two_sls/fit/tests/weighted.rs`（切片列を`1.0`に戻す変異で落ちることを確認済み）と`proptests.rs`（定数倍・並べ替えの不変、整数の重み＝行の複製。操作変数を`sqrt(w)`倍しない変異で失敗することを確認済み）。
   参照が無い: KP rk Wald F・有効F・MOP・Stock-Yogoの臨界値（`ivreg2r`はrobustでもCDを返す）。linearmodelsのWooldridge回帰ベース検定はχ²形式で、
   本実装のF形式（内生変数の数で割った値）と比べるときに自由度を掛ける。
 

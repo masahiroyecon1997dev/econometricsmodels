@@ -66,7 +66,10 @@ class IV:
             `x_endog` and `instruments`.
         options: Estimation options. Defaults to `IVOptions()`
             (`estimator="2sls"`, classical, with intercept,
-            confidence_level=0.95) when omitted.
+            confidence_level=0.95) when omitted. `IVOptions.weight`
+            names a column of analytic weights (2SLS only): it may not
+            be the same column as `y`, but it may also be one of
+            `x_exog`, `x_endog` or `instruments`.
 
     Examples:
         >>> import polars as pl
@@ -122,7 +125,10 @@ class IV:
                 chosen `estimator`/`gmm_type`/`cov_type` does not
                 use (e.g. `cluster` without `cov_type="cluster"`,
                 `gmm_max_iter` with a `gmm_type` other than
-                `"iterated"`), too few instruments for
+                `"iterated"`), a `weight` column that is the same as
+                `y`, contains a value that is not finite or not
+                strictly positive, or is given with
+                `estimator="gmm"`, too few instruments for
                 identification, or `y` constant with an intercept). A
                 subclass of `ValueError`.
             ComputationError: A problem was detected during
@@ -274,7 +280,9 @@ class IVResults:
         the actual endogenous variables rather than their first-stage
         fitted values).
 
-        A `polars.Series` named `residuals`.
+        A `polars.Series` named `residuals`. With `IVOptions.weight`
+        they are on the original scale, not multiplied by the square
+        root of the weight.
         """
         return self._raw.residuals
 
@@ -397,12 +405,16 @@ class IVResults:
 
     @property
     def r_squared(self) -> float:
-        """Coefficient of determination (R²)."""
+        """Coefficient of determination (R²).
+
+        With `IVOptions.weight`, the total sum of squares is the weighted
+        one (around the weighted mean when there is a constant).
+        """
         return self._raw.r_squared
 
     @property
     def adj_r_squared(self) -> float:
-        """Degrees-of-freedom-adjusted R²."""
+        """Degrees-of-freedom-adjusted R² (weighted like `r_squared`)."""
         return self._raw.adj_r_squared
 
     @property
@@ -583,13 +595,18 @@ class IVResults:
         instruments`, estimated by plain OLS. Returns the existing
         `OLSResults` type rather than a new IV-specific type — the
         first stage is a genuine, valid OLS regression in its own
-        right. When `IVOptions.weight` is given, each regression is
-        instead the WLS regression with the same weight and the values
-        are `WLSResults` (the R-squared and the log-likelihood are the
-        weighted ones, and `residuals` are on the original scale). Its
-        `f_statistic`/`f_p_value` include `x_exog`'s
-        contribution and are **not** the weak-instrument partial
-        F-statistic (`weak_instrument_f_statistics`).
+        right. The `f_statistic`/`f_p_value` of each regression include
+        `x_exog`'s contribution and are **not** the weak-instrument
+        partial F-statistic (`weak_instrument_f_statistics`).
+
+        When `IVOptions.weight` is given, each regression is instead
+        the WLS regression with the same weight, and the values are
+        `WLSResults`: the R-squared and the log-likelihood are the
+        weighted ones and `residuals` are on the original scale. Like
+        the `OLSResults` here, these results keep no training data, so
+        `augment()` without `new_data` raises `ValidationError`;
+        `predict(new_data=...)` needs only the regressor columns, not
+        the weight.
 
         With `cov_type="cluster"` and a number of clusters that is larger
         than the slope coefficients of the structural equation but not
@@ -771,8 +788,10 @@ class IVResults:
             ValidationError: Neither argument is given, a list is empty or
                 repeats a name, a name in `variables` is not in `x_endog`,
                 a name in `instruments` is not among the excluded
-                instruments, or so many instruments are tested that fewer
-                excluded instruments than endogenous variables remain.
+                instruments, so many instruments are tested that fewer
+                excluded instruments than endogenous variables remain, or
+                the model was fitted with `IVOptions.weight` (the weight
+                matrix is not defined for weighted data).
             ComputationError: The statistic is undefined for these data, for
                 example because the instruments are collinear, or because
                 there are fewer clusters than the columns of the full

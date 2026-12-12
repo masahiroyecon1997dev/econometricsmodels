@@ -327,3 +327,107 @@ def test_c_stat_is_rejected_for_a_weighted_fit(data):
     result = _fit(data, weight="w")
     with raises_error(ErrorCode.C_STATISTIC_WEIGHT_NOT_SUPPORTED):
         result.c_stat(variables=["q1"])
+
+
+@pytest.mark.parametrize("factor", [1e-8, 1e8])
+def test_extreme_constant_factors_of_the_weights_change_nothing(data, factor):
+    base = _fit(data, "hc1", weight="w")
+    scaled = _fit(
+        data.with_columns((pl.col("w") * factor).alias("w2")),
+        "hc1",
+        weight="w2",
+    )
+    for name, value in base.params.items():
+        _assert_close(scaled.params[name], value, 1e-8, name)
+        _assert_close(
+            scaled.std_errors[name], base.std_errors[name], 1e-8, name
+        )
+    _assert_close(scaled.r_squared, base.r_squared, 1e-8)
+    _assert_close(scaled.wald_statistic, base.wald_statistic, 1e-7)
+    _assert_close(scaled.overid_statistic, base.overid_statistic, 1e-7)
+    _assert_close(
+        scaled.cragg_donald().statistic, base.cragg_donald().statistic, 1e-7
+    )
+
+
+def test_a_wide_spread_of_weights_matches_the_manually_scaled_fit(data):
+    # 最大と最小の重みの比が約1e9。スケール後のデータの条件が悪くても、手で`sqrt(w)`倍した
+    # データの2SLSと同じ行列を解くので、同じ値になる。
+    spread = data.with_columns(
+        pl.Series("w", np.exp(np.linspace(-10.0, 10.0, data.height))),
+    )
+    weighted = _fit(spread, weight="w")
+    manual = _fit_scaled(spread)
+    for name, value in weighted.params.items():
+        scaled_name = {"const": "c_s"}.get(name, name + "_s")
+        _assert_close(manual.params[scaled_name], value, 1e-8, name)
+        _assert_close(
+            manual.std_errors[scaled_name],
+            weighted.std_errors[name],
+            1e-8,
+            name,
+        )
+
+
+def test_infinite_weight_is_rejected(data):
+    n = data.height
+    frame = data.with_columns(pl.Series("w", [1.0] * (n - 1) + [float("inf")]))
+    with raises_error(ErrorCode.COLUMN_NON_FINITE, column="w"):
+        _fit(frame, weight="w")
+
+
+def test_null_weight_is_rejected(data):
+    n = data.height
+    frame = data.with_columns(pl.Series("w", [1.0] * (n - 1) + [None]))
+    with raises_error(ErrorCode.COLUMN_CONTAINS_NULL, column="w"):
+        _fit(frame, weight="w")
+
+
+def test_non_numeric_weight_is_rejected(data):
+    frame = data.with_columns(pl.Series("w", ["a", "b"] * (data.height // 2)))
+    with raises_error(ErrorCode.COLUMN_UNSUPPORTED_DTYPE, column="w"):
+        _fit(frame, weight="w")
+
+
+def test_first_stage_overall_f_equals_the_wls_f(data):
+    first = _fit(data, "hc1", weight="w").first_stage()["q1"]
+    wls = WLS(
+        data,
+        "q1",
+        [*X_EXOG, *INSTRUMENTS],
+        "w",
+        options=WLSOptions(cov_type="hc1"),
+    ).fit()
+    assert first.f_statistic is not None
+    _assert_close(first.f_statistic, wls.f_statistic, 1e-10, "f_statistic")
+    _assert_close(first.f_p_value, wls.f_p_value, 1e-10, "f_p_value")
+    assert (first.f_df_num, first.f_df_denom) == (wls.f_df_num, wls.f_df_denom)
+    assert first.df_resid == wls.df_resid
+
+
+def test_weighted_first_stage_predicts_without_a_weight_column(data):
+    first = _fit(data, weight="w").first_stage()["q1"]
+    new_data = data.select([*X_EXOG, *INSTRUMENTS]).head(5)
+    predicted = first.predict(new_data=new_data)
+    p = first.params
+    expected = p["const"] + sum(
+        p[c] * new_data[c] for c in [*X_EXOG, *INSTRUMENTS]
+    )
+    np.testing.assert_allclose(
+        predicted.to_numpy(), expected.to_numpy(), rtol=1e-12, atol=1e-12
+    )
+
+
+def test_smallest_weighted_sample_and_one_observation_fewer(data):
+    # x_exogなし・切片あり・内生変数1個・操作変数1個なら、構造方程式は3係数ではなく2係数
+    # （`const`・`q1`）、第一段階は2係数で、n=3が最小（残差の自由度が1）。
+    tiny = data.select(["y", "q1", "z1", "w"]).head(3)
+
+    def fit(frame: pl.DataFrame):
+        return IV(
+            frame, "y", [], ["q1"], ["z1"], options=IVOptions(weight="w")
+        ).fit()
+
+    assert fit(tiny).df_resid == 1
+    with raises_error(ErrorCode.INSUFFICIENT_OBSERVATIONS):
+        fit(tiny.head(2))

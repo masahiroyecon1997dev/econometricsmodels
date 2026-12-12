@@ -250,6 +250,25 @@ mod tests {
     use super::*;
     use polars::df;
 
+    #[test]
+    fn intercept_column_follows_has_intercept_and_sqrt_weights() {
+        let sqrt_weights = [1.0, 2.0, 3.0];
+        for weights in [None, Some(&sqrt_weights[..])] {
+            assert!(matches!(
+                intercept_column(false, weights),
+                InterceptColumn::Absent
+            ));
+        }
+        assert!(matches!(
+            intercept_column(true, None),
+            InterceptColumn::Ones
+        ));
+        let InterceptColumn::Values(values) = intercept_column(true, Some(&sqrt_weights)) else {
+            panic!("expected Values for a weighted model with an intercept");
+        };
+        assert_eq!(values, &sqrt_weights);
+    }
+
     /// `unwrap()`/`expect()`は使わない：`PyErr`の`Debug`実装（`unwrap()`失敗時の
     /// panicメッセージ生成に使われる）はGIL取得を要求し、GIL未初期化のこのテスト
     /// 環境では二重パニック（テストバイナリ全体がSIGABRTでクラッシュし、他のテスト

@@ -422,12 +422,12 @@ pub(crate) fn run_jarque_bera_test<M: DiagnosticModel>(
     py: Python<'_>,
 ) -> PyResult<JarqueBeraTestOutput> {
     // 残差だけから計算する。重みを使うモデルだけ、重みの列を読んで重み付き残差にする。
-    let weight_frame = match model.weight_name() {
-        Some(name) => {
-            let source = model.retained_source(py)?;
-            Some(select_columns(&source, "data", &[name.to_string()])?.frame)
-        }
-        None => None,
+    let weight_names = with_weight_column(model, Vec::new());
+    let weight_frame = if weight_names.is_empty() {
+        None
+    } else {
+        let source = model.retained_source(py)?;
+        Some(select_columns(&source, "data", &weight_names)?.frame)
     };
     py.detach(|| {
         let sqrt_weights = match &weight_frame {

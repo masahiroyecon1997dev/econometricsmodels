@@ -26,6 +26,8 @@ pub(super) struct GmmCovariance {
     pub(super) wald: WaldCoordinates,
     /// `cov_type=Hac`のとき実際に使われたラグ数。それ以外では`None`。
     pub(super) hac_lags_used: Option<usize>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`。`Cluster`以外では`None`。
+    pub(super) n_clusters: Option<usize>,
 }
 
 /// GMMのサンドイッチ型係数分散共分散行列
@@ -57,6 +59,7 @@ pub(super) fn sandwich_covariance(
     let l = z.ncols();
     let k = x.ncols();
     let mut hac_lags_used = None;
+    let mut n_clusters = None;
 
     let omega_hat = match cov_type {
         CovType::Classical => {
@@ -90,6 +93,7 @@ pub(super) fn sandwich_covariance(
             let groups = groups.as_ref().ok_or(CommonError::MissingClusterColumn {
                 setting: ClusterSetting::CovType,
             })?;
+            n_clusters = Some(groups.n_groups());
             gmm_cluster_omega(z, residuals, n, k, l, groups)
         }
     };
@@ -99,6 +103,7 @@ pub(super) fn sandwich_covariance(
         cov_params,
         wald,
         hac_lags_used,
+        n_clusters,
     })
 }
 

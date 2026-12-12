@@ -171,6 +171,7 @@ pub(super) fn fit_fe_two_sls<T>(
         cov_params: meat,
         df_inference,
         dk_bandwidth_used,
+        n_clusters,
     } = panel_cov_params(
         &cov_type,
         &PanelCovInput {
@@ -278,6 +279,7 @@ pub(super) fn fit_fe_two_sls<T>(
         df_resid,
         df_inference,
         dk_bandwidth_used,
+        n_clusters,
         n_groups,
         std_errors,
         cov_params,

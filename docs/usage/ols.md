@@ -52,6 +52,8 @@ result = OLS(df, y="y", x=["x1"], options=options).fit()
 
 When `hac_lags` is omitted, the number of lags is chosen automatically as `floor(4 * (n / 100) ** (2 / 9))`. The lag count actually used (the explicit `hac_lags` or the automatic value) is available as `result.hac_lags_used`, which is `None` for any other `cov_type`.
 
+With `cov_type="cluster"`, `result.n_clusters` is the number of clusters `G` (the p-values and confidence intervals use `G - 1` degrees of freedom, as in `result.stat_df`) and `result.cluster_used` is the name of the cluster column. Both are `None` for any other `cov_type`.
+
 See [Options and results](../api/ols.md) for the full list of available options.
 
 ## Choosing the type of standard error

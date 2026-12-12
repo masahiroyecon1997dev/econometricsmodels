@@ -202,6 +202,7 @@ pub(super) fn fit_re(
         cov_params: meat,
         df_inference,
         dk_bandwidth_used,
+        n_clusters,
     } = panel_cov_params(
         &cov_type,
         &PanelCovInput {
@@ -325,6 +326,7 @@ pub(super) fn fit_re(
         theta_by_time,
         n_periods,
         dk_bandwidth_used,
+        n_clusters,
         df_resid,
         df_model,
         f_test,

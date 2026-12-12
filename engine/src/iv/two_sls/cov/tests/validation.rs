@@ -121,6 +121,9 @@ fn fit_succeeds_when_cluster_count_is_between_structural_and_first_stage_slopes(
 
     let classical =
         TwoSlsEstimator::fit(nontrivial_x_exog_input(), CovType::Classical, 0.95).unwrap();
+    // クラスター数は`cov_type=Cluster`のときだけ出る（推論の自由度は`G-1`）。
+    assert_eq!(estimator.n_clusters(), Some(3));
+    assert_eq!(classical.n_clusters(), None);
     assert_eq!(
         estimator.weak_instrument_f_statistics(),
         classical.weak_instrument_f_statistics()

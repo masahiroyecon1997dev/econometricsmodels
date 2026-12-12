@@ -319,6 +319,7 @@ fn re_estimator_fit_cluster_by_entity_matches_fixest_style_correction() {
     // このテストで検証する）。
     assert_eq!(re.df_resid(), 5);
     assert_eq!(re.df_inference(), 2);
+    assert_eq!(re.n_clusters(), Some(3));
     assert_eq!(re.stat_dist(), inference::StatDist::T { df: 2 });
 }
 

@@ -252,6 +252,15 @@ pub struct WLSResult {
     /// `None` unless `cov_type="hac"`.
     #[pyo3(get)]
     pub hac_lags_used: Option<i64>,
+    /// Number of clusters `G` used by the cluster-robust covariance (the p-values and
+    /// confidence intervals use `G - 1` degrees of freedom). `None` unless
+    /// `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// Name of the cluster column actually used (echoes `WLSOptions.cluster`). `None`
+    /// unless `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub cluster_used: Option<String>,
     #[pyo3(get)]
     pub r_squared: f64,
     #[pyo3(get)]
@@ -314,6 +323,8 @@ crate::shared::pickle::impl_pickle_state!(WLSResult {
     n_obs,
     cov_type,
     hac_lags_used,
+    n_clusters,
+    cluster_used,
     r_squared,
     adj_r_squared,
     f_statistic,
@@ -528,6 +539,8 @@ fn fit_frame(
         n_obs: estimator.input().nobs(),
         cov_type: cov_kind.name().to_string(),
         hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        cluster_used: estimator.n_clusters().and(options.cluster.clone()),
         // r_squared/adj_r_squared/log_likelihood/aic/bicは`estimator`（変換後データに対する
         // OLS）ではなく`wls_estimator`側の値を使う。元の（変換前の）y・weightsを使って
         // 計算し直したもので、`estimator`側の値は変換のヤコビアン補正等が欠けており

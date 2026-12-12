@@ -161,6 +161,16 @@ pub struct FEIVResult {
     /// number, whatever the kernel. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
     pub dk_bandwidth_used: Option<f64>,
+    /// Number of clusters `G` actually used: `Some` when `cov_type="cluster"` (the p-values and
+    /// confidence intervals then use `G - 1` degrees of freedom) or, with `estimator="gmm"` and
+    /// `gmm_type` `"two_step"`/`"iterated"`, `gmm_weight_type="cluster"` (both share `cluster`,
+    /// so the value is the same); `None` otherwise.
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// Name of the cluster column actually used (echoes `FEIVOptions.cluster`); `Some` under
+    /// the same condition as `n_clusters`, `None` otherwise.
+    #[pyo3(get)]
+    pub cluster_used: Option<String>,
     /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
     /// "parzen" or "qs". `None` unless `cov_type="dk"`.
     #[pyo3(get)]
@@ -267,6 +277,8 @@ crate::shared::pickle::impl_pickle_state!(FEIVResult {
     group_counts,
     cov_type,
     dk_bandwidth_used,
+    n_clusters,
+    cluster_used,
     dk_kernel_used,
     estimator,
     gmm_type,
@@ -323,6 +335,7 @@ impl FEIVResult {
         first_stage: Vec<(String, FEResult)>,
         columns: FeIvColumns,
         cov_type_name: String,
+        cluster: Option<String>,
     ) -> PyResult<Self> {
         let FeIvColumns {
             x_exog,
@@ -362,6 +375,8 @@ impl FEIVResult {
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
             dk_bandwidth_used: estimator.dk_bandwidth_used(),
+            n_clusters: estimator.n_clusters().map(|g| g as i64),
+            cluster_used: estimator.n_clusters().and(cluster),
             dk_kernel_used: estimator
                 .dk_kernel_used()
                 .map(|kernel| dk_kernel_name(kernel).to_string()),
@@ -407,6 +422,7 @@ impl FEIVResult {
         first_stage: Vec<(String, FEResult)>,
         columns: FeIvColumns,
         cov_type_name: String,
+        cluster: Option<String>,
         gmm_type_name: String,
         weight_type_name: Option<String>,
     ) -> PyResult<Self> {
@@ -447,6 +463,8 @@ impl FEIVResult {
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
             dk_bandwidth_used: estimator.dk_bandwidth_used(),
+            n_clusters: estimator.n_clusters().map(|g| g as i64),
+            cluster_used: estimator.n_clusters().and(cluster),
             dk_kernel_used: estimator
                 .dk_kernel_used()
                 .map(|kernel| dk_kernel_name(kernel).to_string()),

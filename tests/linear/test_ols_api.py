@@ -481,6 +481,44 @@ def test_cluster_se_exceeds_classical_under_intra_cluster_correlation():
     assert ratio > 1.5, f"ratio={ratio}"
 
 
+# ── クラスターの実使用値（n_clusters, cluster_used） ──────────────────
+
+
+def _cluster_frame(dataset, n_groups):
+    """`dataset`に、`n_groups`個のクラスターに分けた列`g`を足す。"""
+    return dataset.with_columns(
+        (pl.int_range(pl.len()) % n_groups).cast(pl.String).alias("g")
+    )
+
+
+@pytest.mark.parametrize("n_groups", [5, 12])
+def test_n_clusters_and_cluster_used_echo_the_cluster_setting(
+    dataset, n_groups
+):
+    """クラスター数は列のユニーク数、列名は指定値で、`stat_df`は`G-1`。"""
+    df = _cluster_frame(dataset, n_groups)
+    res = OLS(
+        df,
+        y="y",
+        x=["x1", "x2"],
+        options=OLSOptions(cov_type="cluster", cluster="g"),
+    ).fit()
+    assert res.n_clusters == df["g"].n_unique() == n_groups
+    assert res.cluster_used == "g"
+    assert res.stat_df == res.n_clusters - 1
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "hc0", "hc3"])
+def test_n_clusters_and_cluster_used_are_none_unless_cluster(
+    dataset, cov_type
+):
+    res = OLS(
+        dataset, y="y", x=["x1", "x2"], options=OLSOptions(cov_type=cov_type)
+    ).fit()
+    assert res.n_clusters is None
+    assert res.cluster_used is None
+
+
 # ── HACの実使用ラグ数（hac_lags_used） ────────────────────────────────
 
 

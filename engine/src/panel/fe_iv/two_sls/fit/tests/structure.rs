@@ -209,6 +209,7 @@ fn clusters_not_above_the_first_stage_slopes_still_give_the_standard_errors() {
     };
     let (estimator, stages) = fit_with_stages(one_way_input(), FeEffects::OneWay, cov).unwrap();
     assert_eq!(estimator.df_inference(), 2);
+    assert_eq!(estimator.n_clusters(), Some(3));
     assert_eq!(stages[0].f_statistic(), None);
     for j in 0..3 {
         let se = *stages[0].std_errors().get(j, 0);

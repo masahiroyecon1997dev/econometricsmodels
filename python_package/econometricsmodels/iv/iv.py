@@ -176,7 +176,8 @@ class IVResults:
       `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
-    - Settings echoed back: `cov_type`, `hac_lags_used`.
+    - Settings echoed back: `cov_type`, `hac_lags_used`,
+      `n_clusters`, `cluster_used`.
     - Residuals: `residuals` (structural residuals).
     - Methods: `first_stage()` (one `OLSResults` per endogenous
       variable), `augment()` (the data plus a `"residuals"` column),
@@ -347,6 +348,23 @@ class IVResults:
         `"iterated"`, `gmm_weight_type="hac"` (both share `hac_lags`, so
         the value is the same); `None` otherwise."""
         return self._raw.hac_lags_used
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` actually used. Set when
+        `cov_type="cluster"` (then `stat_df` is `G - 1` for
+        `estimator="2sls"`) or, for
+        `estimator="gmm"` with `gmm_type` `"two_step"` or `"iterated"`,
+        `gmm_weight_type="cluster"` (both share `cluster`, so the value is
+        the same); `None` otherwise."""
+        return self._raw.n_clusters
+
+    @property
+    def cluster_used(self) -> str | None:
+        """Name of the cluster column actually used (the `cluster`
+        option). Set under the same condition as `n_clusters`; `None`
+        otherwise."""
+        return self._raw.cluster_used
 
     @property
     def estimator(self) -> Literal["2sls", "gmm"]:

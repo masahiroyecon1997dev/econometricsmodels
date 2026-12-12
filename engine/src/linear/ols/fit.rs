@@ -135,6 +135,7 @@ pub(super) fn fit_ols(
         cov_params: meat,
         df_inference,
         hac_lags_used,
+        n_clusters,
     } = compute_cov_params(
         &cov_type,
         design.q(),
@@ -223,6 +224,7 @@ pub(super) fn fit_ols(
         wald,
         df_inference,
         hac_lags_used,
+        n_clusters,
     })
 }
 

@@ -275,7 +275,8 @@ class FEIVResults:
     - Panel size: `n_obs`, `n_groups`.
     - Model size: `df_model`, `df_resid`.
     - Settings echoed back: `dep_var_name`, `cov_type`,
-      `dk_bandwidth_used`, `dk_kernel_used`.
+      `dk_bandwidth_used`, `dk_kernel_used`, `n_clusters`,
+      `cluster_used`.
     - Residuals: `residuals` (structural residuals of the
       within-transformed data).
     - Methods: `first_stage()` (one `FEResults` per endogenous
@@ -460,6 +461,22 @@ class FEIVResults:
         `dk_kernel` was not given), `"parzen"` or `"qs"` (quadratic
         spectral). `None` unless `cov_type="dk"`."""
         return self._raw.dk_kernel_used
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` actually used. Set when
+        `cov_type="cluster"` (then `stat_df` is `G - 1` for
+        `estimator="2sls"`) or, for `estimator="gmm"` with `gmm_type`
+        `"two_step"` or `"iterated"`, `gmm_weight_type="cluster"` (both
+        share `cluster`, so the value is the same); `None` otherwise."""
+        return self._raw.n_clusters
+
+    @property
+    def cluster_used(self) -> str | None:
+        """Name of the cluster column actually used (the `cluster`
+        option). Set under the same condition as `n_clusters`; `None`
+        otherwise."""
+        return self._raw.cluster_used
 
     @property
     def estimator(self) -> Literal["2sls", "gmm"]:

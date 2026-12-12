@@ -38,6 +38,7 @@ fn dk_without_lags_equals_clustering_by_time() {
         }
     }
     assert_eq!(estimator.df_inference(), 3);
+    assert_eq!(estimator.n_clusters(), None);
     assert_eq!(estimator.dk_bandwidth_used(), Some(0.0));
 }
 

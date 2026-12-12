@@ -119,6 +119,9 @@ pub struct GmmEstimator {
     /// 同じ`hac_lags`を渡すため通常は一致する）。`CovType::Hac`/`WeightType::Hac`の
     /// `lags`はユーザー指定値のまま変更しないため別フィールドで保持する。
     hac_lags_used: Option<usize>,
+    /// 実際に使われたクラスター数`G`。`cov_type=Cluster`、または点推定の重み`weight_type=Cluster`
+    /// （2段階・反復のみ）が該当するときに`Some`（両方該当する場合は`cov_type`側のグループ）。
+    n_clusters: Option<usize>,
     /// 標準誤差 (k, 1)。`cov_type`に応じたサンドイッチ型分散の対角成分の平方根。
     std_errors: Mat<f64>,
     /// 係数の分散共分散行列 (k, k)。`std_errors`はこの対角成分の平方根。
@@ -340,6 +343,10 @@ impl IvEstimate for GmmEstimator {
     /// 該当しなければ`None`。両方がHacで`lags`が異なる場合は`cov_type`側の値。
     fn hac_lags_used(&self) -> Option<usize> {
         self.hac_lags_used
+    }
+
+    fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
     }
 
     /// 最終推定値に基づく残差 `e = y - Xβ̂`（n, 1）。

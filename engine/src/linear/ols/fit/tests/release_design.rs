@@ -89,6 +89,7 @@ fn fit_releasing_design_matches_fit_for_every_cov_type() {
             borrowed.hac_lags_used(),
             "{label}"
         );
+        assert_eq!(released.n_clusters(), borrowed.n_clusters(), "{label}");
         assert_eq!(
             released.wald_test_last_columns(2).unwrap(),
             borrowed.wald_test_last_columns(2).unwrap(),

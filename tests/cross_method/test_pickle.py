@@ -86,6 +86,15 @@ def _fit_ols():
     return OLS(_frame(), y="y", x=["x1", "x2"]).fit()
 
 
+def _fit_ols_cluster():
+    return OLS(
+        _frame(),
+        y="y",
+        x=["x1", "x2"],
+        options=OLSOptions(cov_type="cluster", cluster="entity"),
+    ).fit()
+
+
 def _fit_wls():
     return WLS(_frame(), y="y", x=["x1", "x2"], weight="w").fit()
 
@@ -473,8 +482,8 @@ def _result_properties(result: object) -> dict[str, object]:
 
 @pytest.mark.parametrize(
     "fit",
-    [_fit_ols, _fit_wls, lambda: fit_re(_frame())],
-    ids=["ols", "wls", "re"],
+    [_fit_ols, _fit_ols_cluster, _fit_wls, lambda: fit_re(_frame())],
+    ids=["ols", "ols_cluster", "wls", "re"],
 )
 def test_wrapped_results_survive_pickle(fit) -> None:
     result = fit()
@@ -485,6 +494,37 @@ def test_wrapped_results_survive_pickle(fit) -> None:
     for name, value in properties.items():
         assert _same(value, getattr(clone, name)), name
     assert _same(result.params_table(), clone.params_table())
+
+
+@pytest.mark.parametrize(
+    "fit",
+    [
+        _fit_ols_cluster,
+        lambda: WLS(
+            _frame(),
+            y="y",
+            x=["x1", "x2"],
+            weight="w",
+            options=WLSOptions(cov_type="cluster", cluster="entity"),
+        ).fit(),
+        lambda: _fit_iv(cov_type="cluster", cluster="entity"),
+        lambda: fit_re(_frame(), cov_type="cluster", cluster="entity"),
+        lambda: FEIV(
+            _frame(),
+            y="y",
+            x_exog=["x2"],
+            x_endog=["x1"],
+            instruments=["z", "z2"],
+            effects=["entity"],
+            options=FEIVOptions(cov_type="cluster", cluster="entity"),
+        ).fit(),
+    ],
+    ids=["ols", "wls", "iv", "re", "fe_iv"],
+)
+def test_cluster_settings_survive_pickle(fit) -> None:
+    clone = pickle.loads(pickle.dumps(fit()))
+    assert clone.cluster_used == "entity"
+    assert clone.n_clusters == _frame()["entity"].n_unique()
 
 
 @pytest.mark.parametrize("fit", [_fit_ols, _fit_wls], ids=["ols", "wls"])

@@ -141,9 +141,14 @@ pub(super) fn fit_gmm(
         cov_params,
         wald,
         hac_lags_used: cov_hac_lags,
+        n_clusters: cov_n_clusters,
     } = sandwich_covariance(&cov_type, &x, &residuals, &solution, df_resid)?;
     // `cov_type=Hac`のラグ数は`weight_type=Hac`のラグ数より優先する。
     let hac_lags_used = cov_hac_lags.or(hac_lags_used);
+    // クラスター数も同じ優先順位（`cov_type`側が先、無ければ`weight_type=Cluster`のグループ）。
+    let n_clusters = cov_n_clusters.or(weight_cluster_codes
+        .as_ref()
+        .map(|groups| groups.n_groups()));
 
     let normal_dist = StandardNormal;
     let InferenceTable {
@@ -200,6 +205,7 @@ pub(super) fn fit_gmm(
         k,
         cov_type,
         hac_lags_used,
+        n_clusters,
         std_errors,
         cov_params,
         test_stats,

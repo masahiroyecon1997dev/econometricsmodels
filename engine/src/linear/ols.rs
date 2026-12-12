@@ -101,6 +101,8 @@ pub struct OlsEstimator {
     /// 経験則による自動計算の結果）。`CovType::Hac`の`lags`はユーザー指定値のまま
     /// 変更しないため別フィールドで保持する。`Hac`以外では`None`。
     hac_lags_used: Option<usize>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
+    n_clusters: Option<usize>,
 }
 
 impl OlsEstimator {
@@ -328,6 +330,11 @@ impl OlsEstimator {
     /// 未指定時に経験則で自動計算した値）。`Hac`以外は`None`。
     pub fn hac_lags_used(&self) -> Option<usize> {
         self.hac_lags_used
+    }
+
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference()`は`G-1`）。`Cluster`以外は`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
     }
 
     /// F統計量の自由度`(分子, 分母)`。`f_statistic()`が`None`のときは`None`。

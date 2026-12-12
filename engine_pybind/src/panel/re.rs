@@ -424,6 +424,15 @@ pub struct REResult {
     /// number, whatever the kernel. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
     pub dk_bandwidth_used: Option<f64>,
+    /// Number of clusters `G` used by the cluster-robust covariance (the p-values and
+    /// confidence intervals use `G - 1` degrees of freedom). `None` unless
+    /// `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// Name of the cluster column actually used (echoes `REOptions.cluster`). `None` unless
+    /// `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub cluster_used: Option<String>,
     /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
     /// "parzen" or "qs". `None` unless `cov_type="dk"`.
     #[pyo3(get)]
@@ -513,6 +522,8 @@ crate::shared::pickle::impl_pickle_state!(REResult {
     theta_time,
     cov_type,
     dk_bandwidth_used,
+    n_clusters,
+    cluster_used,
     dk_kernel_used,
     f_statistic,
     f_p_value,
@@ -846,6 +857,8 @@ fn fit_frame(
             }),
         cov_type: cov_type_name,
         dk_bandwidth_used: estimator.dk_bandwidth_used(),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        cluster_used: estimator.n_clusters().and_then(|_| options.cluster.clone()),
         dk_kernel_used: estimator
             .dk_kernel_used()
             .map(|kernel| dk_kernel_name(kernel).to_string()),

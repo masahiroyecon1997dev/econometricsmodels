@@ -67,6 +67,15 @@ pub struct OLSResult {
     /// `None` unless `cov_type="hac"`.
     #[pyo3(get)]
     pub hac_lags_used: Option<i64>,
+    /// Number of clusters `G` used by the cluster-robust covariance (the p-values and
+    /// confidence intervals use `G - 1` degrees of freedom). `None` unless
+    /// `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// Name of the cluster column actually used (echoes `OLSOptions.cluster`). `None`
+    /// unless `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub cluster_used: Option<String>,
     #[pyo3(get)]
     pub r_squared: f64,
     #[pyo3(get)]
@@ -143,6 +152,8 @@ crate::shared::pickle::impl_pickle_state!(OLSResult {
     n_obs,
     cov_type,
     hac_lags_used,
+    n_clusters,
+    cluster_used,
     r_squared,
     adj_r_squared,
     f_statistic,
@@ -181,6 +192,8 @@ impl OLSResult {
             n_obs,
             cov_type,
             hac_lags_used,
+            n_clusters,
+            cluster_used,
             r_squared,
             adj_r_squared,
             f_statistic,
@@ -212,6 +225,8 @@ impl OLSResult {
             n_obs: *n_obs,
             cov_type: cov_type.clone(),
             hac_lags_used: *hac_lags_used,
+            n_clusters: *n_clusters,
+            cluster_used: cluster_used.clone(),
             r_squared: *r_squared,
             adj_r_squared: *adj_r_squared,
             f_statistic: *f_statistic,

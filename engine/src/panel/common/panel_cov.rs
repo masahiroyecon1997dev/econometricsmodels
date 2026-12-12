@@ -78,6 +78,8 @@ pub(crate) struct PanelCov {
     pub(crate) df_inference: usize,
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。
     pub(crate) dk_bandwidth_used: Option<f64>,
+    /// `Cluster`のとき、クラスター数`G`（`df_inference + 1`）。`Cluster`以外では`None`。
+    pub(crate) n_clusters: Option<usize>,
 }
 
 /// [`check_cov_requirements`]の材料。同名のフィールドの意味は[`PanelCovInput`]と同じ。
@@ -176,6 +178,7 @@ pub(crate) fn panel_cov_params(
         cov_params,
         df_inference: df_resid,
         dk_bandwidth_used: None,
+        n_clusters: None,
     };
 
     match cov_type {
@@ -225,6 +228,7 @@ pub(crate) fn panel_cov_params(
                 cov_params,
                 df_inference: n_groups - 1,
                 dk_bandwidth_used: None,
+                n_clusters: Some(n_groups),
             })
         }
         PanelCovType::Dk {
@@ -254,6 +258,7 @@ pub(crate) fn panel_cov_params(
                 cov_params,
                 df_inference: t_periods - 1,
                 dk_bandwidth_used: Some(bw),
+                n_clusters: None,
             })
         }
     }

@@ -233,7 +233,7 @@ class REResults:
     - Panel size: `n_obs`, `n_groups`.
     - Model size: `df_model`, `df_resid`, `dep_var_name`.
     - Settings echoed back: `cov_type`, `dk_bandwidth_used`,
-      `dk_kernel_used`.
+      `dk_kernel_used`, `n_clusters`, `cluster_used`.
     - Residuals: `residuals` (of the GLS-transformed regression).
     - Methods: `augment()` (the data plus a `"residuals"` column),
       `params_table()`.
@@ -517,6 +517,18 @@ class REResults:
         `dk_kernel` was not given), `"parzen"` or `"qs"` (quadratic
         spectral). `None` unless `cov_type="dk"`."""
         return self._raw.dk_kernel_used
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` behind the cluster-robust covariance;
+        `stat_df` is `G - 1`. `None` unless `cov_type="cluster"`."""
+        return self._raw.n_clusters
+
+    @property
+    def cluster_used(self) -> str | None:
+        """Name of the cluster column actually used (the `cluster`
+        option). `None` unless `cov_type="cluster"`."""
+        return self._raw.cluster_used
 
     @property
     def f_statistic(self) -> float | None:

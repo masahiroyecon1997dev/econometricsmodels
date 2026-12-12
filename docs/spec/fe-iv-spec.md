@@ -62,8 +62,9 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 
 `FEIVResults(raw)`は2SLSの項目に加えて`estimator`・`gmm_type`・`gmm_weight_type`（`one_step`と2SLSは`None`）・`n_iter`・`converged`を持つ。
 `weak_instrument_f_statistics`・`first_stage()`の`x_endog`の順は、`_lib`の結果が保証する（`IVResults`と同じ。
-`iv-spec.md`3.10節）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`dk_kernel_used`・`residuals`、
+`iv-spec.md`3.10節）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`dk_kernel_used`・`n_clusters`・`cluster_used`・`residuals`、
 Wald F（`wald_*`）、`first_stage()`（`dict[str, FEResults]`）、`weak_instrument_f_*`・`overid_*`（`cov_type`に追従。3.4）・`wu_hausman_*`、R²3つ、`fixed_effects()`、
+`n_clusters`・`cluster_used`は`cov_type="cluster"`、またはFE-GMMで`gmm_weight_type="cluster"`のときだけ値を持つ（`iv-spec.md`と同じ規則）。
 診断メソッド`cragg_donald()`・`kleibergen_paap()`・`effective_f(*, alpha)`（3.4）を持つ。`log_likelihood`・AIC・BICは出さない。
 
 `estimator="gmm"`の結果の推論は`stat_dist="normal"`（`stat_df`は`None`）、`wald_*`は`wald_dist="chi2"`（`wald_df_denom`は`None`、`wald_df_num`は`k`。Waldは`k`で割らない）、

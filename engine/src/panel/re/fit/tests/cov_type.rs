@@ -462,6 +462,7 @@ fn re_estimator_fit_f_statistic_with_two_slopes_matches_wald_test_last_columns_f
 
     assert_eq!(re.f_df(), Some((2, re.df_inference())));
     assert_eq!(re.df_inference(), re.df_resid());
+    assert_eq!(re.n_clusters(), None);
 }
 
 /// 1-way・2-wayの全`cov_type`で、`cov_params()`が対称で、対角の平方根が`std_errors()`と

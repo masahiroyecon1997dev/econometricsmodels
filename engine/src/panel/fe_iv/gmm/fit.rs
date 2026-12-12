@@ -240,6 +240,7 @@ pub(super) fn fit_fe_gmm<T>(
     let PanelMoment {
         omega: omega_tilde,
         dk_bandwidth_used,
+        n_clusters: cov_n_clusters,
     } = panel_moment_covariance(
         &cov_type,
         &PanelMomentInput {
@@ -254,6 +255,10 @@ pub(super) fn fit_fe_gmm<T>(
         },
     )?;
     let (cov_params, wald_coordinates) = solution.covariance(&omega_tilde);
+    // クラスター数は`cov_type`側が先、無ければ`weight_type=Cluster`のグループ（IVのGMMと同じ優先順位）。
+    let n_clusters = cov_n_clusters.or(weight_cluster_codes
+        .as_ref()
+        .map(|groups| groups.n_groups()));
 
     let normal = StandardNormal;
     let InferenceTable {
@@ -331,6 +336,7 @@ pub(super) fn fit_fe_gmm<T>(
         n_groups,
         cov_type,
         dk_bandwidth_used,
+        n_clusters,
         std_errors,
         cov_params,
         test_stats,

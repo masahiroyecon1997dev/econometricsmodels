@@ -126,6 +126,11 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   （`hac_lags`は`cov_type`と`gmm_weight_type`で共用のため、両方がHacでも値は同じ。engine層では
   両者のラグが異なる場合`cov_type`側を優先する）。`first_stage()`の各`OLSResult`も同じ`cov_type`で
   推定されるため、HACなら同じ値を持つ。
+- **`n_clusters`・`cluster_used`**: 実際に使われたクラスター数`G`と`cluster`列名。`cov_type="cluster"`、または
+  `estimator="gmm"`かつ`gmm_type`が`two_step`/`iterated`で`gmm_weight_type="cluster"`のとき値を持ち、
+  それ以外は`None`（`cluster`は`cov_type`と`gmm_weight_type`で共用のため、両方がクラスターでも`G`は同じ。
+  engine層では`cov_type`側のグループを優先する）。2SLSの`stat_df`は`G-1`。`first_stage()`の各`OLSResult`も
+  同じ`cov_type`・`cluster`で推定されるため、クラスターなら同じ値を持つ。
 - **`estimator`**: `IVOptions.estimator`を正規化した小文字文字列（`"2sls"`/`"gmm"`）。
   常に反映される。
 - **`gmm_weight_type`**: 型は`Option<String>`。`estimator="gmm"`のときだけ

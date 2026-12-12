@@ -89,6 +89,8 @@ FE固有の内容のみを記載する。
   未指定なら`resolve_dk_bandwidth`が`floor(4*(t/100)^(2/9))`で解決した値、`t`は`dk_time`のユニーク数）。
   `dk`以外は`None`。OLS/IVの`hac_lags_used`とは基準が観測数`n`でなく時点数`t`のため別名にしている。
   整数値でもカーネルによらず`float`（カーネルで型が変わると扱いにくい）。
+- **`n_clusters`・`cluster_used`**: `cov_type="cluster"`のとき`cluster`列のクラスター数`G`と列名（それ以外は`None`）。
+  `stat_df`は`G-1`で、`G`は`panel_cov_params`が検証して返す値をそのまま保持する（`effects`の列でなくても同じ）。
 - **`dk_kernel_used`**: `cov_type="dk"`のとき使われたカーネルの名前（未指定でも`"bartlett"`が入る）。
   `dk`以外は`None`。`dk_bandwidth`の意味がカーネルで変わる（下記3.3節）ので、結果だけで読めるようにする。
 - **`n_groups`は`effects`の列名をキーにした`dict[str, int]`**（`effects`の順。項目数は`effects`の

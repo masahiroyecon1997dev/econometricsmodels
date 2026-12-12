@@ -107,6 +107,8 @@ pub struct TwoSlsEstimator {
     /// 経験則で自動計算した値）。`CovType::Hac`の`lags`はユーザー指定値のまま変更しない
     /// ため別フィールドで保持する。`Hac`以外では`None`。
     hac_lags_used: Option<usize>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
+    n_clusters: Option<usize>,
     df_model: usize,
     r_squared: f64,
     adj_r_squared: f64,
@@ -254,6 +256,10 @@ impl IvEstimate for TwoSlsEstimator {
     /// 未指定時に経験則で自動計算した値）。`Hac`以外は`None`。
     fn hac_lags_used(&self) -> Option<usize> {
         self.hac_lags_used
+    }
+
+    fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
     }
 
     /// 構造残差 `e = y - Xβ̂`（n, 1）。モジュール冒頭のdocコメント参照

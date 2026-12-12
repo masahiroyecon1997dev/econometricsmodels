@@ -54,6 +54,8 @@ fn fit_computes_cluster_weighted_estimate_matching_manual_formula() {
         0.95,
     )
     .unwrap();
+    // `cov_type`がクラスターでなくても、重みのグループ数が`n_clusters`に出る。
+    assert_eq!(estimator.n_clusters(), Some(4));
 
     let z = Mat::from_fn(n, 3, |i, j| match j {
         0 => 1.0,
@@ -184,4 +186,63 @@ fn cluster_moment_covariance_is_bit_identical_to_the_string_keyed_btreemap_imple
             assert_eq!(actual.get(a, b).to_bits(), expected.get(a, b).to_bits());
         }
     }
+}
+
+/// `n_clusters()`の出どころ: `cov_type=Cluster`のグループが先、無ければ`weight_type=Cluster`のグループ、
+/// どちらも無い（1段階GMM・他の重みと他の`cov_type`）なら`None`。
+#[test]
+fn n_clusters_prefers_the_cov_type_groups_over_the_weight_groups() {
+    let (y, x_endog, z1, z2) = heteroskedastic_test_columns();
+    let n = y.len();
+    let make_input = || {
+        IvInput::from_columns(
+            &y,
+            &[],
+            vec![],
+            std::slice::from_ref(&x_endog),
+            vec!["endog1".to_string()],
+            &[z1.clone(), z2.clone()],
+            vec!["z1".to_string(), "z2".to_string()],
+            true,
+            "y".to_string(),
+        )
+        .unwrap()
+    };
+    let codes = |g: usize| {
+        GroupCodes::from_labels_without_keys(
+            &(0..n)
+                .map(|i| format!("g{}", i / (n / g)))
+                .collect::<Vec<_>>(),
+        )
+    };
+    let cluster_weight = || WeightType::Cluster {
+        groups: Some(codes(4)),
+    };
+    let fit = |gmm_type: GmmType, cov_type: CovType| {
+        GmmEstimator::fit(make_input(), gmm_type, true, cov_type, 0.95).unwrap()
+    };
+
+    // cov_typeとweightの両方がクラスター: cov_type側のグループ数（8）が出る。
+    let both = fit(
+        GmmType::TwoStep {
+            weight: cluster_weight(),
+        },
+        CovType::Cluster {
+            groups: Some(codes(8)),
+        },
+    );
+    assert_eq!(both.n_clusters(), Some(8));
+    // cov_typeだけがクラスター。
+    let cov_only = fit(
+        GmmType::TwoStep {
+            weight: WeightType::Robust,
+        },
+        CovType::Cluster {
+            groups: Some(codes(8)),
+        },
+    );
+    assert_eq!(cov_only.n_clusters(), Some(8));
+    // 1段階GMMは重みを持たないので、cov_typeがクラスターでなければ`None`。
+    let one_step = fit(GmmType::OneStep, CovType::Classical);
+    assert_eq!(one_step.n_clusters(), None);
 }

@@ -120,7 +120,13 @@ fn fit_frame(
         |_, estimator| {
             let df_resid = estimator.df_resid();
             (
-                ols_estimator_to_result(&estimator, cov_type_name.clone()),
+                ols_estimator_to_result(
+                    &estimator,
+                    cov_type_name.clone(),
+                    // 第一段階も構造方程式と同じ`cov_type`・`cluster`で推定する（列名は
+                    // `n_clusters`が`Some`のときだけ結果に出る）。
+                    options.cluster.clone(),
+                ),
                 df_resid,
             )
         },
@@ -136,6 +142,7 @@ fn fit_frame(
 
     let shared = SharedFit {
         cov_type: cov_type_name,
+        cluster: options.cluster.clone(),
         estimator: plan.estimator.name().to_string(),
         weak_instrument_f_statistics: weak_instrument_f_statistics.into_iter().collect(),
         weak_instrument_f_df,
@@ -210,6 +217,8 @@ fn fit_frame(
 /// （[`IvEstimate`]）から読まないもの。
 struct SharedFit {
     cov_type: String,
+    /// `IVOptions.cluster`（クラスターを使うときだけ`IVResult.cluster_used`に出す）。
+    cluster: Option<String>,
     estimator: String,
     weak_instrument_f_statistics: HashMap<String, f64>,
     weak_instrument_f_df: Option<(usize, usize)>,
@@ -279,6 +288,10 @@ fn build_result<E: IvEstimate>(
         n_iter: specific.n_iter,
         cov_type: shared.cov_type,
         hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        // `cluster`は`cov_type`か`gmm_weight_type`がクラスターのときにしか指定できない（検証済み）ので、
+        // `n_clusters`が`Some`のときだけ列名を返す。
+        cluster_used: estimator.n_clusters().and_then(|_| shared.cluster.clone()),
         estimator: shared.estimator,
         gmm_weight_type: specific.gmm_weight_type,
         gmm_type: specific.gmm_type,

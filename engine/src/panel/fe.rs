@@ -149,6 +149,8 @@ pub struct FeEstimator {
     /// `floor(4*(t/100)^(2/9))`で自動計算した値）。`FeCovType::Dk`の`bandwidth`はユーザー指定値の
     /// まま変更しないため別フィールドで保持する。`Dk`以外では`None`。
     dk_bandwidth_used: Option<f64>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
+    n_clusters: Option<usize>,
     /// 吸収した効果の次元ごとの水準数（`effects`の順。1-wayは個体数だけ、2-wayは個体数と時点数）。
     n_groups: Vec<usize>,
     /// 交互射影が`y`と各`x`の列から引いた各次元の効果（不均衡な2-wayと3次元以上）。`fixed_effects()`が
@@ -363,6 +365,11 @@ impl FeEstimator {
     /// 経験則で自動計算した値）。`Dk`以外は`None`。
     pub fn dk_bandwidth_used(&self) -> Option<f64> {
         self.dk_bandwidth_used
+    }
+
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference()`は`G-1`）。`Cluster`以外は`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
     }
 
     /// `cov_type=Dk`のとき使われたカーネル。`Dk`以外は`None`。

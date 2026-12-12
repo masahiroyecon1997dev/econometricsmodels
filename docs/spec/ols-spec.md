@@ -36,7 +36,7 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
 
 `OLSResult`（`#[pyclass]`、`skip_from_py_object`）が公開する配列＋名前リスト:
 `params` / `std_errors` / `test_stats` / `p_values` / `conf_lower` / `conf_upper` / `param_names` /
-`residuals` / `dep_var_name` / `n_obs` / `cov_type`（実際に使われた種別の小文字文字列） / `hac_lags_used` /
+`residuals` / `dep_var_name` / `n_obs` / `cov_type`（実際に使われた種別の小文字文字列） / `hac_lags_used` / `n_clusters` / `cluster_used` /
 `r_squared` / `adj_r_squared` / `f_statistic` / `f_p_value` / `f_df_num` / `f_df_denom` /
 `df_resid` / `df_model` / `log_likelihood` / `aic` / `bic`。
 
@@ -54,6 +54,12 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
 - `hac_lags_used`: `cov_type="hac"`のとき実際に使われたラグ数`L`（`hac_lags`明示指定ならその値、
   未指定なら経験則で自動計算した値。engineの`resolve_hac_lags`の戻り値をそのまま保持する）。
   `hac`以外は`None`。入力`hac_lags`（`None`のまま）とは別フィールドで、ユーザー指定値は書き換えない。
+- `n_clusters`/`cluster_used`: `cov_type="cluster"`のときだけ値を持つ（それ以外は`None`）。`n_clusters`は
+  `G`で、`cov_params.rs`が`df_inference = G-1`を決めるときに使う`validate_cluster_groups`の戻り値を
+  そのまま保持する（`stat_df == n_clusters - 1`）。`cluster_used`は`OLSOptions.cluster`の列名で、
+  `engine`は列名を知らないため`engine_pybind`が`cov_type`がクラスターのときだけ付ける。結果だけから
+  自由度と小クラスター数の注意点を読めるようにするための公開（保存したJSONの読み手が`cluster`列を
+  再現しなくてよい）。
 - `conf_int`は`conf_lower`/`conf_upper`の2配列に分割（engine内部表現・pyo3実装の簡潔さを優先）。
 - `k×kの分散共分散行列（cov_params）`は`cov_type`に応じた値を`OLSResult.cov_params`（行ごとの
   `list[list[float]]`、`param_names`順）として公開し、Python側の`OLSResults.cov_params`が

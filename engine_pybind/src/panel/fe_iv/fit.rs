@@ -112,6 +112,7 @@ fn estimate_built(
                     effect_columns.to_vec(),
                     cov_type_name.clone(),
                     fixed,
+                    options.cluster.clone(),
                 ),
             ));
         }
@@ -229,7 +230,13 @@ fn fit_frame(df: &DataFrame, columns: FeIvColumns, options: &FEIVOptions) -> PyR
         Estimated::TwoSls {
             estimator,
             first_stage,
-        } => FEIVResult::from_two_sls(&estimator, first_stage, columns, cov_type_name),
+        } => FEIVResult::from_two_sls(
+            &estimator,
+            first_stage,
+            columns,
+            cov_type_name,
+            options.cluster.clone(),
+        ),
         Estimated::Gmm {
             estimator,
             first_stage,
@@ -240,6 +247,7 @@ fn fit_frame(df: &DataFrame, columns: FeIvColumns, options: &FEIVOptions) -> PyR
             first_stage,
             columns,
             cov_type_name,
+            options.cluster.clone(),
             gmm_type_name,
             weight_type_name,
         ),

@@ -82,6 +82,7 @@ fn without_the_f_test_the_cluster_count_may_be_at_most_the_number_of_slopes() {
     .unwrap();
     assert_eq!(estimator.f_statistic(), None);
     assert_eq!(estimator.df_inference(), 2);
+    assert_eq!(estimator.n_clusters(), Some(3));
     for i in 0..3 {
         let se = *estimator.std_errors().get(i, 0);
         assert!(se.is_finite() && se > 0.0, "se {se}");

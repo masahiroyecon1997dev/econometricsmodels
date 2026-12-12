@@ -47,6 +47,8 @@ pub(crate) struct PanelMoment {
     pub(crate) omega: Mat<f64>,
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。
     pub(crate) dk_bandwidth_used: Option<f64>,
+    /// `Cluster`のとき、クラスター数`G`。`Cluster`以外では`None`。
+    pub(crate) n_clusters: Option<usize>,
 }
 
 /// `cov_type`に応じたモーメント条件の分散共分散行列`Ω̂`。傾き係数のWald検定をする前提で検証する。
@@ -80,6 +82,7 @@ pub(crate) fn panel_moment_covariance(
     let plain = |omega: Mat<f64>| PanelMoment {
         omega,
         dk_bandwidth_used: None,
+        n_clusters: None,
     };
 
     match cov_type {
@@ -126,9 +129,10 @@ pub(crate) fn panel_moment_covariance(
             )?;
             let (s_hat, _) = cluster_meat(group_codes, l, |i, a| residuals[i] * (*z.get(i, a)));
             let correction = cluster_correction(n_groups, n, k_correction);
-            Ok(plain(Mat::from_fn(l, l, |i, j| {
-                correction * (*s_hat.get(i, j))
-            })))
+            Ok(PanelMoment {
+                n_clusters: Some(n_groups),
+                ..plain(Mat::from_fn(l, l, |i, j| correction * (*s_hat.get(i, j))))
+            })
         }
         PanelCovType::Dk {
             kernel,
@@ -153,6 +157,7 @@ pub(crate) fn panel_moment_covariance(
             Ok(PanelMoment {
                 omega: Mat::from_fn(l, l, |i, j| scale * (*s_hat.get(i, j))),
                 dk_bandwidth_used: Some(bw),
+                n_clusters: None,
             })
         }
     }

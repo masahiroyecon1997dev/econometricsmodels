@@ -126,7 +126,8 @@ class OLSResults:
       `bic`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
-    - Settings echoed back: `cov_type`, `hac_lags_used`.
+    - Settings echoed back: `cov_type`, `hac_lags_used`,
+      `n_clusters`, `cluster_used`.
     - Residuals: `residuals`.
     - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
       and `"residuals"` for the training data), `params_table()`.
@@ -235,6 +236,18 @@ class OLSResults:
         `floor(4 * (n / 100) ** (2 / 9))`. `None` unless
         `cov_type="hac"`."""
         return self._raw.hac_lags_used
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` behind the cluster-robust covariance;
+        `stat_df` is `G - 1`. `None` unless `cov_type="cluster"`."""
+        return self._raw.n_clusters
+
+    @property
+    def cluster_used(self) -> str | None:
+        """Name of the cluster column actually used (the `cluster` option).
+        `None` unless `cov_type="cluster"`."""
+        return self._raw.cluster_used
 
     @property
     def r_squared(self) -> float:

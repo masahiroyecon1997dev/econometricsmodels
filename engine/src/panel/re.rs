@@ -159,6 +159,8 @@ pub struct ReEstimator {
     /// `floor(4*(t/100)^(2/9))`で自動計算した値）。`ReCovType::Dk`の`bandwidth`はユーザー指定値の
     /// まま変更しないため別フィールドで保持する。`Dk`以外では`None`。
     dk_bandwidth_used: Option<f64>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
+    n_clusters: Option<usize>,
     /// 残差自由度`n - k`（`re-spec.md`3.3節）。`k`は変換済み定数列を含む設計行列の
     /// 全列数（`estimator.input().k()`）。委譲する`OlsEstimator::fit_auxiliary`には`include_intercept=false`
     /// の入力（切片も含めて`x_all`に組み立て済みのため）を渡すが、`OlsInput::k()`は
@@ -415,6 +417,11 @@ impl ReEstimator {
     /// 経験則で自動計算した値）。`Dk`以外は`None`。
     pub fn dk_bandwidth_used(&self) -> Option<f64> {
         self.dk_bandwidth_used
+    }
+
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference()`は`G-1`）。`Cluster`以外は`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
     }
 
     /// `cov_type=Dk`のとき使われたカーネル。`Dk`以外は`None`。

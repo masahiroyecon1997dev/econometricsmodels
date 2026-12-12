@@ -96,6 +96,7 @@ fn fit_frame(
     Ok(ols_estimator_to_result(
         &estimator,
         cov_kind.name().to_string(),
+        options.cluster.clone(),
     ))
 }
 
@@ -114,12 +115,14 @@ fn fit_frame(
 /// `first_stage()`では`IVResult.cov_type`
 /// （呼び出し元が指定した`cov_type`、第一段階にもそのまま使われる、`iv::two_sls`の
 /// モジュールdocコメント参照）と、呼び出し元ごとに文字列の出どころが異なるため。
+/// `cluster_used`も呼び出し元が渡す（`cov_type="cluster"`のときだけ`Some`。`engine`は列名を知らない）。
 /// **呼び出し元が正規形の値を渡す責任を持つ**（この関数自体は
 /// 正規化・妥当性検証を行わない。`OlsEstimator`が実際に使った`cov_type`と一致する文字列を
 /// 呼び出し元の責任で渡す契約）。
 pub(crate) fn ols_estimator_to_result(
     estimator: &OlsEstimator,
     cov_type_name: String,
+    cluster_used: Option<String>,
 ) -> OLSResult {
     OLSResult {
         params: mat_to_vec(estimator.params()),
@@ -137,6 +140,9 @@ pub(crate) fn ols_estimator_to_result(
         n_obs: estimator.input().nobs(),
         cov_type: cov_type_name,
         hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        // `n_clusters`が`Some`のとき（`cov_type="cluster"`）だけ列名を返す。
+        cluster_used: estimator.n_clusters().and(cluster_used),
         r_squared: estimator.r_squared(),
         adj_r_squared: estimator.adj_r_squared(),
         f_statistic: estimator.f_statistic(),

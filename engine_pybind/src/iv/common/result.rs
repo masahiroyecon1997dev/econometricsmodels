@@ -101,6 +101,16 @@ pub struct IVResult {
     /// otherwise.
     #[pyo3(get)]
     pub hac_lags_used: Option<i64>,
+    /// Number of clusters `G` actually used: `Some` when `cov_type="cluster"` (the p-values and
+    /// confidence intervals then use `G - 1` degrees of freedom) or, with `estimator="gmm"` and
+    /// `gmm_type` `"two_step"`/`"iterated"`, `gmm_weight_type="cluster"` (both share `cluster`,
+    /// so the value is the same); `None` otherwise.
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// Name of the cluster column actually used (echoes `IVOptions.cluster`); `Some` under
+    /// the same condition as `n_clusters`, `None` otherwise.
+    #[pyo3(get)]
+    pub cluster_used: Option<String>,
     /// Estimator actually used (echoes `IVOptions.estimator`, normalized to
     /// lowercase): `"2sls"` or `"gmm"`.
     #[pyo3(get)]
@@ -295,6 +305,8 @@ crate::shared::pickle::impl_pickle_state!(IVResult {
     n_iter,
     cov_type,
     hac_lags_used,
+    n_clusters,
+    cluster_used,
     estimator,
     gmm_weight_type,
     gmm_type,

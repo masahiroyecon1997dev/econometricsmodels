@@ -120,6 +120,7 @@ pub(super) fn fit_two_sls(
         cov_params: meat,
         df_inference,
         hac_lags_used,
+        n_clusters,
     } = covariance_stage(
         &cov_type,
         design.q(),
@@ -178,6 +179,7 @@ pub(super) fn fit_two_sls(
         df_resid,
         df_inference,
         hac_lags_used,
+        n_clusters,
         df_model,
         r_squared,
         adj_r_squared,

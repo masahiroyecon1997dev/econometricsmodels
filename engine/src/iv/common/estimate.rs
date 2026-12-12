@@ -38,6 +38,10 @@ pub trait IvEstimate {
     /// 実際に使われたHACラグ数。HACを使わなければ`None`。
     fn hac_lags_used(&self) -> Option<usize>;
 
+    /// 実際に使われたクラスター数`G`。クラスターを使わなければ`None`（2SLSは`cov_type=Cluster`、
+    /// GMMは`cov_type=Cluster`または点推定の重み`weight_type=Cluster`）。
+    fn n_clusters(&self) -> Option<usize>;
+
     /// 構造残差 `e = y - Xβ̂`（n, 1）。
     fn residuals(&self) -> &Mat<f64>;
 

@@ -30,6 +30,8 @@ pub(super) struct CovParams {
     pub(super) df_inference: usize,
     /// `cov_type=Hac`のとき、実際に使われたラグ数。`Hac`以外では`None`。
     pub(super) hac_lags_used: Option<usize>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference + 1`）。`Cluster`以外では`None`。
+    pub(super) n_clusters: Option<usize>,
 }
 
 /// `cov_type=Cluster`のクラスター数`g`が傾き係数の数`q`（`n_slopes`）以下だと、
@@ -77,6 +79,7 @@ pub(super) fn compute_cov_params(
     let n = x.nrows();
     let k = x.ncols();
     let mut hac_lags_used = None;
+    let mut n_clusters = None;
     let (cov_params, df_inference) = match cov_type {
         CovType::Classical => (classical_cov_params(sigma2, xtx_inv, k), df_resid),
         CovType::Hc0 => (
@@ -113,6 +116,7 @@ pub(super) fn compute_cov_params(
             // コードのユニーク数を引くだけ。
             let n_groups = validate_cluster_groups(groups, n, ClusterSetting::CovType)?;
             let cov = cluster_cov_params(x, residuals, xtx_inv, groups);
+            n_clusters = Some(n_groups);
             (cov, n_groups - 1)
         }
     };
@@ -120,6 +124,7 @@ pub(super) fn compute_cov_params(
         cov_params,
         df_inference,
         hac_lags_used,
+        n_clusters,
     })
 }
 

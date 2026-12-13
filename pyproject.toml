@@ -66,6 +66,9 @@ exclude = ["**/CLAUDE.md", "**/.gitkeep", "**/error_catalog_golden.txt"]
 # バージョンを上げる場合はフィクスチャの再生成とセットで行うこと。
 test = [
     "pytest==9.2.0",
+    # 終わらない計算（Rust側の反復が収束しない等）をハングではなくテストの失敗にする。
+    # 上限は[tool.pytest.ini_options]の`timeout`。
+    "pytest-timeout==2.4.0",
     "numpy==2.5.5",
     "statsmodels==0.15.0",
     # IV（2SLS/GMM）のフィクスチャ生成に使った主リファレンス実装
@@ -139,3 +142,9 @@ extend-select = ["TID251"]
 #           裸importで解決できるようにする（サブディレクトリからでも1経路）。
 [tool.pytest.ini_options]
 pythonpath = [".", "tests/support"]
+# 1テストの上限（秒）。最も遅いテスト（test_gil_release.py）がローカルで約27秒、CIは数倍遅いので、
+# 十分に余裕を持たせた値にする。超えると全スレッドのスタックを出してプロセスごと終了する。
+# `thread`方式にするのは、Rustの反復で止まっていると、PythonのSIGALRMのハンドラが
+# 実行されず`signal`方式では切れないため。
+timeout = 300
+timeout_method = "thread"

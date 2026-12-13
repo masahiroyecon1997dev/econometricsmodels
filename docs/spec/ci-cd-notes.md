@@ -166,6 +166,13 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   ローカルでは`uv run --no-project --with zizmor==<版> zizmor --offline .github`
   （`GITHUB_TOKEN`/`GH_TOKEN`が空文字で定義されているとエラーになるため`env -u`で外す。
   `--offline`を外し`GH_TOKEN`を渡すとCIと同じオンライン監査になる）。
+- **タイムアウト**: 終わらない計算（数値反復が収束しない等）が、ジョブを既定の6時間まで止めないよう、
+  `ci_python.yml`の各ジョブは`timeout-minutes: 35`、`ci_engine.yml`は`15`（通常はpythonが約10〜19分、
+  engineが約3分）。pytestは`pytest-timeout`で1テスト300秒（`pyproject.toml`の`timeout`。最も遅い
+  `test_gil_release.py`がローカルで約27秒）。方式は`thread`で、Rustの反復で止まっている間はPythonの
+  シグナルが処理されず`signal`方式が効かないため、超えるとスタックを出してプロセスごと終了する。
+  Rustの単体テストは`shared/test_timeout.rs`の`within_timeout`で、制限（既定10秒）を過ぎたら
+  テスト名つきで失敗にする。反復を持つ部品のテストに使う。
 
 ## 依存の更新と緊急対応
 

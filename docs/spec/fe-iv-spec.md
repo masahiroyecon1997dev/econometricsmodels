@@ -386,6 +386,12 @@ ivDiagに（2-wayの不均衡パネル以外は3e-14以下、その不均衡パ�
 `df1_boundary`（4個体×2時点）のHC3は`1/(1−h)²`が丸め誤差を増幅してWaldが2e-7ずれるので、HC2・HC3の追加シナリオから外す（標準誤差は3e-11）。
 fixestの`sargan`と本実装は`(n − n_abs)/n`倍の差があるので、参照値に同じ倍率を掛けて比べる。
 
+新シナリオ（`unbalanced_disconnected`・`df1_boundary_two_way`）の実測の最大（各参照との全比較量の相対誤差。許容誤差は上の1e-8のまま、余裕は3桁以上）:
+fixest 9.8e-12（`df1_boundary_two_way`は7.0e-13）、ダミー変数2SLS 4.5e-12（有効F。`unbalanced_disconnected`は1.0e-12）、plm 1.3e-13、ivDiag 3.3e-15、
+ivreg2r（DKのrk LM・rk Wald F）3.9e-13・（GMMのHansen J・C統計量）1.9e-13、第一段階のHC2・HC3（fixest）6.3e-14、`kp_oracle`（linearmodels）4.5e-14、
+`IVGMM` 6.0e-11（`unbalanced_disconnected`）、momentfit 2.3e-11、GMMからFE-2SLSへの還元 1.2e-12、`fixed_effects()`の独立な照合 4.2e-12。
+`unbalanced_disconnected`のダミー変数2SLSは、落とした列の分の自由度の補正を掛けた後の値で比べている（補正の誤りは、`df_*`・Wu-Hausman・有効Fの不一致として現れる）。
+
 ## 7. 性能
 
 比較パッケージは置かない（engine単独。`PerfAdapter.libraries=("engine",)`）。理由: `linearmodels`にFEIVは無く、pandasのgroupby demean＋`IV2SLS`は計測の大部分をgroupbyが占め、不均衡2-wayや高次元で

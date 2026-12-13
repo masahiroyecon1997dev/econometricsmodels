@@ -251,6 +251,7 @@ BORDERLINE_CLASSES = {
     "DIAGNOSTIC_VARIABLE_DEGENERATE": "ComputationError",
     "DIAGNOSTIC_STATISTIC_UNDEFINED": "ComputationError",
     "SEPARATION_DETECTED": "ComputationError",
+    "CENSORING_SEPARATION_DETECTED": "ComputationError",
     "SEPARATION_CHECK_FAILED": "ComputationError",
     "UNCENSORED_INTERVAL_TOO_NARROW": "ComputationError",
     "NON_POSITIVE_IDIOSYNCRATIC_VARIANCE": "ComputationError",

@@ -142,9 +142,20 @@ pub enum MleError {
     /// ノルムは分離の有無ではなく停止時のマージンと点の幾何配置で決まる量で、小標本（`n≲20`）
     /// では分離解を見逃し、強い多重共線性では有限のMLEを誤って棄却していた。
     ///
-    /// `Tobit`では発火しない（[`NoUncensoredObservations`](Self::NoUncensoredObservations)参照）。
+    /// `Tobit`では発火しない（[`CensoringSeparationDetected`](Self::CensoringSeparationDetected)参照）。
     #[error("{}", self.catalog_message())]
     SeparationDetected,
+
+    /// Tobit専用: 打ち切りの有無が説明変数の線形結合で（準）完全に分離している。係数の変化方向`θ`で
+    /// 非打ち切り観測の`xᵢ'θ`が全て0、左打ち切りが`≤0`・右打ち切りが`≥0`で、どれかが厳密な不等号に
+    /// なるものがあると、`β+tθ`に沿って非打ち切りの項は変わらず打ち切りの項だけが増え続けるので、
+    /// 有限の最尤推定量は存在しない。収束後ではなく最適化の前に`nonlinear::separation`が厳密に判定する
+    /// （`SeparationDetected`と同じ線形計画、行だけが違う）。
+    ///
+    /// `SeparationDetected`と別にするのは、分離する対象が被説明変数そのものではなく打ち切りの有無で、
+    /// 利用者向けのメッセージが変わるため。
+    #[error("{}", self.catalog_message())]
+    CensoringSeparationDetected,
 
     /// Tobit専用: `target="expected_uncensored"`（`E[y|lower<y<upper,x]`）の非打ち切り区間の幅
     /// `(upper-lower)/σ̂`が小さすぎ（`MIN_UNCENSORED_WIDTH_RATIO`未満）、`W=Φ(zb)-Φ(za)`で
@@ -259,6 +270,9 @@ impl ErrorInfo for MleError {
                 ErrorReport::new(ErrorCode::DesignMatrixSingular).param("columns", columns.clone())
             }
             Self::SeparationDetected => ErrorReport::new(ErrorCode::SeparationDetected),
+            Self::CensoringSeparationDetected => {
+                ErrorReport::new(ErrorCode::CensoringSeparationDetected)
+            }
             Self::UncensoredIntervalTooNarrow {
                 lower,
                 upper,
@@ -467,6 +481,7 @@ mod tests {
         assert_ne!(matrices[0], matrices[1]);
         for err in [
             MleError::SeparationDetected,
+            MleError::CensoringSeparationDetected,
             MleError::UncensoredIntervalTooNarrow {
                 lower: 0.0,
                 upper: 0.001,

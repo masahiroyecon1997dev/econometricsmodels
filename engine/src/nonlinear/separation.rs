@@ -33,6 +33,7 @@
 //!
 //! - `lp.rs`: 制約生成によるLPの判定（`detect_separation`・行から判定する`detect_separation_in_rows`・閾値）
 //! - `rows.rs`: LPが行に求める操作（`SeparationRows`）と、2値モデルの符号付きの行（`SignedRows`）
+//! - `censored.rs`: Tobitの行（`CensoredRows`）。条件の導出はそのモジュールdoc
 //! - `ordered.rs`: 順序モデルの行（`OrderedRows`）。条件の導出はそのモジュールdoc
 //! - `test_support.rs`: 複数ファイルのテストが共有するフィクスチャ（`#[cfg(test)]`）
 
@@ -41,12 +42,14 @@ use faer::Mat;
 use crate::nonlinear::common::{ColumnScale, MleError};
 use crate::shared::linear_program::{DenseSimplex, LinearProgramSolver};
 
+mod censored;
 mod lp;
 mod ordered;
 mod rows;
 #[cfg(test)]
 mod test_support;
 
+use censored::CensoredRows;
 use lp::{detect_separation, detect_separation_in_rows};
 use ordered::OrderedRows;
 
@@ -102,6 +105,7 @@ fn verify_with_solver<S: LinearProgramSolver>(
     }
     apply_raise_policy(
         detect_separation(x, scale, y, solver),
+        MleError::SeparationDetected,
         raise_on_non_convergence,
     )
 }
@@ -126,6 +130,32 @@ pub(crate) fn verify_no_ordered_separation(
     let rows = OrderedRows::new(x, means, stds, y, categories);
     apply_raise_policy(
         detect_separation_in_rows(&rows, &DenseSimplex),
+        MleError::SeparationDetected,
+        raise_on_non_convergence,
+    )
+}
+
+/// Tobitの分離チェック。他と違い、**最適化の前**に呼ぶ（判定は推定値に依らない）。分離していれば
+/// 最適化が収束しない（`bfgs`・`lbfgs`は原因の分からない`NonConvergence`）か、`newton`が有限でない
+/// 推定値で収束と誤報告するため、先に原因を知らせる。戻り値は「分離が無いと確認できた」で、
+/// `false`なら`fit()`は最適化の結果によらず`converged=false`にする。分離を検出したとき
+/// `raise_on_non_convergence=true`なら[`MleError::CensoringSeparationDetected`]、判定が数値的に
+/// 完了しなかったときは`SeparationCheckFailed`（[`verify_no_separation`]と同じ方針）。
+///
+/// `x`は標準化前の設計行列、`scale`は`fit()`の`x`の列のスケール。`lower`・`upper`は元のスケールの
+/// 打ち切り境界で、`y`と同じスケール。前提は`censored.rs`のモジュールdoc。
+pub(crate) fn verify_no_censoring_separation(
+    x: &Mat<f64>,
+    scale: &ColumnScale,
+    y: &Mat<f64>,
+    lower: Option<f64>,
+    upper: Option<f64>,
+    raise_on_non_convergence: bool,
+) -> Result<bool, MleError> {
+    let rows = CensoredRows::new(x, scale, y, lower, upper);
+    apply_raise_policy(
+        detect_separation_in_rows(&rows, &DenseSimplex),
+        MleError::CensoringSeparationDetected,
         raise_on_non_convergence,
     )
 }
@@ -133,13 +163,12 @@ pub(crate) fn verify_no_ordered_separation(
 /// 分離の判定結果を、`raise_on_non_convergence`に従ってチェック後の`converged`かエラーにする。
 fn apply_raise_policy(
     verdict: Result<SeparationVerdict, MleError>,
+    on_separated: MleError,
     raise_on_non_convergence: bool,
 ) -> Result<bool, MleError> {
     match verdict {
         Ok(SeparationVerdict::NotSeparated) => Ok(true),
-        Ok(SeparationVerdict::Separated) if raise_on_non_convergence => {
-            Err(MleError::SeparationDetected)
-        }
+        Ok(SeparationVerdict::Separated) if raise_on_non_convergence => Err(on_separated),
         Ok(SeparationVerdict::Separated) => Ok(false),
         Err(e) if raise_on_non_convergence => Err(e),
         Err(_) => Ok(false),
@@ -181,6 +210,116 @@ mod tests {
         let err = verify_no_separation(&x, &scale, &y, true, true).unwrap_err();
         assert_eq!(err, MleError::SeparationDetected);
         assert!(!verify_no_separation(&x, &scale, &y, true, false).unwrap());
+    }
+
+    /// 切片と`x`と、`d`（指定した行で1）の設計行列と、下限0・上限1で打ち切った`y`。`y`の`kind`は
+    /// 行ごとに`'l'`（下限）・`'u'`（上限）・`'m'`（内部）。
+    fn censored_data(
+        n: usize,
+        dummy_rows: &dyn Fn(usize) -> bool,
+        kind: &dyn Fn(usize) -> char,
+    ) -> (Mat<f64>, Mat<f64>) {
+        let x: Vec<f64> = (0..n)
+            .map(|i| ((i * 37 % 101) as f64) / 50.0 - 1.0)
+            .collect();
+        let d: Vec<f64> = (0..n).map(|i| f64::from(dummy_rows(i))).collect();
+        let y: Vec<f64> = (0..n)
+            .map(|i| match kind(i) {
+                'l' => 0.0,
+                'u' => 1.0,
+                _ => 0.2 + 0.6 * ((i * 53 % 97) as f64) / 97.0,
+            })
+            .collect();
+        (design(&[&x, &d]), response(&y))
+    }
+
+    fn check_censoring(x: &Mat<f64>, y: &Mat<f64>, raise: bool) -> Result<bool, MleError> {
+        let (_, scale) = standardize_columns(x, true);
+        verify_no_censoring_separation(x, &scale, y, Some(0.0), Some(1.0), raise)
+    }
+
+    #[test]
+    fn verify_no_censoring_separation_flags_a_dummy_that_is_on_only_among_left_censored_rows() {
+        // d=1は下限に打ち切られた行の一部だけ。`θ_d<0`の方向で下限の項が増え続ける。
+        let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
+        let (x, y) = censored_data(90, &|i| i.is_multiple_of(6), &kind);
+        assert_eq!(
+            check_censoring(&x, &y, true),
+            Err(MleError::CensoringSeparationDetected)
+        );
+        assert_eq!(check_censoring(&x, &y, false), Ok(false));
+    }
+
+    #[test]
+    fn verify_no_censoring_separation_flags_a_dummy_that_is_on_only_among_right_censored_rows() {
+        let kind = |i: usize| if i.is_multiple_of(3) { 'u' } else { 'm' };
+        let (x, y) = censored_data(90, &|i| i.is_multiple_of(6), &kind);
+        assert_eq!(
+            check_censoring(&x, &y, true),
+            Err(MleError::CensoringSeparationDetected)
+        );
+    }
+
+    #[test]
+    fn verify_no_censoring_separation_respects_the_sign_of_each_censoring_side() {
+        // d=1が下限と上限の両方に打ち切られた行にある。`θ_d`は下限側で負・上限側で正が要るので、
+        // 同時には満たせず分離しない。
+        let kind = |i: usize| match i % 4 {
+            0 => 'l',
+            1 => 'u',
+            _ => 'm',
+        };
+        let (x, y) = censored_data(120, &|i| i % 4 < 2 && i % 8 < 2, &kind);
+        assert_eq!(check_censoring(&x, &y, true), Ok(true));
+    }
+
+    #[test]
+    fn verify_no_censoring_separation_does_not_flag_a_dummy_that_is_on_among_uncensored_rows() {
+        // dが内部の観測にもあると、非打ち切りの等式が`θ_d=0`を強いる。
+        let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
+        let (x, y) = censored_data(90, &|i| i.is_multiple_of(6) || i % 6 == 1, &kind);
+        assert_eq!(check_censoring(&x, &y, true), Ok(true));
+    }
+
+    #[test]
+    fn verify_no_censoring_separation_flags_a_dummy_on_uncensored_rows_only_when_it_is_exactly_absent()
+     {
+        // dが左打ち切りの行の一部と、内部の行のうち`overlap_rows`行にもある。内部の行にあれば
+        // `θ_d=0`が強いられ分離しない。内部の1行だけにある（近共線に近い）場合も分離しない。
+        let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
+        for overlap_rows in [1_usize, 2, 5] {
+            let mut seen = 0;
+            let dummy = |i: usize| {
+                if i.is_multiple_of(6) {
+                    true
+                } else if !i.is_multiple_of(3) && i % 6 == 1 && seen < overlap_rows {
+                    seen += 1;
+                    true
+                } else {
+                    false
+                }
+            };
+            let flags: Vec<bool> = { (0..300).map(dummy).collect() };
+            let (x, y) = censored_data(300, &|i| flags[i], &kind);
+            assert_eq!(check_censoring(&x, &y, true), Ok(true), "{overlap_rows}");
+        }
+    }
+
+    #[test]
+    fn verify_no_censoring_separation_follows_the_raise_policy_when_the_check_cannot_be_completed()
+    {
+        let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
+        let (x, y) = censored_data(90, &|i| i.is_multiple_of(6), &kind);
+        let (_, scale) = standardize_columns(&x, true);
+        let rows = CensoredRows::new(&x, &scale, &y, Some(0.0), Some(1.0));
+        let verdict = || detect_separation_in_rows(&rows, &FailingSolver);
+        let err =
+            apply_raise_policy(verdict(), MleError::CensoringSeparationDetected, true).unwrap_err();
+        assert!(matches!(err, MleError::SeparationCheckFailed { .. }));
+        assert_eq!(
+            apply_raise_policy(verdict(), MleError::CensoringSeparationDetected, false),
+            Ok(false)
+        );
     }
 
     #[test]

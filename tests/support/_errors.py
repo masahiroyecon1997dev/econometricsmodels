@@ -88,6 +88,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.MATRIX_NEAR_SINGULAR,
         ErrorCode.NOT_CONVERGED,
         ErrorCode.SEPARATION_DETECTED,
+        ErrorCode.CENSORING_SEPARATION_DETECTED,
         ErrorCode.UNCENSORED_INTERVAL_TOO_NARROW,
         ErrorCode.WEIGHT_NOT_POSITIVE,
         ErrorCode.INSUFFICIENT_OBSERVATIONS_FOR_DIAGNOSTIC,

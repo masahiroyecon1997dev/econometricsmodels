@@ -128,7 +128,8 @@ class ProbitResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`.
     - Methods: `predict()` (probabilities), `augment()`,
-      `marginal_effects()`, `pred_table()`, `params_table()`.
+      `marginal_effects()`, `marginal_effects_cov()`, `pred_table()`,
+      `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -432,3 +433,38 @@ class ProbitResults:
         """
         raw = self._raw.marginal_effects(at, confidence_level)
         return marginal_effect_rows(raw)
+
+    def marginal_effects_cov(
+        self,
+        *,
+        at: str = "overall",
+    ) -> dict[str, dict[str, float]]:
+        """Covariance matrix of the marginal effects.
+
+        The delta-method covariance `J Sigma J'` of the effects returned
+        by `marginal_effects()` for the same `at`, where `Sigma` is
+        `cov_params` (so it follows the `cov_type` of the fit). Use it
+        to test a combination of effects, such as the difference
+        between two of them. The square root of `result[a][a]` equals the `std_error` of `a` in
+        `marginal_effects()`. It does not depend on a confidence level.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects), `"mean"`, or `"median"`.
+                Case-insensitive.
+
+        Returns:
+            A dictionary of dictionaries, so the covariance of the
+            effects of `a` and `b` is `result["a"]["b"]`. The keys are
+            the explanatory variables in `param_name` order of
+            `marginal_effects()`, so the intercept is not included.
+            Floating-point rounding can make the matrix asymmetric at
+            the level of 1e-16, so compare entries with a tolerance.
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`. A subclass of `ValueError`.
+        """
+        names, rows = self._raw.marginal_effects_cov(at)
+        return cov_params_by_param(names, rows)

@@ -321,7 +321,7 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 - `cluster` is set although neither `cov_type` nor (with `estimator="gmm"`) `gmm_weight_type` uses it. Neither does with the defaults.
 - `cov_type="cluster"` or `gmm_weight_type="cluster"` is set without `cluster`; no column of `effects` is used instead.
 - With the cluster weight, there are too few clusters for the weight matrix: `fit()` needs at least as many clusters as the columns of the exogenous regressors and instruments when overidentified, and one more than that when just identified.
-- With `cov_type="cluster"` or `"dk"`, there are not more clusters or periods than slope coefficients.
+- With `cov_type="cluster"` or `"dk"`, there are not more clusters or periods than slope coefficients. The covariance of the slopes then has rank at most the number of clusters or periods minus one, so it is singular (see Clustering above).
 
 **RE**
 

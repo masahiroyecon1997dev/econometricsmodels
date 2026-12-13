@@ -17,6 +17,7 @@ use crate::panel::fe_iv::common::FeIvInput;
 use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::least_squares::least_squares;
+use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
 const RTOL: f64 = 1e-9;
 
@@ -249,63 +250,87 @@ fn unbalanced_rows() -> Vec<usize> {
 
 #[test]
 fn one_way_matches_the_dummy_variable_2sls() {
-    let dims = [entity_labels()];
-    for cov in COVS {
-        check(&all_rows(), &dims, FeEffects::OneWay, cov(), "1-way");
-    }
-    check(
-        &all_rows(),
-        &dims,
-        FeEffects::OneWay,
-        FeCovType::Cluster { groups: None },
-        "1-way cluster",
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "one_way_matches_the_dummy_variable_2sls",
+        || {
+            let dims = [entity_labels()];
+            for cov in COVS {
+                check(&all_rows(), &dims, FeEffects::OneWay, cov(), "1-way");
+            }
+            check(
+                &all_rows(),
+                &dims,
+                FeEffects::OneWay,
+                FeCovType::Cluster { groups: None },
+                "1-way cluster",
+            );
+        },
     );
 }
 
 #[test]
 fn two_way_balanced_matches_the_dummy_variable_2sls() {
-    let dims = [entity_labels(), time_labels()];
-    for cov in COVS {
-        check(&all_rows(), &dims, FeEffects::TwoWay, cov(), "2-way");
-    }
-    check(
-        &all_rows(),
-        &dims,
-        FeEffects::TwoWay,
-        FeCovType::Cluster { groups: None },
-        "2-way cluster",
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "two_way_balanced_matches_the_dummy_variable_2sls",
+        || {
+            let dims = [entity_labels(), time_labels()];
+            for cov in COVS {
+                check(&all_rows(), &dims, FeEffects::TwoWay, cov(), "2-way");
+            }
+            check(
+                &all_rows(),
+                &dims,
+                FeEffects::TwoWay,
+                FeCovType::Cluster { groups: None },
+                "2-way cluster",
+            );
+        },
     );
 }
 
 /// 行を落とした不均衡な2-way（交互射影）。
 #[test]
 fn two_way_unbalanced_matches_the_dummy_variable_2sls() {
-    let dims = [entity_labels(), time_labels()];
-    let rows = unbalanced_rows();
-    for cov in COVS {
-        check(&rows, &dims, FeEffects::TwoWay, cov(), "2-way unbalanced");
-    }
-    check(
-        &rows,
-        &dims,
-        FeEffects::TwoWay,
-        FeCovType::Cluster { groups: None },
-        "2-way unbalanced cluster",
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "two_way_unbalanced_matches_the_dummy_variable_2sls",
+        || {
+            let dims = [entity_labels(), time_labels()];
+            let rows = unbalanced_rows();
+            for cov in COVS {
+                check(&rows, &dims, FeEffects::TwoWay, cov(), "2-way unbalanced");
+            }
+            check(
+                &rows,
+                &dims,
+                FeEffects::TwoWay,
+                FeCovType::Cluster { groups: None },
+                "2-way unbalanced cluster",
+            );
+        },
     );
 }
 
 #[test]
 fn three_dimensions_match_the_dummy_variable_2sls() {
-    let dims = [entity_labels(), time_labels(), third_labels()];
-    for cov in COVS {
-        check(&all_rows(), &dims, FeEffects::MultiWay, cov(), "3-way");
-    }
-    check(
-        &all_rows(),
-        &dims,
-        FeEffects::MultiWay,
-        FeCovType::Cluster { groups: None },
-        "3-way cluster",
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "three_dimensions_match_the_dummy_variable_2sls",
+        || {
+            let dims = [entity_labels(), time_labels(), third_labels()];
+            for cov in COVS {
+                check(&all_rows(), &dims, FeEffects::MultiWay, cov(), "3-way");
+            }
+            check(
+                &all_rows(),
+                &dims,
+                FeEffects::MultiWay,
+                FeCovType::Cluster { groups: None },
+                "3-way cluster",
+            );
+        },
     );
 }
 
@@ -313,123 +338,142 @@ fn three_dimensions_match_the_dummy_variable_2sls() {
 /// 吸収した効果の列の対応）は、`j = 0`だけでは確かめられない。
 #[test]
 fn several_endogenous_variables_match_the_dummy_variable_2sls() {
-    let balanced = vec![entity_labels(), time_labels()];
-    let three = vec![entity_labels(), time_labels(), third_labels()];
-    let rows = unbalanced_rows();
-    for spec in [(1, 2, 3), (0, 2, 3), (2, 2, 3), (0, 1, 2)] {
-        for (dims, effects, rows, name) in [
-            (&balanced, FeEffects::TwoWay, &all_rows(), "2-way"),
-            (&balanced, FeEffects::TwoWay, &rows, "2-way unbalanced"),
-            (&three, FeEffects::MultiWay, &all_rows(), "3-way"),
-        ] {
-            for cov in COVS {
-                let label = format!("{name} spec {spec:?}");
-                check_spec(rows, dims, effects, cov(), None, spec, &label);
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "several_endogenous_variables_match_the_dummy_variable_2sls",
+        || {
+            let balanced = vec![entity_labels(), time_labels()];
+            let three = vec![entity_labels(), time_labels(), third_labels()];
+            let rows = unbalanced_rows();
+            for spec in [(1, 2, 3), (0, 2, 3), (2, 2, 3), (0, 1, 2)] {
+                for (dims, effects, rows, name) in [
+                    (&balanced, FeEffects::TwoWay, &all_rows(), "2-way"),
+                    (&balanced, FeEffects::TwoWay, &rows, "2-way unbalanced"),
+                    (&three, FeEffects::MultiWay, &all_rows(), "3-way"),
+                ] {
+                    for cov in COVS {
+                        let label = format!("{name} spec {spec:?}");
+                        check_spec(rows, dims, effects, cov(), None, spec, &label);
+                    }
+                }
             }
-        }
-    }
+        },
+    );
 }
 
 /// クラスターが個体に入れ子でない場合（時点、3つ目の次元）の小標本補正`K`。
 #[test]
 fn clusters_that_the_effects_are_not_nested_in_match_the_dummy_variable_2sls() {
-    let entity = entity_labels();
-    let time = time_labels();
-    let third = third_labels();
-    let by_time = GroupCodes::from_labels(&time);
-    let by_third = GroupCodes::from_labels(&third);
-    let cases = [
-        // 個体のみのFEで、時点・3つ目でクラスタリング（どの次元も入れ子でない）。
-        (
-            vec![entity.clone()],
-            FeEffects::OneWay,
-            by_time.clone(),
-            "1-way, cluster by time",
-        ),
-        // 個体+時点のFEで、時点でクラスタリング（時点の次元だけ入れ子）。
-        (
-            vec![entity.clone(), time.clone()],
-            FeEffects::TwoWay,
-            by_time.clone(),
-            "2-way, cluster by time",
-        ),
-        // 個体+時点のFEで、3つ目でクラスタリング（入れ子の次元なし）。
-        (
-            vec![entity.clone(), time.clone()],
-            FeEffects::TwoWay,
-            by_third.clone(),
-            "2-way, cluster by third",
-        ),
-        (
-            vec![entity, time, third],
-            FeEffects::MultiWay,
-            by_third,
-            "3-way, cluster by third",
-        ),
-    ];
-    for (dims, effects, cluster, label) in cases {
-        let cov = FeCovType::Cluster {
-            groups: Some(cluster.clone()),
-        };
-        check_spec(
-            &all_rows(),
-            &dims,
-            effects,
-            cov,
-            Some(&cluster),
-            (1, 1, 2),
-            label,
-        );
-    }
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "clusters_that_the_effects_are_not_nested_in_match_the_dummy_variable_2sls",
+        || {
+            let entity = entity_labels();
+            let time = time_labels();
+            let third = third_labels();
+            let by_time = GroupCodes::from_labels(&time);
+            let by_third = GroupCodes::from_labels(&third);
+            let cases = [
+                // 個体のみのFEで、時点・3つ目でクラスタリング（どの次元も入れ子でない）。
+                (
+                    vec![entity.clone()],
+                    FeEffects::OneWay,
+                    by_time.clone(),
+                    "1-way, cluster by time",
+                ),
+                // 個体+時点のFEで、時点でクラスタリング（時点の次元だけ入れ子）。
+                (
+                    vec![entity.clone(), time.clone()],
+                    FeEffects::TwoWay,
+                    by_time.clone(),
+                    "2-way, cluster by time",
+                ),
+                // 個体+時点のFEで、3つ目でクラスタリング（入れ子の次元なし）。
+                (
+                    vec![entity.clone(), time.clone()],
+                    FeEffects::TwoWay,
+                    by_third.clone(),
+                    "2-way, cluster by third",
+                ),
+                (
+                    vec![entity, time, third],
+                    FeEffects::MultiWay,
+                    by_third,
+                    "3-way, cluster by third",
+                ),
+            ];
+            for (dims, effects, cluster, label) in cases {
+                let cov = FeCovType::Cluster {
+                    groups: Some(cluster.clone()),
+                };
+                check_spec(
+                    &all_rows(),
+                    &dims,
+                    effects,
+                    cov,
+                    Some(&cluster),
+                    (1, 1, 2),
+                    label,
+                );
+            }
+        },
+    );
 }
 
 /// `fixed_effects()`は、ダミー込みの2SLSのダミーの係数（同じ基準の水準）と一致する。
 #[test]
 fn fixed_effects_match_the_dummy_coefficients() {
-    let rows = unbalanced_rows();
-    let dims = [entity_labels(), time_labels(), third_labels()];
-    for (effects, dimensions, rows) in [
-        (FeEffects::TwoWay, &dims[..2], &all_rows()),
-        (FeEffects::TwoWay, &dims[..2], &rows),
-        (FeEffects::MultiWay, &dims[..], &all_rows()),
-    ] {
-        let input = input_with(rows, dimensions);
-        let oracle = lsdv(&input, &FeCovType::Classical, None);
-        let estimator = fit(input_with(rows, dimensions), effects, FeCovType::Classical).unwrap();
-        let codes = estimator.input().index().effect_codes().to_vec();
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fixed_effects_match_the_dummy_coefficients",
+        || {
+            let rows = unbalanced_rows();
+            let dims = [entity_labels(), time_labels(), third_labels()];
+            for (effects, dimensions, rows) in [
+                (FeEffects::TwoWay, &dims[..2], &all_rows()),
+                (FeEffects::TwoWay, &dims[..2], &rows),
+                (FeEffects::MultiWay, &dims[..], &all_rows()),
+            ] {
+                let input = input_with(rows, dimensions);
+                let oracle = lsdv(&input, &FeCovType::Classical, None);
+                let estimator =
+                    fit(input_with(rows, dimensions), effects, FeCovType::Classical).unwrap();
+                let codes = estimator.input().index().effect_codes().to_vec();
 
-        // 次元ごとの(水準, ダミーの係数)。1つ目は全水準、2つ目以降は最初の水準が0。
-        let mut expected: Vec<BTreeMap<String, f64>> = Vec::new();
-        let mut at = 0;
-        for (d, dimension) in codes.iter().enumerate() {
-            let mut map = BTreeMap::new();
-            for (level, key) in dimension.keys().iter().enumerate() {
-                if d > 0 && level == 0 {
-                    map.insert(key.clone(), 0.0);
-                } else {
-                    map.insert(key.clone(), oracle.dummy_params[at]);
-                    at += 1;
-                }
-            }
-            expected.push(map);
-        }
-        match estimator.fixed_effects() {
-            FixedEffects::TwoWay { entity, time } => {
-                for (key, value) in &entity {
-                    assert_close(*value, expected[0][key], &format!("entity {key}"));
-                }
-                for (key, value) in &time {
-                    assert_close(*value, expected[1][key], &format!("time {key}"));
-                }
-            }
-            FixedEffects::MultiWay(per_dimension) => {
-                for (d, effects) in per_dimension.iter().enumerate() {
-                    for (key, value) in effects {
-                        assert_close(*value, expected[d][key], &format!("dim {d} {key}"));
+                // 次元ごとの(水準, ダミーの係数)。1つ目は全水準、2つ目以降は最初の水準が0。
+                let mut expected: Vec<BTreeMap<String, f64>> = Vec::new();
+                let mut at = 0;
+                for (d, dimension) in codes.iter().enumerate() {
+                    let mut map = BTreeMap::new();
+                    for (level, key) in dimension.keys().iter().enumerate() {
+                        if d > 0 && level == 0 {
+                            map.insert(key.clone(), 0.0);
+                        } else {
+                            map.insert(key.clone(), oracle.dummy_params[at]);
+                            at += 1;
+                        }
                     }
+                    expected.push(map);
+                }
+                match estimator.fixed_effects() {
+                    FixedEffects::TwoWay { entity, time } => {
+                        for (key, value) in &entity {
+                            assert_close(*value, expected[0][key], &format!("entity {key}"));
+                        }
+                        for (key, value) in &time {
+                            assert_close(*value, expected[1][key], &format!("time {key}"));
+                        }
+                    }
+                    FixedEffects::MultiWay(per_dimension) => {
+                        for (d, effects) in per_dimension.iter().enumerate() {
+                            for (key, value) in effects {
+                                assert_close(*value, expected[d][key], &format!("dim {d} {key}"));
+                            }
+                        }
+                    }
+                    FixedEffects::OneWay(_) => panic!("not a one-way fit"),
                 }
             }
-            FixedEffects::OneWay(_) => panic!("not a one-way fit"),
-        }
-    }
+        },
+    );
 }

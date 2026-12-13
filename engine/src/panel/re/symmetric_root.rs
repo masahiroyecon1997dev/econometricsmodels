@@ -453,6 +453,7 @@ mod tests {
     use super::*;
     use crate::panel::common::quasi_demean_two_way;
     use crate::panel::re::transform::compute_two_way_theta;
+    use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
     /// `(個体, 時点)`の行の一覧。
     type Rows = Vec<(usize, usize)>;
@@ -587,312 +588,380 @@ mod tests {
 
     #[test]
     fn matches_the_closed_form_on_balanced_panels() {
-        // 2つ目は`τ`の水準が多く、外積の和を区切った行列積で作る経路。
-        for (n_entities, n_periods) in [(12, 5), (DENSE_BLOCK + 300, 4), (4, 30)] {
-            let panel = Panel::new(&balanced(n_entities, n_periods));
-            for ratios in RATIOS {
-                let theta = compute_two_way_theta(
-                    SIGMA2_EPS,
-                    ratios.0 * SIGMA2_EPS,
-                    ratios.1 * SIGMA2_EPS,
-                    n_entities,
-                    n_periods,
-                );
-                let expected: Vec<Vec<f64>> = panel
-                    .columns
-                    .iter()
-                    .map(|c| quasi_demean_two_way(c, &panel.entity, &panel.time, theta))
-                    .collect();
-                assert_columns(
-                    &panel.transform(ratios),
-                    &expected,
-                    tolerance(ratios),
-                    &format!("{n_entities}x{n_periods} {ratios:?}"),
-                );
-            }
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "matches_the_closed_form_on_balanced_panels",
+            || {
+                // 2つ目は`τ`の水準が多く、外積の和を区切った行列積で作る経路。
+                for (n_entities, n_periods) in [(12, 5), (DENSE_BLOCK + 300, 4), (4, 30)] {
+                    let panel = Panel::new(&balanced(n_entities, n_periods));
+                    for ratios in RATIOS {
+                        let theta = compute_two_way_theta(
+                            SIGMA2_EPS,
+                            ratios.0 * SIGMA2_EPS,
+                            ratios.1 * SIGMA2_EPS,
+                            n_entities,
+                            n_periods,
+                        );
+                        let expected: Vec<Vec<f64>> = panel
+                            .columns
+                            .iter()
+                            .map(|c| quasi_demean_two_way(c, &panel.entity, &panel.time, theta))
+                            .collect();
+                        assert_columns(
+                            &panel.transform(ratios),
+                            &expected,
+                            tolerance(ratios),
+                            &format!("{n_entities}x{n_periods} {ratios:?}"),
+                        );
+                    }
+                }
+            },
+        );
     }
 
     #[test]
     fn matches_the_eigendecomposition_of_the_dense_covariance() {
-        for (label, rows) in unbalanced_panels() {
-            let panel = Panel::new(&rows);
-            for ratios in &RATIOS[..5] {
-                let eigen = panel
-                    .dense_a(*ratios)
-                    .self_adjoint_eigen(Side::Lower)
-                    .unwrap();
-                let (u, lambda) = (eigen.U(), eigen.S().column_vector());
-                let n = rows.len();
-                let expected: Vec<Vec<f64>> = panel
-                    .columns
-                    .iter()
-                    .map(|column| {
-                        let v = Mat::from_fn(n, 1, |i, _| column[i]);
-                        let mut coordinates = u.transpose() * &v;
-                        for i in 0..n {
-                            coordinates[(i, 0)] /= lambda[i].sqrt();
-                        }
-                        let back = u * &coordinates;
-                        (0..n).map(|i| back[(i, 0)]).collect()
-                    })
-                    .collect();
-                // 固有値分解の側にも`κ`倍の丸め誤差があるので、閉形式との比較より緩める。
-                assert_columns(
-                    &panel.transform(*ratios),
-                    &expected,
-                    1e-10,
-                    &format!("{label} {ratios:?}"),
-                );
-            }
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "matches_the_eigendecomposition_of_the_dense_covariance",
+            || {
+                for (label, rows) in unbalanced_panels() {
+                    let panel = Panel::new(&rows);
+                    for ratios in &RATIOS[..5] {
+                        let eigen = panel
+                            .dense_a(*ratios)
+                            .self_adjoint_eigen(Side::Lower)
+                            .unwrap();
+                        let (u, lambda) = (eigen.U(), eigen.S().column_vector());
+                        let n = rows.len();
+                        let expected: Vec<Vec<f64>> = panel
+                            .columns
+                            .iter()
+                            .map(|column| {
+                                let v = Mat::from_fn(n, 1, |i, _| column[i]);
+                                let mut coordinates = u.transpose() * &v;
+                                for i in 0..n {
+                                    coordinates[(i, 0)] /= lambda[i].sqrt();
+                                }
+                                let back = u * &coordinates;
+                                (0..n).map(|i| back[(i, 0)]).collect()
+                            })
+                            .collect();
+                        // 固有値分解の側にも`κ`倍の丸め誤差があるので、閉形式との比較より緩める。
+                        assert_columns(
+                            &panel.transform(*ratios),
+                            &expected,
+                            1e-10,
+                            &format!("{label} {ratios:?}"),
+                        );
+                    }
+                }
+            },
+        );
     }
 
     #[test]
     fn applying_the_root_twice_solves_the_covariance_system() {
-        for (label, rows) in unbalanced_panels() {
-            let panel = Panel::new(&rows);
-            for ratios in &RATIOS[..4] {
-                let once = panel.transform(*ratios);
-                let slices: Vec<&[f64]> = once.iter().map(Vec::as_slice).collect();
-                let twice = symmetric_root_two_way(
-                    &slices,
-                    &panel.entity,
-                    &panel.time,
-                    SIGMA2_EPS,
-                    ratios.0 * SIGMA2_EPS,
-                    ratios.1 * SIGMA2_EPS,
-                )
-                .unwrap();
-                let a = panel.dense_a(*ratios);
-                let n = rows.len();
-                let llt = a.llt(Side::Lower).unwrap();
-                let expected: Vec<Vec<f64>> = panel
-                    .columns
-                    .iter()
-                    .map(|column| {
-                        let x = llt.solve(&Mat::from_fn(n, 1, |i, _| column[i]));
-                        (0..n).map(|i| x[(i, 0)]).collect()
-                    })
-                    .collect();
-                assert_columns(&twice, &expected, 1e-10, &format!("{label} {ratios:?}"));
-            }
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "applying_the_root_twice_solves_the_covariance_system",
+            || {
+                for (label, rows) in unbalanced_panels() {
+                    let panel = Panel::new(&rows);
+                    for ratios in &RATIOS[..4] {
+                        let once = panel.transform(*ratios);
+                        let slices: Vec<&[f64]> = once.iter().map(Vec::as_slice).collect();
+                        let twice = symmetric_root_two_way(
+                            &slices,
+                            &panel.entity,
+                            &panel.time,
+                            SIGMA2_EPS,
+                            ratios.0 * SIGMA2_EPS,
+                            ratios.1 * SIGMA2_EPS,
+                        )
+                        .unwrap();
+                        let a = panel.dense_a(*ratios);
+                        let n = rows.len();
+                        let llt = a.llt(Side::Lower).unwrap();
+                        let expected: Vec<Vec<f64>> = panel
+                            .columns
+                            .iter()
+                            .map(|column| {
+                                let x = llt.solve(&Mat::from_fn(n, 1, |i, _| column[i]));
+                                (0..n).map(|i| x[(i, 0)]).collect()
+                            })
+                            .collect();
+                        assert_columns(&twice, &expected, 1e-10, &format!("{label} {ratios:?}"));
+                    }
+                }
+            },
+        );
     }
 
     #[test]
     fn leaves_columns_orthogonal_to_all_dummies_unchanged() {
-        // 2-way within変換した列は`D_u`・`D_λ`に直交するので、`M x̃ = x̃`。
-        for (label, rows) in unbalanced_panels() {
-            let panel = Panel::new(&rows);
-            let mut within = panel.columns[2].clone();
-            for _ in 0..20_000 {
-                for groups in [&panel.entity, &panel.time] {
-                    within = quasi_demean_column(&within, groups, &vec![1.0; groups.n_groups()]);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "leaves_columns_orthogonal_to_all_dummies_unchanged",
+            || {
+                // 2-way within変換した列は`D_u`・`D_λ`に直交するので、`M x̃ = x̃`。
+                for (label, rows) in unbalanced_panels() {
+                    let panel = Panel::new(&rows);
+                    let mut within = panel.columns[2].clone();
+                    for _ in 0..20_000 {
+                        for groups in [&panel.entity, &panel.time] {
+                            within =
+                                quasi_demean_column(&within, groups, &vec![1.0; groups.n_groups()]);
+                        }
+                    }
+                    for ratios in RATIOS {
+                        let out = symmetric_root_two_way(
+                            &[&within],
+                            &panel.entity,
+                            &panel.time,
+                            SIGMA2_EPS,
+                            ratios.0 * SIGMA2_EPS,
+                            ratios.1 * SIGMA2_EPS,
+                        )
+                        .unwrap();
+                        assert_columns(
+                            &out,
+                            std::slice::from_ref(&within),
+                            tolerance(ratios),
+                            &format!("{label} {ratios:?}"),
+                        );
+                    }
                 }
-            }
-            for ratios in RATIOS {
-                let out = symmetric_root_two_way(
-                    &[&within],
-                    &panel.entity,
-                    &panel.time,
-                    SIGMA2_EPS,
-                    ratios.0 * SIGMA2_EPS,
-                    ratios.1 * SIGMA2_EPS,
-                )
-                .unwrap();
-                assert_columns(
-                    &out,
-                    std::slice::from_ref(&within),
-                    tolerance(ratios),
-                    &format!("{label} {ratios:?}"),
-                );
-            }
-        }
+            },
+        );
     }
 
     #[test]
     fn does_not_depend_on_which_dimension_is_called_the_entity() {
-        for (label, rows) in unbalanced_panels() {
-            let panel = Panel::new(&rows);
-            let swapped = symmetric_root_two_way(
-                &panel.slices(),
-                &panel.time,
-                &panel.entity,
-                SIGMA2_EPS,
-                3.0,
-                0.4,
-            )
-            .unwrap();
-            let direct = symmetric_root_two_way(
-                &panel.slices(),
-                &panel.entity,
-                &panel.time,
-                SIGMA2_EPS,
-                0.4,
-                3.0,
-            )
-            .unwrap();
-            assert_columns(&swapped, &direct, 1e-12, label);
-        }
-        // 水準数が同じなら、どちらを密行列にしても同じ値になる。
-        let square: Rows = balanced(9, 9)
-            .into_iter()
-            .filter(|&(e, t)| (e + 2 * t) % 5 != 0)
-            .collect();
-        let panel = Panel::new(&square);
-        let term = |groups, rho| Dimension { groups, rho };
-        let one = inverse_square_root(
-            &panel.slices(),
-            term(&panel.entity, 0.4),
-            term(&panel.time, 3.0),
-            NODE_BUDGET,
-        )
-        .unwrap();
-        let other = inverse_square_root(
-            &panel.slices(),
-            term(&panel.time, 3.0),
-            term(&panel.entity, 0.4),
-            NODE_BUDGET,
-        )
-        .unwrap();
-        assert_columns(&one, &other, 1e-12, "square");
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "does_not_depend_on_which_dimension_is_called_the_entity",
+            || {
+                for (label, rows) in unbalanced_panels() {
+                    let panel = Panel::new(&rows);
+                    let swapped = symmetric_root_two_way(
+                        &panel.slices(),
+                        &panel.time,
+                        &panel.entity,
+                        SIGMA2_EPS,
+                        3.0,
+                        0.4,
+                    )
+                    .unwrap();
+                    let direct = symmetric_root_two_way(
+                        &panel.slices(),
+                        &panel.entity,
+                        &panel.time,
+                        SIGMA2_EPS,
+                        0.4,
+                        3.0,
+                    )
+                    .unwrap();
+                    assert_columns(&swapped, &direct, 1e-12, label);
+                }
+                // 水準数が同じなら、どちらを密行列にしても同じ値になる。
+                let square: Rows = balanced(9, 9)
+                    .into_iter()
+                    .filter(|&(e, t)| (e + 2 * t) % 5 != 0)
+                    .collect();
+                let panel = Panel::new(&square);
+                let term = |groups, rho| Dimension { groups, rho };
+                let one = inverse_square_root(
+                    &panel.slices(),
+                    term(&panel.entity, 0.4),
+                    term(&panel.time, 3.0),
+                    NODE_BUDGET,
+                )
+                .unwrap();
+                let other = inverse_square_root(
+                    &panel.slices(),
+                    term(&panel.time, 3.0),
+                    term(&panel.entity, 0.4),
+                    NODE_BUDGET,
+                )
+                .unwrap();
+                assert_columns(&one, &other, 1e-12, "square");
+            },
+        );
     }
 
     #[test]
     fn the_node_budget_does_not_change_the_result() {
-        for (label, rows) in unbalanced_panels() {
-            let panel = Panel::new(&rows);
-            let run = |budget| {
-                inverse_square_root(
-                    &panel.slices(),
-                    Dimension {
-                        groups: &panel.entity,
-                        rho: 2.0,
-                    },
-                    Dimension {
-                        groups: &panel.time,
-                        rho: 0.7,
-                    },
-                    budget,
-                )
-                .unwrap()
-            };
-            let all_at_once = run(usize::MAX);
-            let n_periods = panel.time.n_groups();
-            for budget in [0, 3 * n_periods * n_periods] {
-                assert_columns(&run(budget), &all_at_once, 1e-13, label);
-            }
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "the_node_budget_does_not_change_the_result",
+            || {
+                for (label, rows) in unbalanced_panels() {
+                    let panel = Panel::new(&rows);
+                    let run = |budget| {
+                        inverse_square_root(
+                            &panel.slices(),
+                            Dimension {
+                                groups: &panel.entity,
+                                rho: 2.0,
+                            },
+                            Dimension {
+                                groups: &panel.time,
+                                rho: 0.7,
+                            },
+                            budget,
+                        )
+                        .unwrap()
+                    };
+                    let all_at_once = run(usize::MAX);
+                    let n_periods = panel.time.n_groups();
+                    for budget in [0, 3 * n_periods * n_periods] {
+                        assert_columns(&run(budget), &all_at_once, 1e-13, label);
+                    }
+                }
+            },
+        );
     }
 
     #[test]
     fn reusing_tau_sums_and_summing_per_node_give_the_same_grams() {
-        let nodes = quadrature_nodes(50.0);
-        for (label, rows) in unbalanced_panels() {
-            let panel = Panel::new(&rows);
-            let a_rows = panel.entity.group_indices();
-            let taus = tau_groups(&panel.entity);
-            let nb = panel.time.n_groups();
-            let codes = panel.time.codes();
-            let reused = grams_from_tau_sums(&nodes, 1.3, nb, &taus, &a_rows, codes);
-            let direct = grams_per_node(&nodes, 1.3, nb, &taus, &a_rows, codes);
-            for (one, other) in reused.iter().zip(&direct) {
-                for q in 0..nb {
-                    for r in q..nb {
-                        let (x, y) = (one[(r, q)], other[(r, q)]);
-                        assert!(
-                            (x - y).abs() <= 1e-13 * y.abs(),
-                            "{label} ({r},{q}) {x} {y}"
-                        );
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "reusing_tau_sums_and_summing_per_node_give_the_same_grams",
+            || {
+                let nodes = quadrature_nodes(50.0);
+                for (label, rows) in unbalanced_panels() {
+                    let panel = Panel::new(&rows);
+                    let a_rows = panel.entity.group_indices();
+                    let taus = tau_groups(&panel.entity);
+                    let nb = panel.time.n_groups();
+                    let codes = panel.time.codes();
+                    let reused = grams_from_tau_sums(&nodes, 1.3, nb, &taus, &a_rows, codes);
+                    let direct = grams_per_node(&nodes, 1.3, nb, &taus, &a_rows, codes);
+                    for (one, other) in reused.iter().zip(&direct) {
+                        for q in 0..nb {
+                            for r in q..nb {
+                                let (x, y) = (one[(r, q)], other[(r, q)]);
+                                assert!(
+                                    (x - y).abs() <= 1e-13 * y.abs(),
+                                    "{label} ({r},{q}) {x} {y}"
+                                );
+                            }
+                        }
                     }
                 }
-            }
-        }
+            },
+        );
     }
 
     #[test]
     fn tau_sums_are_reused_only_when_it_saves_work() {
-        // 個体ごとに`count(e)`行を、時点にずらして置いたパネル。
-        let panel = |n_entities: usize, n_periods: usize, count: &dyn Fn(usize) -> usize| {
-            let rows: Rows = (0..n_entities)
-                .flat_map(|e| (0..count(e)).map(move |k| (e, (e * 31 + k) % n_periods)))
-                .collect();
-            Panel::new(&rows)
-        };
-        let pays_off = |panel: &Panel| {
-            reusing_tau_sums_pays_off(
-                12,
-                panel.time.n_groups(),
-                &tau_groups(&panel.entity),
-                &panel.entity.group_indices(),
-            )
-        };
-        // 観測数の種類が少なく、種類あたりの個体が多い: 使い回す。
-        assert!(pays_off(&panel(4000, 20, &|e| 2 + e % 3)));
-        // 観測数の種類が多く、時点も多い: 節点ごとに直接作る。
-        assert!(!pays_off(&panel(300, 200, &|e| 2 + e % 150)));
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "tau_sums_are_reused_only_when_it_saves_work",
+            || {
+                // 個体ごとに`count(e)`行を、時点にずらして置いたパネル。
+                let panel =
+                    |n_entities: usize, n_periods: usize, count: &dyn Fn(usize) -> usize| {
+                        let rows: Rows = (0..n_entities)
+                            .flat_map(|e| (0..count(e)).map(move |k| (e, (e * 31 + k) % n_periods)))
+                            .collect();
+                        Panel::new(&rows)
+                    };
+                let pays_off = |panel: &Panel| {
+                    reusing_tau_sums_pays_off(
+                        12,
+                        panel.time.n_groups(),
+                        &tau_groups(&panel.entity),
+                        &panel.entity.group_indices(),
+                    )
+                };
+                // 観測数の種類が少なく、種類あたりの個体が多い: 使い回す。
+                assert!(pays_off(&panel(4000, 20, &|e| 2 + e % 3)));
+                // 観測数の種類が多く、時点も多い: 節点ごとに直接作る。
+                assert!(!pays_off(&panel(300, 200, &|e| 2 + e % 150)));
+            },
+        );
     }
 
     #[test]
     fn a_zero_component_reduces_to_one_way_quasi_demeaning() {
-        let (_, rows) = unbalanced_panels().swap_remove(0);
-        let panel = Panel::new(&rows);
-        let one_way = |groups: &GroupCodes, sigma2: f64| -> Vec<Vec<f64>> {
-            let theta = compute_theta(groups, SIGMA2_EPS, sigma2);
-            panel
-                .columns
-                .iter()
-                .map(|c| quasi_demean_column(c, groups, &theta))
-                .collect()
-        };
-        assert_columns(
-            &panel.transform((2.0, 0.0)),
-            &one_way(&panel.entity, 2.0 * SIGMA2_EPS),
-            0.0,
-            "entity only",
-        );
-        assert_columns(
-            &panel.transform((0.0, 2.0)),
-            &one_way(&panel.time, 2.0 * SIGMA2_EPS),
-            0.0,
-            "time only",
-        );
-        assert_eq!(panel.transform((0.0, 0.0)), panel.columns);
-        // 積分の式も、分散比が0に近づくと準偏差変換につながる。
-        assert_columns(
-            &panel.transform((2.0, 1e-12)),
-            &panel.transform((2.0, 0.0)),
-            1e-10,
-            "limit",
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "a_zero_component_reduces_to_one_way_quasi_demeaning",
+            || {
+                let (_, rows) = unbalanced_panels().swap_remove(0);
+                let panel = Panel::new(&rows);
+                let one_way = |groups: &GroupCodes, sigma2: f64| -> Vec<Vec<f64>> {
+                    let theta = compute_theta(groups, SIGMA2_EPS, sigma2);
+                    panel
+                        .columns
+                        .iter()
+                        .map(|c| quasi_demean_column(c, groups, &theta))
+                        .collect()
+                };
+                assert_columns(
+                    &panel.transform((2.0, 0.0)),
+                    &one_way(&panel.entity, 2.0 * SIGMA2_EPS),
+                    0.0,
+                    "entity only",
+                );
+                assert_columns(
+                    &panel.transform((0.0, 2.0)),
+                    &one_way(&panel.time, 2.0 * SIGMA2_EPS),
+                    0.0,
+                    "time only",
+                );
+                assert_eq!(panel.transform((0.0, 0.0)), panel.columns);
+                // 積分の式も、分散比が0に近づくと準偏差変換につながる。
+                assert_columns(
+                    &panel.transform((2.0, 1e-12)),
+                    &panel.transform((2.0, 0.0)),
+                    1e-10,
+                    "limit",
+                );
+            },
         );
     }
 
     #[test]
     fn a_ratio_beyond_double_precision_is_reported() {
-        let (_, rows) = unbalanced_panels().swap_remove(0);
-        let panel = Panel::new(&rows);
-        let result = symmetric_root_two_way(
-            &panel.slices(),
-            &panel.entity,
-            &panel.time,
-            1e-300,
-            1e300,
-            1e300,
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "a_ratio_beyond_double_precision_is_reported",
+            || {
+                let (_, rows) = unbalanced_panels().swap_remove(0);
+                let panel = Panel::new(&rows);
+                let result = symmetric_root_two_way(
+                    &panel.slices(),
+                    &panel.entity,
+                    &panel.time,
+                    1e-300,
+                    1e300,
+                    1e300,
+                );
+                assert_eq!(result, Err(NotPositiveDefinite));
+            },
         );
-        assert_eq!(result, Err(NotPositiveDefinite));
     }
 
     #[test]
     fn jacobi_elliptic_satisfies_its_identities() {
-        for m in [0.0_f64, 0.3, 0.9, 0.999_999] {
-            let kp = (1.0 - m).sqrt();
-            let quarter_period = std::f64::consts::FRAC_PI_2 / agm(1.0, kp);
-            let (sn, cn, dn) = jacobi_elliptic(0.5 * quarter_period, m, kp);
-            // `sn(K/2) = 1 / √(1 + k')`
-            assert!((sn - (1.0 + kp).sqrt().recip()).abs() < 1e-14, "m={m}");
-            assert!((sn * sn + cn * cn - 1.0).abs() < 1e-14, "m={m}");
-            assert!((dn * dn + m * sn * sn - 1.0).abs() < 1e-14, "m={m}");
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "jacobi_elliptic_satisfies_its_identities",
+            || {
+                for m in [0.0_f64, 0.3, 0.9, 0.999_999] {
+                    let kp = (1.0 - m).sqrt();
+                    let quarter_period = std::f64::consts::FRAC_PI_2 / agm(1.0, kp);
+                    let (sn, cn, dn) = jacobi_elliptic(0.5 * quarter_period, m, kp);
+                    // `sn(K/2) = 1 / √(1 + k')`
+                    assert!((sn - (1.0 + kp).sqrt().recip()).abs() < 1e-14, "m={m}");
+                    assert!((sn * sn + cn * cn - 1.0).abs() < 1e-14, "m={m}");
+                    assert!((dn * dn + m * sn * sn - 1.0).abs() < 1e-14, "m={m}");
+                }
+            },
+        );
     }
 }

@@ -139,6 +139,7 @@ COV_TYPES_BY_METHOD = {
     "probit": ("classical", "opg", "hc0", "hc1", "cluster"),
     "tobit": ("classical", "opg", "hc0", "hc1", "cluster"),
     "ordered-logit": ("classical", "opg", "hc0", "hc1", "cluster"),
+    "ordered-probit": ("classical", "opg", "hc0", "hc1", "cluster"),
     "2sls": ("classical", "hc0", "hc1", "hc2", "hc3", "hac", "cluster"),
     "gmm": ("classical", "hc0", "hc1", "hc2", "hc3", "hac", "cluster"),
     "fe": ("classical", "hc1", "hc2", "hc3", "cluster", "dk"),

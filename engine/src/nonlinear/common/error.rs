@@ -157,6 +157,13 @@ pub enum MleError {
     #[error("{}", self.catalog_message())]
     CensoringSeparationDetected,
 
+    /// Tobit専用: 非打ち切りの観測を厳密に当てはめる係数があり、打ち切られた観測がその当てはめと
+    /// 矛盾しない（`σ→0`で尤度が非有界になり、有限の最尤推定量が存在しない）。非打ち切りの観測数が
+    /// 設計行列のランク以下のとき、または非打ち切りの`y`がノイズなしで`x`の線形結合のときに起きる。
+    /// 収束後ではなく最適化の前に`nonlinear::separation`が厳密に判定する。
+    #[error("{}", self.catalog_message())]
+    LikelihoodUnbounded,
+
     /// Tobit専用: `target="expected_uncensored"`（`E[y|lower<y<upper,x]`）の非打ち切り区間の幅
     /// `(upper-lower)/σ̂`が小さすぎ（`MIN_UNCENSORED_WIDTH_RATIO`未満）、`W=Φ(zb)-Φ(za)`で
     /// 割る量が桁落ちで信頼できない（`w`の相対誤差が約`12ε/δ⁴`、デルタ法の`s`はさらに悪い）。
@@ -273,6 +280,7 @@ impl ErrorInfo for MleError {
             Self::CensoringSeparationDetected => {
                 ErrorReport::new(ErrorCode::CensoringSeparationDetected)
             }
+            Self::LikelihoodUnbounded => ErrorReport::new(ErrorCode::LikelihoodUnbounded),
             Self::UncensoredIntervalTooNarrow {
                 lower,
                 upper,
@@ -482,6 +490,7 @@ mod tests {
         for err in [
             MleError::SeparationDetected,
             MleError::CensoringSeparationDetected,
+            MleError::LikelihoodUnbounded,
             MleError::UncensoredIntervalTooNarrow {
                 lower: 0.0,
                 upper: 0.001,

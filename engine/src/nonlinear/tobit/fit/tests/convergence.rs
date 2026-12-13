@@ -532,18 +532,18 @@ fn fit_returns_non_convergence_error_when_max_iter_is_too_small_and_raise_is_tru
     );
 }
 
-/// 非打ち切り観測の当てはまりが完全になる分離（`σ→0`への退化）は、打ち切りの有無の分離
-/// （`CensoringSeparationDetected`、`quasi_separated_input`）ではなく`MleError::NonConvergence`として
-/// 現れることを固定する。非打ち切り観測だけで`β`が決まるので、分離方向（`xᵢ'θ=0`）が無い。
+/// 非打ち切り観測の当てはまりが完全になる`σ→0`への退化は、打ち切りの有無の分離
+/// （`CensoringSeparationDetected`、`quasi_separated_input`）ではなく、最適化の前に
+/// `MleError::LikelihoodUnbounded`として現れることを固定する。非打ち切り観測だけで`β`が決まるので、
+/// 分離方向（`xᵢ'θ=0`）が無い。
 ///
 /// DGP: `y* = 100·x1 + 0.5·x2`（ノイズ皆無）を`lower=0`で左打ち切り。非打ち切り
-/// 観測は存在する（`NoUncensoredObservations`は通過する）が、分離方向に沿って
-/// `σ→0`へ退化し、Newtonは`max_iter`まで収束しない。
+/// 観測は存在する（`NoUncensoredObservations`は通過する）が、厳密な当てはまりが打ち切りと矛盾しない。
 #[test]
-fn fit_returns_non_convergence_not_separation_detected_for_noise_free_separation() {
+fn fit_returns_likelihood_unbounded_for_noise_free_separation() {
     within_timeout(
         NUMERIC_TEST_LIMIT,
-        "fit_returns_non_convergence_not_separation_detected_for_noise_free_separation",
+        "fit_returns_likelihood_unbounded_for_noise_free_separation",
         || {
             let n = 120;
             let x1: Vec<f64> = (0..n)
@@ -580,8 +580,8 @@ fn fit_returns_non_convergence_not_separation_detected_for_noise_free_separation
                 },
             );
             assert!(
-                matches!(result, Err(MleError::NonConvergence { .. })),
-                "expected NonConvergence, got {result:?}"
+                matches!(result, Err(MleError::LikelihoodUnbounded)),
+                "expected LikelihoodUnbounded, got {result:?}"
             );
         },
     );

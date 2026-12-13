@@ -188,6 +188,60 @@ def test_overid_statistic_present_for_gmm_hansen_j(iv_dataset):
     _assert_valid_test_statistic(res.overid_statistic, res.overid_p_value)
 
 
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        (IVOptions(), "sargan"),
+        (IVOptions(cov_type="classical"), "sargan"),
+        (IVOptions(cov_type="hc0"), "hansen_j"),
+        (IVOptions(cov_type="hc1"), "hansen_j"),
+        (IVOptions(cov_type="hc2"), "hansen_j"),
+        (IVOptions(cov_type="hc3"), "hansen_j"),
+        (IVOptions(cov_type="cluster", cluster="cluster_group"), "hansen_j"),
+        (IVOptions(cov_type="hac", hac_lags=2, hac_time="t"), "hansen_j"),
+        (IVOptions(estimator="gmm"), "hansen_j"),
+        # 古典重み・1段階GMMはSargan統計量と一致しうるが、式はHansen J。
+        (
+            IVOptions(estimator="gmm", gmm_type="one_step"),
+            "hansen_j",
+        ),
+        (
+            IVOptions(estimator="gmm", gmm_weight_type="classical"),
+            "hansen_j",
+        ),
+    ],
+)
+def test_overid_test_names_the_test_of_overid_statistic(
+    iv_dataset, options, expected
+):
+    data = with_cluster_groups(iv_dataset, 6).with_columns(
+        pl.Series("t", range(iv_dataset.height))
+    )
+    res = our_fit(data, options=options)
+    assert res.overid_statistic is not None
+    assert res.overid_test == expected
+    assert pickle.loads(pickle.dumps(res)).overid_test == expected
+
+
+def test_overid_test_is_none_exactly_when_overid_statistic_is_none(
+    iv_dataset,
+):
+    just_identified = IV(
+        iv_dataset,
+        y="y",
+        x_exog=["x1"],
+        x_endog=["endog1"],
+        instruments=["z1"],
+    ).fit()
+    assert just_identified.overid_statistic is None
+    assert just_identified.overid_test is None
+
+    options = IVOptions(cov_type="cluster", cluster="cluster_group")
+    below = our_fit(with_cluster_groups(iv_dataset, 3), options=options)
+    assert below.overid_statistic is None
+    assert below.overid_test is None
+
+
 def test_overid_statistic_of_2sls_follows_cov_type(iv_dataset):
     """2SLSの`overid_statistic`は`cov_type`に追従する。classicalはSargan、
     ロバストな`cov_type`はそれと異なる値（同じ重みの2段階GMMのHansen J）で、

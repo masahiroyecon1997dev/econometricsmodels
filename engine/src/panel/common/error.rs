@@ -860,7 +860,7 @@ mod tests {
             (
                 PanelError::InsufficientDkPeriodsForInference { t_periods: 3, q: 3 },
                 ErrorCode::DkPeriodsNotAboveCoefficients,
-                "cov_type=\"dk\" needs more time periods than coefficients: with 3 periods in dk_time for 3 coefficient(s), the Driscoll-Kraay covariance is singular. At least 4 periods are needed.",
+                "cov_type=\"dk\" needs more time periods than slope coefficients: with 3 periods for 3 slope coefficient(s), the Driscoll-Kraay covariance is singular. At least 4 periods are needed.",
             ),
             (
                 PanelError::AmemiyaRequiresWithinVariation {

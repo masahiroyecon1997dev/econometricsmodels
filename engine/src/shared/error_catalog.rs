@@ -1723,7 +1723,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"{setting}="cluster" needs more clusters than slope coefficients for the overall F/Wald test: the cluster column has {n_clusters} clusters for {n_slopes} slope coefficient(s); at least {min_clusters} are needed."#,
+        message: r#"{setting}="cluster" needs more clusters than slope coefficients: with {n_clusters} clusters for {n_slopes} slope coefficient(s), the cluster covariance of the slopes is singular. At least {min_clusters} clusters are needed."#,
         hint: Some(
             r#"Use a cluster column with more distinct values, remove regressors, or set a different {setting}."#,
         ),

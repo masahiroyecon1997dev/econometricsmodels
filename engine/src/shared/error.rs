@@ -480,7 +480,7 @@ mod tests {
             (
                 CommonError::InsufficientClustersForInference { g: 2, q: 3 },
                 ErrorCode::ClusterCountNotAboveSlopes,
-                r#"cov_type="cluster" needs more clusters than slope coefficients for the overall F/Wald test: the cluster column has 2 clusters for 3 slope coefficient(s); at least 4 are needed."#,
+                r#"cov_type="cluster" needs more clusters than slope coefficients: with 2 clusters for 3 slope coefficient(s), the cluster covariance of the slopes is singular. At least 4 clusters are needed."#,
             ),
         ];
         for (err, code, message) in cases {

@@ -667,9 +667,12 @@ def test_sample_size_is_checked_against_the_variables_that_remain_after_dropping
 # ── ComputationError ────────────────────────────────────────────────
 
 
-def test_variable_that_overflows_when_scaled_raises_computation_error():
-    """定数ではない列でも、標準化で分散が非有限になると`ComputationError`。
-    同じ大きさの定数列は`ValidationError`（定数かどうかが境界）。"""
+@pytest.mark.parametrize(
+    "scale", [1e200, 1e-200], ids=["too_large", "too_small"]
+)
+def test_variable_outside_the_magnitude_window_is_rejected(scale):
+    """検定に使う列も、`fit()`の列と同じ大きさの窓の外なら、上側も下側も`ValidationError`
+    （標準化で分散が溢れる・潰れる前に、列そのものを拒否する）。同じ大きさの定数列も同じ。"""
     rng = np.random.default_rng(1)
     n = 60
     x = rng.normal(size=n)
@@ -677,20 +680,20 @@ def test_variable_that_overflows_when_scaled_raises_computation_error():
         {
             "y": 1.0 + x + rng.normal(size=n),
             "x": x,
-            "big": x * 1e200,
-            "big_const": np.full(n, 1e200),
+            "scaled": x * scale,
+            "scaled_const": np.full(n, scale),
         }
     )
     fitted = OLS(df, y="y", x=["x"]).fit()
 
-    with raises_error(
-        ErrorCode.DIAGNOSTIC_VARIABLE_DEGENERATE, test="BREUSCH_PAGAN"
-    ):
-        fitted.breusch_pagan_test(variables=["big"])
-    with raises_error(
-        ErrorCode.DIAGNOSTIC_VARIABLES_CONSTANT, test="BREUSCH_PAGAN"
-    ):
-        fitted.breusch_pagan_test(variables=["big_const"])
+    for column in ("scaled", "scaled_const"):
+        with raises_error(
+            ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE,
+            column=column,
+            argument="variables",
+            data_argument="data",
+        ):
+            fitted.breusch_pagan_test(variables=[column])
 
 
 def test_auxiliary_regression_that_fits_exactly_raises_computation_error():

@@ -138,6 +138,16 @@ pub(crate) enum ColumnExtractionError {
         source: SourceNames,
     },
 
+    /// 最大絶対値が、2乗してもf64の範囲に収まる窓（`lower`〜`upper`）の外にある（0だけの列は対象外）。
+    /// `value`はその列の最大絶対値。
+    MagnitudeOutOfRange {
+        name: String,
+        value: f64,
+        lower: f64,
+        upper: f64,
+        source: SourceNames,
+    },
+
     /// その使われ方では許可していないdtype。`dtype`はPythonの`pl.String`等と同じ呼び名。
     UnsupportedDtype {
         name: String,
@@ -204,6 +214,22 @@ impl ColumnExtractionError {
             name: name.to_string(),
             count,
             row,
+            source: source.into(),
+        }
+    }
+
+    pub(crate) fn magnitude_out_of_range(
+        name: &str,
+        value: f64,
+        lower: f64,
+        upper: f64,
+        source: ColumnSource<'_>,
+    ) -> Self {
+        Self::MagnitudeOutOfRange {
+            name: name.to_string(),
+            value,
+            lower,
+            upper,
             source: source.into(),
         }
     }
@@ -305,6 +331,16 @@ impl ErrorInfo for ColumnExtractionError {
                 .param("row", *row)
                 .param("value", *value)
                 .param("count", *count),
+            Self::MagnitudeOutOfRange {
+                name,
+                value,
+                lower,
+                upper,
+                source,
+            } => located(ErrorCode::ColumnMagnitudeOutOfRange, name, source)
+                .param("value", *value)
+                .param("lower", *lower)
+                .param("upper", *upper),
             Self::UnsupportedDtype {
                 name,
                 dtype,
@@ -435,6 +471,18 @@ mod tests {
     }
 
     #[test]
+    fn magnitude_out_of_range_names_the_value_and_the_supported_range() {
+        let err = ColumnExtractionError::magnitude_out_of_range("wage", 1e80, 1e-70, 1e70, SRC);
+        assert_eq!(err.report().code(), ErrorCode::ColumnMagnitudeOutOfRange);
+        assert_eq!(
+            full(&err),
+            "Column 'wage' (given as x) in data has a largest absolute value of 1e80, outside \
+             the supported range from 1e-70 to 1e70, so the squares of its values overflow or \
+             underflow. Rescale the column, for example by changing its unit, to fit the range."
+        );
+    }
+
+    #[test]
     fn unsupported_dtype_lists_the_dtypes_allowed_for_the_role() {
         let message = |role| {
             full(&ColumnExtractionError::unsupported_dtype(
@@ -508,6 +556,7 @@ mod tests {
             ColumnExtractionError::contains_null("c", 1, SRC),
             ColumnExtractionError::blank_label("c", 1, 0, SRC),
             ColumnExtractionError::non_finite("c", 0, 1.0, 1, SRC),
+            ColumnExtractionError::magnitude_out_of_range("c", 1e80, 1e-70, 1e70, SRC),
             ColumnExtractionError::unsupported_dtype("c", "String".into(), ColumnRole::Time, SRC),
             ColumnExtractionError::time_zone_not_supported("c", "UTC", SRC),
             ColumnExtractionError::tied_values("c", 0, 1, SRC),

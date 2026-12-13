@@ -445,18 +445,22 @@ def test_all_constant_regressors_raise_validation_error():
 # ── ComputationError ────────────────────────────────────────────────
 
 
-def test_squaring_overflow_raises_computation_error():
-    """説明変数が極端に大きいと、補助回帰の二乗項の標準化で分散が非有限になる
-    （`fit()`自体は通る。定数項があると`fit()`が先に特異と判定するため切片なし）。"""
+def test_regressor_outside_the_magnitude_window_is_rejected_at_fit():
+    """`fit()`が、大きさの窓の外の説明変数を拒否する。White検定の補助回帰の二乗項が
+    溢れる値は、`fit()`の時点で届かない（`DIAGNOSTIC_VARIABLE_DEGENERATE`の入力にならない）。"""
     rng = np.random.default_rng(1)
     n = 60
     x = rng.normal(size=n)
     df = pl.DataFrame({"y": 1.0 + x + rng.normal(size=n), "x": x * 1e100})
     options = OLSOptions(include_intercept=False)
-    fitted = OLS(df, y="y", x=["x"], options=options).fit()
 
-    with raises_error(ErrorCode.DIAGNOSTIC_VARIABLE_DEGENERATE, test="WHITE"):
-        fitted.white_test()
+    with raises_error(
+        ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE,
+        column="x",
+        argument="x",
+        data_argument="data",
+    ):
+        OLS(df, y="y", x=["x"], options=options).fit()
 
 
 def test_full_set_of_dummies_without_intercept_drops_the_dependent_dummy():

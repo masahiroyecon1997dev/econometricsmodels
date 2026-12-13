@@ -55,6 +55,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.COLUMN_NOT_FOUND,
         ErrorCode.COLUMN_CONTAINS_NULL,
         ErrorCode.COLUMN_NON_FINITE,
+        ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE,
         ErrorCode.COLUMN_BLANK_LABEL,
         ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
         ErrorCode.COLUMN_TIMEZONE_NOT_SUPPORTED,
@@ -91,7 +92,6 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.WEIGHT_NOT_POSITIVE,
         ErrorCode.INSUFFICIENT_OBSERVATIONS_FOR_DIAGNOSTIC,
         ErrorCode.DIAGNOSTIC_VARIABLES_CONSTANT,
-        ErrorCode.DIAGNOSTIC_VARIABLE_DEGENERATE,
         ErrorCode.DIAGNOSTIC_STATISTIC_UNDEFINED,
         ErrorCode.OUTCOME_NOT_BINARY,
         ErrorCode.CENSORING_BOUNDS_MISSING,
@@ -156,6 +156,12 @@ UNREACHABLE_CODES: dict[str, str] = {
     ErrorCode.DURBIN_WATSON_MATRIX_TOO_LARGE: (
         "厳密法の`n × n`の行列を確保できない大きさのときだけ。確保できない`n`は"
         "`O(n^3)`の固有分解より先にメモリが尽きる大きさで、テストでは作れない"
+    ),
+    ErrorCode.DIAGNOSTIC_VARIABLE_DEGENERATE: (
+        "診断の補助回帰の二乗・標準化が溢れる、または分散が0に潰れるときだけ。数値列の大きさの窓"
+        "（`COLUMN_MAGNITUDE_OUT_OF_RANGE`）の内側では、二乗が1e140程度までで溢れず、1 ulp以上の"
+        "変動がある列の分散は0にならないので、Pythonからは起こせない（窓のない`engine`の単体テストが"
+        "検査する）"
     ),
     ErrorCode.LINE_SEARCH_FAILED: (
         "最適化の直線探索が上限回数で収束しないときだけ。病的な尤度でないと起きず、"

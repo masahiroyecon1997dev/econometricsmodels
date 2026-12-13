@@ -225,7 +225,7 @@ impl TobitResult {
     ///   `ValidationError`
     /// - A required `x` column is missing from `new_data`, cannot be cast to a
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`
-    ///   (same validation as `fit()`'s column extraction, via `extract_f64_column`).
+    ///   (the same checks as `fit()`, except that the magnitude of the values is not limited).
     #[pyo3(signature = (new_data=None, target="expected_observed".to_string()))]
     fn predict(
         &self,

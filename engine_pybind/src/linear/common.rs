@@ -22,7 +22,7 @@ use pyo3::{Bound, PyAny, PyErr, PyResult};
 
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
-    extract_model_x_columns, extract_optional_cluster_groups, extract_time_order_ranks,
+    extract_optional_cluster_groups, extract_prediction_x_columns, extract_time_order_ranks,
     select_model_x_columns,
 };
 use crate::shared::errors::{to_pyerr, user_error};
@@ -223,7 +223,7 @@ pub(crate) fn resolve_cov_type(
 ///
 /// # Errors
 /// `new_data`が`polars.DataFrame`でない場合は`TypeError`。必要な`x`列が無い、数値にキャスト
-/// できない、欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出）。
+/// できない、欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出。ただし値の大きさの窓は掛けない）。
 pub(crate) fn predict_out_of_sample(
     new_data: &Bound<'_, PyAny>,
     param_names: &[String],
@@ -231,7 +231,7 @@ pub(crate) fn predict_out_of_sample(
     has_intercept: bool,
 ) -> PyResult<Vec<f64>> {
     let selected = select_model_x_columns(new_data, "new_data", param_names, has_intercept)?;
-    let x_columns = extract_model_x_columns(
+    let x_columns = extract_prediction_x_columns(
         &selected.frame,
         param_names,
         has_intercept,

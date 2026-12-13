@@ -10,6 +10,11 @@ from __future__ import annotations
 from _tolerances_common import RTOL_MACHINE_PRECISION
 
 CROSS_METHOD_TOLERANCES: dict[str, dict[str, float]] = {
+    # 数値列の大きさの窓の端（最大絶対値が`1e70`・`1e-70`の1%内側）まで尺度を変えた`fit()`の
+    # t統計量を、尺度1のときの値と比べる（t統計量は列の単位に依らない）。全手法・
+    # `y`・`x`・操作変数・重みの実測の最大は2.1e-15（Tobit）。本実装内の不変条件なので
+    # `1e-12`を下限にする。0近傍の値は無いので絶対誤差のフロアは置かない。
+    "numeric_column_values": {"rtol": 1e-12, "atol": 0.0},
     # `x_j β_j`がオーバーフローする新しいデータの予測値を、有理数で求めた`x'β`と比べる。
     # 2項の打ち消し合いで相対誤差は機械イプシロンの`|β| / |β_a - β_c|`倍になる。実測の最大は
     # 2.7e-15。値は約`1e307`の大きさなので絶対誤差のフロアは置かない。

@@ -16,8 +16,8 @@ use pyo3::prelude::*;
 
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
-    extract_f64_column, extract_f64_columns, extract_model_x_columns,
-    extract_optional_cluster_groups, select_columns, select_model_x_columns,
+    extract_f64_column, extract_f64_columns, extract_optional_cluster_groups,
+    extract_prediction_x_columns, select_columns, select_model_x_columns,
 };
 use crate::shared::errors::to_pyerr;
 use crate::shared::option_values::parse_choice;
@@ -64,7 +64,7 @@ pub(crate) fn mle_error_to_pyerr(err: MleError) -> PyErr {
 ///
 /// # Errors
 /// `new_data`が`polars.DataFrame`でない場合は`TypeError`。必要な`x`列が無い、数値にキャストできない、
-/// 欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出）。`predict`が返した
+/// 欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出。ただし値の大きさの窓は掛けない）。`predict`が返した
 /// エラーはそのまま返す。
 pub(crate) fn predict_out_of_sample<T>(
     new_data: &Bound<'_, PyAny>,
@@ -73,7 +73,7 @@ pub(crate) fn predict_out_of_sample<T>(
     predict: impl FnOnce(&[Vec<f64>]) -> PyResult<T>,
 ) -> PyResult<T> {
     let selected = select_model_x_columns(new_data, "new_data", param_names, has_intercept)?;
-    let x_columns = extract_model_x_columns(
+    let x_columns = extract_prediction_x_columns(
         &selected.frame,
         param_names,
         has_intercept,

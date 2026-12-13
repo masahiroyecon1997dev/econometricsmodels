@@ -124,7 +124,8 @@ pub struct OLSResult {
     /// `include_intercept=True`), which would make such an inference silently
     /// wrong instead of erroring.
     pub(super) has_intercept: bool,
-    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted column to it (so every column is kept), and the diagnostic tests read the
     /// columns they need from it on demand.
     ///

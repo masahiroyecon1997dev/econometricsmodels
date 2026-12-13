@@ -333,7 +333,8 @@ pub struct OrderedLogitResult {
     pub solver: String,
     /// Not exposed to Python; only `predict`/`augment`/`pred_table` read it.
     fitted: OrderedLogitFitted,
-    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted columns to it, so every column is kept, including the ones the model
     /// does not read.
     source_data: Py<PyAny>,

@@ -110,7 +110,8 @@ pub struct TobitResult {
     /// Not exposed to Python; only `predict`/`marginal_effects`/`censoring_fit_check`
     /// read it (`LogitResult`の`fitted`と同じ位置づけ)。
     pub(super) fitted: TobitFitted,
-    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
     /// does not read.
     pub(super) source_data: Py<PyAny>,

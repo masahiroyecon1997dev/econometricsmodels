@@ -457,7 +457,8 @@ impl IVResult {
     /// critical values where they are tabulated.
     ///
     /// A post-estimation diagnostic: never computed by `fit()`. It re-reads the variables from
-    /// the copy of the data kept at `fit()` and recomputes the statistic on every call. Homoskedastic, so it does not depend on `cov_type`. With one
+    /// the copy of the data kept at `fit()` and recomputes the statistic on every call. Homoskedastic, so it does not
+    /// depend on `cov_type`. With one
     /// endogenous variable it equals the partial F-statistic in `weak_instrument_f_statistics`.
     /// The same for `estimator="2sls"` and `estimator="gmm"`.
     ///

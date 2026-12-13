@@ -199,6 +199,9 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
       厳密な判定で、最大マージン`>1e-6`で判定する点も同じ。
     - **最適化の前に呼ぶ理由**: 判定は推定値に依らない。収束後に呼ぶ他の手法と違い、`bfgs`/`lbfgs`で
       最適化が先に`NonConvergence`になって原因が分からなくなるのを避ける。
+    - **`raise_on_non_convergence=false`での共分散**: 発散した点では`opg`のOPG行列が特異になり、共分散を
+      作れないことがある。分離のときはその失敗を`CENSORING_SEPARATION_DETECTED`に置き換える（原因は行列の
+      特異性ではなく分離）。`classical`・`hc0`・`hc1`は`converged=false`の結果を返す。
     - **別のエラーコードにした理由**: `SEPARATION_DETECTED`の文言は被説明変数の完全予測で、Tobitでは
       分離する対象が打ち切りの有無なので`CENSORING_SEPARATION_DETECTED`にした。判定が数値的に完了しない
       ときは共通の`SEPARATION_CHECK_FAILED`。

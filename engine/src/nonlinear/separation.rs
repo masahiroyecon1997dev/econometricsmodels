@@ -152,9 +152,30 @@ pub(crate) fn verify_no_censoring_separation(
     upper: Option<f64>,
     raise_on_non_convergence: bool,
 ) -> Result<bool, MleError> {
+    verify_censoring_with_solver(
+        x,
+        scale,
+        y,
+        lower,
+        upper,
+        raise_on_non_convergence,
+        &DenseSimplex,
+    )
+}
+
+/// [`verify_no_censoring_separation`]のLPソルバーを注入できる版（LP失敗時の方針をテストするため）。
+fn verify_censoring_with_solver<S: LinearProgramSolver>(
+    x: &Mat<f64>,
+    scale: &ColumnScale,
+    y: &Mat<f64>,
+    lower: Option<f64>,
+    upper: Option<f64>,
+    raise_on_non_convergence: bool,
+    solver: &S,
+) -> Result<bool, MleError> {
     let rows = CensoredRows::new(x, scale, y, lower, upper);
     apply_raise_policy(
-        detect_separation_in_rows(&rows, &DenseSimplex),
+        detect_separation_in_rows(&rows, solver),
         MleError::CensoringSeparationDetected,
         raise_on_non_convergence,
     )
@@ -311,15 +332,88 @@ mod tests {
         let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
         let (x, y) = censored_data(90, &|i| i.is_multiple_of(6), &kind);
         let (_, scale) = standardize_columns(&x, true);
-        let rows = CensoredRows::new(&x, &scale, &y, Some(0.0), Some(1.0));
-        let verdict = || detect_separation_in_rows(&rows, &FailingSolver);
-        let err =
-            apply_raise_policy(verdict(), MleError::CensoringSeparationDetected, true).unwrap_err();
-        assert!(matches!(err, MleError::SeparationCheckFailed { .. }));
-        assert_eq!(
-            apply_raise_policy(verdict(), MleError::CensoringSeparationDetected, false),
-            Ok(false)
-        );
+        let check = |raise: bool| {
+            verify_censoring_with_solver(
+                &x,
+                &scale,
+                &y,
+                Some(0.0),
+                Some(1.0),
+                raise,
+                &FailingSolver,
+            )
+        };
+        assert!(matches!(
+            check(true),
+            Err(MleError::SeparationCheckFailed { .. })
+        ));
+        assert_eq!(check(false), Ok(false));
+    }
+
+    /// `k`個の連続の説明変数（列ごとに尺度が違い、`outliers`なら一部の行が`1e6`倍の外れ値）と、
+    /// 下限の行の一部だけで1になるダミー（`with_dummy`のとき）を持つ、`n`行の下限0の打ち切りデータ。
+    fn wide_censored_data(
+        n: usize,
+        k: usize,
+        outliers: bool,
+        with_dummy: bool,
+    ) -> (Mat<f64>, Mat<f64>) {
+        let mut rng = Lcg(17);
+        let mut columns: Vec<Vec<f64>> = (0..k)
+            .map(|j| {
+                let scale = 10f64.powi((j % 5) as i32 - 2);
+                (0..n)
+                    .map(|i| {
+                        let v = scale * rng.next_unit();
+                        if outliers && i % 97 == 0 { v * 1e6 } else { v }
+                    })
+                    .collect()
+            })
+            .collect();
+        let latent: Vec<f64> = (0..n)
+            .map(|i| {
+                0.2 + columns.iter().map(|c| c[i]).sum::<f64>().signum() * 0.1 + rng.next_unit()
+            })
+            .collect();
+        let y: Vec<f64> = latent.iter().map(|v| v.max(0.0)).collect();
+        if with_dummy {
+            // 下限の行の一部だけ（内部の行には無い）。
+            let mut count = 0;
+            columns.push(
+                y.iter()
+                    .map(|&v| {
+                        count += 1;
+                        f64::from(v == 0.0 && count % 2 == 0)
+                    })
+                    .collect(),
+            );
+        }
+        let refs: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
+        (design(&refs), response(&y))
+    }
+
+    fn check_lower_only(x: &Mat<f64>, y: &Mat<f64>) -> Result<bool, MleError> {
+        let (_, scale) = standardize_columns(x, true);
+        verify_no_censoring_separation(x, &scale, y, Some(0.0), None, true)
+    }
+
+    #[test]
+    fn verify_no_censoring_separation_handles_many_regressors_and_outliers() {
+        for (n, k, outliers) in [(2000, 30, false), (2000, 30, true), (400, 12, true)] {
+            let (x, y) = wide_censored_data(n, k, outliers, false);
+            assert!(y.col(0).iter().any(|&v| v == 0.0), "needs censored rows");
+            assert_eq!(
+                check_lower_only(&x, &y),
+                Ok(true),
+                "n={n} k={k} outliers={outliers}"
+            );
+            let (x, y) = wide_censored_data(n, k, outliers, true);
+            assert_eq!(
+                check_lower_only(&x, &y),
+                Err(MleError::CensoringSeparationDetected),
+                "dummy: n={n} k={k} outliers={outliers}"
+            );
+        }
     }
 
     #[test]

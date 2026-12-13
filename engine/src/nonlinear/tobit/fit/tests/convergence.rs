@@ -644,6 +644,31 @@ fn fit_returns_censoring_separation_detected_for_every_solver() {
 }
 
 #[test]
+fn fit_reports_separation_when_the_covariance_cannot_be_computed_at_a_separated_point() {
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_reports_separation_when_the_covariance_cannot_be_computed_at_a_separated_point",
+        || {
+            let result = TobitEstimator::fit(
+                quasi_separated_input(),
+                MleFitOptions {
+                    solver: SolverType::Newton,
+                    max_iter: 100,
+                    tol: 1e-8,
+                    raise_on_non_convergence: false,
+                    cov_type: CovType::Opg,
+                    confidence_level: 0.95,
+                },
+            );
+            assert!(
+                matches!(result, Err(MleError::CensoringSeparationDetected)),
+                "{result:?}"
+            );
+        },
+    );
+}
+
+#[test]
 fn fit_reports_unconverged_for_separated_data_when_raise_on_non_convergence_is_false() {
     within_timeout(
         NUMERIC_TEST_LIMIT,

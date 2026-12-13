@@ -1,0 +1,65 @@
+{
+  "synthetic": {
+    "baseline": {
+      "one_step": {
+        "cov_params": {
+          "dx": {
+            "dx": 0.0191741316369122,
+            "dy_lag": 0.0253707624947654
+          },
+          "dy_lag": {
+            "dx": 0.0253707624947654,
+            "dy_lag": 0.0441067742344251
+          }
+        }
+      },
+      "two_step": {
+        "cov_params": {
+          "dx": {
+            "dx": 0.0106021827399931,
+            "dy_lag": 0.0115344353013969
+          },
+          "dy_lag": {
+            "dx": 0.0115344353013969,
+            "dy_lag": 0.0206679999771999
+          }
+        }
+      }
+    },
+    "short": {
+      "one_step": {
+        "cov_params": {
+          "dx": {
+            "dx": 0.0213381959514653,
+            "dy_lag": 0.0358617827075319
+          },
+          "dy_lag": {
+            "dx": 0.0358617827075318,
+            "dy_lag": 0.0919092717107972
+          }
+        }
+      },
+      "two_step": {
+        "cov_params": {
+          "dx": {
+            "dx": 0.0210916814794997,
+            "dy_lag": 0.0309101033003584
+          },
+          "dy_lag": {
+            "dx": 0.0309101033003584,
+            "dy_lag": 0.0673844964668439
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "method": "gmm",
+    "primary_reference": "R plm::pgmm",
+    "purpose": "Windmeijer補正のクロスチェックの係数の分散共分散行列（plm::pgmmの`vcovHC`。2段階はWindmeijer補正済み）。",
+    "source_fixture": "iv_windmeijer_crosscheck.json",
+    "generated_at": "2026-12-13T09:01:48.243685+00:00",
+    "r_version": "4.5.3",
+    "plm_version": "2.6.7"
+  }
+}

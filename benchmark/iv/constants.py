@@ -127,3 +127,15 @@ C_STAT_HAC_LAGS = 2
 # サイズの表は2まで）、除外操作変数の数は内生変数の数以上30まで（本実装の表の最大。ivreg2rは100まで持つ）。
 STOCK_YOGO_MAX_N_ENDOG = 3
 STOCK_YOGO_MAX_EXCLUDED = 30
+
+
+# ── Windmeijer補正の外部照合（`plm::pgmm`）──
+# `pgmm`の式: 標準の非collapseのArellano-Bond操作変数（`y`の2期以上前の全ラグ）。
+PGMM_FORMULA = "y ~ lag(y, 1) + x | lag(y, 2:99)"
+# `pgmm`の係数名 → 本実装に写した階差式の列名（`x_exog=["dx"]`・`x_endog=["dy_lag"]`）。
+PGMM_COEFFICIENT_NAMES = {"lag(y, 1)": "dy_lag", "x": "dx"}
+# 本実装の`param_names`の並び（`x_exog`の後に`x_endog`）。
+PGMM_PARAM_ORDER = ["dx", "dy_lag"]
+# 比べる段階: 1段階（`pgmm`の`onestep`。`gmm_type="one_step"`）と2段階（`twosteps`。
+# Windmeijer補正済み。`gmm_type="two_step"`・`windmeijer=True`）。
+PGMM_MODELS = {"one_step": "onestep", "two_step": "twosteps"}

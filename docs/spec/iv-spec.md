@@ -330,7 +330,8 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   分散から作られ、全体Waldの直交座標は`GmmSolution::wald_coordinates_for`で`M̃=RVRᵀ`として得る。
 - **検証**: `shared/gmm_windmeijer.rs`の`mod tests`が、`D`を2段階目の写像`β̂₁↦β̂₂(S(β̂₁))`の中心差分で
   求めた独立の`V_c`と照合する（ロバスト・クラスター・HAC（ラグ0・3・時系列順が逆）、傾き1つと2つ）。外部の
-  参照実装との照合は`docs/guide/verification-details.md`。
+  参照実装との照合は、クラスター重みだけ`plm::pgmm`（階差GMMを`IV`に写す。ロバスト・HACの重みは参照が無い）で
+  行い、詳細は`docs/guide/verification-details.md`。
 
 ### 3.4 弱操作変数診断（`weak_instrument_f_statistics`）
 

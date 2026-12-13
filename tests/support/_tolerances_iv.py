@@ -28,6 +28,15 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # 分散は演算順の違いだけの差（実測の相対差は標準誤差で1e-14以下）。過剰識別（n=500、操作変数2つ）で補正が
     # 標準誤差を変えている大きさは、実測の最小が6.6e-4（robust・`x1`）なので、検出の下限`min_rel`は
     # その約1/10にする（補正が効かなくなったら気づけるように）。
+    # Windmeijer補正のR plm::pgmmとのクロスチェック（`iv_windmeijer_crosscheck.json`）。係数・標準誤差・
+    # 分散共分散行列・Hansen Jは機械精度で一致する（実測の最大は相対差3e-15。`pgmm`は小標本補正を
+    # 掛けないので、本実装の分散を`(G/(G-1))((n-1)/(n-k))`で割って比べる）。補正なしの分散との差
+    # （補正が効いていることの確認）は、実測の最小が標準誤差で約6e-4なので、`min_rel`はその約1/10。
+    "iv_windmeijer_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+        "min_rel_windmeijer_effect": 5e-5,
+    },
     "iv_windmeijer": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

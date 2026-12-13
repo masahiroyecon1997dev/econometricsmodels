@@ -774,9 +774,9 @@ class FEIVResults:
         `FEResults.fixed_effects()`.
 
         This is a post-estimation computation: it is never done by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()` and estimates the model again on every call, so it costs
-        about as much as `fit()`. The coefficients are those of the
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and estimates the model again on every call, so
+        it costs about as much as `fit()`. The coefficients are those of the
         estimator used (`estimator="2sls"` or `estimator="gmm"`).
 
         Returns:
@@ -801,8 +801,9 @@ class FEIVResults:
         autocorrelated errors use `kleibergen_paap()` or `effective_f()`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()` and estimates the model again on every call.
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and estimates the model again on every call, so
+        it costs about as much as `fit()`.
 
         It depends on the first stage only, so it is the same for
         `estimator="2sls"` and `estimator="gmm"`.
@@ -831,8 +832,9 @@ class FEIVResults:
         one endogenous variable use `effective_f()`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()` and estimates the model again on every call.
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and estimates the model again on every call, so
+        it costs about as much as `fit()`.
 
         Available with both estimators: it follows `cov_type`, not the
         GMM weight.
@@ -869,8 +871,9 @@ class FEIVResults:
         instrument strength, not as a bound on the GMM bias.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()` and estimates the model again on every call.
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and estimates the model again on every call, so
+        it costs about as much as `fit()`.
 
         Args:
             alpha: Level of the critical values, strictly between 0 and
@@ -943,9 +946,9 @@ class FEIVResults:
         panel.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to `fit()`
-        (keep that data unchanged) and estimates the model again on every
-        call.
+        `fit()`. It re-reads the variables from the copy of the data kept at
+        `fit()` and estimates the model again on every call (twice
+        by two-step GMM), and costs at most about as much as `fit()`.
 
         Args:
             variables: Names from `x_endog` whose exogeneity is tested.

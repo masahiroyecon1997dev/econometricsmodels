@@ -79,4 +79,4 @@ The tests are applied to the **weighted model**, the OLS regression of \(\tilde 
 - **Breusch-Godfrey, RESET and Durbin-Watson.** These are defined from the model's own design matrix, so they use the weighted one, \(\tilde X\): the constant becomes the column \(\sqrt{w_i}\), and, as for OLS, the auxiliary regression of the Breusch-Godfrey test adds no constant of its own. The RESET test adds powers of the weighted fitted values \(\sqrt{w_i}\,\hat y_i\). The column `time` orders the observations as for OLS.
 - **Jarque-Bera.** It uses the weighted residuals.
 
-With all weights equal to 1 every test equals its OLS counterpart, and multiplying all weights by a constant changes no statistic. The weight column is re-read from the data passed to `fit()`.
+With all weights equal to 1 every test equals its OLS counterpart, and multiplying all weights by a constant changes no statistic. The weight column is re-read from the copy of the data kept at `fit()`.

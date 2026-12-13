@@ -76,7 +76,7 @@ Use [FE](fe.md) when every regressor is exogenous once the effects are removed. 
 
 ## Two-way effects and the fixed effects themselves
 
-Pass the time period as the second column of `effects` to add time effects. `fixed_effects()` recovers the effect of every group of every column in `effects`, with the same reference groups as [`FE.fixed_effects()`](fe.md#two-way-effects). It uses the actual endogenous regressors with the estimated coefficients, and it re-reads the data passed to `fit()` on every call:
+Pass the time period as the second column of `effects` to add time effects. `fixed_effects()` recovers the effect of every group of every column in `effects`, with the same reference groups as [`FE.fixed_effects()`](fe.md#two-way-effects). It uses the actual endogenous regressors with the estimated coefficients, and it re-reads the copy of the data kept at `fit()` and estimates the model again on every call:
 
 ```python
 two_way = FEIV(
@@ -116,7 +116,7 @@ How to read them is the same as for `IV` (see [Diagnostics and first-stage resul
 
 ## Weak-instrument diagnostics, post-estimation
 
-`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields. `fit()` never computes them; each re-reads the data passed to `fit()` and estimates the model again, so it costs about as much as `fit()`.
+`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields. `fit()` never computes them; each re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model again, so it costs about as much as `fit()`.
 
 ```python
 cd = result.cragg_donald()
@@ -205,7 +205,7 @@ Both estimators have the same fields and methods, except that with `estimator="2
 
 ## Exogeneity and instrument validity, post-estimation
 
-`c_stat()` is a method, not a field: `fit()` never computes it. It tests whether endogenous regressors in `variables` are in fact exogenous and whether excluded instruments in `instruments` are valid, as the difference of two Hansen J statistics. It works with both estimators. It re-reads the data passed to `fit()` and estimates the model twice, so it costs about as much as `fit()`. Keep that data unchanged.
+`c_stat()` is a method, not a field: `fit()` never computes it. It tests whether endogenous regressors in `variables` are in fact exogenous and whether excluded instruments in `instruments` are valid, as the difference of two Hansen J statistics. It works with both estimators. It re-reads the copy of the data kept at `fit()` and estimates the model twice, and costs at most about as much as `fit()`.
 
 ```python
 exogeneity = gmm.c_stat(variables=["endog"])

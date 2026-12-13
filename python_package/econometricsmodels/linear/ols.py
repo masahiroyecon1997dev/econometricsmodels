@@ -411,8 +411,10 @@ class OLSResults:
         errors under the null and does not depend on `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the independent variables from the data
-        passed to `fit()`.
+        `fit()`. It re-reads the independent variables from
+        the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
 
         Args:
             statistic: `"lm"` (default) for the LM version
@@ -480,8 +482,10 @@ class OLSResults:
         them. The test does not depend on `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()`.
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
 
         Args:
             variables: List of column names of the data passed to `fit()`
@@ -556,7 +560,9 @@ class OLSResults:
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the independent variables and the `time`
-        column from the data passed to `fit()`.
+        column from the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
 
         The row order is never assumed to be the time order, so there is
         no default for `time`. Only the order of the `time` values is
@@ -681,8 +687,10 @@ class OLSResults:
         `(2, 4)`); `linear_reset()` does not center.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the model's independent variables from the
-        data passed to `fit()`.
+        `fit()`. It re-reads the model's independent variables from
+        the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
 
         Args:
             powers: The powers of the fitted values to add: a tuple or
@@ -767,10 +775,12 @@ class OLSResults:
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the independent variables and the `time`
-        column from the data passed to `fit()`. The row order is never
-        assumed to be the time order, so `time` is required; only the
-        order of its values is used. A cross-sectional data set has no
-        meaningful order.
+        column from the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
+        The row order is never assumed to be the time order, so `time`
+        is required; only the order of its values is used. A
+        cross-sectional data set has no meaningful order.
 
         Args:
             time: Name of a column of the data passed to `fit()` that

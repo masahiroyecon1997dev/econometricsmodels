@@ -356,7 +356,7 @@ pub struct LogitResult {
     /// Not exposed to Python; only `predict`/`pred_table`/`marginal_effects` read it
     /// (`OLSResult`の`fitted_values`/`has_intercept`と同じ位置づけ、コメント参照)。
     fitted: LogitFitted,
-    /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in. `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
     /// does not read.
     source_data: Py<PyAny>,

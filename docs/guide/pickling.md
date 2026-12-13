@@ -31,7 +31,7 @@ print(restored.params == result.params)  # True
 print(copy.deepcopy(result).std_errors == result.std_errors)  # True
 ```
 
-A restored result behaves like the original. Every property returns the same value, and the methods that read the training data (`predict()`, `augment()`, `marginal_effects()`, `pred_table()` and the post-estimation diagnostic tests) give the same answer, because the pickle contains the data that was passed to `fit()` (see [What a pickle contains](#what-a-pickle-contains)).
+A restored result behaves like the original. Every property returns the same value, and the methods that read the training data (`predict()`, `augment()`, `marginal_effects()`, `pred_table()` and the post-estimation diagnostic tests) give the same answer, because the pickle contains the copy of the data that `fit()` kept (see [What a pickle contains](#what-a-pickle-contains)).
 
 ```python
 # Continues the first example (`result`, `restored`).
@@ -112,7 +112,7 @@ if __name__ == "__main__":
 
 ## What a pickle contains
 
-A pickle contains everything the result needs. For the results whose methods read the training data, such as `augment()` and the diagnostic tests, this includes the `polars.DataFrame` that was passed to `fit()`.
+A pickle contains everything the result needs. For the results whose methods read the training data, such as `augment()` and the diagnostic tests, this includes the copy of the `polars.DataFrame` that `fit()` kept (see [Data kept by results](accepted-data.md#data-kept-by-results)).
 
 **The pickle holds every column of that DataFrame, including the columns the model does not use.** Select the columns you need before `fit()` if the others are large or should not leave the process.
 
@@ -123,7 +123,7 @@ A pickle contains everything the result needs. For the results whose methods rea
 | `IVResults` (also holds the first-stage results and the options) | yes | `augment()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
 | `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`, `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()`, which estimate the model again (with either estimator) |
 | `FEResults`, `REResults` | yes | `augment()` |
-| The results of `IVResults.first_stage()` | yes (the same DataFrame as the `IVResults`) | `augment()`, the diagnostic tests |
+| The results of `IVResults.first_stage()` | yes (the same copy as the `IVResults`) | `augment()`, the diagnostic tests |
 
 Keeping the data is what lets a restored result call these methods.
 

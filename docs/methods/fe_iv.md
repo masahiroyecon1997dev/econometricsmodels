@@ -136,7 +136,7 @@ Returns, per endogenous variable, the fixed-effects regression of `x_endog[i]` o
 
 ## Fixed effects: `fixed_effects()`
 
-The effects are recovered after estimation as in [FE](fe.md#fixed-effects-fixed_effects), with the structural equation: for one-way effects \(\hat\alpha_i = \bar y_{i\cdot} - \bar x_{i\cdot}'\hat\beta\), where \(x\) holds the actual endogenous variables (not their fitted values). The reference groups are those of FE. With `estimator="gmm"` the coefficients \(\hat\beta\) are the GMM coefficients. The method re-reads the data passed to `fit()` and estimates the model again, so it costs about as much as `fit()`.
+The effects are recovered after estimation as in [FE](fe.md#fixed-effects-fixed_effects), with the structural equation: for one-way effects \(\hat\alpha_i = \bar y_{i\cdot} - \bar x_{i\cdot}'\hat\beta\), where \(x\) holds the actual endogenous variables (not their fitted values). The reference groups are those of FE. With `estimator="gmm"` the coefficients \(\hat\beta\) are the GMM coefficients. The method re-reads the copy of the data kept at `fit()` and estimates the model again, so it costs about as much as `fit()`.
 
 ## GMM estimator (`estimator="gmm"`)
 
@@ -238,7 +238,7 @@ The `"cluster"` weight is not rescaled (the source of `xtivreg2` does not rescal
 
 #### Exogeneity and instrument validity, post-estimation: `c_stat()`
 
-`c_stat()` is a method, not a field: it is never computed by `fit()`. It re-reads the variables from the data passed to `fit()`, transforms them again, and tests the validity of a set of moment conditions with the C statistic (difference-in-Hansen test) exactly as [IV](iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat) does, with the within-transformed \(\tilde Z_{\mathrm{full}} = [\tilde x_1,\ \tilde x_{2B},\ \tilde z]\) and \(\tilde Z_c = [\tilde x_1,\ \tilde z \setminus \tilde z_B]\), which leaves out the tested moment conditions, in place of \(Z_{\mathrm{full}}\) and \(Z_c\). Here \(\tilde x_{2B}\) are the \(k_{2B}\) tested endogenous variables and \(\tilde z_B\) the \(m_B\) tested instruments:
+`c_stat()` is a method, not a field: it is never computed by `fit()`. It re-reads the variables from the copy of the data kept at `fit()`, transforms them again, and tests the validity of a set of moment conditions with the C statistic (difference-in-Hansen test) exactly as [IV](iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat) does, with the within-transformed \(\tilde Z_{\mathrm{full}} = [\tilde x_1,\ \tilde x_{2B},\ \tilde z]\) and \(\tilde Z_c = [\tilde x_1,\ \tilde z \setminus \tilde z_B]\), which leaves out the tested moment conditions, in place of \(Z_{\mathrm{full}}\) and \(Z_c\). Here \(\tilde x_{2B}\) are the \(k_{2B}\) tested endogenous variables and \(\tilde z_B\) the \(m_B\) tested instruments:
 
 \[
 C = J_e - J_c \sim \chi^2(k_{2B} + m_B)

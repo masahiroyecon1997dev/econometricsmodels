@@ -635,8 +635,8 @@ impl FEIVResult {
     ///
     /// Always a `dict[str, dict[str, float]]` keyed by the column names in `effects`, then by
     /// group. The normalization is the same as `FEResults.fixed_effects()`. It re-reads the
-    /// data passed to `fit()` and estimates the model again on every call, so it costs about as
-    /// much as `fit()`.
+    /// copy of the data kept at `fit()` and estimates the model again on every call, so it costs
+    /// about as much as `fit()`.
     fn fixed_effects(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
         guard(|| {
             let fixed = self.with_estimator(py, Estimated::fixed_effects)?;
@@ -649,7 +649,8 @@ impl FEIVResult {
     /// same for `estimator="2sls"` and `estimator="gmm"`.
     ///
     /// A post-estimation diagnostic: never computed by `fit()`. It re-reads the variables from
-    /// the data passed to `fit()` and estimates the model again on every call. Homoskedastic, so
+    /// the copy of the data kept at `fit()` and estimates the model again on every call, so it
+    /// costs about as much as `fit()`. Homoskedastic, so
     /// it does not depend on `cov_type`; the
     /// absorbed fixed-effect parameters are subtracted from its degrees of freedom. With one
     /// endogenous variable it equals the partial F-statistic in `weak_instrument_f_statistics`.
@@ -666,8 +667,9 @@ impl FEIVResult {
     /// Kleibergen-Paap rk LM and rk Wald F statistics, robust to the `cov_type` of the fit.
     /// Available with both estimators; it does not depend on the GMM weight.
     ///
-    /// A post-estimation diagnostic: never computed by `fit()`; it estimates the model again
-    /// on every call. The covariance of the first-stage scores follows `cov_type`, `cluster`,
+    /// A post-estimation diagnostic: never computed by `fit()`; it re-reads the copy of the
+    /// data kept at `fit()` and estimates the model again on every call, so it costs about as
+    /// much as `fit()`. The covariance of the first-stage scores follows `cov_type`, `cluster`,
     /// `dk_time`, `dk_bandwidth` and `dk_kernel` of the options passed to `fit()`. Either statistic may be
     /// `None` when only the other is defined.
     ///
@@ -684,8 +686,9 @@ impl FEIVResult {
     /// describe two-stage least squares, so with `estimator="gmm"` read the statistic as a
     /// measure of instrument strength, not as a bound on the GMM bias.
     ///
-    /// A post-estimation diagnostic: never computed by `fit()`; it estimates the model again
-    /// on every call. Defined for one endogenous variable; the covariance follows the options
+    /// A post-estimation diagnostic: never computed by `fit()`; it re-reads the copy of the
+    /// data kept at `fit()` and estimates the model again on every call, so it costs about as
+    /// much as `fit()`. Defined for one endogenous variable; the covariance follows the options
     /// passed to `fit()`.
     ///
     /// Raises
@@ -709,8 +712,8 @@ impl FEIVResult {
     /// data. Available with both estimators.
     ///
     /// A post-estimation diagnostic: never computed by `fit()`. It re-reads the variables from
-    /// the data passed to `fit()` (keep that data unchanged) and estimates the model again on
-    /// every call. The model is
+    /// the copy of the data kept at `fit()` and estimates the model again on every call, and it
+    /// costs at most about as much as `fit()`. The model is
     /// estimated twice by two-step GMM, with and without the tested moment conditions, from
     /// the same covariance of the moment conditions; the statistic is the difference of the two
     /// Hansen J statistics. With `estimator="gmm"` the weight follows `gmm_weight_type`

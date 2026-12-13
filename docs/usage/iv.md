@@ -127,7 +127,7 @@ first_stage = two_sls.first_stage()
 print(first_stage["endog1"].params)  # OLSResults for endog1 ~ x_exog + instruments
 ```
 
-Each first-stage result keeps the data passed to `fit()` (the same object as the `IVResults` holds, not a copy). `augment()` and the post-estimation tests therefore work on it as on a regression fitted directly with `OLS`, or with `WLS` for a weighted fit. See [OLS: diagnostics](ols.md#diagnostics-white-test-for-heteroskedasticity) and [WLS: post-estimation tests](wls.md#post-estimation-tests).
+Each first-stage result shares the copy of the data that the `IVResults` keeps (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)). `augment()` and the post-estimation tests therefore work on it as on a regression fitted directly with `OLS`, or with `WLS` for a weighted fit. See [OLS: diagnostics](ols.md#diagnostics-white-test-for-heteroskedasticity) and [WLS: post-estimation tests](wls.md#post-estimation-tests).
 
 `fit()` computes the following diagnostics:
 
@@ -144,7 +144,7 @@ See [Definitions: IV](../methods/iv.md#diagnostics) for what each diagnostic tes
 
 ## Weak-instrument diagnostics, post-estimation
 
-`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods rather than fields. They are optional, and a statistic can be undefined for data on which the fit itself succeeds, so `fit()` never computes them. Each re-reads the data passed to `fit()`, and each works the same for `estimator="2sls"` and `estimator="gmm"`.
+`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods rather than fields. They are optional, and a statistic can be undefined for data on which the fit itself succeeds, so `fit()` never computes them. Each re-reads the copy of the data kept at `fit()` (changes you make to your DataFrame afterwards are not seen; see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and recomputes the statistic on every call, and each works the same for `estimator="2sls"` and `estimator="gmm"`.
 
 ```python
 cd = two_sls.cragg_donald()

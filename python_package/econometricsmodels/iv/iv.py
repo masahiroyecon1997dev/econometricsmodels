@@ -603,9 +603,10 @@ class IVResults:
         `WLSResults`: the R² and the log-likelihood are the
         weighted ones and `residuals` are on the original scale.
 
-        Each result keeps the data passed to `fit()` (the same object,
-        not a copy), so `augment()` appends `predicted` and `residuals`
-        to it, as for a regression fitted directly with `OLS` (or `WLS`).
+        Each result keeps the same copy of the data as `IVResults`
+        (the copy that `fit()` made, not a new one), so `augment()`
+        appends `predicted` and `residuals` to it, as for a regression
+        fitted directly with `OLS` (or `WLS`).
         The post-estimation tests (for example `white_test()`) work as
         on a regression fitted directly with `OLS` (or with `WLS` and the
         same weight, for the `WLSResults` returned with
@@ -651,8 +652,9 @@ class IVResults:
         autocorrelated errors use `kleibergen_paap()` or `effective_f()`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()`, and works the same for `estimator="2sls"` and
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and recomputes the statistic on every call.
+        It works the same for `estimator="2sls"` and
         `estimator="gmm"`; it follows neither `cov_type` nor
         `gmm_weight_type`.
 
@@ -680,8 +682,9 @@ class IVResults:
         endogenous variable use `effective_f()`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()`, and works the same for `estimator="2sls"` and
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and recomputes the statistic on every call.
+        It works the same for `estimator="2sls"` and
         `estimator="gmm"`. For GMM it follows `cov_type`, not
         `gmm_weight_type`.
 
@@ -710,8 +713,9 @@ class IVResults:
         values (see `EffectiveFResult`).
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()`, and works the same for `estimator="2sls"` and
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and recomputes the statistic on every call.
+        It works the same for `estimator="2sls"` and
         `estimator="gmm"`. For GMM it follows `cov_type`, not
         `gmm_weight_type`.
 
@@ -769,9 +773,9 @@ class IVResults:
         Sargan statistics that share one error variance.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to `fit()`
-        (keep that data unchanged) and estimates the model again on every
-        call.
+        `fit()`. It re-reads the variables from the copy of the data kept at
+        `fit()` and estimates the model again on every call; it costs
+        up to about as much as `fit()`.
 
         Args:
             variables: Names from `x_endog` whose exogeneity is tested.

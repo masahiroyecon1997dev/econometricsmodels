@@ -85,7 +85,7 @@ print(fitted.durbin_watson_test("t").p_value)
 
 With weights that suit the data, `white_test()` and `breusch_pagan_test()` should not reject; a small p-value means the weights do not remove the heteroskedasticity. In this example `"t"` is only the order of the rows (an illustration), which `breusch_godfrey_test()` and `durbin_watson_test()` need; a small p-value from them points to serial correlation of the weighted errors. `jarque_bera_test()` tests normality and `reset_test()` the functional form of the weighted model.
 
-The weight column is read again from the data passed to `fit()`, so the results of `WLS.fit()` can run the tests even after a pickle round trip (see [Pickling](../guide/pickling.md)). The `WLSResults` returned by `first_stage()` of a weighted [IV](iv.md) fit support them too.
+The weight column is read again from the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)), so the results of `WLS.fit()` can run the tests even after a pickle round trip (see [Pickling](../guide/pickling.md)). The `WLSResults` returned by `first_stage()` of a weighted [IV](iv.md) fit support them too.
 
 ## Covariance matrix of the coefficients
 

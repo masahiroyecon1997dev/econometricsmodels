@@ -373,9 +373,9 @@ DKは時点数が傾き係数の数を超えるケースだけ作る。時点ラ
   GMMのC統計量は、クラスター重みで内生変数を操作変数側に移す検定だけ作れない（モーメント4つがクラスター（個体）3つを超え、重み行列が特異。本実装は`C_STATISTIC_UNDEFINED`、`momentfit`は`solve`の失敗）ので、
   `c_stat_cases()`が外す。1-wayの`_HC_SCENARIOS`に`df1_boundary_two_way`を入れないのは、1-wayは9行で`n − neffects = 6`と余裕があり、HC2・HC3の境界は2-wayの`_FULL_STRUCTURES`で比べているため。
   `ivDiag`は3×3でも一致するので、2-wayでも比べる（`unbalanced_disconnected`だけ除く）。
-- **`unbalanced_disconnected`**: 本実装・`fixest`は連結成分を`n_absorbed`から引かない（3.3節）ので、係数・標準誤差・`df_*`が`fixest`と一致する（実測は標準誤差6e-14以内）。ダミー変数の2SLSは
+- **`unbalanced_disconnected`**: 本実装・`fixest`は連結成分を`n_absorbed`から引かない（3.3節）ので、係数・標準誤差・`df_*`が`fixest`と一致する（全`cov_type`での実測は係数3e-15・標準誤差6e-13以内）。ダミー変数の2SLSは
   ダミー行列がランク落ち（成分ごとに1列）してlinearmodels・`ivreg`が受け付けないため、`dummy_matrix`が冗長な列を落とし、小標本補正（`classical`・`hc1`の`n − p`、Wu-Hausman、Cragg-Donald・rk Wald・部分F、
-  有効F（`mop_oracle`の`n_absorbed`））を、落とした列の数だけ本実装・`fixest`の数え方に直す（HC2・HC3は小標本補正を持たないので補正しない）。`ivDiag`（`lfe`）は階数を数えるので1ずれ、2-wayでは比べない。
+  有効F（`mop_oracle`の`n_absorbed`））を、落とした列の数だけ本実装・`fixest`の数え方に直す（HC2・HC3は小標本補正を持たないので補正しない）。`ivDiag`（`lfe`）は連結成分ごとに基準水準を1つ除いて数える（実測で44対45）ので1ずれ、2-wayでは比べない。
   `fixed_effects()`は成分ごとに1つ識別されないのでパッケージの参照が無く、`tests/panel/test_fe_iv_fixed_effects_components.py`が、構造残差のダミー変数（全水準）への射影（行ごとの個体の効果 + 時点の効果）・
   成分ごとの基準化（最小の時点水準が0）・1-wayの個体平均を、連結した3シナリオとの対比つきで照合する（相対誤差1e-8、実測は1e-13）。
 

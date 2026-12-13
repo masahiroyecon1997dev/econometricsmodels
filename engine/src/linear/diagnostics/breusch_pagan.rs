@@ -16,7 +16,7 @@ pub type BreuschPaganTest = AuxRegressionTest;
 /// `bptest(studentize=TRUE)`・statsmodels `het_breuschpagan(robust=True)`と同じ）、偽なら
 /// 元のBreusch-Pagan（1979）の`LM = ESS/2`（`u²/mean(u²)`を回帰した回帰平方和の半分。誤差の
 /// 正規性を仮定する。R `bptest(studentize=FALSE)`・`het_breuschpagan(robust=False)`と同じ）。
-/// F版は`studentize`に依らない。`z_columns`は定数列を含まない必要はない（定数列・数値的に同一の列は
+/// F版は`studentize`に依らない。`z_columns`は定数列を含まない必要はない（定数列・数値的に同一の列・先の列の線形結合でほぼ表せる列は
 /// [`white_test`](super::white::white_test)と同じ規則で除き、残った列数が自由度`q`になる）。補助回帰には常に定数を含める
 /// （元のモデルが`include_intercept=false`でも同じ）。`z`はモデルの説明変数に限らず、任意の
 /// 列でよい。
@@ -183,23 +183,56 @@ mod tests {
     }
 
     #[test]
-    fn breusch_pagan_reports_a_singular_auxiliary_regression_with_its_context() {
-        // `2 * x1`は`x1`と同一の列ではないため除かれず、補助回帰が特異になる。
+    fn breusch_pagan_drops_a_column_that_is_a_multiple_of_an_earlier_column() {
+        // `2 * x1`は`x1`と同一の列ではないので重複では除かれないが、`x1`の線形結合なので
+        // 従属列として除かれ、`x1`だけの検定と同じ結果になる。
         let doubled: Vec<f64> = X1.iter().map(|v| 2.0 * v).collect();
-        let err = koenker(
+        let result = koenker(
             &cols(&[&X1, &doubled]),
             &names(&["x1", "x1_doubled"]),
             &RESID_A,
         )
-        .unwrap_err();
-        assert_eq!(
-            err,
-            LeastSquaresError::AuxiliaryRegressionFailed {
-                test: DiagnosticTest::BreuschPagan,
-                source: Box::new(LeastSquaresError::SingularMatrix {
-                    columns: vec!["x1".to_string(), "x1_doubled".to_string()]
-                }),
-            }
+        .unwrap();
+        let only_x1 = koenker(&cols(&[&X1]), &names(&["x1"]), &RESID_A).unwrap();
+
+        assert_eq!(result.aux_terms, names(&["const", "x1"]));
+        assert_eq!(result.dropped_terms, names(&["x1_doubled"]));
+        assert_close(result.lm_statistic, only_x1.lm_statistic, "lm");
+        assert_close(result.f_statistic, only_x1.f_statistic, "f");
+    }
+
+    #[test]
+    fn breusch_pagan_keeps_columns_just_above_the_tolerance_and_reports_the_ill_conditioned_regression()
+     {
+        // 共通の列に相対1.5e-7の変動を足した60列は、どれも先の列の線形結合とみなす許容誤差
+        // （1e-7）を超えるので除かれないが、まとまると条件数のガードを超える。従属列の除外は
+        // 条件数のガードを必ず通すものではなく、残った悪条件は補助回帰の失敗として報告する。
+        let n = 400;
+        // 列ごとに独立に見える決定的な擬似乱数（splitmix64）。
+        let noise = |i: usize, j: usize| {
+            let mut z = ((i as u64) << 32 | j as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+            z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            z ^= z >> 31;
+            (z >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let base: Vec<f64> = (0..n).map(|j| noise(0, j)).collect();
+        let columns: Vec<Vec<f64>> = (1..=60)
+            .map(|i| (0..n).map(|j| base[j] + 1.5e-7 * noise(i, j)).collect())
+            .collect();
+        let z_names: Vec<String> = (1..=60).map(|i| format!("v{i}")).collect();
+        let residuals: Vec<f64> = (0..n).map(|j| noise(99, j)).collect();
+
+        let err = koenker(&columns, &z_names, &residuals).unwrap_err();
+        assert!(
+            matches!(
+                err,
+                LeastSquaresError::AuxiliaryRegressionFailed {
+                    test: DiagnosticTest::BreuschPagan,
+                    ..
+                }
+            ),
+            "{err:?}"
         );
     }
 

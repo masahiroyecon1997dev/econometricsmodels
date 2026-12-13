@@ -168,7 +168,7 @@ WHITE_SYNTHETIC_SCENARIOS = [
 # `wage1_region`は排他的な地域ダミー（northcen・south・west）で、ダミー同士の積が全て0に
 # なる（定数列として除かれる）。`mroz`は線形確率モデル（被説明変数が0/1で、誤差の分散がxに
 # 依存する）で、モデルに入っている`expersq`と補助回帰の`exper^2`が重複する。
-WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
+_DIAGNOSTIC_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
     "wage1": ("wage1", WOOLDRIDGE_FORMULAS["wage1"]),
     "gpa2": ("gpa2", WOOLDRIDGE_FORMULAS["gpa2"]),
     "wage1_dummies": (
@@ -184,6 +184,25 @@ WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
         "lwage ~ educ + exper + northcen + south + west",
     ),
     "mroz": ("mroz", WOOLDRIDGE_FORMULAS["mroz"]),
+}
+
+# White検定は上に`401ksubs_polynomial`を足す。`incsq`が保存時に丸められていて、補助回帰の
+# `inc^2`が`incsq`とほぼ従属になる実データ（Jarque-Bera・RESETには関係しないので、
+# 共有の`_DIAGNOSTIC_WOOLDRIDGE_CASES`ではなくWhiteだけに足す）。
+WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
+    **_DIAGNOSTIC_WOOLDRIDGE_CASES,
+    "401ksubs_polynomial": (
+        "401ksubs",
+        "nettfa ~ inc + incsq + age + agesq + male + e401k",
+    ),
+}
+
+# 補助回帰の項のうち、他の項とほぼ従属（重複ではない）になるためRの`lm`がエイリアスにする項。
+# statsmodelsの`het_white`はこの項も残すので、主リファレンスの照合は、この項を除いた補助回帰を
+# `OLS`で当てはめて行う（Rと同じ項の集合）。`401ksubs`の`incsq`は保存時に丸められていて
+# `inc^2`と最大で相対6e-8違い、`inc^2`が`incsq`とほぼ従属になる。
+WHITE_NEAR_DEPENDENT_TERMS: dict[str, list[str]] = {
+    "401ksubs_polynomial": ["inc^2"],
 }
 
 # Breusch-Godfrey検定（`OLSResults.breusch_godfrey_test()`）のベンチマーク対象。主リファレンス
@@ -230,7 +249,7 @@ BG_WOOLDRIDGE_CASES: dict[str, tuple[str, str, str]] = {
 # 観測数がぎりぎりの`baseline_df1`（n=5）も含める。Wooldridge実データはWhite検定と同じ
 # （`mroz`は被説明変数が0/1で残差が強く非正規、`wage1`は水準で右に歪む）。
 JB_SYNTHETIC_SCENARIOS = [*WHITE_SYNTHETIC_SCENARIOS, "baseline_df1"]
-JB_WOOLDRIDGE_CASES = WHITE_WOOLDRIDGE_CASES
+JB_WOOLDRIDGE_CASES = _DIAGNOSTIC_WOOLDRIDGE_CASES
 # 切片なしのモデル（残差の平均が0とは限らず、平均で中心化する定義の確認になる）。
 JB_NO_INTERCEPT_SCENARIOS = ["baseline", "autocorrelated"]
 
@@ -287,7 +306,7 @@ RESET_SYNTHETIC_CASES: dict[str, dict] = {
     },
 }
 # Wooldridge実データ（既定の冪）。White検定と同じケース。
-RESET_WOOLDRIDGE_CASES = WHITE_WOOLDRIDGE_CASES
+RESET_WOOLDRIDGE_CASES = _DIAGNOSTIC_WOOLDRIDGE_CASES
 
 # Breusch-Pagan検定（`OLSResults.breusch_pagan_test()`）のベンチマーク対象。主リファレンス
 # （statsmodels、`generate_ols_breusch_pagan_fixtures.py`）とクロスチェック（R、
@@ -297,10 +316,10 @@ RESET_WOOLDRIDGE_CASES = WHITE_WOOLDRIDGE_CASES
 # ケースのキー: `scenario`（合成データのシナリオ）または`dataset`+`formula`
 # （Wooldridge）、`x`（モデルの説明変数。省略すると`y`・`weight`以外の全列）、
 # `variables`（不均一分散の変数`Z`。省略するとモデルの`x`）、`include_intercept`
-# （既定True）、`extra_columns`（定数列`one`・`x1`の複製`x1_copy`・`x1`の絶対値`abs_x1`を足す）、
+# （既定True）、`extra_columns`（定数列`one`・`x1`の複製`x1_copy`・`x1`の絶対値`abs_x1`・`x1`とほぼ従属な`x1_near`を足す）、
 # `reference_variables`（statsmodelsに渡す`Z`。省略すると`variables`。statsmodelsの
 # `het_breuschpagan`はLMのp値の自由度を列数-1で数え、列のランクを見ないため、定数・重複列を
-# 含むケースでは除いた後の列を渡す。定数・重複列を落とす挙動そのものはRと照合する）。
+# 含むケースでは除いた後の列を渡す。ほぼ従属な列も同じ。落とす挙動そのものはRと照合する）。
 #
 # 合成データ: 既定（`Z`＝モデルのx）は`NUMERIC_SCENARIOS`のうち補助回帰が成立するもの
 # （White検定と同じ。`baseline_df1`はn=5で`q=3`のため`n = q + 2`、`df_denom = 1`の成功パスに
@@ -343,6 +362,15 @@ BP_SYNTHETIC_CASES: dict[str, dict] = {
         "scenario": "baseline",
         "extra_columns": True,
         "variables": ["one", "x1", "x2", "x1_copy"],
+        "reference_variables": ["x1", "x2"],
+    },
+    # `x1`にほぼ従属な列（`x1_near`、相対1e-9の変動）を含む`Z`。Rは`lm`の許容誤差（1e-7）で
+    # エイリアスにし、本実装も列順で後ろの`x1_near`を除く。statsmodelsの`het_breuschpagan`は
+    # 残すので、除いた後の列を渡す。
+    "baseline_near_dependent": {
+        "scenario": "baseline",
+        "extra_columns": True,
+        "variables": ["x1", "x2", "x1_near"],
         "reference_variables": ["x1", "x2"],
     },
 }
@@ -397,15 +425,19 @@ WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS = [
 # Breusch-Godfreyのラグ次数。
 WLS_DIAGNOSTIC_NLAGS = [1, 4]
 # Wooldridge実データ: ケース名 -> (データセット, 式)。重みは`1 / inc`（`WLS`の実データテストと同じ
-# `inv_inc`、`fsize == 1`に絞る）。式は多項式項（`incsq`・`agesq`）を含めない: Whiteの補助回帰は
-# `inc`・`inc^2`・`inc^3`・`inc^4`のようにほぼ共線な項を作り、本実装は特異として
-# `ComputationError`にする（OLSの`white_test()`も同じ。R・statsmodelsは続行する）。横断面なので、Breusch-Godfrey・Durbin-Watsonは行順を時間順と
+# `inv_inc`、`fsize == 1`に絞る）。横断面なので、Breusch-Godfrey・Durbin-Watsonは行順を時間順と
 # みなした数値の照合に留まる（検定としての意味は無い）。Durbin-Watsonは`n`が大きいので
 # 正規近似（`method="normal"`）だけを照合する（厳密なp値は`O(n^3)`）。
 WLS_DIAGNOSTIC_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
     "401ksubs": (
         "401ksubs",
         "nettfa ~ inc + age + male + e401k",
+    ),
+    # Wooldridge Example 8.5・8.6と同じ変数構成。`incsq`が保存時に丸められていて補助回帰の
+    # `inc^2`が`incsq`とほぼ従属になる（Whiteで除かれる。`WHITE_NEAR_DEPENDENT_TERMS`）。
+    "401ksubs_polynomial": (
+        "401ksubs",
+        "nettfa ~ inc + incsq + age + agesq + male + e401k",
     ),
 }
 

@@ -162,7 +162,8 @@ def build_fixtures() -> dict:
             "weighted.residuals()とmodel.matrix()から作ったsqrt(w)倍の変換後データ（切片は"
             "sqrt(w)の列）の重みなしlmに、各検定を当てる。White・Breusch-Paganの補助回帰の"
             "説明変数は元の列と定数。Durbin-Watsonの厳密なp値はnがdw_exact_max_nを超える"
-            "ケースでは計算しない。"
+            "ケースでは計算しない。401ksubs_polynomialは補助回帰のinc^2がincsqとほぼ従属"
+            "になり、Rのlmが許容誤差1e-7でエイリアスにする。"
         ),
     }
     return fixtures

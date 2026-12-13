@@ -421,10 +421,13 @@ class WLSResults:
         constant, even when the model was fitted with
         `include_intercept=False`. Terms that are constant or numerically
         identical to an earlier term (for example the square of a 0/1
-        dummy) are dropped, and the degrees of freedom count the terms
-        that remain; `WhiteTestResult.aux_terms` and `dropped_terms`
-        report them. The test assumes homoskedastic errors under the
-        null and does not depend on `cov_type`.
+        dummy) are dropped, as is a term that is nearly a linear
+        combination of the constant and earlier terms (checked in term
+        order, so the later term is the one dropped, with R's `lm`
+        tolerance on standardized columns). The degrees of freedom
+        count the terms that remain; `WhiteTestResult.aux_terms` and
+        `dropped_terms` report them. The test assumes homoskedastic
+        errors under the null and does not depend on `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the independent variables and the weight
@@ -493,10 +496,12 @@ class WLSResults:
         includes a constant, even when the model was fitted with
         `include_intercept=False`. Variables that are constant or
         numerically identical to an earlier one (for example a copy of a
-        dummy) are dropped, and the degrees of freedom count the
-        variables that remain; `BreuschPaganTestResult.aux_terms` and
-        `dropped_terms` report them. The test does not depend on
-        `cov_type`.
+        dummy) are dropped, as is a variable that is nearly a linear
+        combination of the constant and earlier variables (the later
+        one is the one dropped, as for the White test). The degrees of
+        freedom count the variables that remain;
+        `BreuschPaganTestResult.aux_terms` and `dropped_terms` report
+        them. The test does not depend on `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables and the weight column from the

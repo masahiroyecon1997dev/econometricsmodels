@@ -90,7 +90,8 @@ fn scale_columns(columns: &mut [Vec<f64>], sqrt_weights: Option<&[f64]>) {
 /// `statistic`/`p_value`/`df`/`df_denom`/`distribution` describe the selected version
 /// (`"lm"` or `"f"`). `aux_terms` lists the auxiliary-regression terms actually used (the
 /// first entry is always the auxiliary regression's constant, `"const"`), `dropped_terms`
-/// the terms removed because they were constant or numerically identical to an earlier term.
+/// the terms removed because they were constant, numerically identical to an earlier term, or
+/// nearly a linear combination of the constant and earlier terms.
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct WhiteTestOutput {
@@ -120,8 +121,8 @@ pub struct WhiteTestOutput {
 /// `statistic`/`p_value`/`df`/`df_denom`/`distribution` describe the selected version
 /// (`"lm"` or `"f"`). `aux_terms` lists the auxiliary-regression terms actually used (the
 /// first entry is always the auxiliary regression's constant, `"const"`), `dropped_terms`
-/// the variables removed because they were constant or numerically identical to an earlier
-/// one.
+/// the variables removed because they were constant, numerically identical to an earlier one,
+/// or nearly a linear combination of the constant and earlier ones.
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct BreuschPaganTestOutput {

@@ -68,6 +68,9 @@ WOOLDRIDGE_EXPECTED_DROPPED = {
     "gpa2": [],
     "wage1_dummies": ["female^2", "married^2"],
     "wage1_polynomial": ["exper^2", "tenure^2"],
+    # `age^2`・`male^2`・`e401k^2`は元の列と同一。`inc^2`は保存時に丸められた`incsq`との
+    # 相対差が6e-8で、重複ではなく`incsq`とほぼ従属（Rの`lm`もエイリアスにする）。
+    "401ksubs_polynomial": ["age^2", "male^2", "e401k^2", "inc^2"],
     "wage1_region": [
         "northcen^2",
         "south^2",
@@ -456,10 +459,10 @@ def test_squaring_overflow_raises_computation_error():
         fitted.white_test()
 
 
-def test_full_set_of_dummies_without_intercept_raises_computation_error():
-    """全カテゴリのダミー（和が定数列）を`include_intercept=False`で入れたモデルは
-    `fit()`は通るが、補助回帰の定数と共線になる。重複・定数列の除外では取れないため
-    `ComputationError`にする（仕様上の制限、`ols-spec.md`「White検定」参照）。"""
+def test_full_set_of_dummies_without_intercept_drops_the_dependent_dummy():
+    """全カテゴリのダミー（和が定数列）を`include_intercept=False`で入れたモデルは、
+    補助回帰の定数と共線になる。Rの`lm`と同じく列順で後ろのダミー（`d3`）を除き続行する。
+    統計量は、残した列（`const`・`d1`・`d2`）への補助回帰の`n·R²`と一致する。"""
     rng = np.random.default_rng(5)
     n = 90
     group = np.arange(n) % 3
@@ -474,12 +477,20 @@ def test_full_set_of_dummies_without_intercept_raises_computation_error():
     options = OLSOptions(include_intercept=False)
     fitted = OLS(df, y="y", x=["d1", "d2", "d3"], options=options).fit()
 
-    with raises_error(
-        ErrorCode.DESIGN_MATRIX_SINGULAR,
-        stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
-        test="WHITE",
-    ):
-        fitted.white_test()
+    result = fitted.white_test()
+
+    assert result.aux_terms == ["const", "d1", "d2"]
+    assert "d3" in result.dropped_terms
+    assert result.df == 2
+    u2 = fitted.residuals.to_numpy() ** 2
+    z = np.column_stack([np.ones(n), df["d1"], df["d2"]])
+    fit = z @ np.linalg.lstsq(z, u2, rcond=None)[0]
+    r2 = 1.0 - np.sum((u2 - fit) ** 2) / np.sum((u2 - u2.mean()) ** 2)
+    _ref_close(result.statistic, n * r2, "lm")
+    # F版の分母の自由度も除外後の列数（定数込み3列）で数える。
+    f_result = fitted.white_test(statistic="f")
+    assert f_result.df == 2
+    assert f_result.df_denom == n - 3
 
 
 # ── 主リファレンス（statsmodels `het_white`）との数値照合 ───────────────

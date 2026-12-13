@@ -473,6 +473,11 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   なので値の比較を待たず全て除く。**`df`は除外後の項の数（ランクに基づく）**。`fit()`は完全な
   多重共線性を`ComputationError`で弾くが、補助回帰の重複はテスト自身の構成（`d² = d`）から機械的に
   生じ利用者のモデル指定の誤りではないため、ここでは除いて続行する（何を使ったかは結果で見える）。
+  さらに、標準化後の列で補助回帰の定数と先に採用した項の線形結合でほぼ表せる項（`independent_columns_in_order`、
+  許容誤差1e-7、Rの`lm`と同じ値。ただし判定は標準化した列に対して行い、Rは生の列に対して行うので、平均に対して変動が1e-7未満の列はRだけが落とす）を列順で後ろから除き、`dropped_terms`の末尾に足す。保存時に丸められた
+  二乗列（`401ksubs`の`incsq`は`inc²`と最大で相対6e-8違う）は1e-12の重複判定を超えるが従属に近く、除かないと
+  列を単位ノルムに揃えた条件数が`5e7`を超えて失敗した。除いても必ず条件数のガードを通るわけではなく、許容誤差をわずかに超える列が多数残るとガードで失敗する。観測数の検査は従属列を除く前の列数（定数・重複を除いた数）で行い、
+  値の偶然で観測数不足を通さない。Breusch-Paganも同じ除外を共有する。
   ラベルは出力専用で、式としてパースしない・引数に受け付けない（formula方式を採らない方針
   〔CLAUDE.md 2章〕は入力の設計の話）。
 - **数値の扱い**: 補助回帰の各列は標準化してから回帰する。定数ありの`R²`は列の平行移動・スケールで
@@ -482,26 +487,27 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   （`f64::max`はNaNを無視して0.0を返すため、丸める前に非有限を判定する）。
 - **エラー**: `statistic`が不正・観測数が補助回帰の列数（定数込み）以下
   （`LeastSquaresError::InsufficientObservationsForAuxRegression`、`CommonError::
-  InsufficientObservations`は元のモデルの`k`を指すためメッセージを分けた）・全ての`x`が定数は`ValidationError`。補助回帰が除外後も
-  特異（既知の制限: 全カテゴリのダミーを`include_intercept=False`で入れると補助回帰の定数と
-  共線になる）、または補助回帰が推定できない場合は`ComputationError`（メッセージに
+  InsufficientObservations`は元のモデルの`k`を指すためメッセージを分けた）・全ての`x`が定数は`ValidationError`。従属列を除いたあとも
+  補助回帰が推定できない場合は`ComputationError`（メッセージに
   `White test`と補助回帰であることを含め、元のモデルの共線性と取り違えないようにする）。
 - **実装**: engineの`linear::diagnostics::white_test`（`x`の列・列名・残差を受け取り、補助回帰に
   `OlsEstimator::fit`〔`CovType::Classical`〕を再利用）。`OLSResult`は`OlsEstimator`を保持しないため
   `engine_pybind`が元のデータと`param_names`から`x`の列だけを取り込んで渡す（`linear/common.rs`の`predict_out_of_sample`と同じ経路、
   `augment()`と同様に元のデータが無ければ`ValidationError`）。LM/Fの両方をengineが計算し、
   `statistic`の選択は`engine_pybind`。p値は`statrs`の`sf`（`1 - cdf`は裾で潰れるため使わない）。
-- **リファレンスとの関係**: statsmodels `het_white`は補助回帰の項の重複を除かないが、補助回帰を`OLS`で
+- **リファレンスとの関係**: statsmodels `het_white`は補助回帰の項の重複・従属を除かないが、補助回帰を`OLS`で
   当てはめ自由度をランク（`df_model = rank - k_constant`）で数えるため、ダミーの二乗のような重複列
   があっても本実装と一致する（`SingularMatrixWarning`は出る）。Rは`lmtest::bptest(studentize = TRUE)`
   （Koenker版、`n·R²`）。F版はRに専用関数が無いため同じ補助回帰の`lm`から計算する。いずれも
-  `lm`のエイリアス処理でランクに基づく自由度になる。
+  `lm`のエイリアス処理でランクに基づく自由度になる。**ほぼ従属な項は、Rは`lm`の許容誤差1e-7でエイリアスにして
+  本実装と一致するが、`het_white`は残すので`df`・統計量が異なる**。そのため`401ksubs_polynomial`（`WHITE_NEAR_DEPENDENT_TERMS`）の
+  statsmodelsの照合は、`het_white`ではなく、その項を除いた補助回帰を`OLS`で当てはめた値（Rと同じ項の集合）と行う。
 - **テスト**: `tests/linear/test_ols_white.py`の1ファイルにまとめる（構造・エラーパス・statsmodels凍結
   フィクスチャ`ols_white.json`・Rクロスチェック`ols_white_crosscheck.json`）。合成データの
   `WHITE_SYNTHETIC_SCENARIOS`（`baseline_df1`〔n=5で補助回帰に足りない〕・`scale_variance`・
   `perfect_multicollinearity`〔元の`fit()`が失敗〕を除く、説明変数1個の`baseline_k1`を含む）、
   baselineの`include_intercept=False`、Wooldridge実データ（`wage1`・`gpa2`・ダミーを含む
-  `wage1_dummies`・二乗列を含む`wage1_polynomial`・排他的ダミーの`wage1_region`・線形確率モデルの`mroz`）を、statsmodels・R
+  `wage1_dummies`・二乗列を含む`wage1_polynomial`・保存時に丸められた二乗列でほぼ従属な項が出る`401ksubs_polynomial`・排他的ダミーの`wage1_region`・線形確率モデルの`mroz`）を、statsmodels・R
   の両方と照合する。観測数の境界（`n = k`で拒否、`n = k + 1`で成功し`df_denom = 1`）と、重複除外後の
   列数での境界判定も確認する。許容誤差は`ols_white_reference`/`ols_white_crosscheck`（`rtol=1e-8`、
   実測最大相対誤差約2e-12）。p値は絶対誤差フロアを使わず相対誤差のみで比較する（裾の1e-39級の

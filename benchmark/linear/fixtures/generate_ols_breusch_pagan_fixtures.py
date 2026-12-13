@@ -74,6 +74,7 @@ def build_fixtures() -> dict:
             "baseline_constant_and_duplicateは定数列・重複列を含むZだが、"
             "het_breuschpagan（LMのp値の自由度を列数-1で数える）には除いた"
             "後の列を渡す。定数・重複列を落とす挙動そのものはRと照合する。"
+            "baseline_near_dependentも同様で、x1にほぼ従属なx1_nearを除いた後の列を渡す。"
         ),
     }
     return fixtures

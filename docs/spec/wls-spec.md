@@ -228,9 +228,11 @@ OLSの`augment()`（`ols-spec.md`「augment()」）と完全に同じ設計・�
   OLSと異なること、引数の大文字小文字、エラー、pickle）、`test_wls_diagnostics_reference.py`（statsmodels。
   フィクスチャ`wls_diagnostics.json`）、`test_wls_diagnostics_crosscheck.py`（R。`wls_diagnostics_crosscheck.json`）。
   ケースは合成データ（OLSのWhite検定のシナリオ、`baseline_wide_regressor_weight`、極端な重み
-  `baseline_extreme_weight`〔`10^(3 sin(0.7 i))`の専用凍結データ〕、切片なし）と`401ksubs`
-  （式は`nettfa ~ inc + age + male + e401k`、重み`1/inc`。横断面なので、Breusch-Godfrey・Durbin-Watsonは行順を
+  `baseline_extreme_weight`〔`10^(3 sin(0.7 i))`の専用凍結データ〕、切片なし）と`401ksubs`・`401ksubs_polynomial`
+  （式は`nettfa ~ inc + age + male + e401k`と、多項式項を含む`nettfa ~ inc + incsq + age + agesq + male + e401k`、重み`1/inc`。横断面なので、Breusch-Godfrey・Durbin-Watsonは行順を
   時間順とみなした数値の照合に留まる）。重みあり`IV`の第一段階の`WLSResults`の診断は、直接の`WLS`と
   `tests/iv/test_iv_weighted.py`で照合する。
-- **既知の制限**: Whiteの補助回帰が多項式項（`inc`と`incsq`等）でほぼ共線になるモデルは、OLSと同じく`ComputationError`
-  （R・statsmodelsは続行する）。実データの式から多項式項を外したのはこのため。
+- **ほぼ従属な補助回帰の項**: Whiteの補助回帰が多項式項（`inc`と`incsq`等）でほぼ従属になるモデルは、OLSと同じく
+  従属な項を列順で除いて続行する（`docs/spec/ols-spec.md`3.9節）。実データは`401ksubs_polynomial`（式は
+  `nettfa ~ inc + incsq + age + agesq + male + e401k`）で、statsmodelsの照合は`het_white`ではなく除いた項の補助回帰、
+  Rは`bptest`と一致する。

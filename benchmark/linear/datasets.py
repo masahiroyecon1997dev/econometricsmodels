@@ -329,18 +329,26 @@ def wls_diagnostic_wooldridge_frame(dataset: str) -> pl.DataFrame:
 
 def with_bp_extra_columns(df: pl.DataFrame) -> pl.DataFrame:
     """Breusch-Pagan検定のベンチマーク用の列を足す: 定数列`one`、`x1`の複製`x1_copy`、
-    `x1`の絶対値`abs_x1`。
+    `x1`の絶対値`abs_x1`、
+    `x1`とほぼ従属な`x1_near`。
 
     `one`・`x1_copy`は、補助回帰の変数に定数列・重複列が入ったときそれらを落として自由度を
     ランクで数える挙動（`baseline_constant_and_duplicate`）の確認用。`abs_x1`は
     `heteroskedastic`シナリオの誤差分散が`|x1|`に比例して増える（`x1`の符号に対して対称
     なので`x1`そのものでは検出できない）ため、検定が実際に棄却する経路
-    （`heteroskedastic_abs_x1`）の確認用。ジェネレータとテストが同じ列を作るためここに置く。
+    （`heteroskedastic_abs_x1`）の確認用。`x1_near`は、重複ではないが`x1`にほぼ従属な列を
+    落とす挙動（`baseline_near_dependent`）の確認用。ジェネレータとテストが同じ列を作るためここに置く。
     """
     return df.with_columns(
         pl.lit(1.0).alias("one"),
         pl.col("x1").alias("x1_copy"),
         pl.col("x1").abs().alias("abs_x1"),
+        # `x1`に相対1e-9程度の決定的な変動を足した列。同一の列ではない（重複の許容誤差1e-12を
+        # 超える）が、`x1`とほぼ従属で、Rの`lm`のエイリアスと同じ許容誤差（1e-7）で落ちる。
+        (
+            pl.col("x1")
+            + 1e-9 * (pl.int_range(pl.len()).cast(pl.Float64) * 0.7).sin()
+        ).alias("x1_near"),
     )
 
 

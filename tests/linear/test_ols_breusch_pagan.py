@@ -77,6 +77,7 @@ TEXTBOOK_HPRICE1 = {
 # 合成データのケースのうち、補助回帰から除かれる変数が決まっているもの。
 SYNTHETIC_EXPECTED_DROPPED = {
     "baseline_constant_and_duplicate": ["one", "x1_copy"],
+    "baseline_near_dependent": ["x1_near"],
 }
 
 
@@ -708,24 +709,46 @@ def test_auxiliary_regression_that_fits_exactly_raises_computation_error():
         fitted.breusch_pagan_test(variables=["e2"])
 
 
-def test_collinear_but_not_identical_variables_raise_computation_error():
-    """定数と完全に同一な列だけを除く。`2 * x1`のように同一ではない共線列は
-    除かれず、補助回帰が特異になる（`fit()`と同じく共線は`ComputationError`）。"""
+def test_collinear_but_not_identical_variables_are_dropped():
+    """定数と完全に同一な列に加え、`2 * x1`のように同一ではない共線列も、列順で後ろの
+    ものを除いて続行する（`dropped_terms`に載る。`x1`だけの検定と同じ結果）。"""
     df, _ = _synthetic("baseline")
     df = df.with_columns((pl.col("x1") * 2.0).alias("x1_double"))
     fitted = OLS(df, y="y", x=["x1"]).fit()
 
+    result = fitted.breusch_pagan_test(variables=["x1", "x1_double"])
+    only_x1 = fitted.breusch_pagan_test(variables=["x1"])
+
+    assert result.aux_terms == ["const", "x1"]
+    assert result.dropped_terms == ["x1_double"]
+    assert result.df == 1
+    _ref_close(result.statistic, only_x1.statistic, "lm")
+
+
+def test_columns_just_above_the_tolerance_are_kept_and_can_still_fail():
+    """共通の列に相対1.5e-7の変動を足した60列は、どれも先の列の線形結合とみなす許容誤差
+    （1e-7）を超えるので除かれない。まとまると列を単位ノルムに揃えた条件数が上限を超え、
+    補助回帰の失敗（`ComputationError`）になる。従属列の除外は、条件数の上限を必ず通すものではない。"""
+    rng = np.random.default_rng(4)
+    n = 400
+    base = rng.normal(size=n)
+    columns = {f"v{i}": base + 1.5e-7 * rng.normal(size=n) for i in range(60)}
+    df = pl.DataFrame(
+        {"y": rng.normal(size=n), "x": rng.normal(size=n), **columns}
+    )
+    fitted = OLS(df, y="y", x=["x"]).fit()
+
     with raises_error(
-        ErrorCode.DESIGN_MATRIX_SINGULAR,
+        ErrorCode.MATRIX_NEAR_SINGULAR,
         stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
         test="BREUSCH_PAGAN",
     ):
-        fitted.breusch_pagan_test(variables=["x1", "x1_double"])
+        fitted.breusch_pagan_test(variables=list(columns))
 
 
-def test_full_set_of_dummies_without_intercept_raises_computation_error():
+def test_full_set_of_dummies_drops_the_dependent_dummy():
     """全カテゴリのダミー（和が定数列）を`Z`にすると補助回帰の定数と共線になる。
-    重複・定数列の除外では取れないため`ComputationError`にする（`white_test()`と同じ制限）。"""
+    列順で後ろのダミー（`d3`）を除いて続行する（`white_test()`と同じ扱い）。"""
     rng = np.random.default_rng(5)
     n = 90
     group = np.arange(n) % 3
@@ -740,12 +763,11 @@ def test_full_set_of_dummies_without_intercept_raises_computation_error():
     )
     fitted = OLS(df, y="y", x=["x1"]).fit()
 
-    with raises_error(
-        ErrorCode.DESIGN_MATRIX_SINGULAR,
-        stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
-        test="BREUSCH_PAGAN",
-    ):
-        fitted.breusch_pagan_test(variables=["d1", "d2", "d3"])
+    result = fitted.breusch_pagan_test(variables=["d1", "d2", "d3"])
+
+    assert result.aux_terms == ["const", "d1", "d2"]
+    assert result.dropped_terms == ["d3"]
+    assert result.df == 2
 
 
 # ── 主リファレンス（statsmodels `het_breuschpagan`）との数値照合 ───────

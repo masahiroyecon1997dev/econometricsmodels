@@ -95,6 +95,8 @@ def build_fixtures() -> dict:
             "補助回帰の変数に定数列・重複列をそのまま含めてもRのlmはエイリアスとして"
             "扱い、自由度はランクに基づく。切片なしのモデルの残差を使う場合も、"
             "補助回帰には定数を含める（bptestの既定）。"
+            "baseline_near_dependentのx1_nearは、x1とほぼ従属（相対1e-9）でRのlmが"
+            "許容誤差1e-7でエイリアスにする。"
         ),
     }
     return fixtures

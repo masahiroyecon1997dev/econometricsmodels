@@ -130,7 +130,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.715928+00:00",
+        "generated_at": "2026-12-13T02:25:37.808615+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -275,7 +275,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.752469+00:00",
+        "generated_at": "2026-12-13T02:25:37.822427+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -418,7 +418,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.782295+00:00",
+        "generated_at": "2026-12-13T02:25:37.838602+00:00",
         "y": "y",
         "x": [
           "x1"
@@ -561,7 +561,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.809345+00:00",
+        "generated_at": "2026-12-13T02:25:37.851392+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -706,7 +706,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.841411+00:00",
+        "generated_at": "2026-12-13T02:25:37.867005+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -851,7 +851,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.871630+00:00",
+        "generated_at": "2026-12-13T02:25:37.883515+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -996,7 +996,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.894176+00:00",
+        "generated_at": "2026-12-13T02:25:37.899600+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -1141,7 +1141,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.920799+00:00",
+        "generated_at": "2026-12-13T02:25:37.914380+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -1286,7 +1286,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.948605+00:00",
+        "generated_at": "2026-12-13T02:25:37.929859+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -1431,7 +1431,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:06:59.970533+00:00",
+        "generated_at": "2026-12-13T02:25:37.945028+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -1593,7 +1593,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:07:00.039978+00:00",
+        "generated_at": "2026-12-13T02:25:37.992098+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -1755,7 +1755,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:07:00.058691+00:00",
+        "generated_at": "2026-12-13T02:25:38.008769+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -1905,7 +1905,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:07:00.083196+00:00",
+        "generated_at": "2026-12-13T02:25:38.023933+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -2060,7 +2060,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:07:00.103864+00:00",
+        "generated_at": "2026-12-13T02:25:38.035719+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -2210,7 +2210,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:07:00.126358+00:00",
+        "generated_at": "2026-12-13T02:25:38.051556+00:00",
         "y": "y",
         "x": [
           "x1",
@@ -2307,7 +2307,7 @@
         "reference": "statsmodels",
         "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
         "statsmodels_version": "0.15.0",
-        "generated_at": "2026-12-12T23:07:00.211483+00:00",
+        "generated_at": "2026-12-13T02:25:38.112780+00:00",
         "y": "nettfa",
         "x": [
           "inc",
@@ -2322,13 +2322,111 @@
           3
         ]
       }
+    },
+    "401ksubs_polynomial": {
+      "n_obs": 2017,
+      "white": {
+        "lm": 30.87054381325628,
+        "lm_p_value": 0.12600687862374801,
+        "f": 1.3468405712245795,
+        "f_p_value": 0.12525407261200036
+      },
+      "breusch_pagan": {
+        "lm": 12.087208533748662,
+        "lm_p_value": 0.06005132828281817,
+        "lm_original": 1672.6234545289772,
+        "lm_original_p_value": 0.0,
+        "f": 2.0196463786559624,
+        "f_p_value": 0.059914978627596094,
+        "df": 6
+      },
+      "jarque_bera": {
+        "jb": 6401120.689120751,
+        "p_value": 0.0,
+        "skewness": 12.837242418259736,
+        "kurtosis": 277.7851120124743
+      },
+      "reset": {
+        "f": 27.554826912431967,
+        "f_p_value": 1.5644540756317045e-12,
+        "lm": 53.8779756852382,
+        "lm_p_value": 1.997773425827792e-12,
+        "df": 2,
+        "f_df_denom": 2008
+      },
+      "durbin_watson": {
+        "statistic": 1.9825351421178006
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "columns": [
+            "marr"
+          ],
+          "lm": 0.09337604998051352,
+          "lm_p_value": 0.7599282958128841,
+          "lm_original": 12.921343323891051,
+          "lm_original_p_value": 0.0003248566431452432,
+          "f": 0.09328777965043573,
+          "f_p_value": 0.7600698561081217,
+          "df": 1
+        },
+        "mixed": {
+          "columns": [
+            "inc",
+            "marr"
+          ],
+          "lm": 2.973067622726793,
+          "lm_p_value": 0.226155195108469,
+          "lm_original": 411.412000031909,
+          "lm_original_p_value": 4.602770263902128e-90,
+          "f": 1.486513932836008,
+          "f_p_value": 0.22640772100956266,
+          "df": 2
+        }
+      },
+      "reset_extra_powers": {
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 18.77210335361932,
+          "f_p_value": 5.228966020184123e-12,
+          "lm": 55.052149221564335,
+          "lm_p_value": 6.692512154141814e-12,
+          "df": 3,
+          "f_df_denom": 2007
+        }
+      },
+      "_meta": {
+        "reference": "statsmodels",
+        "functions": "WLS.wresid with het_white, het_breuschpagan, jarque_bera, durbin_watson; linear_reset on OLS(wendog, wexog)",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-13T02:25:38.165791+00:00",
+        "y": "nettfa",
+        "x": [
+          "inc",
+          "incsq",
+          "age",
+          "agesq",
+          "male",
+          "e401k"
+        ],
+        "weight": "weight",
+        "include_intercept": true,
+        "powers": [
+          2,
+          3
+        ]
+      }
     }
   },
   "_meta": {
     "method": "wls_diagnostics",
-    "generated_at": "2026-12-12T23:07:00.211547+00:00",
+    "generated_at": "2026-12-13T02:25:38.165826+00:00",
     "primary_reference": "statsmodels",
     "statsmodels_version": "0.15.0",
-    "note": "重み付き残差sqrt(w)*u（WLS.wresid）で検定する。White・Breusch-Paganの補助回帰の説明変数は元の列と定数（重みを掛けない）。RESETは変換後データ（wendog・wexog）へのOLSにlinear_resetを当てる。Durbin-Watsonは統計量のみ（p値はRのクロスチェック）。Breusch-Godfreyはstatsmodelsが定数列を持たないモデルの補助回帰に定数を足し、WLSの変換後のモデル（切片列がsqrt(w)）では定義が合わないため対象外（Rのクロスチェックのみ）。既定以外のオプション（合成データのみ）: breusch_pagan_variables（補助回帰の説明変数を、モデルに無い列だけ・モデルの列との組合せ・全説明変数の並べ替えにしたもの。重みを掛けない）、reset_extra_powers（冪(2,)・(2,4)・(2,3,4)。実データは(2,3,4)のみ）。"
+    "note": "重み付き残差sqrt(w)*u（WLS.wresid）で検定する。White・Breusch-Paganの補助回帰の説明変数は元の列と定数（重みを掛けない）。RESETは変換後データ（wendog・wexog）へのOLSにlinear_resetを当てる。Durbin-Watsonは統計量のみ（p値はRのクロスチェック）。Breusch-Godfreyはstatsmodelsが定数列を持たないモデルの補助回帰に定数を足し、WLSの変換後のモデル（切片列がsqrt(w)）では定義が合わないため対象外（Rのクロスチェックのみ）。既定以外のオプション（合成データのみ）: breusch_pagan_variables（補助回帰の説明変数を、モデルに無い列だけ・モデルの列との組合せ・全説明変数の並べ替えにしたもの。重みを掛けない）、reset_extra_powers（冪(2,)・(2,4)・(2,3,4)。実データは(2,3,4)のみ）。401ksubs_polynomialは補助回帰のinc^2がincsqとほぼ従属になるケースで、het_whiteはこの項を残す（Rのlmは除く）ため、除いた補助回帰をstatsmodelsのOLSで当てて照合する（white_drop_terms）。"
   }
 }

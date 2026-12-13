@@ -198,38 +198,26 @@ class TestLinearDesign:
 
 
 class TestDiagnosticAuxiliaryRegression:
-    """事後診断の補助回帰。補助回帰の列は標準化（中心化）してからあてはめるので、
-    切片との共線性は切片を含まない形で報告される。"""
+    """事後診断の補助回帰は、補助回帰の定数と先に採用した列の線形結合で表せる列を、
+    エラーにせず列順で除いて`dropped_terms`に返す（Rの`lm`のエイリアスと同じ向き）。"""
 
-    def test_breusch_pagan_reports_the_variables_of_the_dependency(self, df):
+    def test_breusch_pagan_drops_the_dependent_variable(self, df):
         fitted = _ols(df, ["x3"])
-        with raises_error(
-            ErrorCode.DESIGN_MATRIX_SINGULAR,
-            stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
-            test="BREUSCH_PAGAN",
-            columns=["x1", "x2", "combo"],
-        ):
-            fitted.breusch_pagan_test(variables=["x1", "x2", "combo"])
+        result = fitted.breusch_pagan_test(variables=["x1", "x2", "combo"])
+        assert result.aux_terms == ["const", "x1", "x2"]
+        assert result.dropped_terms == ["combo"]
 
-    def test_white_reports_the_variables_of_the_dependency(self, df):
+    def test_white_drops_the_dependent_dummy(self, df):
         fitted = _ols(df, ["d1", "d2"], include_intercept=False)
-        with raises_error(
-            ErrorCode.DESIGN_MATRIX_SINGULAR,
-            stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
-            test="WHITE",
-            columns=["d1", "d2"],
-        ):
-            fitted.white_test()
+        result = fitted.white_test()
+        assert "d2" in result.dropped_terms
+        assert result.df == len(result.aux_terms) - 1
 
-    def test_dummy_trap_is_reported_without_the_intercept(self, df):
+    def test_dummy_trap_drops_the_last_dummy(self, df):
         fitted = _ols(df, ["x3"])
-        with raises_error(
-            ErrorCode.DESIGN_MATRIX_SINGULAR,
-            stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
-            test="BREUSCH_PAGAN",
-            columns=["d1", "d2"],
-        ):
-            fitted.breusch_pagan_test(variables=["d1", "d2"])
+        result = fitted.breusch_pagan_test(variables=["d1", "d2"])
+        assert result.aux_terms == ["const", "d1"]
+        assert result.dropped_terms == ["d2"]
 
 
 @pytest.mark.parametrize(

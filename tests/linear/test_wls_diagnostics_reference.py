@@ -113,6 +113,16 @@ def test_white_matches_statsmodels(reference, fitted, group, name):
     _close_p(f.p_value, ref["white"]["f_p_value"], f"{label}/white/f_p")
 
 
+def test_white_drops_the_near_dependent_square_of_the_stored_square_column(
+    fitted,
+):
+    """`incsq`は保存時に丸められていて`inc^2`とほぼ従属（重複の許容誤差は超える）。補助回帰から
+    重複の3項と`inc^2`を除き、statsmodelsの照合（除外後の補助回帰）とRは同じ項の集合になる。"""
+    white = fitted[("wooldridge", "401ksubs_polynomial")].white_test()
+    assert white.dropped_terms == ["age^2", "male^2", "e401k^2", "inc^2"]
+    assert white.df == len(white.aux_terms) - 1 == 23
+
+
 @pytest.mark.parametrize(("group", "name"), CASES)
 def test_breusch_pagan_matches_statsmodels(reference, fitted, group, name):
     res, ref = fitted[(group, name)], reference[group][name]["breusch_pagan"]

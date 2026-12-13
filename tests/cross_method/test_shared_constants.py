@@ -528,6 +528,10 @@ PINNED_LISTS = {
                     "+ kidsge6"
                 ),
             ),
+            "401ksubs_polynomial": (
+                "401ksubs",
+                "nettfa ~ inc + incsq + age + agesq + male + e401k",
+            ),
         },
     ),
     "ols.BP_WOOLDRIDGE_CASES": (
@@ -686,6 +690,12 @@ PINNED_LISTS = {
                 "variables": ["one", "x1", "x2", "x1_copy"],
                 "reference_variables": ["x1", "x2"],
             },
+            "baseline_near_dependent": {
+                "scenario": "baseline",
+                "extra_columns": True,
+                "variables": ["x1", "x2", "x1_near"],
+                "reference_variables": ["x1", "x2"],
+            },
         },
     ),
     "ols.BG_NLAGS": (
@@ -734,7 +744,13 @@ PINNED_LISTS = {
     ),
     "wls.WLS_DIAGNOSTIC_WOOLDRIDGE_CASES": (
         linear_constants.WLS_DIAGNOSTIC_WOOLDRIDGE_CASES,
-        {"401ksubs": ("401ksubs", "nettfa ~ inc + age + male + e401k")},
+        {
+            "401ksubs": ("401ksubs", "nettfa ~ inc + age + male + e401k"),
+            "401ksubs_polynomial": (
+                "401ksubs",
+                "nettfa ~ inc + incsq + age + agesq + male + e401k",
+            ),
+        },
     ),
     "wls.WLS_DIAGNOSTIC_DW_EXACT_MAX_N": (
         linear_constants.WLS_DIAGNOSTIC_DW_EXACT_MAX_N,

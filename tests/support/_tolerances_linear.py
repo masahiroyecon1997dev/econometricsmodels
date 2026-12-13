@@ -24,8 +24,9 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_REFERENCE_FLOOR,
     },
     # White検定（`OLSResults.white_test()`）。statsmodelsの`het_white`との比較。
-    # 補助回帰の`R²`から決まる閉形式のため機械精度一致（実測最大相対誤差1.5e-12、
-    # p値を含む）。p値は絶対誤差フロアを使わず相対誤差だけで比較する（`atol_p_value=0`）:
+    # 補助回帰の`R²`から決まる閉形式のため機械精度一致（実測最大相対誤差は、既存のケースで1.5e-12、
+    # 近従属の項を除く`401ksubs_polynomial`のp値で2.7e-11。このケースは`het_white`ではなく、
+    # Rの`lm`と同じ項（許容誤差1e-7）を除いた補助回帰を`OLS`で当てて照合する）。p値は絶対誤差フロアを使わず相対誤差だけで比較する（`atol_p_value=0`）:
     # フィクスチャには1e-20〜1e-39の裾のp値（heteroskedastic・gpa2）があり、
     # フロアがあると`sf`を`1 - cdf`に変えて裾が0に潰れても通ってしまうため。
     # 統計量（LM・F）は絶対誤差フロアを併用する。
@@ -36,7 +37,8 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     },
     # Breusch-Pagan検定（`OLSResults.breusch_pagan_test()`）。statsmodelsの
     # `het_breuschpagan(robust=True)`との比較。補助回帰の`R²`から決まる閉形式のため機械精度
-    # 一致（本実装とフィクスチャの実測最大相対誤差1.5e-12、p値）。p値は絶対誤差フロアを使わず
+    # 一致（本実装とフィクスチャの実測最大相対誤差1.5e-12、p値。近従属の列を含む
+    # `baseline_near_dependent`は、`het_breuschpagan`に除いた後の列を渡して照合する）。p値は絶対誤差フロアを使わず
     # 相対誤差のみで比較する（White検定と同じ理由）。
     "ols_breusch_pagan_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
@@ -150,7 +152,8 @@ LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     "wls_exact_cluster": {"rtol": 1e-10},
     # --- 独立実装（R等）とのクロスチェック ---
     # 独立実装（R `lmtest::bptest`＋同じ補助回帰のlm）。同じく閉形式で機械精度一致
-    # （実測最大相対誤差1.1e-12）。p値は上と同じ理由で相対誤差のみ（`atol_p_value=0`）。
+    # （実測最大相対誤差は1.1e-12、近従属の項を除く`401ksubs_polynomial`のp値で1.2e-11）。
+    # p値は上と同じ理由で相対誤差のみ（`atol_p_value=0`）。
     "ols_white_crosscheck": {
         "rtol_strict": RTOL_MACHINE_PRECISION,
         "atol": ATOL_CROSSCHECK_FLOOR,

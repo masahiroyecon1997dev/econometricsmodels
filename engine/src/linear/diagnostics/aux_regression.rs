@@ -7,6 +7,7 @@ use faer::Mat;
 use crate::linear::common::{DiagnosticTest, LeastSquaresError};
 use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
 use crate::shared::error::CommonError;
+use crate::shared::linear_algebra::{COLLINEARITY_TOLERANCE, independent_columns_in_order};
 
 /// 補助回帰の2列を「数値的に同一」、1列を「定数」とみなす相対許容誤差。
 ///
@@ -26,8 +27,8 @@ const AUX_CONFIDENCE_LEVEL: f64 = 0.95;
 /// （`engine_pybind`の`statistic`引数）の責務。
 ///
 /// `aux_terms`は補助回帰に実際に使った項（定数`"const"`が先頭に必ず入る。補助回帰は
-/// 元のモデルが定数を持つかに関わらず常に定数を含むため）、`dropped_terms`は重複・定数のため
-/// 除いた項。項の表記は結果を人が読むための出力専用ラベル（式としてパースしない）で、
+/// 元のモデルが定数を持つかに関わらず常に定数を含むため）、`dropped_terms`は定数・重複、および補助回帰の定数と先に採用した
+/// 項の線形結合でほぼ表せる（従属に近い）ために除いた項（この順に並ぶ）。項の表記は結果を人が読むための出力専用ラベル（式としてパースしない）で、
 /// White検定では`"x1"`・`"x1^2"`・`"x1:x2"`、Breusch-Pagan検定では列名そのまま。
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuxRegressionTest {
@@ -97,6 +98,8 @@ pub(super) fn squared_residual_aux_test(
     if q == 0 {
         return Err(LeastSquaresError::DiagnosticVariablesConstant { test });
     }
+    // 観測数の検査は、従属列を除く前の列数（定数・重複を除いた数）で行う。従属列の除外は
+    // データの値に依存するので、観測数が列数に足りないモデルを、値の偶然で通さない。
     if n <= q + 1 {
         return Err(
             LeastSquaresError::InsufficientObservationsForAuxRegression { test, n, k: q + 1 },
@@ -111,6 +114,14 @@ pub(super) fn squared_residual_aux_test(
         .iter()
         .map(|column| standardize(column, test))
         .collect::<Result<Vec<_>, _>>()?;
+    // 先に採用した列（と補助回帰の定数）の線形結合でほぼ表せる列を、列順で除く。`inc`と
+    // 保存時に丸められた`incsq`のように、`inc^2`が別の列と数値的に同一ではないが従属に近い
+    // 列は、除かないと条件数のガードで補助回帰が失敗する。Rの`lm`と同じ規則・許容誤差
+    // （`COLLINEARITY_TOLERANCE`）で、後ろの列を落とす。
+    let (aux_names, aux_columns, dropped_terms) =
+        drop_dependent_columns(aux_names, aux_columns, dropped_terms);
+    // 先頭の列は定数と独立なので、1列以上は必ず残る。以降の`q`は除外後の列数（自由度）。
+    let q = aux_names.len();
     // 非有限の残差（または二乗がオーバーフローする大きな残差）のまま補助回帰に渡すと、
     // 共線性とは無関係に係数の共分散が数値的に特異と判定され、原因を取り違えるエラーになる。
     if residuals.iter().any(|u| !u.is_finite()) {
@@ -167,6 +178,38 @@ pub(super) fn squared_residual_aux_test(
         aux_terms,
         dropped_terms,
     })
+}
+
+/// 標準化済みの補助回帰の列から、補助回帰の定数と先に採用した列の線形結合でほぼ表せる列
+/// （`independent_columns_in_order`、許容誤差`COLLINEARITY_TOLERANCE`）を列順で除く。
+/// `(採用した項の名前, 採用した列, 除いた項の名前)`を返す。除いた項の名前は、
+/// 引数の`dropped_terms`（定数・重複で除いた項）の後ろに足す。
+fn drop_dependent_columns(
+    names: Vec<String>,
+    columns: Vec<Vec<f64>>,
+    mut dropped_terms: Vec<String>,
+) -> (Vec<String>, Vec<Vec<f64>>, Vec<String>) {
+    let ones = vec![1.0; columns.first().map_or(0, Vec::len)];
+    let mut refs: Vec<&[f64]> = Vec::with_capacity(columns.len() + 1);
+    refs.push(&ones);
+    refs.extend(columns.iter().map(Vec::as_slice));
+    let independent = independent_columns_in_order(&refs, COLLINEARITY_TOLERANCE);
+    // 先頭は定数列（常に独立）。
+    let flags = &independent[1..];
+    if flags.iter().all(|&keep| keep) {
+        return (names, columns, dropped_terms);
+    }
+    let mut kept_names = Vec::new();
+    let mut kept_columns = Vec::new();
+    for ((name, column), &keep) in names.into_iter().zip(columns).zip(flags) {
+        if keep {
+            kept_names.push(name);
+            kept_columns.push(column);
+        } else {
+            dropped_terms.push(name);
+        }
+    }
+    (kept_names, kept_columns, dropped_terms)
 }
 
 /// 元のBreusch-Pagan版の`LM = R²·Σ(u² - m)² / (2m²)`（`m = mean(u²)`）の、`R²`にかかる係数。

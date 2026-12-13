@@ -389,8 +389,9 @@ impl OLSResult {
     /// with `include_intercept=False`) and returns either the LM version
     /// (`statistic="lm"`, `n * R^2`, chi-squared) or the F version (`statistic="f"`).
     /// Terms that are constant or numerically identical to an earlier term (for example
-    /// the square of a 0/1 dummy) are dropped, and the degrees of freedom count the terms
-    /// that remain. The test does not depend on `cov_type`.
+    /// the square of a 0/1 dummy) are dropped, as is a term that is nearly a linear
+    /// combination of the constant and earlier terms (the later term is the one dropped).
+    /// The degrees of freedom count the terms that remain. The test does not depend on `cov_type`.
     ///
     /// # Errors
     /// - `statistic` is not `"lm"` or `"f"`: `ValidationError`.
@@ -417,8 +418,10 @@ impl OLSResult {
     /// the model's independent variables: any numeric column may be used, including one
     /// that is not in the model. When it is `None`, the independent variables of the model
     /// are used. Variables that are constant or numerically identical to an earlier one
-    /// (for example a copy of a dummy) are dropped, and the degrees of freedom count the
-    /// variables that remain. The test does not depend on `cov_type`.
+    /// (for example a copy of a dummy) are dropped, as is a variable that is nearly a linear
+    /// combination of the constant and earlier variables (the later one is dropped, as for
+    /// the White test). The degrees of freedom count the variables that remain. The test does not
+    /// depend on `cov_type`.
     ///
     /// # Errors
     /// - `variables` is not a `list` of `str`: `TypeError`. `statistic` is not a `str`:

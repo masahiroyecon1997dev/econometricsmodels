@@ -104,9 +104,11 @@ class WhiteTestResult(ChiSquareFResult):
         aux_terms: Terms of the auxiliary regression that was run: the
             constant, then the independent variables, their squares and
             their pairwise products, without the dropped terms.
-        dropped_terms: Terms left out because they were constant or
+        dropped_terms: Terms left out because they were constant,
             numerically identical to an earlier term (for example the
-            square of a 0/1 dummy, which equals the dummy itself).
+            square of a 0/1 dummy, which equals the dummy itself), or
+            nearly a linear combination of the constant and earlier
+            terms.
     """
 
     aux_terms: list[str]
@@ -134,8 +136,9 @@ class BreuschPaganTestResult(ChiSquareFResult):
         aux_terms: Terms of the auxiliary regression that was run: the
             constant, then the variables that were used, without the
             dropped ones.
-        dropped_terms: Variables left out because they were constant or
-            numerically identical to an earlier variable.
+        dropped_terms: Variables left out because they were constant,
+            numerically identical to an earlier variable, or nearly a
+            linear combination of the constant and earlier variables.
     """
 
     aux_terms: list[str]

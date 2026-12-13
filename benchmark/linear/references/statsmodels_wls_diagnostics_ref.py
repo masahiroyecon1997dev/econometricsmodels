@@ -35,6 +35,10 @@ from statsmodels.stats.diagnostic import (
 )
 from statsmodels.stats.stattools import durbin_watson, jarque_bera
 
+from benchmark.linear.references.statsmodels_white_ref import (
+    white_without_terms,
+)
+
 
 def _reset(transformed, powers: tuple[int, ...]) -> dict:
     """変換後のOLS（`transformed`）に`linear_reset`を当てた値（F版・LM版）。"""
@@ -85,6 +89,7 @@ def run_wls_diagnostics(
     powers: tuple[int, ...] = (2, 3),
     bp_variable_sets: dict[str, list[str]] | None = None,
     extra_reset_powers: list[tuple[int, ...]] | None = None,
+    white_drop_terms: list[str] | None = None,
 ) -> dict:
     """WLSの重み付き残差に対する診断（Breusch-Godfreyを除く5つ）を返す。
 
@@ -100,6 +105,9 @@ def run_wls_diagnostics(
             説明変数を、その列（重みを掛けない）と定数にした値を`breusch_pagan_variables`に足す。
             モデルに無い列を含んでよい。
         extra_reset_powers: Noneでなければ、各冪でのRESETの値を`reset_extra_powers`（キーは`"2,4"`の形）に足す。
+        white_drop_terms: Noneでなければ、Whiteの補助回帰から除く項（`inc^2`の表記）。`het_white`は
+            ほぼ従属な項も残すので、指定したときは除いた補助回帰を`OLS`で当てはめる
+            （`statsmodels_white_ref`、Rの`lm`のエイリアスと同じ項の集合）。
     """
     y = df[y_col].to_numpy()
     w = df[weight_col].to_numpy()
@@ -110,7 +118,12 @@ def run_wls_diagnostics(
 
     # 補助回帰の説明変数は元の列と定数（重みを掛けない）。
     aux = sm.add_constant(x, has_constant="add")
-    white_lm, white_lm_p, white_f, white_f_p = het_white(wresid, aux)
+    if white_drop_terms:
+        white_lm, white_lm_p, white_f, white_f_p = white_without_terms(
+            wresid, aux, list(x_cols), white_drop_terms
+        )
+    else:
+        white_lm, white_lm_p, white_f, white_f_p = het_white(wresid, aux)
     bp_lm, bp_lm_p, bp_f, bp_f_p = het_breuschpagan(wresid, aux, robust=True)
     bp_lm0, bp_lm0_p, bp_f0, _ = het_breuschpagan(wresid, aux, robust=False)
     # F版は`robust`に依らない（被説明変数のスケールで`R^2`が変わらない）。

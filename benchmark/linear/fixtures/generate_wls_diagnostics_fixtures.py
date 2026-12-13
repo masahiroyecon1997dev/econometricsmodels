@@ -22,6 +22,7 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.linear.constants import (
+    WHITE_NEAR_DEPENDENT_TERMS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS,
     WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX,
     WLS_DIAGNOSTIC_RESET_EXTRA_POWERS,
@@ -71,6 +72,7 @@ def build_fixtures() -> dict:
             "weight",
             bp_variable_sets=WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS,
             extra_reset_powers=[(2, 3, 4)],
+            white_drop_terms=WHITE_NEAR_DEPENDENT_TERMS.get(case),
         )
 
     fixtures["_meta"] = {
@@ -87,7 +89,9 @@ def build_fixtures() -> dict:
             "定義が合わないため対象外（Rのクロスチェックのみ）。既定以外のオプション（合成データのみ）: "
             "breusch_pagan_variables（補助回帰の説明変数を、モデルに無い列だけ・モデルの列との組合せ・"
             "全説明変数の並べ替えにしたもの。重みを掛けない）、reset_extra_powers（冪(2,)・(2,4)・(2,3,4)。"
-            "実データは(2,3,4)のみ）。"
+            "実データは(2,3,4)のみ）。401ksubs_polynomialは補助回帰のinc^2がincsqとほぼ"
+            "従属になるケースで、het_whiteはこの項を残す（Rのlmは除く）ため、除いた補助回帰を"
+            "statsmodelsのOLSで当てて照合する（white_drop_terms）。"
         ),
     }
     return fixtures

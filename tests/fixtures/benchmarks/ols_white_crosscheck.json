@@ -289,15 +289,31 @@
         "lmtest_version": "0.9.40",
         "jsonlite_version": "2.0.0"
       }
+    },
+    "401ksubs_polynomial": {
+      "lm": 609.411947656964,
+      "lm_p_value": 4.87841113255022e-114,
+      "df": 23,
+      "f": 28.2861454220652,
+      "f_p_value": 3.07310371466779e-118,
+      "f_df_num": 23,
+      "f_df_denom": 9251,
+      "n_obs": 9275,
+      "_meta": {
+        "reference": "R lmtest::bptest(studentize = TRUE) + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
     }
   },
   "_meta": {
     "method": "ols_white_crosscheck",
-    "generated_at": "2026-12-06T03:05:18.441477+00:00",
+    "generated_at": "2026-12-13T02:25:20.846693+00:00",
     "reference": "R lmtest::bptest(studentize = TRUE) + lm",
     "r_version": "R version 4.5.3 (2026-03-11)",
     "lmtest_version": "0.9.40",
     "jsonlite_version": "2.0.0",
-    "note": "補助回帰の項に重複（ダミーの二乗等）をそのまま含めてもRのlmはエイリアスとして扱い、自由度はランクに基づく。baseline_no_interceptは切片なしモデルの残差を使い、補助回帰には定数を含める（bptestの既定）。"
+    "note": "補助回帰の項に重複（ダミーの二乗等）をそのまま含めてもRのlmはエイリアスとして扱い、自由度はランクに基づく。baseline_no_interceptは切片なしモデルの残差を使い、補助回帰には定数を含める（bptestの既定）。401ksubs_polynomialは、保存時に丸められたincsqと補助回帰のI(inc^2)がほぼ従属になるケースで、Rのlmは許容誤差1e-7でI(inc^2)をエイリアスにする。"
   }
 }

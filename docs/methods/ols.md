@@ -130,11 +130,13 @@ The Jarque-Bera test (see below) uses only the residuals and has no auxiliary re
 Tests the null of homoskedastic errors with the \(n R^2\) form of the statistic, which does not assume normal errors. The auxiliary regression is of \(\hat\varepsilon^2\) on the regressors, their squares and their pairwise products. The F version is \(F(q,\, n-q-1)\).
 
 - The auxiliary regression always has a constant, even for a model fitted with `include_intercept=False`; `aux_terms` lists the terms, starting with `const`.
-- Terms that are constant, or numerically identical to an earlier term (for example the square of a dummy variable), are dropped and listed in `dropped_terms`. `df` counts the terms that remain.
+- Terms that are constant, or numerically identical to an earlier term (for example the square of a dummy variable), are dropped and listed in `dropped_terms`. So is a term that is nearly a linear combination of the constant and the terms before it, for example the square of a variable next to a stored column of its squares that was rounded when saved. Terms are checked in order (the regressors, then their squares, then the products), and the later term of a near-dependent pair is the one dropped. A term is dropped when the norm of its residual from regressing on the constant and the earlier terms is at most \(10^{-7}\) of its own norm, the tolerance that R's `lm` uses for aliasing. The columns are standardized before the check, whereas R applies the tolerance to the raw columns, so the two can differ for a column whose variation is below \(10^{-7}\) of its mean. `df` counts the terms that remain.
+- Which term of a near-dependent pair is dropped changes the statistic. R's `lmtest::bptest(studentize = TRUE)`, given the White terms as its auxiliary formula, drops the same terms in the usual case and gives the same values. statsmodels' `het_white` keeps all of them, so its statistic and `df` differ.
+- The check that there are more observations than auxiliary terms counts the terms before near-dependent ones are dropped.
 
 ### `breusch_pagan_test(variables=None, studentize=True)`
 
-The auxiliary regression of \(\hat\varepsilon^2\) is on `variables` (a list of column names) instead of the regressors, their squares and products. By default `variables` is the model's regressors; it can also name columns that are not in the model. The constant is always included and constant or duplicate columns are dropped as above. The F version is \(F(q,\, n-q-1)\).
+The auxiliary regression of \(\hat\varepsilon^2\) is on `variables` (a list of column names) instead of the regressors, their squares and products. By default `variables` is the model's regressors; it can also name columns that are not in the model. The constant is always included, and constant, duplicate and nearly dependent columns are dropped as for the White test. The F version is \(F(q,\, n-q-1)\).
 
 By default (`studentize=True`) the LM statistic is Koenker's \(n R^2\), which does not assume normal errors. With `studentize=False` it is the original Breusch-Pagan statistic, which assumes normal errors:
 

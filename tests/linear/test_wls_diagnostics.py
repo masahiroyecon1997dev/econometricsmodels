@@ -420,6 +420,44 @@ def test_diagnostics_work_when_the_weight_column_is_also_a_regressor():
     assert np.isfinite(res.durbin_watson_test(ROW_TIME).statistic)
 
 
+def test_breusch_pagan_drops_a_variable_that_is_a_multiple_of_an_earlier_one():
+    """`variables`の`2 * x1`は`x1`の線形結合なので除かれ、`x1`だけの検定と同じ結果になる
+    （OLSと同じ規則。`dropped_terms`に載る）。"""
+    case = load_synthetic_case("baseline")
+    df = case.df.with_columns(x1_double=pl.col("x1") * 2.0)
+    res = _fit_wls(case, df)
+
+    both = res.breusch_pagan_test(variables=["x1", "x1_double"])
+    only = res.breusch_pagan_test(variables=["x1"])
+
+    assert both.aux_terms == ["const", "x1"]
+    assert both.dropped_terms == ["x1_double"]
+    assert both.df == only.df == 1
+    assert both.statistic == only.statistic
+    f_both = res.breusch_pagan_test(
+        variables=["x1", "x1_double"], statistic="f"
+    )
+    f_only = res.breusch_pagan_test(variables=["x1"], statistic="f")
+    assert f_both.df_denom == f_only.df_denom
+
+
+def test_white_drops_a_square_that_is_nearly_a_stored_square_column():
+    """利用者が入れた二乗列が丸められていると、検定が作る`x1^2`とほぼ従属になる。重みを
+    掛けない列で判定するので、重みの大きさに依らず`x1^2`が除かれる。"""
+    case = load_synthetic_case("baseline")
+    rng = np.random.default_rng(3)
+    x1 = case.df["x1"].to_numpy()
+    df = case.df.with_columns(
+        x1sq=pl.Series(x1**2 * (1.0 + 5e-8 * rng.normal(size=len(x1))))
+    )
+    res = WLS(df, case.y, ["x1", "x1sq"], "weight").fit()
+
+    white = res.white_test()
+
+    assert "x1^2" in white.dropped_terms
+    assert white.df == len(white.aux_terms) - 1
+
+
 # ── 引数と、再抽出する列（time・variables）の検証 ───────────────────────
 #
 # WLSの診断は`fit()`に渡したデータから`time`・`variables`・重みの列を取り出し直す別の経路なので、

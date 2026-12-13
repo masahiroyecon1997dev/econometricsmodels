@@ -1110,6 +1110,24 @@ def test_separated_fit_without_raising_reports_unconverged_for_every_cov_type(
     assert math.isfinite(res.params["x"])
 
 
+def test_separation_is_reported_when_opg_cannot_be_computed_without_raising():
+    """`cov_type="opg"`では、発散した点でOPG行列が特異になり共分散を作れない。
+    `raise_on_non_convergence=False`でも、原因の分離を`CENSORING_SEPARATION_DETECTED`で
+    知らせる（`MATRIX_NEAR_SINGULAR`にしない）。
+    """
+    df = _dummy_on_part_of_censored_rows()
+
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(
+            df,
+            y="y",
+            x=["x", "d"],
+            options=TobitOptions(
+                raise_on_non_convergence=False, cov_type="opg"
+            ),
+        ).fit()
+
+
 def test_quasi_separation_tiny_noise_converges_to_true_values():
     """境界レジーム（軽度の準完全分離＋ごく小さいノイズ）が、
     `raise_on_non_convergence`の値によらず`converged=True`で真値にほぼ完全一致

@@ -122,7 +122,16 @@ pub(super) fn fit_tobit(
         score_rows.as_ref().map(|rows| rows as &dyn ScoreRows),
         n,
         k + 1,
-    )?;
+    )
+    // 分離のとき`raise_on_non_convergence=false`で続行しても、発散した点では共分散が計算できない
+    // ことがある（OPG行列が特異）。その原因は分離なので、行列の特異性ではなく分離として知らせる。
+    .map_err(|e| {
+        if no_separation {
+            e
+        } else {
+            MleError::CensoringSeparationDetected
+        }
+    })?;
     drop(kept_problem);
     let cov_params_std = coordinates.standardized_covariance(&cov_q);
     // 標準化空間`(β̃, s̃)`の分散共分散行列を、元のスケール`(β, σ)`空間へ

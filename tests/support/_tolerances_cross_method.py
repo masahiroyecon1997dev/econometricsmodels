@@ -115,6 +115,15 @@ CROSS_METHOD_TOLERANCES: dict[str, dict[str, float]] = {
         # 列を組み替えた回帰の係数・標準誤差（線形結合の分散）。実測の最大は3.1e-16。
         "rtol_reparametrization": 1e-12,
     },
+    "marginal_effects_cov": {
+        # 対称性。`sqrt(V_aa·V_bb)`に対する相対誤差（`cov_params`と同じ尺度）。
+        "rtol_symmetry": 1e-12,
+        # 対角成分の平方根が`marginal_effects()`の`std_error`と一致する。
+        "rtol_identity": 1e-12,
+        # AMEの数値微分（中心差分、刻み1e-6）から組み直したデルタ法の共分散。打ち切り誤差は刻みの
+        # 2乗、丸め誤差は`eps/刻み`のオーダーで、いずれも1e-6を下回る。
+        "rtol_numerical_delta_method": 1e-6,
+    },
     # AIC・BICを対数尤度とパラメータ数から組み立て直した値。実測の差は0。
     "mle_result_consistency": {"rtol_information_criterion": 1e-12},
     # `np.float32(1e-3)`を受け取った値と`1e-3`の差は単精度の丸め誤差（実測4.75e-8）。上限は

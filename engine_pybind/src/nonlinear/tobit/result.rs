@@ -1,11 +1,13 @@
 //! `TobitResult`（Tobitの推定結果）と、その`#[pymethods]`（`predict`・`augment`・`marginal_effects`・`censoring_fit_check`）。
 
 use crate::nonlinear::common::{
-    MarginalEffectsResult, mle_error_to_pyerr, parse_marginal_effects_at, predict_out_of_sample,
+    MARGINAL_EFFECTS_COV_LEVEL, MarginalEffectsResult, mle_error_to_pyerr,
+    parse_marginal_effects_at, predict_out_of_sample,
 };
 use crate::shared::augment::append_predicted_column;
 use crate::shared::column_extraction::x_column_names;
 use crate::shared::errors::guard;
+use crate::shared::mat_conversion::mat_to_rows;
 use crate::shared::option_values::parse_choice;
 use engine::nonlinear::tobit::{MarginalEffectsTarget, TobitFitted, TobitInput};
 use pyo3::prelude::*;
@@ -346,6 +348,41 @@ impl TobitResult {
                 .map_err(mle_error_to_pyerr)?;
 
             Ok(MarginalEffectsResult::from_engine(&effects))
+        })
+    }
+
+    /// Covariance matrix of the marginal effects (delta method, `J Sigma J'`), as
+    /// `(param_names, rows)`. The names are those of `marginal_effects()` (no intercept) and
+    /// the matrix is `m x m` in that order. It does not depend on `confidence_level`, so
+    /// `marginal_effects` is evaluated at a fixed level and only the matrix is kept.
+    ///
+    /// # Errors
+    /// - `at` is not one of `"overall"`, `"mean"`, `"median"` (case-insensitive):
+    ///   `ValidationError`
+    /// - `target` is not one of the four known values (case-insensitive):
+    ///   `ValidationError`
+    #[pyo3(signature = (at="overall".to_string(), target="expected_observed".to_string()))]
+    fn marginal_effects_cov(
+        &self,
+        py: Python<'_>,
+        at: String,
+        target: String,
+    ) -> PyResult<(Vec<String>, Vec<Vec<f64>>)> {
+        guard(|| {
+            let at = parse_marginal_effects_at(&at)?;
+            let target = parse_marginal_effects_target(&target)?;
+            let effects = py
+                .detach(|| {
+                    self.fitted
+                        .marginal_effects(at, target, MARGINAL_EFFECTS_COV_LEVEL)
+                })
+                .map_err(mle_error_to_pyerr)?;
+            let cov = effects.cov().ok_or_else(|| {
+                pyo3::exceptions::PyRuntimeError::new_err(
+                    "marginal effects of this model carry no covariance matrix",
+                )
+            })?;
+            Ok((effects.param_names().to_vec(), mat_to_rows(cov)))
         })
     }
 

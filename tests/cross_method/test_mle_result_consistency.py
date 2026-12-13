@@ -77,7 +77,8 @@ BINARY_CHOICE_VALUES = {
     "lr_df",
     "pseudo_r_squared",
 }
-BINARY_CHOICE_METHODS = {"pred_table"}
+# 限界効果の分散共分散行列は、順序モデルでは未公開（キーの形を決めていない）。
+BINARY_CHOICE_METHODS = {"pred_table", "marginal_effects_cov"}
 # 順序モデルは2値モデルの適合度（閾値だけのモデルとのLR検定）に、カテゴリと閾値の構造を足す。
 ORDERED_VALUES = {
     *BINARY_CHOICE_VALUES,
@@ -99,7 +100,7 @@ TOBIT_VALUES = {
     "wald_dist",
     "wald_df",
 }
-TOBIT_METHODS = {"censoring_fit_check"}
+TOBIT_METHODS = {"censoring_fit_check", "marginal_effects_cov"}
 
 SPECIFIC_VALUES = {
     "Logit": BINARY_CHOICE_VALUES,

@@ -2,7 +2,9 @@
 //! `overall_w_and_s`・`at_point_w_and_s`に相当する部分と、それを使ってデルタ法で限界効果を組み立てる関数。
 
 use super::target::{MarginalEffectsTarget, target_w_and_s};
-use crate::nonlinear::common::{MarginalEffects, MleError, validate_confidence_level};
+use crate::nonlinear::common::{
+    MarginalEffects, MleError, delta_method_cov, validate_confidence_level,
+};
 use crate::shared::inference;
 use crate::shared::normal::StandardNormal;
 use faer::Mat;
@@ -123,7 +125,6 @@ pub(super) fn marginal_effects_from_tobit_w_s(
     let z_crit = inference::critical_value(&normal, confidence_level);
 
     let k_constant = usize::from(has_intercept);
-    let k_plus_1 = k + 1;
     let mut out_param_names = Vec::with_capacity(k - k_constant);
     let mut out_dydx = Vec::with_capacity(k - k_constant);
     let mut std_errors = Vec::with_capacity(k - k_constant);
@@ -132,15 +133,10 @@ pub(super) fn marginal_effects_from_tobit_w_s(
     let mut conf_lower = Vec::with_capacity(k - k_constant);
     let mut conf_upper = Vec::with_capacity(k - k_constant);
 
-    for j in k_constant..k {
-        let jac_row = &jacobian[j];
-        let mut var_j = 0.0;
-        for a in 0..k_plus_1 {
-            for b in 0..k_plus_1 {
-                var_j += jac_row[a] * (*cov_params.get(a, b)) * jac_row[b];
-            }
-        }
-        let se = var_j.sqrt();
+    let cov = delta_method_cov(&jacobian[k_constant..], cov_params);
+
+    for (i, j) in (k_constant..k).enumerate() {
+        let se = (*cov.get(i, i)).sqrt();
         let stat = inference::compute_inference_stat(&normal, dydx[j], se, z_crit);
 
         out_param_names.push(param_names[j].clone());
@@ -160,5 +156,6 @@ pub(super) fn marginal_effects_from_tobit_w_s(
         p_values,
         conf_lower,
         conf_upper,
-    ))
+    )
+    .with_cov(cov))
 }

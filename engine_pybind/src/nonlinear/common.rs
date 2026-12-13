@@ -436,6 +436,10 @@ pub(crate) fn solver_name(solver: SolverType) -> &'static str {
     }
 }
 
+/// `marginal_effects_cov`が内部で`marginal_effects`を呼ぶときの信頼水準。分散共分散行列は
+/// 信頼水準に依存しないので値は結果に影響せず、`(0, 1)`の範囲内であればよい。
+pub(crate) const MARGINAL_EFFECTS_COV_LEVEL: f64 = 0.95;
+
 /// `at`文字列（大文字小文字を区別しない）を`engine::nonlinear::common::MarginalEffectsAt`に
 /// パースする。Logit/Probit/Tobit/順序モデル共通（`marginal_effects`の受け口はいずれもこの関数を呼ぶ前に
 /// `.to_lowercase()`する）。

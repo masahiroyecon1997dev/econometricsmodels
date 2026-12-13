@@ -138,8 +138,9 @@ class TobitResults:
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
     - Settings echoed back: `cov_type`.
-    - Methods: `predict()`, `augment()`, `marginal_effects()` (all
-      take a `target`), `censoring_fit_check()`, `params_table()`.
+    - Methods: `predict()`, `augment()`, `marginal_effects()`,
+      `marginal_effects_cov()` (all take a `target`),
+      `censoring_fit_check()`, `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -477,6 +478,48 @@ class TobitResults:
         """
         raw = self._raw.marginal_effects(at, target, confidence_level)
         return marginal_effect_rows(raw)
+
+    def marginal_effects_cov(
+        self,
+        *,
+        at: str = "overall",
+        target: str = "expected_observed",
+    ) -> dict[str, dict[str, float]]:
+        """Covariance matrix of the marginal effects.
+
+        The delta-method covariance `J Sigma J'` of the effects returned
+        by `marginal_effects()` for the same `at` and `target`, where
+        `Sigma` is `cov_params`. Use it to test a combination of
+        effects, such as the difference between two of them. The square
+        root of `result[a][a]` equals the `std_error` of `a` in
+        `marginal_effects()`. It does not depend on a confidence level.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects), `"mean"`, or `"median"`.
+                Case-insensitive.
+            target: Which quantity's marginal effect to use. Same
+                four values as `predict()`. Case-insensitive.
+
+        Returns:
+            A dictionary of dictionaries, so the covariance of the
+            effects of `a` and `b` is `result["a"]["b"]`. The keys are
+            the explanatory variables in `param_name` order of
+            `marginal_effects()`, so the intercept and `"sigma"` are not
+            included. Floating-point rounding can make the matrix
+            asymmetric at the level of 1e-16, so compare entries with a
+            tolerance.
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`, or `target` is not one of the four known
+                values. A subclass of
+                `ValueError`.
+            ComputationError: Same as `marginal_effects()`.
+        """
+        names, rows = self._raw.marginal_effects_cov(at, target)
+        return cov_params_by_param(names, rows)
 
     def censoring_fit_check(self) -> list[dict[str, float | str]]:
         """Censoring goodness-of-fit check.

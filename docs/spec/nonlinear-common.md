@@ -422,6 +422,19 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   （`param_name`/`effect`/`std_error`/`test_stat`/`p_value`/`conf_lower`/`conf_upper`。`effect`は
   `params_table`の値の列`param`に当たる限界効果の列で、`effect`以外のキーは`params_table`と同名）。「見る/見ない」を切り替える
   フラグは設けない（可変なのは`at`のみ）。
+- `marginal_effects_cov(at="overall" | "mean" | "median", ...)`: 限界効果の分散共分散行列（Logit/Probit/Tobit。
+  Tobitは`target`も取る）。`marginal_effects()`の返り値に共分散を足さず別メソッドにしたのは、`list[dict]`
+  （`pl.DataFrame`・`json.dumps`にそのまま渡せる公開形）を変えず、共分散が要らない呼び出しに行列の計算を
+  課さないため。`fit`の結果が`params`と`cov_params`を別の属性にしているのと同じ分け方。返り値は
+  `cov_params`と同じ`dict[str, dict[str, float]]`（`marginal_effects()`の`param_name`の順。切片とTobitの
+  `sigma`は除く）。`J Σ Jᵀ`は`marginal_effects_from_w_s`が標準誤差のために作る`J`から同じ計算で得て、標準誤差は
+  その対角の平方根にした（二重に計算しない）。`confidence_level`に依らないので引数に持たない。
+  キャッシュはしない（`marginal_effects()`も毎回`w`・`s`を計算し直す。再最適化はしない）。
+  `MarginalEffects`の`cov`は`Option`で、順序モデルは`None`（（変数, カテゴリ）の行に並べ替えた結果で、
+  カテゴリをまたぐ共分散を持たないため）。順序モデルの共分散は`kK×kK`で、キーの形と特異性
+  （階数は高々`min(k(K-1), k+K-1)`）の扱いが未決のため公開しない。限界効果を結果オブジェクトにして
+  共分散をプロパティにする案（`fit`の結果との一貫性は高いが`list[dict]`を変える）は、表形式の返り値全体の
+  形の議論として別に扱う。
 - `predict()`: 予測確率（Logit/Probit）。観測順の`polars.Series`（名前`predicted_probability`）。順序モデルはカテゴリごとの確率の`dict`（11.7節）。
 - `pred_table()`: 分類の的中表（コアのReturnには含めない）。Logit/Probitは分類の閾値を引数に取る
   2×2、順序モデルは確率が最大のカテゴリに分類する`K×K`（11.7節）。Tobitには無い。

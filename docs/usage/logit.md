@@ -107,6 +107,13 @@ for row in result.marginal_effects():
 mean_effects = result.marginal_effects(at="mean")
 ```
 
+`marginal_effects_cov()` returns the covariance matrix of these effects, as a dictionary of dictionaries keyed by variable name, in the same way as `cov_params`: the covariance of the effects of `a` and `b` is `result.marginal_effects_cov()["a"]["b"]`, and the square roots of its diagonal are the `std_error` column of `marginal_effects()`. It takes the same `at`, and the constant term is excluded. With it you can test a combination of effects: the variance of the difference between the effects of `a` and `b` is `cov["a"]["a"] + cov["b"]["b"] - 2 * cov["a"]["b"]`.
+
+```python
+cov = result.marginal_effects_cov()
+print(cov["x1"]["x1"] ** 0.5)  # the standard error of the effect of x1
+```
+
 ## Covariance matrix of the coefficients
 
 `result.cov_params` is the covariance matrix of the coefficients under your `cov_type`, as a dictionary of dictionaries keyed by coefficient name: the covariance of `const` and `x1` is `result.cov_params["const"]["x1"]`, and the standard errors are the square roots of its diagonal. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for an example that builds a standard error from it.

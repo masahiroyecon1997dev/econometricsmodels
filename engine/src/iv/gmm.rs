@@ -81,6 +81,7 @@ mod hansen_j;
 mod sandwich;
 #[cfg(test)]
 mod test_support;
+mod windmeijer;
 
 pub use crate::shared::gmm_iteration::GmmType;
 pub use crate::shared::gmm_weight::WeightType;
@@ -112,6 +113,9 @@ pub struct GmmEstimator {
     /// 呼び出し元が指定した`cov_type`（`weight_type`とは独立、モジュール冒頭のdocコメント
     /// 「標準誤差・検定統計量（`cov_type`対応）」参照）。
     cov_type: CovType,
+    /// 係数の分散共分散行列にWindmeijer（2005）補正を使ったか（`TwoStep`のみ。`cov_params`以下の
+    /// 標準誤差・検定統計量・全体Waldに効き、点推定・Hansen Jは変わらない）。
+    windmeijer: bool,
     /// 実際に使われたHACラグ数（`hac_lags`の明示指定値、または未指定時に経験則で
     /// 自動計算した値）。`cov_type=Hac`、または点推定の重み行列`weight_type=Hac`
     /// （2段階・反復のみ）のいずれかが該当するときに`Some`、どちらも該当しなければ`None`。
@@ -211,6 +215,39 @@ impl GmmEstimator {
             cov_type,
             confidence_level,
             None,
+            false,
+        )
+    }
+
+    /// [`Self::fit`]と同じ推定を、係数の分散共分散行列にWindmeijer（2005）補正を使って行う
+    /// （`GmmType::TwoStep`のみ。`docs/methods/iv.md`）。点推定・Hansen J・C統計量・Wu-Hausmanは
+    /// [`Self::fit`]と同じで、`cov_params`・標準誤差・検定統計量・信頼区間・全体Waldが補正済みの
+    /// 分散から計算される。補正済みの分散は、効率的GMMの分散`(G'S⁻¹G)⁻¹`（`S`は1段階目の残差で作った
+    /// 重み）に`β̂₁`の推定誤差の補正項を足したもので、補正なしの一般形のサンドイッチ（`Ω̂`が2段階目の
+    /// 残差で作られる）とは過剰識別のとき値が違う（丁度識別では一致する）。
+    ///
+    /// 補正が定義される組み合わせは、`gmm_type`が`TwoStep`で`weight`が`Robust`・`Cluster`・`Hac`、
+    /// `cov_type`が重みと対応するもの（`Hc0`・`Hc1`↔`Robust`、`Cluster`↔`Cluster`、`Hac`↔`Hac`）。
+    /// 利用者向けの検証（`OPTION_UNUSED`・`WINDMEIJER_COV_TYPE_MISMATCH`）は`engine_pybind`が行い、
+    /// ここへ届く不適合な組み合わせはRust APIの誤用で`INTERNAL_ERROR`。
+    ///
+    /// # Errors
+    /// [`Self::fit`]と同じ。
+    pub fn fit_with_windmeijer(
+        input: IvInput,
+        gmm_type: GmmType,
+        raise_on_non_convergence: bool,
+        cov_type: CovType,
+        confidence_level: f64,
+    ) -> Result<Self, IvError> {
+        fit::fit_gmm(
+            input,
+            gmm_type,
+            raise_on_non_convergence,
+            cov_type,
+            confidence_level,
+            None,
+            true,
         )
     }
 
@@ -223,9 +260,10 @@ impl GmmEstimator {
     /// 結果の`residuals()`。OLSの残差は`cov_type`に依らない）。検査するのは列の数と長さだけで、
     /// 別の残差を渡すとWu-Hausmanの値が黙って誤る。点推定・重み・共分散には影響しない。
     /// 内生変数の数・長さが合わない残差は`INTERNAL_ERROR`で拒否する。借用で受け取り、複製しない。
+    /// `windmeijer`は[`Self::fit_with_windmeijer`]と同じ意味（`true`なら補正済みの分散）。
     ///
     /// # Errors
-    /// [`Self::fit`]と同じ。
+    /// [`Self::fit`]と、`windmeijer`が`true`のとき[`Self::fit_with_windmeijer`]と同じ。
     pub fn fit_with_first_stage_residuals(
         input: IvInput,
         gmm_type: GmmType,
@@ -233,6 +271,7 @@ impl GmmEstimator {
         cov_type: CovType,
         confidence_level: f64,
         first_stage_residuals: &[&[f64]],
+        windmeijer: bool,
     ) -> Result<Self, IvError> {
         fit::fit_gmm(
             input,
@@ -241,7 +280,13 @@ impl GmmEstimator {
             cov_type,
             confidence_level,
             Some(first_stage_residuals),
+            windmeijer,
         )
+    }
+
+    /// 係数の分散共分散行列にWindmeijer補正を使ったか（[`Self::fit_with_windmeijer`]）。
+    pub fn windmeijer(&self) -> bool {
+        self.windmeijer
     }
 
     /// 指定された推定方式（重み行列の種別・反復設定を含む）。

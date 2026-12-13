@@ -176,6 +176,7 @@ fn fit_frame(
             cov_type,
             options.confidence_level,
             &first_stage_residuals,
+            false,
         )
         .map_err(iv_error_to_pyerr)?;
 

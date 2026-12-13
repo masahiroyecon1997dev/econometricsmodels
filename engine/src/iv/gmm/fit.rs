@@ -6,6 +6,7 @@ use super::GmmEstimator;
 use super::GmmType;
 use super::hansen_j::hansen_j_test;
 use super::sandwich::{GmmCovariance, sandwich_covariance};
+use super::windmeijer::{check_applicable, windmeijer_covariance};
 use crate::iv::common::{
     IvError, IvInput, compute_first_stage_with, hcat, mat_column_to_vec, validate_iv_fit_inputs,
     wu_hausman_test,
@@ -32,6 +33,7 @@ pub(super) fn fit_gmm(
     cov_type: CovType,
     confidence_level: f64,
     first_stage_residuals: Option<&[&[f64]]>,
+    windmeijer: bool,
 ) -> Result<GmmEstimator, IvError> {
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
@@ -52,6 +54,9 @@ pub(super) fn fit_gmm(
             "first-stage residuals do not match the endogenous variables and observations",
         )
         .into());
+    }
+    if windmeijer {
+        check_applicable(&gmm_type, &cov_type)?;
     }
     let k = input.k_exog() + input.k_endog();
 
@@ -98,6 +103,9 @@ pub(super) fn fit_gmm(
         return Err(CommonError::PerfectFit.into());
     }
 
+    // Windmeijer補正は`S`を作った1段階目の残差`ê₁`を使う（`gmm_iterate`は`residuals0`を手放す）。
+    let first_residuals = windmeijer.then(|| residuals0.clone());
+
     // 方式（`gmm_type`）に応じた回数の再推定（詳細は`gmm_iterate`のdocコメント）。
     let GmmIteration {
         beta,
@@ -142,7 +150,29 @@ pub(super) fn fit_gmm(
         wald,
         hac_lags_used: cov_hac_lags,
         n_clusters: cov_n_clusters,
-    } = sandwich_covariance(&cov_type, &x, &residuals, &solution, df_resid)?;
+    } = match (windmeijer, weight_type, first_residuals.as_ref()) {
+        (true, Some(weight_type), Some(first_residuals)) => windmeijer_covariance(
+            weight_type,
+            &cov_type,
+            weight_cluster_codes,
+            hac_lags_used,
+            &z,
+            &x,
+            y,
+            first_residuals,
+            &solution,
+            &residuals,
+        )?,
+        // `check_applicable`が`TwoStep`（`weight_type`が`Some`）を保証し、`first_residuals`は
+        // `windmeijer`のとき必ず作るので、到達しない（`unwrap`を避けた防御的な`Result`）。
+        (true, _, _) => {
+            return Err(CommonError::internal(
+                "the first-step residuals of the Windmeijer correction are missing",
+            )
+            .into());
+        }
+        (false, _, _) => sandwich_covariance(&cov_type, &x, &residuals, &solution, df_resid)?,
+    };
     // `cov_type=Hac`のラグ数は`weight_type=Hac`のラグ数より優先する。
     let hac_lags_used = cov_hac_lags.or(hac_lags_used);
     // クラスター数も同じ優先順位（`cov_type`側が先、無ければ`weight_type=Cluster`のグループ）。
@@ -204,6 +234,7 @@ pub(super) fn fit_gmm(
         nobs: n,
         k,
         cov_type,
+        windmeijer,
         hac_lags_used,
         n_clusters,
         std_errors,

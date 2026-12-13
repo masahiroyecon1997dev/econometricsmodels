@@ -7,6 +7,7 @@ use crate::panel::fe::FixedEffects;
 use crate::panel::fe::input::{FeAbsorption, FeCovType, FeEffects, FeInput};
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::kernel::HacKernel;
+use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 use faer::Mat;
 
 const ENTITIES: usize = 8;
@@ -167,86 +168,110 @@ fn assert_same_fit(released: &FeEstimator, borrowed: &FeEstimator, exact: bool, 
 
 #[test]
 fn fit_releasing_design_matches_fit_for_every_structure_and_cov_type() {
-    let cases = [
-        (FeEffects::OneWay, false),
-        (FeEffects::TwoWay, false),
-        (FeEffects::TwoWay, true),
-    ];
-    for (effects, unbalanced) in cases {
-        for cov in cov_types(&input(unbalanced)) {
-            let label = format!("{effects:?} unbalanced={unbalanced} {cov:?}");
-            let borrowed = fit(input(unbalanced), effects, cov.clone(), false);
-            let released = fit(input(unbalanced), effects, cov.clone(), true);
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_releasing_design_matches_fit_for_every_structure_and_cov_type",
+        || {
+            let cases = [
+                (FeEffects::OneWay, false),
+                (FeEffects::TwoWay, false),
+                (FeEffects::TwoWay, true),
+            ];
+            for (effects, unbalanced) in cases {
+                for cov in cov_types(&input(unbalanced)) {
+                    let label = format!("{effects:?} unbalanced={unbalanced} {cov:?}");
+                    let borrowed = fit(input(unbalanced), effects, cov.clone(), false);
+                    let released = fit(input(unbalanced), effects, cov.clone(), true);
 
-            assert_same_fit(
-                &released,
-                &borrowed,
-                !matches!(cov, FeCovType::Classical),
-                &label,
-            );
-        }
-    }
+                    assert_same_fit(
+                        &released,
+                        &borrowed,
+                        !matches!(cov, FeCovType::Classical),
+                        &label,
+                    );
+                }
+            }
+        },
+    );
 }
 
 #[test]
 fn fit_releasing_design_keeps_the_metadata_and_refuses_to_expose_the_design() {
-    let released = fit(input(false), FeEffects::OneWay, FeCovType::Classical, true);
-    let within = released.within_input();
-    assert_eq!(within.nobs(), ENTITIES * PERIODS);
-    assert_eq!(within.k(), 3);
-    assert_eq!(within.param_names(), strings(&["a", "b", "c"]).as_slice());
-    assert_eq!(within.dep_var_name(), "y");
-    assert!(!within.has_intercept());
-    assert_eq!(within.y().nrows(), ENTITIES * PERIODS);
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_releasing_design_keeps_the_metadata_and_refuses_to_expose_the_design",
+        || {
+            let released = fit(input(false), FeEffects::OneWay, FeCovType::Classical, true);
+            let within = released.within_input();
+            assert_eq!(within.nobs(), ENTITIES * PERIODS);
+            assert_eq!(within.k(), 3);
+            assert_eq!(within.param_names(), strings(&["a", "b", "c"]).as_slice());
+            assert_eq!(within.dep_var_name(), "y");
+            assert!(!within.has_intercept());
+            assert_eq!(within.y().nrows(), ENTITIES * PERIODS);
+        },
+    );
 }
 
 #[test]
 #[should_panic(expected = "the design matrix was released")]
 fn fit_releasing_design_makes_the_design_unavailable() {
-    let released = fit(input(false), FeEffects::OneWay, FeCovType::Classical, true);
-    let _ = released.within_input().x();
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_releasing_design_makes_the_design_unavailable",
+        || {
+            let released = fit(input(false), FeEffects::OneWay, FeCovType::Classical, true);
+            let _ = released.within_input().x();
+        },
+    );
 }
 
 #[test]
 fn fit_releasing_design_reports_the_same_collinear_columns_as_fit() {
-    // 3列目を1列目の2倍にして共線にする。
-    let n = ENTITIES * PERIODS;
-    let entity: Vec<String> = (0..n).map(|i| format!("e{}", i / PERIODS)).collect();
-    let x1: Vec<f64> = (0..n).map(|i| ((i * 7) % 11) as f64).collect();
-    let x2: Vec<f64> = (0..n).map(|i| ((i * 5) % 13) as f64).collect();
-    let x3: Vec<f64> = x1.iter().map(|v| 2.0 * v).collect();
-    let y: Vec<f64> = (0..n).map(|i| ((i * 3) % 7) as f64 + x1[i]).collect();
-    let build = || {
-        FeInput::from_columns(
-            &y,
-            &[x1.clone(), x2.clone(), x3.clone()],
-            strings(&["a", "b", "c"]),
-            &entity,
-            None,
-            "y".into(),
-        )
-        .unwrap()
-    };
-    let absorption = FeAbsorption::default();
-    let borrowed = FeEstimator::fit_with_absorption(
-        build(),
-        FeEffects::OneWay,
-        FeCovType::Classical,
-        0.95,
-        &absorption,
-    )
-    .err()
-    .unwrap();
-    let released = FeEstimator::fit_releasing_design_with_absorption(
-        build(),
-        FeEffects::OneWay,
-        FeCovType::Classical,
-        0.95,
-        &absorption,
-    )
-    .err()
-    .unwrap();
-    assert_eq!(format!("{released:?}"), format!("{borrowed:?}"));
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_releasing_design_reports_the_same_collinear_columns_as_fit",
+        || {
+            // 3列目を1列目の2倍にして共線にする。
+            let n = ENTITIES * PERIODS;
+            let entity: Vec<String> = (0..n).map(|i| format!("e{}", i / PERIODS)).collect();
+            let x1: Vec<f64> = (0..n).map(|i| ((i * 7) % 11) as f64).collect();
+            let x2: Vec<f64> = (0..n).map(|i| ((i * 5) % 13) as f64).collect();
+            let x3: Vec<f64> = x1.iter().map(|v| 2.0 * v).collect();
+            let y: Vec<f64> = (0..n).map(|i| ((i * 3) % 7) as f64 + x1[i]).collect();
+            let build = || {
+                FeInput::from_columns(
+                    &y,
+                    &[x1.clone(), x2.clone(), x3.clone()],
+                    strings(&["a", "b", "c"]),
+                    &entity,
+                    None,
+                    "y".into(),
+                )
+                .unwrap()
+            };
+            let absorption = FeAbsorption::default();
+            let borrowed = FeEstimator::fit_with_absorption(
+                build(),
+                FeEffects::OneWay,
+                FeCovType::Classical,
+                0.95,
+                &absorption,
+            )
+            .err()
+            .unwrap();
+            let released = FeEstimator::fit_releasing_design_with_absorption(
+                build(),
+                FeEffects::OneWay,
+                FeCovType::Classical,
+                0.95,
+                &absorption,
+            )
+            .err()
+            .unwrap();
+            assert_eq!(format!("{released:?}"), format!("{borrowed:?}"));
+        },
+    );
 }
 
 /// 3つの効果（個体・時点・第3の効果。第3は行ごとに決める）を持つ入力。
@@ -285,76 +310,95 @@ fn input_multi_way() -> FeInput {
 
 #[test]
 fn fit_releasing_design_matches_fit_for_multi_way_effects() {
-    for cov in [
-        FeCovType::Classical,
-        FeCovType::Hc1,
-        FeCovType::Hc2,
-        FeCovType::Cluster {
-            groups: Some(input_multi_way().entity_codes().clone()),
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_releasing_design_matches_fit_for_multi_way_effects",
+        || {
+            for cov in [
+                FeCovType::Classical,
+                FeCovType::Hc1,
+                FeCovType::Hc2,
+                FeCovType::Cluster {
+                    groups: Some(input_multi_way().entity_codes().clone()),
+                },
+            ] {
+                let label = format!("MultiWay {cov:?}");
+                let borrowed = fit(input_multi_way(), FeEffects::MultiWay, cov.clone(), false);
+                let released = fit(input_multi_way(), FeEffects::MultiWay, cov.clone(), true);
+                assert_same_fit(
+                    &released,
+                    &borrowed,
+                    !matches!(cov, FeCovType::Classical),
+                    &label,
+                );
+            }
         },
-    ] {
-        let label = format!("MultiWay {cov:?}");
-        let borrowed = fit(input_multi_way(), FeEffects::MultiWay, cov.clone(), false);
-        let released = fit(input_multi_way(), FeEffects::MultiWay, cov.clone(), true);
-        assert_same_fit(
-            &released,
-            &borrowed,
-            !matches!(cov, FeCovType::Classical),
-            &label,
-        );
-    }
+    );
 }
 
 #[test]
 fn fit_releasing_design_matches_fit_without_regressors() {
-    // `x = []`（固定効果のみ）。設計行列は0列で、`Q`を作らない経路も`k == 0`は`Q`ありに委譲する。
-    let n = ENTITIES * PERIODS;
-    let entity: Vec<String> = (0..n).map(|i| format!("e{}", i / PERIODS)).collect();
-    let y: Vec<f64> = (0..n)
-        .map(|i| (i / PERIODS) as f64 + (((i * 11) % 7) as f64 - 3.0))
-        .collect();
-    let build = || FeInput::from_columns(&y, &[], vec![], &entity, None, "y".into()).unwrap();
-    let borrowed = fit(build(), FeEffects::OneWay, FeCovType::Classical, false);
-    let released = fit(build(), FeEffects::OneWay, FeCovType::Classical, true);
-    assert_same_fit(&released, &borrowed, true, "no regressors");
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_releasing_design_matches_fit_without_regressors",
+        || {
+            // `x = []`（固定効果のみ）。設計行列は0列で、`Q`を作らない経路も`k == 0`は`Q`ありに委譲する。
+            let n = ENTITIES * PERIODS;
+            let entity: Vec<String> = (0..n).map(|i| format!("e{}", i / PERIODS)).collect();
+            let y: Vec<f64> = (0..n)
+                .map(|i| (i / PERIODS) as f64 + (((i * 11) % 7) as f64 - 3.0))
+                .collect();
+            let build =
+                || FeInput::from_columns(&y, &[], vec![], &entity, None, "y".into()).unwrap();
+            let borrowed = fit(build(), FeEffects::OneWay, FeCovType::Classical, false);
+            let released = fit(build(), FeEffects::OneWay, FeCovType::Classical, true);
+            assert_same_fit(&released, &borrowed, true, "no regressors");
+        },
+    );
 }
 
 #[test]
 fn fit_releasing_design_returns_the_same_error_for_a_perfect_fit() {
-    // `y`が`x`と個体効果だけで決まり、残差が0になる。
-    let n = ENTITIES * PERIODS;
-    let entity: Vec<String> = (0..n).map(|i| format!("e{}", i / PERIODS)).collect();
-    let x1: Vec<f64> = (0..n).map(|i| ((i * 7) % 11) as f64).collect();
-    let y: Vec<f64> = (0..n).map(|i| 2.0 * x1[i] + (i / PERIODS) as f64).collect();
-    let build = || {
-        FeInput::from_columns(
-            &y,
-            std::slice::from_ref(&x1),
-            strings(&["a"]),
-            &entity,
-            None,
-            "y".into(),
-        )
-        .unwrap()
-    };
-    let absorption = FeAbsorption::default();
-    let borrowed = FeEstimator::fit_with_absorption(
-        build(),
-        FeEffects::OneWay,
-        FeCovType::Classical,
-        0.95,
-        &absorption,
-    )
-    .err()
-    .unwrap();
-    let released = FeEstimator::fit_releasing_design_with_absorption(
-        build(),
-        FeEffects::OneWay,
-        FeCovType::Classical,
-        0.95,
-        &absorption,
-    )
-    .err()
-    .unwrap();
-    assert_eq!(format!("{released:?}"), format!("{borrowed:?}"));
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_releasing_design_returns_the_same_error_for_a_perfect_fit",
+        || {
+            // `y`が`x`と個体効果だけで決まり、残差が0になる。
+            let n = ENTITIES * PERIODS;
+            let entity: Vec<String> = (0..n).map(|i| format!("e{}", i / PERIODS)).collect();
+            let x1: Vec<f64> = (0..n).map(|i| ((i * 7) % 11) as f64).collect();
+            let y: Vec<f64> = (0..n).map(|i| 2.0 * x1[i] + (i / PERIODS) as f64).collect();
+            let build = || {
+                FeInput::from_columns(
+                    &y,
+                    std::slice::from_ref(&x1),
+                    strings(&["a"]),
+                    &entity,
+                    None,
+                    "y".into(),
+                )
+                .unwrap()
+            };
+            let absorption = FeAbsorption::default();
+            let borrowed = FeEstimator::fit_with_absorption(
+                build(),
+                FeEffects::OneWay,
+                FeCovType::Classical,
+                0.95,
+                &absorption,
+            )
+            .err()
+            .unwrap();
+            let released = FeEstimator::fit_releasing_design_with_absorption(
+                build(),
+                FeEffects::OneWay,
+                FeCovType::Classical,
+                0.95,
+                &absorption,
+            )
+            .err()
+            .unwrap();
+            assert_eq!(format!("{released:?}"), format!("{borrowed:?}"));
+        },
+    );
 }

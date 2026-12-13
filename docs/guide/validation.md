@@ -190,7 +190,7 @@ Each bullet is a situation that raises a `ValidationError`.
 **Clustering**
 
 - `cov_type="cluster"` without a `cluster` column.
-- Fewer than two clusters, or no more clusters than slope coefficients, so that the joint test is impossible.
+- Fewer than two clusters, or a number of clusters `G` that is at most the number of slope coefficients. The score contributions that enter the cluster covariance sum to zero over the clusters, so the cluster covariance of the slopes has rank at most `G - 1`. It is singular when `G` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined.
 - In IV the slope coefficients of the structural equation are counted.
 - A first-stage regression with more slope coefficients than clusters does not fail: its overall F statistic is `None` (see [Inference conventions](inference-conventions.md#weak-instruments)).
 

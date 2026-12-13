@@ -58,7 +58,7 @@
 | `DIAGNOSTIC_VARIABLES_CONSTANT` | `ValidationError` | 診断検定の変数がすべて定数かは、列の統計量だけで決まる |
 | `DIAGNOSTIC_VARIABLE_DEGENERATE` | `ComputationError` | 列は定数でないのに、二乗や標準化の計算が桁あふれ（非有限）になるか、分散が桁落ちで0になる。数値計算上の失敗で、列の統計量では決まらない（同じ大きさの定数列は`DIAGNOSTIC_VARIABLES_CONSTANT`） |
 | `DIAGNOSTIC_STATISTIC_UNDEFINED` | `ComputationError` | 補助回帰の結果（残差・あてはめ）、または補助回帰を使わない検定（Jarque-Bera）では残差の分散で決まる |
-| `SEPARATION_DETECTED`・`CENSORING_SEPARATION_DETECTED`・`SEPARATION_CHECK_FAILED`（Logit/Probit・順序モデル・Tobit） | `ComputationError` | 判定に線形計画法（数値ルーチン）が要る。対処はデータの変更 |
+| `SEPARATION_DETECTED`・`CENSORING_SEPARATION_DETECTED`・`LIKELIHOOD_UNBOUNDED`・`SEPARATION_CHECK_FAILED`（Logit/Probit・順序モデル・Tobit） | `ComputationError` | 判定に線形計画法（数値ルーチン）が要る。対処はデータの変更 |
 | `UNCENSORED_INTERVAL_TOO_NARROW`（Tobit） | `ComputationError` | 推定した`sigma`に依存する |
 | `NON_POSITIVE_IDIOSYNCRATIC_VARIANCE`・`VARIANCE_COMPONENTS_MOMENTS_SINGULAR`（RE） | `ComputationError` | 推定した分散成分・モーメント方程式に依存する |
 | `NOT_CONVERGED`・`LINE_SEARCH_FAILED` | `ComputationError` | 最適化の結果 |

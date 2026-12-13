@@ -88,6 +88,17 @@ impl ColumnScale {
         &self.stds
     }
 
+    /// 列ごとの平均（切片ありのときの切片以外の列だけ非0。切片なしは全列0）。`fit()`が最適化で
+    /// 引く量で、`Tobit`の厳密な当てはめの判定が行を同じ座標に中心化するために使う。
+    pub(crate) fn means(&self) -> &[f64] {
+        &self.means
+    }
+
+    /// 先頭列が切片列か。
+    pub(crate) fn has_intercept(&self) -> bool {
+        self.has_intercept
+    }
+
     /// 元のスケールのパラメータ`θ`を標準化空間の`θ̃`へ変換する（`destandardize_params`の
     /// 逆変換。テストで標準化空間の値を再現するために使う）。
     #[cfg(test)]

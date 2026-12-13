@@ -18,6 +18,12 @@ const WORKING_SET_NOISE_TOLERANCE: f64 = 1e-6;
 /// 含めても`1e-12`程度）で、分離があれば分離した観測に`O(1)`のマージンが付く。
 const SEPARATION_MARGIN_THRESHOLD: f64 = 1e-6;
 
+/// 厳密な当てはまりのLPで、同次化の尺度`t`（箱の上限1まで）の最大値がこれを超えたら退化とする。
+/// 退化していなければ`t`は0（摂動の`1e-11`級の雑音を残差で割った値）で、していれば当てはまる係数の大きさの逆数
+/// （標準化した空間で通常`O(1)`〜`1e-3`）になる。閾値は、`σ`が`y`の尺度の`1e-5`倍のデータ
+/// （`tests/nonlinear/test_tobit_validation.py`の極小ノイズのケース）を退化と誤判定しない値。
+const EXACT_FIT_SCALE_THRESHOLD: f64 = 1e-4;
+
 /// 制約生成の1ラウンドで作業集合に足す、違反の大きい制約の最大本数。
 const ROWS_ADDED_PER_ROUND: usize = 64;
 
@@ -41,6 +47,17 @@ pub(super) fn detect_separation<S: LinearProgramSolver>(
     solver: &S,
 ) -> Result<SeparationVerdict, MleError> {
     detect_separation_in_rows(&SignedRows::new(x, scale, y), solver)
+}
+
+/// 厳密な当てはまり（Tobitの`σ→0`の退化）の有無を判定する。`rows`は最後の変数が尺度`t`の同次化した
+/// 制約で、目的関数は`t`。`t`が[`EXACT_FIT_SCALE_THRESHOLD`]を超えれば退化している。
+pub(super) fn detect_exact_fit<R: SeparationRows, S: LinearProgramSolver>(
+    rows: &R,
+    solver: &S,
+) -> Result<bool, MleError> {
+    solve_by_constraint_generation(rows, solver, |_, theta| {
+        theta.last().is_some_and(|&t| t > EXACT_FIT_SCALE_THRESHOLD)
+    })
 }
 
 /// 制約の行（2値・順序モデル）から分離の有無を判定する。
@@ -189,6 +206,18 @@ fn lp_finds_separation<R: SeparationRows, S: LinearProgramSolver>(
     rows: &R,
     solver: &S,
 ) -> Result<bool, MleError> {
+    solve_by_constraint_generation(rows, solver, |scan, _| {
+        scan.max_margin > SEPARATION_MARGIN_THRESHOLD
+    })
+}
+
+/// 制約生成でLPを解き、全ての制約を満たした解`θ`について`decide`が返す値を返す。`decide`は
+/// 最終の走査の結果と`θ`を受け取る。
+fn solve_by_constraint_generation<R: SeparationRows, S: LinearProgramSolver>(
+    rows: &R,
+    solver: &S,
+    decide: impl Fn(&MarginScan, &[f64]) -> bool,
+) -> Result<bool, MleError> {
     let c = rows.objective();
     let c_scale = c.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
     if c_scale == 0.0 {
@@ -229,7 +258,7 @@ fn lp_finds_separation<R: SeparationRows, S: LinearProgramSolver>(
                     "the linear program solution violates its own constraints",
                 ));
             }
-            return Ok(scan.max_margin > SEPARATION_MARGIN_THRESHOLD);
+            return Ok(decide(&scan, &theta));
         }
         if working.constraints.len() + scan.new_rows.len() > MAX_WORKING_ROWS {
             return Err(numerical_failure("the working set grew too large"));

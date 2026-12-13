@@ -16,7 +16,7 @@ use crate::nonlinear::common::{
     validate_observations_for_cov_type, validate_outcome_not_constant,
     validate_sufficient_observations,
 };
-use crate::nonlinear::separation::verify_no_censoring_separation;
+use crate::nonlinear::separation::{verify_no_censoring_separation, verify_no_exact_fit};
 use crate::shared::inference;
 use crate::shared::normal::StandardNormal;
 use crate::shared::wald::wald_chi2_test;
@@ -78,6 +78,19 @@ pub(super) fn fit_tobit(
         input.upper(),
         raise_on_non_convergence,
     )?;
+    // 非打ち切りの観測を厳密に当てはめられ、打ち切りの観測がそれと矛盾しないと`σ→0`で尤度が
+    // 非有界になる。分離と同じく推定値に依らない判定なので最適化の前に行い、同じ方針で扱う。
+    let no_degeneracy = verify_no_exact_fit(
+        input.x(),
+        &scaling.x,
+        input.y(),
+        input.lower(),
+        input.upper(),
+        &y_std,
+        lower_std,
+        upper_std,
+        raise_on_non_convergence,
+    )?;
     let problem = TobitProblem::from_standardized(q, y_std, lower_std, upper_std);
 
     let (output, problem) = run_solver_keeping_problem(
@@ -123,13 +136,16 @@ pub(super) fn fit_tobit(
         n,
         k + 1,
     )
-    // 分離のとき`raise_on_non_convergence=false`で続行しても、発散した点では共分散が計算できない
-    // ことがある（OPG行列が特異）。その原因は分離なので、行列の特異性ではなく分離として知らせる。
+    // 分離・`σ→0`の退化のとき`raise_on_non_convergence=false`で続行しても、発散した点では共分散が
+    // 計算できないことがある（Hessian・OPG行列が特異）。その原因は行列の特異性ではなく分離・退化
+    // なので、そう知らせる（両方のときは分離）。
     .map_err(|e| {
-        if no_separation {
-            e
-        } else {
+        if !no_separation {
             MleError::CensoringSeparationDetected
+        } else if !no_degeneracy {
+            MleError::LikelihoodUnbounded
+        } else {
+            e
         }
     })?;
     drop(kept_problem);
@@ -215,7 +231,7 @@ pub(super) fn fit_tobit(
         df_resid,
         wald_statistic,
         wald_p_value,
-        converged: output.converged && no_separation,
+        converged: output.converged && no_separation && no_degeneracy,
         n_iter: output.n_iter,
     })
 }

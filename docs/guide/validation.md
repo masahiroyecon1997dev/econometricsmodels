@@ -258,7 +258,7 @@ These are in addition to the situations above.
 - Both censoring bounds are `None`, or the lower bound is not below the upper bound.
 - `y` lies outside the bounds.
 - There is no uncensored observation.
-- There are not more observations than coefficients in `x` (including the intercept): `n <= k` (`INSUFFICIENT_OBSERVATIONS`), because the design is then square and `sigma` can shrink to zero without bound. With `cov_type="hc1"`, `"opg"` or `"cluster"` the count includes `sigma`: `n <= k + 1`, because the small-sample factor and the inverse of the score outer product are then undefined. With `n = k + 1` and another `cov_type`, `fit()` can still fail with `NOT_CONVERGED` when `sigma` shrinks to zero.
+- There are not more observations than coefficients in `x` (including the intercept): `n <= k` (`INSUFFICIENT_OBSERVATIONS`), because the design is then square and `sigma` can shrink to zero without bound. With `cov_type="hc1"`, `"opg"` or `"cluster"` the count includes `sigma`: `n <= k + 1`, because the small-sample factor and the inverse of the score outer product are then undefined. With `n = k + 1` and another `cov_type`, the count alone does not decide whether the likelihood is bounded: it depends on the uncensored observations. If some coefficients fit every uncensored observation exactly and the censored observations agree with that fit, `fit()` raises `LIKELIHOOD_UNBOUNDED` before the optimizer runs (with `raise_on_non_convergence=False` it continues and returns `converged=False`).
 - `x` contains a column named `"sigma"`.
 - A censoring bound is NaN or infinite (`CENSORING_BOUND_NOT_FINITE`); use `None` for a side that is not censored.
 

@@ -43,6 +43,7 @@ use crate::nonlinear::common::{ColumnScale, MleError};
 use crate::shared::linear_program::{DenseSimplex, LinearProgramSolver};
 
 mod censored;
+mod exact_fit;
 mod lp;
 mod ordered;
 mod rows;
@@ -50,7 +51,8 @@ mod rows;
 mod test_support;
 
 use censored::CensoredRows;
-use lp::{detect_separation, detect_separation_in_rows};
+use exact_fit::ExactFitRows;
+use lp::{detect_exact_fit, detect_separation, detect_separation_in_rows};
 use ordered::OrderedRows;
 
 /// 分離の有無。
@@ -179,6 +181,48 @@ fn verify_censoring_with_solver<S: LinearProgramSolver>(
         MleError::CensoringSeparationDetected,
         raise_on_non_convergence,
     )
+}
+
+/// Tobitの`σ→0`の退化（非打ち切りの観測を厳密に当てはめる係数があり、打ち切られた観測がそれと
+/// 矛盾しない）の判定。[`verify_no_censoring_separation`]と同じく最適化の前に呼び、戻り値は
+/// 「退化が無いと確認できた」。退化していれば`raise_on_non_convergence=true`なら
+/// [`MleError::LikelihoodUnbounded`]、`false`なら`false`（`fit()`が`converged=false`にする）。
+/// 判定が数値的に完了しなかったときは分離と同じ方針。
+///
+/// `x`は標準化前の設計行列、`scale`は`x`の列のスケール、`y`・`lower`・`upper`は元のスケール
+/// （観測の分類用）、`y_std`・`lower_std`・`upper_std`は`fit()`のスケーリング後の値。前提は
+/// `exact_fit.rs`のモジュールdoc。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn verify_no_exact_fit(
+    x: &Mat<f64>,
+    scale: &ColumnScale,
+    y: &Mat<f64>,
+    lower: Option<f64>,
+    upper: Option<f64>,
+    y_std: &Mat<f64>,
+    lower_std: Option<f64>,
+    upper_std: Option<f64>,
+    raise_on_non_convergence: bool,
+) -> Result<bool, MleError> {
+    verify_exact_fit_with_solver(
+        &ExactFitRows::new(x, scale, y, lower, upper, y_std, lower_std, upper_std),
+        raise_on_non_convergence,
+        &DenseSimplex,
+    )
+}
+
+fn verify_exact_fit_with_solver<S: LinearProgramSolver>(
+    rows: &ExactFitRows<'_>,
+    raise_on_non_convergence: bool,
+    solver: &S,
+) -> Result<bool, MleError> {
+    match detect_exact_fit(rows, solver) {
+        Ok(false) => Ok(true),
+        Ok(true) if raise_on_non_convergence => Err(MleError::LikelihoodUnbounded),
+        Ok(true) => Ok(false),
+        Err(e) if raise_on_non_convergence => Err(e),
+        Err(_) => Ok(false),
+    }
 }
 
 /// 分離の判定結果を、`raise_on_non_convergence`に従ってチェック後の`converged`かエラーにする。
@@ -441,5 +485,164 @@ mod tests {
         let y = response(&[0.0, 1.0, 0.0, 1.0, 1.0, 0.0]);
         let (_, scale) = standardize_columns(&x, true);
         assert!(verify_no_separation(&x, &scale, &y, true, true).unwrap());
+    }
+    /// 一方の説明変数`x`と`y`で、`verify_no_exact_fit`を下限0（スケーリングなし）で呼ぶ。
+    fn check_exact_fit(x: &Mat<f64>, y: &Mat<f64>, raise: bool) -> Result<bool, MleError> {
+        let (_, scale) = standardize_columns(x, true);
+        verify_no_exact_fit(x, &scale, y, Some(0.0), None, y, Some(0.0), None, raise)
+    }
+
+    #[test]
+    fn exact_fit_is_flagged_when_uncensored_rows_are_fitted_exactly_and_censored_rows_agree() {
+        // 非打ち切り2件（切片+傾きで厳密に当てはまる: y=7-3x）、打ち切り2件はx'β=-2,-5<=0で矛盾しない。
+        let x = design(&[&[1.0, 2.0, 3.0, 4.0]]);
+        let y = response(&[4.0, 1.0, 0.0, 0.0]);
+        assert_eq!(
+            check_exact_fit(&x, &y, true),
+            Err(MleError::LikelihoodUnbounded)
+        );
+        assert_eq!(check_exact_fit(&x, &y, false), Ok(false));
+    }
+
+    #[test]
+    fn exact_fit_is_not_flagged_when_a_censored_row_contradicts_the_exact_fit() {
+        // 厳密な当てはまりy=4-xはx=3で1>0となり、打ち切り（x'β<=0）と矛盾する。
+        let x = design(&[&[1.0, 2.0, 3.0, 4.0]]);
+        let y = response(&[3.0, 2.0, 0.0, 0.0]);
+        assert_eq!(check_exact_fit(&x, &y, true), Ok(true));
+    }
+
+    #[test]
+    fn exact_fit_is_not_flagged_when_uncensored_rows_exceed_the_rank_with_noise() {
+        let x = design(&[&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]]);
+        let y = response(&[3.0, 1.0, 2.5, 0.5, 0.0, 0.0]);
+        assert_eq!(check_exact_fit(&x, &y, true), Ok(true));
+    }
+
+    #[test]
+    fn exact_fit_is_flagged_for_noise_free_uncensored_rows_beyond_the_rank() {
+        // 非打ち切り4件が厳密にy=9-2xの上にあり、打ち切り2件はx'β<=0。
+        let x = design(&[&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]]);
+        let y = response(&[7.0, 5.0, 3.0, 1.0, 0.0, 0.0]);
+        assert_eq!(
+            check_exact_fit(&x, &y, true),
+            Err(MleError::LikelihoodUnbounded)
+        );
+    }
+
+    #[test]
+    fn exact_fit_follows_the_raise_policy_when_the_check_cannot_be_completed() {
+        let x = design(&[&[1.0, 2.0, 3.0, 4.0]]);
+        let y = response(&[4.0, 1.0, 0.0, 0.0]);
+        let (_, scale) = standardize_columns(&x, true);
+        let rows = ExactFitRows::new(&x, &scale, &y, Some(0.0), None, &y, Some(0.0), None);
+        assert!(matches!(
+            verify_exact_fit_with_solver(&rows, true, &FailingSolver),
+            Err(MleError::SeparationCheckFailed { .. })
+        ));
+        assert_eq!(
+            verify_exact_fit_with_solver(&rows, false, &FailingSolver),
+            Ok(false)
+        );
+    }
+    /// `check_exact_fit`の一般形（境界・切片の有無を指定。`y`はスケーリング済みとして`y_std`にも渡す）。
+    fn check_exact_fit_with(
+        x: &Mat<f64>,
+        y: &Mat<f64>,
+        lower: Option<f64>,
+        upper: Option<f64>,
+        has_intercept: bool,
+    ) -> Result<bool, MleError> {
+        let (_, scale) = standardize_columns(x, has_intercept);
+        verify_no_exact_fit(x, &scale, y, lower, upper, y, lower, upper, true)
+    }
+
+    const UNBOUNDED: Result<bool, MleError> = Err(MleError::LikelihoodUnbounded);
+
+    #[test]
+    fn exact_fit_with_an_upper_bound_only() {
+        // y=-(7-3x)を上限0で右打ち切り: 非打ち切りy=(-4,-1)は-y=7-3xの上、x=3,4は`x'β>=0`で矛盾しない。
+        let x = design(&[&[1.0, 2.0, 3.0, 4.0]]);
+        let y = response(&[-4.0, -1.0, 0.0, 0.0]);
+        assert_eq!(
+            check_exact_fit_with(&x, &y, None, Some(0.0), true),
+            UNBOUNDED
+        );
+        // 厳密な当てはめy=-(4-x)はx=3で-1<0となり、上限0に打ち切られた観測と矛盾する。
+        let y = response(&[-3.0, -2.0, 0.0, 0.0]);
+        assert_eq!(
+            check_exact_fit_with(&x, &y, None, Some(0.0), true),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn exact_fit_with_both_bounds() {
+        // 非打ち切り(x=2,3)はy=2.5-0.5xの上。下限0に打ち切られたx=6（当てはめ値-0.5）と、上限2に
+        // 打ち切られたx=0（当てはめ値2.5）は矛盾しない。
+        let x = design(&[&[0.0, 2.0, 3.0, 6.0]]);
+        let y = response(&[2.0, 1.5, 1.0, 0.0]);
+        assert_eq!(
+            check_exact_fit_with(&x, &y, Some(0.0), Some(2.0), true),
+            UNBOUNDED
+        );
+        // 上限に打ち切られた観測をx=3.5（当てはめ値0.75<2）に動かすと矛盾する。
+        let x = design(&[&[3.5, 2.0, 3.0, 6.0]]);
+        assert_eq!(
+            check_exact_fit_with(&x, &y, Some(0.0), Some(2.0), true),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn exact_fit_is_invariant_to_a_large_offset_of_y_and_a_nonzero_lower_bound() {
+        // 下限`off`、非打ち切りy=off+3, off+1（y=off+5-2x）、打ち切り行（x=3,4）は当てはめ値<=off。
+        for off in [0.0, 1.0e3, 1.0e5, 1.0e9] {
+            let x = design(&[&[1.0, 2.0, 3.0, 4.0]]);
+            let y = response(&[off + 3.0, off + 1.0, off, off]);
+            assert_eq!(
+                check_exact_fit_with(&x, &y, Some(off), None, true),
+                UNBOUNDED,
+                "offset {off}"
+            );
+            // 当てはめ(y=off+4-x)はx=3でoff+1>offとなり、打ち切りと矛盾する。
+            let y = response(&[off + 3.0, off + 2.0, off, off]);
+            assert_eq!(
+                check_exact_fit_with(&x, &y, Some(off), None, true),
+                Ok(true),
+                "offset {off}"
+            );
+        }
+    }
+
+    #[test]
+    fn exact_fit_without_an_intercept() {
+        let x = Mat::from_fn(4, 1, |i, _| [-1.0, -2.0, 3.0, 4.0][i]);
+        // y=-x（β=-1）は非打ち切り2件を厳密に当てはめ、x=3,4で-3,-4<=0で矛盾しない。
+        let y = response(&[1.0, 2.0, 0.0, 0.0]);
+        assert_eq!(
+            check_exact_fit_with(&x, &y, Some(0.0), None, false),
+            UNBOUNDED
+        );
+        // 2件が同じ直線の上にない（切片なしの1係数では当てはまらない）。
+        let y = response(&[1.0, 2.5, 0.0, 0.0]);
+        assert_eq!(
+            check_exact_fit_with(&x, &y, Some(0.0), None, false),
+            Ok(true)
+        );
+    }
+
+    #[test]
+    fn exact_fit_threshold_separates_noise_free_from_noisy_data() {
+        // 非打ち切り4件がy=9-2x（x=1..4）の上にあり、1件だけeps動かす。x=5,6は`x'β<=0`で矛盾しない。
+        let x = design(&[&[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]]);
+        let flagged = |eps: f64| {
+            let y = response(&[7.0, 5.0, 3.0, 1.0 + eps, 0.0, 0.0]);
+            check_exact_fit_with(&x, &y, Some(0.0), None, true) == UNBOUNDED
+        };
+        assert!(flagged(0.0));
+        for eps in [1.0e-1, 1.0e-2, 1.0e-3, 1.0e-4, 1.0e-5] {
+            assert!(!flagged(eps), "eps={eps}");
+        }
     }
 }

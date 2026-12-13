@@ -309,11 +309,12 @@ mod tests {
 
     mod proptests {
         use super::*;
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(64))]
+            #![proptest_config(proptest_config(64))]
 
             /// `compute_theta`の値域は、`σ_ε²>0`・`σ_u²>=0`・任意の`T_i>=1`で常に`[0, 1)`。
             #[test]

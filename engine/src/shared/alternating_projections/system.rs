@@ -313,6 +313,7 @@ impl State {
 
 #[cfg(test)]
 mod tests {
+    use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
     use faer::Mat;
     use faer::prelude::SolveLstsq;
 
@@ -386,242 +387,323 @@ mod tests {
 
     #[test]
     fn one_group_gives_the_group_demeaned_column_in_a_single_sweep() {
-        let g = codes(&[0, 0, 1, 1, 1]);
-        let system = GroupSystem::new(&[&g]);
-        let out = system
-            .project(&[1.0, 3.0, 2.0, 5.0, 8.0], &ProjectionOptions::default())
-            .unwrap();
-        assert_eq!(out.n_sweeps, 1);
-        assert_eq!(out.values, vec![-1.0, 1.0, -3.0, 0.0, 3.0]);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "one_group_gives_the_group_demeaned_column_in_a_single_sweep",
+            || {
+                let g = codes(&[0, 0, 1, 1, 1]);
+                let system = GroupSystem::new(&[&g]);
+                let out = system
+                    .project(&[1.0, 3.0, 2.0, 5.0, 8.0], &ProjectionOptions::default())
+                    .unwrap();
+                assert_eq!(out.n_sweeps, 1);
+                assert_eq!(out.values, vec![-1.0, 1.0, -3.0, 0.0, 3.0]);
+            },
+        );
     }
 
     #[test]
     fn a_balanced_panel_matches_the_closed_form_double_demeaning() {
-        let (n_entities, n_periods) = (5, 4);
-        let (mut entity, mut time) = (Vec::new(), Vec::new());
-        for i in 0..n_entities {
-            for t in 0..n_periods {
-                entity.push(i);
-                time.push(t);
-            }
-        }
-        let (entity, time) = (codes(&entity), codes(&time));
-        let y = random_column(n_entities * n_periods, 3);
-        let n = y.len() as f64;
-        let grand = y.iter().sum::<f64>() / n;
-        let expected: Vec<f64> = (0..y.len())
-            .map(|r| {
-                let (i, t) = (r / n_periods, r % n_periods);
-                let row_mean: f64 =
-                    (0..n_periods).map(|s| y[i * n_periods + s]).sum::<f64>() / n_periods as f64;
-                let col_mean: f64 =
-                    (0..n_entities).map(|j| y[j * n_periods + t]).sum::<f64>() / n_entities as f64;
-                y[r] - row_mean - col_mean + grand
-            })
-            .collect();
-        let out = GroupSystem::new(&[&entity, &time])
-            .project(&y, &ProjectionOptions::default())
-            .unwrap();
-        assert!(max_abs_diff(&out.values, &expected) < 1e-10);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "a_balanced_panel_matches_the_closed_form_double_demeaning",
+            || {
+                let (n_entities, n_periods) = (5, 4);
+                let (mut entity, mut time) = (Vec::new(), Vec::new());
+                for i in 0..n_entities {
+                    for t in 0..n_periods {
+                        entity.push(i);
+                        time.push(t);
+                    }
+                }
+                let (entity, time) = (codes(&entity), codes(&time));
+                let y = random_column(n_entities * n_periods, 3);
+                let n = y.len() as f64;
+                let grand = y.iter().sum::<f64>() / n;
+                let expected: Vec<f64> = (0..y.len())
+                    .map(|r| {
+                        let (i, t) = (r / n_periods, r % n_periods);
+                        let row_mean: f64 =
+                            (0..n_periods).map(|s| y[i * n_periods + s]).sum::<f64>()
+                                / n_periods as f64;
+                        let col_mean: f64 =
+                            (0..n_entities).map(|j| y[j * n_periods + t]).sum::<f64>()
+                                / n_entities as f64;
+                        y[r] - row_mean - col_mean + grand
+                    })
+                    .collect();
+                let out = GroupSystem::new(&[&entity, &time])
+                    .project(&y, &ProjectionOptions::default())
+                    .unwrap();
+                assert!(max_abs_diff(&out.values, &expected) < 1e-10);
+            },
+        );
     }
 
     #[test]
     fn an_unbalanced_two_way_panel_matches_the_dummy_variable_regression() {
-        for (seed, keep) in [(1, 0.7), (2, 0.4), (3, 0.25)] {
-            let (entity, time) = unbalanced_panel(40, 12, keep, seed);
-            let system = GroupSystem::new(&[&entity, &time]);
-            assert_eq!(system.components().len(), 1);
-            let y = random_column(system.nobs(), 10 + seed);
-            let out = system.project(&y, &ProjectionOptions::default()).unwrap();
-            let expected = lsdv_residual(&[&entity, &time], &y);
-            assert!(
-                max_abs_diff(&out.values, &expected) < 1e-9,
-                "seed {seed}: {}",
-                max_abs_diff(&out.values, &expected)
-            );
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "an_unbalanced_two_way_panel_matches_the_dummy_variable_regression",
+            || {
+                for (seed, keep) in [(1, 0.7), (2, 0.4), (3, 0.25)] {
+                    let (entity, time) = unbalanced_panel(40, 12, keep, seed);
+                    let system = GroupSystem::new(&[&entity, &time]);
+                    assert_eq!(system.components().len(), 1);
+                    let y = random_column(system.nobs(), 10 + seed);
+                    let out = system.project(&y, &ProjectionOptions::default()).unwrap();
+                    let expected = lsdv_residual(&[&entity, &time], &y);
+                    assert!(
+                        max_abs_diff(&out.values, &expected) < 1e-9,
+                        "seed {seed}: {}",
+                        max_abs_diff(&out.values, &expected)
+                    );
+                }
+            },
+        );
     }
 
     #[test]
     fn three_groups_match_the_dummy_variable_regression() {
-        let (entity, time) = unbalanced_panel(30, 10, 0.5, 7);
-        let mut state = 99;
-        let region = codes(
-            &(0..entity.nobs())
-                .map(|_| ((uniform(&mut state) + 0.5) * 6.0) as usize)
-                .collect::<Vec<_>>(),
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "three_groups_match_the_dummy_variable_regression",
+            || {
+                let (entity, time) = unbalanced_panel(30, 10, 0.5, 7);
+                let mut state = 99;
+                let region = codes(
+                    &(0..entity.nobs())
+                        .map(|_| ((uniform(&mut state) + 0.5) * 6.0) as usize)
+                        .collect::<Vec<_>>(),
+                );
+                let system = GroupSystem::new(&[&entity, &time, &region]);
+                let y = random_column(system.nobs(), 5);
+                let out = system.project(&y, &ProjectionOptions::default()).unwrap();
+                let expected = lsdv_residual(&[&entity, &time, &region], &y);
+                assert!(max_abs_diff(&out.values, &expected) < 1e-9);
+            },
         );
-        let system = GroupSystem::new(&[&entity, &time, &region]);
-        let y = random_column(system.nobs(), 5);
-        let out = system.project(&y, &ProjectionOptions::default()).unwrap();
-        let expected = lsdv_residual(&[&entity, &time, &region], &y);
-        assert!(max_abs_diff(&out.values, &expected) < 1e-9);
     }
 
     #[test]
     fn a_chain_of_overlapping_pairs_converges_slowly_but_within_the_limit() {
-        // 個体iは時点iとi+1にだけ現れる。つながりが細い最悪の形で、掃引の回数は鎖の長さの2乗に
-        // 比例して増える（長さ20で約900回、50で約6000回、200で約86000回）。
-        let n = 30;
-        let (mut entity, mut time) = (Vec::new(), Vec::new());
-        for i in 0..n {
-            entity.extend([i, i]);
-            time.extend([i, i + 1]);
-        }
-        let (entity, time) = (codes(&entity), codes(&time));
-        let system = GroupSystem::new(&[&entity, &time]);
-        let y = random_column(system.nobs(), 21);
-        let out = system.project(&y, &ProjectionOptions::default()).unwrap();
-        let expected = lsdv_residual(&[&entity, &time], &y);
-        assert!(max_abs_diff(&out.values, &expected) < 1e-8);
-        assert!(out.n_sweeps < 5_000, "{}", out.n_sweeps);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "a_chain_of_overlapping_pairs_converges_slowly_but_within_the_limit",
+            || {
+                // 個体iは時点iとi+1にだけ現れる。つながりが細い最悪の形で、掃引の回数は鎖の長さの2乗に
+                // 比例して増える（長さ20で約900回、50で約6000回、200で約86000回）。
+                let n = 30;
+                let (mut entity, mut time) = (Vec::new(), Vec::new());
+                for i in 0..n {
+                    entity.extend([i, i]);
+                    time.extend([i, i + 1]);
+                }
+                let (entity, time) = (codes(&entity), codes(&time));
+                let system = GroupSystem::new(&[&entity, &time]);
+                let y = random_column(system.nobs(), 21);
+                let out = system.project(&y, &ProjectionOptions::default()).unwrap();
+                let expected = lsdv_residual(&[&entity, &time], &y);
+                assert!(max_abs_diff(&out.values, &expected) < 1e-8);
+                assert!(out.n_sweeps < 5_000, "{}", out.n_sweeps);
+            },
+        );
     }
 
     #[test]
     fn a_disconnected_panel_projects_each_component_separately() {
-        // 2成分。各成分は個体3×時点3の完全なパネル。
-        let (mut entity, mut time) = (Vec::new(), Vec::new());
-        for block in 0..2 {
-            for i in 0..3 {
-                for t in 0..3 {
-                    entity.push(block * 3 + i);
-                    time.push(block * 3 + t);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "a_disconnected_panel_projects_each_component_separately",
+            || {
+                // 2成分。各成分は個体3×時点3の完全なパネル。
+                let (mut entity, mut time) = (Vec::new(), Vec::new());
+                for block in 0..2 {
+                    for i in 0..3 {
+                        for t in 0..3 {
+                            entity.push(block * 3 + i);
+                            time.push(block * 3 + t);
+                        }
+                    }
                 }
-            }
-        }
-        let (entity, time) = (codes(&entity), codes(&time));
-        let system = GroupSystem::new(&[&entity, &time]);
-        assert_eq!(system.components().len(), 2);
-        let y = random_column(18, 4);
-        let out = system.project(&y, &ProjectionOptions::default()).unwrap();
-        // 成分ごとの二重デミーニング。
-        for block in 0..2 {
-            let part = &y[block * 9..(block + 1) * 9];
-            let grand = part.iter().sum::<f64>() / 9.0;
-            for r in 0..9 {
-                let (i, t) = (r / 3, r % 3);
-                let row = (0..3).map(|s| part[i * 3 + s]).sum::<f64>() / 3.0;
-                let col = (0..3).map(|j| part[j * 3 + t]).sum::<f64>() / 3.0;
-                let expected = part[r] - row - col + grand;
-                assert!((out.values[block * 9 + r] - expected).abs() < 1e-10);
-            }
-        }
+                let (entity, time) = (codes(&entity), codes(&time));
+                let system = GroupSystem::new(&[&entity, &time]);
+                assert_eq!(system.components().len(), 2);
+                let y = random_column(18, 4);
+                let out = system.project(&y, &ProjectionOptions::default()).unwrap();
+                // 成分ごとの二重デミーニング。
+                for block in 0..2 {
+                    let part = &y[block * 9..(block + 1) * 9];
+                    let grand = part.iter().sum::<f64>() / 9.0;
+                    for r in 0..9 {
+                        let (i, t) = (r / 3, r % 3);
+                        let row = (0..3).map(|s| part[i * 3 + s]).sum::<f64>() / 3.0;
+                        let col = (0..3).map(|j| part[j * 3 + t]).sum::<f64>() / 3.0;
+                        let expected = part[r] - row - col + grand;
+                        assert!((out.values[block * 9 + r] - expected).abs() < 1e-10);
+                    }
+                }
+            },
+        );
     }
 
     #[test]
     fn the_tracked_effects_reproduce_the_projection() {
-        let (entity, time) = unbalanced_panel(25, 8, 0.5, 11);
-        let system = GroupSystem::new(&[&entity, &time]);
-        let y = random_column(system.nobs(), 12);
-        let out = system
-            .project_with_effects(&y, &ProjectionOptions::default())
-            .unwrap();
-        let plain = system.project(&y, &ProjectionOptions::default()).unwrap();
-        for (r, &value) in out.values.iter().enumerate() {
-            let fitted = out.effects[0][entity.codes()[r]] + out.effects[1][time.codes()[r]];
-            assert!((y[r] - fitted - value).abs() < 1e-9);
-        }
-        // 効果を追跡しても、残差は変わらない。
-        assert!(max_abs_diff(&out.values, &plain.values) < 1e-12);
-        assert!(plain.effects.is_empty());
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "the_tracked_effects_reproduce_the_projection",
+            || {
+                let (entity, time) = unbalanced_panel(25, 8, 0.5, 11);
+                let system = GroupSystem::new(&[&entity, &time]);
+                let y = random_column(system.nobs(), 12);
+                let out = system
+                    .project_with_effects(&y, &ProjectionOptions::default())
+                    .unwrap();
+                let plain = system.project(&y, &ProjectionOptions::default()).unwrap();
+                for (r, &value) in out.values.iter().enumerate() {
+                    let fitted =
+                        out.effects[0][entity.codes()[r]] + out.effects[1][time.codes()[r]];
+                    assert!((y[r] - fitted - value).abs() < 1e-9);
+                }
+                // 効果を追跡しても、残差は変わらない。
+                assert!(max_abs_diff(&out.values, &plain.values) < 1e-12);
+                assert!(plain.effects.is_empty());
+            },
+        );
     }
 
     #[test]
     fn a_column_inside_the_span_of_the_groups_projects_to_zero() {
-        let (entity, time) = unbalanced_panel(20, 6, 0.6, 13);
-        let system = GroupSystem::new(&[&entity, &time]);
-        let a = random_column(20, 14);
-        let b = random_column(6, 15);
-        let y: Vec<f64> = (0..system.nobs())
-            .map(|r| a[entity.codes()[r]] + b[time.codes()[r]])
-            .collect();
-        let out = system.project(&y, &ProjectionOptions::default()).unwrap();
-        assert!(out.values.iter().all(|v| v.abs() < 1e-9));
-        let zero = system
-            .project(&vec![0.0; y.len()], &ProjectionOptions::default())
-            .unwrap();
-        assert_eq!(zero.n_sweeps, 0);
-        assert!(zero.values.iter().all(|&v| v == 0.0));
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "a_column_inside_the_span_of_the_groups_projects_to_zero",
+            || {
+                let (entity, time) = unbalanced_panel(20, 6, 0.6, 13);
+                let system = GroupSystem::new(&[&entity, &time]);
+                let a = random_column(20, 14);
+                let b = random_column(6, 15);
+                let y: Vec<f64> = (0..system.nobs())
+                    .map(|r| a[entity.codes()[r]] + b[time.codes()[r]])
+                    .collect();
+                let out = system.project(&y, &ProjectionOptions::default()).unwrap();
+                assert!(out.values.iter().all(|v| v.abs() < 1e-9));
+                let zero = system
+                    .project(&vec![0.0; y.len()], &ProjectionOptions::default())
+                    .unwrap();
+                assert_eq!(zero.n_sweeps, 0);
+                assert!(zero.values.iter().all(|&v| v == 0.0));
+            },
+        );
     }
 
     #[test]
     fn a_column_with_a_large_level_keeps_its_precision_relative_to_the_within_variation() {
-        // 水準が1e6でグループ内の変動が50程度。尺度を元の列の最大値にすると、絶対誤差が1e-6まで許される。
-        let (entity, time) = unbalanced_panel(30, 10, 0.4, 41);
-        let system = GroupSystem::new(&[&entity, &time]);
-        let y = random_column(system.nobs(), 42);
-        let shifted: Vec<f64> = y.iter().map(|v| v + 1.0e6).collect();
-        let out = system
-            .project(&shifted, &ProjectionOptions::default())
-            .unwrap();
-        let expected = lsdv_residual(&[&entity, &time], &y);
-        assert!(max_abs_diff(&out.values, &expected) < 1e-9);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "a_column_with_a_large_level_keeps_its_precision_relative_to_the_within_variation",
+            || {
+                // 水準が1e6でグループ内の変動が50程度。尺度を元の列の最大値にすると、絶対誤差が1e-6まで許される。
+                let (entity, time) = unbalanced_panel(30, 10, 0.4, 41);
+                let system = GroupSystem::new(&[&entity, &time]);
+                let y = random_column(system.nobs(), 42);
+                let shifted: Vec<f64> = y.iter().map(|v| v + 1.0e6).collect();
+                let out = system
+                    .project(&shifted, &ProjectionOptions::default())
+                    .unwrap();
+                let expected = lsdv_residual(&[&entity, &time], &y);
+                assert!(max_abs_diff(&out.values, &expected) < 1e-9);
+            },
+        );
     }
 
     #[test]
     fn the_error_bound_covers_the_actual_error_even_on_a_slowly_converging_chain() {
-        let n = 30;
-        let (mut e, mut t) = (Vec::new(), Vec::new());
-        for i in 0..n {
-            e.extend([i, i]);
-            t.extend([i, i + 1]);
-        }
-        let (entity, time) = (codes(&e), codes(&t));
-        let system = GroupSystem::new(&[&entity, &time]);
-        // 個体の効果と時点の効果の和は、グループの張る空間に入るので、射影は0になるはず。
-        let in_span: Vec<f64> = entity
-            .codes()
-            .iter()
-            .zip(time.codes())
-            .map(|(&e, &t)| (0.3 * e as f64).sin() + (0.7 * t as f64).cos())
-            .collect();
-        let loose = ProjectionOptions {
-            tol: 1e-6,
-            max_sweeps: 10_000,
-        };
-        let out = system.project(&in_span, &loose).unwrap();
-        let actual = out.values.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
-        assert!(actual <= out.error_bound, "{actual} > {}", out.error_bound);
-        // 許容度を厳しくすると、誤差も見積もりも小さくなる。
-        let tight = system
-            .project(&in_span, &ProjectionOptions::default())
-            .unwrap();
-        assert!(tight.error_bound < out.error_bound);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "the_error_bound_covers_the_actual_error_even_on_a_slowly_converging_chain",
+            || {
+                let n = 30;
+                let (mut e, mut t) = (Vec::new(), Vec::new());
+                for i in 0..n {
+                    e.extend([i, i]);
+                    t.extend([i, i + 1]);
+                }
+                let (entity, time) = (codes(&e), codes(&t));
+                let system = GroupSystem::new(&[&entity, &time]);
+                // 個体の効果と時点の効果の和は、グループの張る空間に入るので、射影は0になるはず。
+                let in_span: Vec<f64> = entity
+                    .codes()
+                    .iter()
+                    .zip(time.codes())
+                    .map(|(&e, &t)| (0.3 * e as f64).sin() + (0.7 * t as f64).cos())
+                    .collect();
+                let loose = ProjectionOptions {
+                    tol: 1e-6,
+                    max_sweeps: 10_000,
+                };
+                let out = system.project(&in_span, &loose).unwrap();
+                let actual = out.values.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+                assert!(actual <= out.error_bound, "{actual} > {}", out.error_bound);
+                // 許容度を厳しくすると、誤差も見積もりも小さくなる。
+                let tight = system
+                    .project(&in_span, &ProjectionOptions::default())
+                    .unwrap();
+                assert!(tight.error_bound < out.error_bound);
+            },
+        );
     }
 
     #[test]
     fn it_reports_non_convergence_when_the_sweep_limit_is_too_small() {
-        let (entity, time) = unbalanced_panel(40, 12, 0.3, 17);
-        let system = GroupSystem::new(&[&entity, &time]);
-        let y = random_column(system.nobs(), 18);
-        let options = ProjectionOptions {
-            tol: 1e-12,
-            max_sweeps: 3,
-        };
-        let err = system.project(&y, &options).unwrap_err();
-        assert_eq!(err.n_sweeps, 3);
-        assert!(err.relative_change > 1e-12);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_reports_non_convergence_when_the_sweep_limit_is_too_small",
+            || {
+                let (entity, time) = unbalanced_panel(40, 12, 0.3, 17);
+                let system = GroupSystem::new(&[&entity, &time]);
+                let y = random_column(system.nobs(), 18);
+                let options = ProjectionOptions {
+                    tol: 1e-12,
+                    max_sweeps: 3,
+                };
+                let err = system.project(&y, &options).unwrap_err();
+                assert_eq!(err.n_sweeps, 3);
+                assert!(err.relative_change > 1e-12);
+            },
+        );
     }
 
     #[test]
     fn a_limit_of_one_sweep_reports_a_finite_change() {
-        let (entity, time) = unbalanced_panel(20, 8, 0.5, 61);
-        let system = GroupSystem::new(&[&entity, &time]);
-        let y = random_column(system.nobs(), 62);
-        let options = ProjectionOptions {
-            tol: 1e-12,
-            max_sweeps: 1,
-        };
-        let err = system.project(&y, &options).unwrap_err();
-        assert_eq!(err.n_sweeps, 1);
-        assert!(err.relative_change.is_finite() && err.relative_change > 0.0);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "a_limit_of_one_sweep_reports_a_finite_change",
+            || {
+                let (entity, time) = unbalanced_panel(20, 8, 0.5, 61);
+                let system = GroupSystem::new(&[&entity, &time]);
+                let y = random_column(system.nobs(), 62);
+                let options = ProjectionOptions {
+                    tol: 1e-12,
+                    max_sweeps: 1,
+                };
+                let err = system.project(&y, &options).unwrap_err();
+                assert_eq!(err.n_sweeps, 1);
+                assert!(err.relative_change.is_finite() && err.relative_change > 0.0);
+            },
+        );
     }
 
     #[test]
     #[should_panic(expected = "same number of rows")]
     fn groups_of_different_lengths_are_a_contract_violation() {
-        let a = codes(&[0, 1, 0]);
-        let b = codes(&[0, 1]);
-        GroupSystem::new(&[&a, &b]);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "groups_of_different_lengths_are_a_contract_violation",
+            || {
+                let a = codes(&[0, 1, 0]);
+                let b = codes(&[0, 1]);
+                GroupSystem::new(&[&a, &b]);
+            },
+        );
     }
 }

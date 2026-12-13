@@ -5,6 +5,7 @@ use super::{fit, input_from};
 use crate::nonlinear::common::{CovType, MleError, SolverType};
 use crate::nonlinear::common::{NormalLink, OrderedProblem};
 use crate::shared::normal::StandardNormal;
+use crate::shared::test_timeout::proptest_config;
 use argmin::core::Gradient;
 use proptest::collection;
 use proptest::prelude::*;
@@ -45,7 +46,7 @@ fn is_expected_failure(err: &MleError) -> bool {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(proptest_config(48))]
 
     /// 収束点では、元のスケールの`x`で組んだ問題の勾配（スコアの和）が0に近い（3つのソルバー）。
     #[test]

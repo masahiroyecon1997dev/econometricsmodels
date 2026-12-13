@@ -8,6 +8,7 @@
 
 use crate::panel::fe::input::FeInput;
 use crate::panel::fe::within::within_transform_two_way;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -66,7 +67,7 @@ fn closed_form_two_way_demean(y: &[f64], n_entities: usize, n_periods: usize) ->
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(proptest_config(64))]
 
     #[test]
     fn within_transform_two_way_matches_independent_closed_form_oracle(

@@ -21,6 +21,7 @@ use crate::panel::re::variance::entity_means;
 use crate::panel::re::variance::swamy_arora_variance_components;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::kernel::HacKernel;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -152,7 +153,7 @@ fn params_and_se(est: &ReEstimator) -> (Vec<f64>, Vec<f64>) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(proptest_config(64))]
 
     /// 説明変数の個体平均の列を加えても（相関ランダム効果、Mundlak型）、between回帰ではその列が
     /// 元の列と同じ列になって落ちるため、分散成分は変わらず、最終回帰・ハウスマン検定も
@@ -590,7 +591,7 @@ fn time_only_case_strategy() -> impl Strategy<Value = TimeOnlyCase> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(proptest_config(48))]
 
     /// 2-wayで一次元でしか変わらない列（`xi`・`xt`）を含んでも、全`cov_type`
     /// （Classical・HC1〜HC3・cluster・Driscoll-Kraay）で、行の並べ替えとエンティティ・時点

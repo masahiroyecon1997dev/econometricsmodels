@@ -8,6 +8,7 @@ use crate::linear::ols::OlsInput;
 use crate::panel::fe::input::FeCovType;
 use crate::panel::fe::input::FeEffects;
 use crate::panel::fe::input::FeInput;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -145,7 +146,7 @@ fn assert_all_approx_eq(actual: &[f64], expected: &[f64], msg: &str) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(proptest_config(64))]
 
     /// yにentity定数（2-wayはtime定数も）を加えても、傾き・SEは変わらない
     /// （固定効果が吸収するため）。

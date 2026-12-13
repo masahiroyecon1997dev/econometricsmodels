@@ -660,6 +660,7 @@ mod tests {
     /// `fit()`を通さずHessianを直接評価するproperty-basedテスト。
     mod proptests {
         use super::*;
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
@@ -735,7 +736,7 @@ mod tests {
         }
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(256))]
+            #![proptest_config(proptest_config(256))]
 
             /// 任意のパラメータ点で、打ち切り観測の`A(u)=λ(λ+u)`（`h_beta_coef`）が非負で、
             /// Hessianの`β`ブロック（`A(u)`と非打ち切りの`1`を係数とする`Σ coef·xx'/σ²`）が

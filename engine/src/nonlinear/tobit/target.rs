@@ -735,6 +735,7 @@ mod tests {
     mod proptests {
         use super::*;
 
+        use crate::shared::test_timeout::proptest_config;
         use proptest::prelude::*;
 
         // ── ExpectedUncensored（`E[y|lower<y<upper,x]`）の不変条件 ──────────
@@ -769,7 +770,7 @@ mod tests {
         }
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(512))]
+            #![proptest_config(proptest_config(512))]
 
             /// 分解恒等式: `E[y|x] = lower·P(下限) + upper·P(上限) + P(uncensored|x)·E[y|uncensored,x]`
             /// （下限0のみの左打ち切りなら`E[y|x]=P(y>0|x)·E[y|y>0,x]`）。`ExpectedObserved`・

@@ -654,6 +654,7 @@ mod tests {
     /// `hessian_weight`の非負性をクランプ領域まで振って検証するproperty-basedテスト。
     mod proptests {
         use super::*;
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
@@ -703,7 +704,7 @@ mod tests {
         }
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(256))]
+            #![proptest_config(proptest_config(256))]
 
             /// 任意のパラメータ点で、観測ごとのHessian重み`wᵢ=λᵢ(λᵢ+z̃ᵢ)`が非負で、Hessian
             /// `X'WX`が半正定値（対角成分が非負、任意の`v`で`v'Hv≥0`）になる。`A(u)=λ(λ+u)>0`

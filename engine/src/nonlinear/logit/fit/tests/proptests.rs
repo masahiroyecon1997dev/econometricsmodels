@@ -17,6 +17,7 @@ use crate::nonlinear::common::MleFitOptions;
 use crate::nonlinear::common::SolverType;
 use crate::nonlinear::logit::LogitEstimator;
 use crate::nonlinear::logit::LogitInput;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -118,7 +119,7 @@ fn assert_approx_eq(actual: f64, expected: f64, msg: &str) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(proptest_config(256))]
 
     /// MLEの一次条件（スコア方程式）: 収束点で`Σᵢ(yᵢ-pᵢ)xᵢ ≈ 0`が全パラメータ列で
     /// 成り立つ（`docs/spec/logit-spec.md`3.1節のスコア`∂ℓ/∂θ=X'(y-p)`が

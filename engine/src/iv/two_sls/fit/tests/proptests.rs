@@ -8,6 +8,7 @@ use crate::iv::common::proptest_support::iv_case_strategy;
 use crate::iv::common::{IvEstimate, IvInput};
 use crate::iv::two_sls::TwoSlsEstimator;
 use crate::linear::ols::CovType;
+use crate::shared::test_timeout::proptest_config;
 use proptest::prelude::*;
 use std::collections::HashMap;
 
@@ -54,7 +55,7 @@ fn solve_linear_system(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Vec<f64>
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(proptest_config(256))]
 
     /// `x_exog`の列順序を入れ替えても、名前で対応付けた係数・SEは変わらない。
     #[test]

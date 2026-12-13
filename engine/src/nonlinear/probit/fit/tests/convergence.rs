@@ -9,6 +9,7 @@ use crate::nonlinear::probit::ProbitEstimator;
 use crate::nonlinear::probit::ProbitInput;
 use crate::nonlinear::probit::problem::ProbitProblem;
 use crate::nonlinear::probit::test_support::*;
+use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 use argmin::core::Hessian;
 use statrs::distribution::ContinuousCDF;
 use statrs::distribution::Normal;
@@ -54,46 +55,58 @@ fn near_separation_input() -> ProbitInput {
 
 #[test]
 fn fit_returns_separation_detected_error_for_separated_data() {
-    for (solver, max_iter) in [
-        (SolverType::Newton, 100),
-        (SolverType::Bfgs, 100),
-        (SolverType::Lbfgs, 100),
-    ] {
-        let result = ProbitEstimator::fit(
-            near_separation_input(),
-            MleFitOptions {
-                solver,
-                max_iter,
-                tol: 1e-6,
-                raise_on_non_convergence: true,
-                cov_type: CovType::Classical,
-                confidence_level: 0.95,
-            },
-        );
-        assert!(
-            matches!(result, Err(MleError::SeparationDetected)),
-            "solver={:?}, result={:?}",
-            solver,
-            result
-        );
-    }
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_returns_separation_detected_error_for_separated_data",
+        || {
+            for (solver, max_iter) in [
+                (SolverType::Newton, 100),
+                (SolverType::Bfgs, 100),
+                (SolverType::Lbfgs, 100),
+            ] {
+                let result = ProbitEstimator::fit(
+                    near_separation_input(),
+                    MleFitOptions {
+                        solver,
+                        max_iter,
+                        tol: 1e-6,
+                        raise_on_non_convergence: true,
+                        cov_type: CovType::Classical,
+                        confidence_level: 0.95,
+                    },
+                );
+                assert!(
+                    matches!(result, Err(MleError::SeparationDetected)),
+                    "solver={:?}, result={:?}",
+                    solver,
+                    result
+                );
+            }
+        },
+    );
 }
 
 #[test]
 fn fit_returns_unconverged_result_for_separated_data_without_raising() {
-    let estimator = ProbitEstimator::fit(
-        near_separation_input(),
-        MleFitOptions {
-            solver: SolverType::Newton,
-            max_iter: 35,
-            tol: 1e-6,
-            raise_on_non_convergence: false,
-            cov_type: CovType::Classical,
-            confidence_level: 0.95,
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_returns_unconverged_result_for_separated_data_without_raising",
+        || {
+            let estimator = ProbitEstimator::fit(
+                near_separation_input(),
+                MleFitOptions {
+                    solver: SolverType::Newton,
+                    max_iter: 35,
+                    tol: 1e-6,
+                    raise_on_non_convergence: false,
+                    cov_type: CovType::Classical,
+                    confidence_level: 0.95,
+                },
+            )
+            .unwrap();
+            assert!(!estimator.converged());
         },
-    )
-    .unwrap();
-    assert!(!estimator.converged());
+    );
 }
 
 /// 回帰変数どうしの相関が強い（等相関`ρ=0.9`・`k=20`）データでも、`lbfgs`が既定の
@@ -102,40 +115,48 @@ fn fit_returns_unconverged_result_for_separated_data_without_raising() {
 /// 逆Hessianを初期行列にすると4反復前後になる（centeringでは直らない、相関による悪条件）。
 #[test]
 fn fit_lbfgs_converges_within_default_max_iter_for_strongly_correlated_regressors() {
-    let (y, columns) =
-        crate::nonlinear::common::test_support::equicorrelated_binary_data(1000, 20, 0.9, 1);
-    let names: Vec<String> = (1..=20).map(|j| format!("x{j}")).collect();
-    let fit = |solver: SolverType| {
-        let input =
-            ProbitInput::from_columns(&y, &columns, names.clone(), true, "y".to_string()).unwrap();
-        ProbitEstimator::fit(
-            input,
-            MleFitOptions {
-                solver,
-                max_iter: 35,
-                tol: 1e-8,
-                raise_on_non_convergence: true,
-                cov_type: CovType::Classical,
-                confidence_level: 0.95,
-            },
-        )
-        .unwrap()
-    };
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_lbfgs_converges_within_default_max_iter_for_strongly_correlated_regressors",
+        || {
+            let (y, columns) = crate::nonlinear::common::test_support::equicorrelated_binary_data(
+                1000, 20, 0.9, 1,
+            );
+            let names: Vec<String> = (1..=20).map(|j| format!("x{j}")).collect();
+            let fit = |solver: SolverType| {
+                let input =
+                    ProbitInput::from_columns(&y, &columns, names.clone(), true, "y".to_string())
+                        .unwrap();
+                ProbitEstimator::fit(
+                    input,
+                    MleFitOptions {
+                        solver,
+                        max_iter: 35,
+                        tol: 1e-8,
+                        raise_on_non_convergence: true,
+                        cov_type: CovType::Classical,
+                        confidence_level: 0.95,
+                    },
+                )
+                .unwrap()
+            };
 
-    let newton = fit(SolverType::Newton);
-    let lbfgs = fit(SolverType::Lbfgs);
+            let newton = fit(SolverType::Newton);
+            let lbfgs = fit(SolverType::Lbfgs);
 
-    assert!(lbfgs.converged());
-    // 初期行列が`γI`だと40反復前後、warm start点の逆Hessianだと4反復前後（実測）。
-    assert!(lbfgs.n_iter() <= 15, "n_iter={}", lbfgs.n_iter());
-    for (a, b) in lbfgs.params().iter().zip(newton.params()) {
-        assert!(
-            (a - b).abs() <= 1e-5 * (1.0 + b.abs()),
-            "lbfgs={:?}, newton={:?}",
-            lbfgs.params(),
-            newton.params()
-        );
-    }
+            assert!(lbfgs.converged());
+            // 初期行列が`γI`だと40反復前後、warm start点の逆Hessianだと4反復前後（実測）。
+            assert!(lbfgs.n_iter() <= 15, "n_iter={}", lbfgs.n_iter());
+            for (a, b) in lbfgs.params().iter().zip(newton.params()) {
+                assert!(
+                    (a - b).abs() <= 1e-5 * (1.0 + b.abs()),
+                    "lbfgs={:?}, newton={:?}",
+                    lbfgs.params(),
+                    newton.params()
+                );
+            }
+        },
+    );
 }
 
 /// 平均が標準偏差に比べて大きい列（平均÷標準偏差が約12〜16）を持つ設計行列でも、標準化後の
@@ -144,18 +165,25 @@ fn fit_lbfgs_converges_within_default_max_iter_for_strongly_correlated_regressor
 /// `FaerLbfgs`の逆Hessian）はこの悪条件を反復数の面で隠すため、反復数ではなく条件数を直接見る。
 #[test]
 fn standardized_hessian_is_well_conditioned_for_columns_with_large_means() {
-    let (y, columns) = crate::nonlinear::common::test_support::large_means_binary_data();
-    let names: Vec<String> = (1..=columns.len()).map(|j| format!("x{j}")).collect();
-    let input = ProbitInput::from_columns(&y, &columns, names, true, "y".to_string()).unwrap();
-    let k = input.k();
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "standardized_hessian_is_well_conditioned_for_columns_with_large_means",
+        || {
+            let (y, columns) = crate::nonlinear::common::test_support::large_means_binary_data();
+            let names: Vec<String> = (1..=columns.len()).map(|j| format!("x{j}")).collect();
+            let input =
+                ProbitInput::from_columns(&y, &columns, names, true, "y".to_string()).unwrap();
+            let k = input.k();
 
-    let (x_std, _) = standardize_columns(input.x(), input.has_intercept());
-    let problem = ProbitProblem::from_standardized(x_std, input.y().clone());
-    let hessian = problem.hessian(&vec![0.0; k]).unwrap();
+            let (x_std, _) = standardize_columns(input.x(), input.has_intercept());
+            let problem = ProbitProblem::from_standardized(x_std, input.y().clone());
+            let hessian = problem.hessian(&vec![0.0; k]).unwrap();
 
-    let cond = crate::nonlinear::common::test_support::condition_number(&hessian);
-    // 平均を引く標準化では列が互いにほぼ直交し1〜2程度、引かないと数百〜数千（実測）。
-    assert!(cond < 10.0, "condition number={cond}");
+            let cond = crate::nonlinear::common::test_support::condition_number(&hessian);
+            // 平均を引く標準化では列が互いにほぼ直交し1〜2程度、引かないと数百〜数千（実測）。
+            assert!(cond < 10.0, "condition number={cond}");
+        },
+    );
 }
 
 /// `beta1=20`（分離と誤検知してはいけない境界ケース）で3手法とも正常に収束することを
@@ -163,84 +191,102 @@ fn standardized_hessian_is_well_conditioned_for_columns_with_large_means() {
 /// 変更が既存の合格ケースを誤検知させないことを保証する。
 #[test]
 fn fit_converges_normally_for_mild_near_separation_data_across_all_methods() {
-    for solver in [SolverType::Newton, SolverType::Bfgs, SolverType::Lbfgs] {
-        let result = ProbitEstimator::fit(
-            near_separation_input_with_beta1(20.0),
-            MleFitOptions {
-                solver,
-                max_iter: 35,
-                tol: 1e-6,
-                raise_on_non_convergence: true,
-                cov_type: CovType::Classical,
-                confidence_level: 0.95,
-            },
-        );
-        assert!(result.is_ok(), "solver={:?}, result={:?}", solver, result);
-        assert!(result.unwrap().converged(), "solver={:?}", solver);
-    }
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_converges_normally_for_mild_near_separation_data_across_all_methods",
+        || {
+            for solver in [SolverType::Newton, SolverType::Bfgs, SolverType::Lbfgs] {
+                let result = ProbitEstimator::fit(
+                    near_separation_input_with_beta1(20.0),
+                    MleFitOptions {
+                        solver,
+                        max_iter: 35,
+                        tol: 1e-6,
+                        raise_on_non_convergence: true,
+                        cov_type: CovType::Classical,
+                        confidence_level: 0.95,
+                    },
+                );
+                assert!(result.is_ok(), "solver={:?}, result={:?}", solver, result);
+                assert!(result.unwrap().converged(), "solver={:?}", solver);
+            }
+        },
+    );
 }
 
 #[test]
 fn fit_newton_converges_to_closed_form_solution_for_intercept_only_model() {
-    let input = intercept_only_input();
-    let estimator = ProbitEstimator::fit(
-        input,
-        MleFitOptions {
-            solver: SolverType::Newton,
-            max_iter: 35,
-            tol: 1e-6,
-            raise_on_non_convergence: true,
-            cov_type: CovType::Classical,
-            confidence_level: 0.95,
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_newton_converges_to_closed_form_solution_for_intercept_only_model",
+        || {
+            let input = intercept_only_input();
+            let estimator = ProbitEstimator::fit(
+                input,
+                MleFitOptions {
+                    solver: SolverType::Newton,
+                    max_iter: 35,
+                    tol: 1e-6,
+                    raise_on_non_convergence: true,
+                    cov_type: CovType::Classical,
+                    confidence_level: 0.95,
+                },
+            )
+            .unwrap();
+
+            let y_bar: f64 = 4.0 / 7.0;
+            let expected = Normal::standard().inverse_cdf(y_bar);
+
+            assert!(estimator.converged());
+            assert_eq!(estimator.params().len(), 1);
+            assert!(
+                (estimator.params()[0] - expected).abs() < 1e-6,
+                "params={:?}, expected={}",
+                estimator.params(),
+                expected
+            );
+            // 切片のみの1次元凹関数のNewton法は数回で収束するはず
+            assert!(estimator.n_iter() <= 10, "n_iter={}", estimator.n_iter());
         },
-    )
-    .unwrap();
-
-    let y_bar: f64 = 4.0 / 7.0;
-    let expected = Normal::standard().inverse_cdf(y_bar);
-
-    assert!(estimator.converged());
-    assert_eq!(estimator.params().len(), 1);
-    assert!(
-        (estimator.params()[0] - expected).abs() < 1e-6,
-        "params={:?}, expected={}",
-        estimator.params(),
-        expected
     );
-    // 切片のみの1次元凹関数のNewton法は数回で収束するはず
-    assert!(estimator.n_iter() <= 10, "n_iter={}", estimator.n_iter());
 }
 
 /// `newton`と同じデータセット（既知の解析解を持つ切片のみモデル）で`bfgs`/`lbfgs`を
 /// 実行し、いずれも同じ解析解へ収束することを検証する。
 #[test]
 fn fit_bfgs_and_lbfgs_converge_to_same_solution_as_newton() {
-    let y_bar: f64 = 4.0 / 7.0;
-    let expected = Normal::standard().inverse_cdf(y_bar);
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_bfgs_and_lbfgs_converge_to_same_solution_as_newton",
+        || {
+            let y_bar: f64 = 4.0 / 7.0;
+            let expected = Normal::standard().inverse_cdf(y_bar);
 
-    for solver in [SolverType::Bfgs, SolverType::Lbfgs] {
-        let estimator = ProbitEstimator::fit(
-            intercept_only_input(),
-            MleFitOptions {
-                solver,
-                max_iter: 100,
-                tol: 1e-6,
-                raise_on_non_convergence: true,
-                cov_type: CovType::Classical,
-                confidence_level: 0.95,
-            },
-        )
-        .unwrap();
+            for solver in [SolverType::Bfgs, SolverType::Lbfgs] {
+                let estimator = ProbitEstimator::fit(
+                    intercept_only_input(),
+                    MleFitOptions {
+                        solver,
+                        max_iter: 100,
+                        tol: 1e-6,
+                        raise_on_non_convergence: true,
+                        cov_type: CovType::Classical,
+                        confidence_level: 0.95,
+                    },
+                )
+                .unwrap();
 
-        assert!(estimator.converged(), "{:?}", solver);
-        assert!(
-            (estimator.params()[0] - expected).abs() < 1e-4,
-            "solver={:?}, params={:?}, expected={}",
-            solver,
-            estimator.params(),
-            expected
-        );
-    }
+                assert!(estimator.converged(), "{:?}", solver);
+                assert!(
+                    (estimator.params()[0] - expected).abs() < 1e-4,
+                    "solver={:?}, params={:?}, expected={}",
+                    solver,
+                    estimator.params(),
+                    expected
+                );
+            }
+        },
+    );
 }
 
 /// 切片のみモデル（`intercept_only_input`）は`x`が定数列（切片）だけのため、
@@ -252,58 +298,64 @@ fn fit_bfgs_and_lbfgs_converge_to_same_solution_as_newton() {
 /// クロスメソッド一致検証）。
 #[test]
 fn fit_bfgs_and_lbfgs_agree_with_newton_when_design_matrix_has_nontrivial_scale() {
-    let y = vec![0.0, 1.0, 0.0, 1.0];
-    let x_columns = vec![vec![10.0, 20.0, 30.0, 40.0]];
-    let make_input = || {
-        ProbitInput::from_columns(
-            &y,
-            &x_columns,
-            vec!["x1".to_string()],
-            true,
-            "y".to_string(),
-        )
-        .unwrap()
-    };
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_bfgs_and_lbfgs_agree_with_newton_when_design_matrix_has_nontrivial_scale",
+        || {
+            let y = vec![0.0, 1.0, 0.0, 1.0];
+            let x_columns = vec![vec![10.0, 20.0, 30.0, 40.0]];
+            let make_input = || {
+                ProbitInput::from_columns(
+                    &y,
+                    &x_columns,
+                    vec!["x1".to_string()],
+                    true,
+                    "y".to_string(),
+                )
+                .unwrap()
+            };
 
-    let newton = ProbitEstimator::fit(
-        make_input(),
-        MleFitOptions {
-            solver: SolverType::Newton,
-            max_iter: 35,
-            tol: 1e-8,
-            raise_on_non_convergence: true,
-            cov_type: CovType::Classical,
-            confidence_level: 0.95,
+            let newton = ProbitEstimator::fit(
+                make_input(),
+                MleFitOptions {
+                    solver: SolverType::Newton,
+                    max_iter: 35,
+                    tol: 1e-8,
+                    raise_on_non_convergence: true,
+                    cov_type: CovType::Classical,
+                    confidence_level: 0.95,
+                },
+            )
+            .unwrap();
+            assert!(newton.converged());
+
+            for solver in [SolverType::Bfgs, SolverType::Lbfgs] {
+                let estimator = ProbitEstimator::fit(
+                    make_input(),
+                    MleFitOptions {
+                        solver,
+                        max_iter: 200,
+                        tol: 1e-8,
+                        raise_on_non_convergence: true,
+                        cov_type: CovType::Classical,
+                        confidence_level: 0.95,
+                    },
+                )
+                .unwrap();
+
+                assert!(estimator.converged(), "{:?}", solver);
+                for j in 0..2 {
+                    assert!(
+                        (estimator.params()[j] - newton.params()[j]).abs() < 1e-4,
+                        "solver={:?}, j={j}, params={:?}, newton_params={:?}",
+                        solver,
+                        estimator.params(),
+                        newton.params()
+                    );
+                }
+            }
         },
-    )
-    .unwrap();
-    assert!(newton.converged());
-
-    for solver in [SolverType::Bfgs, SolverType::Lbfgs] {
-        let estimator = ProbitEstimator::fit(
-            make_input(),
-            MleFitOptions {
-                solver,
-                max_iter: 200,
-                tol: 1e-8,
-                raise_on_non_convergence: true,
-                cov_type: CovType::Classical,
-                confidence_level: 0.95,
-            },
-        )
-        .unwrap();
-
-        assert!(estimator.converged(), "{:?}", solver);
-        for j in 0..2 {
-            assert!(
-                (estimator.params()[j] - newton.params()[j]).abs() < 1e-4,
-                "solver={:?}, j={j}, params={:?}, newton_params={:?}",
-                solver,
-                estimator.params(),
-                newton.params()
-            );
-        }
-    }
+    );
 }
 
 // `max_iter`打ち切りのテストは`intercept_only_input()`を使わない: warm start
@@ -315,59 +367,71 @@ fn fit_bfgs_and_lbfgs_agree_with_newton_when_design_matrix_has_nontrivial_scale(
 // internally_consistent`が`max_iter=35`で正常収束させているのと同じもの。
 #[test]
 fn fit_returns_non_convergence_error_when_max_iter_is_too_small_and_raise_is_true() {
-    let y = vec![0.0, 1.0, 0.0, 1.0];
-    let x_columns = vec![vec![10.0, 20.0, 30.0, 40.0], vec![-5.0, 2.0, 8.0, -1.0]];
-    let input = ProbitInput::from_columns(
-        &y,
-        &x_columns,
-        vec!["x1".to_string(), "x2".to_string()],
-        true,
-        "y".to_string(),
-    )
-    .unwrap();
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_returns_non_convergence_error_when_max_iter_is_too_small_and_raise_is_true",
+        || {
+            let y = vec![0.0, 1.0, 0.0, 1.0];
+            let x_columns = vec![vec![10.0, 20.0, 30.0, 40.0], vec![-5.0, 2.0, 8.0, -1.0]];
+            let input = ProbitInput::from_columns(
+                &y,
+                &x_columns,
+                vec!["x1".to_string(), "x2".to_string()],
+                true,
+                "y".to_string(),
+            )
+            .unwrap();
 
-    let result = ProbitEstimator::fit(
-        input,
-        MleFitOptions {
-            solver: SolverType::Newton,
-            max_iter: 1,
-            tol: 1e-12,
-            raise_on_non_convergence: true,
-            cov_type: CovType::Classical,
-            confidence_level: 0.95,
+            let result = ProbitEstimator::fit(
+                input,
+                MleFitOptions {
+                    solver: SolverType::Newton,
+                    max_iter: 1,
+                    tol: 1e-12,
+                    raise_on_non_convergence: true,
+                    cov_type: CovType::Classical,
+                    confidence_level: 0.95,
+                },
+            );
+            assert!(
+                matches!(result, Err(MleError::NonConvergence { .. })),
+                "{:?}",
+                result
+            );
         },
-    );
-    assert!(
-        matches!(result, Err(MleError::NonConvergence { .. })),
-        "{:?}",
-        result
     );
 }
 
 #[test]
 fn fit_returns_unconverged_result_without_raising_when_raise_on_non_convergence_is_false() {
-    let y = vec![0.0, 1.0, 0.0, 1.0];
-    let x_columns = vec![vec![10.0, 20.0, 30.0, 40.0], vec![-5.0, 2.0, 8.0, -1.0]];
-    let input = ProbitInput::from_columns(
-        &y,
-        &x_columns,
-        vec!["x1".to_string(), "x2".to_string()],
-        true,
-        "y".to_string(),
-    )
-    .unwrap();
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_returns_unconverged_result_without_raising_when_raise_on_non_convergence_is_false",
+        || {
+            let y = vec![0.0, 1.0, 0.0, 1.0];
+            let x_columns = vec![vec![10.0, 20.0, 30.0, 40.0], vec![-5.0, 2.0, 8.0, -1.0]];
+            let input = ProbitInput::from_columns(
+                &y,
+                &x_columns,
+                vec!["x1".to_string(), "x2".to_string()],
+                true,
+                "y".to_string(),
+            )
+            .unwrap();
 
-    let estimator = ProbitEstimator::fit(
-        input,
-        MleFitOptions {
-            solver: SolverType::Newton,
-            max_iter: 1,
-            tol: 1e-12,
-            raise_on_non_convergence: false,
-            cov_type: CovType::Classical,
-            confidence_level: 0.95,
+            let estimator = ProbitEstimator::fit(
+                input,
+                MleFitOptions {
+                    solver: SolverType::Newton,
+                    max_iter: 1,
+                    tol: 1e-12,
+                    raise_on_non_convergence: false,
+                    cov_type: CovType::Classical,
+                    confidence_level: 0.95,
+                },
+            )
+            .unwrap();
+            assert!(!estimator.converged());
         },
-    )
-    .unwrap();
-    assert!(!estimator.converged());
+    );
 }

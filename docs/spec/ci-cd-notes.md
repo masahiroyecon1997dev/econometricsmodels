@@ -172,7 +172,9 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   `test_gil_release.py`がローカルで約27秒）。方式は`thread`で、Rustの反復で止まっている間はPythonの
   シグナルが処理されず`signal`方式が効かないため、超えるとスタックを出してプロセスごと終了する。
   Rustの単体テストは`shared/test_timeout.rs`の`within_timeout`で、制限（既定10秒）を過ぎたら
-  テスト名つきで失敗にする。反復を持つ部品のテストに使う。
+  テスト名つきで失敗にする。反復を持つ部品（連分数・シンプレックス・反復GMM・MLEのソルバー等）の
+  テストに使う。proptestは`proptest_config(cases)`で1ケース10秒の制限を付ける
+  （`ProptestConfig::with_cases`は使わない。制限があると各ケースは子プロセスで走る）。
 
 ## 依存の更新と緊急対応
 

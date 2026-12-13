@@ -159,6 +159,7 @@ pub(crate) fn noncentral_chi_squared_quantile(p: f64, df: f64, ncp: f64) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
     // 期待値はscipy 1.18の`scipy.stats.ncx2`(`cdf`・`ppf`)。
     // (df, ncp, x, cdf)。xは`ppf(0.5)`・`ppf(0.9)`。
@@ -234,107 +235,155 @@ mod tests {
 
     #[test]
     fn quantile_matches_scipy_for_large_noncentrality_and_extreme_levels() {
-        for (p, df, ncp, expected) in EXTREME_QUANTILE_CASES {
-            let q = noncentral_chi_squared_quantile(p, df, ncp).unwrap();
-            assert!(
-                (q - expected).abs() <= 1e-7 * expected,
-                "p={p} df={df} ncp={ncp}: {q} vs {expected}"
-            );
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "quantile_matches_scipy_for_large_noncentrality_and_extreme_levels",
+            || {
+                for (p, df, ncp, expected) in EXTREME_QUANTILE_CASES {
+                    let q = noncentral_chi_squared_quantile(p, df, ncp).unwrap();
+                    assert!(
+                        (q - expected).abs() <= 1e-7 * expected,
+                        "p={p} df={df} ncp={ncp}: {q} vs {expected}"
+                    );
+                }
+            },
+        );
     }
 
     /// 小さい分位点でも、答えに対する相対精度で求まる(区間の幅ではなく)。
     #[test]
     fn small_quantiles_have_relative_accuracy() {
-        let q = noncentral_chi_squared_quantile(0.05, 0.4, 2.0).unwrap();
-        assert!((q - 6.0523096404272264e-05).abs() <= 1e-12 * 6.0523096404272264e-05);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "small_quantiles_have_relative_accuracy",
+            || {
+                let q = noncentral_chi_squared_quantile(0.05, 0.4, 2.0).unwrap();
+                assert!((q - 6.0523096404272264e-05).abs() <= 1e-12 * 6.0523096404272264e-05);
+            },
+        );
     }
 
     #[test]
     fn an_excessive_noncentrality_returns_none() {
-        assert!(noncentral_chi_squared_cdf(1e10, 2.0, 4e9).is_none());
-        assert!(noncentral_chi_squared_quantile(0.5, 2.0, 4e9).is_none());
-        assert!(noncentral_chi_squared_cdf(1e10, 2.0, 1e30).is_none());
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "an_excessive_noncentrality_returns_none",
+            || {
+                assert!(noncentral_chi_squared_cdf(1e10, 2.0, 4e9).is_none());
+                assert!(noncentral_chi_squared_quantile(0.5, 2.0, 4e9).is_none());
+                assert!(noncentral_chi_squared_cdf(1e10, 2.0, 1e30).is_none());
+            },
+        );
     }
 
     #[test]
     fn cdf_matches_scipy() {
-        for (df, ncp, x, expected) in CDF_CASES {
-            let cdf = noncentral_chi_squared_cdf(x, df, ncp).unwrap();
-            assert!(
-                (cdf - expected).abs() < 1e-10,
-                "df={df} ncp={ncp} x={x}: {cdf} vs {expected}"
-            );
-        }
+        within_timeout(NUMERIC_TEST_LIMIT, "cdf_matches_scipy", || {
+            for (df, ncp, x, expected) in CDF_CASES {
+                let cdf = noncentral_chi_squared_cdf(x, df, ncp).unwrap();
+                assert!(
+                    (cdf - expected).abs() < 1e-10,
+                    "df={df} ncp={ncp} x={x}: {cdf} vs {expected}"
+                );
+            }
+        });
     }
 
     #[test]
     fn quantile_matches_scipy() {
-        for (p, df, ncp, expected) in QUANTILE_CASES {
-            let q = noncentral_chi_squared_quantile(p, df, ncp).unwrap();
-            assert!(
-                (q - expected).abs() <= 1e-9 * expected,
-                "p={p} df={df} ncp={ncp}: {q} vs {expected}"
-            );
-        }
+        within_timeout(NUMERIC_TEST_LIMIT, "quantile_matches_scipy", || {
+            for (p, df, ncp, expected) in QUANTILE_CASES {
+                let q = noncentral_chi_squared_quantile(p, df, ncp).unwrap();
+                assert!(
+                    (q - expected).abs() <= 1e-9 * expected,
+                    "p={p} df={df} ncp={ncp}: {q} vs {expected}"
+                );
+            }
+        });
     }
 
     #[test]
     fn without_noncentrality_it_is_the_central_distribution() {
-        for (df, x) in [(1.0, 0.7), (3.0, 2.2), (6.5, 9.0)] {
-            let expected = ChiSquared::new(df).unwrap().cdf(x);
-            assert_eq!(noncentral_chi_squared_cdf(x, df, 0.0).unwrap(), expected);
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "without_noncentrality_it_is_the_central_distribution",
+            || {
+                for (df, x) in [(1.0, 0.7), (3.0, 2.2), (6.5, 9.0)] {
+                    let expected = ChiSquared::new(df).unwrap().cdf(x);
+                    assert_eq!(noncentral_chi_squared_cdf(x, df, 0.0).unwrap(), expected);
+                }
+            },
+        );
     }
 
     #[test]
     fn cdf_is_monotone_and_the_quantile_inverts_it() {
-        let (df, ncp) = (3.7, 25.0);
-        let mut previous = 0.0;
-        for k in 1..=60 {
-            let cdf = noncentral_chi_squared_cdf(k as f64, df, ncp).unwrap();
-            assert!(cdf >= previous);
-            previous = cdf;
-        }
-        for p in [0.01, 0.2, 0.5, 0.8, 0.999] {
-            let q = noncentral_chi_squared_quantile(p, df, ncp).unwrap();
-            let back = noncentral_chi_squared_cdf(q, df, ncp).unwrap();
-            assert!((back - p).abs() < 1e-11, "p={p} back={back}");
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "cdf_is_monotone_and_the_quantile_inverts_it",
+            || {
+                let (df, ncp) = (3.7, 25.0);
+                let mut previous = 0.0;
+                for k in 1..=60 {
+                    let cdf = noncentral_chi_squared_cdf(k as f64, df, ncp).unwrap();
+                    assert!(cdf >= previous);
+                    previous = cdf;
+                }
+                for p in [0.01, 0.2, 0.5, 0.8, 0.999] {
+                    let q = noncentral_chi_squared_quantile(p, df, ncp).unwrap();
+                    let back = noncentral_chi_squared_cdf(q, df, ncp).unwrap();
+                    assert!((back - p).abs() < 1e-11, "p={p} back={back}");
+                }
+            },
+        );
     }
 
     #[test]
     fn it_handles_the_support_boundaries() {
-        assert_eq!(noncentral_chi_squared_cdf(0.0, 2.0, 5.0), Some(0.0));
-        assert_eq!(noncentral_chi_squared_cdf(-1.0, 2.0, 5.0), Some(0.0));
-        assert_eq!(
-            noncentral_chi_squared_cdf(f64::INFINITY, 2.0, 5.0),
-            Some(1.0)
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_handles_the_support_boundaries",
+            || {
+                assert_eq!(noncentral_chi_squared_cdf(0.0, 2.0, 5.0), Some(0.0));
+                assert_eq!(noncentral_chi_squared_cdf(-1.0, 2.0, 5.0), Some(0.0));
+                assert_eq!(
+                    noncentral_chi_squared_cdf(f64::INFINITY, 2.0, 5.0),
+                    Some(1.0)
+                );
+            },
         );
     }
 
     #[test]
     fn invalid_arguments_return_none() {
-        assert!(noncentral_chi_squared_cdf(1.0, 0.0, 1.0).is_none());
-        assert!(noncentral_chi_squared_cdf(1.0, -1.0, 1.0).is_none());
-        assert!(noncentral_chi_squared_cdf(1.0, 1.0, -0.1).is_none());
-        assert!(noncentral_chi_squared_cdf(1.0, f64::NAN, 1.0).is_none());
-        assert!(noncentral_chi_squared_cdf(1.0, 1.0, f64::INFINITY).is_none());
-        assert!(noncentral_chi_squared_cdf(f64::NAN, 1.0, 1.0).is_none());
-        for p in [0.0, 1.0, -0.5, 1.5, f64::NAN] {
-            assert!(noncentral_chi_squared_quantile(p, 2.0, 1.0).is_none());
-        }
-        assert!(noncentral_chi_squared_quantile(0.5, 0.0, 1.0).is_none());
-        assert!(noncentral_chi_squared_quantile(0.5, 1.0, -1.0).is_none());
+        within_timeout(NUMERIC_TEST_LIMIT, "invalid_arguments_return_none", || {
+            assert!(noncentral_chi_squared_cdf(1.0, 0.0, 1.0).is_none());
+            assert!(noncentral_chi_squared_cdf(1.0, -1.0, 1.0).is_none());
+            assert!(noncentral_chi_squared_cdf(1.0, 1.0, -0.1).is_none());
+            assert!(noncentral_chi_squared_cdf(1.0, f64::NAN, 1.0).is_none());
+            assert!(noncentral_chi_squared_cdf(1.0, 1.0, f64::INFINITY).is_none());
+            assert!(noncentral_chi_squared_cdf(f64::NAN, 1.0, 1.0).is_none());
+            for p in [0.0, 1.0, -0.5, 1.5, f64::NAN] {
+                assert!(noncentral_chi_squared_quantile(p, 2.0, 1.0).is_none());
+            }
+            assert!(noncentral_chi_squared_quantile(0.5, 0.0, 1.0).is_none());
+            assert!(noncentral_chi_squared_quantile(0.5, 1.0, -1.0).is_none());
+        });
     }
 
     /// ポアソン平均が大きくても、最頻値からたどるのでアンダーフローしない。
     #[test]
     fn it_works_for_a_large_noncentrality() {
-        let cdf = noncentral_chi_squared_cdf(10_050.0, 5.0, 10_000.0).unwrap();
-        assert!(cdf > 0.0 && cdf < 1.0);
-        let q = noncentral_chi_squared_quantile(0.95, 5.0, 10_000.0).unwrap();
-        let back = noncentral_chi_squared_cdf(q, 5.0, 10_000.0).unwrap();
-        assert!((back - 0.95).abs() < 1e-10);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_works_for_a_large_noncentrality",
+            || {
+                let cdf = noncentral_chi_squared_cdf(10_050.0, 5.0, 10_000.0).unwrap();
+                assert!(cdf > 0.0 && cdf < 1.0);
+                let q = noncentral_chi_squared_quantile(0.95, 5.0, 10_000.0).unwrap();
+                let back = noncentral_chi_squared_cdf(q, 5.0, 10_000.0).unwrap();
+                assert!((back - 0.95).abs() < 1e-10);
+            },
+        );
     }
 }

@@ -53,6 +53,7 @@ use crate::nonlinear::common::SolverType;
 use crate::nonlinear::tobit::TobitEstimator;
 use crate::nonlinear::tobit::TobitInput;
 use crate::nonlinear::tobit::problem::TobitProblem;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 use statrs::distribution::ContinuousCDF;
@@ -184,7 +185,7 @@ fn assert_approx_eq(actual: f64, expected: f64, msg: &str) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(proptest_config(256))]
 
     /// MLEの一次条件（スコア方程式）: 収束点で`Σᵢsᵢ ≈ 0`（`sᵢ`は
     /// `TobitProblem::scores()`が返す観測ごとのスコア行、`β`の`k+1`列＋

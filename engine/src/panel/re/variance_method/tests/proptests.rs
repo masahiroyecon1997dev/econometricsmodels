@@ -13,6 +13,7 @@ use crate::panel::re::input::ReEffects;
 use crate::panel::re::input::ReInput;
 use crate::panel::re::variance_method::VarianceMethod;
 use crate::panel::re::variance_method::variance_components;
+use crate::shared::test_timeout::proptest_config;
 use faer::Mat;
 use proptest::collection;
 use proptest::prelude::*;
@@ -250,7 +251,7 @@ fn close(actual: f64, expected: f64, tol: f64) -> bool {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(proptest_config(64))]
 
     /// 不均衡の1-wayでは、トレース項の式（エンティティ単位の外積で実装）が、`plm`のソースどおりに
     /// 観測ごとの行列へ展開した参照実装と一致する。

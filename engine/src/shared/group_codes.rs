@@ -428,6 +428,7 @@ mod tests {
     }
 
     mod group_codes_proptests {
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
@@ -447,7 +448,7 @@ mod tests {
         }
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(256))]
+            #![proptest_config(proptest_config(256))]
 
             /// `GroupCodes`が、旧実装（`String`キーの`BTreeMap`）と同じキー順・同じ観測数・
             /// 同じグループ内の観測順になる。コードは各行のキーに対応する。

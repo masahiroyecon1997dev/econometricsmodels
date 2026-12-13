@@ -21,6 +21,7 @@ use crate::nonlinear::common::SolverType;
 use crate::nonlinear::common::clamped_pdf_cdf;
 use crate::nonlinear::probit::ProbitEstimator;
 use crate::nonlinear::probit::ProbitInput;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 use statrs::distribution::ContinuousCDF;
@@ -111,7 +112,7 @@ fn assert_approx_eq(actual: f64, expected: f64, msg: &str) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(proptest_config(256))]
 
     /// MLEの一次条件（スコア方程式）: 収束点で`Σᵢλᵢxᵢ ≈ 0`が全パラメータ列で
     /// 成り立つ（`λᵢ = qᵢφ(qᵢzᵢ)/Φ(qᵢzᵢ)`、`qᵢ=2yᵢ-1`。`ProbitProblem::gradient`

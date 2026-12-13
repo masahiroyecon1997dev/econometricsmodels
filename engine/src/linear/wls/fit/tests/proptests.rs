@@ -16,6 +16,7 @@ use crate::linear::ols::CovType;
 use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
 use crate::linear::wls::{WlsEstimator, WlsInput};
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -60,7 +61,7 @@ fn assert_approx_eq(actual: f64, expected: f64, msg: &str) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(proptest_config(256))]
 
     /// 切片ありなら重み付き残差和は常に0（`Σ w_i・residuals_i ≈ 0`）。
     ///

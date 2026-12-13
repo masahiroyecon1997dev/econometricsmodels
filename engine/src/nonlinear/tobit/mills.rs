@@ -95,6 +95,48 @@ fn inverse_mills_ratio_continued_fraction(a: f64, depth: u32) -> (f64, f64) {
     (a + gap, gap)
 }
 
+/// 片側の裾`Z|Z>a`について、`g=E[Z-a]=λ(a)-a`・`E[(Z-a)²]=1-a·g`・`Var[Z]=1-λ·g`。
+///
+/// `a>=MILLS_CONTINUED_FRACTION_THRESHOLD`では連分数の途中の値`t1=a+2/t2`・`t2=a+3/t3`から
+/// `g=1/t1`・`E[(Z-a)²]=2/(t1·t2)`・`Var=(2·t1-t2)/(t1²·t2)`（`2·t1-t2=a+4/t2-3/t3`は
+/// 正の項が支配するので桁落ちしない）を作る。`1-a·g`・`1-λ·g`は`O(z⁻²)`の量を`1`からの
+/// 引き算で作るため、`a`が大きいと相対精度を失う。`a=+inf`では全て0。
+struct TailMoments {
+    gap: f64,
+    second: f64,
+    variance: f64,
+}
+
+fn tail_moments(normal: &Normal, a: f64) -> TailMoments {
+    if a < MILLS_CONTINUED_FRACTION_THRESHOLD {
+        let (lambda, gap) = inverse_mills_ratio_and_gap(normal, a);
+        return TailMoments {
+            gap,
+            second: 1.0 - a * gap,
+            variance: 1.0 - lambda * gap,
+        };
+    }
+    if a.is_infinite() {
+        return TailMoments {
+            gap: 0.0,
+            second: 0.0,
+            variance: 0.0,
+        };
+    }
+    let mut t = a;
+    for k in (4..=MILLS_CONTINUED_FRACTION_DEPTH).rev() {
+        t = a + f64::from(k) / t;
+    }
+    let t3 = t;
+    let t2 = a + 3.0 / t3;
+    let t1 = a + 2.0 / t2;
+    TailMoments {
+        gap: 1.0 / t1,
+        second: (2.0 / t1) / t2,
+        variance: ((a + 4.0 / t2 - 3.0 / t3) / t1) / t1 / t2,
+    }
+}
+
 /// `0<=za<=zb`の上側裾での`(Pa, Pb, A, B)`。`Pa=φ(za)/W`・`Pb=φ(zb)/W`
 /// （`W=Φ(zb)-Φ(za)`）、`A=Pa-za`・`B=zb+Pb`（`ExpectedUncensored`の式で`za`・`zb`との
 /// 大きな数同士の差を避けるための量。`truncation_pdf_ratios`参照）。
@@ -109,30 +151,96 @@ fn inverse_mills_ratio_continued_fraction(a: f64, depth: u32) -> (f64, f64) {
 /// 遠いと`za`と`zb`は同じ数に丸まり（`za≈1e16·width`以上）、引き算では幅が0になって`q-r·p=0`の
 /// `0/0`になる。`r`が0に潰れる裾では`p·q/q`の形を通さず極限`(p, 0, gap_p, zb)`を返す
 /// （`p·q`が`za≳1e154`で溢れ、`za=+inf`では`inf/inf`になる）。
-fn upper_tail_pdf_ratios(normal: &Normal, za: f64, zb: f64, width: f64) -> (f64, f64, f64, f64) {
+fn upper_tail_pdf_ratios(normal: &Normal, za: f64, zb: f64, width: f64) -> TruncationRatios {
     debug_assert!(
         0.0 <= za && za <= zb && width > 0.0,
         "upper tail requires 0 <= za <= zb and a positive width"
     );
     let (p, gap_p) = inverse_mills_ratio_and_gap(normal, za);
+    let tail = za >= MILLS_CONTINUED_FRACTION_THRESHOLD;
     let r = (-0.5 * width * (zb + za)).exp();
     if r == 0.0 {
-        return (p, 0.0, gap_p, zb);
+        return TruncationRatios {
+            pa: p,
+            pb: 0.0,
+            a_gap: gap_p,
+            b_gap: zb,
+            w: tail_moments(normal, za).variance,
+            a_dist: gap_p,
+            b_dist: zb,
+        };
     }
     let (q, _) = inverse_mills_ratio_and_gap(normal, zb);
     let denom = q - r * p;
     let pa = p * q / denom;
     let pb = r * p * q / denom;
-    (pa, pb, gap_p + r * p * p / denom, zb + pb)
+    let a_gap = gap_p + r * p * p / denom;
+    let b_gap = zb + pb;
+    if !tail {
+        return TruncationRatios {
+            pa,
+            pb,
+            a_gap,
+            b_gap,
+            w: 1.0 - pa * a_gap - pb * b_gap + 2.0 * pa * pb,
+            a_dist: a_gap - pb,
+            b_dist: b_gap - pa,
+        };
+    }
+    // 区間の分布は`(Z|Z>za)`から`ρ=Φ(-zb)/Φ(-za)=r·p/q`の重みで`(Z|Z>zb)`を引いたもの。
+    // `u=Z-za`の1次・2次モーメントを裾ごとの正の量（`tail_moments`）から作り、
+    // `w=E[u²]-E[u]²`とする（`1-Pa·A-…`は`O(1)`同士の和で絶対誤差が`ε`になる）。
+    // `E[u]=m-za`は`a_dist`そのもの
+    let ta = tail_moments(normal, za);
+    let tb = tail_moments(normal, zb);
+    let rho = r * p / q;
+    let one_minus_rho = denom / q;
+    let m1 = (ta.gap - rho * (width + tb.gap)) / one_minus_rho;
+    let m2 = (ta.second - rho * (width * width + 2.0 * width * tb.gap + tb.second)) / one_minus_rho;
+    TruncationRatios {
+        pa,
+        pb,
+        a_gap,
+        b_gap,
+        w: m2 - m1 * m1,
+        a_dist: m1,
+        b_dist: width - m1,
+    }
 }
 
 /// `truncation_pdf_ratios`の返り値。`pa=φ(za)/W`・`pb=φ(zb)/W`（`W=Φ(zb)-Φ(za)`、
-/// 境界が無い方向は0）、`a_gap=pa-za`・`b_gap=zb+pb`。
+/// 境界が無い方向は0）、`a_gap=pa-za`・`b_gap=zb+pb`、`w=1+ρ2-ρ1²`（切断正規分布の分散。
+/// 丸め誤差で`[0,1]`の外に出うるのでクランプは使う側）。`|z|`が大きい裾では`w≈1/z²`を
+/// 相対精度で返す（`w_a=Pa(w-(A-Pb)²)`が`w`の絶対誤差に`Pa≈z`を掛けた誤差を持つため）。
+/// この裾の式は連分数を使う`za>=MILLS_CONTINUED_FRACTION_THRESHOLD`で使う（`za=3`でも一般の式より
+/// 狭い区間で精度が高く、実測は`docs/spec/tobit-spec.md`3.5節）。
+/// `a_dist=E[Z|区間]-za`（`=A-Pb`）・`b_dist=zb-E[Z|区間]`（`=B-Pa`）は`w_a`・`w_b`の
+/// `(a_dist)²`・`(b_dist)²`に使う。裾の式の分岐では`A`と`Pb`の引き算をせず作る
+/// （それ以外の分岐は`a_gap-pb`・`b_gap-pa`）。
 pub(super) struct TruncationRatios {
     pub(super) pa: f64,
     pub(super) pb: f64,
     pub(super) a_gap: f64,
     pub(super) b_gap: f64,
+    pub(super) w: f64,
+    pub(super) a_dist: f64,
+    pub(super) b_dist: f64,
+}
+
+impl TruncationRatios {
+    /// 符号反転`Z→-Z`で`(za,zb)→(-zb,-za)`に写した分布の値（`Pa↔Pb`・`A↔B`・`a_dist↔b_dist`、
+    /// `w`は不変）。
+    fn mirrored(self) -> Self {
+        Self {
+            pa: self.pb,
+            pb: self.pa,
+            a_gap: self.b_gap,
+            b_gap: self.a_gap,
+            w: self.w,
+            a_dist: self.b_dist,
+            b_dist: self.a_dist,
+        }
+    }
 }
 
 /// 非打ち切り領域`(za,zb)`（標準化した下限・上限。`None`はその方向の打ち切りなし）に
@@ -156,36 +264,62 @@ fn truncation_pdf_ratios(
     zb: Option<f64>,
     width: f64,
 ) -> TruncationRatios {
-    let (pa, pb, a_gap, b_gap) = match (za, zb) {
-        (None, None) => (0.0, 0.0, 0.0, 0.0),
+    match (za, zb) {
+        (None, None) => TruncationRatios {
+            pa: 0.0,
+            pb: 0.0,
+            a_gap: 0.0,
+            b_gap: 0.0,
+            w: 1.0,
+            a_dist: 0.0,
+            b_dist: 0.0,
+        },
         (Some(a), None) => {
             let (lambda, gap) = inverse_mills_ratio_and_gap(normal, a);
-            (lambda, 0.0, gap, 0.0)
+            TruncationRatios {
+                pa: lambda,
+                pb: 0.0,
+                a_gap: gap,
+                b_gap: 0.0,
+                w: tail_moments(normal, a).variance,
+                a_dist: gap,
+                b_dist: 0.0,
+            }
         }
         (None, Some(b)) => {
             let (lambda, gap) = inverse_mills_ratio_and_gap(normal, -b);
-            (0.0, lambda, 0.0, gap)
+            TruncationRatios {
+                pa: 0.0,
+                pb: lambda,
+                a_gap: 0.0,
+                b_gap: gap,
+                w: tail_moments(normal, -b).variance,
+                a_dist: 0.0,
+                b_dist: gap,
+            }
         }
         (Some(a), Some(b)) => {
             if a >= 0.0 {
                 upper_tail_pdf_ratios(normal, a, b, width)
             } else if b <= 0.0 {
-                let (pa_m, pb_m, a_gap_m, b_gap_m) = upper_tail_pdf_ratios(normal, -b, -a, width);
-                (pb_m, pa_m, b_gap_m, a_gap_m)
+                upper_tail_pdf_ratios(normal, -b, -a, width).mirrored()
             } else {
                 // `Φ(b)-Φ(a)=(Φ(b)-1/2)+(1/2-Φ(a))`は正の項の和（`a<0<b`）
-                let w = normal_cdf_minus_half(normal, b) + normal_cdf_minus_half(normal, -a);
-                let pa = normal.pdf(a) / w;
-                let pb = normal.pdf(b) / w;
-                (pa, pb, pa - a, b + pb)
+                let mass = normal_cdf_minus_half(normal, b) + normal_cdf_minus_half(normal, -a);
+                let pa = normal.pdf(a) / mass;
+                let pb = normal.pdf(b) / mass;
+                let (a_gap, b_gap) = (pa - a, b + pb);
+                TruncationRatios {
+                    pa,
+                    pb,
+                    a_gap,
+                    b_gap,
+                    w: 1.0 - pa * a_gap - pb * b_gap + 2.0 * pa * pb,
+                    a_dist: a_gap - pb,
+                    b_dist: b_gap - pa,
+                }
             }
         }
-    };
-    TruncationRatios {
-        pa,
-        pb,
-        a_gap,
-        b_gap,
     }
 }
 
@@ -239,6 +373,7 @@ pub(super) fn uncensored_mean(
         pb,
         a_gap,
         b_gap,
+        ..
     } = UncensoredTerms::new(mu, sigma, lower, upper, normal).ratios;
     match (lower, upper) {
         (Some(l), _) if mu <= l => l + sigma * (a_gap - pb),
@@ -664,7 +799,7 @@ mod tests {
             let (w_actual, s_beta, s_sigma) =
                 uncensored_w_and_s(&x_point, mu, sigma, lower, upper, &normal);
             let z_scale = za.unwrap_or(0.0).abs().max(zb.unwrap_or(0.0).abs());
-            // `w`は`1-Pa·A-Pb·B+2·Pa·Pb`（`O(1)`同士の和）なので絶対誤差は数`ε`。切り替え点付近の
+            // `w`は両側の一般の式`1-Pa·A-Pb·B+2·Pa·Pb`（`O(1)`同士の和）なので絶対誤差は数`ε`（片側・`za>=3`の裾は`tail_moments`で相対精度）。切り替え点付近の
             // 級数側は`Pa`・`Pb`・`A`・`B`の誤差（`λ`で最大`4e-13`、`gap`で最大`4e-12`）が`O(10)`倍で効く
             assert!(
                 (w_actual - w).abs() <= if near_switch { 2e-12 } else { 2e-15 },
@@ -677,7 +812,9 @@ mod tests {
                     <= if near_switch {
                         5e-12
                     } else {
-                        1e-15 * z_scale + 1e-15
+                        // `w_a=Pa(w-(m-za)²)`は旧式（`O(1)`同士の和）より`A`・`Pb`の誤差が`w_a`に直接入る分
+                        // 大きく、`(0.5,1)`の`s_beta`で旧許容`2e-15`に対し実測`2.3e-15`
+                        1e-15 * z_scale + 5e-15
                     },
                 "{label}: s_beta actual={:e}, expected={:e}",
                 s_beta[1],
@@ -691,6 +828,247 @@ mod tests {
                         1e-15 * z_scale * z_scale + 1e-15
                     },
                 "{label}: s_sigma actual={s_sigma:e}, expected={dw_dsigma:e}"
+            );
+        }
+    }
+
+    /// `|z|`が大きい裾で`w`は相対精度で、`z·w_a`は絶対誤差`ε`級で求まる（一般の式`1-Pa·A-…`は`w`の絶対誤差が
+    /// `ε`で、`w_a`に`Pa≈z`が掛かるため`z·w_a`の誤差が`ε·z²`になり、`z=1e8`で`2e2`になっていた）。
+    /// 参照値は120桁の10進演算（連分数4000段の`λ`から`W=Φ(-za)-Φ(-zb)`を作り、定義通りに`w`・`w_a`・`w_b`を
+    /// 評価）。`mu=0, sigma=1`で境界が`za`・`zb`そのもの。幅`0.01`は`MIN_UNCENSORED_WIDTH_RATIO`の下限、
+    /// `(3,3.01)`〜`(25,25.01)`は裾専用の式（`za>=3`）の狭い区間、`(30,40)`・`(35,1000)`は`ρ`が0に潰れる広い区間、
+    /// `(1e8,1e8+0.01)`は`za`と`zb`がほぼ同じ数に丸まる領域。
+    /// `w_a`・`w_b`は`uncensored_w_and_s`が返さないので、`s_beta=-(w_a+w_b)/σ`・`s_sigma=-(za·w_a+zb·w_b)/σ`の
+    /// 絶対誤差で照合する。許容は`ε·z·Pa·w`（`w_a`の絶対誤差の見積り）の定数倍に、狭い区間の`m-za`の
+    /// 引き算の分（`(30,30.01)`で実測`2e-15`）を足したもの。
+    #[test]
+    #[allow(clippy::excessive_precision)]
+    fn w_and_its_derivatives_are_accurate_far_in_the_tail() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        // (label, za, zb, Pa, Pb, w, w_a, w_b)
+        #[allow(clippy::type_complexity)]
+        let cases: [(&str, f64, Option<f64>, f64, f64, f64, f64, f64); 13] = [
+            (
+                "left-only z=1e4",
+                1e4,
+                None,
+                1.00000000999999975e+04,
+                0.0,
+                9.99999940000004965e-09,
+                -1.99999976000003019e-12,
+                0.0,
+            ),
+            (
+                "left-only z=1e8",
+                1e8,
+                None,
+                1.00000000000000015e+08,
+                0.0,
+                9.99999999999999363e-17,
+                -1.99999999999999764e-24,
+                0.0,
+            ),
+            (
+                "two-sided narrow (3,3.01)",
+                3.0,
+                Some(3.01),
+                1.01509179006262201e+02,
+                9.85042040474685336e+01,
+                8.33292932161166985e-06,
+                -1.66650519059577526e-03,
+                1.66650494019943878e-03,
+            ),
+            (
+                "two-sided narrow (5,5.01)",
+                5.0,
+                Some(5.01),
+                1.02522519826418232e+02,
+                9.75175615328713405e+01,
+                8.33226191823032686e-06,
+                -1.66623833186501811e-03,
+                1.66623791486856490e-03,
+            ),
+            (
+                "two-sided narrow (10,10.01)",
+                10.0,
+                Some(10.01),
+                1.05085027207255635e+02,
+                9.50801105680714329e+01,
+                8.32913641707877224e-06,
+                -1.66498865576367974e-03,
+                1.66498782268363057e-03,
+            ),
+            (
+                "two-sided narrow (25,25.01)",
+                25.0,
+                Some(25.01),
+                1.13022058650492212e+02,
+                8.80172668079783307e+01,
+                8.30731821634794258e-06,
+                -1.65627457724729739e-03,
+                1.65627250382333383e-03,
+            ),
+            (
+                "two-sided upper (30,30.01)",
+                30.0,
+                Some(30.01),
+                1.15750663528931952e+02,
+                8.57459131953836220e+01,
+                8.29592700662174291e-06,
+                -1.65173208334125766e-03,
+                1.65172960073009371e-03,
+            ),
+            (
+                "two-sided upper (30,40)",
+                30.0,
+                Some(40.0),
+                3.00332596674336756e+01,
+                2.98217966762281775e-151,
+                1.10377151189009100e-03,
+                -7.30999301578443830e-05,
+                2.96234247941353246e-149,
+            ),
+            (
+                "two-sided upper (35,1000)",
+                35.0,
+                Some(1000.0),
+                3.50285249705966848e+01,
+                0.0,
+                8.12355168382632663e-04,
+                -4.61948887113619803e-05,
+                0.0,
+            ),
+            (
+                "two-sided upper (50,50.05)",
+                50.0,
+                Some(50.05),
+                5.44821020334869743e+01,
+                4.46657655878069804e+00,
+                1.56396382180210112e-04,
+                -4.61158210062518042e-03,
+                4.60993808710851057e-03,
+            ),
+            (
+                "two-sided upper (1e3,1e3+0.01)",
+                1000.0,
+                Some(1000.01),
+                1.00004639931025110e+03,
+                4.53997662432613913e-02,
+                9.95453877243554284e-07,
+                -3.63451490743091834e-06,
+                3.63256033671475930e-06,
+            ),
+            (
+                "two-sided upper (1e4,1e4+0.01)",
+                1e4,
+                Some(10000.01),
+                1.00000000999999975e+04,
+                3.71989000595121467e-40,
+                9.99999940000004965e-09,
+                -1.99999976000003019e-12,
+                3.64549220748835651e-44,
+            ),
+            (
+                "two-sided upper (1e8,1e8+0.01)",
+                1e8,
+                Some(100000000.01),
+                1.00000000000000015e+08,
+                0.0,
+                9.99999999999999363e-17,
+                -1.99999999999999764e-24,
+                0.0,
+            ),
+        ];
+        for (label, za, zb, pa, pb, w, w_a, w_b) in cases {
+            for mirror in [false, true] {
+                // 鏡像（`(za,zb)→(-zb,-za)`）は`Pa↔Pb`・`w_a↔-w_b`・`w_b↔-w_a`
+                let (lower, upper, pa_ref, pb_ref, w_a_ref, w_b_ref) = match (mirror, zb) {
+                    (false, _) => (Some(za), zb, pa, pb, w_a, w_b),
+                    (true, Some(b)) => (Some(-b), Some(-za), pb, pa, -w_b, -w_a),
+                    (true, None) => (None, Some(-za), pb, pa, -w_b, -w_a),
+                };
+                let label = format!("{label} mirror={mirror}");
+                let terms = UncensoredTerms::new(0.0, 1.0, lower, upper, &normal);
+                // `Pa`・`Pb`は`1e-12`、`w`は`1e-9`（狭い区間`(3,3.01)`の実測が`7e-11`。`m-za`の引き算の分）
+                assert_relative_eq(terms.ratios.pa, pa_ref, 1e-12, &format!("{label}: Pa"));
+                assert_relative_eq(terms.ratios.pb, pb_ref, 1e-12, &format!("{label}: Pb"));
+                assert_relative_eq(terms.ratios.w, w, 1e-9, &format!("{label}: w"));
+
+                let (w_actual, s_beta, s_sigma) =
+                    uncensored_w_and_s(&[1.0], 0.0, 1.0, lower, upper, &normal);
+                assert_relative_eq(w_actual, w, 1e-9, &format!("{label}: clamped w"));
+                let s_beta_ref = -(w_a_ref + w_b_ref);
+                // `σ=1`なので`∂w/∂σ=-(za·w_a+zb·w_b)`。`za`・`zb`は鏡像で符号が反転する
+                let (za_m, zb_m) = if mirror {
+                    (-zb.unwrap_or(0.0), -za)
+                } else {
+                    (za, zb.unwrap_or(0.0))
+                };
+                let s_sigma_ref = -(za_m * w_a_ref + zb_m * w_b_ref);
+                // `w_a`の絶対誤差の見積り`ε·z·Pa·w`の定数倍に、狭い区間の`m-za`の引き算の分
+                // （実測`(3,3.01)`の`s_sigma`で`4e-15`）の`1e-14`を足す
+                let scale = f64::EPSILON * za * pa.max(pb) * w;
+                let tol = 1e-14 + 50.0 * scale;
+                assert!(
+                    (s_beta[0] - s_beta_ref).abs() <= tol + 1e-12 * s_beta_ref.abs(),
+                    "{label}: s_beta actual={:e}, expected={s_beta_ref:e}",
+                    s_beta[0]
+                );
+                assert!(
+                    (s_sigma - s_sigma_ref).abs() <= tol + 1e-12 * s_sigma_ref.abs(),
+                    "{label}: s_sigma actual={s_sigma:e}, expected={s_sigma_ref:e}, tol={tol:e}"
+                );
+            }
+        }
+    }
+
+    /// 効かない有限境界が極端に遠くても（`-1e200`は`za·A≈z²`が溢れる）、限界効果の微分は`NaN`にならず、
+    /// 境界を外した場合（`lower=None`）と一致する。
+    #[test]
+    fn a_non_binding_bound_beyond_overflow_changes_nothing() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        let base = uncensored_w_and_s(&[1.0, 2.0], 0.3, 1.5, None, Some(1.0), &normal);
+        for far in [-1e18, -1e100, -1e200, -1e300, -1e308] {
+            let got = uncensored_w_and_s(&[1.0, 2.0], 0.3, 1.5, Some(far), Some(1.0), &normal);
+            assert_eq!(got.0, base.0, "lower={far:e}: w");
+            assert_eq!(got.1, base.1, "lower={far:e}: s_beta");
+            assert_eq!(got.2, base.2, "lower={far:e}: s_sigma");
+        }
+        for far in [1e200, 1e300, 1e308] {
+            let one_sided = uncensored_w_and_s(&[1.0], 0.3, 1.5, Some(-1.0), None, &normal);
+            let got = uncensored_w_and_s(&[1.0], 0.3, 1.5, Some(-1.0), Some(far), &normal);
+            assert_eq!(got.0, one_sided.0, "upper={far:e}: w");
+            assert_eq!(got.1, one_sided.1, "upper={far:e}: s_beta");
+            assert_eq!(got.2, one_sided.2, "upper={far:e}: s_sigma");
+        }
+    }
+
+    /// 境界から極端に遠い観測（`za`が`1e154`〜`1e300`、`mu=±inf`で`za=±inf`）でも`w`・微分は有限で、
+    /// 極限（`w→0`、微分→0）になる。`tail_moments`の`second`・`variance`が0に潰れ、`Pa=inf`の方向は微分を0にする。
+    #[test]
+    fn w_and_its_derivatives_vanish_at_extreme_distances() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        for (mu, lower, upper) in [
+            (-1e154, Some(0.0), None),
+            (-1e200, Some(0.0), None),
+            (-1e300, Some(0.0), Some(1.0)),
+            (f64::NEG_INFINITY, Some(0.0), None),
+            (f64::NEG_INFINITY, Some(0.0), Some(1.0)),
+            (1e200, None, Some(0.0)),
+            (f64::INFINITY, None, Some(0.0)),
+            (f64::INFINITY, Some(-1.0), Some(0.0)),
+        ] {
+            let (w, s_beta, s_sigma) = uncensored_w_and_s(&[1.0], mu, 1.0, lower, upper, &normal);
+            let label = format!("mu={mu:e}, lower={lower:?}, upper={upper:?}");
+            assert!(w.is_finite() && w < 1e-12, "{label}: w={w:e}");
+            assert!(
+                s_beta[0].is_finite() && s_beta[0].abs() < 1e-12,
+                "{label}: s_beta={:e}",
+                s_beta[0]
+            );
+            assert!(
+                s_sigma.is_finite() && s_sigma.abs() < 1e-12,
+                "{label}: s_sigma={s_sigma:e}"
             );
         }
     }

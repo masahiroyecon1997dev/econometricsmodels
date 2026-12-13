@@ -29,6 +29,7 @@ from _assertions import (
 )
 from _constants import MARGEFF_AT
 from _helpers import CASE_SPELLINGS, respell
+from _tobit_tail_oracle import expected_uncensored_effects
 from _tolerances import TOLERANCES
 from econometricsmodels import Tobit, TobitOptions, TobitResults
 from scipy.stats import norm
@@ -431,24 +432,29 @@ def test_predict_one_sided_stays_in_the_censoring_range(
     assert predicted[2:] == [0.0, 0.0, 0.0]
 
 
-def test_a_bound_that_never_binds_does_not_change_the_results(dataset):
-    """データから遠く効かない下限を有限値で指定した右打ち切りは、`lower=None`と
-    同じ予測値・限界効果（標準誤差を含む）になる。
+@pytest.mark.parametrize("censored_side", ["right", "left"])
+def test_a_bound_that_never_binds_does_not_change_the_results(
+    dataset, censored_side
+):
+    """データから遠く効かない側の境界を有限値で指定した片側打ち切りは、その境界を
+    `None`にした場合と同じ予測値・限界効果（標準誤差を含む）になる（右打ち切りでは
+    下限`-1e200`、左打ち切りでは上限`1e200`）。`expected_uncensored`の限界効果は`z`の
+    2乗が溢れる遠さ（`|z|`が`1e154`超）でも`NaN`にならない。
     """
-    data = dataset.with_columns(pl.col("y").clip(upper_bound=1.0))
+    if censored_side == "right":
+        data = dataset.with_columns(pl.col("y").clip(upper_bound=1.0))
+        bounds = [{"lower": far, "upper": 1.0} for far in (None, -1e200)]
+    else:
+        data = dataset.with_columns(pl.col("y").clip(lower_bound=0.0))
+        bounds = [{"lower": 0.0, "upper": far} for far in (None, 1e200)]
     without, with_far = (
-        Tobit(
-            data,
-            y="y",
-            x=["x1", "x2"],
-            options=TobitOptions(lower=lower, upper=1.0),
-        ).fit()
-        for lower in [None, -1e12]
+        Tobit(data, y="y", x=["x1", "x2"], options=TobitOptions(**b)).fit()
+        for b in bounds
     )
     rtol = TOLERANCES["tobit_api"]["rtol_non_binding_bound"]
     close = partial(assert_close, rtol=rtol, atol=0.0)
 
-    for target in ["expected_observed", "prob_uncensored"]:
+    for target in TARGETS:
         for i, (actual, expected) in enumerate(
             zip(
                 with_far.predict(target=target).to_list(),
@@ -757,6 +763,72 @@ def test_marginal_effects_accepts_all_targets(censored_dataset, target):
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
     effects = res.marginal_effects(target=target)
     assert [row["param_name"] for row in effects] == ["x1", "x2"]
+
+
+def _far_tail_dataset(side: str) -> tuple[pl.DataFrame, TobitOptions]:
+    """`σ`が小さく`x1`の幅が大きい（`z`が数千に届く）打ち切りデータ。
+    `marginal_effects()`は打ち切られた観測も含めて全ての学習行を評価するので、
+    境界から`x'β`が数百`σ`離れた行が`expected_uncensored`の微分に入る。
+    """
+    rng = np.random.default_rng(7)
+    n = 200
+    x1 = rng.normal(0.0, 10.0, n)
+    x2 = rng.normal(0.0, 1.0, n)
+    latent = 2.0 * x1 + 0.5 * x2 + rng.normal(0.0, 0.05, n)
+    if side == "left":
+        y, options = np.clip(latent, 0.0, None), TobitOptions(lower=0.0)
+    elif side == "right":
+        y = np.clip(latent, None, 0.0)
+        options = TobitOptions(lower=None, upper=0.0)
+    else:
+        # 両側は幅`3`（`σ`の約70倍）で、片側の裾の観測にもう一方の境界は効かない
+        y = np.clip(latent, -1.0, 2.0)
+        options = TobitOptions(lower=-1.0, upper=2.0)
+    return pl.DataFrame({"y": y, "x1": x1, "x2": x2}), options
+
+
+@pytest.mark.parametrize("side", ["left", "right", "two_sided"])
+def test_marginal_effects_expected_uncensored_far_in_the_tail_match_an_independent_delta_method(
+    side,
+):
+    """`z`が数百〜数千の観測を含むとき、`expected_uncensored`の平均限界効果とその
+    デルタ法の標準誤差が、漸近級数と`scipy.stats.truncnorm`で作った`w`・`∂w/∂z`
+    から組み立てた値と一致する（`w≈1/z²`なので、`w`の絶対誤差`ε`に`Pa≈z`が掛かる
+    式では、`z=1e3`を超えると標準誤差が崩れる）。`x1`の幅をこれ以上広げると`fit()`が
+    収束しないので、`z`が`1e3`を超える領域は`engine`の単体テストが見る。
+    """
+    data, options = _far_tail_dataset(side)
+    res = Tobit(data, y="y", x=["x1", "x2"], options=options).fit()
+    assert res.converged
+    names = res.param_names
+    theta = np.array([res.params[name] for name in names])
+    cov = np.array([[res.cov_params[a][b] for b in names] for a in names])
+    x = np.column_stack(
+        [np.ones(data.height), data["x1"].to_numpy(), data["x2"].to_numpy()]
+    )
+
+    effects, std_errors, distance = expected_uncensored_effects(
+        x, theta[:3], theta[3], cov, res.lower, res.upper
+    )
+
+    assert distance.max() > 500.0
+    rows = res.marginal_effects(target="expected_uncensored")
+    for row, effect, std_error in zip(rows, effects, std_errors, strict=True):
+        label = f"{side}/{row['param_name']}"
+        assert_close(
+            row["effect"],
+            effect,
+            f"{label}/effect",
+            rtol=TOLERANCES["tobit_api"]["rtol_far_tail_effect"],
+            atol=0.0,
+        )
+        assert_close(
+            row["std_error"],
+            std_error,
+            f"{label}/std_error",
+            rtol=TOLERANCES["tobit_api"]["rtol_far_tail_std_error"],
+            atol=0.0,
+        )
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)

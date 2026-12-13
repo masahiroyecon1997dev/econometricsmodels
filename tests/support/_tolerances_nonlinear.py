@@ -194,9 +194,16 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         # （打ち切った項は相対`2σ²/x'β²`で、`|x'β|>=1e8`では丸め以下）。
         # 実測最大相対差は3.1e-16（`|x'β|`が1e8〜1e30の400点）。
         "rtol_predict_far_tail": 1e-13,
-        # 効かない下限`-1e12`の有無で、同じデータの右打ち切りの予測値・限界効果を比べる。
+        # 効かない境界（右打ち切りの下限`-1e200`・左打ち切りの上限`1e200`）の有無で、同じ
+        # データの予測値・限界効果（`expected_uncensored`を含む4 target）を比べる。
         # 実測の相対差は0。
         "rtol_non_binding_bound": 1e-10,
+        # `z`が数百〜数千の観測を含むデータで、`expected_uncensored`の平均限界効果とその
+        # 標準誤差を、漸近級数・`scipy.stats.truncnorm`によるデルタ法の再計算と比べる
+        # （`test_marginal_effects_expected_uncensored_far_in_the_tail_*`）。
+        # 実測の最大相対差は効果が`1e-14`台、標準誤差が`4e-12`（左・右・両側の3構成）。
+        "rtol_far_tail_effect": 1e-9,
+        "rtol_far_tail_std_error": 1e-8,
         # `expected_observed = prob_uncensored * expected_uncensored`の恒等式。実測の最大は
         # 相対1.0e-14。約10倍のマージン。
         "rtol_predict_identity": 1e-13,

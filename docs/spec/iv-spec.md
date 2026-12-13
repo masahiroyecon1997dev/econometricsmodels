@@ -383,6 +383,13 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   の臨界値と`tests/iv/test_iv_stock_yogo_ivreg2r_crosscheck.py`で照合し、差は0（`K2`が内生変数の数以上30まで。
   `ivreg2r`は100まで持つので、`K2 > 30`は本実装が`None`で照合しない）。2つの表はどちらもStock-Yogoに
   由来するので、確かめるのは転記で、論文そのものではない。
+- **`K2 > 30`を`None`のままにする理由**: 表の出典（上のワーキングペーパー）が30までで、`ivreg2r`の31〜100の
+  値は出典を確認できなかった。`ivreg2r`のサイズの表は`K2 > 33`で1次式のように並び（傾きが一定）、バイアスの表も
+  `K2 <= 30`からなだらかにつながるだけなので、補間か外挿の可能性が高い。`ivreg2r`はGPL-3、本パッケージはMITで、
+  値の出どころも不明なため取り込まない。また臨界値は`K2`を固定した弱操作変数漸近論の値で、標本に対して操作変数が
+  多い設計では意味が薄い。Stock-Yogoの臨界値はこの漸近分布の数値計算で作られた値なので、拡張するなら
+  Staiger-Stock(1997)の極限分布から自前で計算し、`K2 <= 30`の全セルの再現を条件にする（バイアスは
+  Skeels-Windmeijer(2018)の閉形式が使える見込み。サイズは閉形式が無いかもしれない）。
 - **統計量の検証**: linearmodels 7.1の`cragg_donald_f`と、エンジンの単体テストと同じデータで
   相対差1e-15（内生変数1個・2個）で一致する。その値をテストに定数として埋めて回帰ガードにした
   （`weak_instruments.rs`）。単体テストは、閉形式（2×2の固有値）、
@@ -526,6 +533,10 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
 [`docs/methods/iv.md`](../methods/iv.md)が正本。
 
 - 自由度は`len(instruments) - len(x_endog)`。**丁度識別（自由度0）の場合は`None`**。
+- **`overid_test`（`"sargan"`/`"hansen_j"`）は、どの検定の値かを示す**。種類は統計量を作る分岐と同じ場所で決め
+  （engineの`shared/overid_kind.rs`の`OverIdKind`。`TwoSlsEstimator::overid_kind()`・`GmmEstimator::hansen_j_kind()`）、
+  PyO3層は`as_str()`で文字列にするだけ。GMMは古典重み・1段階でSargan統計量と値が一致しても式はHansen Jなので
+  常に`"hansen_j"`。統計量が`None`のときだけ`None`。
 - **2SLSは`cov_type`に追従する**（Wu-Hausmanと同じ。弱操作変数診断が常に等分散前提なのとは対照的）。
   `classical`はSargan、それ以外は2SLS残差から`cov_type`に対応する重み`S`を作り、その`S`で
   GMMを再推定した解でのHansen J（`two_sls/overid.rs`。再推定の核は固定効果つきの2SLSと共有の

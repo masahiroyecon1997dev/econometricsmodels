@@ -7,7 +7,32 @@ This page describes what kind of data and arguments the estimators accept: the i
 The data must be an eager `polars.DataFrame`. Nothing else is accepted: not pandas, not a `polars.LazyFrame`, not a `polars.Series`, not a dictionary or a NumPy array.
 
 - Anything else raises `TypeError` (see [Argument types](#argument-types)). The message for a pandas DataFrame shows how to convert it with `polars.from_pandas(df)`, and the message for a `LazyFrame` tells you to call `.collect()` first.
-- Only the columns you name are read. Every other column is ignored, whatever its dtype, including nested columns (`List`, `Array`, `Struct`) and columns of types the estimators cannot use (for example `UInt128` or `Extension`). `augment()` returns the data you passed with the prediction column added, so the columns that were not read are kept.
+- Only the columns you name are read. Every other column is ignored, whatever its dtype, including nested columns (`List`, `Array`, `Struct`) and columns of types the estimators cannot use (for example `UInt128` or `Extension`). `augment()` returns the data you passed with the prediction column added, so the columns that were not read are kept. Results keep a copy of the data as it was at `fit()` (see [Data kept by results](#data-kept-by-results)).
+
+## Data kept by results
+
+A result that reads the data again after `fit()` keeps a shallow copy of your DataFrame: a new DataFrame object that shares the column buffers with yours. It is made when you call `fit()`. The results that keep it, and what they read it for, are listed in [Pickling](pickling.md#what-a-pickle-contains). They read it in `augment()` and in the post-estimation methods, such as the tests of OLS and WLS (`white_test()` and the others), the IV and FEIV diagnostics (`cragg_donald()`, `c_stat()` and the others) and `FEIVResults.fixed_effects()`.
+
+- **Later changes to your DataFrame are not seen.** Assigning to a cell, `replace_column`, `drop_in_place`, `extend` and `vstack(..., in_place=True)` change your DataFrame only. `augment()` and the diagnostics keep using the data as it was at `fit()`. To use changed data, fit again. The package does not detect that the data changed, and nothing is cached between calls.
+- **Exception: writing into a buffer that the DataFrame shares.** If a column shares memory with another object, writing into that object also changes the column that the result reads, and so changes what the result computes and what `augment()` returns.
+
+    ```python
+    # `y` and `x` are NumPy arrays
+    arr = np.asarray(x)                      # a float64 array
+    df = pl.DataFrame({"y": y, "x": arr})    # shares memory with arr
+    result = OLS(df, "y", ["x"]).fit()
+    arr[0] = 0.0                             # the result now reads the new value
+    ```
+
+    Polars builds a column from a NumPy array, an Arrow array or a pandas DataFrame (`polars.from_pandas`) without a copy when the layout allows it, so any of them can share memory. Copy the source before you build the DataFrame (for a NumPy array, `arr.copy()`), or do not write into it after `fit()`.
+
+- **Memory.** The copy adds almost no memory, but it keeps the buffers of every column of your DataFrame, including the columns the model does not use, alive for as long as the result exists, even after you delete your own DataFrame. Select the columns you need before `fit()` if the others are large.
+- **What each call costs.** Only the calls described below as estimating the model again do so.
+    - OLS and WLS: the tests use the residuals stored by `fit()` and do not estimate the model again. White, Breusch-Pagan, Breusch-Godfrey and RESET fit an auxiliary regression, which can take longer than `fit()`; the White test with many regressors is the usual example. Jarque-Bera and Durbin-Watson fit none.
+    - IV: `cragg_donald()`, `kleibergen_paap()`, `effective_f()` and `c_stat()` rebuild the inputs from the kept data and compute their statistic again on every call (`c_stat()` estimates the model twice, by two-step GMM). Each takes up to about as long as `fit()`.
+    - FEIV: `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()` and `effective_f()` estimate the model again on every call, so each costs about as much as `fit()`. `c_stat()` also estimates it again (twice, by two-step GMM) and costs at most about as much as `fit()`.
+
+`FEResults`, `REResults` and the nonlinear results (`LogitResults`, `ProbitResults`, `TobitResults`, `OrderedLogitResults`, `OrderedProbitResults`) keep the data in the same way and read it in `augment()`; the nonlinear ones also read it to rebuild the design matrix when a pickle is restored. The first-stage results of an `IVResults` or a `FEIVResults` share the copy that the parent result keeps.
 
 ## Column types by role
 

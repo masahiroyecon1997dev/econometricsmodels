@@ -186,6 +186,8 @@ IV本体の`compute_first_stage_with`と同じ方針。
 
 - **過剰識別検定は`cov_type`に追従する**（IVの2SLSと同じ。`iv-spec.md`3.5節）。`classical`はSargan（次項）、`hc1`〜`hc3`はrobust重み、
   `cluster`はcluster重みのHansen J（`two_sls/overid.rs`。再推定の核はIVと共有の`shared/gmm_overid.rs`）、`dk`は`None`。
+  `overid_test`（`"sargan"`/`"hansen_j"`）はIVと同じ`OverIdKind`（`FeTwoSlsEstimator::overid_kind()`・`FeGmmEstimator::hansen_j_kind()`）から作り、
+  統計量が`None`のときだけ`None`。GMMは常に`"hansen_j"`。
   - **重みと尺度は固定効果つきGMMと同じ**にする（`FeWeightType::for_cov_type`で`cov_type`から重みを決め（`c_stat`と共用）、`S`の倍率は`FeWeightType::s_scale`）。
     同じ重みの2段階FE-GMMのHansen J（1段階目がFE-2SLS）と一致し、ダミー変数を明示した2SLSのscore検定（Wooldridge, 1995）に
     robustは`(n − n_abs)/n`を掛けた値、clusterはそのままの値とも代数的に一致する。IVと同じく`hc1`〜`hc3`は同じ値で、`S`にHCの補正は入れない。
@@ -260,6 +262,8 @@ IV本体の`compute_first_stage_with`と同じ方針。
   `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`、丁度識別は`G ≤ l`）とはクラスが違う。検査は軽いものから重いものへ並べる
   （設定値・操作変数の数・singleton・生の定数列、`target`の検査、全列のwithin変換とその後の検査、`weight`の検査の順。
   `target`が不正でも重い変換を払わない。`InsufficientInstruments`は`CStatisticNothingToTest`より先で、`fit`と同じ）。
+  **コスト**: 診断は`with_estimator`で毎回推定量を作り直す（保持するのは`fit()`時点の`DataFrame`の浅いコピーだけで、キャッシュはしない）が、`c_stat()`は`fit()`より軽い。n=20万・2000グループ・内生1・操作変数3・外生1・1-wayでの実測（中央値、2sls／gmm）は`fit()`が141／182 ms、`c_stat()`が83／72 ms（0.4〜0.6倍）、`cragg_donald()`・`kleibergen_paap()`・`effective_f()`が198〜271 ms（1.1〜1.4倍）、`fixed_effects()`が139／150 ms（1.0倍）。`c_stat()`が軽い理由はプロファイルしていない。推測は、`c_stat()`がwithin変換した行列に`gmm_c_statistic`を当てるだけで、`fit()`が持つ第一段階・係数の共分散・Wu-Hausman・R²・固定効果の準備を作らないこと（ここが`fit()`に比べて重い）。公開ドキュメントは「`fit()`を超えない程度」と書き、倍率は約束しない。
+
   **FE-2SLSの`c_stat()`**: engineに2SLS用の関数は足さず、同じ`fe_gmm_c_statistic`を`bindings`が`FeWeightType::for_cov_type`で決めた重みで呼ぶ（核は重みだけに依存し、点推定にも`cov_type`にも依らない）。
   重みはIVの`weight_type_for_cov_type`と同じ規則: `Classical`→`Classical`、`Hc1`〜`Hc3`→`Robust`（`S`にHCの小標本補正は無い）、`Cluster`→`Cluster`（`cluster`列）。
   **`Dk`は重みを持たない**（DK型の重みは型に無く、ミクロパネルで実用にならない）。近似（時点でのクラスター・`Robust`）を黙って返さず、`C_STATISTIC_COV_TYPE_NOT_SUPPORTED`

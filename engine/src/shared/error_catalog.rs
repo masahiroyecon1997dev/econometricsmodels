@@ -1750,7 +1750,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"{setting}="cluster" needs more clusters than slope coefficients for the overall F/Wald test: the cluster column has {n_clusters} clusters for {n_slopes} slope coefficient(s); at least {min_clusters} are needed."#,
+        message: r#"{setting}="cluster" needs more clusters than slope coefficients: with {n_clusters} clusters for {n_slopes} slope coefficient(s), the cluster covariance of the slopes is singular. At least {min_clusters} clusters are needed."#,
         hint: Some(
             r#"Use a cluster column with more distinct values, remove regressors, or set a different {setting}."#,
         ),
@@ -2783,7 +2783,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"cov_type="dk" needs more time periods than jointly tested coefficients: dk_time has {n_periods} periods for {n_coefficients} coefficient(s); at least {min_periods} are needed."#,
+        message: r#"cov_type="dk" needs more time periods than slope coefficients: with {n_periods} periods for {n_coefficients} slope coefficient(s), the Driscoll-Kraay covariance is singular. At least {min_periods} periods are needed."#,
         hint: Some(
             r#"Use a dk_time column with more distinct periods, remove regressors, or set a different cov_type."#,
         ),

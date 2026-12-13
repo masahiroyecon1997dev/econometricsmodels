@@ -1,0 +1,563 @@
+"""`marginal_effects_cov()`（限界効果の分散共分散行列）のテスト。
+
+形（名前→名前→値、`marginal_effects()`の行の順）、対称性、対角成分の平方根が
+`marginal_effects()`の`std_error`と一致すること、`at`・`target`・`cov_type`の全体での整合、
+大文字小文字、不正な値の拒否、`confidence_level`への非依存、pickleの往復を確かめる。
+数値は、`fit()`の`params`・`cov_params`と、リンク関数から組み直した限界効果の数値微分
+（ヤコビアンの独立計算）とも照合する。照合は`marginal_effects()`の`effect`との一致を先に
+確かめてから行うので、式の取り違えは先に落ちる。順序モデルは末尾の節で、（変数, カテゴリ）の
+キー・カテゴリ和が0・階数を確かめる。
+"""
+
+from __future__ import annotations
+
+import math
+import pickle
+
+import _error_expectations as msgs
+import numpy as np
+import pytest
+from _assertions import (
+    assert_argument_case_insensitive,
+    assert_close,
+    assert_dict_close,
+)
+from _errors import raises_error
+from _helpers import CASE_SPELLINGS
+from _tolerances import TOLERANCES
+from econometricsmodels import (
+    ErrorCode,
+    Logit,
+    LogitOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
+    Probit,
+    ProbitOptions,
+    Tobit,
+    TobitOptions,
+)
+from scipy.stats import logistic, norm
+
+_TOL = TOLERANCES["marginal_effects_cov"]
+X = ["x1", "x2"]
+AT_VALUES = ("overall", "mean", "median")
+TOBIT_TARGETS = (
+    "expected_latent",
+    "expected_observed",
+    "prob_uncensored",
+    "expected_uncensored",
+)
+TOBIT_LOWER = 0.5
+COV_TYPES = ("classical", "opg", "hc0", "hc1", "cluster")
+
+
+def _logit(df, **options):
+    return Logit(df, y="y_bin", x=X, options=LogitOptions(**options)).fit()
+
+
+def _probit(df, **options):
+    return Probit(df, y="y_bin", x=X, options=ProbitOptions(**options)).fit()
+
+
+def _tobit(df, **options):
+    options = {"lower": TOBIT_LOWER, **options}
+    return Tobit(df, y="y_cens", x=X, options=TobitOptions(**options)).fit()
+
+
+def _ordered_logit(df, **options):
+    return OrderedLogit(
+        df, y="y_ord", x=X, options=OrderedLogitOptions(**options)
+    ).fit()
+
+
+def _ordered_probit(df, **options):
+    return OrderedProbit(
+        df, y="y_ord", x=X, options=OrderedProbitOptions(**options)
+    ).fit()
+
+
+BINARY_FITS = {"logit": _logit, "probit": _probit}
+NON_ORDERED_FITS = {**BINARY_FITS, "tobit": _tobit}
+ORDERED_FITS = {
+    "ordered-logit": _ordered_logit,
+    "ordered-probit": _ordered_probit,
+}
+ALL_FITS = {**NON_ORDERED_FITS, **ORDERED_FITS}
+
+
+def _fit_options(cov_type, **extra):
+    return {
+        "cov_type": cov_type,
+        **({"cluster": "entity"} if cov_type == "cluster" else {}),
+        **extra,
+    }
+
+
+# ── 形と整合（Logit・Probit・Tobit） ─────────────────────────────────
+
+CASES = {
+    f"{name}-{cov_type}-{at}": (fit, _fit_options(cov_type), {"at": at})
+    for name, fit in BINARY_FITS.items()
+    for cov_type in COV_TYPES
+    for at in AT_VALUES
+} | {
+    f"tobit-{cov_type}-{at}-{target}": (
+        _tobit,
+        _fit_options(cov_type),
+        {"at": at, "target": target},
+    )
+    for cov_type in COV_TYPES
+    for at in AT_VALUES
+    for target in TOBIT_TARGETS
+}
+# 切片なし（`k_constant = 0`）。出力は`x`の全列で、切片ありと行数の数え方が変わる。
+CASES |= {
+    f"{name}-no-intercept-{at}": (
+        fit,
+        {"include_intercept": False},
+        {"at": at},
+    )
+    for name, fit in NON_ORDERED_FITS.items()
+    for at in AT_VALUES
+}
+
+
+@pytest.fixture(scope="module", params=list(CASES))
+def case(request, panel_df):
+    fit, options, kwargs = CASES[request.param]
+    res = fit(panel_df, **options)
+    return res, kwargs
+
+
+def test_marginal_effects_cov_is_keyed_by_effect_names_on_both_axes(case):
+    res, kwargs = case
+    names = [row["param_name"] for row in res.marginal_effects(**kwargs)]
+    cov = res.marginal_effects_cov(**kwargs)
+    assert names == X
+    assert list(cov) == names
+    for row in cov.values():
+        assert list(row) == names
+
+
+def test_marginal_effects_cov_is_symmetric(case):
+    res, kwargs = case
+    cov = res.marginal_effects_cov(**kwargs)
+    for a in X:
+        for b in X:
+            scale = math.sqrt(cov[a][a] * cov[b][b])
+            assert_close(
+                cov[a][b],
+                cov[b][a],
+                f"marginal_effects_cov/{a}/{b}",
+                rtol=0.0,
+                atol=_TOL["rtol_symmetry"] * scale,
+            )
+
+
+def test_marginal_effects_cov_diagonal_is_squared_std_error(case):
+    res, kwargs = case
+    rows = res.marginal_effects(**kwargs)
+    cov = res.marginal_effects_cov(**kwargs)
+    assert_dict_close(
+        {name: math.sqrt(cov[name][name]) for name in X},
+        {row["param_name"]: row["std_error"] for row in rows},
+        "sqrt(diag(marginal_effects_cov))",
+        rtol=_TOL["rtol_identity"],
+        atol=0.0,
+    )
+
+
+# ── 数値微分によるデルタ法との照合 ────────────────────────────────────
+
+
+def _numeric_delta_cov(res, df, *, at, w_of_eta, with_sigma, intercept=True):
+    """`g_j(θ) = β_j · w(θ)`を数値微分（中心差分）して`J Σ Jᵀ`を組む。
+
+    `w`は線形予測子（とTobitの`σ`）の関数で、`at="overall"`は観測の平均、`"mean"`・`"median"`は
+    代表点（`x`の各列の平均・中央値、切片列は1）での値。リンク関数だけから組み直し、エンジンの
+    ヤコビアンの式（`w`の勾配`s`を使う形）は使わない。`(効果, 共分散)`を返す。
+    """
+    design = np.column_stack(
+        [np.ones(df.height)] * intercept + [df[name].to_numpy() for name in X]
+    )
+    names = res.param_names
+    theta = np.array([res.params[name] for name in names])
+    cov_theta = np.array(
+        [[res.cov_params[a][b] for b in names] for a in names]
+    )
+    n_beta = design.shape[1]
+
+    def effects(t):
+        beta = t[:n_beta]
+        sigma = t[n_beta] if with_sigma else None
+        if at == "overall":
+            w = float(np.mean(w_of_eta(design @ beta, sigma)))
+        else:
+            reducer = np.mean if at == "mean" else np.median
+            point = reducer(design, axis=0)
+            w = float(w_of_eta(np.array([point @ beta]), sigma)[0])
+        return beta[int(intercept) :] * w
+
+    step = 1e-6
+    jac = np.empty((len(X), len(theta)))
+    for m in range(len(theta)):
+        up, down = theta.copy(), theta.copy()
+        up[m] += step
+        down[m] -= step
+        jac[:, m] = (effects(up) - effects(down)) / (2.0 * step)
+    return effects(theta), jac @ cov_theta @ jac.T
+
+
+def _assert_matches_numeric(res, expected_effects, expected_cov, **kwargs):
+    rows = res.marginal_effects(**kwargs)
+    assert_dict_close(
+        dict(zip(X, expected_effects, strict=True)),
+        {row["param_name"]: row["effect"] for row in rows},
+        "effect",
+        rtol=_TOL["rtol_numerical_delta_method"],
+        atol=0.0,
+    )
+    cov = res.marginal_effects_cov(**kwargs)
+    for i, a in enumerate(X):
+        for j, b in enumerate(X):
+            assert_close(
+                cov[a][b],
+                float(expected_cov[i, j]),
+                f"marginal_effects_cov/{a}/{b}",
+                rtol=_TOL["rtol_numerical_delta_method"],
+                atol=0.0,
+            )
+
+
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize("intercept", [True, False])
+@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize(
+    ("fit", "pdf"),
+    [(_logit, logistic.pdf), (_probit, norm.pdf)],
+    ids=["logit", "probit"],
+)
+def test_binary_marginal_effects_cov_matches_numerical_delta_method(
+    fit, pdf, cov_type, intercept, at, panel_df
+):
+    res = fit(panel_df, **_fit_options(cov_type, include_intercept=intercept))
+    effects, cov = _numeric_delta_cov(
+        res,
+        panel_df,
+        at=at,
+        w_of_eta=lambda eta, sigma: pdf(eta),
+        with_sigma=False,
+        intercept=intercept,
+    )
+    _assert_matches_numeric(res, effects, cov, at=at)
+
+
+def _tobit_w(target):
+    """左打ち切り（下限`TOBIT_LOWER`）のTobitで、`dy/dx_j = w · β_j`の`w`。
+
+    `z = (η - a) / σ`、`λ = φ(z) / Φ(z)`として、`expected_latent`は1、`expected_observed`は
+    `Φ(z)`、`prob_uncensored`は`φ(z) / σ`、`expected_uncensored`は`1 - λ(z + λ)`。
+    """
+
+    def w(eta, sigma):
+        z = (eta - TOBIT_LOWER) / sigma
+        lam = norm.pdf(z) / norm.cdf(z)
+        return {
+            "expected_latent": np.ones_like(eta),
+            "expected_observed": norm.cdf(z),
+            "prob_uncensored": norm.pdf(z) / sigma,
+            "expected_uncensored": 1.0 - lam * (z + lam),
+        }[target]
+
+    return w
+
+
+@pytest.mark.parametrize("target", TOBIT_TARGETS)
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize("intercept", [True, False])
+@pytest.mark.parametrize("cov_type", COV_TYPES)
+def test_tobit_marginal_effects_cov_matches_numerical_delta_method(
+    cov_type, intercept, at, target, panel_df
+):
+    res = _tobit(
+        panel_df, **_fit_options(cov_type, include_intercept=intercept)
+    )
+    effects, cov = _numeric_delta_cov(
+        res,
+        panel_df,
+        at=at,
+        w_of_eta=_tobit_w(target),
+        with_sigma=True,
+        intercept=intercept,
+    )
+    _assert_matches_numeric(res, effects, cov, at=at, target=target)
+
+
+# ── 独立性・引数・pickle ─────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("fit", ALL_FITS.values(), ids=list(ALL_FITS))
+def test_marginal_effects_cov_does_not_depend_on_fit_confidence_level(
+    fit, panel_df
+):
+    base = fit(panel_df)
+    other = fit(panel_df, confidence_level=0.8)
+    assert base.marginal_effects_cov() == other.marginal_effects_cov()
+
+
+@pytest.mark.parametrize("target", TOBIT_TARGETS)
+def test_tobit_marginal_effects_cov_does_not_depend_on_fit_confidence_level(
+    target, panel_df
+):
+    base = _tobit(panel_df)
+    other = _tobit(panel_df, confidence_level=0.8)
+    assert base.marginal_effects_cov(
+        target=target
+    ) == other.marginal_effects_cov(target=target)
+
+
+@pytest.mark.parametrize("spelling", list(CASE_SPELLINGS))
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize("fit", ALL_FITS.values(), ids=list(ALL_FITS))
+def test_marginal_effects_cov_at_is_case_insensitive(
+    fit, at, spelling, panel_df
+):
+    res = fit(panel_df)
+    assert_argument_case_insensitive(
+        lambda label: res.marginal_effects_cov(at=label), at, spelling
+    )
+
+
+@pytest.mark.parametrize("spelling", list(CASE_SPELLINGS))
+@pytest.mark.parametrize("target", TOBIT_TARGETS)
+def test_marginal_effects_cov_target_is_case_insensitive(
+    target, spelling, panel_df
+):
+    res = _tobit(panel_df)
+    assert_argument_case_insensitive(
+        lambda label: res.marginal_effects_cov(target=label), target, spelling
+    )
+
+
+@pytest.mark.parametrize("fit", ALL_FITS.values(), ids=list(ALL_FITS))
+def test_marginal_effects_cov_unknown_at_raises(fit, panel_df):
+    res = fit(panel_df)
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="at",
+        value="bogus",
+        allowed=msgs.ALLOWED_MARGINAL_EFFECTS_AT,
+    ):
+        res.marginal_effects_cov(at="bogus")
+
+
+def test_marginal_effects_cov_unknown_target_raises(panel_df):
+    res = _tobit(panel_df)
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="target",
+        value="bogus",
+        allowed=msgs.ALLOWED_MARGINAL_EFFECTS_TARGET,
+    ):
+        res.marginal_effects_cov(target="bogus")
+
+
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize("fit", ALL_FITS.values(), ids=list(ALL_FITS))
+def test_marginal_effects_cov_survives_a_pickle_round_trip(fit, at, panel_df):
+    res = fit(panel_df)
+    restored = pickle.loads(pickle.dumps(res))
+    assert restored.marginal_effects_cov(at=at) == res.marginal_effects_cov(
+        at=at
+    )
+
+
+@pytest.mark.parametrize("target", TOBIT_TARGETS)
+def test_tobit_marginal_effects_cov_survives_a_pickle_round_trip(
+    target, panel_df
+):
+    res = _tobit(panel_df)
+    restored = pickle.loads(pickle.dumps(res))
+    assert restored.marginal_effects_cov(
+        target=target
+    ) == res.marginal_effects_cov(target=target)
+
+
+# ── 順序モデル: (変数, カテゴリ)のキー・特異性 ──────────────────────
+
+
+@pytest.fixture(
+    scope="module",
+    params=[
+        (method, cov_type, at)
+        for method in ORDERED_FITS
+        for cov_type in COV_TYPES
+        for at in AT_VALUES
+    ],
+    ids=lambda p: "-".join(p),
+)
+def ordered_case(request, panel_df):
+    method, cov_type, at = request.param
+    res = ORDERED_FITS[method](panel_df, **_fit_options(cov_type))
+    return res, at
+
+
+def _ordered_keys(res, at):
+    return [
+        f"{row['param_name']}[{row['category']}]"
+        for row in res.marginal_effects(at=at)
+    ]
+
+
+def test_ordered_marginal_effects_cov_is_keyed_by_name_and_category(
+    ordered_case,
+):
+    res, at = ordered_case
+    keys = _ordered_keys(res, at)
+    cov = res.marginal_effects_cov(at=at)
+    assert len(keys) == len(X) * len(res.categories)
+    assert list(cov) == keys
+    for row in cov.values():
+        assert list(row) == keys
+
+
+def test_ordered_marginal_effects_cov_diagonal_is_squared_std_error(
+    ordered_case,
+):
+    res, at = ordered_case
+    cov = res.marginal_effects_cov(at=at)
+    keys = _ordered_keys(res, at)
+    std_errors = [row["std_error"] for row in res.marginal_effects(at=at)]
+    assert_dict_close(
+        {key: math.sqrt(cov[key][key]) for key in keys},
+        dict(zip(keys, std_errors, strict=True)),
+        "sqrt(diag(marginal_effects_cov))",
+        rtol=_TOL["rtol_identity"],
+        atol=0.0,
+    )
+
+
+def test_ordered_marginal_effects_cov_is_symmetric(ordered_case):
+    res, at = ordered_case
+    cov = res.marginal_effects_cov(at=at)
+    for a in cov:
+        for b in cov:
+            scale = math.sqrt(cov[a][a] * cov[b][b])
+            assert_close(
+                cov[a][b],
+                cov[b][a],
+                f"marginal_effects_cov/{a}/{b}",
+                rtol=0.0,
+                atol=_TOL["rtol_symmetry"] * scale,
+            )
+
+
+def test_ordered_marginal_effects_cov_rows_sum_to_zero_over_categories(
+    ordered_case,
+):
+    """各変数の効果はカテゴリで足すと0なので、カテゴリで足した共分散も0になる。"""
+    res, at = ordered_case
+    cov = res.marginal_effects_cov(at=at)
+    codes = res.categories
+    for name in X:
+        for other in cov:
+            total = sum(cov[f"{name}[{c}]"][other] for c in codes)
+            scale = math.sqrt(
+                sum(cov[f"{name}[{c}]"][f"{name}[{c}]"] for c in codes)
+                * cov[other][other]
+            )
+            assert_close(
+                total,
+                0.0,
+                f"sum over categories of {name}[.] / {other}",
+                rtol=0.0,
+                atol=_TOL["rtol_category_sum"] * scale,
+            )
+
+
+def test_ordered_marginal_effects_cov_has_the_expected_rank(ordered_case):
+    """半正定値で、階数は`min(k(K-1), k+K-2)`ちょうど（一般の設計では下限も満たす）。"""
+    res, at = ordered_case
+    cov = res.marginal_effects_cov(at=at)
+    keys = list(cov)
+    matrix = np.array([[cov[a][b] for b in keys] for a in keys])
+    k, n_categories = len(X), len(res.categories)
+    expected_rank = min(k * (n_categories - 1), k + n_categories - 2)
+    eigenvalues = np.linalg.eigvalsh((matrix + matrix.T) / 2.0)
+    assert eigenvalues.min() >= -_TOL["rtol_psd"] * eigenvalues.max()
+    rank = int(np.sum(eigenvalues > _TOL["rtol_rank"] * eigenvalues.max()))
+    assert rank == expected_rank
+
+
+def _ordered_numeric_cov(res, df, *, at, pdf):
+    """（変数, カテゴリ）の効果`β_l · w_j`を数値微分して`J Σ Jᵀ`を組む（順序モデル）。
+
+    `w_j = mean(f(τ_{j-1} - η) - f(τ_j - η))`（`f`は密度、端は`f(±∞) = 0`）。`at`が`"mean"`・
+    `"median"`のときは代表点での値。`(効果, 共分散)`を返す。
+    """
+    x = np.column_stack([df[name].to_numpy() for name in X])
+    k, n_categories = len(X), len(res.categories)
+    names = res.param_names
+    theta = np.array([res.params[name] for name in names])
+    cov_theta = np.array(
+        [[res.cov_params[a][b] for b in names] for a in names]
+    )
+    if at == "overall":
+        rows = x
+    else:
+        reducer = np.mean if at == "mean" else np.median
+        rows = reducer(x, axis=0).reshape(1, k)
+
+    def effects(t):
+        beta, tau = t[:k], t[k:]
+        eta = rows @ beta
+        edges = np.concatenate([[-np.inf], tau, [np.inf]])
+        weights = [
+            np.mean(pdf(edges[j] - eta) - pdf(edges[j + 1] - eta))
+            for j in range(n_categories)
+        ]
+        return np.array([b * w for b in beta for w in weights])
+
+    step = 1e-6
+    jac = np.empty((k * n_categories, len(theta)))
+    for m in range(len(theta)):
+        up, down = theta.copy(), theta.copy()
+        up[m] += step
+        down[m] -= step
+        jac[:, m] = (effects(up) - effects(down)) / (2.0 * step)
+    return effects(theta), jac @ cov_theta @ jac.T
+
+
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize("cov_type", COV_TYPES)
+@pytest.mark.parametrize(
+    ("fit", "pdf"),
+    [(_ordered_logit, logistic.pdf), (_ordered_probit, norm.pdf)],
+    ids=["ordered-logit", "ordered-probit"],
+)
+def test_ordered_marginal_effects_cov_matches_numerical_delta_method(
+    fit, pdf, cov_type, at, panel_df
+):
+    res = fit(panel_df, **_fit_options(cov_type))
+    effects, expected = _ordered_numeric_cov(res, panel_df, at=at, pdf=pdf)
+    reported = [row["effect"] for row in res.marginal_effects(at=at)]
+    assert_dict_close(
+        dict(enumerate(effects)),
+        dict(enumerate(reported)),
+        "effect",
+        rtol=_TOL["rtol_numerical_delta_method"],
+        atol=_TOL["atol_numerical_delta_method"],
+    )
+    cov = res.marginal_effects_cov(at=at)
+    keys = list(cov)
+    for i, a in enumerate(keys):
+        for j, b in enumerate(keys):
+            assert_close(
+                cov[a][b],
+                float(expected[i, j]),
+                f"marginal_effects_cov/{a}/{b}",
+                rtol=_TOL["rtol_numerical_delta_method"],
+                atol=_TOL["atol_numerical_delta_method"],
+            )

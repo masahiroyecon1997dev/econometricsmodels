@@ -248,7 +248,12 @@ class CraggDonaldResult:
 
     The critical values are tabulated for a limited number of endogenous
     variables and excluded instruments. Outside the table the statistic is
-    still valid and the corresponding field is `None`.
+    still valid and the corresponding field is `None`. With more than 30
+    excluded instruments the critical values are `None` and are not
+    extrapolated; they are taken from Tables 1 and 2 of the working-paper
+    version of Stock and Yogo (2005), NBER Technical Working Paper 284
+    (https://www.nber.org/papers/t0284), which stop at 30 excluded
+    instruments.
 
     Attributes are read-only, but the critical values are plain dicts: do
     not modify them in place, and note that the instance is therefore not

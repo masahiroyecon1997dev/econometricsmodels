@@ -77,7 +77,7 @@ BINARY_CHOICE_VALUES = {
     "lr_df",
     "pseudo_r_squared",
 }
-BINARY_CHOICE_METHODS = {"pred_table"}
+BINARY_CHOICE_METHODS = {"pred_table", "marginal_effects_cov"}
 # 順序モデルは2値モデルの適合度（閾値だけのモデルとのLR検定）に、カテゴリと閾値の構造を足す。
 ORDERED_VALUES = {
     *BINARY_CHOICE_VALUES,
@@ -85,7 +85,7 @@ ORDERED_VALUES = {
     "cutpoints",
     "cutpoint_names",
 }
-ORDERED_METHODS = {"pred_table"}
+ORDERED_METHODS = {"pred_table", "marginal_effects_cov"}
 # 閾値の識別の診断は、Pythonラッパーが`cutpoint_identification_check()`として公開し、
 # `_lib`側は線形予測子の範囲`linear_index_range()`だけを返す。
 ORDERED_WRAPPER_METHODS = {"cutpoint_identification_check"}
@@ -99,7 +99,7 @@ TOBIT_VALUES = {
     "wald_dist",
     "wald_df",
 }
-TOBIT_METHODS = {"censoring_fit_check"}
+TOBIT_METHODS = {"censoring_fit_check", "marginal_effects_cov"}
 
 SPECIFIC_VALUES = {
     "Logit": BINARY_CHOICE_VALUES,

@@ -312,7 +312,8 @@ pub struct WLSResult {
     /// tests read the column to rebuild `sqrt(w)`. `Some` for every result a user holds: `fit()`
     /// sets it, and so does `IV`'s `fit` for the first-stage results of a weighted fit.
     weight_name: Option<String>,
-    /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
     /// does not read. `WLS.fit()` attaches it after building the result, and so does `IV`'s `fit` for the
     /// first-stage results of a weighted fit (the same `DataFrame` object as the `IVResult`'s, not a

@@ -3,6 +3,7 @@
 use super::overid::OverIdTest;
 use crate::iv::common::{IvError, IvInput, hcat};
 use crate::shared::instrumental_variables;
+use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
 /// Sargan過剰識別検定（docs/spec/iv-spec.md 3.5節）。構造残差`e`を全操作変数
@@ -31,6 +32,7 @@ pub(super) fn sargan_test(
     let sigma2 = ssr / (input.nobs() as f64);
     let test = instrumental_variables::sargan_test(z, residuals, sigma2, df)?;
     Ok(OverIdTest {
+        kind: OverIdKind::Sargan,
         statistic: test.statistic,
         p_value: test.p_value,
         df,

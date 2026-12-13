@@ -188,7 +188,7 @@ A value that is not in `levels` (a typo, or a level that was never seen) gets 0 
 
 ## Diagnostics: White test for heteroskedasticity
 
-`OLSResults.white_test()` is a post-estimation diagnostic: it is never computed by `fit()`, and you call it when you want it. It regresses the squared residuals on the independent variables, their squares and their pairwise products. `statistic="lm"` (default) returns the LM version `n * R²` (chi-squared); `statistic="f"` returns the F version of the same auxiliary regression.
+`OLSResults.white_test()` is a post-estimation diagnostic: it is never computed by `fit()`, and you call it when you want it. It regresses the squared residuals on the independent variables, their squares and their pairwise products. `statistic="lm"` (default) returns the LM version `n * R²` (chi-squared); `statistic="f"` returns the F version of the same auxiliary regression. This test and the other diagnostics below read the columns they need from the copy of the data that `fit()` kept, so changes you make to your DataFrame after `fit()` are not seen (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)).
 
 ```python
 result = OLS(df, y="y", x=["x1", "x2"]).fit()  # two regressors

@@ -2,7 +2,9 @@
 //! `overall_w_and_s`・`at_point_w_and_s`に相当する部分と、それを使ってデルタ法で限界効果を組み立てる関数。
 
 use super::target::{MarginalEffectsTarget, target_w_and_s};
-use crate::nonlinear::common::{MarginalEffects, MleError, validate_confidence_level};
+use crate::nonlinear::common::{
+    MarginalEffects, MleError, delta_method_cov, validate_confidence_level,
+};
 use crate::shared::inference;
 use crate::shared::normal::StandardNormal;
 use faer::Mat;
@@ -123,7 +125,6 @@ pub(super) fn marginal_effects_from_tobit_w_s(
     let z_crit = inference::critical_value(&normal, confidence_level);
 
     let k_constant = usize::from(has_intercept);
-    let k_plus_1 = k + 1;
     let mut out_param_names = Vec::with_capacity(k - k_constant);
     let mut out_dydx = Vec::with_capacity(k - k_constant);
     let mut std_errors = Vec::with_capacity(k - k_constant);
@@ -132,15 +133,10 @@ pub(super) fn marginal_effects_from_tobit_w_s(
     let mut conf_lower = Vec::with_capacity(k - k_constant);
     let mut conf_upper = Vec::with_capacity(k - k_constant);
 
-    for j in k_constant..k {
-        let jac_row = &jacobian[j];
-        let mut var_j = 0.0;
-        for a in 0..k_plus_1 {
-            for b in 0..k_plus_1 {
-                var_j += jac_row[a] * (*cov_params.get(a, b)) * jac_row[b];
-            }
-        }
-        let se = var_j.sqrt();
+    let cov = delta_method_cov(&jacobian[k_constant..], cov_params);
+
+    for (i, j) in (k_constant..k).enumerate() {
+        let se = (*cov.get(i, i)).sqrt();
         let stat = inference::compute_inference_stat(&normal, dydx[j], se, z_crit);
 
         out_param_names.push(param_names[j].clone());
@@ -160,5 +156,74 @@ pub(super) fn marginal_effects_from_tobit_w_s(
         p_values,
         conf_lower,
         conf_upper,
+        cov,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 限界効果の共分散は`(β, σ)`の`(k+1)×(k+1)`の共分散から、`σ`の列を含むヤコビアンで作る。
+    /// 各要素を定義式で組み直して照合し、`β`と`σ`の共分散・`σ`の分散が効くこと（落とすと値が
+    /// 変わること）も確かめる。切片あり（出力は`k-1`行）で、対角の平方根が標準誤差。
+    #[test]
+    fn marginal_effects_cov_includes_the_sigma_column_of_the_jacobian() {
+        let param_names = vec!["const".to_string(), "x1".to_string(), "x2".to_string()];
+        let beta = vec![0.5, -0.3, 0.2];
+        let (w, s_beta, s_sigma) = (0.4, vec![0.1, -0.05, 0.02], 0.07);
+        // `(β, σ)`の共分散。`σ`の行・列を非零にしてある（正定値であればよい）。
+        let raw = [
+            [0.04, 0.001, -0.002, 0.003],
+            [0.001, 0.02, 0.0005, -0.004],
+            [-0.002, 0.0005, 0.01, 0.002],
+            [0.003, -0.004, 0.002, 0.05],
+        ];
+        let cov_params = Mat::from_fn(4, 4, |i, j| raw[i][j]);
+        let effects = marginal_effects_from_tobit_w_s(
+            TobitMarginalEffectsInputs {
+                param_names: &param_names,
+                has_intercept: true,
+                k: 3,
+                beta: &beta,
+                cov_params: &cov_params,
+            },
+            w,
+            &s_beta,
+            s_sigma,
+            0.95,
+        )
+        .unwrap();
+        assert_eq!(effects.param_names(), ["x1".to_string(), "x2".to_string()]);
+        let cov = effects.cov();
+        assert_eq!((cov.nrows(), cov.ncols()), (2, 2));
+
+        let jac = |j: usize| -> Vec<f64> {
+            let mut row: Vec<f64> = (0..3)
+                .map(|m| beta[j] * s_beta[m] + if j == m { w } else { 0.0 })
+                .collect();
+            row.push(beta[j] * s_sigma);
+            row
+        };
+        let quad = |a: &[f64], b: &[f64], use_sigma: bool| -> f64 {
+            let n = if use_sigma { 4 } else { 3 };
+            let mut total = 0.0;
+            for m in 0..n {
+                for l in 0..n {
+                    total += a[m] * raw[m][l] * b[l];
+                }
+            }
+            total
+        };
+        for (a, ja) in [1usize, 2].into_iter().enumerate() {
+            for (b, jb) in [1usize, 2].into_iter().enumerate() {
+                let expected = quad(&jac(ja), &jac(jb), true);
+                assert!((*cov.get(a, b) - expected).abs() < 1e-12);
+                // `σ`を落とした行列とは値が違う（`σ`の項が実際に効いている）
+                let without_sigma = quad(&jac(ja), &jac(jb), false);
+                assert!((expected - without_sigma).abs() > 1e-6);
+            }
+            assert!((cov.get(a, a).sqrt() - effects.std_errors()[a]).abs() < 1e-12);
+        }
+    }
 }

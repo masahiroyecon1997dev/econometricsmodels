@@ -431,7 +431,9 @@ class WLSResults:
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the independent variables and the weight
-        column from the data passed to `fit()`.
+        column from the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
 
         Args:
             statistic: `"lm"` (default) for the LM version
@@ -504,8 +506,10 @@ class WLSResults:
         them. The test does not depend on `cov_type`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables and the weight column from the
-        data passed to `fit()`.
+        `fit()`. It re-reads the variables and the weight column from
+        the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
 
         Args:
             variables: List of column names of the data passed to `fit()`
@@ -585,7 +589,9 @@ class WLSResults:
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the independent variables, the weight column
-        and the `time` column from the data passed to `fit()`.
+        and the `time` column from the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
 
         The row order is never assumed to be the time order, so there is
         no default for `time`. Only the order of the `time` values is
@@ -657,7 +663,8 @@ class WLSResults:
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It uses only the weighted residuals, so it does not
         depend on `cov_type` or on the regressors; only the weight
-        column is read again from the data passed to `fit()`.
+        column is read again from the copy of the data kept at
+        `fit()`. It does not estimate the model again.
 
         Returns:
             The test result, a `JarqueBeraTestResult`: `distribution` is
@@ -722,7 +729,9 @@ class WLSResults:
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the model's independent variables and the
-        weight column from the data passed to `fit()`.
+        weight column from the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
 
         Args:
             powers: The powers of the fitted values to add: a tuple or
@@ -812,10 +821,12 @@ class WLSResults:
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the independent variables, the weight column
-        and the `time` column from the data passed to `fit()`. The row order is never
-        assumed to be the time order, so `time` is required; only the
-        order of its values is used. A cross-sectional data set has no
-        meaningful order.
+        and the `time` column from the copy of the data kept at `fit()`.
+        It uses the residuals stored by `fit()` and does not
+        estimate the model again.
+        The row order is never assumed to be the time order, so `time`
+        is required; only the order of its values is used. A
+        cross-sectional data set has no meaningful order.
 
         Args:
             time: Name of a column of the data passed to `fit()` that

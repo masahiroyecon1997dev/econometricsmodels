@@ -76,7 +76,7 @@ Use [FE](fe.md) when every regressor is exogenous once the effects are removed. 
 
 ## Two-way effects and the fixed effects themselves
 
-Pass the time period as the second column of `effects` to add time effects. `fixed_effects()` recovers the effect of every group of every column in `effects`, with the same reference groups as [`FE.fixed_effects()`](fe.md#two-way-effects). It uses the actual endogenous regressors with the estimated coefficients, and it re-reads the data passed to `fit()` on every call:
+Pass the time period as the second column of `effects` to add time effects. `fixed_effects()` recovers the effect of every group of every column in `effects`, with the same reference groups as [`FE.fixed_effects()`](fe.md#two-way-effects). It uses the actual endogenous regressors with the estimated coefficients, and it re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model again on every call:
 
 ```python
 two_way = FEIV(
@@ -99,6 +99,7 @@ The diagnostics are the same as in [IV](iv.md#diagnostics-and-first-stage-result
 
 ```python
 print(result.weak_instrument_f_statistics)  # {"endog": ...}
+print(result.overid_test)  # "sargan"
 print(result.overid_statistic, result.overid_p_value)  # Sargan, because cov_type is "classical" (the default)
 print(result.wu_hausman_statistic, result.wu_hausman_p_value)
 
@@ -109,14 +110,14 @@ print(first_stage["endog"].fixed_effects())
 
 How to read them is the same as for `IV` (see [Diagnostics and first-stage results](iv.md#diagnostics-and-first-stage-results)): a weak-instrument F below about 10 signals weak instruments, a small p-value of the overidentification test (Sargan or Hansen J) signals an invalid instrument or a misspecified model, and a small Wu-Hausman p-value supports treating the regressor as endogenous. The differences from `IV` are:
 
-- **Overidentification with 2SLS.** As in `IV`, the test follows `cov_type`: the Sargan statistic with `"classical"`, and the Hansen J statistic with the robust weight (`"hc1"` to `"hc3"`) or the cluster weight (`"cluster"`). It differs from `IV` in two ways: for `cov_type="dk"`, which `IV` does not have, the statistic is `None`, and the Sargan and robust-weight statistics are corrected for the degrees of freedom used by the absorbed fixed effects. As in `IV`, it is also `None` when the weight matrix is singular, for example with `"cluster"` and fewer clusters than the exogenous regressors plus excluded instruments. On a panel the errors are usually correlated within an entity over time, so prefer `cov_type="cluster"`; the robust weight does not allow for that correlation. See [Definitions: FEIV](../methods/fe_iv.md#overidentification-overid_statistic).
+- **Overidentification with 2SLS.** `overid_test` (`"sargan"` or `"hansen_j"`) says which test `overid_statistic` is. As in `IV`, the test follows `cov_type`: the Sargan statistic with `"classical"`, and the Hansen J statistic with the robust weight (`"hc1"` to `"hc3"`) or the cluster weight (`"cluster"`). It differs from `IV` in two ways: for `cov_type="dk"`, which `IV` does not have, the statistic is `None`, and the Sargan and robust-weight statistics are corrected for the degrees of freedom used by the absorbed fixed effects. As in `IV`, it is also `None` when the weight matrix is singular, for example with `"cluster"` and fewer clusters than the exogenous regressors plus excluded instruments. On a panel the errors are usually correlated within an entity over time, so prefer `cov_type="cluster"`; the robust weight does not allow for that correlation. See [Definitions: FEIV](../methods/fe_iv.md#overidentification-overid_statistic).
 - **Degrees of freedom.** Every statistic is computed from the within-transformed data. The diagnostics count the absorbed fixed effects, with exceptions for the cluster forms: the Hansen J statistic with the cluster weight is not adjusted for them, and the cluster Kleibergen-Paap and effective F statistics do not count the effects nested in the clusters. With \(n\) observations and \(n_{\text{abs}}\) absorbed fixed-effect parameters (the sum of the values of `n_groups`, less one for every column of `effects` after the first), the Sargan statistic uses the error variance \(\hat\varepsilon'\hat\varepsilon/(n - n_{\text{abs}})\) and the partial F has \(n - l - n_{\text{abs}}\) residual degrees of freedom, where \(l\) is the number of exogenous regressors plus instruments. [Definitions: FEIV](../methods/fe_iv.md#degrees-of-freedom-of-the-diagnostics) gives the count for each diagnostic.
 - **First stage.** `first_stage()` returns one [`FEResults`](../api/fe.md) per endogenous variable, in the order of `x_endog`, with the same fixed effects and `cov_type` as the structural equation. Its overall F statistic is `None`: it is not computed for a first stage.
 - **Fit statistics.** The structural R² statistics (`r_squared_within`, `r_squared_between`, `r_squared_overall`) are computed from the structural residuals, so they can be low or negative. `FEIV` has no log-likelihood, AIC or BIC.
 
 ## Weak-instrument diagnostics, post-estimation
 
-`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields. `fit()` never computes them; each re-reads the data passed to `fit()` and estimates the model again, so it costs about as much as `fit()`.
+`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields. `fit()` never computes them; each re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model again, so it costs about as much as `fit()`.
 
 ```python
 cd = result.cragg_donald()
@@ -205,7 +206,7 @@ Both estimators have the same fields and methods, except that with `estimator="2
 
 ## Exogeneity and instrument validity, post-estimation
 
-`c_stat()` is a method, not a field: `fit()` never computes it. It tests whether endogenous regressors in `variables` are in fact exogenous and whether excluded instruments in `instruments` are valid, as the difference of two Hansen J statistics. It works with both estimators. It re-reads the data passed to `fit()` and estimates the model twice, so it costs about as much as `fit()`. Keep that data unchanged.
+`c_stat()` is a method, not a field: `fit()` never computes it. It tests whether endogenous regressors in `variables` are in fact exogenous and whether excluded instruments in `instruments` are valid, as the difference of two Hansen J statistics. It works with both estimators. It re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model twice, and costs at most about as much as `fit()`.
 
 ```python
 exogeneity = gmm.c_stat(variables=["endog"])

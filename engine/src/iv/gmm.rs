@@ -73,6 +73,7 @@
 use crate::iv::common::{IvError, IvEstimate, IvInput};
 use crate::linear::ols::CovType;
 use crate::shared::inference;
+use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
 mod c_statistic;
@@ -317,6 +318,12 @@ impl GmmEstimator {
     /// （`docs/spec/iv-spec.md`3.5節、`fit()`のdocコメント参照）。
     pub fn hansen_j_statistic(&self) -> Option<f64> {
         self.hansen_j_statistic
+    }
+
+    /// 過剰識別検定の種類。GMMは常に`HansenJ`（古典重み・1段階でSargan統計量と値が一致しても式はHansen J）。
+    /// `hansen_j_statistic()`が`None`のときだけ`None`。
+    pub fn hansen_j_kind(&self) -> Option<OverIdKind> {
+        self.hansen_j_statistic.map(|_| OverIdKind::HansenJ)
     }
 
     /// Hansen J検定の自由度（χ²）。`hansen_j_statistic()`と同じ条件で`None`。

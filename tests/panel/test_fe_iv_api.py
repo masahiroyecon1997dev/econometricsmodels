@@ -243,6 +243,73 @@ def test_two_sls_overid_equals_gmm_hansen_j_of_the_same_weight(
     _assert_close(two_sls[1], gmm[1], "overid_p_value")
 
 
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({}, "sargan"),
+        ({"cov_type": "classical"}, "sargan"),
+        ({"cov_type": "hc1"}, "hansen_j"),
+        ({"cov_type": "hc2"}, "hansen_j"),
+        ({"cov_type": "hc3"}, "hansen_j"),
+        ({"cov_type": "cluster", "cluster": "entity"}, "hansen_j"),
+        ({"estimator": "gmm"}, "hansen_j"),
+        (
+            {"estimator": "gmm", "gmm_type": "one_step"},
+            "hansen_j",
+        ),
+        (
+            {"estimator": "gmm", "gmm_weight_type": "classical"},
+            "hansen_j",
+        ),
+    ],
+)
+def test_overid_test_names_the_test_of_overid_statistic(
+    data, options, expected
+):
+    result = FEIV(
+        data,
+        y="y",
+        x_exog=["x1"],
+        x_endog=["a"],
+        instruments=["z1", "z2", "z3"],
+        effects=["entity"],
+        options=FEIVOptions(**options),
+    ).fit()
+    assert result.overid_statistic is not None
+    assert result.overid_test == expected
+    assert pickle.loads(pickle.dumps(result)).overid_test == expected
+
+
+def test_overid_test_is_none_exactly_when_overid_statistic_is_none(
+    data, long_data
+):
+    def fit(frame, instruments, **options):
+        return FEIV(
+            frame,
+            y="y",
+            x_exog=["x1"],
+            x_endog=["a"],
+            instruments=instruments,
+            effects=["entity"],
+            options=FEIVOptions(**options),
+        ).fit()
+
+    results = [
+        fit(data, ["z1"]),  # 丁度識別
+        fit(data, ["z1"], estimator="gmm"),
+        fit(long_data, ["z1", "z2", "z3"], cov_type="dk", dk_time="time"),
+        fit(
+            data.with_columns(three=pl.col("entity") % 3),
+            ["z1", "z2", "z3"],
+            cov_type="cluster",
+            cluster="three",
+        ),
+    ]
+    for result in results:
+        assert result.overid_statistic is None
+        assert result.overid_test is None
+
+
 def test_two_sls_overid_is_none_for_driscoll_kraay(long_data):
     assert _overid(long_data, cov_type="dk", dk_time="time") == (
         None,

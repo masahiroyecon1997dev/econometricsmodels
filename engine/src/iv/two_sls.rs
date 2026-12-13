@@ -60,6 +60,7 @@
 use crate::iv::common::{IvError, IvEstimate, IvInput};
 use crate::linear::ols::CovType;
 use crate::shared::inference;
+use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
 mod cov;
@@ -123,6 +124,8 @@ pub struct TwoSlsEstimator {
     wu_hausman_p_value: Option<f64>,
     /// Wu-Hausman検定のF分布の自由度`(分子, 分母)`。`wu_hausman_statistic`と同じ条件で`None`。
     wu_hausman_df: Option<(usize, usize)>,
+    /// `overid_statistic`がどの検定の値か。`overid_statistic`が`None`のときだけ`None`。
+    overid_kind: Option<OverIdKind>,
     /// 過剰識別検定（`docs/spec/iv-spec.md`3.5節）の統計量。`cov_type=Classical`はSargan、
     /// それ以外は`cov_type`に対応するロバストなHansen J。丁度識別（自由度
     /// `len(instruments) - len(x_endog)`が0）、または`cov_type=Cluster`でクラスター数が全操作変数の数
@@ -190,6 +193,12 @@ impl TwoSlsEstimator {
     /// Wu-Hausman内生性検定のp値。`wu_hausman_statistic()`と同じ条件で`None`。
     pub fn wu_hausman_p_value(&self) -> Option<f64> {
         self.wu_hausman_p_value
+    }
+
+    /// `overid_statistic()`がどの検定の値か。`cov_type=Classical`は`Sargan`、それ以外は`HansenJ`。
+    /// `overid_statistic()`が`None`のときだけ`None`。
+    pub fn overid_kind(&self) -> Option<OverIdKind> {
+        self.overid_kind
     }
 
     /// 過剰識別検定の統計量。`cov_type=Classical`はSargan、それ以外は`cov_type`に対応する

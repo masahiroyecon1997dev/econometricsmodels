@@ -25,9 +25,9 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    BuiltMleInput, MleColumnSpec, OrderedMarginalEffectsResult, extract_mle_columns,
-    mle_error_to_pyerr, parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default,
-    solver_name,
+    BuiltMleInput, MARGINAL_EFFECTS_COV_LEVEL, MleColumnSpec, OrderedMarginalEffectsCov,
+    OrderedMarginalEffectsResult, extract_mle_columns, mle_error_to_pyerr,
+    parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default, solver_name,
 };
 use crate::shared::augment::append_predicted_columns;
 use crate::shared::column_extraction::SelectedData;
@@ -333,7 +333,8 @@ pub struct OrderedLogitResult {
     pub solver: String,
     /// Not exposed to Python; only `predict`/`augment`/`pred_table` read it.
     fitted: OrderedLogitFitted,
-    /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted columns to it, so every column is kept, including the ones the model
     /// does not read.
     source_data: Py<PyAny>,
@@ -528,6 +529,34 @@ impl OrderedLogitResult {
                 .detach(|| self.fitted.marginal_effects(at, confidence_level))
                 .map_err(mle_error_to_pyerr)?;
             Ok(OrderedMarginalEffectsResult::from_engine(&effects))
+        })
+    }
+
+    /// Covariance matrix of the marginal effects (delta method, `J Sigma J'`) as
+    /// `(param_names, categories, rows)`: one row and column per (column of `x`, category), in
+    /// the order of `marginal_effects()`. The matrix is singular (the effects of a column sum
+    /// to zero over the categories). It does not depend on `confidence_level`.
+    ///
+    /// # Errors
+    /// - `at` is not one of `"overall"`, `"mean"`, `"median"` (case-insensitive):
+    ///   `ValidationError`
+    #[pyo3(signature = (at="overall".to_string()))]
+    fn marginal_effects_cov(
+        &self,
+        py: Python<'_>,
+        at: String,
+    ) -> PyResult<OrderedMarginalEffectsCov> {
+        guard(|| {
+            let at = parse_marginal_effects_at(&at)?;
+            let result = py
+                .detach(|| self.fitted.marginal_effects(at, MARGINAL_EFFECTS_COV_LEVEL))
+                .map_err(mle_error_to_pyerr)?;
+            let effects = result.effects();
+            Ok((
+                effects.param_names().to_vec(),
+                result.categories().to_vec(),
+                mat_to_rows(effects.cov()),
+            ))
         })
     }
 }

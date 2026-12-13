@@ -112,6 +112,13 @@ new_data = pl.DataFrame({"x1": [1.0, 2.0]})
 predicted = result.predict(new_data=new_data, target="expected_observed")
 ```
 
+`marginal_effects_cov()` returns the covariance matrix of the effects of `marginal_effects()`, as a dictionary of dictionaries keyed by variable name, in the same way as `cov_params`: the covariance of the effects of `a` and `b` is `result.marginal_effects_cov()["a"]["b"]`, and the square roots of its diagonal are the `std_error` column of `marginal_effects()` for the same `at` and `target`. The constant term and `"sigma"` are excluded. With it you can test a combination of effects: the variance of the difference between the effects of `a` and `b` is `cov["a"]["a"] + cov["b"]["b"] - 2 * cov["a"]["b"]`.
+
+```python
+cov = result.marginal_effects_cov(target="expected_observed")
+print(cov["x1"]["x1"] ** 0.5)  # the standard error of the effect of x1
+```
+
 `augment()` takes the same `target`/`new_data` arguments as `predict()`, but returns a polars DataFrame instead of a Series. The appended column is named `"predicted_{target}"` (e.g. `"predicted_expected_observed"`), since `predict()`'s meaning depends on `target` — this also lets you call `augment()` once per `target` on the same DataFrame without a column name collision.
 
 ```python

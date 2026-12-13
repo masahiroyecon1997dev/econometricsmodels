@@ -164,6 +164,11 @@ pub struct IVResult {
     /// because `x_endog` always has at least one variable.
     #[pyo3(get)]
     pub weak_instrument_f_df_denom: Option<usize>,
+    /// Which test `overid_statistic` holds: `"sargan"` or `"hansen_j"` (the formula used, not
+    /// the value: `estimator="gmm"` is always `"hansen_j"`). `None` exactly when
+    /// `overid_statistic` is `None`.
+    #[pyo3(get)]
+    pub overid_test: Option<String>,
     /// Overidentification test statistic. For `estimator="2sls"` it follows `cov_type`:
     /// the Sargan statistic with `"classical"`, otherwise the Hansen J statistic with the
     /// weight matrix of the covariance (`"hc0"` to `"hc3"` give the same value: the weight
@@ -386,6 +391,7 @@ crate::shared::pickle::impl_pickle_state!(IVResult {
     weak_instrument_f_statistics,
     weak_instrument_f_df_num,
     weak_instrument_f_df_denom,
+    overid_test,
     overid_statistic,
     overid_p_value,
     overid_df,
@@ -462,7 +468,8 @@ impl IVResult {
     /// critical values where they are tabulated.
     ///
     /// A post-estimation diagnostic: never computed by `fit()`. It re-reads the variables from
-    /// the data passed to `fit()`. Homoskedastic, so it does not depend on `cov_type`. With one
+    /// the copy of the data kept at `fit()` and recomputes the statistic on every call. Homoskedastic, so it does not
+    /// depend on `cov_type`. With one
     /// endogenous variable it equals the partial F-statistic in `weak_instrument_f_statistics`.
     /// The same for `estimator="2sls"` and `estimator="gmm"`.
     ///

@@ -25,8 +25,9 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    BuiltMleInput, MarginalEffectsResult, MleColumnSpec, extract_mle_columns, mle_error_to_pyerr,
-    parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default, solver_name,
+    BuiltMleInput, MARGINAL_EFFECTS_COV_LEVEL, MarginalEffectsResult, MleColumnSpec,
+    extract_mle_columns, mle_error_to_pyerr, parse_marginal_effects_at, predict_out_of_sample,
+    resolve_mle_tol_default, solver_name,
 };
 use crate::shared::augment::append_predicted_column;
 use crate::shared::column_extraction::{SelectedData, x_column_names};
@@ -353,7 +354,8 @@ pub struct ProbitResult {
     /// Not exposed to Python; only `predict`/`pred_table`/`marginal_effects` read it
     /// (`LogitResult`の`fitted`と同じ位置づけ、コメント参照)。
     fitted: ProbitFitted,
-    /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
     /// does not read.
     source_data: Py<PyAny>,
@@ -529,6 +531,29 @@ impl ProbitResult {
                 .map_err(mle_error_to_pyerr)?;
 
             Ok(MarginalEffectsResult::from_engine(&effects))
+        })
+    }
+
+    /// Covariance matrix of the marginal effects (delta method, `J Sigma J'`), as
+    /// `(param_names, rows)`. The names are those of `marginal_effects()` (no intercept) and
+    /// the matrix is `m x m` in that order. It does not depend on `confidence_level`, so
+    /// `marginal_effects` is evaluated at a fixed level and only the matrix is kept.
+    ///
+    /// # Errors
+    /// - `at` is not one of `"overall"`, `"mean"`, `"median"` (case-insensitive):
+    ///   `ValidationError`
+    #[pyo3(signature = (at="overall".to_string()))]
+    fn marginal_effects_cov(
+        &self,
+        py: Python<'_>,
+        at: String,
+    ) -> PyResult<(Vec<String>, Vec<Vec<f64>>)> {
+        guard(|| {
+            let at = parse_marginal_effects_at(&at)?;
+            let effects = py
+                .detach(|| self.fitted.marginal_effects(at, MARGINAL_EFFECTS_COV_LEVEL))
+                .map_err(mle_error_to_pyerr)?;
+            Ok((effects.param_names().to_vec(), mat_to_rows(effects.cov())))
         })
     }
 }

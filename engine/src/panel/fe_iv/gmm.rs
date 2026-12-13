@@ -67,6 +67,7 @@ use crate::panel::fe::{
 use crate::shared::effective_f::EffectiveF;
 use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::KleibergenPaap;
+use crate::shared::overid_kind::OverIdKind;
 use crate::shared::weak_instruments::CraggDonald;
 
 mod c_statistic;
@@ -401,6 +402,12 @@ impl FeGmmEstimator {
     /// Hansen J過剰識別検定の統計量（`J = (Z̃'ẽ)'S⁻¹(Z̃'ẽ)`）。丁度識別・内生変数なしは`None`。
     pub fn hansen_j_statistic(&self) -> Option<f64> {
         self.hansen_j.map(|test| test.statistic)
+    }
+
+    /// 過剰識別検定の種類。GMMは常に`HansenJ`（古典重み・1段階でSargan統計量と値が一致しても式はHansen J）。
+    /// `hansen_j_statistic()`が`None`のときだけ`None`。
+    pub fn hansen_j_kind(&self) -> Option<OverIdKind> {
+        self.hansen_j.map(|_| OverIdKind::HansenJ)
     }
 
     /// Hansen J検定のp値（`χ²(df)`の上側確率）。丁度識別・内生変数なしは`None`。

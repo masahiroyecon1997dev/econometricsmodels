@@ -37,6 +37,7 @@ from econometricsmodels import (
     Tobit,
     TobitOptions,
 )
+from scipy.optimize import linprog
 
 from benchmark.nonlinear.constants import (
     MLE_COV_TYPES,
@@ -982,6 +983,131 @@ def test_dummy_on_both_censored_and_uncensored_rows_is_not_separated():
     res = Tobit(df, y="y", x=["x", "d"]).fit()
 
     assert res.converged is True
+
+
+def _separation_exists(
+    df: pl.DataFrame, cols: list[str], lower: float | None, upper: float | None
+) -> bool:
+    """scipyの線形計画で、打ち切りの有無の分離方向が存在するかを独立に判定する。
+
+    `θ`で非打ち切りは`x'θ=0`、下限は`x'θ<=0`、上限は`x'θ>=0`、`|θ_j|<=1`のもとで、
+    打ち切り行の`s·x'θ`の和（`s`は下限で-1、上限で+1）を最大化し、正なら分離。
+    """
+    x = np.column_stack(
+        [np.ones(df.height)] + [df[c].to_numpy() for c in cols]
+    )
+    y = df["y"].to_numpy()
+    sign = np.zeros(df.height)
+    if lower is not None:
+        sign[y == lower] = -1.0
+    if upper is not None:
+        sign[y == upper] = 1.0
+    free = sign == 0.0
+    res = linprog(
+        -(sign[:, None] * x).sum(axis=0),
+        A_ub=-(sign[~free, None] * x[~free]),
+        b_ub=np.zeros(int((~free).sum())),
+        A_eq=x[free],
+        b_eq=np.zeros(int(free.sum())),
+        bounds=[(-1.0, 1.0)] * x.shape[1],
+        method="highs",
+    )
+    return bool(res.status == 0 and -res.fun > 1e-7)
+
+
+def _random_censored_dataset(seed: int) -> pl.DataFrame:
+    """2つのダミーを持つ小標本（下限0・上限2で両側打ち切り）。"""
+    rng = np.random.default_rng(seed)
+    n = 40
+    x = rng.normal(size=n)
+    y = np.clip(0.3 + 0.8 * x + rng.normal(size=n), 0.0, 2.0)
+    # ダミーは打ち切りの行に偏らせ、内部の行にも稀に置く（分離する・しないが混ざる）。
+    censored = (y == 0.0) | (y == 2.0)
+    d1 = (rng.random(n) < np.where(censored, 0.5, 0.02)).astype(float)
+    d2 = (rng.random(n) < np.where(censored, 0.4, 0.02)).astype(float)
+    return pl.DataFrame({"y": y, "x": x, "d1": d1, "d2": d2})
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_separation_verdict_matches_an_independent_linear_program(seed):
+    """検出の有無が、scipyのLPによる独立な判定と、両側打ち切りの小標本で一致する。
+
+    分離なら`CENSORING_SEPARATION_DETECTED`、そうでなければ収束して返る。ダミーが
+    下限の行だけ・上限の行だけ・両方・内部の行にもある場合が乱数で混ざる。
+    """
+    df = _random_censored_dataset(seed)
+    cols = ["x", "d1", "d2"]
+    options = TobitOptions(lower=0.0, upper=2.0)
+
+    if _separation_exists(df, cols, 0.0, 2.0):
+        with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+            Tobit(df, y="y", x=cols, options=options).fit()
+    else:
+        assert Tobit(df, y="y", x=cols, options=options).fit().converged
+
+
+def test_separation_is_detected_for_an_upper_bound_only():
+    """上限だけの打ち切り（`lower=None`）でも、上限の行の一部だけのダミーを検出する。"""
+    df = _dummy_on_part_of_censored_rows().with_columns(y=-pl.col("y"))
+
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(
+            df,
+            y="y",
+            x=["x", "d"],
+            options=TobitOptions(lower=None, upper=0.0),
+        ).fit()
+
+
+def test_separation_is_detected_with_two_sided_censoring():
+    """両側打ち切りで、下限の行の一部だけのダミーを検出する。"""
+    df = _dummy_on_part_of_censored_rows().with_columns(
+        y=pl.col("y").clip(upper_bound=2.0)
+    )
+
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(
+            df,
+            y="y",
+            x=["x", "d"],
+            options=TobitOptions(lower=0.0, upper=2.0),
+        ).fit()
+
+
+def test_dummy_on_lower_and_upper_censored_rows_is_not_separated():
+    """同じダミーが下限と上限の両方の行にあると、`θ_d`の符号が衝突して分離しない。"""
+    base = _dummy_on_part_of_censored_rows()
+    df = base.with_columns(y=pl.col("y").clip(upper_bound=2.0)).with_columns(
+        d=pl.when(pl.col("y") == 2.0).then(1.0).otherwise(pl.col("d"))
+    )
+    assert (df.filter(pl.col("y") == 2.0)["d"] == 1.0).all()
+    assert (df.filter(pl.col("y") == 0.0)["d"] == 1.0).any()
+
+    res = Tobit(
+        df, y="y", x=["x", "d"], options=TobitOptions(lower=0.0, upper=2.0)
+    ).fit()
+
+    assert res.converged is True
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "hc0", "hc1"])
+def test_separated_fit_without_raising_reports_unconverged_for_every_cov_type(
+    cov_type,
+):
+    """`raise_on_non_convergence=False`なら、どの`cov_type`でも推定結果を返し`converged=False`。"""
+    df = _dummy_on_part_of_censored_rows()
+
+    res = Tobit(
+        df,
+        y="y",
+        x=["x", "d"],
+        options=TobitOptions(
+            raise_on_non_convergence=False, cov_type=cov_type
+        ),
+    ).fit()
+
+    assert res.converged is False
+    assert math.isfinite(res.params["x"])
 
 
 def test_quasi_separation_tiny_noise_converges_to_true_values():

@@ -299,10 +299,7 @@ mod tests {
                     false
                 }
             };
-            let flags: Vec<bool> = {
-                let mut dummy = dummy;
-                (0..300).map(|i| dummy(i)).collect()
-            };
+            let flags: Vec<bool> = { (0..300).map(dummy).collect() };
             let (x, y) = censored_data(300, &|i| flags[i], &kind);
             assert_eq!(check_censoring(&x, &y, true), Ok(true), "{overlap_rows}");
         }

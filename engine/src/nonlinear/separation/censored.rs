@@ -199,4 +199,48 @@ mod tests {
             assert!((a - b).abs() < 1e-9, "objective {a} vs {b}");
         }
     }
+
+    /// 行の有効・無効と符号を、打ち切りの境界の組ごとに固定する。観測は順に
+    /// 下限（0）・上限（1）・内部（0.5）。
+    fn active_rows(lower: Option<f64>, upper: Option<f64>, has_intercept: bool) -> Vec<bool> {
+        let a = [1.0, 2.0, 3.0];
+        let x = if has_intercept {
+            design(&[&a])
+        } else {
+            Mat::from_fn(3, 1, |i, _| a[i])
+        };
+        let y = response(&[0.0, 1.0, 0.5]);
+        let (_, scale) = standardize_columns(&x, has_intercept);
+        let rows = CensoredRows::new(&x, &scale, &y, lower, upper);
+        (0..rows.n_rows()).map(|r| rows.is_active(r)).collect()
+    }
+
+    #[test]
+    fn rows_follow_the_censoring_side_of_each_observation() {
+        // 各観測の行は（`+x`の行, `-x`の行）。下限は`-x`だけ、上限は`+x`だけ、内部は両方。
+        let both = [false, true, true, false, true, true];
+        assert_eq!(active_rows(Some(0.0), Some(1.0), true), both);
+        assert_eq!(active_rows(Some(0.0), Some(1.0), false), both);
+        // 上限が無いと、`y=1`は内部の観測として両方の行が有効になる。
+        assert_eq!(
+            active_rows(Some(0.0), None, true),
+            [false, true, true, true, true, true]
+        );
+        // 下限が無いと、`y=0`は内部の観測になる。
+        assert_eq!(
+            active_rows(None, Some(1.0), true),
+            [true, true, true, false, true, true]
+        );
+    }
+
+    #[test]
+    fn zero_rows_are_inactive_and_have_zero_margin() {
+        // 切片なしで`x=0`の観測は零ベクトルの行になり、制約にもマージンにも使わない。
+        let x = Mat::from_fn(3, 1, |i, _| [0.0, 2.0, 3.0][i]);
+        let y = response(&[0.5, 0.0, 0.5]);
+        let (_, scale) = standardize_columns(&x, false);
+        let rows = CensoredRows::new(&x, &scale, &y, Some(0.0), None);
+        assert!(!rows.is_active(0) && !rows.is_active(1));
+        assert_eq!(rows.margins(&[1.0])[..2], [0.0, 0.0]);
+    }
 }

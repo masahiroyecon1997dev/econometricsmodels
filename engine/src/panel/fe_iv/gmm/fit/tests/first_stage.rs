@@ -14,6 +14,7 @@ use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::kernel::HacKernel;
+use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
 fn assert_close(actual: f64, expected: f64, rtol: f64, label: &str) {
     assert!(
@@ -101,33 +102,39 @@ struct Compared {
 /// 弱操作変数の部分F・自由度・Cragg-Donald・Kleibergen-Paap・有効Fが、FE-2SLSと一致する。
 #[test]
 fn weak_instrument_diagnostics_equal_those_of_fe_2sls() {
-    let mut compared = Compared::default();
-    for structure in STRUCTURES {
-        for cov_type in cov_types(structure) {
-            let two_sls = fe_2sls(structure, cov_type.clone());
-            for (gmm_label, gmm_type) in gmm_types(structure) {
-                let label = format!("{structure}/{cov_type:?}/{gmm_label}");
-                let (input, effects) = model(structure);
-                let gmm = fit_with(input, effects, gmm_type, cov_type.clone()).unwrap();
-                weak_instrument_matches(&gmm, &two_sls, &label, &mut compared);
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "weak_instrument_diagnostics_equal_those_of_fe_2sls",
+        || {
+            let mut compared = Compared::default();
+            for structure in STRUCTURES {
+                for cov_type in cov_types(structure) {
+                    let two_sls = fe_2sls(structure, cov_type.clone());
+                    for (gmm_label, gmm_type) in gmm_types(structure) {
+                        let label = format!("{structure}/{cov_type:?}/{gmm_label}");
+                        let (input, effects) = model(structure);
+                        let gmm = fit_with(input, effects, gmm_type, cov_type.clone()).unwrap();
+                        weak_instrument_matches(&gmm, &two_sls, &label, &mut compared);
+                    }
+                }
             }
-        }
-    }
-    // 両方が`Err`で比較が空振りしていない（有効Fは内生変数が1個のときだけ定義される）。
-    assert!(
-        compared.cragg_donald > 50,
-        "Cragg-Donald compared {}",
-        compared.cragg_donald
-    );
-    assert!(
-        compared.kleibergen_paap > 50,
-        "KP compared {}",
-        compared.kleibergen_paap
-    );
-    assert!(
-        compared.effective_f > 50,
-        "effective F compared {}",
-        compared.effective_f
+            // 両方が`Err`で比較が空振りしていない（有効Fは内生変数が1個のときだけ定義される）。
+            assert!(
+                compared.cragg_donald > 50,
+                "Cragg-Donald compared {}",
+                compared.cragg_donald
+            );
+            assert!(
+                compared.kleibergen_paap > 50,
+                "KP compared {}",
+                compared.kleibergen_paap
+            );
+            assert!(
+                compared.effective_f > 50,
+                "effective F compared {}",
+                compared.effective_f
+            );
+        },
     );
 }
 
@@ -193,116 +200,137 @@ fn weak_instrument_matches(
 /// Wu-Hausmanが、FE-2SLSと一致する（補助回帰は最小二乗で、GMMの点推定・重みに依らない）。
 #[test]
 fn wu_hausman_equals_that_of_fe_2sls() {
-    for structure in STRUCTURES {
-        for cov_type in cov_types(structure) {
-            let two_sls = fe_2sls(structure, cov_type.clone());
-            for (gmm_label, gmm_type) in gmm_types(structure) {
-                let label = format!("{structure}/{cov_type:?}/{gmm_label}");
-                let (input, effects) = model(structure);
-                let gmm = fit_with(input, effects, gmm_type, cov_type.clone()).unwrap();
-                assert_eq!(gmm.wu_hausman_df(), two_sls.wu_hausman_df(), "{label}");
-                assert_eq!(
-                    gmm.wu_hausman_statistic().is_some(),
-                    two_sls.wu_hausman_statistic().is_some(),
-                    "{label}"
-                );
-                if let (Some(a), Some(b)) =
-                    (gmm.wu_hausman_statistic(), two_sls.wu_hausman_statistic())
-                {
-                    assert_close(a, b, 1e-12, &format!("{label}: statistic"));
-                }
-                if let (Some(a), Some(b)) = (gmm.wu_hausman_p_value(), two_sls.wu_hausman_p_value())
-                {
-                    assert_close(a, b, 1e-10, &format!("{label}: p-value"));
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "wu_hausman_equals_that_of_fe_2sls",
+        || {
+            for structure in STRUCTURES {
+                for cov_type in cov_types(structure) {
+                    let two_sls = fe_2sls(structure, cov_type.clone());
+                    for (gmm_label, gmm_type) in gmm_types(structure) {
+                        let label = format!("{structure}/{cov_type:?}/{gmm_label}");
+                        let (input, effects) = model(structure);
+                        let gmm = fit_with(input, effects, gmm_type, cov_type.clone()).unwrap();
+                        assert_eq!(gmm.wu_hausman_df(), two_sls.wu_hausman_df(), "{label}");
+                        assert_eq!(
+                            gmm.wu_hausman_statistic().is_some(),
+                            two_sls.wu_hausman_statistic().is_some(),
+                            "{label}"
+                        );
+                        if let (Some(a), Some(b)) =
+                            (gmm.wu_hausman_statistic(), two_sls.wu_hausman_statistic())
+                        {
+                            assert_close(a, b, 1e-12, &format!("{label}: statistic"));
+                        }
+                        if let (Some(a), Some(b)) =
+                            (gmm.wu_hausman_p_value(), two_sls.wu_hausman_p_value())
+                        {
+                            assert_close(a, b, 1e-10, &format!("{label}: p-value"));
+                        }
+                    }
                 }
             }
-        }
-    }
+        },
+    );
 }
 
 /// 第一段階の推定量は、FE-2SLSに渡すものと係数・残差・標準誤差が一致する（GMMの`fit`は第一段階を
 /// 点推定の後に回すが、第一段階は第二段階の推定量に依らない）。
 #[test]
 fn first_stages_equal_those_of_fe_2sls() {
-    for structure in STRUCTURES {
-        for cov_type in cov_types(structure) {
-            let (input, effects) = model(structure);
-            let two_sls_cov = cluster_on_entity(cov_type.clone(), &input.index().effect_codes()[0]);
-            let (_, two_sls_stages) = FeTwoSlsEstimator::fit_with_first_stages(
-                input,
-                effects,
-                two_sls_cov,
-                0.95,
-                &Default::default(),
-                |name, stage| (name.to_string(), stage),
-            )
-            .unwrap();
-            let (input, effects) = model(structure);
-            let (_, gmm_stages) = fit_with_stages(
-                input,
-                effects,
-                two_step(entity_weight(structure)),
-                cov_type.clone(),
-            )
-            .unwrap();
-            assert_eq!(gmm_stages.len(), two_sls_stages.len(), "{structure}");
-            for ((gmm_name, gmm), (name, two_sls)) in gmm_stages.iter().zip(&two_sls_stages) {
-                let label = format!("{structure}/{cov_type:?}/{name}");
-                assert_eq!(gmm_name, name, "{label}");
-                assert_eq!(
-                    gmm.within_input().param_names(),
-                    two_sls.within_input().param_names(),
-                    "{label}"
-                );
-                assert_eq!(gmm.f_statistic(), None, "{label}: no overall test");
-                for i in 0..gmm.params().nrows() {
-                    assert_close(
-                        *gmm.params().get(i, 0),
-                        *two_sls.params().get(i, 0),
-                        1e-14,
-                        &format!("{label}: coefficient {i}"),
-                    );
-                    assert_close(
-                        *gmm.std_errors().get(i, 0),
-                        *two_sls.std_errors().get(i, 0),
-                        1e-14,
-                        &format!("{label}: standard error {i}"),
-                    );
-                }
-                for i in 0..gmm.residuals().nrows() {
-                    assert_eq!(
-                        gmm.residuals().get(i, 0),
-                        two_sls.residuals().get(i, 0),
-                        "{label}: residual {i}"
-                    );
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "first_stages_equal_those_of_fe_2sls",
+        || {
+            for structure in STRUCTURES {
+                for cov_type in cov_types(structure) {
+                    let (input, effects) = model(structure);
+                    let two_sls_cov =
+                        cluster_on_entity(cov_type.clone(), &input.index().effect_codes()[0]);
+                    let (_, two_sls_stages) = FeTwoSlsEstimator::fit_with_first_stages(
+                        input,
+                        effects,
+                        two_sls_cov,
+                        0.95,
+                        &Default::default(),
+                        |name, stage| (name.to_string(), stage),
+                    )
+                    .unwrap();
+                    let (input, effects) = model(structure);
+                    let (_, gmm_stages) = fit_with_stages(
+                        input,
+                        effects,
+                        two_step(entity_weight(structure)),
+                        cov_type.clone(),
+                    )
+                    .unwrap();
+                    assert_eq!(gmm_stages.len(), two_sls_stages.len(), "{structure}");
+                    for ((gmm_name, gmm), (name, two_sls)) in gmm_stages.iter().zip(&two_sls_stages)
+                    {
+                        let label = format!("{structure}/{cov_type:?}/{name}");
+                        assert_eq!(gmm_name, name, "{label}");
+                        assert_eq!(
+                            gmm.within_input().param_names(),
+                            two_sls.within_input().param_names(),
+                            "{label}"
+                        );
+                        assert_eq!(gmm.f_statistic(), None, "{label}: no overall test");
+                        for i in 0..gmm.params().nrows() {
+                            assert_close(
+                                *gmm.params().get(i, 0),
+                                *two_sls.params().get(i, 0),
+                                1e-14,
+                                &format!("{label}: coefficient {i}"),
+                            );
+                            assert_close(
+                                *gmm.std_errors().get(i, 0),
+                                *two_sls.std_errors().get(i, 0),
+                                1e-14,
+                                &format!("{label}: standard error {i}"),
+                            );
+                        }
+                        for i in 0..gmm.residuals().nrows() {
+                            assert_eq!(
+                                gmm.residuals().get(i, 0),
+                                two_sls.residuals().get(i, 0),
+                                "{label}: residual {i}"
+                            );
+                        }
+                    }
                 }
             }
-        }
-    }
+        },
+    );
 }
 
 /// 内生変数の数だけ第一段階が`consume`に渡され、`x_endog`の順に名前が付く。
 #[test]
 fn one_first_stage_per_endogenous_variable_in_order() {
-    let (input, effects) = model("two_endogenous");
-    let (gmm, stages) = fit_with_stages(
-        input,
-        effects,
-        two_step(FeWeightType::Classical),
-        FeCovType::Classical,
-    )
-    .unwrap();
-    assert_eq!(stages.len(), 2);
-    let names: Vec<&str> = gmm
-        .weak_instrument_f_statistics()
-        .iter()
-        .map(|(name, _)| name.as_str())
-        .collect();
-    assert_eq!(names, ["x2", "x3"]);
-    // 第一段階の被説明変数は内生変数で、回帰子は`x_exog`、操作変数の順。
-    assert_eq!(
-        stages[0].1.within_input().param_names(),
-        ["x1", "z1", "z2", "z3"]
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "one_first_stage_per_endogenous_variable_in_order",
+        || {
+            let (input, effects) = model("two_endogenous");
+            let (gmm, stages) = fit_with_stages(
+                input,
+                effects,
+                two_step(FeWeightType::Classical),
+                FeCovType::Classical,
+            )
+            .unwrap();
+            assert_eq!(stages.len(), 2);
+            let names: Vec<&str> = gmm
+                .weak_instrument_f_statistics()
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect();
+            assert_eq!(names, ["x2", "x3"]);
+            // 第一段階の被説明変数は内生変数で、回帰子は`x_exog`、操作変数の順。
+            assert_eq!(
+                stages[0].1.within_input().param_names(),
+                ["x1", "z1", "z2", "z3"]
+            );
+        },
     );
 }
 
@@ -310,30 +338,36 @@ fn one_first_stage_per_endogenous_variable_in_order() {
 /// 検証の後）: クラスター重みの列の長さが観測数と違えば、第一段階を回さずに`fit`が失敗する。
 #[test]
 fn gmm_errors_are_reported_before_the_first_stage_is_run() {
-    let (input, effects) = model("one_way");
-    let labels: Vec<String> = (0..39).map(|r| format!("g{}", r % 5)).collect();
-    let mut calls = 0;
-    let result = FeGmmEstimator::fit_with_first_stages(
-        input,
-        effects,
-        two_step(FeWeightType::Cluster {
-            groups: GroupCodes::from_labels_without_keys(&labels),
-        }),
-        true,
-        FeCovType::Classical,
-        0.95,
-        &Default::default(),
-        |_, _| calls += 1,
-    );
-    assert_eq!(
-        result.err(),
-        Some(PanelError::Common(CommonError::ClusterDimensionMismatch {
-            groups_rows: 39,
-            n: 40
-        }))
-    );
-    assert_eq!(
-        calls, 0,
-        "the first stage must not run after a weight validation error"
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "gmm_errors_are_reported_before_the_first_stage_is_run",
+        || {
+            let (input, effects) = model("one_way");
+            let labels: Vec<String> = (0..39).map(|r| format!("g{}", r % 5)).collect();
+            let mut calls = 0;
+            let result = FeGmmEstimator::fit_with_first_stages(
+                input,
+                effects,
+                two_step(FeWeightType::Cluster {
+                    groups: GroupCodes::from_labels_without_keys(&labels),
+                }),
+                true,
+                FeCovType::Classical,
+                0.95,
+                &Default::default(),
+                |_, _| calls += 1,
+            );
+            assert_eq!(
+                result.err(),
+                Some(PanelError::Common(CommonError::ClusterDimensionMismatch {
+                    groups_rows: 39,
+                    n: 40
+                }))
+            );
+            assert_eq!(
+                calls, 0,
+                "the first stage must not run after a weight validation error"
+            );
+        },
     );
 }

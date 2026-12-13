@@ -16,6 +16,7 @@ use crate::panel::fe::{FeCovType, FeEffects, FixedEffects};
 use crate::panel::fe_iv::gmm::{FeGmmEstimator, FeGmmType, FeWeightType};
 use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
 /// 次元ごとの`水準 → 効果`。
 fn effect_maps(fixed: FixedEffects) -> Vec<BTreeMap<String, f64>> {
@@ -93,99 +94,120 @@ fn structural_residual(estimator: &FeGmmEstimator) -> Vec<f64> {
 /// 復元した効果が正規方程式を満たす: 残差から効果の和を引いたものが、各次元の各水準で和が0。
 #[test]
 fn the_effects_project_the_structural_residual_onto_the_effect_dummies() {
-    for structure in STRUCTURES {
-        for (label, gmm_type) in gmm_types(structure) {
-            let (input, effects) = model(structure);
-            let estimator = fit_with(input, effects, gmm_type, FeCovType::Classical).unwrap();
-            let maps = effect_maps(estimator.fixed_effects().unwrap());
-            let dimensions = dimension_labels(structure);
-            assert_eq!(maps.len(), dimensions.len(), "{structure}/{label}");
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "the_effects_project_the_structural_residual_onto_the_effect_dummies",
+        || {
+            for structure in STRUCTURES {
+                for (label, gmm_type) in gmm_types(structure) {
+                    let (input, effects) = model(structure);
+                    let estimator =
+                        fit_with(input, effects, gmm_type, FeCovType::Classical).unwrap();
+                    let maps = effect_maps(estimator.fixed_effects().unwrap());
+                    let dimensions = dimension_labels(structure);
+                    assert_eq!(maps.len(), dimensions.len(), "{structure}/{label}");
 
-            let residual = structural_residual(&estimator);
-            let rest: Vec<f64> = (0..residual.len())
-                .map(|i| {
-                    residual[i]
-                        - maps
-                            .iter()
-                            .zip(&dimensions)
-                            .map(|(map, labels)| map[&labels[i]])
-                            .sum::<f64>()
-                })
-                .collect();
-            let scale = residual.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
-            for (d, labels) in dimensions.iter().enumerate() {
-                let mut sums: BTreeMap<&String, f64> = BTreeMap::new();
-                for (i, group) in labels.iter().enumerate() {
-                    *sums.entry(group).or_default() += rest[i];
-                }
-                for (group, sum) in sums {
-                    assert!(
-                        sum.abs() <= 1e-9 * scale.max(1.0),
-                        "{structure}/{label}: dimension {d}, group {group}: sum {sum}"
-                    );
+                    let residual = structural_residual(&estimator);
+                    let rest: Vec<f64> = (0..residual.len())
+                        .map(|i| {
+                            residual[i]
+                                - maps
+                                    .iter()
+                                    .zip(&dimensions)
+                                    .map(|(map, labels)| map[&labels[i]])
+                                    .sum::<f64>()
+                        })
+                        .collect();
+                    let scale = residual.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
+                    for (d, labels) in dimensions.iter().enumerate() {
+                        let mut sums: BTreeMap<&String, f64> = BTreeMap::new();
+                        for (i, group) in labels.iter().enumerate() {
+                            *sums.entry(group).or_default() += rest[i];
+                        }
+                        for (group, sum) in sums {
+                            assert!(
+                                sum.abs() <= 1e-9 * scale.max(1.0),
+                                "{structure}/{label}: dimension {d}, group {group}: sum {sum}"
+                            );
+                        }
+                    }
                 }
             }
-        }
-    }
+        },
+    );
 }
 
 /// `OneStep`の係数は2SLSと同じなので、効果もFE-2SLSの`fixed_effects()`と一致する（基準化を含む）。
 #[test]
 fn one_step_effects_equal_those_of_fe_2sls() {
-    for structure in STRUCTURES {
-        let (input, effects) = model(structure);
-        let gmm = fit_with(input, effects, FeGmmType::OneStep, FeCovType::Classical).unwrap();
-        let (input, effects) = model(structure);
-        let two_sls = FeTwoSlsEstimator::fit(input, effects, FeCovType::Classical, 0.95).unwrap();
-        let (a, b) = (
-            effect_maps(gmm.fixed_effects().unwrap()),
-            effect_maps(two_sls.fixed_effects()),
-        );
-        assert_eq!(a.len(), b.len(), "{structure}");
-        for (d, (a, b)) in a.iter().zip(&b).enumerate() {
-            assert_eq!(
-                a.keys().collect::<Vec<_>>(),
-                b.keys().collect::<Vec<_>>(),
-                "{structure}: dimension {d}"
-            );
-            for (group, value) in a {
-                assert!(
-                    (value - b[group]).abs() <= 1e-9 * b[group].abs().max(1.0),
-                    "{structure}: dimension {d}, group {group}: {value} vs {}",
-                    b[group]
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "one_step_effects_equal_those_of_fe_2sls",
+        || {
+            for structure in STRUCTURES {
+                let (input, effects) = model(structure);
+                let gmm =
+                    fit_with(input, effects, FeGmmType::OneStep, FeCovType::Classical).unwrap();
+                let (input, effects) = model(structure);
+                let two_sls =
+                    FeTwoSlsEstimator::fit(input, effects, FeCovType::Classical, 0.95).unwrap();
+                let (a, b) = (
+                    effect_maps(gmm.fixed_effects().unwrap()),
+                    effect_maps(two_sls.fixed_effects()),
                 );
+                assert_eq!(a.len(), b.len(), "{structure}");
+                for (d, (a, b)) in a.iter().zip(&b).enumerate() {
+                    assert_eq!(
+                        a.keys().collect::<Vec<_>>(),
+                        b.keys().collect::<Vec<_>>(),
+                        "{structure}: dimension {d}"
+                    );
+                    for (group, value) in a {
+                        assert!(
+                            (value - b[group]).abs() <= 1e-9 * b[group].abs().max(1.0),
+                            "{structure}: dimension {d}, group {group}: {value} vs {}",
+                            b[group]
+                        );
+                    }
+                }
             }
-        }
-    }
+        },
+    );
 }
 
 /// 過剰識別で重みがロバストなら係数が2SLSと違うので、効果も違う（GMMの係数で復元している）。
 #[test]
 fn effects_follow_the_gmm_coefficients_not_the_2sls_ones() {
-    let gmm = fit_with(
-        one_way_input(),
-        FeEffects::OneWay,
-        two_step(FeWeightType::Robust),
-        FeCovType::Classical,
-    )
-    .unwrap();
-    let two_sls = FeTwoSlsEstimator::fit(
-        one_way_input(),
-        FeEffects::OneWay,
-        FeCovType::Classical,
-        0.95,
-    )
-    .unwrap();
-    let (a, b) = (
-        effect_maps(gmm.fixed_effects().unwrap()),
-        effect_maps(two_sls.fixed_effects()),
-    );
-    let largest_difference = a[0]
-        .iter()
-        .map(|(group, value)| (value - b[0][group]).abs())
-        .fold(0.0_f64, f64::max);
-    assert!(
-        largest_difference > 1e-6,
-        "the robust-weight GMM coefficients must differ from 2SLS: {largest_difference}"
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "effects_follow_the_gmm_coefficients_not_the_2sls_ones",
+        || {
+            let gmm = fit_with(
+                one_way_input(),
+                FeEffects::OneWay,
+                two_step(FeWeightType::Robust),
+                FeCovType::Classical,
+            )
+            .unwrap();
+            let two_sls = FeTwoSlsEstimator::fit(
+                one_way_input(),
+                FeEffects::OneWay,
+                FeCovType::Classical,
+                0.95,
+            )
+            .unwrap();
+            let (a, b) = (
+                effect_maps(gmm.fixed_effects().unwrap()),
+                effect_maps(two_sls.fixed_effects()),
+            );
+            let largest_difference = a[0]
+                .iter()
+                .map(|(group, value)| (value - b[0][group]).abs())
+                .fold(0.0_f64, f64::max);
+            assert!(
+                largest_difference > 1e-6,
+                "the robust-weight GMM coefficients must differ from 2SLS: {largest_difference}"
+            );
+        },
     );
 }

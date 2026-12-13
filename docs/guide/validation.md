@@ -321,7 +321,6 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 - `cluster` is set although neither `cov_type` nor (with `estimator="gmm"`) `gmm_weight_type` uses it. Neither does with the defaults.
 - `cov_type="cluster"` or `gmm_weight_type="cluster"` is set without `cluster`; no column of `effects` is used instead.
 - With the cluster weight, there are too few clusters for the weight matrix: `fit()` needs at least as many clusters as the columns of the exogenous regressors and instruments when overidentified, and one more than that when just identified.
-- With `cov_type="cluster"` or `"dk"`, there are not more clusters or periods than slope coefficients.
 
 **RE**
 
@@ -337,7 +336,8 @@ Not an error: unlike FE, RE accepts a time-invariant regressor, and a regressor 
 
 **FE, FEIV, RE**
 
-- `cov_type="dk"` without `dk_time` (neither borrows a column of `effects` for it), with an unknown `dk_kernel`, with an invalid `dk_bandwidth` (outside 0 to the number of periods minus 1, or not a whole number with the Bartlett or Parzen kernel), with too few time periods for the number of coefficients tested, or with a degenerate two-period structure.
+- `cov_type="dk"` without `dk_time` (neither borrows a column of `effects` for it), with an unknown `dk_kernel`, with an invalid `dk_bandwidth` (outside 0 to the number of periods minus 1, or not a whole number with the Bartlett or Parzen kernel), or with a degenerate two-period structure.
+- `cov_type="dk"` with no more distinct `dk_time` periods `T` than slope coefficients (`DK_PERIODS_NOT_ABOVE_COEFFICIENTS`). The period scores sum to zero, so the Driscoll-Kraay covariance of the slopes has rank at most `T - 1` for every kernel and bandwidth. It is singular when `T` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined.
 - `cov_type="cluster"` with two clusters in which every entity (and, with two-way effects, every period) is observed exactly once in each: the covariance is identically zero (`CLUSTER_TWO_GROUPS_DEGENERATE`).
 
 ## When `ComputationError` is raised

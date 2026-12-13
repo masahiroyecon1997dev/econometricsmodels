@@ -2756,7 +2756,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"cov_type="dk" needs more time periods than jointly tested coefficients: dk_time has {n_periods} periods for {n_coefficients} coefficient(s); at least {min_periods} are needed."#,
+        message: r#"cov_type="dk" needs more time periods than slope coefficients: with {n_periods} periods for {n_coefficients} slope coefficient(s), the Driscoll-Kraay covariance is singular. At least {min_periods} periods are needed."#,
         hint: Some(
             r#"Use a dk_time column with more distinct periods, remove regressors, or set a different cov_type."#,
         ),

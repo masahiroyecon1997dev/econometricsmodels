@@ -14,6 +14,11 @@ from benchmark.common.reference.normalize import (
     normalize_names,
 )
 from benchmark.common.reference.r import resolve_hac_lag, run_r
+from benchmark.iv.constants import (
+    PGMM_COEFFICIENT_NAMES,
+    PGMM_FORMULA,
+    PGMM_PARAM_ORDER,
+)
 
 _R_SCRIPT = Path(__file__).resolve().parent / "run_ivreg.R"
 _GMM_R_SCRIPT = Path(__file__).resolve().parent / "run_momentfit.R"
@@ -135,6 +140,45 @@ def run_momentfit_r(
     if lag is not None:
         result["hac_lag"] = lag
     return result
+
+
+_PGMM_R_SCRIPT = Path(__file__).resolve().parent / "run_pgmm.R"
+
+
+def run_pgmm_r(csv_path: Path, model: str) -> dict:
+    """`run_pgmm.R`を呼び、`plm::pgmm`（階差GMM、第1段階の重みは単位行列）の係数・標準誤差・
+    分散共分散行列・全体のWald統計量・Sargan統計量（2段階はHansen Jと同じ定義）を得る。
+
+    2段階（`model="twosteps"`）の分散はWindmeijer補正済みで、1段階（`"onestep"`）は個体でクラスターした
+    ロバストな分散。係数名は本実装に写した階差式の列名（`PGMM_COEFFICIENT_NAMES`）に直し、
+    本実装の`param_names`の並び（`PGMM_PARAM_ORDER`）に揃える。
+
+    Args:
+        csv_path: 列`id`・`t`・`y`・`x`の動的パネルのCSV。
+        model: `"onestep"`または`"twosteps"`。
+    """
+    raw = run_r(_PGMM_R_SCRIPT, csv_path, PGMM_FORMULA, model)
+    pgmm_name = {v: k for k, v in PGMM_COEFFICIENT_NAMES.items()}
+
+    def ordered(values: dict) -> dict:
+        return {name: values[pgmm_name[name]] for name in PGMM_PARAM_ORDER}
+
+    return {
+        "params": ordered(raw["params"]),
+        "std_errors": ordered(raw["std_errors"]),
+        "cov_params": {
+            row: {
+                col: raw["cov_params"][pgmm_name[row]][pgmm_name[col]]
+                for col in PGMM_PARAM_ORDER
+            }
+            for row in PGMM_PARAM_ORDER
+        },
+        "nobs": raw["nobs"],
+        "hansen_j_statistic": raw["hansen_j_statistic"],
+        "hansen_j_df": raw["hansen_j_df"],
+        "wald_statistic": raw["wald_statistic"],
+        "wald_df": raw["wald_df"],
+    }
 
 
 _C_STAT_R_SCRIPT = Path(__file__).resolve().parent / "run_momentfit_c_stat.R"

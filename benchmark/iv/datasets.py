@@ -463,3 +463,42 @@ if __name__ == "__main__":
 
     scenario_arg = sys.argv[1] if len(sys.argv) > 1 else "baseline"
     preview_dataset(scenario_arg, generate_iv_dataset)
+
+
+# ── Windmeijer補正の外部照合用の動的パネル（`plm::pgmm`と照合する） ────────────────
+#
+# `y_it = ρ y_{i,t-1} + β x_it + η_i + e_it`（`x`は`η`と相関する外生変数、`e`は`x`に依存する
+# 不均一分散）。階差を取った式`Δy_it`を`Δy_{i,t-1}`と`Δx_it`で説明し、操作変数は`y_{i,1..t-2}`
+# （各期・各ラグを別の列にした標準のArellano-Bond操作変数）と`Δx_it`。`plm::pgmm`の階差GMMと
+# 同じ推定問題になり、`IV(estimator="gmm")`に写せる（`tests/support/_iv_windmeijer_helpers.py`）。
+WINDMEIJER_PANEL_RHO = 0.5
+WINDMEIJER_PANEL_BETA = 0.8
+
+# シナリオ: 個体数`n`・期数`t`・乱数のシード。`baseline`は操作変数11本（階差式の4期×ラグ10本と
+# `Δx`）、`short`は4本（階差式の2期×ラグ3本と`Δx`）で、操作変数の数が違う2つの過剰識別。
+WINDMEIJER_PANEL_SCENARIOS = {
+    "baseline": {"n": 120, "t": 6, "seed": 20241},
+    "short": {"n": 80, "t": 4, "seed": 20242},
+}
+
+
+def generate_windmeijer_panel(scenario: str) -> pl.DataFrame:
+    """Windmeijer補正の外部照合用の動的パネル（列`id`・`t`・`y`・`x`、個体・期の順）を生成する。"""
+    spec = WINDMEIJER_PANEL_SCENARIOS[scenario]
+    rng = np.random.default_rng(spec["seed"])
+    rows: list[tuple[int, int, float, float]] = []
+    for i in range(spec["n"]):
+        eta = rng.normal()
+        y_prev = eta + rng.normal()
+        for t in range(1, spec["t"] + 1):
+            x = 0.5 * eta + rng.normal()
+            e = rng.normal() * (0.6 + 0.5 * abs(x))
+            y = (
+                WINDMEIJER_PANEL_RHO * y_prev
+                + WINDMEIJER_PANEL_BETA * x
+                + eta
+                + e
+            )
+            rows.append((i, t, y, x))
+            y_prev = y
+    return pl.DataFrame(rows, schema=["id", "t", "y", "x"], orient="row")

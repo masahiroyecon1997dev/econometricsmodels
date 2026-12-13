@@ -128,6 +128,10 @@ pub struct IVResult {
     /// lowercase): `"one_step"`, `"two_step"` or `"iterated"`. `None` for `estimator="2sls"`.
     #[pyo3(get)]
     pub gmm_type: Option<String>,
+    /// Whether the Windmeijer (2005) correction was applied to `cov_params` (echoes
+    /// `IVOptions.windmeijer`). Always `False` for `estimator="2sls"`.
+    #[pyo3(get)]
+    pub windmeijer: bool,
     #[pyo3(get)]
     pub wald_statistic: f64,
     #[pyo3(get)]
@@ -376,6 +380,7 @@ crate::shared::pickle::impl_pickle_state!(IVResult {
     estimator,
     gmm_weight_type,
     gmm_type,
+    windmeijer,
     wald_statistic,
     wald_p_value,
     wald_dist,

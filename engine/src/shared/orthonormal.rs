@@ -275,6 +275,11 @@ impl OrthonormalDesign {
         (self.q, self.r)
     }
 
+    /// 上三角の因子`R`（k×k）。
+    pub(crate) fn r_factor(&self) -> &Mat<f64> {
+        &self.r
+    }
+
     /// k×kの単位行列。meat構築部品に`xtx_inv`として渡す（`Q'Q = I`）。
     pub(crate) fn identity(&self) -> Mat<f64> {
         Mat::identity(self.r.nrows(), self.r.nrows())

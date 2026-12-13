@@ -1,9 +1,11 @@
 //! `IVOptions`の文字列オプションの解釈（値）と検査（組合せ）。
 
 use crate::linear::common::{CovKind, parse_cov_kind, require_hac_time};
+use crate::shared::errors::user_error;
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::{reject_unused_option, require_cluster};
 use engine::shared::error::ClusterSetting;
+use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use pyo3::prelude::*;
 
 use super::options::IVOptions;
@@ -99,6 +101,12 @@ impl IvOptionValues {
         self.is_gmm() && self.gmm_type != GmmKind::OneStep
     }
 
+    /// Windmeijer補正が定義される組み合わせか: `estimator="gmm"`・`gmm_type="two_step"`で、重みが
+    /// `robust`・`cluster`・`hac`（`classical`は`S`がスカラー倍にしか依存せず補正が0）。
+    fn uses_windmeijer(&self) -> bool {
+        self.is_gmm() && self.gmm_type == GmmKind::TwoStep && self.weight != WeightKind::Classical
+    }
+
     fn is_iterated(&self) -> bool {
         self.is_gmm() && self.gmm_type == GmmKind::Iterated
     }
@@ -172,6 +180,10 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
 ///   `estimator="gmm"`のときのみ。さらに`gmm_weight_type`は`gmm_type`が
 ///   `"two_step"`/`"iterated"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`
 ///   は`"iterated"`のときのみ使われる。
+/// - `windmeijer`: `estimator="gmm"`・`gmm_type="two_step"`で`gmm_weight_type`が`robust`・
+///   `cluster`・`hac`のときのみ（それ以外は`OPTION_UNUSED`）。さらに`cov_type`が重みと対応しない
+///   （`robust`は`hc0`・`hc1`、`cluster`は`cluster`、`hac`は`hac`以外）と
+///   `WINDMEIJER_COV_TYPE_MISMATCH`。
 /// - `cluster`/`hac_lags`/`hac_time`: `cov_type`と`gmm_weight_type`の両方から参照される
 ///   ため、どちらか一方でも使えば有効（`gmm_weight_type`側は重み行列を使うときのみ）。
 /// - `hac_time`・`cluster`の必須: `cov_type`が要求するものが先、`gmm_weight_type`が要求する
@@ -184,6 +196,7 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
     const GMM: &str = "estimator=\"gmm\"";
     const GMM_WEIGHTED: &str = "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\")";
     const GMM_ITERATED: &str = "estimator=\"gmm\" and gmm_type=\"iterated\"";
+    const WINDMEIJER_CONDITION: &str = "estimator=\"gmm\", gmm_type=\"two_step\" and gmm_weight_type in (\"robust\", \"cluster\", \"hac\")";
     // 重み行列は`gmm_type`が`two_step`/`iterated`のときだけ使われる（`GMM_WEIGHTED`）。
     const CLUSTER_CONDITION: &str = "cov_type=\"cluster\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\") and gmm_weight_type=\"cluster\")";
     const HAC_CONDITION: &str = "cov_type=\"hac\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\") and gmm_weight_type=\"hac\")";
@@ -224,6 +237,13 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
     )?;
 
     reject_unused_option(
+        "windmeijer",
+        options.windmeijer,
+        values.uses_windmeijer(),
+        WINDMEIJER_CONDITION,
+    )?;
+
+    reject_unused_option(
         "cluster",
         options.cluster.is_some(),
         values.cov == CovKind::Cluster || (uses_weight && values.weight == WeightKind::Cluster),
@@ -255,7 +275,35 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
     if uses_weight && values.weight == WeightKind::Cluster {
         require_cluster(options.cluster.as_deref(), ClusterSetting::GmmWeightType)?;
     }
+    if options.windmeijer {
+        check_windmeijer_cov_type(values)?;
+    }
     Ok(())
+}
+
+/// `windmeijer=True`のとき、`cov_type`が重み（`gmm_weight_type`）と対応することを検査する。補正は、
+/// `Ω̂`が重み行列`S`と同じ形の効率的GMMの分散への補正なので、`robust`は`hc0`・`hc1`、`cluster`は
+/// `cluster`、`hac`は`hac`に限る（`cluster`・`hac_lags`・`hac_time`は`cov_type`と重みで共用なので、
+/// 同じ列・ラグ・時系列順になる）。`hc2`・`hc3`はレバレッジ補正が重み行列の形にならない。
+/// `uses_windmeijer`を通った後（重みは`robust`・`cluster`・`hac`）に呼ぶ。
+fn check_windmeijer_cov_type(values: &IvOptionValues) -> PyResult<()> {
+    let allowed: &[&str] = match values.weight {
+        WeightKind::Robust => &["hc0", "hc1"],
+        WeightKind::Cluster => &["cluster"],
+        WeightKind::Hac => &["hac"],
+        WeightKind::Classical => return Ok(()),
+    };
+    if allowed.contains(&values.cov.name()) {
+        return Ok(());
+    }
+    Err(user_error(
+        ErrorCode::WindmeijerCovTypeMismatch,
+        vec![
+            ("cov_type", ParamValue::from(values.cov.name())),
+            ("weight_type", ParamValue::from(values.weight.name())),
+            ("allowed", ParamValue::from(allowed.to_vec())),
+        ],
+    ))
 }
 
 #[cfg(test)]
@@ -280,6 +328,74 @@ mod tests {
         assert!(options_are_ok(|o| o.weight = Some("w".into()), "2sls"));
         assert!(!options_are_ok(|o| o.weight = Some("w".into()), "gmm"));
         assert!(options_are_ok(|_| {}, "gmm"));
+    }
+
+    /// `windmeijer=True`は、`estimator="gmm"`・`two_step`・`robust`/`cluster`/`hac`の重みと、重みに
+    /// 対応する`cov_type`のときだけ受け付ける（それ以外は`OPTION_UNUSED`か`WINDMEIJER_COV_TYPE_MISMATCH`）。
+    #[test]
+    fn check_iv_options_accepts_windmeijer_only_for_a_matching_two_step_fit() {
+        let robust = |o: &mut IVOptions, cov: &str| {
+            o.windmeijer = true;
+            o.gmm_weight_type = Some("robust".into());
+            o.cov_type = cov.into();
+        };
+        assert!(options_are_ok(|o| robust(o, "hc0"), "gmm"));
+        assert!(options_are_ok(|o| robust(o, "hc1"), "gmm"));
+        // 重みと対応しない`cov_type`。`cluster`・`hac_time`は、その`cov_type`が使うときだけ指定して
+        // （使われないオプションの指定が先に`OPTION_UNUSED`にならないようにして）、`windmeijer`を
+        // `False`にすると通ることで、拒否の原因が`windmeijer`の不一致だけであることを確かめる
+        // （エラーの`code`はpytestの`test_windmeijer_needs_cov_type_to_match_the_weight`が照合する）。
+        for cov in ["classical", "hc2", "hc3", "hac", "cluster"] {
+            let configure = |windmeijer: bool| {
+                move |o: &mut IVOptions| {
+                    robust(o, cov);
+                    o.windmeijer = windmeijer;
+                    if cov == "cluster" {
+                        o.cluster = Some("g".into());
+                    }
+                    if cov == "hac" {
+                        o.hac_time = Some("t".into());
+                    }
+                }
+            };
+            assert!(options_are_ok(configure(false), "gmm"), "{cov} without");
+            assert!(!options_are_ok(configure(true), "gmm"), "{cov}");
+        }
+        assert!(options_are_ok(
+            |o| {
+                o.windmeijer = true;
+                o.gmm_weight_type = Some("cluster".into());
+                o.cov_type = "cluster".into();
+                o.cluster = Some("g".into());
+            },
+            "gmm"
+        ));
+        assert!(options_are_ok(
+            |o| {
+                o.windmeijer = true;
+                o.gmm_weight_type = Some("hac".into());
+                o.cov_type = "hac".into();
+                o.hac_time = Some("t".into());
+            },
+            "gmm"
+        ));
+        // 使われない組み合わせ: 2SLS・1段階・反復・古典的な重み（既定）。
+        assert!(!options_are_ok(|o| o.windmeijer = true, "2sls"));
+        assert!(!options_are_ok(|o| o.windmeijer = true, "gmm"));
+        for gmm_type in ["one_step", "iterated"] {
+            assert!(
+                !options_are_ok(
+                    |o| {
+                        robust(o, "hc0");
+                        o.gmm_type = Some(gmm_type.into());
+                    },
+                    "gmm"
+                ),
+                "{gmm_type}"
+            );
+        }
+        // `False`はどのモードでも受け付ける。
+        assert!(options_are_ok(|o| o.windmeijer = false, "2sls"));
     }
 
     #[test]

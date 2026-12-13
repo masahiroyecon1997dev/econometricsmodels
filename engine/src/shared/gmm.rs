@@ -255,6 +255,22 @@ impl GmmSolution {
         &self.z_tilde * self.design.q()
     }
 
+    /// 別の方法で求めた係数の分散共分散行列`cov_params`（k×k。Windmeijer補正済みの分散など、
+    /// `Ω̂`のサンドイッチの形にならないもの）に対応する直交座標 `b̃`・`M̃ = R V Rᵀ`。
+    /// [`Self::covariance`]が返す`cov_params = R⁻¹M̃R⁻ᵀ`の逆の対応で、全体Wald検定が同じ入口を使える。
+    pub(crate) fn wald_coordinates_for(&self, cov_params: &Mat<f64>) -> WaldCoordinates {
+        let r = self.design.r_factor();
+        let meat = r * cov_params * r.transpose();
+        // 丸めによるわずかな非対称は、上下三角の平均で取り除く（`covariance_from_factor`と同じ）。
+        let meat = Mat::from_fn(meat.nrows(), meat.ncols(), |i, j| {
+            0.5 * (*meat.get(i, j) + *meat.get(j, i))
+        });
+        WaldCoordinates {
+            coordinates: self.coordinates.clone(),
+            meat,
+        }
+    }
+
     /// 係数の分散共分散行列 `Avar(β̂) = R⁻¹ M̃ R⁻ᵀ`（k×k、対称化済み）と、全体Wald検定に使う直交座標
     /// （`b̃`・`M̃ = Q' Ω̃ Q`）。`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`と同じ値で、`B`も`B⁻¹`も作らない。
     ///

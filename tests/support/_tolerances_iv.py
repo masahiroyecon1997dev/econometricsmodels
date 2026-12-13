@@ -24,6 +24,29 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # 係数の分散共分散行列（`iv_cov.json`・`iv_gmm_cov.json`と、そのクロスチェック）も、各テストの
     # `rtol`で比べる。要素ごとの尺度は`sqrt(V_ii·V_jj)`（`assert_cov_params_close`）。実測の最大は
     # この尺度で、2SLSが主1.0e-10・R 3.7e-11、GMMが主2.5e-10・R 1.7e-10。
+    # Windmeijer補正（`windmeijer=True`）の構造テスト。丁度識別では補正が0で、補正済みと補正なしの
+    # 分散は演算順の違いだけの差（実測の相対差は標準誤差で1e-14以下）。過剰識別（n=500、操作変数2つ）で補正が
+    # 標準誤差を変えている大きさは、実測の最小が6.6e-4（robust・`x1`）なので、検出の下限`min_rel`は
+    # その約1/10にする（補正が効かなくなったら気づけるように）。
+    # Windmeijer補正のR plm::pgmmとのクロスチェック（`iv_windmeijer_crosscheck.json`）。係数・標準誤差・
+    # 分散共分散行列・Hansen Jは機械精度で一致する（実測の最大は相対差3e-15。`pgmm`は小標本補正を
+    # 掛けないので、本実装の分散を`(G/(G-1))((n-1)/(n-k))`で割って比べる）。補正なしの分散との差
+    # （補正が効いていることの確認）は、実測の最小が標準誤差で約6e-4なので、`min_rel`はその約1/10。
+    "iv_windmeijer_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+        "min_rel_windmeijer_effect": 5e-5,
+    },
+    # `atol`は他のIVの照合と同じ`ATOL_REFERENCE_FLOOR`（比べる分散・信頼区間は0から離れた値で、
+    # 床は効かない）。`rtol_oracle`は独立のnumpyオラクル（`D`の中心差分）との比較で、`D`の数値微分の
+    # 誤差が支配する。実測の最大は分散共分散行列の要素の尺度`sqrt(V_ii·V_jj)`で6e-11（ロバスト・クラスター・
+    # HACのラグ指定・自動のラグ・時系列順が逆）で、マージンを置いて1e-8にする。
+    "iv_windmeijer": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_oracle": 1e-8,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "min_rel_windmeijer_effect": 5e-5,
+    },
     "iv_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

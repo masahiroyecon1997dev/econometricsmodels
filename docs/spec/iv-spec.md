@@ -82,6 +82,7 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 | `gmm_max_iter` | `int \| None` | `None` | `"iterated"`の最大推定回数（初回推定を含む、3以上10000以下）。`None`は実効既定値`100`。`"one_step"`/`"two_step"`/`estimator="2sls"`で指定すると`ValidationError` |
 | `gmm_tol` | `float \| None` | `None` | `"iterated"`の収束許容誤差。`None`は実効既定値`1e-6`。`"one_step"`/`"two_step"`/`estimator="2sls"`で指定すると`ValidationError` |
 | `raise_on_non_convergence` | `bool \| None` | `None` | `gmm_type="iterated"`で収束しなければ`True`でエラー、`False`で`converged=False`のまま結果を返す。`None`は実効既定値`True`。それ以外の`gmm_type`・`estimator="2sls"`で指定すると`ValidationError` |
+| `windmeijer` | `bool` | `False` | 2段階GMMの係数分散にWindmeijer（2005）補正を使う（3.3.1節）。`estimator="gmm"`・`gmm_type="two_step"`・`gmm_weight_type`が`robust`/`cluster`/`hac`のときだけ`True`にでき、それ以外は`OPTION_UNUSED`、`cov_type`が重みと対応しないと`WINDMEIJER_COV_TYPE_MISMATCH`（`ValidationError`） |
 
 - **`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`（GMM）で共用する**
   （`IVOptions`に別フィールドを増やさない設計。異なるクラスター変数を使い分けたいニーズが
@@ -270,8 +271,7 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   アルゴリズムを分岐させる必要はない。
 - **選択肢を方式名にした理由**: 利用者が選びたいのは推定方式であり回数ではない。回数の整数で
   表すと「2が2段階GMM」という対応を知らないと読めず、許容誤差の有無で意味が切り替わる。
-  将来CUEを足す場合も`gmm_type="cue"`を足すだけで済む。「ちょうどn回で打ち切る反復」は
-  実務上の需要がないため表現しない。
+  「ちょうどn回で打ち切る反復」は実務上の需要がないため表現しない。
 - **`gmm_max_iter`/`gmm_tol`は`"iterated"`専用**: `"one_step"`/`"two_step"`で指定すると
   `ValidationError`。`IVOptions`は既定値と明示指定を区別できないため既定値は`None`とし、
   `"iterated"`のときだけ実効既定値（`gmm_max_iter=100`、`gmm_tol=1e-6`）に解決する。
@@ -299,6 +299,39 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 - **engine層の型**: 矛盾した組み合わせを型で表現できないよう、`GmmType::{OneStep,
   TwoStep { weight }, Iterated { weight, max_iter, tol }}`のenumにし、`weight_type`も
   バリアントに含める。`OneStep`は`weight_type`を持たない（検証もしない）。
+
+#### 3.3.1 Windmeijer補正（`windmeijer`）
+
+定義式は`docs/methods/iv.md`「Windmeijer correction」。ここは実装上の判断と理由。
+
+- **核は`shared/gmm_windmeijer.rs`**（FE-IVも使えるよう行列だけを受け取り、系統のエラー型に依存しない）。
+  `V_c = V₂ + DV₂ + V₂D' + DV₁D'`を、2段階目の白色化座標`Z̃`で組む。`S(β̂₁)=LL'`のとき`Z`を`Z̃`に置き換える
+  と`S`・`∂S/∂β_j`・`Ω̂`は`L⁻¹(・)L⁻ᵀ`になるだけで同じ和の式で得られ、`V₂=(Ĝ'Ĝ)⁻¹`
+  （`covariance(&I)`）、`D_j=−V₂Ĝ'(∂S̃_j m̃)`（`Ĝ=Z̃'X`、`m̃=Z̃'ê₂`）になる。`S⁻¹`は作らない
+  （`.claude/rules/engine-gmm-core.md`の白色化の規則と同じ理由）。
+- **`D`に要るのは`(∂S/∂β_j)m̃`だけなので、`∂S/∂β_j`（l×l）は作らず行列ベクトル積で求める**:
+  `O(lags·n·l)`で済む（l×lを作ると`O(lags·n·l²)`）。`∂S/∂β_j`は、`S`がスコア`u_i=ê_iz_i`の双線形形式
+  であることから、微分`du_i=−x_ijz_i`との対称なクロス和（ロバスト・クラスターは`h=0`、HAC(Bartlett)は各ラグ）。
+- **`V₁`は1段階目の`Q`（`Z`のQR）で作った`S_Q`を、1段階目の解の`covariance`に渡して得る**。
+  1段階目の解は`gmm_iterate`に持たせず、補正側で`Z`のQRを作り直す（`O(nl²)`）。`GmmIteration`を
+  変えず、FE-IVの呼び出し箇所に影響させないため。
+- **小標本補正`c`は`V_c`全体に掛ける**（`hc1`は`n/(n-k)`、`cluster`は`G/(G-1)・(n-1)/(n-k)`、`hc0`・`hac`は1）。
+  `V₂`・`V₁`は`S`に比例し`D`は`S`のスケールに依らないので、`S`に`c`を掛けるのと同じ。
+- **`V₂`は`S(β̂₁)`（1段階目の残差）を`Ω̂`にした効率的GMMの分散**で、補正なしの一般形のサンドイッチ
+  （`Ω̂`が2段階目の残差）とは過剰識別のとき値が違う。Windmeijer（2005）・`xtabond2`と同じ定義。
+  丁度識別では`D=0`で両者が一致する（回帰ガード: `gmm/fit/tests/windmeijer.rs`）。
+- **適用できる組み合わせ**は`gmm_type="two_step"`、重みが`robust`/`cluster`/`hac`、`cov_type`が重みと対応
+  （`hc0`・`hc1`↔`robust`、`cluster`↔`cluster`、`hac`↔`hac`）。`classical`の重みは`β̂₂`が`S`のスカラー倍に
+  依らず補正が恒等的に0、`hc2`・`hc3`はレバレッジ補正が重み行列の形にならない、`iterated`は1段階目の推定値への
+  依存の形が違う。`cluster`・`hac_lags`・`hac_time`は`cov_type`と重みで共用なので、対応する`cov_type`なら
+  同じ列・ラグ・時系列順になる。利用者向けの検証（`OPTION_UNUSED`・`WINDMEIJER_COV_TYPE_MISMATCH`）は
+  `engine_pybind`が行い、engineは不適合を`INTERNAL_ERROR`で返す（Rust APIの誤用）。
+- **点推定・Hansen J・C統計量・Wu-Hausmanは変えない**。`cov_params`・標準誤差・検定統計量・全体Waldが補正済みの
+  分散から作られ、全体Waldの直交座標は`GmmSolution::wald_coordinates_for`で`M̃=RVRᵀ`として得る。
+- **検証**: `shared/gmm_windmeijer.rs`の`mod tests`が、`D`を2段階目の写像`β̂₁↦β̂₂(S(β̂₁))`の中心差分で
+  求めた独立の`V_c`と照合する（ロバスト・クラスター・HAC（ラグ0・3・時系列順が逆）、傾き1つと2つ）。外部の
+  参照実装との照合は、クラスター重みだけ`plm::pgmm`（階差GMMを`IV`に写す。ロバスト・HACの重みは参照が無い）で
+  行い、詳細は`docs/guide/verification-details.md`。
 
 ### 3.4 弱操作変数診断（`weak_instrument_f_statistics`）
 

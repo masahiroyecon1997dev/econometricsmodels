@@ -23,6 +23,8 @@ use pyo3::prelude::*;
 ///   estimate, with the same `cluster`, `hac_time` and `hac_lags` fields).
 /// - GMM, `gmm_type="iterated"` only: `gmm_max_iter`, `gmm_tol`,
 ///   `raise_on_non_convergence`.
+/// - GMM, `gmm_type="two_step"` only: `windmeijer` (the Windmeijer 2005
+///   correction of the standard errors).
 /// - Confidence intervals: `confidence_level`.
 /// - Model: `include_intercept`; `weight` (an analytic weight column, `estimator="2sls"` only).
 // 各フィールドの意味・既定値の根拠は`docs/spec/iv-spec.md`。
@@ -121,6 +123,18 @@ pub struct IVOptions {
     /// `ValidationError`.
     #[pyo3(get)]
     pub raise_on_non_convergence: Option<bool>,
+
+    /// Whether to apply the Windmeijer (2005) finite-sample correction to the covariance
+    /// matrix of the coefficients of two-step GMM, which accounts for the first-step
+    /// estimate used to build the weight matrix. Standard errors, test statistics, p-values,
+    /// confidence intervals and the overall Wald test follow from the corrected covariance
+    /// matrix; the coefficients and the Hansen J statistic do not change. Defaults to
+    /// `False`. `True` requires `estimator="gmm"`, `gmm_type="two_step"` and `gmm_weight_type`
+    /// of "robust", "cluster" or "hac", and `cov_type` matching the weight ("hc0" or "hc1"
+    /// for "robust", "cluster" for "cluster", "hac" for "hac"; the `cluster`, `hac_lags` and
+    /// `hac_time` fields are shared). Otherwise it raises `ValidationError`.
+    #[pyo3(get)]
+    pub windmeijer: bool,
 }
 
 crate::shared::pickle::impl_pickle_state!(IVOptions {
@@ -137,6 +151,7 @@ crate::shared::pickle::impl_pickle_state!(IVOptions {
     gmm_max_iter,
     gmm_tol,
     raise_on_non_convergence,
+    windmeijer,
 });
 
 impl IVOptions {
@@ -175,6 +190,7 @@ impl IVOptions {
         gmm_max_iter = None,
         gmm_tol = None,
         raise_on_non_convergence = None,
+        windmeijer = false,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -196,6 +212,7 @@ impl IVOptions {
         #[pyo3(from_py_with = crate::shared::option_values::gmm_tol_arg)] gmm_tol: Option<f64>,
         #[pyo3(from_py_with = crate::shared::option_values::opt_raise_on_non_convergence_arg)]
         raise_on_non_convergence: Option<bool>,
+        #[pyo3(from_py_with = crate::shared::option_values::windmeijer_arg)] windmeijer: bool,
     ) -> Self {
         Self {
             estimator,
@@ -211,6 +228,7 @@ impl IVOptions {
             gmm_max_iter,
             gmm_tol,
             raise_on_non_convergence,
+            windmeijer,
         }
     }
 
@@ -292,12 +310,18 @@ impl IVOptions {
         Ok(())
     }
 
+    #[setter]
+    fn set_windmeijer(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.windmeijer = extract_strict_bool(value, "windmeijer")?;
+        Ok(())
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "IVOptions(estimator={}, cov_type={}, include_intercept={}, weight={}, \
              confidence_level={}, cluster={}, hac_lags={}, hac_time={}, \
              gmm_type={}, gmm_weight_type={}, gmm_max_iter={}, gmm_tol={}, \
-             raise_on_non_convergence={})",
+             raise_on_non_convergence={}, windmeijer={})",
             self.estimator.py_repr(),
             self.cov_type.py_repr(),
             self.include_intercept.py_repr(),
@@ -311,6 +335,7 @@ impl IVOptions {
             self.gmm_max_iter.py_repr(),
             self.gmm_tol.py_repr(),
             self.raise_on_non_convergence.py_repr(),
+            self.windmeijer.py_repr(),
         )
     }
 }
@@ -333,5 +358,6 @@ pub(super) fn default_options() -> IVOptions {
         None,
         None,
         None,
+        false,
     )
 }

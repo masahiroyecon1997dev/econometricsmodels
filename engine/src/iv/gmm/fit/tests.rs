@@ -7,6 +7,7 @@
 //! - `weight_robust_hac.rs`: ロバスト重み・HAC重み（ラグの解決・時間順序・手計算との照合）
 //! - `weight_cluster.rs`: クラスター重み（クラスター数と操作変数の数・モーメント共分散）
 //! - `wu_hausman.rs`: Wu-Hausman内生性検定（2SLSとの一致・第一段階の残差の受け渡し・補助回帰だけの失敗）
+//! - `windmeijer.rs`: Windmeijer補正（`fit`への配線・丁度識別で補正が0・`cov_type`との対応・適用できない組み合わせの拒否）
 //! - `proptests.rs`: property-basedテスト
 
 use crate::iv::common::IvError;
@@ -25,6 +26,7 @@ mod validation;
 mod weight_cluster;
 mod weight_robust_hac;
 mod weight_validation;
+mod windmeijer;
 mod wu_hausman;
 
 // ── 複数のテーマが使うヘルパー ──────────────────────────────────────

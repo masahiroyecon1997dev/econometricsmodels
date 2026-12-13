@@ -59,7 +59,8 @@ from benchmark.iv import (
 from benchmark.iv import (
     datasets as iv_datasets,
 )
-from benchmark.iv.constants import IV_COV_TYPES
+from benchmark.iv.constants import IV_COV_TYPES, PGMM_MODELS
+from benchmark.iv.datasets import WINDMEIJER_PANEL_SCENARIOS
 from benchmark.iv.references import mop_oracle_cases
 from benchmark.linear import constants as linear_constants
 from benchmark.linear import datasets as linear_datasets
@@ -317,6 +318,15 @@ def _variance_cases(cases):
 
 
 PINNED_LISTS = {
+    # Windmeijer補正の外部照合（plm::pgmm）。意図して2つのパネルと2つの段階だけを比べる。
+    "iv.WINDMEIJER_PANEL_SCENARIOS": (
+        list(WINDMEIJER_PANEL_SCENARIOS),
+        ["baseline", "short"],
+    ),
+    "iv.PGMM_MODELS": (
+        PGMM_MODELS,
+        {"one_step": "onestep", "two_step": "twosteps"},
+    ),
     "fe.REFERENCE_COV_TYPES": (fe_cases.REFERENCE_COV_TYPES, TWO),
     "fe.WAGEPAN_REFERENCE_COV_TYPES": (
         fe_cases.WAGEPAN_REFERENCE_COV_TYPES,

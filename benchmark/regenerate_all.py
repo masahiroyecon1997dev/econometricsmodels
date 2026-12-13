@@ -90,6 +90,7 @@ _FIXTURE_MODULES = [
     "benchmark.nonlinear.fixtures.generate_ordered_probit_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_gmm_crosscheck_fixtures",
+    "benchmark.iv.fixtures.generate_iv_windmeijer_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_weak_diagnostics_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_c_statistic_crosscheck_fixtures",
     # 重み付き2SLSの値は、linearmodelsとR ivreg2rから得る（`Rscript`必須）。

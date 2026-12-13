@@ -93,7 +93,7 @@ F_j = \frac{(\mathrm{SSR}_r - \mathrm{SSR}_u)/m}{\mathrm{SSR}_u/(n-l-n_{\text{ab
 
 ### Overidentification: `overid_statistic`
 
-The statistic is computed from the within-transformed data and is chi-squared with \(m - k_2\) degrees of freedom (`overid_df`); it is `None` when just identified. With `estimator="2sls"` the statistic follows `cov_type`:
+The statistic is computed from the within-transformed data and is chi-squared with \(m - k_2\) degrees of freedom (`overid_df`); it is `None` when just identified. `overid_test` says which test the statistic is (`"sargan"` or `"hansen_j"`, as in the table below; `estimator="gmm"` is always `"hansen_j"`) and is `None` exactly when `overid_statistic` is `None`. With `estimator="2sls"` the statistic follows `cov_type`:
 
 | `cov_type` | `overid_statistic` |
 |---|---|

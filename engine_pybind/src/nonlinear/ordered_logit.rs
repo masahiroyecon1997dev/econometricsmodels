@@ -486,6 +486,13 @@ impl OrderedLogitResult {
         })
     }
 
+    /// Smallest and largest linear index `x_i'beta` over the training data, as
+    /// `(min, max)`. Used by `cutpoint_identification_check()` to compare the
+    /// standard error of a cutpoint with the spread of the index.
+    fn linear_index_range(&self) -> PyResult<(f64, f64)> {
+        guard(|| Ok(self.fitted.linear_index_range()))
+    }
+
     /// K x K classification table `table[actual][predicted]`, rows and columns in
     /// the order of `categories`.
     ///

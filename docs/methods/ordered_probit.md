@@ -109,6 +109,10 @@ In the [verification scenarios](../guide/verification.md) the coefficients and c
 
 Separation does not depend on the distribution of the error. The maximum-likelihood estimate does not exist when some combination of the regressors orders the categories perfectly, either strictly or with ties between adjacent categories, for example with a dummy variable that equals 1 only in the highest category. It is checked after the optimizer converges, up to numerical tolerances. Detected separation raises a `ComputationError` (`SEPARATION_DETECTED`); with `raise_on_non_convergence=False` the result is returned with `converged=False` instead. The condition, and what the tolerances mean for data close to separation, are described in [OrderedLogit: separation](ordered_logit.md#separation).
 
+### Flat likelihood in a cutpoint
+
+A cutpoint next to a category that is far from the others in the linear index can be almost undetermined even when a finite estimate exists, with the same consequences as for OrderedLogit: the cutpoint and its standard error depend on `tol` and on `solver`, and `"bfgs"` and `"lbfgs"` can fail with `MATRIX_NEAR_SINGULAR`. `cutpoint_identification_check()` flags these cutpoints; see [OrderedLogit: flat likelihood in a cutpoint](ordered_logit.md#flat-likelihood-in-a-cutpoint).
+
 ## Covariance of the parameters: `cov_type`
 
 `cov_type` is `"classical"`, `"opg"`, `"hc0"`, `"hc1"` or `"cluster"`, with the formulas of [OrderedLogit](ordered_logit.md#covariance-of-the-parameters-cov_type) evaluated with the ordered probit score \(s_i\) and Hessian \(H\) above, at \((\hat\beta, \hat\tau)\). The small-sample factors of `"hc1"` and `"cluster"` count \(p = k + K - 1\) parameters; `"cluster"` needs more clusters than slope coefficients \(k\). The covariance matrix covers the slope coefficients and the cutpoints, in that order, and is available as `cov_params`. HC2, HC3 and HAC are not available.

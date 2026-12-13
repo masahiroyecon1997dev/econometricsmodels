@@ -22,10 +22,12 @@ from .._results_utils import (
     by_param,
     conf_int_by_param,
     cov_params_by_param,
+    cutpoint_identification_result,
     ordered_marginal_effect_rows,
     params_table_rows,
     results_repr,
 )
+from ..diagnostics import CutpointIdentificationResult
 
 __all__ = ["OrderedProbit", "OrderedProbitOptions", "OrderedProbitResults"]
 
@@ -156,7 +158,7 @@ class OrderedProbitResults:
     - Settings echoed back: `cov_type`.
     - Methods: `predict()` (probabilities of every category),
       `augment()`, `pred_table()`, `marginal_effects()`,
-      `params_table()`.
+      `params_table()`, `cutpoint_identification_check()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -433,6 +435,34 @@ class OrderedProbitResults:
                 would otherwise be silently overwritten).
         """
         return self._raw.augment(new_data)
+
+    def cutpoint_identification_check(self) -> CutpointIdentificationResult:
+        """Check whether the data pin down each cutpoint.
+
+        A post-estimation diagnostic: `fit()` does not compute it. When
+        the categories at the two ends are far from the others in the
+        linear index, the likelihood is almost flat in the cutpoint next
+        to them. The solver then stops long before the maximum, with
+        `converged=True`, and that cutpoint and its standard error change
+        with `tol` and with `solver`; the slopes and the log-likelihood
+        barely do. The check divides the standard error of each cutpoint
+        by the range of the fitted linear index `x'b` over the
+        estimation sample, and flags the cutpoints for which the ratio
+        is at least 1: the confidence interval is then wider than the
+        whole spread of the index, so read neither the cutpoint nor its
+        test as informative. Slopes and the other cutpoints are not
+        affected by this flag.
+
+        Returns:
+            A `CutpointIdentificationResult` (see its attributes):
+            `se_ratio` per cutpoint, `max_se_ratio`, `threshold`,
+            `flagged` and `is_flagged`.
+        """
+        return cutpoint_identification_result(
+            self.cutpoint_names,
+            self.std_errors,
+            self._raw.linear_index_range(),
+        )
 
     def pred_table(self) -> list[dict[str, float]]:
         """Classification (confusion) table.

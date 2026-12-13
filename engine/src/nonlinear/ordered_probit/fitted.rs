@@ -4,7 +4,8 @@ use super::input::OrderedProbitInput;
 use crate::nonlinear::common::{
     MarginalEffectsAt, MleError, NormalLink, ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES,
     OrderedFittedForMarginalEffects, OrderedMarginalEffects, category_probabilities,
-    cutpoint_names, cutpoints_increasing, linear_predictor, ordered_marginal_effects,
+    cutpoint_names, cutpoints_increasing, linear_predictor, linear_predictor_range,
+    ordered_marginal_effects,
 };
 use crate::shared::design_matrix::new_data_linear_predictor;
 use crate::shared::error::CommonError;
@@ -137,6 +138,13 @@ impl OrderedProbitFitted {
         self.probability_columns(x.nrows(), |i| linear_predictor(x, i, slopes), cutpoints)
     }
 
+    /// 学習データの線形予測子`x_i'β`の最小値と最大値`(min, max)`。閾値の標準誤差がこの幅より大きいとき、
+    /// 閾値はデータから識別できていない（尤度が閾値の方向でほぼ平らな）とみなす診断が使う。
+    pub fn linear_index_range(&self) -> (f64, f64) {
+        let x = self.input.x();
+        linear_predictor_range(x, &self.params[..x.ncols()])
+    }
+
     /// 新しいデータの各観測の、全カテゴリの確率（[`Self::predict`]と同じ形）。`new_x_columns`は`fit`の
     /// `x`と同じ本数・同じ順序の列（呼び出し側が列名で対応づける）。
     pub fn predict_new_data(&self, new_x_columns: &[Vec<f64>]) -> Vec<Vec<f64>> {
@@ -264,6 +272,19 @@ mod tests {
                 assert_eq!(p.to_bits(), q.to_bits());
             }
         }
+    }
+
+    /// 線形予測子の範囲は、`predict`が使う`x`と傾きから手で求めた最小・最大と一致する（閾値は使わない）。
+    #[test]
+    fn linear_index_range_is_the_min_and_max_of_x_times_slopes() {
+        let fitted = fitted();
+        let x = fitted.input().x();
+        let etas: Vec<f64> = (0..x.nrows())
+            .map(|i| *x.get(i, 0) * fitted.params()[0])
+            .collect();
+        let (lo, hi) = fitted.linear_index_range();
+        assert_eq!(lo, etas.iter().cloned().fold(f64::INFINITY, f64::min));
+        assert_eq!(hi, etas.iter().cloned().fold(f64::NEG_INFINITY, f64::max));
     }
 
     /// 的中表は最大確率のカテゴリで数え、合計は観測数。手計算の`argmax`と一致する。

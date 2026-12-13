@@ -25,6 +25,7 @@ __all__ = [
     "CStatisticResult",
     "ChiSquareFResult",
     "CraggDonaldResult",
+    "CutpointIdentificationResult",
     "DiagnosticResult",
     "DurbinWatsonTestResult",
     "EffectiveFResult",
@@ -275,6 +276,53 @@ class CraggDonaldResult:
     n_excluded: int
     tsls_bias_critical_values: dict[float, float] | None
     tsls_size_critical_values: dict[float, float] | None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the result as a plain `dict`.
+
+        Returns:
+            A dictionary with one key per field.
+        """
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CutpointIdentificationResult:
+    """Result of `cutpoint_identification_check()` of `OrderedLogitResults`
+    and `OrderedProbitResults`.
+
+    The check compares the standard error of each cutpoint with the range
+    of the fitted linear index (the largest minus the smallest `x'b` over
+    the estimation sample). If a cutpoint lies between categories that are
+    far apart in the index, the likelihood is almost flat in that cutpoint:
+    the gradient is below `tol` long before the maximum, and the cutpoint
+    and its standard error change with `tol` and with the solver, while the
+    log-likelihood and the slopes barely change. A standard error as wide
+    as the whole range of the index means that the data do not pin the
+    cutpoint down, so do not read it or its test as informative. This is a
+    diagnostic, not a hypothesis test: it has no p-value, so it does not
+    share `DiagnosticResult`.
+
+    Attributes are read-only, but `se_ratio` and `flagged` are plain
+    containers: do not modify them in place, and note that the instance is
+    therefore not hashable. `to_dict()` returns copies.
+
+    Attributes:
+        se_ratio: For each cutpoint name (`"1|2"`), its standard error
+            divided by the range of the linear index. `inf` if the index
+            has no spread.
+        max_se_ratio: The largest value in `se_ratio`.
+        threshold: The value from which a cutpoint is flagged (1.0).
+        flagged: Names of the cutpoints with `se_ratio >= threshold`, in
+            the order of the cutpoints.
+        is_flagged: `True` if `flagged` is not empty.
+    """
+
+    se_ratio: dict[str, float]
+    max_se_ratio: float
+    threshold: float
+    flagged: list[str]
+    is_flagged: bool
 
     def to_dict(self) -> dict[str, Any]:
         """Return the result as a plain `dict`.

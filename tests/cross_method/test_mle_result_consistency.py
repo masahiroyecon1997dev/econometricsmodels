@@ -86,6 +86,10 @@ ORDERED_VALUES = {
     "cutpoint_names",
 }
 ORDERED_METHODS = {"pred_table"}
+# 閾値の識別の診断は、Pythonラッパーが`cutpoint_identification_check()`として公開し、
+# `_lib`側は線形予測子の範囲`linear_index_range()`だけを返す。
+ORDERED_WRAPPER_METHODS = {"cutpoint_identification_check"}
+ORDERED_RAW_METHODS = {"linear_index_range"}
 TOBIT_VALUES = {
     "sigma",
     "lower",
@@ -118,8 +122,13 @@ def _expected(name: str, layer: str) -> tuple[set[str], set[str]]:
     """`(値の属性, メソッド)`の期待集合。layerは`wrapper`か`raw`。"""
     values = COMMON_VALUES | SPECIFIC_VALUES[name]
     methods = COMMON_METHODS | SPECIFIC_METHODS[name]
+    ordered = name.startswith("Ordered")
     if layer == "wrapper":
+        if ordered:
+            methods = methods | ORDERED_WRAPPER_METHODS
         return values | WRAPPER_ONLY_VALUES, methods | WRAPPER_ONLY_METHODS
+    if ordered:
+        methods = methods | ORDERED_RAW_METHODS
     return values | RAW_ONLY_VALUES, methods
 
 

@@ -92,6 +92,18 @@ print(result.converged, result.n_iter)  # convergence of the default solver
 
 For `"cluster"` there must be more clusters than slope coefficients; the cutpoints are not counted. A fit that does not converge raises a `ComputationError`, and so does data in which some combination of the regressors puts the categories in order (separation, for example a dummy variable that equals 1 only in the highest category): no finite estimate exists then (see [Definitions: separation](../methods/ordered_probit.md#separation)).
 
+## Checking that the data determine the cutpoints
+
+When one category lies far from the others in the linear index and the remaining categories overlap only slightly, the cutpoint next to it can be almost undetermined even though a finite estimate exists. The fit still reports `converged=True`, but that cutpoint and its standard error change with `tol` and with `solver`. `cutpoint_identification_check()` divides each cutpoint's standard error by the range of the fitted linear index and flags the cutpoints for which the ratio is at least 1. It is a post-estimation diagnostic: `fit()` does not run it.
+
+```python
+check = result.cutpoint_identification_check()
+print(check.se_ratio)   # {"1|2": 0.02, "2|3": 0.02}: one ratio per cutpoint
+print(check.flagged)    # [] when no cutpoint is flagged
+```
+
+For a flagged cutpoint, do not read the cutpoint, its standard error or its test; the slopes and the other cutpoints are not affected. `check.to_dict()` gives a plain `dict`. See [Definitions: flat likelihood in a cutpoint](../methods/ordered_probit.md#flat-likelihood-in-a-cutpoint).
+
 ## Overall test and fit statistics
 
 `lr_statistic`, `lr_p_value` and `lr_df` give the likelihood-ratio test against the model with the cutpoints only, so `lr_df` is the number of slope coefficients. `pseudo_r_squared` (McFadden), `log_likelihood`, `log_likelihood_null`, `aic` and `bic` are also available; `aic` and `bic` count the slope coefficients and the cutpoints.

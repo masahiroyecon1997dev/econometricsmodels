@@ -85,7 +85,7 @@ pub(crate) use ordered::{
     LogisticLink, NormalLink, OrderedFittedForMarginalEffects, OrderedProblem,
     category_probabilities, cutpoints_increasing, ordered_log_likelihood, ordered_marginal_effects,
 };
-pub(crate) use predict::linear_predictor;
+pub(crate) use predict::{linear_predictor, linear_predictor_range};
 pub use predict::{pred_table, predict_from_link, predict_new_data};
 pub(crate) use solver::run_solver_keeping_problem_in_region;
 pub use solver::{SolverOutput, run_solver, run_solver_keeping_problem};

@@ -12,12 +12,14 @@ per method. The same goes for wrapping the weak-instrument diagnostics of
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any, Protocol
 
 from .diagnostics import (
     CraggDonaldResult,
     CStatisticResult,
+    CutpointIdentificationResult,
     EffectiveFResult,
     KleibergenPaapResult,
 )
@@ -28,6 +30,7 @@ __all__ = [
     "conf_int_by_param",
     "cov_params_by_param",
     "cragg_donald_result",
+    "cutpoint_identification_result",
     "effective_f_result",
     "kleibergen_paap_result",
     "marginal_effect_rows",
@@ -322,6 +325,44 @@ def cragg_donald_result(raw: Any) -> CraggDonaldResult:
         n_excluded=raw.n_excluded,
         tsls_bias_critical_values=_as_dict(raw.tsls_bias),
         tsls_size_critical_values=_as_dict(raw.tsls_size),
+    )
+
+
+CUTPOINT_SE_RATIO_THRESHOLD = 1.0
+
+
+def cutpoint_identification_result(
+    cutpoint_names: Sequence[str],
+    std_errors: dict[str, float],
+    index_range: tuple[float, float],
+) -> CutpointIdentificationResult:
+    """Build the cutpoint identification check of an ordered model.
+
+    Args:
+        cutpoint_names: Names of the cutpoints.
+        std_errors: Standard errors keyed by parameter name.
+        index_range: Smallest and largest linear index of the sample.
+
+    Returns:
+        The ratio of each cutpoint's standard error to the index range,
+        and the cutpoints at or above `CUTPOINT_SE_RATIO_THRESHOLD`.
+    """
+    spread = index_range[1] - index_range[0]
+    ratios = {
+        name: std_errors[name] / spread if spread > 0 else math.inf
+        for name in cutpoint_names
+    }
+    flagged = [
+        name
+        for name, ratio in ratios.items()
+        if ratio >= CUTPOINT_SE_RATIO_THRESHOLD
+    ]
+    return CutpointIdentificationResult(
+        se_ratio=ratios,
+        max_se_ratio=max(ratios.values()),
+        threshold=CUTPOINT_SE_RATIO_THRESHOLD,
+        flagged=flagged,
+        is_flagged=bool(flagged),
     )
 
 

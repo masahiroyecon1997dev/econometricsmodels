@@ -635,6 +635,14 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
     `check_separation_verdict_matches_independent_lp`）。
   - 端のカテゴリのダミー・中間の閾値で分かれるダミー・1観測の違い・実データ（`beauty`の`belavg`）。
 
+### 11.5.1 閾値の尤度が平らな場合（`cutpoint_identification_check`）
+
+- **現象**: 1つのカテゴリが他から線形予測子で大きく離れ、残りのカテゴリがわずかに重なるだけのデータ（交換した観測対が傾きと下の閾値を有限に保つので、分離ではない）では、離れたカテゴリの隣の閾値の尤度が指数的に平らになる。勾配は最大点からの距離`d`で`e^{-d}`のように減るので、`tol`（newtonは絶対閾値）を下回っても最大点から遠い。`converged=True`のまま閾値とそのSEが`tol`・solverで動く（例: `tol`が`1e-6`→`1e-14`でlogitの`1|2`が43→58。statsmodelsも同じ最大点約58.5に収束し、SEが大きい点も同じ）。傾き・他の閾値・対数尤度（約`1e-6`）は動かない。probitの`bfgs`/`lbfgs`は停止点のHessianが数値的に特異で`MATRIX_NEAR_SINGULAR`になる。
+- **Logit/Probitは対象外**: 2値モデルは交換ペア付きの近分離データでも、`tol`を`1e-6`→`1e-14`にしても推定値が変わらない（ギャップを`0.5`→`0.005`に狭めても）。有限の最大点の周りの曲率が消えないため。
+- **診断**: 閾値ごとに`SE ÷ 線形予測子の範囲（max x'β̂ − min x'β̂）`を求め、`>=1.0`を旗にする（閾値を1.0にした根拠は下の実測）。`fit()`では計算せず、事後診断メソッド`cutpoint_identification_check()`が`CutpointIdentificationResult`（`DiagnosticResult`を継承しない専用のfrozen dataclass。p値・帰無分布が無いため。`inference-conventions.md`の規約）を返す。範囲はengineの`linear_index_range`（学習データの`x'β̂`の最小・最大）、比はPython側で作る。
+- **実測（200件×条件）**: 通常データの99%点は0.26以下で最大0.76。Issueのデータは7〜6e4（`tol`・solverで動く）。無作為の近分離probit 169件の1件は36（同じ現象）。**採らなかった指標**: 停止点のステップ`|H⁻¹g|`をSEで割った値は`tol`に比例して縮み（`tol=1e-14`で`1.7e-12`）、通常データ（約`3e-7`〜`3e-4`）と分けられない。Newton減少量を停止基準にしない方針（`common/CLAUDE.md`）とも合わない。収束規則は変えていない。
+- **回帰テスト**: `tests/nonlinear/test_ordered_cutpoint_identification.py`（Issueのデータで旗が立つ・`tol`を締めても旗が残る・通常データで立たない・値が定義どおり・pickle後も同じ）、engineの`linear_predictor_range_*`・`linear_index_range_*`。
+
 ### 11.6 標準誤差・検定・適合度
 
 - `cov_type`はLogit/Probitと同じ集合（3章）。`hc1`・`cluster`の小標本補正の`k`は**総パラメータ数`k+K-1`**。`hc1`・`opg`・`cluster`は`n>k+K-1`を要求する（`classical`・`hc0`は`n<=k+K-1`でも、有限のMLEが存在すれば推定する。`df_resid`は符号付きで負になりうる）。

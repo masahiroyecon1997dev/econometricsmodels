@@ -13,6 +13,16 @@ pub(crate) fn linear_predictor(x: &Mat<f64>, i: usize, params: &[f64]) -> f64 {
     (0..x.ncols()).map(|j| *x.get(i, j) * params[j]).sum()
 }
 
+/// 全観測の線形予測子`x_i'θ`の最小値と最大値`(min, max)`。順序モデルの閾値の識別の診断
+/// （閾値の標準誤差を線形予測子の幅と比べる）が使う。`x`が0行なら`(NaN, NaN)`。`f64::min`/`max`はNaNでない側を返すので、NaNの線形予測子は無視される（学習データは有限値だけなので起きない）。
+pub(crate) fn linear_predictor_range(x: &Mat<f64>, params: &[f64]) -> (f64, f64) {
+    (0..x.nrows())
+        .map(|i| linear_predictor(x, i, params))
+        .fold((f64::NAN, f64::NAN), |(lo, hi), eta| {
+            (lo.min(eta), hi.max(eta))
+        })
+}
+
 /// 分類の的中表（2×2、`table[actual][predicted]`のカウント。行=実測クラス、
 /// 列=予測クラス）。`predicted`（各モデルの`predict()`が返す予測確率、リンク関数依存で
 /// モデルごとに実装）のみを`threshold`で二値化し（`predicted_class = 1 if p > threshold
@@ -131,6 +141,17 @@ mod tests {
                 "row {i}"
             );
         }
+    }
+
+    /// 最小値と最大値は、各観測の線形予測子を手で足し上げた値の最小・最大と一致する。
+    #[test]
+    fn linear_predictor_range_returns_min_and_max_over_rows() {
+        let x = Mat::from_fn(3, 2, |i, j| [[1.0, 2.0], [-3.0, 0.5], [0.0, 4.0]][i][j]);
+        let (lo, hi) = linear_predictor_range(&x, &[2.0, -1.0, 99.0]);
+        assert_eq!((lo, hi), (-6.5, 0.0));
+        let empty = Mat::<f64>::zeros(0, 2);
+        let (lo, hi) = linear_predictor_range(&empty, &[1.0, 1.0]);
+        assert!(lo.is_nan() && hi.is_nan());
     }
 
     /// `pred_table`をLogit/Probitの`predict()`とは独立に、合成した`predicted`/`y`から

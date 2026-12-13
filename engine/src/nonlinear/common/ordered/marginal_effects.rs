@@ -22,7 +22,8 @@ use faer::Mat;
 use super::link::OrderedLink;
 use crate::nonlinear::common::{
     FittedModelForMarginalEffects, MarginalEffects, MarginalEffectsAt, MleError, column_means,
-    column_medians, linear_predictor, marginal_effects_from_w_s,
+    column_medians, delta_method_cov, dydx_and_jacobian, linear_predictor,
+    marginal_effects_from_w_s,
 };
 
 /// 順序モデルの限界効果。行は（説明変数, カテゴリ）ごとで、`x`の列の順、同じ説明変数の中では
@@ -205,6 +206,22 @@ pub(crate) fn ordered_marginal_effects<L: OrderedLink>(
         .collect();
     let row_categories: Vec<i64> = (0..k).flat_map(|_| categories.iter().copied()).collect();
     debug_assert_eq!(param_names.len(), n_rows);
+    // 行ごとのヤコビアンを（説明変数, カテゴリ）の順に並べ、カテゴリをまたぐ共分散も含む
+    // `kK×kK`の`J Σ Jᵀ`を作る。変数ごとに効果の和が0なので、行列は構造的に特異
+    // （階数は高々`min(k(K-1), k+K-2)`）。逆行列を取る利用は呼び出し側の責任。
+    let jacobians: Vec<Mat<f64>> = w
+        .iter()
+        .zip(&s)
+        .map(|(&w_j, s_j)| dydx_and_jacobian(k, params, w_j, s_j).1)
+        .collect();
+    let jac_rows: Vec<Vec<f64>> = (0..k)
+        .flat_map(|l| {
+            jacobians
+                .iter()
+                .map(move |jac| (0..params.len()).map(|m| *jac.get(l, m)).collect())
+        })
+        .collect();
+    let cov = delta_method_cov(&jac_rows, cov_params);
     let effects = MarginalEffects::from_parts(
         param_names,
         column(MarginalEffects::effect),
@@ -213,7 +230,9 @@ pub(crate) fn ordered_marginal_effects<L: OrderedLink>(
         column(MarginalEffects::p_values),
         column(MarginalEffects::conf_lower),
         column(MarginalEffects::conf_upper),
+        cov,
     );
+
     Ok(OrderedMarginalEffects {
         effects,
         categories: row_categories,
@@ -428,10 +447,32 @@ mod tests {
                 assert_eq!(effects.conf_lower()[row], single.conf_lower()[l]);
                 assert_eq!(effects.conf_upper()[row], single.conf_upper()[l]);
             }
+            // 同じカテゴリの`k×k`ブロックは、カテゴリごとの共分散と一致する（行の並び
+            // `4 * 変数 + カテゴリ`の取り違えも検出する）
+            for l in 0..2 {
+                for m in 0..2 {
+                    assert!(
+                        (*effects.cov().get(4 * l + j, 4 * m + j) - *single.cov().get(l, m)).abs()
+                            < 1e-14
+                    );
+                }
+            }
         }
         for l in 0..2 {
             let total: f64 = effects.effect()[4 * l..4 * (l + 1)].iter().sum();
             assert!(total.abs() < 1e-14, "regressor {l}");
+        }
+
+        // `kK×kK`の共分散: 対角の平方根が標準誤差、変数ごとにカテゴリで足すと0（構造的な特異性）、
+        // 同じカテゴリの`k×k`ブロックはカテゴリごとの`marginal_effects_from_w_s`の共分散と一致する。
+        let cov = effects.cov();
+        assert_eq!((cov.nrows(), cov.ncols()), (8, 8));
+        for row in 0..8 {
+            assert!((cov.get(row, row).sqrt() - effects.std_errors()[row]).abs() < 1e-12);
+            for l in 0..2 {
+                let total: f64 = (0..4).map(|j| *cov.get(4 * l + j, row)).sum();
+                assert!(total.abs() < 1e-14, "row {row} regressor {l}");
+            }
         }
     }
 

@@ -489,7 +489,8 @@ class TobitResults:
 
         The delta-method covariance `J Sigma J'` of the effects returned
         by `marginal_effects()` for the same `at` and `target`, where
-        `Sigma` is `cov_params`. Use it to test a combination of
+        `Sigma` is `cov_params` (so it follows the `cov_type` of the
+        fit). Use it to test a combination of
         effects, such as the difference between two of them. The square
         root of `result[a][a]` equals the `std_error` of `a` in
         `marginal_effects()`. It does not depend on a confidence level.
@@ -499,8 +500,10 @@ class TobitResults:
                 marginal effects. One of `"overall"` (default, average
                 marginal effects), `"mean"`, or `"median"`.
                 Case-insensitive.
-            target: Which quantity's marginal effect to use. Same
-                four values as `predict()`. Case-insensitive.
+            target: Which quantity's marginal effect to use: one of
+                `"expected_latent"`, `"expected_observed"` (default),
+                `"prob_uncensored"` or `"expected_uncensored"`, as in
+                `predict()`. Case-insensitive.
 
         Returns:
             A dictionary of dictionaries, so the covariance of the
@@ -514,8 +517,7 @@ class TobitResults:
         Raises:
             ValidationError: `at` is not one of `"overall"`, `"mean"`,
                 `"median"`, or `target` is not one of the four known
-                values. A subclass of
-                `ValueError`.
+                values. A subclass of `ValueError`.
             ComputationError: Same as `marginal_effects()`.
         """
         names, rows = self._raw.marginal_effects_cov(at, target)

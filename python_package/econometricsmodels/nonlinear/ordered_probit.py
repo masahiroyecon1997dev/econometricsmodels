@@ -24,6 +24,7 @@ from .._results_utils import (
     cov_params_by_param,
     cutpoint_identification_result,
     ordered_marginal_effect_rows,
+    ordered_marginal_effects_cov_by_key,
     params_table_rows,
     results_repr,
 )
@@ -158,6 +159,7 @@ class OrderedProbitResults:
     - Settings echoed back: `cov_type`.
     - Methods: `predict()` (probabilities of every category),
       `augment()`, `pred_table()`, `marginal_effects()`,
+      `marginal_effects_cov()`,
       `params_table()`, `cutpoint_identification_check()`.
 
     Note:
@@ -539,3 +541,51 @@ class OrderedProbitResults:
         """
         raw = self._raw.marginal_effects(at, confidence_level)
         return ordered_marginal_effect_rows(raw)
+
+    def marginal_effects_cov(
+        self, *, at: str = "overall"
+    ) -> dict[str, dict[str, float]]:
+        """Covariance matrix of the marginal effects.
+
+        The delta-method covariance `J Sigma J'` of the effects returned
+        by `marginal_effects()` for the same `at`, where `Sigma` is
+        `cov_params` (slopes and cutpoints). It includes the covariance
+        between effects on different categories and on different
+        columns of `x`. Use it to test a combination of effects, such as
+        the difference between the effects of one column on two
+        categories. It does not depend on a confidence level.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects), `"mean"`, or `"median"`.
+                Case-insensitive.
+
+        Returns:
+            A dictionary of dictionaries with one key per (column of
+            `x`, category), written `"name[code]"` (for example
+            `"x1[2]"`: the effect of `x1` on the probability of
+            category `2`), in the row order of `marginal_effects()`.
+            The covariance of the effects `"a[2]"` and `"b[3]"` is
+            `result["a[2]"]["b[3]"]`, and the square roots of the
+            diagonal are the `std_error` column of `marginal_effects()`.
+            A column name that itself contains `[` and `]` can make a
+            key ambiguous; use `marginal_effects()` to match rows by
+            `param_name` and `category` in that case. The matrix is
+            singular: with `k` columns in `x` and `K` categories, the
+            effects of a column sum to zero over the categories, and
+            all effects are functions of the `k + K - 1` parameters, and
+            one combination of the parameters leaves every effect
+            unchanged to first order, so its rank is at most
+            `min(k * (K - 1), k + K - 2)`. Variances
+            of contrasts (such as `"x1[2]"` minus `"x1[3]"`) are valid, but a joint
+            test of all effects that inverts the matrix is not.
+            Floating-point rounding can make the matrix asymmetric at
+            the level of 1e-16, so compare entries with a tolerance.
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`. A subclass of `ValueError`.
+        """
+        names, categories, rows = self._raw.marginal_effects_cov(at)
+        return ordered_marginal_effects_cov_by_key(names, categories, rows)

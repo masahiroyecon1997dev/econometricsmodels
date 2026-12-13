@@ -436,6 +436,10 @@ pub(crate) fn solver_name(solver: SolverType) -> &'static str {
     }
 }
 
+/// 順序モデルの`marginal_effects_cov`の返り値`(param_names, categories, rows)`。行・列は
+/// （説明変数, カテゴリ）の行の順。
+pub(crate) type OrderedMarginalEffectsCov = (Vec<String>, Vec<i64>, Vec<Vec<f64>>);
+
 /// `marginal_effects_cov`が内部で`marginal_effects`を呼ぶときの信頼水準。分散共分散行列は
 /// 信頼水準に依存しないので値は結果に影響せず、`(0, 1)`の範囲内であればよい。
 pub(crate) const MARGINAL_EFFECTS_COV_LEVEL: f64 = 0.95;

@@ -156,6 +156,74 @@ pub(super) fn marginal_effects_from_tobit_w_s(
         p_values,
         conf_lower,
         conf_upper,
-    )
-    .with_cov(cov))
+        cov,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 限界効果の共分散は`(β, σ)`の`(k+1)×(k+1)`の共分散から、`σ`の列を含むヤコビアンで作る。
+    /// 各要素を定義式で組み直して照合し、`β`と`σ`の共分散・`σ`の分散が効くこと（落とすと値が
+    /// 変わること）も確かめる。切片あり（出力は`k-1`行）で、対角の平方根が標準誤差。
+    #[test]
+    fn marginal_effects_cov_includes_the_sigma_column_of_the_jacobian() {
+        let param_names = vec!["const".to_string(), "x1".to_string(), "x2".to_string()];
+        let beta = vec![0.5, -0.3, 0.2];
+        let (w, s_beta, s_sigma) = (0.4, vec![0.1, -0.05, 0.02], 0.07);
+        // `(β, σ)`の共分散。`σ`の行・列を非零にしてある（正定値であればよい）。
+        let raw = [
+            [0.04, 0.001, -0.002, 0.003],
+            [0.001, 0.02, 0.0005, -0.004],
+            [-0.002, 0.0005, 0.01, 0.002],
+            [0.003, -0.004, 0.002, 0.05],
+        ];
+        let cov_params = Mat::from_fn(4, 4, |i, j| raw[i][j]);
+        let effects = marginal_effects_from_tobit_w_s(
+            TobitMarginalEffectsInputs {
+                param_names: &param_names,
+                has_intercept: true,
+                k: 3,
+                beta: &beta,
+                cov_params: &cov_params,
+            },
+            w,
+            &s_beta,
+            s_sigma,
+            0.95,
+        )
+        .unwrap();
+        assert_eq!(effects.param_names(), ["x1".to_string(), "x2".to_string()]);
+        let cov = effects.cov();
+        assert_eq!((cov.nrows(), cov.ncols()), (2, 2));
+
+        let jac = |j: usize| -> Vec<f64> {
+            let mut row: Vec<f64> = (0..3)
+                .map(|m| beta[j] * s_beta[m] + if j == m { w } else { 0.0 })
+                .collect();
+            row.push(beta[j] * s_sigma);
+            row
+        };
+        let quad = |a: &[f64], b: &[f64], use_sigma: bool| -> f64 {
+            let n = if use_sigma { 4 } else { 3 };
+            let mut total = 0.0;
+            for m in 0..n {
+                for l in 0..n {
+                    total += a[m] * raw[m][l] * b[l];
+                }
+            }
+            total
+        };
+        for (a, ja) in [1usize, 2].into_iter().enumerate() {
+            for (b, jb) in [1usize, 2].into_iter().enumerate() {
+                let expected = quad(&jac(ja), &jac(jb), true);
+                assert!((*cov.get(a, b) - expected).abs() < 1e-12);
+                // `σ`を落とした行列とは値が違う（`σ`の項が実際に効いている）
+                let without_sigma = quad(&jac(ja), &jac(jb), false);
+                assert!((expected - without_sigma).abs() > 1e-6);
+            }
+            assert!((cov.get(a, a).sqrt() - effects.std_errors()[a]).abs() < 1e-12);
+        }
+    }
 }

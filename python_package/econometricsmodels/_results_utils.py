@@ -221,6 +221,32 @@ def marginal_effect_rows(
     ]
 
 
+def ordered_marginal_effects_cov_by_key(
+    param_names: Sequence[str],
+    categories: Sequence[int],
+    rows: Sequence[Sequence[float]],
+) -> dict[str, dict[str, float]]:
+    """Key the covariance of ordered-model marginal effects by `name[code]`.
+
+    Args:
+        param_names: The column of `x` of each row (repeated once per
+            category).
+        categories: The outcome code of each row.
+        rows: The covariance matrix as one row per (column, category),
+            in the same order on both axes.
+
+    Returns:
+        A dictionary of dictionaries, so the covariance of the effects
+        of `a` on category `2` and of `b` on category `3` is
+        `result["a[2]"]["b[3]"]`.
+    """
+    keys = [
+        f"{name}[{code}]"
+        for name, code in zip(param_names, categories, strict=True)
+    ]
+    return cov_params_by_param(keys, rows)
+
+
 def ordered_marginal_effect_rows(
     raw: _OrderedMarginalEffectColumns,
 ) -> list[dict[str, float | int | str]]:

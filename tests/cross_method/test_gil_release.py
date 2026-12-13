@@ -127,6 +127,13 @@ ROWS = {
     "Tobit.marginal_effects": 1_200_000,
     "OrderedLogit.marginal_effects": 500_000,
     "OrderedProbit.marginal_effects": 1_280_000,
+    # `marginal_effects_cov`は`marginal_effects`と同じ`w`・`s`の計算に`J Σ Jᵀ`が加わる
+    # （`k`が小さいので`n`に比べて無視できる）。行数は`marginal_effects`と同じ。
+    "Logit.marginal_effects_cov": 2_560_000,
+    "Probit.marginal_effects_cov": 2_560_000,
+    "Tobit.marginal_effects_cov": 1_200_000,
+    "OrderedLogit.marginal_effects_cov": 500_000,
+    "OrderedProbit.marginal_effects_cov": 1_280_000,
     "IV.cragg_donald": 400_000,
     "IV.kleibergen_paap": 400_000,
     "IV.effective_f": 200_000,
@@ -192,6 +199,18 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     "OrderedProbit.marginal_effects": _post_case(
         "OrderedProbit", lambda r: r.marginal_effects()
     ),
+    **{
+        f"{name}.marginal_effects_cov": _post_case(
+            name, lambda r: r.marginal_effects_cov()
+        )
+        for name in (
+            "Logit",
+            "Probit",
+            "Tobit",
+            "OrderedLogit",
+            "OrderedProbit",
+        )
+    },
     "IV.cragg_donald": _post_case("IV", lambda r: r.cragg_donald()),
     "IV.kleibergen_paap": _post_case("IV", lambda r: r.kleibergen_paap()),
     "IV.effective_f": _post_case("IV", lambda r: r.effective_f()),

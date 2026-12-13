@@ -553,12 +553,7 @@ impl ProbitResult {
             let effects = py
                 .detach(|| self.fitted.marginal_effects(at, MARGINAL_EFFECTS_COV_LEVEL))
                 .map_err(mle_error_to_pyerr)?;
-            let cov = effects.cov().ok_or_else(|| {
-                pyo3::exceptions::PyRuntimeError::new_err(
-                    "marginal effects of this model carry no covariance matrix",
-                )
-            })?;
-            Ok((effects.param_names().to_vec(), mat_to_rows(cov)))
+            Ok((effects.param_names().to_vec(), mat_to_rows(effects.cov())))
         })
     }
 }

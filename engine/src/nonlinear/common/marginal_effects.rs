@@ -88,10 +88,10 @@ pub struct MarginalEffects {
     /// 信頼区間の上限
     conf_upper: Vec<f64>,
     /// 限界効果の分散共分散行列（デルタ法の`J Σ Jᵀ`、`param_names`の順の`m×m`。対角の平方根が
-    /// `std_errors`）。`confidence_level`には依存しない。順序モデルのカテゴリごとの
-    /// `MarginalEffects`では、そのカテゴリの効果どうしだけの行列でカテゴリをまたぐ共分散は
-    /// 含まない（順序モデルの共分散は公開しない）
-    cov: Option<Mat<f64>>,
+    /// `std_errors`）。`confidence_level`には依存しない。順序モデルの最終結果では（変数, カテゴリ）の
+    /// `kK×kK`で、カテゴリをまたぐ共分散を含む（構造的に特異）。順序モデルの内部でカテゴリごとに作る
+    /// `MarginalEffects`の`k×k`は、そのカテゴリの効果どうしだけで使わない
+    cov: Mat<f64>,
 }
 
 /// デルタ法による限界効果の分散共分散行列`J Σ Jᵀ`。`jac_rows`は限界効果ごとのヤコビアンの行
@@ -111,6 +111,7 @@ impl MarginalEffects {
     /// `w`/`s`自体の計算式は独自実装だが、出力構造体の形は`params_table`と同じ行指向で
     /// Logit/Probitと共通、`docs/spec/nonlinear-common.md`6章）が、独自に計算したデルタ法の
     /// 結果からこの構造体を構築するために必要。
+    #[allow(clippy::too_many_arguments)] // フィールドと1対1に対応する内部のコンストラクタ
     pub(crate) fn from_parts(
         param_names: Vec<String>,
         effect: Vec<f64>,
@@ -119,6 +120,7 @@ impl MarginalEffects {
         p_values: Vec<f64>,
         conf_lower: Vec<f64>,
         conf_upper: Vec<f64>,
+        cov: Mat<f64>,
     ) -> Self {
         // 呼び出し元（`tobit/marginal_effects.rs`の`marginal_effects_from_tobit_w_s`）の内部契約であり、
         // 実データに起因する`ValidationError`とは性質が異なるため`debug_assert_eq!`で
@@ -155,6 +157,10 @@ impl MarginalEffects {
             n,
             "conf_upper length must match param_names length"
         );
+        debug_assert!(
+            cov.nrows() == n && cov.ncols() == n,
+            "cov must be m x m with m = param_names length"
+        );
         Self {
             param_names,
             effect,
@@ -163,18 +169,8 @@ impl MarginalEffects {
             p_values,
             conf_lower,
             conf_upper,
-            cov: None,
+            cov,
         }
-    }
-
-    /// 分散共分散行列を付ける（`from_parts`は行列を持たない結果を作る。順序モデルの並べ替えと共用）。
-    pub(crate) fn with_cov(mut self, cov: Mat<f64>) -> Self {
-        debug_assert!(
-            cov.nrows() == self.param_names.len() && cov.ncols() == self.param_names.len(),
-            "cov must be m x m with m = param_names length"
-        );
-        self.cov = Some(cov);
-        self
     }
 
     /// 説明変数名（定数項を除く）
@@ -182,9 +178,9 @@ impl MarginalEffects {
         &self.param_names
     }
 
-    /// 限界効果の分散共分散行列（`param_names`の順の`m×m`）。順序モデルの結果では`None`
-    pub fn cov(&self) -> Option<&Mat<f64>> {
-        self.cov.as_ref()
+    /// 限界効果の分散共分散行列（`param_names`の順の`m×m`）
+    pub fn cov(&self) -> &Mat<f64> {
+        &self.cov
     }
 
     /// 限界効果の推定値（`dy/dx`）
@@ -333,7 +329,7 @@ pub fn marginal_effects_from_w_s(
         p_values,
         conf_lower,
         conf_upper,
-        cov: Some(cov),
+        cov,
     })
 }
 
@@ -501,9 +497,7 @@ mod tests {
             .unwrap()
         };
         let effects = build(0.95);
-        let cov = effects
-            .cov()
-            .expect("Logit/Probit effects carry a covariance");
+        let cov = effects.cov();
         assert_eq!((cov.nrows(), cov.ncols()), (2, 2));
 
         let (_, jacobian) = dydx_and_jacobian(k, &params, w, &s);
@@ -523,10 +517,48 @@ mod tests {
         assert!((*cov.get(0, 1) - *cov.get(1, 0)).abs() < 1e-15);
 
         let other = build(0.5);
-        let other_cov = other.cov().unwrap();
+        let other_cov = other.cov();
         for a in 0..2 {
             for b in 0..2 {
                 assert_eq!(*cov.get(a, b), *other_cov.get(a, b));
+            }
+        }
+    }
+
+    /// 切片なし（`has_intercept=false`）では出力が`k×k`になり、全ての列の効果を含む。
+    #[test]
+    fn marginal_effects_cov_without_intercept_covers_every_column() {
+        let param_names = vec!["x1".to_string(), "x2".to_string()];
+        let params = vec![-0.3, 0.2];
+        let w = 0.25;
+        let s = vec![-0.05, 0.02];
+        let cov_params = Mat::from_fn(2, 2, |i, j| [[0.02, 0.0005], [0.0005, 0.01]][i][j]);
+        let effects = marginal_effects_from_w_s(
+            FittedModelForMarginalEffects {
+                param_names: &param_names,
+                has_intercept: false,
+                k: 2,
+                params: &params,
+                cov_params: &cov_params,
+            },
+            w,
+            &s,
+            0.95,
+        )
+        .unwrap();
+        let cov = effects.cov();
+        assert_eq!((cov.nrows(), cov.ncols()), (2, 2));
+        let (_, jacobian) = dydx_and_jacobian(2, &params, w, &s);
+        for a in 0..2 {
+            for b in 0..2 {
+                let mut expected = 0.0;
+                for m in 0..2 {
+                    for n in 0..2 {
+                        expected +=
+                            *jacobian.get(a, m) * *cov_params.get(m, n) * *jacobian.get(b, n);
+                    }
+                }
+                assert!((*cov.get(a, b) - expected).abs() < 1e-12);
             }
         }
     }

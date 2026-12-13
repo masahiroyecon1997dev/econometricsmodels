@@ -180,15 +180,28 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
     `run_solver`共通で、Tobitも同様に保護される（本件は実際に`nonlinear::tobit::fit::tests::
     proptests`で発覚。devビルドで80分超のCPU時間を消費し続けるケースを実測で確認済み）。
     詳細は[`logit-spec.md`](./logit-spec.md)3.2節参照。
-- **Tobitの「真の」分離は`σ→0`退化として現れる**（Logit/Probitの「係数が±∞へ発散」とは異なる）。
-  そのためLogit/Probitの分離検出（`nonlinear::separation`、`zᵢ=(2yᵢ-1)xᵢ`の符号条件に基づく
-  線形計画で、`y∈{0,1}`が前提）はTobitの`fit()`では呼ばない。Tobitの分離の現れ方:
+- **Tobitの有限のMLEが存在しない場合は2種類あり、現れ方が違う**:
   - 非打ち切り観測ゼロ（`σ→0`）→ `fit()`冒頭の`NoUncensoredObservations`（`ValidationError`）で
-    先に弾く（1章）。
-  - 部分的な準完全分離 → `NonConvergence`（`max_iter`到達、`ComputationError`）。BFGS/L-BFGSも
-    `ComputationError`。軽度の準分離＋ごく小さいノイズでは真値自体は回復するが収束判定は満たさず、
-    `raise_on_non_convergence=false`なら`converged=false`が返る（「巨大な誤った`β̂`で収束扱いに
-    なる」病理ではない）。
+    先に弾く（1章）。非打ち切り観測の当てはまりが完全になるデータ（`σ→0`）も`NonConvergence`
+    （`max_iter`到達、`ComputationError`）になる。
+  - **打ち切りの有無が説明変数で（準）完全に分離する場合**（例: 下限に打ち切られた行の一部だけで1に
+    なるダミー）→ 最適化の前に`CensoringSeparationDetected`（`ComputationError`）で弾く。
+    `raise_on_non_convergence=false`なら推定は続行し`converged=false`で返す。以前はこれを検出せず、
+    `newton`が有限でない推定値（係数-5.8・標準誤差960等）で`converged=true`と報告し、`bfgs`/`lbfgs`は
+    原因の分からない`NonConvergence`になっていた。
+    - **判定条件**: 係数の変化方向`θ≠0`で、非打ち切り観測は`xᵢ'θ=0`、下限に打ち切られた観測は`xᵢ'θ≤0`、
+      上限に打ち切られた観測は`xᵢ'θ≥0`を全観測で満たし、打ち切られた観測のどれかが厳密な不等号になるものが
+      あること。`β+tθ`に沿って非打ち切りの項は変わらず打ち切りの項が増え続けるので有限の最大化点が無い
+      （`σ`は条件に現れない）。逆に`θ`が無ければ尤度は`β`の無限遠で下がる。導出は
+      `engine/src/nonlinear/separation/censored.rs`のモジュールdoc。
+    - **実装**: Logit/Probit・順序モデルと同じLP（制約生成。[`logit-spec.md`](./logit-spec.md)3.2節）を、
+      Tobit用の行（`CensoredRows`。非打ち切り観測の等式を`±xᵢ`の2本の不等式にする）で呼ぶ。閾値のない
+      厳密な判定で、最大マージン`>1e-6`で判定する点も同じ。
+    - **最適化の前に呼ぶ理由**: 判定は推定値に依らない。収束後に呼ぶ他の手法と違い、`bfgs`/`lbfgs`で
+      最適化が先に`NonConvergence`になって原因が分からなくなるのを避ける。
+    - **別のエラーコードにした理由**: `SEPARATION_DETECTED`の文言は被説明変数の完全予測で、Tobitでは
+      分離する対象が打ち切りの有無なので`CENSORING_SEPARATION_DETECTED`にした。判定が数値的に完了しない
+      ときは共通の`SEPARATION_CHECK_FAILED`。
 
 ### 3.3 標準誤差
 
@@ -501,7 +514,8 @@ Tobit固有の差分:
 - `dist`（誤差分布）は**Gaussian固定**。`survival::survreg`が選べるlogistic/extreme value等は対象外。
 - `censoring_fit_check`の許容誤差付き打ち切り判定（現状は浮動小数点完全一致）。実データで丸め誤差に
   よる誤分類が問題になった時点で検討する。
-- **「有限だが統計的に無意味なほど巨大な`β̂`」の検知**（Tobitは分離検出を持たない）:
+- **「有限だが統計的に無意味なほど巨大な`β̂`」の検知**（打ち切りの有無の分離は
+  `CensoringSeparationDetected`で厳密に検出するので、残るのは分離以外の原因。3.2節）:
   標準化ノルムとは別の指標（Hessianの条件数、SEの発散、`σ̂/σ_y`比の下限等）は未着手。実データで
   問題が顕在化した時点で再検討する。
 - **`censored_contribution`のHessian項がクランプ済み`λ`と生の`zeta`を混在させるバグは

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 
 import _error_expectations as msgs
 import numpy as np
@@ -908,8 +909,9 @@ def test_true_separation_noise_free_dgp_raises_computation_error(solver):
     Tobitの「真の」分離は、Logit/Probitのように係数が±∞へ発散するのではなく
     `σ→0`退化として現れる。実測では全solver（Newton/BFGS/L-BFGS）が
     `NOT_CONVERGED`（`max_iter`到達）になる。`max_iter`を
-    35→2000に増やしてもNewton/BFGSは`NOT_CONVERGED`のまま。Logit/Probitの分離検出
-    （`SEPARATION_DETECTED`）はTobitでは呼ばない。
+    35→2000に増やしてもNewton/BFGSは`NOT_CONVERGED`のまま。非打ち切り観測の当てはまりが
+    完全になるだけで、打ち切りの有無の分離（`CENSORING_SEPARATION_DETECTED`）ではない
+    （`test_quasi_separation_on_censored_rows_raises_for_every_solver`）。
 
     **全件打ち切りとの棲み分け**: 非打ち切り観測が1件も無い（全観測が境界値
     ちょうど）ケースは`fit()`冒頭の`validate_has_uncensored_observations`が
@@ -924,6 +926,62 @@ def test_true_separation_noise_free_dgp_raises_computation_error(solver):
         Tobit(
             df, y="y", x=["x1", "x2"], options=TobitOptions(solver=solver)
         ).fit()
+
+
+def _dummy_on_part_of_censored_rows() -> pl.DataFrame:
+    """ダミー`d`が下限に打ち切られた行の一部だけで1になるデータ（準完全分離）。
+
+    `d`の係数を-∞へ動かすと対数尤度が増え続け、有限の最尤推定量は存在しない。
+    """
+    rng = random.Random(1)
+    n = 200
+    x = [rng.gauss(0, 1) for _ in range(n)]
+    y = [max(0.0, 0.5 + v + rng.gauss(0, 1)) for v in x]
+    d = [float(v == 0 and rng.random() < 0.5) for v in y]
+    return pl.DataFrame({"y": y, "x": x, "d": d})
+
+
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
+def test_quasi_separation_on_censored_rows_raises_for_every_solver(solver):
+    """打ち切りの有無が説明変数で準完全に分離するデータは、全solverで
+    `CENSORING_SEPARATION_DETECTED`（`ComputationError`）。
+
+    以前は`newton`が`d`の係数-5.8・標準誤差約960で`converged=True`と報告し、
+    `bfgs`/`lbfgs`は原因の分からない`NOT_CONVERGED`だった。判定は最適化の前に行う。
+    """
+    df = _dummy_on_part_of_censored_rows()
+
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(
+            df, y="y", x=["x", "d"], options=TobitOptions(solver=solver)
+        ).fit()
+
+
+def test_quasi_separation_on_censored_rows_returns_unconverged_when_not_raising():
+    """`raise_on_non_convergence=False`なら、分離でも結果を返し`converged=False`。"""
+    df = _dummy_on_part_of_censored_rows()
+
+    res = Tobit(
+        df,
+        y="y",
+        x=["x", "d"],
+        options=TobitOptions(raise_on_non_convergence=False),
+    ).fit()
+
+    assert res.converged is False
+
+
+def test_dummy_on_both_censored_and_uncensored_rows_is_not_separated():
+    """ダミーが非打ち切りの行にもあれば`θ_d=0`が強いられ、分離しない。"""
+    df = _dummy_on_part_of_censored_rows().with_columns(
+        d=pl.when(pl.col("y") > 0)
+        .then((pl.int_range(pl.len()) % 5 == 0).cast(pl.Float64))
+        .otherwise(pl.col("d"))
+    )
+
+    res = Tobit(df, y="y", x=["x", "d"]).fit()
+
+    assert res.converged is True
 
 
 def test_quasi_separation_tiny_noise_converges_to_true_values():

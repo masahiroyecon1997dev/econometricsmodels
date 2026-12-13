@@ -16,6 +16,7 @@ use crate::nonlinear::common::{
     validate_observations_for_cov_type, validate_outcome_not_constant,
     validate_sufficient_observations,
 };
+use crate::nonlinear::separation::verify_no_censoring_separation;
 use crate::shared::inference;
 use crate::shared::normal::StandardNormal;
 use crate::shared::wald::wald_chi2_test;
@@ -65,6 +66,18 @@ pub(super) fn fit_tobit(
     // （`DesignCoordinates`のdocコメント）。ランク判定と条件数のガードもここで行う。
     let (coordinates, q) = DesignCoordinates::new(x_std, input.x(), input.param_names())?;
     let initial_params = coordinates.initial_params(&q, &y_std);
+    // 打ち切りの有無が説明変数で（準）完全に分離していると有限の最尤推定量は存在しない。推定値に
+    // 依らない厳密な判定なので最適化の前に行う（`bfgs`・`lbfgs`の原因不明の`NonConvergence`や、
+    // `newton`の誤った収束報告を避ける）。分離なら`raise_on_non_convergence`に応じてエラー、または
+    // 最適化の結果によらず`converged=false`で続行する。ランクの確認（上の`DesignCoordinates::new`）の後。
+    let no_separation = verify_no_censoring_separation(
+        input.x(),
+        &scaling.x,
+        input.y(),
+        input.lower(),
+        input.upper(),
+        raise_on_non_convergence,
+    )?;
     let problem = TobitProblem::from_standardized(q, y_std, lower_std, upper_std);
 
     let (output, problem) = run_solver_keeping_problem(
@@ -86,10 +99,9 @@ pub(super) fn fit_tobit(
         drop(problem);
         None
     };
-    // Tobitの真の分離は係数発散ではなく`σ→0`退化として現れるため、Logit/Probitの分離検出
-    // （`nonlinear::separation`）は行わない。全件打ち切りは
-    // `validate_has_uncensored_observations`（`NoUncensoredObservations`）、
-    // 部分的な準完全分離は`NonConvergence`で捕捉される。
+    // 全件打ち切りは`σ→0`の退化として現れるので`validate_has_uncensored_observations`
+    // （`NoUncensoredObservations`）で先に弾き、それ以外の分離は上の
+    // `verify_no_censoring_separation`で判定済み。
 
     // `Q`の座標の最適解`(b, logσ̃)`を標準化空間`(β̃, s̃)`（`β̃ = R⁻¹b`）に戻し、元のスケールの
     // `(β, logσ)`へ逆変換する（`TobitScaling`のdocコメントの式）。
@@ -194,7 +206,7 @@ pub(super) fn fit_tobit(
         df_resid,
         wald_statistic,
         wald_p_value,
-        converged: output.converged,
+        converged: output.converged && no_separation,
         n_iter: output.n_iter,
     })
 }

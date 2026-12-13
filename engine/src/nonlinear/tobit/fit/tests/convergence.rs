@@ -532,14 +532,9 @@ fn fit_returns_non_convergence_error_when_max_iter_is_too_small_and_raise_is_tru
     );
 }
 
-/// Tobitの(準)完全分離は`MleError::SeparationDetected`ではなく
-/// `MleError::NonConvergence`として現れることを固定する。
-///
-/// `fit()`はLogit/Probit用の分離検出（`nonlinear::separation`）を呼ばない。Tobitの分離は
-/// 係数の発散ではなく`σ→0`への退化として現れるため、この失敗モードが`NonConvergence`で
-/// あること自体を、Tobitの分離の現れ方の正本として固定する（`SeparationDetected`と
-/// `NonConvergence`はどちらも`ComputationError`にマップされるため、Python API境界の
-/// テストでは区別できない）。
+/// 非打ち切り観測の当てはまりが完全になる分離（`σ→0`への退化）は、打ち切りの有無の分離
+/// （`CensoringSeparationDetected`、`quasi_separated_input`）ではなく`MleError::NonConvergence`として
+/// 現れることを固定する。非打ち切り観測だけで`β`が決まるので、分離方向（`xᵢ'θ=0`）が無い。
 ///
 /// DGP: `y* = 100·x1 + 0.5·x2`（ノイズ皆無）を`lower=0`で左打ち切り。非打ち切り
 /// 観測は存在する（`NoUncensoredObservations`は通過する）が、分離方向に沿って
@@ -588,6 +583,85 @@ fn fit_returns_non_convergence_not_separation_detected_for_noise_free_separation
                 matches!(result, Err(MleError::NonConvergence { .. })),
                 "expected NonConvergence, got {result:?}"
             );
+        },
+    );
+}
+
+/// 左打ち切りの行の一部だけで1になるダミー`d`を持つデータ（準完全分離）。`d`の係数を-∞へ動かすと
+/// 対数尤度が増え続け、有限の最尤推定量は存在しない。`newton`は検出が無いと有限でない推定値で
+/// 収束と報告し、`bfgs`・`lbfgs`は原因の分からない`NonConvergence`になる。
+fn quasi_separated_input() -> TobitInput {
+    let n = 200;
+    let x: Vec<f64> = (0..n)
+        .map(|i| ((i * 37 % 101) as f64) / 25.0 - 2.0)
+        .collect();
+    let noise: Vec<f64> = (0..n)
+        .map(|i| ((i * 53 % 97) as f64) / 97.0 * 2.0 - 1.0)
+        .collect();
+    let y: Vec<f64> = (0..n).map(|i| (0.5 + x[i] + noise[i]).max(0.0)).collect();
+    let d: Vec<f64> = (0..n)
+        .map(|i| f64::from(y[i] == 0.0 && i % 2 == 0))
+        .collect();
+    assert!(d.contains(&1.0));
+    assert!(y.iter().enumerate().any(|(i, &v)| v == 0.0 && d[i] == 0.0));
+    TobitInput::from_columns(
+        &y,
+        &[x, d],
+        vec!["x".to_string(), "d".to_string()],
+        true,
+        "y".to_string(),
+        Some(0.0),
+        None,
+    )
+    .unwrap()
+}
+
+#[test]
+fn fit_returns_censoring_separation_detected_for_every_solver() {
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_returns_censoring_separation_detected_for_every_solver",
+        || {
+            for solver in [SolverType::Newton, SolverType::Bfgs, SolverType::Lbfgs] {
+                let result = TobitEstimator::fit(
+                    quasi_separated_input(),
+                    MleFitOptions {
+                        solver,
+                        max_iter: 100,
+                        tol: 1e-8,
+                        raise_on_non_convergence: true,
+                        cov_type: CovType::Classical,
+                        confidence_level: 0.95,
+                    },
+                );
+                assert!(
+                    matches!(result, Err(MleError::CensoringSeparationDetected)),
+                    "{solver:?}: {result:?}"
+                );
+            }
+        },
+    );
+}
+
+#[test]
+fn fit_reports_unconverged_for_separated_data_when_raise_on_non_convergence_is_false() {
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_reports_unconverged_for_separated_data_when_raise_on_non_convergence_is_false",
+        || {
+            let estimator = TobitEstimator::fit(
+                quasi_separated_input(),
+                MleFitOptions {
+                    solver: SolverType::Newton,
+                    max_iter: 100,
+                    tol: 1e-8,
+                    raise_on_non_convergence: false,
+                    cov_type: CovType::Classical,
+                    confidence_level: 0.95,
+                },
+            )
+            .unwrap();
+            assert!(!estimator.converged());
         },
     );
 }

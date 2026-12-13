@@ -115,6 +115,12 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     # rk Wald F、有効F、Wu-Hausmanの統計量とp値はFE-2SLSとビット一致（相対誤差 0）、固定効果は絶対誤差 3e-15。
     # fixestに対する部分F・rk Wald F・Wu-Hausmanは上のFE-2SLSの実測（4e-11以下）と同じ。
     # 丁度識別のHC2・HC3（R `ivreg` + `sandwich`、全推定方式・重み）は係数 4e-15、標準誤差 2e-15（相対）。
+    # `fixed_effects()`の独立な照合（`test_fe_iv_fixed_effects_components.py`）。本実装と別の計算
+    # （構造残差のダミー変数への射影、グループ平均）で作り直した値との比較。基本方針の相対誤差1e-8。
+    "fe_iv_fixed_effects": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
     "fe_iv_gmm_reduction": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

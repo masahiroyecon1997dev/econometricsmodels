@@ -376,6 +376,8 @@ DKは時点数が傾き係数の数を超えるケースだけ作る。時点ラ
 - **`unbalanced_disconnected`**: 本実装・`fixest`は連結成分を`n_absorbed`から引かない（3.3節）ので、係数・標準誤差・`df_*`が`fixest`と一致する（実測は標準誤差6e-14以内）。ダミー変数の2SLSは
   ダミー行列がランク落ち（成分ごとに1列）してlinearmodels・`ivreg`が受け付けないため、`dummy_matrix`が冗長な列を落とし、小標本補正（`classical`・`hc1`の`n − p`、Wu-Hausman、Cragg-Donald・rk Wald・部分F、
   有効F（`mop_oracle`の`n_absorbed`））を、落とした列の数だけ本実装・`fixest`の数え方に直す（HC2・HC3は小標本補正を持たないので補正しない）。`ivDiag`（`lfe`）は階数を数えるので1ずれ、2-wayでは比べない。
+  `fixed_effects()`は成分ごとに1つ識別されないのでパッケージの参照が無く、`tests/panel/test_fe_iv_fixed_effects_components.py`が、構造残差のダミー変数（全水準）への射影（行ごとの個体の効果 + 時点の効果）・
+  成分ごとの基準化（最小の時点水準が0）・1-wayの個体平均を、連結した3シナリオとの対比つきで照合する（相対誤差1e-8、実測は1e-13）。
 
 **実データ**（`wooldridge`パッケージ。CSVに固定せず、テストのたびにロードする）: `crime4`（90郡×7年、釣り合い、630行。`lcrmrte`を`lprbarr`に、操作変数`ltaxpc`・`lmix`、外生変数`lprbconv`・`lprbpris`・`lavgsen`・`ldensity`と年ダミー）と`jtrain`（`lscrap`が観測される行から単一観測の1社を除いた139行・47社、不釣り合い。`lscrap`を`hrsemp`に、操作変数`grant`・`grant_1`、年ダミー）。どちらも個体の1-way・内生変数1個・操作変数2個（過剰識別、自由度1）。定義は`benchmark/panel/fe_iv_real.py`で、導出した列（`entity`・`time`・`y`と元の列名）を一時ディレクトリのCSVに書き、`Case.csv_path`がそれを返すので、生成スクリプト・Rスクリプト・テストは合成データと同じ経路で読む（フィクスチャは`wooldridge`の下）。DKと時点でのクラスターは、時点数（7・3）が傾き係数の数（10・3）以下で全体の検定の部分行列が特異になるので作らない。範囲: 2SLSのclassical・HC1・個体クラスターを`fixest`・`plm`・`ivDiag`、classical・HC1・HC2・HC3をダミー変数2SLSと比べ、GMMは2段階のclassical・cluster重み（`momentfit`・`ivreg2r`が持つ重み）を`IVGMM`・`momentfit`・`ivreg2r`（Hansen JとC統計量）と比べる。1段階・反復・robust重みと、第一段階のHC2・HC3は合成データだけ。
 

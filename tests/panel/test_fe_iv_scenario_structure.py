@@ -12,6 +12,7 @@ import polars as pl
 import pytest
 from _constants import BENCHMARKS_DIR
 from _errors import raises_error
+from _fe_iv_helpers import connected_components
 from econometricsmodels import FEIV, FEIVOptions
 
 from benchmark.panel.fe_iv_cases import _dimensions, scenario_columns
@@ -32,28 +33,11 @@ def _load(scenario: str) -> pl.DataFrame:
     return pl.read_csv(DATA_DIR / f"fe_iv_{scenario}.csv")
 
 
-def _components(df: pl.DataFrame) -> list[list[int]]:
-    """個体と時点を頂点、行を辺とするグラフの連結成分ごとの行の添字（union-find）。"""
-    parent: dict[str, str] = {}
-
-    def find(node: str) -> str:
-        parent.setdefault(node, node)
-        while parent[node] != node:
-            parent[node] = parent[parent[node]]
-            node = parent[node]
-        return node
-
-    for entity, time in zip(df["entity"], df["time"], strict=True):
-        parent[find(f"e:{entity}")] = find(f"t:{time}")
-    groups: dict[str, list[int]] = {}
-    for row, entity in enumerate(df["entity"]):
-        groups.setdefault(find(f"e:{entity}"), []).append(row)
-    return list(groups.values())
-
-
-def test_unbalanced_disconnected_has_two_sizeable_components() -> None:
+def test_unbalanced_disconnected_has_two_sizeableconnected_components() -> (
+    None
+):
     df = _load(_DISCONNECTED)
-    components = _components(df)
+    components = connected_components(df)
     assert len(components) == 2
     cols = scenario_columns(_DISCONNECTED)
     k = len(cols["x_exog"]) + len(cols["x_endog"])
@@ -77,11 +61,11 @@ def test_unbalanced_disconnected_is_unbalanced() -> None:
 @pytest.mark.parametrize("scenario", _CONNECTED_SCENARIOS)
 def test_the_other_scenarios_are_connected(scenario: str) -> None:
     # 連結成分の数えが、成分の有無を区別できることの対比（`unbalanced`を含む）。
-    assert len(_components(_load(scenario))) == 1
+    assert len(connected_components(_load(scenario))) == 1
 
 
 @pytest.mark.parametrize("scenario", SCENARIOS)
-def test_dropped_dummies_equal_the_number_of_extra_components(
+def test_dropped_dummies_equal_the_number_of_extraconnected_components(
     scenario: str,
 ) -> None:
     """ダミー変数2SLSが2-wayで落とす冗長な列は、連結成分の数 − 1。`n_absorbed`は連結成分を引かない。"""

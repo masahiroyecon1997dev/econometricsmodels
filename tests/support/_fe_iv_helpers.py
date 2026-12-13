@@ -108,3 +108,25 @@ def overidentified_panel(
             "region": [f"r{e // 5}" for e in entity],
         }
     )
+
+
+def connected_components(df: pl.DataFrame) -> list[list[int]]:
+    """個体と時点を頂点、行を辺とするグラフの連結成分ごとの行の添字（union-find）。
+
+    成分は、行が最初に現れる順に並ぶ。
+    """
+    parent: dict[str, str] = {}
+
+    def find(node: str) -> str:
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for entity, time in zip(df["entity"], df["time"], strict=True):
+        parent[find(f"e:{entity}")] = find(f"t:{time}")
+    groups: dict[str, list[int]] = {}
+    for row, entity in enumerate(df["entity"]):
+        groups.setdefault(find(f"e:{entity}"), []).append(row)
+    return list(groups.values())

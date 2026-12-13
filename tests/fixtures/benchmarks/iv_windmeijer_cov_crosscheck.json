@@ -58,7 +58,7 @@
     "primary_reference": "R plm::pgmm",
     "purpose": "Windmeijer補正のクロスチェックの係数の分散共分散行列（plm::pgmmの`vcovHC`。2段階はWindmeijer補正済み）。",
     "source_fixture": "iv_windmeijer_crosscheck.json",
-    "generated_at": "2026-12-13T09:01:48.243685+00:00",
+    "generated_at": "2026-12-13T09:32:31.710078+00:00",
     "r_version": "4.5.3",
     "plm_version": "2.6.7"
   }

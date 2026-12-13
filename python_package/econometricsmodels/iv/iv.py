@@ -125,10 +125,11 @@ class IV:
                 chosen `estimator`/`gmm_type`/`cov_type` does not
                 use (e.g. `cluster` without `cov_type="cluster"`,
                 `gmm_max_iter` with a `gmm_type` other than
-                `"iterated"`, `windmeijer=True` outside
-                `gmm_type="two_step"` with a robust, cluster or hac
-                `gmm_weight_type`, or with a `cov_type` that does not
-                match that weight), `weight` being the same column as `y`,
+                `"iterated"`, or `windmeijer=True` unless
+                `estimator="gmm"`, `gmm_type="two_step"` and a robust,
+                cluster or hac `gmm_weight_type`; also `windmeijer=True`
+                with a `cov_type` that does not match that weight),
+                `weight` being the same column as `y`,
                 containing a value that is not finite or not strictly
                 positive, or given with `estimator="gmm"`, too few
                 instruments for identification, or `y` constant with
@@ -354,11 +355,13 @@ class IVResults:
 
     @property
     def windmeijer(self) -> bool:
-        """Whether `cov_params` (and so the standard errors, test
+        """Whether the Windmeijer (2005) correction was applied.
+
+        When `True`, `cov_params` (and so the standard errors, test
         statistics, confidence intervals and the overall Wald test)
-        has the Windmeijer (2005) correction. Always `False` for
-        `estimator="2sls"`. The coefficients and the Hansen J
-        statistic are the same with and without it."""
+        has the correction. Always `False` for `estimator="2sls"`. The
+        coefficients and the Hansen J statistic are the same with and
+        without it."""
         return self._raw.windmeijer
 
     @property

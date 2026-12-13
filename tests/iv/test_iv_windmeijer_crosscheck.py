@@ -4,7 +4,7 @@
 generate_iv_windmeijer_crosscheck_fixtures.py`で生成）を読み込み、動的パネルの階差GMMを
 `pgmm`（`fsm="I"`、個体でクラスター）と本実装（`gmm_type="two_step"`・クラスター重み・
 `windmeijer=True`）で推定して比べる。静的な線形IVのWindmeijer補正を持つパッケージは他に無く、
-`pgmm`が唯一の独立実装。係数・標準誤差・分散共分散行列・Hansen J（`pgmm`のSargan）を比べる。
+`pgmm`が唯一の独立実装。係数・標準誤差・分散共分散行列・全体のWald統計量・Hansen J（`pgmm`のSargan）を比べる。
 
 - **2段階（`two_step`）**: `pgmm`の2段階はWindmeijer補正済みの分散。補正なしの分散は一致しない
   （`test_uncorrected_covariance_differs_from_pgmm`）ことで、補正が効いていることも確かめる。
@@ -97,6 +97,13 @@ def test_two_step_windmeijer_matches_pgmm(crosscheck, scenario):
         ref["std_errors"],
         f"{label}/std_errors",
     )
+    # `pgmm`の分散は小標本補正なしなので、本実装の全体Wald（補正した分散から）は`pgmm`の`1/c`倍。
+    _close(
+        res.wald_statistic * factor,
+        ref["wald_statistic"],
+        f"{label}/wald_statistic",
+    )
+    assert ref["wald_df"] == K, f"{label}/wald_df"
     # `pgmm`の2段階のSargan統計量は、1段階目の残差で作った重みで評価したHansen J。
     _close(
         res.overid_statistic, ref["hansen_j_statistic"], f"{label}/hansen_j"

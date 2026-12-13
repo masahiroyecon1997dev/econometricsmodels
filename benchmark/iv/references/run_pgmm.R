@@ -7,7 +7,7 @@
 # 説明し、操作変数は`y_{1..t-2}`と`Δx`）なので、本実装の`gmm_type="two_step"`・`gmm_weight_type="cluster"`
 # （クラスター = 個体）・`cov_type="cluster"`・`windmeijer=True`と同じ推定量になる。
 #
-# 引数: <panel.csv> <pgmm形式のformula> <model> 
+# 引数: <panel.csv> <pgmm形式のformula> <model>
 #   panel.csv: 列`id`・`t`・`y`・`x`の動的パネル。
 #   formula: `y ~ lag(y, 1) + x | lag(y, 2:99)`（標準の非collapseのArellano-Bond操作変数）。
 #   model: `onestep`・`twosteps`
@@ -20,7 +20,9 @@
 # 3. 標準誤差: `vcovHC(model)`。2段階はWindmeijer補正済み、1段階は個体でクラスターしたロバストな分散。
 #    `pgmm`は`(G/(G-1))((n-1)/(n-k))`のような小標本補正を掛けない。本実装の`cov_type="cluster"`は掛けるので、
 #    比較では本実装の分散を`c`で割る（`c`は`tests/iv/test_iv_windmeijer_crosscheck.py`）。
-# 4. 2段階のSargan統計量（`sargan()`）は、1段階目の残差で作った重みで評価したHansen J統計量で、
+# 4. 全体のWald統計量: `summary(fit, robust = TRUE)$wald.coef`（係数が全て0のカイ二乗検定、切片なしなので
+#    係数の数が自由度）。分散が小標本補正なしなので、本実装の`wald_statistic`は補正係数`c`で割った値に当たる。
+# 5. 2段階のSargan統計量（`sargan()`）は、1段階目の残差で作った重みで評価したHansen J統計量で、
 #    本実装の`overid_statistic`と同じ定義。
 
 suppressMessages({
@@ -45,6 +47,7 @@ se <- sqrt(diag(v))
 cov <- lapply(seq_along(beta), function(i) as.list(setNames(v[i, ], names(beta))))
 names(cov) <- names(beta)
 sg <- sargan(fit)
+wald <- summary(fit, robust = TRUE)$wald.coef
 
 cat(toJSON(list(
   params = as.list(beta),
@@ -52,5 +55,7 @@ cat(toJSON(list(
   cov_params = cov,
   nobs = nobs(fit),
   hansen_j_statistic = unname(sg$statistic),
-  hansen_j_df = unname(sg$parameter)
+  hansen_j_df = unname(sg$parameter),
+  wald_statistic = unname(wald$statistic),
+  wald_df = unname(wald$parameter)
 ), digits = NA, auto_unbox = TRUE))

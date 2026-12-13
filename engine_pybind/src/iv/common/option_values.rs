@@ -180,6 +180,10 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
 ///   `estimator="gmm"`のときのみ。さらに`gmm_weight_type`は`gmm_type`が
 ///   `"two_step"`/`"iterated"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`
 ///   は`"iterated"`のときのみ使われる。
+/// - `windmeijer`: `estimator="gmm"`・`gmm_type="two_step"`で`gmm_weight_type`が`robust`・
+///   `cluster`・`hac`のときのみ（それ以外は`OPTION_UNUSED`）。さらに`cov_type`が重みと対応しない
+///   （`robust`は`hc0`・`hc1`、`cluster`は`cluster`、`hac`は`hac`以外）と
+///   `WINDMEIJER_COV_TYPE_MISMATCH`。
 /// - `cluster`/`hac_lags`/`hac_time`: `cov_type`と`gmm_weight_type`の両方から参照される
 ///   ため、どちらか一方でも使えば有効（`gmm_weight_type`側は重み行列を使うときのみ）。
 /// - `hac_time`・`cluster`の必須: `cov_type`が要求するものが先、`gmm_weight_type`が要求する
@@ -337,14 +341,25 @@ mod tests {
         };
         assert!(options_are_ok(|o| robust(o, "hc0"), "gmm"));
         assert!(options_are_ok(|o| robust(o, "hc1"), "gmm"));
-        // 重みと対応しない`cov_type`
+        // 重みと対応しない`cov_type`。`cluster`・`hac_time`は、その`cov_type`が使うときだけ指定して
+        // （使われないオプションの指定が先に`OPTION_UNUSED`にならないようにして）、`windmeijer`を
+        // `False`にすると通ることで、拒否の原因が`windmeijer`の不一致だけであることを確かめる
+        // （エラーの`code`はpytestの`test_windmeijer_needs_cov_type_to_match_the_weight`が照合する）。
         for cov in ["classical", "hc2", "hc3", "hac", "cluster"] {
-            let configure = |o: &mut IVOptions| {
-                robust(o, cov);
-                o.cluster = Some("g".into());
-                o.hac_time = Some("t".into());
+            let configure = |windmeijer: bool| {
+                move |o: &mut IVOptions| {
+                    robust(o, cov);
+                    o.windmeijer = windmeijer;
+                    if cov == "cluster" {
+                        o.cluster = Some("g".into());
+                    }
+                    if cov == "hac" {
+                        o.hac_time = Some("t".into());
+                    }
+                }
             };
-            assert!(!options_are_ok(configure, "gmm"), "{cov}");
+            assert!(options_are_ok(configure(false), "gmm"), "{cov} without");
+            assert!(!options_are_ok(configure(true), "gmm"), "{cov}");
         }
         assert!(options_are_ok(
             |o| {

@@ -12,7 +12,9 @@
         },
         "nobs": 480,
         "hansen_j_statistic": 3.10350261254208,
-        "hansen_j_df": 9
+        "hansen_j_df": 9,
+        "wald_statistic": 90.9059864769618,
+        "wald_df": 2
       },
       "two_step": {
         "params": {
@@ -25,7 +27,9 @@
         },
         "nobs": 480,
         "hansen_j_statistic": 2.89219279313021,
-        "hansen_j_df": 9
+        "hansen_j_df": 9,
+        "wald_statistic": 111.127004984423,
+        "wald_df": 2
       }
     },
     "short": {
@@ -40,7 +44,9 @@
         },
         "nobs": 160,
         "hansen_j_statistic": 1.94366945848871,
-        "hansen_j_df": 2
+        "hansen_j_df": 2,
+        "wald_statistic": 66.0184883459746,
+        "wald_df": 2
       },
       "two_step": {
         "params": {
@@ -53,18 +59,27 @@
         },
         "nobs": 160,
         "hansen_j_statistic": 1.86095360386799,
-        "hansen_j_df": 2
+        "hansen_j_df": 2,
+        "wald_statistic": 68.3718755162105,
+        "wald_df": 2
       }
     }
   },
   "_meta": {
     "method": "gmm",
     "primary_reference": "R plm::pgmm",
-    "purpose": "Windmeijer（2005）補正の独立実装（R: plm::pgmm、階差GMM）とのクロスチェック用。係数・標準誤差・分散共分散行列・nobs・Sargan統計量（本実装のHansen J）を含む。",
-    "generated_at": "2026-12-13T09:01:47.921775+00:00",
+    "purpose": "Windmeijer（2005）補正の独立実装（R: plm::pgmm、階差GMM）とのクロスチェック用。係数・標準誤差・分散共分散行列・nobs・全体のWald統計量・Sargan統計量（本実装のHansen J）を含む。",
+    "generated_at": "2026-12-13T09:32:29.707926+00:00",
     "r_version": "4.5.3",
     "plm_version": "2.6.7",
     "formula": "y ~ lag(y, 1) + x | lag(y, 2:99)",
+    "pgmm_arguments": {
+      "effect": "individual",
+      "transformation": "d",
+      "fsm": "I",
+      "collapse": false,
+      "robust_vcov": "vcovHC"
+    },
     "note": "pgmmの階差式を本実装のIVに写して比べる。fsm=\"I\"で1段階目の重みを(Z'Z)^-1にし、effect=\"individual\"・transformation=\"d\"。two_stepの分散はWindmeijer補正済み、one_stepは個体でクラスターしたロバストな分散。pgmmは小標本補正(G/(G-1))((n-1)/(n-k))を掛けないので、比較では本実装の分散をこの係数で割る。"
   }
 }

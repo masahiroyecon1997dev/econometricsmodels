@@ -10,7 +10,9 @@
 - シナリオ（`WINDMEIJER_PANEL_SCENARIOS`）: 操作変数の数が違う2つの動的パネル（`baseline`・`short`）。
 - 段階（`PGMM_MODELS`）: 1段階（`pgmm`の`onestep`。個体でクラスターしたロバストな分散）と、2段階
   （`twosteps`。Windmeijer補正済みの分散）。
-- **比較する統計量**: 係数・標準誤差・分散共分散行列・nobs・2段階のSargan統計量（本実装のHansen J）。
+- **比較する統計量**: 係数・標準誤差・分散共分散行列・nobs・全体のWald統計量・2段階のSargan統計量
+  （本実装のHansen J）。z値・p値・信頼区間は、係数・標準誤差から作る派生値で`pgmm`のsummaryにも
+  無い（正規分布）ので、フィクスチャには持たず、構造テストが標準誤差・正規分布の分位点との整合を確かめる。
 - **対象外**: `robust`・`hac`の重み（`pgmm`はクラスターの重みだけ）。この2つはエンジンの単体テストの
   有限差分のオラクルだけが検証する（`docs/guide/verification-details.md`）。
 
@@ -59,12 +61,19 @@ def build_fixtures() -> dict:
             "purpose": (
                 "Windmeijer（2005）補正の独立実装（R: plm::pgmm、階差GMM）との"
                 "クロスチェック用。係数・標準誤差・分散共分散行列・nobs・"
-                "Sargan統計量（本実装のHansen J）を含む。"
+                "全体のWald統計量・Sargan統計量（本実装のHansen J）を含む。"
             ),
             "generated_at": datetime.now(UTC).isoformat(),
             "r_version": r_expr("as.character(getRversion())"),
             "plm_version": r_expr("as.character(packageVersion('plm'))"),
             "formula": PGMM_FORMULA,
+            "pgmm_arguments": {
+                "effect": "individual",
+                "transformation": "d",
+                "fsm": "I",
+                "collapse": False,
+                "robust_vcov": "vcovHC",
+            },
             "note": (
                 'pgmmの階差式を本実装のIVに写して比べる。fsm="I"で1段階目の重みを'
                 '(Z\'Z)^-1にし、effect="individual"・transformation="d"。two_stepの分散は'

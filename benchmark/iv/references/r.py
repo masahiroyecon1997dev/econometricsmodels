@@ -147,7 +147,7 @@ _PGMM_R_SCRIPT = Path(__file__).resolve().parent / "run_pgmm.R"
 
 def run_pgmm_r(csv_path: Path, model: str) -> dict:
     """`run_pgmm.R`を呼び、`plm::pgmm`（階差GMM、第1段階の重みは単位行列）の係数・標準誤差・
-    分散共分散行列・Sargan統計量（2段階はHansen Jと同じ定義）を得る。
+    分散共分散行列・全体のWald統計量・Sargan統計量（2段階はHansen Jと同じ定義）を得る。
 
     2段階（`model="twosteps"`）の分散はWindmeijer補正済みで、1段階（`"onestep"`）は個体でクラスターした
     ロバストな分散。係数名は本実装に写した階差式の列名（`PGMM_COEFFICIENT_NAMES`）に直し、
@@ -176,6 +176,8 @@ def run_pgmm_r(csv_path: Path, model: str) -> dict:
         "nobs": raw["nobs"],
         "hansen_j_statistic": raw["hansen_j_statistic"],
         "hansen_j_df": raw["hansen_j_df"],
+        "wald_statistic": raw["wald_statistic"],
+        "wald_df": raw["wald_df"],
     }
 
 

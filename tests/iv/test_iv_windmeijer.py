@@ -7,8 +7,12 @@
 
 from __future__ import annotations
 
+import pickle
 from functools import partial
+from statistics import NormalDist
 
+import numpy as np
+import polars as pl
 import pytest
 from _assertions import (
     assert_close,
@@ -20,7 +24,10 @@ from _errors import raises_error
 from _helpers import ROW_TIME
 from _iv_helpers import our_fit
 from _tolerances import TOLERANCES
+from _windmeijer_oracle import windmeijer_covariance
 from econometricsmodels import ErrorCode, IVOptions
+
+from benchmark.common.dgp import hac_auto_lag
 
 _TOL = TOLERANCES["iv_windmeijer"]
 _close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
@@ -198,3 +205,198 @@ def test_windmeijer_needs_cov_type_to_match_the_weight(
         allowed=allowed,
     ):
         our_fit(clustered_dataset, options=options)
+
+
+# ── 公開APIの配線: 独立のnumpyオラクルとの照合 ──
+
+
+def _oracle_cases(n: int) -> list:
+    """`(重み, cov_type, オプション, オラクルの引数)`。`hac_time`が行順と逆の列と、ラグ未指定
+    （自動のラグ数）も含む。エンジンの単体テストと違い、`hac_time`・`hac_lags`・小標本補正の
+    受け渡しまで`IV(...).fit()`を通して確かめる。"""
+    rows = np.arange(n)
+    return [
+        ("robust", "hc0", {}, {}),
+        ("robust", "hc1", {}, {}),
+        (
+            "cluster",
+            "cluster",
+            {"cluster": "cluster_group"},
+            {"groups": None},
+        ),
+        (
+            "hac",
+            "hac",
+            {"hac_time": ROW_TIME, "hac_lags": 3},
+            {"order": rows, "lags": 3},
+        ),
+        (
+            "hac",
+            "hac",
+            {"hac_time": ROW_TIME},
+            {"order": rows, "lags": hac_auto_lag(n)},
+        ),
+        (
+            "hac",
+            "hac",
+            {"hac_time": "reverse_time", "hac_lags": 2},
+            {"order": rows[::-1], "lags": 2},
+        ),
+    ]
+
+
+ORACLE_IDS = [
+    "robust-hc0",
+    "robust-hc1",
+    "cluster",
+    "hac-lags3",
+    "hac-auto-lags",
+    "hac-reversed-time",
+]
+
+
+@pytest.mark.parametrize(
+    "case", _oracle_cases(500), ids=ORACLE_IDS
+)  # n=500（iv_baseline.csv）
+def test_windmeijer_covariance_matches_the_numpy_oracle(
+    clustered_dataset, case
+):
+    """`hc0`・`hc1`・`cluster`・`hac`（ラグ指定・自動・時系列順が逆）の補正済みの分散を、`D`を数値微分で
+    求めた独立の組み立て（`_windmeijer_oracle.py`）と比べる。外部リファレンス（`pgmm`）はクラスター重みしか
+    持たないので、他の重みの数値はここが公開APIを通して守る。"""
+    weight, cov_type, extra, oracle_kwargs = case
+    df = clustered_dataset.with_columns(
+        pl.Series("reverse_time", list(range(clustered_dataset.height))[::-1])
+    )
+    res = our_fit(
+        df, options=_options(weight, cov_type, extra, windmeijer=True)
+    )
+    n = df.height
+    one = np.ones(n)
+    y = df["y"].to_numpy()
+    x = np.column_stack([one, df["x1"].to_numpy(), df["endog1"].to_numpy()])
+    z = np.column_stack(
+        [one, df["x1"].to_numpy(), df["z1"].to_numpy(), df["z2"].to_numpy()]
+    )
+    if "groups" in oracle_kwargs:
+        oracle_kwargs = {"groups": df["cluster_group"].to_numpy()}
+    oracle = windmeijer_covariance(y, x, z, weight, cov_type, **oracle_kwargs)
+    names = list(res.cov_params)
+    expected = {
+        row: {col: float(oracle[i, j]) for j, col in enumerate(names)}
+        for i, row in enumerate(names)
+    }
+    assert_cov_params_close(
+        res.cov_params,
+        expected,
+        f"{weight}/{cov_type}/{extra}",
+        rtol=_TOL["rtol_oracle"],
+    )
+
+
+# ── 結果の構造・オプションの反映 ──
+
+
+def test_confidence_interval_uses_the_corrected_standard_errors(
+    clustered_dataset,
+):
+    """信頼区間は補正済みの標準誤差と正規分布の分位点から作られ、`confidence_level`に従う。"""
+    for level in (0.9, 0.99):
+        res = our_fit(
+            clustered_dataset,
+            options=_options(
+                "robust",
+                "hc1",
+                {},
+                windmeijer=True,
+                confidence_level=level,
+            ),
+        )
+        quantile = NormalDist().inv_cdf(0.5 + level / 2)
+        for name, (lower, upper) in res.conf_int.items():
+            half = quantile * res.std_errors[name]
+            _close(lower, res.params[name] - half, f"{level}/{name}/lower")
+            _close(upper, res.params[name] + half, f"{level}/{name}/upper")
+
+
+def test_windmeijer_survives_pickle(clustered_dataset):
+    extra = {"cluster": "cluster_group"}
+    res = our_fit(
+        clustered_dataset,
+        options=_options("cluster", "cluster", extra, windmeijer=True),
+    )
+    restored = pickle.loads(pickle.dumps(res))
+    assert restored.windmeijer is True
+    assert_cov_params_close(
+        restored.cov_params,
+        res.cov_params,
+        "pickle/cov_params",
+        rtol=_TOL["rtol"],
+    )
+
+
+# ── 補正でも同じ検査が走る（列引数・数値の失敗） ──
+
+
+def test_windmeijer_missing_cluster_column_raises(iv_dataset):
+    options = _options(
+        "cluster", "cluster", {"cluster": "missing"}, windmeijer=True
+    )
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="missing",
+        argument="cluster",
+        data_argument="data",
+    ):
+        our_fit(iv_dataset, options=options)
+
+
+def test_windmeijer_null_hac_time_raises(iv_dataset):
+    values = list(range(iv_dataset.height))
+    df = iv_dataset.with_columns(
+        pl.Series("t_null", [None, *values[1:]], dtype=pl.Float64)
+    )
+    options = _options(
+        "hac", "hac", {"hac_time": "t_null", "hac_lags": 2}, windmeijer=True
+    )
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column="t_null",
+        count=1,
+        argument="hac_time",
+        data_argument="data",
+    ):
+        our_fit(df, options=options)
+
+
+def _with_collinear_instrument(df: pl.DataFrame, eps: float) -> pl.DataFrame:
+    rng = np.random.default_rng(1)
+    return df.with_columns(
+        (pl.col("z1") + eps * pl.Series(rng.normal(size=df.height))).alias(
+            "z3"
+        )
+    )
+
+
+def test_windmeijer_nearly_collinear_instruments_fit_like_the_uncorrected(
+    clustered_dataset,
+):
+    """操作変数が近共線でも（`S`の悪条件の経路）、補正は点推定を変えず有限の標準誤差を返す。"""
+    df = _with_collinear_instrument(clustered_dataset, 1e-6)
+    kwargs = {"instruments": ["z1", "z2", "z3"]}
+    plain = our_fit(df, options=_options("robust", "hc0", {}), **kwargs)
+    corrected = our_fit(
+        df, options=_options("robust", "hc0", {}, windmeijer=True), **kwargs
+    )
+    assert corrected.params == plain.params
+    assert all(np.isfinite(list(corrected.std_errors.values())))
+
+
+def test_windmeijer_exactly_collinear_instruments_raise_like_the_uncorrected(
+    clustered_dataset,
+):
+    df = _with_collinear_instrument(clustered_dataset, 0.0)
+    for windmeijer in (False, True):
+        options = _options("robust", "hc0", {}, windmeijer=windmeijer)
+        with raises_error(ErrorCode.DESIGN_MATRIX_SINGULAR):
+            our_fit(df, instruments=["z1", "z2", "z3"], options=options)

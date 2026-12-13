@@ -37,8 +37,13 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_CROSSCHECK_FLOOR,
         "min_rel_windmeijer_effect": 5e-5,
     },
+    # `atol`は他のIVの照合と同じ`ATOL_REFERENCE_FLOOR`（比べる分散・信頼区間は0から離れた値で、
+    # 床は効かない）。`rtol_oracle`は独立のnumpyオラクル（`D`の中心差分）との比較で、`D`の数値微分の
+    # 誤差が支配する。実測の最大は分散共分散行列の要素の尺度`sqrt(V_ii·V_jj)`で6e-11（ロバスト・クラスター・
+    # HACのラグ指定・自動のラグ・時系列順が逆）で、マージンを置いて1e-8にする。
     "iv_windmeijer": {
         "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_oracle": 1e-8,
         "atol": ATOL_REFERENCE_FLOOR,
         "min_rel_windmeijer_effect": 5e-5,
     },

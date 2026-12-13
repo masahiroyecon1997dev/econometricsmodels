@@ -35,6 +35,8 @@ pub(crate) mod normal;
 pub(crate) mod orthonormal;
 pub(crate) mod score_covariance;
 pub(crate) mod stock_yogo;
+#[cfg(test)]
+pub(crate) mod test_timeout;
 pub(crate) mod validation;
 pub(crate) mod wald;
 pub(crate) mod weak_instruments;

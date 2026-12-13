@@ -210,6 +210,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
     use statrs::distribution::Normal;
 
     #[test]
@@ -276,21 +277,27 @@ mod tests {
     /// 反復が終わらない。`LARGE_DF`以上は漸近展開に切り替えるので、終わって`scipy`と一致する。
     #[test]
     fn critical_value_matches_scipy_for_very_large_df() {
-        #[rustfmt::skip]
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "critical_value_matches_scipy_for_very_large_df",
+            || {
+                #[rustfmt::skip]
         let cases: [(f64, f64, f64); 8] = [
             (1e6, 0.95, 1.959966356814107), (1e6, 0.90, 1.6448551507220404),
             (1e7, 0.95, 1.959964221767205), (1e7, 0.90, 1.6448537793284017),
             (1.6e7, 0.95, 1.959964132807017), (1.6e7, 0.90, 1.6448537221870498),
             (1e8, 0.95, 1.9599640082627663), (1e8, 0.90, 1.6448536421891635),
         ];
-        for (df, level, expected) in cases {
-            let t_dist = StudentT::new(df).unwrap();
-            let got = critical_value(&t_dist, level);
-            assert!(
-                ((got - expected) / expected).abs() < 1e-12,
-                "df={df} level={level}: {got} vs {expected}"
-            );
-        }
+                for (df, level, expected) in cases {
+                    let t_dist = StudentT::new(df).unwrap();
+                    let got = critical_value(&t_dist, level);
+                    assert!(
+                        ((got - expected) / expected).abs() < 1e-12,
+                        "df={df} level={level}: {got} vs {expected}"
+                    );
+                }
+            },
+        );
     }
 
     /// 補助のテスト: 仕上げと同じ`sf`での往復なので`sf`自体の誤差は検出できない（精度の本体は

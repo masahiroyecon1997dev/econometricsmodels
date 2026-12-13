@@ -401,6 +401,7 @@ impl FSnedecor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
     fn assert_rel(got: f64, expected: f64, tol: f64, label: &str) {
         assert!(
@@ -412,7 +413,11 @@ mod tests {
     /// `scipy.stats.t.sf(x, df)`との比較。
     #[test]
     fn t_sf_matches_scipy_for_large_df() {
-        #[rustfmt::skip]
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "t_sf_matches_scipy_for_large_df",
+            || {
+                #[rustfmt::skip]
         let cases: [(f64, f64, f64); 20] = [
             (0.5, 100000.0, 0.30853808882720896), (1.96, 100000.0, 0.02499928159715084),
             (5.0, 100000.0, 2.8713508393208397e-07), (12.0, 100000.0, 1.8722529059782093e-33),
@@ -425,22 +430,28 @@ mod tests {
             (0.5, 1000000000000.0, 0.308537538726042), (1.96, 1000000000000.0, 0.02499789514835908),
             (5.0, 1000000000000.0, 2.866515719275125e-07), (12.0, 1000000000000.0, 1.7764821214144394e-33),
         ];
-        for (x, df, expected) in cases {
-            let t = StudentT::new(df).unwrap();
-            assert_rel(t.sf(x), expected, 1e-11, &format!("sf x={x} df={df}"));
-            // 対称性: cdf(-x) = sf(x)、sf(-x) = 1 - sf(x)
-            assert_rel(t.cdf(-x), expected, 1e-11, &format!("cdf x={x} df={df}"));
-        }
-        let t = StudentT::new(1e6).unwrap();
-        assert_eq!(t.sf(0.0), 0.5);
-        assert!((t.sf(-1.96) + t.sf(1.96) - 1.0).abs() < 1e-15);
+                for (x, df, expected) in cases {
+                    let t = StudentT::new(df).unwrap();
+                    assert_rel(t.sf(x), expected, 1e-11, &format!("sf x={x} df={df}"));
+                    // 対称性: cdf(-x) = sf(x)、sf(-x) = 1 - sf(x)
+                    assert_rel(t.cdf(-x), expected, 1e-11, &format!("cdf x={x} df={df}"));
+                }
+                let t = StudentT::new(1e6).unwrap();
+                assert_eq!(t.sf(0.0), 0.5);
+                assert!((t.sf(-1.96) + t.sf(1.96) - 1.0).abs() < 1e-15);
+            },
+        );
     }
 
     /// `scipy.stats.t.isf(tail, df)`との比較。`statrs`の`inverse_cdf`は`df=1e7`で`6.8e-2`の誤差、
     /// `1.5e7`以上で反復が終わらないが、ここは終わる。
     #[test]
     fn t_quantile_matches_scipy_for_large_df() {
-        #[rustfmt::skip]
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "t_quantile_matches_scipy_for_large_df",
+            || {
+                #[rustfmt::skip]
         let cases: [(f64, f64, f64); 16] = [
             (0.25, 100000.0, 0.674492203553292), (0.025, 100000.0, 1.95998770753461),
             (0.005, 100000.0, 2.5758784699083757), (1e-06, 100000.0, 4.753704716391288),
@@ -451,119 +462,135 @@ mod tests {
             (0.25, 1000000000000.0, 0.6744897501963267), (0.025, 1000000000000.0, 1.9599639845424264),
             (0.005, 1000000000000.0, 2.5758293035538173), (1e-06, 1000000000000.0, 4.7534243088509385),
         ];
-        for (tail, df, expected) in cases {
-            let t = StudentT::new(df).unwrap();
-            assert_rel(
-                t.upper_quantile_large(tail),
-                expected,
-                1e-12,
-                &format!("tail={tail} df={df}"),
-            );
-            assert_rel(
-                t.inverse_cdf(1.0 - tail),
-                expected,
-                1e-9,
-                &format!("inverse_cdf tail={tail} df={df}"),
-            );
-            assert_rel(
-                -t.inverse_cdf(tail),
-                expected,
-                1e-12,
-                &format!("inverse_cdf lower tail={tail} df={df}"),
-            );
-        }
+                for (tail, df, expected) in cases {
+                    let t = StudentT::new(df).unwrap();
+                    assert_rel(
+                        t.upper_quantile_large(tail),
+                        expected,
+                        1e-12,
+                        &format!("tail={tail} df={df}"),
+                    );
+                    assert_rel(
+                        t.inverse_cdf(1.0 - tail),
+                        expected,
+                        1e-9,
+                        &format!("inverse_cdf tail={tail} df={df}"),
+                    );
+                    assert_rel(
+                        -t.inverse_cdf(tail),
+                        expected,
+                        1e-12,
+                        &format!("inverse_cdf lower tail={tail} df={df}"),
+                    );
+                }
+            },
+        );
     }
 
     /// `LARGE_DF`の直前（`statrs`）と直後（漸近展開）が、どちらもscipyと合う（境界で段差が出ない）。
     #[test]
     fn both_sides_of_large_df_match_scipy() {
-        let below = StudentT::new(LARGE_DF - 1.0).unwrap();
-        let at = StudentT::new(LARGE_DF).unwrap();
-        let expected_below = [
-            0.30853808883271,
-            0.024999281611015497,
-            2.871350887705353e-07,
-        ];
-        let expected_at = [
-            0.30853808882720896,
-            0.02499928159715084,
-            2.8713508393208397e-07,
-        ];
-        for (i, x) in [0.5, 1.96, 5.0].into_iter().enumerate() {
-            assert_rel(below.sf(x), expected_below[i], 1e-9, "t.sf below");
-            assert_rel(at.sf(x), expected_at[i], 1e-11, "t.sf at");
-        }
-        assert_rel(
-            crate::shared::inference::UpperQuantile::upper_quantile(&below, 0.025),
-            1.9599877077718448,
-            1e-9,
-            "t quantile below",
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "both_sides_of_large_df_match_scipy",
+            || {
+                let below = StudentT::new(LARGE_DF - 1.0).unwrap();
+                let at = StudentT::new(LARGE_DF).unwrap();
+                let expected_below = [
+                    0.30853808883271,
+                    0.024999281611015497,
+                    2.871350887705353e-07,
+                ];
+                let expected_at = [
+                    0.30853808882720896,
+                    0.02499928159715084,
+                    2.8713508393208397e-07,
+                ];
+                for (i, x) in [0.5, 1.96, 5.0].into_iter().enumerate() {
+                    assert_rel(below.sf(x), expected_below[i], 1e-9, "t.sf below");
+                    assert_rel(at.sf(x), expected_at[i], 1e-11, "t.sf at");
+                }
+                assert_rel(
+                    crate::shared::inference::UpperQuantile::upper_quantile(&below, 0.025),
+                    1.9599877077718448,
+                    1e-9,
+                    "t quantile below",
+                );
+                assert_rel(
+                    crate::shared::inference::UpperQuantile::upper_quantile(&at, 0.025),
+                    1.95998770753461,
+                    1e-12,
+                    "t quantile at",
+                );
+                let c_below = ChiSquare::new(LARGE_DF - 1.0).unwrap();
+                let c_at = ChiSquare::new(LARGE_DF).unwrap();
+                assert_rel(
+                    c_below.sf(100_300.0),
+                    0.25019506108619327,
+                    1e-9,
+                    "chi2.sf below",
+                );
+                assert_rel(c_at.sf(100_300.0), 0.2509061081434188, 1e-10, "chi2.sf at");
+            },
         );
-        assert_rel(
-            crate::shared::inference::UpperQuantile::upper_quantile(&at, 0.025),
-            1.95998770753461,
-            1e-12,
-            "t quantile at",
-        );
-        let c_below = ChiSquare::new(LARGE_DF - 1.0).unwrap();
-        let c_at = ChiSquare::new(LARGE_DF).unwrap();
-        assert_rel(
-            c_below.sf(100_300.0),
-            0.25019506108619327,
-            1e-9,
-            "chi2.sf below",
-        );
-        assert_rel(c_at.sf(100_300.0), 0.2509061081434188, 1e-10, "chi2.sf at");
     }
 
     /// 負の`t`、`d1=2`（`b=1`）、`d1/2`が`F_MAX_B`をまたぐFをscipyと比べる。
     #[test]
     fn t_negative_and_f_branch_boundaries_match_scipy() {
-        assert_rel(
-            StudentT::new(1e7).unwrap().sf(-1.96),
-            0.9750020909873429,
-            1e-11,
-            "t.sf(-1.96)",
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "t_negative_and_f_branch_boundaries_match_scipy",
+            || {
+                assert_rel(
+                    StudentT::new(1e7).unwrap().sf(-1.96),
+                    0.9750020909873429,
+                    1e-11,
+                    "t.sf(-1.96)",
+                );
+                assert_rel(
+                    StudentT::new(1e6).unwrap().sf(-5.0),
+                    0.9999997133001065,
+                    1e-11,
+                    "t.sf(-5)",
+                );
+                assert_rel(
+                    FSnedecor::new(2.0, 1e6).unwrap().sf(2.5),
+                    0.0820855116550333,
+                    1e-9,
+                    "F(2)",
+                );
+                assert_rel(
+                    FSnedecor::new(50.0, 1e7).unwrap().sf(1.3),
+                    0.07536127078491167,
+                    1e-9,
+                    "F(50)",
+                );
+                assert_rel(
+                    FSnedecor::new(52.0, 1e7).unwrap().sf(1.3),
+                    0.07174989591042252,
+                    1e-7,
+                    "F(52)",
+                );
+                // 極端な裾はアンダーフローして0（負にならない）。
+                let tiny = FSnedecor::new(5.0, 1e6).unwrap().sf(1e6);
+                assert!((0.0..1e-300).contains(&tiny));
+                // 自由度が無限大は`statrs`（正規分布）に流す。
+                assert!(!StudentT::new(f64::INFINITY).unwrap().is_large());
+            },
         );
-        assert_rel(
-            StudentT::new(1e6).unwrap().sf(-5.0),
-            0.9999997133001065,
-            1e-11,
-            "t.sf(-5)",
-        );
-        assert_rel(
-            FSnedecor::new(2.0, 1e6).unwrap().sf(2.5),
-            0.0820855116550333,
-            1e-9,
-            "F(2)",
-        );
-        assert_rel(
-            FSnedecor::new(50.0, 1e7).unwrap().sf(1.3),
-            0.07536127078491167,
-            1e-9,
-            "F(50)",
-        );
-        assert_rel(
-            FSnedecor::new(52.0, 1e7).unwrap().sf(1.3),
-            0.07174989591042252,
-            1e-7,
-            "F(52)",
-        );
-        // 極端な裾はアンダーフローして0（負にならない）。
-        let tiny = FSnedecor::new(5.0, 1e6).unwrap().sf(1e6);
-        assert!((0.0..1e-300).contains(&tiny));
-        // 自由度が無限大は`statrs`（正規分布）に流す。
-        assert!(!StudentT::new(f64::INFINITY).unwrap().is_large());
     }
 
     #[test]
     fn t_quantile_edge_cases() {
-        let t = StudentT::new(1e8).unwrap();
-        assert_eq!(t.upper_quantile_large(0.0), f64::INFINITY);
-        assert_eq!(t.upper_quantile_large(1.0), f64::NEG_INFINITY);
-        assert_eq!(t.upper_quantile_large(0.5), 0.0);
-        assert!(t.upper_quantile_large(f64::NAN).is_nan());
-        assert!(t.upper_quantile_large(0.9) < 0.0);
+        within_timeout(NUMERIC_TEST_LIMIT, "t_quantile_edge_cases", || {
+            let t = StudentT::new(1e8).unwrap();
+            assert_eq!(t.upper_quantile_large(0.0), f64::INFINITY);
+            assert_eq!(t.upper_quantile_large(1.0), f64::NEG_INFINITY);
+            assert_eq!(t.upper_quantile_large(0.5), 0.0);
+            assert!(t.upper_quantile_large(f64::NAN).is_nan());
+            assert!(t.upper_quantile_large(0.9) < 0.0);
+        });
     }
 
     /// 閾値未満は`statrs`に委譲する。
@@ -581,7 +608,11 @@ mod tests {
     /// `scipy.stats.f.sf(f, d1, d2)`との比較。
     #[test]
     fn f_sf_matches_scipy_for_large_denominator_df() {
-        #[rustfmt::skip]
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "f_sf_matches_scipy_for_large_denominator_df",
+            || {
+                #[rustfmt::skip]
         let cases: [(f64, f64, f64, f64); 15] = [
             (0.8, 1.0, 100000.0, 0.3710955221992297), (2.2, 1.0, 100000.0, 0.13801388906318932),
             (6.0, 1.0, 100000.0, 0.014307581298288564), (0.8, 5.0, 1000000.0, 0.549416239304086),
@@ -592,15 +623,17 @@ mod tests {
             (0.8, 20.0, 10000000.0, 0.7166241594656224), (2.2, 20.0, 10000000.0, 0.0015049587278786842),
             (6.0, 20.0, 10000000.0, 2.852251979186921e-16),
         ];
-        for (f, d1, d2, expected) in cases {
-            let dist = FSnedecor::new(d1, d2).unwrap();
-            assert_rel(
-                dist.sf(f),
-                expected,
-                1e-9,
-                &format!("f={f} d1={d1} d2={d2}"),
-            );
-        }
+                for (f, d1, d2, expected) in cases {
+                    let dist = FSnedecor::new(d1, d2).unwrap();
+                    assert_rel(
+                        dist.sf(f),
+                        expected,
+                        1e-9,
+                        &format!("f={f} d1={d1} d2={d2}"),
+                    );
+                }
+            },
+        );
     }
 
     #[test]
@@ -621,7 +654,11 @@ mod tests {
     /// `scipy.stats.chi2.sf(x, k)`との比較（`x = k + z√(2k)`、`z = -3, 0.5, 5`）。
     #[test]
     fn chi_squared_sf_matches_scipy_for_large_df() {
-        #[rustfmt::skip]
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "chi_squared_sf_matches_scipy_for_large_df",
+            || {
+                #[rustfmt::skip]
         let cases: [(f64, f64, f64); 12] = [
             (98658.35921350012, 100000.0, 0.9987024652985166),
             (100223.60679774998, 100000.0, 0.3081439544451555),
@@ -636,10 +673,12 @@ mod tests {
             (10000070710.678118, 10000000000.0, 0.30853629398970095),
             (10000707106.781187, 10000000000.0, 2.868198153800407e-07),
         ];
-        for (x, k, expected) in cases {
-            let chi2 = ChiSquare::new(k).unwrap();
-            assert_rel(chi2.sf(x), expected, 1e-10, &format!("x={x} k={k}"));
-        }
+                for (x, k, expected) in cases {
+                    let chi2 = ChiSquare::new(k).unwrap();
+                    assert_rel(chi2.sf(x), expected, 1e-10, &format!("x={x} k={k}"));
+                }
+            },
+        );
     }
 
     #[test]

@@ -187,6 +187,9 @@ fn fit_frame(
             wald_dist: "chi2",
             wald_df_num: estimator.wald_df(),
             wald_df_denom: None,
+            overid_test: estimator
+                .hansen_j_kind()
+                .map(|kind| kind.as_str().to_owned()),
             overid_statistic: estimator.hansen_j_statistic(),
             overid_p_value: estimator.hansen_j_p_value(),
             overid_df: estimator.hansen_j_df(),
@@ -213,6 +216,7 @@ fn fit_frame(
         wald_dist: "f",
         wald_df_num: estimator.wald_df().map(|(num, _)| num),
         wald_df_denom: estimator.wald_df().map(|(_, denom)| denom),
+        overid_test: estimator.overid_kind().map(|kind| kind.as_str().to_owned()),
         overid_statistic: estimator.overid_statistic(),
         overid_p_value: estimator.overid_p_value(),
         overid_df: estimator.overid_df(),
@@ -257,6 +261,7 @@ struct EstimatorSpecific {
     wald_dist: &'static str,
     wald_df_num: Option<usize>,
     wald_df_denom: Option<usize>,
+    overid_test: Option<String>,
     overid_statistic: Option<f64>,
     overid_p_value: Option<f64>,
     overid_df: Option<usize>,
@@ -314,6 +319,7 @@ fn build_result<E: IvEstimate>(
         r_squared: estimator.r_squared(),
         adj_r_squared: estimator.adj_r_squared(),
         weak_instrument_f_statistics: shared.weak_instrument_f_statistics,
+        overid_test: specific.overid_test,
         overid_statistic: specific.overid_statistic,
         overid_p_value: specific.overid_p_value,
         overid_df: specific.overid_df,

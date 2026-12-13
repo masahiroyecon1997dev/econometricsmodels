@@ -11,6 +11,7 @@ pub mod error;
 pub mod error_catalog;
 pub mod group_codes;
 pub mod kernel;
+pub mod overid_kind;
 pub mod parallelism;
 
 pub(crate) mod alternating_projections;

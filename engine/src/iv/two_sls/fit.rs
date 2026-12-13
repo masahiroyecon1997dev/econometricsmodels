@@ -204,6 +204,7 @@ pub(super) fn fit_two_sls(
         wu_hausman_statistic: wu_hausman.as_ref().map(|t| t.statistic),
         wu_hausman_p_value: wu_hausman.as_ref().map(|t| t.p_value),
         wu_hausman_df: wu_hausman.as_ref().map(|t| t.df),
+        overid_kind: overid.as_ref().map(|t| t.kind),
         overid_statistic: overid.as_ref().map(|t| t.statistic),
         overid_p_value: overid.as_ref().map(|t| t.p_value),
         overid_df: overid.as_ref().map(|t| t.df),

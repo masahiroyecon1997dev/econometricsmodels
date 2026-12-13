@@ -23,6 +23,7 @@ use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::kernel::HacKernel;
 use crate::shared::least_squares::least_squares;
+use crate::shared::overid_kind::OverIdKind;
 
 const RTOL: f64 = 1e-8;
 
@@ -253,6 +254,28 @@ fn hc_variants_share_one_statistic_that_differs_from_sargan() {
     assert_eq!(statistic(FeCovType::Hc2), hc1);
     assert_eq!(statistic(FeCovType::Hc3), hc1);
     assert!((statistic(FeCovType::Classical) - hc1).abs() > 1e-6 * hc1);
+}
+
+/// 種類は統計量を作る分岐に従う（`Classical`はSargan、`Hc1`〜`Hc3`・`Cluster`はHansen J）。
+/// 統計量が`None`（`Dk`）なら種類も`None`。
+#[test]
+fn kind_follows_the_test_that_computes_the_statistic() {
+    let make = || input_spec(&all_rows(), &[entity_labels()], 1, 1, 3);
+    let kind = |cov_type| {
+        fit(make(), FeEffects::OneWay, cov_type)
+            .unwrap()
+            .overid_kind()
+    };
+    assert_eq!(kind(FeCovType::Classical), Some(OverIdKind::Sargan));
+    for cov_type in [
+        FeCovType::Hc1,
+        FeCovType::Hc2,
+        FeCovType::Hc3,
+        clustered_by(picked(&entity_labels(), &all_rows())),
+    ] {
+        assert_eq!(kind(cov_type), Some(OverIdKind::HansenJ));
+    }
+    assert_eq!(kind(dk()), None);
 }
 
 fn dk() -> FeCovType {

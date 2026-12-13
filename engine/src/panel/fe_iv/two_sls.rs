@@ -66,6 +66,7 @@ use crate::panel::fe::{FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput,
 use crate::shared::effective_f::EffectiveF;
 use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::KleibergenPaap;
+use crate::shared::overid_kind::OverIdKind;
 use crate::shared::weak_instruments::CraggDonald;
 
 mod fit;
@@ -396,6 +397,12 @@ impl FeTwoSlsEstimator {
     /// - 統計量が定義できないとき`PanelError::WeakInstrumentStatisticUndefined`
     pub fn effective_f(&self, alpha: f64) -> Result<EffectiveF, PanelError> {
         self.weak_view().effective_f(alpha)
+    }
+
+    /// `overid_statistic()`がどの検定の値か（`Classical`は`Sargan`、`Hc1`〜`Hc3`・`Cluster`は`HansenJ`）。
+    /// `overid_statistic()`が`None`のときだけ`None`。
+    pub fn overid_kind(&self) -> Option<OverIdKind> {
+        self.overid.map(|test| test.kind)
     }
 
     /// 過剰識別検定の統計量（within変換後のデータ）。`cov_type=Classical`はSargan

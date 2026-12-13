@@ -143,7 +143,7 @@ where \(\mathrm{SSR}_r\) is the residual sum of squares of the restricted regres
 
 ### Overidentification: `overid_statistic`
 
-Chi-squared with \(l - k\) degrees of freedom (`overid_df`); `None` when just identified, and in the cases listed in the last detail below.
+Chi-squared with \(l - k\) degrees of freedom (`overid_df`); `None` when just identified, and in the cases listed in the last detail below. `overid_test` says which test the statistic is: `"sargan"` or `"hansen_j"`, as in the table. It names the formula, not the value, so `estimator="gmm"` is always `"hansen_j"`, even where the value equals the Sargan statistic (a classical weight, or `gmm_type="one_step"`). It is `None` exactly when `overid_statistic` is `None`.
 
 | `estimator` | Statistic |
 |---|---|

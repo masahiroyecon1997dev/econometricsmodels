@@ -225,6 +225,11 @@ pub struct FEIVResult {
     /// Denominator degrees of freedom of the weak-instrument F statistics.
     #[pyo3(get)]
     pub weak_instrument_f_df_denom: Option<usize>,
+    /// Which test `overid_statistic` holds: `"sargan"` or `"hansen_j"` (the formula used, not
+    /// the value: `estimator="gmm"` is always `"hansen_j"`). `None` exactly when
+    /// `overid_statistic` is `None`.
+    #[pyo3(get)]
+    pub overid_test: Option<String>,
     /// Overidentification statistic: with `estimator="2sls"` it follows `cov_type` (Sargan or
     /// Hansen J), with `estimator="gmm"` it is Hansen J. `None` when the model is exactly
     /// identified, and in the 2SLS cases described on the class.
@@ -296,6 +301,7 @@ crate::shared::pickle::impl_pickle_state!(FEIVResult {
     weak_instrument_f_statistics,
     weak_instrument_f_df_num,
     weak_instrument_f_df_denom,
+    overid_test,
     overid_statistic,
     overid_p_value,
     overid_df,
@@ -400,6 +406,7 @@ impl FEIVResult {
                 .collect(),
             weak_instrument_f_df_num: weak_df.map(|(num, _)| num),
             weak_instrument_f_df_denom: weak_df.map(|(_, denom)| denom),
+            overid_test: estimator.overid_kind().map(|kind| kind.as_str().to_owned()),
             overid_statistic: estimator.overid_statistic(),
             overid_p_value: estimator.overid_p_value(),
             overid_df: estimator.overid_df(),
@@ -487,6 +494,9 @@ impl FEIVResult {
                 .collect(),
             weak_instrument_f_df_num: weak_df.map(|(num, _)| num),
             weak_instrument_f_df_denom: weak_df.map(|(_, denom)| denom),
+            overid_test: estimator
+                .hansen_j_kind()
+                .map(|kind| kind.as_str().to_owned()),
             overid_statistic: estimator.hansen_j_statistic(),
             overid_p_value: estimator.hansen_j_p_value(),
             overid_df: estimator.hansen_j_df(),

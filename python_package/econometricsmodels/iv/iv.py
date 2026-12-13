@@ -174,7 +174,8 @@ class IVResults:
       `weak_instrument_f_df_num`, `weak_instrument_f_df_denom`.
     - Overidentification (for 2SLS the Sargan statistic or a Hansen J
       statistic that follows `cov_type`, for GMM the Hansen J
-      statistic): `overid_statistic`, `overid_p_value`, `overid_df`.
+      statistic): `overid_test` (which one), `overid_statistic`,
+      `overid_p_value`, `overid_df`.
     - Endogeneity (Wu-Hausman, both estimators): `wu_hausman_statistic`,
       `wu_hausman_p_value`, `wu_hausman_df_num`, `wu_hausman_df_denom`.
     - Fit: `r_squared`, `adj_r_squared`.
@@ -484,6 +485,21 @@ class IVResults:
         statistics (residual degrees of freedom of the first-stage
         regressions; the same for every endogenous variable)."""
         return self._raw.weak_instrument_f_df_denom
+
+    @property
+    def overid_test(self) -> Literal["sargan", "hansen_j"] | None:
+        """Which test `overid_statistic` holds.
+
+        `"sargan"` or `"hansen_j"`, the formula used and not the value:
+        with `estimator="gmm"` it is always `"hansen_j"`, even where the
+        statistic equals the Sargan statistic (a classical weight or
+        `gmm_type="one_step"`). With `estimator="2sls"` it is `"sargan"`
+        for `cov_type="classical"` and `"hansen_j"` for the other
+        covariances.
+
+        `None` exactly when `overid_statistic` is `None`.
+        """
+        return self._raw.overid_test
 
     @property
     def overid_statistic(self) -> float | None:

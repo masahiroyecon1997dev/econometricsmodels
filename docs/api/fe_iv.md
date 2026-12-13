@@ -49,7 +49,7 @@ Both estimators have the same fields and methods. With `estimator="2sls"` and `c
 | `first_stage()`, `fixed_effects()` | yes | yes (`fixed_effects()` uses that estimator's coefficients) |
 | `cragg_donald()`, `kleibergen_paap()`, `effective_f()` | yes | yes, the same values |
 | `weak_instrument_f_statistics` and its degrees of freedom, `wu_hausman_*` | yes | yes, the same values |
-| `overid_*` | follows `cov_type`: Sargan (`"classical"`), Hansen J (`"hc1"` to `"hc3"`, `"cluster"`), `None` (`"dk"`, or a singular weight matrix) | Hansen J, follows `gmm_weight_type` |
+| `overid_*` (`overid_test` names the test) | follows `cov_type`: Sargan (`"classical"`), Hansen J (`"hc1"` to `"hc3"`, `"cluster"`), `None` (`"dk"`, or a singular weight matrix) | Hansen J, follows `gmm_weight_type` |
 | `c_stat()` weight | follows `cov_type` (`"dk"` raises a `ValidationError`) | follows `gmm_weight_type` (classical for `gmm_type="one_step"`) |
 | `stat_dist`, `wald_dist` | `"t"`, `"f"` | `"normal"`, `"chi2"` |
 

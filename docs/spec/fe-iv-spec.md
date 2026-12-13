@@ -186,6 +186,8 @@ IV本体の`compute_first_stage_with`と同じ方針。
 
 - **過剰識別検定は`cov_type`に追従する**（IVの2SLSと同じ。`iv-spec.md`3.5節）。`classical`はSargan（次項）、`hc1`〜`hc3`はrobust重み、
   `cluster`はcluster重みのHansen J（`two_sls/overid.rs`。再推定の核はIVと共有の`shared/gmm_overid.rs`）、`dk`は`None`。
+  `overid_test`（`"sargan"`/`"hansen_j"`）はIVと同じ`OverIdKind`（`FeTwoSlsEstimator::overid_kind()`・`FeGmmEstimator::hansen_j_kind()`）から作り、
+  統計量が`None`のときだけ`None`。GMMは常に`"hansen_j"`。
   - **重みと尺度は固定効果つきGMMと同じ**にする（`FeWeightType::for_cov_type`で`cov_type`から重みを決め（`c_stat`と共用）、`S`の倍率は`FeWeightType::s_scale`）。
     同じ重みの2段階FE-GMMのHansen J（1段階目がFE-2SLS）と一致し、ダミー変数を明示した2SLSのscore検定（Wooldridge, 1995）に
     robustは`(n − n_abs)/n`を掛けた値、clusterはそのままの値とも代数的に一致する。IVと同じく`hc1`〜`hc3`は同じ値で、`S`にHCの補正は入れない。

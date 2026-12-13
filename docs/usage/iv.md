@@ -119,6 +119,7 @@ With `IVOptions.weight`, every diagnostic below is computed on the weighted data
 
 ```python
 print(two_sls.weak_instrument_f_statistics)  # {"endog1": ...}
+print(two_sls.overid_test)  # "sargan" (2SLS, classical)
 print(two_sls.overid_statistic, two_sls.overid_p_value)  # Sargan (2SLS, classical)
 print(two_sls.wu_hausman_statistic, two_sls.wu_hausman_p_value)  # 2SLS and GMM
 print(gmm.overid_statistic, gmm.overid_p_value)  # Hansen J (GMM)
@@ -132,7 +133,7 @@ Each first-stage result shares the copy of the data that the `IVResults` keeps (
 `fit()` computes the following diagnostics:
 
 - **Weak instruments** (`weak_instrument_f_statistics`, one per endogenous variable). The F statistic tests that the excluded instruments do not explain the endogenous variable in the first stage. A small value means the instruments are weak, and the IV estimate and its standard errors are then unreliable. A common rule of thumb is a value above about 10; no verdict is reported, and the statistic assumes homoskedastic errors (see [Inference conventions](../guide/inference-conventions.md#weak-instruments)).
-- **Overidentification** (`overid_statistic`, `overid_p_value`, `overid_df`). The statistic depends on the estimator and on `cov_type`: Sargan for 2SLS with `cov_type="classical"`, the Hansen J statistic otherwise (for GMM with the weight of `gmm_weight_type`, for 2SLS with the weight of `cov_type`).
+- **Overidentification** (`overid_test`, `overid_statistic`, `overid_p_value`, `overid_df`). `overid_test` is `"sargan"` or `"hansen_j"` and says which test the statistic is (`None` when the statistic is `None`; GMM is always `"hansen_j"`). The statistic depends on the estimator and on `cov_type`: Sargan for 2SLS with `cov_type="classical"`, the Hansen J statistic otherwise (for GMM with the weight of `gmm_weight_type`, for 2SLS with the weight of `cov_type`).
     - *What it tests.* The null hypothesis is that all instruments are valid, that is uncorrelated with the error. A small p-value says that at least one instrument is invalid or the model is misspecified; a large one is consistent with validity but does not prove it. To test whether particular instruments are valid, treating the others as valid, use [`c_stat(instruments=...)`](#exogeneity-and-instrument-validity-post-estimation).
     - *Robustness.* The Sargan test assumes homoskedastic errors. Every other version is robust to what the covariance allows for (heteroskedasticity, clustering, autocorrelation). `"hc0"` to `"hc3"` give the same value.
     - *When it is `None`.* All three fields are `None` when the model is just identified (as many instruments as endogenous variables), because there is nothing to test. For 2SLS they are also `None` when the weight matrix of the covariance is singular: always with `cov_type="cluster"` and fewer clusters than the exogenous regressors (including the constant) and the excluded instruments together, and rarely, with nearly collinear regressors, for numerical reasons. The fit itself still succeeds.

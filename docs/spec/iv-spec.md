@@ -500,6 +500,10 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
 [`docs/methods/iv.md`](../methods/iv.md)が正本。
 
 - 自由度は`len(instruments) - len(x_endog)`。**丁度識別（自由度0）の場合は`None`**。
+- **`overid_test`（`"sargan"`/`"hansen_j"`）は、どの検定の値かを示す**。種類は統計量を作る分岐と同じ場所で決め
+  （engineの`shared/overid_kind.rs`の`OverIdKind`。`TwoSlsEstimator::overid_kind()`・`GmmEstimator::hansen_j_kind()`）、
+  PyO3層は`as_str()`で文字列にするだけ。GMMは古典重み・1段階でSargan統計量と値が一致しても式はHansen Jなので
+  常に`"hansen_j"`。統計量が`None`のときだけ`None`。
 - **2SLSは`cov_type`に追従する**（Wu-Hausmanと同じ。弱操作変数診断が常に等分散前提なのとは対照的）。
   `classical`はSargan、それ以外は2SLS残差から`cov_type`に対応する重み`S`を作り、その`S`で
   GMMを再推定した解でのHansen J（`two_sls/overid.rs`。再推定の核は固定効果つきの2SLSと共有の

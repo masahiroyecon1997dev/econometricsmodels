@@ -11,12 +11,14 @@ use crate::shared::covariance::time_ordering;
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_overid::{ReweightedHansenJ, reweighted_hansen_j};
 use crate::shared::gmm_weight::WeightType;
+use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
 use super::sargan::sargan_test;
 
 /// [`overid_test`]の戻り値。`df`はχ²分布の自由度。
 pub(super) struct OverIdTest {
+    pub(super) kind: OverIdKind,
     pub(super) statistic: f64,
     pub(super) p_value: f64,
     pub(super) df: usize,
@@ -114,6 +116,7 @@ fn robust_overid_test(
         },
     )?;
     Ok(test.map(|test| OverIdTest {
+        kind: OverIdKind::HansenJ,
         statistic: test.statistic,
         p_value: test.p_value,
         df,
@@ -375,6 +378,36 @@ mod tests {
             .unwrap()
             .sf(estimator.overid_statistic().unwrap());
         assert_close(estimator.overid_p_value().unwrap(), expected, "p-value");
+    }
+
+    /// 種類は`cov_type`で決まる（`Classical`はSargan、それ以外はHansen J）。GMMは常にHansen Jで、
+    /// 古典重みの2段階でも統計量がSarganと一致するだけで式はHansen J。統計量が`None`なら種類も`None`。
+    #[test]
+    fn kind_follows_the_test_that_computes_the_statistic() {
+        assert_eq!(
+            two_sls(CovType::Classical).overid_kind(),
+            Some(OverIdKind::Sargan)
+        );
+        for cov_type in [CovType::Hc0, CovType::Hc3, cluster(6), hac(2)] {
+            assert_eq!(two_sls(cov_type).overid_kind(), Some(OverIdKind::HansenJ));
+        }
+        for gmm_type in [
+            GmmType::OneStep,
+            GmmType::TwoStep {
+                weight: WeightType::Classical,
+            },
+        ] {
+            let gmm = GmmEstimator::fit(input(), gmm_type, true, CovType::Classical, 0.95).unwrap();
+            assert_eq!(gmm.hansen_j_kind(), Some(OverIdKind::HansenJ));
+        }
+        let just_identified =
+            TwoSlsEstimator::fit(just_identified_input(), CovType::Classical, 0.95).unwrap();
+        assert_eq!(just_identified.overid_statistic(), None);
+        assert_eq!(just_identified.overid_kind(), None);
+        // 統計量が`None`のクラスター（`G < l = 4`）。
+        let below = two_sls(cluster(3));
+        assert_eq!(below.overid_statistic(), None);
+        assert_eq!(below.overid_kind(), None);
     }
 
     #[test]

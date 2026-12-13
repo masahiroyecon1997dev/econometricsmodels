@@ -14,7 +14,7 @@ use faer::prelude::Solve;
 use super::reference::{
     Structure, dummy_iv_input, manual_dummy_projection_full, manual_one_way_full, structures,
 };
-use super::{entity_cluster_weight, entity_labels, fit, fit_with, input_spec, two_step};
+use super::{all_rows, entity_cluster_weight, entity_labels, fit, fit_with, input_spec, two_step};
 use crate::iv::gmm::GmmEstimator;
 use crate::linear::ols::CovType;
 use crate::panel::fe::{FeCovType, FeEffects};
@@ -22,6 +22,7 @@ use crate::panel::fe_iv::common::{FeIvInput, RoleColumns};
 use crate::panel::fe_iv::gmm::{FeGmmEstimator, FeGmmType, FeWeightType};
 use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::overid_kind::OverIdKind;
 use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
 const RTOL: f64 = 1e-8;
@@ -422,4 +423,27 @@ fn an_invalid_instrument_is_rejected() {
             }
         },
     );
+}
+
+/// 種類は常にHansen J。古典重み・1段階でFE-2SLSのSarganと値が一致しても式はHansen J。
+/// 統計量が`None`（丁度識別）なら種類も`None`。
+#[test]
+fn kind_is_always_hansen_j_and_none_when_just_identified() {
+    let rows = all_rows();
+    let make = |k_inst| input_spec(&rows, &[entity_labels()], 1, 1, k_inst);
+    let weights = [
+        FeGmmType::OneStep,
+        two_step(FeWeightType::Classical),
+        two_step(FeWeightType::Robust),
+        two_step(entity_cluster_weight()),
+    ];
+    for gmm_type in weights {
+        let label = format!("{gmm_type:?}");
+        let over = fit(make(3), FeEffects::OneWay, gmm_type.clone()).unwrap();
+        assert!(over.hansen_j_statistic().is_some(), "{label}");
+        assert_eq!(over.hansen_j_kind(), Some(OverIdKind::HansenJ), "{label}");
+        let just = fit(make(1), FeEffects::OneWay, gmm_type).unwrap();
+        assert_eq!(just.hansen_j_statistic(), None, "{label}");
+        assert_eq!(just.hansen_j_kind(), None, "{label}");
+    }
 }

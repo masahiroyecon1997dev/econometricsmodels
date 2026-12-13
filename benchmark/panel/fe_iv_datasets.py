@@ -32,6 +32,12 @@ corr(u, v_j) = ρ                              （内生性。`exogenous_endog`�
 - `small_n`: 個体8×時点4（自由度が小さい成功パス）。
 - `df1_boundary`: 個体4×時点2。第一段階（外生変数・操作変数の3列と4個体の効果）の残差自由度がちょうど1の
   成功パス（構造式は2）。
+- `unbalanced_disconnected`: `baseline`の個体・時点を前半・後半に分け、同じ半分どうしの行だけを残して
+  疎に間引いた不均衡パネル。個体と時点のつながりが連結成分に分かれる（2-wayの効果は成分ごとにしか
+  識別されないが、傾きは識別できる）。本実装・`fixest`は連結成分を自由度に反映しない。
+- `df1_boundary_two_way`: 個体3×時点3。2-wayの固定効果（吸収した効果5個）を入れると第一段階の残差自由度が
+  ちょうど1（構造式は2）で、`n − neffects = 4`が下限になる。全`cov_type`（DKを含む）が作れる唯一の均衡パネル
+  （2×5は個体クラスターが退化し、5×2は時点が少なくDKが退化する）。
 - `high_variance`: 構造誤差の標準偏差が10倍。
 - `moderate_multicollinearity`: 外生変数`x1`・`x2`の相関が0.9、操作変数`z1`・`z2`の相関が約0.8。
 - `high_condition_number`: `x1`・`x2`の相関が0.995（条件数が大きい）。
@@ -39,7 +45,7 @@ corr(u, v_j) = ρ                              （内生性。`exogenous_endog`�
 - `many_regressors`: 外生変数が8列（`x1`..`x8`。スケールが0.1〜100倍で、係数の絶対値は列ごとに間隔を空ける）。
 - `outlier_regressor`: `x1`の5%が標準偏差20の外れ値（高レバレッジ行。HC2・HC3の検証用）。
 
-上の追加シナリオ（`df1_boundary`以降）は、追加の外生変数・外れ値・スケールを別の乱数生成器から作り、
+上の追加シナリオ（`high_variance`以降）は、追加の外生変数・外れ値・スケールを別の乱数生成器から作り、
 基本の乱数列を変えない（既存シナリオの凍結CSVが変わらない）。
 
 全シナリオで、水準は文字列（`e00`・`t0`（時点が10以上なら`t00`）・`s0`）、各水準は2行以上に現れる（singletonを作らない）。
@@ -67,6 +73,8 @@ SCENARIOS = [
     "three_way",
     "small_n",
     "df1_boundary",
+    "unbalanced_disconnected",
+    "df1_boundary_two_way",
     "high_variance",
     "moderate_multicollinearity",
     "high_condition_number",
@@ -108,6 +116,8 @@ _AR_RHO = 0.6
 _HETEROSKEDASTIC_SLOPE = 0.6
 _NOISE_SD = 0.8
 _UNBALANCED_KEEP_PROB = 0.7
+# `unbalanced_disconnected`で、半分どうしの行を残した後に行を残す確率。
+_DISCONNECTED_KEEP_PROB = 0.8
 _HIGH_VARIANCE_SCALE = 10.0
 # `x1`と`x2`の相関、操作変数`z1`と`z2`の相関（`moderate_multicollinearity`）。
 _X_CORR = {"moderate_multicollinearity": 0.9, "high_condition_number": 0.995}
@@ -137,7 +147,10 @@ def _region_uneven(n_entities: int) -> list[str]:
 
 
 def _drop_rows(
-    entity_idx: np.ndarray, time_idx: np.ndarray, rng: np.random.Generator
+    entity_idx: np.ndarray,
+    time_idx: np.ndarray,
+    rng: np.random.Generator,
+    keep_prob: float = _UNBALANCED_KEEP_PROB,
 ) -> np.ndarray:
     """確率で行を落とす。個体・時点の水準が`_MIN_ROWS_PER_LEVEL`行を下回る行は残す。
 
@@ -149,7 +162,7 @@ def _drop_rows(
     e_counts = np.bincount(entity_idx)
     t_counts = np.bincount(time_idx)
     for row in rng.permutation(n):
-        if rng.uniform() < _UNBALANCED_KEEP_PROB:
+        if rng.uniform() < keep_prob:
             continue
         e, t = entity_idx[row], time_idx[row]
         if (
@@ -198,6 +211,8 @@ def generate_fe_iv_dataset(
         n_entities, n_periods = 8, 4
     elif scenario == "df1_boundary":
         n_entities, n_periods = 4, 2
+    elif scenario == "df1_boundary_two_way":
+        n_entities, n_periods = 3, 3
 
     k_endog = 2 if scenario == "multi_endog" else 1
     if scenario == "just_identified":
@@ -314,6 +329,20 @@ def generate_fe_iv_dataset(
 
     if scenario == "unbalanced":
         keep = _drop_rows(entity_idx, time_idx, rng)
+        df = df.filter(pl.Series(keep))
+    if scenario == "unbalanced_disconnected":
+        # 個体と時点を前半・後半に分け、同じ半分どうしの行だけを残す（個体と時点のつながりが2つの連結成分に
+        # 分かれる）。その上で疎に間引く。乱数は上の生成を使い切った後に使うので、他のシナリオは変わらない。
+        same_half = (entity_idx < n_entities // 2) == (
+            time_idx < n_periods // 2
+        )
+        df = df.filter(pl.Series(same_half))
+        keep = _drop_rows(
+            entity_idx[same_half],
+            time_idx[same_half],
+            rng,
+            _DISCONNECTED_KEEP_PROB,
+        )
         df = df.filter(pl.Series(keep))
     if scenario == "three_way":
         df = _ensure_sector_levels(df)

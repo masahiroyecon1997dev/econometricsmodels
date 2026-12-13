@@ -116,9 +116,9 @@ _TWO_SLS_OVERID_CASES = [
 def test_the_two_sls_overid_cases_cover_both_weights() -> None:
     weights = {case.spec.weight for case in _TWO_SLS_OVERID_CASES}
     assert weights == {"robust", "cluster"}
-    # 合成データ12件（`robust`・`cluster`の重み。`long_panel`を含む）と、実データ2件（`crime4`・`jtrain`の
+    # 合成データ16件（`robust`・`cluster`の重み。`long_panel`、連結成分が複数の不均衡な2-way、2-wayの自由度の境界を含む）と、実データ2件（`crime4`・`jtrain`の
     # `cluster`の重み。実データは`robust`重みを持たない）。
-    assert len(_TWO_SLS_OVERID_CASES) == 14
+    assert len(_TWO_SLS_OVERID_CASES) == 18
 
 
 @pytest.mark.parametrize(

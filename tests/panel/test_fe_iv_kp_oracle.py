@@ -39,7 +39,10 @@ from benchmark.panel.fe_iv_cases import (
     dummy_cases,
     first_stage_hc_cases,
 )
-from benchmark.panel.references.dummy_2sls_ref import dummy_matrix
+from benchmark.panel.references.dummy_2sls_ref import (
+    dummy_matrix,
+    n_dropped_dummies,
+)
 
 _LM = TOLERANCES["fe_iv_dummy_crosscheck"]
 _FIXEST = TOLERANCES["fe_iv_first_stage_hc_crosscheck"]
@@ -69,6 +72,20 @@ def _oracle(case: Case, cov: str) -> KleibergenPaap:
     )
 
 
+def _first_stage_df_scale(case: Case) -> float:
+    """ダミー変数2SLSの参照値は、連結成分が複数のとき落としたダミーの列数だけ、本実装・fixestの数え方
+    （第一段階の残差自由度が少ない）に直してある。`_oracle`は落とした後の列で計算するので、同じ直しを掛ける。"""
+    df = pd.read_csv(case.csv_path)
+    extra = n_dropped_dummies(df, case.effects)
+    d_first = (
+        len(df)
+        - len(case.x_exog)
+        - dummy_matrix(df, case.effects).shape[1]
+        - len(case.instruments)
+    )
+    return (d_first - extra) / d_first
+
+
 @pytest.fixture(scope="module")
 def dummy_fixtures() -> dict:
     path = BENCHMARKS_DIR / "fe_iv_dummy_crosscheck.json"
@@ -90,7 +107,11 @@ def test_oracle_matches_linearmodels(dummy_fixtures, case) -> None:
     kp = _oracle(case, case.cov.cov_type)
     label = case.label
 
-    _lm_close(kp.rk_wald_f, ref["rk_wald_f"], f"{label}/rk_wald_f")
+    _lm_close(
+        kp.rk_wald_f * _first_stage_df_scale(case),
+        ref["rk_wald_f"],
+        f"{label}/rk_wald_f",
+    )
     if case.cov.cov_type == "cluster":
         # linearmodelsのhc1のrk LMはHC0基準なので、クラスターだけで比べる。
         _lm_close(kp.rk_lm_statistic, ref["rk_lm_statistic"], f"{label}/rk_lm")

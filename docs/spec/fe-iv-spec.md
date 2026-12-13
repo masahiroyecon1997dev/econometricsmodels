@@ -356,15 +356,26 @@ HC2・HC3はダミー変数入りの2SLSに対するR `ivreg` + `sandwich::vcovH
 
 ### 6.3 シナリオ
 
-FEIV: 13シナリオに、小標本・境界・悪条件を足した20シナリオ（凍結CSV。丁度識別・過剰識別、内生変数1〜3個、`x_exog`が空、弱い操作変数、無効な操作変数（Sargan棄却）、内生性なし、時点数、
-不均一分散・自己相関、極端な標準偏差、短い・長いパネル、自由度1の境界（4個体×2時点）、不均衡、3列の固定効果、相関0.9・0.995の外生変数、スケール差、多数の外生変数、外れ値のある外生変数）。
+FEIV: 13シナリオに、小標本・境界・悪条件を足した22シナリオ（凍結CSV。丁度識別・過剰識別、内生変数1〜3個、`x_exog`が空、弱い操作変数、無効な操作変数（Sargan棄却）、内生性なし、時点数、
+不均一分散・自己相関、極端な標準偏差、短い・長いパネル、自由度1の境界（4個体×2時点。2-wayは3個体×3時点の`df1_boundary_two_way`）、不均衡、個体と時点が2つの連結成分に分かれる不均衡（`unbalanced_disconnected`）、3列の固定効果、相関0.9・0.995の外生変数、スケール差、多数の外生変数、外れ値のある外生変数）。
 DKは時点数が傾き係数の数を超えるケースだけ作る。時点ラベルはゼロ埋め（DKの時点列は文字列のバイト順）。外生変数を複数列にする追加の列・外れ値は別の乱数生成器
 （`default_rng([seed, 7])`）から作り、既存シナリオの凍結CSVを変えない。
 
-`estimator="gmm"`: FEIVの20シナリオ（凍結CSVを流用）の`two_step`・`cluster`重みの推定に加え、baseline・多内生変数・不均衡・2-way・不均衡な2-way・3-wayの6構造で他の重み・`gmm_type`
+`estimator="gmm"`: FEIVの22シナリオ（凍結CSVを流用）の`two_step`・`cluster`重みの推定に加え、baseline・多内生変数・不均衡・2-way・不均衡な2-way・連結成分が複数の不均衡な2-way・3-wayの7構造で他の重み・`gmm_type`
 （iteratedはrobust・cluster重みだけ。classical重みの反復は2SLSと同じ）。時点が多く個体が少ない`long_panel`（20時点・12個体）も、主リファレンスと`momentfit`に足す（classical・HC1・個体クラスターだけ）。
 
-偏ったクラスター（`region_uneven`。大きさ2・3・5・10・20）は、1-wayのbaselineに加えて2-wayのbaselineと3-wayでも`fixest`と比べる（群の大きさが違うときの`K`の数え方）。連結成分が複数の不均衡2-wayと、`n − neffects`が小さいSargan（境界）は、データ生成器に新しいシナリオが要るので未対応。
+偏ったクラスター（`region_uneven`。大きさ2・3・5・10・20）は、1-wayのbaselineに加えて2-wayのbaselineと3-wayでも`fixest`と比べる（群の大きさが違うときの`K`の数え方）。連結成分が複数の不均衡2-way（`unbalanced_disconnected`。40個体×6時点を個体・時点の前半どうし・後半どうしの行だけに絞り、疎に間引く）と、`n − neffects`が下限の2-way（`df1_boundary_two_way`）は、
+2-wayの全`cov_type`と、GMMの3つの構造リスト（`_FULL_STRUCTURES`・`_SWEEP_STRUCTURES`・`_CROSSCHECK_STRUCTURES`）に足してある（GMMのHC2・HC3、DK、時点・regionクラスターも2-wayで比べる）。
+
+- **`df1_boundary_two_way`（3個体×3時点）**: 構造式の`x_exog`1個・操作変数2本（`l = 3`）で第一段階の残差自由度が1（`n − neffects = 4`）になる、2-wayで最小の均衡パネル。`(N−1)(T−1) = 4`を満たす均衡パネルは
+  3×3・2×5・5×2で、2×5は個体クラスターが`G = 2 ≤ q`で退化しGMMのクラスター重みも3クラスター要り、5×2は`T = 2`でDKが退化する。3×3だけがDKを含む全`cov_type`で作れる。
+  補正の倍率`(n − n_abs)/n`は4/9（1-wayの`df1_boundary`は4/8）。`x_exog`を空にした2×4は、GMMの行列が特異になり個体クラスターも退化するので使わない。
+  GMMのC統計量は、クラスター重みで内生変数を操作変数側に移す検定だけ作れない（モーメント4つがクラスター（個体）3つを超え、重み行列が特異。本実装は`C_STATISTIC_UNDEFINED`、`momentfit`は`solve`の失敗）ので、
+  `c_stat_cases()`が外す。1-wayの`_HC_SCENARIOS`に`df1_boundary_two_way`を入れないのは、1-wayは9行で`n − neffects = 6`と余裕があり、HC2・HC3の境界は2-wayの`_FULL_STRUCTURES`で比べているため。
+  `ivDiag`は3×3でも一致するので、2-wayでも比べる（`unbalanced_disconnected`だけ除く）。
+- **`unbalanced_disconnected`**: 本実装・`fixest`は連結成分を`n_absorbed`から引かない（3.3節）ので、係数・標準誤差・`df_*`が`fixest`と一致する（実測は標準誤差6e-14以内）。ダミー変数の2SLSは
+  ダミー行列がランク落ち（成分ごとに1列）してlinearmodels・`ivreg`が受け付けないため、`dummy_matrix`が冗長な列を落とし、小標本補正（`classical`・`hc1`の`n − p`、Wu-Hausman、Cragg-Donald・rk Wald・部分F、
+  有効F（`mop_oracle`の`n_absorbed`））を、落とした列の数だけ本実装・`fixest`の数え方に直す（HC2・HC3は小標本補正を持たないので補正しない）。`ivDiag`（`lfe`）は階数を数えるので1ずれ、2-wayでは比べない。
 
 **実データ**（`wooldridge`パッケージ。CSVに固定せず、テストのたびにロードする）: `crime4`（90郡×7年、釣り合い、630行。`lcrmrte`を`lprbarr`に、操作変数`ltaxpc`・`lmix`、外生変数`lprbconv`・`lprbpris`・`lavgsen`・`ldensity`と年ダミー）と`jtrain`（`lscrap`が観測される行から単一観測の1社を除いた139行・47社、不釣り合い。`lscrap`を`hrsemp`に、操作変数`grant`・`grant_1`、年ダミー）。どちらも個体の1-way・内生変数1個・操作変数2個（過剰識別、自由度1）。定義は`benchmark/panel/fe_iv_real.py`で、導出した列（`entity`・`time`・`y`と元の列名）を一時ディレクトリのCSVに書き、`Case.csv_path`がそれを返すので、生成スクリプト・Rスクリプト・テストは合成データと同じ経路で読む（フィクスチャは`wooldridge`の下）。DKと時点でのクラスターは、時点数（7・3）が傾き係数の数（10・3）以下で全体の検定の部分行列が特異になるので作らない。範囲: 2SLSのclassical・HC1・個体クラスターを`fixest`・`plm`・`ivDiag`、classical・HC1・HC2・HC3をダミー変数2SLSと比べ、GMMは2段階のclassical・cluster重み（`momentfit`・`ivreg2r`が持つ重み）を`IVGMM`・`momentfit`・`ivreg2r`（Hansen JとC統計量）と比べる。1段階・反復・robust重みと、第一段階のHC2・HC3は合成データだけ。
 

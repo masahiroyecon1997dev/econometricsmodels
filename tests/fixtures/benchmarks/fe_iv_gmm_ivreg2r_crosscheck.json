@@ -116,6 +116,52 @@
               "p_value": 0.777228432352596
             }
           }
+        },
+        "unbalanced_disconnected": {
+          "two_step_classical": {
+            "classical": {
+              "statistic": 0.374476761182537,
+              "df": 1,
+              "p_value": 0.540574105043044
+            }
+          },
+          "two_step_robust": {
+            "classical": {
+              "statistic": 0.247136702587859,
+              "df": 1,
+              "p_value": 0.619098468458875
+            }
+          },
+          "two_step_cluster": {
+            "classical": {
+              "statistic": 0.258177728050884,
+              "df": 1,
+              "p_value": 0.611374852933359
+            }
+          }
+        },
+        "df1_boundary_two_way": {
+          "two_step_classical": {
+            "classical": {
+              "statistic": 0.496571685157675,
+              "df": 1,
+              "p_value": 0.48101037969626
+            }
+          },
+          "two_step_robust": {
+            "classical": {
+              "statistic": 0.531252388977088,
+              "df": 1,
+              "p_value": 0.466080804602013
+            }
+          },
+          "two_step_cluster": {
+            "classical": {
+              "statistic": 0.894899276196801,
+              "df": 1,
+              "p_value": 0.344153094698143
+            }
+          }
         }
       },
       "three_way": {
@@ -363,6 +409,77 @@
               "p_value": 0.777228432352596
             }
           }
+        },
+        "unbalanced_disconnected": {
+          "classical": {
+            "variables": {
+              "statistic": 11.6785917516308,
+              "df": 1,
+              "p_value": 0.000632233690126537
+            },
+            "instruments": {
+              "statistic": 0.374476761182537,
+              "df": 1,
+              "p_value": 0.540574105043044
+            }
+          },
+          "robust": {
+            "variables": {
+              "statistic": 10.4619090015634,
+              "df": 1,
+              "p_value": 0.00121861280293025
+            },
+            "instruments": {
+              "statistic": 0.247136702587859,
+              "df": 1,
+              "p_value": 0.619098468458875
+            }
+          },
+          "cluster": {
+            "variables": {
+              "statistic": 11.0791533520265,
+              "df": 1,
+              "p_value": 0.000873036528392926
+            },
+            "instruments": {
+              "statistic": 0.258177728050884,
+              "df": 1,
+              "p_value": 0.611374852933359
+            }
+          }
+        },
+        "df1_boundary_two_way": {
+          "classical": {
+            "variables": {
+              "statistic": 3.48190176141454,
+              "df": 1,
+              "p_value": 0.0620433988696472
+            },
+            "instruments": {
+              "statistic": 0.496571685157675,
+              "df": 1,
+              "p_value": 0.48101037969626
+            }
+          },
+          "robust": {
+            "variables": {
+              "statistic": 1.79191187708278,
+              "df": 1,
+              "p_value": 0.180693393205465
+            },
+            "instruments": {
+              "statistic": 0.531252388977088,
+              "df": 1,
+              "p_value": 0.466080804602013
+            }
+          },
+          "cluster": {
+            "instruments": {
+              "statistic": 0.894899276196801,
+              "df": 1,
+              "p_value": 0.344153094698143
+            }
+          }
         }
       },
       "three_way": {
@@ -497,7 +614,7 @@
   },
   "_meta": {
     "method": "fe_iv_gmm",
-    "generated_at": "2026-12-12T04:48:00.591931+00:00",
+    "generated_at": "2026-12-13T05:44:40.978968+00:00",
     "reference": "ivreg2r (R, within-transformed data)",
     "ivreg2r_version": "0.1.0",
     "note": "固定効果を除いた列に定数項なしの2段階GMM（gmm2s）を当て、dofminusに吸収した効果の数を渡す（xtivreg2, feと同じ規則）。classical・robust重みはn/(n-n_absorbed)倍のSの尺度、cluster重みは補正なし。hansen_jはdiagnostics()のoverid、c_statは内生変数だけの検定がendogeneity、操作変数だけの検定がorthog、両方の検定は検定する内生変数を外生変数側に移した式へのorthog。"

@@ -34,7 +34,14 @@ from benchmark.panel.fe_iv_real import (
 CONFIDENCE_LEVEL_NON_DEFAULT = 0.90
 
 # 2-wayを回すシナリオ（不均衡と、内生変数・時点数が違うもの）。
-TWO_WAY_SCENARIOS = ["baseline", "unbalanced", "multi_endog", "long_panel"]
+TWO_WAY_SCENARIOS = [
+    "baseline",
+    "unbalanced",
+    "multi_endog",
+    "long_panel",
+    "unbalanced_disconnected",
+    "df1_boundary_two_way",
+]
 
 # クラスター数が`k`（傾き係数の数）以下になる組は`ValidationError`になるため、作らない。
 # `short_panel`は時点3、`small_n`は個体8・時点4・region2つ、`long_panel`はregion3つ。
@@ -111,6 +118,7 @@ def _dimensions(scenario: str) -> tuple[int, int]:
         "long_panel": (12, 20),
         "small_n": (8, 4),
         "df1_boundary": (4, 2),
+        "df1_boundary_two_way": (3, 3),
     }.get(scenario, (40, 6))
 
 
@@ -306,6 +314,10 @@ def plm_cases() -> list[Case]:
 # 複数の`sector`に現れる（固定効果がクラスターにネストしない）。ネストしない列を使うのは、ivDiag（lfe）が
 # クラスターにネストした固定効果を1つでも含むと、他の固定効果も自由度から外すため（`ivdiag_cases()`）。
 _IVDIAG_SECTOR_CLUSTER_SCENARIOS = ("baseline", "unbalanced", "long_panel")
+# ivDiagと2-wayで比べないシナリオ。連結成分が複数あると、lfeは階数を正確に数えて本実装・fixestと
+# 自由度が1ずれる（`unbalanced_disconnected`）。連結している`df1_boundary_two_way`（3×3）は、lfeの階数が
+# `n_absorbed`と一致し、実測で一致したので比べる。
+_IVDIAG_TWO_WAY_EXCLUDED = ("unbalanced_disconnected",)
 
 
 def ivdiag_cases() -> list[Case]:
@@ -334,6 +346,8 @@ def ivdiag_cases() -> list[Case]:
             "x_exog_empty",
             "three_way",
         ):
+            continue
+        if case.n_effects == 2 and case.scenario in _IVDIAG_TWO_WAY_EXCLUDED:
             continue
         keep = (
             keep_one_way

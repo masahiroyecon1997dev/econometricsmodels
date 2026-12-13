@@ -397,6 +397,134 @@
             "j_without_tested": 0.0
           }
         }
+      },
+      "unbalanced_disconnected": {
+        "classical": {
+          "variables": {
+            "statistic": 11.67859175163074,
+            "p_value": 0.0006322336901265486,
+            "df": 1,
+            "j_with_tested": 12.07961162512171,
+            "j_without_tested": 0.4010198734909696
+          },
+          "instruments": {
+            "statistic": 0.37447676118253653,
+            "p_value": 0.5405741050430439,
+            "df": 1,
+            "j_with_tested": 0.37447676118253653,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 12.07961162512171,
+            "p_value": 0.0023820214273492027,
+            "df": 2,
+            "j_with_tested": 12.07961162512171,
+            "j_without_tested": 0.0
+          }
+        },
+        "robust": {
+          "variables": {
+            "statistic": 10.461909001563344,
+            "p_value": 0.0012186128029302642,
+            "df": 1,
+            "j_with_tested": 10.76067403701089,
+            "j_without_tested": 0.29876503544754457
+          },
+          "instruments": {
+            "statistic": 0.24713670258785914,
+            "p_value": 0.6190984684588743,
+            "df": 1,
+            "j_with_tested": 0.24713670258785914,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 10.76067403701089,
+            "p_value": 0.004606269270384753,
+            "df": 2,
+            "j_with_tested": 10.76067403701089,
+            "j_without_tested": 0.0
+          }
+        },
+        "cluster": {
+          "variables": {
+            "statistic": 11.07915335202646,
+            "p_value": 0.0008730365283929329,
+            "df": 1,
+            "j_with_tested": 11.403254928842534,
+            "j_without_tested": 0.3241015768160752
+          },
+          "instruments": {
+            "statistic": 0.25817772805088446,
+            "p_value": 0.6113748529333591,
+            "df": 1,
+            "j_with_tested": 0.25817772805088446,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 11.403254928842534,
+            "p_value": 0.003340524446461307,
+            "df": 2,
+            "j_with_tested": 11.403254928842534,
+            "j_without_tested": 0.0
+          }
+        }
+      },
+      "df1_boundary_two_way": {
+        "classical": {
+          "variables": {
+            "statistic": 3.4819017614144516,
+            "p_value": 0.062043398869650206,
+            "df": 1,
+            "j_with_tested": 3.999999999999851,
+            "j_without_tested": 0.5180982385853989
+          },
+          "instruments": {
+            "statistic": 0.49657168515767497,
+            "p_value": 0.48101037969626037,
+            "df": 1,
+            "j_with_tested": 0.49657168515767497,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 3.999999999999851,
+            "p_value": 0.1353352832366228,
+            "df": 2,
+            "j_with_tested": 3.999999999999851,
+            "j_without_tested": 0.0
+          }
+        },
+        "robust": {
+          "variables": {
+            "statistic": 1.7919118770827946,
+            "p_value": 0.1806933932054596,
+            "df": 1,
+            "j_with_tested": 2.321210677295624,
+            "j_without_tested": 0.529298800212829
+          },
+          "instruments": {
+            "statistic": 0.5312523889770888,
+            "p_value": 0.46608080460201307,
+            "df": 1,
+            "j_with_tested": 0.5312523889770888,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 2.321210677295624,
+            "p_value": 0.31329647300630964,
+            "df": 2,
+            "j_with_tested": 2.321210677295624,
+            "j_without_tested": 0.0
+          }
+        },
+        "cluster": {
+          "instruments": {
+            "statistic": 0.8948992761968018,
+            "p_value": 0.3441530946981428,
+            "df": 1,
+            "j_with_tested": 0.8948992761968018,
+            "j_without_tested": 0.0
+          }
+        }
       }
     },
     "three_way": {
@@ -571,7 +699,7 @@
   },
   "_meta": {
     "method": "fe_iv_gmm_c_statistic",
-    "generated_at": "2026-12-12T04:46:16.034795+00:00",
+    "generated_at": "2026-12-13T05:43:30.398006+00:00",
     "reference": "numpy c_statistic oracle (within-transformed data)",
     "scipy_version": "1.18.1",
     "numpy_version": "2.5.5",

@@ -424,7 +424,57 @@ PINNED_LISTS = {
     ),
     "fe_iv.TWO_WAY_SCENARIOS": (
         fe_iv_cases.TWO_WAY_SCENARIOS,
-        ["baseline", "unbalanced", "multi_endog", "long_panel"],
+        [
+            "baseline",
+            "unbalanced",
+            "multi_endog",
+            "long_panel",
+            "unbalanced_disconnected",
+            "df1_boundary_two_way",
+        ],
+    ),
+    "fe_iv.IVDIAG_TWO_WAY_EXCLUDED": (
+        list(fe_iv_cases._IVDIAG_TWO_WAY_EXCLUDED),
+        ["unbalanced_disconnected"],
+    ),
+    "fe_gmm.FULL_STRUCTURES": (
+        list(fe_iv_gmm_cases._FULL_STRUCTURES),
+        [
+            ("baseline",),
+            ("just_identified",),
+            ("unbalanced",),
+            ("two_way", "baseline"),
+            ("two_way", "unbalanced"),
+            ("two_way", "unbalanced_disconnected"),
+            ("two_way", "df1_boundary_two_way"),
+            ("three_way",),
+        ],
+    ),
+    "fe_gmm.SWEEP_STRUCTURES": (
+        list(fe_iv_gmm_cases._SWEEP_STRUCTURES),
+        [
+            ("baseline",),
+            ("multi_endog",),
+            ("unbalanced",),
+            ("two_way", "baseline"),
+            ("two_way", "unbalanced"),
+            ("two_way", "unbalanced_disconnected"),
+            ("two_way", "df1_boundary_two_way"),
+            ("three_way",),
+        ],
+    ),
+    "fe_gmm.CROSSCHECK_STRUCTURES": (
+        list(fe_iv_gmm_cases._CROSSCHECK_STRUCTURES),
+        [
+            ("baseline",),
+            ("long_panel",),
+            ("unbalanced",),
+            ("two_way", "baseline"),
+            ("two_way", "unbalanced"),
+            ("two_way", "unbalanced_disconnected"),
+            ("two_way", "df1_boundary_two_way"),
+            ("three_way",),
+        ],
     ),
     "fe_gmm.BASIC_COVS": (
         fe_iv_gmm_cases.BASIC_COVS,
@@ -1266,35 +1316,35 @@ _ALL_DK = ["dk", "dk_bw1", "dk_bw3", "dk_bw_max"]
 # `cov`の組み合わせで作るので、どれかが欠けると件数が変わる。ケースを足したときも直す。
 FE_IV_CASES = {
     fe_iv_cases.fixest_cases: (
-        176,
+        200,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
     ),
     fe_iv_cases.dummy_cases: (
-        117,
+        135,
         ["classical", "cluster_time", "hc1", "hc2", "hc3"],
     ),
-    fe_iv_cases.first_stage_hc_cases: (46, ["hc2", "hc3"]),
+    fe_iv_cases.first_stage_hc_cases: (54, ["hc2", "hc3"]),
     fe_iv_cases.overid_df2_cases: (
         4,
         ["classical", "cluster", "cluster_region", "hc1"],
     ),
-    fe_iv_cases.cluster_overid_cases: (72, _ALL_CLUSTERS),
-    fe_iv_cases.plm_cases: (93, ["classical", "cluster", *_ALL_DK, "hc1"]),
-    fe_iv_cases.ivdiag_cases: (98, ["classical", *_ALL_CLUSTERS, "hc1"]),
-    fe_iv_cases.ivreg2r_dk_cases: (50, _ALL_DK),
+    fe_iv_cases.cluster_overid_cases: (82, _ALL_CLUSTERS),
+    fe_iv_cases.plm_cases: (102, ["classical", "cluster", *_ALL_DK, "hc1"]),
+    fe_iv_cases.ivdiag_cases: (109, ["classical", *_ALL_CLUSTERS, "hc1"]),
+    fe_iv_cases.ivreg2r_dk_cases: (56, _ALL_DK),
     fe_iv_gmm_cases.primary_cases: (
-        289,
+        341,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],
     ),
-    fe_iv_gmm_cases.crosscheck_cases: (108, ["classical", "cluster", "hc1"]),
+    fe_iv_gmm_cases.crosscheck_cases: (144, ["classical", "cluster", "hc1"]),
     fe_iv_gmm_cases.reduction_cases: (
-        366,
+        414,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
     ),
     fe_iv_gmm_cases.reduction_hc_cases: (8, ["hc2", "hc3"]),
-    fe_iv_gmm_cases.c_stat_cases: (60, ["classical"]),
-    fe_iv_gmm_cases.ivreg2r_hansen_j_cases: (18, ["classical"]),
-    fe_iv_gmm_cases.ivreg2r_c_stat_cases: (42, ["classical"]),
+    fe_iv_gmm_cases.c_stat_cases: (76, ["classical"]),
+    fe_iv_gmm_cases.ivreg2r_hansen_j_cases: (24, ["classical"]),
+    fe_iv_gmm_cases.ivreg2r_c_stat_cases: (53, ["classical"]),
 }
 
 
@@ -1310,6 +1360,40 @@ def test_fe_iv_cases_are_unchanged(builder):
     # キーは`cov_type`（`cluster_region`・`dk_bw1`のように、後ろに指定が付く）。
     assert [c.key for c in covs if c.key.split("_")[0] != c.cov_type] == []
     assert len(cases) == count
+
+
+# 連結成分が複数の不均衡パネルと、2-wayの自由度の境界の`cov_type`のケース。件数が同じでも
+# 別の`cov_type`に入れ替わらないように、1-wayと2-wayの両方で固定する。
+_NEW_FE_IV_SCENARIO_COVS = {
+    "unbalanced_disconnected": [
+        "classical",
+        "cluster",
+        "cluster_region",
+        "cluster_time",
+        "dk",
+        "dk_bw1",
+        "hc1",
+    ],
+    # 3個体なので、region（5個体ずつ）のクラスターは作れず、既定のバンド幅が1のとき`dk_bw1`は足さない。
+    "df1_boundary_two_way": [
+        "classical",
+        "cluster",
+        "cluster_time",
+        "dk",
+        "hc1",
+    ],
+}
+
+
+@pytest.mark.parametrize("n_effects", [1, 2])
+@pytest.mark.parametrize("scenario", list(_NEW_FE_IV_SCENARIO_COVS))
+def test_new_fe_iv_scenarios_keep_their_cov_types(scenario, n_effects):
+    keys = {
+        case.cov.key
+        for case in fe_iv_cases.fixest_cases()
+        if case.scenario == scenario and case.n_effects == n_effects
+    }
+    assert sorted(keys) == _NEW_FE_IV_SCENARIO_COVS[scenario]
 
 
 def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
@@ -1642,6 +1726,8 @@ PINNED_SCENARIOS = {
             "three_way",
             "small_n",
             "df1_boundary",
+            "unbalanced_disconnected",
+            "df1_boundary_two_way",
             "high_variance",
             "moderate_multicollinearity",
             "high_condition_number",

@@ -35,7 +35,10 @@ from benchmark.panel.dk_kernel_cases import (
 )
 from benchmark.panel.fe_iv_cases import Case
 from benchmark.panel.fe_iv_gmm_cases import CStatCase, GmmCase
-from benchmark.panel.references.dummy_2sls_ref import dummy_matrix
+from benchmark.panel.references.dummy_2sls_ref import (
+    dummy_matrix,
+    n_dropped_dummies,
+)
 from benchmark.panel.references.within_gmm_ref import within_columns
 
 _R_SCRIPT = Path(__file__).resolve().parent / "run_ivreg2r_dk.R"
@@ -114,13 +117,25 @@ def run_ivreg2r_dk(case: Case) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "data.csv"
         pd.concat([df, dummies], axis=1).to_csv(path, index=False)
-        return run_r(
+        result = run_r(
             _R_SCRIPT,
             path,
             formula,
             "dk",
             extra_args=[str(dk_bandwidth(case, df) + 1)],
         )
+    extra = n_dropped_dummies(df, case.effects)
+    if extra:
+        # 連結成分が複数あると冗長なダミーを落とす。`ivreg2r`のrk Wald Fは第一段階の残差自由度
+        # `n − 外生変数の列 − 除外操作変数`を使うので、本実装・fixestの数え方（`extra`少ない）に直す。
+        d_first = (
+            len(df)
+            - len(case.x_exog)
+            - dummies.shape[1]
+            - len(case.instruments)
+        )
+        result["rk_wald_f"] *= (d_first - extra) / d_first
+    return result
 
 
 def _n_absorbed(df: pd.DataFrame, effects: tuple[str, ...]) -> int:

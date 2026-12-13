@@ -496,7 +496,7 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv_dk_kernel",
-    "generated_at": "2026-12-12T01:43:25.962219+00:00",
+    "generated_at": "2026-12-13T04:39:22.906005+00:00",
     "reference": "ivreg2r (R, dummy-variable 2SLS)",
     "ivreg2r_version": "0.1.0",
     "note": "固定効果は全水準のダミー変数。ivreg2(..., dkraay = bw, kernel, small = TRUE)で本実装の小標本補正と一致する。bwはBartlett・Parzenが本実装のバンド幅+1、QSが同じ値（bw <= T-1が条件）。全体のWaldは、ivreg2rの係数と共分散行列のうち傾きの係数からF = b'V^-1 b / qで作る（ivreg2rのmodel_fはダミーを含む全係数のF検定）。"

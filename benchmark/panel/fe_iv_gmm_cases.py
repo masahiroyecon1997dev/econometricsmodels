@@ -31,6 +31,7 @@ from benchmark.panel.fe_iv_cases import (
     HC3,
     Case,
     CovCase,
+    _dimensions,
     case_columns,
     dummy_cases,
     fixest_cases,
@@ -104,6 +105,8 @@ _FULL_STRUCTURES = (
     ("unbalanced",),
     ("two_way", "baseline"),
     ("two_way", "unbalanced"),
+    ("two_way", "unbalanced_disconnected"),
+    ("two_way", "df1_boundary_two_way"),
     ("three_way",),
 )
 # 重みと推定方式の全部を調べる構造。
@@ -113,6 +116,8 @@ _SWEEP_STRUCTURES = (
     ("unbalanced",),
     ("two_way", "baseline"),
     ("two_way", "unbalanced"),
+    ("two_way", "unbalanced_disconnected"),
+    ("two_way", "df1_boundary_two_way"),
     ("three_way",),
 )
 # 主リファレンスで、既定以外の重みと推定方式を調べる構造。`_SWEEP_STRUCTURES`に、時点が多く個体が少ない
@@ -125,6 +130,8 @@ _CROSSCHECK_STRUCTURES = (
     ("unbalanced",),
     ("two_way", "baseline"),
     ("two_way", "unbalanced"),
+    ("two_way", "unbalanced_disconnected"),
+    ("two_way", "df1_boundary_two_way"),
     ("three_way",),
 )
 # 既定以外の重みと推定方式でも、全ての`cov_type`を調べる構造。
@@ -341,8 +348,18 @@ def c_stat_cases() -> list[CStatCase]:
     for structure_cases in _by_structure(_SWEEP_STRUCTURES).values():
         base = next(c for c in structure_cases if c.cov.key == "classical")
         scenario = base.scenario
+        n_clusters = _dimensions(scenario)[0]
         for weight in ("classical", "robust", "cluster"):
             for test, variables, instruments in c_stat_tests(scenario):
+                # クラスター重みは、モーメントの数（外生変数・操作変数と、検定で操作変数側に移す内生変数）が
+                # 個体数（クラスターの数）を超えると、重み行列が特異になる（本実装は`C_STATISTIC_UNDEFINED`の
+                # `ComputationError`、`momentfit`は`solve`の失敗）。3個体の`df1_boundary_two_way`の、内生変数を検定する
+                # ケースがこれにあたるので作らない（それ以外のケースは3個体でも作れる）。
+                moments = (
+                    len(base.x_exog) + len(base.instruments) + len(variables)
+                )
+                if weight == "cluster" and moments > n_clusters:
+                    continue
                 cases.append(
                     CStatCase(base, weight, test, variables, instruments)
                 )

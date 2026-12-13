@@ -461,7 +461,7 @@
     "method": "fe_iv_dk_kernel",
     "purpose": "R ivreg2rによる、FE-2SLSのDriscoll-Kraay（Bartlett・Parzen・QS）の係数の分散共分散行列。標準誤差のフィクスチャfe_iv_dk_kernel_ivreg2r_crosscheck.jsonと同じケース。",
     "source_fixture": "fe_iv_dk_kernel_ivreg2r_crosscheck.json",
-    "generated_at": "2026-12-12T01:43:26.518198+00:00",
+    "generated_at": "2026-12-13T04:39:23.095992+00:00",
     "ivreg2r_version": "0.1.0"
   }
 }

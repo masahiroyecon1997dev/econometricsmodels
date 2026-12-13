@@ -194,6 +194,35 @@
         "overid_df": 1
       }
     },
+    "unbalanced_disconnected": {
+      "cluster": {
+        "overid_statistic": 0.014398185789049637,
+        "overid_p_value": 0.9044891362589782,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.05031896777493608,
+        "overid_p_value": 0.8225091727769913,
+        "overid_df": 1
+      },
+      "cluster_region": {
+        "overid_statistic": 0.042041098783896724,
+        "overid_p_value": 0.8375414503247689,
+        "overid_df": 1
+      }
+    },
+    "df1_boundary_two_way": {
+      "cluster": {
+        "overid_statistic": 0.06544366784612447,
+        "overid_p_value": 0.7980901386180713,
+        "overid_df": 1
+      },
+      "cluster_time": {
+        "overid_statistic": 0.08684053869361014,
+        "overid_p_value": 0.768232851390119,
+        "overid_df": 1
+      }
+    },
     "high_variance": {
       "cluster": {
         "overid_statistic": 0.18363326299008803,
@@ -359,6 +388,35 @@
           "overid_p_value": 0.8621654982118789,
           "overid_df": 1
         }
+      },
+      "unbalanced_disconnected": {
+        "cluster": {
+          "overid_statistic": 0.2581777280508861,
+          "overid_p_value": 0.611374852933358,
+          "overid_df": 1
+        },
+        "cluster_time": {
+          "overid_statistic": 0.6029717631831458,
+          "overid_p_value": 0.4374464049479311,
+          "overid_df": 1
+        },
+        "cluster_region": {
+          "overid_statistic": 0.4039852846578315,
+          "overid_p_value": 0.5250382338631987,
+          "overid_df": 1
+        }
+      },
+      "df1_boundary_two_way": {
+        "cluster": {
+          "overid_statistic": 0.8948992761968033,
+          "overid_p_value": 0.34415309469814237,
+          "overid_df": 1
+        },
+        "cluster_time": {
+          "overid_statistic": 0.7504819543827487,
+          "overid_p_value": 0.38632368405600404,
+          "overid_df": 1
+        }
       }
     },
     "three_way": {
@@ -418,7 +476,7 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv",
-    "generated_at": "2026-12-12T05:13:58.849569+00:00",
+    "generated_at": "2026-12-13T04:25:11.533324+00:00",
     "reference": "numpy (dummy-variable 2SLS, cluster-robust score test)",
     "numpy_version": "2.5.5",
     "scipy_version": "1.18.1",

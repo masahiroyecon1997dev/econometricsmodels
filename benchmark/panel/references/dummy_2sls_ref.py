@@ -52,6 +52,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import scipy.linalg
 from linearmodels.iv import IV2SLS
 from linearmodels.panel import PanelOLS
 from scipy import stats
@@ -76,13 +77,44 @@ _MOP_COV = {
 }
 
 
+def n_absorbed_count(df: pd.DataFrame, effects: tuple[str, ...]) -> int:
+    """吸収した効果の数（本実装・fixestの数え方）: `Σ n_d − (K − 1)`。
+
+    連結成分が複数あってダミー行列がランク落ちしても、成分の数は引かない（`dummy_matrix`が落とす
+    冗長な列の数だけ、ダミーの列数より多い）。
+    """
+    return sum(df[name].nunique() for name in effects) - (len(effects) - 1)
+
+
+def n_dropped_dummies(df: pd.DataFrame, effects: tuple[str, ...]) -> int:
+    """`dummy_matrix`が落とした冗長な列の数（連結成分が複数のときだけ正）。"""
+    return n_absorbed_count(df, effects) - dummy_matrix(df, effects).shape[1]
+
+
+def _independent_columns(columns: np.ndarray) -> np.ndarray:
+    """列の張る空間を変えずに残す列の添字（ピボット付きQRで冗長な列を除く。元の並びを保つ）。"""
+    _, r, pivots = scipy.linalg.qr(columns, mode="economic", pivoting=True)
+    diag = np.abs(np.diag(r))
+    rank = int(
+        (diag > diag[0] * max(columns.shape) * np.finfo(float).eps).sum()
+    )
+    return np.sort(pivots[:rank])
+
+
 def dummy_matrix(df: pd.DataFrame, effects: tuple[str, ...]) -> pd.DataFrame:
-    """固定効果のダミー変数（1つ目は全水準、2つ目以降は最初の水準を落とす）。"""
+    """固定効果のダミー変数（1つ目は全水準、2つ目以降は最初の水準を落とす）。
+
+    個体と時点のつながりが複数の連結成分に分かれると、2つ目以降のダミーが1つ目のダミーの和と
+    重なってランク落ちする（成分ごとに1列）。linearmodels・`ivreg`は階数不足を受け付けないので、
+    冗長な列を落とす。落とした列の数は`n_absorbed_count`との差で、自由度の補正（`run_dummy_2sls`）に使う。
+    """
     parts = []
     for i, name in enumerate(effects):
         dm = pd.get_dummies(df[name], prefix=name, dtype=float)
         parts.append(dm.iloc[:, 1:] if i else dm)
-    return pd.concat(parts, axis=1)
+    dummies = pd.concat(parts, axis=1)
+    keep = _independent_columns(dummies.to_numpy())
+    return dummies.iloc[:, keep] if len(keep) < dummies.shape[1] else dummies
 
 
 def _numpy_hc(
@@ -222,9 +254,18 @@ def _r_squared(
 
 
 def _effective_f(
-    df: pd.DataFrame, case: Case, dummies: pd.DataFrame, cov: str
+    df: pd.DataFrame,
+    case: Case,
+    dummies: pd.DataFrame,
+    cov: str,
+    extra: int = 0,
 ) -> dict:
-    """有効F（MOPの論文の式だけから書いた独立実装）。内生変数が1個のときだけ。"""
+    """有効F（MOPの論文の式だけから書いた独立実装）。内生変数が1個のときだけ。
+
+    `extra`は、落としたダミーの列数（`dummy_matrix`）。小標本係数の吸収したパラメータ数に足して、
+    本実装・fixestの数え方に揃える。HC2・HC3に小標本係数は無い（`mop_oracle`が`n_absorbed > 0`を
+    受け付けない）ので、`extra`を渡さない。
+    """
     if len(case.x_endog) != 1:
         return {}
     x_exog = pd.concat([df[list(case.x_exog)], dummies], axis=1).to_numpy()
@@ -235,6 +276,7 @@ def _effective_f(
         x_exog,
         df[list(case.instruments)].to_numpy(),
         _MOP_COV[cov],
+        n_absorbed=extra if cov in ("classical", "hc1", "cluster") else 0,
         groups=df[cluster].to_numpy() if cluster else None,
     )
     # 使うのは`f_eff`だけ。極小標本（`df1_boundary`）では臨界値の計算の途中で`sqrt`が警告を出すが、
@@ -245,6 +287,20 @@ def _effective_f(
     if not np.isfinite(f_eff):
         raise ValueError(f"effective F is not finite: {case.label}")
     return {"effective_f": f_eff}
+
+
+def _wu_hausman(res, q: int, extra: int) -> float:
+    """Wu-Hausmanの`F`（`wooldridge_regression.stat`を内生変数の数で割る）。
+
+    統計量は補助回帰の小標本補正（残差自由度`d = n − p`の`1/d`倍、ロバストは`n/(n − p)`倍）に
+    比例する。補助回帰の列は構造式の列に内生変数の残差`q`本を足したもので、残差自由度は
+    `res.df_resid − q`。落としたダミーの`extra`列の分だけ、本実装の数え方（自由度が`extra`少ない）に直す。
+    """
+    stat = float(res.wooldridge_regression.stat)
+    if extra == 0:
+        return stat / q
+    d = res.df_resid - q
+    return stat * (d - extra) / d / q
 
 
 def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
@@ -263,7 +319,9 @@ def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
     cov = case.cov
     dummies = dummy_matrix(df, case.effects)
     n = len(df)
-    n_absorbed = dummies.shape[1]
+    n_absorbed = n_absorbed_count(df, case.effects)
+    # 連結成分が複数あると冗長なダミーを落とすため、本実装・fixestの数え方より自由度が`extra`多くなる。
+    extra = n_absorbed - dummies.shape[1]
     exog = pd.concat([df[list(case.x_exog)], dummies], axis=1)
     endog = df[list(case.x_endog)]
     inst = df[list(case.instruments)]
@@ -290,16 +348,17 @@ def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
             cov_mat.to_numpy(), oracle["cov"][:k, :k], rtol=1e-9
         )
         assert ref["df_resid"] == oracle["df_resid"], case.label
+        # HC2・HC3は自由度の補正を持たないので、共分散は落とした列の影響を受けない。
         return {
             "params": {name: float(ref["params"][name]) for name in slopes},
             "std_errors": {
                 name: float(ref["std_errors"][name]) for name in slopes
             },
             "cov_params": cov_frame_to_dict(cov_mat),
-            "df_resid": int(ref["df_resid"]),
+            "df_resid": int(ref["df_resid"]) - extra,
             "n_absorbed": n_absorbed,
             **_kp_oracle(df, case, exog, cov.cov_type),
-            **_effective_f(df, case, dummies, cov.cov_type),
+            **_effective_f(df, case, dummies, cov.cov_type, extra),
         }
 
     model = IV2SLS(df["y"], exog, endog, inst)
@@ -313,18 +372,30 @@ def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
         fit_kwargs = _LM_COV[cov.cov_type]
     res = model.fit(**fit_kwargs)
     first = res.first_stage
+    # `debiased=True`の小標本補正（`classical`は`n − p`、`hc1`は`n/(n − p)`の`p`）を、落とした列の分だけ
+    # 本実装の数え方（`p`に`extra`を足す）に直す。クラスターは1-wayだけで`extra = 0`。
+    df_scale = res.df_resid / (res.df_resid - extra) if extra else 1.0
+    # 第一段階のF（Cragg-Donaldなど）の分母の自由度`n − 外生変数の列 − 除外操作変数`の補正。
+    d_first = n - exog.shape[1] - len(case.instruments)
+    f_scale = (d_first - extra) / d_first if extra else 1.0
+    cov_params = res.cov.loc[slopes, slopes] * df_scale
+    std_errors = (
+        res.std_errors
+        if not extra
+        else pd.Series(np.sqrt(np.diag(cov_params)), index=slopes)
+    )
     q = len(case.x_endog)
     df_inst = len(case.instruments)
     result: dict = {
         "params": {name: float(res.params[name]) for name in slopes},
-        "std_errors": {name: float(res.std_errors[name]) for name in slopes},
-        "cov_params": cov_frame_to_dict(res.cov.loc[slopes, slopes]),
-        "df_resid": int(res.df_resid),
+        "std_errors": {name: float(std_errors[name]) for name in slopes},
+        "cov_params": cov_frame_to_dict(cov_params),
+        "df_resid": int(res.df_resid) - extra,
         "n_absorbed": n_absorbed,
-        "wu_hausman_statistic": float(res.wooldridge_regression.stat) / q,
-        "cragg_donald_f": float(first.cragg_donald_f),
-        "rk_wald_f": float(first.kleibergen_paap_f),
-        **_effective_f(df, case, dummies, cov.cov_type),
+        "wu_hausman_statistic": _wu_hausman(res, q, extra),
+        "cragg_donald_f": float(first.cragg_donald_f) * f_scale,
+        "rk_wald_f": float(first.kleibergen_paap_f) * f_scale,
+        **_effective_f(df, case, dummies, cov.cov_type, extra),
     }
     if cov.cov_type != "hc1":
         # linearmodelsの`robust`のLMはHC0基準で、本実装にHC0は無いため、hc1には置かない。
@@ -334,7 +405,7 @@ def run_dummy_2sls(df: pd.DataFrame, case: Case) -> dict:
         # 部分Fは本実装では`cov_type`によらず等分散。linearmodelsの`diagnostics`は
         # モデルの`cov_type`に従う頑健Fを返すため、classicalのケースだけに置く。
         result["weak_instrument_f"] = {
-            name: float(first.diagnostics.loc[name, "f.stat"])
+            name: float(first.diagnostics.loc[name, "f.stat"]) * f_scale
             for name in case.x_endog
         }
     overid = df_inst - q

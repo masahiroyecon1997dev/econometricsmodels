@@ -78,6 +78,13 @@ def test_cases_cover_hc2_and_hc3_of_every_effect_structure() -> None:
         "three_way",
         "outlier_regressor",
         "df1_boundary",
+        "unbalanced_disconnected",
+        "df1_boundary_two_way",
     }
+    # 連結成分が複数の不均衡な2-wayと、2-wayの自由度の境界は、1-wayと2-wayの両方で比べる。
+    for scenario in ("unbalanced_disconnected", "df1_boundary_two_way"):
+        assert {
+            case.n_effects for case in CASES if case.scenario == scenario
+        } == {1, 2}
     assert {case.path[0] for case in CASES} >= {"x_exog_empty", "two_way"}
     assert all(len(case.x_endog) == 1 for case in CASES)

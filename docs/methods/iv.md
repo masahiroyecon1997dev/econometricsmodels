@@ -99,6 +99,33 @@ where \(W = S^{-1}\) is the weight matrix actually used for the point estimate a
 
 As for 2SLS, the factors use \(k\), the number of coefficients of the structural equation, not \(l\). The weight matrix \(S\) used for the point estimate has no small-sample factor.
 
+### Windmeijer correction: `windmeijer=True`
+
+The covariance of two-step GMM above treats the weight matrix \(S(\hat\beta_1)\) as known, although it is built from the first-step estimate \(\hat\beta_1\). In small samples, and with many instruments, this makes the standard errors too small. Windmeijer (2005) corrects the covariance for the estimation of \(\hat\beta_1\). The point estimate and the Hansen J statistic are not changed; only `cov_params` is, and with it the standard errors, test statistics, p-values, confidence intervals and the overall Wald test.
+
+With \(W = S(\hat\beta_1)^{-1}\), \(G = Z'X\), \(\hat\varepsilon_2 = y - X\hat\beta_2\) and \(W_0 = (Z'Z)^{-1}\), the first-step weight matrix:
+
+\[
+V_2 = (G'WG)^{-1}, \qquad
+V_1 = (G'W_0G)^{-1}G'W_0\,S(\hat\beta_1)\,W_0G(G'W_0G)^{-1},
+\]
+
+\[
+D_j = -V_2\,G'W\,\frac{\partial S(\hat\beta_1)}{\partial\beta_j}\,W\,Z'\hat\varepsilon_2 \quad (j = 1,\dots,k), \qquad D = [D_1\ \cdots\ D_k],
+\]
+
+\[
+\widehat{\mathrm{Var}}_W(\hat\beta_2) = c\,\big(V_2 + D V_2 + V_2 D' + D V_1 D'\big).
+\]
+
+\(V_2\) is the variance of efficient GMM, \(V_1\) is the variance of the first-step estimator, and \(D = \partial\hat\beta_2/\partial\hat\beta_1'\) measures how the first-step estimate moves the second-step estimate (it uses \(\partial W/\partial\beta_j = -W(\partial S/\partial\beta_j)W\)). \(S\) is a quadratic form in the scores \(z_i\hat\varepsilon_i\), so \(\partial S/\partial\beta_j\) follows from \(\partial\hat\varepsilon_i/\partial\beta_j = -x_{ij}\) for the robust, cluster and Newey-West weights. The small-sample factor \(c\) is the one of `cov_type` in the table above (\(n/(n-k)\) for `"hc1"`, \(\frac{G}{G-1}\cdot\frac{n-1}{n-k}\) for `"cluster"`, 1 for `"hc0"` and `"hac"`).
+
+The leading term \(V_2\) is built from \(S(\hat\beta_1)\), whereas the uncorrected sandwich above uses \(\hat\Omega\) from the second-step residuals, so the two differ even apart from the correction terms when the model is overidentified. When it is just identified, \(D = 0\) and the corrected covariance equals the uncorrected one.
+
+`windmeijer=True` requires `estimator="gmm"`, `gmm_type="two_step"`, and `gmm_weight_type` of `"robust"`, `"cluster"` or `"hac"`. With `"classical"`, \(S(\beta)\) changes only by a scalar and the correction is identically zero. `cov_type` has to match the weight: `"hc0"` or `"hc1"` for `"robust"`, `"cluster"` for `"cluster"`, `"hac"` for `"hac"`, with the same `cluster`, `hac_lags` and `hac_time`. `"hc2"`, `"hc3"` and `"classical"` are not a weight matrix of this form. `"one_step"` has no second step, and `"iterated"` does not have the dependence on a single first-step estimate that the correction accounts for. Otherwise `fit()` raises a `ValidationError`.
+
+Reference: Windmeijer (2005), "A finite sample correction for the variance of linear efficient two-step GMM estimators", Journal of Econometrics 126(1).
+
 ### Clusters
 
 With `cov_type="cluster"`, `fit()` raises an error with fewer than two clusters, and also when there are not more clusters than slope coefficients of the structural equation, because the overall test is then not defined. For `gmm_weight_type="cluster"` the weight matrix \(S\) is \(l \times l\) and has rank at most \(G\) (at most \(G-1\) when just identified, because the moments then sum to zero), so `fit()` raises an error unless \(G \ge l\) when overidentified, or \(G > l\) when just identified.

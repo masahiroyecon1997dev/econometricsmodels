@@ -125,7 +125,10 @@ class IV:
                 chosen `estimator`/`gmm_type`/`cov_type` does not
                 use (e.g. `cluster` without `cov_type="cluster"`,
                 `gmm_max_iter` with a `gmm_type` other than
-                `"iterated"`), `weight` being the same column as `y`,
+                `"iterated"`, `windmeijer=True` outside
+                `gmm_type="two_step"` with a robust, cluster or hac
+                `gmm_weight_type`, or with a `cov_type` that does not
+                match that weight), `weight` being the same column as `y`,
                 containing a value that is not finite or not strictly
                 positive, or given with `estimator="gmm"`, too few
                 instruments for identification, or `y` constant with
@@ -182,7 +185,7 @@ class IVResults:
       `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
-    - Settings echoed back: `cov_type`, `hac_lags_used`,
+    - Settings echoed back: `cov_type`, `windmeijer`, `hac_lags_used`,
       `n_clusters`, `cluster_used`.
     - Residuals: `residuals` (structural residuals, on the original
       scale when `IVOptions.weight` is given).
@@ -348,6 +351,15 @@ class IVResults:
     def cov_type(self) -> str:
         """Standard error type actually used (normalized to lowercase)."""
         return self._raw.cov_type
+
+    @property
+    def windmeijer(self) -> bool:
+        """Whether `cov_params` (and so the standard errors, test
+        statistics, confidence intervals and the overall Wald test)
+        has the Windmeijer (2005) correction. Always `False` for
+        `estimator="2sls"`. The coefficients and the Hansen J
+        statistic are the same with and without it."""
+        return self._raw.windmeijer
 
     @property
     def hac_lags_used(self) -> int | None:

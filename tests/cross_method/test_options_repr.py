@@ -110,6 +110,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "gmm_max_iter": 7,
         "gmm_tol": 1e-4,
         "raise_on_non_convergence": False,
+        "windmeijer": True,
     },
 }
 CLASSES = list(NON_DEFAULT_KWARGS)

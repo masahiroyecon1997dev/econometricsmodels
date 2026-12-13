@@ -52,6 +52,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.C_STATISTIC_UNDEFINED,
         ErrorCode.C_STATISTIC_COV_TYPE_NOT_SUPPORTED,
         ErrorCode.C_STATISTIC_WEIGHT_NOT_SUPPORTED,
+        ErrorCode.WINDMEIJER_COV_TYPE_MISMATCH,
         ErrorCode.COLUMN_NOT_FOUND,
         ErrorCode.COLUMN_CONTAINS_NULL,
         ErrorCode.COLUMN_NON_FINITE,

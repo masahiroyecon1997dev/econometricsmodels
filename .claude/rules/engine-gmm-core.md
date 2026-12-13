@@ -24,6 +24,10 @@ paths:
 - **GMMの`cov_type=Classical`は残差を中心化して`σ̂²`を作る（HC0-3・HAC・クラスターの`Ω̂`は中心化しない）。`gmm_weight_type≠Classical`のケースを独立に（実装の式を複製しないオラクルで）検証する**: GMMの一次条件は一般に`ē=0`を保証しない。linearmodelsと同じ。詳細: `docs/spec/iv-spec.md`3.1節。
 - **HC1・クラスターの小標本補正の分母は構造パラメータの数`k`で、操作変数の数`l`にしない。2SLSの式を「`X̂`→`Z`、`k`→`l`」と機械的に置き換えない**: レバレッジ`z_i'(Z'Z)⁻¹z_i`は`Z`への置換が妥当だが、補正が表す消費した自由度は`k`次元の`β̂`のもの。新しい手法でも、各除算・各逆行列が実際にどの次元に依存するかを個別に確かめる（`gmm_hc_omega`/`gmm_cluster_omega`のdocコメント）。詳細: `docs/spec/iv-spec.md`3.1節。 これはIVの規則で、FE-GMMの`Ω̂`（`panel/common/moment_cov.rs`）は`panel_cov_params`の補正に従う（HC1は`n/df_resid`、`df_resid = n − k − neffects`。クラスターは`K`）。
 
+## Windmeijer補正（`shared/gmm_windmeijer.rs`）
+
+- **`∂S/∂β_j`（l×l）を作らず、`D`に要る`(∂S/∂β_j)m̃`を行列ベクトル積で求める。補正は2段階目の白色化座標`Z̃`で組み、`S⁻¹`を作らない。`V_c`の小標本補正は`V_c`全体に掛ける**: l×lを`j`ごとに作ると`O(lags·n·l²)`。`D`は`S`のスケールに依らず`V₂`・`V₁`は`S`に比例するので、`S`に補正を掛けるのと同じ。適用できるのは`TwoStep`で重みが`Robust`・`Cluster`・`Hac`、`cov_type`が対応するものだけで、不適合はengineでは`INTERNAL_ERROR`（利用者向けの検証は`engine_pybind`）。回帰ガード: `shared/gmm_windmeijer.rs`の有限差分のオラクルと`gmm/fit/tests/windmeijer.rs`の丁度識別。詳細: `docs/spec/iv-spec.md`3.3.1節。
+
 ## C統計量
 
 - **C統計量（核は`shared/gmm_c_statistic.rs`）の`J_c`の重みは`S_e`の部分行列の逆行列`S_c⁻¹`にし、`S_e⁻¹`の部分行列にしない。`J_c`の点推定も`Z_c`で推定し直す**: 共通の`S`から作るので`C = J_e − J_c ≥ 0`になる（`S_e⁻¹`の部分行列だと負になりうる）。常に2段階で重みの種類だけを引き継ぎ、クラスターは`G < l_full`で未定義、`validate_weight_type`は呼ばない（文面が`gmm_weight_type`のもの）。詳細: `docs/spec/iv-spec.md`3.9節。

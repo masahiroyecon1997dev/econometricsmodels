@@ -24,6 +24,15 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # 係数の分散共分散行列（`iv_cov.json`・`iv_gmm_cov.json`と、そのクロスチェック）も、各テストの
     # `rtol`で比べる。要素ごとの尺度は`sqrt(V_ii·V_jj)`（`assert_cov_params_close`）。実測の最大は
     # この尺度で、2SLSが主1.0e-10・R 3.7e-11、GMMが主2.5e-10・R 1.7e-10。
+    # Windmeijer補正（`windmeijer=True`）の構造テスト。丁度識別では補正が0で、補正済みと補正なしの
+    # 分散は演算順の違いだけの差（実測の相対差は標準誤差で1e-14以下）。過剰識別（n=500、操作変数2つ）で補正が
+    # 標準誤差を変えている大きさは、実測の最小が6.6e-4（robust・`x1`）なので、検出の下限`min_rel`は
+    # その約1/10にする（補正が効かなくなったら気づけるように）。
+    "iv_windmeijer": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "min_rel_windmeijer_effect": 5e-5,
+    },
     "iv_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

@@ -251,6 +251,7 @@ arg_extractors! {
     dk_time_arg => extract_strict_opt_column("dk_time") -> Option<String>;
     include_intercept_arg => extract_strict_bool("include_intercept") -> bool;
     raise_on_non_convergence_arg => extract_strict_bool("raise_on_non_convergence") -> bool;
+    windmeijer_arg => extract_strict_bool("windmeijer") -> bool;
     opt_raise_on_non_convergence_arg =>
         extract_strict_opt_bool("raise_on_non_convergence") -> Option<bool>;
 }

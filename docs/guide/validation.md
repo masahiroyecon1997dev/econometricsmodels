@@ -280,6 +280,7 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 - Fewer instruments than endogenous regressors (the order condition).
 - `x_endog` or `instruments` is empty (`ROLE_EMPTY`).
 - GMM options are set for an estimator that does not use them, or are out of range (`gmm_max_iter` outside 3 to 10,000, or `gmm_tol` not a positive finite number).
+- `windmeijer=True` is set where the correction is not defined (`OPTION_UNUSED`: anything but `estimator="gmm"` with `gmm_type="two_step"` and a robust, cluster or hac `gmm_weight_type`), or `cov_type` does not match the weight (`WINDMEIJER_COV_TYPE_MISMATCH`: `"hc0"` or `"hc1"` for a robust weight, `"cluster"` for a cluster weight, `"hac"` for a hac weight).
 - With `gmm_weight_type="cluster"`, there are too few clusters for the weight matrix.
 - `weight` is given with `estimator="gmm"` (`OPTION_UNUSED`; the weight column is for 2SLS only), is the same column as `y`, or contains a value that is not strictly positive (`WEIGHT_NOT_POSITIVE`) or not finite. A weight column may also be one of `x_exog`, `x_endog` and `instruments`.
 

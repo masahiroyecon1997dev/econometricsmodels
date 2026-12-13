@@ -176,7 +176,7 @@ fn fit_frame(
             cov_type,
             options.confidence_level,
             &first_stage_residuals,
-            false,
+            options.windmeijer,
         )
         .map_err(iv_error_to_pyerr)?;
 
@@ -185,6 +185,7 @@ fn fit_frame(
             n_iter: estimator.n_iter(),
             gmm_weight_type: gmm.weight_type_name,
             gmm_type: Some(gmm.gmm_type_name),
+            windmeijer: estimator.windmeijer(),
             wald_dist: "chi2",
             wald_df_num: estimator.wald_df(),
             wald_df_denom: None,
@@ -211,6 +212,7 @@ fn fit_frame(
         // （`IVResult.gmm_weight_type`のdocコメント参照）。
         gmm_weight_type: None,
         gmm_type: None,
+        windmeijer: false,
         wald_dist: "f",
         wald_df_num: estimator.wald_df().map(|(num, _)| num),
         wald_df_denom: estimator.wald_df().map(|(_, denom)| denom),
@@ -255,6 +257,7 @@ struct EstimatorSpecific {
     n_iter: i64,
     gmm_weight_type: Option<String>,
     gmm_type: Option<String>,
+    windmeijer: bool,
     wald_dist: &'static str,
     wald_df_num: Option<usize>,
     wald_df_denom: Option<usize>,
@@ -307,6 +310,7 @@ fn build_result<E: IvEstimate>(
         estimator: shared.estimator,
         gmm_weight_type: specific.gmm_weight_type,
         gmm_type: specific.gmm_type,
+        windmeijer: specific.windmeijer,
         wald_statistic,
         wald_p_value,
         wald_dist: specific.wald_dist.to_string(),

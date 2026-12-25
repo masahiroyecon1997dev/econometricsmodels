@@ -490,10 +490,9 @@ class TobitResults:
         The delta-method covariance `J Sigma J'` of the effects returned
         by `marginal_effects()` for the same `at` and `target`, where
         `Sigma` is `cov_params` (so it follows the `cov_type` of the
-        fit). Use it to test a combination of
-        effects, such as the difference between two of them. The square
-        root of `result[a][a]` equals the `std_error` of `a` in
-        `marginal_effects()`. It does not depend on a confidence level.
+        fit). Use it to test a combination of effects, such as the
+        difference between two of them. It does not depend on a
+        confidence level.
 
         Args:
             at: The representative point at which to evaluate the
@@ -506,13 +505,15 @@ class TobitResults:
                 `predict()`. Case-insensitive.
 
         Returns:
-            A dictionary of dictionaries, so the covariance of the
-            effects of `a` and `b` is `result["a"]["b"]`. The keys are
-            the explanatory variables in `param_name` order of
-            `marginal_effects()`, so the intercept and `"sigma"` are not
-            included. Floating-point rounding can make the matrix
-            asymmetric at the level of 1e-16, so compare entries with a
-            tolerance.
+            A dictionary of dictionaries, like `cov_params`: the
+            covariance of the effects of `a` and `b` is
+            `result["a"]["b"]`. The keys are the explanatory variables
+            in the `param_name` order of `marginal_effects()` (neither
+            the intercept nor `"sigma"` is included), and the square
+            roots of the diagonal are the `std_error` column of
+            `marginal_effects()`. Floating-point rounding can make the
+            matrix asymmetric at the 1e-16 level, so compare entries
+            with a tolerance.
 
         Raises:
             ValidationError: `at` is not one of `"overall"`, `"mean"`,

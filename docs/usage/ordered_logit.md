@@ -153,14 +153,22 @@ for row in result.marginal_effects():
 mean_effects = result.marginal_effects(at="mean")
 ```
 
-`marginal_effects_cov()` returns the covariance matrix of these effects as a dictionary of dictionaries, like `cov_params`, with one key per (column, category) written `"name[code]"`, in the row order of `marginal_effects()`: `"x1[2]"` is the effect of `x1` on the probability of category `2`, and the covariance of `"x1[2]"` and `"x2[3]"` is `result.marginal_effects_cov()["x1[2]"]["x2[3]"]`. The square roots of its diagonal are the `std_error` column of `marginal_effects()`. It includes the covariance between categories, so the variance of a contrast such as the effect of `x1` on category 2 minus its effect on category 3 is `cov["x1[2]"]["x1[2]"] + cov["x1[3]"]["x1[3]"] - 2 * cov["x1[2]"]["x1[3]"]`. The matrix is singular: for each column the effects sum to zero over the categories, and all effects are functions of the `k + K - 1` parameters and one combination of them leaves every effect unchanged to first order, so its rank is at most `min(k * (K - 1), k + K - 2)`. Do not invert it, for example to build a joint test of all effects.
+`marginal_effects_cov()` returns the covariance matrix of these effects as a dictionary of dictionaries, like `cov_params`. Each key is `"name[code]"`: `"x1[2]"` is the effect of `x1` on the probability of category `2`, so the covariance of `"x1[2]"` and `"x2[3]"` is `result.marginal_effects_cov()["x1[2]"]["x2[3]"]`. The keys follow the row order of `marginal_effects()`, and the square roots of the diagonal are its `std_error` column. A column name that itself contains `[` and `]` can make a key ambiguous; match rows by `param_name` and `category` in `marginal_effects()` in that case.
+
+The matrix includes the covariance between categories, so you can test a contrast such as the effect of `x1` on category 2 minus its effect on category 3. Call `marginal_effects()` and `marginal_effects_cov()` with the same `at`.
 
 ```python
+effects = {
+    (row["param_name"], row["category"]): row["effect"]
+    for row in result.marginal_effects()
+}
 cov = result.marginal_effects_cov()
-print(cov["x1[2]"]["x1[2]"] ** 0.5)  # the standard error of the effect of x1 on category 2
+diff = effects[("x1", 2)] - effects[("x1", 3)]
+var = cov["x1[2]"]["x1[2]"] + cov["x1[3]"]["x1[3]"] - 2 * cov["x1[2]"]["x1[3]"]
+print(diff, var**0.5, diff / var**0.5)  # the contrast, its standard error and z
 ```
 
-Read a row as the change in the probability of that category for a one-unit increase in the column: here, on average over the sample, a one-unit increase in `x1` lowers the probability of category 1 by about 0.14 (14 percentage points) and raises that of category 3 by about 0.12. With a positive coefficient the effect on the lowest category is negative and the effect on the highest category is positive; an intermediate category can move either way. The definition is on the [definitions page](../methods/ordered_logit.md#marginal-effects).
+The matrix is singular, so do not invert it, for example to build a joint test of all effects. With `k` columns in `x` and `K` categories, the effects of a column sum to zero over the categories. The effects also have the form `β_m w_j`, so multiplying every `β_m` by `a` and every `w_j` by `1/a` changes no effect, and the rank is at most `k + K - 2`, one less than the `k + K - 1` parameters.
 
 ## Covariance matrix of the parameters
 

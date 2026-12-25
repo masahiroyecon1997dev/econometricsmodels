@@ -112,11 +112,25 @@ new_data = pl.DataFrame({"x1": [1.0, 2.0]})
 predicted = result.predict(new_data=new_data, target="expected_observed")
 ```
 
-`marginal_effects_cov()` returns the covariance matrix of the effects of `marginal_effects()`, as a dictionary of dictionaries keyed by variable name, in the same way as `cov_params`: the covariance of the effects of `a` and `b` is `result.marginal_effects_cov()["a"]["b"]`, and the square roots of its diagonal are the `std_error` column of `marginal_effects()` for the same `at` and `target`. The constant term and `"sigma"` are excluded. With it you can test a combination of effects: the variance of the difference between the effects of `a` and `b` is `cov["a"]["a"] + cov["b"]["b"] - 2 * cov["a"]["b"]`.
+`marginal_effects_cov()` returns the covariance matrix of these effects as a dictionary of dictionaries, like `cov_params`: the covariance of the effects of `a` and `b` is `result.marginal_effects_cov()["a"]["b"]`. The square roots of its diagonal are the `std_error` column of `marginal_effects()`. It takes the same `at` and `target` as `marginal_effects()`, and the constant term and `"sigma"` are excluded.
+
+To ask whether two effects differ, divide the difference of the two `effect` values by the square root of `cov[a][a] + cov[b][b] - 2 * cov[a][b]`. Call `marginal_effects()` and `marginal_effects_cov()` with the same `at` and `target`.
 
 ```python
-cov = result.marginal_effects_cov(target="expected_observed")
-print(cov["x1"]["x1"] ** 0.5)  # the standard error of the effect of x1
+import random
+
+rng = random.Random(0)
+x1 = [rng.gauss(0, 1) for _ in range(300)]
+x2 = [rng.gauss(0, 1) for _ in range(300)]
+y = [max(0.0, 0.5 + 0.8 * a - 0.5 * b + rng.gauss(0, 1)) for a, b in zip(x1, x2)]
+two = Tobit(pl.DataFrame({"y": y, "x1": x1, "x2": x2}), y="y", x=["x1", "x2"]).fit()
+
+target = "expected_observed"
+effects = {row["param_name"]: row["effect"] for row in two.marginal_effects(target=target)}
+cov = two.marginal_effects_cov(target=target)
+diff = effects["x1"] - effects["x2"]
+se = (cov["x1"]["x1"] + cov["x2"]["x2"] - 2 * cov["x1"]["x2"]) ** 0.5
+print(diff, se, diff / se)  # the difference, its standard error and z
 ```
 
 `augment()` takes the same `target`/`new_data` arguments as `predict()`, but returns a polars DataFrame instead of a Series. The appended column is named `"predicted_{target}"` (e.g. `"predicted_expected_observed"`), since `predict()`'s meaning depends on `target` — this also lets you call `augment()` once per `target` on the same DataFrame without a column name collision.

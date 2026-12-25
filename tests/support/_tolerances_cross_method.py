@@ -116,6 +116,9 @@ CROSS_METHOD_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol_reparametrization": 1e-12,
     },
     "marginal_effects_cov": {
+        # statsmodels `get_margeff().margeff_cov`（Logit・Probit、classical・HC0・cluster、`at`3種）との
+        # 照合。リファレンスとの照合の基本の1e-8。実測の最大は2.3e-11（Logit。両者の収束の許容による差）。
+        "rtol_statsmodels": 1e-8,
         # 対称性。`sqrt(V_aa·V_bb)`に対する相対誤差（`cov_params`と同じ尺度）。実測の最大は1.6e-16。
         "rtol_symmetry": 1e-12,
         # 対角成分の平方根が`marginal_effects()`の`std_error`と一致する（同じ行列から出す）。実測の差は0。

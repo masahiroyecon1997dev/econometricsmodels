@@ -208,7 +208,7 @@ pub(crate) fn ordered_marginal_effects<L: OrderedLink>(
     debug_assert_eq!(param_names.len(), n_rows);
     // 行ごとのヤコビアンを（説明変数, カテゴリ）の順に並べ、カテゴリをまたぐ共分散も含む
     // `kK×kK`の`J Σ Jᵀ`を作る。変数ごとに効果の和が0なので、行列は構造的に特異
-    // （階数は高々`min(k(K-1), k+K-2)`）。逆行列を取る利用は呼び出し側の責任。
+    // （階数は高々`k+K-2`。効果が`β_m·w_j`の形で、`β`を定数倍して`w`を逆数倍しても効果が変わらないため）。逆行列を取る利用は呼び出し側の責任。
     let jacobians: Vec<Mat<f64>> = w
         .iter()
         .zip(&s)

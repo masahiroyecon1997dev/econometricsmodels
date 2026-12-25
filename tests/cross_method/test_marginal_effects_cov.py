@@ -17,6 +17,7 @@ import pickle
 import _error_expectations as msgs
 import numpy as np
 import pytest
+import statsmodels.api as sm
 from _assertions import (
     assert_argument_case_insensitive,
     assert_close,
@@ -295,6 +296,50 @@ def test_tobit_marginal_effects_cov_matches_numerical_delta_method(
     _assert_matches_numeric(res, effects, cov, at=at, target=target)
 
 
+# ── ライブ statsmodels との照合（Logit・Probit） ──────────────────────
+
+
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize("cov_type", ("classical", "hc0", "cluster"))
+@pytest.mark.parametrize(
+    ("fit", "sm_model"),
+    [(_logit, sm.Logit), (_probit, sm.Probit)],
+    ids=["logit", "probit"],
+)
+def test_marginal_effects_cov_matches_statsmodels(
+    fit, sm_model, cov_type, at, panel_df
+):
+    """statsmodelsの`get_margeff().margeff_cov`と一致する。
+
+    statsmodelsにOPGは無く、`hc1`はHC0を返すので（`docs/guide/verification-details.md`）比べない。
+    """
+    design = np.column_stack(
+        [np.ones(panel_df.height)] + [panel_df[name].to_numpy() for name in X]
+    )
+    sm_options = {
+        "classical": {},
+        "hc0": {"cov_type": "HC0"},
+        "cluster": {
+            "cov_type": "cluster",
+            "cov_kwds": {"groups": panel_df["entity"].to_numpy()},
+        },
+    }[cov_type]
+    reference = sm_model(panel_df["y_bin"].to_numpy(), design).fit(
+        disp=0, **sm_options
+    )
+    expected = reference.get_margeff(at=at, method="dydx").margeff_cov
+    ours = fit(panel_df, **_fit_options(cov_type)).marginal_effects_cov(at=at)
+    for i, a in enumerate(X):
+        for j, b in enumerate(X):
+            assert_close(
+                ours[a][b],
+                float(expected[i, j]),
+                f"marginal_effects_cov/{a}/{b}",
+                rtol=_TOL["rtol_statsmodels"],
+                atol=0.0,
+            )
+
+
 # ── 独立性・引数・pickle ─────────────────────────────────────────────
 
 
@@ -478,13 +523,13 @@ def test_ordered_marginal_effects_cov_rows_sum_to_zero_over_categories(
 
 
 def test_ordered_marginal_effects_cov_has_the_expected_rank(ordered_case):
-    """半正定値で、階数は`min(k(K-1), k+K-2)`ちょうど（一般の設計では下限も満たす）。"""
+    """半正定値で、階数は`k+K-2`ちょうど（一般の設計では下限も満たす）。"""
     res, at = ordered_case
     cov = res.marginal_effects_cov(at=at)
     keys = list(cov)
     matrix = np.array([[cov[a][b] for b in keys] for a in keys])
     k, n_categories = len(X), len(res.categories)
-    expected_rank = min(k * (n_categories - 1), k + n_categories - 2)
+    expected_rank = k + n_categories - 2
     eigenvalues = np.linalg.eigvalsh((matrix + matrix.T) / 2.0)
     assert eigenvalues.min() >= -_TOL["rtol_psd"] * eigenvalues.max()
     rank = int(np.sum(eigenvalues > _TOL["rtol_rank"] * eigenvalues.max()))

@@ -121,11 +121,24 @@ for row in result.marginal_effects():
 mean_effects = result.marginal_effects(at="mean")
 ```
 
-`marginal_effects_cov()` returns the covariance matrix of these effects, as a dictionary of dictionaries keyed by variable name, in the same way as `cov_params`: the covariance of the effects of `a` and `b` is `result.marginal_effects_cov()["a"]["b"]`, and the square roots of its diagonal are the `std_error` column of `marginal_effects()`. It takes the same `at`, and the constant term is excluded. With it you can test a combination of effects: the variance of the difference between the effects of `a` and `b` is `cov["a"]["a"] + cov["b"]["b"] - 2 * cov["a"]["b"]`.
+`marginal_effects_cov()` returns the covariance matrix of these effects as a dictionary of dictionaries, like `cov_params`: the covariance of the effects of `a` and `b` is `result.marginal_effects_cov()["a"]["b"]`. The square roots of its diagonal are the `std_error` column of `marginal_effects()`. It takes the same `at` as `marginal_effects()`, and the constant term is excluded.
+
+To ask whether two effects differ, divide the difference of the two `effect` values by the square root of `cov[a][a] + cov[b][b] - 2 * cov[a][b]`. Call `marginal_effects()` and `marginal_effects_cov()` with the same `at`.
 
 ```python
-cov = result.marginal_effects_cov()
-print(cov["x1"]["x1"] ** 0.5)  # the standard error of the effect of x1
+import random
+
+rng = random.Random(0)
+x1 = [rng.gauss(0, 1) for _ in range(300)]
+x2 = [rng.gauss(0, 1) for _ in range(300)]
+y = [float(0.8 * a - 0.5 * b + rng.gauss(0, 1) > 0) for a, b in zip(x1, x2)]
+two = Probit(pl.DataFrame({"y": y, "x1": x1, "x2": x2}), y="y", x=["x1", "x2"]).fit()
+
+effects = {row["param_name"]: row["effect"] for row in two.marginal_effects()}
+cov = two.marginal_effects_cov()
+diff = effects["x1"] - effects["x2"]
+se = (cov["x1"]["x1"] + cov["x2"]["x2"] - 2 * cov["x1"]["x2"]) ** 0.5
+print(diff, se, diff / se)  # the difference, its standard error and z
 ```
 
 ## Covariance matrix of the coefficients

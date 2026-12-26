@@ -29,16 +29,16 @@ import statsmodels.api as sm
 from _assertions import (
     assert_close,
     assert_hac_time_reorders_rows,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
-from _constants import WIDE_X
+from _constants import DATA_DIR, WIDE_X
 from _helpers import (
     CASE_SPELLINGS,
     HAC_AUTO_LAG_SAMPLE_SIZES,
     ROW_TIME,
     hac_lag_frame,
     hac_time_for,
+    load_wooldridge_dataset,
     reorder_rows,
     respell,
     with_row_time,
@@ -47,14 +47,20 @@ from _ols_helpers import (
     HAC_REORDER_ORDER,
     hac_reorder_frame,
     our_fit,
+    sm_design,
     sm_fit,
     wide_new_data,
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import OLS, OLSOptions, OLSResults
+from scipy import stats
 
-from benchmark.common import hac_auto_lag
-from benchmark.linear.constants import COV_TYPES, WIDE_BETA
+from benchmark.common import hac_auto_lag, two_group_labels
+from benchmark.linear.constants import (
+    COV_TYPES,
+    WIDE_BETA,
+    WOOLDRIDGE_CASES,
+)
 
 # predict() の statsmodels 照合も凍結フィクスチャ照合と同じ許容誤差
 # （`_tolerances_linear.py` の "ols_reference"）で行う。`_assertions.assert_close`
@@ -85,7 +91,7 @@ def test_residuals_sum_near_zero(dataset):
     """残差の和が0に近いこと（定数項ありOLSの性質）。"""
     our_res = our_fit(dataset)
     assert_close(
-        sum(our_res.residuals),
+        sum(our_res.residuals.to_list()),
         0.0,
         "sum(residuals)",
         rtol=0.0,
@@ -108,56 +114,6 @@ def test_params_follow_the_column_order_of_the_true_coefficients(
         assert abs(res.params[name] - true_value) < 5 * res.std_errors[name], (
             name
         )
-
-
-# ── API構造 ───────────────────────────────────────────────────────────
-
-
-def test_params_table_structure(wide_dataset):
-    res = our_fit(wide_dataset, x=WIDE_X)
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 1 + len(WIDE_X)  # const, x1..x8
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == ["const", *WIDE_X]
-
-
-def test_conf_int_structure(wide_dataset):
-    res = our_fit(wide_dataset, x=WIDE_X)
-    ci = res.conf_int
-
-    assert isinstance(ci, dict)
-    assert list(ci) == ["const", *WIDE_X]
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(wide_dataset):
-    res = our_fit(wide_dataset, x=WIDE_X)
-    expected_keys = ["const", *WIDE_X]
-
-    assert list(res.params) == expected_keys
-    assert list(res.std_errors) == expected_keys
-    assert list(res.test_stats) == expected_keys
-    assert list(res.p_values) == expected_keys
-
-
-def test_n_obs_and_dep_var_name(dataset):
-    res = our_fit(dataset)
-    assert res.n_obs == 100
-    assert res.dep_var_name == "y"
 
 
 # ── オプションの反映 ──────────────────────────────────────────────────
@@ -292,7 +248,7 @@ def test_predict_none_matches_statsmodels_fitted_values(wide_dataset):
     sm_res = sm_fit(wide_dataset, x=WIDE_X)
     res = our_fit(wide_dataset, x=WIDE_X)
 
-    predicted = res.predict()
+    predicted = res.predict().to_list()
 
     assert len(predicted) == len(wide_dataset)
     for i, (value, expected) in enumerate(zip(predicted, sm_res.fittedvalues)):
@@ -309,7 +265,9 @@ def test_predict_new_data_matches_statsmodels(wide_dataset):
     sm_res = sm_fit(wide_dataset, x=WIDE_X)
 
     new_data = wide_new_data()
-    predicted = res.predict(new_data=new_data.select(reversed(WIDE_X)))
+    predicted = res.predict(
+        new_data=new_data.select(reversed(WIDE_X))
+    ).to_list()
 
     expected = sm_res.predict(sm.add_constant(new_data.to_numpy()))
 
@@ -332,7 +290,7 @@ def test_predict_new_data_without_intercept_matches_statsmodels():
 
     new_x1 = np.array([1.0, 2.0, -3.0])
     new_data = pl.DataFrame({"x1": new_x1})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
     expected = sm_res.predict(new_x1.reshape(-1, 1))
 
     for i, (value, exp) in enumerate(zip(predicted, expected)):
@@ -361,7 +319,7 @@ def test_predict_with_include_intercept_false_and_x_named_const():
     res = OLS(df, y="y", x=["const", "x2"], options=options).fit()
 
     new_data = pl.DataFrame({"const": [100.0, 200.0], "x2": [10.0, 20.0]})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
 
     coef_const = res.params["const"]
     coef_x2 = res.params["x2"]
@@ -378,7 +336,8 @@ def test_predict_new_data_structure(wide_dataset):
 
     predicted = res.predict(new_data=new_data)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == 2
     assert all(isinstance(value, float) for value in predicted)
 
@@ -398,12 +357,17 @@ def test_augment_none_returns_training_data_with_predicted_column(
 
     assert isinstance(augmented, pl.DataFrame)
     assert augmented.height == wide_dataset.height
-    assert augmented.columns == [*wide_dataset.columns, "predicted"]
+    assert augmented.columns == [
+        *wide_dataset.columns,
+        "residuals",
+        "predicted",
+    ]
     for col in wide_dataset.columns:
         assert augmented[col].to_list() == wide_dataset[col].to_list()
 
-    expected = res.predict()
+    expected = res.predict().to_list()
     assert augmented["predicted"].to_list() == expected
+    assert augmented["residuals"].to_list() == res.residuals.to_list()
 
 
 def test_augment_new_data_returns_new_data_with_predicted_column(
@@ -423,7 +387,7 @@ def test_augment_new_data_returns_new_data_with_predicted_column(
     for col in WIDE_X:
         assert augmented[col].to_list() == new_data[col].to_list()
 
-    expected = res.predict(new_data=new_data)
+    expected = res.predict(new_data=new_data).to_list()
     assert augmented["predicted"].to_list() == expected
 
 
@@ -452,13 +416,405 @@ def test_augment_without_intercept_matches_predict():
     res = OLS(df, y="y", x=["x1"], options=options).fit()
 
     augmented_none = res.augment()
-    expected_none = res.predict()
+    expected_none = res.predict().to_list()
     assert augmented_none["predicted"].to_list() == expected_none
 
     new_data = pl.DataFrame({"x1": [10.0, 20.0]})
     augmented_new = res.augment(new_data=new_data)
-    expected_new = res.predict(new_data=new_data)
+    expected_new = res.predict(new_data=new_data).to_list()
     assert augmented_new["predicted"].to_list() == expected_new
+
+
+def _sm_mean_and_se(sm_res, design):
+    """statsmodelsの`get_prediction`の予測値と、平均の標準誤差（`cov_type`の共分散から）。"""
+    frame = sm_res.get_prediction(design).summary_frame()
+    return frame["mean"].to_numpy(), frame["mean_se"].to_numpy()
+
+
+@pytest.mark.parametrize("on_new_data", [True, False])
+@pytest.mark.parametrize(
+    "cov_type", ["classical", "hc0", "hc1", "hc2", "hc3", "cluster"]
+)
+@pytest.mark.parametrize("confidence_level", [None, 0.9])
+def test_augment_confidence_interval_matches_statsmodels(
+    wide_dataset, cov_type, confidence_level, on_new_data
+):
+    """`interval="confidence"`の区間が、statsmodelsの平均の標準誤差（同じ`cov_type`の
+    共分散）に、係数のt検定と同じ自由度（`stat_df`。クラスターは`G-1`）のt分位点を掛けた値と
+    一致すること。statsmodelsの`get_prediction`は予測に`df_resid`を使うので、クラスターでは
+    区間そのものではなく標準誤差を比べる。
+    """
+    res = our_fit(wide_dataset, cov_type=cov_type, x=WIDE_X)
+    sm_res = sm_fit(wide_dataset, cov_type=cov_type, x=WIDE_X)
+    if on_new_data:
+        data = wide_new_data()
+        design = sm.add_constant(data.to_numpy(), has_constant="add")
+        augmented = res.augment(
+            new_data=data,
+            interval="confidence",
+            confidence_level=confidence_level,
+        )
+    else:
+        design = sm_design(wide_dataset, WIDE_X)
+        augmented = res.augment(
+            interval="confidence", confidence_level=confidence_level
+        )
+    level = 0.95 if confidence_level is None else confidence_level
+    mean, se = _sm_mean_and_se(sm_res, design)
+    crit = stats.t.ppf(1.0 - (1.0 - level) / 2.0, df=res.stat_df)
+
+    for i, (lower, upper) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(lower, mean[i] - crit * se[i], f"lower/{i}")
+        _assert_close(upper, mean[i] + crit * se[i], f"upper/{i}")
+
+
+@pytest.mark.parametrize("on_new_data", [True, False])
+@pytest.mark.parametrize("confidence_level", [None, 0.9, 0.99])
+def test_augment_prediction_interval_matches_statsmodels(
+    wide_dataset, confidence_level, on_new_data
+):
+    """`interval="prediction"`の区間がstatsmodelsの`get_prediction().summary_frame()`の
+    `obs_ci_lower`・`obs_ci_upper`と一致すること（`cov_type="classical"`）。
+    """
+    res = our_fit(wide_dataset, x=WIDE_X)
+    sm_res = sm_fit(wide_dataset, x=WIDE_X)
+    if on_new_data:
+        data = wide_new_data()
+        design = sm.add_constant(data.to_numpy(), has_constant="add")
+        augmented = res.augment(
+            new_data=data,
+            interval="prediction",
+            confidence_level=confidence_level,
+        )
+    else:
+        design = sm_design(wide_dataset, WIDE_X)
+        augmented = res.augment(
+            interval="prediction", confidence_level=confidence_level
+        )
+    level = 0.95 if confidence_level is None else confidence_level
+    frame = sm_res.get_prediction(design).summary_frame(alpha=1.0 - level)
+
+    for i, (lower, upper) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(lower, frame["obs_ci_lower"][i], f"lower/{i}")
+        _assert_close(upper, frame["obs_ci_upper"][i], f"upper/{i}")
+
+
+def test_augment_interval_columns_and_order(wide_dataset):
+    """区間の列は`"predicted"`の後ろに`"lower"`・`"upper"`の順。学習データでは先頭に
+    `"residuals"`。`"predicted"`は区間の有無によらず`predict()`と同じ値で、`interval`を
+    指定しなければ区間の列は付かないこと。
+    """
+    res = our_fit(wide_dataset, x=WIDE_X)
+    new_data = wide_new_data()
+
+    assert res.augment().columns == [
+        *wide_dataset.columns,
+        "residuals",
+        "predicted",
+    ]
+    for kind in ("confidence", "prediction"):
+        training = res.augment(interval=kind)
+        assert training.columns == [
+            *wide_dataset.columns,
+            "residuals",
+            "predicted",
+            "lower",
+            "upper",
+        ]
+        assert training["predicted"].equals(res.predict())
+        new = res.augment(new_data=new_data, interval=kind)
+        assert new.columns == [
+            *new_data.columns,
+            "predicted",
+            "lower",
+            "upper",
+        ]
+        assert (
+            new["predicted"].to_list()
+            == res.predict(new_data=new_data).to_list()
+        )
+        assert (new["lower"] < new["predicted"]).all()
+        assert (new["predicted"] < new["upper"]).all()
+
+
+def test_augment_prediction_interval_is_wider_than_confidence_interval(
+    wide_dataset,
+):
+    """同じ行・同じ水準で、予測区間は信頼区間より（両側とも）広いこと。"""
+    res = our_fit(wide_dataset, x=WIDE_X)
+
+    confidence = res.augment(interval="confidence")
+    prediction = res.augment(interval="prediction")
+
+    assert (prediction["lower"] < confidence["lower"]).all()
+    assert (prediction["upper"] > confidence["upper"]).all()
+
+
+def test_augment_interval_confidence_level_defaults_to_the_fit_option(
+    wide_dataset,
+):
+    """`confidence_level`を省くと`fit()`のオプションの水準を使い、明示した同じ水準と
+    同じ値になること。水準が変わると幅も変わること。
+    """
+    res = OLS(
+        wide_dataset,
+        y="y",
+        x=WIDE_X,
+        options=OLSOptions(confidence_level=0.9),
+    ).fit()
+
+    default = res.augment(interval="prediction")
+    explicit = res.augment(interval="prediction", confidence_level=0.9)
+    wider = res.augment(interval="prediction", confidence_level=0.99)
+
+    assert default.equals(explicit)
+    assert (wider["upper"] > default["upper"]).all()
+
+
+def test_augment_interval_for_a_model_without_intercept_matches_statsmodels():
+    """`include_intercept=False`でも区間が statsmodels と一致すること。"""
+    rng = np.random.default_rng(7)
+    n = 50
+    x1 = rng.normal(0.0, 1.0, n)
+    y = 2.0 * x1 + rng.normal(0.0, 0.1, n)
+    df = pl.DataFrame({"y": y, "x1": x1})
+    res = OLS(
+        df, y="y", x=["x1"], options=OLSOptions(include_intercept=False)
+    ).fit()
+    sm_res = sm.OLS(y, x1.reshape(-1, 1)).fit(use_t=True)
+    new_x1 = np.array([1.0, 2.0, -3.0])
+
+    augmented = res.augment(
+        new_data=pl.DataFrame({"x1": new_x1}), interval="prediction"
+    )
+    frame = sm_res.get_prediction(new_x1.reshape(-1, 1)).summary_frame()
+
+    for i, (lower, upper) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(lower, frame["obs_ci_lower"][i], f"lower/{i}")
+        _assert_close(upper, frame["obs_ci_upper"][i], f"upper/{i}")
+
+
+INTERVAL_KINDS = ("confidence", "prediction")
+
+
+def _expected_interval(sm_res, design, kind, level, df):
+    """statsmodelsの`get_prediction`から区間の下限・上限を求める。予測区間は`obs_ci_*`
+    （classicalだけ）、信頼区間は平均と標準誤差（`cov_type`の共分散から）に自由度`df`のt分位点を
+    掛けて組み立てる（statsmodelsは予測に`df_resid`を使うので、クラスターは`G-1`で組み立て直す）。
+    """
+    frame = sm_res.get_prediction(design).summary_frame(alpha=1.0 - level)
+    if kind == "prediction":
+        return (
+            frame["obs_ci_lower"].to_numpy(),
+            frame["obs_ci_upper"].to_numpy(),
+        )
+    crit = stats.t.ppf(1.0 - (1.0 - level) / 2.0, df=df)
+    mean, se = frame["mean"].to_numpy(), frame["mean_se"].to_numpy()
+    return mean - crit * se, mean + crit * se
+
+
+def _assert_interval_matches_statsmodels(
+    augmented, sm_res, design, kind, label, *, level=0.95, df
+):
+    lower, upper = _expected_interval(sm_res, design, kind, level, df)
+    assert augmented.height == len(lower)
+    for i, (low, up) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(low, lower[i], f"{label}/lower row {i}")
+        _assert_close(up, upper[i], f"{label}/upper row {i}")
+
+
+def test_augment_confidence_interval_hac_matches_statsmodels(wide_dataset):
+    """HACの信頼区間が、statsmodelsのHAC共分散（同じラグ）の平均の標準誤差と一致すること。"""
+    df = with_row_time(wide_dataset)
+    res = OLS(
+        df,
+        y="y",
+        x=WIDE_X,
+        options=OLSOptions(cov_type="hac", hac_time=ROW_TIME),
+    ).fit()
+    sm_res = sm.OLS(df["y"].to_numpy(), sm_design(df, WIDE_X)).fit(
+        cov_type="HAC", cov_kwds={"maxlags": res.hac_lags_used}, use_t=True
+    )
+
+    _assert_interval_matches_statsmodels(
+        res.augment(interval="confidence"),
+        sm_res,
+        sm_design(df, WIDE_X),
+        "confidence",
+        "hac",
+        df=res.stat_df,
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "cov_type"),
+    [
+        ("confidence", "classical"),
+        ("prediction", "classical"),
+        ("confidence", "hc3"),
+    ],
+)
+def test_augment_interval_matches_statsmodels_on_real_data(kind, cov_type):
+    """実データ（Wooldridge wage1、n=526）で、区間がstatsmodelsと一致すること。"""
+    df = load_wooldridge_dataset("wage1")
+    y, x = WOOLDRIDGE_CASES["wage1"]
+    res = OLS(df, y=y, x=x, options=OLSOptions(cov_type=cov_type)).fit()
+    design = sm_design(df, x)
+    sm_kwargs = (
+        {} if cov_type == "classical" else {"cov_type": cov_type.upper()}
+    )
+    sm_res = sm.OLS(df[y].to_numpy(), design).fit(use_t=True, **sm_kwargs)
+
+    _assert_interval_matches_statsmodels(
+        res.augment(interval=kind),
+        sm_res,
+        design,
+        kind,
+        f"wage1/{cov_type}",
+        df=res.stat_df,
+    )
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+def test_augment_interval_with_one_residual_degree_of_freedom(kind):
+    """`n = k + 1`（`df_resid = 1`、`t`分位点が極端に大きい）の境界でも、区間がstatsmodelsと
+    一致すること。
+    """
+    rng = np.random.default_rng(3)
+    df = pl.DataFrame(
+        {
+            "y": rng.normal(size=4),
+            "x1": rng.normal(size=4),
+            "x2": rng.normal(size=4),
+        }
+    )
+    new_data = pl.DataFrame({"x1": [0.2, -1.0], "x2": [0.7, 0.3]})
+    res = OLS(df, y="y", x=["x1", "x2"]).fit()
+    sm_res = sm.OLS(df["y"].to_numpy(), sm_design(df, ["x1", "x2"])).fit(
+        use_t=True
+    )
+
+    assert res.df_resid == 1
+    _assert_interval_matches_statsmodels(
+        res.augment(new_data=new_data, interval=kind),
+        sm_res,
+        sm.add_constant(new_data.to_numpy(), has_constant="add"),
+        kind,
+        f"df_resid=1/{kind}",
+        df=res.stat_df,
+    )
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+def test_augment_interval_extrapolation_matches_statsmodels(
+    wide_dataset, kind
+):
+    """学習データの範囲から遠い点（高レバレッジ）でも区間がstatsmodelsと一致し、
+    中心の点より広いこと。
+    """
+    res = our_fit(wide_dataset, x=WIDE_X)
+    sm_res = sm_fit(wide_dataset, x=WIDE_X)
+    center = wide_dataset.select(WIDE_X).mean()
+    far = center.with_columns([pl.col(c) * 0 + 100.0 for c in WIDE_X])
+    new_data = pl.concat([center, far])
+
+    augmented = res.augment(new_data=new_data, interval=kind)
+
+    _assert_interval_matches_statsmodels(
+        augmented,
+        sm_res,
+        sm.add_constant(new_data.to_numpy(), has_constant="add"),
+        kind,
+        f"extrapolation/{kind}",
+        df=res.stat_df,
+    )
+    width = augmented["upper"] - augmented["lower"]
+    assert width[1] > width[0]
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+def test_augment_interval_with_very_different_column_scales(kind):
+    """説明変数の尺度が大きく違う（約1e6と約1e-3）悪条件でも、区間がstatsmodelsと一致すること。"""
+    rng = np.random.default_rng(11)
+    n = 60
+    x1 = rng.normal(size=n) * 1e6
+    x2 = rng.normal(size=n) * 1e-3
+    y = 1.0 + 2e-6 * x1 + 3e3 * x2 + rng.normal(size=n)
+    df = pl.DataFrame({"y": y, "x1": x1, "x2": x2})
+    new_data = pl.DataFrame({"x1": [2e5, -3e5], "x2": [1e-3, -2e-3]})
+    res = OLS(df, y="y", x=["x1", "x2"]).fit()
+    sm_res = sm.OLS(y, sm_design(df, ["x1", "x2"])).fit(use_t=True)
+
+    _assert_interval_matches_statsmodels(
+        res.augment(new_data=new_data, interval=kind),
+        sm_res,
+        sm.add_constant(new_data.to_numpy(), has_constant="add"),
+        kind,
+        f"scales/{kind}",
+        df=res.stat_df,
+    )
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+def test_augment_interval_with_empty_and_single_row_new_data(
+    wide_dataset, kind
+):
+    """`new_data`が0行なら区間の列も0行、1行ならstatsmodelsと一致する1行を返すこと。"""
+    res = our_fit(wide_dataset, x=WIDE_X)
+    sm_res = sm_fit(wide_dataset, x=WIDE_X)
+    one_row = wide_new_data(1)
+    empty = one_row.clear()
+
+    out_empty = res.augment(new_data=empty, interval=kind)
+    assert out_empty.height == 0
+    assert out_empty.columns == [*WIDE_X, "predicted", "lower", "upper"]
+    _assert_interval_matches_statsmodels(
+        res.augment(new_data=one_row, interval=kind),
+        sm_res,
+        sm.add_constant(one_row.to_numpy(), has_constant="add"),
+        kind,
+        f"one row/{kind}",
+        df=res.stat_df,
+    )
+
+
+def test_augment_confidence_interval_with_two_clusters():
+    """クラスター数`G = 2`（傾き1個の最小の成功パス。`stat_df = 1`）でも、信頼区間が
+    statsmodelsのクラスター標準誤差に`G-1`の`t`分位点を掛けた値と一致すること。
+    """
+    df = pl.read_csv(DATA_DIR / "synthetic_baseline_k1.csv")
+    labels = two_group_labels(df.height)
+    df = df.with_columns(pl.Series("cluster", labels))
+    res = OLS(
+        df,
+        y="y",
+        x=["x1"],
+        options=OLSOptions(cov_type="cluster", cluster="cluster"),
+    ).fit()
+    design = sm_design(df, ["x1"])
+    sm_res = sm.OLS(df["y"].to_numpy(), design).fit(
+        cov_type="cluster",
+        cov_kwds={"groups": np.array([int(g) for g in labels])},
+        use_t=True,
+    )
+
+    assert res.stat_df == 1
+    _assert_interval_matches_statsmodels(
+        res.augment(interval="confidence"),
+        sm_res,
+        design,
+        "confidence",
+        "G=2",
+        df=res.stat_df,
+    )
 
 
 # ── 統計的健全性チェック（クラスターSE） ──────────────────────────────
@@ -486,7 +842,7 @@ def test_cluster_se_exceeds_classical_under_intra_cluster_correlation():
     seed=42固定でratio≈3.48（30シードでの実測範囲2.09〜4.49に対し、
     十分なマージンを持たせた閾値1.5を使う）。
 
-    有効性検証について: `testing-policy.md`「property-basedテスト」節の
+    有効性検証について: `engine-testing.md`「property-basedテスト」節の
     本格的なバグ注入要件は`proptest`（engineクレート内）専用のため本テストには
     形式上適用されないが、参考として「assert文の機構自体が正しく機能するか」
     （classical同士の比較でratio=1.0を作りassertが落ちることを確認）のみ
@@ -522,6 +878,44 @@ def test_cluster_se_exceeds_classical_under_intra_cluster_correlation():
 
     ratio = cluster.std_errors["x1"] / classical.std_errors["x1"]
     assert ratio > 1.5, f"ratio={ratio}"
+
+
+# ── クラスターの実使用値（n_clusters, cluster_used） ──────────────────
+
+
+def _cluster_frame(dataset, n_groups):
+    """`dataset`に、`n_groups`個のクラスターに分けた列`g`を足す。"""
+    return dataset.with_columns(
+        (pl.int_range(pl.len()) % n_groups).cast(pl.String).alias("g")
+    )
+
+
+@pytest.mark.parametrize("n_groups", [5, 12])
+def test_n_clusters_and_cluster_used_echo_the_cluster_setting(
+    dataset, n_groups
+):
+    """クラスター数は列のユニーク数、列名は指定値で、`stat_df`は`G-1`。"""
+    df = _cluster_frame(dataset, n_groups)
+    res = OLS(
+        df,
+        y="y",
+        x=["x1", "x2"],
+        options=OLSOptions(cov_type="cluster", cluster="g"),
+    ).fit()
+    assert res.n_clusters == df["g"].n_unique() == n_groups
+    assert res.cluster_used == "g"
+    assert res.stat_df == res.n_clusters - 1
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "hc0", "hc3"])
+def test_n_clusters_and_cluster_used_are_none_unless_cluster(
+    dataset, cov_type
+):
+    res = OLS(
+        dataset, y="y", x=["x1", "x2"], options=OLSOptions(cov_type=cov_type)
+    ).fit()
+    assert res.n_clusters is None
+    assert res.cluster_used is None
 
 
 # ── HACの実使用ラグ数（hac_lags_used） ────────────────────────────────

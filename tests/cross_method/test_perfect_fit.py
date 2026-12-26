@@ -8,6 +8,8 @@
   `OUTCOME_CONSTANT_WITHIN_ENTITY`（`ValidationError`）。Logit・Probit・Tobitも、切片ありで
   `y`が全行で同じ値なら、完全分離（`SEPARATION_DETECTED`）や収束失敗（`NOT_CONVERGED`）にせず
   `OUTCOME_CONSTANT`にする（Tobitは全行が打ち切り境界と一致する場合のみ`NO_UNCENSORED_OBSERVATIONS`）。
+  順序モデル（OrderedLogit・OrderedProbit）は閾値が切片の役割をするので、`y`が1つの値だけなら常に`OUTCOME_CONSTANT`にする
+  （判定はカテゴリの数で行い、コードの絶対値が大きくても3カテゴリ以上は定数とみなさない）。
 """
 
 from __future__ import annotations
@@ -18,17 +20,23 @@ import pytest
 from _errors import raises_error
 from econometricsmodels import (
     FE,
+    FEIV,
     IV,
     OLS,
     RE,
     WLS,
     ComputationError,
     ErrorCode,
+    FEIVOptions,
     FEOptions,
     IVOptions,
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -38,22 +46,40 @@ from econometricsmodels import (
     WLSOptions,
 )
 
+from benchmark.linear.constants import (
+    COV_TYPES,
+)
+from benchmark.nonlinear.constants import MLE_SOLVERS
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 N_ENTITIES = 8
 N_PERIODS = 5
 N = N_ENTITIES * N_PERIODS
 
-LINEAR_COV_TYPES = ["classical", "hc0", "hc1", "hc2", "hc3", "hac", "cluster"]
-PANEL_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-ALL_MODELS = ["OLS", "WLS", "FE", "RE", "IV-2SLS", "IV-GMM"]
+LINEAR_COV_TYPES = [*COV_TYPES, "cluster"]
+FEIV_MODELS = ["FEIV-2SLS", "FEIV-GMM"]
+ALL_MODELS = [
+    "OLS",
+    "WLS",
+    "FE",
+    "RE",
+    "IV-2SLS",
+    "IV-GMM",
+    *FEIV_MODELS,
+]
 SINGLE_EQUATION_MODELS = ["OLS", "WLS", "IV-2SLS", "IV-GMM"]
 MODEL_COV_CASES = [
     (model, cov_type)
     for model in ALL_MODELS
     for cov_type in (
-        PANEL_COV_TYPES if model in ("FE", "RE") else LINEAR_COV_TYPES
+        PANEL_COV_TYPES
+        if model in ("FE", "RE", *FEIV_MODELS)
+        else LINEAR_COV_TYPES
     )
 ]
-GMM_TYPES = ["one_step", "two_step", "iterated"]
+GMM_TYPES = ["one_step", "two_step", "iterated", "cue"]
 
 
 @pytest.fixture(scope="module")
@@ -104,7 +130,7 @@ def _fit(
     two_way: bool = False,
     **kw,
 ):
-    """`model`で`y`を`x`・`x2`（IVは`x`を外生変数、`endog`を内生変数、`z`・`z2`を操作変数）に回帰する。"""
+    """`model`で`y`を`x`・`x2`（IV・FEIVは`x`を外生変数、`endog`を内生変数、`z`・`z2`を操作変数）に回帰する。"""
     opts = _cov_options(cov_type)
     effects = ["entity", "time"] if two_way else ["entity"]
     if model == "OLS":
@@ -130,8 +156,23 @@ def _fit(
         return RE(
             df, "y", ["x", "x2"], effects, options=REOptions(**kw, **opts)
         ).fit()
-    estimator = "gmm" if model == "IV-GMM" else "2sls"
     gmm = {"gmm_type": gmm_type} if gmm_type else {}
+    if model in FEIV_MODELS:
+        return FEIV(
+            df,
+            "y",
+            ["x"],
+            ["endog"],
+            ["z", "z2"],
+            effects,
+            options=FEIVOptions(
+                estimator="gmm" if model == "FEIV-GMM" else "2sls",
+                **gmm,
+                **kw,
+                **opts,
+            ),
+        ).fit()
+    estimator = "gmm" if model == "IV-GMM" else "2sls"
     return IV(
         df,
         "y",
@@ -149,6 +190,11 @@ def _fit(
 
 def _perfect_y(model: str) -> pl.Expr:
     """`model`の構造式で厳密に成り立つ`y`（ノイズなし）。"""
+    if model in FEIV_MODELS:
+        # 個体効果つきで厳密に成り立つ構造式。
+        return (
+            2.0 * pl.col("x") - 1.5 * pl.col("endog") + 3.0 * pl.col("entity")
+        )
     if model.startswith("IV"):
         return 1.0 + 2.0 * pl.col("x") - 1.5 * pl.col("endog")
     if model in ("FE", "RE"):
@@ -158,8 +204,10 @@ def _perfect_y(model: str) -> pl.Expr:
 
 
 def _stage(model: str) -> dict:
-    """`PERFECT_FIT`に付く`stage`（FE・REはwithin回帰の文脈、他は付かない）。"""
+    """`PERFECT_FIT`に付く`stage`（FE・REはwithin回帰、FE-2SLSは第二段階の文脈、他は付かない。
+    FE-GMMの構造式の完全フィットは、初期推定の残差で判定するため文脈句が付かない）。"""
     return {
+        "FEIV-2SLS": {"stage": "SECOND_STAGE"},
         "FE": {"stage": "WITHIN_REGRESSION"},
         "RE": {"stage": "VARIANCE_COMPONENT_WITHIN_REGRESSION"},
     }.get(model, {})
@@ -180,12 +228,13 @@ def test_noise_free_outcome_is_a_perfect_fit_for_every_cov_type(
         _fit(model, data, cov_type)
 
 
+@pytest.mark.parametrize("model", ["IV-GMM", "FEIV-GMM"])
 @pytest.mark.parametrize("gmm_type", GMM_TYPES)
-def test_perfect_fit_for_every_gmm_type(gmm_type, df):
+def test_perfect_fit_for_every_gmm_type(model, gmm_type, df):
     """GMMは`gmm_type`ごとに推定の経路が違うが、初期推定の構造残差で同じ判定をする。"""
-    data = df.with_columns(y=_perfect_y("IV-GMM"))
+    data = df.with_columns(y=_perfect_y(model))
     with raises_error(ErrorCode.PERFECT_FIT):
-        _fit("IV-GMM", data, gmm_type=gmm_type)
+        _fit(model, data, gmm_type=gmm_type)
 
 
 @pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
@@ -199,6 +248,20 @@ def test_perfect_fit_in_a_two_way_fixed_effects_model(cov_type, df):
     )
     with raises_error(ErrorCode.PERFECT_FIT, stage="WITHIN_REGRESSION"):
         _fit("FE", data, cov_type, two_way=True)
+
+
+@pytest.mark.parametrize("model", ["FEIV-2SLS", "FEIV-GMM"])
+@pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
+def test_perfect_fit_in_a_two_way_fixed_effects_iv_model(model, cov_type, df):
+    """2-wayのFE-IVでも、構造式が個体効果と時点効果で厳密に成り立てば`PERFECT_FIT`。"""
+    data = df.with_columns(
+        y=2.0 * pl.col("x")
+        - 1.5 * pl.col("endog")
+        + 3.0 * pl.col("entity")
+        - 0.5 * pl.col("time")
+    )
+    with raises_error(ErrorCode.PERFECT_FIT, **_stage(model)):
+        _fit(model, data, cov_type, two_way=True)
 
 
 @pytest.mark.parametrize("model", ["OLS", "WLS"])
@@ -242,7 +305,9 @@ def test_a_small_but_real_error_is_not_a_perfect_fit(model, df):
     assert all(np.isfinite(list(result.std_errors.values())))
 
 
-@pytest.mark.parametrize("model", ["OLS", "WLS", "FE", "IV-2SLS", "IV-GMM"])
+@pytest.mark.parametrize(
+    "model", ["OLS", "WLS", "FE", "IV-2SLS", "IV-GMM", *FEIV_MODELS]
+)
 def test_the_threshold_separates_a_real_error_from_rounding_noise(model, df):
     """閾値（残差の標準偏差が`y`の約`3e-8`倍）の両側: `1e-6`は推定でき、`1e-9`は完全フィット。
     RE（閾値のすぐ上の帯は最終回帰が悪条件）は`test_re_variance_components.py`で見る。"""
@@ -273,6 +338,27 @@ def test_perfect_first_stage_is_reported_with_the_first_stage_context(df):
                 ["z", "z2"],
                 options=IVOptions(estimator=estimator),
             ).fit()
+
+
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+def test_perfect_first_stage_in_fixed_effects_iv(estimator, df):
+    """FE-IVでも、第一段階の完全フィットは第一段階の文脈つきで報告する。"""
+    data = df.with_columns(
+        endog=2.0 * pl.col("z") - pl.col("z2") + 3.0 * pl.col("entity"),
+        y=1.0 + pl.col("x") + pl.col("noise"),
+    )
+    with raises_error(
+        ErrorCode.PERFECT_FIT, stage="FIRST_STAGE", endog_name="endog"
+    ):
+        FEIV(
+            data,
+            "y",
+            ["x"],
+            ["endog"],
+            ["z", "z2"],
+            ["entity"],
+            options=FEIVOptions(estimator=estimator),
+        ).fit()
 
 
 def test_the_first_stage_is_reported_before_the_structural_equation(df):
@@ -325,7 +411,7 @@ def test_wu_hausman_is_none_when_only_the_augmented_regression_is_exact(
         .fit()
         .first_stage()["endog"]
     )
-    v = np.asarray(first_stage.residuals)
+    v = np.asarray(first_stage.residuals.to_list())
     data = df.with_columns(
         y=pl.Series(1.0 + 2.0 * df["endog"].to_numpy() + 3.0 * v)
     )
@@ -356,7 +442,7 @@ def test_the_second_stage_regression_is_not_judged_for_a_perfect_fit(df):
         .fit()
         .first_stage()["endog"]
     )
-    v = np.asarray(first_stage.residuals)
+    v = np.asarray(first_stage.residuals.to_list())
     data = df.with_columns(
         y=pl.Series(1.0 + 2.0 * (df["endog"].to_numpy() - v))
     )
@@ -572,7 +658,6 @@ def test_outcome_constant_within_entity_is_not_staged_in_re(df):
 # --- Logit・Probit・Tobit: 定数の被説明変数 ---
 
 NONLINEAR_MODELS = ["Logit", "Probit", "Tobit"]
-NONLINEAR_SOLVERS = ["newton", "bfgs", "lbfgs"]
 
 
 def _fit_nonlinear(
@@ -618,7 +703,7 @@ def _constant_value(model: str, value: float) -> float:
     return value if model == "Tobit" else float(value > 0)
 
 
-@pytest.mark.parametrize("solver", NONLINEAR_SOLVERS)
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 @pytest.mark.parametrize("value", [1.0, 5.0])
 @pytest.mark.parametrize("model", NONLINEAR_MODELS)
 def test_nonlinear_constant_outcome_with_an_intercept_is_a_validation_error(
@@ -710,3 +795,81 @@ def test_tobit_outcome_constant_among_uncensored_rows_is_not_reported_as_constan
         _fit_nonlinear("Tobit", data, lower=0.0)
     except (ValidationError, ComputationError) as error:  # 成否は問わない
         assert getattr(error, "code", None) != ErrorCode.OUTCOME_CONSTANT
+
+
+# --- 順序モデル（OrderedLogit・OrderedProbit）: 定数の被説明変数 ---
+
+ORDERED_MODELS = {
+    "OrderedLogit": (OrderedLogit, OrderedLogitOptions),
+    "OrderedProbit": (OrderedProbit, OrderedProbitOptions),
+}
+
+
+@pytest.fixture(params=list(ORDERED_MODELS))
+def fit_ordered(request):
+    model, options_cls = ORDERED_MODELS[request.param]
+
+    def fit(df: pl.DataFrame, **kw):
+        return model(df, "y", ["x", "x2"], options=options_cls(**kw)).fit()
+
+    return fit
+
+
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
+@pytest.mark.parametrize("value", [-3, 0, 7])
+def test_ordered_constant_outcome_is_a_validation_error(
+    value, solver, df, fit_ordered
+):
+    """閾値が切片の役割をするので、1つの値だけの`y`は分離や収束失敗ではなく`OUTCOME_CONSTANT`。
+
+    カテゴリ数の範囲（3〜30）の検査より、定数の`y`の報告を優先する。
+    """
+    data = df.with_columns(y=pl.lit(value))
+    with raises_error(
+        ErrorCode.OUTCOME_CONSTANT,
+        column="y",
+        argument="y",
+        data_argument="data",
+    ):
+        fit_ordered(data, solver=solver)
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "hc0", "hc1", "opg"])
+def test_ordered_constant_outcome_for_every_cov_type(
+    cov_type, df, fit_ordered
+):
+    data = df.with_columns(y=pl.lit(2))
+    with raises_error(ErrorCode.OUTCOME_CONSTANT):
+        fit_ordered(data, cov_type=cov_type)
+
+
+def test_ordered_constant_outcome_ignores_raise_on_non_convergence(
+    df, fit_ordered
+):
+    """入力だけから分かる誤りなので、`raise_on_non_convergence=False`でも結果を返さず弾く。"""
+    data = df.with_columns(y=pl.lit(2))
+    with raises_error(ErrorCode.OUTCOME_CONSTANT):
+        fit_ordered(data, raise_on_non_convergence=False)
+
+
+def test_ordered_constant_outcome_with_clustered_errors(df, fit_ordered):
+    """クラスター数が足りていれば、`cov_type="cluster"`でも`OUTCOME_CONSTANT`を返す。"""
+    data = df.with_columns(y=pl.lit(2))
+    with raises_error(ErrorCode.OUTCOME_CONSTANT):
+        fit_ordered(data, cov_type="cluster", cluster="entity")
+
+
+def test_ordered_large_codes_are_not_treated_as_constant(df, fit_ordered):
+    """コードの絶対値が大きくても（`10**12`台）、3つの値は定数ではなく3カテゴリとして推定する。
+
+    OLS等の相対閾値（`n·ε·max|y|`）で判定すると定数とみなしてしまう大きさ。
+    """
+    base = 10**12
+    data = df.with_columns(y=pl.int_range(pl.len(), dtype=pl.Int64) % 3 + base)
+    result = fit_ordered(data)
+    assert result.converged
+    assert result.categories == [base, base + 1, base + 2]
+    assert result.cutpoint_names == [
+        f"{base}|{base + 1}",
+        f"{base + 1}|{base + 2}",
+    ]

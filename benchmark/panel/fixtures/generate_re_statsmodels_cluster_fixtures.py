@@ -20,9 +20,12 @@ t統計量・p値・信頼区間とF統計量のp値の自由度（clusterで`G-
 データ上でstatsmodelsにクラスターさせる。クラスター列は元データの行順で
 渡し、`export_re_transformed_r`の`source_row`で変換済みの行に対応づける。
 
-分散成分はplm推定のため、バランスパネルのみを対象にする（不均衡パネルは
-Swamy-Arora分散成分の差が出る）。many_regressorsはREの`fit()`が
+分散成分はplm推定（本実装の1-wayのSwamy-Aroraと同じ式で、不均衡パネルでも一致する）。
+many_regressorsはREの`fit()`が
 `ValidationError`にする（`generate_re_crosscheck_fixtures.py`参照）ため含めない。
+
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_statsmodels_cluster_cov.json`に書き出す。
+行列の出どころ: plmが準偏差変換した設計行列にstatsmodelsのOLSをクラスターロバストで当てたときの`cov_params()`。
 
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_statsmodels_cluster_fixtures
@@ -35,7 +38,6 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-import polars as pl
 import statsmodels
 
 from benchmark.common import (
@@ -45,10 +47,10 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.panel.cluster_cases import (
     CLUSTER_IMBALANCED_CSV,
@@ -56,40 +58,22 @@ from benchmark.panel.cluster_cases import (
     cluster_g3_groups,
     cluster_imbalanced_groups,
 )
-from benchmark.panel.fixtures.generate_fe_fixtures import (
-    NUMERIC_SCENARIOS,
-    SCENARIO_X_COLS,
+from benchmark.panel.constants import (
+    scenario_x_cols,
+)
+from benchmark.panel.re_statsmodels_cluster_cases import (
+    SCENARIOS,
+    shuffled_cluster_imbalanced_frame,
 )
 from benchmark.panel.references.r import export_re_transformed_r
 from benchmark.panel.references.statsmodels_ref import run_re_cluster
 
-# 不均衡パネルはSwamy-Arora分散成分の差が出るため対象外。
-UNBALANCED_SCENARIOS = ["unbalanced"]
-# many_regressorsはREのclusterが構造的に特異でValidationErrorになる。
-EXCLUDED_SCENARIOS = [*UNBALANCED_SCENARIOS, "many_regressors"]
-SCENARIOS = [s for s in NUMERIC_SCENARIOS if s not in EXCLUDED_SCENARIOS]
-
 
 def _run_synthetic(scenario: str) -> dict:
     csv_path = DATA_DIR / f"fe_{scenario}.csv"
-    x_cols = SCENARIO_X_COLS.get(scenario, ["x1", "x2"])
-    formula = f"y ~ {' + '.join(x_cols)}"
+    x_cols = scenario_x_cols(scenario)
+    formula = build_formula("y", x_cols)
     return run_re_cluster(export_re_transformed_r(csv_path, formula))
-
-
-def shuffled_cluster_imbalanced_frame() -> pl.DataFrame:
-    """`cluster_imbalanced`と同じデータの行順を固定seedでシャッフルし、
-    `cluster_group`列（行位置に対するサイズ[2,3,5,10,30,50]のタイル）を付けたもの。
-
-    元データの行順がentity・時点でソート済みでないとき、`source_row`による
-    クラスター列の対応づけが効くことを確認するために使う（ソート済みでは
-    恒等写像でも順序入れ替えでも同じ結果になり、取り違えを検出できない）。
-    """
-    df = pl.read_csv(DATA_DIR / CLUSTER_IMBALANCED_CSV)
-    df = df.sample(fraction=1.0, shuffle=True, seed=7)
-    return df.with_columns(
-        pl.Series("cluster_group", cluster_imbalanced_groups())
-    )
 
 
 def _run_shuffled_cluster_imbalanced() -> dict:
@@ -121,7 +105,7 @@ def build_fixtures() -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         csv_path = Path(tmp) / "wagepan.csv"
         load_wooldridge("wagepan").write_csv(csv_path)
-        formula = f"{WAGEPAN_Y} ~ {' + '.join(WAGEPAN_X)}"
+        formula = build_formula(WAGEPAN_Y, WAGEPAN_X)
         fixtures["wagepan"] = run_re_cluster(
             export_re_transformed_r(
                 csv_path,
@@ -148,8 +132,8 @@ def build_fixtures() -> dict:
             "plmが準偏差変換した応答・設計行列にsm.OLS(...).fit(cov_type="
             "'cluster', use_t=True)を当てた値。クラスターSE・t統計量・p値・"
             "信頼区間と推論の自由度df_resid_inference(=G-1)をstatsmodelsが"
-            "ネイティブに計算する。バランスパネルのみ（不均衡パネルはSwamy-"
-            "Arora分散成分がplmと異なる）。DKのT-1はstatsmodelsに同じ規約が"
+            "ネイティブに計算する。不均衡パネル（unbalanced）も含む（本実装の"
+            "1-wayのSwamy-Aroraはplmのswarと同じ式）。DKのT-1はstatsmodelsに同じ規約が"
             "無く対象外。boundaryはentity以外のクラスター列（不均衡サイズ・行順シャッフル・G=3）。"
         ),
     }
@@ -158,7 +142,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re_statsmodels_cluster.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_statsmodels_cluster_cov.json",
+        cov_purpose=(
+            "statsmodelsによる、REのクラスターロバスト共分散行列。標準誤差のフィクスチャre_statsmodels_cluster.jsonと同じケース。"
+        ),
     )

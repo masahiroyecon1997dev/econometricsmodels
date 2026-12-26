@@ -22,20 +22,21 @@
 //!
 //! 両方のJが同じ`S_e`から作られるので`C ≥ 0`が保証される（丸め誤差で負になる分は0に丸める）。
 //! `Z_c`が丁度識別なら`J_c = 0`で、`C = J_e`。`S`は`n`で割らない生の和で、Jも`n`で割らない
-//! （`iv/CLAUDE.md`参照）。
+//! （`docs/spec/iv-spec.md`3.5節参照）。
 //!
 //! IVのGMM（`iv::gmm::compute_c_statistic`）と固定効果つきGMM（within変換後の行列を渡す）が共有する。
 //! 行列だけを受け取り、`IvInput`・系統のエラー型には依存しない。倍率`s_scale`と完全適合の判定の受け渡しは
 //! このファイルの`mod tests`で、推定量を通すテストは`iv/gmm/c_statistic/tests/`と
 //! `panel/fe_iv/gmm/fit/tests/c_statistic.rs`にある。
 
+use crate::shared::large_df::ChiSquare;
 use faer::Mat;
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::covariance::{resolve_hac_lags, time_ordering};
 use super::error::{ClusterSetting, CommonError};
 use super::gmm::hansen_j_statistic;
-use super::gmm_iteration::gmm_point_estimate;
+use super::gmm_cue::CueModel;
+use super::gmm_iteration::{GmmType, gmm_initial_step, gmm_iterate, gmm_point_estimate};
 use super::gmm_weight::{WeightType, moment_covariance};
 use super::group_codes::GroupCodes;
 use super::validation::validate_cluster_groups;
@@ -76,16 +77,55 @@ pub(crate) struct CStatisticMatrices<'a> {
     pub instruments: &'a Mat<f64>,
 }
 
+/// C統計量をCUEで計算するときのオプティマイザの設定（`GmmType::Cue`の`max_iter`・`tol`）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CueSettings {
+    /// オプティマイザの反復の上限。
+    pub max_iter: i64,
+    /// 収束判定の閾値。
+    pub tol: f64,
+}
+
 /// [`gmm_c_statistic`]の系統ごとの設定。
 pub(crate) struct CStatisticSettings<'a> {
     /// `S_e`の種類（`gmm_type`・`cov_type`には依存しない）。
     pub weight: &'a WeightType,
     /// `S_e`にかける正の倍率。`1.0`なら補正しない。点推定は重みのスカラー倍で変わらず、`J_e`・`J_c`だけが
-    /// `1 / s_scale`倍になる（固定効果つきGMMが`Classical`の`S`の`σ̂²`の分母を`n − neffects`にするために使う）。
+    /// `1 / s_scale`倍になる（固定効果つきGMMが、`Cluster`以外の重みで吸収した効果を補正し、`S`を
+    /// `n/(n − neffects)`倍するために使う）。
     pub s_scale: f64,
+    /// `Some`ならCUE版（`J_e`・`J_c`を`Z_full`・`Z_c`でのCUEの最小値にする）。`None`は2段階GMM。
+    pub cue: Option<CueSettings>,
     /// 初期推定（`Z_full`の1段階GMM）の係数と残差の平方和から、構造残差が完全適合か。`S_e`が0に近い
     /// 行列になり、Jが丸め誤差から作られた無意味な値になる前に未定義とするため、系統ごとの判定を渡す。
     pub is_perfect_fit: &'a dyn Fn(&Mat<f64>, f64) -> bool,
+}
+
+/// `target`だけで決まる検査（`k_endog`・`q`は内生変数と除外操作変数の数）。行列を作る前に、列数だけで
+/// 呼べる（固定効果つきGMMは、重いwithin変換より前に呼ぶ）。[`gmm_c_statistic`]も同じ検査を行う。
+///
+/// # Errors
+/// - `CommonError::CStatisticNothingToTest`: `target`が空。
+/// - `CommonError::CStatisticTooManyTestedInstruments`: 外した後の除外操作変数が内生変数の数より少ない。
+/// - `target`の添字が範囲外・重複（呼び出し側の誤りで、`CommonError::Internal`）。
+pub(crate) fn validate_c_statistic_target(
+    target: &CStatisticTarget,
+    k_endog: usize,
+    q: usize,
+) -> Result<(), CommonError> {
+    if target.endog.is_empty() && target.instruments.is_empty() {
+        return Err(CommonError::CStatisticNothingToTest);
+    }
+    validate_positions(&target.endog, k_endog, "x_endog")?;
+    validate_positions(&target.instruments, q, "instruments")?;
+    if q - target.instruments.len() < k_endog {
+        return Err(CommonError::CStatisticTooManyTestedInstruments {
+            n_tested: target.instruments.len(),
+            n_instruments: q,
+            n_endog: k_endog,
+        });
+    }
+    Ok(())
 }
 
 /// C統計量を計算する。定義は上のモジュールdoc。
@@ -114,19 +154,8 @@ pub(crate) fn gmm_c_statistic(
     } = matrices;
     let n = y.nrows();
     let (k_exog, k_endog, q) = (x_exog.ncols(), x_endog.ncols(), instruments.ncols());
+    validate_c_statistic_target(target, k_endog, q)?;
     let df = target.endog.len() + target.instruments.len();
-    if df == 0 {
-        return Err(CommonError::CStatisticNothingToTest);
-    }
-    validate_positions(&target.endog, k_endog, "x_endog")?;
-    validate_positions(&target.instruments, q, "instruments")?;
-    if q - target.instruments.len() < k_endog {
-        return Err(CommonError::CStatisticTooManyTestedInstruments {
-            n_tested: target.instruments.len(),
-            n_instruments: q,
-            n_endog: k_endog,
-        });
-    }
 
     // Z_full = [x_exog, B₁, instruments]。Z_cは、その列のうちB₂を除いたもの。
     let m_endog = target.endog.len();
@@ -158,44 +187,107 @@ pub(crate) fn gmm_c_statistic(
     let prepared = prepare_weight(settings.weight, n, z_full.ncols())?;
     let ztz = z_full.transpose() * &z_full;
 
-    // 1. Z_fullで2段階GMM: 1段階目の残差からS_eを作り、J_eを求める。
-    let beta0 = gmm_point_estimate(&z_full, &x, y, &ztz).map_err(undefined_if_singular)?;
-    let residuals0 = *y - &x * &beta0;
-    let ssr0: f64 = (0..n).map(|i| (*residuals0.get(i, 0)).powi(2)).sum();
-    if (settings.is_perfect_fit)(&beta0, ssr0) {
-        return Err(CommonError::CStatisticUndefined);
-    }
-    let mut s_e = moment_covariance(
-        settings.weight,
-        prepared.cluster,
-        prepared.hac.as_ref(),
-        &z_full,
-        &residuals0,
-        &ztz,
-    )?;
-    if settings.s_scale != 1.0 {
-        s_e = Mat::from_fn(s_e.nrows(), s_e.ncols(), |i, j| {
-            settings.s_scale * *s_e.get(i, j)
-        });
-    }
-    let beta_e = gmm_point_estimate(&z_full, &x, y, &s_e).map_err(undefined_if_singular)?;
-    let j_with_tested = hansen_j(&z_full, &(*y - &x * &beta_e), &s_e)?;
-
-    // 2. S_eの部分行列S_cを重みにZ_cで推定し、J_cを求める。Z_cが丁度識別ならモーメント条件を
-    //    すべて0にできるのでJ_c = 0（推定せず厳密に0を返す）。
-    let j_without_tested = if kept.len() == x.ncols() {
-        0.0
+    let (j_with_tested, j_without_tested) = if let Some(cue) = &settings.cue {
+        // CUE: `J_e`・`J_c`を、それぞれ`Z_full`・`Z_c`でのCUEの最小値にする。`S_c(β)`は`S_e(β)`の
+        // 部分行列（`Z_c`で`S`を作れば同じ）なので、全ての`β`で`J_e(β) ≥ J_c(β)`、よって`C ≥ 0`。
+        let minimum = |z: &Mat<f64>| -> Result<(f64, Mat<f64>), CommonError> {
+            let step = gmm_initial_step(z, &x, y).map_err(undefined_if_singular)?;
+            let ssr0: f64 = (0..n).map(|i| (*step.residuals.get(i, 0)).powi(2)).sum();
+            if (settings.is_perfect_fit)(&step.beta, ssr0) {
+                return Err(CommonError::CStatisticUndefined);
+            }
+            let gmm_type = GmmType::Cue {
+                weight: settings.weight.clone(),
+                max_iter: cue.max_iter,
+                tol: cue.tol,
+            };
+            let iteration = gmm_iterate(
+                &gmm_type,
+                Some(settings.weight),
+                prepared.cluster,
+                z,
+                &x,
+                y,
+                &step.ztz,
+                step.solution,
+                step.beta,
+                step.residuals,
+                step.classical_s,
+            )
+            .map_err(undefined_if_singular)?;
+            // 最小化に失敗した`J`は上に外れた値で、差が意味を持たない。
+            if !iteration.converged {
+                return Err(CommonError::CStatisticUndefined);
+            }
+            let j = iteration
+                .solution
+                .hansen_j_statistic(&iteration.residuals, settings.s_scale);
+            Ok((j, iteration.beta))
+        };
+        let (j_with_tested, beta_e) = minimum(&z_full)?;
+        let j_without_tested = if kept.len() == x.ncols() {
+            0.0
+        } else {
+            let (j_found, _) = minimum(&z_restricted)?;
+            // 最小化は局所解で止まりうるので、`β̂_e`での`J_c`（`J_e(β̂_e) ≥ J_c(β̂_e)`）を上限にする。
+            // これで`J_c`が`J_e`を超えることはなく、`C ≥ 0`が局所解でも保たれる。
+            let ztz_c = z_restricted.transpose() * &z_restricted;
+            let model = CueModel {
+                classical_z_tilde: std::cell::OnceCell::new(),
+                weight_type: settings.weight,
+                cluster: prepared.cluster,
+                hac: prepared.hac.as_ref(),
+                z: &z_restricted,
+                x: &x,
+                y,
+                ztz: &ztz_c,
+            };
+            let beta_values: Vec<f64> = (0..beta_e.nrows()).map(|j| *beta_e.get(j, 0)).collect();
+            let j_at_beta_e = model.objective(&beta_values)? / settings.s_scale;
+            j_found.min(j_at_beta_e)
+        };
+        (j_with_tested, j_without_tested)
     } else {
-        let s_c = Mat::from_fn(kept.len(), kept.len(), |a, b| *s_e.get(kept[a], kept[b]));
-        let beta_c =
-            gmm_point_estimate(&z_restricted, &x, y, &s_c).map_err(undefined_if_singular)?;
-        hansen_j(&z_restricted, &(*y - &x * &beta_c), &s_c)?
+        // 1. Z_fullで2段階GMM: 1段階目の残差からS_eを作り、J_eを求める。
+        let beta0 = gmm_point_estimate(&z_full, &x, y, &ztz).map_err(undefined_if_singular)?;
+        let residuals0 = *y - &x * &beta0;
+        let ssr0: f64 = (0..n).map(|i| (*residuals0.get(i, 0)).powi(2)).sum();
+        if (settings.is_perfect_fit)(&beta0, ssr0) {
+            return Err(CommonError::CStatisticUndefined);
+        }
+        let mut s_e = moment_covariance(
+            settings.weight,
+            prepared.cluster,
+            prepared.hac.as_ref(),
+            &z_full,
+            &residuals0,
+            &ztz,
+        )?;
+        if settings.s_scale != 1.0 {
+            s_e = Mat::from_fn(s_e.nrows(), s_e.ncols(), |i, j| {
+                settings.s_scale * *s_e.get(i, j)
+            });
+        }
+        let beta_e = gmm_point_estimate(&z_full, &x, y, &s_e).map_err(undefined_if_singular)?;
+        let j_with_tested = hansen_j(&z_full, &(*y - &x * &beta_e), &s_e)?;
+
+        // 2. S_eの部分行列S_cを重みにZ_cで推定し、J_cを求める。Z_cが丁度識別ならモーメント条件を
+        //    すべて0にできるのでJ_c = 0（推定せず厳密に0を返す）。
+        let j_without_tested = if kept.len() == x.ncols() {
+            0.0
+        } else {
+            let s_c = Mat::from_fn(kept.len(), kept.len(), |a, b| *s_e.get(kept[a], kept[b]));
+            let beta_c =
+                gmm_point_estimate(&z_restricted, &x, y, &s_c).map_err(undefined_if_singular)?;
+            hansen_j(&z_restricted, &(*y - &x * &beta_c), &s_c)?
+        };
+        (j_with_tested, j_without_tested)
     };
 
     // 3. 共通のSなので差は理論上非負。丸め誤差の分だけ負になりうる。
     let statistic = (j_with_tested - j_without_tested).max(0.0);
-    // `df >= 1`（上で空の`target`を弾いている）なので`ChiSquared::new`は失敗しない。
-    let p_value = ChiSquared::new(df as f64)
+    // `df >= 1`（上で空の`target`を弾いている）なので`ChiSquare::new`は失敗しない。
+    let p_value = ChiSquare::new(df as f64)
         .map_err(|_| {
             CommonError::internal("the degrees of freedom of the C statistic are invalid")
         })?
@@ -315,6 +407,7 @@ mod tests {
             &CStatisticSettings {
                 weight: &WeightType::Robust,
                 s_scale,
+                cue: None,
                 is_perfect_fit,
             },
         )

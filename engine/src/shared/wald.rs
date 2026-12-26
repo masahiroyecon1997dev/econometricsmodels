@@ -1,9 +1,9 @@
 //! 傾き係数（または任意の係数部分集合）に対するWald検定（F統計量・χ²統計量）。
 
+use crate::shared::large_df::{ChiSquare, FSnedecor};
 use faer::Mat;
 use faer::Side;
 use faer::prelude::Solve;
-use statrs::distribution::{ChiSquared, ContinuousCDF, FisherSnedecor};
 
 use crate::shared::covariance::unit_leverage_rows;
 use crate::shared::error::{CommonError, MatrixKind};
@@ -134,7 +134,7 @@ pub(crate) fn wald_quadratic_form(
 /// （`wald_test_last_columns`と同じ「サンドイッチ計算を複製しない」方針。FEは
 /// `OlsEstimator`インスタンス自身の`cov_params`/`df_inference`とは異なる値を使うため
 /// `wald_test_last_columns`メソッドは使えず、この下位の自由関数を直接呼ぶ、
-/// `engine/src/panel/CLAUDE.md`参照）。
+/// `docs/spec/fe-spec.md`3.1節参照）。
 pub(crate) fn wald_f_test(
     params: &Mat<f64>,
     cov_params: &Mat<f64>,
@@ -145,7 +145,7 @@ pub(crate) fn wald_f_test(
     let wald = wald_quadratic_form(params, cov_params, k_constant, df_model)?;
     let f_statistic = wald / (df_model as f64);
 
-    let f_dist = FisherSnedecor::new(df_model as f64, df_inference as f64)
+    let f_dist = FSnedecor::new(df_model as f64, df_inference as f64)
         .map_err(|e| CommonError::internal(e.to_string()))?;
     let f_p_value = f_dist.sf(f_statistic);
 
@@ -157,7 +157,7 @@ pub(crate) fn wald_f_test(
 ///
 /// 検定の形は[`wald_f_test`]と同じで、検定分布だけが`χ²(df_model)`に変わる
 /// （残差自由度を持たない手法——GMM・Tobitのような漸近的な検定——が使う）。
-/// `df_model`は0より大きいこと（`ChiSquared::new`が失敗するので呼び出し元で
+/// `df_model`は0より大きいこと（`ChiSquare::new`が失敗するので呼び出し元で
 /// 傾き係数が無いケースを先に分岐する）。
 pub(crate) fn wald_chi2_test(
     params: &Mat<f64>,
@@ -167,8 +167,7 @@ pub(crate) fn wald_chi2_test(
 ) -> Result<(f64, f64), CommonError> {
     let wald = wald_quadratic_form(params, cov_params, k_constant, df_model)?;
 
-    let chi2 =
-        ChiSquared::new(df_model as f64).map_err(|e| CommonError::internal(e.to_string()))?;
+    let chi2 = ChiSquare::new(df_model as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let p_value = chi2.sf(wald);
 
     Ok((wald, p_value))
@@ -186,9 +185,11 @@ pub(crate) fn wald_chi2_test(
 /// （失敗しない推定は変えない）。同時に失敗した共分散にレバレッジ1の行があれば、原因として名指しする
 /// （失敗の方向がその行にだけ値を持つかまでは確かめない）。
 ///
-/// `leverage`は失敗したときだけ呼ぶ（レバレッジを求める費用を成功する推定に負わせない）。呼び出し側の
-/// 手法のHC2/HC3と同じレバレッジを返すこと（同じデータなら同じ行が報告される）。レバレッジが求められない
-/// ときは`None`を返し、元のエラーを残す。
+/// `leverage`は失敗したときだけ呼ぶ（レバレッジを求める費用を成功する推定に負わせない）。呼び出し側は、
+/// レバレッジが1の行の残差が0になる列のレバレッジを返すこと。最小二乗・2SLSはHC2/HC3と同じレバレッジ
+/// （同じデータなら同じ行が報告される）。固定効果つきGMMは、HC2/HC3の操作変数のレバレッジでは過剰識別の
+/// とき残差が0とは限らないので、残差が直交する列（`GmmSolution::effective_regressors`）を使う。
+/// レバレッジが求められないときは`None`を返し、元のエラーを残す。
 pub(crate) fn name_unit_leverage_cause(
     err: CommonError,
     leverage: impl FnOnce() -> Option<Vec<f64>>,
@@ -213,6 +214,7 @@ pub(crate) fn name_unit_leverage_cause(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use statrs::distribution::{ContinuousCDF, FisherSnedecor};
 
     #[test]
     fn wald_f_test_keeps_precision_in_the_far_tail() {

@@ -18,7 +18,7 @@ def describe(result, options):
     """親から渡された結果とオプションを使い、子プロセスでの値を返す。"""
     return {
         "params": result.params,
-        "predicted": result.predict(),
+        "predicted": result.predict().to_list(),
         "white": result.white_test().statistic,
         "cov_type": options.cov_type,
     }

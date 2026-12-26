@@ -23,10 +23,15 @@ __all__ = [
     "BreuschGodfreyTestResult",
     "BreuschPaganTestResult",
     "CStatisticResult",
+    "ChiSquareFResult",
     "CraggDonaldResult",
+    "CutpointIdentificationResult",
     "DiagnosticResult",
+    "DurbinWatsonTestResult",
     "EffectiveFResult",
+    "JarqueBeraTestResult",
     "KleibergenPaapResult",
+    "ResetTestResult",
     "WhiteTestResult",
 ]
 
@@ -35,25 +40,23 @@ __all__ = [
 class DiagnosticResult:
     """Result of a post-estimation diagnostic test.
 
+    The part common to every hypothesis test. Tests with a chi-squared
+    or F reference distribution return `ChiSquareFResult`, which adds the
+    degrees of freedom. The Durbin-Watson test has neither, and returns
+    `DurbinWatsonTestResult` directly.
+
     Attributes:
         statistic: Value of the test statistic.
         p_value: P-value of the test.
-        df: Degrees of freedom of the chi-squared test, or the numerator
-            degrees of freedom of the F test.
-        df_denom: Denominator degrees of freedom of the F test, or `None`
-            for a chi-squared test.
-        distribution: Null distribution of `statistic`: `"chi2"` or
-            `"f"`.
+        distribution: Null distribution of `statistic`.
     """
 
     statistic: float
     p_value: float
-    df: int
-    df_denom: int | None
-    distribution: Literal["chi2", "f"]
+    distribution: str
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain `dict` (JSON-ready).
+        """Return the result as a plain `dict`.
 
         Returns:
             A dictionary with one key per field.
@@ -62,7 +65,25 @@ class DiagnosticResult:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class WhiteTestResult(DiagnosticResult):
+class ChiSquareFResult(DiagnosticResult):
+    """Result of a test with a chi-squared or an F null distribution.
+
+    Attributes:
+        df: Degrees of freedom of the chi-squared test, or the numerator
+            degrees of freedom of the F test.
+        df_denom: Denominator degrees of freedom of the F test, or `None`
+            for a chi-squared test.
+        distribution: Null distribution of `statistic`: `"chi2"` or
+            `"f"`.
+    """
+
+    df: int
+    df_denom: int | None
+    distribution: Literal["chi2", "f"]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class WhiteTestResult(ChiSquareFResult):
     """Result of `OLSResults.white_test()`.
 
     The auxiliary regression always includes a constant, whether or not
@@ -84,9 +105,11 @@ class WhiteTestResult(DiagnosticResult):
         aux_terms: Terms of the auxiliary regression that was run: the
             constant, then the independent variables, their squares and
             their pairwise products, without the dropped terms.
-        dropped_terms: Terms left out because they were constant or
+        dropped_terms: Terms left out because they were constant,
             numerically identical to an earlier term (for example the
-            square of a 0/1 dummy, which equals the dummy itself).
+            square of a 0/1 dummy, which equals the dummy itself), or
+            nearly a linear combination of the constant and earlier
+            terms.
     """
 
     aux_terms: list[str]
@@ -94,7 +117,7 @@ class WhiteTestResult(DiagnosticResult):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class BreuschPaganTestResult(DiagnosticResult):
+class BreuschPaganTestResult(ChiSquareFResult):
     """Result of `OLSResults.breusch_pagan_test()`.
 
     The auxiliary regression always includes a constant, whether or not
@@ -114,8 +137,9 @@ class BreuschPaganTestResult(DiagnosticResult):
         aux_terms: Terms of the auxiliary regression that was run: the
             constant, then the variables that were used, without the
             dropped ones.
-        dropped_terms: Variables left out because they were constant or
-            numerically identical to an earlier variable.
+        dropped_terms: Variables left out because they were constant,
+            numerically identical to an earlier variable, or nearly a
+            linear combination of the constant and earlier variables.
     """
 
     aux_terms: list[str]
@@ -123,7 +147,7 @@ class BreuschPaganTestResult(DiagnosticResult):
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class BreuschGodfreyTestResult(DiagnosticResult):
+class BreuschGodfreyTestResult(ChiSquareFResult):
     """Result of `OLSResults.breusch_godfrey_test()`.
 
     `df` always equals `nlags` (the chi-squared degrees of freedom for the
@@ -135,6 +159,77 @@ class BreuschGodfreyTestResult(DiagnosticResult):
     """
 
     nlags: int
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class JarqueBeraTestResult(ChiSquareFResult):
+    """Result of `OLSResults.jarque_bera_test()`.
+
+    `distribution` is always `"chi2"`, `df` is always 2 and `df_denom` is
+    always `None`. `skewness` and `kurtosis` are those of the residuals,
+    centered at their mean.
+
+    Attributes:
+        skewness: Skewness of the residuals (0 for a symmetric
+            distribution).
+        kurtosis: Kurtosis of the residuals, not the excess kurtosis: it
+            is 3 for a normal distribution.
+    """
+
+    skewness: float
+    kurtosis: float
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ResetTestResult(ChiSquareFResult):
+    """Result of `OLSResults.reset_test()`.
+
+    `df` is the rank of the added columns (the numerator degrees of
+    freedom of the F test, and the chi-squared degrees of freedom of the
+    LM test). It is smaller than `len(powers)` when a power is dropped:
+    a column that is a linear combination of the model's columns or of an
+    earlier power (for example when the fitted values take only a few
+    distinct values) adds no information and is listed in
+    `dropped_powers`.
+
+    Attributes are read-only, but `powers` and `dropped_powers` are plain
+    lists: do not modify them in place, and note that the instance is
+    therefore not hashable. `to_dict()` returns copies.
+
+    Attributes:
+        powers: The powers of the fitted values that were requested, in
+            the given order.
+        dropped_powers: Powers whose column was left out because it adds
+            no rank.
+    """
+
+    powers: list[int]
+    dropped_powers: list[int]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class DurbinWatsonTestResult(DiagnosticResult):
+    """Result of `OLSResults.durbin_watson_test()`.
+
+    `statistic` is the Durbin-Watson `d` (near 2 without serial
+    correlation, near 0 for positive and near 4 for negative first-order
+    autocorrelation). The statistic is not chi-squared or F distributed,
+    so the result has no `df` or `df_denom`. `distribution` is
+    `"dw_exact"` for `method="exact"` and `"normal"` for
+    `method="normal"`.
+
+    Attributes:
+        distribution: `"dw_exact"` or `"normal"`.
+        nobs: Number of observations.
+        method: How the p-value was computed: `"exact"` or `"normal"`.
+        alternative: The alternative hypothesis: `"greater"` (positive
+            autocorrelation), `"less"` or `"two-sided"`.
+    """
+
+    distribution: Literal["dw_exact", "normal"]
+    nobs: int
+    method: Literal["exact", "normal"]
+    alternative: Literal["greater", "less", "two-sided"]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -153,7 +248,12 @@ class CraggDonaldResult:
 
     The critical values are tabulated for a limited number of endogenous
     variables and excluded instruments. Outside the table the statistic is
-    still valid and the corresponding field is `None`.
+    still valid and the corresponding field is `None`. With more than 30
+    excluded instruments the critical values are `None` and are not
+    extrapolated; they are taken from Tables 1 and 2 of the working-paper
+    version of Stock and Yogo (2005), NBER Technical Working Paper 284
+    (https://www.nber.org/papers/t0284), which stop at 30 excluded
+    instruments.
 
     Attributes are read-only, but the critical values are plain dicts: do
     not modify them in place, and note that the instance is therefore not
@@ -183,7 +283,54 @@ class CraggDonaldResult:
     tsls_size_critical_values: dict[float, float] | None
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain `dict` (the critical-value keys are numbers; see the class note).
+        """Return the result as a plain `dict`.
+
+        Returns:
+            A dictionary with one key per field.
+        """
+        return asdict(self)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CutpointIdentificationResult:
+    """Result of `cutpoint_identification_check()` of `OrderedLogitResults`
+    and `OrderedProbitResults`.
+
+    The check compares the standard error of each cutpoint with the range
+    of the fitted linear index (the largest minus the smallest `x'b` over
+    the estimation sample). If a cutpoint lies between categories that are
+    far apart in the index, the likelihood is almost flat in that cutpoint:
+    the gradient is below `tol` long before the maximum, and the cutpoint
+    and its standard error change with `tol` and with the solver, while the
+    log-likelihood and the slopes barely change. A standard error as wide
+    as the whole range of the index means that the data do not pin the
+    cutpoint down, so do not read it or its test as informative. This is a
+    diagnostic, not a hypothesis test: it has no p-value, so it does not
+    share `DiagnosticResult`.
+
+    Attributes are read-only, but `se_ratio` and `flagged` are plain
+    containers: do not modify them in place, and note that the instance is
+    therefore not hashable. `to_dict()` returns copies.
+
+    Attributes:
+        se_ratio: For each cutpoint name (`"1|2"`), its standard error
+            divided by the range of the linear index. `inf` if the index
+            has no spread.
+        max_se_ratio: The largest value in `se_ratio`.
+        threshold: The value from which a cutpoint is flagged (1.0).
+        flagged: Names of the cutpoints with `se_ratio >= threshold`, in
+            the order of the cutpoints.
+        is_flagged: `True` if `flagged` is not empty.
+    """
+
+    se_ratio: dict[str, float]
+    max_se_ratio: float
+    threshold: float
+    flagged: list[str]
+    is_flagged: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the result as a plain `dict`.
 
         Returns:
             A dictionary with one key per field.
@@ -232,7 +379,7 @@ class KleibergenPaapResult:
     n_excluded: int
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain `dict` (JSON-ready).
+        """Return the result as a plain `dict`.
 
         Returns:
             A dictionary with one key per field.
@@ -247,12 +394,16 @@ class EffectiveFResult:
     The effective F statistic of Montiel Olea and Pflueger (2013) is a
     weak-instrument statistic for one endogenous variable that stays valid
     under heteroskedasticity, clustering and autocorrelation. Compare it
-    with a critical value: if `statistic` exceeds the critical value for
-    `tau`, the null that the worst-case Nagar bias of 2SLS exceeds `tau`
-    times a worst-case benchmark (the bias when the instruments are
-    uninformative and the two errors are perfectly correlated; with
-    homoskedastic errors, the OLS bias) is rejected at level `alpha`. The
-    critical values are keyed by `tau` (0.05, 0.10, 0.20, 0.30).
+    with a critical value: a `statistic` above the critical value for
+    `tau` is evidence that the instruments are not weak at that `tau`.
+    The critical values are keyed by `tau` (0.05, 0.10, 0.20, 0.30).
+
+    Precisely, the null hypothesis is that the worst-case Nagar bias of
+    2SLS exceeds `tau` times a worst-case benchmark, and exceeding the
+    critical value rejects it at level `alpha`. The benchmark is the bias
+    when the instruments are uninformative and the two errors are
+    perfectly correlated; with homoskedastic errors it is the OLS bias.
+
     `critical_values`, when not `None`, is the sharper set;
     `simplified_critical_values` is always available and is conservative.
     With one excluded instrument 2SLS has no finite mean, and with two no
@@ -290,7 +441,7 @@ class EffectiveFResult:
     bias_bound: float | None
 
     def to_dict(self) -> dict[str, Any]:
-        """Return the result as a plain `dict` (the critical-value keys are numbers; see the class note).
+        """Return the result as a plain `dict`.
 
         Returns:
             A dictionary with one key per field.
@@ -299,7 +450,7 @@ class EffectiveFResult:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class CStatisticResult(DiagnosticResult):
+class CStatisticResult(ChiSquareFResult):
     """Result of `IVResults.c_stat()` and `FEIVResults.c_stat()`.
 
     The C statistic (difference-in-Hansen test) is the difference of the

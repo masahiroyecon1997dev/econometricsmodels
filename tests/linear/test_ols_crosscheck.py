@@ -29,7 +29,11 @@ classical/HC0-3/clusterはRとほぼ機械精度で一致する（実測で相�
 `run_lm_predict_crosscheck.R`（`fitted()`・`predict(model, newdata=...)`）を使い、
 全シナリオで`predict(new_data=None)`（学習データの予測値）を、baselineシナリオのみ
 `predict(new_data=...)`（新規データの予測値、列順を入れ替えて列名マッチングも確認）を
-crosscheckする。
+crosscheckする。`augment(interval=...)`の信頼区間・予測区間も、Rの
+`predict(model, interval=...)`と照合する（`cov_type="classical"`だけ。`predict.lm`は
+ロバストな共分散の区間を持たない。全シナリオの学習データで既定の水準、baselineは新規データ・
+非既定の水準・`fit()`のオプションの水準も）。ロバストな共分散の信頼区間は
+`test_ols_api.py`でstatsmodelsの標準誤差と照合する。
 
 `include_intercept=False`（切片なし）・`confidence_level`非既定は、baseline
 シナリオのみで全cov_type（classical/HC0-3/cluster/HAC）と組み合わせてRとも
@@ -54,7 +58,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -64,7 +67,7 @@ from _assertions import (
     assert_dict_close,
     assert_fields_close,
 )
-from _constants import DATA_DIR, MROZ_X
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
     ROW_TIME,
@@ -80,18 +83,20 @@ from benchmark.linear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
+    PREDICT_INTERVAL_LEVEL_DEFAULT,
+    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
     PREDICT_NEW_DATA,
+    WOOLDRIDGE_CASES,
+    WOOLDRIDGE_HAC_CASES,
 )
 from benchmark.linear.constants import (
     NUMERIC_SCENARIOS as SYNTHETIC_SCENARIOS,
 )
-
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "ols_crosscheck.json"
+from benchmark.linear.datasets import (
+    with_wage1_region,
 )
+
+FIXTURE_PATH = BENCHMARKS_DIR / "ols_crosscheck.json"
 
 # classical/HC0-3/clusterはRとほぼ機械精度で一致する（実測で相対誤差1e-14程度）。
 # testing-policy.md「許容誤差」の基本方針（相対誤差1e-8）と揃え、statsmodelsと
@@ -184,7 +189,7 @@ def test_predict_none_matches_r_fitted_values(crosscheck, scenario):
     x_cols = [c for c in df.columns if c not in ("y", "weight")]
     res = OLS(with_row_time(df), y="y", x=x_cols).fit()
 
-    predicted = res.predict()
+    predicted = res.predict().to_list()
     ref = crosscheck["synthetic"][scenario]["predict"]["fitted"]
 
     assert len(predicted) == len(ref)
@@ -207,7 +212,7 @@ def test_predict_new_data_matches_r(crosscheck):
             "x2": PREDICT_NEW_DATA["x2"],
         }
     )
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
     ref = crosscheck["synthetic"]["baseline"]["predict"]["predicted"]
 
     assert len(predicted) == len(ref)
@@ -215,6 +220,97 @@ def test_predict_new_data_matches_r(crosscheck):
         _assert_close(
             our_val, ref_val, f"baseline/predict(new_data)/R row {i}"
         )
+
+
+INTERVAL_KINDS = ("confidence", "prediction")
+
+
+def _assert_interval_close(augmented, ref: dict, label: str) -> None:
+    """`augment(interval=...)`の`lower`・`upper`が、Rの`predict.lm(interval=)`の
+    `lwr`・`upr`と一致すること。
+    """
+    assert augmented.height == len(ref["lower"]) == len(ref["upper"])
+    for i, (lower, upper) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(lower, ref["lower"][i], f"{label}/lower row {i}")
+        _assert_close(upper, ref["upper"][i], f"{label}/upper row {i}")
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+@pytest.mark.parametrize("scenario", SYNTHETIC_SCENARIOS)
+def test_augment_interval_matches_r(crosscheck, scenario, kind):
+    """`augment(interval=...)`の学習データの信頼区間・予測区間がRの
+    `predict(model, interval=...)`と一致すること（`cov_type="classical"`、既定の水準）。
+    """
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    res = OLS(with_row_time(df), y="y", x=x_cols).fit()
+
+    ref = crosscheck["synthetic"][scenario]["predict"]["intervals"][
+        str(PREDICT_INTERVAL_LEVEL_DEFAULT)
+    ]["training"][kind]
+
+    _assert_interval_close(
+        res.augment(interval=kind), ref, f"{scenario}/augment({kind})/R"
+    )
+
+
+@pytest.mark.parametrize("on_new_data", [True, False])
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+@pytest.mark.parametrize(
+    "level",
+    [PREDICT_INTERVAL_LEVEL_DEFAULT, PREDICT_INTERVAL_LEVEL_NON_DEFAULT],
+)
+def test_augment_interval_baseline_matches_r(
+    crosscheck, level, kind, on_new_data
+):
+    """baselineの新規データ（列順を入れ替えて渡す）と学習データで、既定と非既定の水準の
+    区間がRの`predict(model, newdata=..., interval=..., level=...)`と一致すること。
+    水準は`confidence_level`で指定する。
+    """
+    df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
+    res = OLS(with_row_time(df), y="y", x=["x1", "x2", "x3"]).fit()
+    entry = crosscheck["synthetic"]["baseline"]["predict"]["intervals"][
+        str(level)
+    ]
+    if on_new_data:
+        new_data = pl.DataFrame(
+            {name: PREDICT_NEW_DATA[name] for name in ("x3", "x1", "x2")}
+        )
+        augmented = res.augment(
+            new_data=new_data, interval=kind, confidence_level=level
+        )
+        ref = entry["new"][kind]
+    else:
+        augmented = res.augment(interval=kind, confidence_level=level)
+        ref = entry["training"][kind]
+
+    _assert_interval_close(
+        augmented, ref, f"baseline/augment({kind}, {level}, {on_new_data})/R"
+    )
+
+
+def test_augment_interval_default_level_follows_fit_option(crosscheck):
+    """`confidence_level`を省くと`fit()`のオプションの水準を使うこと
+    （`OLSOptions(confidence_level=0.9)`で当てはめ、Rの水準0.9の区間と一致する）。
+    """
+    df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
+    res = OLS(
+        with_row_time(df),
+        y="y",
+        x=["x1", "x2", "x3"],
+        options=OLSOptions(
+            confidence_level=PREDICT_INTERVAL_LEVEL_NON_DEFAULT
+        ),
+    ).fit()
+    ref = crosscheck["synthetic"]["baseline"]["predict"]["intervals"][
+        str(PREDICT_INTERVAL_LEVEL_NON_DEFAULT)
+    ]["training"]["prediction"]
+
+    _assert_interval_close(
+        res.augment(interval="prediction"), ref, "baseline/augment/fit level/R"
+    )
 
 
 def test_cluster_matches_r(crosscheck):
@@ -495,13 +591,6 @@ def test_hac_lags_matches_r(crosscheck, hac_lags):
 # ── 凍結フィクスチャとの数値照合（実データ） ──────────────────────────
 
 
-WOOLDRIDGE_DATASETS = {
-    "wage1": ("lwage", ["educ", "exper", "tenure"]),
-    "gpa2": ("colgpa", ["sat", "hsperc", "tothrs"]),
-    "mroz": ("inlf", MROZ_X),
-}
-
-
 @pytest.fixture(scope="module")
 def load_wooldridge():
     """`wooldridge_loader`（`tests/support/_helpers.py`）参照。複数データセット名を
@@ -511,11 +600,11 @@ def load_wooldridge():
 
 
 @pytest.mark.parametrize("cov_type", NON_HAC_COV_TYPES)
-@pytest.mark.parametrize("dataset_name", list(WOOLDRIDGE_DATASETS))
+@pytest.mark.parametrize("dataset_name", list(WOOLDRIDGE_CASES))
 def test_wooldridge_matches_r(
     crosscheck, load_wooldridge, dataset_name, cov_type
 ):
-    y, x = WOOLDRIDGE_DATASETS[dataset_name]
+    y, x = WOOLDRIDGE_CASES[dataset_name]
     df = load_wooldridge(dataset_name)
     options = OLSOptions(cov_type=cov_type)
     res = OLS(with_row_time(df), y=y, x=x, options=options).fit()
@@ -538,22 +627,13 @@ def test_wooldridge_wage1_region_cluster_matches_r(
     実データに由来するグループ構造での検証。
     """
     df = load_wooldridge("wage1")
-    region = (
-        pl.when(pl.col("northcen") == 1)
-        .then(pl.lit("northcen"))
-        .when(pl.col("south") == 1)
-        .then(pl.lit("south"))
-        .when(pl.col("west") == 1)
-        .then(pl.lit("west"))
-        .otherwise(pl.lit("northeast"))
-        .alias("region")
-    )
-    df = df.with_columns(region)
+    wage1_y, wage1_x = WOOLDRIDGE_CASES["wage1"]
+    df = with_wage1_region(df)
     options = OLSOptions(cov_type="cluster", cluster="region")
     res = OLS(
         with_row_time(df),
-        y="lwage",
-        x=["educ", "exper", "tenure"],
+        y=wage1_y,
+        x=wage1_x,
         options=options,
     ).fit()
 
@@ -573,14 +653,15 @@ def test_wooldridge_prminwge_hac_matches_r(crosscheck, load_wooldridge):
     `test_ols_reference.py::test_wooldridge_prminwge_hac_matches_statsmodels`）。
     """
     df = load_wooldridge("prminwge")
+    y, x = WOOLDRIDGE_HAC_CASES["prminwge"]
     ref = crosscheck["wooldridge"]["prminwge"]["hac"]
     options = OLSOptions(
         cov_type="hac", hac_lags=ref["hac_lag"], hac_time=ROW_TIME
     )
     res = OLS(
         with_row_time(df),
-        y="lprepop",
-        x=["lmincov", "lusgnp"],
+        y=y,
+        x=x,
         options=options,
     ).fit()
 

@@ -11,6 +11,13 @@ FE-2SLSの参照（R fixest: `fe_iv.json`、R plm: `fe_iv_plm_crosscheck.json`�
 - **丁度識別のとき**: どの重みでも共分散は重みの行列に依らない。`just_identified`の1-wayの全`cov_type`で、
   `two_step`の`cluster`・`robust`重みも比べる。
 
+丁度識別のHC2・HC3は、R `ivreg` + `sandwich`（`fe_iv_dummy_crosscheck.json`）と比べる
+（`reduction_hc_cases()`。過剰識別はFE-2SLSと同じレバレッジの定義ではないので還元できない）。
+
+`n_obs`・`df_model`・`df_resid`・吸収した効果の数（fixest）と`df_resid`（plm）も、還元した値と同じ。
+R²（within・between・overall）は還元で比べられない: fixestのR²は構造残差でなく第2段階の残差で作るので、
+FE-2SLSの構造残差のR²と定義が違う（`docs/guide/verification-details.md`のR²の項）。
+
 この還元は、主リファレンス（`IVGMM`）が持たないDK・時点クラスター・入れ子のクラスターの小標本補正
 （手書きのスカラー、`K`の数え方を含む）と、Hansen Jの`(n − n_absorbed)/n`の再スケールを、
 fixestの値により独立に確かめる。
@@ -24,19 +31,25 @@ from _assertions import (
     assert_cov_params_close,
     assert_dict_close,
 )
-from _fe_iv_gmm_helpers import FIXTURE_DIR, fit_case, leaf
+from _constants import BENCHMARKS_DIR
+from _fe_iv_gmm_helpers import fit_case, leaf
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
-from benchmark.panel.fe_iv_cases import plm_cases
-from benchmark.panel.fe_iv_gmm_cases import reduction_cases
+from benchmark.panel.fe_iv_cases import plm_cases, real_cases
+from benchmark.panel.fe_iv_gmm_cases import (
+    real_reduction_cases,
+    reduction_cases,
+    reduction_hc_cases,
+)
 
 _TOL = TOLERANCES["fe_iv_gmm_reduction"]
 RTOL, ATOL = _TOL["rtol"], _TOL["atol"]
 
-CASES = reduction_cases()
+# 合成データと実データ（`real_reduction_cases()`）。
+CASES = [*reduction_cases(), *real_reduction_cases()]
 # plmが参照にできる`cov_type`（`plm_cases()`のキー）。
-_PLM_PATHS = {case.path for case in plm_cases()}
+_PLM_PATHS = {case.path for case in [*plm_cases(), *real_cases("plm")]}
 REFERENCES = {
     "fixest": ("fe_iv.json", lambda case: True),
     "plm": (
@@ -44,6 +57,9 @@ REFERENCES = {
         lambda case: case.base.path in _PLM_PATHS,
     ),
 }
+# HC2・HC3の参照はR `ivreg` + `sandwich`（fixestがIVのHC2・HC3を持たず、plmは固定効果を
+# 含まない定義）。ダミー変数を明示した2SLSの凍結フィクスチャで、z統計量は持たない。
+HC_CASES = reduction_hc_cases()
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ────────────────────────
@@ -52,7 +68,7 @@ REFERENCES = {
 @pytest.fixture(scope="module")
 def fixtures() -> dict[str, dict]:
     return {
-        name: load_fixtures_with_cov(FIXTURE_DIR / file)
+        name: load_fixtures_with_cov(BENCHMARKS_DIR / file)
         for name, (file, _) in REFERENCES.items()
     }
 
@@ -63,10 +79,13 @@ def _cases(reference: str):
 
 
 class _Fe2slsLeaf:
-    """FE-2SLSの葉を`leaf()`で引けるようにする（`path`はFE-2SLSのケースのもの）。"""
+    """FE-2SLSの葉を`leaf()`で引けるようにする（`path`はFE-2SLSのケースのもの。`cov`を渡すと、
+    同じ構造の別の`cov_type`の葉を指す）。"""
 
-    def __init__(self, case) -> None:
-        self.path = case.base.path
+    def __init__(self, case, cov: str | None = None) -> None:
+        path = case.base.path
+        self.path = path if cov is None else (*path[:-1], cov)
+        self.is_real = case.base.is_real
 
 
 def _fe_iv_leaf(fixtures: dict, case) -> dict:
@@ -86,6 +105,8 @@ def test_the_reference_cases_are_not_empty(reference) -> None:
 def test_just_identified_fe_iv_gmm_reduces_to_fe_2sls(
     fixtures, reference, case
 ) -> None:
+    """`reduction_cases()`の全ケース（重みが`(Z'Z)⁻¹`の定数倍のとき、丁度識別のとき）の係数・標準誤差・
+    z統計量・共分散行列・観測数と自由度を、FE-2SLSの参照と比べる。"""
     res = fit_case(case)
     ref = _fe_iv_leaf(fixtures[reference], case)
     label = f"{case.label}/{reference}"
@@ -112,6 +133,14 @@ def test_just_identified_fe_iv_gmm_reduces_to_fe_2sls(
     assert_cov_params_close(
         res.cov_params, ref["cov_params"], label, rtol=RTOL
     )
+    # 自由度と観測数。GMMの`df_*`は吸収した効果の数を使い、FE-2SLSと同じ値になる。plmは`df_resid`だけを持つ。
+    assert res.df_resid == ref["df_resid"], f"{label}/df_resid"
+    if reference == "fixest":
+        # キーが無ければ失敗させる（再生成でキーが落ちても黙って通さない）。
+        assert res.n_obs == ref["n_obs"], f"{label}/n_obs"
+        assert res.df_model == ref["df_model"], f"{label}/df_model"
+        # 吸収した効果の数は結果の属性に無く、`df_model − 傾き係数の数`から求める（`df_model`の検査と同じ根拠）。
+        assert res.df_model - len(res.params) == ref["n_absorbed"], label
 
 
 @pytest.mark.parametrize(
@@ -122,10 +151,12 @@ def test_just_identified_fe_iv_gmm_reduces_to_fe_2sls(
 def test_hansen_j_of_a_classical_weight_is_the_fe_2sls_sargan(
     fixtures, case
 ) -> None:
-    """`one_step`と`classical`重みのHansen Jは、FE-2SLSのSargan（`fe_iv.json`の
-    `overid_statistic`。fixestの値に`(n − n_absorbed)/n`を掛けたもの）と同じ。丁度識別は`None`。"""
+    """`one_step`と`classical`重みのHansen Jは、FE-2SLSのSargan（`fe_iv.json`の同じ構造の
+    `classical`の`overid_statistic`。fixestの値に`(n − n_absorbed)/n`を掛けたもの）と同じ。
+    GMMのHansen Jは重みだけで決まるので、どの`cov_type`のケースも`classical`の葉と比べる。
+    丁度識別は`None`。"""
     res = fit_case(case)
-    ref = _fe_iv_leaf(fixtures["fixest"], case)
+    ref = leaf(fixtures["fixest"], _Fe2slsLeaf(case, "classical"))
     label = case.label
 
     if ref["overid_statistic"] is None:
@@ -146,4 +177,50 @@ def test_hansen_j_of_a_classical_weight_is_the_fe_2sls_sargan(
         f"{label}/sargan_p",
         rtol=_TOL["rtol_p_value"],
         atol=_TOL["atol_p_value"],
+    )
+
+
+@pytest.fixture(scope="module")
+def hc_fixtures() -> dict:
+    return load_fixtures_with_cov(
+        BENCHMARKS_DIR / "fe_iv_dummy_crosscheck.json"
+    )
+
+
+def test_the_hc2_hc3_reference_cases_are_not_empty() -> None:
+    assert HC_CASES
+    assert {c.base.cov.cov_type for c in HC_CASES} == {"hc2", "hc3"}
+
+
+@pytest.mark.parametrize("case", HC_CASES, ids=lambda case: case.label)
+def test_hc2_hc3_fe_iv_gmm_reduces_to_fe_2sls(hc_fixtures, case) -> None:
+    """丁度識別のHC2・HC3のGMMは、どの推定方式・重みでもFE-2SLSの係数・標準誤差・共分散行列と同じ。
+    参照はR `ivreg` + `sandwich`で、HC2・HC3を持つGMMのパッケージはないので、この還元が独立な参照になる。
+    過剰識別は還元できない（レバレッジがFE-2SLSは`X̂`、FE-GMMは`Z̃`のハット行列で、定義が違う）。"""
+    res = fit_case(case)
+    ref = _fe_iv_leaf(hc_fixtures, case)
+    label = f"{case.label}/ivreg"
+
+    assert list(res.params) == list(ref["params"]), label
+    assert_dict_close(
+        res.params, ref["params"], f"{label}/params", rtol=RTOL, atol=ATOL
+    )
+    assert_dict_close(
+        res.std_errors,
+        ref["std_errors"],
+        f"{label}/std_errors",
+        rtol=RTOL,
+        atol=ATOL,
+    )
+    assert_cov_params_close(
+        res.cov_params, ref["cov_params"], label, rtol=RTOL
+    )
+    # フィクスチャにz統計量は無い。z統計量は`β / SE`（分布だけがFE-2SLSのtと違う）なので、
+    # 参照の係数と標準誤差の比と比べる。
+    assert_dict_close(
+        res.test_stats,
+        {k: ref["params"][k] / ref["std_errors"][k] for k in ref["params"]},
+        f"{label}/test_stats",
+        rtol=RTOL,
+        atol=ATOL,
     )

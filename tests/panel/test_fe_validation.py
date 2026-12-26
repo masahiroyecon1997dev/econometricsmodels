@@ -15,11 +15,8 @@ n_periods=6）は`tests/panel/conftest.py`、`our_fit`ヘルパー（既定
 `x=["x1","x2"], effects=["entity"]`）は`tests/support/_fe_helpers.py`。
 
 Note:
-    `CLUSTER_REQUIRED`（OLS/WLS/IVが持つ「`cov_type='cluster'`なのに
-    クラスター列が一切無い」エラー）はFEには存在しない。`cluster=None`
-    は常に`effects`の先頭要素の列に自動フォールバックするため、この失敗経路が
-    構造的に到達不能（`engine_pybind/src/panel/fe.rs::resolve_fe_cov_type`
-    参照）。
+    `CLUSTER_REQUIRED`（`cov_type="cluster"`で`cluster`を省略。`effects`の
+    列は借用しない）は`tests/cross_method/test_effects_argument.py`が確認する。
 
     1-way/2-wayは`effects`の要素数（1/2）で直接決まるため、2-wayなのに
     時点列が無い状態はPython APIから作れない。
@@ -48,9 +45,13 @@ from econometricsmodels import (
     ValidationError,
 )
 
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 # `test_scale_variance_is_invariant_to_the_units`用（OLS/WLS/IVの同名テストと
 # 同じ全cov_type網羅、hc0はFE非対応のため除く）。
-COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster"]
+COV_TYPES = [c for c in PANEL_COV_TYPES if c != "dk"]
 
 
 # ── ValidationError（入力データ: 変数ロールの重複） ───────────────────
@@ -376,11 +377,7 @@ def test_insufficient_degrees_of_freedom_two_way_raises():
     """2-way: `df_model = k + n_entities + n_periods - 1`。
 
     entity 3×time 3のバランスパネル（n=9）・`x`4本（k=4）で
-    `df_model = 4 + 3 + 3 - 1 = 9 = n`。バランスパネルにしているのは、
-    2-way FEの自由度チェックより前に`UnbalancedPanelForTwoWay`の検証
-    （`within_transform_two_way`内）が走るため（別経路のエラーを誤って
-    踏まないように、`unbalanced_two_way`シナリオとは無関係に自前で
-    バランスさせる）。
+    `df_model = 4 + 3 + 3 - 1 = 9 = n`。
     """
     entities = [e for e in ("e1", "e2", "e3") for _ in range(3)]
     times = ["t1", "t2", "t3"] * 3
@@ -849,7 +846,7 @@ def test_many_regressors_dk_raises_validation_error(two_way):
         y="y",
         x=x_cols,
         effects=effects,
-        options=FEOptions(cov_type="cluster"),
+        options=FEOptions(cov_type="cluster", cluster="entity"),
     ).fit()
 
 
@@ -896,9 +893,9 @@ def test_two_group_split_degeneracy_raises_validation_error(
         FE(df, y="y", x=["x"], effects=effects, options=options).fit()
 
 
-def test_two_way_two_entity_default_cluster_raises_validation_error():
+def test_two_way_two_entity_entity_cluster_raises_validation_error():
     """2-way FEのwithin変換は各時点内でも和をゼロにするため、エンティティ
-    2つのパネルを既定のentityクラスタリングで推定すると、全時点が2クラスターに
+    2つのパネルを個体でクラスタリングして推定すると、全時点が2クラスターに
     1観測ずつになりクラスタースコアが恒等的にゼロになる（time方向の退化）。
     """
     df = pl.DataFrame(
@@ -910,7 +907,13 @@ def test_two_way_two_entity_default_cluster_raises_validation_error():
         }
     )
     with raises_error(ErrorCode.CLUSTER_TWO_GROUPS_DEGENERATE):
-        FE(df, y="y", x=["x"], effects=["entity", "time"]).fit()
+        FE(
+            df,
+            y="y",
+            x=["x"],
+            effects=["entity", "time"],
+            options=FEOptions(cov_type="cluster", cluster="entity"),
+        ).fit()
 
 
 @pytest.mark.parametrize(
@@ -942,12 +945,14 @@ def test_two_group_split_with_broken_pattern_is_accepted(options):
         ("dk", "cluster", "entity", 'cov_type="cluster"'),
         ("classical", "dk_time", "time", 'cov_type="dk"'),
         ("cluster", "dk_bandwidth", 2, 'cov_type="dk"'),
+        ("classical", "dk_kernel", "qs", 'cov_type="dk"'),
+        ("cluster", "dk_kernel", "bartlett", 'cov_type="dk"'),
     ],
 )
 def test_option_unused_by_cov_type_raises(
     fe_dataset, cov_type, option, value, condition
 ):
-    """選んだ`cov_type`で使われない`cluster`/`dk_time`/`dk_bandwidth`が
+    """選んだ`cov_type`で使われない`cluster`/`dk_time`/`dk_bandwidth`/`dk_kernel`が
     指定されたら黙って無視せず`ValidationError`。
     """
     # dkは時点列(`dk_time`)が必須なので、他のオプションの検証だけを見るため添える。
@@ -1006,7 +1011,9 @@ def test_scale_variance_is_invariant_to_the_units(fe_dataset, cov_type):
     df = fe_dataset.with_columns(
         (pl.col("x1") * 1e6).alias("x1"), (pl.col("x2") * 1e-3).alias("x2")
     )
-    options = FEOptions(cov_type=cov_type)
+    options = FEOptions(
+        cov_type=cov_type, cluster="entity" if cov_type == "cluster" else None
+    )
     assert_unit_change_invariant(
         lambda d: FE(
             d, y="y", x=["x1", "x2"], effects=["entity"], options=options

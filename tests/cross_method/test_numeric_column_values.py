@@ -1,18 +1,24 @@
-"""全手法共通の、数値列の欠損値（null）・NaN・無限大のテスト。
+"""全手法共通の、数値列の欠損値（null）・NaN・無限大と、値の大きさの窓のテスト。
 
 数値として使う列は手法・ロールごとに別の抽出箇所を通り、複数列を順に処理する
 ループもある。先頭の列だけを調べるループや、特定の列だけ検査を飛ばす経路を見逃さない
 ように、各手法が使う数値列の全てに、nullとNaNと±infを入れて確認する（`fit()`の
 `y`・`x`・IVの各変数、`predict()`・`augment()`の`new_data`の全ての`x`列）。
 キー列（`cluster`・`effects`・`dk_time`）は`test_key_columns.py`が担う。
+
+値の大きさの窓（最大絶対値が`[1e-70, 1e70]`の外の列を拒否する）は、下の「大きさの窓」の節が、
+`fit()`の使う数値列の全てと重み、境界の内側の尺度不変性、窓の対象外の列（`predict()`の
+`new_data`・時刻とクラスターのキー列）を確かめる。診断の`variables`は`test_ols_breusch_pagan.py`。
 """
 
 from __future__ import annotations
 
 import polars as pl
 import pytest
+from _assertions import assert_close
 from _dtype_helpers import make_frame
 from _errors import approx_param, raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -22,7 +28,11 @@ from econometricsmodels import (
     WLS,
     ErrorCode,
     FEIVOptions,
+    IVOptions,
     Logit,
+    OLSOptions,
+    OrderedLogit,
+    OrderedProbit,
     Probit,
     Tobit,
 )
@@ -83,7 +93,7 @@ def _assert_rejected(
 # 手法 → (`fit()`、使う数値列と、その列を渡した引数の組)。複数の`x`を渡し、後ろの列も確かめる。重み（WLS）は
 # 0以下・null・NaNを重み専用のメッセージで拒否するため、ここには含めない
 # （`test_wls_validation.py`の`test_non_positive_weight_raises`・`test_nan_weight_raises`・
-# `test_null_weight_raises`が担う）。
+# `test_null_weight_raises`が担う）。重みの大きさの窓は、下の「大きさの窓」の節が別に確かめる。
 FIT_CASES = {
     "OLS": (
         lambda d: OLS(d, "y", ["x1", "x2"]).fit(),
@@ -104,6 +114,14 @@ FIT_CASES = {
     "Tobit": (
         lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
         [("yc", "y"), ("x1", "x"), ("x2", "x")],
+    ),
+    "OrderedLogit": (
+        lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
+        [("yo", "y"), ("x1", "x"), ("x2", "x")],
+    ),
+    "OrderedProbit": (
+        lambda d: OrderedProbit(d, "yo", ["x1", "x2"]).fit(),
+        [("yo", "y"), ("x1", "x"), ("x2", "x")],
     ),
     # IVは役割ごとに別の抽出箇所を通る（被説明変数・内生・外生・操作変数）。
     "IV": (
@@ -194,6 +212,8 @@ FITTED = {
     "Logit": lambda d: Logit(d, "y01", ["x1", "x2"]).fit(),
     "Probit": lambda d: Probit(d, "y01", ["x1", "x2"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
+    "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
+    "OrderedProbit": lambda d: OrderedProbit(d, "yo", ["x1", "x2"]).fit(),
 }
 
 NEW_DATA_CASES = [
@@ -238,8 +258,259 @@ def test_new_data_with_valid_values_is_accepted(frame):
 
     for fit in FITTED.values():
         res = fit(frame)
-        assert len(res.predict(new_data=new_data)) == 5
+        prediction = res.predict(new_data=new_data)
+        # 順序モデルの`predict()`はカテゴリごとの確率の列の`dict`
+        columns = (
+            prediction.values()
+            if isinstance(prediction, dict)
+            else [prediction]
+        )
+        assert all(len(column) == 5 for column in columns)
         assert res.augment(new_data=new_data).height == 5
+
+
+# ── 大きさの窓: fit()の使う数値列の全て ───────────────────────────────
+
+# 列の最大絶対値が`[1e-70, 1e70]`の外なら拒否する。2乗した量（平方和・分散）が溢れる・潰れる
+# 領域を、誤った標準誤差を黙って返す代わりに入口で止める。窓は全手法・全数値列で共通。
+LOWER, UPPER = 1e-70, 1e70
+
+# 窓の外（境界の外側1%）と中（境界の内側1%）。
+OUTSIDE = [
+    pytest.param(1.01 * UPPER, id="too_large"),
+    pytest.param(0.99 * LOWER, id="too_small"),
+]
+INSIDE = [
+    pytest.param(0.99 * UPPER, id="upper_edge"),
+    pytest.param(1.01 * LOWER, id="lower_edge"),
+]
+
+
+def _with_max_abs(
+    frame: pl.DataFrame, column: str, target: float
+) -> pl.DataFrame:
+    """`column`を定数倍して、最大絶対値を`target`にする。"""
+    values = frame[column].cast(pl.Float64)
+    largest = values.abs().max()
+    return frame.with_columns((values * (target / largest)).alias(column))
+
+
+@pytest.mark.parametrize("target", OUTSIDE)
+@pytest.mark.parametrize(
+    ("method", "column", "argument"),
+    FIT_COLUMN_CASES,
+    ids=[f"{method}-{column}" for method, column, _ in FIT_COLUMN_CASES],
+)
+def test_column_outside_the_magnitude_window_raises_in_fit(
+    frame, method, column, argument, target
+):
+    """使う数値列のどれが窓の外でも、その列名・最大絶対値・窓の端で拒否する。"""
+    fit, _ = FIT_CASES[method]
+    df = _with_max_abs(frame, column, target)
+
+    with raises_error(
+        ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE,
+        column=column,
+        argument=argument,
+        data_argument="data",
+        value=approx_param(target),
+        lower=LOWER,
+        upper=UPPER,
+    ):
+        fit(df)
+
+
+# 尺度を変えても係数の検定統計量が変わらない列。`y`は、値そのものが意味を持つ二値・順序の
+# 被説明変数（`y01`・`yo`）を除く。Tobitの`yc`は0で打ち切るので、正の定数倍でも同じモデル。
+_NONLINEAR_BINARY_OR_ORDERED = {
+    "Logit",
+    "Probit",
+    "OrderedLogit",
+    "OrderedProbit",
+}
+INSIDE_CASES = [
+    (method, column)
+    for method, (_, columns) in FIT_CASES.items()
+    for column, argument in columns
+    if argument != "x" or column == "x1"
+    if not (argument == "y" and method in _NONLINEAR_BINARY_OR_ORDERED)
+]
+INSIDE_TOLERANCE = TOLERANCES["numeric_column_values"]
+
+
+@pytest.mark.parametrize("target", INSIDE)
+@pytest.mark.parametrize(
+    ("method", "column"),
+    INSIDE_CASES,
+    ids=[f"{method}-{column}" for method, column in INSIDE_CASES],
+)
+def test_column_inside_the_magnitude_window_gives_the_same_t_statistics(
+    frame, method, column, target
+):
+    """対照: 窓の端の内側まで列の尺度を変えても`fit()`が通り、検定統計量は尺度1のときと
+    同じ（標準誤差が`0`・`inf`になる誤りは、ここで検出される）。"""
+    fit, _ = FIT_CASES[method]
+    expected = {
+        r["param_name"]: r["test_stat"] for r in fit(frame).params_table()
+    }
+
+    scaled = fit(_with_max_abs(frame, column, target))
+
+    for row in scaled.params_table():
+        assert_close(
+            row["test_stat"],
+            expected[row["param_name"]],
+            f"{method} {column} {row['param_name']}",
+            **INSIDE_TOLERANCE,
+        )
+
+
+@pytest.mark.parametrize("target", OUTSIDE)
+def test_weight_outside_the_magnitude_window_raises(frame, target):
+    """重みの列も窓の対象（WLSと、IVの`weight`オプション。`FIT_CASES`は重みを含まない）。"""
+    df = _with_max_abs(frame, "w", target)
+    where = {
+        "column": "w",
+        "data_argument": "data",
+        "value": approx_param(target),
+    }
+    with raises_error(
+        ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE, argument="weight", **where
+    ):
+        WLS(df, "y", ["x1", "x2"], "w").fit()
+    with raises_error(
+        ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE, argument="weight", **where
+    ):
+        IV(
+            df, "y", ["x2"], ["x1"], ["z", "z2"], options=IVOptions(weight="w")
+        ).fit()
+
+
+@pytest.mark.parametrize("target", INSIDE)
+def test_weight_inside_the_magnitude_window_gives_the_same_t_statistics(
+    frame, target
+):
+    """対照: 重みを定数倍しても結果は変わらない（窓の端の内側まで）。"""
+    options = IVOptions(weight="w")
+    cases = [
+        lambda d: WLS(d, "y", ["x1", "x2"], "w").fit(),
+        lambda d: IV(
+            d, "y", ["x2"], ["x1"], ["z", "z2"], options=options
+        ).fit(),
+    ]
+    varying = frame.with_columns((1.0 + pl.col("x1") ** 2).alias("w"))
+    for fit in cases:
+        expected = {
+            r["param_name"]: r["test_stat"]
+            for r in fit(varying).params_table()
+        }
+        scaled = fit(_with_max_abs(varying, "w", target))
+        for row in scaled.params_table():
+            assert_close(
+                row["test_stat"],
+                expected[row["param_name"]],
+                f"weight {row['param_name']}",
+                **INSIDE_TOLERANCE,
+            )
+
+
+def test_all_zero_column_is_not_rejected_by_the_magnitude_window(frame):
+    """全ゼロの列は窓の外とはみなさない。別の検査が、列ごとの理由で拒否する。"""
+    with raises_error(ErrorCode.DESIGN_MATRIX_SINGULAR):
+        OLS(
+            frame.with_columns(pl.lit(0.0).alias("x1")), "y", ["x1", "x2"]
+        ).fit()
+    with raises_error(ErrorCode.OUTCOME_CONSTANT, column="y"):
+        OLS(frame.with_columns(pl.lit(0.0).alias("y")), "y", ["x1"]).fit()
+    with raises_error(ErrorCode.WEIGHT_NOT_POSITIVE):
+        WLS(frame.with_columns(pl.lit(0.0).alias("w")), "y", ["x1"], "w").fit()
+
+
+def test_a_few_tiny_values_in_a_well_scaled_column_are_accepted(frame):
+    """窓は最大絶対値で判定する。一部の値だけが極小でも、2乗が0になるだけで結果は変わらない。"""
+    tiny = frame["x1"].cast(pl.Float64).scatter(3, 1e-200)
+    expected = OLS(frame.with_columns(tiny.alias("x1")), "y", ["x1"]).fit()
+    zeroed = OLS(
+        frame.with_columns(tiny.scatter(3, 0.0).alias("x1")), "y", ["x1"]
+    ).fit()
+
+    for name, value in expected.params.items():
+        assert_close(
+            value,
+            zeroed.params[name],
+            f"params {name}",
+            **INSIDE_TOLERANCE,
+        )
+
+
+# ── 大きさの窓: 対象外の列 ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("scale", [1e100, 1e-100], ids=["large", "small"])
+def test_key_columns_are_not_subject_to_the_magnitude_window(frame, scale):
+    """時刻（`hac_time`）とクラスターのキー列は数値として使わず、順位・ラベルとして扱うので、
+    値が窓の外でも通る。"""
+    keyed = frame.with_columns(
+        (pl.col("t").cast(pl.Float64) * scale).alias("time_key"),
+        ((pl.col("cluster") + 1).cast(pl.Float64) * scale).alias("group_key"),
+    )
+    # 時刻は行ごとに異なる必要があるので、1つのエンティティの時系列だけを使う。
+    one_entity = keyed.filter(pl.col("entity") == 0)
+
+    OLS(
+        one_entity,
+        "y",
+        ["x1"],
+        options=OLSOptions(cov_type="hac", hac_lags=1, hac_time="time_key"),
+    ).fit()
+    OLS(
+        keyed,
+        "y",
+        ["x1"],
+        options=OLSOptions(cov_type="cluster", cluster="group_key"),
+    ).fit()
+
+
+# ── 大きさの窓: predict()・augment()のnew_dataは対象外 ──────────────────
+
+# 手法ごとに、`predict()`が返す値は`x'β`の符号で決まるので、上側と下側を別々に確かめる。
+NEW_DATA_VALUES = [
+    pytest.param(1e100, id="large"),
+    pytest.param(-1e100, id="large_negative"),
+    pytest.param(1e-100, id="small"),
+]
+
+
+@pytest.mark.parametrize("value", NEW_DATA_VALUES)
+@pytest.mark.parametrize("method", list(FITTED))
+def test_new_data_outside_the_magnitude_window_is_accepted(
+    frame, method, value
+):
+    """新しいデータは有限なら受け付ける（`x'β`が飽和した予測値を返す用途があり、2乗を作らない）。"""
+    res = FITTED[method](frame)
+    new_data = pl.DataFrame({"x1": [value, value], "x2": [value, 0.0]})
+
+    res.predict(new_data=new_data)
+    assert res.augment(new_data=new_data).height == 2
+
+
+@pytest.mark.parametrize("bad", BAD_VALUES)
+@pytest.mark.parametrize("method", list(FITTED))
+def test_new_data_still_rejects_non_finite_values_outside_the_window(
+    frame, method, bad
+):
+    """窓を外しても、欠損値・NaN・無限大の検査は残る（極端な値と一緒でも同じ列名で拒否する）。"""
+    res = FITTED[method](frame)
+    new_data = pl.DataFrame({"x1": [1e100, 1.0], "x2": [1.0, 1.0]})
+
+    _assert_rejected(
+        lambda: res.predict(new_data=_break(new_data, "x1", bad, 1)),
+        "x1",
+        "x",
+        "new_data",
+        bad,
+        1,
+    )
 
 
 # ── 非有限値の件数 ────────────────────────────────────────────────────

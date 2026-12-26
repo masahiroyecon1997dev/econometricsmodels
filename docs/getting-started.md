@@ -58,7 +58,7 @@ const   0.14   0.135253
 x1      1.96  0.0444222
 ```
 
-A result with more than ten coefficients (counting `const`, and `sigma` for Tobit) shows the first nine rows, a line such as `... (2 more)`, and the last row, so a final parameter such as Tobit's `sigma` is always visible.
+A result with more than ten coefficients (counting `const`, Tobit's `sigma` and the cutpoints of OrderedLogit and OrderedProbit) shows the first nine rows, a line such as `... (2 more)`, and the last row, so a final parameter such as Tobit's `sigma` is always visible.
 
 To use the values in code, read them from the result. Coefficient-level results are dictionaries keyed by coefficient name. For a row-oriented listing, for example for a REST API response, use `params_table()`, which is a plain list of dictionaries that can be passed to polars or `json.dumps`.
 
@@ -73,8 +73,8 @@ Every method's results share these fields (except where the table says otherwise
 |---|---|
 | `params`, `std_errors`, `test_stats`, `p_values` | `dict` keyed by coefficient name |
 | `conf_int` | `dict` of `(lower, upper)` keyed by coefficient name |
-| `cov_params` | Covariance matrix of the coefficients under `cov_type`: a `dict` of `dict`s keyed by coefficient name on both axes (Tobit also has `"sigma"` as the last row and column) |
-| `param_names` | The coefficient names, in order (`"const"` first when there is an intercept) |
+| `cov_params` | Covariance matrix of the coefficients under `cov_type`: a `dict` of `dict`s keyed by coefficient name on both axes (Tobit also has `"sigma"` as the last row and column; OrderedLogit and OrderedProbit have their cutpoints after the coefficients) |
+| `param_names` | The coefficient names, in order (`"const"` first when there is an intercept; Tobit ends with `"sigma"`, and OrderedLogit and OrderedProbit end with their cutpoints) |
 | `stat_dist`, `stat_df` | The distribution behind `test_stats` and `p_values` (`"t"` or `"normal"`) and its degrees of freedom (`None` for the normal distribution) |
 | `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom |
 | `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV and FEIV) |
@@ -104,7 +104,15 @@ print(logit_result.predict())  # fitted probabilities
 print(logit_result.marginal_effects())  # dy/dx with delta-method standard errors
 ```
 
-Methods with extra inputs add arguments: `IV` takes `x_exog`, `x_endog` and `instruments`, `WLS` takes `weight`, and the panel models `FE`, `FEIV` and `RE` take `effects`, a list of columns (the entity first, then the time period; `FE` and `FEIV` accept up to five, `RE` up to two); `FEIV` takes `x_exog`, `x_endog` and `instruments` as well. Columns that define the model are arguments; everything optional, including optional columns such as `cluster`, goes in the options object. [Arguments and options](guide/api-conventions.md) gives the rule and lists the arguments of every model.
+Methods with extra inputs add arguments:
+
+- `IV` takes `x_exog`, `x_endog` and `instruments` in place of `x`.
+- `WLS` takes `weight`.
+- The panel models `FE`, `FEIV` and `RE` take `effects`, a list of columns: the entity first, then the time period (`FE` and `FEIV` accept up to five, `RE` up to two). `FEIV` takes `x_exog`, `x_endog` and `instruments` as well.
+
+Columns that define the model are arguments; everything optional, including optional columns such as `cluster`, goes in the options object. [Arguments and options](guide/api-conventions.md) gives the rule and lists the arguments of every model.
+
+The default `cov_type` is `"classical"` in every model. For panel data, classical standard errors are typically too small, so consider `cov_type="cluster"` with `cluster`. The *Options at a glance* table on each method's *Options and results* page lists the available types.
 
 ## Handling errors
 
@@ -137,10 +145,18 @@ for columns in (["x1", "x2"], ["x1", "x1_twice"]):
             print("Collinear columns:", e.params["columns"])
 ```
 
+The loop prints:
+
+```text
+COLUMN_NOT_FOUND {'column': 'x2', 'argument': 'x', 'data_argument': 'data'}
+Input error: Column 'x2' (given as x) does not exist in data. Check the spelling against data.columns.
+Collinear columns: ['x1', 'x1_twice']
+```
+
 Missing values are never dropped for you and collinear columns are never removed: see [Validation and errors](guide/validation.md#reading-an-error) for what an exception contains and why input is rejected rather than repaired, and [Error codes](guide/error-codes.md) for every `code`.
 
 ## Every method
 
-Each method has three pages: a short **usage** guide with examples, the **options and results** reference (what each option does and which fields a result has), and the **definitions** (the formulas, covariance types and test distributions). The [table of methods on the home page](index.md#supported-methods) says when to use each one and links to its pages.
+Every method has a usage guide, an options and results reference and a definitions page. The [table of methods on the home page](index.md#supported-methods) says when to use each one and links to its pages.
 
-The Guides cover [how arguments and options are named and placed](guide/api-conventions.md), the data the estimators accept ([Accepted data](guide/accepted-data.md)), validation and errors, how the test distributions compare with other packages, and how to [pickle and copy](guide/pickling.md) options and results. For categorical regressors, build the dummy columns explicitly; see [OLS: Categorical regressors](usage/ols.md#categorical-regressors-dummy-variables), which applies to every method.
+The Guides cover [how arguments and options are named and placed](guide/api-conventions.md), the data the estimators accept ([Accepted data](guide/accepted-data.md)), [validation and errors](guide/validation.md), [how the test distributions compare with other packages](guide/inference-conventions.md), and how to [pickle and copy](guide/pickling.md) options and results. For categorical regressors, build the dummy columns explicitly; see [OLS: Categorical regressors](usage/ols.md#categorical-regressors-dummy-variables), which applies to every method.

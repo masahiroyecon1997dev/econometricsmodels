@@ -61,7 +61,6 @@ wagepan（T=8）は`WAGEPAN_X`が3変数で`T-1=7 > q=3`のため対象に含み
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -71,7 +70,7 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _panel_helpers import bandwidth_cases, x_columns
@@ -83,26 +82,23 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
+    three_group_labels,
+    two_group_labels,
 )
 from benchmark.panel.cluster_cases import K1_CSV, cluster_imbalanced_frame
-from benchmark.panel.fixtures.generate_fe_crosscheck_fixtures import (
-    COV_TYPES,
+from benchmark.panel.fe_cases import (
+    CROSSCHECK_COV_TYPES,
     DK_EXPLICIT_BANDWIDTHS,
+    FE_SCENARIOS,
     ROBUST_BOUNDARY_COV_TYPES,
     SCENARIO_COV_TYPES,
     TWO_WAY_CLUSTER_CASES,
-    WAGEPAN_COV_TYPES,
+    WAGEPAN_CROSSCHECK_COV_TYPES,
     dk_three_periods_frame,
     two_way_cluster_frame,
 )
-from benchmark.panel.fixtures.generate_fe_fixtures import FE_SCENARIOS
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "fe_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "fe_crosscheck.json"
 
 RTOL = TOLERANCES["fe_crosscheck"]["rtol"]
 ATOL = TOLERANCES["fe_crosscheck"]["atol"]
@@ -111,7 +107,7 @@ RTOL_P_VALUE = TOLERANCES["fe_crosscheck"]["rtol_p_value"]
 
 
 def _cov_types_for(scenario: str) -> list[str]:
-    return SCENARIO_COV_TYPES.get(scenario, COV_TYPES)
+    return SCENARIO_COV_TYPES.get(scenario, CROSSCHECK_COV_TYPES)
 
 
 ONE_WAY_CASES = [
@@ -177,6 +173,7 @@ def _effects(
 def _options(
     cov_type: str,
     *,
+    entity: str = "entity",
     dk_bandwidth: int | None = None,
     dk_time: str = "time",
 ) -> FEOptions:
@@ -186,6 +183,8 @@ def _options(
     if cov_type == "dk":
         kwargs["dk_time"] = dk_time
         kwargs["dk_bandwidth"] = dk_bandwidth
+    if cov_type == "cluster":
+        kwargs["cluster"] = entity
     return FEOptions(cov_type=cov_type, **kwargs)
 
 
@@ -306,7 +305,7 @@ def test_cluster_imbalanced_matches_fixest(crosscheck):
 def test_cluster_g2_matches_fixest(crosscheck):
     """クラスタ数境界（G=2、q=1でG>q）の成功パスのfixestクロスチェック。"""
     df = pl.read_csv(DATA_DIR / K1_CSV)
-    groups = [str(i % 2) for i in range(df.height)]
+    groups = two_group_labels(df.height)
     df = df.with_columns(pl.Series("cluster_group", groups))
     options = FEOptions(cov_type="cluster", cluster="cluster_group")
     res = FE(df, y="y", x=["x1"], effects=["entity"], options=options).fit()
@@ -323,7 +322,7 @@ def test_cluster_g3_two_slopes_matches_fixest(crosscheck):
     `wald()`が分母自由度を`max(df2, df1+1)`に切り上げる境界で、本実装の
     `F(q, G-1)`のp値が正しいことを確認する（`cluster_g2`はq=1）。"""
     df = pl.read_csv(DATA_DIR / "fe_baseline.csv")
-    groups = [str(i % 3) for i in range(df.height)]
+    groups = three_group_labels(df.height)
     df = df.with_columns(pl.Series("cluster_group", groups))
     options = FEOptions(cov_type="cluster", cluster="cluster_group")
     res = FE(
@@ -441,10 +440,10 @@ def test_boundary_df1_two_way_matches_fixest(crosscheck):
 # ── 凍結フィクスチャとの数値照合（実データ: Wooldridge wagepan） ──────
 
 
-@pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
+@pytest.mark.parametrize("cov_type", WAGEPAN_CROSSCHECK_COV_TYPES)
 def test_wagepan_one_way_matches_fixest(crosscheck, cov_type):
     df = load_wooldridge_dataset("wagepan")
-    options = _options(cov_type, dk_time=WAGEPAN_TIME)
+    options = _options(cov_type, entity=WAGEPAN_ENTITY, dk_time=WAGEPAN_TIME)
     res = FE(
         df,
         y=WAGEPAN_Y,
@@ -460,10 +459,10 @@ def test_wagepan_one_way_matches_fixest(crosscheck, cov_type):
     )
 
 
-@pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
+@pytest.mark.parametrize("cov_type", WAGEPAN_CROSSCHECK_COV_TYPES)
 def test_wagepan_two_way_matches_fixest(crosscheck, cov_type):
     df = load_wooldridge_dataset("wagepan")
-    options = _options(cov_type, dk_time=WAGEPAN_TIME)
+    options = _options(cov_type, entity=WAGEPAN_ENTITY, dk_time=WAGEPAN_TIME)
     res = FE(
         df,
         y=WAGEPAN_Y,

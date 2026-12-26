@@ -11,10 +11,12 @@ use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
 use crate::panel::re::VarianceMethod;
 use crate::panel::re::test_support::*;
+use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::error::ErrorInfo;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn re_estimator_fit_rejects_time_invariant_regressor_collinear_with_intercept() {
@@ -142,7 +144,8 @@ fn two_way_dk_prevalidation_requires_more_periods_than_slopes() {
     let values: Vec<i128> = (0..24).map(|r| ((r % 4) as i128 + 1).min(3)).collect();
     let labels: Vec<String> = values.iter().map(|v| v.to_string()).collect();
     let dk = || ReCovType::Dk {
-        bandwidth: Some(1),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(1.0),
         time: TimeKeys::by_integer(labels.clone(), &values).unwrap(),
     };
     let err = ReEstimator::fit(
@@ -191,11 +194,15 @@ fn two_way_fit_rejects_unbalanced_panel_singletons_and_missing_time() {
     };
     let fit = |input| ReEstimator::fit(input, ReEffects::TwoWay, ReCovType::Classical, 0.95);
 
-    // 1行欠けた不均衡パネル。
-    assert!(matches!(
-        fit(build(&|r| r != 5, true)).unwrap_err(),
-        PanelError::UnbalancedPanelForTwoWay { .. }
-    ));
+    // 1行欠けた不均衡パネルは推定できる。
+    assert_eq!(
+        fit(build(&|r| r != 5, true))
+            .unwrap()
+            .estimator()
+            .input()
+            .nobs(),
+        23
+    );
     // 先頭エンティティが1観測だけ（singleton）。
     assert!(matches!(
         fit(build(&|r| r >= 4 || r == 0, true)).unwrap_err(),
@@ -308,6 +315,7 @@ fn re_estimator_fit_dk_rejects_time_of_wrong_length() {
         cov_type_reference_input(),
         ReEffects::OneWay,
         ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: TimeKeys::lexicographic(strings(&["1", "2", "3"])),
         },
@@ -328,7 +336,7 @@ fn re_estimator_fit_dk_rejects_time_of_wrong_length() {
 fn re_estimator_fit_hac_rejects_bandwidth_at_least_t_periods() {
     // `fit()`のdocコメントに明記した`PanelError::InvalidDkBandwidth`の伝播経路を固定する
     // （`resolve_dk_bandwidth`自体はFE側のテストでカバー済みだが、RE経由の配線は
-    // 別途確認する。`fe_estimator_fit_hac_rejects_bandwidth_at_least_t_periods`と
+    // 別途確認する。`fe_estimator_fit_hac_rejects_bandwidth_out_of_range`と
     // 同型）。t_periods=3（time∈{1,2,3}）に対しbandwidth=3（`>=t`）を指定する。
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let time = strings(&["1", "2", "3", "1", "2", "1", "2"]);
@@ -348,7 +356,8 @@ fn re_estimator_fit_hac_rejects_bandwidth_at_least_t_periods() {
         input,
         ReEffects::OneWay,
         ReCovType::Dk {
-            bandwidth: Some(3),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(3.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,
@@ -356,7 +365,10 @@ fn re_estimator_fit_hac_rejects_bandwidth_at_least_t_periods() {
 
     assert_eq!(
         result.unwrap_err(),
-        PanelError::InvalidDkBandwidth { bandwidth: 3, t: 3 }
+        PanelError::InvalidDkBandwidth {
+            bandwidth: 3.0,
+            t: 3
+        }
     );
 }
 
@@ -470,10 +482,9 @@ fn re_estimator_fit_reports_an_invalid_confidence_level_before_the_data_checks()
 
 #[test]
 fn re_estimator_fit_propagates_invalid_confidence_level_error() {
-    // `confidence_level`の範囲チェック（`(0, 1)`の範囲外）は、
-    // `swamy_arora_variance_components`内部の最初の委譲（`FeEstimator::fit`）が
-    // 真っ先に検証するため、`QuasiDemeanedRegressionFailed`ではなく
-    // `WithinRegressionFailed`として伝播する（`FeEstimator::fit`自身の
+    // `confidence_level`の範囲チェック（`(0, 1)`の範囲外）は、`fit_re`が冒頭の
+    // `validate_confidence_level`（`WithinRegressionFailed`で包む）で行うため、
+    // `QuasiDemeanedRegressionFailed`ではなく`WithinRegressionFailed`として伝播する（FEの
     // `fe_estimator_fit_propagates_invalid_confidence_level_error`と同型）。
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let x1 = vec![1.0, 2.0, 4.0, 2.0, 3.0, 5.0, 6.0];
@@ -539,6 +550,24 @@ fn re_estimator_fit_passes_outcome_constant_within_entity_through_without_a_stag
         result.unwrap_err(),
         PanelError::OutcomeConstantWithinEntity {
             column: "y".to_string()
+        }
+    );
+}
+
+/// `cluster`の省略は`effects`の列で補わず、案内に`effects`の1つ目の列名を載せたエラーにする。
+#[test]
+fn a_cluster_covariance_without_groups_is_rejected() {
+    let result = ReEstimator::fit(
+        cov_type_reference_input(),
+        ReEffects::OneWay,
+        ReCovType::Cluster { groups: None },
+        0.95,
+    );
+    assert_eq!(
+        result.unwrap_err(),
+        PanelError::ClusterColumnRequired {
+            setting: ClusterSetting::CovType,
+            example: "entity".to_string(),
         }
     );
 }

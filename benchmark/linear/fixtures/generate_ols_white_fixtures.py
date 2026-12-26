@@ -20,6 +20,7 @@ import statsmodels
 
 from benchmark.common import BENCHMARKS_DIR, run_fixture_cli
 from benchmark.linear.constants import (
+    WHITE_NEAR_DEPENDENT_TERMS,
     WHITE_SYNTHETIC_SCENARIOS,
     WHITE_WOOLDRIDGE_CASES,
 )
@@ -45,6 +46,7 @@ def build_fixtures() -> dict:
             dataset_source="wooldridge",
             dataset=dataset,
             formula=formula,
+            drop_terms=WHITE_NEAR_DEPENDENT_TERMS.get(case),
         )
 
     fixtures["_meta"] = {
@@ -59,7 +61,10 @@ def build_fixtures() -> dict:
             "定数を含める。wooldridge.wage1_dummiesはダミー変数（female, "
             "married）の二乗が元のダミーと同一の列になるケースで、statsmodelsの"
             "het_whiteも補助回帰のランクで自由度を数えるため、LM・F版・p値まで"
-            "Rと一致する。"
+            "Rと一致する。401ksubs_polynomialは保存時に丸められたincsqと補助回帰のinc^2が"
+            "ほぼ従属になるケースで、het_whiteはこの項を残す（dfと統計量がRと異なる）ため、"
+            "Rのlmのエイリアス（許容誤差1e-7）と同じ項を除いた補助回帰をstatsmodelsの"
+            "OLSで当てて照合する（drop_terms）。"
         ),
     }
     return fixtures

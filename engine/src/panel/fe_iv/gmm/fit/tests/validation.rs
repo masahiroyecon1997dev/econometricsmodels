@@ -1,8 +1,8 @@
 //! 入力検証・エラー返却・検証順序・クラスター数の境界。
 
 use super::{
-    all_rows, entity_cluster_weight, entity_labels, fit, input_spec, input_with, one_way_input,
-    time_labels, two_step,
+    all_rows, entity_cluster_weight, entity_labels, fit, fit_with, input_spec, input_with,
+    one_way_input, time_labels, two_step,
 };
 use crate::panel::common::{ColumnRole, PanelError};
 use crate::panel::fe::{FeAbsorption, FeCovType, FeEffects};
@@ -10,7 +10,7 @@ use crate::panel::fe_iv::common::{FeIvInput, RoleColumns};
 use crate::panel::fe_iv::gmm::FeGmmEstimator;
 use crate::panel::fe_iv::gmm::{FeGmmType, FeWeightType};
 use crate::shared::error::{CommonError, ErrorInfo};
-use crate::shared::error_catalog::ErrorCode;
+use crate::shared::error_catalog::{ErrorCode, Stage};
 use crate::shared::group_codes::GroupCodes;
 
 fn error_of(result: Result<FeGmmEstimator, PanelError>) -> PanelError {
@@ -266,6 +266,129 @@ fn perfect_fit_is_reported_without_a_stage() {
     }
 }
 
+// ── 全体Wald検定 ──────────────────────────────────────────────────
+
+/// 傾きの共分散が特異で全体Wald χ²検定が定義できないときは、F検定ではなくWald検定の段階で返す
+/// （GMMの検定はχ²）。個体0だけを2時点にし、外生変数`d`をその個体の1行目だけ非ゼロにすると、`d`が
+/// 個体内で動くのはこの2行だけで、2行は完全にあてはまり残差に基づく共分散で`d`の方向の分散が0になる。
+#[test]
+fn a_singular_slope_covariance_fails_in_the_wald_test_stage() {
+    let rows: Vec<usize> = all_rows()
+        .into_iter()
+        .filter(|r| ![2, 3].contains(r))
+        .collect();
+    let base = input_spec(&rows, &[entity_labels()], 1, 1, 2);
+    let d: Vec<f64> = (0..rows.len())
+        .map(|r| if r == 0 { 1.0 } else { 0.0 })
+        .collect();
+    let labels: Vec<String> = rows.iter().map(|&r| entity_labels()[r].clone()).collect();
+    let input = FeIvInput::from_group_codes(
+        base.y(),
+        "y".to_string(),
+        RoleColumns {
+            names: vec!["x1".to_string(), "d".to_string()],
+            columns: &[base.x_exog()[0].clone(), d],
+        },
+        RoleColumns {
+            names: base.x_endog_names().to_vec(),
+            columns: base.x_endog(),
+        },
+        RoleColumns {
+            names: base.instrument_names().to_vec(),
+            columns: base.instruments(),
+        },
+        vec![GroupCodes::from_labels(&labels)],
+    )
+    .unwrap();
+    for gmm_type in [FeGmmType::OneStep, two_step(FeWeightType::Classical)] {
+        for cov_type in [FeCovType::Hc1, FeCovType::Cluster { groups: None }] {
+            let err = error_of(fit_with(
+                input.clone(),
+                FeEffects::OneWay,
+                gmm_type.clone(),
+                cov_type,
+            ));
+            assert!(matches!(err, PanelError::WaldTestFailed { .. }), "{err:?}");
+            let report = err.report();
+            // 原因の行（個体0の2行）を名指しする。FE-2SLSのF検定と同じ`code`。
+            assert_eq!(report.code(), ErrorCode::UnitLeverageSlopeCovariance);
+            assert_eq!(report.stage(), Some(&Stage::OverallWaldTest));
+            assert!(
+                report
+                    .message()
+                    .starts_with("In the overall Wald test of the slope coefficients: ")
+            );
+            let PanelError::WaldTestFailed { source } = &err else {
+                unreachable!()
+            };
+            assert_eq!(
+                source,
+                &CommonError::UnitLeverageSlopeCovariance {
+                    n_affected: 2,
+                    first_row: 0
+                }
+            );
+        }
+    }
+}
+
+/// 名指しは残差が直交する列のレバレッジで行い、操作変数`Z̃`のレバレッジは使わない。個体0と個体1を
+/// 2時点にし、個体0の中でだけ動く列を除外操作変数、個体1の中でだけ動く列を外生変数にする（過剰識別）。
+/// 4行とも`Z̃`のレバレッジは1だが、操作変数だけが動く個体0の2行は残差が0でないので、名指しするのは
+/// 個体1の2行（並べた入力の2・3行目）だけ。
+#[test]
+fn rows_fitted_only_by_an_excluded_instrument_are_not_named() {
+    let rows: Vec<usize> = all_rows()
+        .into_iter()
+        .filter(|r| ![2, 3, 6, 7].contains(r))
+        .collect();
+    let base = input_spec(&rows, &[entity_labels()], 1, 1, 2);
+    let only_in_row = |row: usize| -> Vec<f64> {
+        (0..rows.len())
+            .map(|r| if r == row { 1.0 } else { 0.0 })
+            .collect()
+    };
+    let labels: Vec<String> = rows.iter().map(|&r| entity_labels()[r].clone()).collect();
+    let mut instruments = base.instruments().to_vec();
+    instruments.push(only_in_row(0));
+    let input = FeIvInput::from_group_codes(
+        base.y(),
+        "y".to_string(),
+        RoleColumns {
+            names: vec!["x1".to_string(), "d".to_string()],
+            columns: &[base.x_exog()[0].clone(), only_in_row(2)],
+        },
+        RoleColumns {
+            names: base.x_endog_names().to_vec(),
+            columns: base.x_endog(),
+        },
+        RoleColumns {
+            names: vec!["z1".to_string(), "z2".to_string(), "d_z".to_string()],
+            columns: &instruments,
+        },
+        vec![GroupCodes::from_labels(&labels)],
+    )
+    .unwrap();
+    for gmm_type in [FeGmmType::OneStep, two_step(FeWeightType::Classical)] {
+        let err = error_of(fit_with(
+            input.clone(),
+            FeEffects::OneWay,
+            gmm_type,
+            FeCovType::Hc1,
+        ));
+        let PanelError::WaldTestFailed { source } = &err else {
+            panic!("{err:?}")
+        };
+        assert_eq!(
+            source,
+            &CommonError::UnitLeverageSlopeCovariance {
+                n_affected: 2,
+                first_row: 2
+            }
+        );
+    }
+}
+
 // ── 識別・索引・変換（FE-2SLSと同じ前段） ─────────────────────────────────
 
 #[test]
@@ -414,11 +537,12 @@ fn entity_cluster_weight_is_accepted() {
     );
 }
 
-// ── 第一段階（点推定・共分散・Waldの後に回す）──────────────────────
+// ── 第一段階（点推定の前に回す）──────────────────────
 
-/// 点推定の後のエラー（反復GMMの非収束）は、第一段階を回さずに返る。
+/// 第一段階は点推定の前に回すので、点推定の後のエラー（反復GMMの非収束）が返るときも、内生変数の数だけ
+/// 回し終えている。
 #[test]
-fn an_error_after_the_point_estimate_is_reported_before_the_first_stage_is_run() {
+fn the_first_stage_is_run_before_an_error_of_the_point_estimate() {
     let mut calls = 0;
     let err = FeGmmEstimator::fit_with_first_stages(
         input_spec(&all_rows(), &[entity_labels()], 1, 1, 2),
@@ -432,6 +556,7 @@ fn an_error_after_the_point_estimate_is_reported_before_the_first_stage_is_run()
         FeCovType::Classical,
         0.95,
         &FeAbsorption::default(),
+        false,
         |_, _| calls += 1,
     )
     .map(|_| ())
@@ -440,7 +565,10 @@ fn an_error_after_the_point_estimate_is_reported_before_the_first_stage_is_run()
         err,
         PanelError::Common(CommonError::GmmNonConvergence { n_iter: 3 })
     );
-    assert_eq!(calls, 0, "the first stage must not run after a GMM error");
+    assert_eq!(
+        calls, 1,
+        "the first stage must run before the GMM point estimate"
+    );
 }
 
 /// 内生変数を操作変数が完全に説明すると、GMMの点推定は定義できるが、第一段階が完全適合になる。
@@ -482,4 +610,127 @@ fn a_first_stage_that_fits_perfectly_fails_the_fit_with_the_first_stage_stage() 
             endog_name: "w".to_string()
         })
     );
+}
+
+// ── 共線な列（第一段階・構造式の列名つきで、GMMの重みより先に報告する）──────────
+
+/// `one_way_input`の列に、指定した役割の列（`XExog`・`XEndog`・`Instruments`）を複製して足した入力と、複製元の列名・
+/// 複製した列名を返す。
+fn input_with_extra_column(role: ColumnRole) -> (FeIvInput, String, String) {
+    let base = one_way_input();
+    let (mut exog, mut endog, mut instruments) = (
+        base.x_exog().to_vec(),
+        base.x_endog().to_vec(),
+        base.instruments().to_vec(),
+    );
+    let (mut exog_names, mut endog_names, mut instrument_names) = (
+        base.x_exog_names().to_vec(),
+        base.x_endog_names().to_vec(),
+        base.instrument_names().to_vec(),
+    );
+    let (original, copy) = match role {
+        ColumnRole::XExog => {
+            exog.push(exog[0].clone());
+            exog_names.push("x_copy".to_string());
+            (exog_names[0].clone(), "x_copy".to_string())
+        }
+        ColumnRole::XEndog => {
+            endog.push(endog[0].clone());
+            endog_names.push("w_copy".to_string());
+            (endog_names[0].clone(), "w_copy".to_string())
+        }
+        ColumnRole::Instruments => {
+            instruments.push(instruments[0].clone());
+            instrument_names.push("z_copy".to_string());
+            (instrument_names[0].clone(), "z_copy".to_string())
+        }
+        ColumnRole::X => unreachable!("FEIV has no `x` role"),
+    };
+    let input = FeIvInput::from_group_codes(
+        base.y(),
+        "y".to_string(),
+        RoleColumns {
+            names: exog_names,
+            columns: &exog,
+        },
+        RoleColumns {
+            names: endog_names,
+            columns: &endog,
+        },
+        RoleColumns {
+            names: instrument_names,
+            columns: &instruments,
+        },
+        vec![GroupCodes::from_labels(&entity_labels())],
+    )
+    .unwrap();
+    (input, original, copy)
+}
+
+/// エラーの`columns`の値。
+fn reported_columns(report: &crate::shared::error_catalog::ErrorReport) -> Vec<String> {
+    use crate::shared::error_catalog::ParamValue;
+    report
+        .all_params()
+        .into_iter()
+        .find_map(|(name, value)| match (name.as_str(), value) {
+            ("columns", ParamValue::StrList(columns)) => Some(columns),
+            _ => None,
+        })
+        .expect("the error carries `columns`")
+}
+
+/// 共線な外生変数・操作変数は、GMMの重みの特異行列（`MATRIX_NEAR_SINGULAR`）でなく、FE-2SLSと同じ
+/// `DESIGN_MATRIX_SINGULAR`（`stage=FIRST_STAGE`、`endog_name`、複製元と複製の`columns`）で返る。
+#[test]
+fn collinear_exogenous_and_instrument_columns_fail_in_the_first_stage() {
+    for role in [ColumnRole::XExog, ColumnRole::Instruments] {
+        let (input, original, copy) = input_with_extra_column(role);
+        let endog_name = input.x_endog_names()[0].clone();
+        let err = error_of(fit(
+            input,
+            FeEffects::OneWay,
+            two_step(FeWeightType::Classical),
+        ));
+        let report = err.report();
+        assert_eq!(report.code(), ErrorCode::DesignMatrixSingular);
+        assert_eq!(report.stage(), Some(&Stage::FirstStage { endog_name }));
+        let mut columns = reported_columns(&report);
+        columns.sort();
+        let mut expected = vec![original, copy];
+        expected.sort();
+        assert_eq!(columns, expected);
+    }
+}
+
+/// 共線な内生変数は、FE-2SLSの第二段階と同じ`stage=SECOND_STAGE`で返る（`GMM_BREAD`ではない）。
+#[test]
+fn collinear_endogenous_columns_fail_in_the_second_stage() {
+    let (input, original, copy) = input_with_extra_column(ColumnRole::XEndog);
+    let err = error_of(fit(
+        input,
+        FeEffects::OneWay,
+        two_step(FeWeightType::Classical),
+    ));
+    let report = err.report();
+    assert_eq!(report.code(), ErrorCode::DesignMatrixSingular);
+    assert_eq!(report.stage(), Some(&Stage::SecondStage));
+    let mut columns = reported_columns(&report);
+    columns.sort();
+    let mut expected = vec![original, copy];
+    expected.sort();
+    assert_eq!(columns, expected);
+}
+
+/// 第一段階の共線は、GMMの重みの特異（`GMM_WEIGHT`）と重なっても先に報告される。
+#[test]
+fn a_first_stage_collinearity_is_reported_before_the_weight_matrix() {
+    // 操作変数の複製は`Z̃`も特異にする（重みの`Z'Z`）。第一段階が先に回るので`DESIGN_MATRIX_SINGULAR`。
+    let (input, _, _) = input_with_extra_column(ColumnRole::Instruments);
+    let err = error_of(fit(
+        input,
+        FeEffects::OneWay,
+        two_step(FeWeightType::Robust),
+    ));
+    assert_eq!(err.report().code(), ErrorCode::DesignMatrixSingular);
 }

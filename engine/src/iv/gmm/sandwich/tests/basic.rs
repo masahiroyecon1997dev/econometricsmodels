@@ -117,8 +117,8 @@ fn fit_sets_f_statistic_and_f_p_value_to_nan_for_const_only_model() {
     )
     .unwrap();
     assert_eq!(estimator.df_model(), 0);
-    assert!(estimator.wald_statistic().is_nan());
-    assert!(estimator.wald_p_value().is_nan());
+    assert_eq!(estimator.wald_statistic(), None);
+    assert_eq!(estimator.wald_p_value(), None);
 }
 
 /// `cov_type`対応で追加した各getterが期待通りの次元・値を返すことを確認する
@@ -160,8 +160,8 @@ fn fit_exposes_cov_type_inference_getters() {
     assert_eq!(estimator.df_resid(), n - 2);
     assert_eq!(estimator.df_model(), 1);
     assert!(estimator.r_squared() <= 1.0);
-    assert!(estimator.wald_statistic() >= 0.0);
-    assert!((0.0..=1.0).contains(&estimator.wald_p_value()));
+    assert!(estimator.wald_statistic().unwrap() >= 0.0);
+    assert!((0.0..=1.0).contains(&estimator.wald_p_value().unwrap()));
 
     for j in 0..2 {
         let coef = *estimator.params().get(j, 0);

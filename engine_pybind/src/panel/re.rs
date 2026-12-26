@@ -2,7 +2,7 @@
 //! `engine::panel::re`（Swamy-Arora分散成分推定・準偏差変換・`cov_type`対応・ハウスマン検定）
 //! を呼び出すところまでの一連の処理（データ抽出・pyclass定義、`ReEstimator::fit`への配線）。
 //!
-//! 【責務分離】`.claude/rules/rust-style.md`「Python境界でのデータ受け渡し」参照。
+//! 【責務分離】`.claude/rules/engine-pybind-boundary.md`「Python境界でのデータ受け渡し」参照。
 //! polars DataFrameから列ごとの`Vec<f64>`/`Vec<String>`への抽出はここ（`column_extraction`
 //! 経由）の責務。`faer::Mat`の組み立ては`engine`側に委ねる。
 //!
@@ -16,7 +16,7 @@
 //! ## `effects`と`REOptions.dk_time`は別物（`FEOptions`と同じ規約）
 //!
 //! ランダム効果の次元は必須引数`effects`（`list[str]`、1〜2要素）で指定する。1要素が1-way、
-//! 2要素が2-way（`effects[0]`が個体、`effects[1]`が時点、バランスパネルのみ）。2-wayは順序に
+//! 2要素が2-way（`effects[0]`が個体、`effects[1]`が時点。不均衡パネルも扱う）。2-wayは順序に
 //! 意味がある（`sigma2_u`・`theta_entity`が個体、`sigma2_lambda`・`theta_time`が時点）。
 //! 3要素以上は標準的な推定量ではないため`EFFECTS_TOO_MANY`の`ValidationError`にする。
 //! `dk_time`はDriscoll-Kraay型パネルHAC（`cov_type="dk"`）専用の時点列で、`effects`とは独立に
@@ -33,24 +33,26 @@
 //! REも`hc0`を**サポートしない**（`ReCovType` enumから除外済み、FEと同じ理由・同じ
 //! `hc0`専用エラーメッセージ）。
 //!
-//! ## `x`の空リストを許容しない
+//! ## `x`の空リストは`null_model=True`のときだけ
 //!
-//! FEと同じ`validate_role_non_empty`を適用し、`x=[]`を拒否する。REで`x=[]`は
-//! 「分散成分（ICC）のみを推定するnullモデル」として単独で意味を持つ標準的なユースケース
-//! （パネル・混合モデル分析の"null model"）だが、`panel-common.md`にこの点の明示的な
-//! 決定が無いため、他手法（OLS/WLS/Logit/Probit/IV/FE）と一貫させて拒否する。
-//! nullモデル・ICC推定のサポートは別途検討する。
+//! `x=[]`は切片だけのモデル（分散成分と級内相関を推定するnullモデル）になる。組み立てた`x`が
+//! 意図せず空になったときに黙って推定しないよう、`REOptions.null_model`を指定したときだけ受け付け、
+//! 指定が無ければ他手法と同じく`ROLE_EMPTY`。`null_model=True`で`x`が空でなければ指定が使われない
+//! ので`OPTION_UNUSED`。
 
 use std::collections::BTreeMap;
 
+use crate::shared::errors::guard;
+use engine::panel::fe::FeAbsorption;
 use engine::panel::re::{ReCovType, ReEffects, ReEstimator, ReInput, VarianceMethod};
+use engine::shared::kernel::HacKernel;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, extract_effects, extract_time_keys,
-    group_counts, groups_dict, panel_error_to_pyerr, parse_panel_cov_kind, require_dk_time,
-    validate_panel_roles,
+    PanelCovKind, PanelModel, check_panel_cov_options, dk_kernel_name, extract_effects,
+    extract_time_keys, group_counts, groups_dict, panel_error_to_pyerr, parse_dk_kernel,
+    parse_panel_cov_kind, require_dk_time, validate_panel_roles,
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
@@ -59,9 +61,10 @@ use crate::shared::column_extraction::{
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_opt_column, extract_strict_opt_int, extract_strict_text,
-    parse_choice,
+    extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_column,
+    extract_strict_opt_float, extract_strict_opt_text, extract_strict_text, parse_choice,
 };
+use crate::shared::validation::reject_unused_option;
 
 /// Estimation options for RE (random effects panel regression).
 ///
@@ -70,16 +73,22 @@ use crate::shared::option_values::{
 /// Options by purpose:
 ///
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
-///   `"dk"` also `dk_time` (required) and `dk_bandwidth`.
+///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`.
 /// - Variance components: `variance_method`.
+/// - Two-way effects on an unbalanced panel: `tol` and `max_iter`.
+/// - Model without regressors: `null_model`.
 /// - Confidence intervals: `confidence_level`.
 // 各フィールドの意味・既定値の根拠は`docs/spec/panel-common.md`・`docs/spec/re-spec.md`。
 // module/from_py_objectの理由は`OLSOptions`と同じ（`engine_pybind/src/linear/ols/options.rs`参照）。
 #[pyclass(from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct REOptions {
-    /// Standard error type: one of "classical", "hc1", "hc2", "hc3", "cluster", "dk".
-    /// Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported.
+    /// Standard error type: one of "classical" (default), "hc1", "hc2", "hc3", "cluster",
+    /// "dk". Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. The default
+    /// assumes uncorrelated, homoskedastic errors. Panel errors are usually correlated
+    /// within a group over time, and classical standard errors are then typically too
+    /// small: consider `cov_type="cluster"` with `cluster` set to the column that
+    /// identifies the groups.
     #[pyo3(get)]
     pub cov_type: String,
 
@@ -88,9 +97,10 @@ pub struct REOptions {
     #[pyo3(get)]
     pub confidence_level: f64,
 
-    /// Column name to use as the cluster group key when `cov_type="cluster"`. When
-    /// `None`, the first column of `effects` is used automatically. Specifying it with
-    /// any other `cov_type` raises `ValidationError`.
+    /// Column name to use as the cluster group key. Required when `cov_type="cluster"`:
+    /// leaving it unset raises `ValidationError`, and the columns of `effects` are not used
+    /// instead (to cluster by the entity, pass its column, which may be the first column of
+    /// `effects`). Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub cluster: Option<String>,
 
@@ -106,22 +116,74 @@ pub struct REOptions {
     #[pyo3(get)]
     pub dk_time: Option<String>,
 
-    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods).
+    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`, from 0 to `t - 1` (`t` = number
+    /// of unique time periods). It may be given as an `int` or a `float` and is stored as a
+    /// `float`. "bartlett" and "parzen" take a whole number only (2 and 2.0 are accepted, 2.5
+    /// raises `ValidationError`); "qs" takes any value in the range. When `None`, computed
+    /// automatically via `floor(4*(t/100)^(2/9))`,
+    /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
+    /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
+    /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
+    /// can be far too small and the joint tests meaninglessly large, without an error. This can
+    /// happen with the default too when `k` is close to `t`. Specifying it with any other
+    /// `cov_type` raises `ValidationError`.
+    #[pyo3(get)]
+    pub dk_bandwidth: Option<f64>,
+
+    /// Kernel that weights the lags of the Driscoll-Kraay HAC when `cov_type="dk"`: one of
+    /// "bartlett", "parzen" or "qs" (quadratic spectral), case-insensitive. `None` (default)
+    /// means "bartlett". With bandwidth `L` and lag `j`, "bartlett" and "parzen" are functions
+    /// of `j / (L + 1)` over lags 1 to `L`, and "qs" is a function of `j / L` over all lags.
     /// Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
-    pub dk_bandwidth: Option<i64>,
+    pub dk_kernel: Option<String>,
 
     /// Estimator of the variance components `σ_ε²`, `σ_u²` (and `σ_λ²`
     /// for two-way effects), one of "swamy_arora" (default), "wallace_hussain", "amemiya"
     /// (case-insensitive; `plm`'s `random.method` "swar", "walhus", "amemiya"). Applies to
-    /// one-way and two-way effects alike. "swamy_arora" on an unbalanced one-way panel is the
-    /// `linearmodels` estimator, which differs from `plm`'s; "wallace_hussain" and "amemiya" follow
-    /// `plm` (closed forms on a balanced panel, the trace-term forms on an unbalanced one-way
-    /// panel). "amemiya" raises `ValidationError` when a regressor has no within variation
-    /// (time-invariant; for two-way effects, varying in at most one dimension).
+    /// one-way and two-way effects alike. All three follow `plm`: "swamy_arora" uses one
+    /// formula for balanced and unbalanced one-way panels (it equals `linearmodels`' estimator
+    /// on a balanced panel, and on an unbalanced panel when `linearmodels` is fitted with
+    /// `small_sample=True`); "wallace_hussain" and "amemiya" use closed forms on a balanced
+    /// panel and the trace-term forms on an unbalanced one. `plm` uses the trace-term
+    /// forms whenever the entities are not observed in the same periods, so on a one-way panel
+    /// whose entities have the same number of observations but different periods these two
+    /// methods give values different from `plm`'s. "amemiya" raises `ValidationError` when a
+    /// regressor has no within variation (time-invariant; for two-way effects, varying in at
+    /// most one dimension).
     #[pyo3(get)]
     pub variance_method: String,
+
+    /// Convergence tolerance of the alternating projections that remove the effects of a
+    /// two-way model on an **unbalanced** panel, in the within regression used by the
+    /// variance components (one-way and balanced two-way models are computed in closed form
+    /// and ignore it). Same meaning and default as `FEOptions.tol`: a pass stops when the
+    /// largest group mean it subtracts is at most `tol` times the size of the column. A loose
+    /// `tol` also coarsens the detection of regressors that are collinear with the effects
+    /// (those that vary in at most one dimension). Every model checks that it is a positive
+    /// finite number. Defaults to 1e-12.
+    #[pyo3(get)]
+    pub tol: f64,
+
+    /// Maximum number of passes of the alternating projections (see `tol`), from 1 to
+    /// 10,000. Defaults to `10000`. A panel whose groups are only thinly connected needs
+    /// many passes; if the limit is reached, `ComputationError` is raised.
+    #[pyo3(get)]
+    pub max_iter: i64,
+
+    /// Fit the model without regressors, `y = const + u + e` (plus a time effect with two-way
+    /// effects): the "null" or "unconditional" model of multilevel analysis, used to decompose
+    /// the variance of `y`. `null_model=True` and `x=[]` must be given together: either one
+    /// without the other raises `ValidationError`, so that a list of regressors that ends up
+    /// empty by mistake is reported. With one-way effects `REResults.icc` gives the intraclass
+    /// correlation. The variance components are estimated by the `variance_method` moment
+    /// estimators, not by REML or maximum likelihood, so they generally differ from those of
+    /// mixed-model software. On balanced panels some of them coincide when the estimated effect
+    /// variances are positive: "swamy_arora" is the ANOVA estimator and equals REML, and on a
+    /// one-way panel "wallace_hussain" and "amemiya" equal maximum likelihood. Groups with a
+    /// single observation are rejected as in any other RE model. Defaults to `False`.
+    #[pyo3(get)]
+    pub null_model: bool,
 }
 
 crate::shared::pickle::impl_pickle_state!(REOptions {
@@ -130,7 +192,11 @@ crate::shared::pickle::impl_pickle_state!(REOptions {
     cluster,
     dk_time,
     dk_bandwidth,
+    dk_kernel,
     variance_method,
+    tol,
+    max_iter,
+    null_model,
 });
 
 impl REOptions {
@@ -150,23 +216,34 @@ impl REOptions {
     #[new]
     #[pyo3(signature = (
         *,
-        cov_type = "cluster".to_string(),
+        cov_type = "classical".to_string(),
         confidence_level = 0.95,
         cluster = None,
         dk_time = None,
         dk_bandwidth = None,
+        dk_kernel = None,
         variance_method = "swamy_arora".to_string(),
+        tol = None,
+        max_iter = 10000,
+        null_model = false,
     ))]
+    #[allow(clippy::too_many_arguments)]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_time_arg)] dk_time: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_bandwidth_arg)] dk_bandwidth: Option<
-            i64,
+            f64,
+        >,
+        #[pyo3(from_py_with = crate::shared::option_values::dk_kernel_arg)] dk_kernel: Option<
+            String,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::variance_method_arg)]
         variance_method: String,
+        #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
+        #[pyo3(from_py_with = crate::shared::option_values::null_model_arg)] null_model: bool,
     ) -> Self {
         Self {
             cov_type,
@@ -174,8 +251,30 @@ impl REOptions {
             cluster,
             dk_time,
             dk_bandwidth,
+            dk_kernel,
             variance_method,
+            tol: tol.unwrap_or_else(|| FeAbsorption::default().tol),
+            max_iter,
+            null_model,
         }
+    }
+
+    #[setter]
+    fn set_tol(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.tol = extract_strict_float(value, "tol")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_max_iter(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.max_iter = extract_strict_int(value, "max_iter")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_null_model(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.null_model = extract_strict_bool(value, "null_model")?;
+        Ok(())
     }
 
     #[setter]
@@ -186,7 +285,7 @@ impl REOptions {
 
     #[setter]
     fn set_dk_bandwidth(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.dk_bandwidth = extract_strict_opt_int(value, "dk_bandwidth")?;
+        self.dk_bandwidth = extract_strict_opt_float(value, "dk_bandwidth")?;
         Ok(())
     }
 
@@ -199,6 +298,12 @@ impl REOptions {
     #[setter]
     fn set_variance_method(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.variance_method = extract_strict_text(value, "variance_method")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_dk_kernel(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.dk_kernel = extract_strict_opt_text(value, "dk_kernel")?;
         Ok(())
     }
 
@@ -217,13 +322,18 @@ impl REOptions {
     fn __repr__(&self) -> String {
         format!(
             "REOptions(cov_type={}, confidence_level={}, cluster={}, dk_time={}, \
-             dk_bandwidth={}, variance_method={})",
+             dk_bandwidth={}, dk_kernel={}, variance_method={}, tol={}, max_iter={}, \
+             null_model={})",
             self.cov_type.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
             self.dk_time.py_repr(),
             self.dk_bandwidth.py_repr(),
-            self.variance_method.py_repr()
+            self.dk_kernel.py_repr(),
+            self.variance_method.py_repr(),
+            self.tol.py_repr(),
+            self.max_iter.py_repr(),
+            self.null_model.py_repr()
         )
     }
 }
@@ -236,8 +346,8 @@ impl REOptions {
 ///
 /// The Hausman test (`hausman_statistic` / `hausman_p_value` / `hausman_df`) is computed
 /// automatically inside `fit()` and included directly here (RE has no separate
-/// diagnostic method). All three are `None` when there is no regressor left to test: every
-/// regressor is time-invariant, or varies only over time on a balanced panel, or the
+/// diagnostic method). All three are `None` when there is no regressor left to test: there are
+/// no regressors (`REOptions.null_model`), every regressor is time-invariant, or varies only over time on a balanced panel, or the
 /// within-transformed copy of every time-varying regressor is aliased (its entity or time mean
 /// is also a regressor, as in a correlated-random-effects specification); for two-way effects,
 /// also when every regressor varies in at most one dimension. If the comparison cannot be
@@ -277,8 +387,9 @@ pub struct REResult {
     pub conf_upper: Vec<f64>,
     #[pyo3(get)]
     pub param_names: Vec<String>,
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
+    /// The data passed to `fit()`, kept for `augment()` (and pickled with the result).
+    pub(crate) source_data: Option<crate::shared::retained_frame::RetainedFrame>,
     #[pyo3(get)]
     pub dep_var_name: String,
     #[pyo3(get)]
@@ -293,7 +404,8 @@ pub struct REResult {
     group_counts: Vec<usize>,
     /// Estimator of the variance components actually used (echoes `REOptions.variance_method`,
     /// normalized to lowercase): "swamy_arora", "wallace_hussain" or "amemiya". `sigma2_eps`,
-    /// `sigma2_u`, `sigma2_lambda` and the weights `theta*` are the values of this estimator.
+    /// `sigma2_u`, `sigma2_lambda` and the weights `theta_entity` and `theta_time` are the values
+    /// of this estimator.
     #[pyo3(get)]
     pub variance_method: String,
     /// Estimated variance of the idiosyncratic error, `σ_ε²`. Swamy-Arora: the residual
@@ -304,47 +416,61 @@ pub struct REResult {
     #[pyo3(get)]
     pub sigma2_eps: f64,
     /// Estimated variance of the entity effect, `σ_u²` (a negative estimate is raised to
-    /// 0). Swamy-Arora on an unbalanced panel is the `linearmodels` estimator, which differs
-    /// from `plm`'s.
+    /// 0). The three `variance_method` estimators follow `plm` (with one exception for
+    /// Wallace-Hussain and Amemiya, described under `REOptions.variance_method`). Swamy-Arora on
+    /// an unbalanced one-way panel weights the between regression by the number of observations
+    /// per entity, as `linearmodels` does only with `small_sample=True`.
     #[pyo3(get)]
     pub sigma2_u: f64,
     /// Estimated variance of the time effect, `σ_λ²`, for two-way effects (a negative
     /// estimate is raised to 0); `None` for one-way.
     #[pyo3(get)]
     pub sigma2_lambda: Option<f64>,
-    /// One-way quasi-demeaning weight of each entity,
-    /// `θ_i = 1 - sqrt(σ_ε² / (T_i * σ_u² + σ_ε²))` with `T_i` the number
-    /// of observations of the entity (0 when `σ_u²` is 0; different across entities only on
-    /// an unbalanced panel). The keys are the entity ids as strings, in lexicographic order (so
-    /// `"10"` precedes `"2"` for integer ids); `None` for two-way.
+    /// Intraclass correlation, `σ_u² / (σ_u² + σ_ε²)`: the share of the variance of `y` that
+    /// is between entities. Defined only for a one-way model without regressors
+    /// (`REOptions.null_model` with one column in `effects`), and computed from the
+    /// `variance_method` estimates (0 when `σ_u²` is 0). `None` for two-way effects and for
+    /// models with regressors.
     #[pyo3(get)]
-    pub theta: Option<BTreeMap<String, f64>>,
-    /// Two-way weight of the entity means in the GLS transformation
-    /// `x - θ₁ * mean_i(x) - θ₂ * mean_t(x) + θ₃ * mean(x)`:
-    /// `θ₁ = 1 - σ_ε / σ₁` with `σ₁² = σ_ε² + T * σ_u²`;
-    /// `None` for one-way.
+    pub icc: Option<f64>,
+    /// Quasi-demeaning weight of each entity (each level of the first `effects` column),
+    /// `θ_i = 1 - sqrt(σ_ε² / (T_i * σ_u² + σ_ε²))` with `T_i` the number of observations of
+    /// the entity (0 when `σ_u²` is 0). In a one-way model the data are transformed as
+    /// `x - θ_i * mean_i(x)`. The weights differ across entities only on an unbalanced panel. In
+    /// a two-way model on an unbalanced panel the transformation is not a set of weights, so
+    /// these values describe the size of each entity's effect and cannot be used to rebuild the
+    /// transformed data. The keys are the entity ids as strings, in lexicographic order (so `"10"` precedes
+    /// `"2"` for integer ids).
     #[pyo3(get)]
-    pub theta_entity: Option<f64>,
-    /// Two-way weight of the time means: `θ₂ = 1 - σ_ε / σ₂` with
-    /// `σ₂² = σ_ε² + N * σ_λ²`; `None` for one-way.
-    #[pyo3(get)]
-    pub theta_time: Option<f64>,
-    /// Two-way weight of the overall mean:
-    /// `θ₃ = θ₁ + θ₂ - 1 + σ_ε / σ₄` with
-    /// `σ₄² = σ_ε² + T * σ_u² + N * σ_λ²`. It is not the product
-    /// `θ₁ * θ₂`, and it is exactly 0 when `σ_u²` or `σ_λ²` is 0;
-    /// `None` for one-way.
-    #[pyo3(get)]
-    pub theta_total: Option<f64>,
+    pub theta_entity: BTreeMap<String, f64>,
+    /// Weight of each time period (each level of the second `effects` column) for two-way
+    /// effects, `1 - sqrt(σ_ε² / (N_t * σ_λ² + σ_ε²))` with `N_t` the number of observations
+    /// of the period, in time order; `None` for one-way. Descriptive on an unbalanced panel,
+    /// like `theta_entity`.
+    theta_time: Option<Vec<(String, f64)>>,
     /// Standard error type actually used (echoes `REOptions.cov_type`, normalized to
     /// lowercase; e.g. "classical", "hc1", "cluster", "dk").
     #[pyo3(get)]
     pub cov_type: String,
     /// Driscoll-Kraay bandwidth actually used: the explicit `dk_bandwidth` if given, otherwise
     /// the value chosen automatically, `floor(4 * (t / 100) ^ (2 / 9))` where `t` is the number
-    /// of unique time periods in `dk_time`. `None` unless `cov_type="dk"`.
+    /// of unique time periods in `dk_time`. It is a `float` even when the value is a whole
+    /// number, whatever the kernel. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
-    pub dk_bandwidth_used: Option<i64>,
+    pub dk_bandwidth_used: Option<f64>,
+    /// Number of clusters `G` used by the cluster-robust covariance (the p-values and
+    /// confidence intervals use `G - 1` degrees of freedom). `None` unless
+    /// `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// Name of the cluster column actually used (echoes `REOptions.cluster`). `None` unless
+    /// `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub cluster_used: Option<String>,
+    /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
+    /// "parzen" or "qs". `None` unless `cov_type="dk"`.
+    #[pyo3(get)]
+    pub dk_kernel_used: Option<String>,
     /// Overall F-test statistic of the slope coefficients. `None` when the test is not
     /// defined: there are no slope coefficients.
     #[pyo3(get)]
@@ -369,13 +495,17 @@ pub struct REResult {
     #[pyo3(get)]
     pub bic: f64,
     /// Within R² (entity-demeaned, or demeaned by entity and time for two-way effects);
-    /// `0.0` when no regressor varies after demeaning.
+    /// `0.0` when no regressor varies after demeaning (including a model without
+    /// regressors).
     #[pyo3(get)]
     pub r_squared_within: f64,
-    /// Between R² (entity means, with the intercept).
+    /// Between R² (entity means, with the intercept, each entity weighted by its number of
+    /// observations; the total sum of squares is taken around the mean of all observations).
+    /// `0.0` in a model without regressors.
     #[pyo3(get)]
     pub r_squared_between: f64,
-    /// Overall R² (untransformed variables, with the intercept).
+    /// Overall R² (untransformed variables, with the intercept); `0.0` in a model without
+    /// regressors.
     #[pyo3(get)]
     pub r_squared_overall: f64,
     /// Regression-based Hausman test statistic (chi-squared version, Wald test that the
@@ -414,6 +544,7 @@ crate::shared::pickle::impl_pickle_state!(REResult {
     conf_upper,
     param_names,
     residuals,
+    source_data,
     dep_var_name,
     n_obs,
     df_resid,
@@ -424,12 +555,14 @@ crate::shared::pickle::impl_pickle_state!(REResult {
     sigma2_eps,
     sigma2_u,
     sigma2_lambda,
-    theta,
+    icc,
     theta_entity,
     theta_time,
-    theta_total,
     cov_type,
     dk_bandwidth_used,
+    n_clusters,
+    cluster_used,
+    dk_kernel_used,
     f_statistic,
     f_p_value,
     f_df_num,
@@ -447,13 +580,54 @@ crate::shared::pickle::impl_pickle_state!(REResult {
 
 #[pymethods]
 impl REResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::residuals_series(&self.residuals)
+    }
+
+    /// The data passed to `fit()` with the residuals appended as a new `"residuals"` column
+    /// (row order preserved).
+    ///
+    /// # Errors
+    /// - The data already has a column named `"residuals"`: `ValidationError` (would otherwise
+    ///   silently overwrite it).
+    fn augment(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        guard(|| {
+            let source = crate::shared::retained_frame::retained_source(
+                self.source_data.as_ref().map(|source| &source.0),
+                py,
+                "an REResult",
+            )?;
+            crate::shared::augment::append_residuals(&source, &self.residuals)
+        })
+    }
+
     /// Number of groups (unique values) of each column of `effects`, as a `dict[str, int]`
     /// keyed by column name, in the order the columns were given. One entry for a one-way
-    /// model, two for a two-way model. A two-way model requires a balanced panel, so the
-    /// count of the second column equals the number of observations per group of the first.
+    /// model, two for a two-way model.
     #[getter]
     fn n_groups<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyDict>> {
         groups_dict(py, &self.effects, &self.group_counts)
+    }
+
+    /// Weight of each time period (each level of the second `effects` column) for two-way
+    /// effects, `1 - sqrt(σ_ε² / (N_t * σ_λ² + σ_ε²))` with `N_t` the number of observations
+    /// of the period (0 when `σ_λ²` is 0), as a `dict[str, float]` in time order. `None` for
+    /// one-way.
+    #[getter]
+    fn theta_time<'py>(
+        &self,
+        py: Python<'py>,
+    ) -> PyResult<Option<Bound<'py, pyo3::types::PyDict>>> {
+        let Some(weights) = &self.theta_time else {
+            return Ok(None);
+        };
+        let dict = pyo3::types::PyDict::new(py);
+        for (period, weight) in weights {
+            dict.set_item(period, weight)?;
+        }
+        Ok(Some(dict))
     }
 
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
@@ -475,6 +649,7 @@ impl REResult {
 fn resolve_re_cov_type(
     df: &DataFrame,
     kind: PanelCovKind,
+    dk_kernel: HacKernel,
     options: &REOptions,
 ) -> PyResult<ReCovType> {
     Ok(match kind {
@@ -492,6 +667,7 @@ fn resolve_re_cov_type(
         PanelCovKind::Dk => {
             let dk_time = require_dk_time(options.dk_time.as_deref())?;
             ReCovType::Dk {
+                kernel: dk_kernel,
                 bandwidth: options.dk_bandwidth,
                 time: extract_time_keys(df, dk_time, ColumnSource::new("dk_time", "data"))?,
             }
@@ -537,8 +713,8 @@ pub(crate) struct BuiltReInput {
 /// （`"dk"`以外で指定された場合は`ValidationError`）。
 ///
 /// # Errors
-/// - `x`が空リストの場合は`ValidationError`（モジュールdoc「`x`の空リストを許容しない」
-///   参照）。`y`/`effects`/`dk_time`/`x`間の重複・`x`・`effects`内部の重複も同じく`validation.rs`の
+/// - `x`が空リストで`null_model`でない場合、`null_model`なのに`x`が空でない場合は
+///   `ValidationError`（モジュールdoc「`x`の空リストは`null_model=True`のときだけ」参照）。`y`/`effects`/`dk_time`/`x`間の重複・`x`・`effects`内部の重複も同じく`validation.rs`の
 ///   責務で`ValidationError`
 /// - 列の抽出時に発覚する問題（列が存在しない、数値/文字列型にキャストできない、
 ///   欠損値・NaN・無限大を含む等）は`column_extraction`の責務で`ValidationError`
@@ -558,15 +734,26 @@ pub(crate) fn build_re_input(
     // オプション列 → エンジン。
     let cov_kind = parse_panel_cov_kind(&options.cov_type, PanelModel::Re)?;
     let variance_method = parse_variance_method(&options.variance_method)?;
+    let dk_kernel = parse_dk_kernel(options.dk_kernel.as_deref())?;
+    reject_unused_option("null_model", options.null_model, x.is_empty(), "x=[]")?;
     check_panel_cov_options(
         cov_kind,
         options.cluster.as_deref(),
         options.dk_time.as_deref(),
         options.dk_bandwidth,
+        options.dk_kernel.as_deref(),
+        &effects,
     )?;
 
     // `effects`の列数・`x`が空（モジュールdoc参照）・列の役割の重複・`dk_time`の役割を検査する。
-    validate_panel_roles(PanelModel::Re, &y, &x, &effects, options.dk_time.as_deref())?;
+    validate_panel_roles(
+        PanelModel::Re,
+        &y,
+        &x,
+        &effects,
+        options.dk_time.as_deref(),
+        options.null_model,
+    )?;
 
     // ── y/x/effects列の抽出 ─────────────────────────────────────────────
     let y_slice = extract_f64_column(df, &y, ColumnSource::new("y", "data"))?;
@@ -582,7 +769,7 @@ pub(crate) fn build_re_input(
     };
 
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ）─────────────
-    let cov_type = resolve_re_cov_type(df, cov_kind, options)?;
+    let cov_type = resolve_re_cov_type(df, cov_kind, dk_kernel, options)?;
 
     let input = ReInput::from_group_codes(&y_slice, &x_slices, x, entity_groups, time_keys, y)
         .map_err(panel_error_to_pyerr)?
@@ -608,7 +795,7 @@ pub(crate) fn build_re_input(
 /// `ReEstimator::estimator()`（内部で委譲した`OlsEstimator`）から取得する。FEと異なり
 /// `aic`/`bic`もそのまま`estimator()`委譲でよい——REの`df_model`が`OlsInput::k()`と自動的に
 /// 一致する設計のため、`OlsEstimator`委譲時点で既に正しい値になっている
-/// （`engine/src/panel/CLAUDE.md`「`df_resid`/`df_model`（`re-spec.md`3.3節）」参照。FEの
+/// （`docs/spec/re-spec.md`3.3節参照。FEの
 /// `aic`/`bic`のようなRE独自の再計算は不要）。`std_errors`/`test_stats`/`p_values`/
 /// `conf_lower`/`conf_upper`/`df_resid`/`df_model`/`f_statistic`/`f_p_value`/
 /// `r_squared_within`/`r_squared_between`/`r_squared_overall`/`hausman_statistic`/
@@ -632,10 +819,12 @@ pub(crate) fn fit(
     options: &REOptions,
 ) -> PyResult<REResult> {
     // 取り込み済みの`frame`以降はPythonオブジェクトに触れないので、GILを手放して走らせる
-    // （他のPythonスレッドを止めず、複数のfitをスレッドで並行できる）。`source`は使わず、
-    // 関数の末尾（`detach`から戻ってGILを持った状態）で`data`ごとdropされる。
-    let SelectedData { frame, .. } = data;
-    py.detach(|| fit_frame(&frame, y, x, effects, options))
+    // （他のPythonスレッドを止めず、複数のfitをスレッドで並行できる）。`source`は`augment()`のために
+    // 結果に持たせる（GILを持って付ける）。
+    let SelectedData { source, frame } = data;
+    let mut result = py.detach(|| fit_frame(&frame, y, x, effects, options))?;
+    result.source_data = Some(crate::shared::retained_frame::RetainedFrame(source));
+    Ok(result)
 }
 
 /// [`fit`]の純Rust部分（GILを手放した状態で走る）。`PyErr`は遅延生成でGILを要求しない
@@ -655,16 +844,20 @@ fn fit_frame(
         variance_method,
     } = build_re_input(df, y, x, effects.clone(), options)?;
 
-    let estimator = ReEstimator::fit_with_variance_method(
+    let absorption = FeAbsorption {
+        tol: options.tol,
+        max_iter: options.max_iter,
+    };
+    let estimator = ReEstimator::fit_with_absorption(
         input,
         re_effects,
         cov_type,
         variance_method,
         options.confidence_level,
+        &absorption,
     )
     .map_err(panel_error_to_pyerr)?;
     let ols = estimator.estimator();
-    let two_way_theta = estimator.two_way_theta();
     let group_counts = group_counts(estimator.input().n_entities(), estimator.n_periods());
 
     Ok(REResult {
@@ -679,6 +872,7 @@ fn fit_frame(
         conf_upper: mat_to_vec(estimator.conf_upper()),
         param_names: ols.input().param_names().to_vec(),
         residuals: mat_to_vec(ols.residuals()),
+        source_data: None,
         dep_var_name: ols.input().dep_var_name().to_string(),
         n_obs: ols.input().nobs(),
         df_resid: estimator.df_resid(),
@@ -689,20 +883,32 @@ fn fit_frame(
         sigma2_eps: estimator.sigma2_eps(),
         sigma2_u: estimator.sigma2_u(),
         sigma2_lambda: estimator.sigma2_lambda(),
-        theta: estimator.theta_by_entity().map(|theta| {
-            estimator
-                .input()
-                .entity_labels()
-                .iter()
-                .cloned()
-                .zip(theta.iter().copied())
-                .collect()
-        }),
-        theta_entity: two_way_theta.map(|t| t.0),
-        theta_time: two_way_theta.map(|t| t.1),
-        theta_total: two_way_theta.map(|t| t.2),
+        icc: estimator.icc(),
+        theta_entity: estimator
+            .input()
+            .entity_labels()
+            .iter()
+            .cloned()
+            .zip(estimator.theta_by_entity().iter().copied())
+            .collect(),
+        // `theta_by_time`は2-wayのときだけ`Some`で、そのとき`time_keys`もある。
+        theta_time: estimator
+            .theta_by_time()
+            .zip(estimator.input().time_keys())
+            .map(|(theta, time)| {
+                time.periods()
+                    .iter()
+                    .cloned()
+                    .zip(theta.iter().copied())
+                    .collect()
+            }),
         cov_type: cov_type_name,
-        dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+        dk_bandwidth_used: estimator.dk_bandwidth_used(),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        cluster_used: estimator.n_clusters().and_then(|_| options.cluster.clone()),
+        dk_kernel_used: estimator
+            .dk_kernel_used()
+            .map(|kernel| dk_kernel_name(kernel).to_string()),
         f_statistic: estimator.f_statistic(),
         f_p_value: estimator.f_p_value(),
         f_df_num: estimator.f_df().map(|(num, _)| num),
@@ -726,16 +932,20 @@ mod tests {
     use engine::shared::group_codes::GroupCodes;
     use polars::df;
 
-    /// `build_re_input`のテスト全体で使う既定の`REOptions`（`cov_type="cluster"`・
+    /// `build_re_input`のテスト全体で使う基準の`REOptions`（`cov_type="classical"`・
     /// `dk_time=None`）。フィールドごとに上書きして使う。
     fn default_options() -> REOptions {
         REOptions::new(
-            "cluster".to_string(),
+            "classical".to_string(),
             0.95,
             None,
             None,
             None,
+            None,
             "swamy_arora".to_string(),
+            None,
+            10000,
+            false,
         )
     }
 
@@ -763,12 +973,8 @@ mod tests {
         assert_eq!(input.x_names(), &["x1".to_string()]);
         assert_eq!(input.time_keys(), None);
         assert_eq!(effects, ReEffects::OneWay);
-        assert_eq!(
-            cov_type,
-            ReCovType::Cluster { groups: None },
-            "cluster未指定時はNone（engine側でentity列にフォールバック）"
-        );
-        assert_eq!(cov_type_name, "cluster");
+        assert_eq!(cov_type, ReCovType::Classical);
+        assert_eq!(cov_type_name, "classical");
     }
 
     #[test]
@@ -863,6 +1069,21 @@ mod tests {
     }
 
     #[test]
+    fn build_re_input_accepts_empty_x_only_with_null_model() {
+        let df = well_formed_df();
+        let mut options = default_options();
+        options.null_model = true;
+        let build = |x: Vec<String>, options: &REOptions| {
+            build_re_input(&df, "y".to_string(), x, vec!["id".to_string()], options)
+        };
+
+        let BuiltReInput { input, .. } = build(vec![], &options).unwrap();
+        assert!(input.x_names().is_empty());
+        assert_eq!(input.nobs(), 6);
+        assert!(build(vec!["x1".to_string()], &options).is_err());
+    }
+
+    #[test]
     fn build_re_input_returns_error_for_unknown_cov_type() {
         let df = well_formed_df();
         let mut options = default_options();
@@ -904,6 +1125,7 @@ mod tests {
         )
         .unwrap();
         let mut options = default_options();
+        options.cov_type = "cluster".to_string();
         options.cluster = Some("state".to_string());
 
         let BuiltReInput { cov_type, .. } = build_re_input(
@@ -934,7 +1156,7 @@ mod tests {
         let df = well_formed_df();
         let mut options = default_options();
         options.cov_type = "dk".to_string();
-        options.dk_bandwidth = Some(2);
+        options.dk_bandwidth = Some(2.0);
         let build = |options: &REOptions| {
             build_re_input(
                 &df,
@@ -949,10 +1171,21 @@ mod tests {
 
         options.dk_time = Some("t".to_string());
         let BuiltReInput { cov_type, .. } = build(&options).unwrap();
-        let ReCovType::Dk { bandwidth, .. } = cov_type else {
+        let ReCovType::Dk {
+            kernel, bandwidth, ..
+        } = cov_type
+        else {
             panic!("expected ReCovType::Dk");
         };
-        assert_eq!(bandwidth, Some(2));
+        assert_eq!(kernel, HacKernel::Bartlett);
+        assert_eq!(bandwidth, Some(2.0));
+
+        options.dk_kernel = Some("QS".to_string());
+        let BuiltReInput { cov_type, .. } = build(&options).unwrap();
+        let ReCovType::Dk { kernel, .. } = cov_type else {
+            panic!("expected ReCovType::Dk");
+        };
+        assert_eq!(kernel, HacKernel::QuadraticSpectral);
     }
 
     #[test]

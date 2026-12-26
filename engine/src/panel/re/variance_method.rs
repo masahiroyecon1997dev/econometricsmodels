@@ -30,8 +30,11 @@ use super::input::{ReEffects, ReInput};
 use super::variance::{
     EntityMeans, VarianceComponents, entity_means, internal_fe, swamy_arora_variance_components,
 };
+use super::variance_two_way::two_way_unbalanced_variance_components;
 use crate::linear::common::LeastSquaresError;
-use crate::panel::common::PanelError;
+use crate::panel::common::{BetweenMeans, PanelError, covers_every_combination};
+use crate::panel::fe::FeAbsorption;
+use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::orthonormal::OrthonormalDesign;
 
@@ -39,8 +42,9 @@ use crate::shared::orthonormal::OrthonormalDesign;
 /// `plm::ercomp`の`method`（`swar`・`walhus`・`amemiya`）に対応する。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum VarianceMethod {
-    /// Swamy-Arora。1段目はwithin回帰とbetween回帰。1-wayの不均衡パネルは
-    /// `linearmodels`と同じ式（`plm`のトレース項の式とは異なる、`re-spec.md`3.1節）。
+    /// Swamy-Arora。1段目はwithin回帰とbetween回帰（1-wayは観測数`T_i`で重み付け）。
+    /// 1-wayは`plm`の`swar`のトレース形（`dfcor = 3`）で、バランスパネルでは`plm`・`linearmodels`の
+    /// 簡約形に一致する（`re-spec.md`3.1節）。
     #[default]
     SwamyArora,
     /// Wallace-Hussain。1段目は切片と全説明変数へのプールドOLSの残差。参照実装は`plm`
@@ -66,8 +70,10 @@ impl VarianceMethod {
 /// `method`に応じて分散成分を推定する。`ReEstimator::fit_with_variance_method`の入り口。
 ///
 /// # Errors
-/// - 内部FE推定の失敗（singleton・自由度不足・不均衡な2-way等）は`PanelError`のまま伝播する。
-/// - `SwamyArora`のbetween回帰の失敗は`PanelError::BetweenRegressionFailed`。
+/// - 内部FE推定の失敗（singleton・自由度不足・交互射影の非収束等）は`PanelError`のまま伝播する。
+/// - 不均衡の2-wayのエラーは`two_way_unbalanced_variance_components`参照。
+/// - `SwamyArora`のbetween回帰の失敗は`PanelError::BetweenRegressionFailed`。`WallaceHussain`・
+///   `Amemiya`も、個体（2-wayは時点も）が1つだけなら同じエラー（`ensure_effect_variances_identified`）。
 /// - `WallaceHussain`の1段目（プールドOLS）が特異なら`PanelError::PooledRegressionFailed`。
 /// - `Amemiya`でwithin変動の無い列があれば`PanelError::AmemiyaRequiresWithinVariation`。
 /// - `WallaceHussain`・`Amemiya`で`σ_ε²`が0以下なら
@@ -77,8 +83,21 @@ pub(super) fn variance_components(
     input: &ReInput,
     effects: ReEffects,
     method: VarianceMethod,
+    absorption: &FeAbsorption,
     confidence_level: f64,
 ) -> Result<VarianceComponents, PanelError> {
+    // 不均衡の2-wayは、3法ともトレース形の別の経路。バランスと1-wayは交互射影を使わない。
+    if effects == ReEffects::TwoWay {
+        let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
+        if !covers_every_combination(input.entity_codes(), time) {
+            return two_way_unbalanced_variance_components(
+                input,
+                method,
+                absorption,
+                confidence_level,
+            );
+        }
+    }
     match method {
         VarianceMethod::SwamyArora => {
             swamy_arora_variance_components(input, effects, confidence_level)
@@ -96,8 +115,16 @@ fn first_stage_variance_components(
     confidence_level: f64,
 ) -> Result<VarianceComponents, PanelError> {
     crate::shared::parallelism::ensure_serial();
+    // 2-wayはバランス前提（不均衡は`variance_components`が別の経路へ回す）。
+    debug_assert!(
+        effects == ReEffects::OneWay
+            || input
+                .time_codes()
+                .is_some_and(|time| covers_every_combination(input.entity_codes(), time))
+    );
 
     let (fe, time_varying) = internal_fe(input, effects, confidence_level)?;
+    ensure_effect_variances_identified(input, effects)?;
     let k = input.x().len();
     if method == VarianceMethod::Amemiya && time_varying.len() != k {
         let columns = (0..k)
@@ -154,7 +181,7 @@ fn first_stage_variance_components(
             }
         }
         ReEffects::TwoWay => {
-            // `internal_fe`が`time`の存在とバランスパネルを検証済み。
+            // `internal_fe`が`time`の存在を確認済みで、不均衡は`variance_components`が別の経路にする。
             let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
             let time_mean_e = group_means(&residuals, time);
             let n_periods = time.n_groups();
@@ -190,11 +217,47 @@ fn first_stage_variance_components(
         fe,
         means: entity_means(input.y(), input.x(), entity),
         time_varying,
+        // 不均衡の2-wayは`variance_components`が先に別の経路へ回すので、ここの2-wayはバランス。
+        two_way_balanced: effects == ReEffects::TwoWay,
     })
 }
 
+/// 個体（2-wayは時点も）が1つだけだと、その効果の分散は識別できないので拒否する。
+///
+/// Wallace-Hussain・Amemiyaはbetween回帰を持たず二乗和の連立で解くため、検査しないとバランスの形は
+/// 分散0を、不均衡の2-wayの連立は丸め誤差だけの行を解いた値を返す。Swamy-Aroraはbetween回帰の
+/// 単位数の検査が拒否するので、同じエラー（切片だけの回帰に単位が1つ）にする。
+///
+/// # Errors
+/// 該当すれば`PanelError::BetweenRegressionFailed`（個体を先に調べる）。
+pub(super) fn ensure_effect_variances_identified(
+    input: &ReInput,
+    effects: ReEffects,
+) -> Result<(), PanelError> {
+    let time = match effects {
+        ReEffects::OneWay => None,
+        ReEffects::TwoWay => input.time_codes(),
+    };
+    let dimensions = [
+        (Some(input.entity_codes()), BetweenMeans::Entity),
+        (time, BetweenMeans::Time),
+    ];
+    for (groups, means) in dimensions {
+        if groups.is_some_and(|groups| groups.n_groups() < 2) {
+            return Err(PanelError::BetweenRegressionFailed {
+                means,
+                source: LeastSquaresError::Common(CommonError::InsufficientObservations {
+                    n: 1,
+                    k: 1,
+                }),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// σ_ε²が正でなければθが定まらない。
-fn check_positive(sigma2_eps: f64, method: VarianceMethod) -> Result<(), PanelError> {
+pub(super) fn check_positive(sigma2_eps: f64, method: VarianceMethod) -> Result<(), PanelError> {
     if sigma2_eps > 0.0 && sigma2_eps.is_finite() {
         Ok(())
     } else {
@@ -206,7 +269,7 @@ fn check_positive(sigma2_eps: f64, method: VarianceMethod) -> Result<(), PanelEr
 }
 
 /// グループ（コード）ごとの平均。
-fn group_means(values: &[f64], groups: &GroupCodes) -> Vec<f64> {
+pub(super) fn group_means(values: &[f64], groups: &GroupCodes) -> Vec<f64> {
     let mut sums = vec![0.0; groups.n_groups()];
     for (&v, &g) in values.iter().zip(groups.codes()) {
         sums[g] += v;
@@ -225,9 +288,9 @@ struct PooledFit {
     xtx_inv: Mat<f64>,
 }
 
-/// 切片と全説明変数へのプールドOLS（Wallace-Hussainの1段目）。`Z = QR`のQR分解から、残差と
-/// `(Z'Z)⁻¹ = R⁻¹R⁻ᵀ`を求める（ランク落ち・悪条件の判定は`OrthonormalDesign::new_checked`）。
-fn pooled_fit(input: &ReInput) -> Result<PooledFit, PanelError> {
+/// 切片と全説明変数へのプールドOLS（Wallace-Hussainの1段目）の設計行列`Z = [1, X] = QR`と`y`。
+/// ランク落ち・悪条件の判定は`OrthonormalDesign::new_checked`。
+pub(super) fn pooled_design(input: &ReInput) -> Result<(OrthonormalDesign, Mat<f64>), PanelError> {
     let n = input.nobs();
     let k = input.x().len();
     let design = Mat::from_fn(
@@ -246,6 +309,12 @@ fn pooled_fit(input: &ReInput) -> Result<PooledFit, PanelError> {
             source: LeastSquaresError::from_rank_deficient(err, &design, &names),
         }
     })?;
+    Ok((qr, y))
+}
+
+/// [`pooled_design`]の残差と`(Z'Z)⁻¹ = R⁻¹R⁻ᵀ`。
+fn pooled_fit(input: &ReInput) -> Result<PooledFit, PanelError> {
+    let (qr, y) = pooled_design(input)?;
     let residuals = qr.residuals(&y, &qr.coordinates(&y));
     Ok(PooledFit {
         residuals,
@@ -255,7 +324,10 @@ fn pooled_fit(input: &ReInput) -> Result<PooledFit, PanelError> {
 
 /// Amemiyaの1段目の残差: `y - x'β̂_within - (ȳ - x̄'β̂_within)`。内部FEの説明変数は全列
 /// （within変動の無い列があれば呼び出し前に拒否済み）で、`fe.params()`が入力の列順に並ぶ。
-fn within_fit_residuals(input: &ReInput, fe: &crate::panel::fe::FeEstimator) -> Vec<f64> {
+pub(super) fn within_fit_residuals(
+    input: &ReInput,
+    fe: &crate::panel::fe::FeEstimator,
+) -> Vec<f64> {
     let n = input.nobs() as f64;
     let beta = fe.params();
     let k = input.x().len();
@@ -272,7 +344,7 @@ fn within_fit_residuals(input: &ReInput, fe: &crate::panel::fe::FeEstimator) -> 
 }
 
 /// `a`・`b`が`p×p`の対称行列でなくてもよい一般の積の対角和`tr(A·B)`。
-fn trace_of_product(a: &Mat<f64>, b: &Mat<f64>) -> f64 {
+pub(super) fn trace_of_product(a: &Mat<f64>, b: &Mat<f64>) -> f64 {
     let p = a.nrows();
     let mut sum = 0.0;
     for i in 0..p {

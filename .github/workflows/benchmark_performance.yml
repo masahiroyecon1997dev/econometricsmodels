@@ -9,7 +9,8 @@ name: Benchmark (performance)
 #  - タグpush（v*）: リリースごとに性能を記録する（従来どおり）。
 #  - main を base とするPR（＝dev⇒mainのリリースPR）: リリース作業時に、
 #    大標本で推定量が例外を投げる等の回帰をタグを切る前に検知する。
-#    ProbitとTobitは n_sweep_engine_only=(200_000, 1_000_000) を回し、
+#    Probit・Tobit・OrderedLogit・OrderedProbitは
+#    n_sweep_engine_only=(200_000, 1_000_000) を回し、
 #    _run_isolated が check=True のため .fit() が例外を投げるとジョブが失敗する。
 #    加えて max_n_iter（n=1,000,000・newtonの反復回数の上限）を超えても、結果JSONを
 #    書いた後にジョブが失敗する（収束はするが遅くなる退行の検知）。
@@ -43,7 +44,7 @@ jobs:
       # 1手法が失敗しても他手法の計測は続行する（手法ごとに独立した記録のため）。
       fail-fast: false
       matrix:
-        method: [ols, wls, logit, probit, iv, tobit, fe, fe_iv, re]
+        method: [ols, wls, logit, probit, iv, tobit, ordered_logit, ordered_probit, fe, fe_iv, re]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -57,20 +58,22 @@ jobs:
 
       # test（statsmodels / linearmodels / pyarrow）+ dev（maturin）の2グループが必要。
       # ci_python.ymlのtestグループのみとは異なる。
+      # --no-install-project・以降の--no-syncはci_python.ymlと同じ理由（拡張を2回ビルドしない）。
+      # --no-syncは、計測の途中で`uv run`が拡張を入れ直さないことも保証する。
       - name: uv sync (test + dev groups)
-        run: uv sync --locked --group test --group dev
+        run: uv sync --locked --group test --group dev --no-install-project
 
       # 【最重要】必ずreleaseビルドで計測する。デフォルトの`maturin develop`（debugビルド）
       # のままだと最大140倍遅い誤った結果になることを実測済み
       # （docs/performance/ols.md「最重要の教訓」参照）。
       - name: maturin develop --release
-        run: uv run --locked --group test --group dev maturin develop --release
+        run: uv run --no-sync maturin develop --release
 
-      # リポジトリルートから `-m` で実行する（Initiative A のパッケージ化に伴い、
-      # `benchmark.*`（DGP）・`performance.*` を PYTHONPATH 非依存で解決するため）。
+      # リポジトリルートから `-m` で実行する
+      # （`benchmark.*`（DGP）・`performance.*` を PYTHONPATH 非依存で解決するため）。
       - name: compare_${{ matrix.method }}.py
         run: |
-          uv run --locked --group test --group dev \
+          uv run --no-sync \
             python -m performance.compare_${{ matrix.method }} --repeats 3 --output results.json
 
       - name: render job summary
@@ -78,7 +81,7 @@ jobs:
         # あれば summary と artifact を残す（例外で results.json が無いときは飛ばす）。
         if: ${{ !cancelled() && hashFiles('results.json') != '' }}
         run: |
-          uv run --locked --group test --group dev \
+          uv run --no-sync \
             python -m performance.render_performance_summary results.json >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

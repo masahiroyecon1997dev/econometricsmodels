@@ -22,7 +22,7 @@
 # 標準出力: 次のキーの JSON（クラスター無しなら f_cluster は null）。
 #   f_standard, f_robust, f_cluster, f_effective
 #
-# 事前準備: ivDiag 1.0.8（`.devcontainer/Dockerfile`で導入済み）と jsonlite。
+# 事前準備: ivDiag 1.0.9（`.devcontainer/Dockerfile`で導入済み）と jsonlite。
 
 suppressMessages({
   library(ivDiag)

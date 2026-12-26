@@ -38,6 +38,10 @@ pub trait IvEstimate {
     /// 実際に使われたHACラグ数。HACを使わなければ`None`。
     fn hac_lags_used(&self) -> Option<usize>;
 
+    /// 実際に使われたクラスター数`G`。クラスターを使わなければ`None`（2SLSは`cov_type=Cluster`、
+    /// GMMは`cov_type=Cluster`または点推定の重み`weight_type=Cluster`）。
+    fn n_clusters(&self) -> Option<usize>;
+
     /// 構造残差 `e = y - Xβ̂`（n, 1）。
     fn residuals(&self) -> &Mat<f64>;
 
@@ -74,9 +78,10 @@ pub trait IvEstimate {
     /// 自由度調整済み決定係数。
     fn adj_r_squared(&self) -> f64;
 
-    /// 係数の同時検定の統計量（2SLSはF、GMMはχ²の生の二次形式）。
-    fn wald_statistic(&self) -> f64;
+    /// 係数の同時検定の統計量（2SLSはF、GMMはχ²の生の二次形式）。傾き係数が無く検定対象が
+    /// 存在しないとき`None`。
+    fn wald_statistic(&self) -> Option<f64>;
 
-    /// 係数の同時検定のp値。
-    fn wald_p_value(&self) -> f64;
+    /// 係数の同時検定のp値。`wald_statistic()`と同じ条件で`None`。
+    fn wald_p_value(&self) -> Option<f64>;
 }

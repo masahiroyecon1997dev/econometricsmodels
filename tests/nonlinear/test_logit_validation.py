@@ -18,6 +18,8 @@ import _binary_choice_checks as _checks
 import pytest
 from econometricsmodels import Logit, LogitOptions
 
+from benchmark.nonlinear.constants import MLE_SOLVERS
+
 # ── ValidationError（入力データ） ─────────────────────────────────────
 
 
@@ -211,7 +213,7 @@ def test_marginal_effects_confidence_level_out_of_range_raises(
 # ── ComputationError ──────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_perfect_multicollinearity_raises_computation_error(solver):
     _checks.check_perfect_multicollinearity_raises_computation_error(
         Logit, "logit", LogitOptions, solver
@@ -222,7 +224,7 @@ _SEPARATION_SCENARIOS = ["complete_separation", "quasi_complete_separation"]
 
 
 @pytest.mark.parametrize("scenario", _SEPARATION_SCENARIOS)
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_separation_raises_computation_error(solver, scenario):
     _checks.check_separation_raises_computation_error(
         Logit, "logit", LogitOptions, solver, scenario
@@ -237,7 +239,7 @@ def test_separation_is_reported_as_separation_by_newton(scenario):
 
 
 @pytest.mark.parametrize("scenario", _SEPARATION_SCENARIOS)
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_separation_with_raise_on_non_convergence_false(solver, scenario):
     _checks.check_separation_with_raise_on_non_convergence_false(
         Logit, "logit", LogitOptions, solver, scenario
@@ -251,14 +253,14 @@ def test_separation_returns_unconverged_result_for_newton(scenario):
     )
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_small_sample_separation_is_not_reported_as_success(solver):
     _checks.check_small_sample_separation_is_not_reported_as_success(
         Logit, LogitOptions, solver
     )
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_multiple_dummy_separation_raises_computation_error(solver):
     _checks.check_multiple_dummy_separation_raises_computation_error(
         Logit, LogitOptions, solver
@@ -266,7 +268,7 @@ def test_multiple_dummy_separation_raises_computation_error(solver):
 
 
 @pytest.mark.parametrize("overlap", _checks.OVERLAP_ABOVE_BOUNDARY)
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_single_overlap_above_boundary_is_not_flagged_as_separation(
     solver, overlap
 ):
@@ -276,7 +278,7 @@ def test_single_overlap_above_boundary_is_not_flagged_as_separation(
 
 
 @pytest.mark.parametrize("overlap", _checks.OVERLAP_BELOW_BOUNDARY)
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_single_overlap_below_boundary_is_flagged_as_separation(
     solver, overlap
 ):
@@ -291,7 +293,7 @@ def test_separation_without_intercept_raises_computation_error():
     )
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_strongly_collinear_regressors_are_not_rejected_as_separation(solver):
     _checks.check_strongly_collinear_regressors_are_not_rejected_as_separation(
         Logit, LogitOptions, "logit", solver
@@ -300,7 +302,7 @@ def test_strongly_collinear_regressors_are_not_rejected_as_separation(solver):
 
 @pytest.mark.parametrize("n_regressors", [14, 24])
 @pytest.mark.parametrize("seed", [1, 2, 3])
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_mixed_scale_regressors_are_not_rejected_as_separation(
     solver, seed, n_regressors
 ):

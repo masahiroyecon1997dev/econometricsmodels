@@ -28,6 +28,10 @@ from econometricsmodels import (
     ValidationError,
 )
 
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 N_ENTITIES = 12
 N_PERIODS = 5
 N = N_ENTITIES * N_PERIODS
@@ -447,8 +451,11 @@ def test_cluster_count_at_most_slopes_raises_and_one_more_is_accepted():
         n_slopes=2,
         min_clusters=3,
     ):
-        _fit(_panel(2, 5), cov_type="cluster")
-    assert _fit(_panel(3, 5), cov_type="cluster").stat_df == 3 - 1
+        _fit(_panel(2, 5), cov_type="cluster", cluster="entity")
+    assert (
+        _fit(_panel(3, 5), cov_type="cluster", cluster="entity").stat_df
+        == 3 - 1
+    )
 
 
 def test_the_cluster_count_bound_follows_the_number_of_endogenous_variables(
@@ -459,15 +466,27 @@ def test_the_cluster_count_bound_follows_the_number_of_endogenous_variables(
     with raises_error(
         ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES, n_clusters=3, n_slopes=3
     ):
-        _fit(df.filter(pl.col("entity") < 3), cov_type="cluster", **kwargs)
-    res = _fit(df.filter(pl.col("entity") < 4), cov_type="cluster", **kwargs)
+        _fit(
+            df.filter(pl.col("entity") < 3),
+            cov_type="cluster",
+            cluster="entity",
+            **kwargs,
+        )
+    res = _fit(
+        df.filter(pl.col("entity") < 4),
+        cov_type="cluster",
+        cluster="entity",
+        **kwargs,
+    )
     assert res.stat_df == 4 - 1
 
 
 def test_a_single_cluster_raises(df):
     data = df.filter(pl.col("entity") == 0)
-    with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL, n_clusters=1):
-        _fit(data, cov_type="cluster")
+    with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL, n_clusters=1) as info:
+        _fit(data, cov_type="cluster", cluster="entity")
+    # 第一段階より前に調べるので、`stage`は付かない。
+    assert "stage" not in info.value.params
 
 
 # ── ValidationError（入力データ: Driscoll-Kraay） ───────────────────────
@@ -488,6 +507,7 @@ def test_dk_periods_at_most_slopes_raises_and_one_more_is_accepted(df):
         n_periods=3,
         n_coefficients=3,
         min_periods=4,
+        stage="OVERALL_F_TEST",
     ):
         _fit(df.filter(pl.col("time") < 3), **kwargs)
     assert _fit(df.filter(pl.col("time") < 4), **kwargs).dk_bandwidth_used == 0
@@ -574,8 +594,8 @@ def test_an_unknown_estimator_raises(df):
         _fit(df, estimator="tsls")
 
 
-_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated")'
-_ITERATED = 'estimator="gmm" and gmm_type="iterated"'
+_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated", "cue")'
+_ITERATED = 'estimator="gmm" and gmm_type in ("iterated", "cue")'
 
 
 @pytest.mark.parametrize(
@@ -611,6 +631,7 @@ def test_dk_requires_dk_time(df):
         ("dk", "cluster", "entity"),
         ("hc1", "dk_time", "time"),
         ("cluster", "dk_bandwidth", 2),
+        ("hc1", "dk_kernel", "qs"),
     ],
 )
 def test_an_option_the_cov_type_does_not_use_raises(
@@ -708,9 +729,7 @@ def test_an_exogenous_copy_of_the_endogenous_variable_is_a_perfect_first_stage(
         _fit(df.with_columns(ac=pl.col("a")), x_exog=["x1", "ac"])
 
 
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_a_perfect_second_stage_raises_for_every_cov_type(df, cov_type):
     """構造式が完全に当てはまる（`y`が`x1`・`a`と個体の効果の厳密な関数）と、標準誤差とF検定が
     定義できず、`cov_type`によらず同じ`code`で`ComputationError`。"""
@@ -718,6 +737,8 @@ def test_a_perfect_second_stage_raises_for_every_cov_type(df, cov_type):
     # 個体の効果を足した`y`。個体内の変動は`x1 + 0.5 * a`だけになる。
     perfect = df["x1"] + 0.5 * df["a"] + pl.Series(np.repeat(alpha, N_PERIODS))
     options = {"cov_type": cov_type}
+    if cov_type == "cluster":
+        options["cluster"] = "entity"
     if cov_type == "dk":
         options["dk_time"] = "dkt"
     with raises_error(ErrorCode.PERFECT_FIT, stage="SECOND_STAGE"):
@@ -741,7 +762,10 @@ def test_a_scale_difference_does_not_change_the_statistics(cov_type):
             x_endog=["endog1"],
             instruments=["z1", "z2"],
             effects=["entity"],
-            options=FEIVOptions(cov_type=cov_type),
+            options=FEIVOptions(
+                cov_type=cov_type,
+                cluster="entity" if cov_type == "cluster" else None,
+            ),
         ).fit(),
         data,
         {"x1": 1e6, "endog1": 1e-3},

@@ -2,11 +2,13 @@
 //!
 //! - `basic.rs`: 基本挙動（既知の係数の復元・適合度・getter・成功する完全適合や定数のyなど）
 //! - `validation.rs`: 入力検証・エラー返却（完全適合・定数のyをエラーとして返すものを含む）・検証順序
+//! - `cue.rs`: 連続更新GMM（`GmmType::Cue`。Hansen J・収束・丁度識別・検証・Windmeijerとの排他）
 //! - `iteration.rs`: 反復GMM（`gmm_type`・`gmm_max_iter`・`gmm_tol`・収束・非収束）
 //! - `weight_validation.rs`: 重み行列の入力検証・エラー返却・クラスター数の境界（受理する側を含む）
 //! - `weight_robust_hac.rs`: ロバスト重み・HAC重み（ラグの解決・時間順序・手計算との照合）
 //! - `weight_cluster.rs`: クラスター重み（クラスター数と操作変数の数・モーメント共分散）
 //! - `wu_hausman.rs`: Wu-Hausman内生性検定（2SLSとの一致・第一段階の残差の受け渡し・補助回帰だけの失敗）
+//! - `windmeijer.rs`: Windmeijer補正（`fit`への配線・丁度識別で補正が0・`cov_type`との対応・適用できない組み合わせの拒否）
 //! - `proptests.rs`: property-basedテスト
 
 use crate::iv::common::IvError;
@@ -19,12 +21,14 @@ use crate::linear::ols::CovType;
 use crate::shared::group_codes::GroupCodes;
 
 mod basic;
+mod cue;
 mod iteration;
 mod proptests;
 mod validation;
 mod weight_cluster;
 mod weight_robust_hac;
 mod weight_validation;
+mod windmeijer;
 mod wu_hausman;
 
 // ── 複数のテーマが使うヘルパー ──────────────────────────────────────

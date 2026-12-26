@@ -5,10 +5,10 @@
 （不均衡パネル、singletonグループ、within変換後の分散ゼロ変数、
 クロスセクション相関＝Driscoll-Kraay HACの動機）を持つデータを生成する。
 
-`entity`/`time`列は文字列のゼロ埋めID（例: "e00", "t00"）にする。`time`は
-辞書順=時系列順になる形式で渡す契約（`engine/src/panel/fe.rs`モジュールdoc
-「Driscoll-Kraay型パネルHAC対応」参照、DK・2-way固定効果の正規化規約が
-この契約に依存する）。
+`entity`/`time`列は文字列のゼロ埋めID（例: "e00", "t00"）にする。文字列の時点は
+辞書順に並ぶので、ゼロ埋めで時系列順と一致させる（DKと2-way固定効果の正規化は
+時点の順序に依存する。`engine/src/panel/fe.rs`モジュールdoc
+「Driscoll-Kraay型パネルHAC」参照）。
 
 `alpha_i`（エンティティ固定効果）は`x1`と相関させている（`entity_latent`を
 共有する潜在変数として、`alpha_i`にも`x1`の水準にも同じ潜在変数を混ぜ込む）。
@@ -62,6 +62,25 @@ SCENARIOS = [
     "one_dimensional_regressors",
     "absolute_year_regressor",
     "time_only_nearly_balanced",
+]
+
+# 一方の次元（個体か時点）でしか変わらない列を含むシナリオ。FEはその列を固定効果と
+# 分けられないので、数値の照合はREだけが行う。
+ONE_DIMENSIONAL_SCENARIOS = [
+    "zero_variance_regressor",
+    "time_invariant_unbalanced",
+    "time_invariant_multi_unbalanced",
+    "one_dimensional_regressors",
+    "absolute_year_regressor",
+    "time_only_nearly_balanced",
+]
+
+# 参照値を持たないシナリオ。入力の境界（観測が1つの個体・時点、2-wayで推定できる
+# 不均衡）の確認にだけ使う。
+NO_REFERENCE_SCENARIOS = [
+    "singleton_entity",
+    "singleton_time",
+    "unbalanced_two_way",
 ]
 
 # baseline系シナリオの既定パネル規模（entities=40, periods=6, n=240）。
@@ -423,7 +442,7 @@ def generate_fe_dataset(
     extra_columns: dict[str, np.ndarray] = {}
     if scenario == "one_dimensional_regressors":
         # entityだけで変わる`xi`と時点だけで変わる`xt`（どちらもwithin変換後に
-        # 全ゼロ）。2-way REは両方を許容する（`re-spec.md`5章）。
+        # 全ゼロ）。2-way REは両方を許容する（`re-spec.md`3.1節）。
         xi = rng.normal(size=n_entities)[entity_idx]
         xt = rng.normal(size=n_periods)[time_idx]
         y = y + _ONE_DIM_XI_COEF * xi + _ONE_DIM_XT_COEF * xt
@@ -482,7 +501,7 @@ def generate_fe_dataset(
     elif scenario == "singleton_time":
         # 末尾の時点を1件だけ残す不均衡パネル（2-way FE要求時、singleton検出が
         # バランスパネル検証より先に走るためPanelError::SingletonGroupを誘発する。
-        # engine/src/panel/CLAUDE.md「パイプラインはsingleton検出→within変換」の
+        # docs/spec/fe-spec.md 3.1節の「singleton検出→within変換」の
         # 順序を利用したケース、エラーパス専用）。
         last_time = time_ids[-1]
         keep = (pl.col("time") != last_time) | (
@@ -540,6 +559,7 @@ def generate_fe_dataset(
 # 乱数ではなく3桁に丸めた固定値で、`xi`は個体間でのみ、`xt`は時点間でのみ変わる
 # （どちらもRE（2-way）で許容される）。`benchmark/panel/freeze.py`が
 # `re_two_way_small.csv`に固定する。
+RE_TWO_WAY_SMALL_NAME = "re_two_way_small"
 RE_TWO_WAY_SMALL_Y = [
     2.973, 0.102, -4.005, -1.69, 4.512, 2.697,
     1.044, 0.361, 0.457, -1.063, -3.188, -3.244,
@@ -669,6 +689,94 @@ def re_equal_counts_shifted_time_panel() -> pl.DataFrame:
         .otherwise(pl.col("time"))
         .alias("time")
     )
+
+
+# 不均衡パネルの2-way REの参照値用（`benchmark/panel/freeze.py`が固定する）。バランスの
+# 合成シナリオから行を落とす確率・乱数シードと、ファイル名の接頭辞。
+RE_UNBALANCED_PREFIX = "re_unb_"
+_RE_UNBALANCED_KEEP_PROB = 0.8
+_RE_UNBALANCED_SEED = 7
+# 落とした版を作るシナリオ（`baseline`の落とした版は`fe_unbalanced.csv`を使う）。
+RE_UNBALANCED_THINNED_SCENARIOS = [
+    "small_panel",
+    "high_variance",
+    "heteroskedastic",
+    "autocorrelated",
+    "cross_sectionally_correlated",
+    "moderate_multicollinearity",
+    "high_condition_number",
+    "scale_variance_mild",
+    "outlier_regressor",
+    "one_dimensional_regressors",
+    "absolute_year_regressor",
+]
+# `low_missing`で落とす行（0始まり。別々の個体・時点の2行）。
+_RE_LOW_MISSING_ROWS = (7, 63)
+# `repeated_rows`で、同じ個体と時点の組を持つ行を足す数。
+_RE_REPEATED_ROWS = 12
+
+
+def _thin_both(df: pl.DataFrame) -> pl.DataFrame:
+    rng = np.random.default_rng(_RE_UNBALANCED_SEED)
+    return _drop_rows_keep_min_counts_both(
+        df, rng, _RE_UNBALANCED_KEEP_PROB, min_count=2
+    )
+
+
+def _with_group_means(df: pl.DataFrame, columns: list[str]) -> pl.DataFrame:
+    """相関ランダム効果（Mundlak型）の指定に使う、個体平均と時点平均の列を足す。"""
+    return df.with_columns(
+        [pl.col(c).mean().over("entity").alias(f"{c}_entity") for c in columns]
+        + [pl.col(c).mean().over("time").alias(f"{c}_time") for c in columns]
+    )
+
+
+def re_two_way_unbalanced_panels() -> dict[str, pl.DataFrame]:
+    """不均衡パネルの2-way RE用の合成パネル（ファイル名（拡張子なし）→データ）。
+
+    バランスの合成シナリオから個体・時点に2行以上残して行を落としたものと、次の構造を持つ
+    もの。`low_missing`（2行だけ欠ける）、`nearly_disconnected`（2つの連結成分を1行だけが
+    つなぐ）、`repeated_rows`（同じ個体と時点の組の行が複数ある。`plm`は受け付けない）、
+    `mundlak`（説明変数の個体平均・時点平均の列を持つ）。
+    """
+    panels = {
+        scenario: _thin_both(generate_fe_dataset(scenario)[0])
+        for scenario in RE_UNBALANCED_THINNED_SCENARIOS
+    }
+    baseline = generate_fe_dataset("baseline")[0]
+    panels["low_missing"] = (
+        baseline.with_row_index("_row")
+        .filter(~pl.col("_row").is_in(_RE_LOW_MISSING_ROWS))
+        .drop("_row")
+    )
+
+    disconnected = generate_fe_dataset("unbalanced_disconnected")[0]
+    # 前半の個体（先頭の行）と後半の時点を結ぶ1行を足す。
+    bridge = baseline.filter(
+        (pl.col("entity") == disconnected["entity"].min())
+        & (pl.col("time") == baseline["time"].max())
+    )
+    panels["nearly_disconnected"] = pl.concat([disconnected, bridge])
+
+    thinned = _thin_both(baseline)
+    rng = np.random.default_rng(_RE_UNBALANCED_SEED)
+    rows = np.sort(
+        rng.choice(thinned.height, size=_RE_REPEATED_ROWS, replace=False)
+    )
+    repeated = thinned[rows.tolist()]
+    # 組は同じで値が違う行にする（同じ観測の複製ではなく、組内の反復測定）。
+    repeated = repeated.with_columns(
+        pl.Series(
+            c, repeated[c].to_numpy() + rng.normal(size=_RE_REPEATED_ROWS)
+        )
+        for c in ("y", "x1", "x2")
+    )
+    panels["repeated_rows"] = pl.concat([thinned, repeated])
+    panels["mundlak"] = _with_group_means(thinned, ["x1", "x2"])
+    return {
+        f"{RE_UNBALANCED_PREFIX}{name}": panel
+        for name, panel in panels.items()
+    }
 
 
 if __name__ == "__main__":

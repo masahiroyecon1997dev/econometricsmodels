@@ -12,6 +12,7 @@ import datetime as dt
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_close
 from _dtype_helpers import (
     EXTENSION_DTYPES,
     NESTED_LOOKALIKE_DTYPES,
@@ -20,6 +21,7 @@ from _dtype_helpers import (
     unused_column,
 )
 from _errors import approx_param, raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -34,6 +36,10 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -52,6 +58,8 @@ def frame() -> pl.DataFrame:
 
 CLUSTER = {"cov_type": "cluster", "cluster": "cluster"}
 
+# nullを入れる、先頭でも末尾でもない行。
+MIDDLE_ROW = 2
 CLUSTER_FITS = {
     "OLS": lambda d: OLS(d, "y", ["x1"], options=OLSOptions(**CLUSTER)).fit(),
     "WLS": lambda d: WLS(
@@ -65,6 +73,12 @@ CLUSTER_FITS = {
     ).fit(),
     "Tobit": lambda d: Tobit(
         d, "yc", ["x1"], options=TobitOptions(**CLUSTER)
+    ).fit(),
+    "OrderedLogit": lambda d: OrderedLogit(
+        d, "yo", ["x1"], options=OrderedLogitOptions(**CLUSTER)
+    ).fit(),
+    "OrderedProbit": lambda d: OrderedProbit(
+        d, "yo", ["x1"], options=OrderedProbitOptions(**CLUSTER)
     ).fit(),
     "IV": lambda d: IV(
         d,
@@ -490,7 +504,6 @@ def _assert_missing_key_raises(fit, df, column, method, count):
         fit(df)
 
 
-@pytest.mark.parametrize("position", ["first", "middle", "last"])
 @pytest.mark.parametrize(
     ("column", "method", "fit", "dtype"),
     NULL_KEY_CASES,
@@ -499,15 +512,35 @@ def _assert_missing_key_raises(fit, df, column, method, count):
         for column, method, _, dtype in NULL_KEY_CASES
     ],
 )
-def test_null_key_raises_for_every_method(
-    frame, column, method, fit, dtype, position
-):
-    """キー列のnullは、全手法・全役割・許可する全dtypeで、行の位置によらず拒否する。"""
-    row = {"first": 0, "middle": 2, "last": frame.height - 1}[position]
+def test_null_key_raises_for_every_method(frame, column, method, fit, dtype):
+    """キー列のnullは、全手法・全役割・許可する全dtypeで拒否する。
+
+    nullの検査は列の`null_count`だけを見るので、位置は変えない
+    （位置による違いは`test_null_key_is_rejected_at_any_row`が確かめる）。
+    """
     df = _with_key(frame, column, dtype)
-    df = df.with_columns(df[column].scatter(row, None).alias(column))
+    df = df.with_columns(df[column].scatter(MIDDLE_ROW, None).alias(column))
 
     _assert_missing_key_raises(fit, df, column, method, count=1)
+
+
+@pytest.mark.parametrize("position", ["first", "middle", "last"])
+def test_null_key_is_rejected_at_any_row(frame, position):
+    """nullの行が先頭・中間・末尾のどこでも、同じエラーで拒否する。
+
+    検査が行ごとの走査に変わっても位置で取りこぼさないための、1手法・1dtypeの
+    ガード。他の手法・dtypeは`test_null_key_raises_for_every_method`が覆う。
+    """
+    row = {"first": 0, "middle": MIDDLE_ROW, "last": frame.height - 1}[
+        position
+    ]
+    method = "OLS"
+    df = _with_key(frame, "cluster", pl.Int64)
+    df = df.with_columns(df["cluster"].scatter(row, None).alias("cluster"))
+
+    _assert_missing_key_raises(
+        CLUSTER_FITS[method], df, "cluster", method, count=1
+    )
 
 
 @pytest.mark.parametrize("dtype", [pl.Null, pl.Int64, pl.String], ids=str)
@@ -816,6 +849,17 @@ def _dk_se(df: pl.DataFrame, column: str) -> float:
     )
 
 
+def _assert_same_se(ours: float, ref: float, label: str) -> None:
+    """時点列の型・行順だけが違うDKの標準誤差が一致する。"""
+    assert_close(
+        ours,
+        ref,
+        f"{label}/std_errors/x1",
+        rtol=TOLERANCES["key_columns"]["rtol_invariant"],
+        atol=0.0,
+    )
+
+
 def _month_start(period: int) -> dt.date:
     """2019年9月から`period`か月後の月初（年をまたぐ）。"""
     month0 = 8 + period
@@ -836,15 +880,13 @@ def test_date_and_datetime_time_orders_follow_chronology():
     as_date = panel.with_columns(
         pl.col("period").replace_strict(range(15), dates).alias("t_date")
     )
-    assert _dk_se(as_date, "t_date") == pytest.approx(expected, rel=1e-12)
+    _assert_same_se(_dk_se(as_date, "t_date"), expected, "date")
 
     for unit in ("us", "ns"):
         as_datetime = as_date.with_columns(
             pl.col("t_date").cast(pl.Datetime(unit)).alias("t_dt")
         )
-        assert _dk_se(as_datetime, "t_dt") == pytest.approx(
-            expected, rel=1e-12
-        )
+        _assert_same_se(_dk_se(as_datetime, "t_dt"), expected, unit)
 
     fractional = as_date.with_columns(
         (
@@ -852,7 +894,7 @@ def test_date_and_datetime_time_orders_follow_chronology():
             + pl.duration(seconds=3, microseconds=250000)
         ).alias("t_frac")
     )
-    assert _dk_se(fractional, "t_frac") == pytest.approx(expected, rel=1e-12)
+    _assert_same_se(_dk_se(fractional, "t_frac"), expected, "fractional")
 
 
 def test_row_order_does_not_change_the_dk_result():
@@ -864,8 +906,8 @@ def test_row_order_does_not_change_the_dk_result():
 
     shuffled = padded.sample(fraction=1.0, shuffle=True, seed=1)
 
-    assert _dk_se(shuffled, "t_padded") == pytest.approx(
-        _dk_se(padded, "t_padded"), rel=1e-12
+    _assert_same_se(
+        _dk_se(shuffled, "t_padded"), _dk_se(padded, "t_padded"), "shuffled"
     )
 
 

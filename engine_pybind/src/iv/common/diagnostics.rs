@@ -4,14 +4,15 @@
 //! メソッドの中身はここの自由関数（`run_*`）に置き、`result.rs`の各メソッドが`guard`で包んで呼ぶ。
 //! 診断は`fit()`では計算しない。結果が保持する元のデータと`y`・`x_exog`・`x_endog`・`instruments`・
 //! オプション（`cov_type`・`cluster`・`hac_lags`・`hac_time`）から`IvInput`を作り直して、エンジンの
-//! `compute_*`を呼ぶ（`fit()`と同じ`build_iv_input`なので、列の検査・並びは`fit()`と一致する）。
+//! `compute_*`を呼ぶ（`fit()`と同じ`build_iv_input`なので、列の検査・並びは`fit()`と一致する。`c_stat`の
+//! 重み行列を持つGMMだけ、使わない`cov_type`の列を抽出しない）。
 
 use engine::iv::common::{
     CraggDonald, EffectiveF, IvError, IvInput, KleibergenPaap, PatnaikCriticalValue,
     StockYogoCriticalValues, compute_cragg_donald, compute_effective_f, compute_kleibergen_paap,
 };
 use engine::iv::gmm::{
-    CStatistic, CStatisticTarget, GmmType, WeightType, compute_c_statistic,
+    CStatistic, CStatisticTarget, CueSettings, GmmType, WeightType, compute_c_statistic_with,
     weight_type_for_cov_type,
 };
 use engine::linear::ols::CovType;
@@ -21,7 +22,7 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::error::iv_error_to_pyerr;
-use super::input::{BuiltIvInput, build_iv_input};
+use super::input::{BuiltIvInput, build_iv_input_with};
 use super::options::IVOptions;
 use super::result::IVResult;
 use crate::shared::column_extraction::{extract_column_list, select_columns};
@@ -172,18 +173,26 @@ impl Rebuilt {
 
     /// 診断の計算（`compute`）に`IvInput`と`cov_type`を渡す。
     fn with_input<T>(self, compute: impl FnOnce(&IvInput, &CovType) -> PyResult<T>) -> PyResult<T> {
-        self.with_built(|built| compute(&built.input, &built.cov_type))
+        self.with_built(true, |built| compute(&built.input, built.cov_type()?))
     }
 
     /// 診断の計算（`compute`）に、`fit()`と同じ手順で作った入力一式（GMMの重みの設定を含む）を渡す。
-    fn with_built<T>(self, compute: impl FnOnce(&BuiltIvInput) -> PyResult<T>) -> PyResult<T> {
-        let built = build_iv_input(
+    ///
+    /// `needs_cov_type=false`なら、重み行列を持つGMMで`cov_type`の列を抽出しない（`BuiltIvInput::cov_type`は
+    /// `None`で、`cov_type()`は内部エラーを返す。`build_iv_input_with`）。
+    fn with_built<T>(
+        self,
+        needs_cov_type: bool,
+        compute: impl FnOnce(&BuiltIvInput) -> PyResult<T>,
+    ) -> PyResult<T> {
+        let built = build_iv_input_with(
             &self.frame,
             self.y,
             self.x_exog,
             self.x_endog,
             self.instruments,
             &self.options,
+            needs_cov_type,
         )?;
         compute(&built)
     }
@@ -328,13 +337,28 @@ fn checked_names(names: Option<Vec<String>>, argument: &'static str) -> PyResult
     Ok(names)
 }
 
-/// C統計量の重み: GMM（`two_step`・`iterated`）は`gmm_weight_type`の重み、2SLSと1段階GMM
+/// C統計量の重み: GMM（`two_step`・`iterated`・`cue`）は`gmm_weight_type`の重み、2SLSと1段階GMM
 /// （重み行列を持たない）は`cov_type`の系統の重み。
-fn c_statistic_weight(built: &BuiltIvInput) -> WeightType {
+fn c_statistic_weight(built: &BuiltIvInput) -> PyResult<WeightType> {
     match built.plan.gmm.as_ref().map(|setup| &setup.gmm_type) {
-        Some(GmmType::TwoStep { weight } | GmmType::Iterated { weight, .. }) => weight.clone(),
+        Some(
+            GmmType::TwoStep { weight }
+            | GmmType::Iterated { weight, .. }
+            | GmmType::Cue { weight, .. },
+        ) => Ok(weight.clone()),
         // 重み行列を持たない（2SLSと1段階GMM）。
-        Some(GmmType::OneStep) | None => weight_type_for_cov_type(&built.cov_type),
+        Some(GmmType::OneStep) | None => Ok(weight_type_for_cov_type(built.cov_type()?)),
+    }
+}
+
+/// C統計量をCUEで計算するか: `gmm_type="cue"`のときだけ、`fit()`と同じ`gmm_max_iter`・`gmm_tol`で。
+fn c_statistic_cue(built: &BuiltIvInput) -> Option<CueSettings> {
+    match built.plan.gmm.as_ref().map(|setup| &setup.gmm_type) {
+        Some(GmmType::Cue { max_iter, tol, .. }) => Some(CueSettings {
+            max_iter: *max_iter,
+            tol: *tol,
+        }),
+        _ => None,
     }
 }
 
@@ -403,12 +427,22 @@ pub(super) fn run_c_stat(
         instruments: tested_instruments,
     } = resolve_c_stat_target(variables, instruments, &model.x_endog, &model.instruments)?;
 
+    // C統計量の重み行列は重み付きデータで未定義（重み付きGMMは別の機能）。引数の検査の後、再推定の前に弾く。
+    if model.retained_options()?.weight.is_some() {
+        return Err(user_error(
+            ErrorCode::CStatisticWeightNotSupported,
+            Vec::new(),
+        ));
+    }
+
     let rebuilt = Rebuilt::new(model, py)?;
     py.detach(|| {
-        rebuilt.with_built(|built| {
-            let weight = c_statistic_weight(built);
+        // 重みはGMMなら`fit()`の重みで、`cov_type`の列は要らない（2SLSと`one_step`では抽出する）。
+        rebuilt.with_built(false, |built| {
+            let weight = c_statistic_weight(built)?;
             let c =
-                compute_c_statistic(&built.input, &target, &weight).map_err(iv_error_to_pyerr)?;
+                compute_c_statistic_with(&built.input, &target, &weight, c_statistic_cue(built))
+                    .map_err(iv_error_to_pyerr)?;
             Ok(CStatisticOutput::from_engine(
                 c,
                 tested_endog,

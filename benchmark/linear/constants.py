@@ -11,6 +11,8 @@
 
 from __future__ import annotations
 
+from benchmark.common.constants import MROZ_X, build_formula
+
 # 数値比較する合成シナリオ（OLS・WLSの主リファレンス（statsmodels）とRクロスチェックの
 # 4つのフィクスチャ生成と、テストが共有する。WLSも同じ合成データセットを使う）。
 # 片方の手法だけシナリオ・cov_typeを増やすときは、この共有リストを直接編集せず
@@ -89,6 +91,21 @@ HAC_LAGS_EXPLICIT = [0, 1]
 WIDE_K = 8
 WIDE_BETA = [1.25, 3.0, -2.5, 2.0, -1.0, 0.5, -3.5, 4.0, -0.25]
 
+# WLSの「説明変数に依存し範囲の広い重み」シナリオ（`synthetic_baseline_wide_regressor_weight.csv`）。
+# `synthetic_baseline_wide.csv`の`weight`列だけを`exp(0.5*x1 - 0.5*x2)`に置き換えた
+# 凍結データ（乱数は使わない）。heteroskedasticシナリオの重み（`1/sigma_i^2`）は最大/最小が
+# 約240倍と広いが`|x1|`にしか依存せず、x1・x2との符号つきの相関は0に近い。この
+# シナリオは複数の説明変数（x1・x2）と符号つきで相関し、最大/最小が約35になる重みで、
+# 標準誤差・F統計量等の重み付き統計量を確認する。`NUMERIC_SCENARIOS`には入れない
+# （OLS・検定系など重みを使わない手法のフィクスチャに波及させないため）。
+REGRESSOR_WEIGHT_COEFS = (0.5, -0.5)
+WLS_REGRESSOR_WEIGHT_DATASET = "baseline_wide_regressor_weight"
+
+# WLSの「極端な重み」シナリオ（`with_extreme_weight`）。baseline（n=既定、k=3）の`weight`列だけを
+# 1e-3〜1e3に振った専用データ。説明変数とは無関係に決まる（乱数を使わない）。
+EXTREME_WEIGHT_ORDERS = 3.0
+WLS_EXTREME_WEIGHT_DATASET = "baseline_extreme_weight"
+
 # predict()のout-of-sample新規データ（x1/x2/x3、baselineシナリオのみ）。
 # 学習データの実現値とは無関係に、値域内で手で選んだ値。主リファレンス
 # （statsmodels、`generate_ols_fixtures.py`）とクロスチェック（R、
@@ -101,6 +118,42 @@ PREDICT_NEW_DATA: dict[str, list] = {
     "x1": [1.0, -1.0, 0.0, 2.5, -2.0],
     "x2": [0.5, -0.5, 2.0, -1.5, 0.0],
     "x3": [0, 1, 2, 0, 1],
+}
+
+# WLSの`augment(new_data=..., interval="prediction")`が`PREDICT_NEW_DATA`の各行に使う
+# 新規観測の重み（`weight`列）。新規観測の誤差分散が`sigma^2 / w0`になるので、1を挟んで
+# 大小に振る（重みの向きの取り違えを検出するため）。クロスチェック（R、
+# `predict.lm(weights=)`）のフィクスチャ生成と、テストが同じ値を参照する。
+PREDICT_NEW_WEIGHT: list[float] = [1.0, 0.5, 2.0, 1.5, 4.0]
+
+# `augment(interval=...)`のクロスチェックで確かめる信頼水準。`fit()`の既定（0.95）と
+# 非既定の値（`confidence_level`の指定が効くことの確認）。非既定の水準は
+# baselineシナリオだけで確かめ、他のシナリオは既定の水準だけ。
+PREDICT_INTERVAL_LEVEL_DEFAULT = 0.95
+PREDICT_INTERVAL_LEVEL_NON_DEFAULT = 0.9
+
+# OLSのWooldridge実データ（横断面）: データセット名 -> (被説明変数, 説明変数)。
+# 主リファレンス（statsmodels）とRクロスチェックのフィクスチャ生成と、テストが同じ定義を
+# 参照する。
+# mrozは被説明変数がinlf（0/1）の線形確率モデル（Logit/Probitと同じ回帰式）で、誤差の
+# 分散がxに依存するため構造的に不均一分散になり、classicalとHC0-3の差が大きく出る。
+# HACは横断面データのため対象外。クラスターは自然なカテゴリ列が無い（mrozの`city`はG=2で
+# G<=qのため弾かれる）ため、wage1の地域ダミーから作る列だけで別に確認する。
+WOOLDRIDGE_CASES: dict[str, tuple[str, list[str]]] = {
+    "wage1": ("lwage", ["educ", "exper", "tenure"]),
+    "gpa2": ("colgpa", ["sat", "hsperc", "tothrs"]),
+    "mroz": ("inlf", MROZ_X),
+}
+# HACの実データ（時系列、年次昇順でn=38）。行順をそのまま時間順として使う。
+WOOLDRIDGE_HAC_CASES: dict[str, tuple[str, list[str]]] = {
+    "prminwge": ("lprepop", ["lmincov", "lusgnp"]),
+}
+# リファレンス実装に渡す回帰式（上の2つから作る）。
+WOOLDRIDGE_FORMULAS = {
+    name: build_formula(y, x) for name, (y, x) in WOOLDRIDGE_CASES.items()
+}
+WOOLDRIDGE_HAC_FORMULAS = {
+    name: build_formula(y, x) for name, (y, x) in WOOLDRIDGE_HAC_CASES.items()
 }
 
 # White検定（`OLSResults.white_test()`）のベンチマーク対象。主リファレンス
@@ -116,15 +169,7 @@ PREDICT_NEW_DATA: dict[str, list] = {
 WHITE_SYNTHETIC_SCENARIOS = [
     "baseline",
     "baseline_k1",
-    "small_n",
-    "high_variance",
-    "heteroskedastic",
-    "autocorrelated",
-    "moderate_multicollinearity",
-    "high_condition_number",
-    "scale_variance_mild",
-    "many_regressors",
-    "outlier_regressor",
+    *(s for s in NUMERIC_SCENARIOS if s not in ("baseline", "baseline_df1")),
 ]
 
 # Wooldridge実データ: ケース名 -> (データセット名, 回帰式)。`wage1_dummies`は
@@ -133,10 +178,11 @@ WHITE_SYNTHETIC_SCENARIOS = [
 # `wage1_polynomial`は利用者が二乗列（expersq・tenursq）をモデルに入れたケースで、補助回帰の
 # `exper^2`・`tenure^2`がそれらと重複する（多項式回帰という最も典型的な使い方）。
 # `wage1_region`は排他的な地域ダミー（northcen・south・west）で、ダミー同士の積が全て0に
-# なる（定数列として除かれる）。
-WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
-    "wage1": ("wage1", "lwage ~ educ + exper + tenure"),
-    "gpa2": ("gpa2", "colgpa ~ sat + hsperc + tothrs"),
+# なる（定数列として除かれる）。`mroz`は線形確率モデル（被説明変数が0/1で、誤差の分散がxに
+# 依存する）で、モデルに入っている`expersq`と補助回帰の`exper^2`が重複する。
+_DIAGNOSTIC_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
+    "wage1": ("wage1", WOOLDRIDGE_FORMULAS["wage1"]),
+    "gpa2": ("gpa2", WOOLDRIDGE_FORMULAS["gpa2"]),
     "wage1_dummies": (
         "wage1",
         "lwage ~ educ + exper + tenure + female + married",
@@ -149,6 +195,26 @@ WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
         "wage1",
         "lwage ~ educ + exper + northcen + south + west",
     ),
+    "mroz": ("mroz", WOOLDRIDGE_FORMULAS["mroz"]),
+}
+
+# White検定は上に`401ksubs_polynomial`を足す。`incsq`が保存時に丸められていて、補助回帰の
+# `inc^2`が`incsq`とほぼ従属になる実データ（Jarque-Bera・RESETには関係しないので、
+# 共有の`_DIAGNOSTIC_WOOLDRIDGE_CASES`ではなくWhiteだけに足す）。
+WHITE_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
+    **_DIAGNOSTIC_WOOLDRIDGE_CASES,
+    "401ksubs_polynomial": (
+        "401ksubs",
+        "nettfa ~ inc + incsq + age + agesq + male + e401k",
+    ),
+}
+
+# 補助回帰の項のうち、他の項とほぼ従属（重複ではない）になるためRの`lm`がエイリアスにする項。
+# statsmodelsの`het_white`はこの項も残すので、主リファレンスの照合は、この項を除いた補助回帰を
+# `OLS`で当てはめて行う（Rと同じ項の集合）。`401ksubs`の`incsq`は保存時に丸められていて
+# `inc^2`と最大で相対6e-8違い、`inc^2`が`incsq`とほぼ従属になる。
+WHITE_NEAR_DEPENDENT_TERMS: dict[str, list[str]] = {
+    "401ksubs_polynomial": ["inc^2"],
 }
 
 # Breusch-Godfrey検定（`OLSResults.breusch_godfrey_test()`）のベンチマーク対象。主リファレンス
@@ -188,6 +254,72 @@ BG_WOOLDRIDGE_CASES: dict[str, tuple[str, str, str]] = {
     "phillips": ("phillips", "inf ~ unem", "year"),
 }
 
+# Jarque-Bera検定（`OLSResults.jarque_bera_test()`）のベンチマーク対象。主リファレンス
+# （statsmodels、`generate_ols_jarque_bera_fixtures.py`）とクロスチェック（R、
+# `generate_ols_jarque_bera_crosscheck_fixtures.py`）の両フィクスチャ生成と、テストが
+# 同じケース定義を参照する。残差だけから計算するので、補助回帰の列数を気にする必要がなく、
+# 観測数がぎりぎりの`baseline_df1`（n=5）も含める。Wooldridge実データはWhite検定と同じ
+# （`mroz`は被説明変数が0/1で残差が強く非正規、`wage1`は水準で右に歪む）。
+JB_SYNTHETIC_SCENARIOS = [*WHITE_SYNTHETIC_SCENARIOS, "baseline_df1"]
+JB_WOOLDRIDGE_CASES = _DIAGNOSTIC_WOOLDRIDGE_CASES
+# 切片なしのモデル（残差の平均が0とは限らず、平均で中心化する定義の確認になる）。
+JB_NO_INTERCEPT_SCENARIOS = ["baseline", "autocorrelated"]
+
+# RESET検定（`OLSResults.reset_test()`）のベンチマーク対象。主リファレンス（statsmodels
+# `linear_reset`、`generate_ols_reset_fixtures.py`）とクロスチェック（R、
+# `generate_ols_reset_crosscheck_fixtures.py`）の両フィクスチャ生成と、テストが同じケース定義を
+# 参照する。
+#
+# 合成データ: White検定と同じシナリオを既定の冪`(2, 3)`で検定する（`baseline_df1`はn=5で、
+# 説明変数3つ＋定数＋冪2つに観測数が足りず`ValidationError`になるため含めない）。`baseline`は
+# 冪の組を変えたケース（1つだけ・連続でない冪・3つ以上）、切片なしのモデルでも検定する
+# （冪が連続でない冪では、Rの`resettest`が切片ありのモデルの当てはめ値を中心化するため
+# statsmodelsとずれる。Rのクロスチェックは当てはめ値の冪を足した`lm`に`anova`をかける形で
+# 照合し、`resettest`は`2:3`の参考値として別に残す）。
+RESET_DEFAULT_POWERS = (2, 3)
+RESET_SYNTHETIC_CASES: dict[str, dict] = {
+    **{
+        scenario: {
+            "scenario": scenario,
+            "powers": RESET_DEFAULT_POWERS,
+            "include_intercept": True,
+        }
+        for scenario in WHITE_SYNTHETIC_SCENARIOS
+    },
+    "baseline_power_2": {
+        "scenario": "baseline",
+        "powers": (2,),
+        "include_intercept": True,
+    },
+    "baseline_powers_2_4": {
+        "scenario": "baseline",
+        "powers": (2, 4),
+        "include_intercept": True,
+    },
+    "baseline_powers_3_4_5": {
+        "scenario": "baseline",
+        "powers": (3, 4, 5),
+        "include_intercept": True,
+    },
+    "baseline_powers_2_3_4": {
+        "scenario": "baseline",
+        "powers": (2, 3, 4),
+        "include_intercept": True,
+    },
+    "baseline_no_intercept": {
+        "scenario": "baseline",
+        "powers": RESET_DEFAULT_POWERS,
+        "include_intercept": False,
+    },
+    "autocorrelated_no_intercept": {
+        "scenario": "autocorrelated",
+        "powers": RESET_DEFAULT_POWERS,
+        "include_intercept": False,
+    },
+}
+# Wooldridge実データ（既定の冪）。White検定と同じケース。
+RESET_WOOLDRIDGE_CASES = _DIAGNOSTIC_WOOLDRIDGE_CASES
+
 # Breusch-Pagan検定（`OLSResults.breusch_pagan_test()`）のベンチマーク対象。主リファレンス
 # （statsmodels、`generate_ols_breusch_pagan_fixtures.py`）とクロスチェック（R、
 # `generate_ols_breusch_pagan_crosscheck_fixtures.py`）の両フィクスチャ生成と、テストが
@@ -196,10 +328,10 @@ BG_WOOLDRIDGE_CASES: dict[str, tuple[str, str, str]] = {
 # ケースのキー: `scenario`（合成データのシナリオ）または`dataset`+`formula`
 # （Wooldridge）、`x`（モデルの説明変数。省略すると`y`・`weight`以外の全列）、
 # `variables`（不均一分散の変数`Z`。省略するとモデルの`x`）、`include_intercept`
-# （既定True）、`extra_columns`（定数列`one`・`x1`の複製`x1_copy`・`x1`の絶対値`abs_x1`を足す）、
+# （既定True）、`extra_columns`（定数列`one`・`x1`の複製`x1_copy`・`x1`の絶対値`abs_x1`・`x1`とほぼ従属な`x1_near`を足す）、
 # `reference_variables`（statsmodelsに渡す`Z`。省略すると`variables`。statsmodelsの
 # `het_breuschpagan`はLMのp値の自由度を列数-1で数え、列のランクを見ないため、定数・重複列を
-# 含むケースでは除いた後の列を渡す。定数・重複列を落とす挙動そのものはRと照合する）。
+# 含むケースでは除いた後の列を渡す。ほぼ従属な列も同じ。落とす挙動そのものはRと照合する）。
 #
 # 合成データ: 既定（`Z`＝モデルのx）は`NUMERIC_SCENARIOS`のうち補助回帰が成立するもの
 # （White検定と同じ。`baseline_df1`はn=5で`q=3`のため`n = q + 2`、`df_denom = 1`の成功パスに
@@ -244,12 +376,22 @@ BP_SYNTHETIC_CASES: dict[str, dict] = {
         "variables": ["one", "x1", "x2", "x1_copy"],
         "reference_variables": ["x1", "x2"],
     },
+    # `x1`にほぼ従属な列（`x1_near`、相対1e-9の変動）を含む`Z`。Rは`lm`の許容誤差（1e-7）で
+    # エイリアスにし、本実装も列順で後ろの`x1_near`を除く。statsmodelsの`het_breuschpagan`は
+    # 残すので、除いた後の列を渡す。
+    "baseline_near_dependent": {
+        "scenario": "baseline",
+        "extra_columns": True,
+        "variables": ["x1", "x2", "x1_near"],
+        "reference_variables": ["x1", "x2"],
+    },
 }
 
 # Wooldridge実データ。`hprice1`・`hprice1_log`は教科書（Wooldridge, Introductory
 # Econometrics, 例8.4）の住宅価格モデルで、価格の水準では不均一分散が強く（LM≈14.09）、
 # 対数にすると弱まる（LM≈4.22）。`wage1_outside_model`はモデルに入れていない列（`tenure`・
-# `female`）を`Z`にするケース。
+# `female`）を`Z`にするケース。`mroz`は線形確率モデル（被説明変数が0/1で、誤差の分散がxに
+# 依存する）。
 BP_WOOLDRIDGE_CASES: dict[str, dict] = {
     "hprice1": {
         "dataset": "hprice1",
@@ -259,10 +401,115 @@ BP_WOOLDRIDGE_CASES: dict[str, dict] = {
         "dataset": "hprice1",
         "formula": "lprice ~ llotsize + lsqrft + bdrms",
     },
-    "wage1": {"dataset": "wage1", "formula": "lwage ~ educ + exper + tenure"},
+    "wage1": {"dataset": "wage1", "formula": WOOLDRIDGE_FORMULAS["wage1"]},
     "wage1_outside_model": {
         "dataset": "wage1",
         "formula": "lwage ~ educ + exper",
         "variables": ["tenure", "female"],
     },
+    "mroz": {"dataset": "mroz", "formula": WOOLDRIDGE_FORMULAS["mroz"]},
 }
+
+# Durbin-Watson検定（`OLSResults.durbin_watson_test()`）のベンチマーク対象。主リファレンス
+# （statsmodels `durbin_watson`、統計量のみ。`generate_ols_durbin_watson_fixtures.py`）と
+# クロスチェック（R `lmtest::dwtest`、p値も。`generate_ols_durbin_watson_crosscheck_fixtures.py`）
+# の両フィクスチャ生成と、テストが同じケース定義を参照する。合成データは行順を時間順として、
+# `wooldridge.phillips`は`year`昇順に並べた時系列として扱う。
+DW_SYNTHETIC_SCENARIOS = BG_SYNTHETIC_SCENARIOS
+DW_NO_INTERCEPT_SCENARIOS = ["baseline", "autocorrelated"]
+DW_WOOLDRIDGE_CASES = BG_WOOLDRIDGE_CASES
+
+
+# ── WLSの事後診断（`WLSResults.white_test()`等。重み付き残差`sqrt(w)*u`で検定する） ──
+# 主リファレンス（statsmodels）とRクロスチェックの生成スクリプトと、テストが同じ定義を参照する。
+# 合成データは、OLSのWhite検定のシナリオに、重みが説明変数に依存し範囲が広いシナリオと極端な重み
+# のシナリオを足したもの。`weight`列を重みに使う。切片なしは`baseline`と、重みが説明変数に依存する
+# シナリオ。Breusch-Godfrey・Durbin-Watsonは行順を時間順とみなす（合成データは行順がそのまま時間順）。
+WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS = [
+    *WHITE_SYNTHETIC_SCENARIOS,
+    WLS_REGRESSOR_WEIGHT_DATASET,
+    WLS_EXTREME_WEIGHT_DATASET,
+]
+WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS = [
+    "baseline",
+    WLS_REGRESSOR_WEIGHT_DATASET,
+]
+# Breusch-Godfreyのラグ次数。
+WLS_DIAGNOSTIC_NLAGS = [1, 4]
+# Wooldridge実データ: ケース名 -> (データセット, 式)。重みは`1 / inc`（`WLS`の実データテストと同じ
+# `inv_inc`、`fsize == 1`に絞る）。横断面なので、Breusch-Godfrey・Durbin-Watsonは行順を時間順と
+# みなした数値の照合に留まる（検定としての意味は無い）。Durbin-Watsonは`n`が大きいので
+# 正規近似（`method="normal"`）だけを照合する（厳密なp値は`O(n^3)`）。
+WLS_DIAGNOSTIC_WOOLDRIDGE_CASES: dict[str, tuple[str, str]] = {
+    "401ksubs": (
+        "401ksubs",
+        "nettfa ~ inc + age + male + e401k",
+    ),
+    # Wooldridge Example 8.5・8.6と同じ変数構成。`incsq`が保存時に丸められていて補助回帰の
+    # `inc^2`が`incsq`とほぼ従属になる（Whiteで除かれる。`WHITE_NEAR_DEPENDENT_TERMS`）。
+    "401ksubs_polynomial": (
+        "401ksubs",
+        "nettfa ~ inc + incsq + age + agesq + male + e401k",
+    ),
+}
+
+# Durbin-Watsonの厳密なp値（`O(n^3)`）を照合する観測数の上限。これを超えるケース（実データ）は
+# 正規近似だけを照合する。
+WLS_DIAGNOSTIC_DW_EXACT_MAX_N = 1000
+
+# 切片なしのケースの名前に付ける接尾辞（`<シナリオ>_no_intercept`）。
+WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX = "_no_intercept"
+
+# 既定以外のオプションの照合。
+# - `breusch_pagan_test(variables=...)`: 補助回帰の説明変数を指定する。合成データは、モデルに無い列
+#   `z_extra`・`z_extra2`（`with_wls_diagnostic_extra_column`）だけ、モデルの列との組合せ、全説明変数の
+#   並べ替え。Wooldridge実データは、モデルに無い実列`marr`だけと、モデルの列`inc`との組合せ。補助変数に
+#   重みを掛けないことを確かめるため、重みが一定でないケースで比べる。
+# - `reset_test(powers=...)`: 既定の`(2, 3)`と異なる冪（検定する項の数・連続でない冪も含む）。
+WLS_DIAGNOSTIC_EXTRA_COLUMN = "z_extra"
+WLS_DIAGNOSTIC_EXTRA_COLUMN_2 = "z_extra2"
+WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES = [
+    "outside",
+    "mixed",
+    "two_outside",
+    "reordered_all",
+]
+WLS_DIAGNOSTIC_WOOLDRIDGE_BP_VARIABLE_SETS = {
+    "outside": ["marr"],
+    "mixed": ["inc", "marr"],
+}
+WLS_DIAGNOSTIC_RESET_EXTRA_POWERS = [(2,), (2, 4), (2, 3, 4)]
+
+
+def wls_diagnostic_bp_variable_sets(x_cols: list[str]) -> dict[str, list[str]]:
+    """合成データのケースの`breusch_pagan_test(variables=...)`に渡す列の組（名前 -> 列名）。
+
+    Args:
+        x_cols: モデルの説明変数（`x1`...）。
+
+    Returns:
+        `WLS_DIAGNOSTIC_BP_SYNTHETIC_SET_NAMES`をキーとする辞書。
+    """
+    return {
+        "outside": [WLS_DIAGNOSTIC_EXTRA_COLUMN],
+        "mixed": [x_cols[0], WLS_DIAGNOSTIC_EXTRA_COLUMN],
+        "two_outside": [
+            WLS_DIAGNOSTIC_EXTRA_COLUMN,
+            WLS_DIAGNOSTIC_EXTRA_COLUMN_2,
+        ],
+        "reordered_all": list(reversed(x_cols)),
+    }
+
+
+def wls_diagnostic_synthetic_cases() -> list[str]:
+    """WLSの事後診断の合成データのケース名（シナリオ名と、切片なしの`<シナリオ>_no_intercept`）。
+
+    フィクスチャのキーと、テストのパラメータ化が同じ並びを使う。
+    """
+    return [
+        *WLS_DIAGNOSTIC_SYNTHETIC_SCENARIOS,
+        *(
+            f"{scenario}{WLS_DIAGNOSTIC_NO_INTERCEPT_SUFFIX}"
+            for scenario in WLS_DIAGNOSTIC_NO_INTERCEPT_SCENARIOS
+        ),
+    ]

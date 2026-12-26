@@ -201,19 +201,30 @@ def assert_unit_change_invariant(
     rescaled = df.with_columns(
         (pl.col(name) / scale).alias(name) for name, scale in scales.items()
     )
+    # `_assertions`は`_helpers`をimportするため、循環を避けて関数内でimportする。
+    from _assertions import assert_close
+
     original, unit = fit(df), fit(rescaled)
     for stat in stats:
-        assert getattr(original, stat) == pytest.approx(
-            getattr(unit, stat), rel=rtol, abs=1e-300
-        ), stat
+        assert_close(
+            getattr(original, stat),
+            getattr(unit, stat),
+            stat,
+            rtol=rtol,
+            atol=0.0,
+        )
     for attribute in ("params", "std_errors"):
         got, expected = getattr(original, attribute), getattr(unit, attribute)
         assert got.keys() == expected.keys(), attribute
         for name, value in got.items():
             factor = scales.get(name, 1.0)
-            assert value * factor == pytest.approx(
-                expected[name], rel=rtol, abs=0.0
-            ), (attribute, name)
+            assert_close(
+                value * factor,
+                expected[name],
+                f"{attribute}/{name}",
+                rtol=rtol,
+                atol=0.0,
+            )
 
 
 def wooldridge_loader() -> Callable[[str], pl.DataFrame]:

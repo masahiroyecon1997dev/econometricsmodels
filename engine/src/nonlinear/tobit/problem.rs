@@ -3,7 +3,9 @@
 
 #[cfg(test)]
 use super::input::TobitInput;
-use crate::nonlinear::common::{U_CLAMP, clamped_pdf_cdf, compensated_sum, linear_predictor};
+use crate::nonlinear::common::{
+    ScoreRows, U_CLAMP, clamped_pdf_cdf, compensated_sum, linear_predictor,
+};
 use argmin::core::{CostFunction, Error as OptimizerError, Gradient, Hessian};
 use faer::Mat;
 use statrs::distribution::Normal;
@@ -181,6 +183,38 @@ impl TobitProblem {
     }
 }
 
+/// [`TobitProblem::scores`]と同じスコアを、`n×(k+1)`の行列を作らず行ブロックごとに供給する
+/// （[`ScoreRows`]。各要素は`scores`と同じ演算なのでビット単位で同じ）。
+pub(super) struct TobitScoreRows<'a> {
+    pub(super) problem: &'a TobitProblem,
+    pub(super) params: &'a [f64],
+}
+
+impl ScoreRows for TobitScoreRows<'_> {
+    fn nrows(&self) -> usize {
+        self.problem.x.nrows()
+    }
+
+    fn ncols(&self) -> usize {
+        self.problem.k() + 1
+    }
+
+    fn fill_rows(&self, start: usize, out: &mut Mat<f64>) {
+        let k = self.problem.k();
+        let sigma = self.params[k].exp();
+        let normal = Normal::standard();
+        for r in 0..out.nrows() {
+            let i = start + r;
+            let contribution = self.problem.contribution(i, self.params, &normal);
+            for col in 0..k {
+                *out.get_mut(r, col) =
+                    contribution.score_beta_coef * (*self.problem.x.get(i, col)) / sigma;
+            }
+            *out.get_mut(r, k) = contribution.score_s;
+        }
+    }
+}
+
 impl CostFunction for TobitProblem {
     type Param = Vec<f64>;
     type Output = f64;
@@ -335,6 +369,39 @@ mod tests {
                     analytic[i][j],
                     numeric
                 );
+            }
+        }
+    }
+
+    /// 行ブロックの供給元は`scores`とビット単位で同じ値を、開始行・行数を変えても返す。
+    #[test]
+    fn score_rows_match_the_score_matrix_bit_for_bit() {
+        let input = mixed_censoring_input();
+        let problem = TobitProblem::new(&input);
+        for params in [
+            vec![0.5, 0.3, -0.2],
+            vec![30.0, -9.0, -1.5],
+            vec![0.5, 0.3, 4.0],
+        ] {
+            let scores = problem.scores(&params);
+            let rows = TobitScoreRows {
+                problem: &problem,
+                params: &params,
+            };
+            let n = scores.nrows();
+            assert_eq!((rows.nrows(), rows.ncols()), (n, scores.ncols()));
+            for (start, len) in [(0, n), (1, n - 2), (n - 1, 1)] {
+                let mut block = Mat::<f64>::zeros(len, scores.ncols());
+                rows.fill_rows(start, &mut block);
+                for r in 0..len {
+                    for j in 0..scores.ncols() {
+                        assert_eq!(
+                            block.get(r, j).to_bits(),
+                            scores.get(start + r, j).to_bits(),
+                            "start {start} ({r}, {j})"
+                        );
+                    }
+                }
             }
         }
     }
@@ -593,6 +660,7 @@ mod tests {
     /// `fit()`を通さずHessianを直接評価するproperty-basedテスト。
     mod proptests {
         use super::*;
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
@@ -668,7 +736,7 @@ mod tests {
         }
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(256))]
+            #![proptest_config(proptest_config(256))]
 
             /// 任意のパラメータ点で、打ち切り観測の`A(u)=λ(λ+u)`（`h_beta_coef`）が非負で、
             /// Hessianの`β`ブロック（`A(u)`と非打ち切りの`1`を係数とする`Σ coef·xx'/σ²`）が

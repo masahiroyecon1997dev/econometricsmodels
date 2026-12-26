@@ -1,4 +1,4 @@
-"""nonlinear系統（Logit/Probit）の合成データセットをCSVとして固定（凍結）する。
+"""nonlinear系統（Logit/Probit/Tobit/OrderedLogit）の合成データセットをCSVとして固定（凍結）する。
 
 `benchmark/regenerate_all.py`（合成データ＋全フィクスチャの一括再生成）から呼ばれる。
 単体でも実行できる（リポジトリルートから `python -m benchmark.nonlinear.freeze`）。
@@ -9,18 +9,23 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from benchmark.common import freeze_scenarios, run_freeze_cli
-from benchmark.nonlinear.datasets import SCENARIOS as LOGIT_SCENARIOS
+from benchmark.common import (
+    DATA_DIR,
+    freeze_scenarios,
+    run_freeze_cli,
+)
 from benchmark.nonlinear.datasets import (
+    ORDERED_SCENARIOS,
     TOBIT_SCENARIOS,
     generate_binary_choice_dataset,
     generate_censored_regression_dataset,
+    generate_ordered_choice_dataset,
 )
+from benchmark.nonlinear.datasets import SCENARIOS as LOGIT_SCENARIOS
 
-# datasets.pyのSCENARIOS（全シナリオ、generate_logit_fixtures.py
-# のNUMERIC_SCENARIOSに、エラーパス確認用のperfect_multicollinearityを加えたもの）を
-# そのまま使う。PROBIT_SCENARIOSはLOGIT_SCENARIOSと同じシナリオ構成
-# （datasets.py参照）。
+# datasets.pyのSCENARIOS（数値比較する`BINARY_NUMERIC_SCENARIOS`と、エラーパス確認用の
+# `BINARY_ERROR_PATH_SCENARIOS`を合わせた全シナリオ）をそのまま使う。PROBIT_SCENARIOSは
+# LOGIT_SCENARIOSと同じシナリオ構成（datasets.py参照）。
 PROBIT_SCENARIOS = list(LOGIT_SCENARIOS)
 
 
@@ -79,17 +84,27 @@ def freeze(output_dir: Path) -> None:
 
     _freeze_tobit(output_dir)
 
+    # 順序モデルの true_beta は `[β, τ]`（本実装の`params`の並び）。
+    for link in ("logit", "probit"):
+        prefix = f"ordered_{link}"
+        ordered_true_params: dict[str, list[float]] = {}
+        freeze_scenarios(
+            output_dir,
+            generate_ordered_choice_dataset,
+            ORDERED_SCENARIOS,
+            prefix,
+            ordered_true_params,
+            link=link,
+        )
+        (output_dir / f"{prefix}_true_beta.json").write_text(
+            json.dumps(ordered_true_params, indent=2)
+        )
+
 
 if __name__ == "__main__":
     run_freeze_cli(
         freeze,
-        str(
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "benchmarks"
-            / "data"
-        ),
+        str(DATA_DIR),
         "wrote frozen nonlinear datasets",
         description=__doc__,
     )

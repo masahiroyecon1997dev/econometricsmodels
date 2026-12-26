@@ -110,13 +110,23 @@ class MopResult:
     generalized: dict[Fraction, CriticalValue]
 
 
-def _thin_qr(a: np.ndarray) -> np.ndarray:
-    """列が一次独立な行列の直交基底 ``Q``（``a`` の列空間）を返す。"""
-    q, r = np.linalg.qr(a, mode="reduced")
-    diag = np.abs(np.diag(r))
-    if diag.min() <= 1e-12 * diag.max():
+def _thin_qr(a: np.ndarray, scale_of: np.ndarray | None = None) -> np.ndarray:
+    """列が一次独立な行列の直交基底 ``Q``（``a`` の列空間）を返す。
+
+    一次従属は、各列を ``scale_of``（省略時は ``a``）の対応する列のノルムで割った
+    行列の最小特異値で判定する。列の単位には依らない。``a`` が残差のときは
+    残差化前の行列を渡す: 残差どうしの比較だけでは、全列が外生変数の張る空間に
+    入って丸め誤差だけが残った場合を見分けられない。ただし残差の丸め誤差は
+    外生変数の条件数とともに大きくなるので、外生変数が悪条件だと、空間に入る
+    列を受理することがある。
+    """
+    norms = np.linalg.norm(a if scale_of is None else scale_of, axis=0)
+    if (
+        np.any(norms == 0.0)
+        or np.linalg.svd(a / norms, compute_uv=False).min() <= 1e-12
+    ):
         raise ValueError("columns are (nearly) linearly dependent")
-    return q
+    return np.linalg.qr(a, mode="reduced")[0]
 
 
 def reduced_form(
@@ -167,7 +177,7 @@ def reduced_form(
     y_t = y - qx @ (qx.T @ y)
     endog_t = endog - qx @ (qx.T @ endog)
     z_r = z - qx @ (qx.T @ z)
-    z_t = np.sqrt(s) * _thin_qr(z_r)
+    z_t = np.sqrt(s) * _thin_qr(z_r, scale_of=z)
 
     pi_y = z_t.T @ y_t / s
     pi = z_t.T @ endog_t / s
@@ -282,7 +292,9 @@ class _BProblem:
             ]
             for i in range(k)
         ]
-        # 2 * ((W12 + W12')/2 - beta0 * (W2 + W2')/2) と、2 * (W2 + W2')/2 の半分
+        # sym(M) = (M + M')/2 とすると、shift は sym(W12) - beta0 * sym(W2)、w2 は
+        # sym(W2)。sym_a・sym_b は半分にする前の和（W12 + W12'、W2 + W2'）で、
+        # 有理数のまま計算し、最後に2で割ってから丸める。
         self.shift = np.array(
             [
                 [float((sym_a[i][j] - b0 * sym_b[i][j]) / 2) for j in range(k)]
@@ -354,10 +366,16 @@ def _negated_at_offset(
 _MAX_REFINED = 40
 
 
-def _top_local_maxima(values: np.ndarray, interior: np.ndarray) -> np.ndarray:
-    """``interior`` の添字を、``values`` の降順で上位 ``_MAX_REFINED`` 件に絞る。"""
-    order = np.argsort(values[interior])[::-1]
-    return interior[order[:_MAX_REFINED]]
+def _top_local_maxima(values: np.ndarray, peaks: np.ndarray) -> np.ndarray:
+    """局所最大の添字 ``peaks`` を、``values`` の降順で上位 ``_MAX_REFINED`` 件に絞る。"""
+    order = np.argsort(values[peaks])[::-1]
+    return peaks[order[:_MAX_REFINED]]
+
+
+def _interior_local_maxima(values: np.ndarray) -> np.ndarray:
+    """両端を除く局所最大（両隣以上の点）の添字。"""
+    inner = values[1:-1]
+    return np.flatnonzero((inner >= values[:-2]) & (inner >= values[2:])) + 1
 
 
 def _refine_centered(
@@ -376,10 +394,7 @@ def _refine_centered(
     for sign in (1.0, -1.0):
         values = evaluate(sign * offsets)
         best = max(best, float(values.max()))
-        interior = np.flatnonzero(
-            (values[1:-1] >= values[:-2]) & (values[1:-1] >= values[2:])
-        )
-        for i in _top_local_maxima(values, interior + 1):
+        for i in _top_local_maxima(values, _interior_local_maxima(values)):
             res = optimize.minimize_scalar(
                 partial(_negated_at_offset, evaluate, sign),
                 bounds=(offsets[i - 1], offsets[i + 1]),
@@ -401,10 +416,7 @@ def _maximize_beta(problem: _BProblem) -> float:
     grid = np.sinh(s_grid)
     values = problem.ratios(grid, np.ones_like(grid))
     best = max(float(values.max()), _b_tsls_limit(problem))
-    interior = np.flatnonzero(
-        (values[1:-1] >= values[:-2]) & (values[1:-1] >= values[2:])
-    )
-    for i in _top_local_maxima(values, interior + 1):
+    for i in _top_local_maxima(values, _interior_local_maxima(values)):
         res = optimize.minimize_scalar(
             lambda b: -problem.ratio_beta(b),
             bounds=(grid[i - 1], grid[i + 1]),

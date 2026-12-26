@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 from functools import partial
-from pathlib import Path
 
 import _error_expectations as msgs
 import numpy as np
@@ -26,7 +25,7 @@ import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import approx_param, raises_error
 from _helpers import (
     CASE_SPELLINGS,
@@ -37,12 +36,10 @@ from _helpers import (
 )
 from _tolerances import TOLERANCES
 from econometricsmodels import (
-    IV,
     OLS,
     BreuschGodfreyTestResult,
     DiagnosticResult,
     ErrorCode,
-    IVOptions,
     OLSOptions,
 )
 from statsmodels.stats.diagnostic import acorr_breusch_godfrey
@@ -53,8 +50,6 @@ from benchmark.linear.constants import (
     BG_SYNTHETIC_SCENARIOS,
     BG_WOOLDRIDGE_CASES,
 )
-
-FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 REF_RTOL = TOLERANCES["ols_breusch_godfrey_reference"]["rtol"]
 REF_ATOL = TOLERANCES["ols_breusch_godfrey_reference"]["atol"]
@@ -98,13 +93,13 @@ def _ar1_dataset(
 
 @pytest.fixture(scope="module")
 def reference() -> dict:
-    path = FIXTURES_DIR / "ols_breusch_godfrey.json"
+    path = BENCHMARKS_DIR / "ols_breusch_godfrey.json"
     return json.loads(path.read_text())
 
 
 @pytest.fixture(scope="module")
 def crosscheck() -> dict:
-    path = FIXTURES_DIR / "ols_breusch_godfrey_crosscheck.json"
+    path = BENCHMARKS_DIR / "ols_breusch_godfrey_crosscheck.json"
     return json.loads(path.read_text())
 
 
@@ -231,7 +226,7 @@ def test_no_constant_is_added_for_a_model_without_an_intercept(ar1):
     fitted = OLS(ar1, y="y", x=["x"], options=options).fit()
     res = fitted.breusch_godfrey_test("t", 2)
 
-    resid = np.asarray(fitted.residuals)
+    resid = np.asarray(fitted.residuals.to_list())
     x = ar1["x"].to_numpy()
     with_constant = sm.OLS(
         resid,
@@ -284,7 +279,14 @@ def test_result_is_invariant_to_the_scale_of_the_regressors_and_of_y(ar1):
 
     assert res.df == base.df
     _cc_close(res.statistic, base.statistic, "statistic")
-    assert res.p_value == pytest.approx(base.p_value, rel=1e-6)
+    # 残差自体が丸め誤差の分だけ変わるため、p値は統計量より緩く比較する。
+    assert_close(
+        res.p_value,
+        base.p_value,
+        "p_value",
+        rtol=TOLERANCES["ols_breusch_godfrey"]["rtol_invariance_p_value"],
+        atol=0.0,
+    )
 
 
 def test_to_dict_is_json_ready(ar1):
@@ -510,33 +512,6 @@ def test_huge_nlags_is_reported_as_too_few_observations(ar1):
         min_obs=2**62 + 3,
     ):
         fitted.breusch_godfrey_test("t", 2**62)
-
-
-def test_result_without_training_data_raises_validation_error():
-    """`IVResults.first_stage()`が返す`OLSResults`は単一のソースDataFrameを持たず、
-    説明変数・時間列を再抽出できない（`augment(new_data=None)`・`white_test()`と同じ）。"""
-    rng = np.random.default_rng(3)
-    n = 120
-    z1, z2, x1 = rng.normal(size=(3, n))
-    endog = 0.7 * z1 + 0.4 * z2 + 0.3 * x1 + rng.normal(size=n)
-    y = 1.0 + 0.5 * endog + 0.2 * x1 + rng.normal(size=n)
-    df = pl.DataFrame(
-        {"y": y, "endog1": endog, "x1": x1, "z1": z1, "z2": z2}
-    ).with_columns(pl.int_range(pl.len()).alias("t"))
-    res = IV(
-        df,
-        y="y",
-        x_endog=["endog1"],
-        x_exog=["x1"],
-        instruments=["z1", "z2"],
-        options=IVOptions(),
-    ).fit()
-    first_stage = res.first_stage()["endog1"]
-
-    with raises_error(
-        ErrorCode.TRAINING_DATA_NOT_RETAINED, method="breusch_godfrey_test"
-    ):
-        first_stage.breusch_godfrey_test("t", 1)
 
 
 # `ComputationError`パス: 補助回帰の特異・残差が全て0・補助回帰が残差を完全に説明する、は

@@ -5,8 +5,10 @@ use crate::panel::re::ReCovType;
 use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
+use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_unbalanced_panel() {
@@ -55,7 +57,7 @@ fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_un
         .unwrap()
     };
     for balanced in [true, false] {
-        let base = ReEstimator::fit(
+        let base = fit_re(
             build(balanced),
             ReEffects::OneWay,
             ReCovType::Classical,
@@ -68,7 +70,8 @@ fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_un
             ReCovType::Hc3,
             ReCovType::Cluster { groups: None },
             ReCovType::Dk {
-                bandwidth: Some(1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(if balanced {
                     (0..24).map(|i| format!("t{}", i % 4)).collect()
                 } else {
@@ -76,8 +79,7 @@ fn re_estimator_fit_with_time_invariant_regressor_supports_every_cov_type_and_un
                 }),
             },
         ] {
-            let re =
-                ReEstimator::fit(build(balanced), ReEffects::OneWay, cov.clone(), 0.95).unwrap();
+            let re = fit_re(build(balanced), ReEffects::OneWay, cov.clone(), 0.95).unwrap();
             assert_eq!(re.hausman_df(), Some(2), "{cov:?} balanced={balanced}");
             assert!(re.hausman_statistic().unwrap() >= 0.0);
             for j in 0..4 {
@@ -124,7 +126,8 @@ fn two_way_cluster_and_dk_time_columns_other_than_entity_and_time_are_used() {
             two_way_input(names),
             ReEffects::TwoWay,
             ReCovType::Dk {
-                bandwidth: Some(1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(1.0),
                 time: TimeKeys::by_integer(labels.clone(), &values).unwrap(),
             },
             0.95,
@@ -146,7 +149,7 @@ fn one_way_time_only_column_works_with_every_cov_type() {
     let c = two_way_columns();
     for (label, cov_type) in all_cov_types(&c.time) {
         let input = subset_input(&(0..24).collect::<Vec<_>>(), &["x1", "xt"], false);
-        let re = ReEstimator::fit(input, ReEffects::OneWay, cov_type, 0.95)
+        let re = fit_re(input, ReEffects::OneWay, cov_type, 0.95)
             .unwrap_or_else(|e| panic!("{label}: {e}"));
         assert_eq!(re.hausman_df(), Some(1), "{label}");
         let stat = re.hausman_statistic().unwrap();
@@ -164,17 +167,18 @@ fn two_way_driscoll_kraay_without_lags_equals_clustering_by_time() {
     // （`K = df_model`、自由度`T - 1`も同じ）。entityと別に指定した時点列で確認する。
     let c = two_way_columns();
     let all: Vec<usize> = (0..24).collect();
-    let dk = ReEstimator::fit(
+    let dk = fit_re(
         subset_input(&all, &["x1"], true),
         ReEffects::TwoWay,
         ReCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(c.time.clone()),
         },
         0.95,
     )
     .unwrap();
-    let cluster = ReEstimator::fit(
+    let cluster = fit_re(
         subset_input(&all, &["x1"], true),
         ReEffects::TwoWay,
         ReCovType::Cluster {
@@ -193,7 +197,7 @@ fn two_way_driscoll_kraay_without_lags_equals_clustering_by_time() {
     }
     // 他の`cov_type`も2-wayで実行でき、標準誤差は正の有限値になる。
     for (label, cov_type) in all_cov_types(&c.time) {
-        let re = ReEstimator::fit(
+        let re = fit_re(
             subset_input(&all, &["x1", "xi", "xt"], true),
             ReEffects::TwoWay,
             cov_type,
@@ -213,7 +217,8 @@ fn re_estimator_dk_bandwidth_used_reflects_resolved_bandwidth() {
     // `Dk`以外は`None`。
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let time = strings(&["1", "2", "3", "1", "2", "1", "2"]);
-    let dk = |bandwidth: Option<i64>| ReCovType::Dk {
+    let dk = |bandwidth: Option<f64>| ReCovType::Dk {
+        kernel: HacKernel::Bartlett,
         bandwidth,
         time: TimeKeys::lexicographic(time.clone()),
     };
@@ -232,15 +237,15 @@ fn re_estimator_dk_bandwidth_used_reflects_resolved_bandwidth() {
             .dk_bandwidth_used()
     };
 
-    assert_eq!(bandwidth_used(dk(None)), Some(1));
-    assert_eq!(bandwidth_used(dk(Some(0))), Some(0));
-    assert_eq!(bandwidth_used(dk(Some(2))), Some(2));
+    assert_eq!(bandwidth_used(dk(None)), Some(1.0));
+    assert_eq!(bandwidth_used(dk(Some(0.0))), Some(0.0));
+    assert_eq!(bandwidth_used(dk(Some(2.0))), Some(2.0));
     assert_eq!(bandwidth_used(ReCovType::Hc1), None);
 }
 
 #[test]
 fn re_estimator_fit_f_statistic_follows_cov_type_and_matches_squared_t_statistic() {
-    // F統計量（2.1節）は`cov_type`別に計算し直した`cov_params`・`df_inference`の
+    // F統計量（`panel-common.md`2.1節）は`cov_type`別に計算し直した`cov_params`・`df_inference`の
     // Wald検定のため、傾き係数が1個（q=1）のこのデータでは「1自由度のF検定は
     // 両側t検定と代数的に等価」（`f_statistic = test_stat²`、`f_p_value = p_value`）が
     // 全`cov_type`で成り立つ。`cov_type`別の`cov_params`・分母自由度が正しく
@@ -271,7 +276,8 @@ fn re_estimator_fit_f_statistic_follows_cov_type_and_matches_squared_t_statistic
         (ReCovType::Cluster { groups: None }, 2),
         (
             ReCovType::Dk {
-                bandwidth: Some(1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(time.clone()),
             },
             2,
@@ -279,7 +285,7 @@ fn re_estimator_fit_f_statistic_follows_cov_type_and_matches_squared_t_statistic
     ];
     for (cov_type, expected_df_denom) in cases {
         let label = format!("{cov_type:?}");
-        let re = ReEstimator::fit(input(), ReEffects::OneWay, cov_type, 0.95).unwrap();
+        let re = fit_re(input(), ReEffects::OneWay, cov_type, 0.95).unwrap();
         let t = *re.test_stats().get(1, 0);
         assert!((re.f_statistic().unwrap() - t * t).abs() < 1e-9, "{label}");
         assert!(
@@ -326,7 +332,8 @@ fn re_estimator_fit_dk_follows_the_value_order_of_integer_periods() {
             input,
             ReEffects::OneWay,
             ReCovType::Dk {
-                bandwidth: Some(3),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(3.0),
                 time,
             },
             0.95,
@@ -358,9 +365,9 @@ fn re_estimator_fit_dk_follows_the_value_order_of_integer_periods() {
 #[test]
 fn re_estimator_fit_cluster_supports_explicit_groups_column() {
     // `groups`に`entity`以外の任意の列を明示指定できることを確認する
-    // （3.2節「`cluster`を明示指定すれば任意の列でもクラスター可能」）。
-    // ここでは`entity`をそのまま複製した列を明示的に渡し、`groups: None`
-    // （`re_estimator_fit_cluster_defaults_to_entity_and_matches_fixest_style_
+    // （`panel-common.md`3.2節）。
+    // ここでは`entity`をそのまま複製した列を渡し、entityでクラスタリングした
+    // 参照値（`re_estimator_fit_cluster_by_entity_matches_fixest_style_
     // correction`）と同じ結果になることを確認する。
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
     let x1 = vec![1.0, 2.0, 4.0, 2.0, 3.0, 5.0, 6.0];
@@ -379,8 +386,8 @@ fn re_estimator_fit_cluster_supports_explicit_groups_column() {
     )
     .unwrap();
 
-    assert!((*re.std_errors().get(0, 0) - 2.137_431_252_437_596_5).abs() < 1e-9);
-    assert!((*re.std_errors().get(1, 0) - 0.181_975_972_361_746_9).abs() < 1e-9);
+    assert!((*re.std_errors().get(0, 0) - 2.138_005_211_311_433_4).abs() < 1e-9);
+    assert!((*re.std_errors().get(1, 0) - 0.182_210_748_005_084).abs() < 1e-9);
 }
 
 #[test]
@@ -389,58 +396,9 @@ fn re_estimator_fit_f_statistic_is_wald_form_for_extremely_unbalanced_panel() {
     // -0.6837と負値になる。本実装のWald二次形式（`re.rs`のモジュールdoc「自由度・標準誤差・F統計量」）は
     // 傾き係数が1個のとき`f_statistic = test_stat²`（1自由度のF検定と両側t検定の
     // 代数的等価）になる。旧SST/SSR実装に戻すと負値になりこの恒等式が崩れるため、
-    // その回帰ガードとして恒等式を固定する（`plm`との数値照合は分散成分の推定差が
-    // 小標本で大きく効くためPython側の許容誤差付きテストで行う）。
-    // T_i={2, 2, 15}という極端に不均衡なパネル（`linearmodels`でのランダム探索で
-    // 発見、乱数シード固定・実地検証済み）。
-    let entity = strings(&[
-        "e0", "e0", "e1", "e1", "e2", "e2", "e2", "e2", "e2", "e2", "e2", "e2", "e2", "e2", "e2",
-        "e2", "e2", "e2", "e2",
-    ]);
-    let x1 = vec![
-        1.206_726_463,
-        0.859_309_915_6,
-        0.412_096_626_7,
-        0.969_400_630_3,
-        5.333_483_877_8,
-        -2.910_149_551_1,
-        -5.141_873_834_4,
-        -4.522_814_339,
-        -0.050_290_856_2,
-        4.133_576_993_4,
-        4.899_532_633_5,
-        0.889_588_287_9,
-        -4.997_800_337_1,
-        -2.746_322_280_7,
-        -3.757_660_566_6,
-        -0.740_528_097_1,
-        -7.434_903_680_5,
-        0.472_973_696_2,
-        2.712_179_870_5,
-    ];
-    let y = [
-        -1.628_726_680_2,
-        -1.987_971_224_5,
-        -9.720_496_074_8,
-        -5.349_549_902_4,
-        15.454_243_372_1,
-        11.482_129_011_1,
-        12.946_870_275_7,
-        17.902_202_464_2,
-        18.976_838_217_0,
-        16.352_866_361_3,
-        21.000_419_954_5,
-        15.678_612_541_9,
-        18.693_076_035_8,
-        16.672_988_029_6,
-        13.874_059_095_9,
-        18.135_545_024_4,
-        11.856_646_694_1,
-        13.925_593_855_6,
-        13.265_351_905_9,
-    ];
-    let input = ReInput::from_columns(&y, &[x1], vec!["x1".to_string()], &entity, None, "y".into())
-        .unwrap();
+    // その回帰ガードとして恒等式を固定する。分散成分・係数・標準誤差は`plm`の値と比べる
+    // （T_i={2, 2, 15}で、between回帰の残差自由度が1の境界でもある）。
+    let input = extreme_unbalanced_input();
 
     let re = ReEstimator::fit(input, ReEffects::OneWay, ReCovType::Classical, 0.95).unwrap();
 
@@ -451,6 +409,34 @@ fn re_estimator_fit_f_statistic_is_wald_form_for_extremely_unbalanced_panel() {
     let p_value = *re.p_values().get(1, 0);
     assert!((re.f_p_value().unwrap() - p_value).abs() < 1e-9 * p_value.max(1e-300));
     assert!(re.f_p_value().unwrap() > 0.0 && re.f_p_value().unwrap() < 1.0);
+
+    // R: `plm(y ~ x1, model = "random")`（`random.method = "swar"`、不均衡なので`dfcor = 3`）。
+    assert_rel(re.sigma2_eps(), 7.266_775_890_332_932, 1e-10, "sigma2_eps");
+    assert_rel(re.sigma2_u(), 41.641_931_186_009_46, 1e-10, "sigma2_u");
+    assert_rel(
+        *re.estimator().params().get(0, 0),
+        2.412_381_738_192_191,
+        1e-10,
+        "const",
+    );
+    assert_rel(
+        *re.estimator().params().get(1, 0),
+        0.224_648_010_963_664_24,
+        1e-10,
+        "x1",
+    );
+    assert_rel(
+        *re.std_errors().get(0, 0),
+        4.371_114_364_102_022,
+        1e-10,
+        "se const",
+    );
+    assert_rel(
+        *re.std_errors().get(1, 0),
+        0.205_378_868_336_835_4,
+        1e-10,
+        "se x1",
+    );
 }
 
 #[test]
@@ -476,6 +462,7 @@ fn re_estimator_fit_f_statistic_with_two_slopes_matches_wald_test_last_columns_f
 
     assert_eq!(re.f_df(), Some((2, re.df_inference())));
     assert_eq!(re.df_inference(), re.df_resid());
+    assert_eq!(re.n_clusters(), None);
 }
 
 /// 1-way・2-wayの全`cov_type`で、`cov_params()`が対称で、対角の平方根が`std_errors()`と
@@ -500,7 +487,8 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
             ReCovType::Hc3,
             ReCovType::Cluster { groups: None },
             ReCovType::Dk {
-                bandwidth: Some(1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(time.clone()),
             },
         ];
@@ -515,7 +503,7 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
                 "y".to_string(),
             )
             .unwrap();
-            let re = ReEstimator::fit(input, effects, cov_type, 0.95).unwrap();
+            let re = fit_re(input, effects, cov_type, 0.95).unwrap();
 
             let cov = re.cov_params();
             let k = re.estimator().params().nrows();

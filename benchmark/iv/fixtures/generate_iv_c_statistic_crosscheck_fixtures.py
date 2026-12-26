@@ -57,8 +57,11 @@ from benchmark.iv.constants import (
     C_STAT_SINGLE_ENDOG_TESTS,
     C_STAT_SINGLE_ENDOG_TESTS_JUST_IDENTIFIED,
     C_STAT_WEIGHTS,
+    CARD_INSTRUMENTS,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
 )
 from benchmark.iv.datasets import (
@@ -242,10 +245,10 @@ def build_wooldridge_fixtures(tmpdir: Path) -> dict:
     csv_path = tmpdir / "card.csv"
     df.write_csv(csv_path)
     case = {
-        "y": "lwage",
+        "y": CARD_Y,
         "x_exog": CARD_X_EXOG,
-        "x_endog": ["educ"],
-        "instruments": ["nearc2", "nearc4"],
+        "x_endog": CARD_X_ENDOG,
+        "instruments": CARD_INSTRUMENTS,
         "tests": C_STAT_CARD_TESTS,
     }
     fixtures = {

@@ -22,6 +22,8 @@ pub(super) struct CovStage {
     pub(super) df_inference: usize,
     /// `cov_type=Hac`のとき実際に使われたラグ数。`Hac`以外では`None`。
     pub(super) hac_lags_used: Option<usize>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference + 1`）。`Cluster`以外では`None`。
+    pub(super) n_clusters: Option<usize>,
 }
 
 /// `cov_type`に応じた2SLSの係数分散共分散行列（`X̂`・構造残差`e`のサンドイッチ型）と推論の自由度。
@@ -49,6 +51,7 @@ pub(super) fn covariance_stage(
     let n = x_hat.nrows();
     let k = x_hat.ncols();
     let mut hac_lags_used = None;
+    let mut n_clusters = None;
     let (cov_params, df_inference) = match cov_type {
         CovType::Classical => {
             let sigma2 = ssr / (df_resid as f64);
@@ -87,6 +90,7 @@ pub(super) fn covariance_stage(
             // 設計行列に`X̂`、残差に構造残差`e`を使う点のみがOLSとの違い（共有関数は
             // 設計行列と残差を引数に取る）。
             let cov = cluster_cov_params(x_hat, residuals, xtx_inv, groups);
+            n_clusters = Some(n_groups);
             (cov, n_groups - 1)
         }
     };
@@ -94,6 +98,7 @@ pub(super) fn covariance_stage(
         cov_params,
         df_inference,
         hac_lags_used,
+        n_clusters,
     })
 }
 

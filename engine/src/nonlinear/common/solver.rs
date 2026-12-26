@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 use super::bfgs::FaerBfgs;
 use super::error::MleError;
 use super::lbfgs::{FaerLbfgs, LBFGS_HISTORY_SIZE};
-use super::line_search::{convert_optimizer_error, wolfe_line_search};
+use super::line_search::{FeasibleRegion, convert_optimizer_error, wolfe_line_search};
 use super::newton::FaerNewton;
 use super::options::SolverType;
 use crate::shared::error::CommonError;
@@ -181,8 +181,8 @@ where
 /// 絶対閾値`‖∇ℓ(θ)‖ < tol`のまま（2次収束のため`n`依存性の影響をほとんど受けない、
 /// `docs/spec/logit-spec.md`3.2節参照）。`Bfgs`/`Lbfgs`は`n_obs`（観測数）で正規化した
 /// 「観測あたり平均勾配」基準`‖∇ℓ(θ)‖ / n_obs < tol`を使う（実装上は`tol * n_obs`を
-/// 実効的な絶対閾値としてソルバーへ渡す形。statsmodels（scipy）が対数尤度・スコア・
-/// Hessianを`nobs`で割ってから最適化する設計に倣い、大標本での`bfgs`/`lbfgs`の
+/// 実効的な絶対閾値としてソルバーへ渡す形。statsmodelsが対数尤度とスコアを
+/// `nobs`で割ってからscipyの`bfgs`/`l-bfgs`に渡す設計に倣い、大標本での`bfgs`/`lbfgs`の
 /// 実行時間がNewtonから桁違いに遅れる問題を解消する）。`n_obs`は各モデルの`fit()`が
 /// 観測数（`y.nrows()`）をそのまま渡す。
 ///
@@ -234,6 +234,40 @@ where
         + Gradient<Param = Vec<f64>, Gradient = Vec<f64>>
         + Hessian<Param = Vec<f64>, Hessian = Vec<Vec<f64>>>,
 {
+    run_solver_keeping_problem_in_region(
+        problem,
+        FeasibleRegion::Unbounded,
+        solver,
+        initial_params,
+        max_iter,
+        tol,
+        n_obs,
+        raise_on_non_convergence,
+    )
+}
+
+/// [`run_solver_keeping_problem`]の、パラメータに実行可能領域（[`FeasibleRegion`]）がある版。
+/// `initial_params`は領域の中の点を渡す。
+///
+/// `bfgs`/`lbfgs`はline searchの試行点を領域の中に限る（ステップ幅の上限。[`FeasibleRegion`]の
+/// docコメント参照）。`newton`は上限を使わず、`problem`の`cost`が領域の外で`+∞`を返すことで
+/// LMラダーが候補を棄却する（`problem`はそのように実装すること）。契約・エラーは`run_solver`と同じ。
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run_solver_keeping_problem_in_region<O>(
+    problem: O,
+    region: FeasibleRegion,
+    solver: SolverType,
+    initial_params: Vec<f64>,
+    max_iter: u64,
+    tol: f64,
+    n_obs: usize,
+    raise_on_non_convergence: bool,
+) -> Result<(SolverOutput, O), MleError>
+where
+    O: CostFunction<Param = Vec<f64>, Output = f64>
+        + Gradient<Param = Vec<f64>, Gradient = Vec<f64>>
+        + Hessian<Param = Vec<f64>, Hessian = Vec<Vec<f64>>>,
+{
     // line search（bfgs/lbfgs）の内側ループが収束判定を満たさないまま暴走するのを防ぐ
     // 安全網（`BudgetedProblem`のdocコメント参照）。`newton`はこの経路を
     // 通らず自前のLMラダーで既に有限回に抑えられているが、将来のsolver追加も含めた
@@ -252,6 +286,7 @@ where
             let optimizer = FaerNewton {
                 tol,
                 stalled_at_optimum: false,
+                region,
             };
             let result = Executor::new(problem, optimizer)
                 .configure(|state| state.param(initial_params).max_iters(max_iter))
@@ -267,6 +302,7 @@ where
                 linesearch: wolfe_line_search()?,
                 tol: tol * n_obs as f64,
                 stalled_at_optimum: false,
+                region,
                 h0_from_hessian: false,
             };
             let result = Executor::new(problem, optimizer)
@@ -283,6 +319,7 @@ where
                 linesearch: wolfe_line_search()?,
                 tol: tol * n_obs as f64,
                 stalled_at_optimum: false,
+                region,
                 s_history: VecDeque::with_capacity(LBFGS_HISTORY_SIZE),
                 y_history: VecDeque::with_capacity(LBFGS_HISTORY_SIZE),
                 h0: None,
@@ -371,7 +408,7 @@ fn last_iterate_ties_best_cost(cost: f64, best_cost: f64) -> bool {
 /// 二度と発生させなくなった（`MoreThuenteLineSearch`自体もこの`TerminationReason`は
 /// 使わない）ため、分岐ごと削除した。
 ///
-/// **残る`ok_or_else`の2箇所は理論上到達不能**（`.claude/rules/rust-style.md`「テスト」の
+/// **残る`ok_or_else`の2箇所は理論上到達不能**（`.claude/rules/engine-testing.md`の
 /// カバレッジ方針、Logitのカバレッジ確認時に判明・受け入れ済み）:
 /// - `state.get_best_param()`が`None`になるのは`Executor::run()`が`init()`/`next_iter()`を
 ///   一度も呼ばずに終了した場合のみだが、`init()`が必ず初期パラメータを`state`に設定する

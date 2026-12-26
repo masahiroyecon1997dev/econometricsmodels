@@ -31,11 +31,11 @@ print(restored.params == result.params)  # True
 print(copy.deepcopy(result).std_errors == result.std_errors)  # True
 ```
 
-A restored result behaves like the original. Every property returns the same value, and the methods that read the training data (`predict()`, `augment()`, `marginal_effects()`, `pred_table()` and the post-estimation diagnostic tests) give the same answer, because the pickle contains the data that was passed to `fit()` (see [What a pickle contains](#what-a-pickle-contains)).
+A restored result behaves like the original. Every property returns the same value, and the methods that read the training data (`predict()`, `augment()`, `marginal_effects()`, `pred_table()` and the post-estimation diagnostic tests) give the same answer, because the pickle contains the fitted state and the copy of the data that `fit()` kept (see [What a pickle contains](#what-a-pickle-contains)).
 
 ```python
 # Continues the first example (`result`, `restored`).
-print(restored.predict() == result.predict())  # True
+print(restored.predict().equals(result.predict()))  # True
 print(restored.augment().equals(result.augment()))  # True
 print(restored.white_test() == result.white_test())  # True
 ```
@@ -112,13 +112,22 @@ if __name__ == "__main__":
 
 ## What a pickle contains
 
-A pickle contains everything the result needs. For `OLSResults`, `WLSResults`, `IVResults`, `LogitResults`, `ProbitResults` and `TobitResults`, which read the training data in methods such as `augment()` and the diagnostic tests, this includes **the `polars.DataFrame` that was passed to `fit()`** (all of its columns, also the ones the model does not use). That is what lets a restored result call `augment()` and the diagnostic tests; a result without the data raises `AUGMENT_REQUIRES_NEW_DATA` in `augment()` and `TRAINING_DATA_NOT_RETAINED` in the diagnostic tests (see [Validation and errors](validation.md) and [Error codes](error-codes.md)).
+A pickle contains everything the result needs. For the results whose methods read the training data, such as `augment()` and the diagnostic tests, this includes the copy of the `polars.DataFrame` that `fit()` kept (see [Data kept by results](accepted-data.md#data-kept-by-results)).
 
-- `FEResults` and `REResults` do not keep the DataFrame: their pickles hold the estimates and the residuals.
-- `FEIVResults` has no `augment()` or diagnostic tests, but it also keeps the DataFrame and the options passed to `fit()`, because `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()` and `c_stat()` estimate the model again from them (with either estimator).
-- `IVResults` also holds the first-stage results and the options passed to `fit()`, and reads the DataFrame in `cragg_donald()`, `kleibergen_paap()`, `effective_f()` and `c_stat()`.
+**The pickle holds every column of that DataFrame, including the columns the model does not use.** Select the columns you need before `fit()` if the others are large or should not leave the process.
 
-The consequence is size: **for the results that keep the data, a pickle is at least as large as the DataFrame you fitted on.** For a DataFrame of three float columns with 100,000 rows (about 2.4 MB), the pickle of a `LogitResults` is about 2.4 MB (the DataFrame plus the coefficients), and that of an `OLSResults` about 4.0 MB, because it also holds the residuals and fitted values (two values per row). Logit, Probit and Tobit do not store their design matrix: it is rebuilt from the DataFrame when the pickle is restored, with the same column extraction as `fit()`, so restoring costs about as much as reading the columns again. The pickles of `FEResults` and `REResults` are usually smaller than the DataFrame, because they hold no copy of it. The time to pickle grows in proportion to the size.
+| Results | Keeps the DataFrame | Reads it in |
+|---|---|---|
+| `OLSResults`, `WLSResults` | yes | `augment()` and the diagnostic tests |
+| `LogitResults`, `ProbitResults`, `TobitResults`, `OrderedLogitResults`, `OrderedProbitResults` | yes | `augment()`; the design matrix is also rebuilt from it when the pickle is restored |
+| `IVResults` (also holds the first-stage results and the options) | yes | `augment()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
+| `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`, `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()`, which estimate the model again (with either estimator) |
+| `FEResults`, `REResults` | yes | `augment()` |
+| The results of `IVResults.first_stage()` | yes (the same copy as the `IVResults` in memory; pickled on its own, it holds a full copy of its own) | `augment()`, the diagnostic tests |
+
+Keeping the data is what lets a restored result call these methods.
+
+The consequence is size: **for the results that keep the data, a pickle is at least as large as the DataFrame you fitted on.** For a DataFrame of three float columns with 100,000 rows (about 2.4 MB), the pickle of a `LogitResults` is about 2.4 MB (the DataFrame plus the coefficients), and that of an `OLSResults` about 4.0 MB, because it also holds the residuals and fitted values (two values per row). Logit, Probit, Tobit, OrderedLogit and OrderedProbit do not store their design matrix: it is rebuilt from the DataFrame when the pickle is restored, with the same column extraction as `fit()`, so restoring costs about as much as reading the columns again. `FEResults` and `REResults` keep the DataFrame too, so their pickles are also at least as large as it. The time to pickle grows in proportion to the size.
 
 When only the numbers are needed, take them out of the result before sending it, instead of sending the result:
 
@@ -140,7 +149,7 @@ Some results cost a little more than others:
 - `FEResults` computes the fixed effects when it is pickled or copied, if `fixed_effects()` has not been called yet (the work grows with the number of entities). `fit()` itself is not slowed down.
 - `IVResults` keeps the first-stage regression of every endogenous variable, so its pickle holds one result per endogenous variable.
 - `FEIVResults` keeps the first-stage regression of every endogenous variable as well, and the order of `x_endog`, so the dictionaries it returns keep that order after a round trip.
-- The results returned by `IVResults.first_stage()` keep no training data, so they cannot call `augment()` without `new_data` (`AUGMENT_REQUIRES_NEW_DATA`) or the diagnostic tests (`TRAINING_DATA_NOT_RETAINED`), before or after a round trip.
+- The results returned by `IVResults.first_stage()` keep the training data too. Inside the pickle of an `IVResults` the DataFrame is stored once, however many endogenous variables there are, but a first-stage result pickled on its own carries its own copy.
 
 ## `copy.copy` and `copy.deepcopy`
 
@@ -157,9 +166,9 @@ A pickle is for moving results between processes and for short-lived caches, not
 - To keep a result for the long term, store the values you need (for example `result.params_table()` as JSON), together with the data and the options, and fit again when you need the object.
 
 ```python
-# Continues the first example (`result`).
 import json
 
+# Continues the first example (`result`).
 print(json.dumps(result.params_table()[0]))
 ```
 

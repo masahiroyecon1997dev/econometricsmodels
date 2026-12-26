@@ -5,11 +5,16 @@
 //! `cluster`の3つで`hac`が無いこと（`FeWeightType`が`Hac`を型で持たない。`GmmKind`・`WeightKind`を
 //! `iv/common`のものと別にするのはこのため）。
 
+use engine::shared::error::ClusterSetting;
+use engine::shared::error_catalog::{ErrorCode, ParamValue};
+use engine::shared::kernel::HacKernel;
 use pyo3::PyResult;
 
 use super::super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, check_panel_dk_options, parse_panel_cov_kind,
+    PanelCovKind, PanelModel, check_dk_bandwidth_is_accepted, check_panel_cov_options,
+    check_panel_dk_options, parse_dk_kernel, parse_panel_cov_kind, require_panel_cluster,
 };
+use crate::shared::errors::user_error;
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::reject_unused_option;
 
@@ -38,6 +43,7 @@ pub(super) enum GmmKind {
     OneStep,
     TwoStep,
     Iterated,
+    Cue,
 }
 
 impl GmmKind {
@@ -47,6 +53,7 @@ impl GmmKind {
             Self::OneStep => "one_step",
             Self::TwoStep => "two_step",
             Self::Iterated => "iterated",
+            Self::Cue => "cue",
         }
     }
 }
@@ -70,7 +77,7 @@ impl WeightKind {
 }
 
 /// 文字列だけで決まるオプションの値。`gmm_type`・`gmm_weight_type`は、指定が無ければ実効既定値
-/// （`two_step`・`cluster`）に解決する（`FEIVOptions`は既定値と明示指定を区別できないので、使われない
+/// （`two_step`・`classical`）に解決する（`FEIVOptions`は既定値と明示指定を区別できないので、使われない
 /// モードでの明示指定は[`check_fe_iv_options`]が弾く）。
 #[derive(Clone, Copy, Debug)]
 pub(super) struct OptionValues {
@@ -78,6 +85,7 @@ pub(super) struct OptionValues {
     pub(super) cov: PanelCovKind,
     pub(super) gmm_type: GmmKind,
     pub(super) weight: WeightKind,
+    pub(super) dk_kernel: HacKernel,
 }
 
 impl OptionValues {
@@ -85,13 +93,20 @@ impl OptionValues {
         self.estimator == EstimatorKind::Gmm
     }
 
-    /// 重み行列（`gmm_weight_type`）を使うか。`estimator="gmm"`かつ`gmm_type`が`two_step`・`iterated`のとき。
+    /// 重み行列（`gmm_weight_type`）を使うか。`estimator="gmm"`かつ`gmm_type`が`two_step`・`iterated`・`cue`のとき。
     pub(super) fn uses_weight(&self) -> bool {
         self.is_gmm() && self.gmm_type != GmmKind::OneStep
     }
 
+    /// Windmeijer補正が定義される組み合わせか: `estimator="gmm"`・`gmm_type="two_step"`で、重みが
+    /// `robust`・`cluster`（`classical`は`S`がスカラー倍にしか依存せず補正が0）。
+    fn uses_windmeijer(&self) -> bool {
+        self.is_gmm() && self.gmm_type == GmmKind::TwoStep && self.weight != WeightKind::Classical
+    }
+
+    /// `gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`を使うか（`iterated`・`cue`）。
     pub(super) fn is_iterated(&self) -> bool {
-        self.is_gmm() && self.gmm_type == GmmKind::Iterated
+        self.is_gmm() && matches!(self.gmm_type, GmmKind::Iterated | GmmKind::Cue)
     }
 }
 
@@ -103,8 +118,8 @@ fn parse_estimator(estimator: &str) -> PyResult<EstimatorKind> {
     )
 }
 
-/// 文字列のオプション（`estimator`・`cov_type`・`gmm_type`・`gmm_weight_type`）を種類にする。DataFrameは見ない。
-/// 報告順は`estimator` → `cov_type` → `gmm_type` → `gmm_weight_type`。`gmm_type`・`gmm_weight_type`は
+/// 文字列のオプション（`estimator`・`cov_type`・`gmm_type`・`gmm_weight_type`・`dk_kernel`）を種類にする。
+/// DataFrameは見ない。報告順は`estimator` → `cov_type` → `gmm_type` → `gmm_weight_type` → `dk_kernel`。`gmm_type`・`gmm_weight_type`は
 /// 指定されていれば`estimator`によらず値を検査する（`"hac"`は未知の値として`OPTION_UNKNOWN_VALUE`）。
 pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValues> {
     let estimator = parse_estimator(&options.estimator)?;
@@ -117,6 +132,7 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
                 ("one_step", GmmKind::OneStep),
                 ("two_step", GmmKind::TwoStep),
                 ("iterated", GmmKind::Iterated),
+                ("cue", GmmKind::Cue),
             ],
         )?,
         None => GmmKind::TwoStep,
@@ -131,13 +147,15 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
                 ("cluster", WeightKind::Cluster),
             ],
         )?,
-        None => WeightKind::Cluster,
+        None => WeightKind::Classical,
     };
+    let dk_kernel = parse_dk_kernel(options.dk_kernel.as_deref())?;
     Ok(OptionValues {
         estimator,
         cov,
         gmm_type,
         weight,
+        dk_kernel,
     })
 }
 
@@ -146,19 +164,30 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
 /// 欠落を検査する。DataFrameは見ない。
 ///
 /// - `gmm_type`・`gmm_weight_type`・`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`: GMMの
-///   オプション。`estimator="gmm"`のときだけ。さらに`gmm_weight_type`は`gmm_type`が`two_step`・`iterated`の
-///   ときだけ、`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`は`iterated`のときだけ。
-/// - `estimator="2sls"`の`cluster`・`dk_time`・`dk_bandwidth`: `cov_type`だけで決まる（`check_panel_cov_options`）。
+///   オプション。`estimator="gmm"`のときだけ。さらに`gmm_weight_type`は`gmm_type`が`two_step`・`iterated`・`cue`の
+///   ときだけ、`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`は`iterated`・`cue`のときだけ。
+/// - `windmeijer`: `estimator="gmm"`・`gmm_type="two_step"`で`gmm_weight_type`が`robust`・`cluster`の
+///   ときだけ。さらに`cov_type`が重みと対応していなければ`WINDMEIJER_COV_TYPE_MISMATCH`。
+/// - `estimator="2sls"`の`cluster`・`dk_time`・`dk_bandwidth`・`dk_kernel`: `cov_type`だけで決まる
+///   （`check_panel_cov_options`）。
 /// - `estimator="gmm"`の`cluster`: `cov_type`と`gmm_weight_type`の両方から参照されるので、どちらか一方でも
-///   使えば有効（重み側は重み行列を使うときのみ）。`dk_time`・`dk_bandwidth`は`cov_type="dk"`のときだけ。
+///   使えば有効（重み側は重み行列を使うときのみ）。`dk_time`・`dk_bandwidth`・`dk_kernel`は`cov_type="dk"`のときだけ。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、または`dk`で`dk_time`が未指定の場合は`ValidationError`。
-pub(super) fn check_fe_iv_options(options: &FEIVOptions, values: &OptionValues) -> PyResult<()> {
+/// 使われないオプションが指定されている場合、`dk`で`dk_time`が未指定の場合、または`cluster`の設定で
+/// `cluster`が未指定の場合は`ValidationError`（`cluster`の欠落は`cov_type`の要求が先、重みの要求が後）。
+pub(super) fn check_fe_iv_options(
+    options: &FEIVOptions,
+    values: &OptionValues,
+    effects: &[String],
+) -> PyResult<()> {
     const GMM: &str = "estimator=\"gmm\"";
-    const WEIGHTED: &str = "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\")";
-    const ITERATED: &str = "estimator=\"gmm\" and gmm_type=\"iterated\"";
-    const CLUSTER_CONDITION: &str = "cov_type=\"cluster\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\") and gmm_weight_type=\"cluster\")";
+    const WEIGHTED: &str =
+        "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\")";
+    const ITERATED: &str = "estimator=\"gmm\" and gmm_type in (\"iterated\", \"cue\")";
+    const WINDMEIJER_CONDITION: &str =
+        "estimator=\"gmm\", gmm_type=\"two_step\" and gmm_weight_type in (\"robust\", \"cluster\")";
+    const CLUSTER_CONDITION: &str = "cov_type=\"cluster\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\") and gmm_weight_type=\"cluster\")";
 
     reject_unused_option("gmm_type", options.gmm_type.is_some(), values.is_gmm(), GMM)?;
     reject_unused_option(
@@ -177,12 +206,20 @@ pub(super) fn check_fe_iv_options(options: &FEIVOptions, values: &OptionValues) 
     ] {
         reject_unused_option(name, is_set, values.is_iterated(), ITERATED)?;
     }
+    reject_unused_option(
+        "windmeijer",
+        options.windmeijer,
+        values.uses_windmeijer(),
+        WINDMEIJER_CONDITION,
+    )?;
     if !values.is_gmm() {
         return check_panel_cov_options(
             values.cov,
             options.cluster.as_deref(),
             options.dk_time.as_deref(),
             options.dk_bandwidth,
+            options.dk_kernel.as_deref(),
+            effects,
         );
     }
     reject_unused_option(
@@ -192,7 +229,49 @@ pub(super) fn check_fe_iv_options(options: &FEIVOptions, values: &OptionValues) 
             || (values.uses_weight() && values.weight == WeightKind::Cluster),
         CLUSTER_CONDITION,
     )?;
-    check_panel_dk_options(values.cov, options.dk_time.as_deref(), options.dk_bandwidth)
+    check_panel_dk_options(
+        values.cov,
+        options.dk_time.as_deref(),
+        options.dk_bandwidth,
+        options.dk_kernel.as_deref(),
+    )?;
+    if values.cov == PanelCovKind::Cluster {
+        require_panel_cluster(options.cluster.as_deref(), ClusterSetting::CovType, effects)?;
+    }
+    if values.uses_weight() && values.weight == WeightKind::Cluster {
+        require_panel_cluster(
+            options.cluster.as_deref(),
+            ClusterSetting::GmmWeightType,
+            effects,
+        )?;
+    }
+    check_dk_bandwidth_is_accepted(options.dk_bandwidth, options.dk_kernel.as_deref())?;
+    if options.windmeijer {
+        check_windmeijer_cov_type(values)?;
+    }
+    Ok(())
+}
+
+/// `windmeijer=True`のとき、`cov_type`が重み（`gmm_weight_type`）と対応することを検査する（`robust`は`hc1`、
+/// `cluster`は`cluster`。理由は`iv/common/option_values.rs`の同じ関数と同じ。FEIVに`hc0`は無い）。
+/// `uses_windmeijer`を通った後（重みは`robust`・`cluster`）に呼ぶ。
+fn check_windmeijer_cov_type(values: &OptionValues) -> PyResult<()> {
+    let allowed: &[&str] = match values.weight {
+        WeightKind::Robust => &["hc1"],
+        WeightKind::Cluster => &["cluster"],
+        WeightKind::Classical => return Ok(()),
+    };
+    if allowed.contains(&values.cov.name()) {
+        return Ok(());
+    }
+    Err(user_error(
+        ErrorCode::WindmeijerCovTypeMismatch,
+        vec![
+            ("cov_type", ParamValue::from(values.cov.name())),
+            ("weight_type", ParamValue::from(values.weight.name())),
+            ("allowed", ParamValue::from(allowed.to_vec())),
+        ],
+    ))
 }
 
 #[cfg(test)]
@@ -203,11 +282,12 @@ mod tests {
     fn default_options() -> FEIVOptions {
         FEIVOptions {
             estimator: "2sls".to_string(),
-            cov_type: "cluster".to_string(),
+            cov_type: "classical".to_string(),
             confidence_level: 0.95,
             cluster: None,
             dk_time: None,
             dk_bandwidth: None,
+            dk_kernel: None,
             gmm_type: None,
             gmm_weight_type: None,
             gmm_max_iter: None,
@@ -215,6 +295,7 @@ mod tests {
             raise_on_non_convergence: None,
             tol: FeAbsorption::default().tol,
             max_iter: 10000,
+            windmeijer: false,
         }
     }
 
@@ -233,7 +314,7 @@ mod tests {
         let Ok(values) = parse_option_values(&options) else {
             return false;
         };
-        check_fe_iv_options(&options, &values).is_ok()
+        check_fe_iv_options(&options, &values, &[]).is_ok()
     }
 
     fn gmm_ok(configure: impl FnOnce(&mut FEIVOptions)) -> bool {
@@ -245,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_two_stage_least_squares_and_gmm_resolves_to_two_step_cluster() {
+    fn the_default_is_two_stage_least_squares_and_gmm_resolves_to_two_step_classical() {
         let values = parse_option_values(&default_options()).unwrap();
         assert_eq!(values.estimator, EstimatorKind::TwoSls);
         assert!(!values.is_gmm() && !values.uses_weight() && !values.is_iterated());
@@ -253,7 +334,7 @@ mod tests {
 
         let values = parse_option_values(&gmm_options()).unwrap();
         assert_eq!(values.gmm_type, GmmKind::TwoStep);
-        assert_eq!(values.weight, WeightKind::Cluster);
+        assert_eq!(values.weight, WeightKind::Classical);
         assert!(values.uses_weight() && !values.is_iterated());
         assert!(gmm_ok(|_| {}));
     }
@@ -301,7 +382,14 @@ mod tests {
             one_step(o);
             o.gmm_weight_type = Some("robust".into());
         }));
-        // 反復の設定は`iterated`のときだけ。
+        // 反復の設定は`iterated`・`cue`のときだけ（`cue`は重みも使う）。
+        assert!(gmm_ok(|o| {
+            o.gmm_type = Some("cue".into());
+            o.gmm_weight_type = Some("robust".into());
+            o.gmm_max_iter = Some(10);
+            o.gmm_tol = Some(1e-4);
+            o.raise_on_non_convergence = Some(false);
+        }));
         assert!(!gmm_ok(|o| o.gmm_max_iter = Some(10)));
         assert!(!gmm_ok(|o| o.gmm_tol = Some(1e-4)));
         assert!(!gmm_ok(|o| o.raise_on_non_convergence = Some(false)));
@@ -317,15 +405,27 @@ mod tests {
     fn cluster_is_used_by_the_cov_type_or_the_weight() {
         let cluster = |o: &mut FEIVOptions| o.cluster = Some("g".into());
         // 2SLSは`cov_type`だけで決まる。
-        assert!(two_sls_ok(cluster));
+        assert!(two_sls_ok(|o| {
+            cluster(o);
+            o.cov_type = "cluster".into();
+        }));
         assert!(!two_sls_ok(|o| {
             cluster(o);
             o.cov_type = "hc1".into();
         }));
-        // GMMの既定（`cov_type="cluster"`・重み`cluster`）はどちらも使う。
-        assert!(gmm_ok(cluster));
+        // GMMでも`cov_type="cluster"`が使う（重みは既定の`classical`で使わない）。
+        assert!(gmm_ok(|o| {
+            cluster(o);
+            o.cov_type = "cluster".into();
+        }));
         // `cov_type`が使わなくても、重みが使えば有効。
         assert!(gmm_ok(|o| {
+            cluster(o);
+            o.cov_type = "hc1".into();
+            o.gmm_weight_type = Some("cluster".into());
+        }));
+        // 既定の重み（`classical`）は`cluster`を使わない。
+        assert!(!gmm_ok(|o| {
             cluster(o);
             o.cov_type = "hc1".into();
         }));
@@ -343,16 +443,40 @@ mod tests {
     }
 
     #[test]
+    fn cluster_is_required_by_the_cov_type_and_by_the_weight() {
+        assert!(!two_sls_ok(|o| o.cov_type = "cluster".into()));
+        assert!(!gmm_ok(|o| o.cov_type = "cluster".into()));
+        assert!(!gmm_ok(|o| o.gmm_weight_type = Some("cluster".into())));
+        // 重み行列を持たない`one_step`は`cov_type`の要求だけを持つ。
+        assert!(!gmm_ok(|o| {
+            o.gmm_type = Some("one_step".into());
+            o.cov_type = "cluster".into();
+        }));
+    }
+
+    #[test]
     fn dk_options_need_cov_type_dk_and_dk_requires_dk_time() {
         for base in [default_options(), gmm_options()] {
             let ok = |configure: fn(&mut FEIVOptions)| options_are_ok(base.clone(), configure);
             assert!(!ok(|o| o.dk_time = Some("t".into())));
-            assert!(!ok(|o| o.dk_bandwidth = Some(1)));
+            assert!(!ok(|o| o.dk_bandwidth = Some(1.0)));
             assert!(!ok(|o| o.cov_type = "dk".into()));
             assert!(ok(|o| {
                 o.cov_type = "dk".into();
                 o.dk_time = Some("t".into());
-                o.dk_bandwidth = Some(1);
+                o.dk_bandwidth = Some(1.0);
+            }));
+            // 非整数はQSだけが受ける（`dk_kernel`の省略はBartlett）。
+            assert!(!ok(|o| {
+                o.cov_type = "dk".into();
+                o.dk_time = Some("t".into());
+                o.dk_bandwidth = Some(1.5);
+            }));
+            assert!(ok(|o| {
+                o.cov_type = "dk".into();
+                o.dk_time = Some("t".into());
+                o.dk_bandwidth = Some(1.5);
+                o.dk_kernel = Some("qs".into());
             }));
         }
     }
@@ -384,7 +508,65 @@ mod tests {
         options.gmm_weight_type = Some("Classical".into());
         let values = parse_option_values(&options).unwrap();
         assert_eq!(values.gmm_type.name(), "iterated");
+        options.gmm_type = Some("Cue".into());
+        let values = parse_option_values(&options).unwrap();
+        assert_eq!(values.gmm_type.name(), "cue");
         assert_eq!(values.weight.name(), "classical");
-        assert_eq!(values.cov.name(), "cluster");
+        assert_eq!(values.cov.name(), "classical");
+    }
+
+    /// `windmeijer=True`は、`estimator="gmm"`・`two_step`・`robust`/`cluster`の重みと、重みに対応する
+    /// `cov_type`のときだけ受け付ける。エラーの`code`はpytestが照合する。
+    #[test]
+    fn windmeijer_is_accepted_only_for_a_matching_two_step_fit() {
+        let cluster = |o: &mut FEIVOptions| o.cluster = Some("g".into());
+        for (weight, cov_type, accepted) in [
+            ("robust", "hc1", true),
+            ("robust", "classical", false),
+            ("robust", "hc2", false),
+            ("robust", "hc3", false),
+            ("cluster", "cluster", true),
+            ("cluster", "hc2", false),
+            ("cluster", "hc3", false),
+            ("cluster", "hc1", false),
+            ("cluster", "classical", false),
+            ("classical", "hc1", false),
+        ] {
+            // `cluster`列は使うときだけ指定し、拒否の原因が`windmeijer`だけであることを、
+            // `False`にすると通ることで確かめる。
+            let configure = |windmeijer: bool| {
+                move |o: &mut FEIVOptions| {
+                    o.gmm_weight_type = Some(weight.into());
+                    o.cov_type = cov_type.into();
+                    if weight == "cluster" || cov_type == "cluster" {
+                        cluster(o);
+                    }
+                    o.windmeijer = windmeijer;
+                }
+            };
+            assert_eq!(gmm_ok(configure(true)), accepted, "{weight} {cov_type}");
+            assert!(gmm_ok(configure(false)), "{weight} {cov_type}");
+        }
+        // 重みを`robust`にして、拒否の原因が`gmm_type`だけになるようにする（`one_step`は重みの指定自体が
+        // 使われないオプションなので指定しない）。
+        for gmm_type in ["iterated", "cue"] {
+            let configure = |windmeijer: bool| {
+                move |o: &mut FEIVOptions| {
+                    o.gmm_type = Some(gmm_type.into());
+                    o.gmm_weight_type = Some("robust".into());
+                    o.cov_type = "hc1".into();
+                    o.windmeijer = windmeijer;
+                }
+            };
+            assert!(!gmm_ok(configure(true)), "{gmm_type}");
+            assert!(gmm_ok(configure(false)), "{gmm_type}");
+        }
+        assert!(!gmm_ok(|o| {
+            o.gmm_type = Some("one_step".into());
+            o.cov_type = "hc1".into();
+            o.windmeijer = true;
+        }));
+        assert!(!two_sls_ok(|o| o.windmeijer = true));
+        assert!(!gmm_ok(|o| o.windmeijer = true));
     }
 }

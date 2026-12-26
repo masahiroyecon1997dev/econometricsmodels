@@ -26,11 +26,12 @@ import json
 import math
 from pathlib import Path
 
+from _constants import BENCHMARKS_DIR
+
+from benchmark.common.cov_fixtures import cov_fixture_path
+
 COV_KEY = "cov_params"
 
-_REAL_FIXTURE_DIR = (
-    Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
-)
 
 # 統計量はあるが、意図的に行列を比べない葉（`<フィクスチャ名>/<葉のパス>` → 理由）。
 # 登録した葉は行列のフィクスチャに入れない（生成側で落とす）。リファレンスの行列が
@@ -76,19 +77,6 @@ def unconsumed_cov_leaves() -> list[str]:
 # このモジュールから取り込むため、`assert_close`を使うと循環importになる。直書きの
 # `abs`比較を残す理由はこれ。
 _DIAG_RTOL = 1e-10
-
-
-def cov_fixture_path(path: Path) -> Path:
-    """統計量のフィクスチャのパスから、対応する行列のフィクスチャのパスを返す。
-
-    `ols.json` → `ols_cov.json`、`ols_crosscheck.json` → `ols_cov_crosscheck.json`。
-    """
-    stem = path.stem
-    if stem.endswith("_crosscheck"):
-        stem = stem.removesuffix("_crosscheck") + "_cov_crosscheck"
-    else:
-        stem = stem + "_cov"
-    return path.with_name(stem + ".json")
 
 
 def _is_stats_leaf(node: object) -> bool:
@@ -149,7 +137,7 @@ def load_fixtures_with_cov(path: Path) -> dict:
     stats = json.loads(path.read_text())
     cov = json.loads(cov_fixture_path(path).read_text())
     cov.pop("_meta", None)
-    tracked = path.resolve().parent == _REAL_FIXTURE_DIR
+    tracked = path.resolve().parent == BENCHMARKS_DIR
     _merge(stats, cov, path.stem, tracked)
     leaves = _stats_leaves(stats, path.stem)
     uncovered = [

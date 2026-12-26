@@ -16,8 +16,7 @@ pub(crate) fn absorbed_parameters(n_groups: &[usize]) -> usize {
         .saturating_sub(n_groups.len().saturating_sub(1))
 }
 
-/// LSDV相当のフルレバレッジ`h_ii_full`（HC2/HC3用、`fe.rs`のモジュールdoc「`cov_type`対応」の
-/// 導出参照）。分割回帰（Frisch-Waugh-Lovell）のレバレッジ分解則により、固定効果ダミーを
+/// LSDV相当のフルレバレッジ`h_ii_full`（HC2/HC3用、`fe-spec.md`3.3節）。分割回帰（Frisch-Waugh-Lovell）のレバレッジ分解則により、固定効果ダミーを
 /// 明示的に含めた設計行列でのレバレッジは、ダミーのみの回帰のレバレッジ（`h_dummy`）と
 /// within変換後のレバレッジ（`h_within`）の和になる（fixestの`vcov="HC2"`/`"HC3"`と数値一致を
 /// 1-way・2-way双方で確認済み）。
@@ -67,9 +66,7 @@ pub(crate) fn leverage_full(
 /// FE次元（`entity`または`time`）の各値が`cluster`上でちょうど1つの値にしか対応しないか
 /// （＝`cluster`がその次元と同じか、それを包含するより粗い分割か）を判定する
 /// （fixestの`ssc_compute_K`が言う「FEがクラスター変数にネストしている」の定義。
-/// `fe_cluster_k_correction`のdocコメント参照）。元は`entity_nested_within_cluster`
-/// という1-way専用の名前だったが、2-way FEでtime次元にも同じ判定を適用する必要が
-/// あるため汎用化した（ロジック自体は無変更）。
+/// `fe_cluster_k_correction`のdocコメント参照）。
 fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes) -> bool {
     // FE次元の各水準が最初に対応したクラスターコード（未出現は`usize::MAX`）。
     let mut mapping = vec![usize::MAX; dim.n_groups()];
@@ -83,11 +80,11 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
     true
 }
 
-/// fixestの`ssc_compute_K`（既定`K.fixef="nonnested"`・`K.exact=FALSE`）を移植した、
 /// cluster小標本補正の`K`（`panel_cluster_cov_params`の`(n-1)/(n-K)`の`K`）計算。
+/// 定義はfixestの`ssc()`（既定`K.fixef="nonnested"`・`K.exact=FALSE`）に合わせる。
 ///
-/// fixest 0.14.2のRソース（`Rscript -e 'cat(deparse(fixest:::ssc_compute_K), sep="\n")'`）と
-/// 実地数値実験（devcontainer内のfixest 0.14.2、実装時）で確定した式:
+/// fixest 0.14.2の`ssc_compute_K`の定義の確認と数値実験で確定した次の式を実装する
+/// （合わせるのは式だけで、fixestのコードは含まない）:
 ///
 /// FE次元（`effects`の各列）それぞれについて、その次元が
 /// クラスター変数に「ネスト」している（＝各水準がクラスターの単一の値にしか対応しない、
@@ -97,14 +94,13 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
 ///
 /// - `count_nested == 0`（どの次元もネストしていない、Stataの`xtreg,fe`型）:
 ///   `K = df_model`（固定効果ダミーをフルカウント）
-/// - `count_nested == m`（全次元がネスト。1-way・cluster=entityがこの既定ケース）:
+/// - `count_nested == m`（全次元がネスト。代表例は1-way・cluster=entity）:
 ///   `K = df_model - nested_size_sum + m`
 /// - それ以外（2-way FEで一部の次元だけネスト）:
 ///   `K = df_model - (nested_size_sum - count_nested)`
 ///
-/// 最後にfixest自身の安全弁`K = max(K, k + 1)`（`k`は傾き係数の数。Rソースの
-/// `K = max(K, length(object$coefficients) + 1)`）を適用する——fixestのRソースを
-/// 忠実に移植する方針（1章）のため実装しているが、**このプロジェクトの`FeEstimator::fit`が
+/// 最後に下限`K = max(K, k + 1)`（`k`は傾き係数の数）を適用する。fixestと同じ定義に
+/// するための下限だが、**このプロジェクトの`FeEstimator::fit`が
 /// 保証する前提（`n_entities>=1`・2-wayなら`n_periods>=1`、および`df_model = k + neffects`の
 /// 定義）の下では、3分岐のどのケースでもこのフロアは実質的にno-op（`raw_k`が既に
 /// `k+1`以上）であることを代数的に確認済み**:
@@ -122,12 +118,12 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
 /// 上記のため、`fit()`経由の統合テストではこのフロアの分岐（`raw_k < k+1`になる入力）を
 /// 実際には構成できない。フロア自体の検証は`fe_cluster_k_correction`を直接呼ぶ
 /// ユニットテスト（`fe_cluster_k_correction_floor_is_a_no_op_under_realistic_inputs`）で、
-/// 上記の恒等式そのものを回帰ガードする（`.claude/rules/rust-style.md`「テスト」の
+/// 上記の恒等式そのものを回帰ガードする（`.claude/rules/engine-testing.md`の
 /// 「理論上到達不能な経路は`Result`化しdocで理由を明記すればカバレッジ対象外でよい」
 /// 方針と同型——ここでは`Result`ではなく`usize`の恒等式だが、同じ考え方で
 /// 「なぜ到達しないか」を明記する）。
 ///
-/// 具体例（実地検証済み）: 1-way FE（`n_entities=20`）・`cluster=entity`（既定）・
+/// 具体例（実地検証済み）: 1-way FE（`n_entities=20`）・`cluster=entity`・
 /// `k=2`なら`df_model=22`・`nested_size_sum=20`・`count_nested=m=1`で`K=22-20+1=3`
 /// （`k+1=3`と一致、フロアはno-op）。
 ///
@@ -204,7 +200,7 @@ fn every_level_splits_once_across_two_groups(levels: &GroupCodes, groups: &Group
 /// 2グループに1つずつ分かれると、各水準の2観測で`x̃`・`ẽ`が符号反転し、両グループに同じ寄与が
 /// 入ってスコアが等しくなる。正規方程式でスコアの和はゼロのため、両方ゼロになる。entity方向
 /// （2時点のパネルをtimeでクラスタリング等）だけでなく、2-wayではtime方向（エンティティ2つのパネルを
-/// entityでクラスタリング——Clusterの既定——等）も、高次元ではどの次元も同じ構造になる。
+/// entityでクラスタリング等）も、高次元ではどの次元も同じ構造になる。
 ///
 /// `levels`は吸収した全ての効果の次元（`effects`の順。1-wayは1つ）。
 pub(super) fn two_group_split_is_degenerate(levels: &[&GroupCodes], groups: &GroupCodes) -> bool {
@@ -280,7 +276,7 @@ mod tests {
     }
 
     #[test]
-    fn fixef_dimension_nested_within_cluster_true_for_default_entity_grouping() {
+    fn fixef_dimension_nested_within_cluster_true_for_entity_grouping() {
         let entity = codes(&["a", "a", "b", "b"]);
         assert!(fixef_dimension_nested_within_cluster(&entity, &entity));
     }
@@ -289,7 +285,7 @@ mod tests {
     fn fixef_dimension_nested_within_cluster_true_for_coarser_grouping() {
         // stateはentityより粗い分割（a,b→east、c,d→west）で、各entityは単一のstateに
         // 属するため「nested」と判定されるべき（fixestの実測でも同じ挙動を確認済み、
-        // `fe.rs`のモジュールdoc参照）。
+        // `fe-spec.md`3.3節）。
         let entity = codes(&["a", "a", "b", "b", "c", "c", "d", "d"]);
         let state = codes(&[
             "east", "east", "east", "east", "west", "west", "west", "west",

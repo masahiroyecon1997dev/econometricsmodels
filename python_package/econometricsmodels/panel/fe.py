@@ -57,13 +57,13 @@ class FE:
             same combination of values may repeat in several rows.
             Two-way effects on an unbalanced panel, and three or more
             columns, are estimated by alternating projections. The order
-            matters: the first column is the default cluster key, and
-            the first period of the second column (in time order) is
-            the reference period of `fixed_effects()`. Swapping the
-            columns leaves the coefficients unchanged.
+            matters: the first period of the second column (in time
+            order) is the reference period of `fixed_effects()`.
+            Swapping the columns leaves the coefficients unchanged.
         options: Estimation options. Defaults to `FEOptions()`
-            (`cov_type="cluster"` on the first column of `effects`,
-            `confidence_level=0.95`) when omitted.
+            (`cov_type="classical"`, `confidence_level=0.95`) when
+            omitted. For panel data consider `cov_type="cluster"` with
+            `cluster`.
 
     Examples:
         >>> import polars as pl
@@ -148,10 +148,16 @@ class FE:
                   `confidence_level` is out of range.
                 - `cov_type` is unknown or `"hc0"` (not supported for
                   FE).
-                - `cluster`, `dk_time` or `dk_bandwidth` is given with
-                  a `cov_type` that does not use it, or
+                - `dk_kernel` is unknown.
+                - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
+                  `dk_time` periods), or is not a whole number with the
+                  `"bartlett"` or `"parzen"` kernel.
+                - `cluster`, `dk_time`, `dk_bandwidth` or `dk_kernel`
+                  is given with a `cov_type` that does not use it, or
                   `cov_type="dk"` is requested without `dk_time` (the
                   time periods are never taken from `effects`).
+                - `cov_type="cluster"` is requested without `cluster`
+                  (the columns of `effects` are not used instead).
                 - A group of a column in `effects` has a single
                   observation.
                 - An explanatory variable has zero variance after the
@@ -211,10 +217,12 @@ class FEResults:
       `r_squared_overall`, `log_likelihood`, `aic`, `bic`.
     - Panel size: `n_obs`, `n_groups`.
     - Model size: `df_model`, `df_resid`, `dep_var_name`.
-    - Settings echoed back: `cov_type`, `dk_bandwidth_used`.
+    - Settings echoed back: `cov_type`, `dk_bandwidth_used`,
+      `dk_kernel_used`, `n_clusters`, `cluster_used`.
     - Residuals: `residuals` (within-transformed).
     - Methods: `fixed_effects()` (the estimated effect of every group,
       for each effects column of the model),
+      `augment()` (the data plus a `"residuals"` column),
       `params_table()`.
 
     Note:
@@ -291,9 +299,38 @@ class FEResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
-        """Within-transformed residuals (in observation order)."""
+    def residuals(self) -> pl.Series:
+        """Residuals with the fixed effects removed (in observation
+        order): `y - Xβ̂ - α̂`, where `α̂` is the sum of the estimated
+        effects of the observation (`fixed_effects()`). They are the
+        residuals of the within regression, on the scale of `y`, and
+        equal `resid` of fixest and `resids` of linearmodels'
+        `PanelOLS`. Because the effects are removed, `y - Xβ̂` is not
+        equal to them.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:
@@ -339,13 +376,35 @@ class FEResults:
         return self._raw.cov_type
 
     @property
-    def dk_bandwidth_used(self) -> int | None:
+    def dk_bandwidth_used(self) -> float | None:
         """Driscoll-Kraay bandwidth actually used: the explicit
         `dk_bandwidth` if given, otherwise the value chosen automatically,
         `floor(4 * (t / 100) ** (2 / 9))` where `t` is the number of
-        unique time periods in `FEOptions.dk_time`. `None` unless
-        `cov_type="dk"`."""
+        unique time periods in `FEOptions.dk_time`. With
+        `dk_kernel="qs"` it is not the last lag used: it scales the
+        weights of all `t - 1` lags (0 uses lag 0 only). It is a
+        `float` even when the value is a whole number, whatever the
+        kernel. `None` unless `cov_type="dk"`."""
         return self._raw.dk_bandwidth_used
+
+    @property
+    def dk_kernel_used(self) -> str | None:
+        """Driscoll-Kraay kernel actually used: `"bartlett"` (also when
+        `dk_kernel` was not given), `"parzen"` or `"qs"` (quadratic
+        spectral). `None` unless `cov_type="dk"`."""
+        return self._raw.dk_kernel_used
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` behind the cluster-robust covariance;
+        `stat_df` is `G - 1`. `None` unless `cov_type="cluster"`."""
+        return self._raw.n_clusters
+
+    @property
+    def cluster_used(self) -> str | None:
+        """Name of the cluster column actually used (the `cluster`
+        option). `None` unless `cov_type="cluster"`."""
+        return self._raw.cluster_used
 
     @property
     def f_statistic(self) -> float | None:
@@ -413,8 +472,7 @@ class FEResults:
 
         Shaped to be usable almost as-is in a REST API response (same
         policy as `OLSResults.params_table()`). Returned as `list[dict]`
-        rather than a polars DataFrame, per the project's policy of
-        not using DataFrames for the parameter table itself.
+        rather than a polars DataFrame.
 
         Returns:
             A list of dictionaries, one per coefficient. Keys are

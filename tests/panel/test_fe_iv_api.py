@@ -7,32 +7,50 @@
 
 from __future__ import annotations
 
+import pickle
+from functools import partial
+
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_option_case_insensitive
+from _assertions import (
+    assert_close,
+    assert_dict_close,
+    assert_option_case_insensitive,
+    assert_same_estimates,
+)
 from _helpers import CASE_SPELLINGS
+from _tolerances import TOLERANCES
 from econometricsmodels import (
+    FE,
     FEIV,
     CraggDonaldResult,
     EffectiveFResult,
     FEIVOptions,
     FEIVResults,
+    FEOptions,
     FEResults,
     KleibergenPaapResult,
     _lib,
+)
+
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
 )
 
 N_ENTITIES = 12
 N_PERIODS = 5
 
 
-@pytest.fixture(scope="module")
-def data() -> pl.DataFrame:
+_TOL = TOLERANCES["fe_iv_api"]
+_assert_close = partial(assert_close, rtol=_TOL["rtol"], atol=_TOL["atol"])
+
+
+def _make_data(n_periods: int) -> pl.DataFrame:
     rng = np.random.default_rng(3)
-    n = N_ENTITIES * N_PERIODS
-    entity = np.repeat(np.arange(N_ENTITIES), N_PERIODS)
-    time = np.tile(np.arange(N_PERIODS), N_ENTITIES)
+    n = N_ENTITIES * n_periods
+    entity = np.repeat(np.arange(N_ENTITIES), n_periods)
+    time = np.tile(np.arange(n_periods), N_ENTITIES)
     alpha = rng.normal(size=N_ENTITIES)[entity]
     z1, z2, z3, x1, u = (rng.normal(size=n) for _ in range(5))
     a = 0.8 * z1 + 0.4 * z2 + 0.5 * u + alpha + rng.normal(size=n)
@@ -51,6 +69,18 @@ def data() -> pl.DataFrame:
             "time": time,
         }
     )
+
+
+@pytest.fixture(scope="module")
+def data() -> pl.DataFrame:
+    return _make_data(N_PERIODS)
+
+
+@pytest.fixture(scope="module")
+def long_data() -> pl.DataFrame:
+    # 第一段階とWu-Hausmanの補助回帰を`FE`で組み直すには、DKの時点数が傾きの数
+    # （補助回帰は5）より多くなければならない。
+    return _make_data(12)
 
 
 def _fit(data: pl.DataFrame, x_endog: list[str], **options) -> FEIVResults:
@@ -77,7 +107,7 @@ def test_fit_succeeds_and_returns_fe_iv_results(data):
     assert result.dep_var_name == "y"
 
 
-def test_default_options_use_cluster_on_the_first_effect(data):
+def test_default_options_use_classical_cov_type(data):
     result = FEIV(
         data,
         y="y",
@@ -86,52 +116,25 @@ def test_default_options_use_cluster_on_the_first_effect(data):
         instruments=["z1", "z2"],
         effects=["entity"],
     ).fit()
-    assert result.cov_type == "cluster"
+    assert result.cov_type == "classical"
     assert result.stat_dist == "t"
-    assert result.stat_df == N_ENTITIES - 1
+    assert result.stat_df == result.df_resid
     assert result.wald_dist == "f"
-    assert result.wald_df_denom == N_ENTITIES - 1
+    assert result.wald_df_denom == result.df_resid
 
 
 # ── API構造 ──────────────────────────────────────────────────────────────
 
 
-def test_params_table_structure(data):
-    result = _fit(data, ["a"])
-    rows = result.params_table()
-    assert [row["param_name"] for row in rows] == result.param_names
-    assert set(rows[0]) == {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(data):
-    result = _fit(data, ["a", "b"])
-    keys = result.param_names
-    for table in (
-        result.params,
-        result.std_errors,
-        result.test_stats,
-        result.p_values,
-        result.conf_int,
-        result.cov_params,
-    ):
-        assert list(table) == keys
-
-
 @pytest.mark.parametrize("x_endog", [["a", "b"], ["b", "a"]])
 def test_per_endogenous_results_follow_the_order_of_x_endog(data, x_endog):
     """`weak_instrument_f_statistics`と`first_stage()`は`x_endog`の順に並ぶ
-    （`_lib`の辞書は順序を持たない）。"""
+    （何度呼んでも、pickleから復元しても同じ）。"""
     result = _fit(data, x_endog)
-    assert list(result.weak_instrument_f_statistics) == x_endog
-    assert list(result.first_stage()) == x_endog
+    for res in (result, pickle.loads(pickle.dumps(result))):
+        for _ in range(10):
+            assert list(res.weak_instrument_f_statistics) == x_endog
+            assert list(res.first_stage()) == x_endog
 
 
 def test_weak_instrument_f_statistics_match_the_engine(data):
@@ -143,8 +146,13 @@ def test_weak_instrument_f_statistics_match_the_engine(data):
     assert result.weak_instrument_f_df_denom is not None
 
 
-def test_first_stage_returns_fe_results(data):
-    result = _fit(data, ["a", "b"])
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"cov_type": "cluster", "cluster": "entity"}],
+    ids=["classical", "cluster"],
+)
+def test_first_stage_returns_fe_results(data, options):
+    result = _fit(data, ["a", "b"], **options)
     stages = result.first_stage()
     for name, stage in stages.items():
         assert isinstance(stage, FEResults)
@@ -164,6 +172,168 @@ def test_overid_and_wu_hausman_are_exposed(data):
     assert result.overid_p_value is not None
     assert result.wu_hausman_df_num == 1
     assert result.wu_hausman_statistic is not None
+
+
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+def test_wu_hausman_ignores_a_column_named_like_the_auxiliary_residual(
+    data, estimator
+):
+    """外生変数の列名が補助回帰の第一段階残差の列名（`{内生変数}_first_stage_resid`）と
+    同じでも、Wu-Hausmanの結果は列名を変えただけの同じモデルと変わらない（補助列名は
+    補助回帰の内部のラベルで、結果は位置で読む）。"""
+    clash = "a_first_stage_resid"
+    reference = _fit(data, ["a"], estimator=estimator)
+    renamed = FEIV(
+        data.rename({"x1": clash}),
+        y="y",
+        x_exog=[clash],
+        x_endog=["a"],
+        instruments=["z1", "z2", "z3"],
+        effects=["entity"],
+        options=FEIVOptions(estimator=estimator),
+    ).fit()
+
+    assert renamed.wu_hausman_statistic == reference.wu_hausman_statistic
+    assert renamed.wu_hausman_p_value == reference.wu_hausman_p_value
+    assert renamed.wu_hausman_df_num == reference.wu_hausman_df_num
+    assert renamed.wu_hausman_df_denom == reference.wu_hausman_df_denom
+
+
+def _overid(data, x_endog=("a",), instruments=("z1", "z2", "z3"), **options):
+    result = FEIV(
+        data,
+        y="y",
+        x_exog=["x1"],
+        x_endog=list(x_endog),
+        instruments=list(instruments),
+        effects=["entity"],
+        options=FEIVOptions(**options),
+    ).fit()
+    return result.overid_statistic, result.overid_p_value, result.overid_df
+
+
+def test_two_sls_overid_follows_cov_type(data):
+    classical = _overid(data)
+    robust = _overid(data, cov_type="hc1")
+    cluster = _overid(data, cov_type="cluster", cluster="entity")
+    assert classical[2] == robust[2] == cluster[2] == 2
+    # 3つは別の検定。HC1〜HC3は同じ重みなので同じ値。
+    assert len({classical[0], robust[0], cluster[0]}) == 3
+    assert _overid(data, cov_type="hc2") == robust
+    assert _overid(data, cov_type="hc3") == robust
+
+
+@pytest.mark.parametrize(
+    ("cov_options", "weight"),
+    [
+        ({"cov_type": "hc1"}, "robust"),
+        ({"cov_type": "cluster", "cluster": "entity"}, "cluster"),
+    ],
+)
+def test_two_sls_overid_equals_gmm_hansen_j_of_the_same_weight(
+    data, cov_options, weight
+):
+    gmm_options = {"estimator": "gmm", "gmm_weight_type": weight}
+    if weight == "cluster":
+        gmm_options["cluster"] = "entity"
+    two_sls = _overid(data, **cov_options)
+    gmm = _overid(data, **gmm_options)
+    assert two_sls[2] == gmm[2]
+    _assert_close(two_sls[0], gmm[0], "overid_statistic")
+    _assert_close(two_sls[1], gmm[1], "overid_p_value")
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({}, "sargan"),
+        ({"cov_type": "classical"}, "sargan"),
+        ({"cov_type": "hc1"}, "hansen_j"),
+        ({"cov_type": "hc2"}, "hansen_j"),
+        ({"cov_type": "hc3"}, "hansen_j"),
+        ({"cov_type": "cluster", "cluster": "entity"}, "hansen_j"),
+        ({"estimator": "gmm"}, "hansen_j"),
+        (
+            {"estimator": "gmm", "gmm_type": "one_step"},
+            "hansen_j",
+        ),
+        (
+            {"estimator": "gmm", "gmm_weight_type": "classical"},
+            "hansen_j",
+        ),
+    ],
+)
+def test_overid_test_names_the_test_of_overid_statistic(
+    data, options, expected
+):
+    result = FEIV(
+        data,
+        y="y",
+        x_exog=["x1"],
+        x_endog=["a"],
+        instruments=["z1", "z2", "z3"],
+        effects=["entity"],
+        options=FEIVOptions(**options),
+    ).fit()
+    assert result.overid_statistic is not None
+    assert result.overid_test == expected
+    assert pickle.loads(pickle.dumps(result)).overid_test == expected
+
+
+def test_overid_test_is_none_exactly_when_overid_statistic_is_none(
+    data, long_data
+):
+    def fit(frame, instruments, **options):
+        return FEIV(
+            frame,
+            y="y",
+            x_exog=["x1"],
+            x_endog=["a"],
+            instruments=instruments,
+            effects=["entity"],
+            options=FEIVOptions(**options),
+        ).fit()
+
+    results = [
+        fit(data, ["z1"]),  # 丁度識別
+        fit(data, ["z1"], estimator="gmm"),
+        fit(long_data, ["z1", "z2", "z3"], cov_type="dk", dk_time="time"),
+        fit(
+            data.with_columns(three=pl.col("entity") % 3),
+            ["z1", "z2", "z3"],
+            cov_type="cluster",
+            cluster="three",
+        ),
+    ]
+    for result in results:
+        assert result.overid_statistic is None
+        assert result.overid_test is None
+
+
+def test_two_sls_overid_is_none_for_driscoll_kraay(long_data):
+    assert _overid(long_data, cov_type="dk", dk_time="time") == (
+        None,
+        None,
+        None,
+    )
+
+
+def test_two_sls_overid_is_none_with_fewer_clusters_than_instruments(data):
+    # l = 外生変数1 + 除外操作変数3 = 4。クラスター数3では重みが特異で、4では定義できる。
+    grouped = data.with_columns(
+        three=pl.col("entity") % 3, four=pl.col("entity") % 4
+    )
+    assert _overid(grouped, cov_type="cluster", cluster="three") == (
+        None,
+        None,
+        None,
+    )
+    statistic, p_value, df = _overid(
+        grouped, cov_type="cluster", cluster="four"
+    )
+    assert statistic is not None
+    assert p_value is not None
+    assert df == 2
 
 
 def test_just_identified_model_has_no_overid_test(data):
@@ -241,8 +411,10 @@ def test_cragg_donald_wraps_the_engine_output(data):
 
 def test_cragg_donald_equals_the_partial_f_for_one_endogenous_variable(data):
     result = _fit(data, ["a"])
-    assert result.cragg_donald().statistic == pytest.approx(
-        result.weak_instrument_f_statistics["a"], rel=1e-8
+    _assert_close(
+        result.cragg_donald().statistic,
+        result.weak_instrument_f_statistics["a"],
+        "cragg_donald",
     )
 
 
@@ -258,8 +430,10 @@ def test_kleibergen_paap_wraps_the_engine_output(data):
 
 def test_kleibergen_paap_follows_cov_type(data):
     classical = _fit(data, ["a"], cov_type="classical")
-    assert classical.kleibergen_paap().rk_wald_f == pytest.approx(
-        classical.cragg_donald().statistic, rel=1e-8
+    _assert_close(
+        classical.kleibergen_paap().rk_wald_f,
+        classical.cragg_donald().statistic,
+        "classical rk_wald_f",
     )
 
 
@@ -301,14 +475,15 @@ def test_options_are_not_read_before_fit(data):
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_cov_type_is_case_insensitive(data, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の綴りでも正規形と
     同一の推定結果になる。`hc0`はFEIVでは受け付けない（`test_fe_iv_validation.py`）。`dk`は
     `dk_time`が無いと`ValidationError`になるため`dk_time="time"`を渡す。"""
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
 
     def fit(label: str) -> FEIVResults:
         return _fit(data, ["a", "b"], cov_type=label, **kwargs)
@@ -328,6 +503,112 @@ def test_dk_reports_the_bandwidth_used(data):
     result = _fit(data, ["a"], cov_type="dk", dk_time="time")
     assert result.dk_bandwidth_used is not None
     assert _fit(data, ["a"]).dk_bandwidth_used is None
+
+
+# ── Driscoll-Kraayのカーネル（dk_kernel・dk_kernel_used） ───────────────
+
+
+@pytest.mark.parametrize("spelling", CASE_SPELLINGS)
+@pytest.mark.parametrize("kernel", ["bartlett", "parzen", "qs"])
+def test_dk_kernel_is_case_insensitive(data, kernel, spelling):
+    def fit(label: str):
+        return _fit(
+            data, ["a"], cov_type="dk", dk_time="time", dk_kernel=label
+        )
+
+    assert_option_case_insensitive(fit, "dk_kernel_used", kernel, spelling)
+
+
+def test_dk_kernel_defaults_to_bartlett_and_is_none_unless_dk(data):
+    def fit(label: str | None):
+        return _fit(
+            data, ["a"], cov_type="dk", dk_time="time", dk_kernel=label
+        )
+
+    default = fit(None)
+    assert default.dk_kernel_used == "bartlett"
+    assert_same_estimates(default, fit("bartlett"))
+    assert _fit(data, ["a"]).dk_kernel_used is None
+
+
+# 参照パッケージの無いカーネルは、第一段階とWu-Hausman検定を、同じ列の`FE`と比べる。
+_DK_KERNEL_CASES = pytest.mark.parametrize(
+    ("kernel", "bandwidth"),
+    [("parzen", None), ("parzen", 3), ("qs", None), ("qs", 3), ("qs", 2.5)],
+)
+
+
+def _dk_options(kernel: str, bandwidth: float | None) -> dict:
+    return {
+        "cov_type": "dk",
+        "dk_time": "time",
+        "dk_kernel": kernel,
+        "dk_bandwidth": bandwidth,
+    }
+
+
+@_DK_KERNEL_CASES
+def test_first_stage_matches_fe_with_dk_kernel(long_data, kernel, bandwidth):
+    options = _dk_options(kernel, bandwidth)
+    stages = _fit(long_data, ["a", "b"], **options).first_stage()
+    for name, stage in stages.items():
+        direct = FE(
+            long_data,
+            y=name,
+            x=["x1", "z1", "z2", "z3"],
+            effects=["entity"],
+            options=FEOptions(**options),
+        ).fit()
+        assert stage.dk_kernel_used == direct.dk_kernel_used == kernel
+        assert stage.dk_bandwidth_used == direct.dk_bandwidth_used
+        assert stage.param_names == direct.param_names
+        for field in ("params", "std_errors", "p_values"):
+            assert_dict_close(
+                getattr(stage, field),
+                getattr(direct, field),
+                f"{name}/{field}",
+                rtol=_TOL["rtol"],
+                atol=_TOL["atol"],
+            )
+
+
+@_DK_KERNEL_CASES
+def test_wu_hausman_matches_augmented_fe_with_dk_kernel(
+    long_data, kernel, bandwidth
+):
+    options = _dk_options(kernel, bandwidth)
+    result = _fit(long_data, ["a", "b"], **options)
+
+    # 第一段階の残差を、個体内平均を引いた列の最小二乗で作って足す。
+    columns = ["a", "b", "x1", "z1", "z2", "z3"]
+    within = long_data.select(
+        pl.col(c) - pl.col(c).mean().over("entity") for c in columns
+    )
+    regressors = within.select("x1", "z1", "z2", "z3").to_numpy()
+    endog = within.select("a", "b").to_numpy()
+    coef = np.linalg.lstsq(regressors, endog, rcond=None)[0]
+    residuals = endog - regressors @ coef
+    augmented = FE(
+        long_data.with_columns(
+            pl.Series("va", residuals[:, 0]),
+            pl.Series("vb", residuals[:, 1]),
+        ),
+        y="y",
+        x=["x1", "a", "b", "va", "vb"],
+        effects=["entity"],
+        options=FEOptions(**options),
+    ).fit()
+
+    names = ["va", "vb"]
+    beta = np.array([augmented.params[n] for n in names])
+    cov = np.array(
+        [[augmented.cov_params[i][j] for j in names] for i in names]
+    )
+    wald = float(beta @ np.linalg.solve(cov, beta)) / len(names)
+
+    assert result.wu_hausman_df_num == len(names)
+    assert result.wu_hausman_df_denom == augmented.stat_df
+    _assert_close(result.wu_hausman_statistic, wald, label="wu_hausman")
 
 
 # ── repr ─────────────────────────────────────────────────────────────────

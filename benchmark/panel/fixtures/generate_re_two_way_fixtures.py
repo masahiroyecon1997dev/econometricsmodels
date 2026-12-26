@@ -41,6 +41,9 @@
   個人ごとに一定の`educ`と時点トレンド`yr`（時点列`year`の複製、絶対年）を加えた
   `lwage ~ married + union + expersq + educ + yr`。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`re_two_way_cov.json`に書き出す。
+行列の出どころ: plmの2-wayランダム効果モデルの共分散行列（標準誤差の計算に使った行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_re_two_way_fixtures
 """
@@ -59,77 +62,24 @@ from benchmark.common import (
     DATA_DIR,
     WAGEPAN_ENTITY,
     WAGEPAN_TIME,
-    WAGEPAN_X,
+    WAGEPAN_TREND,
     WAGEPAN_Y,
+    build_formula,
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
+from benchmark.panel.re_two_way_cases import (
+    COV_TYPES,
+    SMALL_PANEL_CASES,
+    SMALL_PANEL_CSV,
+    SYNTHETIC_CASES,
+    WAGEPAN_X_TWO_WAY,
+)
 from benchmark.panel.references.r import (
     default_dk_bandwidth,
     run_re_two_way_plm_r,
 )
-
-COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-
-_BASIC_X = ["x1", "x2"]
-# ケース名 -> (データCSVのファイル名（拡張子なし）, 説明変数)。ケース名がフィクスチャのキー。
-SYNTHETIC_CASES: dict[str, tuple[str, list[str]]] = {
-    "baseline": ("baseline", _BASIC_X),
-    "small_panel": ("small_panel", _BASIC_X),
-    "high_variance": ("high_variance", _BASIC_X),
-    "heteroskedastic": ("heteroskedastic", _BASIC_X),
-    "autocorrelated": ("autocorrelated", _BASIC_X),
-    "cross_sectionally_correlated": (
-        "cross_sectionally_correlated",
-        _BASIC_X,
-    ),
-    "moderate_multicollinearity": ("moderate_multicollinearity", _BASIC_X),
-    "scale_variance_mild": ("scale_variance_mild", _BASIC_X),
-    "outlier_regressor": ("outlier_regressor", _BASIC_X),
-    "one_dimensional_all": (
-        "one_dimensional_regressors",
-        ["x1", "x2", "xi", "xt"],
-    ),
-    "one_dimensional_entity_only": (
-        "one_dimensional_regressors",
-        ["x1", "xi"],
-    ),
-    "one_dimensional_time_only": ("one_dimensional_regressors", ["x1", "xt"]),
-    "one_dimensional_first": (
-        "one_dimensional_regressors",
-        ["xi", "xt", "x1", "x2"],
-    ),
-    "absolute_year": ("absolute_year_regressor", ["x1", "x2", "year"]),
-    # 同じデータで年を平均で中心化した列。絶対年との差（丸め誤差の拡大）の裏付け。
-    "absolute_year_centred": (
-        "absolute_year_regressor",
-        ["x1", "x2", "year_c"],
-    ),
-    "high_condition_number": ("high_condition_number", _BASIC_X),
-}
-
-# 手作りの小パネル（`re_two_way_small.csv`、6エンティティ×4時点）。構造・API・
-# バリデーションのテスト（`test_re_two_way.py`）が使う小さなデータで、全`cov_type`の
-# plmの値を持つ。
-SMALL_PANEL_CSV = "re_two_way_small.csv"
-SMALL_PANEL_CASES: dict[str, list[str]] = {
-    "small_hand_all": ["x1", "xi", "xt"],
-    "small_hand_x1": ["x1"],
-    "small_hand_x1_x2": ["x1", "x2"],
-}
-
-# wagepanの時点トレンド`yr`（時点列`year`の複製。時点列そのものは説明変数にできない）と、
-# 個人ごとに一定の`educ`。plmのSwamy-Arora（2-way）は、時点平均へのbetween回帰が
-# 全係数（個人ごとに一定の列も含む）を推定できる必要がある（係数の数 ≤ T = 8）ため、
-# 個人ごとに一定の列は`educ`1本に絞る。
-WAGEPAN_TREND = "yr"
-WAGEPAN_X_TWO_WAY = [*WAGEPAN_X, "educ", WAGEPAN_TREND]
-
-
-def _formula(y: str, x_cols: list[str]) -> str:
-    return f"{y} ~ {' + '.join(x_cols)}"
 
 
 def _run_all_cov_types(
@@ -161,11 +111,13 @@ def build_fixtures() -> dict:
     fixtures: dict = {}
     for case, (scenario, x_cols) in SYNTHETIC_CASES.items():
         csv_path = DATA_DIR / f"fe_{scenario}.csv"
-        fixtures[case] = _run_all_cov_types(csv_path, _formula("y", x_cols))
+        fixtures[case] = _run_all_cov_types(
+            csv_path, build_formula("y", x_cols)
+        )
 
     for case, x_cols in SMALL_PANEL_CASES.items():
         fixtures[case] = _run_all_cov_types(
-            DATA_DIR / SMALL_PANEL_CSV, _formula("y", x_cols)
+            DATA_DIR / SMALL_PANEL_CSV, build_formula("y", x_cols)
         )
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -175,7 +127,7 @@ def build_fixtures() -> dict:
         ).write_csv(csv_path)
         fixtures["wagepan"] = _run_all_cov_types(
             csv_path,
-            _formula(WAGEPAN_Y, WAGEPAN_X_TWO_WAY),
+            build_formula(WAGEPAN_Y, WAGEPAN_X_TWO_WAY),
             entity_col=WAGEPAN_ENTITY,
             time_col=WAGEPAN_TIME,
         )
@@ -222,7 +174,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "re_two_way.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "re_two_way_cov.json",
+        cov_purpose=(
+            "R plmによる、2-way REの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャre_two_way.jsonと同じケース。"
+        ),
     )

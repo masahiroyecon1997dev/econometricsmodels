@@ -20,6 +20,11 @@ F統計量・F検定p値も検証する（`test_ols_crosscheck.py`と同じ方�
 シナリオのみで全cov_type（classical/HC0-3/cluster/HAC）と組み合わせてRとも
 数値照合する（`test_ols_crosscheck.py`と同じ方針の横展開）。
 
+`predict()`と`augment(interval=...)`もRの`predict.lm`（重み付きの`lm`）と照合する
+（`cov_type="classical"`だけ）。予測値と信頼区間は重みを使わず、予測区間の新規観測の
+誤差分散だけが重み`w0`に反比例する（`sigma^2 / w0`。baselineの新規データは
+`PREDICT_NEW_WEIGHT`を`weight`列に付けて渡し、Rは`predict(weights=)`で同じ重みを使う）。
+
 Note:
     合成データはフィクスチャ生成時と同じ入力データを、`tests/
     fixtures/benchmarks/data/`に固定済みのCSVから読む（重み列`weight`も
@@ -31,7 +36,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -41,7 +45,7 @@ from _assertions import (
     assert_dict_close,
     assert_fields_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
     ROW_TIME,
@@ -57,18 +61,18 @@ from benchmark.linear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
+    PREDICT_INTERVAL_LEVEL_DEFAULT,
+    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
+    PREDICT_NEW_DATA,
+    PREDICT_NEW_WEIGHT,
+    WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.constants import (
     NUMERIC_SCENARIOS as SYNTHETIC_SCENARIOS,
 )
 from benchmark.linear.datasets import add_age_bin
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "wls_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "wls_crosscheck.json"
 
 # classical/HC0-3/clusterはRとほぼ機械精度で一致する（実測で相対誤差1e-13〜1e-15
 # 程度）。testing-policy.md「許容誤差」の基本方針（相対誤差1e-8）と揃える。
@@ -148,6 +152,101 @@ def test_matches_r(crosscheck, scenario, cov_type):
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
     _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+
+
+INTERVAL_KINDS = ("confidence", "prediction")
+
+
+def _assert_interval_close(augmented, ref: dict, label: str) -> None:
+    """`augment(interval=...)`の`lower`・`upper`が、Rの`predict.lm(interval=)`の
+    `lwr`・`upr`と一致すること。
+    """
+    assert augmented.height == len(ref["lower"]) == len(ref["upper"])
+    for i, (lower, upper) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(lower, ref["lower"][i], f"{label}/lower row {i}")
+        _assert_close(upper, ref["upper"][i], f"{label}/upper row {i}")
+
+
+@pytest.mark.parametrize("scenario", SYNTHETIC_SCENARIOS)
+def test_predict_none_matches_r_fitted_values(crosscheck, scenario):
+    """`predict(new_data=None)`が、重み付きの`lm`のRの`fitted()`（元のスケールの予測値。
+    重みは関与しない）と一致すること。
+    """
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    res = WLS(with_row_time(df), y="y", x=x_cols, weight="weight").fit()
+
+    ref = crosscheck["synthetic"][scenario]["predict"]["fitted"]
+    predicted = res.predict().to_list()
+
+    assert len(predicted) == len(ref)
+    for i, (our_val, ref_val) in enumerate(zip(predicted, ref, strict=True)):
+        _assert_close(our_val, ref_val, f"{scenario}/predict(None)/R row {i}")
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+@pytest.mark.parametrize("scenario", SYNTHETIC_SCENARIOS)
+def test_augment_interval_matches_r(crosscheck, scenario, kind):
+    """`augment(interval=...)`の学習データの信頼区間・予測区間がRの
+    `predict(model, interval=...)`（重み付きの`lm`。予測区間は学習時の重みを使う）と
+    一致すること（`cov_type="classical"`、既定の水準）。
+    """
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    res = WLS(with_row_time(df), y="y", x=x_cols, weight="weight").fit()
+
+    ref = crosscheck["synthetic"][scenario]["predict"]["intervals"][
+        str(PREDICT_INTERVAL_LEVEL_DEFAULT)
+    ]["training"][kind]
+
+    _assert_interval_close(
+        res.augment(interval=kind), ref, f"{scenario}/augment({kind})/R"
+    )
+
+
+@pytest.mark.parametrize("on_new_data", [True, False])
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+@pytest.mark.parametrize(
+    "level",
+    [PREDICT_INTERVAL_LEVEL_DEFAULT, PREDICT_INTERVAL_LEVEL_NON_DEFAULT],
+)
+def test_augment_interval_baseline_matches_r(
+    crosscheck, level, kind, on_new_data
+):
+    """baselineの新規データと学習データで、既定と非既定の水準の区間がRの
+    `predict(model, newdata=..., weights=<新規観測の重み>, interval=..., level=...)`と
+    一致すること。新規データは列順を入れ替え、重みの列（`weight`）も付けて渡す。
+    予測区間の誤差分散は新規観測の重みに反比例する（`sigma^2 / w0`）。
+    """
+    df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
+    res = WLS(
+        with_row_time(df), y="y", x=["x1", "x2", "x3"], weight="weight"
+    ).fit()
+    entry = crosscheck["synthetic"]["baseline"]["predict"]["intervals"][
+        str(level)
+    ]
+    if on_new_data:
+        new_data = pl.DataFrame(
+            {
+                "weight": PREDICT_NEW_WEIGHT,
+                **{
+                    name: PREDICT_NEW_DATA[name] for name in ("x3", "x1", "x2")
+                },
+            }
+        )
+        augmented = res.augment(
+            new_data=new_data, interval=kind, confidence_level=level
+        )
+        ref = entry["new"][kind]
+    else:
+        augmented = res.augment(interval=kind, confidence_level=level)
+        ref = entry["training"][kind]
+
+    _assert_interval_close(
+        augmented, ref, f"baseline/augment({kind}, {level}, {on_new_data})/R"
+    )
 
 
 def test_cluster_matches_r(crosscheck):
@@ -305,6 +404,61 @@ def test_hac_matches_r(crosscheck, scenario):
     ).fit()
 
     label = f"{scenario}/hac/R"
+    _assert_dict_close(res.params, ref["params"], f"{label} params")
+    _assert_dict_close(
+        res.std_errors, ref["std_errors"], f"{label} std_errors"
+    )
+    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+
+
+@pytest.mark.parametrize("cov_type", [*NON_HAC_COV_TYPES, "hac"])
+def test_regressor_weight_matches_r(crosscheck, cov_type):
+    """説明変数（x1・x2）に依存し範囲の広い重み`exp(0.5*x1 - 0.5*x2)`
+    （wideデータ、`WLS_REGRESSOR_WEIGHT_DATASET`）で、全cov_typeの統計量が
+    Rと一致すること。HACはフィクスチャのラグ（`hac_lag`）を使う
+    （`test_hac_matches_r`と同じ）。
+    """
+    scenario = WLS_REGRESSOR_WEIGHT_DATASET
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    ref = crosscheck["synthetic"][scenario][cov_type]
+    if cov_type == "hac":
+        options = WLSOptions(
+            cov_type="hac", hac_lags=ref["hac_lag"], hac_time=ROW_TIME
+        )
+    else:
+        options = WLSOptions(cov_type=cov_type)
+    res = WLS(
+        with_row_time(df), y="y", x=x_cols, weight="weight", options=options
+    ).fit()
+
+    label = f"{scenario}/{cov_type}/R"
+    _assert_dict_close(res.params, ref["params"], f"{label} params")
+    _assert_dict_close(
+        res.std_errors, ref["std_errors"], f"{label} std_errors"
+    )
+    _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+
+
+def test_regressor_weight_cluster_matches_r(crosscheck):
+    """説明変数に依存し範囲の広い重み×クラスターロバストSE。
+    `generate_wls_crosscheck_fixtures.py`と同じ疑似グループ
+    （行番号%10、G=10 > 傾き8個）。
+    """
+    scenario = WLS_REGRESSOR_WEIGHT_DATASET
+    df = with_cluster_groups(
+        pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv"), 10
+    )
+    x_cols = [
+        c for c in df.columns if c not in ("y", "weight", "cluster_group")
+    ]
+    options = WLSOptions(cov_type="cluster", cluster="cluster_group")
+    res = WLS(
+        with_row_time(df), y="y", x=x_cols, weight="weight", options=options
+    ).fit()
+
+    ref = crosscheck["synthetic"][scenario]["cluster"]
+    label = f"{scenario}/cluster/R"
     _assert_dict_close(res.params, ref["params"], f"{label} params")
     _assert_dict_close(
         res.std_errors, ref["std_errors"], f"{label} std_errors"

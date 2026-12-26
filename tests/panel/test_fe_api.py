@@ -16,16 +16,22 @@ from __future__ import annotations
 import polars as pl
 import pytest
 from _assertions import (
-    assert_params_table_matches_attributes,
+    assert_dict_close,
+    assert_option_case_insensitive,
     assert_same_estimates,
+    indexed,
 )
 from _constants import DATA_DIR
 from _fe_helpers import our_fit
 from _helpers import CASE_SPELLINGS, HAC_AUTO_LAG_SAMPLE_SIZES, respell
 from _panel_helpers import hac_lag_panel_frame
+from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions, FEResults
 
 from benchmark.common import hac_auto_lag
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
 
 # ── 成功パス・結果型 ──────────────────────────────────────────────────
 
@@ -35,12 +41,10 @@ def test_fit_succeeds_and_returns_fe_results(fe_dataset):
     assert isinstance(res, FEResults)
 
 
-def test_default_options_use_cluster_cov_type_one_way(fe_dataset):
-    """`options`省略時は`FEOptions()`の既定値（cov_type="cluster"、`effects`の
-    先頭要素の列（entity）単位）が使われる（panel-common.md 3.2節）。
-    """
+def test_default_options_use_classical_cov_type_one_way(fe_dataset):
+    """`options`省略時は`FEOptions()`の既定値（cov_type="classical"）が使われる。"""
     res = our_fit(fe_dataset)
-    assert res.cov_type == "cluster"
+    assert res.cov_type == "classical"
     n_entities = fe_dataset["entity"].n_unique()
     assert res.df_model == n_entities + 2  # neffects(=n_entities) + k(=2)
 
@@ -53,60 +57,8 @@ def test_residuals_length_matches_n_obs(fe_dataset):
 # ── API構造 ───────────────────────────────────────────────────────────
 
 
-def test_param_names_have_no_intercept(fe_dataset):
-    """FEはwithin変換で切片が構造的に消えるため`param_names`に"const"は
-    含まれない（`param_names[0]`が常に"const"になるREとの対比、
-    docs/spec/re-spec.md 2章）。
-    """
+def test_n_groups_counts_the_entities(fe_dataset):
     res = our_fit(fe_dataset)
-    assert res.param_names == ["x1", "x2"]
-
-
-def test_params_table_structure(fe_dataset):
-    res = our_fit(fe_dataset)
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 2  # x1, x2
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == ["x1", "x2"]
-
-
-def test_conf_int_structure(fe_dataset):
-    res = our_fit(fe_dataset)
-    ci = res.conf_int
-
-    assert isinstance(ci, dict)
-    assert set(ci.keys()) == {"x1", "x2"}
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(fe_dataset):
-    res = our_fit(fe_dataset)
-    expected_keys = {"x1", "x2"}
-
-    assert set(res.params.keys()) == expected_keys
-    assert set(res.std_errors.keys()) == expected_keys
-    assert set(res.test_stats.keys()) == expected_keys
-    assert set(res.p_values.keys()) == expected_keys
-
-
-def test_n_obs_dep_var_name_and_n_groups(fe_dataset):
-    res = our_fit(fe_dataset)
-    assert res.n_obs == fe_dataset.height
-    assert res.dep_var_name == "y"
     assert res.n_groups["entity"] == fe_dataset["entity"].n_unique()
 
 
@@ -128,9 +80,7 @@ def test_n_groups_has_one_key_per_effect_in_order(fe_dataset):
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_cov_type_is_case_insensitive(fe_dataset, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の
     綴りでも正規形と同一の推定結果になること。`hc0`はパネルでは受け付けない
@@ -138,7 +88,10 @@ def test_cov_type_is_case_insensitive(fe_dataset, cov_type, spelling):
     なるため`dk_time="time"`を渡す（`test_fe_validation.py`の
     `test_dk_requires_dk_time_raises`と対照）。
     """
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
 
     def fit(label: str):
         return our_fit(fe_dataset, options=FEOptions(cov_type=label, **kwargs))
@@ -173,26 +126,9 @@ def test_effects_length_switches_one_way_two_way(fe_dataset):
     assert two_way.df_model == n_entities + n_periods - 1 + 2
 
 
-def test_cluster_defaults_to_entity(fe_dataset):
-    """`cluster`省略時は`effects`の先頭要素の列を自動的にクラスターキーとして
-    使う（3.2節）。明示的に`cluster="entity"`を渡した場合と同じ結果に
-    なることで確認する。
-    """
-    default_res = our_fit(fe_dataset, options=FEOptions(cov_type="cluster"))
-    explicit_res = our_fit(
-        fe_dataset,
-        options=FEOptions(cov_type="cluster", cluster="entity"),
-    )
-
-    for name in default_res.param_names:
-        assert default_res.std_errors[name] == pytest.approx(
-            explicit_res.std_errors[name]
-        )
-
-
 def test_dk_bandwidth_zero_succeeds(fe_dataset):
     """`dk_bandwidth=0`（ラグ項なし）も有効な範囲`[0, t)`として受理される
-    （engine/src/panel/CLAUDE.md「Driscoll-Kraay型パネルHAC対応」参照）。
+    （docs/spec/fe-spec.md 3.3節参照）。
     """
     options = FEOptions(cov_type="dk", dk_time="time", dk_bandwidth=0)
     res = our_fit(fe_dataset, effects=["entity", "time"], options=options)
@@ -252,8 +188,13 @@ def test_fixed_effects_two_way_on_an_unbalanced_panel_reproduce_the_residuals(
         )
         + df["time"].replace_strict(effects["time"], return_dtype=pl.Float64)
     )
-    residual = (df["y"] - fitted).to_list()
-    assert residual == pytest.approx(res.residuals, abs=1e-8)
+    assert_dict_close(
+        indexed(df["y"] - fitted),
+        indexed(res.residuals),
+        "residuals",
+        rtol=0.0,
+        atol=TOLERANCES["fe_api"]["atol_residual"],
+    )
     # 時点の効果は時間順に並び、少なくとも先頭の時点は基準（0）。
     assert next(iter(effects["time"].values())) == 0.0
 
@@ -262,8 +203,8 @@ def test_fixed_effects_two_way_on_an_unbalanced_panel_reproduce_the_residuals(
 
 
 def test_cluster_se_exceeds_classical_under_serial_correlation():
-    """真のエンティティ内系列相関（AR(1)）を持つDGPで、既定のcluster（entity
-    単位）標準誤差の合計（分散の和、係数個別では相関の効き方が非対称になり
+    """真のエンティティ内系列相関（AR(1)）を持つDGPで、entity単位の
+    cluster標準誤差の合計（分散の和、係数個別では相関の効き方が非対称になり
     単調とは限らないため集計値で見る）がclassicalより明確に大きくなること。
 
     `test_ols_api.py`のMoulton型健全性チェックと同じ位置づけ（`.claude/rules/
@@ -285,7 +226,7 @@ def test_cluster_se_exceeds_classical_under_serial_correlation():
         y="y",
         x=["x1", "x2"],
         effects=["entity"],
-        options=FEOptions(cov_type="cluster"),
+        options=FEOptions(cov_type="cluster", cluster="entity"),
     ).fit()
 
     classical_variance_sum = sum(se**2 for se in classical.std_errors.values())
@@ -320,5 +261,39 @@ def test_dk_bandwidth_used_echoes_explicit_dk_bandwidth(dk_bandwidth):
 @pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
 def test_dk_bandwidth_used_is_none_unless_dk(cov_type):
     df = hac_lag_panel_frame(10)
-    res = our_fit(df, options=FEOptions(cov_type=cov_type))
+    res = our_fit(
+        df,
+        options=FEOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
+    )
     assert res.dk_bandwidth_used is None
+
+
+# ── Driscoll-Kraayのカーネル（dk_kernel・dk_kernel_used） ───────────────
+
+
+@pytest.mark.parametrize("spelling", CASE_SPELLINGS)
+@pytest.mark.parametrize("kernel", ["bartlett", "parzen", "qs"])
+def test_dk_kernel_is_case_insensitive(fe_dataset, kernel, spelling):
+    def fit(label: str):
+        return our_fit(
+            fe_dataset,
+            options=FEOptions(cov_type="dk", dk_time="time", dk_kernel=label),
+        )
+
+    assert_option_case_insensitive(fit, "dk_kernel_used", kernel, spelling)
+
+
+def test_dk_kernel_defaults_to_bartlett_and_is_none_unless_dk(fe_dataset):
+    def fit(label: str | None):
+        return our_fit(
+            fe_dataset,
+            options=FEOptions(cov_type="dk", dk_time="time", dk_kernel=label),
+        )
+
+    default = fit(None)
+    assert default.dk_kernel_used == "bartlett"
+    assert_same_estimates(default, fit("bartlett"))
+    assert our_fit(fe_dataset).dk_kernel_used is None

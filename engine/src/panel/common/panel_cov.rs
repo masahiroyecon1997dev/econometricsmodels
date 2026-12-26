@@ -16,6 +16,7 @@ use crate::shared::covariance::leverages;
 use crate::shared::error::ClusterSetting;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use crate::shared::validation::{validate_cluster_count_covers_slopes, validate_cluster_groups};
 
 /// 設計行列の変換の違い（FE固有の補正を使うか）。`panel_cov_params`が`cov_type`別の補正を
@@ -62,8 +63,9 @@ pub(crate) struct PanelCovInput<'a> {
     /// クラスター数が少なくても標準誤差は求める。IV本体と同じ）。標準誤差そのものに関わる検査
     /// （`G >= 2`・2グループ退化）は残す。FE・REの`fit()`は`true`。
     pub(crate) tests_slopes: bool,
-    /// entityのコード。`Cluster { groups: None }`のクラスター変数の既定。
-    pub(crate) entity: &'a GroupCodes,
+    /// `effects`の1つ目の列名。`Cluster { groups: None }`のエラーの案内に載せるだけで、
+    /// 計算には使わない。
+    pub(crate) entity_name: &'a str,
     pub(crate) structure: PanelStructure<'a>,
 }
 
@@ -75,7 +77,72 @@ pub(crate) struct PanelCov {
     /// `K`とは別軸の値。
     pub(crate) df_inference: usize,
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。
-    pub(crate) dk_bandwidth_used: Option<usize>,
+    pub(crate) dk_bandwidth_used: Option<f64>,
+    /// `Cluster`のとき、クラスター数`G`（`df_inference + 1`）。`Cluster`以外では`None`。
+    pub(crate) n_clusters: Option<usize>,
+}
+
+/// [`check_cov_requirements`]の材料。同名のフィールドの意味は[`PanelCovInput`]と同じ。
+pub(crate) struct CovRequirements<'a> {
+    pub(crate) n: usize,
+    pub(crate) df_model: usize,
+    pub(crate) n_slopes: usize,
+    pub(crate) tests_slopes: bool,
+    pub(crate) entity_name: &'a str,
+    pub(crate) structure: PanelStructure<'a>,
+    /// DKの時点数が足りないときに付ける、傾き係数の同時検定の段階（F検定かWald検定）。
+    pub(crate) overall_test: Stage,
+}
+
+/// `cov_type`がデータの大きさに依る要件（クラスターの指定・クラスター数・時点数・DKのバンド幅の範囲・
+/// 2グループの退化）を満たすかだけを検査する。残差を使わないので最小二乗より前に呼べる。要件の違反を
+/// 特異行列・完全適合より先に報告するために使う。検査は[`panel_cov_params`]・`panel_moment_covariance`と
+/// 同じ`cluster_setup`・`dk_setup`。それ以外の`cov_type`は何もしない。
+///
+/// # Errors
+/// [`panel_cov_params`]の`Cluster`・`Dk`のエラーと同じ。
+pub(crate) fn check_cov_requirements(
+    cov_type: &PanelCovType,
+    requirements: CovRequirements<'_>,
+) -> Result<(), PanelError> {
+    let CovRequirements {
+        n,
+        df_model,
+        n_slopes,
+        tests_slopes,
+        entity_name,
+        structure,
+        overall_test,
+    } = requirements;
+    match cov_type {
+        PanelCovType::Classical | PanelCovType::Hc1 | PanelCovType::Hc2 | PanelCovType::Hc3 => {
+            Ok(())
+        }
+        PanelCovType::Cluster { groups } => cluster_setup(
+            groups.as_ref(),
+            entity_name,
+            n,
+            df_model,
+            n_slopes,
+            tests_slopes,
+            structure,
+        )
+        .map(drop),
+        PanelCovType::Dk {
+            kernel,
+            bandwidth,
+            time,
+        } => dk_setup(
+            time,
+            (*kernel, *bandwidth),
+            n,
+            n_slopes,
+            tests_slopes,
+            structure,
+            overall_test,
+        )
+        .map(drop),
+    }
 }
 
 /// `cov_type`に応じたパネル手法の係数分散共分散行列と推論の自由度。FE・REの`fit()`が共有する
@@ -85,7 +152,7 @@ pub(crate) struct PanelCov {
 /// `fe.rs`モジュールdoc「`cov_type`対応」参照。
 ///
 /// # Errors
-/// - `Cluster`: 長さ不一致・`G < 2`・`G <= q`（`validate_cluster_groups`・
+/// - `Cluster`: `groups`が`None`なら`ClusterColumnRequired`、長さ不一致・`G < 2`・`G <= q`（`validate_cluster_groups`・
 ///   `validate_cluster_count_covers_slopes`）、FEの`G=2`退化は`DegenerateClusterTwoGroups`
 /// - `Dk`: 時点列の長さ不一致は`IdentifierDimensionMismatch`、バンド幅・時点数の不正
 ///   （`resolve_dk_bandwidth`・`validate_dk_periods_cover_tested_coefficients`）、FEの時点2つの
@@ -102,7 +169,7 @@ pub(crate) fn panel_cov_params(
         df_model,
         n_slopes,
         tests_slopes,
-        entity,
+        entity_name,
         structure,
     } = *input;
     let n = x.nrows();
@@ -111,9 +178,12 @@ pub(crate) fn panel_cov_params(
         cov_params,
         df_inference: df_resid,
         dk_bandwidth_used: None,
+        n_clusters: None,
     };
 
     match cov_type {
+        // FEの`Q`を作らない経路（`fe/fit.rs`の`skips_q`）は、この枝と同じ式（`panel_classical_cov_params`）を
+        // `x`なしで直接呼ぶ。この枝を変えるときは、そちらも合わせる。
         PanelCovType::Classical => {
             let ssr: f64 = residuals.iter().map(|r| r * r).sum();
             Ok(plain(panel_classical_cov_params(xtx_inv, ssr, df_resid, k)))
@@ -147,7 +217,7 @@ pub(crate) fn panel_cov_params(
                 k_correction,
             } = cluster_setup(
                 groups.as_ref(),
-                entity,
+                entity_name,
                 n,
                 df_model,
                 n_slopes,
@@ -160,9 +230,11 @@ pub(crate) fn panel_cov_params(
                 cov_params,
                 df_inference: n_groups - 1,
                 dk_bandwidth_used: None,
+                n_clusters: Some(n_groups),
             })
         }
         PanelCovType::Dk {
+            kernel,
             bandwidth,
             time: dk_time,
         } => {
@@ -172,7 +244,7 @@ pub(crate) fn panel_cov_params(
                 bandwidth: bw,
             } = dk_setup(
                 dk_time,
-                *bandwidth,
+                (*kernel, *bandwidth),
                 n,
                 n_slopes,
                 tests_slopes,
@@ -181,12 +253,14 @@ pub(crate) fn panel_cov_params(
             )?;
             // fixestのDKは`K.fixef="full"`が既定（クラスター変数が無くネスト判定自体が発生しない、
             // `fe_cluster_k_correction`のdocコメント参照）。`K=df_model`をそのまま使う。
-            let cov_params =
-                panel_driscoll_kraay_cov_params(x, residuals, xtx_inv, time_codes, df_model, bw);
+            let cov_params = panel_driscoll_kraay_cov_params(
+                x, residuals, xtx_inv, time_codes, df_model, *kernel, bw,
+            );
             Ok(PanelCov {
                 cov_params,
                 df_inference: t_periods - 1,
                 dk_bandwidth_used: Some(bw),
+                n_clusters: None,
             })
         }
     }
@@ -200,23 +274,25 @@ pub(super) struct ClusterSetup<'a> {
     pub(super) k_correction: usize,
 }
 
-/// `Cluster`の検証（長さ・`G >= 2`・`G > q`・FEの`G=2`退化）と補正の`K`を決める。`groups`が`None`なら
-/// `entity`（既定のクラスター）。`n_slopes`は検定する傾き係数の数`q`。
+/// `Cluster`の検証（グループの指定・長さ・`G >= 2`・`G > q`・FEの`G=2`退化）と補正の`K`を決める。
+/// `n_slopes`は検定する傾き係数の数`q`。
 ///
 /// # Errors
 /// [`panel_cov_params`]の`Cluster`のエラーと同じ。
 pub(super) fn cluster_setup<'a>(
     groups: Option<&'a GroupCodes>,
-    entity: &'a GroupCodes,
+    entity_name: &str,
     n: usize,
     df_model: usize,
     n_slopes: usize,
     tests_slopes: bool,
     structure: PanelStructure<'_>,
 ) -> Result<ClusterSetup<'a>, PanelError> {
-    // 既定（entityクラスター）は入力のコードを再利用し、明示指定の列は渡された
-    // コードをそのまま使う。
-    let group_codes = groups.unwrap_or(entity);
+    // クラスターは明示指定だけ。`effects`の列を暗黙に使わない。
+    let group_codes = groups.ok_or_else(|| PanelError::ClusterColumnRequired {
+        setting: ClusterSetting::CovType,
+        example: entity_name.to_string(),
+    })?;
     let n_groups = validate_cluster_groups(group_codes, n, ClusterSetting::CovType)?;
     if tests_slopes {
         validate_cluster_count_covers_slopes(n_groups, n_slopes)?;
@@ -245,7 +321,7 @@ pub(super) fn cluster_setup<'a>(
 pub(super) struct DkSetup<'a> {
     pub(super) time_codes: &'a GroupCodes,
     pub(super) t_periods: usize,
-    pub(super) bandwidth: usize,
+    pub(super) bandwidth: f64,
 }
 
 /// `Dk`の検証（時点列の長さ・バンド幅・`t_periods > q`・FEの時点2つの退化）とバンド幅の解決。
@@ -255,7 +331,7 @@ pub(super) struct DkSetup<'a> {
 /// [`panel_cov_params`]の`Dk`のエラーと同じ。
 pub(super) fn dk_setup<'a>(
     dk_time: &'a TimeKeys,
-    bandwidth: Option<i64>,
+    (kernel, bandwidth): (HacKernel, Option<f64>),
     n: usize,
     n_slopes: usize,
     tests_slopes: bool,
@@ -273,7 +349,7 @@ pub(super) fn dk_setup<'a>(
     }
     let time_codes = dk_time.codes();
     let t_periods = time_codes.n_groups();
-    let bandwidth = resolve_dk_bandwidth(bandwidth, t_periods)?;
+    let bandwidth = resolve_dk_bandwidth(kernel, bandwidth, t_periods)?;
     if tests_slopes {
         validate_dk_periods_cover_tested_coefficients(t_periods, n_slopes)
             .map_err(|e| e.in_stage(overall_test))?;
@@ -316,7 +392,6 @@ mod tests {
     fn cov_error(
         cov_type: &PanelCovType,
         x: &Mat<f64>,
-        entity: &GroupCodes,
         structure: PanelStructure<'_>,
     ) -> Option<PanelError> {
         let xtx_inv = xtx_inverse(x).unwrap();
@@ -330,7 +405,7 @@ mod tests {
                 df_model: 3,
                 n_slopes: x.ncols(),
                 tests_slopes: true,
-                entity,
+                entity_name: "entity",
                 structure,
             },
         )
@@ -350,7 +425,6 @@ mod tests {
                 cov_error(
                     &cov_type,
                     &x,
-                    &entity,
                     PanelStructure::FixedEffects { levels: &levels }
                 ),
                 Some(PanelError::Common(CommonError::UnitLeverage {
@@ -365,7 +439,6 @@ mod tests {
                 cov_error(
                     &cov_type,
                     &x,
-                    &entity,
                     PanelStructure::FixedEffects { levels: &levels }
                 )
                 .is_none()
@@ -376,25 +449,16 @@ mod tests {
     /// RE: 吸収した効果が無いので素のレバレッジ。1行だけ非ゼロの列がある行のレバレッジが1になる。
     #[test]
     fn random_effects_hc2_and_hc3_reject_a_regressor_that_is_nonzero_in_one_row() {
-        let entity = entity();
         let x = Mat::from_fn(7, 2, |i, j| if j == 0 { 1.0 } else { f64::from(i == 4) });
         for cov_type in [PanelCovType::Hc2, PanelCovType::Hc3] {
             assert_eq!(
-                cov_error(&cov_type, &x, &entity, PanelStructure::RandomEffects),
+                cov_error(&cov_type, &x, PanelStructure::RandomEffects),
                 Some(PanelError::Common(CommonError::UnitLeverage {
                     n_affected: 1,
                     first_row: 4
                 }))
             );
         }
-        assert!(
-            cov_error(
-                &PanelCovType::Hc1,
-                &x,
-                &entity,
-                PanelStructure::RandomEffects
-            )
-            .is_none()
-        );
+        assert!(cov_error(&PanelCovType::Hc1, &x, PanelStructure::RandomEffects).is_none());
     }
 }

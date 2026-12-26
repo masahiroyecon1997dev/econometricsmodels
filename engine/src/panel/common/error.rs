@@ -1,5 +1,5 @@
 //! `panel`系統のエラー型`PanelError`と、エラーメッセージに載せる次元・平均の種別。
-//! バリアントの方針と一覧は`common.rs`のモジュールdoc。
+//! バリアントの方針は`common.rs`のモジュールdoc。
 
 use std::fmt;
 
@@ -7,7 +7,7 @@ use thiserror::Error;
 
 use super::fe_adjustment::absorbed_parameters;
 use crate::linear::common::LeastSquaresError;
-use crate::shared::error::{CommonError, ErrorInfo, staged_report};
+use crate::shared::error::{ClusterSetting, CommonError, ErrorInfo, staged_report};
 use crate::shared::error_catalog::{ErrorCode, ErrorReport, Stage};
 use crate::shared::validation::{MAX_ITER_LIMIT, MAX_ITER_MIN};
 
@@ -98,6 +98,15 @@ pub enum PanelError {
     #[error(transparent)]
     Common(#[from] CommonError),
 
+    /// `cov_type="cluster"`・`gmm_weight_type="cluster"`なのに`cluster`が指定されていない。
+    /// `effects`の列でクラスタリングすることはあるが、暗黙には選ばない。`example`は案内（`hint`）に
+    /// 載せる列名（`effects`の1つ目）。`code`は`CommonError::MissingClusterColumn`と同じ。
+    #[error("{}", self.catalog_message())]
+    ClusterColumnRequired {
+        setting: ClusterSetting,
+        example: String,
+    },
+
     /// `y`と`entity`または`time`の長さが一致しない（`FeInput::from_group_codes`、
     /// `docs/spec/panel-common.md`1章）。
     ///
@@ -147,25 +156,19 @@ pub enum PanelError {
         n_dropped_rows: usize,
     },
 
-    /// 2-way RE（entity + time）に不均衡（unbalanced）パネルが渡された。
-    ///
-    /// 2-way REのGLS変換（`quasi_demean_two_way`）はバランスパネルを前提にした閉形式で、不均衡では
-    /// 成り立たない。2-way FEは不均衡パネル（同じ組合せの重複する行を含む）を交互射影で扱うため、
-    /// このエラーは返さない。1-wayは不均衡でも成立する。
-    ///
-    /// 「バランス」の判定は観測数カウント（`n_obs == n_entities * n_periods`）だけでは不十分で、
-    /// あるペアの重複と別ペアの欠落が相殺してカウントだけ一致する入力もありうる。このエラーを
-    /// 構築する検証は、(entity, time)ペアの一意性・全組合せの充足まで確認する
-    /// （`validate_balanced_panel`）。`entity_column`・`time_column`は`effects`の1つ目・2つ目の
-    /// 列名（メッセージ用）。
+    /// 不均衡パネルの2-way REで、水準の少ない方の次元の水準数が上限を超える（GLS変換がその次元の
+    /// 密な行列を解くため）。`column`はその次元の列名。
     #[error("{}", self.catalog_message())]
-    UnbalancedPanelForTwoWay {
-        n_obs: usize,
-        entity_column: String,
-        n_entities: usize,
-        time_column: String,
-        n_periods: usize,
+    TwoWayRandomEffectsDimensionTooLarge {
+        column: String,
+        n_levels: usize,
+        max_levels: usize,
     },
+
+    /// 不均衡パネルの2-way REのGLS変換の行列が数値的に正定値でない（効果の分散が`σ_ε²`に比べて
+    /// 倍精度で扱えないほど大きい）。`variance_ratio`は大きい方の`σ²/σ_ε²`。
+    #[error("{}", self.catalog_message())]
+    TwoWayTransformSingular { variance_ratio: f64 },
 
     /// HC2/HC3のダミーのレバレッジを密な行列で解く場合（組合せが欠ける2-way、3次元以上）は、最大の次元を除いた
     /// 次元の水準数の合計の2乗の行列を解くため、その合計に上限がある。
@@ -230,14 +233,19 @@ pub enum PanelError {
     #[error("{}", self.catalog_message())]
     TwoWayRequiresTime,
 
-    /// `FeCovType::Dk`の明示的な`bandwidth`が`[0, t)`の範囲外（`t`はユニークな時点数）。
+    /// `FeCovType::Dk`の明示的な`bandwidth`が`[0, t - 1]`の範囲外（`t`はユニークな時点数。NaNを含む）。
     ///
     /// `CommonError::InvalidHacLags`と同型のバリデーションだが、上限が観測数`n`
     /// ではなく時点数`t`になる点が異なる（DKのバンド幅は「時点のラグ」であり「観測の
     /// ラグ」ではないため、`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」
     /// 参照）。
     #[error("{}", self.catalog_message())]
-    InvalidDkBandwidth { bandwidth: i64, t: usize },
+    InvalidDkBandwidth { bandwidth: f64, t: usize },
+
+    /// 非整数の`bandwidth`を、整数値だけを受けるカーネル（Bartlett・Parzen）に指定した
+    /// （`HacKernel::accepts_bandwidth`）。
+    #[error("{}", self.catalog_message())]
+    DkBandwidthNotInteger { bandwidth: f64 },
 
     /// `FeCovType::Dk`/`ReCovType::Dk`でユニークな時点数`t_periods`が1しかない。
     ///
@@ -273,7 +281,7 @@ pub enum PanelError {
     /// `h_1 + h_2 = 0`と合わせて`h_1 = h_2 = 0`、DK共分散は恒等的にゼロになる
     /// （`InsufficientDkPeriodsForInference`の`rank(S) ≤ t-1 = 1`よりさらに強い退化で、
     /// `k = 1`でも成立しない）。数値的な特異性判定では`1×1`行列を検出できず、
-    /// 約`1e-16`の標準誤差と巨大なF統計量を黙って返していたため入力から弾く。
+    /// 約`1e-16`の標準誤差と巨大なF統計量を黙って返すため入力から弾く。
     /// 1水準でもこのパターンを崩せば退化しない（その場合は通す）。
     /// REは残差がwithin変換されないため対象外。
     #[error("{}", self.catalog_message())]
@@ -282,15 +290,15 @@ pub enum PanelError {
     /// FEで`FeCovType::Cluster`のクラスター数が2、かつ吸収したFE次元（常にentity、2-wayでは
     /// timeも）のいずれかで全水準が2つのクラスターに1観測ずつ（傾き係数`k >= 1`のとき）。
     /// 典型例は2時点のパネルを`time`でクラスタリング（entity方向）と、2-way FEでエンティティ
-    /// 2つのパネルをentityでクラスタリング——Clusterの既定——（time方向）。
+    /// 2つのパネルをentityでクラスタリング（time方向）。
     ///
     /// `DegenerateDkTwoPeriods`と同じ理由でクラスタースコアが`s_1 = s_2 = 0`となり、
     /// クラスターロバスト共分散が恒等的にゼロになる。
     #[error("{}", self.catalog_message())]
     DegenerateClusterTwoGroups,
 
-    /// within変換済みデータに対する最小二乗推定（`shared::least_squares::least_squares`の
-    /// 直接呼び出し、`panel-common.md`4.3節）が失敗した。
+    /// within変換済みデータに対する最小二乗推定（`OrthonormalDesign`による分解と完全適合の判定、
+    /// `panel-common.md`4.3節）が失敗した。
     ///
     /// 委譲先が返す`LeastSquaresError`をそのまま保持する（IVの`SecondStageFailed
     /// { source }`と同型のラップ）。`#[from]`で透過させず明示的に
@@ -330,7 +338,7 @@ pub enum PanelError {
     },
 
     /// RE（Swamy-Arora分散成分推定、`re-spec.md`3.1節）のbetween回帰
-    /// （`between_ssr_and_df`。エンティティ平均への`least_squares`）が失敗した。
+    /// （`between_regression`。エンティティ平均への最小二乗）が失敗した。
     ///
     /// `WithinRegressionFailed`と同じ`LeastSquaresError`ラップだが、対象がFEのwithin回帰
     /// ではなくREのbetween回帰のため別バリアントにする（`FTestFailed`と同じ判断、
@@ -388,8 +396,8 @@ pub enum PanelError {
     /// `OlsEstimator::fit_auxiliary(include_intercept=false)`委譲が失敗した。
     ///
     /// `WithinRegressionFailed`（FEのwithin変換済みデータ）・`BetweenRegressionFailed`
-    /// （REのbetween回帰）とは対象が異なるため別バリアントにする（同じ判断の3件目、
-    /// `common.rs`のモジュールdoc参照）。
+    /// （REのbetween回帰）とは対象が異なるため別バリアントにする（`common.rs`の
+    /// モジュールdoc参照）。
     #[error("{}", self.catalog_message())]
     QuasiDemeanedRegressionFailed {
         #[source]
@@ -464,6 +472,11 @@ impl ErrorInfo for PanelError {
     fn report(&self) -> ErrorReport {
         match self {
             Self::Common(common) => common.report(),
+            Self::ClusterColumnRequired { setting, example } => {
+                ErrorReport::new(ErrorCode::ClusterRequired)
+                    .param("setting", setting.name())
+                    .param("example", example.as_str())
+            }
             Self::WithinRegressionFailed { source } => {
                 staged_report(source.report(), Stage::WithinRegression)
             }
@@ -538,18 +551,20 @@ impl ErrorInfo for PanelError {
                 .param("data_argument", "data")
                 .param("group", group_id.as_str())
                 .param("n_dropped_rows", *n_dropped_rows),
-            Self::UnbalancedPanelForTwoWay {
-                n_obs,
-                entity_column,
-                n_entities,
-                time_column,
-                n_periods,
-            } => ErrorReport::new(ErrorCode::PanelNotBalancedForTwoWay)
-                .param("n_obs", *n_obs)
-                .param("first_column", entity_column.as_str())
-                .param("n_first_groups", *n_entities)
-                .param("second_column", time_column.as_str())
-                .param("n_second_groups", *n_periods),
+            Self::TwoWayRandomEffectsDimensionTooLarge {
+                column,
+                n_levels,
+                max_levels,
+            } => ErrorReport::new(ErrorCode::TwoWayRandomEffectsDimensionTooLarge)
+                .param("column", column.as_str())
+                .param("argument", "effects")
+                .param("data_argument", "data")
+                .param("n_levels", *n_levels)
+                .param("max_levels", *max_levels),
+            Self::TwoWayTransformSingular { variance_ratio } => {
+                ErrorReport::new(ErrorCode::TwoWayTransformSingular)
+                    .param("variance_ratio", *variance_ratio)
+            }
             Self::LeverageDimensionTooLarge {
                 n_levels,
                 max_levels,
@@ -592,6 +607,9 @@ impl ErrorInfo for PanelError {
                     .param("value", *bandwidth)
                     .param("n_periods", *t)
                     .param("max", t.saturating_sub(1))
+            }
+            Self::DkBandwidthNotInteger { bandwidth } => {
+                ErrorReport::new(ErrorCode::DkBandwidthNotInteger).param("value", *bandwidth)
             }
             Self::InsufficientDkPeriods { t_periods } => {
                 ErrorReport::new(ErrorCode::DkPeriodsTooFew)
@@ -649,15 +667,17 @@ impl PanelError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::error::ClusterSetting;
 
     #[test]
     fn panel_cataloged_variants_display_the_catalog_message_and_common_delegates() {
-        let err = PanelError::InvalidDkBandwidth { bandwidth: 6, t: 6 };
+        let err = PanelError::InvalidDkBandwidth {
+            bandwidth: 6.0,
+            t: 6,
+        };
         assert_eq!(
             err.to_string(),
             "dk_bandwidth must be from 0 to 5, one less than the number of unique time periods \
-             in dk_time (6), got 6."
+             in dk_time (6), got 6.0."
         );
         let wrapped = PanelError::Common(CommonError::InvalidHacLags { hac_lags: 3, n: 3 });
         assert_eq!(wrapped.report().code(), ErrorCode::HacLagsOutOfRange);
@@ -693,9 +713,21 @@ mod tests {
 
     #[test]
     fn dk_bandwidth_error_maps_to_the_catalog() {
-        let report = PanelError::InvalidDkBandwidth { bandwidth: 7, t: 6 }.report();
+        let report = PanelError::InvalidDkBandwidth {
+            bandwidth: 7.0,
+            t: 6,
+        }
+        .report();
         assert_eq!(report.code(), ErrorCode::DkBandwidthOutOfRange);
         assert!(report.validate().is_ok());
+
+        let report = PanelError::DkBandwidthNotInteger { bandwidth: 2.5 }.report();
+        assert_eq!(report.code(), ErrorCode::DkBandwidthNotInteger);
+        assert!(report.validate().is_ok());
+        assert_eq!(
+            report.message(),
+            "dk_bandwidth must be a whole number unless dk_kernel is \"qs\", got 2.5."
+        );
     }
 
     #[test]
@@ -740,15 +772,20 @@ mod tests {
                 "The group '2020' of column 'year' (given as effects) in data has only one observation, and singleton groups are not dropped automatically; removing them repeatedly would drop 0 row(s).",
             ),
             (
-                PanelError::UnbalancedPanelForTwoWay {
-                    n_obs: 5,
-                    entity_column: "firm".to_string(),
-                    n_entities: 2,
-                    time_column: "year".to_string(),
-                    n_periods: 3,
+                PanelError::TwoWayRandomEffectsDimensionTooLarge {
+                    column: "year".to_string(),
+                    n_levels: 4000,
+                    max_levels: 3000,
                 },
-                ErrorCode::PanelNotBalancedForTwoWay,
-                "Two-way random effects require a balanced panel: 5 observation(s) for 2 groups of 'firm' and 3 of 'year', but every combination needs exactly one.",
+                ErrorCode::TwoWayRandomEffectsDimensionTooLarge,
+                "Column 'year' (given as effects) in data has 4000 levels, but two-way random effects on an unbalanced panel support at most 3000 in the smaller effect.",
+            ),
+            (
+                PanelError::TwoWayTransformSingular {
+                    variance_ratio: 2.5,
+                },
+                ErrorCode::TwoWayTransformSingular,
+                "The two-way GLS transformation cannot be computed: an estimated effect variance is 2.5 times the idiosyncratic variance, too large for double precision.",
             ),
             (
                 PanelError::LeverageDimensionTooLarge {
@@ -790,7 +827,7 @@ mod tests {
                     columns: vec!["z1".to_string()],
                 },
                 ErrorCode::RegressorNoWithinVariation,
-                "These columns of instruments in data have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: 'z1'.",
+                "These columns of instruments in data have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: 'z1'. Fixed effects absorb time-invariant variables, and Hausman-Taylor estimation is not available.",
             ),
             (
                 PanelError::ZeroVarianceAfterDemeaning {
@@ -798,7 +835,7 @@ mod tests {
                     columns: vec!["b".to_string(), "a".to_string()],
                 },
                 ErrorCode::RegressorNoWithinVariation,
-                "These columns of x_endog in data have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: 'b', 'a'.",
+                "These columns of x_endog in data have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: 'b', 'a'. Fixed effects absorb time-invariant variables, and Hausman-Taylor estimation is not available.",
             ),
             (
                 PanelError::RegressorConstant {
@@ -823,7 +860,7 @@ mod tests {
             (
                 PanelError::InsufficientDkPeriodsForInference { t_periods: 3, q: 3 },
                 ErrorCode::DkPeriodsNotAboveCoefficients,
-                "cov_type=\"dk\" needs more time periods than jointly tested coefficients: dk_time has 3 periods for 3 coefficient(s); at least 4 are needed.",
+                "cov_type=\"dk\" needs more time periods than slope coefficients: with 3 periods for 3 slope coefficient(s), the Driscoll-Kraay covariance is singular. At least 4 periods are needed.",
             ),
             (
                 PanelError::AmemiyaRequiresWithinVariation {
@@ -937,9 +974,13 @@ mod tests {
     #[test]
     fn panel_error_messages_are_human_readable() {
         assert_eq!(
-            PanelError::InvalidDkBandwidth { bandwidth: 7, t: 6 }.to_string(),
+            PanelError::InvalidDkBandwidth {
+                bandwidth: 7.0,
+                t: 6
+            }
+            .to_string(),
             "dk_bandwidth must be from 0 to 5, one less than the number of unique time periods \
-             in dk_time (6), got 7."
+             in dk_time (6), got 7.0."
         );
         assert!(
             PanelError::DegenerateDkTwoPeriods

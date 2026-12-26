@@ -45,6 +45,15 @@ pub enum LeastSquaresError {
     #[error("{}", self.catalog_message())]
     WeightDimensionMismatch { y_rows: usize, weight_rows: usize },
 
+    /// 事後診断に渡した切片列（`InterceptColumn::Values`）の長さが残差の長さと一致しない。
+    /// `engine_pybind`は重みの列から作るため、Python APIからは起こらない（起きたら実装の誤りなので
+    /// `INTERNAL_ERROR`として報告する）。
+    #[error("{}", self.catalog_message())]
+    InterceptColumnLengthMismatch {
+        residual_rows: usize,
+        intercept_rows: usize,
+    },
+
     /// WLSの重みが0以下（NaNを含む）。analytic weightとして扱うため正の値のみ許容する
     /// （`docs/spec/wls-spec.md`「API引数」参照）。
     #[error("{}", self.catalog_message())]
@@ -64,6 +73,10 @@ pub enum LeastSquaresError {
     #[error("{}", self.catalog_message())]
     InvalidNlags { nlags: i64 },
 
+    /// RESET検定の冪`powers`が空、重複を含む、または2未満の値を含む。
+    #[error("{}", self.catalog_message())]
+    InvalidResetPowers { powers: Vec<i64> },
+
     /// 事後診断検定（White検定等）の補助回帰に対して観測数が足りない。補助回帰の列数`k`
     /// （定数を含む）は元のモデルの説明変数の数から決まり、元のモデルの`n > k`より大きく
     /// なりうるため、`CommonError::InsufficientObservations`とは別のエラーにする。
@@ -78,7 +91,8 @@ pub enum LeastSquaresError {
     #[error("{}", self.catalog_message())]
     DiagnosticVariablesConstant { test: DiagnosticTest },
 
-    /// 診断検定の補助回帰の変数の分散が0または非有限（値が大きすぎる、または定数に近すぎる）。
+    /// 診断検定の補助回帰の値が大きすぎる、または小さすぎてスケーリングできない
+    /// （分散・列ノルムが非有限、または分散が桁落ちで0）。
     #[error("{}", self.catalog_message())]
     DiagnosticVariableDegenerate { test: DiagnosticTest },
 
@@ -89,6 +103,10 @@ pub enum LeastSquaresError {
     /// Breusch-Godfrey検定の補助回帰の行列（`n_obs`行`n_columns`列）が大きすぎて確保できない。
     #[error("{}", self.catalog_message())]
     BreuschGodfreyMatrixTooLarge { n_obs: usize, n_columns: usize },
+
+    /// 厳密なDurbin-Watson検定の`n × n`の行列が大きすぎて確保できない。
+    #[error("{}", self.catalog_message())]
+    DurbinWatsonMatrixTooLarge { n_obs: usize },
 
     /// 診断検定の補助回帰が失敗した。元のモデルの`fit()`は通過済みのため、`source`の原因に
     /// 補助回帰であることを示す`stage`を付けて報告する。
@@ -105,6 +123,9 @@ pub enum DiagnosticTest {
     White,
     BreuschPagan,
     BreuschGodfrey,
+    JarqueBera,
+    Reset,
+    DurbinWatson,
 }
 
 impl DiagnosticTest {
@@ -115,6 +136,9 @@ impl DiagnosticTest {
             Self::White => "WHITE",
             Self::BreuschPagan => "BREUSCH_PAGAN",
             Self::BreuschGodfrey => "BREUSCH_GODFREY",
+            Self::JarqueBera => "JARQUE_BERA",
+            Self::Reset => "RESET",
+            Self::DurbinWatson => "DURBIN_WATSON",
         }
     }
 }
@@ -148,6 +172,15 @@ impl ErrorInfo for LeastSquaresError {
                 "detail",
                 format!("y has {y_rows} rows but weight has {weight_rows} rows"),
             ),
+            Self::InterceptColumnLengthMismatch {
+                residual_rows,
+                intercept_rows,
+            } => ErrorReport::new(ErrorCode::InternalError).param(
+                "detail",
+                format!(
+                    "the intercept column has {intercept_rows} rows but the residuals have {residual_rows} rows"
+                ),
+            ),
             Self::NonPositiveWeight {
                 column,
                 row,
@@ -164,6 +197,8 @@ impl ErrorInfo for LeastSquaresError {
             Self::InvalidNlags { nlags } => {
                 ErrorReport::new(ErrorCode::NlagsNotPositive).param("value", *nlags)
             }
+            Self::InvalidResetPowers { powers } => ErrorReport::new(ErrorCode::ResetPowersInvalid)
+                .param("value", format!("{powers:?}")),
             Self::InsufficientObservationsForAuxRegression { test, n, k } => {
                 ErrorReport::new(ErrorCode::InsufficientObservationsForDiagnostic)
                     .param("test", test.as_str())
@@ -187,6 +222,9 @@ impl ErrorInfo for LeastSquaresError {
                 ErrorReport::new(ErrorCode::BreuschGodfreyMatrixTooLarge)
                     .param("n_obs", *n_obs)
                     .param("n_columns", *n_columns)
+            }
+            Self::DurbinWatsonMatrixTooLarge { n_obs } => {
+                ErrorReport::new(ErrorCode::DurbinWatsonMatrixTooLarge).param("n_obs", *n_obs)
             }
             Self::AuxiliaryRegressionFailed { test, source } => staged_report(
                 source.report(),
@@ -252,6 +290,13 @@ mod tests {
                 ErrorCode::InternalError,
             ),
             (
+                LeastSquaresError::InterceptColumnLengthMismatch {
+                    residual_rows: 3,
+                    intercept_rows: 2,
+                },
+                ErrorCode::InternalError,
+            ),
+            (
                 LeastSquaresError::NonPositiveWeight {
                     column: "w".to_string(),
                     row: 3,
@@ -286,11 +331,19 @@ mod tests {
                 ErrorCode::DiagnosticStatisticUndefined,
             ),
             (
+                LeastSquaresError::InvalidResetPowers { powers: vec![2, 2] },
+                ErrorCode::ResetPowersInvalid,
+            ),
+            (
                 LeastSquaresError::BreuschGodfreyMatrixTooLarge {
                     n_obs: 1_000_000,
                     n_columns: 999_999,
                 },
                 ErrorCode::BreuschGodfreyMatrixTooLarge,
+            ),
+            (
+                LeastSquaresError::DurbinWatsonMatrixTooLarge { n_obs: 100_000 },
+                ErrorCode::DurbinWatsonMatrixTooLarge,
             ),
         ];
         for (err, code) in cases {

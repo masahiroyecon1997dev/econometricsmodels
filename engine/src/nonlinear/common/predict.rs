@@ -2,7 +2,7 @@
 
 use faer::Mat;
 
-use crate::shared::design_matrix::design_matrix_element;
+use crate::shared::design_matrix::new_data_linear_predictor;
 
 /// 設計行列`x`の観測`i`の線形予測子 `x_i'θ`。Logit/Probit/Tobitの尤度・予測・
 /// 限界効果の部品が共有する（Tobitでは`params`の先頭`x.ncols()`要素だけを使い、
@@ -11,6 +11,16 @@ use crate::shared::design_matrix::design_matrix_element;
 #[inline]
 pub(crate) fn linear_predictor(x: &Mat<f64>, i: usize, params: &[f64]) -> f64 {
     (0..x.ncols()).map(|j| *x.get(i, j) * params[j]).sum()
+}
+
+/// 全観測の線形予測子`x_i'θ`の最小値と最大値`(min, max)`。順序モデルの閾値の識別の診断
+/// （閾値の標準誤差を線形予測子の幅と比べる）が使う。`x`が0行なら`(NaN, NaN)`。`f64::min`/`max`はNaNでない側を返すので、NaNの線形予測子は無視される（学習データは有限値だけなので起きない）。
+pub(crate) fn linear_predictor_range(x: &Mat<f64>, params: &[f64]) -> (f64, f64) {
+    (0..x.nrows())
+        .map(|i| linear_predictor(x, i, params))
+        .fold((f64::NAN, f64::NAN), |(lo, hi), eta| {
+            (lo.min(eta), hi.max(eta))
+        })
 }
 
 /// 分類の的中表（2×2、`table[actual][predicted]`のカウント。行=実測クラス、
@@ -73,7 +83,7 @@ pub fn predict_from_link(x: &Mat<f64>, params: &[f64], link: impl Fn(f64) -> f64
 /// `"const"`を除いたもの）と同じ本数・同じ順序である必要がある。`has_intercept`が
 /// `true`の場合、定数項の列はここで自動的に先頭に付加するため`new_x_columns`に
 /// 含めない（`LogitInput::from_columns`/`ProbitInput::from_columns`/
-/// `TobitInput::from_columns`の切片列自動追加と一致させるため、`crate::shared::design_matrix::design_matrix_element`を共有する）。
+/// `TobitInput::from_columns`の切片列自動追加と一致させるため、`crate::shared::design_matrix::new_data_linear_predictor`を通す）。
 ///
 /// # パニックについて
 /// `new_x_columns.len()`が`params.len() - usize::from(has_intercept)`と一致しない場合は
@@ -102,10 +112,12 @@ pub fn predict_new_data(
 
     (0..n)
         .map(|i| {
-            let z: f64 = (0..k)
-                .map(|j| design_matrix_element(has_intercept, new_x_columns, i, j) * params[j])
-                .sum();
-            link(z)
+            link(new_data_linear_predictor(
+                has_intercept,
+                new_x_columns,
+                i,
+                params,
+            ))
         })
         .collect()
 }
@@ -129,6 +141,17 @@ mod tests {
                 "row {i}"
             );
         }
+    }
+
+    /// 最小値と最大値は、各観測の線形予測子を手で足し上げた値の最小・最大と一致する。
+    #[test]
+    fn linear_predictor_range_returns_min_and_max_over_rows() {
+        let x = Mat::from_fn(3, 2, |i, j| [[1.0, 2.0], [-3.0, 0.5], [0.0, 4.0]][i][j]);
+        let (lo, hi) = linear_predictor_range(&x, &[2.0, -1.0, 99.0]);
+        assert_eq!((lo, hi), (-6.5, 0.0));
+        let empty = Mat::<f64>::zeros(0, 2);
+        let (lo, hi) = linear_predictor_range(&empty, &[1.0, 1.0]);
+        assert!(lo.is_nan() && hi.is_nan());
     }
 
     /// `pred_table`をLogit/Probitの`predict()`とは独立に、合成した`predicted`/`y`から

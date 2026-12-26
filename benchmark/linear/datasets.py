@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import math
 import sys
 
 import numpy as np
@@ -37,6 +38,10 @@ from benchmark.common.dgp_constants import (
     SCALE_VARIANCE_X1_SCALE,
     SCALE_VARIANCE_X2_SCALE,
 )
+from benchmark.linear.constants import (
+    WLS_DIAGNOSTIC_EXTRA_COLUMN,
+    WLS_DIAGNOSTIC_EXTRA_COLUMN_2,
+)
 
 SCENARIOS = [
     "baseline",
@@ -52,6 +57,10 @@ SCENARIOS = [
     "many_regressors",
     "outlier_regressor",
 ]
+
+# `SCENARIOS`のうち、リファレンス実装との数値比較の対象にしないもの（エラーの発生確認や、
+# 単位を揃えたデータとの一致の確認に使う。数値比較する一覧は`constants.NUMERIC_SCENARIOS`）。
+ERROR_PATH_SCENARIOS = ["perfect_multicollinearity", "scale_variance"]
 
 # many_regressorsシナリオで固定する説明変数の数（実務でのミクロ計量の
 # 上限規模を想定した値）。
@@ -73,6 +82,24 @@ _MANY_REGRESSORS_LOG_SCALE_RANGE = (-1.0, 2.0)
 # 最大相対誤差5e-13で一致、条件数は概ね3〜7で健全）。
 _OUTLIER_REGRESSOR_CONTAM_PROB = 0.05
 _OUTLIER_REGRESSOR_CONTAM_SCALE = 20.0
+
+
+def with_wage1_region(df: pl.DataFrame) -> pl.DataFrame:
+    """Wooldridge wage1に、地域ダミー（`northcen`・`south`・`west`）から作った
+    実カテゴリ列`region`（文字列、いずれも0の行は`northeast`の4グループ、不均衡サイズ）を
+    足す。実データでのクラスターロバストSEのグループ列として、フィクスチャ生成と
+    テストが共有する。
+    """
+    return df.with_columns(
+        pl.when(pl.col("northcen") == 1)
+        .then(pl.lit("northcen"))
+        .when(pl.col("south") == 1)
+        .then(pl.lit("south"))
+        .when(pl.col("west") == 1)
+        .then(pl.lit("west"))
+        .otherwise(pl.lit("northeast"))
+        .alias("region")
+    )
 
 
 def _require_min_k(scenario: str, k: int, minimum: int) -> None:
@@ -213,20 +240,115 @@ if __name__ == "__main__":
     preview_dataset(scenario_arg, generate_linear_dataset)
 
 
+def with_regressor_weight(
+    df: pl.DataFrame, coefs: tuple[float, ...]
+) -> pl.DataFrame:
+    """`weight`列を`exp(coefs[0]*x1 + coefs[1]*x2 + ...)`に置き換える。
+
+    WLSの「説明変数に依存し範囲の広い重み」シナリオ用。乱数を使わないので、
+    元のデータ（`y`・`x1..xk`）は変わらない。重みは常に正になる。
+
+    Args:
+        df: `generate_linear_dataset()`の出力（`weight`と`x1..`を持つ）。
+        coefs: `x1`から順に掛ける係数。
+
+    Returns:
+        `weight`だけを置き換えたDataFrame（列順は元のまま）。
+    """
+    index = sum(
+        (c * pl.col(f"x{j + 1}") for j, c in enumerate(coefs)),
+        start=pl.lit(0.0),
+    )
+    return df.with_columns(index.exp().alias("weight"))
+
+
+def with_extreme_weight(df: pl.DataFrame, orders: float = 3.0) -> pl.DataFrame:
+    """`weight`列を`10 ** (orders * sin(0.7 * i))`（`i`は行番号）に置き換える。
+
+    WLSの「極端な重み」シナリオ用。重みは`10**-orders`から`10**orders`の範囲（既定で
+    1e-3〜1e3）を行ごとに行き来し、説明変数とは無関係に決まる。乱数を使わないので、
+    元のデータ（`y`・`x1..xk`）は変わらない。重みは常に正になる。
+
+    Args:
+        df: `generate_linear_dataset()`の出力。
+        orders: 重みの桁数（常用対数の振幅）。
+
+    Returns:
+        `weight`だけを置き換えたDataFrame（列順は元のまま）。
+    """
+    row = pl.int_range(pl.len()).cast(pl.Float64)
+    exponent = orders * (0.7 * row).sin() * math.log(10.0)
+    return df.with_columns(exponent.exp().alias("weight"))
+
+
+def with_wls_diagnostic_extra_column(df: pl.DataFrame) -> pl.DataFrame:
+    """WLSの事後診断の`variables=`の照合用に、モデルに無い列`z_extra`・`z_extra2`を足す。
+
+    行番号だけから決まる決定的な値（`[-0.5, 0.5)`の擬似乱数風の2列。法が異なり互いに独立に見える）で、
+    乱数も凍結データも使わない
+    （生成スクリプトとテストが同じ式で作る）。重みや説明変数とは無関係な値なので、補助回帰に
+    重みを掛けて渡すと統計量が変わる。
+
+    Args:
+        df: 合成データ。
+
+    Returns:
+        `z_extra`・`z_extra2`列を末尾に足したDataFrame。
+    """
+    row = pl.int_range(pl.len())
+    z = ((row * 37 + 11) % 97).cast(pl.Float64) / 97.0 - 0.5
+    z2 = ((row * 53 + 7) % 89).cast(pl.Float64) / 89.0 - 0.5
+    return df.with_columns(
+        z.alias(WLS_DIAGNOSTIC_EXTRA_COLUMN),
+        z2.alias(WLS_DIAGNOSTIC_EXTRA_COLUMN_2),
+    )
+
+
+def wls_diagnostic_wooldridge_frame(dataset: str) -> pl.DataFrame:
+    """WLSの事後診断ベンチマーク用のWooldridge実データ（重みの列`weight`を足したもの）。
+
+    生成スクリプト（statsmodels・R）とテストが同じ式で作る（Wooldridgeのデータは
+    CSVとして固定しない）。`401ksubs`は世帯人数1（`fsize == 1`）に絞り、`weight = 1 / inc`
+    （`WLS`の実データのテストと同じ重み）にする。
+
+    Args:
+        dataset: Wooldridgeのデータセット名。
+
+    Returns:
+        元の列に`weight`を足したDataFrame。
+    """
+    from benchmark.common.load_wooldridge import load as load_wooldridge
+
+    df = load_wooldridge(dataset)
+    if dataset == "401ksubs":
+        return df.filter(pl.col("fsize") == 1).with_columns(
+            (1.0 / pl.col("inc")).alias("weight")
+        )
+    raise ValueError(f"no WLS diagnostic weight defined for {dataset!r}")
+
+
 def with_bp_extra_columns(df: pl.DataFrame) -> pl.DataFrame:
     """Breusch-Pagan検定のベンチマーク用の列を足す: 定数列`one`、`x1`の複製`x1_copy`、
-    `x1`の絶対値`abs_x1`。
+    `x1`の絶対値`abs_x1`、
+    `x1`とほぼ従属な`x1_near`。
 
     `one`・`x1_copy`は、補助回帰の変数に定数列・重複列が入ったときそれらを落として自由度を
     ランクで数える挙動（`baseline_constant_and_duplicate`）の確認用。`abs_x1`は
     `heteroskedastic`シナリオの誤差分散が`|x1|`に比例して増える（`x1`の符号に対して対称
     なので`x1`そのものでは検出できない）ため、検定が実際に棄却する経路
-    （`heteroskedastic_abs_x1`）の確認用。ジェネレータとテストが同じ列を作るためここに置く。
+    （`heteroskedastic_abs_x1`）の確認用。`x1_near`は、重複ではないが`x1`にほぼ従属な列を
+    落とす挙動（`baseline_near_dependent`）の確認用。ジェネレータとテストが同じ列を作るためここに置く。
     """
     return df.with_columns(
         pl.lit(1.0).alias("one"),
         pl.col("x1").alias("x1_copy"),
         pl.col("x1").abs().alias("abs_x1"),
+        # `x1`に相対1e-9程度の決定的な変動を足した列。同一の列ではない（重複の許容誤差1e-12を
+        # 超える）が、`x1`とほぼ従属で、Rの`lm`のエイリアスと同じ許容誤差（1e-7）で落ちる。
+        (
+            pl.col("x1")
+            + 1e-9 * (pl.int_range(pl.len()).cast(pl.Float64) * 0.7).sin()
+        ).alias("x1_near"),
     )
 
 

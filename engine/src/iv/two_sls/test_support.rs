@@ -51,14 +51,6 @@ pub(super) fn just_identified_input() -> IvInput {
     .unwrap()
 }
 
-/// `x_exog`に実変数（`x1`）を含む、教科書的な2SLSの典型ケース（外生変数＋内生変数＋
-/// 操作変数が同時に存在する、過剰識別）のテストデータとfit済み`TwoSlsEstimator`。
-/// `(x1, x_endog, z1, z2, y, estimator)`を返す。射影公式・第一段階の閉形式解の
-/// 独立検証（`first_stage_estimators_match_independently_recomputed_ols_closed_form`・
-/// `fit_matches_independently_recomputed_projection_formula_with_nontrivial_x_exog`）が
-/// 同じデータ・同じfit呼び出しを共有するため、ここに集約する（重複していた際、
-/// 片方だけデータを更新すると気づかずに非退化性が崩れるリスクがあったため、
-/// レビューを受けて統合）。
 /// `nontrivial_x_exog_*`ヘルパー群が共有する生データ（`(x1, x_endog, z1, z2, y)`）。
 /// cov_typeごとに別々の`IvInput`が必要なテスト（cov_type対応のSE検証群）が同じデータで
 /// 独立に`fit()`しなおせるように、フィット済みestimatorとは切り離して公開する。
@@ -158,8 +150,8 @@ pub(super) fn x_endog_empty_input() -> IvInput {
 /// クラスターロバストSEのテスト専用データ・グループ。`nontrivial_x_exog_input()`
 /// （操作変数2個）だと第一段階の傾き係数`q=3`（x1, z1, z2）に対しクラスター数`G=4`が
 /// 際どく、`Ŝ`（rank≤G）の傾き部分行列が数値的にほぼ特異になり`fit()`自体が
-/// `NearSingularMatrix`で失敗する（`engine/src/linear/CLAUDE.md`「クラスター数`G`と
-/// 傾き係数の数`q`の関係」参照、IVの第一段階にも同じ制約が当てはまる）。操作変数を
+/// `NearSingularMatrix`で失敗する（`docs/spec/ols-spec.md`
+/// 3.2節「クラスター」参照、IVの第一段階にも同じ制約が当てはまる）。操作変数を
 /// 1個に減らし（`q=2`）安全な余裕を持たせた専用データを使う。
 pub(super) fn cluster_test_input_and_groups() -> (IvInput, Vec<String>) {
     let y = vec![5.0, 3.0, 8.0, 6.0, 11.0, 10.0, 15.0, 13.0];
@@ -191,7 +183,7 @@ pub(super) fn cluster_test_input_and_groups() -> (IvInput, Vec<String>) {
     (input, groups)
 }
 
-/// 正規方程式`β=(X'X)⁻¹X'y`を`faer`演算で直接解く、SUT（`partial_wald_statistic`・
+/// 正規方程式`β=(X'X)⁻¹X'y`を`faer`演算で直接解く、SUT（`partial_f_statistic`・
 /// `OlsEstimator`）とは独立した最小限のOLSオラクル（SEや検定統計量は不要なため
 /// 点推定のみ）。
 pub(super) fn manual_ols_beta(x: &Mat<f64>, y: &Mat<f64>) -> Mat<f64> {

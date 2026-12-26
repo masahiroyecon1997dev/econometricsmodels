@@ -157,7 +157,7 @@ pub struct ProbitEstimator {
     /// `include_intercept`の値に関わらず常にこの式。`LogitEstimator`と同じ）
     df_model: usize,
     /// 残差自由度 `n-k`
-    df_resid: usize,
+    df_resid: i64,
 }
 
 impl ProbitEstimator {
@@ -197,7 +197,8 @@ impl ProbitEstimator {
     /// OLSのt分布とは異なる）。
     ///
     /// `n <= k`で`CommonError::InsufficientObservations`、`k == 0`で
-    /// `CommonError::NoRegressors`を返す閾値・使い分けは`LogitEstimator::fit`と同じ
+    /// `CommonError::NoRegressors`を返す閾値・使い分け・根拠（`n<=k`は有限で一意なMLEの
+    /// 必要条件の違反で、連結関数に依らない）は`LogitEstimator::fit`と同じ
     /// （後者はLogitのfaer内部panicを修正した経緯があり、
     /// Probitでは当初から同じ検証を入れている）。
     ///
@@ -338,7 +339,7 @@ impl ProbitEstimator {
     }
 
     /// 残差自由度（`n-k`）
-    pub fn df_resid(&self) -> usize {
+    pub fn df_resid(&self) -> i64 {
         self.df_resid
     }
 

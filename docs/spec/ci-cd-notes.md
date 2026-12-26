@@ -1,7 +1,7 @@
 # CI/CD・セキュリティ運用ノート
 
 CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定手法に限定しない、プロジェクト共通の記録。
-バージョニング・ワークフローファイル分割の全体方針はCLAUDE.md 9章を参照。
+バージョニング・ワークフローファイル分割の全体方針はCLAUDE.md 8章を参照。
 
 ## CI/CDワークフロー
 
@@ -34,8 +34,8 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
 - **`ci_python.yml`**（`python_package`/`engine_pybind`の品質検証、3ジョブ、
   `python_package/**`・`engine_pybind/**`・`pyproject.toml`・`uv.lock`・`tests/**`を
   トリガー。`engine/**`は含めない）:
-  - `test`ジョブ（Python 3.12/3.13/3.14マトリクス）: `uv sync --locked --group test` →
-    `uv run maturin develop` → **import時間チェック** → `pytest tests --check-error-coverage --check-cov-coverage --check-no-skips`（スキップ・xfailが1件でもあれば失敗。`.claude/rules/testing-policy.md`「テストをスキップしない」）→ `ruff check .` →
+  - `test`ジョブ（Python 3.12/3.13/3.14/3.15マトリクス）: `uv sync --locked --group test --no-install-project` →
+    `uv run --no-sync maturin develop` → **import時間チェック** → `pytest tests --check-error-coverage --check-cov-coverage --check-no-skips`（スキップ・xfailが1件でもあれば失敗。`.claude/rules/testing-policy.md`「テストをスキップしない」）→ `ruff check .` →
     `ruff format --check .`。Python 3.12のジョブだけ、最後に`polars==1.38.1`（`pyproject.toml`の
     `polars>=`の下限と同じ版。変えるときは両方と`docs/guide/verification.md`の表を揃える）を
     `uv pip install`で入れ替えて`pytest tests --check-no-skips`をもう一度回す（サポートする最古のpolarsの確認。
@@ -43,6 +43,14 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
     ため最後に置く）。下限を決めた根拠は、1.27以下は動かず、1.28〜1.31はEnum型の時点列が静かに
     別の値になり、1.32〜1.37はFloat16を読めないこと（1.38.1で全テストが通る）。
     `engine_pybind`はabi3を使っていないためPythonマイナーバージョンごとに別ビルドが必要。
+    `uv sync`に`--no-install-project`を付けるのは、付けないとプロジェクトがreleaseでビルドされ、
+    直後の`maturin develop`が作り直して捨てるため。以降の`uv run`は`--no-sync`にする（付けないと
+    `uv run`がプロジェクトを入れ直す）。`pip-audit`ジョブ・`cd_docs.yml`・
+    `benchmark_performance.yml`も同じ形にする。
+    `setup-rust-toolchain`には`cache-key: pytest-py<Pythonの版>`を付ける。版を含めるのは、版が違うと
+    pyo3に依存するクレートが作り直しになるため。専用のキーにするのは、Rustのキャッシュのキーがジョブidから
+    作られ、付けないと`ci_engine.yml`の`test`ジョブと衝突し、engineの依存だけのキャッシュを
+    復元して、polars等を毎回コンパイルする。
     import時間チェック（`python -m performance.check_import_time`）は
     直前の`maturin develop`（デバッグ）拡張をそのまま使い、`import econometricsmodels`
     −`import polars`の差分（min of 10）が50msを超えたらfailさせる（パッケージ健全性
@@ -54,8 +62,10 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
     解決しない。`.claude/rules/python-style.md`「開発ツールの実行方針」と同じ理由）。
 - **`cd_release.yml`**（Linux（manylinux/musllinux × x86_64/aarch64の4種）/macOS/Windows向けwheelビルド、タグpush（`v*`）+
   `workflow_dispatch`のみ。PR毎には回さない）: ビルド対象Pythonは
-  `-i python3.12 -i python3.13 -i python3.14`を明示指定（`--find-interpreter`は未サポート
-  バージョンまで検出するため不採用）。各ビルドジョブは`Build wheels`直後に
+  `-i python3.12 -i python3.13 -i python3.14 -i python3.15`を明示指定（`--find-interpreter`は未サポート
+  バージョンまで検出するため不採用）。maturinの版は`maturin-version`ジョブが`pyproject.toml`の
+  `[build-system]`から読んで渡し、wheelのビルドには`--locked`を付ける（`Cargo.lock`と食い違う依存で
+  配布物を作らない。`maturin sdist`にはこの指定が無い）。各ビルドジョブは`Build wheels`直後に
   **wheelサイズ記録ステップ**（`python -m performance.measure_wheel_size dist`）
   を持つ。ビルド済みwheelのサイズ（圧縮/展開後/うち`.so`|`.pyd`）を
   ジョブサマリーにMarkdown表で出すだけで、**リリースはゲートしない**。linux
@@ -107,12 +117,15 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   - 新版: ピン留め版 vs crates.io APIの最新版。**yankedとプレリリースは除く**。
     Dependabotの`cooldown`相当の待機は設けていない（通知のみで、更新は人が判断するため）。
   - 食い違い: DockerfileのARG（`cargo install`行の`<crate>@${ARG}`から対応付け）と
-    `.github/workflows/*.yml`の`tool:`で同じcrateの版が異なれば報告する（現状は`cargo-audit`）。
+    `.github/workflows/*.yml`の`tool:`で同じcrateの版が異なれば報告する（現状は`cargo-audit`・`cargo-about`）。
     CIにだけあるピンも最新版の確認対象に含める。
   - 更新・食い違いがあれば固定タイトルのIssue（`dependencies`/`setup`ラベル）を自動起票し、
     未クローズの同名Issueがあれば本文を更新する。解消すれば自動クローズする。
     `check_r_updates.yml`とはIssueを分けている（更新手順が異なるため）。
-  - 更新時の手順: DockerfileのARGを上げる（`cargo-audit`は`ci_engine.yml`の`tool:`も同じ版に）
+  - 更新時の手順: DockerfileのARGを上げる（`cargo-audit`・`cargo-about`は`ci_engine.yml`の
+    `tool:`も同じ版に。`taiki-e/install-action`は版ごとのマニフェストに載った版しか直接入れられず、
+    載っていないと`cargo-binstall`経由の取得に切り替わるため、固定しているactionの版の
+    `manifests/<crate>.json`に新版が無ければactionも上げる）
     → devcontainer再構築 → `cargo audit`再実行（`cargo-llvm-cov`/`cargo-about`が対象なら
     `cargo llvm-cov -p engine`等で動作確認）。
   - **Rustツールチェーン**も同じワークフローで確認する。リポジトリ直下の`rust-toolchain.toml`の
@@ -128,7 +141,7 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   （タグpush + 手動実行のみ、フルスイープが数分かかるため毎PR/週次は見送り）。
   結果整形は `performance/render_performance_summary.py`として分離し、
   `>> "$GITHUB_STEP_SUMMARY"`でjob summaryに出力する。リポジトリルートから
-  `python -m performance.<...>`で実行する（Initiative A のパッケージ化に伴う）。
+  `python -m performance.<...>`で実行する。
   手動でのローカル実測サマリーは `docs/performance/<method>.md`に記録する
   （生成JSONは`docs/performance/results/`、`.gitignore`対象）。
 - 全ワークフローでアクションをコミットSHAで固定する（サプライチェーン攻撃対策）。
@@ -155,6 +168,22 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   ローカルでは`uv run --no-project --with zizmor==<版> zizmor --offline .github`
   （`GITHUB_TOKEN`/`GH_TOKEN`が空文字で定義されているとエラーになるため`env -u`で外す。
   `--offline`を外し`GH_TOKEN`を渡すとCIと同じオンライン監査になる）。
+- **タイムアウト**: 終わらない計算（数値反復が収束しない等）が、ジョブを既定の6時間まで止めないよう、
+  `ci_python.yml`の各ジョブは`timeout-minutes: 35`、`ci_engine.yml`は`15`（通常はpythonが約10〜19分、
+  engineが約3分）。pytestは`pytest-timeout`で1テスト300秒（`pyproject.toml`の`timeout`。最も遅い
+  `test_gil_release.py`がローカルで約27秒）。方式は`thread`で、Rustの反復で止まっている間はPythonの
+  シグナルが処理されず`signal`方式が効かないため、超えるとスタックを出してプロセスごと終了する。
+  Rustの単体テストは`shared/test_timeout.rs`の`within_timeout`で、制限（既定10秒）を過ぎたら
+  テスト名つきで失敗にする。反復を持つ部品（連分数・シンプレックス・反復GMM・MLEのソルバー等）の
+  テストに使う。proptestは`proptest_config(cases)`で1ケース10秒の制限を付ける
+  （`ProptestConfig::with_cases`は使わない。制限があると各ケースは子プロセスで走る）。
+
+## 依存の更新と緊急対応
+
+- **緊急対応（配布物に入る依存の脆弱性・公開済みの版の重大なバグ）**: `fix/<内容>`等の短命ブランチを切り、`main`へのPRでマージする。その後パッチリリース（Z+1。`/release`→`/release-publish`の手順）を出し、`main`の変更を`dev`と`release/*`へ取り込む（`git merge origin/main`）。利用者が使っているPyPIの版は`main`から出るため、公開済みの版にパッチを当てられるようにする。
+- **配布物に入らない依存の更新**（`test`・`docs`・`dev`・`benchmark`グループ、CIのaction等）: 緊急にはしない。`dev`/`release/*`で通常どおり更新する。
+- **Dependabotのsecurity updates**: `dependabot.yml`の`target-branch`を無視して、デフォルトブランチ（`main`）向けにPRが出る（Dependabotの仕様）。更新対象が配布物に入るなら上の緊急対応として扱い、入らないなら`release/*`側で同じ更新（`uv lock --upgrade-package <名前>`等）を行い、`main`向けのPRは閉じる。
+- **配布物に入るかの判断**: wheel/sdistに入るのは、`engine`/`engine_pybind`がビルドするRustクレートと、実行時依存（`pyproject.toml`の`dependencies`）。`cargo audit`は機能フラグを考慮せず`Cargo.lock`全体をスキャンするので、実際にビルドされるかは`cargo tree --target all -e normal,build -i <クレート>`で確認する（下の「セキュリティ」）。
 
 ## パッケージ健全性メトリクス（import時間・インストール容量）
 
@@ -179,9 +208,10 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   `.so`サイズが異なるため記録のみで、基準は混ぜない）。記録表への
   追記は手動。
 - **別issue候補**（本監視のスコープ外）: `[profile.release]`に`strip = true`
-  （即−11MB）、`lto`/`codegen-units`/`panic = "abort"`。数値性能への影響を
+  （即−11MB）、`lto`/`codegen-units`。数値性能への影響を
   `.claude/rules/rust-style.md`「パフォーマンス」節の「実測してから決める」に
-  従って計測してから採否判断する。
+  従って計測してから採否判断する。`panic = "abort"`は候補にしない（境界の`guard`が
+  panicを捕まえられなくなる）。
 
 ## セキュリティ（既知の脆弱性・非メンテナンス依存）
 
@@ -200,15 +230,26 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
 - **`paste`（RUSTSEC-2024-0436、unmaintained）**: 経路は`faer → gemm/pulp`と`argmin`の2系統。
   proc-macroとして**実際にビルドされる**が、コンパイル時のみで実行時には含まれない。
   `faer`・`argmin`の両方が`paste`を外すまで解消できない。
-- **`zstd`系（`zstd`のRUSTSEC-2026-0391、`zstd-safe`の0398/0403、`zstd-sys`の0410）**: 経路は
-  `polars-arrow`のオプション依存。`cargo tree --target all -e normal,build,dev -i zstd`が
-  空で、リンク対象にも現れないため**実際にはビルドされない**。修正版（zstd 0.14系・zstd-safe 8系）は
-  `polars-arrow`が要求する0.13系の範囲外で、`polars`の新版待ち。同じ`zstd-safe`の`unsound`警告は
-  `cargo audit`が許可済みの警告として扱うため、失敗の原因にならずignore listにも登録していない。
+- **`zstd`系（`zstd`のRUSTSEC-2026-0391、`zstd-safe`の0398/0403ほかunsound、`zstd-sys`の0410）**:
+  経路は`polars-arrow`のオプション依存で、**実際にはビルドされない**。上流が0.13系・7系にも修正を
+  バックポートしたため、`polars-arrow`の要求範囲内の`Cargo.lock`更新（zstd 0.13.6・zstd-safe 7.4.2・
+  zstd-sys 2.2.0）で解消済み。ignore listには登録しない。
   **Dependabotが検知・修正PRを出せない理由**: security updateはGitHub Advisory Databaseの
   アドバイザリを起点にするが、これらはRustSec DBにのみ存在した（`/advisories?ecosystem=rust`に
-  zstd系が無いことを確認）。`cargo audit`はRustSec DBを直接読むため差が出る。仮にアラートが出ても、
-  修正版が親クレートの要求範囲外なので更新PRは作れない。version updateは直接依存のみが対象。
+  zstd系が無いことを確認）。`cargo audit`はRustSec DBを直接読むため差が出る。推移的依存の
+  パッチ版は、`cargo audit`の`Solution`欄（`^0.13.4 OR >=0.14.3`のように親の要求範囲内の版が
+  載ることがある）を見て、`cargo update -p <クレート>`で取り込めるかを先に確かめる。
+- **`rustix`（RUSTSEC-2026-0486、unsound）**: 経路は`polars-core → comfy-table → crossterm`で、
+  **実際にビルドされる**。パッチ版1.1.6へ`Cargo.lock`を更新して解消済み（ビルドされるクレートの版が
+  変わるため`THIRD-PARTY-LICENSES.html`も再生成した）。ignore listには登録しない。
+- **`chrono`/`chrono-tz`（RUSTSEC-2026-0543/0555、unmaintained）、`humantime`（RUSTSEC-2026-0542、
+  unmaintained）**: `chrono`/`chrono-tz`は`polars-arrow`経由で**実際にビルドされる**。`humantime`は
+  `polars → object_store`経由（`quick-xml`と同じ経路）でビルドされない。いずれも修正版が無く、
+  `polars`側の対応待ち。
+- **ignore listに登録する基準**: unmaintained・unsoundの警告は`cargo audit`（CIは素の`cargo audit`で
+  `--deny`を付けない）を失敗させないが、修正版が無く上流待ちになったものは、脆弱性と同じく
+  ignore listに登録する（`bincode`・`paste`・`chrono`系）。登録しておくと、新しく出た警告だけが
+  `cargo audit`の出力に残り、見落としにくい。修正版があるものは登録せず、`Cargo.lock`の更新で解消する。
 - **`event-listener`（RUSTSEC-2026-0221、unsound）**: 経路は`polars-lazy → polars-stream → async-channel`
   （ビルドされない）。パッチ版5.4.2へ`Cargo.lock`を更新して解消済みのため、ignore listには登録しない。
 
@@ -219,4 +260,4 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
   （ベースライン実測値・サイズ記録表）。
 - `performance/check_import_time.py` / `performance/measure_wheel_size.py`:
   import時間・wheelサイズの計測スクリプト。
-- CLAUDE.md 9章: バージョニング・ワークフローファイル分割の全体方針。
+- CLAUDE.md 8章: バージョニング・ワークフローファイル分割の全体方針。

@@ -96,6 +96,22 @@
         "rk_wald_f": 0.222413221140422
       }
     },
+    "unbalanced_disconnected": {
+      "hc2": {
+        "rk_wald_f": 77.4324872185834
+      },
+      "hc3": {
+        "rk_wald_f": 43.5840236954396
+      }
+    },
+    "df1_boundary_two_way": {
+      "hc2": {
+        "rk_wald_f": 5.74354225484099
+      },
+      "hc3": {
+        "rk_wald_f": 1.62513459282893
+      }
+    },
     "high_variance": {
       "hc2": {
         "rk_wald_f": 175.22058050539
@@ -168,6 +184,22 @@
         "hc3": {
           "rk_wald_f": 167.511812680623
         }
+      },
+      "unbalanced_disconnected": {
+        "hc2": {
+          "rk_wald_f": 83.2650273917044
+        },
+        "hc3": {
+          "rk_wald_f": 43.7499485505032
+        }
+      },
+      "df1_boundary_two_way": {
+        "hc2": {
+          "rk_wald_f": 10.0400061197928
+        },
+        "hc3": {
+          "rk_wald_f": 0.183303498752225
+        }
       }
     },
     "three_way": {
@@ -190,7 +222,7 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv",
-    "generated_at": "2026-11-21T05:21:45.144067+00:00",
+    "generated_at": "2026-12-13T04:39:09.323838+00:00",
     "reference": "fixest (R)",
     "r_version": "4.5.3",
     "fixest_version": "0.14.2",

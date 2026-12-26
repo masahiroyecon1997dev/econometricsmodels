@@ -36,7 +36,7 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
 
 `OLSResult`（`#[pyclass]`、`skip_from_py_object`）が公開する配列＋名前リスト:
 `params` / `std_errors` / `test_stats` / `p_values` / `conf_lower` / `conf_upper` / `param_names` /
-`residuals` / `dep_var_name` / `n_obs` / `cov_type`（実際に使われた種別の小文字文字列） / `hac_lags_used` /
+`residuals` / `dep_var_name` / `n_obs` / `cov_type`（実際に使われた種別の小文字文字列） / `hac_lags_used` / `n_clusters` / `cluster_used` /
 `r_squared` / `adj_r_squared` / `f_statistic` / `f_p_value` / `f_df_num` / `f_df_denom` /
 `df_resid` / `df_model` / `log_likelihood` / `aic` / `bic`。
 
@@ -54,6 +54,12 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
 - `hac_lags_used`: `cov_type="hac"`のとき実際に使われたラグ数`L`（`hac_lags`明示指定ならその値、
   未指定なら経験則で自動計算した値。engineの`resolve_hac_lags`の戻り値をそのまま保持する）。
   `hac`以外は`None`。入力`hac_lags`（`None`のまま）とは別フィールドで、ユーザー指定値は書き換えない。
+- `n_clusters`/`cluster_used`: `cov_type="cluster"`のときだけ値を持つ（それ以外は`None`）。`n_clusters`は
+  `G`で、`cov_params.rs`が`df_inference = G-1`を決めるときに使う`validate_cluster_groups`の戻り値を
+  そのまま保持する（`stat_df == n_clusters - 1`）。`cluster_used`は`OLSOptions.cluster`の列名で、
+  `engine`は列名を知らないため`engine_pybind`が`cov_type`がクラスターのときだけ付ける。結果だけから
+  自由度と小クラスター数の注意点を読めるようにするための公開（保存したJSONの読み手が`cluster`列を
+  再現しなくてよい）。
 - `conf_int`は`conf_lower`/`conf_upper`の2配列に分割（engine内部表現・pyo3実装の簡潔さを優先）。
 - `k×kの分散共分散行列（cov_params）`は`cov_type`に応じた値を`OLSResult.cov_params`（行ごとの
   `list[list[float]]`、`param_names`順）として公開し、Python側の`OLSResults.cov_params`が
@@ -62,7 +68,9 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
   と同じくキーが利用者の列名で決まる結果なので`dict`にする（`docs/spec/inference-conventions.md`6章）。
   `std_errors`はこの対角成分の平方根で、全手法・全`cov_type`で一致する（`tests/cross_method/
   test_cov_params.py`）。`OlsEstimator`自体は非公開フィールドとして保持し、クレート内の他系統からの
-  部分Wald検定の再利用にも使う（`engine/src/linear/CLAUDE.md`参照）。
+  部分Wald検定の再利用にも使う（`OlsEstimator::wald_test_last_columns(q)`。設計行列の末尾`q`列の係数を、その推定量を`fit()`した
+  `cov_type`の共分散と自由度で検定する。IVのWu-Hausmanが使う。外部で計算した共分散・自由度で検定したいFE・REは、下位の
+  `shared::wald::wald_f_test`を直接呼ぶ）。
 - `summary()`（テキスト整形）・DataFrame版の`params_table()`/`conf_int()`は作らない
   （プログラムから呼び出して使う設計方針上、テキスト表示・対話的操作を前提に
   しないため）。
@@ -79,14 +87,15 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
     `param_name`（`param_names`）・`param`（`params`）・`std_error`（`std_errors`）・`test_stat`（`test_stats`）・
     `p_value`（`p_values`）。`conf_lower`/`conf_upper`は`conf_int`の下限・上限。Tobitの`sigma`の行も同じキーで、
     値が係数でなくても`param`で正確に表せる。`marginal_effects()`の行は`param`の代わりに`effect`を持つ。
-  - `residuals`: `list[float]`をそのまま素通し。
+  - `residuals`: `Vec<f64>`をRust側のgetterで`polars.Series`（名前`residuals`）にして返す（`shared/series.rs`）。
 
 ## 3. 内部実装の計算仕様
 
 ### 3.1 設計行列・係数計算
 
 - 係数は、ピボットなしQR `X = QR`から`β̂ = R⁻¹Q'y`で求める（残差は`y - Q(Q'y)`）。共分散・全体Fと同じQR
-  1本を使い、n×kの列ピボットQRと`(X'X)⁻¹`は走らせない（時間の根拠は`engine/src/linear/CLAUDE.md`）。
+  1本を使い、n×kの列ピボットQRと`(X'X)⁻¹`は走らせない（最初の実装は列ピボットQRを残して2本目のQRを足し、n=100万の
+  classicalで146→229ms（+50〜60%）遅くなった。QR1本への統合後は変更前より約20〜30%速い）。
   以下の特異性判定は、列を単位ノルムに揃えたこの`R`（k×k）の列ピボットQRに対して行う（`X`の列を揃えた
   行列と同じ特異値を持ち、閾値は相対`k·ε`で、列の単位に依らない。2SLS・FE・RE・FE-IVも同じ`new_checked`で判定する。条件数が1e12を超える設計は完全な共線として列名つきの`DESIGN_MATRIX_SINGULAR`にする（ダミー変数トラップ・重複列の条件数は1e14〜1e16で、ランク判定の閾値の境界に来て`DESIGN_GRAM`に転ぶのを防ぐ）。Logit・Probit・Tobitだけが`X`の列ピボットQRで求める従来の形）。以下の説明のうち`X`の`col_piv_qr`とあるのは、
   OLSでは`R`の`col_piv_qr`に読み替える。さらに、列を単位ノルムに揃えた`R`の条件数が5e7を超える設計は
@@ -102,6 +111,21 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
 - `(X'X)⁻¹`（`shared::covariance::xtx_inverse`）は`X'X`自体のCholesky分解で求める（QR分解の`R`因子から
   導出する案は実測で高速化しないことを確認済み）。OLSの標準誤差は`R⁻¹M̃R⁻ᵀ`で作るので使わない
   （RE・Wallace-Hussainのトレース形は`(Z'Z)⁻¹ = R⁻¹R⁻ᵀ`を`OrthonormalDesign::gram_inverse`で作る）。
+- **回帰変数が0個（k=0）**: 公開の`OlsEstimator::fit`は`NoRegressors`で拒否する。0列を扱えるのは`OrthonormalDesign`
+  （係数が空・残差が`y`）で、構造的にk=0が起こりうる呼び出し元（FEの`x=[]`の固定効果のみのモデル、部分F統計量の
+  制限モデル）がこれを直接使う。REの最終回帰（定数列を必ず足す）は構造的にk=0にならない。WLSは利用者の入力をそのまま受け、
+  `fit`の検査に守られているだけ。IVの第二段階は`OlsEstimator`を使わないので`validate_second_stage`が自前で
+  `NoRegressors`（`SecondStageFailed`）にする（Pythonからは`engine_pybind`の`x_endog`の空の検査が先）。nonlinearは
+  別の`validate_has_regressors`で拒否する。
+- **設計行列を手放す経路**: `OlsEstimator::fit_releasing_design`は`OrthonormalDesign::new_checked_owned`で設計行列をその場で
+  分解し、設計行列・QRの格納・`Q`（`3·n·k`）が同時に生きる`fit`を`2·n·k`にする（推定量は設計行列を持たず、
+  `OlsInput::x()`を後で呼ぶとpanicする）。係数・標準誤差・統計量・残差は`fit`とビット単位で同じで、違うのは
+  `fitted_values()`が`Q·b̃`になる点だけ（`Xβ̂`と丸めの範囲でずれ、条件数に応じて上限`5e7`で相対`1e-8`級まで）。
+  `engine_pybind`のOLS・WLSが使う。REの最終回帰・IVの第一段階のように後で`input().x()`を読む呼び出し元は`fit`のまま。
+  `AuxiliaryFit`は`OlsEstimator`を作らず`Q`・`R`・`b̃`・残差だけを持つ補助回帰（REのハウスマン検定、IVのWu-Hausman）。
+  事前検査（回帰変数の有無・信頼水準・観測数・クラスター数・被説明変数）は`preflight`を`fit_ols`と`AuxiliaryFit::fit`が
+  共有し、検査や順序を片方だけ変えない。非有限値を含む入力で特定される列名は`fit`と異なりうる（復元した設計行列で
+  特定するため）。
 
 ### 3.2 標準誤差
 
@@ -172,6 +196,25 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
     ほぼ特異になるケースは事前判定できないため、`ensure_well_conditioned_symmetric_matrix`による
     `ComputationError`（次節）がbackstopとして残る。
 - `G < 2`は`InsufficientClusters`で検証（0除算によるNaN伝播・パニックを防ぐため）。
+- **集計は`shared::covariance::cluster_meat`・`cluster_correction`に一本化**（OLS・nonlinear・2SLS・GMM・panelが共有し、
+  加算順をここ1か所で保つ）。行を観測順に1回走査して`G×k`のバッファへコードで足し込む。1つの`(g, a)`の合計は
+  「そのクラスターの行を観測順に足す」ままなので、クラスターごとに行インデックスを引く旧実装とビット単位で一致する。
+  旧実装はクラスターの行が散らばったデータで読み出しが飛び飛びになり遅かった（n=100万・k=5で1回0.05〜0.13秒、
+  行走査は0.003〜0.02秒。列ごとに全行を走査する形は行走査より遅い）。
+- **コード化は呼び出し側で一度だけ**: `engine_pybind`の`extract_cluster_groups`は行ごとの`String`を作らず、列の値そのもの
+  （文字列・整数の内部表現・浮動小数のビット列）でハッシュして仮コードを振り、ユニークな値ごとにだけ文字列表現を作って
+  `GroupCodes::from_factorized_without_keys`に渡す。順序（ラベルの辞書順）と同じ文字列になる値のまとめ方は`engine`の
+  `GroupCodes`だけが持つので、`from_labels`と同じコードになる。浮動小数の`-0.0`と`0.0`は文字列表現が違うので別グループ
+  （polarsの`unique`/`group_by`は同一視するので置き換えない）。以前は`String`列を検証で`HashSet`、集計で`BTreeMap`と
+  走査し直し、n=100万・G=10万で1回約0.17秒と約0.43秒かかった。抽出+コード化は約0.05〜0.15秒→約0.02〜0.08秒、
+  `Vec<String>`の約60MBを節約。クラスター用のコードはキーを持たない（`keys()`を呼ぶとpanic。キーが要るのはパネルの
+  entity/time/固定効果だけ）。コードの行数が`n`と違う入力は`ClusterDimensionMismatch`（`GroupCodes`が公開型のため。
+  無いと長いコードはpanic、短いコードは先頭の行だけの標準誤差を静かに返す）。`GroupCodes`の`==`はキーを見ない。
+- **HC・HAC・クラスターの演算順序は変えない**（`resid * x`を先に作ってから積み上げる、`bread * meat * bread`の結合順）。
+  変えると最終桁がずれ、`1e-8`の照合は通っても過去の出力とのビット一致が崩れる。HACとクラスターはスコアを返す
+  クロージャ`score(i, a)`で受け、n×kの行列を追加で確保しない（HCは`S'S`のためスコア行列を作る）。
+
+グループのコード化は`engine_pybind`で一度だけ行う。`fit()`内で列を走査し直す実装は、n=100万で1回0.2〜0.4秒かかった。
 
 ### 3.3 適合度統計量
 
@@ -229,14 +272,19 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 
 ### 3.4 `predict()`
 
-- `OLSResults.predict(new_data: pl.DataFrame | None = None) -> list[float]`
+- `OLSResults.predict(new_data: pl.DataFrame | None = None) -> pl.Series`
   （`OLS`側ではなく`OLSResults`側。`OLS`はfit前の設定を保持するだけのステートレスな値のため）。
 - `new_data=None`（デフォルト）: 学習データに対する予測値`ŷ = Xβ̂`を返す（`fit()`時に計算し
   内部に保持。独立したプロパティとしては公開せず`predict()`経由のみ）。
 - `new_data`指定時: 新規データに対する予測値（out-of-sample）。`x`と同じ列名を持つ列を含む必要が
   ある（列名でマッチング、列順不問）。`include_intercept=True`でfitした場合、定数項の列は
   `new_data`に含めない（自動付加される）。
-- 戻り値は観測順の`list[float]`（`residuals`と同じ形）。学習データ・新規データのどちらでも
+- 新しいデータは有限なら受け付けるので、`x_j β_j`や部分和が`f64`の範囲を超えうる。線形予測子は
+  通常の和が有限でないときだけ、大きい項を縮小して足し直す
+  （`shared::design_matrix::new_data_linear_predictor`。非線形モデルの`predict(new_data)`も同じ関数を通す）。
+  「`NaN`のときだけ」にしないのは、部分和だけが溢れると誤った`±inf`が列の順序しだいで返るため。
+  エラーにしないのは、真の値が範囲外の`±inf`に意味がある（確率の0・1）ため。
+- 戻り値は観測順の`polars.Series`（名前`predicted`。`residuals`と同じ形）。Rust側で`Vec<f64>`から直接作り、Pythonのリストを経由しない。学習データ・新規データのどちらでも
   同じ型で返す（統計学の慣習では学習データへの予測を「fitted values」、新規データへの予測を
   「predicted values」と呼び分けるが、本APIは`new_data`の有無で戻り値の型・構造を変えない
   設計方針のため呼び分けない）。点予測だけを返すので単一キーの`dict`にする意味がなく、
@@ -251,15 +299,21 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 
 ### 3.5 `augment()`
 
-- `OLSResults.augment(new_data: pl.DataFrame | None = None) -> pl.DataFrame`。
+- `OLSResults.augment(new_data: pl.DataFrame | None = None, *, interval: Literal["confidence", "prediction"] | None = None, confidence_level: float | None = None) -> pl.DataFrame`。
   `new_data`の意味・エラーハンドリングは`predict()`と完全に同じ。戻り値が
-  `list[dict[str, float]]`ではなく、ソースデータ（`new_data=None`なら学習データ、
-  指定時は`new_data`）に予測値の列（`"predicted"`）を1列付加したpolars DataFrameを返す点のみ異なる。
+  `Series`ではなく、ソースデータ（`new_data=None`なら学習データ、
+  指定時は`new_data`）に予測値の列（`"predicted"`）を付加したpolars DataFrameを返す点が異なる。
+  `interval`を指定したときの区間の列は下の「区間（`interval`）」。
 - **プロジェクト全体の「DataFrameは返さない」方針（2章）の唯一の例外**。予測値と元データの行対応を
   分かりやすくしたいというユーザー要望（R `broom::augment()`が先行事例）に応えるため。既存の
   `predict()`/`residuals`/`params_table()`は変更せず、この用途専用の新規メソッドとして追加した
   （フラグで戻り値の型を変える設計はboolean trapのため不採用）。
-- **スコープは予測列のみ**（残差列の同時付加は見送り、必要になれば別issueで拡張検討）。
+- **付ける列は予測列・残差列・区間の列**。残差列は`new_data=None`のときだけ（`interface-decisions.md`1.8）。
+  区間の列は`interval`を指定したときだけで、既定（`None`）では付けない（不要な列を足さない）。
+  列順は`new_data=None`なら`residuals`・`predicted`・`lower`・`upper`、`new_data`指定時は
+  `predicted`・`lower`・`upper`。`predicted`・`lower`・`upper`をどちらの場合も末尾の連続したブロックにして、
+  区間の列が`predicted`から離れないようにする（残差の列は未リリースの機能なので、`predicted`の前に移しても
+  公開済みの版に対する破壊的変更にならない）。
 - **実装層は`engine_pybind`**（`python_package`側で`predict()`の結果を`with_columns()`するだけでも
   実現できるが、列名衝突のエラー送出のしやすさを優先しユーザー判断でRust側に置いた）。
   `OLSResult`（Rust）に`fit()`に渡された元の`polars.DataFrame`を`source_data: Option<Py<PyAny>>`として
@@ -267,11 +321,38 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   推定に使わない列（取り込めないdtypeの列を含む）もそのまま残る。`new_data`指定時は`predict()`と同じ
   `x`列抽出＋`engine::linear::ols::predict_new_data`を再利用し、`new_data`自体をソースにする
   （`x`列だけを取り込み、予測値の列は`new_data`の`polars.DataFrame`に足す）。
-- **列名衝突は`ValidationError`**（ソースデータに既に`"predicted"`列がある場合、`include_intercept=True`
+- **列名衝突は`ValidationError`**（ソースデータに既に`"predicted"`列（`interval`指定時は`"lower"`・`"upper"`も）がある場合、`include_intercept=True`
   時の`"const"`列衝突と同じ発想で黙って上書きしない。`engine_pybind::shared::augment::append_predicted_column`）。
-- `source_data`が`None`（`IVResult.first_stage()`が`OLSResult`を構築する経路——各内生変数の
-  第一段階回帰は単一のソースDataFrameを持たないため）の`OLSResults`に対して`augment(new_data=None)`を
-  呼ぶと`ValidationError`になる（`new_data`を指定した呼び出しは通常どおり動作する）。
+- `IVResult.first_stage()`の`OLSResults`も、`fit()`に渡されたDataFrameへの参照（`IVResult`と同じオブジェクトで
+  コピーしない）を持つので、`augment(new_data=None)`は`OLS`の結果と同じく動く。`source_data`は`Option`だが、
+  結果を組み立てた側（`OLS.fit()`と`IVResult`の`fit`）が必ず付けるので、`None`は到達不能で`INTERNAL_ERROR`にする
+  （FE・RE・IVと同じ`shared::retained_frame::retained_source`）。
+
+#### 区間（`interval`）
+
+式は`docs/methods/ols.md`「Predictions」が正本。ここには実装上の判断だけを置く。
+
+- **`predict()`は変えない**。戻り値の型を引数で変えないため（上の`predict()`の項）、区間は`augment()`の列として足す。
+  `augment()`は元から`DataFrame`を返すので、列が増えても戻り値の型は変わらない。`Series`を返す専用メソッド
+  （`predict_interval()`）は後続で足す余地を残し、区間の計算は`augment()`に直接書かず独立した関数
+  （`engine::linear::ols`）にする。
+- **引数**: `interval`（`"confidence"`＝平均の信頼区間、`"prediction"`＝新規観測の予測区間、`None`＝付けない）と
+  `confidence_level`（`fit()`のオプションと同じ名前。省略時は`fit()`時の値）。1回の呼び出しで選べる区間は1つ
+  （両方欲しいときは2回呼ぶ）。`confidence_level`の範囲外は既存の`CONFIDENCE_LEVEL_OUT_OF_RANGE`（`ValidationError`）。
+  省略時の値のために、結果は`fit()`時の`confidence_level`を保持する（pickleの状態に入る）。
+- **`cov_type`**: 信頼区間は`cov_params`（`cov_type`で選んだ共分散）を使うので全`cov_type`で使える。
+  予測区間は誤差分散`σ̂²`の項が同分散を仮定するため`cov_type="classical"`のときだけで、それ以外は`ValidationError`
+  （専用のエラーコード）。堅牢な共分散の予測区間を黙って計算しない。
+- **分布と自由度**: 係数の信頼区間と同じ`t`分布で、信頼区間の自由度は`stat_df`（クラスターは`G-1`、他は`df_resid`）。
+  予測区間は`classical`限定なので`df_resid`。分位点は係数の信頼区間と同じ`critical_value`（大自由度の補正つき）。
+- **検査の順**: `interval`の値 → 予測区間の`cov_type` → `confidence_level`の範囲 → データの列（`x`列・WLSは重みの列）。
+  列の取り込みより前に、引数だけで分かる誤りを報告する。
+- **`σ̂²`**: 結果に持たず`residuals`と`df_resid`から`Σu²/df_resid`で再計算する（`classical`の`cov_params`の
+  スケールと同じ値）。
+- **`new_data`の扱い**: `predict()`と同じ`x`列の抽出を共有し、`x`の行列（切片の列を含む）を取り出す経路を足す。
+  `x0'Vx0`は行ごとに`O(k²)`。
+- テストの参照は statsmodels の`get_prediction().summary_frame()`（主）と R の`predict.lm(interval=)`
+  （classical のみ。クロスチェック）。
 
 ### 3.6 engine/engine_pybind間のデータ受け渡し・エラー変換
 
@@ -280,8 +361,9 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   （`shared::column_extraction::extract_f64_column`）→`engine`（`OlsInput::from_columns`）が
   `faer::Mat`を組み立てる。この2回のコピー自体は許容する（QR分解本体のコストに対して無視できる）。
 - `engine`はpolars/PyO3を知らない。列名が要る検証（`y`/`x`重複、`"const"`衝突、`x`空リスト）は
-  `engine_pybind`側の責務。`confidence_level`範囲・`cluster`未指定は`engine`側が検知するため
-  `engine_pybind`側で重複チェックしない。
+  `engine_pybind`側の責務。`confidence_level`範囲は`engine`側が検知するため
+  `engine_pybind`側で重複チェックしない。`hac_time`・`cluster`の欠落は、データを読む前の順位で
+  報告するので`check_cov_options`が弾く（engineの`cluster`の検査はRust APIの備え）。
 - `engine::linear::common::LeastSquaresError` → `PyErr`対応表。各バリアントは`ErrorInfo::report()`で
   カタログ（`engine/src/shared/error_catalog.rs`）の`code`と`params`になり、Python例外のクラスは
   `code`ごとのカタログのクラスで決まる（`code`ごとの文面・`params`は`docs/guide/error-codes.md`）:
@@ -299,7 +381,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   | `Common(NearSingularMatrix { matrix })` | `MATRIX_NEAR_SINGULAR` | `ComputationError` |
   | `Common(OutcomeConstant)` | `OUTCOME_CONSTANT` | `ValidationError` |
   | `Common(PerfectFit)` | `PERFECT_FIT` | `ComputationError` |
-  | `Common(DimensionMismatch \| ClusterDimensionMismatch \| NoRegressors \| Internal)`・`WeightDimensionMismatch` | `INTERNAL_ERROR` | `ComputationError` |
+  | `Common(DimensionMismatch \| ClusterDimensionMismatch \| NoRegressors \| Internal)`・`WeightDimensionMismatch`・`InterceptColumnLengthMismatch` | `INTERNAL_ERROR` | `ComputationError` |
 
   `engine_pybind`が同じ`DataFrame`の列から`y`・`x`・`weight`を作るため、`INTERNAL_ERROR`の行は
   Python APIからは起こらない（起きたら実装の誤り）。事後診断検定のバリアント（`InvalidNlags`等）の
@@ -311,6 +393,33 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 - バージョン固定: `pyo3=0.29.3` / `polars=0.55.2` / `pyo3-polars=0.28.0`（すべて`=`固定）。
   `pyo3-polars=0.28.0`が`pyo3="^0.29"`・`polars="^0.55.1"`を要求するための組み合わせ。互換性は数字ではなく
   `pyo3-polars`が使う`polars_ffi::version_0`という安定版FFIプロトコルで担保される。
+- **使う列だけ取り込む**: `fit_*`と`predict()`/`augment()`の`new_data`は、`PyDataFrame`への変換（全列をArrow経由で取り込む）を
+  直接行わず、`check_dataframe`（`polars.DataFrame`か。違えば`TypeError`）→`select_columns`で**推定に指名された列だけ**を取り込む
+  （`SelectedData.frame`と元のオブジェクト`SelectedData.source`）。未使用の`UInt128`列がpolars-coreのpanicを、`Extension`列が
+  `ComputeError`を起こすのを避けるため（`UNREADABLE_DTYPES`）。指名する列は`fit_*`が`y`・`x`等と各`*Options::data_columns()`
+  （`cluster`・`hac_time`・`time`・`dk_time`）から作るので、**列名を持つオプションを足したら`data_columns()`に足す**（足さないと
+  `COLUMN_NOT_FOUND`になる）。存在しない列は選ばず、取り込めないdtypeの列は`Null`型の目印の列に置き換え、どちらも列を引く側
+  （`extract_f64_column`・`missing_column_error`）が`COLUMN_NOT_FOUND`・`COLUMN_UNSUPPORTED_DTYPE`にする。検査の順序は列を引く位置で
+  決まる（`tests/cross_method/test_validation_order.py`）。`augment()`は取り込んだ`DataFrame`ではなく元のオブジェクトに予測値を
+  足すので、推定に使わない列も出力に残る（参照を持つだけでコピーしない）。
+- **役割の検査**: `engine_pybind/src/shared/validation.rs`の`validate_role_non_empty`・`validate_no_duplicate_within_role`・`validate_no_const_collision`・
+  `validate_no_duplicate_roles`を全手法が使い、同じ検査を独自実装しない。`y`/`x`は`validate_common_roles`（OLS・Logit・Probit・Tobit）か
+  `validate_weighted_roles`（WLS）でまとめて呼び、「空の`x`→`y`/`x`の重複→（WLSのみ）`weight`/`y`の重複→`x`内の重複→`"const"`」の順に
+  する（役割間の重複を先に報告し、`docs/guide/validation.md`の順序を全手法で揃える。`weight`を別に呼ぶと崩れる）。
+- **列どうしの行数の不一致は検査しない**: 同じDataFrameから抽出する限り到達不能（polarsのDataFrameは全列が同じ長さ）。
+- **`cov_type`の検査は3段**: `parse_cov_kind`（値。正規形は`CovKind::name()`）→`check_cov_options`（`cluster`・`hac_lags`・`hac_time`の
+  未使用→`hac_time`・`cluster`の欠落）→`resolve_cov_type`（列を抽出して`CovType`にする）。`fit`の報告順はDataFrameを見ない検査→役割→
+  `y`/`x`（WLSは`weight`）の列→`cluster`/`hac_time`の列。関数は`&OLSOptions`ではなく個々のフィールド値を取り、`OLSOptions`・`WLSOptions`・
+  `IVOptions`の`fit`が展開して渡す。`cluster`・`hac_time`は該当する`cov_type`のときだけ抽出する。`WLSOptions`は`OLSOptions`と同じ
+  フィールドを独立に持つ（共通の構造体にしない理由は`nonlinear-common.md`10章と同じ）。
+- **事後診断の配線**: `OLSResult`の`#[pymethods]`は`ols/result.rs`に1ブロックだけ置き（`multiple-pymethods`を使わない）、本体は
+  `linear/diagnostics.rs`の自由関数（`run_white_test`等。WLSと共通で`DiagnosticModel`に対して汎用）で、メソッドが`guard`で包んで呼ぶ。`OLSResult`は推定量を持たないので、
+  `source_data`と`param_names`から`x`の列だけを取り込み直し、保持している残差と合わせてengineに渡す（`source_data`が
+  無ければ到達不能で`INTERNAL_ERROR`）。`has_intercept`は保持フィールドを使う（`include_intercept=false`で`x`に`"const"`列が
+  ありうるので`param_names[0]`から推定しない）。引数は`&Bound<PyAny>`で受けて`extract_strict_text`/`extract_strict_int`/
+  `extract_column_list`で型を厳密に検査する（`bool`・`float`は`TypeError`）。`nlags`は`i64`のままengineに渡す（範囲と飽和はengine）。
+  Breusch-Paganの`variables`はモデルの`x`・`y`との重複を検査しない（モデル外の列・`y`も`Z`にできる）。元のデータの有無の検査は
+  型の検査より後。
 
 ### 3.7 テスト
 
@@ -351,7 +460,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   でのクラスターロバストSE（実データでのグループ列、4グループ・不均衡サイズ）も両方で検証する。
 - `engine`側は上記の固定シナリオ単体テストに加え、property-basedテスト（`proptest`、
   `engine/src/linear/ols/fit/tests/proptests.rs`）で不変条件を検証する（詳細な方針は
-  `testing-policy.md`「property-basedテスト」参照）。対象プロパティ: 定数項ありなら残差和は常に0、
+  `engine-testing.md`「property-basedテスト」参照）。対象プロパティ: 定数項ありなら残差和は常に0、
   yのスカラー倍で係数（切片含む）も同じ倍率でスケールする、xの列順序を入れ替えても係数名で
   対応付ければ値は変わらない、HC0の標準誤差は常にHC1以下。いずれも意図的なバグ注入により
   実際に検出できることを確認済み。
@@ -375,7 +484,7 @@ classical/HC1/clusterはstatsmodels以上に高速、HACも大規模データで
 メモリはengineが一貫して最小。詳細な実測データは[`../performance/ols.md`](../performance/ols.md)参照。
 faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`で常時`Par::Seq`に固定
 している（tall-skinnyな設計行列では暗黙の全コア並列化が高速化せず、多コア機・負荷下で
-不安定になったため。`engine/src/linear/CLAUDE.md`「faerのグローバル並列度」）。
+不安定になったため。`.claude/rules/rust-style.md`「パフォーマンス」、実測は`docs/performance/ols.md`）。
 
 ### 3.9 `white_test()`（事後診断）
 
@@ -396,6 +505,11 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   なので値の比較を待たず全て除く。**`df`は除外後の項の数（ランクに基づく）**。`fit()`は完全な
   多重共線性を`ComputationError`で弾くが、補助回帰の重複はテスト自身の構成（`d² = d`）から機械的に
   生じ利用者のモデル指定の誤りではないため、ここでは除いて続行する（何を使ったかは結果で見える）。
+  さらに、標準化後の列で補助回帰の定数と先に採用した項の線形結合でほぼ表せる項（`independent_columns_in_order`、
+  許容誤差1e-7、Rの`lm`と同じ値。ただし判定は標準化した列に対して行い、Rは生の列に対して行うので、平均に対して変動が1e-7未満の列はRだけが落とす）を列順で後ろから除き、`dropped_terms`の末尾に足す。保存時に丸められた
+  二乗列（`401ksubs`の`incsq`は`inc²`と最大で相対6e-8違う）は1e-12の重複判定を超えるが従属に近く、除かないと
+  列を単位ノルムに揃えた条件数が`5e7`を超えて失敗した。除いても必ず条件数のガードを通るわけではなく、許容誤差をわずかに超える列が多数残るとガードで失敗する。観測数の検査は従属列を除く前の列数（定数・重複を除いた数）で行い、
+  値の偶然で観測数不足を通さない。Breusch-Paganも同じ除外を共有する。
   ラベルは出力専用で、式としてパースしない・引数に受け付けない（formula方式を採らない方針
   〔CLAUDE.md 2章〕は入力の設計の話）。
 - **数値の扱い**: 補助回帰の各列は標準化してから回帰する。定数ありの`R²`は列の平行移動・スケールで
@@ -405,27 +519,27 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   （`f64::max`はNaNを無視して0.0を返すため、丸める前に非有限を判定する）。
 - **エラー**: `statistic`が不正・観測数が補助回帰の列数（定数込み）以下
   （`LeastSquaresError::InsufficientObservationsForAuxRegression`、`CommonError::
-  InsufficientObservations`は元のモデルの`k`を指すためメッセージを分けた）・元のデータが
-  無い結果（`IVResults.first_stage()`由来）・全ての`x`が定数は`ValidationError`。補助回帰が除外後も
-  特異（既知の制限: 全カテゴリのダミーを`include_intercept=False`で入れると補助回帰の定数と
-  共線になる）、または補助回帰が推定できない場合は`ComputationError`（メッセージに
+  InsufficientObservations`は元のモデルの`k`を指すためメッセージを分けた）・全ての`x`が定数は`ValidationError`。従属列を除いたあとも
+  補助回帰が推定できない場合は`ComputationError`（メッセージに
   `White test`と補助回帰であることを含め、元のモデルの共線性と取り違えないようにする）。
 - **実装**: engineの`linear::diagnostics::white_test`（`x`の列・列名・残差を受け取り、補助回帰に
   `OlsEstimator::fit`〔`CovType::Classical`〕を再利用）。`OLSResult`は`OlsEstimator`を保持しないため
   `engine_pybind`が元のデータと`param_names`から`x`の列だけを取り込んで渡す（`linear/common.rs`の`predict_out_of_sample`と同じ経路、
   `augment()`と同様に元のデータが無ければ`ValidationError`）。LM/Fの両方をengineが計算し、
   `statistic`の選択は`engine_pybind`。p値は`statrs`の`sf`（`1 - cdf`は裾で潰れるため使わない）。
-- **リファレンスとの関係**: statsmodels `het_white`は補助回帰の項の重複を除かないが、補助回帰を`OLS`で
+- **リファレンスとの関係**: statsmodels `het_white`は補助回帰の項の重複・従属を除かないが、補助回帰を`OLS`で
   当てはめ自由度をランク（`df_model = rank - k_constant`）で数えるため、ダミーの二乗のような重複列
   があっても本実装と一致する（`SingularMatrixWarning`は出る）。Rは`lmtest::bptest(studentize = TRUE)`
   （Koenker版、`n·R²`）。F版はRに専用関数が無いため同じ補助回帰の`lm`から計算する。いずれも
-  `lm`のエイリアス処理でランクに基づく自由度になる。
+  `lm`のエイリアス処理でランクに基づく自由度になる。**ほぼ従属な項は、Rは`lm`の許容誤差1e-7でエイリアスにして
+  本実装と一致するが、`het_white`は残すので`df`・統計量が異なる**。そのため`401ksubs_polynomial`（`WHITE_NEAR_DEPENDENT_TERMS`）の
+  statsmodelsの照合は、`het_white`ではなく、その項を除いた補助回帰を`OLS`で当てはめた値（Rと同じ項の集合）と行う。
 - **テスト**: `tests/linear/test_ols_white.py`の1ファイルにまとめる（構造・エラーパス・statsmodels凍結
   フィクスチャ`ols_white.json`・Rクロスチェック`ols_white_crosscheck.json`）。合成データの
   `WHITE_SYNTHETIC_SCENARIOS`（`baseline_df1`〔n=5で補助回帰に足りない〕・`scale_variance`・
   `perfect_multicollinearity`〔元の`fit()`が失敗〕を除く、説明変数1個の`baseline_k1`を含む）、
   baselineの`include_intercept=False`、Wooldridge実データ（`wage1`・`gpa2`・ダミーを含む
-  `wage1_dummies`・二乗列を含む`wage1_polynomial`・排他的ダミーの`wage1_region`）を、statsmodels・R
+  `wage1_dummies`・二乗列を含む`wage1_polynomial`・保存時に丸められた二乗列でほぼ従属な項が出る`401ksubs_polynomial`・排他的ダミーの`wage1_region`・線形確率モデルの`mroz`）を、statsmodels・R
   の両方と照合する。観測数の境界（`n = k`で拒否、`n = k + 1`で成功し`df_denom = 1`）と、重複除外後の
   列数での境界判定も確認する。許容誤差は`ols_white_reference`/`ols_white_crosscheck`（`rtol=1e-8`、
   実測最大相対誤差約2e-12）。p値は絶対誤差フロアを使わず相対誤差のみで比較する（裾の1e-39級の
@@ -455,6 +569,9 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   `SSR_u`を直接求める（必要なのは`SSR_u`だけ）。Whiteと違い列を標準化（中心化）しないのは、切片なしの
   モデルを元の`X`のまま扱うため中心化すると列空間が変わるから（`SSR_u`は列の正のスケールでは変わらない）。
   完全適合（`SSR_u`が`k_aux·ε·Σû²`以下）はFの分母が0になるため`ComputationError`。
+  補助回帰の行列は`allocate_aux_matrix`で`try_reserve`してから埋め（サイズのオーバーフローと確保失敗を
+  `BREUSCH_GODFREY_MATRIX_TOO_LARGE`にする。QRの内部複製分も試しに確保する）、列のスケールはその場で書き換えて複製を増やさない。
+  `nlags`に割合・固定値の上限を置かないのは統計的に正当化できないため（上限は`n > k + nlags`のみ）。
 - **エラー**: `statistic`不正・`nlags < 1`・観測数が補助回帰の列数`k + nlags`以下
   （`InsufficientObservationsForAuxRegression`）・`time`列の不備・元のデータが無い結果は
   `ValidationError`、型違い（`time`/`statistic`が`str`でない・`nlags`が`int`でない）は`TypeError`。
@@ -484,11 +601,11 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
 
 ### 3.11 `breusch_pagan_test()`（事後診断）
 
-- `OLSResults.breusch_pagan_test(*, variables: list[str] | None = None, statistic: Literal["lm", "f"] = "lm")
+- `OLSResults.breusch_pagan_test(*, variables: list[str] | None = None, statistic: Literal["lm", "f"] = "lm", studentize: bool = True)
   -> BreuschPaganTestResult`。`fit()`では計算しない事後診断（`docs/spec/inference-conventions.md`
   6章）。結果型は`DiagnosticResult`を継承した`BreuschPaganTestResult`（追加フィールドは
   `WhiteTestResult`と同じ`aux_terms`・`dropped_terms`）。`cov_type`には依存しない。
-- **定義**: 補助回帰・統計量の定義は[`docs/methods/ols.md`](../methods/ols.md)。Koenkerの標準化版のみ扱う。元のBreusch-Pagan（1979）の`ESS/2`版は誤差の正規性を仮定するため扱わない（R `bptest(studentize = TRUE)`・statsmodels `het_breuschpagan(robust = True)`の既定と同じ版）。後から`studentize`引数を足す場合は後方互換に追加できる。
+- **定義**: 補助回帰・統計量の定義は[`docs/methods/ols.md`](../methods/ols.md)。`studentize=True`（既定）はKoenkerの標準化版（R `bptest(studentize = TRUE)`・statsmodels `het_breuschpagan(robust = True)`と同じ）、`studentize=False`は元のBreusch-Pagan（1979）の`ESS/2`版（誤差の正規性を仮定する。R `bptest(studentize = FALSE)`・`robust = False`と同じ）。LM統計量だけが変わり、F版・自由度・補助回帰の項は同じ（`R²`は`u²`のスケールに依らない）。`ESS/2`は`R²·Σ(u²-m)²/(2m²)`（`m = mean(u²)`）として補助回帰の`R²`から求め、補助回帰は両版で共通。`studentize`は`bool`のみ（`None`・整数は`TypeError`）で、キーワード専用。
 - **`variables`**: 不均一分散の原因と疑う変数の列名のリスト（`x`と同じくlist渡し、式は使わない）。
   既定（`None`）はモデルの説明変数。**モデルに入っていない列や`y`列も指定できる**（拒否しない。
   BP検定の本質は`Z`を利用者が選ぶことで、R `varformula`・statsmodels `exog_het`も同じ）。型・検査は`x`と
@@ -501,8 +618,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   除くのは定数と完全に同一な列だけで、`2 * x1`のような同一ではない共線列は除かず`ComputationError`
   （全カテゴリのダミーと定数の組み合わせも同様。`white_test()`と同じ制限）。補助回帰の各列は標準化して
   から回帰する（`R²`は変わらず、平均の大きい変数でも失敗しない）。
-- **エラー**: `statistic`が不正・観測数が補助回帰の列数（定数込み`q + 1`）以下・元のデータが無い結果
-  （`IVResults.first_stage()`由来）・全ての`variables`が定数は`ValidationError`。補助回帰が除外後も特異、
+- **エラー**: `statistic`が不正・観測数が補助回帰の列数（定数込み`q + 1`）以下・全ての`variables`が定数は`ValidationError`。補助回帰が除外後も特異、
   または`R²`が定義できない（残差の二乗が定数等）場合は`ComputationError`（メッセージに
   `Breusch-Pagan test`と補助回帰であることを含める）。
 - **実装**: engineの`linear::diagnostics::breusch_pagan_test`（`z`の列・列名・残差を受け取る）。
@@ -520,16 +636,110 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
   合成データの`BP_SYNTHETIC_CASES`（`Z`＝モデルのxで`WHITE_SYNTHETIC_SCENARIOS`、`baseline`の`Z`をモデルの
   一部・モデル外の列にしたケース、切片なし、定数列・重複列を含むケース、`baseline_df1`〔n=5で`df_denom = 1`の成功パス。White検定では列数不足〕、誤差分散が`|x1|`に比例する`heteroskedastic`で`Z = |x1|`にして実際に棄却する裾のp値の経路）と、Wooldridge実データ
   （`hprice1`・`hprice1_log`〔教科書の例8.4の公表値とも照合〕・`wage1`・モデル外の列を`Z`にした
-  `wage1_outside_model`）を、statsmodels・Rの両方と照合する。観測数の境界（`n = q + 1`で拒否、
+  `wage1_outside_model`・線形確率モデルの`mroz`）を、statsmodels・Rの両方と照合する。観測数の境界（`n = q + 1`で拒否、
   `n = q + 2`で成功し`df_denom = 1`）も確認する。許容誤差は`ols_breusch_pagan_reference`/
   `ols_breusch_pagan_crosscheck`（`rtol=1e-8`、実測最大相対誤差約2e-12）。p値は相対誤差のみで比較する。
 
+### 3.12 `jarque_bera_test()`（事後診断）
+
+- `OLSResults.jarque_bera_test() -> JarqueBeraTestResult`。引数なし。`fit()`では計算しない事後診断
+  （`docs/spec/inference-conventions.md`6章）。結果型は`DiagnosticResult`を継承した
+  `JarqueBeraTestResult`（追加フィールドは`skewness`・`kurtosis`）。`distribution="chi2"`・`df=2`・
+  `df_denom=None`。
+- **定義**: [`docs/methods/ols.md`](../methods/ols.md)。補助回帰を使わず、残差だけから計算する
+  （`engine/src/linear/diagnostics/jarque_bera.rs`）。元のデータを再抽出しない。
+- **中心化と自由度**: 残差を平均で中心化してからモーメントを取る。切片なしのモデルの残差は平均が0とは
+  限らず、statsmodels `jarque_bera`・R `tseries::jarque.bera.test`も中心化するため、これに揃える。
+  `n`は観測数のままで、回帰係数の数による補正はしない（自由度は2）。尖度は超過尖度ではなく`K`が3の定義
+  （statsmodelsと同じ。`kurtosis`フィールドもこの値）。
+- **数値の扱い**: 残差を最大偏差で割ってからモーメントを取り、残差が極端に大きい・小さいときの
+  桁あふれ・アンダーフローを避ける（`S`・`K`は尺度に依らない）。p値は`χ²(2)`の上側確率`exp(-JB/2)`
+  （自由度2の閉形式。`1 - cdf`のように裾で潰れない）。残差が空・非有限・数値的に定数（分散0）のときは
+  `DIAGNOSTIC_STATISTIC_UNDEFINED`（`test="JARQUE_BERA"`）。
+- **リファレンスとの関係**: 主リファレンスはstatsmodels `jarque_bera`、独立実装はR
+  `tseries::jarque.bera.test`。`tseries`のp値は`1 - pchisq`で計算され裾が桁落ちする（強く非正規な残差で
+  0に潰れる）ため、Rのp値は`tseries`の統計量から`pchisq(lower.tail = FALSE)`で求めて照合し、
+  `tseries`自身のp値は十分大きいケース（`min_p_tseries`以上）だけ照合する。Rは歪度・尖度を返さないので、
+  それらは中心化したモーメントによる定義式の確認に留まる。
+- **テスト**: `tests/linear/test_ols_jarque_bera.py`の1ファイルにまとめる（構造・定義式との一致・エラー
+  パス・statsmodels凍結フィクスチャ`ols_jarque_bera.json`・Rクロスチェック`ols_jarque_bera_crosscheck.json`）。
+  合成データの`JB_SYNTHETIC_SCENARIOS`（`baseline_df1`〔n=5〕を含む）と切片なしのケース、Wooldridge
+  実データの`JB_WOOLDRIDGE_CASES`を両リファレンスと照合する。許容誤差は`ols_jarque_bera_reference`/
+  `ols_jarque_bera_crosscheck`（`rtol=1e-8`、実測最大相対誤差約2e-12）。
+
+### 3.13 `reset_test()`（事後診断）
+
+- `OLSResults.reset_test(*, powers: tuple[int, ...] | list[int] = (2, 3), statistic: Literal["lm", "f"] = "lm")
+  -> ResetTestResult`。`fit()`では計算しない事後診断（`docs/spec/inference-conventions.md`6章）。
+  結果型は`DiagnosticResult`を継承した`ResetTestResult`（追加フィールドは`powers`・`dropped_powers`）。
+  `powers`にデフォルトがあるのでキーワード専用。`cov_type`には依存しない。
+- **定義**: [`docs/methods/ols.md`](../methods/ols.md)。当てはめ値`ŷ`の冪を足した回帰の残差二乗和から
+  `F`と`LM = n·(SSR_r - SSR_u)/SSR_r`を求める（`engine/src/linear/diagnostics/reset.rs`）。足すのは
+  `ŷ`の冪だけ（regressor・princompの型は扱わない）。
+- **`powers`**: 異なる2以上の整数（空・重複・2未満は`RESET_POWERS_INVALID`の`ValidationError`）。1は
+  `X`に入っている、0は定数、負・分数は`ŷ`が負で定義できず、多項式近似という検定の趣旨から外れる。
+  緩めるのは後方互換の変更で済むため、最初は厳しくする。型は`list`/`tuple`の`int`（`bool`・`float`は
+  `TypeError`）。
+- **自由度はランク**: 足した列のうち、元の列・先に足した列に従属するもの（`ŷ`が少数の値しか取らず
+  `ŷ^p`が`X`の列空間に入る）をRの`lm`と同じ規則（列順に見て従属する列を除く、許容誤差`1e-7`）で除き、
+  残った列数を`df`にする。除いた冪は`dropped_powers`。全ての冪が従属すると`F`の分子の自由度が0で
+  定義できず`DIAGNOSTIC_STATISTIC_UNDEFINED`。**R `lmtest::resettest`・statsmodels `linear_reset`は
+  列の本数で数える**ため、退化したケースだけこの2つと異なる（通常のケースは一致）。
+- **`ŷ`の扱い**: 最大絶対値で割ってから冪をとる（`ŷ^p`の桁あふれ・アンダーフローを避ける。列の
+  スケールは`SSR_u`に影響しない）。`SSR_u`は列ノルムでスケールした列ピボットQRで解く（Breusch-Godfrey
+  と同じ。補助回帰の行列は`X`と同サイズなので確保失敗の専用エラーは持たない）。
+- **リファレンスとの関係**: 主リファレンスはstatsmodels `linear_reset(test_type="fitted", use_f=True)`
+  （F版。LM版は無いので`n·(SSR_r - SSR_u)/SSR_r`を独立に計算）。Rは`lm`に`fit^p`を足して`anova`
+  （`lm`が従属する列を落とし、`anova`は残差自由度の差で数えるのでランク基準）。`lmtest::resettest`は
+  `y`を標準化し切片ありでは`y`を中心化してから`ŷ`を作る（既定の`2:3`では足した列が張る空間が同じで
+  一致するが、連続でない冪では別の定義になる）うえ、自由度は列の本数なので、冪が`2:3`で従属が
+  無いケースだけ参考値として照合する。`many_regressors`（`ŷ`の冪の列がほぼ共線）では、`linear_reset`が
+  係数から作るWald検定のFが桁落ちして残差二乗和ベースの値と1.7e-6ずれる（LM版は一致）。
+- **テスト**: `tests/linear/test_ols_reset.py`の1ファイルにまとめる（構造・定義式との一致・退化ケース・
+  エラーパス・statsmodels凍結フィクスチャ`ols_reset.json`・Rクロスチェック`ols_reset_crosscheck.json`）。
+  合成データの`RESET_SYNTHETIC_CASES`（White検定と同じシナリオ＋`baseline`の冪の組＋切片なし）と
+  Wooldridge実データの`RESET_WOOLDRIDGE_CASES`を両リファレンスと照合する。許容誤差は
+  `ols_reset_reference`/`ols_reset_crosscheck`（`rtol=1e-8`、`many_regressors`のF版だけ`1e-5`）。
+
+### 3.14 `durbin_watson_test()`（事後診断）
+
+- `OLSResults.durbin_watson_test(time, *, alternative="greater", method="exact") -> DurbinWatsonTestResult`。
+  `fit()`では計算しない事後診断。結果型は`DiagnosticResult`を直接継承（追加フィールドは`nobs`・`method`・
+  `alternative`）。`time`は必須（Breusch-Godfreyと同じ。`extract_time_order_ranks`、同値は`ValidationError`）。
+  `cov_type`には依存しない。`statistic`引数は持たない（LM/F版が無い）。
+- **`df`・`df_denom`を持たない**: 統計量の帰無分布が`X`に依存する非標準の分布でχ²でもFでもない。
+  `df`を`int | None`に広げず、`DiagnosticResult`を共通部分（`statistic`・`p_value`・`distribution`）に
+  絞り、`df`・`df_denom`は継承型`ChiSquareFResult`に移した（他の検定とC統計量はこちらを継承）。
+  `distribution`は`"dw_exact"`（`method="exact"`）と
+  `"normal"`（`method="normal"`）。
+- **`method`の既定は`"exact"`で、標本サイズによる暗黙の切替えはしない**（R `dwtest`の`n < 100`で
+  厳密という既定は採らない）。厳密法は`O(n³)`・メモリ`O(n²)`で、`n`の上限は設けず、遅いことを
+  docstringと公開ドキュメントで案内する（`n=1500`で約0.8秒）。大きい`n`は`method="normal"`。
+- **厳密法の計算**: `P(d ≤ c) = P(Σ(λ_i - c) z_i² < 0)`をImhofの反転式で求める
+  （`engine/src/linear/diagnostics/durbin_watson.rs`）。`λ_i`は`MAM`の大きい方から`n - k`個の固有値で、
+  `MAM`は`Q`（時間順の`X`の正規直交基底）から`A - Q(AQ)' - (AQ - QG)Q'`（`G = Q'AQ`）として組む。
+  積分は`u ∈ [0, u1]`（`ρ(u)`が`e^40`になる所まで）を16点Gauss-Legendreの区間（`θ`の動きが`π`以内）で、
+  残りを`s = ln u`の対数軸で`1/ρ`が無視できるまで積む。Pan（R `dwtest`）のアルゴリズムは使わない:
+  Rの厳密p値は`n=500`で最大4.4e-4ずれ、独立な`scipy.integrate.quad`の積分と本実装が1e-14台で一致する。
+- **固有値は0も捨てない**: R `dwtest`は`ev > 1e-10`だけを使うが、`n - k`個の固有値はすべて分布の一部。
+  違いは固有値が厳密に0のとき（`X`が定数と直交する等）だけ。
+- **正規近似**: `E[d] = P/(n-k)`、`Var[d] = 2(Q - P·E[d])/((n-k)(n-k+2))`（`P = tr(MA)`、`Q = tr((MA)²)`）
+  の正規分布。`O(nk²)`で、`Q`の基底から`tr(Q'AQ)`・`‖AQ‖²_F`・`tr((Q'AQ)²)`だけで求める（Rと同じ式）。
+- **p値の向き**: `greater`は`P(d ≤ d_obs)`、`less`は`1 - それ`、`two-sided`は`2·min`（正規近似でも同じ）。
+- **リファレンス**: statsmodels `durbin_watson`（統計量のみ）、R `lmtest::dwtest`（`exact = TRUE`/`FALSE`×
+  3つの対立仮説）、独立なnumpy/scipyの計算（`MAM`の固有値＋`quad`）。許容誤差は統計量・正規近似が
+  `1e-8`、厳密p値はRに対して絶対`1e-3`（Panの誤差）、独立計算に対して絶対`1e-8`。
+- **テスト**: `tests/linear/test_ols_durbin_watson.py`。フィクスチャは`ols_durbin_watson.json`
+  （statsmodels）・`ols_durbin_watson_crosscheck.json`（R）。ケースは`DW_*`（Breusch-Godfreyと同じ）。
+
 ## 4. 未実装・未対応
 
-- 診断検定のうち、RESET・Jarque-Bera等（別メソッドとして順次追加。時間順が必要な検定は
+- 診断検定のうち、D'Agostino-Pearson等（別メソッドとして順次追加。時間順が必要な検定は
   時間列を必須引数とする、`docs/spec/inference-conventions.md`6章）
-- `breusch_pagan_test()`の元のBreusch-Pagan（1979）の`ESS/2`版（正規性を仮定する版）。必要になれば`studentize`引数で後方互換に追加できる
-- `white_test()`・`breusch_pagan_test()`・`breusch_godfrey_test()`のWLS・IV（`first_stage()`以外）への展開（WLSは残差が重み付きかどうかで意味が変わるため別途検討）
-- `predict()`の信頼区間・予測区間（点予測のみ対応。追加する場合は別メソッド、3.4節参照）
+- IVの構造方程式向けの事後診断（Pagan-Hall・Cumby-Huizinga等）。2SLSの残差は`X`と直交せずOLSの式が使えない。
+  OLSの6つの診断は、WLS（重み付き残差・重み付き`X`で検定する。`wls-spec.md`3.8節）と、`IVResults.first_stage()`の
+  `OLSResults`・`WLSResults`（元のデータを保持する）で使える
+- `predict()`の信頼区間・予測区間（`augment(interval=...)`で対応。`Series`を返す専用メソッド`predict_interval()`は未実装、3.5節参照）。
+  Logit・Probit・Tobitの区間（線形予測子と確率のどちらにデルタ法を使うか）も未対応
 - HACの完全なデータ依存バンド幅自動選択（Newey & West 1994）: 参照実装がなく数値照合手段がないため見送り
 - `SingularMatrix`のエラーメッセージを状況に応じて分岐させる（優先度低）

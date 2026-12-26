@@ -33,8 +33,9 @@ pub(crate) struct PanelMomentInput<'a> {
     pub(crate) df_model: usize,
     /// 検定する傾き係数の数`q`（構造式の係数の数`k`）。クラスター数・時点数が`q`を超えるかの検証に使う。
     pub(crate) n_slopes: usize,
-    /// entityのコード。`Cluster { groups: None }`のクラスター変数の既定。
-    pub(crate) entity: &'a GroupCodes,
+    /// `effects`の1つ目の列名。`Cluster { groups: None }`のエラーの案内に載せるだけで、
+    /// 計算には使わない。
+    pub(crate) entity_name: &'a str,
     /// 吸収した効果の次元（`effects`の順。1つ目が`entity`）。HC2・HC3のレバレッジ、クラスターの`K`、
     /// 2グループ退化の検査に使う。
     pub(crate) levels: &'a [&'a GroupCodes],
@@ -45,7 +46,54 @@ pub(crate) struct PanelMoment {
     /// `Ω̂`（l×l）。小標本補正込み。
     pub(crate) omega: Mat<f64>,
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。
-    pub(crate) dk_bandwidth_used: Option<usize>,
+    pub(crate) dk_bandwidth_used: Option<f64>,
+    /// `Cluster`のとき、クラスター数`G`。`Cluster`以外では`None`。
+    pub(crate) n_clusters: Option<usize>,
+}
+
+/// [`panel_moment_covariance`]が`Hc1`・`Cluster`の`Ω̂`に掛ける小標本補正と、`Cluster`のときのクラスター数`G`。
+/// `Ω̂`の外で補正済みの分散（FE-GMMのWindmeijer補正）を作る側が、同じ係数を掛けるために使う。`input`の
+/// `z`は行数だけを使い、`ztz`・`residuals`は使わない。
+///
+/// # Errors
+/// `Cluster`の事前検証は[`panel_moment_covariance`]と同じ。`Hc1`・`Cluster`以外は内部エラー。
+pub(crate) fn panel_moment_factor(
+    cov_type: &PanelCovType,
+    input: &PanelMomentInput<'_>,
+) -> Result<(f64, Option<usize>), PanelError> {
+    let PanelMomentInput {
+        z,
+        df_resid,
+        df_model,
+        n_slopes,
+        entity_name,
+        levels,
+        ..
+    } = *input;
+    let n = z.nrows();
+    match cov_type {
+        PanelCovType::Hc1 => Ok((n as f64 / df_resid as f64, None)),
+        PanelCovType::Cluster { groups } => {
+            let ClusterSetup {
+                n_groups,
+                k_correction,
+                ..
+            } = cluster_setup(
+                groups.as_ref(),
+                entity_name,
+                n,
+                df_model,
+                n_slopes,
+                true,
+                PanelStructure::FixedEffects { levels },
+            )?;
+            Ok((
+                cluster_correction(n_groups, n, k_correction),
+                Some(n_groups),
+            ))
+        }
+        _ => Err(CommonError::internal("this cov_type has no small-sample factor").into()),
+    }
 }
 
 /// `cov_type`に応じたモーメント条件の分散共分散行列`Ω̂`。傾き係数のWald検定をする前提で検証する。
@@ -55,7 +103,7 @@ pub(crate) struct PanelMoment {
 /// - `Hc2`・`Hc3`: レバレッジ`h = z̃'(Z̃'Z̃)⁻¹z̃`（`Z̃`のQR分解の行ノルムで求める）に吸収した効果のレバレッジ（`leverage_full`）を足す
 ///   （ダミーを操作変数に入れたときのハット行列の対角と一致する）。
 /// - `Cluster`: `(G/(G-1))((n-1)/(n-K)) Σ_g (Σ ẽ z̃)(Σ ẽ z̃)'`。
-/// - `Dk`: `T/(T-1) × (n-1)/(n-K)` と、時点ごとのスコアの和へのBartlettカーネル和。`K = df_model`。
+/// - `Dk`: `T/(T-1) × (n-1)/(n-K)` と、時点ごとのスコアの和へのカーネル和。`K = df_model`。
 ///
 /// # Errors
 /// - `Cluster`・`Dk`の事前検証は`panel_cov_params`と同じ
@@ -71,7 +119,7 @@ pub(crate) fn panel_moment_covariance(
         df_resid,
         df_model,
         n_slopes,
-        entity,
+        entity_name,
         levels,
     } = *input;
     let structure = PanelStructure::FixedEffects { levels };
@@ -79,6 +127,7 @@ pub(crate) fn panel_moment_covariance(
     let plain = |omega: Mat<f64>| PanelMoment {
         omega,
         dk_bandwidth_used: None,
+        n_clusters: None,
     };
 
     match cov_type {
@@ -116,7 +165,7 @@ pub(crate) fn panel_moment_covariance(
                 k_correction,
             } = cluster_setup(
                 groups.as_ref(),
-                entity,
+                entity_name,
                 n,
                 df_model,
                 n_slopes,
@@ -125,11 +174,13 @@ pub(crate) fn panel_moment_covariance(
             )?;
             let (s_hat, _) = cluster_meat(group_codes, l, |i, a| residuals[i] * (*z.get(i, a)));
             let correction = cluster_correction(n_groups, n, k_correction);
-            Ok(plain(Mat::from_fn(l, l, |i, j| {
-                correction * (*s_hat.get(i, j))
-            })))
+            Ok(PanelMoment {
+                n_clusters: Some(n_groups),
+                ..plain(Mat::from_fn(l, l, |i, j| correction * (*s_hat.get(i, j))))
+            })
         }
         PanelCovType::Dk {
+            kernel,
             bandwidth,
             time: dk_time,
         } => {
@@ -139,18 +190,19 @@ pub(crate) fn panel_moment_covariance(
                 bandwidth: bw,
             } = dk_setup(
                 dk_time,
-                *bandwidth,
+                (*kernel, *bandwidth),
                 n,
                 n_slopes,
                 true,
                 structure,
                 Stage::OverallWaldTest,
             )?;
-            let s_hat = panel_driscoll_kraay_meat(z, residuals, time_codes, bw);
+            let s_hat = panel_driscoll_kraay_meat(z, residuals, time_codes, *kernel, bw);
             let scale = driscoll_kraay_scale(n, t_periods, df_model);
             Ok(PanelMoment {
                 omega: Mat::from_fn(l, l, |i, j| scale * (*s_hat.get(i, j))),
                 dk_bandwidth_used: Some(bw),
+                n_clusters: None,
             })
         }
     }
@@ -160,6 +212,7 @@ pub(crate) fn panel_moment_covariance(
 mod tests {
     use super::*;
     use crate::panel::common::TimeKeys;
+    use crate::shared::kernel::HacKernel;
 
     /// 6行・2列の`Z̃`と、2個体（3行ずつ）。
     fn fixture() -> (Mat<f64>, Mat<f64>, Vec<f64>, GroupCodes) {
@@ -174,7 +227,6 @@ mod tests {
         z: &'a Mat<f64>,
         ztz: &'a Mat<f64>,
         residuals: &'a [f64],
-        entity: &'a GroupCodes,
         n_slopes: usize,
         levels: &'a [&'a GroupCodes],
     ) -> PanelMomentInput<'a> {
@@ -185,9 +237,42 @@ mod tests {
             df_resid: 3,
             df_model: 3,
             n_slopes,
-            entity,
+            entity_name: "entity",
             levels,
         }
+    }
+
+    /// `panel_moment_factor`は、`Ω̂`の`Hc1`・`Cluster`が掛ける係数と同じ（補正なしのmeatと比べる）。
+    #[test]
+    fn the_factor_is_the_one_applied_to_omega() {
+        let (z, ztz, residuals, entity) = fixture();
+        let levels = [&entity];
+        let moment = input(&z, &ztz, &residuals, 1, &levels);
+        let plain: Vec<f64> = residuals.iter().map(|r| r.abs()).collect();
+        let cluster = PanelCovType::Cluster {
+            groups: Some(entity.clone()),
+        };
+        for (cov_type, unscaled) in [
+            (PanelCovType::Hc1, hc_meat(&z, &plain)),
+            (
+                cluster,
+                cluster_meat(&entity, 2, |i, a| residuals[i] * (*z.get(i, a))).0,
+            ),
+        ] {
+            let omega = panel_moment_covariance(&cov_type, &moment).unwrap();
+            let (factor, n_clusters) = panel_moment_factor(&cov_type, &moment).unwrap();
+            assert_eq!(n_clusters, omega.n_clusters);
+            for i in 0..2 {
+                for j in 0..2 {
+                    let expected = factor * *unscaled.get(i, j);
+                    assert!(
+                        (*omega.omega.get(i, j) - expected).abs() <= 1e-12 * expected.abs(),
+                        "{cov_type:?} ({i},{j})"
+                    );
+                }
+            }
+        }
+        assert!(panel_moment_factor(&PanelCovType::Classical, &moment).is_err());
     }
 
     /// 2期間しかない個体の中でだけ動く操作変数は、その個体の2行の（吸収した効果込みの）レバレッジを1にし、
@@ -211,7 +296,7 @@ mod tests {
         let ztz = z.transpose() * &z;
         let residuals = [0.3, -0.3, 0.1, -0.4, 0.25, 0.05, -0.01];
         let levels = [&entity];
-        let input = input(&z, &ztz, &residuals, &entity, 2, &levels);
+        let input = input(&z, &ztz, &residuals, 2, &levels);
         for cov_type in [PanelCovType::Hc2, PanelCovType::Hc3] {
             assert!(matches!(
                 panel_moment_covariance(&cov_type, &input),
@@ -232,8 +317,10 @@ mod tests {
 
         // 個体2つ・`q = 2`は`G <= q`。
         let rejected = panel_moment_covariance(
-            &PanelCovType::Cluster { groups: None },
-            &input(&z, &ztz, &e, &entity, 2, &levels),
+            &PanelCovType::Cluster {
+                groups: Some(entity.clone()),
+            },
+            &input(&z, &ztz, &e, 2, &levels),
         );
         assert!(matches!(
             rejected,
@@ -245,17 +332,20 @@ mod tests {
         let time =
             TimeKeys::lexicographic(["0", "1", "2", "0", "1", "2"].map(String::from).to_vec());
         let dk = |bandwidth| PanelCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth,
             time: time.clone(),
         };
-        let ok = panel_moment_covariance(&dk(Some(1)), &input(&z, &ztz, &e, &entity, 1, &levels))
-            .unwrap();
-        assert_eq!(ok.dk_bandwidth_used, Some(1));
+        let ok = panel_moment_covariance(&dk(Some(1.0)), &input(&z, &ztz, &e, 1, &levels)).unwrap();
+        assert_eq!(ok.dk_bandwidth_used, Some(1.0));
         let bad_bandwidth =
-            panel_moment_covariance(&dk(Some(3)), &input(&z, &ztz, &e, &entity, 1, &levels));
+            panel_moment_covariance(&dk(Some(3.0)), &input(&z, &ztz, &e, 1, &levels));
         assert_eq!(
             bad_bandwidth.err(),
-            Some(PanelError::InvalidDkBandwidth { bandwidth: 3, t: 3 })
+            Some(PanelError::InvalidDkBandwidth {
+                bandwidth: 3.0,
+                t: 3
+            })
         );
     }
 }

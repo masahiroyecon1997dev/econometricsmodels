@@ -5901,7 +5901,7 @@
     "method": "ols",
     "purpose": "R（lm + sandwich）による、係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャols_crosscheck.jsonと同じケース。",
     "source_fixture": "ols_crosscheck.json",
-    "generated_at": "2026-10-31T03:03:28.056881+00:00",
+    "generated_at": "2026-12-26T02:37:14.059335+00:00",
     "r_version": "4.5.3",
     "sandwich_version": "3.1.3",
     "lmtest_version": "0.9.40"

@@ -1,16 +1,18 @@
-"""Logit/Probit/Tobitの`*Options`の共通フィールドの整合性テスト。
+"""Logit/Probit/Tobit/OrderedLogit/OrderedProbitの`*Options`の共通フィールドの整合性テスト。
 
-3つのpyclassは共通のフィールド群（`cov_type`〜`raise_on_non_convergence`）を
+これらのpyclassは共通のフィールド群（`cov_type`〜`raise_on_non_convergence`）を
 それぞれ独立に宣言している（共通化しない設計判断、`engine_pybind/src/nonlinear/
 CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラスだけ直し忘れると、
 クラス間で署名・既定値・setter・docがずれる。このテストはそのずれを検出する。
 値の正しさ（バリデーション等）は`test_option_types.py`等が見る。
 
 - Logit ≡ Probit（クラス名以外は完全一致）。
-- Tobit = Logit + `lower`/`upper`（末尾）。次の2つのdocだけは意図的に異なるため、
-  その差だけを許す。`include_intercept`はTobitが「設計行列の特異性」、
-  Logit/Probitが「ヘッセ行列の特異性」。`tol`はLogit/Probitだけが、完全分離の近くで
-  bfgs/lbfgsとnewtonの一致が悪くなる目安を述べる（Tobitには分離が無い）。
+- Tobit = Logit + `lower`/`upper`（末尾）。`tol`のdocだけは意図的に異なるため、
+  その差だけを許す（参照する定義ページと、次の目安）。Logit/Probitだけが、完全分離の近くでbfgs/lbfgsとnewtonの
+  一致が悪くなる目安を述べる（Tobitには分離が無い）。
+- OrderedLogit = OrderedProbit = Logit − `include_intercept`（閾値が切片の役割をするので
+  持たない）。`tol`のdocはTobitと同じ文面（分離の近くの一致の目安を述べない）で、
+  bfgs/lbfgsとnewtonの差の目安の数値だけが手法ごとの実測値。
 - 比較は`{クラス名: 値}`の辞書で行い、失敗時にどのクラスがずれたか分かるようにする。
 """
 
@@ -20,16 +22,30 @@ import inspect
 from typing import Any
 
 import pytest
-from econometricsmodels import LogitOptions, ProbitOptions, TobitOptions
+from econometricsmodels import (
+    LogitOptions,
+    OrderedLogitOptions,
+    OrderedProbitOptions,
+    ProbitOptions,
+    TobitOptions,
+)
 
 BASE_CLASSES = (LogitOptions, ProbitOptions)
 ALL_CLASSES = (LogitOptions, ProbitOptions, TobitOptions)
 TOBIT_ONLY = ("lower", "upper")
-# docが意図的に手法ごとに異なる共通フィールドと、その差（Logit側の語句, Tobit側の語句）。
+# `tol`のdocが参照する定義ページ。Tobitは内部のパラメータ化が違うので自分のページを指す。
+SHARED_TOL_REFERENCE = (
+    'see "Solvers and convergence" in the definitions of Logit, '
+    "OrderedLogit or OrderedProbit"
+)
+TOBIT_TOL_REFERENCE = 'see "Model and estimator" in the definitions of Tobit'
+# docが意図的に手法ごとに異なる共通フィールドと、その差（Logit側の語句, Tobit側の語句の組）。
 # 比較は空白を1つに畳んで行う（折り返しの位置は語句の長さで変わるため）。
 DOC_DIFFERS_BY_DESIGN = {
-    "include_intercept": ("Hessian", "design matrix"),
-    "tol": (" (about `2e-6` near separation)", ""),
+    "tol": (
+        (" (about `2e-6` near separation)", ""),
+        (SHARED_TOL_REFERENCE, TOBIT_TOL_REFERENCE),
+    ),
 }
 NEWTON_TOL = 1e-6
 NON_NEWTON_TOL = 1e-8
@@ -229,13 +245,15 @@ def test_field_docs_match_across_classes(name: str) -> None:
 @pytest.mark.parametrize("name", DOC_DIFFERS_BY_DESIGN)
 def test_docs_differ_only_by_the_intended_words(name: str) -> None:
     # 意図した語句の差だけを許し、それ以外の乖離は検出する
-    logit_word, tobit_word = DOC_DIFFERS_BY_DESIGN[name]
     logit, probit, tobit = (
         " ".join(getattr(cls, name).__doc__.split()) for cls in ALL_CLASSES
     )
     assert logit == probit
-    assert logit_word in logit
-    assert logit.replace(logit_word, tobit_word) == tobit
+    expected = logit
+    for logit_word, tobit_word in DOC_DIFFERS_BY_DESIGN[name]:
+        assert logit_word in expected
+        expected = expected.replace(logit_word, tobit_word)
+    assert expected == tobit
     assert logit != tobit
 
 
@@ -264,3 +282,102 @@ def test_repr_lists_shared_fields_in_the_same_order() -> None:
     shared_prefix = logit.removesuffix(")")
     assert tobit.startswith(shared_prefix + ", lower=")
     assert tobit.endswith(")")
+
+
+# ── 順序モデル（Logitから`include_intercept`を除いたもの）─────────────
+
+ORDERED_CLASSES = (OrderedLogitOptions, OrderedProbitOptions)
+ORDERED_IDS = [cls.__name__ for cls in ORDERED_CLASSES]
+ORDERED_ABSENT = ("include_intercept",)
+
+
+def _ordered_shared_names() -> list[str]:
+    return [n for n in _shared_names() if n not in ORDERED_ABSENT]
+
+
+def _pair(ordered_cls: type, fn: Any) -> dict[str, Any]:
+    """Logitと順序モデルのクラスに`fn`を適用した結果。"""
+    return {cls.__name__: fn(cls) for cls in (LogitOptions, ordered_cls)}
+
+
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_signature_is_logit_signature_without_intercept(
+    ordered_cls: type,
+) -> None:
+    ordered = _params(ordered_cls)
+    logit = _params(LogitOptions)
+    assert list(ordered) == _ordered_shared_names()
+    for name, param in ordered.items():
+        assert logit[name] == param
+    for name in ORDERED_ABSENT:
+        assert not hasattr(ordered_cls, name)
+
+
+@pytest.mark.parametrize("name", _ordered_shared_names())
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_defaults_and_setters_match_logit(
+    ordered_cls: type, name: str
+) -> None:
+    _assert_all_equal(_pair(ordered_cls, lambda cls: getattr(cls(), name)))
+    _assert_all_equal(
+        _pair(ordered_cls, lambda cls: _probe_outcomes(cls, name))
+    )
+    obj = ordered_cls()
+    before = _attrs(obj, _ordered_shared_names())
+    value = _non_default_value(name, before[name])
+    setattr(obj, name, value)
+    after = _attrs(obj, _ordered_shared_names())
+    assert after == {**before, name: value}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [{}, {"solver": "BFGS"}, {"solver": "lbfgs"}, {"tol": 1e-3}],
+    ids=str,
+)
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_constructor_resolution_matches_logit(
+    ordered_cls: type, kwargs: dict[str, Any]
+) -> None:
+    names = _ordered_shared_names()
+    _assert_all_equal(
+        _pair(ordered_cls, lambda cls: _attrs(cls(**kwargs), names))
+    )
+
+
+# 順序モデルの`tol`のdocで、Tobitの文面と意図的に違う語句（Tobit側の語句と、手法ごとの語句）。
+# `bfgs`/`lbfgs`と`newton`の差の目安は、手法ごとに検証シナリオで測った値（OrderedLogitは
+# 最大4.5e-7、OrderedProbitは最大2.4e-7。OrderedProbitはTobitと同じ語句になる）。
+TOBIT_TOL_DOC_WORD = "`2e-7`"
+ORDERED_TOL_DOC_WORDS = {
+    OrderedLogitOptions: "`5e-7`",
+    OrderedProbitOptions: "`2e-7`",
+}
+
+
+@pytest.mark.parametrize("name", _ordered_shared_names())
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_field_docs_match(ordered_cls: type, name: str) -> None:
+    # `tol`は分離の近くの目安を述べないTobitの文面（差の目安の数値と、参照する定義ページ
+    # だけが違う）、それ以外はLogitと同じ
+    ordered = getattr(ordered_cls, name).__doc__
+    if name == "tol":
+        tobit = " ".join(TobitOptions.tol.__doc__.split())
+        assert TOBIT_TOL_DOC_WORD in tobit
+        assert TOBIT_TOL_REFERENCE in tobit
+        expected = tobit.replace(
+            TOBIT_TOL_DOC_WORD, ORDERED_TOL_DOC_WORDS[ordered_cls]
+        ).replace(TOBIT_TOL_REFERENCE, SHARED_TOL_REFERENCE)
+        assert " ".join(ordered.split()) == expected
+    else:
+        assert ordered == getattr(LogitOptions, name).__doc__
+
+
+@pytest.mark.parametrize("ordered_cls", ORDERED_CLASSES, ids=ORDERED_IDS)
+def test_ordered_repr_is_logit_repr_without_intercept(
+    ordered_cls: type,
+) -> None:
+    logit = repr(LogitOptions()).replace("LogitOptions", "Options", 1)
+    ordered = repr(ordered_cls()).replace(ordered_cls.__name__, "Options", 1)
+    assert ordered == logit.replace("include_intercept=True, ", "")
+    assert ordered_cls.__module__ == LogitOptions.__module__

@@ -18,6 +18,8 @@ from econometricsmodels import (
     IVOptions,
     LogitOptions,
     OLSOptions,
+    OrderedLogitOptions,
+    OrderedProbitOptions,
     ProbitOptions,
     REOptions,
     TobitOptions,
@@ -51,12 +53,19 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
     LogitOptions: _COMMON_MLE,
     ProbitOptions: _COMMON_MLE,
     TobitOptions: {**_COMMON_MLE, "lower": -1.5, "upper": 2.5},
+    OrderedLogitOptions: {
+        k: v for k, v in _COMMON_MLE.items() if k != "include_intercept"
+    },
+    OrderedProbitOptions: {
+        k: v for k, v in _COMMON_MLE.items() if k != "include_intercept"
+    },
     FEOptions: {
         "cov_type": "dk",
         "confidence_level": 0.9,
         "cluster": "g",
         "dk_time": "t",
         "dk_bandwidth": 2,
+        "dk_kernel": "qs",
         "tol": 1e-8,
         "max_iter": 500,
     },
@@ -67,6 +76,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "cluster": "g",
         "dk_time": "t",
         "dk_bandwidth": 2,
+        "dk_kernel": "qs",
         "gmm_type": "iterated",
         "gmm_weight_type": "robust",
         "gmm_max_iter": 7,
@@ -74,6 +84,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "raise_on_non_convergence": False,
         "tol": 1e-8,
         "max_iter": 500,
+        "windmeijer": True,
     },
     REOptions: {
         "cov_type": "dk",
@@ -81,12 +92,17 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "cluster": "g",
         "dk_time": "t",
         "dk_bandwidth": 2,
+        "dk_kernel": "qs",
         "variance_method": "amemiya",
+        "tol": 1e-8,
+        "max_iter": 500,
+        "null_model": True,
     },
     IVOptions: {
         "estimator": "gmm",
         "cov_type": "hac",
         "include_intercept": False,
+        "weight": "w",
         "confidence_level": 0.9,
         "cluster": "g",
         "hac_lags": 3,
@@ -96,6 +112,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "gmm_max_iter": 7,
         "gmm_tol": 1e-4,
         "raise_on_non_convergence": False,
+        "windmeijer": True,
     },
 }
 CLASSES = list(NON_DEFAULT_KWARGS)
@@ -177,10 +194,16 @@ def test_repr_lists_fields_in_signature_order(cls: type) -> None:
 
 def test_re_options_field_order_matches_fe_options():
     """`REOptions`のフィールドの並びは`FEOptions`と同じ（`confidence_level`の次が
-    `cluster`、`dk_time`）。REだけの`variance_method`は末尾に置く（共通のフィールドの並びを保つ）。
-    並びは`repr`の出力順とAPIページの表示順に現れる。"""
+    `cluster`、`dk_time`）。REだけの`variance_method`は共通の推論の設定の後ろに置き、その後ろに
+    交互射影の`tol`・`max_iter`、末尾にモデルの形を変える`null_model`。並びは`repr`の出力順と
+    APIページの表示順に現れる。"""
     re_names = list(inspect.signature(REOptions).parameters)
     fe_names = list(inspect.signature(FEOptions).parameters)
-    # `tol`・`max_iter`はFEの不均衡な2-wayの交互射影だけの設定（REにはない）。
     shared = [n for n in fe_names if n not in ("tol", "max_iter")]
-    assert re_names == [*shared, "variance_method"]
+    assert re_names == [
+        *shared,
+        "variance_method",
+        "tol",
+        "max_iter",
+        "null_model",
+    ]

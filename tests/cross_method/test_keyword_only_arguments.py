@@ -29,11 +29,16 @@ from econometricsmodels import (
     FEIV,
     IV,
     OLS,
+    WLS,
     FEIVOptions,
     IVOptions,
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     REOptions,
     Tobit,
     TobitOptions,
@@ -129,6 +134,8 @@ _ESTIMATORS = (
     "Logit",
     "Probit",
     "Tobit",
+    "OrderedLogit",
+    "OrderedProbit",
     "FE",
     "FEIV",
     "FEIV",
@@ -141,11 +148,35 @@ _RESULT_METHODS = {
         "white_test",
         "breusch_pagan_test",
         "breusch_godfrey_test",
+        "jarque_bera_test",
+        "reset_test",
+        "durbin_watson_test",
     ),
-    "WLSResults": ("predict", "augment"),
+    "WLSResults": (
+        "predict",
+        "augment",
+        "white_test",
+        "breusch_pagan_test",
+        "breusch_godfrey_test",
+        "jarque_bera_test",
+        "reset_test",
+        "durbin_watson_test",
+    ),
     "LogitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "ProbitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "TobitResults": ("predict", "augment", "marginal_effects"),
+    "OrderedLogitResults": (
+        "predict",
+        "augment",
+        "pred_table",
+        "marginal_effects",
+    ),
+    "OrderedProbitResults": (
+        "predict",
+        "augment",
+        "pred_table",
+        "marginal_effects",
+    ),
     "IVResults": (
         "cragg_donald",
         "kleibergen_paap",
@@ -186,6 +217,12 @@ def ols_result(frame: pl.DataFrame):
 
 
 @pytest.fixture(scope="module")
+def wls_result(frame: pl.DataFrame):
+    weighted = frame.with_columns(w=(pl.col("t") + 1).cast(pl.Float64))
+    return WLS(weighted, "y", ["x1", "x2"], "w").fit()
+
+
+@pytest.fixture(scope="module")
 def logit_result(frame: pl.DataFrame):
     return Logit(frame, "y01", ["x1", "x2"]).fit()
 
@@ -193,6 +230,16 @@ def logit_result(frame: pl.DataFrame):
 @pytest.fixture(scope="module")
 def tobit_result(frame: pl.DataFrame):
     return Tobit(frame, "yc", ["x1", "x2"]).fit()
+
+
+@pytest.fixture(scope="module")
+def ordered_logit_result(frame: pl.DataFrame):
+    return OrderedLogit(frame, "yo", ["x1", "x2"]).fit()
+
+
+@pytest.fixture(scope="module")
+def ordered_probit_result(frame: pl.DataFrame):
+    return OrderedProbit(frame, "yo", ["x1", "x2"]).fit()
 
 
 @pytest.fixture(scope="module")
@@ -235,6 +282,8 @@ def test_options_reject_positional_arguments() -> None:
         lambda: FEIVOptions("hc1"),
         lambda: LogitOptions("hc1", True),
         lambda: TobitOptions("hc1"),
+        lambda: OrderedLogitOptions("hc1"),
+        lambda: OrderedProbitOptions("hc1"),
         lambda: REOptions("cluster"),
     ):
         with pytest.raises(TypeError, match="positional"):
@@ -273,23 +322,35 @@ def test_estimators_reject_positional_options(frame: pl.DataFrame) -> None:
 def test_result_methods_reject_positional_arguments(
     frame: pl.DataFrame,
     ols_result,
+    wls_result,
     logit_result,
     tobit_result,
+    ordered_logit_result,
+    ordered_probit_result,
     iv_result,
     fe_iv_result,
     fe_iv_gmm_result,
 ) -> None:
     new_data = frame.select("x1", "x2")
     for call in (
-        lambda: ols_result.predict(new_data),
+        lambda: ols_result.predict(new_data).to_list(),
         lambda: ols_result.augment(new_data),
         lambda: ols_result.white_test("f"),
         lambda: ols_result.breusch_pagan_test(["x1"]),
         lambda: ols_result.breusch_godfrey_test("t", 1, "f"),
+        lambda: wls_result.white_test("f"),
+        lambda: wls_result.breusch_pagan_test(["x1"]),
+        lambda: wls_result.breusch_godfrey_test("t", 1, "f"),
         lambda: logit_result.pred_table(0.9),
         lambda: logit_result.marginal_effects("mean"),
-        lambda: tobit_result.predict(new_data),
+        lambda: tobit_result.predict(new_data).to_list(),
         lambda: tobit_result.marginal_effects("mean"),
+        lambda: ordered_logit_result.predict(new_data).to_list(),
+        lambda: ordered_logit_result.augment(new_data),
+        lambda: ordered_logit_result.marginal_effects("mean"),
+        lambda: ordered_probit_result.predict(new_data).to_list(),
+        lambda: ordered_probit_result.augment(new_data),
+        lambda: ordered_probit_result.marginal_effects("mean"),
         lambda: iv_result.effective_f(0.05),
         lambda: iv_result.c_stat(["x1"]),
         lambda: fe_iv_result.effective_f(0.05),

@@ -3,6 +3,7 @@
 use crate::linear::common::resolve_cov_type;
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{extract_f64_column, extract_f64_columns};
+use crate::shared::errors::internal_error;
 use crate::shared::validation::{
     RoleValue, validate_no_const_collision, validate_no_duplicate_roles,
     validate_no_duplicate_within_role, validate_role_non_empty,
@@ -14,7 +15,7 @@ use pyo3::prelude::*;
 
 use super::error::iv_error_to_pyerr;
 use super::gmm_setup::{GmmSetup, resolve_gmm_setup};
-use super::option_values::{IvEstimator, check_iv_options, parse_iv_option_values};
+use super::option_values::{GmmKind, IvEstimator, check_iv_options, parse_iv_option_values};
 use super::options::IVOptions;
 
 /// [`build_iv_input`]が返す、推定の分岐に必要な情報。
@@ -29,11 +30,29 @@ pub(crate) struct IvPlan {
 #[derive(Debug)]
 pub(crate) struct BuiltIvInput {
     pub(crate) input: IvInput,
-    /// エンジンに渡す`cov_type`（`cluster`のグループや`hac`の時点順位を持つ）。
-    pub(crate) cov_type: EngineCovType,
+    /// エンジンに渡す`cov_type`（`cluster`のグループや`hac`の時点順位を持つ）。`needs_cov_type=false`の
+    /// 重み行列を持つGMMでは列を抽出しないので`None`。読むときは[`BuiltIvInput::cov_type`]を使う。
+    cov_type: Option<EngineCovType>,
     /// `IVResult.cov_type`に格納する正規形（小文字）の名前。
     pub(crate) cov_type_name: String,
     pub(crate) plan: IvPlan,
+}
+
+impl BuiltIvInput {
+    /// エンジンに渡す`cov_type`。`needs_cov_type=false`で抽出しなかったときは到達不能で`INTERNAL_ERROR`。
+    pub(crate) fn cov_type(&self) -> PyResult<&EngineCovType> {
+        self.cov_type
+            .as_ref()
+            .ok_or_else(|| internal_error("the cov_type of an IV input was not extracted"))
+    }
+
+    /// [`BuiltIvInput::cov_type`]を所有権ごと取り出す（`fit()`が、観測数に比例する`cov_type`のコードを
+    /// コピーせずエンジンに移すため）。取り出した後は`None`になる。
+    pub(crate) fn take_cov_type(&mut self) -> PyResult<EngineCovType> {
+        self.cov_type
+            .take()
+            .ok_or_else(|| internal_error("the cov_type of an IV input was not extracted"))
+    }
 }
 
 /// Pythonから渡された `data` / `y` / `x_exog` / `x_endog` / `instruments` / `options` を
@@ -75,6 +94,26 @@ pub(crate) fn build_iv_input(
     instruments: Vec<String>,
     options: &IVOptions,
 ) -> PyResult<BuiltIvInput> {
+    build_iv_input_with(df, y, x_exog, x_endog, instruments, options, true)
+}
+
+/// [`build_iv_input`]の本体。`needs_cov_type=false`で、重み行列を持つGMM（`two_step`・`iterated`）のとき、
+/// `cov_type`の列（`cluster`・`hac_time`）を抽出せず`BuiltIvInput::cov_type`を`None`にする
+/// （`c_stat`はGMMの重みだけを使い、`cov_type`は使わない）。2SLSと`one_step`は重みを`cov_type`から作るので、
+/// `needs_cov_type`によらず抽出する。
+///
+/// # Errors
+/// [`build_iv_input`]と同じ。ただし`needs_cov_type=false`の重み行列を持つGMMでは、`cov_type`の列に起因する
+/// エラーを返さない（`fit()`で検証済みの入力に対してだけ呼ぶこと）。
+pub(crate) fn build_iv_input_with(
+    df: &DataFrame,
+    y: String,
+    x_exog: Vec<String>,
+    x_endog: Vec<String>,
+    instruments: Vec<String>,
+    options: &IVOptions,
+    needs_cov_type: bool,
+) -> PyResult<BuiltIvInput> {
     // DataFrameを見ない検査を先に行う。報告順は`docs/guide/validation.md`
     // 「Order in which errors are reported」: オプションの値（`estimator` → `cov_type` →
     // `gmm_type` → `gmm_weight_type`）→ オプションの組合せ → ロール構造 → `y`/`x`の列 →
@@ -105,6 +144,13 @@ pub(crate) fn build_iv_input(
         ("x_endog", RoleValue::Multi(&x_endog)),
         ("instruments", RoleValue::Multi(&instruments)),
     ])?;
+    // 重みの列は`y`とだけ照合する（`x_exog`・`x_endog`・`instruments`に含めてよい。WLSと同じ）。
+    if let Some(weight) = options.weight.as_deref() {
+        validate_no_duplicate_roles(&[
+            ("y", RoleValue::Single(&y)),
+            ("weight", RoleValue::Single(weight)),
+        ])?;
+    }
     validate_no_duplicate_within_role("x_exog", &x_exog)?;
     validate_no_duplicate_within_role("x_endog", &x_endog)?;
     validate_no_duplicate_within_role("instruments", &instruments)?;
@@ -129,14 +175,26 @@ pub(crate) fn build_iv_input(
     let instrument_columns =
         extract_f64_columns(df, &instruments, ColumnSource::new("instruments", "data"))?;
 
+    // ── 重みの列（`weight`を指定したときのみ）。0以下の重みの検証はengineが行う ─────
+    let weight_column = options
+        .weight
+        .as_deref()
+        .map(|weight| extract_f64_column(df, weight, ColumnSource::new("weight", "data")))
+        .transpose()?;
+
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ）─────────────
-    let cov_type = resolve_cov_type(
-        df,
-        values.cov,
-        options.cluster.as_deref(),
-        options.hac_lags,
-        options.hac_time.as_deref(),
-    )?;
+    let skip_cov_type = !needs_cov_type && values.is_gmm() && values.gmm_type != GmmKind::OneStep;
+    let cov_type = if skip_cov_type {
+        None
+    } else {
+        Some(resolve_cov_type(
+            df,
+            values.cov,
+            options.cluster.as_deref(),
+            options.hac_lags,
+            options.hac_time.as_deref(),
+        )?)
+    };
     // 重み行列の列（`estimator="gmm"`のみ）も、エンジンの検査より前に抽出する。
     let gmm = if values.is_gmm() {
         Some(resolve_gmm_setup(df, options, &values)?)
@@ -144,17 +202,32 @@ pub(crate) fn build_iv_input(
         None
     };
 
-    let input = IvInput::from_columns(
-        &y_slice,
-        &x_exog_columns,
-        x_exog,
-        &x_endog_columns,
-        x_endog,
-        &instrument_columns,
-        instruments,
-        options.include_intercept,
-        y,
-    )
+    let input = match (&weight_column, options.weight.as_ref()) {
+        (Some(weights), Some(weight_name)) => IvInput::from_columns_weighted(
+            &y_slice,
+            &x_exog_columns,
+            x_exog,
+            &x_endog_columns,
+            x_endog,
+            &instrument_columns,
+            instruments,
+            options.include_intercept,
+            y,
+            weights,
+            weight_name.clone(),
+        ),
+        _ => IvInput::from_columns(
+            &y_slice,
+            &x_exog_columns,
+            x_exog,
+            &x_endog_columns,
+            x_endog,
+            &instrument_columns,
+            instruments,
+            options.include_intercept,
+            y,
+        ),
+    }
     .map_err(iv_error_to_pyerr)?;
 
     let plan = IvPlan {
@@ -211,7 +284,7 @@ mod tests {
         assert_eq!(input.k_exog(), 2); // const + x1
         assert_eq!(input.k_endog(), 1);
         assert_eq!(input.k_instruments(), 2);
-        assert_eq!(cov_type, EngineCovType::Classical);
+        assert_eq!(cov_type, Some(EngineCovType::Classical));
         assert_eq!(cov_type_name, "classical");
         assert_eq!(plan.estimator.name(), "2sls");
         assert!(plan.gmm.is_none());
@@ -536,14 +609,14 @@ mod tests {
 
         assert_eq!(
             cov_type,
-            EngineCovType::Cluster {
+            Some(EngineCovType::Cluster {
                 groups: Some(GroupCodes::from_labels_without_keys(&[
                     "a".to_string(),
                     "a".to_string(),
                     "b".to_string(),
                     "b".to_string()
                 ]))
-            }
+            })
         );
     }
 
@@ -593,11 +666,150 @@ mod tests {
 
         assert_eq!(
             cov_type,
-            EngineCovType::Hac {
+            Some(EngineCovType::Hac {
                 lags: Some(1),
                 // 値ではなく昇順の位置（順位）をエンジンに渡す。
                 time_order: vec![2.0, 0.0, 3.0, 1.0],
-            }
+            })
         );
+    }
+
+    fn weighted_df() -> DataFrame {
+        df!(
+            "y" => [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            "x1" => [2.0, 4.0, 1.0, 5.0, 3.0, 6.0],
+            "endog1" => [5.0, 4.0, 3.0, 6.0, 2.0, 1.0],
+            "z1" => [2.0, 1.0, 4.0, 3.0, 6.0, 5.0],
+            "z2" => [1.0, 3.0, 2.0, 5.0, 4.0, 6.0],
+            "w" => [0.5, 1.0, 2.0, 4.0, 1.5, 3.0],
+        )
+        .unwrap()
+    }
+
+    fn build_weighted(df: &DataFrame, options: &IVOptions) -> PyResult<BuiltIvInput> {
+        build_iv_input(
+            df,
+            "y".to_string(),
+            vec!["x1".to_string()],
+            vec!["endog1".to_string()],
+            vec!["z1".to_string(), "z2".to_string()],
+            options,
+        )
+    }
+
+    #[test]
+    fn build_iv_input_scales_the_data_by_the_square_root_of_the_weight() {
+        let df = weighted_df();
+        let mut options = default_options();
+        options.weight = Some("w".to_string());
+        let BuiltIvInput { input, .. } = build_weighted(&df, &options).unwrap();
+        let sqrt_weights = input.sqrt_weights().unwrap();
+        assert_eq!(sqrt_weights[3], 2.0);
+        // 切片列も`sqrt(w)`倍される。
+        assert_eq!(*input.x_exog().get(3, 0), 2.0);
+        assert_eq!(*input.y().get(3, 0), 8.0);
+    }
+
+    #[test]
+    fn build_iv_input_without_a_weight_keeps_the_data_unscaled() {
+        let BuiltIvInput { input, .. } =
+            build_weighted(&weighted_df(), &default_options()).unwrap();
+        assert!(input.sqrt_weights().is_none());
+        assert_eq!(*input.x_exog().get(3, 0), 1.0);
+    }
+
+    #[test]
+    fn build_iv_input_returns_error_when_the_weight_is_the_outcome() {
+        let mut options = default_options();
+        options.weight = Some("y".to_string());
+        assert!(build_weighted(&weighted_df(), &options).is_err());
+    }
+
+    #[test]
+    fn build_iv_input_accepts_a_weight_that_is_also_a_regressor() {
+        let df = weighted_df();
+        let mut options = default_options();
+        options.weight = Some("x1".to_string());
+        assert!(build_weighted(&df, &options).is_ok());
+    }
+
+    #[test]
+    fn build_iv_input_returns_error_for_a_missing_or_non_positive_weight() {
+        let mut options = default_options();
+        options.weight = Some("nope".to_string());
+        assert!(build_weighted(&weighted_df(), &options).is_err());
+
+        let df = df!(
+            "y" => [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            "x1" => [2.0, 4.0, 1.0, 5.0, 3.0, 6.0],
+            "endog1" => [5.0, 4.0, 3.0, 6.0, 2.0, 1.0],
+            "z1" => [2.0, 1.0, 4.0, 3.0, 6.0, 5.0],
+            "z2" => [1.0, 3.0, 2.0, 5.0, 4.0, 6.0],
+            "w" => [0.5, 1.0, 0.0, 4.0, 1.5, 3.0],
+        )
+        .unwrap();
+        options.weight = Some("w".to_string());
+        assert!(build_weighted(&df, &options).is_err());
+    }
+
+    #[test]
+    fn data_columns_include_the_weight_column() {
+        let mut options = default_options();
+        options.weight = Some("w".to_string());
+        options.cluster = Some("g".to_string());
+        assert_eq!(
+            options.data_columns(),
+            vec!["w".to_string(), "g".to_string()]
+        );
+    }
+
+    /// `build_iv_input_with`の`needs_cov_type=false`が、重み行列を持つGMMだけ`cov_type`の列を読まない。
+    fn missing_cluster_options(estimator: &str, gmm_type: Option<&str>) -> IVOptions {
+        let mut options = default_options();
+        options.estimator = estimator.to_string();
+        options.gmm_type = gmm_type.map(str::to_string);
+        options.cov_type = "cluster".to_string();
+        options.cluster = Some("nope".to_string());
+        if gmm_type.is_some_and(|g| g != "one_step") {
+            options.gmm_weight_type = Some("robust".to_string());
+        }
+        options
+    }
+
+    fn build_without_cov_type(options: &IVOptions) -> PyResult<BuiltIvInput> {
+        build_iv_input_with(
+            &well_formed_df(),
+            "y".to_string(),
+            vec!["x1".to_string()],
+            vec!["endog1".to_string()],
+            vec!["z1".to_string(), "z2".to_string()],
+            options,
+            false,
+        )
+    }
+
+    #[test]
+    fn build_iv_input_with_skips_the_cov_type_columns_for_a_weighted_gmm() {
+        for gmm_type in ["two_step", "iterated"] {
+            let options = missing_cluster_options("gmm", Some(gmm_type));
+            let Ok(built) = build_without_cov_type(&options) else {
+                panic!("{gmm_type}: the cov_type column must not be read");
+            };
+            assert!(built.cov_type().is_err());
+            assert!(built.cov_type.is_none());
+            assert_eq!(built.cov_type_name, "cluster");
+        }
+    }
+
+    #[test]
+    fn build_iv_input_with_still_reads_the_cov_type_columns_for_one_step_and_2sls() {
+        // 2SLSと`one_step`は`c_stat`の重みを`cov_type`から作る。
+        for (estimator, gmm_type) in [("gmm", Some("one_step")), ("2sls", None)] {
+            let options = missing_cluster_options(estimator, gmm_type);
+            assert!(
+                build_without_cov_type(&options).is_err(),
+                "{estimator}/{gmm_type:?}"
+            );
+        }
     }
 }

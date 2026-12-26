@@ -26,6 +26,8 @@ pub(super) struct GmmCovariance {
     pub(super) wald: WaldCoordinates,
     /// `cov_type=Hac`のとき実際に使われたラグ数。それ以外では`None`。
     pub(super) hac_lags_used: Option<usize>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`。`Cluster`以外では`None`。
+    pub(super) n_clusters: Option<usize>,
 }
 
 /// GMMのサンドイッチ型係数分散共分散行列
@@ -57,6 +59,7 @@ pub(super) fn sandwich_covariance(
     let l = z.ncols();
     let k = x.ncols();
     let mut hac_lags_used = None;
+    let mut n_clusters = None;
 
     let omega_hat = match cov_type {
         CovType::Classical => {
@@ -90,6 +93,7 @@ pub(super) fn sandwich_covariance(
             let groups = groups.as_ref().ok_or(CommonError::MissingClusterColumn {
                 setting: ClusterSetting::CovType,
             })?;
+            n_clusters = Some(groups.n_groups());
             gmm_cluster_omega(z, residuals, n, k, l, groups)
         }
     };
@@ -99,6 +103,7 @@ pub(super) fn sandwich_covariance(
         cov_params,
         wald,
         hac_lags_used,
+        n_clusters,
     })
 }
 
@@ -116,8 +121,7 @@ pub(super) fn sandwich_covariance(
 /// パラメータで推定された構造残差であり、消費された自由度は常に`k`——`l`は単に外積を
 /// 取る操作変数の本数（過剰識別なら`l > k`）に過ぎず、消費した自由度とは無関係
 /// （共有の`hc_cov_params`のHC1が設計行列の列数=k自身を使うのと同じ理由。「`X̂`→`Z`、`k`→`l`」という
-/// 機械的な置換はレバレッジの計算には妥当だが、補正係数の分母にまで機械的に適用したのは
-/// 誤りだった）。このようにスコアに依存する部分（レバレッジと補正係数）をここで決めて、
+/// 機械的な置換はレバレッジの計算には妥当だが、補正係数の分母には適用しない）。このようにスコアに依存する部分（レバレッジと補正係数）をここで決めて、
 /// 共有の`hc_scales`・`hc_meat`に渡す。
 fn gmm_hc_omega(
     z: &Mat<f64>,

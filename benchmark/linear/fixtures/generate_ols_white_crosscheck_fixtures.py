@@ -24,6 +24,7 @@ from pathlib import Path
 
 from benchmark.common import (
     BENCHMARKS_DIR,
+    build_formula,
     load_frozen_dataset,
     run_fixture_cli,
 )
@@ -74,7 +75,7 @@ def build_fixtures() -> dict:
             x_cols = [c for c in df.columns if c not in ("y", "weight")]
             csv_path = tmpdir / f"{scenario}.csv"
             df.write_csv(csv_path)
-            formula = "y ~ " + " + ".join(x_cols)
+            formula = build_formula("y", x_cols)
             fixtures["synthetic"][scenario] = _run_r_white(
                 csv_path, formula, aux_rhs(x_cols)
             )
@@ -107,7 +108,8 @@ def build_fixtures() -> dict:
             "補助回帰の項に重複（ダミーの二乗等）をそのまま含めてもRのlmは"
             "エイリアスとして扱い、自由度はランクに基づく。baseline_no_interceptは"
             "切片なしモデルの残差を使い、補助回帰には定数を含める（bptestの"
-            "既定）。"
+            "既定）。401ksubs_polynomialは、保存時に丸められたincsqと補助回帰のI(inc^2)が"
+            "ほぼ従属になるケースで、Rのlmは許容誤差1e-7でI(inc^2)をエイリアスにする。"
         ),
     }
     return fixtures

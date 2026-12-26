@@ -26,24 +26,24 @@
       },
       "robust": {
         "variables": {
-          "statistic": 39.1235508780241,
-          "p_value": 3.978161652601549e-10,
+          "statistic": 32.60295906502008,
+          "p_value": 1.1304251300858225e-08,
           "df": 1,
-          "j_with_tested": 39.5704344034647,
-          "j_without_tested": 0.446883525440629
+          "j_with_tested": 32.97536200288725,
+          "j_without_tested": 0.3724029378671908
         },
         "instruments": {
-          "statistic": 0.413700305969157,
-          "p_value": 0.5200973261369974,
+          "statistic": 0.3447502549742975,
+          "p_value": 0.5571000343734912,
           "df": 1,
-          "j_with_tested": 0.413700305969157,
+          "j_with_tested": 0.3447502549742975,
           "j_without_tested": 0.0
         },
         "both": {
-          "statistic": 39.5704344034647,
-          "p_value": 2.5549908315481436e-09,
+          "statistic": 32.97536200288725,
+          "p_value": 6.910208026809784e-08,
           "df": 2,
-          "j_with_tested": 39.5704344034647,
+          "j_with_tested": 32.97536200288725,
           "j_without_tested": 0.0
         }
       },
@@ -111,38 +111,38 @@
       },
       "robust": {
         "variables": {
-          "statistic": 33.0166476131999,
-          "p_value": 9.137312055168422e-09,
+          "statistic": 27.51387301099992,
+          "p_value": 1.559716982518985e-07,
           "df": 1,
-          "j_with_tested": 34.4804090833352,
-          "j_without_tested": 1.46376147013527
+          "j_with_tested": 28.73367423611267,
+          "j_without_tested": 1.219801225112725
         },
         "instruments": {
-          "statistic": 1.26960251454559,
-          "p_value": 0.2598412611383035,
+          "statistic": 1.0580020954546585,
+          "p_value": 0.30367130330952563,
           "df": 1,
-          "j_with_tested": 1.26960251454559,
+          "j_with_tested": 1.0580020954546585,
           "j_without_tested": 0.0
         },
         "both": {
-          "statistic": 34.4804090833352,
-          "p_value": 3.255924312374109e-08,
+          "statistic": 28.73367423611267,
+          "p_value": 5.761849592095968e-07,
           "df": 2,
-          "j_with_tested": 34.4804090833352,
+          "j_with_tested": 28.73367423611267,
           "j_without_tested": 0.0
         },
         "variables_all": {
-          "statistic": 66.5684925884249,
-          "p_value": 3.506190430753866e-15,
+          "statistic": 55.47374382368742,
+          "p_value": 8.995588559193507e-13,
           "df": 2,
-          "j_with_tested": 68.2157426571115,
-          "j_without_tested": 1.64725006868664
+          "j_with_tested": 56.84645221425959,
+          "j_without_tested": 1.3727083905722002
         },
         "both_all": {
-          "statistic": 68.2157426571115,
-          "p_value": 1.0286179946705057e-14,
+          "statistic": 56.84645221425959,
+          "p_value": 2.7713360097371246e-12,
           "df": 3,
-          "j_with_tested": 68.2157426571115,
+          "j_with_tested": 56.84645221425959,
           "j_without_tested": 0.0
         }
       },
@@ -210,24 +210,24 @@
       },
       "robust": {
         "variables": {
-          "statistic": 26.3572850235575,
-          "p_value": 2.837466498730822e-07,
+          "statistic": 19.767963767668125,
+          "p_value": 8.743600153698062e-06,
           "df": 1,
-          "j_with_tested": 27.0743324694013,
-          "j_without_tested": 0.717047445843834
+          "j_with_tested": 20.305749352050974,
+          "j_without_tested": 0.5377855843828755
         },
         "instruments": {
-          "statistic": 0.672277734797307,
-          "p_value": 0.41225861043728784,
+          "statistic": 0.5042083010979803,
+          "p_value": 0.477656844409833,
           "df": 1,
-          "j_with_tested": 0.672277734797307,
+          "j_with_tested": 0.5042083010979803,
           "j_without_tested": 0.0
         },
         "both": {
-          "statistic": 27.0743324694013,
-          "p_value": 1.320940949612512e-06,
+          "statistic": 20.305749352050974,
+          "p_value": 3.896391190366756e-05,
           "df": 2,
-          "j_with_tested": 27.0743324694013,
+          "j_with_tested": 20.305749352050974,
           "j_without_tested": 0.0
         }
       },
@@ -282,24 +282,24 @@
         },
         "robust": {
           "variables": {
-            "statistic": 37.6009156173601,
-            "p_value": 8.680372477338732e-10,
+            "statistic": 30.550743939105082,
+            "p_value": 3.252471296265496e-08,
             "df": 1,
-            "j_with_tested": 37.7891211692196,
-            "j_without_tested": 0.188205551859528
+            "j_with_tested": 30.703660949990923,
+            "j_without_tested": 0.1529170108858665
           },
           "instruments": {
-            "statistic": 0.165750232456809,
-            "p_value": 0.6839166635727536,
+            "statistic": 0.13467206387115732,
+            "p_value": 0.7136362298045809,
             "df": 1,
-            "j_with_tested": 0.165750232456809,
+            "j_with_tested": 0.13467206387115732,
             "j_without_tested": 0.0
           },
           "both": {
-            "statistic": 37.7891211692196,
-            "p_value": 6.225820571240407e-09,
+            "statistic": 30.703660949990923,
+            "p_value": 2.1517149513235595e-07,
             "df": 2,
-            "j_with_tested": 37.7891211692196,
+            "j_with_tested": 30.703660949990923,
             "j_without_tested": 0.0
           }
         },
@@ -353,24 +353,24 @@
         },
         "robust": {
           "variables": {
-            "statistic": 26.1884136836844,
-            "p_value": 3.096750106714296e-07,
+            "statistic": 18.82292233514816,
+            "p_value": 1.4343290807776556e-05,
             "df": 1,
-            "j_with_tested": 26.3556529227979,
-            "j_without_tested": 0.167239239113477
+            "j_with_tested": 18.943125538260993,
+            "j_without_tested": 0.12020320311281159
           },
           "instruments": {
-            "statistic": 0.140676017294723,
-            "p_value": 0.7076098824447539,
+            "statistic": 0.10111088743058216,
+            "p_value": 0.7505005765745176,
             "df": 1,
-            "j_with_tested": 0.140676017294723,
+            "j_with_tested": 0.10111088743058216,
             "j_without_tested": 0.0
           },
           "both": {
-            "statistic": 26.3556529227979,
-            "p_value": 1.8920938946000093e-06,
+            "statistic": 18.943125538260993,
+            "p_value": 7.7010963037836e-05,
             "df": 2,
-            "j_with_tested": 26.3556529227979,
+            "j_with_tested": 18.943125538260993,
             "j_without_tested": 0.0
           }
         },
@@ -394,6 +394,134 @@
             "p_value": 0.0007235343562903148,
             "df": 2,
             "j_with_tested": 14.4627250535723,
+            "j_without_tested": 0.0
+          }
+        }
+      },
+      "unbalanced_disconnected": {
+        "classical": {
+          "variables": {
+            "statistic": 11.678591751630762,
+            "p_value": 0.0006322336901265426,
+            "df": 1,
+            "j_with_tested": 12.079611625121725,
+            "j_without_tested": 0.4010198734909702
+          },
+          "instruments": {
+            "statistic": 0.37447676118253687,
+            "p_value": 0.5405741050430438,
+            "df": 1,
+            "j_with_tested": 0.37447676118253687,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 12.079611625121725,
+            "p_value": 0.002382021427349187,
+            "df": 2,
+            "j_with_tested": 12.079611625121725,
+            "j_without_tested": 0.0
+          }
+        },
+        "robust": {
+          "variables": {
+            "statistic": 10.46190900156338,
+            "p_value": 0.0012186128029302412,
+            "df": 1,
+            "j_with_tested": 10.760674037010926,
+            "j_without_tested": 0.29876503544754435
+          },
+          "instruments": {
+            "statistic": 0.2471367025878589,
+            "p_value": 0.6190984684588744,
+            "df": 1,
+            "j_with_tested": 0.2471367025878589,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 10.760674037010926,
+            "p_value": 0.004606269270384675,
+            "df": 2,
+            "j_with_tested": 10.760674037010926,
+            "j_without_tested": 0.0
+          }
+        },
+        "cluster": {
+          "variables": {
+            "statistic": 11.0791533520265,
+            "p_value": 0.0008730365283929149,
+            "df": 1,
+            "j_with_tested": 11.4032549288425,
+            "j_without_tested": 0.324101576816075
+          },
+          "instruments": {
+            "statistic": 0.258177728050884,
+            "p_value": 0.6113748529333594,
+            "df": 1,
+            "j_with_tested": 0.258177728050884,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 11.4032549288425,
+            "p_value": 0.003340524446461363,
+            "df": 2,
+            "j_with_tested": 11.4032549288425,
+            "j_without_tested": 0.0
+          }
+        }
+      },
+      "df1_boundary_two_way": {
+        "classical": {
+          "variables": {
+            "statistic": 3.4819017614145196,
+            "p_value": 0.062043398869647874,
+            "df": 1,
+            "j_with_tested": 3.99999999999992,
+            "j_without_tested": 0.5180982385853999
+          },
+          "instruments": {
+            "statistic": 0.4965716851576756,
+            "p_value": 0.48101037969626004,
+            "df": 1,
+            "j_with_tested": 0.4965716851576756,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 3.99999999999992,
+            "p_value": 0.1353352832366181,
+            "df": 2,
+            "j_with_tested": 3.99999999999992,
+            "j_without_tested": 0.0
+          }
+        },
+        "robust": {
+          "variables": {
+            "statistic": 1.7919118770828266,
+            "p_value": 0.1806933932054557,
+            "df": 1,
+            "j_with_tested": 2.3212106772956536,
+            "j_without_tested": 0.5292988002128267
+          },
+          "instruments": {
+            "statistic": 0.5312523889770888,
+            "p_value": 0.46608080460201307,
+            "df": 1,
+            "j_with_tested": 0.5312523889770888,
+            "j_without_tested": 0.0
+          },
+          "both": {
+            "statistic": 2.3212106772956536,
+            "p_value": 0.31329647300630514,
+            "df": 2,
+            "j_with_tested": 2.3212106772956536,
+            "j_without_tested": 0.0
+          }
+        },
+        "cluster": {
+          "instruments": {
+            "statistic": 0.894899276196809,
+            "p_value": 0.3441530946981409,
+            "df": 1,
+            "j_with_tested": 0.894899276196809,
             "j_without_tested": 0.0
           }
         }
@@ -425,24 +553,24 @@
       },
       "robust": {
         "variables": {
-          "statistic": 38.3357902468911,
-          "p_value": 5.956020603843615e-10,
+          "statistic": 30.66863219751288,
+          "p_value": 3.060732924950399e-08,
           "df": 1,
-          "j_with_tested": 38.7813224962164,
-          "j_without_tested": 0.445532249325322
+          "j_with_tested": 31.025057996973118,
+          "j_without_tested": 0.3564257994602576
         },
         "instruments": {
-          "statistic": 0.393915555794414,
-          "p_value": 0.5302483667653899,
+          "statistic": 0.31513244463553125,
+          "p_value": 0.574547657313184,
           "df": 1,
-          "j_with_tested": 0.393915555794414,
+          "j_with_tested": 0.31513244463553125,
           "j_without_tested": 0.0
         },
         "both": {
-          "statistic": 38.7813224962164,
-          "p_value": 3.790904287192784e-09,
+          "statistic": 31.025057996973118,
+          "p_value": 1.8322901865348813e-07,
           "df": 2,
-          "j_with_tested": 38.7813224962164,
+          "j_with_tested": 31.025057996973118,
           "j_without_tested": 0.0
         }
       },
@@ -471,15 +599,113 @@
       }
     }
   },
-  "wooldridge": {},
+  "wooldridge": {
+    "crime4": {
+      "classical": {
+        "variables": {
+          "statistic": 4.487250357787122,
+          "p_value": 0.034148560556059686,
+          "df": 1,
+          "j_with_tested": 5.007317224766228,
+          "j_without_tested": 0.5200668669791083
+        },
+        "instruments": {
+          "statistic": 0.47686785007450794,
+          "p_value": 0.4898444876571021,
+          "df": 1,
+          "j_with_tested": 0.47686785007450794,
+          "j_without_tested": 0.0
+        },
+        "both": {
+          "statistic": 5.007317224766228,
+          "p_value": 0.08178523013419753,
+          "df": 2,
+          "j_with_tested": 5.007317224766228,
+          "j_without_tested": 0.0
+        }
+      },
+      "cluster": {
+        "variables": {
+          "statistic": 2.27283887706933,
+          "p_value": 0.13165853656299228,
+          "df": 1,
+          "j_with_tested": 2.88308937043633,
+          "j_without_tested": 0.610250493366999
+        },
+        "instruments": {
+          "statistic": 0.49049423582081,
+          "p_value": 0.483706919984909,
+          "df": 1,
+          "j_with_tested": 0.49049423582081,
+          "j_without_tested": 0.0
+        },
+        "both": {
+          "statistic": 2.88308937043633,
+          "p_value": 0.2365620623910543,
+          "df": 2,
+          "j_with_tested": 2.88308937043633,
+          "j_without_tested": 0.0
+        }
+      }
+    },
+    "jtrain": {
+      "classical": {
+        "variables": {
+          "statistic": 0.12050225884141087,
+          "p_value": 0.728490386526593,
+          "df": 1,
+          "j_with_tested": 3.263345016590269,
+          "j_without_tested": 3.142842757748855
+        },
+        "instruments": {
+          "statistic": 3.1364493782091727,
+          "p_value": 0.0765603083798383,
+          "df": 1,
+          "j_with_tested": 3.1364493782091727,
+          "j_without_tested": 0.0
+        },
+        "both": {
+          "statistic": 3.263345016590269,
+          "p_value": 0.19560215417153948,
+          "df": 2,
+          "j_with_tested": 3.263345016590269,
+          "j_without_tested": 0.0
+        }
+      },
+      "cluster": {
+        "variables": {
+          "statistic": 0.0587913686484691,
+          "p_value": 0.8084165307414534,
+          "df": 1,
+          "j_with_tested": 1.65883507538035,
+          "j_without_tested": 1.60004370673188
+        },
+        "instruments": {
+          "statistic": 1.59218869573986,
+          "p_value": 0.2070137087902582,
+          "df": 1,
+          "j_with_tested": 1.59218869573986,
+          "j_without_tested": 0.0
+        },
+        "both": {
+          "statistic": 1.65883507538035,
+          "p_value": 0.43630334257795844,
+          "df": 2,
+          "j_with_tested": 1.65883507538035,
+          "j_without_tested": 0.0
+        }
+      }
+    }
+  },
   "_meta": {
     "method": "fe_iv_gmm_c_statistic",
-    "generated_at": "2026-11-14T21:49:45.526771+00:00",
+    "generated_at": "2026-12-13T05:44:03.952983+00:00",
     "reference": "momentfit (R, within-transformed data)",
     "r_version": "4.5.3",
-    "momentfit_version": "1.0",
-    "numpy_version": "2.5.4",
+    "momentfit_version": "1.0.1",
+    "scipy_version": "1.18.1",
+    "numpy_version": "2.5.5",
     "pandas_version": "3.0.3",
-    "note": "固定効果を除いた列に定数項なしの式でmomentfitの部品を当てる（run_momentfit_c_stat.R）。classical重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
+    "note": "固定効果を除いた列に定数項なしの式でmomentfitの部品を当てる（run_momentfit_c_stat.R）。classical・robust重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
   }
 }

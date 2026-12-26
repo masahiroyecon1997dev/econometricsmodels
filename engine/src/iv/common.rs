@@ -7,7 +7,7 @@
 //! このファイルは公開パス（`crate::iv::common::*`）を保つ再エクスポートだけを持ち、中身は
 //! `common/`の子モジュールに役割別に置く: `error.rs`（`IvError`）・`input.rs`（`IvInput`と
 //! 列変換ヘルパー）・`validation.rs`（`fit()`冒頭の入力検証）・`first_stage.rs`（第一段階回帰と
-//! 弱操作変数診断）・
+//! 部分F統計量）・`weak_instruments.rs`（Cragg-Donald・Kleibergen-Paap・有効F）・
 //! `wu_hausman.rs`（Wu-Hausman内生性検定。2SLSとGMMが共有）・`estimate.rs`（`IvEstimate`）・`proptest_support.rs`（`#[cfg(test)]`の
 //! property-basedテスト用ケース生成器）。
 
@@ -31,7 +31,10 @@ pub use first_stage::{
 pub use input::IvInput;
 #[cfg(test)]
 pub(crate) use input::mat_to_columns;
-pub(crate) use input::{hcat, mat_column_slices, mat_column_to_vec, without_baked_in_intercept};
+pub(crate) use input::{
+    hcat, mat_column_slices, mat_column_to_vec, ols_input_from_iv_columns,
+    without_baked_in_intercept,
+};
 pub use validation::validate_iv_fit_inputs;
 pub use weak_instruments::{
     CraggDonald, KleibergenPaap, StockYogoCriticalValues, compute_cragg_donald,

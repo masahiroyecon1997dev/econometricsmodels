@@ -570,21 +570,76 @@ def test_hac_time_with_tied_values_raises(
 # ── ValidationError（augment()） ──────────────────────────────────────
 
 
-def test_first_stage_augment_none_raises_validation_error(iv_dataset):
-    """`first_stage()`が返す`OLSResults`は、各内生変数の第一段階回帰専用に
-    構築され単一のソースDataFrameを持たないため、`augment(new_data=None)`は
-    `ValidationError`（`new_data`を指定した呼び出しは通常どおり動作する、
-    `docs/spec/ols-spec.md`「augment()」参照）。
+def test_first_stage_augment_with_new_data_appends_only_predicted(iv_dataset):
+    """`first_stage()`の結果の`augment(new_data=...)`は、`new_data`に予測値の列だけを
+    足す（`new_data`に`y`があっても残差は付けない）。`new_data`なしの呼び出しは、
+    `fit()`に渡したデータに残差も足す（`tests/iv/test_iv_first_stage.py`）。
     """
     res = our_fit(iv_dataset)
     first_stage = res.first_stage()["endog1"]
 
-    with raises_error(ErrorCode.AUGMENT_REQUIRES_NEW_DATA):
-        first_stage.augment()
-
     new_data = pl.DataFrame({"x1": [1.0], "z1": [0.5], "z2": [0.2]})
     augmented = first_stage.augment(new_data=new_data)
     assert augmented.columns == ["x1", "z1", "z2", "predicted"]
+
+
+@pytest.fixture(params=["unweighted", "weighted"])
+def first_stage_result(request, iv_dataset):
+    """重みなし（`OLSResults`）と重みあり（`WLSResults`）の第一段階。`new_data`の検査は
+    どちらも`OLS`・`WLS`と同じ経路を通る。"""
+    if request.param == "weighted":
+        df = iv_dataset.with_columns(
+            w=1.0 + (pl.int_range(pl.len()) % 3).cast(pl.Float64)
+        )
+        res = our_fit(df, options=IVOptions(weight="w"))
+    else:
+        res = our_fit(iv_dataset)
+    return res.first_stage()["endog1"]
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_missing_column_raises(
+    first_stage_result, method
+):
+    new_data = pl.DataFrame({"x1": [1.0, 2.0], "z1": [0.5, 0.1]})  # z2が無い
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="z2",
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_null_raises(first_stage_result, method):
+    new_data = pl.DataFrame(
+        {"x1": [1.0, None], "z1": [0.5, 0.1], "z2": [0.2, 0.3]}
+    )
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column="x1",
+        count=1,
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_non_finite_raises(first_stage_result, method):
+    new_data = pl.DataFrame(
+        {"x1": [1.0, float("nan")], "z1": [0.5, 0.1], "z2": [0.2, 0.3]}
+    )
+    with raises_error(
+        ErrorCode.COLUMN_NON_FINITE,
+        column="x1",
+        value="nan",
+        row=1,
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
 
 
 # ── ValidationError（オプション） ─────────────────────────────────────
@@ -835,13 +890,13 @@ def test_cluster_count_boundaries(
         assert (first_stage.f_df_num, first_stage.f_df_denom) == (3, 3)
 
 
-@pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated", "cue"])
 def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_less_than_instrument_count(
     iv_dataset, gmm_type
 ):
     """`estimator="gmm"`固有のValidationErrorパス。`gmm_weight_type="cluster"`の重み行列`S`
     （l×l、`l`は全操作変数の数）はG個のランク1行列の和のため`rank(S)≤G`
-    （`engine/src/iv/CLAUDE.md`「クラスター数Gと操作変数の数lの関係」参照）。
+    （`docs/spec/iv-spec.md`3.1節参照）。
     `G=2 < l=3`（`x_exog=[]`・`instruments=["z1","z2"]`で`l=const+z1+z2=3`、過剰識別）
     だと`S`が構造的に特異になるため、`fit()`冒頭で`ValidationError`
     （`IvError::InsufficientClustersForWeightMatrix`）として弾く。`gmm_type="one_step"`
@@ -885,6 +940,8 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         ("iterated", ["z1"], 2, 2, "raises"),
         ("two_step", ["z1"], 3, 2, "ok"),
         ("iterated", ["z1"], 3, 2, "ok"),
+        ("cue", ["z1"], 2, 2, "raises"),
+        ("cue", ["z1"], 3, 2, "ok"),
     ],
     ids=[
         "over_identified_g_equals_l-two_step",
@@ -892,6 +949,8 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         "just_identified_g_equals_l-iterated",
         "just_identified_g_exceeds_l-two_step",
         "just_identified_g_exceeds_l-iterated",
+        "just_identified_g_equals_l-cue",
+        "just_identified_g_exceeds_l-cue",
     ],
 )
 def test_gmm_cluster_weight_type_cluster_count_boundaries(
@@ -900,7 +959,7 @@ def test_gmm_cluster_weight_type_cluster_count_boundaries(
     """`gmm_weight_type="cluster"`のクラスター数の境界の、失敗の反対側（成功）。
     `test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_less_
     than_instrument_count`（過剰識別でG<l）と対にする（閾値は識別状態で異なる、
-    `engine/src/iv/CLAUDE.md`「クラスター数Gと操作変数の数lの関係」参照）。
+    `docs/spec/iv-spec.md`3.1節参照）。
     `cov_type="classical"`のため、この検証だけが効く。
 
     過剰識別でG=lちょうどは`two_step`のみ確認する。`iterated`では、重みを残差から
@@ -1027,21 +1086,25 @@ def test_unknown_gmm_type_raises(iv_dataset):
 _GMM = 'estimator="gmm"'
 
 
-_GMM_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated")'
+_GMM_WEIGHTED = (
+    'estimator="gmm" and gmm_type in ("two_step", "iterated", "cue")'
+)
 
 
-_GMM_ITERATED = 'estimator="gmm" and gmm_type="iterated"'
+_GMM_ITERATED = 'estimator="gmm" and gmm_type in ("iterated", "cue")'
 
 
 _CLUSTER_CONDITION = (
     'cov_type="cluster" or (estimator="gmm" and '
-    'gmm_type in ("two_step", "iterated") and gmm_weight_type="cluster")'
+    'gmm_type in ("two_step", "iterated", "cue") '
+    'and gmm_weight_type="cluster")'
 )
 
 
 _HAC_CONDITION = (
     'cov_type="hac" or (estimator="gmm" and '
-    'gmm_type in ("two_step", "iterated") and gmm_weight_type="hac")'
+    'gmm_type in ("two_step", "iterated", "cue") '
+    'and gmm_weight_type="hac")'
 )
 
 
@@ -1145,8 +1208,9 @@ def test_cluster_used_only_by_gmm_weight_type_is_accepted(clustered_dataset):
 
 
 @pytest.mark.parametrize("gmm_tol", [0.0, -1.0])
-def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol):
-    options = IVOptions(estimator="gmm", gmm_type="iterated", gmm_tol=gmm_tol)
+@pytest.mark.parametrize("gmm_type", ["iterated", "cue"])
+def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
+    options = IVOptions(estimator="gmm", gmm_type=gmm_type, gmm_tol=gmm_tol)
     with raises_error(
         ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE,
         option="gmm_tol",
@@ -1156,11 +1220,12 @@ def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol):
 
 
 @pytest.mark.parametrize("gmm_tol", [float("nan"), float("inf")])
-def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol):
+@pytest.mark.parametrize("gmm_type", ["iterated", "cue"])
+def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
     """NaN/infの`gmm_tol`は収束判定として無意味なため、常に未収束になる前に
     `ValidationError`で弾く。
     """
-    options = IVOptions(estimator="gmm", gmm_type="iterated", gmm_tol=gmm_tol)
+    options = IVOptions(estimator="gmm", gmm_type=gmm_type, gmm_tol=gmm_tol)
     with raises_error(
         ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE,
         option="gmm_tol",

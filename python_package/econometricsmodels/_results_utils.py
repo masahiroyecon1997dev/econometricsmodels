@@ -12,12 +12,14 @@ per method. The same goes for wrapping the weak-instrument diagnostics of
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any, Protocol
 
 from .diagnostics import (
     CraggDonaldResult,
     CStatisticResult,
+    CutpointIdentificationResult,
     EffectiveFResult,
     KleibergenPaapResult,
 )
@@ -28,6 +30,7 @@ __all__ = [
     "conf_int_by_param",
     "cov_params_by_param",
     "cragg_donald_result",
+    "cutpoint_identification_result",
     "effective_f_result",
     "kleibergen_paap_result",
     "marginal_effect_rows",
@@ -86,6 +89,11 @@ class _MarginalEffectColumns(_ConfIntColumns, Protocol):
     def test_stats(self) -> Sequence[float]: ...
     @property
     def p_values(self) -> Sequence[float]: ...
+
+
+class _OrderedMarginalEffectColumns(_MarginalEffectColumns, Protocol):
+    @property
+    def categories(self) -> Sequence[int]: ...
 
 
 def by_param(
@@ -213,6 +221,57 @@ def marginal_effect_rows(
     ]
 
 
+def ordered_marginal_effects_cov_by_key(
+    param_names: Sequence[str],
+    categories: Sequence[int],
+    rows: Sequence[Sequence[float]],
+) -> dict[str, dict[str, float]]:
+    """Key the covariance of ordered-model marginal effects by `name[code]`.
+
+    Args:
+        param_names: The column of `x` of each row (repeated once per
+            category).
+        categories: The outcome code of each row.
+        rows: The covariance matrix as one row per (column, category),
+            in the same order on both axes.
+
+    Returns:
+        A dictionary of dictionaries, so the covariance of the effects
+        of `a` on category `2` and of `b` on category `3` is
+        `result["a[2]"]["b[3]"]`.
+    """
+    keys = [
+        f"{name}[{code}]"
+        for name, code in zip(param_names, categories, strict=True)
+    ]
+    return cov_params_by_param(keys, rows)
+
+
+def ordered_marginal_effect_rows(
+    raw: _OrderedMarginalEffectColumns,
+) -> list[dict[str, float | int | str]]:
+    """Build the row-oriented marginal effects table of an ordered model.
+
+    Same layout as `marginal_effect_rows`, with the category code of
+    each row under `category`, right after `param_name`.
+
+    Args:
+        raw: A `_lib` ordered marginal effects object.
+
+    Returns:
+        One dictionary per (regressor, category) with keys
+        `param_name`, `category`, `effect`, `std_error`, `test_stat`,
+        `p_value`, `conf_lower`, `conf_upper`.
+    """
+    return [
+        {"param_name": row["param_name"], "category": category}
+        | {key: value for key, value in row.items() if key != "param_name"}
+        for row, category in zip(
+            marginal_effect_rows(raw), raw.categories, strict=True
+        )
+    ]
+
+
 def _repr_name(name: str) -> str:
     """Escape a coefficient name for one line and cut it to a fixed length."""
     shown = repr(name)[1:-1]
@@ -292,6 +351,44 @@ def cragg_donald_result(raw: Any) -> CraggDonaldResult:
         n_excluded=raw.n_excluded,
         tsls_bias_critical_values=_as_dict(raw.tsls_bias),
         tsls_size_critical_values=_as_dict(raw.tsls_size),
+    )
+
+
+CUTPOINT_SE_RATIO_THRESHOLD = 1.0
+
+
+def cutpoint_identification_result(
+    cutpoint_names: Sequence[str],
+    std_errors: dict[str, float],
+    index_range: tuple[float, float],
+) -> CutpointIdentificationResult:
+    """Build the cutpoint identification check of an ordered model.
+
+    Args:
+        cutpoint_names: Names of the cutpoints.
+        std_errors: Standard errors keyed by parameter name.
+        index_range: Smallest and largest linear index of the sample.
+
+    Returns:
+        The ratio of each cutpoint's standard error to the index range,
+        and the cutpoints at or above `CUTPOINT_SE_RATIO_THRESHOLD`.
+    """
+    spread = index_range[1] - index_range[0]
+    ratios = {
+        name: std_errors[name] / spread if spread > 0 else math.inf
+        for name in cutpoint_names
+    }
+    flagged = [
+        name
+        for name, ratio in ratios.items()
+        if ratio >= CUTPOINT_SE_RATIO_THRESHOLD
+    ]
+    return CutpointIdentificationResult(
+        se_ratio=ratios,
+        max_se_ratio=max(ratios.values()),
+        threshold=CUTPOINT_SE_RATIO_THRESHOLD,
+        flagged=flagged,
+        is_flagged=bool(flagged),
     )
 
 

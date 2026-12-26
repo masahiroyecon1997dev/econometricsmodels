@@ -6,13 +6,13 @@ use super::input::ReInput;
 use super::variance::{EntityMeans, debug_assert_within_reuse_contract};
 use crate::panel::fe::FeEstimator;
 
-/// パネル固有R²（`r_squared_within`/`between`/`overall`、2.3節）を計算する。
+/// パネル固有R²（`r_squared_within`/`between`/`overall`、`panel-common.md`2.3節）を計算する。
 /// `df_model==1`（傾き係数0個）なら`linearmodels`の早期リターンに倣い3種とも`0.0`
 /// （`re.rs`のモジュールdoc「パネル固有R²」参照）。それ以外は`re_r_squared_within`/
 /// `re_r_squared_between`/`re_r_squared_overall`をそれぞれ計算する。
 ///
 /// `params`は`estimator().params()`（先頭が切片`β0`、以降が`input.x_names()`と同じ並びの
-/// 傾き係数）をそのまま渡す想定。`fe`は`swamy_arora_variance_components`が返したFE
+/// 傾き係数）をそのまま渡す想定。`fe`は分散成分の推定（`variance_components`）が返した内部FE
 /// 推定量（`re_r_squared_within`がwithin変換済みの`y`・`x`を再利用する）。
 pub(super) fn re_r_squared(
     input: &ReInput,
@@ -32,14 +32,14 @@ pub(super) fn re_r_squared(
     )
 }
 
-/// `r_squared_within`（2.3節）: θ=1固定の通常のwithin変換（RE自身の
+/// `r_squared_within`（`panel-common.md`2.3節）: θ=1固定の通常のwithin変換（RE自身の
 /// Swamy-Arora準偏差変換とは無関係、`re.rs`のモジュールdoc参照）を`y`・各`x`列に適用し、
 /// 傾き係数`β_j`（`params`の先頭`β0`を除く）だけを当てはめた残差平方和/全平方和で
 /// 計算する。定数列自体はθ=1変換すると恒等的に全ゼロ列になるため明示的には組み立てない
 /// （切片項の寄与は自動的に消える）。時間不変の列もwithin変換後は全ゼロ列になり当てはめ値に
 /// 寄与しないため、`time_varying`（`fe`の説明変数が`input.x()`のどの列か）の係数だけを使う。
 ///
-/// within変換済みの`y`・`x`は、内部FE推定（`fe`、1-wayはentity、2-wayはentity+time）が`OlsEstimator`へ委譲した入力
+/// within変換済みの`y`・`x`は、内部FE推定（`fe`、1-wayはentity、2-wayはentity+time）が持つ入力
 /// （`fe.within_input()`、切片なし）をそのまま使う。`fe`はRE本体と同じ`y`・`x`・
 /// `entity`（2-wayは`time`も）にwithin変換を適用済みのため、ここで変換し直すのと
 /// ビット単位で同じ値になる（同じ変換を二度計算しないため再利用する）。
@@ -70,14 +70,19 @@ fn re_r_squared_within(fe: &FeEstimator, time_varying: &[usize], params: &Mat<f6
     if tss > 0.0 { 1.0 - ssr / tss } else { 0.0 }
 }
 
-/// `r_squared_between`（2.3節）: エンティティ平均`ȳ_i.`・`x̄_i.`に
-/// `β0 + Σ_j x̄_ij・β_j`を当てはめた残差平方和と、`ȳ_i.`自身の中心化TSS
-/// （エンティティ平均の単純平均を基準、`T_i`による重み付けはしない——`weights`引数を
-/// 本プロジェクトのREはサポートしないため常に`w=1`、`fe_r_squared_between`と同じ理由）
-/// で計算する。FEの`fe_r_squared_between`と異なり、当てはめ値に切片`β0`を含める
-/// （`re.rs`のモジュールdoc参照）。
+/// `r_squared_between`（`panel-common.md`2.3節）: エンティティ平均`ȳ_i.`・`x̄_i.`に`β0 + Σ_j x̄_ij・β_j`を
+/// 当てはめたR²で、各エンティティを観測数`T_i`で重み付けする（`re-spec.md`3.6節）:
+/// `1 - Σ T_i (ȳ_i - β0 - x̄_i'β)² / Σ T_i (ȳ_i - ȳ)²`、`ȳ = Σ T_i ȳ_i / n`（全観測の平均）。
+///
+/// 分母は全平方和の分解`Σ(y - ȳ)² = Σ(y - ȳ_i)² + Σ T_i (ȳ_i - ȳ)²`の個体間の部分で、
+/// 分散成分のbetween回帰（`between_regression`、重み`T_i`）とも揃う。バランスパネル（`T_i`が全て等しい）
+/// では重みなしの値（`linearmodels`の`rsquared_between`）に一致する。2-wayは個体の観測数で重み付ける定義が
+/// 不均衡でも同じ。
+///
+/// FEの`fe_r_squared_between`は重みなし（`linearmodels`の`PanelOLS`と同じ）のままで、不均衡パネルでは
+/// 定義が異なる。FEとの違いはもう1点あり、当てはめ値に切片`β0`を含める（`re.rs`のモジュールdoc参照）。
 fn re_r_squared_between(means: &EntityMeans, params: &Mat<f64>) -> f64 {
-    let (y_means, x_means) = (&means.y, &means.x);
+    let (y_means, x_means, weights) = (&means.y, &means.x, &means.t);
     let n_entities = y_means.len();
     let k = x_means.len();
 
@@ -88,15 +93,21 @@ fn re_r_squared_between(means: &EntityMeans, params: &Mat<f64>) -> f64 {
                 .map(|j| x_means[j][i] * *params.get(j + 1, 0))
                 .sum::<f64>();
         let resid = y_means[i] - fitted;
-        ssr += resid * resid;
+        ssr += weights[i] * resid * resid;
     }
 
-    let grand_mean: f64 = y_means.iter().sum::<f64>() / (n_entities as f64);
-    let tss: f64 = y_means.iter().map(|y| (y - grand_mean).powi(2)).sum();
+    let total_weight: f64 = weights.iter().sum();
+    let grand_mean: f64 =
+        y_means.iter().zip(weights).map(|(y, w)| w * y).sum::<f64>() / total_weight;
+    let tss: f64 = y_means
+        .iter()
+        .zip(weights)
+        .map(|(y, w)| w * (y - grand_mean).powi(2))
+        .sum();
     if tss > 0.0 { 1.0 - ssr / tss } else { 0.0 }
 }
 
-/// `r_squared_overall`（2.3節）: 変換前の元の`y`・`x`（全観測）に
+/// `r_squared_overall`（`panel-common.md`2.3節）: 変換前の元の`y`・`x`（全観測）に
 /// `β0 + Σ_j x_ij・β_j`を当てはめた残差平方和と、`y`自身の中心化TSSで計算する。
 /// FEの`fe_r_squared_overall`（切片を一切含めない「弱いR²」）と異なり、当てはめ値に
 /// 切片`β0`を含める（`re.rs`のモジュールdoc参照）。`estimator().residuals()`（quasi-demean済み
@@ -297,5 +308,51 @@ mod tests {
             tss += y_w[i] * y_w[i];
         }
         assert_eq!(re.r_squared_within(), 1.0 - ssr / tss);
+    }
+
+    #[test]
+    fn re_estimator_fit_r_squared_between_is_the_between_share_of_the_observation_level_decomposition()
+     {
+        // 重み付きbetween R²の分母`Σ T_i (ȳ_i − ȳ)²`は、観測レベルの分解
+        // `Σ(y − ȳ)² = Σ(y − ȳ_i)² + Σ T_i (ȳ_i − ȳ)²`の個体間の部分（`ȳ`は全観測の平均）。
+        // 個体平均を観測ごとに並べた列への当てはめとして計算し直した値と一致する（不均衡・2傾き）。
+        let re = ReEstimator::fit(
+            hausman_two_slope_input(None),
+            ReEffects::OneWay,
+            ReCovType::Classical,
+            0.95,
+        )
+        .unwrap();
+        let input = re.input();
+        let n = input.nobs();
+        let codes = input.entity_codes().codes();
+        let group_mean = |col: &[f64], i: usize| -> f64 {
+            let members: Vec<f64> = (0..n)
+                .filter(|&r| codes[r] == codes[i])
+                .map(|r| col[r])
+                .collect();
+            members.iter().sum::<f64>() / members.len() as f64
+        };
+        let params = re.estimator().params();
+        let grand_mean = input.y().iter().sum::<f64>() / n as f64;
+        let (mut ssr, mut between, mut within, mut total) = (0.0, 0.0, 0.0, 0.0);
+        for i in 0..n {
+            let y_bar = group_mean(input.y(), i);
+            let fitted = *params.get(0, 0)
+                + (0..input.x().len())
+                    .map(|j| group_mean(&input.x()[j], i) * *params.get(j + 1, 0))
+                    .sum::<f64>();
+            ssr += (y_bar - fitted).powi(2);
+            between += (y_bar - grand_mean).powi(2);
+            within += (input.y()[i] - y_bar).powi(2);
+            total += (input.y()[i] - grand_mean).powi(2);
+        }
+        assert_rel(within + between, total, 1e-12, "decomposition");
+        assert_rel(
+            re.r_squared_between(),
+            1.0 - ssr / between,
+            1e-12,
+            "r_squared_between",
+        );
     }
 }

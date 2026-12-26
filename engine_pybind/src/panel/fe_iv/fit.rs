@@ -5,15 +5,19 @@
 //! Pythonからの数値照合で行う。純Rust部分は`fit_frame`（`&DataFrame`だけを取り、`py.detach`の中で走る）。
 
 use engine::panel::fe::{FeAbsorption, FeEstimator, FixedEffects};
-use engine::panel::fe_iv::gmm::{CStatistic, CStatisticTarget, FeGmmEstimator, fe_gmm_c_statistic};
+use engine::panel::fe_iv::gmm::{
+    CStatistic, CStatisticTarget, FeGmmEstimator, FeWeightType, fe_gmm_c_statistic,
+};
 use engine::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::super::common::panel_error_to_pyerr;
 use super::super::fe::{FEResult, LazyFixedEffects, fe_result_fields};
-use super::gmm_setup::{c_statistic_weight, c_statistic_weight_for_cov_type};
-use super::input::{BuiltFeIvInput, BuiltGmm, FeIvColumns, build_fe_iv_input};
+use super::gmm_setup::{c_statistic_cue, c_statistic_weight};
+use super::input::{
+    BuiltFeIvInput, BuiltGmm, FeIvColumns, build_fe_iv_input, build_fe_iv_input_with,
+};
 use super::options::FEIVOptions;
 use super::result::FEIVResult;
 use crate::iv::common::{CraggDonaldOutput, EffectiveFOutput, KleibergenPaapOutput};
@@ -85,14 +89,14 @@ impl Estimated {
 
 /// `first_stage_effects`が`Some`（効果の列名）のとき、第一段階を`FEResult`にして返す。
 fn estimate_built(
-    built: BuiltFeIvInput,
+    mut built: BuiltFeIvInput,
     options: &FEIVOptions,
     first_stage_effects: Option<&[String]>,
 ) -> PyResult<Estimated> {
+    let cov_type = built.take_cov_type()?;
     let BuiltFeIvInput {
         input,
         effects,
-        cov_type,
         cov_type_name,
         gmm,
         ..
@@ -110,6 +114,7 @@ fn estimate_built(
                     effect_columns.to_vec(),
                     cov_type_name.clone(),
                     fixed,
+                    options.cluster.clone(),
                 ),
             ));
         }
@@ -144,6 +149,7 @@ fn estimate_built(
                 cov_type,
                 options.confidence_level,
                 &absorption,
+                options.windmeijer,
                 consume,
             )
             .map_err(panel_error_to_pyerr)?;
@@ -168,35 +174,40 @@ pub(super) fn estimate_again(
 }
 
 /// C統計量を、`fit()`と同じ入力で計算する。重みは、`estimator="gmm"`なら`fit()`の重み（`one_step`は`Classical`）、
-/// `estimator="2sls"`なら`cov_type`の系統から決める（[`c_statistic_weight_for_cov_type`]）。
+/// `estimator="2sls"`なら`cov_type`の系統から決める（`FeWeightType::for_cov_type`）。
 pub(super) fn compute_c_statistic(
     df: &DataFrame,
     columns: FeIvColumns,
     options: &FEIVOptions,
     target: &CStatisticTarget,
 ) -> PyResult<CStatistic> {
-    let BuiltFeIvInput {
-        input,
-        effects,
-        cov_type,
-        gmm,
-        ..
-    } = build_fe_iv_input(df, columns, options)?;
+    let mut built = build_fe_iv_input_with(df, columns, options, false)?;
     // 重みは値で受けて移す（`GroupCodes`は行数に比例する）。
-    let weight = match gmm {
-        Some(gmm) => c_statistic_weight(gmm.gmm_type),
-        None => {
-            let entity_groups = &input.index().effect_codes()[0];
-            // `dk`は`FEIVResult::c_stat`が先に弾く（再推定の前）。ここに来るのは到達不能な状態。
-            c_statistic_weight_for_cov_type(cov_type, entity_groups).ok_or_else(|| {
-                internal_error(
-                    "the C statistic was requested for a Driscoll-Kraay covariance of a two-stage least squares fit",
-                )
-            })?
+    let (weight, cue) = match built.gmm.take() {
+        Some(gmm) => {
+            let cue = c_statistic_cue(&gmm.gmm_type);
+            (c_statistic_weight(gmm.gmm_type), cue)
         }
+        // `dk`は`FEIVResult::c_stat`が先に弾き（再推定の前）、`cluster`の無い`cluster`は`fit()`が弾くので、
+        // 重みが作れないのは到達不能な状態。
+        None => (
+            FeWeightType::for_cov_type(built.take_cov_type()?).ok_or_else(|| {
+                internal_error(
+                    "the C statistic of a two-stage least squares fit has no weight for this covariance",
+                )
+            })?,
+            None,
+        ),
     };
-    fe_gmm_c_statistic(&input, effects, &absorption(options), target, &weight)
-        .map_err(panel_error_to_pyerr)
+    fe_gmm_c_statistic(
+        &built.input,
+        built.effects,
+        &absorption(options),
+        target,
+        &weight,
+        cue,
+    )
+    .map_err(panel_error_to_pyerr)
 }
 
 /// Pythonから渡された`data`・列名・`options`を検証し、推定量を推定して`FEIVResult`として返す。
@@ -216,7 +227,7 @@ pub(crate) fn fit(
     let SelectedData { source, frame } = data;
     let mut result = py.detach(|| fit_frame(&frame, columns, options))?;
     // 診断・`fixed_effects()`・`c_stat()`が入力を作り直すための元のデータとオプション（GILを持って付ける）。
-    result.retain_source(source, options.clone());
+    result.retain_source(py, source, options.clone());
     Ok(result)
 }
 
@@ -229,7 +240,13 @@ fn fit_frame(df: &DataFrame, columns: FeIvColumns, options: &FEIVOptions) -> PyR
         Estimated::TwoSls {
             estimator,
             first_stage,
-        } => FEIVResult::from_two_sls(&estimator, first_stage, columns, cov_type_name),
+        } => FEIVResult::from_two_sls(
+            &estimator,
+            first_stage,
+            columns,
+            cov_type_name,
+            options.cluster.clone(),
+        ),
         Estimated::Gmm {
             estimator,
             first_stage,
@@ -240,6 +257,7 @@ fn fit_frame(df: &DataFrame, columns: FeIvColumns, options: &FEIVOptions) -> PyR
             first_stage,
             columns,
             cov_type_name,
+            options.cluster.clone(),
             gmm_type_name,
             weight_type_name,
         ),

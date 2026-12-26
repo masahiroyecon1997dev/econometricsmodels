@@ -2,8 +2,8 @@
 //!
 //! テストは`hausman/tests.rs`と`hausman/tests/`にテーマ別で置く。
 
+use crate::shared::large_df::ChiSquare;
 use faer::Mat;
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::input::ReCovType;
 use super::variance::debug_assert_within_reuse_contract;
@@ -14,7 +14,6 @@ use crate::panel::common::{
 };
 use crate::panel::fe::FeEstimator;
 use crate::shared::error::{ClusterSetting, CommonError};
-use crate::shared::group_codes::GroupCodes;
 use crate::shared::linear_algebra::{COLLINEARITY_TOLERANCE, independent_columns_in_order};
 use crate::shared::validation::{validate_cluster_count_covers_slopes, validate_cluster_groups};
 use crate::shared::wald::{name_unit_leverage_cause, wald_f_test};
@@ -42,7 +41,12 @@ fn hausman_aux_wald_f(
     k: usize,
     confidence_level: f64,
 ) -> Result<f64, LeastSquaresError> {
-    let aux = AuxiliaryFit::fit(aux_input, &cov_type, confidence_level, false)?;
+    // classicalの共分散は`Q`の行を読まないので、`Q`を組み立てない（`n×(2k+1)`の分だけピークが下がる）。
+    let aux = if matches!(cov_type, CovType::Classical) {
+        AuxiliaryFit::fit_without_q(aux_input, &cov_type, confidence_level, false)?
+    } else {
+        AuxiliaryFit::fit(aux_input, &cov_type, confidence_level, false)?
+    };
     aux.wald_f_last_columns(&cov_type, k)
         .map_err(|err| match err {
             // 共分散が特異な原因がレバレッジ1の行なら、その行を名指しする（補助回帰のHC2/HC3と同じ
@@ -87,15 +91,15 @@ fn hausman_wald_f(
 /// のは`plm::phtest(method = "aux")`と同じ扱い。バランスパネルでは`θ_i`が全個体共通のため
 /// どちらでも同値だが、不均衡パネルでは値が異なる。
 ///
-/// 補助回帰の共分散はRE本体の`cov_type`に連動させる（Classical/Hc1〜Hc3は`OlsEstimator`の
-/// 同名`CovType`、Cluster/Dkは`panel_cluster_cov_params`/`panel_driscoll_kraay_cov_params`を
-/// 補助回帰の設計行列・残差に適用。`re.rs`のモジュールdoc「ハウスマン検定」参照）。`cluster_codes`は
-/// RE本体の共分散で使うクラスター列のコード（`groups`が`None`なら`entity`のコード）。
+/// 補助回帰の共分散はRE本体の`cov_type`に連動させる（Classical/Hc1〜Hc3は`AuxiliaryFit`に
+/// 同名の`CovType`を渡し、Cluster/Dkは`panel_cluster_cov_params`/`panel_driscoll_kraay_cov_params`を
+/// 補助回帰の設計行列・残差に適用。`re.rs`のモジュールdoc「ハウスマン検定」参照）。クラスターは
+/// RE本体の共分散と同じ列（`cov_type`の`groups`）を使う。
 /// 統計量はWald統計量そのもの（`wald_test_last_columns`/`wald_f_test`が返すF統計量の`k`倍）、
 /// p値は`χ²_k.sf(stat)`。
 ///
-/// `fe`は`swamy_arora_variance_components`が返した1-way FE推定量で、`X̃`は
-/// その推定が`OlsEstimator`へ委譲したwithin変換済み設計行列（`fe.within_input().x()`）を
+/// `fe`は分散成分の推定（`variance_components`）が返した内部FE推定量で、`X̃`は
+/// その推定が持つwithin変換済みの設計行列（`fe.within_input().x()`）を
 /// 再利用する。`fe`はRE本体と同じ個体効果構造（1-wayは`time`なし、2-wayは`time`あり）で`within_transform_one_way`/`within_transform_two_way`を適用済みの
 /// ため、変換し直すのとビット単位で同じ値になる（同じ変換を二度計算しないため再利用する）。`y_star`/`x_star`はRE本体の
 /// 回帰に渡した準偏差変換済みの`y`と傾き`X`（変換済み定数列は含まない）そのもの。
@@ -109,28 +113,27 @@ fn hausman_wald_f(
 /// 比較対象の傾き係数が0個、または検定できる列が残らないなら`Ok(None)`（検定対象が無い）。補助回帰・Wald検定の失敗
 /// （ランク落ち・クラスター数不足・共分散部分行列のほぼ特異性等）は、計算自体が成立しない
 /// ため`PanelError::HausmanTestFailed`として伝播し`fit()`全体を失敗させる（設計行列の
-/// 多重共線性と同じ方針。`re.rs`のモジュールdoc「`None`になるのは…」の項参照）。
+/// 多重共線性と同じ方針。`re.rs`のモジュールdoc「ハウスマン検定」参照）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn re_hausman_test(
     fe: &FeEstimator,
     time_varying: &[usize],
     y_star: &[f64],
-    x_star: &[Vec<f64>],
+    x_star: &[&[f64]],
     x_star_names: &[String],
     dep_var_name: &str,
     cov_type: &ReCovType,
-    cluster_codes: &GroupCodes,
     confidence_level: f64,
 ) -> Result<Option<(f64, usize, f64)>, PanelError> {
     let to_err = |source| PanelError::HausmanTestFailed { source };
     // 検定対象は時間変化のある列の`X̃`だけ（`fe`の説明変数）。時間不変の列は`x_star`には
-    // 含まれるが、within変換後に全ゼロ列になるため`X̃`には入れない（`re-spec.md`5章）。
+    // 含まれるが、within変換後に全ゼロ列になるため`X̃`には入れない（`re-spec.md`3.7節）。
     let k_tv = fe.input().x().len();
     if k_tv == 0 {
         return Ok(None);
     }
 
-    // `X̃`は内部FE推定が`OlsEstimator`へ委譲したwithin変換済み設計行列（切片なし、
+    // `X̃`は内部FE推定が持つwithin変換済みの設計行列（切片なし、
     // `fe.within_input().x()`）から取り出す。`within_transform_one_way`/`within_transform_two_way`で
     // 変換し直すのとビット単位で同じ値（関数docコメント参照）。
     debug_assert_within_reuse_contract(fe, k_tv);
@@ -147,7 +150,7 @@ pub(super) fn re_hausman_test(
                 .iter()
                 .fold(0.0_f64, |acc, v| acc.max(v.abs()));
             !hausman_within_column_is_aliased(
-                &x_star[time_varying[m]],
+                x_star[time_varying[m]],
                 x_within_mat.col_as_slice(m),
                 raw_scale,
             )
@@ -160,7 +163,7 @@ pub(super) fn re_hausman_test(
     // 特異になって`HausmanTestFailed`）。
     let ones = vec![1.0; y_star.len()];
     let mut candidates: Vec<&[f64]> = vec![ones.as_slice()];
-    candidates.extend(x_star.iter().map(Vec::as_slice));
+    candidates.extend(x_star.iter().copied());
     candidates.extend(tested.iter().map(|&m| x_within_mat.col_as_slice(m)));
     let independent = independent_columns_in_order(&candidates, COLLINEARITY_TOLERANCE);
     let tested: Vec<usize> = tested
@@ -175,7 +178,7 @@ pub(super) fn re_hausman_test(
 
     // 補助回帰の列は、`X*`（呼び出し側の列）と`X̃`（within変換済みの行列の列）の借用で並べる
     // （`Vec`に複製すると、設計行列と同時に列数ぶんの複製を持ち、ピークメモリが増える）。
-    let mut columns: Vec<&[f64]> = x_star.iter().map(Vec::as_slice).collect();
+    let mut columns: Vec<&[f64]> = x_star.to_vec();
     columns.extend(tested.iter().map(|&m| x_within_mat.col_as_slice(m)));
     let mut names = x_star_names.to_vec();
     names.extend(
@@ -188,7 +191,7 @@ pub(super) fn re_hausman_test(
         OlsInput::from_column_slices(y_star, &columns, names, true, dep_var_name.to_string())
             .map_err(to_err)?;
 
-    // Classical/Hc1〜Hc3は`OlsEstimator`の同名`CovType`でそのまま当てはめる。Cluster・Dkは
+    // Classical/Hc1〜Hc3は`AuxiliaryFit`に同名の`CovType`を渡して当てはめる。Cluster・Dkは
     // `OlsEstimator`が`String`列でグループ化する・Newey-West型HACと別物のため使わず、
     // `params`・`residuals`がcov_typeによらないことを使って、Classicalで当てはめた補助回帰から
     // 得て共分散だけ整数コード版（`panel_cluster_cov_params`/`panel_driscoll_kraay_cov_params`）で
@@ -207,7 +210,11 @@ pub(super) fn re_hausman_test(
         ReCovType::Hc3 => {
             hausman_aux_wald_f(aux_input, CovType::Hc3, k, confidence_level).map_err(to_err)?
         }
-        ReCovType::Cluster { .. } => {
+        ReCovType::Cluster { groups } => {
+            // `groups`が無い入力は、RE本体の共分散が先に`ClusterColumnRequired`で弾いている。
+            let Some(cluster_codes) = groups else {
+                return Err(CommonError::internal("the cluster groups are missing").into());
+            };
             // `OlsEstimator::fit`の`cov_type=Cluster`と同じ事前検証（`G >= 2`・`G > q`、`q`は
             // 補助回帰の傾き係数の数）を、同じ順序（QR分解より前）で行う。
             let n = aux_input.nobs();
@@ -243,7 +250,11 @@ pub(super) fn re_hausman_test(
                 Some(design.row_leverages())
             })?
         }
-        ReCovType::Dk { bandwidth, time } => {
+        ReCovType::Dk {
+            kernel,
+            bandwidth,
+            time,
+        } => {
             let aux = AuxiliaryFit::fit(aux_input, &CovType::Classical, confidence_level, false)
                 .map_err(to_err)?;
             aux.require_overall_f(&CovType::Classical).map_err(to_err)?;
@@ -253,7 +264,7 @@ pub(super) fn re_hausman_test(
             // RE本体のDK計算（`fit()`）が先に検証済みのため、ここでは再検証しない。
             let time = time.codes();
             let t_periods = time.n_groups();
-            let bw = resolve_dk_bandwidth(*bandwidth, t_periods)?;
+            let bw = resolve_dk_bandwidth(*kernel, *bandwidth, t_periods)?;
             let design = aux.design();
             let coordinates = aux.coordinates();
             let residuals: Vec<f64> = (0..n).map(|i| *aux.residuals().get(i, 0)).collect();
@@ -266,6 +277,7 @@ pub(super) fn re_hausman_test(
                 &design.identity(),
                 time,
                 k_aux,
+                *kernel,
                 bw,
             );
             hausman_wald_f(coordinates, &meat, k_aux, k, t_periods - 1, || {
@@ -276,13 +288,13 @@ pub(super) fn re_hausman_test(
 
     let stat = k as f64 * f_stat;
     // `wald_f_test`が成功した時点でF統計量は有限（`ensure_well_conditioned_symmetric_matrix`
-    // 通過後の二次形式）、`k >= 1`で`ChiSquared::new`も失敗しないため、以下は防御的。
+    // 通過後の二次形式）、`k >= 1`で`ChiSquare::new`も失敗しないため、以下は防御的。
     if !stat.is_finite() {
         return Err(to_err(LeastSquaresError::Common(CommonError::internal(
             "the Hausman Wald statistic is not finite",
         ))));
     }
-    let chi2 = ChiSquared::new(k as f64).map_err(|e| {
+    let chi2 = ChiSquare::new(k as f64).map_err(|e| {
         to_err(LeastSquaresError::Common(CommonError::internal(
             e.to_string(),
         )))

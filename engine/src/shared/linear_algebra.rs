@@ -911,11 +911,12 @@ mod tests {
     mod proptests {
         use super::*;
         use crate::shared::least_squares::least_squares;
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(64))]
+            #![proptest_config(proptest_config(64))]
 
             /// 独立な列の後ろに、それらの線形結合の列を置いた入力で、結合の列だけが落ち、残した列は
             /// フルランクで、落とした列は残した列の張る空間にある。

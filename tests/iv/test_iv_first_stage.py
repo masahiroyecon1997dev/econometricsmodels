@@ -7,8 +7,8 @@
 `confidence_level`・HAC/クラスター設定をどう引き継ぐか）はOLSのテストでは
 検出できない。実際に`compute_first_stage`が`has_intercept=false`を渡していた
 過去のバグでは、`params`/`std_errors`は正しいまま`r_squared`/`adj_r_squared`/
-`f_statistic`/`f_p_value`だけが静かにずれていた（`engine/src/iv/CLAUDE.md`
-「修正済み」参照）。このため`params`/`std_errors`に加えて、`k_constant`に依存する
+`f_statistic`/`f_p_value`だけが静かにずれていた（`docs/spec/iv-spec.md`
+3.7節参照）。このため`params`/`std_errors`に加えて、`k_constant`に依存する
 統計量（`r_squared`・`adj_r_squared`・`f_statistic`・`f_p_value`・自由度）も
 必ず比較する。
 
@@ -18,6 +18,12 @@
     - `cov_type`: classical/hc0〜hc3/hac/cluster（第一段階は`fit()`に渡した
       `cov_type`を引き継ぐ。GMMでも`gmm_weight_type`ではなく`cov_type`）
     - シナリオ: 通常（`x_exog=["x1"]`）、`x_exog=[]`、複数内生変数
+
+後半は、第一段階の結果が`fit()`に渡したデータを保持することの検証。`augment()`が
+元のデータに`predicted`・`residuals`を足すことと、事後診断（White・Breusch-Pagan・
+Breusch-Godfrey・Jarque-Bera・RESET・Durbin-Watson）が、同じ列を`OLS`に直接渡した
+結果の診断と一致することを、推定量・`cov_type`（`cluster`・`hac`の列を含む）・切片の
+有無・シナリオごとに確かめる（保持の付け忘れ・列の再抽出の誤りの回帰ガード）。
 """
 
 from __future__ import annotations
@@ -118,8 +124,7 @@ def _assert_first_stage_matches_ols(
     ).fit()
     first_stage = res.first_stage()
 
-    # 返すdictのキーの順序は保証されない（`HashMap`由来）ため集合で比べる。
-    assert set(first_stage) == set(x_endog)
+    assert list(first_stage) == x_endog
 
     label_base = f"{estimator}/{cov_type}/intercept={include_intercept}"
     for name in x_endog:
@@ -173,9 +178,13 @@ def _assert_first_stage_matches_ols(
             )
         # 残差・予測値は要素ごとに比べる（切片ありの残差の和は0に近く、和の比較は
         # 無意味になる）。
-        assert len(ours.residuals) == len(direct.residuals), label
+        assert len(ours.residuals) == len(direct.residuals.to_list()), label
         for i, (r_ours, r_direct) in enumerate(
-            zip(ours.residuals, direct.residuals, strict=True)
+            zip(
+                ours.residuals.to_list(),
+                direct.residuals.to_list(),
+                strict=True,
+            )
         ):
             assert_close(
                 r_ours,
@@ -185,7 +194,11 @@ def _assert_first_stage_matches_ols(
                 atol=ATOL,
             )
         for i, (p_ours, p_direct) in enumerate(
-            zip(ours.predict(), direct.predict(), strict=True)
+            zip(
+                ours.predict().to_list(),
+                direct.predict().to_list(),
+                strict=True,
+            )
         ):
             assert_close(
                 p_ours,
@@ -287,7 +300,7 @@ def test_first_stage_regression_for_past_k_constant_bug():
     `first_stage()["endog1"].r_squared`が切片ありのOLSの0.338で、
     切片を誤って`k_constant=0`扱いにした場合の0.430にならないこと
     （0.338は同じデータを`OLS(y="endog1", x=["x1", "z1", "z2"])`で直接
-    fitした値、`engine/src/iv/CLAUDE.md`「修正済み」参照）。
+    fitした値、`docs/spec/iv-spec.md`3.7節参照）。
     """
     df, x_exog, x_endog, instruments = _load("baseline")
     res = IV(
@@ -297,8 +310,12 @@ def test_first_stage_regression_for_past_k_constant_bug():
         x_endog=x_endog,
         instruments=instruments,
     ).fit()
-    assert res.first_stage()["endog1"].r_squared == pytest.approx(
-        0.338, abs=5e-4
+    assert_close(
+        res.first_stage()["endog1"].r_squared,
+        0.338,
+        "first_stage/endog1/r_squared",
+        rtol=0.0,
+        atol=TOLERANCES["iv_first_stage"]["atol_published_r_squared"],
     )
 
 
@@ -319,3 +336,103 @@ def test_row_time_column_is_not_a_regressor():
         "z1",
         "z2",
     ]
+
+
+# ── 第一段階の元データ（augment()・事後診断） ───────────────────────
+
+DIAGNOSTIC_RTOL = TOLERANCES["iv_first_stage_diagnostics"]["rtol"]
+DIAGNOSTIC_ATOL = TOLERANCES["iv_first_stage_diagnostics"]["atol"]
+
+# 元データの保持は`cov_type`・推定量に依らないはずだが、`cluster`・`hac_time`の列を
+# 再抽出の対象から外す配線の誤りはここで落ちるので、列を使う`cov_type`を含める。
+RETENTION_COV_TYPES = ["classical", "hac", "cluster"]
+
+# (メソッド, 位置引数)。時間順が要る検定には`with_row_time`の列を渡す。
+FIRST_STAGE_DIAGNOSTICS = [
+    ("white_test", ()),
+    ("breusch_pagan_test", ()),
+    ("breusch_godfrey_test", (ROW_TIME, 2)),
+    ("jarque_bera_test", ()),
+    ("reset_test", ()),
+    ("durbin_watson_test", (ROW_TIME,)),
+]
+
+
+def _fit_for_retention(
+    scenario: str, estimator: str, cov_type: str, include_intercept: bool
+):
+    df, x_exog, x_endog, instruments = _load(scenario)
+    shared = _shared_options(cov_type, include_intercept, 0.95)
+    res = IV(
+        df,
+        y="y",
+        x_exog=x_exog,
+        x_endog=x_endog,
+        instruments=instruments,
+        options=IVOptions(estimator=estimator, **shared),
+    ).fit()
+    return df, x_exog, x_endog, instruments, res
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    FIRST_STAGE_DIAGNOSTICS,
+    ids=[method for method, _ in FIRST_STAGE_DIAGNOSTICS],
+)
+@pytest.mark.parametrize("include_intercept", [True, False])
+@pytest.mark.parametrize("cov_type", RETENTION_COV_TYPES)
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("scenario", list(SCENARIOS))
+def test_first_stage_diagnostics_match_direct_ols(
+    scenario, estimator, cov_type, include_intercept, method, args
+):
+    """第一段階の結果は`fit()`に渡したデータを保持し、事後診断が、同じ列を
+    `OLS`に直接渡した結果の診断と一致する（再抽出する列と`has_intercept`の配線）。
+    診断は`cov_type`に依らないので、`OLS`には`cov_type`を渡さない。
+    """
+    df, x_exog, x_endog, instruments, res = _fit_for_retention(
+        scenario, estimator, cov_type, include_intercept
+    )
+    for name in x_endog:
+        ours = getattr(res.first_stage()[name], method)(*args).to_dict()
+        direct = getattr(
+            OLS(
+                df,
+                y=name,
+                x=x_exog + instruments,
+                options=OLSOptions(include_intercept=include_intercept),
+            ).fit(),
+            method,
+        )(*args).to_dict()
+        assert ours.keys() == direct.keys()
+        for key, expected in direct.items():
+            if isinstance(expected, float):
+                assert_close(
+                    ours[key],
+                    expected,
+                    f"{scenario}/{estimator}/{cov_type}/{name}/{method}/{key}",
+                    rtol=DIAGNOSTIC_RTOL,
+                    atol=DIAGNOSTIC_ATOL,
+                )
+            else:
+                assert ours[key] == expected, f"{method}/{key}"
+
+
+@pytest.mark.parametrize("include_intercept", [True, False])
+@pytest.mark.parametrize("cov_type", RETENTION_COV_TYPES)
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("scenario", list(SCENARIOS))
+def test_first_stage_augment_appends_to_the_training_data(
+    scenario, estimator, cov_type, include_intercept
+):
+    """`augment()`は`fit()`に渡したデータの全ての列を残し、`predicted`と`residuals`の
+    列を足す。"""
+    df, _, _, _, res = _fit_for_retention(
+        scenario, estimator, cov_type, include_intercept
+    )
+    for name, first in res.first_stage().items():
+        augmented = first.augment()
+        assert augmented.columns == [*df.columns, "residuals", "predicted"]
+        assert augmented.select(df.columns).equals(df), name
+        assert augmented["predicted"].to_list() == first.predict().to_list()
+        assert augmented["residuals"].to_list() == first.residuals.to_list()

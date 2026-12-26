@@ -13,19 +13,35 @@
 //! バリアントごとの分岐は持たない。
 
 use engine::linear::common::LeastSquaresError;
+use engine::linear::diagnostics::InterceptColumn;
 use engine::linear::ols::CovType as EngineCovType;
+use engine::shared::error::ClusterSetting;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use polars::prelude::DataFrame;
 use pyo3::{Bound, PyAny, PyErr, PyResult};
 
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
-    extract_model_x_columns, extract_optional_cluster_groups, extract_time_order_ranks,
+    extract_optional_cluster_groups, extract_prediction_x_columns, extract_time_order_ranks,
     select_model_x_columns,
 };
 use crate::shared::errors::{to_pyerr, user_error};
 use crate::shared::option_values::parse_choice;
-use crate::shared::validation::reject_unused_option;
+use crate::shared::validation::{reject_unused_option, require_cluster};
+
+/// 事後診断（Breusch-Godfrey・RESET・Durbin-Watson）に渡す、元のモデルの切片列。切片なしのモデルは`Absent`、
+/// OLSの定数列は全て1（`Ones`）、WLSは変換後のモデルの切片列`sqrt(w)`（`Values`。`sqrt_weights`は重みを
+/// 使うモデルだけ`Some`）。
+pub(crate) fn intercept_column(
+    has_intercept: bool,
+    sqrt_weights: Option<&[f64]>,
+) -> InterceptColumn<'_> {
+    match (has_intercept, sqrt_weights) {
+        (false, _) => InterceptColumn::Absent,
+        (true, None) => InterceptColumn::Ones,
+        (true, Some(sqrt_weights)) => InterceptColumn::Values(sqrt_weights),
+    }
+}
 
 /// `engine::linear::common::LeastSquaresError`をPython例外に変換する。
 ///
@@ -104,14 +120,15 @@ pub(crate) fn parse_cov_kind(cov_type: &str) -> PyResult<CovKind> {
 /// `cluster`は`Cluster`、`hac_lags`/`hac_time`は`Hac`でなければ使われない。その状態で
 /// 指定されていれば`ValidationError`にする（黙って無視すると`cov_type="cluster"`の
 /// 書き忘れに気づけないため）。`Hac`では`hac_time`が必須（行順を時間順とみなす暗黙の既定は
-/// 置かない、[`require_hac_time`]）。使われないオプションの検査が先で、必須の欠落が後。
+/// 置かない、[`require_hac_time`]）。`Cluster`では`cluster`が必須。使われないオプションの検査が先で、
+/// 必須の欠落が後。
 ///
 /// IVは`gmm_weight_type`も同じ値を使い`cov_type`単独では判定できないため、
 /// この関数ではなく`iv::common::check_iv_options`を使う。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、または`Hac`で`hac_time`が未指定の場合は
-/// `ValidationError`。
+/// 使われないオプションが指定されている場合、`Hac`で`hac_time`が未指定の場合、または`Cluster`で
+/// `cluster`が未指定の場合は`ValidationError`。
 pub(crate) fn check_cov_options(
     kind: CovKind,
     cluster: Option<&str>,
@@ -129,6 +146,9 @@ pub(crate) fn check_cov_options(
     reject_unused_option("hac_time", hac_time.is_some(), is_hac, "cov_type=\"hac\"")?;
     if is_hac {
         require_hac_time(hac_time, "cov_type")?;
+    }
+    if kind == CovKind::Cluster {
+        require_cluster(cluster, ClusterSetting::CovType)?;
     }
     Ok(())
 }
@@ -203,7 +223,7 @@ pub(crate) fn resolve_cov_type(
 ///
 /// # Errors
 /// `new_data`が`polars.DataFrame`でない場合は`TypeError`。必要な`x`列が無い、数値にキャスト
-/// できない、欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出）。
+/// できない、欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出。ただし値の大きさの窓は掛けない）。
 pub(crate) fn predict_out_of_sample(
     new_data: &Bound<'_, PyAny>,
     param_names: &[String],
@@ -211,7 +231,7 @@ pub(crate) fn predict_out_of_sample(
     has_intercept: bool,
 ) -> PyResult<Vec<f64>> {
     let selected = select_model_x_columns(new_data, "new_data", param_names, has_intercept)?;
-    let x_columns = extract_model_x_columns(
+    let x_columns = extract_prediction_x_columns(
         &selected.frame,
         param_names,
         has_intercept,
@@ -230,11 +250,30 @@ mod tests {
     use super::*;
     use polars::df;
 
+    #[test]
+    fn intercept_column_follows_has_intercept_and_sqrt_weights() {
+        let sqrt_weights = [1.0, 2.0, 3.0];
+        for weights in [None, Some(&sqrt_weights[..])] {
+            assert!(matches!(
+                intercept_column(false, weights),
+                InterceptColumn::Absent
+            ));
+        }
+        assert!(matches!(
+            intercept_column(true, None),
+            InterceptColumn::Ones
+        ));
+        let InterceptColumn::Values(values) = intercept_column(true, Some(&sqrt_weights)) else {
+            panic!("expected Values for a weighted model with an intercept");
+        };
+        assert_eq!(values, &sqrt_weights);
+    }
+
     /// `unwrap()`/`expect()`は使わない：`PyErr`の`Debug`実装（`unwrap()`失敗時の
     /// panicメッセージ生成に使われる）はGIL取得を要求し、GIL未初期化のこのテスト
     /// 環境では二重パニック（テストバイナリ全体がSIGABRTでクラッシュし、他のテスト
-    /// 結果も失われる）を起こす（`validation.rs`と同じ制約、`nonlinear/CLAUDE.md`
-    /// 「テストの制約」参照。`let-else`のpanicメッセージ自体はErr値のDebug/Displayに
+    /// 結果も失われる）を起こす（`validation.rs`と同じ制約、`docs/spec/nonlinear-common.md`
+    /// 10章「テストの制約」参照。`let-else`のpanicメッセージ自体はErr値のDebug/Displayに
     /// 触れないため安全）。
     #[test]
     fn parse_cov_kind_is_case_insensitive_and_has_canonical_names() {
@@ -271,7 +310,7 @@ mod tests {
         assert!(check_cov_options(CovKind::Hac, Some("g"), None, Some("t")).is_err());
         assert!(check_cov_options(CovKind::Cluster, Some("g"), None, None).is_ok());
         // `Cluster`で`cluster`が未指定なのはここでは弾かない（engineの検証に委ねる）。
-        assert!(check_cov_options(CovKind::Cluster, None, None, None).is_ok());
+        assert!(check_cov_options(CovKind::Cluster, None, None, None).is_err());
     }
 
     #[test]

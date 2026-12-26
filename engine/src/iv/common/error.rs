@@ -75,16 +75,14 @@ pub enum IvError {
 
     /// Wu-Hausman内生性検定（回帰ベース、`iv-spec.md`3.6節）のための
     /// 拡張回帰（構造式に第一段階残差を追加した`y ~ x_exog + x_endog + 第一段階残差`）が
-    /// `OlsEstimator::fit`または`OlsEstimator::wald_test_last_columns`で失敗した。
+    /// `AuxiliaryFit::fit`または`AuxiliaryFit::wald_last_columns`で失敗した。
     ///
-    /// **設計行列の特異性（`SingularMatrix`）・観測数不足（`InsufficientObservations`）・
-    /// Wald検定側の数値的なほぼ特異性（`NearSingularMatrix`）は、このバリアントを経由せず
-    /// `wu_hausman_statistic`/`wu_hausman_p_value`を`None`にするだけで`fit()`自体は成功
-    /// させる**（`two_sls/fit.rs`の`fit_two_sls`参照）。このバリアントは
-    /// それら以外の（`confidence_level`・`cov_type=Cluster/Hac`の妥当性は`fit()`の先頭と
-    /// 第二段階側で既に検証済みのため）理論上到達不能な失敗を防御的に伝播するためだけに
-    /// 存在する（`FirstStageFailed`/`SecondStageFailed`と同じ理由で`LeastSquaresError`を
-    /// そのまま透過させず専用バリアントにする）。
+    /// **この検定だけの問題である失敗（`common/wu_hausman.rs`の`is_expected_failure`が列挙する）は、
+    /// このバリアントを経由せず`wu_hausman_statistic`/`wu_hausman_p_value`を`None`にするだけで
+    /// `fit()`自体は成功させる**。このバリアントはそれら以外の（`confidence_level`・
+    /// `cov_type=Cluster/Hac`の妥当性は`fit()`の先頭と第二段階側で既に検証済みのため）理論上
+    /// 到達不能な失敗を防御的に伝播するためだけに存在する（`FirstStageFailed`/
+    /// `SecondStageFailed`と同じ理由で`LeastSquaresError`をそのまま透過させず専用バリアントにする）。
     #[error("{}", self.catalog_message())]
     HausmanRegressionFailed {
         #[source]
@@ -104,6 +102,15 @@ pub enum IvError {
     /// 診断なので`fit()`は失敗させず、診断のメソッドを呼んだときにだけ返す。`statistic`は文に出す名前。
     #[error("{}", self.catalog_message())]
     WeakInstrumentStatisticUndefined { statistic: &'static str },
+
+    /// 重みが0以下（NaN含む）。`column`は重みの列名（`LeastSquaresError::NonPositiveWeight`と同じ
+    /// `code`・`params`で報告する）。
+    #[error("{}", self.catalog_message())]
+    NonPositiveWeight {
+        column: String,
+        row: usize,
+        weight: f64,
+    },
 }
 
 impl ErrorInfo for IvError {
@@ -153,6 +160,16 @@ impl ErrorInfo for IvError {
                 ErrorReport::new(ErrorCode::WeakInstrumentStatisticUndefined)
                     .param("statistic", *statistic)
             }
+            Self::NonPositiveWeight {
+                column,
+                row,
+                weight,
+            } => ErrorReport::new(ErrorCode::WeightNotPositive)
+                .param("column", column.as_str())
+                .param("argument", "weight")
+                .param("data_argument", "data")
+                .param("row", *row)
+                .param("value", *weight),
         }
     }
 }
@@ -215,7 +232,7 @@ mod tests {
         assert_eq!(constant.code(), ErrorCode::OutcomeConstant);
         assert_eq!(
             constant.message(),
-            "In the first stage regression for 'endog': The outcome in column 'endog' (given as x_endog) in data has the same value in every row up to rounding, so a model with an intercept has nothing to explain."
+            "In the first stage regression for 'endog': The outcome in column 'endog' (given as x_endog) in data has the same value in every row up to rounding, so a model with an intercept, or an ordered or multinomial model, has nothing to explain."
         );
         let hausman = IvError::HausmanRegressionFailed {
             source: LeastSquaresError::SingularMatrix {

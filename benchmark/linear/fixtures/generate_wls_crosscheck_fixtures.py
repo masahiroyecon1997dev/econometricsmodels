@@ -26,6 +26,9 @@ fixtures/benchmarks/data/`に固定済みのCSVを読む（`benchmark/linear/fre
 参照）。401ksubs（Wooldridge）は`load_wooldridge.py`経由で都度ロードする
 （データの再配布ライセンスが未確認のためCSVとして固定しない）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`wls_cov_crosscheck.json`に書き出す。
+クロスチェックはRの`lm(weights=)`に対する`vcov`・`vcovHC`・`vcovCL`・`NeweyWest`。
+
 使用例（リポジトリルートから）:
     python -m benchmark.linear.fixtures.generate_wls_crosscheck_fixtures
 """
@@ -43,11 +46,12 @@ from benchmark.common import (
     BENCHMARKS_DIR,
     WEIGHT_COLUMN_NAME,
     balanced_cluster_groups,
+    build_formula,
     imbalanced_cluster_groups,
     load_frozen_dataset,
     run_fixture_cli,
+    two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.linear.constants import (
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
@@ -56,9 +60,14 @@ from benchmark.linear.constants import (
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
     NUMERIC_SCENARIOS,
+    PREDICT_INTERVAL_LEVEL_DEFAULT,
+    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
+    PREDICT_NEW_DATA,
+    PREDICT_NEW_WEIGHT,
+    WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.datasets import add_age_bin
-from benchmark.linear.references.r import run_lm_r
+from benchmark.linear.references.r import run_lm_predict_r, run_lm_r
 
 
 def _write_csv(df, tmpdir: Path, name: str) -> Path:
@@ -75,7 +84,7 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
         # 列名からformulaを組み立てる（many_regressorsのx1..x20等、3列以外の
         # シナリオにも対応するため。generate_ols_crosscheck_fixtures.pyと同じ発想）。
         x_cols = [c for c in df.columns if c not in ("y", WEIGHT_COLUMN_NAME)]
-        formula = "y ~ " + " + ".join(x_cols)
+        formula = build_formula("y", x_cols)
         csv_path = _write_csv(df, tmpdir, scenario)
         n = df.height
 
@@ -86,6 +95,39 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
             )
 
             fixtures[scenario][cov_type] = entry
+
+        # `predict()`・`augment(interval=...)`のクロスチェック（Rの`predict.lm`。classicalの
+        # 共分散だけ）。全シナリオで学習データ、baselineは新規データ（重みは
+        # `PREDICT_NEW_WEIGHT`）と非既定の信頼水準も。重みは予測値・信頼区間に使わず、
+        # 予測区間の誤差分散`sigma^2 / w0`にだけ使う。
+        if scenario == "baseline":
+            new_data_csv_path = _write_csv(
+                pl.DataFrame(
+                    {
+                        **PREDICT_NEW_DATA,
+                        WEIGHT_COLUMN_NAME: PREDICT_NEW_WEIGHT,
+                    }
+                ),
+                tmpdir,
+                "predict_new_data",
+            )
+            fixtures[scenario]["predict"] = run_lm_predict_r(
+                csv_path,
+                formula,
+                new_data_csv_path=new_data_csv_path,
+                weight_col=WEIGHT_COLUMN_NAME,
+                levels=(
+                    PREDICT_INTERVAL_LEVEL_DEFAULT,
+                    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
+                ),
+            )
+        else:
+            fixtures[scenario]["predict"] = run_lm_predict_r(
+                csv_path,
+                formula,
+                weight_col=WEIGHT_COLUMN_NAME,
+                levels=(PREDICT_INTERVAL_LEVEL_DEFAULT,),
+            )
 
         if scenario == "baseline":
             fixtures[scenario]["cluster"] = _run_cluster_case(
@@ -109,7 +151,7 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
                 df_g2,
                 csv_path_g2,
                 formula_g2,
-                groups=[str(i % 2) for i in range(df_g2.height)],
+                groups=two_group_labels(df_g2.height),
                 suffix="_cluster_g2",
             )
             # `weight`と同じ列を`x`にも含める成功パス。
@@ -183,6 +225,26 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
             fixtures[scenario]["cluster"] = _run_cluster_case(
                 df, csv_path, formula
             )
+
+    # 説明変数に依存し範囲の広い重み（`exp(0.5*x1 - 0.5*x2)`、wideデータ。
+    # `REGRESSOR_WEIGHT_COEFS`参照）。全cov_type＋クラスターで確認する
+    # （generate_wls_fixtures.pyと同じ）。
+    regressor_weight = WLS_REGRESSOR_WEIGHT_DATASET
+    df_rw, _ = load_frozen_dataset("synthetic", regressor_weight)
+    x_cols_rw = [
+        c for c in df_rw.columns if c not in ("y", WEIGHT_COLUMN_NAME)
+    ]
+    formula_rw = build_formula("y", x_cols_rw)
+    csv_path_rw = _write_csv(df_rw, tmpdir, regressor_weight)
+    fixtures[regressor_weight] = {
+        cov_type: run_lm_r(
+            csv_path_rw, formula_rw, cov_type, weight_col=WEIGHT_COLUMN_NAME
+        )
+        for cov_type in COV_TYPES
+    }
+    fixtures[regressor_weight]["cluster"] = _run_cluster_case(
+        df_rw, csv_path_rw, formula_rw
+    )
 
     return fixtures
 
@@ -304,6 +366,10 @@ def build_fixtures() -> dict:
             "（cluster_g2）を含む（OLSの同種ケース相当。グルーピングパターンの"
             "バリエーションはbaselineシナリオのみ、他シナリオは均等疑似グループ"
             "1パターンのみ、後述）。"
+            "baseline_wide_regressor_weightは、wideデータ（n=100・x1..x8）の重みを"
+            "exp(0.5*x1 - 0.5*x2)（最大/最小が約35で、x1・x2と符号つきで相関）に"
+            "置き換えたシナリオ。NUMERIC_SCENARIOSには入れず、COV_TYPES全種＋"
+            "clusterで確認する（generate_wls_fixtures.pyと同じ）。"
             "high_condition_number/baseline_df1は境界値・悪条件ケース"
             "（OLSの同種ケース相当）。high_condition_number/"
             "moderate_multicollinearityにもclusterエントリを持つ（悪条件・"
@@ -332,6 +398,11 @@ def build_fixtures() -> dict:
             "全種＋clusterと組み合わせて確認する（run_lm_crosscheck.R側の"
             "'--confidence-level='フラグを利用、同じくstatsmodels主リファレンス"
             "側・OLS側の横展開）。"
+            "各シナリオのpredictエントリは、学習データの予測値（fitted）と、"
+            "predict.lm(weights=, interval=)の信頼区間・予測区間（intervals。"
+            "classicalの共分散だけ。信頼水準0.95、baselineは新規データのpredicted・"
+            "区間（新規観測の重みはPREDICT_NEW_WEIGHT）と信頼水準"
+            f"{PREDICT_INTERVAL_LEVEL_NON_DEFAULT}も）。"
         ),
     }
     return fixtures
@@ -339,7 +410,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "wls_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "wls_cov_crosscheck.json",
+        cov_purpose=(
+            "R（lm + sandwich）による、係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャwls_crosscheck.jsonと同じケース。"
+        ),
     )

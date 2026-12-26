@@ -2,7 +2,7 @@
 //! 自由度の検証、第一段階、2SLSの点推定、`cov_type`別の共分散・統計量をつなぐオーケストレーション。
 //! パイプラインの契約はモジュールdoc（`two_sls.rs`）が正本。
 
-use statrs::distribution::StudentsT;
+use crate::shared::large_df::StudentT;
 
 use super::super::common::{
     FeIvInput, FirstStageArgs, FirstStageWithin, FirstStages, WithinPrepared, WuHausmanContext,
@@ -10,17 +10,18 @@ use super::super::common::{
     run_first_stages, structural_fit_is_perfect,
 };
 use super::FeTwoSlsEstimator;
-use super::sargan::fe_sargan_test;
+use super::overid::{FeOverIdInput, fe_overid_test};
 use crate::linear::common::LeastSquaresError;
 use crate::panel::common::{
-    PanelCov, PanelCovInput, PanelError, PanelStructure, leverage_full, overall_f_test,
-    panel_cov_params,
+    CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
+    check_cov_requirements, leverage_full, overall_f_test, panel_cov_params,
 };
 use crate::panel::fe::{
     FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, fe_r_squared_between,
     fe_r_squared_overall,
 };
 use crate::shared::error::CommonError;
+use crate::shared::error_catalog::Stage;
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::instrumental_variables::two_sls_point_estimate;
 use crate::shared::orthonormal::OrthonormalDesign;
@@ -67,6 +68,19 @@ pub(super) fn fit_fe_two_sls<T>(
     )?;
     let y_tilde = &tilde[0];
     let df_resid = n - df_model;
+    // 構造式の`cov_type`の要件は、第一段階と第二段階の特異行列・完全適合より先に報告する。
+    check_cov_requirements(
+        &cov_type,
+        CovRequirements {
+            n,
+            df_model,
+            n_slopes: k,
+            tests_slopes: true,
+            entity_name: input.index().effect_name(PanelDimension::ENTITY),
+            structure: PanelStructure::FixedEffects { levels: &levels },
+            overall_test: Stage::OverallFTest,
+        },
+    )?;
 
     // 第一段階: `x̃_endog[j] ~ x̃_exog + 操作変数`。変換済みの列を使い回す（固定効果つきGMMと共有）。
     let effect_names = effect_names(&input);
@@ -146,24 +160,6 @@ pub(super) fn fit_fe_two_sls<T>(
         });
     }
 
-    // Sargan過剰識別検定。`Z̃ = [x̃_exog, z̃]`は第一段階の設計行列と同じ列。内生変数が無いときは検定しない。
-    let sargan = if k_endog > 0 && k_instruments > k_endog {
-        let z_columns: Vec<&[f64]> = exog_range
-            .clone()
-            .chain(instrument_range.clone())
-            .map(|c| tilde[c].as_slice())
-            .collect();
-        Some(fe_sargan_test(
-            &mat_from_columns(n, &z_columns),
-            &estimate.residuals,
-            estimate.ssr,
-            neffects,
-            k_instruments - k_endog,
-        )?)
-    } else {
-        None
-    };
-
     // 係数の共分散と全体F検定は、上のQRの直交座標（`b̃ = Q'ỹ`、構造残差のミート`M̃`）で求める。
     // `V = B M B`（`B = (X̂'X̂)⁻¹`）を作ってから反転すると、傾きの相関が極端に高いときに`B`の
     // 明示的な逆行列で桁落ちする。`M̃`は`panel_cov_params`に`x = Q`・`xtx_inv = 単位行列`を
@@ -175,6 +171,7 @@ pub(super) fn fit_fe_two_sls<T>(
         cov_params: meat,
         df_inference,
         dk_bandwidth_used,
+        n_clusters,
     } = panel_cov_params(
         &cov_type,
         &PanelCovInput {
@@ -185,7 +182,7 @@ pub(super) fn fit_fe_two_sls<T>(
             df_model,
             n_slopes: k,
             tests_slopes: true,
-            entity: &groups[0],
+            entity_name: input.index().effect_name(PanelDimension::ENTITY),
             structure: PanelStructure::FixedEffects { levels: &levels },
         },
     )?;
@@ -208,8 +205,8 @@ pub(super) fn fit_fe_two_sls<T>(
     drop(residuals);
     drop((coordinates, meat));
 
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
+    let t_dist =
+        StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let InferenceTable {
         std_errors,
         test_stats,
@@ -237,6 +234,18 @@ pub(super) fn fit_fe_two_sls<T>(
     let first_stage_within =
         FirstStageWithin::from_tilde(n, &tilde, &exog_range, &endog_range, &instrument_range);
     drop(tilde);
+
+    // 過剰識別検定（`cov_type`に追従する）。再推定は`n × l`の行列を作るので、直交座標の行列と
+    // within変換した列を手放した後に、第一段階の`Z̃`を借りて回す（ピークメモリ）。
+    let overid = fe_overid_test(&FeOverIdInput {
+        cov_type: &cov_type,
+        first_stage: first_stage_within.as_ref(),
+        k_exog: exog_range.len(),
+        k_instruments,
+        residuals: &estimate.residuals,
+        ssr: estimate.ssr,
+        neffects,
+    })?;
 
     // 構造式の`y`・実際の`X`（変換前）。R²のbetween・overallと`fixed_effects()`が使う。
     let structural_x: Vec<Vec<f64>> = input
@@ -270,6 +279,7 @@ pub(super) fn fit_fe_two_sls<T>(
         df_resid,
         df_inference,
         dk_bandwidth_used,
+        n_clusters,
         n_groups,
         std_errors,
         cov_params,
@@ -283,7 +293,7 @@ pub(super) fn fit_fe_two_sls<T>(
         f_test,
         first_stage_within,
         weak_instrument_f,
-        sargan,
+        overid,
         wu_hausman,
         structural,
         absorbed: structural_absorbed,

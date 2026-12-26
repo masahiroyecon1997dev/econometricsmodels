@@ -95,7 +95,7 @@ Where the data or the options cannot be used as given, the package stops with an
 
 ### Why missing values are not dropped automatically
 
-Dropping the rows with missing values is a modelling decision, not a technicality. If the values are missing for a reason related to the outcome or to the regressors, the remaining rows are a selected sample, and the estimates describe that selected sample rather than the population you care about (sample selection bias). When rows disappear silently, the number of observations changes without anyone choosing it, and the person running the analysis may not notice, especially in scripts and applications where nobody looks at the intermediate data.
+Dropping the rows with missing values is a modeling decision, not a technicality. If the values are missing for a reason related to the outcome or to the regressors, the remaining rows are a selected sample, and the estimates describe that selected sample rather than the population you care about (sample selection bias). When rows disappear silently, the number of observations changes without anyone choosing it, and the person running the analysis may not notice, especially in scripts and applications where nobody looks at the intermediate data.
 
 Making the error explicit puts the decision where it belongs. You decide whether to drop the rows, impute the values, or model the missingness, and your code records the choice. With polars this is a few lines:
 
@@ -117,7 +117,7 @@ Constructing a model object checks nothing. All validation happens when you call
 
 ### Errors rather than warnings
 
-The package does not emit Python warnings. Conditions that make a result unusable raise an exception. Non-fatal diagnostics are reported as fields of the result object, such as `converged` and `n_iter` for iterative estimators, and statistics that are `None` when they are not available (for example the over-identification test for a just-identified IV model).
+The package does not emit Python warnings. Conditions that make a result unusable raise an exception. Non-fatal diagnostics are reported as fields of the result object, such as `converged` and `n_iter` for iterative estimators, and statistics that are `None` when they are not available (for example the overidentification test for a just-identified IV model).
 
 ### Not a model checker
 
@@ -130,13 +130,13 @@ The checks cover whether the input and the numerical computation are well define
 A call is checked in a fixed order, the same for every method, and the **first** problem found is the one reported. If an input has several problems, fixing the error you see can reveal the next one. The order is:
 
 1. **Argument types.** A wrong type raises `TypeError` (see [Wrong argument types](#wrong-argument-types)), before anything else.
-2. **Option values.** An unknown string for `estimator`, `cov_type`, `gmm_type`, `gmm_weight_type`, `solver` or `variance_method`, checked in this order (a method without the option skips it). An unknown value is reported even if the option would not be used, for example `gmm_type="bogus"` with `estimator="2sls"`.
-3. **Option combinations.** An option that the chosen `cov_type` or estimator does not use (for example `cluster` with `cov_type="classical"`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, or `dk_time` with `cov_type="dk"`).
+2. **Option values.** An unknown string for `estimator`, `cov_type`, `gmm_type`, `gmm_weight_type`, `solver`, `variance_method` or `dk_kernel`, checked in this order (a method without the option skips it). An unknown value is reported even if the option would not be used, for example `gmm_type="bogus"` with `estimator="2sls"`.
+3. **Option combinations.** An option that would have no effect with the chosen `cov_type`, estimator or columns (for example `cluster` with `cov_type="classical"`, or `null_model=True` in RE with a non-empty `x`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, `dk_time` with `cov_type="dk"`, or `cluster` with `cov_type="cluster"`). In IV and FEIV the options that `cov_type` requires come before the ones that `gmm_weight_type` requires. The last checks of this step reject, in FE, FEIV and RE, a finite non-integer `dk_bandwidth` with `"bartlett"` or `"parzen"` (NaN and infinity are reported as out of range in step 8), and then, in IV and FEIV with `windmeijer=True`, a `cov_type` that does not match the weight matrix.
 4. **The number of columns in `effects`** (FE, FEIV and RE). An empty list, more than five columns in FE or FEIV, or more than two in RE. This comes before the checks of an empty `x` or an empty role in step 5.
-5. **Roles.** In this order: an empty `x`; in IV and FEIV, which take no `x`, an empty `x_endog` and then an empty `instruments` (`x_exog` may be empty); the same column used in two roles (`y`, `weight` in WLS, `effects` and `x`; in IV and FEIV, `x_exog`, `x_endog` and `instruments` take the place of `x`); a column named twice in `x` (in IV and FEIV, in any of `x_exog`, `x_endog` and `instruments`); a column named twice in `effects`; and, for `dk_time`, the roles it may not share. Then, when an intercept is added, `"const"` in `x` (in IV, in any of `x_exog`, `x_endog` and `instruments`).
-6. **The `y`, `x` and other model columns.** A column that does not exist, has an unsupported dtype or contains missing values. The order is `y`, then `x` (in IV and FEIV, `x_exog`, `x_endog` and `instruments`), then `effects`.
+5. **Roles.** In this order: an empty `x` (allowed in RE with `null_model=True`); in IV and FEIV, which take no `x`, an empty `x_endog` and then an empty `instruments` (`x_exog` may be empty); the same column used in two roles (`y`, `weight` in WLS and IV, `effects` and `x`; in IV and FEIV, `x_exog`, `x_endog` and `instruments` take the place of `x`); a column named twice in `x` (in IV and FEIV, in any of `x_exog`, `x_endog` and `instruments`); a column named twice in `effects`; and, for `dk_time`, the roles it may not share. Then, when an intercept is added, `"const"` in `x` (in IV, in any of `x_exog`, `x_endog` and `instruments`).
+6. **The `y`, `x` and other model columns.** A column that does not exist, has an unsupported dtype, contains missing values, or has a largest absolute value outside the supported range (`COLUMN_MAGNITUDE_OUT_OF_RANGE`). The order is `y`, then `x` (in IV and FEIV, `x_exog`, `x_endog` and `instruments`), then `effects`.
 7. **The columns named by options.** `cluster`, `hac_time` and `dk_time`, with the same checks as in step 6.
-8. **The estimation itself.** Checks of the settings that do not look at the data come first, then the checks that need the sizes of the problem. The order is: `confidence_level`; `max_iter` and then `tol` (in FE and FEIV, the settings of the alternating projections; in IV and FEIV with `estimator="gmm"` and `gmm_type="iterated"`, `gmm_max_iter` and then `gmm_tol` come after them); the values of `y` and the censoring bounds (Logit, Probit and Tobit); the number of observations or degrees of freedom; the number of clusters or periods; a constant `y`; and singular matrices. The checks that read the data, such as singleton groups or a column with the same value in every row, keep their own order among the later checks, but never come before a setting.
+8. **The estimation itself.** Checks of the settings that do not look at the data come first, then the checks that need the sizes of the problem. The order is: `confidence_level`; `max_iter` and then `tol` (in FE, FEIV and RE, the settings of the alternating projections; in IV and FEIV with `estimator="gmm"` and `gmm_type="iterated"`, `gmm_max_iter` and then `gmm_tol` come after them); the values of `y` and the censoring bounds (Logit, Probit, Tobit, OrderedLogit and OrderedProbit; in OrderedLogit and OrderedProbit followed by a column of `x` named like a cutpoint); the number of observations or degrees of freedom; the number of clusters or periods; a constant `y`; and singular matrices. The checks that read the data, such as singleton groups or a column with the same value in every row, keep their own order among the later checks, but never come before a setting. In FE and FEIV, a column with the same value in every row, including a constant `y`, is therefore reported before the degrees of freedom and before the number of clusters or periods. In RE this applies to a constant `y`; a constant column of `x` is treated as a regressor that does not vary over time, and is reported later as a singular matrix. In these models the range of `dk_bandwidth` is checked together with the number of periods.
 
 Steps 2 to 5 look only at the arguments and options, never at the data. So a typo in `cov_type` is reported even if a column name is also wrong, and an option that the chosen `cov_type` ignores is reported before a column it names is looked up. `ComputationError` can only come from step 8. For example, `confidence_level=2.0` together with too few rows reports `CONFIDENCE_LEVEL_OUT_OF_RANGE` in every method, not the sample size error.
 
@@ -147,9 +147,9 @@ Each bullet is a situation that raises a `ValidationError`.
 **Columns**
 
 - A named column does not exist.
-- The same column is used in two roles (for example `y` also in `x`, or the weight column as `y`). A column used as both the WLS weight and a regressor is allowed.
+- The same column is used in two roles (for example `y` also in `x`, or the weight column as `y`). A column used as both the weight (WLS, IV) and a regressor is allowed.
 - For the Driscoll-Kraay `dk_time` column only `y` and the first column of `effects` are checked: it may also be one of the regressors, or the same column as the second column of `effects`.
-- `x` is empty, or names a column twice.
+- `x` is empty, or names a column twice. The one model without regressors is RE with `null_model=True`, which requires `x=[]`.
 - In FE, FEIV and RE, `effects` is empty (`ROLE_EMPTY`) or has more columns than the model supports (`EFFECTS_TOO_MANY`: five in FE and FEIV, two in RE), both checked first (step 4); or it names a column twice; or a column of `effects` is also `y` or one of the regressors.
 - With an intercept, `x` contains a column called `"const"`.
 - A column has a dtype that its role does not accept, such as a string, date or categorical column used as a number (see [Accepted data](accepted-data.md#column-types-by-role)).
@@ -158,6 +158,7 @@ Each bullet is a situation that raises a `ValidationError`.
 **Outcome**
 
 - In OLS, WLS, IV, Logit, Probit and Tobit with an intercept, `y` has the same value in every row, up to rounding (`OUTCOME_CONSTANT`: there is nothing to explain; the test is the same relative one as for a regressor with no within-variation in FE). A model without an intercept may have a constant `y`. In Logit and Probit the constant `y` is 0 or 1 in every row, which would otherwise surface as complete separation (`SEPARATION_DETECTED`); in Tobit it is reported before the optimizer, which would otherwise fail to converge (`NOT_CONVERGED`). A Tobit `y` that equals a censoring bound in every row keeps its own error (`NO_UNCENSORED_OBSERVATIONS`).
+- OrderedLogit and OrderedProbit, whose cutpoints take the place of an intercept, always reject a `y` with a single distinct value as `OUTCOME_CONSTANT`, rather than as too few categories (`OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE`). Their `y` holds whole-number codes, so the test counts the distinct values instead of using the relative one.
 - FE, FEIV and RE report a `y` with the same value in every row as `OUTCOME_CONSTANT`, and a `y` that has no variation left after the fixed effects are removed as `OUTCOME_CONSTANT_WITHIN_ENTITY` (see below).
 
 **Missing values**
@@ -166,10 +167,14 @@ Each bullet is a situation that raises a `ValidationError`.
 - A column of the `Null` dtype counts as all missing.
 - An empty or whitespace-only label (`""`, `" "`) in a `String`, `Categorical` or `Enum` column of `effects`, `cluster` or `dk_time` (`COLUMN_BLANK_LABEL`). Labels such as `"NA"` or `"null"` and labels with whitespace around other characters are valid labels; see [Accepted data](accepted-data.md).
 
+**Extreme scales**
+
+- A numeric column used in estimation (`y`, `x`, a weight, an instrument, or the `variables` of a post-estimation test) whose largest absolute value is below `1e-70` or above `1e70` (`COLUMN_MAGNITUDE_OUT_OF_RANGE`; the error gives the value and the limits). An all-zero column is not rejected here. Squares of such values overflow or underflow in double precision, which would otherwise give wrong standard errors without an error. The bound is the same for every column because the variance of a coefficient depends on the ratio of the scales of `y` and `x`. Change the unit of the column. The `new_data` of `predict()` is not checked.
+
 **Sample size**
 
 - There are not enough observations: `n <= k`.
-- There are no regressors.
+- There are no regressors (except in RE with `null_model=True`).
 - In IV the structural equation is checked first (`n` must exceed its number of coefficients, including the intercept), then the first stage (`n` must exceed the number of instruments including the intercept and the exogenous regressors).
 - At `n` equal to that number the first stage fits perfectly and the 2SLS estimate equals OLS; below it the instruments are singular.
 
@@ -179,21 +184,23 @@ Each bullet is a situation that raises a `ValidationError`.
 - An unknown `cov_type` or other option value.
 - `hac_lags` is outside `[0, n)`, including a very large integer.
 - `tol` or `gmm_tol` is not a positive finite number.
-- An option is set that the chosen `cov_type` or estimator does not use.
+- An option is set that would have no effect with the chosen `cov_type`, estimator or columns.
 - `cov_type="hac"` (or IV's `gmm_weight_type="hac"`) without `hac_time`.
 
 **Clustering**
 
 - `cov_type="cluster"` without a `cluster` column.
-- Fewer than two clusters, or no more clusters than slope coefficients, so that the joint test is impossible.
+- Fewer than two clusters, or a number of clusters `G` that is at most the number of slope coefficients. The score contributions that enter the cluster covariance sum to zero over the clusters, so the cluster covariance of the slopes has rank at most `G - 1`. It is singular when `G` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined.
 - In IV the slope coefficients of the structural equation are counted.
 - A first-stage regression with more slope coefficients than clusters does not fail: its overall F statistic is `None` (see [Inference conventions](inference-conventions.md#weak-instruments)).
 
 **Prediction**
 
 - Columns of `new_data` are missing, null or non-finite.
-- `augment()` is called on data that already has the column it would add (`AUGMENT_COLUMN_EXISTS`: `"predicted"`, `"predicted_probability"` or `"predicted_{target}"`), instead of overwriting it.
-- `augment()` without `new_data`, or a post-estimation test, is called on a result that keeps no training data (`AUGMENT_REQUIRES_NEW_DATA`, `TRAINING_DATA_NOT_RETAINED`). Only the results returned by `IVResults.first_stage()` are like this; see [Pickling and copying](pickling.md).
+- `augment(interval=...)` of OLS or WLS is called with an `interval` other than `"confidence"` or `"prediction"` (`OPTION_UNKNOWN_VALUE`), or with a `confidence_level` that is not strictly between 0 and 1 (`CONFIDENCE_LEVEL_OUT_OF_RANGE`). Both are checked only when `interval` is given.
+- `augment(interval="prediction")` is called on an OLS or WLS result fitted with a `cov_type` other than `"classical"` (`PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL`).
+- `augment(interval="prediction")` is called on a WLS result with `new_data` that lacks the weight column (`COLUMN_NOT_FOUND`), has a missing or non-finite weight (`COLUMN_CONTAINS_NULL`, `COLUMN_NON_FINITE`) or a weight that is not positive (`WEIGHT_NOT_POSITIVE`).
+- `augment()` is called on data that already has the column it would add (`AUGMENT_COLUMN_EXISTS`: `"predicted"`, `"residuals"` (OLS and WLS, training data only), `"lower"` and `"upper"` when `interval` is given, `"predicted_probability"`, `"predicted_{target}"` or, in OrderedLogit and OrderedProbit, `"predicted_probability_<code>"`), instead of overwriting it.
 - A pickle written with a different format version is restored (`PICKLE_FORMAT_MISMATCH`, see [Pickling and copying](pickling.md#versions-and-trust)).
 
 ### Method-specific
@@ -205,29 +212,43 @@ These are in addition to the situations above.
 - A weight is zero, negative, null or NaN.
 - The weight column is missing.
 
-**OLS (`breusch_godfrey_test()`)**
+**OLS and WLS (`breusch_godfrey_test()`)**
 
 - `statistic` is not `"lm"` or `"f"`.
 - `nlags` is below 1, or too large for the number of observations (`n <= k + nlags`).
 - The `time` column does not exist, has an unsupported dtype, or contains missing values, NaN, infinity or duplicates (the row order is never used as the time order).
-- The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
 - `time` or `statistic` that is not a `str`, or `nlags` that is not an `int` (a `bool` or `float` too), raises `TypeError`.
 
-**OLS (`breusch_pagan_test()`)**
+**OLS and WLS (`breusch_pagan_test()`)**
 
 - `statistic` is not `"lm"` or `"f"`.
 - `variables` is empty, names a column twice, or names a column that does not exist, has an unsupported dtype or contains missing values, NaN or infinity (a column that is not in the model is checked too).
 - Every variable is constant.
 - Too few observations for the auxiliary regression.
-- The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
-- `variables` that is not a `list` of `str`, or `statistic` that is not a `str`, raises `TypeError`.
+- `variables` that is not a `list` of `str`, or `statistic` or `studentize` that is not a `str` or `bool` respectively, raises `TypeError`.
 
-**OLS (`white_test()`)**
+**OLS and WLS (`durbin_watson_test()`)**
+
+- `alternative` is not `"greater"`, `"less"` or `"two-sided"`, or `method` is not `"exact"` or `"normal"`.
+- `time` does not exist, has an unsupported dtype, or contains missing, non-finite or duplicate values.
+- A `time`, `alternative` or `method` that is not a `str` raises the builtin `TypeError`, not a `ValidationError`.
+
+**OLS and WLS (`reset_test()`)**
+
+- `powers` is empty, repeats a value or has a value below 2 (`RESET_POWERS_INVALID`).
+- `statistic` is not `"lm"` or `"f"`.
+- There are not more observations than the model's columns plus the number of `powers`.
+- A `powers` that is not a tuple or list of `int` (a `bool` or `float` element counts), or a `statistic` that is not a `str`, raises the builtin `TypeError`, not a `ValidationError`.
+
+**OLS and WLS (`jarque_bera_test()`)**
+
+- `jarque_bera_test()` takes no arguments, so it has no validation errors of its own.
+
+**OLS and WLS (`white_test()`)**
 
 - `statistic` is not `"lm"` or `"f"`.
 - Every regressor is constant.
 - Too few observations for the auxiliary regression, which has far more columns than the model (all squares and products of the regressors).
-- The result has no retained training data (the `OLSResults` returned by `IVResults.first_stage()`).
 
 **Logit, Probit**
 
@@ -240,15 +261,31 @@ These are in addition to the situations above.
 - Both censoring bounds are `None`, or the lower bound is not below the upper bound.
 - `y` lies outside the bounds.
 - There is no uncensored observation.
+- There are not more observations than coefficients in `x` (including the intercept): `n <= k` (`INSUFFICIENT_OBSERVATIONS`), because the design is then square and `sigma` can shrink to zero without bound. With `cov_type="hc1"`, `"opg"` or `"cluster"` the count includes `sigma`: `n <= k + 1`, because the small-sample factor and the inverse of the score outer product are then undefined. With `n = k + 1` and another `cov_type`, the count alone does not decide whether the likelihood is bounded: it depends on the uncensored observations. If some coefficients fit every uncensored observation exactly and the censored observations agree with that fit, `fit()` raises `LIKELIHOOD_UNBOUNDED` before the optimizer runs (with `raise_on_non_convergence=False` it continues and returns `converged=False`).
 - `x` contains a column named `"sigma"`.
 - A censoring bound is NaN or infinite (`CENSORING_BOUND_NOT_FINITE`); use `None` for a side that is not censored.
+
+**OrderedLogit and OrderedProbit**
+
+- `max_iter` is not an integer from 1 to 10,000 (`MAX_ITER_OUT_OF_RANGE`), or `tol` is not a positive finite number (`TOLERANCE_NOT_POSITIVE_FINITE`).
+- A value of `y` is not a whole number, or is larger in absolute value than 2^53 - 1, beyond which the code cannot be represented exactly (`OUTCOME_NOT_INTEGER`, with the first such row and its value).
+- `y` has fewer than 3 or more than 30 distinct values (`OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE`). With two categories, use Logit or Probit; with more than 30, merge adjacent categories. A `y` with a single value is reported as `OUTCOME_CONSTANT` instead. A `Boolean` `y` is accepted as a number but has at most two categories.
+- The codes of `y` are not consecutive integers: a code between the lowest and the highest does not occur (`OUTCOME_CATEGORIES_NOT_CONSECUTIVE`, with the smallest missing code). The codes are not renumbered automatically, because a gap may be an empty category or an error in the data.
+- A column of `x` has the same name as a cutpoint, such as `"1|2"` (`CUTPOINT_NAME_COLLISION`). The cutpoint names come from the codes of `y`, so the error names the column.
+- There are not more observations than slope coefficients: `n <= k` (`INSUFFICIENT_OBSERVATIONS`), because the design with the implicit intercept, `n` by `k + 1`, is then rank deficient. With `cov_type="hc1"`, `"opg"` or `"cluster"`, there are not more observations than parameters, counting the slope coefficients and the `K - 1` cutpoints: `n <= k + K - 1` (`INSUFFICIENT_OBSERVATIONS`), because the small-sample factor and the inverse of the score outer product are then undefined. With `"classical"` or `"hc0"` there is no further check on `n` alone: a finite maximum-likelihood estimate can exist at `n <= k + K - 1` (it depends on how `y` is ordered against `x`), and data without one are reported by the separation and rank checks below (`SEPARATION_DETECTED`, `SINGULAR_DESIGN_MATRIX`).
+- With `cov_type="cluster"`, there are fewer than two clusters (`CLUSTER_COUNT_TOO_SMALL`) or not more clusters than slope coefficients; the cutpoints are not counted (`CLUSTER_COUNT_NOT_ABOVE_SLOPES`).
+- A column of `x` has the same value in every row, up to rounding (`REGRESSOR_CONSTANT_WITH_CUTPOINTS`, listing every such column in `columns`). It is collinear with the cutpoints, which take the place of an intercept, so it can never be estimated. A column called `"const"` is an ordinary column here.
+
+In step 8 these are checked in the order of this list, after `confidence_level` (as in every method), with a constant `y` (`OUTCOME_CONSTANT`) between the number of clusters and the constant columns. The number of categories is checked before the gaps between the codes: it does not depend on how the categories are coded, so `{1, 3}` is reported as two categories rather than as a missing code.
 
 **IV**
 
 - Fewer instruments than endogenous regressors (the order condition).
 - `x_endog` or `instruments` is empty (`ROLE_EMPTY`).
 - GMM options are set for an estimator that does not use them, or are out of range (`gmm_max_iter` outside 3 to 10,000, or `gmm_tol` not a positive finite number).
+- `windmeijer=True` is set where the correction is not defined (`OPTION_UNUSED`: anything but `estimator="gmm"` with `gmm_type="two_step"` and a robust, cluster or hac `gmm_weight_type`), or `cov_type` does not match the weight (`WINDMEIJER_COV_TYPE_MISMATCH`: `"hc0"` or `"hc1"` for a robust weight, `"cluster"` for a cluster weight, `"hac"` for a hac weight).
 - With `gmm_weight_type="cluster"`, there are too few clusters for the weight matrix.
+- `weight` is given with `estimator="gmm"` (`OPTION_UNUSED`; the weight column is for 2SLS only), is the same column as `y`, or contains a value that is not strictly positive (`WEIGHT_NOT_POSITIVE`) or not finite. A weight column may also be one of `x_exog`, `x_endog` and `instruments`.
 
 **IV (`effective_f()`)**
 
@@ -258,6 +295,7 @@ These are in addition to the situations above.
 
 **IV, FEIV (`c_stat()`)**
 
+- `c_stat()` on an IV result fitted with `weight` (`C_STATISTIC_WEIGHT_NOT_SUPPORTED`). The arguments are checked first.
 - `c_stat()` on a FEIV result fitted with `estimator="2sls"` and `cov_type="dk"`, which has no weight matrix (`C_STATISTIC_COV_TYPE_NOT_SUPPORTED`). The arguments are checked first, so a missing or wrong `variables` or `instruments` is reported before this.
 - Neither `variables` nor `instruments` is given (`C_STATISTIC_NOTHING_TO_TEST`).
 - A list is empty (`ROLE_EMPTY`) or names a column twice (`ROLE_DUPLICATE_COLUMN`). An empty list is reported this way even when the other argument is `None`.
@@ -282,68 +320,100 @@ These are in addition to the situations above.
 
 **FEIV with `estimator="gmm"`, and the options of the GMM estimator**
 
-- GMM options are set where nothing uses them: `gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol` or `raise_on_non_convergence` with `estimator="2sls"`, `gmm_weight_type` with `"one_step"`, or `gmm_max_iter`, `gmm_tol` or `raise_on_non_convergence` unless `"iterated"`.
+- GMM options are set where nothing uses them: `gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol` or `raise_on_non_convergence` with `estimator="2sls"`, `gmm_weight_type` with `"one_step"`, or `gmm_max_iter`, `gmm_tol` or `raise_on_non_convergence` unless `gmm_type` is `"iterated"` or `"cue"`.
 - A GMM option is out of range (`gmm_max_iter` outside 3 to 10,000, or `gmm_tol` not a positive finite number), or names a weight that does not exist (`gmm_weight_type="hac"` is an unknown value).
-- `cluster` is set although neither `cov_type` nor (with `estimator="gmm"`) `gmm_weight_type` uses it. The cluster weight is the default, so with the defaults `cluster` is used.
+- `cluster` is set although neither `cov_type` nor (with `estimator="gmm"`) `gmm_weight_type` uses it. Neither does with the defaults.
+- `cov_type="cluster"` or `gmm_weight_type="cluster"` is set without `cluster`; no column of `effects` is used instead.
 - With the cluster weight, there are too few clusters for the weight matrix: `fit()` needs at least as many clusters as the columns of the exogenous regressors and instruments when overidentified, and one more than that when just identified.
-- With `cov_type="cluster"` or `"dk"`, there are not more clusters or periods than slope coefficients.
+- `windmeijer=True` is set where the correction is not defined (`OPTION_UNUSED`: anything but `estimator="gmm"` with `gmm_type="two_step"` and a robust or cluster `gmm_weight_type`), or `cov_type` does not match the weight (`WINDMEIJER_COV_TYPE_MISMATCH`: `"hc1"` for a robust weight, `"cluster"` for a cluster weight).
 
 **RE**
 
 - The outcome is constant within every entity.
 - A group with a single observation: a singleton entity or, in a two-way model (two columns in `effects`), a singleton time period (`SINGLETON_GROUP`, with `n_dropped_rows` as in FE).
+- Only one entity, or in a two-way model only one time period: the variance of that effect is not identified (`INSUFFICIENT_OBSERVATIONS`, with `stage` `BETWEEN_REGRESSION_ENTITY` or `BETWEEN_REGRESSION_TIME`, for every `variance_method`). The singleton check comes first: in a two-way model with one entity, a period with a single row is reported as `SINGLETON_GROUP` (and likewise for an entity when there is one period).
+- `x=[]` without `null_model=True` (`ROLE_EMPTY`), or `null_model=True` with a non-empty `x` (`OPTION_UNUSED`).
 - `y` has the same value in every row (`OUTCOME_CONSTANT`).
-- A two-way model on an unbalanced panel (`PANEL_NOT_BALANCED_FOR_TWO_WAY`).
+- A two-way model on an unbalanced panel whose effect with fewer levels has more than 3,000 of them (`TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE`).
+- `max_iter` or `tol` out of range. On an unbalanced two-way panel, removing the effects may also fail to converge (`ABSORPTION_NOT_CONVERGED`, a `ComputationError`), and an effect variance may be too large for the GLS transformation (`TWO_WAY_TRANSFORM_SINGULAR`, a `ComputationError`).
 - With `cov_type="cluster"`, too few clusters for the Hausman auxiliary regression (counting only the identified columns).
-- A time-invariant regressor is allowed, unlike in FE, and so is a regressor together with its entity or time mean (correlated random effects, Mundlak): the aliased columns of the between and Hausman auxiliary regressions are dropped and `hausman_df` counts the identified ones.
 - An unknown `variance_method`, or `variance_method="amemiya"` with a regressor that has no within variation (time-invariant; in a two-way model, varying in at most one dimension): use `"swamy_arora"` or `"wallace_hussain"`.
+
+Not an error: unlike FE, RE accepts a time-invariant regressor, and a regressor together with its entity or time mean (correlated random effects, Mundlak). The aliased columns of the between and Hausman auxiliary regressions are dropped, and `hausman_df` counts the identified ones.
 
 **FE, FEIV, RE**
 
-- `cov_type="dk"` without `dk_time` (neither borrows a column of `effects` for it), with an invalid `dk_bandwidth`, with too few time periods for the number of coefficients tested, or with a degenerate two-period structure.
+- `cov_type="dk"` without `dk_time` (neither borrows a column of `effects` for it), with an unknown `dk_kernel`, with an invalid `dk_bandwidth` (outside 0 to the number of periods minus 1, or not a whole number with the Bartlett or Parzen kernel), or with a degenerate two-period structure.
+- `cov_type="dk"` with fewer than two distinct `dk_time` periods (`DK_PERIODS_TOO_FEW`).
+- `cov_type="dk"` with no more distinct `dk_time` periods `T` than slope coefficients (`DK_PERIODS_NOT_ABOVE_COEFFICIENTS`). The period scores sum to zero, so the Driscoll-Kraay covariance of the slopes has rank at most `T - 1` for every kernel and bandwidth. It is singular when `T` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined.
 - `cov_type="cluster"` with two clusters in which every entity (and, with two-way effects, every period) is observed exactly once in each: the covariance is identically zero (`CLUSTER_TWO_GROUPS_DEGENERATE`).
 
 ## When `ComputationError` is raised
 
 | Cause | Where | What it means |
 |---|---|---|
-| Perfect multicollinearity | All methods | The design matrix is singular and the error names the columns that take part in one dependency (except FEIV with `estimator="gmm"`, which estimates the moment conditions before it runs the first stage, so it reports `MATRIX_NEAR_SINGULAR` with `GMM_WEIGHT` instead) (`columns`; only the first dependency is reported, see [Error codes](error-codes.md#collinear-columns)). Details by method are under the table. |
-| Near-singular matrices | All methods | A matrix needed for the estimate, the covariance or a joint test is numerically singular, typically because of an almost perfect linear dependence between regressors. OLS, WLS, IV, FE, RE, FEIV (2SLS and GMM) and Tobit reject a design when the condition number of the design matrix, with every column scaled to unit length, exceeds about `5e7` (`matrix` is `DESIGN_GRAM`). For the GMM estimators the matrix is the weighted matrix of the moment conditions with its columns scaled (`GMM_BREAD`) and the matrix of the instruments (`GMM_WEIGHT`); FEIV with `estimator="gmm"`, which estimates the moment conditions before it runs the first stage, reports these instead of `DESIGN_GRAM` for collinear exogenous regressors and instruments. For FE and RE the design is the one after the within or quasi-demeaning transformation. Scaling the columns first means that measuring one regressor in other units (for example `1e9` times larger) does not change the outcome, so rescaling does not help here: remove or combine the nearly collinear regressors. For two regressors this limit corresponds to a correlation of roughly `1 - 1e-15`. Within the limit, the overall F or Wald statistic is computed in orthogonal coordinates, so it works with the covariances of every method even for highly correlated slopes (a correlation of `1 - 5e-15` was tested; the statistics agree with exact rational arithmetic to about `1e-8` for the classical, `hc0` to `hc3` and cluster covariances, and `hac` and `dk` agree with an exactly equivalent parametrisation); it can still stop when the covariance of the moment conditions or the clusters is itself singular (for example, when the residuals are concentrated in fewer clusters than there are slopes, so the cluster scores are linearly dependent). The rank check that reports `DESIGN_MATRIX_SINGULAR` uses the same scaled columns, so it does not depend on the unit of a column either (multiplying two nearly collinear columns by `1e6`, `1e-6`, `1e12` or `1e-12` was tested). A design far beyond the limit (a condition number above about `1e12`, where double precision leaves no significant digits in the coefficients) is treated as perfectly collinear and reported as `DESIGN_MATRIX_SINGULAR`, with the columns; this includes exactly collinear designs such as the dummy-variable trap or a duplicated column, whose condition number is about `1e14` to `1e16`. Logit and Probit also report an exactly collinear design as `DESIGN_MATRIX_SINGULAR`, but they have no condition-number check: a nearly collinear design is rejected when the Hessian is singular (`matrix` is `HESSIAN`; see below). For the GMM estimators two more limits come from the weight matrix. With `gmm_weight_type="cluster"` the matrix of cluster scores has a condition number of its own, and with few clusters it can exceed the limit before the design does (`GMM_WEIGHT`). With `gmm_weight_type="hac"` the two-step estimate of almost collinear slopes is sensitive to the rounding of the inputs: at a correlation of `1 - 5e-13` the Wald statistic changes by about `1e-6` when the data are perturbed in the last digit. The robust and classical weights do not show either effect. Tobit fits in the orthogonal coordinates of the standardized design matrix, so it accepts the same range as the other methods: the design is rejected with `DESIGN_GRAM` above a condition number of `5e7` (columns scaled to unit length) and with `DESIGN_MATRIX_SINGULAR` beyond about `1e12`, whatever `cov_type` is used. Within the limit the overall Wald statistic and the covariance agree with an exactly equivalent parametrisation of the slopes to better than `1e-8` (the coefficients and standard errors of the slopes to about `1e-8` as well, down to a correlation of `1 - 1e-15`). |
-| Non-convergence | Logit, Probit, Tobit | The optimizer did not converge within `max_iter`. |
-| Singular Hessian or OPG matrix | Logit, Probit, Tobit | The information matrix cannot be inverted. |
+| Perfect multicollinearity | All methods | The design matrix is singular and the error names the columns that take part in one dependency (`columns`; only the first dependency is reported, see [Error codes](error-codes.md#collinear-columns)). Details by method are under the table. |
+| Near-singular matrices | All methods | A matrix needed for the estimate, the covariance or a joint test is numerically singular (`MATRIX_NEAR_SINGULAR`), typically because of an almost perfect linear dependence between regressors. Remove or combine the nearly collinear regressors. The limits are described [below](#near-singular-matrices). |
+| Non-convergence | Logit, Probit, Tobit, OrderedLogit, OrderedProbit | The optimizer did not converge within `max_iter`. |
+| Singular Hessian or OPG matrix | Logit, Probit, Tobit, OrderedLogit, OrderedProbit | The information matrix cannot be inverted. |
 | Uncensored interval too narrow | Tobit (`predict()`, `augment()`, `marginal_effects()` with `target="expected_uncensored"`) | With two-sided censoring, the interval between the bounds is narrower than 1% of the estimated `sigma`, so the model puts almost no probability on uncensored values and the expected value among them cannot be computed reliably. Use another `target`. |
-| Separation | Logit, Probit | Some combination of the regressors perfectly predicts the binary outcome, either for all observations (complete separation) or for a subset (quasi-complete separation, for example a dummy variable that equals 1 only when the outcome is 1). No finite maximum likelihood estimate exists, so the coefficients would diverge. It is detected exactly after the optimizer converges, whatever the sample size. Remove or combine the offending regressors, or add observations that break the separation. |
-| Non-convergence | IV (GMM), FEIV (`estimator="gmm"` with `gmm_type="iterated"`) | The iterated GMM did not converge. |
-| Non-convergence of the alternating projections | FE, FEIV (two-way model on an unbalanced panel, or three or more effects) | The passes that remove the effects did not converge within `max_iter` (`ABSORPTION_NOT_CONVERGED`). Groups that are only thinly connected (for example a chain in which each entity is seen in two neighbouring periods) need a number of passes that grows with the square of the chain length. Increase `tol`, or `max_iter` if it is below 10,000. |
-| Line search failed | Logit, Probit, Tobit | The optimizer's line search did not find an acceptable step within its limits (`LINE_SEARCH_FAILED`), typically with `solver="bfgs"` or `"lbfgs"` on a badly scaled or degenerate problem. Rescale the regressors, or try another solver. |
-| Separation check not completed | Logit, Probit | The check for separation could not be completed numerically (`SEPARATION_CHECK_FAILED`), so the absence of separation is not confirmed. Rescale the regressors or remove nearly collinear ones. With `raise_on_non_convergence=False` the result is returned with `converged=False`. |
+| Separation | Logit, Probit, OrderedLogit, OrderedProbit | Some combination of the regressors perfectly predicts the outcome. In Logit and Probit it predicts the binary outcome, either for all observations (complete separation) or for a subset (quasi-complete separation, for example a dummy variable that equals 1 only when the outcome is 1). In OrderedLogit and OrderedProbit it orders the categories, either strictly (complete separation) or with ties between adjacent categories (quasi-complete separation, for example a dummy variable that equals 1 only in the highest category) (see [Definitions: OrderedLogit](../methods/ordered_logit.md#separation); the condition does not depend on the link). No finite maximum likelihood estimate exists, so the coefficients would diverge. It is checked after the optimizer converges, whatever the sample size, up to numerical tolerances, so data extremely close to separation are also reported. Remove or combine the offending regressors, or add observations that break the separation. |
+| Non-convergence | IV (GMM with `gmm_type="iterated"` or `"cue"`), FEIV (`estimator="gmm"` with `gmm_type="iterated"` or `"cue"`) | The iterated GMM did not converge, or the optimizer of the continuously updated GMM stopped before the coefficients and the gradient of the objective met the tolerance (including when the weight matrix became singular at a trial value). |
+| Non-convergence of the alternating projections | FE, FEIV (two-way model on an unbalanced panel, or three or more effects), RE (two-way model on an unbalanced panel) | The passes that remove the effects did not converge within `max_iter` (`ABSORPTION_NOT_CONVERGED`). Groups that are only thinly connected (for example a chain in which each entity is seen in two neighboring periods) need a number of passes that grows with the square of the chain length. Increase `tol`, or `max_iter` if it is below 10,000. |
+| Line search failed | Logit, Probit, Tobit, OrderedLogit, OrderedProbit | The optimizer's line search did not find an acceptable step within its limits (`LINE_SEARCH_FAILED`), typically with `solver="bfgs"` or `"lbfgs"` on a badly scaled or degenerate problem. Rescale the regressors, or try another solver. |
+| Separation check not completed | Logit, Probit, OrderedLogit, OrderedProbit | The check for separation could not be completed numerically (`SEPARATION_CHECK_FAILED`), so the absence of separation is not confirmed. Rescale the regressors or remove nearly collinear ones. With `raise_on_non_convergence=False` the result is returned with `converged=False`. |
 | Perfect fit | OLS, WLS, FE, RE, IV, FEIV | The residuals are zero up to rounding, so the standard errors and the test statistics are not defined. Details are under the table. |
 | Observation with leverage 1 | OLS, WLS, FE, RE, IV, FEIV (`cov_type="hc2"` or `"hc3"`) | The model fits at least one observation exactly, so its HC2 and HC3 weights are not defined (`UNIT_LEVERAGE_OBSERVATION`). Details are under the table. |
 | Slope covariance of zero from a leverage-1 observation | OLS, WLS, FE, RE, IV, FEIV (robust `cov_type` other than `"hc2"` and `"hc3"`) | The overall F or Wald test (or the Hausman auxiliary regression of RE) is not defined because a combination of the slopes has a robust covariance of zero (`UNIT_LEVERAGE_SLOPE_COVARIANCE`). Details are under the table. |
-| Singular pooled regression, non-positive idiosyncratic variance | RE (`variance_method="wallace_hussain"` or `"amemiya"`) | The first-stage pooled regression of Wallace-Hussain is singular (for example a time-invariant regressor and a multiple of it), the estimated `σ_ε²` is not positive so the quasi-demeaning weights are undefined (plm 2.6.7 sets it to 0 and continues), or the moment equations of an unbalanced one-way panel are singular. |
-| Auxiliary matrix too large | OLS (`breusch_godfrey_test()`) | The auxiliary regression matrix (`n` rows by the number of regressors plus `nlags` columns) cannot be allocated, which happens only when `nlags` is close to `n` and `n` is large. Use a smaller `nlags`. |
-| Degenerate diagnostic variable | OLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`) | A variable of the auxiliary regression has zero or non-finite variance after scaling (`DIAGNOSTIC_VARIABLE_DEGENERATE`). Rescale the variables. |
+| Singular pooled regression, non-positive idiosyncratic variance | RE (`variance_method="wallace_hussain"` or `"amemiya"`) | The first-stage pooled regression of Wallace-Hussain is singular (for example a time-invariant regressor and a multiple of it), the estimated `σ_ε²` is not positive so the quasi-demeaning weights are undefined (`plm` 2.6.7 sets it to 0 and continues). |
+| Singular variance component equations | RE (unbalanced panels) | The moment equations that estimate the variance components are singular (`VARIANCE_COMPONENTS_MOMENTS_SINGULAR`). In a two-way model this happens with every `variance_method` when the two columns in `effects` define the same groups. In a one-way model it concerns `variance_method="wallace_hussain"` and `"amemiya"`. |
+| Auxiliary matrix too large | OLS and WLS (`breusch_godfrey_test()`) | The auxiliary regression matrix (`n` rows by the number of regressors plus `nlags` columns) cannot be allocated, which happens only when `nlags` is close to `n` and `n` is large. Use a smaller `nlags`. |
+| Durbin-Watson matrix too large | OLS and WLS (`durbin_watson_test()`) | With `method="exact"`, the `n x n` matrices of the eigendecomposition cannot be allocated (`DURBIN_WATSON_MATRIX_TOO_LARGE`), which happens only for a very large `n`. Use `method="normal"`. |
+| Degenerate diagnostic variable | OLS and WLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `reset_test()`) | Values in the auxiliary regression are too large or too small to scale; in `breusch_godfrey_test()`, only too large, when a column of the auxiliary matrix has a non-finite norm (`DIAGNOSTIC_VARIABLE_DEGENERATE`). Rescale the variables. |
 | Weak-instrument statistic not defined | IV, FEIV (`cragg_donald()`, `kleibergen_paap()`, `effective_f()`) | A matrix the statistic needs is singular (`WEAK_INSTRUMENT_STATISTIC_UNDEFINED`). Typical causes are instruments that are collinear with the exogenous regressors or with each other, a first stage that fits perfectly, and a covariance of the first-stage scores that is rank deficient because there are too few observations or clusters. The message names the statistic. `kleibergen_paap()` raises only when neither statistic is defined; `effective_f()` also needs the covariance of the reduced-form coefficients to be positive definite. In FEIV with `cov_type="dk"`, both Kleibergen-Paap statistics are also undefined, and `effective_f()` raises, when the number of `dk_time` periods is at most the number of excluded instruments minus the number of endogenous variables plus one. `fit()` does not call these methods and is not affected. |
-| C statistic not defined | IV, FEIV (`c_stat()`) | A matrix the statistic needs is singular (`C_STATISTIC_UNDEFINED`). The usual cause is a covariance of the moment conditions that is rank deficient because there are too few clusters or observations: with a cluster weight, the number of clusters must be at least the number of columns of the full instrument set: the exogenous regressors, the tested endogenous variables and all excluded instruments. That can be more than `fit()` itself needed. Collinear instruments or a structural equation that fits perfectly also make the statistic undefined. `fit()` does not call this method and is not affected. |
-| Singular auxiliary regression | OLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`) | The auxiliary design stays linearly dependent after constant and duplicate terms are dropped (for example a full set of dummies in a model fitted with `include_intercept=False`), or the auxiliary R² is undefined. For `breusch_godfrey_test()` it also covers residuals that are all zero or fitted exactly by the auxiliary regression. Only columns identical to a constant or to an earlier column are dropped; a column that is a multiple of another (for example `2 * x1`) is not, and makes the auxiliary regression singular. The message names the test (`White test`, `Breusch-Pagan test` or `Breusch-Godfrey test`), so it is not confused with the model's own collinearity. |
+| C statistic not defined | IV, FEIV (`c_stat()`) | A matrix the statistic needs is singular (`C_STATISTIC_UNDEFINED`). The usual cause is a covariance of the moment conditions that is rank deficient because there are too few clusters or observations: with a cluster weight, the number of clusters must be at least the number of columns of the full instrument set: the exogenous regressors, the tested endogenous variables and all excluded instruments. That can be more than `fit()` itself needed. Collinear instruments or a structural equation that fits perfectly also make the statistic undefined. With `gmm_type="cue"` it is also undefined when either of the two minimizations (with and without the tested moment conditions) does not converge within `gmm_max_iter` and `gmm_tol`. `fit()` does not call this method and is not affected. |
+| Singular auxiliary regression | OLS and WLS (`white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`) | The auxiliary design stays linearly dependent after constant and duplicate terms are dropped (for example a full set of dummies in a model fitted with `include_intercept=False`), or the auxiliary R² is undefined. For `breusch_godfrey_test()` it also covers residuals that are all zero or fitted exactly by the auxiliary regression. Only columns identical to a constant or to an earlier column are dropped; a column that is a multiple of another (for example `2 * x1`) is not, and makes the auxiliary regression singular. The message names the test (`White test`, `Breusch-Pagan test` or `Breusch-Godfrey test`), so it is not confused with the model's own collinearity. |
+| Undefined diagnostic statistic | OLS and WLS (`jarque_bera_test()`, `reset_test()`, `durbin_watson_test()`) | In `jarque_bera_test()`, the residuals are (numerically) constant, for example all zero or a constant left by a model without an intercept, or they are not finite. In `reset_test()`, no added power adds rank (the fitted values take so few distinct values that every power is a combination of the model's columns, as in a model of one 0/1 dummy), the residuals are all zero or not finite, or the added columns fit the residuals exactly (`DIAGNOSTIC_STATISTIC_UNDEFINED` in both cases). In `durbin_watson_test()`, the residuals are all zero or not finite, or the moments of the statistic for `method="normal"` are not valid. |
 
 ### Perfect multicollinearity
 
 - **OLS, WLS:** one regressor is a multiple of another, or a constant column is combined with an intercept.
+- **OrderedLogit and OrderedProbit:** the columns of `x`, together with the cutpoints, are collinear. The cutpoints act as an intercept that is not a column, so the error lists only columns of `x`: a full set of dummies for one categorical variable (the dummy-variable trap) is reported as those dummies, without `const`. The `hint` of `DESIGN_MATRIX_SINGULAR` mentions a constant column together with the intercept; that case does not arise here, because a constant column is rejected earlier (`REGRESSOR_CONSTANT_WITH_CUTPOINTS`). Drop one dummy per categorical variable instead.
 - **IV:** the first stage fails (collinear instruments, an instrument collinear with an exogenous regressor, or a constant instrument). When the first stages succeed but the endogenous variables are collinear with each other or with an exogenous regressor, the second stage fails (2SLS) or `X'ZWZ'X` cannot be inverted (GMM).
-- **FE, FEIV, RE:** the within transformation leaves a singular design. In FEIV with `estimator="gmm"`, collinear exogenous regressors or instruments surface as `MATRIX_NEAR_SINGULAR` (the matrix `GMM_BREAD` or `GMM_WEIGHT`) instead of `DESIGN_MATRIX_SINGULAR`, because the GMM estimate is computed before the first stage. In RE, a time-invariant regressor that is constant across entities (collinear with the intercept) or collinear with another time-invariant regressor also gives a singular design.
+- **FE, FEIV, RE:** the within transformation leaves a singular design. With an estimated robust or cluster weight, an observation with leverage 1 can raise the same error (see [Slope covariance of zero from a leverage-1 observation](#slope-covariance-of-zero-from-a-leverage-1-observation)). In RE, a time-invariant regressor that is constant across entities (collinear with the intercept) or collinear with another time-invariant regressor also gives a singular design.
+
+### Near-singular matrices
+
+OLS, WLS, IV, FE, RE, FEIV (2SLS and GMM) and Tobit reject a design when the condition number of the design matrix, with every column scaled to unit length, exceeds about `5e7` (`matrix` is `DESIGN_GRAM`). For FE and RE the design is the one after the within or quasi-demeaning transformation. For two regressors this limit corresponds to a correlation of roughly `1 - 1e-15`.
+
+- **Rescaling does not help.** Because the columns are scaled first, measuring one regressor in other units (for example `1e9` times larger) does not change the outcome. Remove or combine the nearly collinear regressors.
+- **Within the limit.** The overall F or Wald statistic is computed in orthogonal coordinates, so it works with the covariances of every method even for highly correlated slopes. It can still stop when the covariance of the moment conditions or of the clusters is itself singular (for example, when the residuals are concentrated in fewer clusters than there are slopes, so that the cluster scores are linearly dependent).
+- **Far beyond the limit.** A design with a condition number above about `1e12`, where double precision leaves no significant digits in the coefficients, is treated as perfectly collinear and reported as `DESIGN_MATRIX_SINGULAR`, with the columns. This includes exactly collinear designs such as the dummy-variable trap or a duplicated column, whose condition number is about `1e14` to `1e16`. The rank check that reports `DESIGN_MATRIX_SINGULAR` uses the same scaled columns, so it does not depend on the unit of a column either.
+- **Tobit** fits in the orthogonal coordinates of the standardized design matrix, so it accepts the same range as the linear methods, whatever `cov_type` is used.
+- **Logit, Probit, OrderedLogit and OrderedProbit** also report an exactly collinear design as `DESIGN_MATRIX_SINGULAR`, but they have no condition-number check: a nearly collinear design is rejected when the Hessian is singular (`matrix` is `HESSIAN`).
+- **GMM estimators.** The matrices checked are the weighted matrix of the moment conditions with its columns scaled (`GMM_BREAD`) and the matrix of the instruments (`GMM_WEIGHT`).
+- **Cluster weight of GMM.** With `gmm_weight_type="cluster"` the matrix of cluster scores has a condition number of its own, and with few clusters it can exceed the limit before the design does (`GMM_WEIGHT`).
+- **HAC weight of GMM.** With `gmm_weight_type="hac"` the two-step estimate of almost collinear slopes is sensitive to the rounding of the inputs: at a correlation of `1 - 5e-13` the Wald statistic changes by about `1e-6` when the data are perturbed in the last digit. The robust and classical weights show neither this effect nor that of the cluster weight.
+
+How accurate the results are up to these limits is checked as described in [Verification: almost collinear designs](verification.md#almost-collinear-designs).
 
 ### Observation with leverage 1
 
 `cov_type="hc2"` and `"hc3"` weight each observation by `1 / (1 - h)` and `1 / (1 - h)²`, where `h` is its leverage. An observation with `h = 1` is fitted exactly, so its residual is zero and the weight is `0 / 0`. Rounding puts `h` just below or above 1, and the rounding noise in the residual is then amplified into a value that depends on the units of the regressors. The fit stops instead, with `UNIT_LEVERAGE_OBSERVATION`; `n_affected` is the number of such observations and `first_row` the first one (0-based). An observation counts when `1 - h` is at most `1e-10` (rounding leaves `1 - h` near `2e-16`).
 
-It happens when a regressor, or an instrument, takes a distinct value in only one observation (a dummy for a single row), and in FE, FEIV and RE when it varies within only one entity that has two periods. The leverage includes the absorbed effects in FE and FEIV. `"hc0"`, `"hc1"` and `"classical"` do not use the leverage and are not affected by this error (see the next section for a related error that `"hc0"` and `"hc1"` can raise). In IV and FEIV (both estimators), `wu_hausman_statistic` and `wu_hausman_p_value` are `None` instead when only the auxiliary regression of that test has such an observation; the first stages and the structural covariance stop the fit.
+It happens when a regressor, or an instrument, takes a distinct value in only one observation (a dummy for a single row), and in FE, FEIV and RE when it varies within only one entity that has two periods. The leverage includes the absorbed effects in FE and FEIV. `"hc0"`, `"hc1"` and `"classical"` do not use the leverage and are not affected by this error (see the next section for a related error that `"hc0"` and `"hc1"` can raise). In IV and FEIV (both estimators), `wu_hausman_statistic` and `wu_hausman_p_value` are `None` instead when only the auxiliary regression of that test has such an observation; the first stages and the structural covariance stop the fit (two-step and iterated GMM with an estimated robust or cluster weight stop earlier; see [the next section](#slope-covariance-of-zero-from-a-leverage-1-observation)).
 
 ### Slope covariance of zero from a leverage-1 observation
 
 An observation with leverage 1 has a residual of zero, so its score is zero in every covariance that is built from the residuals row by row (`"hc0"`, `"hc1"`, `"cluster"`, `"dk"`, `"hac"`). If a combination of the slope coefficients is nonzero only on such observations, the robust variance of that combination is zero, and the overall F or Wald statistic cannot be computed. `fit()` stops with `UNIT_LEVERAGE_SLOPE_COVARIANCE` (`n_affected` and `first_row` as above) instead of `MATRIX_NEAR_SINGULAR`, which would point at collinear regressors. In RE the same error comes from the auxiliary regression of the Hausman test (`stage` is `HAUSMAN_REGRESSION`).
 
-The error is raised only when the overall test fails, so every fit that works today still works. It happens when a regressor takes a distinct value in only one observation and the model has no intercept (the dummy then lies in the space of the slopes), and in FE and FEIV (no intercept) when a regressor varies within only one entity that has two periods. With an intercept and a single such observation, the combination that picks out the observation includes the intercept, which is not part of the test, so OLS, WLS and IV are estimated even though the leverage is 1 (the standard error of the dummy is then about that of the intercept). With two or more such observations the combination that is nonzero only on them can avoid the intercept, and the error is raised in models with an intercept too (this is how RE reaches it in the Hausman auxiliary regression). `"classical"` does not use the residuals row by row and is estimated. `"hc2"` and `"hc3"` report `UNIT_LEVERAGE_OBSERVATION` first. Remove the regressor or instrument, or use `cov_type="classical"`.
+The error is raised only when the overall test fails; a fit whose overall test can be computed is not affected. It happens when a regressor takes a distinct value in only one observation and the model has no intercept (the dummy then lies in the space of the slopes), and in FE and FEIV (no intercept) when a regressor varies within only one entity that has two periods. With an intercept and a single such observation, the combination that picks out the observation includes the intercept, which is not part of the test, so OLS, WLS and IV are estimated even though the leverage is 1 (the standard error of the dummy is then about that of the intercept). With two or more such observations the combination that is nonzero only on them can avoid the intercept, and the error is raised in models with an intercept too (this is how RE reaches it in the Hausman auxiliary regression).
+
+`cov_type="classical"` does not use the residuals row by row and is estimated. `"hc2"` and `"hc3"` report `UNIT_LEVERAGE_OBSERVATION` first. Remove the regressor or instrument, or use `cov_type="classical"`. For GMM with an estimated robust or cluster weight, none of this applies (see below).
+
+**GMM.** In FEIV with `estimator="gmm"`, one-step GMM and the classical weight raise the error above (`stage` is `OVERALL_WALD_TEST`). Two-step and iterated GMM with a robust or cluster `gmm_weight_type` can stop earlier, while estimating: the first-step residuals of such observations are zero, so the weight matrix is singular up to rounding in their direction. The error is then `MATRIX_NEAR_SINGULAR` (`matrix` is `GMM_WEIGHT` or `GMM_BREAD`, depending on the rounding). In FEIV this happens with every `cov_type`, including `"classical"`, `"hc2"` and `"hc3"`. In IV the first stage runs before the GMM estimate, so it reports the observations itself where it can (with `"hc2"` and `"hc3"`, and with the other robust types when the model has no intercept), and the GMM estimate stops with `MATRIX_NEAR_SINGULAR` otherwise. Use `gmm_type="one_step"` with `cov_type="classical"`, or remove the regressor.
+
+In FEIV, iterated GMM with these weights can also stop this way when such a column is only an excluded instrument. In an overidentified model this depends on the data: the iterations can drive the residuals of those observations to zero (two-step GMM does not). In a just-identified model those residuals are zero by construction, so the column behaves like a regressor.
 
 ### Perfect fit
 
@@ -352,13 +422,13 @@ The residual sum of squares is at most `k · ε` times the total sum of squares 
 - **OLS, WLS:** the regression.
 - **FE:** the within regression.
 - **FEIV, `estimator="2sls"`:** the structural residuals of the within-transformed data and each first stage. `wu_hausman_statistic` is `None` instead when only its auxiliary regression is exact.
-- **FEIV, `estimator="gmm"`:** the structural residuals of the within-transformed data (the initial estimate, for the GMM steps) and each first stage, which is checked after the GMM estimate. `wu_hausman_statistic` is `None` instead when only its auxiliary regression is exact.
-- **RE:** the within regression that estimates the idiosyncratic variance. Just above the threshold RE still estimates: `theta` is then almost 1, so the slopes are almost the within (FE) slopes.
+- **FEIV, `estimator="gmm"`:** the structural residuals of the within-transformed data (the initial estimate, for the GMM steps) and each first stage, which is checked before the GMM estimate. `wu_hausman_statistic` is `None` instead when only its auxiliary regression is exact.
+- **RE:** the within regression that estimates the idiosyncratic variance. Just above the threshold RE still estimates: the weights in `theta_entity` are then almost 1, so the slopes are almost the within (FE) slopes.
 - **IV:** the structural residuals (GMM: the initial estimate) and each first stage (an instrument that predicts an endogenous regressor exactly). `wu_hausman_statistic` is `None` instead when only its augmented regression is exact.
 
 How the cause is reported can depend on the estimator and on the solver. For instance, separated data in a binary-choice model may surface as detected separation, as non-convergence or as a singular Hessian, because the optimizer can fail before the separation check runs.
 
-For Logit, Probit, Tobit and IV (GMM), `raise_on_non_convergence=False` returns the result of the last iteration with `converged=False` instead of raising when the optimizer does not converge. Other failures, such as a singular Hessian, are still raised, so inspect `converged` before using a result obtained this way. Detected separation is treated like non-convergence: with `raise_on_non_convergence=False` the result is returned with `converged=False`.
+For Logit, Probit, Tobit, OrderedLogit, OrderedProbit and IV (GMM), `raise_on_non_convergence=False` returns the result of the last iteration with `converged=False` instead of raising when the optimizer does not converge. Other failures, such as a singular Hessian, are still raised, so inspect `converged` before using a result obtained this way. Detected separation is treated like non-convergence: with `raise_on_non_convergence=False` the result is returned with `converged=False`.
 
 ## What is not checked
 
@@ -367,10 +437,10 @@ The absence of an error says nothing about the following. They are your responsi
 - **Model specification.** Functional form, omitted variables, and the choice of regressors are not assessed.
 - **Heteroskedasticity, autocorrelation and clustering structure.** The package computes the standard errors you ask for through `cov_type`. It does not test which one is appropriate.
 - **Endogeneity.** For OLS, FE and RE nothing tests whether regressors are correlated with the error term. The Hausman test for RE and the Wu-Hausman test for IV and FEIV are reported as statistics, not used to stop the estimation (both estimators report the Wu-Hausman test, which follows `cov_type`; `c_stat(variables=...)` tests exogeneity with the GMM weight).
-- **Instrument validity and strength.** In IV and FEIV only the order condition (at least as many instruments as endogenous regressors) is checked up front. The rank condition is not, so irrelevant instruments may surface later as a singular first stage (IV and FEIV) or as a singular matrix (`MATRIX_NEAR_SINGULAR`, FEIV with `estimator="gmm"`, where the GMM estimate is computed before the first stage). The weak-instrument F statistic (IV and FEIV) is reported without a verdict, and the over-identification test is `None` when the model is just identified.
+- **Instrument validity and strength.** In IV and FEIV only the order condition (at least as many instruments as endogenous regressors) is checked up front. The rank condition is not, so irrelevant instruments may surface later as a singular first stage (IV and FEIV). The weak-instrument F statistic (IV and FEIV) is reported without a verdict, and the overidentification test is `None` when the model is just identified.
 - **Stationarity, outliers and influential observations.**
-- **Near-separation.** Data that are close to, but not at, separation have a finite estimate, so they estimate without an error, although the standard errors can be very large. Only exact separation is an error.
-- **Panel structure beyond what the estimator needs.** FE and FEIV accept unbalanced panels with one to five columns in `effects`, and also accept groups that form several disconnected sets; a combination of `effects` values may appear in more than one row, and nothing checks for it. Only two-way RE requires a balanced panel (every combination exactly once, so a repeated combination is reported as `PANEL_NOT_BALANCED_FOR_TWO_WAY`).
+- **Near-separation.** Data that are close to separation have a finite estimate and are not rejected for being close. The exception is data so close to separation that the separation check cannot tell them apart within its numerical tolerances: these are reported as separated (`SEPARATION_DETECTED`). Data that pass the check can still have very large standard errors, and the optimizer may need more iterations (`"bfgs"` in particular can stop with `NOT_CONVERGED` at the default `max_iter`; increase `max_iter` or use `"newton"`).
+- **Panel structure beyond what the estimator needs.** FE, FEIV and RE accept unbalanced panels (FE and FEIV with one to five columns in `effects`, RE with one or two), and also accept groups that form several disconnected sets; a combination of `effects` values may appear in more than one row, and nothing checks for it.
 - **Numeric precision.** Numeric columns are converted to 64-bit floating point without a warning, so integers beyond 2^53 and decimals with many digits can lose precision. See [Accepted data](accepted-data.md#how-values-are-converted).
 
 ## Where to look next

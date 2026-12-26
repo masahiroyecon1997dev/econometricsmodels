@@ -22,10 +22,10 @@ import polars as pl
 import scipy
 from scipy.stats import truncnorm
 
+from benchmark.nonlinear.constants import MARGEFF_AT
+
 # ``run_tobit_crosscheck.R`` の ``PRED_HEAD`` と同じ。
 PRED_HEAD = 10
-
-AT_CHOICES = ("overall", "mean", "median")
 
 
 def scipy_version() -> str:
@@ -82,7 +82,7 @@ def expected_uncensored_reference(
     slope_names = x_cols
     slope_beta = beta[1:] if include_intercept else beta
     margeff_effect: dict[str, dict[str, float]] = {}
-    for at in AT_CHOICES:
+    for at in MARGEFF_AT:
         if at == "overall":
             _, weight = _mean_and_weight(mu, sigma, lower, upper)
             w = float(np.mean(weight))

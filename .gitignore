@@ -33,6 +33,10 @@ docs/performance/results/*.json
 # アップロードするのみ、ローカルで走らせた場合の取り込み事故防止）。
 /results.json
 
+# 環境変数ファイル（トークン等の秘密を含みうる）
+.env
+.env.*
+
 # Claude Codeの個人ローカル設定（settings.jsonはコミット対象、settings.local.jsonは個人用）
 .claude/settings.local.json
 

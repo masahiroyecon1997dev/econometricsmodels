@@ -8,7 +8,8 @@
 2. オプションの値: `estimator` → `cov_type` → `gmm_type` → `gmm_weight_type` →
    `solver` → `variance_method`。使われないオプションの未知の値も報告する
 3. オプションの組合せ: 使われないオプション → 必須オプションの欠落
-   （`cov_type`の`hac`/`dk`が先、`gmm_weight_type`の`hac`が後）
+   （`cov_type`の`hac`/`dk`が先、`gmm_weight_type`の`hac`が後） →
+   整数値だけを受けるカーネルへの非整数の`dk_bandwidth`（FE/RE/FEIV）
 4. ロールの構造: `x`が空 → ロール間の重複（`y`・`weight`・`effects`・`x`） → `x`内の重複 →
    `dk_time`のロール → `"const"`などの名前の衝突
    （FE/REの`effects`の列数の検査は、これより前に行われる）
@@ -16,7 +17,9 @@
 6. オプションの列（`cluster`・`hac_time`・`dk_time`・GMMの重み行列の列）
 7. エンジンの検査。設定値 → データの大きさに依る検査の順:
    `confidence_level` → `max_iter` → `tol` → `gmm_max_iter` → `gmm_tol` →
-   `y`の値・打ち切り境界（Logit/Probit/Tobit）。観測数の不足は、故障が入力の行を
+   `y`の値・打ち切り境界（Logit/Probit/Tobit）。順序モデルは`y`の値を
+   整数 → カテゴリ数 → 欠番の順に調べ、閾値の名前との衝突 → 定数の`y` → 定数の列が続く。
+   観測数の不足は、故障が入力の行を
    変えられないので、`test_confidence_level_is_reported_before_the_observation_count`が
    別に確かめる
 
@@ -25,11 +28,16 @@
 出ることを確かめる。2つの故障が互いの成立を打ち消す組（片方が`cov_type`を書き換えて、
 もう片方の故障が「使われている」状態になる等）と、同じキーに別の値を入れる組は、
 組合せから除く（`compose`）。
+
+同じ順位の組は、手法ごとの`SAME_RANK_ORDER`に書いた順序で確かめる（未使用のオプション
+同士、`y`と`weight`の重複、`x_exog`・`x_endog`・`instruments`の列の探索順等）。この順序は
+実装が今決めているもので、公開の契約ではない。
 """
 
 from __future__ import annotations
 
 import itertools
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -45,6 +53,7 @@ from econometricsmodels import (
     OLS,
     RE,
     WLS,
+    ComputationError,
     ErrorCode,
     FEIVOptions,
     FEOptions,
@@ -52,6 +61,10 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -100,7 +113,9 @@ _LINEAR_FAULTS = (
     "unknown_cov_type",
     "unused_cluster",
     "unused_hac_lags",
+    "unused_hac_time",
     "missing_time_option",
+    "missing_cluster_option",
     "duplicate_x",
     "y_in_x",
     "const_in_x",
@@ -118,6 +133,7 @@ _NONLINEAR_FAULTS = (
     "unknown_cov_type",
     "unknown_solver",
     "unused_cluster",
+    "missing_cluster_option",
     "duplicate_x",
     "y_in_x",
     "const_in_x",
@@ -129,6 +145,16 @@ _NONLINEAR_FAULTS = (
     "bad_max_iter",
     "bad_tol",
 )
+# 順序モデルは切片を持たない（閾値が切片の役割をする）ので、`"const"`との衝突は当てはめない。
+_ORDERED_FAULTS = (
+    *(f for f in _NONLINEAR_FAULTS if f != "const_in_x"),
+    "non_integer_y",
+    "two_category_y",
+    "gap_in_categories",
+    "cutpoint_in_x",
+    "constant_ordered_y",
+    "constant_x_with_cutpoints",
+)
 _IV_FAULTS = (
     "uint128_y",
     "uint128_x",
@@ -139,15 +165,25 @@ _IV_FAULTS = (
     "unknown_gmm_weight_type",
     "unused_cluster",
     "unused_hac_lags",
+    "unused_hac_time",
     "unused_gmm_max_iter",
     "unused_gmm_tol",
+    "unused_raise_on_non_convergence",
     "missing_time_option",
+    "missing_cluster_option",
     "duplicate_x",
+    "duplicate_endog",
+    "duplicate_instrument",
     "y_in_x",
+    "shared_endog_exog",
+    "shared_instrument_endog",
     "const_in_x",
+    "const_in_endog",
+    "const_in_instrument",
     "empty_x",
     "missing_y",
     "missing_x",
+    "missing_endog",
     "missing_instrument",
     "missing_cluster_column",
     "missing_time_column",
@@ -161,8 +197,13 @@ _PANEL_FAULTS = (
     "unused_cluster",
     "unused_dk_bandwidth",
     "unused_dk_time",
+    "unused_dk_kernel",
+    "unknown_dk_kernel",
     "missing_time_option",
+    "missing_cluster_option",
+    "fractional_dk_bandwidth",
     "duplicate_x",
+    "duplicate_effects",
     "y_in_x",
     "empty_x",
     "effects_empty",
@@ -187,13 +228,24 @@ _PANEL_ARGS = {"y": "y", "x": _X, "effects": ["entity"]}
 _FE_IV_ARGS = {**_IV_ARGS, "effects": ["entity"]}
 # FEIVの`x_endog`・`instruments`の空の検査は`effects`の列数の次。FEIVは固定効果が切片を
 # 吸収して切片を足さないので、`const_in_x`は当てはめない。
-_FE_IV_FAULTS = (*_PANEL_FAULTS, "missing_instrument")
+_FE_IV_FAULTS = (
+    *_PANEL_FAULTS,
+    "duplicate_endog",
+    "duplicate_instrument",
+    "shared_endog_exog",
+    "shared_instrument_endog",
+    "missing_endog",
+    "missing_instrument",
+)
 _FE_GMM_FAULTS = (
     *_FE_IV_FAULTS,
     "unknown_gmm_type",
     "unknown_gmm_weight_type",
     "unused_gmm_max_iter",
     "unused_gmm_tol",
+    "unused_raise_on_non_convergence",
+    "unused_gmm_weight_type",
+    "missing_weight_cluster_option",
 )
 
 METHODS = [
@@ -232,6 +284,18 @@ METHODS = [
         (*_NONLINEAR_FAULTS, "sigma_in_x", "bad_censoring_bounds"),
     ),
     Method(
+        "ordered_logit",
+        _simple(OrderedLogit, OrderedLogitOptions),
+        {"y": "yo", "x": _X},
+        _ORDERED_FAULTS,
+    ),
+    Method(
+        "ordered_probit",
+        _simple(OrderedProbit, OrderedProbitOptions),
+        {"y": "yo", "x": _X},
+        _ORDERED_FAULTS,
+    ),
+    Method(
         "iv",
         _simple(IV, IVOptions),
         _IV_ARGS,
@@ -249,6 +313,7 @@ METHODS = [
             "unused_gmm_weight_type",
             "missing_weight_time_option",
             "missing_weight_cluster_column",
+            "missing_weight_cluster_option",
             "bad_gmm_max_iter",
             "bad_gmm_tol",
         ),
@@ -294,7 +359,7 @@ METHODS = [
         "re",
         _simple(RE, REOptions),
         _PANEL_ARGS,
-        (*_PANEL_FAULTS, "unknown_variance_method"),
+        (*_PANEL_FAULTS, "unknown_variance_method", "unused_null_model"),
         time_cov_type="dk",
         time_option="dk_time",
     ),
@@ -376,12 +441,14 @@ class Fault:
 
 
 # 順位の第1要素が段階、第2要素が段階内の順。段階2の第2要素は仕様の報告順
-# （estimator → cov_type → gmm_type → gmm_weight_type → solver → variance_method）。
+# （estimator → cov_type → gmm_type → gmm_weight_type → solver → variance_method → dk_kernel）。
 # 段階3は使われないオプション(0) → `cov_type`の必須オプションの欠落(1) →
-# `gmm_weight_type`の必須オプションの欠落(2)。段階6は`cov_type`の列(0, 1)が先、
+# `gmm_weight_type`の必須オプションの欠落(2) → 非整数の`dk_bandwidth`(3)。段階6は`cov_type`の列(0, 1)が先、
 # GMMの重み行列の列(2)が後。段階7は`confidence_level`(0) → `max_iter`(1) → `tol`(2) →
-# `gmm_max_iter`(3) → `gmm_tol`(4) → `y`の値・打ち切り境界(5)。
-# 同じ順位の故障は、組にしない。
+# `gmm_max_iter`(3) → `gmm_tol`(4) → `y`の値・打ち切り境界(5)。順序モデルは`y`の値を
+# 整数(5) → カテゴリ数(6) → 欠番(7)の順に調べ、閾値の名前との衝突(8) → 定数の`y`(9) →
+# 定数の列(10)が続く。
+# 同じ順位の故障は`rank`では組にせず、`SAME_RANK_ORDER`が手法ごとの順序を持つ。
 FAULTS = {
     f.id: f
     for f in [
@@ -422,6 +489,12 @@ FAULTS = {
             params=_unknown("variance_method"),
         ),
         Fault(
+            "unknown_dk_kernel",
+            (2, 6),
+            code=ErrorCode.OPTION_UNKNOWN_VALUE,
+            params=_unknown("dk_kernel"),
+        ),
+        Fault(
             "unused_cluster",
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
@@ -438,6 +511,12 @@ FAULTS = {
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
             params={"option": "dk_bandwidth"},
+        ),
+        Fault(
+            "unused_dk_kernel",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "dk_kernel"},
         ),
         Fault(
             "unused_dk_time",
@@ -458,6 +537,24 @@ FAULTS = {
             params={"option": "gmm_tol"},
         ),
         Fault(
+            "unused_hac_time",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "hac_time"},
+        ),
+        Fault(
+            "unused_raise_on_non_convergence",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "raise_on_non_convergence"},
+        ),
+        Fault(
+            "unused_null_model",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "null_model"},
+        ),
+        Fault(
             "unused_gmm_weight_type",
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
@@ -470,16 +567,72 @@ FAULTS = {
             params=_time_cov_params,
         ),
         Fault(
+            "missing_cluster_option",
+            (3, 1),
+            code=ErrorCode.CLUSTER_REQUIRED,
+            params={"setting": "cov_type"},
+        ),
+        Fault(
+            "missing_weight_cluster_option",
+            (3, 2),
+            code=ErrorCode.CLUSTER_REQUIRED,
+            params={"setting": "gmm_weight_type"},
+        ),
+        Fault(
             "missing_weight_time_option",
             (3, 2),
             code=ErrorCode.HAC_TIME_REQUIRED,
             params={"setting": "gmm_weight_type"},
         ),
         Fault(
+            "fractional_dk_bandwidth",
+            (3, 3),
+            code=ErrorCode.DK_BANDWIDTH_NOT_INTEGER,
+            params={"value": 2.5},
+        ),
+        Fault(
             "duplicate_x",
             (4, 3),
             code=ErrorCode.ROLE_DUPLICATE_COLUMN,
             params=_dup_x,
+        ),
+        Fault(
+            "duplicate_endog",
+            (4, 3),
+            code=ErrorCode.ROLE_DUPLICATE_COLUMN,
+            params={"column": "x1", "argument": "x_endog"},
+        ),
+        Fault(
+            "duplicate_instrument",
+            (4, 3),
+            code=ErrorCode.ROLE_DUPLICATE_COLUMN,
+            params={"column": "z", "argument": "instruments"},
+        ),
+        Fault(
+            "duplicate_effects",
+            (4, 3),
+            code=ErrorCode.ROLE_DUPLICATE_COLUMN,
+            params={"column": "entity", "argument": "effects"},
+        ),
+        Fault(
+            "shared_endog_exog",
+            (4, 2),
+            code=ErrorCode.ROLE_COLUMN_OVERLAP,
+            params={
+                "column": "x2",
+                "argument": "x_endog",
+                "other_argument": "x_exog",
+            },
+        ),
+        Fault(
+            "shared_instrument_endog",
+            (4, 2),
+            code=ErrorCode.ROLE_COLUMN_OVERLAP,
+            params={
+                "column": "x1",
+                "argument": "instruments",
+                "other_argument": "x_endog",
+            },
         ),
         Fault(
             "y_in_x",
@@ -492,6 +645,18 @@ FAULTS = {
             (4, 6),
             code=ErrorCode.INTERCEPT_NAME_COLLISION,
             params=lambda m: {"argument": m.x_role},
+        ),
+        Fault(
+            "const_in_endog",
+            (4, 6),
+            code=ErrorCode.INTERCEPT_NAME_COLLISION,
+            params={"argument": "x_endog"},
+        ),
+        Fault(
+            "const_in_instrument",
+            (4, 6),
+            code=ErrorCode.INTERCEPT_NAME_COLLISION,
+            params={"argument": "instruments"},
         ),
         Fault(
             "empty_x",
@@ -570,6 +735,12 @@ FAULTS = {
             (5, 1),
             column="no_such_weight",
             argument="weight",
+        ),
+        Fault(
+            "missing_endog",
+            (5, 1),
+            column="no_such_endog",
+            argument="x_endog",
         ),
         Fault(
             "missing_instrument",
@@ -653,6 +824,70 @@ FAULTS = {
             },
         ),
         Fault(
+            "non_integer_y",
+            (7, 5),
+            code=ErrorCode.OUTCOME_NOT_INTEGER,
+            params={
+                "column": "yo_frac",
+                "argument": "y",
+                "data_argument": "data",
+                "row": 3,
+                "value": 2.5,
+            },
+        ),
+        Fault(
+            "two_category_y",
+            (7, 6),
+            code=ErrorCode.OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE,
+            params={
+                "column": "y01",
+                "argument": "y",
+                "data_argument": "data",
+                "n_categories": 2,
+                "min_categories": 3,
+                "max_categories": 30,
+            },
+        ),
+        Fault(
+            "gap_in_categories",
+            (7, 7),
+            code=ErrorCode.OUTCOME_CATEGORIES_NOT_CONSECUTIVE,
+            params={
+                "column": "yo_gap",
+                "argument": "y",
+                "data_argument": "data",
+                "missing": 4,
+                "lowest": 1,
+                "highest": 5,
+            },
+        ),
+        Fault(
+            "cutpoint_in_x",
+            (7, 8),
+            code=ErrorCode.CUTPOINT_NAME_COLLISION,
+            params={"column": "1|2", "argument": "x", "data_argument": "data"},
+        ),
+        Fault(
+            "constant_ordered_y",
+            (7, 9),
+            code=ErrorCode.OUTCOME_CONSTANT,
+            params={
+                "column": "yo_const",
+                "argument": "y",
+                "data_argument": "data",
+            },
+        ),
+        Fault(
+            "constant_x_with_cutpoints",
+            (7, 10),
+            code=ErrorCode.REGRESSOR_CONSTANT_WITH_CUTPOINTS,
+            params={
+                "argument": "x",
+                "data_argument": "data",
+                "columns": ["one"],
+            },
+        ),
+        Fault(
             "bad_censoring_bounds",
             (7, 5),
             code=ErrorCode.CENSORING_BOUNDS_NOT_ORDERED,
@@ -661,16 +896,54 @@ FAULTS = {
     ]
 }
 
-# `y`の列名を使う故障。`y`を別の列名に変える故障と混ぜると、成立しなくなる。
+# `y`の列名・値を使う故障。`y`を別の列に変える故障と混ぜると、成立しなくなる
+# （閾値の名前は`y`のコードで決まるので、`cutpoint_in_x`は定数の`y`では成立しない）。
 _Y_FAULTS = frozenset(
-    {"y_in_x", "weight_is_y", "effects_second_is_y", "dk_time_is_y"}
+    {
+        "y_in_x",
+        "weight_is_y",
+        "effects_second_is_y",
+        "dk_time_is_y",
+        "cutpoint_in_x",
+    }
 )
-_Y_CHANGERS = frozenset({"missing_y", "non_binary_y", "uint128_y"})
+_Y_CHANGERS = frozenset(
+    {
+        "missing_y",
+        "non_binary_y",
+        "uint128_y",
+        "non_integer_y",
+        "two_category_y",
+        "gap_in_categories",
+        "constant_ordered_y",
+    }
+)
 # `gmm_type="iterated"`を選ぶと使われてしまう、`gmm_max_iter`/`gmm_tol`の未使用の故障。
-_UNUSED_WITHOUT_ITERATED = frozenset({"unused_gmm_max_iter", "unused_gmm_tol"})
+_UNUSED_WITHOUT_ITERATED = frozenset(
+    {
+        "unused_gmm_max_iter",
+        "unused_gmm_tol",
+        "unused_raise_on_non_convergence",
+    }
+)
 # `hac`/`dk`を選ぶと使われてしまう、`hac_lags`/`dk_*`の未使用の故障。
 _UNUSED_WITHOUT_TIME_COV = frozenset(
-    {"unused_hac_lags", "unused_dk_bandwidth", "unused_dk_time"}
+    {
+        "unused_hac_lags",
+        "unused_hac_time",
+        "unused_dk_bandwidth",
+        "unused_dk_time",
+        "unused_dk_kernel",
+    }
+)
+# `"const"`を別々のロールに入れる故障。同時に混ぜると`"const"`がロール間の重複
+# （段階4の前の順位のエラー）になり、`"const"`の衝突が成立しない。
+_CONST_FAULTS = frozenset(
+    {"const_in_x", "const_in_endog", "const_in_instrument"}
+)
+# `cluster`を指定していないことが故障になるもの。
+_MISSING_CLUSTER = frozenset(
+    {"missing_cluster_option", "missing_weight_cluster_option"}
 )
 
 
@@ -691,25 +964,28 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"solver": "bogus"}
         case "unknown_variance_method":
             return {}, {"variance_method": "bogus"}
+        case "unused_null_model":
+            # `x`が空でないので`null_model`は使われない。
+            return {}, {"null_model": True}
         case "unused_cluster":
-            # FE/REの既定の`cov_type`は`cluster`なので、`cluster`が使われなくなるよう
-            # `classical`にする。
-            if method.name == "feiv_gmm":
-                # FEIVの既定の重み`cluster`も`cluster`を使うので、重みも使わない種類にする。
-                return {}, {
-                    "cov_type": "classical",
-                    "cluster": "cluster",
-                    "gmm_weight_type": "robust",
-                }
-            if method.time_cov_type == "dk":
-                return {}, {"cov_type": "classical", "cluster": "cluster"}
+            # どの手法も既定は`cluster`列を使わない。
             return {}, {"cluster": "cluster"}
         case "unused_hac_lags":
             return {}, {"hac_lags": 2}
+        case "unused_hac_time":
+            return {}, {"hac_time": "t"}
+        case "unused_raise_on_non_convergence":
+            return {}, {"raise_on_non_convergence": False}
         case "unused_dk_bandwidth":
             return {}, {"dk_bandwidth": 2}
         case "unused_dk_time":
             return {}, {"dk_time": "t"}
+        case "unused_dk_kernel":
+            return {}, {"dk_kernel": "qs"}
+        case "unknown_dk_kernel":
+            return {}, {"dk_kernel": "bogus"}
+        case "fractional_dk_bandwidth":
+            return {}, {"cov_type": "dk", "dk_time": "t", "dk_bandwidth": 2.5}
         case "unused_gmm_max_iter":
             return {}, {"gmm_max_iter": 10}
         case "unused_gmm_tol":
@@ -720,8 +996,38 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"cov_type": method.time_cov_type}
         case "missing_weight_time_option":
             return {}, {"gmm_weight_type": "hac"}
+        case "missing_cluster_option":
+            return {}, {"cov_type": "cluster"}
+        case "missing_weight_cluster_option":
+            return {}, {"gmm_weight_type": "cluster"}
         case "duplicate_x":
             return {x_role: [base_x[0], base_x[0]]}, {}
+        case "duplicate_endog":
+            return {"x_endog": [*method.base_args["x_endog"]] * 2}, {}
+        case "duplicate_instrument":
+            return {
+                "instruments": [method.base_args["instruments"][0]] * 2
+            }, {}
+        case "duplicate_effects":
+            return {"effects": ["entity", "entity"]}, {}
+        case "shared_endog_exog":
+            # `x_endog`に、`x_exog`と同じ列を足す。
+            return {"x_endog": [*method.base_args["x_endog"], "x2"]}, {}
+        case "shared_instrument_endog":
+            # `instruments`に、`x_endog`と同じ列を足す。
+            return {
+                "instruments": [*method.base_args["instruments"], "x1"]
+            }, {}
+        case "const_in_endog":
+            return {"x_endog": ["const", *method.base_args["x_endog"]]}, {}
+        case "const_in_instrument":
+            return {
+                "instruments": ["const", *method.base_args["instruments"]]
+            }, {}
+        case "missing_endog":
+            return {
+                "x_endog": [*method.base_args["x_endog"], "no_such_endog"]
+            }, {}
         case "y_in_x":
             return {x_role: [method.base_args["y"], *base_x]}, {}
         case "const_in_x":
@@ -791,6 +1097,18 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {"y": "yc"}, {}
         case "bad_censoring_bounds":
             return {}, {"lower": 1.0, "upper": 0.0}
+        case "non_integer_y":
+            return {"y": "yo_frac"}, {}
+        case "two_category_y":
+            return {"y": "y01"}, {}
+        case "gap_in_categories":
+            return {"y": "yo_gap"}, {}
+        case "cutpoint_in_x":
+            return {x_role: [*base_x, "1|2"]}, {}
+        case "constant_ordered_y":
+            return {"y": "yo_const"}, {}
+        case "constant_x_with_cutpoints":
+            return {x_role: [*base_x, "one"]}, {}
     raise AssertionError(fault_id)
 
 
@@ -808,26 +1126,18 @@ def compose(
     - `y`の列名を使う故障と、`y`を別の列に変える故障
     - `gmm_max_iter`/`gmm_tol`の未使用の故障と、`gmm_type="iterated"`を選ぶ故障
       （選ぶと`gmm_max_iter`/`gmm_tol`は使われる）
+    - 「`cluster`が無い」故障と、`cluster`を指定する故障
+    - `null_model`の未使用の故障と、`x`を空にする故障（空にすると`null_model`は使われる）
+    - `"const"`を別々のロールに入れる故障同士（`"const"`がロール間の重複になる）
     """
+    if early in _CONST_FAULTS and late in _CONST_FAULTS:
+        return None
     e_args, e_opts = changes(method, early)
     l_args, l_opts = changes(method, late)
-    if (
-        early == "unused_cluster"
-        and method.time_cov_type == "dk"
-        and late in ("missing_time_option", "missing_time_column")
-    ):
-        # FE/REの`unused_cluster`は`cov_type`を`classical`にするが、`dk`の故障と混ぜる
-        # ときは`dk`のまま`cluster`だけを残す（`dk`では`cluster`は使われない）。
-        return {**method.base_args, **l_args}, {
-            **method.base_opts,
-            **l_opts,
-            "cluster": "cluster",
-            **(
-                {"gmm_weight_type": "robust"}
-                if method.name == "feiv_gmm"
-                else {}
-            ),
-        }
+    # `cluster`を指定する故障と混ぜると、`cluster`の欠落が成立しない。
+    for fault_id, other_opts in ((early, l_opts), (late, e_opts)):
+        if fault_id in _MISSING_CLUSTER and "cluster" in other_opts:
+            return None
     conflicts = {k for k in e_args if k in l_args and e_args[k] != l_args[k]}
     conflicts |= {k for k in e_opts if k in l_opts and e_opts[k] != l_opts[k]}
     if conflicts:
@@ -849,6 +1159,11 @@ def compose(
         and l_opts.get("gmm_type") == "iterated"
     ):
         return None
+    if (
+        "unused_null_model" in (early, late)
+        and {**e_args, **l_args}.get("x") == []
+    ):
+        return None
     args = {**method.base_args, **l_args, **e_args}
     opts = {**method.base_opts, **l_opts, **e_opts}
     return args, opts
@@ -857,6 +1172,115 @@ def compose(
 # ── 組合せの列挙 ─────────────────────────────────────────────────────
 
 BOUNDARIES = [(2, 3), (3, 4), (4, 5), (5, 6), (6, 7)]
+
+# 同じ順位の故障の報告順。手法ごとに、段階ごとの順序つきの組を並べる。順序が手法で違う
+# （例: 未使用のオプションは、FE/REが`cluster` → `dk_*`、OLS/WLSが`cluster` → `hac_*`）ので、
+# 順位ではなく手法ごとの表で固定する。これらの順序は実装が今決めているもので、公開の
+# 契約ではない（`docs/guide/validation.md`には載せない）。段階7（推定の検査）の同順位は、
+# `y`を書き換える故障同士かTobitだけの故障なので、混ぜられる組が無く、表に載せない。
+#
+# 組の中で`compose`が混ぜられない対（同じ引数に別の値を入れる`uint128_x`と`missing_x`等）は、
+# 検査から外れる。`"const"`を別々のロールに入れる故障（`const_in_x`・`const_in_endog`・
+# `const_in_instrument`）は、同時に入れると`"const"`がロール間の重複になるので、表に載せない。
+_UNUSED_HAC = ("unused_cluster", "unused_hac_lags", "unused_hac_time")
+_UNUSED_DK = (
+    "unused_cluster",
+    "unused_dk_time",
+    "unused_dk_bandwidth",
+    "unused_dk_kernel",
+)
+_UNUSED_GMM_ITER = (
+    "unused_gmm_max_iter",
+    "unused_gmm_tol",
+    "unused_raise_on_non_convergence",
+)
+_IV_ROLE_ORDER = (
+    ("y_in_x", "shared_endog_exog", "shared_instrument_endog"),
+    ("duplicate_x", "duplicate_endog", "duplicate_instrument"),
+    ("uint128_x", "missing_x", "missing_endog", "missing_instrument"),
+)
+_FE_IV_ROLE_ORDER = (
+    (
+        "effects_second_is_y",
+        "y_in_x",
+        "shared_endog_exog",
+        "shared_instrument_endog",
+    ),
+    (
+        "duplicate_x",
+        "duplicate_endog",
+        "duplicate_instrument",
+        "duplicate_effects",
+    ),
+    ("uint128_x", "missing_x", "missing_endog", "missing_instrument"),
+    ("missing_effects_first", "missing_effects_second"),
+)
+_PANEL_ROLE_ORDER = (
+    ("effects_second_is_y", "y_in_x"),
+    ("duplicate_x", "duplicate_effects"),
+    ("missing_effects_first", "missing_effects_second"),
+)
+SAME_RANK_ORDER: dict[str, tuple[tuple[str, ...], ...]] = {
+    "ols": (_UNUSED_HAC,),
+    "wls": (
+        _UNUSED_HAC,
+        ("y_in_x", "weight_is_y"),
+        ("uint128_x", "missing_x", "missing_weight"),
+    ),
+    "tobit": (("const_in_x", "sigma_in_x"),),
+    "iv": (
+        (*_UNUSED_GMM_ITER, *_UNUSED_HAC),
+        *_IV_ROLE_ORDER,
+    ),
+    "iv_gmm": (
+        ("unused_gmm_weight_type", *_UNUSED_GMM_ITER, *_UNUSED_HAC),
+        *_IV_ROLE_ORDER,
+    ),
+    "fe": (_UNUSED_DK, *_PANEL_ROLE_ORDER),
+    "re": (("unused_null_model", *_UNUSED_DK), *_PANEL_ROLE_ORDER),
+    "feiv": (_UNUSED_DK, *_FE_IV_ROLE_ORDER),
+    "feiv_gmm": (
+        ("unused_gmm_weight_type", *_UNUSED_GMM_ITER, *_UNUSED_DK),
+        *_FE_IV_ROLE_ORDER,
+    ),
+}
+
+# 同じ引数に別の値を入れる同順位の組は`compose`で混ぜられないので、両方を1つの入力に
+# 入れた形を書く。`(早い方, 遅い方)`をキーにして`(args, options)`の差分を持つ。
+_COMBINED_SAME_RANK: dict[tuple[str, str], Callable[[Method], Changes]] = {
+    ("const_in_x", "sigma_in_x"): lambda m: (
+        {"x": ["const", *m.base_args["x"], "sigma"]},
+        {},
+    ),
+    ("missing_effects_first", "missing_effects_second"): lambda m: (
+        {"effects": ["no_such_e", "no_such_t"]},
+        {},
+    ),
+}
+
+
+def _compose_same_rank(
+    method: Method, early: str, late: str
+) -> tuple[dict[str, Any], dict[str, Any]] | None:
+    """同順位の2つの故障を混ぜた`(args, options)`。混ぜられない組は`None`。"""
+    combined = _COMBINED_SAME_RANK.get((early, late))
+    if combined is None:
+        return compose(method, early, late)
+    args_changes, opts = combined(method)
+    return (
+        {**method.base_args, **args_changes},
+        {**method.base_opts, **opts},
+    )
+
+
+def _same_rank_pairs(method: Method) -> list[tuple[str, str]]:
+    """`SAME_RANK_ORDER`の各組の中の、混ぜられる故障の組（早い方, 遅い方）。"""
+    pairs = []
+    for group in SAME_RANK_ORDER.get(method.name, ()):
+        for early, late in itertools.combinations(group, 2):
+            if _compose_same_rank(method, early, late) is not None:
+                pairs.append((early, late))
+    return pairs
 
 
 def _pairs(method: Method) -> list[tuple[str, str]]:
@@ -877,6 +1301,14 @@ def _pair_params():
         pytest.param(m, a, b, id=f"{m.name}-{a}-before-{b}")
         for m in METHODS
         for a, b in _pairs(m)
+    ]
+
+
+def _same_rank_params():
+    return [
+        pytest.param(m, a, b, id=f"{m.name}-{a}-before-{b}")
+        for m in METHODS
+        for a, b in _same_rank_pairs(m)
     ]
 
 
@@ -912,7 +1344,16 @@ def df() -> pl.DataFrame:
     u128 = pl.Series("u128", range(frame.height), dtype=pl.Int64).cast(
         pl.UInt128
     )
-    return frame.with_columns(u128, u128.alias("u128_x"))
+    # 順序モデルの`y`の故障の列（4行目だけ整数でない・コード4を欠く・定数）と、
+    # 閾値の名前`"1|2"`と同名の列・定数の列。
+    row = pl.int_range(pl.len())
+    ordered = frame.with_columns(
+        yo_frac=pl.when(row == 3).then(2.5).otherwise(pl.col("yo")),
+        yo_gap=pl.when(pl.col("yo") == 4).then(5).otherwise(pl.col("yo")),
+        yo_const=pl.lit(2),
+        one=pl.lit(1.0),
+    ).with_columns((pl.col("x1") * 0.5 + pl.col("x2")).alias("1|2"))
+    return ordered.with_columns(u128, u128.alias("u128_x"))
 
 
 # ── 前提（故障の定義と単独の故障）────────────────────────────────────
@@ -955,6 +1396,50 @@ def test_earlier_error_is_reported_first(df, method, early, late):
         method.run(df, args, opts)
 
 
+@pytest.mark.parametrize(("method", "early", "late"), _same_rank_params())
+def test_same_rank_earlier_error_is_reported_first(df, method, early, late):
+    """同じ順位の誤りが2つあると、`SAME_RANK_ORDER`で先の方が報告される。"""
+    composed = _compose_same_rank(method, early, late)
+    assert composed is not None
+    args, opts = composed
+    with raises_fault(FAULTS[early], method):
+        method.run(df, args, opts)
+
+
+@pytest.mark.parametrize("method", _method_params())
+def test_same_rank_order_names_only_faults_of_the_method(method):
+    """`SAME_RANK_ORDER`の組の故障は、その手法に当てはまり、順位が同じ。"""
+    for group in SAME_RANK_ORDER.get(method.name, ()):
+        for fault in group:
+            assert fault in method.faults, fault
+        assert len({FAULTS[f].rank for f in group}) == 1, group
+
+
+@pytest.mark.parametrize("method", _method_params())
+def test_same_rank_order_lists_every_mixable_pair(method):
+    """同順位で混ぜられる故障の組は、すべて`SAME_RANK_ORDER`の同じ組に入っている。
+
+    新しい故障を足したとき、同順位の故障との順序を決め忘れないための検査。
+    `compose`が混ぜられない組は`_COMBINED_SAME_RANK`の組を含めて対象外なので、
+    それらは表に手で書く。段階7は混ぜられる同順位の組が無いので対象外。
+    """
+    listed = {
+        frozenset(pair)
+        for group in SAME_RANK_ORDER.get(method.name, ())
+        for pair in itertools.combinations(group, 2)
+    }
+    missing = [
+        (a, b)
+        for a, b in itertools.combinations(method.faults, 2)
+        if FAULTS[a].rank == FAULTS[b].rank
+        and FAULTS[a].rank[0] < 7
+        and frozenset((a, b)) not in listed
+        and compose(method, a, b) is not None
+        and compose(method, b, a) is not None
+    ]
+    assert not missing
+
+
 @pytest.mark.parametrize("method", _method_params())
 def test_every_method_covers_every_stage_boundary(method):
     """どの手法も、段階2〜7の隣り合う境界のすべてを組合せで確かめている。
@@ -977,6 +1462,8 @@ _TOO_FEW_ROWS_CODE = {
     "logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "tobit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "ordered_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "ordered_probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv_gmm": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "fe": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
@@ -1030,3 +1517,234 @@ def test_setting_is_reported_before_the_observation_count(df, method, fault):
     args = {**method.base_args, **args_changes}
     with raises_fault(FAULTS[fault], method):
         method.run(df.head(2), args, {**method.base_opts, **opts})
+
+
+# ── パネルの`cov_type`の要件と、特異行列・完全適合の順序 ──────────────
+#
+# クラスター数・時点数・`dk_bandwidth`の範囲・2グループの退化は、特異行列・完全適合より先に
+# 報告する。定数の`y`・singleton・自由度の不足は、それより先のまま。定数の`x`の列は、FE・FEIV
+# では要件より先、RE（時間不変の列として扱う）では要件より後。
+
+_PANEL_METHODS = ("fe", "re", "feiv", "feiv_gmm")
+# 要件の違反。値は`(オプション, 期待するcode)`。`x`は3列なので`three`は`G <= q`。
+_COV_FAULTS = {
+    "one_cluster": (
+        {"cov_type": "cluster", "cluster": "one"},
+        ErrorCode.CLUSTER_COUNT_TOO_SMALL,
+    ),
+    "clusters_not_above_slopes": (
+        {"cov_type": "cluster", "cluster": "three"},
+        ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES,
+    ),
+    "periods_not_above_slopes": (
+        {"cov_type": "dk", "dk_time": "three"},
+        ErrorCode.DK_PERIODS_NOT_ABOVE_COEFFICIENTS,
+    ),
+    "one_period": (
+        {"cov_type": "dk", "dk_time": "one"},
+        ErrorCode.DK_PERIODS_TOO_FEW,
+    ),
+    "bandwidth_out_of_range": (
+        {"cov_type": "dk", "dk_time": "t", "dk_bandwidth": 99},
+        ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
+    ),
+}
+# 回帰が失敗する入力。値は`(y, x, それだけのときのcode)`。
+_SINGULAR_INPUTS = {
+    "collinear_x": (
+        "y",
+        ["x1", "x2", "x1_doubled"],
+        {ErrorCode.DESIGN_MATRIX_SINGULAR, ErrorCode.MATRIX_NEAR_SINGULAR},
+    ),
+    "perfect_fit": ("y_exact", ["x1", "x2", "x3"], {ErrorCode.PERFECT_FIT}),
+}
+
+
+@pytest.fixture(scope="module")
+def panel_order_df() -> pl.DataFrame:
+    """10個体×6期。`one`はクラスター・時点が1つ、`three`はクラスターが3つの列。"""
+    n = 60
+    wave = [
+        pl.Series([math.sin(k * i + k) for i in range(n)]) for k in range(1, 8)
+    ]
+    return pl.DataFrame(
+        {
+            "x1": wave[0],
+            "x2": wave[1],
+            "x3": wave[2],
+            "z1": wave[3],
+            "z2": wave[4],
+            "e": wave[0] + wave[3] + wave[4] + wave[5],
+            "noise": wave[6],
+            "id": [i // 6 for i in range(n)],
+            "t": [i % 6 for i in range(n)],
+            "one": [0] * n,
+            "three": [i // 20 for i in range(n)],
+        }
+    ).with_columns(
+        (pl.col("x1") + pl.col("x2") + pl.col("noise")).alias("y"),
+        (pl.col("x1") + pl.col("x2")).alias("y_exact"),
+        (2 * pl.col("x1")).alias("x1_doubled"),
+        pl.lit(1.0).alias("y_constant"),
+        pl.lit(1.0).alias("x_constant"),
+        pl.col("x1").alias("x1_copy"),
+        pl.col("e").alias("e_copy"),
+    )
+
+
+# 回帰の経路が分かれる指定。値は`(手法, effects, オプション)`。REは分散成分の推定方式ごとに
+# 内部の回帰が違う。
+_PANEL_VARIANTS = {
+    **{
+        f"{method}-{len(effects)}way": (method, effects, {})
+        for method in ("fe", "feiv", "feiv_gmm")
+        for effects in (["id"], ["id", "t"])
+    },
+    **{
+        f"re-{variance}-{len(effects)}way": (
+            "re",
+            effects,
+            {"variance_method": variance},
+        )
+        for variance in ("swamy_arora", "wallace_hussain", "amemiya")
+        for effects in (["id"], ["id", "t"])
+    },
+}
+
+
+def _fit_panel(
+    df: pl.DataFrame,
+    method: str,
+    y: str,
+    x: list[str],
+    options: dict,
+    effects: list[str] | None = None,
+):
+    effects = ["id"] if effects is None else effects
+    if method.startswith("feiv"):
+        if method == "feiv_gmm":
+            options = {"estimator": "gmm", **options}
+        # 内生変数1つを加え、完全適合の`y`はそのまま説明できる形にする。
+        return FEIV(
+            df,
+            y=y,
+            x_exog=x,
+            x_endog=["e"],
+            instruments=["z1", "z2"],
+            effects=effects,
+            options=FEIVOptions(**options),
+        ).fit()
+    estimator, options_class = {
+        "fe": (FE, FEOptions),
+        "re": (RE, REOptions),
+    }[method]
+    return estimator(
+        df, y=y, x=x, effects=effects, options=options_class(**options)
+    ).fit()
+
+
+@pytest.mark.parametrize("singular", _SINGULAR_INPUTS)
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("variant", _PANEL_VARIANTS)
+def test_cov_requirements_are_reported_before_a_failed_regression(
+    panel_order_df, variant, fault, singular
+):
+    method, effects, base = _PANEL_VARIANTS[variant]
+    y, x, alone_codes = _SINGULAR_INPUTS[singular]
+    options, code = _COV_FAULTS[fault]
+    # 前提: 回帰の入力は、それだけで特異行列か完全適合の一方になる。
+    with pytest.raises(ComputationError) as alone:
+        _fit_panel(panel_order_df, method, y, x, base, effects)
+    assert alone.value.code in alone_codes
+    with raises_error(code):
+        _fit_panel(panel_order_df, method, y, x, {**base, **options}, effects)
+
+
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_degrees_of_freedom_are_reported_before_cov_requirements(
+    panel_order_df, method, fault
+):
+    """2個体×2期の4行は、傾き3個以上には自由度が足りない。"""
+    small = panel_order_df.filter((pl.col("id") < 2) & (pl.col("t") < 2))
+    options, _ = _COV_FAULTS[fault]
+    with raises_error(ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM):
+        _fit_panel(small, method, "y", ["x1", "x2", "x3"], options)
+
+
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_order_of_a_constant_x_column_and_cov_requirements(
+    panel_order_df, method, fault
+):
+    options, requirement_code = _COV_FAULTS[fault]
+    x = ["x1", "x2", "x_constant"]
+    # 前提: 定数の列は、それだけでエラーになる（REでは特異行列）。
+    alone_code = (
+        ErrorCode.DESIGN_MATRIX_SINGULAR
+        if method == "re"
+        else ErrorCode.REGRESSOR_CONSTANT
+    )
+    with raises_error(alone_code):
+        _fit_panel(panel_order_df, method, "y", x, {})
+    with raises_error(requirement_code if method == "re" else alone_code):
+        _fit_panel(panel_order_df, method, "y", x, options)
+
+
+# 2グループの退化。傾きが1個で、全個体が2グループに1観測ずつ（`t`が2期のデータ）。
+_DEGENERATE_FAULTS = {
+    "dk_two_periods": (
+        {"cov_type": "dk", "dk_time": "t"},
+        ErrorCode.DK_TWO_PERIODS_DEGENERATE,
+    ),
+    "cluster_two_groups": (
+        {"cov_type": "cluster", "cluster": "t"},
+        ErrorCode.CLUSTER_TWO_GROUPS_DEGENERATE,
+    ),
+}
+
+
+@pytest.mark.parametrize("effects", [["id"], ["id", "t"]], ids=len)
+@pytest.mark.parametrize("fault", _DEGENERATE_FAULTS)
+@pytest.mark.parametrize("method", ["fe", "feiv", "feiv_gmm"])
+def test_two_group_degeneracy_is_reported_before_a_perfect_fit(
+    panel_order_df, method, fault, effects
+):
+    """REは2グループの退化の対象外。"""
+    two_periods = panel_order_df.filter(pl.col("t") < 2)
+    # 傾きを1個にする（FEは`x1`、FEIVは内生変数だけ）。
+    y, x = ("x1_copy", ["x1"]) if method == "fe" else ("e_copy", [])
+    options, code = _DEGENERATE_FAULTS[fault]
+    with raises_error(ErrorCode.PERFECT_FIT):
+        _fit_panel(two_periods, method, y, x, {}, effects)
+    with raises_error(code):
+        _fit_panel(two_periods, method, y, x, options, effects)
+
+
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_constant_y_is_reported_before_cov_requirements(
+    panel_order_df, method, fault
+):
+    options, _ = _COV_FAULTS[fault]
+    with raises_error(ErrorCode.OUTCOME_CONSTANT):
+        _fit_panel(
+            panel_order_df, method, "y_constant", ["x1", "x2", "x3"], options
+        )
+
+
+@pytest.mark.parametrize("fault", _COV_FAULTS)
+@pytest.mark.parametrize("method", _PANEL_METHODS)
+def test_singleton_is_reported_before_cov_requirements(
+    panel_order_df, method, fault
+):
+    """末尾の1行だけを別の個体にする。回帰が特異でも、singletonが先。"""
+    df = panel_order_df.with_columns(
+        pl.when(pl.int_range(pl.len()) == pl.len() - 1)
+        .then(99)
+        .otherwise(pl.col("id"))
+        .alias("id")
+    )
+    options, _ = _COV_FAULTS[fault]
+    with raises_error(ErrorCode.SINGLETON_GROUP):
+        _fit_panel(df, method, "y", ["x1", "x2", "x1_doubled"], options)

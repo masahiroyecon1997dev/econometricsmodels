@@ -10,7 +10,7 @@ use crate::shared::gmm_c_statistic::{CStatisticMatrices, CStatisticSettings, gmm
 use crate::shared::gmm_weight::WeightType;
 use crate::shared::goodness_of_fit::{is_perfect_fit, total_sum_of_squares};
 
-pub use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget};
+pub use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget, CueSettings};
 
 /// 2SLSの`cov_type`に対応するGMMの重みの種別。2SLSには重みの選択が無いので、`cov_type`の系統から
 /// 決める: `Classical`は`Classical`、`Hc0`〜`Hc3`は`Robust`（`S`にHC1・HC2・HC3の補正は無い）、
@@ -52,6 +52,22 @@ pub fn compute_c_statistic(
     target: &CStatisticTarget,
     weight: &WeightType,
 ) -> Result<CStatistic, IvError> {
+    compute_c_statistic_with(input, target, weight, None)
+}
+
+/// [`compute_c_statistic`]で、`cue`が`Some`なら`J_e`・`J_c`を`Z_full`・`Z_c`でのCUEの最小値にする
+/// （`gmm_type="cue"`のC統計量。`S_c(β)`は`S_e(β)`の部分行列なので`C ≥ 0`は保たれる）。`None`は2段階GMM。
+///
+/// # Errors
+///
+/// [`compute_c_statistic`]と同じ。`cue`が`Some`のとき、最小化が収束しない場合も
+/// `CommonError::CStatisticUndefined`（収束しない`J`は上に外れ、差が意味を持たない）。
+pub fn compute_c_statistic_with(
+    input: &IvInput,
+    target: &CStatisticTarget,
+    weight: &WeightType,
+    cue: Option<CueSettings>,
+) -> Result<CStatistic, IvError> {
     let y = input.y();
     // 初期推定の残差が丸め誤差の範囲で0なら完全フィット（`GmmEstimator::fit`と同じ判定）。
     let sst = total_sum_of_squares(&mat_column_to_vec(y, 0), None, input.has_intercept());
@@ -68,6 +84,7 @@ pub fn compute_c_statistic(
         &CStatisticSettings {
             weight,
             s_scale: 1.0,
+            cue,
             is_perfect_fit: &is_perfect,
         },
     )?)

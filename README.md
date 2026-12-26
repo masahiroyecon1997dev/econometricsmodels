@@ -155,7 +155,8 @@ Each key of a row is the singular of the matching result attribute
 (`param_name` / `param_names`, `param` / `params`, `std_error` / `std_errors`,
 `test_stat` / `test_stats`, `p_value` / `p_values`; `conf_lower` and `conf_upper`
 are the two ends of `conf_int`). The rows of `marginal_effects()` use the same keys,
-with `effect` in place of `param`.
+with `effect` in place of `param` (and, for the ordered models, a `category` key
+with the category code).
 
 The printed table is for reading, not parsing. `params_table()` is shaped
 so it can be passed directly into a Polars DataFrame, a JSON API response, or an
@@ -224,6 +225,7 @@ Currently implemented:
 
 - OLS, WLS
 - Logit, Probit, Tobit
+- OrderedLogit, OrderedProbit (ordered logistic and ordered probit regression)
 - IV (2SLS, GMM)
 - FE (fixed effects), FEIV (fixed effects two-stage least squares or GMM),
   RE (random effects)
@@ -253,24 +255,29 @@ model tests — for each supported covariance type.
 | Logit | statsmodels `Logit` | R `glm` + `sandwich`, `marginaleffects` | 1e-8 / 2e-7 |
 | Probit | statsmodels `Probit` | R `glm` + `sandwich`, `marginaleffects` | 1e-8 / 2e-7 |
 | Tobit<sup>2</sup> | R `AER::tobit` | R `censReg` | 1e-8 / 1e-8 (exceptions on the verification page) |
+| OrderedLogit | statsmodels `OrderedModel`; R `MASS::polr` + `sandwich` for HC1 and OPG; R `marginaleffects` for the marginal effects | R `MASS::polr` + `sandwich`; R `erer::ocME` for the marginal effects at the mean | 5e-8 / 3e-6 for estimates; 3e-5 / 1e-6 for standard errors (details on the verification page) |
+| OrderedProbit | statsmodels `OrderedModel`; R `MASS::polr(method = "probit")` + `sandwich` for HC1 and OPG; R `marginaleffects` for the marginal effects | R `MASS::polr(method = "probit")` + `sandwich`; R `erer::ocME` for the marginal effects at the mean | 3e-7 / 1e-5 for estimates; 5e-5 / 5e-6 for standard errors (details on the verification page) |
 | IV (2SLS) | linearmodels `IV2SLS` | R `ivreg` + `sandwich`/`lmtest` | 1e-8 / 1e-8 |
 | IV (GMM) | linearmodels `IVGMM` | R `momentfit` | 1e-8 / 1e-8 |
 | FE<sup>1</sup> | linearmodels `PanelOLS`, R `fixest` | R `fixest`, R `plm` | 1e-8 / 1e-8 |
 | FEIV<sup>3</sup> | R `fixest` (`feols` with instruments) | linearmodels `IV2SLS` with dummy variables, R `plm`, R `ivDiag` | 1e-8 / 1e-8 |
 | FEIV (`estimator="gmm"`)<sup>4</sup> | linearmodels `IVGMM` on within-transformed data | R `momentfit` on within-transformed data, FE-2SLS references (`fixest`, `plm`) | 1e-8 / 1e-8 |
-| RE<sup>1</sup> | linearmodels `RandomEffects`, R `plm` | R `plm`, statsmodels `OLS` | 1e-8 / 1e-8 |
+| RE<sup>1</sup> | linearmodels `RandomEffects`, R `plm` | R `plm`, statsmodels `OLS` and `GLS` | 1e-8 / 1e-8 |
 
 <sup>1</sup> For FE and RE, linearmodels covers only classical and HC1
 standard errors. Its cluster and Driscoll-Kraay standard errors use
 different small-sample corrections, so R (`fixest`, `plm`) is the primary
-reference for those. Which implementation checks which statistic is
-detailed on the verification page.
+reference for those. On unbalanced panels, linearmodels estimates the RE
+variance components the same way as this package and `plm` only when fitted
+with `small_sample=True`; the comparison uses that setting, because its
+default (`small_sample=False`) gives different values there.
+Which implementation checks which statistic is detailed on the
+verification page.
 
-<sup>2</sup> There is no Python Tobit implementation, so both references are
-R packages. They are different implementations (`survreg` and `maxLik`
+<sup>2</sup> No Python reference is used for Tobit (statsmodels 0.15.0 has no
+Tobit model), so both references are R packages. They are different implementations (`survreg` and `maxLik`
 based), so the second one is a genuine cross-check, but there is no
-reference from outside R. Where no Python implementation exists, two
-different R packages are used.
+reference from outside R.
 
 <sup>3</sup> `fixest` does not provide HC2 and HC3 standard errors for
 instrumental variables, so a dummy-variable two-stage least squares written in
@@ -289,16 +296,21 @@ covers.
   closed-form estimators the measured agreement is about 1e-14. Where
   implementations legitimately differ, looser documented values are used
   instead: the Logit/Probit cross-check (both sides are iterative
-  optimizers), the Tobit exceptions, and some solver options and real-data
-  cases listed on the verification page. The full list of tolerances and
-  the reasons are on the verification page.
+  optimizers), the Tobit exceptions, OrderedLogit and OrderedProbit
+  (statsmodels computes their standard errors by numerical
+  differentiation; R's `polr`, which always optimizes with BFGS, stops
+  about 1e-7 to 1e-6 from the maximum; and for OrderedProbit, the Newton
+  runs of both statsmodels and this package can stop a few times 1e-7
+  short of the maximum where the likelihood is flat), and some solver
+  options and real-data cases listed on the verification page. The full
+  list of tolerances and the reasons are on the verification page.
 - **Single-reference cases.** Some statistics have only one reference. For
   example, IV (2SLS) with HC2/HC3 standard errors is checked against `ivreg`
   only, because linearmodels has no equivalent. These cases are listed on the
   verification page.
 - **Reproducible and continuous.** Reference values are generated once from
   pinned package versions and stored in the repository, and the comparisons
-  run in CI on every pull request on Python 3.12, 3.13 and 3.14. The Rust
+  run in CI on every pull request on Python 3.12, 3.13, 3.14 and 3.15. The Rust
   engine also has its own unit and property-based tests.
 
 For the statistics compared, the test data, tolerances, and the cases
@@ -344,8 +356,8 @@ same sample size (reference time divided by ours):
 - Logit: about 1.3x faster than statsmodels at 1,000,000 observations,
   and about 1.2x faster at 100,000 observations for every standard-error
   type, including clustered ones.
-- Tobit has no Python implementation to compare against, so only its own
-  time is shown.
+- Tobit is not compared with a Python implementation, so only its own time
+  is shown.
 
 Peak memory is lower in the largest cases measured too: IV (2SLS) peaks at
 about 0.71 GB against about 4.8 GB for linearmodels, and OLS at about 0.35 GB

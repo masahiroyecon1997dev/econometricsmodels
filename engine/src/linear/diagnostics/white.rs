@@ -17,9 +17,10 @@ pub type WhiteTest = AuxRegressionTest;
 ///
 /// 補助回帰の項は`x`の各列・各列の二乗・列の組の積の順に作り、定数列（全て0を含む）と、
 /// それより前に採用した項と数値的に同一の列（ダミー変数の二乗`d*d == d`等）を除く
-/// （共通部分の定数`AUX_COLUMN_REL_TOL`）。除いたあとの項の数が自由度`q`になる。元のモデルは完全な
-/// 多重共線性を`fit()`で弾いているため、ここで残りうるランク落ちは主にダミー変数由来で、
-/// 上の2種類で足りる。除いたあとも数値的に共線の場合はエラーにする（`fit()`と同じ方針）。
+/// （共通部分の定数`AUX_COLUMN_REL_TOL`）。さらに、標準化後に補助回帰の定数と先に採用した項の線形結合で
+/// ほぼ表せる項（許容誤差`COLLINEARITY_TOLERANCE`、Rの`lm`と同じ）を列順で後ろから除く
+/// （保存時に丸められた二乗列`incsq`と`inc^2`のように、同一とみなす許容誤差は超えるが従属に近い項）。
+/// 除いたあとの項の数が自由度`q`になる。
 /// 補助回帰の各列は標準化してから回帰する（`R²`は変わらず、列のスケールや平均の大きさによる
 /// 誤った失敗を避けるため）。
 ///
@@ -28,9 +29,10 @@ pub type WhiteTest = AuxRegressionTest;
 /// - 除外後に定数以外の補助回帰の項が1つも残らない（全ての`x`が定数）:
 ///   `LeastSquaresError`の診断系バリアント
 /// - 観測数`n`が補助回帰の列数（定数を含む`q + 1`）以下:
-///   `LeastSquaresError::InsufficientObservationsForAuxRegression`
-/// - 補助回帰の設計行列が除外後も特異（全カテゴリのダミーと定数の組み合わせ等）、
-///   または条件数が悪く推定できない: `LeastSquaresError`の診断系バリアント
+///   `LeastSquaresError::InsufficientObservationsForAuxRegression`（`q`は定数・重複を除いた
+///   数で、従属に近い項を除く前の値。除外後なら足りるデータでも弾く）
+/// - 補助回帰の設計行列が従属列を除いたあとも条件数が悪く推定できない（許容誤差1e-7を
+///   わずかに超える従属に近い列が多数あるとき等。除外で必ず防げるわけではない）: `LeastSquaresError`の診断系バリアント
 ///   （元のモデルの`SingularMatrix`と区別するため、White検定の補助回帰であることを
 ///   メッセージに含める）
 /// - 補助回帰の`R²`が非有限、または1（残差の二乗が定数、または補助回帰で完全に説明され
@@ -48,7 +50,7 @@ pub fn white_test(
     check_column_lengths(x_columns, residuals.len())?;
 
     let (kept, dropped_terms) = build_white_aux_terms(x_columns, x_names);
-    squared_residual_aux_test(DiagnosticTest::White, kept, dropped_terms, residuals)
+    squared_residual_aux_test(DiagnosticTest::White, kept, dropped_terms, residuals, true)
 }
 
 /// 補助回帰の候補項（`x`・二乗・交差項、この順）を作り、定数列と、先に採用した項と
@@ -224,22 +226,76 @@ mod tests {
     }
 
     #[test]
-    fn white_reports_singular_when_auxiliary_columns_are_still_collinear() {
-        // `x2 = x1 + 1`だと`x2^2`・`x1:x2`が`1`・`x1`・`x1^2`の線形結合になり、重複でも
-        // 定数でもないままランク落ちする。White検定の補助回帰であることが分かる
-        // `AuxiliaryRegressionFailed`（`DESIGN_MATRIX_SINGULAR`に`stage`が付く）にする。
+    fn white_drops_terms_that_are_linear_combinations_of_earlier_terms() {
+        // `x2 = x1 + 1`だと`x2`・`x2^2`・`x1:x2`が`1`・`x1`・`x1^2`の線形結合になり、重複でも
+        // 定数でもない。列順で後ろの列を除き、`x1`だけのWhite検定と同じ結果にする。
         let x2: Vec<f64> = X1.iter().map(|v| v + 1.0).collect();
-        let err = white_test(&cols(&[&X1, &x2]), &names(&["x1", "x2"]), &RESID_A).unwrap_err();
+        let result = white_test(&cols(&[&X1, &x2]), &names(&["x1", "x2"]), &RESID_A).unwrap();
+        let only_x1 = white_test(&cols(&[&X1]), &names(&["x1"]), &RESID_A).unwrap();
+
+        assert_eq!(result.aux_terms, names(&["const", "x1", "x1^2"]));
+        assert_eq!(result.dropped_terms, names(&["x2", "x2^2", "x1:x2"]));
+        assert_eq!(result.df, 2);
+        assert_close(result.lm_statistic, only_x1.lm_statistic, "lm");
+        assert_close(result.f_statistic, only_x1.f_statistic, "f");
+    }
+
+    #[test]
+    fn white_drops_a_square_that_differs_from_a_stored_square_by_rounding() {
+        // 保存時に丸められた二乗列（`x1sq`）と`x1`の二乗は同一とみなす許容誤差（1e-12）を
+        // 超えて違うが、ほぼ従属になる。補助回帰の条件数のガードで失敗させず、後ろの
+        // `x1^2`を除く。
+        let x1sq: Vec<f64> = X1
+            .iter()
+            .enumerate()
+            .map(|(i, v)| v * v * (1.0 + 5.0e-8 * ((i % 3) as f64 - 1.0)))
+            .collect();
+        let result = white_test(&cols(&[&X1, &x1sq]), &names(&["x1", "x1sq"]), &RESID_A).unwrap();
+
         assert!(
-            matches!(
-                &err,
-                LeastSquaresError::AuxiliaryRegressionFailed {
-                    test: DiagnosticTest::White,
-                    ..
-                }
-            ),
-            "{err:?}"
+            result.dropped_terms.contains(&"x1^2".to_string()),
+            "{result:?}"
         );
+        assert_eq!(result.df, result.aux_terms.len() - 1);
+        assert!(result.lm_statistic.is_finite());
+    }
+
+    #[test]
+    fn white_checks_the_sample_size_before_dropping_dependent_terms() {
+        // `x2 = x1 + 1`は従属な項を除くと3列（定数込み）だが、観測数の検査は除く前の
+        // 列数（定数込み6列）で行う。n = 6は弾き、n = 7は通る。
+        let x1 = &X1[..6];
+        let x2: Vec<f64> = x1.iter().map(|v| v + 1.0).collect();
+        let err = white_test(&cols(&[x1, &x2]), &names(&["x1", "x2"]), &RESID_A[..6]).unwrap_err();
+        assert_eq!(
+            err,
+            LeastSquaresError::InsufficientObservationsForAuxRegression {
+                test: DiagnosticTest::White,
+                n: 6,
+                k: 6
+            }
+        );
+
+        let x1 = &X1[..7];
+        let x2: Vec<f64> = x1.iter().map(|v| v + 1.0).collect();
+        let result = white_test(&cols(&[x1, &x2]), &names(&["x1", "x2"]), &RESID_A[..7]).unwrap();
+        assert_eq!(result.df, 2);
+    }
+
+    #[test]
+    fn white_lists_duplicates_before_dependent_terms_in_dropped_terms() {
+        // `d^2`は`d`と同一（重複）、`x2 = x1 + 1`に関わる項は従属。重複で除いた項が先、
+        // 従属で除いた項が後ろに、候補の順（`x`・二乗・交差項）で並ぶ。
+        let d: Vec<f64> = (0..X1.len()).map(|i| (i % 2) as f64).collect();
+        let x2: Vec<f64> = X1.iter().map(|v| v + 1.0).collect();
+        let result =
+            white_test(&cols(&[&X1, &d, &x2]), &names(&["x1", "d", "x2"]), &RESID_A).unwrap();
+
+        assert_eq!(
+            result.dropped_terms,
+            names(&["d^2", "x2", "x2^2", "x1:x2", "d:x2"])
+        );
+        assert_eq!(result.df, result.aux_terms.len() - 1);
     }
 
     #[test]

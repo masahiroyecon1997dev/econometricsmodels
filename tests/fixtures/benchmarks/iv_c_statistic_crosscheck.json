@@ -1359,9 +1359,9 @@
   "_meta": {
     "method": "iv_c_statistic",
     "purpose": "linearmodelsの`c_stat`・`IVGMM`の部品による組み直し・numpyのオラクルを主リファレンスとするC統計量（difference-in-Hansen）の、R（momentfit）の部品によるクロスチェック用",
-    "generated_at": "2026-11-08T10:00:17.895691+00:00",
+    "generated_at": "2026-11-28T23:28:24.856238+00:00",
     "r_version": "4.5.3",
-    "momentfit_version": "1.0",
+    "momentfit_version": "1.0.1",
     "note": "RにはC統計量を返すパッケージが無いため、momentfitのモーメント共分散・GMM推定・Hansen Jを使い、Sの部分行列を重みにしてJの差を取る手順は`run_momentfit_c_stat.R`が組む（独立性は部品の範囲）。各エントリは[重み][検定]。重みはclassical/robust/hac（ラグ2、時間順は行順）/cluster（baselineは疑似グループと不均衡グループ、cardは居住地域）。statistic・p_value・df・j_with_tested・j_without_testedを持つ。classicalのSは非中心化の残差分散（momentfitのiid共分散は中心化・n-1なので使わない）。検定の定義は`benchmark/iv/constants.py`の`C_STAT_*`。"
   }
 }

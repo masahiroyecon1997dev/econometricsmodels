@@ -14,15 +14,15 @@
 //! ## `first_stage()`/`weak_instrument_f_statistics`は`estimator`に依存しない共通ロジック
 //!
 //! 第一段階回帰（`x_endog[j] ~ x_exog + instruments`）・弱操作変数診断（部分F統計量）は、
-//! `engine::iv::common::compute_first_stage`（2SLS/GMM間で共有、`engine/src/iv/CLAUDE.md`
-//! 参照）を`fit`が`estimator`によらず常に呼ぶことで、GMMでも2SLSと同じ診断情報を提供する。
+//! `engine::iv::common::compute_first_stage`（2SLS/GMM間で共有、`docs/spec/iv-spec.md`
+//! 3.7節参照）を`fit`が`estimator`によらず常に呼ぶことで、GMMでも2SLSと同じ診断情報を提供する。
 //! `TwoSlsEstimator::fit`は内部でも同じ関数を呼ぶため、`estimator="2sls"`では第一段階回帰が
 //! 二重計算になるが、OLS自体が軽量なため許容する（`GmmEstimator`のように第一段階回帰を
 //! 必要としない推定器に合わせて`IVResult`側を単純にする方を優先した）。
-//! `IVResult`は第一段階の`OlsEstimator`（設計行列を持つ）を`OLSResult`へ変換
-//! （`linear::ols::ols_estimator_to_result`）して`first_stage: Vec<(String, OLSResult)>`として
-//! 保持する。`first_stage()`は`clone_ref`で複製して返すだけで、pickleでは各`OLSResult`が
-//! そのまま状態に入る。
+//! `IVResult`は第一段階の`OlsEstimator`（設計行列を持つ）を`OLSResult`（重みありは`WLSResult`）へ変換
+//! （`linear::ols::ols_estimator_to_result`）して`first_stage: Vec<(String, FirstStageResult)>`として
+//! 保持する。各結果は`fit`が`retain_source`で、`IVResult`と同じ`fit()`に渡されたDataFrameへの
+//! 参照を持つ。`first_stage()`は`clone_ref`で複製して返すだけで、pickleでは各結果がそのまま状態に入る。
 //!
 //! ## GMMの`gmm_weight_type`（`IVOptions.gmm_weight_type`/`cluster`/`hac_lags`/`hac_time`）
 //!
@@ -53,4 +53,4 @@ pub(crate) use diagnostics::{
 };
 pub(crate) use fit::fit;
 pub(crate) use options::IVOptions;
-pub(crate) use result::IVResult;
+pub(crate) use result::{IVResult, dict_in_x_endog_order};

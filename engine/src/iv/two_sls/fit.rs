@@ -12,14 +12,16 @@ use crate::iv::common::{
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::CovType;
 use crate::shared::error::CommonError;
-use crate::shared::goodness_of_fit::{is_perfect_fit, total_sum_of_squares};
+use crate::shared::goodness_of_fit::{
+    is_perfect_fit, scaled_total_sum_of_squares, total_sum_of_squares,
+};
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::instrumental_variables::{TwoSlsPointEstimate, two_sls_point_estimate};
+use crate::shared::large_df::StudentT;
 use crate::shared::orthonormal::OrthonormalDesign;
 use crate::shared::validation::validate_has_regressors;
 use crate::shared::wald::{name_unit_leverage_cause, wald_f_test};
 use faer::Mat;
-use statrs::distribution::StudentsT;
 
 /// 第二段階の設計行列が回帰変数を持つかを検査する。`OlsEstimator::fit`が回帰の前に行う検査（回帰変数の有無）と
 /// 同じ条件で、失敗は`SecondStageFailed`にする。`confidence_level`の範囲は`validate_iv_fit_inputs`が
@@ -46,8 +48,8 @@ pub(super) fn fit_two_sls(
     validate_iv_fit_inputs(&input, &cov_type, confidence_level, None)?;
 
     // 第一段階回帰・弱操作変数診断（部分F統計量、docs/spec/iv-spec.md 3.4節）は
-    // 2SLS/GMM間で共有するロジック（`common::compute_first_stage`、`iv/CLAUDE.md`
-    // 「2SLSとGMMの独立実装方針」参照——GMM自体は第一段階回帰を必要としないが、
+    // 2SLS/GMM間で共有するロジック（`common::compute_first_stage`、`docs/spec/iv-spec.md`
+    // 3.7節参照——GMM自体は第一段階回帰を必要としないが、
     // `engine_pybind`が`estimator="gmm"`でも同じ診断情報を独立に提供するために使う）。
     //
     // 第一段階の`OlsEstimator`（設計行列を持つ）は、内生変数ごとに当てはめ値と残差の列だけを取り出して
@@ -105,7 +107,12 @@ pub(super) fn fit_two_sls(
 
     // 構造残差が丸め誤差の範囲で0なら、標準誤差とそれを使う検定統計量は定義できない。
     // 第二段階回帰の残差ではなく構造残差で判定する（第二段階は`X̂`への回帰で別の量）。
-    let sst = total_sum_of_squares(y, None, input.has_intercept());
+    // 重みありの`y`は`sqrt(w)`倍済みなので、`SST`は元の`y`の重み付き平均で中心化した
+    // `Σw(y-ȳ_w)²`（スケール後の値から`Σ(ỹ-ȳ_w√w)²`で求める）。`ssr`はスケール後の`Σwe²`で、同じ尺度。
+    let sst = match input.sqrt_weights() {
+        Some(sqrt_weights) => scaled_total_sum_of_squares(y, sqrt_weights, input.has_intercept()),
+        None => total_sum_of_squares(y, None, input.has_intercept()),
+    };
     if is_perfect_fit(ssr, sst, k) {
         return Err(CommonError::PerfectFit.into());
     }
@@ -120,6 +127,7 @@ pub(super) fn fit_two_sls(
         cov_params: meat,
         df_inference,
         hac_lags_used,
+        n_clusters,
     } = covariance_stage(
         &cov_type,
         design.q(),
@@ -135,16 +143,18 @@ pub(super) fn fit_two_sls(
     let k_constant = usize::from(input.has_intercept());
     let df_model = k - k_constant;
     let (wald_statistic, wald_p_value) = if df_model == 0 {
-        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため
-        // OLSと同様NaNを返す（0除算を避ける）。
-        (f64::NAN, f64::NAN)
+        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため`None`
+        // （バインディングは`x_endog`の空を拒否するので、Pythonからは届かない）。
+        (None, None)
     } else {
-        wald_f_test(&coordinates, &meat, k_constant, df_model, df_inference)
-            .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))?
+        let (statistic, p_value) =
+            wald_f_test(&coordinates, &meat, k_constant, df_model, df_inference)
+                .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))?;
+        (Some(statistic), Some(p_value))
     };
     drop(design);
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
+    let t_dist =
+        StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let InferenceTable {
         std_errors,
         test_stats,
@@ -159,6 +169,15 @@ pub(super) fn fit_two_sls(
     let residual_columns: Vec<&[f64]> = first_stage_residuals.iter().map(Vec::as_slice).collect();
     let wu_hausman = wu_hausman_test(&input, &residual_columns, &cov_type, confidence_level)?;
     let overid = overid_test(&input, &cov_type, hac_lags_used, &residuals, ssr)?;
+    // 公開する残差は元の尺度（`ε = ε̃/√w`。WLSの`residuals`と同じ。重みなしは`residuals`と同じ値）。
+    // 共分散・Wald・過剰識別は上でスケール後の残差を使い終えている。
+    let original_scale_residuals = match input.sqrt_weights() {
+        Some(_) => {
+            let original = input.to_original_scale(residuals.col_as_slice(0));
+            Mat::from_fn(n, 1, |i, _| original[i])
+        }
+        None => residuals,
+    };
 
     Ok(TwoSlsEstimator {
         weak_instrument_f_statistics,
@@ -166,7 +185,7 @@ pub(super) fn fit_two_sls(
         param_names,
         dep_var_name: input.dep_var_name().to_string(),
         cov_type,
-        residuals,
+        residuals: original_scale_residuals,
         std_errors,
         cov_params,
         test_stats,
@@ -176,6 +195,7 @@ pub(super) fn fit_two_sls(
         df_resid,
         df_inference,
         hac_lags_used,
+        n_clusters,
         df_model,
         r_squared,
         adj_r_squared,
@@ -184,6 +204,7 @@ pub(super) fn fit_two_sls(
         wu_hausman_statistic: wu_hausman.as_ref().map(|t| t.statistic),
         wu_hausman_p_value: wu_hausman.as_ref().map(|t| t.p_value),
         wu_hausman_df: wu_hausman.as_ref().map(|t| t.df),
+        overid_kind: overid.as_ref().map(|t| t.kind),
         overid_statistic: overid.as_ref().map(|t| t.statistic),
         overid_p_value: overid.as_ref().map(|t| t.p_value),
         overid_df: overid.as_ref().map(|t| t.df),

@@ -32,6 +32,13 @@ _FIXEST_SCALAR_KEYS = (
 
 _PLM_SCALAR_KEYS = ("f_statistic", "f_p_value")
 
+# 本実装の`variance_method`と、plmの`random.method`の名前。
+_PLM_RANDOM_METHODS = {
+    "swamy_arora": "swar",
+    "wallace_hussain": "walhus",
+    "amemiya": "amemiya",
+}
+
 # 2-way RE（plm）で名前正規化せず通すスカラー統計量。
 _PLM_RE_TWO_WAY_SCALAR_KEYS = (
     *_PLM_SCALAR_KEYS,
@@ -67,11 +74,6 @@ _PLM_FE_R_SCRIPT = Path(__file__).resolve().parent / "run_plm_fe_benchmark.R"
 # 中身のみRE専用に更新済みで、ファイルの移動は行っていない）。
 _PLM_R_SCRIPT = Path(__file__).resolve().parents[1] / "run_plm_benchmark.R"
 
-# 分散成分を外から与えたREの標準誤差・推論統計量（不均衡パネル用、全cov_type）。
-_PLM_RE_GIVEN_VARIANCE_R_SCRIPT = (
-    Path(__file__).resolve().parent / "run_plm_re_given_variance_benchmark.R"
-)
-
 # plmのRE準偏差変換済みデータの書き出し（statsmodelsクロスチェック用）。
 _PLM_RE_EXPORT_R_SCRIPT = (
     Path(__file__).resolve().parent / "export_plm_re_transformed.R"
@@ -89,13 +91,6 @@ _PLM_HAUSMAN_TILDE_R_SCRIPT = (
 )
 
 
-# 分散成分を外から与えたREのハウスマン検定（不均衡パネル用、全cov_type）。
-_PLM_RE_GIVEN_VARIANCE_HAUSMAN_R_SCRIPT = (
-    Path(__file__).resolve().parent
-    / "run_plm_re_given_variance_hausman_benchmark.R"
-)
-
-
 def default_dk_bandwidth(csv_path: Path, time_col: str = "time") -> int:
     """`bandwidth=None`時の本実装の自動選択`floor(4*(T/100)^(2/9))`（Tは
     ユニークな時点数、`hac_auto_lag`と同じ式で`n`の代わりに`T`を渡す）。
@@ -106,10 +101,22 @@ def default_dk_bandwidth(csv_path: Path, time_col: str = "time") -> int:
     return hac_auto_lag(pl.read_csv(csv_path)[time_col].n_unique())
 
 
+# RE（plm）の行ごとの`residuals`。`cov_type`に依らないので、`run_r`の3番目の
+# 引数（`cov_type`の位置）に`oneway`か`twoways`を渡す。
+_PLM_RE_RESIDUALS_R_SCRIPT = (
+    Path(__file__).resolve().parent / "run_plm_re_residuals.R"
+)
+
 # 2-way RE（plm、`model = "random"`・`effect = "twoways"`）。係数・標準誤差・
 # 分散成分・重み・ハウスマン検定・手計算のR²・AIC/BICを1回で返す。
 _PLM_RE_TWO_WAY_R_SCRIPT = (
     Path(__file__).resolve().parent / "run_plm_re_two_way_benchmark.R"
+)
+
+
+# 説明変数の無いRE（plm、`random.method = "walhus"`）。
+_PLM_RE_NULL_MODEL_R_SCRIPT = (
+    Path(__file__).resolve().parent / "run_plm_re_null_model.R"
 )
 
 
@@ -383,80 +390,6 @@ def run_re_plm_r(
     return result
 
 
-def _given_variance_extra_args(
-    cov_type: str,
-    *,
-    sigma2_eps: float,
-    sigma2_u: float,
-    maxlag: int | None,
-    entity_col: str,
-    time_col: str,
-) -> list[str]:
-    """分散成分を与える2本のRスクリプトに共通の、cov_type以降の引数。"""
-    extra = [
-        entity_col,
-        time_col,
-        repr(float(sigma2_eps)),
-        repr(float(sigma2_u)),
-    ]
-    if cov_type == "dk":
-        if maxlag is None:
-            raise ValueError("maxlag is required for cov_type='dk'")
-        extra.append(str(maxlag))
-    return extra
-
-
-def run_re_given_variance_plm_r(
-    csv_path: Path,
-    formula: str,
-    cov_type: str,
-    *,
-    sigma2_eps: float,
-    sigma2_u: float,
-    maxlag: int | None = None,
-    entity_col: str = "entity",
-    time_col: str = "time",
-) -> dict:
-    """`run_plm_re_given_variance_benchmark.R`を呼び、外から与えた分散成分
-    （`sigma2_eps`・`sigma2_u`）で準偏差変換したデータに対する`plm`の
-    `cov_type`別の標準誤差・推論統計量（傾きだけのWald F統計量を含む）を得る。
-
-    plm自身のSwamy-Arora分散成分が本実装（linearmodels準拠）と異なる不均衡
-    パネルで、共分散推定量と小標本補正だけを機械精度で比較するための参照値
-    （スクリプトのモジュールコメント参照）。バランスパネルでは使えない。
-
-    Args:
-        csv_path: データCSV（不均衡パネル）。
-        formula: `plm`の回帰式（例: "y ~ x1 + x2"）。
-        cov_type: classical/hc1/hc2/hc3/cluster（entity）/dk。
-        sigma2_eps: 特異誤差の分散σ_ε²（呼び出し側が`linearmodels`の値を渡す）。
-        sigma2_u: 個体効果の分散σ_u²。
-        maxlag: `vcovSCC`の`maxlag`（Driscoll-Kraayのバンド幅、dkのみ必須）。
-        entity_col: エンティティ識別子の列名。
-        time_col: 時点識別子の列名。
-    """
-    extra = _given_variance_extra_args(
-        cov_type,
-        sigma2_eps=sigma2_eps,
-        sigma2_u=sigma2_u,
-        maxlag=maxlag,
-        entity_col=entity_col,
-        time_col=time_col,
-    )
-    raw = run_r(
-        _PLM_RE_GIVEN_VARIANCE_R_SCRIPT,
-        csv_path,
-        formula,
-        cov_type,
-        extra_args=extra,
-    )
-    result = normalize_names(
-        raw, stat_key="test_stats", scalar_keys=_PLM_SCALAR_KEYS
-    )
-    result["cov_params"] = normalize_cov_params(raw["cov_params"])
-    return result
-
-
 def run_re_hausman_plm_r(
     csv_path: Path,
     formula: str,
@@ -484,52 +417,6 @@ def run_re_hausman_plm_r(
         extra.append(str(maxlag))
     return run_r(
         _PLM_HAUSMAN_R_SCRIPT,
-        csv_path,
-        formula,
-        cov_type,
-        extra_args=extra,
-    )
-
-
-def run_re_hausman_given_variance_plm_r(
-    csv_path: Path,
-    formula: str,
-    cov_type: str,
-    *,
-    sigma2_eps: float,
-    sigma2_u: float,
-    maxlag: int | None = None,
-    entity_col: str = "entity",
-    time_col: str = "time",
-) -> dict:
-    """`run_plm_re_given_variance_hausman_benchmark.R`を呼び、外から与えた分散成分
-    （`sigma2_eps`・`sigma2_u`）で組み立てた補助回帰に`plm`の`cov_type`別の共分散を
-    当てたハウスマン検定（`hausman_statistic`/`hausman_df`/`hausman_p_value`）を得る。
-
-    plm自身のSwamy-Arora分散成分が本実装（linearmodels準拠）と異なる不均衡
-    パネルで、補助回帰の共分散と小標本補正だけを機械精度で比較するための参照値
-    （スクリプトのモジュールコメント参照）。バランスパネルでは使えない。
-
-    Args:
-        csv_path: データCSV（不均衡パネル）。
-        formula: `plm`の回帰式（例: "y ~ x1 + x2"）。
-        cov_type: classical / hc1 / hc2 / hc3 / cluster（entity）/ dk。
-        sigma2_eps: 特異誤差の分散σ_ε²（呼び出し側が`linearmodels`の値を渡す）。
-        sigma2_u: 個体効果の分散σ_u²。
-        maxlag: `cov_type="dk"`のバンド幅（`vcovSCC`の`maxlag`）。
-        entity_col: エンティティ識別子の列名。
-        time_col: 時点識別子の列名。
-    """
-    extra = _given_variance_extra_args(
-        cov_type,
-        sigma2_eps=sigma2_eps,
-        sigma2_u=sigma2_u,
-        maxlag=maxlag,
-        entity_col=entity_col,
-        time_col=time_col,
-    )
-    return run_r(
-        _PLM_RE_GIVEN_VARIANCE_HAUSMAN_R_SCRIPT,
         csv_path,
         formula,
         cov_type,
@@ -644,6 +531,170 @@ def run_re_two_way_plm_r(
         raw,
         stat_key="test_stats",
         scalar_keys=(*_PLM_RE_TWO_WAY_SCALAR_KEYS,),
+    )
+    result["cov_params"] = normalize_cov_params(raw["cov_params"])
+    return result
+
+
+_PLM_RE_TWO_WAY_UNBALANCED_R_SCRIPT = (
+    Path(__file__).resolve().parent
+    / "run_plm_re_two_way_unbalanced_benchmark.R"
+)
+
+
+def run_re_two_way_unbalanced_plm_r(
+    csv_path: Path,
+    formula: str,
+    mode: str,
+    *,
+    entity_col: str = "entity",
+    time_col: str = "time",
+    maxlag: int | None = None,
+    variance_method: str | None = None,
+) -> dict:
+    """`run_plm_re_two_way_unbalanced_benchmark.R`を呼ぶ（不均衡パネルの2-way RE）。
+
+    Args:
+        csv_path: データCSV（`mode="dk"`では変換後の列を持つCSV）。
+        formula: `plm`の回帰式（`mode="dk"`では使わない）。
+        mode: "estimate"（係数と分散成分）または"dk"（変換後の列のDriscoll-Kraay）。
+        entity_col: エンティティ識別子の列名。
+        time_col: 時点識別子の列名。
+        maxlag: `mode="dk"`のバンド幅（`vcovSCC`の`maxlag`）。
+        variance_method: 本実装の`variance_method`の名前（"swamy_arora"・
+            "wallace_hussain"・"amemiya"、`mode="estimate"`用）。
+    """
+    extra = [entity_col, time_col]
+    if mode == "dk":
+        if maxlag is None:
+            raise ValueError("maxlag is required for mode='dk'")
+        extra.append(str(maxlag))
+    random_method = (
+        None
+        if variance_method is None
+        else _PLM_RANDOM_METHODS[variance_method]
+    )
+    return run_r(
+        _PLM_RE_TWO_WAY_UNBALANCED_R_SCRIPT,
+        csv_path,
+        formula,
+        mode,
+        extra_args=extra,
+        env=_random_method_env(random_method),
+    )
+
+
+_PLM_DK_KERNEL_R_SCRIPT = (
+    Path(__file__).resolve().parent / "run_plm_dk_kernel.R"
+)
+
+
+def run_dk_kernel_plm_r(
+    csv_path: Path,
+    formula: str,
+    model: str,
+    kernel: str,
+    *,
+    entity_col: str,
+    time_col: str,
+    bandwidth: float,
+) -> dict:
+    """`run_plm_dk_kernel.R`を呼び、Parzen・QSカーネルのDriscoll-Kraayを
+    plm＋sandwichで計算する。
+
+    Args:
+        csv_path: データCSV。
+        formula: `plm`の回帰式（`fe_iv`は操作変数構文）。
+        model: "fe" / "re" / "fe_iv" / "hausman"。
+        kernel: "parzen" / "qs"。
+        entity_col: 個体識別子の列名。
+        time_col: 時点識別子の列名。
+        bandwidth: 実際に使うバンド幅。
+    """
+    raw = run_r(
+        _PLM_DK_KERNEL_R_SCRIPT,
+        csv_path,
+        formula,
+        model,
+        extra_args=[kernel, entity_col, time_col, str(bandwidth)],
+    )
+    if model == "hausman":
+        return raw
+    # `fe`・`fe_iv`は切片が無く、`re`の切片は`"const"`に揃える。
+    scalar_keys = ["stat_df"]
+    if model != "fe_iv":
+        scalar_keys += _PLM_SCALAR_KEYS
+    result = normalize_names(raw, scalar_keys=scalar_keys)
+    result["cov_params"] = normalize_cov_params(raw["cov_params"])
+    return result
+
+
+def run_re_residuals_plm_r(
+    csv_path: Path,
+    formula: str,
+    *,
+    two_way: bool,
+    entity_col: str = "entity",
+    time_col: str = "time",
+) -> list[float]:
+    """`run_plm_re_residuals.R`を呼び、plmのREの行ごとの`residuals`
+    （準偏差変換後の回帰の残差、CSVの行の順）を得る。
+
+    Args:
+        csv_path: データCSV。
+        formula: `plm`の回帰式（例: "y ~ x1 + x2"）。
+        two_way: `True`なら個体＋時点の2-way（バランスパネル）、`False`なら1-way。
+        entity_col: エンティティ識別子の列名。
+        time_col: 時点識別子の列名。
+    """
+    raw = run_r(
+        _PLM_RE_RESIDUALS_R_SCRIPT,
+        csv_path,
+        formula,
+        "twoways" if two_way else "oneway",
+        extra_args=[entity_col, time_col],
+    )
+    return [float(v) for v in raw["residuals"]]
+
+
+def run_re_null_model_plm_r(
+    csv_path: Path,
+    y_col: str,
+    cov_type: str,
+    *,
+    entity_col: str,
+    time_col: str,
+    two_way: bool,
+    maxlag: int | None = None,
+) -> dict:
+    """`run_plm_re_null_model.R`を呼び、説明変数の無いRE（`walhus`）の統計量を得る。
+
+    Args:
+        csv_path: データCSV。
+        y_col: 被説明変数の列名。
+        cov_type: classical / hc1 / hc2 / hc3 / cluster / dk。
+        entity_col: エンティティ識別子の列名。
+        time_col: 時点識別子の列名。
+        two_way: 時点効果を加える（`effect = "twoways"`）。
+        maxlag: `cov_type="dk"`のバンド幅（`vcovSCC`の`maxlag`）。
+    """
+    extra = [entity_col, time_col, "twoways" if two_way else "individual"]
+    if cov_type == "dk":
+        if maxlag is None:
+            raise ValueError("maxlag is required for cov_type='dk'")
+        extra.append(str(maxlag))
+    raw = run_r(
+        _PLM_RE_NULL_MODEL_R_SCRIPT,
+        csv_path,
+        f"{y_col} ~ 1",
+        cov_type,
+        extra_args=extra,
+    )
+    scalar_keys = ["sigma2_eps", "sigma2_u"]
+    if two_way:
+        scalar_keys.append("sigma2_lambda")
+    result = normalize_names(
+        raw, stat_key="test_stats", scalar_keys=tuple(scalar_keys)
     )
     result["cov_params"] = normalize_cov_params(raw["cov_params"])
     return result

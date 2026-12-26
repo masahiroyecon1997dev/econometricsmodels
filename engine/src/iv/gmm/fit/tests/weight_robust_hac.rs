@@ -199,8 +199,8 @@ fn fit_hac_with_zero_lags_matches_robust() {
 
 /// `weight_type=Hac`（`lags=2`）の点推定を、`hac_moment_covariance`（`matmul`
 /// ベース）とは独立に、素朴なループでBartlettカーネル重み付き和を手計算したオラクルと
-/// 数値照合する（`fit_hac_with_zero_lags_matches_robust`は`lags=0`（ラグ項ループが
-/// 空になる自明ケース）のみで、ラグ重み付け本体は未検証だったため追加）。
+/// 数値照合する（`fit_hac_with_zero_lags_matches_robust`の`lags=0`はラグ項ループが空になるので、
+/// ラグ重み付けの本体はこのテストで確かめる）。
 #[test]
 fn fit_computes_hac_weighted_estimate_matching_manual_formula_with_lags_two() {
     let (y, x_endog, z1, z2) = heteroskedastic_test_columns();

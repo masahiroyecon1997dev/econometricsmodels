@@ -13,7 +13,8 @@
 //!
 //! 第一段階・弱操作変数診断（部分F・`cragg_donald()`・`kleibergen_paap()`・`effective_f()`）・Wu-Hausmanは
 //! 第一段階だけに依存するので、どちらの推定量でも同じ（`common/first_stage.rs`を共有）。`estimator="2sls"`は
-//! 推論がt・F、過剰識別がSargan。`estimator="gmm"`は推論が正規分布・χ²、過剰識別がHansen J。
+//! 推論がt・F、過剰識別が`cov_type`に追従（`classical`はSargan、`hc1`〜`hc3`・`cluster`はHansen J、`dk`は
+//! `None`）。`estimator="gmm"`は推論が正規分布・χ²、過剰識別がHansen J。
 //! `fixed_effects()`はどちらの推定量でも、その推定量の係数から復元する。`c_stat()`もどちらでも使え、重みは
 //! GMMなら`fit()`の重み、2SLSなら`cov_type`の系統で決める（`dk`は重み行列が無いので
 //! `C_STATISTIC_COV_TYPE_NOT_SUPPORTED`）。持たないメソッドは無い。
@@ -22,7 +23,7 @@ use std::collections::HashMap;
 
 use crate::iv::common::{
     CStatisticOutput, CraggDonaldOutput, EffectiveFOutput, KleibergenPaapOutput,
-    ResolvedCStatTarget, resolve_c_stat_target,
+    ResolvedCStatTarget, dict_in_x_endog_order, resolve_c_stat_target,
 };
 use crate::shared::errors::{guard, internal_error, user_error};
 use engine::panel::fe_iv::gmm::FeGmmEstimator;
@@ -31,7 +32,7 @@ use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use super::super::common::groups_dict;
+use super::super::common::{dk_kernel_name, groups_dict};
 use super::super::fe::{FEResult, fixed_effects_dict};
 use super::fit::{Estimated, compute_c_statistic, estimate_again};
 use super::gmm_setup::C_STATISTIC_2SLS_COV_TYPES;
@@ -75,16 +76,26 @@ impl crate::shared::pickle::PickleField for Vec<(String, FEResult)> {
 /// freedom) and `wald_*` is an F test. With `estimator="gmm"`, `test_stats` holds the
 /// z-statistics (normal distribution, `stat_df` is `None`) and `wald_*` is a chi-squared test.
 /// `r_squared_*` are computed from the structural residuals (`y - X b` with the actual endogenous
-/// regressors `X`) and can be negative. `overid_*` is the Sargan test (`estimator="2sls"`) or the
-/// Hansen J test (`estimator="gmm"`), computed from the within-transformed data (`None` when just
-/// identified); for the Sargan test, and for the Hansen J test with the classical weight (and
-/// `gmm_type="one_step"`), its variance is `e'e / (n - n_absorbed)`, where `n_absorbed` is the
-/// number of absorbed fixed-effect parameters. The "robust" and "cluster" weights are not
-/// adjusted. The "cluster" weight needs no adjustment when every column of `effects` is nested
-/// in the clusters (for example one-way effects clustered by the entity, or by a coarser column).
-/// With an effect that crosses the clusters, such as a time effect in a two-way model, that holds
-/// only approximately, and not at all for clusters that cross the entities (such as time
-/// periods). The "robust" weight makes the statistic over-reject on a short panel.
+/// regressors `X`) and can be negative.
+///
+/// `overid_*` is the overidentification test computed from the within-transformed data (`None`
+/// when just identified). With `estimator="2sls"` it follows `cov_type`: the Sargan test for
+/// "classical"; the Hansen J test with the robust weight for "hc1", "hc2" and "hc3" (one value for
+/// the three), or with the cluster weight for "cluster", evaluated at the GMM estimate that uses
+/// this weight; and `None` for "dk". It is also `None` with `estimator="2sls"` when the weight
+/// matrix is singular (always with "cluster" and fewer clusters than the exogenous regressors plus
+/// excluded instruments, and rarely for numerical reasons); the fit still succeeds. With
+/// `estimator="gmm"` it is the Hansen J test of the fit.
+/// The Sargan test uses the error variance `e'e / (n - n_abs)`, where `n_abs` is the number of
+/// absorbed fixed-effect parameters. For the Hansen J test with the classical or robust weight
+/// (and `gmm_type="one_step"`), the covariance of the moment conditions is multiplied by
+/// `n / (n - n_abs)`; the cluster weight is not adjusted. The cluster weight needs no adjustment
+/// when every column of `effects` is nested in the clusters (for example one-way effects
+/// clustered by the entity, or by a coarser column). With an effect that crosses the clusters,
+/// such as a time effect in a two-way model, that holds only approximately, and it does not hold
+/// for clusters that cross the entities (such as time periods). Prefer the cluster weight on a
+/// short panel, where the test with the robust weight is not in general robust to
+/// heteroskedasticity.
 ///
 /// The weak-instrument partial F statistics and the Wu-Hausman test come from the first stage and
 /// from an auxiliary regression with the first-stage residuals added, so they do not depend on
@@ -130,7 +141,6 @@ pub struct FEIVResult {
     pub param_names: Vec<String>,
     /// Structural residuals `y - X b` of the within-transformed data, with the actual
     /// endogenous regressors `X`.
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -147,14 +157,29 @@ pub struct FEIVResult {
     /// Standard error type actually used (echoes `FEIVOptions.cov_type`, normalized to lowercase).
     #[pyo3(get)]
     pub cov_type: String,
-    /// Driscoll-Kraay bandwidth actually used. `None` unless `cov_type="dk"`.
+    /// Driscoll-Kraay bandwidth actually used. It is a `float` even when the value is a whole
+    /// number, whatever the kernel. `None` unless `cov_type="dk"`.
     #[pyo3(get)]
-    pub dk_bandwidth_used: Option<i64>,
+    pub dk_bandwidth_used: Option<f64>,
+    /// Number of clusters `G` actually used: `Some` when `cov_type="cluster"` (the p-values and
+    /// confidence intervals then use `G - 1` degrees of freedom) or, with `estimator="gmm"` and
+    /// `gmm_type` `"two_step"`/`"iterated"`/`"cue"`, `gmm_weight_type="cluster"` (both share `cluster`,
+    /// so the value is the same); `None` otherwise.
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// Name of the cluster column actually used (echoes `FEIVOptions.cluster`); `Some` under
+    /// the same condition as `n_clusters`, `None` otherwise.
+    #[pyo3(get)]
+    pub cluster_used: Option<String>,
+    /// Driscoll-Kraay kernel actually used: "bartlett" (also when `dk_kernel` was not given),
+    /// "parzen" or "qs". `None` unless `cov_type="dk"`.
+    #[pyo3(get)]
+    pub dk_kernel_used: Option<String>,
     /// Estimator actually used: `"2sls"` or `"gmm"` (echoes `FEIVOptions.estimator`, normalized
     /// to lowercase).
     #[pyo3(get)]
     pub estimator: String,
-    /// GMM variant actually used: `"one_step"`, `"two_step"` or `"iterated"`. `None` for
+    /// GMM variant actually used: `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None` for
     /// `estimator="2sls"`.
     #[pyo3(get)]
     pub gmm_type: Option<String>,
@@ -162,12 +187,18 @@ pub struct FEIVResult {
     /// `estimator="2sls"` and for `gmm_type="one_step"`, which has no weight type.
     #[pyo3(get)]
     pub gmm_weight_type: Option<String>,
+    /// Whether the Windmeijer (2005) correction was applied to `cov_params` (echoes
+    /// `FEIVOptions.windmeijer`). Always `False` for `estimator="2sls"`.
+    #[pyo3(get)]
+    pub windmeijer: bool,
     /// Number of GMM estimations performed (1 for `"one_step"` and for `estimator="2sls"`, 2 for
-    /// `"two_step"`).
+    /// `"two_step"`; the number of optimizer iterations for `"cue"`, and 2 for `"cue"` with an
+    /// exactly identified model).
     #[pyo3(get)]
     pub n_iter: i64,
-    /// Whether the iteration converged (always `True` except for an `"iterated"` fit that did not
-    /// converge and was allowed to return).
+    /// Whether the iteration converged (always `True` except for an `"iterated"` or `"cue"` fit that
+    /// did not converge and was allowed to return; also `True` for `"cue"` with an exactly identified
+    /// model, where no optimization is run).
     #[pyo3(get)]
     pub converged: bool,
     /// Statistic of the joint test that all slope coefficients are zero.
@@ -191,11 +222,7 @@ pub struct FEIVResult {
     pub r_squared_between: f64,
     #[pyo3(get)]
     pub r_squared_overall: f64,
-    /// Weak-instrument partial F statistic of each endogenous variable, keyed by its name.
-    /// Homoskedastic whatever `cov_type` is; its denominator degrees of freedom are
-    /// `n - l - n_absorbed`, where `l` is the number of exogenous variables plus instruments and
-    /// `n_absorbed` the number of absorbed fixed-effect parameters.
-    #[pyo3(get)]
+    // 順序を持たないので、公開するのは`x_endog`の順の`dict`に直すgetter。
     pub weak_instrument_f_statistics: HashMap<String, f64>,
     /// Numerator degrees of freedom of the weak-instrument F statistics (the number of excluded
     /// instruments).
@@ -204,8 +231,14 @@ pub struct FEIVResult {
     /// Denominator degrees of freedom of the weak-instrument F statistics.
     #[pyo3(get)]
     pub weak_instrument_f_df_denom: Option<usize>,
-    /// Overidentification statistic: Sargan for `estimator="2sls"`, Hansen J for
-    /// `estimator="gmm"`. `None` when the model is exactly identified.
+    /// Which test `overid_statistic` holds: `"sargan"` or `"hansen_j"` (the formula used, not
+    /// the value: `estimator="gmm"` is always `"hansen_j"`). `None` exactly when
+    /// `overid_statistic` is `None`.
+    #[pyo3(get)]
+    pub overid_test: Option<String>,
+    /// Overidentification statistic: with `estimator="2sls"` it follows `cov_type` (Sargan or
+    /// Hansen J), with `estimator="gmm"` it is Hansen J. `None` when the model is exactly
+    /// identified, and in the 2SLS cases described on the class.
     #[pyo3(get)]
     pub overid_statistic: Option<f64>,
     #[pyo3(get)]
@@ -255,9 +288,13 @@ crate::shared::pickle::impl_pickle_state!(FEIVResult {
     group_counts,
     cov_type,
     dk_bandwidth_used,
+    n_clusters,
+    cluster_used,
+    dk_kernel_used,
     estimator,
     gmm_type,
     gmm_weight_type,
+    windmeijer,
     n_iter,
     converged,
     wald_statistic,
@@ -271,6 +308,7 @@ crate::shared::pickle::impl_pickle_state!(FEIVResult {
     weak_instrument_f_statistics,
     weak_instrument_f_df_num,
     weak_instrument_f_df_denom,
+    overid_test,
     overid_statistic,
     overid_p_value,
     overid_df,
@@ -288,7 +326,18 @@ crate::shared::pickle::impl_pickle_state!(FEIVResult {
 
 impl FEIVResult {
     /// `fit`が結果を組み立てた後、診断が入力を作り直すための元のデータとオプションを付ける（GILを持って呼ぶ）。
-    pub(super) fn retain_source(&mut self, source: Py<PyAny>, options: FEIVOptions) {
+    pub(super) fn retain_source(
+        &mut self,
+        py: Python<'_>,
+        source: Py<PyAny>,
+        options: FEIVOptions,
+    ) {
+        // 第一段階の`FEResult`も同じデータの行に対する残差なので、同じ元のデータを持たせる（`augment()`のため）。
+        for (_, first_stage) in &mut self.first_stage {
+            first_stage.source_data = Some(crate::shared::retained_frame::RetainedFrame(
+                source.clone_ref(py),
+            ));
+        }
         self.source_data = Some(source);
         self.options = Some(options);
     }
@@ -299,6 +348,7 @@ impl FEIVResult {
         first_stage: Vec<(String, FEResult)>,
         columns: FeIvColumns,
         cov_type_name: String,
+        cluster: Option<String>,
     ) -> PyResult<Self> {
         let FeIvColumns {
             x_exog,
@@ -337,10 +387,16 @@ impl FEIVResult {
             effects,
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
-            dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+            dk_bandwidth_used: estimator.dk_bandwidth_used(),
+            n_clusters: estimator.n_clusters().map(|g| g as i64),
+            cluster_used: estimator.n_clusters().and(cluster),
+            dk_kernel_used: estimator
+                .dk_kernel_used()
+                .map(|kernel| dk_kernel_name(kernel).to_string()),
             estimator: EstimatorKind::TwoSls.name().to_string(),
             gmm_type: None,
             gmm_weight_type: None,
+            windmeijer: false,
             n_iter: 1,
             converged: true,
             wald_statistic: f_statistic,
@@ -358,9 +414,10 @@ impl FEIVResult {
                 .collect(),
             weak_instrument_f_df_num: weak_df.map(|(num, _)| num),
             weak_instrument_f_df_denom: weak_df.map(|(_, denom)| denom),
-            overid_statistic: estimator.sargan_statistic(),
-            overid_p_value: estimator.sargan_p_value(),
-            overid_df: estimator.sargan_df(),
+            overid_test: estimator.overid_kind().map(|kind| kind.as_str().to_owned()),
+            overid_statistic: estimator.overid_statistic(),
+            overid_p_value: estimator.overid_p_value(),
+            overid_df: estimator.overid_df(),
             wu_hausman_statistic: estimator.wu_hausman_statistic(),
             wu_hausman_p_value: estimator.wu_hausman_p_value(),
             wu_hausman_df_num: wu_hausman_df.map(|(num, _)| num),
@@ -380,6 +437,7 @@ impl FEIVResult {
         first_stage: Vec<(String, FEResult)>,
         columns: FeIvColumns,
         cov_type_name: String,
+        cluster: Option<String>,
         gmm_type_name: String,
         weight_type_name: Option<String>,
     ) -> PyResult<Self> {
@@ -419,10 +477,16 @@ impl FEIVResult {
             effects,
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
-            dk_bandwidth_used: estimator.dk_bandwidth_used().map(|bw| bw as i64),
+            dk_bandwidth_used: estimator.dk_bandwidth_used(),
+            n_clusters: estimator.n_clusters().map(|g| g as i64),
+            cluster_used: estimator.n_clusters().and(cluster),
+            dk_kernel_used: estimator
+                .dk_kernel_used()
+                .map(|kernel| dk_kernel_name(kernel).to_string()),
             estimator: EstimatorKind::Gmm.name().to_string(),
             gmm_type: Some(gmm_type_name),
             gmm_weight_type: weight_type_name,
+            windmeijer: estimator.windmeijer(),
             n_iter: estimator.n_iter(),
             converged: estimator.converged(),
             wald_statistic,
@@ -439,6 +503,9 @@ impl FEIVResult {
                 .collect(),
             weak_instrument_f_df_num: weak_df.map(|(num, _)| num),
             weak_instrument_f_df_denom: weak_df.map(|(_, denom)| denom),
+            overid_test: estimator
+                .hansen_j_kind()
+                .map(|kind| kind.as_str().to_owned()),
             overid_statistic: estimator.hansen_j_statistic(),
             overid_p_value: estimator.hansen_j_p_value(),
             overid_df: estimator.hansen_j_df(),
@@ -458,10 +525,11 @@ impl FEIVResult {
     /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`fit`が必ず付けるので`None`にはならない
     /// （pickleにも含まれる）。`None`なら到達不能な状態として`INTERNAL_ERROR`。
     fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        self.source_data
-            .as_ref()
-            .map(|source| source.bind(py).clone())
-            .ok_or_else(|| internal_error("an FEIVResult without its training data"))
+        crate::shared::retained_frame::retained_source(
+            self.source_data.as_ref(),
+            py,
+            "an FEIVResult",
+        )
     }
 
     /// `fit()`に渡した`FEIVOptions`の複製。`retained_source`と同じく`None`にはならない。
@@ -519,6 +587,25 @@ impl FEIVResult {
 
 #[pymethods]
 impl FEIVResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::residuals_series(&self.residuals)
+    }
+
+    /// The data passed to `fit()` with the residuals appended as a new `"residuals"` column
+    /// (row order preserved).
+    ///
+    /// # Errors
+    /// - The data already has a column named `"residuals"`: `ValidationError` (would otherwise
+    ///   silently overwrite it).
+    fn augment(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        guard(|| {
+            let source = self.retained_source(py)?;
+            crate::shared::augment::append_residuals(&source, &self.residuals)
+        })
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }
@@ -530,22 +617,34 @@ impl FEIVResult {
         groups_dict(py, &self.effects, &self.group_counts)
     }
 
+    /// Weak-instrument partial F statistic of each endogenous variable, keyed by its name, in the
+    /// order of `x_endog`.
+    /// Homoskedastic whatever `cov_type` is; its denominator degrees of freedom are
+    /// `n - l - n_abs`, where `l` is the number of exogenous variables plus instruments and
+    /// `n_abs` the number of absorbed fixed-effect parameters.
+    #[getter]
+    fn weak_instrument_f_statistics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        guard(|| dict_in_x_endog_order(py, &self.x_endog, &self.weak_instrument_f_statistics))
+    }
+
     /// Per-endogenous-variable first-stage regression results
     /// (`x_endog[i] ~ x_exog + instruments`, with the same fixed effects and `cov_type`),
-    /// keyed by the endogenous variable name. The first stage does not depend on the second-stage
-    /// estimator, so it is the same for `estimator="2sls"` and `estimator="gmm"`.
+    /// keyed by the endogenous variable name, in the order of `x_endog`. The first stage does
+    /// not depend on the second-stage estimator, so it is the same for `estimator="2sls"` and
+    /// `estimator="gmm"`.
     ///
     /// Each value is a full `FEResults` (the same type FE's `fit_fe` returns). Its
     /// `f_statistic` is `None` (the overall test is not computed for a first stage) and its
     /// `fixed_effects()` is available. The weak-instrument partial F statistic is
     /// `weak_instrument_f_statistics`, computed separately.
-    fn first_stage(&self) -> PyResult<HashMap<String, FEResult>> {
+    fn first_stage<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         guard(|| {
-            Ok(self
-                .first_stage
-                .iter()
-                .map(|(name, result)| (name.clone(), result.clone()))
-                .collect())
+            // `self.first_stage`は`x_endog`の順の`Vec`なので、挿入順がそのまま`x_endog`の順になる。
+            let dict = PyDict::new(py);
+            for (name, result) in &self.first_stage {
+                dict.set_item(name, result.clone())?;
+            }
+            Ok(dict)
         })
     }
 
@@ -555,8 +654,8 @@ impl FEIVResult {
     ///
     /// Always a `dict[str, dict[str, float]]` keyed by the column names in `effects`, then by
     /// group. The normalization is the same as `FEResults.fixed_effects()`. It re-reads the
-    /// data passed to `fit()` and estimates the model again on every call, so it costs about as
-    /// much as `fit()`.
+    /// copy of the data kept at `fit()` and estimates the model again on every call, so it costs
+    /// about as much as `fit()`.
     fn fixed_effects(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
         guard(|| {
             let fixed = self.with_estimator(py, Estimated::fixed_effects)?;
@@ -569,7 +668,8 @@ impl FEIVResult {
     /// same for `estimator="2sls"` and `estimator="gmm"`.
     ///
     /// A post-estimation diagnostic: never computed by `fit()`. It re-reads the variables from
-    /// the data passed to `fit()` and estimates the model again on every call. Homoskedastic, so
+    /// the copy of the data kept at `fit()` and estimates the model again on every call, so it
+    /// costs about as much as `fit()`. Homoskedastic, so
     /// it does not depend on `cov_type`; the
     /// absorbed fixed-effect parameters are subtracted from its degrees of freedom. With one
     /// endogenous variable it equals the partial F-statistic in `weak_instrument_f_statistics`.
@@ -586,9 +686,10 @@ impl FEIVResult {
     /// Kleibergen-Paap rk LM and rk Wald F statistics, robust to the `cov_type` of the fit.
     /// Available with both estimators; it does not depend on the GMM weight.
     ///
-    /// A post-estimation diagnostic: never computed by `fit()`; it estimates the model again
-    /// on every call. The covariance of the first-stage scores follows `cov_type`, `cluster`,
-    /// `dk_time` and `dk_bandwidth` of the options passed to `fit()`. Either statistic may be
+    /// A post-estimation diagnostic: never computed by `fit()`; it re-reads the copy of the
+    /// data kept at `fit()` and estimates the model again on every call, so it costs about as
+    /// much as `fit()`. The covariance of the first-stage scores follows `cov_type`, `cluster`,
+    /// `dk_time`, `dk_bandwidth` and `dk_kernel` of the options passed to `fit()`. Either statistic may be
     /// `None` when only the other is defined.
     ///
     /// Raises
@@ -604,8 +705,9 @@ impl FEIVResult {
     /// describe two-stage least squares, so with `estimator="gmm"` read the statistic as a
     /// measure of instrument strength, not as a bound on the GMM bias.
     ///
-    /// A post-estimation diagnostic: never computed by `fit()`; it estimates the model again
-    /// on every call. Defined for one endogenous variable; the covariance follows the options
+    /// A post-estimation diagnostic: never computed by `fit()`; it re-reads the copy of the
+    /// data kept at `fit()` and estimates the model again on every call, so it costs about as
+    /// much as `fit()`. Defined for one endogenous variable; the covariance follows the options
     /// passed to `fit()`.
     ///
     /// Raises
@@ -629,21 +731,26 @@ impl FEIVResult {
     /// data. Available with both estimators.
     ///
     /// A post-estimation diagnostic: never computed by `fit()`. It re-reads the variables from
-    /// the data passed to `fit()` (keep that data unchanged) and estimates the model again on
-    /// every call. The model is
+    /// the copy of the data kept at `fit()` and estimates the model again on every call, and it
+    /// costs about as much as `fit()` (more with `gmm_type="cue"`, where each estimate is a
+    /// numerical minimization). The model is
     /// estimated twice by two-step GMM, with and without the tested moment conditions, from
     /// the same covariance of the moment conditions; the statistic is the difference of the two
-    /// Hansen J statistics. With `estimator="gmm"` the weight follows `gmm_weight_type`
-    /// (`cluster` included) for `gmm_type="two_step"` and `"iterated"`, and is `"classical"`
+    /// Hansen J statistics. With `gmm_type="cue"` both J statistics are instead minima of the
+    /// continuously updated objective, found with the `gmm_max_iter` and `gmm_tol` of the fit
+    /// (the restricted one capped at its value at the full-model estimate, since the
+    /// minimization is local); if a minimization does not converge, the statistic is undefined
+    /// and the call raises an error. With `estimator="gmm"` the weight follows `gmm_weight_type`
+    /// (`cluster` included) for `gmm_type="two_step"`, `"iterated"` and `"cue"`, and is `"classical"`
     /// for `gmm_type="one_step"`, which has no weight type. With `estimator="2sls"`, which has
     /// no weight choice, it follows `cov_type`: the classical weight for `"classical"`, the
     /// robust weight for `"hc1"`, `"hc2"` and `"hc3"` (the small-sample corrections of those
     /// types do not apply to the weight), and the cluster weight grouped by `cluster` for
-    /// `"cluster"`. `cov_type="dk"` has no weight matrix. For the classical weight the variance of the moment
-    /// conditions uses `n - n_absorbed` like the Hansen J test; the other weights are not
-    /// adjusted. As for the Hansen J test, the cluster weight needs no adjustment when every
-    /// column of `effects` is nested in the clusters, and the statistic over-rejects with a
-    /// "robust" weight on a short panel.
+    /// `"cluster"`. `cov_type="dk"` has no weight matrix. For the classical and robust weights the
+    /// covariance of the moment conditions is multiplied by `n / (n - n_abs)` like the Hansen J
+    /// test; the cluster weight is not adjusted. As for the Hansen J test, the cluster weight needs
+    /// no adjustment when every column of `effects` is nested in the clusters, and with the robust
+    /// weight on a short panel the statistic is not in general robust to heteroskedasticity.
     ///
     /// Raises
     /// ------

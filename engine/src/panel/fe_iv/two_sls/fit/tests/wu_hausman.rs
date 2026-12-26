@@ -1,6 +1,7 @@
 //! Wu-Hausman内生性検定。fixestで`v̂`を足した補助FE回帰との照合、ダミー変数を明示した補助回帰での
 //! 再計算、`None`になる条件を確かめる。
 
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 use faer::prelude::Solve;
 use statrs::distribution::{ContinuousCDF, FisherSnedecor};
@@ -283,7 +284,8 @@ fn dk_without_lags_equals_clustering_by_time() {
         groups: Some(GroupCodes::from_labels(&time_labels())),
     };
     let dk = FeCovType::Dk {
-        bandwidth: Some(0),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(0.0),
         time: TimeKeys::lexicographic(time_labels()),
     };
     let reference = fit(one_way_input(), FeEffects::OneWay, by_time).unwrap();
@@ -372,7 +374,7 @@ fn has_a_value_when_the_cluster_count_is_at_most_the_auxiliary_slope_count() {
 }
 
 /// 不均衡な2-way（`noise > 0`）でも、補助回帰に厳密に載る`y = 2 x_endog + 3 v̂`は`None`になる（変換の誤差で
-/// 残差は正確には0にならない）。補助回帰の`fit_from_within`の完全適合の判定が先に効くので、
+/// 残差は正確には0にならない）。補助回帰（`fit_core_from_within`）の完全適合の判定が先に効くので、
 /// `fe_wu_hausman_test`内の誤差の見積もり（`noise`と係数倍した各列のスケール）は、このテストでは
 /// 単独で固定されない（その式を無効にしても通る）。防御的な保険。
 #[test]

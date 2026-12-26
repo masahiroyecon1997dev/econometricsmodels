@@ -1,0 +1,295 @@
+{
+  "synthetic": {
+    "baseline": {
+      "jb": 0.143874756560979,
+      "p_value": 0.930589169080526,
+      "p_value_tseries": 0.930589169080526,
+      "skewness": -0.00820035471304261,
+      "kurtosis": 2.91853218399117,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_no_intercept": {
+      "jb": 0.306085484045596,
+      "p_value": 0.8580930443951,
+      "p_value_tseries": 0.8580930443951,
+      "skewness": -0.0107149909079473,
+      "kurtosis": 2.88069845301272,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_k1": {
+      "jb": 2.42464110004036,
+      "p_value": 0.297506099995478,
+      "p_value_tseries": 0.297506099995478,
+      "skewness": -0.146610443729498,
+      "kurtosis": 3.17436824240582,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "small_n": {
+      "jb": 0.334195419154438,
+      "p_value": 0.846116933570192,
+      "p_value_tseries": 0.846116933570192,
+      "skewness": -0.31123910468737,
+      "kurtosis": 3.11642758195094,
+      "n_obs": 20,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "high_variance": {
+      "jb": 0.143874756560977,
+      "p_value": 0.930589169080527,
+      "p_value_tseries": 0.930589169080527,
+      "skewness": -0.00820035471304239,
+      "kurtosis": 2.91853218399117,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "heteroskedastic": {
+      "jb": 696.624551446122,
+      "p_value": 5.36908988099817e-152,
+      "p_value_tseries": 0,
+      "skewness": -0.1414152427061,
+      "kurtosis": 8.77563722769491,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "autocorrelated": {
+      "jb": 1.42045669343414,
+      "p_value": 0.491531944939242,
+      "p_value_tseries": 0.491531944939242,
+      "skewness": -0.0843108804466164,
+      "kurtosis": 2.80062943286908,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "autocorrelated_no_intercept": {
+      "jb": 1.29856949115309,
+      "p_value": 0.522419305880344,
+      "p_value_tseries": 0.522419305880344,
+      "skewness": -0.0824898865553538,
+      "kurtosis": 2.8126153420376,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "moderate_multicollinearity": {
+      "jb": 0.143874756560977,
+      "p_value": 0.930589169080527,
+      "p_value_tseries": 0.930589169080527,
+      "skewness": -0.00820035471304236,
+      "kurtosis": 2.91853218399117,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "high_condition_number": {
+      "jb": 0.143874756560982,
+      "p_value": 0.930589169080525,
+      "p_value_tseries": 0.930589169080525,
+      "skewness": -0.00820035471304284,
+      "kurtosis": 2.91853218399117,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "scale_variance_mild": {
+      "jb": 0.143874756560977,
+      "p_value": 0.930589169080527,
+      "p_value_tseries": 0.930589169080527,
+      "skewness": -0.00820035471304151,
+      "kurtosis": 2.91853218399117,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "many_regressors": {
+      "jb": 1.23680528533743,
+      "p_value": 0.538804413747639,
+      "p_value_tseries": 0.538804413747639,
+      "skewness": 0.0992368568544009,
+      "kurtosis": 2.85866763051999,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "outlier_regressor": {
+      "jb": 1.18800291333747,
+      "p_value": 0.552113600059725,
+      "p_value_tseries": 0.552113600059725,
+      "skewness": -0.0258063612366124,
+      "kurtosis": 2.76684711728331,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_df1": {
+      "jb": 0.406490409880214,
+      "p_value": 0.816078110505858,
+      "p_value_tseries": 0.816078110505858,
+      "skewness": -0.380748351804162,
+      "kurtosis": 1.82898474056967,
+      "n_obs": 5,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    }
+  },
+  "wooldridge": {
+    "wage1": {
+      "jb": 20.9412303554999,
+      "p_value": 2.83576087445071e-05,
+      "p_value_tseries": 2.83576087445336e-05,
+      "skewness": 0.0212320457244444,
+      "kurtosis": 3.97657063297458,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "gpa2": {
+      "jb": 141.445622541379,
+      "p_value": 1.92962679186273e-31,
+      "p_value_tseries": 0,
+      "skewness": -0.387291145351351,
+      "kurtosis": 3.46967170848209,
+      "n_obs": 4137,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "wage1_dummies": {
+      "jb": 21.1520896058745,
+      "p_value": 2.55200841281061e-05,
+      "p_value_tseries": 2.552008412815e-05,
+      "skewness": 0.071171400533599,
+      "kurtosis": 3.97203543228887,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "wage1_polynomial": {
+      "jb": 24.1095023198568,
+      "p_value": 5.81685302434178e-06,
+      "p_value_tseries": 5.81685302436519e-06,
+      "skewness": -0.10483510086714,
+      "kurtosis": 4.02766324459564,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "wage1_region": {
+      "jb": 13.0710022843061,
+      "p_value": 0.00145100168740808,
+      "p_value_tseries": 0.00145100168740808,
+      "skewness": 0.118025008421179,
+      "kurtosis": 3.73530669182184,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "mroz": {
+      "jb": 36.7411632421753,
+      "p_value": 1.05137530654343e-08,
+      "p_value_tseries": 1.05137530903576e-08,
+      "skewness": -0.196046513602604,
+      "kurtosis": 1.99138899996028,
+      "n_obs": 753,
+      "_meta": {
+        "reference": "R tseries::jarque.bera.test + lm",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    }
+  },
+  "_meta": {
+    "method": "ols_jarque_bera_crosscheck",
+    "generated_at": "2026-12-12T00:56:02.993374+00:00",
+    "reference": "R tseries::jarque.bera.test + lm",
+    "r_version": "R version 4.5.3 (2026-03-11)",
+    "tseries_version": "0.10.63",
+    "jsonlite_version": "2.0.0",
+    "note": "統計量はtseries::jarque.bera.testの値。p値はその統計量からpchisq(lower.tail = FALSE)で求めた値（tseries自身のp値は1 - pchisqで裾が桁落ちするため、p_value_tseriesに別に残す）。歪度・尖度はtseriesが返さないため、中心化した標本モーメントから計算した値（定義式による確認）。"
+  }
+}

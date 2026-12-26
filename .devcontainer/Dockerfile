@@ -67,6 +67,8 @@ RUN apt update && apt install -y --no-install-recommends gnupg \
 # CRAN公式のDebian向けAPTリポジトリ（bookworm-cran40）を追加しR 4.x系を導入する。
 # 2025年後半以降、CRANのDebian向け署名鍵配布はmarutter_pubkey.ascのURL経由ではなく
 # keyserver.ubuntu.comからのGPG鍵取得方式に変更されている（Ubuntu向けとは別方式）。
+# 署名鍵は2026-11に更新された（旧鍵95C0FAF38DB3CCAD0C080A7BDC78B2DDEABC47B7は2026-11-15に
+# 失効）。鍵は主鍵のフィンガープリント全体で指定する。
 # languageserverはVS CodeのR拡張機能用。
 # -------------------------
 # 鍵は/etc/apt/trusted.gpg.d/ではなく/etc/apt/keyrings/に置き、`signed-by`でCRANの
@@ -75,8 +77,8 @@ RUN apt update && apt install -y --no-install-recommends \
         gnupg dirmngr ca-certificates \
     && install -d -m 0755 /etc/apt/keyrings \
     && gpg --keyserver keyserver.ubuntu.com \
-        --recv-key '95C0FAF38DB3CCAD0C080A7BDC78B2DDEABC47B7' \
-    && gpg --armor --export '95C0FAF38DB3CCAD0C080A7BDC78B2DDEABC47B7' \
+        --recv-key 'BA4EE5DE858FFFA7CFD8563908FC7B745769E9E4' \
+    && gpg --armor --export 'BA4EE5DE858FFFA7CFD8563908FC7B745769E9E4' \
         > /etc/apt/keyrings/cran_debian_key.asc \
     && echo "deb [signed-by=/etc/apt/keyrings/cran_debian_key.asc] https://cloud.r-project.org/bin/linux/debian bookworm-cran40/" \
         > /etc/apt/sources.list.d/cran.list \
@@ -115,12 +117,30 @@ RUN Rscript -e 'install.packages("remotes", repos = "https://cloud.r-project.org
     && Rscript -e 'remotes::install_version("maxLik", version = "1.6-10", upgrade = "never", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'remotes::install_version("AER", version = "1.2-17", upgrade = "never", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'remotes::install_version("censReg", version = "0.5-40", upgrade = "never", repos = "https://cloud.r-project.org")' \
-    && Rscript -e 'remotes::install_version("momentfit", version = "1.0", upgrade = "never", repos = "https://cloud.r-project.org")' \
-    && Rscript -e 'remotes::install_version("ivDiag", version = "1.0.8", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("momentfit", version = "1.0-1", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("ivDiag", version = "1.0.9", upgrade = "never", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'library(ivDiag)' \
     && Rscript -e 'remotes::install_version("sandwich", version = "3.1.3", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'remotes::install_version("lmtest", version = "0.9.40", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'install.packages("languageserver", repos = "https://cloud.r-project.org")'
+
+# erer（`ocME`）は順序モデルの限界効果の独立クロスチェック。依存のtseries→quantmod→curlの
+# ビルドにlibcurlの開発ヘッダが要る。R本体と上のパッケージのレイヤーを作り直さない（版が
+# 動くと固定した参照値と食い違う）よう、別のレイヤーにしてupgrade="never"で導入する。
+# tseries（`jarque.bera.test`）はOLSのJarque-Bera検定の独立クロスチェックで、ererの依存として
+# 引き込まれる版が導入時期で変わるため、ererより前に明示的にピン留めする。
+RUN apt update && apt install -y --no-install-recommends libcurl4-openssl-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && Rscript -e 'remotes::install_version("tseries", version = "0.10-63", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("erer", version = "4.0", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'library(erer)'
+
+# ivreg2r（Stataのivreg2の移植）はFE-2SLS・FE-GMMのDriscoll-Kraayの弱操作変数診断
+# （Kleibergen-Paapのrk LMとrk Wald F）の独立クロスチェック。R本体と上のパッケージのレイヤーを
+# 作り直さない（版が動くと固定した参照値と食い違う）よう、別のレイヤーにしてupgrade="never"で
+# 導入し、直後にlibrary(ivreg2r)で実際に読み込めることを確かめる。
+RUN Rscript -e 'remotes::install_version("ivreg2r", version = "0.1.0", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'library(ivreg2r)'
 
 # 以降は一般ユーザーで実行
 USER ${USERNAME}
@@ -142,7 +162,7 @@ RUN mkdir -p ${R_LIBS_USER}
 # コンテナ内のrustupが`rust-toolchain.toml`の版を追加で入れる)。rustupのブートストラップ
 # 自体は公式のインストーラを`curl | sh`で実行する(HTTPS・TLS1.2以上)。
 # -------------------------
-ARG RUST_VERSION=1.100.0
+ARG RUST_VERSION=1.100.1
 ENV RUSTUP_HOME=/home/${USERNAME}/.rustup
 ENV CARGO_HOME=/home/${USERNAME}/.cargo
 
@@ -158,12 +178,12 @@ ENV PATH="${CARGO_HOME}/bin:${PATH}"
 
 # サプライチェーン攻撃対策として、cargo経由で入れる開発ツールはバージョンを固定し、
 # ソースからビルドする（`--locked`でツール自身の依存もそのクレートのCargo.lockで固定）。
-# cargo-auditのバージョンはCIの`ci_engine.yml`（`tool: cargo-audit@...`）と揃えること。
+# cargo-audit・cargo-aboutのバージョンはCIの`ci_engine.yml`（`tool: <crate>@...`）と揃えること。
 # 新版の有無と両者の食い違いは.github/workflows/check_cargo_tool_updates.ymlが週次で確認し、
 # Issueで通知する（`ARG`名と`cargo install`行の`<crate>@${ARG}`の書式を変えると解析できなくなる）。
-ARG CARGO_AUDIT_VERSION=0.22.2
-ARG CARGO_ABOUT_VERSION=0.9.2
-ARG CARGO_LLVM_COV_VERSION=0.9.1
+ARG CARGO_AUDIT_VERSION=0.23.0
+ARG CARGO_ABOUT_VERSION=0.9.3
+ARG CARGO_LLVM_COV_VERSION=0.9.2
 
 RUN cargo install --locked \
         cargo-audit@${CARGO_AUDIT_VERSION} \

@@ -33,7 +33,7 @@ use super::column_extraction::check_dataframe;
 use super::errors::user_error;
 
 /// 状態のdictの形式の版。復元関数が一致を確かめる。
-pub(crate) const FORMAT_VERSION: u32 = 1;
+pub(crate) const FORMAT_VERSION: u32 = 2;
 
 /// pickleできる`#[pyclass]`。[`impl_pickle_state!`]で実装する。
 pub(crate) trait PickleState: Sized {
@@ -89,9 +89,12 @@ plain_pickle_field!(
     String,
     Vec<String>,
     Vec<usize>,
+    Vec<i64>,
     (f64, f64),
     BTreeMap<String, f64>,
     HashMap<String, f64>,
+    // 順序を持つ`dict`の中身（REの時点ごとの重み。時間順を保つ）。
+    Vec<(String, f64)>,
 );
 
 impl PickleField for Vec<f64> {

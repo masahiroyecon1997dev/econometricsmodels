@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import math
+from functools import partial
 
 import numpy as np
 import polars as pl
@@ -24,10 +25,11 @@ from _assertions import (
     assert_argument_case_insensitive,
     assert_close,
     assert_option_case_insensitive,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
+from _constants import MARGEFF_AT
 from _helpers import CASE_SPELLINGS, respell
+from _tobit_tail_oracle import expected_uncensored_effects
 from _tolerances import TOLERANCES
 from econometricsmodels import Tobit, TobitOptions, TobitResults
 from scipy.stats import norm
@@ -65,64 +67,6 @@ def test_default_options_use_classical_left_censored_at_zero(
 
 
 # ── API構造 ───────────────────────────────────────────────────────────
-
-
-def test_param_names_include_const_first_and_sigma_last(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    assert res.param_names == ["const", "x1", "x2", "sigma"]
-
-
-def test_params_table_structure(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 4  # const, x1, x2, sigma
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == [
-        "const",
-        "x1",
-        "x2",
-        "sigma",
-    ]
-    # `sigma`は係数ではないが、他の行と同じキーで値が表せる。
-    sigma_row = table[-1]
-    assert sigma_row["param_name"] == "sigma"
-    assert sigma_row["param"] == res.params["sigma"]
-
-
-def test_conf_int_structure(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    ci = res.conf_int
-    assert set(ci.keys()) == {"const", "x1", "x2", "sigma"}
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    expected_keys = {"const", "x1", "x2", "sigma"}
-    assert set(res.params.keys()) == expected_keys
-    assert set(res.std_errors.keys()) == expected_keys
-    assert set(res.test_stats.keys()) == expected_keys
-    assert set(res.p_values.keys()) == expected_keys
-
-
-def test_n_obs_and_dep_var_name(censored_dataset):
-    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    assert res.n_obs == censored_dataset.height
-    assert res.dep_var_name == "y"
 
 
 def test_sigma_property_matches_params_sigma(censored_dataset):
@@ -327,18 +271,19 @@ def test_supports_right_censoring_only():
         "expected_uncensored",
     ],
 )
-def test_predict_returns_list_of_floats(censored_dataset, target):
+def test_predict_returns_a_float_series(censored_dataset, target):
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
     predicted = res.predict(target=target)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == censored_dataset.height
     assert all(isinstance(value, float) for value in predicted)
 
 
 def test_predict_prob_uncensored_is_a_probability(censored_dataset):
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    for prob in res.predict(target="prob_uncensored"):
+    for prob in res.predict(target="prob_uncensored").to_list():
         assert 0.0 <= prob <= 1.0
 
 
@@ -350,13 +295,19 @@ def test_predict_expected_uncensored_satisfies_decomposition_identity(
     が成り立ち、`E[y|y>0,x]`は常に下限0以上。
     """
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
-    observed = res.predict(target="expected_observed")
-    prob = res.predict(target="prob_uncensored")
-    conditional = res.predict(target="expected_uncensored")
+    observed = res.predict(target="expected_observed").to_list()
+    prob = res.predict(target="prob_uncensored").to_list()
+    conditional = res.predict(target="expected_uncensored").to_list()
 
     for obs, p, cond in zip(observed, prob, conditional, strict=True):
         assert cond > 0.0
-        assert obs == pytest.approx(p * cond, rel=1e-8, abs=1e-12)
+        assert_close(
+            obs,
+            p * cond,
+            "expected_observed",
+            rtol=TOLERANCES["tobit_api"]["rtol_predict_identity"],
+            atol=0.0,
+        )
 
 
 @pytest.mark.parametrize(
@@ -368,7 +319,7 @@ def test_predict_expected_uncensored_satisfies_decomposition_identity(
         "expected_uncensored",
     ],
 )
-def test_predict_new_data_returns_list_of_floats(censored_dataset, target):
+def test_predict_new_data_returns_a_float_series(censored_dataset, target):
     """`predict(new_data=...)`（out-of-sample）が学習データと構造の
     異なる新規データに対しても同じ形状（`float`のリスト）を返すこと。
     """
@@ -377,7 +328,8 @@ def test_predict_new_data_returns_list_of_floats(censored_dataset, target):
 
     predicted = res.predict(target=target, new_data=new_data)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == 2
     assert all(isinstance(value, float) for value in predicted)
 
@@ -390,8 +342,135 @@ def test_predict_target_is_case_insensitive(
     """`target`が大文字小文字を区別せず、どの綴りでも正規形と同じ予測値になること。"""
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
     assert_argument_case_insensitive(
-        lambda label: res.predict(target=label), target, spelling
+        lambda label: res.predict(target=label).to_list(), target, spelling
     )
+
+
+def _predict_at_linear_predictor(
+    res, linear_predictors, target="expected_uncensored"
+):
+    """`x'β`が`linear_predictors`（有限値）になる行で`target`を予測する。
+    実際に使われた`x'β`（丸め後）も返す。
+    """
+    x1 = (np.array(linear_predictors) - res.params["const"]) / res.params["x1"]
+    new_data = pl.DataFrame({"x1": x1, "x2": np.zeros_like(x1)})
+    used = res.predict(new_data=new_data, target="expected_latent").to_list()
+    predicted = res.predict(new_data=new_data, target=target).to_list()
+    return used, predicted
+
+
+def test_predict_expected_uncensored_two_sided_far_from_the_bounds(dataset):
+    """両側打ち切りで`x'β`が区間からどれほど離れても、`expected_uncensored`は近い側の
+    境界になる（`σ`の`1e17`倍付近では、標準化した2つの境界が同じ数に丸まる）。境界を
+    0にしないのは、境界との差`σ²/|x'β|`が丸めに消える大きさにするため。
+    """
+    data = dataset.with_columns(pl.col("y").clip(-1.0, 2.0))
+    options = TobitOptions(lower=-1.0, upper=2.0)
+    res = Tobit(data, y="y", x=["x1", "x2"], options=options).fit()
+
+    _, predicted = _predict_at_linear_predictor(
+        res, [-1e300, -1e20, -1e17, 1e17, 1e20, 1e300]
+    )
+
+    assert predicted == [-1.0, -1.0, -1.0, 2.0, 2.0, 2.0]
+
+
+def test_predict_expected_uncensored_one_sided_far_below_the_bound(
+    censored_dataset,
+):
+    """下限0の左打ち切りで`x'β`が下限よりずっと下のとき、`E[y|y>0,x]`は
+    `σ²/(-x'β)`（逆ミルズ比の漸近形）。`x'β+σλ`をそのまま計算すると打ち消し合って
+    相対誤差が1の程度になる大きさでも、正の小さい値を相対誤差で正しく返す。
+    """
+    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
+
+    used, predicted = _predict_at_linear_predictor(res, [-1e8, -1e12, -1e17])
+
+    rtol = TOLERANCES["tobit_api"]["rtol_predict_far_tail"]
+    for xb, value in zip(used, predicted, strict=True):
+        assert_close(value, res.sigma**2 / -xb, f"{xb:g}", rtol=rtol, atol=0.0)
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        ("expected_observed", [-1.0, -1.0, -1.0, 2.0, 2.0, 2.0]),
+        ("prob_uncensored", [0.0] * 6),
+    ],
+)
+def test_predict_two_sided_far_from_the_bounds(dataset, target, expected):
+    """両側打ち切りで`x'β`が区間から遠いと、`expected_observed`は近い側の境界、
+    `prob_uncensored`は0になる。
+    """
+    data = dataset.with_columns(pl.col("y").clip(-1.0, 2.0))
+    options = TobitOptions(lower=-1.0, upper=2.0)
+    res = Tobit(data, y="y", x=["x1", "x2"], options=options).fit()
+
+    _, predicted = _predict_at_linear_predictor(
+        res, [-1e300, -1e16, -1e3, 1e3, 1e16, 1e300], target
+    )
+
+    assert predicted == expected
+
+
+@pytest.mark.parametrize("target", ["expected_observed", "prob_uncensored"])
+def test_predict_one_sided_stays_in_the_censoring_range(
+    censored_dataset, target
+):
+    """下限0の左打ち切りで`x'β`が下限より下のとき、`expected_observed`と
+    `prob_uncensored`は負にならず、遠いほど0に近づいて0になる（尤度の計算で使う
+    `z`のクランプを予測が通ると、負の値や`2.2e-16`の下限が出る）。
+    """
+    res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
+    distances = [-9.0, -20.0, -1e8, -1e16, -1e300]
+
+    _, predicted = _predict_at_linear_predictor(
+        res, [d * res.sigma for d in distances], target
+    )
+
+    assert 0.0 < predicted[1] < predicted[0] < 1e-15
+    assert predicted[2:] == [0.0, 0.0, 0.0]
+
+
+@pytest.mark.parametrize("censored_side", ["right", "left"])
+def test_a_bound_that_never_binds_does_not_change_the_results(
+    dataset, censored_side
+):
+    """データから遠く効かない側の境界を有限値で指定した片側打ち切りは、その境界を
+    `None`にした場合と同じ予測値・限界効果（標準誤差を含む）になる（右打ち切りでは
+    下限`-1e200`、左打ち切りでは上限`1e200`）。`expected_uncensored`の限界効果は`z`の
+    2乗が溢れる遠さ（`|z|`が`1e154`超）でも`NaN`にならない。
+    """
+    if censored_side == "right":
+        data = dataset.with_columns(pl.col("y").clip(upper_bound=1.0))
+        bounds = [{"lower": far, "upper": 1.0} for far in (None, -1e200)]
+    else:
+        data = dataset.with_columns(pl.col("y").clip(lower_bound=0.0))
+        bounds = [{"lower": 0.0, "upper": far} for far in (None, 1e200)]
+    without, with_far = (
+        Tobit(data, y="y", x=["x1", "x2"], options=TobitOptions(**b)).fit()
+        for b in bounds
+    )
+    rtol = TOLERANCES["tobit_api"]["rtol_non_binding_bound"]
+    close = partial(assert_close, rtol=rtol, atol=0.0)
+
+    for target in TARGETS:
+        for i, (actual, expected) in enumerate(
+            zip(
+                with_far.predict(target=target).to_list(),
+                without.predict(target=target).to_list(),
+                strict=True,
+            )
+        ):
+            close(actual, expected, f"{target}/{i}")
+        for actual, expected in zip(
+            with_far.marginal_effects(target=target),
+            without.marginal_effects(target=target),
+            strict=True,
+        ):
+            for key, value in expected.items():
+                if isinstance(value, float):
+                    close(actual[key], value, f"{target}/{key}")
 
 
 @pytest.mark.parametrize(
@@ -431,7 +510,7 @@ def test_predict_with_include_intercept_false_and_x_named_const(target):
         "expected_observed": xb * norm.cdf(z) + res.sigma * norm.pdf(z),
     }[target]
 
-    predicted = res.predict(new_data=new_data, target=target)
+    predicted = res.predict(new_data=new_data, target=target).to_list()
 
     assert len(predicted) == 3
     rtol = TOLERANCES["tobit_api"]["rtol_predict_closed_form"]
@@ -448,7 +527,7 @@ def test_predict_augment_take_new_data_as_keyword_only_arg(
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"]).fit()
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
 
-    assert len(res.predict(new_data=new_data)) == 2
+    assert len(res.predict(new_data=new_data).to_list()) == 2
     augmented = res.augment(new_data=new_data)
     assert augmented.height == 2
     assert "predicted_expected_observed" in augmented.columns
@@ -488,7 +567,7 @@ def test_augment_none_returns_training_data_with_predicted_column(
     for col in censored_dataset.columns:
         assert augmented[col].to_list() == censored_dataset[col].to_list()
 
-    expected = res.predict(target=target)
+    expected = res.predict(target=target).to_list()
     assert augmented[column_name].to_list() == expected
 
 
@@ -504,7 +583,9 @@ def test_augment_new_data_returns_new_data_with_predicted_column(
     assert augmented.height == 2
     assert augmented.columns == ["x1", "x2", "predicted_expected_observed"]
 
-    expected = res.predict(target="expected_observed", new_data=new_data)
+    expected = res.predict(
+        target="expected_observed", new_data=new_data
+    ).to_list()
     assert augmented["predicted_expected_observed"].to_list() == expected
 
 
@@ -518,7 +599,7 @@ def test_augment_without_intercept_matches_predict(censored_dataset):
     res = Tobit(censored_dataset, y="y", x=["x1", "x2"], options=options).fit()
 
     augmented_none = res.augment()
-    expected_none = res.predict()
+    expected_none = res.predict().to_list()
     assert (
         augmented_none["predicted_expected_observed"].to_list()
         == expected_none
@@ -526,7 +607,7 @@ def test_augment_without_intercept_matches_predict(censored_dataset):
 
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
     augmented_new = res.augment(new_data=new_data)
-    expected_new = res.predict(new_data=new_data)
+    expected_new = res.predict(new_data=new_data).to_list()
     assert (
         augmented_new["predicted_expected_observed"].to_list() == expected_new
     )
@@ -625,14 +706,27 @@ def test_censoring_fit_check_includes_upper_when_upper_is_set(
     assert set(check) == expected_categories
     for key in ("observed_rate", "model_implied_rate"):
         total = sum(row[key] for row in check.values())
-        assert total == pytest.approx(1.0), key
+        assert_close(
+            total,
+            1.0,
+            f"sum of {key}",
+            rtol=TOLERANCES["tobit_api"]["rtol_rate"],
+            atol=0.0,
+        )
     for category, row in check.items():
-        assert row["model_implied_rate"] == pytest.approx(
-            row["observed_rate"], abs=0.05
-        ), category
+        # 回復バウンド（モデルの当てはまりの確認で、許容誤差内の一致ではない）。
+        assert abs(row["model_implied_rate"] - row["observed_rate"]) <= 0.05, (
+            category
+        )
     observed_upper = float((df["y"] == upper).mean())
     assert 0.0 < observed_upper < 1.0
-    assert check["upper"]["observed_rate"] == pytest.approx(observed_upper)
+    assert_close(
+        check["upper"]["observed_rate"],
+        observed_upper,
+        "upper/observed_rate",
+        rtol=TOLERANCES["tobit_api"]["rtol_rate"],
+        atol=0.0,
+    )
 
 
 # ── marginal_effects() ────────────────────────────────────────────────
@@ -671,6 +765,72 @@ def test_marginal_effects_accepts_all_targets(censored_dataset, target):
     assert [row["param_name"] for row in effects] == ["x1", "x2"]
 
 
+def _far_tail_dataset(side: str) -> tuple[pl.DataFrame, TobitOptions]:
+    """`σ`が小さく`x1`の幅が大きい（`z`が数千に届く）打ち切りデータ。
+    `marginal_effects()`は打ち切られた観測も含めて全ての学習行を評価するので、
+    境界から`x'β`が数百`σ`離れた行が`expected_uncensored`の微分に入る。
+    """
+    rng = np.random.default_rng(7)
+    n = 200
+    x1 = rng.normal(0.0, 10.0, n)
+    x2 = rng.normal(0.0, 1.0, n)
+    latent = 2.0 * x1 + 0.5 * x2 + rng.normal(0.0, 0.05, n)
+    if side == "left":
+        y, options = np.clip(latent, 0.0, None), TobitOptions(lower=0.0)
+    elif side == "right":
+        y = np.clip(latent, None, 0.0)
+        options = TobitOptions(lower=None, upper=0.0)
+    else:
+        # 両側は幅`3`（`σ`の約70倍）で、片側の裾の観測にもう一方の境界は効かない
+        y = np.clip(latent, -1.0, 2.0)
+        options = TobitOptions(lower=-1.0, upper=2.0)
+    return pl.DataFrame({"y": y, "x1": x1, "x2": x2}), options
+
+
+@pytest.mark.parametrize("side", ["left", "right", "two_sided"])
+def test_marginal_effects_expected_uncensored_far_in_the_tail_match_an_independent_delta_method(
+    side,
+):
+    """`z`が数百〜数千の観測を含むとき、`expected_uncensored`の平均限界効果とその
+    デルタ法の標準誤差が、漸近級数と`scipy.stats.truncnorm`で作った`w`・`∂w/∂z`
+    から組み立てた値と一致する（`w≈1/z²`なので、`w`の絶対誤差`ε`に`Pa≈z`が掛かる
+    式では、`z=1e3`を超えると標準誤差が崩れる）。`x1`の幅をこれ以上広げると`fit()`が
+    収束しないので、`z`が`1e3`を超える領域は`engine`の単体テストが見る。
+    """
+    data, options = _far_tail_dataset(side)
+    res = Tobit(data, y="y", x=["x1", "x2"], options=options).fit()
+    assert res.converged
+    names = res.param_names
+    theta = np.array([res.params[name] for name in names])
+    cov = np.array([[res.cov_params[a][b] for b in names] for a in names])
+    x = np.column_stack(
+        [np.ones(data.height), data["x1"].to_numpy(), data["x2"].to_numpy()]
+    )
+
+    effects, std_errors, distance = expected_uncensored_effects(
+        x, theta[:3], theta[3], cov, res.lower, res.upper
+    )
+
+    assert distance.max() > 500.0
+    rows = res.marginal_effects(target="expected_uncensored")
+    for row, effect, std_error in zip(rows, effects, std_errors, strict=True):
+        label = f"{side}/{row['param_name']}"
+        assert_close(
+            row["effect"],
+            effect,
+            f"{label}/effect",
+            rtol=TOLERANCES["tobit_api"]["rtol_far_tail_effect"],
+            atol=0.0,
+        )
+        assert_close(
+            row["std_error"],
+            std_error,
+            f"{label}/std_error",
+            rtol=TOLERANCES["tobit_api"]["rtol_far_tail_std_error"],
+            atol=0.0,
+        )
+
+
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
 @pytest.mark.parametrize("target", TARGETS)
 def test_marginal_effects_target_is_case_insensitive(
@@ -695,7 +855,7 @@ def test_marginal_effects_mean_and_median_differ_from_overall(
     assert overall != median
 
 
-@pytest.mark.parametrize("at", ["overall", "mean", "median"])
+@pytest.mark.parametrize("at", MARGEFF_AT)
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
 def test_marginal_effects_at_is_case_insensitive(
     censored_dataset, at, spelling

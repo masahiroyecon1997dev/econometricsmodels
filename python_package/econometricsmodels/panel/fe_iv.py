@@ -48,16 +48,17 @@ class FEIV:
     """Fixed effects instrumental variables estimator (2SLS or GMM).
 
     Removes the fixed effects by the within transformation and then
-    applies two-stage least squares (`estimator="2sls"`, the default) or
-    the generalized method of moments (`estimator="gmm"`) to the
+    applies two-stage least squares (2SLS: `estimator="2sls"`, the
+    default) or the generalized method of moments (`estimator="gmm"`) to the
     transformed data, with the endogenous variables instrumented by
-    `instruments`. The default GMM is two-step, weighted by the
-    cluster-robust covariance of the moment conditions. With more
-    instruments than endogenous variables it is asymptotically efficient
-    under arbitrary correlation within the clusters (for example over time
-    within an entity), and with few clusters the estimated weight can be
-    unstable. With as many instruments as endogenous variables the GMM
-    coefficients equal those of two-stage least squares. The `effects`
+    `instruments`. The default GMM is two-step with the classical weight,
+    which gives the 2SLS coefficients. With
+    `gmm_weight_type="cluster"` (and `cluster`) and more instruments than
+    endogenous variables, it is asymptotically efficient under arbitrary
+    correlation within the clusters (for example over time within an
+    entity), and with few clusters the estimated weight can be unstable.
+    With as many instruments as endogenous variables the GMM coefficients
+    equal those of 2SLS. The `effects`
     argument works as in `FE`: one column gives one-way effects, two
     columns give two-way effects, and three to five columns give
     higher-dimensional effects.
@@ -78,14 +79,15 @@ class FEIV:
             `x_endog`, `instruments` and `effects`.
         effects: List of one to five column names that define the fixed
             effects, with the same meaning and order as in `FE`: the
-            first is the entity identifier (and the default cluster
-            key), the optional second is the time period, and the
-            optional third to fifth are further grouping columns.
+            first is the entity identifier, the optional second is the
+            time period, and the optional third to fifth are further
+            grouping columns.
         options: Estimation options. Defaults to `FEIVOptions()`
-            (`estimator="2sls"`, `cov_type="cluster"` on the first
-            column of `effects`, `confidence_level=0.95`) when omitted.
-            With `estimator="gmm"` the weight `gmm_weight_type` defaults
-            to `"cluster"`, unlike `"classical"` in `IV`.
+            (`estimator="2sls"`, `cov_type="classical"`,
+            `confidence_level=0.95`) when omitted. With
+            `estimator="gmm"` the weight `gmm_weight_type` also defaults
+            to `"classical"`, as in `IV`. For panel data consider
+            `cov_type="cluster"` with `cluster`.
 
     Examples:
         >>> import polars as pl
@@ -127,7 +129,7 @@ class FEIV:
         ...     options=FEIVOptions(estimator="gmm"),
         ... ).fit()
         >>> gmm.estimator, gmm.gmm_type, gmm.gmm_weight_type
-        ('gmm', 'two_step', 'cluster')
+        ('gmm', 'two_step', 'classical')
         >>> gmm.stat_dist, gmm.wald_dist
         ('normal', 'chi2')
         >>> gmm.overid_df
@@ -179,18 +181,30 @@ class FEIV:
                 - There are too few degrees of freedom (too few
                   observations for the fixed effects and coefficients), or
                   `confidence_level` is out of range.
-                - `estimator`, `cov_type`, `gmm_type` or
-                  `gmm_weight_type` is unknown, or `cov_type` is
+                - `estimator`, `cov_type`, `gmm_type`,
+                  `gmm_weight_type` or `dk_kernel` is unknown, or
+                  `cov_type` is
                   `"hc0"` (not supported for FEIV); there is no `"hac"`
                   weight.
                 - An option is given where nothing uses it, for
                   example `dk_time` without `cov_type="dk"`, a GMM
                   option (such as `gmm_type`) with
                   `estimator="2sls"`, `gmm_max_iter` without
-                  `gmm_type="iterated"`, or `cluster` when neither
+                  `gmm_type="iterated"` or `"cue"`, or `cluster` when neither
                   `cov_type` nor (with GMM) `gmm_weight_type` is
                   `"cluster"`; or `cov_type="dk"` is requested without
                   `dk_time`.
+                - `windmeijer=True` is given without `estimator="gmm"`,
+                  `gmm_type="two_step"` and a robust or cluster
+                  `gmm_weight_type`, or with a `cov_type` that does not
+                  match the weight (`"hc1"` for robust, `"cluster"` for
+                  cluster).
+                - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
+                  `dk_time` periods), or is not a whole number with the
+                  `"bartlett"` or `"parzen"` kernel.
+                - `cov_type="cluster"` or `gmm_weight_type="cluster"`
+                  is requested without `cluster` (the columns of
+                  `effects` are not used instead).
                 - A group of a column in `effects` has a single
                   observation.
                 - With `estimator="gmm"`, the cluster weight is used with
@@ -204,10 +218,14 @@ class FEIV:
                 computation (e.g. a singular within-transformed design
                 matrix, a perfect fit of the structural equation or of a
                 first stage, a singular matrix in the GMM estimate or its
-                weight (collinear regressors or instruments, with
-                `estimator="gmm"`), alternating projections that did not
+                weight (with `estimator="gmm"`: collinear regressors or
+                instruments, or, with an estimated robust or cluster
+                weight, observations with leverage 1), alternating
+                projections that did not
                 converge within `max_iter`, or `gmm_type="iterated"`
-                that did not converge within `gmm_max_iter` while
+                or `"cue"` that did not converge within `gmm_max_iter`
+                (for `"cue"`, also when the Newton-step criterion of
+                `gmm_tol` is not met) while
                 `raise_on_non_convergence` is true). A subclass of
                 `RuntimeError`.
         """
@@ -220,11 +238,11 @@ class FEIV:
             self._effects,
             self._options,
         )
-        return FEIVResults(raw, self._x_endog)
+        return FEIVResults(raw)
 
 
 class FEIVResults:
-    """FEIV estimation results (two-stage least squares or GMM).
+    """FEIV estimation results (2SLS or GMM).
 
     Coefficient-level properties (`params`, `std_errors`, etc.) are
     dictionaries keyed by coefficient name, so one coefficient is
@@ -251,8 +269,10 @@ class FEIVResults:
     - Weak instruments (the same for both estimators):
       `weak_instrument_f_statistics`, `weak_instrument_f_df_num`,
       `weak_instrument_f_df_denom`.
-    - Overidentification (Sargan with `estimator="2sls"`, Hansen J with
-      `estimator="gmm"`; all `None` when just identified):
+    - Overidentification (with `estimator="2sls"` Sargan or Hansen J
+      according to `cov_type`, with `estimator="gmm"` Hansen J; `None`
+      when just identified and in some 2SLS cases, see
+      `overid_statistic`): `overid_test` (which one),
       `overid_statistic`, `overid_p_value`, `overid_df`.
     - Endogeneity (the same for both estimators, under `cov_type`):
       `wu_hausman_statistic`, `wu_hausman_p_value`, `wu_hausman_df_num`,
@@ -261,33 +281,34 @@ class FEIVResults:
       `r_squared_overall`.
     - Panel size: `n_obs`, `n_groups`.
     - Model size: `df_model`, `df_resid`.
-    - Settings echoed back: `dep_var_name`, `cov_type`,
-      `dk_bandwidth_used`.
+    - Settings echoed back: `dep_var_name`, `cov_type`, `windmeijer`,
+      `dk_bandwidth_used`, `dk_kernel_used`, `n_clusters`,
+      `cluster_used`.
     - Residuals: `residuals` (structural residuals of the
       within-transformed data).
     - Methods: `first_stage()` (one `FEResults` per endogenous
       variable; the same for both estimators), `fixed_effects()` (the
       estimated effect of every group, for each effects column of the
-      model), `params_table()`.
+      model), `augment()` (the data plus a `"residuals"` column),
+      `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called, the
       same for both estimators): `cragg_donald()`,
       `kleibergen_paap()`, `effective_f()`.
-    - Exogeneity and orthogonality (a method, computed when called, the
-      same for both estimators; not available for `estimator="2sls"`
+    - Exogeneity and instrument validity (a method, computed when
+      called, the same for both estimators; not available for `estimator="2sls"`
       with `cov_type="dk"`): `c_stat()`.
 
-    Both estimators provide the same fields and methods, except that
-    `c_stat()` is not available with `cov_type="dk"` for
-    `estimator="2sls"`.
+    Both estimators provide the same fields and methods. With
+    `estimator="2sls"` and `cov_type="dk"`, `overid_*` are `None` and
+    `c_stat()` is not available.
 
     Note:
         Users normally do not construct this directly; it is returned
         by `FEIV.fit()`.
     """
 
-    def __init__(self, raw: _lib.FEIVResult, x_endog: list[str]) -> None:
+    def __init__(self, raw: _lib.FEIVResult) -> None:
         self._raw = raw
-        self._x_endog = list(x_endog)
 
     def __repr__(self) -> str:
         return results_repr(type(self).__name__, self._raw)
@@ -357,12 +378,38 @@ class FEIVResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
+    def residuals(self) -> pl.Series:
         """Structural residuals, in observation order: the
         within-transformed `y` minus the within-transformed `X` times
         `β̂`, with the actual endogenous variables (not their
-        first-stage fitted values)."""
+        first-stage fitted values). This is the same as
+        `y - Xβ̂ - α̂`, with the estimated fixed effects `α̂`
+        subtracted, so it is on the scale of `y` but `y - Xβ̂` is not
+        equal to it.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:
@@ -404,13 +451,40 @@ class FEIVResults:
         return self._raw.cov_type
 
     @property
-    def dk_bandwidth_used(self) -> int | None:
+    def dk_bandwidth_used(self) -> float | None:
         """Driscoll-Kraay bandwidth actually used: the explicit
         `dk_bandwidth` if given, otherwise the value chosen automatically,
         `floor(4 * (t / 100) ** (2 / 9))` where `t` is the number of
-        unique time periods in `FEIVOptions.dk_time`. `None` unless
-        `cov_type="dk"`."""
+        unique time periods in `FEIVOptions.dk_time`. With
+        `dk_kernel="qs"` it is not the last lag used: it scales the
+        weights of all `t - 1` lags (0 uses lag 0 only). It is a
+        `float` even when the value is a whole number, whatever the
+        kernel. `None` unless `cov_type="dk"`."""
         return self._raw.dk_bandwidth_used
+
+    @property
+    def dk_kernel_used(self) -> str | None:
+        """Driscoll-Kraay kernel actually used: `"bartlett"` (also when
+        `dk_kernel` was not given), `"parzen"` or `"qs"` (quadratic
+        spectral). `None` unless `cov_type="dk"`."""
+        return self._raw.dk_kernel_used
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` actually used. Set when
+        `cov_type="cluster"` (then `stat_df` is `G - 1` for
+        `estimator="2sls"`) or, for `estimator="gmm"` with `gmm_type`
+        `"two_step"`, `"iterated"` or `"cue"`, `gmm_weight_type="cluster"`
+        (both share `cluster`, so the value is the same); `None`
+        otherwise."""
+        return self._raw.n_clusters
+
+    @property
+    def cluster_used(self) -> str | None:
+        """Name of the cluster column actually used (the `cluster`
+        option). Set under the same condition as `n_clusters`; `None`
+        otherwise."""
+        return self._raw.cluster_used
 
     @property
     def estimator(self) -> Literal["2sls", "gmm"]:
@@ -421,9 +495,9 @@ class FEIVResults:
     @property
     def gmm_type(
         self,
-    ) -> Literal["one_step", "two_step", "iterated"] | None:
+    ) -> Literal["one_step", "two_step", "iterated", "cue"] | None:
         """GMM estimation type actually used (normalized to lowercase):
-        `"one_step"`, `"two_step"` or `"iterated"`. `None` for
+        `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None` for
         `estimator="2sls"`."""
         return self._raw.gmm_type
 
@@ -438,19 +512,33 @@ class FEIVResults:
         return self._raw.gmm_weight_type
 
     @property
+    def windmeijer(self) -> bool:
+        """Whether the Windmeijer (2005) correction was applied.
+
+        When `True`, `cov_params` (and so the standard errors, test
+        statistics, p-values, confidence intervals and the overall Wald
+        test) includes the correction. Always `False` for `estimator="2sls"`. The
+        coefficients and the Hansen J statistic are the same with and
+        without it."""
+        return self._raw.windmeijer
+
+    @property
     def n_iter(self) -> int:
         """Number of GMM estimations actually run, counting the initial
         estimate: 1 for `"one_step"`, 2 for `"two_step"`, at most
-        `gmm_max_iter` for `"iterated"`. `1` for `estimator="2sls"`,
-        which is a closed-form, non-iterative estimator."""
+        `gmm_max_iter` for `"iterated"`; the number of optimizer
+        iterations for `"cue"` (`2` for an exactly identified model,
+        where no optimization is run). `1` for `estimator="2sls"`, which
+        is a closed-form, non-iterative estimator."""
         return self._raw.n_iter
 
     @property
     def converged(self) -> bool:
         """Whether the iteration converged. Only meaningful for
-        `gmm_type="iterated"`; always `True` for `"one_step"`,
-        `"two_step"` and `estimator="2sls"`, which never check
-        convergence."""
+        `gmm_type="iterated"` and `"cue"`; always `True` for
+        `"one_step"`, `"two_step"` and `estimator="2sls"`, which never
+        check convergence, and for `"cue"` with an exactly identified
+        model, where no optimization is run."""
         return self._raw.converged
 
     @property
@@ -526,16 +614,13 @@ class FEIVResults:
         Computed the same way for both `estimator="2sls"` and
         `estimator="gmm"`.
         """
-        stats = self._raw.weak_instrument_f_statistics
-        return {name: stats[name] for name in self._x_endog}
+        return self._raw.weak_instrument_f_statistics
 
     @property
     def weak_instrument_f_df_num(self) -> int | None:
         """Numerator degrees of freedom of the weak-instrument F
         statistics (the number of excluded instruments; the same for
-        every endogenous variable). The type allows `None`, but the value
-        is always an integer, because `x_endog` always has at least one
-        variable."""
+        every endogenous variable)."""
         return self._raw.weak_instrument_f_df_num
 
     @property
@@ -543,42 +628,69 @@ class FEIVResults:
         """Denominator degrees of freedom of the weak-instrument F
         statistics (residual degrees of freedom of the first-stage
         regressions after the absorbed fixed effects; the same for every
-        endogenous variable). The type allows `None`, but the value is
-        always an integer, because `x_endog` always has at least one
-        variable."""
+        endogenous variable)."""
         return self._raw.weak_instrument_f_df_denom
+
+    @property
+    def overid_test(self) -> Literal["sargan", "hansen_j"] | None:
+        """Which test `overid_statistic` holds.
+
+        `"sargan"` or `"hansen_j"`, the formula used and not the value:
+        with `estimator="gmm"` it is always `"hansen_j"`, even where the
+        statistic equals the Sargan statistic (a classical weight or
+        `gmm_type="one_step"`). With `estimator="2sls"` it is `"sargan"`
+        for `cov_type="classical"` and `"hansen_j"` for the other
+        covariances, except `"dk"` (no test, `None`).
+
+        `None` exactly when `overid_statistic` is `None`.
+        """
+        return self._raw.overid_test
 
     @property
     def overid_statistic(self) -> float | None:
         """Overidentification test statistic, computed from the
-        within-transformed data: Sargan for `estimator="2sls"`, Hansen J
-        for `estimator="gmm"`.
+        within-transformed data.
 
-        The Sargan statistic is always under the classical
-        (homoskedastic) formula, with the error variance `e'e / (n -
-        n_absorbed)` (`n_absorbed` is the number of absorbed
-        fixed-effect parameters), regardless of `cov_type`.
+        With `estimator="2sls"` it follows `cov_type`:
 
-        The Hansen J statistic is computed at the estimate. Its
-        covariance of the moment conditions follows the weight actually
-        used (`gmm_weight_type`; the classical weight for
-        `gmm_type="one_step"`). With the classical weight the error
-        variance is `e'e / (n - n_absorbed)` like the Sargan statistic;
-        the robust and cluster weights are not adjusted. The cluster
-        weight needs no adjustment when every column of `effects` is
-        nested in the clusters (for example one-way effects clustered by
-        the entity, or by a coarser column). With an effect that crosses
-        the clusters, such as a time effect in a two-way model, that
-        holds only approximately, and not at all for clusters that cross
-        the entities (for example the time periods). The robust weight
-        makes the test over-reject on a short panel.
+        - `"classical"`: the Sargan statistic, which assumes
+          homoskedastic, uncorrelated errors, with the error variance
+          `e'e / (n - n_abs)` (`n_abs` is the number of absorbed
+          fixed-effect parameters).
+        - `"hc1"`, `"hc2"`, `"hc3"`: the Hansen J statistic with the
+          robust weight matrix, evaluated at the GMM estimate that uses
+          this weight matrix. The three give the same value.
+        - `"cluster"`: the same with the cluster weight matrix.
+        - `"dk"`: not computed (`None`).
 
-        `None` when just-identified (`len(instruments) ==
-        len(x_endog)`, degrees of freedom 0). This is the only case in
-        which it is `None`: the weight matrix of the Sargan statistic does
-        not depend on `cov_type`, so there is no singular-weight case, and
-        with `estimator="gmm"` a singular weight matrix makes `fit()`
-        raise an error instead of returning `None`.
+        These Hansen J statistics equal those of `estimator="gmm"` with
+        `gmm_type="two_step"` and the corresponding `gmm_weight_type`.
+
+        With `estimator="gmm"` it is the Hansen J statistic computed at
+        the estimate, with the covariance of the moment conditions of
+        the weight actually used (`gmm_weight_type`; the classical one
+        for `gmm_type="one_step"`).
+
+        With either estimator, for the classical and robust weights the
+        covariance of the moment conditions is multiplied by
+        `n / (n - n_abs)` to account for the absorbed fixed effects; the
+        cluster weight is not adjusted.
+        On a short panel, prefer the cluster weight (`cov_type="cluster"`
+        or `gmm_weight_type="cluster"`, with `cluster`), because the test
+        with the robust weight does not allow for correlation over time and
+        is not in general robust to heteroskedasticity. See Definitions:
+        FEIV for when the cluster weight needs no adjustment.
+
+        `None` when just identified (`len(instruments) ==
+        len(x_endog)`, degrees of freedom 0). With `estimator="2sls"` it
+        is also `None` with `cov_type="dk"`, and when the weight matrix
+        of the covariance is singular (the fit still succeeds). That
+        always happens with `cov_type="cluster"` when the number of
+        clusters is smaller than the number of exogenous regressors plus
+        excluded instruments, and it can happen rarely for numerical
+        reasons, for example with nearly collinear regressors. With
+        `estimator="gmm"` a singular weight matrix makes `fit()` raise
+        an error instead.
         """
         return self._raw.overid_statistic
 
@@ -586,8 +698,7 @@ class FEIVResults:
     def overid_p_value(self) -> float | None:
         """P-value of the overidentification test.
 
-        `None` under the same conditions as `overid_statistic`, which
-        are the same for `estimator="2sls"` and `estimator="gmm"`.
+        `None` under the same conditions as `overid_statistic`.
         """
         return self._raw.overid_p_value
 
@@ -595,8 +706,7 @@ class FEIVResults:
     def overid_df(self) -> int | None:
         """Degrees of freedom of the chi-squared overidentification test
         (`len(instruments) - len(x_endog)`). `None` under the same
-        conditions as `overid_statistic`, which are the same for
-        `estimator="2sls"` and `estimator="gmm"`."""
+        conditions as `overid_statistic`."""
         return self._raw.overid_df
 
     @property
@@ -684,8 +794,10 @@ class FEIVResults:
             A dictionary keyed by endogenous variable name, in the order
             of `x_endog`; the values are the first-stage `FEResults`.
         """
-        stages = self._raw.first_stage()
-        return {name: FEResults(stages[name]) for name in self._x_endog}
+        return {
+            name: FEResults(raw)
+            for name, raw in self._raw.first_stage().items()
+        }
 
     def fixed_effects(self) -> dict[str, dict[str, float]]:
         """The fixed effects themselves (`α_i` for the first column of
@@ -699,9 +811,9 @@ class FEIVResults:
         `FEResults.fixed_effects()`.
 
         This is a post-estimation computation: it is never done by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()` and estimates the model again on every call, so it costs
-        about as much as `fit()`. The coefficients are those of the
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and estimates the model again on every call, so
+        it costs about as much as `fit()`. The coefficients are those of the
         estimator used (`estimator="2sls"` or `estimator="gmm"`).
 
         Returns:
@@ -726,8 +838,9 @@ class FEIVResults:
         autocorrelated errors use `kleibergen_paap()` or `effective_f()`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()` and estimates the model again on every call.
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and estimates the model again on every call, so
+        it costs about as much as `fit()`.
 
         It depends on the first stage only, so it is the same for
         `estimator="2sls"` and `estimator="gmm"`.
@@ -749,15 +862,16 @@ class FEIVResults:
 
         Robust versions of the Cragg-Donald analysis. The covariance of
         the first-stage scores follows the `cov_type` (and `cluster`,
-        `dk_time`, `dk_bandwidth`) of the options passed to `fit()`, so
-        with `cov_type="classical"` the rk Wald F equals the
+        `dk_time`, `dk_bandwidth`, `dk_kernel`) of the options passed
+        to `fit()`, so with `cov_type="classical"` the rk Wald F equals the
         Cragg-Donald statistic. The rk LM statistic tests that the first
         stage is underidentified. The result has no critical values; for
         one endogenous variable use `effective_f()`.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()` and estimates the model again on every call.
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and estimates the model again on every call, so
+        it costs about as much as `fit()`.
 
         Available with both estimators: it follows `cov_type`, not the
         GMM weight.
@@ -784,18 +898,19 @@ class FEIVResults:
         A weak-instrument statistic for one endogenous variable that is
         valid under heteroskedasticity, clustering and autocorrelation.
         The covariance follows the `cov_type` (and `cluster`, `dk_time`,
-        `dk_bandwidth`) of the options passed to `fit()`; with
+        `dk_bandwidth`, `dk_kernel`) of the options passed to `fit()`; with
         `cov_type="classical"` it equals the Cragg-Donald statistic.
         With one or two excluded instruments, prefer the simplified
         critical values (see `EffectiveFResult`). Available with both
         estimators: it follows `cov_type`, not the GMM weight. The bias
-        bounds of the critical values describe two-stage least squares,
+        bounds of the critical values describe 2SLS,
         so with `estimator="gmm"` read the statistic as a measure of
         instrument strength, not as a bound on the GMM bias.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to
-        `fit()` and estimates the model again on every call.
+        `fit()`. It re-reads the variables from the copy of the data
+        kept at `fit()` and estimates the model again on every call, so
+        it costs about as much as `fit()`.
 
         Args:
             alpha: Level of the critical values, strictly between 0 and
@@ -829,8 +944,9 @@ class FEIVResults:
         exogenous, and whether excluded instruments in `instruments` are
         uncorrelated with the error. The model is estimated by two-step
         GMM on the within-transformed data with and without the tested
-        moment conditions. The statistic is the difference of the two
-        Hansen J statistics. Under the null that the tested moment
+        moment conditions (by continuously updated GMM for
+        `gmm_type="cue"`, see below). The statistic is the difference of
+        the two Hansen J statistics. Under the null that the tested moment
         conditions are valid, it is chi-squared distributed. The test is
         conditional: the remaining instruments are taken as valid. Both J
         statistics use the same estimate of the covariance of the moment
@@ -839,35 +955,47 @@ class FEIVResults:
 
         With `estimator="gmm"`, the covariance of the moment conditions
         follows `gmm_weight_type` (grouped by `cluster` for the cluster
-        weight) when `gmm_type` is `"two_step"` or `"iterated"`, and is the
-        classical one for `gmm_type="one_step"`, which has no weight
-        type. It does not depend on `cov_type`, `gmm_max_iter` or
-        `gmm_tol`, and a model fitted with `gmm_type="one_step"` or
-        `"iterated"` gets the two-step statistic.
+        weight) when `gmm_type` is `"two_step"`, `"iterated"` or `"cue"`, and
+        is the classical one for `gmm_type="one_step"`, which has no weight
+        type. It does not depend on `cov_type`. For `gmm_type="two_step"`
+        and `"iterated"` it does not depend on `gmm_max_iter` or `gmm_tol`
+        either, and a model fitted with `gmm_type="one_step"` or
+        `"iterated"` gets the two-step statistic. For `gmm_type="cue"`
+        both J statistics are minima of the continuously updated
+        objective, found with the same `gmm_max_iter` and `gmm_tol` (the
+        restricted one capped at its value at the full-model estimate,
+        since the minimization is local); if either minimization does not
+        converge, the statistic is undefined and the call raises a
+        `ComputationError`.
 
         With `estimator="2sls"`, which has no weight choice, the
         covariance follows `cov_type`: the classical one for
         `"classical"`, the robust one for `"hc1"`, `"hc2"` and `"hc3"`
         (the small-sample corrections of those types do not apply to the
-        weight), and the one grouped by `cluster` (by default the first
-        column of `effects`) for `"cluster"`. `cov_type="dk"` has no
-        corresponding weight matrix, so the statistic is not available;
-        use another `cov_type` or `estimator="gmm"`.
+        weight), and the one grouped by `cluster` for `"cluster"`.
+        `cov_type="dk"` has no corresponding weight matrix, so the
+        statistic is not available; use another `cov_type` or
+        `estimator="gmm"`.
 
-        As for the Hansen J statistic, only the classical weight is
-        adjusted by `n - n_absorbed` for the absorbed fixed effects. The
-        cluster weight needs no adjustment when every column of `effects`
-        is nested in the clusters, but only approximately when an effect
-        crosses the clusters and not at all for clusters that cross the
-        entities (for example the time periods), and with a robust
-        weight on a short panel the statistic over-rejects. With
-        `estimator="2sls"` the default `cov_type="cluster"` (clusters
-        nested in the entities) is the safe choice on a short panel.
+        As for the Hansen J statistic, the classical and robust weights
+        are adjusted for the absorbed fixed effects (the covariance of the
+        moment conditions is multiplied by `n / (n - n_abs)`) and the
+        cluster weight is not. The cluster weight needs no adjustment when
+        every column of `effects` is nested in the clusters. This holds
+        only approximately when an effect crosses the clusters, and it
+        does not hold for clusters that cross the entities (for example
+        the time periods). With the robust weight on a short panel the
+        statistic is not in general robust to heteroskedasticity. With
+        `estimator="2sls"` and one-way effects, `cov_type="cluster"` with
+        `cluster` set to the entity column is the safe choice on a short
+        panel.
 
         This is a post-estimation diagnostic: it is never computed by
-        `fit()`. It re-reads the variables from the data passed to `fit()`
-        (keep that data unchanged) and estimates the model again on every
-        call.
+        `fit()`. It re-reads the variables from the copy of the data kept at
+        `fit()` and estimates the model again on every call (twice
+        by two-step GMM, or by two numerical minimizations with
+        `gmm_type="cue"`), and costs about as much as `fit()`, or more
+        with `gmm_type="cue"`.
 
         Args:
             variables: Names from `x_endog` whose exogeneity is tested.

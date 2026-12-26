@@ -3,7 +3,7 @@
 //!
 //! 現状の唯一の利用者はnonlinear系統の完全/準完全分離の検出（`nonlinear::separation`）で、
 //! 「変数が数個〜数十個・制約が数百本程度」の小さなLPを何度も解く用途に特化している。
-//! 変数が数十個でも数値的に破綻しないことをテストで固定している（k=30まで）。LPの
+//! 変数が数十個でも数値的に破綻しないことをテストで固定している（変数51個まで）。LPの
 //! 解き方を差し替えられるよう、利用側は[`LinearProgramSolver`]トレイトだけに依存する。
 //! 自前の密な単体法[`DenseSimplex`]を、将来外部のLPクレートによる実装へ置き換えるときは、
 //! トレイトの実装を1つ足して既定の実装を切り替えるだけでよい（利用側の変更は不要）。
@@ -307,6 +307,7 @@ fn extract_solution(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
     use faer::linalg::solvers::Solve;
 
     fn solve(objective: &[f64], rows: &[Vec<f64>], rhs: &[f64], bound: f64) -> Vec<f64> {
@@ -328,14 +329,22 @@ mod tests {
 
     #[test]
     fn without_constraints_the_solution_is_the_box_corner_matching_the_objective_signs() {
-        let x = solve(&[2.0, -3.0, 0.5], &[], &[], 1.0);
-        assert_eq!(x, vec![1.0, -1.0, 1.0]);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "without_constraints_the_solution_is_the_box_corner_matching_the_objective_signs",
+            || {
+                let x = solve(&[2.0, -3.0, 0.5], &[], &[], 1.0);
+                assert_eq!(x, vec![1.0, -1.0, 1.0]);
+            },
+        );
     }
 
     #[test]
     fn respects_the_bound_value() {
-        let x = solve(&[1.0, -1.0], &[], &[], 2.5);
-        assert_eq!(x, vec![2.5, -2.5]);
+        within_timeout(NUMERIC_TEST_LIMIT, "respects_the_bound_value", || {
+            let x = solve(&[1.0, -1.0], &[], &[], 2.5);
+            assert_eq!(x, vec![2.5, -2.5]);
+        });
     }
 
     /// 比が`RATIO_TIE_TOLERANCE`（`1e-15`）より大きく、`1e-12`より小さく違う2行では、比の小さい
@@ -345,108 +354,162 @@ mod tests {
     /// 終わる。厳密解は小さい比の`rhs_perturbation(0)/6`。
     #[test]
     fn ratio_test_does_not_merge_ratios_that_differ_at_the_perturbation_scale() {
-        let rows = vec![vec![6.0], vec![7.47]];
-        let x = solve(&[1.0], &rows, &[0.0, 0.0], 1.0);
-        let expected = rhs_perturbation(0) / 6.0;
-        assert!(
-            (x[0] - expected).abs() < 1e-13,
-            "x={:e}, expected={expected:e}",
-            x[0]
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "ratio_test_does_not_merge_ratios_that_differ_at_the_perturbation_scale",
+            || {
+                let rows = vec![vec![6.0], vec![7.47]];
+                let x = solve(&[1.0], &rows, &[0.0, 0.0], 1.0);
+                let expected = rhs_perturbation(0) / 6.0;
+                assert!(
+                    (x[0] - expected).abs() < 1e-13,
+                    "x={:e}, expected={expected:e}",
+                    x[0]
+                );
+            },
         );
     }
 
     #[test]
     fn solves_a_simple_constrained_problem() {
-        // max x + y  s.t. x + y <= 1.5, |x|,|y| <= 1  → 最適値1.5
-        let x = solve(&[1.0, 1.0], &[vec![1.0, 1.0]], &[1.5], 1.0);
-        assert!((dot(&[1.0, 1.0], &x) - 1.5).abs() < 1e-9);
-        assert!(x.iter().all(|v| v.abs() <= 1.0 + 1e-9));
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "solves_a_simple_constrained_problem",
+            || {
+                // max x + y  s.t. x + y <= 1.5, |x|,|y| <= 1  → 最適値1.5
+                let x = solve(&[1.0, 1.0], &[vec![1.0, 1.0]], &[1.5], 1.0);
+                assert!((dot(&[1.0, 1.0], &x) - 1.5).abs() < 1e-9);
+                assert!(x.iter().all(|v| v.abs() <= 1.0 + 1e-9));
+            },
+        );
     }
 
     #[test]
     fn solves_a_degenerate_cone_problem_without_cycling() {
-        // 錐制約（右辺が全て0）: -x <= 0, -y <= 0, x - y <= 0 → 0 <= x <= y <= 1。
-        // max x の最適解は x = y = 1。
-        let rows = vec![vec![-1.0, 0.0], vec![0.0, -1.0], vec![1.0, -1.0]];
-        let x = solve(&[1.0, 0.0], &rows, &[0.0, 0.0, 0.0], 1.0);
-        assert!((x[0] - 1.0).abs() < 1e-9);
-        assert!((x[1] - 1.0).abs() < 1e-9);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "solves_a_degenerate_cone_problem_without_cycling",
+            || {
+                // 錐制約（右辺が全て0）: -x <= 0, -y <= 0, x - y <= 0 → 0 <= x <= y <= 1。
+                // max x の最適解は x = y = 1。
+                let rows = vec![vec![-1.0, 0.0], vec![0.0, -1.0], vec![1.0, -1.0]];
+                let x = solve(&[1.0, 0.0], &rows, &[0.0, 0.0, 0.0], 1.0);
+                assert!((x[0] - 1.0).abs() < 1e-9);
+                assert!((x[1] - 1.0).abs() < 1e-9);
+            },
+        );
     }
 
     #[test]
     fn returns_the_origin_when_the_cone_contains_only_the_origin() {
-        // x <= 0 かつ -x <= 0 のとき x = 0 のみが許容。
-        let x = solve(&[1.0], &[vec![1.0], vec![-1.0]], &[0.0, 0.0], 1.0);
-        assert!(x[0].abs() < 1e-9);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "returns_the_origin_when_the_cone_contains_only_the_origin",
+            || {
+                // x <= 0 かつ -x <= 0 のとき x = 0 のみが許容。
+                let x = solve(&[1.0], &[vec![1.0], vec![-1.0]], &[0.0, 0.0], 1.0);
+                assert!(x[0].abs() < 1e-9);
+            },
+        );
     }
 
     #[test]
     fn handles_duplicate_constraint_rows() {
-        let rows = vec![vec![1.0, 1.0]; 5];
-        let x = solve(&[1.0, 1.0], &rows, &[1.0; 5], 1.0);
-        assert!((dot(&[1.0, 1.0], &x) - 1.0).abs() < 1e-9);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "handles_duplicate_constraint_rows",
+            || {
+                let rows = vec![vec![1.0, 1.0]; 5];
+                let x = solve(&[1.0, 1.0], &rows, &[1.0; 5], 1.0);
+                assert!((dot(&[1.0, 1.0], &x) - 1.0).abs() < 1e-9);
+            },
+        );
     }
 
     #[test]
     fn returns_an_empty_solution_for_zero_variables() {
-        let x = solve(&[], &[], &[], 1.0);
-        assert!(x.is_empty());
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "returns_an_empty_solution_for_zero_variables",
+            || {
+                let x = solve(&[], &[], &[], 1.0);
+                assert!(x.is_empty());
+            },
+        );
     }
 
     #[test]
     fn rejects_a_negative_right_hand_side() {
-        let err = DenseSimplex
-            .maximize(&BoxBoundedLp {
-                objective: &[1.0],
-                constraint_rows: &[vec![1.0]],
-                rhs: &[-1.0],
-                bound: 1.0,
-            })
-            .unwrap_err();
-        assert_eq!(err, LpError::OriginInfeasible);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "rejects_a_negative_right_hand_side",
+            || {
+                let err = DenseSimplex
+                    .maximize(&BoxBoundedLp {
+                        objective: &[1.0],
+                        constraint_rows: &[vec![1.0]],
+                        rhs: &[-1.0],
+                        bound: 1.0,
+                    })
+                    .unwrap_err();
+                assert_eq!(err, LpError::OriginInfeasible);
+            },
+        );
     }
 
     #[test]
     fn rejects_inconsistent_dimensions() {
-        let err = DenseSimplex
-            .maximize(&BoxBoundedLp {
-                objective: &[1.0, 1.0],
-                constraint_rows: &[vec![1.0]],
-                rhs: &[0.0],
-                bound: 1.0,
-            })
-            .unwrap_err();
-        assert_eq!(err, LpError::DimensionMismatch);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "rejects_inconsistent_dimensions",
+            || {
+                let err = DenseSimplex
+                    .maximize(&BoxBoundedLp {
+                        objective: &[1.0, 1.0],
+                        constraint_rows: &[vec![1.0]],
+                        rhs: &[0.0],
+                        bound: 1.0,
+                    })
+                    .unwrap_err();
+                assert_eq!(err, LpError::DimensionMismatch);
 
-        let err = DenseSimplex
-            .maximize(&BoxBoundedLp {
-                objective: &[1.0],
-                constraint_rows: &[vec![1.0]],
-                rhs: &[0.0, 0.0],
-                bound: 1.0,
-            })
-            .unwrap_err();
-        assert_eq!(err, LpError::DimensionMismatch);
+                let err = DenseSimplex
+                    .maximize(&BoxBoundedLp {
+                        objective: &[1.0],
+                        constraint_rows: &[vec![1.0]],
+                        rhs: &[0.0, 0.0],
+                        bound: 1.0,
+                    })
+                    .unwrap_err();
+                assert_eq!(err, LpError::DimensionMismatch);
+            },
+        );
     }
 
     #[test]
     fn rejects_non_finite_input_and_invalid_bound() {
-        for (objective, bound) in [
-            (f64::NAN, 1.0),
-            (1.0, f64::INFINITY),
-            (1.0, 0.0),
-            (1.0, -1.0),
-        ] {
-            let err = DenseSimplex
-                .maximize(&BoxBoundedLp {
-                    objective: &[objective],
-                    constraint_rows: &[],
-                    rhs: &[],
-                    bound,
-                })
-                .unwrap_err();
-            assert_eq!(err, LpError::InvalidInput);
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "rejects_non_finite_input_and_invalid_bound",
+            || {
+                for (objective, bound) in [
+                    (f64::NAN, 1.0),
+                    (1.0, f64::INFINITY),
+                    (1.0, 0.0),
+                    (1.0, -1.0),
+                ] {
+                    let err = DenseSimplex
+                        .maximize(&BoxBoundedLp {
+                            objective: &[objective],
+                            constraint_rows: &[],
+                            rhs: &[],
+                            bound,
+                        })
+                        .unwrap_err();
+                    assert_eq!(err, LpError::InvalidInput);
+                }
+            },
+        );
     }
 
     /// 頂点列挙による全探索（`k`個の有効な制約を選んで連立方程式を解き、許容解のうち目的関数最大のもの）。
@@ -502,39 +565,45 @@ mod tests {
 
     #[test]
     fn matches_brute_force_vertex_enumeration_on_random_problems() {
-        let mut rng = Lcg(12345);
-        for trial in 0..200 {
-            let k = 2 + trial % 2; // 2または3変数
-            let m = 3 + trial % 5;
-            let objective: Vec<f64> = (0..k).map(|_| rng.next_unit()).collect();
-            let rows: Vec<Vec<f64>> = (0..m)
-                .map(|_| (0..k).map(|_| rng.next_unit()).collect())
-                .collect();
-            // 半分は右辺が全て0の錐制約（退化）、残りは非負の乱数。
-            let rhs: Vec<f64> = (0..m)
-                .map(|_| {
-                    if trial % 2 == 0 {
-                        0.0
-                    } else {
-                        rng.next_unit().abs()
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "matches_brute_force_vertex_enumeration_on_random_problems",
+            || {
+                let mut rng = Lcg(12345);
+                for trial in 0..200 {
+                    let k = 2 + trial % 2; // 2または3変数
+                    let m = 3 + trial % 5;
+                    let objective: Vec<f64> = (0..k).map(|_| rng.next_unit()).collect();
+                    let rows: Vec<Vec<f64>> = (0..m)
+                        .map(|_| (0..k).map(|_| rng.next_unit()).collect())
+                        .collect();
+                    // 半分は右辺が全て0の錐制約（退化）、残りは非負の乱数。
+                    let rhs: Vec<f64> = (0..m)
+                        .map(|_| {
+                            if trial % 2 == 0 {
+                                0.0
+                            } else {
+                                rng.next_unit().abs()
+                            }
+                        })
+                        .collect();
+                    let x = solve(&objective, &rows, &rhs, 1.0);
+                    let got = dot(&objective, &x);
+                    let want = brute_force_optimum(&objective, &rows, &rhs, 1.0);
+                    assert!(
+                        (got - want).abs() < 1e-8,
+                        "trial {trial}: simplex {got} vs brute force {want}"
+                    );
+                    // 返った解自体も許容解であること。
+                    for (row, &b) in rows.iter().zip(&rhs) {
+                        assert!(
+                            dot(row, &x) <= b + 1e-9,
+                            "trial {trial}: constraint violated"
+                        );
                     }
-                })
-                .collect();
-            let x = solve(&objective, &rows, &rhs, 1.0);
-            let got = dot(&objective, &x);
-            let want = brute_force_optimum(&objective, &rows, &rhs, 1.0);
-            assert!(
-                (got - want).abs() < 1e-8,
-                "trial {trial}: simplex {got} vs brute force {want}"
-            );
-            // 返った解自体も許容解であること。
-            for (row, &b) in rows.iter().zip(&rhs) {
-                assert!(
-                    dot(row, &x) <= b + 1e-9,
-                    "trial {trial}: constraint violated"
-                );
-            }
-            assert!(x.iter().all(|v| v.abs() <= 1.0 + 1e-9));
-        }
+                    assert!(x.iter().all(|v| v.abs() <= 1.0 + 1e-9));
+                }
+            },
+        );
     }
 }

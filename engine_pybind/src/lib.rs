@@ -8,11 +8,14 @@ use pyo3::prelude::*;
 
 use iv::common::{IVOptions, IVResult};
 use linear::ols::{
-    BreuschGodfreyTestOutput, BreuschPaganTestOutput, OLSOptions, OLSResult, WhiteTestOutput,
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, DurbinWatsonTestOutput, JarqueBeraTestOutput,
+    OLSOptions, OLSResult, ResetTestOutput, WhiteTestOutput,
 };
 use linear::wls::{WLSOptions, WLSResult};
-use nonlinear::common::MarginalEffectsResult;
+use nonlinear::common::{MarginalEffectsResult, OrderedMarginalEffectsResult};
 use nonlinear::logit::{LogitOptions, LogitResult};
+use nonlinear::ordered_logit::{OrderedLogitOptions, OrderedLogitResult};
+use nonlinear::ordered_probit::{OrderedProbitOptions, OrderedProbitResult};
 use nonlinear::probit::{ProbitOptions, ProbitResult};
 use nonlinear::tobit::{
     CensoringFitCategoryResult, CensoringFitCheckResult, TobitOptions, TobitResult,
@@ -131,6 +134,76 @@ fn fit_logit(
         columns.extend(options.data_columns());
         let data = select_columns(data, "data", &columns)?;
         nonlinear::logit::fit(py, data, y, x, &options)
+    })
+}
+
+/// Entry point for OrderedLogit estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `x`, and (if specified) cluster columns.
+/// y : str
+///     Column name of the dependent variable. Its values must be whole numbers that
+///     code from 3 to 30 ordered categories as consecutive integers; anything else
+///     raises `ValidationError`.
+/// x : list[str]
+///     Column names of the independent variables.
+/// options : OrderedLogitOptions
+///     Estimation options.
+#[pyfunction]
+fn fit_ordered_logit(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    x: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<OrderedLogitResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let y = extract_column_name(y, "y")?;
+        let x = extract_column_list(x, "x")?;
+        let options: OrderedLogitOptions = extract_options(options, "options")?;
+        let mut columns: Vec<String> = vec![y.clone()];
+        columns.extend(x.iter().cloned());
+        columns.extend(options.data_columns());
+        let data = select_columns(data, "data", &columns)?;
+        nonlinear::ordered_logit::fit(py, data, y, x, &options)
+    })
+}
+
+/// Entry point for OrderedProbit estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `x`, and (if specified) cluster columns.
+/// y : str
+///     Column name of the dependent variable. Its values must be whole numbers that
+///     code from 3 to 30 ordered categories as consecutive integers; anything else
+///     raises `ValidationError`.
+/// x : list[str]
+///     Column names of the independent variables.
+/// options : OrderedProbitOptions
+///     Estimation options.
+#[pyfunction]
+fn fit_ordered_probit(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    x: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<OrderedProbitResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let y = extract_column_name(y, "y")?;
+        let x = extract_column_list(x, "x")?;
+        let options: OrderedProbitOptions = extract_options(options, "options")?;
+        let mut columns: Vec<String> = vec![y.clone()];
+        columns.extend(x.iter().cloned());
+        columns.extend(options.data_columns());
+        let data = select_columns(data, "data", &columns)?;
+        nonlinear::ordered_probit::fit(py, data, y, x, &options)
     })
 }
 
@@ -427,7 +500,8 @@ fn _restore_pickled(
         restore_by_kind!(
             kind_name.as_str(), py, state, mismatch();
             OLSOptions, OLSResult, WLSOptions, WLSResult, LogitOptions, LogitResult, MarginalEffectsResult,
-            ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
+            OrderedLogitOptions, OrderedLogitResult, OrderedProbitOptions, OrderedProbitResult,
+            OrderedMarginalEffectsResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
             IVOptions, IVResult, FEOptions, FEResult, FEIVOptions, FEIVResult, REOptions, REResult,
         )
     })
@@ -447,6 +521,9 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<WhiteTestOutput>()?;
     m.add_class::<BreuschPaganTestOutput>()?;
     m.add_class::<BreuschGodfreyTestOutput>()?;
+    m.add_class::<JarqueBeraTestOutput>()?;
+    m.add_class::<ResetTestOutput>()?;
+    m.add_class::<DurbinWatsonTestOutput>()?;
     m.add_function(wrap_pyfunction!(fit_wls, m)?)?;
     m.add_class::<WLSOptions>()?;
     m.add_class::<WLSResult>()?;
@@ -454,6 +531,13 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<LogitOptions>()?;
     m.add_class::<LogitResult>()?;
     m.add_class::<MarginalEffectsResult>()?;
+    m.add_class::<OrderedMarginalEffectsResult>()?;
+    m.add_function(wrap_pyfunction!(fit_ordered_logit, m)?)?;
+    m.add_class::<OrderedLogitOptions>()?;
+    m.add_class::<OrderedLogitResult>()?;
+    m.add_function(wrap_pyfunction!(fit_ordered_probit, m)?)?;
+    m.add_class::<OrderedProbitOptions>()?;
+    m.add_class::<OrderedProbitResult>()?;
     m.add_function(wrap_pyfunction!(fit_probit, m)?)?;
     m.add_class::<ProbitOptions>()?;
     m.add_class::<ProbitResult>()?;

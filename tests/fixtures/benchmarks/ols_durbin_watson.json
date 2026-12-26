@@ -1,0 +1,195 @@
+{
+  "synthetic": {
+    "baseline": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657018,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:48.887353+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "baseline_no_intercept": {
+      "n_obs": 500,
+      "statistic": 0.6777865143438074,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:48.908594+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": false,
+        "time_column": null
+      }
+    },
+    "baseline_k1": {
+      "n_obs": 500,
+      "statistic": 1.8397589157690437,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:48.921724+00:00",
+        "formula": "y ~ x1",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "small_n": {
+      "n_obs": 20,
+      "statistic": 1.288362421798175,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:48.940708+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "high_variance": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657018,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:48.957156+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "heteroskedastic": {
+      "n_obs": 500,
+      "statistic": 2.146388084961665,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:48.974191+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "autocorrelated": {
+      "n_obs": 500,
+      "statistic": 0.7211110694797784,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:48.999305+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "autocorrelated_no_intercept": {
+      "n_obs": 500,
+      "statistic": 0.4167446358372821,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:49.024277+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": false,
+        "time_column": null
+      }
+    },
+    "moderate_multicollinearity": {
+      "n_obs": 500,
+      "statistic": 2.167867642865702,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:49.040986+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "high_condition_number": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657018,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:49.057432+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "scale_variance_mild": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657004,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:49.074166+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "many_regressors": {
+      "n_obs": 500,
+      "statistic": 1.8778069020859873,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:49.137065+00:00",
+        "formula": "y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15 + x16 + x17 + x18 + x19 + x20",
+        "include_intercept": true,
+        "time_column": null
+      }
+    },
+    "outlier_regressor": {
+      "n_obs": 500,
+      "statistic": 2.037345868636992,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:49.163279+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true,
+        "time_column": null
+      }
+    }
+  },
+  "wooldridge": {
+    "phillips": {
+      "n_obs": 56,
+      "statistic": 0.8014823206513212,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.durbin_watson",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T03:01:49.188128+00:00",
+        "formula": "inf ~ unem",
+        "include_intercept": true,
+        "time_column": "year"
+      }
+    }
+  },
+  "_meta": {
+    "method": "ols_durbin_watson",
+    "generated_at": "2026-12-12T03:01:49.188200+00:00",
+    "primary_reference": "statsmodels.stats.stattools.durbin_watson",
+    "statsmodels_version": "0.15.0",
+    "note": "統計量のみ（statsmodelsにp値は無い）。合成データは行順を時間順として扱い、wooldridge.phillipsはyear昇順に並べた時系列。"
+  }
+}

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import polars as pl
 import pytest
-from _assertions import assert_close
+from _assertions import assert_close, assert_dict_close
 from _cross_method_helpers import (
     FE_DF_RESID_ONE_WAY,
     FE_DF_RESID_TWO_WAY,
@@ -36,6 +36,10 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     REOptions,
     Tobit,
@@ -44,6 +48,21 @@ from econometricsmodels import (
 from scipy import stats as sps
 
 NORMAL_P_VALUE = TOLERANCES["stat_dist_normal_p_value"]
+_TOL = TOLERANCES["stat_dist"]
+
+
+def _assert_p_values_from(res, survival) -> None:
+    """`p_values`が、各`test_stats`から両側`2 * survival(|stat|)`で計算し直した値と一致する。"""
+    assert_dict_close(
+        res.p_values,
+        {
+            name: 2.0 * float(survival(abs(stat)))
+            for name, stat in res.test_stats.items()
+        },
+        "p_values",
+        rtol=_TOL["rtol_p_value"],
+        atol=0.0,
+    )
 
 
 def _check_t(res, df_expected: int) -> None:
@@ -52,9 +71,7 @@ def _check_t(res, df_expected: int) -> None:
     assert set(res.test_stats) == set(res.params)
     # p値も`stat_df`のt分布から再計算できる（`stat_df`の値だけでなく、
     # 実際にp値の計算へその自由度が使われていることまで固定する）。
-    for name, t in res.test_stats.items():
-        p = 2.0 * sps.t.sf(abs(t), res.stat_df)
-        assert p == pytest.approx(res.p_values[name], rel=1e-8)
+    _assert_p_values_from(res, lambda t: sps.t.sf(t, res.stat_df))
 
 
 def _check_normal(res) -> None:
@@ -105,6 +122,27 @@ def test_tobit_uses_normal(panel_df):
     )
 
 
+@pytest.mark.parametrize("cov_type", ["classical", "cluster"])
+@pytest.mark.parametrize(
+    ("model", "options_cls"),
+    [
+        (OrderedLogit, OrderedLogitOptions),
+        (OrderedProbit, OrderedProbitOptions),
+    ],
+    ids=["OrderedLogit", "OrderedProbit"],
+)
+def test_ordered_uses_normal_for_slopes_and_cutpoints(
+    panel_df, model, options_cls, cov_type
+):
+    """閾値にも傾きと同じz検定を使い、`cluster`でも自由度`G-1`のt分布にしない。"""
+    options = options_cls(cov_type=cov_type, cluster="entity")
+    if cov_type != "cluster":
+        options = options_cls(cov_type=cov_type)
+    res = model(panel_df, y="y_ord", x=["x1", "x2"], options=options).fit()
+    assert set(res.cutpoint_names) <= set(res.test_stats)
+    _check_normal(res)
+
+
 @pytest.mark.parametrize(
     ("estimator", "dist"), [("2sls", "t"), ("gmm", "normal")]
 )
@@ -147,8 +185,14 @@ def test_fe_classical_uses_t_with_panel_residual_df(panel_df):
 
 
 def test_fe_cluster_uses_g_minus_one_df(panel_df):
-    """FEの既定`cov_type`は`"cluster"`（entity単位）で、自由度は`G-1`。"""
-    res = FE(panel_df, y="y", x=["x1", "x2"], effects=["entity"]).fit()
+    """FEの`cov_type="cluster"`は、自由度が`G-1`。"""
+    res = FE(
+        panel_df,
+        y="y",
+        x=["x1", "x2"],
+        effects=["entity"],
+        options=FEOptions(cov_type="cluster", cluster="entity"),
+    ).fit()
     _check_t(res, N_ENTITIES - 1)
 
 
@@ -180,8 +224,8 @@ def test_fe_iv_classical_uses_t_with_panel_residual_df(panel_df):
 
 
 def test_fe_iv_cluster_uses_g_minus_one_df(panel_df):
-    """FEIVの既定`cov_type`は`"cluster"`（entity単位）で、自由度は`G-1`。"""
-    res = _fe_iv(panel_df)
+    """FEIVの`cov_type="cluster"`は、自由度が`G-1`。"""
+    res = _fe_iv(panel_df, cov_type="cluster", cluster="entity")
     _check_t(res, N_ENTITIES - 1)
     assert res.wald_df_denom == N_ENTITIES - 1
 
@@ -198,6 +242,7 @@ def test_fe_iv_gmm_uses_normal_and_chi2(panel_df, cov_type):
     options = FEIVOptions(
         estimator="gmm",
         cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
         dk_time="time" if cov_type == "dk" else None,
     )
     res = FEIV(
@@ -210,13 +255,15 @@ def test_fe_iv_gmm_uses_normal_and_chi2(panel_df, cov_type):
         options=options,
     ).fit()
     _check_normal(res)
-    for name, z in res.test_stats.items():
-        p = 2.0 * sps.norm.sf(abs(z))
-        assert p == pytest.approx(res.p_values[name], rel=1e-8)
+    _assert_p_values_from(res, sps.norm.sf)
     assert res.wald_dist == "chi2"
     assert res.wald_df_denom is None
-    assert res.wald_p_value == pytest.approx(
-        sps.chi2.sf(res.wald_statistic, res.wald_df_num), rel=1e-8
+    assert_close(
+        res.wald_p_value,
+        float(sps.chi2.sf(res.wald_statistic, res.wald_df_num)),
+        "wald_p_value",
+        rtol=_TOL["rtol_p_value"],
+        atol=0.0,
     )
 
 
@@ -229,8 +276,14 @@ def test_re_classical_uses_t_with_residual_df(panel_df):
 
 
 def test_re_cluster_uses_g_minus_one_df(panel_df):
-    """REの既定`cov_type`は`"cluster"`（entity単位）で、自由度は`G-1`。"""
-    res = RE(panel_df, y="y", x=["x1", "x2"], effects=["entity"]).fit()
+    """REの`cov_type="cluster"`は、自由度が`G-1`。"""
+    res = RE(
+        panel_df,
+        y="y",
+        x=["x1", "x2"],
+        effects=["entity"],
+        options=REOptions(cov_type="cluster", cluster="entity"),
+    ).fit()
     _check_t(res, N_ENTITIES - 1)
 
 
@@ -250,9 +303,7 @@ def test_test_stats_are_consistent_with_stat_df_for_t_dist(panel_df):
 
     options = OLSOptions(cov_type="cluster", cluster="entity")
     res = OLS(panel_df, y="y", x=["x1", "x2"], options=options).fit()
-    for name, t in res.test_stats.items():
-        p = 2.0 * sps.t.sf(abs(t), res.stat_df)
-        assert p == pytest.approx(res.p_values[name], rel=1e-8)
+    _assert_p_values_from(res, lambda t: sps.t.sf(t, res.stat_df))
 
 
 # ── FE/REのstat_dfをcov_typeごとに網羅する ────────────────────────────
@@ -261,7 +312,7 @@ def test_test_stats_are_consistent_with_stat_df_for_t_dist(panel_df):
 #
 # `stat_df`は`cluster`のとき`G-1`、`dk`のとき`T-1`（時点数）、それ以外
 # （`classical`/`hc1`〜`hc3`）は`df_resid`。`G`は`cluster`列のクラスター数で、
-# 既定（`cluster`省略）ではentity数だが、他の列を指定すればそのクラスター数になる。
+# entityの列を指定すればentity数、他の列を指定すればそのクラスター数になる。
 
 
 @pytest.mark.parametrize("two_way", [False, True])
@@ -354,7 +405,7 @@ def test_re_dk_uses_t_minus_one_of_the_time_column(panel_df, time, n_periods):
             FE_DF_RESID_TWO_WAY,
         ),
         ("fe", {"cov_type": "hc2", "two_way": True}, FE_DF_RESID_TWO_WAY),
-        ("fe", {"cov_type": "cluster"}, N_ENTITIES - 1),
+        ("fe", {"cov_type": "cluster", "cluster": "entity"}, N_ENTITIES - 1),
         ("fe", {"cov_type": "cluster", "cluster": "grp"}, N_GROUPS - 1),
         ("fe", {"cov_type": "cluster", "cluster": "coarse"}, N_COARSE - 1),
         ("fe", {"cov_type": "cluster", "cluster": "time"}, N_PERIODS - 1),
@@ -375,7 +426,7 @@ def test_re_dk_uses_t_minus_one_of_the_time_column(panel_df, time, n_periods):
         ),
         ("re", {"cov_type": "classical"}, RE_DF_RESID),
         ("re", {"cov_type": "hc1"}, RE_DF_RESID),
-        ("re", {"cov_type": "cluster"}, N_ENTITIES - 1),
+        ("re", {"cov_type": "cluster", "cluster": "entity"}, N_ENTITIES - 1),
         ("re", {"cov_type": "cluster", "cluster": "grp"}, N_GROUPS - 1),
         ("re", {"cov_type": "cluster", "cluster": "coarse"}, N_COARSE - 1),
         ("re", {"cov_type": "cluster", "cluster": "time"}, N_PERIODS - 1),
@@ -394,12 +445,17 @@ def test_confidence_interval_uses_stat_df_critical_value(
     crit = sps.t.ppf(0.5 + confidence_level / 2.0, res.stat_df)
     for row in res.params_table():
         half = crit * row["std_error"]
-        assert row["conf_lower"] == pytest.approx(
-            row["param"] - half, rel=1e-8
-        )
-        assert row["conf_upper"] == pytest.approx(
-            row["param"] + half, rel=1e-8
-        )
+        for side, want in (
+            ("conf_lower", row["param"] - half),
+            ("conf_upper", row["param"] + half),
+        ):
+            assert_close(
+                row[side],
+                want,
+                f"{row['param_name']}/{side}",
+                rtol=_TOL["rtol_conf_int"],
+                atol=0.0,
+            )
 
 
 # ── 不均衡パネル・不均衡クラスター ────────────────────────────────────

@@ -54,6 +54,7 @@ from scipy import stats
 
 from benchmark.common import imbalanced_cluster_groups
 from benchmark.common.dgp import hac_auto_lag
+from benchmark.iv.constants import CARD_INSTRUMENTS, CARD_X_ENDOG, CARD_Y
 from benchmark.iv.datasets import (
     scenario_instruments,
     scenario_x_exog,
@@ -592,8 +593,8 @@ def test_hac_follows_the_time_column_not_the_row_order(frame) -> None:
 
 _CARD = {
     "x_exog": ["exper", "expersq", "black", "south", "smsa", "smsa66"],
-    "x_endog": ["educ"],
-    "instruments": ["nearc2", "nearc4"],
+    "x_endog": CARD_X_ENDOG,
+    "instruments": CARD_INSTRUMENTS,
 }
 
 
@@ -607,9 +608,9 @@ def test_card_endogeneity_of_education_matches_linearmodels(
     card, weight
 ) -> None:
     result = _fit(
-        card, _CARD, estimator="gmm", setting=weight, y="lwage"
-    ).c_stat(variables=["educ"])
-    reference = _lm_c_stat(card, _CARD, weight, ["educ"], y="lwage")
+        card, _CARD, estimator="gmm", setting=weight, y=CARD_Y
+    ).c_stat(variables=CARD_X_ENDOG)
+    reference = _lm_c_stat(card, _CARD, weight, CARD_X_ENDOG, y=CARD_Y)
     _CLOSE(result.statistic, float(reference.stat), weight)
     _CLOSE(result.p_value, float(reference.pval), weight)
 
@@ -619,11 +620,9 @@ def test_card_orthogonality_of_one_instrument_matches_the_rebuilt_reference(
     card, weight
 ) -> None:
     result = _fit(
-        card, _CARD, estimator="gmm", setting=weight, y="lwage"
+        card, _CARD, estimator="gmm", setting=weight, y=CARD_Y
     ).c_stat(instruments=["nearc2"])
-    reference = _rebuilt(
-        card, _CARD, weight, instruments=["nearc2"], y="lwage"
-    )
+    reference = _rebuilt(card, _CARD, weight, instruments=["nearc2"], y=CARD_Y)
     _assert_matches(result, reference, f"card/{weight}")
     # 外した後は丁度識別（内生変数1個に操作変数1個）なのでJ_cは0。
     assert result.j_without_tested == 0.0
@@ -635,7 +634,7 @@ def test_card_regions_as_unbalanced_clusters(card) -> None:
         _CARD,
         estimator="gmm",
         setting="cluster",
-        y="lwage",
+        y=CARD_Y,
         cluster="region",
     )
     reference = _rebuilt(
@@ -643,7 +642,7 @@ def test_card_regions_as_unbalanced_clusters(card) -> None:
         _CARD,
         "cluster",
         instruments=["nearc2"],
-        y="lwage",
+        y=CARD_Y,
         cluster="region",
     )
     _assert_matches(
@@ -654,7 +653,7 @@ def test_card_regions_as_unbalanced_clusters(card) -> None:
     )
     # 地域は9グループで、内生変数を加えると10列になるため定義できない。
     with raises_error("C_STATISTIC_UNDEFINED"):
-        res.c_stat(variables=["educ"])
+        res.c_stat(variables=CARD_X_ENDOG)
 
 
 # ── 推定量・オプションへの依存 ────────────────────────────────────────
@@ -930,3 +929,61 @@ def test_the_types_are_checked_before_the_values(frame) -> None:
 def test_arguments_are_keyword_only(frame) -> None:
     with pytest.raises(TypeError):
         _result(frame).c_stat(["endog1"])  # type: ignore[misc]
+
+
+# ── `fit()`の`cov_type`との関係 ─────────────────────────────────
+
+
+def _fit_with_cov_type(
+    frame: pl.DataFrame, *, gmm_type: str, weight: str, cov_type: str
+):
+    """`cov_type`と重みの列（`cluster`・`hac_time`）を別々に指定した`gmm`のfit。"""
+    options = IVOptions(
+        estimator="gmm",
+        gmm_type=gmm_type,
+        gmm_weight_type=weight if gmm_type != "one_step" else None,
+        cov_type=cov_type,
+        cluster=_CLUSTER if "cluster" in (cov_type, weight) else None,
+        hac_lags=_LAGS if "hac" in (cov_type, weight) else None,
+        hac_time=ROW_TIME if "hac" in (cov_type, weight) else None,
+    )
+    return IV(frame, y="y", options=options, **_TWO).fit()
+
+
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
+@pytest.mark.parametrize("weight", ["robust", "cluster", "hac"])
+@pytest.mark.parametrize("cov_type", ["hc1", "cluster", "hac"])
+def test_gmm_c_stat_does_not_depend_on_the_fits_cov_type(
+    frame, gmm_type, weight, cov_type
+) -> None:
+    """重み行列を持つGMMの`c_stat()`は`gmm_weight_type`だけで決まり、`cov_type`には依らない。
+
+    `c_stat()`はこのとき`cov_type`の列（`cluster`・`hac_time`）を読まない。`cov_type`が既定
+    （classical）のfitと、統計量・自由度・Jが一致すること。
+    """
+    expected = _fit_with_cov_type(
+        frame, gmm_type=gmm_type, weight=weight, cov_type="classical"
+    ).c_stat(variables=["endog1"])
+    actual = _fit_with_cov_type(
+        frame, gmm_type=gmm_type, weight=weight, cov_type=cov_type
+    ).c_stat(variables=["endog1"])
+
+    assert actual.statistic == expected.statistic
+    assert actual.df == expected.df
+    assert actual.j_with_tested == expected.j_with_tested
+    assert actual.j_without_tested == expected.j_without_tested
+
+
+@pytest.mark.parametrize("cov_type", ["cluster", "hac"])
+def test_one_step_gmm_c_stat_follows_the_fits_cov_type(
+    frame, cov_type
+) -> None:
+    """重み行列を持たない`one_step`は、重みを`cov_type`の系統から決める（列も`cov_type`から読む）。"""
+    classical = _fit_with_cov_type(
+        frame, gmm_type="one_step", weight="classical", cov_type="classical"
+    ).c_stat(variables=["endog1"])
+    other = _fit_with_cov_type(
+        frame, gmm_type="one_step", weight="classical", cov_type=cov_type
+    ).c_stat(variables=["endog1"])
+
+    assert other.statistic != classical.statistic

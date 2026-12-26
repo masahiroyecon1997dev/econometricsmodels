@@ -1,81 +1,56 @@
-//! 固定効果つきGMM（FE-GMM）の推定量`FeGmmEstimator`の点推定。
+//! 固定効果つきGMM（FE-GMM）の推定量`FeGmmEstimator`。
 //!
-//! 固定効果を除いた（within変換した）データへのGMMで、構造式
-//! `y = X_exog β_exog + X_endog β_endog + 固定効果 + ε`を推定する。モーメント条件は
-//! `E[z̃_it ε̃_it] = 0`（`Z̃ = [x̃_exog, z̃]`、`z̃`は変換後の操作変数）。入力（`FeIvInput`）・固定効果の方向
-//! （`FeEffects`）・within変換は`FeTwoSlsEstimator`と共有する（`prepare.rs`）。定数項は持たない。
-//!
-//! # 範囲
-//!
-//! 点推定（係数・構造残差・点推定に使った重み行列`S`・反復回数・収束）、`cov_type`別の標準誤差・
-//! z統計量・p値・信頼区間・傾き係数の同時Wald χ²検定、R²（within・between・overall）、Hansen J過剰識別検定、
-//! 第一段階・弱操作変数診断（部分F・Cragg-Donald・Kleibergen-Paap・有効F）・Wu-Hausman内生性検定、
-//! 固定効果自体の復元（`fixed_effects()`）。第一段階・弱操作変数診断・Wu-Hausmanは第一段階（と最小二乗の補助回帰）
-//! だけに依存し、GMMの点推定にも重みにも依らない（`cov_type`は`fit`のもの）。同じデータ・`cov_type`なら
-//! `FeTwoSlsEstimator`と同じ値になる（`common/`の共有実装）。
-//! 内生性・操作変数の直交性の検定（C統計量）は、推定量のメソッドではなく独立した事後診断の関数
-//! `fe_gmm_c_statistic`（`gmm/c_statistic.rs`）で、`fit()`では計算しない。
+//! 構造式`y = X_exog β_exog + X_endog β_endog + 固定効果 + ε`を、固定効果を除いた（within変換した）データへの
+//! GMMで推定する（モーメント条件`E[z̃_it ε̃_it] = 0`、`Z̃ = [x̃_exog, z̃]`。定数項は持たない）。入力
+//! （`FeIvInput`）・固定効果の方向・前段・第一段階・弱操作変数診断・Wu-Hausmanは`FeTwoSlsEstimator`と共有する
+//! （`common/`）。診断は第一段階だけに依存するので、同じデータ・`cov_type`なら2SLSと同じ値になる。
+//! C統計量は事後診断の関数`fe_gmm_c_statistic`で、`fit()`では計算しない。
+//! 定義式は`docs/methods/fe_iv.md`、判断とその理由は`docs/spec/fe-iv-spec.md`3.5節。
 //!
 //! # `fit`のパイプライン
 //!
-//! 1. 設定値の検査: `confidence_level` → `max_iter` → `tol`（交互射影）→ `gmm_type`を共有の`GmmType`に直し
-//!    `gmm_max_iter` → `gmm_tol`の範囲を検証する（`GmmType::validate`）。
-//! 2. `FeTwoSlsEstimator`と同じ前段（`prepare_within`）: 操作変数の数・singleton・定数列の検査、全列の
-//!    within変換（1回だけ）、自由度の検証（`n > k + neffects`、`n > l + neffects`）、変換後に分散が
-//!    残らない列の検査。
-//! 3. 重み行列の検証（`weight_type`が`Cluster`のとき、クラスター数`G`と操作変数の数`l`の関係。
-//!    `iv::gmm`と同じ`shared::gmm_weight::validate_weight_type`）。重みは`FeWeightType`（`Classical`・`Robust`・`Cluster`）で、
-//!    行単位のNewey-Westの重み（`Hac`）は型に無い。
+//! 1. 設定値の検査: `confidence_level` → `max_iter` → `tol`（交互射影） → `gmm_type`を共有の`GmmType`に直して
+//!    `gmm_max_iter` → `gmm_tol`（`GmmType::validate`）。
+//! 2. 前段（`prepare_within`）: 操作変数の数・singleton・定数列の検査、全列のwithin変換（1回だけ）、自由度の
+//!    検証、変換後に分散が残らない列の検査。
+//! 3. 重み行列の検証（`iv::gmm`と同じ`validate_weight_type`。`FeWeightType`に`Hac`は無い）、続けて`cov_type`の
+//!    要件（`check_cov_requirements`。点推定の特異行列・完全適合・非収束より先に返す）。
 //! 4. 初期推定`W₀ = (Z̃'Z̃)⁻¹`（2SLSと同じ点推定）。構造残差が丸め誤差の範囲で0なら完全適合。
-//! 5. 方式（`OneStep`・`TwoStep`・`Iterated`）に応じて「直前の残差から`S`を作り直して再推定」を繰り返す
-//!    （`shared::gmm_iteration::gmm_iterate`。`iv::gmm`と同じコア）。
-//! 6. 標準誤差: `cov_type`に応じたモーメント条件の分散`Ω̂`（`panel_moment_covariance`）を作り、サンドイッチ
-//!    `B⁻¹(X̃'Z̃WΩ̂WZ̃'X̃)B⁻¹`（`B = X̃'Z̃WZ̃'X̃`、`W = S_used⁻¹`は点推定に使った重み。
-//!    `shared::gmm::GmmSolution::covariance`。白色化した`Z̃`から作った`Ω̃`を渡す）を求める。`cov_type`と重みは独立の選択で、一般形を常に使う。
-//!    正規分布の推論表と、傾き係数の同時Wald χ²検定（自由度`k`）を計算する。
-//! 7. R²: 構造残差ベース。within = `1 − e'e/ỹ'ỹ`、between・overallは`β̂`と実際の`X`で`FeEstimator`と同じ式。
-//! 8. Hansen J過剰識別検定（`len(instruments) > len(x_endog)`のとき。`gmm/hansen_j.rs`）。
-//! 9. 第一段階（内生変数ごと。`common/first_stage.rs`の`run_first_stages`。FE-2SLSと共有）・弱操作変数の部分F、
-//!    Wu-Hausman（`common/wu_hausman.rs`）。**点推定・共分散・Waldの後**に回す（GMMのエラーを先に返す）。点推定と
-//!    共分散に使った行列（`Z̃`・`X̃`・`ỹ`・`solution`・`Ω̃`）は、ピークメモリを増やさないよう第一段階の前に手放す。
-//!    第一段階が失敗する入力（内生変数を操作変数が完全に説明するなど）は、2SLSやIVのGMMと同じく
-//!    `stage=FIRST_STAGE`つきで`fit`全体を失敗させる。
+//! 5. 方式に応じた再推定（`shared::gmm_iteration::gmm_iterate`。`iv::gmm`と同じコア）。`Cue`は2段階まで回した
+//!    解を開始点に、`shared::gmm_cue`がwithin変換後の行列で`J(β)`を最小化する（`s_scale`は最適化に入れない）。
+//! 6. 共分散: `cov_type`のモーメント分散`Ω̂`（`panel_moment_covariance`）で一般形のサンドイッチを作り
+//!    （重みと`cov_type`は独立）、正規分布の推論表と傾き係数の同時Wald χ²検定を計算する。
+//! 7. R²（構造残差ベース）。
+//! 8. Hansen J過剰識別検定（過剰識別のとき。`gmm/hansen_j.rs`）。
+//! 9. 第一段階・部分F。**点推定の前**に回す（第一段階は点推定に依存しない）。共線な外生変数・操作変数を、
+//!    GMMの重みの`GMM_WEIGHT`より先に`stage=FIRST_STAGE`と`columns`つきで報告するため（FE-2SLS・`IV`と同じ）。
+//!    第一段階の失敗は`stage=FIRST_STAGE`つきで`fit`全体を失敗させる。内生変数どうしの完全な共線は、構造式の`X̃`の
+//!    ランク検査（完全な共線だけ。条件数が`5e7`を超えるだけでは弾かない）で`stage=SECOND_STAGE`つきで報告する（`GMM_BREAD`にしない）。Wu-Hausmanの補助回帰だけは構造式の
+//!    エラーが隠れないよう、共分散・Waldの後に回す。
 //!
 //! # `cov_type`と自由度
 //!
-//! `cov_type`は`FeTwoSlsEstimator`と同じ`FeCovType`（Classical・HC1〜HC3・Cluster・Dk）。`Ω̂`の小標本補正も
-//! FE-2SLSと同じ（`df_resid = n − k − neffects`、クラスターの`K`は`fe_cluster_k_correction`、
-//! DKは`T/(T−1)`と`K = df_model`）だが、`Ω̂`は変換後の操作変数`Z̃`のスコアに掛ける。HC2・HC3のレバレッジは
-//! `Z̃`の素のレバレッジに吸収した効果のレバレッジを足したもの（ダミーを操作変数に入れたときのハット行列の
-//! 対角と一致する）。推論は正規分布・χ²（`iv::gmm`と同じ。FE-2SLSのt・Fとは違う）で、クラスター数・時点数が
-//! `k`以下ならWald検定が定義できないので`FeTwoSlsEstimator`と同じ検証で弾く。
-//! `OneStep`と`Classical`重みの2段階・反復は2SLSと同じ係数で、`Classical`・`Hc1`・`Cluster`・`Dk`の共分散も
-//! `FeTwoSlsEstimator`と一致する（`Hc2`・`Hc3`は、`X̂`と`Z̃`でレバレッジが違うので一致しない）。
+//! `cov_type`は`FeTwoSlsEstimator`と同じ`FeCovType`で、`Ω̂`の小標本補正も同じ（変換後の操作変数`Z̃`の
+//! スコアに掛ける）。HC2・HC3のレバレッジは`Z̃`のレバレッジに吸収した効果の分を足す。推論は正規分布・χ²
+//! （FE-2SLSのt・Fと違う）。
 //!
 //! # `Robust`重みの限界
 //!
-//! within変換した誤差`ε̃_it`は個体内で相関し、`E[ε̃_it²]`が`σ_it²`だけでなく同じ個体の他の時点の
-//! `σ_is²`にも依存する（等分散でも`σ²(1 − 1/T)`に縮む）。`Robust`の`S = Σ ẽ²z̃z̃'`はこれを無視するので、
-//! 小`T`で偏る: `S`が過小になり、係数の効率性とHansen Jが影響を受ける（Hansen Jは等分散・iidの下でも
-//! 過剰に棄却する）。`Classical`の`S`は`σ̂²`の分母を`n − neffects`にして直せるが（Hansen J）、`Robust`は
-//! 不均一分散・個体内相関の下では同じ補正でも直らないので補正しない。係数の一致性は保たれる。固定効果つきの
-//! 既定の重みが個体でのクラスターなのはこのため。`Robust`は小`T`では勧めない。
+//! within変換した誤差は個体内で相関するので、`S = Σ ẽ²z̃z̃'`は小`T`で偏る（係数の一致性は保たれる）。小`T`では
+//! 勧めず、個体でのクラスター重みを使う（理由は`fe-iv-spec.md`3.5節）。
 //!
 //! # `s_used`の尺度とHansen J
 //!
-//! `S`は`n`で割らない生の和（`iv::gmm`と同じ）で、`Classical`・`OneStep`の`S`は`σ̂²・Z̃'Z̃`、`σ̂² = e'e/n`
-//! （`n`は観測数）。`s_used()`はこの点推定に使った`S`をそのまま返す。Hansen Jは`J = (Z̃'ẽ)'S⁻¹(Z̃'ẽ)`で、
-//! `Classical`・`OneStep`のときだけ`S`を`n/(n − neffects)`倍して`σ̂² = e'e/(n − neffects)`にする
-//! （within変換後の残差は`σ²(n − neffects)`程度しか持たず、`n`で割ると`J`が膨らんで小`T`で過剰に棄却する。
-//! FE-2SLSのSarganと同じ理由で、`Classical`重みの`J`はSarganに一致する）。`Robust`・`Cluster`の`S`は補正
-//! しない（`Cluster`は、クラスターが個体を含むとき（個体自身か、個体を入れ子に含むより粗い列）`Σ_t z̃ẽ = Σ_t z̃ε`
-//! （`z̃`は個体内で和0）で補正が要らない。個体と交差するクラスター（時点など）では成り立たない。`Robust`は上の
-//! とおり小`T`で偏り、`n/(n − neffects)`では直らない）。
+//! `s_used()`は点推定に使った`S`（`n`で割らない和。`Classical`・`OneStep`は`σ̂²Z̃'Z̃`、`σ̂² = e'e/n`）をそのまま
+//! 返す。Hansen Jは`Cluster`以外では`S`を`n/(n − neffects)`倍してから使う（`FeWeightType::s_scale`。点推定と
+//! 標準誤差は`S`の定数倍に依らない）。within残差は`σ²(n − neffects)`程度しか持たず、そのままでは小`T`で
+//! 過剰に棄却するため。`Classical`重みの`J`はFE-2SLSのSarganに一致する（`fe-iv-spec.md`3.5節）。
 //!
 //! # ファイル構成
 //!
 //! - `gmm/fit.rs`: `fit_fe_gmm`（上のパイプライン）
 //! - `gmm/hansen_j.rs`: `fe_hansen_j`（Hansen J検定）
+//! - `gmm/windmeijer.rs`: 2段階GMMの係数の分散共分散行列のWindmeijer補正
 //! - `gmm/c_statistic.rs`: `fe_gmm_c_statistic`（C統計量。事後診断。within変換し直して`shared::gmm_c_statistic`を呼ぶ。
 //!   2SLSの`c_stat()`も、`engine_pybind`が`cov_type`の系統から決めた`FeWeightType`で同じ関数を呼ぶ）
 //! - `gmm/gmm_type.rs`: `FeGmmType`・`FeWeightType`（推定方式と重みの種類。`Hac`を持たない）
@@ -92,15 +67,18 @@ use crate::panel::fe::{
     AbsorbedEffects, FeAbsorption, FeCovType, FeEffects, FeEstimator, FixedEffects,
 };
 use crate::shared::effective_f::EffectiveF;
+use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::KleibergenPaap;
+use crate::shared::overid_kind::OverIdKind;
 use crate::shared::weak_instruments::CraggDonald;
 
 mod c_statistic;
 mod fit;
 mod gmm_type;
 mod hansen_j;
+mod windmeijer;
 
-pub use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget};
+pub use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget, CueSettings};
 pub use c_statistic::fe_gmm_c_statistic;
 pub use gmm_type::{FeGmmType, FeWeightType};
 
@@ -111,6 +89,8 @@ pub struct FeGmmEstimator {
     effects: FeEffects,
     gmm_type: FeGmmType,
     cov_type: FeCovType,
+    /// `cov_params`にWindmeijer補正を使ったか。
+    windmeijer: bool,
     /// 係数名（`x_exog`、`x_endog`の順）。
     param_names: Vec<String>,
     /// 構造式の係数`β̂`（k, 1）。
@@ -125,7 +105,9 @@ pub struct FeGmmEstimator {
     df_resid: usize,
     /// 吸収した効果の次元ごとの水準数（`effects`の順）。
     n_groups: Vec<usize>,
-    dk_bandwidth_used: Option<usize>,
+    dk_bandwidth_used: Option<f64>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
+    n_clusters: Option<usize>,
     std_errors: Mat<f64>,
     cov_params: Mat<f64>,
     test_stats: Mat<f64>,
@@ -154,14 +136,14 @@ pub struct FeGmmEstimator {
 impl FeGmmEstimator {
     /// 固定効果つきGMMの点推定。契約はモジュールdocのパイプラインのとおり。
     ///
-    /// `raise_on_non_convergence`が`true`で`gmm_type`が`Iterated`のとき、`max_iter`回以内に係数が収束
+    /// `raise_on_non_convergence`が`true`で`gmm_type`が`Iterated`・`Cue`のとき、`max_iter`回以内に係数が収束
     /// しなければエラーにする（`false`なら`converged() == false`のまま返す）。`cov_type`は標準誤差の
     /// 種類（重みとは独立）、`confidence_level`は信頼区間の水準。
     ///
     /// # Errors
     /// - `confidence_level`が`(0, 1)`の範囲外なら`PanelError::WithinRegressionFailed`（吸収する次元の解決の次。他のどの検査より先。
     ///   続けて交互射影の`max_iter`・`tol`）
-    /// - `Iterated`の`max_iter`・`tol`が範囲外なら`CommonError::InvalidGmmMaxIter`・`InvalidGmmTol`
+    /// - `Iterated`・`Cue`の`max_iter`・`tol`が範囲外なら`CommonError::InvalidGmmMaxIter`・`InvalidGmmTol`
     ///   （`PanelError::Common`。交互射影の設定の次）
     /// - 操作変数が内生変数より少なければ`PanelError::InsufficientInstruments`
     /// - 2-wayで`effects`が1つなら`PanelError::TwoWayRequiresTime`
@@ -175,15 +157,17 @@ impl FeGmmEstimator {
     ///   `InsufficientClustersForWeightMatrix`（過剰識別は`G < l`、丁度識別は`G <= l`）
     /// - 重み行列・`X̃'Z̃W Z̃'X̃`が数値的に特異なら`CommonError::NearSingularMatrix`
     /// - `confidence_level`が`(0, 1)`の範囲外なら`PanelError::WithinRegressionFailed`（`FeTwoSlsEstimator`と同じ）
+    /// - `cov_type=Cluster`で`groups`が`None`なら`PanelError::ClusterColumnRequired`
     /// - `cov_type`の検証は`FeTwoSlsEstimator::fit`と同じ（クラスター数・時点数が`k`以下、2グループ退化、
     ///   DKのバンド幅など）。Wald χ²検定が数値的に定義できなければ`PanelError::WaldTestFailed`（`stage=OVERALL_WALD_TEST`。DKの`T <= k`も同じ段階）
     /// - Hansen Jの`S`が数値的に特異なら`CommonError::NearSingularMatrix`（点推定で反転成功済みなので到達しない）
     /// - 第一段階の推定・部分F統計量の失敗（内生変数を操作変数が完全に説明して`PerfectFit`、設計行列の特異など）は、
     ///   原因の`code`に`stage=FIRST_STAGE`を付けて返す。Wu-Hausmanの補助回帰が診断だけの理由（自由度不足・完全適合・
     ///   特異など）で定義できないときは`None`にして`fit`は失敗させず、それ以外の失敗は`stage=WU_HAUSMAN_REGRESSION`つき
-    ///   （FE-2SLSと同じ）。第一段階とWu-Hausmanは点推定・共分散・Waldの後に回すので、GMMのエラーが先に返る
+    ///   （FE-2SLSと同じ）。第一段階は点推定の前に回すので、共線な外生変数・操作変数と第一段階の完全適合はGMMのエラーより先に返る。
+    ///   内生変数どうしの共線は`stage=SECOND_STAGE`つきの`DESIGN_MATRIX_SINGULAR`。Wu-Hausmanは共分散・Waldの後に回す
     /// - 構造残差が丸め誤差の範囲で0なら`CommonError::PerfectFit`（完全適合。GMMに第二段階は無いので`stage`は付けない。`iv::gmm`と同じ）
-    /// - `Iterated`が収束せず`raise_on_non_convergence`なら`CommonError::GmmNonConvergence`
+    /// - `Iterated`・`Cue`が収束せず`raise_on_non_convergence`なら`CommonError::GmmNonConvergence`
     /// - 不均衡な2-wayと3次元以上で、交互射影が収束しなければ`PanelError::AbsorptionNotConverged`
     pub fn fit(
         input: FeIvInput,
@@ -226,6 +210,40 @@ impl FeGmmEstimator {
             cov_type,
             confidence_level,
             absorption,
+            false,
+            |_, _| (),
+        )
+        .map(|(estimator, _)| estimator)
+    }
+
+    /// [`Self::fit`]と同じ推定を、係数の分散共分散行列にWindmeijer（2005）補正を使って行う
+    /// （`FeGmmType::TwoStep`のみ。`docs/methods/fe_iv.md`）。点推定・Hansen J・C統計量・Wu-Hausman・
+    /// 弱操作変数診断は[`Self::fit`]と同じで、`cov_params`・標準誤差・検定統計量・信頼区間・全体Waldが
+    /// 補正済みの分散から計算される。小標本補正は補正なしと同じで、丸識別では一致する。
+    ///
+    /// 補正が定義される組み合わせは、`weight`が`Robust`・`Cluster`、`cov_type`が重みと対応するもの
+    /// （`Hc1`↔`Robust`、同じグループの`Cluster`↔`Cluster`）。利用者向けの検証は`engine_pybind`が行い、
+    /// ここへ届く不適合な組み合わせはRust APIの誤用で`INTERNAL_ERROR`。
+    ///
+    /// # Errors
+    /// [`Self::fit`]と同じ。
+    pub fn fit_with_windmeijer(
+        input: FeIvInput,
+        effects: FeEffects,
+        gmm_type: FeGmmType,
+        raise_on_non_convergence: bool,
+        cov_type: FeCovType,
+        confidence_level: f64,
+    ) -> Result<Self, PanelError> {
+        fit::fit_fe_gmm(
+            input,
+            effects,
+            gmm_type,
+            raise_on_non_convergence,
+            cov_type,
+            confidence_level,
+            &FeAbsorption::default(),
+            true,
             |_, _| (),
         )
         .map(|(estimator, _)| estimator)
@@ -240,8 +258,10 @@ impl FeGmmEstimator {
     /// 持つとピークメモリがその数に比例して増える。`consume`はそれを受け取って必要な量だけ残す
     /// （`engine_pybind`は`FEResult`に変える）。
     ///
+    /// `windmeijer`は[`Self::fit_with_windmeijer`]と同じ意味（`true`なら補正済みの分散）。
+    ///
     /// # Errors
-    /// [`Self::fit_with_absorption`]と同じ。
+    /// [`Self::fit_with_absorption`]と、`windmeijer`が`true`のとき[`Self::fit_with_windmeijer`]と同じ。
     #[allow(clippy::too_many_arguments)]
     pub fn fit_with_first_stages<T>(
         input: FeIvInput,
@@ -251,6 +271,7 @@ impl FeGmmEstimator {
         cov_type: FeCovType,
         confidence_level: f64,
         absorption: &FeAbsorption,
+        windmeijer: bool,
         consume: impl FnMut(&str, FeEstimator) -> T,
     ) -> Result<(Self, Vec<T>), PanelError> {
         fit::fit_fe_gmm(
@@ -261,6 +282,7 @@ impl FeGmmEstimator {
             cov_type,
             confidence_level,
             absorption,
+            windmeijer,
             consume,
         )
     }
@@ -315,12 +337,12 @@ impl FeGmmEstimator {
         &self.s_used
     }
 
-    /// 推定回数（`OneStep`は1、`TwoStep`は2、`Iterated`は実際の回数）。
+    /// 推定回数（`OneStep`は1、`TwoStep`は2、`Iterated`は実際の回数、`Cue`はオプティマイザの反復数で、丁度識別は最適化せず2）。
     pub fn n_iter(&self) -> i64 {
         self.n_iter
     }
 
-    /// 収束したか（`OneStep`・`TwoStep`は常に`true`）。
+    /// 収束したか（`OneStep`・`TwoStep`は常に`true`。丁度識別の`Cue`も最適化せず`true`）。
     pub fn converged(&self) -> bool {
         self.converged
     }
@@ -350,9 +372,24 @@ impl FeGmmEstimator {
         &self.cov_type
     }
 
+    /// `cov_params`にWindmeijer（2005）補正を使ったか。
+    pub fn windmeijer(&self) -> bool {
+        self.windmeijer
+    }
+
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。
-    pub fn dk_bandwidth_used(&self) -> Option<usize> {
+    pub fn dk_bandwidth_used(&self) -> Option<f64> {
         self.dk_bandwidth_used
+    }
+
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference()`は`G-1`）。`Cluster`以外は`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
+    }
+
+    /// `cov_type=Dk`のとき使われたカーネル。`Dk`以外は`None`。
+    pub fn dk_kernel_used(&self) -> Option<HacKernel> {
+        self.cov_type.dk_kernel()
     }
 
     /// 標準誤差 (k, 1)。
@@ -413,6 +450,12 @@ impl FeGmmEstimator {
     /// Hansen J過剰識別検定の統計量（`J = (Z̃'ẽ)'S⁻¹(Z̃'ẽ)`）。丁度識別・内生変数なしは`None`。
     pub fn hansen_j_statistic(&self) -> Option<f64> {
         self.hansen_j.map(|test| test.statistic)
+    }
+
+    /// 過剰識別検定の種類。GMMは常に`HansenJ`（古典重み・1段階でSargan統計量と値が一致しても式はHansen J）。
+    /// `hansen_j_statistic()`が`None`のときだけ`None`。
+    pub fn hansen_j_kind(&self) -> Option<OverIdKind> {
+        self.hansen_j.map(|_| OverIdKind::HansenJ)
     }
 
     /// Hansen J検定のp値（`χ²(df)`の上側確率）。丁度識別・内生変数なしは`None`。

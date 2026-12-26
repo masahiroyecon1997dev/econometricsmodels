@@ -14,12 +14,25 @@ from pathlib import Path
 
 import numpy as np
 
-from benchmark.common import freeze_scenarios, run_freeze_cli
-from benchmark.linear.constants import WIDE_BETA, WIDE_K
+from benchmark.common import (
+    DATA_DIR,
+    freeze_scenarios,
+    run_freeze_cli,
+)
+from benchmark.linear.constants import (
+    EXTREME_WEIGHT_ORDERS,
+    REGRESSOR_WEIGHT_COEFS,
+    WIDE_BETA,
+    WIDE_K,
+)
 from benchmark.linear.datasets import (
     SCENARIOS as SYNTHETIC_SCENARIOS,
 )
-from benchmark.linear.datasets import generate_linear_dataset
+from benchmark.linear.datasets import (
+    generate_linear_dataset,
+    with_extreme_weight,
+    with_regressor_weight,
+)
 
 # benchmark/linear/datasets.pyのSCENARIOS（全シナリオ、benchmark/linear/constants.pyの
 # NUMERIC_SCENARIOSにperfect_multicollinearity・
@@ -43,6 +56,28 @@ SYNTHETIC_BOUNDARY_DF1_SCENARIOS = ["baseline"]
 # データとして固定する。NUMERIC_SCENARIOSには入れない（数値フィクスチャJSONの
 # 対象ではなく、既存シナリオのrng呼び出し順にも影響しない）。
 SYNTHETIC_WIDE_SCENARIOS = ["baseline"]
+
+# WLSの「説明変数に依存し範囲の広い重み」シナリオ。wide（`SYNTHETIC_WIDE_SCENARIOS`）の
+# `weight`列だけを`exp(0.5*x1 - 0.5*x2)`に置き換えた専用データ
+# （`REGRESSOR_WEIGHT_COEFS`参照）。乱数を使わないので、wideのCSVも既存シナリオの
+# 乱数順序も変わらない。
+SYNTHETIC_REGRESSOR_WEIGHT_SCENARIOS = ["baseline"]
+
+
+# WLSの「極端な重み」シナリオ。baseline（既定のnとk）の`weight`列だけを1e-3〜1e3に
+# 置き換えた専用データ（`with_extreme_weight`参照）。乱数を使わないので、既存シナリオの乱数順序は
+# 変わらない。
+SYNTHETIC_EXTREME_WEIGHT_SCENARIOS = ["baseline"]
+
+
+def _generate_extreme_weight_dataset(scenario: str, **kwargs):
+    df, beta = generate_linear_dataset(scenario, **kwargs)
+    return with_extreme_weight(df, EXTREME_WEIGHT_ORDERS), beta
+
+
+def _generate_regressor_weight_dataset(scenario: str, **kwargs):
+    df, beta = generate_linear_dataset(scenario, **kwargs)
+    return with_regressor_weight(df, REGRESSOR_WEIGHT_COEFS), beta
 
 
 def freeze(output_dir: Path) -> None:
@@ -87,6 +122,27 @@ def freeze(output_dir: Path) -> None:
         k=WIDE_K,
         beta=np.array(WIDE_BETA),
     )
+    freeze_scenarios(
+        output_dir,
+        _generate_regressor_weight_dataset,
+        SYNTHETIC_REGRESSOR_WEIGHT_SCENARIOS,
+        "synthetic",
+        true_betas,
+        filename_suffix="_wide_regressor_weight",
+        key_suffix="_wide_regressor_weight",
+        n=100,
+        k=WIDE_K,
+        beta=np.array(WIDE_BETA),
+    )
+    freeze_scenarios(
+        output_dir,
+        _generate_extreme_weight_dataset,
+        SYNTHETIC_EXTREME_WEIGHT_SCENARIOS,
+        "synthetic",
+        true_betas,
+        filename_suffix="_extreme_weight",
+        key_suffix="_extreme_weight",
+    )
     (output_dir / "synthetic_true_beta.json").write_text(
         json.dumps(true_betas, indent=2)
     )
@@ -95,13 +151,7 @@ def freeze(output_dir: Path) -> None:
 if __name__ == "__main__":
     run_freeze_cli(
         freeze,
-        str(
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "benchmarks"
-            / "data"
-        ),
+        str(DATA_DIR),
         "wrote frozen linear datasets",
         description=__doc__,
     )

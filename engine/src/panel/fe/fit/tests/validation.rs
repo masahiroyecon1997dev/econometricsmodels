@@ -2,6 +2,7 @@
 
 use super::dk_bandwidth_zero;
 use super::dk_time_from;
+use super::fit_fe;
 use super::three_period_input;
 use super::three_period_time;
 use super::two_entity_input;
@@ -21,6 +22,7 @@ use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// 辞書順の`TimeKeys`（`FeCovType::Dk.time`に渡す）。
 fn lex_time(values: &[&str]) -> TimeKeys {
@@ -199,7 +201,8 @@ fn fe_estimator_fit_two_way_without_time_reports_requires_time_before_any_other_
             FeCovType::Hc2,
             FeCovType::Cluster { groups: None },
             FeCovType::Dk {
-                bandwidth: Some(100),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(100.0),
                 time: lex_time(&["1", "2", "3"]),
             },
         ]
@@ -215,7 +218,7 @@ fn fe_estimator_fit_two_way_without_time_reports_requires_time_before_any_other_
         )
         .unwrap();
 
-        let result = FeEstimator::fit(input, FeEffects::TwoWay, cov_type.clone(), 1.5);
+        let result = fit_fe(input, FeEffects::TwoWay, cov_type.clone(), 1.5);
 
         assert_eq!(
             result.unwrap_err(),
@@ -602,12 +605,10 @@ fn fe_estimator_fit_one_way_hac_with_single_time_period_is_rejected() {
     // （`resolve_dk_bandwidth`のNone分岐が`bandwidth=t_periods`を
     // 返しうる唯一のケース）。
     //
-    // DKの小標本補正を`(t_periods/(t_periods-1))×((n-1)/(n-K))`
-    // （fixestの`ssc()`、`t_periods`をclusterの`G`と同じ役割で使う）に変更した結果、
-    // `t_periods=1`は`t_periods/(t_periods-1)=1/0`が発散し計算が成立しなくなった
-    // （クラスターの`G=1`が`validate_cluster_groups`で拒否されるのと同じ理由）。
-    // `resolve_dk_bandwidth`が`PanelError::InsufficientDkPeriods`で早期に拒否する
-    // （`G/(G-1)`型の補正は`t_periods=1`で未定義になる）。
+    // DKの小標本補正`(t_periods/(t_periods-1))×((n-1)/(n-K))`（fixestの`ssc()`、`t_periods`を
+    // clusterの`G`と同じ役割で使う）は`t_periods=1`で`1/0`になり定義できない（クラスターの`G=1`が
+    // `validate_cluster_groups`で拒否されるのと同じ理由）。`resolve_dk_bandwidth`が
+    // `PanelError::InsufficientDkPeriods`で早期に拒否する。
     let entity = strings(&["a", "a", "b", "b", "c", "c"]);
     let time = strings(&["1", "1", "1", "1", "1", "1"]);
     let y = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
@@ -627,6 +628,7 @@ fn fe_estimator_fit_one_way_hac_with_single_time_period_is_rejected() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: dk_time,
         },
@@ -649,7 +651,8 @@ fn fe_estimator_fit_hac_rejects_periods_not_covering_slopes() {
         three_period_input(3, Some(&time)),
         FeEffects::OneWay,
         FeCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: dk_time,
         },
         0.95,
@@ -669,7 +672,8 @@ fn fe_estimator_fit_hac_counts_periods_from_time_override() {
         three_period_input(3, None),
         FeEffects::OneWay,
         FeCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(three_period_time()),
         },
         0.95,
@@ -723,7 +727,8 @@ fn fe_estimator_fit_hac_uses_resolved_dk_time_for_degeneracy_check() {
         four_by_two_input(&THREE_PERIOD_LABELS),
         FeEffects::OneWay,
         FeCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: lex_time(&TWO_PERIOD_LABELS),
         },
         0.95,
@@ -735,7 +740,8 @@ fn fe_estimator_fit_hac_uses_resolved_dk_time_for_degeneracy_check() {
         four_by_two_input(&TWO_PERIOD_LABELS),
         FeEffects::OneWay,
         FeCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: lex_time(&THREE_PERIOD_LABELS),
         },
         0.95,
@@ -762,9 +768,9 @@ fn fe_estimator_fit_cluster_rejects_degenerate_split_by_non_time_column() {
 #[test]
 fn fe_estimator_fit_two_way_cluster_by_entity_rejects_two_entity_panel() {
     // 2-wayのwithin変換は各時点内でも和をゼロにするため、エンティティ2つのパネルを
-    // entityでクラスタリング（`groups: None`＝既定）すると、全時点が2クラスターに
+    // entityでクラスタリング（`fit_fe`が`groups: None`をentityに置き換える）すると、全時点が2クラスターに
     // 1観測ずつになりクラスタースコアが恒等的にゼロになる（time方向の退化）。
-    let result = FeEstimator::fit(
+    let result = fit_fe(
         two_entity_input(),
         FeEffects::TwoWay,
         FeCovType::Cluster { groups: None },
@@ -780,7 +786,8 @@ fn fe_estimator_fit_two_way_hac_rejects_two_entity_split_override() {
         two_entity_input(),
         FeEffects::TwoWay,
         FeCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: lex_time(&["p", "p", "p", "p", "p", "q", "q", "q", "q", "q"]),
         },
         0.95,
@@ -800,7 +807,8 @@ fn fe_estimator_fit_hac_rejects_time_override_with_wrong_length() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(time[..n - 1].to_vec()),
         },
         0.95,
@@ -835,7 +843,8 @@ fn fe_estimator_fit_hac_rejects_bandwidth_out_of_range() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
-            bandwidth: Some(3),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(3.0),
             time: dk_time,
         },
         0.95,
@@ -843,7 +852,10 @@ fn fe_estimator_fit_hac_rejects_bandwidth_out_of_range() {
 
     assert_eq!(
         result.unwrap_err(),
-        PanelError::InvalidDkBandwidth { bandwidth: 3, t: 3 }
+        PanelError::InvalidDkBandwidth {
+            bandwidth: 3.0,
+            t: 3
+        }
     );
 }
 
@@ -865,7 +877,8 @@ fn fe_estimator_fit_hac_rejects_negative_bandwidth() {
         input,
         FeEffects::OneWay,
         FeCovType::Dk {
-            bandwidth: Some(-1),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(-1.0),
             time: dk_time,
         },
         0.95,
@@ -874,7 +887,7 @@ fn fe_estimator_fit_hac_rejects_negative_bandwidth() {
     assert_eq!(
         result.unwrap_err(),
         PanelError::InvalidDkBandwidth {
-            bandwidth: -1,
+            bandwidth: -1.0,
             t: 3
         }
     );
@@ -927,5 +940,23 @@ fn fe_estimator_fit_rejects_an_outcome_with_the_same_value_in_every_row() {
         PanelError::Common(CommonError::OutcomeConstant {
             column: "y".to_string()
         })
+    );
+}
+
+/// `cluster`の省略は`effects`の列で補わず、案内に`effects`の1つ目の列名を載せたエラーにする。
+#[test]
+fn a_cluster_covariance_without_groups_is_rejected() {
+    let result = FeEstimator::fit(
+        two_entity_input(),
+        FeEffects::OneWay,
+        FeCovType::Cluster { groups: None },
+        0.95,
+    );
+    assert_eq!(
+        result.unwrap_err(),
+        PanelError::ClusterColumnRequired {
+            setting: ClusterSetting::CovType,
+            example: "entity".to_string(),
+        }
     );
 }

@@ -8,8 +8,9 @@ use pyo3::prelude::*;
 
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_opt_float,
-    extract_strict_opt_int, extract_strict_opt_text, extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_bool,
+    extract_strict_opt_column, extract_strict_opt_float, extract_strict_opt_int,
+    extract_strict_opt_text, extract_strict_text,
 };
 
 /// Estimation options for FEIV (fixed effects instrumental variables, with two-stage least
@@ -20,11 +21,14 @@ use crate::shared::option_values::{
 /// Options by purpose:
 ///
 /// - Estimator: `estimator`.
-/// - GMM (with `estimator="gmm"` only): `gmm_type`; with `"two_step"` or `"iterated"` also
-///   `gmm_weight_type`; with `"iterated"` also `gmm_max_iter`, `gmm_tol` and
-///   `raise_on_non_convergence`.
+/// - GMM (with `estimator="gmm"` only): `gmm_type`; with `"two_step"`, `"iterated"` or
+///   `"cue"` also `gmm_weight_type`; with `"iterated"` or `"cue"` also `gmm_max_iter`,
+///   `gmm_tol` and `raise_on_non_convergence`.
+/// - GMM, `gmm_type="two_step"` with a "robust" or "cluster" `gmm_weight_type` and the
+///   matching `cov_type` only: `windmeijer` (the Windmeijer 2005 finite-sample correction
+///   of the standard errors).
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
-///   `"dk"` also `dk_time` (required) and `dk_bandwidth`. With `estimator="gmm"`, `cluster` is
+///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`. With `estimator="gmm"`, `cluster` is
 ///   also used by `gmm_weight_type="cluster"`.
 /// - Confidence intervals: `confidence_level`.
 /// - Removing the fixed effects of an unbalanced two-way model or of a model with
@@ -39,14 +43,20 @@ pub struct FEIVOptions {
     #[pyo3(get)]
     pub estimator: String,
 
-    /// Standard error type: one of "classical", "hc1", "hc2", "hc3", "cluster", "dk".
-    /// Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. With both estimators
+    /// Standard error type: one of "classical" (default), "hc1", "hc2", "hc3", "cluster",
+    /// "dk". Case-insensitive. Unlike OLS/WLS/IV, "hc0" is **not** supported. The default
+    /// assumes uncorrelated, homoskedastic errors; panel errors are usually correlated
+    /// within a group over time, and classical standard errors are then typically too
+    /// small, so consider `cov_type="cluster"` with `cluster`. With both estimators
     /// the first-stage regressions, the Wu-Hausman test and the diagnostics that depend on a
     /// covariance (`kleibergen_paap()` and `effective_f()`) follow it. With `estimator="2sls"`
-    /// it also sets the weight of `c_stat()`. With `estimator="gmm"` it is independent of
-    /// `gmm_weight_type` (the weight matrix of the point estimate): the sandwich covariance is
-    /// built from the weight matrix actually used and the moment variance of this type, and "hc2"
-    /// and "hc3" have not been compared with another implementation.
+    /// it also determines the overidentification test (`overid_*`) and the weight of `c_stat()`;
+    /// with "dk", `overid_*` is `None` and `c_stat()` raises `ValidationError`. With
+    /// `estimator="gmm"` it is independent of `gmm_weight_type` (the weight matrix of the
+    /// point estimate), except with `windmeijer=True`, which requires the two to match and
+    /// uses the corrected covariance instead of the sandwich. Otherwise the sandwich
+    /// covariance is built from the weight matrix actually used and the moment variance of
+    /// this type, and "hc2" and "hc3" have not been compared with another implementation.
     #[pyo3(get)]
     pub cov_type: String,
 
@@ -56,9 +66,10 @@ pub struct FEIVOptions {
     pub confidence_level: f64,
 
     /// Column name to use as the cluster group key, for `cov_type="cluster"` and, with
-    /// `estimator="gmm"`, for `gmm_weight_type="cluster"` (`gmm_type="two_step"` or
-    /// `"iterated"`). When `None`, the first column of `effects` is used automatically.
-    /// Specifying it when neither uses it raises `ValidationError`.
+    /// `estimator="gmm"`, for `gmm_weight_type="cluster"` (`gmm_type="two_step"`,
+    /// `"iterated"` or `"cue"`). Required when either is "cluster": leaving it unset raises
+    /// `ValidationError`, and the columns of `effects` are not used instead. Specifying it
+    /// when neither uses it raises `ValidationError`.
     #[pyo3(get)]
     pub cluster: Option<String>,
 
@@ -73,52 +84,77 @@ pub struct FEIVOptions {
     #[pyo3(get)]
     pub dk_time: Option<String>,
 
-    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`. When `None`, computed
-    /// automatically via `floor(4*(t/100)^(2/9))` (`t` = number of unique time periods).
+    /// Bandwidth for Driscoll-Kraay HAC when `cov_type="dk"`, from 0 to `t - 1` (`t` = number
+    /// of unique time periods). It may be given as an `int` or a `float` and is stored as a
+    /// `float`. "bartlett" and "parzen" take a whole number only (2 and 2.0 are accepted, 2.5
+    /// raises `ValidationError`); "qs" takes any value in the range. When `None`, computed
+    /// automatically via `floor(4*(t/100)^(2/9))`,
+    /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
+    /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
+    /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
+    /// can be far too small and the joint tests meaninglessly large, without an error. This can
+    /// happen with the default too when `k` is close to `t`. Specifying it with any other
+    /// `cov_type` raises `ValidationError`.
+    #[pyo3(get)]
+    pub dk_bandwidth: Option<f64>,
+
+    /// Kernel that weights the lags of the Driscoll-Kraay HAC when `cov_type="dk"`: one of
+    /// "bartlett", "parzen" or "qs" (quadratic spectral), case-insensitive. `None` (default)
+    /// means "bartlett". With bandwidth `L` and lag `j`, "bartlett" and "parzen" are functions
+    /// of `j / (L + 1)` over lags 1 to `L`, and "qs" is a function of `j / L` over all lags.
     /// Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
-    pub dk_bandwidth: Option<i64>,
+    pub dk_kernel: Option<String>,
 
-    /// GMM variant: one of "one_step", "two_step", "iterated" (case-insensitive).
+    /// GMM variant: one of "one_step", "two_step", "iterated", "cue" (case-insensitive).
     /// `None` (default) means "two_step" for `estimator="gmm"`. "one_step" uses the initial
-    /// weight `(Z'Z)^-1` only and gives the two-stage least squares point estimate; "two_step"
+    /// weight `(Z'Z)^-1` only, where `Z` holds the within-transformed exogenous regressors and
+    /// excluded instruments, and gives the 2SLS point estimate; "two_step"
     /// re-estimates once with the weight built from the first-step residuals; "iterated"
-    /// repeats that until the coefficients converge. Specifying it with `estimator="2sls"`
-    /// raises `ValidationError`.
+    /// repeats that until the coefficients converge; "cue" (continuously updated GMM)
+    /// minimizes the Hansen J statistic itself over the coefficients, starting from the
+    /// two-step estimate, and updates the weight matrix at every trial coefficient, so no
+    /// first-step estimate of the weight matrix is used. Its objective is not convex, so the
+    /// result is the local minimum found from the two-step estimate. Specifying it with
+    /// `estimator="2sls"` raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_type: Option<String>,
 
     /// Weight matrix of the moment conditions: one of "classical", "robust", "cluster"
-    /// (case-insensitive). `None` (default) means "cluster", with the groups of `cluster`
-    /// (the first column of `effects` if `cluster` is `None`). "classical" gives the same
-    /// point estimate as two-stage least squares; "robust" assumes the within-transformed
-    /// errors are uncorrelated over time, which does not hold for short panels, so it is
-    /// not recommended there. There is no "hac" weight. Specifying it with `estimator="2sls"`
+    /// (case-insensitive). `None` (default) means "classical", which gives the same point
+    /// estimate as 2SLS (also with `gmm_type="two_step"`, the default).
+    /// "cluster" uses the groups of `cluster`, which it requires. "robust" assumes the
+    /// within-transformed errors are uncorrelated over time, which does not hold for short
+    /// panels, so it is not recommended there. There is no "hac" weight. Specifying it with
+    /// `estimator="2sls"`
     /// or with `gmm_type="one_step"` (which uses the fixed weight `(Z'Z)^-1` and has no weight
     /// type) raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_weight_type: Option<String>,
 
     /// Maximum number of GMM estimations for `gmm_type="iterated"`, counting the initial
-    /// estimate; an integer from 3 to 10,000 (use `gmm_type="two_step"` for two steps).
-    /// `None` (default) means 100. Specifying it with any other `gmm_type` or with
-    /// `estimator="2sls"` raises `ValidationError`.
+    /// estimate, or of optimizer iterations for `gmm_type="cue"`; an integer from 3 to 10,000
+    /// (for `"iterated"`, use `gmm_type="two_step"` for two steps). `None` (default) means
+    /// 100. Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
+    /// `ValidationError`.
     #[pyo3(get)]
     pub gmm_max_iter: Option<i64>,
 
-    /// Convergence tolerance for `gmm_type="iterated"`: iteration stops once every
+    /// Convergence tolerance for `gmm_type="iterated"` and `"cue"`: iteration stops once every
     /// coefficient changes by at most `gmm_tol` relative to its previous value (with an
-    /// absolute floor of 1e-8, so that coefficients near zero converge). `None` (default) means
+    /// absolute floor of 1e-8, so that coefficients near zero converge). `"cue"` also
+    /// requires the Newton step from the final point, in units of the standard errors, to be
+    /// shorter than `gmm_tol`. `None` (default) means
     /// 1e-6. Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
     /// `ValidationError`.
     #[pyo3(get)]
     pub gmm_tol: Option<f64>,
 
-    /// Whether to raise an error if `gmm_type="iterated"` does not converge within
+    /// Whether to raise an error if `gmm_type="iterated"` or `"cue"` does not converge within
     /// `gmm_max_iter`. If `False`, returns the result with `converged=False` instead of
     /// raising. `None` (default) means `True`. Specifying it with any other `gmm_type`
     /// (which never checks convergence) or with `estimator="2sls"` raises `ValidationError`.
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub raise_on_non_convergence: Option<bool>,
 
     /// Convergence tolerance of the alternating projections that remove the fixed
@@ -131,10 +167,22 @@ pub struct FEIVOptions {
     pub tol: f64,
 
     /// Maximum number of passes of the alternating projections (see `tol`), from 1 to
-    /// 10000. Defaults to 10000. If the limit is reached, `ComputationError` is raised.
+    /// 10,000. Defaults to `10000`. If the limit is reached, `ComputationError` is raised.
     /// Not related to `gmm_max_iter`.
     #[pyo3(get)]
     pub max_iter: i64,
+
+    /// Whether to apply the Windmeijer (2005) finite-sample correction to the covariance
+    /// matrix of the coefficients of two-step GMM. The correction accounts for the
+    /// first-step estimate used to build the weight matrix. Standard errors, test statistics,
+    /// p-values, confidence intervals and the overall Wald test follow from the corrected
+    /// covariance matrix; the coefficients and the Hansen J statistic do not change. Defaults to
+    /// `False`. `True` requires `estimator="gmm"`, `gmm_type="two_step"` and `gmm_weight_type`
+    /// of "robust" or "cluster", and `cov_type` matching the weight ("hc1" for "robust",
+    /// "cluster" for "cluster"; the `cluster` field is shared). Otherwise it raises
+    /// `ValidationError`.
+    #[pyo3(get)]
+    pub windmeijer: bool,
 }
 
 crate::shared::pickle::impl_pickle_state!(FEIVOptions {
@@ -144,6 +192,7 @@ crate::shared::pickle::impl_pickle_state!(FEIVOptions {
     cluster,
     dk_time,
     dk_bandwidth,
+    dk_kernel,
     gmm_type,
     gmm_weight_type,
     gmm_max_iter,
@@ -151,6 +200,7 @@ crate::shared::pickle::impl_pickle_state!(FEIVOptions {
     raise_on_non_convergence,
     tol,
     max_iter,
+    windmeijer,
 });
 
 impl FEIVOptions {
@@ -170,11 +220,12 @@ impl FEIVOptions {
     #[pyo3(signature = (
         *,
         estimator = "2sls".to_string(),
-        cov_type = "cluster".to_string(),
+        cov_type = "classical".to_string(),
         confidence_level = 0.95,
         cluster = None,
         dk_time = None,
         dk_bandwidth = None,
+        dk_kernel = None,
         gmm_type = None,
         gmm_weight_type = None,
         gmm_max_iter = None,
@@ -182,6 +233,7 @@ impl FEIVOptions {
         raise_on_non_convergence = None,
         tol = None,
         max_iter = 10000,
+        windmeijer = false,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -191,7 +243,10 @@ impl FEIVOptions {
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_time_arg)] dk_time: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::dk_bandwidth_arg)] dk_bandwidth: Option<
-            i64,
+            f64,
+        >,
+        #[pyo3(from_py_with = crate::shared::option_values::dk_kernel_arg)] dk_kernel: Option<
+            String,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_type_arg)] gmm_type: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_weight_type_arg)]
@@ -200,9 +255,11 @@ impl FEIVOptions {
             i64,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_tol_arg)] gmm_tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::opt_raise_on_non_convergence_arg)]
         raise_on_non_convergence: Option<bool>,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
+        #[pyo3(from_py_with = crate::shared::option_values::windmeijer_arg)] windmeijer: bool,
     ) -> Self {
         let defaults = FeAbsorption::default();
         Self {
@@ -212,6 +269,7 @@ impl FEIVOptions {
             cluster,
             dk_time,
             dk_bandwidth,
+            dk_kernel,
             gmm_type,
             gmm_weight_type,
             gmm_max_iter,
@@ -219,6 +277,7 @@ impl FEIVOptions {
             raise_on_non_convergence,
             tol: tol.unwrap_or(defaults.tol),
             max_iter,
+            windmeijer,
         }
     }
 
@@ -236,7 +295,7 @@ impl FEIVOptions {
 
     #[setter]
     fn set_dk_bandwidth(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.dk_bandwidth = extract_strict_opt_int(value, "dk_bandwidth")?;
+        self.dk_bandwidth = extract_strict_opt_float(value, "dk_bandwidth")?;
         Ok(())
     }
 
@@ -261,6 +320,12 @@ impl FEIVOptions {
     #[setter]
     fn set_cluster(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.cluster = extract_strict_opt_column(value, "cluster")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_dk_kernel(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.dk_kernel = extract_strict_opt_text(value, "dk_kernel")?;
         Ok(())
     }
 
@@ -294,24 +359,39 @@ impl FEIVOptions {
         Ok(())
     }
 
+    #[setter]
+    fn set_raise_on_non_convergence(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.raise_on_non_convergence = extract_strict_opt_bool(value, "raise_on_non_convergence")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_windmeijer(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.windmeijer = extract_strict_bool(value, "windmeijer")?;
+        Ok(())
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "FEIVOptions(estimator={}, cov_type={}, confidence_level={}, cluster={}, \
-             dk_time={}, dk_bandwidth={}, gmm_type={}, gmm_weight_type={}, \
-             gmm_max_iter={}, gmm_tol={}, raise_on_non_convergence={}, tol={}, max_iter={})",
+             dk_time={}, dk_bandwidth={}, dk_kernel={}, gmm_type={}, gmm_weight_type={}, \
+             gmm_max_iter={}, gmm_tol={}, raise_on_non_convergence={}, tol={}, max_iter={}, \
+             windmeijer={})",
             self.estimator.py_repr(),
             self.cov_type.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
             self.dk_time.py_repr(),
             self.dk_bandwidth.py_repr(),
+            self.dk_kernel.py_repr(),
             self.gmm_type.py_repr(),
             self.gmm_weight_type.py_repr(),
             self.gmm_max_iter.py_repr(),
             self.gmm_tol.py_repr(),
             self.raise_on_non_convergence.py_repr(),
             self.tol.py_repr(),
-            self.max_iter.py_repr()
+            self.max_iter.py_repr(),
+            self.windmeijer.py_repr()
         )
     }
 }

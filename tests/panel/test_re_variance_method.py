@@ -2,8 +2,9 @@
 
 `variance_method`は`plm`の`random.method`（`walhus`・`amemiya`）に対応し、参照実装は`plm`だけ
 （`linearmodels.RandomEffects`はSwamy-Arora（既定）のみ。単一リファレンスの例外、
-`docs/guide/verification.md`）。Swamy-Aroraの検証は`test_re_reference.py`・
-`test_re_time_invariant.py`・`test_re_two_way_reference.py`が担い、ここでは相関ランダム効果
+`docs/guide/verification.md`）。Swamy-Aroraの検証は`test_re_reference.py`（バランス）・
+`test_re_crosscheck.py`・`test_re_gls.py`（不均衡を含む）・`test_re_time_invariant.py`・
+`test_re_two_way_reference.py`が担い、ここでは相関ランダム効果
 （Mundlak型。説明変数にその個体平均・時点平均を加える指定）のバランスのケースだけが
 `swamy_arora`もplmと比べる（`test_re_mundlak.py`が列順・自由度などの性質を確かめる）。
 
@@ -13,10 +14,11 @@
    一次元の列・絶対年・実データ）で、分散成分・θ・係数・標準誤差・t・p値・信頼区間・F統計量・
    ハウスマン検定を比べる。代表ケースは全`cov_type`。不均衡の1-wayはplmのトレース項の式、
    バランスは閉形式で、両者は値が異なる（plmの切り替えに従う）。
-2. **仕様どおりの独立な手計算**（`_re_oracle.py`）: plmのソースどおりに観測ごとの行列で書いた
+2. **仕様どおりの独立な手計算**（`_re_oracle.py`）: plmと同じ定義の式を観測ごとの行列で書いた
    分散成分（`first_stage_variance_components`）を含め、全統計量を全ケース×全`cov_type`で比べる。
-   別名の列を落とすランク判定も、本実装と別に`lstsq`の残差で書いてある。plmと比べられない
-   不均衡の相関ランダム効果の`swamy_arora`（`Case.hand_only_methods`）は手計算だけが参照。
+   別名の列を落とすランク判定も、本実装と別に`lstsq`の残差で書いてある。不均衡の相関ランダム
+   効果の`swamy_arora`（`Case.hand_only_methods`）は、plmが`dfcor = 3`のトレース形で特異になり
+   推定できないため、手計算だけが参照。
 3. **statsmodels**: plmの分散成分から求めた重みで準偏差変換した`y`・`X`（切片込み）への
    OLSが計算する対数尤度・AIC・BICと、クラスターロバストの標準誤差・t値・p値・信頼区間・
    傾き係数の同時F検定（自由度`G-1`）を、本実装と比べる（plmが持たない値・plmと規約が
@@ -32,7 +34,6 @@
 from __future__ import annotations
 
 import math
-from pathlib import Path
 
 import _error_expectations as msgs
 import numpy as np
@@ -40,7 +41,7 @@ import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_close, assert_option_case_insensitive
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
@@ -52,6 +53,7 @@ from _re_oracle import (
     CONDITIONING_SENSITIVE_KEYS,
     _Panel,
     assert_stats_close,
+    constant_weights,
     first_stage_variance_components,
     hand_computed,
     result_stats,
@@ -63,24 +65,25 @@ from econometricsmodels import (
     REOptions,
 )
 
-from benchmark.panel.fixtures.generate_re_variance_method_fixtures import (
+from benchmark.common import (
+    WAGEPAN_TREND,
+)
+from benchmark.panel.constants import (
+    HAUSMAN_KEY,
+)
+from benchmark.panel.re_variance_method_cases import (
     ALL_COV_TYPES,
+    ALL_METHODS,
     AMEMIYA_REJECTED_CASES,
     CASES,
-    HAUSMAN_KEY,
+    METHODS,
     WAGEPAN_CSV,
-    WAGEPAN_TREND,
     Case,
     with_mean_columns,
 )
 from benchmark.panel.references.statsmodels_ref import run_re_cluster
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "re_variance_method.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "re_variance_method.json"
 
 _TOL = TOLERANCES["re_variance_method"]
 RTOL = _TOL["rtol"]
@@ -122,7 +125,6 @@ _TWO_WAY_PLM_KEYS = (
     "sigma2_lambda",
     "theta_entity",
     "theta_time",
-    "theta_total",
     "hausman_statistic",
     "hausman_p_value",
     "hausman_df",
@@ -159,6 +161,7 @@ def _effects(case: Case) -> list[str]:
 def _options(case: Case, cov_type: str, method: str) -> REOptions:
     return REOptions(
         cov_type=cov_type,
+        cluster=case.entity_col if cov_type == "cluster" else None,
         dk_time=case.time_col if cov_type == "dk" else None,
         variance_method=method,
     )
@@ -188,6 +191,12 @@ def _plm_stats(case: Case, entry: dict, cov_type: str) -> dict:
     plm = entry[cov_type]
     if case.two_way:
         out = {key: plm[key] for key in _TWO_WAY_PLM_KEYS}
+        df = _frame(case)
+        for key, column in (
+            ("theta_entity", case.entity_col),
+            ("theta_time", case.time_col),
+        ):
+            out[key] = constant_weights(plm[key], df[column].unique())
     else:
         out = {key: plm[key] for key in _ONE_WAY_PLM_KEYS}
         if case.hausman:
@@ -246,7 +255,7 @@ ONE_WAY_METHOD_PARAMS = [
 @pytest.mark.parametrize(("case", "method", "cov_type"), PLM_PARAMS)
 def test_matches_plm(reference, case, method, cov_type):
     """分散成分・係数・標準誤差・t・p値・信頼区間・F統計量・ハウスマン検定がplmと一致する
-    （2-wayはさらに自由度・θ₁〜θ₃、対数尤度・AIC・BIC・R²はplmの係数からの手計算）。"""
+    （2-wayはさらに自由度・θ₁・θ₂、対数尤度・AIC・BIC・R²はplmの係数からの手計算）。"""
     entry = _plm_entry(reference, case)[method]
     res = _fit(case, cov_type, method)
 
@@ -274,8 +283,8 @@ def test_one_way_theta_matches_plm_variance_components(
         .with_columns(pl.col(case.entity_col).cast(pl.String))
     )
     t = dict(zip(counts[case.entity_col], counts["len"], strict=True))
-    assert set(res.theta) == set(t)
-    for entity, theta in res.theta.items():
+    assert set(res.theta_entity) == set(t)
+    for entity, theta in res.theta_entity.items():
         want = 1.0 - math.sqrt(
             plm["sigma2_eps"]
             / (t[entity] * plm["sigma2_u"] + plm["sigma2_eps"])
@@ -294,8 +303,8 @@ def test_one_way_theta_matches_plm_variance_components(
 
 @pytest.mark.parametrize(("case", "method", "cov_type"), HAND_PARAMS)
 def test_matches_hand_computed(case, method, cov_type):
-    """全統計量が、仕様どおりに書いた手計算（`_re_oracle.py`。分散成分はplmのソースどおりに
-    観測ごとの行列で書いた独立な実装）と全ケース×全`cov_type`で一致する（plmのフィクスチャが
+    """全統計量が、仕様どおりに書いた手計算（`_re_oracle.py`。分散成分はplmと同じ定義の式を
+    観測ごとの行列で書いた、本実装とは独立な実装）と全ケース×全`cov_type`で一致する（plmのフィクスチャが
     全`cov_type`を持つのは代表ケースだけ）。"""
     df = _frame(case)
     res = _fit(case, cov_type, method, df)
@@ -449,8 +458,8 @@ def test_matches_statsmodels_on_the_plm_transformed_data(
     "case_name", ["ow_baseline", "ow_unbalanced", "tw_baseline"]
 )
 def test_default_variance_method_is_swamy_arora(case_name):
-    """既定は`swamy_arora`で、明示した場合と同じ値（不均衡の1-wayでは`plm`の式ではなく
-    `linearmodels`準拠の式）。"""
+    """既定は`swamy_arora`で、明示した場合と同じ値（不均衡の1-wayでは`plm`の`swar`の
+    トレース形）。"""
     case = next(c for c in CASES if c.name == case_name)
     default = RE(
         _frame(case),
@@ -471,16 +480,14 @@ def test_the_three_methods_give_different_variance_components(case_name):
     case = next(c for c in CASES if c.name == case_name)
     sigma = {
         m: (r.sigma2_eps, r.sigma2_u)
-        for m in ("swamy_arora", "wallace_hussain", "amemiya")
+        for m in ALL_METHODS
         for r in [_fit(case, "classical", m)]
     }
     assert len(set(sigma.values())) == 3, sigma
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize(
-    "variance_method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("variance_method", ALL_METHODS)
 def test_variance_method_is_case_insensitive(variance_method, spelling):
     """`res.variance_method`が正規形（小文字）で返り、どの大文字小文字の綴りでも
     正規形と同一の推定結果になること。
@@ -541,7 +548,7 @@ def _case(name: str) -> Case:
 @pytest.mark.parametrize(
     "case_name", ["ow_no_entity_effect", "ow_no_entity_effect_unbalanced"]
 )
-@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+@pytest.mark.parametrize("method", METHODS)
 def test_clipped_entity_variance_makes_one_way_gls_the_pooled_ols(
     case_name, method
 ):
@@ -550,7 +557,7 @@ def test_clipped_entity_variance_makes_one_way_gls_the_pooled_ols(
     case = _case(case_name)
     res = _fit(case, "classical", method)
     assert res.sigma2_u == 0.0
-    assert set(res.theta.values()) == {0.0}
+    assert set(res.theta_entity.values()) == {0.0}
     df = _frame(case)
     pooled = sm.OLS(
         df[case.y_col].to_numpy(),
@@ -562,12 +569,12 @@ def test_clipped_entity_variance_makes_one_way_gls_the_pooled_ols(
         )
 
 
-@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+@pytest.mark.parametrize("method", METHODS)
 def test_clipped_time_variance_drops_the_time_weight(method):
     """時点効果の無いDGPで`σ_λ²`が0に切り上げられ、時点方向の重み`θ₂`が0になる。"""
     res = _fit(_case("tw_no_time_effect"), "classical", method)
     assert res.sigma2_lambda == 0.0
-    assert res.theta_time == 0.0
+    assert set(res.theta_time.values()) == {0.0}
     assert res.sigma2_u > 0.0
 
 
@@ -589,7 +596,7 @@ def test_clipped_variances_in_both_directions_make_two_way_gls_the_pooled_ols():
 # ── 観測数が等しく時点がずれたパネル（plmと値が異なる既知の差） ────
 
 
-@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+@pytest.mark.parametrize("method", METHODS)
 def test_equal_counts_with_shifted_periods_follow_the_closed_form_unlike_plm(
     reference, method
 ):
@@ -699,9 +706,7 @@ def test_non_positive_sigma2_eps_is_a_computation_error():
     assert math.isfinite(fit("swamy_arora").sigma2_u)
 
 
-@pytest.mark.parametrize(
-    "method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("method", ALL_METHODS)
 def test_noiseless_data_is_a_perfect_fit_for_every_method(method):
     """ノイズの無い線形DGPはwithin残差が（ほぼ）0で`σ_ε²`が潰れる。分散成分の1段目が
     プールドOLSの`wallace_hussain`でも、ハウスマン検定とwithin R²のために内部のFE推定は
@@ -717,9 +722,7 @@ def test_noiseless_data_is_a_perfect_fit_for_every_method(method):
         _fit(case, "classical", method, exact)
 
 
-@pytest.mark.parametrize(
-    "method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("method", ALL_METHODS)
 def test_perfect_collinearity_is_a_computation_error_for_every_method(method):
     """within変動のある列が完全共線なら、どの推定法でも内部のFE推定が特異になる。"""
     case = _case("ow_baseline")
@@ -737,9 +740,7 @@ def test_perfect_collinearity_is_a_computation_error_for_every_method(method):
         ).fit()
 
 
-@pytest.mark.parametrize(
-    "method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("method", ALL_METHODS)
 @pytest.mark.parametrize("cov_type", ["classical", "cluster"])
 def test_extreme_scale_difference_is_invariant_to_the_units_for_every_method(
     method, cov_type
@@ -750,7 +751,11 @@ def test_extreme_scale_difference_is_invariant_to_the_units_for_every_method(
     df = _frame(case).with_columns(
         x1=pl.col("x1") * 1e6, x2=pl.col("x2") * 1e-3
     )
-    options = REOptions(cov_type=cov_type, variance_method=method)
+    options = REOptions(
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+        variance_method=method,
+    )
     assert_unit_change_invariant(
         lambda d: RE(
             d, y="y", x=["x1", "x2"], effects=["entity"], options=options
@@ -797,16 +802,14 @@ def test_entity_count_equal_to_slope_count_plus_one_blocks_only_swamy_arora():
     ):
         fit("swamy_arora")
     panel = _Panel(df, ["x1", "x2"], "entity", "time", "y")
-    for method in ("wallace_hussain", "amemiya"):
+    for method in METHODS:
         res = fit(method)
         eps, u, _ = first_stage_variance_components(panel, method, False)
         assert_close(res.sigma2_eps, eps, method, rtol=RTOL, atol=ATOL)
         assert_close(res.sigma2_u, u, method, rtol=RTOL, atol=ATOL)
 
 
-@pytest.mark.parametrize(
-    "method", ["swamy_arora", "wallace_hussain", "amemiya"]
-)
+@pytest.mark.parametrize("method", ALL_METHODS)
 def test_singleton_entity_is_a_validation_error_for_every_method(method):
     """内部のFE推定が全推定法で作られるため、観測数1の個体は全推定法で拒否される。"""
     case = _case("ow_baseline")
@@ -822,19 +825,13 @@ def test_singleton_entity_is_a_validation_error_for_every_method(method):
         _fit(case, "classical", method, kept)
 
 
-@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
-def test_two_way_unbalanced_panel_still_raises(method):
+@pytest.mark.parametrize("method", ALL_METHODS)
+def test_two_way_unbalanced_panel_is_estimated(method):
     case = _case("tw_baseline")
     df = _frame(case).slice(1)
-    with raises_error(
-        ErrorCode.PANEL_NOT_BALANCED_FOR_TWO_WAY,
-        n_obs=df.height,
-        first_column=case.entity_col,
-        n_first_groups=40,
-        second_column=case.time_col,
-        n_second_groups=6,
-    ):
-        _fit(case, "classical", method, df)
+    res = _fit(case, "classical", method, df)
+    assert res.n_obs == df.height
+    assert res.variance_method == method
 
 
 def test_variance_method_does_not_change_the_hausman_degrees_of_freedom():

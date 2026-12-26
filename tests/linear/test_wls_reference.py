@@ -31,7 +31,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -41,7 +40,7 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import DATA_DIR, WIDE_X
+from _constants import BENCHMARKS_DIR, DATA_DIR, WIDE_X
 from _exact_cluster import (
     EXACT_CLUSTER_CASES,
     REGION,
@@ -69,18 +68,14 @@ from benchmark.linear.constants import (
     COV_TYPES,
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
+    WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.constants import (
     NUMERIC_SCENARIOS as SCENARIOS,
 )
 from benchmark.linear.datasets import add_age_bin
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "wls.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "wls.json"
 
 RTOL = TOLERANCES["wls_reference"]["rtol"]
 ATOL = TOLERANCES["wls_reference"]["atol"]
@@ -263,6 +258,55 @@ def test_weight_in_x_matches_statsmodels(fixtures):
         res,
         fixtures["synthetic"]["baseline"]["weight_in_x"],
         "baseline/weight_in_x",
+    )
+
+
+@pytest.mark.parametrize("cov_type", COV_TYPES)
+def test_regressor_weight_matches_statsmodels(fixtures, cov_type):
+    """説明変数（x1・x2）に依存し範囲の広い重み`exp(0.5*x1 - 0.5*x2)`
+    （wideデータ、`WLS_REGRESSOR_WEIGHT_DATASET`）で、全cov_typeの統計量が
+    凍結フィクスチャと一致すること。
+
+    重みが一様乱数（`NUMERIC_SCENARIOS`）や`|x1|`にだけ依存する重み
+    （heteroskedastic）のときは見えない、重みの変動が大きく複数の説明変数と
+    相関するときだけ現れる不具合を拾う。
+    """
+    scenario = WLS_REGRESSOR_WEIGHT_DATASET
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    kwargs = {"hac_time": ROW_TIME} if cov_type == "hac" else {}
+    options = WLSOptions(cov_type=cov_type, **kwargs)
+    res = WLS(
+        with_row_time(df), y="y", x=x_cols, weight="weight", options=options
+    ).fit()
+
+    _check_result(
+        res,
+        fixtures["synthetic"][scenario][cov_type],
+        f"{scenario}/{cov_type}",
+    )
+
+
+def test_regressor_weight_cluster_matches_statsmodels(fixtures):
+    """説明変数に依存し範囲の広い重み×クラスターロバストSE。
+    `generate_wls_fixtures.py`と同じ疑似グループ（行番号%10、G=10 > 傾き8個）。
+    """
+    scenario = WLS_REGRESSOR_WEIGHT_DATASET
+    df = with_cluster_groups(
+        pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv"), 10
+    )
+    x_cols = [
+        c for c in df.columns if c not in ("y", "weight", "cluster_group")
+    ]
+    options = WLSOptions(cov_type="cluster", cluster="cluster_group")
+    res = WLS(
+        with_row_time(df), y="y", x=x_cols, weight="weight", options=options
+    ).fit()
+
+    _check_result(
+        res,
+        fixtures["synthetic"][scenario]["cluster"],
+        f"{scenario}/cluster",
     )
 
 
@@ -464,12 +508,24 @@ def test_401ksubs_cluster_matches_statsmodels(fixtures):
 # ── ライブ statsmodels との照合 ───────────────────────────────────────
 
 
-def test_wide_dataset_per_name_statistics_match_statsmodels(wide_dataset):
-    """説明変数8列（x1..x8）で、係数・標準誤差・t値・p値・信頼区間が列名ごとに
-    statsmodelsと一致すること（列の取り違えは、値の並びが入れ替わる形で現れる）。
+@pytest.mark.parametrize("cov_type", ["classical", "cluster"])
+def test_wide_dataset_per_name_statistics_match_statsmodels(
+    wide_dataset, cov_type
+):
+    """説明変数8列（x1..x8）で、係数・標準誤差・t値・p値・信頼区間が列名ごとに、
+    また全体Fがstatsmodelsと一致すること（列の取り違えは、値の並びが入れ替わる形で
+    現れる）。`cluster`はクラスターごとのスコアを列別に合計するため、classicalとは
+    別に確認する（クラスター数10 > 傾き数8）。
     """
-    sm_res = sm_wls_fit(wide_dataset, x=WIDE_X)
-    res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
+    sm_res = sm_wls_fit(wide_dataset, cov_type, x=WIDE_X)
+    cluster = "cluster" if cov_type == "cluster" else None
+    res = WLS(
+        wide_dataset,
+        y="y",
+        x=WIDE_X,
+        weight="weight",
+        options=WLSOptions(cov_type=cov_type, cluster=cluster),
+    ).fit()
     sm_ci = sm_res.conf_int(alpha=0.05)
 
     for i, name in enumerate(res.param_names):
@@ -479,6 +535,7 @@ def test_wide_dataset_per_name_statistics_match_statsmodels(wide_dataset):
         _assert_close(res.p_values[name], sm_res.pvalues[i], f"p/{name}")
         _assert_close(res.conf_int[name][0], sm_ci[i][0], f"ci_lower/{name}")
         _assert_close(res.conf_int[name][1], sm_ci[i][1], f"ci_upper/{name}")
+    _assert_close(res.f_statistic, sm_res.fvalue, "f_statistic")
 
 
 # ── 厳密値（有理数）との照合（実データ） ──────────────────────────────

@@ -31,6 +31,7 @@ pub fn select_model_x_columns(
 /// - 数値として使えないdtype（文字列・日付・時刻・カテゴリ等）
 /// - 欠損値（null）を含む
 /// - NaN・無限大（infinity）を含む
+/// - 最大絶対値が[`MAGNITUDE_LOWER`]〜[`MAGNITUDE_UPPER`]の外（全ゼロの列は対象外）
 pub fn extract_f64_column(
     df: &DataFrame,
     name: &str,
@@ -41,7 +42,77 @@ pub fn extract_f64_column(
         .map_err(|_| missing_column_error(df, name, ColumnRole::Numeric, source))?;
 
     check_numeric_dtype(name, series.dtype(), NumericRole::Value, source)?;
+    let values = cast_to_finite_f64_values(name, series, source)?;
+    check_magnitude_window(name, &values, source)?;
+    Ok(values)
+}
+
+/// `extract_f64_column`から大きさの窓の検査を除いたもの（有限であることだけを確かめる）。
+/// 推定に使わない新しいデータ（`predict()`の`new_data`）用。予測は`x'β`を作るだけで2乗を作らず、
+/// 極端な値の行が飽和した確率や`x'β`の大きさに応じた値を返すことに意味があるので、窓をかけない。
+fn extract_finite_f64_column(
+    df: &DataFrame,
+    name: &str,
+    source: ColumnSource<'_>,
+) -> PyResult<Vec<f64>> {
+    let series = df
+        .column(name)
+        .map_err(|_| missing_column_error(df, name, ColumnRole::Numeric, source))?;
+
+    check_numeric_dtype(name, series.dtype(), NumericRole::Value, source)?;
     Ok(cast_to_finite_f64_values(name, series, source)?)
+}
+
+/// [`extract_model_x_columns`]の、大きさの窓の検査を除いたもの（`predict()`の`new_data`の`x`列用。
+/// [`extract_finite_f64_column`]参照）。`fit()`・事後診断など推定に使う列には使わない。
+///
+/// # Errors
+/// 列が存在しない・数値として使えないdtype・欠損値/NaN/無限大を含む場合に`ValidationError`。
+pub fn extract_prediction_x_columns(
+    df: &DataFrame,
+    param_names: &[String],
+    has_intercept: bool,
+    source: ColumnSource<'_>,
+) -> PyResult<Vec<Vec<f64>>> {
+    x_column_names(param_names, has_intercept)
+        .iter()
+        .map(|name| extract_finite_f64_column(df, name, source))
+        .collect()
+}
+
+/// 数値列の最大絶対値の下限。これより小さい（0を除く）列は、2乗した量（平方和・分散）が
+/// アンダーフローして、標準誤差が`inf`・検定統計量が0になる等、誤った結果が黙って返る。
+pub(crate) const MAGNITUDE_LOWER: f64 = 1e-70;
+
+/// 数値列の最大絶対値の上限。これより大きい列は、2乗した量がオーバーフローする。
+///
+/// 窓を全列で共通にするのは、係数の分散が`(y の尺度 / x の尺度)²`で決まり、列ごとには安全でも
+/// 列の組み合わせで範囲を出るため。各列を`[1e-70, 1e70]`に収めれば、2乗の量（平方和・分散・比の2乗）は
+/// 最大でも1e280で、f64の最大値（約1.8e308）との間に`n`倍や定数倍の余裕が残る（4乗の量は、`n`が約1e28
+/// までなら収まる）。
+pub(crate) const MAGNITUDE_UPPER: f64 = 1e70;
+
+/// 列の最大絶対値が窓`[MAGNITUDE_LOWER, MAGNITUDE_UPPER]`の中か検査する（全ゼロの列は通す。
+/// 定数の列などは別の検査が扱う）。判定は最大絶対値だけで、一部の値だけが極端に小さくても
+/// 2乗が0になるだけで結果に影響しないので拒否しない。
+///
+/// `values`は有限（`cast_to_finite_f64_values`済み）。
+fn check_magnitude_window(
+    name: &str,
+    values: &[f64],
+    source: ColumnSource<'_>,
+) -> Result<(), ColumnExtractionError> {
+    let largest = values.iter().fold(0.0_f64, |acc, v| acc.max(v.abs()));
+    if largest != 0.0 && !(MAGNITUDE_LOWER..=MAGNITUDE_UPPER).contains(&largest) {
+        return Err(ColumnExtractionError::magnitude_out_of_range(
+            name,
+            largest,
+            MAGNITUDE_LOWER,
+            MAGNITUDE_UPPER,
+            source,
+        ));
+    }
+    Ok(())
 }
 
 /// `df`から`name`列を、行の並び順を決めるための**順位**のVecで取り出す（HACの`hac_time`）。
@@ -205,6 +276,8 @@ pub fn extract_f64_columns(
 /// （`extract_f64_columns`）。結果オブジェクトが保持する`param_names`から学習データ・新規データの
 /// `x`列を再抽出する`predict()`/`augment()`/事後診断の共通の手順を、1つにまとめたもの。
 ///
+/// `predict()`の`new_data`には使わない（大きさの窓が掛かる）。[`extract_prediction_x_columns`]を使う。
+///
 /// # Errors
 /// `extract_f64_columns`と同じ。
 pub fn extract_model_x_columns(
@@ -274,6 +347,65 @@ mod tests {
             }) => (row, value, count),
             other => panic!("expected NonFinite, got {other:?}"),
         }
+    }
+
+    fn magnitude_report(values: &[f64]) -> Option<f64> {
+        match check_magnitude_window("x", values, SRC) {
+            Ok(()) => None,
+            Err(ColumnExtractionError::MagnitudeOutOfRange { value, .. }) => Some(value),
+            other => panic!("expected MagnitudeOutOfRange, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn magnitude_window_accepts_both_edges_and_all_zero_columns() {
+        assert_eq!(magnitude_report(&[0.0, 0.0]), None);
+        assert_eq!(magnitude_report(&[1.0, -2.5, 0.0]), None);
+        assert_eq!(magnitude_report(&[MAGNITUDE_UPPER, -1.0]), None);
+        assert_eq!(magnitude_report(&[MAGNITUDE_LOWER, 0.0]), None);
+        assert_eq!(magnitude_report(&[]), None);
+    }
+
+    #[test]
+    fn magnitude_window_rejects_a_column_whose_largest_absolute_value_is_outside() {
+        assert_eq!(magnitude_report(&[1.0, -1e71]), Some(1e71));
+        assert_eq!(magnitude_report(&[1e-71, -5e-72, 0.0]), Some(1e-71));
+    }
+
+    #[test]
+    fn magnitude_window_ignores_a_few_tiny_values_in_a_well_scaled_column() {
+        // 最大絶対値が窓の中なら、一部の値が極小でも2乗が0になるだけで結果に影響しない。
+        assert_eq!(magnitude_report(&[1.0, 1e-200, 3.0]), None);
+    }
+
+    #[test]
+    fn magnitude_window_reports_the_largest_absolute_value_of_the_reported_cases() {
+        // 標準誤差が`0`・`inf`になる、または別の原因のエラーになっていた規模の列。
+        let frame = df!(
+            "big" => [1e160_f64, -3e160, 2e160],
+            "small" => [1e-170_f64, 2e-170, -3e-170]
+        )
+        .unwrap();
+        for (name, largest) in [("big", 3e160), ("small", 3e-170)] {
+            let series = frame.column(name).unwrap();
+            let values = cast_to_finite_f64_values(name, series, SRC).unwrap();
+            assert_eq!(magnitude_report(&values), Some(largest), "{name}");
+            assert!(extract_f64_column(&frame, name, SRC).is_err(), "{name}");
+        }
+    }
+
+    #[test]
+    fn prediction_columns_skip_the_window_but_keep_the_finiteness_check() {
+        // `predict()`の`new_data`は、`x'β`が飽和した予測値を返すことに意味があるので窓をかけない。
+        let names = vec!["const".to_string(), "x".to_string()];
+        let frame = df!("x" => [1e100_f64, -1e100, 1e-100]).unwrap();
+        assert!(extract_f64_column(&frame, "x", SRC).is_err());
+        let columns = extract_prediction_x_columns(&frame, &names, true, SRC).unwrap();
+        assert_eq!(columns, vec![vec![1e100, -1e100, 1e-100]]);
+
+        // 窓を外しても、NaN・無限大は拒否する。
+        let bad = df!("x" => [1e100_f64, f64::NAN, f64::INFINITY]).unwrap();
+        assert!(extract_prediction_x_columns(&bad, &names, true, SRC).is_err());
     }
 
     #[test]

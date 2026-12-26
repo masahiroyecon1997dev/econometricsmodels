@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import random
 
 import _error_expectations as msgs
 import numpy as np
@@ -36,8 +37,13 @@ from econometricsmodels import (
     Tobit,
     TobitOptions,
 )
+from scipy.optimize import linprog
 
-from benchmark.nonlinear.constants import MLE_COV_TYPES, NON_CLUSTER_COV_TYPES
+from benchmark.nonlinear.constants import (
+    MLE_COV_TYPES,
+    MLE_SOLVERS,
+    NON_CLUSTER_COV_TYPES,
+)
 
 _TOBIT_CENSORING_BOUNDS = json.loads(
     (DATA_DIR / "tobit_censoring_bounds.json").read_text()
@@ -235,18 +241,54 @@ def test_non_numeric_dtype_raises():
 def test_insufficient_observations_raises(censored_dataset):
     """観測数nが説明変数の数k（定数項込み）以下の場合`ValidationError`。
 
-    Tobitは`sigma`（誤差項の標準偏差）もMLEパラメータとして数えるため
-    `k=4`（const, x1, x2, sigma）。Logit/Probitの同名テスト（`k=3`）とは
-    ここが異なる（実測確認済み）。
+    Tobitの`n <= k`は、`X`が正方になり`sigma -> 0`で尤度が非有界になる入力。
+    `sigma`も数えた`n == k + 1`は、`hc1`/`cluster`以外なら推定できる。
     """
     df = censored_dataset.head(2)
     with raises_error(
         ErrorCode.INSUFFICIENT_OBSERVATIONS,
         n_obs=2,
-        n_params=4,
-        min_obs=5,
+        n_params=3,
+        min_obs=4,
     ):
         Tobit(df, y="y", x=["x1", "x2"]).fit()
+
+
+def test_observations_equal_to_slopes_raises(censored_dataset):
+    """`n == k`（定数項込み）は、`X`が正方で`sigma -> 0`で尤度が非有界になるので観測数不足。"""
+    df = censored_dataset.head(3)
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        n_obs=3,
+        n_params=3,
+        min_obs=4,
+    ):
+        Tobit(df, y="y", x=["x1", "x2"]).fit()
+
+
+def test_hc1_opg_and_cluster_need_more_observations_than_parameters(
+    censored_dataset,
+):
+    """`n == k + 1`（`sigma`を含む総パラメータ数`k + 1`以下）で、`hc1`・`opg`・`cluster`は観測数不足。
+
+    `hc1`・`cluster`は小標本補正が定義できず、`opg`はスコアの外積和の階数が`n - 1`以下で、
+    通すと標準誤差が桁違いに大きくなる。`classical`・`hc0`は推定できる。
+    """
+    df = censored_dataset.head(4).with_columns(
+        pl.Series("g", ["a", "b", "a", "b"])
+    )
+    for opts in (
+        TobitOptions(cov_type="hc1"),
+        TobitOptions(cov_type="opg"),
+        TobitOptions(cov_type="cluster", cluster="g"),
+    ):
+        with raises_error(
+            ErrorCode.INSUFFICIENT_OBSERVATIONS,
+            n_obs=4,
+            n_params=4,
+            min_obs=5,
+        ):
+            Tobit(df, y="y", x=["x1", "x2"], options=opts).fit()
 
 
 def test_censoring_bounds_missing_raises(censored_dataset):
@@ -739,7 +781,8 @@ def test_expected_uncensored_raises_computation_error_for_narrow_interval():
     expected = {
         "lower": 0.0,
         "upper": 1.0,
-        "sigma": pytest.approx(res.sigma, rel=1e-12),
+        # エラーの`params`は当てはめた`sigma`そのもの（同じ値を渡す）。
+        "sigma": res.sigma,
     }
     new_data = pl.DataFrame({"x1": [0.2, 0.8]})
 
@@ -753,8 +796,10 @@ def test_expected_uncensored_raises_computation_error_for_narrow_interval():
         res.marginal_effects(target="expected_uncensored")
 
     for target in ["expected_latent", "expected_observed", "prob_uncensored"]:
-        assert len(res.predict(target=target)) == data.height
-        assert len(res.predict(target=target, new_data=new_data)) == 2
+        assert len(res.predict(target=target).to_list()) == data.height
+        assert (
+            len(res.predict(target=target, new_data=new_data).to_list()) == 2
+        )
         assert res.augment(target=target).height == data.height
         assert len(res.marginal_effects(target=target)) == 1
 
@@ -767,7 +812,7 @@ def test_expected_uncensored_is_computed_when_the_interval_is_wide_enough():
         data, y="y", x=["x1"], options=TobitOptions(lower=0.0, upper=1.0)
     ).fit()
     assert 1.0 / res.sigma >= 0.01
-    predicted = res.predict(target="expected_uncensored")
+    predicted = res.predict(target="expected_uncensored").to_list()
     assert all(0.0 <= value <= 1.0 for value in predicted)
     assert len(res.marginal_effects(target="expected_uncensored")) == 1
 
@@ -825,7 +870,7 @@ def test_non_convergence_raises_computation_error_with_tiny_max_iter(
         ).fit()
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_large_true_coefficient_dgp_converges_and_recovers_truth(solver):
     """大きい真の係数（`x1`の係数=100）でもノイズがあれば識別可能で、真値を回復する
     回帰テスト。
@@ -858,28 +903,328 @@ def test_large_true_coefficient_dgp_converges_and_recovers_truth(solver):
     assert 0.5 < res.sigma < 2.0
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 def test_true_separation_noise_free_dgp_raises_computation_error(solver):
-    """ノイズを除いた完全分離DGP（`y* = 100·x1 + 0.5·x2`）は`NOT_CONVERGED`。
+    """ノイズを除いた完全分離DGP（`y* = 100·x1 + 0.5·x2`）は`LIKELIHOOD_UNBOUNDED`。
 
     Tobitの「真の」分離は、Logit/Probitのように係数が±∞へ発散するのではなく
-    `σ→0`退化として現れる。実測では全solver（Newton/BFGS/L-BFGS）が
-    `NOT_CONVERGED`（`max_iter`到達）になる。`max_iter`を
-    35→2000に増やしてもNewton/BFGSは`NOT_CONVERGED`のまま。Logit/Probitの分離検出
-    （`SEPARATION_DETECTED`）はTobitでは呼ばない。
+    `σ→0`退化として現れる。非打ち切り観測を厳密に当てはめる係数があり、打ち切り観測が
+    それと矛盾しないので、尤度は非有界。最適化の前に全solverで同じエラーにする
+    （以前は`NOT_CONVERGED`）。打ち切りの有無の分離（`CENSORING_SEPARATION_DETECTED`）
+    ではない（`test_quasi_separation_on_censored_rows_raises_for_every_solver`）。
 
     **全件打ち切りとの棲み分け**: 非打ち切り観測が1件も無い（全観測が境界値
-    ちょうど）ケースは`fit()`冒頭の`validate_has_uncensored_observations`が
+    ちょうど）ケースは`validate_has_uncensored_observations`が
     `ValidationError`（`NoUncensoredObservations`）で先に弾く
-    （`test_no_uncensored_observations_raises`）。本ケースは
-    非打ち切り観測が存在するため、そのバリデーションは通過し、最適化の
-    非収束＝`NOT_CONVERGED`（`ComputationError`、`ValueError`系ではない）として現れる。
+    （`test_no_uncensored_observations_raises`）。
     """
     df = censored_separation_dataset(noise_sd=0.0)
 
-    with raises_error(ErrorCode.NOT_CONVERGED, iter_option="max_iter"):
+    with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
         Tobit(
             df, y="y", x=["x1", "x2"], options=TobitOptions(solver=solver)
+        ).fit()
+
+
+def test_exact_fit_with_few_uncensored_rows_raises_likelihood_unbounded():
+    """非打ち切りが`k`件で厳密に当てはまり、打ち切り行が矛盾しない（`y=7-3x`）。"""
+    df = pl.DataFrame({"x": [1.0, 2.0, 3.0, 4.0], "y": [4.0, 1.0, 0.0, 0.0]})
+    with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
+        Tobit(df, y="y", x=["x"], options=TobitOptions()).fit()
+
+
+def test_exact_fit_contradicted_by_a_censored_row_is_estimated():
+    """同じ形でも、厳密な当てはまり（`y=4-x`）が打ち切り行（x=3で1>0）と矛盾すれば推定できる。"""
+    df = pl.DataFrame({"x": [1.0, 2.0, 3.0, 4.0], "y": [3.0, 2.0, 0.0, 0.0]})
+    res = Tobit(df, y="y", x=["x"], options=TobitOptions()).fit()
+    assert res.converged
+
+
+_EXACT_FIT_DF = pl.DataFrame(
+    {"x": [1.0, 2.0, 3.0, 4.0], "y": [4.0, 1.0, 0.0, 0.0]}
+)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        TobitOptions(cov_type="classical"),
+        TobitOptions(cov_type="hc0"),
+        TobitOptions(cov_type="hc0", solver="bfgs"),
+        TobitOptions(cov_type="hc0", solver="lbfgs"),
+    ],
+)
+def test_exact_fit_is_reported_for_every_solver_and_cov_type(options):
+    """退化の判定は最適化の前で、`solver`・`cov_type`によらない。"""
+    with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
+        Tobit(_EXACT_FIT_DF, y="y", x=["x"], options=options).fit()
+
+
+def test_exact_fit_with_n_equal_k_plus_1_precedes_the_cov_type_check():
+    """`hc1`は`n<=k+1`（総パラメータ数）を`INSUFFICIENT_OBSERVATIONS`で先に弾く（退化の判定より前）。"""
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS, n_obs=3, n_params=3
+    ):
+        Tobit(
+            pl.DataFrame({"x": [1.0, 2.0, 3.0], "y": [4.0, 0.0, 0.0]}),
+            y="y",
+            x=["x"],
+            options=TobitOptions(cov_type="hc1"),
+        ).fit()
+
+
+def test_exact_fit_is_reported_for_an_upper_bound_only():
+    df = _EXACT_FIT_DF.with_columns(y=-pl.col("y"))
+    with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
+        Tobit(
+            df, y="y", x=["x"], options=TobitOptions(lower=None, upper=0.0)
+        ).fit()
+
+
+@pytest.mark.parametrize("offset", [0.0, 1.0e3, 1.0e5, 1.0e9])
+def test_exact_fit_is_reported_with_a_large_offset_and_a_nonzero_bound(offset):
+    """`y`の平均が標準偏差に比べて桁違いに大きくても判定は変わらない。"""
+    df = pl.DataFrame(
+        {
+            "x": [1.0, 2.0, 3.0, 4.0],
+            "y": [offset + 3.0, offset + 1.0, offset, offset],
+        }
+    )
+    with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
+        Tobit(df, y="y", x=["x"], options=TobitOptions(lower=offset)).fit()
+
+
+def test_exact_fit_is_reported_without_an_intercept():
+    df = pl.DataFrame({"x": [-1.0, -2.0, 3.0, 4.0], "y": [1.0, 2.0, 0.0, 0.0]})
+    with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
+        Tobit(
+            df,
+            y="y",
+            x=["x"],
+            options=TobitOptions(include_intercept=False),
+        ).fit()
+
+
+def test_exact_fit_without_raising_stops_at_the_covariance_with_the_same_code():
+    """`raise_on_non_convergence=False`でも、発散した点で共分散が作れず原因のコードで止まる。"""
+    with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
+        Tobit(
+            _EXACT_FIT_DF,
+            y="y",
+            x=["x"],
+            options=TobitOptions(raise_on_non_convergence=False),
+        ).fit()
+
+
+@pytest.mark.parametrize("noise", [1.0e-1, 1.0e-3, 1.0e-5])
+def test_small_noise_beyond_the_rank_is_not_an_exact_fit(noise):
+    """非打ち切り4件が直線の上（`y=9-2x`）でも、1件が`noise`ずれていれば有界で推定できる。"""
+    df = pl.DataFrame(
+        {
+            "x": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            "y": [7.0, 5.0, 3.0, 1.0 + noise, 0.0, 0.0],
+        }
+    )
+    res = Tobit(df, y="y", x=["x"]).fit()
+    assert res.sigma > 0.0
+
+
+def _dummy_on_part_of_censored_rows() -> pl.DataFrame:
+    """ダミー`d`が下限に打ち切られた行の一部だけで1になるデータ（準完全分離）。
+
+    `d`の係数を-∞へ動かすと対数尤度が増え続け、有限の最尤推定量は存在しない。
+    """
+    rng = random.Random(1)
+    n = 200
+    x = [rng.gauss(0, 1) for _ in range(n)]
+    y = [max(0.0, 0.5 + v + rng.gauss(0, 1)) for v in x]
+    d = [float(v == 0 and rng.random() < 0.5) for v in y]
+    return pl.DataFrame({"y": y, "x": x, "d": d})
+
+
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
+def test_quasi_separation_on_censored_rows_raises_for_every_solver(solver):
+    """打ち切りの有無が説明変数で準完全に分離するデータは、全solverで
+    `CENSORING_SEPARATION_DETECTED`（`ComputationError`）。
+
+    以前は`newton`が`d`の係数-5.8・標準誤差約960で`converged=True`と報告し、
+    `bfgs`/`lbfgs`は原因の分からない`NOT_CONVERGED`だった。判定は最適化の前に行う。
+    """
+    df = _dummy_on_part_of_censored_rows()
+
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(
+            df, y="y", x=["x", "d"], options=TobitOptions(solver=solver)
+        ).fit()
+
+
+def test_quasi_separation_on_censored_rows_returns_unconverged_when_not_raising():
+    """`raise_on_non_convergence=False`なら、分離でも結果を返し`converged=False`。"""
+    df = _dummy_on_part_of_censored_rows()
+
+    res = Tobit(
+        df,
+        y="y",
+        x=["x", "d"],
+        options=TobitOptions(raise_on_non_convergence=False),
+    ).fit()
+
+    assert res.converged is False
+
+
+def test_dummy_on_both_censored_and_uncensored_rows_is_not_separated():
+    """ダミーが非打ち切りの行にもあれば`θ_d=0`が強いられ、分離しない。"""
+    df = _dummy_on_part_of_censored_rows().with_columns(
+        d=pl.when(pl.col("y") > 0)
+        .then((pl.int_range(pl.len()) % 5 == 0).cast(pl.Float64))
+        .otherwise(pl.col("d"))
+    )
+
+    res = Tobit(df, y="y", x=["x", "d"]).fit()
+
+    assert res.converged is True
+
+
+def _separation_exists(
+    df: pl.DataFrame, cols: list[str], lower: float | None, upper: float | None
+) -> bool:
+    """scipyの線形計画で、打ち切りの有無の分離方向が存在するかを独立に判定する。
+
+    `θ`で非打ち切りは`x'θ=0`、下限は`x'θ<=0`、上限は`x'θ>=0`、`|θ_j|<=1`のもとで、
+    打ち切り行の`s·x'θ`の和（`s`は下限で-1、上限で+1）を最大化し、正なら分離。
+    """
+    x = np.column_stack(
+        [np.ones(df.height)] + [df[c].to_numpy() for c in cols]
+    )
+    y = df["y"].to_numpy()
+    sign = np.zeros(df.height)
+    if lower is not None:
+        sign[y == lower] = -1.0
+    if upper is not None:
+        sign[y == upper] = 1.0
+    free = sign == 0.0
+    res = linprog(
+        -(sign[:, None] * x).sum(axis=0),
+        A_ub=-(sign[~free, None] * x[~free]),
+        b_ub=np.zeros(int((~free).sum())),
+        A_eq=x[free],
+        b_eq=np.zeros(int(free.sum())),
+        bounds=[(-1.0, 1.0)] * x.shape[1],
+        method="highs",
+    )
+    return bool(res.status == 0 and -res.fun > 1e-7)
+
+
+def _random_censored_dataset(seed: int) -> pl.DataFrame:
+    """2つのダミーを持つ小標本（下限0・上限2で両側打ち切り）。"""
+    rng = np.random.default_rng(seed)
+    n = 40
+    x = rng.normal(size=n)
+    y = np.clip(0.3 + 0.8 * x + rng.normal(size=n), 0.0, 2.0)
+    # ダミーは打ち切りの行に偏らせ、内部の行にも稀に置く（分離する・しないが混ざる）。
+    censored = (y == 0.0) | (y == 2.0)
+    d1 = (rng.random(n) < np.where(censored, 0.5, 0.02)).astype(float)
+    d2 = (rng.random(n) < np.where(censored, 0.4, 0.02)).astype(float)
+    return pl.DataFrame({"y": y, "x": x, "d1": d1, "d2": d2})
+
+
+@pytest.mark.parametrize("seed", range(60))
+def test_separation_verdict_matches_an_independent_linear_program(seed):
+    """検出の有無が、scipyのLPによる独立な判定と、両側打ち切りの小標本で一致する。
+
+    分離なら`CENSORING_SEPARATION_DETECTED`、そうでなければ収束して返る。ダミーが
+    下限の行だけ・上限の行だけ・両方・内部の行にもある場合が乱数で混ざる。
+    """
+    df = _random_censored_dataset(seed)
+    cols = ["x", "d1", "d2"]
+    options = TobitOptions(lower=0.0, upper=2.0)
+
+    if _separation_exists(df, cols, 0.0, 2.0):
+        with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+            Tobit(df, y="y", x=cols, options=options).fit()
+    else:
+        assert Tobit(df, y="y", x=cols, options=options).fit().converged
+
+
+def test_separation_is_detected_for_an_upper_bound_only():
+    """上限だけの打ち切り（`lower=None`）でも、上限の行の一部だけのダミーを検出する。"""
+    df = _dummy_on_part_of_censored_rows().with_columns(y=-pl.col("y"))
+
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(
+            df,
+            y="y",
+            x=["x", "d"],
+            options=TobitOptions(lower=None, upper=0.0),
+        ).fit()
+
+
+def test_separation_is_detected_with_two_sided_censoring():
+    """両側打ち切りで、下限の行の一部だけのダミーを検出する。"""
+    df = _dummy_on_part_of_censored_rows().with_columns(
+        y=pl.col("y").clip(upper_bound=2.0)
+    )
+
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(
+            df,
+            y="y",
+            x=["x", "d"],
+            options=TobitOptions(lower=0.0, upper=2.0),
+        ).fit()
+
+
+def test_dummy_on_lower_and_upper_censored_rows_is_not_separated():
+    """同じダミーが下限と上限の両方の行にあると、`θ_d`の符号が衝突して分離しない。"""
+    base = _dummy_on_part_of_censored_rows()
+    df = base.with_columns(y=pl.col("y").clip(upper_bound=2.0)).with_columns(
+        d=pl.when(pl.col("y") == 2.0).then(1.0).otherwise(pl.col("d"))
+    )
+    assert (df.filter(pl.col("y") == 2.0)["d"] == 1.0).all()
+    assert (df.filter(pl.col("y") == 0.0)["d"] == 1.0).any()
+
+    res = Tobit(
+        df, y="y", x=["x", "d"], options=TobitOptions(lower=0.0, upper=2.0)
+    ).fit()
+
+    assert res.converged is True
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "hc0", "hc1"])
+def test_separated_fit_without_raising_reports_unconverged_for_every_cov_type(
+    cov_type,
+):
+    """`raise_on_non_convergence=False`なら、どの`cov_type`でも推定結果を返し`converged=False`。"""
+    df = _dummy_on_part_of_censored_rows()
+
+    res = Tobit(
+        df,
+        y="y",
+        x=["x", "d"],
+        options=TobitOptions(
+            raise_on_non_convergence=False, cov_type=cov_type
+        ),
+    ).fit()
+
+    assert res.converged is False
+    assert math.isfinite(res.params["x"])
+
+
+def test_separation_is_reported_when_opg_cannot_be_computed_without_raising():
+    """`cov_type="opg"`では、発散した点でOPG行列が特異になり共分散を作れない。
+    `raise_on_non_convergence=False`でも、原因の分離を`CENSORING_SEPARATION_DETECTED`で
+    知らせる（`MATRIX_NEAR_SINGULAR`にしない）。
+    """
+    df = _dummy_on_part_of_censored_rows()
+
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(
+            df,
+            y="y",
+            x=["x", "d"],
+            options=TobitOptions(
+                raise_on_non_convergence=False, cov_type="opg"
+            ),
         ).fit()
 
 
@@ -968,7 +1313,7 @@ def test_mroz_hours_raw_scale_converges_without_false_separation():
     assert 1000.0 < res.sigma < 1250.0
 
 
-@pytest.mark.parametrize("solver", ["newton", "bfgs", "lbfgs"])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
 @pytest.mark.parametrize("cov_type", MLE_COV_TYPES)
 def test_truncated_point_returns_unconverged_result_for_every_solver(
     solver, cov_type

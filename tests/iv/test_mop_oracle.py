@@ -624,3 +624,93 @@ def test_hac_lags_must_be_less_than_the_sample_size(lags: int) -> None:
             "hac",
             lags=lags,
         )
+
+
+@pytest.mark.parametrize(
+    "x_exog_of, z_of",
+    [
+        pytest.param(
+            lambda x, z: x,
+            lambda x, z: (x @ [2.0, 3.0])[:, None],
+            id="only_instrument_in_exog_span",
+        ),
+        pytest.param(
+            lambda x, z: x,
+            lambda x, z: x @ [[2.0, 1.0], [3.0, -1.0]],
+            id="all_instruments_in_exog_span",
+        ),
+        pytest.param(
+            lambda x, z: x,
+            lambda x, z: np.column_stack([z[:, 0], x @ [2.0, 3.0]]),
+            id="one_instrument_in_exog_span",
+        ),
+        pytest.param(
+            lambda x, z: x,
+            lambda x, z: z[:, [0, 0]],
+            id="duplicate_instrument",
+        ),
+        pytest.param(
+            lambda x, z: x,
+            lambda x, z: z * [1.0, 0.0, 1.0],
+            id="zero_instrument",
+        ),
+        pytest.param(
+            lambda x, z: x[:, [0, 1, 1]],
+            lambda x, z: z,
+            id="duplicate_exog",
+        ),
+    ],
+)
+def test_linearly_dependent_columns_are_rejected(x_exog_of, z_of) -> None:
+    data = dataset_d1()
+    with pytest.raises(ValueError, match="linearly dependent"):
+        mop.reduced_form(
+            data.y,
+            data.endog,
+            x_exog_of(data.x_exog, data.z),
+            z_of(data.x_exog, data.z),
+            "hc1",
+        )
+
+
+def test_rank_check_does_not_rely_on_the_diagonal_of_r() -> None:
+    """Kahan行列は数値的に特異だが、ピボットなしQRの ``diag(R)`` は小さくならない。"""
+    n, theta = 90, 1.2
+    upper = np.eye(n) - np.cos(theta) * np.triu(np.ones((n, n)), 1)
+    kahan = np.diag(np.sin(theta) ** np.arange(n)) @ upper
+    with pytest.raises(ValueError, match="linearly dependent"):
+        mop._thin_qr(kahan)
+
+
+@pytest.mark.parametrize("cov", ["classical", "hc2"])
+def test_rank_check_does_not_depend_on_column_units(cov: mop.CovKind) -> None:
+    """列の単位が大きく違うだけの行列は一次従属とみなさない。"""
+    data = dataset_d1()
+    ref = _result(Case("D1", cov))
+    scaled = _transformed(
+        data,
+        cov,
+        x_exog=data.x_exog * np.array([1.0, 1e13]),
+        z=data.z * np.array([1e13, 1.0, 1e-13]),
+    )
+    _assert_same_result(scaled, ref, f"extreme units {cov}")
+
+
+@pytest.mark.parametrize(
+    "delta, accepted",
+    [
+        pytest.param(1e-10, True, id="nearly_dependent"),
+        pytest.param(1e-13, False, id="numerically_dependent"),
+    ],
+)
+def test_rank_check_threshold(delta: float, accepted: bool) -> None:
+    """操作変数が ``2*w`` から相対的に ``delta`` 程度だけ離れる場合の受理と拒否。"""
+    rng = np.random.default_rng(0)
+    w, v, y, endog = rng.normal(size=(4, 200))
+    x_exog = np.column_stack([np.ones_like(w), w])
+    z = (2.0 * w + delta * v)[:, None]
+    if accepted:
+        mop.reduced_form(y, endog, x_exog, z, "hc1")
+    else:
+        with pytest.raises(ValueError, match="linearly dependent"):
+            mop.reduced_form(y, endog, x_exog, z, "hc1")

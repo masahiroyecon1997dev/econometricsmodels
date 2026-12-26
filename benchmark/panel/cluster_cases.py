@@ -10,7 +10,11 @@ from __future__ import annotations
 
 import polars as pl
 
-from benchmark.common import DATA_DIR, imbalanced_cluster_groups
+from benchmark.common import (
+    DATA_DIR,
+    imbalanced_cluster_groups,
+    three_group_labels,
+)
 
 # クラスター不均衡シナリオ（baselineをentity=20×period=10のn=200にしたもの）。
 CLUSTER_IMBALANCED_SUFFIX = "_cluster_imbalanced"
@@ -42,4 +46,4 @@ def cluster_imbalanced_frame(
 def cluster_g3_groups() -> list[str]:
     """`K1_CSV`の行順に並んだ3グループ（行番号%3）のクラスター列。"""
     n = pl.read_csv(DATA_DIR / K1_CSV).height
-    return [str(i % 3) for i in range(n)]
+    return three_group_labels(n)

@@ -14,13 +14,14 @@ R クロスチェックは `test_iv_crosscheck.py`（OLS/WLS/Logit/Probit の
 
 from __future__ import annotations
 
+import pickle
+
 import polars as pl
 import pytest
 from _assertions import (
     assert_close,
     assert_hac_time_reorders_rows,
     assert_option_case_insensitive,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
 from _constants import DATA_DIR
@@ -86,15 +87,15 @@ def test_residuals_length_matches_n_obs(iv_dataset):
 
 def test_cluster_g2_boundary_succeeds_when_x_exog_is_empty():
     """`G=2`クラスター・`x_exog=[]`・丁度識別（`instruments`1本）という、
-    ベンチマーク作成中に発見した`ComputationError`（`engine/src/iv/CLAUDE.md`
-    「修正済み」参照）の再現条件そのもの。第一段階回帰の`has_intercept`の
+    ベンチマーク作成中に発見した`ComputationError`（`docs/spec/iv-spec.md`
+    3.7節参照）の再現条件そのもの。第一段階回帰の`has_intercept`の
     取り違えが原因で、真の傾き係数数`q=1`（`z1`のみ）のところ`q=2`（定数項も
     含めて誤ってカウント）になり、`G=2`クラスターの構造的特異性
     （`rank(Ŝ)≤G-1=1`）で必ず失敗していた（`without_baked_in_intercept`の
     導入で修正、`engine/src/iv/two_sls/cov.rs`の同名Rustテストと対）。
     """
     df = pl.read_csv(DATA_DIR / "iv_baseline_g2.csv")
-    df = df.with_columns((pl.int_range(pl.len()) % 2).alias("cluster_group"))
+    df = with_cluster_groups(df, 2)
     options = IVOptions(cov_type="cluster", cluster="cluster_group")
     res = IV(
         df,
@@ -108,61 +109,6 @@ def test_cluster_g2_boundary_succeeds_when_x_exog_is_empty():
 
 
 # ── API構造 ───────────────────────────────────────────────────────────
-
-
-def test_param_names_order(iv_dataset):
-    """`param_names`は定数項→x_exog→x_endogの順（`IvInput::from_columns`の
-    設計行列の列順、`docs/spec/iv-spec.md`参照）。
-    """
-    res = our_fit(iv_dataset)
-    assert res.param_names == ["const", "x1", "endog1"]
-
-
-def test_params_table_structure(iv_dataset):
-    res = our_fit(iv_dataset)
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 3  # const, x1, endog1
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == ["const", "x1", "endog1"]
-
-
-def test_conf_int_structure(iv_dataset):
-    res = our_fit(iv_dataset)
-    ci = res.conf_int
-
-    assert isinstance(ci, dict)
-    assert set(ci.keys()) == {"const", "x1", "endog1"}
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(iv_dataset):
-    res = our_fit(iv_dataset)
-    expected_keys = {"const", "x1", "endog1"}
-
-    assert set(res.params.keys()) == expected_keys
-    assert set(res.std_errors.keys()) == expected_keys
-    assert set(res.test_stats.keys()) == expected_keys
-    assert set(res.p_values.keys()) == expected_keys
-
-
-def test_n_obs_and_dep_var_name(iv_dataset):
-    res = our_fit(iv_dataset)
-    assert res.n_obs == iv_dataset.height
-    assert res.dep_var_name == "y"
 
 
 def test_first_stage_structure(iv_dataset):
@@ -187,6 +133,30 @@ def test_weak_instrument_f_statistics_keyed_by_endog_name(iv_dataset):
     res = our_fit(iv_dataset)
     assert set(res.weak_instrument_f_statistics.keys()) == {"endog1"}
     assert res.weak_instrument_f_statistics["endog1"] > 0.0
+
+
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize(
+    "x_endog",
+    [["endog3", "endog1", "endog2"], ["endog2", "endog3", "endog1"]],
+    ids=["312", "231"],
+)
+def test_per_endogenous_results_follow_the_order_of_x_endog(
+    estimator, x_endog
+):
+    """`weak_instrument_f_statistics`と`first_stage()`は`x_endog`の順に並ぶ
+    （名前順ではなく指定順。何度呼んでも、pickleから復元しても同じ）。"""
+    res = our_fit(
+        pl.read_csv(DATA_DIR / "iv_baseline_three_endog.csv"),
+        x_endog=x_endog,
+        instruments=THREE_ENDOG_INSTRUMENTS,
+        options=IVOptions(estimator=estimator),
+    )
+    for result in (res, pickle.loads(pickle.dumps(res))):
+        # 順序が実行ごとに変わる実装が偶然通らないよう、繰り返し確かめる。
+        for _ in range(10):
+            assert list(result.weak_instrument_f_statistics) == x_endog
+            assert list(result.first_stage()) == x_endog
 
 
 def test_overid_statistic_present_when_over_identified(iv_dataset):
@@ -216,6 +186,60 @@ def test_overid_statistic_present_for_gmm_hansen_j(iv_dataset):
     options = IVOptions(estimator="gmm")
     res = our_fit(iv_dataset, options=options)
     _assert_valid_test_statistic(res.overid_statistic, res.overid_p_value)
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        (IVOptions(), "sargan"),
+        (IVOptions(cov_type="classical"), "sargan"),
+        (IVOptions(cov_type="hc0"), "hansen_j"),
+        (IVOptions(cov_type="hc1"), "hansen_j"),
+        (IVOptions(cov_type="hc2"), "hansen_j"),
+        (IVOptions(cov_type="hc3"), "hansen_j"),
+        (IVOptions(cov_type="cluster", cluster="cluster_group"), "hansen_j"),
+        (IVOptions(cov_type="hac", hac_lags=2, hac_time="t"), "hansen_j"),
+        (IVOptions(estimator="gmm"), "hansen_j"),
+        # 古典重み・1段階GMMはSargan統計量と一致しうるが、式はHansen J。
+        (
+            IVOptions(estimator="gmm", gmm_type="one_step"),
+            "hansen_j",
+        ),
+        (
+            IVOptions(estimator="gmm", gmm_weight_type="classical"),
+            "hansen_j",
+        ),
+    ],
+)
+def test_overid_test_names_the_test_of_overid_statistic(
+    iv_dataset, options, expected
+):
+    data = with_cluster_groups(iv_dataset, 6).with_columns(
+        pl.Series("t", range(iv_dataset.height))
+    )
+    res = our_fit(data, options=options)
+    assert res.overid_statistic is not None
+    assert res.overid_test == expected
+    assert pickle.loads(pickle.dumps(res)).overid_test == expected
+
+
+def test_overid_test_is_none_exactly_when_overid_statistic_is_none(
+    iv_dataset,
+):
+    just_identified = IV(
+        iv_dataset,
+        y="y",
+        x_exog=["x1"],
+        x_endog=["endog1"],
+        instruments=["z1"],
+    ).fit()
+    assert just_identified.overid_statistic is None
+    assert just_identified.overid_test is None
+
+    options = IVOptions(cov_type="cluster", cluster="cluster_group")
+    below = our_fit(with_cluster_groups(iv_dataset, 3), options=options)
+    assert below.overid_statistic is None
+    assert below.overid_test is None
 
 
 def test_overid_statistic_of_2sls_follows_cov_type(iv_dataset):
@@ -575,6 +599,31 @@ def test_wu_hausman_of_gmm_follows_cov_type_not_the_weight(iv_dataset):
     assert classical.wu_hausman_p_value == robust_weight.wu_hausman_p_value
 
 
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+def test_wu_hausman_ignores_a_column_named_like_the_auxiliary_residual(
+    iv_dataset, estimator
+):
+    """外生変数の列名が補助回帰の第一段階残差の列名（`{内生変数}_first_stage_resid`）と
+    同じでも、Wu-Hausmanの結果は列名を変えただけの同じモデルと変わらない（補助列名は
+    補助回帰の内部のラベルで、結果は位置で読む）。"""
+    clash = "endog1_first_stage_resid"
+    options = IVOptions(estimator=estimator)
+    reference = our_fit(iv_dataset, options=options)
+    renamed = our_fit(
+        iv_dataset.rename({"x1": clash}), x_exog=[clash], options=options
+    )
+
+    assert renamed.wu_hausman_statistic == reference.wu_hausman_statistic
+    assert renamed.wu_hausman_p_value == reference.wu_hausman_p_value
+    assert renamed.wu_hausman_df_num == reference.wu_hausman_df_num
+    assert renamed.wu_hausman_df_denom == reference.wu_hausman_df_denom
+    assert renamed.param_names == [
+        "const",
+        clash,
+        "endog1",
+    ]
+
+
 def test_gmm_wu_hausman_degrades_to_none_with_few_clusters(
     iv_dataset,
 ):
@@ -812,7 +861,7 @@ def test_weight_type_is_case_insensitive(
     すること（`engine_pybind`側の`parse_iv_option_values`と対になる、Python API
     境界での確認。数値照合は`test_iv_gmm_reference.py`）。`cluster`/`hac`は
     `cov_type`と同じ`cluster`フィールドと`hac_lags`フィールドを共用する仕様
-    （`engine_pybind/src/iv/CLAUDE.md`参照）。
+    （`docs/spec/iv-spec.md`3.10節参照）。
     """
     df = clustered_dataset if gmm_weight_type == "cluster" else iv_dataset
     kwargs = (
@@ -919,7 +968,9 @@ def test_gmm_one_step_has_no_weight_type_and_runs_once(iv_dataset):
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize("gmm_type", ["one_step", "two_step", "iterated"])
+@pytest.mark.parametrize(
+    "gmm_type", ["one_step", "two_step", "iterated", "cue"]
+)
 def test_gmm_type_is_case_insensitive(iv_dataset, gmm_type, spelling):
     """`res.gmm_type`が正規形（小文字）で返り、どの大文字小文字の綴りでも正規形と
     同一の推定結果になること。

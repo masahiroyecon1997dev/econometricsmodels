@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import _error_expectations as msgs
 import polars as pl
 import pytest
 from _dtype_helpers import make_frame
@@ -23,6 +24,10 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -116,6 +121,22 @@ def test_variance_method_keeps_the_case_given(frame: pl.DataFrame) -> None:
             ["x1"],
             ["entity"],
             options=REOptions(variance_method="NoSuch"),
+        ).fit()
+
+
+def test_dk_kernel_keeps_the_case_given(frame: pl.DataFrame) -> None:
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="dk_kernel",
+        value="NoSuch",
+        allowed=msgs.ALLOWED_DK_KERNELS,
+    ):
+        RE(
+            frame,
+            "y",
+            ["x1"],
+            ["entity"],
+            options=REOptions(dk_kernel="NoSuch"),
         ).fit()
 
 
@@ -222,3 +243,32 @@ def test_probit_and_tobit_at_and_augment_target_keep_the_case_given(
         ErrorCode.OPTION_UNKNOWN_VALUE, option="at", value="Average"
     ):
         tobit.marginal_effects(at="Average")
+
+
+@pytest.mark.parametrize(
+    ("model", "options_cls"),
+    [
+        (OrderedLogit, OrderedLogitOptions),
+        (OrderedProbit, OrderedProbitOptions),
+    ],
+    ids=["OrderedLogit", "OrderedProbit"],
+)
+def test_ordered_cov_type_solver_and_at_keep_the_case_given(
+    frame: pl.DataFrame, model: type, options_cls: type
+) -> None:
+    def fit(options) -> None:
+        model(frame, "yo", ["x1"], options=options).fit()
+
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="cov_type", value="HC3"
+    ):
+        fit(options_cls(cov_type="HC3"))
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="solver", value="Adam"
+    ):
+        fit(options_cls(solver="Adam"))
+    result = model(frame, "yo", ["x1"], options=options_cls()).fit()
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="at", value="Average"
+    ):
+        result.marginal_effects(at="Average")

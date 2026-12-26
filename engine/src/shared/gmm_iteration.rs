@@ -8,6 +8,7 @@
 use faer::Mat;
 
 use super::gmm::{GmmSolution, WhitenedInstruments, gmm_solve};
+use super::gmm_cue::{CueModel, gmm_cue_refine};
 use super::gmm_weight::{WeightType, moment_covariance, moment_factor_rows};
 use crate::shared::covariance::{resolve_hac_lags, time_ordering};
 use crate::shared::error::CommonError;
@@ -32,16 +33,24 @@ pub enum GmmType {
         max_iter: i64,
         tol: f64,
     },
+    /// 連続更新GMM（CUE）。2段階GMMの解を開始点に、`J(β) = m(β)'S(β)⁻¹m(β)`を`β`について最小化する
+    /// （`shared/gmm_cue.rs`）。`max_iter`はオプティマイザの反復の上限（`Iterated`と同じ範囲）、`tol`は
+    /// 収束判定の閾値。
+    Cue {
+        weight: WeightType,
+        max_iter: i64,
+        tol: f64,
+    },
 }
 
 impl GmmType {
-    /// `Iterated`の`max_iter`・`tol`が範囲内かを検証する（他の方式は検証するものが無い）。
+    /// `Iterated`・`Cue`の`max_iter`・`tol`が範囲内かを検証する（他の方式は検証するものが無い）。
     ///
     /// # Errors
     /// - `max_iter`が`GMM_MAX_ITER_MIN`未満または`MAX_ITER_LIMIT`超: `CommonError::InvalidGmmMaxIter`
     /// - `tol`が正の有限値でない: `CommonError::InvalidGmmTol`
     pub(crate) fn validate(&self) -> Result<(), CommonError> {
-        if let Self::Iterated { max_iter, tol, .. } = self {
+        if let Self::Iterated { max_iter, tol, .. } | Self::Cue { max_iter, tol, .. } = self {
             if !(GMM_MAX_ITER_MIN..=MAX_ITER_LIMIT).contains(max_iter) {
                 return Err(CommonError::InvalidGmmMaxIter {
                     max_iter: *max_iter,
@@ -58,15 +67,17 @@ impl GmmType {
     pub(crate) fn weight_type(&self) -> Option<&WeightType> {
         match self {
             Self::OneStep => None,
-            Self::TwoStep { weight } | Self::Iterated { weight, .. } => Some(weight),
+            Self::TwoStep { weight } | Self::Iterated { weight, .. } | Self::Cue { weight, .. } => {
+                Some(weight)
+            }
         }
     }
 }
 
-/// GMMの収束判定に使う絶対誤差の床。ユーザーには公開せず内部固定値とする
-/// （`gmm.rs`のモジュールdoc「収束条件」参照）。`tests/api_tests`のクロスチェックが
-/// 使う`ATOL`の既定値と同じ`1e-8`を踏襲する（`.claude/rules/testing-policy.md`
-/// 「許容誤差は相対誤差1e-8を基本」）。
+/// GMMの収束判定に使う絶対誤差の床の上限。実際の床は`min(tol, この値)`で、`gmm_tol`を`1e-8`より
+/// 小さくしたときは床もそれに合わせて小さくなる（係数がゼロ付近でも`gmm_tol`が効く）。既定の
+/// `gmm_tol = 1e-6`では`1e-8`のままで、判定は変わらない。`tests/`の数値クロスチェックが使う
+/// `ATOL`の既定値と同じ`1e-8`を踏襲する（`.claude/rules/testing-policy.md`「許容誤差は相対誤差1e-8を基本」）。
 const GMM_CONVERGENCE_ATOL: f64 = 1e-8;
 
 /// 重み`S`（対角を1に揃えた`D S D`）の条件数がこれ以下なら、`S`のCholesky分解で白色化する。
@@ -101,7 +112,7 @@ pub(crate) struct GmmInitialStep {
     /// 初期推定の残差 `ê₀ = y - Xβ̂₀`。
     pub(crate) residuals: Mat<f64>,
     /// 等分散の重み行列 `σ̂²₀・Z'Z`（`σ̂²₀ = ê₀'ê₀/n`、中心化しない）。点推定には不要だが、
-    /// 反復が回らない場合のHansen Jの`S`に必要（`iv/CLAUDE.md`「Hansen Jの`OneStep`」参照）。
+    /// 反復が回らない場合のHansen Jの`S`に必要（`docs/spec/iv-spec.md`3.5節参照）。
     pub(crate) classical_s: Mat<f64>,
 }
 
@@ -161,11 +172,12 @@ pub(crate) fn gmm_iterate(
     // `Iterated`以外は収束判定自体を行わないため常にtrue。`Iterated`は
     // ループ内で実際に収束条件を満たした場合のみtrueに更新する（`max_iter>=3`のため
     // 比較対象となる前回推定値は必ず存在する）。
-    let mut converged = !matches!(gmm_type, GmmType::Iterated { .. });
+    let mut converged = !matches!(gmm_type, GmmType::Iterated { .. } | GmmType::Cue { .. });
     let mut hac_lags_used: Option<usize> = None;
     let (max_steps, tol): (i64, Option<f64>) = match gmm_type {
         GmmType::OneStep => (1, None),
-        GmmType::TwoStep { .. } => (2, None),
+        // `Cue`は2段階GMMの解を開始点にする（最適化は下で行う）。
+        GmmType::TwoStep { .. } | GmmType::Cue { .. } => (2, None),
         GmmType::Iterated { max_iter, tol, .. } => (*max_iter, Some(*tol)),
     };
 
@@ -214,6 +226,29 @@ pub(crate) fn gmm_iterate(
                 break;
             }
         }
+
+        if let GmmType::Cue { max_iter, tol, .. } = gmm_type {
+            let model = CueModel {
+                classical_z_tilde: std::cell::OnceCell::new(),
+                weight_type,
+                cluster: weight_cluster_codes,
+                hac: hac_precomputed.as_ref(),
+                z,
+                x,
+                y,
+                ztz,
+            };
+            let two_step = GmmIteration {
+                beta,
+                solution,
+                residuals,
+                s_used,
+                n_iter,
+                converged,
+                hac_lags_used,
+            };
+            return gmm_cue_refine(&model, two_step, *max_iter, *tol);
+        }
     }
 
     Ok(GmmIteration {
@@ -228,7 +263,7 @@ pub(crate) fn gmm_iterate(
 }
 
 /// 直前の残差`residuals`から重み行列`S`を作り、`Z`を白色化する（`gmm_reweighted_step`の前半）。
-/// 白色化した操作変数と、使った`S`を返す。2SLSの過剰識別検定（`iv/two_sls/overid.rs`）は
+/// 白色化した操作変数と、使った`S`を返す。2SLSの過剰識別検定（`shared/gmm_overid.rs`）は
 /// `gmm_reweighted_step`ではなくこの関数と`gmm_solve`を直接呼ぶ。
 ///
 /// 白色化は、古典的な重み`σ̂²Z'Z`は`Z`のQR分解、ロバスト・クラスター・HACは`S`（対角を揃えた
@@ -278,7 +313,7 @@ pub(crate) fn gmm_whiten_for_weight(
 ///
 /// 点推定は正のスカラー倍不変のため`classical_s`相当（`σ̂²・Z'Z`）を使っても`Z'Z`単体を使った場合と
 /// `β̂`は変わらない。Hansen Jにそのまま使い回せるよう、あらかじめ正しくスケーリングされた`S`を使う
-/// （`iv/CLAUDE.md`参照）。白色化は[`gmm_whiten_for_weight`]。
+/// （`docs/spec/iv-spec.md`3.5節参照）。白色化は[`gmm_whiten_for_weight`]。
 ///
 /// # Errors
 /// [`gmm_whiten_for_weight`]のエラーと、`Ĝ = Z̃'X`のランク落ち・条件数超過の`NearSingularMatrix`
@@ -306,16 +341,18 @@ pub(crate) fn gmm_reweighted_step(
 }
 
 /// 係数ベクトルが収束したかをelementwiseで判定する: 各係数`i`について
-/// `|next_i - prev_i| <= max(rtol * |prev_i|, GMM_CONVERGENCE_ATOL)`を満たせば収束
-/// （`tests/api_tests`の数値クロスチェックと同じ`tol = max(rtol * |ref|, atol)`の考え方、
-/// `gmm.rs`のモジュールdoc「収束条件」参照）。全係数がこの条件を満たして初めて
+/// `|next_i - prev_i| <= max(rtol * |prev_i|, min(rtol, GMM_CONVERGENCE_ATOL))`を満たせば収束
+/// （`tests/`の数値クロスチェックと同じ`tol = max(rtol * |ref|, atol)`の考え方、
+/// `gmm.rs`のモジュールdoc「収束条件」参照）。絶対誤差の床を`rtol`にも縛るのは、`rtol`を
+/// 小さくしても係数がゼロ付近だと床だけで収束と判定されるのを防ぐため。全係数がこの条件を満たして初めて
 /// 収束とする（ベクトルノルムの比ではなくelementwise maxを取る設計、いずれか1つの係数が
 /// 収束していない状態を見逃さないため）。
-fn gmm_coefficients_converged(prev: &Mat<f64>, next: &Mat<f64>, rtol: f64) -> bool {
+pub(crate) fn gmm_coefficients_converged(prev: &Mat<f64>, next: &Mat<f64>, rtol: f64) -> bool {
     let k = prev.nrows();
+    let atol = rtol.min(GMM_CONVERGENCE_ATOL);
     (0..k).all(|i| {
         let diff = (*next.get(i, 0) - *prev.get(i, 0)).abs();
-        let tol = (rtol * prev.get(i, 0).abs()).max(GMM_CONVERGENCE_ATOL);
+        let tol = (rtol * prev.get(i, 0).abs()).max(atol);
         diff <= tol
     })
 }
@@ -337,6 +374,68 @@ pub(crate) fn gmm_point_estimate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
+
+    fn column(values: &[f64]) -> Mat<f64> {
+        Mat::from_fn(values.len(), 1, |i, _| values[i])
+    }
+
+    /// 既定の`tol = 1e-6`では絶対誤差の床は`1e-8`のまま: ゼロ付近の係数の差が`1e-8`以下なら収束、
+    /// それを超えれば未収束（床を`tol`に連動させる前と同じ判定）。
+    #[test]
+    fn convergence_floor_stays_1e_minus_8_at_the_default_tolerance() {
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "convergence_floor_stays_1e_minus_8_at_the_default_tolerance",
+            || {
+                let prev = column(&[0.0, 5.0]);
+                assert!(gmm_coefficients_converged(
+                    &prev,
+                    &column(&[5e-9, 5.0]),
+                    1e-6
+                ));
+                assert!(!gmm_coefficients_converged(
+                    &prev,
+                    &column(&[5e-8, 5.0]),
+                    1e-6
+                ));
+            },
+        );
+    }
+
+    /// `tol`を`1e-8`より小さくすると床も`tol`まで下がり、ゼロ付近の係数でも`tol`が効く
+    /// （固定の`1e-8`のままなら、`5e-9`の差は収束と判定されていた）。
+    #[test]
+    fn convergence_floor_follows_a_tolerance_below_1e_minus_8() {
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "convergence_floor_follows_a_tolerance_below_1e_minus_8",
+            || {
+                let prev = column(&[0.0, 5.0]);
+                assert!(!gmm_coefficients_converged(
+                    &prev,
+                    &column(&[5e-9, 5.0]),
+                    1e-12
+                ));
+                assert!(gmm_coefficients_converged(
+                    &prev,
+                    &column(&[5e-13, 5.0]),
+                    1e-12
+                ));
+                // 相対誤差の側は`tol`のまま: `5.0`の係数は`5e-12`の差まで許す。
+                assert!(gmm_coefficients_converged(
+                    &prev,
+                    &column(&[0.0, 5.0 + 4e-12]),
+                    1e-12
+                ));
+                assert!(!gmm_coefficients_converged(
+                    &prev,
+                    &column(&[0.0, 5.0 + 6e-12]),
+                    1e-12
+                ));
+            },
+        );
+    }
 
     fn iterated(max_iter: i64, tol: f64) -> GmmType {
         GmmType::Iterated {
@@ -349,89 +448,115 @@ mod tests {
     /// `max_iter`は3以上`MAX_ITER_LIMIT`以下、`tol`は正の有限値。境界の内側は受理する。
     #[test]
     fn validate_accepts_the_boundaries_and_rejects_outside() {
-        assert_eq!(GmmType::OneStep.validate(), Ok(()));
-        assert_eq!(
-            GmmType::TwoStep {
-                weight: WeightType::Classical
-            }
-            .validate(),
-            Ok(())
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "validate_accepts_the_boundaries_and_rejects_outside",
+            || {
+                assert_eq!(GmmType::OneStep.validate(), Ok(()));
+                assert_eq!(
+                    GmmType::TwoStep {
+                        weight: WeightType::Classical
+                    }
+                    .validate(),
+                    Ok(())
+                );
+                assert_eq!(iterated(3, 1e-12).validate(), Ok(()));
+                assert_eq!(
+                    iterated(MAX_ITER_LIMIT, f64::MIN_POSITIVE).validate(),
+                    Ok(())
+                );
+                for invalid in [0, 1, 2, MAX_ITER_LIMIT + 1, i64::MAX, -1, i64::MIN] {
+                    assert_eq!(
+                        iterated(invalid, 1e-6).validate(),
+                        Err(CommonError::InvalidGmmMaxIter { max_iter: invalid })
+                    );
+                }
+                for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+                    let err = iterated(10, invalid).validate().unwrap_err();
+                    assert!(
+                        matches!(err, CommonError::InvalidGmmTol { .. }),
+                        "tol={invalid}: {err:?}"
+                    );
+                }
+            },
         );
-        assert_eq!(iterated(3, 1e-12).validate(), Ok(()));
-        assert_eq!(
-            iterated(MAX_ITER_LIMIT, f64::MIN_POSITIVE).validate(),
-            Ok(())
-        );
-        for invalid in [0, 1, 2, MAX_ITER_LIMIT + 1, i64::MAX, -1, i64::MIN] {
-            assert_eq!(
-                iterated(invalid, 1e-6).validate(),
-                Err(CommonError::InvalidGmmMaxIter { max_iter: invalid })
-            );
-        }
-        for invalid in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            let err = iterated(10, invalid).validate().unwrap_err();
-            assert!(
-                matches!(err, CommonError::InvalidGmmTol { .. }),
-                "tol={invalid}: {err:?}"
-            );
-        }
     }
 
     /// `max_iter`が先に検証される（両方が不正なら`max_iter`のエラー）。
     #[test]
     fn validate_reports_max_iter_before_tol() {
-        assert!(matches!(
-            iterated(1, -1.0).validate(),
-            Err(CommonError::InvalidGmmMaxIter { max_iter: 1 })
-        ));
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "validate_reports_max_iter_before_tol",
+            || {
+                assert!(matches!(
+                    iterated(1, -1.0).validate(),
+                    Err(CommonError::InvalidGmmMaxIter { max_iter: 1 })
+                ));
+            },
+        );
     }
 
     #[test]
     fn weight_type_is_none_only_for_one_step() {
-        assert_eq!(GmmType::OneStep.weight_type(), None);
-        assert_eq!(
-            GmmType::TwoStep {
-                weight: WeightType::Robust
-            }
-            .weight_type(),
-            Some(&WeightType::Robust)
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "weight_type_is_none_only_for_one_step",
+            || {
+                assert_eq!(GmmType::OneStep.weight_type(), None);
+                assert_eq!(
+                    GmmType::TwoStep {
+                        weight: WeightType::Robust
+                    }
+                    .weight_type(),
+                    Some(&WeightType::Robust)
+                );
+                assert_eq!(iterated(5, 1e-6).weight_type(), Some(&WeightType::Robust));
+            },
         );
-        assert_eq!(iterated(5, 1e-6).weight_type(), Some(&WeightType::Robust));
     }
 
     /// 初期推定は`(X'Z(Z'Z)⁻¹Z'X)⁻¹X'Z(Z'Z)⁻¹Z'y`（2SLS）で、丁度識別では`Z'X`が正方なので`(Z'X)⁻¹Z'y`
     /// （IV推定）に一致する。`σ̂²₀・Z'Z`は残差の平方平均（中心化しない）を掛けたもの。
     #[test]
     fn initial_step_is_two_stage_least_squares_and_scales_ztz_by_the_residual_variance() {
-        // y = 2 + 3x + 疑似ノイズ。操作変数は切片と`z`（丁度識別）。
-        let n = 8;
-        let z_col = [0.5, -1.0, 2.0, 0.0, 1.5, -0.5, 1.0, -2.0];
-        let x_col = [0.6, -0.8, 2.2, 0.1, 1.4, -0.4, 1.1, -1.7];
-        let noise = [0.1, -0.2, 0.05, 0.15, -0.1, 0.2, -0.05, 0.0];
-        let y = Mat::from_fn(n, 1, |i, _| 2.0 + 3.0 * x_col[i] + noise[i]);
-        let x = Mat::from_fn(n, 2, |i, j| if j == 0 { 1.0 } else { x_col[i] });
-        let z = Mat::from_fn(n, 2, |i, j| if j == 0 { 1.0 } else { z_col[i] });
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "initial_step_is_two_stage_least_squares_and_scales_ztz_by_the_residual_variance",
+            || {
+                // y = 2 + 3x + 疑似ノイズ。操作変数は切片と`z`（丁度識別）。
+                let n = 8;
+                let z_col = [0.5, -1.0, 2.0, 0.0, 1.5, -0.5, 1.0, -2.0];
+                let x_col = [0.6, -0.8, 2.2, 0.1, 1.4, -0.4, 1.1, -1.7];
+                let noise = [0.1, -0.2, 0.05, 0.15, -0.1, 0.2, -0.05, 0.0];
+                let y = Mat::from_fn(n, 1, |i, _| 2.0 + 3.0 * x_col[i] + noise[i]);
+                let x = Mat::from_fn(n, 2, |i, j| if j == 0 { 1.0 } else { x_col[i] });
+                let z = Mat::from_fn(n, 2, |i, j| if j == 0 { 1.0 } else { z_col[i] });
 
-        let step = gmm_initial_step(&z, &x, &y).unwrap();
+                let step = gmm_initial_step(&z, &x, &y).unwrap();
 
-        // 丁度識別のIV推定を手で解く: Z'X b = Z'y（2×2）。
-        let zx = z.transpose() * &x;
-        let zy = z.transpose() * &y;
-        let det = zx.get(0, 0) * zx.get(1, 1) - zx.get(0, 1) * zx.get(1, 0);
-        let b0 = (zy.get(0, 0) * zx.get(1, 1) - zx.get(0, 1) * zy.get(1, 0)) / det;
-        let b1 = (zx.get(0, 0) * zy.get(1, 0) - zy.get(0, 0) * zx.get(1, 0)) / det;
-        assert!((step.beta.get(0, 0) - b0).abs() < 1e-10);
-        assert!((step.beta.get(1, 0) - b1).abs() < 1e-10);
+                // 丁度識別のIV推定を手で解く: Z'X b = Z'y（2×2）。
+                let zx = z.transpose() * &x;
+                let zy = z.transpose() * &y;
+                let det = zx.get(0, 0) * zx.get(1, 1) - zx.get(0, 1) * zx.get(1, 0);
+                let b0 = (zy.get(0, 0) * zx.get(1, 1) - zx.get(0, 1) * zy.get(1, 0)) / det;
+                let b1 = (zx.get(0, 0) * zy.get(1, 0) - zy.get(0, 0) * zx.get(1, 0)) / det;
+                assert!((step.beta.get(0, 0) - b0).abs() < 1e-10);
+                assert!((step.beta.get(1, 0) - b1).abs() < 1e-10);
 
-        let sigma2: f64 = (0..n)
-            .map(|i| step.residuals.get(i, 0).powi(2))
-            .sum::<f64>()
-            / n as f64;
-        for a in 0..2 {
-            for b in 0..2 {
-                let want = sigma2 * step.ztz.get(a, b);
-                assert!((step.classical_s.get(a, b) - want).abs() < 1e-12 * want.abs().max(1.0));
-            }
-        }
+                let sigma2: f64 = (0..n)
+                    .map(|i| step.residuals.get(i, 0).powi(2))
+                    .sum::<f64>()
+                    / n as f64;
+                for a in 0..2 {
+                    for b in 0..2 {
+                        let want = sigma2 * step.ztz.get(a, b);
+                        assert!(
+                            (step.classical_s.get(a, b) - want).abs() < 1e-12 * want.abs().max(1.0)
+                        );
+                    }
+                }
+            },
+        );
     }
 }

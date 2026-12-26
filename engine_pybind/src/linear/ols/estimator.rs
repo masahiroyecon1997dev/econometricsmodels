@@ -96,6 +96,8 @@ fn fit_frame(
     Ok(ols_estimator_to_result(
         &estimator,
         cov_kind.name().to_string(),
+        options.cluster.clone(),
+        options.confidence_level,
     ))
 }
 
@@ -114,12 +116,16 @@ fn fit_frame(
 /// `first_stage()`では`IVResult.cov_type`
 /// （呼び出し元が指定した`cov_type`、第一段階にもそのまま使われる、`iv::two_sls`の
 /// モジュールdocコメント参照）と、呼び出し元ごとに文字列の出どころが異なるため。
+/// `cluster_used`も呼び出し元が渡す（`cov_type="cluster"`のときだけ`Some`。`engine`は列名を知らない）。
 /// **呼び出し元が正規形の値を渡す責任を持つ**（この関数自体は
 /// 正規化・妥当性検証を行わない。`OlsEstimator`が実際に使った`cov_type`と一致する文字列を
-/// 呼び出し元の責任で渡す契約）。
+/// 呼び出し元の責任で渡す契約）。`confidence_level`は`estimator`を作ったときの値（`augment(interval=...)`の
+/// 既定の水準として結果が持つ）。
 pub(crate) fn ols_estimator_to_result(
     estimator: &OlsEstimator,
     cov_type_name: String,
+    cluster_used: Option<String>,
+    confidence_level: f64,
 ) -> OLSResult {
     OLSResult {
         params: mat_to_vec(estimator.params()),
@@ -137,6 +143,9 @@ pub(crate) fn ols_estimator_to_result(
         n_obs: estimator.input().nobs(),
         cov_type: cov_type_name,
         hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        // `n_clusters`が`Some`のとき（`cov_type="cluster"`）だけ列名を返す。
+        cluster_used: estimator.n_clusters().and(cluster_used),
         r_squared: estimator.r_squared(),
         adj_r_squared: estimator.adj_r_squared(),
         f_statistic: estimator.f_statistic(),
@@ -148,11 +157,12 @@ pub(crate) fn ols_estimator_to_result(
         log_likelihood: estimator.log_likelihood(),
         aic: estimator.aic(),
         bic: estimator.bic(),
+        confidence_level,
         fitted_values: mat_to_vec(&estimator.fitted_values()),
         has_intercept: estimator.input().has_intercept(),
         // `fit()`（本ファイル）が呼び出し後に`Some(df)`で上書きする。この関数の
-        // もう一つの呼び出し元`iv::common::first_stage()`は単一のソースDataFrameを
-        // 持たないため`None`のまま（`OLSResult`のdocコメント参照）。
+        // もう一つの呼び出し元`iv::common`の`fit`は、結果を組み立てた後に`retain_source`で
+        // 同じDataFrameへの参照を付ける（`OLSResult`のdocコメント参照）。
         source_data: None,
     }
 }

@@ -60,6 +60,7 @@
 use crate::iv::common::{IvError, IvEstimate, IvInput};
 use crate::linear::ols::CovType;
 use crate::shared::inference;
+use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
 mod cov;
@@ -107,13 +108,15 @@ pub struct TwoSlsEstimator {
     /// 経験則で自動計算した値）。`CovType::Hac`の`lags`はユーザー指定値のまま変更しない
     /// ため別フィールドで保持する。`Hac`以外では`None`。
     hac_lags_used: Option<usize>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
+    n_clusters: Option<usize>,
     df_model: usize,
     r_squared: f64,
     adj_r_squared: f64,
     /// F統計量。`cov_type=Classical`なら古典的F検定、それ以外（HC0-3/HAC/cluster）は
     /// ロバストWald検定（OLSと同じ切り替えロジック、`docs/spec/iv-spec.md`2章）
-    wald_statistic: f64,
-    wald_p_value: f64,
+    wald_statistic: Option<f64>,
+    wald_p_value: Option<f64>,
     /// Wu-Hausman内生性検定（回帰ベース、`docs/spec/iv-spec.md`3.6節）の統計量。
     /// `x_endog=[]`（検定対象の内生変数が無い）、または拡張回帰が想定内の理由で推定不能
     /// （設計行列が特異・観測数不足、`fit()`のdocコメント参照）なら`None`。
@@ -121,6 +124,8 @@ pub struct TwoSlsEstimator {
     wu_hausman_p_value: Option<f64>,
     /// Wu-Hausman検定のF分布の自由度`(分子, 分母)`。`wu_hausman_statistic`と同じ条件で`None`。
     wu_hausman_df: Option<(usize, usize)>,
+    /// `overid_statistic`がどの検定の値か。`overid_statistic`が`None`のときだけ`None`。
+    overid_kind: Option<OverIdKind>,
     /// 過剰識別検定（`docs/spec/iv-spec.md`3.5節）の統計量。`cov_type=Classical`はSargan、
     /// それ以外は`cov_type`に対応するロバストなHansen J。丁度識別（自由度
     /// `len(instruments) - len(x_endog)`が0）、または`cov_type=Cluster`でクラスター数が全操作変数の数
@@ -157,13 +162,13 @@ impl TwoSlsEstimator {
     /// - `cov_type=Cluster`でクラスター数`g`が傾き係数の数`q`（`k - k_constant`）以下:
     ///   `IvError::Common(CommonError::InsufficientClustersForInference)`（`rank(Ŝ) ≤ g-1`
     ///   のためロバストWald/F検定の`q×q`部分行列が構造的に特異。`g > q`でも
-    ///   悪条件で数値的にほぼ特異なら従来どおり`CommonError::NearSingularMatrix`が
+    ///   悪条件で数値的にほぼ特異なら`CommonError::NearSingularMatrix`が
     ///   backstop）
     ///
     /// Wu-Hausman検定（`wu_hausman_statistic()`/`wu_hausman_p_value()`）の
     /// 拡張回帰が想定内の理由（設計行列の特異性・観測数不足・Wald検定側の数値的な
     /// ほぼ特異性）で失敗する場合は`fit()`自体を失敗させず、該当フィールドが`None`に
-    /// なるのみ（`engine/src/iv/CLAUDE.md`参照）。それ以外の理論上到達不能な理由で
+    /// なるのみ（`docs/spec/iv-spec.md`3.6節参照）。それ以外の理論上到達不能な理由で
     /// 拡張回帰が失敗した場合のみ`IvError::HausmanRegressionFailed`。
     ///
     /// 識別可能性の検証をここで行う理由は`IvInput`の構造体docコメント参照
@@ -190,6 +195,12 @@ impl TwoSlsEstimator {
         self.wu_hausman_p_value
     }
 
+    /// `overid_statistic()`がどの検定の値か。`cov_type=Classical`は`Sargan`、それ以外は`HansenJ`。
+    /// `overid_statistic()`が`None`のときだけ`None`。
+    pub fn overid_kind(&self) -> Option<OverIdKind> {
+        self.overid_kind
+    }
+
     /// 過剰識別検定の統計量。`cov_type=Classical`はSargan、それ以外は`cov_type`に対応する
     /// ロバストなHansen J（2SLS残差から作った重み`S`でGMMを再推定した解での`J`。`Hc0`〜`Hc3`は
     /// 同じ値）。丁度識別（自由度0）、または`cov_type=Cluster`でクラスター数が全操作変数の数より
@@ -213,7 +224,7 @@ impl TwoSlsEstimator {
         self.wu_hausman_df
     }
 
-    /// `wald_statistic()`の自由度`(分子, 分母)`（F）。傾き係数が無くNaNのときは`None`。
+    /// `wald_statistic()`の自由度`(分子, 分母)`（F）。傾き係数が無く検定対象が存在しないときは`None`（`wald_statistic()`と同じ条件）。
     pub fn wald_df(&self) -> Option<(usize, usize)> {
         (self.df_model > 0).then_some((self.df_model, self.df_inference))
     }
@@ -254,6 +265,10 @@ impl IvEstimate for TwoSlsEstimator {
     /// 未指定時に経験則で自動計算した値）。`Hac`以外は`None`。
     fn hac_lags_used(&self) -> Option<usize> {
         self.hac_lags_used
+    }
+
+    fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
     }
 
     /// 構造残差 `e = y - Xβ̂`（n, 1）。モジュール冒頭のdocコメント参照
@@ -321,12 +336,12 @@ impl IvEstimate for TwoSlsEstimator {
     }
 
     /// F統計量。
-    fn wald_statistic(&self) -> f64 {
+    fn wald_statistic(&self) -> Option<f64> {
         self.wald_statistic
     }
 
     /// F統計量のp値。
-    fn wald_p_value(&self) -> f64 {
+    fn wald_p_value(&self) -> Option<f64> {
         self.wald_p_value
     }
 }

@@ -3,9 +3,11 @@
 //! 補助回帰は第一段階の残差を足した最小二乗で、第二段階の推定量（2SLSかGMMか）にも、GMMの重みにも
 //! 依らない。`cov_type`は`fit()`に渡されたものを使う。
 
-use crate::iv::common::{IvError, IvInput, mat_column_slices, without_baked_in_intercept};
+use crate::iv::common::{
+    IvError, IvInput, mat_column_slices, ols_input_from_iv_columns, without_baked_in_intercept,
+};
 use crate::linear::common::LeastSquaresError;
-use crate::linear::ols::{AuxiliaryFit, CovType, OlsInput};
+use crate::linear::ols::{AuxiliaryFit, CovType};
 use crate::shared::error::CommonError;
 use crate::shared::instrumental_variables::wu_hausman_names;
 
@@ -23,28 +25,28 @@ pub(crate) struct WuHausmanTest {
 /// `wooldridge_regression`相当）、追加した残差係数のジョイント有意性を
 /// `fit()`に渡された`cov_type`と同じcov_typeでのロバストWald検定（F統計量）で
 /// 調べる（弱操作変数診断とは異なり、cov_typeに追従させる設計。
-/// `engine/src/iv/CLAUDE.md`参照）。`x_endog=[]`なら検定対象が無いため`None`。
+/// `docs/spec/iv-spec.md`3.6節参照）。`x_endog=[]`なら検定対象が無いため`None`。
 ///
 /// 拡張回帰は元の第二段階（k_exog+k_endog列）より内生変数の数だけ列が多い
 /// （k_exog+2*k_endog列、残差列が追加分）ため、境界的なサンプルサイズでは
 /// 第二段階は成功するが拡張回帰は`InsufficientObservations`になりうる。また
 /// 構造式の`y`が第二段階の説明変数と第一段階残差で（丸め誤差の範囲で）厳密に
 /// 説明される入力は、拡張回帰が完全フィット（`PerfectFit`）になり、`sigma^2`が0で
-/// ワルド統計量が定義できない。傾き係数間の準多重共線性等では`wald_test_last_columns`側が
+/// ワルド統計量が定義できない。傾き係数間の準多重共線性等では`AuxiliaryFit::wald_last_columns`側が
 /// `NearSingularMatrix`になりうる（列の単位だけでは起きない）。`SingularMatrix`（残差列が他の列と共線）は、第一段階が
 /// 完全フィットで先に止まり第二段階の列も独立なため通常は起きないが、防御として同じ扱いにする。
 /// さらに`cov_type=Cluster`では、構造式の傾き係数の数`q`が`fit()`冒頭のチェックを
 /// 通っていても、拡張回帰は残差列の分だけ`q`が増える（`q_aug = q + k_endog`）ため
-/// `g <= q_aug`となり拡張回帰の`OlsEstimator::fit`が`InsufficientClustersForInference`
+/// `g <= q_aug`となり拡張回帰の`AuxiliaryFit::fit`が`InsufficientClustersForInference`
 /// を返しうる（Wu-Hausmanが実際に使うのは末尾`k_endog`列の`k_endog×k_endog`部分
-/// 行列——`rank(Ŝ) ≤ g - 1 ≥ k_endog`なら計算可能——だが、`OlsEstimator::fit`の
+/// 行列——`rank(Ŝ) ≤ g - 1 ≥ k_endog`なら計算可能——だが、`AuxiliaryFit::fit`の
 /// overall F検定がその手前で弾く）。これも上記の他の理由と同じく診断統計量だけの
 /// 問題なので`None`へdegradeする。
 /// 拡張回帰の`cov_type`がHC2・HC3で、レバレッジが1の行があるとき（`UnitLeverage`）も同様。
 /// これらはWu-Hausman検定固有の問題であり、`params`/`std_errors`等の主要な推定
 /// 結果とは無関係に正しく計算できるため、`fit()`全体を失敗させず`None`を返す
 /// （`FirstStageFailed`/`SecondStageFailed`が`fit()`全体を失敗させる
-/// all-or-nothing方針とは意図的に異なる扱い、`engine/src/iv/CLAUDE.md`参照）。それ以外の
+/// all-or-nothing方針とは意図的に異なる扱い、`docs/spec/iv-spec.md`3.6節参照）。それ以外の
 /// `LeastSquaresError`バリアント（`confidence_level`・`cov_type=Cluster/Hac`の
 /// 妥当性は`fit()`の第二段階側で既に検証済み、設計行列の列数は常に1以上、行数は
 /// 常に`y`と一致するため理論上到達不能）は`None`へ握りつぶさず、`xtx_inverse`と
@@ -82,11 +84,11 @@ pub(crate) fn wu_hausman_test(
     let y = input.y().col_as_slice(0);
 
     let hausman_result: Result<WuHausmanTest, LeastSquaresError> = (|| {
-        let hausman_input = OlsInput::from_column_slices(
+        let hausman_input = ols_input_from_iv_columns(
+            input,
             y,
             &hausman_columns,
             hausman_names,
-            input.has_intercept(),
             input.dep_var_name().to_string(),
         )?;
         // 被説明変数は元の構造式の`y`（説明変数側に第一段階残差が加わるだけ）なので、

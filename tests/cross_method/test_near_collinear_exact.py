@@ -41,6 +41,13 @@ from econometricsmodels import (
     WLSOptions,
 )
 
+from benchmark.linear.constants import (
+    NON_HAC_COV_TYPES,
+)
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
+)
+
 assert_wald_close = partial(assert_close, **TOLERANCES["near_collinear_wald"])
 assert_coef_close = partial(
     assert_close, **TOLERANCES["near_collinear_coefficient"]
@@ -49,9 +56,9 @@ assert_se_close = partial(
     assert_close, **TOLERANCES["near_collinear_standard_error"]
 )
 
-COV_TYPES = ["classical", "hc0", "hc1", "hc2", "hc3", "cluster"]
-# FE・FE-IVは`hc0`を持たない。
-PANEL_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster"]
+COV_TYPES = [*NON_HAC_COV_TYPES, "cluster"]
+# FE・FE-IVは`hc0`を持たない。`dk`は比べない。
+FIVE_PANEL_COV_TYPES = [c for c in PANEL_COV_TYPES if c != "dk"]
 EPS = [1e-5, 1e-6, 1e-7]
 # クラスター重みの`S = A'A`の因子`A`（クラスターのスコア）は、クラスター数が少ないと設計行列より条件数が
 # 大きくなり、`eps = 1e-7`（設計行列の条件数が約2.8e7）で`A`の列を揃えた条件数が上限5e7を超える
@@ -220,7 +227,10 @@ def _fe_case(cov_type: str, eps: float) -> _Case:
         y="y",
         x=["x1", "x3"],
         effects=["entity"],
-        options=FEOptions(cov_type=cov_type),
+        options=FEOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
     ).fit()
     rows = _within(df, ["x1", "x3", "y"])
     n = df.height
@@ -272,7 +282,7 @@ GMM_CONFIGS = {
     "two-step-hac": {"gmm_type": "two_step", "weight": "hac", "hac": 2},
 }
 # 2段階目以降の重みを`gmm_weight_type`以外の`cov_type`と組み合わせる数は絞る（robust重みだけ全`cov_type`）。
-GMM_ALL_COV = ["classical", "hc0", "hc1", "hc2", "hc3", "cluster"]
+GMM_ALL_COV = COV_TYPES
 GMM_FEW_COV = ["classical", "hc1", "cluster"]
 
 
@@ -360,10 +370,8 @@ def _fe_iv_gmm_case(name: str, cov_type: str, eps: float) -> _Case:
         cluster_k=4,  # 個体でクラスターすると固定効果がネストされ、K = k + 1
         center=False,
         extra_leverage=[1 / N_PERIODS] * n,  # 固定効果ダミーのレバレッジ
-        # 古典的な重み（1段階・`classical`重み）のHansen Jは、`S`を`n/(n−吸収した効果の数)`倍する。
-        hansen_extra_scale=F(n, n - N_ENTITIES)
-        if config["gmm_type"] == "one_step" or weight == "classical"
-        else 1,
+        # `cluster`重み以外のHansen Jは、`S`を`n/(n−吸収した効果の数)`倍する。
+        hansen_extra_scale=F(n, n - N_ENTITIES) if weight != "cluster" else 1,
     )
     return _Case(res, res.wald_statistic, exact)
 
@@ -378,7 +386,10 @@ def _fe_iv_case(cov_type: str, eps: float) -> _Case:
         x_endog=["endog"],
         instruments=["z1", "z2", "z3"],
         effects=["entity"],
-        options=FEIVOptions(cov_type=cov_type),
+        options=FEIVOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
     ).fit()
     n = df.height
     rows = _within(df, ["x1", "x3", "endog", "z1", "z2", "z3", "y"])
@@ -407,9 +418,12 @@ def _re_case(cov_type: str, eps: float) -> _Case:
         y="y",
         x=["x1", "x3"],
         effects=["entity"],
-        options=REOptions(cov_type=cov_type),
+        options=REOptions(
+            cov_type=cov_type,
+            cluster="entity" if cov_type == "cluster" else None,
+        ),
     ).fit()
-    (theta,) = {F(t) for t in res.theta.values()}
+    (theta,) = {F(t) for t in res.theta_entity.values()}
     entity = df["entity"].to_list()
     columns = {c: df[c].to_list() for c in ["x1", "x3", "y"]}
     means = {
@@ -441,9 +455,9 @@ _CASES = {
     "OLS": (_ols_case, COV_TYPES, EPS),
     "WLS": (_wls_case, COV_TYPES, EPS),
     "IV": (_iv_case, COV_TYPES, EPS),
-    "FE": (_fe_case, PANEL_COV_TYPES, EPS),
-    "FE-IV": (_fe_iv_case, PANEL_COV_TYPES, EPS),
-    "RE": (_re_case, PANEL_COV_TYPES, RE_EPS),
+    "FE": (_fe_case, FIVE_PANEL_COV_TYPES, EPS),
+    "FE-IV": (_fe_iv_case, FIVE_PANEL_COV_TYPES, EPS),
+    "RE": (_re_case, FIVE_PANEL_COV_TYPES, RE_EPS),
 }
 for _name in GMM_CONFIGS:
     # `hc0`は固定効果つきのGMMに無く、`hac`の重みは固定効果つきのGMMに無い（行単位のカーネルを
@@ -531,6 +545,57 @@ def test_gmm_hansen_j_matches_the_exact_value(method, cov_type, eps):
         case.exact.hansen_j,
         f"{method} {cov_type} eps={eps} Hansen J",
     )
+
+
+def _fe_iv_singular_weight_data(eps: float) -> pl.DataFrame:
+    """`x2 = x1 + eps·ノイズ`、60行・6個体・クラスター`g`が8つ（engineの同じ趣旨のテストと同じ列）。
+    固定効果が定数項を吸収するので、`_iv_data`ではクラスターの重みが特異にならない。"""
+    i = np.arange(60)
+    x1 = (i * 7) % 13 - 6.0
+    x2 = x1 + eps * ((i * 5) % 11 - 5.0)
+    z1, z2, z3 = (i * 3) % 7 - 3.0, (i * 11) % 9 - 4.0, (i * 2) % 5 - 2.0
+    endog = 0.8 * z1 + 0.5 * z2 + 0.3 * z3 + 0.4 * x1 + np.sin(i * 1.7)
+    y = 2 * x1 + 3 * x2 + 1.5 * endog + np.cos(i * 2.9)
+    return pl.DataFrame(
+        {
+            "y": y,
+            "x1": x1,
+            "x2": x2,
+            "endog": endog,
+            "z1": z1,
+            "z2": z2,
+            "z3": z3,
+            "entity": i % 6,
+            "g": i % 8,
+        }
+    )
+
+
+def test_fe_iv_overid_is_none_when_the_cluster_weight_is_near_singular():
+    """FE-2SLSも同じ。近共線でなければ（`eps = 1`）クラスターの重みでも計算できる。"""
+
+    def fit(eps: float, **options):
+        return FEIV(
+            _fe_iv_singular_weight_data(eps),
+            "y",
+            ["x1", "x2"],
+            ["endog"],
+            ["z1", "z2", "z3"],
+            effects=["entity"],
+            options=FEIVOptions(**options),
+        ).fit()
+
+    assert fit(1.0, cov_type="cluster", cluster="g").overid_df == 2
+
+    clustered = fit(1e-7, cov_type="cluster", cluster="g")
+    assert all(np.isfinite(v) for v in clustered.params.values())
+    assert clustered.overid_statistic is None
+    assert clustered.overid_p_value is None
+    assert clustered.overid_df is None
+
+    robust = fit(1e-7, cov_type="hc1")
+    assert robust.overid_statistic is not None
+    assert robust.overid_df == 2
 
 
 def test_iv_overid_is_none_when_the_cluster_weight_is_near_singular():

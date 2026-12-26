@@ -32,11 +32,14 @@ iv_crosscheck.json）を生成するスクリプト。
   エントリに含める。
 
 このスクリプト自体は`benchmark/`側に置く。生成される`iv_crosscheck.json`は
-`tests/fixtures/benchmarks/`に置く（`testing-policy.md`「ベンチマーク値の
+`tests/fixtures/benchmarks/`に置く（`benchmark-fixtures.md`「ベンチマーク値の
 フィクスチャ化」参照）。
 
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのCSVを読む
 （`benchmark/iv/freeze.py`参照）。
+
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`iv_cov_crosscheck.json`に書き出す。
+行列の出どころ: Rの`vcov`・`vcovHC`・`vcovCL`・`NeweyWest`（標準誤差の計算に使った行列そのもの）。
 
 使用例（リポジトリルートから）:
     python -m benchmark.iv.fixtures.generate_iv_crosscheck_fixtures
@@ -58,19 +61,24 @@ from benchmark.common import (
     imbalanced_cluster_groups,
     load_frozen_dataset,
     run_fixture_cli,
+    two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
     IVREG_ONLY_COV_TYPES,
     LINEARMODELS_COV_TYPES,
     NON_CLUSTER_COV_TYPES,
 )
 from benchmark.iv.datasets import (
+    IVREG_UNSUPPORTED_NO_INTERCEPT,
     MULTI_ENDOG_SCENARIOS,
+    NO_INTERCEPT_SCENARIOS,
     NUMERIC_SCENARIOS,
     THREE_ENDOG_INSTRUMENTS,
     THREE_ENDOG_X_ENDOG,
@@ -79,15 +87,7 @@ from benchmark.iv.datasets import (
     scenario_x_exog,
     with_card_region,
 )
-from benchmark.iv.fixtures.generate_iv_fixtures import NO_INTERCEPT_SCENARIOS
 from benchmark.iv.references.r import run_ivreg_r, run_momentfit_r
-
-# ivregが切片なしでfitできないシナリオ。回帰変数が1列だけ（`x_exog=[]`かつ
-# 切片なし）だと`ivreg.fit`が`coef(auxreg)`を行列として扱えず
-# "incorrect number of dimensions"で失敗する（ivreg 0.6.8で実測、切片ありの
-# `y ~ endog1 | z1 + z2`は通る）。この退化ケースはlinearmodelsのfixtureと
-# `first_stage()`の直接比較テストで検証する。
-IVREG_UNSUPPORTED_NO_INTERCEPT = {"x_exog_empty"}
 
 
 def _ivreg_formula(
@@ -354,16 +354,14 @@ def _run_cluster_case(
 
 def _run_cluster_g2_case(tmpdir: Path) -> dict:
     """G=2境界の成功パス確認用（`generate_iv_fixtures.py`の
-    `_run_cluster_g2_case`と同じ再現条件、`engine/src/iv/CLAUDE.md`
-    「修正済み」参照）。
+    `_run_cluster_g2_case`と同じ再現条件、`docs/spec/iv-spec.md`
+    3.7節参照）。
     """
     csv_path = DATA_DIR / "iv_baseline_g2.csv"
     df, _ = load_frozen_dataset("iv", "baseline_g2")
     n = df.height
     formula = _ivreg_formula([], ["endog1"], ["z1"])
-    grouped = df.with_columns(
-        pl.Series("cluster_group", [str(i % 2) for i in range(n)])
-    )
+    grouped = df.with_columns(pl.Series("cluster_group", two_group_labels(n)))
     tmp_path = tmpdir / (csv_path.stem + "_cluster_g2.csv")
     grouped.write_csv(tmp_path)
     return _run_ivreg(tmp_path, formula, "cluster", cluster="cluster_group")
@@ -377,11 +375,11 @@ def build_wooldridge_fixtures(tmpdir: Path) -> dict:
     csv_path = tmpdir / "card.csv"
     df.write_csv(csv_path)
     formula = _ivreg_formula(
-        CARD_X_EXOG, ["educ"], ["nearc2", "nearc4"], y_col="lwage"
+        CARD_X_EXOG, CARD_X_ENDOG, CARD_INSTRUMENTS, y_col=CARD_Y
     )
 
     fixtures: dict = {}
-    # clusterは別途個別に扱う。対応する自然なカテゴリ列が無いため対象外（generate_iv_fixtures.py参照）。
+    # clusterは下で居住地域の列を使って個別に扱う。
     for cov_type in NON_CLUSTER_COV_TYPES:
         entry = _run_ivreg(csv_path, formula, cov_type)
         fixtures[cov_type] = entry
@@ -491,7 +489,7 @@ def build_fixtures() -> dict:
             "同じ構成）。"
             "perfect_multicollinearityはここに含まない（ComputationErrorの"
             "発生確認のみ、テストコード側で対応）。cluster_g2（G=2境界の成功"
-            "パス）は`engine/src/iv/CLAUDE.md`「修正済み」に記録の`k_constant`"
+            "パス）は`docs/spec/iv-spec.md`3.7節に記録の`k_constant`"
             "取り違えバグの修正後にフィクスチャ化した。"
             "high_condition_number・moderate_multicollinearityはclusterも持つ。"
             "cardはクラスター（居住地域から作った9グループ）も持つ。three_endogは"
@@ -512,14 +510,17 @@ def build_fixtures() -> dict:
             "対象外。"
             "no_intercept（`include_intercept=False`、式の両辺に`0 +`）は"
             "baseline・just_identified・multi_endogのclassical/hc0/hc1/hac。"
-            "切片なしはbaselineのみ追加でcluster、全3シナリオに追加でhc2/hc3"
+            "切片なしはbaselineのみ追加でcluster、全"
+            f"{len(set(NO_INTERCEPT_SCENARIOS) - IVREG_UNSUPPORTED_NO_INTERCEPT)}"
+            "シナリオに追加でhc2/hc3"
             "（linearmodelsには無くivregだけの参照）。"
             "x_exog_empty（`x_exog=[]`かつ切片なし）はivregが"
             "`incorrect number of dimensions`で失敗するため含めない。"
             "no_interceptのsargan_statistic/sargan_p_valueはivregが残差の中心化TSSを"
             "使う式で切片なしだと負になりうるためnull。"
             "wooldridge.card（Wooldridge実データ、Card 1995、`generate_iv_fixtures.py`"
-            "のCARD_X_EXOGと同じ構成）は4種のcov_typeに加え、居住地域から作った"
+            "のCARD_X_EXOGと同じ構成）は"
+            f"{len(NON_CLUSTER_COV_TYPES)}種のcov_typeに加え、居住地域から作った"
             "9グループのclusterも持つ。"
         ),
     }
@@ -528,7 +529,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "iv_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "iv_cov_crosscheck.json",
+        cov_purpose=(
+            "R（ivreg + sandwich）による、2SLSの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャiv_crosscheck.jsonと同じケース。"
+        ),
     )

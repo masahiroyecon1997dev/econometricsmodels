@@ -24,6 +24,7 @@ from multiprocessing import get_context
 
 import polars as pl
 import pytest
+from _constants import MARGEFF_AT
 from _cross_method_helpers import fit_fe, fit_re
 from _dtype_helpers import make_frame
 from _errors import raises_error
@@ -40,6 +41,10 @@ from econometricsmodels import (
     Logit,
     LogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -57,6 +62,9 @@ TRANSIENT = frozenset(
         "WhiteTestOutput",
         "BreuschPaganTestOutput",
         "BreuschGodfreyTestOutput",
+        "JarqueBeraTestOutput",
+        "ResetTestOutput",
+        "DurbinWatsonTestOutput",
         "CraggDonaldOutput",
         "KleibergenPaapOutput",
         "EffectiveFOutput",
@@ -76,6 +84,15 @@ def _frame() -> pl.DataFrame:
 
 def _fit_ols():
     return OLS(_frame(), y="y", x=["x1", "x2"]).fit()
+
+
+def _fit_ols_cluster():
+    return OLS(
+        _frame(),
+        y="y",
+        x=["x1", "x2"],
+        options=OLSOptions(cov_type="cluster", cluster="entity"),
+    ).fit()
 
 
 def _fit_wls():
@@ -104,6 +121,14 @@ def _logit_raw():
 
 def _probit_raw():
     return Probit(_frame(), y="y01", x=["x1", "x2"]).fit()._raw
+
+
+def _ordered_logit_raw():
+    return OrderedLogit(_frame(), y="yo", x=["x1", "x2"]).fit()._raw
+
+
+def _ordered_probit_raw():
+    return OrderedProbit(_frame(), y="yo", x=["x1", "x2"]).fit()._raw
 
 
 def _tobit_raw():
@@ -142,6 +167,24 @@ SAMPLES = {
     "ProbitOptions": lambda: ProbitOptions(
         cov_type="cluster", cluster="entity", solver="lbfgs", max_iter=55
     ),
+    "OrderedLogitOptions": lambda: OrderedLogitOptions(
+        cov_type="hc1",
+        confidence_level=0.7,
+        cluster="entity",
+        solver="bfgs",
+        max_iter=77,
+        tol=1e-7,
+        raise_on_non_convergence=False,
+    ),
+    "OrderedProbitOptions": lambda: OrderedProbitOptions(
+        cov_type="opg",
+        confidence_level=0.8,
+        cluster="entity",
+        solver="lbfgs",
+        max_iter=66,
+        tol=1e-9,
+        raise_on_non_convergence=False,
+    ),
     "TobitOptions": lambda: TobitOptions(
         lower=0.5,
         upper=2.5,
@@ -169,6 +212,7 @@ SAMPLES = {
         cluster="entity",
         dk_time="t",
         dk_bandwidth=1,
+        dk_kernel="qs",
     ),
     "FEIVOptions": lambda: _lib.FEIVOptions(
         estimator="gmm",
@@ -177,6 +221,7 @@ SAMPLES = {
         cluster="entity",
         dk_time="t",
         dk_bandwidth=1,
+        dk_kernel="parzen",
         gmm_type="iterated",
         gmm_weight_type="cluster",
         gmm_max_iter=9,
@@ -188,10 +233,22 @@ SAMPLES = {
         cov_type="cluster",
         cluster="cluster",
         variance_method="wallace_hussain",
+        dk_kernel="parzen",
+        tol=1e-6,
+        max_iter=50,
     ),
     "OLSResult": lambda: _fit_ols()._raw,
     "WLSResult": lambda: _fit_wls()._raw,
-    "REResult": lambda: fit_re(_frame(), two_way=True, time_column="t")._raw,
+    "REResult": lambda: (
+        fit_re(
+            _frame(),
+            two_way=True,
+            time_column="t",
+            cov_type="dk",
+            dk_time="t",
+            dk_kernel="qs",
+        )._raw
+    ),
     "IVResult": lambda: _fit_iv()._raw,
     "FEResult": lambda: (
         fit_fe(
@@ -201,6 +258,7 @@ SAMPLES = {
             cov_type="dk",
             dk_time="t",
             dk_bandwidth=1,
+            dk_kernel="parzen",
         )._raw
     ),
     "FEIVResult": lambda: _lib.fit_fe_iv(
@@ -210,12 +268,19 @@ SAMPLES = {
         ["x1"],
         ["z", "z2"],
         ["entity", "t"],
-        _lib.FEIVOptions(cov_type="dk", dk_time="t", dk_bandwidth=1),
+        _lib.FEIVOptions(
+            cov_type="dk", dk_time="t", dk_bandwidth=1, dk_kernel="qs"
+        ),
     ),
     "LogitResult": _logit_raw,
     "TobitResult": _tobit_raw,
     "ProbitResult": _probit_raw,
+    "OrderedLogitResult": _ordered_logit_raw,
+    "OrderedProbitResult": _ordered_probit_raw,
     "MarginalEffectsResult": lambda: _logit_raw().marginal_effects(),
+    "OrderedMarginalEffectsResult": lambda: (
+        _ordered_logit_raw().marginal_effects()
+    ),
     "CensoringFitCheckResult": lambda: _tobit_raw().censoring_fit_check(),
     "CensoringFitCategoryResult": lambda: (
         _tobit_raw().censoring_fit_check().uncensored
@@ -238,6 +303,12 @@ def _same(a: object, b: object) -> bool:
         return a == b or (math.isnan(a) and math.isnan(b))
     if isinstance(a, pl.DataFrame):
         return isinstance(b, pl.DataFrame) and a.equals(b)
+    if isinstance(a, pl.Series):
+        return (
+            isinstance(b, pl.Series)
+            and a.name == b.name
+            and a.equals(b, null_equal=True)
+        )
     if isinstance(a, dict):
         return (
             isinstance(b, dict)
@@ -390,10 +461,11 @@ def test_restored_result_without_intercept_predicts_new_data() -> None:
     result = OLS(_frame(), y="y", x=["x1", "x2"], options=options).fit()
     clone = pickle.loads(pickle.dumps(result))
     new_data = _frame().head(5)
-    assert clone.predict(new_data=new_data) == result.predict(
-        new_data=new_data
+    assert (
+        clone.predict(new_data=new_data).to_list()
+        == result.predict(new_data=new_data).to_list()
     )
-    assert clone.predict() == result.predict()
+    assert clone.predict().to_list() == result.predict().to_list()
 
 
 # ── ラッパー（OLSResults・WLSResults・REResults）─────────────────
@@ -410,8 +482,8 @@ def _result_properties(result: object) -> dict[str, object]:
 
 @pytest.mark.parametrize(
     "fit",
-    [_fit_ols, _fit_wls, lambda: fit_re(_frame())],
-    ids=["ols", "wls", "re"],
+    [_fit_ols, _fit_ols_cluster, _fit_wls, lambda: fit_re(_frame())],
+    ids=["ols", "ols_cluster", "wls", "re"],
 )
 def test_wrapped_results_survive_pickle(fit) -> None:
     result = fit()
@@ -424,19 +496,90 @@ def test_wrapped_results_survive_pickle(fit) -> None:
     assert _same(result.params_table(), clone.params_table())
 
 
+@pytest.mark.parametrize(
+    "fit",
+    [
+        _fit_ols_cluster,
+        lambda: WLS(
+            _frame(),
+            y="y",
+            x=["x1", "x2"],
+            weight="w",
+            options=WLSOptions(cov_type="cluster", cluster="entity"),
+        ).fit(),
+        lambda: _fit_iv(cov_type="cluster", cluster="entity"),
+        lambda: fit_re(_frame(), cov_type="cluster", cluster="entity"),
+        lambda: FEIV(
+            _frame(),
+            y="y",
+            x_exog=["x2"],
+            x_endog=["x1"],
+            instruments=["z", "z2"],
+            effects=["entity"],
+            options=FEIVOptions(cov_type="cluster", cluster="entity"),
+        ).fit(),
+    ],
+    ids=["ols", "wls", "iv", "re", "fe_iv"],
+)
+def test_cluster_settings_survive_pickle(fit) -> None:
+    clone = pickle.loads(pickle.dumps(fit()))
+    assert clone.cluster_used == "entity"
+    assert clone.n_clusters == _frame()["entity"].n_unique()
+
+
 @pytest.mark.parametrize("fit", [_fit_ols, _fit_wls], ids=["ols", "wls"])
 def test_restored_linear_results_predict_and_augment(fit) -> None:
     """`source_data`が往復に含まれるので、元のデータの全列が`augment()`に残る。"""
     result = fit()
     clone = pickle.loads(pickle.dumps(result))
-    assert clone.predict() == result.predict()
+    assert clone.predict().to_list() == result.predict().to_list()
     new_data = _frame().head(5)
-    assert clone.predict(new_data=new_data) == result.predict(
-        new_data=new_data
+    assert (
+        clone.predict(new_data=new_data).to_list()
+        == result.predict(new_data=new_data).to_list()
     )
     augmented = clone.augment()
     assert augmented.equals(result.augment())
     assert "unused" in augmented.columns
+    assert augmented.columns[-2:] == ["residuals", "predicted"]
+
+
+@pytest.mark.parametrize("fit", [_fit_ols, _fit_wls], ids=["ols", "wls"])
+@pytest.mark.parametrize("interval", ["confidence", "prediction"])
+def test_restored_linear_results_keep_the_interval_and_its_default_level(
+    fit, interval
+) -> None:
+    """往復後の`augment(interval=...)`が元の結果と同じ値になる。`confidence_level`を省いたときの
+    既定の水準（`fit()`のオプションの水準）も結果が保持するので、既定値の区間と、その水準を
+    明示した区間が往復後も一致し、元の水準（0.95）とは別の水準の区間になる。
+    """
+    options = {"confidence_level": 0.8}
+    result = (
+        OLS(_frame(), y="y", x=["x1", "x2"], options=OLSOptions(**options))
+        if fit is _fit_ols
+        else WLS(
+            _frame(),
+            y="y",
+            x=["x1", "x2"],
+            weight="w",
+            options=WLSOptions(**options),
+        )
+    ).fit()
+    clone = pickle.loads(pickle.dumps(result))
+    new_data = _frame().head(5)
+
+    assert clone.augment(interval=interval).equals(
+        result.augment(interval=interval)
+    )
+    assert clone.augment(new_data=new_data, interval=interval).equals(
+        result.augment(new_data=new_data, interval=interval)
+    )
+    assert clone.augment(interval=interval).equals(
+        clone.augment(interval=interval, confidence_level=0.8)
+    )
+    assert not clone.augment(interval=interval).equals(
+        clone.augment(interval=interval, confidence_level=0.95)
+    )
 
 
 def test_restored_ols_result_runs_the_diagnostic_tests() -> None:
@@ -465,13 +608,14 @@ def test_restored_binary_choice_result_keeps_every_method(
     ).fit()
     clone = pickle.loads(pickle.dumps(result))
     new_data = _frame().head(7)
-    assert clone.predict() == result.predict()
-    assert clone.predict(new_data=new_data) == result.predict(
-        new_data=new_data
+    assert clone.predict().to_list() == result.predict().to_list()
+    assert (
+        clone.predict(new_data=new_data).to_list()
+        == result.predict(new_data=new_data).to_list()
     )
     assert clone.pred_table() == result.pred_table()
     assert clone.pred_table(threshold=0.3) == result.pred_table(threshold=0.3)
-    for at in ("overall", "mean", "median"):
+    for at in MARGEFF_AT:
         assert _same(
             clone.marginal_effects(at=at, confidence_level=0.9),
             result.marginal_effects(at=at, confidence_level=0.9),
@@ -510,11 +654,15 @@ def test_restored_tobit_result_keeps_every_method(
             options.lower is None or options.upper is None
         ):
             continue
-        assert clone.predict(target=target) == result.predict(target=target)
-        assert clone.predict(
-            new_data=new_data, target=target
-        ) == result.predict(new_data=new_data, target=target)
-        for at in ("overall", "mean", "median"):
+        assert (
+            clone.predict(target=target).to_list()
+            == result.predict(target=target).to_list()
+        )
+        assert (
+            clone.predict(new_data=new_data, target=target).to_list()
+            == result.predict(new_data=new_data, target=target).to_list()
+        )
+        for at in MARGEFF_AT:
             assert _same(
                 clone.marginal_effects(at=at, target=target),
                 result.marginal_effects(at=at, target=target),
@@ -524,6 +672,51 @@ def test_restored_tobit_result_keeps_every_method(
         result.augment(target="expected_latent")
     )
     assert _same(result.params_table(), clone.params_table())
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"cov_type": "cluster", "cluster": "entity"}],
+    ids=["classical", "cluster"],
+)
+@pytest.mark.parametrize(
+    ("model", "options_cls"),
+    [
+        (OrderedLogit, OrderedLogitOptions),
+        (OrderedProbit, OrderedProbitOptions),
+    ],
+    ids=["OrderedLogit", "OrderedProbit"],
+)
+def test_restored_ordered_result_keeps_every_method(
+    model: type, options_cls: type, options: dict[str, str]
+) -> None:
+    """カテゴリ・閾値、カテゴリ別の確率（`predict`・`augment`）、的中表、限界効果が往復後も同じ値を返す。
+
+    `y`のコードを0始まりにずらしても、`categories`と閾値の名前が往復で保たれる。
+    """
+    frame = _frame().with_columns(yo=pl.col("yo") - 1)
+    result = model(
+        frame, y="yo", x=["x1", "x2"], options=options_cls(**options)
+    ).fit()
+    for clone in (pickle.loads(pickle.dumps(result)), copy.deepcopy(result)):
+        assert clone.categories == result.categories == [0, 1, 2, 3]
+        assert clone.cutpoints == result.cutpoints
+        assert clone.cutpoint_names == result.cutpoint_names
+        assert clone.param_names == result.param_names
+        new_data = frame.head(7)
+        assert pl.DataFrame(clone.predict()).equals(
+            pl.DataFrame(result.predict())
+        )
+        assert pl.DataFrame(clone.predict(new_data=new_data)).equals(
+            pl.DataFrame(result.predict(new_data=new_data))
+        )
+        assert clone.pred_table() == result.pred_table()
+        assert clone.augment().equals(result.augment())
+        for at in MARGEFF_AT:
+            assert clone.marginal_effects(
+                at=at, confidence_level=0.9
+            ) == result.marginal_effects(at=at, confidence_level=0.9)
+        assert _same(result.params_table(), clone.params_table())
 
 
 def test_fixed_effects_are_the_same_across_threads() -> None:
@@ -627,21 +820,110 @@ def test_restored_iv_result_keeps_first_stage_and_diagnostics(
     assert _same(result.params_table(), clone.params_table())
 
 
-def test_ols_first_stage_result_without_data_round_trips() -> None:
-    """`IVResults.first_stage()`由来の結果は元のデータを持たない。持たないまま往復する。"""
-    frame = _frame()
-    fitted = IV(
-        frame,
+# 第一段階の結果が元のデータを持つことの検証に使うIVの設定。重みはIV（2SLS）だけが受ける。
+IV_RETENTION_VARIANTS = {
+    "2sls": {},
+    "gmm": {"estimator": "gmm"},
+    "2sls_weighted": {"weight": "w"},
+}
+
+# (メソッド, 位置引数)。`order`は重複しない順序列。
+FIRST_STAGE_TESTS = [
+    ("white_test", ()),
+    ("breusch_pagan_test", ()),
+    ("breusch_godfrey_test", ("order", 2)),
+    ("jarque_bera_test", ()),
+    ("reset_test", ()),
+    ("durbin_watson_test", ("order",)),
+]
+
+
+def _fit_iv_two_endogenous(variant: str, frame: pl.DataFrame | None = None):
+    return IV(
+        _frame() if frame is None else frame,
         y="y",
-        x_endog=["x1"],
-        x_exog=["x2"],
+        x_endog=["x1", "x2"],
+        x_exog=[],
         instruments=["z", "z2"],
+        options=IVOptions(**IV_RETENTION_VARIANTS[variant]),
     ).fit()
-    first = fitted.first_stage()["x1"]
-    clone = pickle.loads(pickle.dumps(first))
-    assert _same(first.params, clone.params)
-    with raises_error(ErrorCode.AUGMENT_REQUIRES_NEW_DATA):
-        clone.augment()
+
+
+@pytest.mark.parametrize("alone", [False, True])
+@pytest.mark.parametrize("variant", IV_RETENTION_VARIANTS)
+def test_iv_first_stage_results_keep_their_data_through_a_round_trip(
+    variant: str, alone: bool
+) -> None:
+    """`IVResults.first_stage()`の結果も元のデータを持つので、往復した後も`augment()`と
+    事後診断が使える。`IVResults`ごと往復しても、第一段階の結果だけを往復しても同じ
+    （重みありの第一段階は`WLSResults`で、重みの列名を持つので同じ診断が使える）。"""
+    fitted = _fit_iv_two_endogenous(variant)
+    original = fitted.first_stage()
+    if alone:
+        restored = {
+            name: pickle.loads(pickle.dumps(first))
+            for name, first in original.items()
+        }
+    else:
+        restored = pickle.loads(pickle.dumps(fitted)).first_stage()
+    for name, first in original.items():
+        clone = restored[name]
+        assert _same(first.params, clone.params)
+        assert clone.augment().equals(first.augment())
+        for method, args in FIRST_STAGE_TESTS:
+            assert _same(
+                getattr(first, method)(*args).to_dict(),
+                getattr(clone, method)(*args).to_dict(),
+            ), (name, method)
+
+
+@pytest.mark.parametrize("variant", IV_RETENTION_VARIANTS)
+def test_iv_pickle_holds_the_training_data_once(variant: str) -> None:
+    """第一段階の結果は`IVResults`と同じデータへの参照を持つだけなので、1つのpickleの
+    中に`DataFrame`は内生変数の数ではなく1回だけ入る（目印の文字列の出現数で数える）。"""
+    marker = "FRAME-COPY-MARKER-0123456789"
+    frame = _frame().with_columns(
+        unused=pl.when(pl.int_range(pl.len()) == 0)
+        .then(pl.lit(marker))
+        .otherwise(pl.lit(""))
+    )
+    fitted = _fit_iv_two_endogenous(variant, frame)
+    assert len(fitted.first_stage()) == 2
+    assert pickle.dumps(fitted).count(marker.encode()) == 1
+    assert pickle.dumps(frame).count(marker.encode()) == 1
+
+
+def test_wls_results_keep_the_weight_column_name() -> None:
+    """事後診断が`sqrt(w)`を作り直せるよう、WLSの結果と重みありIVの第一段階の結果は
+    重みの列名を持つ（往復しても変わらない）。"""
+    wls = _fit_wls()
+    assert _reduce_args(wls._raw)[2]["weight_name"] == "w"
+    assert (
+        _reduce_args(pickle.loads(pickle.dumps(wls))._raw)[2]["weight_name"]
+        == "w"
+    )
+    fitted = _fit_iv_two_endogenous("2sls_weighted")
+    for first in fitted.first_stage().values():
+        assert _reduce_args(first._raw)[2]["weight_name"] == "w"
+        clone = pickle.loads(pickle.dumps(first))
+        assert _reduce_args(clone._raw)[2]["weight_name"] == "w"
+
+
+@pytest.mark.parametrize("variant", IV_RETENTION_VARIANTS)
+def test_iv_first_stage_shares_the_training_data_with_the_iv_result(
+    variant: str,
+) -> None:
+    """第一段階の結果は`IVResults`と同じ`DataFrame`のオブジェクトを持つ（コピーしない）。
+    `copy.copy`はそれを共有し、`copy.deepcopy`は複製する。"""
+    fitted = _fit_iv_two_endogenous(variant)
+    source = _reduce_args(fitted._raw)[2]["source_data"]
+    for first in fitted.first_stage().values():
+        assert _reduce_args(first._raw)[2]["source_data"] is source
+        assert _reduce_args(copy.copy(first)._raw)[2]["source_data"] is source
+        assert (
+            _reduce_args(copy.deepcopy(first)._raw)[2]["source_data"]
+            is not source
+        )
 
 
 # ── 復元の失敗 ───────────────────────────────────────────────────
@@ -652,7 +934,7 @@ def _reduce_args(obj: object) -> tuple[str, int, dict]:
     return kind, version, dict(state)
 
 
-@pytest.mark.parametrize("version", [0, -1, 2**40, "1", None, 1.5])
+@pytest.mark.parametrize("version", [0, 1, -1, 2**40, "1", None, 1.5])
 def test_restore_rejects_another_or_malformed_format_version(
     samples: dict[str, object], version: object
 ) -> None:
@@ -734,6 +1016,7 @@ _RESULTS_WITHOUT_COV_PARAMS = frozenset(
         "CensoringFitCategoryResult",
         "CensoringFitCheckResult",
         "MarginalEffectsResult",
+        "OrderedMarginalEffectsResult",
     }
 )
 _RESULT_NAMES = sorted(name for name in SAMPLES if name.endswith("Result"))
@@ -829,7 +1112,14 @@ def test_fe_iv_gmm_results_wrapper_round_trips_and_computes_c_stat() -> None:
         assert clone.c_stat(variables=["x1"]) == expected
 
 
-FITTED_NAMES = ["LogitResult", "ProbitResult", "TobitResult"]
+FITTED_NAMES = [
+    "LogitResult",
+    "ProbitResult",
+    "TobitResult",
+    "OrderedLogitResult",
+    "OrderedProbitResult",
+]
+ORDERED_FITTED_NAMES = frozenset({"OrderedLogitResult", "OrderedProbitResult"})
 
 
 def _fitted_layout(name: str) -> dict[str, int]:
@@ -837,8 +1127,17 @@ def _fitted_layout(name: str) -> dict[str, int]:
 
     `y`・`x`は状態に入れず、`source_data`の列から作り直す。Logit/Probitは
     (xの列名, yの列名, 切片の有無, params, cov)、
-    Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)。
+    Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)、
+    順序モデルは(xの列名, yの列名, カテゴリのコード, params, cov)。
     """
+    if name in ORDERED_FITTED_NAMES:
+        return {
+            "x_names": 0,
+            "dep": 1,
+            "categories": 2,
+            "params": 3,
+            "cov": 4,
+        }
     if name == "TobitResult":
         return {
             "x_names": 0,
@@ -910,9 +1209,53 @@ TAMPERED_PARTS = {
     "cov_shape": lambda layout, parts: {layout["cov"]: (1, 1, bytes(8))},
 }
 
+# 切片の有無を持たない順序モデルでは、切片に関わる改ざんの代わりに、カテゴリのコードと閾値を改ざんする。
+_INTERCEPT_CASES = frozenset({"const_in_x", "intercept"})
+ORDERED_TAMPERED_PARTS = {
+    # `source_data`の`y`がカテゴリのコードで書かれていない
+    "categories_shifted": lambda layout, parts: {
+        layout["categories"]: [c + 1 for c in parts[layout["categories"]]]
+    },
+    # 閾値の数と合わない（傾きの数が`x`の列数と合わなくなる）
+    "categories_fewer": lambda layout, parts: {
+        layout["categories"]: parts[layout["categories"]][:-1]
+    },
+    "categories_empty": lambda layout, parts: {layout["categories"]: []},
+    # 連続しないコード
+    "categories_gap": lambda layout, parts: {
+        layout["categories"]: [
+            *parts[layout["categories"]][:-1],
+            parts[layout["categories"]][-1] + 1,
+        ]
+    },
+    # 閾値が単調増加でない（末尾の2つの閾値を入れ替える）
+    "cutpoints_not_increasing": lambda layout, parts: {
+        layout["params"]: parts[layout["params"]][:-16]
+        + parts[layout["params"]][-8:]
+        + parts[layout["params"]][-16:-8]
+    },
+}
 
-@pytest.mark.parametrize("name", FITTED_NAMES)
-@pytest.mark.parametrize("case", sorted(TAMPERED_PARTS))
+
+def _tampered_cases(name: str) -> dict:
+    if name in ORDERED_FITTED_NAMES:
+        common = {
+            case: tamper
+            for case, tamper in TAMPERED_PARTS.items()
+            if case not in _INTERCEPT_CASES
+        }
+        return {**common, **ORDERED_TAMPERED_PARTS}
+    return TAMPERED_PARTS
+
+
+@pytest.mark.parametrize(
+    ("name", "case"),
+    [
+        (name, case)
+        for name in FITTED_NAMES
+        for case in sorted(_tampered_cases(name))
+    ],
+)
 def test_restore_rejects_a_fitted_state_with_inconsistent_parts(
     samples: dict[str, object], name: str, case: str
 ) -> None:
@@ -925,7 +1268,7 @@ def test_restore_rejects_a_fitted_state_with_inconsistent_parts(
     fitted = list(state["fitted"])
     layout = _fitted_layout(name)
     tampered = list(fitted)
-    for index, value in TAMPERED_PARTS[case](layout, fitted).items():
+    for index, value in _tampered_cases(name)[case](layout, fitted).items():
         tampered[index] = value
     with raises_error(ErrorCode.PICKLE_FORMAT_MISMATCH, object=kind):
         _restore_with(kind, version, state, tampered)
@@ -1005,7 +1348,7 @@ def test_restore_rebuilds_the_design_from_any_numeric_dtype(model) -> None:
     for dep in ("y_int", "y_bool"):
         result = model(frame, y=dep, x=["x_int", "x_dec", "x1"]).fit()
         clone = pickle.loads(pickle.dumps(result))
-        assert clone.predict() == result.predict()
+        assert clone.predict().to_list() == result.predict().to_list()
         assert clone.pred_table() == result.pred_table()
         assert clone.marginal_effects() == result.marginal_effects()
 
@@ -1016,12 +1359,12 @@ def test_restored_design_matrix_comes_from_source_data() -> None:
     result = Logit(frame, y="y01", x=["x1", "x2"]).fit()
     kind, version, state = _reduce_args(result._raw)
     same = _lib._restore_pickled(kind, version, state)
-    assert same.predict() == result._raw.predict()
+    assert same.predict().to_list() == result._raw.predict().to_list()
     shifted = frame.with_columns(pl.col("x1") + 1.0)
     other = _lib._restore_pickled(
         kind, version, {**state, "source_data": shifted}
     )
-    assert other.predict() != result._raw.predict()
+    assert other.predict().to_list() != result._raw.predict().to_list()
 
 
 def test_logit_pickle_is_close_to_the_size_of_the_data() -> None:
@@ -1107,8 +1450,9 @@ def test_restore_rejects_a_source_data_that_is_not_a_dataframe(
         kind, version, state = _reduce_args(samples[name])
         for value in (42, "df", [1, 2], None):
             broken = {**state, "source_data": value}
-            if name == "OLSResult" and value is None:
-                # `IVResults.first_stage()`由来の結果は元のデータを持たない（`None`が正しい状態）。
+            if value is None:
+                # `IVResults.first_stage()`由来の結果（重みなしは`OLSResult`、重みありは`WLSResult`）は
+                # 元のデータを持たない（`None`が正しい状態）。
                 _lib._restore_pickled(kind, version, broken)
                 continue
             with raises_error(ErrorCode.PICKLE_FORMAT_MISMATCH, object=kind):
@@ -1148,6 +1492,6 @@ def test_results_and_options_cross_a_spawned_process() -> None:
     assert returned.std_errors == local.std_errors
     assert returned.augment().equals(local.augment())
     assert described["params"] == sent.params
-    assert described["predicted"] == sent.predict()
+    assert described["predicted"] == sent.predict().to_list()
     assert described["white"] == sent.white_test().statistic
     assert described["cov_type"] == "hc1"

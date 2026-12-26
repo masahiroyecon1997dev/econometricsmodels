@@ -25,7 +25,7 @@ from functools import partial
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_close
+from _assertions import assert_close, assert_differs
 from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import ErrorCode, _lib
@@ -317,7 +317,7 @@ def lsdv(
 ) -> dict:
     """ダミー変数を明示した2SLS（1つ目の次元は全水準、2つ目以降は最初の水準を落とす）。
 
-    Frisch-Waugh-Lovellにより、within変換した2SLSの係数・共分散・Sargan・部分Fと一致する
+    Frisch-Waugh-Lovellにより、within変換した2SLSの係数・共分散・過剰識別検定・部分Fと一致する
     （`n_absorbed`は固定効果ダミーの数）。共分散はclassical・hc1・hc2・hc3（ダミー込みの`X̂`の
     ハット行列の対角をレバレッジに使う）。
     """
@@ -353,8 +353,19 @@ def lsdv(
             "hc3": e**2 / (1 - hat) ** 2,
         }[cov_type]
         cov = bread @ (x_hat.T * weight) @ x_hat @ bread
-    # Sargan: `e'Z(Z'Z)^-1 Z'e / (e'e / (n - n_absorbed))`。
-    sargan = float(e @ proj @ e) / float(e @ e / (n - n_absorbed))
+    # 過剰識別検定。classicalはSargan `e'Z(Z'Z)^-1 Z'e / (e'e / (n - n_absorbed))`、HCはロバストな
+    # score検定（追加の操作変数を`X̂`に回帰した残差`r`と`e`の積）に`(n - n_absorbed)/n`を掛けた値。
+    extra = inst[:, endog.shape[1] :]
+    if cov_type == "classical":
+        overid = float(e @ proj @ e) / float(e @ e / (n - n_absorbed))
+    elif extra.shape[1]:
+        r = extra - x_hat @ np.linalg.lstsq(x_hat, extra, rcond=None)[0]
+        scores = r * e[:, None]
+        total = scores.sum(axis=0)
+        overid = float(total @ np.linalg.solve(scores.T @ scores, total))
+        overid *= (n - n_absorbed) / n
+    else:
+        overid = None
     # 部分F（内生変数ごと）: 第一段階で、除外操作変数の係数がゼロ。
     full = np.hstack([exog, inst, dum])
     restricted = np.hstack([exog, dum])
@@ -376,7 +387,7 @@ def lsdv(
         "cov": cov[:k, :k],
         "dummy_params": beta[k:],
         "df_resid": df_resid,
-        "sargan": sargan,
+        "overid": overid,
         "partial_f": partial_f,
         "df2": df2,
     }
@@ -409,7 +420,12 @@ def test_result_follows_the_roles_and_effects(
     effects: list[str], n_groups: dict[str, int], cov_type: str
 ) -> None:
     """係数の並びは`x_exog`・`x_endog`の順（数値の照合は`test_fe_iv_reference.py`）。"""
-    result = fit(make_data(), effects=effects, cov_type=cov_type)
+    result = fit(
+        make_data(),
+        effects=effects,
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+    )
     assert result.param_names == ["x1", "x2"]
     assert result.stat_dist == "t"
     assert result.cov_type == cov_type
@@ -472,7 +488,7 @@ def test_estimates_match_the_dummy_variable_2sls(
         half = float(stats.t.ppf(0.975, result.stat_df)) * result.std_errors[j]
         close(result.conf_lower[j], result.params[j] - half, f"{label} lo")
         close(result.conf_upper[j], result.params[j] + half, f"{label} hi")
-    # Sarganは等分散前提で`cov_type`に依らない。丁度識別では`None`。
+    # 過剰識別検定は`cov_type`に追従する（HC1〜HC3は同じ値）。丁度識別では`None`。
     if spec == "exactly identified":
         assert result.overid_statistic is None
         assert result.overid_p_value is None
@@ -480,11 +496,11 @@ def test_estimates_match_the_dummy_variable_2sls(
     else:
         df = len(roles["instruments"]) - len(roles["x_endog"])
         assert result.overid_df == df
-        close(result.overid_statistic, oracle["sargan"], f"{label} Sargan")
+        close(result.overid_statistic, oracle["overid"], f"{label} overid")
         close(
             result.overid_p_value,
-            float(stats.chi2.sf(oracle["sargan"], df)),
-            f"{label} Sargan p",
+            float(stats.chi2.sf(oracle["overid"], df)),
+            f"{label} overid p",
         )
     # 部分F（内生変数ごと）。
     assert set(result.weak_instrument_f_statistics) == set(roles["x_endog"])
@@ -508,7 +524,7 @@ def test_joint_test_and_r_squared_follow_the_structural_residuals(
     data = prepare(make_data())
     result = fit(data, effects=effects, cov_type="classical")
     # within R²: `1 − e'e / ỹ'ỹ`（`ỹ`は固定効果を除いた`y`、`e`は構造残差）。
-    e = np.asarray(result.residuals)
+    e = np.asarray(result.residuals.to_list())
     oracle = lsdv(data, effects, **_SPECS["one endogenous"])
     y = data["y"].to_numpy()
     d = np.hstack(
@@ -554,7 +570,12 @@ def test_diagnostics_for_one_endogenous_variable(
 ) -> None:
     data = make_data()
     oracle = lsdv(data, effects, **_SPECS["one endogenous"])
-    result = fit(data, effects=effects, cov_type=cov_type)
+    result = fit(
+        data,
+        effects=effects,
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+    )
     # Cragg-Donaldは等分散で`cov_type`に依らず、内生変数が1個なら部分Fに一致する。
     cd = result.cragg_donald()
     close(cd.statistic, oracle["partial_f"][0], "Cragg-Donald")
@@ -573,7 +594,12 @@ def test_diagnostics_for_one_endogenous_variable(
         kp = result.kleibergen_paap()
         assert kp.rk_wald_f is not None
         assert np.isfinite(kp.rk_wald_f)
-        assert kp.rk_wald_f != pytest.approx(oracle["partial_f"][0], rel=1e-6)
+        assert_differs(
+            kp.rk_wald_f,
+            oracle["partial_f"][0],
+            "rk_wald_f vs classical partial_f",
+            min_rel=_TOL["min_rel_robust_effect"],
+        )
         assert result.effective_f(0.05).statistic > 0
 
 
@@ -752,9 +778,11 @@ def test_options_repr_setters_and_copies() -> None:
     assert repr(options) == (
         'FEIVOptions(estimator="2sls", cov_type="dk", '
         "confidence_level=0.95, cluster=None, "
-        'dk_time="time", dk_bandwidth=1, gmm_type=None, '
-        "gmm_weight_type=None, gmm_max_iter=None, gmm_tol=None, "
-        "raise_on_non_convergence=None, tol=1e-12, max_iter=10000)"
+        'dk_time="time", dk_bandwidth=1.0, dk_kernel=None, '
+        "gmm_type=None, gmm_weight_type=None, gmm_max_iter=None, "
+        "gmm_tol=None, "
+        "raise_on_non_convergence=None, tol=1e-12, max_iter=10000, "
+        "windmeijer=False)"
     )
     for value in (copy.copy(options), copy.deepcopy(options)):
         assert repr(value) == repr(options)
@@ -767,7 +795,12 @@ def test_options_repr_setters_and_copies() -> None:
 
 
 def test_result_survives_pickle_and_copy() -> None:
-    result = fit(make_data(), effects=["entity", "time"], cov_type="cluster")
+    result = fit(
+        make_data(),
+        effects=["entity", "time"],
+        cov_type="cluster",
+        cluster="entity",
+    )
     for restored in (
         pickle.loads(pickle.dumps(result)),
         copy.deepcopy(result),

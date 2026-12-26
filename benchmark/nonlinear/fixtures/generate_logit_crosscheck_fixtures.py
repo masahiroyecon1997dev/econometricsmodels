@@ -18,6 +18,9 @@ logit_crosscheck.json）を生成するスクリプト。
 このスクリプト自体は`benchmark/`側に置く。生成される`logit_crosscheck.json`は
 `tests/fixtures/benchmarks/`に置く。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`logit_cov_crosscheck.json`に書き出す。
+行列の出どころ: Rの観測情報行列ベースの`vc`（標準誤差の計算に使った行列そのもの。classical・hc0・hc1・cluster・opg）。hc1はここが主リファレンス。
+
 使用例（リポジトリルートから）:
     python -m benchmark.nonlinear.fixtures.generate_logit_crosscheck_fixtures
 """
@@ -36,35 +39,23 @@ from benchmark.common import (
     BENCHMARKS_DIR,
     MROZ_FORMULA,
     balanced_cluster_groups,
+    build_formula,
     imbalanced_cluster_groups,
     load_frozen_dataset,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.common.load_wooldridge import load_apple_adoption
 from benchmark.nonlinear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     NON_CLUSTER_COV_TYPES,
 )
+from benchmark.nonlinear.datasets import BINARY_NUMERIC_SCENARIOS
 from benchmark.nonlinear.references.r import (
     glm_reference_settings,
     glm_reference_versions,
     run_glm_r,
 )
-
-NUMERIC_SCENARIOS = [
-    "baseline",
-    "small_n",
-    "moderate_multicollinearity",
-    "high_condition_number",
-    "near_separation",
-    "scale_variance",
-    # 高次元（k=20）と高レバレッジ行。hc1のn/(n-k)補正とOPG・HC0の挙動は
-    # Rのみが参照のため、主リファレンス（statsmodels）と同じシナリオを通す。
-    "many_regressors",
-    "outlier_regressor",
-]
 
 
 def _write_csv(df, tmpdir: Path, name: str) -> Path:
@@ -76,11 +67,11 @@ def _write_csv(df, tmpdir: Path, name: str) -> Path:
 def build_synthetic_fixtures(tmpdir: Path) -> dict:
     fixtures: dict = {}
 
-    for scenario in NUMERIC_SCENARIOS:
+    for scenario in BINARY_NUMERIC_SCENARIOS:
         df, _ = load_frozen_dataset("logit", scenario)
         # many_regressorsはx1..x20なので、式は列名から組む。
         x_cols = [c for c in df.columns if c != "y"]
-        formula = "y ~ " + " + ".join(x_cols)
+        formula = build_formula("y", x_cols)
         csv_path = _write_csv(df, tmpdir, scenario)
 
         fixtures[scenario] = {}
@@ -117,8 +108,8 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
 
     # include_intercept=False（切片なし）。式に`- 1`を付けて切片を落とす
     # （`run_glm_crosscheck.R`は式以外の変更なしで切片なしのfitに対応する）。
-    # statsmodels側（logit.json）は`hc1`と不均衡クラスターを持たないため、
-    # ここが切片なしのhc1・不均衡クラスターの唯一の数値照合対象になる。
+    # statsmodels側（logit.json）は`hc1`を持たないため、
+    # ここが切片なしのhc1の唯一の数値照合対象になる。
     no_intercept_formula = "y ~ x1 + x2 + x3 - 1"
     fixtures["baseline"]["no_intercept"] = {
         cov_type: run_glm_r(baseline_csv, no_intercept_formula, cov_type)
@@ -256,7 +247,7 @@ def build_fixtures() -> dict:
             "実データのクラスターはapple（`ecolbs > 0`、州でG=49）が担う。"
             "baseline.no_interceptはinclude_intercept=False（切片なし）のクロスチェックで、"
             "全cov_type（opg・hc1を含む）と均等・不均衡のクラスターを持つ。statsmodels側には"
-            "hc1と不均衡クラスターが無いため、ここが唯一の数値照合対象。"
+            "hc1が無いため、hc1はここが唯一の数値照合対象。"
             "log_likelihood_nullは常に切片のみのモデルを参照するため、lr_statisticが負値に"
             "なりうる。"
             "baseline.confidence_levelは非既定の信頼水準（0.90）のクロスチェックで、"
@@ -273,7 +264,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "logit_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "logit_cov_crosscheck.json",
+        cov_purpose=(
+            "R（glm + sandwich）による、Logitの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャlogit_crosscheck.jsonと同じケース。"
+        ),
     )

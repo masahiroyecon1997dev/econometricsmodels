@@ -23,15 +23,13 @@ Note:
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import polars as pl
 import pytest
 from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import APPLE_CLUSTER, APPLE_X, DATA_DIR, MROZ_X
+from _constants import APPLE_CLUSTER, APPLE_X, BENCHMARKS_DIR, DATA_DIR, MROZ_X
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset, with_cluster_groups
 from _nonlinear_helpers import (
@@ -47,16 +45,9 @@ from benchmark.nonlinear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     NON_CLUSTER_COV_TYPES,
 )
-from benchmark.nonlinear.fixtures.generate_logit_crosscheck_fixtures import (
-    NUMERIC_SCENARIOS as SCENARIOS,
-)
+from benchmark.nonlinear.datasets import BINARY_NUMERIC_SCENARIOS as SCENARIOS
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "logit_crosscheck.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "logit_crosscheck.json"
 
 RTOL = TOLERANCES["logit_crosscheck"]["rtol"]
 ATOL = TOLERANCES["logit_crosscheck"]["atol"]

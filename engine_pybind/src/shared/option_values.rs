@@ -1,4 +1,4 @@
-//! 推定オプション（`#[pyclass]`の`*Options`）の数値・文字列フィールドを厳密に取り出すユーティリティ。
+//! 推定オプション（`#[pyclass]`の`*Options`）の数値・文字列・真偽値フィールドを厳密に取り出すユーティリティ。
 //!
 //! PyO3の標準の`i64`/`f64`抽出には2つの問題がある。
 //! - `bool`が整数・実数として通る（`hac_lags=True`が1、`tol=True`が1.0になる）。`bool`を
@@ -7,6 +7,9 @@
 //!   報告したいため、符号に応じて`i64::MIN`/`i64::MAX`に飽和させ、各手法の範囲検査
 //!   （`hac_lags`は`[0, n)`、`max_iter`は`1..=10000`等）に到達させる。この変換自体は固定の
 //!   上限を持たない。実数も同様に`±inf`に飽和させる。
+//!
+//! 真偽値のオプションは、受け付ける値をPyO3の標準の`bool`抽出と同じにしたまま、型の誤りの
+//! メッセージに引数名を含めるためにここを通す。
 //!
 //! 文字列のオプションを種類（enum）にする`parse_choice`もここに置く（受け付ける名前と`allowed`を
 //! 1つの表から作る）。
@@ -147,6 +150,25 @@ pub fn extract_strict_float(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<f64> 
     }
 }
 
+/// 真偽値のオプション値を`bool`として取り出す。受け付ける値はPyO3の`bool`の抽出と同じで、
+/// Pythonの`bool`とNumPyの`numpy.bool_`だけ（`1`・`0`等の真偽値として評価できる値は拒否する）。
+///
+/// # Errors
+/// 真偽値でなければ`TypeError`（引数名・実際の型を含む）。
+pub fn extract_strict_bool(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<bool> {
+    ob.extract::<bool>().map_err(|_| {
+        PyTypeError::new_err(format!("{name} must be a bool, got {}.", type_name_of(ob)))
+    })
+}
+
+/// `None`を許す真偽値のオプション値。`None`は`None`のまま返す。
+pub fn extract_strict_opt_bool(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<Option<bool>> {
+    if ob.is_none() {
+        return Ok(None);
+    }
+    extract_strict_bool(ob, name).map(Some)
+}
+
 /// `None`を許す整数のオプション値。`None`は`None`のまま返す。
 pub fn extract_strict_opt_int(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<Option<i64>> {
     if ob.is_none() {
@@ -187,7 +209,7 @@ pub fn extract_strict_opt_column(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<
     extract_column_name(ob, name).map(Some)
 }
 
-/// `None`を許す文字列のオプション値（`gmm_type`・`gmm_weight_type`）。
+/// `None`を許す文字列のオプション値（`gmm_type`・`gmm_weight_type`・`dk_kernel`）。
 pub fn extract_strict_opt_text(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<Option<String>> {
     if ob.is_none() {
         return Ok(None);
@@ -215,7 +237,8 @@ arg_extractors! {
     upper_arg => extract_strict_opt_float("upper") -> Option<f64>;
     gmm_max_iter_arg => extract_strict_opt_int("gmm_max_iter") -> Option<i64>;
     gmm_tol_arg => extract_strict_opt_float("gmm_tol") -> Option<f64>;
-    dk_bandwidth_arg => extract_strict_opt_int("dk_bandwidth") -> Option<i64>;
+    dk_bandwidth_arg => extract_strict_opt_float("dk_bandwidth") -> Option<f64>;
+    dk_kernel_arg => extract_strict_opt_text("dk_kernel") -> Option<String>;
     cov_type_arg => extract_strict_text("cov_type") -> String;
     variance_method_arg => extract_strict_text("variance_method") -> String;
     solver_arg => extract_strict_text("solver") -> String;
@@ -224,7 +247,14 @@ arg_extractors! {
     gmm_type_arg => extract_strict_opt_text("gmm_type") -> Option<String>;
     cluster_arg => extract_strict_opt_column("cluster") -> Option<String>;
     hac_time_arg => extract_strict_opt_column("hac_time") -> Option<String>;
+    weight_arg => extract_strict_opt_column("weight") -> Option<String>;
     dk_time_arg => extract_strict_opt_column("dk_time") -> Option<String>;
+    include_intercept_arg => extract_strict_bool("include_intercept") -> bool;
+    raise_on_non_convergence_arg => extract_strict_bool("raise_on_non_convergence") -> bool;
+    windmeijer_arg => extract_strict_bool("windmeijer") -> bool;
+    null_model_arg => extract_strict_bool("null_model") -> bool;
+    opt_raise_on_non_convergence_arg =>
+        extract_strict_opt_bool("raise_on_non_convergence") -> Option<bool>;
 }
 
 #[cfg(test)]
@@ -234,7 +264,7 @@ mod tests {
     const CHOICES: &[(&str, u8)] = &[("alpha", 1), ("beta", 2)];
 
     /// `unwrap()`/`expect()`は使わない：`PyErr`の`Debug`実装はGIL取得を要求し、GIL未初期化の
-    /// この環境では二重パニックを起こす（`nonlinear/CLAUDE.md`「テストの制約」参照）。
+    /// この環境では二重パニックを起こす（`docs/spec/nonlinear-common.md`10章「テストの制約」参照）。
     #[test]
     fn parse_choice_is_case_insensitive_and_returns_the_matching_value() {
         assert!(matches!(parse_choice("opt", "alpha", CHOICES), Ok(1)));

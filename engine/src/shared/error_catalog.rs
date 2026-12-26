@@ -17,6 +17,7 @@ pub enum ErrorCode {
     ColumnNotFound,
     ColumnContainsNull,
     ColumnNonFinite,
+    ColumnMagnitudeOutOfRange,
     ColumnBlankLabel,
     ColumnUnsupportedDtype,
     ColumnTimezoneNotSupported,
@@ -41,12 +42,17 @@ pub enum ErrorCode {
     CStatisticUnknownVariable,
     CStatisticUndefined,
     CStatisticCovTypeNotSupported,
+    CStatisticWeightNotSupported,
+    PredictionIntervalCovTypeNotClassical,
+    WindmeijerCovTypeMismatch,
     ToleranceNotPositiveFinite,
     MaxIterOutOfRange,
     GmmMaxIterOutOfRange,
     HacLagsOutOfRange,
     DkBandwidthOutOfRange,
+    DkBandwidthNotInteger,
     NlagsNotPositive,
+    ResetPowersInvalid,
     CovTypeNotAvailableForModel,
     InsufficientObservations,
     ClusterCountTooSmall,
@@ -60,6 +66,8 @@ pub enum ErrorCode {
     AbsorptionNotConverged,
     LineSearchFailed,
     SeparationDetected,
+    CensoringSeparationDetected,
+    LikelihoodUnbounded,
     SeparationCheckFailed,
     UncensoredIntervalTooNarrow,
     InternalError,
@@ -69,8 +77,7 @@ pub enum ErrorCode {
     DiagnosticVariableDegenerate,
     DiagnosticStatisticUndefined,
     BreuschGodfreyMatrixTooLarge,
-    TrainingDataNotRetained,
-    AugmentRequiresNewData,
+    DurbinWatsonMatrixTooLarge,
     PickleFormatMismatch,
     OutcomeConstant,
     OutcomeNotBinary,
@@ -79,13 +86,20 @@ pub enum ErrorCode {
     CensoringBoundNotFinite,
     OutcomeOutsideCensoringBounds,
     NoUncensoredObservations,
+    OutcomeNotInteger,
+    OutcomeCategoryCountOutOfRange,
+    OutcomeCategoriesNotConsecutive,
+    CutpointNameCollision,
+    RegressorConstantWithCutpoints,
+    BaseCategoryNotInOutcome,
     InsufficientInstruments,
     InsufficientObservationsForFirstStage,
     GmmWeightClusterCountTooSmall,
     InsufficientDegreesOfFreedom,
     SingletonGroup,
     EffectsTooMany,
-    PanelNotBalancedForTwoWay,
+    TwoWayRandomEffectsDimensionTooLarge,
+    TwoWayTransformSingular,
     LeverageDimensionTooLarge,
     RegressorConstant,
     RegressorNoWithinVariation,
@@ -105,6 +119,7 @@ impl ErrorCode {
         Self::ColumnNotFound,
         Self::ColumnContainsNull,
         Self::ColumnNonFinite,
+        Self::ColumnMagnitudeOutOfRange,
         Self::ColumnBlankLabel,
         Self::ColumnUnsupportedDtype,
         Self::ColumnTimezoneNotSupported,
@@ -129,12 +144,17 @@ impl ErrorCode {
         Self::CStatisticUnknownVariable,
         Self::CStatisticUndefined,
         Self::CStatisticCovTypeNotSupported,
+        Self::CStatisticWeightNotSupported,
+        Self::PredictionIntervalCovTypeNotClassical,
+        Self::WindmeijerCovTypeMismatch,
         Self::ToleranceNotPositiveFinite,
         Self::MaxIterOutOfRange,
         Self::GmmMaxIterOutOfRange,
         Self::HacLagsOutOfRange,
         Self::DkBandwidthOutOfRange,
+        Self::DkBandwidthNotInteger,
         Self::NlagsNotPositive,
+        Self::ResetPowersInvalid,
         Self::CovTypeNotAvailableForModel,
         Self::InsufficientObservations,
         Self::ClusterCountTooSmall,
@@ -148,6 +168,8 @@ impl ErrorCode {
         Self::AbsorptionNotConverged,
         Self::LineSearchFailed,
         Self::SeparationDetected,
+        Self::CensoringSeparationDetected,
+        Self::LikelihoodUnbounded,
         Self::SeparationCheckFailed,
         Self::UncensoredIntervalTooNarrow,
         Self::InternalError,
@@ -157,8 +179,7 @@ impl ErrorCode {
         Self::DiagnosticVariableDegenerate,
         Self::DiagnosticStatisticUndefined,
         Self::BreuschGodfreyMatrixTooLarge,
-        Self::TrainingDataNotRetained,
-        Self::AugmentRequiresNewData,
+        Self::DurbinWatsonMatrixTooLarge,
         Self::PickleFormatMismatch,
         Self::OutcomeConstant,
         Self::OutcomeNotBinary,
@@ -167,13 +188,20 @@ impl ErrorCode {
         Self::CensoringBoundNotFinite,
         Self::OutcomeOutsideCensoringBounds,
         Self::NoUncensoredObservations,
+        Self::OutcomeNotInteger,
+        Self::OutcomeCategoryCountOutOfRange,
+        Self::OutcomeCategoriesNotConsecutive,
+        Self::CutpointNameCollision,
+        Self::RegressorConstantWithCutpoints,
+        Self::BaseCategoryNotInOutcome,
         Self::InsufficientInstruments,
         Self::InsufficientObservationsForFirstStage,
         Self::GmmWeightClusterCountTooSmall,
         Self::InsufficientDegreesOfFreedom,
         Self::SingletonGroup,
         Self::EffectsTooMany,
-        Self::PanelNotBalancedForTwoWay,
+        Self::TwoWayRandomEffectsDimensionTooLarge,
+        Self::TwoWayTransformSingular,
         Self::LeverageDimensionTooLarge,
         Self::RegressorConstant,
         Self::RegressorNoWithinVariation,
@@ -194,6 +222,7 @@ impl ErrorCode {
             Self::ColumnNotFound => "COLUMN_NOT_FOUND",
             Self::ColumnContainsNull => "COLUMN_CONTAINS_NULL",
             Self::ColumnNonFinite => "COLUMN_NON_FINITE",
+            Self::ColumnMagnitudeOutOfRange => "COLUMN_MAGNITUDE_OUT_OF_RANGE",
             Self::ColumnBlankLabel => "COLUMN_BLANK_LABEL",
             Self::ColumnUnsupportedDtype => "COLUMN_UNSUPPORTED_DTYPE",
             Self::ColumnTimezoneNotSupported => "COLUMN_TIMEZONE_NOT_SUPPORTED",
@@ -218,12 +247,19 @@ impl ErrorCode {
             Self::CStatisticUnknownVariable => "C_STATISTIC_UNKNOWN_VARIABLE",
             Self::CStatisticUndefined => "C_STATISTIC_UNDEFINED",
             Self::CStatisticCovTypeNotSupported => "C_STATISTIC_COV_TYPE_NOT_SUPPORTED",
+            Self::CStatisticWeightNotSupported => "C_STATISTIC_WEIGHT_NOT_SUPPORTED",
+            Self::PredictionIntervalCovTypeNotClassical => {
+                "PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL"
+            }
+            Self::WindmeijerCovTypeMismatch => "WINDMEIJER_COV_TYPE_MISMATCH",
             Self::ToleranceNotPositiveFinite => "TOLERANCE_NOT_POSITIVE_FINITE",
             Self::MaxIterOutOfRange => "MAX_ITER_OUT_OF_RANGE",
             Self::GmmMaxIterOutOfRange => "GMM_MAX_ITER_OUT_OF_RANGE",
             Self::HacLagsOutOfRange => "HAC_LAGS_OUT_OF_RANGE",
             Self::DkBandwidthOutOfRange => "DK_BANDWIDTH_OUT_OF_RANGE",
+            Self::DkBandwidthNotInteger => "DK_BANDWIDTH_NOT_INTEGER",
             Self::NlagsNotPositive => "NLAGS_NOT_POSITIVE",
+            Self::ResetPowersInvalid => "RESET_POWERS_INVALID",
             Self::CovTypeNotAvailableForModel => "COV_TYPE_NOT_AVAILABLE_FOR_MODEL",
             Self::InsufficientObservations => "INSUFFICIENT_OBSERVATIONS",
             Self::ClusterCountTooSmall => "CLUSTER_COUNT_TOO_SMALL",
@@ -237,6 +273,8 @@ impl ErrorCode {
             Self::AbsorptionNotConverged => "ABSORPTION_NOT_CONVERGED",
             Self::LineSearchFailed => "LINE_SEARCH_FAILED",
             Self::SeparationDetected => "SEPARATION_DETECTED",
+            Self::CensoringSeparationDetected => "CENSORING_SEPARATION_DETECTED",
+            Self::LikelihoodUnbounded => "LIKELIHOOD_UNBOUNDED",
             Self::SeparationCheckFailed => "SEPARATION_CHECK_FAILED",
             Self::UncensoredIntervalTooNarrow => "UNCENSORED_INTERVAL_TOO_NARROW",
             Self::InternalError => "INTERNAL_ERROR",
@@ -248,8 +286,7 @@ impl ErrorCode {
             Self::DiagnosticVariableDegenerate => "DIAGNOSTIC_VARIABLE_DEGENERATE",
             Self::DiagnosticStatisticUndefined => "DIAGNOSTIC_STATISTIC_UNDEFINED",
             Self::BreuschGodfreyMatrixTooLarge => "BREUSCH_GODFREY_MATRIX_TOO_LARGE",
-            Self::TrainingDataNotRetained => "TRAINING_DATA_NOT_RETAINED",
-            Self::AugmentRequiresNewData => "AUGMENT_REQUIRES_NEW_DATA",
+            Self::DurbinWatsonMatrixTooLarge => "DURBIN_WATSON_MATRIX_TOO_LARGE",
             Self::PickleFormatMismatch => "PICKLE_FORMAT_MISMATCH",
             Self::OutcomeConstant => "OUTCOME_CONSTANT",
             Self::OutcomeNotBinary => "OUTCOME_NOT_BINARY",
@@ -258,6 +295,12 @@ impl ErrorCode {
             Self::CensoringBoundNotFinite => "CENSORING_BOUND_NOT_FINITE",
             Self::OutcomeOutsideCensoringBounds => "OUTCOME_OUTSIDE_CENSORING_BOUNDS",
             Self::NoUncensoredObservations => "NO_UNCENSORED_OBSERVATIONS",
+            Self::OutcomeNotInteger => "OUTCOME_NOT_INTEGER",
+            Self::OutcomeCategoryCountOutOfRange => "OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE",
+            Self::OutcomeCategoriesNotConsecutive => "OUTCOME_CATEGORIES_NOT_CONSECUTIVE",
+            Self::CutpointNameCollision => "CUTPOINT_NAME_COLLISION",
+            Self::RegressorConstantWithCutpoints => "REGRESSOR_CONSTANT_WITH_CUTPOINTS",
+            Self::BaseCategoryNotInOutcome => "BASE_CATEGORY_NOT_IN_OUTCOME",
             Self::InsufficientInstruments => "INSUFFICIENT_INSTRUMENTS",
             Self::InsufficientObservationsForFirstStage => {
                 "INSUFFICIENT_OBSERVATIONS_FOR_FIRST_STAGE"
@@ -266,7 +309,10 @@ impl ErrorCode {
             Self::InsufficientDegreesOfFreedom => "INSUFFICIENT_DEGREES_OF_FREEDOM",
             Self::SingletonGroup => "SINGLETON_GROUP",
             Self::EffectsTooMany => "EFFECTS_TOO_MANY",
-            Self::PanelNotBalancedForTwoWay => "PANEL_NOT_BALANCED_FOR_TWO_WAY",
+            Self::TwoWayRandomEffectsDimensionTooLarge => {
+                "TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE"
+            }
+            Self::TwoWayTransformSingular => "TWO_WAY_TRANSFORM_SINGULAR",
             Self::LeverageDimensionTooLarge => "LEVERAGE_DIMENSION_TOO_LARGE",
             Self::RegressorConstant => "REGRESSOR_CONSTANT",
             Self::RegressorNoWithinVariation => "REGRESSOR_NO_WITHIN_VARIATION",
@@ -451,6 +497,9 @@ pub const TEST_LABELS: &[(&str, &str)] = &[
     ("WHITE", "White test"),
     ("BREUSCH_PAGAN", "Breusch-Pagan test"),
     ("BREUSCH_GODFREY", "Breusch-Godfrey test"),
+    ("JARQUE_BERA", "Jarque-Bera test"),
+    ("RESET", "RESET test"),
+    ("DURBIN_WATSON", "Durbin-Watson test"),
 ];
 
 /// 診断検定の識別子（`WHITE`等）から、文に出す英語名（`White test`等）を引く。
@@ -936,6 +985,45 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
+        code: ErrorCode::ColumnMagnitudeOutOfRange,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "value",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "lower",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "upper",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has a largest absolute value of {value}, outside the supported range from {lower} to {upper}, so the squares of its values overflow or underflow."#,
+        hint: Some(r#"Rescale the column, for example by changing its unit, to fit the range."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
         code: ErrorCode::ColumnBlankLabel,
         class: ErrorClass::Validation,
         params: &[
@@ -1231,13 +1319,20 @@ pub static CATALOG: &[ErrorSpec] = &[
     ErrorSpec {
         code: ErrorCode::ClusterRequired,
         class: ErrorClass::Validation,
-        params: &[ParamSpec {
-            name: "setting",
-            ty: ParamType::Str,
-            in_text: true,
-        }],
+        params: &[
+            ParamSpec {
+                name: "setting",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "example",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
         message: r#"{setting}="cluster" requires the cluster option, the column that identifies the clusters."#,
-        hint: Some(r#"Pass the column name, for example cluster="firm_id"."#),
+        hint: Some(r#"Pass the column name, for example cluster="{example}"."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1380,6 +1475,50 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
+        code: ErrorCode::CStatisticWeightNotSupported,
+        class: ErrorClass::Validation,
+        params: &[],
+        message: r#"The C statistic is not available for a model fitted with a weight column, because its weight matrix is not defined for weighted data."#,
+        hint: Some(r#"Omit the weight option when fitting the model to compute the C statistic."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PredictionIntervalCovTypeNotClassical,
+        class: ErrorClass::Validation,
+        params: &[ParamSpec {
+            name: "cov_type",
+            ty: ParamType::Str,
+            in_text: true,
+        }],
+        message: r#"A prediction interval adds the error variance of a new observation, which assumes errors with a constant variance, but the model was fitted with cov_type="{cov_type}"."#,
+        hint: Some(r#"Use interval="confidence", or fit the model with cov_type="classical"."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::WindmeijerCovTypeMismatch,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "cov_type",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "weight_type",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "allowed",
+                ty: ParamType::StrList,
+                in_text: true,
+            },
+        ],
+        message: r#"The Windmeijer correction applies to the covariance that matches the weight matrix, and cov_type="{cov_type}" does not match gmm_weight_type="{weight_type}"."#,
+        hint: Some(r#"Use one of these cov_type values: {allowed}, or set windmeijer to False."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
         code: ErrorCode::ToleranceNotPositiveFinite,
         class: ErrorClass::Validation,
         params: &[
@@ -1469,7 +1608,7 @@ pub static CATALOG: &[ErrorSpec] = &[
             },
         ],
         message: r#"hac_lags must be from 0 to {max}, one less than the number of observations ({n_obs}), got {value}."#,
-        hint: Some(r#"Pass a smaller hac_lags, or omit it to use the default."#),
+        hint: Some(r#"Pass a value from 0 to {max}, or omit hac_lags to use the default."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1478,7 +1617,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         params: &[
             ParamSpec {
                 name: "value",
-                ty: ParamType::Int,
+                ty: ParamType::Float,
                 in_text: true,
             },
             ParamSpec {
@@ -1493,7 +1632,19 @@ pub static CATALOG: &[ErrorSpec] = &[
             },
         ],
         message: r#"dk_bandwidth must be from 0 to {max}, one less than the number of unique time periods in dk_time ({n_periods}), got {value}."#,
-        hint: Some(r#"Pass a smaller dk_bandwidth, or omit it to use the default."#),
+        hint: Some(r#"Pass a value from 0 to {max}, or omit dk_bandwidth to use the default."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::DkBandwidthNotInteger,
+        class: ErrorClass::Validation,
+        params: &[ParamSpec {
+            name: "value",
+            ty: ParamType::Float,
+            in_text: true,
+        }],
+        message: r#"dk_bandwidth must be a whole number unless dk_kernel is "qs", got {value}."#,
+        hint: Some(r#"Pass a whole number, or omit dk_bandwidth to use the default."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1506,6 +1657,18 @@ pub static CATALOG: &[ErrorSpec] = &[
         }],
         message: r#"nlags must be a positive integer, got {value}."#,
         hint: Some(r#"Pass nlags of 1 or more."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::ResetPowersInvalid,
+        class: ErrorClass::Validation,
+        params: &[ParamSpec {
+            name: "value",
+            ty: ParamType::Str,
+            in_text: true,
+        }],
+        message: r#"powers must be a non-empty list of distinct integers, each 2 or more, got {value}."#,
+        hint: Some(r#"Pass distinct integers of 2 or more, for example powers=(2, 3)."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1607,7 +1770,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"{setting}="cluster" needs more clusters than slope coefficients for the overall F/Wald test: the cluster column has {n_clusters} clusters for {n_slopes} slope coefficient(s); at least {min_clusters} are needed."#,
+        message: r#"{setting}="cluster" needs more clusters than slope coefficients: with {n_clusters} clusters for {n_slopes} slope coefficient(s), the cluster covariance of the slopes is singular. At least {min_clusters} clusters are needed."#,
         hint: Some(
             r#"Use a cluster column with more distinct values, remove regressors, or set a different {setting}."#,
         ),
@@ -1729,7 +1892,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"Removing the fixed effects did not converge after {n_sweeps} pass(es); the last pass still changed the data by {relative_change} relative to its scale."#,
         hint: Some(r#"Increase tol, or max_iter if it is below its maximum."#),
-        stage_allowed: false,
+        stage_allowed: true,
     },
     ErrorSpec {
         code: ErrorCode::LineSearchFailed,
@@ -1750,6 +1913,26 @@ pub static CATALOG: &[ErrorSpec] = &[
         message: r#"The outcome is perfectly predicted by some combination of the regressors (complete or quasi-complete separation), so no finite maximum likelihood estimate exists."#,
         hint: Some(
             r#"Remove or combine the offending regressors, or add observations that break the separation."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::CensoringSeparationDetected,
+        class: ErrorClass::Computation,
+        params: &[],
+        message: r#"Whether an observation is censored is perfectly predicted by some combination of the regressors (quasi-complete separation), so no finite maximum likelihood estimate exists."#,
+        hint: Some(
+            r#"Remove or combine the offending regressors, or add observations that break the separation."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::LikelihoodUnbounded,
+        class: ErrorClass::Computation,
+        params: &[],
+        message: r#"The likelihood is unbounded: the uncensored observations can be fitted exactly, consistently with the censored ones, so sigma would shrink to zero and no finite maximum likelihood estimate exists."#,
+        hint: Some(
+            r#"Add uncensored observations that the regressors cannot fit exactly, or remove regressors."#,
         ),
         stage_allowed: false,
     },
@@ -1882,7 +2065,7 @@ pub static CATALOG: &[ErrorSpec] = &[
             ty: ParamType::Str,
             in_text: true,
         }],
-        message: r#"The {test_label} cannot be computed: a variable has zero or non-finite variance after scaling."#,
+        message: r#"The {test_label} cannot be computed: values in the auxiliary regression are too large or too small to scale."#,
         hint: Some(r#"Rescale the variables so that they are on similar scales."#),
         stage_allowed: false,
     },
@@ -1894,8 +2077,10 @@ pub static CATALOG: &[ErrorSpec] = &[
             ty: ParamType::Str,
             in_text: true,
         }],
-        message: r#"The {test_label} statistic is undefined: the auxiliary regression is degenerate (zero residuals, a perfect fit or non-finite values)."#,
-        hint: Some(r#"Check the model for a perfect fit or non-finite values."#),
+        message: r#"The {test_label} statistic is undefined: the residuals or the auxiliary regression are degenerate (zero or constant residuals, a perfect fit or non-finite values)."#,
+        hint: Some(
+            r#"Check the model for a perfect fit, constant residuals or non-finite values."#,
+        ),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1918,23 +2103,15 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
-        code: ErrorCode::TrainingDataNotRetained,
-        class: ErrorClass::Validation,
+        code: ErrorCode::DurbinWatsonMatrixTooLarge,
+        class: ErrorClass::Computation,
         params: &[ParamSpec {
-            name: "method",
-            ty: ParamType::Str,
+            name: "n_obs",
+            ty: ParamType::Int,
             in_text: true,
         }],
-        message: r#"{method}() needs the original training data, which this result does not keep (results returned by IVResults.first_stage() keep no training data)."#,
-        hint: Some(r#"Call it on a result you fitted directly with OLS(...).fit()."#),
-        stage_allowed: false,
-    },
-    ErrorSpec {
-        code: ErrorCode::AugmentRequiresNewData,
-        class: ErrorClass::Validation,
-        params: &[],
-        message: r#"augment() without new_data needs the original training data, which this result does not keep."#,
-        hint: Some(r#"Pass new_data."#),
+        message: r#"The matrices of the exact Durbin-Watson test ({n_obs} rows by {n_obs} columns) are too large to allocate."#,
+        hint: Some(r#"Use method normal."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1971,7 +2148,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"The outcome in column '{column}' (given as {argument}) in {data_argument} has the same value in every row up to rounding, so a model with an intercept has nothing to explain."#,
+        message: r#"The outcome in column '{column}' (given as {argument}) in {data_argument} has the same value in every row up to rounding, so a model with an intercept, or an ordered or multinomial model, has nothing to explain."#,
         hint: Some(r#"Use an outcome that varies across observations."#),
         stage_allowed: true,
     },
@@ -2120,6 +2297,211 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"No observation lies strictly between the censoring bounds (lower={lower}, upper={upper}), so the model cannot be identified."#,
         hint: Some(r#"Check the bounds: at least one y must be strictly between them."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::OutcomeNotInteger,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "value",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"The outcome at row {row} (0-based) of column '{column}' (given as {argument}) in {data_argument} must be a whole number small enough to code a category exactly, got {value}."#,
+        hint: Some(r#"Code the outcome as integers, one per category, for example 0, 1 and 2."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::OutcomeCategoryCountOutOfRange,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_categories",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "min_categories",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "max_categories",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {n_categories} categories (distinct values), but this model needs from {min_categories} to {max_categories}."#,
+        hint: Some(
+            r#"Use Logit or Probit if the outcome has only 2 categories, or combine categories so that at most {max_categories} remain."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::OutcomeCategoriesNotConsecutive,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "missing",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "lowest",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "highest",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The categories in column '{column}' (given as {argument}) in {data_argument} must be consecutive integers from {lowest} to {highest}, but {missing}, the smallest missing code, does not occur."#,
+        hint: Some(
+            r#"Code the outcome as consecutive integers, for example by replacing each value with its rank among the distinct values."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::CutpointNameCollision,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has the same name as a cutpoint; cutpoints are named after the 2 categories they separate, for example 1|2."#,
+        hint: Some(r#"Rename the column."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::RegressorConstantWithCutpoints,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "columns",
+                ty: ParamType::ColumnList,
+                in_text: true,
+            },
+        ],
+        message: r#"These columns of {argument} in {data_argument} have the same value in every row up to rounding: {columns}. Their coefficients cannot be told apart from a shift of the cutpoints, which take the place of an intercept."#,
+        hint: Some(r#"Remove these columns from {argument}."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::BaseCategoryNotInOutcome,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "base_category",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "lowest",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "highest",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"base_category is {base_category}, which does not occur in column '{column}' (given as {argument}) in {data_argument}; its categories are the integers from {lowest} to {highest}."#,
+        hint: Some(
+            r#"Set base_category to a code that occurs in the outcome, or leave it as None to use the smallest code."#,
+        ),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -2281,38 +2663,50 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
-        code: ErrorCode::PanelNotBalancedForTwoWay,
+        code: ErrorCode::TwoWayRandomEffectsDimensionTooLarge,
         class: ErrorClass::Validation,
         params: &[
             ParamSpec {
-                name: "n_obs",
-                ty: ParamType::Int,
-                in_text: true,
-            },
-            ParamSpec {
-                name: "first_column",
+                name: "column",
                 ty: ParamType::Str,
                 in_text: true,
             },
             ParamSpec {
-                name: "n_first_groups",
-                ty: ParamType::Int,
-                in_text: true,
-            },
-            ParamSpec {
-                name: "second_column",
+                name: "argument",
                 ty: ParamType::Str,
                 in_text: true,
             },
             ParamSpec {
-                name: "n_second_groups",
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_levels",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "max_levels",
                 ty: ParamType::Int,
                 in_text: true,
             },
         ],
-        message: r#"Two-way random effects require a balanced panel: {n_obs} observation(s) for {n_first_groups} groups of '{first_column}' and {n_second_groups} of '{second_column}', but every combination needs exactly one."#,
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {n_levels} levels, but two-way random effects on an unbalanced panel support at most {max_levels} in the smaller effect."#,
+        hint: Some(r#"Pass a single column in effects, or reduce the levels of that column."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TwoWayTransformSingular,
+        class: ErrorClass::Computation,
+        params: &[ParamSpec {
+            name: "variance_ratio",
+            ty: ParamType::Float,
+            in_text: true,
+        }],
+        message: r#"The two-way GLS transformation cannot be computed: an estimated effect variance is {variance_ratio} times the idiosyncratic variance, too large for double precision."#,
         hint: Some(
-            r#"Make every entity observed in every period, or estimate one-way effects by passing a single column in effects."#,
+            r#"Check whether the outcome is almost entirely determined by the effects, or estimate fixed effects instead."#,
         ),
         stage_allowed: false,
     },
@@ -2381,7 +2775,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"These columns of {argument} in {data_argument} have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: {columns}."#,
+        message: r#"These columns of {argument} in {data_argument} have no variation left after the within transformation, because each is time-invariant or collinear with the fixed effects: {columns}. Fixed effects absorb time-invariant variables, and Hausman-Taylor estimation is not available."#,
         hint: Some(r#"Remove these columns from {argument}."#),
         stage_allowed: false,
     },
@@ -2450,7 +2844,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"cov_type="dk" needs more time periods than jointly tested coefficients: dk_time has {n_periods} periods for {n_coefficients} coefficient(s); at least {min_periods} are needed."#,
+        message: r#"cov_type="dk" needs more time periods than slope coefficients: with {n_periods} periods for {n_coefficients} slope coefficient(s), the Driscoll-Kraay covariance is singular. At least {min_periods} periods are needed."#,
         hint: Some(
             r#"Use a dk_time column with more distinct periods, remove regressors, or set a different cov_type."#,
         ),
@@ -2526,7 +2920,9 @@ pub static CATALOG: &[ErrorSpec] = &[
             in_text: true,
         }],
         message: r#"The moment equations that estimate the variance components are singular with variance_method="{variance_method}"."#,
-        hint: Some(r#"Try a different variance_method."#),
+        hint: Some(
+            r#"Check the effects columns, for example whether two of them define the same groups."#,
+        ),
         stage_allowed: false,
     },
 ];
@@ -2958,7 +3354,7 @@ mod tests {
     fn validate_rejects_missing_extra_duplicate_and_mistyped_params() {
         let missing = ErrorReport::new(ErrorCode::ColumnNotFound).param("column", "x");
         assert!(missing.validate().is_err());
-        let extra = ErrorReport::new(ErrorCode::AugmentRequiresNewData).param("column", "x");
+        let extra = ErrorReport::new(ErrorCode::DkTimeRequired).param("column", "x");
         assert!(extra.validate().is_err());
         let wrong = ErrorReport::new(ErrorCode::ConfidenceLevelOutOfRange).param("value", "0.5");
         assert!(wrong.validate().is_err());

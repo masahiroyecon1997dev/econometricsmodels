@@ -51,9 +51,13 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.C_STATISTIC_UNKNOWN_VARIABLE,
         ErrorCode.C_STATISTIC_UNDEFINED,
         ErrorCode.C_STATISTIC_COV_TYPE_NOT_SUPPORTED,
+        ErrorCode.C_STATISTIC_WEIGHT_NOT_SUPPORTED,
+        ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL,
+        ErrorCode.WINDMEIJER_COV_TYPE_MISMATCH,
         ErrorCode.COLUMN_NOT_FOUND,
         ErrorCode.COLUMN_CONTAINS_NULL,
         ErrorCode.COLUMN_NON_FINITE,
+        ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE,
         ErrorCode.COLUMN_BLANK_LABEL,
         ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
         ErrorCode.COLUMN_TIMEZONE_NOT_SUPPORTED,
@@ -75,7 +79,9 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.MAX_ITER_OUT_OF_RANGE,
         ErrorCode.GMM_MAX_ITER_OUT_OF_RANGE,
         ErrorCode.NLAGS_NOT_POSITIVE,
+        ErrorCode.RESET_POWERS_INVALID,
         ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
+        ErrorCode.DK_BANDWIDTH_NOT_INTEGER,
         ErrorCode.INSUFFICIENT_OBSERVATIONS,
         ErrorCode.CLUSTER_REQUIRED,
         ErrorCode.CLUSTER_COUNT_TOO_SMALL,
@@ -84,14 +90,13 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.MATRIX_NEAR_SINGULAR,
         ErrorCode.NOT_CONVERGED,
         ErrorCode.SEPARATION_DETECTED,
+        ErrorCode.CENSORING_SEPARATION_DETECTED,
+        ErrorCode.LIKELIHOOD_UNBOUNDED,
         ErrorCode.UNCENSORED_INTERVAL_TOO_NARROW,
         ErrorCode.WEIGHT_NOT_POSITIVE,
         ErrorCode.INSUFFICIENT_OBSERVATIONS_FOR_DIAGNOSTIC,
         ErrorCode.DIAGNOSTIC_VARIABLES_CONSTANT,
-        ErrorCode.DIAGNOSTIC_VARIABLE_DEGENERATE,
         ErrorCode.DIAGNOSTIC_STATISTIC_UNDEFINED,
-        ErrorCode.TRAINING_DATA_NOT_RETAINED,
-        ErrorCode.AUGMENT_REQUIRES_NEW_DATA,
         ErrorCode.OUTCOME_NOT_BINARY,
         ErrorCode.CENSORING_BOUNDS_MISSING,
         ErrorCode.CENSORING_BOUNDS_NOT_ORDERED,
@@ -103,7 +108,9 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL,
         ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
         ErrorCode.SINGLETON_GROUP,
-        ErrorCode.PANEL_NOT_BALANCED_FOR_TWO_WAY,
+        ErrorCode.TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE,
+        ErrorCode.TWO_WAY_TRANSFORM_SINGULAR,
+        ErrorCode.VARIANCE_COMPONENTS_MOMENTS_SINGULAR,
         ErrorCode.ABSORPTION_NOT_CONVERGED,
         ErrorCode.LEVERAGE_DIMENSION_TOO_LARGE,
         ErrorCode.EFFECTS_TOO_MANY,
@@ -116,6 +123,11 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.AMEMIYA_REQUIRES_WITHIN_VARIATION,
         ErrorCode.NON_POSITIVE_IDIOSYNCRATIC_VARIANCE,
         ErrorCode.OUTCOME_CONSTANT,
+        ErrorCode.OUTCOME_NOT_INTEGER,
+        ErrorCode.OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE,
+        ErrorCode.OUTCOME_CATEGORIES_NOT_CONSECUTIVE,
+        ErrorCode.CUTPOINT_NAME_COLLISION,
+        ErrorCode.REGRESSOR_CONSTANT_WITH_CUTPOINTS,
         ErrorCode.OUTCOME_CONSTANT_WITHIN_ENTITY,
         ErrorCode.PERFECT_FIT,
         ErrorCode.UNIT_LEVERAGE_OBSERVATION,
@@ -145,9 +157,15 @@ UNREACHABLE_CODES: dict[str, str] = {
         "補助回帰の行列を確保できない大きさのときだけ。`n <= k_aux`の検査が先に"
         "働き、確保の失敗を起こせる入力はテストでは作れない"
     ),
-    ErrorCode.VARIANCE_COMPONENTS_MOMENTS_SINGULAR: (
-        "Amemiyaの不均衡1-wayのモーメント連立の行列式は、通常の入力では正になる。"
-        "特異になる実入力は見つかっていない（防御として残している）"
+    ErrorCode.DURBIN_WATSON_MATRIX_TOO_LARGE: (
+        "厳密法の`n × n`の行列を確保できない大きさのときだけ。確保できない`n`は"
+        "`O(n^3)`の固有分解より先にメモリが尽きる大きさで、テストでは作れない"
+    ),
+    ErrorCode.DIAGNOSTIC_VARIABLE_DEGENERATE: (
+        "診断の補助回帰の二乗・標準化が溢れる、または分散が0に潰れるときだけ。数値列の大きさの窓"
+        "（`COLUMN_MAGNITUDE_OUT_OF_RANGE`）の内側では、二乗が1e140程度までで溢れず、1 ulp以上の"
+        "変動がある列の分散は0にならないので、Pythonからは起こせない（窓のない`engine`の単体テストが"
+        "検査する）"
     ),
     ErrorCode.LINE_SEARCH_FAILED: (
         "最適化の直線探索が上限回数で収束しないときだけ。病的な尤度でないと起きず、"
@@ -156,6 +174,11 @@ UNREACHABLE_CODES: dict[str, str] = {
     ErrorCode.SEPARATION_CHECK_FAILED: (
         "分離の判定の線形計画が数値的に完了しないときだけ。病的なデータでないと"
         "起きず、再現できる入力が作れない"
+    ),
+    # 多項ロジットの検査。engineには実装済みだが、Pythonの推定量クラスが無いので、
+    # まだ送出する経路が無い。推定量クラスを足したら`MIGRATED_CODES`へ移す。
+    ErrorCode.BASE_CATEGORY_NOT_IN_OUTCOME: (
+        "多項ロジットの推定量クラスが無く、Pythonから送出する経路がまだ無い"
     ),
 }
 
@@ -195,7 +218,8 @@ def approx_param(value: float) -> object:
         return "nan"
     if math.isinf(value):
         return "inf" if value > 0 else "-inf"
-    return pytest.approx(value)
+    # エラーの`params`との照合（数値比較のアサーションではない）。
+    return pytest.approx(value)  # noqa: TID251
 
 
 def _type_matches(type_name: str, value: object) -> bool:

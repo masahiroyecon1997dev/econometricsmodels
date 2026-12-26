@@ -10,11 +10,13 @@
 
 **GMM/Logit/Probit/Tobitがz分布を使う理由**: GMMの理論的正当化（Hansen 1982）およびMLEの漸近理論は、いずれもサンプルサイズが無限大に近づくときの漸近正規性のみに依拠しており、OLSの`n-k`に相当する自然な自由度・有限標本での厳密な分布の閉形式が存在しない。t分布を使うことは、存在しない有限標本の理論的裏付けを偽って主張することになるため、素直に漸近論が保証するz分布・カイ二乗分布を採用する（`iv-spec.md`3.2節、`nonlinear-common.md`4章）。Tobitも同じMLEベースのため同様に標準正規分布・Wald χ²（`tobit-spec.md`）。
 
-**クラスター時の自由度**: OLS/WLS/2SLSの`cov_type="cluster"`はp値・信頼区間の自由度を`G-1`にする（`ols-spec.md`3.2節）。FE/REも`cov_type="cluster"`では`G-1`（`G`は`cluster`列のクラスター数。既定の`effects`の先頭の列でなくても同様）、`cov_type="dk"`では`t_periods-1`、それ以外は`df_resid`（`fe-spec.md`3.2節、`re-spec.md`3.3節）。`fixest::feols(cluster=)`の`ssc()`既定`t.df="min"`と一致する。FE/REのF統計量も同じ`cov_type`別の共分散・自由度のWald検定のため、`f_df_denom`は`stat_df`と一致する（`fe-spec.md`3.2節、`re-spec.md`3.5節）。
+**クラスター時の自由度**: OLS/WLS/2SLSの`cov_type="cluster"`はp値・信頼区間の自由度を`G-1`にする（`ols-spec.md`3.2節）。FE/REも`cov_type="cluster"`では`G-1`（`G`は`cluster`列のクラスター数。`effects`の列でなくても同様）、`cov_type="dk"`では`t_periods-1`、それ以外は`df_resid`（`fe-spec.md`3.2節、`re-spec.md`3.3節）。`fixest::feols(cluster=)`の`ssc()`既定`t.df="min"`と一致する。FE/REのF統計量も同じ`cov_type`別の共分散・自由度のWald検定のため、`f_df_denom`は`stat_df`と一致する（`fe-spec.md`3.2節、`re-spec.md`3.5節）。
 
 **engine側の型**: `engine::shared::inference::StatDist::{T { df }, Normal}`で「t分布なら自由度がある、正規分布ならない」関係を型で保証する。Python側の`stat_dist`/`stat_df`はその写像。`marginal_effects()`は常に正規分布で、返り値が`list[dict]`のため行ごとの`stat_dist`は持たない（docstringに明記）。
 
 **`stat_df`と`df_resid`の関係**: `stat_df`は実際にp値・信頼区間に使った自由度で、`df_resid`と一致するとは限らない（上記のcluster）。統計量がNaN/`None`のときは自由度も`None`。名前から分布が一意に決まらない`wald_*`（IV・Tobit）だけ`*_dist`を持つ。
+
+**t・F・χ²の精度（自由度が大きいとき）**: `statrs`の`StudentsT`・`FisherSnedecor`・`ChiSquared`は、不完全ベータ・ガンマ関数の接頭辞を`lnΓ`の差で作るため、`a = df/2`が大きいと桁を失う（`sf`の相対誤差は`df=1e6`で約`4e-10`、`1e7`で`2e-8`、`1e9`で`1e-6`）。`StudentsT::inverse_cdf`はさらにAS 64のニュートン法が`1e-7`のステップで打ち切られ、`df=2e4`・水準0.9で約`2e-7`、`df=1e7`で`1e-2`超、約`1.5e7`以上では反復が終わらない（`OLS.fit`が止まる）。そこで`engine::shared::large_df`の`StudentT`・`ChiSquare`・`FSnedecor`を使い、自由度が`LARGE_DF`（`1e5`）以上のときだけ、t・Fの上側確率は`x = e^{-τ}`の置換による漸近展開（`Γ(b+k, w0)`の漸化式。接頭辞はStirling級数の差を`ln1p`で組み替える）、χ²はStirling接頭辞つきの連分数・級数で評価する。tの分位点は正規分位点のCornish-Fisher展開を初期値に、この`sf`でニュートン法を解く（`statrs`の`inverse_cdf`は呼ばない）。`LARGE_DF`未満は`statrs`（`sf`は約`2e-10`以内）で、`critical_value`の`UpperQuantile`が`statrs`の値を初期値に`sf`でニュートン法を最大3回仕上げる（通常の`tail`0.005〜0.1で`df ≲ 2e4`は約`5e-12`、`1e5`未満は`2e-10`程度）。精度はscipyとの比較で、tの`sf`・分位点は`df=1e5〜1e12`で`1e-11`・`1e-12`以内、F・χ²の`sf`は`1e-9`以内。Fの漸近展開は`d1/2 ≤ 25`のときだけで、`d1`が大きいFは`statrs`のまま（`d2=1e8`で約`1e-8`）。`tail`が`1e-8`以下や0.5付近、`df`が1〜2の極端な裾は対象外。テストは`engine/src/shared/large_df.rs`と`inference.rs`のscipyとの比較。
 
 ## 2. ベンチマーク照合上の注意（他パッケージの既定値との違いの内部側）
 
@@ -28,17 +30,18 @@
 
 - v1スコープでは内生変数ごとの生の部分F統計量のみを返す。Stock-Yogoの臨界値テーブルは経験的なシミュレーション値でクローズドフォームでなく実装コストが高いため、照合（合否判定）は実装しない（`iv-spec.md`3.4節）。
 - 複数内生変数の同時弱操作変数診断（Cragg-Donald統計量）も同様の理由でv1スコープ外。複数内生変数（`k_endog>=2`）シナリオが実際にサポートされた後もこの判断を維持するかは再検討中。
-- 部分F統計量が`cov_type`に依存しない理由（Stock-Yogoの臨界値表が等分散前提でキャリブレーションされている、`OlsEstimator`の`cov_params()`は第一段階の`cov_type`の行列で、制限モデルの比較には使えない）は`engine/src/iv/CLAUDE.md`参照。
+- 部分F統計量が`cov_type`に依存しない理由（Stock-Yogoの臨界値表が等分散前提でキャリブレーションされている、`OlsEstimator`の`cov_params()`は第一段階の`cov_type`の行列で、制限モデルの比較には使えない）は`docs/spec/iv-spec.md`3.4節参照。
 
 ## 4. 過剰識別検定（Sargan/Hansen J）の設計判断
 
-- Sargan検定（2SLS）が`cov_type`に依存しないのは、定義自体が等分散前提の検定であるため（`engine/src/iv/CLAUDE.md`）。Hansen J検定（GMM）は点推定に使った重み行列`S`をそのまま使うのが定義そのもので、`gmm_weight_type`に連動する。
-- **頑健な過剰識別検定が必要な場合はGMM（Hansen J）を使う**、という役割分担が設計方針（実装時にユーザー確認済み）。
-- **不採用にした案**: `linearmodels`には2SLSの枠組みのままでも頑健な過剰識別検定（`wooldridge_overid`、スコア検定形式）が存在するが採用していない。GMMへの切り替えで頑健な検定が可能なため、2SLS側への追加実装は見送った。
+- **2SLS（IV・FEIV）の過剰識別検定は`cov_type`に追従する。** Sargan検定は定義自体が等分散前提なので`classical`だけにし、
+  それ以外は`cov_type`に対応する重みで再推定したHansen J（ロバストなscore検定と同じ量。`iv-spec.md`3.5節・`fe-iv-spec.md`3.4節）。
+  Hansen J検定（GMM）は点推定に使った重み行列`S`をそのまま使うのが定義そのもので、`gmm_weight_type`に連動する。
+- 重みを持たない`cov_type`（FEIVの`dk`）は`None`にする。非頑健なSarganを黙って返さない。
 
 ## 5. Hausman/Wu-Hausman検定
 
-- RE内蔵のHausman検定は回帰ベース（補助回帰）版で、Wald検定の共分散をRE本体の`cov_type`に連動させる（既定のclusterならrobust Hausman、比較は常に1-way）。補助回帰の小標本補正は`OlsEstimator`（Stata・R型）でRE本体（linearmodels型）と混在する。`plm::phtest(method = "aux", vcov = ...)`と一致を確認済み（`re-spec.md`3.7節）。
+- RE内蔵のHausman検定は回帰ベース（補助回帰）版で、Wald検定の共分散をRE本体の`cov_type`に連動させる（`cluster`ならrobust Hausman、既定の`classical`なら古典版、比較は常に1-way）。補助回帰の小標本補正は`OlsEstimator`（Stata・R型）でRE本体（linearmodels型）と混在する。`plm::phtest(method = "aux", vcov = ...)`と一致を確認済み（`re-spec.md`3.7節）。
 - IVのWu-Hausman検定は`cov_type`に対応させる（`hac`を含む全`cov_type`で`linearmodels`の`wooldridge_regression`（`debiased=False`）・R `ivreg`と機械精度で一致、`iv-spec.md`3.6節）。
 
 ## 6. 検定・診断の公開形（プロパティかメソッドか）
@@ -46,9 +49,9 @@
 新しい検定・診断統計量を足すときの置き場所の規則（ユーザー決定済み）。既存の公開形はこの規則の帰結であり、場当たりに決めたものではない。
 
 - **推定量そのものの妥当性・識別に属する検定は、`fit()`時に計算してプロパティで公開する。** 自由パラメータを持たず（`fit()`のオプションだけで決まり）、推定量を選ぶ・使う時点で必ず目にする検定が対象。例: IVのSargan/Hansen J・Wu-Hausman・弱操作変数の部分F、REのHausman、全体F/Wald/LR。Cragg-Donald・Kleibergen-Paap・有効Fは例外で事後診断のメソッドにする（ユーザー決定済み。臨界値の水準`alpha`・`cov_type`に頑健な版という選択が入り、`fit()`の計算量を増やさず、C統計量と同じ「結果が元のデータを保持して呼び出し時に再計算する」仕組みを共有するため。`iv-spec.md`3.4.4節）。
-- **推定後の事後診断は、検定ごとの独立したメソッドとして公開する。** 検定のバリエーション、ラグ次数、時間順の指定、補助回帰の設計など利用者の選択が入るもの。例: White、Breusch-Godfrey、Breusch-Pagan、今後のRESET/Jarque-Bera。
+- **推定後の事後診断は、検定ごとの独立したメソッドとして公開する。** 検定のバリエーション、ラグ次数、時間順の指定、補助回帰の設計など利用者の選択が入るもの。例: White、Breusch-Godfrey、Breusch-Pagan、Jarque-Bera、RESET。
 - **事後診断を`fit()`で自動計算しない。** 「検定してから頑健SEを選ぶ」手順を誘発するため。頑健SEは`cov_type`で最初から選ぶ設計と整合しない。
 - **検定ごとにメソッドを分ける。** 引数が検定ごとに異なり（例: BGは`time`・`nlags`、BPは`variables`、Whiteは引数なし）、検定ごとのメソッドなら型補完とバリデーションがそのまま効くため（`y`を`str`単独にするのと同じ、呼び出しやすさ優先の理由）。全検定を束ねる`diagnostics()`は**当面作らない**（一覧性が必要になった時点で薄い集約メソッドとして足す余地は残す。確定した不採用ではない）。
-- **公開形の揃え方**: プロパティは`<name>_statistic`/`_p_value`/`_df`の三つ組。事後診断メソッドは、同じ意味のフィールド（`statistic`/`p_value`/`df`/`distribution`）を持つ検定共通のfrozen dataclassを返し、`to_dict()`でJSON向けの`dict`にできる。理由: `fit_result.params`のように結果は属性（ドット記法）で読むのが基本で、診断だけ添字アクセスだとAPIが不揃いになる。レポートへの埋め込み（`f"{res.p_value:.3f}"`）でも読みやすい。JSON化は`dataclasses.asdict`相当で足りる。検定固有の追加項目は継承した型に足す。p値を持たない診断（IVのCragg-Donald・有効F）や、2つの統計量を並べて持つ診断（Kleibergen-Paapのrk LMとrk Wald F）は`DiagnosticResult`を継承せず、診断ごとの専用のfrozen dataclass（`CraggDonaldResult`・`KleibergenPaapResult`・`EffectiveFResult`、同じ`econometricsmodels.diagnostics`）にする（ユーザー決定済み）。型名は`DiagnosticResult`（検定共通）と、検定固有の項目を持つ継承型（例: `WhiteTestResult`、置き場所は`econometricsmodels.diagnostics`、トップレベルにも公開）。`distribution`は`stat_dist`と同じく`Literal`の文字列（`"chi2"`/`"f"`）。LMとF版のように同じ検定の版が複数ある場合は、結果を2つ返さず`statistic`引数（`Literal["lm", "f"]`）で選ばせて型を単純に保つ。一方、キーが利用者の列名で決まる結果（`params`/`std_errors`/`test_stats`/`p_values`/`conf_int`と、行・列とも列名で決まる`cov_params`＝`dict[str, dict[str, float]]`）と、表形式で`pl.DataFrame`/`json.dumps`にそのまま渡す`params_table()`/`marginal_effects()`（`list[dict]`）は`dict`のまま、`predict()`は`list[float]`（`residuals`と同じ形）とする。
-- **メソッドが`X`等を必要とするとき**: `OLSResult`は`X`を保持せず、元の`polars.DataFrame`と`param_names`から必要な列だけを都度取り込む（`augment()`は元のDataFrameに列を足す）。元のデータが無い結果（IVの`first_stage()`が返す`OLSResults`）では`ValidationError`にする。
+- **公開形の揃え方**: プロパティは`<name>_statistic`/`_p_value`/`_df`の三つ組。事後診断メソッドは、同じ意味のフィールド（`statistic`/`p_value`/`distribution`。χ²/F分布の検定は継承型`ChiSquareFResult`で`df`/`df_denom`を足す）を持つ検定共通のfrozen dataclassを返し、`to_dict()`でJSON向けの`dict`にできる。理由: `fit_result.params`のように結果は属性（ドット記法）で読むのが基本で、診断だけ添字アクセスだとAPIが不揃いになる。レポートへの埋め込み（`f"{res.p_value:.3f}"`）でも読みやすい。JSON化は`dataclasses.asdict`相当で足りる。検定固有の追加項目は継承した型に足す。p値を持たない診断（IVのCragg-Donald・有効F）や、2つの統計量を並べて持つ診断（Kleibergen-Paapのrk LMとrk Wald F）は`DiagnosticResult`を継承せず、診断ごとの専用のfrozen dataclass（`CraggDonaldResult`・`KleibergenPaapResult`・`EffectiveFResult`、順序モデルの`cutpoint_identification_check()`の`CutpointIdentificationResult`（検定ではなく、閾値のSEを線形予測子の幅と比べる診断）、同じ`econometricsmodels.diagnostics`）にする（ユーザー決定済み）。型名は`DiagnosticResult`（検定共通）と、検定固有の項目を持つ継承型（例: `WhiteTestResult`、置き場所は`econometricsmodels.diagnostics`、トップレベルにも公開）。`distribution`は`stat_dist`と同じく`Literal`の文字列（`"chi2"`/`"f"`）。LMとF版のように同じ検定の版が複数ある場合は、結果を2つ返さず`statistic`引数（`Literal["lm", "f"]`）で選ばせて型を単純に保つ。一方、キーが利用者の列名で決まる結果（`params`/`std_errors`/`test_stats`/`p_values`/`conf_int`と、行・列とも列名で決まる`cov_params`＝`dict[str, dict[str, float]]`）と、表形式で`pl.DataFrame`/`json.dumps`にそのまま渡す`params_table()`/`marginal_effects()`（`list[dict]`）は`dict`のまま、`predict()`は`polars.Series`（`residuals`と同じ形。名前は`augment()`の列名と同じ）とする。順序モデル（OrderedLogit・OrderedProbit）の`predict()`は観測ごとに`K`個のカテゴリの確率を返すので、カテゴリのコードの文字列（`str(code)`。`categories`の昇順）をキーにした`dict[str, polars.Series]`（値は観測順の確率で、名前は`predicted_probability_<code>`）にする（ユーザー決定済み）。キーがデータで決まる結果は`dict`、値の列は`polars.Series`という同じ規則の適用で、`pl.DataFrame(result.predict())`でカテゴリごとの列の表になる。`target`で返り値の形を切り替える案・`list[list[float]]`・polarsの`DataFrame`は採らない（型が不安定になる・列の取り出しが面倒・他の手法の`predict()`と型の系統が違う）。
+- **メソッドが`X`等を必要とするとき**: `OLSResult`は`X`を保持せず、元の`polars.DataFrame`と`param_names`から必要な列だけを都度取り込む（`augment()`は元のDataFrameに列を足す）。IVの`first_stage()`が返す`OLSResults`も、`fit()`に渡されたDataFrameへの参照を持つので同じ経路で動く（保持が欠けた状態は到達不能で`INTERNAL_ERROR`）。
 - **時間順が必要な検定（Breusch-Godfrey等）は時間列を必須引数とし、行順を時間順とみなす暗黙の既定を置かない**（`hac_time`と同じ理由、`ols-spec.md`の`hac_time`の項）。パッケージは警告を出さない方針のため、横断面データへの誤適用はこの必須引数で防ぐ。

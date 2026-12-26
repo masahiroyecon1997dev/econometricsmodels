@@ -153,7 +153,7 @@ def test_missing_cluster_and_dk_time_columns_raise(df):
     with raises_error(
         ErrorCode.COLUMN_NOT_FOUND, column="nope", argument="cluster"
     ):
-        _fit(df, cluster="nope")
+        _fit(df, cov_type="cluster", cluster="nope")
     with raises_error(
         ErrorCode.COLUMN_NOT_FOUND, column="nope", argument="dk_time"
     ):
@@ -381,15 +381,20 @@ def test_cluster_count_at_most_slopes_raises_and_one_more_is_accepted(df):
         n_slopes=2,
         min_clusters=3,
     ):
-        _fit(two, gmm_type="one_step", cov_type="cluster")
+        _fit(two, gmm_type="one_step", cov_type="cluster", cluster="entity")
     three = df.filter(pl.col("entity") < 3)
-    assert _fit(three, gmm_type="one_step", cov_type="cluster").n_obs == 15
+    assert (
+        _fit(
+            three, gmm_type="one_step", cov_type="cluster", cluster="entity"
+        ).n_obs
+        == 15
+    )
 
 
 def test_a_single_cluster_raises(df):
     data = df.filter(pl.col("entity") == 0)
     with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL, n_clusters=1):
-        _fit(data, gmm_type="one_step", cov_type="cluster")
+        _fit(data, gmm_type="one_step", cov_type="cluster", cluster="entity")
 
 
 # ── ValidationError（入力データ: Driscoll-Kraay） ───────────────────────
@@ -445,7 +450,7 @@ def test_unknown_gmm_type_raises_with_the_allowed_values(df):
         ErrorCode.OPTION_UNKNOWN_VALUE,
         option="gmm_type",
         value="three_step",
-        allowed=["one_step", "two_step", "iterated"],
+        allowed=["one_step", "two_step", "iterated", "cue"],
     ):
         _fit(df, gmm_type="three_step")
 
@@ -512,11 +517,12 @@ def test_gmm_tol_must_be_positive_and_finite(df, tol):
 
 # ── ValidationError（オプション: 使われないオプション） ─────────────────
 
-_ITERATED = 'estimator="gmm" and gmm_type="iterated"'
-_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated")'
+_ITERATED = 'estimator="gmm" and gmm_type in ("iterated", "cue")'
+_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated", "cue")'
 _CLUSTER = (
     'cov_type="cluster" or (estimator="gmm" and '
-    'gmm_type in ("two_step", "iterated") and gmm_weight_type="cluster")'
+    'gmm_type in ("two_step", "iterated", "cue") and '
+    'gmm_weight_type="cluster")'
 )
 
 
@@ -551,6 +557,7 @@ _CLUSTER = (
         ),
         ({"dk_time": "dkt"}, "dk_time", 'cov_type="dk"'),
         ({"dk_bandwidth": 1}, "dk_bandwidth", 'cov_type="dk"'),
+        ({"dk_kernel": "qs"}, "dk_kernel", 'cov_type="dk"'),
     ],
 )
 def test_an_option_that_the_mode_does_not_use_raises(
@@ -601,12 +608,15 @@ def test_cluster_weight_needs_as_many_clusters_as_instruments(df):
         n_instruments=3,
         min_clusters=3,
     ):
-        _fit(df, cluster="half")
+        _fit(df, gmm_weight_type="cluster", cluster="half")
 
 
 def test_cluster_weight_with_exactly_enough_clusters_is_accepted(df):
     """`l = 3`でクラスターが4つ。SEのクラスターが傾き係数の数（2）を超えるので成功する。"""
-    assert _fit(df, cluster="quarter").gmm_weight_type == "cluster"
+    assert (
+        _fit(df, gmm_weight_type="cluster", cluster="quarter").gmm_weight_type
+        == "cluster"
+    )
 
 
 # ── ComputationError ───────────────────────────────────────────────
@@ -630,26 +640,51 @@ def test_non_convergence_raises_by_default_and_is_reported_on_request(df):
     ):
         _fit(df, **options)
     assert not _fit(df, **options, raise_on_non_convergence=False).converged
+    # `cov_type`の要件の違反は、反復の非収束より先に報告する。
+    with raises_error(ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE):
+        _fit(
+            df,
+            **options,
+            cov_type="dk",
+            dk_time="dkt",
+            dk_bandwidth=N_PERIODS,
+        )
 
 
-def test_collinear_exogenous_columns_are_a_singular_matrix(df):
-    """外生変数の共線性は、完全な多重共線性として`ComputationError`（数値比較の対象外で、想定した
-    エラーの送出だけを確認する）。GMMには第一段階が無く、操作変数の設計行列`Z'Z`の特異として
-    `MATRIX_NEAR_SINGULAR`になる（列の名前は付かない）。"""
-    with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR):
+def test_collinear_exogenous_columns_are_reported_in_the_first_stage(df):
+    """外生変数の共線性は、FE-2SLSと同じく第一段階の`DESIGN_MATRIX_SINGULAR`で列名つきで報告する
+    （第一段階を点推定の前に回すので、GMMの重みの`MATRIX_NEAR_SINGULAR`にならない）。"""
+    with raises_error(
+        ErrorCode.DESIGN_MATRIX_SINGULAR,
+        stage="FIRST_STAGE",
+        columns=["x1", "x1c"],
+    ):
         _fit(df.with_columns(x1c=pl.col("x1")), x_exog=["x1", "x1c"])
 
 
-def test_collinear_instruments_are_a_singular_matrix(df):
-    with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR):
+def test_collinear_instruments_are_reported_in_the_first_stage(df):
+    with raises_error(
+        ErrorCode.DESIGN_MATRIX_SINGULAR,
+        stage="FIRST_STAGE",
+        columns=["z1", "z1c"],
+    ):
         _fit(df.with_columns(z1c=pl.col("z1")), instruments=["z1", "z1c"])
 
 
 def test_the_cov_type_does_not_change_the_error_of_a_singular_matrix(df):
     data = df.with_columns(z1c=pl.col("z1"))
     for cov_type in ("classical", "hc1", "cluster"):
-        with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR):
-            _fit(data, instruments=["z1", "z1c"], cov_type=cov_type)
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            stage="FIRST_STAGE",
+            columns=["z1", "z1c"],
+        ):
+            _fit(
+                data,
+                instruments=["z1", "z1c"],
+                cov_type=cov_type,
+                cluster="entity" if cov_type == "cluster" else None,
+            )
 
 
 # ── c_stat ─────────────────────────────────────────────────────────
@@ -718,7 +753,12 @@ def test_c_stat_argument_types_are_checked(df):
 def test_c_stat_is_undefined_with_fewer_clusters_than_moment_conditions(df):
     """`fit`は通る（`l = 1 + 3 = 4`でクラスターが4つ）が、`Z_full`は`x_exog`・内生変数・操作変数3つの5列で、
     クラスター数が足りない。検定する内生変数を加えないときは`Z_full`が4列で足りる。"""
-    result = _fit(df, instruments=["z1", "z2", "z3"], cluster="quarter")
+    result = _fit(
+        df,
+        instruments=["z1", "z2", "z3"],
+        gmm_weight_type="cluster",
+        cluster="quarter",
+    )
     with raises_error(ErrorCode.C_STATISTIC_UNDEFINED):
         result.c_stat(variables=["a"])
     assert result.c_stat(instruments=["z3"]).df == 1

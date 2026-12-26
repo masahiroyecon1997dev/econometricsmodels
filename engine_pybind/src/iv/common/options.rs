@@ -2,8 +2,8 @@
 
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_opt_column, extract_strict_opt_float,
-    extract_strict_opt_int, extract_strict_opt_text, extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_opt_bool, extract_strict_opt_column,
+    extract_strict_opt_float, extract_strict_opt_int, extract_strict_opt_text, extract_strict_text,
 };
 use pyo3::prelude::*;
 
@@ -21,10 +21,12 @@ use pyo3::prelude::*;
 ///   `"hac"` also `hac_time` (required) and `hac_lags`.
 /// - GMM only: `gmm_type`, `gmm_weight_type` (the weight matrix of the point
 ///   estimate, with the same `cluster`, `hac_time` and `hac_lags` fields).
-/// - GMM, `gmm_type="iterated"` only: `gmm_max_iter`, `gmm_tol`,
+/// - GMM, `gmm_type="iterated"` or `"cue"` only: `gmm_max_iter`, `gmm_tol`,
 ///   `raise_on_non_convergence`.
+/// - GMM, `gmm_type="two_step"` only: `windmeijer` (the Windmeijer 2005
+///   correction of the standard errors).
 /// - Confidence intervals: `confidence_level`.
-/// - Model: `include_intercept`.
+/// - Model: `include_intercept`; `weight` (an analytic weight column, `estimator="2sls"` only).
 // 各フィールドの意味・既定値の根拠は`docs/spec/iv-spec.md`。
 // module/from_py_objectの理由は`OLSOptions`/`LogitOptions`と同じ
 // （`engine_pybind/src/linear/ols/options.rs`のコメント参照）。
@@ -37,14 +39,26 @@ pub struct IVOptions {
 
     /// Standard error type: one of "classical", "hc0" through "hc3", "hac", "cluster".
     /// Case-insensitive. For `estimator="gmm"`, this is independent of `gmm_weight_type`
-    /// (the weight matrix used for point estimation, see `gmm_weight_type` below).
+    /// (the weight matrix used for point estimation, see `gmm_weight_type` below), except
+    /// with `windmeijer=True`, which requires the two to match.
     #[pyo3(get)]
     pub cov_type: String,
 
     /// Whether to automatically add an intercept column to `x_exog`.
     /// `x_endog`/`instruments` never get an automatic intercept column.
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub include_intercept: bool,
+
+    /// Column name of an analytic weight (the error variance is proportional to
+    /// `1 / weight`), as in `WLS`: the fit is the 2SLS of the data multiplied by the square
+    /// root of the weight, including the intercept. Every weight must be finite and strictly
+    /// positive, and the column must differ from `y`; it may also be one of `x_exog`,
+    /// `x_endog` or `instruments`. Weights are not normalized, and multiplying all of them
+    /// by a constant changes no result. `residuals` stay on the original scale, and
+    /// `first_stage()` returns `WLSResults` instead of `OLSResults`. Only `estimator="2sls"`
+    /// supports it; specifying it with `estimator="gmm"` raises `ValidationError`.
+    #[pyo3(get)]
+    pub weight: Option<String>,
 
     /// Confidence level for confidence intervals, in the range (0, 1).
     /// Defaults to 0.95 (a 95% confidence interval).
@@ -72,7 +86,15 @@ pub struct IVOptions {
     pub hac_time: Option<String>,
 
     /// GMM estimation type: "one_step" (weight matrix `(Z'Z)^-1` only), "two_step"
-    /// (efficient two-step GMM), or "iterated" (repeat until convergence).
+    /// (efficient two-step GMM), "iterated" (repeat until convergence), or "cue"
+    /// (continuously updated GMM).
+    ///
+    /// "cue" minimizes the Hansen J statistic itself over the coefficients, starting from
+    /// the two-step estimate. The weight matrix is updated at every trial coefficient, so no
+    /// first-step estimate of the weight matrix is used. The objective is not convex, so the
+    /// result is the local minimum found from the two-step estimate and no global search is
+    /// made. With an exactly identified model it equals the 2SLS estimate.
+    ///
     /// Case-insensitive. `None` (default) means "two_step" for `estimator="gmm"`.
     /// Specifying it with `estimator="2sls"` raises `ValidationError`.
     #[pyo3(get)]
@@ -81,7 +103,7 @@ pub struct IVOptions {
     /// Weight matrix used for GMM point estimation: one of "classical" (homoskedastic),
     /// "robust" (heteroskedasticity-robust), "cluster", "hac" (Newey-West). Same vocabulary
     /// as `cov_type`. Case-insensitive. `None` (default) means "classical" for
-    /// `gmm_type="two_step"`/`"iterated"`. Specifying it with `estimator="2sls"` or
+    /// `gmm_type="two_step"`/`"iterated"`/`"cue"`. Specifying it with `estimator="2sls"` or
     /// `gmm_type="one_step"` (which does not use a weight matrix) raises `ValidationError`.
     /// "cluster"/"hac" draw from the same `cluster`/`hac_lags`/`hac_time` fields as
     /// `cov_type` (there are no separate fields for GMM).
@@ -89,33 +111,50 @@ pub struct IVOptions {
     pub gmm_weight_type: Option<String>,
 
     /// Maximum number of GMM estimations for `gmm_type="iterated"`, counting the initial
-    /// estimate; an integer from 3 to 10,000 (use `gmm_type="two_step"` for two steps).
-    /// `None` (default) means 100. Specifying it with any other `gmm_type` or with
-    /// `estimator="2sls"` raises `ValidationError`.
+    /// estimate, or maximum number of optimizer iterations for `gmm_type="cue"`; an integer
+    /// from 3 to 10,000 (use `gmm_type="two_step"` for two steps). `None` (default) means
+    /// 100. Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
+    /// `ValidationError`.
     #[pyo3(get)]
     pub gmm_max_iter: Option<i64>,
 
     /// Convergence tolerance for `gmm_type="iterated"`: iteration stops once every
     /// coefficient changes by less than this relative to its previous value (with an absolute
-    /// floor of 1e-8, so that coefficients near zero converge). `None` (default)
+    /// floor of 1e-8, so that coefficients near zero converge). For `gmm_type="cue"` the same
+    /// coefficient criterion applies to the last optimizer step and, in addition, the Newton
+    /// step from the final point (the distance to the minimum, in units of the standard
+    /// errors of the two-step estimate) must be shorter than this tolerance. `None` (default)
     /// means 1e-6. Specifying it with any other `gmm_type` or with `estimator="2sls"`
     /// raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_tol: Option<f64>,
 
-    /// Whether to raise an error if `gmm_type="iterated"` does not converge within
+    /// Whether to raise an error if `gmm_type="iterated"` or `"cue"` does not converge within
     /// `gmm_max_iter`. If `False`, returns the result with `converged=False` instead of
     /// raising. `None` (default) means `True`. Specifying it with any other `gmm_type`
     /// (which never checks convergence) or with `estimator="2sls"` raises
     /// `ValidationError`.
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub raise_on_non_convergence: Option<bool>,
+
+    /// Whether to apply the Windmeijer (2005) finite-sample correction to the covariance
+    /// matrix of the coefficients of two-step GMM, which accounts for the first-step
+    /// estimate used to build the weight matrix. Standard errors, test statistics, p-values,
+    /// confidence intervals and the overall Wald test follow from the corrected covariance
+    /// matrix; the coefficients and the Hansen J statistic do not change. Defaults to
+    /// `False`. `True` requires `estimator="gmm"`, `gmm_type="two_step"` and `gmm_weight_type`
+    /// of "robust", "cluster" or "hac", and `cov_type` matching the weight ("hc0" or "hc1"
+    /// for "robust", "cluster" for "cluster", "hac" for "hac"; the `cluster`, `hac_lags` and
+    /// `hac_time` fields are shared). Otherwise it raises `ValidationError`.
+    #[pyo3(get)]
+    pub windmeijer: bool,
 }
 
 crate::shared::pickle::impl_pickle_state!(IVOptions {
     estimator,
     cov_type,
     include_intercept,
+    weight,
     confidence_level,
     cluster,
     hac_lags,
@@ -125,13 +164,20 @@ crate::shared::pickle::impl_pickle_state!(IVOptions {
     gmm_max_iter,
     gmm_tol,
     raise_on_non_convergence,
+    windmeijer,
 });
 
 impl IVOptions {
-    /// このオプションが指名するデータの列（`cluster`・`hac_time`）。使われるかどうか（`cov_type`等）には
-    /// よらず、指名されたものを全て返す。`fit()`はこれらと`y`・`x`等だけをデータから取り込む。
+    /// このオプションが指名するデータの列（`weight`・`cluster`・`hac_time`）。使われるかどうか
+    /// （`cov_type`等）にはよらず、指名されたものを全て返す。`fit()`はこれらと`y`・`x`等だけを
+    /// データから取り込む。
     pub(crate) fn data_columns(&self) -> Vec<String> {
-        self.cluster.iter().chain(&self.hac_time).cloned().collect()
+        self.weight
+            .iter()
+            .chain(&self.cluster)
+            .chain(&self.hac_time)
+            .cloned()
+            .collect()
     }
 }
 
@@ -147,6 +193,7 @@ impl IVOptions {
         estimator = "2sls".to_string(),
         cov_type = "classical".to_string(),
         include_intercept = true,
+        weight = None,
         confidence_level = 0.95,
         cluster = None,
         hac_lags = None,
@@ -156,12 +203,15 @@ impl IVOptions {
         gmm_max_iter = None,
         gmm_tol = None,
         raise_on_non_convergence = None,
+        windmeijer = false,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::estimator_arg)] estimator: String,
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
+        #[pyo3(from_py_with = crate::shared::option_values::include_intercept_arg)]
         include_intercept: bool,
+        #[pyo3(from_py_with = crate::shared::option_values::weight_arg)] weight: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::hac_lags_arg)] hac_lags: Option<i64>,
@@ -173,12 +223,15 @@ impl IVOptions {
             i64,
         >,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_tol_arg)] gmm_tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::opt_raise_on_non_convergence_arg)]
         raise_on_non_convergence: Option<bool>,
+        #[pyo3(from_py_with = crate::shared::option_values::windmeijer_arg)] windmeijer: bool,
     ) -> Self {
         Self {
             estimator,
             cov_type,
             include_intercept,
+            weight,
             confidence_level,
             cluster,
             hac_lags,
@@ -188,7 +241,20 @@ impl IVOptions {
             gmm_max_iter,
             gmm_tol,
             raise_on_non_convergence,
+            windmeijer,
         }
+    }
+
+    #[setter]
+    fn set_include_intercept(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.include_intercept = extract_strict_bool(value, "include_intercept")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_weight(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.weight = extract_strict_opt_column(value, "weight")?;
+        Ok(())
     }
 
     #[setter]
@@ -251,15 +317,28 @@ impl IVOptions {
         Ok(())
     }
 
+    #[setter]
+    fn set_raise_on_non_convergence(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.raise_on_non_convergence = extract_strict_opt_bool(value, "raise_on_non_convergence")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_windmeijer(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.windmeijer = extract_strict_bool(value, "windmeijer")?;
+        Ok(())
+    }
+
     fn __repr__(&self) -> String {
         format!(
-            "IVOptions(estimator={}, cov_type={}, include_intercept={}, \
+            "IVOptions(estimator={}, cov_type={}, include_intercept={}, weight={}, \
              confidence_level={}, cluster={}, hac_lags={}, hac_time={}, \
              gmm_type={}, gmm_weight_type={}, gmm_max_iter={}, gmm_tol={}, \
-             raise_on_non_convergence={})",
+             raise_on_non_convergence={}, windmeijer={})",
             self.estimator.py_repr(),
             self.cov_type.py_repr(),
             self.include_intercept.py_repr(),
+            self.weight.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
             self.hac_lags.py_repr(),
@@ -269,6 +348,7 @@ impl IVOptions {
             self.gmm_max_iter.py_repr(),
             self.gmm_tol.py_repr(),
             self.raise_on_non_convergence.py_repr(),
+            self.windmeijer.py_repr(),
         )
     }
 }
@@ -281,6 +361,7 @@ pub(super) fn default_options() -> IVOptions {
         "2sls".to_string(),
         "classical".to_string(),
         true,
+        None,
         0.95,
         None,
         None,
@@ -290,5 +371,6 @@ pub(super) fn default_options() -> IVOptions {
         None,
         None,
         None,
+        false,
     )
 }

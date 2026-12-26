@@ -33,6 +33,7 @@ jobs:
     name: cargo test / clippy / fmt (engine)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +55,7 @@ jobs:
   audit:
     name: cargo audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,7 +73,7 @@ jobs:
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           # バージョンは.devcontainer/DockerfileのCARGO_AUDIT_VERSIONと揃える
-          tool: cargo-audit@0.22.2
+          tool: cargo-audit@0.23.0
 
       - name: cargo audit
         run: cargo audit
@@ -80,6 +82,7 @@ jobs:
     name: THIRD-PARTY-LICENSES.html up to date
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -92,7 +95,7 @@ jobs:
       - uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           # バージョンは.devcontainer/DockerfileのCARGO_ABOUT_VERSIONと揃える
-          tool: cargo-about@0.9.2
+          tool: cargo-about@0.9.3
 
       - name: Regenerate THIRD-PARTY-LICENSES.html
         run: cargo about generate about.hbs -o THIRD-PARTY-LICENSES.html

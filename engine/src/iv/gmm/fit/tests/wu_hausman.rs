@@ -127,6 +127,7 @@ fn passing_first_stage_residuals_gives_the_same_result_as_fit() {
         cov_type.clone(),
         0.95,
         &as_slices(&residuals),
+        false,
     )
     .unwrap();
     let computed =
@@ -159,6 +160,7 @@ fn mismatched_first_stage_residuals_are_rejected_as_an_internal_error() {
             CovType::Classical,
             0.95,
             &as_slices(&residuals),
+            false,
         )
         .unwrap_err();
         assert!(

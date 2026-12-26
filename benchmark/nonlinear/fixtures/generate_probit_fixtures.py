@@ -16,6 +16,9 @@
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのprobit_*.csvを読む
 （`benchmark/nonlinear/freeze.py`参照）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`probit_cov.json`に書き出す。
+行列の出どころ: statsmodelsの`cov_params()`（`fit(cov_type=...)`の行列。opgはスコアから手計算した`(Σ sᵢsᵢ')⁻¹`）。hc1はstatsmodelsに無いため含まない。
+
 使用例（リポジトリルートから）:
     python -m benchmark.nonlinear.fixtures.generate_probit_fixtures
 """
@@ -38,47 +41,23 @@ from benchmark.common import (
     imbalanced_cluster_groups,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.nonlinear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
+    NON_NEWTON_SOLVERS,
     STATSMODELS_COV_TYPES,
 )
+from benchmark.nonlinear.datasets import BINARY_NUMERIC_SCENARIOS
 from benchmark.nonlinear.references.statsmodels_ref import run
-
-# perfect_multicollinearityは数値比較の対象外（ComputationErrorの発生確認のみ、
-# testing-policy.md「テストの3系統」）。generate_logit_fixtures.pyと同じシナリオ構成
-# （benchmark/nonlinear/datasets.py参照）。
-NUMERIC_SCENARIOS = [
-    "baseline",
-    "small_n",
-    "moderate_multicollinearity",
-    "high_condition_number",
-    # probit特有の病理（準完全分離）。収束するが標準誤差が大きく膨らむ境界値ケース。
-    # 較正値はlogit（beta1=20）と異なりbeta1=10（benchmark/nonlinear/datasets.py参照）。
-    "near_separation",
-    # 変数間のスケールが極端に異なるケース（真のDGPは未スケーリングのXで計算済みの
-    # ため成功パス）。
-    "scale_variance",
-    # 高次元（説明変数k=20、列ごとに0.1〜100倍のスケール差）の成功パス
-    # （OLSの同種ケース相当）。係数の大きさは
-    # 分離を避けるためOLSよりずっと小さく較正済み（benchmark/nonlinear/datasets.py参照）。
-    "many_regressors",
-    # x1の5%を外れ値に置き換えた成功パス（OLSの同種ケース相当）。
-    # 少数の観測のみが極端な値を持つため
-    # 分離を起こさず、OLSと同じ較正値をそのまま使える
-    # （benchmark/nonlinear/datasets.py参照）。
-    "outlier_regressor",
-]
 
 # newton以外のmethod（bfgs/lbfgs）が主リファレンスに対しフルの統計量（std_errors含む）で
 # 一致することの確認用（generate_logit_fixtures.pyと同じ方針）。
-METHODS = ["bfgs", "lbfgs"]
+METHODS = NON_NEWTON_SOLVERS
 
 
 def build_fixtures() -> dict:
     fixtures: dict = {}
 
-    for scenario in NUMERIC_SCENARIOS:
+    for scenario in BINARY_NUMERIC_SCENARIOS:
         fixtures[scenario] = {}
         for cov_type in STATSMODELS_COV_TYPES:
             result = run(
@@ -142,6 +121,15 @@ def build_fixtures() -> dict:
         model="probit",
         include_intercept=False,
         groups=balanced_cluster_groups(n),
+    )
+    fixtures["baseline"]["no_intercept"]["cluster_imbalanced"] = run(
+        dataset_source="synthetic",
+        dataset="baseline",
+        formula=None,
+        cov_type="cluster",
+        model="probit",
+        include_intercept=False,
+        groups=imbalanced_cluster_groups(n),
     )
     # confidence_level非既定（0.95以外）。係数と限界効果の信頼区間を、全cov_type
     # （STATSMODELS_COV_TYPES + cluster）で確認する（OLS/WLSと同じ）。opgの限界効果は
@@ -243,7 +231,7 @@ def build_fixtures() -> dict:
             "baseline.confidence_levelは非既定の信頼水準（0.90）を全cov_type（opgを含む。"
             "opgのmargeffはnull）とクラスター（均等な疑似グループ）で確認する。"
             "baseline.no_interceptはinclude_intercept=False（切片なし）を"
-            "全cov_type（opgを含む。opgのmargeffはnull）とクラスター（均等な疑似グループ）"
+            "全cov_type（opgを含む。opgのmargeffはnull）とクラスター（均等・不均衡の疑似グループ）"
             "で確認する。log_likelihood_nullは常に切片のみのモデルを参照するため、"
             "lr_statisticが負値になりうる。"
             "bfgs/lbfgsのnear_separation・cluster・apple組み合わせは、ここにsolver別の"
@@ -266,7 +254,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "probit.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "probit_cov.json",
+        cov_purpose=(
+            "statsmodels主リファレンスによる、Probitの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャprobit.jsonと同じケース。"
+        ),
     )

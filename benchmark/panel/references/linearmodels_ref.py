@@ -17,8 +17,8 @@ benchmarks/data/`に固定済みのCSVを読む（`benchmark/panel/freeze.py`参
 `engine::panel::fe`の`cov_type`と`linearmodels.PanelOLS.fit()`の`cov_type`の
 対応（`debiased`は`panel-common.md`3.3節「検定分布は常にt分布」の通り、
 本実装は`cov_type`によらず常にt(df_resid)分布で報告するため、
-`linearmodels`側も常に`debiased=True`で揃える。`engine/src/panel/CLAUDE.md`
-「`cov_type`対応」節で、`linearmodels`が`kernel`/`cluster`とも常に
+`linearmodels`側も常に`debiased=True`で揃える。`docs/spec/fe-spec.md`
+3.3節で、`linearmodels`が`kernel`/`cluster`とも常に
 `debiased=True`前提でしか自由度補正の数式が一致しないことを確認済み）。
 
 | engine cov_type | linearmodels cov_type | 備考 |
@@ -47,7 +47,7 @@ benchmarks/data/`に固定済みのCSVを読む（`benchmark/panel/freeze.py`参
 
 `linearmodels.PanelOLS`の結果オブジェクトは`aic`/`bic`属性を持たない
 （実測確認済み）。この2つの検証はRクロスチェック（`fixest::AIC()`/`BIC()`、
-本実装と数値一致することを`engine/src/panel/CLAUDE.md`で実地検証済み）のみで
+本実装と数値一致することを実地検証済み。`docs/spec/fe-spec.md`4章）のみで
 行う（通常の「主リファレンス+Rクロスチェック」の2系統検証の例外、
 ハウスマン検定と同型）。
 
@@ -56,7 +56,7 @@ benchmarks/data/`に固定済みのCSVを読む（`benchmark/panel/freeze.py`参
 `linearmodels`自身の`rsquared_within`は**常にentityのみのdemeanで固定**
 （2-wayモデルでも時間効果を含めない別定義）のため、2-way FEでは本実装の
 `r_squared_within`（実際に使ったFE構造でdemean）と意図的に数値が食い違う
-（`engine/src/panel/CLAUDE.md`「パネル固有R²」参照）。本関数は`linearmodels`の
+（`docs/spec/fe-spec.md`3.4節参照）。本関数は`linearmodels`の
 生の値をそのまま返すため、2-wayケースでは`r_squared_within`を数値比較の対象に
 含めないこと（`_meta.note`に明記する）。2-wayの`r_squared_within`検証は
 `fixest::fitstat(model, "wr2")`（クロスチェックスクリプト側）で行う。
@@ -64,17 +64,17 @@ benchmarks/data/`に固定済みのCSVを読む（`benchmark/panel/freeze.py`参
 ## RE（`run_re()`）固有の相違点
 
 `run()`（FE）とほぼ同型のパイプライン（パネルインデックス構築→`cov_type`別の
-設定組み立て→`fit()`→結果抽出）を共有するが、以下の3点がFEと異なる
-（`docs/spec/re-spec.md`3章・`engine/src/panel/CLAUDE.md`
-「RE」節参照、いずれも実測確認済み）。
+設定組み立て→`fit()`→結果抽出）を共有するが、以下の点がFEと異なる
+（`docs/spec/re-spec.md`3章・
+4章参照、いずれも実測確認済み）。
 
 1. **REは切片を持つ**（`engine::panel::re::ReEstimator`が常に準偏差変換した
    定数列を含む、`re-spec.md`3.2節）。`linearmodels.RandomEffects`はOLS同様、`exog`に
    明示的な定数列を含めない限り切片を推定しない（`PanelOLS`と違い
    `entity_effects`が無いため、これを入れ忘れると切片自体が存在しないモデルに
    なってしまう）。呼び出し側で`exog`に`"const"`列（すべて1.0）を追加する。
-2. **`two_way`引数が無い**: REは常にentity方向のみ（v1は2-way REがスコープ外、
-   `re-spec.md`5章）。
+2. **`two_way`引数が無い**: REは常にentity方向のみ（`linearmodels`は2-way REを
+   持たないので、2-wayの参照は`plm`。`re-spec.md`4章）。
 3. **`f_statistic`は`res.f_statistic_robust`を使う**（FEと同じ）——
    `engine::panel::re::ReEstimator`のF統計量は`cov_type`に連動する
    Wald二次形式（`plm::pwaldtest`と同じ、`docs/spec/re-spec.md`3.5節）のため。
@@ -89,6 +89,14 @@ benchmarks/data/`に固定済みのCSVを読む（`benchmark/panel/freeze.py`参
    `"no applicable method for 'logLik'"`）なため。REのaic/bic/log_likelihood
    自体はOLS委譲による計算式（`docs/spec/re-spec.md`3.3節参照）で、この式自体の
    正しさはOLS本体のテストで別途担保されている。
+
+5. **`fit(small_sample=True)`で推定する**: 不均衡パネルの1-wayのSwamy-Aroraを、
+   `T_i`で重み付けしたbetween回帰とトレース形の分母（`plm`の`swar`、`dfcor = 3`）で
+   計算する。本実装（`docs/spec/re-spec.md`3.1節）と同じ式で、既定の
+   `small_sample=False`（重みなしのbetween回帰と調和平均`t_bar`）とは別の推定量になる。
+   バランスパネルでは両者が一致し、既定と同じ値を返す（実測確認済み）。
+   `rsquared_between`は`small_sample`に依らず個体を重み付けしないため、不均衡パネルでは
+   本実装（`T_i`で重み付け）と比べない（`re_cases.py`の`UNBALANCED_SCENARIOS`参照）。
 
 `hc2`/`hc3`はFEと同じ理由（`linearmodels`が提供しない）で対象外——REは
 `plm::vcovHC(method="white1", type="HC2"/"HC3")`を唯一の参照実装とする
@@ -151,7 +159,7 @@ def _load_panel_dataset(
 # engine cov_type -> linearmodels cov_type。モジュールdocstring参照。
 # debiasedは常にTrue（panel-common.md 3.3節）。FE/RE共通
 # （`RandomEffects`も`PanelOLS`と同じ`_cov_estimators`実装、
-# engine/src/panel/CLAUDE.md「cov_type対応」参照）。
+# docs/spec/re-spec.md 3.4節参照）。
 _COV_TYPE_MAP: dict[str, str] = {
     "classical": "unadjusted",
     "hc1": "robust",
@@ -181,9 +189,10 @@ def _build_panel_index(
         pdf = pdf.set_index([entity_col, "__no_time__"])
     else:
         # linearmodelsのPanelDataは時点インデックスに数値または日付型しか
-        # 受け付けない。本実装は時点列を「辞書順=時系列順」の文字列IDとして
-        # 扱う契約（`engine/src/panel/CLAUDE.md`参照）のため、辞書順に並べた
-        # カテゴリコード（0,1,2,...）に変換すれば意味を保ったまま数値化できる。
+        # 受け付けないので、`sorted()`の順のカテゴリコード（0,1,2,...）に
+        # 変換する。`sorted()`の順が時間順になる列（数値、または辞書順が
+        # 時間順の文字列）が前提（本実装の時点の順序の契約は`TimeKeys`、
+        # `docs/spec/fe-spec.md`3.3節）。
         pdf = df.to_pandas()
         time_categories = sorted(pdf[time_col].unique())
         pdf[time_col] = pd.Categorical(
@@ -376,6 +385,7 @@ def run_re(
     confidence_level: float = 0.95,
     dataset_source: str = "synthetic",
     y_col: str = "y",
+    df_override: pl.DataFrame | None = None,
 ) -> dict:
     """`RandomEffects`でREのベンチマーク値（係数・標準誤差・適合度統計量）を生成する。
 
@@ -398,10 +408,13 @@ def run_re(
         confidence_level: 信頼区間の信頼水準。
         dataset_source: "synthetic" または "wooldridge"。
         y_col: 被説明変数の列名。
+        df_override: 指定があれば`dataset_source`/`dataset`を無視し、この
+            DataFrameをそのまま使う（wagepanから行を落とした不均衡版など、
+            ロードしたデータを加工して渡す場合。`_load_panel_dataset`参照）。
     """
     from linearmodels.panel import RandomEffects
 
-    df, true_beta = _load_panel_dataset(dataset_source, dataset)
+    df, true_beta = _load_panel_dataset(dataset_source, dataset, df_override)
     pdf, n_entities, n_periods = _build_panel_index(df, entity_col, time_col)
 
     # REは切片を持つ（モジュールdocstring「RE固有の相違点」1参照）。
@@ -421,7 +434,9 @@ def run_re(
         n_periods=n_periods,
     )
 
-    res = mod.fit(cov_type=lm_cov_type, **cov_config)
+    # 不均衡パネルの1-wayのSwamy-Aroraを本実装と同じトレース形にする
+    # （モジュールdoc「RE固有の相違点」5参照）。
+    res = mod.fit(cov_type=lm_cov_type, small_sample=True, **cov_config)
 
     coef = {k: float(v) for k, v in res.params.to_dict().items()}
     se = {k: float(v) for k, v in res.std_errors.to_dict().items()}
@@ -471,6 +486,7 @@ def run_re(
         "generated_at": datetime.now(UTC).isoformat(),
         "cov_type_requested": cov_type,
         "cov_type_linearmodels": lm_cov_type,
+        "small_sample": True,
         "confidence_level": confidence_level,
         "hac_bandwidth": hac_bandwidth_used,
         "note": (

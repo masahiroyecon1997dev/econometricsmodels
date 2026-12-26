@@ -14,7 +14,7 @@
 [`.claude/skills/reference-benchmark/SKILL.md`](../.claude/skills/reference-benchmark/SKILL.md)
 を参照してください。
 
-## 実行方法（Initiative A でパッケージ化）
+## 実行方法
 
 `benchmark/` は `__init__.py` を持つ Python パッケージです。スクリプトは
 **リポジトリルートから `-m` で**実行します（各ディレクトリへ `cd` して
@@ -25,7 +25,13 @@ python -m benchmark.linear.freeze                     # linear系のCSVのみ凍
 python -m benchmark.linear.fixtures.generate_ols_fixtures
 python -m benchmark.regenerate_all                    # 全系統CSV + 全JSONフィクスチャ
 python -m benchmark.regenerate_all --datasets-only    # 全系統CSVのみ（Rscript不要）
+python -m benchmark.regenerate_all --only 'iv.*'      # 一部のJSONだけ（CSVは作り直さない）
+python -m benchmark.regenerate_all --jobs 1           # 順に実行（既定は並列）
 ```
+
+フィクスチャ生成スクリプトは、単独で実行しても`regenerate_all`から実行しても、線形代数の
+スレッド数が1に固定される（`__init__.py`。数値が実行するマシンのコア数に依らないように
+するため）。凍結CSVの生成は固定の対象外。
 
 各系統は `datasets.py`（DGP）／`freeze.py`（CSV凍結）／`references/`（リファレンス
 実装アダプタ・`.R`）／`fixtures/`（`generate_*_fixtures.py`）で構成。系統をまたぐ

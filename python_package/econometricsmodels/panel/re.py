@@ -41,16 +41,16 @@ class RE:
     Unlike FE, RE has an intercept. `effects` with one column
     estimates one-way (entity) random effects; with two columns, the
     entity and then the time period, it estimates two-way random
-    effects, which requires a balanced panel (`ValidationError`
-    otherwise). More than two columns are not supported. The order of
+    effects. Panels may be unbalanced; an unbalanced two-way model is
+    estimated by exact GLS and needs the effect with fewer levels to
+    have at most 3,000 of them. More than two columns are not
+    supported. The order of
     the two columns matters: the first is the entity dimension
     (`sigma2_u`, `theta_entity`) and the second the time dimension
-    (`sigma2_lambda`, `theta_time`). The first column is also the
-    default clustering column, so swapping the columns changes the
-    default standard errors and the Hausman test. The Hausman test and
-    the panel R²
+    (`sigma2_lambda`, `theta_time`). The Hausman test and the panel R²
     (within / between / overall) are available for both one-way and
-    two-way effects; see `REResults`.
+    two-way effects; see `REResults`. A model without regressors has no
+    F test or Hausman test (`None`) and its three R² are 0.
 
     Args:
         data: A polars DataFrame containing the dependent variable,
@@ -59,20 +59,21 @@ class RE:
             options.
         y: Column name of the dependent variable.
         x: List of column names of the independent variables. Must
-            contain at least one column name. A time-invariant
-            regressor (constant over time within every entity) is
-            allowed, unlike in FE.
+            contain at least one column name, except for the model
+            without regressors (`REOptions.null_model`), which takes
+            `x=[]`. A time-invariant regressor (constant over time
+            within every entity) is allowed, unlike in FE.
         effects: List of one or two column names that define the random
             effects. The first is the entity (individual/panel unit)
             identifier; the optional second is the time period,
-            which makes the model two-way (balanced panels only). The
+            which makes the model two-way. The
             order matters: the first column gives `sigma2_u` and
             `theta_entity`, the second `sigma2_lambda` and `theta_time`
-            (see above), and the first is also the default cluster
-            key.
+            (see above).
         options: Estimation options. Defaults to `REOptions()`
-            (`cov_type="cluster"` on the first column of `effects`,
-            confidence_level=0.95) when omitted.
+            (`cov_type="classical"`, confidence_level=0.95) when
+            omitted. For panel data consider `cov_type="cluster"` with
+            `cluster`.
 
     Examples:
         >>> import polars as pl
@@ -105,6 +106,23 @@ class RE:
         ... ).fit()
         >>> two_way.n_groups
         {'id': 4, 't': 3}
+
+        Without regressors, with `null_model=True` and `x=[]`, the
+        variance of `y` is split into the parts between and within
+        entities:
+
+        >>> from econometricsmodels import REOptions
+        >>> null = RE(
+        ...     panel,
+        ...     y="y",
+        ...     x=[],
+        ...     effects=["id"],
+        ...     options=REOptions(null_model=True),
+        ... ).fit()
+        >>> null.param_names
+        ['const']
+        >>> round(null.icc, 3)
+        0.522
     """
 
     def __init__(
@@ -136,20 +154,32 @@ class RE:
             ValidationError: The input or options are invalid. A
                 subclass of `ValueError`. For example:
 
-                - `x` is empty, a column is missing, or a column
-                  contains missing values, NaN or infinity.
+                - `x` is empty without `null_model=True`, or
+                  `null_model=True` is given with a non-empty `x`.
+                - A column is missing, or a column contains missing
+                  values, NaN or infinity.
                 - `effects` is empty or has more than two columns, or
                   `y`, `x` and `effects` overlap, or `dk_time` equals
                   `y` or the first column of `effects`.
                 - There are insufficient observations, or
                   `confidence_level` is out of range.
+                - There is only one entity or, with two-way effects,
+                  only one period (the variance of that effect is not
+                  identified).
                 - `cov_type` is unknown or `"hc0"` (not supported for
                   RE), or `variance_method` is unknown.
-                - `cluster`, `dk_time` or `dk_bandwidth` is given with
-                  a `cov_type` that does not use it, or
+                - `dk_kernel` is unknown.
+                - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
+                  `dk_time` periods), or is not a whole number with the
+                  `"bartlett"` or `"parzen"` kernel.
+                - `cluster`, `dk_time`, `dk_bandwidth` or `dk_kernel`
+                  is given with a `cov_type` that does not use it, or
                   `cov_type="dk"` is requested without `dk_time`.
-                - A two-way model (two columns in `effects`) is fitted
-                  on an unbalanced panel.
+                - `cov_type="cluster"` is requested without `cluster`
+                  (the columns of `effects` are not used instead).
+                - A two-way model on an unbalanced panel whose effect
+                  with fewer levels has more than 3,000 of them.
+                - `max_iter` or `tol` is out of range.
                 - A group of a column in `effects` has a single
                   observation (an entity or, in a two-way model, a
                   time period).
@@ -175,8 +205,16 @@ class RE:
                   pooled regression.
                 - `variance_method="wallace_hussain"` or `"amemiya"`
                   gives a non-positive estimate of σ_ε².
+                - On an unbalanced panel, the moment equations for the
+                  variance components are singular (for a two-way model,
+                  for example, when the two `effects` columns define the
+                  same groups).
                 - The within regression that estimates σ_ε² fits
                   perfectly (residuals zero up to rounding).
+                - On an unbalanced two-way panel, removing the effects
+                  does not converge within `max_iter` passes, or an
+                  effect variance is too large relative to σ_ε² for the
+                  GLS transformation to be computed.
         """
         raw = _lib.fit_re(
             self._data, self._y, self._x, self._effects, self._options
@@ -212,16 +250,19 @@ class REResults:
       `hausman_statistic`, `hausman_p_value`, `hausman_df`.
     - Variance components: `sigma2_eps`, `sigma2_u`, `sigma2_lambda`
       (two-way only), and `variance_method`.
-    - Quasi-demeaning weights: `theta` (one-way), `theta_entity`,
-      `theta_time`, `theta_total` (two-way). The ones that do not
-      apply are `None`.
+    - Intraclass correlation: `icc` (one-way model without regressors
+      only).
+    - Quasi-demeaning weights: `theta_entity`, and `theta_time`
+      (two-way only; `None` for one-way).
     - Fit: `r_squared_within`, `r_squared_between`,
       `r_squared_overall`, `log_likelihood`, `aic`, `bic`.
     - Panel size: `n_obs`, `n_groups`.
     - Model size: `df_model`, `df_resid`, `dep_var_name`.
-    - Settings echoed back: `cov_type`, `dk_bandwidth_used`.
-    - Residuals: `residuals` (quasi-demeaned).
-    - Methods: `params_table()`.
+    - Settings echoed back: `cov_type`, `dk_bandwidth_used`,
+      `dk_kernel_used`, `n_clusters`, `cluster_used`.
+    - Residuals: `residuals` (of the GLS-transformed regression).
+    - Methods: `augment()` (the data plus a `"residuals"` column),
+      `params_table()`.
 
     The Hausman test is the regression-based (auxiliary regression)
     version; see the docstring of `hausman_statistic` and the
@@ -234,7 +275,8 @@ class REResults:
 
     def __init__(self, raw: _lib.REResult) -> None:
         self._raw = raw
-        self._theta: dict[str, float] | None = None
+        self._theta_entity: dict[str, float] | None = None
+        self._theta_time: dict[str, float] | None = None
 
     def __repr__(self) -> str:
         return results_repr(type(self).__name__, self._raw)
@@ -302,9 +344,41 @@ class REResults:
         return conf_int_by_param(self._raw)
 
     @property
-    def residuals(self) -> list[float]:
-        """Quasi-demeaned residuals (in observation order)."""
+    def residuals(self) -> pl.Series:
+        """Residuals of the GLS-transformed regression (in observation
+        order): the quasi-demeaned residuals `y* - X*β̂`, which are
+        `σ_ε·Ω^(-1/2)` times `y - Xβ̂`, where `Ω` is the covariance
+        matrix of the errors (it contains `σ_ε²`, so `σ_ε·Ω^(-1/2)`
+        does not depend on the scale of `Ω`'s units). The estimated
+        random effect is removed, so `y - Xβ̂` is not equal to them. For one-way and
+        balanced two-way effects they equal `residuals` of R's `plm`
+        (and, one-way, `resids` of linearmodels' `RandomEffects`).
+        For two-way effects on an unbalanced panel the same quantity
+        is returned, whereas `plm` returns `y - Xβ̂` there.
+
+        A `polars.Series` named `residuals`.
+        """
         return self._raw.residuals
+
+    def augment(self) -> pl.DataFrame:
+        """Source data with the residuals appended as a column.
+
+        Returns the data passed to `fit()` plus a new `"residuals"`
+        column (the values of `residuals`), in the same row order as
+        the data. The method has no `new_data` and adds no predicted
+        values, because the residuals of this model are not
+        `y` minus a prediction.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus
+            `"residuals"`.
+
+        Raises:
+            ValidationError: The data already has a column named
+                `"residuals"` (which would otherwise be silently
+                overwritten).
+        """
+        return self._raw.augment()
 
     @property
     def dep_var_name(self) -> str:
@@ -318,12 +392,16 @@ class REResults:
 
     @property
     def df_resid(self) -> int:
-        """Residual degrees of freedom (`n - df_model`, where `df_model`
-        counts the intercept; unlike FE's `n - G1 - k` (one-way;
-        `n - G1 - G2 + 1 - k` for two-way), with `G1` and `G2` the
-        group counts of the first and second `effects` column, since
-        RE is a GLS transform that does not consume entity-dummy
-        degrees of freedom)."""
+        """Residual degrees of freedom: `n - df_model`, where `df_model`
+        counts the intercept.
+
+        FE subtracts the number of groups as well: `n - G1 - k` for
+        one-way and `n - G1 - G2 + 1 - k` for two-way effects, with `G1`
+        and `G2` the group counts of the first and second `effects`
+        column and `k` the number of slope coefficients. RE does not,
+        because its GLS transformation uses no degrees of freedom for
+        the entities.
+        """
         return self._raw.df_resid
 
     @property
@@ -337,9 +415,7 @@ class REResults:
     def n_groups(self) -> dict[str, int]:
         """Number of groups (unique values) of each column in
         `effects`, keyed by column name in the order given: one entry
-        for a one-way model, two for a two-way model. Two-way requires
-        a balanced panel, so the count of the second column equals the
-        number of observations per group of the first. For example
+        for a one-way model, two for a two-way model. For example
         `{"id": 3, "t": 2}`."""
         return self._raw.n_groups
 
@@ -348,41 +424,50 @@ class REResults:
         """Estimator of the variance components actually used (the
         normalized value of `REOptions.variance_method`):
         `"swamy_arora"`, `"wallace_hussain"` or `"amemiya"`. `sigma2_eps`,
-        `sigma2_u`, `sigma2_lambda` and the weights `theta`,
-        `theta_entity`, `theta_time` and `theta_total` are the values of
-        this estimator."""
+        `sigma2_u`, `sigma2_lambda` and the weights `theta_entity` and
+        `theta_time` are the values of this estimator."""
         return self._raw.variance_method
 
     @property
     def sigma2_eps(self) -> float:
         """Estimated variance of the idiosyncratic error, σ_ε².
-        Swamy-Arora: the residual variance of the internal
-        fixed-effects regression with the same effect structure as the
-        model (entity for one-way, entity and time for two-way); its
-        degrees of freedom exclude the regressors without within
-        variation (time-invariant ones), as in `plm`, whereas
-        `linearmodels` counts them and so differs. Wallace-Hussain and
-        Amemiya: the within sum of squares of the first-stage residuals
-        divided by `n - N` (`n - N - T + 1` for two-way effects; the
-        number of regressors is not subtracted) on a balanced panel,
-        and the trace-term form of `plm` on an unbalanced one-way
-        panel. A one-way panel is balanced here when every entity has
-        the same number of observations, and a two-way panel always is.
-        The two forms give different values even on the same balanced
-        panel, so the values are not continuous when a row is
-        dropped."""
+
+        - Swamy-Arora: the residual variance of the within (fixed
+          effects) regression with the same effects as the model (entity
+          for one-way, entity and time for two-way). Its degrees of
+          freedom do not count the regressors without within variation
+          (time-invariant ones), as in `plm` and in `linearmodels`'
+          `RandomEffects`.
+        - Wallace-Hussain and Amemiya, balanced panel: the within sum of
+          squares of the first-stage residuals divided by `n - N`
+          (`n - N - T + 1` for two-way effects); the number of
+          regressors is not subtracted.
+        - Wallace-Hussain and Amemiya, unbalanced panel: the trace-term
+          form of `plm`.
+
+        A one-way panel is balanced here when every entity has the same
+        number of observations, and a two-way panel when every
+        combination of the two effects appears exactly once. The
+        balanced and trace-term forms give different values even on the
+        same balanced panel, so the values are not continuous when a row
+        is dropped.
+        """
         return self._raw.sigma2_eps
 
     @property
     def sigma2_u(self) -> float:
         """Estimated variance of the effect of the first column of
         `effects` (the entity), σ_u² (a negative
-        estimate is raised to 0). Swamy-Arora on an unbalanced panel is
-        the `linearmodels` estimator (harmonic mean of the entity
-        sizes), which differs from `plm`'s; the difference depends on
-        how unbalanced the panel is (2.6 % in one test panel), and on
-        a balanced panel the two agree. Wallace-Hussain and Amemiya
-        follow `plm` on balanced and unbalanced panels."""
+        estimate is raised to 0). The three `variance_method` estimators
+        follow `plm`, with one exception for Wallace-Hussain and Amemiya
+        described under `REOptions.variance_method`. On an unbalanced
+        one-way panel, Swamy-Arora weights the between regression by the
+        number of observations per entity, as `plm` does and as
+        `linearmodels` does with `small_sample=True`. The default of
+        `linearmodels` (`small_sample=False`) instead uses the unweighted
+        between regression and the harmonic mean of the entity sizes. On
+        a balanced panel, Swamy-Arora gives the same σ_u² as `plm` and as
+        `linearmodels` with either setting."""
         return self._raw.sigma2_u
 
     @property
@@ -392,47 +477,61 @@ class REResults:
         return self._raw.sigma2_lambda
 
     @property
-    def theta(self) -> dict[str, float] | None:
-        """One-way quasi-demeaning weight of each entity,
+    def icc(self) -> float | None:
+        """Intraclass correlation, `σ_u² / (σ_u² + σ_ε²)`: the share
+        of the variance of `y` that is between entities.
+
+        Defined only for a one-way model without regressors
+        (`REOptions.null_model` with one column in `effects`), from the
+        `variance_method` estimates `sigma2_u` and `sigma2_eps`; it is
+        0 when σ_u² is 0. `None` for two-way effects and for models
+        with regressors.
+        """
+        return self._raw.icc
+
+    @property
+    def theta_entity(self) -> dict[str, float]:
+        """Quasi-demeaning weight of each entity (each level of the first
+        column of `effects`),
         `θ_i = 1 - sqrt(σ_ε² / (T_i·σ_u² + σ_ε²))`, where `T_i` is the
-        number of observations of entity `i`: the data are transformed
-        as `x - θ_i · mean_i(x)`. θ_i is 0 when σ_u² is 0 (pooled OLS)
+        number of observations of entity `i`. θ_i is 0 when σ_u² is 0,
         and it differs across entities only on an unbalanced panel.
 
+        In a one-way model the data are transformed as
+        `x - θ_i · mean_i(x)`. In a two-way model on a balanced panel
+        every entity has the same weight θ₁, and the transformation is
+        `x - θ₁·x̄ᵢ - θ₂·x̄ₜ + θ₃·x̄`, where θ₂ is the value of
+        `theta_time` and θ₃, which follows from the variance components,
+        is not returned. In a two-way model on an unbalanced panel the
+        weights only describe how strongly each group is shrunk: the
+        GLS transformation cannot be rebuilt from them.
+
         The keys are the entity ids as strings, in lexicographic order
-        (so `"10"` precedes `"2"` for integer ids, and `res.theta[1]`
-        raises `KeyError`; use `res.theta["1"]`). The same dictionary is
-        returned on every access: do not modify it. `None` for two-way
-        effects (see `theta_entity`, `theta_time` and `theta_total`)."""
+        (so `"10"` precedes `"2"` for integer ids, and
+        `result.theta_entity[1]` raises `KeyError`; use
+        `result.theta_entity["1"]`). The same dictionary is returned on
+        every access: do not modify it."""
         # 個体数に比例する辞書のため、最初の参照で一度だけ作る。
-        if self._theta is None and self._raw.theta is not None:
-            self._theta = self._raw.theta
-        return self._theta
+        if self._theta_entity is None:
+            self._theta_entity = self._raw.theta_entity
+        return self._theta_entity
 
     @property
-    def theta_entity(self) -> float | None:
-        """Two-way weight θ₁ of the entity means in the GLS
-        transformation `x - θ₁·x̄ᵢ - θ₂·x̄ₜ + θ₃·x̄`:
-        `θ₁ = 1 - σ_ε/σ₁` with `σ₁² = σ_ε² + T·σ_u²` (`T` is the group
-        count of the second column of `effects`, the periods).
-        It is 0 when σ_u² is 0. `None` for one-way."""
-        return self._raw.theta_entity
+    def theta_time(self) -> dict[str, float] | None:
+        """Weight of each time period (each level of the second column of
+        `effects`), `1 - sqrt(σ_ε² / (N_t·σ_λ² + σ_ε²))`, where `N_t` is
+        the number of observations of period `t`. It is 0 when σ_λ² is
+        0. In a two-way model on a balanced panel every period has the
+        same weight θ₂. On an unbalanced panel the values only
+        describe the size of each period's effect: the transformation
+        is not a set of weights and cannot be rebuilt from them.
+        `None` for one-way effects.
 
-    @property
-    def theta_time(self) -> float | None:
-        """Two-way weight θ₂ of the time means: `θ₂ = 1 - σ_ε/σ₂` with
-        `σ₂² = σ_ε² + N·σ_λ²` (`N` is the group count of the first
-        column of `effects`, the entities). It is 0 when σ_λ² is 0.
-        `None` for one-way."""
-        return self._raw.theta_time
-
-    @property
-    def theta_total(self) -> float | None:
-        """Two-way weight θ₃ of the overall mean:
-        `θ₃ = θ₁ + θ₂ - 1 + σ_ε/σ₄` with
-        `σ₄² = σ_ε² + T·σ_u² + N·σ_λ²`. It is not the product θ₁·θ₂, and
-        it is exactly 0 when σ_u² or σ_λ² is 0. `None` for one-way."""
-        return self._raw.theta_total
+        The keys are the periods as strings, in time order. The same
+        dictionary is returned on every access: do not modify it."""
+        if self._theta_time is None:
+            self._theta_time = self._raw.theta_time
+        return self._theta_time
 
     @property
     def cov_type(self) -> str:
@@ -440,13 +539,35 @@ class REResults:
         return self._raw.cov_type
 
     @property
-    def dk_bandwidth_used(self) -> int | None:
+    def dk_bandwidth_used(self) -> float | None:
         """Driscoll-Kraay bandwidth actually used: the explicit
         `dk_bandwidth` if given, otherwise the value chosen automatically,
         `floor(4 * (t / 100) ** (2 / 9))` where `t` is the number of
-        unique time periods in `REOptions.dk_time`. `None` unless
-        `cov_type="dk"`."""
+        unique time periods in `REOptions.dk_time`. With
+        `dk_kernel="qs"` it is not the last lag used: it scales the
+        weights of all `t - 1` lags (0 uses lag 0 only). It is a
+        `float` even when the value is a whole number, whatever the
+        kernel. `None` unless `cov_type="dk"`."""
         return self._raw.dk_bandwidth_used
+
+    @property
+    def dk_kernel_used(self) -> str | None:
+        """Driscoll-Kraay kernel actually used: `"bartlett"` (also when
+        `dk_kernel` was not given), `"parzen"` or `"qs"` (quadratic
+        spectral). `None` unless `cov_type="dk"`."""
+        return self._raw.dk_kernel_used
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` behind the cluster-robust covariance;
+        `stat_df` is `G - 1`. `None` unless `cov_type="cluster"`."""
+        return self._raw.n_clusters
+
+    @property
+    def cluster_used(self) -> str | None:
+        """Name of the cluster column actually used (the `cluster`
+        option). `None` unless `cov_type="cluster"`."""
+        return self._raw.cluster_used
 
     @property
     def f_statistic(self) -> float | None:
@@ -497,26 +618,34 @@ class REResults:
 
     @property
     def r_squared_within(self) -> float:
-        """Within R² (based on the demeaned variables, θ=1; unrelated to
-        RE's own quasi-demeaning). The variables are
-        demeaned by entity, and for two-way effects by entity and time.
-        Only the coefficients of regressors that still vary after
+        """Within R²: the R² that the RE coefficients give on the
+        within-transformed data. Every
+        variable is demeaned by entity, and for two-way effects by
+        entity and time, in full: the partial weights θ of the RE
+        estimator are not used. Only the coefficients of regressors that still vary after
         demeaning enter the fitted values, so it is `0.0` when none
-        does (for example every regressor is time-invariant)."""
+        does (for example every regressor is time-invariant, or there
+        are no regressors)."""
         return self._raw.r_squared_within
 
     @property
     def r_squared_between(self) -> float:
         """Between R² (based on entity-mean variables, with the
         intercept; the same definition for one-way and two-way
-        effects)."""
+        effects). Each entity is weighted by its number of
+        observations, and the total sum of squares is taken around the
+        mean of all observations. On an unbalanced panel this weighting
+        differs from `linearmodels`, which weights every entity equally.
+        `FEResults.r_squared_between` is a different statistic (no
+        intercept, uncentered total sum of squares, unweighted). `0.0`
+        in a model without regressors."""
         return self._raw.r_squared_between
 
     @property
     def r_squared_overall(self) -> float:
         """Overall R² (based on the untransformed variables, with the
         intercept; the same definition for one-way and two-way
-        effects)."""
+        effects). `0.0` in a model without regressors."""
         return self._raw.r_squared_overall
 
     @property
@@ -524,21 +653,24 @@ class REResults:
         """Regression-based Hausman test statistic (chi-squared
         version, `hausman_df × F` of the Wald test that the
         `hausman_df` within-transformed slope regressors are jointly
-        zero in the auxiliary regression of the quasi-demeaned `y` on
-        the quasi-demeaned regressors and the within-transformed
-        regressors). Always non-negative. The comparison is against FE
+        zero in the auxiliary regression of the transformed `y` on
+        the transformed regressors and the within-transformed
+        regressors; on an unbalanced two-way panel the transformation
+        is multiplication by the inverse square root of the covariance
+        matrix of the errors, not quasi-demeaning). Always non-negative. The comparison is against FE
         with the same structure as RE (entity, or entity and time for
         two-way effects). The Wald test's covariance follows
-        `cov_type` (default `"cluster"` gives the cluster-robust
+        `cov_type` (`"cluster"` gives the cluster-robust
         Hausman test; `"classical"` gives the classical version). The
         auxiliary regression uses the same small-sample corrections as
         the RE standard errors. The auxiliary
         regression's constant is not quasi-demeaned, as in `plm::phtest`
         (on a balanced panel a quasi-demeaned constant would only be
-        rescaled, so the statistic is the same). `None` when no coefficient can be tested (no
-        regressor varies after the within transformation, or the
-        remaining ones are aliased, for example because the entity
-        mean of every time-varying regressor is also a regressor). If
+        rescaled, so the statistic is the same). `None` when no coefficient can be tested: there
+        are no regressors; no regressor varies after the within
+        transformation; or the remaining ones are aliased (for example
+        because the entity mean, and for two-way effects also the time
+        mean, of every time-varying regressor is also a regressor). If
         the auxiliary regression cannot be computed, `fit()` raises
         instead."""
         return self._raw.hausman_statistic
@@ -558,9 +690,10 @@ class REResults:
         `df_model - 1` when every regressor does). A
         within-transformed copy is not counted when it is aliased: its
         quasi-demeaned counterpart differs from it by a constant, or
-        the regressor's entity (or, for two-way effects, time) mean is
-        also a regressor (correlated random effects), so `hausman_df`
-        is then smaller than the number of time-varying regressors.
+        the regressor's entity mean (for two-way effects, both its
+        entity mean and its time mean) is also a regressor (correlated
+        random effects), so `hausman_df` is then smaller than the
+        number of time-varying regressors.
         `None` under the same conditions as `hausman_statistic`."""
         return self._raw.hausman_df
 
@@ -569,8 +702,7 @@ class REResults:
 
         Shaped to be usable almost as-is in a REST API response (same
         policy as `OLSResults.params_table()`). Returned as `list[dict]`
-        rather than a polars DataFrame, per the project's policy of
-        not using DataFrames for the parameter table itself.
+        rather than a polars DataFrame.
 
         Returns:
             A list of dictionaries, one per coefficient. Keys are

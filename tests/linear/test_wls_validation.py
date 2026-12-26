@@ -21,6 +21,7 @@ from _helpers import (
     ROW_TIME,
     TIED_TIME_COLUMNS,
     assert_unit_change_invariant,
+    hac_time_for,
     name_collision_frame,
     with_cluster_groups,
     with_row_time,
@@ -507,6 +508,209 @@ def test_augment_missing_column_raises(unit_weight_dataset):
         data_argument="new_data",
     ):
         res.augment(new_data=new_data)
+
+
+def test_augment_prediction_interval_needs_the_weight_column(
+    unit_weight_dataset,
+):
+    """WLSの予測区間は新規観測の重みが要るので、`new_data`に重み列が無ければ
+    `ValidationError`（重み1とみなさない）。信頼区間は重みを使わないので計算できる。
+    """
+    df = unit_weight_dataset
+    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
+    new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, 0.1]})
+
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="weight",
+        argument="weight",
+        data_argument="new_data",
+    ):
+        res.augment(new_data=new_data, interval="prediction")
+    assert res.augment(new_data=new_data, interval="confidence").height == 2
+
+
+@pytest.mark.parametrize("bad_weight", [0.0, -1.0])
+def test_augment_prediction_interval_rejects_non_positive_new_weight(
+    unit_weight_dataset, bad_weight
+):
+    """`new_data`の重みが0以下の行があれば`ValidationError`（`WEIGHT_NOT_POSITIVE`。
+    `data_argument`は`new_data`）。
+    """
+    df = unit_weight_dataset
+    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
+    new_data = pl.DataFrame(
+        {"x1": [1.0, 2.0], "x2": [0.5, 0.1], "weight": [1.0, bad_weight]}
+    )
+
+    with raises_error(
+        ErrorCode.WEIGHT_NOT_POSITIVE,
+        column="weight",
+        argument="weight",
+        data_argument="new_data",
+        row=1,
+        value=bad_weight,
+    ):
+        res.augment(new_data=new_data, interval="prediction")
+
+
+@pytest.mark.parametrize(
+    "cov_type", ["hc0", "hc1", "hc2", "hc3", "hac", "cluster"]
+)
+def test_augment_prediction_interval_needs_classical_cov_type(
+    unit_weight_dataset, cov_type
+):
+    """予測区間は`cov_type="classical"`だけ（OLSと同じ。classical以外の全`cov_type`で拒否する）。"""
+    df = with_row_time(unit_weight_dataset)
+    options = WLSOptions(
+        cov_type=cov_type,
+        cluster="cluster" if cov_type == "cluster" else None,
+        **hac_time_for(cov_type),
+    )
+    res = WLS(
+        df, y="y", x=["x1", "x2"], weight="weight", options=options
+    ).fit()
+
+    with raises_error(
+        ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL,
+        cov_type=cov_type,
+    ):
+        res.augment(interval="prediction")
+    assert res.augment(interval="confidence").height == df.height
+
+
+def test_augment_interval_column_collision_raises(unit_weight_dataset):
+    """`interval`を指定したとき、元データ・`new_data`に既に`"lower"`・`"upper"`列があれば
+    `ValidationError`（黙って上書きしない）。`interval`を指定しなければ、これらの列名は
+    衝突しない。
+    """
+    df = unit_weight_dataset
+    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
+    new_data = pl.DataFrame({"x1": [1.0], "x2": [0.5], "upper": [0.0]})
+
+    with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="upper"):
+        res.augment(new_data=new_data, interval="confidence")
+    assert res.augment(new_data=new_data).columns == [
+        "x1",
+        "x2",
+        "upper",
+        "predicted",
+    ]
+
+    with_lower = df.with_columns(pl.lit(0.0).alias("lower"))
+    fitted = WLS(with_lower, y="y", x=["x1", "x2"], weight="weight").fit()
+    with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="lower"):
+        fitted.augment(interval="prediction")
+
+
+@pytest.mark.parametrize("interval", ["", "mean", "Confidence", "both"])
+def test_augment_unknown_interval_raises(unit_weight_dataset, interval):
+    """`interval`は`"confidence"`・`"prediction"`・`None`だけ（大文字小文字も区別する）。"""
+    res = WLS(
+        unit_weight_dataset, y="y", x=["x1", "x2"], weight="weight"
+    ).fit()
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="interval",
+        value=interval,
+        allowed=["confidence", "prediction"],
+    ):
+        res.augment(interval=interval)
+
+
+@pytest.mark.parametrize("confidence_level", [0.0, 1.0, -0.5, 1.5])
+@pytest.mark.parametrize("interval", ["confidence", "prediction"])
+def test_augment_confidence_level_out_of_range_raises(
+    unit_weight_dataset, interval, confidence_level
+):
+    """`confidence_level`は開区間`(0, 1)`だけ。`interval`を指定しないときは使わないので検査しない。"""
+    res = WLS(
+        unit_weight_dataset, y="y", x=["x1", "x2"], weight="weight"
+    ).fit()
+    with raises_error(
+        ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE, value=confidence_level
+    ):
+        res.augment(interval=interval, confidence_level=confidence_level)
+    assert res.augment(confidence_level=confidence_level).height > 0
+
+
+def test_augment_validates_arguments_before_reading_the_data(
+    unit_weight_dataset,
+):
+    """引数だけで分かる誤りは、列（`x`・重み）の取り込みより先に報告する。順は`interval`の値、
+    予測区間の`cov_type`、`confidence_level`の範囲、`new_data`の列。
+    """
+    res = WLS(
+        unit_weight_dataset,
+        y="y",
+        x=["x1", "x2"],
+        weight="weight",
+        options=WLSOptions(cov_type="hc1"),
+    ).fit()
+    no_columns = pl.DataFrame({"unrelated": [1.0]})
+
+    with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option="interval"):
+        res.augment(new_data=no_columns, interval="both", confidence_level=2.0)
+    with raises_error(ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL):
+        res.augment(
+            new_data=no_columns, interval="prediction", confidence_level=2.0
+        )
+    with raises_error(ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE):
+        res.augment(
+            new_data=no_columns, interval="confidence", confidence_level=2.0
+        )
+    with raises_error(ErrorCode.COLUMN_NOT_FOUND):
+        res.augment(new_data=no_columns, interval="confidence")
+
+
+def _wls_new_data(weight: list) -> pl.DataFrame:
+    return pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, 0.1], "weight": weight})
+
+
+def test_augment_prediction_interval_rejects_nan_new_weight(
+    unit_weight_dataset,
+):
+    """`new_data`の重みにNaN・無限大があれば`ValidationError`
+    （`fit()`の重みと同じ取り込み。`data_argument`は`new_data`）。信頼区間は重みを読まないので
+    計算できる。
+    """
+    res = WLS(
+        unit_weight_dataset, y="y", x=["x1", "x2"], weight="weight"
+    ).fit()
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        new_data = _wls_new_data([1.0, bad])
+        with raises_error(
+            ErrorCode.COLUMN_NON_FINITE,
+            column="weight",
+            value=approx_param(bad),
+            row=1,
+            argument="weight",
+            data_argument="new_data",
+        ):
+            res.augment(new_data=new_data, interval="prediction")
+        assert (
+            res.augment(new_data=new_data, interval="confidence").height == 2
+        )
+
+
+def test_augment_prediction_interval_rejects_null_new_weight(
+    unit_weight_dataset,
+):
+    """`new_data`の重みに欠損値（null）があれば`ValidationError`。"""
+    res = WLS(
+        unit_weight_dataset, y="y", x=["x1", "x2"], weight="weight"
+    ).fit()
+    new_data = _wls_new_data([1.0, None])
+
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column="weight",
+        count=1,
+        argument="weight",
+        data_argument="new_data",
+    ):
+        res.augment(new_data=new_data, interval="prediction")
+    assert res.augment(new_data=new_data, interval="confidence").height == 2
 
 
 # ── ValidationError（オプション） ─────────────────────────────────────

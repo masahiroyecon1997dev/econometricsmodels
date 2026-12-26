@@ -1,10 +1,11 @@
 //! property-basedテスト。他のテーマ（固定シナリオでの値の一致確認）とは別に、
-//! OLSが満たすべき不変条件をランダムなデータで検証する（`testing-policy.md`
+//! OLSが満たすべき不変条件をランダムなデータで検証する（`engine-testing.md`
 //! 「property-basedテスト」参照）。
 
 use crate::linear::ols::CovType;
 use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -54,7 +55,7 @@ fn assert_approx_eq(actual: f64, expected: f64, msg: &str) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(proptest_config(256))]
 
     /// 定数項ありOLSでの残差和は常に0（正規方程式`X'e=0`のうち切片列に対応する
     /// 行から従う）。

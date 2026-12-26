@@ -250,6 +250,7 @@ mod tests {
 
     mod time_keys_proptests {
         use super::*;
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
@@ -276,7 +277,7 @@ mod tests {
         }
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(256))]
+            #![proptest_config(proptest_config(256))]
 
             /// 整数の時点（`"10"`と`"9"`のように辞書順と値の順序が食い違う値を含む）で、
             /// `by_integer_factorized`は`by_integer`と同じ`TimeKeys`（コードとラベル）になる。

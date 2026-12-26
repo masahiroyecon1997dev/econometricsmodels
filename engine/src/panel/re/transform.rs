@@ -50,7 +50,7 @@ pub(super) fn quasi_demean_transform(
     (theta, y, x)
 }
 
-/// 2-wayのθ（GLS変換の3つの重み、`re-spec.md`5章）。
+/// 2-wayのθ（GLS変換の3つの重み、`re-spec.md`3.1.1節）。
 ///
 /// 固有値が`σ_ε²`・`σ₁² = σ_ε² + Tσ_u²`・`σ₂² = σ_ε² + Nσ_λ²`・`σ₄² = σ_ε² + Tσ_u² + Nσ_λ²`の
 /// 4つの部分空間に分けた`Ω^{-1/2}σ_ε`から、`θ₁ = 1 - σ_ε/σ₁`・`θ₂ = 1 - σ_ε/σ₂`・
@@ -206,8 +206,7 @@ mod tests {
 
     #[test]
     fn quasi_demean_transform_supports_unbalanced_panel_without_error() {
-        // REはentity方向のみ（`re-spec.md`3.2節）のため、FEの2-wayと異なりバランスパネルを
-        // 要求しない。singletonエンティティ（T=1）を含む不均衡パネルでも
+        // 1-wayのREはentity方向のみ（`re-spec.md`3.2節）のため、バランスパネルを要求しない。singletonエンティティ（T=1）を含む不均衡パネルでも
         // （`swamy_arora_variance_components`と違い内部でFE推定を呼ばないため）
         // エラーにならず変換できることを確認する。
         let entity = strings(&["a", "a", "a", "b", "b", "c"]);
@@ -236,7 +235,7 @@ mod tests {
             0.95,
         )
         .unwrap();
-        let theta = re.theta_by_entity().unwrap();
+        let theta = re.theta_by_entity();
         let counts = re.input().entity_codes().counts();
         assert_eq!(theta.len(), counts.len());
         assert!(counts.iter().any(|&c| c != counts[0]));
@@ -310,11 +309,12 @@ mod tests {
 
     mod proptests {
         use super::*;
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(64))]
+            #![proptest_config(proptest_config(64))]
 
             /// `compute_theta`の値域は、`σ_ε²>0`・`σ_u²>=0`・任意の`T_i>=1`で常に`[0, 1)`。
             #[test]

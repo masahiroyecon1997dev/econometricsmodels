@@ -2,7 +2,7 @@
 
 **RE**: **Usage** · [Options and results](../api/re.md) · [Definitions](../methods/re.md)
 
-`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects on a balanced panel (two columns in `effects`). At most two columns are allowed. The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`.
+`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects (two columns in `effects`), on balanced or unbalanced panels. The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`. It can also fit a model without regressors, for the [intraclass correlation](#model-without-regressors-the-intraclass-correlation).
 
 ```python
 import polars as pl
@@ -23,7 +23,7 @@ print(result.std_errors)
 print(result.hausman_statistic, result.hausman_p_value)
 ```
 
-`REOptions.cov_type` has the same defaults and support as [FE](fe.md#choosing-the-type-of-standard-error) (`"cluster"` on the first column of `effects` by default; `"hc0"` unsupported), and the Driscoll-Kraay type (`cov_type="dk"`) needs `dk_time`. See [Options and results](../api/re.md) for the full list of options. Like FE, RE has no `predict()`, `augment()`, or `summary()`.
+`REOptions.cov_type` has the same default and support as [FE](fe.md#choosing-the-type-of-standard-error) (`"classical"` by default; `"cluster"` requires `cluster`; `"hc0"` unsupported), and the Driscoll-Kraay type (`cov_type="dk"`) needs `dk_time`. See [Options and results](../api/re.md) for the full list of options. Like FE, RE has no `predict()` or `summary()`, and `augment()` appends only the `"residuals"` column.
 
 ## Two-way effects
 
@@ -50,14 +50,18 @@ panel = pl.DataFrame(
 
 one_way = RE(panel, y="y", x=["x1", "x2"], effects=["firm"]).fit()
 
-# Entity and time effects (balanced panel): two columns in `effects`
+# Entity and time effects: two columns in `effects`
 two_way = RE(panel, y="y", x=["x1", "x2"], effects=["firm", "year"]).fit()
 print(two_way.sigma2_u, two_way.sigma2_lambda, two_way.sigma2_eps)
 ```
 
-In a two-way model the order of `effects` matters: the first column is the entity (`sigma2_u`, `theta_entity`) and the second is the time period (`sigma2_lambda`, `theta_time`). The first column is also the default clustering column, so swapping the two columns leaves the coefficients unchanged but changes the default standard errors and the Hausman statistic, and swaps the labels of the variance components and weights. `RE` supports one or two columns in `effects`; a third column is rejected with a `ValidationError`. The number of groups in each column is in `two_way.n_groups`, a dictionary keyed by column name in the order of `effects`. The weights of the GLS transformation are available as `theta` (one-way, by entity) or `theta_entity`, `theta_time` and `theta_total` (two-way).
+In a two-way model the order of `effects` matters: the first column is the entity (`sigma2_u`, `theta_entity`) and the second is the time period (`sigma2_lambda`, `theta_time`). Swapping the two columns leaves the coefficients unchanged but swaps the labels of the variance components and weights. `RE` supports one or two columns in `effects`; a third column is rejected with a `ValidationError`. The number of groups in each column is in `two_way.n_groups`, a dictionary keyed by column name in the order of `effects`. The weights of the GLS transformation are available as dictionaries: `theta_entity`, keyed by entity, and for two-way models `theta_time`, keyed by period in time order (`None` for one-way). In a two-way model on an unbalanced panel the transformation is not a set of weights, so these values only describe the size of each group's effect and cannot be used to rebuild the transformed data (see [Definitions: RE](../methods/re.md#model-and-estimator)).
+
+Two-way effects work on unbalanced panels too, including rows that repeat the same entity and period. The effects of an unbalanced panel are removed by alternating projections in the within regression behind the variance components, so `REOptions` has `tol` and `max_iter` (the same as `FEOptions`; a model that does not need the projections ignores them). The effect with fewer levels may have at most 3,000 levels. A panel in which the entities and periods are connected through only a few observations needs many passes: raise `max_iter` or loosen `tol` if `fit()` raises `ABSORPTION_NOT_CONVERGED`.
 
 ## Variance components and standard errors
+
+`variance_method` and `cov_type` are chosen independently. The example changes one at a time: first the estimator of the variance components, then the standard errors, here Driscoll-Kraay (`"dk"`), which are robust to correlation across firms in the same year.
 
 ```python
 # Another estimator of the variance components
@@ -80,7 +84,7 @@ dk = RE(
 print(one_way.sigma2_u, wallace.sigma2_u, dk.std_errors)
 ```
 
-`variance_method` chooses how the variance of the entity effect (`sigma2_u`), of the time effect (`sigma2_lambda`, two-way only) and of the idiosyncratic error (`sigma2_eps`) are estimated: `"swamy_arora"` (the default), `"wallace_hussain"` or `"amemiya"`. The formulas, and the unbalanced or time-invariant cases that `"amemiya"` rejects, are in [Definitions: RE](../methods/re.md#variance-components-variance_method). Time-invariant regressors are accepted (FE rejects them).
+`variance_method` chooses how the variance of the entity effect (`sigma2_u`), of the time effect (`sigma2_lambda`, two-way only) and of the idiosyncratic error (`sigma2_eps`) are estimated: `"swamy_arora"` (the default), `"wallace_hussain"` or `"amemiya"`. The formulas and the time-invariant regressors that `"amemiya"` rejects are in [Definitions: RE](../methods/re.md#variance-components-variance_method). On an unbalanced panel the default Swamy-Arora estimator follows R's `plm` and matches linearmodels' `RandomEffects` only with `small_sample=True`, so `sigma2_u` and the estimates differ from linearmodels' default there (see [Inference conventions](../guide/inference-conventions.md#linearmodels)). Time-invariant regressors are accepted (FE rejects them).
 
 ## Reading the Hausman test
 
@@ -90,16 +94,35 @@ print(one_way.sigma2_u, wallace.sigma2_u, dk.std_errors)
 print(one_way.hausman_statistic, one_way.hausman_p_value, one_way.hausman_df)
 ```
 
-The test follows `cov_type` (with the default `"cluster"` it is the cluster-robust version). It tests the regressors that vary within entities: the three values are `None` when no coefficient can be tested. See [Definitions: RE](../methods/re.md#hausman-test).
+The test follows `cov_type`: with the default `"classical"` it is the classical version, and with `cov_type="cluster"` the cluster-robust one. It tests the regressors that vary within entities: the three values are `None` when no coefficient can be tested. See [Definitions: RE](../methods/re.md#hausman-test).
 
 ## Fixed or random effects?
 
-Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data.
+Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data. If a regressor is correlated with the error itself, use [FEIV](fe_iv.md), a fixed effects estimator with instruments; this package has no random effects instrumental-variable estimator.
 
 ## Covariance matrix of the coefficients
 
-`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`, as a dictionary of dictionaries keyed by coefficient name: the covariance of `x1` and `x2` is `result.cov_params["x1"]["x2"]`, and the standard errors are the square roots of its diagonal. The constant `"const"` comes first. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for an example that builds a standard error from it.
+`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`. The constant `"const"` comes first. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for its layout and for an example that builds a standard error from it.
+
+## Model without regressors: the intraclass correlation
+
+To ask how much of the variation in `y` lies between entities, fit RE without regressors, the "null" or "unconditional" model of multilevel analysis. Pass `x=[]` together with `REOptions(null_model=True)`. The option is required so that a list of regressors that ends up empty by mistake raises an error instead of being fitted.
+
+```python
+null = RE(
+    panel,
+    y="y",
+    x=[],
+    effects=["firm"],
+    options=REOptions(null_model=True),
+).fit()
+print(null.icc, null.sigma2_u, null.sigma2_eps)
+```
+
+`icc` is the intraclass correlation `sigma2_u / (sigma2_u + sigma2_eps)`, defined for one-way effects (it is `None` for two-way effects and for models with regressors). For example, an `icc` of 0.3 means that an estimated 30% of the variance of `y` is between firms and the rest is within firms; 0 means that no variance between firms is detected. The only coefficient is `"const"`, so `f_statistic` and `hausman_statistic` (with their p-values and degrees of freedom) are `None` and the three panel R² are reported as 0.
+
+The variance components come from the moment estimators of `variance_method`, not from REML or maximum likelihood, so they generally differ from the estimates of mixed-model software (some coincide on balanced panels, see [Definitions: RE](../methods/re.md#model-without-regressors)). `log_likelihood`, `aic` and `bic` are computed from the regression on the transformed data and should not be compared with theirs, on balanced panels either. Groups with a single observation (entities, or periods in a two-way model) are rejected, as in every RE model.
 
 ## See also
 
-[FE](fe.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[FE](fe.md), [FEIV](fe_iv.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

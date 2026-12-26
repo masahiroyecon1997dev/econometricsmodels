@@ -8,22 +8,23 @@
 //! `params`に変換するため、系統ごとに同じ判定ロジックを重複させない。
 
 use engine::nonlinear::common::{
-    CovType, MarginalEffects, MarginalEffectsAt, MleError, SolverType,
+    CovType, MarginalEffects, MarginalEffectsAt, MleError, OrderedMarginalEffects, SolverType,
 };
+use engine::shared::error::ClusterSetting;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
-    extract_f64_column, extract_f64_columns, extract_model_x_columns,
-    extract_optional_cluster_groups, select_columns, select_model_x_columns,
+    extract_f64_column, extract_f64_columns, extract_optional_cluster_groups,
+    extract_prediction_x_columns, select_columns, select_model_x_columns,
 };
 use crate::shared::errors::to_pyerr;
 use crate::shared::option_values::parse_choice;
-use crate::shared::validation::{reject_unused_option, validate_common_roles};
+use crate::shared::validation::{reject_unused_option, require_cluster, validate_common_roles};
 
-/// `build_logit_input`/`build_probit_input`/`build_tobit_input`が返す、検証済みの入力と
-/// 推定の設定。`I`は手法ごとのエンジンの入力型（`LogitInput`等）。
+/// `build_logit_input`/`build_probit_input`/`build_tobit_input`/`build_ordered_logit_input`/
+/// `build_ordered_probit_input`が返す、検証済みの入力と推定の設定。`I`は手法ごとのエンジンの入力型（`LogitInput`等）。
 #[derive(Debug)]
 pub(crate) struct BuiltMleInput<I> {
     pub(crate) input: I,
@@ -47,10 +48,12 @@ pub(crate) fn mle_error_to_pyerr(err: MleError) -> PyErr {
     to_pyerr(&err)
 }
 
-/// `LogitResult`/`ProbitResult`/`TobitResult`の`predict()`/`augment()`が`new_data`を受け取った
-/// ときに共有する、out-of-sample予測（`x`列だけの取り込み→列の抽出→`predict`の呼び出し）。
+/// `LogitResult`/`ProbitResult`/`TobitResult`/`OrderedLogitResult`/`OrderedProbitResult`の
+/// `predict()`/`augment()`が`new_data`を受け取ったときに共有する、out-of-sample予測（`x`列だけの取り込み→列の抽出→
+/// `predict`の呼び出し）。
 ///
-/// `predict`は抽出した`x`列を受け取り、予測値を返す。リンク関数の選択（Logitはロジスティック関数、
+/// `predict`は抽出した`x`列を受け取り、予測値を返す（2値・Tobitは1本の列、順序モデルはカテゴリごとの
+/// `K`本の列なので、返り値の型`T`は呼び出し側が決める）。リンク関数の選択（Logitはロジスティック関数、
 /// Probitは正規分布CDF、Tobitは`target`・`sigma`・打ち切り境界）は`*Fitted`のメソッド側にあるので、
 /// 手法固有の分岐は呼び出し側のクロージャが`fitted`のメソッドを呼ぶだけになる。`param_names`は
 /// `fitted`の係数名（Tobitは`σ`を含まない）で、結果側の`param_names`ではない。pickleから復元した
@@ -61,16 +64,16 @@ pub(crate) fn mle_error_to_pyerr(err: MleError) -> PyErr {
 ///
 /// # Errors
 /// `new_data`が`polars.DataFrame`でない場合は`TypeError`。必要な`x`列が無い、数値にキャストできない、
-/// 欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出）。`predict`が返した
+/// 欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出。ただし値の大きさの窓は掛けない）。`predict`が返した
 /// エラーはそのまま返す。
-pub(crate) fn predict_out_of_sample(
+pub(crate) fn predict_out_of_sample<T>(
     new_data: &Bound<'_, PyAny>,
     param_names: &[String],
     has_intercept: bool,
-    predict: impl FnOnce(&[Vec<f64>]) -> PyResult<Vec<f64>>,
-) -> PyResult<Vec<f64>> {
+    predict: impl FnOnce(&[Vec<f64>]) -> PyResult<T>,
+) -> PyResult<T> {
     let selected = select_model_x_columns(new_data, "new_data", param_names, has_intercept)?;
-    let x_columns = extract_model_x_columns(
+    let x_columns = extract_prediction_x_columns(
         &selected.frame,
         param_names,
         has_intercept,
@@ -82,8 +85,9 @@ pub(crate) fn predict_out_of_sample(
 
 /// pickleの復元で、`source_data`（`fit()`に渡された`polars.DataFrame`）から`y`と`x`の列を取り出し直す。
 ///
-/// 列を読む前に、`fit()`と同じ構造の検査（`x`が空でない、`y`と`x`・`x`内に重複がない、切片と`"const"`が
-/// 衝突しない）と、列数が係数の数（`n_params`）と合うことを確かめる。改ざんされた列名（同じ列の重複など）から
+/// 列を読む前に、`fit()`と同じ構造の検査（`x`が空でない、`y`と`x`・`x`内に重複がない、`include_intercept`の
+/// ときは切片と`"const"`が衝突しない）と、`x`の列数と切片の数の和が`n_params`と合うことを確かめる
+/// （`n_params`は`x`の列と切片の係数の数。Tobitの`σ`・順序モデルの閾値は含めない）。改ざんされた列名（同じ列の重複など）から
 /// 巨大な行列を確保しないため。この検査の後は、`x`の列は`source_data`にある相異なる列なので、確保量は
 /// `source_data`の大きさで抑えられる。
 ///
@@ -119,8 +123,9 @@ pub(crate) type ExtraXCheck = fn(&[String]) -> PyResult<()>;
 
 /// [`extract_mle_columns`]に渡す、`*Options`のうち列の抽出と検査に使う値。
 ///
-/// `LogitOptions`/`ProbitOptions`/`TobitOptions`の個別のフィールドから呼び出し側が組み立てる
-/// （3つのpyclassを共通のbase型にしないため、この小さな借用の束を間に置く）。
+/// `LogitOptions`/`ProbitOptions`/`TobitOptions`/`OrderedLogitOptions`/`OrderedProbitOptions`の個別の
+/// フィールドから呼び出し側が組み立てる（各pyclassを共通のbase型にしないため、この小さな借用の束を間に置く）。順序モデルは
+/// `include_intercept: false`を渡す。
 pub(crate) struct MleColumnSpec<'a> {
     pub cov_type: &'a str,
     pub solver: &'a str,
@@ -138,7 +143,7 @@ pub(crate) struct MleColumns {
     pub solver: SolverType,
 }
 
-/// Logit/Probit/Tobitの`build_*_input`が共通で行う、オプションの検査と`y`/`x`/`cluster`列の抽出。
+/// Logit/Probit/Tobit/OrderedLogit/OrderedProbitの`build_*_input`が共通で行う、オプションの検査と`y`/`x`/`cluster`列の抽出。
 ///
 /// 検査と抽出は次の順に行い、最初に見つかった問題だけを返す
 /// （`docs/guide/validation.md`「Order in which errors are reported」。この順序は
@@ -241,6 +246,67 @@ impl MarginalEffectsResult {
     }
 }
 
+/// Result of `marginal_effects()` for OrderedLogit and OrderedProbit: one row per
+/// (column of `x`, category), ordered by the columns of `x` and, within a column,
+/// by increasing category. The fields line up row by row; `categories` holds the
+/// category code of each row.
+// Logit等の`MarginalEffectsResult`に列を足さず別の型にするのは、既存の型のpickleの状態を変えないため。
+#[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
+#[derive(Debug, Clone)]
+pub struct OrderedMarginalEffectsResult {
+    #[pyo3(get)]
+    pub param_names: Vec<String>,
+    #[pyo3(get)]
+    pub categories: Vec<i64>,
+    #[pyo3(get)]
+    pub effect: Vec<f64>,
+    #[pyo3(get)]
+    pub std_errors: Vec<f64>,
+    #[pyo3(get)]
+    pub test_stats: Vec<f64>,
+    #[pyo3(get)]
+    pub p_values: Vec<f64>,
+    #[pyo3(get)]
+    pub conf_lower: Vec<f64>,
+    #[pyo3(get)]
+    pub conf_upper: Vec<f64>,
+}
+
+crate::shared::pickle::impl_pickle_state!(OrderedMarginalEffectsResult {
+    param_names,
+    categories,
+    effect,
+    std_errors,
+    test_stats,
+    p_values,
+    conf_lower,
+    conf_upper,
+});
+
+impl OrderedMarginalEffectsResult {
+    /// `engine`の`OrderedMarginalEffects`を、Python向けの結果に詰め替える（順序モデル共通）。
+    pub(crate) fn from_engine(result: &OrderedMarginalEffects) -> Self {
+        let effects = result.effects();
+        Self {
+            param_names: effects.param_names().to_vec(),
+            categories: result.categories().to_vec(),
+            effect: effects.effect().to_vec(),
+            std_errors: effects.std_errors().to_vec(),
+            test_stats: effects.test_stats().to_vec(),
+            p_values: effects.p_values().to_vec(),
+            conf_lower: effects.conf_lower().to_vec(),
+            conf_upper: effects.conf_upper().to_vec(),
+        }
+    }
+}
+
+#[pymethods]
+impl OrderedMarginalEffectsResult {
+    fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
+        crate::shared::pickle::reduce(slf)
+    }
+}
+
 /// `cov_type`の種類。列名を持たない、文字列だけから決まる値。
 ///
 /// `cov_type`の検査は、DataFrameを見ない順に3つに分ける
@@ -251,7 +317,7 @@ impl MarginalEffectsResult {
 /// - 組合せ: [`check_cov_options`]が`cluster`と`CovKind`の矛盾を検査する
 /// - 列: [`resolve_cov_type`]が`cluster`の列を抽出して`engine`の`CovType`にする
 ///
-/// Logit/Probit/Tobit共通。`engine`の`CovType`自体が3手法共有の型なので、
+/// MLEの全手法（Logit/Probit/Tobit/OrderedLogit/OrderedProbit）共通。`engine`の`CovType`自体がこれらの共有の型なので、
 /// 文字列パース・検証も手法ごとに持たずここに集約している。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CovKind {
@@ -298,19 +364,23 @@ pub(crate) fn parse_cov_kind(cov_type: &str) -> PyResult<CovKind> {
 /// `cluster`が`kind`と矛盾しないことを検査する。DataFrameは見ない。
 ///
 /// `cluster`は`Cluster`でなければ使われない。その状態で指定されていれば
-/// `ValidationError`にする（OLSの`cluster`/`hac_*`の扱いと同じ方針）。`Cluster`で
-/// `cluster`が未指定なのはここでは弾かず、`groups=None`のまま`engine`側の
-/// `CommonError::MissingClusterColumn`検証に委ねる（OLSの`fit()`と同じ役割分担）。
+/// `ValidationError`にする（OLSの`cluster`/`hac_*`の扱いと同じ方針）。`Cluster`では
+/// `cluster`が必須。
 ///
 /// # Errors
-/// `kind`が`Cluster`でないのに`cluster`が指定された場合は`ValidationError`。
+/// `kind`が`Cluster`でないのに`cluster`が指定された場合、または`Cluster`で`cluster`が
+/// 未指定の場合は`ValidationError`。
 pub(crate) fn check_cov_options(kind: CovKind, cluster: Option<&str>) -> PyResult<()> {
     reject_unused_option(
         "cluster",
         cluster.is_some(),
         kind == CovKind::Cluster,
         "cov_type=\"cluster\"",
-    )
+    )?;
+    if kind == CovKind::Cluster {
+        require_cluster(cluster, ClusterSetting::CovType)?;
+    }
+    Ok(())
 }
 
 /// [`CovKind`]に対応する列（`cluster`）をDataFrameから抽出して
@@ -341,7 +411,7 @@ pub(crate) fn resolve_cov_type(
 }
 
 /// `solver`文字列（大文字小文字を区別しない）を`engine::nonlinear::common::SolverType`に
-/// パースする。DataFrameは見ない。Logit/Probit/Tobit共通（`CovKind`と同じ理由でここに集約）。
+/// パースする。DataFrameは見ない。MLEの全手法共通（`CovKind`と同じ理由でここに集約）。
 ///
 /// # Errors
 /// `solver`が既知の値のいずれでもない: `ValidationError`
@@ -366,8 +436,16 @@ pub(crate) fn solver_name(solver: SolverType) -> &'static str {
     }
 }
 
+/// 順序モデルの`marginal_effects_cov`の返り値`(param_names, categories, rows)`。行・列は
+/// （説明変数, カテゴリ）の行の順。
+pub(crate) type OrderedMarginalEffectsCov = (Vec<String>, Vec<i64>, Vec<Vec<f64>>);
+
+/// `marginal_effects_cov`が内部で`marginal_effects`を呼ぶときの信頼水準。分散共分散行列は
+/// 信頼水準に依存しないので値は結果に影響せず、`(0, 1)`の範囲内であればよい。
+pub(crate) const MARGINAL_EFFECTS_COV_LEVEL: f64 = 0.95;
+
 /// `at`文字列（大文字小文字を区別しない）を`engine::nonlinear::common::MarginalEffectsAt`に
-/// パースする。Logit/Probit共通（`marginal_effects`の受け口はいずれもこの関数を呼ぶ前に
+/// パースする。Logit/Probit/Tobit/順序モデル共通（`marginal_effects`の受け口はいずれもこの関数を呼ぶ前に
 /// `.to_lowercase()`する）。
 ///
 /// # Errors
@@ -384,8 +462,8 @@ pub(crate) fn parse_marginal_effects_at(at: &str) -> PyResult<MarginalEffectsAt>
     )
 }
 
-/// `LogitOptions`/`ProbitOptions`/`TobitOptions`のコンストラクタで`tol=None`のときの既定値を
-/// `solver`から解決する。`newton`は絶対閾値`1e-6`、`bfgs`/`lbfgs`は観測数正規化後の`1e-8`。
+/// MLEの各`*Options`（Logit/Probit/Tobit/OrderedLogit/OrderedProbit）のコンストラクタで`tol=None`の
+/// ときの既定値を`solver`から解決する。`newton`は絶対閾値`1e-6`、`bfgs`/`lbfgs`は観測数正規化後の`1e-8`。
 /// 共有の単一既定値では、Newtonの既定値を締めると大標本で無視できない速度低下（実測:
 /// n=1,000,000で0.98s→3.15s）が起きる一方、bfgs/lbfgsの既定値を緩めると小標本の
 /// 精度検証テスト（RTOL=1e-8）を壊すため、solver別に分岐する。
@@ -443,7 +521,7 @@ mod tests {
         }
         assert!(check_cov_options(CovKind::Cluster, Some("g")).is_ok());
         // `Cluster`で`cluster`が未指定なのはここでは弾かない（engineの検証に委ねる）。
-        assert!(check_cov_options(CovKind::Cluster, None).is_ok());
+        assert!(check_cov_options(CovKind::Cluster, None).is_err());
     }
 
     #[test]
@@ -638,23 +716,17 @@ mod tests {
     }
 
     #[test]
-    fn extract_mle_columns_leaves_cluster_groups_none_when_cluster_not_specified() {
-        // クラスターキー未指定自体はここではエラーにせず、`groups=None`のまま返す
-        // （`engine`側の`CommonError::MissingClusterColumn`検証に委ねる設計）。
+    fn extract_mle_columns_requires_the_cluster_column() {
+        // `cluster`の欠落は、列を抽出する前のオプションの組合せの検査で弾く。
         let df = well_formed_df();
         let spec = MleColumnSpec {
             cov_type: "cluster",
             ..default_spec()
         };
 
-        let Ok(cols) = extract_mle_columns(&df, "y", &names(&["x1"]), spec, None) else {
-            panic!("expected Ok");
-        };
+        let result = extract_mle_columns(&df, "y", &names(&["no_such_column"]), spec, None);
 
-        match cols.cov_type {
-            CovType::Cluster { groups } => assert!(groups.is_none()),
-            other => panic!("expected Cluster, got {other:?}"),
-        }
+        assert!(result.is_err());
     }
 
     /// 実際にPythonから渡される文字列を受ける入口を通した、大文字小文字非依存性と、
@@ -678,6 +750,7 @@ mod tests {
         ] {
             let spec = MleColumnSpec {
                 cov_type: input,
+                cluster: input.eq_ignore_ascii_case("cluster").then_some("x1"),
                 ..default_spec()
             };
             let Ok(cols) = extract_mle_columns(&df, "y", &names(&["x1", "x2"]), spec, None) else {

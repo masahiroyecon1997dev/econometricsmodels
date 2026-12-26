@@ -1,19 +1,19 @@
-"""Logit/Probit/Tobitの`*Results`が共通の属性を全て公開していることのテスト。
+"""Logit/Probit/Tobit/OrderedLogit/OrderedProbitの`*Results`が共通の属性を全て公開していることのテスト。
 
-3手法の結果オブジェクトは、共通の属性をそれぞれ独立に宣言・構築している
-（共通化しない設計判断、`engine_pybind/src/nonlinear/CLAUDE.md`参照）。共通属性を
+各手法の結果オブジェクトは、共通の属性をそれぞれ独立に宣言・構築している
+（共通化しない設計判断、`docs/spec/nonlinear-common.md`10章参照）。共通属性を
 足すとき1クラスだけ公開し忘れると、その手法でだけ属性が欠ける。ここでは
 利用者が触れる`LogitResults`等（ラッパー）と、その裏の`_lib`の生の結果オブジェクト
 （`_raw`）の両方を対象に、次を確認する。
 
 - 公開属性の集合が「共通＋その手法固有」に一致する（公開し忘れ・想定外の追加の検出）。
-  Logit/Probitは互いに一致し、Tobitは共通部分を含む。
+  Logit/Probit、OrderedLogit/OrderedProbitはそれぞれ互いに一致し、Tobit・順序モデルは共通部分を含む。
 - メソッドとプロパティの区別が表の通りである（`@property`の付け忘れの検出）。
 - ラッパーのプロパティが対応する`_raw`の属性を返す（読み先の取り違えの検出）。
 - 係数ごとの配列・辞書の長さが係数の数に揃う。
 
 値の正しさは`test_*_reference.py`等が見る。新しい属性を足したら下の集合を更新する
-（共通属性は3クラス全てに足す）。
+（共通属性は全クラスに足す）。
 """
 
 from __future__ import annotations
@@ -22,9 +22,15 @@ import math
 from typing import Any
 
 import pytest
+from _assertions import assert_close
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     Logit,
     LogitOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     Tobit,
@@ -71,7 +77,19 @@ BINARY_CHOICE_VALUES = {
     "lr_df",
     "pseudo_r_squared",
 }
-BINARY_CHOICE_METHODS = {"pred_table"}
+BINARY_CHOICE_METHODS = {"pred_table", "marginal_effects_cov"}
+# 順序モデルは2値モデルの適合度（閾値だけのモデルとのLR検定）に、カテゴリと閾値の構造を足す。
+ORDERED_VALUES = {
+    *BINARY_CHOICE_VALUES,
+    "categories",
+    "cutpoints",
+    "cutpoint_names",
+}
+ORDERED_METHODS = {"pred_table", "marginal_effects_cov"}
+# 閾値の識別の診断は、Pythonラッパーが`cutpoint_identification_check()`として公開し、
+# `_lib`側は線形予測子の範囲`linear_index_range()`だけを返す。
+ORDERED_WRAPPER_METHODS = {"cutpoint_identification_check"}
+ORDERED_RAW_METHODS = {"linear_index_range"}
 TOBIT_VALUES = {
     "sigma",
     "lower",
@@ -81,17 +99,21 @@ TOBIT_VALUES = {
     "wald_dist",
     "wald_df",
 }
-TOBIT_METHODS = {"censoring_fit_check"}
+TOBIT_METHODS = {"censoring_fit_check", "marginal_effects_cov"}
 
 SPECIFIC_VALUES = {
     "Logit": BINARY_CHOICE_VALUES,
     "Probit": BINARY_CHOICE_VALUES,
     "Tobit": TOBIT_VALUES,
+    "OrderedLogit": ORDERED_VALUES,
+    "OrderedProbit": ORDERED_VALUES,
 }
 SPECIFIC_METHODS = {
     "Logit": BINARY_CHOICE_METHODS,
     "Probit": BINARY_CHOICE_METHODS,
     "Tobit": TOBIT_METHODS,
+    "OrderedLogit": ORDERED_METHODS,
+    "OrderedProbit": ORDERED_METHODS,
 }
 NAMES = tuple(SPECIFIC_VALUES)
 
@@ -100,17 +122,26 @@ def _expected(name: str, layer: str) -> tuple[set[str], set[str]]:
     """`(値の属性, メソッド)`の期待集合。layerは`wrapper`か`raw`。"""
     values = COMMON_VALUES | SPECIFIC_VALUES[name]
     methods = COMMON_METHODS | SPECIFIC_METHODS[name]
+    ordered = name.startswith("Ordered")
     if layer == "wrapper":
+        if ordered:
+            methods = methods | ORDERED_WRAPPER_METHODS
         return values | WRAPPER_ONLY_VALUES, methods | WRAPPER_ONLY_METHODS
+    if ordered:
+        methods = methods | ORDERED_RAW_METHODS
     return values | RAW_ONLY_VALUES, methods
 
 
 @pytest.fixture(scope="module")
-def datasets(binary_dataset: Any, censored_dataset: Any) -> dict[str, Any]:
+def datasets(
+    binary_dataset: Any, censored_dataset: Any, ordered_dataset: Any
+) -> dict[str, Any]:
     return {
         "Logit": binary_dataset,
         "Probit": binary_dataset,
         "Tobit": censored_dataset,
+        "OrderedLogit": ordered_dataset,
+        "OrderedProbit": ordered_dataset,
     }
 
 
@@ -126,6 +157,12 @@ def results(datasets: dict[str, Any]) -> dict[str, Any]:
         "Tobit": Tobit(
             datasets["Tobit"], "y", X, options=TobitOptions()
         ).fit(),
+        "OrderedLogit": OrderedLogit(
+            datasets["OrderedLogit"], "y", X, options=OrderedLogitOptions()
+        ).fit(),
+        "OrderedProbit": OrderedProbit(
+            datasets["OrderedProbit"], "y", X, options=OrderedProbitOptions()
+        ).fit(),
     }
 
 
@@ -140,7 +177,7 @@ def _layer(results: dict[str, Any], name: str, layer: str) -> Any:
 def _hint(name: str, layer: str) -> str:
     return (
         f"{name} ({layer}): update COMMON_*/SPECIFIC_* in this file; a common "
-        "attribute must be added to Logit, Probit and Tobit alike"
+        "attribute must be added to every maximum likelihood model"
     )
 
 
@@ -164,23 +201,28 @@ def test_exposes_exactly_the_expected_attributes(
 
 
 @pytest.mark.parametrize("layer", LAYERS)
-def test_logit_and_probit_expose_the_same_attributes(
-    results: dict[str, Any], layer: str
+@pytest.mark.parametrize(
+    ("logit_name", "probit_name"),
+    [("Logit", "Probit"), ("OrderedLogit", "OrderedProbit")],
+)
+def test_logit_and_probit_variants_expose_the_same_attributes(
+    results: dict[str, Any], logit_name: str, probit_name: str, layer: str
 ) -> None:
-    logit = _public(_layer(results, "Logit", layer))
-    probit = _public(_layer(results, "Probit", layer))
+    logit = _public(_layer(results, logit_name, layer))
+    probit = _public(_layer(results, probit_name, layer))
     assert logit == probit, {
-        "only_in_Logit": sorted(logit - probit),
-        "only_in_Probit": sorted(probit - logit),
+        f"only_in_{logit_name}": sorted(logit - probit),
+        f"only_in_{probit_name}": sorted(probit - logit),
     }
 
 
 @pytest.mark.parametrize("layer", LAYERS)
-def test_tobit_exposes_every_common_attribute(
-    results: dict[str, Any], layer: str
+@pytest.mark.parametrize("name", ["Tobit", "OrderedLogit", "OrderedProbit"])
+def test_other_models_expose_every_common_attribute(
+    results: dict[str, Any], name: str, layer: str
 ) -> None:
     common = COMMON_VALUES | COMMON_METHODS
-    missing = common - _public(_layer(results, "Tobit", layer))
+    missing = common - _public(_layer(results, name, layer))
     assert not missing, sorted(missing)
 
 
@@ -241,8 +283,14 @@ def test_per_parameter_attributes_have_one_entry_per_parameter(
     result = results[name]
     raw = result._raw
     n_params = len(raw.param_names)
-    # Tobitは`sigma`が末尾に加わるため、`x`の数＋切片より1つ多い
-    assert n_params == len(X) + 1 + (1 if name == "Tobit" else 0)
+    # Tobitは`sigma`が末尾に加わるため、`x`の数＋切片より1つ多い。
+    # 順序モデルは切片の代わりに4カテゴリの閾値3つが`x`の後に並ぶ
+    expected = {
+        "Tobit": len(X) + 2,
+        "OrderedLogit": len(X) + 3,
+        "OrderedProbit": len(X) + 3,
+    }
+    assert n_params == expected.get(name, len(X) + 1)
     for attr in ("params", "std_errors", "test_stats", "p_values"):
         assert len(getattr(result, attr)) == n_params, attr
     for attr in ("conf_lower", "conf_upper", "params", "std_errors"):
@@ -262,12 +310,23 @@ def test_scalar_attributes_are_consistent_with_each_other(
     assert result.dep_var_name == "y"
     assert result.n_obs == datasets[name].height
     assert result.df_resid == result.n_obs - n_params
-    assert result.aic == pytest.approx(
-        -2 * result.log_likelihood + 2 * n_params
-    )
-    assert result.bic == pytest.approx(
-        -2 * result.log_likelihood + n_params * math.log(result.n_obs)
-    )
+    for label, ours, want in (
+        ("aic", result.aic, -2 * result.log_likelihood + 2 * n_params),
+        (
+            "bic",
+            result.bic,
+            -2 * result.log_likelihood + n_params * math.log(result.n_obs),
+        ),
+    ):
+        assert_close(
+            ours,
+            want,
+            f"{name}/{label}",
+            rtol=TOLERANCES["mle_result_consistency"][
+                "rtol_information_criterion"
+            ],
+            atol=0.0,
+        )
     # 検定分布と自由度の組（正規分布なら自由度なし）
     assert (result.stat_dist, result.stat_df) == ("normal", None)
     assert result.converged is True

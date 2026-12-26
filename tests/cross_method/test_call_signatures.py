@@ -121,6 +121,8 @@ def test_every_estimator_is_checked() -> None:
         "IV",
         "Logit",
         "OLS",
+        "OrderedLogit",
+        "OrderedProbit",
         "Probit",
         "RE",
         "Tobit",

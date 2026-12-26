@@ -1,8 +1,13 @@
 //! 複数のファイルのテストが共有するフィクスチャ。
 
+use crate::panel::common::PanelError;
 use crate::panel::common::TimeKeys;
+use crate::panel::common::cluster_on_entity;
 use crate::panel::re::ReCovType;
+use crate::panel::re::ReEffects;
+use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
+use crate::shared::kernel::HacKernel;
 
 pub(super) fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|s| s.to_string()).collect()
@@ -237,7 +242,8 @@ pub(super) fn all_cov_types(time: &[String]) -> Vec<(&'static str, ReCovType)> {
         (
             "dk",
             ReCovType::Dk {
-                bandwidth: Some(1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(1.0),
                 time: TimeKeys::lexicographic(time.to_vec()),
             },
         ),
@@ -246,7 +252,7 @@ pub(super) fn all_cov_types(time: &[String]) -> Vec<(&'static str, ReCovType)> {
 
 // ── cov_type対応 ────────────────────────────────────────
 
-/// `re_estimator_fit_matches_linearmodels_reference`と同じデータ（entity a: T=3,
+/// `re_estimator_fit_matches_plm_reference_on_unbalanced_panel`と同じデータ（entity a: T=3,
 /// b: T=2, c: T=2）を返す。以下のcov_typeテスト群で共有する。
 pub(super) fn cov_type_reference_input() -> ReInput {
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c"]);
@@ -272,4 +278,68 @@ pub(super) fn hausman_two_slope_input(time: Option<&[String]>) -> ReInput {
         "y".into(),
     )
     .unwrap()
+}
+
+/// T_i={2, 2, 15}の極端に不均衡なパネル（`linearmodels`でのランダム探索で発見、乱数シード固定）。
+/// `linearmodels`のSST/SSR方式のF統計量が負値になる入力で、個体数3・傾き1個なので
+/// 1-wayのbetween回帰の残差自由度が1になる境界でもある。
+pub(super) fn extreme_unbalanced_input() -> ReInput {
+    let entity = strings(&[
+        "e0", "e0", "e1", "e1", "e2", "e2", "e2", "e2", "e2", "e2", "e2", "e2", "e2", "e2", "e2",
+        "e2", "e2", "e2", "e2",
+    ]);
+    let x1 = vec![
+        1.206_726_463,
+        0.859_309_915_6,
+        0.412_096_626_7,
+        0.969_400_630_3,
+        5.333_483_877_8,
+        -2.910_149_551_1,
+        -5.141_873_834_4,
+        -4.522_814_339,
+        -0.050_290_856_2,
+        4.133_576_993_4,
+        4.899_532_633_5,
+        0.889_588_287_9,
+        -4.997_800_337_1,
+        -2.746_322_280_7,
+        -3.757_660_566_6,
+        -0.740_528_097_1,
+        -7.434_903_680_5,
+        0.472_973_696_2,
+        2.712_179_870_5,
+    ];
+    let y = [
+        -1.628_726_680_2,
+        -1.987_971_224_5,
+        -9.720_496_074_8,
+        -5.349_549_902_4,
+        15.454_243_372_1,
+        11.482_129_011_1,
+        12.946_870_275_7,
+        17.902_202_464_2,
+        18.976_838_217_0,
+        16.352_866_361_3,
+        21.000_419_954_5,
+        15.678_612_541_9,
+        18.693_076_035_8,
+        16.672_988_029_6,
+        13.874_059_095_9,
+        18.135_545_024_4,
+        11.856_646_694_1,
+        13.925_593_855_6,
+        13.265_351_905_9,
+    ];
+    ReInput::from_columns(&y, &[x1], vec!["x1".to_string()], &entity, None, "y".into()).unwrap()
+}
+
+/// `ReEstimator::fit`に、`Cluster { groups: None }`を`entity`の明示指定にして渡す（`cluster_on_entity`）。
+pub(super) fn fit_re(
+    input: ReInput,
+    effects: ReEffects,
+    cov_type: ReCovType,
+    confidence_level: f64,
+) -> Result<ReEstimator, PanelError> {
+    let cov_type = cluster_on_entity(cov_type, input.entity_codes());
+    ReEstimator::fit(input, effects, cov_type, confidence_level)
 }

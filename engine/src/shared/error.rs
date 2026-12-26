@@ -1,13 +1,9 @@
 //! 系統をまたいで共有するバリデーションエラー型。
 //!
-//! `engine::linear::common::LeastSquaresError`と`engine::nonlinear::common::MleError`で、
-//! `DimensionMismatch`/`InsufficientObservations`/`InvalidConfidenceLevel`/
-//! `MissingClusterColumn`/`InsufficientClusters`等のバリアントがエラーメッセージの文言まで
-//! 完全に重複していた（その後、OLS/2SLS/GMMで重複していた`InvalidHacLags`や、数値的な
-//! ほぼ特異性を表す`NearSingularMatrix`、実装の誤りを表す`Internal`も加えている）。
-//! IV/panel/causal/io/time_series等、今後7系統・20〜30手法に増える前提のため、
-//! 系統をまたぐ共通バリデーション・計算エラーをここに集約し、各系統のエラー型はthiserrorの
-//! `#[error(transparent)] Common(#[from] CommonError)`で包む設計にする。
+//! `DimensionMismatch`/`InsufficientObservations`/`InvalidConfidenceLevel`/`MissingClusterColumn`/
+//! `InsufficientClusters`/`InvalidHacLags`/`NearSingularMatrix`/`Internal`等、系統をまたいで同じ意味・文面になる
+//! バリアントをここに集約し、各系統のエラー型はthiserrorの`#[error(transparent)] Common(#[from] CommonError)`で
+//! 包む（系統ごとに重複させると、文面や条件が片方だけずれる）。
 //!
 //! 文面と`ValidationError`/`ComputationError`の別は、各バリアントの[`ErrorInfo::report()`]が返す
 //! `code`を引いてカタログ（`shared::error_catalog`）が決める。
@@ -296,9 +292,9 @@ impl ErrorInfo for CommonError {
                     .param("n_params", *k)
                     .param("min_obs", k + 1)
             }
-            Self::MissingClusterColumn { setting } => {
-                ErrorReport::new(ErrorCode::ClusterRequired).param("setting", setting.name())
-            }
+            Self::MissingClusterColumn { setting } => ErrorReport::new(ErrorCode::ClusterRequired)
+                .param("setting", setting.name())
+                .param("example", "firm_id"),
             Self::InsufficientClusters { setting, g } => {
                 ErrorReport::new(ErrorCode::ClusterCountTooSmall)
                     .param("setting", setting.name())
@@ -484,7 +480,7 @@ mod tests {
             (
                 CommonError::InsufficientClustersForInference { g: 2, q: 3 },
                 ErrorCode::ClusterCountNotAboveSlopes,
-                r#"cov_type="cluster" needs more clusters than slope coefficients for the overall F/Wald test: the cluster column has 2 clusters for 3 slope coefficient(s); at least 4 are needed."#,
+                r#"cov_type="cluster" needs more clusters than slope coefficients: with 2 clusters for 3 slope coefficient(s), the cluster covariance of the slopes is singular. At least 4 clusters are needed."#,
             ),
         ];
         for (err, code, message) in cases {

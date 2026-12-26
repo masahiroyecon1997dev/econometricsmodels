@@ -1,8 +1,10 @@
 //! 内生変数ごとの第一段階回帰と、弱操作変数診断（部分F統計量）。2SLS/GMMが共有する。
 
 use super::error::IvError;
-use super::input::{IvInput, mat_column_slices, without_baked_in_intercept};
-use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
+use super::input::{
+    IvInput, mat_column_slices, ols_input_from_iv_columns, without_baked_in_intercept,
+};
+use crate::linear::ols::{CovType, OlsEstimator};
 use crate::shared::instrumental_variables;
 use crate::shared::least_squares::residual_sum_of_squares;
 
@@ -20,7 +22,7 @@ pub type FirstStageOutput<T> = (Vec<(String, T)>, Vec<(String, f64)>);
 /// `TwoSlsEstimator::fit`（`two_sls/fit.rs`、第二段階の予測値`x̂_endog`を得るために内部で
 /// 使う）・`engine_pybind`の`fit`（`estimator="gmm"`でも同じ診断情報を独立に提供するため、
 /// `GmmEstimator`を経由せず直接呼ぶ）の両方から使う、2SLS/GMM間で真に共有されるロジック
-/// （`iv/CLAUDE.md`「2SLSとGMMの独立実装方針」参照——GMMはモーメント条件`Z'(y-Xβ)=0`を
+/// （`docs/spec/iv-spec.md`3.7節参照——GMMはモーメント条件`Z'(y-Xβ)=0`を
 /// 直接解くため点推定自体には第一段階回帰を必要としないが、第一段階回帰・弱操作変数診断
 /// 自体は`estimator`に依存しない、素の（第二段階の推定方式によらない）診断情報のため、
 /// SEサンドイッチ計算（2SLSは`X̂`、GMMは`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`で代数が異なる）とは性質が異なる）。
@@ -86,11 +88,11 @@ pub fn compute_first_stage_with<T>(
         // `y_endog`・`instrument_columns`はどちらも`IvInput`（同じnで構築済み）から
         // 取り出しているため、ここで`DimensionMismatch`が実際に発生することは理論上ない
         // （`two_sls/fit.rs`の同型の第一段階ループと同じ理由）。
-        let ols_input = OlsInput::from_column_slices(
+        let ols_input = ols_input_from_iv_columns(
+            input,
             y_endog,
             &instrument_columns,
             instrument_names.clone(),
-            input.has_intercept(),
             endog_name.clone(),
         )
         .map_err(|source| IvError::FirstStageFailed {
@@ -135,7 +137,7 @@ pub fn compute_first_stage_with<T>(
 /// 制限モデルの設計行列は制限なしモデル（`OlsEstimator::fit`が`new_checked`で、ランクと
 /// 列を揃えた条件数を既に検証済み）の列の真部分集合のため、フルランクで、列を揃えた条件数も
 /// 制限なしモデル以下（特異値の交差定理）。共有関数の`Internal`エラーは理論上到達不能
-/// （`xtx_inverse`と同じ防御的`Result`化）。万一到達したときは、従来どおり
+/// （`xtx_inverse`と同じ防御的`Result`化）。万一到達したときは、
 /// 内生変数名つきの`FirstStageFailed`にする。
 fn partial_f_statistic(
     input: &IvInput,
@@ -251,7 +253,7 @@ mod tests {
         assert_eq!(params(&undefined[0].1), params(&defined[0].1));
     }
 
-    /// クラスターが1つだけの入力は、全体F検定を飛ばす第一段階でも従来どおり
+    /// クラスターが1つだけの入力は、全体F検定を飛ばす第一段階でも
     /// `FirstStageFailed`（`InsufficientClusters`）で失敗する。
     #[test]
     fn compute_first_stage_still_rejects_a_single_cluster() {

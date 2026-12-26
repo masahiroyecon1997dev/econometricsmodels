@@ -14,8 +14,9 @@
 #   4. C = J_e - J_c を χ²(外したモーメント条件の数) で検定する。
 #
 # momentfit を本実装と揃える設定は `run_momentfit.R` のヘッダコメントと同じ
-# （`initW`・`centeredVcov = FALSE`・HAC の `bw = lag + 1`・`adjust = FALSE`・クラスターの
-# `cadjust = FALSE`・HAC/クラスターの重み行列は `vcov()` から作って明示的に渡す）。
+# （`centeredVcov = FALSE`・HAC の `bw = lag + 1`・`adjust = FALSE`・クラスターの
+# `cadjust = FALSE`）。手順 3. で S_e の部分行列を重みに使うため、重み行列は重みの型によらず
+# `vcov()`（classical は下記）から作って明示的に渡す。
 # classical の S は `mean(e0^2) * Z'Z / n`（非中心化の分散。momentfit の `iid` 共分散は
 # 中心化・n-1 の分散を使うので使わない）。
 #

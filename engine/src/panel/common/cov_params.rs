@@ -5,18 +5,17 @@ use faer::Mat;
 
 use super::error::PanelError;
 use crate::shared::covariance::{
-    HcScale, classical_cov_params, cluster_correction, cluster_meat, default_hac_lags, hac_meat,
-    hc_meat, hc_scales, sandwich,
+    HcScale, classical_cov_params, cluster_correction, cluster_meat, default_hac_lags, hc_meat,
+    hc_scales, kernel_meat, sandwich,
 };
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
-/// `(X̃'X̃)⁻¹`を求める（`X̃`はFE/REそれぞれの変換後の設計行列）。HC1〜HC3・Clusterいずれの
-/// 計算でも共通して必要になる。`shared::covariance::xtx_inverse`と同じ発想だが、`OlsEstimator`が
-/// 保持する`cov_params`はprivateで再利用できないため独立に計算し直す。
+/// `(X̃'X̃)⁻¹`を求める（`X̃`は変換後の設計行列）。`shared::covariance::xtx_inverse`の薄いラッパーで、
+/// 失敗を`PanelError`にする。
 ///
-/// `X̃'X̃`が対称正定値であることは、`OlsEstimator::fit`が同じ`x`で既に成功している
-/// （＝特異ではないと確認済み）ことから理論上保証されるが、`OlsEstimator`と同じく
+/// 呼び出し元は同じ`x`への回帰が成功した（＝特異でないと確認した）後に呼ぶので失敗しない想定だが、
 /// 浮動小数点演算の境界的なケースに備えて`Result`化する。
 pub(crate) fn xtx_inverse(x: &Mat<f64>) -> Result<Mat<f64>, PanelError> {
     crate::shared::covariance::xtx_inverse(x).map_err(|_| {
@@ -76,8 +75,8 @@ pub(crate) fn panel_hc_cov_params(
 
 /// クラスターロバスト係数分散共分散行列（k×k）。`shared::covariance::cluster_cov_params`と同じ
 /// Stata流`(G/(G-1))×((n-1)/(n-K))`小標本補正を使う（fixest（R）・Stataの`xtreg`/
-/// `reghdfe`との数値一致のため、linearmodels方式`n/(n-extra_df-k)`から
-/// 変更した。`fe.rs`モジュールdoc「`cov_type`対応」参照）。`G`はこの関数が
+/// `reghdfe`と数値一致させるためで、linearmodels方式の`n/(n-extra_df-k)`は使わない。
+/// `fe.rs`モジュールdoc「`cov_type`対応」参照）。`G`はこの関数が
 /// `groups`から数える（`shared::covariance::cluster_cov_params`と同じ）。`K`（`(n-1)/(n-K)`の分母）は
 /// 呼び出し側が決める`k_correction`引数で渡す——FEは固定効果ダミーとクラスター変数の
 /// ネスト関係で決まるfixest固有のK計算（`fe_cluster_k_correction`）、REは
@@ -97,10 +96,11 @@ pub(crate) fn panel_cluster_cov_params(
     Mat::from_fn(k, k, |i, j| correction * (*cov_uncorrected.get(i, j)))
 }
 
-/// `FeCovType::Dk`/`ReCovType::Dk`の`bandwidth`（`Option<i64>`）を実際に使う
-/// バンド幅（`usize`）に解決する。
+/// `FeCovType::Dk`/`ReCovType::Dk`の`bandwidth`（`Option<f64>`）を実際に使う
+/// バンド幅（`f64`）に解決する。
 ///
-/// `Some(bw)`の場合は`0 <= bw < t`を検証してそのまま使う（`t`はユニークな時点数）。`None`の
+/// `Some(bw)`の場合は、カーネルが値を受けるか（`HacKernel::accepts_bandwidth`）、次に
+/// `0 <= bw <= t - 1`かを検証してそのまま使う（`t`はユニークな時点数。NaNは範囲外）。`None`の
 /// 場合は`linearmodels`の`DriscollKraay`と同じ経験則`floor(4*(t/100)^(2/9))`で自動計算する
 /// （`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」参照。式は
 /// `shared::covariance::default_hac_lags`でOLS・IVのHACと共有するが、引数が観測数`n`では
@@ -110,18 +110,26 @@ pub(crate) fn panel_cluster_cov_params(
 /// （fixest型の`G/(G-1)`相当補正を導入したことに伴う前提条件。同エラーの
 /// docコメント参照）。この関数がDK計算の全呼び出し経路（`fe/fit.rs`/`re/fit.rs`/
 /// `re/hausman.rs`の`re_hausman_test`）の共通の入口になっているため、ここ一箇所で検証すれば足りる。
-pub(crate) fn resolve_dk_bandwidth(bandwidth: Option<i64>, t: usize) -> Result<usize, PanelError> {
+pub(crate) fn resolve_dk_bandwidth(
+    kernel: HacKernel,
+    bandwidth: Option<f64>,
+    t: usize,
+) -> Result<f64, PanelError> {
     if t < 2 {
         return Err(PanelError::InsufficientDkPeriods { t_periods: t });
     }
     match bandwidth {
         Some(bw) => {
-            if bw < 0 || (bw as usize) >= t {
+            if !kernel.accepts_bandwidth(bw) {
+                return Err(PanelError::DkBandwidthNotInteger { bandwidth: bw });
+            }
+            if !(0.0..=(t - 1) as f64).contains(&bw) {
                 return Err(PanelError::InvalidDkBandwidth { bandwidth: bw, t });
             }
-            Ok(bw as usize)
+            // 範囲内なので`abs`は`-0.0`を`0.0`にするだけ（`dk_bandwidth_used`に符号を残さない）。
+            Ok(bw.abs())
         }
-        None => Ok(default_hac_lags(t)),
+        None => Ok(default_hac_lags(t) as f64),
     }
 }
 
@@ -145,11 +153,11 @@ pub(crate) fn validate_dk_periods_cover_tested_coefficients(
 
 /// Driscoll-Kraay型パネルHAC共分散行列（k×k）。
 ///
-/// `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l=1}^{bandwidth} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`
-/// （Bartlett重み`w_l = 1 - l/(bandwidth+1)`、`fe.rs`モジュールdoc参照）をまず求め、
+/// `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l>=1} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`
+/// （重み`w_l`と使うラグは`kernel`と`bandwidth`が決める。`HacKernel`参照）をまず求め、
 /// 最後に`(t_periods/(t_periods-1)) × ((n-1)/(n-k_correction)) × (X̃'X̃)⁻¹ Ŝ (X̃'X̃)⁻¹`に
-/// スケールする（fixestの`vcov="DK"`との数値一致のため、
-/// linearmodels方式`n/df_resid`から変更した。fixestは時点数`t_periods`を
+/// スケールする（fixestの`vcov="DK"`と数値一致させるためで、linearmodels方式の
+/// `n/df_resid`は使わない。fixestは時点数`t_periods`を
 /// クラスター数`G`相当として扱い、`K.fixef="full"`が既定（クラスター変数が無いため
 /// ネスト判定自体が発生しない）——`k_correction`は呼び出し側がFE/REそれぞれの
 /// `df_model`をそのまま渡す。`panel_cluster_cov_params`の`G/(G-1)×(n-1)/(n-K)`と
@@ -158,12 +166,12 @@ pub(crate) fn validate_dk_periods_cover_tested_coefficients(
 /// `time`のコード（`GroupCodes`、コード順＝時系列順、`TimeKeys`のdoc参照）で集計して
 /// `ξ_t`（時点`t`でのクロスセクション和）を求める。
 ///
-/// **`bandwidth < t_periods`が呼び出し元の`resolve_dk_bandwidth`から保証される**
-/// （詳細は`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」参照）。上限の
-/// `bandwidth == t_periods - 1`でも最終ラグ項`l = bandwidth`を含める標準のBartlettカーネル
-/// で、この境界ではfixestと一致しない（`docs/spec/fe-spec.md`3.3節）。
+/// **`bandwidth <= t_periods - 1`が呼び出し元の`resolve_dk_bandwidth`から保証される**
+/// （詳細は`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」参照）。Bartlettは上限の
+/// `bandwidth == t_periods - 1`でも最終ラグ項`l = bandwidth`を含める標準の形で、この境界では
+/// fixestと一致しない（`docs/spec/fe-spec.md`3.3節）。
 ///
-/// ラグごとの`k×k`行列積は`hac_meat`が`Par::Seq`を明示して行う（OLS・2SLS・GMMのNewey-West
+/// ラグごとの`k×k`行列積は`kernel_meat`が`Par::Seq`を明示して行う（OLS・2SLS・GMMのNewey-West
 /// HACと同じ。`.claude/rules/rust-style.md`「パフォーマンス」参照）。
 pub(crate) fn panel_driscoll_kraay_cov_params(
     x: &Mat<f64>,
@@ -171,9 +179,10 @@ pub(crate) fn panel_driscoll_kraay_cov_params(
     xtx_inv: &Mat<f64>,
     time: &GroupCodes,
     k_correction: usize,
-    bandwidth: usize,
+    kernel: HacKernel,
+    bandwidth: f64,
 ) -> Mat<f64> {
-    let s_hat = panel_driscoll_kraay_meat(x, residuals, time, bandwidth);
+    let s_hat = panel_driscoll_kraay_meat(x, residuals, time, kernel, bandwidth);
     let scale = driscoll_kraay_scale(x.nrows(), time.n_groups(), k_correction);
     let cov_uncorrected = xtx_inv * &s_hat * xtx_inv;
     Mat::from_fn(x.ncols(), x.ncols(), |i, j| {
@@ -183,12 +192,13 @@ pub(crate) fn panel_driscoll_kraay_cov_params(
 
 /// DKの`Ŝ = Σ_t ξ_t ξ_t' + Σ_l w_l (…)`（`ξ_t = Σ_{i∈t} ε_i x_i`、小標本補正の前）。`x`の列数を`k`とする
 /// `k×k`行列。係数の共分散（`x`は変換後の設計行列）にも、GMMのモーメント条件の分散（`x`は変換後の
-/// 操作変数）にも使う。`bandwidth < t_periods`が前提（[`panel_driscoll_kraay_cov_params`]のdoc）。
+/// 操作変数）にも使う。`bandwidth <= t_periods - 1`が前提（[`panel_driscoll_kraay_cov_params`]のdoc）。
 pub(super) fn panel_driscoll_kraay_meat(
     x: &Mat<f64>,
     residuals: &[f64],
     time: &GroupCodes,
-    bandwidth: usize,
+    kernel: HacKernel,
+    bandwidth: f64,
 ) -> Mat<f64> {
     let k = x.ncols();
     let t_periods = time.n_groups();
@@ -205,9 +215,11 @@ pub(super) fn panel_driscoll_kraay_meat(
     }
 
     // `Ŝ = Σ_t ξ_t ξ_t' + Σ_l w_l (…)`は、時点を行とみなした`ξ`（コード順＝時系列順）への
-    // Bartlett重みのカーネル和で、OLS・2SLS・GMMのNewey-West HACと同じ`hac_meat`。
+    // カーネル和で、Bartlettなら OLS・2SLS・GMMのNewey-West HACと同じ`kernel_meat`。
     let time_order: Vec<usize> = (0..t_periods).collect();
-    hac_meat(t_periods, k, bandwidth, &time_order, |t, a| *xi.get(t, a))
+    kernel_meat(t_periods, k, kernel, bandwidth, &time_order, |t, a| {
+        *xi.get(t, a)
+    })
 }
 
 /// DKの小標本補正 `T/(T-1) × (n-1)/(n-K)`。
@@ -305,8 +317,15 @@ mod tests {
         let scale = 5.0 / 4.0 * (4.0 / (5.0 - 1.0));
 
         for bandwidth in 0..=4 {
-            let cov =
-                panel_driscoll_kraay_cov_params(&x, &residuals, &xtx_inv, &time, 1, bandwidth);
+            let cov = panel_driscoll_kraay_cov_params(
+                &x,
+                &residuals,
+                &xtx_inv,
+                &time,
+                1,
+                HacKernel::Bartlett,
+                bandwidth as f64,
+            );
             let expected = scale * naive_bartlett_meat(&xi, bandwidth, false);
             assert!(
                 (*cov.get(0, 0) - expected).abs() < 1e-12 * expected.abs().max(1.0),
@@ -320,5 +339,136 @@ mod tests {
         let full = naive_bartlett_meat(&xi, 4, false);
         let dropped = naive_bartlett_meat(&xi, 4, true);
         assert!((full - dropped).abs() > 1e-6);
+    }
+
+    /// Parzen・QSの重みの定義式を、`HacKernel`を使わずに直接書いたもの。
+    fn hand_weight(kernel: HacKernel, lag: usize, bandwidth: f64) -> f64 {
+        match kernel {
+            HacKernel::Parzen => {
+                let z = lag as f64 / (bandwidth + 1.0);
+                if z <= 0.5 {
+                    1.0 - 6.0 * z * z + 6.0 * z * z * z
+                } else {
+                    2.0 * (1.0 - z) * (1.0 - z) * (1.0 - z)
+                }
+            }
+            HacKernel::QuadraticSpectral => {
+                let x = lag as f64 / bandwidth;
+                let z = 6.0 * std::f64::consts::PI * x / 5.0;
+                25.0 / (12.0 * std::f64::consts::PI.powi(2) * x * x) * (z.sin() / z - z.cos())
+            }
+            HacKernel::Bartlett => unreachable!("covered by naive_bartlett_meat"),
+        }
+    }
+
+    /// Parzenは`bandwidth`まで、QSは`bandwidth > 0`なら全ラグ`T - 1`まで足す。どちらも
+    /// `bandwidth = 0`はラグ0だけ。QSは非整数の`bandwidth`も`j/L`にそのまま使う。
+    #[test]
+    fn panel_driscoll_kraay_cov_params_matches_naive_parzen_and_quadratic_spectral() {
+        let ids: Vec<String> = (0..5).map(|t| t.to_string()).collect();
+        let time = GroupCodes::from_labels(&ids);
+        let x_values = [1.0, -2.0, 0.5, 3.0, -1.5];
+        let residuals = [0.7, 1.1, -0.4, 0.9, 2.0];
+        let x = Mat::from_fn(5, 1, |i, _| x_values[i]);
+        let xtx_inv = Mat::from_fn(1, 1, |_, _| 1.0);
+        let xi: Vec<f64> = x_values
+            .iter()
+            .zip(&residuals)
+            .map(|(x, e)| x * e)
+            .collect();
+        let scale = 5.0 / 4.0 * (4.0 / (5.0 - 1.0));
+
+        let integers = [0.0, 1.0, 2.0, 3.0, 4.0];
+        let cases = integers
+            .map(|bandwidth| (HacKernel::Parzen, bandwidth))
+            .into_iter()
+            .chain(
+                integers
+                    .into_iter()
+                    .chain([0.5, 2.5, 3.75])
+                    .map(|bandwidth| (HacKernel::QuadraticSpectral, bandwidth)),
+            );
+        for (kernel, bandwidth) in cases {
+            let last_lag = match kernel {
+                HacKernel::QuadraticSpectral if bandwidth > 0.0 => 4,
+                _ => bandwidth as usize,
+            };
+            let mut meat: f64 = xi.iter().map(|v| v * v).sum();
+            for l in 1..=last_lag {
+                let gamma: f64 = (l..5).map(|t| xi[t] * xi[t - l]).sum();
+                meat += 2.0 * hand_weight(kernel, l, bandwidth) * gamma;
+            }
+
+            let cov = panel_driscoll_kraay_cov_params(
+                &x, &residuals, &xtx_inv, &time, 1, kernel, bandwidth,
+            );
+
+            let expected = scale * meat;
+            assert!(
+                (*cov.get(0, 0) - expected).abs() < 1e-12 * expected.abs().max(1.0),
+                "{kernel:?} bandwidth={bandwidth}: got {}, expected {expected}",
+                *cov.get(0, 0)
+            );
+        }
+    }
+
+    // ── resolve_dk_bandwidth ───────────────────────────────────────────────
+
+    #[test]
+    fn resolve_dk_bandwidth_accepts_the_closed_range_up_to_t_minus_1() {
+        for kernel in [
+            HacKernel::Bartlett,
+            HacKernel::Parzen,
+            HacKernel::QuadraticSpectral,
+        ] {
+            for bandwidth in [0.0, 2.0, 5.0] {
+                assert_eq!(
+                    resolve_dk_bandwidth(kernel, Some(bandwidth), 6),
+                    Ok(bandwidth)
+                );
+            }
+            // `-0.0`は`0.0`として返す。
+            let zero = resolve_dk_bandwidth(kernel, Some(-0.0), 6).unwrap();
+            assert!(zero == 0.0 && zero.is_sign_positive());
+            // 省略時は`floor(4*(6/100)^(2/9))`。
+            assert_eq!(resolve_dk_bandwidth(kernel, None, 6), Ok(2.0));
+            for bandwidth in [-1.0, 6.0, f64::INFINITY, f64::NEG_INFINITY] {
+                assert_eq!(
+                    resolve_dk_bandwidth(kernel, Some(bandwidth), 6),
+                    Err(PanelError::InvalidDkBandwidth { bandwidth, t: 6 })
+                );
+            }
+            assert!(matches!(
+                resolve_dk_bandwidth(kernel, Some(f64::NAN), 6),
+                Err(PanelError::InvalidDkBandwidth { .. })
+            ));
+        }
+    }
+
+    /// 非整数はQSだけが受ける。Bartlett・Parzenは、範囲外の非整数も「整数でない」と報告する。
+    #[test]
+    fn resolve_dk_bandwidth_accepts_a_fraction_only_for_quadratic_spectral() {
+        for bandwidth in [0.5, 2.5, 4.999] {
+            assert_eq!(
+                resolve_dk_bandwidth(HacKernel::QuadraticSpectral, Some(bandwidth), 6),
+                Ok(bandwidth)
+            );
+        }
+        for kernel in [HacKernel::Bartlett, HacKernel::Parzen] {
+            for bandwidth in [0.5, 2.5, 5.5, -1.5] {
+                assert_eq!(
+                    resolve_dk_bandwidth(kernel, Some(bandwidth), 6),
+                    Err(PanelError::DkBandwidthNotInteger { bandwidth })
+                );
+            }
+        }
+        // 上限は`t - 1`で、`t - 1`と`t`の間の非整数はQSでも範囲外。
+        assert_eq!(
+            resolve_dk_bandwidth(HacKernel::QuadraticSpectral, Some(5.5), 6),
+            Err(PanelError::InvalidDkBandwidth {
+                bandwidth: 5.5,
+                t: 6
+            })
+        );
     }
 }

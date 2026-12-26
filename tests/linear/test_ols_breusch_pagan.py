@@ -21,7 +21,6 @@ from __future__ import annotations
 import dataclasses
 import json
 from functools import partial
-from pathlib import Path
 
 import _error_expectations as msgs
 import numpy as np
@@ -29,7 +28,7 @@ import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _error_expectations import escaped, fully_qualified_type_name
 from _errors import approx_param, raises_error
 from _helpers import (
@@ -45,7 +44,6 @@ from econometricsmodels import (
     BreuschPaganTestResult,
     DiagnosticResult,
     ErrorCode,
-    IVOptions,
     OLSOptions,
 )
 from statsmodels.stats.diagnostic import het_breuschpagan
@@ -55,8 +53,6 @@ from benchmark.linear.constants import (
     BP_WOOLDRIDGE_CASES,
 )
 from benchmark.linear.datasets import resolve_bp_case
-
-FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 REF_RTOL = TOLERANCES["ols_breusch_pagan_reference"]["rtol"]
 REF_ATOL = TOLERANCES["ols_breusch_pagan_reference"]["atol"]
@@ -72,16 +68,16 @@ _cc_close = partial(assert_close, rtol=CC_RTOL, atol=CC_ATOL)
 _cc_close_p = partial(assert_close, rtol=CC_RTOL, atol=CC_ATOL_P)
 
 # 教科書の公表値（Wooldridge, Introductory Econometrics, 例8.4）。小数2桁の丸めなので
-# 絶対誤差0.005で比較する。
+# 絶対誤差（`TOLERANCES["ols_breusch_pagan"]["atol_textbook"]`）で比較する。
 TEXTBOOK_HPRICE1 = {
     "hprice1": {"lm": 14.09, "f": 5.34},
     "hprice1_log": {"lm": 4.22, "f": 1.41},
 }
-TEXTBOOK_ATOL = 0.005
 
 # 合成データのケースのうち、補助回帰から除かれる変数が決まっているもの。
 SYNTHETIC_EXPECTED_DROPPED = {
     "baseline_constant_and_duplicate": ["one", "x1_copy"],
+    "baseline_near_dependent": ["x1_near"],
 }
 
 
@@ -113,13 +109,13 @@ def _fit_wooldridge_case(name: str, load_wooldridge):
 
 @pytest.fixture(scope="module")
 def reference() -> dict:
-    return json.loads((FIXTURES_DIR / "ols_breusch_pagan.json").read_text())
+    return json.loads((BENCHMARKS_DIR / "ols_breusch_pagan.json").read_text())
 
 
 @pytest.fixture(scope="module")
 def crosscheck() -> dict:
     return json.loads(
-        (FIXTURES_DIR / "ols_breusch_pagan_crosscheck.json").read_text()
+        (BENCHMARKS_DIR / "ols_breusch_pagan_crosscheck.json").read_text()
     )
 
 
@@ -176,6 +172,62 @@ def test_statistic_can_be_given_as_the_second_positional_argument(baseline):
     assert fitted.breusch_pagan_test(
         variables=None, statistic="f"
     ) == fitted.breusch_pagan_test(statistic="f")
+
+
+def test_studentize_defaults_to_true(baseline):
+    fitted = baseline.fit()
+    assert fitted.breusch_pagan_test() == fitted.breusch_pagan_test(
+        studentize=True
+    )
+
+
+def test_studentize_false_changes_only_the_lm_statistic(baseline):
+    """元のBreusch-Pagan版（`ESS / 2`）はLM統計量だけが変わる。F版・自由度・補助回帰の項は
+    `studentize`に依らない。"""
+    fitted = baseline.fit()
+    koenker = fitted.breusch_pagan_test()
+    original = fitted.breusch_pagan_test(studentize=False)
+
+    assert original.distribution == "chi2"
+    assert original.df_denom is None
+    assert original.df == koenker.df
+    assert original.aux_terms == koenker.aux_terms
+    assert original.dropped_terms == koenker.dropped_terms
+    assert original.statistic != koenker.statistic
+    assert original.p_value != koenker.p_value
+    assert 0.0 <= original.p_value <= 1.0
+
+    f_koenker = fitted.breusch_pagan_test(statistic="f")
+    f_original = fitted.breusch_pagan_test(statistic="f", studentize=False)
+    assert f_original == f_koenker
+
+
+def test_studentize_false_matches_half_the_explained_sum_of_squares(baseline):
+    """`LM = ESS / 2`を、`u^2 / mean(u^2)`の補助回帰から独立に組み立てる
+    （statsmodels・Rとの照合とは別の、定義そのものの確認）。"""
+    fitted = baseline.fit()
+    df, x_cols = _synthetic("baseline")
+    resid = fitted.residuals.to_numpy()
+    y_aux = resid**2 / np.mean(resid**2)
+    exog = sm.add_constant(df.select(x_cols).to_numpy())
+    aux = sm.OLS(y_aux, exog).fit()
+
+    res = fitted.breusch_pagan_test(studentize=False)
+    _ref_close(res.statistic, aux.ess / 2.0, "ess/2")
+
+
+@pytest.mark.parametrize("scale", [1e-4, 1e4])
+def test_studentize_false_is_invariant_to_the_scale_of_y(scale):
+    """`u`を定数倍しても`u^2 / mean(u^2)`は変わらないので、LM統計量も変わらない。"""
+    df, x_cols = _synthetic("baseline")
+    base = OLS(df, y="y", x=x_cols).fit()
+    rescaled = OLS(df.with_columns(pl.col("y") * scale), y="y", x=x_cols).fit()
+
+    _ref_close(
+        rescaled.breusch_pagan_test(studentize=False).statistic,
+        base.breusch_pagan_test(studentize=False).statistic,
+        "scale",
+    )
 
 
 def test_variables_default_to_the_model_independent_variables(baseline):
@@ -325,8 +377,14 @@ def test_result_is_invariant_to_scale_and_location_of_the_variables():
 
     assert res.df == base.df
     _cc_close(res.statistic, base.statistic, "statistic")
-    # 残差自体が丸め誤差の分だけ変わるため、p値は少し緩く比較する。
-    assert res.p_value == pytest.approx(base.p_value, rel=1e-6)
+    # 残差自体が丸め誤差の分だけ変わるため、p値は統計量より緩く比較する。
+    assert_close(
+        res.p_value,
+        base.p_value,
+        "p_value",
+        rtol=TOLERANCES["ols_breusch_pagan"]["rtol_invariance_p_value"],
+        atol=0.0,
+    )
 
 
 def test_result_is_invariant_to_variable_order_and_scale_of_y(baseline):
@@ -424,6 +482,17 @@ def test_none_statistic_raises_type_error(baseline):
     """`statistic`に`None`は渡せない（既定は`"lm"`。`variables`と違い`None`は無効）。"""
     with pytest.raises(TypeError):
         baseline.fit().breusch_pagan_test(statistic=None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("studentize", [1, 0, "yes", None, 1.0])
+def test_non_bool_studentize_raises_type_error(baseline, studentize):
+    with pytest.raises(TypeError, match="studentize"):
+        baseline.fit().breusch_pagan_test(studentize=studentize)  # type: ignore[arg-type]
+
+
+def test_studentize_cannot_be_given_as_a_positional_argument(baseline):
+    with pytest.raises(TypeError):
+        baseline.fit().breusch_pagan_test(None, "lm", False)  # type: ignore[misc]
 
 
 def test_unknown_statistic_raises_validation_error(baseline):
@@ -595,39 +664,15 @@ def test_sample_size_is_checked_against_the_variables_that_remain_after_dropping
         )
 
 
-def test_result_without_training_data_raises_validation_error():
-    """`IVResults.first_stage()`が返す`OLSResults`は単一のソースDataFrameを持たず、
-    変数を再抽出できない（`white_test()`と同じ）。"""
-    rng = np.random.default_rng(3)
-    n = 120
-    z1, z2, x1 = rng.normal(size=(3, n))
-    endog = 0.7 * z1 + 0.4 * z2 + 0.3 * x1 + rng.normal(size=n)
-    y = 1.0 + 0.5 * endog + 0.2 * x1 + rng.normal(size=n)
-    df = pl.DataFrame({"y": y, "endog1": endog, "x1": x1, "z1": z1, "z2": z2})
-    from econometricsmodels import IV
-
-    res = IV(
-        df,
-        y="y",
-        x_endog=["endog1"],
-        x_exog=["x1"],
-        instruments=["z1", "z2"],
-        options=IVOptions(),
-    ).fit()
-    first_stage = res.first_stage()["endog1"]
-
-    with raises_error(
-        ErrorCode.TRAINING_DATA_NOT_RETAINED, method="breusch_pagan_test"
-    ):
-        first_stage.breusch_pagan_test()
-
-
 # ── ComputationError ────────────────────────────────────────────────
 
 
-def test_variable_that_overflows_when_scaled_raises_computation_error():
-    """定数ではない列でも、標準化で分散が非有限になると`ComputationError`。
-    同じ大きさの定数列は`ValidationError`（定数かどうかが境界）。"""
+@pytest.mark.parametrize(
+    "scale", [1e200, 1e-200], ids=["too_large", "too_small"]
+)
+def test_variable_outside_the_magnitude_window_is_rejected(scale):
+    """検定に使う列も、`fit()`の列と同じ大きさの窓の外なら、上側も下側も`ValidationError`
+    （標準化で分散が溢れる・潰れる前に、列そのものを拒否する）。同じ大きさの定数列も同じ。"""
     rng = np.random.default_rng(1)
     n = 60
     x = rng.normal(size=n)
@@ -635,20 +680,20 @@ def test_variable_that_overflows_when_scaled_raises_computation_error():
         {
             "y": 1.0 + x + rng.normal(size=n),
             "x": x,
-            "big": x * 1e200,
-            "big_const": np.full(n, 1e200),
+            "scaled": x * scale,
+            "scaled_const": np.full(n, scale),
         }
     )
     fitted = OLS(df, y="y", x=["x"]).fit()
 
-    with raises_error(
-        ErrorCode.DIAGNOSTIC_VARIABLE_DEGENERATE, test="BREUSCH_PAGAN"
-    ):
-        fitted.breusch_pagan_test(variables=["big"])
-    with raises_error(
-        ErrorCode.DIAGNOSTIC_VARIABLES_CONSTANT, test="BREUSCH_PAGAN"
-    ):
-        fitted.breusch_pagan_test(variables=["big_const"])
+    for column in ("scaled", "scaled_const"):
+        with raises_error(
+            ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE,
+            column=column,
+            argument="variables",
+            data_argument="data",
+        ):
+            fitted.breusch_pagan_test(variables=[column])
 
 
 def test_auxiliary_regression_that_fits_exactly_raises_computation_error():
@@ -667,24 +712,46 @@ def test_auxiliary_regression_that_fits_exactly_raises_computation_error():
         fitted.breusch_pagan_test(variables=["e2"])
 
 
-def test_collinear_but_not_identical_variables_raise_computation_error():
-    """定数と完全に同一な列だけを除く。`2 * x1`のように同一ではない共線列は
-    除かれず、補助回帰が特異になる（`fit()`と同じく共線は`ComputationError`）。"""
+def test_collinear_but_not_identical_variables_are_dropped():
+    """定数と完全に同一な列に加え、`2 * x1`のように同一ではない共線列も、列順で後ろの
+    ものを除いて続行する（`dropped_terms`に載る。`x1`だけの検定と同じ結果）。"""
     df, _ = _synthetic("baseline")
     df = df.with_columns((pl.col("x1") * 2.0).alias("x1_double"))
     fitted = OLS(df, y="y", x=["x1"]).fit()
 
+    result = fitted.breusch_pagan_test(variables=["x1", "x1_double"])
+    only_x1 = fitted.breusch_pagan_test(variables=["x1"])
+
+    assert result.aux_terms == ["const", "x1"]
+    assert result.dropped_terms == ["x1_double"]
+    assert result.df == 1
+    _ref_close(result.statistic, only_x1.statistic, "lm")
+
+
+def test_columns_just_above_the_tolerance_are_kept_and_can_still_fail():
+    """共通の列に相対1.5e-7の変動を足した60列は、どれも先の列の線形結合とみなす許容誤差
+    （1e-7）を超えるので除かれない。まとまると列を単位ノルムに揃えた条件数が上限を超え、
+    補助回帰の失敗（`ComputationError`）になる。従属列の除外は、条件数の上限を必ず通すものではない。"""
+    rng = np.random.default_rng(4)
+    n = 400
+    base = rng.normal(size=n)
+    columns = {f"v{i}": base + 1.5e-7 * rng.normal(size=n) for i in range(60)}
+    df = pl.DataFrame(
+        {"y": rng.normal(size=n), "x": rng.normal(size=n), **columns}
+    )
+    fitted = OLS(df, y="y", x=["x"]).fit()
+
     with raises_error(
-        ErrorCode.DESIGN_MATRIX_SINGULAR,
+        ErrorCode.MATRIX_NEAR_SINGULAR,
         stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
         test="BREUSCH_PAGAN",
     ):
-        fitted.breusch_pagan_test(variables=["x1", "x1_double"])
+        fitted.breusch_pagan_test(variables=list(columns))
 
 
-def test_full_set_of_dummies_without_intercept_raises_computation_error():
+def test_full_set_of_dummies_drops_the_dependent_dummy():
     """全カテゴリのダミー（和が定数列）を`Z`にすると補助回帰の定数と共線になる。
-    重複・定数列の除外では取れないため`ComputationError`にする（`white_test()`と同じ制限）。"""
+    列順で後ろのダミー（`d3`）を除いて続行する（`white_test()`と同じ扱い）。"""
     rng = np.random.default_rng(5)
     n = 90
     group = np.arange(n) % 3
@@ -699,12 +766,11 @@ def test_full_set_of_dummies_without_intercept_raises_computation_error():
     )
     fitted = OLS(df, y="y", x=["x1"]).fit()
 
-    with raises_error(
-        ErrorCode.DESIGN_MATRIX_SINGULAR,
-        stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
-        test="BREUSCH_PAGAN",
-    ):
-        fitted.breusch_pagan_test(variables=["d1", "d2", "d3"])
+    result = fitted.breusch_pagan_test(variables=["d1", "d2", "d3"])
+
+    assert result.aux_terms == ["const", "d1", "d2"]
+    assert result.dropped_terms == ["d3"]
+    assert result.df == 2
 
 
 # ── 主リファレンス（statsmodels `het_breuschpagan`）との数値照合 ───────
@@ -720,6 +786,22 @@ def _check_against(fitted, variables, ref: dict, label: str) -> None:
     _ref_close_p(f.p_value, ref["f_p_value"], f"{label}/f_p_value")
     assert lm.df == ref["df"], f"{label}/df"
     assert fitted.n_obs == ref["n_obs"], f"{label}/n_obs"
+
+    # 元のBreusch-Pagan版（`robust=False`）。F版は`studentize`に依らない。
+    original = fitted.breusch_pagan_test(
+        variables=variables, statistic="lm", studentize=False
+    )
+    f_original = fitted.breusch_pagan_test(
+        variables=variables, statistic="f", studentize=False
+    )
+    _ref_close(original.statistic, ref["lm_original"], f"{label}/lm_original")
+    _ref_close_p(
+        original.p_value,
+        ref["lm_original_p_value"],
+        f"{label}/lm_original_p_value",
+    )
+    assert original.df == ref["df"], f"{label}/df_original"
+    assert f_original == f, f"{label}/f_original"
 
 
 @pytest.mark.parametrize("case", list(BP_SYNTHETIC_CASES))
@@ -759,6 +841,8 @@ def test_heteroskedastic_variance_is_rejected_when_z_is_the_driving_variable():
 def test_wooldridge_matches_statsmodels(reference, load_wooldridge, case):
     fitted, variables = _fit_wooldridge_case(case, load_wooldridge)
     _check_against(fitted, variables, reference["wooldridge"][case], case)
+    # どの実データのケースも`Z`に定数列・重複列を含まないので、除かれる項は無い。
+    assert fitted.breusch_pagan_test(variables=variables).dropped_terms == []
 
 
 @pytest.mark.parametrize("case", list(TEXTBOOK_HPRICE1))
@@ -768,12 +852,16 @@ def test_hprice1_matches_the_textbook_values(load_wooldridge, case):
     fitted, variables = _fit_wooldridge_case(case, load_wooldridge)
     expected = TEXTBOOK_HPRICE1[case]
 
-    assert fitted.breusch_pagan_test(
-        variables=variables, statistic="lm"
-    ).statistic == (pytest.approx(expected["lm"], abs=TEXTBOOK_ATOL))
-    assert fitted.breusch_pagan_test(
-        variables=variables, statistic="f"
-    ).statistic == (pytest.approx(expected["f"], abs=TEXTBOOK_ATOL))
+    for statistic in ("lm", "f"):
+        assert_close(
+            fitted.breusch_pagan_test(
+                variables=variables, statistic=statistic
+            ).statistic,
+            expected[statistic],
+            f"{case}/{statistic}",
+            rtol=0.0,
+            atol=TOLERANCES["ols_breusch_pagan"]["atol_textbook"],
+        )
 
 
 def test_smallest_sample_matches_statsmodels():
@@ -818,6 +906,18 @@ def _check_against_r(fitted, variables, ref: dict, label: str) -> None:
     assert f.df == ref["f_df_num"], f"{label}/f_df_num"
     assert f.df_denom == ref["f_df_denom"], f"{label}/f_df_denom"
     assert fitted.n_obs == ref["n_obs"], f"{label}/n_obs"
+
+    # `bptest(studentize = FALSE)`（元のBreusch-Pagan版）。
+    original = fitted.breusch_pagan_test(
+        variables=variables, statistic="lm", studentize=False
+    )
+    _cc_close(original.statistic, ref["lm_original"], f"{label}/lm_original")
+    _cc_close_p(
+        original.p_value,
+        ref["lm_original_p_value"],
+        f"{label}/lm_original_p_value",
+    )
+    assert original.df == ref["df"], f"{label}/df_original"
 
 
 @pytest.mark.parametrize("case", list(BP_SYNTHETIC_CASES))

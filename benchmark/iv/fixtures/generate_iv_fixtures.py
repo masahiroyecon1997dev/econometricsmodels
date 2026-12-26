@@ -13,6 +13,9 @@
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのCSVを読む
 （`benchmark/iv/freeze.py`参照）。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`iv_cov.json`に書き出す。
+行列の出どころ: linearmodels `IV2SLS`の`res.cov`（標準誤差の2乗が対角に並ぶ行列そのもの）。
+
 使用例（リポジトリルートから）:
     python -m benchmark.iv.fixtures.generate_iv_fixtures
 """
@@ -31,17 +34,21 @@ from benchmark.common import (
     group_by_dataset_source,
     imbalanced_cluster_groups,
     run_fixture_cli,
+    two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
     CONFIDENCE_LEVEL_NON_DEFAULT,
     LINEARMODELS_COV_TYPES,
 )
 from benchmark.iv.datasets import (
     MULTI_ENDOG_SCENARIOS,
+    NO_INTERCEPT_SCENARIOS,
     NUMERIC_SCENARIOS,
     THREE_ENDOG_INSTRUMENTS,
     THREE_ENDOG_X_ENDOG,
@@ -50,38 +57,6 @@ from benchmark.iv.datasets import (
     scenario_x_exog,
 )
 from benchmark.iv.references.linearmodels_ref import run
-
-# include_intercept=False（切片なし）のシナリオ。キーが`fixtures["no_intercept"]`
-# 直下のシナリオ名。generate_iv_gmm_fixtures.py・クロスチェック側
-# （generate_iv_crosscheck_fixtures.py等）もここをimportして単一の定義元にする。
-# x_exog_emptyは`x_exog=[]`かつ切片なしで、弱操作変数診断の制限モデルが
-# 回帰変数0個になる退化ケース（`engine/src/iv/CLAUDE.md`参照）。
-NO_INTERCEPT_SCENARIOS: dict[str, dict] = {
-    "baseline": {
-        "dataset": "baseline",
-        "x_exog": ["x1"],
-        "x_endog": ["endog1"],
-        "instruments": ["z1", "z2"],
-    },
-    "just_identified": {
-        "dataset": "just_identified",
-        "x_exog": ["x1"],
-        "x_endog": ["endog1"],
-        "instruments": ["z1"],
-    },
-    "x_exog_empty": {
-        "dataset": "baseline",
-        "x_exog": [],
-        "x_endog": ["endog1"],
-        "instruments": ["z1", "z2"],
-    },
-    "multi_endog": {
-        "dataset": "baseline_multi_endog",
-        "x_exog": ["x1"],
-        "x_endog": ["endog1", "endog2"],
-        "instruments": ["z1", "z2", "z3"],
-    },
-}
 
 
 def build_fixtures() -> dict:
@@ -140,8 +115,8 @@ def build_fixtures() -> dict:
             # `TwoSlsEstimator`の第一段階回帰（`x_exog=[]`・instruments=1本・G=2の
             # クラスターロバストF検定）が`ComputationError`（"near-singular"）を
             # 返すバグが発覚したが、原因（`without_baked_in_intercept`未導入による
-            # `k_constant`取り違え）は判明・修正済み（`engine/src/iv/CLAUDE.md`
-            # 「修正済み」参照）。修正後にフィクスチャ化した。
+            # `k_constant`取り違え）は判明・修正済み（`docs/spec/iv-spec.md`
+            # 3.7節参照）。修正後にフィクスチャ化した。
 
     # 複数内生変数（k_endog>=2）の成功パス確認。fixtures["multi_endog"][シナリオ]
     # [cov_type]。x_exog=['x1']・x_endog=['endog1', 'endog2']・instruments=
@@ -185,23 +160,23 @@ def build_fixtures() -> dict:
         fixtures["card"][cov_type] = run(
             dataset="card",
             x_exog_cols=CARD_X_EXOG,
-            x_endog_cols=["educ"],
-            instrument_cols=["nearc2", "nearc4"],
+            x_endog_cols=CARD_X_ENDOG,
+            instrument_cols=CARD_INSTRUMENTS,
             cov_type=cov_type,
             dataset_source="wooldridge",
-            y_col="lwage",
+            y_col=CARD_Y,
         )
 
     # 実データのグループ列（居住地域、9グループ・不均衡）でのクラスターロバストSE。
     fixtures["card"]["cluster"] = run(
         dataset="card",
         x_exog_cols=CARD_X_EXOG,
-        x_endog_cols=["educ"],
-        instrument_cols=["nearc2", "nearc4"],
+        x_endog_cols=CARD_X_ENDOG,
+        instrument_cols=CARD_INSTRUMENTS,
         cov_type="cluster",
         cluster=CARD_REGION_COLUMN,
         dataset_source="wooldridge",
-        y_col="lwage",
+        y_col=CARD_Y,
     )
 
     # 自由度1境界（df_resid=1ちょうど）の成功パス確認。
@@ -272,8 +247,8 @@ def build_fixtures() -> dict:
             "全cov_typeでComputationError）より緩いスケール差（x1*1e2, x2*1e-1）"
             "の成功パス（OLSの"
             "scale_variance_mildと同じ発想）。"
-            "cluster_g2（G=2境界の成功パス）は、`engine/src/iv/CLAUDE.md`"
-            "「修正済み」に記録の`k_constant`取り違えバグの修正後にフィクスチャ化"
+            "cluster_g2（G=2境界の成功パス）は、`docs/spec/iv-spec.md`"
+            "3.7節に記録の`k_constant`取り違えバグの修正後にフィクスチャ化"
             "した。"
             "baseline.confidence_levelはconfidence_level="
             f"{CONFIDENCE_LEVEL_NON_DEFAULT}（既定0.95以外）を全cov_type"
@@ -304,7 +279,8 @@ def build_fixtures() -> dict:
             "no_intercept（`include_intercept=False`、式に定数項`1`を含めない）は"
             "baseline・just_identified・x_exog_empty（`x_exog=[]`かつ切片なし、"
             "弱操作変数診断の制限モデルが回帰変数0個の退化ケース）・multi_endogの"
-            "4シナリオ×classical/hc0/hc1/hac（baselineのみ追加でcluster）。"
+            f"{len(NO_INTERCEPT_SCENARIOS)}シナリオ×classical/hc0/hc1/hac"
+            "（baselineのみ追加でcluster）。"
             "r_squared/adj_r_squaredは切片なしの"
             "非中心化の定義、f_statistic/f_p_valueは全係数が傾きとして検定される。"
         ),
@@ -354,13 +330,11 @@ def _run_cluster_case(
 def _run_cluster_g2_case() -> dict:
     """G=2境界の成功パス確認用（`tests/iv/test_iv_api.py::test_cluster_g2_boundary_
     succeeds_when_x_exog_is_empty`と同じ再現条件: `x_exog=[]`・`instruments`1本
-    ・行番号%2の疑似グループ、`engine/src/iv/CLAUDE.md`「修正済み」参照）。
+    ・行番号%2の疑似グループ、`docs/spec/iv-spec.md`3.7節参照）。
     """
     df = pl.read_csv(DATA_DIR / "iv_baseline_g2.csv")
     n = df.height
-    grouped = df.with_columns(
-        pl.Series("cluster_group", [str(i % 2) for i in range(n)])
-    )
+    grouped = df.with_columns(pl.Series("cluster_group", two_group_labels(n)))
     tmp_path = DATA_DIR / "iv_baseline_g2_cluster_tmp.csv"
     grouped.write_csv(tmp_path)
     try:
@@ -378,7 +352,11 @@ def _run_cluster_g2_case() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "iv.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "iv_cov.json",
+        cov_purpose=(
+            "linearmodels主リファレンスによる、2SLSの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャiv.jsonと同じケース。"
+        ),
     )

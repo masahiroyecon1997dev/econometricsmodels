@@ -1,7 +1,7 @@
 """Breusch-Pagan検定のクロスチェック用フィクスチャ（tests/fixtures/benchmarks/
 ols_breusch_pagan_crosscheck.json）を生成する。
 
-独立実装はR（`lmtest::bptest(studentize = TRUE)`＋同じ補助回帰のlm、
+独立実装はR（`lmtest::bptest(studentize = TRUE / FALSE)`＋同じ補助回帰のlm、
 `benchmark/linear/references/run_bp_crosscheck.R`）。主リファレンスのstatsmodels
 （`generate_ols_breusch_pagan_fixtures.py`）と同じケース定義
 （`benchmark/linear/constants.py`の`BP_*`）を使う。
@@ -24,6 +24,7 @@ from pathlib import Path
 
 from benchmark.common import (
     BENCHMARKS_DIR,
+    build_formula,
     load_frozen_dataset,
     run_fixture_cli,
 )
@@ -54,7 +55,7 @@ def _run_r_bp(csv_path: Path, model_formula: str, rhs: str) -> dict:
 def _run(case: dict, df, y_col: str, csv_path: Path) -> dict:
     df, x_cols, variables = resolve_bp_case(case, df)
     df.write_csv(csv_path)
-    formula = f"{y_col} ~ " + " + ".join(x_cols)
+    formula = build_formula(y_col, x_cols)
     if not case.get("include_intercept", True):
         formula += " - 1"
     return _run_r_bp(csv_path, formula, " + ".join(variables or x_cols))
@@ -85,7 +86,7 @@ def build_fixtures() -> dict:
     fixtures["_meta"] = {
         "method": "ols_breusch_pagan_crosscheck",
         "generated_at": datetime.now(UTC).isoformat(),
-        "reference": "R lmtest::bptest(studentize = TRUE) + lm",
+        "reference": "R lmtest::bptest(studentize = TRUE / FALSE) + lm",
         # 全ケースで同じRの環境で実行するため、代表として1ケース分の版情報を持つ。
         "r_version": meta["r_version"],
         "lmtest_version": meta["lmtest_version"],
@@ -94,6 +95,8 @@ def build_fixtures() -> dict:
             "補助回帰の変数に定数列・重複列をそのまま含めてもRのlmはエイリアスとして"
             "扱い、自由度はランクに基づく。切片なしのモデルの残差を使う場合も、"
             "補助回帰には定数を含める（bptestの既定）。"
+            "baseline_near_dependentのx1_nearは、x1とほぼ従属（相対1e-9）でRのlmが"
+            "許容誤差1e-7でエイリアスにする。"
         ),
     }
     return fixtures

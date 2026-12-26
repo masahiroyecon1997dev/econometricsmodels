@@ -6970,10 +6970,11 @@
     "method": "2sls",
     "purpose": "R（ivreg + sandwich）による、2SLSの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャiv_crosscheck.jsonと同じケース。",
     "source_fixture": "iv_crosscheck.json",
-    "generated_at": "2026-10-31T03:38:59.670366+00:00",
+    "generated_at": "2026-12-04T11:38:21.097157+00:00",
     "r_version": "4.5.3",
     "ivreg_version": "0.6.8",
     "sandwich_version": "3.1.3",
-    "lmtest_version": "0.9.40"
+    "lmtest_version": "0.9.40",
+    "momentfit_version": "1.0.1"
   }
 }

@@ -19,7 +19,9 @@
 //! - `cov_params.rs`: cov_type別の共分散行列と推論の自由度、HACラグの解決、クラスター数の事前検証
 //! - `fit.rs`: `fit`の本体（検証順序・最小二乗・共分散・t検定・適合度・F検定のオーケストレーション）
 //! - `wald.rs`: 設計行列の末尾`q`列に対するWald検定（`wald_test_last_columns`）
+//! - `auxiliary.rs`: 推定量を作らない補助回帰（`AuxiliaryFit`。Wu-Hausman・REのハウスマン検定が使う）
 //! - `predict.rs`: `predict_new_data`
+//! - `predict_interval.rs`: `predict_intervals`（予測値の信頼区間・予測区間）
 
 use faer::Mat;
 
@@ -33,12 +35,14 @@ mod cov_type;
 mod fit;
 mod input;
 mod predict;
+mod predict_interval;
 mod wald;
 
 pub(crate) use auxiliary::AuxiliaryFit;
 pub use cov_type::CovType;
 pub use input::OlsInput;
 pub use predict::predict_new_data;
+pub use predict_interval::{ExtraVariance, PredictionIntervals, predict_intervals};
 
 /// OLSの推定結果。
 ///
@@ -100,6 +104,8 @@ pub struct OlsEstimator {
     /// 経験則による自動計算の結果）。`CovType::Hac`の`lags`はユーザー指定値のまま
     /// 変更しないため別フィールドで保持する。`Hac`以外では`None`。
     hac_lags_used: Option<usize>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
+    n_clusters: Option<usize>,
 }
 
 impl OlsEstimator {
@@ -327,6 +333,11 @@ impl OlsEstimator {
     /// 未指定時に経験則で自動計算した値）。`Hac`以外は`None`。
     pub fn hac_lags_used(&self) -> Option<usize> {
         self.hac_lags_used
+    }
+
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference()`は`G-1`）。`Cluster`以外は`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
     }
 
     /// F統計量の自由度`(分子, 分母)`。`f_statistic()`が`None`のときは`None`。

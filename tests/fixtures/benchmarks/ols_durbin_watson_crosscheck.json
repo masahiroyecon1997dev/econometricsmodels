@@ -1,0 +1,323 @@
+{
+  "synthetic": {
+    "baseline": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657,
+      "p_values": {
+        "exact": {
+          "greater": 0.96990711239867,
+          "less": 0.0300928876013298,
+          "two.sided": 0.0601857752026595
+        },
+        "normal": {
+          "greater": 0.96990711239867,
+          "less": 0.0300928876013298,
+          "two.sided": 0.0601857752026595
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_no_intercept": {
+      "n_obs": 500,
+      "statistic": 0.677786514343807,
+      "p_values": {
+        "exact": {
+          "greater": 3.0686542244438e-61,
+          "less": 1,
+          "two.sided": 6.1373084488876e-61
+        },
+        "normal": {
+          "greater": 1.25449783755255e-49,
+          "less": 1,
+          "two.sided": 2.50899567510509e-49
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_k1": {
+      "n_obs": 500,
+      "statistic": 1.83975891576904,
+      "p_values": {
+        "exact": {
+          "greater": 0.0359574825228773,
+          "less": 0.964042517477123,
+          "two.sided": 0.0719149650457545
+        },
+        "normal": {
+          "greater": 0.0359574825228773,
+          "less": 0.964042517477123,
+          "two.sided": 0.0719149650457545
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "small_n": {
+      "n_obs": 20,
+      "statistic": 1.28836242179818,
+      "p_values": {
+        "exact": {
+          "greater": 0.0488967871629272,
+          "less": 0.951103212837073,
+          "two.sided": 0.0977935743258545
+        },
+        "normal": {
+          "greater": 0.047363596370981,
+          "less": 0.952636403629019,
+          "two.sided": 0.094727192741962
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "high_variance": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657,
+      "p_values": {
+        "exact": {
+          "greater": 0.96990711239867,
+          "less": 0.0300928876013298,
+          "two.sided": 0.0601857752026595
+        },
+        "normal": {
+          "greater": 0.96990711239867,
+          "less": 0.0300928876013298,
+          "two.sided": 0.0601857752026595
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "heteroskedastic": {
+      "n_obs": 500,
+      "statistic": 2.14638808496167,
+      "p_values": {
+        "exact": {
+          "greater": 0.949379628162332,
+          "less": 0.0506203718376682,
+          "two.sided": 0.101240743675336
+        },
+        "normal": {
+          "greater": 0.949379628162332,
+          "less": 0.0506203718376682,
+          "two.sided": 0.101240743675336
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "autocorrelated": {
+      "n_obs": 500,
+      "statistic": 0.721111069479779,
+      "p_values": {
+        "exact": {
+          "greater": 7.78684186795921e-47,
+          "less": 1,
+          "two.sided": 1.55736837359184e-46
+        },
+        "normal": {
+          "greater": 7.78684186795921e-47,
+          "less": 1,
+          "two.sided": 1.55736837359184e-46
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "autocorrelated_no_intercept": {
+      "n_obs": 500,
+      "statistic": 0.416744635837282,
+      "p_values": {
+        "exact": {
+          "greater": 5.16307430538468e-109,
+          "less": 1,
+          "two.sided": 1.03261486107694e-108
+        },
+        "normal": {
+          "greater": 2.62688756869962e-70,
+          "less": 1,
+          "two.sided": 5.25377513739924e-70
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "moderate_multicollinearity": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657,
+      "p_values": {
+        "exact": {
+          "greater": 0.969907112398671,
+          "less": 0.0300928876013294,
+          "two.sided": 0.0601857752026589
+        },
+        "normal": {
+          "greater": 0.969907112398671,
+          "less": 0.0300928876013294,
+          "two.sided": 0.0601857752026589
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "high_condition_number": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657,
+      "p_values": {
+        "exact": {
+          "greater": 0.969907112398671,
+          "less": 0.0300928876013288,
+          "two.sided": 0.0601857752026575
+        },
+        "normal": {
+          "greater": 0.969907112398671,
+          "less": 0.0300928876013288,
+          "two.sided": 0.0601857752026575
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "scale_variance_mild": {
+      "n_obs": 500,
+      "statistic": 2.1678676428657,
+      "p_values": {
+        "exact": {
+          "greater": 0.969907112398671,
+          "less": 0.0300928876013288,
+          "two.sided": 0.0601857752026575
+        },
+        "normal": {
+          "greater": 0.969907112398671,
+          "less": 0.0300928876013288,
+          "two.sided": 0.0601857752026575
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "many_regressors": {
+      "n_obs": 500,
+      "statistic": 1.87780690208587,
+      "p_values": {
+        "exact": {
+          "greater": 0.0842310464469047,
+          "less": 0.915768953553095,
+          "two.sided": 0.168462092893809
+        },
+        "normal": {
+          "greater": 0.0842310464469047,
+          "less": 0.915768953553095,
+          "two.sided": 0.168462092893809
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "outlier_regressor": {
+      "n_obs": 500,
+      "statistic": 2.03734586863699,
+      "p_values": {
+        "exact": {
+          "greater": 0.662489460486561,
+          "less": 0.337510539513439,
+          "two.sided": 0.675021079026878
+        },
+        "normal": {
+          "greater": 0.662489460486561,
+          "less": 0.337510539513439,
+          "two.sided": 0.675021079026878
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    }
+  },
+  "wooldridge": {
+    "phillips": {
+      "n_obs": 56,
+      "statistic": 0.801482320651321,
+      "p_values": {
+        "exact": {
+          "greater": 1.48595252130838e-07,
+          "less": 0.999999851404748,
+          "two.sided": 2.97190504261676e-07
+        },
+        "normal": {
+          "greater": 1.49932487875528e-06,
+          "less": 0.999998500675121,
+          "two.sided": 2.99864975751057e-06
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest::dwtest",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "jsonlite_version": "2.0.0"
+      }
+    }
+  },
+  "_meta": {
+    "method": "ols_durbin_watson_crosscheck",
+    "generated_at": "2026-12-12T03:02:26.610967+00:00",
+    "reference": "R lmtest::dwtest",
+    "r_version": "R version 4.5.3 (2026-03-11)",
+    "lmtest_version": "0.9.40",
+    "jsonlite_version": "2.0.0",
+    "note": "p_values.exactはdwtest(exact = TRUE)、p_values.normalはexact = FALSE。*_no_interceptは切片なしのモデル。合成データは行順を時間順として扱い、wooldridge.phillipsはyear昇順に並べた時系列。"
+  }
+}

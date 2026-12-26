@@ -9,6 +9,7 @@ use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::ReInput;
 use crate::panel::re::input::ReCovType;
+use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::panel::re::transform::quasi_demean_transform;
 use crate::panel::re::variance::VarianceComponents;
@@ -51,7 +52,7 @@ fn two_way_hausman_matches_the_auxiliary_regression_reference_for_every_cov_type
     ];
     for (names, expected) in cases {
         for ((label, cov_type), want) in all_cov_types(&c.time).into_iter().zip(expected) {
-            let re = ReEstimator::fit(two_way_input(names), ReEffects::TwoWay, cov_type, 0.95)
+            let re = fit_re(two_way_input(names), ReEffects::TwoWay, cov_type, 0.95)
                 .unwrap_or_else(|e| panic!("{names:?} {label}: {e}"));
             assert_eq!(re.hausman_df(), Some(1), "{names:?} {label}");
             assert_rel(
@@ -114,7 +115,7 @@ fn two_way_hausman_with_several_tested_columns_matches_references() {
     ];
     for (names, df, rows) in cases {
         for ((label, cov_type), (stat, p)) in all_cov_types(&c.time).into_iter().zip(rows) {
-            let re = ReEstimator::fit(two_way_input(names), ReEffects::TwoWay, cov_type, 0.95)
+            let re = fit_re(two_way_input(names), ReEffects::TwoWay, cov_type, 0.95)
                 .unwrap_or_else(|e| panic!("{names:?} {label}: {e}"));
             let tag = format!("{names:?} {label}");
             assert_eq!(re.hausman_df(), Some(df), "{tag}");
@@ -151,9 +152,9 @@ fn re_estimator_fit_hausman_matches_plm_aux_on_balanced_panel() {
 }
 
 #[test]
-fn re_estimator_fit_hausman_is_close_to_plm_aux_on_unbalanced_panel() {
-    // 不均衡パネルでは`plm`と分散成分（σ_u²）の推定式が僅かに異なる（`linearmodels`準拠の
-
+fn re_estimator_fit_hausman_matches_plm_aux_on_unbalanced_panel() {
+    // 不均衡パネルでもSwamy-Arora分散成分が`plm`のトレース形（`dfcor = 3`）と一致するため、
+    // 補助回帰の値も1e-9で一致する。
     // R: `plm::phtest(y ~ x1 + x2, data, method = "aux")`
     //   chisq = 0.60715047844214221, p = 0.73817434737945442, df = 2
     let re = ReEstimator::fit(
@@ -165,8 +166,8 @@ fn re_estimator_fit_hausman_is_close_to_plm_aux_on_unbalanced_panel() {
     .unwrap();
 
     assert_eq!(re.hausman_df(), Some(2));
-    assert!((re.hausman_statistic().unwrap() - 0.607_150_478_442_142_2).abs() < 5e-2);
-    assert!((re.hausman_p_value().unwrap() - 0.738_174_347_379_454_4).abs() < 5e-2);
+    assert!((re.hausman_statistic().unwrap() - 0.607_150_478_442_142_2).abs() < 1e-9);
+    assert!((re.hausman_p_value().unwrap() - 0.738_174_347_379_454_4).abs() < 1e-9);
 }
 
 #[test]
@@ -212,8 +213,9 @@ fn re_estimator_fit_hausman_matches_manual_auxiliary_regression() {
 #[test]
 fn re_estimator_fit_hausman_matches_fresh_within_transform_exactly() {
     // `re_hausman_test`の`X̃`は内部FEのwithin変換済み設計行列を再利用する。RE本体の入力に
-    // within変換をかけ直して組んだ補助回帰（`manual_hausman_aux`、列順も同じ）と
-    // ビット単位で一致する（不均衡パネル・2傾き）。
+    // within変換をかけ直して組んだ補助回帰（`manual_hausman_aux`、列順も同じ）と一致する
+    // （不均衡パネル・2傾き）。設計行列は同じ値で、classicalは`Q`を組み立てずにHouseholder列から
+    // `Q'y`・残差を求めるので、丸め誤差の範囲（相対`1e-12`）で一致する。
     let re = ReEstimator::fit(
         hausman_two_slope_input(None),
         ReEffects::OneWay,
@@ -223,5 +225,44 @@ fn re_estimator_fit_hausman_matches_fresh_within_transform_exactly() {
     .unwrap();
     let aux = manual_hausman_aux(re.input(), CovType::Classical);
     let (f_stat, _) = aux.wald_test_last_columns(2).unwrap();
-    assert_eq!(re.hausman_statistic(), Some(2.0 * f_stat));
+    let expected = 2.0 * f_stat;
+    let got = re.hausman_statistic().unwrap();
+    assert!(
+        (got - expected).abs() <= 1e-12 * expected.abs(),
+        "{got} vs {expected}"
+    );
+}
+
+#[test]
+fn re_estimator_fit_hausman_with_a_time_invariant_regressor_matches_the_manual_auxiliary_regression()
+ {
+    // 時間不変の列`z`を含む入力。補助回帰の`X*`には`z`も入り、`X̃`は時間変化のある`x1`・`x2`だけ。
+    // `X*`・`X̃`は`estimator.input()`の列を借りて渡すので、列の対応が崩れていないことを、
+    // 準偏差変換・within変換を自前で組んだ補助回帰（`OlsEstimator`、`Q`あり）との一致で確かめる。
+    let input = time_invariant_input(&["z", "x1", "x2"]);
+    let re = ReEstimator::fit(input, ReEffects::OneWay, ReCovType::Classical, 0.95).unwrap();
+    let input = re.input();
+    let VarianceComponents {
+        sigma2_eps,
+        sigma2_u,
+        ..
+    } = swamy_arora_variance_components(input, ReEffects::OneWay, 0.95).unwrap();
+    let (_, y_star, x_star) = quasi_demean_transform(input, sigma2_eps, sigma2_u);
+    let entity = input.entity_codes().clone();
+    let theta = vec![1.0; entity.n_groups()];
+    let mut columns = x_star;
+    for j in [1, 2] {
+        columns.push(quasi_demean_column(&input.x()[j], &entity, &theta));
+    }
+    let names = ["z", "x1", "x2", "x1_w", "x2_w"].map(String::from).to_vec();
+    let aux_input = OlsInput::from_columns(&y_star, &columns, names, true, "y".into()).unwrap();
+    let aux = OlsEstimator::fit(aux_input, CovType::Classical, 0.95).unwrap();
+    let (f_stat, _) = aux.wald_test_last_columns(2).unwrap();
+
+    assert_eq!(re.hausman_df(), Some(2));
+    let (got, expected) = (re.hausman_statistic().unwrap(), 2.0 * f_stat);
+    assert!(
+        (got - expected).abs() <= 1e-10 * expected.abs(),
+        "{got} vs {expected}"
+    );
 }

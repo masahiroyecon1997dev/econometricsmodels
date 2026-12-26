@@ -81,14 +81,14 @@ fn noise_free_separation_input() -> TobitInput {
     .unwrap()
 }
 
-/// `fit`は非収束（`raise_on_non_convergence=false`）でも常に打ち切り点のHessianから
+/// （`σ→0`の退化のとき）`fit`は非収束（`raise_on_non_convergence=false`）でも常に打ち切り点のHessianから
 /// `cov_params`を計算しようとするため、その打ち切り点でHessianが特異なら
-/// `MleError::SingularHessian`が返る（最適化自体は成功したが、SE計算のための逆行列計算が
-/// 失敗するケース。設計行列`X`自体の特異性（`SingularDesignMatrix`、最適化前に発生）とは
+/// `MleError::LikelihoodUnbounded`が返る（最適化自体は成功したが、SE計算のための逆行列計算が
+/// 失敗するケース（退化が原因なので`LikelihoodUnbounded`に置き換える）。設計行列`X`自体の特異性（`SingularDesignMatrix`、最適化前に発生）とは
 /// 異なるエラー経路）。`noise_free_separation_input`は`σ→0`に退化するので、`max_iter`を
 /// 小さくした打ち切り点で実際にこれが起きる。
 #[test]
-fn fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_truncated_point() {
+fn fit_replaces_the_covariance_failure_with_likelihood_unbounded_at_truncated_point() {
     let input = noise_free_separation_input();
     let result = TobitEstimator::fit(
         input,
@@ -102,7 +102,7 @@ fn fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_trunc
         },
     );
     assert!(
-        matches!(result, Err(MleError::SingularHessian)),
+        matches!(result, Err(MleError::LikelihoodUnbounded)),
         "{result:?}"
     );
 }
@@ -115,7 +115,7 @@ fn fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_trunc
 /// 「cov_type分岐ごとのエラー伝播`?`」のギャップパターンを
 /// Tobitでも確認する（`cargo llvm-cov`で発覚）。
 #[test]
-fn fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_truncated_point_with_hc0_and_hc1()
+fn fit_replaces_the_covariance_failure_with_likelihood_unbounded_at_truncated_point_with_hc0_and_hc1()
  {
     for cov_type in [CovType::Hc0, CovType::Hc1] {
         let result = TobitEstimator::fit(
@@ -130,7 +130,7 @@ fn fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_trunc
             },
         );
         assert!(
-            matches!(result, Err(MleError::SingularHessian)),
+            matches!(result, Err(MleError::LikelihoodUnbounded)),
             "cov_type={cov_type:?}, result={result:?}"
         );
     }
@@ -139,8 +139,7 @@ fn fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_trunc
 /// `cluster_cov_params`（`Cluster`）も同じ理由で`SingularHessian`が伝播するはず
 /// （上記テストのdocコメント参照）。
 #[test]
-fn fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_truncated_point_with_cluster()
- {
+fn fit_replaces_the_covariance_failure_with_likelihood_unbounded_at_truncated_point_with_cluster() {
     let groups: Vec<String> = (0..120).map(|i| format!("g{}", i % 4)).collect();
     let result = TobitEstimator::fit(
         noise_free_separation_input(),
@@ -156,7 +155,7 @@ fn fit_returns_singular_hessian_error_when_cov_params_computation_fails_at_trunc
         },
     );
     assert!(
-        matches!(result, Err(MleError::SingularHessian)),
+        matches!(result, Err(MleError::LikelihoodUnbounded)),
         "{result:?}"
     );
 }
@@ -222,30 +221,41 @@ fn fit_returns_invalid_tol_error() {
 
 #[test]
 fn fit_returns_insufficient_observations_error() {
-    // n=2, 総パラメータ数k+1=2(切片1+logσ1) → n<=k+1でエラー
-    // （`validate_sufficient_observations`にx列数ではなくk+1を渡す設計）。
-    let input = intercept_only_uncensored_input(&[1.0, 2.0]);
-    let result = TobitEstimator::fit(
-        input,
-        MleFitOptions {
-            solver: SolverType::Newton,
-            max_iter: 100,
-            tol: 1e-8,
-            raise_on_non_convergence: true,
-            cov_type: CovType::Classical,
-            confidence_level: 0.95,
-        },
+    // n=1 <= k=1（切片1）: `X`が正方で`σ→0`で尤度が非有界になる入力は、観測数不足として弾く。
+    let input = intercept_only_uncensored_input(&[1.0]);
+    let err = TobitEstimator::fit(input, tobit_options()).unwrap_err();
+    assert_eq!(
+        err,
+        MleError::Common(CommonError::InsufficientObservations { n: 1, k: 1 })
     );
-    let err = result.unwrap_err();
+    assert_eq!(
+        err.report().message(),
+        "Not enough observations: 1 observation(s) for 1 parameter(s); at least 2 are needed."
+    );
+}
+
+#[test]
+fn fit_allows_observations_equal_to_the_total_parameter_count_except_for_small_sample_corrections()
+{
+    // n=2=k+1（切片1+logσ1）。全観測が非打ち切りなら残差自由度は0だが、`σ̂²=RSS/n`は有限に存在する。
+    let fitted = TobitEstimator::fit(
+        intercept_only_uncensored_input(&[1.0, 2.0]),
+        tobit_options(),
+    )
+    .unwrap();
+    assert_eq!(fitted.df_resid(), 0);
+    // `n/(n-k-1)`・`(n-1)/(n-k-1)`が定義できない`hc1`は、観測数不足として弾く。
+    let err = TobitEstimator::fit(
+        intercept_only_uncensored_input(&[1.0, 2.0]),
+        MleFitOptions {
+            cov_type: CovType::Hc1,
+            ..tobit_options()
+        },
+    )
+    .unwrap_err();
     assert_eq!(
         err,
         MleError::Common(CommonError::InsufficientObservations { n: 2, k: 2 })
-    );
-    // `n_params`は`β`の数に`log σ`を足した値になる。
-    let report = err.report();
-    assert_eq!(
-        report.message(),
-        "Not enough observations: 2 observation(s) for 2 parameter(s); at least 3 are needed."
     );
 }
 
@@ -592,20 +602,12 @@ fn fit_reports_settings_before_the_censoring_bounds_and_the_observation_count() 
     // 境界が有効で`y`も範囲内なら、観測数。
     assert_eq!(
         TobitEstimator::fit(
-            TobitInput::from_columns(
-                &[0.0, 1.0],
-                &[],
-                vec![],
-                true,
-                "y".to_string(),
-                Some(0.0),
-                None
-            )
-            .unwrap(),
+            TobitInput::from_columns(&[1.0], &[], vec![], true, "y".to_string(), Some(0.0), None)
+                .unwrap(),
             options(0.95, 10, 1e-8),
         )
         .unwrap_err(),
-        MleError::Common(CommonError::InsufficientObservations { n: 2, k: 2 })
+        MleError::Common(CommonError::InsufficientObservations { n: 1, k: 1 })
     );
 }
 
@@ -722,4 +724,90 @@ fn fit_reports_the_cluster_check_before_the_constant_outcome() {
             setting: ClusterSetting::CovType,
         })
     );
+}
+
+#[test]
+fn fit_rejects_cov_types_that_need_more_observations_than_parameters_at_n_equal_k_plus_1() {
+    // n=3=k+1（切片+傾き1個+σ）。`hc1`・`cluster`は小標本補正、`opg`は`Ψ=Σsᵢsᵢ'`の可逆性が`n>p`を要する
+    // （MLEではスコアの和が0で`rank(Ψ)<=n-1`。通すと標準誤差が桁違いに大きくなる）。
+    let input = || {
+        TobitInput::from_columns(
+            &[1.0, 0.0, 2.7],
+            &[vec![0.0, 1.0, 3.0]],
+            vec!["x".to_string()],
+            true,
+            "y".to_string(),
+            Some(0.0),
+            None,
+        )
+        .unwrap()
+    };
+    for cov_type in [CovType::Hc1, CovType::Opg] {
+        assert_eq!(
+            TobitEstimator::fit(
+                input(),
+                MleFitOptions {
+                    cov_type,
+                    ..tobit_options()
+                }
+            )
+            .unwrap_err(),
+            MleError::Common(CommonError::InsufficientObservations { n: 3, k: 3 })
+        );
+    }
+    // `classical`・`hc0`は推定できる。
+    for cov_type in [CovType::Classical, CovType::Hc0] {
+        let fitted = TobitEstimator::fit(
+            input(),
+            MleFitOptions {
+                cov_type,
+                ..tobit_options()
+            },
+        )
+        .unwrap();
+        assert_eq!(fitted.df_resid(), 0);
+    }
+}
+
+#[test]
+fn fit_reports_likelihood_unbounded_when_sigma_collapses_at_n_equal_k_plus_1() {
+    // `n>k`でも、非打ち切り観測が少なく打ち切り観測が整合すると`σ→0`で尤度が非有界になる。
+    // `n`だけの検査では捕捉できず、最適化の前の厳密な当てはまりの判定（`verify_no_exact_fit`）で報告される。
+    let input = TobitInput::from_columns(
+        &[0.0, 0.5, 2.7],
+        &[vec![0.0, 1.0, 3.0]],
+        vec!["x".to_string()],
+        true,
+        "y".to_string(),
+        Some(0.0),
+        None,
+    )
+    .unwrap();
+    assert!(matches!(
+        TobitEstimator::fit(input, tobit_options()).unwrap_err(),
+        MleError::LikelihoodUnbounded
+    ));
+}
+
+#[test]
+fn fit_continues_with_converged_false_for_a_degenerate_likelihood_when_not_raising() {
+    let input = TobitInput::from_columns(
+        &[0.0, 0.5, 2.7],
+        &[vec![0.0, 1.0, 3.0]],
+        vec!["x".to_string()],
+        true,
+        "y".to_string(),
+        Some(0.0),
+        None,
+    )
+    .unwrap();
+    let result = TobitEstimator::fit(
+        input,
+        MleFitOptions {
+            raise_on_non_convergence: false,
+            ..tobit_options()
+        },
+    );
+    // 続行はするが、発散した点で共分散が作れず、原因の`LikelihoodUnbounded`で止まる。
+    assert_eq!(result.err(), Some(MleError::LikelihoodUnbounded));
 }

@@ -1,7 +1,9 @@
 //! Python境界の`fit`: `build_iv_input`の後にエンジンを呼び、`IVResult`を組み立てる。
 
-use crate::linear::ols::{OLSResult, ols_estimator_to_result};
+use crate::linear::ols::ols_estimator_to_result;
+use crate::linear::wls::wls_estimator_to_result_from_scaled;
 use crate::shared::column_extraction::SelectedData;
+use crate::shared::errors::internal_error;
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use engine::iv::common::{IvEstimate, compute_first_stage_with, validate_iv_fit_inputs};
 use engine::iv::gmm::GmmEstimator;
@@ -13,7 +15,7 @@ use std::collections::HashMap;
 use super::error::iv_error_to_pyerr;
 use super::input::{BuiltIvInput, build_iv_input};
 use super::options::IVOptions;
-use super::result::IVResult;
+use super::result::{FirstStageResult, IVResult};
 
 /// Pythonから渡された `data` / `y` / `x_exog` / `x_endog` / `instruments` / `options` を
 /// 検証し、`build_iv_input`で構築した`IvInput`に対して`estimator`に応じた推定
@@ -32,7 +34,7 @@ use super::result::IVResult;
 /// 上の第一段階の残差を渡して、補助回帰のために第一段階を二重に回さない。
 ///
 /// # Errors
-/// - `confidence_level`が`(0, 1)`の範囲外、または`gmm_type="iterated"`で`gmm_max_iter`・`gmm_tol`が
+/// - `confidence_level`が`(0, 1)`の範囲外、または`gmm_type`が`"iterated"`・`"cue"`で`gmm_max_iter`・`gmm_tol`が
 ///   範囲外: `ValidationError`（`validate_iv_fit_inputs`。この順に、他のどの検査より先に行う）
 /// - 観測数が構造方程式の係数の数以下、または第一段階の回帰変数の数以下:
 ///   `ValidationError`（`validate_iv_fit_inputs`、`compute_first_stage`より前）
@@ -61,8 +63,8 @@ pub(crate) fn fit(
     let SelectedData { source, frame } = data;
     let mut result = py.detach(|| fit_frame(&frame, y, x_exog, x_endog, instruments, options))?;
     // 診断のメソッドが`IvInput`を作り直すための元のデータとオプション（GILを持って付ける）。
-    result.source_data = Some(source);
-    result.options = Some(options.clone());
+    // 第一段階の各結果にも同じデータへの参照を付ける（`augment()`と事後診断のため）。
+    result.retain_source(py, source, options.clone());
     Ok(result)
 }
 
@@ -81,12 +83,14 @@ fn fit_frame(
         x_endog: x_endog.clone(),
         instruments: instruments.clone(),
     };
+    let mut built = build_iv_input(df, y, x_exog, x_endog, instruments, options)?;
+    let cov_type = built.take_cov_type()?;
     let BuiltIvInput {
         input,
-        cov_type,
         cov_type_name,
         plan,
-    } = build_iv_input(df, y, x_exog, x_endog, instruments, options)?;
+        ..
+    } = built;
 
     // `confidence_level`の範囲・GMMの反復設定（`gmm_max_iter`・`gmm_tol`）に続けて、
     // 識別の順序条件（過小識別な入力で無駄な第一段階回帰を走らせない。この時点で
@@ -118,23 +122,40 @@ fn fit_frame(
         options.confidence_level,
         |_, estimator| {
             let df_resid = estimator.df_resid();
-            (
-                ols_estimator_to_result(&estimator, cov_type_name.clone()),
-                df_resid,
-            )
+            // 第一段階も構造方程式と同じ`cov_type`・`cluster`で推定する（列名は
+            // `n_clusters`が`Some`のときだけ結果に出る）。重みありなら、`sqrt(w)`倍済みの列で推定した
+            // 推定量から、元の尺度の残差・重み付きのR²を持つ`WLSResult`にする。
+            let result = match input.sqrt_weights() {
+                Some(sqrt_weights) => FirstStageResult::Wls(wls_estimator_to_result_from_scaled(
+                    &estimator,
+                    sqrt_weights,
+                    cov_type_name.clone(),
+                    options.cluster.clone(),
+                    options.weight.clone(),
+                    options.confidence_level,
+                )),
+                None => FirstStageResult::Ols(ols_estimator_to_result(
+                    &estimator,
+                    cov_type_name.clone(),
+                    options.cluster.clone(),
+                    options.confidence_level,
+                )),
+            };
+            (result, df_resid)
         },
     )
     .map_err(iv_error_to_pyerr)?;
     let weak_instrument_f_df = first_stage_with_df
         .first()
         .map(|(_, (_, df_resid))| (input.k_instruments(), *df_resid));
-    let first_stage: Vec<(String, OLSResult)> = first_stage_with_df
+    let first_stage: Vec<(String, FirstStageResult)> = first_stage_with_df
         .into_iter()
         .map(|(name, (result, _))| (name, result))
         .collect();
 
     let shared = SharedFit {
         cov_type: cov_type_name,
+        cluster: options.cluster.clone(),
         estimator: plan.estimator.name().to_string(),
         weak_instrument_f_statistics: weak_instrument_f_statistics.into_iter().collect(),
         weak_instrument_f_df,
@@ -148,7 +169,7 @@ fn fit_frame(
         let first_stage_residuals: Vec<&[f64]> = shared
             .first_stage
             .iter()
-            .map(|(_, result)| result.residuals.as_slice())
+            .map(|(_, result)| result.residuals())
             .collect();
         let estimator = GmmEstimator::fit_with_first_stage_residuals(
             input,
@@ -157,6 +178,7 @@ fn fit_frame(
             cov_type,
             options.confidence_level,
             &first_stage_residuals,
+            options.windmeijer,
         )
         .map_err(iv_error_to_pyerr)?;
 
@@ -165,9 +187,13 @@ fn fit_frame(
             n_iter: estimator.n_iter(),
             gmm_weight_type: gmm.weight_type_name,
             gmm_type: Some(gmm.gmm_type_name),
+            windmeijer: estimator.windmeijer(),
             wald_dist: "chi2",
             wald_df_num: estimator.wald_df(),
             wald_df_denom: None,
+            overid_test: estimator
+                .hansen_j_kind()
+                .map(|kind| kind.as_str().to_owned()),
             overid_statistic: estimator.hansen_j_statistic(),
             overid_p_value: estimator.hansen_j_p_value(),
             overid_df: estimator.hansen_j_df(),
@@ -176,7 +202,7 @@ fn fit_frame(
             wu_hausman_df_num: estimator.wu_hausman_df().map(|(num, _)| num),
             wu_hausman_df_denom: estimator.wu_hausman_df().map(|(_, denom)| denom),
         };
-        return Ok(build_result(&estimator, shared, specific));
+        return build_result(&estimator, shared, specific);
     }
 
     let estimator = TwoSlsEstimator::fit(input, cov_type, options.confidence_level)
@@ -191,9 +217,11 @@ fn fit_frame(
         // （`IVResult.gmm_weight_type`のdocコメント参照）。
         gmm_weight_type: None,
         gmm_type: None,
+        windmeijer: false,
         wald_dist: "f",
         wald_df_num: estimator.wald_df().map(|(num, _)| num),
         wald_df_denom: estimator.wald_df().map(|(_, denom)| denom),
+        overid_test: estimator.overid_kind().map(|kind| kind.as_str().to_owned()),
         overid_statistic: estimator.overid_statistic(),
         overid_p_value: estimator.overid_p_value(),
         overid_df: estimator.overid_df(),
@@ -202,17 +230,19 @@ fn fit_frame(
         wu_hausman_df_num: estimator.wu_hausman_df().map(|(num, _)| num),
         wu_hausman_df_denom: estimator.wu_hausman_df().map(|(_, denom)| denom),
     };
-    Ok(build_result(&estimator, shared, specific))
+    build_result(&estimator, shared, specific)
 }
 
 /// `estimator`によらず同じ手順で決まる`IVResult`のフィールドのうち、推定量の読み出し口
 /// （[`IvEstimate`]）から読まないもの。
 struct SharedFit {
     cov_type: String,
+    /// `IVOptions.cluster`（クラスターを使うときだけ`IVResult.cluster_used`に出す）。
+    cluster: Option<String>,
     estimator: String,
     weak_instrument_f_statistics: HashMap<String, f64>,
     weak_instrument_f_df: Option<(usize, usize)>,
-    first_stage: Vec<(String, OLSResult)>,
+    first_stage: Vec<(String, FirstStageResult)>,
     names: RetainedNames,
 }
 
@@ -233,9 +263,11 @@ struct EstimatorSpecific {
     n_iter: i64,
     gmm_weight_type: Option<String>,
     gmm_type: Option<String>,
+    windmeijer: bool,
     wald_dist: &'static str,
     wald_df_num: Option<usize>,
     wald_df_denom: Option<usize>,
+    overid_test: Option<String>,
     overid_statistic: Option<f64>,
     overid_p_value: Option<f64>,
     overid_df: Option<usize>,
@@ -251,8 +283,14 @@ fn build_result<E: IvEstimate>(
     estimator: &E,
     shared: SharedFit,
     specific: EstimatorSpecific,
-) -> IVResult {
-    IVResult {
+) -> PyResult<IVResult> {
+    // `x_endog`の空は入力の検査が拒否するので、全体検定は必ずある。
+    let (wald_statistic, wald_p_value) =
+        estimator
+            .wald_statistic()
+            .zip(estimator.wald_p_value())
+            .ok_or_else(|| internal_error("the joint test of an IV fit is missing"))?;
+    Ok(IVResult {
         params: mat_to_vec(estimator.params()),
         std_errors: mat_to_vec(estimator.std_errors()),
         cov_params: mat_to_rows(estimator.cov_params()),
@@ -272,17 +310,23 @@ fn build_result<E: IvEstimate>(
         n_iter: specific.n_iter,
         cov_type: shared.cov_type,
         hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        // `cluster`は`cov_type`か`gmm_weight_type`がクラスターのときにしか指定できない（検証済み）ので、
+        // `n_clusters`が`Some`のときだけ列名を返す。
+        cluster_used: estimator.n_clusters().and_then(|_| shared.cluster.clone()),
         estimator: shared.estimator,
         gmm_weight_type: specific.gmm_weight_type,
         gmm_type: specific.gmm_type,
-        wald_statistic: estimator.wald_statistic(),
-        wald_p_value: estimator.wald_p_value(),
+        windmeijer: specific.windmeijer,
+        wald_statistic,
+        wald_p_value,
         wald_dist: specific.wald_dist.to_string(),
         wald_df_num: specific.wald_df_num,
         wald_df_denom: specific.wald_df_denom,
         r_squared: estimator.r_squared(),
         adj_r_squared: estimator.adj_r_squared(),
         weak_instrument_f_statistics: shared.weak_instrument_f_statistics,
+        overid_test: specific.overid_test,
         overid_statistic: specific.overid_statistic,
         overid_p_value: specific.overid_p_value,
         overid_df: specific.overid_df,
@@ -298,5 +342,5 @@ fn build_result<E: IvEstimate>(
         x_exog: shared.names.x_exog,
         x_endog: shared.names.x_endog,
         instruments: shared.names.instruments,
-    }
+    })
 }

@@ -1,7 +1,10 @@
 //! 予測・限界効果の対象（`MarginalEffectsTarget`）ごとの値`predicted_value`と、`w`・`s`
 //! （限界効果のデルタ法に使う）。
 
-use super::mills::{TruncationRatios, UncensoredTerms, boundary_terms};
+use super::mills::{
+    TruncationRatios, UncensoredTerms, boundary_terms, expected_observed, prob_uncensored,
+    uncensored_mean,
+};
 use crate::nonlinear::common::MleError;
 use statrs::distribution::Normal;
 
@@ -29,8 +32,8 @@ pub enum MarginalEffectsTarget {
 ///
 /// ## 数式
 ///
-/// `μ=x_point'β`とし、`za=(lower-μ)/σ`・`zb=(upper-μ)/σ`（`boundary_terms`、`None`の
-/// 方向は`φ=0`かつ`Φ`は0/1の定数として扱う）とすると、非打ち切り確率は
+/// `μ=x_point'β`とし、`za=(lower-μ)/σ`・`zb=(upper-μ)/σ`（`None`の方向は`φ=0`かつ`Φ`は
+/// 0/1の定数に相当する）とすると、非打ち切り確率は
 /// `W(θ)=Φ(zb)-Φ(za)`（左のみ打ち切りなら`Φ(zb)=1`で`W=Φ(za)`相当、右のみなら
 /// `Φ(za)=0`で`W=Φ(zb)`相当、両側打ち切りなら両方が効く——単一の式で3ケースとも
 /// 表現できる）。
@@ -66,15 +69,19 @@ pub(super) fn target_w_and_s(
     if target == MarginalEffectsTarget::ExpectedUncensored {
         return uncensored_w_and_s(x_point, mu, sigma, lower, upper, normal);
     }
-    let (za, phi_za, cdf_za) = boundary_terms(lower, mu, sigma, normal, true);
-    let (zb, phi_zb, cdf_zb) = boundary_terms(upper, mu, sigma, normal, false);
+    let (za, phi_za) = boundary_terms(lower, mu, sigma, normal);
+    let (zb, phi_zb) = boundary_terms(upper, mu, sigma, normal);
 
     match target {
         MarginalEffectsTarget::ExpectedLatent | MarginalEffectsTarget::ExpectedUncensored => {
             unreachable!("handled by early return above")
         }
         MarginalEffectsTarget::ExpectedObserved => {
-            let w = cdf_zb - cdf_za;
+            // `boundary_terms`の`z`はダミー値になりうるので、確率は元の`z`から作る
+            let w = prob_uncensored(
+                lower.map(|l| (l - mu) / sigma),
+                upper.map(|u| (u - mu) / sigma),
+            );
             let dw_dmu = (phi_za - phi_zb) / sigma;
             let s_beta: Vec<f64> = x_point.iter().map(|&x_m| dw_dmu * x_m).collect();
             let s_sigma = (za * phi_za - zb * phi_zb) / sigma;
@@ -145,19 +152,21 @@ pub(super) fn ensure_uncensored_interval_resolvable(
 /// `A=Pa-za`・`B=zb+Pb`（`truncation_pdf_ratios`が引き算なしに返す）で整理すると
 ///
 /// - `w=1-Pa·A-Pb·B+2·Pa·Pb`
-/// - `w_a=Pa[1+za·A-zb·Pb-2ρ1(A-Pb)]`
-/// - `w_b=Pb[-1+zb·B-za·Pa-2ρ1(B-Pa)]`
+/// - `w_a=Pa(w-(m-za)²)`・`w_b=Pb((zb-m)²-w)`（`m-za=A-Pb`・`zb-m=B-Pa`。`Pa`・`Pb`が
+///   境界の密度なので、切断分布の分散を境界で微分した形）
 ///
-/// となり、括弧内は`O(1)`同士の和なので絶対誤差は`ε·Pa`程度に収まる。`W→0`となる裾でも
-/// `Pa`・`Pb`が直接計算されるため割り算は破綻しない。`w`は理論上`(0,1)`なので、丸め誤差で
-/// 範囲外になった値が平均に混ざらないよう`[0,1]`にクランプする。
+/// となり、`O(1)`同士の和で絶対誤差は`ε`程度に収まる。`W→0`となる裾でも`Pa`・`Pb`が直接
+/// 計算されるため割り算は破綻しない。`|z|`が大きい裾では`w≈1/z²`なので、`w`の絶対誤差`ε`に
+/// `Pa≈z`が掛かると`z·w_a`が`ε·z²`で崩れる。`za>=3`（連分数の領域）では`w`と`m-za`を
+/// 正の項だけで作った相対精度の値（`mills.rs`の`tail_moments`）にして避ける。`Pa=0`（`Pb=0`）の
+/// 方向は微分を0とし、`A`が`z²`で溢れる遠い境界（`|z|≳1e154`）でも`0·inf`の`NaN`にしない。
+/// `w`は理論上`(0,1)`なので、丸め誤差で範囲外になった値が平均に混ざらないよう`[0,1]`に
+/// クランプする（微分には素の値を使う）。
 ///
 /// ## 既知の限界
 ///
-/// - **遠い裾の相対精度**: 片側の裾で`|z|`が大きいと、括弧内の`O(1)`同士が`O(z⁻⁴)`まで
-///   打ち消し合うため、絶対誤差は小さいままでも`w`・`w_a`・`w_b`の**相対**精度は
-///   `|z|≳1e3`から落ち、`|z|≳1e4`で`w_a`は符号も保証されない（`w≈1/z²`・`w_a≈-2/z³`自体が
-///   無視できる大きさなので、全観測の平均には影響しない）。
+/// - **`za<3`の絶対誤差**: 一般の式の`w`の絶対誤差は数`ε`で、`z·w_a`の誤差は`ε·z²`だが、
+///   `za<3`では`z²`が小さいので問題にならない。区間が狭いときの桁落ちは次項。
 /// - **非打ち切り区間が極端に狭い場合**: 区間幅`δ=zb-za=(upper-lower)/σ`が小さいと、上側/下側の
 ///   裾の`q-r·p`や中央の`W`・`1-Pa·A-Pb·B+…`が桁落ちする（`MIN_UNCENSORED_WIDTH_RATIO`の
 ///   docコメント参照）。この関数は`δ`を検査しない。`TobitEstimator`の`predict`・
@@ -178,34 +187,42 @@ pub(super) fn uncensored_w_and_s(
             TruncationRatios {
                 pa,
                 pb,
-                a_gap,
-                b_gap,
+                w: w_raw,
+                a_dist,
+                b_dist,
+                ..
             },
     } = UncensoredTerms::new(mu, sigma, lower, upper, normal);
-    let rho1 = pa - pb;
-    let w = (1.0 - pa * a_gap - pb * b_gap + 2.0 * pa * pb).clamp(0.0, 1.0);
+    let w = w_raw.clamp(0.0, 1.0);
 
-    let w_a = pa * (1.0 + za * a_gap - zb * pb - 2.0 * rho1 * (a_gap - pb));
-    let w_b = pb * (-1.0 + zb * b_gap - za * pa - 2.0 * rho1 * (b_gap - pa));
+    // `m-za=A-Pb`・`zb-m=B-Pa`（`m=E[Z|za<Z<zb]`）。境界の密度が0（`Pa=0`・`Pb=0`）の
+    // 方向は微分も0で、`A`・`B`が`z`の2乗で溢れる遠い境界（`|z|≳1e154`）でも`0·inf`の
+    // `NaN`にしないよう、式を評価しない
+    let (w_a, za_w_a) = if pa == 0.0 || !pa.is_finite() {
+        (0.0, 0.0)
+    } else {
+        let w_a = pa * (w_raw - a_dist * a_dist);
+        (w_a, za * w_a)
+    };
+    let (w_b, zb_w_b) = if pb == 0.0 || !pb.is_finite() {
+        (0.0, 0.0)
+    } else {
+        let w_b = pb * (b_dist * b_dist - w_raw);
+        (w_b, zb * w_b)
+    };
     let dw_dmu = -(w_a + w_b) / sigma;
     let s_beta: Vec<f64> = x_point.iter().map(|&x_m| dw_dmu * x_m).collect();
-    let s_sigma = -(za * w_a + zb * w_b) / sigma;
+    let s_sigma = -(za_w_a + zb_w_b) / sigma;
     (w, s_beta, s_sigma)
 }
 
 /// `predict`が返す予測量`target`の値を、線形予測子`mu=x'β`・`σ`・打ち切り境界から計算する
-/// （McDonald-Moffitt 1980）。`target_w_and_s`と同じ`boundary_terms`（`lower`/`upper`の
-/// `None`側を`Φ(∓∞)=0/1`・`φ(∓∞)=0`相当の定数として扱う統一的な扱い）を再利用するため、
-/// 左のみ・右のみ・両側打ち切りいずれでも同じ式で正しく計算できる（`target_w_and_s`の
-/// docコメント「数式」と同じ考え方。こちらは値そのもの、`target_w_and_s`はその微分）。
+/// （McDonald-Moffitt 1980）。左のみ・右のみ・両側打ち切りのいずれでも同じ関数で計算でき、
+/// `mu=±inf`（`x'β`のオーバーフロー）では極限値になる。`target_w_and_s`はこの値の微分。
 ///
-/// `ExpectedUncensored`は`E[y|lower<y<upper,x]=μ+σ(Pa-Pb)`（`UncensoredTerms::mean`、
-/// 裾でも安定な`truncation_pdf_ratios`経由）。
-///
-/// `E[y|x]`の閉形式は`Φ(za)*lower + (1-Φ(zb))*upper + (Φ(zb)-Φ(za))*mu - σ(φ(zb)-φ(za))`
-/// （両側打ち切りの一般形。`lower`/`upper`が`None`の側は`boundary_terms`の規約により
-/// 係数が0になるため、ダミー値`lower.unwrap_or(0.0)`/`upper.unwrap_or(0.0)`を掛けても
-/// 結果に影響しない）。`P(uncensored|x)`は`Φ(zb)-Φ(za)`そのもの。
+/// - `ExpectedObserved`（`E[y|x]`）: `expected_observed`
+/// - `ProbUncensored`（`P(uncensored|x)=Φ(zb)-Φ(za)`）: `prob_uncensored`
+/// - `ExpectedUncensored`（`E[y|lower<y<upper,x]=μ+σ(Pa-Pb)`）: `uncensored_mean`
 pub(super) fn predicted_value(
     target: MarginalEffectsTarget,
     mu: f64,
@@ -214,25 +231,18 @@ pub(super) fn predicted_value(
     upper: Option<f64>,
     normal: &Normal,
 ) -> f64 {
-    if target == MarginalEffectsTarget::ExpectedLatent {
-        return mu;
-    }
-    if target == MarginalEffectsTarget::ExpectedUncensored {
-        return UncensoredTerms::new(mu, sigma, lower, upper, normal).mean(mu, sigma);
-    }
-    let (_, phi_za, cdf_za) = boundary_terms(lower, mu, sigma, normal, true);
-    let (_, phi_zb, cdf_zb) = boundary_terms(upper, mu, sigma, normal, false);
     match target {
-        MarginalEffectsTarget::ExpectedLatent | MarginalEffectsTarget::ExpectedUncensored => {
-            unreachable!("handled by early return above")
-        }
+        MarginalEffectsTarget::ExpectedLatent => mu,
         MarginalEffectsTarget::ExpectedObserved => {
-            let lower_c = lower.unwrap_or(0.0);
-            let upper_c = upper.unwrap_or(0.0);
-            cdf_za * lower_c + (1.0 - cdf_zb) * upper_c + (cdf_zb - cdf_za) * mu
-                - sigma * (phi_zb - phi_za)
+            expected_observed(mu, sigma, lower, upper, normal)
         }
-        MarginalEffectsTarget::ProbUncensored => cdf_zb - cdf_za,
+        MarginalEffectsTarget::ProbUncensored => prob_uncensored(
+            lower.map(|l| (l - mu) / sigma),
+            upper.map(|u| (u - mu) / sigma),
+        ),
+        MarginalEffectsTarget::ExpectedUncensored => {
+            uncensored_mean(mu, sigma, lower, upper, normal)
+        }
     }
 }
 
@@ -335,6 +345,246 @@ mod tests {
             (m_two_sided_above - (2.0 - 1.0 / (998.0 + 2.0 / 998.0))).abs() < 1e-9,
             "m={m_two_sided_above}"
         );
+    }
+
+    /// `μ`が非打ち切り領域から`σ`の数千倍以上離れると、`E[y|uncensored]`は近い側の境界から
+    /// `σ·(λ(z)-z)`だけ内側になる（`z`はその境界までの距離/`σ`。`λ(z)-z=1/z-2/z³+10/z⁵-…`。
+    /// 両側の遠い側の境界の寄与は0）。反対側が無い（片側打ち切りで`μ`が領域内）なら`μ`。
+    /// `μ+σ(Pa-Pb)`の形は誤差が`ε·|μ|`になり、両側の`za`と`zb`が同じ数に丸まる距離では`0/0`に
+    /// なる。`z`が`f64`の範囲を超える`μ`（`±inf`を含む）では境界そのものになる。
+    #[test]
+    fn expected_uncensored_is_accurate_however_far_mu_is_from_the_bounds() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        let distances = [
+            1e5,
+            1e8,
+            1e12,
+            1e14,
+            1e15,
+            1e16,
+            1e17,
+            1e20,
+            1e155,
+            1e300,
+            f64::MAX,
+            f64::INFINITY,
+        ];
+        let configs = [
+            (Some(-1.0), Some(1.0)),
+            (Some(0.0), None),
+            (None, Some(0.0)),
+        ];
+        for (lower, upper) in configs {
+            for sigma in [0.25, 1.0, 40.0] {
+                for mu in distances.iter().flat_map(|&d| [-d, d]) {
+                    let actual = predicted_value(
+                        MarginalEffectsTarget::ExpectedUncensored,
+                        mu,
+                        sigma,
+                        lower,
+                        upper,
+                        &normal,
+                    );
+                    let near = if mu < 0.0 { lower } else { upper };
+                    let label = format!("lower={lower:?}, upper={upper:?}, sigma={sigma}, mu={mu}");
+                    let Some(bound) = near else {
+                        assert_eq!(actual, mu, "{label}");
+                        continue;
+                    };
+                    let z = (bound - mu).abs() / sigma;
+                    let offset = sigma * (1.0 / z - 2.0 / z.powi(3) + 10.0 / z.powi(5));
+                    let expected = if mu < 0.0 {
+                        bound + offset
+                    } else {
+                        bound - offset
+                    };
+                    let tol = 4.0 * f64::EPSILON * bound.abs() + 1e-14 * offset;
+                    assert!(
+                        (actual - expected).abs() <= tol,
+                        "{label}: actual={actual:e}, expected={expected:e}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// `E[y|x]`と`P(uncensored|x)`を、境界から`z·σ`だけ打ち切り側にある`μ`で、400桁の10進演算の
+    /// 参照値と比べる。下限0の左打ち切りなら`E[y|x]=σ·G(z)`（`G(z)=E[max(Z-z,0)]`）・
+    /// `P=Φ(-z)`、上限0の右打ち切りはその鏡像。尤度用のクランプ（`|z|<=8.13`）を通すと、
+    /// この領域で`E[y|x]`が打ち切り範囲の外になり、`P`は`2.2e-16`より下がらない。
+    #[test]
+    fn expected_observed_and_prob_uncensored_match_references_beyond_one_bound() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        // (z, G(z), Φ(-z))
+        let cases: [(f64, f64, f64); 9] = [
+            (0.0, 0.398_942_280_401_432_7, 0.5),
+            (0.5, 0.197_796_557_401_306_03, 0.308_537_538_725_986_9),
+            (2.9, 0.000_541_673_848_662_143_7, 0.001_865_813_300_384_038),
+            (
+                3.0,
+                0.000_382_154_317_047_723_6,
+                0.001_349_898_031_630_094_6,
+            ),
+            (5.0, 5.346_165_533_832_815e-8, 2.866_515_718_791_939e-7),
+            (
+                9.0,
+                1.224_779_180_843_489_7e-20,
+                1.128_588_405_953_840_5e-19,
+            ),
+            (
+                20.0,
+                1.370_012_494_729_579_8e-90,
+                2.753_624_118_606_233_7e-89,
+            ),
+            (30.0, 1.631_956_734_091_401e-199, 4.906_713_927_148_187e-198),
+            (
+                37.0,
+                1.545_199_190_512_202_4e-301,
+                5.725_571_222_524_577e-300,
+            ),
+        ];
+        let sigma = 2.0;
+        for (z, excess, tail) in cases {
+            for (mu, lower, upper, sign) in [
+                (-z * sigma, Some(0.0), None, 1.0),
+                (z * sigma, None, Some(0.0), -1.0),
+            ] {
+                let value = |t| predicted_value(t, mu, sigma, lower, upper, &normal);
+                let label = format!("lower={lower:?}, upper={upper:?}, z={z}");
+                assert_relative_eq(
+                    value(MarginalEffectsTarget::ExpectedObserved),
+                    sign * sigma * excess,
+                    1e-12,
+                    &format!("E[y|x]: {label}"),
+                );
+                assert_relative_eq(
+                    value(MarginalEffectsTarget::ProbUncensored),
+                    tail,
+                    1e-12,
+                    &format!("P(uncensored): {label}"),
+                );
+            }
+        }
+    }
+
+    /// 両側打ち切りで`μ`が区間の外にあるとき（境界基準の式で2つの`G`がどちらも0でない）、
+    /// 400桁の10進演算の参照値と比べる。下限側は`[0, δσ]`の下の`μ=-zσ`で
+    /// `E[y|x]=σ(G(z)-G(z+δ))`・`P=Φ(-z)-Φ(-z-δ)`、上限側はその鏡像。
+    #[test]
+    fn expected_observed_and_prob_uncensored_match_references_outside_two_bounds() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        // (z, δ, G(z)-G(z+δ), Φ(-z)-Φ(-z-δ))
+        let cases: [(f64, f64, f64, f64); 4] = [
+            (0.5, 0.5, 0.114_481_086_813_619_74, 0.149_882_284_794_529_84),
+            (
+                5.0,
+                0.5,
+                5.020_664_847_527_784_4e-8,
+                2.676_620_094_133_062e-7,
+            ),
+            (
+                9.0,
+                1.0,
+                1.224_704_435_240_943_8e-20,
+                1.128_512_207_423_599_1e-19,
+            ),
+            (
+                30.0,
+                0.25,
+                1.631_096_248_262_05e-199,
+                4.904_105_286_862_446e-198,
+            ),
+        ];
+        let sigma = 2.0;
+        for (z, delta, excess, mass) in cases {
+            let width = delta * sigma;
+            for (mu, lower, upper, sign) in [
+                (-z * sigma, 0.0, width, 1.0),
+                (z * sigma, -width, 0.0, -1.0),
+            ] {
+                let value = |t| predicted_value(t, mu, sigma, Some(lower), Some(upper), &normal);
+                let label = format!("lower={lower}, upper={upper}, z={z}");
+                assert_relative_eq(
+                    value(MarginalEffectsTarget::ExpectedObserved),
+                    sign * sigma * excess,
+                    1e-12,
+                    &format!("E[y|x]: {label}"),
+                );
+                assert_relative_eq(
+                    value(MarginalEffectsTarget::ProbUncensored),
+                    mass,
+                    1e-12,
+                    &format!("P(uncensored): {label}"),
+                );
+            }
+        }
+    }
+
+    /// `μ`が非打ち切り領域からどれほど離れても（`±inf`を含む）、`E[y|x]`は近い側の境界・
+    /// `P(uncensored|x)`は0になる。反対側が無ければ`E[y|x]=μ`・`P=1`。非打ち切り区間が`σ`に
+    /// 比べて極端に狭くても同じ。
+    #[test]
+    fn expected_observed_and_prob_uncensored_reach_their_limits_far_from_the_bounds() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        let distances = [1e5, 1e8, 1e16, 1e155, 1e300, f64::MAX, f64::INFINITY];
+        let configs = [
+            (Some(-1.0), Some(1.0)),
+            (Some(0.0), Some(1e-12)),
+            (Some(0.0), None),
+            (None, Some(0.0)),
+        ];
+        for (lower, upper) in configs {
+            for sigma in [0.25, 1.0, 40.0] {
+                for mu in distances.iter().flat_map(|&d| [-d, d]) {
+                    let value = |t| predicted_value(t, mu, sigma, lower, upper, &normal);
+                    let near = if mu < 0.0 { lower } else { upper };
+                    let (observed, prob) = near.map_or((mu, 1.0), |bound| (bound, 0.0));
+                    let label = format!("lower={lower:?}, upper={upper:?}, sigma={sigma}, mu={mu}");
+                    assert_eq!(
+                        value(MarginalEffectsTarget::ExpectedObserved),
+                        observed,
+                        "E[y|x]: {label}"
+                    );
+                    assert_eq!(
+                        value(MarginalEffectsTarget::ProbUncensored),
+                        prob,
+                        "P(uncensored): {label}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// データから遠く効かない境界を有限値で指定しても、`ExpectedObserved`と`ProbUncensored`は
+    /// その境界が無い場合と同じ値になる（予測値と、限界効果の`w`・`s`）。0であるべき確率・密度が0でない値に丸められると、
+    /// 境界の値・`z`・`z²`が掛かって大きな誤差になる。
+    #[test]
+    fn a_bound_far_from_mu_changes_nothing() {
+        let normal = Normal::new(0.0, 1.0).unwrap();
+        let targets = [
+            MarginalEffectsTarget::ExpectedObserved,
+            MarginalEffectsTarget::ProbUncensored,
+        ];
+        for target in targets {
+            for far in [1e6, 1e18, 1e200] {
+                for mu in [-3.0, 0.0, 3.0] {
+                    for (with_far, without) in [
+                        ((Some(-far), Some(1.0)), (None, Some(1.0))),
+                        ((Some(-1.0), Some(far)), (Some(-1.0), None)),
+                    ] {
+                        let value = |(lower, upper)| {
+                            predicted_value(target, mu, 1.0, lower, upper, &normal)
+                        };
+                        let derivatives = |(lower, upper)| {
+                            target_w_and_s(target, &[1.0], &[mu], 1.0, lower, upper, &normal)
+                        };
+                        let label = format!("{target:?}, far={far}, mu={mu}, {with_far:?}");
+                        assert_eq!(value(with_far), value(without), "{label}");
+                        assert_eq!(derivatives(with_far), derivatives(without), "{label}");
+                    }
+                }
+            }
+        }
     }
 
     /// 全領域（左のみ・右のみ・両側、`za=0`・`zb=0`の領域境界を含む）で、
@@ -485,6 +735,7 @@ mod tests {
     mod proptests {
         use super::*;
 
+        use crate::shared::test_timeout::proptest_config;
         use proptest::prelude::*;
 
         // ── ExpectedUncensored（`E[y|lower<y<upper,x]`）の不変条件 ──────────
@@ -519,12 +770,12 @@ mod tests {
         }
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(512))]
+            #![proptest_config(proptest_config(512))]
 
             /// 分解恒等式: `E[y|x] = lower·P(下限) + upper·P(上限) + P(uncensored|x)·E[y|uncensored,x]`
-            /// （下限0のみの左打ち切りなら`E[y|x]=P(y>0|x)·E[y|y>0,x]`）。既存の`ExpectedObserved`・
-            /// `ProbUncensored`（`statrs`の`cdf`、絶対誤差`1e-11`級）と新`ExpectedUncensored`
-            /// （別の安定実装）が、乱数の`(μ,σ,境界)`全域で整合する。裾（`z`が数十）では
+            /// （下限0のみの左打ち切りなら`E[y|x]=P(y>0|x)·E[y|y>0,x]`）。`ExpectedObserved`・
+            /// `ProbUncensored`・`ExpectedUncensored`（それぞれ別の実装）が、乱数の`(μ,σ,境界)`
+            /// 全域で整合する。`P(下限)`・`P(上限)`は`statrs`の`cdf`（絶対誤差`1e-11`級）で作る。裾（`z`が数十）では
             /// `P(uncensored)≈0`なので右辺は`lower`/`upper`の項が支配する。
             #[test]
             fn decomposition_identity_holds_for_random_inputs(
@@ -543,6 +794,26 @@ mod tests {
                     (observed - decomposed).abs() <= 1e-8 * (1.0 + observed.abs()),
                     "observed={observed}, decomposed={decomposed}"
                 );
+            }
+
+            /// 値域: `E[y|x]`は`[lower, upper]`に収まり（丸め誤差分だけ許す）、
+            /// `P(uncensored|x)`は`[0,1]`。裾（`z`が数十）でも破れない。
+            #[test]
+            fn expected_observed_and_prob_uncensored_stay_in_their_ranges(
+                (mu, sigma, lower, upper) in uncensored_case_strategy(),
+            ) {
+                let normal = Normal::standard();
+                let value = |t| predicted_value(t, mu, sigma, lower, upper, &normal);
+                let observed = value(MarginalEffectsTarget::ExpectedObserved);
+                let prob = value(MarginalEffectsTarget::ProbUncensored);
+                prop_assert!((0.0..=1.0).contains(&prob), "prob={prob}");
+                let eps = 1e-12 * (1.0 + observed.abs());
+                if let Some(l) = lower {
+                    prop_assert!(observed >= l - eps, "observed={observed} < lower={l}");
+                }
+                if let Some(u) = upper {
+                    prop_assert!(observed <= u + eps, "observed={observed} > upper={u}");
+                }
             }
 
             /// 値域: `E[y|lower<y<upper,x]`は非打ち切り領域`[lower, upper]`に収まり
@@ -605,6 +876,82 @@ mod tests {
                 prop_assert!((w - w_mirror).abs() <= tol, "w={w}, mirror={w_mirror}");
                 prop_assert!((s_beta[0] + s_beta_mirror[0]).abs() <= tol, "s_beta={}, mirror={}", s_beta[0], s_beta_mirror[0]);
                 prop_assert!((s_sigma - s_sigma_mirror).abs() <= tol, "s_sigma={s_sigma}, mirror={s_sigma_mirror}");
+            }
+
+            /// 極端な距離（`|μ|`が`1e3`〜`1e300`で、境界の`z`が`1e2`〜`1e300`超）でも、`m`は最寄りの
+            /// 境界に収まり、`w`は`[0,1]`、`s_beta`・`s_sigma`は有限。`μ`が打ち切られる側にあれば`w`・微分は0に近い。
+            /// 鏡像対称性（`m`は符号反転、`w`・`s_sigma`は不変、`s_beta`は符号反転）も同じ領域で
+            /// 成り立つ（`tail_moments`の`second`・`variance`が0に潰れる領域を含む）。
+            #[test]
+            fn extreme_distances_stay_finite_bounded_and_mirror_symmetric(
+                exponent in 3.0f64..300.0,
+                below in proptest::bool::ANY,
+                (_, sigma, lower, upper) in uncensored_case_strategy(),
+            ) {
+                let normal = Normal::standard();
+                let mu = if below { -1.0 } else { 1.0 } * 10f64.powf(exponent);
+                let (mirror_lower, mirror_upper) = (upper.map(|u| -u), lower.map(|l| -l));
+                let target = MarginalEffectsTarget::ExpectedUncensored;
+                let m = predicted_value(target, mu, sigma, lower, upper, &normal);
+                let (w, s_beta, s_sigma) =
+                    target_w_and_s(target, &[1.0], &[mu], sigma, lower, upper, &normal);
+                let m_mirror =
+                    predicted_value(target, -mu, sigma, mirror_lower, mirror_upper, &normal);
+                let (w_mirror, s_beta_mirror, s_sigma_mirror) =
+                    target_w_and_s(target, &[1.0], &[-mu], sigma, mirror_lower, mirror_upper, &normal);
+                prop_assert!(m.is_finite() && w.is_finite() && s_beta[0].is_finite() && s_sigma.is_finite());
+                prop_assert!((0.0..=1.0).contains(&w), "w={w}");
+                // `|μ|>=1e3`で境界は`|b|<=11`・`σ<=5`なので`|z|>100`。`μ`が境界の外側（打ち切られる側）
+                // にあれば`w≈1/z²<1e-4`で微分も0に近く、境界が無い側にあれば区間は実数全体で`w=1`
+                let censored_side = if below { lower.is_some() } else { upper.is_some() };
+                if censored_side {
+                    prop_assert!(w < 1e-3, "w={w}");
+                    prop_assert!(s_beta[0].abs() < 1e-3 && s_sigma.abs() < 1e-3, "s_beta={}, s_sigma={s_sigma}", s_beta[0]);
+                } else {
+                    prop_assert!((w - 1.0).abs() < 1e-9, "w={w}");
+                    prop_assert!(s_beta[0] == 0.0 && s_sigma == 0.0, "s_beta={}, s_sigma={s_sigma}", s_beta[0]);
+                }
+                let eps = 1e-9 * (1.0 + m.abs());
+                if let Some(l) = lower {
+                    prop_assert!(m >= l - eps, "m={m} < lower={l}");
+                }
+                if let Some(u) = upper {
+                    prop_assert!(m <= u + eps, "m={m} > upper={u}");
+                }
+                prop_assert!((m + m_mirror).abs() <= 1e-9 * (1.0 + m.abs()), "m={m}, mirror={m_mirror}");
+                prop_assert!((w - w_mirror).abs() <= 1e-12, "w={w}, mirror={w_mirror}");
+                prop_assert!((s_beta[0] + s_beta_mirror[0]).abs() <= 1e-12, "s_beta mirror");
+                prop_assert!((s_sigma - s_sigma_mirror).abs() <= 1e-12, "s_sigma mirror");
+            }
+
+            /// 片側打ち切りに、データから遠く効かない反対側の境界（`1e4`〜`1e300`先）を足しても、
+            /// `m`・`w`・`s_beta`・`s_sigma`は変わらない（`za·A`が`z²`で溢れる`|z|>1e154`でも
+            /// `NaN`にならず、境界なしと一致する）。左のみ・右のみの両方向を見る。
+            #[test]
+            fn a_far_non_binding_bound_changes_nothing(
+                (mu, sigma, bound, _, kind) in (-60.0f64..60.0, 0.2f64..5.0, -3.0f64..3.0, 0.0f64..1.0, 0u8..2),
+                exponent in 4.0f64..300.0,
+            ) {
+                let normal = Normal::standard();
+                let far = 10f64.powf(exponent);
+                let (lo, up, lo_far, up_far) = if kind == 0 {
+                    (Some(bound), None, Some(bound), Some(bound + far))
+                } else {
+                    (None, Some(bound), Some(bound - far), Some(bound))
+                };
+                let target = MarginalEffectsTarget::ExpectedUncensored;
+                let m = predicted_value(target, mu, sigma, lo, up, &normal);
+                let m_far = predicted_value(target, mu, sigma, lo_far, up_far, &normal);
+                let (w, s_beta, s_sigma) = target_w_and_s(target, &[1.0], &[mu], sigma, lo, up, &normal);
+                let (w_far, s_beta_far, s_sigma_far) =
+                    target_w_and_s(target, &[1.0], &[mu], sigma, lo_far, up_far, &normal);
+                let z = ((bound - mu) / sigma).abs();
+                let tol = 1e-9 * (1.0 + z * z);
+                prop_assert!(w_far.is_finite() && s_beta_far[0].is_finite() && s_sigma_far.is_finite());
+                prop_assert!((m - m_far).abs() <= 1e-9 * (1.0 + m.abs()), "m={m}, far={m_far}");
+                prop_assert!((w - w_far).abs() <= tol, "w={w}, far={w_far}");
+                prop_assert!((s_beta[0] - s_beta_far[0]).abs() <= tol, "s_beta={}, far={}", s_beta[0], s_beta_far[0]);
+                prop_assert!((s_sigma - s_sigma_far).abs() <= tol, "s_sigma={s_sigma}, far={s_sigma_far}");
             }
         }
     }

@@ -18,7 +18,6 @@ from __future__ import annotations
 import dataclasses
 import json
 from functools import partial
-from pathlib import Path
 
 import _error_expectations as msgs
 import numpy as np
@@ -26,7 +25,7 @@ import polars as pl
 import pytest
 import statsmodels.api as sm
 from _assertions import assert_argument_case_insensitive, assert_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
 from _helpers import (
     CASE_SPELLINGS,
@@ -40,7 +39,6 @@ from econometricsmodels import (
     OLS,
     DiagnosticResult,
     ErrorCode,
-    IVOptions,
     OLSOptions,
     WhiteTestResult,
 )
@@ -50,8 +48,6 @@ from benchmark.linear.constants import (
     WHITE_SYNTHETIC_SCENARIOS,
     WHITE_WOOLDRIDGE_CASES,
 )
-
-FIXTURES_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 REF_RTOL = TOLERANCES["ols_white_reference"]["rtol"]
 REF_ATOL = TOLERANCES["ols_white_reference"]["atol"]
@@ -72,6 +68,9 @@ WOOLDRIDGE_EXPECTED_DROPPED = {
     "gpa2": [],
     "wage1_dummies": ["female^2", "married^2"],
     "wage1_polynomial": ["exper^2", "tenure^2"],
+    # `age^2`・`male^2`・`e401k^2`は元の列と同一。`inc^2`は保存時に丸められた`incsq`との
+    # 相対差が6e-8で、重複ではなく`incsq`とほぼ従属（Rの`lm`もエイリアスにする）。
+    "401ksubs_polynomial": ["age^2", "male^2", "e401k^2", "inc^2"],
     "wage1_region": [
         "northcen^2",
         "south^2",
@@ -80,6 +79,7 @@ WOOLDRIDGE_EXPECTED_DROPPED = {
         "northcen:west",
         "south:west",
     ],
+    "mroz": ["exper^2"],
 }
 
 
@@ -100,12 +100,14 @@ def _parse_formula(formula: str) -> tuple[str, list[str]]:
 
 @pytest.fixture(scope="module")
 def reference() -> dict:
-    return json.loads((FIXTURES_DIR / "ols_white.json").read_text())
+    return json.loads((BENCHMARKS_DIR / "ols_white.json").read_text())
 
 
 @pytest.fixture(scope="module")
 def crosscheck() -> dict:
-    return json.loads((FIXTURES_DIR / "ols_white_crosscheck.json").read_text())
+    return json.loads(
+        (BENCHMARKS_DIR / "ols_white_crosscheck.json").read_text()
+    )
 
 
 @pytest.fixture(scope="module")
@@ -243,8 +245,14 @@ def test_result_is_invariant_to_scale_and_location_of_the_variables():
 
     assert res.df == base.df
     _cc_close(res.statistic, base.statistic, "statistic")
-    # 残差自体が丸め誤差の分だけ変わるため、p値は少し緩く比較する。
-    assert res.p_value == pytest.approx(base.p_value, rel=1e-6)
+    # 残差自体が丸め誤差の分だけ変わるため、p値は統計量より緩く比較する。
+    assert_close(
+        res.p_value,
+        base.p_value,
+        "p_value",
+        rtol=TOLERANCES["ols_white"]["rtol_invariance_p_value"],
+        atol=0.0,
+    )
 
 
 def test_to_dict_is_json_ready(baseline):
@@ -417,33 +425,6 @@ def test_sample_size_is_checked_against_the_terms_that_remain_after_dropping():
         OLS(df.head(5), y="y", x=["x1", "d"]).fit().white_test()
 
 
-def test_result_without_training_data_raises_validation_error():
-    """`IVResults.first_stage()`が返す`OLSResults`は単一のソースDataFrameを持たず、
-    説明変数を再抽出できない（`augment(new_data=None)`と同じ）。"""
-    rng = np.random.default_rng(3)
-    n = 120
-    z1, z2, x1 = rng.normal(size=(3, n))
-    endog = 0.7 * z1 + 0.4 * z2 + 0.3 * x1 + rng.normal(size=n)
-    y = 1.0 + 0.5 * endog + 0.2 * x1 + rng.normal(size=n)
-    df = pl.DataFrame({"y": y, "endog1": endog, "x1": x1, "z1": z1, "z2": z2})
-    from econometricsmodels import IV
-
-    res = IV(
-        df,
-        y="y",
-        x_endog=["endog1"],
-        x_exog=["x1"],
-        instruments=["z1", "z2"],
-        options=IVOptions(),
-    ).fit()
-    first_stage = res.first_stage()["endog1"]
-
-    with raises_error(
-        ErrorCode.TRAINING_DATA_NOT_RETAINED, method="white_test"
-    ):
-        first_stage.white_test()
-
-
 def test_all_constant_regressors_raise_validation_error():
     """全ての説明変数が定数かは列の統計量だけで決まるので`ValidationError`
     （`RuntimeError`ではなく`ValueError`の系統）。切片ありだと`fit()`が先に特異と
@@ -464,24 +445,28 @@ def test_all_constant_regressors_raise_validation_error():
 # ── ComputationError ────────────────────────────────────────────────
 
 
-def test_squaring_overflow_raises_computation_error():
-    """説明変数が極端に大きいと、補助回帰の二乗項の標準化で分散が非有限になる
-    （`fit()`自体は通る。定数項があると`fit()`が先に特異と判定するため切片なし）。"""
+def test_regressor_outside_the_magnitude_window_is_rejected_at_fit():
+    """`fit()`が、大きさの窓の外の説明変数を拒否する。White検定の補助回帰の二乗項が
+    溢れる値は、`fit()`の時点で届かない（`DIAGNOSTIC_VARIABLE_DEGENERATE`の入力にならない）。"""
     rng = np.random.default_rng(1)
     n = 60
     x = rng.normal(size=n)
     df = pl.DataFrame({"y": 1.0 + x + rng.normal(size=n), "x": x * 1e100})
     options = OLSOptions(include_intercept=False)
-    fitted = OLS(df, y="y", x=["x"], options=options).fit()
 
-    with raises_error(ErrorCode.DIAGNOSTIC_VARIABLE_DEGENERATE, test="WHITE"):
-        fitted.white_test()
+    with raises_error(
+        ErrorCode.COLUMN_MAGNITUDE_OUT_OF_RANGE,
+        column="x",
+        argument="x",
+        data_argument="data",
+    ):
+        OLS(df, y="y", x=["x"], options=options).fit()
 
 
-def test_full_set_of_dummies_without_intercept_raises_computation_error():
-    """全カテゴリのダミー（和が定数列）を`include_intercept=False`で入れたモデルは
-    `fit()`は通るが、補助回帰の定数と共線になる。重複・定数列の除外では取れないため
-    `ComputationError`にする（仕様上の制限、`ols-spec.md`「White検定」参照）。"""
+def test_full_set_of_dummies_without_intercept_drops_the_dependent_dummy():
+    """全カテゴリのダミー（和が定数列）を`include_intercept=False`で入れたモデルは、
+    補助回帰の定数と共線になる。Rの`lm`と同じく列順で後ろのダミー（`d3`）を除き続行する。
+    統計量は、残した列（`const`・`d1`・`d2`）への補助回帰の`n·R²`と一致する。"""
     rng = np.random.default_rng(5)
     n = 90
     group = np.arange(n) % 3
@@ -496,12 +481,20 @@ def test_full_set_of_dummies_without_intercept_raises_computation_error():
     options = OLSOptions(include_intercept=False)
     fitted = OLS(df, y="y", x=["d1", "d2", "d3"], options=options).fit()
 
-    with raises_error(
-        ErrorCode.DESIGN_MATRIX_SINGULAR,
-        stage="DIAGNOSTIC_AUXILIARY_REGRESSION",
-        test="WHITE",
-    ):
-        fitted.white_test()
+    result = fitted.white_test()
+
+    assert result.aux_terms == ["const", "d1", "d2"]
+    assert "d3" in result.dropped_terms
+    assert result.df == 2
+    u2 = fitted.residuals.to_numpy() ** 2
+    z = np.column_stack([np.ones(n), df["d1"], df["d2"]])
+    fit = z @ np.linalg.lstsq(z, u2, rcond=None)[0]
+    r2 = 1.0 - np.sum((u2 - fit) ** 2) / np.sum((u2 - u2.mean()) ** 2)
+    _ref_close(result.statistic, n * r2, "lm")
+    # F版の分母の自由度も除外後の列数（定数込み3列）で数える。
+    f_result = fitted.white_test(statistic="f")
+    assert f_result.df == 2
+    assert f_result.df_denom == n - 3
 
 
 # ── 主リファレンス（statsmodels `het_white`）との数値照合 ───────────────

@@ -1,8 +1,9 @@
-"""2-way RE（`effects`に個体列と時点列を渡す、バランスパネル）の構造・API・バリデーションのテスト。
+"""2-way RE（`effects`に個体列と時点列を渡す）の構造・API・バリデーションのテスト。
 
 参照実装（plm）・仕様どおりの手計算との網羅的な数値照合（全`cov_type`・複数シナリオ・
-実データ）は`test_re_two_way_reference.py`が担う。ここでは小さなバランスパネル
-（`re_two_way_small.csv`）で、`n_groups`・自由度・Hausman検定（手計算との照合、クラスター数・
+実データ）は`test_re_two_way_reference.py`（不均衡パネルは
+`test_re_two_way_unbalanced_reference.py`）が担う。ここでは小さなバランスパネル
+（`re_two_way_small.csv`）とそこから行を落とした不均衡パネルで、`n_groups`・自由度・Hausman検定（手計算との照合、クラスター数・
 時点数の境界、`cluster`・`dk_time`の列指定）・分散成分と重みの構造・オプションの
 バリデーションを確認する。
 
@@ -14,30 +15,54 @@ from __future__ import annotations
 
 import json
 import math
-from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
 import statsmodels.api as sm
-from _constants import DATA_DIR
+from _assertions import (
+    assert_close,
+    assert_dict_close,
+    assert_differs,
+    indexed,
+)
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import approx_param, raises_error
 from _helpers import assert_unit_change_invariant
 from _re_oracle import hand_computed
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     RE,
     ErrorCode,
     REOptions,
 )
 
-_FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
+from benchmark.panel.constants import (
+    SCENARIO_X_COLS,
+)
+from benchmark.panel.re_cases import (
+    HAUSMAN_COV_TYPES,
+)
+from benchmark.panel.re_two_way_cases import (
+    SMALL_PANEL_CSV,
+)
+
+_TOL = TOLERANCES["re_two_way_api"]
+RTOL_HAND = _TOL["rtol_hand"]
+ATOL_HAND_RESIDUAL = _TOL["atol_hand_residual"]
+RTOL_IDENTITY = _TOL["rtol_identity"]
+RTOL_INVARIANT = _TOL["rtol_invariant"]
+ATOL_INVARIANT_RESIDUAL = _TOL["atol_invariant_residual"]
+RTOL_PLM = _TOL["rtol_plm"]
+RTOL_STATSMODELS = _TOL["rtol_statsmodels"]
+MIN_REL_EFFECT = _TOL["min_rel_effect"]
 
 
 @pytest.fixture(scope="module")
 def panel() -> pl.DataFrame:
     """6エンティティ×4時点（`benchmark/panel/datasets.py`の`re_two_way_small_panel`を
     固定したCSV）に、テスト用の列を足したもの。"""
-    base = pl.read_csv(DATA_DIR / "re_two_way_small.csv")
+    base = pl.read_csv(DATA_DIR / SMALL_PANEL_CSV)
     entity_idx = pl.col("entity").str.slice(1).cast(pl.Int64)  # 1〜6
     return base.with_columns(
         # 個体平均も時点平均も0の交互作用列。
@@ -64,7 +89,7 @@ def test_two_way_reports_degrees_of_freedom(panel):
     分母自由度は`df_resid`、clusterは`G - 1`（plmとの数値照合は
     `test_re_two_way_reference.py`）。"""
     classical = _fit(panel, REOptions(cov_type="classical"))
-    cluster = _fit(panel, REOptions(cov_type="cluster"))
+    cluster = _fit(panel, REOptions(cov_type="cluster", cluster="entity"))
     assert classical.df_resid == 20
     assert classical.df_model == 4
     assert classical.f_df_denom == 20
@@ -77,9 +102,6 @@ def test_two_way_reports_n_groups(panel):
     assert res.n_groups == {"entity": 6, "time": 4}
 
 
-HAUSMAN_COV_TYPES = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-
-
 def _oracle(panel, x, cov_type, **kwargs):
     """仕様どおりの手計算（`_re_oracle.py`）。2-wayのDKは`dk_bandwidth=1`（T=4の既定）。"""
     return hand_computed(
@@ -89,7 +111,9 @@ def _oracle(panel, x, cov_type, **kwargs):
 
 def _options(cov_type, **kwargs):
     extra = {"dk_time": "time", "dk_bandwidth": 1} if cov_type == "dk" else {}
-    return REOptions(cov_type=cov_type, **extra, **kwargs)
+    if cov_type == "cluster":
+        extra["cluster"] = "entity"
+    return REOptions(cov_type=cov_type, **{**extra, **kwargs})
 
 
 @pytest.mark.parametrize("cov_type", HAUSMAN_COV_TYPES)
@@ -113,11 +137,19 @@ def test_two_way_hausman_test_matches_hand_computed(panel, x, df, cov_type):
     hand = _oracle(panel, x, cov_type)
 
     assert res.hausman_df == hand["hausman_df"] == df
-    assert res.hausman_statistic == pytest.approx(
-        hand["hausman_statistic"], rel=1e-8
+    assert_close(
+        res.hausman_statistic,
+        hand["hausman_statistic"],
+        "hausman_statistic",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
-    assert res.hausman_p_value == pytest.approx(
-        hand["hausman_p_value"], rel=1e-7
+    assert_close(
+        res.hausman_p_value,
+        hand["hausman_p_value"],
+        "hausman_p_value",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
     assert 0.0 <= res.hausman_p_value <= 1.0
 
@@ -136,16 +168,27 @@ def test_two_way_results_do_not_depend_on_the_column_order(panel):
     ]:
         res = _fit(panel, REOptions(cov_type="classical"), x=x)
         assert res.hausman_df == base.hausman_df
-        assert res.hausman_statistic == pytest.approx(
-            base.hausman_statistic, rel=1e-9
+        assert_close(
+            res.hausman_statistic,
+            base.hausman_statistic,
+            f"{x}/hausman_statistic",
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
         )
-        assert res.r_squared_within == pytest.approx(
-            base.r_squared_within, rel=1e-9
+        assert_close(
+            res.r_squared_within,
+            base.r_squared_within,
+            f"{x}/r_squared_within",
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
         )
-        for name in x:
-            assert res.params[name] == pytest.approx(
-                base.params[name], rel=1e-9
-            )
+        assert_dict_close(
+            res.params,
+            base.params,
+            f"{x}/params",
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
+        )
 
 
 def test_two_way_hausman_cluster_count_must_cover_the_auxiliary_slopes(panel):
@@ -165,8 +208,12 @@ def test_two_way_hausman_cluster_count_must_cover_the_auxiliary_slopes(panel):
         panel, ("x1", "xi"), "cluster", cluster=panel["time"].to_numpy() - 1
     )
     assert res.hausman_df == 1
-    assert res.hausman_statistic == pytest.approx(
-        hand["hausman_statistic"], rel=1e-8
+    assert_close(
+        res.hausman_statistic,
+        hand["hausman_statistic"],
+        "hausman_statistic",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
 
 
@@ -184,15 +231,19 @@ def test_two_way_hausman_dk_periods_must_exceed_the_slopes(panel):
         _fit(panel, options, x=("x1", "xi", "xt"))
     res = _fit(panel, options, x=("x1", "xi"))
     hand = _oracle(panel, ("x1", "xi"), "dk", dk_time_col="dk3")
-    assert res.hausman_statistic == pytest.approx(
-        hand["hausman_statistic"], rel=1e-8
+    assert_close(
+        res.hausman_statistic,
+        hand["hausman_statistic"],
+        "hausman_statistic",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
 
 
 def test_two_way_hausman_uses_the_cluster_and_dk_time_columns(panel):
     """`cluster`をentityと別の列に、`dk_time`をtimeと別の並び順の列にすると、
     補助回帰の共分散もその列を使う（手計算の補助回帰と一致）。別の列で変わることも
-    確かめる（既定のentityクラスター・`time`のDKとは異なる値になる）。"""
+    確かめる（entityクラスター・`time`のDKとは異なる値になる）。"""
     groups = np.unique(panel["grp"].to_numpy(), return_inverse=True)[1]
     clustered = _fit(
         panel,
@@ -200,12 +251,19 @@ def test_two_way_hausman_uses_the_cluster_and_dk_time_columns(panel):
         x=("x1",),
     )
     hand = _oracle(panel, ("x1",), "cluster", cluster=groups)
-    assert clustered.hausman_statistic == pytest.approx(
-        hand["hausman_statistic"], rel=1e-8
+    assert_close(
+        clustered.hausman_statistic,
+        hand["hausman_statistic"],
+        "cluster=grp/hausman_statistic",
+        rtol=RTOL_HAND,
+        atol=0.0,
     )
     default = _fit(panel, _options("cluster"), x=("x1",))
-    assert default.hausman_statistic != pytest.approx(
-        clustered.hausman_statistic, rel=1e-3
+    assert_differs(
+        default.hausman_statistic,
+        clustered.hausman_statistic,
+        "cluster=entity vs grp/hausman_statistic",
+        min_rel=MIN_REL_EFFECT,
     )
 
     for x in [("x1",), ("x1", "xi", "xt")]:
@@ -215,12 +273,19 @@ def test_two_way_hausman_uses_the_cluster_and_dk_time_columns(panel):
             x=x,
         )
         hand = _oracle(panel, x, "dk", dk_time_col="dk_perm")
-        assert dk.hausman_statistic == pytest.approx(
-            hand["hausman_statistic"], rel=1e-8
+        assert_close(
+            dk.hausman_statistic,
+            hand["hausman_statistic"],
+            f"{x}/dk_time=dk_perm/hausman_statistic",
+            rtol=RTOL_HAND,
+            atol=0.0,
         )
         by_time = _fit(panel, _options("dk"), x=x)
-        assert by_time.hausman_statistic != pytest.approx(
-            dk.hausman_statistic, rel=1e-3
+        assert_differs(
+            by_time.hausman_statistic,
+            dk.hausman_statistic,
+            f"{x}/dk_time=time vs dk_perm/hausman_statistic",
+            min_rel=MIN_REL_EFFECT,
         )
 
 
@@ -233,47 +298,64 @@ def test_two_way_hausman_test_is_none_without_two_way_variation(panel):
     assert res.r_squared_within == 0.0
 
 
-def test_two_way_exposes_variance_components_and_weights_but_no_entity_theta(
-    panel,
-):
-    """2-wayは`sigma2_lambda`と3つの重みを持ち、1-wayの`theta`（個体ごと）は`None`
-    （値のplm::ercompとの照合は`test_re_two_way_reference.py`）。重みは分散成分から
-    `θ₁ = 1 - σ_ε/σ₁`・`θ₂ = 1 - σ_ε/σ₂`・`θ₃ = θ₁ + θ₂ - 1 + σ_ε/σ₄`と定まる。"""
+def test_two_way_exposes_variance_components_and_weights(panel):
+    """2-wayは`sigma2_lambda`と方向ごとの重みを持ち、バランスパネルでは全個体が
+    `θ₁ = 1 - σ_ε/σ₁`、全時点が`θ₂ = 1 - σ_ε/σ₂`（値のplm::ercompとの照合は
+    `test_re_two_way_reference.py`）。"""
     res = _fit(panel, REOptions(), x=("x1", "xi", "xt"))
     n, t = 6, 4
     eps, u, lam = res.sigma2_eps, res.sigma2_u, res.sigma2_lambda
-    sigma = [
-        math.sqrt(eps + t * u),
-        math.sqrt(eps + n * lam),
-        math.sqrt(eps + t * u + n * lam),
-    ]
-    theta1 = 1 - math.sqrt(eps) / sigma[0]
-    theta2 = 1 - math.sqrt(eps) / sigma[1]
-    theta3 = theta1 + theta2 - 1 + math.sqrt(eps) / sigma[2]
-    assert res.theta is None
-    assert res.theta_entity == pytest.approx(theta1, rel=1e-12)
-    assert res.theta_time == pytest.approx(theta2, rel=1e-12)
-    assert res.theta_total == pytest.approx(theta3, rel=1e-12)
+    theta1 = 1 - math.sqrt(eps / (eps + t * u))
+    theta2 = 1 - math.sqrt(eps / (eps + n * lam))
+    assert list(res.theta_entity) == [f"e{i}" for i in range(1, n + 1)]
+    assert_dict_close(
+        res.theta_entity,
+        dict.fromkeys(res.theta_entity, theta1),
+        "theta_entity",
+        rtol=RTOL_IDENTITY,
+        atol=0.0,
+    )
+    assert len(res.theta_time) == t
+    assert_dict_close(
+        res.theta_time,
+        dict.fromkeys(res.theta_time, theta2),
+        "theta_time",
+        rtol=RTOL_IDENTITY,
+        atol=0.0,
+    )
 
 
-def test_one_way_exposes_theta_per_entity_and_no_two_way_fields(panel):
-    """1-wayは`σ_λ²`と2-wayの重みが`None`で、`theta`はエンティティID→θ_i
+def test_theta_time_keys_follow_the_time_order(panel):
+    """`theta_time`のキーは時点の順（整数の時点は数値順で、文字列の辞書順ではない）。"""
+    df = panel.with_columns(
+        period=pl.col("time").rank("dense").cast(pl.Int64) * 4
+    )
+    res = RE(df, y="y", x=["x1"], effects=["entity", "period"]).fit()
+    assert list(res.theta_time) == ["4", "8", "12", "16"]
+
+
+def test_one_way_exposes_theta_per_entity_and_no_time_weights(panel):
+    """1-wayは`σ_λ²`と`theta_time`が`None`で、`theta_entity`はエンティティID→θ_i
     （バランスパネルなので全エンティティで同じ値、`1 - sqrt(σ_ε² / (T·σ_u² + σ_ε²))`）。
     値のplmとの照合は`test_re_time_invariant.py`。"""
     res = _fit(
         panel, REOptions(cov_type="classical"), x=("x1", "xt"), two_way=False
     )
     assert res.sigma2_lambda is None
-    assert res.theta_entity is None
     assert res.theta_time is None
-    assert res.theta_total is None
-    assert list(res.theta) == [f"e{i}" for i in range(1, 7)]
+    assert list(res.theta_entity) == [f"e{i}" for i in range(1, 7)]
     want = 1 - math.sqrt(res.sigma2_eps / (4 * res.sigma2_u + res.sigma2_eps))
-    assert list(res.theta.values()) == pytest.approx([want] * 6, rel=1e-12)
+    assert_dict_close(
+        res.theta_entity,
+        dict.fromkeys(res.theta_entity, want),
+        "theta_entity",
+        rtol=RTOL_IDENTITY,
+        atol=0.0,
+    )
 
 
-def test_theta_total_is_zero_when_a_variance_component_is_zero(panel):
-    """分散成分が0に切り上げられると`θ₃`は丸め誤差なしで0になる
+def test_weights_are_zero_when_a_variance_component_is_zero(panel):
+    """分散成分が0に切り上げられると重みは丸め誤差なしで0になる
     （グループ効果が無いDGPで`σ_u²`・`σ_λ²`がともに0）。"""
     df = panel.with_columns(
         y=2.0 * pl.col("x1")
@@ -282,11 +364,8 @@ def test_theta_total_is_zero_when_a_variance_component_is_zero(panel):
     res = _fit(df, REOptions(), x=("x1",))
     assert res.sigma2_u == 0.0
     assert res.sigma2_lambda == 0.0
-    assert (res.theta_entity, res.theta_time, res.theta_total) == (
-        0.0,
-        0.0,
-        0.0,
-    )
+    assert set(res.theta_entity.values()) == {0.0}
+    assert set(res.theta_time.values()) == {0.0}
 
 
 def test_one_way_has_no_n_periods(panel):
@@ -317,20 +396,24 @@ def test_one_way_accepts_time_only_regressor_like_plm(panel):
         panel, REOptions(cov_type="classical"), x=("x1", "xt"), two_way=False
     )
 
-    for name, value in _ONE_WAY_REF["params"].items():
-        assert res.params[name] == pytest.approx(value, rel=1e-8)
-    for name, value in _ONE_WAY_REF["std_errors"].items():
-        assert res.std_errors[name] == pytest.approx(value, rel=1e-8)
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(res, field),
+            _ONE_WAY_REF[field],
+            field,
+            rtol=RTOL_PLM,
+            atol=0.0,
+        )
     assert res.df_resid == 21
     assert res.hausman_df == 1
 
 
 # plm（`ercomp`）の準偏差変換の重み。`y ~ x1 + xt`（1-way、全エンティティで共通の
-# `1 - sqrt(σ_ε² / (T·σ_u² + σ_ε²))`）と`y ~ x1 + xi + xt`（2-way: id, time, total）。
-_ONE_WAY_REF = json.loads((_FIXTURES / "re_time_invariant.json").read_text())[
-    "synthetic"
-]["small_hand_time_only"]["classical"]
-_TWO_WAY_REF = json.loads((_FIXTURES / "re_two_way.json").read_text())[
+# `1 - sqrt(σ_ε² / (T·σ_u² + σ_ε²))`）と`y ~ x1 + xi + xt`（2-way: id, time, total。plmの値）。
+_ONE_WAY_REF = json.loads(
+    (BENCHMARKS_DIR / "re_time_invariant.json").read_text()
+)["synthetic"]["small_hand_time_only"]["classical"]
+_TWO_WAY_REF = json.loads((BENCHMARKS_DIR / "re_two_way.json").read_text())[
     "synthetic"
 ]["small_hand_all"]["classical"]
 THETA_ONE_WAY_X1_XT = 1 - math.sqrt(
@@ -395,24 +478,28 @@ def test_standard_errors_match_ols_on_the_plm_transformed_data(
     """plmの重みで変換した`y`・`x`を切片込みの回帰（statsmodels）に当てはめた
     係数・標準誤差・t値・p値が一致する。1-wayの時点間のみ変わる列（`xt`）と
     2-wayの一次元でしか変わらない列を含む。HC2・HC3は素のレバレッジ。"""
-    options = REOptions(cov_type=cov_type)
+    options = REOptions(
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+    )
     res = _fit(panel, options, x=x, two_way=two_way)
 
     y, design = _transformed_design(panel, x, thetas, two_way)
     ref = sm.OLS(y, design).fit(use_t=True, **sm_kwargs)
     names = res.param_names
-    assert [res.params[n] for n in names] == pytest.approx(
-        list(ref.params), rel=1e-6
-    )
-    assert [res.std_errors[n] for n in names] == pytest.approx(
-        list(ref.bse), rel=1e-6
-    )
-    assert [res.test_stats[n] for n in names] == pytest.approx(
-        list(ref.tvalues), rel=1e-6
-    )
-    assert [res.p_values[n] for n in names] == pytest.approx(
-        list(ref.pvalues), rel=1e-5
-    )
+    for field, values in (
+        ("params", ref.params),
+        ("std_errors", ref.bse),
+        ("test_stats", ref.tvalues),
+        ("p_values", ref.pvalues),
+    ):
+        assert_dict_close(
+            getattr(res, field),
+            dict(zip(names, values, strict=True)),
+            field,
+            rtol=RTOL_STATSMODELS,
+            atol=0.0,
+        )
 
 
 @pytest.mark.parametrize(
@@ -425,10 +512,10 @@ def test_standard_errors_match_ols_on_the_plm_transformed_data(
 def test_cluster_standard_errors_match_ols_on_the_plm_transformed_data(
     panel, two_way, x, thetas
 ):
-    """クラスター標準誤差（既定のentityクラスター）も変換後の回帰と一致する。"""
+    """クラスター標準誤差（entityクラスター）も変換後の回帰と一致する。"""
     res = _fit(
         panel,
-        REOptions(cov_type="cluster"),
+        REOptions(cov_type="cluster", cluster="entity"),
         x=x,
         two_way=two_way,
     )
@@ -440,27 +527,42 @@ def test_cluster_standard_errors_match_ols_on_the_plm_transformed_data(
         use_t=True,
     )
     names = res.param_names
-    assert [res.std_errors[n] for n in names] == pytest.approx(
-        list(ref.bse), rel=1e-6
-    )
     # t統計量・p値・信頼区間・F検定とその自由度（`G - 1`）はstatsmodelsがネイティブに計算する
     # （plmはz検定のため、`G - 1`の規約を独立に確かめられるのはここだけ）。
-    assert [res.test_stats[n] for n in names] == pytest.approx(
-        list(ref.tvalues), rel=1e-6
-    )
-    assert [res.p_values[n] for n in names] == pytest.approx(
-        list(ref.pvalues), rel=1e-5
-    )
-    assert np.ravel([res.conf_int[n] for n in names]) == pytest.approx(
-        np.ravel(ref.conf_int()), rel=1e-6
-    )
+    ref_ci = ref.conf_int()
+    for field, ours, values in (
+        ("std_errors", res.std_errors, ref.bse),
+        ("test_stats", res.test_stats, ref.tvalues),
+        ("p_values", res.p_values, ref.pvalues),
+        ("conf_lower", {n: res.conf_int[n][0] for n in names}, ref_ci[:, 0]),
+        ("conf_upper", {n: res.conf_int[n][1] for n in names}, ref_ci[:, 1]),
+    ):
+        assert_dict_close(
+            ours,
+            dict(zip(names, values, strict=True)),
+            field,
+            rtol=RTOL_STATSMODELS,
+            atol=0.0,
+        )
     k = len(names) - 1
     slopes = np.hstack([np.zeros((k, 1)), np.eye(k)])
     wald = ref.wald_test(slopes, use_f=True, scalar=True)
     assert res.stat_df == int(wald.df_denom) == len(set(groups)) - 1
     assert res.f_df_denom == res.stat_df
-    assert res.f_statistic == pytest.approx(float(wald.statistic), rel=1e-6)
-    assert res.f_p_value == pytest.approx(float(wald.pvalue), rel=1e-5)
+    assert_close(
+        res.f_statistic,
+        float(wald.statistic),
+        "f_statistic",
+        rtol=RTOL_STATSMODELS,
+        atol=0.0,
+    )
+    assert_close(
+        res.f_p_value,
+        float(wald.pvalue),
+        "f_p_value",
+        rtol=RTOL_STATSMODELS,
+        atol=0.0,
+    )
 
 
 def test_two_way_driscoll_kraay_without_lags_equals_time_clusters(panel):
@@ -477,14 +579,21 @@ def test_two_way_driscoll_kraay_without_lags_equals_time_clusters(panel):
         REOptions(cov_type="cluster", cluster="time"),
         x=("x1",),
     )
-    assert list(dk.std_errors.values()) == pytest.approx(
-        list(clustered.std_errors.values()), rel=1e-10
+    assert_dict_close(
+        dk.std_errors,
+        clustered.std_errors,
+        "std_errors",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
     )
 
 
 @pytest.mark.parametrize("cov_type", ["hc1", "hc2", "hc3", "cluster", "dk"])
 def test_two_way_runs_with_every_cov_type(panel, cov_type):
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
     res = _fit(panel, REOptions(cov_type=cov_type, **kwargs))
     assert all(math.isfinite(v) and v > 0 for v in res.std_errors.values())
 
@@ -497,9 +606,20 @@ def test_two_way_accepts_regressors_that_vary_in_only_one_dimension(panel, x):
     assert all(math.isfinite(v) for v in res.params.values())
 
 
-def test_two_way_constant_column_raises_computation_error(panel):
+def _shape(df: pl.DataFrame, unbalanced: bool) -> pl.DataFrame:
+    """`unbalanced`なら先頭の1行を落として不均衡パネル（対称平方根の経路）にする。"""
+    return df.slice(1) if unbalanced else df
+
+
+_SHAPES = pytest.mark.parametrize(
+    "unbalanced", [False, True], ids=["balanced", "unbalanced"]
+)
+
+
+@_SHAPES
+def test_two_way_constant_column_raises_computation_error(panel, unbalanced):
     """切片と共線な定数列は、between回帰では落ちて最終回帰が特異になる。"""
-    df = panel.with_columns(c=pl.lit(2.0))
+    df = _shape(panel, unbalanced).with_columns(c=pl.lit(2.0))
     with raises_error(
         ErrorCode.DESIGN_MATRIX_SINGULAR, stage="QUASI_DEMEANED_REGRESSION"
     ):
@@ -515,6 +635,7 @@ def _baseline() -> pl.DataFrame:
     )
 
 
+@_SHAPES
 @pytest.mark.parametrize(
     ("columns", "x", "stage"),
     [
@@ -549,16 +670,17 @@ def _baseline() -> pl.DataFrame:
         "xt_collinear",
     ],
 )
-def test_two_way_computation_error_paths(columns, x, stage):
+def test_two_way_computation_error_paths(columns, x, stage, unbalanced):
     """2-wayは分散成分に内部の2-way FEと2本のbetween回帰を使うため、失敗する経路が
     1-wayと別になる。どれも`ComputationError`（`DESIGN_MATRIX_SINGULAR`）で、`stage`が
     失敗した回帰を示す。between回帰は別名の列を落とすため、最終回帰が特異性を検出する。"""
-    df = _baseline().with_columns(**columns)
+    df = _shape(_baseline().with_columns(**columns), unbalanced)
     with raises_error(ErrorCode.DESIGN_MATRIX_SINGULAR, stage=stage):
         _fit(df, REOptions(), x=x)
 
 
-def test_two_way_is_invariant_to_the_units_of_the_regressors():
+@pytest.mark.parametrize("cov_type", ["classical", "cluster"])
+def test_two_way_is_invariant_to_the_units_of_the_regressors(cov_type):
     """説明変数のスケールが極端に異なる（x1を`*1e6`、x2を`*1e-3`）2-wayでも失敗せず、
     単位を揃えたデータと同じ全体F統計量・p値になり、係数と標準誤差は列の倍率に従う。
     内部の2-way FEの全体F検定が、相関スケール化した部分行列で判定するため単位に依らない。"""
@@ -566,18 +688,19 @@ def test_two_way_is_invariant_to_the_units_of_the_regressors():
         x1=1e6 * pl.col("x1"), x2=1e-3 * pl.col("x2")
     )
     assert_unit_change_invariant(
-        lambda d: _fit(d, REOptions(), x=("x1", "x2")),
+        lambda d: _fit(d, _options(cov_type), x=("x1", "x2")),
         df,
         {"x1": 1e6, "x2": 1e-3},
         stats=("f_statistic", "f_p_value"),
     )
 
 
-def test_two_way_noiseless_data_is_a_perfect_fit():
+@_SHAPES
+def test_two_way_noiseless_data_is_a_perfect_fit(unbalanced):
     """誤差の無いデータ（`σ_ε² = 0`）は、分散成分を求める内部の2-way within回帰が
     完全フィット（`PERFECT_FIT`）として止まる。標準誤差が定義できない（残差が丸め誤差の
     範囲で0）ため、OLS・FEと同じく拒否する。"""
-    df = _baseline().with_columns(
+    df = _shape(_baseline(), unbalanced).with_columns(
         y=1.0 + 2.0 * pl.col("x1") - 1.0 * pl.col("x2")
     )
     with raises_error(
@@ -604,9 +727,12 @@ def test_two_way_with_too_few_degrees_of_freedom_for_the_internal_fe_raises(
         _fit(df, REOptions(), x=("x1",))
 
 
-def test_two_way_with_many_regressors_raises_because_time_means_cannot_be_fitted():
+@_SHAPES
+def test_two_way_with_many_regressors_raises_because_time_means_cannot_be_fitted(
+    unbalanced,
+):
     """`k = 20`・`T = 6`: 時点平均のbetween回帰が`T <= K_b + 1`で失敗する。"""
-    many = pl.read_csv(DATA_DIR / "fe_many_regressors.csv")
+    many = _shape(pl.read_csv(DATA_DIR / "fe_many_regressors.csv"), unbalanced)
     with raises_error(
         ErrorCode.INSUFFICIENT_OBSERVATIONS,
         stage="BETWEEN_REGRESSION_TIME",
@@ -617,7 +743,7 @@ def test_two_way_with_many_regressors_raises_because_time_means_cannot_be_fitted
         _fit(
             many,
             REOptions(),
-            x=tuple(f"x{i}" for i in range(1, 21)),
+            x=tuple(SCENARIO_X_COLS["many_regressors"]),
         )
 
 
@@ -632,14 +758,21 @@ def test_between_regression_success_boundary_matches_hand_computed(
     )
     res = _fit(df, REOptions(cov_type="classical"), x=("x1",))
     hand = hand_computed(df, ["x1"], "classical", two_way=True)
-    for name in res.param_names:
-        assert res.params[name] == pytest.approx(
-            hand["params"][name], rel=1e-9
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(res, field),
+            hand[field],
+            field,
+            rtol=RTOL_HAND,
+            atol=0.0,
         )
-        assert res.std_errors[name] == pytest.approx(
-            hand["std_errors"][name], rel=1e-9
-        )
-    assert res.sigma2_lambda == pytest.approx(hand["sigma2_lambda"], rel=1e-9)
+    assert_close(
+        res.sigma2_lambda,
+        hand["sigma2_lambda"],
+        "sigma2_lambda",
+        rtol=RTOL_HAND,
+        atol=0.0,
+    )
 
 
 def test_two_way_results_do_not_depend_on_the_row_order(panel):
@@ -651,18 +784,27 @@ def test_two_way_results_do_not_depend_on_the_row_order(panel):
     shuffled_df = panel[order.tolist()]
     shuffled = _fit(shuffled_df, options, x=("x1", "xi", "xt"))
 
-    for name in base.param_names:
-        assert shuffled.params[name] == pytest.approx(
-            base.params[name], rel=1e-9
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(shuffled, field),
+            getattr(base, field),
+            field,
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
         )
-        assert shuffled.std_errors[name] == pytest.approx(
-            base.std_errors[name], rel=1e-9
-        )
-    assert shuffled.hausman_statistic == pytest.approx(
-        base.hausman_statistic, rel=1e-9
+    assert_close(
+        shuffled.hausman_statistic,
+        base.hausman_statistic,
+        "hausman_statistic",
+        rtol=RTOL_INVARIANT,
+        atol=0.0,
     )
-    assert shuffled.residuals == pytest.approx(
-        [base.residuals[i] for i in order], rel=1e-9
+    assert_dict_close(
+        indexed(shuffled.residuals),
+        indexed(base.residuals.to_numpy()[order]),
+        "residuals",
+        rtol=RTOL_INVARIANT,
+        atol=ATOL_INVARIANT_RESIDUAL,
     )
 
 
@@ -670,8 +812,12 @@ def test_two_way_residuals_match_hand_computed(panel):
     """`residuals`は準偏差変換した回帰の残差（入力の行順）。"""
     res = _fit(panel, REOptions(cov_type="classical"), x=("x1", "xi"))
     hand = hand_computed(panel, ["x1", "xi"], "classical", two_way=True)
-    assert res.residuals == pytest.approx(
-        hand["residuals"], rel=1e-8, abs=1e-12
+    assert_dict_close(
+        indexed(res.residuals),
+        indexed(hand["residuals"]),
+        "residuals",
+        rtol=RTOL_HAND,
+        atol=ATOL_HAND_RESIDUAL,
     )
 
 
@@ -686,12 +832,19 @@ def test_two_way_without_variance_components_equals_pooled_ols(panel):
     assert res.sigma2_lambda == 0.0
     design = sm.add_constant(df.select("x1", "xi").to_numpy())
     ols = sm.OLS(df["y"].to_numpy(), design).fit()
-    assert [res.params[n] for n in res.param_names] == pytest.approx(
-        list(ols.params), rel=1e-9
-    )
-    assert [res.std_errors[n] for n in res.param_names] == pytest.approx(
-        list(ols.bse), rel=1e-9
-    )
+    _assert_matches_statsmodels(res, ols)
+
+
+def _assert_matches_statsmodels(res, ols) -> None:
+    """係数・標準誤差が`statsmodels`のOLS（列は`res.param_names`の順）と一致する。"""
+    for field, values in (("params", ols.params), ("std_errors", ols.bse)):
+        assert_dict_close(
+            getattr(res, field),
+            dict(zip(res.param_names, values, strict=True)),
+            field,
+            rtol=RTOL_STATSMODELS,
+            atol=0.0,
+        )
 
 
 @pytest.mark.parametrize("zero", ["entity", "time"])
@@ -734,13 +887,14 @@ def test_two_way_with_one_zero_component_equals_the_one_component_gls(zero):
         pytest.fail("no seed produced the zero variance component")
     assert (res.sigma2_u if zero == "entity" else res.sigma2_lambda) == 0.0
     assert (res.sigma2_lambda if zero == "entity" else res.sigma2_u) > 0.0
-    assert res.theta_total == 0.0
-
-    group, theta = (
-        (time, res.theta_time)
+    zeroed, kept = (
+        (res.theta_entity, res.theta_time)
         if zero == "entity"
-        else (entity, res.theta_entity)
+        else (res.theta_time, res.theta_entity)
     )
+    assert set(zeroed.values()) == {0.0}
+    (theta,) = set(kept.values())
+    group = time if zero == "entity" else entity
 
     def quasi(v):
         means = np.bincount(group, weights=v) / np.bincount(group)
@@ -748,12 +902,7 @@ def test_two_way_with_one_zero_component_equals_the_one_component_gls(zero):
 
     design = np.column_stack([np.full(n_e * n_t, 1.0 - theta), quasi(x)])
     ols = sm.OLS(quasi(y), design).fit()
-    assert [res.params[n] for n in res.param_names] == pytest.approx(
-        list(ols.params), rel=1e-9
-    )
-    assert [res.std_errors[n] for n in res.param_names] == pytest.approx(
-        list(ols.bse), rel=1e-9
-    )
+    _assert_matches_statsmodels(res, ols)
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf")])
@@ -822,33 +971,397 @@ def test_dk_time_is_independent_of_time(panel):
     assert res.dk_bandwidth_used == 1
 
 
-def test_unbalanced_panel_raises(panel):
-    df = panel.slice(1, panel.height - 1)  # 先頭1行を欠く
-    with raises_error(
-        ErrorCode.PANEL_NOT_BALANCED_FOR_TWO_WAY,
-        n_obs=23,
-        first_column="entity",
-        n_first_groups=6,
-        second_column="time",
-        n_second_groups=4,
-    ):
-        _fit(df, REOptions())
+# ── 不均衡パネル ─────────────────────────────────────────────────
 
 
-def test_repeated_pair_with_matching_row_count_is_unbalanced(panel):
-    """行数が全組合せの数と同じでも、組合せが重複して別の組合せが欠けて
-    いれば不均衡パネルとして拒否される。"""
-    df = pl.concat([panel.slice(1, panel.height - 1), panel.slice(5, 1)])
-    assert df.height == panel.height
-    with raises_error(
-        ErrorCode.PANEL_NOT_BALANCED_FOR_TWO_WAY,
-        n_obs=24,
-        first_column="entity",
-        n_first_groups=6,
-        second_column="time",
-        n_second_groups=4,
+def _dense_gls(res, df: pl.DataFrame, x: tuple[str, ...]) -> np.ndarray:
+    """推定された分散成分から密な`Ω`を組んだGLSの係数。"""
+    ratio_u = res.sigma2_u / res.sigma2_eps
+    ratio_lambda = res.sigma2_lambda / res.sigma2_eps
+    entity = df["entity"].to_numpy()
+    time = df["time"].to_numpy()
+    omega = (
+        np.eye(df.height)
+        + ratio_u * (entity[:, None] == entity[None, :])
+        + ratio_lambda * (time[:, None] == time[None, :])
+    )
+    design = np.column_stack(
+        [np.ones(df.height)] + [df[c].to_numpy() for c in x]
+    )
+    weighted = np.linalg.solve(omega, design)
+    return np.linalg.solve(weighted.T @ design, weighted.T @ df["y"])
+
+
+@pytest.mark.parametrize("variance_method", ["swamy_arora", "wallace_hussain"])
+@pytest.mark.parametrize(
+    "rows",
+    [
+        # 1行欠け
+        list(range(1, 24)),
+        # 行数は全組合せの数と同じだが、組合せが重複して別の組合せが欠ける
+        [*range(1, 24), 5],
+    ],
+    ids=["missing", "repeated"],
+)
+def test_unbalanced_panel_is_estimated_by_exact_gls(
+    panel, rows, variance_method
+):
+    """不均衡パネル（重複行を含む）の係数は、推定した分散成分の厳密なGLS。"""
+    df = panel[rows]
+    options = REOptions(variance_method=variance_method)
+    res = _fit(df, options, x=("x1",))
+    assert res.n_obs == df.height
+    assert_dict_close(
+        res.params,
+        dict(zip(res.param_names, _dense_gls(res, df, ("x1",)), strict=True)),
+        "params",
+        rtol=RTOL_HAND,
+        atol=0.0,
+    )
+
+
+def test_unbalanced_weights_follow_the_group_sizes(panel):
+    """不均衡パネルの`theta_entity`・`theta_time`は、水準の観測数ごとの値。"""
+    df = panel[list(range(1, 24))]
+    res = _fit(df, REOptions(), x=("x1",))
+    for weights, column, sigma2 in (
+        (res.theta_entity, "entity", res.sigma2_u),
+        (res.theta_time, "time", res.sigma2_lambda),
     ):
-        _fit(df, REOptions())
+        counts = dict(
+            df.group_by(column)
+            .len()
+            .select(pl.col(column).cast(pl.String), "len")
+            .iter_rows()
+        )
+        want = {
+            level: 1
+            - math.sqrt(res.sigma2_eps / (n * sigma2 + res.sigma2_eps))
+            for level, n in counts.items()
+        }
+        assert_dict_close(weights, want, column, rtol=RTOL_IDENTITY, atol=0.0)
+
+
+def test_unbalanced_fit_does_not_depend_on_the_row_order(panel):
+    df = panel[list(range(1, 24))]
+    forward = _fit(df, REOptions(), x=("x1",))
+    backward = _fit(df.reverse(), REOptions(), x=("x1",))
+    for field in ("params", "std_errors"):
+        assert_dict_close(
+            getattr(backward, field),
+            getattr(forward, field),
+            field,
+            rtol=RTOL_INVARIANT,
+            atol=0.0,
+        )
+    assert_dict_close(
+        indexed(backward.residuals.reverse()),
+        indexed(forward.residuals),
+        "residuals",
+        rtol=0.0,
+        atol=ATOL_INVARIANT_RESIDUAL,
+    )
+
+
+def test_absorption_options_apply_only_to_unbalanced_panels(panel):
+    """`tol`・`max_iter`はバランスパネルと1-wayでは使わず、不均衡の2-wayでは
+    交互射影の収束の失敗が分散成分の推定の段階として報告される。"""
+    tight = REOptions(max_iter=1)
+    assert _fit(panel, tight, x=("x1",)).n_obs == 24
+    unbalanced = panel[list(range(1, 24))]
+    assert _fit(unbalanced, tight, x=("x1",), two_way=False).n_obs == 23
+    with raises_error(
+        ErrorCode.ABSORPTION_NOT_CONVERGED,
+        stage="VARIANCE_COMPONENT_WITHIN_REGRESSION",
+    ):
+        _fit(unbalanced, tight, x=("x1",))
+
+
+# (データ, 2-wayか)。値の検査は、交互射影を使わないバランス・1-wayでも行う。
+_ABSORPTION_SHAPES = pytest.mark.parametrize(
+    ("unbalanced", "two_way"),
+    [(False, True), (True, True), (False, False)],
+    ids=["balanced", "unbalanced", "one_way"],
+)
+
+
+@_ABSORPTION_SHAPES
+@pytest.mark.parametrize("tol", [0.0, -1e-9, float("inf"), float("nan")])
+def test_absorption_tol_must_be_positive_and_finite(
+    panel, tol, unbalanced, two_way
+):
+    with raises_error(ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE, option="tol"):
+        _fit(
+            _shape(panel, unbalanced),
+            REOptions(tol=tol),
+            x=("x1",),
+            two_way=two_way,
+        )
+
+
+@_ABSORPTION_SHAPES
+@pytest.mark.parametrize("max_iter", [0, -1, 10_001])
+def test_absorption_max_iter_must_be_in_range(
+    panel, max_iter, unbalanced, two_way
+):
+    with raises_error(
+        ErrorCode.MAX_ITER_OUT_OF_RANGE, value=max_iter, min=1, max=10_000
+    ):
+        _fit(
+            _shape(panel, unbalanced),
+            REOptions(max_iter=max_iter),
+            x=("x1",),
+            two_way=two_way,
+        )
+
+
+@pytest.mark.parametrize("max_iter", [1, 10_000])
+def test_absorption_max_iter_range_ends_are_accepted(panel, max_iter):
+    """範囲の両端はバランスパネル（交互射影を使わない）で受理される。"""
+    assert _fit(panel, REOptions(max_iter=max_iter), x=("x1",)).n_obs == 24
+
+
+def test_absorption_tol_controls_the_alternating_projections(panel):
+    """既定の`tol`では3回の反復で収束しないパネルが、緩い`tol`では収束する。"""
+    unbalanced = panel.slice(1)
+    with raises_error(ErrorCode.ABSORPTION_NOT_CONVERGED, n_sweeps=3):
+        _fit(unbalanced, REOptions(max_iter=3), x=("x1",))
+    loose = _fit(unbalanced, REOptions(max_iter=3, tol=0.1), x=("x1",))
+    assert loose.n_obs == 23
+
+
+def test_effects_that_define_the_same_groups_are_singular():
+    """個体と時点が同じ区分のパネルは、2つの効果の分散を分けられず、どの
+    `variance_method`でも分散成分のモーメント方程式が特異になる。"""
+    groups = np.repeat(np.arange(8), 4)
+    rows = np.arange(32)
+    df = pl.DataFrame(
+        {
+            "entity": groups,
+            "time": groups,
+            "x1": np.sin(0.9 * rows),
+            "y": np.cos(2.3 * rows + 1.0),
+        }
+    )
+    for method in ("swamy_arora", "wallace_hussain", "amemiya"):
+        with raises_error(
+            ErrorCode.VARIANCE_COMPONENTS_MOMENTS_SINGULAR,
+            variance_method=method,
+        ):
+            _fit(df, REOptions(variance_method=method), x=("x1",))
+
+
+@pytest.fixture(scope="module")
+def five_rows(panel) -> pl.DataFrame:
+    """2個体×2時点に同じ組の行を1つ足した、観測5の不均衡パネル。"""
+    square = panel.filter(
+        pl.col("entity").is_in(["e1", "e2"]) & (pl.col("time") <= 2)
+    )
+    extra = square[[0]].with_columns(
+        x1=pl.col("x1") + 0.7,
+        x2=pl.col("x2") - 0.3,
+        y=pl.col("y") + 1.1,
+    )
+    return pl.concat([square, extra])
+
+
+@pytest.mark.parametrize("method", ["wallace_hussain", "amemiya"])
+def test_unbalanced_internal_fe_degrees_of_freedom_boundary(five_rows, method):
+    """内部の2-way FEの自由度（`n - N - T + 1 - k_tv`）が1なら推定でき、0なら
+    拒否する。"""
+    options = REOptions(variance_method=method)
+    res = _fit(five_rows, options, x=("x1",))
+    assert res.df_resid == 3
+    assert_dict_close(
+        res.params,
+        dict(
+            zip(
+                res.param_names,
+                _dense_gls(res, five_rows, ("x1",)),
+                strict=True,
+            )
+        ),
+        "params",
+        rtol=RTOL_HAND,
+        atol=0.0,
+    )
+    with raises_error(
+        ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
+        n_obs=5,
+        n_params=2,
+        n_effects=3,
+        min_obs=6,
+        stage="VARIANCE_COMPONENT_WITHIN_REGRESSION",
+    ):
+        _fit(five_rows, options, x=("x1", "x2"))
+
+
+def test_unbalanced_pooled_regression_failure_is_a_computation_error(panel):
+    """個体間でのみ変わる列とその定数倍で、Wallace-HussainのプールドOLSが特異に
+    なる。"""
+    df = panel.slice(1).with_columns(xi2=2.0 * pl.col("xi"))
+    with raises_error(
+        ErrorCode.DESIGN_MATRIX_SINGULAR, stage="POOLED_REGRESSION"
+    ):
+        _fit(
+            df,
+            REOptions(variance_method="wallace_hussain"),
+            x=("x1", "xi", "xi2"),
+        )
+
+
+def test_unbalanced_cluster_count_must_cover_the_auxiliary_slopes(panel):
+    """不均衡では`xi`・`xt`の時点平均も変わるので、between回帰を使わない
+    `wallace_hussain`で確かめる。"""
+    with raises_error(
+        ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES,
+        setting="cov_type",
+        n_clusters=4,
+        n_slopes=4,
+        min_clusters=5,
+    ):
+        _fit(
+            panel.slice(1),
+            REOptions(
+                cov_type="cluster",
+                cluster="time",
+                variance_method="wallace_hussain",
+            ),
+            x=("x1", "xi", "xt"),
+        )
+
+
+def test_unbalanced_dk_periods_must_exceed_the_slopes(panel):
+    with raises_error(
+        ErrorCode.DK_PERIODS_NOT_ABOVE_COEFFICIENTS,
+        n_periods=3,
+        n_coefficients=3,
+        min_periods=4,
+        stage="OVERALL_F_TEST",
+    ):
+        _fit(
+            panel.slice(1),
+            REOptions(
+                cov_type="dk",
+                dk_time="dk3",
+                dk_bandwidth=1,
+                variance_method="wallace_hussain",
+            ),
+            x=("x1", "xi", "xt"),
+        )
+
+
+def test_too_many_levels_in_the_smaller_dimension_raises():
+    """不均衡の2-wayは、水準の少ない方の次元が3,000を超えると拒否する
+    （3,001水準ずつの鎖。どの水準も2行）。"""
+    levels = 3001
+    ids = np.arange(levels)
+    df = pl.DataFrame(
+        {
+            "entity": np.repeat(ids, 2),
+            "time": np.column_stack([ids, (ids + 1) % levels]).ravel(),
+            "x1": np.sin(np.arange(2 * levels)),
+            "y": np.cos(np.arange(2 * levels)),
+        }
+    )
+    with raises_error(
+        ErrorCode.TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE,
+        column="time",
+        argument="effects",
+        data_argument="data",
+        n_levels=levels,
+        max_levels=3000,
+    ):
+        _fit(df, REOptions(), x=("x1",))
+
+
+def _two_per_level_chain(levels: int) -> pl.DataFrame:
+    """個体が`levels`水準、時点が`levels + 1`水準で、どの水準も2行以上の鎖。"""
+    ids = np.arange(levels)
+    entity = np.concatenate([np.repeat(ids, 2), [0, 1]])
+    time = np.concatenate(
+        [np.column_stack([ids, ids + 1]).ravel(), [levels, 0]]
+    )
+    rows = np.arange(entity.size)
+    return pl.DataFrame(
+        {"entity": entity, "time": time, "x1": np.sin(rows), "y": np.cos(rows)}
+    )
+
+
+def test_the_dimension_limit_names_the_dimension_with_fewer_levels():
+    with raises_error(
+        ErrorCode.TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE,
+        column="entity",
+        n_levels=3001,
+        max_levels=3000,
+    ):
+        _fit(_two_per_level_chain(3001), REOptions(), x=("x1",))
+
+
+def test_singletons_are_reported_before_the_dimension_limit():
+    df = _two_per_level_chain(3001)
+    singleton = df.tail(1).with_columns(entity=pl.lit(9999, dtype=pl.Int64))
+    with raises_error(
+        ErrorCode.SINGLETON_GROUP, column="entity", group="9999"
+    ):
+        _fit(pl.concat([df, singleton]), REOptions(), x=("x1",))
+
+
+def test_the_dimension_limit_does_not_apply_to_one_way():
+    df = _two_per_level_chain(3001)
+    res = _fit(df, REOptions(), x=("x1",), two_way=False)
+    assert res.n_groups["entity"] == 3001
+
+
+def test_variance_ratio_beyond_double_precision_raises():
+    """効果の分散が誤差の分散の約1e22倍になる不均衡パネル。"""
+    rng = np.random.default_rng(0)
+    n_entities, n_periods = 30, 8
+    entity = np.repeat(np.arange(n_entities), n_periods)
+    time = np.tile(np.arange(n_periods), n_entities)
+    keep = rng.uniform(size=entity.size) > 0.3
+    entity, time = entity[keep], time[keep]
+    x = rng.normal(size=entity.size)
+    y = (
+        x
+        + 1e6 * rng.normal(size=n_entities)[entity]
+        + 1e6 * rng.normal(size=n_periods)[time]
+        + 1e-5 * rng.normal(size=entity.size)
+    )
+    df = pl.DataFrame({"entity": entity, "time": time, "x1": x, "y": y})
+    with raises_error(ErrorCode.TWO_WAY_TRANSFORM_SINGULAR) as info:
+        _fit(df, REOptions(), x=("x1",))
+    assert info.value.params["variance_ratio"] > 1e20
+
+
+def test_unbalanced_amemiya_rejects_one_dimensional_columns(panel):
+    """不均衡パネルでも、片方の次元でしか変わらない列があるAmemiyaは列名を示して拒否する。"""
+    options = REOptions(variance_method="amemiya")
+    with raises_error(
+        ErrorCode.AMEMIYA_REQUIRES_WITHIN_VARIATION,
+        argument="x",
+        data_argument="data",
+        columns=["xi", "xt"],
+    ):
+        _fit(panel[list(range(1, 24))], options, x=("x1", "xi", "xt"))
+
+
+def test_unbalanced_non_positive_sigma2_eps_is_a_computation_error():
+    """不均衡パネルのWallace-Hussainは、3本の連立が負の`σ_ε²`を返しうる。"""
+    df = pl.DataFrame(
+        {
+            "entity": [0, 1, 1, 2, 2, 0, 2],
+            "time": [0, 0, 2, 1, 2, 1, 2],
+            "x1": [-1.0, 0.0, 0.0, -1.0, 1.0, 0.0, -1.0],
+            "y": [11.0, 10.0, 9.0, -6.0, 1.0, 0.0, -3.0],
+        }
+    )
+    with raises_error(
+        ErrorCode.NON_POSITIVE_IDIOSYNCRATIC_VARIANCE,
+        variance_method="wallace_hussain",
+    ) as info:
+        _fit(df, REOptions(variance_method="wallace_hussain"), x=("x1",))
+    assert info.value.params["sigma2_eps"] < 0
 
 
 def test_unbalanced_panel_is_allowed_for_one_way(panel):

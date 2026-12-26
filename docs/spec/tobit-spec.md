@@ -44,7 +44,8 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
   非識別の十分条件であり必要条件ではない（厳密には「打ち切りカテゴリが`x`の線形結合で完全分離
   可能」であること）が、連続`x`で非分離配置が実データに現れることは考えにくいため保守的に単純化
   している。
-- `n<=k`（`InsufficientObservations`）・`k==0`（`NoRegressors`）・`"const"`列衝突・欠損値
+- `n<=k`（`InsufficientObservations`。`X`が正方なら`σ→0`で尤度が非有界になる必要条件の違反）。`n==k+1`は推定できる（全観測が非打ち切りなら`σ̂²=RSS/n`が有限）が、`hc1`/`cluster`は`n/(n-k-1)`等が定義できないため`n<=k+1`を弾く。`n>k`でも`σ→0`に退化する入力は、最適化の前に`LikelihoodUnbounded`（`separation/exact_fit.rs`。3.2節）で捕捉する。
+  その他の検査として、`k==0`（`NoRegressors`）・`"const"`列衝突・欠損値
   （NaN/無限大）・`x`列のnull・`cluster`のnull検証はLogitと共通（共有インフラ）。`x`に`"sigma"`
   列があると、`TobitResult`が`param_names`末尾に付ける合成名`"sigma"`と衝突するためエラー
   （`"const"`列衝突と同型、engine_pybind境界の`validate_no_sigma_collision`）。
@@ -70,10 +71,11 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
   （`AER::tobit`の`summary.tobit`と同じ方式。切片以外の係数が同時にゼロという帰無仮説を
   `cov_params`から直接計算し、`llnull`のための追加最適化が不要）。
 - `df_model = k - k_constant`（OLSと同じ定義。Logit/Probitの`k-1`固定とは異なる）。
-  `df_resid = n - (k+1)`（`AER::tobit`/`survreg`の`df.residual`と同じく`σ`を含む総パラメータ数を
+  `df_resid = n - (k+1)`（`n<=k`を弾くので非負。順序モデルは符号付きで負になりうる）（`AER::tobit`/`survreg`の`df.residual`と同じく`σ`を含む総パラメータ数を
   差し引く）。`aic`/`bic`も総パラメータ数`k+1`を使う（`σ`は真に推定されたパラメータ）。
-- `cov_params`（`(k+1)×(k+1)`）はPython側に公開しないが、`predict()`/`marginal_effects()`/
-  `censoring_fit_check()`用に非公開フィールド`estimator: TobitEstimator`として保持する。
+- `cov_params`（`β∪{σ}`の`(k+1)×(k+1)`）はPython側に公開する（`ols-spec.md`「結果構造体」参照）。
+  `predict()`/`marginal_effects()`/`censoring_fit_check()`が使う状態は、非公開フィールド
+  `fitted: TobitFitted`として保持する。
 - python_package層（`TobitResults`）: `params`/`std_errors`/`test_stats`/`p_values`/`conf_int`は
   係数名→値の`dict`。`params_table()`は行指向`list[dict]`（`param_name`/`param`/`std_error`/`test_stat`/
   `p_value`/`conf_lower`/`conf_upper`）。`sigma`の行も同じキーで、値のキーが`param`のため係数でなくても正確に表せる。`summary()`は作らない。
@@ -89,8 +91,8 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
 - 左打ち切り（`y_i == lower`）: `log Φ((lower - x_i'β)/σ)`
 - 右打ち切り（`y_i == upper`）: `log( 1 - Φ((upper - x_i'β)/σ) )`
 
-左のみ・右のみ・両側いずれの打ち切りでも同一の式で評価できる（境界項は`boundary_terms`が
-`lower`/`upper`の`None`を`Φ(∓∞)=0/1`・`φ(∓∞)=0`相当の定数として扱う）。
+左のみ・右のみ・両側いずれの打ち切りでも同一の式で評価できる（`lower`/`upper`の`None`の方向は
+`Φ(∓∞)=0/1`・`φ(∓∞)=0`相当の定数になる）。
 
 - **内部最適化変数は`(β, log σ)`の`k+1`次元ベクトル**。`σ`ではなく`log σ`を最適化することで
   正値制約を回避する（`AER::tobit`の`summary.tobit`が`Log(scale)`をそのまま報告するのと同じ流儀。
@@ -178,15 +180,49 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
     `run_solver`共通で、Tobitも同様に保護される（本件は実際に`nonlinear::tobit::fit::tests::
     proptests`で発覚。devビルドで80分超のCPU時間を消費し続けるケースを実測で確認済み）。
     詳細は[`logit-spec.md`](./logit-spec.md)3.2節参照。
-- **Tobitの「真の」分離は`σ→0`退化として現れる**（Logit/Probitの「係数が±∞へ発散」とは異なる）。
-  そのためLogit/Probitの分離検出（`nonlinear::separation`、`zᵢ=(2yᵢ-1)xᵢ`の符号条件に基づく
-  線形計画で、`y∈{0,1}`が前提）はTobitの`fit()`では呼ばない。Tobitの分離の現れ方:
+- **Tobitの有限のMLEが存在しない場合は2種類あり、現れ方が違う**:
   - 非打ち切り観測ゼロ（`σ→0`）→ `fit()`冒頭の`NoUncensoredObservations`（`ValidationError`）で
-    先に弾く（1章）。
-  - 部分的な準完全分離 → `NonConvergence`（`max_iter`到達、`ComputationError`）。BFGS/L-BFGSも
-    `ComputationError`。軽度の準分離＋ごく小さいノイズでは真値自体は回復するが収束判定は満たさず、
-    `raise_on_non_convergence=false`なら`converged=false`が返る（「巨大な誤った`β̂`で収束扱いに
-    なる」病理ではない）。
+    先に弾く（1章）。非打ち切り観測の当てはまりが完全になるデータ（`σ→0`）も`NonConvergence`
+    （`max_iter`到達、`ComputationError`）になる。
+  - **打ち切りの有無が説明変数で（準）完全に分離する場合**（例: 下限に打ち切られた行の一部だけで1に
+    なるダミー）→ 最適化の前に`CensoringSeparationDetected`（`ComputationError`）で弾く。
+    `raise_on_non_convergence=false`なら推定は続行し`converged=false`で返す。以前はこれを検出せず、
+    `newton`が有限でない推定値（係数-5.8・標準誤差960等）で`converged=true`と報告し、`bfgs`/`lbfgs`は
+    原因の分からない`NonConvergence`になっていた。
+    - **判定条件**: 係数の変化方向`θ≠0`で、非打ち切り観測は`xᵢ'θ=0`、下限に打ち切られた観測は`xᵢ'θ≤0`、
+      上限に打ち切られた観測は`xᵢ'θ≥0`を全観測で満たし、打ち切られた観測のどれかが厳密な不等号になるものが
+      あること。`β+tθ`に沿って非打ち切りの項は変わらず打ち切りの項が増え続けるので有限の最大化点が無い
+      （`σ`は条件に現れない）。逆に`θ`が無ければ尤度は`β`の無限遠で下がる。導出は
+      `engine/src/nonlinear/separation/censored.rs`のモジュールdoc。
+    - **実装**: Logit/Probit・順序モデルと同じLP（制約生成。[`logit-spec.md`](./logit-spec.md)3.2節）を、
+      Tobit用の行（`CensoredRows`。非打ち切り観測の等式を`±xᵢ`の2本の不等式にする）で呼ぶ。閾値のない
+      厳密な判定で、最大マージン`>1e-6`で判定する点も同じ。
+    - **最適化の前に呼ぶ理由**: 判定は推定値に依らない。収束後に呼ぶ他の手法と違い、`bfgs`/`lbfgs`で
+      最適化が先に`NonConvergence`になって原因が分からなくなるのを避ける。
+    - **`raise_on_non_convergence=false`での共分散**: 発散した点では`opg`のOPG行列が特異になり、共分散を
+      作れないことがある。分離のときはその失敗を`CENSORING_SEPARATION_DETECTED`に置き換える（原因は行列の
+      特異性ではなく分離）。`classical`・`hc0`・`hc1`は`converged=false`の結果を返す。
+    - **別のエラーコードにした理由**: `SEPARATION_DETECTED`の文言は被説明変数の完全予測で、Tobitでは
+      分離する対象が打ち切りの有無なので`CENSORING_SEPARATION_DETECTED`にした。判定が数値的に完了しない
+      ときは共通の`SEPARATION_CHECK_FAILED`。
+
+- **`σ→0`の退化（尤度が非有界）は最適化の前にLPで判定する（`LIKELIHOOD_UNBOUNDED`）**:
+  非打ち切り観測を厳密に当てはめる`β`（`X_uβ=y_u`）があり、打ち切り観測がその当てはめと矛盾しない
+  （左は`x_cβ≤lower`、右は`≥upper`）と、`σ→0`で`-n_u log σ`が発散する。`n_u≤rank(X_u)`なら等式は
+  常に解け、ノイズなしのデータは`n_u`が大きくても該当する。以前は`NonConvergence`・`SingularHessian`・
+  line search失敗として最適化の後に、`raise_on_non_convergence=false`では原因の分からない
+  特異行列エラーとして現れた。
+  - **実装**: 尺度`t`を足して同次化した制約（非打ち切りは`±(xᵢ'β-t·yᵢ)≥0`、左は`t·lower-xᵢ'β≥0`、右は
+    `xᵢ'β-t·upper≥0`）で`t`を最大化し（箱`[-1,1]`）、`t>1e-4`なら退化。分離と同じ制約生成のLP
+    （`ExactFitRows`）。`x`は`fit()`と同じく平均を引いて標準偏差で割り（切片なしは引かない）、`y`と境界は`fit()`のスケーリング後の値から切片ありのとき共通の定数（`y`の平均）を引く（切片が吸収する）。これが無いと`y`の平均が標準偏差に比べて桁違いに大きいとき（`1e5`級）、切片の係数が箱`[-1,1]`に収まらず`t`が閾値を下回って退化を見逃した（実測）。`t=0`の解は
+    分離の方向なので`t`だけで判定し、分離は別に判定する。
+  - **許容誤差**: LPの右辺の摂動（`1e-11`級）のため、等式は`y`のスケールの`1e-7`程度の残差まで厳密とみなす。
+    この境界付近は近似で、拾えない退化は従来どおり最適化の後に`NonConvergence`になる。
+  - **`raise_on_non_convergence=false`**: 分離と同じく続行して`converged=false`。共分散の失敗は、
+    分離なら`CENSORING_SEPARATION_DETECTED`、退化なら`LIKELIHOOD_UNBOUNDED`に置き換える（原因は行列の特異性ではない。
+    両方のときは分離）。
+  - **別のエラーコードにした理由**: 分離は`β`が発散し、退化は`σ→0`で、利用者の対処（回帰変数を減らす・
+    厳密に当てはまらない観測を足す）と文言が違う。
 
 ### 3.3 標準誤差
 
@@ -279,15 +315,31 @@ Tobit固有の差分:
   （片側は逆ミルズ比`λ(a)=φ(a)/Φ(-a)`、`a>=3`は連分数`a+1/(a+2/(a+3/(a+…)))`、`a<3`は`Φ(-a)`を
   テイラー級数で。両側は`0<=z_a`の上側の裾と`z_b<=0`の下側の裾を`W/Φ(-z_a)=1-r·p/q`の比
   （`p=λ(z_a)`・`q=λ(z_b)`・`r=φ(z_b)/φ(z_a)`）で、`z_a<0<z_b`は正の項の和で）。
-  (2)`A = Pa - z_a`・`B = z_b + Pb`を引き算せず直接計算し、`w`・`w_a`・`w_b`を
-  `w = 1 - Pa·A - Pb·B + 2·Pa·Pb`・`w_a = Pa[1 + z_a·A - z_b·Pb - 2ρ1(A - Pb)]`・
-  `w_b = Pb[-1 + z_b·B - z_a·Pa - 2ρ1(B - Pa)]`で評価する。整理前の式は`z_a²`と`z_a·Pa`の
-  引き算で絶対誤差が`ε·z³`になり、`z=72`の観測を含む実データ（`many_regressors`）で標準誤差が`1e-8`
-  ずれた。(3)`W`の逆数にかかるこの量は`Φ`の誤差が標準誤差へ増幅される（`statrs`の`Normal::cdf`は絶対誤差が
+  (2)`A = Pa - z_a`・`B = z_b + Pb`を引き算せず直接計算し、`w = 1 - Pa·A - Pb·B + 2·Pa·Pb`で評価する。
+  整理前の式は`z_a²`と`z_a·Pa`の引き算で絶対誤差が`ε·z³`になり、`z=72`の観測を含む実データ（`many_regressors`）で標準誤差が`1e-8`
+  ずれた。偏微分は`Pa`・`Pb`が境界の密度なので、切断分布の平均`m`を使った
+  `w_a = Pa·(w - (m - z_a)²)`・`w_b = Pb·((z_b - m)² - w)`（`m - z_a = A - Pb`、`z_b - m = B - Pa`）で
+  評価する。`|z|`が大きい裾では`w≈1/z²`で、`w`の絶対誤差`ε`に`Pa≈z`が掛かると`z·w_a`（`∂w/∂σ`の項）が
+  `ε·z²`で崩れる（`z=1e8`で`2e2`）ので、`z_a>=3`（連分数の領域）では`w`を相対精度で作る。片側は
+  連分数の途中の値`t1=a+2/t2`・`t2=a+3/t3`から`g=1/t1`・`E[(Z-a)²]=2/(t1·t2)`・
+  `Var=(2·t1-t2)/(t1²·t2)`（`2·t1-t2=a+4/t2-3/t3`は桁落ちしない）、両側は`(Z|Z>za)`から重み
+  `ρ=r·p/q`で`(Z|Z>zb)`を引いた分布として、`u=Z-za`の1次・2次モーメントを裾ごとの正の量から組み、
+  `w=E[u²]-E[u]²`・`m-za=E[u]`とする（`mills.rs`の`tail_moments`・`upper_tail_pdf_ratios`）。
+  `Pa=0`（`Pb=0`）の方向は微分を0とし、`A`・`B`が溢れる遠い境界でも`0·inf`の`NaN`にしない。
+  (3)`W`の逆数にかかるこの量は`Φ`の誤差が標準誤差へ増幅される（`statrs`の`Normal::cdf`は絶対誤差が
   約`1.4e-11`で、これが原因で`k=20`の標準誤差が`1e-8`ずれた。今の`Φ`は`libm::erfc`）ので、`W`の
   裾の相対精度を保つため`Φ(x)-1/2`を自前のテイラー級数・連分数で計算する。`w`は`[0,1]`にクランプする。
-- **限界**: (a)遠い裾（`|z|≳1e3`）では`w`・`w_a`・`w_b`の相対精度が落ちる（絶対誤差は`ε`級で、
-  `w≈1/z²`自体が無視できるため全観測の平均には影響しない）。(b)非打ち切り区間が`σ̂`に比べて
+  (4)予測値`E[y|uncensored]`は、`μ`が区間の外にあるとき近い側の境界を基準にした
+  `lower+σ(A-Pb)`・`upper-σ(B-Pa)`で評価する（`mills.rs`の`uncensored_mean`）。`μ+σ(Pa-Pb)`は
+  `σ·Pa≈lower-μ`との打ち消し合いで誤差が`ε·|μ|`になる。距離の閾値で式を切り替えないのは、
+  区間の外では境界基準の式が常に有利で、閾値を決める根拠が要らないため。両側の区間幅は`zb-za`ではなく
+  `(upper-lower)/σ`を渡す（遠方では`za`と`zb`が同じ数に丸まり、引き算した幅が0になって`0/0`になる）。
+- **限界**: (a)`z_a<3`の一般の式では`w`の絶対誤差が数`ε`だが`z²`が小さいので`z·w_a`の誤差は問題にならない。
+  裾専用の式でも、区間が狭いと`m-za`の引き算（`ta.gap - ρ(width + tb.gap)`）の分だけ落ちる
+  （80桁以上の参照との実測: 幅`0.01`で`w`の相対誤差が`z=3`で`7e-11`・`z=5`で`9e-12`・`z=25`で`2e-13`、`s_sigma`の絶対誤差は最大`4e-15`。
+  一般の式のままだと`z=3`で`7e-8`・`z=25`で`5e-7`・`s_sigma`は`3e-9`だった）。
+  `|z|`が`1e154`を超えて境界が効かない（`Pa=0`）場合は`expected_uncensored`の限界効果が
+  境界なしと一致する（予測値も計算できる）。(b)非打ち切り区間が`σ̂`に比べて
   狭いと`q-r·p`・`W`が桁落ちする。区間幅`δ=(upper-lower)/σ̂`に対して`w`の絶対誤差は約`ε/δ²`、
   真値は`≈δ²/12`なので相対誤差は約`12ε/δ⁴`で、デルタ法に使う`∂w/∂μ`・`∂w/∂σ`の誤差はさらに
   大きい（`ε/δ³`級）。80桁参照の実測（`za∈[-10,10]`）は、`δ=1e-2`で`w`の相対誤差が最大`6e-7`、
@@ -300,6 +352,11 @@ Tobit固有の差分:
   から。級数への内部切り替え（近似へ黙って変わる）は採らない。`δ`は観測に依存せずモデルで
   1つに決まるので、呼び出しごとに1回だけ検査する。
 
+- **予測値・限界効果・`censoring_fit_check()`は、尤度用のクランプ（`clamped_pdf_cdf`、
+  `|z|<=U_CLAMP≈8.13`）を通さない**。クランプは尤度の`λ=φ/Φ`を`0/0`にしないためのもので、予測に
+  通すと0であるべき確率・密度が残り、`μ`・境界の値・`z²`が掛かって増幅される。打ち切り範囲の外の
+  予測値、`μ=±inf`での`NaN`、効かない遠い境界（`-1e12`等）で壊れる限界効果の標準誤差になっていた。
+  `boundary_terms`は`φ(z)=0`のとき`z`にもダミー値0を返し、`z²·φ`が`inf·0`にならないようにする。
 - 4対象とも`dydx_j = w(θ)·βⱼ`という同一の形（Logit/Probitと同じ骨格、`w`の中身のみ異なる）に帰着
   するため、`target_w_and_s`（`w`とその勾配`(s_beta, s_sigma)`を計算）→
   `marginal_effects_from_tobit_w_s`という2段構成で実装する。ただしパラメータ次元が`k`ではなく
@@ -314,11 +371,15 @@ Tobit固有の差分:
 
 - `predict(target, new_data=None)`は`marginal_effects`と同じ`MarginalEffectsTarget`を再利用し、
   `E[y*|x]=x'β`・`E[y|x]`（既定）・`P(uncensored|x)`・`E[y|lower<y<upper,x]`の4種を返す。値の計算は
-  `predicted_value`（`target_w_and_s`と同じ`boundary_terms`を再利用、左/右/両側いずれでも単一の式。
-  `expected_uncensored`のみ`truncation_pdf_ratios`で`μ + σ(Pa - Pb)`）。`new_data`が
+  `predicted_value`（左/右/両側いずれでも単一の関数）。区間の外の`μ`では、3対象とも近い側の境界を
+  基準にした式を使う: `expected_uncensored`は`uncensored_mean`（3.5節）、`expected_observed`は
+  `lower+σ(G(za)-G(zb))`とその鏡像（`G(z)=E[max(Z-z,0)]`）、`prob_uncensored`は下限より下で上側確率の
+  差。教科書の閉形式は区間の外で打ち消し合い、下限の`9σ`下で`expected_observed`が真値の約80倍になる。
+  `expected_observed`が`uncensored_mean`と`P(uncensored)`の積を使わないのは、`W`で割る式が非常に
+  狭い非打ち切り区間で壊れるため（この対象は区間の幅を制限しない）。`new_data`が
   `None`（既定）なら学習データ、指定すれば新規データ（out-of-sample）に対する予測値を返す
   （`x`列名マッチング・`include_intercept`時の定数項自動付加はOLS/Logit/Probitの`predict(new_data)`
-  と同じ規約）。戻り値は観測順の`list[float]`（OLS/WLS/Logit/Probitと同じ形）。engine側の`predict_new_data`は`nonlinear::common::predict_new_data`に
+  と同じ規約）。戻り値は観測順の`polars.Series`（名前`predicted_<target>`。OLS/WLS/Logit/Probitと同じ形）。engine側の`predict_new_data`は`nonlinear::common::predict_new_data`に
   `predicted_value`（`target`・`sigma`・打ち切り境界を閉じ込めたクロージャ）を`link`として渡す
   だけの薄いラッパー。`censoring_fit_check()`のout-of-sample対応は引き続き未対応（4章）。
 - **`augment(target="expected_observed", new_data=None)`は`predict()`と同じ`target`/`new_data`
@@ -404,6 +465,12 @@ Tobit固有の差分:
   `heteroskedastic`＝`σ_i = exp(0.5·x1)`の乗法的不均一分散で Tobit MLE の等分散仮定に対する誤設定
   → ロバスト共分散 opg/hc0/hc1 と classical が乖離、点推定は擬似真値に一致）、悪条件
   （`small_n`、`moderate_multicollinearity`、`high_condition_number`、`scale_variance_mild`）。
+  `boundary_df0`（`n=k+1=3`、非打ち切り2件・左打ち切り1件、残差自由度0）は、`classical`・`hc0`だけで比べる
+  （`hc1`・`cluster`は小標本補正、`opg`は`Ψ=Σsᵢsᵢ'`の可逆性が`n>p`を要する。MLEではスコアの和が0で`rank(Ψ)<=n-1`のため。`opg`は`n=k+1`では標準誤差が桁違いに大きくなるので、観測数不足として弾く）。seed 22は、3観測では
+  打ち切り観測の位置で`σ→0`に退化するseedが多いので、本実装・`AER::tobit`・`censReg`がそろって
+  収束するものを選んだ。`newton`が既定の`tol`でσの最大値の相対`7.6e-8`手前で止まる（尤度が平ら）ため、
+  許容誤差は点推定`1e-6`・SE等`5e-6`・信頼区間`1e-5`（`tests/support/_tolerances_nonlinear.py`。実測最大の約3倍）。R側は`summary.tobit`が残差自由度0で失敗するので、
+  Wald統計量の独立チェックを残差自由度が正のときだけ行う。
   `perfect_multicollinearity`は`ComputationError`パス専用、`scale_variance`（比 1e6）は参照実装との
   数値比較の対象外（Tobit の全体 Wald 検定は相関スケール化した部分行列で判定するため失敗せず、
   単位を揃えたデータと統計量が一致することを`test_tobit_validation.py`で確認する。
@@ -429,9 +496,35 @@ Tobit固有の差分:
   組み立て（切片自動付加・列の対応付け）がRust側（`predict_new_data`/`design_matrix_element`）と
   Rの`model.matrix`規約とで一致するかであり、`new_mm %*% beta`という単純な行列積で十分（`numDeriv`
   等の追加の独立検証は不要）。
+- **property-basedテスト**（`tobit/fit/tests/proptests.rs`・`tobit/target.rs`・`tobit/problem.rs`の
+  `mod proptests`）:
+  - 打ち切り境界は`censoring_strategy`で左（`lower=0`）・右（`upper=0`）・両側（`[-1,1]`）を
+    ランダムに選ぶ。`score_is_near_zero`・列順序の不変性・HC0≤HC1に加え、`y`と境界の符号反転
+    （`(l,u)→(-u,-l)`）で係数が符号反転し`σ`とSEは不変という鏡像対称性を検証する。左右の打ち切りは
+    別のコードパス（`censored_contribution(direction)`）を通るので、片側だけの符号・スケールの誤りが
+    出る。右打ち切りの分岐へのバグ注入（`zeta>1`かつ`direction<0`のときだけ`score_beta_coef`を
+    1.05倍）は、固定値のテストでは検出されず、鏡像対称性と`score_is_near_zero`だけが失敗した。
+  - `expected_uncensored`は`fit()`を介さない3つのプロパティ（分解恒等式、値域`m∈[lower,upper]`・
+    `w∈[0,1]`、`(μ,lower,upper)→(-μ,-upper,-lower)`の鏡像対称性）を持つ。`μ`は`±60`まで振って
+    連分数・鏡像変換の分岐を通し、区間幅は`σ`の1/100以上に限る（未満は
+    `UncensoredIntervalTooNarrow`）。上側・下側の裾が別の分岐を通るので、`(Pa,Pb)`・`(A,B)`の
+    入れ替えの誤りが出る。
+  - クランプ領域（`|zeta|>U_CLAMP≈8.13`）のHessianの重みの符号は、`fit()`を通す生成器では収束点の
+    `|z|`が届かないため検出できない。Probit（`hessian_weight_is_non_negative_at_extreme_params`）・
+    Tobit（`censored_hessian_weight_is_non_negative_at_extreme_params`）は`fit()`を通さず、0行目の
+    説明変数を0にして`|β₀|`を大きく取り、クランプ領域の誤分類（打ち切り）観測を毎ケース作って
+    Hessianを直接評価する。符号に加えて、クランプ境界での閉形式（0行目の重み・`h_beta_s`/`h_ss`）と
+    `hessian()`の組み立て（寄与の和）も照合する（符号だけだと`|w|`で隠す変更や`h_ss`の誤りを
+    見逃す）。Tobitの符号の性質は`β`ブロックだけ（`(β,logσ)`全体は大域凹でない）。
+  - バグ注入で生成される`engine/proptest-regressions/`のシードはコミットしない。
 
 ## 4. 未実装・未対応
 
+- **大標本Newtonの回帰テストは性能計測のガードだけ**: 実際のTobitの経路を大標本で通す自動チェックは
+  `performance/compare_tobit.py`の`n_sweep_engine_only`と`max_n_iter`（`docs/performance/tobit.md`）。
+  大きい`n`のデータを凍結したフィクスチャでのpytestと`AER::tobit`のクロスチェックは、scipyの数値微分
+  MLEとの照合（`n=200,000 seed=1`で対数尤度の相対誤差`2.6e-13`、`n=1,000,000 seed=42`で対数尤度
+  `2.6e-13`・`σ`で`6e-9`）で正しさを確認済みのため、追加していない。
 - `predict()`のout-of-sample対応は実装済み（3.6参照）。`censoring_fit_check()`の
   out-of-sample対応は引き続き未実装。
 - `augment()`は実装済み（3.6参照）。
@@ -442,7 +535,8 @@ Tobit固有の差分:
 - `dist`（誤差分布）は**Gaussian固定**。`survival::survreg`が選べるlogistic/extreme value等は対象外。
 - `censoring_fit_check`の許容誤差付き打ち切り判定（現状は浮動小数点完全一致）。実データで丸め誤差に
   よる誤分類が問題になった時点で検討する。
-- **「有限だが統計的に無意味なほど巨大な`β̂`」の検知**（Tobitは分離検出を持たない）:
+- **「有限だが統計的に無意味なほど巨大な`β̂`」の検知**（打ち切りの有無の分離は
+  `CensoringSeparationDetected`で厳密に検出するので、残るのは分離以外の原因。3.2節）:
   標準化ノルムとは別の指標（Hessianの条件数、SEの発散、`σ̂/σ_y`比の下限等）は未着手。実データで
   問題が顕在化した時点で再検討する。
 - **`censored_contribution`のHessian項がクランプ済み`λ`と生の`zeta`を混在させるバグは
@@ -460,4 +554,4 @@ Tobit固有の差分:
 - **`wald_chi2_test`とOLSの`wald_f_test`の共有**: 部分行列抽出→対称化→悪条件検出→Cholesky→
   二次形式は`shared::wald::wald_quadratic_form`に一本化し、検定分布（カイ二乗 vs F）だけを分ける。
   以前はTobit・IVが対称化の無い自前版を持っていたが、傾き係数が準共線のとき非対称の丸め誤差が
-  条件数倍に増幅されるため共有版へ寄せた（`iv/CLAUDE.md`「共分散・検定の共有範囲」）。
+  条件数倍に増幅されるため共有版へ寄せた（`iv-spec.md`3.1節）。

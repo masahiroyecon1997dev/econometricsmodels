@@ -3,6 +3,7 @@
 use super::all_rows;
 use super::components;
 use super::input;
+use crate::panel::common::BetweenMeans;
 use crate::panel::common::PanelError;
 use crate::panel::re::ReCovType;
 use crate::panel::re::ReEstimator;
@@ -156,4 +157,66 @@ fn singular_moment_system_is_a_computation_failure() {
     let (eps, u) =
         solve_two_by_two((2.0, 0.0, 0.0, 3.0), (4.0, 9.0), VarianceMethod::Amemiya).unwrap();
     assert_eq!((eps, u), (2.0, 3.0));
+}
+
+#[test]
+fn a_single_entity_or_period_is_rejected_by_every_method() {
+    // 水準が1つの効果の分散は識別できない。観測数をばらつかせるのは、不均衡の2-wayの連立が
+    // 丸め誤差だけの行を非特異と判定しうるため。
+    let counts = [3_usize, 5, 2, 4];
+    let many: Vec<String> = counts
+        .iter()
+        .enumerate()
+        .flat_map(|(g, &count)| vec![format!("g{g}"); count])
+        .collect();
+    let n = many.len();
+    let one = vec!["o".to_string(); n];
+    let y: Vec<f64> = (0..n)
+        .map(|i| ((i * 7 + 3) % 11) as f64 + 0.25 * i as f64)
+        .collect();
+    let x: Vec<f64> = (0..n).map(|i| ((i * 5 + 1) % 9) as f64).collect();
+    // (推定する効果, 個体, 時点, 水準が1つの次元)
+    let cases = [
+        (ReEffects::OneWay, &one, None, BetweenMeans::Entity),
+        (ReEffects::TwoWay, &one, Some(&many), BetweenMeans::Entity),
+        (ReEffects::TwoWay, &many, Some(&one), BetweenMeans::Time),
+    ];
+    for method in [
+        VarianceMethod::SwamyArora,
+        VarianceMethod::WallaceHussain,
+        VarianceMethod::Amemiya,
+    ] {
+        for (effects, entity, time, expected) in cases {
+            for with_x in [false, true] {
+                let (columns, names) = if with_x {
+                    (vec![x.clone()], vec!["x".to_string()])
+                } else {
+                    (vec![], vec![])
+                };
+                let input = ReInput::from_columns(
+                    &y,
+                    &columns,
+                    names,
+                    entity,
+                    time.map(Vec::as_slice),
+                    "y".to_string(),
+                )
+                .unwrap();
+                let result = ReEstimator::fit_with_variance_method(
+                    input,
+                    effects,
+                    ReCovType::Classical,
+                    method,
+                    0.95,
+                );
+                assert!(
+                    matches!(
+                        result,
+                        Err(PanelError::BetweenRegressionFailed { means, .. }) if means == expected
+                    ),
+                    "{method:?} {effects:?} {expected:?} with_x={with_x}: {result:?}"
+                );
+            }
+        }
+    }
 }

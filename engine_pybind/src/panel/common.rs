@@ -8,8 +8,10 @@
 //! ここでは`crate::shared::errors::to_pyerr`に渡すだけで、バリアントごとの分岐は持たない。
 
 use engine::panel::common::{PanelError, TimeKeys};
+use engine::shared::error::ClusterSetting;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use engine::shared::group_codes::GroupCodes;
+use engine::shared::kernel::HacKernel;
 use polars::prelude::{DataFrame, DataType};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -62,7 +64,7 @@ const PANEL_COV_CHOICES: &[(&str, PanelCovKind)] = &[
 /// `linear::common::CovKind`と同じ構成）。
 ///
 /// - 値: [`parse_panel_cov_kind`]が文字列を`PanelCovKind`にする
-/// - 組合せ: [`check_panel_cov_options`]が`cluster`/`dk_time`/`dk_bandwidth`と
+/// - 組合せ: [`check_panel_cov_options`]が`cluster`/`dk_time`/`dk_bandwidth`/`dk_kernel`と
 ///   `PanelCovKind`の矛盾を検査する
 /// - 列: `fe.rs`/`re.rs`の`resolve_*_cov_type`が列を抽出して`engine`の型にする
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +115,34 @@ pub(crate) fn parse_panel_cov_kind(cov_type: &str, model: PanelModel) -> PyResul
     parse_choice("cov_type", cov_type, PANEL_COV_CHOICES)
 }
 
+/// `dk_kernel`が受け付ける値。
+const DK_KERNEL_CHOICES: &[(&str, HacKernel)] = &[
+    ("bartlett", HacKernel::Bartlett),
+    ("parzen", HacKernel::Parzen),
+    ("qs", HacKernel::QuadraticSpectral),
+];
+
+/// `dk_kernel`文字列（大文字小文字を区別しない）を[`HacKernel`]にする。未指定はBartlett。
+/// DataFrameは見ない。`cov_type`で使われるかどうかは[`check_panel_dk_options`]が検査する。
+///
+/// # Errors
+/// 既知の値のいずれでもない場合は`ValidationError`。
+pub(crate) fn parse_dk_kernel(dk_kernel: Option<&str>) -> PyResult<HacKernel> {
+    match dk_kernel {
+        Some(value) => parse_choice("dk_kernel", value, DK_KERNEL_CHOICES),
+        None => Ok(HacKernel::Bartlett),
+    }
+}
+
+/// `*Result.dk_kernel_used`に格納する正規形の名前（`dk_kernel`の値と同じ）。
+pub(crate) fn dk_kernel_name(kernel: HacKernel) -> &'static str {
+    match kernel {
+        HacKernel::Bartlett => "bartlett",
+        HacKernel::Parzen => "parzen",
+        HacKernel::QuadraticSpectral => "qs",
+    }
+}
+
 /// DKの時点列`dk_time`が指定されていることを確かめ、その列名を返す。
 ///
 /// DKの時点列は`dk_time`で明示する（必須）。2-wayの時点（`effects`の2つ目。固定効果・ランダム効果の
@@ -124,20 +154,43 @@ pub(crate) fn require_dk_time(dk_time: Option<&str>) -> PyResult<&str> {
     dk_time.ok_or_else(|| user_error(ErrorCode::DkTimeRequired, Vec::new()))
 }
 
-/// `cluster`/`dk_time`/`dk_bandwidth`が`kind`と矛盾しないことを検査する。DataFrameは見ない。
-///
-/// `cluster`は`Cluster`、`dk_time`/`dk_bandwidth`は`Dk`でなければ使われない。その状態で
-/// 指定されていれば`ValidationError`にする。`Dk`では`dk_time`が必須。使われない
-/// オプションの検査が先で、必須の欠落が後。
+/// `setting`が要求する`cluster`が指定されていることを検査する。DataFrameは見ない。`effects`の列は
+/// 補わず、1つ目の列名をヒントの例に載せる（`effects`が空なら他の手法と同じ例。列数の検査はこの後）。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、または`Dk`で`dk_time`が未指定の場合は
+/// `cluster`が未指定なら`ValidationError`（`CLUSTER_REQUIRED`）。
+pub(crate) fn require_panel_cluster(
+    cluster: Option<&str>,
+    setting: ClusterSetting,
+    effects: &[String],
+) -> PyResult<()> {
+    if cluster.is_some() {
+        return Ok(());
+    }
+    let example = effects.first().map_or("firm_id", String::as_str);
+    Err(panel_error_to_pyerr(PanelError::ClusterColumnRequired {
+        setting,
+        example: example.to_string(),
+    }))
+}
+
+/// `cluster`/`dk_time`/`dk_bandwidth`/`dk_kernel`が`kind`と矛盾しないことを検査する。DataFrameは見ない。
+///
+/// `cluster`は`Cluster`、`dk_time`/`dk_bandwidth`/`dk_kernel`は`Dk`でなければ使われない。その状態で
+/// 指定されていれば`ValidationError`にする。`Dk`では`dk_time`、`Cluster`では`cluster`が必須。
+/// 使われないオプションの検査が先で、必須の欠落、`dk_bandwidth`の値とカーネルの組合せの順。
+///
+/// # Errors
+/// 使われないオプションが指定されている場合、`Dk`で`dk_time`が未指定の場合、`Cluster`で
+/// `cluster`が未指定の場合、または非整数の`dk_bandwidth`をBartlett・Parzenに指定した場合は
 /// `ValidationError`。
 pub(crate) fn check_panel_cov_options(
     kind: PanelCovKind,
     cluster: Option<&str>,
     dk_time: Option<&str>,
-    dk_bandwidth: Option<i64>,
+    dk_bandwidth: Option<f64>,
+    dk_kernel: Option<&str>,
+    effects: &[String],
 ) -> PyResult<()> {
     reject_unused_option(
         "cluster",
@@ -145,10 +198,36 @@ pub(crate) fn check_panel_cov_options(
         kind == PanelCovKind::Cluster,
         "cov_type=\"cluster\"",
     )?;
-    check_panel_dk_options(kind, dk_time, dk_bandwidth)
+    check_panel_dk_options(kind, dk_time, dk_bandwidth, dk_kernel)?;
+    if kind == PanelCovKind::Cluster {
+        require_panel_cluster(cluster, ClusterSetting::CovType, effects)?;
+    }
+    check_dk_bandwidth_is_accepted(dk_bandwidth, dk_kernel)
 }
 
-/// [`check_panel_cov_options`]のうち`dk_time`・`dk_bandwidth`の部分（`Dk`でなければ使われない。`Dk`では`dk_time`が
+/// 非整数の`dk_bandwidth`を、整数値だけを受けるカーネル（`HacKernel::accepts_bandwidth`）に指定して
+/// いないことを検査する。DataFrameは見ない。`cov_type`で使われない指定は[`check_panel_dk_options`]が
+/// 先に弾くので、組合せの検査の最後に呼ぶ。値の範囲は時点数が要るので`engine`が検査する。
+///
+/// # Errors
+/// 非整数の`dk_bandwidth`でカーネルがBartlett（`dk_kernel`の省略を含む）・Parzenの場合は
+/// `ValidationError`。
+pub(crate) fn check_dk_bandwidth_is_accepted(
+    dk_bandwidth: Option<f64>,
+    dk_kernel: Option<&str>,
+) -> PyResult<()> {
+    let kernel = parse_dk_kernel(dk_kernel)?;
+    match dk_bandwidth {
+        Some(bandwidth) if !kernel.accepts_bandwidth(bandwidth) => {
+            Err(panel_error_to_pyerr(PanelError::DkBandwidthNotInteger {
+                bandwidth,
+            }))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// [`check_panel_cov_options`]のうち`dk_time`・`dk_bandwidth`・`dk_kernel`の部分（`Dk`でなければ使われない。`Dk`では`dk_time`が
 /// 必須）。`cluster`の使われ方が`cov_type`だけで決まらない手法（`estimator="gmm"`のFEIV）が、`cluster`の検査だけを
 /// 自分で行ってこちらを呼ぶ。
 ///
@@ -157,7 +236,8 @@ pub(crate) fn check_panel_cov_options(
 pub(crate) fn check_panel_dk_options(
     kind: PanelCovKind,
     dk_time: Option<&str>,
-    dk_bandwidth: Option<i64>,
+    dk_bandwidth: Option<f64>,
+    dk_kernel: Option<&str>,
 ) -> PyResult<()> {
     let is_dk = kind == PanelCovKind::Dk;
     reject_unused_option("dk_time", dk_time.is_some(), is_dk, "cov_type=\"dk\"")?;
@@ -167,6 +247,7 @@ pub(crate) fn check_panel_dk_options(
         is_dk,
         "cov_type=\"dk\"",
     )?;
+    reject_unused_option("dk_kernel", dk_kernel.is_some(), is_dk, "cov_type=\"dk\"")?;
     if is_dk {
         require_dk_time(dk_time)?;
     }
@@ -236,7 +317,7 @@ fn validate_effects(model: PanelModel, effects: &[String]) -> PyResult<()> {
 /// 次の順に検査し、最初の違反で返す。
 ///
 /// 1. `effects`の列数（空→`ROLE_EMPTY`、上限（FE=5、RE=2）超→`EFFECTS_TOO_MANY`。[`validate_effects`]）
-/// 2. `x`が空でない
+/// 2. `x`が空でない（`allow_empty_x`が`true`なら検査しない。REの`null_model=True`だけが指定する）
 /// 3. `y`・`effects`・`x`の間に同じ列が無い
 /// 4. `x`の内部に重複が無い
 /// 5. `effects`の内部に重複が無い
@@ -255,11 +336,13 @@ pub(crate) fn validate_panel_roles(
     x: &[String],
     effects: &[String],
     dk_time: Option<&str>,
+    allow_empty_x: bool,
 ) -> PyResult<()> {
     // `effects`の列数（空・上限超過）を先に見る。
     validate_effects(model, effects)?;
-    // `x`が空リストであることを許容しない（`x=[]`は他手法と同じく`validate_role_non_empty`で拒否）。
-    validate_role_non_empty("x", x)?;
+    if !allow_empty_x {
+        validate_role_non_empty("x", x)?;
+    }
     validate_no_duplicate_roles(&[
         ("y", RoleValue::Single(y)),
         ("effects", RoleValue::Multi(effects)),
@@ -461,7 +544,7 @@ mod tests {
     const SRC: ColumnSource<'static> = ColumnSource::new("x", "data");
 
     /// `unwrap()`/`expect()`は使わない：`PyErr`の`Debug`実装はGIL取得を要求し、GIL未初期化の
-    /// この環境では二重パニックを起こす（`nonlinear/CLAUDE.md`「テストの制約」参照）。
+    /// この環境では二重パニックを起こす（`docs/spec/nonlinear-common.md`10章「テストの制約」参照）。
     #[test]
     fn parse_panel_cov_kind_is_case_insensitive_and_has_canonical_names() {
         for (input, expected) in [
@@ -494,14 +577,33 @@ mod tests {
 
     #[test]
     fn check_panel_cov_options_rejects_options_the_kind_does_not_use() {
-        assert!(check_panel_cov_options(PanelCovKind::Classical, Some("g"), None, None).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Cluster, None, Some("t"), None).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Cluster, None, None, Some(2)).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Dk, Some("g"), Some("t"), None).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Cluster, Some("g"), None, None).is_ok());
-        // `Cluster`で`cluster`が未指定なのはここでは弾かない（`effects`の先頭の列にフォールバックする）。
-        assert!(check_panel_cov_options(PanelCovKind::Cluster, None, None, None).is_ok());
-        assert!(check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), Some(2)).is_ok());
+        assert!(
+            check_panel_cov_options(PanelCovKind::Classical, Some("g"), None, None, None, &[])
+                .is_err()
+        );
+        assert!(
+            check_panel_cov_options(PanelCovKind::Cluster, None, Some("t"), None, None, &[])
+                .is_err()
+        );
+        assert!(
+            check_panel_cov_options(PanelCovKind::Cluster, None, None, Some(2.0), None, &[])
+                .is_err()
+        );
+        assert!(
+            check_panel_cov_options(PanelCovKind::Dk, Some("g"), Some("t"), None, None, &[])
+                .is_err()
+        );
+        assert!(
+            check_panel_cov_options(PanelCovKind::Cluster, Some("g"), None, None, None, &[])
+                .is_ok()
+        );
+        assert!(
+            check_panel_cov_options(PanelCovKind::Cluster, None, None, None, None, &[]).is_err()
+        );
+        assert!(
+            check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), Some(2.0), None, &[])
+                .is_ok()
+        );
     }
 
     #[test]
@@ -512,17 +614,51 @@ mod tests {
             PanelCovKind::Hc2,
             PanelCovKind::Hc3,
         ] {
-            assert!(check_panel_cov_options(kind, Some("g"), None, None).is_err());
-            assert!(check_panel_cov_options(kind, None, Some("t"), None).is_err());
-            assert!(check_panel_cov_options(kind, None, None, Some(2)).is_err());
-            assert!(check_panel_cov_options(kind, None, None, None).is_ok());
+            assert!(check_panel_cov_options(kind, Some("g"), None, None, None, &[]).is_err());
+            assert!(check_panel_cov_options(kind, None, Some("t"), None, None, &[]).is_err());
+            assert!(check_panel_cov_options(kind, None, None, Some(2.0), None, &[]).is_err());
+            assert!(check_panel_cov_options(kind, None, None, None, None, &[]).is_ok());
         }
     }
 
     #[test]
     fn check_panel_cov_options_requires_dk_time_for_dk() {
-        assert!(check_panel_cov_options(PanelCovKind::Dk, None, None, None).is_err());
-        assert!(check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), None).is_ok());
+        assert!(check_panel_cov_options(PanelCovKind::Dk, None, None, None, None, &[]).is_err());
+        assert!(
+            check_panel_cov_options(PanelCovKind::Dk, None, Some("t"), None, None, &[]).is_ok()
+        );
+    }
+
+    #[test]
+    fn dk_kernel_is_used_only_with_dk() {
+        for kind in [PanelCovKind::Classical, PanelCovKind::Cluster] {
+            assert!(check_panel_dk_options(kind, None, None, Some("bartlett")).is_err());
+        }
+        assert!(check_panel_dk_options(PanelCovKind::Dk, Some("t"), None, Some("qs")).is_ok());
+    }
+
+    #[test]
+    fn a_fractional_dk_bandwidth_is_accepted_only_by_quadratic_spectral() {
+        for kernel in [None, Some("bartlett"), Some("parzen")] {
+            assert!(check_dk_bandwidth_is_accepted(Some(2.5), kernel).is_err());
+            assert!(check_dk_bandwidth_is_accepted(Some(2.0), kernel).is_ok());
+            assert!(check_dk_bandwidth_is_accepted(None, kernel).is_ok());
+            // 有限でない値はengineの範囲の検査に任せる。
+            assert!(check_dk_bandwidth_is_accepted(Some(f64::NAN), kernel).is_ok());
+        }
+        assert!(check_dk_bandwidth_is_accepted(Some(2.5), Some("QS")).is_ok());
+    }
+
+    #[test]
+    fn parse_dk_kernel_defaults_to_bartlett_and_round_trips_the_names() {
+        assert!(matches!(parse_dk_kernel(None), Ok(HacKernel::Bartlett)));
+        for (name, kernel) in DK_KERNEL_CHOICES {
+            assert!(matches!(parse_dk_kernel(Some(&name.to_uppercase())), Ok(k) if k == *kernel));
+            assert_eq!(dk_kernel_name(*kernel), *name);
+        }
+        for value in ["quadratic_spectral", "newey-west", ""] {
+            assert!(parse_dk_kernel(Some(value)).is_err(), "{value:?}");
+        }
     }
 
     #[test]
@@ -568,7 +704,7 @@ mod tests {
     /// `validate_panel_roles`がFE/REとも`ok`どおりの結果になることを確かめる。
     fn assert_roles(y: &str, x: &[&str], effects: &[&str], dk_time: Option<&str>, ok: bool) {
         for model in [PanelModel::Fe, PanelModel::Re] {
-            let result = validate_panel_roles(model, y, &names(x), &names(effects), dk_time);
+            let result = validate_panel_roles(model, y, &names(x), &names(effects), dk_time, false);
             assert_eq!(
                 result.is_ok(),
                 ok,
@@ -581,6 +717,18 @@ mod tests {
     fn validate_panel_roles_rejects_empty_x() {
         // 固定効果・ランダム効果のみのモデル（`x=[]`）は拒否する。
         assert_roles("y", &[], &["id"], None, false);
+    }
+
+    #[test]
+    fn validate_panel_roles_accepts_empty_x_only_when_allowed_and_keeps_the_other_checks() {
+        let check = |y: &str, effects: &[&str]| {
+            validate_panel_roles(PanelModel::Re, y, &[], &names(effects), None, true)
+        };
+        assert!(check("y", &["id"]).is_ok());
+        assert!(check("y", &["id", "t"]).is_ok());
+        assert!(check("y", &[]).is_err());
+        assert!(check("id", &["id"]).is_err());
+        assert!(check("y", &["id", "id"]).is_err());
     }
 
     #[test]

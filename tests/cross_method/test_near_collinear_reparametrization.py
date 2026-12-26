@@ -4,10 +4,10 @@
 引き算は正確で、2の冪での割り算も正確なので、OLS・WLS・IVでは、データの丸めを増やさない
 モデルの再表現になる（FE・RE・FE-IVは個体平均を引くときの丸めで、約`1e-9`の摂動が入る。
 許容誤差`1e-7`はその分を見込んでいる）。
-置き換えた設計は条件が良く、全体のWald/F統計量・Hausman・Wu-Hausman・分散成分は、傾きの正則な
-線形変換で変わらない。元の設計（条件数が最大2.8e7）と置き換えた設計の統計量の一致で、
-`tests/cross_method/test_near_collinear_exact.py`の有理数の厳密値が作れない場合
-（`hac`・`dk`、Hausman・Wu-Hausman）の精度を確かめる。REの全体Fは、返された`θ`を使う厳密値
+置き換えた設計は条件が良く、全体のWald/F統計量・Hausman・Wu-Hausman・過剰識別検定・分散成分は、
+傾きの正則な線形変換で変わらない。元の設計（条件数が最大2.8e7）と置き換えた設計の統計量の一致で、
+`tests/cross_method/test_near_collinear_exact.py`の有理数の厳密値と比べていない場合
+（`hac`・`dk`、Hausman・Wu-Hausman、2SLSの過剰識別検定）の精度を確かめる。REの全体Fは、返された`θ`を使う厳密値
 （同ファイル）でも確かめる。
 
 REのHausman補助回帰とbetween回帰は、相対残差`1e-7`未満の列を「別名」として落とす
@@ -47,6 +47,10 @@ from test_near_collinear_exact import (
     _iv_data,
     _ols_data,
     _panel_data,
+)
+
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
 )
 
 if TYPE_CHECKING:
@@ -151,10 +155,15 @@ def test_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
             ["z1", "z2", "z3"],
             options=options,
         ).fit()
-        return {
+        statistics = {
             "wald": res.wald_statistic * res.wald_df_num,
             "wu_hausman": res.wu_hausman_statistic,
         }
+        # 過剰識別検定（`classical`はSargan、それ以外は`cov_type`の重みのHansen J）。クラスターの
+        # 重みは`eps = 1e-7`で受け入れ限界を超えて`None`になるので、GMMと同じく`eps`を絞る。
+        if cov_type != "cluster" or eps > 1e-7:
+            statistics["overid"] = res.overid_statistic
+        return statistics
 
     df = _with_time(_iv_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x2", eps), f"IV {cov_type}")
@@ -168,6 +177,7 @@ GMM_SETTINGS = [
     ("two_step", "robust", EPS),
     ("two_step", "classical", EPS),
     ("iterated", "robust", EPS),
+    ("cue", "robust", EPS),
     ("two_step", "cluster", [1e-5, 1e-6]),
     ("two_step", "hac", [1e-5]),
 ]
@@ -231,7 +241,9 @@ def test_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
 @pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster", "dk"])
 def test_fe_overall_f_is_invariant_to_reparametrization(cov_type, eps):
     options = FEOptions(
-        cov_type=cov_type, dk_time="period" if cov_type == "dk" else None
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+        dk_time="period" if cov_type == "dk" else None,
     )
 
     def fit(df: pl.DataFrame) -> dict[str, float]:
@@ -250,7 +262,9 @@ def test_fe_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
     cov_type, eps
 ):
     options = FEIVOptions(
-        cov_type=cov_type, dk_time="period" if cov_type == "dk" else None
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+        dk_time="period" if cov_type == "dk" else None,
     )
 
     def fit(df: pl.DataFrame) -> dict[str, float]:
@@ -263,10 +277,14 @@ def test_fe_iv_wald_and_wu_hausman_are_invariant_to_reparametrization(
             effects=["entity"],
             options=options,
         ).fit()
-        return {
+        statistics = {
             "wald": res.wald_statistic * res.wald_df_num,
             "wu_hausman": res.wu_hausman_statistic,
         }
+        # 過剰識別検定（`classical`はSargan、`hc1`・`cluster`はHansen J）。`dk`は検定を持たない。
+        if cov_type != "dk":
+            statistics["overid"] = res.overid_statistic
+        return statistics
 
     df = _with_time(_panel_data(eps))
     _check(fit, df, _reparametrize(df, "x1", "x3", eps), f"FE-IV {cov_type}")
@@ -277,7 +295,7 @@ _FE_IV_GMM_PARAMS = [
     for gmm_type, weight, eps_values in GMM_SETTINGS
     if weight != "hac"
     for cov_type in (
-        ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
+        PANEL_COV_TYPES
         if (gmm_type, weight) == ("two_step", "robust")
         else ["classical", "hc1", "cluster", "dk"]
     )
@@ -298,6 +316,7 @@ def test_fe_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
         gmm_type=gmm_type,
         gmm_weight_type=weight,
         cov_type=cov_type,
+        cluster="entity" if "cluster" in (weight, cov_type) else None,
         dk_time="period" if cov_type == "dk" else None,
     )
 
@@ -330,14 +349,14 @@ def test_fe_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
 
 def _re_options(cov_type: str) -> REOptions:
     return REOptions(
-        cov_type=cov_type, dk_time="period" if cov_type == "dk" else None
+        cov_type=cov_type,
+        cluster="entity" if cov_type == "cluster" else None,
+        dk_time="period" if cov_type == "dk" else None,
     )
 
 
 @pytest.mark.parametrize("eps", RE_EPS)
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_re_overall_f_and_hausman_are_invariant_to_reparametrization(
     cov_type, eps
 ):
@@ -369,7 +388,7 @@ def test_re_drops_a_nearly_aliased_column_from_the_hausman_regression(
     Hausman補助回帰とbetween回帰は、相対残差`1e-7`未満の列をRの`lm`流に別名として落とす。
     `hausman_df`が2から1に減り、再パラメータ化した設計（別名にならない）とは統計量が変わる。
     相関ランダム効果のための設計で、受け入れ範囲（条件数のガード）とは別の判定。"""
-    options = REOptions(cov_type=cov_type)
+    options = _re_options(cov_type)
     df = _panel_data(1e-7)
     inside_window = RE(
         df, y="y", x=["x1", "x3"], effects=["entity"], options=options
@@ -386,9 +405,7 @@ def test_re_drops_a_nearly_aliased_column_from_the_hausman_regression(
 
 
 @pytest.mark.parametrize("eps", [1e-7, 6e-8])
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_re_returns_finite_statistics_inside_the_alias_window(cov_type, eps):
     """別名の窓の中（`eps = 1e-7`・`6e-8`。条件数のガードの内側）でも、全`cov_type`で全体Fと
     Hausman統計量が有限で返る（有理数の厳密値は`test_near_collinear_exact.py`）。"""

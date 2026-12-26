@@ -89,7 +89,7 @@ class Logit:
                 A subclass of `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. non-convergence, a singular
-                Hessian/OPG matrix, or complete or quasi-complete
+                design, Hessian or OPG matrix, or complete or quasi-complete
                 separation of the outcome, for which no finite
                 maximum likelihood estimate exists). A subclass of
                 `RuntimeError`.
@@ -128,7 +128,8 @@ class LogitResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`.
     - Methods: `predict()` (probabilities), `augment()`,
-      `marginal_effects()`, `pred_table()`, `params_table()`.
+      `marginal_effects()`, `marginal_effects_cov()`, `pred_table()`,
+      `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -233,14 +234,17 @@ class LogitResults:
     def lr_p_value(self) -> float:
         """P-value of the likelihood-ratio test (chi-squared distribution).
 
-        See `lr_statistic` for the case `include_intercept=False`.
+        `NaN` when `lr_df` is `None`. See `lr_statistic` for the case
+        `include_intercept=False`.
         """
         return self._raw.lr_p_value
 
     @property
     def lr_df(self) -> int | None:
         """Degrees of freedom of the chi-squared likelihood-ratio test
-        (`lr_statistic`). `None` when there are no slope coefficients."""
+        (`lr_statistic`): `k - 1`, where `k` is the number of
+        coefficients. `None` when that is 0 (a model with only an
+        intercept, or without one and with a single regressor)."""
         return self._raw.lr_df
 
     @property
@@ -311,7 +315,7 @@ class LogitResults:
         """
         return params_table_rows(self._raw)
 
-    def predict(self, *, new_data: pl.DataFrame | None = None) -> list[float]:
+    def predict(self, *, new_data: pl.DataFrame | None = None) -> pl.Series:
         """Predicted probabilities `p_i = Λ(x_i'β̂)`.
 
         Note:
@@ -333,7 +337,8 @@ class LogitResults:
                 `fit()`.
 
         Returns:
-            Predicted probabilities, one per observation, in row
+            A `polars.Series` named `"predicted_probability"` of the
+            predicted probabilities, one per observation, in row
             order.
 
         Raises:
@@ -349,7 +354,7 @@ class LogitResults:
 
         Same `new_data` semantics as `predict()`, but returns a polars
         DataFrame (the training data, or `new_data` when given, plus a
-        new `"predicted_probability"` column) instead of a plain list.
+        new `"predicted_probability"` column) instead of a `polars.Series`.
         It exists to attach predictions back to their source rows.
 
         Args:
@@ -399,9 +404,9 @@ class LogitResults:
     ) -> list[dict[str, float | str]]:
         """Marginal effects (`dy/dx`) with delta-method standard errors.
 
-        Independent of the `confidence_level` used in `fit()` (may
-        differ from it). The
-        constant term (intercept) is excluded from the output.
+        The constant term (intercept) is excluded from the output.
+        `confidence_level` is an argument of its own: it need not equal the
+        `confidence_level` of the options used to fit the model.
 
         Args:
             at: The representative point at which to evaluate the
@@ -414,7 +419,8 @@ class LogitResults:
         Returns:
             A list of dictionaries, one per explanatory variable
             (excluding the intercept). Keys are `param_name`, `effect`,
-            `std_error`, `test_stat`, `p_value`, `conf_lower`, `conf_upper`. `test_stat` is
+            `std_error`, `test_stat`, `p_value`, `conf_lower`,
+            `conf_upper`. `test_stat` is
             always a z-statistic (normal distribution). `effect` is
             the marginal effect estimate, the derivative of the
             predicted probability (the same as `get_margeff(method=
@@ -427,3 +433,40 @@ class LogitResults:
         """
         raw = self._raw.marginal_effects(at, confidence_level)
         return marginal_effect_rows(raw)
+
+    def marginal_effects_cov(
+        self,
+        *,
+        at: str = "overall",
+    ) -> dict[str, dict[str, float]]:
+        """Covariance matrix of the marginal effects.
+
+        The delta-method covariance `J Sigma J'` of the effects returned
+        by `marginal_effects()` for the same `at`, where `Sigma` is
+        `cov_params` (so it follows the `cov_type` of the fit). Use it
+        to test a combination of effects, such as the difference
+        between two of them. It does not depend on a confidence level.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects), `"mean"`, or `"median"`.
+                Case-insensitive.
+
+        Returns:
+            A dictionary of dictionaries, like `cov_params`: the
+            covariance of the effects of `a` and `b` is
+            `result["a"]["b"]`. The keys are the explanatory variables
+            in the `param_name` order of `marginal_effects()` (the
+            intercept is not included), and the square roots of the
+            diagonal are the `std_error` column of
+            `marginal_effects()`. Floating-point rounding can make the
+            matrix asymmetric at the 1e-16 level, so compare entries
+            with a tolerance.
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`. A subclass of `ValueError`.
+        """
+        names, rows = self._raw.marginal_effects_cov(at)
+        return cov_params_by_param(names, rows)

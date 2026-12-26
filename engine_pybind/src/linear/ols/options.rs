@@ -2,7 +2,8 @@
 
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_opt_column, extract_strict_opt_int, extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_opt_column, extract_strict_opt_int,
+    extract_strict_text,
 };
 use pyo3::prelude::*;
 
@@ -35,7 +36,7 @@ pub struct OLSOptions {
     /// When true, a column of all 1.0 is prepended to the design matrix.
     /// If the user's `x` already contains a constant column while this is true,
     /// the resulting perfect collinearity raises `ComputationError` (singular matrix).
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub include_intercept: bool,
 
     /// Confidence level for confidence intervals, in the range (0, 1).
@@ -99,6 +100,7 @@ impl OLSOptions {
     ))]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
+        #[pyo3(from_py_with = crate::shared::option_values::include_intercept_arg)]
         include_intercept: bool,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
@@ -113,6 +115,12 @@ impl OLSOptions {
             hac_lags,
             hac_time,
         }
+    }
+
+    #[setter]
+    fn set_include_intercept(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.include_intercept = extract_strict_bool(value, "include_intercept")?;
+        Ok(())
     }
 
     #[setter]

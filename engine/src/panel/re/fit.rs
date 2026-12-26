@@ -3,25 +3,28 @@
 //!
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く（`basic`・`reference`・`cov_type`・`validation`・`proptests`等）。
 
-use statrs::distribution::StudentsT;
+use crate::shared::large_df::StudentT;
 
 use super::ReEstimator;
 use super::hausman::re_hausman_test;
 use super::input::{ReCovType, ReEffects, ReInput};
 use super::r_squared::re_r_squared;
+use super::symmetric_root::symmetric_root_two_way;
 use super::transform::{
-    compute_two_way_theta, quasi_demean_transform, quasi_demean_transform_two_way,
+    compute_theta, compute_two_way_theta, quasi_demean_transform, quasi_demean_transform_two_way,
 };
 use super::variance::VarianceComponents;
 use super::variance_method::{VarianceMethod, variance_components};
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
 use crate::panel::common::{
-    PanelCov, PanelCovInput, PanelError, PanelStructure, panel_cov_params, quasi_demean_column,
-    quasi_demean_two_way, validate_confidence_level,
+    CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError, PanelStructure,
+    check_cov_requirements, panel_cov_params, quasi_demean_column, quasi_demean_two_way,
+    validate_confidence_level,
 };
-use crate::panel::fe::FeEffects;
-use crate::shared::error::CommonError;
+use crate::panel::fe::{FeAbsorption, FeEffects};
+use crate::shared::error::{CommonError, ErrorInfo};
+use crate::shared::error_catalog::{ErrorCode, Stage};
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::orthonormal::OrthonormalDesign;
@@ -35,16 +38,35 @@ pub(super) fn fit_re(
     cov_type: ReCovType,
     variance_method: VarianceMethod,
     confidence_level: f64,
+    absorption: &FeAbsorption,
 ) -> Result<ReEstimator, PanelError> {
     // faerのグローバル並列度をPar::Seqに固定する（`crate::shared::parallelism`。
-    // 委譲先の`FeEstimator::fit`/`OlsEstimator::fit`自身も呼ぶが、`cargo test -p engine`
+    // 委譲先の`FeEstimator::fit`/`OlsEstimator::fit_auxiliary`自身も呼ぶが、`cargo test -p engine`
     // で`ReEstimator::fit`を直接叩く経路との統一のためここでも呼ぶ、
-    // `engine/src/panel/CLAUDE.md`「faerのグローバル並列度」参照）。
+    // `.claude/rules/rust-style.md`「パフォーマンス」参照）。
     crate::shared::parallelism::ensure_serial();
 
     // 設定値の検査は、分散成分の推定（内部のFEが行うsingleton・自由度などのデータを見る検査）より先に行う。
     validate_confidence_level(confidence_level)?;
+    absorption.validate()?;
 
+    // `cov_type`の要件の検査。分散成分の推定の内部の回帰が持つ検査（singleton・定数の`y`・自由度）より後、
+    // 特異行列・完全適合より先に報告する。
+    let check_requirements = || {
+        let n_slopes = input.x().len();
+        check_cov_requirements(
+            &cov_type,
+            CovRequirements {
+                n: input.nobs(),
+                df_model: n_slopes + 1,
+                n_slopes,
+                tests_slopes: true,
+                entity_name: input.effect_names().get(PanelDimension::ENTITY),
+                structure: PanelStructure::RandomEffects,
+                overall_test: Stage::OverallFTest,
+            },
+        )
+    };
     let VarianceComponents {
         sigma2_eps,
         sigma2_u,
@@ -52,7 +74,26 @@ pub(super) fn fit_re(
         fe: fe_for_sigma2_eps,
         means: entity_means,
         time_varying,
-    } = variance_components(&input, effects, variance_method, confidence_level)?;
+        two_way_balanced,
+    } = variance_components(
+        &input,
+        effects,
+        variance_method,
+        absorption,
+        confidence_level,
+    )
+    .map_err(|err| {
+        // 内部の回帰が特異行列・完全適合で止まったときだけ、先に要件を調べる。
+        if matches!(
+            err.report().code(),
+            ErrorCode::DesignMatrixSingular | ErrorCode::MatrixNearSingular | ErrorCode::PerfectFit
+        ) && let Err(requirement) = check_requirements()
+        {
+            return requirement;
+        }
+        err
+    })?;
+    check_requirements()?;
     debug_assert_eq!(fe_for_sigma2_eps.input().x().len(), time_varying.len());
     // 内部FEはRE本体と同じ個体効果構造（within R²・ハウスマン検定がその within 変換を再利用する前提）。
     debug_assert_eq!(
@@ -68,25 +109,39 @@ pub(super) fn fit_re(
     // `include_intercept=true`は使えない——それだと変換されない生の`1.0`列に
     // なってしまう）。2-wayでは定数列が`1 - θ₁ - θ₂ + θ₃`倍になる。
     let const_column = vec![1.0; input.nobs()];
-    let (y, x, const_transformed, theta_by_entity, two_way_theta) = match effects {
+    let (y, x, const_transformed, theta_by_entity, theta_by_time) = match effects {
         ReEffects::OneWay => {
             let (theta, y, x) = quasi_demean_transform(&input, sigma2_eps, sigma2_u);
             let c = quasi_demean_column(&const_column, input.entity_codes(), &theta);
-            (y, x, c, Some(theta), None)
+            (y, x, c, theta, None)
         }
         ReEffects::TwoWay => {
-            let theta = compute_two_way_theta(
-                sigma2_eps,
-                sigma2_u,
-                sigma2_lambda,
-                input.n_entities(),
-                input.time_codes().map_or(0, GroupCodes::n_groups),
-            );
-            let (y, x) = quasi_demean_transform_two_way(&input, theta)?;
-            // `quasi_demean_transform_two_way`が`time`の存在を確認済み。
             let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
-            let c = quasi_demean_two_way(&const_column, input.entity_codes(), time, theta);
-            (y, x, c, None, Some(theta))
+            // バランスは3つの重みの閉形式、不均衡は対称平方根の数値積分。
+            let (y, x, c) = if two_way_balanced {
+                let theta = compute_two_way_theta(
+                    sigma2_eps,
+                    sigma2_u,
+                    sigma2_lambda,
+                    input.n_entities(),
+                    time.n_groups(),
+                );
+                let (y, x) = quasi_demean_transform_two_way(&input, theta)?;
+                let c = quasi_demean_two_way(&const_column, input.entity_codes(), time, theta);
+                (y, x, c)
+            } else {
+                unbalanced_two_way_transform(
+                    &input,
+                    &const_column,
+                    time,
+                    (sigma2_eps, sigma2_u, sigma2_lambda),
+                )?
+            };
+            // 公開する重みは方向ごとの`θ`。バランスでは閉形式の`θ₁`・`θ₂`と同じ値で、不均衡では
+            // 水準ごとの縮小の程度を表すだけで、変換はこの重みからは作れない。
+            let by_entity = compute_theta(input.entity_codes(), sigma2_eps, sigma2_u);
+            let by_time = compute_theta(time, sigma2_eps, sigma2_lambda);
+            (y, x, c, by_entity, Some(by_time))
         }
     };
 
@@ -112,6 +167,10 @@ pub(super) fn fit_re(
         input.dep_var_name().to_string(),
     )
     .map_err(|source| PanelError::QuasiDemeanedRegressionFailed { source })?;
+    // 準偏差変換後の列は`OlsInput`が行列として持つので、`Vec`の列は解放する（以降の最終回帰・共分散・
+    // ハウスマン検定は`estimator.input()`の列を借りる。同じ列を二重に持たない）。
+    drop(y);
+    drop(x_all);
     let estimator = OlsEstimator::fit_auxiliary(ols_input, CovType::Classical, confidence_level)
         .map_err(|source| PanelError::QuasiDemeanedRegressionFailed { source })?;
 
@@ -119,31 +178,15 @@ pub(super) fn fit_re(
     let df_model = estimator.input().k();
     let df_resid = n - df_model;
 
-    // `cov_type`別の共分散行列の計算に使う共通の材料。`OlsEstimator`は
-    // `cov_params`をprivateで保持しており再利用できないため、`estimator.input().x()`
-    // （既に持っている変換済み設計行列、`OlsInput::x()`は公開）から独立に計算し直す
-    // （`FeEstimator::fit`と同型だが、REは`design_matrix_from_columns`で組み立て
-    // 直す必要が無い——`x_all`は既に`Mat`化済み）。
+    // `cov_type`別の共分散行列の計算に使う共通の材料。`estimator`の共分散は`Classical`固定なので、
+    // 変換済みの設計行列（`estimator.input().x()`）と残差から`cov_type`の共分散を計算し直す。
     let x_mat = estimator.input().x();
     let residuals: Vec<f64> = (0..n).map(|i| *estimator.residuals().get(i, 0)).collect();
-
-    // `df_inference`はt検定・信頼区間に使う自由度。`cov_type=Cluster`のとき`G-1`、
-    // `Dk`のとき`t_periods-1`に切り替える（fixestの`ssc()`既定`t.df="min"`、
-    // 。`FeEstimator::fit`と同じ切り替えパターン）。それ以外
-    // （Classical/HC1-3）は`df_resid`のまま。
-    // クラスター列のコード。既定（entityクラスター）は`ReInput`のコードを再利用し、明示指定の
-    // 列は渡されたコードを、RE本体の共分散とハウスマン補助回帰で共有する。
-    let cluster_codes = match &cov_type {
-        ReCovType::Cluster {
-            groups: Some(groups),
-        } => groups,
-        _ => input.entity_codes(),
-    };
 
     // `cov_type`別の共分散行列と、t検定・信頼区間の自由度`df_inference`（`Cluster`は`G-1`、
     // `Dk`は`t_periods-1`、それ以外は`df_resid`）。REの変換済み設計行列には省略された固定効果
     // ダミーが無いため、FEのような補正（フルレバレッジ・fixest流のK）は不要
-    // （`PanelStructure::RandomEffects`、`fit()`のdocコメント「`cov_type`対応」参照）。
+    // （`PanelStructure::RandomEffects`、`re.rs`のモジュールdoc「自由度・標準誤差・F統計量」参照）。
     // 検定対象の傾きの数`q`は`df_model - 1`（`ols::fit`の`k - k_constant`と同じ規約）。
     //
     // 係数の共分散と全体F検定は、変換済み設計行列`X* = QR`の直交座標（`b̃ = Q'y*`、ミート`M̃`）で
@@ -163,6 +206,7 @@ pub(super) fn fit_re(
         cov_params: meat,
         df_inference,
         dk_bandwidth_used,
+        n_clusters,
     } = panel_cov_params(
         &cov_type,
         &PanelCovInput {
@@ -173,13 +217,13 @@ pub(super) fn fit_re(
             df_model,
             n_slopes: df_model - 1,
             tests_slopes: true,
-            entity: input.entity_codes(),
+            entity_name: input.effect_names().get(PanelDimension::ENTITY),
             structure: PanelStructure::RandomEffects,
         },
     )?;
     let cov_params = design.coefficient_covariance(&meat);
 
-    // F統計量（2.1節）: 傾き係数`df_model - 1`個（定数項を除く）が同時にゼロという
+    // F統計量（`panel-common.md`2.1節）: 傾き係数`df_model - 1`個（定数項を除く）が同時にゼロという
     // 帰無仮説のWald F検定（`β'V⁻¹β/q`、`plm::pwaldtest(test="F", vcov=...)`と同じ二次形式）。
     // FEの`FeEstimator::fit`と同じく、`cov_type`別に計算し直した`cov_params`
     // （上で計算済み）・`df_inference`（`Cluster`のとき`G-1`、`Dk`のとき`t_periods-1`、
@@ -189,7 +233,7 @@ pub(super) fn fit_re(
     // 先頭列が変換済み定数項なので`k_constant=1`、検定対象は傾き`df_model - 1`個。
     // Wald二次形式（`V`が正定値）のため負値にならない
     // （`linearmodels`のSST/SSR方式は極端な不均衡パネルで負値になる、`re.rs`のモジュールdoc
-    // 「F統計量」参照）。
+    // 「自由度・標準誤差・F統計量」参照）。
     let f_test = if df_model == 1 {
         // 傾き係数が無い（定数項のみ）モデル。検定対象が存在しないため`OlsEstimator::fit`
         // 自身の`df_model==0`分岐と同様定義なし（`None`）。
@@ -209,15 +253,15 @@ pub(super) fn fit_re(
 
     drop(design);
 
-    // `StudentsT::new`は自由度が正でない場合に失敗するが、`df_inference`は
-    // `df_resid >= 1`（`OlsEstimator::fit`成功時点で保証済み）・
+    // `StudentT::new`は自由度が正でない場合に失敗するが、`df_inference`は
+    // `df_resid >= 1`（`OlsEstimator::fit_auxiliary`成功時点で保証済み）・
     // `n_groups - 1 >= 1`（`validate_cluster_count_covers_slopes`が保証）・
     // `t_periods - 1 >= 1`（`resolve_dk_bandwidth`が`PanelError::
     // InsufficientDkPeriods`で`t_periods<2`を拒否済み、`fe/fit.rs`と同じ保証）の
     // いずれかであり理論上到達不能（`FeEstimator::fit`と同じ「保証済みの不変
     // 条件に対する防御的`Result`化」、`.claude/rules/rust-style.md`「テスト」参照）。
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
+    let t_dist =
+        StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let InferenceTable {
         std_errors,
         test_stats,
@@ -226,7 +270,7 @@ pub(super) fn fit_re(
         conf_upper,
     } = inference_table(estimator.params(), &cov_params, &t_dist, confidence_level);
 
-    // パネル固有R²（2.3節）。`input`はこの後`Self`に格納するため、
+    // パネル固有R²（`panel-common.md`2.3節）。`input`はこの後`Self`に格納するため、
     // ムーブ前にここで計算する。
     //
     // 2-wayでも、`fe_for_sigma2_eps`はRE本体と同じ個体効果構造（2-way）の内部FE推定量で、
@@ -242,17 +286,20 @@ pub(super) fn fit_re(
     );
 
     // ハウスマン検定（`re-spec.md`3.7節、`re.rs`のモジュールdoc「ハウスマン検定」参照）。
-    // 比較用の内部FEは、`swamy_arora_variance_components`が返すFE推定量（RE本体と同じ
+    // 比較用の内部FEは、分散成分の推定（`variance_components`）が返すFE推定量（RE本体と同じ
     // 個体効果構造、1-wayはentity、2-wayはentity+time）を再利用する。
+    let transformed = estimator.input();
+    let hausman_x: Vec<&[f64]> = (1..transformed.k())
+        .map(|j| transformed.x().col_as_slice(j))
+        .collect();
     let hausman_result = re_hausman_test(
         &fe_for_sigma2_eps,
         &time_varying,
-        &y,
-        &x_all[1..],
+        transformed.y().col_as_slice(0),
+        &hausman_x,
         &param_names[1..],
         input.dep_var_name(),
         &cov_type,
-        cluster_codes,
         confidence_level,
     )?;
     let (hausman_statistic, hausman_df, hausman_p_value) = match hausman_result {
@@ -263,6 +310,10 @@ pub(super) fn fit_re(
         ReEffects::OneWay => None,
         ReEffects::TwoWay => input.time_codes().map(GroupCodes::n_groups),
     };
+    // 級内相関は定義が1つに定まる場合（説明変数の無い1-way）だけ。分母は正: 個体内で`y`が
+    // 一定の入力（`σ_ε² = 0`）は内部FEの分散ゼロの検査が先に拒否する。
+    let icc = (input.x().is_empty() && effects == ReEffects::OneWay)
+        .then(|| sigma2_u / (sigma2_u + sigma2_eps));
 
     Ok(ReEstimator {
         input,
@@ -283,10 +334,12 @@ pub(super) fn fit_re(
             ReEffects::OneWay => None,
             ReEffects::TwoWay => Some(sigma2_lambda),
         },
+        icc,
         theta_by_entity,
-        two_way_theta,
+        theta_by_time,
         n_periods,
         dk_bandwidth_used,
+        n_clusters,
         df_resid,
         df_model,
         f_test,
@@ -297,6 +350,43 @@ pub(super) fn fit_re(
         hausman_p_value,
         hausman_df,
     })
+}
+
+/// 変換後の`y`・各`x`列・定数列。
+type Transformed = (Vec<f64>, Vec<Vec<f64>>, Vec<f64>);
+
+/// 不均衡パネルの2-wayのGLS変換（`symmetric_root_two_way`）を`y`・`x`・定数列に適用する。
+fn unbalanced_two_way_transform(
+    input: &ReInput,
+    const_column: &[f64],
+    time: &GroupCodes,
+    (sigma2_eps, sigma2_u, sigma2_lambda): (f64, f64, f64),
+) -> Result<Transformed, PanelError> {
+    let columns: Vec<&[f64]> = std::iter::once(input.y())
+        .chain(input.x().iter().map(Vec::as_slice))
+        .chain(std::iter::once(const_column))
+        .collect();
+    let mut transformed = symmetric_root_two_way(
+        &columns,
+        input.entity_codes(),
+        time,
+        sigma2_eps,
+        sigma2_u,
+        sigma2_lambda,
+    )
+    .map_err(|_| PanelError::TwoWayTransformSingular {
+        variance_ratio: sigma2_u.max(sigma2_lambda) / sigma2_eps,
+    })?;
+    // 列の順は`y`・`x`・定数列で、入力と同じ本数が返る契約。足りなければ実装の誤り。
+    let missing =
+        || CommonError::internal("the symmetric root returned fewer columns than it was given");
+    let c = transformed.pop().ok_or_else(missing)?;
+    if transformed.is_empty() {
+        return Err(missing().into());
+    }
+    let x = transformed.split_off(1);
+    let y = transformed.pop().ok_or_else(missing)?;
+    Ok((y, x, c))
 }
 
 #[cfg(test)]

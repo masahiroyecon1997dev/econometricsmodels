@@ -1,14 +1,14 @@
 //! `OLSResult`（OLSの推定結果）と、その`#[pymethods]`（`predict`・`augment`・事後診断の入口）。
 
 use crate::linear::common::predict_out_of_sample;
-use crate::shared::augment::append_predicted_column;
-use crate::shared::errors::{guard, user_error};
-use engine::shared::error_catalog::{ErrorCode, ParamValue};
+use crate::shared::errors::guard;
 use pyo3::prelude::*;
 
-use super::diagnostics::{
-    BreuschGodfreyTestOutput, BreuschPaganTestOutput, WhiteTestOutput, run_breusch_godfrey_test,
-    run_breusch_pagan_test, run_white_test,
+use crate::linear::diagnostics::{
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, DiagnosticModel, DurbinWatsonTestOutput,
+    JarqueBeraTestOutput, ResetTestOutput, WhiteTestOutput, run_breusch_godfrey_test,
+    run_breusch_pagan_test, run_durbin_watson_test, run_jarque_bera_test, run_reset_test,
+    run_white_test,
 };
 
 /// Estimation results for OLS.
@@ -52,7 +52,6 @@ pub struct OLSResult {
     pub conf_upper: Vec<f64>,
     #[pyo3(get)]
     pub param_names: Vec<String>,
-    #[pyo3(get)]
     pub residuals: Vec<f64>,
     #[pyo3(get)]
     pub dep_var_name: String,
@@ -67,6 +66,15 @@ pub struct OLSResult {
     /// `None` unless `cov_type="hac"`.
     #[pyo3(get)]
     pub hac_lags_used: Option<i64>,
+    /// Number of clusters `G` used by the cluster-robust covariance (the p-values and
+    /// confidence intervals use `G - 1` degrees of freedom). `None` unless
+    /// `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// Name of the cluster column actually used (echoes `OLSOptions.cluster`). `None`
+    /// unless `cov_type="cluster"`.
+    #[pyo3(get)]
+    pub cluster_used: Option<String>,
     #[pyo3(get)]
     pub r_squared: f64,
     #[pyo3(get)]
@@ -101,6 +109,9 @@ pub struct OLSResult {
     pub aic: f64,
     #[pyo3(get)]
     pub bic: f64,
+    /// The `confidence_level` of the options used by `fit()`. Not exposed to Python directly;
+    /// `augment(interval=...)` uses it as the default level.
+    pub(super) confidence_level: f64,
     /// Fitted values for the training data (`ŷ = Xβ̂`), cached at fit time.
     /// Not exposed to Python directly; only `predict(new_data=None)` reads it (there is
     /// no separate `fitted_values` property).
@@ -115,15 +126,14 @@ pub struct OLSResult {
     /// `include_intercept=True`), which would make such an inference silently
     /// wrong instead of erroring.
     pub(super) has_intercept: bool,
-    /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted column to it (so every column is kept), and the diagnostic tests read the
     /// columns they need from it on demand.
     ///
-    /// `None` for `OLSResult`s built by `ols_estimator_to_result` without going
-    /// through this file's `fit()` (currently only `IVResult.first_stage()`,
-    /// `engine_pybind/src/iv/common/`): those per-equation regressions have no
-    /// single source DataFrame, so `augment(new_data=None)` and the diagnostic tests
-    /// on such a result raise `ValidationError` instead.
+    /// `None` only while a result is being built by `ols_estimator_to_result`; `fit()` and
+    /// `IVResult`'s `fit` attach the shallow copy (a reference, not a deep copy) before the result
+    /// reaches the user, so the methods that read it treat `None` as an internal error.
     pub(super) source_data: Option<Py<PyAny>>,
 }
 
@@ -143,6 +153,8 @@ crate::shared::pickle::impl_pickle_state!(OLSResult {
     n_obs,
     cov_type,
     hac_lags_used,
+    n_clusters,
+    cluster_used,
     r_squared,
     adj_r_squared,
     f_statistic,
@@ -154,6 +166,7 @@ crate::shared::pickle::impl_pickle_state!(OLSResult {
     log_likelihood,
     aic,
     bic,
+    confidence_level,
     fitted_values,
     has_intercept,
     source_data,
@@ -181,6 +194,8 @@ impl OLSResult {
             n_obs,
             cov_type,
             hac_lags_used,
+            n_clusters,
+            cluster_used,
             r_squared,
             adj_r_squared,
             f_statistic,
@@ -192,6 +207,7 @@ impl OLSResult {
             log_likelihood,
             aic,
             bic,
+            confidence_level,
             fitted_values,
             has_intercept,
             source_data,
@@ -212,6 +228,8 @@ impl OLSResult {
             n_obs: *n_obs,
             cov_type: cov_type.clone(),
             hac_lags_used: *hac_lags_used,
+            n_clusters: *n_clusters,
+            cluster_used: cluster_used.clone(),
             r_squared: *r_squared,
             adj_r_squared: *adj_r_squared,
             f_statistic: *f_statistic,
@@ -223,6 +241,7 @@ impl OLSResult {
             log_likelihood: *log_likelihood,
             aic: *aic,
             bic: *bic,
+            confidence_level: *confidence_level,
             fitted_values: fitted_values.clone(),
             has_intercept: *has_intercept,
             source_data: source_data.as_ref().map(|data| data.clone_ref(py)),
@@ -230,30 +249,79 @@ impl OLSResult {
     }
 }
 
+impl OLSResult {
+    /// `augment(interval=...)`が借りる値。
+    fn interval_model(&self) -> crate::linear::interval::IntervalModel<'_> {
+        crate::linear::interval::IntervalModel {
+            param_names: &self.param_names,
+            params: &self.params,
+            cov_params: &self.cov_params,
+            has_intercept: self.has_intercept,
+            cov_type: &self.cov_type,
+            stat_df: self.stat_df,
+            df_resid: self.df_resid,
+            fit_confidence_level: self.confidence_level,
+            residuals: &self.residuals,
+            weight_name: None,
+        }
+    }
+}
+
 // `#[pymethods]`ブロックの外に置く非公開実装（pyo3は`#[pymethods]`内の全メソッドを
 // Python公開シグネチャとして扱おうとするため、Pythonへ公開しないヘルパーはこちらに置く）。
 impl OLSResult {
-    /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。保持していない結果（`IVResult.first_stage()`）は
-    /// `TRAINING_DATA_NOT_RETAINED`。
-    pub(super) fn retained_source<'py>(
-        &self,
-        py: Python<'py>,
-        method: &str,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        self.source_data
-            .as_ref()
-            .map(|source| source.bind(py).clone())
-            .ok_or_else(|| {
-                user_error(
-                    ErrorCode::TrainingDataNotRetained,
-                    vec![("method", ParamValue::from(method))],
-                )
-            })
+    /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`OLS.fit()`と`IVResult`の`fit`が結果を
+    /// 組み立てた後に必ず付けるので`None`にはならない（pickleにも含まれる）。`None`なら到達不能な
+    /// 状態として`INTERNAL_ERROR`。
+    pub(super) fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        crate::shared::retained_frame::retained_source(
+            self.source_data.as_ref(),
+            py,
+            "an OLSResult",
+        )
+    }
+
+    /// 結果を組み立てた側が、`fit()`に渡された`polars.DataFrame`への参照を付ける（GILを持って呼ぶ）。
+    /// `IVResult.first_stage()`の結果は、`IVResult`と同じDataFrameを指す（コピーしない）。
+    pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
+        self.source_data = Some(source);
+    }
+}
+
+impl DiagnosticModel for OLSResult {
+    fn param_names(&self) -> &[String] {
+        &self.param_names
+    }
+
+    fn has_intercept(&self) -> bool {
+        self.has_intercept
+    }
+
+    fn residuals(&self) -> &[f64] {
+        &self.residuals
+    }
+
+    fn fitted_values(&self) -> &[f64] {
+        &self.fitted_values
+    }
+
+    fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        Self::retained_source(self, py)
+    }
+
+    fn weight_name(&self) -> Option<&str> {
+        None
     }
 }
 
 #[pymethods]
 impl OLSResult {
+    /// Residuals as a `polars.Series` named `residuals`, in observation order.
+    #[getter]
+    fn residuals(&self) -> pyo3_polars::PySeries {
+        crate::shared::series::residuals_series(&self.residuals)
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }
@@ -270,60 +338,73 @@ impl OLSResult {
     /// # Errors
     /// - A required `x` column is missing from `new_data`, cannot be cast to a
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`
-    ///   (same validation as `fit()`'s column extraction, via `extract_f64_column`).
+    ///   (the same checks as `fit()`, except that the magnitude of the values is not limited).
     #[pyo3(signature = (new_data=None))]
-    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<f64>> {
+    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<pyo3_polars::PySeries> {
         guard(|| {
             let Some(new_data) = new_data else {
-                return Ok(self.fitted_values.clone());
+                return Ok(crate::shared::series::float_series(
+                    "predicted",
+                    &self.fitted_values,
+                ));
             };
 
-            predict_out_of_sample(
+            let predicted = predict_out_of_sample(
                 new_data,
                 &self.param_names,
                 &self.params,
                 self.has_intercept,
-            )
+            )?;
+            Ok(crate::shared::series::float_series_owned(
+                "predicted",
+                predicted,
+            ))
         })
     }
 
-    /// The source data (training data, or `new_data` when given) with the
-    /// predicted values appended as a new `"predicted"` column.
+    /// The source data (training data, or `new_data` when given) with the predicted values
+    /// appended as a `"predicted"` column, and optionally an interval for them.
     ///
-    /// Same `new_data`/`include_intercept` semantics as `predict()`, but returns
-    /// a polars DataFrame (original columns plus `"predicted"`, row order
-    /// preserved) instead of a bare list of floats.
+    /// Same `new_data`/`include_intercept` semantics as `predict()`, but returns a polars
+    /// DataFrame (original columns plus the new ones, row order preserved). Without `new_data`
+    /// the original-scale residuals are appended first, as a `"residuals"` column, so the columns
+    /// added are `"residuals"`, `"predicted"`, and with `interval` also `"lower"` and `"upper"`.
+    /// With `new_data` there is no `"residuals"` column.
+    ///
+    /// `interval="confidence"` gives the confidence interval of the mean of `y` at each row,
+    /// `x0'b +/- t * sqrt(x0' V x0)`, with `V` the covariance matrix of the coefficients under
+    /// `cov_type` and the degrees of freedom of the coefficient t-tests. `interval="prediction"`
+    /// gives the interval for a new observation, `x0'b +/- t * sqrt(s2 + x0' V x0)` with
+    /// `s2 = SSR / df_resid`, and needs `cov_type="classical"`. `confidence_level` defaults to the
+    /// one used in `fit()`; it is not used when `interval` is `None`.
     ///
     /// # Errors
     /// - Same as `predict()`: a required `x` column missing from `new_data`,
     ///   non-numeric, or containing missing/NaN/infinite values: `ValidationError`.
-    /// - The source data already has a column named `"predicted"`:
-    ///   `ValidationError` (would otherwise silently overwrite it).
-    /// - `new_data=None` and this result has no retained source data (currently
-    ///   only possible for `IVResult.first_stage()` results): `ValidationError`.
-    #[pyo3(signature = (new_data=None))]
-    fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
+    /// - The source data already has a column named `"predicted"` (or `"lower"`, `"upper"`
+    ///   when `interval` is given, or `"residuals"` without `new_data`): `ValidationError`
+    ///   (would otherwise silently overwrite it).
+    /// - `interval` is not `"confidence"`, `"prediction"` or `None`, or `confidence_level` is not
+    ///   strictly between 0 and 1: `ValidationError`. `confidence_level` is not a real number:
+    ///   `TypeError`.
+    /// - `interval="prediction"` with a `cov_type` other than `"classical"`: `ValidationError`.
+    #[pyo3(signature = (new_data=None, *, interval=None, confidence_level=None))]
+    fn augment(
+        &self,
+        py: Python<'_>,
+        new_data: Option<&Bound<'_, PyAny>>,
+        interval: Option<&str>,
+        confidence_level: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
         guard(|| {
-            let (source, predicted) = match new_data {
-                Some(new_data) => {
-                    let predicted = predict_out_of_sample(
-                        new_data,
-                        &self.param_names,
-                        &self.params,
-                        self.has_intercept,
-                    )?;
-                    (new_data.clone(), predicted)
-                }
-                None => {
-                    let source = self
-                        .source_data
-                        .as_ref()
-                        .ok_or_else(|| user_error(ErrorCode::AugmentRequiresNewData, Vec::new()))?;
-                    (source.bind(py).clone(), self.fitted_values.clone())
-                }
-            };
-
-            append_predicted_column(&source, "predicted", predicted)
+            crate::linear::interval::augment(
+                &self.interval_model(),
+                &self.fitted_values,
+                new_data,
+                &|| self.retained_source(py),
+                interval,
+                confidence_level,
+            )
         })
     }
 
@@ -334,13 +415,12 @@ impl OLSResult {
     /// with `include_intercept=False`) and returns either the LM version
     /// (`statistic="lm"`, `n * R^2`, chi-squared) or the F version (`statistic="f"`).
     /// Terms that are constant or numerically identical to an earlier term (for example
-    /// the square of a 0/1 dummy) are dropped, and the degrees of freedom count the terms
-    /// that remain. The test does not depend on `cov_type`.
+    /// the square of a 0/1 dummy) are dropped, as is a term that is nearly a linear
+    /// combination of the constant and earlier terms (the later term is the one dropped).
+    /// The degrees of freedom count the terms that remain. The test does not depend on `cov_type`.
     ///
     /// # Errors
     /// - `statistic` is not `"lm"` or `"f"`: `ValidationError`.
-    /// - This result has no retained source data (currently only `IVResult.first_stage()`
-    ///   results): `ValidationError`.
     /// - Every regressor is constant: `ValidationError`.
     /// - Too few observations for the auxiliary regression: `ValidationError`.
     /// - The auxiliary design matrix is still singular after dropping, or its R-squared
@@ -350,39 +430,43 @@ impl OLSResult {
         guard(|| run_white_test(self, py, statistic))
     }
 
-    /// Breusch-Pagan test for heteroskedasticity (Koenker's studentized version).
+    /// Breusch-Pagan test for heteroskedasticity.
     ///
     /// Regresses the squared residuals on a constant and the columns named in `variables`
     /// (always with a constant, even when the model was fitted with `include_intercept=False`)
-    /// and returns either the LM version (`statistic="lm"`, `n * R^2`, chi-squared) or the
-    /// F version (`statistic="f"`). It does not assume normal errors.
+    /// and returns either the LM version (`statistic="lm"`, chi-squared) or the F version
+    /// (`statistic="f"`). With `studentize=True` (default) the LM statistic is Koenker's
+    /// `n * R^2`, which does not assume normal errors. With `studentize=False` it is the
+    /// original Breusch-Pagan `ESS / 2` of the auxiliary regression of `u^2 / mean(u^2)`,
+    /// which assumes normal errors. The F version does not depend on `studentize`.
     ///
     /// `variables` is a list of column names of the data passed to `fit()`. It need not be
     /// the model's independent variables: any numeric column may be used, including one
     /// that is not in the model. When it is `None`, the independent variables of the model
     /// are used. Variables that are constant or numerically identical to an earlier one
-    /// (for example a copy of a dummy) are dropped, and the degrees of freedom count the
-    /// variables that remain. The test does not depend on `cov_type`.
+    /// (for example a copy of a dummy) are dropped, as is a variable that is nearly a linear
+    /// combination of the constant and earlier variables (the later one is dropped, as for
+    /// the White test). The degrees of freedom count the variables that remain. The test does not
+    /// depend on `cov_type`.
     ///
     /// # Errors
     /// - `variables` is not a `list` of `str`: `TypeError`. `statistic` is not a `str`:
-    ///   `TypeError`.
+    ///   `TypeError`. `studentize` is not a `bool`: `TypeError`.
     /// - `statistic` is not `"lm"` or `"f"`, `variables` is empty or names a column twice, a
     ///   column does not exist, has an unsupported dtype or contains missing values, NaN or
     ///   infinity, every variable is constant, or too few observations for the auxiliary
     ///   regression: `ValidationError`.
-    /// - This result has no retained source data (currently only `IVResult.first_stage()`
-    ///   results): `ValidationError`.
     /// - The auxiliary design matrix is still singular after dropping, or its R-squared
     ///   is undefined: `ComputationError`.
-    #[pyo3(signature = (variables=None, statistic="lm"))]
+    #[pyo3(signature = (variables=None, statistic="lm", studentize=true))]
     fn breusch_pagan_test(
         &self,
         py: Python<'_>,
         variables: Option<&Bound<'_, PyAny>>,
         statistic: &str,
+        studentize: bool,
     ) -> PyResult<BreuschPaganTestOutput> {
-        guard(|| run_breusch_pagan_test(self, py, variables, statistic))
+        guard(|| run_breusch_pagan_test(self, py, variables, statistic, studentize))
     }
 
     /// Breusch-Godfrey test for serial correlation of the errors.
@@ -406,8 +490,6 @@ impl OLSResult {
     ///   auxiliary regression (`n <= k + nlags`): `ValidationError`.
     /// - `time` does not exist, has an unsupported dtype, or contains missing values, NaN,
     ///   infinity or duplicates: `ValidationError`.
-    /// - This result has no retained source data (currently only `IVResult.first_stage()`
-    ///   results): `ValidationError`.
     /// - The auxiliary design matrix is singular, or the residuals are all zero / fitted
     ///   exactly by the auxiliary regression: `ComputationError`.
     #[pyo3(signature = (time, nlags, statistic=None))]
@@ -419,5 +501,79 @@ impl OLSResult {
         statistic: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<BreuschGodfreyTestOutput> {
         guard(|| run_breusch_godfrey_test(self, py, time, nlags, statistic))
+    }
+
+    /// Jarque-Bera test for normality of the residuals.
+    ///
+    /// `JB = n / 6 * (S^2 + (K - 3)^2 / 4)` with `n` the number of observations and `S` and
+    /// `K` the skewness and kurtosis of the residuals (centered at their mean; `K` is 3 for a
+    /// normal distribution). It is asymptotically chi-squared with 2 degrees of freedom under
+    /// normal errors and does not adjust for the number of coefficients. It uses only the
+    /// residuals, so it needs no retained source data and does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - The residuals are constant (zero variance) or the statistic is not finite:
+    ///   `ComputationError`.
+    #[pyo3(signature = ())]
+    fn jarque_bera_test(&self, py: Python<'_>) -> PyResult<JarqueBeraTestOutput> {
+        guard(|| run_jarque_bera_test(self, py))
+    }
+
+    /// RESET test (Ramsey's test for functional form misspecification).
+    ///
+    /// Adds the powers `powers` of the fitted values to the model's independent variables and
+    /// tests that their coefficients are all zero, as the LM version (`statistic="lm"`,
+    /// `n * (SSR_r - SSR_u) / SSR_r`, chi-squared) or the F version (`statistic="f"`). The
+    /// degrees of freedom are the rank of the added columns: a power whose column is a linear
+    /// combination of the model's columns or of an earlier power (for example when the fitted
+    /// values take only a few distinct values) is dropped and listed in `dropped_powers`.
+    ///
+    /// `powers` is a `list` or `tuple` of distinct `int` values, each 2 or more. It uses the
+    /// model's independent variables as they are, so the test does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - `powers` is not a `list` or `tuple` of `int`: `TypeError`. `statistic` is not a `str`:
+    ///   `TypeError`.
+    /// - `powers` is empty, has a repeated value or a value below 2, `statistic` is not
+    ///   `"lm"` or `"f"`, or there are not more observations than the model's columns plus
+    ///   `len(powers)`: `ValidationError`.
+    /// - No added column adds rank (every power is a linear combination of the model's
+    ///   columns), the residuals are zero or not finite, or the added columns fit the
+    ///   residuals exactly: `ComputationError`.
+    #[pyo3(signature = (powers, statistic="lm"))]
+    fn reset_test(
+        &self,
+        py: Python<'_>,
+        powers: &Bound<'_, PyAny>,
+        statistic: &str,
+    ) -> PyResult<ResetTestOutput> {
+        guard(|| run_reset_test(self, py, powers, statistic))
+    }
+
+    /// Durbin-Watson test for first-order serial correlation of the errors.
+    ///
+    /// The statistic is `d = sum((u_t - u_(t-1))^2) / sum(u_t^2)` with the residuals taken in
+    /// the order of the `time` column. The p-value is exact under normal errors given `X`
+    /// (`method="exact"`, from the eigenvalues of `M A M`, `O(n^3)`) or the normal
+    /// approximation from the moments of `d` (`method="normal"`, `O(n k^2)`). `alternative`
+    /// is `"greater"` (positive autocorrelation, small `d`), `"less"` or `"two-sided"`
+    /// (twice the smaller tail). The test does not depend on `cov_type`.
+    ///
+    /// # Errors
+    /// - `time`, `alternative` or `method` is not a `str`: `TypeError`.
+    /// - `alternative` or `method` is not one of the allowed values, or `time` does not exist,
+    ///   has an unsupported dtype, or contains missing values, NaN, infinity or duplicates:
+    ///   `ValidationError`.
+    /// - The residuals are all zero or the statistic's distribution is undefined, or the
+    ///   design matrix is singular: `ComputationError`.
+    #[pyo3(signature = (time, alternative=None, method=None))]
+    fn durbin_watson_test(
+        &self,
+        py: Python<'_>,
+        time: &Bound<'_, PyAny>,
+        alternative: Option<&Bound<'_, PyAny>>,
+        method: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<DurbinWatsonTestOutput> {
+        guard(|| run_durbin_watson_test(self, py, time, alternative, method))
     }
 }

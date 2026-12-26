@@ -12,13 +12,19 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from benchmark.common import freeze_scenarios, run_freeze_cli
+from benchmark.common import (
+    DATA_DIR,
+    freeze_scenarios,
+    run_freeze_cli,
+)
 from benchmark.panel.cluster_cases import CLUSTER_IMBALANCED_SUFFIX, K1_SUFFIX
 from benchmark.panel.datasets import (
+    RE_TWO_WAY_SMALL_NAME,
     SCENARIOS,
     generate_fe_dataset,
     re_equal_counts_shifted_time_panel,
     re_two_way_small_panel,
+    re_two_way_unbalanced_panels,
     re_zero_variance_component_panels,
 )
 from benchmark.panel.fe_iv_datasets import (
@@ -106,13 +112,18 @@ def freeze(output_dir: Path) -> None:
         k=1,
     )
     # 2-way REの手計算・plm照合用の小さな手作りパネル（乱数ではないため真の係数は無い）。
-    re_two_way_small_panel().write_csv(output_dir / "re_two_way_small.csv")
+    re_two_way_small_panel().write_csv(
+        output_dir / f"{RE_TWO_WAY_SMALL_NAME}.csv"
+    )
     # 分散成分が0に切り上げられるRE用パネル（`variance_method`のplm照合用）。
     for name, panel in re_zero_variance_component_panels().items():
         panel.write_csv(output_dir / f"{name}.csv")
     re_equal_counts_shifted_time_panel().write_csv(
         output_dir / "re_equal_counts_shifted_time.csv"
     )
+    # 不均衡パネルの2-way REの参照値用。
+    for name, panel in re_two_way_unbalanced_panels().items():
+        panel.write_csv(output_dir / f"{name}.csv")
     (output_dir / "fe_true_beta.json").write_text(
         json.dumps(true_betas, indent=2)
     )
@@ -147,13 +158,7 @@ def freeze(output_dir: Path) -> None:
 if __name__ == "__main__":
     run_freeze_cli(
         freeze,
-        str(
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "benchmarks"
-            / "data"
-        ),
+        str(DATA_DIR),
         "wrote frozen panel (FE) datasets",
         description=__doc__,
     )

@@ -19,19 +19,32 @@ MLE_COV_TYPES = ["classical", "opg", "hc0", "hc1", "cluster"]
 # Logit/Probit/Tobitが受け付ける`solver`の全体（正規形）。
 MLE_SOLVERS = ["newton", "bfgs", "lbfgs"]
 
+# newton以外の`solver`。主リファレンスとの数値照合を、`solver`ごとに追加で行う対象。
+NON_NEWTON_SOLVERS = [s for s in MLE_SOLVERS if s != "newton"]
+
+# `marginal_effects(at=...)`が受け付ける値の全体。リファレンス実装のアダプタと
+# テストが同じ値を参照する（`run_tobit_crosscheck.R`の`margeff_ats`はRなので手で揃える）。
+MARGEFF_AT = ["overall", "mean", "median"]
+
 # `cluster`列を使わない`cov_type`。クラスターはグルーピングの動作確認が目的で
 # シナリオ非依存のため、baselineのみ`cluster`専用のケースで個別に確認する
 # （OLS/WLSと同じ書き方）。
 NON_CLUSTER_COV_TYPES = [c for c in MLE_COV_TYPES if c != "cluster"]
 
+# Logit/Probitの主リファレンス（statsmodels）で照合できる`cov_type`。`hc1`は
 # statsmodelsのdiscrete modelに実装が無く、R（`sandwich::vcovHC`）が主リファレンスを
-# 担う`cov_type`（`benchmark/nonlinear/references/statsmodels_ref.py`のモジュールdoc参照）。
-R_ONLY_COV_TYPES = ["hc1"]
+# 担う（`benchmark/nonlinear/references/statsmodels_ref.py`のモジュールdoc参照）。
+STATSMODELS_COV_TYPES = ["classical", "opg", "hc0"]
 
-# Logit/Probitの主リファレンス（statsmodels）で照合できる`cov_type`。
-STATSMODELS_COV_TYPES = [
-    c for c in NON_CLUSTER_COV_TYPES if c not in R_ONLY_COV_TYPES
-]
+# OrderedLogitの主リファレンス（statsmodels `OrderedModel`）で照合できる`cov_type`
+# （cluster列を使わないもの）。`OrderedModel`は`opg`を持たず、スコアが数値微分なので
+# Logit/Probitのようにスコアから手計算しない。`opg`・`hc1`はRが主リファレンス。
+ORDERED_STATSMODELS_COV_TYPES = ["classical", "hc0"]
+
+# 観測数が総パラメータ数以下の境界シナリオ（Tobitの`boundary_df0`・順序モデルの`boundary_df0`）で
+# 比べる`cov_type`。`hc1`・`cluster`は小標本補正、`opg`はスコアの外積和（MLEではスコアの和が0で階数が`n-1`以下）が
+# `n>p`を要するので、観測情報行列に基づく2つだけにする。
+BOUNDARY_COV_TYPES = ["classical", "hc0"]
 
 # `confidence_level`の非既定値のフィクスチャ（係数と限界効果の信頼区間）に使う値。
 # オプションの配線自体の確認が目的のため、baselineシナリオのみで全`cov_type`

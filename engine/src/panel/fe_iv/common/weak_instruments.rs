@@ -31,7 +31,6 @@ use crate::panel::fe::{FeCovType, FeEffects, FeEstimator};
 use crate::shared::covariance::HcVariant;
 use crate::shared::effective_f::{EffectiveF, effective_f};
 use crate::shared::error::CommonError;
-use crate::shared::group_codes::GroupCodes;
 use crate::shared::instrumental_variables::partial_f_statistic;
 use crate::shared::kleibergen_paap::{KleibergenPaap, kleibergen_paap};
 use crate::shared::score_covariance::ScoreCovariance;
@@ -87,7 +86,7 @@ pub(in crate::panel::fe_iv) struct WeakInstrumentView<'a> {
     pub(in crate::panel::fe_iv) cov_type: &'a FeCovType,
     /// 吸収した効果の次元ごとの水準数（`effects`の順）。
     pub(in crate::panel::fe_iv) n_groups: &'a [usize],
-    pub(in crate::panel::fe_iv) dk_bandwidth_used: Option<usize>,
+    pub(in crate::panel::fe_iv) dk_bandwidth_used: Option<f64>,
     /// 構造式の係数`β̂`（k, 1）。
     pub(in crate::panel::fe_iv) params: &'a Mat<f64>,
     /// 構造残差`ỹ − X̃β̂`（n, 1）。
@@ -163,15 +162,18 @@ impl WeakInstrumentView<'_> {
                 )
             }
             FeCovType::Cluster { groups: explicit } => {
-                let cluster: &GroupCodes = explicit.as_ref().unwrap_or(&groups[0]);
+                // `groups`が無い入力は、構造式の共分散が`fit`で弾いている。
+                let Some(cluster) = explicit.as_ref() else {
+                    return Err(CommonError::internal("the cluster groups are missing").into());
+                };
                 // `K ≥ l + 1`（`fe_cluster_k_correction`の下限）なので`K − l`は引き算で足りる。全ての次元が
                 // クラスターに入れ子なら1、どれも入れ子でなければ`neffects`、部分的なら中間。
                 let k = fe_cluster_k_correction(&levels, l + neffects, l, cluster);
                 debug_assert!(k > l);
                 body(ScoreCovariance::Cluster(cluster), k - l)
             }
-            FeCovType::Dk { time, .. } => {
-                // 構造式のDKと同じ時点・バンド幅（`fit`が解決したもの）。
+            FeCovType::Dk { time, kernel, .. } => {
+                // 構造式のDKと同じ時点・カーネル・バンド幅（バンド幅は`fit`が解決したもの）。
                 let Some(bandwidth) = self.dk_bandwidth_used else {
                     return Err(
                         CommonError::internal("the Driscoll-Kraay bandwidth is missing").into(),
@@ -180,6 +182,7 @@ impl WeakInstrumentView<'_> {
                 body(
                     ScoreCovariance::Dk {
                         time: time.codes(),
+                        kernel: *kernel,
                         bandwidth,
                     },
                     neffects,

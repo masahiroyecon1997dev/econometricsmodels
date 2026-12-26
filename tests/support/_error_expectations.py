@@ -80,6 +80,7 @@ COLUMN_LIST_ELEMENT_NOT_STR = (
 OPTION_NOT_INT = "{name} must be an int, got {type_name}."
 OPTION_NOT_REAL = "{name} must be a real number, got {type_name}."
 OPTION_NOT_STR = "{name} must be a str, got {type_name}."
+OPTION_NOT_BOOL = "{name} must be a bool, got {type_name}."
 OPTIONS_NOT_INSTANCE = (
     "{name} must be an instance of {class_name}, got {type_name}."
 )
@@ -115,7 +116,7 @@ VARIABLES_ELEMENT_NOT_STR = (
 
 # `OPTION_UNKNOWN_VALUE`の`allowed`（受け付ける値の一覧）。
 ALLOWED_ESTIMATORS = ["2sls", "gmm"]
-ALLOWED_GMM_TYPES = ["one_step", "two_step", "iterated"]
+ALLOWED_GMM_TYPES = ["one_step", "two_step", "iterated", "cue"]
 ALLOWED_GMM_WEIGHT_TYPES = ["classical", "robust", "cluster", "hac"]
 
 # `OPTION_UNKNOWN_VALUE`の`allowed`（受け付ける値の一覧）。
@@ -134,3 +135,4 @@ ALLOWED_MARGINAL_EFFECTS_TARGET = [
 # （FE/REが受け付ける`cov_type`と`variance_method`。`hc0`は含まない）。
 ALLOWED_COV_TYPES_PANEL = ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
 ALLOWED_VARIANCE_METHODS = ["swamy_arora", "wallace_hussain", "amemiya"]
+ALLOWED_DK_KERNELS = ["bartlett", "parzen", "qs"]

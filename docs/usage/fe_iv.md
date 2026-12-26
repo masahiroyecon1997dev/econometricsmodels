@@ -2,12 +2,12 @@
 
 **FEIV**: **Usage** · [Options and results](../api/fe_iv.md) · [Definitions](../methods/fe_iv.md)
 
-`FEIV` estimates a panel regression with fixed effects in which some regressors are endogenous. It removes the fixed effects as [FE](fe.md) does and then applies two-stage least squares (FE-2SLS, the default) or the generalized method of moments (FE-GMM, `estimator="gmm"`) to the within-transformed data, so it fits a model such as the effect of `endog` on `y` within a firm, where `endog` is instrumented. As in [IV](iv.md), `estimator` in `FEIVOptions` selects the estimator and the arguments are the same for both. The arguments combine those of [IV](iv.md) and [FE](fe.md):
+`FEIV` estimates a panel regression with fixed effects in which some regressors are endogenous. It removes the fixed effects as [FE](fe.md) does and then applies two-stage least squares (FE-2SLS, the default) or the generalized method of moments (FE-GMM, `estimator="gmm"`) to the within-transformed data. For example, it can estimate the effect of `endog` on `y` from the variation within each firm, with `endog` instrumented. As in [IV](iv.md), `estimator` in `FEIVOptions` selects the estimator and the arguments are the same for both. The arguments combine those of [IV](iv.md) and [FE](fe.md):
 
 - `x_exog`: exogenous regressors. May be empty.
 - `x_endog`: endogenous regressors. At least one.
 - `instruments`: the excluded instruments, with at least as many as `x_endog`. An instrument must vary within the groups of `effects`: one that is constant within every group of a column in `effects` has no variation left after the within transformation, and `fit()` raises a `ValidationError`.
-- `effects`: a list of one to five columns that define the fixed effects, exactly as in [FE](fe.md#two-way-effects): the entity first, then the time period for two-way effects, and further grouping columns after that. The first column is also the default clustering column.
+- `effects`: a list of one to five columns that define the fixed effects, exactly as in [FE](fe.md#two-way-effects): the entity first, then the time period for two-way effects, and further grouping columns after that.
 
 Why `x_exog` and `x_endog` rather than a single `x`: see [Why `IV` has `x_exog` and `x_endog` instead of `x`](../guide/api-conventions.md#why-iv-has-x_exog-and-x_endog-instead-of-x).
 
@@ -66,16 +66,17 @@ print(result.std_errors)
 print(result.n_groups)  # {"firm": 8}
 ```
 
-There is no intercept, since the fixed effects absorb it. Two more things differ from the other estimators:
+There is no intercept, since the fixed effects absorb it. As in `IV`, `FEIVOptions.cov_type` defaults to `"classical"`. When each entity is observed over several periods, classical standard errors are typically too small, so consider `cov_type="cluster"` with `cluster` set to the entity column, or `"dk"` for dependence across entities in the same period. The choices are explained in [FE: choosing the type of standard error](fe.md#choosing-the-type-of-standard-error); `"hc0"` and `"hac"` are not available. Like `IV` and `FE`, `FEIV` has no `predict()` or `summary()`, and `augment()` appends only the `"residuals"` column.
 
-- **Standard errors.** `FEIVOptions.cov_type` defaults to `"cluster"` on the first column of `effects`, which is the usual choice when each entity is observed over several periods. Use `"dk"` for dependence across entities in the same period. The choices are explained in [FE: choosing the type of standard error](fe.md#choosing-the-type-of-standard-error); `"hc0"` is not available.
-- **Scope.** Unlike `IV`, `FEIV` has no `"hac"` covariance (use `"dk"`), and like `FE` it has no `predict()`, `augment()` or `summary()`. Use `FE` when every regressor is exogenous once the effects are removed, and `FEIV` when a regressor is still correlated with the error within the entities. [GMM](#gmm-estimator) is chosen with `estimator="gmm"`.
+[GMM](#gmm-estimator) is chosen with `estimator="gmm"`. See [Options and results](../api/fe_iv.md) for the full list of options.
 
-See [Options and results](../api/fe_iv.md) for the full list of options.
+## Choosing between FE and FEIV
+
+Use [FE](fe.md) when every regressor is exogenous once the effects are removed. Use `FEIV` when a regressor is still correlated with the error within the entities, for example because of reverse causality or a time-varying omitted variable, and you have an instrument for it.
 
 ## Two-way effects and the fixed effects themselves
 
-Pass the time period as the second column of `effects` to add time effects. `fixed_effects()` recovers the effect of every group of every column in `effects`, with the same reference groups as [`FE.fixed_effects()`](fe.md#two-way-effects). It uses the actual endogenous regressors with the estimated coefficients, and it re-reads the data passed to `fit()` on every call:
+Pass the time period as the second column of `effects` to add time effects. `fixed_effects()` recovers the effect of every group of every column in `effects`, with the same reference groups as [`FE.fixed_effects()`](fe.md#two-way-effects). It uses the actual endogenous regressors with the estimated coefficients, and it re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model again on every call:
 
 ```python
 two_way = FEIV(
@@ -94,11 +95,12 @@ print(list(two_way.fixed_effects()))  # ["firm", "year"]
 
 ## Diagnostics and first-stage results
 
-The diagnostics are the same as in [IV](iv.md#diagnostics-and-first-stage-results): the weak-instrument partial F statistic, the overidentification test and the Wu-Hausman endogeneity test are computed by `fit()` and read as fields, and the Cragg-Donald, Kleibergen-Paap and effective F statistics are methods that you call afterwards. The first stage, the weak-instrument diagnostics and the Wu-Hausman test depend only on the first stage (and, for Wu-Hausman, on a least-squares auxiliary regression), so they are the same with `estimator="2sls"` and with `estimator="gmm"`: for the same data and `cov_type` the two estimators return the same values. Only the overidentification test differs (Sargan with two-stage least squares, Hansen J with GMM; see [GMM estimator](#gmm-estimator)).
+The diagnostics are the same as in [IV](iv.md#diagnostics-and-first-stage-results): the weak-instrument partial F statistic, the overidentification test and the Wu-Hausman endogeneity test are computed by `fit()` and read as fields, and the Cragg-Donald, Kleibergen-Paap and effective F statistics are methods that you call afterwards. The first stage, the weak-instrument diagnostics and the Wu-Hausman test depend only on the first stage (and, for Wu-Hausman, on a least-squares auxiliary regression), so they are the same with `estimator="2sls"` and with `estimator="gmm"`: for the same data and `cov_type` the two estimators return the same values. Only the overidentification test differs: with 2SLS it follows `cov_type`, with GMM it follows `gmm_weight_type` (see below and [GMM estimator](#gmm-estimator)).
 
 ```python
 print(result.weak_instrument_f_statistics)  # {"endog": ...}
-print(result.overid_statistic, result.overid_p_value)  # Sargan
+print(result.overid_test)  # "sargan"
+print(result.overid_statistic, result.overid_p_value)  # Sargan, because cov_type is "classical" (the default)
 print(result.wu_hausman_statistic, result.wu_hausman_p_value)
 
 first_stage = result.first_stage()
@@ -106,15 +108,16 @@ print(first_stage["endog"].params)  # FEResults for endog ~ x_exog + instruments
 print(first_stage["endog"].fixed_effects())
 ```
 
-How to read them is the same as for `IV` (see [Diagnostics and first-stage results](iv.md#diagnostics-and-first-stage-results): a weak-instrument F below about 10 signals weak instruments, a small Sargan p-value signals an invalid instrument or a misspecified model, and a small Wu-Hausman p-value supports treating the regressor as endogenous). One thing differs from `IV` and does not come from the fixed effects: the overidentification statistic of FEIV with `estimator="2sls"` is always the Sargan statistic and does not follow `cov_type`, so for a test that is robust to heteroskedasticity or clustering use `estimator="gmm"` (see [GMM estimator](#gmm-estimator)). Two differences concern the diagnostics and one the fit statistics, and all three come from the fixed effects:
+How to read them is the same as for `IV` (see [Diagnostics and first-stage results](iv.md#diagnostics-and-first-stage-results)): a weak-instrument F below about 10 signals weak instruments, a small p-value of the overidentification test (Sargan or Hansen J) signals an invalid instrument or a misspecified model, and a small Wu-Hausman p-value supports treating the regressor as endogenous. The differences from `IV` are:
 
-- Every statistic is computed from the within-transformed data, with the absorbed fixed effects counted in its degrees of freedom. The Sargan statistic therefore uses the variance `e'e / (n - n_absorbed)`, where `n` is the number of observations and `n_absorbed` is the number of absorbed fixed-effect parameters (`sum(n_groups) - (number of columns in effects - 1)`), and the partial F has `n - l - n_absorbed` residual degrees of freedom, where `l` is the number of exogenous variables plus instruments. [Definitions: FEIV](../methods/fe_iv.md#degrees-of-freedom-of-the-diagnostics) gives the count for each diagnostic.
-- `first_stage()` returns one [`FEResults`](../api/fe.md) per endogenous variable, in the order of `x_endog`, with the same fixed effects and `cov_type` as the structural equation. Its overall F statistic is `None`: it is not computed for a first stage.
-- The structural R² statistics (`r_squared_within`, `r_squared_between`, `r_squared_overall`) are computed from the structural residuals, so they can be low or negative. `FEIV` has no log-likelihood, AIC or BIC.
+- **Overidentification with 2SLS.** `overid_test` (`"sargan"` or `"hansen_j"`) says which test `overid_statistic` is. As in `IV`, the test follows `cov_type`: the Sargan statistic with `"classical"`, and the Hansen J statistic with the robust weight (`"hc1"` to `"hc3"`) or the cluster weight (`"cluster"`). It differs from `IV` in two ways: for `cov_type="dk"`, which `IV` does not have, the statistic is `None`, and the Sargan and robust-weight statistics are corrected for the degrees of freedom used by the absorbed fixed effects. As in `IV`, it is also `None` when the weight matrix is singular, for example with `"cluster"` and fewer clusters than the exogenous regressors plus excluded instruments. On a panel the errors are usually correlated within an entity over time, so prefer `cov_type="cluster"`; the robust weight does not allow for that correlation. See [Definitions: FEIV](../methods/fe_iv.md#overidentification-overid_statistic).
+- **Degrees of freedom.** Every statistic is computed from the within-transformed data. The diagnostics count the absorbed fixed effects, with exceptions for the cluster forms: the Hansen J statistic with the cluster weight is not adjusted for them, and the cluster Kleibergen-Paap and effective F statistics do not count the effects nested in the clusters. With \(n\) observations and \(n_{\text{abs}}\) absorbed fixed-effect parameters (the sum of the values of `n_groups`, less one for every column of `effects` after the first), the Sargan statistic uses the error variance \(\hat\varepsilon'\hat\varepsilon/(n - n_{\text{abs}})\) and the partial F has \(n - l - n_{\text{abs}}\) residual degrees of freedom, where \(l\) is the number of exogenous regressors plus instruments. [Definitions: FEIV](../methods/fe_iv.md#degrees-of-freedom-of-the-diagnostics) gives the count for each diagnostic.
+- **First stage.** `first_stage()` returns one [`FEResults`](../api/fe.md) per endogenous variable, in the order of `x_endog`, with the same fixed effects and `cov_type` as the structural equation. Its overall F statistic is `None`: it is not computed for a first stage.
+- **Fit statistics.** The structural R² statistics (`r_squared_within`, `r_squared_between`, `r_squared_overall`) are computed from the structural residuals, so they can be low or negative. `FEIV` has no log-likelihood, AIC or BIC.
 
 ## Weak-instrument diagnostics, post-estimation
 
-`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields. `fit()` never computes them; each re-reads the data passed to `fit()` and estimates the model again, so it costs about as much as `fit()`.
+`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields. `fit()` never computes them; each re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model again, so it costs about as much as `fit()`.
 
 ```python
 cd = result.cragg_donald()
@@ -129,7 +132,7 @@ print(eff.statistic)
 print(eff.simplified_critical_values[0.10])  # keys: 0.05, 0.10, 0.20, 0.30
 ```
 
-Which one to use, and how to read the critical values, is the same as in [IV](iv.md#weak-instrument-diagnostics-post-estimation): `cragg_donald()` assumes homoskedastic errors, whereas `kleibergen_paap()` and `effective_f()` follow the `cov_type` of the fit (and its `cluster`, `dk_time` and `dk_bandwidth`). `effective_f()` is for one endogenous variable. They return the same result types as in `IV` (see [Options and results](../api/fe_iv.md)). Two cases are specific to the panel:
+Which one to use, and how to read the critical values, is the same as in [IV](iv.md#weak-instrument-diagnostics-post-estimation): `cragg_donald()` assumes homoskedastic errors, whereas `kleibergen_paap()` and `effective_f()` follow the `cov_type` of the fit (and its `cluster`, `dk_time`, `dk_bandwidth` and `dk_kernel`). `effective_f()` is for one endogenous variable. They return the same result types as in `IV` (see [Options and results](../api/fe_iv.md)). Two cases are specific to the panel:
 
 - With `cov_type="dk"`, `kleibergen_paap()` and `effective_f()` need more time periods `T` than `r = (number of excluded instruments) - (number of endogenous variables) + 1`. With `T <= r` neither Kleibergen-Paap statistic is defined (the rk LM statistic would be a constant that does not depend on the data), and the method raises a `ComputationError`.
 - With `cov_type="hc2"` or `"hc3"`, the leverages include the absorbed fixed effects, as in the covariance of the coefficients.
@@ -138,7 +141,7 @@ If a statistic cannot be computed for your data, the method raises a `Computatio
 
 ## GMM estimator
 
-`FEIVOptions(estimator="gmm")` applies the generalized method of moments to the within-transformed data, weighting the moment conditions by an estimate of their covariance. Use it when you have more instruments than endogenous regressors and want a Hansen J test and a C statistic that allow for correlation within the clusters. With more instruments than endogenous regressors the GMM estimate is asymptotically more efficient than two-stage least squares, under heteroskedasticity or correlation within the clusters, but with few clusters the estimated weight matrix can be unstable. When the model is just identified, the two estimators give the same coefficients.
+`FEIVOptions(estimator="gmm")` applies the generalized method of moments to the within-transformed data, weighting the moment conditions by an estimate of their covariance. Use it when you have more instruments than endogenous regressors and want a point estimate that weights the moment conditions in this way. (A Hansen J test and a C statistic that allow for correlation within the clusters are also available with `estimator="2sls"` and `cov_type="cluster"`.) With more instruments than endogenous regressors the GMM estimate is asymptotically more efficient than 2SLS, under heteroskedasticity or correlation within the clusters, but with few clusters the estimated weight matrix can be unstable. When the model is just identified, the two estimators give the same coefficients.
 
 ```python
 gmm = FEIV(
@@ -148,7 +151,12 @@ gmm = FEIV(
     x_endog=["endog"],
     instruments=["z1", "z2"],
     effects=["firm"],
-    options=FEIVOptions(estimator="gmm"),
+    options=FEIVOptions(
+        estimator="gmm",
+        cov_type="cluster",
+        gmm_weight_type="cluster",
+        cluster="firm",
+    ),
 ).fit()
 
 print(gmm.params)  # {"x1": ..., "endog": ...}: no intercept
@@ -157,16 +165,23 @@ print(gmm.estimator, gmm.gmm_type, gmm.gmm_weight_type)  # gmm two_step cluster
 print(gmm.overid_statistic, gmm.overid_p_value)  # Hansen J
 ```
 
-The options are those of `IVOptions` (`gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol`, `raise_on_non_convergence`), and they are accepted only with `estimator="gmm"`. The defaults of the weight and of the standard errors differ from `IV`:
+`FEIVOptions` has the same GMM options as `IVOptions` (`gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol`, `raise_on_non_convergence`, `windmeijer`), accepted only with `estimator="gmm"`. The defaults of the weight and of the standard errors are the same as in `IV` (`"classical"`), and neither is usually what a panel needs:
 
-- **Weight matrix.** `gmm_weight_type` defaults to `"cluster"`, with the clusters of `cluster` (by default the first column of `effects`). The cluster weight allows the errors of an entity to be correlated over time, which is the usual situation in a panel: the within transformation even makes the errors of an entity sum to zero. Keep it unless you have a reason not to, and prefer it when the panel is short. `"robust"` assumes the errors are uncorrelated and `"classical"` that they are also homoskedastic; there is no `"hac"` weight.
-- **`gmm_type`.** `"one_step"` uses the fixed weight \((\tilde Z'\tilde Z)^{-1}\) and has no weight type; it gives the two-stage least squares point estimate. `"two_step"` (the default) re-estimates once with the estimated weight, and `"iterated"` repeats that until the coefficients converge.
-- **Standard errors.** `cov_type` defaults to `"cluster"` as for two-stage least squares and is chosen independently of the weight. `"hc0"` is not available. The tests use the normal distribution and the overall Wald test the chi-squared distribution, not the t and F distributions of two-stage least squares: `stat_dist` is `"normal"` and `wald_dist` is `"chi2"`.
+- **Weight matrix.** `gmm_weight_type` defaults to `"classical"`, which gives the 2SLS point estimate, also with two steps. `"cluster"` (with `cluster`, as in the example above) allows the errors of a group to be correlated over time, which is the usual situation in a panel: the within transformation even makes the errors of an entity sum to zero. Prefer it, especially when the panel is short. `"robust"` assumes the errors are uncorrelated and `"classical"` that they are also homoskedastic; there is no `"hac"` weight.
+- **`gmm_type`.** `"one_step"` uses the fixed weight \((\tilde Z'\tilde Z)^{-1}\), where \(\tilde Z\) holds the within-transformed exogenous regressors and excluded instruments, and has no weight type; it gives the 2SLS point estimate. `"two_step"` (the default) re-estimates once with the estimated weight, and `"iterated"` repeats that until the coefficients converge. `"cue"` is the continuously updated estimator: it minimizes the Hansen J statistic itself and does not rely on a first-step estimate of the weight matrix. Use it to check a two-step fit whose Hansen J test rejects, or when there are many instruments. It is slower because it runs a numerical optimizer, and `fit()` raises an error if the optimizer does not converge, unless `raise_on_non_convergence=False` (then read `converged` and `n_iter`). For an exactly identified model it returns the 2SLS estimate and has no Hansen J statistic.
+- **Standard errors.** `cov_type` defaults to `"classical"` as for 2SLS and is chosen independently of the weight, except with `windmeijer=True`. `"hc0"` is not available. The tests use the normal distribution and the overall Wald test the chi-squared distribution, not the t and F distributions of 2SLS: `stat_dist` is `"normal"` and `wald_dist` is `"chi2"`.
+- **Small-sample standard errors.** Two-step standard errors tend to be too small in small samples and with many instruments. `windmeijer=True` applies the Windmeijer (2005) correction. It needs `gmm_type="two_step"` and either `gmm_weight_type="cluster"` with `cov_type="cluster"` or `gmm_weight_type="robust"` with `cov_type="hc1"`. See [Definitions: FEIV](../methods/fe_iv.md#windmeijer-correction-windmeijertrue).
 
 To iterate the weight until the coefficients converge, and use heteroskedasticity-robust standard errors:
 
 ```python
-options = FEIVOptions(estimator="gmm", gmm_type="iterated", cov_type="hc1")
+options = FEIVOptions(
+    estimator="gmm",
+    gmm_type="iterated",
+    gmm_weight_type="cluster",
+    cluster="firm",
+    cov_type="hc1",
+)
 iterated = FEIV(
     panel,
     y="y",
@@ -180,15 +195,41 @@ print(iterated.gmm_type, iterated.gmm_weight_type, iterated.cov_type)  # iterate
 print(iterated.n_iter, iterated.converged)
 ```
 
+To use the continuously updated estimator, and read whether it converged:
+
+```python
+cue = FEIV(
+    panel,
+    y="y",
+    x_exog=["x1"],
+    x_endog=["endog"],
+    instruments=["z1", "z2"],
+    effects=["firm"],
+    options=FEIVOptions(
+        estimator="gmm",
+        gmm_type="cue",
+        gmm_weight_type="cluster",
+        cluster="firm",
+        raise_on_non_convergence=False,
+    ),
+).fit()
+print(cue.gmm_type, cue.converged, cue.n_iter)
+print(cue.overid_statistic, gmm.overid_statistic)  # Hansen J: CUE and two-step
+```
+
 ### Overidentification: the Hansen J test
 
-When there are more instruments than endogenous regressors, `fit()` computes Hansen's J statistic of the overidentifying restrictions, in `overid_statistic`, `overid_p_value` and `overid_df` (the Sargan statistic with two-stage least squares). A small p-value signals an invalid instrument or a misspecified model. It is `None` when the model is just identified.
+With `estimator="gmm"` and more instruments than endogenous regressors, `fit()` computes the Hansen J statistic of the overidentifying restrictions, in `overid_statistic`, `overid_p_value` and `overid_df` (for 2SLS, see [Diagnostics and first-stage results](#diagnostics-and-first-stage-results)). A small p-value signals an invalid instrument or a misspecified model. It is `None` when the model is just identified.
 
-The covariance of the moment conditions in J is the one of the weight used for the point estimate, so J follows `gmm_weight_type`, and with the cluster weight it is robust to correlation within the clusters. With `gmm_weight_type="classical"` it equals the Sargan statistic of two-stage least squares. With the `"robust"` weight on a short panel J rejects too often, because the within-transformed errors are correlated over time (see [Definitions: FEIV](../methods/fe_iv.md#hansen-j-statistic)).
+The covariance of the moment conditions in J is the one of the weight used for the point estimate, so J follows `gmm_weight_type`, and with the cluster weight it is robust to correlation within the clusters. With `gmm_weight_type="classical"` it equals the Sargan statistic that 2SLS reports with `cov_type="classical"`. With two steps, J with the `"robust"` weight equals the statistic of 2SLS with `"hc1"` to `"hc3"`, and J with the `"cluster"` weight equals that of 2SLS with `"cluster"` (same `cluster` column). With the `"robust"` weight, J is corrected for the degrees of freedom used by the absorbed effects, but on a short panel it is not in general robust to heteroskedasticity, because the within transformation mixes the errors of different periods. Prefer the cluster weight there (see [Definitions: FEIV](../methods/fe_iv.md#hansen-j-statistic)).
 
-### Exogeneity and instrument validity, post-estimation
+### What differs between the estimators
 
-`c_stat()` is a method, not a field: `fit()` never computes it. It tests whether endogenous regressors in `variables` are in fact exogenous and whether excluded instruments in `instruments` are valid, as the difference of two overidentification statistics (Hansen J statistics with GMM; for two-stage least squares the same construction, with the weight that follows `cov_type`). It re-reads the data passed to `fit()` and estimates the model twice, so it costs about as much as `fit()`. Keep that data unchanged.
+Both estimators have the same fields and methods, except that with `estimator="2sls"` and `cov_type="dk"`, `overid_*` are `None` and `c_stat()` raises a `ValidationError`. The estimators also differ in the test distributions, the overidentification test and the weight of `c_stat()`; [Options and results: what each estimator provides](../api/fe_iv.md#what-each-estimator-provides) lists the details.
+
+## Exogeneity and instrument validity, post-estimation
+
+`c_stat()` is a method, not a field: `fit()` never computes it. It tests whether endogenous regressors in `variables` are in fact exogenous and whether excluded instruments in `instruments` are valid, as the difference of two Hansen J statistics. It works with both estimators. It re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model twice, and costs about as much as `fit()`. With `gmm_type="cue"` each estimate is a numerical minimization, so the call can cost more than `fit()`, and it raises a `ComputationError` if either minimization does not converge.
 
 ```python
 exogeneity = gmm.c_stat(variables=["endog"])
@@ -199,30 +240,21 @@ print(validity.statistic, validity.p_value)
 print(validity.j_with_tested, validity.j_without_tested)
 ```
 
-A small p-value rejects the null that the tested moment conditions are valid: for `variables` that the tested regressors are exogenous, for `instruments` that the tested instruments are uncorrelated with the error (given that the remaining instruments are valid). `df` is the number of tested variables plus the number of tested instruments.
+A small p-value rejects the null that the tested moment conditions are valid: for `variables` that the tested regressors are exogenous, for `instruments` that the tested instruments are uncorrelated with the error (given that the remaining instruments are valid). `df` is the number of tested variables plus the number of tested instruments. It returns a `CStatisticResult`, the same type as [`IVResults.c_stat()`](iv.md#exogeneity-and-instrument-validity-post-estimation), and is read in the same way.
 
-It returns a `CStatisticResult`, the same type as [`IVResults.c_stat()`](iv.md#exogeneity-and-instrument-validity-post-estimation), and is read in the same way. The covariance of the moment conditions (the weight) follows `gmm_weight_type` (the classical one for `gmm_type="one_step"`), not `cov_type`. With the cluster weight the statistic needs at least as many clusters as the columns of the full instrument set (the exogenous regressors, the tested endogenous variables and all excluded instruments). `fit()` checks the clusters needed for the weight of the fit, and a shortfall raises a `ValidationError`. `c_stat()` can detect this only while computing, and raises a `ComputationError`.
+**Weight matrix.** The covariance of the moment conditions does not follow `cov_type` with GMM, but does with 2SLS:
 
-`c_stat()` is also available with `estimator="2sls"`. Two-stage least squares has no weight to choose, so the weight follows `cov_type`, as in [IV](iv.md#exogeneity-and-instrument-validity-post-estimation): the classical weight for `"classical"`, the robust weight for `"hc1"`, `"hc2"` and `"hc3"` (the small-sample corrections of those types do not apply to the weight), and the cluster weight for `"cluster"`, grouped by `cluster` (by default the first column of `effects`). `cov_type="dk"` has no corresponding weight matrix, and `c_stat()` raises a `ValidationError` (`C_STATISTIC_COV_TYPE_NOT_SUPPORTED`); use another `cov_type` or `estimator="gmm"`. With the robust weight on a short panel the statistic rejects too often, as Hansen J does. The default cluster weight does not have this problem when every column of `effects` is nested in the clusters; with other clusters the same caveats as for Hansen J apply (see [Definitions: FEIV](../methods/fe_iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat)).
+- `estimator="gmm"`: it follows `gmm_weight_type` (the classical weight for `gmm_type="one_step"`).
+- `estimator="2sls"`, which has no weight to choose: it follows `cov_type`, as in [IV](iv.md#exogeneity-and-instrument-validity-post-estimation). It is the classical weight for `"classical"`; the robust weight for `"hc1"`, `"hc2"` and `"hc3"` (the small-sample corrections of those types do not apply to the weight); and the cluster weight for `"cluster"`, grouped by `cluster`.
+- `cov_type="dk"` with 2SLS has no corresponding weight matrix, and `c_stat()` raises a `ValidationError` (`C_STATISTIC_COV_TYPE_NOT_SUPPORTED`). Use another `cov_type` or `estimator="gmm"`.
 
-### What each estimator provides
+**Short panels.** As with the Hansen J test, the statistic with the robust weight is not in general robust to heteroskedasticity on a short panel. The cluster weight does not have this problem when every column of `effects` is nested in the clusters; with other clusters the same caveats as for Hansen J apply (see [Definitions: FEIV](../methods/fe_iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat)).
 
-Every field and method is available with both estimators. They differ in the test distributions, in the overidentification test and in how `c_stat()` chooses its weight:
-
-| | `estimator="2sls"` | `estimator="gmm"` |
-|---|---|---|
-| `first_stage()`, `fixed_effects()` | yes (the coefficients of the estimator used for `fixed_effects()`) | yes |
-| `weak_instrument_f_statistics`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()` | yes | yes, the same values |
-| `wu_hausman_statistic` and its p-value | yes | yes, the same values |
-| `overid_statistic` | Sargan | Hansen J |
-| `c_stat()` weight | follows `cov_type` (not `"dk"`) | follows `gmm_weight_type` (classical for `gmm_type="one_step"`) |
-| `stat_dist`, `wald_dist` | `"t"`, `"f"` | `"normal"`, `"chi2"` |
-
-The first-stage coefficients, the weak-instrument diagnostics and the Wu-Hausman test do not depend on the second-stage estimator: both estimators use the same within-transformed variables. They follow `cov_type` (or are homoskedastic, as described above), never the GMM weight. The structural R² statistics are computed from the structural residuals with both estimators.
+**Number of clusters.** With the cluster weight the statistic needs at least as many clusters as the columns of the full instrument set (the exogenous regressors, the tested endogenous variables and all excluded instruments). With `estimator="gmm"`, `fit()` checks the clusters needed for the weight of the fit, and a shortfall raises a `ValidationError`. `c_stat()` can detect this only while computing, and raises a `ComputationError`.
 
 ## Covariance matrix of the coefficients
 
-`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`, as a dictionary of dictionaries keyed by coefficient name, in the order of `param_names` (`x_exog` first, then `x_endog`). It holds the slope coefficients only: there is no `"const"` and no fixed effect. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for an example that builds a standard error from it.
+`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`. It holds the slope coefficients only, in the order of `param_names` (`x_exog` first, then `x_endog`): there is no `"const"` and no fixed effect. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for its layout and for an example that builds a standard error from it.
 
 ## See also
 

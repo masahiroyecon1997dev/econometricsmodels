@@ -12,11 +12,16 @@ from ._lib import ComputationError, ValidationError
 from .diagnostics import (
     BreuschGodfreyTestResult,
     BreuschPaganTestResult,
+    ChiSquareFResult,
     CraggDonaldResult,
     CStatisticResult,
+    CutpointIdentificationResult,
     DiagnosticResult,
+    DurbinWatsonTestResult,
     EffectiveFResult,
+    JarqueBeraTestResult,
     KleibergenPaapResult,
+    ResetTestResult,
     WhiteTestResult,
 )
 from .error_codes import ErrorCode
@@ -24,6 +29,16 @@ from .iv.iv import IV, IVOptions, IVResults
 from .linear.ols import OLS, OLSOptions, OLSResults
 from .linear.wls import WLS, WLSOptions, WLSResults
 from .nonlinear.logit import Logit, LogitOptions, LogitResults
+from .nonlinear.ordered_logit import (
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedLogitResults,
+)
+from .nonlinear.ordered_probit import (
+    OrderedProbit,
+    OrderedProbitOptions,
+    OrderedProbitResults,
+)
 from .nonlinear.probit import Probit, ProbitOptions, ProbitResults
 from .nonlinear.tobit import Tobit, TobitOptions, TobitResults
 from .panel.fe import FE, FEOptions, FEResults
@@ -40,9 +55,12 @@ __all__ = [
     "BreuschGodfreyTestResult",
     "BreuschPaganTestResult",
     "CStatisticResult",
+    "ChiSquareFResult",
     "ComputationError",
     "CraggDonaldResult",
+    "CutpointIdentificationResult",
     "DiagnosticResult",
+    "DurbinWatsonTestResult",
     "EffectiveFResult",
     "ErrorCode",
     "FEIVOptions",
@@ -51,17 +69,25 @@ __all__ = [
     "FEResults",
     "IVOptions",
     "IVResults",
+    "JarqueBeraTestResult",
     "KleibergenPaapResult",
     "Logit",
     "LogitOptions",
     "LogitResults",
     "OLSOptions",
     "OLSResults",
+    "OrderedLogit",
+    "OrderedLogitOptions",
+    "OrderedLogitResults",
+    "OrderedProbit",
+    "OrderedProbitOptions",
+    "OrderedProbitResults",
     "Probit",
     "ProbitOptions",
     "ProbitResults",
     "REOptions",
     "REResults",
+    "ResetTestResult",
     "Tobit",
     "TobitOptions",
     "TobitResults",

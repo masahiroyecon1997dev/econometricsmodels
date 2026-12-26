@@ -17,7 +17,8 @@ OLS・WLS・IV（2SLS・GMM）・FE・RE・FE-IV（2SLS・GMM）・Tobitが、�
 ## 2. 共有部品（`engine/src/shared/orthonormal.rs`）
 
 - `OrthonormalDesign`（`new`・`new_checked`・`checked_r_factor`）: 設計行列のQR。係数`R⁻¹b̃`・残差`y - Qb̃`・`V`・全体Fを同じQRから求める。ランク落ちは`R`（k×k）の列ピボットQRで判定するので、n×kの列ピボットQRを別に走らせない。`Q`は共分散計算の窓の中だけで作り、直後に破棄する。
-- `WaldCoordinates`（`b̃`と`M̃`）: 推定量が保持し、末尾`q`列の検定にも使う。
+- `OrthonormalDesign::new_checked_owned`・`new_checked_owned_without_q`: 設計行列を受け取り、複製せずその場でQR分解する（`new_checked`は設計行列・QRの格納・`Q`の`3·n·k`が同時に生きる）。判定・`R`は`new_checked`と同じ。`_without_q`は`Q`を組み立てず、Householder列を持って`Q'y`（転置の適用）と残差（`b̃`の先頭`k`成分を0にして適用）を求める。`Q`の行を読まないclassicalの共分散向けで、`q()`はpanicする。`row_leverages()`は必要なときだけ`Q`をその場で組み立てる（F検定が特異で失敗したときの診断）。結果は`Q`を作る版と丸め誤差の範囲で一致する。
+- `WaldCoordinates`（`b̃`と`M̃`）: OLS・WLS・IVなどの推定量が保持し、末尾`q`列の検定にも使う。FEは推定量（`FeEstimator`）に持たせず、前半の`FeCore`が持つ（`into_estimator`で捨てる）。FE-IVのWu-Hausmanの補助回帰は推定量を作らず、この`FeCore`の値を読む。
 - `covariance_from_factor`・`solve_upper`: `V = R⁻¹M̃R⁻ᵀ`と`R⁻¹b`を三角行列の後退代入で求める（`R⁻¹`を明示的に作らない）。Tobitが`Q`の座標の共分散・係数を標準化空間に戻すのにも使う。
 
 ## 3. 受け入れ境界
@@ -28,7 +29,7 @@ OLS・WLS・IV（2SLS・GMM）・FE・RE・FE-IV（2SLS・GMM）・Tobitが、�
 
 - **`5e7`の根拠**: QRなら`cond(X)`が`1e8`〜`1e15`の設計も推定できてしまうが、残差が非ゼロのとき係数が静かに大きくずれる（傾きの差が相対`1e-13`で係数が数十〜数百%）。そこで、従来の`X'X`のCholeskyの成否の境界（列を揃えた条件数で`2.8e7`まで成功・`9.2e7`から失敗）の間に置いた。緩めるのは破壊的でなく、厳しくするのは破壊的。
 - **列を揃えた条件数で判定する理由**: Choleskyの成否は列の一様な拡大縮小に依らない。生の条件数・生の`R`の相対閾値だと、列の単位（`1e±6`・`1e±12`）で合否が動く（共線な2列を`1e-12`倍するだけでランク落ちとして先に弾かれた）。ランク判定も条件数も同じ「列を揃えた`R`」で行う。
-- **`1e12`でランク落ちに揃える理由**: 完全な共線（重複列・ダミー変数トラップ）の条件数は`1e14`〜`1e16`で、(1)の閾値の境界に来てどちらに転ぶか決まらず、`DESIGN_GRAM`（列名なし）になって原因が分からなくなる。`1e12`を超えたら列名つきの報告に揃える。`1e12`付近は列の順序で境が動くので、どちらかであって内部エラーにならないことを固定している。
+- **`1e12`でランク落ちに揃える理由**: 完全な共線（重複列・ダミー変数トラップ）の条件数は`1e14`〜`1e16`で、(1)の閾値の境界に来てどちらに転ぶか決まらず、`DESIGN_GRAM`（列名なし）になって原因が分からなくなる。`1e12`を超えたら列名つきの報告に揃える。`1e12`付近は列の順序で境が動くので、どちらかであって内部エラーにならないことを固定している。ランク判定の閾値の直近（列を揃える前の`R`と`X`の比較で`eps≈1e-15`〜`3e-15`）では、`X`の列ピボットQRとランク判定が割れうる（切片＋準共線の乱数設計14,760件の掃引で16件、0.1%、偏りなし）。
 - **手法に依らない境界**: FE・REはwithin・準偏差化の後の設計で、IVは第一段階の設計と第二段階の`X̂`でそれぞれ判定する（`stage`で段階が分かる）。FE・REの境界は設計行列そのものよりわずかにずれる。
 - **操作変数・重みの側**: 第一段階の設計は`DESIGN_GRAM`（`stage=FIRST_STAGE`）。第一段階を持たないGMM（FE-IV GMM）は`Z`と重みの失敗が`GMM_WEIGHT`、`Ĝ`の失敗が`GMM_BREAD`（列名は出ない）。
 
@@ -45,7 +46,7 @@ OLS・WLS・IV（2SLS・GMM）・FE・RE・FE-IV（2SLS・GMM）・Tobitが、�
 全手法をピボットなしQR 1本（`OrthonormalDesign::new_checked`）に統合した。係数・残差・共分散・全体Fを同じQRから求める（2本目のQRを足す案は、n=100万・k=6のOLSで増分のほぼ全てが2本目のQRで+14〜70%遅かったので採らなかった）。IV・FE-IVは`two_sls_point_estimate`が`OrthonormalDesign`を受け取る。FE-IVは`X̂`を`Q`生成の直後に解放し、`x_hat`の寿命を延ばさない。REのbetween・プール回帰、`partial_f_statistic`の制限モデルも同じ関数を通す。HCの`hc_meat`はスコア行列（n×k）を作るので、`Q`と重ならないよう行スケールを`Q`に直接かけて消費する。
 
 - **失敗の契約**: 本体のWald失敗は`FTestFailed`等で`fit()`全体が失敗、Wu-Hausmanは`None`、REのHausmanは`HausmanTestFailed`。この写像は小さな関数（`panel/common/overall_wald.rs`・`panel/fe_iv/`のWu-Hausman・`panel/re/hausman/`）に切り出し、手組みの零行列の`M̃`で決定的にテストする（データから厳密に特異な共分散を作ると、特異性の判定が丸め誤差の大きさで決まり不安定になる）。
-- **特異の原因の名指し**（`shared::wald::name_unit_leverage_cause`）: 全体Wald/F（RE・FE-IVの補助回帰を含む）が`NearSingularMatrix`（`COEFFICIENT_COVARIANCE`）で失敗したときだけ、`Q`が生きている間にレバレッジ`‖q_i‖²`（FE・FE-IVは吸収した効果込みの`leverage_full`。HC2/HC3と同じ値）を求め、`1 - h <= UNIT_LEVERAGE_TOLERANCE`の行があれば`UnitLeverageSlopeCovariance`（`UNIT_LEVERAGE_SLOPE_COVARIANCE`）に置き換える。そのために全体検定を`design`を手放す前に試す順にした。成功する推定はレバレッジを求めず、結果も変わらない。レバレッジ1の行そのものを拒否しない理由: 切片のあるOLS・WLS・IVでは、行を選ぶ方向が切片を含み傾きの空間の外なので、傾きのブロックは特異にならない（`h_ii = 1`でも標準誤差・全体Fは正しく計算できる）。切片のないモデルとFE・FE-IVではダミーそのものが傾きの空間に入り、スコア`e_i x_i = 0`で分散が0になる。IV GMM・FE-GMMの全体Waldには配線していない（重み行列が先に特異になる症状が別にあり、その`h`は`Z`のレバレッジで、残差が0とは限らないため）。
+- **特異の原因の名指し**（`shared::wald::name_unit_leverage_cause`）: 全体Wald/F（RE・FE-IVの補助回帰を含む）が`NearSingularMatrix`（`COEFFICIENT_COVARIANCE`）で失敗したときだけ、`Q`が生きている間にレバレッジ`‖q_i‖²`（FE・FE-2SLSは吸収した効果込みの`leverage_full`。HC2/HC3と同じ値）を求め、`1 - h <= UNIT_LEVERAGE_TOLERANCE`の行があれば`UnitLeverageSlopeCovariance`（`UNIT_LEVERAGE_SLOPE_COVARIANCE`）に置き換える。そのために全体検定を`design`を手放す前に試す順にした。成功する推定はレバレッジを求めず、結果も変わらない。レバレッジ1の行そのものを拒否しない理由: 切片のあるOLS・WLS・IVでは、行を選ぶ方向が切片を含み傾きの空間の外なので、傾きのブロックは特異にならない（`h_ii = 1`でも標準誤差・全体Fは正しく計算できる）。切片のないモデルとFE・FE-IVではダミーそのものが傾きの空間に入り、スコア`e_i x_i = 0`で分散が0になる。FE-GMMの全体Waldは、残差が直交する列`Z S⁻¹Z'X`（`GmmSolution::effective_regressors`）に吸収した効果の分を足したレバレッジを使う（`Z̃`のレバレッジは残差が0を意味しないので使わない。そのためHC2/HC3の行と一致しないことがある）。robust・cluster重みは重み行列か点推定が先に特異になり、この経路に届かない。IV GMMの全体Waldには配線していない。
 - **REの別名窓**: REのHausman補助回帰とbetween回帰は、相対残差`1e-7`未満の列を別名として落とす（Rの`lm`流。相関ランダム効果のための設計）。傾きの相対差が約`4e-8`〜`3e-7`で`hausman_df`が落ち、再パラメータ化の不変性は成り立たない。条件数のガード（`5e7`）とは別の判定で、不変性は窓の外（`1e-5`・`1e-6`）で確かめ、窓の中の挙動は別のテストで固定する。
 - **REの最終回帰とHausmanのcluster・DK経路**は、`fit_auxiliary`の後に同じ設計行列を`OrthonormalDesign::new`でもう一度分解する（`OlsEstimator`が`R`・`Q`を保持しないため）。時間が変更前以下なので整理は見送った。
 
@@ -54,7 +55,8 @@ OLS・WLS・IV（2SLS・GMM）・FE・RE・FE-IV（2SLS・GMM）・Tobitが、�
 GMMを**白色化した操作変数の空間でのOLS**として解く。重み`S = LL'`で`Z̃ = ZL⁻ᵀ`、`Ĝ = Z̃'X = QR`、`r = Z̃'y`、`β̂ = R⁻¹Q'r`、`Ω̃ = L⁻¹Ω̂L⁻ᵀ`（`Z̃`から直接組む。列の線形変換で和が不変なので`Ω̂`を作ってから変換するのと同じ。HC2/HC3のレバレッジも不変）、全体Waldは`b̃_S'M̃_SS⁻¹b̃_S`（OLSと同じ形）。
 
 - **白色化の経路**（`WhitenedInstruments`）: 初期推定と古典的重みは`Z`のQR。ロバスト・クラスター・HACは`S`を明示的に作らず、`D S D`（対角で揃えた`S`）の条件数が`WEIGHT_CHOLESKY_MAX_CONDITION = 1e6`以下ならCholesky、超えたら`S = A'A`の`A`のQR（`A`はロバストなら`ê_i z_i`の行、クラスターならクラスターのスコア、HACなら窓のスコア和の行`(n+L)×l/√(L+1)`。`Σ_t w_t w_t' = Σ_h (L+1-h)Γ_h`が恒等式）。`S`を明示的に作ると条件数が2乗になって精度を失う。
-- **Hansen J**: `‖Z̃'ê‖²/c`（`c`は初期推定・古典的重みの重みのスケール`σ̂²`。FEは`S`に`n/(n - neffects)`を掛ける）。`S`を明示的に作る式は`1e-6`の精度を失った。C統計量は`gmm_point_estimate`経由で同じ白色化の経路を使う。
+- **Hansen J**: `‖Z̃'ê‖²/c`（`c`は初期推定・古典的重みの重みのスケール`σ̂²`。FEは`cluster`重み以外で`S`に`n/(n - neffects)`を掛ける）。`S`を明示的に作る式は`1e-6`の精度を失った。C統計量は`gmm_point_estimate`経由で同じ白色化の経路を使う。
+- **なぜこの形か（実測）**: 従来の`X'ZS⁻¹Z'X`のCholeskyは`S = Z'Z`を介して操作変数の条件数の2乗で精度を失い、近共線な外生変数を含む`Z`で条件数約2e5で止まっていた。2段階GMMの重みを作る段階で`S`を明示的に作って分解すると、近共線な`Z`で相対1e-2ずれた。`Ω̂`を`Z`のまま作って`L⁻¹Ω̂L⁻ᵀ`を三角解で作ると、`Z'Z`の条件数の2乗で相対1e-6まで悪化した。精度は有理数の厳密値との相対誤差でWald最大1.6e-9（`eps=1e-7`）。時間（n=100万、変更前比）はIV GMMの1段階が+10〜20%、2段階ロバストが+20〜30%、クラスターが+10%、ピークメモリが+10%（`Z`のQRと`Z̃`の組み立て）。
 - **ガード**: `Ĝ`を列で揃えた条件数が`5e7`・`1e12`（`GMM_BREAD`）、`Z`・重みの失敗は`GMM_WEIGHT`。IV GMMはPythonでは第一段階が先に走るので`DESIGN_GRAM`・`DESIGN_MATRIX_SINGULAR`（列名つき）が先に出る。
 - **クラスター重みの限界**: クラスター重みの因子`A`は設計より条件数が大きくなりうる（8クラスター・操作変数6本の`eps = 1e-7`で受け入れ範囲の内側でも`GMM_WEIGHT`）。`S`のCholeskyの時代と同じ`S`の条件数による限界で、文書化とテストで固定している（厳密値は傾きの差`1e-5`・`1e-6`のみ）。
 - **HAC重みの限界**: 2段階推定の重みの弱い方向が窓和でさらに小さく、入力の丸め（相対`1e-15`）だけで`eps = 1e-6`のWaldが`1e-6`動く（Cholesky経路でもQR経路でも桁まで同じで、QR経路の利得は測れていない）。厳密値は`eps = 1e-5`のみ。HAC腕のQR経路は、条件数が`1e6`を超えたときだけ追加メモリを使う。

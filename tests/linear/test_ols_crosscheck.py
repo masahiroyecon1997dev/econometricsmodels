@@ -29,7 +29,11 @@ classical/HC0-3/clusterはRとほぼ機械精度で一致する（実測で相�
 `run_lm_predict_crosscheck.R`（`fitted()`・`predict(model, newdata=...)`）を使い、
 全シナリオで`predict(new_data=None)`（学習データの予測値）を、baselineシナリオのみ
 `predict(new_data=...)`（新規データの予測値、列順を入れ替えて列名マッチングも確認）を
-crosscheckする。
+crosscheckする。`augment(interval=...)`の信頼区間・予測区間も、Rの
+`predict(model, interval=...)`と照合する（`cov_type="classical"`だけ。`predict.lm`は
+ロバストな共分散の区間を持たない。全シナリオの学習データで既定の水準、baselineは新規データ・
+非既定の水準・`fit()`のオプションの水準も）。ロバストな共分散の信頼区間は
+`test_ols_api.py`でstatsmodelsの標準誤差と照合する。
 
 `include_intercept=False`（切片なし）・`confidence_level`非既定は、baseline
 シナリオのみで全cov_type（classical/HC0-3/cluster/HAC）と組み合わせてRとも
@@ -79,6 +83,8 @@ from benchmark.linear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
+    PREDICT_INTERVAL_LEVEL_DEFAULT,
+    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
     PREDICT_NEW_DATA,
     WOOLDRIDGE_CASES,
     WOOLDRIDGE_HAC_CASES,
@@ -214,6 +220,97 @@ def test_predict_new_data_matches_r(crosscheck):
         _assert_close(
             our_val, ref_val, f"baseline/predict(new_data)/R row {i}"
         )
+
+
+INTERVAL_KINDS = ("confidence", "prediction")
+
+
+def _assert_interval_close(augmented, ref: dict, label: str) -> None:
+    """`augment(interval=...)`の`lower`・`upper`が、Rの`predict.lm(interval=)`の
+    `lwr`・`upr`と一致すること。
+    """
+    assert augmented.height == len(ref["lower"]) == len(ref["upper"])
+    for i, (lower, upper) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(lower, ref["lower"][i], f"{label}/lower row {i}")
+        _assert_close(upper, ref["upper"][i], f"{label}/upper row {i}")
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+@pytest.mark.parametrize("scenario", SYNTHETIC_SCENARIOS)
+def test_augment_interval_matches_r(crosscheck, scenario, kind):
+    """`augment(interval=...)`の学習データの信頼区間・予測区間がRの
+    `predict(model, interval=...)`と一致すること（`cov_type="classical"`、既定の水準）。
+    """
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    res = OLS(with_row_time(df), y="y", x=x_cols).fit()
+
+    ref = crosscheck["synthetic"][scenario]["predict"]["intervals"][
+        str(PREDICT_INTERVAL_LEVEL_DEFAULT)
+    ]["training"][kind]
+
+    _assert_interval_close(
+        res.augment(interval=kind), ref, f"{scenario}/augment({kind})/R"
+    )
+
+
+@pytest.mark.parametrize("on_new_data", [True, False])
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+@pytest.mark.parametrize(
+    "level",
+    [PREDICT_INTERVAL_LEVEL_DEFAULT, PREDICT_INTERVAL_LEVEL_NON_DEFAULT],
+)
+def test_augment_interval_baseline_matches_r(
+    crosscheck, level, kind, on_new_data
+):
+    """baselineの新規データ（列順を入れ替えて渡す）と学習データで、既定と非既定の水準の
+    区間がRの`predict(model, newdata=..., interval=..., level=...)`と一致すること。
+    水準は`confidence_level`で指定する。
+    """
+    df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
+    res = OLS(with_row_time(df), y="y", x=["x1", "x2", "x3"]).fit()
+    entry = crosscheck["synthetic"]["baseline"]["predict"]["intervals"][
+        str(level)
+    ]
+    if on_new_data:
+        new_data = pl.DataFrame(
+            {name: PREDICT_NEW_DATA[name] for name in ("x3", "x1", "x2")}
+        )
+        augmented = res.augment(
+            new_data=new_data, interval=kind, confidence_level=level
+        )
+        ref = entry["new"][kind]
+    else:
+        augmented = res.augment(interval=kind, confidence_level=level)
+        ref = entry["training"][kind]
+
+    _assert_interval_close(
+        augmented, ref, f"baseline/augment({kind}, {level}, {on_new_data})/R"
+    )
+
+
+def test_augment_interval_default_level_follows_fit_option(crosscheck):
+    """`confidence_level`を省くと`fit()`のオプションの水準を使うこと
+    （`OLSOptions(confidence_level=0.9)`で当てはめ、Rの水準0.9の区間と一致する）。
+    """
+    df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
+    res = OLS(
+        with_row_time(df),
+        y="y",
+        x=["x1", "x2", "x3"],
+        options=OLSOptions(
+            confidence_level=PREDICT_INTERVAL_LEVEL_NON_DEFAULT
+        ),
+    ).fit()
+    ref = crosscheck["synthetic"]["baseline"]["predict"]["intervals"][
+        str(PREDICT_INTERVAL_LEVEL_NON_DEFAULT)
+    ]["training"]["prediction"]
+
+    _assert_interval_close(
+        res.augment(interval="prediction"), ref, "baseline/augment/fit level/R"
+    )
 
 
 def test_cluster_matches_r(crosscheck):

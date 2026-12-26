@@ -297,7 +297,10 @@ def test_iv_gmm_weight_types_are_every_accepted_value():
 def test_fe_gmm_specs_use_every_accepted_value(option, field):
     df = make_frame()
     allowed = _allowed(lambda: _feiv(df, estimator="gmm", **{option: UNKNOWN}))
-    used = {getattr(spec, field) for spec in fe_iv_gmm_cases.ALL_SPECS}
+    used = {
+        getattr(spec, field)
+        for spec in [*fe_iv_gmm_cases.ALL_SPECS, *fe_iv_gmm_cases.CUE_SPECS]
+    }
     # `one_step`は重み行列を使わない（`weight=None`）。
     assert sorted(used - {None}) == allowed
 
@@ -501,6 +504,26 @@ PINNED_LISTS = {
             "iterated3",
             "iterated3_robust",
         ],
+    ),
+    "fe_gmm.CUE_SPECS": (
+        [spec.key for spec in fe_iv_gmm_cases.CUE_SPECS],
+        ["cue_classical", "cue_robust", "cue_cluster"],
+    ),
+    "fe_gmm.CUE_STRUCTURES": (
+        list(fe_iv_gmm_cases._CUE_STRUCTURES),
+        [
+            ("baseline",),
+            ("multi_endog",),
+            ("unbalanced",),
+            ("long_panel",),
+            ("two_way", "baseline"),
+            ("two_way", "unbalanced"),
+            ("three_way",),
+        ],
+    ),
+    "fe_gmm.CUE_CROSSCHECK_EXCLUDED": (
+        fe_iv_gmm_cases.CUE_CROSSCHECK_EXCLUDED,
+        ("jtrain",),
     ),
     "fe_gmm.OTHER_SPECS": (
         [spec.key for spec in fe_iv_gmm_cases.OTHER_SPECS],
@@ -1391,6 +1414,11 @@ FE_IV_CASES = {
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],
     ),
     fe_iv_gmm_cases.crosscheck_cases: (144, ["classical", "cluster", "hc1"]),
+    fe_iv_gmm_cases.cue_cases: (75, ["classical", "cluster", "hc1"]),
+    fe_iv_gmm_cases.cue_crosscheck_cases: (
+        45,
+        ["classical", "cluster", "hc1"],
+    ),
     fe_iv_gmm_cases.reduction_cases: (
         414,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
@@ -1584,6 +1612,17 @@ def test_linear_numeric_scenarios_cover_every_dataset_scenario():
         "baseline_df1",
     ]
     assert sorted(linear_constants.NUMERIC_SCENARIOS) == sorted(expected)
+
+
+def test_predict_interval_crosscheck_inputs_are_consistent():
+    # クロスチェック（R）の新規データの重みは、新規データの行数と同じだけ要り、0より大きい
+    # （WLSの予測区間は`sigma^2 / w0`）。水準は`fit()`の既定と、非既定の1つ。
+    n_new = len(linear_constants.PREDICT_NEW_DATA["x1"])
+    assert len(linear_constants.PREDICT_NEW_WEIGHT) == n_new
+    assert min(linear_constants.PREDICT_NEW_WEIGHT) > 0
+    assert len(set(linear_constants.PREDICT_NEW_WEIGHT)) > 1
+    assert linear_constants.PREDICT_INTERVAL_LEVEL_DEFAULT == 0.95
+    assert linear_constants.PREDICT_INTERVAL_LEVEL_NON_DEFAULT == 0.9
 
 
 def test_wls_regressor_weight_dataset_is_frozen_outside_numeric_scenarios():

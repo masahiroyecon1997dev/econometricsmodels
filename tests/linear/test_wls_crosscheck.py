@@ -20,6 +20,11 @@ F統計量・F検定p値も検証する（`test_ols_crosscheck.py`と同じ方�
 シナリオのみで全cov_type（classical/HC0-3/cluster/HAC）と組み合わせてRとも
 数値照合する（`test_ols_crosscheck.py`と同じ方針の横展開）。
 
+`predict()`と`augment(interval=...)`もRの`predict.lm`（重み付きの`lm`）と照合する
+（`cov_type="classical"`だけ）。予測値と信頼区間は重みを使わず、予測区間の新規観測の
+誤差分散だけが重み`w0`に反比例する（`sigma^2 / w0`。baselineの新規データは
+`PREDICT_NEW_WEIGHT`を`weight`列に付けて渡し、Rは`predict(weights=)`で同じ重みを使う）。
+
 Note:
     合成データはフィクスチャ生成時と同じ入力データを、`tests/
     fixtures/benchmarks/data/`に固定済みのCSVから読む（重み列`weight`も
@@ -56,6 +61,10 @@ from benchmark.linear.constants import (
     CONFIDENCE_LEVEL_NON_DEFAULT,
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
+    PREDICT_INTERVAL_LEVEL_DEFAULT,
+    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
+    PREDICT_NEW_DATA,
+    PREDICT_NEW_WEIGHT,
     WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.constants import (
@@ -143,6 +152,101 @@ def test_matches_r(crosscheck, scenario, cov_type):
         res.std_errors, ref["std_errors"], f"{label} std_errors"
     )
     _assert_fit_stats_close(res, ref, label, rtol=RTOL_STRICT)
+
+
+INTERVAL_KINDS = ("confidence", "prediction")
+
+
+def _assert_interval_close(augmented, ref: dict, label: str) -> None:
+    """`augment(interval=...)`の`lower`・`upper`が、Rの`predict.lm(interval=)`の
+    `lwr`・`upr`と一致すること。
+    """
+    assert augmented.height == len(ref["lower"]) == len(ref["upper"])
+    for i, (lower, upper) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(lower, ref["lower"][i], f"{label}/lower row {i}")
+        _assert_close(upper, ref["upper"][i], f"{label}/upper row {i}")
+
+
+@pytest.mark.parametrize("scenario", SYNTHETIC_SCENARIOS)
+def test_predict_none_matches_r_fitted_values(crosscheck, scenario):
+    """`predict(new_data=None)`が、重み付きの`lm`のRの`fitted()`（元のスケールの予測値。
+    重みは関与しない）と一致すること。
+    """
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    res = WLS(with_row_time(df), y="y", x=x_cols, weight="weight").fit()
+
+    ref = crosscheck["synthetic"][scenario]["predict"]["fitted"]
+    predicted = res.predict().to_list()
+
+    assert len(predicted) == len(ref)
+    for i, (our_val, ref_val) in enumerate(zip(predicted, ref, strict=True)):
+        _assert_close(our_val, ref_val, f"{scenario}/predict(None)/R row {i}")
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+@pytest.mark.parametrize("scenario", SYNTHETIC_SCENARIOS)
+def test_augment_interval_matches_r(crosscheck, scenario, kind):
+    """`augment(interval=...)`の学習データの信頼区間・予測区間がRの
+    `predict(model, interval=...)`（重み付きの`lm`。予測区間は学習時の重みを使う）と
+    一致すること（`cov_type="classical"`、既定の水準）。
+    """
+    df = pl.read_csv(DATA_DIR / f"synthetic_{scenario}.csv")
+    x_cols = [c for c in df.columns if c not in ("y", "weight")]
+    res = WLS(with_row_time(df), y="y", x=x_cols, weight="weight").fit()
+
+    ref = crosscheck["synthetic"][scenario]["predict"]["intervals"][
+        str(PREDICT_INTERVAL_LEVEL_DEFAULT)
+    ]["training"][kind]
+
+    _assert_interval_close(
+        res.augment(interval=kind), ref, f"{scenario}/augment({kind})/R"
+    )
+
+
+@pytest.mark.parametrize("on_new_data", [True, False])
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+@pytest.mark.parametrize(
+    "level",
+    [PREDICT_INTERVAL_LEVEL_DEFAULT, PREDICT_INTERVAL_LEVEL_NON_DEFAULT],
+)
+def test_augment_interval_baseline_matches_r(
+    crosscheck, level, kind, on_new_data
+):
+    """baselineの新規データと学習データで、既定と非既定の水準の区間がRの
+    `predict(model, newdata=..., weights=<新規観測の重み>, interval=..., level=...)`と
+    一致すること。新規データは列順を入れ替え、重みの列（`weight`）も付けて渡す。
+    予測区間の誤差分散は新規観測の重みに反比例する（`sigma^2 / w0`）。
+    """
+    df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
+    res = WLS(
+        with_row_time(df), y="y", x=["x1", "x2", "x3"], weight="weight"
+    ).fit()
+    entry = crosscheck["synthetic"]["baseline"]["predict"]["intervals"][
+        str(level)
+    ]
+    if on_new_data:
+        new_data = pl.DataFrame(
+            {
+                "weight": PREDICT_NEW_WEIGHT,
+                **{
+                    name: PREDICT_NEW_DATA[name] for name in ("x3", "x1", "x2")
+                },
+            }
+        )
+        augmented = res.augment(
+            new_data=new_data, interval=kind, confidence_level=level
+        )
+        ref = entry["new"][kind]
+    else:
+        augmented = res.augment(interval=kind, confidence_level=level)
+        ref = entry["training"][kind]
+
+    _assert_interval_close(
+        augmented, ref, f"baseline/augment({kind}, {level}, {on_new_data})/R"
+    )
 
 
 def test_cluster_matches_r(crosscheck):

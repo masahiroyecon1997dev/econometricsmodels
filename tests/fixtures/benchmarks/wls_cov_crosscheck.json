@@ -6312,7 +6312,7 @@
     "method": "wls",
     "purpose": "R（lm + sandwich）による、係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャwls_crosscheck.jsonと同じケース。",
     "source_fixture": "wls_crosscheck.json",
-    "generated_at": "2026-12-06T06:55:56.919787+00:00",
+    "generated_at": "2026-12-26T02:38:08.515189+00:00",
     "r_version": "4.5.3",
     "sandwich_version": "3.1.3",
     "lmtest_version": "0.9.40"

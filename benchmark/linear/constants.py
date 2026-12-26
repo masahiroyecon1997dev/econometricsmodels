@@ -120,6 +120,18 @@ PREDICT_NEW_DATA: dict[str, list] = {
     "x3": [0, 1, 2, 0, 1],
 }
 
+# WLSの`augment(new_data=..., interval="prediction")`が`PREDICT_NEW_DATA`の各行に使う
+# 新規観測の重み（`weight`列）。新規観測の誤差分散が`sigma^2 / w0`になるので、1を挟んで
+# 大小に振る（重みの向きの取り違えを検出するため）。クロスチェック（R、
+# `predict.lm(weights=)`）のフィクスチャ生成と、テストが同じ値を参照する。
+PREDICT_NEW_WEIGHT: list[float] = [1.0, 0.5, 2.0, 1.5, 4.0]
+
+# `augment(interval=...)`のクロスチェックで確かめる信頼水準。`fit()`の既定（0.95）と
+# 非既定の値（`confidence_level`の指定が効くことの確認）。非既定の水準は
+# baselineシナリオだけで確かめ、他のシナリオは既定の水準だけ。
+PREDICT_INTERVAL_LEVEL_DEFAULT = 0.95
+PREDICT_INTERVAL_LEVEL_NON_DEFAULT = 0.9
+
 # OLSのWooldridge実データ（横断面）: データセット名 -> (被説明変数, 説明変数)。
 # 主リファレンス（statsmodels）とRクロスチェックのフィクスチャ生成と、テストが同じ定義を
 # 参照する。

@@ -8,6 +8,8 @@ WLS は `weight_col="weight"` で呼ぶ。
 
 from __future__ import annotations
 
+import json
+import subprocess
 from pathlib import Path
 
 from benchmark.common.reference.normalize import (
@@ -17,6 +19,9 @@ from benchmark.common.reference.normalize import (
 from benchmark.common.reference.r import resolve_hac_lag, run_r
 
 _R_SCRIPT = Path(__file__).resolve().parent / "run_lm_crosscheck.R"
+_PREDICT_R_SCRIPT = (
+    Path(__file__).resolve().parent / "run_lm_predict_crosscheck.R"
+)
 
 # 名前正規化不要でそのまま通すスカラー統計量（出力順を既存フィクスチャに合わせる）。
 _LM_SCALAR_KEYS = (
@@ -80,3 +85,39 @@ def run_lm_r(
     if lag is not None:
         result["hac_lag"] = lag
     return result
+
+
+def run_lm_predict_r(
+    csv_path: Path,
+    formula: str,
+    *,
+    new_data_csv_path: Path | None = None,
+    weight_col: str | None = None,
+    levels: tuple[float, ...] = (0.95,),
+) -> dict:
+    """`run_lm_predict_crosscheck.R` を呼び、予測値と`predict.lm(interval=)`の区間を得る。
+
+    Args:
+        csv_path: 学習データ CSV。
+        formula: 回帰式。
+        new_data_csv_path: 新規データ CSV。指定すると新規データの予測値と区間も得る。
+        weight_col: 指定すると WLS（`lm(weights=)`）。新規データの予測区間には、
+            新規データ CSV の同名の列を新規観測の重みとして使う。
+        levels: 区間の信頼水準。
+
+    Returns:
+        `fitted`（学習データの予測値）、新規データがあれば`predicted`、
+        `intervals`（`<水準>` -> `training`/`new` -> `confidence`/`prediction` ->
+        `lower`/`upper`）。classical の共分散だけ（`predict.lm`が持つ区間）。
+    """
+    cmd = [
+        "Rscript",
+        str(_PREDICT_R_SCRIPT),
+        str(csv_path),
+        formula,
+        str(new_data_csv_path) if new_data_csv_path is not None else "-",
+        weight_col if weight_col is not None else "-",
+        ",".join(str(level) for level in levels),
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    return json.loads(proc.stdout)

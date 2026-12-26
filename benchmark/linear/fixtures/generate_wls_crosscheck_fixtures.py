@@ -60,10 +60,14 @@ from benchmark.linear.constants import (
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
     NUMERIC_SCENARIOS,
+    PREDICT_INTERVAL_LEVEL_DEFAULT,
+    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
+    PREDICT_NEW_DATA,
+    PREDICT_NEW_WEIGHT,
     WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.datasets import add_age_bin
-from benchmark.linear.references.r import run_lm_r
+from benchmark.linear.references.r import run_lm_predict_r, run_lm_r
 
 
 def _write_csv(df, tmpdir: Path, name: str) -> Path:
@@ -91,6 +95,39 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
             )
 
             fixtures[scenario][cov_type] = entry
+
+        # `predict()`・`augment(interval=...)`のクロスチェック（Rの`predict.lm`。classicalの
+        # 共分散だけ）。全シナリオで学習データ、baselineは新規データ（重みは
+        # `PREDICT_NEW_WEIGHT`）と非既定の信頼水準も。重みは予測値・信頼区間に使わず、
+        # 予測区間の誤差分散`sigma^2 / w0`にだけ使う。
+        if scenario == "baseline":
+            new_data_csv_path = _write_csv(
+                pl.DataFrame(
+                    {
+                        **PREDICT_NEW_DATA,
+                        WEIGHT_COLUMN_NAME: PREDICT_NEW_WEIGHT,
+                    }
+                ),
+                tmpdir,
+                "predict_new_data",
+            )
+            fixtures[scenario]["predict"] = run_lm_predict_r(
+                csv_path,
+                formula,
+                new_data_csv_path=new_data_csv_path,
+                weight_col=WEIGHT_COLUMN_NAME,
+                levels=(
+                    PREDICT_INTERVAL_LEVEL_DEFAULT,
+                    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
+                ),
+            )
+        else:
+            fixtures[scenario]["predict"] = run_lm_predict_r(
+                csv_path,
+                formula,
+                weight_col=WEIGHT_COLUMN_NAME,
+                levels=(PREDICT_INTERVAL_LEVEL_DEFAULT,),
+            )
 
         if scenario == "baseline":
             fixtures[scenario]["cluster"] = _run_cluster_case(
@@ -361,6 +398,11 @@ def build_fixtures() -> dict:
             "全種＋clusterと組み合わせて確認する（run_lm_crosscheck.R側の"
             "'--confidence-level='フラグを利用、同じくstatsmodels主リファレンス"
             "側・OLS側の横展開）。"
+            "各シナリオのpredictエントリは、学習データの予測値（fitted）と、"
+            "predict.lm(weights=, interval=)の信頼区間・予測区間（intervals。"
+            "classicalの共分散だけ。信頼水準0.95、baselineは新規データのpredicted・"
+            "区間（新規観測の重みはPREDICT_NEW_WEIGHT）と信頼水準"
+            f"{PREDICT_INTERVAL_LEVEL_NON_DEFAULT}も）。"
         ),
     }
     return fixtures

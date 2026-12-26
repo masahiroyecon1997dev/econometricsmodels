@@ -20,7 +20,9 @@ pyfixestのHC2/HC3はfixestの仕様ではなく**pyfixest自身の実装バグ*
 `predict()`（`docs/spec/ols-spec.md`「predict()」）も対象に含める。
 `run_lm_predict_crosscheck.R`を使い、全シナリオで学習データに対する予測値（fitted）を、
 baselineシナリオのみ新規データに対する予測値（predicted、`PREDICT_NEW_DATA`参照）を
-crosscheckする。
+crosscheckする。`augment(interval=...)`の区間（信頼区間・予測区間）も、同じスクリプトの
+`predict.lm(interval=)`で crosscheck する（全シナリオの学習データで信頼水準0.95、baselineは
+新規データと信頼水準0.9も。classicalの共分散だけ。`predict`エントリの`intervals`）。
 
 係数・標準誤差に加え、t値・p値・信頼区間・R²・調整済みR²・AIC/BIC/対数尤度・
 F統計量・F検定p値もRクロスチェック対象に含める（`testing-policy.md`
@@ -54,7 +56,6 @@ AIC/BICはRの`AIC()`/`BIC()`標準関数（残差分散を1パラメータと�
 
 from __future__ import annotations
 
-import json
 import subprocess
 import tempfile
 from datetime import UTC, datetime
@@ -79,6 +80,8 @@ from benchmark.linear.constants import (
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
     NUMERIC_SCENARIOS,
+    PREDICT_INTERVAL_LEVEL_DEFAULT,
+    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
     PREDICT_NEW_DATA,
     WOOLDRIDGE_FORMULAS,
     WOOLDRIDGE_HAC_FORMULAS,
@@ -86,32 +89,15 @@ from benchmark.linear.constants import (
 from benchmark.linear.datasets import (
     with_wage1_region,
 )
-from benchmark.linear.references.r import run_lm_r
+from benchmark.linear.references.r import run_lm_predict_r, run_lm_r
 
 REFERENCES_DIR = Path(__file__).resolve().parent.parent / "references"
-PREDICT_R_SCRIPT = REFERENCES_DIR / "run_lm_predict_crosscheck.R"
 
 
 def _write_csv(df, tmpdir: Path, name: str) -> Path:
     path = tmpdir / f"{name}.csv"
     df.write_csv(path)
     return path
-
-
-def _run_r_predict(
-    csv_path: Path, formula: str, new_data_csv_path: Path | None = None
-) -> dict:
-    """`run_lm_predict_crosscheck.R`を呼び、fitted_values/predict()の
-    crosscheck用の値を得る（`ols-spec.md`「predict()」）。
-
-    `new_data_csv_path`を渡さない場合は学習データに対する予測値（fitted）のみ、
-    渡す場合はout-of-sample予測値（predicted）も含む。
-    """
-    cmd = ["Rscript", str(PREDICT_R_SCRIPT), str(csv_path), formula]
-    if new_data_csv_path is not None:
-        cmd.append(str(new_data_csv_path))
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
-    return json.loads(proc.stdout)
 
 
 def build_synthetic_fixtures(tmpdir: Path) -> dict:
@@ -140,11 +126,19 @@ def build_synthetic_fixtures(tmpdir: Path) -> dict:
             new_data_csv_path = _write_csv(
                 new_data_df, tmpdir, "predict_new_data"
             )
-            fixtures[scenario]["predict"] = _run_r_predict(
-                csv_path, formula, new_data_csv_path
+            fixtures[scenario]["predict"] = run_lm_predict_r(
+                csv_path,
+                formula,
+                new_data_csv_path=new_data_csv_path,
+                levels=(
+                    PREDICT_INTERVAL_LEVEL_DEFAULT,
+                    PREDICT_INTERVAL_LEVEL_NON_DEFAULT,
+                ),
             )
         else:
-            fixtures[scenario]["predict"] = _run_r_predict(csv_path, formula)
+            fixtures[scenario]["predict"] = run_lm_predict_r(
+                csv_path, formula, levels=(PREDICT_INTERVAL_LEVEL_DEFAULT,)
+            )
 
         if scenario == "baseline":
             fixtures[scenario]["cluster"] = _run_cluster_case(
@@ -370,6 +364,10 @@ def build_fixtures() -> dict:
             "全種＋clusterと組み合わせて確認する（run_lm_crosscheck.R側に"
             "'--confidence-level='フラグを追加して対応、同じくstatsmodels"
             "主リファレンス側の横展開）。"
+            "各シナリオのpredictエントリは、学習データの予測値（fitted）と、"
+            "predict.lm(interval=)の信頼区間・予測区間（intervals。classicalの"
+            "共分散だけ。信頼水準0.95、baselineは新規データのpredicted・区間と"
+            f"信頼水準{PREDICT_INTERVAL_LEVEL_NON_DEFAULT}も）。"
         ),
     }
     return fixtures

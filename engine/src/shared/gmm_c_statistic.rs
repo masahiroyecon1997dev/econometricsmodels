@@ -35,7 +35,7 @@ use faer::Mat;
 use super::covariance::{resolve_hac_lags, time_ordering};
 use super::error::{ClusterSetting, CommonError};
 use super::gmm::hansen_j_statistic;
-use super::gmm_iteration::gmm_point_estimate;
+use super::gmm_iteration::{GmmType, gmm_initial_step, gmm_iterate, gmm_point_estimate};
 use super::gmm_weight::{WeightType, moment_covariance};
 use super::group_codes::GroupCodes;
 use super::validation::validate_cluster_groups;
@@ -76,6 +76,15 @@ pub(crate) struct CStatisticMatrices<'a> {
     pub instruments: &'a Mat<f64>,
 }
 
+/// C統計量をCUEで計算するときのオプティマイザの設定（`GmmType::Cue`の`max_iter`・`tol`）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CueSettings {
+    /// オプティマイザの反復の上限。
+    pub max_iter: i64,
+    /// 収束判定の閾値。
+    pub tol: f64,
+}
+
 /// [`gmm_c_statistic`]の系統ごとの設定。
 pub(crate) struct CStatisticSettings<'a> {
     /// `S_e`の種類（`gmm_type`・`cov_type`には依存しない）。
@@ -84,6 +93,8 @@ pub(crate) struct CStatisticSettings<'a> {
     /// `1 / s_scale`倍になる（固定効果つきGMMが、`Cluster`以外の重みで吸収した効果を補正し、`S`を
     /// `n/(n − neffects)`倍するために使う）。
     pub s_scale: f64,
+    /// `Some`ならCUE版（`J_e`・`J_c`を`Z_full`・`Z_c`でのCUEの最小値にする）。`None`は2段階GMM。
+    pub cue: Option<CueSettings>,
     /// 初期推定（`Z_full`の1段階GMM）の係数と残差の平方和から、構造残差が完全適合か。`S_e`が0に近い
     /// 行列になり、Jが丸め誤差から作られた無意味な値になる前に未定義とするため、系統ごとの判定を渡す。
     pub is_perfect_fit: &'a dyn Fn(&Mat<f64>, f64) -> bool,
@@ -175,38 +186,84 @@ pub(crate) fn gmm_c_statistic(
     let prepared = prepare_weight(settings.weight, n, z_full.ncols())?;
     let ztz = z_full.transpose() * &z_full;
 
-    // 1. Z_fullで2段階GMM: 1段階目の残差からS_eを作り、J_eを求める。
-    let beta0 = gmm_point_estimate(&z_full, &x, y, &ztz).map_err(undefined_if_singular)?;
-    let residuals0 = *y - &x * &beta0;
-    let ssr0: f64 = (0..n).map(|i| (*residuals0.get(i, 0)).powi(2)).sum();
-    if (settings.is_perfect_fit)(&beta0, ssr0) {
-        return Err(CommonError::CStatisticUndefined);
-    }
-    let mut s_e = moment_covariance(
-        settings.weight,
-        prepared.cluster,
-        prepared.hac.as_ref(),
-        &z_full,
-        &residuals0,
-        &ztz,
-    )?;
-    if settings.s_scale != 1.0 {
-        s_e = Mat::from_fn(s_e.nrows(), s_e.ncols(), |i, j| {
-            settings.s_scale * *s_e.get(i, j)
-        });
-    }
-    let beta_e = gmm_point_estimate(&z_full, &x, y, &s_e).map_err(undefined_if_singular)?;
-    let j_with_tested = hansen_j(&z_full, &(*y - &x * &beta_e), &s_e)?;
-
-    // 2. S_eの部分行列S_cを重みにZ_cで推定し、J_cを求める。Z_cが丁度識別ならモーメント条件を
-    //    すべて0にできるのでJ_c = 0（推定せず厳密に0を返す）。
-    let j_without_tested = if kept.len() == x.ncols() {
-        0.0
+    let (j_with_tested, j_without_tested) = if let Some(cue) = &settings.cue {
+        // CUE: `J_e`・`J_c`を、それぞれ`Z_full`・`Z_c`でのCUEの最小値にする。`S_c(β)`は`S_e(β)`の
+        // 部分行列（`Z_c`で`S`を作れば同じ）なので、全ての`β`で`J_e(β) ≥ J_c(β)`、よって`C ≥ 0`。
+        let minimum = |z: &Mat<f64>| -> Result<f64, CommonError> {
+            let step = gmm_initial_step(z, &x, y).map_err(undefined_if_singular)?;
+            let ssr0: f64 = (0..n).map(|i| (*step.residuals.get(i, 0)).powi(2)).sum();
+            if (settings.is_perfect_fit)(&step.beta, ssr0) {
+                return Err(CommonError::CStatisticUndefined);
+            }
+            let gmm_type = GmmType::Cue {
+                weight: settings.weight.clone(),
+                max_iter: cue.max_iter,
+                tol: cue.tol,
+            };
+            let iteration = gmm_iterate(
+                &gmm_type,
+                Some(settings.weight),
+                prepared.cluster,
+                z,
+                &x,
+                y,
+                &step.ztz,
+                step.solution,
+                step.beta,
+                step.residuals,
+                step.classical_s,
+            )
+            .map_err(undefined_if_singular)?;
+            // 最小化に失敗した`J`は上に外れた値で、差が意味を持たない。
+            if !iteration.converged {
+                return Err(CommonError::CStatisticUndefined);
+            }
+            Ok(iteration
+                .solution
+                .hansen_j_statistic(&iteration.residuals, settings.s_scale))
+        };
+        let j_with_tested = minimum(&z_full)?;
+        let j_without_tested = if kept.len() == x.ncols() {
+            0.0
+        } else {
+            minimum(&z_restricted)?
+        };
+        (j_with_tested, j_without_tested)
     } else {
-        let s_c = Mat::from_fn(kept.len(), kept.len(), |a, b| *s_e.get(kept[a], kept[b]));
-        let beta_c =
-            gmm_point_estimate(&z_restricted, &x, y, &s_c).map_err(undefined_if_singular)?;
-        hansen_j(&z_restricted, &(*y - &x * &beta_c), &s_c)?
+        // 1. Z_fullで2段階GMM: 1段階目の残差からS_eを作り、J_eを求める。
+        let beta0 = gmm_point_estimate(&z_full, &x, y, &ztz).map_err(undefined_if_singular)?;
+        let residuals0 = *y - &x * &beta0;
+        let ssr0: f64 = (0..n).map(|i| (*residuals0.get(i, 0)).powi(2)).sum();
+        if (settings.is_perfect_fit)(&beta0, ssr0) {
+            return Err(CommonError::CStatisticUndefined);
+        }
+        let mut s_e = moment_covariance(
+            settings.weight,
+            prepared.cluster,
+            prepared.hac.as_ref(),
+            &z_full,
+            &residuals0,
+            &ztz,
+        )?;
+        if settings.s_scale != 1.0 {
+            s_e = Mat::from_fn(s_e.nrows(), s_e.ncols(), |i, j| {
+                settings.s_scale * *s_e.get(i, j)
+            });
+        }
+        let beta_e = gmm_point_estimate(&z_full, &x, y, &s_e).map_err(undefined_if_singular)?;
+        let j_with_tested = hansen_j(&z_full, &(*y - &x * &beta_e), &s_e)?;
+
+        // 2. S_eの部分行列S_cを重みにZ_cで推定し、J_cを求める。Z_cが丁度識別ならモーメント条件を
+        //    すべて0にできるのでJ_c = 0（推定せず厳密に0を返す）。
+        let j_without_tested = if kept.len() == x.ncols() {
+            0.0
+        } else {
+            let s_c = Mat::from_fn(kept.len(), kept.len(), |a, b| *s_e.get(kept[a], kept[b]));
+            let beta_c =
+                gmm_point_estimate(&z_restricted, &x, y, &s_c).map_err(undefined_if_singular)?;
+            hansen_j(&z_restricted, &(*y - &x * &beta_c), &s_c)?
+        };
+        (j_with_tested, j_without_tested)
     };
 
     // 3. 共通のSなので差は理論上非負。丸め誤差の分だけ負になりうる。
@@ -332,6 +389,7 @@ mod tests {
             &CStatisticSettings {
                 weight: &WeightType::Robust,
                 s_scale,
+                cue: None,
                 is_perfect_fit,
             },
         )

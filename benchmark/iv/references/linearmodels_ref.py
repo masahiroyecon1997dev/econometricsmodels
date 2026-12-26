@@ -550,8 +550,18 @@ def run_gmm(
     dataset_source: str = "synthetic",
     y_col: str = "y",
     include_intercept: bool = True,
+    cue: bool = False,
 ) -> dict:
     """`linearmodels.iv.IVGMM`でGMMのベンチマーク値を生成する（`run()`のGMM版）。
+
+    ## 連続更新GMM（`cue=True`）
+
+    `cue=True`は`linearmodels.iv.IVGMMCUE`（`iter_limit`は無く、`weight_type`は同じ対応）で
+    推定する。**`center=False`を明示する**: linearmodelsの既定はモーメントを中心化して重み
+    `S`を作る（baselineのrobust重みでHansen Jが0.27749対本実装の0.27733）が、本実装は
+    中心化しない（`docs/spec/iv-spec.md`3.1節）。`center=False`にすると`J`が
+    本実装と一致する（実測、baseline・robust重み）。`gmm_weight_type="classical"`の
+    ときはLIMLと一致するので、`IVLIML`の係数を`liml_params`として一緒に返す（厳密なオラクル）。
 
     ## `weight_type`の対応関係（実測して確定）
 
@@ -618,7 +628,7 @@ def run_gmm(
     （2SLS用の`iv.json`と異なり`wu_hausman_statistic`キー自体を持たない）。
     """
     import numpy as np
-    from linearmodels.iv import IVGMM
+    from linearmodels.iv import IVGMM, IVGMMCUE, IVLIML
     from scipy import stats as scipy_stats
 
     # `dataset_source="wooldridge"`（実データ、`y_col`で被説明変数を指定）は2SLSの
@@ -643,9 +653,18 @@ def run_gmm(
         weight_config["kernel"] = "bartlett"
         weight_config["bandwidth"] = weight_hac_lag_used
 
-    mod = IVGMM.from_formula(
-        formula, pdf, weight_type=lm_weight_type, **weight_config
-    )
+    if cue:
+        mod = IVGMMCUE.from_formula(
+            formula,
+            pdf,
+            weight_type=lm_weight_type,
+            center=False,
+            **weight_config,
+        )
+    else:
+        mod = IVGMM.from_formula(
+            formula, pdf, weight_type=lm_weight_type, **weight_config
+        )
 
     lm_cov_type, debiased = _COV_TYPE_MAP[cov_type]
     cov_config: dict = {"debiased": debiased}
@@ -659,7 +678,12 @@ def run_gmm(
         cov_config["kernel"] = "bartlett"
         cov_config["bandwidth"] = cov_hac_lag_used
 
-    res = mod.fit(iter_limit=iter_limit, cov_type=lm_cov_type, **cov_config)
+    if cue:
+        res = mod.fit(display=False, cov_type=lm_cov_type, **cov_config)
+    else:
+        res = mod.fit(
+            iter_limit=iter_limit, cov_type=lm_cov_type, **cov_config
+        )
 
     # z分布で独自に計算し直す（本関数のdocコメント「検定分布・F統計量の対応関係」参照）。
     coef = {
@@ -734,6 +758,14 @@ def run_gmm(
             )
         )
 
+    if cue and weight_type == "classical":
+        # CUEは古典的な重み（S = σ̂²(β)Z'Z）でLIMLに一致する（`IVLIML`が厳密なオラクル）。
+        liml = IVLIML.from_formula(formula, pdf).fit(cov_type="unadjusted")
+        result["liml_params"] = {
+            fix_intercept_name(k): float(v)
+            for k, v in liml.params.to_dict().items()
+        }
+
     if true_beta is not None:
         result["true_beta"] = true_beta
 
@@ -741,6 +773,7 @@ def run_gmm(
 
     result["_meta"] = {
         "reference": "linearmodels",
+        "estimator": "cue" if cue else "gmm",
         "linearmodels_version": linearmodels.__version__,
         "generated_at": datetime.now(UTC).isoformat(),
         "weight_type_requested": weight_type,

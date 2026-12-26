@@ -139,3 +139,33 @@ PGMM_PARAM_ORDER = ["dx", "dy_lag"]
 # 比べる段階: 1段階（`pgmm`の`onestep`。`gmm_type="one_step"`）と2段階（`twosteps`。
 # Windmeijer補正済み。`gmm_type="two_step"`・`windmeijer=True`）。
 PGMM_MODELS = {"one_step": "onestep", "two_step": "twosteps"}
+
+
+# ── 連続更新GMM（`gmm_type="cue"`）──
+# 重みの種類ごとに、点推定と同じケースで持つ`cov_type`。`weight_type`と`cov_type`は独立な軸で
+# （CUEの共分散は`β̂_cue`・`W = S(β̂_cue)⁻¹`で評価した一般形のサンドイッチ）、baselineは
+# 全ての重みで`classical`・`hc1`と、重みに対応する`cov_type`（`cluster`・`hac`）を持つ。
+CUE_BASELINE_COV_TYPES = {
+    "classical": ["classical", "hc1"],
+    "robust": ["hc0", "hc1"],
+    "cluster": ["hc1", "cluster"],
+    "hac": ["hc1", "hac"],
+}
+# 単一の内生変数のシナリオ（baseline以外）で持つ重み×`cov_type`。目的関数が平坦になりやすい
+# 弱操作変数・小標本、自己相関（HAC重み）、不均一分散（robust重み）、丁度識別（点推定が2SLSと同じで
+# 最適化しない）を選ぶ。
+CUE_SCENARIOS = {
+    "heteroskedastic": {"robust": ["hc0", "hc1"]},
+    "autocorrelated": {"hac": ["hac"]},
+    "small_n": {"robust": ["hc1"]},
+    "weak_instruments": {"robust": ["hc1"]},
+    "just_identified": {"robust": ["hc1"]},
+}
+# 複数内生変数（`MULTI_ENDOG_SCENARIOS`の一部）で持つ重み×`cov_type`。
+CUE_MULTI_ENDOG_SCENARIOS = {"baseline": {"robust": ["hc1"]}}
+# 実データ（Wooldridge card）で持つ重み×`cov_type`。
+CUE_CARD_WEIGHT_COV_TYPES = {"classical": ["classical"], "robust": ["hc1"]}
+# R momentfitのクロスチェックに含めない重み。momentfitの`iid`の分散は残差を中心化し（`centeredVcov = FALSE`
+# でも）、`β`ごとに更新される`σ̂²(β)`が本実装（非中心化）と別の目的関数になり、LIMLと一致しない。
+# 古典的な重みのCUEは`IVLIML`との照合（`iv_cue.json`の`liml_params`）で検証する。
+CUE_MOMENTFIT_EXCLUDED_WEIGHTS = ["classical"]

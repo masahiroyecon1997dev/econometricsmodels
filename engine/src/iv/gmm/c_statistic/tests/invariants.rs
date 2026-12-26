@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::iv::gmm::{
-    CStatisticTarget, GmmEstimator, GmmType, compute_c_statistic, weight_type_for_cov_type,
+    CStatisticTarget, CueSettings, GmmEstimator, GmmType, compute_c_statistic,
+    compute_c_statistic_with, weight_type_for_cov_type,
 };
 use crate::linear::ols::CovType;
 
@@ -285,4 +286,38 @@ fn maps_each_cov_type_to_the_weight_of_the_same_family() {
             groups: Some(groups)
         }
     );
+}
+
+/// CUE版のC統計量: 非負で、`J_e`は同じ重みのCUEの`fit`のHansen Jと一致し、`J_e ≥ J_c`。
+/// 除外操作変数だけを検定するとき`Z_full`は元の全操作変数なので、`J_e`は`fit`の`J`と同じ最小値のはず。
+#[test]
+fn cue_c_statistic_is_non_negative_and_ties_to_the_cue_fit() {
+    let settings = CueSettings {
+        max_iter: 100,
+        tol: 1e-6,
+    };
+    for (label, weight) in weights() {
+        let input = input_from(columns());
+        let c = compute_c_statistic_with(&input, &target(&[], &[2]), &weight, Some(settings))
+            .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        assert!(c.statistic >= 0.0 && c.statistic.is_finite(), "{label}");
+        assert!(c.j_with_tested + 1e-9 >= c.j_without_tested, "{label}");
+        let fitted = GmmEstimator::fit(
+            input_from(columns()),
+            GmmType::Cue {
+                weight: weight.clone(),
+                max_iter: 100,
+                tol: 1e-6,
+            },
+            true,
+            CovType::Classical,
+            0.95,
+        )
+        .unwrap();
+        assert_close(
+            c.j_with_tested,
+            fitted.hansen_j_statistic().unwrap(),
+            &format!("{label}: J_e"),
+        );
+    }
 }

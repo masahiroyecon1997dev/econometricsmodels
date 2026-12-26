@@ -94,6 +94,7 @@ pub fn fe_gmm_c_statistic(
         &CStatisticSettings {
             weight: &weight.to_weight_type(),
             s_scale,
+            cue: None,
             is_perfect_fit: &is_perfect,
         },
     )?;

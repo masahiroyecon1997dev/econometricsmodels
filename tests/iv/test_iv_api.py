@@ -968,7 +968,9 @@ def test_gmm_one_step_has_no_weight_type_and_runs_once(iv_dataset):
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize("gmm_type", ["one_step", "two_step", "iterated"])
+@pytest.mark.parametrize(
+    "gmm_type", ["one_step", "two_step", "iterated", "cue"]
+)
 def test_gmm_type_is_case_insensitive(iv_dataset, gmm_type, spelling):
     """`res.gmm_type`が正規形（小文字）で返り、どの大文字小文字の綴りでも正規形と
     同一の推定結果になること。

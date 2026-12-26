@@ -1,0 +1,1352 @@
+{
+  "synthetic": {
+    "baseline": {
+      "classical": {
+        "classical": {
+          "params": {
+            "const": 0.7605727069440589,
+            "x1": 1.0876460422859666,
+            "endog1": -0.12665207665136963
+          },
+          "std_errors": {
+            "const": 0.052660796730893085,
+            "x1": 0.04558052594451603,
+            "endog1": 0.06169894086238388
+          },
+          "test_stats": {
+            "const": 14.442863651128055,
+            "x1": 23.862077493575423,
+            "endog1": -2.0527431246163554
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.04009749721350997
+          },
+          "conf_int": {
+            "const": [
+              0.6573594419543238,
+              0.8637859719337939
+            ],
+            "x1": [
+              0.9983098530383216,
+              1.1769822315336116
+            ],
+            "endog1": [
+              -0.2475797786259087,
+              -0.005724374676830554
+            ]
+          },
+          "r_squared": 0.5103114216025314,
+          "adj_r_squared": 0.5083408438222599,
+          "f_statistic": 576.2108822557174,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.32820944673094266,
+          "hansen_j_p_value": 0.5667153377182346,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "liml_params": {
+            "const": 0.7605727135668218,
+            "x1": 1.087646049571632,
+            "endog1": -0.12665207482069823
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:46.847423+00:00",
+            "weight_type_requested": "classical",
+            "weight_type_linearmodels": "unadjusted",
+            "cov_type_requested": "classical",
+            "cov_type_linearmodels": "unadjusted",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        },
+        "hc1": {
+          "params": {
+            "const": 0.7605727069440589,
+            "x1": 1.0876460422859666,
+            "endog1": -0.12665207665136963
+          },
+          "std_errors": {
+            "const": 0.04984181581513636,
+            "x1": 0.045518270026158276,
+            "endog1": 0.06259470887161925
+          },
+          "test_stats": {
+            "const": 15.259731101391417,
+            "x1": 23.89471396124945,
+            "endog1": -2.0233671333328034
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.043035310123700876
+          },
+          "conf_int": {
+            "const": [
+              0.6628845430223127,
+              0.858260870865805
+            ],
+            "x1": [
+              0.9984318723961273,
+              1.1768602121758058
+            ],
+            "endog1": [
+              -0.24933545166251314,
+              -0.003968701640226099
+            ]
+          },
+          "r_squared": 0.5103114216025314,
+          "adj_r_squared": 0.5083408438222599,
+          "f_statistic": 571.0950459275218,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.32820944673094266,
+          "hansen_j_p_value": 0.5667153377182346,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "liml_params": {
+            "const": 0.7605727135668218,
+            "x1": 1.087646049571632,
+            "endog1": -0.12665207482069823
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:46.957762+00:00",
+            "weight_type_requested": "classical",
+            "weight_type_linearmodels": "unadjusted",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      },
+      "robust": {
+        "hc0": {
+          "params": {
+            "const": 0.7588916724190151,
+            "x1": 1.0866279842798587,
+            "endog1": -0.12415779097197562
+          },
+          "std_errors": {
+            "const": 0.04952843952498507,
+            "x1": 0.045275813530815834,
+            "endog1": 0.062155188844299394
+          },
+          "test_stats": {
+            "const": 15.322341662635774,
+            "x1": 24.00018684457813,
+            "endog1": -1.9975450687310208
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.045766003692727875
+          },
+          "conf_int": {
+            "const": [
+              0.6618177147395743,
+              0.8559656300984559
+            ],
+            "x1": [
+              0.9978890203887084,
+              1.175366948171009
+            ],
+            "endog1": [
+              -0.24597972255908818,
+              -0.0023358593848630538
+            ]
+          },
+          "r_squared": 0.5116037171510202,
+          "adj_r_squared": 0.5096383397552495,
+          "f_statistic": 576.1137894799363,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.27733480398193106,
+          "hansen_j_p_value": 0.5984534252339978,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.039286+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc0",
+            "cov_type_linearmodels": "robust",
+            "debiased": false,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        },
+        "hc1": {
+          "params": {
+            "const": 0.7588916724190151,
+            "x1": 1.0866279842798587,
+            "endog1": -0.12415779097197562
+          },
+          "std_errors": {
+            "const": 0.04967769683831022,
+            "x1": 0.045412255267140086,
+            "endog1": 0.062342497723502775
+          },
+          "test_stats": {
+            "const": 15.276305479479808,
+            "x1": 23.928077957980943,
+            "endog1": -1.991543417503608
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.04642117691565284
+          },
+          "conf_int": {
+            "const": [
+              0.6615251757810278,
+              0.8562581690570025
+            ],
+            "x1": [
+              0.9976215994995248,
+              1.1756343690601927
+            ],
+            "endog1": [
+              -0.24634684121631137,
+              -0.0019687407276398616
+            ]
+          },
+          "r_squared": 0.5116037171510202,
+          "adj_r_squared": 0.5096383397552495,
+          "f_statistic": 572.6571067430568,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.27733480398193106,
+          "hansen_j_p_value": 0.5984534252339978,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.113891+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      },
+      "cluster": {
+        "hc1": {
+          "params": {
+            "const": 0.7685397523753574,
+            "x1": 1.0876113534375995,
+            "endog1": -0.12644004835774947
+          },
+          "std_errors": {
+            "const": 0.05317579679883873,
+            "x1": 0.045552680326074416,
+            "endog1": 0.06272149215043611
+          },
+          "test_stats": {
+            "const": 14.452811215649543,
+            "x1": 23.875902485919127,
+            "endog1": -2.015896689040589
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.04381077991781246
+          },
+          "conf_int": {
+            "const": [
+              0.6643171058004133,
+              0.8727623989503016
+            ],
+            "x1": [
+              0.9983297405992274,
+              1.1768929662759717
+            ],
+            "endog1": [
+              -0.24937191402921594,
+              -0.0035081826862829874
+            ]
+          },
+          "r_squared": 0.5103868895941603,
+          "adj_r_squared": 0.5084166155080201,
+          "f_statistic": 570.2093914965825,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.18496894460176233,
+          "hansen_j_p_value": 0.6671373311442867,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.242062+00:00",
+            "weight_type_requested": "cluster",
+            "weight_type_linearmodels": "clustered",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        },
+        "cluster": {
+          "params": {
+            "const": 0.7685397523753574,
+            "x1": 1.0876113534375995,
+            "endog1": -0.12644004835774947
+          },
+          "std_errors": {
+            "const": 0.023855850854276762,
+            "x1": 0.025042451748332202,
+            "endog1": 0.027433191905824172
+          },
+          "test_stats": {
+            "const": 32.21598580029592,
+            "x1": 43.43070576186827,
+            "endog1": -4.609017018209455
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 4.0457721963704785e-06
+          },
+          "conf_int": {
+            "const": [
+              0.7217831438804159,
+              0.815296360870299
+            ],
+            "x1": [
+              1.0385290499262863,
+              1.1366936569489128
+            ],
+            "endog1": [
+              -0.18020811647414056,
+              -0.07267198024135837
+            ]
+          },
+          "r_squared": 0.5103868895941603,
+          "adj_r_squared": 0.5084166155080201,
+          "f_statistic": 3708.8386525543174,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.18496894460176233,
+          "hansen_j_p_value": 0.6671373311442867,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.355001+00:00",
+            "weight_type_requested": "cluster",
+            "weight_type_linearmodels": "clustered",
+            "cov_type_requested": "cluster",
+            "cov_type_linearmodels": "clustered",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      },
+      "hac": {
+        "hc1": {
+          "params": {
+            "const": 0.7578347656131931,
+            "x1": 1.0842610299204196,
+            "endog1": -0.1257942583633103
+          },
+          "std_errors": {
+            "const": 0.04975217384402106,
+            "x1": 0.045661449559212385,
+            "endog1": 0.062445148660458465
+          },
+          "test_stats": {
+            "const": 15.232194034156066,
+            "x1": 23.74565504133597,
+            "endog1": -2.014476081197414
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.04395957364104652
+          },
+          "conf_int": {
+            "const": [
+              0.6603222967263361,
+              0.85534723450005
+            ],
+            "x1": [
+              0.994766233302471,
+              1.1737558265383683
+            ],
+            "endog1": [
+              -0.2481845007470585,
+              -0.0034040159795620945
+            ]
+          },
+          "r_squared": 0.5107490497427962,
+          "adj_r_squared": 0.5087802330415601,
+          "f_statistic": 563.8779560639036,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.30313131046194464,
+          "hansen_j_p_value": 0.5819259971066111,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.438741+00:00",
+            "weight_type_requested": "hac",
+            "weight_type_linearmodels": "kernel",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": 5
+          }
+        },
+        "hac": {
+          "params": {
+            "const": 0.7578347656131931,
+            "x1": 1.0842610299204196,
+            "endog1": -0.1257942583633103
+          },
+          "std_errors": {
+            "const": 0.04227985133025872,
+            "x1": 0.04476896930041991,
+            "endog1": 0.05596665430775641
+          },
+          "test_stats": {
+            "const": 17.9242533208916,
+            "x1": 24.21903043254225,
+            "endog1": -2.247664433746158
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.024597595532759087
+          },
+          "conf_int": {
+            "const": [
+              0.6749677797341781,
+              0.840701751492208
+            ],
+            "x1": [
+              0.9965154624666173,
+              1.172006597374222
+            ],
+            "endog1": [
+              -0.23548688514171634,
+              -0.016101631584904255
+            ]
+          },
+          "r_squared": 0.5107490497427962,
+          "adj_r_squared": 0.5087802330415601,
+          "f_statistic": 589.1629856697901,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.30313131046194464,
+          "hansen_j_p_value": 0.5819259971066111,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.544878+00:00",
+            "weight_type_requested": "hac",
+            "weight_type_linearmodels": "kernel",
+            "cov_type_requested": "hac",
+            "cov_type_linearmodels": "kernel",
+            "debiased": false,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": 5,
+            "weight_hac_lag": 5
+          }
+        }
+      }
+    },
+    "heteroskedastic": {
+      "robust": {
+        "hc0": {
+          "params": {
+            "const": 0.6970856492607943,
+            "x1": 1.0597660407556502,
+            "endog1": 0.06816459338024655
+          },
+          "std_errors": {
+            "const": 0.12953290761734398,
+            "x1": 0.1692777916965553,
+            "endog1": 0.1523455189185175
+          },
+          "test_stats": {
+            "const": 5.381533249605346,
+            "x1": 6.260514330523463,
+            "endog1": 0.44743418686771225
+          },
+          "p_values": {
+            "const": 7.385405820237168e-08,
+            "x1": 3.837097306558235e-10,
+            "endog1": 0.6545615966564098
+          },
+          "conf_int": {
+            "const": [
+              0.44320581551804605,
+              0.9509654830035426
+            ],
+            "x1": [
+              0.7279876656479284,
+              1.3915444158633719
+            ],
+            "endog1": [
+              -0.23042713690611316,
+              0.36675632366660627
+            ]
+          },
+          "r_squared": 0.18587717373254642,
+          "adj_r_squared": 0.18260102553831115,
+          "f_statistic": 42.194094680794905,
+          "f_p_value": 6.881272218706158e-10,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.12132288088693034,
+          "hansen_j_p_value": 0.7276041240391435,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.678152+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc0",
+            "cov_type_linearmodels": "robust",
+            "debiased": false,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        },
+        "hc1": {
+          "params": {
+            "const": 0.6970856492607943,
+            "x1": 1.0597660407556502,
+            "endog1": 0.06816459338024655
+          },
+          "std_errors": {
+            "const": 0.1299232638240726,
+            "x1": 0.16978792180839733,
+            "endog1": 0.15280462247738155
+          },
+          "test_stats": {
+            "const": 5.365364360032618,
+            "x1": 6.241704530382187,
+            "endog1": 0.44608986479015983
+          },
+          "p_values": {
+            "const": 8.078597102390006e-08,
+            "x1": 4.3282799566668473e-10,
+            "endog1": 0.6555323336465262
+          },
+          "conf_int": {
+            "const": [
+              0.4424407314117163,
+              0.9517305671098724
+            ],
+            "x1": [
+              0.7269878290012886,
+              1.3925442525100118
+            ],
+            "endog1": [
+              -0.23132696334666092,
+              0.367656150107154
+            ]
+          },
+          "r_squared": 0.18587717373254642,
+          "adj_r_squared": 0.18260102553831115,
+          "f_statistic": 41.94093011271015,
+          "f_p_value": 7.809850544049368e-10,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.12132288088693034,
+          "hansen_j_p_value": 0.7276041240391435,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.758398+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    },
+    "autocorrelated": {
+      "hac": {
+        "hac": {
+          "params": {
+            "const": 1.0044475883750876,
+            "x1": 1.1301521290723013,
+            "endog1": -0.12809204283824047
+          },
+          "std_errors": {
+            "const": 0.1127349628488616,
+            "x1": 0.06216800546321236,
+            "endog1": 0.08831460855031839
+          },
+          "test_stats": {
+            "const": 8.909814337914874,
+            "x1": 18.178999320495553,
+            "endog1": -1.450406053323085
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.14694532006053707
+          },
+          "conf_int": {
+            "const": [
+              0.7834911213928579,
+              1.2254040553573173
+            ],
+            "x1": [
+              1.0083050773737159,
+              1.2519991807708868
+            ],
+            "endog1": [
+              -0.30118549490561763,
+              0.0450014092291367
+            ]
+          },
+          "r_squared": 0.3757830344060902,
+          "adj_r_squared": 0.3732710949067183,
+          "f_statistic": 331.37109682583804,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.48280370131642414,
+          "hansen_j_p_value": 0.48715509231865173,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.850946+00:00",
+            "weight_type_requested": "hac",
+            "weight_type_linearmodels": "kernel",
+            "cov_type_requested": "hac",
+            "cov_type_linearmodels": "kernel",
+            "debiased": false,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": 5,
+            "weight_hac_lag": 5
+          }
+        }
+      }
+    },
+    "small_n": {
+      "robust": {
+        "hc1": {
+          "params": {
+            "const": 0.6669101172723866,
+            "x1": 1.0460215025381725,
+            "endog1": -0.19043735182295174
+          },
+          "std_errors": {
+            "const": 0.22670846421470417,
+            "x1": 0.19691998488636084,
+            "endog1": 0.41894688253644513
+          },
+          "test_stats": {
+            "const": 2.9417080636247865,
+            "x1": 5.311911348875096,
+            "endog1": -0.45456204535997513
+          },
+          "p_values": {
+            "const": 0.003264074845363396,
+            "x1": 1.0848137610430797e-07,
+            "endog1": 0.6494243454676747
+          },
+          "conf_int": {
+            "const": [
+              0.22256969242117874,
+              1.1112505421235945
+            ],
+            "x1": [
+              0.6600654243247335,
+              1.4319775807516115
+            ],
+            "endog1": [
+              -1.0115581530297169,
+              0.6306834493838133
+            ]
+          },
+          "r_squared": 0.28626282579945983,
+          "adj_r_squared": 0.24768243800483614,
+          "f_statistic": 29.864133659674607,
+          "f_p_value": 3.2740535049757824e-07,
+          "nobs": 40,
+          "df_resid": 37,
+          "hansen_j_statistic": 0.5216536085185718,
+          "hansen_j_p_value": 0.4701371508460709,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 3.647935450847843
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 3.647935450847839
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:47.938564+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    },
+    "weak_instruments": {
+      "robust": {
+        "hc1": {
+          "params": {
+            "const": 0.5647663777284179,
+            "x1": 1.0168161468455554,
+            "endog1": 0.2506800959330259
+          },
+          "std_errors": {
+            "const": 0.1161237581906382,
+            "x1": 0.05337577693400909,
+            "endog1": 0.22012566336040265
+          },
+          "test_stats": {
+            "const": 4.863486908520921,
+            "x1": 19.050142316479846,
+            "endog1": 1.1388044996943303
+          },
+          "p_values": {
+            "const": 1.153356573357911e-06,
+            "x1": 0.0,
+            "endog1": 0.2547847046127869
+          },
+          "conf_int": {
+            "const": [
+              0.3371679939253289,
+              0.7923647615315068
+            ],
+            "x1": [
+              0.9122015464080538,
+              1.121430747283057
+            ],
+            "endog1": [
+              -0.18075827632635144,
+              0.6821184681924033
+            ]
+          },
+          "r_squared": 0.6270396796329387,
+          "adj_r_squared": 0.6255388332733127,
+          "f_statistic": 699.4293743479116,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.17157298782226632,
+          "hansen_j_p_value": 0.6787176106841724,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 7.433412872242833
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 7.433412872242907
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:48.027343+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    },
+    "just_identified": {
+      "robust": {
+        "hc1": {
+          "params": {
+            "const": 0.9265541920639717,
+            "x1": 1.0201226325888484,
+            "endog1": -0.3732132084078725
+          },
+          "std_errors": {
+            "const": 0.11869331224460102,
+            "x1": 0.04988036469433902,
+            "endog1": 0.118951395664524
+          },
+          "test_stats": {
+            "const": 7.806288109599181,
+            "x1": 20.451386810021123,
+            "endog1": -3.1375269396622922
+          },
+          "p_values": {
+            "const": 5.995204332975845e-15,
+            "x1": 0.0,
+            "endog1": 0.0017037961611019448
+          },
+          "conf_int": {
+            "const": [
+              0.6939195748587867,
+              1.1591888092691567
+            ],
+            "x1": [
+              0.9223589142522206,
+              1.1178863509254762
+            ],
+            "endog1": [
+              -0.6063536598211134,
+              -0.14007275699463148
+            ]
+          },
+          "r_squared": 0.3500374775204186,
+          "adj_r_squared": 0.3474219341704001,
+          "f_statistic": 561.3206042817841,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": null,
+          "hansen_j_p_value": null,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 79.61120468170809
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 79.61120468170812
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:48.108391+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    },
+    "multi_endog": {
+      "baseline": {
+        "robust": {
+          "hc1": {
+            "params": {
+              "const": 1.651295329982467,
+              "x1": 0.6998771845533008,
+              "endog1": 0.3785202617440765,
+              "endog2": 0.7626986589339703
+            },
+            "std_errors": {
+              "const": 1.0500548717269724,
+              "x1": 0.3660659419772337,
+              "endog1": 0.49497917415100484,
+              "endog2": 0.5700505451787546
+            },
+            "test_stats": {
+              "const": 1.5725800379047474,
+              "x1": 1.911888281037703,
+              "endog1": 0.7647195710674488,
+              "endog2": 1.3379491790413176
+            },
+            "p_values": {
+              "const": 0.1158160929088452,
+              "x1": 0.055890525123013735,
+              "endog1": 0.444438549621494,
+              "endog2": 0.18091300406648791
+            },
+            "conf_int": {
+              "const": [
+                -0.406774400393225,
+                3.7093650603581594
+              ],
+              "x1": [
+                -0.017598877688806303,
+                1.417353246795408
+              ],
+              "endog1": [
+                -0.5916210926892723,
+                1.3486616161774254
+              ],
+              "endog2": [
+                -0.3545798789838118,
+                1.8799771968517525
+              ]
+            },
+            "r_squared": 0.6557025119526363,
+            "adj_r_squared": 0.6536200674684789,
+            "f_statistic": 308.082716478726,
+            "f_p_value": 0.0,
+            "nobs": 500,
+            "df_resid": 496,
+            "hansen_j_statistic": 0.05962206488766423,
+            "hansen_j_p_value": 0.8070942824152713,
+            "weak_instrument_f_linearmodels": {
+              "endog1": 161.7865331969547,
+              "endog2": 125.36608322877458
+            },
+            "weak_instrument_f_independent": {
+              "endog1": 161.78653319695454,
+              "endog2": 125.36608322877457
+            },
+            "true_beta": [
+              0.3947360581187278,
+              1.0958241942238534,
+              -0.24448624099179073,
+              1.4343916796455298
+            ],
+            "_meta": {
+              "reference": "linearmodels",
+              "estimator": "cue",
+              "linearmodels_version": "7.1",
+              "generated_at": "2026-12-25T23:29:48.222377+00:00",
+              "weight_type_requested": "robust",
+              "weight_type_linearmodels": "robust",
+              "cov_type_requested": "hc1",
+              "cov_type_linearmodels": "robust",
+              "debiased": true,
+              "iter_limit": 2,
+              "confidence_level": 0.95,
+              "formula": "y ~ 1 + x1 + [endog1 + endog2 ~ z1 + z2 + z3]",
+              "include_intercept": true,
+              "hac_lag": null,
+              "weight_hac_lag": null
+            }
+          }
+        }
+      }
+    }
+  },
+  "wooldridge": {
+    "card": {
+      "classical": {
+        "classical": {
+          "params": {
+            "const": 3.04116595438845,
+            "exper": 0.12484276747689486,
+            "expersq": -0.0023156375443787276,
+            "black": -0.08812311039545348,
+            "smsa": 0.10948726746815296,
+            "south": -0.09041907226879907,
+            "educ": 0.17456888868700196
+          },
+          "std_errors": {
+            "const": 0.8426216670044847,
+            "exper": 0.021781876740289502,
+            "expersq": 0.000360654356473299,
+            "black": 0.05411938631891177,
+            "smsa": 0.03117805151662223,
+            "south": 0.024141578212496177,
+            "educ": 0.05001600018628823
+          },
+          "test_stats": {
+            "const": 3.609171320267348,
+            "exper": 5.731497288568147,
+            "expersq": -6.420655962740785,
+            "black": -1.6283094910974492,
+            "smsa": 3.511677675231919,
+            "south": -3.7453670788596702,
+            "educ": 3.4902608772554267
+          },
+          "p_values": {
+            "const": 0.00030717670250224316,
+            "exper": 9.954794100153208e-09,
+            "expersq": 1.3568834944521768e-10,
+            "black": 0.10345927800623844,
+            "smsa": 0.0004452877012688372,
+            "south": 0.00018013019998508462,
+            "educ": 0.00048254924058643844
+          },
+          "conf_int": {
+            "const": [
+              1.3896578344665576,
+              4.692674074310342
+            ],
+            "exper": [
+              0.08215107355023674,
+              0.167534461403553
+            ],
+            "expersq": [
+              -0.003022507093933864,
+              -0.0016087679948235914
+            ],
+            "black": [
+              -0.19419515844593027,
+              0.017948937655023325
+            ],
+            "smsa": [
+              0.04837940938743898,
+              0.17059512554886694
+            ],
+            "south": [
+              -0.13773569609524844,
+              -0.04310244844234971
+            ],
+            "educ": [
+              0.07653932967112839,
+              0.27259844770287556
+            ]
+          },
+          "r_squared": 0.09607713176577948,
+          "adj_r_squared": 0.09427109206900786,
+          "f_statistic": 627.4359346643816,
+          "f_p_value": 0.0,
+          "nobs": 3010,
+          "df_resid": 3003,
+          "hansen_j_statistic": 2.5812646032977002,
+          "hansen_j_p_value": 0.10813524009459712,
+          "weak_instrument_f_linearmodels": {
+            "educ": 9.452688527076804
+          },
+          "weak_instrument_f_independent": {
+            "educ": 9.45268852707616
+          },
+          "liml_params": {
+            "const": 3.040021288630669,
+            "exper": 0.1248665152168087,
+            "expersq": -0.002315454243413839,
+            "black": -0.08805324914328594,
+            "smsa": 0.10945196742136432,
+            "south": -0.09039585767322933,
+            "educ": 0.1746379747796709
+          },
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:48.441164+00:00",
+            "weight_type_requested": "classical",
+            "weight_type_linearmodels": "unadjusted",
+            "cov_type_requested": "classical",
+            "cov_type_linearmodels": "unadjusted",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "lwage ~ 1 + exper + expersq + black + smsa + south + [educ ~ nearc2 + nearc4]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      },
+      "robust": {
+        "hc1": {
+          "params": {
+            "const": 3.0736144674107626,
+            "exper": 0.1239253633967015,
+            "expersq": -0.0023096003536401824,
+            "black": -0.09191130995001451,
+            "smsa": 0.10986798603877204,
+            "south": -0.09127694396323077,
+            "educ": 0.1727134372645724
+          },
+          "std_errors": {
+            "const": 0.8384847968770919,
+            "exper": 0.021877128838910034,
+            "expersq": 0.0003799815883802623,
+            "black": 0.05336095325273642,
+            "smsa": 0.031129525193010116,
+            "south": 0.023972013457862953,
+            "educ": 0.04979783178354382
+          },
+          "test_stats": {
+            "const": 3.6656770389377784,
+            "exper": 5.664608199239171,
+            "expersq": -6.078190165700544,
+            "black": -1.7224450529339292,
+            "smsa": 3.5293820049475735,
+            "south": -3.8076461171554796,
+            "educ": 3.468292314719759
+          },
+          "p_values": {
+            "const": 0.0002466850848219515,
+            "exper": 1.4736085462985216e-08,
+            "expersq": 1.2154655060214736e-09,
+            "black": 0.08498892832481841,
+            "smsa": 0.0004165314040409651,
+            "south": 0.0001402958448650793,
+            "educ": 0.0005237772089323744
+          },
+          "conf_int": {
+            "const": [
+              1.4302144639472798,
+              4.717014470874245
+            ],
+            "exper": [
+              0.08104697878729526,
+              0.16680374800610775
+            ],
+            "expersq": [
+              -0.00305435058165382,
+              -0.0015648501256265448
+            ],
+            "black": [
+              -0.19649685650610332,
+              0.012674236606074321
+            ],
+            "smsa": [
+              0.04885523780463994,
+              0.17088073427290415
+            ],
+            "south": [
+              -0.13826122697755164,
+              -0.0442926609489099
+            ],
+            "educ": [
+              0.07511148046064249,
+              0.2703153940685023
+            ]
+          },
+          "r_squared": 0.10317897490873973,
+          "adj_r_squared": 0.10138712470875721,
+          "f_statistic": 688.8073220399199,
+          "f_p_value": 0.0,
+          "nobs": 3010,
+          "df_resid": 3003,
+          "hansen_j_statistic": 2.6030414914104165,
+          "hansen_j_p_value": 0.10665884891517442,
+          "weak_instrument_f_linearmodels": {
+            "educ": 9.452688527076804
+          },
+          "weak_instrument_f_independent": {
+            "educ": 9.45268852707616
+          },
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-25T23:29:48.648022+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "lwage ~ 1 + exper + expersq + black + smsa + south + [educ ~ nearc2 + nearc4]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "generated_at": "2026-12-25T23:29:48.648050+00:00",
+    "primary_reference": "linearmodels.iv.IVGMMCUE (center=False)",
+    "linearmodels_version": "7.1",
+    "note": "IVGMMCUEはcenter=Falseで呼ぶ（既定は中心化したモーメントで重みを作り、Hansen Jが本実装と一致しない）。gmm_weight_type='classical'のケースはIVLIMLの係数をliml_paramsに持つ（CUEは古典的な重みでLIMLに一致）。目的関数は最適点の近くで平坦で、linearmodelsも本実装も数値最適化なので、パラメータの照合は相対1e-6（tests/support/_tolerances_iv.pyのiv_cue）。z分布・カイ二乗形式の検定統計量はlinearmodelsのdebiasedに依存するため、run_gmm()が係数と標準誤差から独自に計算し直す。範囲: baseline×classical/robust/cluster/hac重み、heteroskedastic・autocorrelated・small_n・weak_instruments・just_identified、multi_endog（baseline）、card。just_identifiedは最適化せず2SLSの解を返す経路の照合。"
+  }
+}

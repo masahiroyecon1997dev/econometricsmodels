@@ -44,7 +44,7 @@ def df(panel_df: pl.DataFrame) -> pl.DataFrame:
 def _iv_options() -> list[IVOptions]:
     options = [IVOptions(estimator="2sls")]
     options.append(IVOptions(estimator="gmm", gmm_type="one_step"))
-    for gmm_type in ("two_step", "iterated"):
+    for gmm_type in ("two_step", "iterated", "cue"):
         for weight in ("classical", "robust", "cluster", "hac"):
             options.append(
                 IVOptions(

@@ -77,11 +77,11 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 | `cluster` | `str \| None` | `None` | `cov_type="cluster"`時（`gmm_weight_type="cluster"`とも共用）のグループキー列名。どちらからも使われないモードで指定すると`ValidationError` |
 | `hac_lags` | `int \| None` | `None` | `cov_type="hac"`時（`gmm_weight_type="hac"`とも共用）のラグ数。`None`なら自動計算。どちらからも使われないモードで指定すると`ValidationError` |
 | `hac_time` | `str \| None` | `None` | `cov_type="hac"`時（`gmm_weight_type="hac"`とも共用）の時系列順序列（**どちらかがHACなら必須**、未指定は`ValidationError`。値は全行で互いに異なること。同値があれば`ValidationError`、`ols-spec.md`「標準誤差」のHAC参照）。どちらからも使われないモードで指定すると`ValidationError` |
-| `gmm_weight_type` | `str \| None` | `None` | GMMの点推定に使う重み行列（`gmm_type="two_step"`/`"iterated"`のみ。`None`は実効既定値`"classical"`）: `"classical"` / `"robust"` / `"cluster"` / `"hac"`（`cov_type`と同じ語彙。旧名`unadjusted`/`kernel`と別名`homoskedastic`/`heteroskedastic`は受け付けない）。`estimator="2sls"`と`gmm_type="one_step"`で指定すると`ValidationError` |
-| `gmm_type` | `str \| None` | `None` | GMMの推定方式（`estimator="gmm"`のみ、`None`は実効既定値`"two_step"`。`estimator="2sls"`で指定すると`ValidationError`）: `"one_step"`（1段階、重み`(Z'Z)⁻¹`のみ）/ `"two_step"`（2段階の効率的GMM）/ `"iterated"`（収束まで反復）。大文字小文字は区別しない |
-| `gmm_max_iter` | `int \| None` | `None` | `"iterated"`の最大推定回数（初回推定を含む、3以上10000以下）。`None`は実効既定値`100`。`"one_step"`/`"two_step"`/`estimator="2sls"`で指定すると`ValidationError` |
-| `gmm_tol` | `float \| None` | `None` | `"iterated"`の収束許容誤差。`None`は実効既定値`1e-6`。`"one_step"`/`"two_step"`/`estimator="2sls"`で指定すると`ValidationError` |
-| `raise_on_non_convergence` | `bool \| None` | `None` | `gmm_type="iterated"`で収束しなければ`True`でエラー、`False`で`converged=False`のまま結果を返す。`None`は実効既定値`True`。それ以外の`gmm_type`・`estimator="2sls"`で指定すると`ValidationError` |
+| `gmm_weight_type` | `str \| None` | `None` | GMMの点推定に使う重み行列（`gmm_type="two_step"`/`"iterated"`/`"cue"`のみ。`None`は実効既定値`"classical"`）: `"classical"` / `"robust"` / `"cluster"` / `"hac"`（`cov_type`と同じ語彙。旧名`unadjusted`/`kernel`と別名`homoskedastic`/`heteroskedastic`は受け付けない）。`estimator="2sls"`と`gmm_type="one_step"`で指定すると`ValidationError` |
+| `gmm_type` | `str \| None` | `None` | GMMの推定方式（`estimator="gmm"`のみ、`None`は実効既定値`"two_step"`。`estimator="2sls"`で指定すると`ValidationError`）: `"one_step"`（1段階、重み`(Z'Z)⁻¹`のみ）/ `"two_step"`（2段階の効率的GMM）/ `"iterated"`（収束まで反復）/ `"cue"`（連続更新GMM、3.3.2節）。大文字小文字は区別しない |
+| `gmm_max_iter` | `int \| None` | `None` | `"iterated"`の最大推定回数（初回推定を含む）、`"cue"`のオプティマイザの最大反復回数。3以上10000以下。`None`は実効既定値`100`。`"one_step"`/`"two_step"`/`estimator="2sls"`で指定すると`ValidationError` |
+| `gmm_tol` | `float \| None` | `None` | `"iterated"`・`"cue"`の収束許容誤差。`None`は実効既定値`1e-6`。`"one_step"`/`"two_step"`/`estimator="2sls"`で指定すると`ValidationError` |
+| `raise_on_non_convergence` | `bool \| None` | `None` | `gmm_type="iterated"`・`"cue"`で収束しなければ`True`でエラー、`False`で`converged=False`のまま結果を返す。`None`は実効既定値`True`。それ以外の`gmm_type`・`estimator="2sls"`で指定すると`ValidationError` |
 | `windmeijer` | `bool` | `False` | 2段階GMMの係数分散にWindmeijer（2005）補正を使う（3.3.1節）。`estimator="gmm"`・`gmm_type="two_step"`・`gmm_weight_type`が`robust`/`cluster`/`hac`のときだけ`True`にでき、それ以外は`OPTION_UNUSED`、`cov_type`が重みと対応しないと`WINDMEIJER_COV_TYPE_MISMATCH`（`ValidationError`） |
 
 - **`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`（GMM）で共用する**
@@ -272,16 +272,16 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 - **選択肢を方式名にした理由**: 利用者が選びたいのは推定方式であり回数ではない。回数の整数で
   表すと「2が2段階GMM」という対応を知らないと読めず、許容誤差の有無で意味が切り替わる。
   「ちょうどn回で打ち切る反復」は実務上の需要がないため表現しない。
-- **`gmm_max_iter`/`gmm_tol`は`"iterated"`専用**: `"one_step"`/`"two_step"`で指定すると
+- **`gmm_max_iter`/`gmm_tol`は`"iterated"`・`"cue"`専用**: `"one_step"`/`"two_step"`で指定すると
   `ValidationError`。`IVOptions`は既定値と明示指定を区別できないため既定値は`None`とし、
-  `"iterated"`のときだけ実効既定値（`gmm_max_iter=100`、`gmm_tol=1e-6`）に解決する。
+  `"iterated"`・`"cue"`のときだけ実効既定値（`gmm_max_iter=100`、`gmm_tol=1e-6`）に解決する。
   `estimator="2sls"`で指定しても`ValidationError`。
 - **選んだモードで使われないオプションは黙って無視せず`ValidationError`にする**:
   `cov_type="cluster"`の書き忘れでclassicalの標準誤差が黙って返るのを防ぐため。
   `gmm_type`/`gmm_weight_type`/`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`は
   `estimator="gmm"`のときのみ、`gmm_weight_type`はさらに`gmm_type`が`"two_step"`/
-  `"iterated"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`は`"iterated"`
-  のときのみ有効。`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`の
+  `"iterated"`/`"cue"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`は`"iterated"`・
+  `"cue"`のときのみ有効。`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`の
   どちらか一方でも使えば有効。実効既定値を持つオプションは、指定有無を区別する
   ため既定値を`None`にして使われるモードでのみ実効既定値に解決する。
 - **`gmm_max_iter`は初回推定を含めて数え、3以上10000以下を必須とする**（linearmodelsの`iter_limit`と
@@ -294,11 +294,25 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 - **未収束時の挙動**: `raise_on_non_convergence=true`（既定）なら`IvError::
   GmmNonConvergence`（`ComputationError`）、`false`なら`converged=false`のまま結果を返す
   （MLEの`raise_on_non_convergence=false`→`converged=False`と同じ意味論）。
-  `raise_on_non_convergence`・`converged`が意味を持つのは`"iterated"`のときだけで、
+  `raise_on_non_convergence`・`converged`が意味を持つのは`"iterated"`・`"cue"`のときだけで、
   `"one_step"`/`"two_step"`は常に`converged=true`、`n_iter`は実際の推定回数（1・2）。
 - **engine層の型**: 矛盾した組み合わせを型で表現できないよう、`GmmType::{OneStep,
-  TwoStep { weight }, Iterated { weight, max_iter, tol }}`のenumにし、`weight_type`も
+  TwoStep { weight }, Iterated { weight, max_iter, tol }, Cue { weight, max_iter, tol }}`のenumにし、`weight_type`も
   バリアントに含める。`OneStep`は`weight_type`を持たない（検証もしない）。
+
+#### 3.3.2 連続更新GMM（`gmm_type="cue"`）
+
+定義式は`docs/methods/iv.md`「Continuously updated GMM」。ここは実装上の判断と理由。
+
+- **`gmm_weight_type`・`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`を使い回し、`cov_type`の扱いは変えない**: 新しい引数を増やさず、重みの種類は点推定の選択として`two_step`・`iterated`と同じ語彙にする。共分散は`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`を`β̂_cue`・`W = S(β̂_cue)⁻¹`で評価するだけ（linearmodelsの`IVGMMCUE`と同じ）。
+- **`J`は`n`で割らない生の和（Hansen Jと同じ尺度）**: 重みを`S`のスカラー倍にしても`β̂_cue`は変わらない。`Classical`は`S = σ̂²(β)Z'Z`（中心化しない）で、LIMLに一致する（`linearmodels`の`IVLIML`が厳密なオラクル）。
+- **最適化はargminのL-BFGSと解析的勾配**: 勾配の`∂S`の項はWindmeijer補正と共有の`moment_covariance_derivative_products`で、書き直さない。変数は2段階GMMの標準誤差で割った`u`にする（L-BFGSの最初のステップが変数の単位や`n`に左右されない）。開始点は同じ重みの2段階GMMの推定値で、非凸なので局所解でありうる（大域探索はしない）。
+- **argminの直線探索（`MoreThuenteLineSearch`）は非有限のコストを棄却せず`Err`で失敗する**（`nonlinear`のL-BFGSの実測）ので、試行点で`S(β)`の白色化が失敗したときや直線探索が失敗したときは、それまでに評価した中で`J`が最小の点を`converged=false`で返す（`raise_on_non_convergence=true`なら`NOT_CONVERGED`）。開始点での失敗は通常のエラー。
+- **収束判定は係数（最後の1反復の前後、`iterated`と同じ判定）と、勾配（Newtonステップの長さ`‖R⁻ᵀ∇_βJ‖₂/2 ≤ gmm_tol`、`R'R = Ĝ'Ĝ`）の両方**: `J`は最適点の近くで平坦で、ステップ幅だけの判定は最適点の手前で満たされるため。最適化の変数を`u = R(β − β̂₂)`にすると`J`のHessianが`2I`に近く、勾配の長さの半分が最適点までの距離（2段階GMMの標準誤差の単位）になり、`n`・`y`・説明変数の単位に依らない。当初は`J/n`の勾配を係数の大きさ`max(|β_j|, 1)`で重みづけした最大成分で判定したが、係数の尺度が大きいデータ（`card`）で`J`の丸め誤差で届かない精度を要求し、収束と判定されなかったので変えた。最適化の変数を標準誤差で割るだけの対角のスケーリングでは、説明変数の相関が高い列（`exper`と`expersq`）で100反復でも収束しなかったので、`R`で条件を整えている。
+- **丁度識別は最適化せず2SLSの解を返す（`n_iter = 2`・`converged = true`）**: `l = k`では`Z'e(β) = 0`の解が重みによらず一意で、`two_step`・`iterated`も同じ点推定になる。エラーにしないのは、`gmm_type`を固定して操作変数の本数だけ変えるプログラムが丁度識別のときだけ失敗するのを避けるため。最適化を回すと、解の周りで`J`が平坦になり、cluster/HACの`S(β)`が試行点で特異になる偽の失敗が起きうる。
+- **C統計量は`cue`のときだけ`J_e`・`J_c`を`Z_full`・`Z_c`でのCUEの最小値にする**: `S_c(β)`は全ての`β`で`S_e(β)`の部分行列なので`J_e(β) ≥ J_c(β)`、よって`C ≥ 0`は2段階GMMと同じ保証。最小化が収束しないときは`C_STATISTIC_UNDEFINED`（収束しない`J`は上に外れて差が意味を持たない）。
+- **`windmeijer=True`は使えない**: 補正は2段階GMMの1段階目の推定値への依存の補正で、CUEにはその依存が無い（`OPTION_UNUSED`）。
+- **固定効果つき（FEIV）は別セッションで実装する**: それまで`FEIV(gmm_type="cue")`は未知の値として`ValidationError`にする。
 
 #### 3.3.1 Windmeijer補正（`windmeijer`）
 

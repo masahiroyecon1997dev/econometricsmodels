@@ -38,6 +38,7 @@ pub(crate) enum GmmKind {
     OneStep,
     TwoStep,
     Iterated,
+    Cue,
 }
 
 impl GmmKind {
@@ -46,6 +47,7 @@ impl GmmKind {
             Self::OneStep => "one_step",
             Self::TwoStep => "two_step",
             Self::Iterated => "iterated",
+            Self::Cue => "cue",
         }
     }
 }
@@ -96,7 +98,7 @@ impl IvOptionValues {
     }
 
     /// 重み行列（`gmm_weight_type`）を使うか。`estimator="gmm"`かつ`gmm_type`が
-    /// `two_step`/`iterated`のとき。
+    /// `two_step`/`iterated`/`cue`のとき。
     fn uses_weight(&self) -> bool {
         self.is_gmm() && self.gmm_type != GmmKind::OneStep
     }
@@ -107,8 +109,10 @@ impl IvOptionValues {
         self.is_gmm() && self.gmm_type == GmmKind::TwoStep && self.weight != WeightKind::Classical
     }
 
-    fn is_iterated(&self) -> bool {
-        self.is_gmm() && self.gmm_type == GmmKind::Iterated
+    /// `gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`を使うか（反復する`iterated`と、
+    /// オプティマイザを回す`cue`）。
+    fn uses_iteration_settings(&self) -> bool {
+        self.is_gmm() && matches!(self.gmm_type, GmmKind::Iterated | GmmKind::Cue)
     }
 }
 
@@ -128,6 +132,7 @@ fn parse_gmm_kind(gmm_type: &str) -> PyResult<GmmKind> {
             ("one_step", GmmKind::OneStep),
             ("two_step", GmmKind::TwoStep),
             ("iterated", GmmKind::Iterated),
+            ("cue", GmmKind::Cue),
         ],
     )
 }
@@ -178,8 +183,8 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
 ///
 /// - `gmm_type`/`gmm_weight_type`/`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`:
 ///   `estimator="gmm"`のときのみ。さらに`gmm_weight_type`は`gmm_type`が
-///   `"two_step"`/`"iterated"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`
-///   は`"iterated"`のときのみ使われる。
+///   `"two_step"`/`"iterated"`/`"cue"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`
+///   は`"iterated"`/`"cue"`のときのみ使われる。
 /// - `windmeijer`: `estimator="gmm"`・`gmm_type="two_step"`で`gmm_weight_type`が`robust`・
 ///   `cluster`・`hac`のときのみ（それ以外は`OPTION_UNUSED`）。さらに`cov_type`が重みと対応しない
 ///   （`robust`は`hc0`・`hc1`、`cluster`は`cluster`、`hac`は`hac`以外）と
@@ -194,15 +199,16 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
 /// 設定で`cluster`が未指定の場合は`ValidationError`。
 pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> PyResult<()> {
     const GMM: &str = "estimator=\"gmm\"";
-    const GMM_WEIGHTED: &str = "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\")";
-    const GMM_ITERATED: &str = "estimator=\"gmm\" and gmm_type=\"iterated\"";
+    const GMM_WEIGHTED: &str =
+        "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\")";
+    const GMM_ITERATED: &str = "estimator=\"gmm\" and gmm_type in (\"iterated\", \"cue\")";
     const WINDMEIJER_CONDITION: &str = "estimator=\"gmm\", gmm_type=\"two_step\" and gmm_weight_type in (\"robust\", \"cluster\", \"hac\")";
-    // 重み行列は`gmm_type`が`two_step`/`iterated`のときだけ使われる（`GMM_WEIGHTED`）。
-    const CLUSTER_CONDITION: &str = "cov_type=\"cluster\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\") and gmm_weight_type=\"cluster\")";
-    const HAC_CONDITION: &str = "cov_type=\"hac\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\") and gmm_weight_type=\"hac\")";
+    // 重み行列は`gmm_type`が`two_step`/`iterated`/`cue`のときだけ使われる（`GMM_WEIGHTED`）。
+    const CLUSTER_CONDITION: &str = "cov_type=\"cluster\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\") and gmm_weight_type=\"cluster\")";
+    const HAC_CONDITION: &str = "cov_type=\"hac\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\") and gmm_weight_type=\"hac\")";
 
     let uses_weight = values.uses_weight();
-    let is_iterated = values.is_iterated();
+    let is_iterated = values.uses_iteration_settings();
     // 観測の重み（`weight`）は2SLSだけが使う（GMMの重み付けは未対応。`gmm_weight_type`の重み行列とは別物）。
     reject_unused_option(
         "weight",

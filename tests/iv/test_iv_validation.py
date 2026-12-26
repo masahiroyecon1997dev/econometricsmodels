@@ -1082,21 +1082,25 @@ def test_unknown_gmm_type_raises(iv_dataset):
 _GMM = 'estimator="gmm"'
 
 
-_GMM_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated")'
+_GMM_WEIGHTED = (
+    'estimator="gmm" and gmm_type in ("two_step", "iterated", "cue")'
+)
 
 
-_GMM_ITERATED = 'estimator="gmm" and gmm_type="iterated"'
+_GMM_ITERATED = 'estimator="gmm" and gmm_type in ("iterated", "cue")'
 
 
 _CLUSTER_CONDITION = (
     'cov_type="cluster" or (estimator="gmm" and '
-    'gmm_type in ("two_step", "iterated") and gmm_weight_type="cluster")'
+    'gmm_type in ("two_step", "iterated", "cue") '
+    'and gmm_weight_type="cluster")'
 )
 
 
 _HAC_CONDITION = (
     'cov_type="hac" or (estimator="gmm" and '
-    'gmm_type in ("two_step", "iterated") and gmm_weight_type="hac")'
+    'gmm_type in ("two_step", "iterated", "cue") '
+    'and gmm_weight_type="hac")'
 )
 
 

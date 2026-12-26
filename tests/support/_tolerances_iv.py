@@ -59,7 +59,30 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
     },
+    # 連続更新GMM（`IVGMMCUE`、`center=False`）との照合。目的関数が最適点の近くで平坦で、
+    # linearmodelsも本実装も数値最適化なので、基本方針の1e-8より緩める。合成データの実測の
+    # 最大相対差は、係数5.0e-6・標準誤差1.5e-6・t値4.3e-6・p値1.0e-5（いずれも内生変数2つの
+    # multi_endog）、Hansen J 2.5e-10。0付近の値（信頼区間の端点・裾のp値）は絶対誤差の下限`atol`
+    # （1e-5。係数の絶対差の実測の最大は4.0e-6、最適化の精度）で比べる。`rtol`は最大の約5倍のマージン。
+    "iv_cue_reference": {
+        "rtol": 5e-5,
+        "atol": 1e-5,
+        # 実データ（Wooldridge card）: 説明変数の相関（exper・expersq）と尺度の差で`J`が最適点の
+        # 近くでさらに平坦になり、linearmodelsの最適化は最小値の手前（`J`が本実装より相対8.1e-7
+        # 大きい点）で止まる。実測の最大相対差は係数7.9e-4・信頼区間端点6.7e-3・p値9.6e-3
+        # （p値は2e-4前後の小さい値）。約3倍のマージン。係数・標準誤差の厳密な照合は
+        # `liml_params`（古典的な重み）と本実装の`J`がより小さいこと（テスト本体）で行う。
+        "rtol_card": 3e-2,
+        # LIML（`IVLIML`、古典的な重みのCUE）との照合。閉形式の厳密なオラクルで、本実装の最適化は
+        # この精度まで収束する。
+        "rtol_liml": 1e-8,
+    },
     # --- 独立実装（R等）とのクロスチェック ---
+    # 連続更新GMMのR momentfitとのクロスチェック。momentfitのCUEは最小値まで収束しきらず（Jが
+    # 本実装より大きい）、実測の最大相対差は係数1.9e-4・標準誤差5.6e-5・t値1.7e-4・p値5.8e-4
+    # （いずれもmulti_endog）、Hansen J 3.7e-7。信頼区間の端点（0付近の値）は絶対誤差の下限で比べる。
+    # `rtol`は最大の約5倍のマージン、`atol`は係数の絶対差の実測の最大（約3e-4）の約5倍。
+    "iv_cue_crosscheck": {"rtol": 3e-3, "atol": 1.5e-3},
     # 2SLSのR ivregとの比較。係数・SE・t値・Wu-Hausman統計量・Wald・弱操作変数Fは
     # 相対差1e-10以下（最大: Wu-Hausman統計量9.0e-11、SE・t値1.9e-11）。p値は3.0e-10、
     # Wu-Hausman p値は2.1e-10（裾のSargan・Wu-Hausman p値は相対比較）。信頼区間の端点は
@@ -172,6 +195,9 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # `hac_time`の行順入れ替え不変性と、並べ替えが効いていることの下限
     # （`ols_api`と同じ定義）。実測は不変性の最大差2.1e-17、効果（相対差）の最小9.7e-2
     # （約97倍のマージン）。
+    # 連続更新GMM（`test_iv_cue.py`）の本実装内の一致: 丁度識別のCUEと2SLS（別のアルゴリズム）、
+    # `c_stat()`の`J_e`と`fit()`のHansen J（同じ開始点・同じ最適化の経路）。基本方針の相対`1e-8`。
+    "iv_cue": {"rtol": 1e-8, "atol": 1e-10},
     "iv_api": {
         "atol_hac_time_reorder": 1e-12,
         "min_rel_hac_time_row_order_effect": 1e-3,

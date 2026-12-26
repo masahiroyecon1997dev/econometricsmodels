@@ -539,6 +539,37 @@ PINNED_LISTS = {
         iv_constants.C_STAT_WEIGHTS,
         ["classical", "robust", "hac"],
     ),
+    "iv_cue.CUE_BASELINE_COV_TYPES": (
+        iv_constants.CUE_BASELINE_COV_TYPES,
+        {
+            "classical": ["classical", "hc1"],
+            "robust": ["hc0", "hc1"],
+            "cluster": ["hc1", "cluster"],
+            "hac": ["hc1", "hac"],
+        },
+    ),
+    "iv_cue.CUE_SCENARIOS": (
+        iv_constants.CUE_SCENARIOS,
+        {
+            "heteroskedastic": {"robust": ["hc0", "hc1"]},
+            "autocorrelated": {"hac": ["hac"]},
+            "small_n": {"robust": ["hc1"]},
+            "weak_instruments": {"robust": ["hc1"]},
+            "just_identified": {"robust": ["hc1"]},
+        },
+    ),
+    "iv_cue.CUE_MULTI_ENDOG_SCENARIOS": (
+        iv_constants.CUE_MULTI_ENDOG_SCENARIOS,
+        {"baseline": {"robust": ["hc1"]}},
+    ),
+    "iv_cue.CUE_CARD_WEIGHT_COV_TYPES": (
+        iv_constants.CUE_CARD_WEIGHT_COV_TYPES,
+        {"classical": ["classical"], "robust": ["hc1"]},
+    ),
+    "iv_cue.CUE_MOMENTFIT_EXCLUDED_WEIGHTS": (
+        iv_constants.CUE_MOMENTFIT_EXCLUDED_WEIGHTS,
+        ["classical"],
+    ),
     "iv.STOCK_YOGO_MAX_N_ENDOG": (iv_constants.STOCK_YOGO_MAX_N_ENDOG, 3),
     "iv.STOCK_YOGO_MAX_EXCLUDED": (iv_constants.STOCK_YOGO_MAX_EXCLUDED, 30),
     "ols.WOOLDRIDGE_HAC_CASES": (

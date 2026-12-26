@@ -12,7 +12,7 @@ use engine::iv::common::{
     StockYogoCriticalValues, compute_cragg_donald, compute_effective_f, compute_kleibergen_paap,
 };
 use engine::iv::gmm::{
-    CStatistic, CStatisticTarget, GmmType, WeightType, compute_c_statistic,
+    CStatistic, CStatisticTarget, CueSettings, GmmType, WeightType, compute_c_statistic_with,
     weight_type_for_cov_type,
 };
 use engine::linear::ols::CovType;
@@ -337,13 +337,28 @@ fn checked_names(names: Option<Vec<String>>, argument: &'static str) -> PyResult
     Ok(names)
 }
 
-/// C統計量の重み: GMM（`two_step`・`iterated`）は`gmm_weight_type`の重み、2SLSと1段階GMM
+/// C統計量の重み: GMM（`two_step`・`iterated`・`cue`）は`gmm_weight_type`の重み、2SLSと1段階GMM
 /// （重み行列を持たない）は`cov_type`の系統の重み。
 fn c_statistic_weight(built: &BuiltIvInput) -> PyResult<WeightType> {
     match built.plan.gmm.as_ref().map(|setup| &setup.gmm_type) {
-        Some(GmmType::TwoStep { weight } | GmmType::Iterated { weight, .. }) => Ok(weight.clone()),
+        Some(
+            GmmType::TwoStep { weight }
+            | GmmType::Iterated { weight, .. }
+            | GmmType::Cue { weight, .. },
+        ) => Ok(weight.clone()),
         // 重み行列を持たない（2SLSと1段階GMM）。
         Some(GmmType::OneStep) | None => Ok(weight_type_for_cov_type(built.cov_type()?)),
+    }
+}
+
+/// C統計量をCUEで計算するか: `gmm_type="cue"`のときだけ、`fit()`と同じ`gmm_max_iter`・`gmm_tol`で。
+fn c_statistic_cue(built: &BuiltIvInput) -> Option<CueSettings> {
+    match built.plan.gmm.as_ref().map(|setup| &setup.gmm_type) {
+        Some(GmmType::Cue { max_iter, tol, .. }) => Some(CueSettings {
+            max_iter: *max_iter,
+            tol: *tol,
+        }),
+        _ => None,
     }
 }
 
@@ -426,7 +441,8 @@ pub(super) fn run_c_stat(
         rebuilt.with_built(false, |built| {
             let weight = c_statistic_weight(built)?;
             let c =
-                compute_c_statistic(&built.input, &target, &weight).map_err(iv_error_to_pyerr)?;
+                compute_c_statistic_with(&built.input, &target, &weight, c_statistic_cue(built))
+                    .map_err(iv_error_to_pyerr)?;
             Ok(CStatisticOutput::from_engine(
                 c,
                 tested_endog,

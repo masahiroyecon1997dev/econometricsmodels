@@ -47,6 +47,7 @@ The moment conditions are \(E[z_i \varepsilon_i] = 0\). For a weight matrix \(W\
 | `"one_step"` | \(W = (Z'Z)^{-1}\) only. The point estimate is the 2SLS estimate. |
 | `"two_step"` (default) | Estimate with \(W_0 = (Z'Z)^{-1}\), build \(S\) from its residuals, and re-estimate with \(W = S^{-1}\). |
 | `"iterated"` | Repeat the second step, rebuilding \(S\) from the latest residuals, until every coefficient satisfies \(|\hat\beta_j - \hat\beta_j^{\text{prev}}| \le \max\big(\texttt{gmm\_tol}\cdot|\hat\beta_j^{\text{prev}}|,\ 10^{-8}\big)\), or until `gmm_max_iter` estimations (counting the first) have been run. |
+| `"cue"` | Continuously updated GMM: minimize the Hansen J statistic over the coefficients, \(S\) being rebuilt at every trial value (below). |
 
 \(S\) is the estimated covariance of the moments \(\sum_i z_i\hat\varepsilon_i\), chosen by `gmm_weight_type`:
 
@@ -59,7 +60,26 @@ The moment conditions are \(E[z_i \varepsilon_i] = 0\). For a weight matrix \(W\
 
 The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type`, but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type; its Hansen J statistic (below) is computed with \(S = \hat\sigma^2 Z'Z\), \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\), so it equals the Sargan statistic. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to \(S\).
 
-`converged` and `n_iter` report the outcome: 2SLS has `n_iter = 1`, `"one_step"` and `"two_step"` are always converged with 1 and 2 estimations, and only `"iterated"` can fail to converge. In that case `fit()` raises an error unless `raise_on_non_convergence=False`.
+`converged` and `n_iter` report the outcome: 2SLS has `n_iter = 1`, `"one_step"` and `"two_step"` are always converged with 1 and 2 estimations, and only `"iterated"` and `"cue"` can fail to converge. In that case `fit()` raises an error unless `raise_on_non_convergence=False`.
+
+#### Continuously updated GMM: `gmm_type="cue"`
+
+Two-step GMM builds \(S\) from the first-step residuals and then treats it as fixed. The continuously updated estimator (CUE; Hansen, Heaton and Yaron, 1996) lets \(S\) depend on the coefficients and minimizes the Hansen J statistic itself:
+
+\[
+\hat\beta_{\text{CUE}} = \arg\min_\beta\ J(\beta),\qquad
+J(\beta) = m(\beta)'\,S(\beta)^{-1}\,m(\beta),\qquad m(\beta) = Z'(y - X\beta),
+\]
+
+where \(S(\beta)\) is the covariance of the moments \(z_i(y_i - x_i'\beta)\) of the chosen `gmm_weight_type`, built as above (no centering, no small-sample factor, and for `"hac"` the lags and the time order fixed beforehand). \(J\) is a sum, not divided by \(n\), like the Hansen J statistic. With the classical weight \(S(\beta) = \hat\sigma^2(\beta) Z'Z\), and the CUE equals the LIML estimator.
+
+- **What it is for.** The finite-sample bias of two-step GMM, and the tendency of its Hansen J test to reject a valid model too often when there are many instruments or a robust weight matrix, are linked to estimating \(S\) at a first-step estimate (Hansen, Heaton and Yaron, 1996; Newey and Windmeijer, 2009). The CUE does not use a first-step estimate. If the J test of a two-step fit rejects, it is worth comparing it with the one of `gmm_type="cue"`.
+- **Computation.** The minimization starts from the two-step estimate with the same weight type, and uses an analytic gradient. \(J\) is not convex, so the result is a local minimum found from that starting point; no global search is made.
+- **Covariance and diagnostics.** `cov_params` is the general sandwich of [GMM covariance](#gmm), evaluated at \(\hat\beta_{\text{CUE}}\) with \(W = S(\hat\beta_{\text{CUE}})^{-1}\); `cov_type` works as for the other types. The Hansen J statistic is \(J(\hat\beta_{\text{CUE}})\), with \(l - k\) degrees of freedom. `windmeijer=True` is not allowed, because the CUE does not have the dependence on a first-step estimate that the correction accounts for.
+- **Convergence.** `gmm_max_iter` is the maximum number of optimizer iterations and `gmm_tol` the tolerance. The fit has converged when the last optimizer step changes every coefficient by less than the tolerance (as for `"iterated"`) **and** the Newton step from the final point is shorter than `gmm_tol` in units of the standard errors. With \(R'R = \hat G'\hat G\), where \(\hat G = \tilde Z'X\) is built from the two-step weight, the step length is \(\tfrac12\|R^{-\prime}\nabla_\beta J\|\), which does not depend on \(n\) or on the units of \(y\) and \(X\). The gradient condition is needed because \(J\) is flat near its minimum, where a small step does not mean that the minimum has been reached. If the optimizer fails before that (for example because \(S(\beta)\) is singular at a trial value), the best point found is returned with `converged=False`; `n_iter` is the number of optimizer iterations.
+- **Exactly identified models.** The moments can then be set to zero, so the estimate is the 2SLS estimate whatever the weight. No optimization is run: `n_iter = 2`, `converged=True`, and there is no Hansen J statistic.
+
+References: Hansen, Heaton and Yaron (1996), "Finite-sample properties of some alternative GMM estimators", Journal of Business & Economic Statistics 14(3); Newey and Windmeijer (2009), "Generalized method of moments with many weak moment conditions", Econometrica 77(3).
 
 ## Covariance of the coefficients: `cov_type`
 
@@ -122,7 +142,7 @@ D_j = -V_2\,G'W\,\frac{\partial S(\hat\beta_1)}{\partial\beta_j}\,W\,Z'\hat\vare
 
 The leading term \(V_2\) is built from \(S(\hat\beta_1)\), whereas the uncorrected sandwich above uses \(\hat\Omega\) from the second-step residuals, so the two differ even apart from the correction terms when the model is overidentified. When it is just identified, \(D = 0\) and the corrected covariance equals the uncorrected one.
 
-`windmeijer=True` requires `estimator="gmm"`, `gmm_type="two_step"`, and `gmm_weight_type` of `"robust"`, `"cluster"` or `"hac"`. With `"classical"`, \(S(\beta)\) changes only by a scalar and the correction is identically zero. `cov_type` has to match the weight: `"hc0"` or `"hc1"` for `"robust"`, `"cluster"` for `"cluster"`, `"hac"` for `"hac"`, with the same `cluster`, `hac_lags` and `hac_time`. `"hc2"`, `"hc3"` and `"classical"` are not a weight matrix of this form. `"one_step"` has no second step, and `"iterated"` does not have the dependence on a single first-step estimate that the correction accounts for. Otherwise `fit()` raises a `ValidationError`.
+`windmeijer=True` requires `estimator="gmm"`, `gmm_type="two_step"`, and `gmm_weight_type` of `"robust"`, `"cluster"` or `"hac"`. With `"classical"`, \(S(\beta)\) changes only by a scalar and the correction is identically zero. `cov_type` has to match the weight: `"hc0"` or `"hc1"` for `"robust"`, `"cluster"` for `"cluster"`, `"hac"` for `"hac"`, with the same `cluster`, `hac_lags` and `hac_time`. `"hc2"`, `"hc3"` and `"classical"` are not a weight matrix of this form. `"one_step"` has no second step, and `"iterated"` and `"cue"` do not have the dependence on a single first-step estimate that the correction accounts for. Otherwise `fit()` raises a `ValidationError`.
 
 Reference: Windmeijer (2005), "A finite sample correction for the variance of linear efficient two-step GMM estimators", Journal of Econometrics 126(1).
 
@@ -188,6 +208,8 @@ For 2SLS with a `cov_type` other than `"classical"`, the statistic is computed i
 3. Compute the GMM estimate \(\hat\beta_S = (X'Z S^{-1} Z'X)^{-1} X'Z S^{-1} Z'y\), its residuals \(\hat\varepsilon = y - X\hat\beta_S\), and the statistic \(J = (Z'\hat\varepsilon)' S^{-1} (Z'\hat\varepsilon)\), not divided by \(n\).
 
 The result equals the Hansen J of the two-step GMM estimator with the same weight type.
+
+The Hansen J test of a two-step fit can reject a valid model too often when there are many instruments or a robust weight matrix; `gmm_type="cue"` is [an alternative](#continuously-updated-gmm-gmm_typecue) that does not estimate \(S\) at a first-step estimate.
 
 Three details:
 
@@ -296,10 +318,10 @@ where \(Z_{2B}\) are the \(m_B\) tested instruments. The structural equation is 
 
 | Fit | Weight of \(S_e\) |
 |---|---|
-| `estimator="gmm"`, `gmm_type` `"two_step"` or `"iterated"` | `gmm_weight_type` (with `cluster`, `hac_lags`, `hac_time`) |
+| `estimator="gmm"`, `gmm_type` `"two_step"`, `"iterated"` or `"cue"` | `gmm_weight_type` (with `cluster`, `hac_lags`, `hac_time`) |
 | `estimator="2sls"`, or `gmm_type="one_step"` (which has no weight matrix) | the weight of the same kind as `cov_type`: classical for `"classical"`, robust for `"hc0"` to `"hc3"` (without a small-sample correction), HAC for `"hac"`, cluster for `"cluster"` |
 
-The statistic does not depend on `gmm_max_iter` or `gmm_tol`. A fit with `gmm_type="two_step"` or `"iterated"` does not depend on `cov_type` either. A model fitted with `gmm_type="one_step"` gets the two-step statistic, with the weight taken from `cov_type` as in the table. With a classical weight, \(C\) is a difference of Sargan statistics that share one error variance estimate. The residuals are never centered when estimating \(\hat\sigma^2\) (as in the Hansen J statistic of `fit()`); with a constant in the model their mean is zero anyway.
+The statistic does not depend on `gmm_max_iter` or `gmm_tol`, except with `gmm_type="cue"`. A fit with `gmm_type="two_step"` or `"iterated"` does not depend on `cov_type` either. With `gmm_type="cue"`, both \(J_e\) and \(J_c\) are CUE minima (the continuously updated estimator above, with `gmm_max_iter` and `gmm_tol` of the fit), and \(S_c(\beta)\) is the sub-matrix of \(S_e(\beta)\) at every \(\beta\), so \(J_e(\beta) \ge J_c(\beta)\) everywhere and \(C\) is still never negative. If a minimization does not converge, the statistic is not defined and `c_stat()` raises an error. A model fitted with `gmm_type="one_step"` gets the two-step statistic, with the weight taken from `cov_type` as in the table. With a classical weight, \(C\) is a difference of Sargan statistics that share one error variance estimate. The residuals are never centered when estimating \(\hat\sigma^2\) (as in the Hansen J statistic of `fit()`); with a constant in the model their mean is zero anyway.
 
 The tested moment conditions must leave the model identified: at least as many excluded instruments as endogenous variables must remain in \(Z_c\). The statistic is not defined when a matrix it needs is singular: the instruments are collinear, the structural equation fits perfectly, or \(S_e\) has too little rank. An example of the last case is a cluster weight with fewer clusters than the \(k_1 + k_{2B} + m\) columns of \(Z_{\mathrm{full}}\), which can happen although the fit itself succeeds.
 

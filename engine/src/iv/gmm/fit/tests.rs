@@ -2,6 +2,7 @@
 //!
 //! - `basic.rs`: 基本挙動（既知の係数の復元・適合度・getter・成功する完全適合や定数のyなど）
 //! - `validation.rs`: 入力検証・エラー返却（完全適合・定数のyをエラーとして返すものを含む）・検証順序
+//! - `cue.rs`: 連続更新GMM（`GmmType::Cue`。Hansen J・収束・丁度識別・検証・Windmeijerとの排他）
 //! - `iteration.rs`: 反復GMM（`gmm_type`・`gmm_max_iter`・`gmm_tol`・収束・非収束）
 //! - `weight_validation.rs`: 重み行列の入力検証・エラー返却・クラスター数の境界（受理する側を含む）
 //! - `weight_robust_hac.rs`: ロバスト重み・HAC重み（ラグの解決・時間順序・手計算との照合）
@@ -20,6 +21,7 @@ use crate::linear::ols::CovType;
 use crate::shared::group_codes::GroupCodes;
 
 mod basic;
+mod cue;
 mod iteration;
 mod proptests;
 mod validation;

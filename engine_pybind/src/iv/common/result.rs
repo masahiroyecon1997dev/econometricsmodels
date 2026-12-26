@@ -83,12 +83,13 @@ pub struct IVResult {
     /// Whether GMM iteration converged (`estimator="gmm"` only). Always `true` for
     /// `estimator="2sls"` (2SLS is a closed-form, non-iterative estimator, so convergence is
     /// trivially satisfied). Also always `true` for `gmm_type="one_step"`/`"two_step"` —
-    /// convergence is only actually checked for `gmm_type="iterated"`.
+    /// convergence is only actually checked for `gmm_type="iterated"` and `"cue"`.
     #[pyo3(get)]
     pub converged: bool,
     /// Number of GMM estimations actually run, counting the initial estimate
     /// (`estimator="gmm"` only): 1 for "one_step", 2 for "two_step", at most `gmm_max_iter`
-    /// for "iterated". Always `1` for `estimator="2sls"`.
+    /// for "iterated". For "cue", the number of optimizer iterations (2 when exactly
+    /// identified, where no optimization is run). Always `1` for `estimator="2sls"`.
     #[pyo3(get)]
     pub n_iter: i64,
     /// Standard error type actually used (echoes `IVOptions.cov_type`, normalized to
@@ -97,14 +98,14 @@ pub struct IVResult {
     pub cov_type: String,
     /// Number of HAC (Newey-West) lags actually used: the explicit `hac_lags` if given,
     /// otherwise the value chosen automatically, `floor(4 * (n / 100) ^ (2 / 9))`. `Some` when
-    /// `cov_type="hac"` or, with `estimator="gmm"` and `gmm_type` `"two_step"`/`"iterated"`,
+    /// `cov_type="hac"` or, with `estimator="gmm"` and `gmm_type` `"two_step"`/`"iterated"`/`"cue"`,
     /// `gmm_weight_type="hac"` (both share `hac_lags`, so the value is the same); `None`
     /// otherwise.
     #[pyo3(get)]
     pub hac_lags_used: Option<i64>,
     /// Number of clusters `G` actually used: `Some` when `cov_type="cluster"` (the p-values and
     /// confidence intervals then use `G - 1` degrees of freedom) or, with `estimator="gmm"` and
-    /// `gmm_type` `"two_step"`/`"iterated"`, `gmm_weight_type="cluster"` (both share `cluster`,
+    /// `gmm_type` `"two_step"`/`"iterated"`/`"cue"`, `gmm_weight_type="cluster"` (both share `cluster`,
     /// so the value is the same); `None` otherwise.
     #[pyo3(get)]
     pub n_clusters: Option<i64>,
@@ -125,7 +126,7 @@ pub struct IVResult {
     #[pyo3(get)]
     pub gmm_weight_type: Option<String>,
     /// GMM estimation type actually used (echoes `IVOptions.gmm_type`, normalized to
-    /// lowercase): `"one_step"`, `"two_step"` or `"iterated"`. `None` for `estimator="2sls"`.
+    /// lowercase): `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None` for `estimator="2sls"`.
     #[pyo3(get)]
     pub gmm_type: Option<String>,
     /// Whether the Windmeijer (2005) correction was applied to `cov_params` (echoes

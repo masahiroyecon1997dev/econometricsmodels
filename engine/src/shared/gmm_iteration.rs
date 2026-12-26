@@ -8,6 +8,7 @@
 use faer::Mat;
 
 use super::gmm::{GmmSolution, WhitenedInstruments, gmm_solve};
+use super::gmm_cue::{CueModel, gmm_cue_refine};
 use super::gmm_weight::{WeightType, moment_covariance, moment_factor_rows};
 use crate::shared::covariance::{resolve_hac_lags, time_ordering};
 use crate::shared::error::CommonError;
@@ -32,16 +33,24 @@ pub enum GmmType {
         max_iter: i64,
         tol: f64,
     },
+    /// 連続更新GMM（CUE）。2段階GMMの解を開始点に、`J(β) = m(β)'S(β)⁻¹m(β)`を`β`について最小化する
+    /// （`shared/gmm_cue.rs`）。`max_iter`はオプティマイザの反復の上限（`Iterated`と同じ範囲）、`tol`は
+    /// 収束判定の閾値。
+    Cue {
+        weight: WeightType,
+        max_iter: i64,
+        tol: f64,
+    },
 }
 
 impl GmmType {
-    /// `Iterated`の`max_iter`・`tol`が範囲内かを検証する（他の方式は検証するものが無い）。
+    /// `Iterated`・`Cue`の`max_iter`・`tol`が範囲内かを検証する（他の方式は検証するものが無い）。
     ///
     /// # Errors
     /// - `max_iter`が`GMM_MAX_ITER_MIN`未満または`MAX_ITER_LIMIT`超: `CommonError::InvalidGmmMaxIter`
     /// - `tol`が正の有限値でない: `CommonError::InvalidGmmTol`
     pub(crate) fn validate(&self) -> Result<(), CommonError> {
-        if let Self::Iterated { max_iter, tol, .. } = self {
+        if let Self::Iterated { max_iter, tol, .. } | Self::Cue { max_iter, tol, .. } = self {
             if !(GMM_MAX_ITER_MIN..=MAX_ITER_LIMIT).contains(max_iter) {
                 return Err(CommonError::InvalidGmmMaxIter {
                     max_iter: *max_iter,
@@ -58,7 +67,9 @@ impl GmmType {
     pub(crate) fn weight_type(&self) -> Option<&WeightType> {
         match self {
             Self::OneStep => None,
-            Self::TwoStep { weight } | Self::Iterated { weight, .. } => Some(weight),
+            Self::TwoStep { weight } | Self::Iterated { weight, .. } | Self::Cue { weight, .. } => {
+                Some(weight)
+            }
         }
     }
 }
@@ -161,11 +172,12 @@ pub(crate) fn gmm_iterate(
     // `Iterated`以外は収束判定自体を行わないため常にtrue。`Iterated`は
     // ループ内で実際に収束条件を満たした場合のみtrueに更新する（`max_iter>=3`のため
     // 比較対象となる前回推定値は必ず存在する）。
-    let mut converged = !matches!(gmm_type, GmmType::Iterated { .. });
+    let mut converged = !matches!(gmm_type, GmmType::Iterated { .. } | GmmType::Cue { .. });
     let mut hac_lags_used: Option<usize> = None;
     let (max_steps, tol): (i64, Option<f64>) = match gmm_type {
         GmmType::OneStep => (1, None),
-        GmmType::TwoStep { .. } => (2, None),
+        // `Cue`は2段階GMMの解を開始点にする（最適化は下で行う）。
+        GmmType::TwoStep { .. } | GmmType::Cue { .. } => (2, None),
         GmmType::Iterated { max_iter, tol, .. } => (*max_iter, Some(*tol)),
     };
 
@@ -213,6 +225,28 @@ pub(crate) fn gmm_iterate(
                 converged = true;
                 break;
             }
+        }
+
+        if let GmmType::Cue { max_iter, tol, .. } = gmm_type {
+            let model = CueModel {
+                weight_type,
+                cluster: weight_cluster_codes,
+                hac: hac_precomputed.as_ref(),
+                z,
+                x,
+                y,
+                ztz,
+            };
+            let two_step = GmmIteration {
+                beta,
+                solution,
+                residuals,
+                s_used,
+                n_iter,
+                converged,
+                hac_lags_used,
+            };
+            return gmm_cue_refine(&model, two_step, *max_iter, *tol);
         }
     }
 
@@ -312,7 +346,7 @@ pub(crate) fn gmm_reweighted_step(
 /// 小さくしても係数がゼロ付近だと床だけで収束と判定されるのを防ぐため。全係数がこの条件を満たして初めて
 /// 収束とする（ベクトルノルムの比ではなくelementwise maxを取る設計、いずれか1つの係数が
 /// 収束していない状態を見逃さないため）。
-fn gmm_coefficients_converged(prev: &Mat<f64>, next: &Mat<f64>, rtol: f64) -> bool {
+pub(crate) fn gmm_coefficients_converged(prev: &Mat<f64>, next: &Mat<f64>, rtol: f64) -> bool {
     let k = prev.nrows();
     let atol = rtol.min(GMM_CONVERGENCE_ATOL);
     (0..k).all(|i| {

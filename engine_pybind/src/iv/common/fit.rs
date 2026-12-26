@@ -34,7 +34,7 @@ use super::result::{FirstStageResult, IVResult};
 /// 上の第一段階の残差を渡して、補助回帰のために第一段階を二重に回さない。
 ///
 /// # Errors
-/// - `confidence_level`が`(0, 1)`の範囲外、または`gmm_type="iterated"`で`gmm_max_iter`・`gmm_tol`が
+/// - `confidence_level`が`(0, 1)`の範囲外、または`gmm_type`が`"iterated"`・`"cue"`で`gmm_max_iter`・`gmm_tol`が
 ///   範囲外: `ValidationError`（`validate_iv_fit_inputs`。この順に、他のどの検査より先に行う）
 /// - 観測数が構造方程式の係数の数以下、または第一段階の回帰変数の数以下:
 ///   `ValidationError`（`validate_iv_fit_inputs`、`compute_first_stage`より前）

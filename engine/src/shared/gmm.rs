@@ -43,6 +43,11 @@ pub(crate) struct WhitenedInstruments {
 }
 
 impl WhitenedInstruments {
+    /// 白色化した操作変数`Z̃ = Z L⁻ᵀ`（n×l）。`gmm_solve`に渡す前に、モーメント`Z̃'ê`を読むために使う。
+    pub(crate) fn z_tilde(&self) -> &Mat<f64> {
+        &self.z_tilde
+    }
+
     /// 重み`S = Z'Z`（初期推定。`W₀ = (Z'Z)⁻¹`）の白色化。`Z = Q_ZR_Z`のQR分解から`Z̃ = Q_Z`、
     /// `L = R_Zᵀ`を取る（`Z'Z`を作って分解しない。`Z`の条件数の2乗で精度を失わない）。
     /// 操作変数の列のランク落ち・悪条件は、設計行列と同じ判定（`OrthonormalDesign::new_checked`。
@@ -199,6 +204,15 @@ impl GmmSolution {
         self
     }
 
+    /// 係数を`beta`（k×1）に置き換える（直交座標は`b̃ = Rβ`）。`Ĝ = Z̃'X`の分解（共分散・Waldの
+    /// 座標）は変わらないので、点推定が`β̂(S)`ではなく別の最適化（CUE）で決まる解を、同じ`S`の
+    /// 白色化に載せて返すために使う。
+    pub(crate) fn with_coefficients(mut self, beta: Mat<f64>) -> Self {
+        self.coordinates = self.design.r_factor() * &beta;
+        self.beta = beta;
+        self
+    }
+
     /// Hansen J統計量 `J = (Z'ê)'S_used⁻¹(Z'ê) = ‖Z̃'ê‖²/c`（`n`で割らない）。白色化した空間の
     /// 内積なので、`S`を作って分解しない。`extra_scale`は`S_used`にさらに掛ける倍率（FEの吸収した効果の
     /// 自由度の補正。`S`が`extra_scale`倍なら`J`は`1/extra_scale`倍）。
@@ -236,6 +250,12 @@ impl GmmSolution {
     /// 係数`β̂`（k×1）。
     pub(crate) fn beta(&self) -> &Mat<f64> {
         &self.beta
+    }
+
+    /// `Ĝ = Z̃'X = QR`の上三角の因子`R`（k×k）。`R'R = X'ZS⁻¹Z'X`で、係数の分散は`R⁻¹R⁻ᵀ`（効率的
+    /// GMMのとき）。連続更新GMMが、`R(β − β̂)`を最適化の変数にして条件を整えるために使う。
+    pub(crate) fn r_factor(&self) -> &Mat<f64> {
+        self.design.r_factor()
     }
 
     /// 白色化した操作変数`Z̃ = Z L⁻ᵀ`（n×l）。`Ω̂`の組み立ては、`Z`の代わりにこれを渡す

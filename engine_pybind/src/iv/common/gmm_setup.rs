@@ -93,17 +93,26 @@ pub(super) fn resolve_gmm_setup(
             gmm_type_name,
             weight_type_name: Some(weight_type_name),
         }),
-        GmmKind::Iterated => {
+        GmmKind::Iterated | GmmKind::Cue => {
             let weight = resolve_weight_type(df, options, values.weight)?;
             // 範囲（負値を含む）の検査はengineの`fit`が行う。
             let max_iter = options.gmm_max_iter.unwrap_or(DEFAULT_GMM_MAX_ITER);
             let tol = options.gmm_tol.unwrap_or(DEFAULT_GMM_TOL);
-            Ok(GmmSetup {
-                gmm_type: GmmType::Iterated {
+            let gmm_type = if values.gmm_type == GmmKind::Cue {
+                GmmType::Cue {
                     weight,
                     max_iter,
                     tol,
-                },
+                }
+            } else {
+                GmmType::Iterated {
+                    weight,
+                    max_iter,
+                    tol,
+                }
+            };
+            Ok(GmmSetup {
+                gmm_type,
                 gmm_type_name,
                 weight_type_name: Some(weight_type_name),
             })
@@ -135,6 +144,46 @@ mod tests {
             WeightType::Hac {
                 lags: Some(1),
                 time_order: vec![2.0, 0.0, 3.0, 1.0],
+            }
+        );
+    }
+
+    /// `gmm_type="cue"`は重みと、`iterated`と同じ実効既定値（`gmm_max_iter=100`・`gmm_tol=1e-6`）の
+    /// `GmmType::Cue`になり、指定した値はそのまま渡る。
+    #[test]
+    fn resolve_gmm_setup_builds_cue_with_defaults_and_explicit_values() {
+        use super::super::option_values::{check_iv_options, parse_iv_option_values};
+
+        let df = df!("t" => [1.0, 2.0, 3.0]).unwrap();
+        let mut options = default_options();
+        options.estimator = "gmm".to_string();
+        options.gmm_type = Some("cue".to_string());
+        options.gmm_weight_type = Some("robust".to_string());
+        let values = parse_iv_option_values(&options).unwrap();
+        check_iv_options(&options, &values).unwrap();
+        let setup = resolve_gmm_setup(&df, &options, &values).unwrap();
+        assert_eq!(
+            setup.gmm_type,
+            GmmType::Cue {
+                weight: WeightType::Robust,
+                max_iter: DEFAULT_GMM_MAX_ITER,
+                tol: DEFAULT_GMM_TOL,
+            }
+        );
+        assert_eq!(setup.gmm_type_name, "cue");
+        assert_eq!(setup.weight_type_name.as_deref(), Some("robust"));
+
+        options.gmm_max_iter = Some(7);
+        options.gmm_tol = Some(1e-9);
+        let values = parse_iv_option_values(&options).unwrap();
+        check_iv_options(&options, &values).unwrap();
+        let setup = resolve_gmm_setup(&df, &options, &values).unwrap();
+        assert_eq!(
+            setup.gmm_type,
+            GmmType::Cue {
+                weight: WeightType::Robust,
+                max_iter: 7,
+                tol: 1e-9,
             }
         );
     }

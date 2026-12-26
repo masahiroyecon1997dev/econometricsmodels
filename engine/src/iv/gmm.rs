@@ -87,7 +87,8 @@ mod windmeijer;
 pub use crate::shared::gmm_iteration::GmmType;
 pub use crate::shared::gmm_weight::WeightType;
 pub use c_statistic::{
-    CStatistic, CStatisticTarget, compute_c_statistic, weight_type_for_cov_type,
+    CStatistic, CStatisticTarget, CueSettings, compute_c_statistic, compute_c_statistic_with,
+    weight_type_for_cov_type,
 };
 
 /// GMMの点推定結果・標準誤差・検定統計量（モジュール冒頭のdocコメント
@@ -299,16 +300,18 @@ impl GmmEstimator {
     pub fn weight_type(&self) -> Option<&WeightType> {
         match &self.gmm_type {
             GmmType::OneStep => None,
-            GmmType::TwoStep { weight } | GmmType::Iterated { weight, .. } => Some(weight),
+            GmmType::TwoStep { weight }
+            | GmmType::Iterated { weight, .. }
+            | GmmType::Cue { weight, .. } => Some(weight),
         }
     }
 
-    /// 実際に実行した推定回数（初回推定を含む）。
+    /// 実際に実行した推定回数（初回推定を含む）。`Cue`はオプティマイザの反復回数。
     pub fn n_iter(&self) -> i64 {
         self.n_iter
     }
 
-    /// 収束したかどうか。`Iterated`以外は常に`true`
+    /// 収束したかどうか。`Iterated`・`Cue`以外は常に`true`
     /// （`fit()`のdocコメント「収束条件」参照）。
     pub fn converged(&self) -> bool {
         self.converged

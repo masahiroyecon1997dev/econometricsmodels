@@ -31,7 +31,7 @@ print(result.std_errors)  # {"const": ..., "endog1": ...}
 print(result.r_squared)
 ```
 
-`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, or `"iterated"`) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type`; the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors. `augment()` therefore appends only the `"residuals"` column (the structural residuals) to the data passed to `fit()`.
+`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, `"iterated"`, or `"cue"`, the continuously updated estimator, which minimizes the Hansen J statistic itself and does not rely on a first-step estimate of the weight matrix) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type`; the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors. `augment()` therefore appends only the `"residuals"` column (the structural residuals) to the data passed to `fit()`.
 
 ## 2SLS and GMM
 
@@ -200,7 +200,7 @@ print(c.statistic, c.p_value, c.j_with_tested, c.j_without_tested)
 
 **Covariance of the moment conditions.** It depends on how the model was fitted:
 
-- `estimator="gmm"` with `gmm_type` `"two_step"` or `"iterated"`: it follows `gmm_weight_type`.
+- `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or `"cue"`: it follows `gmm_weight_type`.
 - 2SLS, and `gmm_type="one_step"` (which has no weight matrix): it is the weight of the same kind as `cov_type`.
 
 The statistic is always computed by two-step GMM, also for a model fitted with `gmm_type="one_step"`.

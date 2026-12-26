@@ -83,7 +83,10 @@ cov_type <- tolower(args[4])
 cluster_col <- if (args[5] == "NA") NA_character_ else args[5]
 hac_lag <- if (args[6] == "NA") NA_integer_ else as.integer(args[6])
 # 7番目の引数（省略可）: 推定方式。`twostep`（既定。省略時と同じ）・`onestep`・`iterated:<回数>`
-# （初期推定を数えた推定の回数）。1段階・反復は固定効果つきGMM（`FEIV`）のクロスチェックで使う。
+# （初期推定を数えた推定の回数）・`cue`（連続更新GMM）。1段階・反復は固定効果つきGMM（`FEIV`）の
+# クロスチェックで使う。`cue`は`gmmFit(type = "cue", initW = "tsls")`（`centeredVcov = FALSE`は
+# モデルに設定済み。既定のTRUEは中心化したモーメントで`S`を作り、本実装と`J`が一致しない）で、
+# Hansen Jと共分散の重みは`β̂`で作った`S`（`evalWeights(model, β̂, "optimal")`）。切片ありだけ使う。
 gmm_type <- if (length(args) >= 7) tolower(args[7]) else "twostep"
 
 # check.names=FALSE: Python側で書き出した列名をそのまま使う（run_ivreg.Rと同じ理由）。
@@ -141,7 +144,11 @@ if (has_intercept) {
 }
 
 # 推定とHansen J用の重み（ヘッダコメント1.・2.・4.・8.参照）。
-if (gmm_type != "twostep") {
+if (gmm_type == "cue") {
+  if (!has_intercept) stop("cue is only used with an intercept")
+  fit <- gmmFit(model, type = "cue", initW = "tsls")
+  w_obj <- evalWeights(model, coef(fit), "optimal")
+} else if (gmm_type != "twostep") {
   # 1段階・反復。重みの作り方は2段階目と同じで、その重みを作る残差だけ、直前の推定のものにする。
   # 反復は、初期推定（重み`(Z'Z/n)^-1`）から`回数 - 1`回、重みを作り直して再推定する。
   # Hansen Jは、最終推定に使った重みで作る。`onestep`は重み`(Z'Z/n)^-1`で推定するが、Jは

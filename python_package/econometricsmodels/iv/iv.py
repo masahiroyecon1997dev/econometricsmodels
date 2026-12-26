@@ -125,7 +125,7 @@ class IV:
                 chosen `estimator`/`gmm_type`/`cov_type` does not
                 use (e.g. `cluster` without `cov_type="cluster"`,
                 `gmm_max_iter` with a `gmm_type` other than
-                `"iterated"`, or `windmeijer=True` unless
+                `"iterated"` or `"cue"`, or `windmeijer=True` unless
                 `estimator="gmm"`, `gmm_type="two_step"` and a robust,
                 cluster or hac `gmm_weight_type`; also `windmeijer=True`
                 with a `cov_type` that does not match that weight),
@@ -336,9 +336,10 @@ class IVResults:
     def converged(self) -> bool:
         """Whether the estimation converged.
 
-        Only `gmm_type="iterated"` can fail to converge. The value is
-        always `True` for `"one_step"`, `"two_step"` and
-        `estimator="2sls"`, which do not iterate.
+        Only `gmm_type="iterated"` and `"cue"` can fail to converge. The
+        value is always `True` for `"one_step"`, `"two_step"` and
+        `estimator="2sls"`, which do not iterate, and for `"cue"` with an
+        exactly identified model, where no optimization is run.
         """
         return self._raw.converged
 
@@ -346,7 +347,9 @@ class IVResults:
     def n_iter(self) -> int:
         """Number of estimations run, counting the initial one: `1` for
         `estimator="2sls"` and `gmm_type="one_step"`, `2` for
-        `"two_step"`, and at most `gmm_max_iter` for `"iterated"`."""
+        `"two_step"`, and at most `gmm_max_iter` for `"iterated"`. For
+        `"cue"` it is the number of optimizer iterations (`2` when
+        exactly identified)."""
         return self._raw.n_iter
 
     @property
@@ -370,8 +373,8 @@ class IVResults:
         """Number of HAC (Newey-West) lags actually used: the explicit
         `hac_lags` if given, otherwise the value chosen automatically,
         `floor(4 * (n / 100) ** (2 / 9))`. Set when `cov_type="hac"` or,
-        for `estimator="gmm"` with `gmm_type` `"two_step"` or
-        `"iterated"`, `gmm_weight_type="hac"` (both share `hac_lags`, so
+        for `estimator="gmm"` with `gmm_type` `"two_step"`,
+        `"iterated"` or `"cue"`, `gmm_weight_type="hac"` (both share `hac_lags`, so
         the value is the same); `None` otherwise."""
         return self._raw.hac_lags_used
 
@@ -380,8 +383,8 @@ class IVResults:
         """Number of clusters `G` actually used. Set when
         `cov_type="cluster"` (then `stat_df` is `G - 1` for
         `estimator="2sls"`) or, for
-        `estimator="gmm"` with `gmm_type` `"two_step"` or `"iterated"`,
-        `gmm_weight_type="cluster"` (both share `cluster`, so the value is
+        `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or
+        `"cue"`, `gmm_weight_type="cluster"` (both share `cluster`, so the value is
         the same); `None` otherwise."""
         return self._raw.n_clusters
 
@@ -412,9 +415,9 @@ class IVResults:
     @property
     def gmm_type(
         self,
-    ) -> Literal["one_step", "two_step", "iterated"] | None:
+    ) -> Literal["one_step", "two_step", "iterated", "cue"] | None:
         """GMM estimation type actually used (normalized to
-        lowercase): `"one_step"`, `"two_step"` or `"iterated"`. `None`
+        lowercase): `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None`
         for `estimator="2sls"`."""
         return self._raw.gmm_type
 
@@ -791,8 +794,8 @@ class IVResults:
 
         Where that covariance comes from depends on the fit:
 
-        - `estimator="gmm"` with `gmm_type` `"two_step"` or `"iterated"`:
-          `gmm_weight_type` (grouped by `cluster` for the cluster weight,
+        - `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or
+          `"cue"`: `gmm_weight_type` (grouped by `cluster` for the cluster weight,
           and using `hac_lags` and `hac_time` for the HAC weight).
         - 2SLS, and `gmm_type="one_step"`: the covariance of the same kind
           as `cov_type` (`"classical"`; `"hc0"` to `"hc3"` as a robust

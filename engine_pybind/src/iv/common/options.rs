@@ -21,7 +21,7 @@ use pyo3::prelude::*;
 ///   `"hac"` also `hac_time` (required) and `hac_lags`.
 /// - GMM only: `gmm_type`, `gmm_weight_type` (the weight matrix of the point
 ///   estimate, with the same `cluster`, `hac_time` and `hac_lags` fields).
-/// - GMM, `gmm_type="iterated"` only: `gmm_max_iter`, `gmm_tol`,
+/// - GMM, `gmm_type="iterated"` or `"cue"` only: `gmm_max_iter`, `gmm_tol`,
 ///   `raise_on_non_convergence`.
 /// - GMM, `gmm_type="two_step"` only: `windmeijer` (the Windmeijer 2005
 ///   correction of the standard errors).
@@ -85,7 +85,13 @@ pub struct IVOptions {
     pub hac_time: Option<String>,
 
     /// GMM estimation type: "one_step" (weight matrix `(Z'Z)^-1` only), "two_step"
-    /// (efficient two-step GMM), or "iterated" (repeat until convergence).
+    /// (efficient two-step GMM), "iterated" (repeat until convergence), or "cue"
+    /// (continuously updated GMM: minimize the Hansen J statistic itself over the
+    /// coefficients, starting from the two-step estimate; the weight matrix is updated at
+    /// every trial coefficient, which reduces the finite-sample bias of two-step GMM and the
+    /// over-rejection of the Hansen J test; the objective is not convex, so the result is
+    /// the local minimum found from the two-step estimate and no global search is made; with
+    /// an exactly identified model it equals the 2SLS estimate).
     /// Case-insensitive. `None` (default) means "two_step" for `estimator="gmm"`.
     /// Specifying it with `estimator="2sls"` raises `ValidationError`.
     #[pyo3(get)]
@@ -94,7 +100,7 @@ pub struct IVOptions {
     /// Weight matrix used for GMM point estimation: one of "classical" (homoskedastic),
     /// "robust" (heteroskedasticity-robust), "cluster", "hac" (Newey-West). Same vocabulary
     /// as `cov_type`. Case-insensitive. `None` (default) means "classical" for
-    /// `gmm_type="two_step"`/`"iterated"`. Specifying it with `estimator="2sls"` or
+    /// `gmm_type="two_step"`/`"iterated"`/`"cue"`. Specifying it with `estimator="2sls"` or
     /// `gmm_type="one_step"` (which does not use a weight matrix) raises `ValidationError`.
     /// "cluster"/"hac" draw from the same `cluster`/`hac_lags`/`hac_time` fields as
     /// `cov_type` (there are no separate fields for GMM).
@@ -102,21 +108,25 @@ pub struct IVOptions {
     pub gmm_weight_type: Option<String>,
 
     /// Maximum number of GMM estimations for `gmm_type="iterated"`, counting the initial
-    /// estimate; an integer from 3 to 10,000 (use `gmm_type="two_step"` for two steps).
-    /// `None` (default) means 100. Specifying it with any other `gmm_type` or with
-    /// `estimator="2sls"` raises `ValidationError`.
+    /// estimate, or maximum number of optimizer iterations for `gmm_type="cue"`; an integer
+    /// from 3 to 10,000 (use `gmm_type="two_step"` for two steps). `None` (default) means
+    /// 100. Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
+    /// `ValidationError`.
     #[pyo3(get)]
     pub gmm_max_iter: Option<i64>,
 
     /// Convergence tolerance for `gmm_type="iterated"`: iteration stops once every
     /// coefficient changes by less than this relative to its previous value (with an absolute
-    /// floor of 1e-8, so that coefficients near zero converge). `None` (default)
+    /// floor of 1e-8, so that coefficients near zero converge). For `gmm_type="cue"` the same
+    /// coefficient criterion applies to the last optimizer step and, in addition, the Newton
+    /// step from the final point (the distance to the minimum, in units of the standard
+    /// errors of the two-step estimate) must be shorter than this tolerance. `None` (default)
     /// means 1e-6. Specifying it with any other `gmm_type` or with `estimator="2sls"`
     /// raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_tol: Option<f64>,
 
-    /// Whether to raise an error if `gmm_type="iterated"` does not converge within
+    /// Whether to raise an error if `gmm_type="iterated"` or `"cue"` does not converge within
     /// `gmm_max_iter`. If `False`, returns the result with `converged=False` instead of
     /// raising. `None` (default) means `True`. Specifying it with any other `gmm_type`
     /// (which never checks convergence) or with `estimator="2sls"` raises

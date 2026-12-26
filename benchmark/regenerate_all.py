@@ -69,6 +69,7 @@ _FIXTURE_MODULES = [
     "benchmark.nonlinear.fixtures.generate_ordered_probit_fixtures",
     "benchmark.iv.fixtures.generate_iv_fixtures",
     "benchmark.iv.fixtures.generate_iv_gmm_fixtures",
+    "benchmark.iv.fixtures.generate_iv_cue_fixtures",
     "benchmark.panel.fixtures.generate_fe_fixtures",
     "benchmark.panel.fixtures.generate_re_fixtures",
     # Tobit は主リファレンス（AER::tobit）も交差検証（censReg）も R 実装のため
@@ -90,6 +91,7 @@ _FIXTURE_MODULES = [
     "benchmark.nonlinear.fixtures.generate_ordered_probit_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_gmm_crosscheck_fixtures",
+    "benchmark.iv.fixtures.generate_iv_cue_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_windmeijer_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_weak_diagnostics_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_c_statistic_crosscheck_fixtures",

@@ -50,7 +50,7 @@ class RE:
     (`sigma2_lambda`, `theta_time`). The Hausman test and the panel R²
     (within / between / overall) are available for both one-way and
     two-way effects; see `REResults`. A model without regressors has no
-    Hausman test (`None`) and its three R² are 0.
+    F test or Hausman test (`None`) and its three R² are 0.
 
     Args:
         data: A polars DataFrame containing the dependent variable,
@@ -163,6 +163,9 @@ class RE:
                   `y` or the first column of `effects`.
                 - There are insufficient observations, or
                   `confidence_level` is out of range.
+                - There is only one entity or, with two-way effects,
+                  only one period (the variance of that effect is not
+                  identified).
                 - `cov_type` is unknown or `"hc0"` (not supported for
                   RE), or `variance_method` is unknown.
                 - `dk_kernel` is unknown.
@@ -663,13 +666,13 @@ class REResults:
         the RE standard errors. The auxiliary
         regression's constant is not quasi-demeaned, as in `plm::phtest`
         (on a balanced panel a quasi-demeaned constant would only be
-        rescaled, so the statistic is the same). `None` when no coefficient can be tested (there
-        are no regressors, no
-        regressor varies after the within transformation, or the
-        remaining ones are aliased, for example because the entity
-        mean (for two-way effects, also the time mean) of every
-        time-varying regressor is also a regressor). If the auxiliary
-        regression cannot be computed, `fit()` raises instead."""
+        rescaled, so the statistic is the same). `None` when no coefficient can be tested: there
+        are no regressors; no regressor varies after the within
+        transformation; or the remaining ones are aliased (for example
+        because the entity mean, and for two-way effects also the time
+        mean, of every time-varying regressor is also a regressor). If
+        the auxiliary regression cannot be computed, `fit()` raises
+        instead."""
         return self._raw.hausman_statistic
 
     @property

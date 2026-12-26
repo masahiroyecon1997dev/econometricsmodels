@@ -442,7 +442,7 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_REFERENCE_FLOOR,
         "rtol_p_value": 1e-8,
         "rtol_invariant": 1e-12,
-        # statsmodels `MixedLM`のREML（反復最適化）との比較。実測最大4e-5。
+        # statsmodels `MixedLM`のREML（反復最適化）との比較。実測最大3e-5。
         "rtol_reml": 5e-4,
     },
     # `variance_method`（Wallace-Hussain・Amemiya）のplm照合

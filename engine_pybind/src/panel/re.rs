@@ -171,17 +171,17 @@ pub struct REOptions {
     #[pyo3(get)]
     pub max_iter: i64,
 
-    /// Fit the model without regressors, `y = const + u + e` (the "null" or "unconditional"
-    /// model of multilevel analysis), to decompose the variance of `y`. It requires `x=[]`:
-    /// an empty `x` without this option raises `ValidationError` (so that a list of regressors
-    /// that ends up empty by mistake is reported), and so does this option with a non-empty
-    /// `x`. With one-way effects `REResults.icc` gives the intraclass correlation. The
-    /// variance components are estimated by the `variance_method` moment estimators, not by
-    /// REML or maximum likelihood, so they generally differ from those of mixed-model
-    /// software. The exception is "swamy_arora" on a balanced one-way panel, the ANOVA
-    /// estimator, which equals the REML estimates when `σ_u²` is positive. Groups with a
-    /// single observation are rejected as in any other RE model.
-    /// Defaults to `False`.
+    /// Fit the model without regressors, `y = const + u + e` (plus a time effect with two-way
+    /// effects): the "null" or "unconditional" model of multilevel analysis, used to decompose
+    /// the variance of `y`. `null_model=True` and `x=[]` must be given together: either one
+    /// without the other raises `ValidationError`, so that a list of regressors that ends up
+    /// empty by mistake is reported. With one-way effects `REResults.icc` gives the intraclass
+    /// correlation. The variance components are estimated by the `variance_method` moment
+    /// estimators, not by REML or maximum likelihood, so they generally differ from those of
+    /// mixed-model software. On balanced panels some of them coincide when the estimated effect
+    /// variances are positive: "swamy_arora" is the ANOVA estimator and equals REML, and on a
+    /// one-way panel "wallace_hussain" and "amemiya" equal maximum likelihood. Groups with a
+    /// single observation are rejected as in any other RE model. Defaults to `False`.
     #[pyo3(get)]
     pub null_model: bool,
 }

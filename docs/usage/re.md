@@ -2,7 +2,7 @@
 
 **RE**: **Usage** · [Options and results](../api/re.md) · [Definitions](../methods/re.md)
 
-`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects (two columns in `effects`), on balanced or unbalanced panels. The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`.
+`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects (two columns in `effects`), on balanced or unbalanced panels. The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`. It can also fit a model without regressors, for the [intraclass correlation](#model-without-regressors-the-intraclass-correlation).
 
 ```python
 import polars as pl
@@ -96,6 +96,14 @@ print(one_way.hausman_statistic, one_way.hausman_p_value, one_way.hausman_df)
 
 The test follows `cov_type`: with the default `"classical"` it is the classical version, and with `cov_type="cluster"` the cluster-robust one. It tests the regressors that vary within entities: the three values are `None` when no coefficient can be tested. See [Definitions: RE](../methods/re.md#hausman-test).
 
+## Fixed or random effects?
+
+Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data. If a regressor is correlated with the error itself, use [FEIV](fe_iv.md), a fixed effects estimator with instruments; this package has no random effects instrumental-variable estimator.
+
+## Covariance matrix of the coefficients
+
+`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`. The constant `"const"` comes first. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for its layout and for an example that builds a standard error from it.
+
 ## Model without regressors: the intraclass correlation
 
 To ask how much of the variation in `y` lies between entities, fit RE without regressors, the "null" or "unconditional" model of multilevel analysis. Pass `x=[]` together with `REOptions(null_model=True)`. The option is required so that a list of regressors that ends up empty by mistake raises an error instead of being fitted.
@@ -111,15 +119,9 @@ null = RE(
 print(null.icc, null.sigma2_u, null.sigma2_eps)
 ```
 
-`icc` is the intraclass correlation `sigma2_u / (sigma2_u + sigma2_eps)`, defined for one-way effects (it is `None` for two-way effects and for models with regressors). The only coefficient is `"const"`, so the F test and the Hausman test are `None` and the three panel R² are 0. The variance components come from the moment estimators of `variance_method`, so on an unbalanced panel they differ from the REML or maximum likelihood estimates of mixed-model software, and `log_likelihood`, `aic` and `bic` cannot be compared with theirs. Entities with a single observation are rejected, as in every RE model. See [Definitions: RE](../methods/re.md#model-without-regressors).
+`icc` is the intraclass correlation `sigma2_u / (sigma2_u + sigma2_eps)`, defined for one-way effects (it is `None` for two-way effects and for models with regressors). For example, an `icc` of 0.3 means that an estimated 30% of the variance of `y` is between firms and the rest is within firms; 0 means that no variance between firms is detected. The only coefficient is `"const"`, so `f_statistic` and `hausman_statistic` (with their p-values and degrees of freedom) are `None` and the three panel R² are reported as 0.
 
-## Fixed or random effects?
-
-Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data. If a regressor is correlated with the error itself, use [FEIV](fe_iv.md), a fixed effects estimator with instruments; this package has no random effects instrumental-variable estimator.
-
-## Covariance matrix of the coefficients
-
-`result.cov_params` is the covariance matrix of the coefficients under your `cov_type`. The constant `"const"` comes first. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for its layout and for an example that builds a standard error from it.
+The variance components come from the moment estimators of `variance_method`, not from REML or maximum likelihood, so they generally differ from the estimates of mixed-model software (some coincide on balanced panels, see [Definitions: RE](../methods/re.md#model-without-regressors)). `log_likelihood`, `aic` and `bic` are computed from the regression on the transformed data and should not be compared with theirs, on balanced panels either. Groups with a single observation (entities, or periods in a two-way model) are rejected, as in every RE model.
 
 ## See also
 

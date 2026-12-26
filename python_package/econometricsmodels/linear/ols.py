@@ -385,7 +385,9 @@ class OLSResults:
         after `"predicted"`:
 
         - `"confidence"`: the confidence interval of the mean of `y` at
-          each row, `x0'b +/- t * sqrt(x0' V x0)`, where `V` is
+          each row, `x0'b +/- t * sqrt(x0' V x0)`, where `x0` is the row
+          of regressors (with a constant if the model has an
+          intercept), `b` the coefficient estimates, `V` is
           `cov_params` (so it follows `cov_type`) and `t` is the
           critical value of the t distribution with `stat_df` degrees of
           freedom.
@@ -403,8 +405,8 @@ class OLSResults:
                 no interval columns).
             confidence_level: Confidence level of the interval, strictly
                 between 0 and 1. If `None` (default), the
-                `confidence_level` of the options used in `fit()`. Not
-                used when `interval` is `None`.
+                `confidence_level` of the options used in `fit()`. It is
+                only used, and only checked, when `interval` is given.
 
         Returns:
             A polars DataFrame: the source data's columns plus
@@ -419,8 +421,9 @@ class OLSResults:
                 `"residuals"` (which would otherwise be silently
                 overwritten); `interval` is not one of the allowed
                 values; `confidence_level` is not strictly between 0 and
-                1; or `interval="prediction"` with a `cov_type` other
-                than `"classical"`.
+                1 (checked only with `interval`); or
+                `interval="prediction"` with a `cov_type` other than
+                `"classical"`.
             TypeError: `confidence_level` is not a real number (a `bool`
                 is rejected).
         """

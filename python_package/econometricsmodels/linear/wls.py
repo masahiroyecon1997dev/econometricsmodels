@@ -387,8 +387,9 @@ class WLSResults:
     ) -> pl.DataFrame:
         """Source data with predictions (and optionally an interval) added.
 
-        Same design as `OLSResults.augment()`: the same `new_data`
-        semantics as `predict()`, and the same added columns. For the
+        Same design as `OLSResults.augment()` (see there for the
+        formulas of the intervals): the same `new_data` semantics as
+        `predict()`, and the same added columns. For the
         training data (`new_data=None`) it adds a `"residuals"` column
         (on the original scale, like `residuals`) before `"predicted"`;
         with `new_data` there is no `"residuals"` column, even if
@@ -414,8 +415,8 @@ class WLSResults:
                 no interval columns).
             confidence_level: Confidence level of the interval, strictly
                 between 0 and 1. If `None` (default), the
-                `confidence_level` of the options used in `fit()`. Not
-                used when `interval` is `None`.
+                `confidence_level` of the options used in `fit()`. It is
+                only used, and only checked, when `interval` is given.
 
         Returns:
             A polars DataFrame: the source data's columns plus
@@ -430,10 +431,11 @@ class WLSResults:
                 `"residuals"` (which would otherwise be silently
                 overwritten); `interval` is not one of the allowed
                 values; `confidence_level` is not strictly between 0 and
-                1; `interval="prediction"` with a `cov_type` other than
+                1 (checked only with `interval`);
+                `interval="prediction"` with a `cov_type` other than
                 `"classical"`; or `interval="prediction"` with
                 `new_data` that lacks the weight column or has a weight
-                that is not positive.
+                that is missing, non-finite or not positive.
             TypeError: `confidence_level` is not a real number (a `bool`
                 is rejected).
         """

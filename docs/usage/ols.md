@@ -142,27 +142,40 @@ predicted = result.predict(new_data=new_data)
 print(predicted)  # a polars Series named "predicted"
 ```
 
-`OLSResults.augment()` takes the same `new_data` argument, but instead returns the source data (the training data, or `new_data` when given) with the predicted values appended as a `"predicted"` column — a polars DataFrame rather than a Series. For the training data (`new_data=None`) a `"residuals"` column comes before `"predicted"`; with `new_data` there is none, even if `new_data` contains `y`. If the data already has a column named `"predicted"` or `"residuals"`, `augment()` raises a `ValidationError` instead of overwriting it. Besides `augment()`, `predict()` and `residuals` return a polars `Series` (named `"predicted"` and `"residuals"`, like the columns of `augment()`); the other results are plain Python values (numbers, lists and `dict`s) and the package's own result objects, such as those of the diagnostic methods. WLS, Logit, Probit, Tobit, OrderedLogit and OrderedProbit also have `augment()`.
+`OLSResults.augment()` takes the same `new_data` argument, but instead returns the source data (the training data, or `new_data` when given) with the predicted values appended as a `"predicted"` column: a polars DataFrame rather than a Series. For the training data (`new_data=None`) a `"residuals"` column comes before `"predicted"`; with `new_data` there is none, even if `new_data` contains `y`. If the data already has a column named `"predicted"` or `"residuals"`, `augment()` raises a `ValidationError` instead of overwriting it.
 
 ```python
 augmented = result.augment(new_data=new_data)
 print(augmented)  # original `new_data` columns, plus a "predicted" column
 ```
 
+Apart from `augment()`, `predict()` and `residuals` return a polars `Series` (named `"predicted"` and `"residuals"`, like the columns of `augment()`). The other results are plain Python values (numbers, lists and `dict`s) and the package's own result objects, such as those of the diagnostic methods. WLS, Logit, Probit, Tobit, OrderedLogit and OrderedProbit also have `augment()`; only OLS and WLS accept `interval`.
+
 ### Confidence and prediction intervals
 
-`augment(interval=...)` adds the columns `"lower"` and `"upper"` after `"predicted"`. `interval="confidence"` gives the confidence interval of the mean of `y` at each row; `interval="prediction"` gives the wider interval for a single new observation, which also includes the error variance. `confidence_level` defaults to the level of the options used in `fit()`. Without `interval` no interval columns are added, and `predict()` always returns the point predictions only.
+`augment(interval=...)` adds the columns `"lower"` and `"upper"` after `"predicted"`, the limits of an interval around the predicted value. `predict()` has no `interval` argument; it always returns the point predictions. Without `interval`, `augment()` adds no interval columns.
+
+- `interval="confidence"` is the confidence interval of the mean of `y` at each row: it says how precisely the fitted line is known there.
+- `interval="prediction"` is the interval for a single new observation. It is wider than the confidence interval at the same level, because it also includes the error variance.
+
+`confidence_level` is the level of the interval. If you leave it out, the `confidence_level` of the `OLSOptions` passed to `fit()` is used (0.95 unless you changed it). It is only used, and only checked, when `interval` is given.
 
 ```python
-# The prediction interval needs the classical covariance (the default)
-classical = OLS(df, y="y", x=["x1"]).fit()
-with_interval = classical.augment(
-    new_data=new_data, interval="prediction", confidence_level=0.9
-)
-print(with_interval)  # new_data columns, "predicted", "lower", "upper"
+# Interval for the mean of y at each row of `new_data` (95% by default)
+print(result.augment(new_data=new_data, interval="confidence"))
+
+# Interval for a new observation, at the 90% level. The prediction interval
+# needs the classical covariance (the default `cov_type`), so fit again
+# with the default options: `result` above was refitted with HAC.
+default_fit = OLS(df, y="y", x=["x1"]).fit()
+print(
+    default_fit.augment(
+        new_data=new_data, interval="prediction", confidence_level=0.9
+    )
+)  # new_data columns, "predicted", "lower", "upper"
 ```
 
-The confidence interval follows `cov_type` (its covariance matrix and the degrees of freedom of the coefficient t-tests, so `G - 1` for `"cluster"`). The prediction interval assumes errors with a constant variance, so it needs `cov_type="classical"`; with any other `cov_type` it raises `ValidationError`. See [Definitions](../methods/ols.md#prediction-intervals) for the formulas.
+The confidence interval follows `cov_type`: it uses the covariance matrix of that `cov_type` and the same degrees of freedom as the coefficient t-tests (`G - 1` for `"cluster"`, where `G` is the number of clusters). The prediction interval assumes errors with a constant variance, so it needs `cov_type="classical"`. With any other `cov_type` (`"hc0"` to `"hc3"`, `"hac"` or `"cluster"`) it raises a `ValidationError`; fit again with the default `cov_type` to get a prediction interval. See [Definitions](../methods/ols.md#confidence-and-prediction-intervals) for the formulas.
 
 ## Categorical regressors (dummy variables)
 

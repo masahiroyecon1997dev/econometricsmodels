@@ -69,16 +69,16 @@ AIC and BIC are computed from it as for OLS.
 
 `predict()` returns \(x_i'\hat\beta\) on the original scale. The weights play no role in it, with or without `new_data`: a new observation needs no weight, and none is applied to the estimation data either.
 
-### Prediction intervals
+### Confidence and prediction intervals
 
-`augment(interval=...)` attaches `"lower"` and `"upper"` as for [OLS](ols.md#prediction-intervals). The confidence interval, \(\hat y_0 \pm t\sqrt{x_0' V x_0}\), needs no weight. The prediction interval has the error variance of a new observation, which is inversely proportional to its weight \(w_0\):
+`augment(interval=...)` attaches `"lower"` and `"upper"` as for [OLS](ols.md#confidence-and-prediction-intervals). The confidence interval, \(\hat y_0 \pm t\sqrt{x_0' V x_0}\), needs no weight. The prediction interval has the error variance of a new observation, which is inversely proportional to its weight \(w_0\):
 
 \[
 s = \sqrt{\hat\sigma^2 / w_0 + x_0' V x_0}, \qquad
 \hat\sigma^2 = \frac{\sum_i w_i \hat\varepsilon_i^2}{n-k}
 \]
 
-where \(\hat\varepsilon_i\) are the original-scale residuals. It is available only with `cov_type="classical"`. With `new_data`, the frame must contain the weight column (under the name used in `fit()`) to get a prediction interval; it is read but not added to the output, and a missing column raises an error rather than being treated as a weight of 1. Without `new_data`, the weights of `fit()` are used.
+where \(\hat\varepsilon_i\) are the original-scale residuals. It is available only with `cov_type="classical"`. With `new_data`, the frame must contain the weight column, under the name used in `fit()`. The column is only read, not added to the output. A missing column raises a `ValidationError` rather than being treated as a weight of 1. Without `new_data`, the weights of `fit()` are used.
 
 ## Post-estimation diagnostics
 

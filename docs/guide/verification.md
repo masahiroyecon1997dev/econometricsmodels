@@ -56,7 +56,7 @@ pyfixest is not used as a reference. In a comparison with pyfixest 0.60.0, its H
 
 | Method | Statistics |
 |---|---|
-| OLS, WLS | coefficients, standard errors, the covariance matrix of the coefficients (`cov_params`), t statistics, p-values, confidence intervals, R², adjusted R², F statistic and p-value, log-likelihood, AIC, BIC, predictions, and the confidence and prediction intervals of `augment(interval=...)` (against R, the classical covariance only: R has no interval for a robust covariance; against statsmodels, every `cov_type` for the confidence interval) |
+| OLS, WLS | coefficients, standard errors, the covariance matrix of the coefficients (`cov_params`), t statistics, p-values, confidence intervals, R², adjusted R², F statistic and p-value, log-likelihood, AIC, BIC, predictions, and the confidence and prediction intervals of `augment(interval=...)` (see [what is compared](verification-details.md#ols)) |
 | OLS White test | LM and F statistics with their p-values, and the degrees of freedom of the auxiliary regression (cross-check) |
 | OLS Breusch-Pagan test | LM and F statistics with their p-values, and the degrees of freedom of the auxiliary regression (cross-check) |
 | OLS Breusch-Godfrey test | LM and F statistics with their p-values for several lag orders, and the degrees of freedom (cross-check) |

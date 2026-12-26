@@ -187,6 +187,10 @@ pub struct FEIVResult {
     /// `estimator="2sls"` and for `gmm_type="one_step"`, which has no weight type.
     #[pyo3(get)]
     pub gmm_weight_type: Option<String>,
+    /// Whether the Windmeijer (2005) correction was applied to `cov_params` (echoes
+    /// `FEIVOptions.windmeijer`). Always `False` for `estimator="2sls"`.
+    #[pyo3(get)]
+    pub windmeijer: bool,
     /// Number of GMM estimations performed (1 for `"one_step"` and for `estimator="2sls"`, 2 for
     /// `"two_step"`; the number of optimizer iterations for `"cue"`, and 2 for `"cue"` with an
     /// exactly identified model).
@@ -290,6 +294,7 @@ crate::shared::pickle::impl_pickle_state!(FEIVResult {
     estimator,
     gmm_type,
     gmm_weight_type,
+    windmeijer,
     n_iter,
     converged,
     wald_statistic,
@@ -391,6 +396,7 @@ impl FEIVResult {
             estimator: EstimatorKind::TwoSls.name().to_string(),
             gmm_type: None,
             gmm_weight_type: None,
+            windmeijer: false,
             n_iter: 1,
             converged: true,
             wald_statistic: f_statistic,
@@ -480,6 +486,7 @@ impl FEIVResult {
             estimator: EstimatorKind::Gmm.name().to_string(),
             gmm_type: Some(gmm_type_name),
             gmm_weight_type: weight_type_name,
+            windmeijer: estimator.windmeijer(),
             n_iter: estimator.n_iter(),
             converged: estimator.converged(),
             wald_statistic,

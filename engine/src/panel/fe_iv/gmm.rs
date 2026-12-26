@@ -50,6 +50,7 @@
 //!
 //! - `gmm/fit.rs`: `fit_fe_gmm`（上のパイプライン）
 //! - `gmm/hansen_j.rs`: `fe_hansen_j`（Hansen J検定）
+//! - `gmm/windmeijer.rs`: 2段階GMMの係数の分散共分散行列のWindmeijer補正
 //! - `gmm/c_statistic.rs`: `fe_gmm_c_statistic`（C統計量。事後診断。within変換し直して`shared::gmm_c_statistic`を呼ぶ。
 //!   2SLSの`c_stat()`も、`engine_pybind`が`cov_type`の系統から決めた`FeWeightType`で同じ関数を呼ぶ）
 //! - `gmm/gmm_type.rs`: `FeGmmType`・`FeWeightType`（推定方式と重みの種類。`Hac`を持たない）
@@ -75,6 +76,7 @@ mod c_statistic;
 mod fit;
 mod gmm_type;
 mod hansen_j;
+mod windmeijer;
 
 pub use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget, CueSettings};
 pub use c_statistic::fe_gmm_c_statistic;
@@ -87,6 +89,8 @@ pub struct FeGmmEstimator {
     effects: FeEffects,
     gmm_type: FeGmmType,
     cov_type: FeCovType,
+    /// `cov_params`にWindmeijer補正を使ったか。
+    windmeijer: bool,
     /// 係数名（`x_exog`、`x_endog`の順）。
     param_names: Vec<String>,
     /// 構造式の係数`β̂`（k, 1）。
@@ -206,6 +210,40 @@ impl FeGmmEstimator {
             cov_type,
             confidence_level,
             absorption,
+            false,
+            |_, _| (),
+        )
+        .map(|(estimator, _)| estimator)
+    }
+
+    /// [`Self::fit`]と同じ推定を、係数の分散共分散行列にWindmeijer（2005）補正を使って行う
+    /// （`FeGmmType::TwoStep`のみ。`docs/methods/fe_iv.md`）。点推定・Hansen J・C統計量・Wu-Hausman・
+    /// 弱操作変数診断は[`Self::fit`]と同じで、`cov_params`・標準誤差・検定統計量・信頼区間・全体Waldが
+    /// 補正済みの分散から計算される。小標本補正は補正なしと同じで、丸識別では一致する。
+    ///
+    /// 補正が定義される組み合わせは、`weight`が`Robust`・`Cluster`、`cov_type`が重みと対応するもの
+    /// （`Hc1`↔`Robust`、同じグループの`Cluster`↔`Cluster`）。利用者向けの検証は`engine_pybind`が行い、
+    /// ここへ届く不適合な組み合わせはRust APIの誤用で`INTERNAL_ERROR`。
+    ///
+    /// # Errors
+    /// [`Self::fit`]と同じ。
+    pub fn fit_with_windmeijer(
+        input: FeIvInput,
+        effects: FeEffects,
+        gmm_type: FeGmmType,
+        raise_on_non_convergence: bool,
+        cov_type: FeCovType,
+        confidence_level: f64,
+    ) -> Result<Self, PanelError> {
+        fit::fit_fe_gmm(
+            input,
+            effects,
+            gmm_type,
+            raise_on_non_convergence,
+            cov_type,
+            confidence_level,
+            &FeAbsorption::default(),
+            true,
             |_, _| (),
         )
         .map(|(estimator, _)| estimator)
@@ -220,8 +258,10 @@ impl FeGmmEstimator {
     /// 持つとピークメモリがその数に比例して増える。`consume`はそれを受け取って必要な量だけ残す
     /// （`engine_pybind`は`FEResult`に変える）。
     ///
+    /// `windmeijer`は[`Self::fit_with_windmeijer`]と同じ意味（`true`なら補正済みの分散）。
+    ///
     /// # Errors
-    /// [`Self::fit_with_absorption`]と同じ。
+    /// [`Self::fit_with_absorption`]と、`windmeijer`が`true`のとき[`Self::fit_with_windmeijer`]と同じ。
     #[allow(clippy::too_many_arguments)]
     pub fn fit_with_first_stages<T>(
         input: FeIvInput,
@@ -231,6 +271,7 @@ impl FeGmmEstimator {
         cov_type: FeCovType,
         confidence_level: f64,
         absorption: &FeAbsorption,
+        windmeijer: bool,
         consume: impl FnMut(&str, FeEstimator) -> T,
     ) -> Result<(Self, Vec<T>), PanelError> {
         fit::fit_fe_gmm(
@@ -241,6 +282,7 @@ impl FeGmmEstimator {
             cov_type,
             confidence_level,
             absorption,
+            windmeijer,
             consume,
         )
     }
@@ -328,6 +370,11 @@ impl FeGmmEstimator {
     /// 推定に使った`cov_type`。
     pub fn cov_type(&self) -> &FeCovType {
         &self.cov_type
+    }
+
+    /// `cov_params`にWindmeijer（2005）補正を使ったか。
+    pub fn windmeijer(&self) -> bool {
+        self.windmeijer
     }
 
     /// `Dk`のとき実際に使われたバンド幅。`Dk`以外では`None`。

@@ -325,6 +325,7 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 - `cluster` is set although neither `cov_type` nor (with `estimator="gmm"`) `gmm_weight_type` uses it. Neither does with the defaults.
 - `cov_type="cluster"` or `gmm_weight_type="cluster"` is set without `cluster`; no column of `effects` is used instead.
 - With the cluster weight, there are too few clusters for the weight matrix: `fit()` needs at least as many clusters as the columns of the exogenous regressors and instruments when overidentified, and one more than that when just identified.
+- `windmeijer=True` is set where the correction is not defined (`OPTION_UNUSED`: anything but `estimator="gmm"` with `gmm_type="two_step"` and a robust or cluster `gmm_weight_type`), or `cov_type` does not match the weight (`WINDMEIJER_COV_TYPE_MISMATCH`: `"hc1"` for a robust weight, `"cluster"` for a cluster weight).
 
 **RE**
 

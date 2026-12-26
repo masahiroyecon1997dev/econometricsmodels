@@ -112,6 +112,27 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol_j": 2e-8,
         "atol": ATOL_REFERENCE_FLOOR,
     },
+    # FE-GMMのWindmeijer補正のR plm::pgmmによる独立クロスチェック（`fe_iv_gmm_windmeijer_crosscheck.json`・
+    # `fe_iv_gmm_windmeijer_cov_crosscheck.json`。within変換後の列を階差に持つ擬似パネル）。実測の最大（相対）:
+    # 係数1.1e-12・標準誤差3.6e-13・共分散（要素の尺度`sqrt(V_ii·V_jj)`）7.3e-13・Wald 1.9e-13・
+    # Hansen J 1.5e-13・信頼区間の端点1.9e-11・p値1.2e-10（係数・Wald・Jのp値の最大）。基本の1e-8を使う。p値は裾の小さい値に
+    # なりうるので絶対誤差の下限を置かない。
+    "fe_iv_gmm_windmeijer_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "rtol_p_value": RTOL_MACHINE_PRECISION,
+        "atol_p_value": 0.0,
+    },
+    # FE-GMMのWindmeijer補正（`test_fe_iv_gmm_windmeijer.py`）。`rtol_oracle`は独立のnumpyオラクル
+    # （within変換した列に`D`の中心差分で組む）との比較で、数値微分の誤差が支配する。実測の最大は要素の尺度
+    # `sqrt(V_ii·V_jj)`で4.0e-11。補正が標準誤差を変えている大きさは実測の最小が2.5e-2で、`min_rel`は
+    # その約1/10（補正が効かなくなったら気づけるように）。
+    "fe_iv_gmm_windmeijer": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_oracle": 1e-8,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "min_rel_windmeijer_effect": 2.5e-3,
+    },
     # FE-GMMのC統計量の参照（`fe_iv_gmm_c_statistic.json`はnumpyのオラクル、`fe_iv_gmm_c_statistic_crosscheck.json`は
     # R momentfit。どちらもwithin変換後のデータ）。実測の最大: 統計量・`J_e`・`J_c`とも1e-13（相対）。
     # p値は統計量から求めるχ²の裾なので、相対誤差1e-6を絶対誤差の下限なしで使う。

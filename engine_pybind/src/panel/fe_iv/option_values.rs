@@ -6,6 +6,7 @@
 //! `iv/common`のものと別にするのはこのため）。
 
 use engine::shared::error::ClusterSetting;
+use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use engine::shared::kernel::HacKernel;
 use pyo3::PyResult;
 
@@ -13,6 +14,7 @@ use super::super::common::{
     PanelCovKind, PanelModel, check_dk_bandwidth_is_accepted, check_panel_cov_options,
     check_panel_dk_options, parse_dk_kernel, parse_panel_cov_kind, require_panel_cluster,
 };
+use crate::shared::errors::user_error;
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::reject_unused_option;
 
@@ -96,6 +98,12 @@ impl OptionValues {
         self.is_gmm() && self.gmm_type != GmmKind::OneStep
     }
 
+    /// Windmeijer補正が定義される組み合わせか: `estimator="gmm"`・`gmm_type="two_step"`で、重みが
+    /// `robust`・`cluster`（`classical`は`S`がスカラー倍にしか依存せず補正が0）。
+    fn uses_windmeijer(&self) -> bool {
+        self.is_gmm() && self.gmm_type == GmmKind::TwoStep && self.weight != WeightKind::Classical
+    }
+
     /// `gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`を使うか（`iterated`・`cue`）。
     pub(super) fn is_iterated(&self) -> bool {
         self.is_gmm() && matches!(self.gmm_type, GmmKind::Iterated | GmmKind::Cue)
@@ -158,6 +166,8 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
 /// - `gmm_type`・`gmm_weight_type`・`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`: GMMの
 ///   オプション。`estimator="gmm"`のときだけ。さらに`gmm_weight_type`は`gmm_type`が`two_step`・`iterated`・`cue`の
 ///   ときだけ、`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`は`iterated`・`cue`のときだけ。
+/// - `windmeijer`: `estimator="gmm"`・`gmm_type="two_step"`で`gmm_weight_type`が`robust`・`cluster`の
+///   ときだけ。さらに`cov_type`が重みと対応していなければ`WINDMEIJER_COV_TYPE_MISMATCH`。
 /// - `estimator="2sls"`の`cluster`・`dk_time`・`dk_bandwidth`・`dk_kernel`: `cov_type`だけで決まる
 ///   （`check_panel_cov_options`）。
 /// - `estimator="gmm"`の`cluster`: `cov_type`と`gmm_weight_type`の両方から参照されるので、どちらか一方でも
@@ -175,6 +185,8 @@ pub(super) fn check_fe_iv_options(
     const WEIGHTED: &str =
         "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\")";
     const ITERATED: &str = "estimator=\"gmm\" and gmm_type in (\"iterated\", \"cue\")";
+    const WINDMEIJER_CONDITION: &str =
+        "estimator=\"gmm\", gmm_type=\"two_step\" and gmm_weight_type in (\"robust\", \"cluster\")";
     const CLUSTER_CONDITION: &str = "cov_type=\"cluster\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\") and gmm_weight_type=\"cluster\")";
 
     reject_unused_option("gmm_type", options.gmm_type.is_some(), values.is_gmm(), GMM)?;
@@ -194,6 +206,12 @@ pub(super) fn check_fe_iv_options(
     ] {
         reject_unused_option(name, is_set, values.is_iterated(), ITERATED)?;
     }
+    reject_unused_option(
+        "windmeijer",
+        options.windmeijer,
+        values.uses_windmeijer(),
+        WINDMEIJER_CONDITION,
+    )?;
     if !values.is_gmm() {
         return check_panel_cov_options(
             values.cov,
@@ -227,7 +245,33 @@ pub(super) fn check_fe_iv_options(
             effects,
         )?;
     }
-    check_dk_bandwidth_is_accepted(options.dk_bandwidth, options.dk_kernel.as_deref())
+    check_dk_bandwidth_is_accepted(options.dk_bandwidth, options.dk_kernel.as_deref())?;
+    if options.windmeijer {
+        check_windmeijer_cov_type(values)?;
+    }
+    Ok(())
+}
+
+/// `windmeijer=True`のとき、`cov_type`が重み（`gmm_weight_type`）と対応することを検査する（`robust`は`hc1`、
+/// `cluster`は`cluster`。理由は`iv/common/option_values.rs`の同じ関数と同じ。FEIVに`hc0`は無い）。
+/// `uses_windmeijer`を通った後（重みは`robust`・`cluster`）に呼ぶ。
+fn check_windmeijer_cov_type(values: &OptionValues) -> PyResult<()> {
+    let allowed: &[&str] = match values.weight {
+        WeightKind::Robust => &["hc1"],
+        WeightKind::Cluster => &["cluster"],
+        WeightKind::Classical => return Ok(()),
+    };
+    if allowed.contains(&values.cov.name()) {
+        return Ok(());
+    }
+    Err(user_error(
+        ErrorCode::WindmeijerCovTypeMismatch,
+        vec![
+            ("cov_type", ParamValue::from(values.cov.name())),
+            ("weight_type", ParamValue::from(values.weight.name())),
+            ("allowed", ParamValue::from(allowed.to_vec())),
+        ],
+    ))
 }
 
 #[cfg(test)]
@@ -251,6 +295,7 @@ mod tests {
             raise_on_non_convergence: None,
             tol: FeAbsorption::default().tol,
             max_iter: 10000,
+            windmeijer: false,
         }
     }
 
@@ -468,5 +513,60 @@ mod tests {
         assert_eq!(values.gmm_type.name(), "cue");
         assert_eq!(values.weight.name(), "classical");
         assert_eq!(values.cov.name(), "classical");
+    }
+
+    /// `windmeijer=True`は、`estimator="gmm"`・`two_step`・`robust`/`cluster`の重みと、重みに対応する
+    /// `cov_type`のときだけ受け付ける。エラーの`code`はpytestが照合する。
+    #[test]
+    fn windmeijer_is_accepted_only_for_a_matching_two_step_fit() {
+        let cluster = |o: &mut FEIVOptions| o.cluster = Some("g".into());
+        for (weight, cov_type, accepted) in [
+            ("robust", "hc1", true),
+            ("robust", "classical", false),
+            ("robust", "hc2", false),
+            ("robust", "hc3", false),
+            ("cluster", "cluster", true),
+            ("cluster", "hc2", false),
+            ("cluster", "hc3", false),
+            ("cluster", "hc1", false),
+            ("cluster", "classical", false),
+            ("classical", "hc1", false),
+        ] {
+            // `cluster`列は使うときだけ指定し、拒否の原因が`windmeijer`だけであることを、
+            // `False`にすると通ることで確かめる。
+            let configure = |windmeijer: bool| {
+                move |o: &mut FEIVOptions| {
+                    o.gmm_weight_type = Some(weight.into());
+                    o.cov_type = cov_type.into();
+                    if weight == "cluster" || cov_type == "cluster" {
+                        cluster(o);
+                    }
+                    o.windmeijer = windmeijer;
+                }
+            };
+            assert_eq!(gmm_ok(configure(true)), accepted, "{weight} {cov_type}");
+            assert!(gmm_ok(configure(false)), "{weight} {cov_type}");
+        }
+        // 重みを`robust`にして、拒否の原因が`gmm_type`だけになるようにする（`one_step`は重みの指定自体が
+        // 使われないオプションなので指定しない）。
+        for gmm_type in ["iterated", "cue"] {
+            let configure = |windmeijer: bool| {
+                move |o: &mut FEIVOptions| {
+                    o.gmm_type = Some(gmm_type.into());
+                    o.gmm_weight_type = Some("robust".into());
+                    o.cov_type = "hc1".into();
+                    o.windmeijer = windmeijer;
+                }
+            };
+            assert!(!gmm_ok(configure(true)), "{gmm_type}");
+            assert!(gmm_ok(configure(false)), "{gmm_type}");
+        }
+        assert!(!gmm_ok(|o| {
+            o.gmm_type = Some("one_step".into());
+            o.cov_type = "hc1".into();
+            o.windmeijer = true;
+        }));
+        assert!(!two_sls_ok(|o| o.windmeijer = true));
+        assert!(!gmm_ok(|o| o.windmeijer = true));
     }
 }

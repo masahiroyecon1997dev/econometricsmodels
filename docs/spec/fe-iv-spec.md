@@ -58,9 +58,13 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 - `gmm_type="one_step"`は重み`(Z̃'Z̃)⁻¹`を使い、重みの種類を持たない（`gmm_weight_type`は`None`。指定すると`ValidationError`）。
 - `cov_type`は重みと独立のサンドイッチ一般形で決まる（`gmm_weight_type`と自由に組み合わせられる）。`hc0`は無い。
 
+- `windmeijer`（`bool`、既定`False`）はIVと同じ。許すのは`two_step`で、重み`robust`と`cov_type="hc1"`、または重み`cluster`と
+  `cov_type="cluster"`（同じ`cluster`列）。使われないモードは`OPTION_UNUSED`、`cov_type`の不一致は`WINDMEIJER_COV_TYPE_MISMATCH`（IVと同じ
+  `code`。`allowed`はFEIVに`hc0`が無いので`["hc1"]`か`["cluster"]`）。
+
 ### 2.4 結果
 
-`FEIVResults(raw)`は2SLSの項目に加えて`estimator`・`gmm_type`・`gmm_weight_type`（`one_step`と2SLSは`None`）・`n_iter`・`converged`を持つ。
+`FEIVResults(raw)`は2SLSの項目に加えて`estimator`・`gmm_type`・`gmm_weight_type`（`one_step`と2SLSは`None`）・`windmeijer`（2SLSは`False`）・`n_iter`・`converged`を持つ。
 `weak_instrument_f_statistics`・`first_stage()`の`x_endog`の順は、`_lib`の結果が保証する（`IVResults`と同じ。
 `iv-spec.md`3.10節）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`dk_kernel_used`・`n_clusters`・`cluster_used`・`residuals`、
 Wald F（`wald_*`）、`first_stage()`（`dict[str, FEResults]`）、`weak_instrument_f_*`・`overid_*`（`cov_type`に追従。3.4）・`wu_hausman_*`、R²3つ、`fixed_effects()`、
@@ -231,6 +235,13 @@ IV本体の`compute_first_stage_with`と同じ方針。
   `gmm_iterate`・`sandwich_covariance`を行列受け取り・自由度引数付きに改めて共有する（CUE・Windmeijer補正を二重に書かない）。返すエラーは`IvError`でなく`CommonError`
   （`code`・文面・`params`は不変）。FE-GMMは自前の`Ω̂`（FEのクラスター補正・DK・FEのレバレッジ）を白色化した`Z̃`から作り、`GmmSolution::covariance`に渡す（`iv::gmm`と同じ。`gmm_sandwich_covariance`は参照実装として`cfg(test)`だけに残る）。`panel_cov_params`は変えず、`Cluster`・`Dk`の事前検証と`K`の決め方
   （`panel_cov.rs`の`cluster_setup`・`dk_setup`、DKのスコア和と補正）だけを共有関数に切り出して両方が使う。
+- **Windmeijer補正（`FeGmmEstimator::fit_with_windmeijer`、`gmm/windmeijer.rs`）は、IVと共有の`shared/gmm_windmeijer.rs`をwithin変換後の
+  行列で呼ぶ**（定義式は`docs/methods/fe_iv.md`、核の判断は`docs/spec/iv-spec.md`3.3.1節）。FEで判断した点:
+  - **小標本補正は補正なしの`Ω̂`と同じ係数**（`hc1`は`n/df_resid`、`cluster`は`K`を使うfixest流の係数。`panel_moment_factor`）。丸識別では`D = 0`で、
+    補正の有無が一致する（回帰ガード: `gmm/fit/tests/windmeijer.rs`）。`S(β̂₁)`には`s_scale`を掛けない（`S`の定数倍は共分散の尺度で相殺し、
+    `s_scale`はHansen J・C統計量だけの補正）。
+  - 補正には白色化前の`Z`・`X`・`y`と1段階目の残差が要るので、そのときだけ共分散の計算まで持つ（通常は先に手放す）。
+  - 外部の照合は`plm::pgmm`（6.2節）。
 - 重みの型は`FeWeightType`（`Classical`・`Robust`・`Cluster{groups}`）、方式は`FeGmmType`。`iv::gmm`の`WeightType`とは別にした（`Hac`を型で表せない。`INTERNAL_ERROR`で弾くより、到達できない型にする）。
   engineは`Cluster{groups}`を明示で受け、`cluster`列が無いときのエラーはバインディングが作る。
 - **連続更新GMM（`FeGmmType::Cue{weight,max_iter,tol}`）は`shared/gmm_cue.rs`の核を、within変換後の行列でそのまま呼ぶ**（`to_gmm_type`が`GmmType::Cue`に写し、`gmm_iterate`が2段階まで回してから`gmm_cue_refine`を呼ぶ。FE固有の分岐は`fit.rs`に無い）。
@@ -309,7 +320,7 @@ GMMも第一段階を点推定の前に回すので、共線な外生変数・�
 ### 6.1 構成
 
 `tests/panel/test_fe_iv_{api,binding,reference,dummy_crosscheck,plm_crosscheck,weak_diagnostics_crosscheck,dk_diagnostics_crosscheck,dk_kernel_ivreg2r_crosscheck,validation}.py`、
-`test_fe_iv_gmm_{api,binding,reference,crosscheck,ivreg2r_crosscheck,c_statistic,reduction,validation,first_stage,fixed_effects}.py`、`test_fe_iv_c_statistic_2sls.py`、`tests/support/_fe_iv_helpers.py`（`overidentified_panel`: 過剰識別の合成パネル）・`_fe_iv_gmm_helpers.py`、許容誤差は`_tolerances_panel.py`のキー。
+`test_fe_iv_gmm_{api,binding,reference,crosscheck,ivreg2r_crosscheck,c_statistic,reduction,validation,first_stage,fixed_effects,cue,cue_reference,cue_crosscheck,windmeijer,windmeijer_crosscheck}.py`、`test_fe_iv_c_statistic_2sls.py`、`tests/support/_fe_iv_helpers.py`（`overidentified_panel`: 過剰識別の合成パネル）・`_fe_iv_gmm_helpers.py`、許容誤差は`_tolerances_panel.py`のキー。
 過剰識別検定のengineのテストは`two_sls/fit/tests/overid.rs`（`cov_type`ごと）と`sargan.rs`。
 `test_*_binding.py`は`_lib`を直接見る（ダミー変数を明示したnumpy実装との照合・配線）、`test_*_validation.py`は入力検証。engineの単体テストは`engine/src/panel/fe_iv/`の`mod tests`
 （`fe_iv/two_sls/fit/tests/`の`lsdv`・`overid`・`sargan`・`wu_hausman`・`weak_instruments`、`gmm/`）。
@@ -348,6 +359,13 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 (1)within変換（群の平均、または2列以上でダミー変数行列への`numpy.linalg.lstsq`。本体の交互射影とは別の方法）、(2)標準誤差の小標本補正のスカラー倍。(2)は還元で独立に押さえる:
 `one_step`と`two_step`の`classical`重みは過剰識別でもFE-2SLSと同じ係数・標準誤差・共分散を返し（サンドイッチは重みの定数倍に依らない）、Hansen JはFE-2SLSのSarganになる。
 還元をFE-2SLSの全ケースに広げ、`fixest`・`plm`で小標本補正・`K`・Jの分子と、`n_obs`・`df_model`・`df_resid`・吸収した効果の数を確かめる。過剰識別のrobust・cluster重みとの組合せ（Hansen JとC統計量の再スケールを含む）は、`ivreg2r`（`dofminus`）で確かめる。R²は還元で比べられない（fixestのR²は第2段階の残差で作り、構造残差と定義が違う）ので、`PanelOLS._rsquared`の参照のまま（3-wayは参照なし）。HC2・HC3は丁度識別だけFE-2SLSへ還元でき（`reduction_hc_cases()`、`ivreg` + `sandwich`と比べる）、過剰識別ではFE-2SLSのレバレッジが`X̂`、FE-GMMが`Z̃`のハット行列で標準誤差が約0.2〜0.5%違うので、numpyの手計算だけが参照。
+
+Windmeijer補正は、静的な固定効果つきIVに補正を出すパッケージが無いので、`plm::pgmm`（階差GMM）にwithin変換後の列を写して照合する
+（`fe_iv_gmm_windmeijer_crosscheck.json`。`within_pgmm_r.py`・`run_pgmm_fe.R`。`windmeijer_cases()`）。階差が`x̃`になる擬似パネル（0の行2つと累積和）を
+作ると、同じ推定量になる。重みと共分散は擬似個体でクラスターされるので、`cluster`重みは擬似個体=クラスター、`robust`重みは擬似個体=観測にする（両方の
+重みが外部の参照を持つ）。小標本補正のスカラーは`pgmm`に無いので生成側で掛ける（手書き）。`pgmm`は、ラグ項の無い式で`lost.ts`を指定しないと
+内部の`x[-seq_len(0), ]`が空になって失敗するので、`lost.ts = 2`で0の行の階差を落とす。`summary()`は期の少ないパネルでAR検定が失敗するので、
+全体のWaldはスクリプト側で`β'V⁻¹β`を作る。
 
 **`fixest`の落とし穴（参照スクリプトの設定）**:
 - `cd`は本実装と一致しない（baselineで206.9対172.7。自由度が違う。3.3の「ivDiagのクラスターの`K`」）。`kpr`はiid、または内生変数と操作変数が同数のときだけ実装され、rk LM・rk Wald Fのどちらにも一致しないので使わない。

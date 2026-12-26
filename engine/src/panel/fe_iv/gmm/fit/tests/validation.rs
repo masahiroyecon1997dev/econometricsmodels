@@ -556,6 +556,7 @@ fn the_first_stage_is_run_before_an_error_of_the_point_estimate() {
         FeCovType::Classical,
         0.95,
         &FeAbsorption::default(),
+        false,
         |_, _| calls += 1,
     )
     .map(|_| ())

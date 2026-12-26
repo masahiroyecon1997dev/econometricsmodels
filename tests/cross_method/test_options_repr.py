@@ -84,6 +84,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "raise_on_non_convergence": False,
         "tol": 1e-8,
         "max_iter": 500,
+        "windmeijer": True,
     },
     REOptions: {
         "cov_type": "dk",

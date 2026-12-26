@@ -192,8 +192,13 @@ class FEIV:
                   `estimator="2sls"`, `gmm_max_iter` without
                   `gmm_type="iterated"` or `"cue"`, or `cluster` when neither
                   `cov_type` nor (with GMM) `gmm_weight_type` is
-                  `"cluster"`; or `cov_type="dk"` is requested without
-                  `dk_time`.
+                  `"cluster"`, or `windmeijer=True` unless
+                  `estimator="gmm"`, `gmm_type="two_step"` and a robust or
+                  cluster `gmm_weight_type`; or `cov_type="dk"` is
+                  requested without `dk_time`.
+                - `windmeijer=True` with a `cov_type` that does not match
+                  the weight (`"hc1"` for robust, `"cluster"` for
+                  cluster).
                 - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
                   `dk_time` periods), or is not a whole number with the
                   `"bartlett"` or `"parzen"` kernel.
@@ -276,7 +281,7 @@ class FEIVResults:
       `r_squared_overall`.
     - Panel size: `n_obs`, `n_groups`.
     - Model size: `df_model`, `df_resid`.
-    - Settings echoed back: `dep_var_name`, `cov_type`,
+    - Settings echoed back: `dep_var_name`, `cov_type`, `windmeijer`,
       `dk_bandwidth_used`, `dk_kernel_used`, `n_clusters`,
       `cluster_used`.
     - Residuals: `residuals` (structural residuals of the
@@ -505,6 +510,17 @@ class FEIVResults:
         for `estimator="2sls"` and for `gmm_type="one_step"`, which has
         no weight type."""
         return self._raw.gmm_weight_type
+
+    @property
+    def windmeijer(self) -> bool:
+        """Whether the Windmeijer (2005) correction was applied.
+
+        When `True`, `cov_params` (and so the standard errors, test
+        statistics, p-values, confidence intervals and the overall Wald
+        test) has the correction. Always `False` for `estimator="2sls"`. The
+        coefficients and the Hansen J statistic are the same with and
+        without it."""
+        return self._raw.windmeijer
 
     @property
     def n_iter(self) -> int:

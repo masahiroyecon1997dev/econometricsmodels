@@ -132,6 +132,7 @@ mod tests {
             raise_on_non_convergence: None,
             tol: FeAbsorption::default().tol,
             max_iter: 10000,
+            windmeijer: false,
         }
     }
 

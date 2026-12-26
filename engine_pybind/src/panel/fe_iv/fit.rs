@@ -149,6 +149,7 @@ fn estimate_built(
                 cov_type,
                 options.confidence_level,
                 &absorption,
+                options.windmeijer,
                 consume,
             )
             .map_err(panel_error_to_pyerr)?;

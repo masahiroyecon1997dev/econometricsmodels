@@ -8,8 +8,9 @@ use pyo3::prelude::*;
 
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_bool, extract_strict_opt_column,
-    extract_strict_opt_float, extract_strict_opt_int, extract_strict_opt_text, extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_bool,
+    extract_strict_opt_column, extract_strict_opt_float, extract_strict_opt_int,
+    extract_strict_opt_text, extract_strict_text,
 };
 
 /// Estimation options for FEIV (fixed effects instrumental variables, with two-stage least
@@ -23,6 +24,8 @@ use crate::shared::option_values::{
 /// - GMM (with `estimator="gmm"` only): `gmm_type`; with `"two_step"`, `"iterated"` or
 ///   `"cue"` also `gmm_weight_type`; with `"iterated"` or `"cue"` also `gmm_max_iter`,
 ///   `gmm_tol` and `raise_on_non_convergence`.
+/// - GMM, `gmm_type="two_step"` only: `windmeijer` (the Windmeijer 2005
+///   finite-sample correction of the standard errors).
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
 ///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`. With `estimator="gmm"`, `cluster` is
 ///   also used by `gmm_weight_type="cluster"`.
@@ -166,6 +169,18 @@ pub struct FEIVOptions {
     /// Not related to `gmm_max_iter`.
     #[pyo3(get)]
     pub max_iter: i64,
+
+    /// Whether to apply the Windmeijer (2005) finite-sample correction to the covariance
+    /// matrix of the coefficients of two-step GMM, which accounts for the first-step
+    /// estimate used to build the weight matrix. Standard errors, test statistics, p-values,
+    /// confidence intervals and the overall Wald test follow from the corrected covariance
+    /// matrix; the coefficients and the Hansen J statistic do not change. Defaults to
+    /// `False`. `True` requires `estimator="gmm"`, `gmm_type="two_step"` and `gmm_weight_type`
+    /// of "robust" or "cluster", and `cov_type` matching the weight ("hc1" for "robust",
+    /// "cluster" for "cluster"; the `cluster` field is shared). Otherwise it raises
+    /// `ValidationError`.
+    #[pyo3(get)]
+    pub windmeijer: bool,
 }
 
 crate::shared::pickle::impl_pickle_state!(FEIVOptions {
@@ -183,6 +198,7 @@ crate::shared::pickle::impl_pickle_state!(FEIVOptions {
     raise_on_non_convergence,
     tol,
     max_iter,
+    windmeijer,
 });
 
 impl FEIVOptions {
@@ -215,6 +231,7 @@ impl FEIVOptions {
         raise_on_non_convergence = None,
         tol = None,
         max_iter = 10000,
+        windmeijer = false,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -240,6 +257,7 @@ impl FEIVOptions {
         raise_on_non_convergence: Option<bool>,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
+        #[pyo3(from_py_with = crate::shared::option_values::windmeijer_arg)] windmeijer: bool,
     ) -> Self {
         let defaults = FeAbsorption::default();
         Self {
@@ -257,6 +275,7 @@ impl FEIVOptions {
             raise_on_non_convergence,
             tol: tol.unwrap_or(defaults.tol),
             max_iter,
+            windmeijer,
         }
     }
 
@@ -344,11 +363,18 @@ impl FEIVOptions {
         Ok(())
     }
 
+    #[setter]
+    fn set_windmeijer(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.windmeijer = extract_strict_bool(value, "windmeijer")?;
+        Ok(())
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "FEIVOptions(estimator={}, cov_type={}, confidence_level={}, cluster={}, \
              dk_time={}, dk_bandwidth={}, dk_kernel={}, gmm_type={}, gmm_weight_type={}, \
-             gmm_max_iter={}, gmm_tol={}, raise_on_non_convergence={}, tol={}, max_iter={})",
+             gmm_max_iter={}, gmm_tol={}, raise_on_non_convergence={}, tol={}, max_iter={}, \
+             windmeijer={})",
             self.estimator.py_repr(),
             self.cov_type.py_repr(),
             self.confidence_level.py_repr(),
@@ -362,7 +388,8 @@ impl FEIVOptions {
             self.gmm_tol.py_repr(),
             self.raise_on_non_convergence.py_repr(),
             self.tol.py_repr(),
-            self.max_iter.py_repr()
+            self.max_iter.py_repr(),
+            self.windmeijer.py_repr()
         )
     }
 }

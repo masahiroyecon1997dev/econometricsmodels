@@ -781,7 +781,8 @@ def test_options_repr_setters_and_copies() -> None:
         'dk_time="time", dk_bandwidth=1.0, dk_kernel=None, '
         "gmm_type=None, gmm_weight_type=None, gmm_max_iter=None, "
         "gmm_tol=None, "
-        "raise_on_non_convergence=None, tol=1e-12, max_iter=10000)"
+        "raise_on_non_convergence=None, tol=1e-12, max_iter=10000, "
+        "windmeijer=False)"
     )
     for value in (copy.copy(options), copy.deepcopy(options)):
         assert repr(value) == repr(options)

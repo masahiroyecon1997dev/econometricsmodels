@@ -225,6 +225,16 @@ With `cov_type="cluster"`, `fit()` raises a `ValidationError` when there are few
 
 Two things are not compared with an independent implementation. `"hc2"` and `"hc3"` with GMM are checked only against a direct computation of the formulas above (the instrument-based leverage is this package's construction; the `"hc2"` and `"hc3"` of `plm` 2.6.7 for within IV do not include the leverage of the fixed effects and so differ from this definition). And the cluster factor uses the convention for \(K\) of `fixest` 0.14.2 (see [FE](fe.md#cluster-robust-small-sample-factor)), whereas [IV](iv.md#covariance-of-the-coefficients-cov_type) uses \(K = k\), and `linearmodels` 7.1 applies no \(G/(G-1)\) factor in `IVGMM`. The cluster factor is compared with `fixest` through the reduction to FE-2SLS, but not for an overidentified robust or cluster weight.
 
+### Windmeijer correction: `windmeijer=True`
+
+The covariance of two-step GMM above treats the weight matrix \(S(\hat\beta_1)\) as known, although it is built from the first-step estimate \(\hat\beta_1\), which in small samples and with many instruments makes the standard errors too small. `windmeijer=True` applies the Windmeijer (2005) correction, defined in [IV](iv.md#windmeijer-correction-windmeijertrue), to the within-transformed data: \(\tilde X\), \(\tilde Z\) and \(\tilde y\) take the place of \(X\), \(Z\) and \(y\), so the first-step weight matrix is \((\tilde Z'\tilde Z)^{-1}\) and \(S(\beta)\) is built from the within residuals \(\tilde y - \tilde X\beta\) with no rescaling for the absorbed effects. The point estimate and the Hansen J statistic are not changed; only `cov_params` is, and with it the standard errors, test statistics, p-values, confidence intervals and the overall Wald test.
+
+The small-sample factor \(c\) of the corrected covariance \(c\,(V_2 + D V_2 + V_2 D' + D V_1 D')\) is the one of the [uncorrected covariance](#gmm-covariance-of-the-coefficients): \(n/\mathrm{df}_{\text{resid}}\) for `"hc1"` and the cluster factor \(f\) for `"cluster"`. When the model is just identified, \(D = 0\) and the corrected covariance therefore equals the uncorrected one.
+
+`windmeijer=True` requires `estimator="gmm"`, `gmm_type="two_step"`, and `gmm_weight_type` of `"robust"` with `cov_type="hc1"`, or `"cluster"` with `cov_type="cluster"` (the same `cluster`). The other weights, types and `cov_type` values are not allowed for the reasons given in [IV](iv.md#windmeijer-correction-windmeijertrue), and `fit()` raises a `ValidationError`.
+
+The correction is for the estimation of the weight matrix only. The `"robust"` weight does not allow for the correlation that the within transformation puts into the errors of a group (see [the weight matrix](#model-and-weight-matrix)), and the correction does not remove that, so with a short panel prefer the cluster weight.
+
 ### GMM test distributions and confidence intervals
 
 GMM is an asymptotic estimator with no finite-sample degrees of freedom: the coefficient statistics are standard normal (`test_stats` are z statistics, `stat_dist` is `"normal"`, `stat_df` is `None`) and the overall test is chi-squared. This differs from [the test distributions above](#test-distributions-and-confidence-intervals), which use the t and F distributions.

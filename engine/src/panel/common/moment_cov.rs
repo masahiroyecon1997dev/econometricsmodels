@@ -51,6 +51,51 @@ pub(crate) struct PanelMoment {
     pub(crate) n_clusters: Option<usize>,
 }
 
+/// [`panel_moment_covariance`]が`Hc1`・`Cluster`の`Ω̂`に掛ける小標本補正と、`Cluster`のときのクラスター数`G`。
+/// `Ω̂`の外で補正済みの分散（FE-GMMのWindmeijer補正）を作る側が、同じ係数を掛けるために使う。`input`の
+/// `z`は行数だけを使い、`ztz`・`residuals`は使わない。
+///
+/// # Errors
+/// `Cluster`の事前検証は[`panel_moment_covariance`]と同じ。`Hc1`・`Cluster`以外は内部エラー。
+pub(crate) fn panel_moment_factor(
+    cov_type: &PanelCovType,
+    input: &PanelMomentInput<'_>,
+) -> Result<(f64, Option<usize>), PanelError> {
+    let PanelMomentInput {
+        z,
+        df_resid,
+        df_model,
+        n_slopes,
+        entity_name,
+        levels,
+        ..
+    } = *input;
+    let n = z.nrows();
+    match cov_type {
+        PanelCovType::Hc1 => Ok((n as f64 / df_resid as f64, None)),
+        PanelCovType::Cluster { groups } => {
+            let ClusterSetup {
+                n_groups,
+                k_correction,
+                ..
+            } = cluster_setup(
+                groups.as_ref(),
+                entity_name,
+                n,
+                df_model,
+                n_slopes,
+                true,
+                PanelStructure::FixedEffects { levels },
+            )?;
+            Ok((
+                cluster_correction(n_groups, n, k_correction),
+                Some(n_groups),
+            ))
+        }
+        _ => Err(CommonError::internal("this cov_type has no small-sample factor").into()),
+    }
+}
+
 /// `cov_type`に応じたモーメント条件の分散共分散行列`Ω̂`。傾き係数のWald検定をする前提で検証する。
 ///
 /// - `Classical`: `σ̂² Z̃'Z̃`、`σ̂² = ẽ'ẽ/df_resid`（within変換後の`ẽ`は平均0なので中心化は要らない）。
@@ -195,6 +240,39 @@ mod tests {
             entity_name: "entity",
             levels,
         }
+    }
+
+    /// `panel_moment_factor`は、`Ω̂`の`Hc1`・`Cluster`が掛ける係数と同じ（補正なしのmeatと比べる）。
+    #[test]
+    fn the_factor_is_the_one_applied_to_omega() {
+        let (z, ztz, residuals, entity) = fixture();
+        let levels = [&entity];
+        let moment = input(&z, &ztz, &residuals, 1, &levels);
+        let plain: Vec<f64> = residuals.iter().map(|r| r.abs()).collect();
+        let cluster = PanelCovType::Cluster {
+            groups: Some(entity.clone()),
+        };
+        for (cov_type, unscaled) in [
+            (PanelCovType::Hc1, hc_meat(&z, &plain)),
+            (
+                cluster,
+                cluster_meat(&entity, 2, |i, a| residuals[i] * (*z.get(i, a))).0,
+            ),
+        ] {
+            let omega = panel_moment_covariance(&cov_type, &moment).unwrap();
+            let (factor, n_clusters) = panel_moment_factor(&cov_type, &moment).unwrap();
+            assert_eq!(n_clusters, omega.n_clusters);
+            for i in 0..2 {
+                for j in 0..2 {
+                    let expected = factor * *unscaled.get(i, j);
+                    assert!(
+                        (*omega.omega.get(i, j) - expected).abs() <= 1e-12 * expected.abs(),
+                        "{cov_type:?} ({i},{j})"
+                    );
+                }
+            }
+        }
+        assert!(panel_moment_factor(&PanelCovType::Classical, &moment).is_err());
     }
 
     /// 2期間しかない個体の中でだけ動く操作変数は、その個体の2行の（吸収した効果込みの）レバレッジを1にし、

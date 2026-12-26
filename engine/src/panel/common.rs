@@ -60,7 +60,9 @@ pub use error::{BetweenMeans, ColumnRole, PanelDimension, PanelError};
 pub(crate) use fe_adjustment::{absorbed_parameters, fe_cluster_k_correction, leverage_full};
 pub(crate) use index::EffectNames;
 pub use index::PanelIndex;
-pub(crate) use moment_cov::{PanelMoment, PanelMomentInput, panel_moment_covariance};
+pub(crate) use moment_cov::{
+    PanelMoment, PanelMomentInput, panel_moment_covariance, panel_moment_factor,
+};
 pub(crate) use overall_wald::overall_f_test;
 pub(crate) use panel_cov::{
     CovRequirements, PanelCov, PanelCovInput, PanelStructure, check_cov_requirements,

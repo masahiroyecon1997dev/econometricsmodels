@@ -31,7 +31,6 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.panel.fe_iv_gmm_cases import (
-    CUE_CROSSCHECK_EXCLUDED,
     GmmCase,
     cue_crosscheck_cases,
 )
@@ -78,13 +77,10 @@ def build_fixtures() -> dict:
             "定数項なしでは明示した2SLSの係数をtheta0にする）。標準誤差はrun_momentfit.Rの補正(n-k)を、"
             "hc1・classicalでdf_resid、clusterでn-K（fixestのnonnested）に直したスカラー（手書き）を掛けた値。"
             "overid_statisticはrobust重みで(n-n_absorbed)/nを掛けた本実装の尺度。z分布・chi2。"
-            "古典的な重みとjtrainは比べない（古典的な重みは目的関数が別、jtrainは2つの実装の解が離れる）。"
+            "古典的な重みは比べない（目的関数が別）。"
         ),
     }
-    return group_by_dataset_source(
-        fixtures,
-        [d for d in REAL_DATASETS if d not in CUE_CROSSCHECK_EXCLUDED],
-    )
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

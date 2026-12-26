@@ -55,8 +55,11 @@ def _absorbed_scale(df: pd.DataFrame, case: CStatCase) -> float:
     )
 
 
-def run_within_c_stat(df: pd.DataFrame, case: CStatCase) -> dict:
-    """numpyのオラクル（within変換後のデータ）によるC統計量。"""
+def run_within_c_stat(
+    df: pd.DataFrame, case: CStatCase, *, cue: bool = False
+) -> dict:
+    """numpyのオラクル（within変換後のデータ）によるC統計量。`cue=True`は`J_e`・`J_c`をCUEの
+    最小値にする（`S`の倍率は`J`の最小点を変えないので、最小値に後から掛ける）。"""
     base = case.base
     within = within_columns(df, case)
     result = c_statistic(
@@ -70,6 +73,7 @@ def run_within_c_stat(df: pd.DataFrame, case: CStatCase) -> dict:
         ],
         weight=case.weight,
         groups=df[case.cluster].to_numpy() if case.cluster else None,
+        cue=cue,
     )
     return _scaled(
         result.statistic,

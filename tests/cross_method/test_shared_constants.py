@@ -531,8 +531,32 @@ PINNED_LISTS = {
             ("long_panel",),
             ("two_way", "baseline"),
             ("two_way", "unbalanced"),
+            ("two_way", "unbalanced_disconnected"),
             ("three_way",),
+            ("small_n",),
+            ("weak_instruments",),
+            ("outlier_regressor",),
+            ("high_condition_number",),
+            ("many_regressors",),
+            ("scale_variance_mild",),
+            ("heteroskedastic",),
+            ("autocorrelated",),
         ],
+    ),
+    "fe_gmm.CUE_BOUNDARY_SPECS": (
+        [
+            (structure, [spec.key for spec in specs])
+            for structure, specs in fe_iv_gmm_cases._CUE_BOUNDARY_SPECS
+        ],
+        [
+            (("df1_boundary",), ["cue_robust", "cue_cluster"]),
+            (("df1_boundary_two_way",), ["cue_classical", "cue_robust"]),
+            (("two_way", "df1_boundary_two_way"), ["cue_robust"]),
+        ],
+    ),
+    "fe_gmm.CUE_UNEVEN_STRUCTURES": (
+        list(fe_iv_gmm_cases._CUE_UNEVEN_STRUCTURES),
+        [("baseline",), ("two_way", "baseline"), ("three_way",)],
     ),
     # Windmeijer補正の外部照合（plm::pgmm）の構造と、`cov_type`に対応する重み。
     "fe_gmm.WINDMEIJER_STRUCTURES": (
@@ -572,10 +596,6 @@ PINNED_LISTS = {
             for cov, spec in fe_iv_gmm_cases._WINDMEIJER_SPEC_BY_COV.items()
         },
         {"hc1": "robust", "cluster": "cluster"},
-    ),
-    "fe_gmm.CUE_CROSSCHECK_EXCLUDED": (
-        fe_iv_gmm_cases.CUE_CROSSCHECK_EXCLUDED,
-        ("jtrain",),
     ),
     "fe_gmm.OTHER_SPECS": (
         [spec.key for spec in fe_iv_gmm_cases.OTHER_SPECS],
@@ -1466,11 +1486,15 @@ FE_IV_CASES = {
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],
     ),
     fe_iv_gmm_cases.crosscheck_cases: (144, ["classical", "cluster", "hc1"]),
-    fe_iv_gmm_cases.cue_cases: (75, ["classical", "cluster", "hc1"]),
-    fe_iv_gmm_cases.cue_crosscheck_cases: (
-        45,
-        ["classical", "cluster", "hc1"],
+    fe_iv_gmm_cases.cue_cases: (
+        174,
+        ["classical", "cluster", "cluster_region_uneven", "hc1"],
     ),
+    fe_iv_gmm_cases.cue_crosscheck_cases: (
+        117,
+        ["classical", "cluster", "cluster_region_uneven", "hc1"],
+    ),
+    fe_iv_gmm_cases.cue_c_stat_cases: (159, ["classical"]),
     fe_iv_gmm_cases.reduction_cases: (
         428,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],

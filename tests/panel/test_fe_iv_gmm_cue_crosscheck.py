@@ -4,14 +4,12 @@
 （`benchmark/panel/fixtures/generate_fe_iv_gmm_cue_crosscheck_fixtures.py`で生成）を読み、
 `benchmark/panel/fe_iv_gmm_cases.py`の`cue_crosscheck_cases()`の全ケースで比べる。主リファレンス
 （linearmodels `IVGMMCUE`）とは別の実装の部品で、係数・共分散行列の本体・Hansen Jを作る。
-`momentfit`の最適化は本実装と同じ最小値に完全には収束しないので、許容誤差は主リファレンスより
-緩い（`tests/support/_tolerances_panel.py`の`fe_iv_gmm_cue_crosscheck`）。
+許容誤差は`tests/support/_tolerances_panel.py`の`fe_iv_gmm_cue_crosscheck`。
 
 ## ケース
 
-robust・cluster重み × classical・hc1・個体クラスター。1-way・不均衡・時点が多い・多内生変数・2-way・
-不均衡な2-way・3-wayの合成データと、実データ`crime4`。古典的な重み（`momentfit`の`iid`の分散は残差を
-中心化するので目的関数が別）と実データ`jtrain`（2つの実装の解が離れる）は比べない。
+主リファレンス（`test_fe_iv_gmm_cue_reference.py`）のrobust・cluster重みの全ケース。古典的な重み
+（`momentfit`の`iid`の分散は残差を中心化するので目的関数が別）は比べない。
 """
 
 from __future__ import annotations
@@ -35,10 +33,6 @@ ATOL = _TOL["atol"]
 CASES = cue_crosscheck_cases()
 
 
-def _rtol(case) -> float:
-    return _TOL["rtol_real"] if case.base.is_real else _TOL["rtol"]
-
-
 @pytest.fixture(scope="module")
 def fixtures() -> dict:
     return load_fixtures_with_cov(
@@ -54,7 +48,7 @@ def test_matches_momentfit_cue(fixtures, case) -> None:
     res = fit_case(case)
     ref = leaf(fixtures, case)
     label = case.label
-    rtol = _rtol(case)
+    rtol = _TOL["rtol"]
 
     assert res.converged, label
     assert list(res.params) == list(ref["params"]), label

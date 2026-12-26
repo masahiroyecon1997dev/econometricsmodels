@@ -50,12 +50,13 @@ def fit_case(case: GmmCase, *, windmeijer: bool = False):
     ).fit()
 
 
-def fit_c_stat_case(case: CStatCase):
-    """C統計量のケースの`FEIV`を既定の2段階GMM（重みはケースの`weight`）で推定し、`c_stat()`を返す。"""
+def fit_c_stat_case(case: CStatCase, *, gmm_type: str = "two_step"):
+    """C統計量のケースの`FEIV`を`gmm_type`のGMM（既定は2段階。重みはケースの`weight`）で推定し、
+    `c_stat()`を返す。"""
     base = case.base
     options = FEIVOptions(
         estimator="gmm",
-        gmm_type="two_step",
+        gmm_type=gmm_type,
         gmm_weight_type=case.weight,
         cluster=case.cluster,
     )

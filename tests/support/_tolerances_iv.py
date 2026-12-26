@@ -86,12 +86,15 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol_liml": 1e-8,
     },
     # --- 独立実装（R等）とのクロスチェック ---
-    # 連続更新GMMのR momentfitとのクロスチェック。momentfitのCUEは最小値まで収束しきらず（Jが
-    # 本実装より大きい）、実測の最大相対差は係数6.6e-4・標準誤差3.0e-4・
-    # Hansen J 2.0e-4（いずれもmany_regressors）、t値1.7e-4・p値5.8e-4（multi_endog。outlier_regressorの
-    # 小さいp値は相対3.3e-3だが絶対誤差の下限に収まる）。信頼区間の端点（0付近の値）は絶対誤差の下限で比べる。
-    # `rtol`は最大の約5倍のマージン、`atol`は係数の絶対差の実測の最大（約3e-4）の約5倍。
-    "iv_cue_crosscheck": {"rtol": 3e-3, "atol": 1.5e-3},
+    # 連続更新GMMのR momentfitとのクロスチェック。`momentfit`は`optim`の収束判定と数値勾配の刻みを締めて
+    # 呼ぶ（`run_momentfit.R`）。実測の最大（相対）: 合成データは信頼区間の端点9.6e-8・係数2.1e-8、
+    # 他は2.0e-8以下。実データcardはp値7.4e-6・信頼区間の端点6.3e-6・係数9.1e-7（列の尺度が違い平坦）。
+    # `rtol`・`rtol_card`はそれぞれ最大の約5倍・約7倍。
+    "iv_cue_crosscheck": {
+        "rtol": 5e-7,
+        "rtol_card": 5e-5,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
     # 2SLSのR ivregとの比較。係数・SE・t値・Wu-Hausman統計量・Wald・弱操作変数Fは
     # 相対差1e-10以下（最大: Wu-Hausman統計量9.0e-11、SE・t値1.9e-11）。p値は3.0e-10、
     # Wu-Hausman p値は2.1e-10（裾のSargan・Wu-Hausman p値は相対比較）。信頼区間の端点は
@@ -197,6 +200,18 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # 数と同数のcard（地域9グループ）でも、実測は1.5e-12で基本の許容に収まる。
     "iv_c_statistic_crosscheck": {
         "rtol": 1e-10,
+    },
+    # --- 連続更新GMMのC統計量（numpy・scipyのオラクル）。 ---
+    # 本実装（L-BFGS）もオラクル（Levenberg-Marquardt）も数値最適化だが、最小点の`J`は係数の誤差の
+    # 2乗のオーダーでしか動かない。実測の最大（相対）は統計量・`J_e`・`J_c`が4.8e-13、p値が2.2e-12
+    # （実データcardは1.2e-14）。`rtol_cap`は上限が効くケース: 上限の値は最小点でない`J_c`なので
+    # 係数の誤差の1次で動く（実測1e-9）。
+    "iv_cue_c_statistic": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_cap": 1e-7,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "atol_p_value": 0.0,
+        "rtol_p_value": RTOL_MACHINE_PRECISION,
     },
     # --- 本実装内の不変条件（リファレンス実装との比較ではない） ---
     # 同じ入力に対して計算経路が異なる出力どうしの一致の確認（`ols_api`と同じ方針、

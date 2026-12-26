@@ -3,7 +3,7 @@ iv_cue_crosscheck.json）を生成するスクリプト。
 
 `iv_cue.json`（linearmodels `IVGMMCUE`、主リファレンス）とは独立な実装（R `momentfit`の
 `gmmFit(type = "cue")`、`centeredVcov = FALSE`）の値。範囲と構成は`generate_iv_cue_fixtures.py`と
-同じ（`benchmark/iv/constants.py`の`CUE_*`）だが、classical重みとcardは含めない。momentfitを本実装と揃える設定は
+同じ（`benchmark/iv/constants.py`の`CUE_*`）だが、classical重みは含めない。momentfitを本実装と揃える設定は
 `benchmark/iv/references/run_momentfit.R`のヘッダコメント参照。
 
 使用例（リポジトリルートから）:
@@ -25,8 +25,14 @@ from benchmark.common import (
     balanced_cluster_groups,
     run_fixture_cli,
 )
+from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
+    CARD_X_ENDOG,
+    CARD_X_EXOG,
+    CARD_Y,
     CUE_BASELINE_COV_TYPES,
+    CUE_CARD_WEIGHT_COV_TYPES,
     CUE_MOMENTFIT_EXCLUDED_WEIGHTS,
     CUE_MULTI_ENDOG_SCENARIOS,
     CUE_SCENARIOS,
@@ -111,6 +117,20 @@ def build_fixtures() -> dict:
                     )
             synthetic.setdefault("multi_endog", {})[scenario] = multi
 
+        card_csv = tmpdir / "card.csv"
+        load_wooldridge("card").write_csv(card_csv)
+        card_formula = _ivreg_formula(
+            CARD_X_EXOG, CARD_X_ENDOG, CARD_INSTRUMENTS, y_col=CARD_Y
+        )
+        card: dict = {}
+        for weight_type, cov_types in CUE_CARD_WEIGHT_COV_TYPES.items():
+            if weight_type in CUE_MOMENTFIT_EXCLUDED_WEIGHTS:
+                continue
+            for cov_type in cov_types:
+                card.setdefault(weight_type, {})[cov_type] = _run(
+                    card_csv, card_formula, weight_type, cov_type, tmpdir
+                )
+
     def r_output(expression: str) -> str:
         return subprocess.run(
             ["Rscript", "-e", expression],
@@ -121,6 +141,7 @@ def build_fixtures() -> dict:
 
     return {
         "synthetic": synthetic,
+        "wooldridge": {"card": card},
         "_meta": {
             "method": "cue",
             "purpose": (
@@ -137,11 +158,8 @@ def build_fixtures() -> dict:
             "note": (
                 "構成（シナリオ×重み×共分散）はiv_cue.jsonと揃えるが、classical重みは含めない"
                 "（momentfitのiidの分散は残差を中心化し、本実装・LIMLと別の目的関数になる。"
-                "classical重みはiv_cue.jsonのliml_paramsで検証）。momentfitのCUEは数値最適化で"
-                "最小値まで収束しきらず（合成データで係数の相対差が最大2e-4、Jは本実装より大きい）、"
-                "照合の許容誤差は緩い（tests/support/_tolerances_iv.pyのiv_cue_crosscheck）。"
-                "Wooldridge cardは含めない（momentfitは最小値の手前、Jが本実装より約3%大きい点で"
-                "止まり、係数の差が約10%）。"
+                "classical重みはiv_cue.jsonのliml_paramsで検証）。optimの収束判定と数値勾配の刻みは"
+                "既定より締める（run_momentfit.Rのヘッダコメント9.）。"
                 "Hansen Jと共分散の重みはβ̂で作ったS（evalWeights(model, β̂, 'optimal')）。"
                 "just_identifiedは丁度識別でHansen Jがnull。"
             ),

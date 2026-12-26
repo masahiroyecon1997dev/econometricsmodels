@@ -9,9 +9,11 @@
 
 ## ケース
 
-1-way（均衡・多内生変数・不均衡・時点が多い）・2-way（均衡・不均衡）・3-way の合成データと、実データ
-（`crime4`・`jtrain`）× 重み（classical・robust・cluster。実データは classical・cluster）×
-classical・hc1・個体クラスター。
+1-way（均衡・多内生変数・不均衡・時点が多い・小標本・弱操作変数・外れ値・悪条件・高次元・尺度の差・
+不均一分散・自己相関）・2-way（均衡・不均衡）・3-way の合成データと、実データ（`crime4`・`jtrain`）×
+重み（classical・robust・cluster。実データは classical・cluster）× classical・hc1・個体クラスター。
+非連結の不均衡な2-way、大きさが偏るクラスター（`cluster`重み。1-way・2-way・3-way）と、自由度の境界
+（参照値を作れる重みだけ）も持つ。
 
 ## 比べる量
 
@@ -22,6 +24,8 @@ classical・hc1・個体クラスター。
 """
 
 from __future__ import annotations
+
+from functools import partial
 
 import pytest
 from _assertions import (
@@ -35,6 +39,7 @@ from _fe_iv_gmm_helpers import fit_case, leaf
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
 
+from benchmark.panel.fe_iv_cases import CLUSTER_REGION_UNEVEN
 from benchmark.panel.fe_iv_gmm_cases import cue_cases
 
 _TOL = TOLERANCES["fe_iv_gmm_cue_reference"]
@@ -43,8 +48,43 @@ ATOL = _TOL["atol"]
 CASES = cue_cases()
 
 
+# 参照との差の大きさでシナリオを分ける（値と実測は`_tolerances_panel.py`）。目的関数が平坦になりやすい
+# シナリオ（`rtol_flat`）と、自由度の境界（`rtol_boundary`）。外れ値と偏ったクラスターは
+# `rtol_moderate`。
+_FLAT_SCENARIOS = (
+    "small_n",
+    "weak_instruments",
+    "high_condition_number",
+    "many_regressors",
+    "scale_variance_mild",
+)
+_BOUNDARY_SCENARIOS = ("df1_boundary", "df1_boundary_two_way")
+
+
 def _rtol(case) -> float:
-    return _TOL["rtol_real"] if case.base.is_real else _TOL["rtol"]
+    if case.base.is_real:
+        return _TOL["rtol_real"]
+    if case.base.scenario in _BOUNDARY_SCENARIOS:
+        return _TOL["rtol_boundary"]
+    if case.base.scenario in _FLAT_SCENARIOS:
+        return _TOL["rtol_flat"]
+    if (
+        case.base.scenario == "outlier_regressor"
+        or case.base.cov == CLUSTER_REGION_UNEVEN
+    ):
+        return _TOL["rtol_moderate"]
+    return _TOL["rtol"]
+
+
+def _tail_checks(case) -> dict:
+    """実データのp値と信頼区間の端点は、係数の差が増幅されるので別の許容誤差（`rtol_real_tail`）。"""
+    if not case.base.is_real:
+        return {}
+    rtol = _TOL["rtol_real_tail"]
+    return {
+        "rtol_conf_int": rtol,
+        "p_value_check": partial(assert_dict_close, rtol=rtol, atol=ATOL),
+    }
 
 
 @pytest.fixture(scope="module")
@@ -70,6 +110,7 @@ def test_matches_linearmodels_cue(fixtures, case) -> None:
         label,
         rtol=rtol,
         atol=ATOL,
+        **_tail_checks(case),
     )
     assert_cov_params_close(
         res.cov_params, ref["cov_params"], label, rtol=rtol

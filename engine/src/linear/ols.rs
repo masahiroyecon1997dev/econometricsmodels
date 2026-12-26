@@ -21,6 +21,7 @@
 //! - `wald.rs`: 設計行列の末尾`q`列に対するWald検定（`wald_test_last_columns`）
 //! - `auxiliary.rs`: 推定量を作らない補助回帰（`AuxiliaryFit`。Wu-Hausman・REのハウスマン検定が使う）
 //! - `predict.rs`: `predict_new_data`
+//! - `predict_interval.rs`: `predict_intervals`（予測値の信頼区間・予測区間）
 
 use faer::Mat;
 
@@ -34,12 +35,14 @@ mod cov_type;
 mod fit;
 mod input;
 mod predict;
+mod predict_interval;
 mod wald;
 
 pub(crate) use auxiliary::AuxiliaryFit;
 pub use cov_type::CovType;
 pub use input::OlsInput;
 pub use predict::predict_new_data;
+pub use predict_interval::{ExtraVariance, PredictionIntervals, predict_intervals};
 
 /// OLSの推定結果。
 ///

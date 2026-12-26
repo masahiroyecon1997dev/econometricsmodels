@@ -34,6 +34,7 @@ from _helpers import (
 from _tolerances import TOLERANCES
 from econometricsmodels import IV, IVOptions
 
+from benchmark.common import imbalanced_cluster_groups
 from benchmark.iv.constants import (
     CARD_INSTRUMENTS,
     CARD_X_ENDOG,
@@ -41,6 +42,7 @@ from benchmark.iv.constants import (
     CARD_Y,
     CUE_BASELINE_COV_TYPES,
     CUE_CARD_WEIGHT_COV_TYPES,
+    CUE_CLUSTER_IMBALANCED,
     CUE_MULTI_ENDOG_SCENARIOS,
     CUE_SCENARIOS,
 )
@@ -80,9 +82,44 @@ def _options(weight_type: str, cov_type: str) -> IVOptions:
     )
 
 
-def _check(res, ref: dict, label: str, *, rtol: float = RTOL) -> None:
+def _p_values_close(rtol: float):
+    """p値を相対誤差だけで比べる`assert_inference_close`の`p_value_check`。"""
+
+    def check(ours: dict, ref: dict, label: str) -> None:
+        assert ours.keys() == ref.keys(), f"{label}: keys differ"
+        for name, value in ref.items():
+            assert_p_value_close(
+                ours[name], value, f"{label}/{name}", rtol=rtol
+            )
+
+    return check
+
+
+def _check(
+    res,
+    ref: dict,
+    label: str,
+    *,
+    rtol: float = RTOL,
+    rtol_params: float | None = None,
+    rtol_conf_int: float | None = None,
+    rtol_p: float | None = None,
+    rtol_j: float | None = None,
+) -> None:
+    """統計量ごとの相対許容誤差を個別に指定できる（`None`は`rtol`）。"""
     assert res.converged, f"{label}/converged"
-    assert_inference_close(res, ref, label, rtol=rtol, atol=ATOL)
+    assert_inference_close(
+        res,
+        ref,
+        label,
+        rtol=rtol,
+        atol=ATOL,
+        rtol_params=rtol_params,
+        rtol_conf_int=rtol_conf_int,
+        p_value_check=None if rtol_p is None else _p_values_close(rtol_p),
+    )
+    rtol_j = rtol if rtol_j is None else rtol_j
+    rtol_p = rtol if rtol_p is None else rtol_p
     if ref["hansen_j_statistic"] is None:
         assert res.overid_statistic is None, f"{label}/overid_statistic"
     else:
@@ -90,14 +127,14 @@ def _check(res, ref: dict, label: str, *, rtol: float = RTOL) -> None:
             res.overid_statistic,
             ref["hansen_j_statistic"],
             f"{label}/overid_statistic",
-            rtol=rtol,
+            rtol=rtol_j,
             atol=ATOL,
         )
         assert_p_value_close(
             res.overid_p_value,
             ref["hansen_j_p_value"],
             f"{label}/overid_p_value",
-            rtol=rtol,
+            rtol=rtol_p,
         )
     assert res.n_obs == ref["nobs"], f"{label}/n_obs"
     assert res.df_resid == ref["df_resid"], f"{label}/df_resid"
@@ -181,6 +218,33 @@ def test_multi_endog_matches_linearmodels_cue(
 
 @pytest.mark.parametrize(
     ("weight_type", "cov_type"),
+    _cases(CUE_CLUSTER_IMBALANCED),
+    ids=lambda v: str(v),
+)
+def test_cluster_imbalanced_matches_linearmodels_cue(
+    fixtures, weight_type, cov_type
+):
+    """不均衡なクラスターサイズ（`imbalanced_cluster_groups`）。"""
+    df = pl.read_csv(DATA_DIR / "iv_baseline.csv")
+    df = df.with_columns(
+        pl.Series("cluster_group", imbalanced_cluster_groups(df.height))
+    )
+    res = IV(
+        with_row_time(df),
+        y="y",
+        x_exog=scenario_x_exog("baseline"),
+        x_endog=["endog1"],
+        instruments=scenario_instruments("baseline"),
+        options=_options(weight_type, cov_type),
+    ).fit()
+    ref = fixtures["synthetic"]["baseline_cluster_imbalanced"][weight_type][
+        cov_type
+    ]
+    _check(res, ref, f"cluster_imbalanced/{weight_type}/{cov_type}")
+
+
+@pytest.mark.parametrize(
+    ("weight_type", "cov_type"),
     _cases(CUE_CARD_WEIGHT_COV_TYPES),
     ids=lambda v: str(v),
 )
@@ -195,9 +259,18 @@ def test_card_matches_linearmodels_cue(fixtures, weight_type, cov_type):
     ).fit()
     ref = fixtures["wooldridge"]["card"][weight_type][cov_type]
     label = f"card/{weight_type}/{cov_type}"
-    _check(res, ref, label, rtol=_TOL["rtol_card"])
-    # linearmodelsの最適化は最小値の手前で止まるので、本実装の`J`のほうが小さい（同じ目的関数の
-    # より良い最小化）。差の分だけ係数が違うので、係数の照合は`rtol_card`で行っている。
+    _check(
+        res,
+        ref,
+        label,
+        rtol=_TOL["rtol_card"],
+        rtol_params=_TOL["rtol_card_params"],
+        rtol_conf_int=_TOL["rtol_card_conf_int"],
+        rtol_p=_TOL["rtol_card_p"],
+        rtol_j=_TOL["rtol_card_j"],
+    )
+    # 参照の`J`は本実装より大きい（同じ目的関数の最小化が浅い）。この差の分だけ係数が違うので、
+    # 統計量ごとの許容誤差（`_tolerances_iv.py`の`rtol_card_*`）は実測の差に合わせてある。
     assert res.overid_statistic <= ref["hansen_j_statistic"] * (1 + 1e-9), (
         f"{label}: J is not lower than the reference"
     )

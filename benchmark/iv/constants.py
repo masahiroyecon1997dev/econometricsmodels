@@ -160,7 +160,14 @@ CUE_SCENARIOS = {
     "small_n": {"robust": ["hc1"]},
     "weak_instruments": {"robust": ["hc1"]},
     "just_identified": {"robust": ["hc1"]},
+    # 目的関数が平坦で最適化に依存しやすい領域（悪条件・高次元・外れ値）。古典的な重みは`IVLIML`の
+    # 厳密なオラクルがあるので一緒に持つ。
+    "high_condition_number": {"classical": ["classical"], "robust": ["hc1"]},
+    "many_regressors": {"classical": ["classical"], "robust": ["hc1"]},
+    "outlier_regressor": {"classical": ["classical"], "robust": ["hc1"]},
 }
+# 不均衡なクラスター（`imbalanced_cluster_groups`）で持つ重み×`cov_type`（baselineのデータ）。
+CUE_CLUSTER_IMBALANCED = {"cluster": ["cluster"]}
 # 複数内生変数（`MULTI_ENDOG_SCENARIOS`の一部）で持つ重み×`cov_type`。
 CUE_MULTI_ENDOG_SCENARIOS = {"baseline": {"robust": ["hc1"]}}
 # 実データ（Wooldridge card）で持つ重み×`cov_type`。

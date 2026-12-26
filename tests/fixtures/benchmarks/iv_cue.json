@@ -65,7 +65,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:07.644700+00:00",
+            "generated_at": "2026-12-26T01:37:56.691078+00:00",
             "weight_type_requested": "classical",
             "weight_type_linearmodels": "unadjusted",
             "cov_type_requested": "classical",
@@ -142,7 +142,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:07.779182+00:00",
+            "generated_at": "2026-12-26T01:37:56.781934+00:00",
             "weight_type_requested": "classical",
             "weight_type_linearmodels": "unadjusted",
             "cov_type_requested": "hc1",
@@ -216,7 +216,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:07.892302+00:00",
+            "generated_at": "2026-12-26T01:37:56.861297+00:00",
             "weight_type_requested": "robust",
             "weight_type_linearmodels": "robust",
             "cov_type_requested": "hc0",
@@ -288,7 +288,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:07.988412+00:00",
+            "generated_at": "2026-12-26T01:37:56.946186+00:00",
             "weight_type_requested": "robust",
             "weight_type_linearmodels": "robust",
             "cov_type_requested": "hc1",
@@ -357,7 +357,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:08.189403+00:00",
+            "generated_at": "2026-12-26T01:37:57.084967+00:00",
             "weight_type_requested": "cluster",
             "weight_type_linearmodels": "clustered",
             "cov_type_requested": "hc1",
@@ -424,7 +424,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:08.365762+00:00",
+            "generated_at": "2026-12-26T01:37:57.214414+00:00",
             "weight_type_requested": "cluster",
             "weight_type_linearmodels": "clustered",
             "cov_type_requested": "cluster",
@@ -498,7 +498,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:08.453573+00:00",
+            "generated_at": "2026-12-26T01:37:57.301093+00:00",
             "weight_type_requested": "hac",
             "weight_type_linearmodels": "kernel",
             "cov_type_requested": "hc1",
@@ -570,7 +570,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:08.542430+00:00",
+            "generated_at": "2026-12-26T01:37:57.386411+00:00",
             "weight_type_requested": "hac",
             "weight_type_linearmodels": "kernel",
             "cov_type_requested": "hac",
@@ -646,7 +646,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:08.622321+00:00",
+            "generated_at": "2026-12-26T01:37:57.471718+00:00",
             "weight_type_requested": "robust",
             "weight_type_linearmodels": "robust",
             "cov_type_requested": "hc0",
@@ -718,7 +718,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:08.704001+00:00",
+            "generated_at": "2026-12-26T01:37:57.550429+00:00",
             "weight_type_requested": "robust",
             "weight_type_linearmodels": "robust",
             "cov_type_requested": "hc1",
@@ -794,7 +794,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:08.862384+00:00",
+            "generated_at": "2026-12-26T01:37:57.634194+00:00",
             "weight_type_requested": "hac",
             "weight_type_linearmodels": "kernel",
             "cov_type_requested": "hac",
@@ -870,7 +870,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:08.948400+00:00",
+            "generated_at": "2026-12-26T01:37:57.709644+00:00",
             "weight_type_requested": "robust",
             "weight_type_linearmodels": "robust",
             "cov_type_requested": "hc1",
@@ -946,7 +946,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:09.038569+00:00",
+            "generated_at": "2026-12-26T01:37:57.790909+00:00",
             "weight_type_requested": "robust",
             "weight_type_linearmodels": "robust",
             "cov_type_requested": "hc1",
@@ -1022,7 +1022,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:09.209993+00:00",
+            "generated_at": "2026-12-26T01:37:57.867039+00:00",
             "weight_type_requested": "robust",
             "weight_type_linearmodels": "robust",
             "cov_type_requested": "hc1",
@@ -1031,6 +1031,922 @@
             "iter_limit": 2,
             "confidence_level": 0.95,
             "formula": "y ~ 1 + x1 + [endog1 ~ z1]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    },
+    "high_condition_number": {
+      "classical": {
+        "classical": {
+          "params": {
+            "const": 0.3381660524279472,
+            "x1": 0.7579537283088182,
+            "x2": 0.1378678550597409,
+            "endog1": 1.4264832100022278
+          },
+          "std_errors": {
+            "const": 0.05890810905210585,
+            "x1": 1.0642594612541483,
+            "x2": 1.0707452469608327,
+            "endog1": 0.0614211740941759
+          },
+          "test_stats": {
+            "const": 5.740568792130638,
+            "x1": 0.7121888561043449,
+            "x2": 0.12875878314758843,
+            "endog1": 23.22461644603258
+          },
+          "p_values": {
+            "const": 9.435908054911124e-09,
+            "x1": 0.4763478367462761,
+            "x2": 0.8975485202528293,
+            "endog1": 0.0
+          },
+          "conf_int": {
+            "const": [
+              0.22270828028846176,
+              0.45362382456743255
+            ],
+            "x1": [
+              -1.3279564859553137,
+              2.84386394257295
+            ],
+            "x2": [
+              -1.9607542656009371,
+              2.236489975720419
+            ],
+            "endog1": [
+              1.3060999208894783,
+              1.5468664991149772
+            ]
+          },
+          "r_squared": 0.8647868855006762,
+          "adj_r_squared": 0.8639690642436237,
+          "f_statistic": 1421.1564092678584,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 496,
+          "hansen_j_statistic": 1.479693806055549,
+          "hansen_j_p_value": 0.22382243532821716,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 143.00011691463658
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 143.00011691463664
+          },
+          "liml_params": {
+            "const": 0.3381660687792588,
+            "x1": 0.7579540016744204,
+            "x2": 0.13786758179583103,
+            "endog1": 1.4264832259306333
+          },
+          "true_beta": [
+            0.3947360581187278,
+            1.0958241942238534,
+            -0.24448624099179073,
+            1.4343916796455298
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-26T01:37:57.963130+00:00",
+            "weight_type_requested": "classical",
+            "weight_type_linearmodels": "unadjusted",
+            "cov_type_requested": "classical",
+            "cov_type_linearmodels": "unadjusted",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + x2 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      },
+      "robust": {
+        "hc1": {
+          "params": {
+            "const": 0.34199111435411356,
+            "x1": 0.6723147875983496,
+            "x2": 0.22395144395707195,
+            "endog1": 1.4215354453137068
+          },
+          "std_errors": {
+            "const": 0.05961922534214403,
+            "x1": 1.051228802108121,
+            "x2": 1.0582962718176838,
+            "endog1": 0.06134425402459599
+          },
+          "test_stats": {
+            "const": 5.736255585199035,
+            "x1": 0.6395513386335097,
+            "x2": 0.21161507407790697,
+            "endog1": 23.17308227016245
+          },
+          "p_values": {
+            "const": 9.679256285366478e-09,
+            "x1": 0.5224643270169427,
+            "x2": 0.8324073482433874,
+            "endog1": 0.0
+          },
+          "conf_int": {
+            "const": [
+              0.22513957989733357,
+              0.45884264881089354
+            ],
+            "x1": [
+              -1.3880558040447513,
+              2.7326853792414507
+            ],
+            "x2": [
+              -1.8502711337785995,
+              2.2981740216927435
+            ],
+            "endog1": [
+              1.3013029167670225,
+              1.541767973860391
+            ]
+          },
+          "r_squared": 0.8640013249711513,
+          "adj_r_squared": 0.8631787523399285,
+          "f_statistic": 1461.2167213117816,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 496,
+          "hansen_j_statistic": 1.5127330078019,
+          "hansen_j_p_value": 0.21872252682073373,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 143.00011691463658
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 143.00011691463664
+          },
+          "true_beta": [
+            0.3947360581187278,
+            1.0958241942238534,
+            -0.24448624099179073,
+            1.4343916796455298
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-26T01:37:58.042710+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + x2 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    },
+    "many_regressors": {
+      "classical": {
+        "classical": {
+          "params": {
+            "const": 0.9040338548750927,
+            "x1": -10.223426171395985,
+            "x2": 10.11696525827006,
+            "x3": 9.892018848314065,
+            "x4": -8.69041912178265,
+            "x5": -7.192444771162335,
+            "x6": 5.7933359961206055,
+            "x7": -4.536300052671786,
+            "x8": 3.5335361187529704,
+            "x9": -2.738019006836673,
+            "x10": -2.042715012455406,
+            "x11": 1.574488389654851,
+            "x12": 1.2026063928627282,
+            "x13": 0.8956506887955598,
+            "x14": 0.6585436252613172,
+            "x15": 0.49365727900461936,
+            "x16": 0.36616966857627786,
+            "x17": 0.2679029582343904,
+            "x18": -0.1947514336573315,
+            "x19": 0.1443147702838852,
+            "x20": -0.10450670222017772,
+            "endog1": -0.5527754815412829
+          },
+          "std_errors": {
+            "const": 0.04773811590953129,
+            "x1": 0.5670411218646301,
+            "x2": 0.33876301985142665,
+            "x3": 0.254741342017007,
+            "x4": 0.1685308073876038,
+            "x5": 0.10922647002976782,
+            "x6": 0.08577945544258248,
+            "x7": 0.05336041731168211,
+            "x8": 0.03682990307493188,
+            "x9": 0.02637353015464607,
+            "x10": 0.017650017121997024,
+            "x11": 0.013848869433897171,
+            "x12": 0.008966450605475058,
+            "x13": 0.0062892658383677386,
+            "x14": 0.004511962997490677,
+            "x15": 0.002767021582032364,
+            "x16": 0.0020334761361680306,
+            "x17": 0.0013878814649455995,
+            "x18": 0.0009982102549244932,
+            "x19": 0.0007126986260151884,
+            "x20": 0.0005124010189755378,
+            "endog1": 0.05377525504960066
+          },
+          "test_stats": {
+            "const": 18.937359333332953,
+            "x1": -18.029426398173335,
+            "x2": 29.86443225918555,
+            "x3": 38.83161943793817,
+            "x4": -51.565759735521624,
+            "x5": -65.8489171095812,
+            "x6": 67.53757022855486,
+            "x7": -85.01245457236446,
+            "x8": 95.94204230089483,
+            "x9": -103.81693276485144,
+            "x10": -115.73444933997216,
+            "x11": 113.69075267624778,
+            "x12": 134.12290389782524,
+            "x13": 142.40941817590735,
+            "x14": 145.95501461948277,
+            "x15": 178.40745522556801,
+            "x16": 180.0707970275489,
+            "x17": 193.03014342430993,
+            "x18": -195.10061402050303,
+            "x19": 202.4905970294514,
+            "x20": -203.95490709429464,
+            "endog1": -10.27936512865294
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "x2": 0.0,
+            "x3": 0.0,
+            "x4": 0.0,
+            "x5": 0.0,
+            "x6": 0.0,
+            "x7": 0.0,
+            "x8": 0.0,
+            "x9": 0.0,
+            "x10": 0.0,
+            "x11": 0.0,
+            "x12": 0.0,
+            "x13": 0.0,
+            "x14": 0.0,
+            "x15": 0.0,
+            "x16": 0.0,
+            "x17": 0.0,
+            "x18": 0.0,
+            "x19": 0.0,
+            "x20": 0.0,
+            "endog1": 0.0
+          },
+          "conf_int": {
+            "const": [
+              0.8104688670026128,
+              0.9975988427475726
+            ],
+            "x1": [
+              -11.334806348003848,
+              -9.112045994788122
+            ],
+            "x2": [
+              9.453001940067237,
+              10.780928576472883
+            ],
+            "x3": [
+              9.39273499258733,
+              10.391302704040799
+            ],
+            "x4": [
+              -9.020733434547811,
+              -8.36010480901749
+            ],
+            "x5": [
+              -7.406524718579123,
+              -6.9783648237455465
+            ],
+            "x6": [
+              5.625211352839686,
+              5.961460639401525
+            ],
+            "x7": [
+              -4.640884548802711,
+              -4.431715556540861
+            ],
+            "x8": [
+              3.461350835172003,
+              3.6057214023339377
+            ],
+            "x9": [
+              -2.7897101760849603,
+              -2.6863278375883857
+            ],
+            "x10": [
+              -2.0773084103410353,
+              -2.0081216145697764
+            ],
+            "x11": [
+              1.5473451043378148,
+              1.601631674971887
+            ],
+            "x12": [
+              1.1850324726068397,
+              1.2201803131186166
+            ],
+            "x13": [
+              0.8833239542631609,
+              0.9079774233279586
+            ],
+            "x14": [
+              0.649700340286658,
+              0.6673869102359763
+            ],
+            "x15": [
+              0.4882340163593909,
+              0.49908054164984783
+            ],
+            "x16": [
+              0.3621841285859669,
+              0.37015520856658884
+            ],
+            "x17": [
+              0.2651827605482864,
+              0.27062315592049446
+            ],
+            "x18": [
+              -0.19670788980598206,
+              -0.19279497750868094
+            ],
+            "x19": [
+              0.14291790664506426,
+              0.14571163392270614
+            ],
+            "x20": [
+              -0.10551098976301139,
+              -0.10350241467734404
+            ],
+            "endog1": [
+              -0.6581730446979558,
+              -0.4473779183846099
+            ]
+          },
+          "r_squared": 0.9985733426311008,
+          "adj_r_squared": 0.9985106652153123,
+          "f_statistic": 334738.0840155028,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 478,
+          "hansen_j_statistic": 0.8646594087608612,
+          "hansen_j_p_value": 0.35243806564142477,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 217.16289897777352
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 217.16289897777358
+          },
+          "liml_params": {
+            "const": 0.9040339105093029,
+            "x1": -10.223428803804314,
+            "x2": 10.116963963808592,
+            "x3": 9.892017637749444,
+            "x4": -8.690419776867717,
+            "x5": -7.192444914088411,
+            "x6": 5.793336288901214,
+            "x7": -4.536300175916608,
+            "x8": 3.53353615776686,
+            "x9": -2.7380190309996455,
+            "x10": -2.0427150221191797,
+            "x11": 1.5744884466899678,
+            "x12": 1.2026064100745442,
+            "x13": 0.8956506839658769,
+            "x14": 0.6585436514772401,
+            "x15": 0.4936572862291124,
+            "x16": 0.366169674279779,
+            "x17": 0.2679029648335429,
+            "x18": -0.1947514242401551,
+            "x19": 0.14431477611765814,
+            "x20": -0.10450669286075111,
+            "endog1": -0.552776003783269
+          },
+          "true_beta": [
+            0.8535299776972036,
+            -10.0,
+            10.42789194266341,
+            9.665860477143505,
+            -8.399545715709458,
+            -7.007164407270367,
+            5.6832185871605265,
+            -4.515351566738756,
+            3.531419866581577,
+            -2.72779739058426,
+            -2.0859796049027373,
+            1.581990539238215,
+            1.191437462041084,
+            0.8919924899921938,
+            0.6644000928075624,
+            0.49267856885282135,
+            0.36391325389114865,
+            0.2678716297468187,
+            -0.19656811770590507,
+            0.14384498882876628,
+            -0.105,
+            -0.5168079030696751
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-26T01:37:58.362985+00:00",
+            "weight_type_requested": "classical",
+            "weight_type_linearmodels": "unadjusted",
+            "cov_type_requested": "classical",
+            "cov_type_linearmodels": "unadjusted",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15 + x16 + x17 + x18 + x19 + x20 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      },
+      "robust": {
+        "hc1": {
+          "params": {
+            "const": 0.9017000401834889,
+            "x1": -10.223774159084313,
+            "x2": 10.111342847116612,
+            "x3": 9.892590182241033,
+            "x4": -8.697925977428925,
+            "x5": -7.197868507943339,
+            "x6": 5.794508647889562,
+            "x7": -4.538041985632014,
+            "x8": 3.532524028539135,
+            "x9": -2.7370354257959932,
+            "x10": -2.0411396003791116,
+            "x11": 1.5747384255311423,
+            "x12": 1.2024905631970821,
+            "x13": 0.8955080132103064,
+            "x14": 0.6588739514714608,
+            "x15": 0.49368445348314727,
+            "x16": 0.36621877573623196,
+            "x17": 0.2679965407883652,
+            "x18": -0.1948813713074749,
+            "x19": 0.1443289317648647,
+            "x20": -0.10450280232705955,
+            "endog1": -0.5523572001206184
+          },
+          "std_errors": {
+            "const": 0.047756249438850894,
+            "x1": 0.5664108342218303,
+            "x2": 0.342491475275809,
+            "x3": 0.25923308032308345,
+            "x4": 0.15387088021190976,
+            "x5": 0.11145973252862523,
+            "x6": 0.08861355677405683,
+            "x7": 0.05311204068135771,
+            "x8": 0.035854167102948704,
+            "x9": 0.02519448528653065,
+            "x10": 0.01737551026378008,
+            "x11": 0.014380056650200196,
+            "x12": 0.008311984843625341,
+            "x13": 0.00587576462193135,
+            "x14": 0.0046849017697501725,
+            "x15": 0.0027584815891326287,
+            "x16": 0.001908461347617845,
+            "x17": 0.0014071648526694798,
+            "x18": 0.000995821653082572,
+            "x19": 0.0006835452920360548,
+            "x20": 0.0004945586015785826,
+            "endog1": 0.053820061799999874
+          },
+          "test_stats": {
+            "const": 18.881299322679507,
+            "x1": -18.050103460909884,
+            "x2": 29.522903713074697,
+            "x3": 38.1609868999429,
+            "x4": -56.52743368628431,
+            "x5": -64.57819648988277,
+            "x6": 65.39076930027942,
+            "x7": -85.44280971724861,
+            "x8": 98.52478286264846,
+            "x9": -108.63629062742764,
+            "x10": -117.472210564886,
+            "x11": 109.50849943343019,
+            "x12": 144.66948458397403,
+            "x13": 152.40706032842328,
+            "x14": 140.63773027766086,
+            "x15": 178.9696387418632,
+            "x16": 191.89216286373775,
+            "x17": 190.45141745827365,
+            "x18": -195.69906991298936,
+            "x19": 211.1475763880352,
+            "x20": -211.30519617593717,
+            "endog1": -10.263035411836329
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "x2": 0.0,
+            "x3": 0.0,
+            "x4": 0.0,
+            "x5": 0.0,
+            "x6": 0.0,
+            "x7": 0.0,
+            "x8": 0.0,
+            "x9": 0.0,
+            "x10": 0.0,
+            "x11": 0.0,
+            "x12": 0.0,
+            "x13": 0.0,
+            "x14": 0.0,
+            "x15": 0.0,
+            "x16": 0.0,
+            "x17": 0.0,
+            "x18": 0.0,
+            "x19": 0.0,
+            "x20": 0.0,
+            "endog1": 0.0
+          },
+          "conf_int": {
+            "const": [
+              0.80809951124663,
+              0.9953005691203478
+            ],
+            "x1": [
+              -11.333918994612388,
+              -9.113629323556237
+            ],
+            "x2": [
+              9.440071890564036,
+              10.782613803669188
+            ],
+            "x3": [
+              9.38450268120641,
+              10.400677683275656
+            ],
+            "x4": [
+              -8.999507360913745,
+              -8.396344593944105
+            ],
+            "x5": [
+              -7.416325569425911,
+              -6.979411446460766
+            ],
+            "x6": [
+              5.620829268070415,
+              5.968188027708709
+            ],
+            "x7": [
+              -4.642139672512902,
+              -4.433944298751126
+            ],
+            "x8": [
+              3.4622511523216746,
+              3.6027969047565955
+            ],
+            "x9": [
+              -2.7864157095666178,
+              -2.6876551420253687
+            ],
+            "x10": [
+              -2.0751949747091265,
+              -2.0070842260490966
+            ],
+            "x11": [
+              1.5465540324011042,
+              1.6029228186611804
+            ],
+            "x12": [
+              1.1861993722635338,
+              1.2187817541306305
+            ],
+            "x13": [
+              0.8839917261696864,
+              0.9070243002509264
+            ],
+            "x14": [
+              0.6496917127316425,
+              0.668056190211279
+            ],
+            "x15": [
+              0.4882779289164305,
+              0.499090978049864
+            ],
+            "x16": [
+              0.3624782602290142,
+              0.36995929124344973
+            ],
+            "x17": [
+              0.2652385483568224,
+              0.270754533219908
+            ],
+            "x18": [
+              -0.1968331458825419,
+              -0.19292959673240792
+            ],
+            "x19": [
+              0.1429892076106721,
+              0.14566865591905728
+            ],
+            "x20": [
+              -0.10547211937439807,
+              -0.10353348527972103
+            ],
+            "endog1": [
+              -0.6578425828943381,
+              -0.4468718173468987
+            ]
+          },
+          "r_squared": 0.998573832214706,
+          "adj_r_squared": 0.9985111763078207,
+          "f_statistic": 362902.54162459786,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 478,
+          "hansen_j_statistic": 0.7751736688069879,
+          "hansen_j_p_value": 0.37862127980551574,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 217.16289897777352
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 217.16289897777358
+          },
+          "true_beta": [
+            0.8535299776972036,
+            -10.0,
+            10.42789194266341,
+            9.665860477143505,
+            -8.399545715709458,
+            -7.007164407270367,
+            5.6832185871605265,
+            -4.515351566738756,
+            3.531419866581577,
+            -2.72779739058426,
+            -2.0859796049027373,
+            1.581990539238215,
+            1.191437462041084,
+            0.8919924899921938,
+            0.6644000928075624,
+            0.49267856885282135,
+            0.36391325389114865,
+            0.2678716297468187,
+            -0.19656811770590507,
+            0.14384498882876628,
+            -0.105,
+            -0.5168079030696751
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-26T01:37:58.661907+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15 + x16 + x17 + x18 + x19 + x20 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    },
+    "outlier_regressor": {
+      "classical": {
+        "classical": {
+          "params": {
+            "const": 0.660814303840899,
+            "x1": 1.0977541562963704,
+            "endog1": -0.23646166853727388
+          },
+          "std_errors": {
+            "const": 0.055878662161481865,
+            "x1": 0.010130155105338445,
+            "endog1": 0.07641821386218813
+          },
+          "test_stats": {
+            "const": 11.825879115202042,
+            "x1": 108.36498996129585,
+            "endog1": -3.094310329782198
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.0019727102446434053
+          },
+          "conf_int": {
+            "const": [
+              0.5512941385001134,
+              0.7703344691816846
+            ],
+            "x1": [
+              1.0778994171321026,
+              1.1176088954606382
+            ],
+            "endog1": [
+              -0.3862386154700421,
+              -0.08668472160450566
+            ]
+          },
+          "r_squared": 0.9681548008360589,
+          "adj_r_squared": 0.9680266511412342,
+          "f_statistic": 15223.75500513805,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.054160449403908795,
+          "hansen_j_p_value": 0.8159757495123152,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 82.60372130868323
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 82.60372130868336
+          },
+          "liml_params": {
+            "const": 0.6608143288325575,
+            "x1": 1.0977541666204182,
+            "endog1": -0.23646162149900798
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-26T01:37:58.784313+00:00",
+            "weight_type_requested": "classical",
+            "weight_type_linearmodels": "unadjusted",
+            "cov_type_requested": "classical",
+            "cov_type_linearmodels": "unadjusted",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      },
+      "robust": {
+        "hc1": {
+          "params": {
+            "const": 0.6603761278021625,
+            "x1": 1.097637963523386,
+            "endog1": -0.2386049386272451
+          },
+          "std_errors": {
+            "const": 0.052136508258959754,
+            "x1": 0.007394097319342225,
+            "endog1": 0.0741064208217259
+          },
+          "test_stats": {
+            "const": 12.666289896555849,
+            "x1": 148.44786538744546,
+            "endog1": -3.2197606628613875
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.0012829766186417402
+          },
+          "conf_int": {
+            "const": [
+              0.5581904493349263,
+              0.7625618062693986
+            ],
+            "x1": [
+              1.083145799079291,
+              1.112130127967481
+            ],
+            "endog1": [
+              -0.38385085446099704,
+              -0.09335902279349317
+            ]
+          },
+          "r_squared": 0.9680716831127415,
+          "adj_r_squared": 0.967943198940157,
+          "f_statistic": 36916.85824522401,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.0493673304838765,
+          "hansen_j_p_value": 0.8241678450875012,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 82.60372130868323
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 82.60372130868336
+          },
+          "true_beta": [
+            0.7171958398227649,
+            1.0958241942238534,
+            -0.24448624099179073
+          ],
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-26T01:37:58.862278+00:00",
+            "weight_type_requested": "robust",
+            "weight_type_linearmodels": "robust",
+            "cov_type_requested": "hc1",
+            "cov_type_linearmodels": "robust",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
+            "include_intercept": true,
+            "hac_lag": null,
+            "weight_hac_lag": null
+          }
+        }
+      }
+    },
+    "baseline_cluster_imbalanced": {
+      "cluster": {
+        "cluster": {
+          "params": {
+            "const": 0.761912406963139,
+            "x1": 1.0815963975677292,
+            "endog1": -0.13335733114370635
+          },
+          "std_errors": {
+            "const": 0.044174164125763055,
+            "x1": 0.05379426111703122,
+            "endog1": 0.06064419010798985
+          },
+          "test_stats": {
+            "const": 17.247919050465516,
+            "x1": 20.10616699827292,
+            "endog1": -2.1990124842336147
+          },
+          "p_values": {
+            "const": 0.0,
+            "x1": 0.0,
+            "endog1": 0.027877034617846297
+          },
+          "conf_int": {
+            "const": [
+              0.6753326362294821,
+              0.8484921776967959
+            ],
+            "x1": [
+              0.9761615832034045,
+              1.1870312119320539
+            ],
+            "endog1": [
+              -0.2522177596269667,
+              -0.014496902660446037
+            ]
+          },
+          "r_squared": 0.5067619302438192,
+          "adj_r_squared": 0.5047770687961082,
+          "f_statistic": 451.8792147776417,
+          "f_p_value": 0.0,
+          "nobs": 500,
+          "df_resid": 497,
+          "hansen_j_statistic": 0.2657805368995944,
+          "hansen_j_p_value": 0.6061763722977478,
+          "weak_instrument_f_linearmodels": {
+            "endog1": 121.69723203636435
+          },
+          "weak_instrument_f_independent": {
+            "endog1": 121.69723203636433
+          },
+          "_meta": {
+            "reference": "linearmodels",
+            "estimator": "cue",
+            "linearmodels_version": "7.1",
+            "generated_at": "2026-12-26T01:37:58.977049+00:00",
+            "weight_type_requested": "cluster",
+            "weight_type_linearmodels": "clustered",
+            "cov_type_requested": "cluster",
+            "cov_type_linearmodels": "clustered",
+            "debiased": true,
+            "iter_limit": 2,
+            "confidence_level": 0.95,
+            "formula": "y ~ 1 + x1 + [endog1 ~ z1 + z2]",
             "include_intercept": true,
             "hac_lag": null,
             "weight_hac_lag": null
@@ -1110,7 +2026,7 @@
               "reference": "linearmodels",
               "estimator": "cue",
               "linearmodels_version": "7.1",
-              "generated_at": "2026-12-26T00:30:09.429743+00:00",
+              "generated_at": "2026-12-26T01:37:59.074390+00:00",
               "weight_type_requested": "robust",
               "weight_type_linearmodels": "robust",
               "cov_type_requested": "hc1",
@@ -1225,7 +2141,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:09.824873+00:00",
+            "generated_at": "2026-12-26T01:37:59.335427+00:00",
             "weight_type_requested": "classical",
             "weight_type_linearmodels": "unadjusted",
             "cov_type_requested": "classical",
@@ -1326,7 +2242,7 @@
             "reference": "linearmodels",
             "estimator": "cue",
             "linearmodels_version": "7.1",
-            "generated_at": "2026-12-26T00:30:10.107618+00:00",
+            "generated_at": "2026-12-26T01:37:59.537578+00:00",
             "weight_type_requested": "robust",
             "weight_type_linearmodels": "robust",
             "cov_type_requested": "hc1",
@@ -1344,9 +2260,9 @@
     }
   },
   "_meta": {
-    "generated_at": "2026-12-26T00:30:10.107640+00:00",
+    "generated_at": "2026-12-26T01:37:59.537708+00:00",
     "primary_reference": "linearmodels.iv.IVGMMCUE (center=False)",
     "linearmodels_version": "7.1",
-    "note": "IVGMMCUEはcenter=Falseで呼ぶ（既定は中心化したモーメントで重みを作り、Hansen Jが本実装と一致しない）。gmm_weight_type='classical'のケースはIVLIMLの係数をliml_paramsに持つ（CUEは古典的な重みでLIMLに一致）。目的関数は最適点の近くで平坦で、linearmodelsも本実装も数値最適化なので、参照との照合の許容誤差は相対5e-5・絶対1e-5（tests/support/_tolerances_iv.pyのiv_cue_reference。card・LIMLは別。数値最適化同士の比較）。z分布・カイ二乗形式の検定統計量はlinearmodelsのdebiasedに依存するため、run_gmm()が係数と標準誤差から独自に計算し直す。範囲: baseline×classical/robust/cluster/hac重み、heteroskedastic・autocorrelated・small_n・weak_instruments・just_identified、multi_endog（baseline）、card。just_identifiedは最適化せず2SLSの解を返す経路の照合。"
+    "note": "IVGMMCUEはcenter=Falseで呼ぶ（既定は中心化したモーメントで重みを作り、Hansen Jが本実装と一致しない）。gmm_weight_type='classical'のケースはIVLIMLの係数をliml_paramsに持つ（CUEは古典的な重みでLIMLに一致）。目的関数は最適点の近くで平坦で、linearmodelsも本実装も数値最適化なので、参照との照合の許容誤差は相対5e-5・絶対1e-5（tests/support/_tolerances_iv.pyのiv_cue_reference。card・LIMLは別。数値最適化同士の比較）。z分布・カイ二乗形式の検定統計量はlinearmodelsのdebiasedに依存するため、run_gmm()が係数と標準誤差から独自に計算し直す。範囲: baseline×classical/robust/cluster/hac重み、heteroskedastic・autocorrelated・small_n・weak_instruments・just_identified・high_condition_number・many_regressors・outlier_regressor、baseline_cluster_imbalanced、multi_endog（baseline）、card。just_identifiedは最適化せず2SLSの解を返す経路の照合。"
   }
 }

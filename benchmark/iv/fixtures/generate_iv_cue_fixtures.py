@@ -32,6 +32,7 @@ from benchmark.common import (
     DATA_DIR,
     balanced_cluster_groups,
     group_by_dataset_source,
+    imbalanced_cluster_groups,
     run_fixture_cli,
 )
 from benchmark.iv.constants import (
@@ -41,6 +42,7 @@ from benchmark.iv.constants import (
     CARD_Y,
     CUE_BASELINE_COV_TYPES,
     CUE_CARD_WEIGHT_COV_TYPES,
+    CUE_CLUSTER_IMBALANCED,
     CUE_MULTI_ENDOG_SCENARIOS,
     CUE_SCENARIOS,
 )
@@ -60,9 +62,11 @@ def _run(
     x_exog_cols: list[str],
     x_endog_cols: list[str],
     instrument_cols: list[str],
+    groups: list | None = None,
 ) -> dict:
     """`run_gmm(cue=True)`を1ケース呼ぶ。クラスター（重みか共分散）が要るときは、疑似グループの列を
     足した一時CSVを渡す（`generate_iv_gmm_fixtures.py`の`_run_cluster_case`と同じ発想）。
+    `groups`を渡すとそのグループ（既定は均等サイズ）を使う。
     """
     needs_cluster = "cluster" in (weight_type, cov_type)
     if not needs_cluster:
@@ -77,7 +81,10 @@ def _run(
         )
     df = pl.read_csv(DATA_DIR / f"iv_{dataset}.csv")
     grouped = df.with_columns(
-        pl.Series("cluster_group", balanced_cluster_groups(df.height))
+        pl.Series(
+            "cluster_group",
+            balanced_cluster_groups(df.height) if groups is None else groups,
+        )
     )
     tmp_name = f"{dataset}_cue_cluster_tmp"
     tmp_path = DATA_DIR / f"iv_{tmp_name}.csv"
@@ -117,6 +124,19 @@ def build_fixtures() -> dict:
     add("baseline", CUE_BASELINE_COV_TYPES, **single_endog_columns("baseline"))
     for scenario, weights in CUE_SCENARIOS.items():
         add(scenario, weights, **single_endog_columns(scenario))
+
+    n_baseline = pl.read_csv(DATA_DIR / "iv_baseline.csv").height
+    for weight_type, cov_types in CUE_CLUSTER_IMBALANCED.items():
+        for cov_type in cov_types:
+            fixtures.setdefault("baseline_cluster_imbalanced", {}).setdefault(
+                weight_type, {}
+            )[cov_type] = _run(
+                "baseline",
+                weight_type,
+                cov_type,
+                groups=imbalanced_cluster_groups(n_baseline),
+                **single_endog_columns("baseline"),
+            )
 
     for scenario, weights in CUE_MULTI_ENDOG_SCENARIOS.items():
         multi: dict = {}
@@ -161,7 +181,7 @@ def build_fixtures() -> dict:
             "z分布・カイ二乗形式の検定統計量はlinearmodelsのdebiasedに依存するため、"
             "run_gmm()が係数と標準誤差から独自に計算し直す。"
             f"範囲: baseline×{'/'.join(CUE_BASELINE_COV_TYPES)}重み、"
-            f"{'・'.join(CUE_SCENARIOS)}、multi_endog"
+            f"{'・'.join(CUE_SCENARIOS)}、baseline_cluster_imbalanced、multi_endog"
             f"（{'・'.join(CUE_MULTI_ENDOG_SCENARIOS)}）、card。"
             "just_identifiedは最適化せず2SLSの解を返す経路の照合。"
         ),

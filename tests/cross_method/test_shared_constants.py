@@ -556,7 +556,20 @@ PINNED_LISTS = {
             "small_n": {"robust": ["hc1"]},
             "weak_instruments": {"robust": ["hc1"]},
             "just_identified": {"robust": ["hc1"]},
+            "high_condition_number": {
+                "classical": ["classical"],
+                "robust": ["hc1"],
+            },
+            "many_regressors": {"classical": ["classical"], "robust": ["hc1"]},
+            "outlier_regressor": {
+                "classical": ["classical"],
+                "robust": ["hc1"],
+            },
         },
+    ),
+    "iv_cue.CUE_CLUSTER_IMBALANCED": (
+        iv_constants.CUE_CLUSTER_IMBALANCED,
+        {"cluster": ["cluster"]},
     ),
     "iv_cue.CUE_MULTI_ENDOG_SCENARIOS": (
         iv_constants.CUE_MULTI_ENDOG_SCENARIOS,

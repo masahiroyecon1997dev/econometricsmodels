@@ -39,7 +39,8 @@ pub struct IVOptions {
 
     /// Standard error type: one of "classical", "hc0" through "hc3", "hac", "cluster".
     /// Case-insensitive. For `estimator="gmm"`, this is independent of `gmm_weight_type`
-    /// (the weight matrix used for point estimation, see `gmm_weight_type` below).
+    /// (the weight matrix used for point estimation, see `gmm_weight_type` below), except
+    /// with `windmeijer=True`, which requires the two to match.
     #[pyo3(get)]
     pub cov_type: String,
 

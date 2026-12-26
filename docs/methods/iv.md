@@ -58,7 +58,7 @@ The moment conditions are \(E[z_i \varepsilon_i] = 0\). For a weight matrix \(W\
 | `"cluster"` | \(\sum_g \big(\sum_{i\in g} z_i\hat\varepsilon_i\big)\big(\sum_{i\in g} z_i\hat\varepsilon_i\big)'\), over the \(G\) groups of the column named in `cluster` |
 | `"hac"` | The Newey-West (Bartlett) form of the OLS HAC estimator, applied to \(z_i\hat\varepsilon_i\) |
 
-The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type`, but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type; its Hansen J statistic (below) is computed with \(S = \hat\sigma^2 Z'Z\), \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\), so it equals the Sargan statistic. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to \(S\).
+The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type` (except with [`windmeijer=True`](#windmeijer-correction-windmeijertrue)), but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type; its Hansen J statistic (below) is computed with \(S = \hat\sigma^2 Z'Z\), \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\), so it equals the Sargan statistic. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to \(S\).
 
 `converged` and `n_iter` report the outcome: 2SLS has `n_iter = 1`, `"one_step"` and `"two_step"` are always converged with 1 and 2 estimations, and only `"iterated"` and `"cue"` can fail to converge. In that case `fit()` raises an error unless `raise_on_non_convergence=False`.
 
@@ -103,13 +103,13 @@ The small-sample factors use \(k\), the number of coefficients of the structural
 
 ### GMM
 
-The covariance is always the general sandwich
+Except with [`windmeijer=True`](#windmeijer-correction-windmeijertrue), the covariance is the general sandwich
 
 \[
 \widehat{\mathrm{Var}}(\hat\beta) = B^{-1}\big(X'Z\,W\hat\Omega W\,Z'X\big)B^{-1}, \qquad B = X'ZWZ'X
 \]
 
-where \(W = S^{-1}\) is the weight matrix actually used for the point estimate and \(\hat\Omega\) is the covariance of the moments \(z_i\hat\varepsilon_i\) for `cov_type` (the counterpart of \(S\), with the small-sample factors below). The simplification to \(B^{-1}\) for an efficient weight matrix is not taken, so `gmm_weight_type` and `cov_type` can differ freely.
+where \(W = S^{-1}\) is the weight matrix actually used for the point estimate and \(\hat\Omega\) is the covariance of the moments \(z_i\hat\varepsilon_i\) for `cov_type` (the counterpart of \(S\), with the small-sample factors below). The simplification to \(B^{-1}\) for an efficient weight matrix is not taken, so without `windmeijer=True` `gmm_weight_type` and `cov_type` can differ freely.
 
 | `cov_type` | \(\hat\Omega\) |
 |---|---|
@@ -124,7 +124,7 @@ As for 2SLS, the factors use \(k\), the number of coefficients of the structural
 
 ### Windmeijer correction: `windmeijer=True`
 
-The covariance of two-step GMM above treats the weight matrix \(S(\hat\beta_1)\) as known, although it is built from the first-step estimate \(\hat\beta_1\). In small samples, and with many instruments, this makes the standard errors too small. Windmeijer (2005) corrects the covariance for the estimation of \(\hat\beta_1\). The point estimate and the Hansen J statistic are not changed; only `cov_params` is, and with it the standard errors, test statistics, p-values, confidence intervals and the overall Wald test.
+The covariance of two-step GMM above treats the weight matrix \(S(\hat\beta_1)^{-1}\) as known, although it is built from the first-step estimate \(\hat\beta_1\). In small samples, and with many instruments, this makes the standard errors too small. Windmeijer (2005) corrects the covariance for the estimation of \(\hat\beta_1\). The point estimate and the Hansen J statistic are not changed; only `cov_params` is, and with it the standard errors, test statistics, p-values, confidence intervals and the overall Wald test.
 
 With \(W = S(\hat\beta_1)^{-1}\), \(G = Z'X\), \(\hat\varepsilon_2 = y - X\hat\beta_2\) and \(W_0 = (Z'Z)^{-1}\), the first-step weight matrix:
 

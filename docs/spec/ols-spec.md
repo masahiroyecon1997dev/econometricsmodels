@@ -299,15 +299,21 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 
 ### 3.5 `augment()`
 
-- `OLSResults.augment(new_data: pl.DataFrame | None = None) -> pl.DataFrame`。
+- `OLSResults.augment(new_data: pl.DataFrame | None = None, *, interval: Literal["confidence", "prediction"] | None = None, confidence_level: float | None = None) -> pl.DataFrame`。
   `new_data`の意味・エラーハンドリングは`predict()`と完全に同じ。戻り値が
-  `list[dict[str, float]]`ではなく、ソースデータ（`new_data=None`なら学習データ、
-  指定時は`new_data`）に予測値の列（`"predicted"`）を1列付加したpolars DataFrameを返す点のみ異なる。
+  `Series`ではなく、ソースデータ（`new_data=None`なら学習データ、
+  指定時は`new_data`）に予測値の列（`"predicted"`）を付加したpolars DataFrameを返す点が異なる。
+  `interval`を指定したときの区間の列は下の「区間（`interval`）」。
 - **プロジェクト全体の「DataFrameは返さない」方針（2章）の唯一の例外**。予測値と元データの行対応を
   分かりやすくしたいというユーザー要望（R `broom::augment()`が先行事例）に応えるため。既存の
   `predict()`/`residuals`/`params_table()`は変更せず、この用途専用の新規メソッドとして追加した
   （フラグで戻り値の型を変える設計はboolean trapのため不採用）。
-- **スコープは予測列のみ**（残差列の同時付加は見送り、必要になれば別issueで拡張検討）。
+- **付ける列は予測列・残差列・区間の列**。残差列は`new_data=None`のときだけ（`interface-decisions.md`1.8）。
+  区間の列は`interval`を指定したときだけで、既定（`None`）では付けない（不要な列を足さない）。
+  列順は`new_data=None`なら`residuals`・`predicted`・`lower`・`upper`、`new_data`指定時は
+  `predicted`・`lower`・`upper`。`predicted`・`lower`・`upper`をどちらの場合も末尾の連続したブロックにして、
+  区間の列が`predicted`から離れないようにする（残差の列は未リリースの機能なので、`predicted`の前に移しても
+  公開済みの版に対する破壊的変更にならない）。
 - **実装層は`engine_pybind`**（`python_package`側で`predict()`の結果を`with_columns()`するだけでも
   実現できるが、列名衝突のエラー送出のしやすさを優先しユーザー判断でRust側に置いた）。
   `OLSResult`（Rust）に`fit()`に渡された元の`polars.DataFrame`を`source_data: Option<Py<PyAny>>`として
@@ -315,12 +321,36 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   推定に使わない列（取り込めないdtypeの列を含む）もそのまま残る。`new_data`指定時は`predict()`と同じ
   `x`列抽出＋`engine::linear::ols::predict_new_data`を再利用し、`new_data`自体をソースにする
   （`x`列だけを取り込み、予測値の列は`new_data`の`polars.DataFrame`に足す）。
-- **列名衝突は`ValidationError`**（ソースデータに既に`"predicted"`列がある場合、`include_intercept=True`
+- **列名衝突は`ValidationError`**（ソースデータに既に`"predicted"`列（`interval`指定時は`"lower"`・`"upper"`も）がある場合、`include_intercept=True`
   時の`"const"`列衝突と同じ発想で黙って上書きしない。`engine_pybind::shared::augment::append_predicted_column`）。
 - `IVResult.first_stage()`の`OLSResults`も、`fit()`に渡されたDataFrameへの参照（`IVResult`と同じオブジェクトで
   コピーしない）を持つので、`augment(new_data=None)`は`OLS`の結果と同じく動く。`source_data`は`Option`だが、
   結果を組み立てた側（`OLS.fit()`と`IVResult`の`fit`）が必ず付けるので、`None`は到達不能で`INTERNAL_ERROR`にする
   （FE・RE・IVと同じ`shared::retained_frame::retained_source`）。
+
+#### 区間（`interval`）
+
+式は`docs/methods/ols.md`「Predictions」が正本。ここには実装上の判断だけを置く。
+
+- **`predict()`は変えない**。戻り値の型を引数で変えないため（上の`predict()`の項）、区間は`augment()`の列として足す。
+  `augment()`は元から`DataFrame`を返すので、列が増えても戻り値の型は変わらない。`Series`を返す専用メソッド
+  （`predict_interval()`）は後続で足す余地を残し、区間の計算は`augment()`に直接書かず独立した関数
+  （`engine::linear::ols`）にする。
+- **引数**: `interval`（`"confidence"`＝平均の信頼区間、`"prediction"`＝新規観測の予測区間、`None`＝付けない）と
+  `confidence_level`（`fit()`のオプションと同じ名前。省略時は`fit()`時の値）。1回の呼び出しで選べる区間は1つ
+  （両方欲しいときは2回呼ぶ）。`confidence_level`の範囲外は既存の`CONFIDENCE_LEVEL_OUT_OF_RANGE`（`ValidationError`）。
+  省略時の値のために、結果は`fit()`時の`confidence_level`を保持する（pickleの状態に入る）。
+- **`cov_type`**: 信頼区間は`cov_params`（`cov_type`で選んだ共分散）を使うので全`cov_type`で使える。
+  予測区間は誤差分散`σ̂²`の項が同分散を仮定するため`cov_type="classical"`のときだけで、それ以外は`ValidationError`
+  （専用のエラーコード）。堅牢な共分散の予測区間を黙って計算しない。
+- **分布と自由度**: 係数の信頼区間と同じ`t`分布で、信頼区間の自由度は`stat_df`（クラスターは`G-1`、他は`df_resid`）。
+  予測区間は`classical`限定なので`df_resid`。分位点は係数の信頼区間と同じ`critical_value`（大自由度の補正つき）。
+- **`σ̂²`**: 結果に持たず`residuals`と`df_resid`から`Σu²/df_resid`で再計算する（`classical`の`cov_params`の
+  スケールと同じ値）。
+- **`new_data`の扱い**: `predict()`と同じ`x`列の抽出を共有し、`x`の行列（切片の列を含む）を取り出す経路を足す。
+  `x0'Vx0`は行ごとに`O(k²)`。
+- テストの参照は statsmodels の`get_prediction().summary_frame()`（主）と R の`predict.lm(interval=)`
+  （classical のみ。クロスチェック）。
 
 ### 3.6 engine/engine_pybind間のデータ受け渡し・エラー変換
 
@@ -707,6 +737,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
 - IVの構造方程式向けの事後診断（Pagan-Hall・Cumby-Huizinga等）。2SLSの残差は`X`と直交せずOLSの式が使えない。
   OLSの6つの診断は、WLS（重み付き残差・重み付き`X`で検定する。`wls-spec.md`3.8節）と、`IVResults.first_stage()`の
   `OLSResults`・`WLSResults`（元のデータを保持する）で使える
-- `predict()`の信頼区間・予測区間（点予測のみ対応。追加する場合は別メソッド、3.4節参照）
+- `predict()`の信頼区間・予測区間（`augment(interval=...)`で対応。`Series`を返す専用メソッド`predict_interval()`は未実装、3.5節参照）。
+  Logit・Probit・Tobitの区間（線形予測子と確率のどちらにデルタ法を使うか）も未対応
 - HACの完全なデータ依存バンド幅自動選択（Newey & West 1994）: 参照実装がなく数値照合手段がないため見送り
 - `SingularMatrix`のエラーメッセージを状況に応じて分岐させる（優先度低）

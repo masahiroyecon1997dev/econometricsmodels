@@ -65,7 +65,9 @@ Staggered DIDの採用手法等）は、各手法の着手時に設計ノート�
 - FE・REの結果は元データを保持していないので、保持するように変える。pickleはその分大きくなるが、
   「`residuals`を持つ結果は`augment()`で行に並べられる」という一貫性を優先する。
 
-- 実装済み: OLS・WLSは学習データで`predicted`の後ろに`residuals`を付け、IV・FEIV・FE・REは`augment()`で`residuals`だけを付ける。FE・REは`source_data`を保持する（`shared/retained_frame.rs`）。
+- 区間の列を足す変更（1.11）と同時に、学習データでの列順を`residuals`・`predicted`の順に直す（`predicted`・`lower`・`upper`を
+  常に末尾の連続したブロックにするため。`residuals`の列はリリース前なので破壊的変更にならない）。
+- 実装済み（列順の変更は未実装）: OLS・WLSは学習データで`predicted`の後ろに`residuals`を付け、IV・FEIV・FE・REは`augment()`で`residuals`だけを付ける。FE・REは`source_data`を保持する（`shared/retained_frame.rs`）。
 
 ### 1.9 プロパティとメソッドの基準
 
@@ -103,6 +105,16 @@ Staggered DIDの採用手法等）は、各手法の着手時に設計ノート�
 - 1.9のプロパティ化と同時に実装し、できれば1.7と同じリリースにする（利用者のコード修正を1回にする）。
 - 未決定: `effects`の列名が`effect`のときの衝突の扱い。文字列キーの`dict`である`REResults.theta`を
   同じ形にするか（不均衡な2-way REで`theta`を分ける場合も同じ判断に従う）。
+
+### 1.11 OLS・WLSの`augment()`に区間を付ける
+
+- `predict()`は`Series`のまま変えない。区間は`augment(new_data=None, *, interval=None, confidence_level=None)`の列
+  （`lower`・`upper`）として足す。`predict()`に足す案は、戻り値の型が引数で変わる（または全手法の`predict()`を
+  `dict`にする破壊的変更になる）ため採らない。
+- `interval`は`"confidence"`・`"prediction"`・`None`（既定。区間の列を足さない）。予測区間は`cov_type="classical"`のみ。
+  WLSの予測区間は`new_data`に重みの列が必要。`confidence_level`の既定は`fit()`時の値（結果に保持する）。
+- `Series`を返す`predict_interval()`は別途（今回は`augment()`だけ）。Logit・Probit・Tobitは別途。
+- 詳細は`docs/spec/ols-spec.md`3.5節・`docs/spec/wls-spec.md`3.6節。
 
 ## 2. 未決定
 

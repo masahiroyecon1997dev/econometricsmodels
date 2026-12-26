@@ -144,11 +144,24 @@ OLSの`predict()`（`ols-spec.md`「predict()」）と完全に同じ設計・�
 ### 3.6 `augment()`
 
 `WLSResults.augment(new_data: pl.DataFrame | None = None) -> pl.DataFrame`。
-OLSの`augment()`（`ols-spec.md`「augment()」）と完全に同じ設計・シグネチャを適用する。
-`predict()`と同様、重みは計算に一切関与しない。`WLSResult`（Rust）は`fit()`に渡された元の
+OLSの`augment()`（`ols-spec.md`「augment()」）と同じ設計・シグネチャ（`interval`・`confidence_level`を含む）を適用する。
+予測値（`predicted`）と信頼区間（`interval="confidence"`）は`predict()`と同様、重みが計算に関与しない
+（信頼区間は`x0'Vx0`だけ）。重みが関与するのは予測区間（`interval="prediction"`）だけで、下の「区間」にある。`WLSResult`（Rust）は`fit()`に渡された元の
 `polars.DataFrame`を非公開保持し（`Option`だが、`WLS.fit()`と、重み付きIVの`first_stage()`を作る`IVResult`の`fit`が
 結果を組み立てた後に必ず付ける。`OLSResult`と同じ）、`augment(new_data=None)`はそれに予測値の列を足して返す
 （推定に使わない列も残る。`ols-spec.md`「augment()」）。
+
+#### 区間
+
+OLSの区間（`ols-spec.md`「区間（`interval`）」）の判断をそのまま適用し、予測区間の誤差分散だけが違う。
+
+- 予測区間の分散は`σ̂²/w0 + x0'Vx0`（`w0`は新規観測の重み）。新規観測の誤差分散は重みに反比例するため、
+  行ごとの重みが要る。`σ̂² = Σ w_i u_i² / df_resid`（`u_i`は元スケールの残差、`w_i`は学習時の重み）で、
+  `classical`の`cov_params = σ̂²(X'WX)⁻¹`のスケールと同じ。
+- `new_data`を指定した予測区間では、`new_data`に学習時と同じ名前の重みの列が必要（読むだけで出力には足さない）。
+  列が無いときに重み1とみなさず`ValidationError`にする（重みの意味を黙って変えない。`COLUMN_NOT_FOUND`）。
+  `new_data=None`では学習時の重み（保持している`source_data`の重みの列）を使う。信頼区間は重みを要らない。
+- statsmodelsの参照値は`get_prediction(exog, weights=w0)`、Rは`predict.lm(newdata, interval="prediction", weights=w0)`。
 
 ### 3.7 テスト
 

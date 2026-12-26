@@ -119,6 +119,17 @@ Two situations in which these statistics are undefined are rejected rather than 
 
 `predict()` returns \(\hat y = x'\hat\beta\). Without `new_data` it is evaluated on the estimation data. With `new_data` the frame must contain the columns of `x` (matched by name, in any order); do not include `const`: it is added automatically when the model has an intercept. `augment()` returns the same values as a `"predicted"` column attached to the source data.
 
+### Prediction intervals
+
+`augment(interval=...)` also attaches the columns `"lower"` and `"upper"`. For a row \(x_0\) (with the constant added when the model has an intercept), let \(V\) be the covariance matrix of the coefficients (`cov_params`) and \(\hat y_0 = x_0'\hat\beta\). The limits are \(\hat y_0 \pm t_{1-\alpha/2,\,\mathrm{df}}\, s\), where \(1-\alpha\) is `confidence_level` (by default the level used in `fit()`) and the standard error \(s\) depends on `interval`:
+
+\[
+\texttt{"confidence"}: \; s = \sqrt{x_0' V x_0}, \qquad
+\texttt{"prediction"}: \; s = \sqrt{\hat\sigma^2 + x_0' V x_0}
+\]
+
+The confidence interval is for the mean of \(y\) at \(x_0\); the prediction interval is for a new observation at \(x_0\), and adds the error variance \(\hat\sigma^2 = \mathrm{SSR}/(n-k)\). The confidence interval uses \(V\) of the chosen `cov_type` and the same degrees of freedom as the t-tests of the coefficients (\(G-1\) for `"cluster"`, \(n-k\) otherwise). The prediction interval is available only with `cov_type="classical"`, because the term \(\hat\sigma^2\) assumes errors with a constant variance; with any other `cov_type` it raises an error.
+
 ## Post-estimation diagnostics
 
 The diagnostics are never computed by `fit()`; call them on the results. None of them depends on `cov_type`, and each returns a result with `statistic`, `p_value` and `distribution`, and, except for the Durbin-Watson test, `df` and `df_denom` (the Jarque-Bera result also has `skewness` and `kurtosis`, the RESET result has `powers` and `dropped_powers`, and the Durbin-Watson result has `nobs`, `method` and `alternative`).

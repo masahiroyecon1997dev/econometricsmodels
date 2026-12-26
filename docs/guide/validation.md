@@ -331,6 +331,7 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 
 - The outcome is constant within every entity.
 - A group with a single observation: a singleton entity or, in a two-way model (two columns in `effects`), a singleton time period (`SINGLETON_GROUP`, with `n_dropped_rows` as in FE).
+- Only one entity, or in a two-way model only one time period: the variance of that effect is not identified (`INSUFFICIENT_OBSERVATIONS`, with `stage` `BETWEEN_REGRESSION_ENTITY` or `BETWEEN_REGRESSION_TIME`, for every `variance_method`).
 - `y` has the same value in every row (`OUTCOME_CONSTANT`).
 - A two-way model on an unbalanced panel whose effect with fewer levels has more than 3,000 of them (`TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE`).
 - `max_iter` or `tol` out of range. On an unbalanced two-way panel, removing the effects may also fail to converge (`ABSORPTION_NOT_CONVERGED`, a `ComputationError`), and an effect variance may be too large for the GLS transformation (`TWO_WAY_TRANSFORM_SINGULAR`, a `ComputationError`).

@@ -20,8 +20,8 @@ use super::variance::{
     within_for_variance_component,
 };
 use super::variance_method::{
-    VarianceMethod, check_positive, group_means, pooled_design, trace_of_product,
-    within_fit_residuals,
+    VarianceMethod, check_positive, ensure_effect_variances_identified, group_means, pooled_design,
+    trace_of_product, within_fit_residuals,
 };
 use crate::panel::common::{
     BetweenMeans, PanelDimension, PanelError, ensure_no_singleton_groups, xtx_inverse,
@@ -79,6 +79,7 @@ pub(super) fn two_way_unbalanced_variance_components(
     let entity = input.entity_codes();
     let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
     let (fe, time_varying) = internal_fe_unbalanced(input, absorption, confidence_level)?;
+    ensure_effect_variances_identified(input, ReEffects::TwoWay)?;
     let panel = TwoWayPanel {
         entity,
         time,

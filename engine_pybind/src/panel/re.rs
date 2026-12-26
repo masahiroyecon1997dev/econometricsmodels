@@ -178,8 +178,9 @@ pub struct REOptions {
     /// `x`. With one-way effects `REResults.icc` gives the intraclass correlation. The
     /// variance components are estimated by the `variance_method` moment estimators, not by
     /// REML or maximum likelihood, so they generally differ from those of mixed-model
-    /// software, except that "swamy_arora" on a balanced one-way panel equals the ANOVA
-    /// estimator. Groups with a single observation are rejected as in any other RE model.
+    /// software. The exception is "swamy_arora" on a balanced one-way panel, the ANOVA
+    /// estimator, which equals the REML estimates when `σ_u²` is positive. Groups with a
+    /// single observation are rejected as in any other RE model.
     /// Defaults to `False`.
     #[pyo3(get)]
     pub null_model: bool,
@@ -345,8 +346,8 @@ impl REOptions {
 ///
 /// The Hausman test (`hausman_statistic` / `hausman_p_value` / `hausman_df`) is computed
 /// automatically inside `fit()` and included directly here (RE has no separate
-/// diagnostic method). All three are `None` when there is no regressor left to test: every
-/// regressor is time-invariant, or varies only over time on a balanced panel, or the
+/// diagnostic method). All three are `None` when there is no regressor left to test: there are
+/// no regressors (`REOptions.null_model`), every regressor is time-invariant, or varies only over time on a balanced panel, or the
 /// within-transformed copy of every time-varying regressor is aliased (its entity or time mean
 /// is also a regressor, as in a correlated-random-effects specification); for two-way effects,
 /// also when every regressor varies in at most one dimension. If the comparison cannot be

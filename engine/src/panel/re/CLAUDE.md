@@ -6,6 +6,7 @@
 
 - **REの`fit()`のピークはハウスマン検定の補助回帰。準偏差変換後の`y`・`x`の`Vec`は`OlsInput`を作ったら解放して`estimator.input()`の列を借り、classicalの補助回帰は`AuxiliaryFit::fit_without_q`で`Q`を組み立てない**: クラスター・DKの枝は`Q`の行（スコア）を使うので`fit`（`Q`あり）のまま、HC1〜3は`wald_last_columns`が`Q`の行を読むので同じく`fit`。`Q`なしの統計量は丸め誤差の範囲の一致なので、テストはclassicalだけ相対`1e-10`以内の近さで比べる。Pythonの結果は推定量を保持しない。詳細: `docs/spec/re-spec.md`3.7節。
 - **REで`confidence_level`が不正なときは`QuasiDemeanedRegressionFailed`ではなく`WithinRegressionFailed`として伝播する**: `fit_re`が冒頭の`validate_confidence_level`（`WithinRegressionFailed`で包む）で弾く。
+- **新しい分散成分の推定法は、個体（2-wayは時点も）が1つだけの入力を`ensure_effect_variances_identified`で拒否する**: between回帰を持たない方法は、分散0や丸め誤差を解いた値を黙って返す。回帰ガード: `a_single_entity_or_period_is_rejected_by_every_method`。
 - **REの内部FE（σ_ε²用）は`FeInput`と同じsingleton検証を継承するので、`T_i=1`のエンティティは`SingletonGroup`。ベンチマークデータは全エンティティ`T_i>=2`にする**: linearmodelsの`RandomEffects`はsingletonを処理できる（本実装の方が厳格）。詳細: `docs/spec/re-spec.md`3.1節。
 - **時間不変の説明変数は許容し、内部FEには時間変化のある列だけを渡す（`VarianceComponents.time_varying`で元の列に対応づける）。この対応を使う`re_r_squared_within`と`re_hausman_test`、`debug_assert_within_reuse_contract`は`k_tv`列で数える**: `fe.within_input().x()`の列数は`input.x()`ではなく`k_tv`。`plm::phtest(method="aux")`は時間不変の列があると係数を位置で選び間違えるので参照にしない。詳細: `docs/spec/re-spec.md`3.1節・3.7節。
 - **1-wayのSwamy-Aroraは`plm`の`swar`のトレース形（`dfcor=3`）で、バランス・不均衡で式を切り替えない**: `T_i`が全て等しいと閉形式に一致するので不連続が無い。linearmodelsの既定（`small_sample=False`）とは別の推定量で、比べるときは`small_sample=True`。詳細: `docs/spec/re-spec.md`3.1節。

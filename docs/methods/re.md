@@ -11,7 +11,7 @@ y_{it} = \beta_0 + x_{it}'\beta + u_i + \varepsilon_{it} \quad \text{(one-way)},
 y_{it} = \beta_0 + x_{it}'\beta + u_i + \lambda_t + \varepsilon_{it} \quad \text{(two-way)}
 \]
 
-The effects are random: \(u_i\), \(\lambda_t\) and \(\varepsilon_{it}\) are uncorrelated with the regressors and with each other, with variances \(\sigma_u^2\), \(\sigma_\lambda^2\) and \(\sigma_\varepsilon^2\). Unlike FE, RE keeps the intercept (`const` is always the first parameter) and **allows time-invariant regressors**. With two columns in `effects` it estimates entity effects (the first column) and time effects (the second column); with one column it estimates only entity effects. Unbalanced panels are allowed in both cases. An entity with a single observation is rejected, as in FE.
+The effects are random: \(u_i\), \(\lambda_t\) and \(\varepsilon_{it}\) are uncorrelated with the regressors and with each other, with variances \(\sigma_u^2\), \(\sigma_\lambda^2\) and \(\sigma_\varepsilon^2\). Unlike FE, RE keeps the intercept (`const` is always the first parameter) and **allows time-invariant regressors**. With two columns in `effects` it estimates entity effects (the first column) and time effects (the second column); with one column it estimates only entity effects. Unbalanced panels are allowed in both cases. An entity with a single observation is rejected, as in FE. So is a panel with only one entity (or, in a two-way model, only one period), because the variance of that effect is not identified.
 
 The estimator is feasible GLS, computed as OLS on transformed data (all columns, including the constant, are transformed); \(y^*\) and \(X^*\) denote the transformed outcome and regressors. In the one-way model the transformation is the quasi-demeaning
 

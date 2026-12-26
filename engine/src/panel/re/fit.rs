@@ -310,8 +310,8 @@ pub(super) fn fit_re(
         ReEffects::OneWay => None,
         ReEffects::TwoWay => input.time_codes().map(GroupCodes::n_groups),
     };
-    // 級内相関は定義が1つに定まる場合（説明変数の無い1-way）だけ。`σ_ε² > 0`は
-    // 内部FEの完全適合の検査が保証する。
+    // 級内相関は定義が1つに定まる場合（説明変数の無い1-way）だけ。分母は正: 個体内で`y`が
+    // 一定の入力（`σ_ε² = 0`）は内部FEの分散ゼロの検査が先に拒否する。
     let icc = (input.x().is_empty() && effects == ReEffects::OneWay)
         .then(|| sigma2_u / (sigma2_u + sigma2_eps));
 

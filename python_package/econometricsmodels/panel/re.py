@@ -49,7 +49,8 @@ class RE:
     (`sigma2_u`, `theta_entity`) and the second the time dimension
     (`sigma2_lambda`, `theta_time`). The Hausman test and the panel R²
     (within / between / overall) are available for both one-way and
-    two-way effects; see `REResults`.
+    two-way effects; see `REResults`. A model without regressors has no
+    Hausman test (`None`) and its three R² are 0.
 
     Args:
         data: A polars DataFrame containing the dependent variable,
@@ -662,7 +663,8 @@ class REResults:
         the RE standard errors. The auxiliary
         regression's constant is not quasi-demeaned, as in `plm::phtest`
         (on a balanced panel a quasi-demeaned constant would only be
-        rescaled, so the statistic is the same). `None` when no coefficient can be tested (no
+        rescaled, so the statistic is the same). `None` when no coefficient can be tested (there
+        are no regressors, no
         regressor varies after the within transformation, or the
         remaining ones are aliased, for example because the entity
         mean (for two-way effects, also the time mean) of every

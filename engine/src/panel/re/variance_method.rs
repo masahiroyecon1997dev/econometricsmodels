@@ -32,8 +32,9 @@ use super::variance::{
 };
 use super::variance_two_way::two_way_unbalanced_variance_components;
 use crate::linear::common::LeastSquaresError;
-use crate::panel::common::{PanelError, covers_every_combination};
+use crate::panel::common::{BetweenMeans, PanelError, covers_every_combination};
 use crate::panel::fe::FeAbsorption;
+use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::orthonormal::OrthonormalDesign;
 
@@ -71,7 +72,8 @@ impl VarianceMethod {
 /// # Errors
 /// - 内部FE推定の失敗（singleton・自由度不足・交互射影の非収束等）は`PanelError`のまま伝播する。
 /// - 不均衡の2-wayのエラーは`two_way_unbalanced_variance_components`参照。
-/// - `SwamyArora`のbetween回帰の失敗は`PanelError::BetweenRegressionFailed`。
+/// - `SwamyArora`のbetween回帰の失敗は`PanelError::BetweenRegressionFailed`。`WallaceHussain`・
+///   `Amemiya`も、個体（2-wayは時点も）が1つだけなら同じエラー（`ensure_effect_variances_identified`）。
 /// - `WallaceHussain`の1段目（プールドOLS）が特異なら`PanelError::PooledRegressionFailed`。
 /// - `Amemiya`でwithin変動の無い列があれば`PanelError::AmemiyaRequiresWithinVariation`。
 /// - `WallaceHussain`・`Amemiya`で`σ_ε²`が0以下なら
@@ -122,6 +124,7 @@ fn first_stage_variance_components(
     );
 
     let (fe, time_varying) = internal_fe(input, effects, confidence_level)?;
+    ensure_effect_variances_identified(input, effects)?;
     let k = input.x().len();
     if method == VarianceMethod::Amemiya && time_varying.len() != k {
         let columns = (0..k)
@@ -217,6 +220,40 @@ fn first_stage_variance_components(
         // 不均衡の2-wayは`variance_components`が先に別の経路へ回すので、ここの2-wayはバランス。
         two_way_balanced: effects == ReEffects::TwoWay,
     })
+}
+
+/// 個体（2-wayは時点も）が1つだけだと、その効果の分散は識別できないので拒否する。
+///
+/// Wallace-Hussain・Amemiyaはbetween回帰を持たず二乗和の連立で解くため、検査しないとバランスの形は
+/// 分散0を、不均衡の2-wayの連立は丸め誤差だけの行を解いた値を返す。Swamy-Aroraはbetween回帰の
+/// 単位数の検査が拒否するので、同じエラー（切片だけの回帰に単位が1つ）にする。
+///
+/// # Errors
+/// 該当すれば`PanelError::BetweenRegressionFailed`（個体を先に調べる）。
+pub(super) fn ensure_effect_variances_identified(
+    input: &ReInput,
+    effects: ReEffects,
+) -> Result<(), PanelError> {
+    let time = match effects {
+        ReEffects::OneWay => None,
+        ReEffects::TwoWay => input.time_codes(),
+    };
+    let dimensions = [
+        (Some(input.entity_codes()), BetweenMeans::Entity),
+        (time, BetweenMeans::Time),
+    ];
+    for (groups, means) in dimensions {
+        if groups.is_some_and(|groups| groups.n_groups() < 2) {
+            return Err(PanelError::BetweenRegressionFailed {
+                means,
+                source: LeastSquaresError::Common(CommonError::InsufficientObservations {
+                    n: 1,
+                    k: 1,
+                }),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// σ_ε²が正でなければθが定まらない。

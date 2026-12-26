@@ -94,13 +94,13 @@ def test_hansen_j_matches_momentfit_cue(fixtures, case) -> None:
         res.overid_statistic,
         ref["overid_statistic"],
         f"{label}/hansen_j",
-        rtol=_rtol(case),
+        rtol=_TOL["rtol_j"],
         atol=ATOL,
     )
     assert_close(
         res.overid_p_value,
         ref["overid_p_value"],
         f"{label}/hansen_j_p",
-        rtol=_rtol(case),
+        rtol=_TOL["rtol_j"],
         atol=ATOL,
     )

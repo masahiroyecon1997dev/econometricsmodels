@@ -219,7 +219,8 @@ class FEIV:
                 projections that did not
                 converge within `max_iter`, or `gmm_type="iterated"`
                 or `"cue"` that did not converge within `gmm_max_iter`
-                (for `"cue"`, also within `gmm_tol`) while
+                (for `"cue"`, also by the Newton-step criterion of
+                `gmm_tol`) while
                 `raise_on_non_convergence` is true). A subclass of
                 `RuntimeError`.
         """
@@ -948,8 +949,8 @@ class FEIVResults:
         objective, found with the same `gmm_max_iter` and `gmm_tol` (the
         restricted one capped at its value at the full-model estimate,
         since the minimization is local); if either minimization does not
-        converge, the statistic is undefined and the call raises an
-        error.
+        converge, the statistic is undefined and the call raises a
+        `ComputationError`.
 
         With `estimator="2sls"`, which has no weight choice, the
         covariance follows `cov_type`: the classical one for

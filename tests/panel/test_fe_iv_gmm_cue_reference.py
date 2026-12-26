@@ -100,16 +100,39 @@ def test_hansen_j_matches_linearmodels_cue(fixtures, case) -> None:
         res.overid_statistic,
         ref["overid_statistic"],
         f"{label}/hansen_j",
-        rtol=_rtol(case),
+        rtol=_TOL["rtol_j"],
         atol=ATOL,
     )
     assert_close(
         res.overid_p_value,
         ref["overid_p_value"],
         f"{label}/hansen_j_p",
-        rtol=_rtol(case),
+        rtol=_TOL["rtol_j"],
         atol=ATOL,
     )
+
+
+R_SQUARED = ("r_squared_within", "r_squared_between", "r_squared_overall")
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda case: case.label)
+def test_r_squared_matches_the_structural_residual_based_reference(
+    fixtures, case
+) -> None:
+    """R²は構造残差ベース（FE-2SLSと同じ定義）。3-wayは参照を置かない。"""
+    res = fit_case(case)
+    ref = leaf(fixtures, case)
+    if case.base.n_effects > 2:
+        assert all(field not in ref for field in R_SQUARED)
+        return
+    for field in R_SQUARED:
+        assert_close(
+            getattr(res, field),
+            ref[field],
+            f"{case.label}/{field}",
+            rtol=_rtol(case),
+            atol=ATOL,
+        )
 
 
 # 古典的な重みのCUEはLIMLに一致する（閉形式の`IVLIML`との照合）。

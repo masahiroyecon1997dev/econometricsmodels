@@ -23,9 +23,10 @@ import numpy as np
 import polars as pl
 import pytest
 from _assertions import assert_close, assert_option_case_insensitive
+from _errors import raises_error
 from _helpers import CASE_SPELLINGS
 from _tolerances import TOLERANCES
-from econometricsmodels import _lib
+from econometricsmodels import ErrorCode, _lib
 from scipy import stats
 
 _TOL = TOLERANCES["fe_iv_gmm_binding"]
@@ -282,7 +283,9 @@ def test_one_step_has_no_weight_matrix() -> None:
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize("gmm_type", ["one_step", "two_step", "iterated"])
+@pytest.mark.parametrize(
+    "gmm_type", ["one_step", "two_step", "iterated", "cue"]
+)
 def test_gmm_type_is_case_insensitive(gmm_type: str, spelling: str) -> None:
     assert_option_case_insensitive(
         lambda label: fit(make_data(), gmm_type=label),
@@ -424,6 +427,28 @@ def test_iterated_gmm_matches_the_repeated_estimation(weight: str) -> None:
     )
     for j, value in enumerate(beta):
         close(result.params[j], float(value), f"{weight} params[{j}]")
+
+
+def test_cue_reports_non_convergence_without_raising_on_request() -> None:
+    """`n_iter`は最適化の反復数で、丁度識別は最適化せず2。"""
+    result = fit(
+        make_data(),
+        gmm_type="cue",
+        gmm_weight_type="robust",
+        gmm_max_iter=3,
+        gmm_tol=1e-300,
+        raise_on_non_convergence=False,
+    )
+    assert result.gmm_type == "cue"
+    assert result.converged is False
+    assert result.n_iter <= 3
+    just_identified = fit(
+        make_data(),
+        instruments=["z1"],
+        gmm_type="cue",
+        gmm_weight_type="robust",
+    )
+    assert (just_identified.n_iter, just_identified.converged) == (2, True)
 
 
 def test_iterated_gmm_reports_non_convergence_without_raising_on_request() -> (
@@ -708,6 +733,48 @@ def test_c_stat_follows_the_cluster_column_the_dk_time_and_the_unbalanced_panel(
     assert iterated.statistic == c_of().statistic
 
 
+def test_c_stat_of_a_cue_fit_tests_endogenous_variables_and_instruments() -> (
+    None
+):
+    """CUE版のC統計量は、内生変数の検定・除外操作変数の検定とも非負で有限。"""
+    for weight in ("classical", "robust", "cluster"):
+        result = fit(
+            make_data(),
+            x_endog=["a", "b"],
+            instruments=["z1", "z2", "z3"],
+            gmm_type="cue",
+            gmm_weight_type=weight,
+            cluster="entity" if weight == "cluster" else None,
+        )
+        for target in ({"variables": ["a"]}, {"instruments": ["z3"]}):
+            c = result.c_stat(**target)
+            assert np.isfinite(c.statistic) and c.statistic >= 0.0, (
+                weight,
+                target,
+            )
+
+
+def test_c_stat_of_a_cue_fit_uses_the_iteration_settings_of_the_fit() -> None:
+    """CUE版は`fit()`と同じ`gmm_max_iter`・`gmm_tol`で`J_e`・`J_c`を最小化する（2段階の`c_stat`と
+    違い、この設定に依る）。収束しない設定では`C_STATISTIC_UNDEFINED`。"""
+    kwargs: dict = {
+        "instruments": ["z1", "z2", "z3"],
+        "gmm_type": "cue",
+        "gmm_weight_type": "robust",
+    }
+    converging = fit(make_data(), **kwargs)
+    assert converging.c_stat(instruments=["z3"]).statistic >= 0.0
+    strict = fit(
+        make_data(),
+        gmm_max_iter=3,
+        gmm_tol=1e-300,
+        raise_on_non_convergence=False,
+        **kwargs,
+    )
+    with raises_error(ErrorCode.C_STATISTIC_UNDEFINED):
+        strict.c_stat(instruments=["z3"])
+
+
 def test_c_stat_with_the_tested_instruments_only_has_the_hansen_j_of_the_fit() -> (
     None
 ):
@@ -749,6 +816,37 @@ def test_c_stat_uses_the_options_the_fit_was_given() -> None:
 
 
 # ── オプション・pickle・コピー ─────────────────────────────────────
+
+
+def test_cue_options_and_results_survive_pickle_and_copy() -> None:
+    options = _lib.FEIVOptions(
+        estimator="gmm",
+        gmm_type="cue",
+        gmm_weight_type="robust",
+        gmm_max_iter=50,
+        gmm_tol=1e-7,
+    )
+    assert 'gmm_type="cue"' in repr(options)
+    for clone in (pickle.loads(pickle.dumps(options)), copy.deepcopy(options)):
+        assert repr(clone) == repr(options)
+    result = _lib.fit_fe_iv(
+        make_data(),
+        "y",
+        ["x1"],
+        ["a"],
+        ["z1", "z2", "z3"],
+        ["entity"],
+        options,
+    )
+    restored = pickle.loads(pickle.dumps(result))
+    assert restored.gmm_type == "cue"
+    assert restored.n_iter == result.n_iter
+    # 復元後の`c_stat`も、保持したオプション（`gmm_max_iter`・`gmm_tol`）でCUE版を計算する。
+    close(
+        restored.c_stat(instruments=["z3"]).statistic,
+        result.c_stat(instruments=["z3"]).statistic,
+        "c_stat after pickle",
+    )
 
 
 def test_options_repr_setters_and_copies() -> None:

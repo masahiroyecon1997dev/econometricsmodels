@@ -177,6 +177,7 @@ GMM_SETTINGS = [
     ("two_step", "robust", EPS),
     ("two_step", "classical", EPS),
     ("iterated", "robust", EPS),
+    ("cue", "robust", EPS),
     ("two_step", "cluster", [1e-5, 1e-6]),
     ("two_step", "hac", [1e-5]),
 ]

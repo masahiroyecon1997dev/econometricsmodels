@@ -87,6 +87,7 @@ method と同じで、重みは指定が無ければ `cluster`（パネルで勧
 | `gmm_iterated_robust` | 反復 | robust | `one_way` |
 | `gmm_two_way_unbalanced` | 2段階 | cluster | `two_way_unbalanced` |
 | `gmm_endog3` | 2段階 | cluster | `endog3`（内生3・操作変数5） |
+| `gmm_cue` | 連続更新 | cluster | `one_way` |
 
 cov 軸（n=100,000・k=5、1-way）には、2段階・cluster 重みの GMM の標準誤差を
 `gmm_hc1`・`gmm_hc2`・`gmm_hc3`・`gmm_cluster`・`gmm_dk` として足す（3次元の効果での GMM は測らない）。
@@ -94,12 +95,14 @@ cov 軸（n=100,000・k=5、1-way）には、2段階・cluster 重みの GMM の
 - **計測範囲**: GMM の `fit()` は within 変換（全列に1回）・重み行列の推定・係数・標準誤差・
   Hansen J（過剰識別のとき）・R²・全体の Wald 検定・第一段階・弱操作変数の部分F・
   Wu-Hausman まで一括で計算する（同じ構造の 2SLS に重み行列の推定が加わる）。重みの反復
-  （`iterated`）は `gmm_max_iter=100`・`gmm_tol=1e-6` を明示して固定する。
+  （`iterated`）と連続更新（`cue`。重みを反復せず、重みを係数の関数として `J` を最小化する）は
+  `gmm_max_iter=100`・`gmm_tol=1e-6` を明示して固定する。
 - **反復回数**: 反復 GMM の反復回数 `n_iter` は結果 JSON の各行に入る。n=10,000〜100,000 の
   試し測りでは、反復 GMM は重みが cluster でも robust でも 3 回（2段階は 2 回）で収束し、
   `gmm_tol` を 1e-6 から 1e-14 まで締めても 3〜4 回で時間もほぼ変わらない。method 軸の代表点
   （n=1,000,000）では反復 GMM も 2 回で収束し、2段階と費用が区別できない。反復回数を動かす
-  変種（`gmm_tol` 違い）は情報が増えないので置かない。
+  変種（`gmm_tol` 違い）は情報が増えないので置かない。連続更新 GMM の `n_iter` は最適化の反復数で、
+  重みの反復回数とは意味が違う。
 - **`robust` 重みの意味**: within 変換した誤差は個体内で相関するため、`robust` 重みは小さい T で
   は統計的に妥当でない（`cluster` を基準の重みにする理由）。ここでは重み行列の種類による
   計算費用の違いを見るためだけに測る。

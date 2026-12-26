@@ -55,7 +55,7 @@ pub(super) struct BuiltGmm {
     pub(super) gmm_type_name: String,
     /// `FEIVResult.gmm_weight_type`に格納する正規形の名前。`one_step`は重み行列を使わないので`None`。
     pub(super) weight_type_name: Option<String>,
-    /// `gmm_type="iterated"`が収束しないときにエラーにするか（他の`gmm_type`では使われない）。
+    /// `gmm_type="iterated"`・`"cue"`が収束しないときにエラーにするか（他の`gmm_type`では使われない）。
     pub(super) raise_on_non_convergence: bool,
 }
 

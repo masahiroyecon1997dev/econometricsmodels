@@ -79,7 +79,7 @@ MODEL_COV_CASES = [
         else LINEAR_COV_TYPES
     )
 ]
-GMM_TYPES = ["one_step", "two_step", "iterated"]
+GMM_TYPES = ["one_step", "two_step", "iterated", "cue"]
 
 
 @pytest.fixture(scope="module")

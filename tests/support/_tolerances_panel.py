@@ -95,6 +95,9 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol": 1e-7,
         "rtol_real": 5e-5,
         "rtol_liml": 1e-6,
+        # Hansen Jは`S(β̂)`で作った`J(β̂)`で、係数の差の2乗のオーダーでしか動かない（`β̂`が最小点なので）。
+        # 実測の最大は6.3e-11（実データ）なので、約16倍。
+        "rtol_j": 1e-9,
         "atol": ATOL_REFERENCE_FLOOR,
     },
     # FE-GMMの連続更新GMMのR momentfitによる独立クロスチェック（`fe_iv_gmm_cue_crosscheck.json`・
@@ -105,6 +108,8 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     "fe_iv_gmm_cue_crosscheck": {
         "rtol": 1e-5,
         "rtol_real": 5e-4,
+        # Hansen Jの実測の最大は2.2e-9（合成データ・`crime4`）なので、約9倍。
+        "rtol_j": 2e-8,
         "atol": ATOL_REFERENCE_FLOOR,
     },
     # FE-GMMのC統計量の参照（`fe_iv_gmm_c_statistic.json`はnumpyのオラクル、`fe_iv_gmm_c_statistic_crosscheck.json`は

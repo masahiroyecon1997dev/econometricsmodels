@@ -86,17 +86,16 @@ fn cue_equals_one_step_when_just_identified() {
     });
 }
 
-/// 古典的な重みのCUEは、2段階GMM（=2SLS）よりHansen Jの目的関数を下げる（Jは`s_scale`で同じ倍率）。
+/// CUEとの2段階GMMのHansen Jはどちらも有限で非負、自由度が同じ（`J`の尺度が違う`S`で測るので、
+/// 値の大小は比べない。`J(β̂_cue) ≤ J(β̂_two_step)`の確認は`shared::gmm_cue`のテスト）。
 #[test]
-fn cue_hansen_j_is_not_larger_than_the_two_step_one_for_the_same_weight() {
-    within_timeout(NUMERIC_TEST_LIMIT, "cue_j_not_larger", || {
+fn cue_and_two_step_hansen_j_are_finite_non_negative_with_the_same_degrees_of_freedom() {
+    within_timeout(NUMERIC_TEST_LIMIT, "cue_j_finite", || {
         for (label, weight) in weights() {
             let (input, effects) = model("one_way");
             let cue_fit = fit(input, effects, cue(weight.clone())).unwrap();
             let (input, effects) = model("one_way");
             let two = fit(input, effects, two_step(weight)).unwrap();
-            // 2段階のJは`S(β̂₁)`で、CUEのJは`S(β̂)`で測るので、同じ尺度での比較にはならない。
-            // ここでは両方が有限で非負、自由度が同じことだけを確かめる。
             let (j_cue, j_two) = (
                 cue_fit.hansen_j_statistic().unwrap(),
                 two.hansen_j_statistic().unwrap(),

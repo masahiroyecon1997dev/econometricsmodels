@@ -132,14 +132,14 @@ pub struct FeGmmEstimator {
 impl FeGmmEstimator {
     /// 固定効果つきGMMの点推定。契約はモジュールdocのパイプラインのとおり。
     ///
-    /// `raise_on_non_convergence`が`true`で`gmm_type`が`Iterated`のとき、`max_iter`回以内に係数が収束
+    /// `raise_on_non_convergence`が`true`で`gmm_type`が`Iterated`・`Cue`のとき、`max_iter`回以内に係数が収束
     /// しなければエラーにする（`false`なら`converged() == false`のまま返す）。`cov_type`は標準誤差の
     /// 種類（重みとは独立）、`confidence_level`は信頼区間の水準。
     ///
     /// # Errors
     /// - `confidence_level`が`(0, 1)`の範囲外なら`PanelError::WithinRegressionFailed`（吸収する次元の解決の次。他のどの検査より先。
     ///   続けて交互射影の`max_iter`・`tol`）
-    /// - `Iterated`の`max_iter`・`tol`が範囲外なら`CommonError::InvalidGmmMaxIter`・`InvalidGmmTol`
+    /// - `Iterated`・`Cue`の`max_iter`・`tol`が範囲外なら`CommonError::InvalidGmmMaxIter`・`InvalidGmmTol`
     ///   （`PanelError::Common`。交互射影の設定の次）
     /// - 操作変数が内生変数より少なければ`PanelError::InsufficientInstruments`
     /// - 2-wayで`effects`が1つなら`PanelError::TwoWayRequiresTime`
@@ -163,7 +163,7 @@ impl FeGmmEstimator {
     ///   （FE-2SLSと同じ）。第一段階は点推定の前に回すので、共線な外生変数・操作変数と第一段階の完全適合はGMMのエラーより先に返る。
     ///   内生変数どうしの共線は`stage=SECOND_STAGE`つきの`DESIGN_MATRIX_SINGULAR`。Wu-Hausmanは共分散・Waldの後に回す
     /// - 構造残差が丸め誤差の範囲で0なら`CommonError::PerfectFit`（完全適合。GMMに第二段階は無いので`stage`は付けない。`iv::gmm`と同じ）
-    /// - `Iterated`が収束せず`raise_on_non_convergence`なら`CommonError::GmmNonConvergence`
+    /// - `Iterated`・`Cue`が収束せず`raise_on_non_convergence`なら`CommonError::GmmNonConvergence`
     /// - 不均衡な2-wayと3次元以上で、交互射影が収束しなければ`PanelError::AbsorptionNotConverged`
     pub fn fit(
         input: FeIvInput,
@@ -295,12 +295,12 @@ impl FeGmmEstimator {
         &self.s_used
     }
 
-    /// 推定回数（`OneStep`は1、`TwoStep`は2、`Iterated`は実際の回数）。
+    /// 推定回数（`OneStep`は1、`TwoStep`は2、`Iterated`は実際の回数、`Cue`はオプティマイザの反復数で、丁度識別は最適化せず2）。
     pub fn n_iter(&self) -> i64 {
         self.n_iter
     }
 
-    /// 収束したか（`OneStep`・`TwoStep`は常に`true`）。
+    /// 収束したか（`OneStep`・`TwoStep`は常に`true`。丁度識別の`Cue`も最適化せず`true`）。
     pub fn converged(&self) -> bool {
         self.converged
     }

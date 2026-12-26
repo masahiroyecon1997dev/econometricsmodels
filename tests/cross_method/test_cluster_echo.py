@@ -132,7 +132,7 @@ def test_other_cov_types_report_no_cluster(
 
 
 @pytest.mark.parametrize("fit", [_iv, _fe_iv], ids=["iv", "fe_iv"])
-@pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated", "cue"])
 def test_gmm_cluster_weight_reports_the_cluster_without_cluster_cov_type(
     frame: pl.DataFrame, fit: Callable[..., Any], gmm_type: str
 ) -> None:

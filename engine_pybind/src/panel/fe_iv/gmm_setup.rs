@@ -21,6 +21,14 @@ use crate::shared::column_extraction::extract_optional_cluster_groups;
 const DEFAULT_GMM_MAX_ITER: i64 = 100;
 const DEFAULT_GMM_TOL: f64 = 1e-6;
 
+/// 反復の上限と許容誤差（指定が無ければ実効既定値）。範囲（負値を含む）の検査はengineの`fit`が行う。
+fn iteration_settings(options: &FEIVOptions) -> (i64, f64) {
+    (
+        options.gmm_max_iter.unwrap_or(DEFAULT_GMM_MAX_ITER),
+        options.gmm_tol.unwrap_or(DEFAULT_GMM_TOL),
+    )
+}
+
 /// `gmm_type`・重み・反復の設定を`FeGmmType`にする。`entity_name`（`effects`の1つ目の列名）は、重みが
 /// `cluster`で`cluster`列が無いときのエラーの案内に載せる。
 pub(super) fn resolve_gmm_type(
@@ -51,23 +59,20 @@ pub(super) fn resolve_gmm_type(
     Ok(match values.gmm_type {
         GmmKind::OneStep => FeGmmType::OneStep,
         GmmKind::TwoStep => FeGmmType::TwoStep { weight: weight()? },
-        GmmKind::Iterated | GmmKind::Cue => {
-            let weight = weight()?;
-            // 範囲（負値を含む）の検査はengineの`fit`が行う。
-            let max_iter = options.gmm_max_iter.unwrap_or(DEFAULT_GMM_MAX_ITER);
-            let tol = options.gmm_tol.unwrap_or(DEFAULT_GMM_TOL);
-            if values.gmm_type == GmmKind::Cue {
-                FeGmmType::Cue {
-                    weight,
-                    max_iter,
-                    tol,
-                }
-            } else {
-                FeGmmType::Iterated {
-                    weight,
-                    max_iter,
-                    tol,
-                }
+        GmmKind::Iterated => {
+            let (max_iter, tol) = iteration_settings(options);
+            FeGmmType::Iterated {
+                weight: weight()?,
+                max_iter,
+                tol,
+            }
+        }
+        GmmKind::Cue => {
+            let (max_iter, tol) = iteration_settings(options);
+            FeGmmType::Cue {
+                weight: weight()?,
+                max_iter,
+                tol,
             }
         }
     })

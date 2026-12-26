@@ -1420,7 +1420,7 @@ FE_IV_CASES = {
         ["classical", "cluster", "hc1"],
     ),
     fe_iv_gmm_cases.reduction_cases: (
-        414,
+        428,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1"],
     ),
     fe_iv_gmm_cases.reduction_hc_cases: (8, ["hc2", "hc3"]),

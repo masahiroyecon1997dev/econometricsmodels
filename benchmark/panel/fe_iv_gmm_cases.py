@@ -317,14 +317,19 @@ def reduction_cases() -> list[GmmCase]:
       Hansen Jもこのとき2SLSの`cov_type="classical"`のSarganになる（`classical`重みのJは本実装の尺度）。FE-2SLSの全ケース
       （全シナリオ・全構造・全`cov_type`。`fixest_cases()`）で比べる。
     - 丁度識別（操作変数と内生変数が同数）のとき、どの重みでも。`just_identified`の1-wayの全`cov_type`で、
-      `two_step`の`cluster`・`robust`重みも比べる。
+      `two_step`と連続更新（`cue`）の`cluster`・`robust`重みも比べる（`cue`は最適化せず2SLSの解を返す）。
     """
     cases: list[GmmCase] = []
     for case in fixest_cases():
         for spec in (ONE_STEP, TWO_STEP_CLASSICAL):
             cases.append(_gmm(case, spec))
     for case in _by_structure((("just_identified",),))[("just_identified",)]:
-        for spec in (TWO_STEP_CLUSTER, TWO_STEP_ROBUST):
+        for spec in (
+            TWO_STEP_CLUSTER,
+            TWO_STEP_ROBUST,
+            CUE_CLUSTER,
+            CUE_ROBUST,
+        ):
             cases.append(_gmm(case, spec))
     return cases
 

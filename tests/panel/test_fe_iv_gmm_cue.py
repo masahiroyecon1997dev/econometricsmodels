@@ -50,6 +50,7 @@ def df() -> pl.DataFrame:
             "entity": entity,
             "time": time,
             "half": entity % 2,
+            "third": entity % 3,
         }
     )
 
@@ -218,3 +219,36 @@ def test_cue_non_convergence_raises_or_is_returned(df) -> None:
     res = _fit(df, raise_on_non_convergence=False, **tight)
     assert not res.converged
     assert res.n_iter <= 3
+
+
+def test_cue_cluster_weight_with_enough_clusters_is_accepted(df) -> None:
+    """丁度識別（`l = 1 + 1 = 2`）は、クラスター数が`l`より多い（3）と受け付ける（境界の成功側）。"""
+    options = FEIVOptions(
+        estimator="gmm",
+        gmm_type="cue",
+        gmm_weight_type="cluster",
+        cluster="third",
+    )
+    res = FEIV(
+        df,
+        y="y",
+        x_exog=["x1"],
+        x_endog=["a"],
+        instruments=["z1"],
+        effects=["entity"],
+        options=options,
+    ).fit()
+    assert (res.n_iter, res.converged) == (2, True)
+    assert res.n_clusters == 3
+
+
+# ── cov_type="dk"との組み合わせ ──
+
+
+def test_cue_with_driscoll_kraay_standard_errors(df) -> None:
+    """`dk`は重みと独立なので、CUEの点推定と組み合わせられる（`dk_time`は必須）。"""
+    res = _fit(df, gmm_weight_type="robust", cov_type="dk", dk_time="time")
+    assert res.converged
+    assert res.cov_type == "dk"
+    with raises_error(ErrorCode.DK_TIME_REQUIRED):
+        _fit(df, gmm_weight_type="robust", cov_type="dk")

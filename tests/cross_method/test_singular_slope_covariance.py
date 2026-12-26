@@ -268,7 +268,7 @@ def test_fixed_effects_name_the_rows_of_the_short_entity(
 @pytest.mark.parametrize("unit", UNITS)
 @pytest.mark.parametrize("instruments", [["z"], ["z", "z2"]])
 @pytest.mark.parametrize("cov_type", ["cluster", "classical"])
-@pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated", "cue"])
 @pytest.mark.parametrize("weight", ["robust", "cluster"])
 def test_gmm_with_an_estimated_weight_stops_before_the_overall_test(
     weight: str,

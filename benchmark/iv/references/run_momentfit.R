@@ -71,6 +71,10 @@
 #    明示的に渡す。robust・cluster・hac重みは、2SLS係数を正しく得た上で
 #    `S = vcov(model, 2SLS係数)`から`solve(S)`を作り、`gmmFit(model, weights = <行列>,
 #    type = "onestep")`で推定する（Sはmomentfit自身の計算）。
+#
+# 9. 連続更新GMM（`cue`）の最適化: momentfitは`optim`のBFGSを既定設定（`reltol`約1.5e-8・数値勾配の
+#    刻み`ndeps = 1e-3`）で回すため、最小値の手前で止まる（悪条件のデータで係数が相対1e-3前後ずれる）。
+#    `control`で`reltol = 1e-15`・`ndeps = 1e-6`を渡す。`reltol`だけでは改善しない。
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 6) {
@@ -145,11 +149,16 @@ if (has_intercept) {
 
 # 推定とHansen J用の重み（ヘッダコメント1.・2.・4.・8.参照）。
 if (gmm_type == "cue") {
+  # `optim`（BFGS）の収束判定と数値勾配の刻みを締める（ヘッダコメント9.参照）。
+  cue_control <- list(
+    reltol = 1e-15, maxit = 10000,
+    ndeps = rep(1e-6, ncol(model.matrix(g_formula, df)))
+  )
   if (has_intercept) {
-    fit <- gmmFit(model, type = "cue", initW = "tsls")
+    fit <- gmmFit(model, type = "cue", initW = "tsls", control = cue_control)
   } else {
     # 切片なしでは`initW = "tsls"`が本来の2SLSにならないので、明示した2SLSの係数から始める。
-    fit <- gmmFit(model, type = "cue", theta0 = theta_tsls)
+    fit <- gmmFit(model, type = "cue", theta0 = theta_tsls, control = cue_control)
   }
   w_obj <- evalWeights(model, coef(fit), "optimal")
 } else if (gmm_type != "twostep") {

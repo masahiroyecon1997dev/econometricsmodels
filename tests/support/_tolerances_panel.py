@@ -84,32 +84,41 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol_p_value": 1e-6,
     },
     # FE-GMMの連続更新GMM（`gmm_type="cue"`）の主リファレンス（`fe_iv_gmm_cue.json`・`fe_iv_gmm_cue_cov.json`。
-    # within変換後のデータへの`IVGMMCUE`（`center=False`）。1-way・不均衡・2-way・3-way・多内生変数・時点が多い
-    # パネルの合成データと、実データ`crime4`・`jtrain` × classical・robust・cluster重み × classical・hc1・
-    # cluster）。目的関数が最適点の近くで平坦で、参照も本実装も数値最適化なので、閉形式の許容誤差は使わない。
-    # 実測の最大（相対）: 合成データは係数1.4e-8・標準誤差1.0e-8・Hansen J 6e-13、実データは係数7.9e-6・
-    # 標準誤差5.3e-7・Hansen J 6.3e-11（`jtrain`の`cluster`重みが最大）。`rtol`は合成データの最大の約7倍、
-    # `rtol_real`は実データの最大の約6倍。古典的な重みの`IVLIML`（閉形式のオラクル）との照合`rtol_liml`は
-    # 実測の最大5.9e-8（`jtrain`）の約17倍。p値は他の統計量と同じ`rtol`・`atol`で比べる（裾の1e-100級のp値は、係数の相対差が指数的に増幅されて相対誤差1e-4になるので、相対誤差だけでは比べない。z値を同じ許容誤差で比べている）。
+    # within変換後のデータへの`IVGMMCUE`（`center=False`）。ケースは`cue_cases()`）。目的関数が最適点の
+    # 近くで平坦で、参照も本実装も数値最適化なので、閉形式の許容誤差は使わない。実測の最大（相対）:
+    # - `rtol`（均衡・不均衡・2-way・3-way・多内生変数・時点が多い・不均一分散・自己相関）: 3.5e-8
+    #   （Wald。係数は1.4e-8）。
+    # - `rtol_moderate`（外れ値と偏ったクラスター）: 1.6e-7（3-wayの偏ったクラスターの係数の分散共分散行列）。
+    # - `rtol_flat`（目的関数が平坦になりやすいシナリオ: 小標本・弱操作変数・悪条件・高次元・尺度の差）:
+    #   2.7e-6（`small_n`のp値。`weak_instruments`の信頼区間の端点1.9e-6、`many_regressors`の
+    #   係数の分散共分散行列1.4e-6、係数は9.5e-7）。
+    # - `rtol_boundary`（自由度の境界）: 7.4e-6（2-wayの`df1_boundary_two_way`のrobust重み）。
+    # - `rtol_real`（実データ）: 係数7.8e-6・標準誤差5.3e-7・z値7.9e-6。p値と信頼区間の端点は係数の差が
+    #   増幅されるので`rtol_real_tail`（実測2.4e-5・3.2e-5。`jtrain`・`crime4`の`cluster`重み）。
+    # 古典的な重みの`IVLIML`（閉形式のオラクル）との照合`rtol_liml`は実測の最大5.9e-8（`jtrain`）の約17倍。
+    # p値は他の統計量と同じ許容誤差で比べる（裾の1e-100級のp値は、係数の相対差が指数的に増幅されて
+    # 相対誤差1e-4になるので、相対誤差だけでは比べない。z値を同じ許容誤差で比べている）。
     "fe_iv_gmm_cue_reference": {
         "rtol": 1e-7,
+        "rtol_moderate": 1e-6,
+        "rtol_flat": 2e-5,
+        "rtol_boundary": 5e-5,
         "rtol_real": 5e-5,
+        "rtol_real_tail": 2e-4,
         "rtol_liml": 1e-6,
         # Hansen Jは`S(β̂)`で作った`J(β̂)`で、係数の差の2乗のオーダーでしか動かない（`β̂`が最小点なので）。
-        # 実測の最大は6.3e-11（実データ）なので、約16倍。
-        "rtol_j": 1e-9,
+        # 実測の最大は5.7e-10（`many_regressors`）なので、約9倍。
+        "rtol_j": 5e-9,
         "atol": ATOL_REFERENCE_FLOOR,
     },
     # FE-GMMの連続更新GMMのR momentfitによる独立クロスチェック（`fe_iv_gmm_cue_crosscheck.json`・
-    # `fe_iv_gmm_cue_cov_crosscheck.json`。robust・cluster重み。`jtrain`と古典的な重みは比べない）。momentfitの
-    # 最適化は本実装と同じ最小値に完全には収束しない。実測の最大（相対）: 合成データは係数1.7e-6・標準誤差
-    # 7.8e-7・Hansen J 2.2e-9、`crime4`は係数2.3e-5・標準誤差6.0e-7・信頼区間の端点1.2e-4・Hansen J 2.2e-9。
-    # `rtol`は合成データの最大の約6倍、`rtol_real`は`crime4`の最大（信頼区間の端点）の約4倍。
+    # `fe_iv_gmm_cue_cov_crosscheck.json`。robust・cluster重み。古典的な重みは比べない）。`momentfit`は
+    # `optim`の収束判定と数値勾配の刻みを締めて呼ぶ（`run_momentfit.R`）。実測の最大（相対）: 合成データは
+    # 信頼区間の端点が2.7e-7（`high_condition_number`。他は4.5e-8以下）、実データ（`crime4`・`jtrain`）は
+    # 2.1e-7（信頼区間の端点）。`rtol`は約7倍。Hansen Jは絶対誤差の下限内。
     "fe_iv_gmm_cue_crosscheck": {
-        "rtol": 1e-5,
-        "rtol_real": 5e-4,
-        # Hansen Jの実測の最大は2.2e-9（合成データ・`crime4`）なので、約9倍。
-        "rtol_j": 2e-8,
+        "rtol": 2e-6,
+        "rtol_j": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
     },
     # FE-GMMのWindmeijer補正のR plm::pgmmによる独立クロスチェック（`fe_iv_gmm_windmeijer_crosscheck.json`・
@@ -141,6 +150,20 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_REFERENCE_FLOOR,
         "atol_p_value": 0.0,
         "rtol_p_value": 1e-6,
+    },
+    # FE-GMMの連続更新GMMのC統計量（`fe_iv_gmm_cue_c_statistic.json`。within変換後のデータへの
+    # numpy・scipyのオラクル）。本実装（L-BFGS）もオラクル（Levenberg-Marquardt）も数値最適化だが、
+    # 最小点の`J`は係数の誤差の2乗のオーダーでしか動かない。実測の最大（相対）は統計量・`J_e`・`J_c`が1.4e-13、
+    # p値が3.7e-13。
+    # p値は絶対誤差の下限なしの相対誤差で比べる。
+    # `rtol_cap`は上限が効くケース: 上限の値は最小点でない`J_c`なので係数の誤差の1次で動く
+    # （実測4e-11）。
+    "fe_iv_gmm_cue_c_statistic": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_cap": 1e-7,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "atol_p_value": 0.0,
+        "rtol_p_value": RTOL_MACHINE_PRECISION,
     },
     # FE-GMMのHansen JとC統計量のivreg2rによるクロスチェック（`fe_iv_gmm_ivreg2r_crosscheck.json`。
     # within変換後のデータに2段階GMMを当て、`dofminus`に吸収した効果の数を渡す）。実測の最大（相対）: Hansen J

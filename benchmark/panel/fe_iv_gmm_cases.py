@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import NamedTuple
 
 from benchmark.panel.fe_iv_cases import (
+    CLUSTER_REGION_UNEVEN,
     HC2,
     HC3,
     Case,
@@ -251,7 +252,10 @@ def primary_cases() -> list[GmmCase]:
     return cases
 
 
-# 連続更新GMMの構造: 1-way（均衡・多内生変数・不均衡・時点が多い）・2-way（均衡・不均衡）・3-way。
+# 連続更新GMMの構造: 1-way（均衡・多内生変数・不均衡・時点が多い）・2-way（均衡・不均衡）・3-wayと、
+# 目的関数が平坦になりやすく最適化に依存しやすい1-wayのシナリオ（小標本・弱操作変数・外れ値・悪条件・
+# 高次元・尺度の差）と、不均一分散・自己相関・非連結の不均衡な2-way。自由度の境界は、参照値を作れる
+# 重みが構造ごとに違うので`_CUE_BOUNDARY_SPECS`に分ける。
 _CUE_STRUCTURES = (
     ("baseline",),
     ("multi_endog",),
@@ -259,7 +263,31 @@ _CUE_STRUCTURES = (
     ("long_panel",),
     ("two_way", "baseline"),
     ("two_way", "unbalanced"),
+    ("two_way", "unbalanced_disconnected"),
     ("three_way",),
+    ("small_n",),
+    ("weak_instruments",),
+    ("outlier_regressor",),
+    ("high_condition_number",),
+    ("many_regressors",),
+    ("scale_variance_mild",),
+    ("heteroskedastic",),
+    ("autocorrelated",),
+)
+# クラスターの大きさが偏るケース（`cluster_region_uneven`。`cluster`重みと同じ列のクラスター共分散）を
+# 持つ構造。
+_CUE_UNEVEN_STRUCTURES = (
+    ("baseline",),
+    ("two_way", "baseline"),
+    ("three_way",),
+)
+# 自由度の境界の構造と、`linearmodels`が参照値を作れる重み。古典的な重みは、`df1_boundary`と2-wayで
+# `IVLIML`が残差の積和の特異になる。`df1_boundary_two_way`（3個体）のクラスター重みは、クラスター数が
+# モーメント条件の数と同じで目的関数が定数になる。
+_CUE_BOUNDARY_SPECS = (
+    (("df1_boundary",), (CUE_ROBUST, CUE_CLUSTER)),
+    (("df1_boundary_two_way",), (CUE_CLASSICAL, CUE_ROBUST)),
+    (("two_way", "df1_boundary_two_way"), (CUE_ROBUST,)),
 )
 # 連続更新GMMの実データのケースの重み（`classical`・`cluster`。FE-GMMの他の実データと同じ）。
 _CUE_REAL_SPECS = (CUE_CLASSICAL, CUE_CLUSTER)
@@ -267,13 +295,27 @@ _CUE_REAL_SPECS = (CUE_CLASSICAL, CUE_CLUSTER)
 
 def cue_cases() -> list[GmmCase]:
     """連続更新GMMの主リファレンス（`linearmodels.IVGMMCUE`をwithin変換後のデータに`center=False`で
-    当てたもの）のケース。`_CUE_STRUCTURES` × 3つの重み × classical・hc1・個体クラスターと、実データ
-    （`real_cases("fixest")` × `classical`・`cluster`重み）。"""
+    当てたもの）のケース。`_CUE_STRUCTURES` × 3つの重み × classical・hc1・個体クラスター、
+    `_CUE_UNEVEN_STRUCTURES`の偏ったクラスター（`cluster`重み）、`_CUE_BOUNDARY_SPECS`の自由度の境界と、
+    実データ（`real_cases("fixest")` × `classical`・`cluster`重み）。"""
     cases: list[GmmCase] = []
     for structure_cases in _by_structure(_CUE_STRUCTURES).values():
         for case in structure_cases:
             if case.cov.key in BASIC_COVS:
                 cases.extend(_gmm(case, spec) for spec in CUE_SPECS)
+    for structure_cases in _by_structure(_CUE_UNEVEN_STRUCTURES).values():
+        cases.extend(
+            _gmm(case, CUE_CLUSTER)
+            for case in structure_cases
+            if case.cov == CLUSTER_REGION_UNEVEN
+        )
+    for structure, specs in _CUE_BOUNDARY_SPECS:
+        cases.extend(
+            _gmm(case, spec)
+            for case in _by_structure((structure,))[structure]
+            if case.cov.key in BASIC_COVS
+            for spec in specs
+        )
     cases.extend(
         _gmm(base, spec)
         for base in real_cases("fixest")
@@ -282,21 +324,11 @@ def cue_cases() -> list[GmmCase]:
     return cases
 
 
-# momentfitの連続更新GMMで比べない実データ: `jtrain`は悪条件で、2つの実装の解が係数で相対4e-2、
-# Hansen Jで4.5e-4離れる（`crime4`は係数で2.3e-5）。
-CUE_CROSSCHECK_EXCLUDED = ("jtrain",)
-
-
 def cue_crosscheck_cases() -> list[GmmCase]:
-    """連続更新GMMの独立クロスチェック（momentfit）のケース。`cue_cases()`のうち、古典的な重みと
-    `CUE_CROSSCHECK_EXCLUDED`の実データを除いたもの。古典的な重みは、momentfitの`iid`の分散が
-    残差を中心化するため目的関数が別になる（`IVLIML`との照合で検証する）。"""
-    return [
-        case
-        for case in cue_cases()
-        if case.spec.weight != "classical"
-        and case.path[0] not in CUE_CROSSCHECK_EXCLUDED
-    ]
+    """連続更新GMMの独立クロスチェック（momentfit）のケース。`cue_cases()`のうち、古典的な重みを
+    除いたもの。古典的な重みは、momentfitの`iid`の分散が残差を中心化するため目的関数が別になる
+    （`IVLIML`との照合で検証する）。"""
+    return [case for case in cue_cases() if case.spec.weight != "classical"]
 
 
 # Windmeijer補正の構造。`_SWEEP_STRUCTURES`に、FE-2SLSの1-wayの残りの全シナリオ（丸識別は補正が0）と
@@ -472,6 +504,37 @@ def c_stat_cases() -> list[CStatCase]:
                 cases.append(
                     CStatCase(base, weight, test, variables, instruments)
                 )
+    return cases
+
+
+def cue_c_stat_cases() -> list[CStatCase]:
+    """連続更新GMMのC統計量のケース。`_CUE_STRUCTURES` × 重み（classical・robust・cluster）× 検定。
+    `cluster`重みは、個体（クラスター）の数がモーメント条件の数より多いものだけ（同じ数だと目的関数が
+    定数になり、少ないと重み行列が特異）。実データは`real_c_stat_cases()`を使う。"""
+    cases: list[CStatCase] = []
+    for structure_cases in _by_structure(_CUE_STRUCTURES).values():
+        base = next(c for c in structure_cases if c.cov.key == "classical")
+        n_clusters = _dimensions(base.scenario)[0]
+        for weight in ("classical", "robust", "cluster"):
+            for test, variables, instruments in c_stat_tests(base.scenario):
+                moments = (
+                    len(base.x_exog) + len(base.instruments) + len(variables)
+                )
+                if weight == "cluster" and moments >= n_clusters:
+                    continue
+                cases.append(
+                    CStatCase(base, weight, test, variables, instruments)
+                )
+    # 上の検定は、操作変数を外すと丁度識別になり`J_c = 0`になる。外した後も過剰識別のケースは、
+    # 内生変数1個・操作変数3本（`overid_df2_cases()`）で足す。
+    base = next(c for c in overid_df2_cases() if c.cov.key == "classical")
+    for weight in ("classical", "robust", "cluster"):
+        for test, variables, instruments in (
+            ("variables", base.x_endog, ()),
+            ("instruments", (), base.instruments[-1:]),
+            ("both", base.x_endog, base.instruments[-1:]),
+        ):
+            cases.append(CStatCase(base, weight, test, variables, instruments))
     return cases
 
 

@@ -54,9 +54,10 @@ pub enum LpError {
     #[error("linear program did not finish within {pivots} simplex pivots")]
     IterationLimit { pivots: usize },
 
-    /// ピボット行が選べなかった。全変数が箱制約で有界なので理論上は起きず、数値的な退化の
-    /// ときだけ起きる。[`IterationLimit`](Self::IterationLimit)とは原因が違うため区別する。
-    #[error("linear program hit a numerically degenerate pivot (no leaving row)")]
+    /// 基底が数値的に壊れた（退出する変数が選べない、逆行列が非有限、`λ`が負）。理論上は起きず、
+    /// 数値的な退化のときだけ起きる。[`IterationLimit`](Self::IterationLimit)とは原因が違うため
+    /// 区別する。
+    #[error("linear program hit a numerically degenerate basis")]
     DegeneratePivot,
 }
 

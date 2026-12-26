@@ -71,7 +71,7 @@ pub use error::MleError;
 pub use goodness_of_fit::{GoodnessOfFit, goodness_of_fit, log_likelihood_null};
 pub(crate) use goodness_of_fit::{goodness_of_fit_with_df_model, log_likelihood_null_from_counts};
 pub use initial::ols_based_initial_params;
-pub(crate) use initial::validate_full_rank_with_cutpoints;
+pub(crate) use initial::{validate_full_rank, validate_full_rank_with_cutpoints};
 pub(crate) use line_search::FeasibleRegion;
 pub(crate) use marginal_effects::delta_method_cov;
 pub use marginal_effects::{

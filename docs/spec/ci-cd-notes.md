@@ -63,7 +63,9 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
 - **`cd_release.yml`**（Linux（manylinux/musllinux × x86_64/aarch64の4種）/macOS/Windows向けwheelビルド、タグpush（`v*`）+
   `workflow_dispatch`のみ。PR毎には回さない）: ビルド対象Pythonは
   `-i python3.12 -i python3.13 -i python3.14 -i python3.15`を明示指定（`--find-interpreter`は未サポート
-  バージョンまで検出するため不採用）。各ビルドジョブは`Build wheels`直後に
+  バージョンまで検出するため不採用）。maturinの版は`maturin-version`ジョブが`pyproject.toml`の
+  `[build-system]`から読んで渡し、wheelのビルドには`--locked`を付ける（`Cargo.lock`と食い違う依存で
+  配布物を作らない。`maturin sdist`にはこの指定が無い）。各ビルドジョブは`Build wheels`直後に
   **wheelサイズ記録ステップ**（`python -m performance.measure_wheel_size dist`）
   を持つ。ビルド済みwheelのサイズ（圧縮/展開後/うち`.so`|`.pyd`）を
   ジョブサマリーにMarkdown表で出すだけで、**リリースはゲートしない**。linux

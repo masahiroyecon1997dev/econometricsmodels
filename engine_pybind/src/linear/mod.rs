@@ -1,5 +1,6 @@
 pub(crate) mod common;
 pub(crate) mod diagnostics;
+pub(crate) mod interval;
 pub mod ols;
 pub mod wls;
 

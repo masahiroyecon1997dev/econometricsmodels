@@ -31,7 +31,6 @@ use super::diagnostics::{
     run_breusch_pagan_test, run_durbin_watson_test, run_jarque_bera_test, run_reset_test,
     run_white_test,
 };
-use crate::shared::augment::{RESIDUALS_COLUMN, append_predicted_columns};
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{SelectedData, extract_f64_column, extract_f64_columns};
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
@@ -300,6 +299,9 @@ pub struct WLSResult {
     pub aic: f64,
     #[pyo3(get)]
     pub bic: f64,
+    /// The `confidence_level` of the options used by `fit()`. Not exposed to Python directly;
+    /// `augment(interval=...)` uses it as the default level.
+    confidence_level: f64,
     /// Original-scale (unweighted) fitted values for the training data (`ŷ = Xβ̂`),
     /// cached at fit time. Not exposed to Python directly; only `predict(new_data=None)`
     /// reads it (same design as `OLSResult`).
@@ -350,6 +352,7 @@ crate::shared::pickle::impl_pickle_state!(WLSResult {
     log_likelihood,
     aic,
     bic,
+    confidence_level,
     fitted_values,
     has_intercept,
     weight_name,
@@ -408,44 +411,46 @@ impl WLSResult {
         })
     }
 
-    /// The source data (training data, or `new_data` when given) with the
-    /// predicted values appended as a new `"predicted"` column.
+    /// The source data (training data, or `new_data` when given) with the predicted values
+    /// appended as a `"predicted"` column, and optionally an interval for them.
     ///
-    /// Same `new_data`/`include_intercept` semantics as `predict()` (same design
-    /// as `OLSResult::augment()`), including weights playing no role.
+    /// Same `new_data`/`include_intercept` semantics and added columns as `OLSResult::augment()`
+    /// (without `new_data`: `"residuals"`, `"predicted"`, and with `interval` also `"lower"` and
+    /// `"upper"`; with `new_data`: no `"residuals"`). The predicted values and the confidence
+    /// interval (`interval="confidence"`) do not use the weights. The prediction interval
+    /// (`interval="prediction"`, only for `cov_type="classical"`) uses the error variance of a new
+    /// observation, `s2 / w0` with `s2 = sum(w * u^2) / df_resid`, so `new_data` must contain the
+    /// weight column (under the name used in `fit()`, read but not added to the output). Without
+    /// `new_data` the weights of `fit()` are used.
     ///
     /// # Errors
     /// - Same as `predict()`: a required `x` column missing from `new_data`,
     ///   non-numeric, or containing missing/NaN/infinite values: `ValidationError`.
-    /// - The source data already has a column named `"predicted"`:
-    ///   `ValidationError` (would otherwise silently overwrite it).
-    #[pyo3(signature = (new_data=None))]
-    fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
+    /// - The source data already has a column named `"predicted"` (or `"lower"`, `"upper"`
+    ///   when `interval` is given, or `"residuals"` without `new_data`): `ValidationError`
+    ///   (would otherwise silently overwrite it).
+    /// - `interval` is not `"confidence"`, `"prediction"` or `None`, or `confidence_level` is not
+    ///   strictly between 0 and 1: `ValidationError`. `confidence_level` is not a real number:
+    ///   `TypeError`.
+    /// - `interval="prediction"` with a `cov_type` other than `"classical"`, or with `new_data`
+    ///   that lacks the weight column or has a weight that is not positive: `ValidationError`.
+    #[pyo3(signature = (new_data=None, *, interval=None, confidence_level=None))]
+    fn augment(
+        &self,
+        py: Python<'_>,
+        new_data: Option<&Bound<'_, PyAny>>,
+        interval: Option<&str>,
+        confidence_level: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
         guard(|| {
-            // 残差の列は学習データのときだけ付ける（`new_data`に`y`があっても付けない）。
-            let (source, columns) = match new_data {
-                Some(new_data) => {
-                    let predicted = predict_out_of_sample(
-                        new_data,
-                        &self.param_names,
-                        &self.params,
-                        self.has_intercept,
-                    )?;
-                    (new_data.clone(), vec![("predicted".to_string(), predicted)])
-                }
-                None => {
-                    let source = self.retained_source(py)?;
-                    (
-                        source,
-                        vec![
-                            ("predicted".to_string(), self.fitted_values.clone()),
-                            (RESIDUALS_COLUMN.to_string(), self.residuals.clone()),
-                        ],
-                    )
-                }
-            };
-
-            append_predicted_columns(&source, columns)
+            crate::linear::interval::augment(
+                &self.interval_model(),
+                &self.fitted_values,
+                new_data,
+                &|| self.retained_source(py),
+                interval,
+                confidence_level,
+            )
         })
     }
 
@@ -640,6 +645,22 @@ impl WLSResult {
 }
 
 impl WLSResult {
+    /// `augment(interval=...)`が借りる値。
+    fn interval_model(&self) -> crate::linear::interval::IntervalModel<'_> {
+        crate::linear::interval::IntervalModel {
+            param_names: &self.param_names,
+            params: &self.params,
+            cov_params: &self.cov_params,
+            has_intercept: self.has_intercept,
+            cov_type: &self.cov_type,
+            stat_df: self.stat_df,
+            df_resid: self.df_resid,
+            fit_confidence_level: self.confidence_level,
+            residuals: &self.residuals,
+            weight_name: self.weight_name.as_deref(),
+        }
+    }
+
     /// 結果を組み立てた側が、`fit()`に渡された`polars.DataFrame`への参照を付ける（GILを持って呼ぶ。
     /// `OLSResult::retain_source`と同じ）。
     pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
@@ -686,6 +707,7 @@ impl WLSResult {
             log_likelihood,
             aic,
             bic,
+            confidence_level,
             fitted_values,
             has_intercept,
             weight_name,
@@ -720,6 +742,7 @@ impl WLSResult {
             log_likelihood: *log_likelihood,
             aic: *aic,
             bic: *bic,
+            confidence_level: *confidence_level,
             fitted_values: fitted_values.clone(),
             has_intercept: *has_intercept,
             weight_name: weight_name.clone(),
@@ -768,6 +791,7 @@ pub(crate) fn wls_estimator_to_result_from_scaled(
     cov_type_name: String,
     cluster_used: Option<String>,
     weight_name: Option<String>,
+    confidence_level: f64,
 ) -> WLSResult {
     let fit = weighted_fit_from_scaled(estimator, sqrt_weights);
     WLSResult {
@@ -799,6 +823,7 @@ pub(crate) fn wls_estimator_to_result_from_scaled(
         log_likelihood: fit.log_likelihood,
         aic: fit.aic,
         bic: fit.bic,
+        confidence_level,
         fitted_values: fit.fitted_values,
         has_intercept: estimator.input().has_intercept(),
         weight_name,
@@ -930,6 +955,7 @@ fn fit_frame(
         log_likelihood: wls_estimator.log_likelihood(),
         aic: wls_estimator.aic(),
         bic: wls_estimator.bic(),
+        confidence_level: options.confidence_level,
         fitted_values: wls_estimator.fitted_values().to_vec(),
         has_intercept: estimator.input().has_intercept(),
         weight_name: Some(weight),

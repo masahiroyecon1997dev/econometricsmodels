@@ -132,11 +132,13 @@ fn fit_frame(
                     cov_type_name.clone(),
                     options.cluster.clone(),
                     options.weight.clone(),
+                    options.confidence_level,
                 )),
                 None => FirstStageResult::Ols(ols_estimator_to_result(
                     &estimator,
                     cov_type_name.clone(),
                     options.cluster.clone(),
+                    options.confidence_level,
                 )),
             };
             (result, df_resid)

@@ -1,7 +1,6 @@
 //! `OLSResult`（OLSの推定結果）と、その`#[pymethods]`（`predict`・`augment`・事後診断の入口）。
 
 use crate::linear::common::predict_out_of_sample;
-use crate::shared::augment::{RESIDUALS_COLUMN, append_predicted_columns};
 use crate::shared::errors::guard;
 use pyo3::prelude::*;
 
@@ -110,6 +109,9 @@ pub struct OLSResult {
     pub aic: f64,
     #[pyo3(get)]
     pub bic: f64,
+    /// The `confidence_level` of the options used by `fit()`. Not exposed to Python directly;
+    /// `augment(interval=...)` uses it as the default level.
+    pub(super) confidence_level: f64,
     /// Fitted values for the training data (`ŷ = Xβ̂`), cached at fit time.
     /// Not exposed to Python directly; only `predict(new_data=None)` reads it (there is
     /// no separate `fitted_values` property).
@@ -164,6 +166,7 @@ crate::shared::pickle::impl_pickle_state!(OLSResult {
     log_likelihood,
     aic,
     bic,
+    confidence_level,
     fitted_values,
     has_intercept,
     source_data,
@@ -204,6 +207,7 @@ impl OLSResult {
             log_likelihood,
             aic,
             bic,
+            confidence_level,
             fitted_values,
             has_intercept,
             source_data,
@@ -237,9 +241,28 @@ impl OLSResult {
             log_likelihood: *log_likelihood,
             aic: *aic,
             bic: *bic,
+            confidence_level: *confidence_level,
             fitted_values: fitted_values.clone(),
             has_intercept: *has_intercept,
             source_data: source_data.as_ref().map(|data| data.clone_ref(py)),
+        }
+    }
+}
+
+impl OLSResult {
+    /// `augment(interval=...)`が借りる値。
+    fn interval_model(&self) -> crate::linear::interval::IntervalModel<'_> {
+        crate::linear::interval::IntervalModel {
+            param_names: &self.param_names,
+            params: &self.params,
+            cov_params: &self.cov_params,
+            has_intercept: self.has_intercept,
+            cov_type: &self.cov_type,
+            stat_df: self.stat_df,
+            df_resid: self.df_resid,
+            fit_confidence_level: self.confidence_level,
+            residuals: &self.residuals,
+            weight_name: None,
         }
     }
 }
@@ -339,47 +362,49 @@ impl OLSResult {
         })
     }
 
-    /// The source data (training data, or `new_data` when given) with the
-    /// predicted values appended as a new `"predicted"` column.
+    /// The source data (training data, or `new_data` when given) with the predicted values
+    /// appended as a `"predicted"` column, and optionally an interval for them.
     ///
-    /// Same `new_data`/`include_intercept` semantics as `predict()`, but returns
-    /// a polars DataFrame (original columns plus `"predicted"`, row order
-    /// preserved) instead of a bare list of floats.
+    /// Same `new_data`/`include_intercept` semantics as `predict()`, but returns a polars
+    /// DataFrame (original columns plus the new ones, row order preserved). Without `new_data`
+    /// the original-scale residuals are appended first, as a `"residuals"` column, so the columns
+    /// added are `"residuals"`, `"predicted"`, and with `interval` also `"lower"` and `"upper"`.
+    /// With `new_data` there is no `"residuals"` column.
+    ///
+    /// `interval="confidence"` gives the confidence interval of the mean of `y` at each row,
+    /// `x0'b +/- t * sqrt(x0' V x0)`, with `V` the covariance matrix of the coefficients under
+    /// `cov_type` and the degrees of freedom of the coefficient t-tests. `interval="prediction"`
+    /// gives the interval for a new observation, `x0'b +/- t * sqrt(s2 + x0' V x0)` with
+    /// `s2 = SSR / df_resid`, and needs `cov_type="classical"`. `confidence_level` defaults to the
+    /// one used in `fit()`; it is not used when `interval` is `None`.
     ///
     /// # Errors
     /// - Same as `predict()`: a required `x` column missing from `new_data`,
     ///   non-numeric, or containing missing/NaN/infinite values: `ValidationError`.
-    /// - The source data already has a column named `"predicted"`:
-    ///   `ValidationError` (would otherwise silently overwrite it).
-    /// - `new_data=None` and this result has no retained source data (currently
-    ///   only possible for `IVResult.first_stage()` results): `ValidationError`.
-    #[pyo3(signature = (new_data=None))]
-    fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
+    /// - The source data already has a column named `"predicted"` (or `"lower"`, `"upper"`
+    ///   when `interval` is given, or `"residuals"` without `new_data`): `ValidationError`
+    ///   (would otherwise silently overwrite it).
+    /// - `interval` is not `"confidence"`, `"prediction"` or `None`, or `confidence_level` is not
+    ///   strictly between 0 and 1: `ValidationError`. `confidence_level` is not a real number:
+    ///   `TypeError`.
+    /// - `interval="prediction"` with a `cov_type` other than `"classical"`: `ValidationError`.
+    #[pyo3(signature = (new_data=None, *, interval=None, confidence_level=None))]
+    fn augment(
+        &self,
+        py: Python<'_>,
+        new_data: Option<&Bound<'_, PyAny>>,
+        interval: Option<&str>,
+        confidence_level: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Py<PyAny>> {
         guard(|| {
-            // 残差の列は学習データのときだけ付ける（`new_data`に`y`があっても付けない）。
-            let (source, columns) = match new_data {
-                Some(new_data) => {
-                    let predicted = predict_out_of_sample(
-                        new_data,
-                        &self.param_names,
-                        &self.params,
-                        self.has_intercept,
-                    )?;
-                    (new_data.clone(), vec![("predicted".to_string(), predicted)])
-                }
-                None => {
-                    let source = self.retained_source(py)?;
-                    (
-                        source,
-                        vec![
-                            ("predicted".to_string(), self.fitted_values.clone()),
-                            (RESIDUALS_COLUMN.to_string(), self.residuals.clone()),
-                        ],
-                    )
-                }
-            };
-
-            append_predicted_columns(&source, columns)
+            crate::linear::interval::augment(
+                &self.interval_model(),
+                &self.fitted_values,
+                new_data,
+                &|| self.retained_source(py),
+                interval,
+                confidence_level,
+            )
         })
     }
 

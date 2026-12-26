@@ -97,6 +97,7 @@ fn fit_frame(
         &estimator,
         cov_kind.name().to_string(),
         options.cluster.clone(),
+        options.confidence_level,
     ))
 }
 
@@ -118,11 +119,13 @@ fn fit_frame(
 /// `cluster_used`も呼び出し元が渡す（`cov_type="cluster"`のときだけ`Some`。`engine`は列名を知らない）。
 /// **呼び出し元が正規形の値を渡す責任を持つ**（この関数自体は
 /// 正規化・妥当性検証を行わない。`OlsEstimator`が実際に使った`cov_type`と一致する文字列を
-/// 呼び出し元の責任で渡す契約）。
+/// 呼び出し元の責任で渡す契約）。`confidence_level`は`estimator`を作ったときの値（`augment(interval=...)`の
+/// 既定の水準として結果が持つ）。
 pub(crate) fn ols_estimator_to_result(
     estimator: &OlsEstimator,
     cov_type_name: String,
     cluster_used: Option<String>,
+    confidence_level: f64,
 ) -> OLSResult {
     OLSResult {
         params: mat_to_vec(estimator.params()),
@@ -154,6 +157,7 @@ pub(crate) fn ols_estimator_to_result(
         log_likelihood: estimator.log_likelihood(),
         aic: estimator.aic(),
         bic: estimator.bic(),
+        confidence_level,
         fitted_values: mat_to_vec(&estimator.fitted_values()),
         has_intercept: estimator.input().has_intercept(),
         // `fit()`（本ファイル）が呼び出し後に`Some(df)`で上書きする。この関数の

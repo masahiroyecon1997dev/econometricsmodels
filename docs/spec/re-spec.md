@@ -589,7 +589,7 @@ FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類�
   `plm`と全`cov_type`・ハウスマン検定・分散成分で比べる（`re_crosscheck.json`）。statsmodelsの`GLS`は`Ω⁻¹`のCholesky分解で白色化し、本実装の準偏差変換
   （`Ω^{-1/2}`に比例）とは個体ごとの直交変換だけ異なる。classicalと個体クラスターの共分散はこの変換で
   変わらないが、HC1〜HC3は観測ごとのスコアが変わるため比べられない。σ_u²そのものの参照は`plm`と
-  `linearmodels`（`small_sample=True`）で、手計算（`tests/support/_re_oracle.py`の`swamy_arora_one_way_sigma2_u`、`plm`のソースどおりに
+  `linearmodels`（`small_sample=True`）で、手計算（`tests/support/_re_oracle.py`の`swamy_arora_one_way_sigma2_u`、`plm`と同じ定義の式を
   観測ごとの行列で書いたもの）は補助の検算。
 - **【例外】** `cov_type="cluster"`/`"dk"`の標準誤差・推論統計量は
   `linearmodels`ではなく`plm`を正とする（本実装のStata・R型の補正（3.4節参照）が、`linearmodels`独自の
@@ -629,7 +629,7 @@ FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類�
   `re_variance_method.json`（`benchmark/panel/fixtures/generate_re_variance_method_fixtures.py`、1-wayは
   バランス・不均衡（トレース項の式）・準バランス・時間不変の列・時点間のみ変わる列・実データ、2-wayは
   バランス）の分散成分・θ・係数・標準誤差・F統計量・ハウスマン検定を代表ケースで全`cov_type`照合し、
-  plmのソースどおりに観測ごとの行列で書いた手計算（`tests/support/_re_oracle.py`）とも比べる。許容誤差は
+  plmと同じ定義の式を観測ごとの行列で書いた手計算（`tests/support/_re_oracle.py`）とも比べる。許容誤差は
   `tests/support/_tolerances_panel.py`の`re_variance_method`（機械精度。絶対年の列を含む入力のみ丸め誤差が拡大する統計量で
   `1e-6`）。手計算との照合は全ケース×全`cov_type`で行い、plmの準偏差変換済みデータへのstatsmodels
   OLSで対数尤度・AIC・BICとクラスターロバスト推論（`G-1`の自由度）を全ケースで照合する（パネル固有R²は

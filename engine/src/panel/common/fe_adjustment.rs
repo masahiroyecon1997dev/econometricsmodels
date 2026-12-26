@@ -80,11 +80,11 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
     true
 }
 
-/// fixestの`ssc_compute_K`（既定`K.fixef="nonnested"`・`K.exact=FALSE`）を移植した、
 /// cluster小標本補正の`K`（`panel_cluster_cov_params`の`(n-1)/(n-K)`の`K`）計算。
+/// 定義はfixestの`ssc()`（既定`K.fixef="nonnested"`・`K.exact=FALSE`）に合わせる。
 ///
-/// fixest 0.14.2のRソース（`Rscript -e 'cat(deparse(fixest:::ssc_compute_K), sep="\n")'`）と
-/// 実地数値実験（devcontainer内のfixest 0.14.2、実装時）で確定した式:
+/// fixest 0.14.2の`ssc_compute_K`の定義の確認と数値実験で確定した次の式を実装する
+/// （合わせるのは式だけで、fixestのコードは含まない）:
 ///
 /// FE次元（`effects`の各列）それぞれについて、その次元が
 /// クラスター変数に「ネスト」している（＝各水準がクラスターの単一の値にしか対応しない、
@@ -99,9 +99,8 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
 /// - それ以外（2-way FEで一部の次元だけネスト）:
 ///   `K = df_model - (nested_size_sum - count_nested)`
 ///
-/// 最後にfixest自身の安全弁`K = max(K, k + 1)`（`k`は傾き係数の数。Rソースの
-/// `K = max(K, length(object$coefficients) + 1)`）を適用する——fixestのRソースを
-/// 忠実に移植する方針（1章）のため実装しているが、**このプロジェクトの`FeEstimator::fit`が
+/// 最後に下限`K = max(K, k + 1)`（`k`は傾き係数の数）を適用する。fixestと同じ定義に
+/// するための下限だが、**このプロジェクトの`FeEstimator::fit`が
 /// 保証する前提（`n_entities>=1`・2-wayなら`n_periods>=1`、および`df_model = k + neffects`の
 /// 定義）の下では、3分岐のどのケースでもこのフロアは実質的にno-op（`raw_k`が既に
 /// `k+1`以上）であることを代数的に確認済み**:

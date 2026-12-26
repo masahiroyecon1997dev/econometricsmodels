@@ -14,7 +14,7 @@
    一次元の列・絶対年・実データ）で、分散成分・θ・係数・標準誤差・t・p値・信頼区間・F統計量・
    ハウスマン検定を比べる。代表ケースは全`cov_type`。不均衡の1-wayはplmのトレース項の式、
    バランスは閉形式で、両者は値が異なる（plmの切り替えに従う）。
-2. **仕様どおりの独立な手計算**（`_re_oracle.py`）: plmのソースどおりに観測ごとの行列で書いた
+2. **仕様どおりの独立な手計算**（`_re_oracle.py`）: plmと同じ定義の式を観測ごとの行列で書いた
    分散成分（`first_stage_variance_components`）を含め、全統計量を全ケース×全`cov_type`で比べる。
    別名の列を落とすランク判定も、本実装と別に`lstsq`の残差で書いてある。不均衡の相関ランダム
    効果の`swamy_arora`（`Case.hand_only_methods`）は、plmが`dfcor = 3`のトレース形で特異になり
@@ -303,8 +303,8 @@ def test_one_way_theta_matches_plm_variance_components(
 
 @pytest.mark.parametrize(("case", "method", "cov_type"), HAND_PARAMS)
 def test_matches_hand_computed(case, method, cov_type):
-    """全統計量が、仕様どおりに書いた手計算（`_re_oracle.py`。分散成分はplmのソースどおりに
-    観測ごとの行列で書いた独立な実装）と全ケース×全`cov_type`で一致する（plmのフィクスチャが
+    """全統計量が、仕様どおりに書いた手計算（`_re_oracle.py`。分散成分はplmと同じ定義の式を
+    観測ごとの行列で書いた、本実装とは独立な実装）と全ケース×全`cov_type`で一致する（plmのフィクスチャが
     全`cov_type`を持つのは代表ケースだけ）。"""
     df = _frame(case)
     res = _fit(case, cov_type, method, df)

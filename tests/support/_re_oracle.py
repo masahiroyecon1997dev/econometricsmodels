@@ -287,7 +287,7 @@ def _between_kept(means: np.ndarray, scale: np.ndarray) -> np.ndarray:
 
 
 def swamy_arora_one_way_sigma2_u(p: _Panel, sigma2_eps: float) -> float:
-    """`plm::ercomp`の`swar`（1-way、`dfcor = 3`）のσ_u²を、`plm`のソースどおりに
+    """`plm::ercomp`の`swar`（1-way、`dfcor = 3`）と同じ定義のσ_u²を、
     観測ごとの行列で書き下した値（負なら0に切り上げ）。
 
     `Z_B`は`[1, x̄_i]`を観測に展開した行列（`Between`）、`Z_S`は個体和を展開した行列
@@ -322,7 +322,7 @@ def first_stage_variance_components(
     （切片は`ȳ - x̄'β̂`）。二乗和は`Q_w = Σ(within(e))²`・`Q_id = Σ_i T_i ē_i²`（2-wayは
     `Q_ts = Σ_t N_t ē_t²`）。バランス（全個体の観測数が等しい。2-wayは常に）は
     `plm`の`dfcor = 1`の閉形式、不均衡の1-wayは`dfcor = 3`のトレース項の式
-    （`Z`の`Between`・`Sum`・`within`を観測ごとに展開した行列で`plm`のソースどおりに組む）。
+    （`plm`と同じ定義の式を、`Z`の個体平均・個体和・within変換を観測ごとに展開した行列で組む）。
     `force_trace`は、全個体の観測数が等しくても1-wayでトレース項の式を使う（`plm`は時点集合が
     同じでないパネルをバランスとみなさずトレース項の式を使う）。
     """

@@ -114,8 +114,8 @@ fn sigma(input: &ReInput, method: VarianceMethod) -> Option<(f64, f64)> {
     .map(|vc| (vc.sigma2_eps, vc.sigma2_u))
 }
 
-/// `plm::ercomp`（`dfcor = 3`）のソースどおりに、`Z`の`Between`・`Sum`・within変換を
-/// 観測ごとの行列に展開して`M`を組んだ参照実装（`variance_components`が使う
+/// `plm::ercomp`（`dfcor = 3`）と同じ定義の式を、`Z`の個体平均・個体和・within変換を
+/// 観測ごとの行列に展開して`M`に組んだ参照実装（`variance_components`が使う
 /// エンティティ単位の外積・重み付きQRのレバレッジによる実装とは独立）。不均衡の1-way専用。
 ///
 /// `swar`は`models = c("within", "Between")`: `Q_w`はwithin回帰の残差平方和で`M_w,ν = O − N − K`、
@@ -253,7 +253,7 @@ fn close(actual: f64, expected: f64, tol: f64) -> bool {
 proptest! {
     #![proptest_config(proptest_config(64))]
 
-    /// 不均衡の1-wayでは、トレース項の式（エンティティ単位の外積で実装）が、`plm`のソースどおりに
+    /// 不均衡の1-wayでは、トレース項の式（エンティティ単位の外積で実装）が、`plm`と同じ定義の式を
     /// 観測ごとの行列へ展開した参照実装と一致する。
     ///
     /// 有効性の確認（`pooled_trace_moments`・`within_trace_moments`へのバグ注入、確認後に

@@ -544,6 +544,44 @@ def test_restored_linear_results_predict_and_augment(fit) -> None:
     assert augmented.columns[-2:] == ["residuals", "predicted"]
 
 
+@pytest.mark.parametrize("fit", [_fit_ols, _fit_wls], ids=["ols", "wls"])
+@pytest.mark.parametrize("interval", ["confidence", "prediction"])
+def test_restored_linear_results_keep_the_interval_and_its_default_level(
+    fit, interval
+) -> None:
+    """往復後の`augment(interval=...)`が元の結果と同じ値になる。`confidence_level`を省いたときの
+    既定の水準（`fit()`のオプションの水準）も結果が保持するので、既定値の区間と、その水準を
+    明示した区間が往復後も一致し、元の水準（0.95）とは別の水準の区間になる。
+    """
+    options = {"confidence_level": 0.8}
+    result = (
+        OLS(_frame(), y="y", x=["x1", "x2"], options=OLSOptions(**options))
+        if fit is _fit_ols
+        else WLS(
+            _frame(),
+            y="y",
+            x=["x1", "x2"],
+            weight="w",
+            options=WLSOptions(**options),
+        )
+    ).fit()
+    clone = pickle.loads(pickle.dumps(result))
+    new_data = _frame().head(5)
+
+    assert clone.augment(interval=interval).equals(
+        result.augment(interval=interval)
+    )
+    assert clone.augment(new_data=new_data, interval=interval).equals(
+        result.augment(new_data=new_data, interval=interval)
+    )
+    assert clone.augment(interval=interval).equals(
+        clone.augment(interval=interval, confidence_level=0.8)
+    )
+    assert not clone.augment(interval=interval).equals(
+        clone.augment(interval=interval, confidence_level=0.95)
+    )
+
+
 def test_restored_ols_result_runs_the_diagnostic_tests() -> None:
     """事後診断は元のデータを読む。往復後も同じ値が出る。"""
     result = _fit_ols()

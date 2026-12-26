@@ -430,6 +430,10 @@ def test_augment_confidence_level_out_of_range_raises(
         our_fit(dataset).augment(
             interval=interval, confidence_level=confidence_level
         )
+    # `interval`を指定しないときは`confidence_level`を使わないので検査しない
+    assert (
+        our_fit(dataset).augment(confidence_level=confidence_level).height > 0
+    )
 
 
 @pytest.mark.parametrize("cov_type", ["hc1", "hc3", "cluster"])

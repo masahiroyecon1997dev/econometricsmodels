@@ -4,7 +4,7 @@
 
 This page defines what `FEIV` computes: fixed effects two-stage least squares (FE-2SLS, `estimator="2sls"`) and fixed effects GMM (`estimator="gmm"`), that is, the [FE](fe.md) within transformation followed by the [IV](iv.md) 2SLS or GMM estimator. The sections up to the first-stage regressions and the fixed effects define 2SLS; [GMM estimator](#gmm-estimator-estimatorgmm) gives what is different for GMM. Where a definition is the same as in `FE` or `IV`, this page links to it and gives only what is different: the degrees of freedom that the absorbed fixed effects take away, the leverage of HC2 and HC3, the diagnostics, the fit statistics, the first-stage regressions and the recovery of the fixed effects. Where the results differ from `fixest`, see [Verification details: FEIV](../guide/verification-details.md#feiv). For the arguments and return values see the [FEIV API reference](../api/fe_iv.md); for how the test distributions differ from R, statsmodels and linearmodels see [Inference conventions](../guide/inference-conventions.md).
 
-The GMM sections that correspond to those of 2SLS are: [model and weight matrix](#model-and-weight-matrix), [degrees of freedom](#degrees-of-freedom-of-the-gmm-fit), [covariance](#gmm-covariance-of-the-coefficients), [test distributions](#gmm-test-distributions-and-confidence-intervals), [overall test and fit statistics](#gmm-overall-test-and-fit-statistics) and [diagnostics](#gmm-diagnostics).
+The GMM sections that correspond to those of 2SLS are: [model and weight matrix](#model-and-weight-matrix), [degrees of freedom](#degrees-of-freedom-of-the-gmm-fit), [covariance](#gmm-covariance-of-the-coefficients), [test distributions](#gmm-test-distributions-and-confidence-intervals), [overall test and fit statistics](#gmm-overall-test-and-fit-statistics) and [diagnostics](#gmm-diagnostics). The [Windmeijer correction](#windmeijer-correction-windmeijertrue) applies to GMM only.
 
 ## Model and estimator
 
@@ -169,7 +169,7 @@ The point estimate does not use a first-stage regression (the first stage is run
 | `"robust"` | \(\sum_{it} \hat\varepsilon_{it}^2 \tilde w_{it}\tilde w_{it}'\) |
 | `"cluster"` | \(\sum_g \big(\sum_{(i,t)\in g}\tilde w_{it}\hat\varepsilon_{it}\big)\big(\sum_{(i,t)\in g}\tilde w_{it}\hat\varepsilon_{it}\big)'\), over the \(G\) groups of `cluster` |
 
-There is no `"hac"` weight. The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type`, but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to the \(S\) of the point estimate.
+There is no `"hac"` weight. The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type` (except with [`windmeijer=True`](#windmeijer-correction-windmeijertrue)), but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to the \(S\) of the point estimate.
 
 The within transformation makes the errors of an entity sum to zero over its periods, so the transformed errors are negatively correlated over time and more so the shorter the panel. The `"robust"` weight, which treats them as uncorrelated, is therefore a poor estimate of the covariance of the moments when the number of periods is small, and `"cluster"` does not rely on that assumption.
 
@@ -201,13 +201,13 @@ As in [the definition above](#degrees-of-freedom): with \(n_{\text{abs}}\) the n
 
 ### GMM covariance of the coefficients
 
-The covariance is always the general sandwich
+Except with [`windmeijer=True`](#windmeijer-correction-windmeijertrue), the covariance is the general sandwich
 
 \[
 \widehat{\mathrm{Var}}(\hat\beta) = B^{-1}\big(\tilde X'\tilde Z\,W\,\hat\Omega\,W\,\tilde Z'\tilde X\big)B^{-1}, \qquad B = \tilde X'\tilde Z\,W\,\tilde Z'\tilde X
 \]
 
-where \(W = S^{-1}\) is the weight matrix actually used for the point estimate (for `"one_step"`, \((\tilde Z'\tilde Z)^{-1}\)) and \(\hat\Omega\) is the covariance of the moments \(\tilde w_{it}\hat\varepsilon_{it}\) for `cov_type`, with the small-sample factors of [FE](fe.md#covariance-of-the-coefficients-cov_type). The simplification to \(B^{-1}\) for an efficient weight matrix is not taken, so `gmm_weight_type` and `cov_type` can differ freely. The default is `"classical"`, `"cluster"` requires `cluster`, and `"hc0"` is not available.
+where \(W = S^{-1}\) is the weight matrix actually used for the point estimate (for `"one_step"`, \((\tilde Z'\tilde Z)^{-1}\)) and \(\hat\Omega\) is the covariance of the moments \(\tilde w_{it}\hat\varepsilon_{it}\) for `cov_type`, with the small-sample factors of [FE](fe.md#covariance-of-the-coefficients-cov_type). The simplification to \(B^{-1}\) for an efficient weight matrix is not taken, so without `windmeijer=True` `gmm_weight_type` and `cov_type` can differ freely. The default is `"classical"`, `"cluster"` requires `cluster`, and `"hc0"` is not available.
 
 | `cov_type` | \(\hat\Omega\) |
 |---|---|
@@ -227,13 +227,13 @@ Two things are not compared with an independent implementation. `"hc2"` and `"hc
 
 ### Windmeijer correction: `windmeijer=True`
 
-The covariance of two-step GMM above treats the weight matrix \(S(\hat\beta_1)\) as known, although it is built from the first-step estimate \(\hat\beta_1\), which in small samples and with many instruments makes the standard errors too small. `windmeijer=True` applies the Windmeijer (2005) correction, defined in [IV](iv.md#windmeijer-correction-windmeijertrue), to the within-transformed data: \(\tilde X\), \(\tilde Z\) and \(\tilde y\) take the place of \(X\), \(Z\) and \(y\), so the first-step weight matrix is \((\tilde Z'\tilde Z)^{-1}\) and \(S(\beta)\) is built from the within residuals \(\tilde y - \tilde X\beta\) with no rescaling for the absorbed effects. The point estimate and the Hansen J statistic are not changed; only `cov_params` is, and with it the standard errors, test statistics, p-values, confidence intervals and the overall Wald test.
+The covariance of two-step GMM above treats the weight matrix \(S(\hat\beta_1)^{-1}\) as known, although it is built from the first-step estimate \(\hat\beta_1\). In small samples, and with many instruments, this makes the standard errors too small. `windmeijer=True` applies the Windmeijer (2005) correction, defined in [IV](iv.md#windmeijer-correction-windmeijertrue), to the within-transformed data: \(\tilde X\), \(\tilde Z\) and \(\tilde y\) take the place of \(X\), \(Z\) and \(y\), so the first-step weight matrix is \((\tilde Z'\tilde Z)^{-1}\) and \(S(\beta)\) is built from the within residuals \(\tilde y - \tilde X\beta\) with no rescaling for the absorbed effects. The point estimate and the Hansen J statistic are not changed; only `cov_params` is, and with it the standard errors, test statistics, p-values, confidence intervals and the overall Wald test.
 
-The small-sample factor \(c\) of the corrected covariance \(c\,(V_2 + D V_2 + V_2 D' + D V_1 D')\) is the one of the [uncorrected covariance](#gmm-covariance-of-the-coefficients): \(n/\mathrm{df}_{\text{resid}}\) for `"hc1"` and the cluster factor \(f\) for `"cluster"`. When the model is just identified, \(D = 0\) and the corrected covariance therefore equals the uncorrected one.
+The small-sample factor \(c\) of the corrected covariance \(c\,(V_2 + D V_2 + V_2 D' + D V_1 D')\) is the one of the [uncorrected covariance](#gmm-covariance-of-the-coefficients): \(n/\mathrm{df}_{\text{resid}}\) for `"hc1"` and the cluster factor \(f\) for `"cluster"`. Here \(V_2\) is the variance of efficient GMM, \(V_1\) that of the first-step estimator, and \(D = \partial\hat\beta_2/\partial\hat\beta_1'\) the \(k \times k\) derivative of the second-step estimate with respect to the first-step one, all as written out in [IV](iv.md#windmeijer-correction-windmeijertrue). This \(D\) is not the number of columns of `effects`, and the \(G = Z'X\) of those formulas (here \(\tilde Z'\tilde X\)) is not the number of clusters in \(f\). When the model is just identified, \(D = 0\) and the corrected covariance therefore equals the uncorrected one.
 
-`windmeijer=True` requires `estimator="gmm"`, `gmm_type="two_step"`, and `gmm_weight_type` of `"robust"` with `cov_type="hc1"`, or `"cluster"` with `cov_type="cluster"` (the same `cluster`). The other weights, types and `cov_type` values are not allowed for the reasons given in [IV](iv.md#windmeijer-correction-windmeijertrue), and `fit()` raises a `ValidationError`.
+`windmeijer=True` requires `estimator="gmm"`, `gmm_type="two_step"`, and `gmm_weight_type` of `"robust"` with `cov_type="hc1"`, or `"cluster"` with `cov_type="cluster"` (the same `cluster`). The other weights, types and `cov_type` values are not allowed: the reasons are those given in [IV](iv.md#windmeijer-correction-windmeijertrue), and `"dk"` is not allowed either because there is no Driscoll-Kraay weight matrix. `fit()` raises a `ValidationError`.
 
-The correction is for the estimation of the weight matrix only. The `"robust"` weight does not allow for the correlation that the within transformation puts into the errors of a group (see [the weight matrix](#model-and-weight-matrix)), and the correction does not remove that, so with a short panel prefer the cluster weight.
+The correction accounts only for the sampling error from estimating the weight matrix. The `"robust"` weight does not allow for the correlation that the within transformation puts into the errors of a group (see [the weight matrix](#model-and-weight-matrix)), and the correction does not remove that, so on a short panel prefer the cluster weight.
 
 ### GMM test distributions and confidence intervals
 

@@ -360,7 +360,7 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 `one_step`と`two_step`の`classical`重みは過剰識別でもFE-2SLSと同じ係数・標準誤差・共分散を返し（サンドイッチは重みの定数倍に依らない）、Hansen JはFE-2SLSのSarganになる。
 還元をFE-2SLSの全ケースに広げ、`fixest`・`plm`で小標本補正・`K`・Jの分子と、`n_obs`・`df_model`・`df_resid`・吸収した効果の数を確かめる。過剰識別のrobust・cluster重みとの組合せ（Hansen JとC統計量の再スケールを含む）は、`ivreg2r`（`dofminus`）で確かめる。R²は還元で比べられない（fixestのR²は第2段階の残差で作り、構造残差と定義が違う）ので、`PanelOLS._rsquared`の参照のまま（3-wayは参照なし）。HC2・HC3は丁度識別だけFE-2SLSへ還元でき（`reduction_hc_cases()`、`ivreg` + `sandwich`と比べる）、過剰識別ではFE-2SLSのレバレッジが`X̂`、FE-GMMが`Z̃`のハット行列で標準誤差が約0.2〜0.5%違うので、numpyの手計算だけが参照。
 
-Windmeijer補正は、静的な固定効果つきIVに補正を出すパッケージが無いので、`plm::pgmm`（階差GMM）にwithin変換後の列を写して照合する
+Windmeijer補正は、`plm::pgmm`（階差GMM）にwithin変換後の列を写して照合する
 （`fe_iv_gmm_windmeijer_crosscheck.json`。`within_pgmm_r.py`・`run_pgmm_fe.R`。`windmeijer_cases()`）。階差が`x̃`になる擬似パネル（0の行2つと累積和）を
 作ると、同じ推定量になる。重みと共分散は擬似個体でクラスターされるので、`cluster`重みは擬似個体=クラスター、`robust`重みは擬似個体=観測にする（両方の
 重みが外部の参照を持つ）。小標本補正のスカラーは`pgmm`に無いので生成側で掛ける（手書き）。`pgmm`は、ラグ項の無い式で`lost.ts`を指定しないと

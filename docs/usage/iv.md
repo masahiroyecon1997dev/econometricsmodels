@@ -31,7 +31,7 @@ print(result.std_errors)  # {"const": ..., "endog1": ...}
 print(result.r_squared)
 ```
 
-`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, `"iterated"`, or `"cue"`, the continuously updated estimator; see below) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type`; the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors. `augment()` therefore appends only the `"residuals"` column (the structural residuals) to the data passed to `fit()`.
+`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, `"iterated"`, or `"cue"`, the continuously updated estimator; see below) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type` (except with `windmeijer=True`, below); the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors. `augment()` therefore appends only the `"residuals"` column (the structural residuals) to the data passed to `fit()`.
 
 ## 2SLS and GMM
 
@@ -92,6 +92,8 @@ cue = IV(
 print(cue.params["endog1"], cue.converged, cue.n_iter)
 print(cue.overid_statistic, gmm.overid_statistic)  # Hansen J: CUE and two-step
 ```
+
+Two-step standard errors tend to be too small in small samples and with many instruments. `windmeijer=True` applies the Windmeijer (2005) correction, which changes the standard errors and what follows from them, not the coefficients or the Hansen J statistic. It needs `gmm_type="two_step"` and a `cov_type` that matches the weight: `gmm_weight_type="robust"` with `"hc0"` or `"hc1"`, `"cluster"` with `"cluster"`, or `"hac"` with `"hac"`. The weight and `cov_type` both default to `"classical"`, so both have to be set. See [Definitions: IV](../methods/iv.md#windmeijer-correction-windmeijertrue).
 
 2SLS reports t and F statistics; GMM, which is an asymptotic estimator, reports normal and chi-squared statistics. The definitions are in [Definitions: IV](../methods/iv.md#estimators-estimator).
 

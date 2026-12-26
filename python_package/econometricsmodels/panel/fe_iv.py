@@ -192,12 +192,12 @@ class FEIV:
                   `estimator="2sls"`, `gmm_max_iter` without
                   `gmm_type="iterated"` or `"cue"`, or `cluster` when neither
                   `cov_type` nor (with GMM) `gmm_weight_type` is
-                  `"cluster"`, or `windmeijer=True` unless
-                  `estimator="gmm"`, `gmm_type="two_step"` and a robust or
-                  cluster `gmm_weight_type`; or `cov_type="dk"` is
-                  requested without `dk_time`.
-                - `windmeijer=True` with a `cov_type` that does not match
-                  the weight (`"hc1"` for robust, `"cluster"` for
+                  `"cluster"`; or `cov_type="dk"` is requested without
+                  `dk_time`.
+                - `windmeijer=True` is given without `estimator="gmm"`,
+                  `gmm_type="two_step"` and a robust or cluster
+                  `gmm_weight_type`, or with a `cov_type` that does not
+                  match the weight (`"hc1"` for robust, `"cluster"` for
                   cluster).
                 - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
                   `dk_time` periods), or is not a whole number with the
@@ -517,7 +517,7 @@ class FEIVResults:
 
         When `True`, `cov_params` (and so the standard errors, test
         statistics, p-values, confidence intervals and the overall Wald
-        test) has the correction. Always `False` for `estimator="2sls"`. The
+        test) includes the correction. Always `False` for `estimator="2sls"`. The
         coefficients and the Hansen J statistic are the same with and
         without it."""
         return self._raw.windmeijer

@@ -24,8 +24,9 @@ use crate::shared::option_values::{
 /// - GMM (with `estimator="gmm"` only): `gmm_type`; with `"two_step"`, `"iterated"` or
 ///   `"cue"` also `gmm_weight_type`; with `"iterated"` or `"cue"` also `gmm_max_iter`,
 ///   `gmm_tol` and `raise_on_non_convergence`.
-/// - GMM, `gmm_type="two_step"` only: `windmeijer` (the Windmeijer 2005
-///   finite-sample correction of the standard errors).
+/// - GMM, `gmm_type="two_step"` with a "robust" or "cluster" `gmm_weight_type` and the
+///   matching `cov_type` only: `windmeijer` (the Windmeijer 2005 finite-sample correction
+///   of the standard errors).
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
 ///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`. With `estimator="gmm"`, `cluster` is
 ///   also used by `gmm_weight_type="cluster"`.
@@ -51,10 +52,11 @@ pub struct FEIVOptions {
     /// covariance (`kleibergen_paap()` and `effective_f()`) follow it. With `estimator="2sls"`
     /// it also determines the overidentification test (`overid_*`) and the weight of `c_stat()`;
     /// with "dk", `overid_*` is `None` and `c_stat()` raises `ValidationError`. With
-    /// `estimator="gmm"` it is independent of
-    /// `gmm_weight_type` (the weight matrix of the point estimate): the sandwich covariance is
-    /// built from the weight matrix actually used and the moment variance of this type, and "hc2"
-    /// and "hc3" have not been compared with another implementation.
+    /// `estimator="gmm"` it is independent of `gmm_weight_type` (the weight matrix of the
+    /// point estimate), except with `windmeijer=True`, which requires the two to match and
+    /// uses the corrected covariance instead of the sandwich. Otherwise the sandwich
+    /// covariance is built from the weight matrix actually used and the moment variance of
+    /// this type, and "hc2" and "hc3" have not been compared with another implementation.
     #[pyo3(get)]
     pub cov_type: String,
 
@@ -171,10 +173,10 @@ pub struct FEIVOptions {
     pub max_iter: i64,
 
     /// Whether to apply the Windmeijer (2005) finite-sample correction to the covariance
-    /// matrix of the coefficients of two-step GMM, which accounts for the first-step
-    /// estimate used to build the weight matrix. Standard errors, test statistics, p-values,
-    /// confidence intervals and the overall Wald test follow from the corrected covariance
-    /// matrix; the coefficients and the Hansen J statistic do not change. Defaults to
+    /// matrix of the coefficients of two-step GMM. The correction accounts for the
+    /// first-step estimate used to build the weight matrix. Standard errors, test statistics,
+    /// p-values, confidence intervals and the overall Wald test follow from the corrected
+    /// covariance matrix; the coefficients and the Hansen J statistic do not change. Defaults to
     /// `False`. `True` requires `estimator="gmm"`, `gmm_type="two_step"` and `gmm_weight_type`
     /// of "robust" or "cluster", and `cov_type` matching the weight ("hc1" for "robust",
     /// "cluster" for "cluster"; the `cluster` field is shared). Otherwise it raises

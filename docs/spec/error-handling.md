@@ -134,7 +134,7 @@ FEIVの`estimator="gmm"`は、項目4の特異行列について、`check_cov_re
 
 ## 5.4 定数の被説明変数（手法横断）
 
-`y`が全行で同じ値のときの報告を、手法ごとに次の表にそろえる。`OUTCOME_CONSTANT`は`y`の値だけで決まるので`ValidationError`（3.1章）。判定は`shared::validation::has_no_variation`の1か所（丸め誤差の範囲で定数とみなす相対閾値。OLS・WLS・IV・FE・RE・Logit・Probit・Tobitで共通）。**例外は順序モデル**で、整数コードの検査で得たカテゴリの数が1かどうかで判定する（相対閾値は、コードの絶対値が大きいとき（例: `n=10^6`で`{1e10, 1e10+1, 1e10+2}`）3カテゴリ以上の`y`も定数とみなしてしまうため）。文面の「a model with an intercept or cutpoints」は、切片の代わりに閾値が定数を吸収する順序モデルを含む。
+`y`が全行で同じ値のときの報告を、手法ごとに次の表にそろえる。`OUTCOME_CONSTANT`は`y`の値だけで決まるので`ValidationError`（3.1章）。判定は`shared::validation::has_no_variation`の1か所（丸め誤差の範囲で定数とみなす相対閾値。OLS・WLS・IV・FE・RE・Logit・Probit・Tobitで共通）。**例外は順序モデル**で、整数コードの検査で得たカテゴリの数が1かどうかで判定する（相対閾値は、コードの絶対値が大きいとき（例: `n=10^6`で`{1e10, 1e10+1, 1e10+2}`）3カテゴリ以上の`y`も定数とみなしてしまうため）。文面の「a model with an intercept, or an ordered or multinomial model,」は、切片の有無に関わらず定数の`y`を扱えないモデル（閾値が定数を吸収する順序モデルと、比べるカテゴリが無い多項ロジット）を名指しする。
 
 | 手法 | 切片あり | 切片なし |
 |---|---|---|

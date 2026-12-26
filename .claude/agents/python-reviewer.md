@@ -15,6 +15,7 @@ CLAUDE.md（特に2章の設計方針）と `.claude/rules/python-style.md` `.cl
    - 型ヒントが全public関数・クラスに付いているか
    - Googleスタイルdocstringが揃っているか
    - `ruff check` で違反が出ないか
+   - 他パッケージのコードを移植したと読める記述・ソースの引用がないか（判断基準はCLAUDE.md 6章「他パッケージのコードを移植したと読める記述」）
 
 2. **設計方針との整合性**
    - polars以外の入力（pandas等）を受け付ける実装になっていないか

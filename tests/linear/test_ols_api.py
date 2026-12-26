@@ -31,13 +31,14 @@ from _assertions import (
     assert_hac_time_reorders_rows,
     assert_same_estimates,
 )
-from _constants import WIDE_X
+from _constants import DATA_DIR, WIDE_X
 from _helpers import (
     CASE_SPELLINGS,
     HAC_AUTO_LAG_SAMPLE_SIZES,
     ROW_TIME,
     hac_lag_frame,
     hac_time_for,
+    load_wooldridge_dataset,
     reorder_rows,
     respell,
     with_row_time,
@@ -54,8 +55,12 @@ from _tolerances import TOLERANCES
 from econometricsmodels import OLS, OLSOptions, OLSResults
 from scipy import stats
 
-from benchmark.common import hac_auto_lag
-from benchmark.linear.constants import COV_TYPES, WIDE_BETA
+from benchmark.common import hac_auto_lag, two_group_labels
+from benchmark.linear.constants import (
+    COV_TYPES,
+    WIDE_BETA,
+    WOOLDRIDGE_CASES,
+)
 
 # predict() の statsmodels 照合も凍結フィクスチャ照合と同じ許容誤差
 # （`_tolerances_linear.py` の "ols_reference"）で行う。`_assertions.assert_close`
@@ -427,7 +432,9 @@ def _sm_mean_and_se(sm_res, design):
 
 
 @pytest.mark.parametrize("on_new_data", [True, False])
-@pytest.mark.parametrize("cov_type", ["classical", "hc1", "hc3", "cluster"])
+@pytest.mark.parametrize(
+    "cov_type", ["classical", "hc0", "hc1", "hc2", "hc3", "cluster"]
+)
 @pytest.mark.parametrize("confidence_level", [None, 0.9])
 def test_augment_confidence_interval_matches_statsmodels(
     wide_dataset, cov_type, confidence_level, on_new_data
@@ -591,6 +598,223 @@ def test_augment_interval_for_a_model_without_intercept_matches_statsmodels():
     ):
         _assert_close(lower, frame["obs_ci_lower"][i], f"lower/{i}")
         _assert_close(upper, frame["obs_ci_upper"][i], f"upper/{i}")
+
+
+INTERVAL_KINDS = ("confidence", "prediction")
+
+
+def _expected_interval(sm_res, design, kind, level, df):
+    """statsmodelsの`get_prediction`から区間の下限・上限を求める。予測区間は`obs_ci_*`
+    （classicalだけ）、信頼区間は平均と標準誤差（`cov_type`の共分散から）に自由度`df`のt分位点を
+    掛けて組み立てる（statsmodelsは予測に`df_resid`を使うので、クラスターは`G-1`で組み立て直す）。
+    """
+    frame = sm_res.get_prediction(design).summary_frame(alpha=1.0 - level)
+    if kind == "prediction":
+        return (
+            frame["obs_ci_lower"].to_numpy(),
+            frame["obs_ci_upper"].to_numpy(),
+        )
+    crit = stats.t.ppf(1.0 - (1.0 - level) / 2.0, df=df)
+    mean, se = frame["mean"].to_numpy(), frame["mean_se"].to_numpy()
+    return mean - crit * se, mean + crit * se
+
+
+def _assert_interval_matches_statsmodels(
+    augmented, sm_res, design, kind, label, *, level=0.95, df
+):
+    lower, upper = _expected_interval(sm_res, design, kind, level, df)
+    assert augmented.height == len(lower)
+    for i, (low, up) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(low, lower[i], f"{label}/lower row {i}")
+        _assert_close(up, upper[i], f"{label}/upper row {i}")
+
+
+def test_augment_confidence_interval_hac_matches_statsmodels(wide_dataset):
+    """HACの信頼区間が、statsmodelsのHAC共分散（同じラグ）の平均の標準誤差と一致すること。"""
+    df = with_row_time(wide_dataset)
+    res = OLS(
+        df,
+        y="y",
+        x=WIDE_X,
+        options=OLSOptions(cov_type="hac", hac_time=ROW_TIME),
+    ).fit()
+    sm_res = sm.OLS(df["y"].to_numpy(), sm_design(df, WIDE_X)).fit(
+        cov_type="HAC", cov_kwds={"maxlags": res.hac_lags_used}, use_t=True
+    )
+
+    _assert_interval_matches_statsmodels(
+        res.augment(interval="confidence"),
+        sm_res,
+        sm_design(df, WIDE_X),
+        "confidence",
+        "hac",
+        df=res.stat_df,
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "cov_type"),
+    [
+        ("confidence", "classical"),
+        ("prediction", "classical"),
+        ("confidence", "hc3"),
+    ],
+)
+def test_augment_interval_matches_statsmodels_on_real_data(kind, cov_type):
+    """実データ（Wooldridge wage1、n=526）で、区間がstatsmodelsと一致すること。"""
+    df = load_wooldridge_dataset("wage1")
+    y, x = WOOLDRIDGE_CASES["wage1"]
+    res = OLS(df, y=y, x=x, options=OLSOptions(cov_type=cov_type)).fit()
+    design = sm_design(df, x)
+    sm_kwargs = (
+        {} if cov_type == "classical" else {"cov_type": cov_type.upper()}
+    )
+    sm_res = sm.OLS(df[y].to_numpy(), design).fit(use_t=True, **sm_kwargs)
+
+    _assert_interval_matches_statsmodels(
+        res.augment(interval=kind),
+        sm_res,
+        design,
+        kind,
+        f"wage1/{cov_type}",
+        df=res.stat_df,
+    )
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+def test_augment_interval_with_one_residual_degree_of_freedom(kind):
+    """`n = k + 1`（`df_resid = 1`、`t`分位点が極端に大きい）の境界でも、区間がstatsmodelsと
+    一致すること。
+    """
+    rng = np.random.default_rng(3)
+    df = pl.DataFrame(
+        {
+            "y": rng.normal(size=4),
+            "x1": rng.normal(size=4),
+            "x2": rng.normal(size=4),
+        }
+    )
+    new_data = pl.DataFrame({"x1": [0.2, -1.0], "x2": [0.7, 0.3]})
+    res = OLS(df, y="y", x=["x1", "x2"]).fit()
+    sm_res = sm.OLS(df["y"].to_numpy(), sm_design(df, ["x1", "x2"])).fit(
+        use_t=True
+    )
+
+    assert res.df_resid == 1
+    _assert_interval_matches_statsmodels(
+        res.augment(new_data=new_data, interval=kind),
+        sm_res,
+        sm.add_constant(new_data.to_numpy(), has_constant="add"),
+        kind,
+        f"df_resid=1/{kind}",
+        df=res.stat_df,
+    )
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+def test_augment_interval_extrapolation_matches_statsmodels(
+    wide_dataset, kind
+):
+    """学習データの範囲から遠い点（高レバレッジ）でも区間がstatsmodelsと一致し、
+    中心の点より広いこと。
+    """
+    res = our_fit(wide_dataset, x=WIDE_X)
+    sm_res = sm_fit(wide_dataset, x=WIDE_X)
+    center = wide_dataset.select(WIDE_X).mean()
+    far = center.with_columns([pl.col(c) * 0 + 100.0 for c in WIDE_X])
+    new_data = pl.concat([center, far])
+
+    augmented = res.augment(new_data=new_data, interval=kind)
+
+    _assert_interval_matches_statsmodels(
+        augmented,
+        sm_res,
+        sm.add_constant(new_data.to_numpy(), has_constant="add"),
+        kind,
+        f"extrapolation/{kind}",
+        df=res.stat_df,
+    )
+    width = augmented["upper"] - augmented["lower"]
+    assert width[1] > width[0]
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+def test_augment_interval_with_very_different_column_scales(kind):
+    """説明変数の尺度が大きく違う（約1e6と約1e-3）悪条件でも、区間がstatsmodelsと一致すること。"""
+    rng = np.random.default_rng(11)
+    n = 60
+    x1 = rng.normal(size=n) * 1e6
+    x2 = rng.normal(size=n) * 1e-3
+    y = 1.0 + 2e-6 * x1 + 3e3 * x2 + rng.normal(size=n)
+    df = pl.DataFrame({"y": y, "x1": x1, "x2": x2})
+    new_data = pl.DataFrame({"x1": [2e5, -3e5], "x2": [1e-3, -2e-3]})
+    res = OLS(df, y="y", x=["x1", "x2"]).fit()
+    sm_res = sm.OLS(y, sm_design(df, ["x1", "x2"])).fit(use_t=True)
+
+    _assert_interval_matches_statsmodels(
+        res.augment(new_data=new_data, interval=kind),
+        sm_res,
+        sm.add_constant(new_data.to_numpy(), has_constant="add"),
+        kind,
+        f"scales/{kind}",
+        df=res.stat_df,
+    )
+
+
+@pytest.mark.parametrize("kind", INTERVAL_KINDS)
+def test_augment_interval_with_empty_and_single_row_new_data(
+    wide_dataset, kind
+):
+    """`new_data`が0行なら区間の列も0行、1行ならstatsmodelsと一致する1行を返すこと。"""
+    res = our_fit(wide_dataset, x=WIDE_X)
+    sm_res = sm_fit(wide_dataset, x=WIDE_X)
+    one_row = wide_new_data(1)
+    empty = one_row.clear()
+
+    out_empty = res.augment(new_data=empty, interval=kind)
+    assert out_empty.height == 0
+    assert out_empty.columns == [*WIDE_X, "predicted", "lower", "upper"]
+    _assert_interval_matches_statsmodels(
+        res.augment(new_data=one_row, interval=kind),
+        sm_res,
+        sm.add_constant(one_row.to_numpy(), has_constant="add"),
+        kind,
+        f"one row/{kind}",
+        df=res.stat_df,
+    )
+
+
+def test_augment_confidence_interval_with_two_clusters():
+    """クラスター数`G = 2`（傾き1個の最小の成功パス。`stat_df = 1`）でも、信頼区間が
+    statsmodelsのクラスター標準誤差に`G-1`の`t`分位点を掛けた値と一致すること。
+    """
+    df = pl.read_csv(DATA_DIR / "synthetic_baseline_k1.csv")
+    labels = two_group_labels(df.height)
+    df = df.with_columns(pl.Series("cluster", labels))
+    res = OLS(
+        df,
+        y="y",
+        x=["x1"],
+        options=OLSOptions(cov_type="cluster", cluster="cluster"),
+    ).fit()
+    design = sm_design(df, ["x1"])
+    sm_res = sm.OLS(df["y"].to_numpy(), design).fit(
+        cov_type="cluster",
+        cov_kwds={"groups": np.array([int(g) for g in labels])},
+        use_t=True,
+    )
+
+    assert res.stat_df == 1
+    _assert_interval_matches_statsmodels(
+        res.augment(interval="confidence"),
+        sm_res,
+        design,
+        "confidence",
+        "G=2",
+        df=res.stat_df,
+    )
 
 
 # ── 統計的健全性チェック（クラスターSE） ──────────────────────────────

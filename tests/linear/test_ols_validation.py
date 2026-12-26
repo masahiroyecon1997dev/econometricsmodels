@@ -20,6 +20,7 @@ from _helpers import (
     ROW_TIME,
     TIED_TIME_COLUMNS,
     assert_unit_change_invariant,
+    hac_time_for,
     name_collision_frame,
     with_cluster_groups,
     with_row_time,
@@ -436,14 +437,23 @@ def test_augment_confidence_level_out_of_range_raises(
     )
 
 
-@pytest.mark.parametrize("cov_type", ["hc1", "hc3", "cluster"])
+@pytest.mark.parametrize(
+    "cov_type", ["hc0", "hc1", "hc2", "hc3", "hac", "cluster"]
+)
 def test_augment_prediction_interval_needs_classical_cov_type(
     dataset, cov_type
 ):
-    """予測区間は誤差分散の項が同分散を仮定するため`cov_type="classical"`だけ。
-    信頼区間は同じ`cov_type`でも計算できる。
+    """予測区間は誤差分散の項が同分散を仮定するため`cov_type="classical"`だけ
+    （classical以外の全`cov_type`で拒否する）。信頼区間は同じ`cov_type`でも計算できる。
     """
-    res = our_fit(dataset, cov_type=cov_type)
+    options = OLSOptions(
+        cov_type=cov_type,
+        cluster="cluster" if cov_type == "cluster" else None,
+        **hac_time_for(cov_type),
+    )
+    res = OLS(
+        with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+    ).fit()
 
     with raises_error(
         ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL,

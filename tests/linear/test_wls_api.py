@@ -32,8 +32,10 @@ from _helpers import (
     ROW_TIME,
     hac_lag_frame,
     hac_time_for,
+    load_wooldridge_dataset,
     reorder_rows,
     respell,
+    with_cluster_groups,
     with_row_time,
 )
 from _ols_helpers import (
@@ -663,6 +665,143 @@ def test_augment_confidence_interval_needs_no_weight_column(wide_dataset):
     augmented = res.augment(new_data=wide_new_data(), interval="confidence")
 
     assert augmented.columns == [*WIDE_X, "predicted", "lower", "upper"]
+
+
+@pytest.mark.parametrize(
+    "cov_type", ["classical", "hc0", "hc1", "hc2", "hc3", "cluster"]
+)
+def test_augment_confidence_interval_matches_statsmodels_for_every_cov_type(
+    regressor_weight_dataset, cov_type
+):
+    """重み付きの信頼区間が、statsmodels `sm.WLS`の同じ`cov_type`の共分散から作る平均の
+    標準誤差に、係数のt検定と同じ自由度（`stat_df`）のt分位点を掛けた値と一致すること
+    （statsmodelsの`get_prediction`は予測に`df_resid`を使うので、クラスターでは標準誤差を比べる）。
+    """
+    df = with_cluster_groups(regressor_weight_dataset, 10, "cluster")
+    options = WLSOptions(
+        cov_type=cov_type,
+        cluster="cluster" if cov_type == "cluster" else None,
+    )
+    res = WLS(df, y="y", x=WIDE_X, weight="weight", options=options).fit()
+    sm_res = sm_wls_fit(df, cov_type, x=WIDE_X)
+
+    _assert_confidence_interval_matches(
+        res.augment(interval="confidence"),
+        sm_res,
+        sm_design(df, WIDE_X),
+        res.stat_df,
+        f"regressor_weight/{cov_type}",
+    )
+
+
+def _assert_confidence_interval_matches(
+    augmented, sm_res, design, df, label, rows=None
+):
+    frame = sm_res.get_prediction(design).summary_frame()
+    crit = stats.t.ppf(0.975, df=df)
+    mean, se = frame["mean"].to_numpy(), frame["mean_se"].to_numpy()
+    lower, upper = mean - crit * se, mean + crit * se
+    rows = range(len(lower)) if rows is None else rows
+    for i in rows:
+        _assert_close(augmented["lower"][i], lower[i], f"{label}/lower {i}")
+        _assert_close(augmented["upper"][i], upper[i], f"{label}/upper {i}")
+
+
+def test_augment_confidence_interval_hac_matches_statsmodels(
+    regressor_weight_dataset,
+):
+    """HACの重み付きの信頼区間が、statsmodelsのHAC共分散（同じラグ）の平均の標準誤差と
+    一致すること。
+    """
+    df = with_row_time(regressor_weight_dataset)
+    res = WLS(
+        df,
+        y="y",
+        x=WIDE_X,
+        weight="weight",
+        options=WLSOptions(cov_type="hac", hac_time=ROW_TIME),
+    ).fit()
+    design = sm_design(df, WIDE_X)
+    sm_res = sm.WLS(
+        df["y"].to_numpy(), design, weights=df["weight"].to_numpy()
+    ).fit(cov_type="HAC", cov_kwds={"maxlags": res.hac_lags_used}, use_t=True)
+
+    _assert_confidence_interval_matches(
+        res.augment(interval="confidence"),
+        sm_res,
+        design,
+        res.stat_df,
+        "hac",
+    )
+
+
+@pytest.mark.parametrize("kind", ["confidence", "prediction"])
+def test_augment_interval_matches_statsmodels_on_real_data(kind):
+    """実データ（401ksubs、`fsize == 1`、重みは`1/inc`）で、区間がstatsmodels `sm.WLS`と
+    一致すること（予測区間は行ごとの重みで`get_prediction`を呼ぶので、先頭の100行で比べる）。
+    """
+    df = load_wooldridge_dataset("401ksubs").filter(pl.col("fsize") == 1)
+    df = df.with_columns((1.0 / pl.col("inc")).alias("inv_inc"))
+    x = ["inc", "incsq", "age", "agesq", "male", "e401k"]
+    res = WLS(df, y="nettfa", x=x, weight="inv_inc").fit()
+    design = sm_design(df, x)
+    sm_res = sm.WLS(
+        df["nettfa"].to_numpy(), design, weights=df["inv_inc"].to_numpy()
+    ).fit(use_t=True)
+    augmented = res.augment(interval=kind)
+    rows = range(100)
+
+    if kind == "confidence":
+        _assert_confidence_interval_matches(
+            augmented, sm_res, design, res.stat_df, "401ksubs", rows
+        )
+        return
+    weights = df["inv_inc"].to_numpy()
+    for i in rows:
+        frame = sm_res.get_prediction(
+            design[i : i + 1], weights=float(weights[i])
+        ).summary_frame()
+        _assert_close(
+            augmented["lower"][i],
+            frame["obs_ci_lower"].iloc[0],
+            f"401ksubs/lower {i}",
+        )
+        _assert_close(
+            augmented["upper"][i],
+            frame["obs_ci_upper"].iloc[0],
+            f"401ksubs/upper {i}",
+        )
+
+
+@pytest.mark.parametrize("kind", ["confidence", "prediction"])
+def test_augment_interval_with_empty_and_single_row_new_data(
+    wide_dataset, kind
+):
+    """`new_data`が0行なら区間の列も0行、1行ならstatsmodelsと一致する1行を返すこと
+    （予測区間は重みの列も付ける）。
+    """
+    res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
+    sm_res = sm_wls_fit(wide_dataset, x=WIDE_X)
+    one_row = wide_new_data(1).with_columns(
+        pl.Series("weight", [2.0], dtype=pl.Float64)
+    )
+
+    empty = res.augment(new_data=one_row.clear(), interval=kind)
+    assert empty.height == 0
+    assert empty.columns == [*one_row.columns, "predicted", "lower", "upper"]
+
+    augmented = res.augment(new_data=one_row, interval=kind)
+    design = sm.add_constant(
+        one_row.select(WIDE_X).to_numpy(), has_constant="add"
+    )
+    frame = sm_res.get_prediction(design, weights=2.0).summary_frame()
+    prefix = "obs_ci" if kind == "prediction" else "mean_ci"
+    _assert_close(
+        augmented["lower"][0], frame[f"{prefix}_lower"].iloc[0], "lower"
+    )
+    _assert_close(
+        augmented["upper"][0], frame[f"{prefix}_upper"].iloc[0], "upper"
+    )
 
 
 # ── OLSとの不変条件回帰テスト ─────────────────────────────────────────

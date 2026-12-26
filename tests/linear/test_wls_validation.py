@@ -21,6 +21,7 @@ from _helpers import (
     ROW_TIME,
     TIED_TIME_COLUMNS,
     assert_unit_change_invariant,
+    hac_time_for,
     name_collision_frame,
     with_cluster_groups,
     with_row_time,
@@ -553,19 +554,21 @@ def test_augment_prediction_interval_rejects_non_positive_new_weight(
         res.augment(new_data=new_data, interval="prediction")
 
 
-@pytest.mark.parametrize("cov_type", ["hc1", "cluster"])
+@pytest.mark.parametrize(
+    "cov_type", ["hc0", "hc1", "hc2", "hc3", "hac", "cluster"]
+)
 def test_augment_prediction_interval_needs_classical_cov_type(
     unit_weight_dataset, cov_type
 ):
-    """予測区間は`cov_type="classical"`だけ（OLSと同じ）。"""
-    df = unit_weight_dataset
-    cluster = "cluster" if cov_type == "cluster" else None
+    """予測区間は`cov_type="classical"`だけ（OLSと同じ。classical以外の全`cov_type`で拒否する）。"""
+    df = with_row_time(unit_weight_dataset)
+    options = WLSOptions(
+        cov_type=cov_type,
+        cluster="cluster" if cov_type == "cluster" else None,
+        **hac_time_for(cov_type),
+    )
     res = WLS(
-        df,
-        y="y",
-        x=["x1", "x2"],
-        weight="weight",
-        options=WLSOptions(cov_type=cov_type, cluster=cluster),
+        df, y="y", x=["x1", "x2"], weight="weight", options=options
     ).fit()
 
     with raises_error(

@@ -142,7 +142,9 @@ class WLSResults:
       `n_clusters`, `cluster_used`.
     - Residuals: `residuals`.
     - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
-      and `"residuals"` for the training data), `params_table()`.
+      `"residuals"` before `"predicted"` for the training data, and
+      the columns `"lower"` and `"upper"` after it when you ask for an
+      interval), `params_table()`.
     - Post-estimation tests (never run by `fit()`; the weighted
       residuals are tested): `white_test()`, `breusch_pagan_test()`,
       `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()`,
@@ -376,34 +378,68 @@ class WLSResults:
         """
         return self._raw.predict(new_data)
 
-    def augment(self, *, new_data: pl.DataFrame | None = None) -> pl.DataFrame:
-        """Source data with the predicted values appended as a column.
+    def augment(
+        self,
+        *,
+        new_data: pl.DataFrame | None = None,
+        interval: Literal["confidence", "prediction"] | None = None,
+        confidence_level: float | None = None,
+    ) -> pl.DataFrame:
+        """Source data with predictions (and optionally an interval) added.
 
-        Same design as `OLSResults.augment()`: weights play no role in
-        either case, matching `predict()`. For the training data
-        (`new_data=None`) it also appends a `"residuals"` column (on the
-        original scale, like `residuals`) after `"predicted"`; with
-        `new_data` there is no `"residuals"` column, even if `new_data`
-        contains `y`, and there is no option to turn the column on or
-        off (use `DataFrame.drop` to remove it).
+        Same design as `OLSResults.augment()`: the same `new_data`
+        semantics as `predict()`, and the same added columns. For the
+        training data (`new_data=None`) it adds a `"residuals"` column
+        (on the original scale, like `residuals`) before `"predicted"`;
+        with `new_data` there is no `"residuals"` column, even if
+        `new_data` contains `y`. With `interval` it also adds
+        `"lower"` and `"upper"` after `"predicted"`.
+
+        The predicted values and the confidence interval do not use the
+        weights. The prediction interval adds the error variance of a
+        new observation, which is inversely proportional to its weight
+        `w0`: `s2 / w0` with `s2 = sum(w * residuals**2) / df_resid`.
+        With `new_data` it therefore needs the weight column (under the
+        name used in `fit()`) in `new_data`; the column is only read,
+        not added to the output. Without `new_data` the weights of
+        `fit()` are used. Like the prediction interval of `OLSResults`,
+        it needs `cov_type="classical"`.
 
         Args:
-            new_data: Same as `predict()`. If `None` (default), returns
-                the training data used in `fit()` with the predicted
-                values appended.
+            new_data: Same as `predict()`; for `interval="prediction"`
+                it must also contain the weight column. If `None`
+                (default), returns the training data used in `fit()`
+                with the predicted values appended.
+            interval: `"confidence"`, `"prediction"` or `None` (default,
+                no interval columns).
+            confidence_level: Confidence level of the interval, strictly
+                between 0 and 1. If `None` (default), the
+                `confidence_level` of the options used in `fit()`. Not
+                used when `interval` is `None`.
 
         Returns:
             A polars DataFrame: the source data's columns plus
-            `"predicted"` (and `"residuals"` for the training data), in
-            the same row order as the source.
+            `"residuals"` (training data only), `"predicted"` and, with
+            `interval`, `"lower"` and `"upper"`, in the same row order
+            as the source.
 
         Raises:
-            ValidationError: Same as `predict()`, or the source data
-                already has a column named `"predicted"` or, for the
-                training data, `"residuals"` (which would otherwise be
-                silently overwritten).
+            ValidationError: Same as `predict()`; the source data already
+                has a column named `"predicted"`, `"lower"` or `"upper"`
+                (with `interval`) or, for the training data,
+                `"residuals"` (which would otherwise be silently
+                overwritten); `interval` is not one of the allowed
+                values; `confidence_level` is not strictly between 0 and
+                1; `interval="prediction"` with a `cov_type` other than
+                `"classical"`; or `interval="prediction"` with
+                `new_data` that lacks the weight column or has a weight
+                that is not positive.
+            TypeError: `confidence_level` is not a real number (a `bool`
+                is rejected).
         """
-        return self._raw.augment(new_data)
+        return self._raw.augment(
+            new_data, interval=interval, confidence_level=confidence_level
+        )
 
     def white_test(
         self, *, statistic: Literal["lm", "f"] = "lm"

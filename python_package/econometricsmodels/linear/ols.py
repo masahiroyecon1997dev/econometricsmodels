@@ -130,7 +130,9 @@ class OLSResults:
       `n_clusters`, `cluster_used`.
     - Residuals: `residuals`.
     - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
-      and `"residuals"` for the training data), `params_table()`.
+      `"residuals"` before `"predicted"` for the training data, and
+      the columns `"lower"` and `"upper"` after it when you ask for an
+      interval), `params_table()`.
     - Post-estimation tests (never run by `fit()`): `white_test()`,
       `breusch_pagan_test()`, `breusch_godfrey_test()`,
       `jarque_bera_test()`, `reset_test()`, `durbin_watson_test()`.
@@ -360,36 +362,71 @@ class OLSResults:
         """
         return self._raw.predict(new_data)
 
-    def augment(self, *, new_data: pl.DataFrame | None = None) -> pl.DataFrame:
-        """Source data with the predicted values appended as a column.
+    def augment(
+        self,
+        *,
+        new_data: pl.DataFrame | None = None,
+        interval: Literal["confidence", "prediction"] | None = None,
+        confidence_level: float | None = None,
+    ) -> pl.DataFrame:
+        """Source data with predictions (and optionally an interval) added.
 
         Same `new_data` semantics as `predict()`, but returns a polars
         DataFrame (the training data, or `new_data` when given, plus a
         new `"predicted"` column) instead of a `polars.Series`. It exists
         to attach predictions back to their source rows. For the
-        training data (`new_data=None`) it also appends a
-        `"residuals"` column after `"predicted"`; with `new_data` there
-        is no `"residuals"` column, even if `new_data` contains `y`,
-        and there is no option to turn the column on or off (use
-        `DataFrame.drop` to remove it).
+        training data (`new_data=None`) it also adds a `"residuals"`
+        column before `"predicted"`; with `new_data` there is no
+        `"residuals"` column, even if `new_data` contains `y`. There is
+        no option to turn the residuals on or off (use `DataFrame.drop`
+        to remove them).
+
+        With `interval` it also adds the columns `"lower"` and `"upper"`
+        after `"predicted"`:
+
+        - `"confidence"`: the confidence interval of the mean of `y` at
+          each row, `x0'b +/- t * sqrt(x0' V x0)`, where `V` is
+          `cov_params` (so it follows `cov_type`) and `t` is the
+          critical value of the t distribution with `stat_df` degrees of
+          freedom.
+        - `"prediction"`: the interval for a new observation at each
+          row, which adds the error variance
+          `s2 = sum(residuals**2) / df_resid` to the variance. It
+          assumes errors with a constant variance, so it needs
+          `cov_type="classical"`.
 
         Args:
             new_data: Same as `predict()`. If `None` (default), returns
                 the training data used in `fit()` with the predicted
                 values appended.
+            interval: `"confidence"`, `"prediction"` or `None` (default,
+                no interval columns).
+            confidence_level: Confidence level of the interval, strictly
+                between 0 and 1. If `None` (default), the
+                `confidence_level` of the options used in `fit()`. Not
+                used when `interval` is `None`.
 
         Returns:
             A polars DataFrame: the source data's columns plus
-            `"predicted"` (and `"residuals"` for the training data), in
-            the same row order as the source.
+            `"residuals"` (training data only), `"predicted"` and, with
+            `interval`, `"lower"` and `"upper"`, in the same row order
+            as the source.
 
         Raises:
-            ValidationError: Same as `predict()`, or the source data
-                already has a column named `"predicted"` or, for the
-                training data, `"residuals"` (which would otherwise be
-                silently overwritten).
+            ValidationError: Same as `predict()`; the source data already
+                has a column named `"predicted"`, `"lower"` or `"upper"`
+                (with `interval`) or, for the training data,
+                `"residuals"` (which would otherwise be silently
+                overwritten); `interval` is not one of the allowed
+                values; `confidence_level` is not strictly between 0 and
+                1; or `interval="prediction"` with a `cov_type` other
+                than `"classical"`.
+            TypeError: `confidence_level` is not a real number (a `bool`
+                is rejected).
         """
-        return self._raw.augment(new_data)
+        return self._raw.augment(
+            new_data, interval=interval, confidence_level=confidence_level
+        )
 
     def white_test(
         self, *, statistic: Literal["lm", "f"] = "lm"

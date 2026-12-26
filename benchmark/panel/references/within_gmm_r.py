@@ -36,6 +36,8 @@ def _gmm_type_arg(gcase: GmmCase) -> str | None:
     spec = gcase.spec
     if spec.gmm_type == "iterated":
         return f"iterated:{spec.max_iter}"
+    if spec.gmm_type == "cue":
+        return "cue"
     return _R_GMM_TYPE[spec.gmm_type]
 
 

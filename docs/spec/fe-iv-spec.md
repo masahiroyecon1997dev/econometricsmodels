@@ -233,6 +233,11 @@ IV本体の`compute_first_stage_with`と同じ方針。
   （`panel_cov.rs`の`cluster_setup`・`dk_setup`、DKのスコア和と補正）だけを共有関数に切り出して両方が使う。
 - 重みの型は`FeWeightType`（`Classical`・`Robust`・`Cluster{groups}`）、方式は`FeGmmType`。`iv::gmm`の`WeightType`とは別にした（`Hac`を型で表せない。`INTERNAL_ERROR`で弾くより、到達できない型にする）。
   engineは`Cluster{groups}`を明示で受け、`cluster`列が無いときのエラーはバインディングが作る。
+- **連続更新GMM（`FeGmmType::Cue{weight,max_iter,tol}`）は`shared/gmm_cue.rs`の核を、within変換後の行列でそのまま呼ぶ**（`to_gmm_type`が`GmmType::Cue`に写し、`gmm_iterate`が2段階まで回してから`gmm_cue_refine`を呼ぶ。FE固有の分岐は`fit.rs`に無い）。
+  定義・勾配・収束判定・丁度識別の扱い・再開は`docs/spec/iv-spec.md`3.3.2節。FEで判断した点:
+  - **`s_scale`（`n/(n−neffects)`）は最適化に入れない**: `S`の正のスカラー倍は`J(β)`を`1/s_scale`倍にするだけで`β̂`を変えない。Hansen J・C統計量にだけ事後に掛け（`FeGmmType::s_scale`に`Cue`の腕を足しただけ）、最適化の収束判定（`J`の勾配）は未補正の`J`で行う。
+  - **`gmm_max_iter`の範囲は`Iterated`と同じ（3〜10,000）**: `GmmType::validate`を共有するので、`Cue`でオプティマイザの反復数の下限が3になるが、IVと揃えた。
+  - **`c_stat`は`gmm_type="cue"`のときだけ`J_e`・`J_c`をCUEの最小値にする**（`fe_gmm_c_statistic`の`cue: Option<CueSettings>`。バインディングが`fit()`と同じ`gmm_max_iter`・`gmm_tol`で渡す）。`J_c`は`β̂_e`での制約付き目的関数の値を上限にする（最小化が局所解でも`C ≥ 0`）。この上限の値にも`s_scale`を掛ける。最小化が収束しなければ`CStatisticUndefined`。
 - 点推定: `β̂(W) = (X̃'Z̃ W Z̃'X̃)⁻¹X̃'Z̃ W Z̃'ỹ`。`Z̃ = [x̃_exog, z̃]`（`l = k_exog + k_instruments`列）。構造残差の完全適合は段階なしの`CommonError::PerfectFit`（GMMに第二段階は無い）。
 - 反復GMMはダミー入りとwithin変換で3回目の推定から一致しない。FE-GMMの反復は**within残差で重みを作る**定義（ダミーのモーメントは`α`で厳密に0にできるので2段階目はwithin変換と一致するが、
   2段階目の最適解は`D'ê ≠ 0`になり、次の重みを作る残差がwithin残差と変わる）。`Classical`重みの反復は2回目で収束し`n_iter=2`。
@@ -336,7 +341,10 @@ FE-GMMの`momentfit`のフィクスチャのHansen J（`hc1`と個体クラス�
 `benchmark/iv/references/mop_oracle.py`にダミーを外生変数として渡す。
 
 **FE-GMM**: 主は`linearmodels.IVGMM`をwithin変換後のデータ（切片なし）に適用（係数・重み・Hansen J・反復回数）。標準誤差は漸近共分散×小標本補正のスカラー（手書き）。
-独立クロスチェックは`momentfit`（baseline系の全重み・全`gmm_type`とC統計量）。`fixest`・`plm`・`PanelOLS`にGMMは無い（`plm`には動的パネル用の`pgmm`のみ）。自前の部分は2つで、
+独立クロスチェックは`momentfit`（baseline系の全重み・全`gmm_type`とC統計量）。
+連続更新GMMは、主が`linearmodels.IVGMMCUE`（`center=False`）をwithin変換後のデータ（切片なし）に当てたもの（`fe_iv_gmm_cue.json`。`cue_cases()`。実データ`crime4`・`jtrain`を含む）、古典的な重みは閉形式の`IVLIML`の係数（`liml_params`）、
+独立クロスチェックは`momentfit`の`gmmFit(type="cue")`（`fe_iv_gmm_cue_crosscheck.json`。`cue_crosscheck_cases()`）。切片なしでは`initW = "tsls"`が2SLSにならないので、明示した2SLSの係数を`theta0`に渡す（`run_momentfit.R`）。
+`momentfit`の`iid`の分散は残差を中心化するので古典的な重みは比べず（`IVLIML`で代える）、`jtrain`は2つの実装の解が係数で相対4e-2離れるので比べない。許容誤差は最適化同士の比較なので閉形式の`1e-8`より緩い（`_tolerances_panel.py`の`fe_iv_gmm_cue_*`）。C統計量のCUE版に外部の参照は無い。`fixest`・`plm`・`PanelOLS`にGMMは無い（`plm`には動的パネル用の`pgmm`のみ）。自前の部分は2つで、
 (1)within変換（群の平均、または2列以上でダミー変数行列への`numpy.linalg.lstsq`。本体の交互射影とは別の方法）、(2)標準誤差の小標本補正のスカラー倍。(2)は還元で独立に押さえる:
 `one_step`と`two_step`の`classical`重みは過剰識別でもFE-2SLSと同じ係数・標準誤差・共分散を返し（サンドイッチは重みの定数倍に依らない）、Hansen JはFE-2SLSのSarganになる。
 還元をFE-2SLSの全ケースに広げ、`fixest`・`plm`で小標本補正・`K`・Jの分子と、`n_obs`・`df_model`・`df_resid`・吸収した効果の数を確かめる。過剰識別のrobust・cluster重みとの組合せ（Hansen JとC統計量の再スケールを含む）は、`ivreg2r`（`dofminus`）で確かめる。R²は還元で比べられない（fixestのR²は第2段階の残差で作り、構造残差と定義が違う）ので、`PanelOLS._rsquared`の参照のまま（3-wayは参照なし）。HC2・HC3は丁度識別だけFE-2SLSへ還元でき（`reduction_hc_cases()`、`ivreg` + `sandwich`と比べる）、過剰識別ではFE-2SLSのレバレッジが`X̂`、FE-GMMが`Z̃`のハット行列で標準誤差が約0.2〜0.5%違うので、numpyの手計算だけが参照。

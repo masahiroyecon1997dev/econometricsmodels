@@ -16,7 +16,8 @@
 //! 3. 重み行列の検証（`iv::gmm`と同じ`validate_weight_type`。`FeWeightType`に`Hac`は無い）、続けて`cov_type`の
 //!    要件（`check_cov_requirements`。点推定の特異行列・完全適合・非収束より先に返す）。
 //! 4. 初期推定`W₀ = (Z̃'Z̃)⁻¹`（2SLSと同じ点推定）。構造残差が丸め誤差の範囲で0なら完全適合。
-//! 5. 方式に応じた再推定（`shared::gmm_iteration::gmm_iterate`。`iv::gmm`と同じコア）。
+//! 5. 方式に応じた再推定（`shared::gmm_iteration::gmm_iterate`。`iv::gmm`と同じコア）。`Cue`は2段階まで回した
+//!    解を開始点に、`shared::gmm_cue`がwithin変換後の行列で`J(β)`を最小化する（`s_scale`は最適化に入れない）。
 //! 6. 共分散: `cov_type`のモーメント分散`Ω̂`（`panel_moment_covariance`）で一般形のサンドイッチを作り
 //!    （重みと`cov_type`は独立）、正規分布の推論表と傾き係数の同時Wald χ²検定を計算する。
 //! 7. R²（構造残差ベース）。
@@ -75,7 +76,7 @@ mod fit;
 mod gmm_type;
 mod hansen_j;
 
-pub use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget};
+pub use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget, CueSettings};
 pub use c_statistic::fe_gmm_c_statistic;
 pub use gmm_type::{FeGmmType, FeWeightType};
 

@@ -20,9 +20,9 @@ use crate::shared::option_values::{
 /// Options by purpose:
 ///
 /// - Estimator: `estimator`.
-/// - GMM (with `estimator="gmm"` only): `gmm_type`; with `"two_step"` or `"iterated"` also
-///   `gmm_weight_type`; with `"iterated"` also `gmm_max_iter`, `gmm_tol` and
-///   `raise_on_non_convergence`.
+/// - GMM (with `estimator="gmm"` only): `gmm_type`; with `"two_step"`, `"iterated"` or
+///   `"cue"` also `gmm_weight_type`; with `"iterated"` or `"cue"` also `gmm_max_iter`,
+///   `gmm_tol` and `raise_on_non_convergence`.
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
 ///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`. With `estimator="gmm"`, `cluster` is
 ///   also used by `gmm_weight_type="cluster"`.
@@ -61,8 +61,8 @@ pub struct FEIVOptions {
     pub confidence_level: f64,
 
     /// Column name to use as the cluster group key, for `cov_type="cluster"` and, with
-    /// `estimator="gmm"`, for `gmm_weight_type="cluster"` (`gmm_type="two_step"` or
-    /// `"iterated"`). Required when either is "cluster": leaving it unset raises
+    /// `estimator="gmm"`, for `gmm_weight_type="cluster"` (`gmm_type="two_step"`,
+    /// `"iterated"` or `"cue"`). Required when either is "cluster": leaving it unset raises
     /// `ValidationError`, and the columns of `effects` are not used instead. Specifying it
     /// when neither uses it raises `ValidationError`.
     #[pyo3(get)]
@@ -101,13 +101,17 @@ pub struct FEIVOptions {
     #[pyo3(get)]
     pub dk_kernel: Option<String>,
 
-    /// GMM variant: one of "one_step", "two_step", "iterated" (case-insensitive).
+    /// GMM variant: one of "one_step", "two_step", "iterated", "cue" (case-insensitive).
     /// `None` (default) means "two_step" for `estimator="gmm"`. "one_step" uses the initial
     /// weight `(Z'Z)^-1` only, where `Z` holds the within-transformed exogenous regressors and
     /// excluded instruments, and gives the 2SLS point estimate; "two_step"
     /// re-estimates once with the weight built from the first-step residuals; "iterated"
-    /// repeats that until the coefficients converge. Specifying it with `estimator="2sls"`
-    /// raises `ValidationError`.
+    /// repeats that until the coefficients converge; "cue" (continuously updated GMM)
+    /// minimizes the Hansen J statistic itself over the coefficients, starting from the
+    /// two-step estimate, and updates the weight matrix at every trial coefficient, so no
+    /// first-step estimate of the weight matrix is used. Its objective is not convex, so the
+    /// result is the local minimum found from the two-step estimate. Specifying it with
+    /// `estimator="2sls"` raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_type: Option<String>,
 
@@ -124,21 +128,24 @@ pub struct FEIVOptions {
     pub gmm_weight_type: Option<String>,
 
     /// Maximum number of GMM estimations for `gmm_type="iterated"`, counting the initial
-    /// estimate; an integer from 3 to 10,000 (use `gmm_type="two_step"` for two steps).
-    /// `None` (default) means 100. Specifying it with any other `gmm_type` or with
+    /// estimate, or of optimizer iterations for `gmm_type="cue"`; an integer from 3 to 10,000
+    /// (use `gmm_type="two_step"` for two steps). `None` (default) means 100. Specifying it
+    /// with any other `gmm_type` or with
     /// `estimator="2sls"` raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_max_iter: Option<i64>,
 
-    /// Convergence tolerance for `gmm_type="iterated"`: iteration stops once every
+    /// Convergence tolerance for `gmm_type="iterated"` and `"cue"`: iteration stops once every
     /// coefficient changes by at most `gmm_tol` relative to its previous value (with an
-    /// absolute floor of 1e-8, so that coefficients near zero converge). `None` (default) means
+    /// absolute floor of 1e-8, so that coefficients near zero converge). `"cue"` also
+    /// requires the Newton step from the final point, in units of the standard errors, to be
+    /// shorter than `gmm_tol`. `None` (default) means
     /// 1e-6. Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
     /// `ValidationError`.
     #[pyo3(get)]
     pub gmm_tol: Option<f64>,
 
-    /// Whether to raise an error if `gmm_type="iterated"` does not converge within
+    /// Whether to raise an error if `gmm_type="iterated"` or `"cue"` does not converge within
     /// `gmm_max_iter`. If `False`, returns the result with `converged=False` instead of
     /// raising. `None` (default) means `True`. Specifying it with any other `gmm_type`
     /// (which never checks convergence) or with `estimator="2sls"` raises `ValidationError`.

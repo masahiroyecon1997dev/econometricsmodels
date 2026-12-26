@@ -177,7 +177,7 @@ _STRUCTURES = {
     "inst6": _Structure((_ENTITY_COL,), 1, 6),
 }
 
-# 反復 GMM の上限回数と許容誤差。engine の既定値と同じ数値だが、既定が変わっても
+# 反復 GMM・連続更新 GMM の上限回数と許容誤差。engine の既定値と同じ数値だが、既定が変わっても
 # 計測条件が動かないよう明示する（2段階 GMM は反復しないので渡さない）。
 _GMM_MAX_ITER = 100
 _GMM_TOL = 1e-6
@@ -202,6 +202,8 @@ _GMM_STRUCTURES = {
     "gmm_iterated_robust": _gmm("one_way", "iterated", "robust"),
     "gmm_two_way_unbalanced": _gmm("two_way_unbalanced", "two_step"),
     "gmm_endog3": _gmm("endog3", "two_step"),
+    # 連続更新GMM（`gmm_max_iter`・`gmm_tol`は反復GMMと同じ数値を明示する）。
+    "gmm_cue": _gmm("one_way", "cue"),
 }
 _STRUCTURES.update(_GMM_STRUCTURES)
 _GMM_METHODS = tuple(_GMM_STRUCTURES)
@@ -296,7 +298,7 @@ def _fit_once_engine(ctx: FitContext) -> FEIVResults:
             gmm_type=structure.gmm_type,
             gmm_weight_type=structure.gmm_weight_type,
         )
-        if structure.gmm_type == "iterated":
+        if structure.gmm_type in ("iterated", "cue"):
             kwargs.update(gmm_max_iter=_GMM_MAX_ITER, gmm_tol=_GMM_TOL)
     elif structure.estimator != "2sls":
         raise ValueError(f"unknown estimator: {structure.estimator!r}")

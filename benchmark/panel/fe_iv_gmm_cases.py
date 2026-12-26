@@ -60,6 +60,7 @@ class GmmSpec(NamedTuple):
             return 1
         if self.gmm_type == "two_step":
             return 2
+        assert self.gmm_type == "iterated", "cue has no iteration limit"
         assert self.max_iter is not None
         return self.max_iter
 
@@ -76,6 +77,12 @@ ITERATED = GmmSpec(
 ITERATED_ROBUST = GmmSpec(
     "iterated3_robust", "iterated", "robust", max_iter=ITERATED_MAX_ITER
 )
+
+# 連続更新GMM（`gmm_type="cue"`）。`iter_limit`は無い（最適化は参照側の既定）。
+CUE_CLASSICAL = GmmSpec("cue_classical", "cue", "classical")
+CUE_ROBUST = GmmSpec("cue_robust", "cue", "robust")
+CUE_CLUSTER = GmmSpec("cue_cluster", "cue", "cluster")
+CUE_SPECS = (CUE_CLASSICAL, CUE_ROBUST, CUE_CLUSTER)
 
 ALL_SPECS = (
     ONE_STEP,
@@ -241,6 +248,54 @@ def primary_cases() -> list[GmmCase]:
             for spec in _FULL_SPEC_COVS_SPECS:
                 cases.append(_gmm(case, spec))
     return cases
+
+
+# 連続更新GMMの構造: 1-way（均衡・多内生変数・不均衡・時点が多い）・2-way（均衡・不均衡）・3-way。
+_CUE_STRUCTURES = (
+    ("baseline",),
+    ("multi_endog",),
+    ("unbalanced",),
+    ("long_panel",),
+    ("two_way", "baseline"),
+    ("two_way", "unbalanced"),
+    ("three_way",),
+)
+# 連続更新GMMの実データのケースの重み（`classical`・`cluster`。FE-GMMの他の実データと同じ）。
+_CUE_REAL_SPECS = (CUE_CLASSICAL, CUE_CLUSTER)
+
+
+def cue_cases() -> list[GmmCase]:
+    """連続更新GMMの主リファレンス（`linearmodels.IVGMMCUE`をwithin変換後のデータに`center=False`で
+    当てたもの）のケース。`_CUE_STRUCTURES` × 3つの重み × classical・hc1・個体クラスターと、実データ
+    （`real_cases("fixest")` × `classical`・`cluster`重み）。"""
+    cases: list[GmmCase] = []
+    for structure_cases in _by_structure(_CUE_STRUCTURES).values():
+        for case in structure_cases:
+            if case.cov.key in BASIC_COVS:
+                cases.extend(_gmm(case, spec) for spec in CUE_SPECS)
+    cases.extend(
+        _gmm(base, spec)
+        for base in real_cases("fixest")
+        for spec in _CUE_REAL_SPECS
+    )
+    return cases
+
+
+# momentfitの連続更新GMMで比べない実データ: `jtrain`は悪条件で、2つの実装の解が係数で相対4e-2、
+# Hansen Jで4.5e-4離れる（`crime4`は係数で2.3e-5）。
+CUE_CROSSCHECK_EXCLUDED = ("jtrain",)
+
+
+def cue_crosscheck_cases() -> list[GmmCase]:
+    """連続更新GMMの独立クロスチェック（momentfit）のケース。`cue_cases()`のうち、古典的な重みと
+    `CUE_CROSSCHECK_EXCLUDED`の実データを除いたもの。古典的な重みは、momentfitの`iid`の分散が
+    残差を中心化するため目的関数が別になる（`IVLIML`との照合で検証する）。"""
+    return [
+        case
+        for case in cue_cases()
+        if case.spec.weight != "classical"
+        and case.path[0] not in CUE_CROSSCHECK_EXCLUDED
+    ]
 
 
 def crosscheck_cases() -> list[GmmCase]:

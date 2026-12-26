@@ -55,7 +55,14 @@ fn c_statistic(
     target: &CStatisticTarget,
     weight: &FeWeightType,
 ) -> Result<CStatistic, PanelError> {
-    fe_gmm_c_statistic(input, effects, &FeAbsorption::default(), target, weight)
+    fe_gmm_c_statistic(
+        input,
+        effects,
+        &FeAbsorption::default(),
+        target,
+        weight,
+        None,
+    )
 }
 
 /// 外生変数・内生変数・操作変数の数と、検定する対象の組（どれも`Z_c`が識別される）。
@@ -662,6 +669,7 @@ fn the_absorption_settings_are_applied() {
                     },
                     &target,
                     &weight,
+                    None,
                 )
                 .unwrap();
                 assert!(
@@ -680,6 +688,7 @@ fn the_absorption_settings_are_applied() {
                     },
                     &target,
                     &weight,
+                    None,
                 )
                 .unwrap_err();
                 assert!(
@@ -696,6 +705,7 @@ fn the_absorption_settings_are_applied() {
                 },
                 &target(&[0], &[]),
                 &FeWeightType::Classical,
+                None,
             )
             .unwrap_err();
             assert!(

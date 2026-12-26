@@ -145,8 +145,12 @@ if (has_intercept) {
 
 # 推定とHansen J用の重み（ヘッダコメント1.・2.・4.・8.参照）。
 if (gmm_type == "cue") {
-  if (!has_intercept) stop("cue is only used with an intercept")
-  fit <- gmmFit(model, type = "cue", initW = "tsls")
+  if (has_intercept) {
+    fit <- gmmFit(model, type = "cue", initW = "tsls")
+  } else {
+    # 切片なしでは`initW = "tsls"`が本来の2SLSにならないので、明示した2SLSの係数から始める。
+    fit <- gmmFit(model, type = "cue", theta0 = theta_tsls)
+  }
   w_obj <- evalWeights(model, coef(fit), "optimal")
 } else if (gmm_type != "twostep") {
   # 1段階・反復。重みの作り方は2段階目と同じで、その重みを作る残差だけ、直前の推定のものにする。

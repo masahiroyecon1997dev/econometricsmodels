@@ -163,7 +163,7 @@ pub struct FEIVResult {
     pub dk_bandwidth_used: Option<f64>,
     /// Number of clusters `G` actually used: `Some` when `cov_type="cluster"` (the p-values and
     /// confidence intervals then use `G - 1` degrees of freedom) or, with `estimator="gmm"` and
-    /// `gmm_type` `"two_step"`/`"iterated"`, `gmm_weight_type="cluster"` (both share `cluster`,
+    /// `gmm_type` `"two_step"`/`"iterated"`/`"cue"`, `gmm_weight_type="cluster"` (both share `cluster`,
     /// so the value is the same); `None` otherwise.
     #[pyo3(get)]
     pub n_clusters: Option<i64>,
@@ -179,7 +179,7 @@ pub struct FEIVResult {
     /// to lowercase).
     #[pyo3(get)]
     pub estimator: String,
-    /// GMM variant actually used: `"one_step"`, `"two_step"` or `"iterated"`. `None` for
+    /// GMM variant actually used: `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None` for
     /// `estimator="2sls"`.
     #[pyo3(get)]
     pub gmm_type: Option<String>,
@@ -188,11 +188,13 @@ pub struct FEIVResult {
     #[pyo3(get)]
     pub gmm_weight_type: Option<String>,
     /// Number of GMM estimations performed (1 for `"one_step"` and for `estimator="2sls"`, 2 for
-    /// `"two_step"`).
+    /// `"two_step"`; the number of optimizer iterations for `"cue"`, and 2 for `"cue"` with an
+    /// exactly identified model).
     #[pyo3(get)]
     pub n_iter: i64,
-    /// Whether the iteration converged (always `True` except for an `"iterated"` fit that did not
-    /// converge and was allowed to return).
+    /// Whether the iteration converged (always `True` except for an `"iterated"` or `"cue"` fit that
+    /// did not converge and was allowed to return; also `True` for `"cue"` with an exactly identified
+    /// model, where no optimization is run).
     #[pyo3(get)]
     pub converged: bool,
     /// Statistic of the joint test that all slope coefficients are zero.
@@ -726,8 +728,12 @@ impl FEIVResult {
     /// costs at most about as much as `fit()`. The model is
     /// estimated twice by two-step GMM, with and without the tested moment conditions, from
     /// the same covariance of the moment conditions; the statistic is the difference of the two
-    /// Hansen J statistics. With `estimator="gmm"` the weight follows `gmm_weight_type`
-    /// (`cluster` included) for `gmm_type="two_step"` and `"iterated"`, and is `"classical"`
+    /// Hansen J statistics. With `gmm_type="cue"` both J statistics are instead minima of the
+    /// continuously updated objective, found with the `gmm_max_iter` and `gmm_tol` of the fit
+    /// (the restricted one capped at its value at the full-model estimate, since the
+    /// minimization is local); if a minimization does not converge, the statistic is undefined
+    /// and the call raises an error. With `estimator="gmm"` the weight follows `gmm_weight_type`
+    /// (`cluster` included) for `gmm_type="two_step"`, `"iterated"` and `"cue"`, and is `"classical"`
     /// for `gmm_type="one_step"`, which has no weight type. With `estimator="2sls"`, which has
     /// no weight choice, it follows `cov_type`: the classical weight for `"classical"`, the
     /// robust weight for `"hc1"`, `"hc2"` and `"hc3"` (the small-sample corrections of those

@@ -345,7 +345,7 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 - **丁度識別は最適化せず2SLSの解を返す（`n_iter = 2`・`converged = true`）**: `l = k`では`Z'e(β) = 0`の解が重みによらず一意で、`two_step`・`iterated`も同じ点推定になる。エラーにしないのは、`gmm_type`を固定して操作変数の本数だけ変えるプログラムが丁度識別のときだけ失敗するのを避けるため。最適化を回すと、解の周りで`J`が平坦になり、cluster/HACの`S(β)`が試行点で特異になる偽の失敗が起きうる。
 - **C統計量は`cue`のときだけ`J_e`・`J_c`を`Z_full`・`Z_c`でのCUEの最小値にする**: `S_c(β)`は全ての`β`で`S_e(β)`の部分行列なので`J_e(β) ≥ J_c(β)`、よって`C ≥ 0`は2段階GMMと同じ保証。最小化が収束しないときは`C_STATISTIC_UNDEFINED`（収束しない`J`は上に外れて差が意味を持たない）。
 - **`windmeijer=True`は使えない**: 補正は2段階GMMの1段階目の推定値への依存の補正で、CUEにはその依存が無い（`OPTION_UNUSED`）。
-- **固定効果つき（FEIV）は別セッションで実装する**: それまで`FEIV(gmm_type="cue")`は未知の値として`ValidationError`にする。
+- **固定効果つき（FEIV）の`cue`も同じ核を使う**: 詳細は`docs/spec/fe-iv-spec.md`3.5節。
 
 ### 3.4 弱操作変数診断（`weak_instrument_f_statistics`）
 

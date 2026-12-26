@@ -5,7 +5,7 @@
 //! 弾く（`FeWeightType::Cluster`の`groups`は必須なので、ここでも同じエラーを備えとして持つ）。
 
 use engine::panel::common::PanelError;
-use engine::panel::fe_iv::gmm::{FeGmmType, FeWeightType};
+use engine::panel::fe_iv::gmm::{CueSettings, FeGmmType, FeWeightType};
 use engine::shared::error::ClusterSetting;
 use polars::prelude::DataFrame;
 use pyo3::PyResult;
@@ -17,7 +17,7 @@ use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::extract_optional_cluster_groups;
 
 /// `gmm_max_iter`・`gmm_tol`の実効既定値（`IVOptions`と同じ。`FEIVOptions`の既定値は`None`のため、使われる
-/// モード（`gmm_type="iterated"`）でここに解決する）。
+/// モード（`gmm_type="iterated"`・`"cue"`）でここに解決する）。
 const DEFAULT_GMM_MAX_ITER: i64 = 100;
 const DEFAULT_GMM_TOL: f64 = 1e-6;
 
@@ -51,25 +51,48 @@ pub(super) fn resolve_gmm_type(
     Ok(match values.gmm_type {
         GmmKind::OneStep => FeGmmType::OneStep,
         GmmKind::TwoStep => FeGmmType::TwoStep { weight: weight()? },
-        GmmKind::Iterated => {
+        GmmKind::Iterated | GmmKind::Cue => {
             let weight = weight()?;
             // 範囲（負値を含む）の検査はengineの`fit`が行う。
             let max_iter = options.gmm_max_iter.unwrap_or(DEFAULT_GMM_MAX_ITER);
-            FeGmmType::Iterated {
-                weight,
-                max_iter,
-                tol: options.gmm_tol.unwrap_or(DEFAULT_GMM_TOL),
+            let tol = options.gmm_tol.unwrap_or(DEFAULT_GMM_TOL);
+            if values.gmm_type == GmmKind::Cue {
+                FeGmmType::Cue {
+                    weight,
+                    max_iter,
+                    tol,
+                }
+            } else {
+                FeGmmType::Iterated {
+                    weight,
+                    max_iter,
+                    tol,
+                }
             }
         }
     })
 }
 
-/// `c_stat`の重み: `two_step`・`iterated`は`fit()`の重み、重み行列を持たない`one_step`は`Classical`。
+/// `c_stat`の重み: `two_step`・`iterated`・`cue`は`fit()`の重み、重み行列を持たない`one_step`は`Classical`。
 /// `gmm_type`を値で受けて重みを移す（`Cluster`の`GroupCodes`は行数に比例するので複製しない）。
 pub(super) fn c_statistic_weight(gmm_type: FeGmmType) -> FeWeightType {
     match gmm_type {
-        FeGmmType::TwoStep { weight } | FeGmmType::Iterated { weight, .. } => weight,
+        FeGmmType::TwoStep { weight }
+        | FeGmmType::Iterated { weight, .. }
+        | FeGmmType::Cue { weight, .. } => weight,
         FeGmmType::OneStep => FeWeightType::Classical,
+    }
+}
+
+/// `c_stat`をCUE版にする設定: `gmm_type="cue"`のときだけ、`fit()`と同じ`gmm_max_iter`・`gmm_tol`。
+/// `c_statistic_weight`が`gmm_type`を移す前に呼ぶ。
+pub(super) fn c_statistic_cue(gmm_type: &FeGmmType) -> Option<CueSettings> {
+    match gmm_type {
+        FeGmmType::Cue { max_iter, tol, .. } => Some(CueSettings {
+            max_iter: *max_iter,
+            tol: *tol,
+        }),
+        _ => None,
     }
 }
 
@@ -219,6 +242,62 @@ mod tests {
                 max_iter: 7,
                 tol: 1e-9,
             }
+        );
+    }
+
+    #[test]
+    fn cue_uses_the_default_iteration_settings_and_explicit_values() {
+        let options = FEIVOptions {
+            gmm_type: Some("cue".to_string()),
+            gmm_weight_type: Some("robust".to_string()),
+            ..gmm_options()
+        };
+        assert_eq!(
+            resolve(&options).unwrap(),
+            FeGmmType::Cue {
+                weight: FeWeightType::Robust,
+                max_iter: DEFAULT_GMM_MAX_ITER,
+                tol: DEFAULT_GMM_TOL,
+            }
+        );
+        let options = FEIVOptions {
+            gmm_max_iter: Some(9),
+            gmm_tol: Some(1e-8),
+            ..options
+        };
+        assert_eq!(
+            resolve(&options).unwrap(),
+            FeGmmType::Cue {
+                weight: FeWeightType::Robust,
+                max_iter: 9,
+                tol: 1e-8,
+            }
+        );
+    }
+
+    #[test]
+    fn c_statistic_is_computed_with_the_cue_only_for_a_cue_fit() {
+        let cue = FeGmmType::Cue {
+            weight: FeWeightType::Robust,
+            max_iter: 9,
+            tol: 1e-8,
+        };
+        assert_eq!(
+            c_statistic_cue(&cue),
+            Some(CueSettings {
+                max_iter: 9,
+                tol: 1e-8
+            })
+        );
+        assert_eq!(c_statistic_weight(cue), FeWeightType::Robust);
+        assert_eq!(c_statistic_cue(&FeGmmType::OneStep), None);
+        assert_eq!(
+            c_statistic_cue(&FeGmmType::Iterated {
+                weight: FeWeightType::Classical,
+                max_iter: 5,
+                tol: 1e-6
+            }),
+            None
         );
     }
 

@@ -150,32 +150,6 @@ def test_cue_gmm_max_iter_is_validated(
         our_fit(iv_dataset, options=options)
 
 
-def test_fe_iv_does_not_accept_cue(iv_dataset: pl.DataFrame) -> None:
-    """固定効果つきの推定は`cue`に未対応で、未知の値として`ValidationError`になる。"""
-    from econometricsmodels import FEIV, FEIVOptions
-
-    df = iv_dataset.with_columns(
-        pl.Series("entity", [i % 20 for i in range(iv_dataset.height)]),
-        pl.Series("time", [i // 20 for i in range(iv_dataset.height)]),
-    )
-    options = FEIVOptions(estimator="gmm", gmm_type="cue")
-    with raises_error(
-        ErrorCode.OPTION_UNKNOWN_VALUE,
-        option="gmm_type",
-        value="cue",
-        allowed=["one_step", "two_step", "iterated"],
-    ):
-        FEIV(
-            df,
-            y="y",
-            x_exog=["x1"],
-            x_endog=["endog1"],
-            instruments=["z1", "z2"],
-            effects=["entity"],
-            options=options,
-        ).fit()
-
-
 def test_computation_error_is_the_class_of_non_convergence() -> None:
     """`raise_on_non_convergence`が既定（`True`）なら、未収束は`ComputationError`。"""
     with pytest.raises(ComputationError):

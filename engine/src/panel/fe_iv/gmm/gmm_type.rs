@@ -39,6 +39,14 @@ pub enum FeGmmType {
         max_iter: i64,
         tol: f64,
     },
+    /// 連続更新GMM（CUE）。`J(β) = m(β)'S(β)⁻¹m(β)`を、2段階GMMの解を開始点に最小化する。`max_iter`は
+    /// オプティマイザの反復の上限（3以上。`Iterated`と同じ範囲）、`tol`は収束判定の閾値
+    /// （`shared::gmm_cue`のモジュールdoc）。`weight`は`Classical`・`Robust`・`Cluster`。
+    Cue {
+        weight: FeWeightType,
+        max_iter: i64,
+        tol: f64,
+    },
 }
 
 impl FeWeightType {
@@ -84,7 +92,9 @@ impl FeGmmType {
     pub(super) fn s_scale(&self, n: usize, neffects: usize) -> f64 {
         match self {
             Self::OneStep => FeWeightType::Classical.s_scale(n, neffects),
-            Self::TwoStep { weight } | Self::Iterated { weight, .. } => weight.s_scale(n, neffects),
+            Self::TwoStep { weight } | Self::Iterated { weight, .. } | Self::Cue { weight, .. } => {
+                weight.s_scale(n, neffects)
+            }
         }
     }
 
@@ -100,6 +110,15 @@ impl FeGmmType {
                 max_iter,
                 tol,
             } => GmmType::Iterated {
+                weight: weight.to_weight_type(),
+                max_iter: *max_iter,
+                tol: *tol,
+            },
+            Self::Cue {
+                weight,
+                max_iter,
+                tol,
+            } => GmmType::Cue {
                 weight: weight.to_weight_type(),
                 max_iter: *max_iter,
                 tol: *tol,
@@ -160,15 +179,28 @@ mod tests {
             );
             assert_eq!(
                 FeGmmType::Iterated {
-                    weight: fe,
+                    weight: fe.clone(),
                     max_iter: 7,
                     tol: 1e-5
                 }
                 .to_gmm_type(),
                 GmmType::Iterated {
-                    weight: shared,
+                    weight: shared.clone(),
                     max_iter: 7,
                     tol: 1e-5
+                }
+            );
+            assert_eq!(
+                FeGmmType::Cue {
+                    weight: fe,
+                    max_iter: 9,
+                    tol: 1e-4
+                }
+                .to_gmm_type(),
+                GmmType::Cue {
+                    weight: shared,
+                    max_iter: 9,
+                    tol: 1e-4
                 }
             );
         }

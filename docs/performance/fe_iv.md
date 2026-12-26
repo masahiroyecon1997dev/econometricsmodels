@@ -63,6 +63,7 @@
 | `gmm_iterated_robust` | 反復 | robust | `one_way` |
 | `gmm_two_way_unbalanced` | 2段階 | cluster | `two_way_unbalanced` |
 | `gmm_endog3` | 2段階 | cluster | `endog3`（内生3・操作変数5） |
+| `gmm_cue` | 連続更新 | cluster | `one_way` |
 
 cov 軸（n=100,000・k=5、1-way）には、2段階・cluster 重みの GMM の標準誤差を `gmm_hc1`・`gmm_hc2`・`gmm_hc3`・`gmm_cluster`・`gmm_dk` として足す（`hc0` は FEIV に無い）。3次元の効果での GMM（HC2・HC3 を含む）は測らない。
 
@@ -99,6 +100,7 @@ uv run python -m performance.render_performance_summary \
 - **不均衡・3次元は実行行数がずれる**: `two_way_unbalanced` は均衡の各行を確率0.7で残すため、行数は要求した `n` の約70%。`three_way` の3つ目の効果は無作為に割り振るので連結度が高い好条件で、入れ子や水準の多い効果は測っていない。どちらも同じ表の均衡の行と時間を比べられない。
 - **DK は T > k が前提**: 時点数 T=6 に対し傾き係数が `k=5` までしか DK を測れない。k 軸（k=20）は classical だけ。
 - **GMM の反復は収束が速いデータだけ**: 反復 GMM の `n_iter` は 2〜3 回（代表点の n=1,000,000 では 2 回で、2段階と区別できない）。反復が増える条件（弱い操作変数・強い不均一分散等）での費用は測っていない。
+- **連続更新GMM（`gmm_cue`）は engine 単独**: within 変換後に共有の核（`shared/gmm_cue.rs`）を呼ぶだけなので、代表点（n=1,000,000・k=5・cluster 重み）の手元の単点実測は、反復GMM（`gmm_iterated`）と同程度（1.7〜1.8秒対 1.1〜1.6秒、同一環境の2回の実行）。`gmm_max_iter=100`・`gmm_tol=1e-6` を明示して固定する。IV 本体の `gmm_cue` は linearmodels の `IVGMMCUE` と比べている（`docs/performance/iv.md`）。
 - **GMM は代表点だけ**: n 軸・k 軸は 2SLS のみで、GMM は method 軸（n=1,000,000・k=5）と cov 軸（n=100,000）の点だけを測る。n・k に対するスケーリング（k=20 のときの重み行列の費用、操作変数の多い構造）は見えない。
 - **GMM の `robust` 重みは統計的に妥当でない設定**: 費用の比較のためだけに測る。cov 軸の GMM は cluster 重みのみ。
 - **リファレンスが無い**: engine 単独で、他実装との相対値は出さない。正確性は別のテストが担う（上記「比較対象を置かない理由」）。

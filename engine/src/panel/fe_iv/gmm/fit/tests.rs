@@ -3,6 +3,7 @@
 //! - `basic.rs`: 基本挙動（getter・推定回数と収束・係数名・自由度）
 //! - `c_statistic.rs`: C統計量（`fe_gmm_c_statistic`。ダミー変数を明示した`iv::gmm`との照合、手計算、Hansen Jとの整合、検証）
 //! - `cov_type.rs`: `cov_type`別の標準誤差（FE-2SLSへの還元、ダミー変数を明示したGMM、手計算との照合）・推論・Wald・R²・検証
+//! - `cue.rs`: 連続更新GMM（収束・丁度識別・C統計量・検証。核の数式は`shared::gmm_cue`のテスト）
 //! - `first_stage.rs`: 第一段階・弱操作変数診断・Wu-Hausman（FE-2SLSと共有する計算。同じデータ・`cov_type`ならFE-2SLSと一致）
 //! - `fixed_effects.rs`: 固定効果自体の復元（`fixed_effects()`。正規方程式の残差、FE-2SLSへの還元）
 //! - `hansen_j.rs`: Hansen J過剰識別検定（FE-2SLSのSarganへの還元、ダミー変数を明示したGMM、手計算、`None`の条件）
@@ -19,6 +20,7 @@ use crate::shared::group_codes::GroupCodes;
 mod basic;
 mod c_statistic;
 mod cov_type;
+mod cue;
 mod first_stage;
 mod fixed_effects;
 mod hansen_j;

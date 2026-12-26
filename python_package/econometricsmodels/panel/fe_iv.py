@@ -190,7 +190,7 @@ class FEIV:
                   example `dk_time` without `cov_type="dk"`, a GMM
                   option (such as `gmm_type`) with
                   `estimator="2sls"`, `gmm_max_iter` without
-                  `gmm_type="iterated"`, or `cluster` when neither
+                  `gmm_type="iterated"` or `"cue"`, or `cluster` when neither
                   `cov_type` nor (with GMM) `gmm_weight_type` is
                   `"cluster"`; or `cov_type="dk"` is requested without
                   `dk_time`.
@@ -218,7 +218,8 @@ class FEIV:
                 weight, observations with leverage 1), alternating
                 projections that did not
                 converge within `max_iter`, or `gmm_type="iterated"`
-                that did not converge within `gmm_max_iter` while
+                or `"cue"` that did not converge within `gmm_max_iter`
+                (for `"cue"`, also within `gmm_tol`) while
                 `raise_on_non_convergence` is true). A subclass of
                 `RuntimeError`.
         """
@@ -467,8 +468,9 @@ class FEIVResults:
         """Number of clusters `G` actually used. Set when
         `cov_type="cluster"` (then `stat_df` is `G - 1` for
         `estimator="2sls"`) or, for `estimator="gmm"` with `gmm_type`
-        `"two_step"` or `"iterated"`, `gmm_weight_type="cluster"` (both
-        share `cluster`, so the value is the same); `None` otherwise."""
+        `"two_step"`, `"iterated"` or `"cue"`, `gmm_weight_type="cluster"`
+        (both share `cluster`, so the value is the same); `None`
+        otherwise."""
         return self._raw.n_clusters
 
     @property
@@ -487,9 +489,9 @@ class FEIVResults:
     @property
     def gmm_type(
         self,
-    ) -> Literal["one_step", "two_step", "iterated"] | None:
+    ) -> Literal["one_step", "two_step", "iterated", "cue"] | None:
         """GMM estimation type actually used (normalized to lowercase):
-        `"one_step"`, `"two_step"` or `"iterated"`. `None` for
+        `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None` for
         `estimator="2sls"`."""
         return self._raw.gmm_type
 
@@ -507,16 +509,19 @@ class FEIVResults:
     def n_iter(self) -> int:
         """Number of GMM estimations actually run, counting the initial
         estimate: 1 for `"one_step"`, 2 for `"two_step"`, at most
-        `gmm_max_iter` for `"iterated"`. `1` for `estimator="2sls"`,
-        which is a closed-form, non-iterative estimator."""
+        `gmm_max_iter` for `"iterated"`; the number of optimizer
+        iterations for `"cue"` (`2` for an exactly identified model,
+        where no optimization is run). `1` for `estimator="2sls"`, which
+        is a closed-form, non-iterative estimator."""
         return self._raw.n_iter
 
     @property
     def converged(self) -> bool:
         """Whether the iteration converged. Only meaningful for
-        `gmm_type="iterated"`; always `True` for `"one_step"`,
-        `"two_step"` and `estimator="2sls"`, which never check
-        convergence."""
+        `gmm_type="iterated"` and `"cue"`; always `True` for
+        `"one_step"`, `"two_step"` and `estimator="2sls"`, which never
+        check convergence, and for `"cue"` with an exactly identified
+        model, where no optimization is run."""
         return self._raw.converged
 
     @property
@@ -922,8 +927,9 @@ class FEIVResults:
         exogenous, and whether excluded instruments in `instruments` are
         uncorrelated with the error. The model is estimated by two-step
         GMM on the within-transformed data with and without the tested
-        moment conditions. The statistic is the difference of the two
-        Hansen J statistics. Under the null that the tested moment
+        moment conditions (by continuously updated GMM for
+        `gmm_type="cue"`, see below). The statistic is the difference of
+        the two Hansen J statistics. Under the null that the tested moment
         conditions are valid, it is chi-squared distributed. The test is
         conditional: the remaining instruments are taken as valid. Both J
         statistics use the same estimate of the covariance of the moment
@@ -932,11 +938,18 @@ class FEIVResults:
 
         With `estimator="gmm"`, the covariance of the moment conditions
         follows `gmm_weight_type` (grouped by `cluster` for the cluster
-        weight) when `gmm_type` is `"two_step"` or `"iterated"`, and is the
-        classical one for `gmm_type="one_step"`, which has no weight
-        type. It does not depend on `cov_type`, `gmm_max_iter` or
-        `gmm_tol`, and a model fitted with `gmm_type="one_step"` or
-        `"iterated"` gets the two-step statistic.
+        weight) when `gmm_type` is `"two_step"`, `"iterated"` or `"cue"`, and
+        is the classical one for `gmm_type="one_step"`, which has no weight
+        type. It does not depend on `cov_type`. For `gmm_type="two_step"`
+        and `"iterated"` it does not depend on `gmm_max_iter` or `gmm_tol`
+        either, and a model fitted with `gmm_type="one_step"` or
+        `"iterated"` gets the two-step statistic. For `gmm_type="cue"`
+        both J statistics are minima of the continuously updated
+        objective, found with the same `gmm_max_iter` and `gmm_tol` (the
+        restricted one capped at its value at the full-model estimate,
+        since the minimization is local); if either minimization does not
+        converge, the statistic is undefined and the call raises an
+        error.
 
         With `estimator="2sls"`, which has no weight choice, the
         covariance follows `cov_type`: the classical one for

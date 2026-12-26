@@ -62,7 +62,7 @@ def _iv_options() -> list[IVOptions]:
 def _fe_iv_options() -> list[FEIVOptions]:
     options = [FEIVOptions(estimator="2sls")]
     options.append(FEIVOptions(estimator="gmm", gmm_type="one_step"))
-    for gmm_type in ("two_step", "iterated"):
+    for gmm_type in ("two_step", "iterated", "cue"):
         for weight in ("classical", "robust", "cluster"):
             options.append(
                 FEIVOptions(

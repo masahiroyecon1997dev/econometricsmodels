@@ -41,6 +41,7 @@ pub(super) enum GmmKind {
     OneStep,
     TwoStep,
     Iterated,
+    Cue,
 }
 
 impl GmmKind {
@@ -50,6 +51,7 @@ impl GmmKind {
             Self::OneStep => "one_step",
             Self::TwoStep => "two_step",
             Self::Iterated => "iterated",
+            Self::Cue => "cue",
         }
     }
 }
@@ -89,13 +91,14 @@ impl OptionValues {
         self.estimator == EstimatorKind::Gmm
     }
 
-    /// 重み行列（`gmm_weight_type`）を使うか。`estimator="gmm"`かつ`gmm_type`が`two_step`・`iterated`のとき。
+    /// 重み行列（`gmm_weight_type`）を使うか。`estimator="gmm"`かつ`gmm_type`が`two_step`・`iterated`・`cue`のとき。
     pub(super) fn uses_weight(&self) -> bool {
         self.is_gmm() && self.gmm_type != GmmKind::OneStep
     }
 
+    /// `gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`を使うか（`iterated`・`cue`）。
     pub(super) fn is_iterated(&self) -> bool {
-        self.is_gmm() && self.gmm_type == GmmKind::Iterated
+        self.is_gmm() && matches!(self.gmm_type, GmmKind::Iterated | GmmKind::Cue)
     }
 }
 
@@ -121,6 +124,7 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
                 ("one_step", GmmKind::OneStep),
                 ("two_step", GmmKind::TwoStep),
                 ("iterated", GmmKind::Iterated),
+                ("cue", GmmKind::Cue),
             ],
         )?,
         None => GmmKind::TwoStep,
@@ -152,8 +156,8 @@ pub(super) fn parse_option_values(options: &FEIVOptions) -> PyResult<OptionValue
 /// 欠落を検査する。DataFrameは見ない。
 ///
 /// - `gmm_type`・`gmm_weight_type`・`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`: GMMの
-///   オプション。`estimator="gmm"`のときだけ。さらに`gmm_weight_type`は`gmm_type`が`two_step`・`iterated`の
-///   ときだけ、`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`は`iterated`のときだけ。
+///   オプション。`estimator="gmm"`のときだけ。さらに`gmm_weight_type`は`gmm_type`が`two_step`・`iterated`・`cue`の
+///   ときだけ、`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`は`iterated`・`cue`のときだけ。
 /// - `estimator="2sls"`の`cluster`・`dk_time`・`dk_bandwidth`・`dk_kernel`: `cov_type`だけで決まる
 ///   （`check_panel_cov_options`）。
 /// - `estimator="gmm"`の`cluster`: `cov_type`と`gmm_weight_type`の両方から参照されるので、どちらか一方でも
@@ -168,9 +172,10 @@ pub(super) fn check_fe_iv_options(
     effects: &[String],
 ) -> PyResult<()> {
     const GMM: &str = "estimator=\"gmm\"";
-    const WEIGHTED: &str = "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\")";
-    const ITERATED: &str = "estimator=\"gmm\" and gmm_type=\"iterated\"";
-    const CLUSTER_CONDITION: &str = "cov_type=\"cluster\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\") and gmm_weight_type=\"cluster\")";
+    const WEIGHTED: &str =
+        "estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\")";
+    const ITERATED: &str = "estimator=\"gmm\" and gmm_type in (\"iterated\", \"cue\")";
+    const CLUSTER_CONDITION: &str = "cov_type=\"cluster\" or (estimator=\"gmm\" and gmm_type in (\"two_step\", \"iterated\", \"cue\") and gmm_weight_type=\"cluster\")";
 
     reject_unused_option("gmm_type", options.gmm_type.is_some(), values.is_gmm(), GMM)?;
     reject_unused_option(
@@ -332,7 +337,14 @@ mod tests {
             one_step(o);
             o.gmm_weight_type = Some("robust".into());
         }));
-        // 反復の設定は`iterated`のときだけ。
+        // 反復の設定は`iterated`・`cue`のときだけ（`cue`は重みも使う）。
+        assert!(gmm_ok(|o| {
+            o.gmm_type = Some("cue".into());
+            o.gmm_weight_type = Some("robust".into());
+            o.gmm_max_iter = Some(10);
+            o.gmm_tol = Some(1e-4);
+            o.raise_on_non_convergence = Some(false);
+        }));
         assert!(!gmm_ok(|o| o.gmm_max_iter = Some(10)));
         assert!(!gmm_ok(|o| o.gmm_tol = Some(1e-4)));
         assert!(!gmm_ok(|o| o.raise_on_non_convergence = Some(false)));
@@ -451,6 +463,9 @@ mod tests {
         options.gmm_weight_type = Some("Classical".into());
         let values = parse_option_values(&options).unwrap();
         assert_eq!(values.gmm_type.name(), "iterated");
+        options.gmm_type = Some("Cue".into());
+        let values = parse_option_values(&options).unwrap();
+        assert_eq!(values.gmm_type.name(), "cue");
         assert_eq!(values.weight.name(), "classical");
         assert_eq!(values.cov.name(), "classical");
     }

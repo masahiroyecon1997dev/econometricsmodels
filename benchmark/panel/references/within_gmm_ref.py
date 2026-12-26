@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from linearmodels.iv import IV2SLS, IVGMM
+from linearmodels.iv import IV2SLS, IVGMM, IVGMMCUE, IVLIML
 from scipy import stats
 
 from benchmark.common import hac_auto_lag
@@ -200,15 +200,29 @@ def run_within_gmm(df: pd.DataFrame, gcase: GmmCase) -> dict:
     weight_config: dict = {}
     if spec.weight == "cluster":
         weight_config["clusters"] = df[gcase.cluster]
-    model = IVGMM(
-        within["y"],
-        exog,
-        endog,
-        inst,
-        weight_type=LM_WEIGHT[spec.weight],
-        **weight_config,
-    )
-    fit_config: dict = {"iter_limit": spec.iter_limit}
+    is_cue = spec.gmm_type == "cue"
+    if is_cue:
+        # 連続更新GMM。`center=False`: 本実装は重み`S`をモーメントを中心化せずに作る。
+        model = IVGMMCUE(
+            within["y"],
+            exog,
+            endog,
+            inst,
+            weight_type=LM_WEIGHT[spec.weight],
+            center=False,
+            **weight_config,
+        )
+        fit_config: dict = {}
+    else:
+        model = IVGMM(
+            within["y"],
+            exog,
+            endog,
+            inst,
+            weight_type=LM_WEIGHT[spec.weight],
+            **weight_config,
+        )
+        fit_config = {"iter_limit": spec.iter_limit}
     if spec.gmm_type == "iterated":
         fit_config["tol"] = ITERATED_TOL
     cov_config: dict = {"debiased": False}
@@ -262,8 +276,15 @@ def run_within_gmm(df: pd.DataFrame, gcase: GmmCase) -> dict:
         "wald_statistic": wald,
         "wald_p_value": float(stats.chi2.sf(wald, k)),
         "wald_df_num": k,
-        "n_iter": int(res.iterations),
     }
+    if not is_cue:
+        result["n_iter"] = int(res.iterations)
+    if is_cue and spec.weight == "classical":
+        # 古典的な重みのCUEはLIMLに一致する（閉形式の厳密なオラクル）。
+        liml = IVLIML(within["y"], exog, endog, inst).fit()
+        result["liml_params"] = {
+            name: float(liml.params[name]) for name in slopes
+        }
 
     overid = len(base.instruments) - len(base.x_endog)
     if overid > 0:

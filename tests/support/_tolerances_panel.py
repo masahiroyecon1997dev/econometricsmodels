@@ -83,6 +83,30 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_p_value": 0.0,
         "rtol_p_value": 1e-6,
     },
+    # FE-GMMの連続更新GMM（`gmm_type="cue"`）の主リファレンス（`fe_iv_gmm_cue.json`・`fe_iv_gmm_cue_cov.json`。
+    # within変換後のデータへの`IVGMMCUE`（`center=False`）。1-way・不均衡・2-way・3-way・多内生変数・時点が多い
+    # パネルの合成データと、実データ`crime4`・`jtrain` × classical・robust・cluster重み × classical・hc1・
+    # cluster）。目的関数が最適点の近くで平坦で、参照も本実装も数値最適化なので、閉形式の許容誤差は使わない。
+    # 実測の最大（相対）: 合成データは係数1.4e-8・標準誤差1.0e-8・Hansen J 6e-13、実データは係数7.9e-6・
+    # 標準誤差5.3e-7・Hansen J 6.3e-11（`jtrain`の`cluster`重みが最大）。`rtol`は合成データの最大の約7倍、
+    # `rtol_real`は実データの最大の約6倍。古典的な重みの`IVLIML`（閉形式のオラクル）との照合`rtol_liml`は
+    # 実測の最大5.9e-8（`jtrain`）の約17倍。p値は他の統計量と同じ`rtol`・`atol`で比べる（裾の1e-100級のp値は、係数の相対差が指数的に増幅されて相対誤差1e-4になるので、相対誤差だけでは比べない。z値を同じ許容誤差で比べている）。
+    "fe_iv_gmm_cue_reference": {
+        "rtol": 1e-7,
+        "rtol_real": 5e-5,
+        "rtol_liml": 1e-6,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
+    # FE-GMMの連続更新GMMのR momentfitによる独立クロスチェック（`fe_iv_gmm_cue_crosscheck.json`・
+    # `fe_iv_gmm_cue_cov_crosscheck.json`。robust・cluster重み。`jtrain`と古典的な重みは比べない）。momentfitの
+    # 最適化は本実装と同じ最小値に完全には収束しない。実測の最大（相対）: 合成データは係数1.7e-6・標準誤差
+    # 7.8e-7・Hansen J 2.2e-9、`crime4`は係数2.3e-5・標準誤差6.0e-7・信頼区間の端点1.2e-4・Hansen J 2.2e-9。
+    # `rtol`は合成データの最大の約6倍、`rtol_real`は`crime4`の最大（信頼区間の端点）の約4倍。
+    "fe_iv_gmm_cue_crosscheck": {
+        "rtol": 1e-5,
+        "rtol_real": 5e-4,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
     # FE-GMMのC統計量の参照（`fe_iv_gmm_c_statistic.json`はnumpyのオラクル、`fe_iv_gmm_c_statistic_crosscheck.json`は
     # R momentfit。どちらもwithin変換後のデータ）。実測の最大: 統計量・`J_e`・`J_c`とも1e-13（相対）。
     # p値は統計量から求めるχ²の裾なので、相対誤差1e-6を絶対誤差の下限なしで使う。

@@ -14,7 +14,7 @@ use pyo3::prelude::*;
 
 use super::super::common::panel_error_to_pyerr;
 use super::super::fe::{FEResult, LazyFixedEffects, fe_result_fields};
-use super::gmm_setup::c_statistic_weight;
+use super::gmm_setup::{c_statistic_cue, c_statistic_weight};
 use super::input::{
     BuiltFeIvInput, BuiltGmm, FeIvColumns, build_fe_iv_input, build_fe_iv_input_with,
 };
@@ -182,15 +182,21 @@ pub(super) fn compute_c_statistic(
 ) -> PyResult<CStatistic> {
     let mut built = build_fe_iv_input_with(df, columns, options, false)?;
     // 重みは値で受けて移す（`GroupCodes`は行数に比例する）。
-    let weight = match built.gmm.take() {
-        Some(gmm) => c_statistic_weight(gmm.gmm_type),
+    let (weight, cue) = match built.gmm.take() {
+        Some(gmm) => {
+            let cue = c_statistic_cue(&gmm.gmm_type);
+            (c_statistic_weight(gmm.gmm_type), cue)
+        }
         // `dk`は`FEIVResult::c_stat`が先に弾き（再推定の前）、`cluster`の無い`cluster`は`fit()`が弾くので、
         // 重みが作れないのは到達不能な状態。
-        None => FeWeightType::for_cov_type(built.take_cov_type()?).ok_or_else(|| {
-            internal_error(
-                "the C statistic of a two-stage least squares fit has no weight for this covariance",
-            )
-        })?,
+        None => (
+            FeWeightType::for_cov_type(built.take_cov_type()?).ok_or_else(|| {
+                internal_error(
+                    "the C statistic of a two-stage least squares fit has no weight for this covariance",
+                )
+            })?,
+            None,
+        ),
     };
     fe_gmm_c_statistic(
         &built.input,
@@ -198,6 +204,7 @@ pub(super) fn compute_c_statistic(
         &absorption(options),
         target,
         &weight,
+        cue,
     )
     .map_err(panel_error_to_pyerr)
 }

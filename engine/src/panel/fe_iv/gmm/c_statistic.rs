@@ -3,8 +3,9 @@
 //! 定義と計算は`iv::gmm`と共有する`shared::gmm_c_statistic`（`Z_full`・`Z_c`の2通りの推定、`S_e`の
 //! 部分行列`S_c`を重みにした`J_c`、`C = J_e − J_c`の`χ²(|B|)`検定）で、within変換した行列に適用する。
 //! 疑わしい変数を利用者が選ぶ事後診断なので`fit()`では計算せず、呼び出し時に`input`をwithin変換し直す
-//! （推定量は変換後の行列を持たない）。`fit()`の`gmm_type`・`cov_type`には依存せず、`S_e`の種類は
-//! `weight`で明示する（`OneStep`相当は`Classical`）。
+//! （推定量は変換後の行列を持たない）。`fit()`の`cov_type`には依存せず、`S_e`の種類は`weight`で
+//! 明示する（`OneStep`相当は`Classical`）。`cue`が`Some`のときは`J_e`・`J_c`をCUEの最小値にする
+//! （`fit()`が`gmm_type="cue"`のときの呼び出し側が、`fit()`と同じ`gmm_max_iter`・`gmm_tol`で渡す）。
 //!
 //! `Classical`・`Robust`の重みでは`S_e`を`n/(n − neffects)`倍する（`FeWeightType::s_scale`。
 //! `fe_hansen_j`と同じ理由と規則）。`J_e`・`J_c`が同じ`S_e`から作られるので、`C`は補正なしの
@@ -26,8 +27,8 @@ use crate::panel::fe_iv::common::{
     transform_and_check,
 };
 use crate::shared::gmm_c_statistic::{
-    CStatistic, CStatisticMatrices, CStatisticSettings, CStatisticTarget, gmm_c_statistic,
-    validate_c_statistic_target,
+    CStatistic, CStatisticMatrices, CStatisticSettings, CStatisticTarget, CueSettings,
+    gmm_c_statistic, validate_c_statistic_target,
 };
 
 /// 固定効果つきGMMのC統計量。`target`の添字は`x_endog`・`instruments`の列の位置（昇順・重複なし）。
@@ -47,6 +48,7 @@ pub fn fe_gmm_c_statistic(
     absorption: &FeAbsorption,
     target: &CStatisticTarget,
     weight: &FeWeightType,
+    cue: Option<CueSettings>,
 ) -> Result<CStatistic, PanelError> {
     crate::shared::parallelism::ensure_serial();
 
@@ -94,7 +96,7 @@ pub fn fe_gmm_c_statistic(
         &CStatisticSettings {
             weight: &weight.to_weight_type(),
             s_scale,
-            cue: None,
+            cue,
             is_perfect_fit: &is_perfect,
         },
     )?;

@@ -594,8 +594,8 @@ def test_an_unknown_estimator_raises(df):
         _fit(df, estimator="tsls")
 
 
-_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated")'
-_ITERATED = 'estimator="gmm" and gmm_type="iterated"'
+_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated", "cue")'
+_ITERATED = 'estimator="gmm" and gmm_type in ("iterated", "cue")'
 
 
 @pytest.mark.parametrize(

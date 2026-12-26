@@ -450,7 +450,7 @@ def test_unknown_gmm_type_raises_with_the_allowed_values(df):
         ErrorCode.OPTION_UNKNOWN_VALUE,
         option="gmm_type",
         value="three_step",
-        allowed=["one_step", "two_step", "iterated"],
+        allowed=["one_step", "two_step", "iterated", "cue"],
     ):
         _fit(df, gmm_type="three_step")
 
@@ -517,11 +517,12 @@ def test_gmm_tol_must_be_positive_and_finite(df, tol):
 
 # ── ValidationError（オプション: 使われないオプション） ─────────────────
 
-_ITERATED = 'estimator="gmm" and gmm_type="iterated"'
-_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated")'
+_ITERATED = 'estimator="gmm" and gmm_type in ("iterated", "cue")'
+_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated", "cue")'
 _CLUSTER = (
     'cov_type="cluster" or (estimator="gmm" and '
-    'gmm_type in ("two_step", "iterated") and gmm_weight_type="cluster")'
+    'gmm_type in ("two_step", "iterated", "cue") and '
+    'gmm_weight_type="cluster")'
 )
 
 

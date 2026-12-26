@@ -46,7 +46,7 @@ for row in result.params_table():
     print(row["param_name"], row["param"], row["std_error"], row["p_value"])
 ```
 
-`WLSResults.predict()` and `WLSResults.augment()` work exactly like their `OLSResults` counterparts (see [Predicted values](ols.md#predicted-values)); `predict()` needs no weight column, and `augment()` returns the original-scale `predicted` and `residuals`, not the weighted ones.
+`WLSResults.predict()` and `WLSResults.augment()` work exactly like their `OLSResults` counterparts (see [Predicted values](ols.md#predicted-values)); `predict()` needs no weight column, and `augment()` returns the original-scale `predicted` and `residuals`, not the weighted ones. `augment(interval="prediction")` is the one place where the weight of a new observation matters: its error variance is inversely proportional to its weight, so `new_data` must contain the weight column (under the name used in `fit()`; it is read, not added to the output). `interval="confidence"` needs no weights. See [Prediction intervals](ols.md#confidence-and-prediction-intervals) and [Definitions](../methods/wls.md#prediction-intervals).
 
 ## Post-estimation tests
 

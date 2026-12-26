@@ -197,7 +197,8 @@ Each bullet is a situation that raises a `ValidationError`.
 **Prediction**
 
 - Columns of `new_data` are missing, null or non-finite.
-- `augment()` is called on data that already has the column it would add (`AUGMENT_COLUMN_EXISTS`: `"predicted"`, `"predicted_probability"`, `"predicted_{target}"` or, in OrderedLogit and OrderedProbit, `"predicted_probability_<code>"`), instead of overwriting it.
+- `augment(interval="prediction")` is called on an OLS or WLS result fitted with a `cov_type` other than `"classical"` (`PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL`), or, for WLS, on `new_data` without the weight column (`COLUMN_NOT_FOUND`) or with a weight that is not positive (`WEIGHT_NOT_POSITIVE`).
+- `augment()` is called on data that already has the column it would add (`AUGMENT_COLUMN_EXISTS`: `"predicted"`, `"lower"` and `"upper"` when `interval` is given, `"predicted_probability"`, `"predicted_{target}"` or, in OrderedLogit and OrderedProbit, `"predicted_probability_<code>"`), instead of overwriting it.
 - A pickle written with a different format version is restored (`PICKLE_FORMAT_MISMATCH`, see [Pickling and copying](pickling.md#versions-and-trust)).
 
 ### Method-specific

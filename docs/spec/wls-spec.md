@@ -160,6 +160,9 @@ OLSの区間（`ols-spec.md`「区間（`interval`）」）の判断をそのま
   `classical`の`cov_params = σ̂²(X'WX)⁻¹`のスケールと同じ。
 - `new_data`を指定した予測区間では、`new_data`に学習時と同じ名前の重みの列が必要（読むだけで出力には足さない）。
   列が無いときに重み1とみなさず`ValidationError`にする（重みの意味を黙って変えない。`COLUMN_NOT_FOUND`）。
+  `new_data`の重みは`fit()`の重みと同じ取り込み（有限・最大絶対値が`[1e-70, 1e70]`の窓）を通し、0以下は
+  `WEIGHT_NOT_POSITIVE`（`data_argument`は`new_data`）。`new_data`の`x`列だけは窓を掛けない（`x'β`が飽和した
+  予測値を返すため）が、重みは分散を`1/w0`倍するので窓の外では`σ̂²/w0`が表せなくなり、窓を保つ。
   `new_data=None`では学習時の重み（保持している`source_data`の重みの列）を使う。信頼区間は重みを要らない。
 - statsmodelsの参照値は`get_prediction(exog, weights=w0)`、Rは`predict.lm(newdata, interval="prediction", weights=w0)`。
 

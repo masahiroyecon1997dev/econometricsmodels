@@ -108,6 +108,7 @@ _FIXTURE_MODULES = [
     "benchmark.panel.fixtures.generate_re_two_way_fixtures",
     "benchmark.panel.fixtures.generate_re_two_way_unbalanced_fixtures",
     "benchmark.panel.fixtures.generate_re_variance_method_fixtures",
+    "benchmark.panel.fixtures.generate_re_null_model_fixtures",
     "benchmark.panel.fixtures.generate_re_statsmodels_cluster_fixtures",
     "benchmark.panel.fixtures.generate_re_gls_fixtures",
     "benchmark.panel.fixtures.generate_re_residuals_fixtures",

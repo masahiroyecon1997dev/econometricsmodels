@@ -347,6 +347,10 @@ FE-GMM has no single clean reference: `fixest` and `linearmodels.PanelOLS` have 
 
 ### RE
 
+- **RE without regressors (`null_model=True`):**
+    - `plm` 2.6.7 estimates `y ~ 1` only with `random.method = "walhus"`; `"swar"` and `"amemiya"` stop with `empty model`, because they need a within regression without regressors. So `plm` is the reference for Wallace-Hussain only, and linearmodels for Swamy-Arora with one-way effects.
+    - Swamy-Arora with two-way effects has only the hand-written reference. On unbalanced panels the three `variance_method` values coincide in this model, so there it equals the values compared with `plm`.
+    - On unbalanced two-way panels `plm`'s covariance matrix is not used (see the two-way unbalanced rows), so only its intercept and variance components are compared.
 - **The covariance matrix of the coefficients has no reference for four RE cases.** The cases are panels in which every entity has the same number of observations but at shifted time periods, with `variance_method` set to Wallace-Hussain or Amemiya (classical and cluster covariance).
     - `plm` (version 2.6.7) chooses its variance-component formulas by whether the panel is balanced, meaning every entity is observed in the same periods, not by whether the observation counts are equal. Here it uses the formulas for unbalanced panels, while this package uses the closed form for equal counts. The covariance matrix therefore differs.
     - `plm`'s matrix is not a reference for these cases. A matrix computed by hand from the closed form would use the same method as the estimator, so it would not be an independent check either.

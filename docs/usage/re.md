@@ -96,6 +96,23 @@ print(one_way.hausman_statistic, one_way.hausman_p_value, one_way.hausman_df)
 
 The test follows `cov_type`: with the default `"classical"` it is the classical version, and with `cov_type="cluster"` the cluster-robust one. It tests the regressors that vary within entities: the three values are `None` when no coefficient can be tested. See [Definitions: RE](../methods/re.md#hausman-test).
 
+## Model without regressors: the intraclass correlation
+
+To ask how much of the variation in `y` lies between entities, fit RE without regressors, the "null" or "unconditional" model of multilevel analysis. Pass `x=[]` together with `REOptions(null_model=True)`. The option is required so that a list of regressors that ends up empty by mistake raises an error instead of being fitted.
+
+```python
+null = RE(
+    panel,
+    y="y",
+    x=[],
+    effects=["firm"],
+    options=REOptions(null_model=True),
+).fit()
+print(null.icc, null.sigma2_u, null.sigma2_eps)
+```
+
+`icc` is the intraclass correlation `sigma2_u / (sigma2_u + sigma2_eps)`, defined for one-way effects (it is `None` for two-way effects and for models with regressors). The only coefficient is `"const"`, so the F test and the Hausman test are `None` and the three panel R² are 0. The variance components come from the moment estimators of `variance_method`, so on an unbalanced panel they differ from the REML or maximum likelihood estimates of mixed-model software, and `log_likelihood`, `aic` and `bic` cannot be compared with theirs. Entities with a single observation are rejected, as in every RE model. See [Definitions: RE](../methods/re.md#model-without-regressors).
+
 ## Fixed or random effects?
 
 Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data. If a regressor is correlated with the error itself, use [FEIV](fe_iv.md), a fixed effects estimator with instruments; this package has no random effects instrumental-variable estimator.

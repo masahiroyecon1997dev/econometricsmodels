@@ -310,6 +310,10 @@ pub(super) fn fit_re(
         ReEffects::OneWay => None,
         ReEffects::TwoWay => input.time_codes().map(GroupCodes::n_groups),
     };
+    // 級内相関は定義が1つに定まる場合（説明変数の無い1-way）だけ。`σ_ε² > 0`は
+    // 内部FEの完全適合の検査が保証する。
+    let icc = (input.x().is_empty() && effects == ReEffects::OneWay)
+        .then(|| sigma2_u / (sigma2_u + sigma2_eps));
 
     Ok(ReEstimator {
         input,
@@ -330,6 +334,7 @@ pub(super) fn fit_re(
             ReEffects::OneWay => None,
             ReEffects::TwoWay => Some(sigma2_lambda),
         },
+        icc,
         theta_by_entity,
         theta_by_time,
         n_periods,

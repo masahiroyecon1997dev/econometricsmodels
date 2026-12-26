@@ -19,6 +19,7 @@ Pass an `REOptions` as `options=`. `effects` is an argument of `RE`, not an opti
 | `variance_method` | `"swamy_arora"`, `"wallace_hussain"` or `"amemiya"` | `"swamy_arora"` | See [Definitions](../methods/re.md#variance-components-variance_method) |
 | `tol` | Convergence tolerance of the alternating projections that remove the effects in the within regression behind the variance components | `None` (`1e-12`) | Used only by a two-way model on an unbalanced panel; every model checks the value. Same meaning as [`FEOptions.tol`](fe.md) |
 | `max_iter` | Maximum number of those passes, from 1 to 10,000 | `10000` | Used only by a two-way model on an unbalanced panel; every model checks the value. If it is reached, `fit()` raises `ABSORPTION_NOT_CONVERGED` |
+| `null_model` | Fit the model without regressors, which gives the intraclass correlation `REResults.icc` | `False` | Requires `x=[]`, and `x=[]` requires it; see [Definitions](../methods/re.md#model-without-regressors) |
 
 Which options go with which `cov_type` (an option set where it is not used raises a `ValidationError`):
 

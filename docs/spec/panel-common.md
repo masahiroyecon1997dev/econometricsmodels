@@ -263,9 +263,11 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
   pickleから復元した結果は計算済みの固定効果だけを持つ。`Arc`で共有するので`FEResult`は`Clone`できる（FEIVの`first_stage()`が
   複製を返す）。`fit`の末尾で推定量を`LazyFixedEffects::new`へムーブするので、他のフィールドはそれより前に借用で計算する。
   返す形は1-way・2-wayとも`{列名: {水準: 効果}}`の入れ子の`dict`（2.1節）。
-- **`x=[]`はFE・REとも`validate_role_non_empty`で拒否する**（engineのFEはk=0を受理する）。FEの固定効果のみのモデルは
-  説明変数のない別の操作になり、REの分散成分のみのnullモデル（ICC）は単独で意味があるが、明示的な決定が無いので他手法と
-  揃えた（nullモデルのサポートは別途検討）。`FEOptions`に`include_intercept`は無い（within変換で切片が消える）。
+- **`x=[]`は`validate_role_non_empty`で拒否する。例外はREの`null_model=True`だけ**（engineのFEはk=0を
+  受理する）。FEの固定効果のみのモデルは説明変数のない別の操作になるので受け付けない。REの分散成分のみの
+  nullモデルは単独で意味があるので、指定を明示した場合だけ受け付ける（`re-spec.md`1章）。
+  `validate_panel_roles`の`allow_empty_x`で分け、FEは常に`false`。`FEOptions`に`include_intercept`は
+  無い（within変換で切片が消える）。
 - **`hc0`は専用の`code`（`COV_TYPE_NOT_AVAILABLE_FOR_MODEL`）で弾く**: OLS・WLS・IVでは有効な値で利用者が混同しやすいので、
   他の未知の値と区別する。モデル名は`PanelModel`で切り替える。
 - **`cov_type`の検査は3段**: `parse_panel_cov_kind`（値。`dk_kernel`の値も`parse_dk_kernel`でこの段）→`check_panel_cov_options`（`cluster`・`dk_time`・`dk_bandwidth`・`dk_kernel`の未使用 →

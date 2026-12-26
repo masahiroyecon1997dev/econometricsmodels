@@ -114,6 +114,27 @@ whose denominator is the between part of \(\sum_{i,t}(y_{it} - \bar y_{\cdot\cdo
 
 A time-invariant regressor is allowed. So is a regressor together with its entity mean (and, in the two-way model, its time mean), the correlated random effects (Mundlak) specification. Such a design makes some auxiliary regressions rank deficient. The between regressions of the variance components and the Hausman auxiliary regression therefore drop aliased columns, the later of two dependent columns, using a relative tolerance of \(10^{-7}\), as R's `lm` does. The final regression keeps every column. A regressor that varies in only one dimension (for example a year trend on a balanced panel) is treated the same way.
 
+## Model without regressors
+
+With `REOptions(null_model=True)` and `x=[]` the model has only the intercept and the effects,
+
+\[
+y_{it} = \beta_0 + u_i + \varepsilon_{it} \quad \text{(one-way)}, \qquad
+y_{it} = \beta_0 + u_i + \lambda_t + \varepsilon_{it} \quad \text{(two-way)},
+\]
+
+and it is estimated by the formulas above with no slope coefficients. For one-way effects `icc` is the intraclass correlation
+
+\[
+\hat\rho = \frac{\hat\sigma_u^2}{\hat\sigma_u^2 + \hat\sigma_\varepsilon^2}
+\]
+
+which is 0 when \(\hat\sigma_u^2\) is set to 0. It is `None` for two-way effects, where more than one share of the variance can be called an intraclass correlation, and for models with regressors.
+
+On a balanced one-way panel with \(N\) entities and \(T\) periods, `"swamy_arora"` is the ANOVA estimator: \(\hat\sigma_\varepsilon^2 = \mathrm{MSW}\) and \(\hat\sigma_u^2 = \max(0, (\mathrm{MSB} - \mathrm{MSW})/T)\), where MSB and MSW are the between-entity and within-entity mean squares. When \(\hat\sigma_u^2 > 0\) these equal the REML estimates. `"wallace_hussain"` and `"amemiya"` give the same values as each other in this model. On unbalanced panels they also equal `"swamy_arora"`; on balanced panels they divide the between sum of squares by \(N\) instead of \(N - 1\) (and by \(T\) instead of \(T - 1\) for the time effect), so their \(\hat\sigma_u^2\) is smaller. On unbalanced panels the moment estimators differ from REML and maximum likelihood.
+
+The only coefficient is the intercept, so there is no overall F test and no Hausman test, and the three panel R² are 0. Entities with a single observation are rejected, as with regressors.
+
 ## Hausman test
 
 `hausman_statistic`, `hausman_p_value` and `hausman_df` are computed by `fit()`; they are `None` only when no slope coefficient can be tested. The test is the regression-based (auxiliary regression) version of Wooldridge (2010, section 10.7.3). It gives the same statistic as `plm::phtest(method = "aux")` when every regressor is tested (`hausman_df` equals the number of regressors) and the variance components are the same as plm's, which they are except for `"wallace_hussain"` and `"amemiya"` on a one-way panel whose entities have the same number of observations but different periods (see [Variance components](#variance-components-variance_method)). The transformed \(y^*\) is regressed on an untransformed constant, the transformed regressors \(X^*\) and the within-transformed regressors \(\tilde X\), and the Wald test that the coefficients of \(\tilde X\) are zero is reported:

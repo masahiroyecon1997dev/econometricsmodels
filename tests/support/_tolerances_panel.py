@@ -441,6 +441,15 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     # p値の裾の扱いと
     # `rtol_absolute_year`（絶対年の列、または個体平均に相対1e-3まで近い列（ほぼ別名）を含む入力で
     # 丸め誤差が拡大する統計量だけ緩める。実測最大 ~6e-8、係数の分散共分散行列は1.2e-7）の理由は`re_two_way`と同じ。
+    # 説明変数の無いRE（`tests/panel/test_re_null_model*.py`）。plm（walhus）・linearmodels
+    # （Swamy-Arora、1-way）・手計算との比較。実測最大相対誤差: plmと2e-11、手計算と5e-12
+    # （いずれもwagepanの2-wayのp値）。`rtol_invariant`は本実装内の恒等式（icc）。
+    "re_null_model": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "rtol_p_value": 1e-8,
+        "rtol_invariant": 1e-12,
+    },
     "re_variance_method": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

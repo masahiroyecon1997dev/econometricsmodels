@@ -890,7 +890,7 @@ def test_cluster_count_boundaries(
         assert (first_stage.f_df_num, first_stage.f_df_denom) == (3, 3)
 
 
-@pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated", "cue"])
 def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_less_than_instrument_count(
     iv_dataset, gmm_type
 ):
@@ -940,6 +940,8 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         ("iterated", ["z1"], 2, 2, "raises"),
         ("two_step", ["z1"], 3, 2, "ok"),
         ("iterated", ["z1"], 3, 2, "ok"),
+        ("cue", ["z1"], 2, 2, "raises"),
+        ("cue", ["z1"], 3, 2, "ok"),
     ],
     ids=[
         "over_identified_g_equals_l-two_step",
@@ -947,6 +949,8 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         "just_identified_g_equals_l-iterated",
         "just_identified_g_exceeds_l-two_step",
         "just_identified_g_exceeds_l-iterated",
+        "just_identified_g_equals_l-cue",
+        "just_identified_g_exceeds_l-cue",
     ],
 )
 def test_gmm_cluster_weight_type_cluster_count_boundaries(
@@ -1204,8 +1208,9 @@ def test_cluster_used_only_by_gmm_weight_type_is_accepted(clustered_dataset):
 
 
 @pytest.mark.parametrize("gmm_tol", [0.0, -1.0])
-def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol):
-    options = IVOptions(estimator="gmm", gmm_type="iterated", gmm_tol=gmm_tol)
+@pytest.mark.parametrize("gmm_type", ["iterated", "cue"])
+def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
+    options = IVOptions(estimator="gmm", gmm_type=gmm_type, gmm_tol=gmm_tol)
     with raises_error(
         ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE,
         option="gmm_tol",
@@ -1215,11 +1220,12 @@ def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol):
 
 
 @pytest.mark.parametrize("gmm_tol", [float("nan"), float("inf")])
-def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol):
+@pytest.mark.parametrize("gmm_type", ["iterated", "cue"])
+def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
     """NaN/infの`gmm_tol`は収束判定として無意味なため、常に未収束になる前に
     `ValidationError`で弾く。
     """
-    options = IVOptions(estimator="gmm", gmm_type="iterated", gmm_tol=gmm_tol)
+    options = IVOptions(estimator="gmm", gmm_type=gmm_type, gmm_tol=gmm_tol)
     with raises_error(
         ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE,
         option="gmm_tol",

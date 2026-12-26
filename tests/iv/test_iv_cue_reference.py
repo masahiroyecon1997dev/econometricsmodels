@@ -5,7 +5,7 @@
 生成）を読み、`CUE_BASELINE_COV_TYPES`・`CUE_SCENARIOS`・`CUE_MULTI_ENDOG_SCENARIOS`・
 `CUE_CARD_WEIGHT_COV_TYPES`の各ケースを照合する。
 
-目的関数が最適点の近くで平坦で、両方とも数値最適化なので、許容誤差は基本方針の1e-8より緩い相対1e-6
+目的関数が最適点の近くで平坦で、両方とも数値最適化なので、許容誤差は基本方針の1e-8より緩い相対5e-5・絶対1e-5
 （`tests/support/_tolerances_iv.py`の`iv_cue_reference`）。`gmm_weight_type="classical"`のケースは
 LIML（`IVLIML`の係数。フィクスチャの`liml_params`）とも照合する（CUEは古典的な重みでLIMLに一致）。
 独立実装（R `momentfit`）とのクロスチェックは`test_iv_cue_crosscheck.py`。

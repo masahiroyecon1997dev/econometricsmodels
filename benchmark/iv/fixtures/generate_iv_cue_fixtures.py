@@ -157,7 +157,7 @@ def build_fixtures() -> dict:
             "Hansen Jが本実装と一致しない）。gmm_weight_type='classical'のケースは"
             "IVLIMLの係数をliml_paramsに持つ（CUEは古典的な重みでLIMLに一致）。"
             "目的関数は最適点の近くで平坦で、linearmodelsも本実装も数値最適化なので、"
-            "パラメータの照合は相対1e-6（tests/support/_tolerances_iv.pyのiv_cue）。"
+            "参照との照合の許容誤差は相対5e-5・絶対1e-5（tests/support/_tolerances_iv.pyのiv_cue_reference。card・LIMLは別。数値最適化同士の比較）。"
             "z分布・カイ二乗形式の検定統計量はlinearmodelsのdebiasedに依存するため、"
             "run_gmm()が係数と標準誤差から独自に計算し直す。"
             f"範囲: baseline×{'/'.join(CUE_BASELINE_COV_TYPES)}重み、"

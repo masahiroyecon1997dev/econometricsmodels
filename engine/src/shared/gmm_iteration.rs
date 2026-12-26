@@ -229,6 +229,7 @@ pub(crate) fn gmm_iterate(
 
         if let GmmType::Cue { max_iter, tol, .. } = gmm_type {
             let model = CueModel {
+                classical_z_tilde: std::cell::OnceCell::new(),
                 weight_type,
                 cluster: weight_cluster_codes,
                 hac: hac_precomputed.as_ref(),

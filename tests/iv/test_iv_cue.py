@@ -180,3 +180,79 @@ def test_computation_error_is_the_class_of_non_convergence() -> None:
     """`raise_on_non_convergence`が既定（`True`）なら、未収束は`ComputationError`。"""
     with pytest.raises(ComputationError):
         _fit_card(_cue("robust", {}, gmm_max_iter=3))
+
+
+# ── 重み別のC統計量・オプションの組み合わせ ──
+
+
+@pytest.mark.parametrize(("weight", "extra"), WEIGHTS, ids=WEIGHT_IDS)
+def test_cue_c_stat_is_wired_for_every_weight(
+    clustered_dataset: pl.DataFrame, weight: str, extra: dict
+) -> None:
+    """全重みでC統計量が非負で、`J_e`が`fit()`のHansen Jと一致し、`J_e ≥ J_c`。"""
+    res = our_fit(clustered_dataset, options=_cue(weight, extra))
+    c = res.c_stat(instruments=["z2"])
+    assert c.statistic >= 0.0
+    assert c.j_with_tested + 1e-9 >= c.j_without_tested
+    _close(c.j_with_tested, res.overid_statistic, f"{weight}: j_with_tested")
+
+
+def test_cue_c_stat_is_undefined_when_the_minimization_does_not_converge() -> (
+    None
+):
+    """最小化が収束しないC統計量は未定義（`J`が上に外れ、差が意味を持たない）。"""
+    res = _fit_card(
+        _cue("robust", {}, gmm_max_iter=3, raise_on_non_convergence=False)
+    )
+    with pytest.raises(ComputationError):
+        res.c_stat(instruments=["nearc2"])
+
+
+def test_cue_without_intercept(iv_dataset: pl.DataFrame) -> None:
+    res = our_fit(
+        iv_dataset, options=_cue("robust", {}, include_intercept=False)
+    )
+    assert "const" not in res.param_names
+    assert res.converged
+
+
+def test_cue_confidence_level_changes_interval_width(
+    iv_dataset: pl.DataFrame,
+) -> None:
+    wide = our_fit(
+        iv_dataset, options=_cue("robust", {}, confidence_level=0.99)
+    )
+    narrow = our_fit(
+        iv_dataset, options=_cue("robust", {}, confidence_level=0.80)
+    )
+    _dict_close(wide.params, narrow.params, "params")
+    for name in wide.param_names:
+        w_lo, w_hi = wide.conf_int[name]
+        n_lo, n_hi = narrow.conf_int[name]
+        assert w_hi - w_lo > n_hi - n_lo
+
+
+@pytest.mark.parametrize("cov_type", ["hc0", "hc1", "hc2", "hc3"])
+def test_cue_with_each_robust_cov_type(
+    iv_dataset: pl.DataFrame, cov_type: str
+) -> None:
+    res = our_fit(iv_dataset, options=_cue("robust", {}, cov_type=cov_type))
+    assert res.converged
+    assert res.cov_type == cov_type
+
+
+def test_cue_residuals_match_the_fitted_coefficients(
+    iv_dataset: pl.DataFrame,
+) -> None:
+    """`residuals`は`y - Xβ̂`（`β̂`はCUEの係数）。`augment()`の列と同じ。"""
+    res = our_fit(iv_dataset, options=_cue("robust", {}))
+    p = res.params
+    expected = (
+        iv_dataset["y"]
+        - p["const"]
+        - p["x1"] * iv_dataset["x1"]
+        - p["endog1"] * iv_dataset["endog1"]
+    )
+    for got, want in zip(res.residuals.to_list(), expected.to_list()):
+        _close(got, want, "residual")
+    assert res.augment()["residuals"].to_list() == res.residuals.to_list()

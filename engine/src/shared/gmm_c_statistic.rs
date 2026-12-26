@@ -35,6 +35,7 @@ use faer::Mat;
 use super::covariance::{resolve_hac_lags, time_ordering};
 use super::error::{ClusterSetting, CommonError};
 use super::gmm::hansen_j_statistic;
+use super::gmm_cue::CueModel;
 use super::gmm_iteration::{GmmType, gmm_initial_step, gmm_iterate, gmm_point_estimate};
 use super::gmm_weight::{WeightType, moment_covariance};
 use super::group_codes::GroupCodes;
@@ -189,7 +190,7 @@ pub(crate) fn gmm_c_statistic(
     let (j_with_tested, j_without_tested) = if let Some(cue) = &settings.cue {
         // CUE: `J_e`・`J_c`を、それぞれ`Z_full`・`Z_c`でのCUEの最小値にする。`S_c(β)`は`S_e(β)`の
         // 部分行列（`Z_c`で`S`を作れば同じ）なので、全ての`β`で`J_e(β) ≥ J_c(β)`、よって`C ≥ 0`。
-        let minimum = |z: &Mat<f64>| -> Result<f64, CommonError> {
+        let minimum = |z: &Mat<f64>| -> Result<(f64, Mat<f64>), CommonError> {
             let step = gmm_initial_step(z, &x, y).map_err(undefined_if_singular)?;
             let ssr0: f64 = (0..n).map(|i| (*step.residuals.get(i, 0)).powi(2)).sum();
             if (settings.is_perfect_fit)(&step.beta, ssr0) {
@@ -218,15 +219,32 @@ pub(crate) fn gmm_c_statistic(
             if !iteration.converged {
                 return Err(CommonError::CStatisticUndefined);
             }
-            Ok(iteration
+            let j = iteration
                 .solution
-                .hansen_j_statistic(&iteration.residuals, settings.s_scale))
+                .hansen_j_statistic(&iteration.residuals, settings.s_scale);
+            Ok((j, iteration.beta))
         };
-        let j_with_tested = minimum(&z_full)?;
+        let (j_with_tested, beta_e) = minimum(&z_full)?;
         let j_without_tested = if kept.len() == x.ncols() {
             0.0
         } else {
-            minimum(&z_restricted)?
+            let (j_found, _) = minimum(&z_restricted)?;
+            // 最小化は局所解で止まりうるので、`β̂_e`での`J_c`（`J_e(β̂_e) ≥ J_c(β̂_e)`）を上限にする。
+            // これで`J_c`が`J_e`を超えることはなく、`C ≥ 0`が局所解でも保たれる。
+            let ztz_c = z_restricted.transpose() * &z_restricted;
+            let model = CueModel {
+                classical_z_tilde: std::cell::OnceCell::new(),
+                weight_type: settings.weight,
+                cluster: prepared.cluster,
+                hac: prepared.hac.as_ref(),
+                z: &z_restricted,
+                x: &x,
+                y,
+                ztz: &ztz_c,
+            };
+            let beta_values: Vec<f64> = (0..beta_e.nrows()).map(|j| *beta_e.get(j, 0)).collect();
+            let j_at_beta_e = model.objective(&beta_values)? / settings.s_scale;
+            j_found.min(j_at_beta_e)
         };
         (j_with_tested, j_without_tested)
     } else {

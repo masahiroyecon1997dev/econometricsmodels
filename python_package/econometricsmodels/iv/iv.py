@@ -374,8 +374,8 @@ class IVResults:
         `hac_lags` if given, otherwise the value chosen automatically,
         `floor(4 * (n / 100) ** (2 / 9))`. Set when `cov_type="hac"` or,
         for `estimator="gmm"` with `gmm_type` `"two_step"`,
-        `"iterated"` or `"cue"`, `gmm_weight_type="hac"` (both share `hac_lags`, so
-        the value is the same); `None` otherwise."""
+        `"iterated"` or `"cue"`, `gmm_weight_type="hac"` (both share
+        `hac_lags`, so the value is the same); `None` otherwise."""
         return self._raw.hac_lags_used
 
     @property
@@ -384,8 +384,8 @@ class IVResults:
         `cov_type="cluster"` (then `stat_df` is `G - 1` for
         `estimator="2sls"`) or, for
         `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or
-        `"cue"`, `gmm_weight_type="cluster"` (both share `cluster`, so the value is
-        the same); `None` otherwise."""
+        `"cue"`, `gmm_weight_type="cluster"` (both share `cluster`, so the
+        value is the same); `None` otherwise."""
         return self._raw.n_clusters
 
     @property
@@ -795,16 +795,21 @@ class IVResults:
         Where that covariance comes from depends on the fit:
 
         - `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or
-          `"cue"`: `gmm_weight_type` (grouped by `cluster` for the cluster weight,
-          and using `hac_lags` and `hac_time` for the HAC weight).
+          `"cue"`: `gmm_weight_type` (grouped by `cluster` for the cluster
+          weight, and using `hac_lags` and `hac_time` for the HAC weight).
         - 2SLS, and `gmm_type="one_step"`: the covariance of the same kind
           as `cov_type` (`"classical"`; `"hc0"` to `"hc3"` as a robust
           covariance; `"hac"`; `"cluster"`).
 
-        The statistic does not depend on `gmm_max_iter` or `gmm_tol`, and
-        a model fitted with `gmm_type="one_step"` gets the two-step
-        statistic. With the classical covariance it is a difference of
-        Sargan statistics that share one error variance.
+        For `gmm_type="two_step"` and `"iterated"` the statistic does not
+        depend on `gmm_max_iter` or `gmm_tol`, and a model fitted with
+        `gmm_type="one_step"` gets the two-step statistic. For
+        `gmm_type="cue"` both J statistics are minima of the CUE objective,
+        found with the same `gmm_max_iter` and `gmm_tol`; if either
+        minimization does not converge, the statistic is undefined and the
+        call raises an error. With the classical covariance (and two-step)
+        it is a difference of Sargan statistics that share one error
+        variance.
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the copy of the data kept at

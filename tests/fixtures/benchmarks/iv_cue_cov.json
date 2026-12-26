@@ -477,7 +477,7 @@
     "primary_reference": "linearmodels.iv.IVGMMCUE (center=False)",
     "purpose": "linearmodels主リファレンス（IVGMMCUE）による、連続更新GMMの係数の分散共分散行列（重みの種類×cov_typeごと）。標準誤差のフィクスチャiv_cue.jsonと同じケース。",
     "source_fixture": "iv_cue.json",
-    "generated_at": "2026-12-25T23:29:48.650129+00:00",
+    "generated_at": "2026-12-26T00:30:10.109886+00:00",
     "linearmodels_version": "7.1"
   }
 }

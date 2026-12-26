@@ -78,6 +78,8 @@ pub(crate) struct CueModel<'a> {
     pub(crate) x: &'a Mat<f64>,
     pub(crate) y: &'a Mat<f64>,
     pub(crate) ztz: &'a Mat<f64>,
+    /// `Classical`の白色化した操作変数`Z̃ = Q`（`Z`のQR）。`β`に依らないので最初の評価で一度だけ作る。
+    pub(crate) classical_z_tilde: std::cell::OnceCell<Mat<f64>>,
 }
 
 /// ある`β`での`J(β)`と、その`β`による勾配（`n`で割らない）。
@@ -93,6 +95,14 @@ fn singular_weight() -> CommonError {
 }
 
 impl CueModel<'_> {
+    /// `β`での`J(β)`だけ（C統計量が、別の制約のもとの最小値の上限を評価するのに使う）。
+    ///
+    /// # Errors
+    /// [`Self::evaluate`]と同じ。
+    pub(crate) fn objective(&self, beta: &[f64]) -> Result<f64, CommonError> {
+        Ok(self.evaluate(beta)?.j)
+    }
+
     /// `β`での`J(β)`と`∂J/∂β`。
     ///
     /// # Errors
@@ -105,15 +115,33 @@ impl CueModel<'_> {
         }
         let b = Mat::from_fn(k, 1, |i, _| beta[i]);
         let e = self.y - self.x * &b;
-        let (whitening, _s) = gmm_whiten_for_weight(
-            self.weight_type,
-            self.cluster,
-            self.hac,
-            self.z,
-            self.ztz,
-            &e,
-        )?;
-        let z_tilde = whitening.z_tilde();
+        let whitened;
+        let z_tilde: &Mat<f64> = if matches!(self.weight_type, WeightType::Classical) {
+            if self.classical_z_tilde.get().is_none() {
+                let (whitening, _s) = gmm_whiten_for_weight(
+                    self.weight_type,
+                    self.cluster,
+                    self.hac,
+                    self.z,
+                    self.ztz,
+                    &e,
+                )?;
+                // 先に`set`した場合は何もしない（`β`に依らない同じ値）。
+                let _ = self.classical_z_tilde.set(whitening.z_tilde().clone());
+            }
+            self.classical_z_tilde.get().ok_or_else(singular_weight)?
+        } else {
+            let (whitening, _s) = gmm_whiten_for_weight(
+                self.weight_type,
+                self.cluster,
+                self.hac,
+                self.z,
+                self.ztz,
+                &e,
+            )?;
+            whitened = whitening;
+            whitened.z_tilde()
+        };
         let m = z_tilde.transpose() * &e; // l×1
         let g_hat = z_tilde.transpose() * self.x; // l×k
         let m_sq: f64 = (0..m.nrows()).map(|a| m.get(a, 0).powi(2)).sum();
@@ -126,7 +154,7 @@ impl CueModel<'_> {
                 return Err(singular_weight());
             }
             let xte = self.x.transpose() * &e; // k×1
-            let gradient = (0..k)
+            let gradient: Vec<f64> = (0..k)
                 .map(|j| {
                     -2.0 * *gtm.get(j, 0) / sigma2
                         + 2.0 * m_sq * (*xte.get(j, 0) / (n as f64)) / (sigma2 * sigma2)
@@ -144,12 +172,11 @@ impl CueModel<'_> {
                 &m,
             )?;
             let ptm = products.transpose() * &m; // k×1
-            let gradient = (0..k)
+            let gradient: Vec<f64> = (0..k)
                 .map(|j| -2.0 * *gtm.get(j, 0) - *ptm.get(j, 0))
                 .collect();
             (m_sq, gradient)
         };
-        let gradient: Vec<f64> = gradient;
         if !j.is_finite() || gradient.iter().any(|g| !g.is_finite()) {
             return Err(singular_weight());
         }
@@ -351,7 +378,7 @@ pub(crate) fn gmm_cue_refine(
         used += iterations.load(Ordering::Relaxed).max(1);
 
         // 係数の判定に使う、最後の1反復の前後の係数（`Ok`のときだけ。`Err`は未収束）。
-        let settled = match &run {
+        let settled = match run {
             Ok(result) => {
                 let state = result.state();
                 let stopped_at_limit = matches!(
@@ -367,7 +394,12 @@ pub(crate) fn gmm_cue_refine(
                 };
                 !stopped_at_limit && coefficients_settled
             }
-            Err(_) => false,
+            // 試行点の`S(β)`の特異と、argminの直線探索・停止条件の失敗は未収束として扱う。それ以外の
+            // `CommonError`（列の欠落・内部エラー等）は不具合・入力の不整合なので隠さず返す。
+            Err(error) => match error.downcast::<CommonError>() {
+                Ok(CommonError::NearSingularMatrix { .. }) | Err(_) => false,
+                Ok(other) => return Err(other),
+            },
         };
         let (gradient_settled, j_after) = {
             let b = best.borrow();
@@ -492,6 +524,45 @@ mod tests {
         ]
     }
 
+    /// 試行点の評価が失敗する経路: 非有限の`β`、古典的な重みでの完全フィット（`σ̂² = 0`）は
+    /// どちらも`NearSingularMatrix`（`GMM_WEIGHT`）で、最適化はこれを未収束として扱う。
+    #[test]
+    fn evaluate_reports_a_singular_weight_for_non_finite_beta_and_a_perfect_fit() {
+        let (z, x, y) = data(4, 2);
+        let ztz = z.transpose() * &z;
+        let model = |weight: &'static WeightType| CueModel {
+            classical_z_tilde: std::cell::OnceCell::new(),
+            weight_type: weight,
+            cluster: None,
+            hac: None,
+            z: &z,
+            x: &x,
+            y: &y,
+            ztz: &ztz,
+        };
+        let singular = || CommonError::NearSingularMatrix {
+            matrix: MatrixKind::GmmWeight,
+        };
+        let m = model(&WeightType::Robust);
+        assert_eq!(m.evaluate(&[f64::NAN, 1.0]).err(), Some(singular()));
+        assert_eq!(m.evaluate(&[f64::INFINITY, 1.0]).err(), Some(singular()));
+
+        // `y = Xβ`で完全に当てはまる（残差が0）。
+        let beta = [1.5, -0.5];
+        let exact = Mat::from_fn(N, 1, |i, _| beta[0] * x[(i, 0)] + beta[1] * x[(i, 1)]);
+        let perfect = CueModel {
+            classical_z_tilde: std::cell::OnceCell::new(),
+            weight_type: &WeightType::Classical,
+            cluster: None,
+            hac: None,
+            z: &z,
+            x: &x,
+            y: &exact,
+            ztz: &ztz,
+        };
+        assert_eq!(perfect.evaluate(&beta).err(), Some(singular()));
+    }
+
     /// 勾配の解析式が、`J`の中心差分と一致する（古典的・ロバスト・クラスター・HAC）。
     #[test]
     fn analytic_gradient_matches_finite_differences_for_every_weight_type() {
@@ -500,6 +571,7 @@ mod tests {
             let ztz = z.transpose() * &z;
             for (weight, cluster, hac) in cases() {
                 let model = CueModel {
+                    classical_z_tilde: std::cell::OnceCell::new(),
                     weight_type: &weight,
                     cluster: cluster.as_ref(),
                     hac: hac.as_ref(),
@@ -588,6 +660,7 @@ mod tests {
             _ => None,
         };
         let model = CueModel {
+            classical_z_tilde: std::cell::OnceCell::new(),
             weight_type: weight,
             cluster,
             hac: hac.as_ref(),
@@ -671,6 +744,7 @@ mod tests {
                 let (_, cue) = run(&weight, cluster.as_ref(), &z, &x, &y, 100);
                 assert!(cue.converged);
                 let model = CueModel {
+                    classical_z_tilde: std::cell::OnceCell::new(),
                     weight_type: &weight,
                     cluster: cluster.as_ref(),
                     hac: hac.as_ref(),

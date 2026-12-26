@@ -1,11 +1,13 @@
 //! 恒等式・不変性。
 
 use super::*;
+use crate::iv::common::IvError;
 use crate::iv::gmm::{
     CStatisticTarget, CueSettings, GmmEstimator, GmmType, compute_c_statistic,
     compute_c_statistic_with, weight_type_for_cov_type,
 };
 use crate::linear::ols::CovType;
+use crate::shared::error::CommonError;
 
 fn target(endog: &[usize], instruments: &[usize]) -> CStatisticTarget {
     CStatisticTarget {
@@ -320,4 +322,24 @@ fn cue_c_statistic_is_non_negative_and_ties_to_the_cue_fit() {
             &format!("{label}: J_e"),
         );
     }
+}
+
+/// CUEの最小化が収束しないとき、`J`は上に外れた値で差が意味を持たないので`CStatisticUndefined`。
+#[test]
+fn cue_c_statistic_is_undefined_when_the_minimization_does_not_converge() {
+    let settings = CueSettings {
+        max_iter: 3,
+        tol: 1e-15,
+    };
+    let input = input_from(columns());
+    let result = compute_c_statistic_with(
+        &input,
+        &target(&[], &[2]),
+        &WeightType::Robust,
+        Some(settings),
+    );
+    assert_eq!(
+        result.unwrap_err(),
+        IvError::Common(CommonError::CStatisticUndefined)
+    );
 }

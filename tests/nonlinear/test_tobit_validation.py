@@ -962,7 +962,9 @@ def test_exact_fit_is_reported_for_every_solver_and_cov_type(options):
 
 def test_exact_fit_with_n_equal_k_plus_1_precedes_the_cov_type_check():
     """`hc1`は`n<=k+1`（総パラメータ数）を`INSUFFICIENT_OBSERVATIONS`で先に弾く（退化の判定より前）。"""
-    with raises_error(ErrorCode.INSUFFICIENT_OBSERVATIONS, n_obs=3, n_params=3):
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS, n_obs=3, n_params=3
+    ):
         Tobit(
             pl.DataFrame({"x": [1.0, 2.0, 3.0], "y": [4.0, 0.0, 0.0]}),
             y="y",
@@ -989,15 +991,11 @@ def test_exact_fit_is_reported_with_a_large_offset_and_a_nonzero_bound(offset):
         }
     )
     with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
-        Tobit(
-            df, y="y", x=["x"], options=TobitOptions(lower=offset)
-        ).fit()
+        Tobit(df, y="y", x=["x"], options=TobitOptions(lower=offset)).fit()
 
 
 def test_exact_fit_is_reported_without_an_intercept():
-    df = pl.DataFrame(
-        {"x": [-1.0, -2.0, 3.0, 4.0], "y": [1.0, 2.0, 0.0, 0.0]}
-    )
+    df = pl.DataFrame({"x": [-1.0, -2.0, 3.0, 4.0], "y": [1.0, 2.0, 0.0, 0.0]})
     with raises_error(ErrorCode.LIKELIHOOD_UNBOUNDED):
         Tobit(
             df,

@@ -2,7 +2,7 @@
 
 **RE**: [Usage](../usage/re.md) · [Options and results](../api/re.md) · **Definitions**
 
-This page defines what `RE` computes: the variance components, the GLS transformation, the covariance estimators behind `cov_type`, the test distributions, the panel R² statistics and the Hausman test. For the arguments and return values see the [RE API reference](../api/re.md); for how the test distributions differ from R, statsmodels and linearmodels see [Inference conventions](../guide/inference-conventions.md). The fixed effects counterpart is [FE](fe.md), and the notation is the same. For endogenous regressors this package has a fixed effects estimator, [FEIV](fe_iv.md), but no random effects one.
+This page defines what `RE` computes: the variance components, the GLS transformation, the covariance estimators behind `cov_type`, the test distributions, the panel R² statistics, the Hausman test, and the model without regressors with its intraclass correlation. For the arguments and return values see the [RE API reference](../api/re.md); for how the test distributions differ from R, statsmodels and linearmodels see [Inference conventions](../guide/inference-conventions.md). The fixed effects counterpart is [FE](fe.md), and the notation is the same. For endogenous regressors this package has a fixed effects estimator, [FEIV](fe_iv.md), but no random effects one.
 
 ## Model and estimator
 
@@ -11,7 +11,7 @@ y_{it} = \beta_0 + x_{it}'\beta + u_i + \varepsilon_{it} \quad \text{(one-way)},
 y_{it} = \beta_0 + x_{it}'\beta + u_i + \lambda_t + \varepsilon_{it} \quad \text{(two-way)}
 \]
 
-The effects are random: \(u_i\), \(\lambda_t\) and \(\varepsilon_{it}\) are uncorrelated with the regressors and with each other, with variances \(\sigma_u^2\), \(\sigma_\lambda^2\) and \(\sigma_\varepsilon^2\). Unlike FE, RE keeps the intercept (`const` is always the first parameter) and **allows time-invariant regressors**. With two columns in `effects` it estimates entity effects (the first column) and time effects (the second column); with one column it estimates only entity effects. Unbalanced panels are allowed in both cases. An entity with a single observation is rejected, as in FE.
+The effects are random: \(u_i\), \(\lambda_t\) and \(\varepsilon_{it}\) are uncorrelated with the regressors and with each other, with variances \(\sigma_u^2\), \(\sigma_\lambda^2\) and \(\sigma_\varepsilon^2\). Unlike FE, RE keeps the intercept (`const` is always the first parameter) and **allows time-invariant regressors**. With two columns in `effects` it estimates entity effects (the first column) and time effects (the second column); with one column it estimates only entity effects. Unbalanced panels are allowed in both cases. An entity with a single observation is rejected, as in FE. So is a panel with only one entity (or, in a two-way model, only one period), because the variance of that effect is not identified.
 
 The estimator is feasible GLS, computed as OLS on transformed data (all columns, including the constant, are transformed); \(y^*\) and \(X^*\) denote the transformed outcome and regressors. In the one-way model the transformation is the quasi-demeaning
 
@@ -78,7 +78,7 @@ which is the formula `linearmodels` and `plm` use on a balanced panel. The weigh
 The options are the same as for [FE](fe.md#covariance-of-the-coefficients-cov_type), computed on the transformed data: `"classical"`, `"hc1"`, `"hc2"`, `"hc3"`, `"cluster"` (requires `cluster`) and `"dk"` (Driscoll-Kraay, requires `dk_time`, which is independent of the columns in `effects`; the kernel is `dk_kernel`, [as in FE](fe.md#driscoll-kraay-dk)). `"hc0"` is not available. The covariance matrix of the coefficients is available as `cov_params` on the results, with the constant first. Differences from FE:
 
 - Because there are no absorbed dummies, the leverage in HC2 and HC3 is the plain \(h_{ii} = x_i^{*\prime}(X^{*\prime}X^*)^{-1}x_i^*\) of the transformed design, and the small-sample factor uses \(K = \mathrm{df}_{\text{model}}\) in every case: \(\frac{G}{G-1}\cdot\frac{n-1}{n-K}\) for `"cluster"` (the form of `plm::vcovHC(type = "sss")`) and \(\frac{T_d}{T_d-1}\cdot\frac{n-1}{n-K}\) for `"dk"`.
-- `"cluster"` needs more clusters \(G\) than slope coefficients, and `"dk"` needs more periods \(T_d\) than slope coefficients.
+- `"cluster"` needs at least two clusters and more clusters \(G\) than slope coefficients, and `"dk"` needs at least two periods and more periods \(T_d\) than slope coefficients.
 
 ## Test distributions and confidence intervals
 
@@ -108,7 +108,7 @@ Let \(\bar y_{\cdot\cdot}\) be the mean of all observations. Then
 R^2_{\text{between}} = 1 - \frac{\sum_i T_i(\bar y_{i\cdot} - \hat\beta_0 - \bar x_{i\cdot}'\hat\beta)^2}{\sum_i T_i(\bar y_{i\cdot} - \bar y_{\cdot\cdot})^2},
 \]
 
-whose denominator is the between part of \(\sum_{i,t}(y_{it} - \bar y_{\cdot\cdot})^2 = \sum_{i,t}(y_{it} - \bar y_{i\cdot})^2 + \sum_i T_i(\bar y_{i\cdot} - \bar y_{\cdot\cdot})^2\). On a balanced panel the weights are equal, and the three values agree with `linearmodels`' `rsquared_within`, `rsquared_between` and `rsquared_overall` for the one-way model with the classical covariance. On an unbalanced panel `r_squared_within` and `r_squared_overall` still agree with `linearmodels` when it uses `small_sample=True` (so that the variance components agree), but its `rsquared_between` does not weight the entity means. [FE](fe.md#fit-statistics)'s `r_squared_between` is a different statistic: uncentered, without an intercept and without weights. With no slope coefficient the three values are 0. `r_squared_between` can be negative.
+whose denominator is the between part of \(\sum_{i,t}(y_{it} - \bar y_{\cdot\cdot})^2 = \sum_{i,t}(y_{it} - \bar y_{i\cdot})^2 + \sum_i T_i(\bar y_{i\cdot} - \bar y_{\cdot\cdot})^2\). On a balanced panel the weights are equal, and the three values agree with `linearmodels`' `rsquared_within`, `rsquared_between` and `rsquared_overall` for the one-way model with the classical covariance. On an unbalanced panel `r_squared_within` and `r_squared_overall` still agree with `linearmodels` when it uses `small_sample=True` (so that the variance components agree), but its `rsquared_between` does not weight the entity means. [FE](fe.md#fit-statistics)'s `r_squared_between` is a different statistic: uncentered, without an intercept and without weights. With no slope coefficient ([model without regressors](#model-without-regressors)) the three values are reported as 0 by convention; on an unbalanced panel the between and overall formulas above can give negative values there, because \(\hat\beta_0\) differs from the mean of all observations. With regressors, `r_squared_between` can be negative.
 
 ## Time-invariant regressors and correlated random effects
 
@@ -129,3 +129,26 @@ where \(\hat\delta\) are the estimated coefficients of the tested columns of \(\
 - The covariance follows `cov_type`, so `"cluster"` gives the cluster-robust Hausman test, and the default `"classical"` gives the classical version, which assumes that RE is fully efficient under the null. The small-sample factors are those of the RE standard errors, with \(K\) the number of regressors of the auxiliary regression (the constant, \(X^*\) and the tested columns of \(\tilde X\), up to \(2k+1\)) instead of \(k+1\). `"dk"` rests on large-\(T\) asymptotics and may be distorted for a short panel.
 - Only time-varying regressors are tested. A column of \(\tilde X\) is left out of the test, and not counted in `hausman_df`, when it cannot be identified. This happens in two cases: its transformed counterpart in \(X^*\) differs from it only by a constant (for example a regressor that varies only over time on a balanced panel), or the entity mean of the regressor is also a regressor (in the two-way model, both its entity mean and its time mean).
 - The auxiliary regression has up to \(2k\) slope coefficients, so `cov_type="cluster"` needs more than that many clusters, and `"dk"` needs more periods than the slope coefficients. If the regression cannot be computed, `fit()` raises an error instead of returning `None`; use `cov_type="classical"` or more clusters.
+
+## Model without regressors
+
+With `REOptions(null_model=True)` and `x=[]` the model has only the intercept and the effects,
+
+\[
+y_{it} = \beta_0 + u_i + \varepsilon_{it} \quad \text{(one-way)}, \qquad
+y_{it} = \beta_0 + u_i + \lambda_t + \varepsilon_{it} \quad \text{(two-way)},
+\]
+
+and it is estimated by the formulas above with no slope coefficients. For one-way effects `icc` is the intraclass correlation
+
+\[
+\hat\rho = \frac{\hat\sigma_u^2}{\hat\sigma_u^2 + \hat\sigma_\varepsilon^2},
+\]
+
+which is 0 when \(\hat\sigma_u^2\) is set to 0. It is `None` for two-way effects, where more than one share of the variance can be called an intraclass correlation (compute the one you need from `sigma2_u`, `sigma2_lambda` and `sigma2_eps`), and for models with regressors.
+
+On a balanced one-way panel with \(N\) entities and \(T\) periods, `"swamy_arora"` is the ANOVA estimator: \(\hat\sigma_\varepsilon^2 = \mathrm{MSW}\) and \(\hat\sigma_u^2 = \max(0, (\mathrm{MSB} - \mathrm{MSW})/T)\), where MSB and MSW are the between-entity and within-entity mean squares. When \(\hat\sigma_u^2 > 0\) these equal the restricted maximum likelihood (REML) estimates.
+
+With one-way or two-way effects, `"wallace_hussain"` and `"amemiya"` give the same values as each other in this model. On unbalanced panels `"swamy_arora"` gives those values too, and the moment estimators generally differ from REML and maximum likelihood. On balanced panels `"wallace_hussain"` and `"amemiya"` differ from `"swamy_arora"`: they divide the between sum of squares by \(N\) instead of \(N - 1\) (for the time effect, by \(T\) instead of \(T - 1\)), so their estimates of the effect variances are smaller unless both estimates are 0. On a balanced one-way panel they equal the maximum likelihood estimates when \(\hat\sigma_u^2 > 0\).
+
+The only coefficient is the intercept, so there is no overall F test and no Hausman test, and the three panel R² are [reported as 0](#fit-statistics). Groups with a single observation (entities, or periods in a two-way model) are rejected, as with regressors.

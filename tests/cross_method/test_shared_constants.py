@@ -84,6 +84,7 @@ from benchmark.panel import (
     fe_multi_way_cases,
     re_cases,
     re_gls_cases,
+    re_null_model_cases,
     re_residuals_cases,
     re_statsmodels_cluster_cases,
     re_time_invariant_cases,
@@ -371,6 +372,18 @@ PINNED_LISTS = {
     "re.WAGEPAN_DATASETS": (
         re_cases.WAGEPAN_DATASETS,
         ["wagepan", "wagepan_unbalanced", "wagepan_time_invariant"],
+    ),
+    "re_null_model.COV_TYPES": (re_null_model_cases.COV_TYPES, SIX),
+    "re_null_model.CASES": (
+        [c.name for c in re_null_model_cases.CASES],
+        [
+            "balanced",
+            "small_unbalanced",
+            "high_variance_unbalanced",
+            "zero_entity_variance",
+            "zero_entity_variance_unbalanced",
+            "wagepan",
+        ],
     ),
     "re_two_way.COV_TYPES": (re_two_way_cases.COV_TYPES, SIX),
     "re_two_way.VARIANCE_METHODS": (

@@ -131,9 +131,9 @@ A call is checked in a fixed order, the same for every method, and the **first**
 
 1. **Argument types.** A wrong type raises `TypeError` (see [Wrong argument types](#wrong-argument-types)), before anything else.
 2. **Option values.** An unknown string for `estimator`, `cov_type`, `gmm_type`, `gmm_weight_type`, `solver`, `variance_method` or `dk_kernel`, checked in this order (a method without the option skips it). An unknown value is reported even if the option would not be used, for example `gmm_type="bogus"` with `estimator="2sls"`.
-3. **Option combinations.** An option that the chosen `cov_type` or estimator does not use (for example `cluster` with `cov_type="classical"`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, `dk_time` with `cov_type="dk"`, or `cluster` with `cov_type="cluster"`). In IV and FEIV the options that `cov_type` requires come before the ones that `gmm_weight_type` requires. The last checks of this step reject, in FE, FEIV and RE, a finite non-integer `dk_bandwidth` with `"bartlett"` or `"parzen"` (NaN and infinity are reported as out of range in step 8), and then, in IV and FEIV with `windmeijer=True`, a `cov_type` that does not match the weight matrix.
+3. **Option combinations.** An option that would have no effect with the chosen `cov_type`, estimator or columns (for example `cluster` with `cov_type="classical"`, or `null_model=True` in RE with a non-empty `x`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, `dk_time` with `cov_type="dk"`, or `cluster` with `cov_type="cluster"`). In IV and FEIV the options that `cov_type` requires come before the ones that `gmm_weight_type` requires. The last checks of this step reject, in FE, FEIV and RE, a finite non-integer `dk_bandwidth` with `"bartlett"` or `"parzen"` (NaN and infinity are reported as out of range in step 8), and then, in IV and FEIV with `windmeijer=True`, a `cov_type` that does not match the weight matrix.
 4. **The number of columns in `effects`** (FE, FEIV and RE). An empty list, more than five columns in FE or FEIV, or more than two in RE. This comes before the checks of an empty `x` or an empty role in step 5.
-5. **Roles.** In this order: an empty `x`; in IV and FEIV, which take no `x`, an empty `x_endog` and then an empty `instruments` (`x_exog` may be empty); the same column used in two roles (`y`, `weight` in WLS and IV, `effects` and `x`; in IV and FEIV, `x_exog`, `x_endog` and `instruments` take the place of `x`); a column named twice in `x` (in IV and FEIV, in any of `x_exog`, `x_endog` and `instruments`); a column named twice in `effects`; and, for `dk_time`, the roles it may not share. Then, when an intercept is added, `"const"` in `x` (in IV, in any of `x_exog`, `x_endog` and `instruments`).
+5. **Roles.** In this order: an empty `x` (allowed in RE with `null_model=True`); in IV and FEIV, which take no `x`, an empty `x_endog` and then an empty `instruments` (`x_exog` may be empty); the same column used in two roles (`y`, `weight` in WLS and IV, `effects` and `x`; in IV and FEIV, `x_exog`, `x_endog` and `instruments` take the place of `x`); a column named twice in `x` (in IV and FEIV, in any of `x_exog`, `x_endog` and `instruments`); a column named twice in `effects`; and, for `dk_time`, the roles it may not share. Then, when an intercept is added, `"const"` in `x` (in IV, in any of `x_exog`, `x_endog` and `instruments`).
 6. **The `y`, `x` and other model columns.** A column that does not exist, has an unsupported dtype, contains missing values, or has a largest absolute value outside the supported range (`COLUMN_MAGNITUDE_OUT_OF_RANGE`). The order is `y`, then `x` (in IV and FEIV, `x_exog`, `x_endog` and `instruments`), then `effects`.
 7. **The columns named by options.** `cluster`, `hac_time` and `dk_time`, with the same checks as in step 6.
 8. **The estimation itself.** Checks of the settings that do not look at the data come first, then the checks that need the sizes of the problem. The order is: `confidence_level`; `max_iter` and then `tol` (in FE, FEIV and RE, the settings of the alternating projections; in IV and FEIV with `estimator="gmm"` and `gmm_type="iterated"`, `gmm_max_iter` and then `gmm_tol` come after them); the values of `y` and the censoring bounds (Logit, Probit, Tobit, OrderedLogit and OrderedProbit; in OrderedLogit and OrderedProbit followed by a column of `x` named like a cutpoint); the number of observations or degrees of freedom; the number of clusters or periods; a constant `y`; and singular matrices. The checks that read the data, such as singleton groups or a column with the same value in every row, keep their own order among the later checks, but never come before a setting. In FE and FEIV, a column with the same value in every row, including a constant `y`, is therefore reported before the degrees of freedom and before the number of clusters or periods. In RE this applies to a constant `y`; a constant column of `x` is treated as a regressor that does not vary over time, and is reported later as a singular matrix. In these models the range of `dk_bandwidth` is checked together with the number of periods.
@@ -149,7 +149,7 @@ Each bullet is a situation that raises a `ValidationError`.
 - A named column does not exist.
 - The same column is used in two roles (for example `y` also in `x`, or the weight column as `y`). A column used as both the weight (WLS, IV) and a regressor is allowed.
 - For the Driscoll-Kraay `dk_time` column only `y` and the first column of `effects` are checked: it may also be one of the regressors, or the same column as the second column of `effects`.
-- `x` is empty, or names a column twice.
+- `x` is empty, or names a column twice. The one model without regressors is RE with `null_model=True`, which requires `x=[]`.
 - In FE, FEIV and RE, `effects` is empty (`ROLE_EMPTY`) or has more columns than the model supports (`EFFECTS_TOO_MANY`: five in FE and FEIV, two in RE), both checked first (step 4); or it names a column twice; or a column of `effects` is also `y` or one of the regressors.
 - With an intercept, `x` contains a column called `"const"`.
 - A column has a dtype that its role does not accept, such as a string, date or categorical column used as a number (see [Accepted data](accepted-data.md#column-types-by-role)).
@@ -174,7 +174,7 @@ Each bullet is a situation that raises a `ValidationError`.
 **Sample size**
 
 - There are not enough observations: `n <= k`.
-- There are no regressors.
+- There are no regressors (except in RE with `null_model=True`).
 - In IV the structural equation is checked first (`n` must exceed its number of coefficients, including the intercept), then the first stage (`n` must exceed the number of instruments including the intercept and the exogenous regressors).
 - At `n` equal to that number the first stage fits perfectly and the 2SLS estimate equals OLS; below it the instruments are singular.
 
@@ -184,7 +184,7 @@ Each bullet is a situation that raises a `ValidationError`.
 - An unknown `cov_type` or other option value.
 - `hac_lags` is outside `[0, n)`, including a very large integer.
 - `tol` or `gmm_tol` is not a positive finite number.
-- An option is set that the chosen `cov_type` or estimator does not use.
+- An option is set that would have no effect with the chosen `cov_type`, estimator or columns.
 - `cov_type="hac"` (or IV's `gmm_weight_type="hac"`) without `hac_time`.
 
 **Clustering**
@@ -331,6 +331,8 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 
 - The outcome is constant within every entity.
 - A group with a single observation: a singleton entity or, in a two-way model (two columns in `effects`), a singleton time period (`SINGLETON_GROUP`, with `n_dropped_rows` as in FE).
+- Only one entity, or in a two-way model only one time period: the variance of that effect is not identified (`INSUFFICIENT_OBSERVATIONS`, with `stage` `BETWEEN_REGRESSION_ENTITY` or `BETWEEN_REGRESSION_TIME`, for every `variance_method`). The singleton check comes first: in a two-way model with one entity, a period with a single row is reported as `SINGLETON_GROUP` (and likewise for an entity when there is one period).
+- `x=[]` without `null_model=True` (`ROLE_EMPTY`), or `null_model=True` with a non-empty `x` (`OPTION_UNUSED`).
 - `y` has the same value in every row (`OUTCOME_CONSTANT`).
 - A two-way model on an unbalanced panel whose effect with fewer levels has more than 3,000 of them (`TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE`).
 - `max_iter` or `tol` out of range. On an unbalanced two-way panel, removing the effects may also fail to converge (`ABSORPTION_NOT_CONVERGED`, a `ComputationError`), and an effect variance may be too large for the GLS transformation (`TWO_WAY_TRANSFORM_SINGULAR`, a `ComputationError`).
@@ -342,6 +344,7 @@ Not an error: unlike FE, RE accepts a time-invariant regressor, and a regressor 
 **FE, FEIV, RE**
 
 - `cov_type="dk"` without `dk_time` (neither borrows a column of `effects` for it), with an unknown `dk_kernel`, with an invalid `dk_bandwidth` (outside 0 to the number of periods minus 1, or not a whole number with the Bartlett or Parzen kernel), or with a degenerate two-period structure.
+- `cov_type="dk"` with fewer than two distinct `dk_time` periods (`DK_PERIODS_TOO_FEW`).
 - `cov_type="dk"` with no more distinct `dk_time` periods `T` than slope coefficients (`DK_PERIODS_NOT_ABOVE_COEFFICIENTS`). The period scores sum to zero, so the Driscoll-Kraay covariance of the slopes has rank at most `T - 1` for every kernel and bandwidth. It is singular when `T` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined.
 - `cov_type="cluster"` with two clusters in which every entity (and, with two-way effects, every period) is observed exactly once in each: the covariance is identically zero (`CLUSTER_TWO_GROUPS_DEGENERATE`).
 

@@ -2,7 +2,7 @@
 
 **RE**: **Usage** · [Options and results](../api/re.md) · [Definitions](../methods/re.md)
 
-`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects (two columns in `effects`), on balanced or unbalanced panels. The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`.
+`RE` estimates a random effects (GLS) panel regression: entity effects (one column in `effects`), or entity and time effects (two columns in `effects`), on balanced or unbalanced panels. The variance components are estimated by Swamy-Arora by default; `REOptions(variance_method="wallace_hussain")` or `"amemiya"` selects the other estimators. Unlike FE, RE has an intercept, and a Hausman test comparing against the equivalent FE specification is computed automatically as part of `fit()`. It can also fit a model without regressors, for the [intraclass correlation](#model-without-regressors-the-intraclass-correlation).
 
 ```python
 import polars as pl
@@ -103,6 +103,25 @@ Choose [FE](fe.md) when the entity effects (or the time effects in a two-way mod
 ## Covariance matrix of the coefficients
 
 `result.cov_params` is the covariance matrix of the coefficients under your `cov_type`. The constant `"const"` comes first. See [OLS: covariance matrix of the coefficients](ols.md#covariance-matrix-of-the-coefficients) for its layout and for an example that builds a standard error from it.
+
+## Model without regressors: the intraclass correlation
+
+To ask how much of the variation in `y` lies between entities, fit RE without regressors, the "null" or "unconditional" model of multilevel analysis. Pass `x=[]` together with `REOptions(null_model=True)`. The option is required so that a list of regressors that ends up empty by mistake raises an error instead of being fitted.
+
+```python
+null = RE(
+    panel,
+    y="y",
+    x=[],
+    effects=["firm"],
+    options=REOptions(null_model=True),
+).fit()
+print(null.icc, null.sigma2_u, null.sigma2_eps)
+```
+
+`icc` is the intraclass correlation `sigma2_u / (sigma2_u + sigma2_eps)`, defined for one-way effects (it is `None` for two-way effects and for models with regressors). For example, an `icc` of 0.3 means that an estimated 30% of the variance of `y` is between firms and the rest is within firms; 0 means that no variance between firms is detected. The only coefficient is `"const"`, so `f_statistic` and `hausman_statistic` (with their p-values and degrees of freedom) are `None` and the three panel R² are reported as 0.
+
+The variance components come from the moment estimators of `variance_method`, not from REML or maximum likelihood, so they generally differ from the estimates of mixed-model software (some coincide on balanced panels, see [Definitions: RE](../methods/re.md#model-without-regressors)). `log_likelihood`, `aic` and `bic` are computed from the regression on the transformed data and should not be compared with theirs, on balanced panels either. Groups with a single observation (entities, or periods in a two-way model) are rejected, as in every RE model.
 
 ## See also
 

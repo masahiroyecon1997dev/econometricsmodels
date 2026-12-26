@@ -317,7 +317,7 @@ fn validate_effects(model: PanelModel, effects: &[String]) -> PyResult<()> {
 /// 次の順に検査し、最初の違反で返す。
 ///
 /// 1. `effects`の列数（空→`ROLE_EMPTY`、上限（FE=5、RE=2）超→`EFFECTS_TOO_MANY`。[`validate_effects`]）
-/// 2. `x`が空でない
+/// 2. `x`が空でない（`allow_empty_x`が`true`なら検査しない。REの`null_model=True`だけが指定する）
 /// 3. `y`・`effects`・`x`の間に同じ列が無い
 /// 4. `x`の内部に重複が無い
 /// 5. `effects`の内部に重複が無い
@@ -336,11 +336,13 @@ pub(crate) fn validate_panel_roles(
     x: &[String],
     effects: &[String],
     dk_time: Option<&str>,
+    allow_empty_x: bool,
 ) -> PyResult<()> {
     // `effects`の列数（空・上限超過）を先に見る。
     validate_effects(model, effects)?;
-    // `x`が空リストであることを許容しない（`x=[]`は他手法と同じく`validate_role_non_empty`で拒否）。
-    validate_role_non_empty("x", x)?;
+    if !allow_empty_x {
+        validate_role_non_empty("x", x)?;
+    }
     validate_no_duplicate_roles(&[
         ("y", RoleValue::Single(y)),
         ("effects", RoleValue::Multi(effects)),
@@ -702,7 +704,7 @@ mod tests {
     /// `validate_panel_roles`がFE/REとも`ok`どおりの結果になることを確かめる。
     fn assert_roles(y: &str, x: &[&str], effects: &[&str], dk_time: Option<&str>, ok: bool) {
         for model in [PanelModel::Fe, PanelModel::Re] {
-            let result = validate_panel_roles(model, y, &names(x), &names(effects), dk_time);
+            let result = validate_panel_roles(model, y, &names(x), &names(effects), dk_time, false);
             assert_eq!(
                 result.is_ok(),
                 ok,
@@ -715,6 +717,18 @@ mod tests {
     fn validate_panel_roles_rejects_empty_x() {
         // 固定効果・ランダム効果のみのモデル（`x=[]`）は拒否する。
         assert_roles("y", &[], &["id"], None, false);
+    }
+
+    #[test]
+    fn validate_panel_roles_accepts_empty_x_only_when_allowed_and_keeps_the_other_checks() {
+        let check = |y: &str, effects: &[&str]| {
+            validate_panel_roles(PanelModel::Re, y, &[], &names(effects), None, true)
+        };
+        assert!(check("y", &["id"]).is_ok());
+        assert!(check("y", &["id", "t"]).is_ok());
+        assert!(check("y", &[]).is_err());
+        assert!(check("id", &["id"]).is_err());
+        assert!(check("y", &["id", "id"]).is_err());
     }
 
     #[test]

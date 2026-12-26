@@ -33,13 +33,12 @@
 //! REも`hc0`を**サポートしない**（`ReCovType` enumから除外済み、FEと同じ理由・同じ
 //! `hc0`専用エラーメッセージ）。
 //!
-//! ## `x`の空リストを許容しない
+//! ## `x`の空リストは`null_model=True`のときだけ
 //!
-//! FEと同じ`validate_role_non_empty`を適用し、`x=[]`を拒否する。REで`x=[]`は
-//! 「分散成分（ICC）のみを推定するnullモデル」として単独で意味を持つ標準的なユースケース
-//! （パネル・混合モデル分析の"null model"）だが、`panel-common.md`にこの点の明示的な
-//! 決定が無いため、他手法（OLS/WLS/Logit/Probit/IV/FE）と一貫させて拒否する。
-//! nullモデル・ICC推定のサポートは別途検討する。
+//! `x=[]`は切片だけのモデル（分散成分と級内相関を推定するnullモデル）になる。組み立てた`x`が
+//! 意図せず空になったときに黙って推定しないよう、`REOptions.null_model`を指定したときだけ受け付け、
+//! 指定が無ければ他手法と同じく`ROLE_EMPTY`。`null_model=True`で`x`が空でなければ指定が使われない
+//! ので`OPTION_UNUSED`。
 
 use std::collections::BTreeMap;
 
@@ -62,9 +61,10 @@ use crate::shared::column_extraction::{
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_opt_float,
-    extract_strict_opt_text, extract_strict_text, parse_choice,
+    extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_column,
+    extract_strict_opt_float, extract_strict_opt_text, extract_strict_text, parse_choice,
 };
+use crate::shared::validation::reject_unused_option;
 
 /// Estimation options for RE (random effects panel regression).
 ///
@@ -76,6 +76,7 @@ use crate::shared::option_values::{
 ///   `"dk"` also `dk_time` (required), `dk_bandwidth` and `dk_kernel`.
 /// - Variance components: `variance_method`.
 /// - Two-way effects on an unbalanced panel: `tol` and `max_iter`.
+/// - Model without regressors: `null_model`.
 /// - Confidence intervals: `confidence_level`.
 // 各フィールドの意味・既定値の根拠は`docs/spec/panel-common.md`・`docs/spec/re-spec.md`。
 // module/from_py_objectの理由は`OLSOptions`と同じ（`engine_pybind/src/linear/ols/options.rs`参照）。
@@ -169,6 +170,20 @@ pub struct REOptions {
     /// many passes; if the limit is reached, `ComputationError` is raised.
     #[pyo3(get)]
     pub max_iter: i64,
+
+    /// Fit the model without regressors, `y = const + u + e` (plus a time effect with two-way
+    /// effects): the "null" or "unconditional" model of multilevel analysis, used to decompose
+    /// the variance of `y`. `null_model=True` and `x=[]` must be given together: either one
+    /// without the other raises `ValidationError`, so that a list of regressors that ends up
+    /// empty by mistake is reported. With one-way effects `REResults.icc` gives the intraclass
+    /// correlation. The variance components are estimated by the `variance_method` moment
+    /// estimators, not by REML or maximum likelihood, so they generally differ from those of
+    /// mixed-model software. On balanced panels some of them coincide when the estimated effect
+    /// variances are positive: "swamy_arora" is the ANOVA estimator and equals REML, and on a
+    /// one-way panel "wallace_hussain" and "amemiya" equal maximum likelihood. Groups with a
+    /// single observation are rejected as in any other RE model. Defaults to `False`.
+    #[pyo3(get)]
+    pub null_model: bool,
 }
 
 crate::shared::pickle::impl_pickle_state!(REOptions {
@@ -181,6 +196,7 @@ crate::shared::pickle::impl_pickle_state!(REOptions {
     variance_method,
     tol,
     max_iter,
+    null_model,
 });
 
 impl REOptions {
@@ -209,6 +225,7 @@ impl REOptions {
         variance_method = "swamy_arora".to_string(),
         tol = None,
         max_iter = 10000,
+        null_model = false,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -226,6 +243,7 @@ impl REOptions {
         variance_method: String,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
+        #[pyo3(from_py_with = crate::shared::option_values::null_model_arg)] null_model: bool,
     ) -> Self {
         Self {
             cov_type,
@@ -237,6 +255,7 @@ impl REOptions {
             variance_method,
             tol: tol.unwrap_or_else(|| FeAbsorption::default().tol),
             max_iter,
+            null_model,
         }
     }
 
@@ -249,6 +268,12 @@ impl REOptions {
     #[setter]
     fn set_max_iter(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.max_iter = extract_strict_int(value, "max_iter")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_null_model(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.null_model = extract_strict_bool(value, "null_model")?;
         Ok(())
     }
 
@@ -297,7 +322,8 @@ impl REOptions {
     fn __repr__(&self) -> String {
         format!(
             "REOptions(cov_type={}, confidence_level={}, cluster={}, dk_time={}, \
-             dk_bandwidth={}, dk_kernel={}, variance_method={}, tol={}, max_iter={})",
+             dk_bandwidth={}, dk_kernel={}, variance_method={}, tol={}, max_iter={}, \
+             null_model={})",
             self.cov_type.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
@@ -306,7 +332,8 @@ impl REOptions {
             self.dk_kernel.py_repr(),
             self.variance_method.py_repr(),
             self.tol.py_repr(),
-            self.max_iter.py_repr()
+            self.max_iter.py_repr(),
+            self.null_model.py_repr()
         )
     }
 }
@@ -319,8 +346,8 @@ impl REOptions {
 ///
 /// The Hausman test (`hausman_statistic` / `hausman_p_value` / `hausman_df`) is computed
 /// automatically inside `fit()` and included directly here (RE has no separate
-/// diagnostic method). All three are `None` when there is no regressor left to test: every
-/// regressor is time-invariant, or varies only over time on a balanced panel, or the
+/// diagnostic method). All three are `None` when there is no regressor left to test: there are
+/// no regressors (`REOptions.null_model`), every regressor is time-invariant, or varies only over time on a balanced panel, or the
 /// within-transformed copy of every time-varying regressor is aliased (its entity or time mean
 /// is also a regressor, as in a correlated-random-effects specification); for two-way effects,
 /// also when every regressor varies in at most one dimension. If the comparison cannot be
@@ -399,6 +426,13 @@ pub struct REResult {
     /// estimate is raised to 0); `None` for one-way.
     #[pyo3(get)]
     pub sigma2_lambda: Option<f64>,
+    /// Intraclass correlation, `σ_u² / (σ_u² + σ_ε²)`: the share of the variance of `y` that
+    /// is between entities. Defined only for a one-way model without regressors
+    /// (`REOptions.null_model` with one column in `effects`), and computed from the
+    /// `variance_method` estimates (0 when `σ_u²` is 0). `None` for two-way effects and for
+    /// models with regressors.
+    #[pyo3(get)]
+    pub icc: Option<f64>,
     /// Quasi-demeaning weight of each entity (each level of the first `effects` column),
     /// `θ_i = 1 - sqrt(σ_ε² / (T_i * σ_u² + σ_ε²))` with `T_i` the number of observations of
     /// the entity (0 when `σ_u²` is 0). In a one-way model the data are transformed as
@@ -461,14 +495,17 @@ pub struct REResult {
     #[pyo3(get)]
     pub bic: f64,
     /// Within R² (entity-demeaned, or demeaned by entity and time for two-way effects);
-    /// `0.0` when no regressor varies after demeaning.
+    /// `0.0` when no regressor varies after demeaning (including a model without
+    /// regressors).
     #[pyo3(get)]
     pub r_squared_within: f64,
     /// Between R² (entity means, with the intercept, each entity weighted by its number of
     /// observations; the total sum of squares is taken around the mean of all observations).
+    /// `0.0` in a model without regressors.
     #[pyo3(get)]
     pub r_squared_between: f64,
-    /// Overall R² (untransformed variables, with the intercept).
+    /// Overall R² (untransformed variables, with the intercept); `0.0` in a model without
+    /// regressors.
     #[pyo3(get)]
     pub r_squared_overall: f64,
     /// Regression-based Hausman test statistic (chi-squared version, Wald test that the
@@ -518,6 +555,7 @@ crate::shared::pickle::impl_pickle_state!(REResult {
     sigma2_eps,
     sigma2_u,
     sigma2_lambda,
+    icc,
     theta_entity,
     theta_time,
     cov_type,
@@ -675,8 +713,8 @@ pub(crate) struct BuiltReInput {
 /// （`"dk"`以外で指定された場合は`ValidationError`）。
 ///
 /// # Errors
-/// - `x`が空リストの場合は`ValidationError`（モジュールdoc「`x`の空リストを許容しない」
-///   参照）。`y`/`effects`/`dk_time`/`x`間の重複・`x`・`effects`内部の重複も同じく`validation.rs`の
+/// - `x`が空リストで`null_model`でない場合、`null_model`なのに`x`が空でない場合は
+///   `ValidationError`（モジュールdoc「`x`の空リストは`null_model=True`のときだけ」参照）。`y`/`effects`/`dk_time`/`x`間の重複・`x`・`effects`内部の重複も同じく`validation.rs`の
 ///   責務で`ValidationError`
 /// - 列の抽出時に発覚する問題（列が存在しない、数値/文字列型にキャストできない、
 ///   欠損値・NaN・無限大を含む等）は`column_extraction`の責務で`ValidationError`
@@ -697,6 +735,7 @@ pub(crate) fn build_re_input(
     let cov_kind = parse_panel_cov_kind(&options.cov_type, PanelModel::Re)?;
     let variance_method = parse_variance_method(&options.variance_method)?;
     let dk_kernel = parse_dk_kernel(options.dk_kernel.as_deref())?;
+    reject_unused_option("null_model", options.null_model, x.is_empty(), "x=[]")?;
     check_panel_cov_options(
         cov_kind,
         options.cluster.as_deref(),
@@ -707,7 +746,14 @@ pub(crate) fn build_re_input(
     )?;
 
     // `effects`の列数・`x`が空（モジュールdoc参照）・列の役割の重複・`dk_time`の役割を検査する。
-    validate_panel_roles(PanelModel::Re, &y, &x, &effects, options.dk_time.as_deref())?;
+    validate_panel_roles(
+        PanelModel::Re,
+        &y,
+        &x,
+        &effects,
+        options.dk_time.as_deref(),
+        options.null_model,
+    )?;
 
     // ── y/x/effects列の抽出 ─────────────────────────────────────────────
     let y_slice = extract_f64_column(df, &y, ColumnSource::new("y", "data"))?;
@@ -837,6 +883,7 @@ fn fit_frame(
         sigma2_eps: estimator.sigma2_eps(),
         sigma2_u: estimator.sigma2_u(),
         sigma2_lambda: estimator.sigma2_lambda(),
+        icc: estimator.icc(),
         theta_entity: estimator
             .input()
             .entity_labels()
@@ -898,6 +945,7 @@ mod tests {
             "swamy_arora".to_string(),
             None,
             10000,
+            false,
         )
     }
 
@@ -1018,6 +1066,21 @@ mod tests {
         );
 
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn build_re_input_accepts_empty_x_only_with_null_model() {
+        let df = well_formed_df();
+        let mut options = default_options();
+        options.null_model = true;
+        let build = |x: Vec<String>, options: &REOptions| {
+            build_re_input(&df, "y".to_string(), x, vec!["id".to_string()], options)
+        };
+
+        let BuiltReInput { input, .. } = build(vec![], &options).unwrap();
+        assert!(input.x_names().is_empty());
+        assert_eq!(input.nobs(), 6);
+        assert!(build(vec!["x1".to_string()], &options).is_err());
     }
 
     #[test]

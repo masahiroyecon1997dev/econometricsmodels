@@ -32,6 +32,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   | `variance_method` | `str` | `"swamy_arora"` | 分散成分の推定法: `"swamy_arora"`（既定、3.1節）/ `"wallace_hussain"` / `"amemiya"`（3.1.2節。`plm`の`random.method`の`swar`・`walhus`・`amemiya`）。大小無視。1-way・2-wayとも指定でき、末尾に置く（先頭5個の並びは`FEOptions`と同じ。引数はキーワード専用）。未知の値は`ValidationError` |
   | `tol` | `float \| None` | `None`（`1e-12`） | 不均衡の2-wayで、分散成分のwithin回帰が使う交互射影の打ち切り（`FEOptions.tol`と同じ意味・既定値・検査）。バランスと1-wayは閉形式で使わないが、値の範囲は常に検査する |
   | `max_iter` | `int` | `10000` | 交互射影の最大反復数（1〜10,000）。超えると`ABSORPTION_NOT_CONVERGED`（`stage`は`VARIANCE_COMPONENT_WITHIN_REGRESSION`）。`FEOptions.max_iter`と同じ |
+  | `null_model` | `bool` | `False` | 説明変数の無いモデル。`x=[]`が必須で、`x=[]`にはこの指定が必須（下の「`x=[]`は`null_model=True`のときだけ受け付ける」） |
 
 - **`variance_method`の名前と値**: `cov_type`と取り違えず、`plm`の`random.method`と同じ語を使う。値は省略しない
   小文字のスネークケース。1-way・2-wayの片方だけに付けると非対称になるため両方に付ける。
@@ -42,11 +43,18 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   エンジンでは`ReInput.time`が2-wayの時間次元、DKの時点列は`ReCovType::Dk { time }`（必須の
   `TimeKeys`）で別に渡す（FEの`FeCovType::Dk.time`と同じ）。`effects`の列は`y`・`x`と重複できず、
   `effects`内でも重複できない。
-- **`x`は空リストを許容しない**: `x=[]`は「説明変数を一切投入しない、分散成分（σ_ε²・
-  σ_u²、ICC）のみを推定するnullモデル」として単独で意味を持つ標準的なユースケース
-  （マルチレベルモデルの"null model"）だが、他手法（FE・OLS/WLS/Logit/Probit/IV）
-  との一貫性を優先し`validate_role_non_empty`で拒否する。nullモデル・ICC推定のサポート自体は
-  別途検討中（5章参照）。
+- **個体（2-wayは時点も）が1つだけの入力は全推定法で拒否する**: その効果の分散は識別できない。Swamy-Arora
+  はbetween回帰の単位数の検査が拒否するが、Wallace-Hussain・Amemiyaはbetween回帰を持たず、バランスの形は
+  分散0を、不均衡の2-wayの連立は丸め誤差だけの行を解いた値を返すので、明示的に検査する
+  （`ensure_effect_variances_identified`）。エラーはSwamy-Aroraと同じ（`INSUFFICIENT_OBSERVATIONS`、
+  `stage`はbetween回帰）にして、推定法でエラーが変わらないようにする。
+- **`x=[]`は`null_model=True`のときだけ受け付ける**: `x=[]`は分散成分と級内相関を推定するnullモデル
+  （マルチレベル分析の"null model"）になる。指定なしで受け付けると、スクリプトで組み立てた`x`が意図せず
+  空になったときに定数項だけの結果が黙って返り、`x=[]`を拒否する他の手法とも挙動が食い違うので、
+  `REOptions.null_model`を明示させる。指定なしの`x=[]`は他の手法と同じ`ROLE_EMPTY`、指定ありで`x`が
+  空でなければ`OPTION_UNUSED`（条件は`x=[]`）。名前を`icc`にしないのは、級内相関は説明変数があっても
+  考えられる量（条件付き）で、`x`を空にする指定だと伝わらないため。engineの`ReInput`は`k = 0`を
+  受け付ける（指定の検査はバインディングだけが持つ）。
 - **1-way REも2-way REも不均衡パネルをサポートする**（重複した（個体, 時点）の行も受け付ける。FEの2-wayと同じ扱い）。
   2-wayは`covers_every_combination`（`n == N×T`で全組合せが1行ずつ）で分け、バランスは3つの重みの閉形式、
   それ以外は対称平方根による変換（3.2節）。検証の順序は、singleton検出（個体・時点）→水準の少ない方の次元の上限
@@ -80,6 +88,8 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
 - **`hausman_*`・`r_squared_*`は1-way・2-wayとも計算される**（3.6・3.7節）。`hausman_*`が`None`に
   なるのは、検定できる傾き係数が無いとき（1-wayは時間変化のある列が無い、2-wayは2-way within変換後に
   分散のある列が無い、または残りがすべて識別できない列）だけ。
+- **`icc`**: `σ_u² / (σ_u² + σ_ε²)`。説明変数の無い1-wayだけ値を持つ（定義が1つに定まる場合に限る）。
+  `σ_u²`を0に切り上げた場合は0。`σ_ε² > 0`は、個体内で`y`が一定の入力を内部FEの分散ゼロの検査が拒否することで保証される。
 - **`variance_method`**: 実際に使った推定法（正規化した小文字の`str`。`sigma2_*`・θが、どの推定法の値かを示す）。
 - **分散成分と準偏差変換の重み**: `sigma2_eps`（σ_ε²）・`sigma2_u`（σ_u²、負の推定値は0に切り上げた値）は1-way・
   2-wayとも`float`。`sigma2_lambda`（σ_λ²、同じく0に切り上げ）は2-wayのみで1-wayは`None`。重みは1-way・
@@ -681,9 +691,10 @@ FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類�
 
 ## 5. 未実装・未対応
 
-- **nullモデル・ICC推定のサポート**（`x=[]`、検討中）: 分散成分のみを推定する
-  マルチレベルモデルの標準的なユースケースだが、v1は他手法との一貫性を優先し`x`の空リストを
-  拒否している。
+- **nullモデルの観測数1の群**: 内部のFE推定を使うため、`x=[]`でも`SingletonGroup`になる。混合モデルの
+  ソフトウェアは観測数1の群を受け付けるので、受け付けるには分散成分の推定を内部FEから切り離す必要がある。
+- **説明変数がある場合・2-wayの級内相関**: `icc`は`None`。条件付きの級内相関や、時点の分散を含めた割合は
+  定義が複数ある（`sigma2_*`から計算できる）。
 - **不均衡の2-wayの未確認事項**: Wansbeek and Kapteyn (1989)の推定量との対応。分散比が`1e14`を超えて
   `TWO_WAY_TRANSFORM_SINGULAR`になる手前の領域の精度（小さいパネルで`1e14`までは2-way FEに理論どおり近づくことを
   確認済み）。非連結パネルの分散成分の期待値が不偏でないこと（`N + T - 1`の選択、3.1.3節）。分散成分の内部FEと

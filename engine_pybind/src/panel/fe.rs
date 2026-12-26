@@ -719,7 +719,14 @@ pub(crate) fn build_fe_input(
     )?;
 
     // `effects`の列数・`x`が空（モジュールdoc参照）・列の役割の重複・`dk_time`の役割を検査する。
-    validate_panel_roles(PanelModel::Fe, &y, &x, &effects, options.dk_time.as_deref())?;
+    validate_panel_roles(
+        PanelModel::Fe,
+        &y,
+        &x,
+        &effects,
+        options.dk_time.as_deref(),
+        false,
+    )?;
 
     // ── y/x/effects列の抽出 ─────────────────────────────────────────────
     let y_slice = extract_f64_column(df, &y, ColumnSource::new("y", "data"))?;

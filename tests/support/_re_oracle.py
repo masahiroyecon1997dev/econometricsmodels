@@ -21,7 +21,8 @@
 にし、分散成分は二乗和の期待値を観測数×観測数の行列で直接書いて解く。
 
 `sigma2`を与えると、分散成分をその値に固定する（plmの推定値を与えてplmと比べるため）。
-返す辞書のキーは本実装の`REResults`の統計量名に合わせてある。
+返す辞書のキーは本実装の`REResults`の統計量名に合わせてある。`x_cols`は空でもよい
+（説明変数の無いモデル。F統計量は`None`、R²は3種とも`0.0`）。
 """
 
 from __future__ import annotations
@@ -150,7 +151,11 @@ class _Panel:
         self, df: pl.DataFrame, x_cols: list[str], entity_col, time_col, y_col
     ):
         self.y = df[y_col].to_numpy()
-        self.x = np.column_stack([df[c].to_numpy() for c in x_cols])
+        self.x = (
+            np.column_stack([df[c].to_numpy() for c in x_cols])
+            if x_cols
+            else np.empty((len(self.y), 0))
+        )
         self.n, self.k = self.x.shape
         self.ecodes = np.unique(
             df[entity_col].to_numpy(), return_inverse=True
@@ -211,7 +216,10 @@ def r_squared(
     between: エンティティ平均に`β0 + x̄'β`を当てはめたR²で、各エンティティを観測数`T_i`で
     重み付けし、TSSは全観測の平均のまわりで取る。
     overall: 元の`y`・`x`に`β0 + x'β`を当てはめた中心化R²。
+    説明変数が無ければ3種とも`0.0`。
     """
+    if not x_cols:
+        return 0.0, 0.0, 0.0
     p = _Panel(df, x_cols, entity_col, time_col, y_col)
     y_w = p.within(p.y, two_way)
     x_w = p.within(p.x, two_way)
@@ -642,7 +650,9 @@ def hand_computed(
     names = ["const", *x_cols]
 
     slopes = beta[1:]
-    f_stat = float(slopes @ np.linalg.solve(cov[1:, 1:], slopes)) / k
+    f_stat = (
+        float(slopes @ np.linalg.solve(cov[1:, 1:], slopes)) / k if k else None
+    )
     log_lik = -0.5 * n * (math.log(2 * math.pi) + math.log(ssr / n) + 1.0)
 
     within, between, overall = r_squared(
@@ -668,9 +678,9 @@ def hand_computed(
             for name, b, s in zip(names, beta, se, strict=True)
         },
         "f_statistic": f_stat,
-        "f_p_value": float(stats.f.sf(f_stat, k, df_inf)),
-        "f_df_num": k,
-        "f_df_denom": df_inf,
+        "f_p_value": float(stats.f.sf(f_stat, k, df_inf)) if k else None,
+        "f_df_num": k if k else None,
+        "f_df_denom": df_inf if k else None,
         # 準偏差変換した回帰の残差（入力の行順）。
         "residuals": [float(v) for v in resid],
         "stat_df": df_inf,

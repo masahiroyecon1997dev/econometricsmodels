@@ -146,6 +146,9 @@ pub struct ReEstimator {
     sigma2_eps: f64,
     sigma2_u: f64,
     sigma2_lambda: Option<f64>,
+    /// 級内相関`σ_u² / (σ_u² + σ_ε²)`。説明変数の無い1-way（null model）だけ`Some`。2-wayは
+    /// 分散の割合が複数定義でき、説明変数があると条件付きの別の量になるので`None`。
+    icc: Option<f64>,
     /// 個体方向の準偏差変換の重み`θ_i = 1 - sqrt(σ_ε² / (T_i σ_u² + σ_ε²))`（エンティティのコード順、
     /// `input.entity_labels()`と同順）。2-wayのバランスパネルでは全個体で`θ₁`になる。不均衡の2-wayでは説明用の値で、変換は再現できない。
     theta_by_entity: Vec<f64>,
@@ -394,6 +397,12 @@ impl ReEstimator {
     /// 1-wayは`None`。
     pub fn sigma2_lambda(&self) -> Option<f64> {
         self.sigma2_lambda
+    }
+
+    /// 級内相関`σ_u² / (σ_u² + σ_ε²)`。説明変数の無い1-way（null model）だけ`Some`で、
+    /// `variance_method`で推定した分散成分から求める。`σ_u²`が0に切り上げられた場合は0。
+    pub fn icc(&self) -> Option<f64> {
+        self.icc
     }
 
     /// 個体方向の重み`θ_i`（`input().entity_labels()`と同じ順）。2-wayでは全個体で`θ₁`。

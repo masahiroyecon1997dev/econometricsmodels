@@ -37,6 +37,7 @@ from econometricsmodels import (
     OrderedProbit,
     Probit,
     ProbitOptions,
+    REOptions,
     Tobit,
     TobitOptions,
     WLSOptions,
@@ -188,6 +189,12 @@ CASES = [
         ("x2", "x1"),
     ),
     Case("re", _fit(RE, _PANEL_ARGS), "y", ("const", "x1", "x2")),
+    Case(
+        "re_null_model",
+        _fit(RE, {**_PANEL_ARGS, "x": []}, REOptions(null_model=True)),
+        "y",
+        ("const",),
+    ),
     Case(
         "fe_two_way",
         _fit(FE, {**_PANEL_ARGS, "effects": _TWO_WAY}),

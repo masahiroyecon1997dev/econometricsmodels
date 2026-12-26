@@ -49,7 +49,8 @@ class RE:
     (`sigma2_u`, `theta_entity`) and the second the time dimension
     (`sigma2_lambda`, `theta_time`). The Hausman test and the panel R²
     (within / between / overall) are available for both one-way and
-    two-way effects; see `REResults`.
+    two-way effects; see `REResults`. A model without regressors has no
+    F test or Hausman test (`None`) and its three R² are 0.
 
     Args:
         data: A polars DataFrame containing the dependent variable,
@@ -58,9 +59,10 @@ class RE:
             options.
         y: Column name of the dependent variable.
         x: List of column names of the independent variables. Must
-            contain at least one column name. A time-invariant
-            regressor (constant over time within every entity) is
-            allowed, unlike in FE.
+            contain at least one column name, except for the model
+            without regressors (`REOptions.null_model`), which takes
+            `x=[]`. A time-invariant regressor (constant over time
+            within every entity) is allowed, unlike in FE.
         effects: List of one or two column names that define the random
             effects. The first is the entity (individual/panel unit)
             identifier; the optional second is the time period,
@@ -104,6 +106,23 @@ class RE:
         ... ).fit()
         >>> two_way.n_groups
         {'id': 4, 't': 3}
+
+        Without regressors, with `null_model=True` and `x=[]`, the
+        variance of `y` is split into the parts between and within
+        entities:
+
+        >>> from econometricsmodels import REOptions
+        >>> null = RE(
+        ...     panel,
+        ...     y="y",
+        ...     x=[],
+        ...     effects=["id"],
+        ...     options=REOptions(null_model=True),
+        ... ).fit()
+        >>> null.param_names
+        ['const']
+        >>> round(null.icc, 3)
+        0.522
     """
 
     def __init__(
@@ -135,13 +154,18 @@ class RE:
             ValidationError: The input or options are invalid. A
                 subclass of `ValueError`. For example:
 
-                - `x` is empty, a column is missing, or a column
-                  contains missing values, NaN or infinity.
+                - `x` is empty without `null_model=True`, or
+                  `null_model=True` is given with a non-empty `x`.
+                - A column is missing, or a column contains missing
+                  values, NaN or infinity.
                 - `effects` is empty or has more than two columns, or
                   `y`, `x` and `effects` overlap, or `dk_time` equals
                   `y` or the first column of `effects`.
                 - There are insufficient observations, or
                   `confidence_level` is out of range.
+                - There is only one entity or, with two-way effects,
+                  only one period (the variance of that effect is not
+                  identified).
                 - `cov_type` is unknown or `"hc0"` (not supported for
                   RE), or `variance_method` is unknown.
                 - `dk_kernel` is unknown.
@@ -226,6 +250,8 @@ class REResults:
       `hausman_statistic`, `hausman_p_value`, `hausman_df`.
     - Variance components: `sigma2_eps`, `sigma2_u`, `sigma2_lambda`
       (two-way only), and `variance_method`.
+    - Intraclass correlation: `icc` (one-way model without regressors
+      only).
     - Quasi-demeaning weights: `theta_entity`, and `theta_time`
       (two-way only; `None` for one-way).
     - Fit: `r_squared_within`, `r_squared_between`,
@@ -451,6 +477,19 @@ class REResults:
         return self._raw.sigma2_lambda
 
     @property
+    def icc(self) -> float | None:
+        """Intraclass correlation, `σ_u² / (σ_u² + σ_ε²)`: the share
+        of the variance of `y` that is between entities.
+
+        Defined only for a one-way model without regressors
+        (`REOptions.null_model` with one column in `effects`), from the
+        `variance_method` estimates `sigma2_u` and `sigma2_eps`; it is
+        0 when σ_u² is 0. `None` for two-way effects and for models
+        with regressors.
+        """
+        return self._raw.icc
+
+    @property
     def theta_entity(self) -> dict[str, float]:
         """Quasi-demeaning weight of each entity (each level of the first
         column of `effects`),
@@ -585,7 +624,8 @@ class REResults:
         entity and time, in full: the partial weights θ of the RE
         estimator are not used. Only the coefficients of regressors that still vary after
         demeaning enter the fitted values, so it is `0.0` when none
-        does (for example every regressor is time-invariant)."""
+        does (for example every regressor is time-invariant, or there
+        are no regressors)."""
         return self._raw.r_squared_within
 
     @property
@@ -597,14 +637,15 @@ class REResults:
         mean of all observations. On an unbalanced panel this weighting
         differs from `linearmodels`, which weights every entity equally.
         `FEResults.r_squared_between` is a different statistic (no
-        intercept, uncentered total sum of squares, unweighted)."""
+        intercept, uncentered total sum of squares, unweighted). `0.0`
+        in a model without regressors."""
         return self._raw.r_squared_between
 
     @property
     def r_squared_overall(self) -> float:
         """Overall R² (based on the untransformed variables, with the
         intercept; the same definition for one-way and two-way
-        effects)."""
+        effects). `0.0` in a model without regressors."""
         return self._raw.r_squared_overall
 
     @property
@@ -625,12 +666,13 @@ class REResults:
         the RE standard errors. The auxiliary
         regression's constant is not quasi-demeaned, as in `plm::phtest`
         (on a balanced panel a quasi-demeaned constant would only be
-        rescaled, so the statistic is the same). `None` when no coefficient can be tested (no
-        regressor varies after the within transformation, or the
-        remaining ones are aliased, for example because the entity
-        mean (for two-way effects, also the time mean) of every
-        time-varying regressor is also a regressor). If the auxiliary
-        regression cannot be computed, `fit()` raises instead."""
+        rescaled, so the statistic is the same). `None` when no coefficient can be tested: there
+        are no regressors; no regressor varies after the within
+        transformation; or the remaining ones are aliased (for example
+        because the entity mean, and for two-way effects also the time
+        mean, of every time-varying regressor is also a regressor). If
+        the auxiliary regression cannot be computed, `fit()` raises
+        instead."""
         return self._raw.hausman_statistic
 
     @property

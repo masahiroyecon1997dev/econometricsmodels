@@ -17,9 +17,8 @@ n_periods=6）は`tests/panel/conftest.py`（FEと共用、RE専用の合成デ�
 
 Note:
     `CLUSTER_REQUIRED`（`cluster`の省略）は
-    `tests/cross_method/test_effects_argument.py`が確認する。`x=[]`が
-    `ValidationError`になる理由は`engine_pybind/src/panel/re.rs`
-    モジュールdoc「`x`の空リストを許容しない」参照。
+    `tests/cross_method/test_effects_argument.py`が確認する。`x=[]`と
+    `REOptions.null_model`のエラーは`test_re_null_model.py`が確認する。
 
     **RE固有の重要な注意（σ_ε²用の内部1-way FE呼び出し vs ハウスマン検定用の
     内部FE呼び出しの違い）**: RE自身の`swamy_arora_variance_components`
@@ -183,13 +182,38 @@ def test_duplicate_within_x_raises(fe_dataset):
         RE(fe_dataset, y="y", x=["x1", "x1"], effects=["entity"]).fit()
 
 
-def test_x_empty_raises(fe_dataset):
-    """`x=[]`は「分散成分（ICC）のみを推定するnullモデル」として単独で意味を
-    持つユースケースだが、他手法との一貫性を優先し拒否する設計判断
-    （`engine_pybind/src/panel/re.rs`モジュールdoc参照）。
-    """
-    with raises_error(ErrorCode.ROLE_EMPTY, argument="x"):
-        RE(fe_dataset, y="y", x=[], effects=["entity"]).fit()
+@pytest.mark.parametrize(
+    "variance_method", ["swamy_arora", "wallace_hussain", "amemiya"]
+)
+@pytest.mark.parametrize(
+    "one_level,effects,stage",
+    [
+        ("entity", ["entity"], "BETWEEN_REGRESSION_ENTITY"),
+        ("entity", ["entity", "time"], "BETWEEN_REGRESSION_ENTITY"),
+        ("time", ["entity", "time"], "BETWEEN_REGRESSION_TIME"),
+    ],
+    ids=["one_entity", "two_way_one_entity", "two_way_one_period"],
+)
+def test_single_entity_or_period_raises(
+    variance_method, one_level, effects, stage
+):
+    """水準が1つの効果の分散は識別できないので、どの推定法でも拒否する。"""
+    levels = ["a", "a", "a", "b", "b", "b", "b", "b", "c", "c"]
+    one = ["o"] * len(levels)
+    df = pl.DataFrame(
+        {
+            "y": [1.0, 2.0, 4.0, 8.0, 9.0, 3.0, 5.0, 4.0, 6.0, 7.0],
+            "x1": [1.0, 3.0, 2.0, 5.0, 4.0, 7.0, 2.0, 6.0, 1.0, 8.0],
+            "entity": one if one_level == "entity" else levels,
+            "time": one if one_level == "time" else levels,
+        }
+    )
+    options = REOptions(variance_method=variance_method)
+
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS, stage=stage, n_obs=1, n_params=1
+    ):
+        RE(df, y="y", x=["x1"], effects=effects, options=options).fit()
 
 
 # ── ValidationError（入力データ: 列の存在・欠損値） ───────────────────

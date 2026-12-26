@@ -359,7 +359,7 @@ METHODS = [
         "re",
         _simple(RE, REOptions),
         _PANEL_ARGS,
-        (*_PANEL_FAULTS, "unknown_variance_method"),
+        (*_PANEL_FAULTS, "unknown_variance_method", "unused_null_model"),
         time_cov_type="dk",
         time_option="dk_time",
     ),
@@ -547,6 +547,12 @@ FAULTS = {
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
             params={"option": "raise_on_non_convergence"},
+        ),
+        Fault(
+            "unused_null_model",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "null_model"},
         ),
         Fault(
             "unused_gmm_weight_type",
@@ -958,6 +964,9 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"solver": "bogus"}
         case "unknown_variance_method":
             return {}, {"variance_method": "bogus"}
+        case "unused_null_model":
+            # `x`が空でないので`null_model`は使われない。
+            return {}, {"null_model": True}
         case "unused_cluster":
             # どの手法も既定は`cluster`列を使わない。
             return {}, {"cluster": "cluster"}
@@ -1118,6 +1127,7 @@ def compose(
     - `gmm_max_iter`/`gmm_tol`の未使用の故障と、`gmm_type="iterated"`を選ぶ故障
       （選ぶと`gmm_max_iter`/`gmm_tol`は使われる）
     - 「`cluster`が無い」故障と、`cluster`を指定する故障
+    - `null_model`の未使用の故障と、`x`を空にする故障（空にすると`null_model`は使われる）
     - `"const"`を別々のロールに入れる故障同士（`"const"`がロール間の重複になる）
     """
     if early in _CONST_FAULTS and late in _CONST_FAULTS:
@@ -1147,6 +1157,11 @@ def compose(
     if (
         early in _UNUSED_WITHOUT_ITERATED
         and l_opts.get("gmm_type") == "iterated"
+    ):
+        return None
+    if (
+        "unused_null_model" in (early, late)
+        and {**e_args, **l_args}.get("x") == []
     ):
         return None
     args = {**method.base_args, **l_args, **e_args}
@@ -1222,7 +1237,7 @@ SAME_RANK_ORDER: dict[str, tuple[tuple[str, ...], ...]] = {
         *_IV_ROLE_ORDER,
     ),
     "fe": (_UNUSED_DK, *_PANEL_ROLE_ORDER),
-    "re": (_UNUSED_DK, *_PANEL_ROLE_ORDER),
+    "re": (("unused_null_model", *_UNUSED_DK), *_PANEL_ROLE_ORDER),
     "feiv": (_UNUSED_DK, *_FE_IV_ROLE_ORDER),
     "feiv_gmm": (
         ("unused_gmm_weight_type", *_UNUSED_GMM_ITER, *_UNUSED_DK),

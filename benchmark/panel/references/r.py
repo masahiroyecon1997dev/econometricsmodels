@@ -114,6 +114,12 @@ _PLM_RE_TWO_WAY_R_SCRIPT = (
 )
 
 
+# 説明変数の無いRE（plm、`random.method = "walhus"`）。
+_PLM_RE_NULL_MODEL_R_SCRIPT = (
+    Path(__file__).resolve().parent / "run_plm_re_null_model.R"
+)
+
+
 def _random_method_env(random_method: str | None) -> dict[str, str] | None:
     """plmの`random.method`を選ぶ環境変数（R側は`PLM_RANDOM_METHOD`、既定`swar`）。"""
     return (
@@ -649,3 +655,46 @@ def run_re_residuals_plm_r(
         extra_args=[entity_col, time_col],
     )
     return [float(v) for v in raw["residuals"]]
+
+
+def run_re_null_model_plm_r(
+    csv_path: Path,
+    y_col: str,
+    cov_type: str,
+    *,
+    entity_col: str,
+    time_col: str,
+    two_way: bool,
+    maxlag: int | None = None,
+) -> dict:
+    """`run_plm_re_null_model.R`を呼び、説明変数の無いRE（`walhus`）の統計量を得る。
+
+    Args:
+        csv_path: データCSV。
+        y_col: 被説明変数の列名。
+        cov_type: classical / hc1 / hc2 / hc3 / cluster / dk。
+        entity_col: エンティティ識別子の列名。
+        time_col: 時点識別子の列名。
+        two_way: 時点効果を加える（`effect = "twoways"`）。
+        maxlag: `cov_type="dk"`のバンド幅（`vcovSCC`の`maxlag`）。
+    """
+    extra = [entity_col, time_col, "twoways" if two_way else "individual"]
+    if cov_type == "dk":
+        if maxlag is None:
+            raise ValueError("maxlag is required for cov_type='dk'")
+        extra.append(str(maxlag))
+    raw = run_r(
+        _PLM_RE_NULL_MODEL_R_SCRIPT,
+        csv_path,
+        f"{y_col} ~ 1",
+        cov_type,
+        extra_args=extra,
+    )
+    scalar_keys = ["sigma2_eps", "sigma2_u"]
+    if two_way:
+        scalar_keys.append("sigma2_lambda")
+    result = normalize_names(
+        raw, stat_key="test_stats", scalar_keys=tuple(scalar_keys)
+    )
+    result["cov_params"] = normalize_cov_params(raw["cov_params"])
+    return result

@@ -3,6 +3,7 @@
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く。
 
 use super::hansen_j::fe_hansen_j;
+use super::windmeijer::{check_applicable, fe_windmeijer_covariance};
 use super::{FeGmmEstimator, FeGmmType};
 use crate::linear::common::LeastSquaresError;
 use crate::panel::common::{
@@ -41,6 +42,7 @@ pub(super) fn fit_fe_gmm<T>(
     cov_type: FeCovType,
     confidence_level: f64,
     absorption: &FeAbsorption,
+    windmeijer: bool,
     consume: impl FnMut(&str, FeEstimator) -> T,
 ) -> Result<(FeGmmEstimator, Vec<T>), PanelError> {
     // faerのグローバル並列度を`Par::Seq`に固定する（`FeEstimator::fit`と同じ理由）。
@@ -57,6 +59,9 @@ pub(super) fn fit_fe_gmm<T>(
     // 共有の反復コアが受け取る型に直して検証する。`FeGmmType`は`Hac`の重みを持たない。
     let shared_type = gmm_type.to_gmm_type();
     shared_type.validate()?;
+    if windmeijer {
+        check_applicable(&gmm_type, &cov_type)?;
+    }
     let weight_type = shared_type.weight_type();
 
     let n = input.nobs();
@@ -177,6 +182,9 @@ pub(super) fn fit_fe_gmm<T>(
         return Err(CommonError::PerfectFit.into());
     }
 
+    // Windmeijer補正は`S`を作った1段階目の残差`ê₁`を使う（`gmm_iterate`は`residuals0`を手放す）。
+    let first_residuals = windmeijer.then(|| residuals0.clone());
+
     // 方式（`gmm_type`）に応じた回数の再推定。
     let GmmIteration {
         beta,
@@ -206,9 +214,17 @@ pub(super) fn fit_fe_gmm<T>(
         }
         .into());
     }
-    // 点推定に使った行列は、以降の共分散・診断では使わない（共分散は`solution`の白色化した`Z̃`から作る）。
+    // 点推定に使った行列は、以降の共分散・診断では使わない（共分散は`solution`の白色化した`Z̃`から作る。
+    // Windmeijer補正だけは`Z`・`X`・`y`を使うので、そのときは共分散の計算まで持つ）。
     // 共分散の計算の前に手放して、ピークメモリを増やさない。
-    drop((z, x, y, ztz));
+    drop(ztz);
+    let windmeijer_inputs = match first_residuals {
+        Some(first) => Some((z, x, y, first)),
+        None => {
+            drop((z, x, y));
+            None
+        }
+    };
 
     // Hansen J過剰識別検定（内生変数が無い・丁度識別のときは検定しない）。`Cluster`以外の`S`は、吸収した
     // 効果の分を`n/(n − neffects)`倍する（`hansen_j.rs`）。
@@ -228,33 +244,84 @@ pub(super) fn fit_fe_gmm<T>(
     let df_resid = n - df_model;
     let residual_values: Vec<f64> = (0..n).map(|i| *residuals.get(i, 0)).collect();
     let groups = input.index().effect_codes();
-    // `Ω̂`は白色化した`Z̃ = Z L⁻ᵀ`から組み立てて、直接`Ω̃ = L⁻¹Ω̂L⁻ᵀ`を得る（`iv::gmm`と同じ。
-    // HC2・HC3のレバレッジ`z_i'(Z'Z)⁻¹z_i`は`Z`の列の線形変換で変わらない）。
-    let z_tilde = solution.z_tilde();
-    // `Z̃'Z̃`は古典的な`Ω̂`にだけ使う（他では作らない。HC2・HC3のレバレッジは`Z̃`のQRから）。
-    let ztz_tilde = if matches!(cov_type, PanelCovType::Classical) {
-        z_tilde.transpose() * z_tilde
-    } else {
-        faer::Mat::zeros(0, 0)
-    };
-    let PanelMoment {
-        omega: omega_tilde,
-        dk_bandwidth_used,
-        n_clusters: cov_n_clusters,
-    } = panel_moment_covariance(
-        &cov_type,
-        &PanelMomentInput {
-            z: z_tilde,
-            ztz: &ztz_tilde,
-            residuals: &residual_values,
-            df_resid,
-            df_model,
-            n_slopes: k,
-            entity_name: input.index().effect_name(PanelDimension::ENTITY),
-            levels: &levels,
-        },
-    )?;
-    let (cov_params, wald_coordinates) = solution.covariance(&omega_tilde);
+    let entity_name = input.index().effect_name(PanelDimension::ENTITY);
+    let (cov_params, wald_coordinates, dk_bandwidth_used, cov_n_clusters) =
+        match (windmeijer_inputs, weight_type) {
+            (Some((z, x, y, first_residuals)), Some(weight_type)) => {
+                // 補正の係数は`Ω̂`の小標本補正と同じ自由度・効果の情報から決める（`ztz`は使わない）。
+                let no_ztz = faer::Mat::zeros(0, 0);
+                let corrected = fe_windmeijer_covariance(
+                    weight_type,
+                    &cov_type,
+                    &PanelMomentInput {
+                        z: &z,
+                        ztz: &no_ztz,
+                        residuals: &residual_values,
+                        df_resid,
+                        df_model,
+                        n_slopes: k,
+                        entity_name,
+                        levels: &levels,
+                    },
+                    weight_cluster_codes,
+                    &z,
+                    &x,
+                    &y,
+                    &first_residuals,
+                    &solution,
+                    &residuals,
+                )?;
+                (
+                    corrected.cov_params,
+                    corrected.wald,
+                    None,
+                    corrected.n_clusters,
+                )
+            }
+            // `check_applicable`が`TwoStep`（`weight_type`が`Some`）を保証するので到達しない
+            // （未補正の分散を黙って返さないための防御的な`Result`。`iv::gmm`と同じ）。
+            (Some(_), None) => {
+                return Err(CommonError::internal(
+                    "the weight of the Windmeijer correction is missing",
+                )
+                .into());
+            }
+            (None, _) => {
+                // `Ω̂`は白色化した`Z̃ = Z L⁻ᵀ`から組み立てて、直接`Ω̃ = L⁻¹Ω̂L⁻ᵀ`を得る（`iv::gmm`と同じ。
+                // HC2・HC3のレバレッジ`z_i'(Z'Z)⁻¹z_i`は`Z`の列の線形変換で変わらない）。
+                let z_tilde = solution.z_tilde();
+                // `Z̃'Z̃`は古典的な`Ω̂`にだけ使う（他では作らない。HC2・HC3のレバレッジは`Z̃`のQRから）。
+                let ztz_tilde = if matches!(cov_type, PanelCovType::Classical) {
+                    z_tilde.transpose() * z_tilde
+                } else {
+                    faer::Mat::zeros(0, 0)
+                };
+                let PanelMoment {
+                    omega: omega_tilde,
+                    dk_bandwidth_used,
+                    n_clusters: cov_n_clusters,
+                } = panel_moment_covariance(
+                    &cov_type,
+                    &PanelMomentInput {
+                        z: z_tilde,
+                        ztz: &ztz_tilde,
+                        residuals: &residual_values,
+                        df_resid,
+                        df_model,
+                        n_slopes: k,
+                        entity_name,
+                        levels: &levels,
+                    },
+                )?;
+                let (cov_params, wald_coordinates) = solution.covariance(&omega_tilde);
+                (
+                    cov_params,
+                    wald_coordinates,
+                    dk_bandwidth_used,
+                    cov_n_clusters,
+                )
+            }
+        };
     // クラスター数は`cov_type`側が先、無ければ`weight_type=Cluster`のグループ（IVのGMMと同じ優先順位）。
     let n_clusters = cov_n_clusters.or(weight_cluster_codes
         .as_ref()
@@ -288,9 +355,9 @@ pub(super) fn fit_fe_gmm<T>(
         )
     };
 
-    // 共分散・Waldに使った行列（白色化した`Z̃`を持つ`solution`、`Ω̃`、直交座標）は、以降の診断では
+    // 共分散・Waldに使った行列（白色化した`Z̃`を持つ`solution`、直交座標）は、以降の診断では
     // 使わない。Wu-Hausmanの補助回帰の前に手放して、ピークメモリを増やさない。
-    drop((solution, omega_tilde, wald_coordinates, ztz_tilde));
+    drop((solution, wald_coordinates));
 
     // R²は構造残差ベース。between・overallは変換前の`y`と実際の`X`で`FeEstimator`と同じ式。
     let ssr: f64 = residual_values.iter().map(|r| r * r).sum();
@@ -335,6 +402,7 @@ pub(super) fn fit_fe_gmm<T>(
         df_resid,
         n_groups,
         cov_type,
+        windmeijer,
         dk_bandwidth_used,
         n_clusters,
         std_errors,

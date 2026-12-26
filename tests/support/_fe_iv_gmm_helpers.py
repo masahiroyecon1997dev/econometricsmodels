@@ -13,10 +13,10 @@ from benchmark.common import hac_auto_lag
 from benchmark.panel.fe_iv_gmm_cases import ITERATED_TOL, CStatCase, GmmCase
 
 
-def options_for(case: GmmCase) -> FEIVOptions:
+def options_for(case: GmmCase, *, windmeijer: bool = False) -> FEIVOptions:
     """ケースの推定方式・重み・`cov_type`・クラスター・DKバンド幅・信頼水準に対応する`FEIVOptions`。
     DKの時点列は`time`、バンド幅`None`は本実装の既定式。`iterated`は最大回数まで回し、収束しなくても
-    エラーにしない。"""
+    エラーにしない。`windmeijer`はWindmeijer補正の指定。"""
     cov, spec = case.base.cov, case.spec
     kwargs: dict = {
         "cov_type": cov.cov_type,
@@ -33,10 +33,10 @@ def options_for(case: GmmCase) -> FEIVOptions:
     if cov.cov_type == "dk":
         kwargs["dk_time"] = "time"
         kwargs["dk_bandwidth"] = cov.dk_bandwidth
-    return FEIVOptions(estimator="gmm", **kwargs)
+    return FEIVOptions(estimator="gmm", windmeijer=windmeijer, **kwargs)
 
 
-def fit_case(case: GmmCase):
+def fit_case(case: GmmCase, *, windmeijer: bool = False):
     """ケースの凍結CSVを読み、`FEIV`で推定する。"""
     base = case.base
     return FEIV(
@@ -46,7 +46,7 @@ def fit_case(case: GmmCase):
         x_endog=list(base.x_endog),
         instruments=list(base.instruments),
         effects=list(base.effects),
-        options=options_for(case),
+        options=options_for(case, windmeijer=windmeijer),
     ).fit()
 
 

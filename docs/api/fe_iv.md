@@ -6,7 +6,7 @@
 
 ## Options at a glance
 
-Pass an `FEIVOptions` as `options=`. `effects` is an argument of `FEIV`, not an option, and there is no `include_intercept`. The options are those of [`FEOptions`](fe.md) with `estimator` and the five GMM options of [`IVOptions`](iv.md) added, and `"hc0"` and `"hac"` are not available. For an option whose default is `None`, the value that is used when it is left unset is given in parentheses.
+Pass an `FEIVOptions` as `options=`. `effects` is an argument of `FEIV`, not an option, and there is no `include_intercept`. The options are those of [`FEOptions`](fe.md) with `estimator` and six GMM options of [`IVOptions`](iv.md) added, and `"hc0"` and `"hac"` are not available. For an option whose default is `None`, the value that is used when it is left unset is given in parentheses.
 
 | Option | Purpose | Default | Notes |
 |---|---|---|---|
@@ -21,6 +21,7 @@ Pass an `FEIVOptions` as `options=`. `effects` is an argument of `FEIV`, not an 
 | `gmm_max_iter` | Maximum number of estimations (`"iterated"`) or optimizer iterations (`"cue"`), 3 to 10,000 | `None` (`100`) | `gmm_type="iterated"` or `"cue"` only |
 | `gmm_tol` | Convergence tolerance | `None` (`1e-6`) | `gmm_type="iterated"` or `"cue"` only. The comparison with the previous coefficients (for `"cue"`, with the coefficients before the last optimizer step) also has an absolute floor of `min(gmm_tol, 1e-8)`. `"cue"` also requires the Newton step from the final point, in units of the standard errors, to be shorter than `gmm_tol` (see [Definitions: FEIV](../methods/fe_iv.md#continuously-updated-gmm-gmm_typecue)) |
 | `raise_on_non_convergence` | Raise an error if iteration does not converge | `None` (`True`) | `gmm_type="iterated"` or `"cue"` only |
+| `windmeijer` | Apply the Windmeijer (2005) correction to the covariance of two-step GMM | `False` | `estimator="gmm"` and `gmm_type="two_step"` with `gmm_weight_type="robust"` and `cov_type="hc1"`, or `gmm_weight_type="cluster"` and `cov_type="cluster"` (see [Definitions: FEIV](../methods/fe_iv.md#windmeijer-correction-windmeijertrue)) |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 | `tol` | Convergence tolerance of the alternating projections that remove the effects of a two-way model on an unbalanced panel, or of a model with three or more effects | `None` (`1e-12`) | Ignored on a balanced two-way panel and in a one-way model; a loose value also coarsens the detection of regressors collinear with the effects. Not related to `gmm_tol` |
 | `max_iter` | Maximum number of passes of those projections, from 1 to 10,000 | `10000` | A thinly connected panel needs many passes; reaching the limit raises `ComputationError`. Not related to `gmm_max_iter` |
@@ -36,7 +37,7 @@ Which options go with which setting (an option set where it is not used raises a
 | `cov_type="dk"` | `dk_time` | `dk_bandwidth`, `dk_kernel` |
 | `estimator="gmm"`, `gmm_weight_type="cluster"` | `cluster` | |
 
-`cluster` is shared by `cov_type="cluster"` and, with `estimator="gmm"`, `gmm_weight_type="cluster"`. It is required as soon as either needs it, and it is rejected when neither the covariance nor the weight uses it, which is the case with the defaults. `gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` need `estimator="gmm"`; `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` also need `gmm_type="iterated"` or `"cue"`, and `gmm_weight_type` is not allowed with `gmm_type="one_step"`. The estimator, GMM type and weight type actually used are echoed back on the results (`estimator`, `gmm_type`, `gmm_weight_type`; both GMM fields are `None` for `"2sls"`, and `gmm_weight_type` is `None` for `"one_step"`).
+`cluster` is shared by `cov_type="cluster"` and, with `estimator="gmm"`, `gmm_weight_type="cluster"`. It is required as soon as either needs it, and it is rejected when neither the covariance nor the weight uses it, which is the case with the defaults. `gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` need `estimator="gmm"`; `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` also need `gmm_type="iterated"` or `"cue"`, and `gmm_weight_type` is not allowed with `gmm_type="one_step"`. `windmeijer=True` is allowed only in the combinations of its row above. The estimator, GMM type and weight type actually used are echoed back on the results (`estimator`, `gmm_type`, `gmm_weight_type`; both GMM fields are `None` for `"2sls"`, and `gmm_weight_type` is `None` for `"one_step"`).
 
 `dk_time` is independent of `effects`: `effects` sets the effects of the model, whereas `dk_time` sets the periods of the Driscoll-Kraay kernel, and it may be the same column as the second column of `effects` or a different one. It cannot be the `y` column or the first column of `effects`.
 

@@ -9,6 +9,7 @@
 //! - `hansen_j.rs`: Hansen J過剰識別検定（FE-2SLSのSarganへの還元、ダミー変数を明示したGMM、手計算、`None`の条件）
 //! - `reference.rs`: FE-2SLSへの還元、ダミー変数を明示したGMM（FWL）、クラスター重みの手計算との照合
 //! - `validation.rs`: 入力検証・エラー返却・検証順序・クラスター数の境界
+//! - `windmeijer.rs`: Windmeijer補正（丸識別・推論だけが変わる・平均を引いた`iv::gmm`との照合・適用できる組み合わせ）
 
 use crate::panel::common::PanelError;
 use crate::panel::common::cluster_on_entity;
@@ -26,6 +27,7 @@ mod fixed_effects;
 mod hansen_j;
 mod reference;
 mod validation;
+mod windmeijer;
 
 pub(super) use crate::panel::fe_iv::common::test_support::{
     N_ENTITIES, N_PERIODS, all_rows, dummies, entity_labels, input_spec, input_with, one_way_input,
@@ -129,6 +131,7 @@ pub(super) fn fit_with_stages(
         cov_type,
         0.95,
         &Default::default(),
+        false,
         |name, stage| (name.to_string(), stage),
     )
 }

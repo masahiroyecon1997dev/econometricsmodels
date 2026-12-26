@@ -355,6 +355,7 @@ fn gmm_errors_are_reported_before_the_first_stage_is_run() {
                 FeCovType::Classical,
                 0.95,
                 &Default::default(),
+                false,
                 |_, _| calls += 1,
             );
             assert_eq!(

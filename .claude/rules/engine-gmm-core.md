@@ -33,7 +33,7 @@ paths:
 
 ## Windmeijer補正（`shared/gmm_windmeijer.rs`）
 
-- **`∂S/∂β_j`（l×l）を作らず、`D`に要る`(∂S/∂β_j)m̃`を行列ベクトル積で求める。補正は2段階目の白色化座標`Z̃`で組み、`S⁻¹`を作らない。`V_c`の小標本補正は`V_c`全体に掛ける**: l×lを`j`ごとに作ると`O(lags·n·l²)`。`D`は`S`のスケールに依らず`V₂`・`V₁`は`S`に比例するので、`S`に補正を掛けるのと同じ。適用できるのは`TwoStep`で重みが`Robust`・`Cluster`・`Hac`、`cov_type`が対応するものだけで、不適合はengineでは`INTERNAL_ERROR`（利用者向けの検証は`engine_pybind`）。回帰ガード: `shared/gmm_windmeijer.rs`の有限差分のオラクルと`gmm/fit/tests/windmeijer.rs`の丁度識別。詳細: `docs/spec/iv-spec.md`3.3.1節。
+- **`∂S/∂β_j`（l×l）を作らず、`D`に要る`(∂S/∂β_j)m̃`を行列ベクトル積で求める。補正は2段階目の白色化座標`Z̃`で組み、`S⁻¹`を作らない。`V_c`の小標本補正は`V_c`全体に掛ける**: l×lを`j`ごとに作ると`O(lags·n·l²)`。`D`は`S`のスケールに依らず`V₂`・`V₁`は`S`に比例するので、`S`に補正を掛けるのと同じ。適用できるのは`TwoStep`で重みが`Robust`・`Cluster`・`Hac`、`cov_type`が対応するものだけで、不適合はengineでは`INTERNAL_ERROR`（利用者向けの検証は`engine_pybind`）。FE-GMMは同じ核をwithin変換後の行列で呼び、小標本補正は`Ω̂`と同じ係数（`panel_moment_factor`）を使う（`n−k`にすると丸識別で補正なしと食い違う）。回帰ガード: `shared/gmm_windmeijer.rs`の有限差分のオラクルと`gmm/fit/tests/windmeijer.rs`の丁度識別。詳細: `docs/spec/iv-spec.md`3.3.1節。
 
 ## C統計量
 

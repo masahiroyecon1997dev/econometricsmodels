@@ -814,6 +814,7 @@ BOOL_FIELDS = [
     (IVOptions, "raise_on_non_convergence", True),
     (IVOptions, "windmeijer", False),
     (FEIVOptions, "raise_on_non_convergence", True),
+    (FEIVOptions, "windmeijer", False),
     (LogitOptions, "raise_on_non_convergence", False),
     (ProbitOptions, "raise_on_non_convergence", False),
     (TobitOptions, "raise_on_non_convergence", False),

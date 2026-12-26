@@ -132,6 +132,7 @@ _FIXTURE_MODULES = [
     "benchmark.panel.fixtures.generate_fe_iv_gmm_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_cue_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_cue_crosscheck_fixtures",
+    "benchmark.panel.fixtures.generate_fe_iv_gmm_windmeijer_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_c_statistic_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_c_statistic_crosscheck_fixtures",
     "benchmark.panel.fixtures.generate_fe_iv_gmm_ivreg2r_crosscheck_fixtures",

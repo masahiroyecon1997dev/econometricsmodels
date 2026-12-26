@@ -521,6 +521,45 @@ PINNED_LISTS = {
             ("three_way",),
         ],
     ),
+    # Windmeijer補正の外部照合（plm::pgmm）の構造と、`cov_type`に対応する重み。
+    "fe_gmm.WINDMEIJER_STRUCTURES": (
+        list(fe_iv_gmm_cases._WINDMEIJER_STRUCTURES),
+        [
+            ("baseline",),
+            ("multi_endog",),
+            ("unbalanced",),
+            ("two_way", "baseline"),
+            ("two_way", "unbalanced"),
+            ("two_way", "unbalanced_disconnected"),
+            ("two_way", "df1_boundary_two_way"),
+            ("three_way",),
+            ("just_identified",),
+            ("long_panel",),
+            ("outlier_regressor",),
+            ("small_n",),
+            ("short_panel",),
+            ("high_condition_number",),
+            ("heteroskedastic",),
+            ("autocorrelated",),
+            ("weak_instruments",),
+            ("invalid_instrument",),
+            ("exogenous_endog",),
+            ("high_variance",),
+            ("moderate_multicollinearity",),
+            ("scale_variance_mild",),
+            ("many_regressors",),
+            ("df1_boundary",),
+            ("unbalanced_disconnected",),
+            ("x_exog_empty",),
+        ],
+    ),
+    "fe_gmm.WINDMEIJER_SPEC_BY_COV": (
+        {
+            cov: spec.weight
+            for cov, spec in fe_iv_gmm_cases._WINDMEIJER_SPEC_BY_COV.items()
+        },
+        {"hc1": "robust", "cluster": "cluster"},
+    ),
     "fe_gmm.CUE_CROSSCHECK_EXCLUDED": (
         fe_iv_gmm_cases.CUE_CROSSCHECK_EXCLUDED,
         ("jtrain",),

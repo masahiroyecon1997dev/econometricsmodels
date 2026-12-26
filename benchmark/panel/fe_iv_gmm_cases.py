@@ -35,6 +35,7 @@ from benchmark.panel.fe_iv_cases import (
     case_columns,
     dummy_cases,
     fixest_cases,
+    overid_df2_cases,
     real_cases,
 )
 
@@ -295,6 +296,54 @@ def cue_crosscheck_cases() -> list[GmmCase]:
         for case in cue_cases()
         if case.spec.weight != "classical"
         and case.path[0] not in CUE_CROSSCHECK_EXCLUDED
+    ]
+
+
+# Windmeijer補正の構造。`_SWEEP_STRUCTURES`に、FE-2SLSの1-wayの残りの全シナリオ（丸識別は補正が0）と
+# `x_exog`が空を足す。
+_WINDMEIJER_STRUCTURES = (
+    *_SWEEP_STRUCTURES,
+    ("just_identified",),
+    ("long_panel",),
+    *_HC_SCENARIOS,
+    ("heteroskedastic",),
+    ("autocorrelated",),
+    ("weak_instruments",),
+    ("invalid_instrument",),
+    ("exogenous_endog",),
+    ("high_variance",),
+    ("moderate_multicollinearity",),
+    ("scale_variance_mild",),
+    ("many_regressors",),
+    ("df1_boundary",),
+    ("unbalanced_disconnected",),
+    ("x_exog_empty",),
+)
+# `cov_type`に対応する重み（Windmeijer補正はこの組だけに定義される）。
+_WINDMEIJER_SPEC_BY_COV = {
+    "hc1": TWO_STEP_ROBUST,
+    "cluster": TWO_STEP_CLUSTER,
+}
+
+
+def windmeijer_cases() -> list[GmmCase]:
+    """Windmeijer補正（`windmeijer=True`）の独立クロスチェック（`plm::pgmm`）のケース。
+
+    `_WINDMEIJER_STRUCTURES`の`hc1`（`robust`重み）と`cov_type="cluster"`の全ケース（個体・時点・
+    region・sectorのクラスター）、過剰識別の自由度が2のケース（`overid_df2_cases()`）、実データ
+    （`real_cases("fixest")`）。`path`は`GmmCase`と同じ。
+    """
+    bases = [
+        case
+        for structure_cases in _by_structure(_WINDMEIJER_STRUCTURES).values()
+        for case in structure_cases
+    ]
+    bases += overid_df2_cases()
+    bases += real_cases("fixest")
+    return [
+        _gmm(base, _WINDMEIJER_SPEC_BY_COV[base.cov.cov_type])
+        for base in bases
+        if base.cov.cov_type in _WINDMEIJER_SPEC_BY_COV
     ]
 
 

@@ -338,7 +338,7 @@ class IVResults:
 
         Only `gmm_type="iterated"` and `"cue"` can fail to converge. The
         value is always `True` for `"one_step"`, `"two_step"` and
-        `estimator="2sls"`, which do not iterate, and for `"cue"` with an
+        `estimator="2sls"`, which do not iterate, and also for `"cue"` with an
         exactly identified model, where no optimization is run.
         """
         return self._raw.converged
@@ -804,12 +804,14 @@ class IVResults:
         For `gmm_type="two_step"` and `"iterated"` the statistic does not
         depend on `gmm_max_iter` or `gmm_tol`, and a model fitted with
         `gmm_type="one_step"` gets the two-step statistic. For
-        `gmm_type="cue"` both J statistics are minima of the CUE objective,
-        found with the same `gmm_max_iter` and `gmm_tol`; if either
-        minimization does not converge, the statistic is undefined and the
-        call raises an error. With the classical covariance (and two-step)
-        it is a difference of Sargan statistics that share one error
-        variance.
+        `gmm_type="cue"` the statistic uses the CUE minimum with all
+        instruments and the CUE minimum without the tested ones (capped at the
+        value of the restricted objective at the full-model estimate, since
+        the minimization is local), found with the same `gmm_max_iter` and
+        `gmm_tol`; if either minimization does not converge, the statistic is
+        undefined and the call raises an error. With the classical
+        covariance (and two-step) it is a difference of Sargan statistics
+        that share one error variance.
 
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the copy of the data kept at

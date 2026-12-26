@@ -86,12 +86,14 @@ pub struct IVOptions {
 
     /// GMM estimation type: "one_step" (weight matrix `(Z'Z)^-1` only), "two_step"
     /// (efficient two-step GMM), "iterated" (repeat until convergence), or "cue"
-    /// (continuously updated GMM: minimize the Hansen J statistic itself over the
-    /// coefficients, starting from the two-step estimate; the weight matrix is updated at
-    /// every trial coefficient, which reduces the finite-sample bias of two-step GMM and the
-    /// over-rejection of the Hansen J test; the objective is not convex, so the result is
-    /// the local minimum found from the two-step estimate and no global search is made; with
-    /// an exactly identified model it equals the 2SLS estimate).
+    /// (continuously updated GMM).
+    ///
+    /// "cue" minimizes the Hansen J statistic itself over the coefficients, starting from
+    /// the two-step estimate. The weight matrix is updated at every trial coefficient, so no
+    /// first-step estimate of the weight matrix is used. The objective is not convex, so the
+    /// result is the local minimum found from the two-step estimate and no global search is
+    /// made. With an exactly identified model it equals the 2SLS estimate.
+    ///
     /// Case-insensitive. `None` (default) means "two_step" for `estimator="gmm"`.
     /// Specifying it with `estimator="2sls"` raises `ValidationError`.
     #[pyo3(get)]

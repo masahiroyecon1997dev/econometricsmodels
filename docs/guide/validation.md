@@ -317,7 +317,7 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 
 **FEIV with `estimator="gmm"`, and the options of the GMM estimator**
 
-- GMM options are set where nothing uses them: `gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol` or `raise_on_non_convergence` with `estimator="2sls"`, `gmm_weight_type` with `"one_step"`, or `gmm_max_iter`, `gmm_tol` or `raise_on_non_convergence` unless `"iterated"` (or `"cue"` in IV).
+- GMM options are set where nothing uses them: `gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol` or `raise_on_non_convergence` with `estimator="2sls"`, `gmm_weight_type` with `"one_step"`, or `gmm_max_iter`, `gmm_tol` or `raise_on_non_convergence` unless `gmm_type` is `"iterated"` (or `"cue"` in IV).
 - A GMM option is out of range (`gmm_max_iter` outside 3 to 10,000, or `gmm_tol` not a positive finite number), or names a weight that does not exist (`gmm_weight_type="hac"` is an unknown value).
 - `cluster` is set although neither `cov_type` nor (with `estimator="gmm"`) `gmm_weight_type` uses it. Neither does with the defaults.
 - `cov_type="cluster"` or `gmm_weight_type="cluster"` is set without `cluster`; no column of `effects` is used instead.

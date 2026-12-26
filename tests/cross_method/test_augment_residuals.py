@@ -53,7 +53,7 @@ RESIDUALS_ONLY = {
     "RE": lambda d: RE(d, "y", X, ["entity"]).fit(),
 }
 
-# `predicted`の後ろに`residuals`を付ける手法。
+# `predicted`の前に`residuals`を付ける手法。
 WITH_PREDICTED = {
     "OLS": lambda d: OLS(d, "y", X).fit(),
     "WLS": lambda d: WLS(d, "y", X, "w").fit(),
@@ -78,10 +78,10 @@ def test_augment_appends_only_the_residuals(frame, method):
 
 
 @pytest.mark.parametrize("method", list(WITH_PREDICTED))
-def test_ols_and_wls_append_residuals_after_the_prediction(frame, method):
+def test_ols_and_wls_prepend_residuals_to_the_prediction(frame, method):
     res = WITH_PREDICTED[method](frame)
     augmented = res.augment()
-    assert augmented.columns == [*frame.columns, "predicted", "residuals"]
+    assert augmented.columns == [*frame.columns, "residuals", "predicted"]
     assert augmented["predicted"].equals(res.predict())
     assert augmented["residuals"].equals(res.residuals)
     # `y = predicted + residuals`（OLSとWLSの残差は元のスケール）。
@@ -172,7 +172,7 @@ def test_iv_first_stage_results_keep_the_source_data(frame):
     res = RESIDUALS_ONLY["IV"](frame)
     first_stage = res.first_stage()["x1"]
     own = first_stage.augment()
-    assert own.columns[-2:] == ["predicted", "residuals"]
+    assert own.columns[-2:] == ["residuals", "predicted"]
     assert own.select(frame.columns).equals(frame)
     augmented = first_stage.augment(new_data=frame.select("x2", "z", "z2"))
     assert augmented.columns[-1] == "predicted"

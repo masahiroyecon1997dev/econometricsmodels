@@ -263,7 +263,7 @@ def test_first_stage_of_a_weighted_fit_augments_the_training_data(
     残し、同じ重みで`WLS`を直接当てはめた結果の`augment()`と一致する。"""
     first = _fit(data, cov_type, weight="w").first_stage()["q1"]
     augmented = first.augment()
-    assert augmented.columns == [*data.columns, "predicted", "residuals"]
+    assert augmented.columns == [*data.columns, "residuals", "predicted"]
     assert augmented.select(data.columns).equals(data)
     assert augmented["residuals"].to_list() == first.residuals.to_list()
 

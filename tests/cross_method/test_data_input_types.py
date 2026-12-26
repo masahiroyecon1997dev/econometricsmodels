@@ -511,8 +511,8 @@ def test_augment_appends_the_prediction_after_the_original_columns(
     added = [c for c in augmented.columns if c not in data.columns]
     assert augmented.columns == [*data.columns, *added]
     if "residuals" in added:
-        # OLSとWLSは学習データのとき残差の列も付ける（予測値の列の後ろ）。
-        assert added[-1] == "residuals"
+        # OLSとWLSは学習データのとき残差の列も付ける（予測値の列の前）。
+        assert added[0] == "residuals"
         _assert_same_values(
             augmented["residuals"], result.residuals, "residuals"
         )

@@ -383,6 +383,104 @@ def test_augment_missing_column_raises(dataset):
         res.augment(new_data=new_data)
 
 
+def test_augment_interval_column_collision_raises(dataset):
+    """`interval`を指定したとき、元データ・`new_data`に既に`"lower"`・`"upper"`列が
+    あれば`ValidationError`（黙って上書きしない）。`interval`を指定しなければ、
+    これらの列名は衝突しない。
+    """
+    res = our_fit(dataset)
+    new_data = pl.DataFrame({"x1": [1.0], "x2": [0.5], "upper": [0.0]})
+
+    with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="upper"):
+        res.augment(new_data=new_data, interval="confidence")
+    assert res.augment(new_data=new_data).columns == [
+        "x1",
+        "x2",
+        "upper",
+        "predicted",
+    ]
+
+    with_lower = dataset.with_columns(pl.lit(0.0).alias("lower"))
+    fitted = OLS(with_lower, y="y", x=["x1", "x2"]).fit()
+    with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="lower"):
+        fitted.augment(interval="prediction")
+
+
+@pytest.mark.parametrize("interval", ["", "mean", "Confidence", "both"])
+def test_augment_unknown_interval_raises(dataset, interval):
+    """`interval`は`"confidence"`・`"prediction"`・`None`だけ（大文字小文字も区別する）。"""
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="interval",
+        value=interval,
+        allowed=["confidence", "prediction"],
+    ):
+        our_fit(dataset).augment(interval=interval)
+
+
+@pytest.mark.parametrize("confidence_level", [0.0, 1.0, -0.5, 1.5])
+@pytest.mark.parametrize("interval", ["confidence", "prediction"])
+def test_augment_confidence_level_out_of_range_raises(
+    dataset, interval, confidence_level
+):
+    """`confidence_level`は開区間`(0, 1)`だけ。"""
+    with raises_error(
+        ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE, value=confidence_level
+    ):
+        our_fit(dataset).augment(
+            interval=interval, confidence_level=confidence_level
+        )
+
+
+@pytest.mark.parametrize("cov_type", ["hc1", "hc3", "cluster"])
+def test_augment_prediction_interval_needs_classical_cov_type(
+    dataset, cov_type
+):
+    """予測区間は誤差分散の項が同分散を仮定するため`cov_type="classical"`だけ。
+    信頼区間は同じ`cov_type`でも計算できる。
+    """
+    res = our_fit(dataset, cov_type=cov_type)
+
+    with raises_error(
+        ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL,
+        cov_type=cov_type,
+    ):
+        res.augment(interval="prediction")
+    assert res.augment(interval="confidence").height == dataset.height
+
+
+def test_augment_validates_arguments_before_reading_the_data(dataset):
+    """引数だけで分かる誤りは、列の取り込みより先に報告する。順は`interval`の値、
+    予測区間の`cov_type`、`confidence_level`の範囲、`new_data`の列。
+    """
+    res = our_fit(dataset, cov_type="hc1")
+    no_columns = pl.DataFrame({"unrelated": [1.0]})
+
+    with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option="interval"):
+        res.augment(new_data=no_columns, interval="both", confidence_level=2.0)
+    with raises_error(ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL):
+        res.augment(
+            new_data=no_columns, interval="prediction", confidence_level=2.0
+        )
+    with raises_error(ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE):
+        res.augment(
+            new_data=no_columns, interval="confidence", confidence_level=2.0
+        )
+    with raises_error(ErrorCode.COLUMN_NOT_FOUND):
+        res.augment(new_data=no_columns, interval="confidence")
+
+
+@pytest.mark.parametrize("confidence_level", ["0.9", True, None])
+def test_augment_confidence_level_type_error(dataset, confidence_level):
+    """`confidence_level`は実数（`bool`・文字列は`TypeError`）。`None`は既定（fit時の値）。"""
+    res = our_fit(dataset)
+    if confidence_level is None:
+        res.augment(interval="confidence", confidence_level=None)
+        return
+    with pytest.raises(TypeError):
+        res.augment(interval="confidence", confidence_level=confidence_level)
+
+
 # ── ValidationError（オプション） ─────────────────────────────────────
 
 

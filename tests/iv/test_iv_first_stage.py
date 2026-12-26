@@ -432,7 +432,7 @@ def test_first_stage_augment_appends_to_the_training_data(
     )
     for name, first in res.first_stage().items():
         augmented = first.augment()
-        assert augmented.columns == [*df.columns, "predicted", "residuals"]
+        assert augmented.columns == [*df.columns, "residuals", "predicted"]
         assert augmented.select(df.columns).equals(df), name
         assert augmented["predicted"].to_list() == first.predict().to_list()
         assert augmented["residuals"].to_list() == first.residuals.to_list()

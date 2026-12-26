@@ -509,6 +509,73 @@ def test_augment_missing_column_raises(unit_weight_dataset):
         res.augment(new_data=new_data)
 
 
+def test_augment_prediction_interval_needs_the_weight_column(
+    unit_weight_dataset,
+):
+    """WLSの予測区間は新規観測の重みが要るので、`new_data`に重み列が無ければ
+    `ValidationError`（重み1とみなさない）。信頼区間は重みを使わないので計算できる。
+    """
+    df = unit_weight_dataset
+    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
+    new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, 0.1]})
+
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="weight",
+        argument="weight",
+        data_argument="new_data",
+    ):
+        res.augment(new_data=new_data, interval="prediction")
+    assert res.augment(new_data=new_data, interval="confidence").height == 2
+
+
+@pytest.mark.parametrize("bad_weight", [0.0, -1.0])
+def test_augment_prediction_interval_rejects_non_positive_new_weight(
+    unit_weight_dataset, bad_weight
+):
+    """`new_data`の重みが0以下の行があれば`ValidationError`（`WEIGHT_NOT_POSITIVE`。
+    `data_argument`は`new_data`）。
+    """
+    df = unit_weight_dataset
+    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
+    new_data = pl.DataFrame(
+        {"x1": [1.0, 2.0], "x2": [0.5, 0.1], "weight": [1.0, bad_weight]}
+    )
+
+    with raises_error(
+        ErrorCode.WEIGHT_NOT_POSITIVE,
+        column="weight",
+        argument="weight",
+        data_argument="new_data",
+        row=1,
+        value=bad_weight,
+    ):
+        res.augment(new_data=new_data, interval="prediction")
+
+
+@pytest.mark.parametrize("cov_type", ["hc1", "cluster"])
+def test_augment_prediction_interval_needs_classical_cov_type(
+    unit_weight_dataset, cov_type
+):
+    """予測区間は`cov_type="classical"`だけ（OLSと同じ）。"""
+    df = unit_weight_dataset
+    cluster = "cluster" if cov_type == "cluster" else None
+    res = WLS(
+        df,
+        y="y",
+        x=["x1", "x2"],
+        weight="weight",
+        options=WLSOptions(cov_type=cov_type, cluster=cluster),
+    ).fit()
+
+    with raises_error(
+        ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL,
+        cov_type=cov_type,
+    ):
+        res.augment(interval="prediction")
+    assert res.augment(interval="confidence").height == df.height
+
+
 # ── ValidationError（オプション） ─────────────────────────────────────
 
 

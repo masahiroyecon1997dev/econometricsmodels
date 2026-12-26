@@ -16,8 +16,10 @@ from __future__ import annotations
 
 from functools import partial
 
+import pandas as pd
 import polars as pl
 import pytest
+import statsmodels.api as sm
 from _assertions import (
     assert_close,
     assert_hac_time_reorders_rows,
@@ -37,6 +39,7 @@ from _helpers import (
 from _ols_helpers import (
     HAC_REORDER_ORDER,
     hac_reorder_frame,
+    sm_design,
     sm_wls_fit,
     wide_new_data,
 )
@@ -48,6 +51,7 @@ from econometricsmodels import (
     WLSOptions,
     WLSResults,
 )
+from scipy import stats
 
 from benchmark.common import hac_auto_lag
 from benchmark.linear.constants import (
@@ -417,7 +421,7 @@ def test_augment_none_returns_training_data_with_predicted_column(
 
     assert isinstance(augmented, pl.DataFrame)
     assert augmented.height == df.height
-    assert augmented.columns == [*df.columns, "predicted", "residuals"]
+    assert augmented.columns == [*df.columns, "residuals", "predicted"]
     for col in df.columns:
         assert augmented[col].to_list() == df[col].to_list()
 
@@ -474,7 +478,7 @@ def test_augment_none_with_regressor_dependent_weight_matches_statsmodels(
     res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
     augmented = res.augment()
 
-    assert augmented.columns == [*df.columns, "predicted", "residuals"]
+    assert augmented.columns == [*df.columns, "residuals", "predicted"]
     for col in df.columns:
         assert augmented[col].to_list() == df[col].to_list(), col
     for i, (value, expected) in enumerate(
@@ -532,6 +536,133 @@ def test_augment_without_intercept_matches_predict():
     augmented_new = res.augment(new_data=new_data)
     expected_new = res.predict(new_data=new_data).to_list()
     assert augmented_new["predicted"].to_list() == expected_new
+
+
+def _wls_new_data_with_weight() -> pl.DataFrame:
+    """`wide_new_data()`の説明変数に、行ごとに異なる重み（0.5〜4）の`weight`列を足したもの。"""
+    return wide_new_data().with_columns(
+        pl.Series("weight", [0.5, 1.5, 4.0], dtype=pl.Float64)
+    )
+
+
+def _sm_wls_rowwise(sm_res, design, weights):
+    """statsmodelsの`get_prediction`は新規行の重みをスカラーでしか受け付けないので、
+    行ごとにスカラーの重みで呼んで`summary_frame`を連結する。
+    """
+    frames = [
+        sm_res.get_prediction(
+            design[i : i + 1], weights=float(weights[i])
+        ).summary_frame()
+        for i in range(len(weights))
+    ]
+    return pd.concat(frames)
+
+
+@pytest.mark.parametrize("on_new_data", [True, False])
+@pytest.mark.parametrize("interval", ["confidence", "prediction"])
+@pytest.mark.parametrize("confidence_level", [None, 0.9])
+def test_augment_interval_matches_statsmodels(
+    regressor_weight_dataset, confidence_level, interval, on_new_data
+):
+    """区間がstatsmodels `sm.WLS`の`get_prediction(weights=w0).summary_frame()`
+    （`mean_ci_*`・`obs_ci_*`）と一致すること。新規データでは行ごとの重み`w0`を`new_data`の
+    `weight`列から、学習データでは学習時の重みを使う。重みが説明変数に依存し範囲が広い
+    データで、重みの取り違えや`1/w0`の向きの誤りを検出する。
+    """
+    df = regressor_weight_dataset
+    res = WLS(df, y="y", x=WIDE_X, weight="weight").fit()
+    sm_res = sm_wls_fit(df, x=WIDE_X)
+    if on_new_data:
+        data = _wls_new_data_with_weight()
+        design = sm.add_constant(data.select(WIDE_X).to_numpy())
+        weights = data["weight"].to_numpy()
+        augmented = res.augment(
+            new_data=data,
+            interval=interval,
+            confidence_level=confidence_level,
+        )
+    else:
+        design = sm_design(df, WIDE_X)
+        weights = df["weight"].to_numpy()
+        augmented = res.augment(
+            interval=interval, confidence_level=confidence_level
+        )
+    level = 0.95 if confidence_level is None else confidence_level
+    frame = _sm_wls_rowwise(sm_res, design, weights)
+    # 行ごとに呼んだ`summary_frame`は`alpha`の既定（0.05）なので、水準が違うときも比べられるよう、
+    # statsmodelsの区間の半幅から標準誤差を取り出し、指定の水準のt分位点で組み立て直す
+    # （`summary_frame`に`obs_se`の列は無い）
+    df_resid = res.df_resid
+    crit = stats.t.ppf(1.0 - (1.0 - level) / 2.0, df=df_resid)
+    crit_default = stats.t.ppf(0.975, df=df_resid)
+    centre = frame["mean"].to_numpy()
+    upper_column = (
+        "obs_ci_upper" if interval == "prediction" else "mean_ci_upper"
+    )
+    se = (frame[upper_column].to_numpy() - centre) / crit_default
+
+    for i, (lower, upper) in enumerate(
+        zip(augmented["lower"], augmented["upper"], strict=True)
+    ):
+        _assert_close(lower, centre[i] - crit * se[i], f"lower/{i}")
+        _assert_close(upper, centre[i] + crit * se[i], f"upper/{i}")
+
+
+def test_augment_prediction_interval_depends_on_the_new_weight(
+    wide_dataset,
+):
+    """予測区間の幅は新規観測の重みが大きいほど狭く（誤差分散は重みに反比例）、
+    信頼区間は重みによらないこと。
+    """
+    res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
+    base = wide_new_data(2)
+    low_weight = base.with_columns(pl.lit(0.5).alias("weight"))
+    high_weight = base.with_columns(pl.lit(5.0).alias("weight"))
+
+    prediction_low = res.augment(new_data=low_weight, interval="prediction")
+    prediction_high = res.augment(new_data=high_weight, interval="prediction")
+    confidence_low = res.augment(new_data=low_weight, interval="confidence")
+    confidence_high = res.augment(new_data=high_weight, interval="confidence")
+
+    width = lambda out: out["upper"] - out["lower"]
+    assert (width(prediction_high) < width(prediction_low)).all()
+    assert (
+        confidence_low["lower"].to_list() == confidence_high["lower"].to_list()
+    )
+    assert (
+        confidence_low["upper"].to_list() == confidence_high["upper"].to_list()
+    )
+
+
+def test_augment_interval_columns_and_order(wide_dataset):
+    """学習データでは`residuals`・`predicted`・`lower`・`upper`の順、新規データでは
+    `predicted`・`lower`・`upper`。重みの列は読むだけで出力に足さない（元の列として残る）。
+    """
+    res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
+    data = _wls_new_data_with_weight()
+
+    training = res.augment(interval="prediction")
+    assert training.columns == [
+        *wide_dataset.columns,
+        "residuals",
+        "predicted",
+        "lower",
+        "upper",
+    ]
+    assert training["predicted"].equals(res.predict())
+
+    new = res.augment(new_data=data, interval="prediction")
+    assert new.columns == [*data.columns, "predicted", "lower", "upper"]
+    assert new["weight"].to_list() == data["weight"].to_list()
+
+
+def test_augment_confidence_interval_needs_no_weight_column(wide_dataset):
+    """信頼区間は新規観測の重みを使わないので、`new_data`に重みの列が無くてよいこと。"""
+    res = WLS(wide_dataset, y="y", x=WIDE_X, weight="weight").fit()
+
+    augmented = res.augment(new_data=wide_new_data(), interval="confidence")
+
+    assert augmented.columns == [*WIDE_X, "predicted", "lower", "upper"]
 
 
 # ── OLSとの不変条件回帰テスト ─────────────────────────────────────────

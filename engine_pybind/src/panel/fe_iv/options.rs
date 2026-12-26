@@ -129,9 +129,9 @@ pub struct FEIVOptions {
 
     /// Maximum number of GMM estimations for `gmm_type="iterated"`, counting the initial
     /// estimate, or of optimizer iterations for `gmm_type="cue"`; an integer from 3 to 10,000
-    /// (use `gmm_type="two_step"` for two steps). `None` (default) means 100. Specifying it
-    /// with any other `gmm_type` or with
-    /// `estimator="2sls"` raises `ValidationError`.
+    /// (for `"iterated"`, use `gmm_type="two_step"` for two steps). `None` (default) means
+    /// 100. Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
+    /// `ValidationError`.
     #[pyo3(get)]
     pub gmm_max_iter: Option<i64>,
 

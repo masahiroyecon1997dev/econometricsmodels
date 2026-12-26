@@ -31,7 +31,7 @@ print(result.std_errors)  # {"const": ..., "endog1": ...}
 print(result.r_squared)
 ```
 
-`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, `"iterated"`, or `"cue"`, the continuously updated estimator, which minimizes the Hansen J statistic itself and does not rely on a first-step estimate of the weight matrix; use it to check a two-step fit whose Hansen J test rejects, or when there are many instruments. It is slower than the other types because it runs a numerical optimizer. If the optimizer does not converge, `fit()` raises an error unless `raise_on_non_convergence=False`; read `converged` and `n_iter` in that case. With an exactly identified model it returns the 2SLS estimate and has no Hansen J statistic.) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type`; the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors. `augment()` therefore appends only the `"residuals"` column (the structural residuals) to the data passed to `fit()`.
+`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, `"iterated"`, or `"cue"`, the continuously updated estimator; see below) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type`; the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors. `augment()` therefore appends only the `"residuals"` column (the structural residuals) to the data passed to `fit()`.
 
 ## 2SLS and GMM
 
@@ -70,6 +70,27 @@ gmm = IV(
 
 print(two_sls.params["endog1"], two_sls.stat_dist)  # t and F tests
 print(gmm.params["endog1"], gmm.stat_dist)  # normal and chi-squared tests
+```
+
+`gmm_type="cue"` is the continuously updated estimator: it minimizes the Hansen J statistic itself and does not rely on a first-step estimate of the weight matrix. Use it to check a two-step fit whose Hansen J test rejects, or when there are many instruments. It is slower than the other types because it runs a numerical optimizer. If the optimizer does not converge, `fit()` raises an error unless `raise_on_non_convergence=False`; in that case read `converged` and `n_iter`. With an exactly identified model it returns the 2SLS estimate and has no Hansen J statistic.
+
+```python
+cue = IV(
+    iv_df,
+    y="y",
+    x_exog=["x1"],
+    x_endog=["endog1"],
+    instruments=["z1", "z2"],
+    options=IVOptions(
+        estimator="gmm",
+        gmm_type="cue",
+        gmm_weight_type="robust",
+        raise_on_non_convergence=False,
+    ),
+).fit()
+
+print(cue.params["endog1"], cue.converged, cue.n_iter)
+print(cue.overid_statistic, gmm.overid_statistic)  # Hansen J: CUE and two-step
 ```
 
 2SLS reports t and F statistics; GMM, which is an asymptotic estimator, reports normal and chi-squared statistics. The definitions are in [Definitions: IV](../methods/iv.md#estimators-estimator).
@@ -203,7 +224,7 @@ print(c.statistic, c.p_value, c.j_with_tested, c.j_without_tested)
 - `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or `"cue"`: it follows `gmm_weight_type`.
 - 2SLS, and `gmm_type="one_step"` (which has no weight matrix): it is the weight of the same kind as `cov_type`.
 
-The statistic is always computed by two-step GMM, also for a model fitted with `gmm_type="one_step"`.
+The statistic is computed by two-step GMM, also for a model fitted with `gmm_type="one_step"` or `"iterated"`. With `gmm_type="cue"` it is the difference of two continuously updated minima, found with the `gmm_max_iter` and `gmm_tol` of the fit; if either minimization does not converge, `c_stat()` raises a `ComputationError`.
 
 **Errors.**
 

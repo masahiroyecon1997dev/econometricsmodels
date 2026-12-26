@@ -725,7 +725,8 @@ impl FEIVResult {
     ///
     /// A post-estimation diagnostic: never computed by `fit()`. It re-reads the variables from
     /// the copy of the data kept at `fit()` and estimates the model again on every call, and it
-    /// costs at most about as much as `fit()`. The model is
+    /// costs about as much as `fit()` (more with `gmm_type="cue"`, where each estimate is a
+    /// numerical minimization). The model is
     /// estimated twice by two-step GMM, with and without the tested moment conditions, from
     /// the same covariance of the moment conditions; the statistic is the difference of the two
     /// Hansen J statistics. With `gmm_type="cue"` both J statistics are instead minima of the

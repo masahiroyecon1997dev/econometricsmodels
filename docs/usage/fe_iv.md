@@ -168,7 +168,7 @@ print(gmm.overid_statistic, gmm.overid_p_value)  # Hansen J
 `FEIVOptions` has the same GMM options as `IVOptions` (`gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol`, `raise_on_non_convergence`), accepted only with `estimator="gmm"`. The defaults of the weight and of the standard errors are the same as in `IV` (`"classical"`), and neither is usually what a panel needs:
 
 - **Weight matrix.** `gmm_weight_type` defaults to `"classical"`, which gives the 2SLS point estimate, also with two steps. `"cluster"` (with `cluster`, as in the example above) allows the errors of a group to be correlated over time, which is the usual situation in a panel: the within transformation even makes the errors of an entity sum to zero. Prefer it, especially when the panel is short. `"robust"` assumes the errors are uncorrelated and `"classical"` that they are also homoskedastic; there is no `"hac"` weight.
-- **`gmm_type`.** `"one_step"` uses the fixed weight \((\tilde Z'\tilde Z)^{-1}\), where \(\tilde Z\) holds the within-transformed exogenous regressors and excluded instruments, and has no weight type; it gives the 2SLS point estimate. `"two_step"` (the default) re-estimates once with the estimated weight, and `"iterated"` repeats that until the coefficients converge, and `"cue"` is the continuously updated estimator, which minimizes the Hansen J statistic itself and does not rely on a first-step estimate of the weight matrix (use it to check a two-step fit whose Hansen J test rejects, or when there are many instruments; it is slower because it runs a numerical optimizer, raises an error if the optimizer does not converge unless `raise_on_non_convergence=False`, and returns the 2SLS estimate with no Hansen J statistic for an exactly identified model).
+- **`gmm_type`.** `"one_step"` uses the fixed weight \((\tilde Z'\tilde Z)^{-1}\), where \(\tilde Z\) holds the within-transformed exogenous regressors and excluded instruments, and has no weight type; it gives the 2SLS point estimate. `"two_step"` (the default) re-estimates once with the estimated weight, and `"iterated"` repeats that until the coefficients converge. `"cue"` is the continuously updated estimator: it minimizes the Hansen J statistic itself and does not rely on a first-step estimate of the weight matrix. Use it to check a two-step fit whose Hansen J test rejects, or when there are many instruments. It is slower because it runs a numerical optimizer, and `fit()` raises an error if the optimizer does not converge, unless `raise_on_non_convergence=False` (then read `converged` and `n_iter`). For an exactly identified model it returns the 2SLS estimate and has no Hansen J statistic.
 - **Standard errors.** `cov_type` defaults to `"classical"` as for 2SLS and is chosen independently of the weight. `"hc0"` is not available. The tests use the normal distribution and the overall Wald test the chi-squared distribution, not the t and F distributions of 2SLS: `stat_dist` is `"normal"` and `wald_dist` is `"chi2"`.
 
 To iterate the weight until the coefficients converge, and use heteroskedasticity-robust standard errors:
@@ -194,6 +194,28 @@ print(iterated.gmm_type, iterated.gmm_weight_type, iterated.cov_type)  # iterate
 print(iterated.n_iter, iterated.converged)
 ```
 
+To use the continuously updated estimator, and read whether it converged:
+
+```python
+cue = FEIV(
+    panel,
+    y="y",
+    x_exog=["x1"],
+    x_endog=["endog"],
+    instruments=["z1", "z2"],
+    effects=["firm"],
+    options=FEIVOptions(
+        estimator="gmm",
+        gmm_type="cue",
+        gmm_weight_type="cluster",
+        cluster="firm",
+        raise_on_non_convergence=False,
+    ),
+).fit()
+print(cue.gmm_type, cue.converged, cue.n_iter)
+print(cue.overid_statistic, gmm.overid_statistic)  # Hansen J: CUE and two-step
+```
+
 ### Overidentification: the Hansen J test
 
 With `estimator="gmm"` and more instruments than endogenous regressors, `fit()` computes the Hansen J statistic of the overidentifying restrictions, in `overid_statistic`, `overid_p_value` and `overid_df` (for 2SLS, see [Diagnostics and first-stage results](#diagnostics-and-first-stage-results)). A small p-value signals an invalid instrument or a misspecified model. It is `None` when the model is just identified.
@@ -206,7 +228,7 @@ Both estimators have the same fields and methods, except that with `estimator="2
 
 ## Exogeneity and instrument validity, post-estimation
 
-`c_stat()` is a method, not a field: `fit()` never computes it. It tests whether endogenous regressors in `variables` are in fact exogenous and whether excluded instruments in `instruments` are valid, as the difference of two Hansen J statistics. It works with both estimators. It re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model twice, and costs at most about as much as `fit()`.
+`c_stat()` is a method, not a field: `fit()` never computes it. It tests whether endogenous regressors in `variables` are in fact exogenous and whether excluded instruments in `instruments` are valid, as the difference of two Hansen J statistics. It works with both estimators. It re-reads the copy of the data kept at `fit()` (see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and estimates the model twice, and costs about as much as `fit()`. With `gmm_type="cue"` each estimate is a numerical minimization, so the call can cost more than `fit()`, and it raises a `ComputationError` if either minimization does not converge.
 
 ```python
 exogeneity = gmm.c_stat(variables=["endog"])

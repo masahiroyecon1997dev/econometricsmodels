@@ -219,8 +219,8 @@ class FEIV:
                 projections that did not
                 converge within `max_iter`, or `gmm_type="iterated"`
                 or `"cue"` that did not converge within `gmm_max_iter`
-                (for `"cue"`, also by the Newton-step criterion of
-                `gmm_tol`) while
+                (for `"cue"`, also when the Newton-step criterion of
+                `gmm_tol` is not met) while
                 `raise_on_non_convergence` is true). A subclass of
                 `RuntimeError`.
         """
@@ -977,7 +977,9 @@ class FEIVResults:
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the copy of the data kept at
         `fit()` and estimates the model again on every call (twice
-        by two-step GMM), and costs at most about as much as `fit()`.
+        by two-step GMM, or by two numerical minimizations with
+        `gmm_type="cue"`), and costs about as much as `fit()`, or more
+        with `gmm_type="cue"`.
 
         Args:
             variables: Names from `x_endog` whose exogeneity is tested.

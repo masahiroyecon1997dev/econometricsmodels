@@ -1,5 +1,5 @@
 //! `fit()`冒頭の入力検証（`y`の値・`max_iter`・`tol`・`confidence_level`・観測数・クラスター数、
-//! 順序モデルのカテゴリ・閾値の名前・定数列）。
+//! 順序モデル・多項ロジットのカテゴリ、順序モデルの閾値の名前・定数列）。
 
 use std::collections::BTreeSet;
 
@@ -88,9 +88,9 @@ pub(crate) const ORDERED_MAX_CATEGORIES: usize = 30;
 ///    判定する（`validate_outcome_not_constant`の相対閾値は`n·ε·max|y|`なので、コードの絶対値が大きいと
 ///    3カテゴリ以上ある整数の`y`も定数とみなしうる）。
 ///
-/// 欠番の検査は[`validate_consecutive_categories`]に分けてある（順序モデルは続けて呼ぶ。多項モデルで
-/// 欠番を許すかは、そのモデルで決める）。行ごとのカテゴリの番号は返さない: コードが連続なら
-/// `y - lowest`で求まり、`n`の長さの配列を増やさずに済む。
+/// 欠番の検査は[`validate_consecutive_categories`]に分けてある（順序モデル・多項ロジットは続けて呼ぶ）。
+/// 行ごとのカテゴリの番号は返さない: コードが連続なら`y - lowest`で求まり、`n`の長さの配列を
+/// 増やさずに済む。
 pub(crate) fn validate_categorical_y(
     y: &Mat<f64>,
     dep_var_name: &str,
@@ -154,9 +154,9 @@ where
 }
 
 /// 昇順のカテゴリのコード（[`validate_categorical_y`]の返り値）が連続した整数でなければ、
-/// 欠けている最小のコードを`MleError::OutcomeCategoriesNotConsecutive`で返す（順序モデル）。
-/// 欠番を自動で詰めないのは、空のカテゴリ（データの誤りの可能性）を隠し、閾値の名前が利用者の
-/// コードとずれるため。
+/// 欠けている最小のコードを`MleError::OutcomeCategoriesNotConsecutive`で返す（順序モデル・多項ロジット）。
+/// 欠番を自動で詰めないのは、空のカテゴリ（データの誤りの可能性）を隠し、閾値の名前や方程式のキーが
+/// 利用者のコードとずれるため。
 pub(crate) fn validate_consecutive_categories(
     categories: &[i64],
     dep_var_name: &str,

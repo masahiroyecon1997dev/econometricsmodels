@@ -1,4 +1,4 @@
-//! nonlinear系統（Logit/Probit/Tobit/順序モデル）で共有する部品（エラー型・検証・オプション・適合度・限界効果・
+//! nonlinear系統（Logit/Probit/Tobit/順序モデル/多項ロジット）で共有する部品（エラー型・検証・オプション・適合度・限界効果・
 //! 予測・ソルバー・初期値・標準化・共分散）。以下は、エラー型`MleError`の方針。
 //!
 //! OLSは1手法1エラー型（`LeastSquaresError`、旧`OlsError`）だったが、nonlinear系統は`raise_on_non_convergence`

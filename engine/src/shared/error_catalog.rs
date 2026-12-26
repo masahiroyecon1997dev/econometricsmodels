@@ -91,6 +91,7 @@ pub enum ErrorCode {
     OutcomeCategoriesNotConsecutive,
     CutpointNameCollision,
     RegressorConstantWithCutpoints,
+    BaseCategoryNotInOutcome,
     InsufficientInstruments,
     InsufficientObservationsForFirstStage,
     GmmWeightClusterCountTooSmall,
@@ -192,6 +193,7 @@ impl ErrorCode {
         Self::OutcomeCategoriesNotConsecutive,
         Self::CutpointNameCollision,
         Self::RegressorConstantWithCutpoints,
+        Self::BaseCategoryNotInOutcome,
         Self::InsufficientInstruments,
         Self::InsufficientObservationsForFirstStage,
         Self::GmmWeightClusterCountTooSmall,
@@ -298,6 +300,7 @@ impl ErrorCode {
             Self::OutcomeCategoriesNotConsecutive => "OUTCOME_CATEGORIES_NOT_CONSECUTIVE",
             Self::CutpointNameCollision => "CUTPOINT_NAME_COLLISION",
             Self::RegressorConstantWithCutpoints => "REGRESSOR_CONSTANT_WITH_CUTPOINTS",
+            Self::BaseCategoryNotInOutcome => "BASE_CATEGORY_NOT_IN_OUTCOME",
             Self::InsufficientInstruments => "INSUFFICIENT_INSTRUMENTS",
             Self::InsufficientObservationsForFirstStage => {
                 "INSUFFICIENT_OBSERVATIONS_FOR_FIRST_STAGE"
@@ -2458,6 +2461,47 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"These columns of {argument} in {data_argument} have the same value in every row up to rounding: {columns}. Their coefficients cannot be told apart from a shift of the cutpoints, which take the place of an intercept."#,
         hint: Some(r#"Remove these columns from {argument}."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::BaseCategoryNotInOutcome,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "base_category",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "lowest",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "highest",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"base_category is {base_category}, which does not occur in column '{column}' (given as {argument}) in {data_argument}; its categories are the integers from {lowest} to {highest}."#,
+        hint: Some(
+            r#"Set base_category to a code that occurs in the outcome, or leave it as None to use the smallest code."#,
+        ),
         stage_allowed: false,
     },
     ErrorSpec {

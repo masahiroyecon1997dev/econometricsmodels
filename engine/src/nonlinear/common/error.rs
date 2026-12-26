@@ -207,7 +207,7 @@ pub enum MleError {
     #[error("{}", self.catalog_message())]
     SeparationCheckFailed { detail: String },
 
-    /// カテゴリの`y`（順序モデル）: 値が整数でない行がある（最初の1行）。元の整数を一意に決められる
+    /// カテゴリの`y`（順序モデル・多項ロジット）: 値が整数でない行がある（最初の1行）。元の整数を一意に決められる
     /// 絶対値`2^53-1`以下の整数だけを整数とみなし、それを超える値も同じエラーにする（`2^53`以上では
     /// 別の整数が同じ`f64`に丸まりうるので、カテゴリの数も連続性も判定できないため）。
     #[error("{}", self.catalog_message())]
@@ -229,8 +229,9 @@ pub enum MleError {
         max_categories: usize,
     },
 
-    /// 順序モデルの`y`: カテゴリのコードが連続していない（欠番がある）。欠番を自動で詰めないのは、
-    /// 空のカテゴリ（データの誤りの可能性）を隠し、閾値の名前が利用者のコードとずれるため。
+    /// カテゴリの`y`（順序モデル・多項ロジット）: コードが連続していない（欠番がある）。欠番を自動で
+    /// 詰めないのは、空のカテゴリ（データの誤りの可能性）を隠し、閾値の名前や方程式のキーが利用者の
+    /// コードとずれるため。
     #[error("{}", self.catalog_message())]
     OutcomeCategoriesNotConsecutive {
         /// 被説明変数の列名。
@@ -253,6 +254,17 @@ pub enum MleError {
     /// 定数列は常に推定できない（FEの`RegressorConstant`と同じ構造）。該当する列を全て、`x`の並び順で持つ。
     #[error("{}", self.catalog_message())]
     RegressorConstantWithCutpoints { columns: Vec<String> },
+
+    /// 多項ロジット: 指定した基準カテゴリが`y`のコードに無い。`lowest`・`highest`は`y`のコードの
+    /// 最小・最大（欠番の検査の後なので、この範囲の整数は全て`y`に現れる）。
+    #[error("{}", self.catalog_message())]
+    BaseCategoryNotInOutcome {
+        /// 被説明変数の列名。
+        column: String,
+        base_category: i64,
+        lowest: i64,
+        highest: i64,
+    },
 }
 
 impl ErrorInfo for MleError {
@@ -380,6 +392,18 @@ impl ErrorInfo for MleError {
                     .param("data_argument", "data")
                     .param("columns", columns.clone())
             }
+            Self::BaseCategoryNotInOutcome {
+                column,
+                base_category,
+                lowest,
+                highest,
+            } => ErrorReport::new(ErrorCode::BaseCategoryNotInOutcome)
+                .param("column", column.as_str())
+                .param("argument", "y")
+                .param("data_argument", "data")
+                .param("base_category", *base_category)
+                .param("lowest", *lowest)
+                .param("highest", *highest),
         }
     }
 }

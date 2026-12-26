@@ -175,6 +175,11 @@ UNREACHABLE_CODES: dict[str, str] = {
         "分離の判定の線形計画が数値的に完了しないときだけ。病的なデータでないと"
         "起きず、再現できる入力が作れない"
     ),
+    # 多項ロジットの検査。engineには実装済みだが、Pythonの推定量クラスが無いので、
+    # まだ送出する経路が無い。推定量クラスを足したら`MIGRATED_CODES`へ移す。
+    ErrorCode.BASE_CATEGORY_NOT_IN_OUTCOME: (
+        "多項ロジットの推定量クラスが無く、Pythonから送出する経路がまだ無い"
+    ),
 }
 
 

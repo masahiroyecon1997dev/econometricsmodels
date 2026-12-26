@@ -32,7 +32,7 @@ kernel が病的に遅く（n=100,000 で約40秒、engine の600倍以上）計
 を linearmodels と比較する。`hc2`/`hc3` は linearmodels 側に対応実装が無いため
 （`linearmodels_ref.py` docstring 参照）engine 単独で測る。
 
-GMM（linearmodels `IVGMM`）の代表 2 ケースも cov 軸に載せる（どちらも `variant`
+GMM（linearmodels `IVGMM` / `IVGMMCUE`）の代表 3 ケースも cov 軸に載せる（どちらも `variant`
 で区別する）:
 
 - `gmm_cluster_weight`: 重み行列も標準誤差もクラスター（G=50, random）の 2 ステップ GMM
@@ -41,6 +41,10 @@ GMM（linearmodels `IVGMM`）の代表 2 ケースも cov 軸に載せる（ど�
   異なるが、baseline で反復回数が一致することを確認した）。classical の重み行列では
   等分散の下で 2 回で収束してしまい 2 ステップ GMM と変わらないため、反復が実際に
   回る robust にする（baseline で両ライブラリとも 3 回で収束することを確認済み）
+- `gmm_cue`: 連続更新GMM（robust の重み行列・hc1 の標準誤差。linearmodels は
+  `IVGMMCUE(center=False)`）。engine は反復の上限 100・許容誤差 1e-6（`gmm_tol`は
+  Newtonステップ長の閾値）、linearmodels は既定の最適化設定で、停止条件は同じにならない。
+  linearmodels の `IVGMMCUE` は勾配を使わない最適化なので、速度比は両者の実装の違いを含む
 
 linearmodels の `IVGMM` は重み行列の既定が `robust` で、engine の既定
 （`gmm_weight_type="classical"`）と異なる。method 軸の GMM も含め、重み行列を
@@ -104,11 +108,14 @@ _ENGINE_COV_TYPES = ("classical", "hc0", "hc1", "hc2", "hc3")
 # GMM の cov 軸ケースを区別する `CovCase.variant`。
 _VARIANT_CLUSTER_WEIGHT = "cluster_weight"
 _VARIANT_ITERATED = "iterated"
+_VARIANT_CUE = "cue"
 
 # 反復 GMM の上限回数と許容誤差。両ライブラリに同じ数値を明示する。収束判定の
 # 尺度は異なる（engine は係数ごとの相対・絶対混合変化、linearmodels は共分散で
 # 正規化した二次形式）ため同じ停止条件にはならないが、baseline では両者とも
 # 3 回で収束することを確認している。
+# CUE（`gmm_cue`）では engine にだけ渡す（linearmodels の `IVGMMCUE` は既定の最適化設定）。
+# baseline で engine の最適化は1〜2反復で終わり、上限・許容誤差はほぼ効かない。
 _GMM_MAX_ITER = 100
 _GMM_TOL = 1e-6
 
@@ -134,6 +141,12 @@ _COV_CASES = (
         "hc1",
         method="gmm",
         variant=_VARIANT_ITERATED,
+    ),
+    CovCase(
+        "gmm_cue",
+        "hc1",
+        method="gmm",
+        variant=_VARIANT_CUE,
     ),
 )
 
@@ -169,6 +182,13 @@ def _fit_once_engine(ctx: FitContext):
             gmm_max_iter=_GMM_MAX_ITER,
             gmm_tol=_GMM_TOL,
         )
+    elif ctx.variant == _VARIANT_CUE:
+        kwargs.update(
+            gmm_type="cue",
+            gmm_weight_type="robust",
+            gmm_max_iter=_GMM_MAX_ITER,
+            gmm_tol=_GMM_TOL,
+        )
     elif ctx.variant is not None:
         raise ValueError(f"unknown variant: {ctx.variant!r}")
     options = IVOptions(**kwargs)
@@ -183,7 +203,7 @@ def _fit_once_engine(ctx: FitContext):
 
 
 def _fit_once_linearmodels(ctx: FitContext):
-    from linearmodels.iv import IV2SLS, IVGMM
+    from linearmodels.iv import IV2SLS, IVGMM, IVGMMCUE
 
     formula = (
         f"{ctx.y_col} ~ 1 + "
@@ -219,9 +239,15 @@ def _fit_once_linearmodels(ctx: FitContext):
         elif ctx.variant == _VARIANT_ITERATED:
             weight_type = "robust"
             fit_kwargs = {"iter_limit": _GMM_MAX_ITER, "tol": _GMM_TOL}
+        elif ctx.variant == _VARIANT_CUE:
+            weight_type = "robust"
+            # 本実装はモーメントを中心化しない（`linearmodels_ref.py`の「連続更新GMM」）ので、
+            # 同じ目的関数にそろえる。`IVGMMCUE`の最適化の設定は既定（scipyの`minimize`）。
+            weight_config = {"center": False}
         elif ctx.variant is not None:
             raise ValueError(f"unknown variant: {ctx.variant!r}")
-        res = IVGMM.from_formula(
+        model_class = IVGMMCUE if ctx.variant == _VARIANT_CUE else IVGMM
+        res = model_class.from_formula(
             formula,
             ctx.pandas_df,
             weight_type=weight_type,

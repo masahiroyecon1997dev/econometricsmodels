@@ -89,10 +89,6 @@ impl MultinomialLogitInput {
     /// - `MleError::OutcomeNotInteger`・`OutcomeCategoryCountOutOfRange`・
     ///   `OutcomeCategoriesNotConsecutive`
     /// - 指定した`base_category`が`y`のコードに無い: `MleError::BaseCategoryNotInOutcome`
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "多項ロジットのfitが呼ぶまで未使用")
-    )]
     pub(super) fn categories_and_base(&self) -> Result<(Vec<i64>, usize), MleError> {
         let categories =
             validate_categorical_y(&self.y, &self.dep_var_name, MIN_CATEGORIES, MAX_CATEGORIES)?;

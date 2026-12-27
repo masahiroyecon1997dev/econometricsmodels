@@ -13,6 +13,8 @@ CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラス
 - OrderedLogit = OrderedProbit = Logit − `include_intercept`（閾値が切片の役割をするので
   持たない）。`tol`のdocはTobitと同じ文面（分離の近くの一致の目安を述べない）で、
   bfgs/lbfgsとnewtonの差の目安の数値だけが手法ごとの実測値。
+- MultinomialLogit = Logit + `base_category`（末尾）。`tol`のdocは順序モデルと同じくTobitの文面で、
+  bfgs/lbfgsとnewtonの差の目安は述べない。
 - 比較は`{クラス名: 値}`の辞書で行い、失敗時にどのクラスがずれたか分かるようにする。
 """
 
@@ -24,6 +26,7 @@ from typing import Any
 import pytest
 from econometricsmodels import (
     LogitOptions,
+    MultinomialLogitOptions,
     OrderedLogitOptions,
     OrderedProbitOptions,
     ProbitOptions,
@@ -381,3 +384,57 @@ def test_ordered_repr_is_logit_repr_without_intercept(
     ordered = repr(ordered_cls()).replace(ordered_cls.__name__, "Options", 1)
     assert ordered == logit.replace("include_intercept=True, ", "")
     assert ordered_cls.__module__ == LogitOptions.__module__
+
+
+# ── 多項ロジット（Logitに`base_category`を足したもの）──────────────────
+
+
+def test_multinomial_signature_is_logit_signature_plus_base_category() -> None:
+    multinomial = _params(MultinomialLogitOptions)
+    logit = _params(LogitOptions)
+    assert list(multinomial) == [*logit, "base_category"]
+    for name, param in logit.items():
+        assert multinomial[name] == param
+    assert multinomial["base_category"].default is None
+
+
+@pytest.mark.parametrize("name", _shared_names())
+def test_multinomial_defaults_and_setters_match_logit(name: str) -> None:
+    _assert_all_equal(
+        _pair(MultinomialLogitOptions, lambda cls: getattr(cls(), name))
+    )
+    _assert_all_equal(
+        _pair(MultinomialLogitOptions, lambda cls: _probe_outcomes(cls, name))
+    )
+    obj = MultinomialLogitOptions()
+    before = _attrs(obj, _shared_names())
+    value = _non_default_value(name, before[name])
+    setattr(obj, name, value)
+    assert _attrs(obj, _shared_names()) == {**before, name: value}
+
+
+@pytest.mark.parametrize("name", _shared_names())
+def test_multinomial_field_docs_match(name: str) -> None:
+    multinomial = getattr(MultinomialLogitOptions, name).__doc__
+    if name != "tol":
+        assert multinomial == getattr(LogitOptions, name).__doc__
+        return
+    tobit = " ".join(TobitOptions.tol.__doc__.split())
+    sentence = (
+        " In the verification scenarios the coefficients and standard errors "
+        'differ from those of `solver="newton"` by about '
+        f"{TOBIT_TOL_DOC_WORD} in relative terms."
+    )
+    assert sentence in tobit
+    expected = tobit.replace(sentence, "").replace(
+        TOBIT_TOL_REFERENCE, SHARED_TOL_REFERENCE
+    )
+    assert " ".join(multinomial.split()) == expected
+
+
+def test_multinomial_repr_is_logit_repr_plus_base_category() -> None:
+    logit = repr(LogitOptions()).replace("LogitOptions", "Options", 1)
+    multinomial = repr(MultinomialLogitOptions()).replace(
+        "MultinomialLogitOptions", "Options", 1
+    )
+    assert multinomial == logit.removesuffix(")") + ", base_category=None)"

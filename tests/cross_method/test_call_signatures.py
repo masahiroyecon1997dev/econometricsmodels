@@ -120,6 +120,7 @@ def test_every_estimator_is_checked() -> None:
         "FEIV",
         "IV",
         "Logit",
+        "MultinomialLogit",
         "OLS",
         "OrderedLogit",
         "OrderedProbit",

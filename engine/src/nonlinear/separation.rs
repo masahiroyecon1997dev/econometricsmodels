@@ -1,4 +1,4 @@
-//! Logit/Probitと順序モデル（OrderedLogit/OrderedProbit）の完全分離・準完全分離（(quasi-)complete separation）の検出。
+//! 離散選択モデル（Logit/Probit・順序モデル・多項ロジット）の完全分離・準完全分離（(quasi-)complete separation）の検出。
 //!
 //! ある`θ`について全観測で`zᵢ'θ ≥ 0`（`zᵢ = (2yᵢ-1)xᵢ`）かつどれかが厳密に正になるなら、
 //! `θ`の方向へ係数を大きくするほど対数尤度が増え続けるため、有限の最尤推定量は存在しない
@@ -28,13 +28,17 @@
 //! # ファイル構成
 //!
 //! このファイルは分離チェックの入口（`SeparationVerdict`・`verify_no_separation`とそのソルバー注入版・
-//! `verify_no_ordered_separation`・両者が共有する`raise_on_non_convergence`の扱い）だけを持つ。
+//! `verify_no_ordered_separation`・`verify_no_multinomial_separation`・これらが共有する
+//! `raise_on_non_convergence`の扱い）だけを持つ。
 //! LPの判定と行の生成は子モジュールに置き、テストは各ロジックと同じファイルの`mod tests`に置く。
 //!
 //! - `lp.rs`: 制約生成によるLPの判定（`detect_separation`・行から判定する`detect_separation_in_rows`・閾値）
 //! - `rows.rs`: LPが行に求める操作（`SeparationRows`）と、2値モデルの符号付きの行（`SignedRows`）
 //! - `censored.rs`: Tobitの行（`CensoredRows`）。条件の導出はそのモジュールdoc
 //! - `ordered.rs`: 順序モデルの行（`OrderedRows`）。条件の導出はそのモジュールdoc
+//! - `multinomial.rs`: 多項ロジットの行（`MultinomialRows`）。条件の導出はそのモジュールdoc
+//! - `dual_simplex.rs`: 多項ロジットのLPを解く双対の単体法（`DualSimplex`。失敗したら`DenseSimplex`で
+//!   解き直す）
 //! - `test_support.rs`: 複数ファイルのテストが共有するフィクスチャ（`#[cfg(test)]`）
 
 use faer::Mat;
@@ -43,8 +47,10 @@ use crate::nonlinear::common::{ColumnScale, MleError};
 use crate::shared::linear_program::{DenseSimplex, LinearProgramSolver};
 
 mod censored;
+mod dual_simplex;
 mod exact_fit;
 mod lp;
+mod multinomial;
 mod ordered;
 mod rows;
 #[cfg(test)]
@@ -52,7 +58,10 @@ mod test_support;
 
 use censored::CensoredRows;
 use exact_fit::ExactFitRows;
-use lp::{detect_exact_fit, detect_separation, detect_separation_in_rows};
+use lp::{
+    detect_exact_fit, detect_multinomial_separation, detect_separation, detect_separation_in_rows,
+};
+use multinomial::MultinomialRows;
 use ordered::OrderedRows;
 
 /// 分離の有無。
@@ -132,6 +141,28 @@ pub(crate) fn verify_no_ordered_separation(
     let rows = OrderedRows::new(x, means, stds, y, categories);
     apply_raise_policy(
         detect_separation_in_rows(&rows, &DenseSimplex),
+        MleError::SeparationDetected,
+        raise_on_non_convergence,
+    )
+}
+
+/// 多項ロジットの収束後の分離チェック（[`verify_no_separation`]と同じ契約）。`x`は標準化前の
+/// 設計行列、`scale`は`fit()`が最適化に使ったもの（切片ありは平均も引く）、`outcome`は観測ごとの
+/// カテゴリ（方程式の番号。基準は`n_equations`）。前提は`multinomial.rs`のモジュールdoc。
+pub(crate) fn verify_no_multinomial_separation(
+    x: &Mat<f64>,
+    scale: &ColumnScale,
+    outcome: &[usize],
+    n_equations: usize,
+    converged: bool,
+    raise_on_non_convergence: bool,
+) -> Result<bool, MleError> {
+    if !converged {
+        return Ok(false);
+    }
+    let rows = MultinomialRows::new(x, scale.means(), scale.stds(), outcome, n_equations);
+    apply_raise_policy(
+        detect_multinomial_separation(&rows),
         MleError::SeparationDetected,
         raise_on_non_convergence,
     )

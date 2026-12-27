@@ -1,4 +1,4 @@
-//! `nonlinear`系統（Logit/Probit/Tobit等）で共有するユーティリティ。
+//! `nonlinear`系統（Logit/Probit/Tobit/順序モデル/多項ロジット）で共有するユーティリティ。
 //!
 //! `.claude/rules/rust-style.md`「ファイル・ディレクトリ構成」: 系統内で共有するロジックは
 //! `<系統>/common.rs`に置く（`engine_pybind/src/linear/common.rs`と同じ位置づけ）。
@@ -48,11 +48,11 @@ pub(crate) fn mle_error_to_pyerr(err: MleError) -> PyErr {
     to_pyerr(&err)
 }
 
-/// `LogitResult`/`ProbitResult`/`TobitResult`/`OrderedLogitResult`/`OrderedProbitResult`の
+/// `LogitResult`/`ProbitResult`/`TobitResult`/`OrderedLogitResult`/`OrderedProbitResult`/`MultinomialLogitResult`の
 /// `predict()`/`augment()`が`new_data`を受け取ったときに共有する、out-of-sample予測（`x`列だけの取り込み→列の抽出→
 /// `predict`の呼び出し）。
 ///
-/// `predict`は抽出した`x`列を受け取り、予測値を返す（2値・Tobitは1本の列、順序モデルはカテゴリごとの
+/// `predict`は抽出した`x`列を受け取り、予測値を返す（2値・Tobitは1本の列、順序モデル・多項ロジットはカテゴリごとの
 /// `K`本の列なので、返り値の型`T`は呼び出し側が決める）。リンク関数の選択（Logitはロジスティック関数、
 /// Probitは正規分布CDF、Tobitは`target`・`sigma`・打ち切り境界）は`*Fitted`のメソッド側にあるので、
 /// 手法固有の分岐は呼び出し側のクロージャが`fitted`のメソッドを呼ぶだけになる。`param_names`は
@@ -123,7 +123,8 @@ pub(crate) type ExtraXCheck = fn(&[String]) -> PyResult<()>;
 
 /// [`extract_mle_columns`]に渡す、`*Options`のうち列の抽出と検査に使う値。
 ///
-/// `LogitOptions`/`ProbitOptions`/`TobitOptions`/`OrderedLogitOptions`/`OrderedProbitOptions`の個別の
+/// `LogitOptions`/`ProbitOptions`/`TobitOptions`/`OrderedLogitOptions`/`OrderedProbitOptions`/
+/// `MultinomialLogitOptions`の個別の
 /// フィールドから呼び出し側が組み立てる（各pyclassを共通のbase型にしないため、この小さな借用の束を間に置く）。順序モデルは
 /// `include_intercept: false`を渡す。
 pub(crate) struct MleColumnSpec<'a> {
@@ -143,7 +144,7 @@ pub(crate) struct MleColumns {
     pub solver: SolverType,
 }
 
-/// Logit/Probit/Tobit/OrderedLogit/OrderedProbitの`build_*_input`が共通で行う、オプションの検査と`y`/`x`/`cluster`列の抽出。
+/// Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogitの`build_*_input`が共通で行う、オプションの検査と`y`/`x`/`cluster`列の抽出。
 ///
 /// 検査と抽出は次の順に行い、最初に見つかった問題だけを返す
 /// （`docs/guide/validation.md`「Order in which errors are reported」。この順序は
@@ -317,7 +318,7 @@ impl OrderedMarginalEffectsResult {
 /// - 組合せ: [`check_cov_options`]が`cluster`と`CovKind`の矛盾を検査する
 /// - 列: [`resolve_cov_type`]が`cluster`の列を抽出して`engine`の`CovType`にする
 ///
-/// MLEの全手法（Logit/Probit/Tobit/OrderedLogit/OrderedProbit）共通。`engine`の`CovType`自体がこれらの共有の型なので、
+/// MLEの全手法（Logit/Probit/Tobit/順序モデル/多項ロジット）共通。`engine`の`CovType`自体がこれらの共有の型なので、
 /// 文字列パース・検証も手法ごとに持たずここに集約している。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CovKind {
@@ -462,7 +463,7 @@ pub(crate) fn parse_marginal_effects_at(at: &str) -> PyResult<MarginalEffectsAt>
     )
 }
 
-/// MLEの各`*Options`（Logit/Probit/Tobit/OrderedLogit/OrderedProbit）のコンストラクタで`tol=None`の
+/// MLEの各`*Options`（Logit/Probit/Tobit/順序モデル/多項ロジット）のコンストラクタで`tol=None`の
 /// ときの既定値を`solver`から解決する。`newton`は絶対閾値`1e-6`、`bfgs`/`lbfgs`は観測数正規化後の`1e-8`。
 /// 共有の単一既定値では、Newtonの既定値を締めると大標本で無視できない速度低下（実測:
 /// n=1,000,000で0.98s→3.15s）が起きる一方、bfgs/lbfgsの既定値を緩めると小標本の

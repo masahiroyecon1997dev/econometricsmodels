@@ -304,6 +304,20 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "atol_probability_sum": 1e-12,
         "atol_marginal_effect_sum": 1e-12,
     },
+    # MultinomialLogit の`_api.py`（本実装内の不変条件と、係数から手で作る確率との照合）。
+    # atol_probability_sum: 予測確率の各行の和と 1 の差（丸め誤差）。実測最大 2.2e-16。
+    # rtol_probability: `params`からsoftmaxで作り直した確率と`predict()`の差（別の演算順での再計算）。
+    #   実測最大 6.7e-16。
+    # rtol_identity: 結果の欄どうしの恒等式（z値・信頼区間の中心・LR・疑似決定係数・共分散の対角・
+    #   帰無モデルの対数尤度の閉形式）。実測最大 2.5e-16 級。
+    # rtol_base_category: 基準カテゴリを変えて推定し直した係数・標準誤差・対数尤度の差（同じ尤度の
+    #   別の最適化）。実測最大 2.2e-15。
+    "multinomial_logit_api": {
+        "atol_probability_sum": 1e-12,
+        "rtol_probability": 1e-8,
+        "rtol_identity": 1e-8,
+        "rtol_base_category": 1e-8,
+    },
     # OrderedProbit の主リファレンス statsmodels `OrderedModel`（distr="probit"、newton、
     # tol=1e-14）。区分は OrderedLogit と同じ（`_ordered_choice_checks.py`）。
     # rtol_params: 点推定・適合度・確率。合成データの実測最大 1.3e-7（boundary_df1 の閾値。

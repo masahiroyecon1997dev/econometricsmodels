@@ -32,6 +32,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedProbit,
@@ -340,3 +342,57 @@ def test_n_obs_and_dep_var_name(fitted):
     case, df, res = fitted
     assert res.n_obs == df.height
     assert res.dep_var_name == case.y
+
+
+# ── 多項ロジット（係数はカテゴリと係数名の入れ子） ────────────────────
+
+
+@pytest.mark.parametrize(
+    ("options", "names"),
+    [
+        ({}, ["const", "x1", "x2"]),
+        ({"include_intercept": False}, ["x1", "x2"]),
+        ({"base_category": 3}, ["const", "x1", "x2"]),
+    ],
+    ids=["default", "no_intercept", "base_category"],
+)
+def test_multinomial_results_are_nested_by_category_then_name(options, names):
+    """外側のキーは基準以外のカテゴリ（昇順）、内側は`param_names`。`params_table()`は同じ順の行で、
+    `param_name`の直後に`category`がある。"""
+    df = make_frame()
+    res = MultinomialLogit(
+        df, "yo", _X, options=MultinomialLogitOptions(**options)
+    ).fit()
+
+    base = options.get("base_category", 1)
+    codes = [code for code in (1, 2, 3, 4) if code != base]
+    keys = [str(code) for code in codes]
+    assert res.categories == [1, 2, 3, 4]
+    assert res.base_category == base
+    assert res.param_names == names
+    for field in ("params", "std_errors", "test_stats", "p_values"):
+        nested = getattr(res, field)
+        assert list(nested) == keys, field
+        assert all(list(block) == names for block in nested.values()), field
+    assert list(res.conf_int) == keys
+    for block in res.conf_int.values():
+        assert list(block) == names
+        assert all(lower < upper for lower, upper in block.values())
+
+    table = res.params_table()
+    assert [(row["category"], row["param_name"]) for row in table] == [
+        (code, name) for code in codes for name in names
+    ]
+    for row in table:
+        key, name = str(row["category"]), row["param_name"]
+        assert list(row)[:2] == ["param_name", "category"]
+        assert set(row) == _ROW_KEYS | {"category"}
+        assert row["param"] == res.params[key][name]
+        assert row["std_error"] == res.std_errors[key][name]
+        assert row["test_stat"] == res.test_stats[key][name]
+        assert row["p_value"] == res.p_values[key][name]
+        assert (row["conf_lower"], row["conf_upper"]) == res.conf_int[key][
+            name
+        ]
+    assert res.n_obs == df.height
+    assert res.dep_var_name == "yo"

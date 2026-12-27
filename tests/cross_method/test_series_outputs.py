@@ -17,6 +17,7 @@ from econometricsmodels import (
     RE,
     WLS,
     Logit,
+    MultinomialLogit,
     OrderedLogit,
     OrderedProbit,
     Probit,
@@ -62,7 +63,9 @@ PREDICTIONS = {
     ),
 }
 
-ORDERED = {
+# `predict()`がカテゴリごとの`dict`を返す手法（順序モデル・多項ロジット）。
+CATEGORICAL = {
+    "MultinomialLogit": lambda d: MultinomialLogit(d, "yo", X).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, "yo", X).fit(),
     "OrderedProbit": lambda d: OrderedProbit(d, "yo", X).fit(),
 }
@@ -99,9 +102,11 @@ def test_predict_is_a_float_series_named_like_the_augment_column(
     assert res.augment()[column].equals(res.predict())
 
 
-@pytest.mark.parametrize("method", list(ORDERED))
-def test_ordered_predict_is_a_dict_of_series_named_like_augment(frame, method):
-    res = ORDERED[method](frame)
+@pytest.mark.parametrize("method", list(CATEGORICAL))
+def test_categorical_predict_is_a_dict_of_series_named_like_augment(
+    frame, method
+):
+    res = CATEGORICAL[method](frame)
     predicted = res.predict()
     assert list(predicted) == [str(code) for code in res.categories]
     augmented = res.augment()

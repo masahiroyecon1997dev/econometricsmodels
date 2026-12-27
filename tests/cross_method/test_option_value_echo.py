@@ -23,6 +23,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -243,6 +245,24 @@ def test_probit_and_tobit_at_and_augment_target_keep_the_case_given(
         ErrorCode.OPTION_UNKNOWN_VALUE, option="at", value="Average"
     ):
         tobit.marginal_effects(at="Average")
+
+
+def test_multinomial_cov_type_and_solver_keep_the_case_given(
+    frame: pl.DataFrame,
+) -> None:
+    def fit(**options) -> None:
+        MultinomialLogit(
+            frame, "yo", ["x1"], options=MultinomialLogitOptions(**options)
+        ).fit()
+
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="cov_type", value="HC3"
+    ):
+        fit(cov_type="HC3")
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="solver", value="Adam"
+    ):
+        fit(solver="Adam")
 
 
 @pytest.mark.parametrize(

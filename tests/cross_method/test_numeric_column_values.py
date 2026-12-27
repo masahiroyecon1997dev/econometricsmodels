@@ -30,6 +30,7 @@ from econometricsmodels import (
     FEIVOptions,
     IVOptions,
     Logit,
+    MultinomialLogit,
     OLSOptions,
     OrderedLogit,
     OrderedProbit,
@@ -114,6 +115,10 @@ FIT_CASES = {
     "Tobit": (
         lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
         [("yc", "y"), ("x1", "x"), ("x2", "x")],
+    ),
+    "MultinomialLogit": (
+        lambda d: MultinomialLogit(d, "yo", ["x1", "x2"]).fit(),
+        [("yo", "y"), ("x1", "x"), ("x2", "x")],
     ),
     "OrderedLogit": (
         lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
@@ -212,6 +217,9 @@ FITTED = {
     "Logit": lambda d: Logit(d, "y01", ["x1", "x2"]).fit(),
     "Probit": lambda d: Probit(d, "y01", ["x1", "x2"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
+    "MultinomialLogit": lambda d: MultinomialLogit(
+        d, "yo", ["x1", "x2"]
+    ).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
     "OrderedProbit": lambda d: OrderedProbit(d, "yo", ["x1", "x2"]).fit(),
 }
@@ -325,6 +333,7 @@ def test_column_outside_the_magnitude_window_raises_in_fit(
 _NONLINEAR_BINARY_OR_ORDERED = {
     "Logit",
     "Probit",
+    "MultinomialLogit",
     "OrderedLogit",
     "OrderedProbit",
 }
@@ -350,17 +359,20 @@ def test_column_inside_the_magnitude_window_gives_the_same_t_statistics(
     """対照: 窓の端の内側まで列の尺度を変えても`fit()`が通り、検定統計量は尺度1のときと
     同じ（標準誤差が`0`・`inf`になる誤りは、ここで検出される）。"""
     fit, _ = FIT_CASES[method]
+    # 多項ロジットは同じ係数名の行がカテゴリごとにあるので、カテゴリもキーに含める。
     expected = {
-        r["param_name"]: r["test_stat"] for r in fit(frame).params_table()
+        (r["param_name"], r.get("category")): r["test_stat"]
+        for r in fit(frame).params_table()
     }
 
     scaled = fit(_with_max_abs(frame, column, target))
 
     for row in scaled.params_table():
+        key = (row["param_name"], row.get("category"))
         assert_close(
             row["test_stat"],
-            expected[row["param_name"]],
-            f"{method} {column} {row['param_name']}",
+            expected[key],
+            f"{method} {column} {key}",
             **INSIDE_TOLERANCE,
         )
 

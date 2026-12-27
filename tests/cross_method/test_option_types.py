@@ -34,6 +34,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -75,6 +77,10 @@ FIELDS = [
     (TobitOptions, "tol", "float"),
     (TobitOptions, "lower", "float"),
     (TobitOptions, "upper", "float"),
+    (MultinomialLogitOptions, "confidence_level", "float"),
+    (MultinomialLogitOptions, "max_iter", "int"),
+    (MultinomialLogitOptions, "tol", "float"),
+    (MultinomialLogitOptions, "base_category", "int"),
     (OrderedLogitOptions, "confidence_level", "float"),
     (OrderedLogitOptions, "max_iter", "int"),
     (OrderedLogitOptions, "tol", "float"),
@@ -102,6 +108,7 @@ FIELDS = [
 # `None`を渡せる（既定が`None`、または`None`が「自動」を表す）フィールド。
 NULLABLE = {
     "hac_lags",
+    "base_category",
     "gmm_max_iter",
     "gmm_tol",
     "dk_bandwidth",
@@ -249,7 +256,7 @@ def test_setter_accepts_none_for_nullable_fields(cls, name):
     options = cls(
         **{
             name: 3
-            if "iter" in name or "lags" in name or "band" in name
+            if any(s in name for s in ("iter", "lags", "band", "category"))
             else 0.5
         }
     )
@@ -317,6 +324,8 @@ def _fit(options, df):
         return Probit(df, y="y01", x=["x1"], options=options).fit()
     if cls is TobitOptions:
         return Tobit(df, y="yc", x=["x1"], options=options).fit()
+    if cls is MultinomialLogitOptions:
+        return MultinomialLogit(df, y="yo", x=["x1"], options=options).fit()
     if cls is OrderedLogitOptions:
         return OrderedLogit(df, y="yo", x=["x1"], options=options).fit()
     if cls is OrderedProbitOptions:
@@ -353,6 +362,7 @@ ALL_OPTION_CLASSES = [
     LogitOptions,
     ProbitOptions,
     TobitOptions,
+    MultinomialLogitOptions,
     OrderedLogitOptions,
     OrderedProbitOptions,
     IVOptions,
@@ -420,10 +430,18 @@ def test_huge_dk_bandwidth_is_validation_error(df, cls, huge, how):
         LogitOptions,
         ProbitOptions,
         TobitOptions,
+        MultinomialLogitOptions,
         OrderedLogitOptions,
         OrderedProbitOptions,
     ],
-    ids=["Logit", "Probit", "Tobit", "OrderedLogit", "OrderedProbit"],
+    ids=[
+        "Logit",
+        "Probit",
+        "Tobit",
+        "MultinomialLogit",
+        "OrderedLogit",
+        "OrderedProbit",
+    ],
 )
 class TestMleOptionValues:
     def test_negative_huge_max_iter_is_validation_error(self, df, cls, how):
@@ -701,6 +719,9 @@ STRING_FIELDS = [
     (TobitOptions, "cov_type", "text", False),
     (TobitOptions, "cluster", "column", True),
     (TobitOptions, "solver", "text", False),
+    (MultinomialLogitOptions, "cov_type", "text", False),
+    (MultinomialLogitOptions, "cluster", "column", True),
+    (MultinomialLogitOptions, "solver", "text", False),
     (OrderedLogitOptions, "cov_type", "text", False),
     (OrderedLogitOptions, "cluster", "column", True),
     (OrderedLogitOptions, "solver", "text", False),
@@ -811,6 +832,8 @@ BOOL_FIELDS = [
     (LogitOptions, "include_intercept", False),
     (ProbitOptions, "include_intercept", False),
     (TobitOptions, "include_intercept", False),
+    (MultinomialLogitOptions, "include_intercept", False),
+    (MultinomialLogitOptions, "raise_on_non_convergence", False),
     (IVOptions, "raise_on_non_convergence", True),
     (IVOptions, "windmeijer", False),
     (FEIVOptions, "raise_on_non_convergence", True),

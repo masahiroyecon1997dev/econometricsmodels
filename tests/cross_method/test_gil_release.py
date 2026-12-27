@@ -44,6 +44,7 @@ from econometricsmodels import (
     WLS,
     FEIVOptions,
     Logit,
+    MultinomialLogit,
     OrderedLogit,
     OrderedProbit,
     Probit,
@@ -72,6 +73,9 @@ FITS: dict[str, Callable[[pl.DataFrame], object]] = {
     "Logit": lambda d: Logit(d, y="y_bin", x=X_NAMES).fit(),
     "Probit": lambda d: Probit(d, y="y_bin", x=X_NAMES).fit(),
     "Tobit": lambda d: Tobit(d, y="y_cens", x=X_NAMES).fit(),
+    "MultinomialLogit": lambda d: MultinomialLogit(
+        d, y="y_ord", x=X_NAMES
+    ).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, y="y_ord", x=X_NAMES).fit(),
     "OrderedProbit": lambda d: OrderedProbit(d, y="y_ord", x=X_NAMES).fit(),
     "IV": lambda d: IV(
@@ -98,6 +102,7 @@ ROWS = {
     "Logit": 60_000,
     "Probit": 50_000,
     "Tobit": 40_000,
+    "MultinomialLogit": 30_000,
     "OrderedLogit": 30_000,
     "OrderedProbit": 30_000,
     "IV": 200_000,

@@ -60,6 +60,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -154,6 +156,15 @@ _ORDERED_FAULTS = (
     "cutpoint_in_x",
     "constant_ordered_y",
     "constant_x_with_cutpoints",
+)
+# 多項ロジットは順序モデルと同じ`y`のカテゴリの検査（上限は10）に、基準カテゴリの検査が加わる。
+_MULTINOMIAL_FAULTS = (
+    *_NONLINEAR_FAULTS,
+    "non_integer_y",
+    "two_category_y_multinomial",
+    "gap_in_categories",
+    "base_category_not_in_outcome",
+    "constant_ordered_y",
 )
 _IV_FAULTS = (
     "uint128_y",
@@ -282,6 +293,12 @@ METHODS = [
         _simple(Tobit, TobitOptions),
         {"y": "yc", "x": _X},
         (*_NONLINEAR_FAULTS, "sigma_in_x", "bad_censoring_bounds"),
+    ),
+    Method(
+        "multinomial_logit",
+        _simple(MultinomialLogit, MultinomialLogitOptions),
+        {"y": "yo", "x": _X},
+        _MULTINOMIAL_FAULTS,
     ),
     Method(
         "ordered_logit",
@@ -849,6 +866,32 @@ FAULTS = {
             },
         ),
         Fault(
+            "two_category_y_multinomial",
+            (7, 6),
+            code=ErrorCode.OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE,
+            params={
+                "column": "y01",
+                "argument": "y",
+                "data_argument": "data",
+                "n_categories": 2,
+                "min_categories": 3,
+                "max_categories": 10,
+            },
+        ),
+        Fault(
+            "base_category_not_in_outcome",
+            (7, 8),
+            code=ErrorCode.BASE_CATEGORY_NOT_IN_OUTCOME,
+            params={
+                "column": "yo",
+                "argument": "y",
+                "data_argument": "data",
+                "base_category": 99,
+                "lowest": 1,
+                "highest": 4,
+            },
+        ),
+        Fault(
             "gap_in_categories",
             (7, 7),
             code=ErrorCode.OUTCOME_CATEGORIES_NOT_CONSECUTIVE,
@@ -905,6 +948,7 @@ _Y_FAULTS = frozenset(
         "effects_second_is_y",
         "dk_time_is_y",
         "cutpoint_in_x",
+        "base_category_not_in_outcome",
     }
 )
 _Y_CHANGERS = frozenset(
@@ -914,6 +958,7 @@ _Y_CHANGERS = frozenset(
         "uint128_y",
         "non_integer_y",
         "two_category_y",
+        "two_category_y_multinomial",
         "gap_in_categories",
         "constant_ordered_y",
     }
@@ -1099,8 +1144,10 @@ def changes(method: Method, fault_id: str) -> Changes:
             return {}, {"lower": 1.0, "upper": 0.0}
         case "non_integer_y":
             return {"y": "yo_frac"}, {}
-        case "two_category_y":
+        case "two_category_y" | "two_category_y_multinomial":
             return {"y": "y01"}, {}
+        case "base_category_not_in_outcome":
+            return {}, {"base_category": 99}
         case "gap_in_categories":
             return {"y": "yo_gap"}, {}
         case "cutpoint_in_x":
@@ -1462,6 +1509,7 @@ _TOO_FEW_ROWS_CODE = {
     "logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "tobit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "multinomial_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "ordered_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "ordered_probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv": ErrorCode.INSUFFICIENT_OBSERVATIONS,

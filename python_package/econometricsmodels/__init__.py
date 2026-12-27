@@ -29,6 +29,11 @@ from .iv.iv import IV, IVOptions, IVResults
 from .linear.ols import OLS, OLSOptions, OLSResults
 from .linear.wls import WLS, WLSOptions, WLSResults
 from .nonlinear.logit import Logit, LogitOptions, LogitResults
+from .nonlinear.multinomial_logit import (
+    MultinomialLogit,
+    MultinomialLogitOptions,
+    MultinomialLogitResults,
+)
 from .nonlinear.ordered_logit import (
     OrderedLogit,
     OrderedLogitOptions,
@@ -74,6 +79,9 @@ __all__ = [
     "Logit",
     "LogitOptions",
     "LogitResults",
+    "MultinomialLogit",
+    "MultinomialLogitOptions",
+    "MultinomialLogitResults",
     "OLSOptions",
     "OLSResults",
     "OrderedLogit",

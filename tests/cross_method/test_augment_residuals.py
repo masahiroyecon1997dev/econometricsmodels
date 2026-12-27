@@ -26,6 +26,7 @@ from econometricsmodels import (
     RE,
     WLS,
     Logit,
+    MultinomialLogit,
     OrderedLogit,
     OrderedProbit,
     Probit,
@@ -144,6 +145,7 @@ NO_RESIDUALS = {
     "Logit": lambda d: Logit(d, "y01", X).fit(),
     "Probit": lambda d: Probit(d, "y01", X).fit(),
     "Tobit": lambda d: Tobit(d, "yc", X).fit(),
+    "MultinomialLogit": lambda d: MultinomialLogit(d, "yo", X).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, "yo", X).fit(),
     "OrderedProbit": lambda d: OrderedProbit(d, "yo", X).fit(),
 }

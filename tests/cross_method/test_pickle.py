@@ -40,6 +40,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -123,6 +125,12 @@ def _probit_raw():
     return Probit(_frame(), y="y01", x=["x1", "x2"]).fit()._raw
 
 
+def _multinomial_logit_raw():
+    # 説明変数は1個。共分散は`(J-1)k`の2乗の大きさで、2個だと小さい`_frame()`では、観測数に比例する
+    # バイト列が無いことの検査（`test_fitted_state_holds_no_design_matrix`）の閾値を超える。
+    return MultinomialLogit(_frame(), y="yo", x=["x1"]).fit()._raw
+
+
 def _ordered_logit_raw():
     return OrderedLogit(_frame(), y="yo", x=["x1", "x2"]).fit()._raw
 
@@ -166,6 +174,17 @@ SAMPLES = {
     ),
     "ProbitOptions": lambda: ProbitOptions(
         cov_type="cluster", cluster="entity", solver="lbfgs", max_iter=55
+    ),
+    "MultinomialLogitOptions": lambda: MultinomialLogitOptions(
+        cov_type="hc0",
+        include_intercept=False,
+        confidence_level=0.6,
+        cluster="entity",
+        solver="bfgs",
+        max_iter=44,
+        tol=1e-6,
+        raise_on_non_convergence=False,
+        base_category=3,
     ),
     "OrderedLogitOptions": lambda: OrderedLogitOptions(
         cov_type="hc1",
@@ -275,6 +294,7 @@ SAMPLES = {
     "LogitResult": _logit_raw,
     "TobitResult": _tobit_raw,
     "ProbitResult": _probit_raw,
+    "MultinomialLogitResult": _multinomial_logit_raw,
     "OrderedLogitResult": _ordered_logit_raw,
     "OrderedProbitResult": _ordered_probit_raw,
     "MarginalEffectsResult": lambda: _logit_raw().marginal_effects(),
@@ -672,6 +692,46 @@ def test_restored_tobit_result_keeps_every_method(
         result.augment(target="expected_latent")
     )
     assert _same(result.params_table(), clone.params_table())
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"include_intercept": False},
+        {"cov_type": "cluster", "cluster": "entity"},
+    ],
+    ids=["classical", "no_intercept", "cluster"],
+)
+def test_restored_multinomial_result_keeps_every_method(
+    options: dict[str, object],
+) -> None:
+    """カテゴリ・基準カテゴリ、入れ子の係数、カテゴリ別の確率、的中表が往復後も同じ値を返す。
+
+    `y`のコードを0始まりにずらし、基準カテゴリを指定しても保たれる。
+    """
+    frame = _frame().with_columns(yo=pl.col("yo") - 1)
+    result = MultinomialLogit(
+        frame,
+        y="yo",
+        x=["x1", "x2"],
+        options=MultinomialLogitOptions(base_category=2, **options),
+    ).fit()
+    restored = pickle.loads(pickle.dumps(result))
+    assert repr(restored) == repr(result)
+    assert restored.categories == result.categories
+    assert restored.base_category == result.base_category == 2
+    assert restored.params == result.params
+    assert restored.cov_params == result.cov_params
+    assert restored.pred_table() == result.pred_table()
+    new_data = frame.select("x2", "x1").head(5)
+    for ours, theirs in zip(
+        restored.predict(new_data=new_data).values(),
+        result.predict(new_data=new_data).values(),
+        strict=True,
+    ):
+        assert ours.equals(theirs)
+    assert restored.augment().equals(result.augment())
 
 
 @pytest.mark.parametrize(
@@ -1117,6 +1177,7 @@ FITTED_NAMES = [
     "LogitResult",
     "ProbitResult",
     "TobitResult",
+    "MultinomialLogitResult",
     "OrderedLogitResult",
     "OrderedProbitResult",
 ]
@@ -1129,8 +1190,19 @@ def _fitted_layout(name: str) -> dict[str, int]:
     `y`・`x`は状態に入れず、`source_data`の列から作り直す。Logit/Probitは
     (xの列名, yの列名, 切片の有無, params, cov)、
     Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)、
-    順序モデルは(xの列名, yの列名, カテゴリのコード, params, cov)。
+    順序モデルは(xの列名, yの列名, カテゴリのコード, params, cov)、
+    多項ロジットは(xの列名, yの列名, 切片の有無, 指定した基準カテゴリ, カテゴリのコード, params, cov)。
     """
+    if name == "MultinomialLogitResult":
+        return {
+            "x_names": 0,
+            "dep": 1,
+            "intercept": 2,
+            "base_category": 3,
+            "categories": 4,
+            "params": 5,
+            "cov": 6,
+        }
     if name in ORDERED_FITTED_NAMES:
         return {
             "x_names": 0,
@@ -1238,7 +1310,23 @@ ORDERED_TAMPERED_PARTS = {
 }
 
 
+# 多項ロジットは2値モデルの改ざんに、カテゴリのコードと基準カテゴリの改ざんを足す。
+MULTINOMIAL_TAMPERED_PARTS = {
+    **{
+        case: tamper
+        for case, tamper in ORDERED_TAMPERED_PARTS.items()
+        if case != "cutpoints_not_increasing"
+    },
+    # `y`に無い基準カテゴリ
+    "unknown_base_category": lambda layout, parts: {
+        layout["base_category"]: 99
+    },
+}
+
+
 def _tampered_cases(name: str) -> dict:
+    if name == "MultinomialLogitResult":
+        return {**TAMPERED_PARTS, **MULTINOMIAL_TAMPERED_PARTS}
     if name in ORDERED_FITTED_NAMES:
         common = {
             case: tamper

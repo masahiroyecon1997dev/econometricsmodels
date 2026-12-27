@@ -36,6 +36,7 @@ from econometricsmodels import (
     FEOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
     OLSOptions,
     OrderedLogit,
     OrderedProbit,
@@ -59,6 +60,7 @@ FITS = {
     "Logit": lambda d: Logit(d, "y01", ["x1"]).fit(),
     "Probit": lambda d: Probit(d, "y01", ["x1"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1"]).fit(),
+    "MultinomialLogit": lambda d: MultinomialLogit(d, "yo", ["x1"]).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1"]).fit(),
     "OrderedProbit": lambda d: OrderedProbit(d, "yo", ["x1"]).fit(),
     "IV": lambda d: IV(d, "y", ["x2"], ["x1"], ["z", "z2"]).fit(),
@@ -204,6 +206,7 @@ def test_uint128_column_is_rejected_where_it_is_named(frame, method):
         "Logit": "y01",
         "Probit": "y01",
         "Tobit": "yc",
+        "MultinomialLogit": "yo",
         "OrderedLogit": "yo",
         "OrderedProbit": "yo",
     }.get(method, "y")
@@ -240,6 +243,9 @@ NEW_DATA_METHODS = {
     "Logit": lambda d: Logit(d, "y01", ["x1", "x2"]).fit(),
     "Probit": lambda d: Probit(d, "y01", ["x1", "x2"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
+    "MultinomialLogit": lambda d: MultinomialLogit(
+        d, "yo", ["x1", "x2"]
+    ).fit(),
     "OrderedLogit": lambda d: OrderedLogit(d, "yo", ["x1", "x2"]).fit(),
     "OrderedProbit": lambda d: OrderedProbit(d, "yo", ["x1", "x2"]).fit(),
 }

@@ -35,6 +35,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -73,6 +75,9 @@ CLUSTER_FITS = {
     ).fit(),
     "Tobit": lambda d: Tobit(
         d, "yc", ["x1"], options=TobitOptions(**CLUSTER)
+    ).fit(),
+    "MultinomialLogit": lambda d: MultinomialLogit(
+        d, "yo", ["x1"], options=MultinomialLogitOptions(**CLUSTER)
     ).fit(),
     "OrderedLogit": lambda d: OrderedLogit(
         d, "yo", ["x1"], options=OrderedLogitOptions(**CLUSTER)

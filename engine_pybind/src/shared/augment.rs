@@ -1,7 +1,7 @@
 //! `augment()`（ソースデータに予測値の列を付加したDataFrameを返す）の共通処理。
 //!
-//! OLS/WLS/Logit/Probit/Tobit/OrderedLogit/OrderedProbitの`augment()`に共通する、列名衝突の検査→列の付加→
-//! `DataFrame`化の手順をここに置く。順序モデルはカテゴリごとの`K`列を一度に足す。
+//! OLS/WLS/Logit/Probit/Tobit/MultinomialLogit/OrderedLogit/OrderedProbitの`augment()`に共通する、列名衝突の検査→列の付加→
+//! `DataFrame`化の手順をここに置く。順序モデル・多項ロジットはカテゴリごとの列を一度に足す。
 
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use polars::prelude::{NamedFrom, Series};

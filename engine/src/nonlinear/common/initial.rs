@@ -88,6 +88,26 @@ pub fn ols_based_initial_params(
     Ok(params)
 }
 
+/// 標準化した設計行列`x_std`が列フルランクであることを確かめる（初期値を最小二乗で作らない
+/// 手法用。判定と共線な列の報告は[`ols_based_initial_params`]と同じ）。`x_std`はその場で分解して
+/// 壊すので、呼び出し側は元の`x`から標準化し直す。
+///
+/// # Errors
+/// `x_std`がランク落ち: `MleError::SingularDesignMatrix`（共線な列は標準化前の`x`で求める）
+pub(crate) fn validate_full_rank(
+    x_std: Mat<f64>,
+    x: &Mat<f64>,
+    names: &[String],
+) -> Result<(), MleError> {
+    let rhs = Mat::zeros(x.nrows(), 1);
+    if col_piv_qr_in_place_lstsq(x_std, &rhs).is_ok() {
+        return Ok(());
+    }
+    Err(MleError::SingularDesignMatrix {
+        columns: column_names(&collinear_columns(x), names),
+    })
+}
+
 /// 切片の無い順序モデル（閾値が切片の役割をする）の設計行列のランクチェック。標準化した`x`に
 /// 暗黙の切片の列を加えた`[1 | x̃]`を列ピボットQRで分解し、ランク落ちなら`SingularDesignMatrix`を返す。
 ///

@@ -31,6 +31,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OLSResults,
     OrderedLogit,
@@ -87,6 +89,12 @@ def _logit(df, **options):
 
 def _probit(df, **options):
     return Probit(df, y="y_bin", x=X, options=ProbitOptions(**options)).fit()
+
+
+def _multinomial_logit(df, **options):
+    return MultinomialLogit(
+        df, y="y_ord", x=X, options=MultinomialLogitOptions(**options)
+    ).fit()
 
 
 def _ordered_logit(df, **options):
@@ -148,6 +156,7 @@ FITS = {
     "LogitResults": _logit,
     "ProbitResults": _probit,
     "TobitResults": _tobit,
+    "MultinomialLogitResults": _multinomial_logit,
     "OrderedLogitResults": _ordered_logit,
     "OrderedProbitResults": _ordered_probit,
     "IVResults": _iv,
@@ -189,7 +198,47 @@ def test_every_results_class_is_covered_here():
 # ── 全手法の形 ────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("name", FITS)
+# 係数の表がカテゴリの列を持つ手法。形は下の「カテゴリの列がある表」が確かめる。
+BY_CATEGORY = {"MultinomialLogitResults"}
+
+
+def test_multinomial_repr_has_a_category_column(panel_df):
+    result = _multinomial_logit(panel_df)
+    lines = repr(result).splitlines()
+
+    assert lines[0] == (
+        f"MultinomialLogitResults(dep_var='y_ord', n_obs={result.n_obs}, "
+        "cov_type='classical')"
+    )
+    assert lines[1].split() == ["category", "param", "std_error"]
+    rows = _table(result)
+    assert [(row[0], row[1]) for row in rows] == [
+        (code, name) for code in result.params for name in result.param_names
+    ]
+    for code, name, param, std_error in rows:
+        assert_repr_close(
+            float(param), result.params[code][name], f"{code} {name} param"
+        )
+        assert_repr_close(
+            float(std_error),
+            result.std_errors[code][name],
+            f"{code} {name} std_error",
+        )
+
+
+def test_multinomial_repr_omits_the_middle_rows_of_a_long_table(panel_df):
+    """係数が10を超えると、先頭の9行・省略の行・最後の1行を出す。"""
+    df = _wide_frame(panel_df, 4)
+    x = [f"v{i}" for i in range(4)]
+    result = MultinomialLogit(df, "y_ord", x).fit()
+    lines = repr(result).splitlines()
+
+    assert len(lines) == 2 + 9 + 1 + 1
+    assert lines[-2] == "... (5 more)"
+    assert lines[-1].split()[:2] == ["4", "v3"]
+
+
+@pytest.mark.parametrize("name", [n for n in FITS if n not in BY_CATEGORY])
 def test_repr_shows_header_and_one_row_per_coefficient(name, panel_df):
     result = FITS[name](panel_df)
     lines = repr(result).splitlines()
@@ -234,6 +283,7 @@ COV_TYPE_CASES = {
         {"cov_type": "cluster", "cluster": "entity"},
         "cluster",
     ),
+    "multinomial_logit-hc1": (_multinomial_logit, {"cov_type": "HC1"}, "hc1"),
     "ordered_logit-opg": (_ordered_logit, {"cov_type": "OPG"}, "opg"),
     "ordered_probit-hc0": (_ordered_probit, {"cov_type": "HC0"}, "hc0"),
     "iv-hc1": (_iv, {"cov_type": "hc1"}, "hc1"),

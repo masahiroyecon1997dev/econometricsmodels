@@ -1,11 +1,17 @@
 //! 分離の有無を決める線形計画（制約生成）と、その閾値。
+//!
+//! LPの解き方は2通りある。2値・順序モデル・Tobitは、毎回作業集合の全行を
+//! [`LinearProgramSolver`]（`DenseSimplex`）で解き直す。多項ロジットは、行を足しながら前の基底から
+//! 解き続ける`DualSimplex`（`dual_simplex.rs`）で解き、数値的に完了しなければ`DenseSimplex`で
+//! 解き直す（[`detect_multinomial_separation`]）。どちらも[`CuttingPlaneLp`]として同じループを通る。
 
 use faer::Mat;
 
 use super::SeparationVerdict;
+use super::dual_simplex::DualSimplex;
 use super::rows::{BLOCK_ROWS, SeparationRows, SignedRows};
 use crate::nonlinear::common::{ColumnScale, MleError};
-use crate::shared::linear_program::{BoxBoundedLp, LinearProgramSolver};
+use crate::shared::linear_program::{BoxBoundedLp, DenseSimplex, LinearProgramSolver, LpError};
 
 /// LPの解が制約を破っているとみなす閾値（単位長にそろえた行との余弦）。
 const VIOLATION_TOLERANCE: f64 = 1e-9;
@@ -38,6 +44,89 @@ const MAX_WORKING_ROWS: usize = 2000;
 /// 制約生成のラウンド数の上限（実測は分離が無ければ5回以下、分離があれば12回以下。到達したら
 /// 数値的な異常として扱う）。
 const MAX_ROUNDS: usize = 200;
+
+/// 多項ロジットで、`DualSimplex`が失敗したときに`DenseSimplex`で解き直す変数の数の上限。実測では
+/// 144変数までは解き直しが全て成功し（最大46秒）、180・288変数は解き直しも失敗して、失敗するまでに
+/// 2分〜16分かかった。
+const MAX_VARIABLES_FOR_RESOLVE: usize = 150;
+
+/// 多項ロジットの最初の作業集合の行数の下限と、1ラウンドに足す行数の下限。
+const MULTINOMIAL_MIN_SEED_ROWS: usize = 256;
+const MULTINOMIAL_MIN_ROWS_ADDED_PER_ROUND: usize = 64;
+
+/// 制約生成の作業集合の大きさ。
+#[derive(Debug, Clone, Copy)]
+struct Schedule {
+    /// 最初の作業集合の行数の目安（[`seed_rows`]）。
+    seed_rows: usize,
+    /// 1ラウンドに足す行の最大本数。
+    rows_added_per_round: usize,
+    /// 作業集合の行数の上限。
+    max_working_rows: usize,
+}
+
+impl Schedule {
+    /// 作業集合の全行を毎回解き直す`DenseSimplex`向け（2値・順序モデル・Tobit）。
+    const RESOLVED: Self = Self {
+        seed_rows: SEED_ROWS,
+        rows_added_per_round: ROWS_ADDED_PER_ROUND,
+        max_working_rows: MAX_WORKING_ROWS,
+    };
+
+    /// 多項ロジット向け。作業集合は変数の数`p`の何倍にもなるので、`p`に比例させる。行数の上限は
+    /// 無い（`DualSimplex`の作業領域は行数に依らず`p×p`で、行数は[`MAX_ROUNDS`]で抑えられる）。
+    fn multinomial(n_variables: usize) -> Self {
+        Self {
+            seed_rows: MULTINOMIAL_MIN_SEED_ROWS.max(4 * n_variables),
+            rows_added_per_round: MULTINOMIAL_MIN_ROWS_ADDED_PER_ROUND.max(n_variables),
+            max_working_rows: usize::MAX,
+        }
+    }
+}
+
+/// 作業集合の行を足しながら解くLP（`max c'θ s.t. 足した行の row'θ ≤ 0, |θⱼ| ≤ 1`）。目的関数と
+/// 箱は作るときに決める。
+trait CuttingPlaneLp {
+    /// 制約`row'θ ≤ 0`を足す。
+    fn add_row(&mut self, row: Vec<f64>) -> Result<(), LpError>;
+
+    /// 今の行での最適解。1本以上足してから呼ぶ。
+    fn solve(&mut self) -> Result<Vec<f64>, LpError>;
+}
+
+/// [`LinearProgramSolver`]で、毎回それまでの全行を解き直すLP。
+struct Resolved<'a, S> {
+    solver: &'a S,
+    objective: Vec<f64>,
+    rows: Vec<Vec<f64>>,
+}
+
+impl<S: LinearProgramSolver> CuttingPlaneLp for Resolved<'_, S> {
+    fn add_row(&mut self, row: Vec<f64>) -> Result<(), LpError> {
+        self.rows.push(row);
+        Ok(())
+    }
+
+    fn solve(&mut self) -> Result<Vec<f64>, LpError> {
+        let rhs = vec![0.0; self.rows.len()];
+        self.solver.maximize(&BoxBoundedLp {
+            objective: &self.objective,
+            constraint_rows: &self.rows,
+            rhs: &rhs,
+            bound: 1.0,
+        })
+    }
+}
+
+impl CuttingPlaneLp for DualSimplex {
+    fn add_row(&mut self, row: Vec<f64>) -> Result<(), LpError> {
+        self.add_constraint(&row, 0.0)
+    }
+
+    fn solve(&mut self) -> Result<Vec<f64>, LpError> {
+        self.maximize()
+    }
+}
 
 /// 分離の有無を厳密に判定する（制約生成によるLP、`separation.rs`のモジュールdocコメント参照）。
 pub(super) fn detect_separation<S: LinearProgramSolver>(
@@ -78,15 +167,62 @@ fn numerical_failure(detail: &str) -> MleError {
     }
 }
 
+/// 多項ロジットの行から分離の有無を判定する。[`DualSimplex`]で解き、数値的に完了しなければ、
+/// 変数が[`MAX_VARIABLES_FOR_RESOLVE`]個以下のときだけ`DenseSimplex`で最初から解き直す。
+///
+/// `DualSimplex`は変数が多くても速いが、ほぼ同じ列があるデータでは`DenseSimplex`より失敗が多い。
+pub(super) fn detect_multinomial_separation<R: SeparationRows>(
+    rows: &R,
+) -> Result<SeparationVerdict, MleError> {
+    resolve_on_failure(
+        detect_separation_with_dual_simplex(rows),
+        rows.objective().len(),
+        || detect_separation_in_rows(rows, &DenseSimplex),
+    )
+}
+
+/// `first`が失敗し、変数の数が[`MAX_VARIABLES_FOR_RESOLVE`]以下のときだけ`second`を実行する。
+/// 解き直さない場合は`first`の失敗を返し、解き直した場合は`second`の結果を返す。
+fn resolve_on_failure(
+    first: Result<SeparationVerdict, MleError>,
+    n_variables: usize,
+    second: impl FnOnce() -> Result<SeparationVerdict, MleError>,
+) -> Result<SeparationVerdict, MleError> {
+    first.or_else(|failure| {
+        if n_variables <= MAX_VARIABLES_FOR_RESOLVE {
+            second()
+        } else {
+            Err(failure)
+        }
+    })
+}
+
+/// 多項ロジットの行から分離の有無を判定する（LPは[`DualSimplex`]）。
+pub(super) fn detect_separation_with_dual_simplex<R: SeparationRows>(
+    rows: &R,
+) -> Result<SeparationVerdict, MleError> {
+    let found = solve_by_cutting_planes(
+        rows,
+        Schedule::multinomial(rows.objective().len()),
+        |objective| DualSimplex::new(&objective, 1.0),
+        |scan, _| scan.max_margin > SEPARATION_MARGIN_THRESHOLD,
+    )?;
+    Ok(if found {
+        SeparationVerdict::Separated
+    } else {
+        SeparationVerdict::NotSeparated
+    })
+}
+
 /// 最初の作業集合にする行。観測を等間隔に取り、その有効な行を全て返す（行の番号で等間隔に
 /// 取ると、観測ごとに2行ある順序モデルで片側の行だけになりうる）。
 ///
 /// 一部の行だけを制約にした錐は全行の錐を含むので、どこから始めても判定は変わらない。分離の
 /// 無いデータは標本の錐がすでに原点だけになることが多く、LPと全行の走査が1回で終わる。
-fn seed_rows<R: SeparationRows>(rows: &R) -> impl Iterator<Item = usize> + '_ {
+fn seed_rows<R: SeparationRows>(rows: &R, n_seed: usize) -> impl Iterator<Item = usize> + '_ {
     let per_observation = rows.rows_per_observation();
     let n_observations = rows.n_rows() / per_observation;
-    let sampled = n_observations.min(SEED_ROWS / per_observation);
+    let sampled = n_observations.min(n_seed / per_observation);
     (0..sampled)
         .flat_map(move |t| {
             let first = t * n_observations / sampled * per_observation;
@@ -96,17 +232,19 @@ fn seed_rows<R: SeparationRows>(rows: &R) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// 作業集合の外で違反した行のうち、違反の大きい順（同じなら番号の小さい順）に
-/// `ROWS_ADDED_PER_ROUND`本を選ぶ。違反行は全体の半分近くになることがあるので、全ては持たない。
+/// `limit`本を選ぶ。違反行は全体の半分近くになることがあるので、全ては持たない。
 struct WorstViolations {
+    limit: usize,
     kept: Vec<(f64, usize)>,
     /// この値より小さいマージンだけが候補になる。
     cutoff: f64,
 }
 
 impl WorstViolations {
-    fn new() -> Self {
+    fn new(limit: usize) -> Self {
         Self {
-            kept: Vec::with_capacity(2 * ROWS_ADDED_PER_ROUND),
+            limit,
+            kept: Vec::with_capacity(2 * limit),
             cutoff: -VIOLATION_TOLERANCE,
         }
     }
@@ -115,20 +253,19 @@ impl WorstViolations {
     fn offer(&mut self, margin: f64, row: usize) {
         if margin < self.cutoff {
             self.kept.push((margin, row));
-            if self.kept.len() == 2 * ROWS_ADDED_PER_ROUND {
+            if self.kept.len() == 2 * self.limit {
                 self.shrink();
             }
         }
     }
 
     fn shrink(&mut self) {
-        if self.kept.len() > ROWS_ADDED_PER_ROUND {
-            self.kept
-                .select_nth_unstable_by(ROWS_ADDED_PER_ROUND - 1, |a, b| {
-                    a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
-                });
-            self.kept.truncate(ROWS_ADDED_PER_ROUND);
-            self.cutoff = self.kept[ROWS_ADDED_PER_ROUND - 1].0;
+        if self.kept.len() > self.limit {
+            self.kept.select_nth_unstable_by(self.limit - 1, |a, b| {
+                a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))
+            });
+            self.kept.truncate(self.limit);
+            self.cutoff = self.kept[self.limit - 1].0;
         }
     }
 
@@ -148,12 +285,17 @@ struct MarginScan {
     new_rows: Vec<usize>,
 }
 
-fn scan_margins<R: SeparationRows>(rows: &R, theta: &[f64], in_working_set: &[bool]) -> MarginScan {
+fn scan_margins<R: SeparationRows>(
+    rows: &R,
+    theta: &[f64],
+    in_working_set: &[bool],
+    rows_added_per_round: usize,
+) -> MarginScan {
     let n_rows = rows.n_rows();
     let mut buffer = vec![0.0_f64; BLOCK_ROWS.min(n_rows)];
     let mut max_margin = f64::NEG_INFINITY;
     let mut worst_in_set = 0.0_f64;
-    let mut violations = WorstViolations::new();
+    let mut violations = WorstViolations::new(rows_added_per_round);
     for start in (0..n_rows).step_by(BLOCK_ROWS) {
         let block = &mut buffer[..BLOCK_ROWS.min(n_rows - start)];
         rows.margins_into(theta, start, block);
@@ -178,27 +320,38 @@ fn scan_margins<R: SeparationRows>(rows: &R, theta: &[f64], in_working_set: &[bo
     }
 }
 
-/// 制約生成の作業集合。
+/// 制約生成の作業集合。行そのものはLPが持つ。
 struct WorkingSet {
-    /// LPに渡す形（`uᵣ'θ ≥ 0`を`-uᵣ'θ ≤ 0`にした係数）の行。
-    constraints: Vec<Vec<f64>>,
     /// 行ごとの、作業集合に入っているか。
     contains: Vec<bool>,
+    /// 入っている行の数。
+    len: usize,
 }
 
 impl WorkingSet {
     fn new(n_rows: usize) -> Self {
         Self {
-            constraints: Vec::new(),
             contains: vec![false; n_rows],
+            len: 0,
         }
     }
 
-    fn add<R: SeparationRows>(&mut self, rows: &R, r: usize) {
+    /// 行`r`の制約`uᵣ'θ ≥ 0`を、`-uᵣ'θ ≤ 0`の形でLPに足す。
+    fn add<R: SeparationRows, L: CuttingPlaneLp>(
+        &mut self,
+        rows: &R,
+        r: usize,
+        lp: &mut L,
+    ) -> Result<(), MleError> {
         self.contains[r] = true;
-        self.constraints
-            .push(rows.unit_row(r).into_iter().map(|v| -v).collect());
+        self.len += 1;
+        lp.add_row(rows.unit_row(r).into_iter().map(|v| -v).collect())
+            .map_err(lp_failure)
     }
+}
+
+fn lp_failure(error: LpError) -> MleError {
+    numerical_failure(&error.to_string())
 }
 
 /// 制約生成でLPを解き、分離がある（解の最大マージンが閾値超）かを返す。
@@ -211,11 +364,32 @@ fn lp_finds_separation<R: SeparationRows, S: LinearProgramSolver>(
     })
 }
 
-/// 制約生成でLPを解き、全ての制約を満たした解`θ`について`decide`が返す値を返す。`decide`は
-/// 最終の走査の結果と`θ`を受け取る。
+/// [`LinearProgramSolver`]で解き直す制約生成。引数と戻り値は[`solve_by_cutting_planes`]と同じ。
 fn solve_by_constraint_generation<R: SeparationRows, S: LinearProgramSolver>(
     rows: &R,
     solver: &S,
+    decide: impl Fn(&MarginScan, &[f64]) -> bool,
+) -> Result<bool, MleError> {
+    solve_by_cutting_planes(
+        rows,
+        Schedule::RESOLVED,
+        |objective| {
+            Ok(Resolved {
+                solver,
+                objective,
+                rows: Vec::new(),
+            })
+        },
+        decide,
+    )
+}
+
+/// 制約生成でLPを解き、全ての制約を満たした解`θ`について`decide`が返す値を返す。`start`は目的関数
+/// （絶対値の最大を1にそろえたもの）からLPを作り、`decide`は最終の走査の結果と`θ`を受け取る。
+fn solve_by_cutting_planes<R: SeparationRows, L: CuttingPlaneLp>(
+    rows: &R,
+    schedule: Schedule,
+    start: impl FnOnce(Vec<f64>) -> Result<L, LpError>,
     decide: impl Fn(&MarginScan, &[f64]) -> bool,
 ) -> Result<bool, MleError> {
     let c = rows.objective();
@@ -225,32 +399,31 @@ fn solve_by_constraint_generation<R: SeparationRows, S: LinearProgramSolver>(
         return Ok(false);
     }
     let scaled_c: Vec<f64> = c.iter().map(|v| v / c_scale).collect();
+    // 制約が無いときの最適解は、目的関数の符号に沿った箱の頂点。
+    let corner: Vec<f64> = scaled_c
+        .iter()
+        .map(|v| v.signum() * f64::from(*v != 0.0))
+        .collect();
 
+    let mut lp = start(scaled_c).map_err(lp_failure)?;
     let mut working = WorkingSet::new(rows.n_rows());
-    for r in seed_rows(rows) {
-        working.add(rows, r);
+    for r in seed_rows(rows, schedule.seed_rows) {
+        working.add(rows, r, &mut lp)?;
     }
 
     for _ in 0..MAX_ROUNDS {
-        let theta = if working.constraints.is_empty() {
-            // 制約が無いときの最適解は、目的関数の符号に沿った箱の頂点。
-            scaled_c
-                .iter()
-                .map(|v| v.signum() * f64::from(*v != 0.0))
-                .collect()
+        let theta = if working.len == 0 {
+            corner.clone()
         } else {
-            let rhs = vec![0.0; working.constraints.len()];
-            solver
-                .maximize(&BoxBoundedLp {
-                    objective: &scaled_c,
-                    constraint_rows: &working.constraints,
-                    rhs: &rhs,
-                    bound: 1.0,
-                })
-                .map_err(|e| numerical_failure(&e.to_string()))?
+            lp.solve().map_err(lp_failure)?
         };
 
-        let scan = scan_margins(rows, &theta, &working.contains);
+        let scan = scan_margins(
+            rows,
+            &theta,
+            &working.contains,
+            schedule.rows_added_per_round,
+        );
         if scan.new_rows.is_empty() {
             // 作業集合内の行が許容を大きく超えて違反しているのは、単体法の数値的な異常。
             if scan.worst_in_set < -WORKING_SET_NOISE_TOLERANCE {
@@ -260,11 +433,11 @@ fn solve_by_constraint_generation<R: SeparationRows, S: LinearProgramSolver>(
             }
             return Ok(decide(&scan, &theta));
         }
-        if working.constraints.len() + scan.new_rows.len() > MAX_WORKING_ROWS {
+        if working.len + scan.new_rows.len() > schedule.max_working_rows {
             return Err(numerical_failure("the working set grew too large"));
         }
         for r in scan.new_rows {
-            working.add(rows, r);
+            working.add(rows, r, &mut lp)?;
         }
     }
     Err(numerical_failure(
@@ -614,7 +787,7 @@ mod tests {
         let (_, scale) = standardize_columns(&x, true);
         let rows = SignedRows::new(&x, &scale, &y);
         assert_eq!(
-            seed_rows(&rows).collect::<Vec<_>>(),
+            seed_rows(&rows, SEED_ROWS).collect::<Vec<_>>(),
             (0..60).collect::<Vec<_>>()
         );
 
@@ -622,7 +795,7 @@ mod tests {
         let (x, y) = quasi_complete_dummy_data(10_000);
         let (_, scale) = standardize_columns(&x, true);
         let rows = SignedRows::new(&x, &scale, &y);
-        let seeds: Vec<usize> = seed_rows(&rows).collect();
+        let seeds: Vec<usize> = seed_rows(&rows, SEED_ROWS).collect();
         assert_eq!(seeds.len(), SEED_ROWS);
         assert_eq!(seeds[0], 0);
         assert!(seeds.windows(2).all(|p| p[1] - p[0] <= 79));
@@ -636,7 +809,7 @@ mod tests {
         let x = Mat::from_fn(n, 1, |i, _| ((i * 37 % 101) as f64) / 50.0 - 1.0);
         let y = Mat::from_fn(n, 1, |i, _| (i % 3) as f64);
         let rows = OrderedRows::new(&x, &[0.0], &[1.0], &y, &[0, 1, 2]);
-        let seeds: Vec<usize> = seed_rows(&rows).collect();
+        let seeds: Vec<usize> = seed_rows(&rows, SEED_ROWS).collect();
         // 観測`100t`（`SEED_ROWS / 2`個）の有効な行の全て。カテゴリ`100t % 3`が中央（1）なら
         // 2行、下端（0）なら上側だけ、上端（2）なら下側だけ。
         let expected: Vec<usize> = (0..SEED_ROWS / 2)
@@ -674,7 +847,7 @@ mod tests {
         let overlapping = Mat::from_fn(n, 1, |i, _| f64::from(i % 4 == 1 && i != 1));
         for (y, expected) in [(separated, true), (overlapping, false)] {
             let rows = SignedRows::new(&x, &scale, &y);
-            assert_eq!(seed_rows(&rows).count(), 0);
+            assert_eq!(seed_rows(&rows, SEED_ROWS).count(), 0);
             assert!(rows.objective()[0] > 0.0);
             let solver = CountingSolver(Cell::new(0));
             assert_eq!(lp_finds_separation(&rows, &solver).unwrap(), expected);
@@ -686,7 +859,7 @@ mod tests {
     fn worst_violations_keeps_the_most_violated_rows_with_ties_by_row_number() {
         // 途中で何度も絞り込みが起きる本数で、同じマージンの行を多く含める。
         let margins: Vec<f64> = (0..1000).map(|i| -f64::from((i * 7919 % 23) + 1)).collect();
-        let mut violations = WorstViolations::new();
+        let mut violations = WorstViolations::new(ROWS_ADDED_PER_ROUND);
         for (r, &m) in margins.iter().enumerate() {
             violations.offer(m, r);
         }
@@ -702,7 +875,7 @@ mod tests {
 
     #[test]
     fn worst_violations_ignores_margins_within_the_tolerance() {
-        let mut violations = WorstViolations::new();
+        let mut violations = WorstViolations::new(ROWS_ADDED_PER_ROUND);
         for (r, &m) in [1.0, 0.0, -VIOLATION_TOLERANCE, -2.0 * VIOLATION_TOLERANCE]
             .iter()
             .enumerate()
@@ -730,6 +903,34 @@ mod tests {
         let rows = SignedRows::new(&x, &scale, &y);
         let err = lp_finds_separation(&rows, &ViolatingSolver).unwrap_err();
         assert!(matches!(err, MleError::SeparationCheckFailed { .. }));
+    }
+
+    #[test]
+    fn the_second_check_runs_only_after_a_failure_with_few_enough_variables() {
+        let ran = Cell::new(false);
+        let second = || {
+            ran.set(true);
+            Ok(SeparationVerdict::NotSeparated)
+        };
+        let failure = || Err(numerical_failure("first"));
+        assert_eq!(
+            resolve_on_failure(Ok(SeparationVerdict::Separated), 3, second),
+            Ok(SeparationVerdict::Separated)
+        );
+        assert_eq!(
+            resolve_on_failure(failure(), MAX_VARIABLES_FOR_RESOLVE + 1, second),
+            failure()
+        );
+        assert!(!ran.get());
+        assert_eq!(
+            resolve_on_failure(failure(), MAX_VARIABLES_FOR_RESOLVE, second),
+            Ok(SeparationVerdict::NotSeparated)
+        );
+        assert!(ran.get());
+        assert_eq!(
+            resolve_on_failure(failure(), 3, || Err(numerical_failure("second"))),
+            Err(numerical_failure("second"))
+        );
     }
 
     #[test]

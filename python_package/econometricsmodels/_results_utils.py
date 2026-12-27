@@ -25,9 +25,12 @@ from .diagnostics import (
 )
 
 __all__ = [
+    "by_category_param",
     "by_param",
     "c_statistic_result",
+    "category_params_table_rows",
     "conf_int_by_param",
+    "cov_params_by_category_param",
     "cov_params_by_param",
     "cragg_donald_result",
     "cutpoint_identification_result",
@@ -280,7 +283,97 @@ def _repr_name(name: str) -> str:
     return shown
 
 
-def results_repr(class_name: str, raw: _ReprColumns) -> str:
+def by_category_param[T](
+    codes: Sequence[int],
+    param_names: Sequence[str],
+    values: Sequence[T],
+) -> dict[str, dict[str, T]]:
+    """Nest the flat coefficient values of a multinomial model.
+
+    Args:
+        codes: Outcome codes of the categories that have coefficients
+            (all but the base category), in order.
+        param_names: Coefficient names of one category.
+        values: One value per coefficient, one block of
+            `len(param_names)` values per code.
+
+    Returns:
+        A dictionary keyed by `str(code)`, then by coefficient name.
+    """
+    k = len(param_names)
+    return {
+        str(code): dict(zip(param_names, values[i * k : (i + 1) * k]))
+        for i, code in enumerate(codes)
+    }
+
+
+def cov_params_by_category_param(
+    codes: Sequence[int],
+    param_names: Sequence[str],
+    rows: Sequence[Sequence[float]],
+) -> dict[str, dict[str, dict[str, dict[str, float]]]]:
+    """Nest the covariance matrix of a multinomial model.
+
+    Args:
+        codes: Outcome codes of the categories that have coefficients.
+        param_names: Coefficient names of one category.
+        rows: The covariance matrix as one row per coefficient, in the
+            order of `by_category_param` on both axes.
+
+    Returns:
+        `result[a][name_a][b][name_b]` for the covariance of the
+        coefficient `name_a` of category `a` and `name_b` of `b`.
+    """
+    nested_rows = [by_category_param(codes, param_names, row) for row in rows]
+    return by_category_param(codes, param_names, nested_rows)
+
+
+def category_params_table_rows(
+    raw: _ParamsTableColumns, codes: Sequence[int]
+) -> list[dict[str, float | int | str]]:
+    """Build the parameter table of a multinomial model.
+
+    Args:
+        raw: A `_lib` result object whose `param_names` are the names of
+            one category and whose other columns hold one block of
+            those per code.
+        codes: Outcome codes of the categories that have coefficients.
+
+    Returns:
+        One dictionary per (category, coefficient), with the keys of
+        `params_table_rows` and `category` right after `param_name`.
+    """
+    rows = zip(
+        [(code, name) for code in codes for name in raw.param_names],
+        raw.params,
+        raw.std_errors,
+        raw.test_stats,
+        raw.p_values,
+        raw.conf_lower,
+        raw.conf_upper,
+        strict=True,
+    )
+    return [
+        {
+            "param_name": name,
+            "category": code,
+            "param": param,
+            "std_error": se,
+            "test_stat": test_stat,
+            "p_value": p,
+            "conf_lower": lower,
+            "conf_upper": upper,
+        }
+        for (code, name), param, se, test_stat, p, lower, upper in rows
+    ]
+
+
+def results_repr(
+    class_name: str,
+    raw: _ReprColumns,
+    *,
+    category_codes: Sequence[int] | None = None,
+) -> str:
     """Build the short text shown by `repr()` of a `*Results` object.
 
     The first line names the class, the dependent variable, the number
@@ -299,6 +392,10 @@ def results_repr(class_name: str, raw: _ReprColumns) -> str:
         class_name: Name of the result class, for the first line.
         raw: A `_lib` result object exposing the coefficient columns and
             `dep_var_name`, `n_obs` and `cov_type`.
+        category_codes: For a model with one block of coefficients per
+            category, the codes of those categories. `raw.param_names`
+            then holds the names of one block, and every row shows its
+            category.
 
     Returns:
         The text, without a trailing newline.
@@ -307,7 +404,11 @@ def results_repr(class_name: str, raw: _ReprColumns) -> str:
         f"{class_name}(dep_var={raw.dep_var_name!r}, "
         f"n_obs={raw.n_obs}, cov_type={raw.cov_type!r})"
     )
-    all_names = raw.param_names
+    all_names = list(raw.param_names)
+    row_categories: list[str] = []
+    if category_codes is not None:
+        row_categories = [str(c) for c in category_codes for _ in all_names]
+        all_names = all_names * len(category_codes)
     all_params = raw.params
     all_std_errors = raw.std_errors
     count = len(all_names)
@@ -333,6 +434,16 @@ def results_repr(class_name: str, raw: _ReprColumns) -> str:
         f"{'':<{name_width}}  {'param':>{param_width}}  "
         f"{'std_error':>{se_width}}"
     )
+    if row_categories:
+        width = max([len("category"), *map(len, row_categories)])
+        shown_categories = [row_categories[i] for i in shown]
+        if omitted:
+            shown_categories.insert(len(shown_categories) - 1, "")
+        rows = [
+            f"{category:<{width}}  {row}" if category else row
+            for category, row in zip(shown_categories, rows)
+        ]
+        column_header = f"{'category':<{width}}  {column_header}"
     return "\n".join([head, column_header, *rows])
 
 

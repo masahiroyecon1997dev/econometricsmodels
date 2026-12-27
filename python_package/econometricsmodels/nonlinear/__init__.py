@@ -1,6 +1,7 @@
 """Nonlinear (maximum likelihood) methods.
 
-Logit, Probit, Tobit, OrderedLogit and OrderedProbit.
+Logit, Probit, Tobit, MultinomialLogit, OrderedLogit and
+OrderedProbit.
 """
 
 from __future__ import annotations

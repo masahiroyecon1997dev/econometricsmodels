@@ -1,10 +1,10 @@
-# engine/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/順序モデル/多項ロジット）
+# engine/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/順序モデル/多項ロジット/Heckman）
 
 このファイルは `engine/src/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。設計の背景・数式・実測は `docs/spec/nonlinear-common.md`（最適化・収束・標準化・メモリ）/ `docs/spec/logit-spec.md`（分離検出）/ `docs/spec/probit-spec.md` / `docs/spec/tobit-spec.md` / `docs/spec/orthogonal-coordinates.md`（順序モデルは`docs/spec/nonlinear-common.md`11章と`ordered-logit-spec.md`・`ordered-probit-spec.md`）が正本。ソルバー・Tobitだけに関わる罠はサブディレクトリの`CLAUDE.md`に、分離検出の罠は`.claude/rules/engine-separation.md`に分けてある（下の「サブディレクトリのノート」）。
 
 ## ファイル構成
 
-`logit.rs`・`probit.rs`・`tobit.rs`・`ordered_logit.rs`・`ordered_probit.rs`・`multinomial_logit.rs`は外から見える面（構造体・getter・`fit`の契約と委譲・再エクスポート）だけを持つファサードで、ロジックは同名のディレクトリ（`logit/`等）の子モジュールにある（入力・数式・目的関数・`*Fitted`・`fit`の本体）。`separation.rs`は分離検出の入口（`verify_*`とそのテスト）を持つ。共有部品の`common.rs`は再エクスポートだけで、中身は`common/`（`error`・`validation`・`options`・`goodness_of_fit`・`marginal_effects`・`predict`・`normal`・`numerics`・`solver`・`line_search`・`newton`・`bfgs`・`lbfgs`・`initial`・`standardize`・`cov`・`ordered`）に置く。順序ロジット・順序プロビットは、入力・`*Fitted`・`fit`の流れを手法ごとに持ち（Logit/Probitと同じ形）、リンク非依存の数式の核（区間の確率の対数空間の骨格・負の対数尤度・勾配・Hessian・スコア）だけを`common/ordered/`でリンクのトレイト`OrderedLink`に対して共有する。テストはロジックと同じファイルの`mod tests`にあり（`fit`を通すテストと、テストが大きいファイルは`<ファイル名>/tests/`にテーマ別で置く）、複数ファイルのテストが使うフィクスチャは各ディレクトリの`test_support.rs`（`common/test_support.rs`はLogit・Probit・順序モデルのテストも使うので`pub(crate)`）。
+`logit.rs`・`probit.rs`・`tobit.rs`・`ordered_logit.rs`・`ordered_probit.rs`・`multinomial_logit.rs`・`heckman.rs`は外から見える面（構造体・getter・`fit`の契約と委譲・再エクスポート）だけを持つファサードで、ロジックは同名のディレクトリ（`logit/`等）の子モジュールにある（入力・数式・目的関数・`*Fitted`・`fit`の本体）。`separation.rs`は分離検出の入口（`verify_*`とそのテスト）を持つ。共有部品の`common.rs`は再エクスポートだけで、中身は`common/`（`error`・`validation`・`options`・`goodness_of_fit`・`marginal_effects`・`predict`・`normal`・`numerics`・`solver`・`line_search`・`newton`・`bfgs`・`lbfgs`・`initial`・`standardize`・`cov`・`ordered`）に置く。順序ロジット・順序プロビットは、入力・`*Fitted`・`fit`の流れを手法ごとに持ち（Logit/Probitと同じ形）、リンク非依存の数式の核（区間の確率の対数空間の骨格・負の対数尤度・勾配・Hessian・スコア）だけを`common/ordered/`でリンクのトレイト`OrderedLink`に対して共有する。テストはロジックと同じファイルの`mod tests`にあり（`fit`を通すテストと、テストが大きいファイルは`<ファイル名>/tests/`にテーマ別で置く）、複数ファイルのテストが使うフィクスチャは各ディレクトリの`test_support.rs`（`common/test_support.rs`はLogit・Probit・順序モデルのテストも使うので`pub(crate)`）。
 
 ## サブディレクトリのノート
 
@@ -33,6 +33,11 @@
 - **スコアを使う`cov_type`は`run_solver_keeping_problem`が返す問題でスコアを評価し、最適化の前に`problem`を複製しない**: 複製は標準化した設計行列を含む`n·k`級。詳細: `docs/spec/nonlinear-common.md`1.5節。
 - **2値選択モデルは収束後に`separation::verify_no_separation`を1回呼ぶ（順序モデルは`verify_no_ordered_separation`、多項ロジットは`verify_no_multinomial_separation`。Tobitは最適化の**前**に`verify_no_censoring_separation`）**: Tobitの打ち切りの有無の分離は非打ち切り観測の等式を含む別の錐なので、行は`separation/censored.rs`の`CensoredRows`を使う（エラーは`CensoringSeparationDetected`）。`σ→0`の退化は分離ではない: 非打ち切り観測ゼロは`NoUncensoredObservations`、非打ち切り観測を厳密に当てはめる係数があり打ち切り観測と矛盾しないものは最適化の前に`verify_no_exact_fit`（`separation/exact_fit.rs`の`ExactFitRows`、尺度`t`を足した同次化のLP）で`LikelihoodUnbounded`。`raise_on_non_convergence=false`なら続行して`converged=false`（発散した点で共分散が作れないときは`LikelihoodUnbounded`に置き換える）。分離検出の罠は`.claude/rules/engine-separation.md`。
 - **`Φ`・生存関数・z検定のp値は`shared::normal`（`normal_cdf`・`normal_sf`・`StandardNormal`）を通し、`statrs`の`Normal::cdf`・`sf`を使わない**: `statrs`の`erfc`は相対誤差が最大約`1e-10`。密度`φ`と`inverse_cdf`は`statrs`のままでよい。テストで独立に再計算する`Φ`も`statrs`を参照にしない（`1e-12`の比較が合わない）。回帰ガード: `shared/normal.rs`のテスト（130桁の参照値）。詳細: `docs/spec/nonlinear-common.md`4章。
+
+## Heckman（two-step）
+
+- **2段目の列順は`[const, λ, xの傾き]`で、公開の係数の並び`[β, γ, β_λ]`と違う。2段目の行列から値を取り出すときは`ParamLayout`を通す**: 全体のWald検定は対象が末尾の列という前提（`shared::orthonormal`）なので、`λ`を傾きの前に置いている。`[X, λ]`に戻すと検定対象が`λ`を含む。回帰ガード: `heckman/fit/tests/reference.rs`の`unequal_numbers_of_regressors_match_the_references`。
+- **1段目のProbitと2段目の最小二乗のエラーは、`MleError::in_stage`で`SELECTION_EQUATION`・`OUTCOME_EQUATION`を付ける**: 付けないと、どちらの式の列・観測数の問題か分からない。回帰ガード: `heckman/fit/tests/validation.rs`。
 
 ## Probit/TobitのHessianの重み
 

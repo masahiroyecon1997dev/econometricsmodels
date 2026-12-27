@@ -87,6 +87,8 @@ pub enum ErrorCode {
     PickleFormatMismatch,
     OutcomeConstant,
     OutcomeNotBinary,
+    SelectionIndicatorConstant,
+    ExclusionRestrictionMissing,
     CensoringBoundsMissing,
     CensoringBoundsNotOrdered,
     CensoringBoundNotFinite,
@@ -195,6 +197,8 @@ impl ErrorCode {
         Self::PickleFormatMismatch,
         Self::OutcomeConstant,
         Self::OutcomeNotBinary,
+        Self::SelectionIndicatorConstant,
+        Self::ExclusionRestrictionMissing,
         Self::CensoringBoundsMissing,
         Self::CensoringBoundsNotOrdered,
         Self::CensoringBoundNotFinite,
@@ -308,6 +312,8 @@ impl ErrorCode {
             Self::PickleFormatMismatch => "PICKLE_FORMAT_MISMATCH",
             Self::OutcomeConstant => "OUTCOME_CONSTANT",
             Self::OutcomeNotBinary => "OUTCOME_NOT_BINARY",
+            Self::SelectionIndicatorConstant => "SELECTION_INDICATOR_CONSTANT",
+            Self::ExclusionRestrictionMissing => "EXCLUSION_RESTRICTION_MISSING",
             Self::CensoringBoundsMissing => "CENSORING_BOUNDS_MISSING",
             Self::CensoringBoundsNotOrdered => "CENSORING_BOUNDS_NOT_ORDERED",
             Self::CensoringBoundNotFinite => "CENSORING_BOUND_NOT_FINITE",
@@ -408,6 +414,8 @@ pub enum Stage {
     QuasiDemeanedRegression,
     HausmanRegression,
     DiagnosticAuxiliaryRegression { test: String },
+    SelectionEquation,
+    OutcomeEquation,
 }
 
 impl Stage {
@@ -428,6 +436,8 @@ impl Stage {
             Self::QuasiDemeanedRegression => "QUASI_DEMEANED_REGRESSION",
             Self::HausmanRegression => "HAUSMAN_REGRESSION",
             Self::DiagnosticAuxiliaryRegression { .. } => "DIAGNOSTIC_AUXILIARY_REGRESSION",
+            Self::SelectionEquation => "SELECTION_EQUATION",
+            Self::OutcomeEquation => "OUTCOME_EQUATION",
         }
     }
 
@@ -458,6 +468,8 @@ impl Stage {
             Self::DiagnosticAuxiliaryRegression { .. } => {
                 r#"In the auxiliary regression of the {test_label}: "#
             }
+            Self::SelectionEquation => r#"In the selection equation: "#,
+            Self::OutcomeEquation => r#"In the outcome equation: "#,
         }
     }
 
@@ -482,6 +494,8 @@ impl Stage {
             Self::DiagnosticAuxiliaryRegression {
                 test: TEST_LABELS[0].0.to_string(),
             },
+            Self::SelectionEquation,
+            Self::OutcomeEquation,
         ]
     }
 
@@ -503,6 +517,8 @@ impl Stage {
             Self::PooledRegression => Vec::new(),
             Self::QuasiDemeanedRegression => Vec::new(),
             Self::HausmanRegression => Vec::new(),
+            Self::SelectionEquation => Vec::new(),
+            Self::OutcomeEquation => Vec::new(),
             Self::DiagnosticAuxiliaryRegression { test } => {
                 vec![("test", ParamValue::Str(test.clone()))]
             }
@@ -1968,7 +1984,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         hint: Some(
             r#"Increase {iter_option}, or pass raise_on_non_convergence=False to receive the last iteration (check converged before using it)."#,
         ),
-        stage_allowed: false,
+        stage_allowed: true,
     },
     ErrorSpec {
         code: ErrorCode::AbsorptionNotConverged,
@@ -1999,7 +2015,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         }],
         message: r#"The optimizer's line search did not converge."#,
         hint: Some(r#"Try a different solver, or rescale the regressors."#),
-        stage_allowed: false,
+        stage_allowed: true,
     },
     ErrorSpec {
         code: ErrorCode::SeparationDetected,
@@ -2009,7 +2025,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         hint: Some(
             r#"Remove or combine the offending regressors, or add observations that break the separation."#,
         ),
-        stage_allowed: false,
+        stage_allowed: true,
     },
     ErrorSpec {
         code: ErrorCode::CensoringSeparationDetected,
@@ -2039,7 +2055,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         hint: Some(
             r#"Rescale the regressors so that they are on similar scales, or remove nearly collinear regressors."#,
         ),
-        stage_allowed: false,
+        stage_allowed: true,
     },
     ErrorSpec {
         code: ErrorCode::UncensoredIntervalTooNarrow,
@@ -2280,6 +2296,51 @@ pub static CATALOG: &[ErrorSpec] = &[
         message: r#"The outcome at row {row} (0-based) of column '{column}' (given as {argument}) in {data_argument} must be 0 or 1, got {value}."#,
         hint: Some(
             r#"Code the outcome as 0 and 1, for example by casting a boolean column to an integer."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::SelectionIndicatorConstant,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"The selection indicator in column '{column}' (given as {argument}) in {data_argument} has the same value in every row, so there is no selection to model."#,
+        hint: Some(r#"Use data that contain both selected (1) and unselected (0) rows."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::ExclusionRestrictionMissing,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "other_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"{argument} has no column that is not also in {other_argument}, so there is no exclusion restriction."#,
+        hint: Some(
+            r#"Add to {argument} a variable that affects selection but does not belong in {other_argument}."#,
         ),
         stage_allowed: false,
     },
@@ -3152,6 +3213,8 @@ mod tests {
             Stage::DiagnosticAuxiliaryRegression {
                 test: "BREUSCH_GODFREY".into(),
             },
+            Stage::SelectionEquation,
+            Stage::OutcomeEquation,
         ]
     }
 
@@ -3219,7 +3282,7 @@ mod tests {
                 "as_str does not match the variant name"
             );
         }
-        assert_eq!(all_stages().len(), 13, "all_stages() must list every Stage");
+        assert_eq!(all_stages().len(), 15, "all_stages() must list every Stage");
         for stage in all_stages() {
             let debug = format!("{stage:?}");
             let name = debug.split([' ', '{']).next().unwrap_or("");

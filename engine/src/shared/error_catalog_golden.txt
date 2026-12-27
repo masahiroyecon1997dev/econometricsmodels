@@ -71,6 +71,8 @@ DURBIN_WATSON_MATRIX_TOO_LARGE [Computation]: The matrices of the exact Durbin-W
 PICKLE_FORMAT_MISMATCH [Validation]: The pickled abc was written by an incompatible version of econometricsmodels and cannot be restored. Use the version of econometricsmodels that wrote the pickle, or create the object again.
 OUTCOME_CONSTANT [Validation]: The outcome in column 'abc' (given as abc) in abc has the same value in every row up to rounding, so a model with an intercept, or an ordered or multinomial model, has nothing to explain. Use an outcome that varies across observations.
 OUTCOME_NOT_BINARY [Validation]: The outcome at row 3 (0-based) of column 'abc' (given as abc) in abc must be 0 or 1, got 1.5. Code the outcome as 0 and 1, for example by casting a boolean column to an integer.
+SELECTION_INDICATOR_CONSTANT [Validation]: The selection indicator in column 'abc' (given as abc) in abc has the same value in every row, so there is no selection to model. Use data that contain both selected (1) and unselected (0) rows.
+EXCLUSION_RESTRICTION_MISSING [Validation]: abc has no column that is not also in abc, so there is no exclusion restriction. Add to abc a variable that affects selection but does not belong in abc.
 CENSORING_BOUNDS_MISSING [Validation]: Both censoring bounds are None. Set lower, upper, or both.
 CENSORING_BOUNDS_NOT_ORDERED [Validation]: lower (1.5) must be less than upper (1.5). Swap or correct the bounds.
 CENSORING_BOUND_NOT_FINITE [Validation]: The censoring bounds must be finite numbers or None, got lower=0.5, upper=0.5. Pass finite numbers, or None for a side that is not censored.

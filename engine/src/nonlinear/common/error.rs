@@ -3,7 +3,7 @@
 use thiserror::Error;
 
 use crate::shared::error::{CommonError, ErrorInfo, MatrixKind};
-use crate::shared::error_catalog::{ErrorCode, ErrorReport};
+use crate::shared::error_catalog::{ErrorCode, ErrorReport, Stage};
 use crate::shared::validation::{MAX_ITER_LIMIT, MAX_ITER_MIN};
 
 /// Logit/Probit/Tobitの計算過程で発生しうるエラー。
@@ -265,6 +265,32 @@ pub enum MleError {
         lowest: i64,
         highest: i64,
     },
+
+    /// Heckman専用: 選択の指示（`selected`）が`{0.0, 1.0}`以外の値を含む（最初の1行）。`InvalidBinaryY`と
+    /// 同じ`code`で、引数名（`selected`）だけが違う。
+    #[error("{}", self.catalog_message())]
+    InvalidSelectionIndicator {
+        /// 選択の指示の列名。
+        column: String,
+        row: usize,
+        value: f64,
+    },
+
+    /// Heckman専用: 選択の指示が全行で0、または全行で1。
+    #[error("{}", self.catalog_message())]
+    SelectionIndicatorConstant {
+        /// 選択の指示の列名。
+        column: String,
+    },
+
+    /// Heckman専用: 選択式の説明変数が、全てアウトカム式の説明変数にも含まれる（除外制約が無い）。
+    #[error("{}", self.catalog_message())]
+    ExclusionRestrictionMissing,
+
+    /// 方程式を2本持つ手法（Heckman）で、どちらの式で起きた失敗かを`stage`で示す。`code`と`params`は
+    /// 原因のもの。[`MleError::in_stage`]で作る。
+    #[error("{}", self.catalog_message())]
+    InStage { stage: Stage, source: Box<MleError> },
 }
 
 impl ErrorInfo for MleError {
@@ -404,11 +430,43 @@ impl ErrorInfo for MleError {
                 .param("base_category", *base_category)
                 .param("lowest", *lowest)
                 .param("highest", *highest),
+            Self::InvalidSelectionIndicator { column, row, value } => {
+                ErrorReport::new(ErrorCode::OutcomeNotBinary)
+                    .param("column", column.as_str())
+                    .param("argument", "selected")
+                    .param("data_argument", "data")
+                    .param("row", *row)
+                    .param("value", *value)
+            }
+            Self::SelectionIndicatorConstant { column } => {
+                ErrorReport::new(ErrorCode::SelectionIndicatorConstant)
+                    .param("column", column.as_str())
+                    .param("argument", "selected")
+                    .param("data_argument", "data")
+            }
+            Self::ExclusionRestrictionMissing => {
+                ErrorReport::new(ErrorCode::ExclusionRestrictionMissing)
+                    .param("argument", "x_select")
+                    .param("other_argument", "x")
+            }
+            Self::InStage { stage, source } => source.report().with_stage(stage.clone()),
         }
     }
 }
 
 impl MleError {
+    /// このエラーを、起きた式（`stage`）つきで包む。`stage`を付けられない`code`（設定値の範囲違反等）は
+    /// 包まずそのまま返す。
+    pub(crate) fn in_stage(self, stage: Stage) -> Self {
+        if !self.report().code().spec().stage_allowed {
+            return self;
+        }
+        Self::InStage {
+            stage,
+            source: Box::new(self),
+        }
+    }
+
     /// `Display`が使う`message`。
     fn catalog_message(&self) -> String {
         self.report().message()
@@ -683,6 +741,61 @@ mod tests {
         assert_ne!(
             MleError::NonConvergence { n_iter: 35 },
             MleError::NonConvergence { n_iter: 10 }
+        );
+    }
+
+    #[test]
+    fn heckman_variants_map_to_catalog_codes_and_messages() {
+        let cases = [
+            (
+                MleError::InvalidSelectionIndicator {
+                    column: "s".to_string(),
+                    row: 2,
+                    value: 0.5,
+                },
+                ErrorCode::OutcomeNotBinary,
+                "The outcome at row 2 (0-based) of column 's' (given as selected) in data must \
+                 be 0 or 1, got 0.5.",
+            ),
+            (
+                MleError::SelectionIndicatorConstant {
+                    column: "s".to_string(),
+                },
+                ErrorCode::SelectionIndicatorConstant,
+                "The selection indicator in column 's' (given as selected) in data has the same \
+                 value in every row, so there is no selection to model.",
+            ),
+            (
+                MleError::ExclusionRestrictionMissing,
+                ErrorCode::ExclusionRestrictionMissing,
+                "x_select has no column that is not also in x, so there is no exclusion \
+                 restriction.",
+            ),
+        ];
+        for (err, code, message) in cases {
+            let report = err.report();
+            assert_eq!(report.code(), code);
+            assert!(report.validate().is_ok());
+            assert_eq!(err.to_string(), message);
+        }
+    }
+
+    #[test]
+    fn in_stage_wraps_only_codes_that_can_carry_a_stage() {
+        let wrapped = MleError::SeparationDetected.in_stage(Stage::SelectionEquation);
+        let report = wrapped.report();
+        assert!(report.validate().is_ok());
+        assert_eq!(report.stage(), Some(&Stage::SelectionEquation));
+        assert!(
+            wrapped
+                .to_string()
+                .starts_with("In the selection equation: ")
+        );
+
+        let option = MleError::InvalidTol { tol: -1.0 };
+        assert_eq!(
+            MleError::InvalidTol { tol: -1.0 }.in_stage(Stage::OutcomeEquation),
+            option
         );
     }
 }

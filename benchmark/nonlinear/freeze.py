@@ -15,10 +15,12 @@ from benchmark.common import (
     run_freeze_cli,
 )
 from benchmark.nonlinear.datasets import (
+    MULTINOMIAL_SCENARIOS,
     ORDERED_SCENARIOS,
     TOBIT_SCENARIOS,
     generate_binary_choice_dataset,
     generate_censored_regression_dataset,
+    generate_multinomial_choice_dataset,
     generate_ordered_choice_dataset,
 )
 from benchmark.nonlinear.datasets import SCENARIOS as LOGIT_SCENARIOS
@@ -83,6 +85,19 @@ def freeze(output_dir: Path) -> None:
     )
 
     _freeze_tobit(output_dir)
+
+    # 多項ロジットの true_beta は、基準以外のカテゴリを外側にした`[切片, 傾き]`の並び。
+    multinomial_true_params: dict[str, list[float]] = {}
+    freeze_scenarios(
+        output_dir,
+        generate_multinomial_choice_dataset,
+        MULTINOMIAL_SCENARIOS,
+        "multinomial_logit",
+        multinomial_true_params,
+    )
+    (output_dir / "multinomial_logit_true_beta.json").write_text(
+        json.dumps(multinomial_true_params, indent=2)
+    )
 
     # 順序モデルの true_beta は `[β, τ]`（本実装の`params`の並び）。
     for link in ("logit", "probit"):

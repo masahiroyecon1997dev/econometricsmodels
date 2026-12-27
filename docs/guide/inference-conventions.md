@@ -59,6 +59,7 @@ The defaults below were checked against the package versions listed under [Verif
 | `plm` (`random`) | z (normal) | RE uses t, so p-values and confidence intervals differ; RE's `cov_type="cluster"` small-sample correction matches `plm::vcovHC(type="sss")` (Stata/R-style `G/(G-1)·(n-1)/(n-K)`) |
 | `ivreg::ivreg` | t | same as 2SLS, except with cluster standard errors: `ivreg` takes the Wu-Hausman F denominator degrees of freedom from the observations (`n - k_aug`), while this package uses `G - 1` |
 | `AER::tobit` | z | same as Tobit |
+| `nnet::multinom` | `summary()` reports coefficients and standard errors without test statistics | MultinomialLogit takes z statistics and p-values from the normal distribution |
 | `MASS::polr` | `summary()` reports a `t value` column without p-values | with `method = "logistic"` or `method = "probit"`, the statistic is the same ratio as the z statistic of OrderedLogit or OrderedProbit, which take their p-values from the normal distribution |
 
 #### `fixest::feols`: FE and FEIV

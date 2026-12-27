@@ -9,6 +9,7 @@ from __future__ import annotations
 import _error_expectations as msgs
 import polars as pl
 import pytest
+from _constants import DATA_DIR
 from _errors import ErrorCode, raises_error
 from econometricsmodels import MultinomialLogit, MultinomialLogitOptions
 
@@ -229,3 +230,19 @@ def test_quasi_complete_separation_is_reported_and_a_near_miss_is_not():
 
     near_miss = data.with_columns(y=pl.Series([0, 1, *y[2:]]))
     assert MultinomialLogit(near_miss, "y", ["d", "x1"]).fit().converged
+
+
+@pytest.mark.parametrize(
+    ("scenario", "code"),
+    [
+        ("perfect_multicollinearity", ErrorCode.DESIGN_MATRIX_SINGULAR),
+        ("complete_separation", ErrorCode.SEPARATION_DETECTED),
+        ("quasi_complete_separation", ErrorCode.SEPARATION_DETECTED),
+    ],
+)
+def test_frozen_error_scenarios_raise(scenario, code):
+    """参照値との照合に使わない凍結データは、想定したエラーになる。"""
+    data = pl.read_csv(DATA_DIR / f"multinomial_logit_{scenario}.csv")
+    x = [c for c in data.columns if c != "y"]
+    with raises_error(code):
+        MultinomialLogit(data, "y", x).fit()

@@ -54,7 +54,7 @@ const AUGMENT_COLUMN_PREFIX: &str = "predicted_probability_";
 /// - Model: `include_intercept`, `base_category`.
 // `LogitOptions`に`base_category`を足したもの。共通フィールドの署名・既定値・setter・docは
 // `tests/cross_method/test_mle_options_consistency.py`がLogitと照合する（`tol`のdocは順序モデルと同じく、
-// 分離の近くの一致の目安を述べない形）。
+// 分離の近くの一致の目安を述べない形で、`bfgs`/`lbfgs`と`newton`の差の数値だけが手法ごとの実測値）。
 #[pyclass(from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct MultinomialLogitOptions {
@@ -120,7 +120,9 @@ pub struct MultinomialLogitOptions {
     ///
     /// Because `"bfgs"` and `"lbfgs"` stop at a convergence criterion, their
     /// estimate falls short of the exact maximum by roughly the Newton step at
-    /// the stopping point. A smaller `tol` often brings them
+    /// the stopping point. In the verification scenarios the
+    /// coefficients and standard errors differ from those of `solver="newton"`
+    /// by about `4e-6` in relative terms. A smaller `tol` often brings them
     /// closer, but a run also stops when the log-likelihood no longer changes
     /// within floating-point precision, and then a smaller `tol` changes
     /// nothing.

@@ -17,6 +17,8 @@ re-export する（サブモジュール構成が変わっても利用側の imp
 from __future__ import annotations
 
 from benchmark.common.constants import (
+    ALCOHOL_CLUSTER,
+    ALCOHOL_X,
     APPLE_CLUSTER,
     APPLE_FORMULA,
     APPLE_X,
@@ -58,6 +60,8 @@ from benchmark.common.driver import group_by_dataset_source, run_fixture_cli
 from benchmark.common.reference.extract import extract_params_std_errors
 
 __all__ = [
+    "ALCOHOL_CLUSTER",
+    "ALCOHOL_X",
     "APPLE_CLUSTER",
     "APPLE_FORMULA",
     "APPLE_X",

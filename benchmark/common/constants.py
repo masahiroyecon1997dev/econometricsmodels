@@ -41,6 +41,13 @@ HAPPINESS_CLUSTER = "region"
 # 作られた列（looks≤2・looks≥4）で、説明変数に入れると準完全分離になる（分離のエラーパスに使う）。
 BEAUTY_X = ["lwage", "educ", "exper", "female", "married", "black", "goodhlth"]
 
+# Wooldridge alcohol データセット（多項ロジットの実データケース。就業状態`status`は
+# 1=労働力でない・2=失業・3=就業の順序のないカテゴリ、n=9,822）。個体の識別子や州の列が無いので、
+# クラスターのグループには年齢（35群、傾きの数 q=12 より多い）を使う（グループの列を持つ実データでの
+# 動作確認で、経済学的な意味は無い）。
+ALCOHOL_X = ["unemrate", "age", "educ", "married", "famsize", "white"]
+ALCOHOL_CLUSTER = "age"
+
 # Wooldridge mroz データセットの Tobit（Example 17.2）用回帰式。RHS は MROZ_FORMULA と
 # 同じで、被説明変数が労働参加ダミー inlf ではなく年間労働時間 hours（0 で左打ち切り、
 # 325/753 ≈ 43% が 0）。hours は生スケールのまま使う（engine 側の分離ヒューリスティックが

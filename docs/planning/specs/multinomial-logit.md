@@ -160,6 +160,9 @@ LPの変数は`(J-1)k`個で、行は観測ごとに`J-1`本。回帰テスト�
 - statsmodels（0.15.0）の`HC1`は`HC0`と同じ値なので、`hc1`はRと、`hc0`に`n/(n-p)`を掛けた値で照合する。
 - statsmodelsの基準は最小コードなので、`base_category`の指定はコードを並べ替えたデータと照合する。
 - 切片なしの`df_model`はstatsmodelsも`(J-1)(k-1)`で、2.3と一致する。
-- 限界効果はstatsmodels `get_margeff`とR `marginaleffects`。対応する範囲は、テスト作成時に確かめる。
-- `MultinomialLogitOptions.tol`のdocは、`bfgs`/`lbfgs`と`newton`の差の目安の数値を述べていない。検証シナリオで測ってから足し、`test_mle_options_consistency.py`の期待する文面も直す。
+- 限界効果はstatsmodels `get_margeff`とR `marginaleffects`。どちらも効果・標準誤差・z値・p値・信頼区間を全シナリオ×`cov_type`で照合した（実装済み）。
+- R `nnet::multinom`の点推定はBFGSで1e-7〜1e-6に止まるので、解析的なHessianと`estfun`のスコアでNewtonの仕上げをする（1回で1e-9に入る）。`vcov.multinom`の擬似逆行列は`large_means`でSEが壊れるので`solve`を使う。`scale_variance`は尺度を戻して推定する。`marginaleffects`は列を平均0にずらしたモデルで評価する（0/1の列の離散差分と、平均の大きい列の数値微分の誤差を避ける）。
+- 実データはwooldridge `alcohol`の`status`（3カテゴリ、n=9,822）。`keane`はパッケージに無い。個体や州の列が無いので、クラスターは年齢（35群）。
+- `tol`のdocの`bfgs`/`lbfgs`と`newton`の差の目安は`4e-6`（実測の最大3.5e-6）。
+- 参照値との照合は絶対誤差の下限を置かない（`scale_variance`の係数は約1e-7、限界効果は約1e-9で、下限があると照合が効かない）。既定の`tol`の`newton`は相関の強い設計や係数の多い設計で最尤点の手前に止まるので、`moderate_multicollinearity`・`high_condition_number`・`k_max`・`many_regressors`の4つは`tol=1e-8`で照合する。
 - IIA仮定の検定（Hausman-McFadden）はv1の対象外。

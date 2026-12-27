@@ -32,6 +32,7 @@ from performance.render_performance_summary import (
     case_label,
     default_case,
     format_ratio,
+    method_size_cells,
     speedup,
 )
 
@@ -44,6 +45,7 @@ _METHOD_ORDER = (
     "logit",
     "probit",
     "tobit",
+    "multinomial_logit",
     "ordered_logit",
     "ordered_probit",
     "iv",
@@ -57,6 +59,7 @@ _DISPLAY_NAMES = {
     "logit": "Logit",
     "probit": "Probit",
     "tobit": "Tobit",
+    "multinomial_logit": "MultinomialLogit",
     "ordered_logit": "OrderedLogit",
     "ordered_probit": "OrderedProbit",
     "iv": "IV",
@@ -146,22 +149,34 @@ def _method_axis_section(report: dict) -> list[str]:
         if any(r["library"] == lib for r in rows)
     ]
     rows = _relabel(rows)
+    sized = bool(meta.get("method_sizes"))
+    size_label = (
+        "`n` and `k` as listed"
+        if sized
+        else f"k={meta['n_sweep_fixed_k']}, n={n_label}"
+    )
+    header = ["variant", *(["n", "k"] if sized else []), *libraries]
+    default_row = (
+        f"the n={n_label} row of the n-axis table above"
+        f" (k={meta['n_sweep_fixed_k']})"
+        if sized
+        else "the matching row of the n-axis table above"
+    )
     lines = [
-        (
-            f"### Variants ({default_case(meta)}, "
-            f"k={meta['n_sweep_fixed_k']}, n={n_label})"
-        ),
+        f"### Variants ({default_case(meta)}, {size_label})",
         "",
         (
             "Time in seconds (median). The default variant "
-            f"(`{default}`) is the matching row of the n-axis table above."
+            f"(`{default}`) is {default_row}."
         ),
         "",
-        "| variant | " + " | ".join(libraries) + " |",
-        "|---" * (len(libraries) + 1) + "|",
+        "| " + " | ".join(header) + " |",
+        "|---" * len(header) + "|",
     ]
     for variant in sorted({r["method"] for r in rows}):
         cells = []
+        if sized:
+            cells += method_size_cells(rows, variant)
         for library in libraries:
             match = next(
                 (

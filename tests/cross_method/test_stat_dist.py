@@ -35,6 +35,8 @@ from econometricsmodels import (
     FEOptions,
     IVOptions,
     Logit,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -120,6 +122,27 @@ def test_tobit_uses_normal(panel_df):
     _check_normal(
         Tobit(panel_df, y="y_cens", x=["x1", "x2"], options=options).fit()
     )
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "cluster"])
+def test_multinomial_uses_normal(panel_df, cov_type):
+    """`cluster`でも自由度`G-1`のt分布にしない。"""
+    options = MultinomialLogitOptions(cov_type=cov_type)
+    if cov_type == "cluster":
+        options = MultinomialLogitOptions(cov_type=cov_type, cluster="entity")
+    res = MultinomialLogit(
+        panel_df, y="y_ord", x=["x1", "x2"], options=options
+    ).fit()
+    assert res.stat_dist == "normal"
+    assert res.stat_df is None
+    for code, block in res.test_stats.items():
+        for name, z in block.items():
+            assert_close(
+                res.p_values[code][name],
+                2.0 * sps.norm.sf(abs(z)),
+                f"p_value/{code}/{name}",
+                **NORMAL_P_VALUE,
+            )
 
 
 @pytest.mark.parametrize("cov_type", ["classical", "cluster"])

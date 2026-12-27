@@ -19,6 +19,7 @@ from econometricsmodels import (
     OLS,
     WLS,
     Logit,
+    MultinomialLogit,
     OrderedLogit,
     OrderedProbit,
     Probit,
@@ -95,6 +96,22 @@ def test_binary_probability_survives_overflowing_terms(
     res = model(data, "binary", X).fit()
     expected = [float(v > 0) for v in _exact_linear_predictors(res.params)]
     assert res.predict(new_data=NEW_DATA).to_list() == expected
+
+
+def test_multinomial_probabilities_survive_overflowing_terms(
+    data: pl.DataFrame,
+) -> None:
+    """線形予測子が`f64`の範囲を超える行は、最大のカテゴリの確率が1（基準は係数0）。"""
+    res = MultinomialLogit(data, "ordered", X).fit()
+    exact = [_exact_linear_predictors(res.params[code]) for code in res.params]
+    base = str(res.base_category)
+    codes = list(res.params)
+    predicted = res.predict(new_data=NEW_DATA)
+    for row in range(NEW_DATA.height):
+        values = {base: 0} | {c: exact[i][row] for i, c in enumerate(codes)}
+        largest = max(values, key=values.__getitem__)
+        for code, series in predicted.items():
+            assert series[row] == float(code == largest), (row, code)
 
 
 @pytest.mark.parametrize("model", [OrderedLogit, OrderedProbit])

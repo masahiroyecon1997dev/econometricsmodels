@@ -14,6 +14,7 @@ use linear::ols::{
 use linear::wls::{WLSOptions, WLSResult};
 use nonlinear::common::{MarginalEffectsResult, OrderedMarginalEffectsResult};
 use nonlinear::logit::{LogitOptions, LogitResult};
+use nonlinear::multinomial_logit::{MultinomialLogitOptions, MultinomialLogitResult};
 use nonlinear::ordered_logit::{OrderedLogitOptions, OrderedLogitResult};
 use nonlinear::ordered_probit::{OrderedProbitOptions, OrderedProbitResult};
 use nonlinear::probit::{ProbitOptions, ProbitResult};
@@ -134,6 +135,41 @@ fn fit_logit(
         columns.extend(options.data_columns());
         let data = select_columns(data, "data", &columns)?;
         nonlinear::logit::fit(py, data, y, x, &options)
+    })
+}
+
+/// Entry point for MultinomialLogit estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `x`, and (if specified) cluster columns.
+/// y : str
+///     Column name of the dependent variable. Its values must be whole numbers that
+///     code from 3 to 10 unordered categories as consecutive integers; anything else
+///     raises `ValidationError`.
+/// x : list[str]
+///     Column names of the independent variables.
+/// options : MultinomialLogitOptions
+///     Estimation options.
+#[pyfunction]
+fn fit_multinomial_logit(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    x: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<MultinomialLogitResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let y = extract_column_name(y, "y")?;
+        let x = extract_column_list(x, "x")?;
+        let options: MultinomialLogitOptions = extract_options(options, "options")?;
+        let mut columns: Vec<String> = vec![y.clone()];
+        columns.extend(x.iter().cloned());
+        columns.extend(options.data_columns());
+        let data = select_columns(data, "data", &columns)?;
+        nonlinear::multinomial_logit::fit(py, data, y, x, &options)
     })
 }
 
@@ -501,7 +537,7 @@ fn _restore_pickled(
             kind_name.as_str(), py, state, mismatch();
             OLSOptions, OLSResult, WLSOptions, WLSResult, LogitOptions, LogitResult, MarginalEffectsResult,
             OrderedLogitOptions, OrderedLogitResult, OrderedProbitOptions, OrderedProbitResult,
-            OrderedMarginalEffectsResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
+            OrderedMarginalEffectsResult, MultinomialLogitOptions, MultinomialLogitResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
             IVOptions, IVResult, FEOptions, FEResult, FEIVOptions, FEIVResult, REOptions, REResult,
         )
     })
@@ -532,6 +568,9 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<LogitResult>()?;
     m.add_class::<MarginalEffectsResult>()?;
     m.add_class::<OrderedMarginalEffectsResult>()?;
+    m.add_function(wrap_pyfunction!(fit_multinomial_logit, m)?)?;
+    m.add_class::<MultinomialLogitOptions>()?;
+    m.add_class::<MultinomialLogitResult>()?;
     m.add_function(wrap_pyfunction!(fit_ordered_logit, m)?)?;
     m.add_class::<OrderedLogitOptions>()?;
     m.add_class::<OrderedLogitResult>()?;

@@ -32,6 +32,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -873,3 +875,26 @@ def test_ordered_large_codes_are_not_treated_as_constant(df, fit_ordered):
         f"{base}|{base + 1}",
         f"{base + 1}|{base + 2}",
     ]
+
+
+# --- 多項ロジット: 定数の被説明変数 ---
+
+
+@pytest.mark.parametrize("include_intercept", [True, False])
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
+def test_multinomial_constant_outcome_is_a_validation_error(
+    solver, include_intercept, df
+):
+    """切片の有無に関わらず、1つの値だけの`y`はカテゴリ数の検査より先に`OUTCOME_CONSTANT`。"""
+    options = MultinomialLogitOptions(
+        solver=solver, include_intercept=include_intercept
+    )
+    with raises_error(
+        ErrorCode.OUTCOME_CONSTANT,
+        column="y",
+        argument="y",
+        data_argument="data",
+    ):
+        MultinomialLogit(
+            df.with_columns(y=pl.lit(3)), "y", ["x", "x2"], options=options
+        ).fit()

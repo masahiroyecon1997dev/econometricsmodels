@@ -22,6 +22,7 @@ from econometricsmodels import (
     FEIVOptions,
     IVOptions,
     Logit,
+    MultinomialLogit,
     OLSOptions,
     OrderedLogit,
     OrderedProbit,
@@ -226,11 +227,12 @@ class TestDiagnosticAuxiliaryRegression:
         lambda d, x: Logit(d, "y01", x),
         lambda d, x: Probit(d, "y01", x),
         lambda d, x: Tobit(d, "y_pos", x),
+        lambda d, x: MultinomialLogit(d, "y_ord", x),
     ],
-    ids=["Logit", "Probit", "Tobit"],
+    ids=["Logit", "Probit", "Tobit", "MultinomialLogit"],
 )
 class TestNonlinearDesign:
-    """Logit/Probit/Tobitは列を標準化（切片ありでは平均も引く）してから最適化するが、
+    """Logit/Probit/Tobit/多項ロジットは列を標準化（切片ありでは平均も引く）してから最適化するが、
     共線な列の報告は標準化前の設計で行うので、線形の手法と同じ形になる。"""
 
     def test_duplicate_column_reports_the_pair(self, df, build):

@@ -181,6 +181,17 @@ def with_cluster_groups(
     )
 
 
+def _by_column(values: dict) -> dict[tuple[str, ...], float]:
+    """係数の辞書を、キーの末尾が列名のタプルにそろえる（多項ロジットはカテゴリと列名の入れ子）。"""
+    flat = {}
+    for key, value in values.items():
+        if isinstance(value, dict):
+            flat |= {(key, name): v for name, v in value.items()}
+        else:
+            flat[(key,)] = value
+    return flat
+
+
 def assert_unit_change_invariant(
     fit: Callable[[pl.DataFrame], Any],
     df: pl.DataFrame,
@@ -214,14 +225,15 @@ def assert_unit_change_invariant(
             atol=0.0,
         )
     for attribute in ("params", "std_errors"):
-        got, expected = getattr(original, attribute), getattr(unit, attribute)
+        got = _by_column(getattr(original, attribute))
+        expected = _by_column(getattr(unit, attribute))
         assert got.keys() == expected.keys(), attribute
-        for name, value in got.items():
-            factor = scales.get(name, 1.0)
+        for key, value in got.items():
+            factor = scales.get(key[-1], 1.0)
             assert_close(
                 value * factor,
-                expected[name],
-                f"{attribute}/{name}",
+                expected[key],
+                f"{attribute}/{'/'.join(key)}",
                 rtol=rtol,
                 atol=0.0,
             )

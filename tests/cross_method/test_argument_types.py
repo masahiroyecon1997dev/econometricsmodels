@@ -24,6 +24,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -73,6 +75,10 @@ def _build_probit(df, y="y01", x=_UNSET):
 
 def _build_tobit(df, y="y", x=_UNSET):
     return Tobit(df, y=y, x=_or(x, ["x1"]))
+
+
+def _build_multinomial_logit(df, y="yo", x=_UNSET):
+    return MultinomialLogit(df, y=y, x=_or(x, ["x1"]))
 
 
 def _build_ordered_logit(df, y="yo", x=_UNSET):
@@ -145,6 +151,7 @@ X_METHODS = {
     "Logit": (_build_logit, "x"),
     "Probit": (_build_probit, "x"),
     "Tobit": (_build_tobit, "x"),
+    "MultinomialLogit": (_build_multinomial_logit, "x"),
     "OrderedLogit": (_build_ordered_logit, "x"),
     "OrderedProbit": (_build_ordered_probit, "x"),
     "FE": (_build_fe, "x"),
@@ -393,6 +400,10 @@ OPTIONS_METHODS = {
         ProbitOptions,
     ),
     "Tobit": (lambda d, o: Tobit(d, "y", ["x1"], options=o), TobitOptions),
+    "MultinomialLogit": (
+        lambda d, o: MultinomialLogit(d, "yo", ["x1"], options=o),
+        MultinomialLogitOptions,
+    ),
     "OrderedLogit": (
         lambda d, o: OrderedLogit(d, "yo", ["x1"], options=o),
         OrderedLogitOptions,

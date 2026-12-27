@@ -26,6 +26,7 @@ from econometricsmodels import (
     FEOptions,
     IVOptions,
     Logit,
+    MultinomialLogit,
     OLSOptions,
     OrderedLogit,
     OrderedProbit,
@@ -111,6 +112,10 @@ CASES = {
     "logit": (lambda d: Logit(d, y="ybin", x=["x1", "x2"]).fit(), ()),
     "probit": (lambda d: Probit(d, y="ybin", x=["x1", "x2"]).fit(), ()),
     "tobit": (lambda d: Tobit(d, y="ycens", x=["x1", "x2"]).fit(), _WALD),
+    "multinomial_logit": (
+        lambda d: MultinomialLogit(d, y="yord", x=["x1", "x2"]).fit(),
+        (),
+    ),
     "ordered_logit": (
         lambda d: OrderedLogit(d, y="yord", x=["x1", "x2"]).fit(),
         (),

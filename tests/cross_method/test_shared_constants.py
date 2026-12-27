@@ -39,6 +39,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -141,6 +143,12 @@ def _tobit(df, **options):
     return Tobit(df, y="yc", x=X, options=TobitOptions(**options)).fit()
 
 
+def _multinomial_logit(df, **options):
+    return MultinomialLogit(
+        df, y="yo", x=X, options=MultinomialLogitOptions(**options)
+    ).fit()
+
+
 def _ordered_logit(df, **options):
     return OrderedLogit(
         df, y="yo", x=X, options=OrderedLogitOptions(**options)
@@ -189,6 +197,7 @@ MLE_FITS = {
     "logit": _logit,
     "probit": _probit,
     "tobit": _tobit,
+    "multinomial-logit": _multinomial_logit,
     "ordered-logit": _ordered_logit,
     "ordered-probit": _ordered_probit,
 }

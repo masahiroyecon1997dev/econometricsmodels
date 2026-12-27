@@ -1,0 +1,494 @@
+"""Python wrapper for MultinomialLogit (multinomial logistic regression).
+
+A thin wrapper around `econometricsmodels._lib.fit_multinomial_logit`
+(the Rust implementation). Validation and estimation happen on the Rust
+side; this module only provides the Python-facing API shape for polars
+DataFrames: a list of column names for `x` and an options object for
+the estimation settings.
+
+`MultinomialLogitOptions` is re-exported as-is from `_lib`. There is no
+`summary()`: results are returned as structured data.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+import polars as pl
+
+from .. import _lib
+from .._lib import MultinomialLogitOptions
+from .._results_utils import (
+    by_category_param,
+    category_params_table_rows,
+    cov_params_by_category_param,
+    results_repr,
+)
+
+__all__ = [
+    "MultinomialLogit",
+    "MultinomialLogitOptions",
+    "MultinomialLogitResults",
+]
+
+
+class MultinomialLogit:
+    """Multinomial logistic regression estimator (multinomial logit).
+
+    For an outcome with `J` unordered categories the model is
+    `P(y = j | x) = exp(x'β_j) / Σ_l exp(x'β_l)`, with the coefficients
+    of one category, the base category, fixed at zero. There is one set
+    of coefficients for each of the other `J - 1` categories.
+
+    Args:
+        data: A polars DataFrame containing the dependent and
+            independent variables.
+        y: Column name of the dependent variable. Its values must be
+            whole numbers that code the categories as consecutive
+            integers (for example 0, 1, 2), from 3 to 10 categories.
+            Any starting value is allowed, including negative codes.
+            The order of the codes has no meaning. For two categories,
+            use `Logit` or `Probit`.
+        x: List of column names of the independent variables. The same
+            columns enter the equation of every category.
+        options: Estimation options. Defaults to
+            `MultinomialLogitOptions()` (classical, Newton-Raphson,
+            intercept, the smallest code as the base category) when
+            omitted.
+
+    Examples:
+        >>> import polars as pl
+        >>> from econometricsmodels import MultinomialLogit
+        >>> df = pl.DataFrame(
+        ...     {
+        ...         "y": [0, 1, 0, 2, 1, 0, 2, 1, 2, 0, 1, 2],
+        ...         "x1": [
+        ...             1.0, 2.0, 3.0, 4.0, 5.0, 6.0,
+        ...             7.0, 8.0, 9.0, 3.5, 4.5, 2.5,
+        ...         ],
+        ...     }
+        ... )
+        >>> result = MultinomialLogit(df, y="y", x=["x1"]).fit()
+        >>> result.base_category
+        0
+        >>> list(result.params)
+        ['1', '2']
+        >>> round(result.params["1"]["x1"], 3)
+        0.34
+    """
+
+    def __init__(
+        self,
+        data: pl.DataFrame,
+        y: str,
+        x: list[str],
+        *,
+        options: MultinomialLogitOptions | None = None,
+    ) -> None:
+        self._data = data
+        self._y = y
+        self._x = x
+        self._options = (
+            options if options is not None else MultinomialLogitOptions()
+        )
+
+    def fit(self) -> MultinomialLogitResults:
+        """Estimate the multinomial logit model by maximum likelihood.
+
+        Returns:
+            The estimation results.
+
+        Raises:
+            TypeError: An argument has the wrong type (for example
+                `x` is a string instead of a list of column names). A
+                builtin exception, not a `ValidationError`.
+            ValidationError: The input or options are invalid: a
+                column is missing or contains missing values or
+                NaN/infinity; `y` has a value that is not a whole
+                number, fewer than 3 or more than 10 categories, a gap
+                between its codes, or the same value in every row
+                (`OUTCOME_CONSTANT`); `base_category` is not a code in
+                `y`; there are too few observations or clusters;
+                `confidence_level` is out of range; or a
+                `cov_type`/`solver` string is unknown. A subclass of
+                `ValueError`.
+            ComputationError: A problem was detected during
+                computation (e.g. a singular design, non-convergence,
+                a singular Hessian/OPG matrix, or complete or
+                quasi-complete separation of the outcome, for which
+                no finite maximum likelihood estimate exists). A
+                subclass of `RuntimeError`.
+        """
+        raw = _lib.fit_multinomial_logit(
+            self._data, self._y, self._x, self._options
+        )
+        return MultinomialLogitResults(raw)
+
+
+class MultinomialLogitResults:
+    """MultinomialLogit estimation results.
+
+    Coefficient-level properties (`params`, `std_errors`, etc.) are
+    nested dictionaries: first by category, then by coefficient name. The
+    outer keys are the outcome codes as strings (`str(code)`, as in
+    `predict()`) of every category except the base category, in
+    increasing order of the codes. The inner keys are `param_names`,
+    which are the same for every category. A coefficient is read as
+    `result.params["2"]["x1"]`. Use `params_table()` for a row-oriented
+    listing (a list of dicts), for example for a JSON response.
+
+    Printing a result shows a header line (the dependent variable,
+    `n_obs` and `cov_type`) and a short table of the coefficients and
+    their standard errors by category. Its layout may change between
+    versions, so read the fields listed below or use `params_table()`
+    rather than parsing it.
+
+    Fields by purpose:
+
+    - Coefficients: `params`, `std_errors`, `test_stats`, `p_values`,
+      `conf_int`; the names of one category: `param_names`.
+    - Outcome categories: `categories`, `base_category`.
+    - Covariance of the coefficients: `cov_params`.
+    - Which distribution the tests use: `stat_dist` (always
+      `"normal"`), `stat_df`.
+    - Overall likelihood-ratio test: `lr_statistic`, `lr_p_value`,
+      `lr_df`.
+    - Fit: `pseudo_r_squared`, `log_likelihood`,
+      `log_likelihood_null`, `aic`, `bic`.
+    - Optimizer: `solver`, `converged`, `n_iter`.
+    - Sample and model size: `n_obs`, `df_model`, `df_resid`,
+      `dep_var_name`.
+    - Settings echoed back: `cov_type`.
+    - Methods: `predict()` (probabilities of every category),
+      `augment()`, `pred_table()`, `params_table()`.
+
+    Note:
+        Users normally do not construct this directly; it is returned
+        by `MultinomialLogit.fit()`.
+    """
+
+    def __init__(self, raw: _lib.MultinomialLogitResult) -> None:
+        self._raw = raw
+
+    def __repr__(self) -> str:
+        return results_repr(
+            type(self).__name__,
+            self._raw,
+            category_codes=self._equation_codes(),
+        )
+
+    def _equation_codes(self) -> list[int]:
+        """Codes of the categories that have coefficients."""
+        base = self._raw.base_category
+        return [code for code in self._raw.categories if code != base]
+
+    def _nested(self, values: list[float]) -> dict[str, dict[str, float]]:
+        return by_category_param(
+            self._equation_codes(), self._raw.param_names, values
+        )
+
+    @property
+    def param_names(self) -> list[str]:
+        """Names of the coefficients of one category, the same for
+        every category: `"const"` when an intercept is included, then
+        the columns of `x` in the order given."""
+        return self._raw.param_names
+
+    @property
+    def categories(self) -> list[int]:
+        """The outcome codes, in increasing order, including the base
+        category."""
+        return self._raw.categories
+
+    @property
+    def base_category(self) -> int:
+        """The outcome code of the base category, whose coefficients are
+        zero and therefore not listed in `params`."""
+        return self._raw.base_category
+
+    @property
+    def dep_var_name(self) -> str:
+        """Column name of the dependent variable."""
+        return self._raw.dep_var_name
+
+    @property
+    def params(self) -> dict[str, dict[str, float]]:
+        """Category, then coefficient name, to estimate.
+
+        The coefficient of `x_m` in category `j` is the change in
+        `ln(P(y = j) / P(y = base_category))` for a one-unit change in
+        `x_m`.
+        """
+        return self._nested(self._raw.params)
+
+    @property
+    def std_errors(self) -> dict[str, dict[str, float]]:
+        """Category, then coefficient name, to standard error."""
+        return self._nested(self._raw.std_errors)
+
+    @property
+    def cov_params(
+        self,
+    ) -> dict[str, dict[str, dict[str, dict[str, float]]]]:
+        """Covariance matrix of the coefficients, as nested dicts.
+
+        Computed with the `cov_type` of the options. The covariance of
+        the coefficient of `x1` in category `1` and that of `x2` in
+        category `2` is `cov_params["1"]["x1"]["2"]["x2"]`, so the
+        standard error `std_errors["1"]["x1"]` is the square root of
+        `cov_params["1"]["x1"]["1"]["x1"]`. The keys follow the order of
+        `params` on both sides.
+
+        The matrix is symmetric up to rounding error, so compare entries
+        with a tolerance rather than with `==`.
+        """
+        return cov_params_by_category_param(
+            self._equation_codes(),
+            self._raw.param_names,
+            self._raw.cov_params,
+        )
+
+    @property
+    def test_stats(self) -> dict[str, dict[str, float]]:
+        """Category, then coefficient name, to z-statistic.
+
+        MultinomialLogit uses a z-test (standard normal), not a t-test.
+        """
+        return self._nested(self._raw.test_stats)
+
+    @property
+    def stat_dist(self) -> Literal["normal"]:
+        """Distribution of `test_stats`. Always `"normal"`:
+        z-statistics are used for every `cov_type`."""
+        return self._raw.stat_dist
+
+    @property
+    def stat_df(self) -> None:
+        """Always `None`: the z-statistics in `test_stats` follow a
+        standard normal distribution, which has no degrees of freedom."""
+        return self._raw.stat_df
+
+    @property
+    def p_values(self) -> dict[str, dict[str, float]]:
+        """Category, then coefficient name, to two-sided p-value."""
+        return self._nested(self._raw.p_values)
+
+    @property
+    def conf_int(self) -> dict[str, dict[str, tuple[float, float]]]:
+        """Category, then coefficient name, to confidence interval
+        `(lower, upper)`."""
+        return by_category_param(
+            self._equation_codes(),
+            self._raw.param_names,
+            list(zip(self._raw.conf_lower, self._raw.conf_upper)),
+        )
+
+    @property
+    def log_likelihood(self) -> float:
+        """Log-likelihood at the fitted coefficients."""
+        return self._raw.log_likelihood
+
+    @property
+    def log_likelihood_null(self) -> float:
+        """Log-likelihood of the intercept-only model, which predicts
+        every category with its share in the sample. It is the same
+        with `include_intercept=False`, where it is not a restricted
+        version of the fitted model."""
+        return self._raw.log_likelihood_null
+
+    @property
+    def lr_statistic(self) -> float:
+        """Likelihood-ratio test statistic (overall significance of the
+        slope coefficients), comparing the fitted model with the
+        intercept-only model. With `include_intercept=False` the two
+        models are not nested and the statistic can be negative."""
+        return self._raw.lr_statistic
+
+    @property
+    def lr_p_value(self) -> float:
+        """P-value of the likelihood-ratio test (chi-squared
+        distribution with `lr_df` degrees of freedom). NaN when `lr_df`
+        is `None`."""
+        return self._raw.lr_p_value
+
+    @property
+    def lr_df(self) -> int | None:
+        """Degrees of freedom of the chi-squared likelihood-ratio test:
+        `df_model`, or `None` when that is 0 (one column in `x` and
+        `include_intercept=False`)."""
+        return self._raw.lr_df
+
+    @property
+    def pseudo_r_squared(self) -> float:
+        """McFadden pseudo R-squared, relative to the intercept-only
+        model."""
+        return self._raw.pseudo_r_squared
+
+    @property
+    def aic(self) -> float:
+        """Akaike Information Criterion (AIC), counting the
+        coefficients of all categories."""
+        return self._raw.aic
+
+    @property
+    def bic(self) -> float:
+        """Bayesian Information Criterion (BIC), counting the
+        coefficients of all categories."""
+        return self._raw.bic
+
+    @property
+    def n_obs(self) -> int:
+        """Number of observations."""
+        return self._raw.n_obs
+
+    @property
+    def df_model(self) -> int:
+        """Model degrees of freedom: `(J - 1) * (k - 1)`, where `J` is
+        the number of categories and `k` the number of coefficients of
+        one category."""
+        return self._raw.df_model
+
+    @property
+    def df_resid(self) -> int:
+        """Residual degrees of freedom: `n_obs - (J - 1) * k`."""
+        return self._raw.df_resid
+
+    @property
+    def converged(self) -> bool:
+        """Whether the solver converged within `max_iter` iterations."""
+        return self._raw.converged
+
+    @property
+    def n_iter(self) -> int:
+        """Actual number of solver iterations."""
+        return self._raw.n_iter
+
+    @property
+    def cov_type(self) -> str:
+        """Standard error type actually used (normalized to lowercase)."""
+        return self._raw.cov_type
+
+    @property
+    def solver(self) -> str:
+        """Optimization solver actually used (normalized to lowercase)."""
+        return self._raw.solver
+
+    def params_table(self) -> list[dict[str, float | int | str]]:
+        """Row-oriented summary table of the coefficients.
+
+        Shaped to be usable almost as-is in a REST API response. Same
+        shape as `OLSResults.params_table()` with a `category` key, and
+        one row per category (except the base category) and
+        coefficient; `test_stat` is a z-statistic here (see
+        `stat_dist`).
+
+        Returns:
+            A list of dictionaries, ordered by category and, within a
+            category, by `param_names`. Keys are `param_name`,
+            `category` (the outcome code), `param`, `std_error`,
+            `test_stat`, `p_value`, `conf_lower`, `conf_upper`.
+        """
+        return category_params_table_rows(self._raw, self._equation_codes())
+
+    def predict(
+        self, *, new_data: pl.DataFrame | None = None
+    ) -> dict[str, pl.Series]:
+        """Predicted probability of every category.
+
+        Note:
+            Returns probabilities, not a predicted category. For each
+            observation the probabilities of the categories sum to 1.
+            To get a classification, take the category with the
+            highest probability yourself, or use `pred_table()`
+            (training data only). `pl.DataFrame(result.predict())`
+            gives one column per category, named by the keys. Each
+            `Series` is named `"predicted_probability_<code>"`, as the
+            columns of `augment()` are.
+
+        Args:
+            new_data: New data to predict on. Must contain columns with
+                the same names as the `x` columns passed at fit time
+                (matched by name; column order does not matter). The
+                outcome column is not needed. If `None` (default),
+                returns the predicted probabilities for the training
+                data used in `fit()`.
+
+        Returns:
+            A dictionary with one entry per category, including the
+            base category, in the order of `categories`. The key is the
+            outcome code as a string (`str(code)`, such as `"1"`) and
+            the value is a `polars.Series` named
+            `"predicted_probability_<code>"` of the probability of that
+            category for each observation, in row order.
+
+        Raises:
+            ValidationError: `new_data` is missing a required `x`
+                column, or a column contains missing/NaN/infinite
+                values.
+        """
+        columns = self._raw.predict(new_data)
+        return {
+            str(code): column
+            for code, column in zip(self._raw.categories, columns)
+        }
+
+    def augment(self, *, new_data: pl.DataFrame | None = None) -> pl.DataFrame:
+        """Source data with the predicted probabilities appended as
+        columns.
+
+        Same `new_data` semantics as `predict()`, but returns a polars
+        DataFrame (the training data, or `new_data` when given, plus
+        one `"predicted_probability_<code>"` column per category)
+        instead of a dictionary of `polars.Series`. It exists to attach
+        predictions back to their source rows.
+
+        Args:
+            new_data: Same as `predict()`. If `None` (default), returns
+                the training data used in `fit()` with the predicted
+                probabilities appended.
+
+        Returns:
+            A polars DataFrame: the source data's columns plus the
+            `"predicted_probability_<code>"` columns in the order of
+            `categories`, in the same row order as the source.
+
+        Raises:
+            ValidationError: Same as `predict()`, or the source data
+                already has a column with one of those names (which
+                would otherwise be silently overwritten).
+        """
+        return self._raw.augment(new_data)
+
+    def pred_table(self) -> list[dict[str, float]]:
+        """Classification (confusion) table.
+
+        Counts the training observations by actual category and
+        predicted category. The predicted category is the one with the
+        highest predicted probability (ties go to the lower code).
+        Unlike `predict()`, it has no `new_data` argument: it describes
+        the training data only.
+
+        Note:
+            Classifying by the highest probability rarely predicts
+            small categories (those with a small share of the sample),
+            so some columns can be all zeros even when the model fits
+            well.
+
+        Returns:
+            A list of dictionaries, one per actual category in the
+            order of `categories`. Keys are `actual` (the outcome
+            code) and `predicted_<code>` for every category
+            (observation counts).
+        """
+        categories = self._raw.categories
+        raw = self._raw.pred_table()
+        return [
+            {
+                "actual": actual,
+                **{
+                    f"predicted_{code}": count
+                    for code, count in zip(categories, row)
+                },
+            }
+            for actual, row in zip(categories, raw)
+        ]

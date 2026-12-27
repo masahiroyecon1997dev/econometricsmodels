@@ -67,7 +67,7 @@ for row in result.params_table():
     print(row["param_name"], row["param"], row["std_error"], row["p_value"])
 ```
 
-Every method's results share these fields (except where the table says otherwise), so code that reads one result type works with the others:
+Every method's results share these fields (except where the table says otherwise), so code that reads one result type works with the others (MultinomialLogit has one set of coefficients per category, so its `params`, `std_errors`, `test_stats`, `p_values` and `conf_int` are nested by category, then by coefficient name, and `cov_params` by category and name on both axes):
 
 | Field | Content |
 |---|---|

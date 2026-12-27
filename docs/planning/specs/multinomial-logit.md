@@ -161,4 +161,5 @@ LPの変数は`(J-1)k`個で、行は観測ごとに`J-1`本。回帰テスト�
 - statsmodelsの基準は最小コードなので、`base_category`の指定はコードを並べ替えたデータと照合する。
 - 切片なしの`df_model`はstatsmodelsも`(J-1)(k-1)`で、2.3と一致する。
 - 限界効果はstatsmodels `get_margeff`とR `marginaleffects`。対応する範囲は、テスト作成時に確かめる。
+- `MultinomialLogitOptions.tol`のdocは、`bfgs`/`lbfgs`と`newton`の差の目安の数値を述べていない。検証シナリオで測ってから足し、`test_mle_options_consistency.py`の期待する文面も直す。
 - IIA仮定の検定（Hausman-McFadden）はv1の対象外。

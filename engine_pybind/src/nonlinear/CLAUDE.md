@@ -1,4 +1,4 @@
-# engine_pybind/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit）
+# engine_pybind/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit）
 
 配下を読み書きすると自動ロードされる。背景は`docs/spec/nonlinear-common.md`（10章がバインディング、11章が順序モデル）と各手法のspec・`pickle-support.md`。全系統に共通する規約は`.claude/rules/engine-pybind-boundary.md`。
 
@@ -15,6 +15,7 @@
 - **`augment`の列名はLogit/Probitが`"predicted_probability"`、Tobitが`"predicted_{target}"`、順序モデルが`"predicted_probability_<コード>"`。`source_data`は常に保持する**: Tobitを固定名にすると複数の`target`の2回目が衝突する。詳細: `tobit-spec.md`3.6節。
 - **`ordered_probit.rs`は`ordered_logit.rs`の複製で、片方だけ直さない**: 配管は手法ごとに複製し、数式の核（engineの`nonlinear/common/ordered/`）だけを共有する。
 - **順序モデルは`include_intercept: false`で、閾値名の衝突は`extra_x_check`で見ずengineが`CUTPOINT_NAME_COLLISION`にする。`augment`は全`K`列の衝突を先に調べてから足す**: 閾値の名前は`y`のコードで決まる。
+- **多項ロジットの`_lib`の結果は係数ごとの量を平坦な`(J-1)k`（基準以外のカテゴリが外側）で持ち、`param_names`は1つの方程式の`k`個。入れ子はPythonで組み立てる**: pickleは指定された`base_category`と`categories`を持つ。`marginal_effects`は未実装。
 - **順序モデルのpickleの`categories`は`source_data`の`y`から作り直さず保持する。`rebuild_columns`の`n_params`は傾きの数**: 復元時の`y`の検査が整合の確認になる。回帰ガード: `test_pickle.py`の`ORDERED_TAMPERED_PARTS`。
 - **pickleの状態に`y`・`x`を入れず、`source_data`から`rebuild_columns`で取り直す**: 詳細: `pickle-support.md`。
 

@@ -23,6 +23,7 @@ from econometricsmodels import (
     WLS,
     ErrorCode,
     Logit,
+    MultinomialLogit,
     OrderedLogit,
     OrderedProbit,
     Probit,
@@ -178,6 +179,10 @@ CONSTANT_OUTCOME_FITS = {
     "Tobit": (
         "yc",
         lambda d: Tobit(d, "yc", _X, options=TobitOptions(lower=0.0)).fit(),
+    ),
+    "MultinomialLogit": (
+        "yo",
+        lambda d: MultinomialLogit(d, "yo", _X).fit(),
     ),
     "OrderedLogit": ("yo", lambda d: OrderedLogit(d, "yo", _X).fit()),
     "OrderedProbit": ("yo", lambda d: OrderedProbit(d, "yo", _X).fit()),

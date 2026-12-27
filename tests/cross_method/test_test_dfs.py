@@ -32,6 +32,7 @@ from econometricsmodels import (
     FEOptions,
     IVOptions,
     Logit,
+    MultinomialLogit,
     OLSOptions,
     OrderedLogit,
     OrderedProbit,
@@ -109,6 +110,14 @@ def test_logit_probit_lr_df(panel_df, model):
     res = model(panel_df, y="y_bin", x=["x1", "x2"]).fit()
     assert res.lr_df == 2
     _assert_chi2_p_value(res.lr_p_value, res.lr_statistic, 2)
+
+
+def test_multinomial_lr_df_counts_the_slopes_of_every_category(panel_df):
+    """切片だけの帰無モデルにも各カテゴリの切片があるので、LRの自由度は傾きの総数。"""
+    res = MultinomialLogit(panel_df, y="y_ord", x=["x1", "x2"]).fit()
+    slopes = (len(res.categories) - 1) * 2
+    assert res.lr_df == slopes
+    _assert_chi2_p_value(res.lr_p_value, res.lr_statistic, slopes)
 
 
 @pytest.mark.parametrize(

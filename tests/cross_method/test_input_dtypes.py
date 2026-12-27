@@ -33,6 +33,7 @@ from econometricsmodels import (
     ErrorCode,
     IVOptions,
     Logit,
+    MultinomialLogit,
     OLSOptions,
     OrderedLogit,
     OrderedProbit,
@@ -46,10 +47,25 @@ RTOL_DTYPE = _TOL["rtol_dtype"]
 RTOL_HAC_TIME = _TOL["rtol_hac_time"]
 
 
+def _flat_params(params: dict) -> dict[str, float]:
+    """多項ロジットの入れ子の`params`は、`"カテゴリ/係数名"`の平坦な辞書にする。"""
+    flat = {}
+    for key, value in params.items():
+        if isinstance(value, dict):
+            flat |= {f"{key}/{name}": v for name, v in value.items()}
+        else:
+            flat[key] = value
+    return flat
+
+
 def _assert_same_params(result, expected) -> None:
     """入力の型だけが違う推定で、係数が一致する。"""
     assert_dict_close(
-        result.params, expected.params, "params", rtol=RTOL_DTYPE, atol=0.0
+        _flat_params(result.params),
+        _flat_params(expected.params),
+        "params",
+        rtol=RTOL_DTYPE,
+        atol=0.0,
     )
 
 
@@ -342,14 +358,20 @@ ROLE_FITS = {
     "logit.y": lambda d: Logit(d, "col", ["x1"]).fit(),
     "probit.y": lambda d: Probit(d, "col", ["x1"]).fit(),
     "tobit.y": lambda d: Tobit(d, "col", ["x1"]).fit(),
+    "multinomial_logit.y": lambda d: MultinomialLogit(d, "col", ["x1"]).fit(),
     "ordered_logit.y": lambda d: OrderedLogit(d, "col", ["x1"]).fit(),
     "ordered_probit.y": lambda d: OrderedProbit(d, "col", ["x1"]).fit(),
     "ols.x": lambda d: OLS(d, "y", ["col"]).fit(),
 }
 
 BINARY_Y_ROLES = {"logit.y", "probit.y"}
-# 順序のカテゴリのコード（1〜4の整数）を取るロール。2値にすると2カテゴリで拒否される。
-ORDERED_Y_ROLES = {"ordered_logit.y", "ordered_probit.y"}
+# カテゴリのコード（1〜4の整数）を取るロールと、カテゴリ数の上限。2値にすると2カテゴリで拒否される。
+CATEGORICAL_Y_MAX = {
+    "multinomial_logit.y": 10,
+    "ordered_logit.y": 30,
+    "ordered_probit.y": 30,
+}
+CATEGORICAL_Y_ROLES = set(CATEGORICAL_Y_MAX)
 
 
 def _role_argument(role: str) -> str:
@@ -365,7 +387,7 @@ def roles_frame() -> pl.DataFrame:
 def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
     """ロールに合う値の列（`N`行）を`dtype`で作る。
 
-    二値の`y`は0/1、順序モデルの`y`は1〜4、重みは正の整数、Tobitの`y`は0以上、
+    二値の`y`は0/1、順序モデル・多項ロジットの`y`は1〜4、重みは正の整数、Tobitの`y`は0以上、
     その他は整数値の乱数。
     """
     rng = np.random.default_rng(13)
@@ -374,7 +396,7 @@ def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
         values[:4] = [0, 1, 1, 0]
         # 説明変数と無関係に交互にすると分離しないよう、少し崩す
         values = np.where(rng.random(N) < 0.5, values, 1 - values)
-    elif role in ORDERED_Y_ROLES:
+    elif role in CATEGORICAL_Y_ROLES:
         values = rng.integers(1, 5, N)
     elif role == "wls.weight":
         values = rng.integers(1, 100, N)
@@ -413,13 +435,17 @@ def test_numeric_dtypes_are_accepted_in_every_numeric_role(
 
 @pytest.mark.parametrize(
     "role",
-    [r for r in ROLE_FITS if r != "wls.weight" and r not in ORDERED_Y_ROLES],
+    [
+        r
+        for r in ROLE_FITS
+        if r != "wls.weight" and r not in CATEGORICAL_Y_ROLES
+    ],
 )
 def test_boolean_is_accepted_in_every_numeric_role_except_weight(
     roles_frame, role
 ):
-    """`Boolean`は`True`=1の数値として使える。重みは0を許さないため、順序モデルの`y`は
-    2カテゴリにしかならないため、別のテストで扱う。"""
+    """`Boolean`は`True`=1の数値として使える。重みは0を許さないため、順序モデル・多項ロジットの
+    `y`は2カテゴリにしかならないため、別のテストで扱う。"""
     as_int = _role_column(role, pl.Int64) % 2
     df = roles_frame.with_columns((as_int == 1).alias("col"))
     as_float = roles_frame.with_columns(as_int.cast(pl.Float64).alias("col"))
@@ -430,11 +456,11 @@ def test_boolean_is_accepted_in_every_numeric_role_except_weight(
     _assert_same_params(result, expected)
 
 
-@pytest.mark.parametrize("role", sorted(ORDERED_Y_ROLES))
-def test_boolean_ordered_outcome_is_rejected_as_two_categories(
+@pytest.mark.parametrize("role", sorted(CATEGORICAL_Y_ROLES))
+def test_boolean_categorical_outcome_is_rejected_as_two_categories(
     roles_frame, role
 ):
-    """`Boolean`の`y`は0/1の数値として取り込み、2カテゴリなので順序モデルのカテゴリ数で拒否する。"""
+    """`Boolean`の`y`は0/1の数値として取り込み、2カテゴリなのでカテゴリ数の検査で拒否する。"""
     df = roles_frame.with_columns(
         (pl.int_range(pl.len()) % 2 == 0).alias("col")
     )
@@ -445,7 +471,7 @@ def test_boolean_ordered_outcome_is_rejected_as_two_categories(
         data_argument="data",
         n_categories=2,
         min_categories=3,
-        max_categories=30,
+        max_categories=CATEGORICAL_Y_MAX[role],
     ):
         ROLE_FITS[role](df)
 

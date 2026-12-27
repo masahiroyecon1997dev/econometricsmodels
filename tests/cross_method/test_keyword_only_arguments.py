@@ -34,6 +34,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -134,6 +136,7 @@ _ESTIMATORS = (
     "Logit",
     "Probit",
     "Tobit",
+    "MultinomialLogit",
     "OrderedLogit",
     "OrderedProbit",
     "FE",
@@ -165,6 +168,7 @@ _RESULT_METHODS = {
     "LogitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "ProbitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "TobitResults": ("predict", "augment", "marginal_effects"),
+    "MultinomialLogitResults": ("predict", "augment", "pred_table"),
     "OrderedLogitResults": (
         "predict",
         "augment",
@@ -233,6 +237,11 @@ def tobit_result(frame: pl.DataFrame):
 
 
 @pytest.fixture(scope="module")
+def multinomial_logit_result(frame: pl.DataFrame):
+    return MultinomialLogit(frame, "yo", ["x1", "x2"]).fit()
+
+
+@pytest.fixture(scope="module")
 def ordered_logit_result(frame: pl.DataFrame):
     return OrderedLogit(frame, "yo", ["x1", "x2"]).fit()
 
@@ -282,6 +291,7 @@ def test_options_reject_positional_arguments() -> None:
         lambda: FEIVOptions("hc1"),
         lambda: LogitOptions("hc1", True),
         lambda: TobitOptions("hc1"),
+        lambda: MultinomialLogitOptions("hc1"),
         lambda: OrderedLogitOptions("hc1"),
         lambda: OrderedProbitOptions("hc1"),
         lambda: REOptions("cluster"),
@@ -325,6 +335,7 @@ def test_result_methods_reject_positional_arguments(
     wls_result,
     logit_result,
     tobit_result,
+    multinomial_logit_result,
     ordered_logit_result,
     ordered_probit_result,
     iv_result,
@@ -345,6 +356,8 @@ def test_result_methods_reject_positional_arguments(
         lambda: logit_result.marginal_effects("mean"),
         lambda: tobit_result.predict(new_data).to_list(),
         lambda: tobit_result.marginal_effects("mean"),
+        lambda: multinomial_logit_result.predict(new_data),
+        lambda: multinomial_logit_result.augment(new_data),
         lambda: ordered_logit_result.predict(new_data).to_list(),
         lambda: ordered_logit_result.augment(new_data),
         lambda: ordered_logit_result.marginal_effects("mean"),

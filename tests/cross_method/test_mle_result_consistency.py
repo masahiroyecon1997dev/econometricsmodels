@@ -1,4 +1,4 @@
-"""Logit/Probit/Tobit/OrderedLogit/OrderedProbitの`*Results`が共通の属性を全て公開していることのテスト。
+"""Logit/Probit/Tobit/順序モデル/多項ロジットの`*Results`が共通の属性を全て公開していることのテスト。
 
 各手法の結果オブジェクトは、共通の属性をそれぞれ独立に宣言・構築している
 （共通化しない設計判断、`docs/spec/nonlinear-common.md`10章参照）。共通属性を
@@ -7,7 +7,8 @@
 （`_raw`）の両方を対象に、次を確認する。
 
 - 公開属性の集合が「共通＋その手法固有」に一致する（公開し忘れ・想定外の追加の検出）。
-  Logit/Probit、OrderedLogit/OrderedProbitはそれぞれ互いに一致し、Tobit・順序モデルは共通部分を含む。
+  Logit/Probit、OrderedLogit/OrderedProbitはそれぞれ互いに一致し、Tobit・順序モデル・多項ロジットは
+  共通部分を含む。多項ロジットは限界効果が未実装で、係数の辞書はカテゴリと係数名の入れ子。
 - メソッドとプロパティの区別が表の通りである（`@property`の付け忘れの検出）。
 - ラッパーのプロパティが対応する`_raw`の属性を返す（読み先の取り違えの検出）。
 - 係数ごとの配列・辞書の長さが係数の数に揃う。
@@ -27,6 +28,8 @@ from _tolerances import TOLERANCES
 from econometricsmodels import (
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OrderedLogit,
     OrderedLogitOptions,
     OrderedProbit,
@@ -90,6 +93,12 @@ ORDERED_METHODS = {"pred_table", "marginal_effects_cov"}
 # `_lib`側は線形予測子の範囲`linear_index_range()`だけを返す。
 ORDERED_WRAPPER_METHODS = {"cutpoint_identification_check"}
 ORDERED_RAW_METHODS = {"linear_index_range"}
+# 多項ロジットは2値モデルの適合度に、カテゴリの構造を足す。限界効果は未実装なので、共通の
+# `marginal_effects`も持たない（足したらこの表を直す）。
+MULTINOMIAL = "MultinomialLogit"
+MULTINOMIAL_VALUES = {*BINARY_CHOICE_VALUES, "categories", "base_category"}
+MULTINOMIAL_METHODS = {"pred_table"}
+MULTINOMIAL_ABSENT_METHODS = {"marginal_effects"}
 TOBIT_VALUES = {
     "sigma",
     "lower",
@@ -105,6 +114,7 @@ SPECIFIC_VALUES = {
     "Logit": BINARY_CHOICE_VALUES,
     "Probit": BINARY_CHOICE_VALUES,
     "Tobit": TOBIT_VALUES,
+    "MultinomialLogit": MULTINOMIAL_VALUES,
     "OrderedLogit": ORDERED_VALUES,
     "OrderedProbit": ORDERED_VALUES,
 }
@@ -112,6 +122,7 @@ SPECIFIC_METHODS = {
     "Logit": BINARY_CHOICE_METHODS,
     "Probit": BINARY_CHOICE_METHODS,
     "Tobit": TOBIT_METHODS,
+    "MultinomialLogit": MULTINOMIAL_METHODS,
     "OrderedLogit": ORDERED_METHODS,
     "OrderedProbit": ORDERED_METHODS,
 }
@@ -122,6 +133,8 @@ def _expected(name: str, layer: str) -> tuple[set[str], set[str]]:
     """`(値の属性, メソッド)`の期待集合。layerは`wrapper`か`raw`。"""
     values = COMMON_VALUES | SPECIFIC_VALUES[name]
     methods = COMMON_METHODS | SPECIFIC_METHODS[name]
+    if name == MULTINOMIAL:
+        methods = methods - MULTINOMIAL_ABSENT_METHODS
     ordered = name.startswith("Ordered")
     if layer == "wrapper":
         if ordered:
@@ -140,6 +153,7 @@ def datasets(
         "Logit": binary_dataset,
         "Probit": binary_dataset,
         "Tobit": censored_dataset,
+        "MultinomialLogit": ordered_dataset,
         "OrderedLogit": ordered_dataset,
         "OrderedProbit": ordered_dataset,
     }
@@ -156,6 +170,12 @@ def results(datasets: dict[str, Any]) -> dict[str, Any]:
         ).fit(),
         "Tobit": Tobit(
             datasets["Tobit"], "y", X, options=TobitOptions()
+        ).fit(),
+        "MultinomialLogit": MultinomialLogit(
+            datasets["MultinomialLogit"],
+            "y",
+            X,
+            options=MultinomialLogitOptions(),
         ).fit(),
         "OrderedLogit": OrderedLogit(
             datasets["OrderedLogit"], "y", X, options=OrderedLogitOptions()
@@ -217,11 +237,15 @@ def test_logit_and_probit_variants_expose_the_same_attributes(
 
 
 @pytest.mark.parametrize("layer", LAYERS)
-@pytest.mark.parametrize("name", ["Tobit", "OrderedLogit", "OrderedProbit"])
+@pytest.mark.parametrize(
+    "name", ["Tobit", "MultinomialLogit", "OrderedLogit", "OrderedProbit"]
+)
 def test_other_models_expose_every_common_attribute(
     results: dict[str, Any], name: str, layer: str
 ) -> None:
     common = COMMON_VALUES | COMMON_METHODS
+    if name == MULTINOMIAL:
+        common = common - MULTINOMIAL_ABSENT_METHODS
     missing = common - _public(_layer(results, name, layer))
     assert not missing, sorted(missing)
 
@@ -246,6 +270,31 @@ def _same(a: Any, b: Any) -> bool:
     return a == b
 
 
+def _equation_keys(wrapper: Any) -> list[str]:
+    """多項ロジットの係数の辞書の外側のキー（基準以外のカテゴリ）。"""
+    return [
+        str(code)
+        for code in wrapper.categories
+        if code != wrapper.base_category
+    ]
+
+
+def _nest(wrapper: Any, values: list) -> dict[str, dict[str, Any]]:
+    """`_lib`の平坦な配列を、カテゴリと係数名の入れ子にする。"""
+    names = wrapper.param_names
+    k = len(names)
+    return {
+        key: dict(zip(names, values[i * k : (i + 1) * k], strict=True))
+        for i, key in enumerate(_equation_keys(wrapper))
+    }
+
+
+def _n_params(name: str, result: Any) -> int:
+    """推定したパラメータの数。多項ロジットは`(J - 1) * k`。"""
+    blocks = len(result.categories) - 1 if name == MULTINOMIAL else 1
+    return len(result.param_names) * blocks
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_wrapper_returns_the_matching_raw_attribute(
     results: dict[str, Any], name: str
@@ -258,6 +307,9 @@ def test_wrapper_returns_the_matching_raw_attribute(
         (COMMON_VALUES | SPECIFIC_VALUES[name]) - by_param - {"cov_params"}
     ):
         assert _same(getattr(wrapper, attr), getattr(raw, attr)), attr
+    if name == MULTINOMIAL:
+        _assert_nested_matches_raw(wrapper, raw, by_param)
+        return
     for attr in by_param:
         expected = dict(zip(raw.param_names, getattr(raw, attr), strict=True))
         got = getattr(wrapper, attr)
@@ -276,12 +328,41 @@ def test_wrapper_returns_the_matching_raw_attribute(
     }
 
 
+def _assert_nested_matches_raw(
+    wrapper: Any, raw: Any, by_param: set[str]
+) -> None:
+    for attr in by_param:
+        assert getattr(wrapper, attr) == _nest(wrapper, getattr(raw, attr))
+    assert wrapper.conf_int == _nest(
+        wrapper, list(zip(raw.conf_lower, raw.conf_upper, strict=True))
+    )
+    rows = [_nest(wrapper, row) for row in raw.cov_params]
+    assert wrapper.cov_params == _nest(wrapper, rows)
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_per_parameter_attributes_have_one_entry_per_parameter(
     results: dict[str, Any], name: str
 ) -> None:
     result = results[name]
     raw = result._raw
+    if name == MULTINOMIAL:
+        n_params = _n_params(name, result)
+        assert n_params == 3 * (len(X) + 1)
+        for attr in ("params", "std_errors", "test_stats", "p_values"):
+            blocks = getattr(result, attr)
+            assert sum(map(len, blocks.values())) == n_params, attr
+        for attr in ("conf_lower", "conf_upper", "params", "std_errors"):
+            assert len(getattr(raw, attr)) == n_params, attr
+        assert [
+            (str(row["category"]), row["param_name"])
+            for row in result.params_table()
+        ] == [
+            (key, param)
+            for key in _equation_keys(result)
+            for param in result.param_names
+        ]
+        return
     n_params = len(raw.param_names)
     # Tobitは`sigma`が末尾に加わるため、`x`の数＋切片より1つ多い。
     # 順序モデルは切片の代わりに4カテゴリの閾値3つが`x`の後に並ぶ
@@ -306,7 +387,7 @@ def test_scalar_attributes_are_consistent_with_each_other(
     results: dict[str, Any], datasets: dict[str, Any], name: str
 ) -> None:
     result = results[name]
-    n_params = len(result.param_names)
+    n_params = _n_params(name, result)
     assert result.dep_var_name == "y"
     assert result.n_obs == datasets[name].height
     assert result.df_resid == result.n_obs - n_params

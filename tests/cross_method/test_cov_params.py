@@ -25,6 +25,8 @@ from econometricsmodels import (
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
@@ -285,3 +287,49 @@ def test_tobit_cov_params_includes_sigma(panel_df):
     res = _tobit(panel_df)
     assert res.param_names[-1] == "sigma"
     assert list(res.cov_params["sigma"]) == res.param_names
+
+
+# ── 多項ロジット（`cov_params`はカテゴリと係数名の4段） ────────────────
+
+MULTINOMIAL_COV_TYPES = ("classical", "hc0", "hc1", "opg", "cluster")
+
+
+def _multinomial_logit(df, **options):
+    return MultinomialLogit(
+        df, y="y_ord", x=X, options=MultinomialLogitOptions(**options)
+    ).fit()
+
+
+def test_multinomial_cov_types_cover_every_value_the_option_accepts(panel_df):
+    with pytest.raises(ValidationError) as caught:
+        _multinomial_logit(panel_df, cov_type="not-a-cov-type")
+    assert sorted(caught.value.params["allowed"]) == sorted(
+        MULTINOMIAL_COV_TYPES
+    )
+
+
+@pytest.mark.parametrize("cov_type", MULTINOMIAL_COV_TYPES)
+def test_multinomial_cov_params_is_symmetric_and_matches_std_errors(
+    panel_df, cov_type
+):
+    options = {"cov_type": cov_type, **COV_TYPE_OPTIONS.get(cov_type, {})}
+    res = _multinomial_logit(panel_df, **options)
+    keys = [(code, name) for code in res.params for name in res.param_names]
+
+    for a, i in keys:
+        assert_close(
+            math.sqrt(res.cov_params[a][i][a][i]),
+            res.std_errors[a][i],
+            f"se/{a}/{i}",
+            rtol=_TOL["rtol_identity"],
+            atol=0.0,
+        )
+        for b, j in keys:
+            scale = res.std_errors[a][i] * res.std_errors[b][j]
+            assert_close(
+                res.cov_params[a][i][b][j],
+                res.cov_params[b][j][a][i],
+                f"symmetry/{a}/{i}/{b}/{j}",
+                rtol=0.0,
+                atol=_TOL["rtol_symmetry"] * scale,
+            )

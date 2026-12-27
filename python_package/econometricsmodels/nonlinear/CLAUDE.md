@@ -1,4 +1,4 @@
-# python_package/econometricsmodels/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit）
+# python_package/econometricsmodels/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit）
 
 配下を読み書きすると自動ロードされる。背景は`docs/spec/nonlinear-common.md`6章・10章・11章と各手法のspec。`probit.py`は`logit.py`と、`ordered_probit.py`は`ordered_logit.py`と同型。フィールドの意味はdocstringが正本。
 
@@ -20,6 +20,10 @@
 - **`pred_table()`は`[{"actual": code, "predicted_<code>": n}]`の`K`行で、予測されないカテゴリの列も0で残す。Logit/Probitも同じ行指向**: `_lib`は行列を返すだけ（ユーザー確認済み）。
 - **閾値は`params`の`x`の後ろに`"下|上"`の名前で並ぶ。名前を分解させず`categories`・`cutpoints`・`cutpoint_names`で公開し、`include_intercept`は無い。`x`の列名との衝突はengineが`CUTPOINT_NAME_COLLISION`にするのでPython側で重複して検査しない**
 - **`marginal_effects()`は（`x`の列, カテゴリ）ごとの行で、`category`（`int`）を`param_name`の直後に足す。行の組み立ては`_results_utils.ordered_marginal_effect_rows`**: `_lib`は別のクラス`OrderedMarginalEffectsResult`を返す（`MarginalEffectsResult`のpickleの状態を変えないため）。
+
+## 多項ロジット
+
+- **係数ごとの結果はカテゴリ（`str(code)`。基準を除く）と係数名の入れ子で、`cov_params`は4段。表は`params_table()`の`category`の行、`predict()`は基準を含む`dict`**: 組み立ては`_results_utils.by_category_param`等。手法横断テストで平坦な`params`を前提にするものは、入れ子用の分岐か別の確認を足す。
 
 ## 結果
 

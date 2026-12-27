@@ -58,7 +58,7 @@ const   0.14   0.135253
 x1      1.96  0.0444222
 ```
 
-A result with more than ten coefficients (counting `const`, Tobit's `sigma` and the cutpoints of OrderedLogit and OrderedProbit) shows the first nine rows, a line such as `... (2 more)`, and the last row, so a final parameter such as Tobit's `sigma` is always visible.
+A result with more than ten coefficients (counting `const`, Tobit's `sigma` and the cutpoints of OrderedLogit and OrderedProbit; for MultinomialLogit, over all categories) shows the first nine rows, a line such as `... (2 more)`, and the last row, so a final parameter such as Tobit's `sigma` is always visible.
 
 To use the values in code, read them from the result. Coefficient-level results are dictionaries keyed by coefficient name. For a row-oriented listing, for example for a REST API response, use `params_table()`, which is a plain list of dictionaries that can be passed to polars or `json.dumps`.
 

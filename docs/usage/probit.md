@@ -2,7 +2,7 @@
 
 **Probit**: **Usage** · [Options and results](../api/probit.md) · [Definitions](../methods/probit.md)
 
-`Probit` estimates a binary probit regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. The probability that `y` is 1 is `Φ(x'β)`, where `Φ` is the standard normal CDF. It is the same model as [Logit](logit.md) with a normal (probit) link instead of a logistic one; see [Probit or Logit](#probit-or-logit) below for how to choose between them. With an intercept (the default), a `y` that has the same value in every row raises a `ValidationError`. For three or more ordered categories, use [OrderedProbit](ordered_probit.md) or [OrderedLogit](ordered_logit.md).
+`Probit` estimates a binary probit regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. The probability that `y` is 1 is `Φ(x'β)`, where `Φ` is the standard normal CDF. It is the same model as [Logit](logit.md) with a normal (probit) link instead of a logistic one; see [Probit or Logit](#probit-or-logit) below for how to choose between them. With an intercept (the default), a `y` that has the same value in every row raises a `ValidationError`. For three or more ordered categories, use [OrderedProbit](ordered_probit.md) or [OrderedLogit](ordered_logit.md), and for categories with no order [MultinomialLogit](multinomial_logit.md).
 
 ```python
 import polars as pl
@@ -147,4 +147,4 @@ print(diff, se, diff / se)  # the difference, its standard error and z
 
 ## See also
 
-[Logit](logit.md), [Tobit](tobit.md), [OrderedProbit](ordered_probit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[Logit](logit.md), [Tobit](tobit.md), [OrderedProbit](ordered_probit.md), [MultinomialLogit](multinomial_logit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

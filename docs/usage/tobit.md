@@ -158,4 +158,4 @@ for row in result.censoring_fit_check():
 
 ## See also
 
-[Logit](logit.md), [Probit](probit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[Logit](logit.md), [Probit](probit.md), [MultinomialLogit](multinomial_logit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

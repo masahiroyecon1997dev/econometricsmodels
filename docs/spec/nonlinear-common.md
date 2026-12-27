@@ -1,13 +1,15 @@
 # 非線形モデル（MLEベース）共通仕様
 
-Logit/Probit/Tobit/OrderedLogit/OrderedProbit（最尤推定ベースの非線形モデル）が共有する基盤の確定済み仕様。
+Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit（最尤推定ベースの非線形モデル）が共有する基盤の確定済み仕様。
 `engine/src/nonlinear/common.rs`・`engine_pybind/src/nonlinear/`として実装済み。手法固有の
 内容（尤度・スコア・Hessianの具体式、限界効果の`w`の式等）は
 [`logit-spec.md`](./logit-spec.md) / [`probit-spec.md`](./probit-spec.md) /
 [`tobit-spec.md`](./tobit-spec.md) / [`ordered-logit-spec.md`](./ordered-logit-spec.md) /
-[`ordered-probit-spec.md`](./ordered-probit-spec.md)を参照し、本ドキュメントには手法が共有する設計判断のみを
+[`ordered-probit-spec.md`](./ordered-probit-spec.md) /
+[`multinomial-logit-spec.md`](./multinomial-logit-spec.md)を参照し、本ドキュメントには手法が共有する設計判断のみを
 記載する。1〜10章はLogit/Probit/Tobitを前提に書いてあり、順序モデル（OrderedLogit・OrderedProbit）が
-共有する判断と1〜10章との違いは11章にまとめる。将来実装予定の多項ロジット等もこの基盤を前提とする。
+共有する判断と1〜10章との違いは11章にまとめる。多項ロジットもこの基盤に乗り、固有の判断は
+[`multinomial-logit-spec.md`](./multinomial-logit-spec.md)に置く。
 
 ## 1. 数値最適化基盤
 
@@ -479,7 +481,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 | Logit / Probit | `start_params: Option<Vec<f64>>`（ユーザー指定初期値） | 未実装（見送り）。`None`時の内部初期値は1.4節のwarm start |
 | Tobit | 打ち切り方向（左/右/両側）・下限/上限値 | 確定（`TobitOptions.lower: Option<f64>`既定`Some(0.0)`・`upper: Option<f64>`既定`None`。両方`None`は`CensoringBoundsMissing`、`lower>=upper`は`CensoringBoundsNotOrdered`、NaN・無限大は`CensoringBoundNotFinite`、`y`が境界と矛盾する場合は`YOutOfCensoringBounds`） |
 | Tobit | `dist`（誤差分布） | Gaussian固定。他分布はv1では対象外 |
-| 多項ロジット | 参照カテゴリ（`base_category`等） | 着手時に決定 |
+| 多項ロジット | 基準カテゴリ（`base_category`） | 確定（`multinomial-logit-spec.md`1.2節） |
 | 順序ロジット/プロビット | 閾値パラメータ数 | オプション化しない。yのカテゴリ数（K個）から`K-1`個を自動導出する |
 | 全般 | `weights`（頻度/分析重み）、`offset` | 見送り。Phase6のIO手法で必要になった時点で追加検討 |
 
@@ -489,7 +491,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 |---|---|---|
 | Logit / Probit | statsmodels | R `glm()` |
 | Tobit | R `AER::tobit`（`survival::survreg`エンジン） | R `censReg`（`maxLik`エンジン。`survreg`と`maxLik`は最適化実装が完全に独立しているため交差検証として組み合わせる価値が高い） |
-| 多項ロジット | R `nnet::multinom`、statsmodels `MNLogit` | ― |
+| 多項ロジット | statsmodels `MNLogit`（`hc1`・`opg`はR `nnet::multinom`＋`sandwich`が主） | R `nnet::multinom`＋`sandwich`・`marginaleffects` |
 | 順序ロジット/プロビット | statsmodels `OrderedModel`（`newton`。`hc1`・`opg`はR `MASS::polr`＋`sandwich`が主） | R `MASS::polr`＋`sandwich` |
 
 - Python製`py4etrics`（Tobit/Truncreg/Heckit/probit）は教材付随パッケージで査読・保守体制が
@@ -502,7 +504,6 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 
 ## 9. 未実装・未対応・将来課題
 
-- 多項ロジットの参照カテゴリ等の詳細仕様（着手時に決定）
 - `start_params`（ユーザー指定初期値）
 - Tobitの尤度比検定（LR statistic/p-value）の追加実装（v1では`wald_statistic`のみ）
 - `NEWTON_STALL_GRAD_FACTOR`（1.3節の副次収束判定が使う絶対閾値）を、スケール不変な

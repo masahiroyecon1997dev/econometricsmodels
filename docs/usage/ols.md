@@ -88,7 +88,7 @@ for row in result.params_table():
 
 ### Fields shared by every method
 
-The results of every method in the package, not only OLS, share these fields, so code that reads one result type works with the others:
+The results of every method in the package, not only OLS, share these fields, so code that reads one result type works with the others. The exception is [MultinomialLogit](multinomial_logit.md), which has one set of coefficients per category: its `params`, `std_errors`, `test_stats`, `p_values` and `conf_int` are nested by category, then by coefficient name, and `cov_params` by category and name on both axes.
 
 | Field | Content |
 |---|---|
@@ -98,13 +98,13 @@ The results of every method in the package, not only OLS, share these fields, so
 | `param_names` | The coefficient names, in order (`"const"` first when there is an intercept) |
 | `stat_dist`, `stat_df` | The distribution behind `test_stats` and `p_values` (`"t"` or `"normal"`) and its degrees of freedom (`None` for the normal distribution) |
 | `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom |
-| `log_likelihood`, `aic`, `bic` | Information criteria (OLS, WLS, Logit, Probit, Tobit, OrderedLogit, OrderedProbit, FE, RE) |
+| `log_likelihood`, `aic`, `bic` | Information criteria (OLS, WLS, Logit, Probit, Tobit, MultinomialLogit, OrderedLogit, OrderedProbit, FE, RE) |
 
 The remaining fields depend on the method (for example `r_squared` for OLS, `lr_statistic` for Logit, `hausman_statistic` for RE) and are listed on each method's API page.
 
 ## Covariance matrix of the coefficients
 
-Every results class has `cov_params`: the covariance matrix of the coefficients under the `cov_type` you chose, as a dictionary of dictionaries keyed by coefficient name on both axes. The covariance of `x1` and `x2` is `result.cov_params["x1"]["x2"]`, and the standard errors are the square roots of its diagonal. The names follow `param_names`: FE has no `"const"`, RE has it first, and Tobit adds `"sigma"` as the last row and column.
+Every results class has `cov_params`: the covariance matrix of the coefficients under the `cov_type` you chose, as a dictionary of dictionaries keyed by coefficient name on both axes (MultinomialLogit nests it by category and name). The covariance of `x1` and `x2` is `result.cov_params["x1"]["x2"]`, and the standard errors are the square roots of its diagonal. The names follow `param_names`: FE has no `"const"`, RE has it first, and Tobit adds `"sigma"` as the last row and column.
 
 With the matrix you can test a linear combination of coefficients or apply the delta method yourself, as in the example below. The formulas for each `cov_type` are in [Definitions](../methods/ols.md#covariance-of-the-coefficients-cov_type).
 
@@ -149,7 +149,7 @@ augmented = result.augment(new_data=new_data)
 print(augmented)  # original `new_data` columns, plus a "predicted" column
 ```
 
-Apart from `augment()`, `predict()` and `residuals` return a polars `Series` (named `"predicted"` and `"residuals"`, like the columns of `augment()`). The other results are plain Python values (numbers, lists and `dict`s) and the package's own result objects, such as those of the diagnostic methods. WLS, Logit, Probit, Tobit, OrderedLogit and OrderedProbit also have `augment()`; only OLS and WLS accept `interval`.
+Apart from `augment()`, `predict()` and `residuals` return a polars `Series` (named `"predicted"` and `"residuals"`, like the columns of `augment()`). The other results are plain Python values (numbers, lists and `dict`s) and the package's own result objects, such as those of the diagnostic methods. WLS, Logit, Probit, Tobit, MultinomialLogit, OrderedLogit and OrderedProbit also have `augment()`; only OLS and WLS accept `interval`.
 
 ### Confidence and prediction intervals
 

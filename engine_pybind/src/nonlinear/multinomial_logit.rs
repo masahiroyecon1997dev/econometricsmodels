@@ -95,7 +95,8 @@ pub struct MultinomialLogitOptions {
     /// Convergence tolerance on the norm of the gradient of the log-likelihood.
     /// The gradient is taken in the solver's internal, rescaled parameterization,
     /// not with respect to the reported coefficients (see "Solvers and
-    /// convergence" in the definitions of Logit, OrderedLogit or OrderedProbit).
+    /// convergence" in the definitions of Logit, MultinomialLogit, OrderedLogit
+    /// or OrderedProbit).
     ///
     /// What the threshold applies to depends on `solver`:
     ///
@@ -292,8 +293,8 @@ impl MultinomialLogitOptions {
 /// other than the base category (in the order of `categories`), each block in the
 /// order of `param_names`.
 ///
-/// `predict()` / `augment()` / `pred_table()` / `marginal_effects()` are separate
-/// methods, not fields.
+/// `predict()` / `augment()` / `pred_table()` / `marginal_effects()` /
+/// `marginal_effects_cov()` are separate methods, not fields.
 // `LogitResult`と同じ設計（`skip_from_py_object`・フィールドごとの`#[pyo3(get)]`・`Clone`なし）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]

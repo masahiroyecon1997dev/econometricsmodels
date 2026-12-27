@@ -112,7 +112,7 @@ class MultinomialLogit:
                 (`OUTCOME_CONSTANT`); `base_category` is not a code in
                 `y`; there are too few observations or clusters;
                 `confidence_level` is out of range; or a
-                `cov_type`/`solver` string is unknown. A subclass of
+                `cov_type`/`solver` string is unknown, etc. A subclass of
                 `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. a singular design, non-convergence,
@@ -148,7 +148,8 @@ class MultinomialLogitResults:
     Fields by purpose:
 
     - Coefficients: `params`, `std_errors`, `test_stats`, `p_values`,
-      `conf_int`; the names of one category: `param_names`.
+      `conf_int`; the coefficient names
+      within one category: `param_names`.
     - Outcome categories: `categories`, `base_category`.
     - Covariance of the coefficients: `cov_params`.
     - Which distribution the tests use: `stat_dist` (always
@@ -237,7 +238,7 @@ class MultinomialLogitResults:
 
         Computed with the `cov_type` of the options. The covariance of
         the coefficient of `x1` in category `1` and that of `x2` in
-        category `2` is `cov_params["1"]["x1"]["2"]["x2"]`, so the
+        category `2` is `cov_params["1"]["x1"]["2"]["x2"]`, and the
         standard error `std_errors["1"]["x1"]` is the square root of
         `cov_params["1"]["x1"]["1"]["x1"]`. The keys follow the order of
         `params` on both sides.
@@ -401,9 +402,9 @@ class MultinomialLogitResults:
         Note:
             Returns probabilities, not a predicted category. For each
             observation the probabilities of the categories sum to 1.
-            To get a classification, take the category with the
-            highest probability yourself, or use `pred_table()`
-            (training data only). `pl.DataFrame(result.predict())`
+            To classify each observation, take the category with the
+            highest probability yourself; `pred_table()` gives only
+            the counts of this classification, for the training data. `pl.DataFrame(result.predict())`
             gives one column per category, named by the keys. Each
             `Series` is named `"predicted_probability_<code>"`, as the
             columns of `augment()` are.

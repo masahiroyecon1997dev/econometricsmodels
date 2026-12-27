@@ -67,7 +67,7 @@ and the covariance is multiplied by the small-sample factor \(\dfrac{G}{G-1}\cdo
 
 ## Test distributions and confidence intervals
 
-Every `cov_type` uses the **t distribution**: OLS never switches to the normal distribution for robust standard errors. (The maximum-likelihood models Logit, Probit, Tobit, OrderedLogit and OrderedProbit use the normal distribution; see [Inference conventions](../guide/inference-conventions.md).)
+Every `cov_type` uses the **t distribution**: OLS never switches to the normal distribution for robust standard errors. (The maximum-likelihood models Logit, Probit, Tobit, MultinomialLogit, OrderedLogit and OrderedProbit use the normal distribution; see [Inference conventions](../guide/inference-conventions.md).)
 
 | | degrees of freedom |
 |---|---|

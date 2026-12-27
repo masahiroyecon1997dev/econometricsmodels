@@ -39,7 +39,7 @@ TOBIT_ONLY = ("lower", "upper")
 # `tol`のdocが参照する定義ページ。Tobitは内部のパラメータ化が違うので自分のページを指す。
 SHARED_TOL_REFERENCE = (
     'see "Solvers and convergence" in the definitions of Logit, '
-    "OrderedLogit or OrderedProbit"
+    "MultinomialLogit, OrderedLogit or OrderedProbit"
 )
 TOBIT_TOL_REFERENCE = 'see "Model and estimator" in the definitions of Tobit'
 # docが意図的に手法ごとに異なる共通フィールドと、その差（Logit側の語句, Tobit側の語句の組）。

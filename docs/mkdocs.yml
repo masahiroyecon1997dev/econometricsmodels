@@ -49,6 +49,10 @@ nav:
               - Usage: usage/tobit.md
               - Options and results: api/tobit.md
               - Definitions: methods/tobit.md
+          - MultinomialLogit:
+              - Usage: usage/multinomial_logit.md
+              - Options and results: api/multinomial_logit.md
+              - Definitions: methods/multinomial_logit.md
           - OrderedLogit:
               - Usage: usage/ordered_logit.md
               - Options and results: api/ordered_logit.md

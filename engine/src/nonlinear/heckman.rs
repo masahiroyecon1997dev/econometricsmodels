@@ -19,12 +19,19 @@
 //! `params`・`std_errors`等と`cov_params`の行・列は`[β（`outcome_param_names`）, γ
 //! （`selection_param_names`）, β_λ]`の順（切片はそれぞれの先頭の`"const"`）。
 //!
+//! # 共分散
+//!
+//! `classical`はHeckman(1979)の解析的な補正。`hc0`・`hc1`・`cluster`は、1段目のProbitのスコアと2段目の
+//! 正規方程式を積み上げたモーメント条件のサンドイッチ分散。`hc1`・`cluster`の小標本補正は行列全体に
+//! 1つの係数を掛け、`n`は全行数、`k`は両方の式の全パラメータ数にする。このため選択式の`hc1`の
+//! 標準誤差は単独のProbit（`k`は選択式の列数）と少し違う（`hc0`は一致する）。
+//!
 //! # ファイル構成
 //!
 //! - `input.rs`: `HeckmanInput`
 //! - `options.rs`: `HeckmanCovType`・`HeckmanFitOptions`
 //! - `fit.rs`: `fit`の本体（入力検証・1段目のProbit・2段目の最小二乗・推論）
-//! - `cov.rs`: classical共分散（Heckman 1979の補正。方程式をまたぐブロックを含む）
+//! - `cov.rs`: classical共分散とサンドイッチ分散（どちらも方程式をまたぐブロックを含む）
 //! - `fitted.rs`: `HeckmanFitted`
 
 use faer::Mat;
@@ -93,6 +100,12 @@ impl HeckmanEstimator {
     ///   `MleError::SelectionIndicatorConstant`
     /// - 選択された行数が`[X, λ]`の列数以下: `CommonError::InsufficientObservations`
     ///   （`stage=OUTCOME_EQUATION`）
+    /// - `cov_type`が`Hc1`・`Cluster`で全行数が全パラメータ数以下:
+    ///   `CommonError::InsufficientObservations`
+    /// - `cov_type`が`Cluster`: グループが無い（`CommonError::MissingClusterColumn`）、行数が違う
+    ///   （`CommonError::ClusterDimensionMismatch`）、クラスター数が2未満
+    ///   （`CommonError::InsufficientClusters`）・アウトカム式の傾きの数以下
+    ///   （`CommonError::InsufficientClustersForInference`）
     /// - 切片があり、選択された行の`y`が定数: `CommonError::OutcomeConstant`（`stage=OUTCOME_EQUATION`）
     /// - 1段目のProbitのエラー（特異な設計行列・分離・非収束等。`stage=SELECTION_EQUATION`）
     /// - `[X, λ]`が特異または悪条件: `MleError::SingularDesignMatrix`・

@@ -7,7 +7,8 @@ use crate::nonlinear::probit::ProbitFitted;
 /// 推定済みのHeckmanモデルのうち、予測に必要な状態。
 #[derive(Debug)]
 pub struct HeckmanFitted {
-    /// 選択式（1段目のProbit）。全行の`z`・`selected`と`γ̂`・`V_γ`を持つ
+    /// 選択式（1段目のProbit）。全行の`z`・`selected`と`γ̂`・`V_γ`を持つ。この`V_γ`は`cov_type`に
+    /// 依らず観測情報行列の逆行列なので、`γ̂`の標準誤差には使わず、`cov_params`の`γ`のブロックを使う
     pub(super) selection: ProbitFitted,
     /// アウトカム式の説明変数（全行。切片の列は含まない）
     pub(super) x_columns: Vec<Vec<Option<f64>>>,

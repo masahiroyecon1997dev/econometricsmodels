@@ -1,12 +1,24 @@
 //! `HeckmanCovType`・`HeckmanFitOptions`。
 
 use crate::nonlinear::common::SolverType;
+use crate::shared::group_codes::GroupCodes;
 
-/// two-step推定量の標準誤差の種別。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// two-step推定量の標準誤差の種別。`Hc0`・`Hc1`・`Cluster`は、1段目のスコアと2段目の正規方程式を
+/// 積み上げたモーメント条件のサンドイッチ分散。
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeckmanCovType {
     /// Heckman(1979)の解析的な補正（1段目の推定誤差と不均一分散を反映する）。
     Classical,
+    /// 不均一分散・定式化の誤りに頑健なサンドイッチ分散。
+    Hc0,
+    /// `Hc0`に小標本補正`n/(n-k)`を掛ける（`n`は全行数、`k`は両方の式の全パラメータ数）。
+    Hc1,
+    /// クラスターロバスト。小標本補正`G/(G-1)·(n-1)/(n-k)`を掛ける（`n`・`k`は`Hc1`と同じ）。
+    Cluster {
+        /// クラスターのグループ。全行（選択されない行を含む）の長さ`n`。`None`なら`fit`は
+        /// `CommonError::MissingClusterColumn`を返す。
+        groups: Option<GroupCodes>,
+    },
 }
 
 /// `HeckmanEstimator::fit`のオプション。

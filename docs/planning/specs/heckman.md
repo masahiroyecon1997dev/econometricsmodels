@@ -43,7 +43,9 @@ Heckman(data, y, x, selected, x_select, options=HeckmanOptions(...)).fit()  # ->
 - 列の役割: `y`は`x`・`x_select`・`selected`に含められない。`selected`は`x`・`x_select`に含められない。
   1つのリスト内の重複は不可。
 - `include_intercept=True`のときの`"const"`の衝突は、IVと同じ検査。
-- `selected`は文字列を受け付けない。0/1以外の値は`OUTCOME_NOT_BINARY`。全て0か全て1はエラー。
+- `selected`は文字列を受け付けない。0/1以外の値は`OUTCOME_NOT_BINARY`。全て0か全て1はエラー
+  （新しい`code`。`OUTCOME_CONSTANT`の文面は切片・順序モデル向けで合わない）。
+- 除外制約の違反は新しい`code`にする。
 - 選択された行数は`k_x + 1`（アウトカム式と逆ミルズ比）より多いこと。
 - 選択式のProbitの分離は、既存の検査で検出する。
 - `x_select`のランクは全行で、`[x, 逆ミルズ比]`のランクは選択された行で調べる（`DESIGN_MATRIX_SINGULAR`）。
@@ -78,8 +80,8 @@ Heckman(data, y, x, selected, x_select, options=HeckmanOptions(...)).fit()  # ->
 ### 3.1 `|ρ̂| > 1`
 
 ±1に丸め、`σ̂ = |β̂_λ|`にして整合させる（Stataの`heckman, twostep`の既定`rhosigma`と同じ考え方）。係数は
-変えない。丸めたことは結果のフラグで公開する。丸めないと`1 - ρ̂² δ_i`が負になりえて、下の共分散が
-正定値にならないことがある。
+変えない。丸めたことは結果の`rho_truncated: bool`で公開する。丸めないと`1 - ρ̂² δ_i`が負になりえて、
+下の共分散が正定値にならないことがある。
 
 ### 3.2 `cov_type`
 
@@ -126,8 +128,10 @@ params = {
   two-stepは`None`。疑似R²・自由度調整済みR²は持たない。
 - 全体のWald検定はアウトカム式の傾き（切片と逆ミルズ比を除く）。`cov_type`に従い、`fit()`で計算する。
   選択式の傾きのWald検定は作らない。
-- 選択バイアスが無い（`ρ = 0`）の検定は、`fit()`で計算してプロパティにする。two-stepは逆ミルズ比の
-  係数の検定、MLEは`atanh(ρ)`のWald検定。LR検定は出さない（頑健な共分散と合わない）。
+- 選択バイアスが無い（`ρ = 0`）の検定は、`fit()`で計算してプロパティ（`selection_bias_statistic`・
+  `selection_bias_p_value`）にする。two-stepは逆ミルズ比の係数の検定、MLEは`atanh(ρ)`のWald検定。
+  LR検定は出さない（頑健な共分散と合わない）。
+- two-stepの`converged`・`n_iter`は、1段目のProbitの値。
 
 ### 4.3 検定分布
 
@@ -163,8 +167,26 @@ params = {
 
 - `tests/cross_method/`への登録、エラーカタログ、pickle、公開ドキュメント（`usage/`・`api/`・`methods/`と
   `guide/`の表）。
-- `.devcontainer/Dockerfile`に`sampleSelection`を版固定で足す（現在は未導入。コンテナの再構築が要る）。
+- `sampleSelection`は`.devcontainer/Dockerfile`で1.2-16に固定している。参照値の生成前にコンテナの再構築が要る。
 - 実データはWooldridgeの`mroz`（`lwage`と就業`inlf`）を使う。
+
+### 5.1 参照実装の挙動（two-step、`sampleSelection` 1.2-16で確認）
+
+合成データで、定義式から組んだ独立の計算と比べた結果。
+
+| 量 | `\|ρ̂\| ≤ 1` | `\|ρ̂\| > 1` |
+|---|---|---|
+| `γ̂`・`b` | 一致 | 一致 |
+| `V_γ`（観測情報行列の逆行列） | 一致 | 一致 |
+| `σ̂`・`ρ̂` | 一致 | 丸めない（`ρ̂`が1を超えたまま返る） |
+| `V_b` | 一致 | 丸める前の`σ̂`・`ρ̂`で計算する（本パッケージの定義とは標準誤差が大きく違う） |
+| `Cov(b,γ̂)` | `NA` | `NA` |
+
+- 方程式をまたぐブロックと、丸める場合の`σ̂`・`ρ̂`・`V_b`は、独立な計算（Probitと最小二乗からの自前計算）と
+  照合する。同じ計算を丸めない場合の`sampleSelection`の値と合わせて、計算そのものを確かめる。
+- 丸めの違いは、公開ドキュメントの他パッケージとの違いに書く。
+- Rの`glm()`のProbitは期待情報行列の共分散を返すので、独立な計算ではそのまま使わない。
+- 頑健な共分散の照合には、積み上げたモーメントの数値微分を使う。
 
 ## 6. 案（未確認）
 
@@ -174,19 +196,10 @@ params = {
 |---|---|
 | `param_names` | `dict[str, list[str]]`（キーは方程式。多項ロジットは方程式で共通なので`list[str]`） |
 | `params_table()` | 行指向のままで`equation`の列を足す |
-| 丸めのフラグ | `rho_truncated: bool` |
-| `ρ = 0`の検定の名前 | `selection_bias_statistic`・`selection_bias_p_value` |
-| `converged`・`n_iter` | two-stepではProbitの値 |
 | 限界効果の行 | `expected_latent`は`x`、`prob_selected`は`x_select`、`expected_selected`は両方の和集合 |
 | 限界効果の平均 | 全行で取る。`expected_selected`の微分`β_j - ρσ γ_j δ(z'γ)`は`x`の値に依らない |
 | `hc1`・`cluster`の補正 | `n`は全行数、`k`は全パラメータ数（`k_select + k_x + 1`） |
 | サンドイッチのbread | 2段目の`γ`微分は、残差を含む項（期待値0）を落とすか残すかを参照値と合わせて決める |
-| `selected`が定数 | 新しい`code`（`OUTCOME_CONSTANT`の文面は切片・順序モデル向けで合わない） |
-| 除外制約の違反 | 新しい`code` |
-
-実機で確かめること: `sampleSelection`のtwo-stepの共分散が、方程式をまたぐブロックと`|ρ̂| > 1`で何を返すか。
-返さない・扱いが違う場合は、独立な照合（Probitと最小二乗からの自前計算、積み上げたモーメントの
-数値微分）を用意する。Rの`glm()`のProbitは期待情報行列の共分散を返すので、そのまま使わない。
 
 ## 7. MLEの着手時に決める項目
 

@@ -142,6 +142,12 @@ RUN apt update && apt install -y --no-install-recommends libcurl4-openssl-dev \
 RUN Rscript -e 'remotes::install_version("ivreg2r", version = "0.1.0", upgrade = "never", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'library(ivreg2r)'
 
+# sampleSelectionはHeckman（標本選択モデル）の主リファレンス。依存のmvtnorm・VGAMもここで入る。
+# R本体と上のパッケージのレイヤーを作り直さないよう、別のレイヤーにしてupgrade="never"で導入し、
+# 直後にlibrary(sampleSelection)で実際に読み込めることを確かめる。
+RUN Rscript -e 'remotes::install_version("sampleSelection", version = "1.2-16", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'library(sampleSelection)'
+
 # 以降は一般ユーザーで実行
 USER ${USERNAME}
 WORKDIR /home/${USERNAME}

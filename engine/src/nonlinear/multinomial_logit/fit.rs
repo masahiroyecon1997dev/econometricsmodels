@@ -18,7 +18,7 @@ use crate::nonlinear::common::{
 };
 use crate::nonlinear::separation::verify_no_multinomial_separation;
 use crate::shared::error::CommonError;
-use crate::shared::inference;
+use crate::shared::inference::{InferenceColumns, inference_columns};
 use crate::shared::normal::StandardNormal;
 use faer::Mat;
 
@@ -113,22 +113,13 @@ pub(super) fn fit_multinomial_logit(
         .collect();
     let cov_params = destandardize_cov_blocks(&cov_params_std?, &scale);
 
-    let normal = StandardNormal;
-    let z_crit = inference::critical_value(&normal, confidence_level);
-    let mut std_errors = vec![0.0; n_params];
-    let mut test_stats = vec![0.0; n_params];
-    let mut p_values = vec![0.0; n_params];
-    let mut conf_lower = vec![0.0; n_params];
-    let mut conf_upper = vec![0.0; n_params];
-    for j in 0..n_params {
-        let se = (*cov_params.get(j, j)).sqrt();
-        let stat = inference::compute_inference_stat(&normal, params[j], se, z_crit);
-        std_errors[j] = se;
-        test_stats[j] = stat.stat;
-        p_values[j] = stat.p_value;
-        conf_lower[j] = stat.conf_low;
-        conf_upper[j] = stat.conf_high;
-    }
+    let InferenceColumns {
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+    } = inference_columns(&params, &cov_params, &StandardNormal, confidence_level);
 
     // 対数尤度は元のスケールで評価し直す（Logitと同じ）。帰無モデル（切片だけ）は閉形式。
     let llf = log_likelihood(input.x(), &outcome, &params);

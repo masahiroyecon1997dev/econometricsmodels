@@ -18,7 +18,7 @@ use crate::nonlinear::common::{
 };
 use crate::nonlinear::separation::verify_no_ordered_separation;
 use crate::shared::error::CommonError;
-use crate::shared::inference;
+use crate::shared::inference::{InferenceColumns, inference_columns};
 use crate::shared::normal::StandardNormal;
 use faer::Mat;
 use statrs::distribution::ContinuousCDF;
@@ -140,22 +140,13 @@ pub(super) fn fit_ordered_probit(
     )?;
     let cov_params = scale.destandardize_cov_params(&cov_params_std);
 
-    let normal = StandardNormal;
-    let z_crit = inference::critical_value(&normal, confidence_level);
-    let mut std_errors = vec![0.0; n_params];
-    let mut test_stats = vec![0.0; n_params];
-    let mut p_values = vec![0.0; n_params];
-    let mut conf_lower = vec![0.0; n_params];
-    let mut conf_upper = vec![0.0; n_params];
-    for j in 0..n_params {
-        let se = (*cov_params.get(j, j)).sqrt();
-        let stat = inference::compute_inference_stat(&normal, params[j], se, z_crit);
-        std_errors[j] = se;
-        test_stats[j] = stat.stat;
-        p_values[j] = stat.p_value;
-        conf_lower[j] = stat.conf_low;
-        conf_upper[j] = stat.conf_high;
-    }
+    let InferenceColumns {
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+    } = inference_columns(&params, &cov_params, &StandardNormal, confidence_level);
 
     // 対数尤度は元のスケールで評価し直す（OrderedLogitと同じ）。帰無モデル（閾値だけ）は閉形式。
     let llf = ordered_log_likelihood::<NormalLink>(input.x(), &category, &params);

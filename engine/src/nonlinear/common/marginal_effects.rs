@@ -4,7 +4,7 @@ use faer::Mat;
 
 use super::error::MleError;
 use super::validation::validate_confidence_level;
-use crate::shared::inference;
+use crate::shared::inference::{InferenceColumns, inference_columns};
 use crate::shared::normal::StandardNormal;
 
 /// 限界効果（`marginal_effects`）をどの代表点で評価するか。文字列パース（Python文字列 →
@@ -143,25 +143,14 @@ pub(crate) fn marginal_effects_from_jacobian(
     confidence_level: f64,
 ) -> Result<MarginalEffects, MleError> {
     validate_confidence_level(confidence_level)?;
-    let normal = StandardNormal;
-    let z_crit = inference::critical_value(&normal, confidence_level);
     let cov = delta_method_cov(jac_rows, cov_params);
-
-    let m = effect.len();
-    let mut std_errors = Vec::with_capacity(m);
-    let mut test_stats = Vec::with_capacity(m);
-    let mut p_values = Vec::with_capacity(m);
-    let mut conf_lower = Vec::with_capacity(m);
-    let mut conf_upper = Vec::with_capacity(m);
-    for (i, &effect_i) in effect.iter().enumerate() {
-        let se = (*cov.get(i, i)).sqrt();
-        let stat = inference::compute_inference_stat(&normal, effect_i, se, z_crit);
-        std_errors.push(se);
-        test_stats.push(stat.stat);
-        p_values.push(stat.p_value);
-        conf_lower.push(stat.conf_low);
-        conf_upper.push(stat.conf_high);
-    }
+    let InferenceColumns {
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+    } = inference_columns(&effect, &cov, &StandardNormal, confidence_level);
 
     Ok(MarginalEffects::from_parts(
         param_names,

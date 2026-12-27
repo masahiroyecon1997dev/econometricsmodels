@@ -2,11 +2,7 @@
 //! `overall_w_and_s`・`at_point_w_and_s`に相当する部分と、それを使ってデルタ法で限界効果を組み立てる関数。
 
 use super::target::{MarginalEffectsTarget, target_w_and_s};
-use crate::nonlinear::common::{
-    MarginalEffects, MleError, delta_method_cov, validate_confidence_level,
-};
-use crate::shared::inference;
-use crate::shared::normal::StandardNormal;
+use crate::nonlinear::common::{MarginalEffects, MleError, marginal_effects_from_jacobian};
 use faer::Mat;
 use statrs::distribution::Normal;
 
@@ -89,7 +85,8 @@ pub(super) struct TobitMarginalEffectsInputs<'a> {
 ///
 /// `nonlinear/common/marginal_effects.rs`の`marginal_effects_from_w_s`と数式の骨格
 /// （`∂dydx_j/∂θₘ=βⱼ*s_m+[j==m]*w`）は同じだが、パラメータ次元が`k`ではなく`k+1`
-/// （`σ`を含む）である点が異なるため独立実装とする。
+/// （`σ`を含む）である点が異なるため独立実装とする。ヤコビアンから先の標準誤差・統計量の
+/// 組み立ては`marginal_effects_from_jacobian`を共有する。
 ///
 /// # Errors
 /// `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`
@@ -100,7 +97,6 @@ pub(super) fn marginal_effects_from_tobit_w_s(
     s_sigma: f64,
     confidence_level: f64,
 ) -> Result<MarginalEffects, MleError> {
-    validate_confidence_level(confidence_level)?;
     let TobitMarginalEffectsInputs {
         param_names,
         has_intercept,
@@ -121,43 +117,14 @@ pub(super) fn marginal_effects_from_tobit_w_s(
         })
         .collect();
 
-    let normal = StandardNormal;
-    let z_crit = inference::critical_value(&normal, confidence_level);
-
     let k_constant = usize::from(has_intercept);
-    let mut out_param_names = Vec::with_capacity(k - k_constant);
-    let mut out_dydx = Vec::with_capacity(k - k_constant);
-    let mut std_errors = Vec::with_capacity(k - k_constant);
-    let mut test_stats = Vec::with_capacity(k - k_constant);
-    let mut p_values = Vec::with_capacity(k - k_constant);
-    let mut conf_lower = Vec::with_capacity(k - k_constant);
-    let mut conf_upper = Vec::with_capacity(k - k_constant);
-
-    let cov = delta_method_cov(&jacobian[k_constant..], cov_params);
-
-    for (i, j) in (k_constant..k).enumerate() {
-        let se = (*cov.get(i, i)).sqrt();
-        let stat = inference::compute_inference_stat(&normal, dydx[j], se, z_crit);
-
-        out_param_names.push(param_names[j].clone());
-        out_dydx.push(dydx[j]);
-        std_errors.push(se);
-        test_stats.push(stat.stat);
-        p_values.push(stat.p_value);
-        conf_lower.push(stat.conf_low);
-        conf_upper.push(stat.conf_high);
-    }
-
-    Ok(MarginalEffects::from_parts(
-        out_param_names,
-        out_dydx,
-        std_errors,
-        test_stats,
-        p_values,
-        conf_lower,
-        conf_upper,
-        cov,
-    ))
+    marginal_effects_from_jacobian(
+        param_names[k_constant..].to_vec(),
+        dydx[k_constant..].to_vec(),
+        &jacobian[k_constant..],
+        cov_params,
+        confidence_level,
+    )
 }
 
 #[cfg(test)]

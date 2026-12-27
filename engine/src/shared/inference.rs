@@ -4,7 +4,7 @@
 //! `conf_low`/`conf_high`を計算する処理は同型のため、
 //! `statrs::distribution::ContinuousCDF`をジェネリックに取る形でここに集約する
 //! （`docs/spec/panel-common.md` 4.2節）。
-//! FE/RE・IVの2SLS（t分布）・GMM（z分布）は、係数の表全体を作る`inference_table`で共有する。
+//! 係数の表全体は、`Vec`で返す`inference_columns`と、`(k, 1)`の行列で返す`inference_table`で作る。
 
 use faer::Mat;
 use statrs::distribution::{Continuous, ContinuousCDF, Normal};
@@ -155,6 +155,54 @@ where
     }
 }
 
+/// [`inference_columns`]の戻り値（いずれも係数と同じ並び）。
+pub(crate) struct InferenceColumns {
+    pub(crate) std_errors: Vec<f64>,
+    pub(crate) test_stats: Vec<f64>,
+    pub(crate) p_values: Vec<f64>,
+    pub(crate) conf_lower: Vec<f64>,
+    pub(crate) conf_upper: Vec<f64>,
+}
+
+/// 係数と分散共分散行列から、標準誤差・検定統計量・両側p値・信頼区間を求める。`cov_params`は
+/// 係数と同じ並びの`(k, k)`。検定統計量の分布`dist`は呼び出し側が選ぶ（t分布か標準正規分布）。
+/// 係数を`Vec`で持つ非線形モデルと限界効果が使う。行列で持つ手法は[`inference_table`]。
+pub(crate) fn inference_columns<D>(
+    coefs: &[f64],
+    cov_params: &Mat<f64>,
+    dist: &D,
+    confidence_level: f64,
+) -> InferenceColumns
+where
+    D: UpperQuantile,
+{
+    let k = coefs.len();
+    debug_assert_eq!((cov_params.nrows(), cov_params.ncols()), (k, k));
+    let crit = critical_value(dist, confidence_level);
+
+    let mut std_errors = Vec::with_capacity(k);
+    let mut test_stats = Vec::with_capacity(k);
+    let mut p_values = Vec::with_capacity(k);
+    let mut conf_lower = Vec::with_capacity(k);
+    let mut conf_upper = Vec::with_capacity(k);
+    for (j, &coef) in coefs.iter().enumerate() {
+        let se = (*cov_params.get(j, j)).sqrt();
+        let stat = compute_inference_stat(dist, coef, se, crit);
+        std_errors.push(se);
+        test_stats.push(stat.stat);
+        p_values.push(stat.p_value);
+        conf_lower.push(stat.conf_low);
+        conf_upper.push(stat.conf_high);
+    }
+    InferenceColumns {
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+    }
+}
+
 /// [`inference_table`]の戻り値（いずれも係数と同じ並びの`(k, 1)`）。
 pub(crate) struct InferenceTable {
     pub(crate) std_errors: Mat<f64>,
@@ -164,9 +212,7 @@ pub(crate) struct InferenceTable {
     pub(crate) conf_upper: Mat<f64>,
 }
 
-/// 係数と分散共分散行列から、標準誤差・検定統計量・両側p値・信頼区間を求める。検定統計量の
-/// 分布`dist`は2SLS・FE・REがt分布（自由度`df_inference`）、GMMが標準正規分布。
-/// FE・RE・2SLS・GMMが共有する。
+/// [`inference_columns`]の、係数を`(k, 1)`の行列で持つ手法（OLS・IV・パネル）向けの形。
 pub(crate) fn inference_table<D>(
     beta: &Mat<f64>,
     cov_params: &Mat<f64>,
@@ -176,34 +222,15 @@ pub(crate) fn inference_table<D>(
 where
     D: UpperQuantile,
 {
-    let k = beta.nrows();
-    let mut std_errors = Mat::<f64>::zeros(k, 1);
-    for j in 0..k {
-        *std_errors.get_mut(j, 0) = (*cov_params.get(j, j)).sqrt();
-    }
-
-    let crit = critical_value(dist, confidence_level);
-
-    let mut test_stats = Mat::<f64>::zeros(k, 1);
-    let mut p_values = Mat::<f64>::zeros(k, 1);
-    let mut conf_lower = Mat::<f64>::zeros(k, 1);
-    let mut conf_upper = Mat::<f64>::zeros(k, 1);
-    for j in 0..k {
-        let coef = *beta.get(j, 0);
-        let se = *std_errors.get(j, 0);
-        let stat = compute_inference_stat(dist, coef, se, crit);
-
-        *test_stats.get_mut(j, 0) = stat.stat;
-        *p_values.get_mut(j, 0) = stat.p_value;
-        *conf_lower.get_mut(j, 0) = stat.conf_low;
-        *conf_upper.get_mut(j, 0) = stat.conf_high;
-    }
+    let coefs: Vec<f64> = (0..beta.nrows()).map(|j| *beta.get(j, 0)).collect();
+    let columns = inference_columns(&coefs, cov_params, dist, confidence_level);
+    let to_column = |values: Vec<f64>| Mat::from_fn(values.len(), 1, |i, _| values[i]);
     InferenceTable {
-        std_errors,
-        test_stats,
-        p_values,
-        conf_lower,
-        conf_upper,
+        std_errors: to_column(columns.std_errors),
+        test_stats: to_column(columns.test_stats),
+        p_values: to_column(columns.p_values),
+        conf_lower: to_column(columns.conf_lower),
+        conf_upper: to_column(columns.conf_upper),
     }
 }
 
@@ -403,6 +430,36 @@ mod tests {
 
         assert!(result.stat.is_infinite() && result.stat > 0.0);
         assert_eq!(result.p_value, 0.0);
+    }
+
+    /// 係数ごとに`cov_params`の対角から作る。非対角は使わない。行列版は同じ値を同じ順で返す。
+    #[test]
+    fn inference_columns_and_table_follow_the_definition_row_by_row() {
+        let coefs = [1.5, -0.4, 0.0];
+        let variances = [0.25, 0.04, 9.0];
+        let cov = Mat::from_fn(3, 3, |i, j| if i == j { variances[i] } else { 0.01 });
+        let t_dist = StudentT::new(10.0).unwrap();
+        let crit = critical_value(&t_dist, 0.9);
+
+        let columns = inference_columns(&coefs, &cov, &t_dist, 0.9);
+        let beta = Mat::from_fn(3, 1, |i, _| coefs[i]);
+        let table = inference_table(&beta, &cov, &t_dist, 0.9);
+
+        assert_eq!(columns.std_errors, [0.5, 0.2, 3.0]);
+        for j in 0..3 {
+            let se = columns.std_errors[j];
+            let expected = compute_inference_stat(&t_dist, coefs[j], se, crit);
+            assert_eq!(columns.test_stats[j], expected.stat);
+            assert_eq!(columns.p_values[j], expected.p_value);
+            assert_eq!(columns.conf_lower[j], coefs[j] - crit * se);
+            assert_eq!(columns.conf_upper[j], coefs[j] + crit * se);
+
+            assert_eq!(*table.std_errors.get(j, 0), se);
+            assert_eq!(*table.test_stats.get(j, 0), columns.test_stats[j]);
+            assert_eq!(*table.p_values.get(j, 0), columns.p_values[j]);
+            assert_eq!(*table.conf_lower.get(j, 0), columns.conf_lower[j]);
+            assert_eq!(*table.conf_upper.get(j, 0), columns.conf_upper[j]);
+        }
     }
 
     #[test]

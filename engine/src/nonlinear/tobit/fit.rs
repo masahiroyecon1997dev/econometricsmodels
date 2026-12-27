@@ -17,7 +17,7 @@ use crate::nonlinear::common::{
     validate_sufficient_observations,
 };
 use crate::nonlinear::separation::{verify_no_censoring_separation, verify_no_exact_fit};
-use crate::shared::inference;
+use crate::shared::inference::{InferenceColumns, inference_columns};
 use crate::shared::normal::StandardNormal;
 use crate::shared::wald::wald_chi2_test;
 use faer::Mat;
@@ -157,26 +157,15 @@ pub(super) fn fit_tobit(
     // `tobit.rs`の`TobitEstimator::fit`のdocコメント「標準化空間」「σのSE」節参照）。
     let cov_params = scaling.destandardize_cov_params(&cov_params_std, sigma);
 
-    let normal = StandardNormal;
-    let z_crit = inference::critical_value(&normal, confidence_level);
-
-    let mut std_errors = vec![0.0; k + 1];
-    let mut test_stats = vec![0.0; k + 1];
-    let mut p_values = vec![0.0; k + 1];
-    let mut conf_lower = vec![0.0; k + 1];
-    let mut conf_upper = vec![0.0; k + 1];
-
-    for j in 0..=k {
-        let coef = if j < k { params[j] } else { sigma };
-        let se = (*cov_params.get(j, j)).sqrt();
-        let stat = inference::compute_inference_stat(&normal, coef, se, z_crit);
-
-        std_errors[j] = se;
-        test_stats[j] = stat.stat;
-        p_values[j] = stat.p_value;
-        conf_lower[j] = stat.conf_low;
-        conf_upper[j] = stat.conf_high;
-    }
+    // 表の並びは`(β, σ)`。`cov_params`も同じ並び。
+    let coefs: Vec<f64> = params.iter().copied().chain([sigma]).collect();
+    let InferenceColumns {
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+    } = inference_columns(&coefs, &cov_params, &StandardNormal, confidence_level);
 
     let llf = log_likelihood(
         input.x(),

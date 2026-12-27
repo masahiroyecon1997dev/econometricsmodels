@@ -4,7 +4,6 @@
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く（`basic`・`reference`・`cov_type`・`validation`・`proptests`等）。
 
 use crate::shared::large_df::StudentT;
-use faer::Mat;
 
 use super::OlsEstimator;
 use super::cov_params::{CovParams, compute_cov_params, validate_cluster_count};
@@ -15,7 +14,7 @@ use crate::shared::error::CommonError;
 use crate::shared::goodness_of_fit::{
     GaussianGoodnessOfFit, gaussian_goodness_of_fit, is_perfect_fit,
 };
-use crate::shared::inference;
+use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::least_squares::residual_sum_of_squares;
 use crate::shared::orthonormal::{OrthonormalDesign, WaldCoordinates};
 use crate::shared::validation::validate_has_regressors;
@@ -170,30 +169,15 @@ pub(super) fn fit_ols(
     };
     drop(design);
 
-    let mut std_errors = Mat::zeros(k, 1);
-    for j in 0..k {
-        *std_errors.get_mut(j, 0) = (*cov_params.get(j, j)).sqrt();
-    }
-
     let t_dist =
         StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
-    let t_crit = inference::critical_value(&t_dist, confidence_level);
-
-    let mut test_stats = Mat::zeros(k, 1);
-    let mut p_values = Mat::zeros(k, 1);
-    let mut conf_lower = Mat::zeros(k, 1);
-    let mut conf_upper = Mat::zeros(k, 1);
-
-    for j in 0..k {
-        let coef = *params.get(j, 0);
-        let se = *std_errors.get(j, 0);
-        let stat = inference::compute_inference_stat(&t_dist, coef, se, t_crit);
-
-        *test_stats.get_mut(j, 0) = stat.stat;
-        *p_values.get_mut(j, 0) = stat.p_value;
-        *conf_lower.get_mut(j, 0) = stat.conf_low;
-        *conf_upper.get_mut(j, 0) = stat.conf_high;
-    }
+    let InferenceTable {
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+    } = inference_table(&params, &cov_params, &t_dist, confidence_level);
 
     let GaussianGoodnessOfFit {
         r_squared,

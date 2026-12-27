@@ -305,8 +305,11 @@ pub(crate) fn hac_meat(
 /// [`hac_meat`]の重みをカーネル`kernel`にしたmeat: `Ŝ = Ŝ₀ + Σ_{l=1}^{max_lag} w_l (Ŝ_l + Ŝ_l')`。
 ///
 /// `w_l`と`max_lag`は[`HacKernel::weight`]・[`HacKernel::max_lag`]が決める（Bartlett・Parzenは
-/// `bandwidth`まで、QSは全ラグ`n - 1`まで。QSは`O(n² k²)`）。前提は[`hac_meat`]と同じで、
+/// `bandwidth`まで、QSは全ラグ`n - 1`まで）。前提は[`hac_meat`]と同じで、
 /// `lags`を`bandwidth`に読み替える（Bartlett・Parzenは整数値）。
+///
+/// Bartlett・Parzenはラグごとに`k×k`の積を作る（`O(n L k²)`）。QSは打ち切りが無くこの形だと
+/// `O(n² k²)`になるので、全ラグをまとめて足す[`add_all_lags`]を使う（`O(n² k + n k²)`）。
 pub(crate) fn kernel_meat(
     n: usize,
     k: usize,
@@ -333,9 +336,15 @@ pub(crate) fn kernel_meat(
         Par::Seq,
     );
 
+    let max_lag = kernel.max_lag(bandwidth, n);
+    if kernel == HacKernel::QuadraticSpectral && max_lag > 0 {
+        add_all_lags(&mut s_hat, &xe, |l| kernel.weight(l, bandwidth));
+        return s_hat;
+    }
+
     // l=1..=max_lag項: w_l * (Ŝ_l + Ŝ_l')
     let mut s_l = Mat::<f64>::zeros(k, k);
-    for l in 1..=kernel.max_lag(bandwidth, n) {
+    for l in 1..=max_lag {
         let weight = kernel.weight(l, bandwidth);
         let xe_top = xe.as_ref().subrows(l, n - l);
         let xe_bot = xe.as_ref().subrows(0, n - l);
@@ -357,6 +366,65 @@ pub(crate) fn kernel_meat(
     }
 
     s_hat
+}
+
+/// [`add_all_lags`]が重みの行列を区切るタイルの行数（列数）。小さいと行列積の呼び出しが増え、
+/// 大きいとタイルがキャッシュに収まらない（64〜128が速いことを実測）。
+const ALL_LAGS_TILE_ROWS: usize = 128;
+
+/// 全ラグの加重和`Σ_{l=1}^{n-1} w_l (Ŝ_l + Ŝ_l')`を`s_hat`に足す。`w_l = weight(l)`、
+/// `Ŝ_l = Σ_t x_t x_{t-l}'`（`x_t'`は`xe`の`t`行目）。`n >= 1`が前提。
+///
+/// `u_t = Σ_{s<t} w_{t-s} x_s`を行に並べた`U = W X`を作れば、足す和は`X'U + U'X`になる。
+/// `W`（n×n、`W[t,s] = w_{t-s}`、`s >= t`は0）は持たず、`b×b`のタイルに区切る。`W`はToeplitzで、
+/// ブロックのずれ`d = i - j`が同じタイルは同じ行列なので、ずれごとに1回作り、全ての`j`で
+/// `U_{j+d} += W_d X_j`に使う。追加のメモリは`U`（n×k）・重み（n）・タイル1枚。
+/// 行列積は[`hac_meat`]と同じ理由で`Par::Seq`。
+fn add_all_lags(s_hat: &mut Mat<f64>, xe: &Mat<f64>, weight: impl Fn(usize) -> f64) {
+    let (n, k) = (xe.nrows(), xe.ncols());
+    // ラグ0は`Ŝ₀`として足し済みなので、重み0にする。
+    let weights: Vec<f64> = std::iter::once(0.0).chain((1..n).map(weight)).collect();
+    let b = ALL_LAGS_TILE_ROWS.min(n);
+    let n_blocks = n.div_ceil(b);
+    let mut tile = Mat::<f64>::zeros(b, b);
+    let mut u = Mat::<f64>::zeros(n, k);
+    for d in 0..n_blocks {
+        // タイルの`(r, c)`は、行`(j + d)·b + r`と列`j·b + c`の重み（ラグ`d·b + r − c`）。
+        // ラグが負（`W`の上三角）か`n`以上（末尾の端数の外）は0。
+        for c in 0..b {
+            for r in 0..b {
+                let lag = (d * b + r).checked_sub(c);
+                *tile.get_mut(r, c) = lag.and_then(|l| weights.get(l)).copied().unwrap_or(0.0);
+            }
+        }
+        for j in 0..n_blocks - d {
+            let (first_row, first_col) = ((j + d) * b, j * b);
+            let (rows, cols) = (b.min(n - first_row), b.min(n - first_col));
+            matmul(
+                u.as_mut().subrows_mut(first_row, rows),
+                Accum::Add,
+                tile.as_ref().submatrix(0, 0, rows, cols),
+                xe.as_ref().subrows(first_col, cols),
+                1.0,
+                Par::Seq,
+            );
+        }
+    }
+
+    let mut cross = Mat::<f64>::zeros(k, k);
+    matmul(
+        cross.as_mut(),
+        Accum::Replace,
+        xe.transpose(),
+        u.as_ref(),
+        1.0,
+        Par::Seq,
+    );
+    for i in 0..k {
+        for j in 0..k {
+            *s_hat.get_mut(i, j) += *cross.get(i, j) + *cross.get(j, i);
+        }
+    }
 }
 
 /// Newey-West HACの係数分散共分散行列: `(X'X)⁻¹Ŝ(X'X)⁻¹`（k×k）。スコアは`s_i = ε̂_i x_i`
@@ -441,473 +509,4 @@ pub(crate) fn cluster_cov_params(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn matrix(rows: &[&[f64]]) -> Mat<f64> {
-        Mat::from_fn(rows.len(), rows[0].len(), |i, j| rows[i][j])
-    }
-
-    fn assert_matrix_close(actual: &Mat<f64>, expected: &Mat<f64>, tol: f64) {
-        assert_eq!(actual.nrows(), expected.nrows());
-        assert_eq!(actual.ncols(), expected.ncols());
-        for i in 0..actual.nrows() {
-            for j in 0..actual.ncols() {
-                let (a, e) = (*actual.get(i, j), *expected.get(i, j));
-                assert!(
-                    (a - e).abs() <= tol * e.abs().max(1.0),
-                    "[{i},{j}]: {a} vs {e}"
-                );
-            }
-        }
-    }
-
-    /// 切片なし・1説明変数の最小例。`x = [1, 2, 3]`、残差 `e = [1, -1, 2]`。
-    fn single_regressor_case() -> (Mat<f64>, Mat<f64>, Mat<f64>) {
-        let x = matrix(&[&[1.0], &[2.0], &[3.0]]);
-        let residuals = matrix(&[&[1.0], &[-1.0], &[2.0]]);
-        let xtx_inv = xtx_inverse(&x).unwrap();
-        (x, residuals, xtx_inv)
-    }
-
-    #[test]
-    fn xtx_inverse_returns_the_inverse_gram_matrix() {
-        let x = matrix(&[&[1.0, 0.0], &[1.0, 1.0], &[1.0, 3.0], &[1.0, 4.0]]);
-        let inv = xtx_inverse(&x).unwrap();
-
-        let identity = &(x.transpose() * &x) * &inv;
-        assert_matrix_close(&identity, &Mat::<f64>::identity(2, 2), 1e-12);
-    }
-
-    #[test]
-    fn leverages_match_the_simple_regression_closed_form() {
-        // 単回帰（切片＋1変数）では h_i = 1/n + (x_i - x̄)² / Sxx。x̄=2, Sxx=10, n=4。
-        let x = matrix(&[&[1.0, 0.0], &[1.0, 1.0], &[1.0, 3.0], &[1.0, 4.0]]);
-        let h = leverages(&x, &xtx_inverse(&x).unwrap());
-
-        let expected = [0.65, 0.35, 0.35, 0.65];
-        for (a, e) in h.iter().zip(expected) {
-            assert!((a - e).abs() < 1e-12, "{a} vs {e}");
-        }
-        assert!(
-            (h.iter().sum::<f64>() - 2.0).abs() < 1e-12,
-            "trace of the hat matrix is k"
-        );
-    }
-
-    #[test]
-    fn xtx_inverse_rejects_a_zero_matrix() {
-        assert_eq!(
-            xtx_inverse(&Mat::<f64>::zeros(3, 2)).unwrap_err(),
-            RankDeficient::GramMatrix
-        );
-    }
-
-    #[test]
-    fn time_ordering_sorts_ascending_and_keeps_nan_last_without_panicking() {
-        assert_eq!(time_ordering(&[3.0, 1.0, 2.0], 3), vec![1, 2, 0]);
-        // NaNは`engine_pybind`で弾かれるが、`engine`単体でもパニックしない（最後に並ぶ）。
-        assert_eq!(time_ordering(&[2.0, f64::NAN, 1.0], 3), vec![2, 0, 1]);
-    }
-
-    #[test]
-    fn hc_cov_params_matches_the_sandwich_with_variant_specific_weights() {
-        let (x, residuals, xtx_inv) = single_regressor_case();
-        let (n, k) = (3.0_f64, 1.0_f64);
-        let inv = *xtx_inv.get(0, 0);
-
-        // Ψ̂ = Σ_i w_i e_i² x_i²。w_i は HC0: 1、HC1: n/(n-k)、HC2: 1/(1-h)、HC3: 1/(1-h)²。
-        let psi = |weight: &dyn Fn(f64) -> f64| -> f64 {
-            (0..3)
-                .map(|i| {
-                    let (xi, ei) = (*x.get(i, 0), *residuals.get(i, 0));
-                    let h = xi * xi * inv;
-                    weight(h) * ei * ei * xi * xi
-                })
-                .sum()
-        };
-        let cases: [(HcVariant, f64); 4] = [
-            (HcVariant::Hc0, psi(&|_| 1.0)),
-            (HcVariant::Hc1, psi(&|_| n / (n - k))),
-            (HcVariant::Hc2, psi(&|h| 1.0 / (1.0 - h))),
-            (HcVariant::Hc3, psi(&|h| 1.0 / ((1.0 - h) * (1.0 - h)))),
-        ];
-        for (variant, psi_hat) in cases {
-            let cov = hc_cov_params(&x, &residuals, &xtx_inv, variant).unwrap();
-            let expected = inv * psi_hat * inv;
-            assert!(
-                (*cov.get(0, 0) - expected).abs() < 1e-12 * expected.abs(),
-                "{variant:?}: {} vs {expected}",
-                *cov.get(0, 0)
-            );
-        }
-    }
-
-    #[test]
-    fn hc_scales_rejects_rows_with_unit_leverage_and_reports_the_count_and_first_row() {
-        let resid = |_: usize| 1.0;
-        // ちょうど1・丸めで1のすぐ下・丸めで1を超えた行・NaN・無限大は、いずれも定義できない。
-        let h = [
-            0.2,
-            1.0,
-            1.0 - 2.2e-16,
-            1.0 + 1e-15,
-            f64::NAN,
-            f64::INFINITY,
-            0.5,
-        ];
-        for scale in [HcScale::Hc2 { leverage: &h }, HcScale::Hc3 { leverage: &h }] {
-            assert_eq!(
-                hc_scales(7, resid, scale).unwrap_err(),
-                CommonError::UnitLeverage {
-                    n_affected: 5,
-                    first_row: 1
-                }
-            );
-        }
-    }
-
-    #[test]
-    fn hc_scales_treats_one_minus_h_at_the_tolerance_as_undefined_and_just_above_as_defined() {
-        let resid = |_: usize| 1.0;
-        // `<=`の境界。`1 - h`が閾値ちょうどになる`h`（`h = 1 - tol`の丸め）は、計算した`1 - h`が閾値以下か
-        // 直上かが丸めで決まるので、確実に下側・上側になる値で挟む。
-        let at_or_below = [1.0 - UNIT_LEVERAGE_TOLERANCE * 0.5];
-        let above = [1.0 - UNIT_LEVERAGE_TOLERANCE * 1.5];
-        for make in [
-            |h| HcScale::Hc2 { leverage: h },
-            |h| HcScale::Hc3 { leverage: h },
-        ] {
-            assert_eq!(
-                hc_scales(1, resid, make(&at_or_below)).unwrap_err(),
-                CommonError::UnitLeverage {
-                    n_affected: 1,
-                    first_row: 0
-                }
-            );
-            assert!(hc_scales(1, resid, make(&above)).is_ok());
-        }
-        // 負のレバレッジ（丸めノイズ）は`1 - h > 1`なので通る。
-        assert!(
-            hc_scales(
-                1,
-                resid,
-                HcScale::Hc2 {
-                    leverage: &[-1e-12]
-                }
-            )
-            .is_ok()
-        );
-    }
-
-    #[test]
-    fn hc_scales_rejects_negative_infinity_like_every_other_non_finite_leverage() {
-        let resid = |_: usize| 1.0;
-        let h = [f64::NEG_INFINITY, f64::INFINITY, f64::NAN];
-        assert_eq!(
-            hc_scales(3, resid, HcScale::Hc3 { leverage: &h }).unwrap_err(),
-            CommonError::UnitLeverage {
-                n_affected: 3,
-                first_row: 0
-            }
-        );
-    }
-
-    #[test]
-    fn hc_scales_accepts_leverage_just_beyond_the_tolerance_and_ignores_it_for_hc0_and_hc1() {
-        let resid = |_: usize| 1.0;
-        // `1 - h`が閾値の2倍なら定義できる（本当に1に近い行は`ε̂_i`も小さく、HC3は定義される）。
-        let near = [0.5, 1.0 - 2.0 * UNIT_LEVERAGE_TOLERANCE];
-        assert!(hc_scales(2, resid, HcScale::Hc2 { leverage: &near }).is_ok());
-        let hc3 = hc_scales(2, resid, HcScale::Hc3 { leverage: &near }).unwrap();
-        assert!((hc3[1] - 1.0 / (2.0 * UNIT_LEVERAGE_TOLERANCE)).abs() < 1e-3 * hc3[1]);
-        // HC0・HC1はレバレッジを使わないので、レバレッジが1の行があっても失敗しない。
-        assert!(hc_scales(2, resid, HcScale::Hc0).is_ok());
-        assert!(hc_scales(2, resid, HcScale::Hc1 { factor: 1.5 }).is_ok());
-    }
-
-    #[test]
-    fn hc_cov_params_rejects_hc2_and_hc3_for_a_regressor_that_is_nonzero_in_one_row() {
-        // 1行だけが1のダミー列は、その行のレバレッジがちょうど1（丸めでは1のすぐ下）になる。
-        let n = 8;
-        let x = Mat::from_fn(n, 2, |i, j| match j {
-            0 => 1.0,
-            _ => f64::from(i == 3),
-        });
-        let residuals = Mat::from_fn(n, 1, |i, _| [0.3, -0.2, 0.5, 0.0, -0.4, 0.1, 0.2, -0.5][i]);
-        let xtx_inv = xtx_inverse(&x).unwrap();
-        for variant in [HcVariant::Hc2, HcVariant::Hc3] {
-            assert_eq!(
-                hc_cov_params(&x, &residuals, &xtx_inv, variant).unwrap_err(),
-                CommonError::UnitLeverage {
-                    n_affected: 1,
-                    first_row: 3
-                },
-                "{variant:?}"
-            );
-        }
-        for variant in [HcVariant::Hc0, HcVariant::Hc1] {
-            assert!(hc_cov_params(&x, &residuals, &xtx_inv, variant).is_ok());
-        }
-    }
-
-    #[test]
-    fn hc_scales_applies_the_factor_and_the_leverage_to_each_residual() {
-        let resid = |i: usize| [2.0, -1.0, 0.5][i];
-        let h = [0.0, 0.75, 0.5];
-        assert_eq!(
-            hc_scales(3, resid, HcScale::Hc0).unwrap(),
-            vec![2.0, -1.0, 0.5]
-        );
-        assert_eq!(
-            hc_scales(3, resid, HcScale::Hc1 { factor: 1.5 }).unwrap(),
-            vec![3.0, -1.5, 0.75]
-        );
-        let hc2 = hc_scales(3, resid, HcScale::Hc2 { leverage: &h }).unwrap();
-        let hc3 = hc_scales(3, resid, HcScale::Hc3 { leverage: &h }).unwrap();
-        for i in 0..3 {
-            let e = resid(i);
-            assert!((hc2[i] - e / (1.0 - h[i]).sqrt()).abs() < 1e-15);
-            assert!((hc3[i] - e / (1.0 - h[i])).abs() < 1e-15);
-        }
-    }
-
-    #[test]
-    fn hc_meat_is_the_sum_of_squared_scales_times_row_outer_products() {
-        // 設計行列の代わりに2列の`Z`を渡す場合（GMMのモーメント条件の分散共分散行列）と同じ形。
-        let z = matrix(&[&[1.0, 2.0], &[0.5, -1.0], &[-2.0, 3.0]]);
-        let scales = [2.0, -1.0, 0.5];
-        let meat = hc_meat(&z, &scales);
-        for a in 0..2 {
-            for b in 0..2 {
-                let expected: f64 = (0..3)
-                    .map(|i| scales[i] * scales[i] * *z.get(i, a) * *z.get(i, b))
-                    .sum();
-                assert!((*meat.get(a, b) - expected).abs() < 1e-12);
-            }
-        }
-    }
-
-    #[test]
-    #[should_panic(expected = "one value per row")]
-    fn hc_meat_rejects_row_scales_of_the_wrong_length_in_debug_builds() {
-        let z = matrix(&[&[1.0], &[2.0], &[3.0]]);
-        hc_meat(&z, &[1.0, 1.0]);
-    }
-
-    #[test]
-    fn default_hac_lags_follows_the_floor_4_m_over_100_to_2_9_rule() {
-        // floor(4*(m/100)^(2/9)): m=100 → 4、m=5 → 2.06 → 2、m=1000 → 6.67 → 6、m=1 → 1.44 → 1。
-        assert_eq!(default_hac_lags(100), 4);
-        assert_eq!(default_hac_lags(5), 2);
-        assert_eq!(default_hac_lags(1000), 6);
-        assert_eq!(default_hac_lags(1), 1);
-    }
-
-    #[test]
-    fn resolve_hac_lags_accepts_explicit_lags_in_zero_to_n_minus_one() {
-        assert_eq!(resolve_hac_lags(Some(0), 5), Ok(0));
-        assert_eq!(resolve_hac_lags(Some(4), 5), Ok(4));
-    }
-
-    #[test]
-    fn resolve_hac_lags_uses_the_default_rule_when_lags_is_none() {
-        assert_eq!(resolve_hac_lags(None, 100), Ok(4));
-    }
-
-    #[test]
-    fn resolve_hac_lags_rejects_negative_and_n_or_larger_lags() {
-        assert_eq!(
-            resolve_hac_lags(Some(-1), 5),
-            Err(CommonError::InvalidHacLags { hac_lags: -1, n: 5 })
-        );
-        assert_eq!(
-            resolve_hac_lags(Some(5), 5),
-            Err(CommonError::InvalidHacLags { hac_lags: 5, n: 5 })
-        );
-    }
-
-    #[test]
-    fn hac_with_zero_lags_equals_the_hc0_covariance() {
-        let (x, residuals, xtx_inv) = single_regressor_case();
-        let order = time_ordering(&[0.0, 1.0, 2.0], 3);
-
-        let hac = hac_cov_params(&x, &residuals, &xtx_inv, 0, &order);
-        let hc0 = hc_cov_params(&x, &residuals, &xtx_inv, HcVariant::Hc0).unwrap();
-
-        assert_matrix_close(&hac, &hc0, 1e-14);
-    }
-
-    #[test]
-    fn hac_meat_adds_bartlett_weighted_autocovariances() {
-        // 1変数・スコア s = [1, 2, 3]（時系列順）、lags=1: Ŝ₀ = 14、Ŝ₁ = s₂s₁ + s₃s₂ = 2 + 6 = 8、
-        // w₁ = 1 - 1/2 = 0.5 → Ŝ = 14 + 0.5 × (8 + 8) = 22。
-        let s = [1.0, 2.0, 3.0];
-        let meat = hac_meat(3, 1, 1, &[0, 1, 2], |i, _| s[i]);
-        assert!((*meat.get(0, 0) - 22.0).abs() < 1e-12);
-
-        // 並べ替え順を逆にしても、自己共分散は対称なため同じ値になる。
-        let reversed = hac_meat(3, 1, 1, &[2, 1, 0], |i, _| s[i]);
-        assert!((*reversed.get(0, 0) - 22.0).abs() < 1e-12);
-    }
-
-    fn codes(ids: &[&str]) -> GroupCodes {
-        let ids: Vec<String> = ids.iter().map(|s| s.to_string()).collect();
-        GroupCodes::from_labels(&ids)
-    }
-
-    #[test]
-    fn cluster_meat_sums_scores_within_clusters_before_taking_outer_products() {
-        // クラスター a = {行0, 行2}、b = {行1}。スコア s = [1, 2, 3] → S_a = 4、S_b = 2。
-        let groups = codes(&["a", "b", "a"]);
-        let s = [1.0, 2.0, 3.0];
-
-        let (meat, n_groups) = cluster_meat(&groups, 1, |i, _| s[i]);
-
-        assert_eq!(n_groups, 2);
-        assert!((*meat.get(0, 0) - (16.0 + 4.0)).abs() < 1e-12);
-    }
-
-    #[test]
-    fn cluster_meat_handles_zero_columns_and_a_single_row_per_cluster() {
-        // 列数0（スコアが無い）でもパニックせず0×0の行列とクラスター数を返す。
-        let groups = codes(&["a", "b", "a"]);
-        let (meat, n_groups) = cluster_meat(&groups, 0, |_, _| unreachable!());
-        assert_eq!((meat.nrows(), meat.ncols(), n_groups), (0, 0, 2));
-
-        // クラスターが全て1行（G = n）なら、行ごとのスコアの外積の和になる。
-        let singles = codes(&["x", "y", "z"]);
-        let (meat, n_groups) = cluster_meat(&singles, 2, |i, a| (i + 1) as f64 * (a + 1) as f64);
-        assert_eq!(n_groups, 3);
-        // s_i = (i+1)·[1, 2] → Σ (i+1)² · [[1, 2], [2, 4]] = 14 · [[1, 2], [2, 4]]
-        assert_eq!(*meat.get(0, 0), 14.0);
-        assert_eq!(*meat.get(0, 1), 28.0);
-        assert_eq!(*meat.get(1, 1), 56.0);
-    }
-
-    #[test]
-    fn cluster_meat_with_one_observation_per_cluster_equals_the_hc0_outer_product() {
-        let (x, residuals, _) = single_regressor_case();
-        let groups = codes(&["g0", "g1", "g2"]);
-
-        let (meat, n_groups) =
-            cluster_meat(&groups, 1, |i, a| (*residuals.get(i, 0)) * (*x.get(i, a)));
-
-        let outer: f64 = (0..3)
-            .map(|i| ((*residuals.get(i, 0)) * (*x.get(i, 0))).powi(2))
-            .sum();
-        assert_eq!(n_groups, 3);
-        assert!((*meat.get(0, 0) - outer).abs() < 1e-12);
-    }
-
-    #[test]
-    fn cluster_correction_is_the_stata_small_sample_factor() {
-        // G/(G-1) * (n-1)/(n-k) = (4/3) * (9/7)
-        let expected = (4.0 / 3.0) * (9.0 / 7.0);
-        assert!((cluster_correction(4, 10, 3) - expected).abs() < 1e-15);
-    }
-
-    #[test]
-    fn cluster_cov_params_applies_the_correction_to_the_sandwich() {
-        let (x, residuals, xtx_inv) = single_regressor_case();
-        let groups = codes(&["a", "b", "a"]);
-
-        let cov = cluster_cov_params(&x, &residuals, &xtx_inv, &groups);
-
-        // S_a = e₀x₀ + e₂x₂ = 1 + 6 = 7、S_b = e₁x₁ = -2 → Ŝ = 49 + 4 = 53。
-        let inv = *xtx_inv.get(0, 0);
-        let expected = cluster_correction(2, 3, 1) * inv * 53.0 * inv;
-        assert!((*cov.get(0, 0) - expected).abs() < 1e-12 * expected);
-    }
-
-    /// 旧実装（`String`ラベルの`BTreeMap`で集計）をそのまま残した独立なoracle。
-    /// `GroupCodes`のコード順（辞書順）・グループ内の観測順が、旧実装とビット単位で同じ
-    /// 加算順になることを固定する。
-    fn btree_cluster_meat(
-        labels: &[String],
-        k: usize,
-        score: impl Fn(usize, usize) -> f64,
-    ) -> (Mat<f64>, usize) {
-        let mut indices: std::collections::BTreeMap<&str, Vec<usize>> =
-            std::collections::BTreeMap::new();
-        for (i, label) in labels.iter().enumerate() {
-            indices.entry(label.as_str()).or_default().push(i);
-        }
-        let mut s_hat = Mat::<f64>::zeros(k, k);
-        for rows in indices.values() {
-            let mut s_g = vec![0.0_f64; k];
-            for &i in rows {
-                for (a, s_g_a) in s_g.iter_mut().enumerate() {
-                    *s_g_a += score(i, a);
-                }
-            }
-            for a in 0..k {
-                for b in 0..k {
-                    *s_hat.get_mut(a, b) += s_g[a] * s_g[b];
-                }
-            }
-        }
-        (s_hat, indices.len())
-    }
-
-    #[test]
-    fn cluster_meat_is_bit_identical_to_the_string_keyed_btreemap_implementation() {
-        // 数値文字列のラベル（"10" < "9" の辞書順）で、加算順の違いがあれば丸め誤差として表れる
-        // ようにする。クラスター数（1、少数、多数、全行が別クラスター）・列数・行の並び
-        // （ランダム／クラスターごとに整列）を変えて確かめる。
-        let n = 400;
-        // (ラベルの種類数, 列数, ラベルを整列するか)。種類数 n は全行が別クラスター（G = n）。
-        for (n_labels, k, sorted) in [
-            (37, 3, false),
-            (1, 3, false),
-            (5, 1, false),
-            (150, 8, false),
-            (n, 3, false),
-            (37, 3, true),
-            (n, 2, true),
-        ] {
-            let mut state = 0x2545_F491_4F6C_DD1D_u64;
-            let mut next = || {
-                state ^= state << 13;
-                state ^= state >> 7;
-                state ^= state << 17;
-                state
-            };
-            let mut ids: Vec<usize> = (0..n).map(|_| next() as usize % n_labels).collect();
-            if sorted {
-                ids.sort_unstable();
-            }
-            let labels: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
-            let scores: Vec<Vec<f64>> = (0..n)
-                .map(|_| {
-                    (0..k)
-                        .map(|_| (next() >> 11) as f64 / (1u64 << 53) as f64 * 1e3 - 5e2)
-                        .collect()
-                })
-                .collect();
-            let score = |i: usize, a: usize| scores[i][a];
-
-            let (expected, expected_groups) = btree_cluster_meat(&labels, k, score);
-            let (actual, actual_groups) = cluster_meat(&GroupCodes::from_labels(&labels), k, score);
-            let (actual_keyless, _) =
-                cluster_meat(&GroupCodes::from_labels_without_keys(&labels), k, score);
-
-            let case = format!("labels={n_labels} k={k} sorted={sorted}");
-            assert_eq!(actual_groups, expected_groups, "{case}");
-            for a in 0..k {
-                for b in 0..k {
-                    assert_eq!(
-                        actual.get(a, b).to_bits(),
-                        expected.get(a, b).to_bits(),
-                        "{case}"
-                    );
-                    assert_eq!(
-                        actual_keyless.get(a, b).to_bits(),
-                        expected.get(a, b).to_bits(),
-                        "{case}"
-                    );
-                }
-            }
-        }
-    }
-}
+mod tests;

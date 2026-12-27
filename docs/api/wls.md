@@ -13,8 +13,8 @@ Pass a `WLSOptions` as `options=`. It has the same fields as `OLSOptions`; the w
 | `cov_type` | Standard error type: `"classical"`, `"hc0"` to `"hc3"`, `"hac"`, `"cluster"` | `"classical"` | See the table below |
 | `cluster` | Column that defines the clusters | `None` | Only with `cov_type="cluster"` |
 | `hac_time` | Column that gives the time order | `None` | Required with `cov_type="hac"`; the row order is never assumed to be the time order |
-| `hac_bandwidth` | Bandwidth of the HAC kernel | `None` (automatic) | Only with `cov_type="hac"`; a whole number unless `hac_kernel="qs"` |
-| `hac_kernel` | HAC kernel: `"bartlett"`, `"parzen"` or `"qs"` | `None` (`"bartlett"`) | Only with `cov_type="hac"` |
+| `hac_bandwidth` | Bandwidth of the HAC kernel: the number of lags for `"bartlett"` and `"parzen"`, a scale for `"qs"` | `None` (automatic) | Only with `cov_type="hac"`; a whole number unless `hac_kernel="qs"` |
+| `hac_kernel` | HAC kernel: `"bartlett"`, `"parzen"` or `"qs"` | `None` (`"bartlett"`) | Only with `cov_type="hac"`; see [Definitions: OLS](../methods/ols.md#hac-kernel-hac) |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 | `include_intercept` | Add a constant column (`const`) | `True` | Set to `False` if `x` already contains a constant |
 

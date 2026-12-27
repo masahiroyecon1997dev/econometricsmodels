@@ -98,7 +98,7 @@ pub struct IVResult {
     #[pyo3(get)]
     pub cov_type: String,
     /// Bandwidth of the HAC kernel actually used: the explicit `hac_bandwidth` if given,
-    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ^ (2 / 9))`. It is a
+    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ** (2 / 9))`. It is a
     /// `float` even when the value is a whole number. `Some` when `cov_type="hac"` or, with
     /// `estimator="gmm"` and `gmm_type` `"two_step"`/`"iterated"`/`"cue"`,
     /// `gmm_weight_type="hac"` (both share `hac_bandwidth`, so the value is the same); `None`

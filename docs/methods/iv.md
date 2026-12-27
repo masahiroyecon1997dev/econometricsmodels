@@ -59,6 +59,8 @@ The moment conditions are \(E[z_i \varepsilon_i] = 0\). For a weight matrix \(W\
 | `"cluster"` | \(\sum_g \big(\sum_{i\in g} z_i\hat\varepsilon_i\big)\big(\sum_{i\in g} z_i\hat\varepsilon_i\big)'\), over the \(G\) groups of the column named in `cluster` |
 | `"hac"` | The [OLS HAC estimator](ols.md#hac-kernel-hac) applied to \(z_i\hat\varepsilon_i\), with the kernel `hac_kernel` and the bandwidth `hac_bandwidth` |
 
+With `"qs"`, also keep `hac_bandwidth` small relative to \(n/l\), where \(l\) is the number of instruments including the exogenous regressors. When \(1.2\,n/L\) is close to or below \(l\), the weight matrix \(S\) is close to singular and GMM standard errors can be many times too small, without any error.
+
 The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type` (except with [`windmeijer=True`](#windmeijer-correction-windmeijertrue)), but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type; its Hansen J statistic (below) is computed with \(S = \hat\sigma^2 Z'Z\), \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\), so it equals the Sargan statistic. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to \(S\).
 
 `converged` and `n_iter` report the outcome: 2SLS has `n_iter = 1`, `"one_step"` and `"two_step"` are always converged with 1 and 2 estimations, and only `"iterated"` and `"cue"` can fail to converge. In that case `fit()` raises an error unless `raise_on_non_convergence=False`.
@@ -74,7 +76,7 @@ Two-step GMM builds \(S\) from the first-step residuals and then treats it as fi
 J(\beta) = m(\beta)'\,S(\beta)^{-1}\,m(\beta),\qquad m(\beta) = Z'(y - X\beta),
 \]
 
-where \(S(\beta)\) is the covariance of the moments \(z_i(y_i - x_i'\beta)\) of the chosen `gmm_weight_type`, built as above (no centering, no small-sample factor, and for `"hac"` the lags and the time order fixed beforehand). \(J\) is a sum, not divided by \(n\), like the Hansen J statistic. With the classical weight, \(S(\beta) = \hat\sigma^2(\beta) Z'Z\) and the CUE equals the LIML estimator.
+where \(S(\beta)\) is the covariance of the moments \(z_i(y_i - x_i'\beta)\) of the chosen `gmm_weight_type`, built as above (no centering, no small-sample factor, and for `"hac"` the kernel, the bandwidth and the time order fixed beforehand). \(J\) is a sum, not divided by \(n\), like the Hansen J statistic. With the classical weight, \(S(\beta) = \hat\sigma^2(\beta) Z'Z\) and the CUE equals the LIML estimator.
 
 - **What it is for.** Two-step GMM can be biased in finite samples when there are many moment conditions (Newey and Windmeijer, 2009), and its Hansen J test can reject a valid model too often in finite samples, in particular with many instruments or a robust weight matrix. The CUE does not use a first-step estimate of \(S\). If the J test of a two-step fit rejects, it is worth comparing it with the J test of a fit with `gmm_type="cue"`.
 - **Computation.** The minimization starts from the two-step estimate with the same weight type, and uses an analytic gradient. \(J\) is not convex, so the result is a local minimum found from that starting point; no global search is made.
@@ -173,7 +175,7 @@ D_j = -V_2\,G'W\,\frac{\partial S(\hat\beta_1)}{\partial\beta_j}\,W\,Z'\hat\vare
 \widehat{\mathrm{Var}}_W(\hat\beta_2) = c\,\big(V_2 + D V_2 + V_2 D' + D V_1 D'\big).
 \]
 
-\(V_2\) is the variance of efficient GMM, \(V_1\) is the variance of the first-step estimator, and \(D = \partial\hat\beta_2/\partial\hat\beta_1'\) measures how the first-step estimate moves the second-step estimate (it uses \(\partial W/\partial\beta_j = -W(\partial S/\partial\beta_j)W\)). \(S\) is a quadratic form in the scores \(z_i\hat\varepsilon_i\), so \(\partial S/\partial\beta_j\) follows from \(\partial\hat\varepsilon_i/\partial\beta_j = -x_{ij}\) for the robust, cluster and Newey-West weights. The small-sample factor \(c\) is the one of `cov_type` in the table above (\(n/(n-k)\) for `"hc1"`, \(\frac{G}{G-1}\cdot\frac{n-1}{n-k}\) for `"cluster"`, 1 for `"hc0"` and `"hac"`).
+\(V_2\) is the variance of efficient GMM, \(V_1\) is the variance of the first-step estimator, and \(D = \partial\hat\beta_2/\partial\hat\beta_1'\) measures how the first-step estimate moves the second-step estimate (it uses \(\partial W/\partial\beta_j = -W(\partial S/\partial\beta_j)W\)). \(S\) is a quadratic form in the scores \(z_i\hat\varepsilon_i\), so \(\partial S/\partial\beta_j\) follows from \(\partial\hat\varepsilon_i/\partial\beta_j = -x_{ij}\) for the robust, cluster and HAC weights. The small-sample factor \(c\) is the one of `cov_type` in the table above (\(n/(n-k)\) for `"hc1"`, \(\frac{G}{G-1}\cdot\frac{n-1}{n-k}\) for `"cluster"`, 1 for `"hc0"` and `"hac"`).
 
 The leading term \(V_2\) is built from \(S(\hat\beta_1)\), whereas the uncorrected sandwich above uses \(\hat\Omega\) from the second-step residuals, so the two differ even apart from the correction terms when the model is overidentified. When it is just identified, \(D = 0\) and the corrected covariance equals the uncorrected one.
 
@@ -355,7 +357,7 @@ where \(Z_{2B}\) are the \(m_B\) tested instruments. The structural equation is 
 2. With \(Z_c\), the weight is the inverse of the sub-matrix \(S_c\) of \(S_e\) that belongs to \(Z_c\) (not the sub-matrix of \(S_e^{-1}\)). The Hansen statistic of this fit is \(J_c\). It is exactly 0 when \(Z_c\) is just identified.
 3. The statistic is \(C = J_e - J_c \sim \chi^2(k_{2B} + m_B)\), the number of tested endogenous variables plus the number of tested instruments. Both \(J\) statistics use the same \(S_e\), so \(C\) is never negative.
 
-\(S_e\) is the sum over observations of the outer products of \(\hat\varepsilon^{(1)}_i z_i\), without any small-sample correction: \(\sum_i (\hat\varepsilon^{(1)}_i)^2 z_i z_i'\) for a robust weight, the cluster sums for a cluster weight, the Bartlett kernel sum for a HAC weight, and \(\hat\sigma^2 Z_{\mathrm{full}}'Z_{\mathrm{full}}\) with \(\hat\sigma^2 = \hat\varepsilon^{(1)\prime}\hat\varepsilon^{(1)}/n\) for a classical weight. The kind of weight comes from the fit:
+\(S_e\) is the sum over observations of the outer products of \(\hat\varepsilon^{(1)}_i z_i\), without any small-sample correction: \(\sum_i (\hat\varepsilon^{(1)}_i)^2 z_i z_i'\) for a robust weight, the cluster sums for a cluster weight, the kernel sum (with `hac_kernel` and `hac_bandwidth`) for a HAC weight, and \(\hat\sigma^2 Z_{\mathrm{full}}'Z_{\mathrm{full}}\) with \(\hat\sigma^2 = \hat\varepsilon^{(1)\prime}\hat\varepsilon^{(1)}/n\) for a classical weight. The kind of weight comes from the fit:
 
 | Fit | Weight of \(S_e\) |
 |---|---|

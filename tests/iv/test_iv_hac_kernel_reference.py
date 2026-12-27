@@ -62,6 +62,7 @@ _COMPARED = {
         model: _INFERENCE | _OVERID
         for model in (
             "gmm",
+            "gmm_one_step",
             "gmm_iterated",
             "cue",
             "gmm_weight_only",

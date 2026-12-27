@@ -62,7 +62,7 @@ pub struct OLSResult {
     #[pyo3(get)]
     pub cov_type: String,
     /// Bandwidth of the HAC kernel actually used: the explicit `hac_bandwidth` if given,
-    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ^ (2 / 9))`. It is a
+    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ** (2 / 9))`. It is a
     /// `float` even when the value is a whole number. `None` unless `cov_type="hac"`.
     #[pyo3(get)]
     pub hac_bandwidth_used: Option<f64>,

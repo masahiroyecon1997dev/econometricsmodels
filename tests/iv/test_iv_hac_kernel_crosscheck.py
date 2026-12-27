@@ -47,7 +47,14 @@ _IVREG2R_COMPARED = {
     "kclass": _COEFFICIENTS | {"kappa"} | _IVREG2R_EXTRA,
 }
 _MOMENTFIT_COMPARED = dict.fromkeys(
-    ("gmm", "gmm_iterated", "cue", "gmm_weight_only", "gmm_cov_only"),
+    (
+        "gmm",
+        "gmm_one_step",
+        "gmm_iterated",
+        "cue",
+        "gmm_weight_only",
+        "gmm_cov_only",
+    ),
     _COEFFICIENTS
     | _OVERID
     | {

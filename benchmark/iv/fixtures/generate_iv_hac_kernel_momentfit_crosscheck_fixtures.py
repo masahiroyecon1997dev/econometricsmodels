@@ -38,6 +38,7 @@ from benchmark.iv.hac_kernel_cases import (
 from benchmark.iv.references.r import run_momentfit_c_stat_r, run_momentfit_r
 
 _GMM_TYPES = {
+    "one_step": "onestep",
     "two_step": "twostep",
     "iterated": f"iterated:{ITERATED_MAX_ITER}",
     "cue": "cue",
@@ -59,7 +60,9 @@ def _run(case: Case) -> dict:
     result = run_momentfit_r(
         csv_path(case.dataset),
         _formula([]),
-        options["gmm_weight_type"],
+        # 1段階は重みの種類を持たない。momentfitの`onestep`のHansen Jは`classical`の
+        # `S`で作る（本実装と同じ）。
+        options.get("gmm_weight_type", "classical"),
         options["cov_type"],
         hac_lag=bandwidth,
         gmm_type=_GMM_TYPES[options["gmm_type"]]

@@ -1698,6 +1698,7 @@ def test_hac_kernel_cases_cover_the_documented_datasets_and_bandwidths():
         "liml",
         "fuller",
         "kclass",
+        "gmm_one_step",
         "gmm_iterated",
         "cue",
         "gmm_weight_only",
@@ -1720,9 +1721,9 @@ def test_hac_kernel_cases_cover_the_documented_datasets_and_bandwidths():
         "qs": [None, 1, 3, 9, 0.5, 2.5],
     }
     assert len(linear_hac_kernel_cases.cases()) == 50
-    assert len(iv_hac_kernel_cases.cases()) == 96
+    assert len(iv_hac_kernel_cases.cases()) == 104
     assert len(iv_hac_kernel_cases.ivreg2r_cases()) == 60
-    assert len(iv_hac_kernel_cases.momentfit_cases()) == 52
+    assert len(iv_hac_kernel_cases.momentfit_cases()) == 60
     assert len(iv_hac_kernel_cases.c_stat_cases()) == 8
     # 本実装のバンド幅から`ivreg2r`の値への対応（Parzenは+1、QSは同じ値）。
     assert [

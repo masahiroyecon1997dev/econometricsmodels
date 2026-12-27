@@ -30,13 +30,21 @@ K_CLASS_MODELS = ("liml", "fuller", "kclass")
 # 重みか共分散の片方だけがHACの2段階GMMは`gmm_weight_only`・`gmm_cov_only`。
 REPRESENTATIVE_MODELS = (
     *K_CLASS_MODELS,
+    "gmm_one_step",
     "gmm_iterated",
     "cue",
     "gmm_weight_only",
     "gmm_cov_only",
 )
 MODELS = (*FULL_MODELS, *REPRESENTATIVE_MODELS)
-GMM_MODELS = ("gmm", "gmm_iterated", "cue", "gmm_weight_only", "gmm_cov_only")
+GMM_MODELS = (
+    "gmm",
+    "gmm_one_step",
+    "gmm_iterated",
+    "cue",
+    "gmm_weight_only",
+    "gmm_cov_only",
+)
 REPRESENTATIVE_BANDWIDTH_KEYS: dict[str, tuple[str, ...]] = {
     "parzen": ("default", "bw3"),
     "qs": ("default", "bw2.5"),
@@ -58,6 +66,8 @@ _MODEL_OPTIONS: dict[str, dict] = {
         "gmm_type": "two_step",
         "gmm_weight_type": "hac",
     },
+    # 1段階は重みの種類を持たない（共分散だけがHAC）。
+    "gmm_one_step": {"estimator": "gmm", "gmm_type": "one_step"},
     # 固定回数の反復は、収束しない極小の`gmm_tol`で作る。
     "gmm_iterated": {
         "estimator": "gmm",

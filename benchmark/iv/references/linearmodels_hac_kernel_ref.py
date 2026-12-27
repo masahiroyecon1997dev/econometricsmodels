@@ -133,7 +133,12 @@ def run_gmm(
     hac_cov: bool = True,
     iter_limit: int = 2,
 ) -> dict:
-    """GMM。`method`は`"two_step"`・`"iterated"`（`iter_limit`回の推定）・`"cue"`。"""
+    """GMM。`method`は`"two_step"`・`"iterated"`（`iter_limit`回の推定）・`"cue"`。
+
+    `"one_step"`は`iter_limit=1`と合わせて使う（点推定は初期の重み`(Z'Z)^-1`）。本実装の1段階の
+    Hansen Jは`classical`の`S`で作りSargan統計量に一致するので、参照も`IV2SLS`の`sargan`にする
+    （`IVGMM`の1段階の`j_stat`は別の重みで計算される）。
+    """
     parts = _parts(df, y, x_exog, x_endog, instruments)
     res = _gmm(
         parts,
@@ -152,6 +157,10 @@ def run_gmm(
     b = params[slopes].to_numpy()
     wald = float(b @ np.linalg.solve(cov.loc[slopes, slopes].to_numpy(), b))
     names = list(params.index)
+    if method == "one_step":
+        j = IV2SLS(*parts).fit(cov_type="unadjusted", debiased=False).sargan
+    else:
+        j = res.j_stat
     return {
         "params": {k: float(params[k]) for k in names},
         "std_errors": dict(zip(names, map(float, se), strict=True)),
@@ -169,6 +178,6 @@ def run_gmm(
         },
         "wald_statistic": wald,
         "wald_p_value": float(stats.chi2.sf(wald, len(slopes))),
-        "overid_statistic": float(res.j_stat.stat),
-        "overid_p_value": float(res.j_stat.pval),
+        "overid_statistic": float(j.stat),
+        "overid_p_value": float(j.pval),
     }

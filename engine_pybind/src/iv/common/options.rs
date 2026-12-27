@@ -99,16 +99,17 @@ pub struct IVOptions {
     /// `gmm_weight_type="hac"`. With `hac_kernel="bartlett"` or `"parzen"` it is the number of
     /// lags and must be a whole number; with "qs" it is a scale that may be fractional, and
     /// every lag is used (0 uses lag 0 only). Must be from 0 to `n - 1`. When `None`, computed
-    /// automatically via `floor(4*(n/100)^(2/9))`, whatever `hac_kernel` is. Specifying it when
+    /// automatically via `floor(4 * (n / 100) ** (2 / 9))`, whatever `hac_kernel` is. Specifying it when
     /// neither uses it raises `ValidationError`.
     #[pyo3(get)]
     pub hac_bandwidth: Option<f64>,
 
     /// Kernel that weights the lags of the HAC covariance and of the "hac" GMM weight matrix:
     /// one of "bartlett" (Newey-West), "parzen" or "qs" (quadratic spectral),
-    /// case-insensitive. `None` (default) means "bartlett". With bandwidth `L` and lag `j`,
-    /// "bartlett" and "parzen" are functions of `j / (L + 1)` over lags 1 to `L`, and "qs" is a
-    /// function of `j / L` over all lags, so its running time grows with the square of `n`.
+    /// case-insensitive. `None` (default) means "bartlett". With bandwidth `L`, "bartlett" and
+    /// "parzen" give weights to lags 1 to `L` only, while "qs" gives a weight to every lag, so
+    /// its running time grows with the square of `n`; keep a "qs" bandwidth small relative to
+    /// `n` divided by the number of instruments. The formulas are on the OLS definitions page.
     /// Specifying it when neither `cov_type` nor `gmm_weight_type` is "hac" raises
     /// `ValidationError`.
     #[pyo3(get)]
@@ -137,7 +138,7 @@ pub struct IVOptions {
     pub gmm_type: Option<String>,
 
     /// Weight matrix used for GMM point estimation: one of "classical" (homoskedastic),
-    /// "robust" (heteroskedasticity-robust), "cluster", "hac" (Newey-West). Same vocabulary
+    /// "robust" (heteroskedasticity-robust), "cluster", "hac" (kernel HAC, see `hac_kernel`). Same vocabulary
     /// as `cov_type`. Case-insensitive. `None` (default) means "classical" for
     /// `gmm_type="two_step"`/`"iterated"`/`"cue"`. Specifying it with another estimator or
     /// `gmm_type="one_step"` (which does not use a weight matrix) raises `ValidationError`.

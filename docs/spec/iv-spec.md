@@ -471,8 +471,9 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   HC0のWald統計量`W`に`(n−l)/n`を掛ける。meatに`n/(n−l)`を掛けるHC1と同じ）と同じ値になるよう置いたもので、**linearmodelsの`robust`のFは
   このプロジェクトの`Hc1`に、`robust`のLMは`Hc0`に対応する**。LMには自由度補正が無い
   （`Hc1`のLMだけ行スケールで`√(n/(n−l−n_absorbed))`が入る）。
-- **参照が無い範囲**: linearmodelsとivreg2の弱操作変数診断が持つのは`robust`（HC0）・クラスター（一元）・Bartlett HACだけ
-  （`ivreg2r`はカーネルの指定によらずBartlettで計算する）なので、ParzenとQSのHAC、`Hc2`・`Hc3`、`Hc1`のLM、`n_absorbed`つきのロバスト版はこのプロジェクトの拡張で、
+- **参照が無い範囲**: linearmodelsの`first_stage`のKleibergen-Paapは`robust`（HC0）・クラスター（一元）・カーネルHAC
+  （Bartlett・Parzen・QS）を持ち、`ivreg2`は`robust`・クラスター・Bartlett HACだけ（`ivreg2r`はカーネルの指定によらず
+  Bartlettで計算する）。`Hc2`・`Hc3`、`Hc1`のLM、`n_absorbed`つきのロバスト版はこのプロジェクトの拡張で、
   linearmodelsの`_rk_chi2`に行スケールを掛けたスコアを渡す独立な計算（クロネッカー積をそのまま使う形）と
   照合した。DK（Driscoll-Kraay）は未対応で、固定効果つき2SLSで時点ごとに合計したスコアを`kernel_meat`に
   渡す分岐を足す（`ScoreCovariance`に1バリアント）。
@@ -940,9 +941,11 @@ error.rs`）:
   `gmm/fit/tests/weight_robust_hac.rs`。単純なgetter（`dep_var_name()`・`nobs()`・`k()`）も値のテストが読まずに
   未カバーになったので、`fit_succeeds_when_over_identified`でまとめて読む。
 - **HACのParzen・QS**: ケースは`benchmark/iv/hac_kernel_cases.py`。カーネルの和は全推定量が共有するので、全バンド幅を
-  持つのは2SLSと2段階GMMだけで、LIML・Fuller・k-class・反復GMM・CUE・重みか共分散の片方だけがHACの組は、既定と指定の
+  持つのは2SLSと2段階GMMだけで、LIML・Fuller・k-class・1段階GMM・反復GMM・CUE・重みか共分散の片方だけがHACの組は、既定と指定の
   2つにする。主はlinearmodels（`IV2SLS`・`IVLIML`・`IVGMM`・`IVGMMCUE`）、クロスチェックはivreg2r（GMMの標準誤差は
-  定義が違うので係数とHansen Jだけ）と`momentfit`（GMMの標準誤差・検定と`c_stat()`）。C統計量の直交性・同時の検定は
+  定義が違うので係数とHansen Jだけ）と`momentfit`（GMMの標準誤差・検定と`c_stat()`）。1段階GMMのHansen Jは
+  Sargan統計量なので、linearmodelsは`IV2SLS`の`sargan`を参照にする。Kleibergen-Paapはlinearmodelsの`first_stage`、
+  有効Fはnumpyのオラクルと比べる（`test_iv_hac_kernel_diagnostics.py`）。C統計量の直交性・同時の検定は
   `linearmodels_c_stat.py`とライブで比べる（`test_iv_c_statistic.py`）。
 - **property-basedテスト**: 生成器・`IvCase`・`assert_approx_eq`は`common/proptest_support.rs`に一本化し、2SLSとGMMが
   共有する。`x_endog`は操作変数の正の重み付き和＋第一段階誤差で生成し、`prop_assume!(fit().is_ok())`を安全弁にする。

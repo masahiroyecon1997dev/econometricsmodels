@@ -28,7 +28,7 @@ Estimation options are set with `WLSOptions`: `cov_type`, `include_intercept`, `
 
 ## Standard errors
 
-[Choosing the type of standard error](ols.md#choosing-the-type-of-standard-error) applies unchanged: the options mean the same as for [OLS](ols.md), and the weights do not change the degrees of freedom or the lag length.
+[Choosing the type of standard error](ols.md#choosing-the-type-of-standard-error) applies unchanged: the options mean the same as for [OLS](ols.md), and the weights do not change the degrees of freedom or the automatic HAC bandwidth.
 
 ```python
 from econometricsmodels import WLSOptions

@@ -197,7 +197,16 @@ def check_iv_case(
             assert_cov_params_close(
                 res.cov_params, ref["cov_params"], case.label, rtol=rtol
             )
-    for name in ("overid_statistic", "wu_hausman_statistic", "kappa"):
+    for name, attribute in (("nobs", "n_obs"), ("df_resid", "df_resid")):
+        if name in ref:
+            assert getattr(res, attribute) == ref[name], f"{case.label}/{name}"
+    for name in (
+        "overid_statistic",
+        "wu_hausman_statistic",
+        "kappa",
+        "r_squared",
+        "adj_r_squared",
+    ):
         if name in ref:
             close(getattr(res, name), ref[name], label=f"{case.label}/{name}")
     for name in ("overid_p_value", "wu_hausman_p_value"):

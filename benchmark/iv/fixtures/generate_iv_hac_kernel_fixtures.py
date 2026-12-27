@@ -46,6 +46,7 @@ _RUNNERS = {
     "fuller": partial(run_k_class, fuller=FULLER_ALPHA),
     "kclass": partial(run_k_class, kappa=KAPPA),
     "gmm": run_gmm,
+    "gmm_one_step": partial(run_gmm, method="one_step", iter_limit=1),
     "gmm_iterated": partial(
         run_gmm, method="iterated", iter_limit=ITERATED_MAX_ITER
     ),

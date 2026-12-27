@@ -4,7 +4,7 @@
 `V_c = c (V₂ + D V₂ + V₂D' + D V₁ D')`。`D = ∂β̂₂/∂β̂₁'`は、2段階目の写像
 `β̂₁ ↦ β̂₂(S(β̂₁))`の中心差分で求める（`∂S/∂β_j`の解析式を使わない）。`S(β)`は残差のスコア
 `u_i = (y_i − x_i'β) z_i`の外積の和（ロバスト）・グループ内で合計したスコアの外積の和（クラスター）・
-Bartlettカーネルの自己共分散の和（HAC）で、`n`で割らず小標本補正も含まない。
+カーネル（`kernel`）の重みを掛けた自己共分散の和（HAC）で、`n`で割らず小標本補正も含まない。
 
 `c`は`cov_type`の小標本補正（`hc1`は`n/(n-k)`、`cluster`は`(G/(G-1))((n-1)/(n-k))`、`hc0`・`hac`は1）。
 """
@@ -13,13 +13,16 @@ from __future__ import annotations
 
 import numpy as np
 
+from benchmark.iv.references.hac_weights import Kernel, hac_sum
+
 
 def _moment_covariance(
     weight: str,
     scores: np.ndarray,
     groups: np.ndarray | None,
     order: np.ndarray | None,
-    lags: int,
+    lags: float,
+    kernel: Kernel,
 ) -> np.ndarray:
     if weight == "robust":
         return scores.T @ scores
@@ -28,12 +31,7 @@ def _moment_covariance(
             [scores[groups == g].sum(axis=0) for g in np.unique(groups)]
         )
         return sums.T @ sums
-    ordered = scores[order]
-    s = ordered.T @ ordered
-    for h in range(1, lags + 1):
-        gamma = ordered[h:].T @ ordered[:-h]
-        s += (1.0 - h / (lags + 1.0)) * (gamma + gamma.T)
-    return s
+    return hac_sum(scores[order], kernel, lags)
 
 
 def windmeijer_covariance(
@@ -45,14 +43,15 @@ def windmeijer_covariance(
     *,
     groups: np.ndarray | None = None,
     order: np.ndarray | None = None,
-    lags: int = 0,
+    lags: float = 0,
+    kernel: Kernel = "bartlett",
 ) -> np.ndarray:
     """補正済みの係数の分散共分散行列（小標本補正込み）を返す。"""
     n, k = x.shape
 
     def s_of(beta: np.ndarray) -> np.ndarray:
         scores = (y - x @ beta)[:, None] * z
-        return _moment_covariance(weight, scores, groups, order, lags)
+        return _moment_covariance(weight, scores, groups, order, lags, kernel)
 
     def beta_with(w: np.ndarray) -> np.ndarray:
         xz = x.T @ z

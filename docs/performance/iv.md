@@ -26,6 +26,7 @@
 
 ## 既知の限界
 
+- HAC（`hac`）の計測と退行チェックは、既定のBartlettカーネルだけ。`hac_kernel="qs"`は全ラグを使う別の経路（`O(n²k)`）で、この計測には現れない（`"parzen"`はBartlettと同じくラグごとの和）。
 - **CUEは2ステップ・反復GMMより重いが、linearmodels の `IVGMMCUE` よりは速い**: 実測（robust の重み・hc1、k=5）で engine は n=10,000 が0.017s（linearmodels 0.28s、約17倍）、n=100,000 が0.26s（3.4s、約13倍）。反復GMM（0.0076s・0.10s）の2〜3倍。n=1,000,000 は手元の単点実測（`--cov-sweep-n 1000000 --cov-filter gmm_cue --libraries engine`）で engine 単独7.7s（n が10倍で時間は約30倍になり、n に対して線形ではない。ピークRSS 0.88GB。linearmodels は計測していない）。評価1回が`O(n·l²)`（`Z̃`の作成と`S`）で、反復数が効く。大きい n で重いと感じる場合の見直し候補は、再開の回数と`Z̃`の再利用。
 - **linearmodels の GMM + kernel（hac）が病的に遅い**: `IVGMM` を `weight_type="kernel"` で回すと n=100,000, k=5 で約**40秒**（engine の同条件 0.063s の600倍以上）。n=1,000,000 では数百秒規模になり計測が非現実的なため、**GMM × hac は性能比較の対象から外している**。engine 側の問題ではなく linearmodels の `IVGMM` + kernel weight の実装特性。GMM は classical の代表点のみ計測する。
 - **`first_stage.diagnostics` の再fitを計測範囲に含めている**: 上記「計測方法」「考察」のとおり、これは engine が常に計算する弱操作変数診断と処理範囲を揃えるための対称化であり、linearmodels に不利な非対称計測を避けるための措置。再fitを除いた linearmodels コアでも engine が約3倍速いことは「考察」に併記した。

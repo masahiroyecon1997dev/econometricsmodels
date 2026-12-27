@@ -8,6 +8,7 @@
 # 重みが単位行列で固定（linearmodelsの(Z'Z)^-1と異なる）ため採用しなかった。
 #
 # 引数: <data.csv> <ivreg形式のformula> <weight_type> <cov_type> <cluster列|NA> <hac_lag|NA>
+#       [<推定方式> [<hacのカーネル: bartlett|parzen|qs>]]
 #   formula: `y ~ x_exog + x_endog | x_exog + instruments`（run_ivreg.Rと同じ書式。
 #            `|`の左がmomentfitの構造式g、右が操作変数のx）。
 #   weight_type: classical / robust / cluster / hac（点推定の重み行列）
@@ -32,7 +33,8 @@
 #    ラグ数に1を足した値（ラグ5なら`bw = 6`）。既定は`prewhite = 1`、QSカーネル、
 #    `adjust = TRUE`のため、`kernel = "Bartlett"`、`prewhite = FALSE`、
 #    `adjust = FALSE`を明示する（`adjust = TRUE`はSを全成分に`n/(n-q)`倍するだけで
-#    係数は変わらないがHansen Jが変わる）。
+#    係数は変わらないがHansen Jが変わる）。Parzen・QS（8番目の引数）の`bw`は、Parzenは
+#    Bartlettと同じく本実装のバンド幅に1を足した値、QSは本実装のバンド幅そのもの（非整数も可）。
 #
 # 4. Hansen J: `specTest()`の既定は最終推定値の残差で重みを作り直すが、linearmodels・
 #    本実装は推定に実際に使った重みを使う。`specTest(fit, wObj = <推定時の重み>)`で
@@ -85,7 +87,7 @@ formula_str <- args[2]
 weight_type <- tolower(args[3])
 cov_type <- tolower(args[4])
 cluster_col <- if (args[5] == "NA") NA_character_ else args[5]
-hac_lag <- if (args[6] == "NA") NA_integer_ else as.integer(args[6])
+hac_lag <- if (args[6] == "NA") NA_real_ else as.numeric(args[6])
 # 7番目の引数（省略可）: 推定方式。`twostep`（既定。省略時と同じ）・`onestep`・`iterated:<回数>`
 # （初期推定を数えた推定の回数）・`cue`（連続更新GMM）。1段階・反復は固定効果つきGMM（`FEIV`）の
 # クロスチェックで使う。`cue`は`gmmFit(type = "cue", initW = "tsls")`（`centeredVcov = FALSE`は
@@ -110,10 +112,16 @@ x_formula <- as.formula(paste("~", trimws(parts[2])))
 
 n <- nrow(df)
 cluster_formula <- if (is.na(cluster_col)) NULL else as.formula(paste("~", cluster_col))
-# momentfitのbwはBartlettの分母（ラグ数 + 1）。ヘッダコメント3.参照。
+# 8番目の引数（省略可）: HACのカーネル。省略時はBartlett。
+hac_kernel <- if (length(args) >= 8) tolower(args[8]) else "bartlett"
+kernel_name <- switch(hac_kernel,
+  bartlett = "Bartlett", parzen = "Parzen", qs = "Quadratic Spectral",
+  stop(paste("unknown hac kernel:", hac_kernel))
+)
+# momentfitのbwはBartlett・Parzenでは分母（ラグ数 + 1）、QSでは尺度そのもの。ヘッダコメント3.参照。
 hac_options <- function() {
   list(
-    kernel = "Bartlett", bw = hac_lag + 1, prewhite = FALSE,
+    kernel = kernel_name, bw = if (hac_kernel == "qs") hac_lag else hac_lag + 1, prewhite = FALSE,
     ar.method = "ols", approx = "AR(1)", tol = 1e-7, adjust = FALSE
   )
 }

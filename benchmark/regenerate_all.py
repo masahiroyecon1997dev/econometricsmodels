@@ -102,6 +102,7 @@ _FIXTURE_MODULES = [
     "benchmark.iv.fixtures.generate_iv_cue_crosscheck_fixtures",
     # HAC（Parzen・QS）の独立クロスチェックはR ivreg2r（`Rscript`必須）。
     "benchmark.iv.fixtures.generate_iv_hac_kernel_crosscheck_fixtures",
+    "benchmark.iv.fixtures.generate_iv_hac_kernel_momentfit_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_windmeijer_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_weak_diagnostics_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_c_statistic_crosscheck_fixtures",

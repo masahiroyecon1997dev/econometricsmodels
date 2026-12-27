@@ -170,12 +170,14 @@ def _weight_config(
     family: str,
     *,
     cluster: str = _CLUSTER,
-    lags: int = _LAGS,
+    lags: float = _LAGS,
+    kernel: str = "bartlett",
 ) -> dict:
     config = dict(_LM_WEIGHT[family])
     if family == "cluster":
         config["clusters"] = df[cluster].to_numpy()
     if family == "hac":
+        config["kernel"] = kernel
         config["bandwidth"] = lags
     return config
 
@@ -366,6 +368,28 @@ def test_j_without_tested_is_zero_when_the_other_model_is_just_identified(
     assert result.statistic == result.j_with_tested
     # Z_fullは元の操作変数なので、J_eは`fit()`の過剰識別検定（Hansen J）と一致する。
     _CLOSE(result.j_with_tested, res.overid_statistic, "J_e = Hansen J")
+
+
+@pytest.mark.parametrize(("kernel", "bandwidth"), [("parzen", 2), ("qs", 2.5)])
+@pytest.mark.parametrize("estimator", ["gmm", "2sls"])
+@pytest.mark.parametrize("name", ["endogeneity", "z3", "endog1+z3"])
+def test_hac_kernels_match_the_rebuilt_reference(
+    frame, kernel, bandwidth, estimator, name
+) -> None:
+    """既定でないカーネルとバンド幅が、C統計量が作り直す重みに渡る。"""
+    tested = _TESTED[name]
+    result = _fit(
+        frame,
+        _ONE,
+        estimator=estimator,
+        setting="hac",
+        hac_kernel=kernel,
+        hac_bandwidth=bandwidth,
+    ).c_stat(**tested)
+    reference = _rebuilt(
+        frame, _ONE, "hac", kernel=kernel, lags=bandwidth, **tested
+    )
+    _assert_matches(result, reference, f"{kernel}/{estimator}/{name}")
 
 
 # ── ライブ linearmodels との照合（シナリオ） ──────────────────────────

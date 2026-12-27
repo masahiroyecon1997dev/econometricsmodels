@@ -30,7 +30,7 @@
 //! ## `weight_type`ごとの`S`
 //!
 //! `Classical`は`Z'Z`、`Robust`は`Σ êᵢ²zᵢzᵢ'`、`Cluster`はクラスターごとのスコア和の外積、`Hac`は
-//! Newey-West（Bartlett。時系列の相関を仮定し、パネルのDriscoll-Kraayではない）。`shared::covariance`の
+//! カーネルHAC（Bartlett・Parzen・QS。時系列の相関を仮定し、パネルのDriscoll-Kraayではない）。`shared::covariance`の
 //! 外積の和・カーネル和・クラスターの蓄積を`Z`で呼ぶ（`shared/gmm_weight.rs`）。
 //!
 //! `S`は逆行列を重みにする以外に使わず、**正のスカラー倍で点推定が変わらない**ので、係数の共分散と違って

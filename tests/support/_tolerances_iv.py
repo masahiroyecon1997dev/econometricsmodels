@@ -14,20 +14,30 @@ from _tolerances_common import (
 )
 
 IV_TOLERANCES: dict[str, dict[str, float]] = {
-    # IVのHAC（Parzen・QS）のlinearmodels（主）・ivreg2r（クロスチェック）との比較
-    # （`tests/iv/test_iv_hac_kernel_*.py`、ケースは`benchmark/iv/hac_kernel_cases.py`）。実測最大
-    # 相対誤差: 係数 1.7e-12、標準誤差 8.5e-12、係数の共分散行列 2.4e-11（尺度は
-    # `assert_cov_params_close`の`sqrt(V_ii·V_jj)`）、p値 5.8e-9（裾の小さいp値）、Hansen J 6e-14。
+    # IVのHAC（Parzen・QS）とlinearmodels（主）・ivreg2r・momentfit（クロスチェック）の比較
+    # （`tests/iv/test_iv_hac_kernel_{reference,crosscheck}.py`、ケースは
+    # `benchmark/iv/hac_kernel_cases.py`）。CUE以外の実測最大相対誤差: 係数 6.3e-11、標準誤差
+    # 4.2e-10、係数の共分散行列 8.4e-10（尺度は`assert_cov_params_close`の
+    # `sqrt(V_ii·V_jj)`）、Hansen J 4.9e-11、Wu-Hausman 3.9e-11、κ 2.9e-15（ここまでの
+    # 最大はmomentfit。linearmodels・ivreg2rはいずれも3e-11以下）。p値は裾の非常に小さい値で
+    # zの相対誤差が約z²倍になる: linearmodels 5.8e-9、momentfit 2.4e-8。
+    # CUEは本実装も参照も数値最適化（目的関数が最適点の近くで平坦）。実測最大は係数・z値
+    # 1.1e-7、信頼区間の端点 5.0e-7、共分散行列 6.6e-9、Hansen J 3.2e-13、p値（1e-140の裾）
+    # 7.0e-6。
+    "iv_hac_kernel": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_momentfit_p_values": 1e-7,
+        "rtol_cue": 2e-6,
+        "rtol_cue_p_values": 3e-5,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "atol_just_identified": 1e-12,
+    },
     # HACのカーネル（Bartlett・Parzen・QS）でのKleibergen-Paap・有効Fと、numpyのオラクル
-    # （`tests/iv/test_iv_hac_kernel_diagnostics.py`）。本実装と別のアルゴリズムで計算し直した値なので
-    # 基本方針の1e-8で比べる。
+    # （`tests/iv/test_iv_hac_kernel_diagnostics.py`）。本実装と別のアルゴリズムで計算し直した値
+    # なので基本方針の1e-8で比べる。
     "iv_hac_kernel_diagnostics": {
         "rtol": RTOL_MACHINE_PRECISION,
         "rtol_b_tsls": RTOL_MACHINE_PRECISION,
-    },
-    "iv_hac_kernel": {
-        "rtol": RTOL_MACHINE_PRECISION,
-        "atol": ATOL_REFERENCE_FLOOR,
     },
     # --- 主リファレンス（statsmodels/linearmodels/R）との数値比較 ---
     # 2SLSのlinearmodelsとの比較（実測は新旧シナリオ・実データ全体）。係数・SE・t値・

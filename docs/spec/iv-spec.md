@@ -275,6 +275,12 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
 ### 3.3 GMMの推定方式（`gmm_type`/`gmm_max_iter`/`gmm_tol`）
 
 - **GMMは白色化した操作変数の空間でのOLSとして解き、共分散・全体Wald・Hansen Jもその座標で求める**（初期推定・古典的重みは`Z`のQR、ロバスト・クラスター・HACの重みは`S`を明示的に作らずCholeskyか`S = A'A`の`A`のQR）。式・ガード（`GMM_BREAD`・`GMM_WEIGHT`）・精度・限界は[`orthogonal-coordinates.md`](./orthogonal-coordinates.md)4.2節。
+- **QSのHAC重みの精度の限界（バンド幅が大きいとき）**: バンド幅が大きくなるほど`S`の条件数が大きくなる。`Z`の条件とは別の要因で、直交基底での白色化でも残る。60桁の10進演算の値との相対誤差の実測（2段階GMM、`cov_type`も`hac`、操作変数は独立な正規乱数、モーメント条件`l = 8`・`16`）:
+  - 係数は、計算できた全ケース（`n = 200`・`500`、バンド幅`10`〜`n - 1`）で`2e-11`以下。
+  - `l = 8`の標準誤差は、バンド幅が`n/2`以下なら`1.6e-10`以下。バンド幅`n - 1`では`n = 200`で`2e-7`、`n = 500`で`4e-6`（`S`の条件数`1e12`・`6e13`。Hansen Jは`3.5e-8`まで）で、基本の`1e-8`を外れる。同じケースのlinearmodelsは`4e-6`・`7e-4`。
+  - `l = 16`・`n = 200`はバンド幅`50`で`S`の条件数が`7e16`になり、`MATRIX_NEAR_SINGULAR`で止まる（linearmodelsも失敗する）。
+
+  既定のバンド幅`floor(4*(n/100)^(2/9))`（`n = 500`で`5`）はこの範囲から遠いので、バンド幅の上限を狭めたり警告を足したりはしない。Parzenは測っていない。
 
 - **用語**: 「1-step GMM」（`gmm_type="one_step"`）は残差に基づく重みの再構築を一切行わず
   アドホックな`W₀=(Z'Z)⁻¹`のみで打ち切る推定（2SLSと同じ結果）。「2-step efficient GMM」
@@ -933,6 +939,11 @@ error.rs`）:
   気づきにくかった。2SLSは`two_sls/cov/tests/hac.rs`の`manual_hac_std_errors`（素朴な二重ループの独立計算）、GMMの重みは
   `gmm/fit/tests/weight_robust_hac.rs`。単純なgetter（`dep_var_name()`・`nobs()`・`k()`）も値のテストが読まずに
   未カバーになったので、`fit_succeeds_when_over_identified`でまとめて読む。
+- **HACのParzen・QS**: ケースは`benchmark/iv/hac_kernel_cases.py`。カーネルの和は全推定量が共有するので、全バンド幅を
+  持つのは2SLSと2段階GMMだけで、LIML・Fuller・k-class・反復GMM・CUE・重みか共分散の片方だけがHACの組は、既定と指定の
+  2つにする。主はlinearmodels（`IV2SLS`・`IVLIML`・`IVGMM`・`IVGMMCUE`）、クロスチェックはivreg2r（GMMの標準誤差は
+  定義が違うので係数とHansen Jだけ）と`momentfit`（GMMの標準誤差・検定と`c_stat()`）。C統計量の直交性・同時の検定は
+  `linearmodels_c_stat.py`とライブで比べる（`test_iv_c_statistic.py`）。
 - **property-basedテスト**: 生成器・`IvCase`・`assert_approx_eq`は`common/proptest_support.rs`に一本化し、2SLSとGMMが
   共有する。`x_endog`は操作変数の正の重み付き和＋第一段階誤差で生成し、`prop_assume!(fit().is_ok())`を安全弁にする。
   丁度識別と過剰識別を生成器の引数で切り替える。2段階GMMの重みは`Z`の列の変換に追従するので、`Z`の列を定数倍する

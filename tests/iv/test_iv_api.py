@@ -1050,16 +1050,18 @@ def test_hac_bandwidth_used_matches_python_auto_lag_formula(n, estimator):
 
 
 @pytest.mark.parametrize("n", [20, 1000])
+@pytest.mark.parametrize("hac_kernel", [None, "parzen", "qs"])
 @pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
-def test_hac_bandwidth_used_with_hac_weight_type_only(n, gmm_type):
+def test_hac_bandwidth_used_with_hac_weight_type_only(n, gmm_type, hac_kernel):
     """GMMで`cov_type`はHacでなく`gmm_weight_type="hac"`だけでも、実際に
-    使われたラグ数が返ること。
+    使われたバンド幅とカーネルが返ること。
     """
     options = IVOptions(
         estimator="gmm",
         gmm_type=gmm_type,
         gmm_weight_type="hac",
         hac_time=ROW_TIME,
+        hac_kernel=hac_kernel,
         # 収束は検証対象外（反復GMMが収束しなくてもラグは報告される）
         **(
             {"raise_on_non_convergence": False}
@@ -1070,6 +1072,7 @@ def test_hac_bandwidth_used_with_hac_weight_type_only(n, gmm_type):
     res = our_fit(hac_lag_frame(n), options=options)
     assert res.cov_type == "classical"
     assert res.hac_bandwidth_used == hac_auto_lag(n)
+    assert res.hac_kernel_used == (hac_kernel or "bartlett")
 
 
 @pytest.mark.parametrize("estimator", ["2sls", "gmm"])

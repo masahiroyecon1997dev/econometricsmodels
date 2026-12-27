@@ -1693,7 +1693,20 @@ def test_hac_kernel_cases_cover_the_documented_datasets_and_bandwidths():
         "wls": ("baseline", "autocorrelated"),
     }
     assert iv_hac_kernel_cases.DATASETS == ("baseline", "autocorrelated")
-    assert iv_hac_kernel_cases.MODELS == ("2sls", "gmm")
+    assert iv_hac_kernel_cases.FULL_MODELS == ("2sls", "gmm")
+    assert iv_hac_kernel_cases.REPRESENTATIVE_MODELS == (
+        "liml",
+        "fuller",
+        "kclass",
+        "gmm_iterated",
+        "cue",
+        "gmm_weight_only",
+        "gmm_cov_only",
+    )
+    assert iv_hac_kernel_cases.REPRESENTATIVE_BANDWIDTH_KEYS == {
+        "parzen": ("default", "bw3"),
+        "qs": ("default", "bw2.5"),
+    }
     # 観測数10のときの`hac_bandwidth`（既定・1・3・`n-1`と、QSだけの非整数）。
     options = {
         kernel: [
@@ -1707,8 +1720,10 @@ def test_hac_kernel_cases_cover_the_documented_datasets_and_bandwidths():
         "qs": [None, 1, 3, 9, 0.5, 2.5],
     }
     assert len(linear_hac_kernel_cases.cases()) == 50
-    assert len(iv_hac_kernel_cases.cases()) == 40
-    assert len(iv_hac_kernel_cases.ivreg2r_cases()) == 36
+    assert len(iv_hac_kernel_cases.cases()) == 96
+    assert len(iv_hac_kernel_cases.ivreg2r_cases()) == 60
+    assert len(iv_hac_kernel_cases.momentfit_cases()) == 52
+    assert len(iv_hac_kernel_cases.c_stat_cases()) == 8
     # 本実装のバンド幅から`ivreg2r`の値への対応（Parzenは+1、QSは同じ値）。
     assert [
         hac_kernel_keys.ivreg2r_bandwidth(k, 3)

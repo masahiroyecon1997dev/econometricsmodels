@@ -1087,6 +1087,24 @@ def test_fractional_hac_bandwidth_is_accepted_by_qs(iv_dataset):
     assert our_fit(iv_dataset, options=options).hac_bandwidth_used == 2.5
 
 
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated", "cue"])
+def test_fractional_hac_bandwidth_of_the_weight_alone_needs_qs(
+    iv_dataset, gmm_type
+):
+    """`cov_type`がHACでなくても、重みのバンド幅はカーネルに応じて検査する。"""
+    options = {
+        "estimator": "gmm",
+        "gmm_type": gmm_type,
+        "gmm_weight_type": "hac",
+        "hac_bandwidth": 2.5,
+        "hac_time": ROW_TIME,
+    }
+    with raises_error(ErrorCode.HAC_BANDWIDTH_NOT_INTEGER, value=2.5):
+        our_fit(iv_dataset, options=IVOptions(hac_kernel="parzen", **options))
+    res = our_fit(iv_dataset, options=IVOptions(hac_kernel="qs", **options))
+    assert res.hac_bandwidth_used == 2.5
+
+
 @pytest.mark.parametrize("hac_bandwidth", [-0.5, float("nan"), float("inf")])
 def test_qs_bandwidth_outside_the_range_raises(iv_dataset, hac_bandwidth):
     """非整数を受けるQSでも、`[0, n - 1]`の外と非有限値は範囲外。"""
@@ -1326,6 +1344,14 @@ def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
             "estimator": "GMM",
             "gmm_weight_type": "HAC",
             "hac_bandwidth": 2,
+            "hac_time": "x1",
+        },
+        # gmm_weight_type="hac"だけなら、hac_kernelも使う
+        {
+            "estimator": "gmm",
+            "gmm_weight_type": "hac",
+            "hac_kernel": "qs",
+            "hac_bandwidth": 2.5,
             "hac_time": "x1",
         },
         # gmm_type="iterated"は重みと反復オプションの全てを使う

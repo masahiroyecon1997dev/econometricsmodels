@@ -48,7 +48,7 @@ pub fn weight_type_for_cov_type(cov_type: &CovType) -> WeightType {
 /// - `CommonError::CStatisticUndefined`: 必要な行列が特異（操作変数の共線、完全フィット、モーメント
 ///   共分散のランク落ち。クラスター数が`Z_full`の列数に足りない（`cue`が`Some`なら`Z_full`の
 ///   列数以下の）場合を含む）。
-/// - `weight`の設定の誤り（クラスター列が無い・行数が合わない・HACのラグ数が範囲外）。HACの
+/// - `weight`の設定の誤り（クラスター列が無い・行数が合わない・HACのバンド幅が範囲外）。HACの
 ///   `time_order`の長さは`n`と一致している前提（`engine_pybind`が保証する。`gmm_iterate`と同じ）。
 /// - `target`の添字が範囲外・重複（呼び出し側の誤りで、`CommonError::Internal`）。
 ///

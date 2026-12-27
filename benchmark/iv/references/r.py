@@ -96,8 +96,9 @@ def run_momentfit_r(
     cov_type: str,
     *,
     cluster: str | None = None,
-    hac_lag: int | None = None,
+    hac_lag: float | None = None,
     gmm_type: str | None = None,
+    hac_kernel: str | None = None,
 ) -> dict:
     """`run_momentfit.R` を呼び、GMMの係数・標準誤差・Hansen Jを得る。
 
@@ -113,8 +114,12 @@ def run_momentfit_r(
             （`hac_auto_lag(n)`、`n`はCSVの行数）。使ったラグは結果の`hac_lag`に
             残る。どちらもhacでないときは無視され、結果に`hac_lag`は入らない。
         gmm_type: 推定方式。`None`（2段階）・`"onestep"`・`"iterated:<回数>"`
-            （初期推定を数えた推定の回数）。
+            （初期推定を数えた推定の回数）・`"cue"`。
+        hac_kernel: HACのカーネル（`"bartlett"`・`"parzen"`・`"qs"`）。`None`はBartlett。
+            指定するときは`gmm_type`も要る（Rスクリプトの位置引数のため）。
     """
+    if hac_kernel is not None and gmm_type is None:
+        raise ValueError("hac_kernel requires gmm_type")
     lag = (
         resolve_hac_lag(csv_path, hac_lag)
         if "hac" in (weight_type, cov_type)
@@ -126,6 +131,8 @@ def run_momentfit_r(
     ]
     if gmm_type is not None:
         extra.append(gmm_type)
+    if hac_kernel is not None:
+        extra.append(hac_kernel)
     raw = run_r(
         _GMM_R_SCRIPT,
         csv_path,
@@ -191,7 +198,8 @@ def run_momentfit_c_stat_r(
     tested: list[str],
     *,
     cluster: str | None = None,
-    hac_lag: int | None = None,
+    hac_lag: float | None = None,
+    hac_kernel: str | None = None,
 ) -> dict:
     """`run_momentfit_c_stat.R` を呼び、C統計量（difference-in-Hansen）を得る。
 
@@ -204,18 +212,18 @@ def run_momentfit_c_stat_r(
             除外操作変数）。
         cluster: `weight_type="cluster"` のときのグループ列名。
         hac_lag: `weight_type="hac"` のときのラグ数。
+        hac_kernel: HACのカーネル。`None`はBartlett。
 
     Returns:
         `statistic`・`p_value`・`df`・`j_with_tested`・`j_without_tested`。
     """
+    extra = [
+        ",".join(tested),
+        cluster if cluster is not None else "NA",
+        str(hac_lag) if hac_lag is not None else "NA",
+    ]
+    if hac_kernel is not None:
+        extra.append(hac_kernel)
     return run_r(
-        _C_STAT_R_SCRIPT,
-        csv_path,
-        formula,
-        weight_type,
-        extra_args=[
-            ",".join(tested),
-            cluster if cluster is not None else "NA",
-            str(hac_lag) if hac_lag is not None else "NA",
-        ],
+        _C_STAT_R_SCRIPT, csv_path, formula, weight_type, extra_args=extra
     )

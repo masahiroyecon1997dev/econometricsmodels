@@ -22,10 +22,11 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-# 基準の版に対する比（現在 / 基準）がこれを超えたら退行の候補にする。
-# 暫定値。同じ版どうしをCIで比べた実測で決め直す。
+# 基準の版に対する比（現在 / 基準）がこれを超えたら退行の候補にする。同じ版
+# どうしのCI上の実測から決めた値（`docs/spec/ci-cd-notes.md`「性能の退行
+# チェック」）。
 DEFAULT_TIME_THRESHOLD = 1.2
-DEFAULT_RSS_THRESHOLD = 1.2
+DEFAULT_RSS_THRESHOLD = 1.1
 # 候補の点を測り直す往復の回数。両方の順序が同じ数になるよう偶数にする。
 DEFAULT_CONFIRM_ROUNDS = 4
 

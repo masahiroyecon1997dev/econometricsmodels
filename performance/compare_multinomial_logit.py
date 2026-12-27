@@ -53,14 +53,15 @@ engine・statsmodels とも Newton-Raphson（engine は `solver="newton"`、stat
   ときの勾配・Hessian。
 - **`ten_categories_many_regressors`**（J=10、k=20、n=10,000。engine 単独）: 係数が
   189個のときの分離検出（多項ロジット専用の双対単体法）。J=4・k=5 では分離検出が
-  時間の数%しかなく、2倍遅くなっても退行チェックの閾値に届かない。この点では
-  半分前後を占める。statsmodels はこの大きさでメモリを数GB使うので測らない。
+  時間のごく一部で、2倍遅くなっても退行チェックの閾値に届かないが、この点では
+  大きな割合を占める（開発機の内訳計測による。CI では未確認）。statsmodels は
+  この大きさでメモリを数GB使うので測らない。
 
 どちらも solver は newton。限界効果は他の手法と同じく計測しない。
 
 ## n 軸の大標本点（classical・engine 単独のみ n=200,000 / 1,000,000）
 
-- statsmodels は n=1,000,000 の1回が数十秒かかるので、比較は n=100,000 までにし、
+- statsmodels は n=1,000,000 の1回が10秒以上かかるので、比較は n=100,000 までにし、
   大標本は engine 単独で測る（`compare_ordered_logit.py` と同じ形）。
 - **n=1,000,000 は大標本での健全性の回帰ガード**。`_perf_harness._run_isolated` は
   `check=True` なので、engine の `.fit()` が例外を投げれば benchmark ジョブが失敗
@@ -208,7 +209,7 @@ MULTINOMIAL_LOGIT_ADAPTER = PerfAdapter(
     },
     build_dataframe=_build_dataframe,
     fit_once=_fit_once,
-    # statsmodels 比較は n=100,000 まで（n=1,000,000 は1回が数十秒）。
+    # statsmodels 比較は n=100,000 まで（n=1,000,000 は1回が10秒以上）。
     n_sweep=(10_000, 100_000),
     n_sweep_engine_only=(200_000, 1_000_000),
     # 反復回数の上限（実測5。docstring「反復回数の上限」参照）。

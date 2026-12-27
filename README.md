@@ -226,7 +226,7 @@ Currently implemented:
 - OLS, WLS
 - Logit, Probit, Tobit
 - OrderedLogit, OrderedProbit (ordered logistic and ordered probit regression)
-- IV (2SLS, GMM)
+- IV (2SLS, GMM, LIML, k-class)
 - FE (fixed effects), FEIV (fixed effects two-stage least squares or GMM),
   RE (random effects)
 
@@ -259,6 +259,7 @@ model tests — for each supported covariance type.
 | OrderedProbit | statsmodels `OrderedModel`; R `MASS::polr(method = "probit")` + `sandwich` for HC1 and OPG; R `marginaleffects` for the marginal effects | R `MASS::polr(method = "probit")` + `sandwich`; R `erer::ocME` for the marginal effects at the mean | 3e-7 / 1e-5 for estimates; 5e-5 / 5e-6 for standard errors (details on the verification page) |
 | IV (2SLS) | linearmodels `IV2SLS` | R `ivreg` + `sandwich`/`lmtest` | 1e-8 / 1e-8 |
 | IV (GMM) | linearmodels `IVGMM` | R `momentfit` | 1e-8 / 1e-8 |
+| IV (LIML, Fuller, k-class) | linearmodels `IVLIML` | R `ivreg2r` | 1e-8 / 1e-8 |
 | FE<sup>1</sup> | linearmodels `PanelOLS`, R `fixest` | R `fixest`, R `plm` | 1e-8 / 1e-8 |
 | FEIV<sup>3</sup> | R `fixest` (`feols` with instruments) | linearmodels `IV2SLS` with dummy variables, R `plm`, R `ivDiag` | 1e-8 / 1e-8 |
 | FEIV (`estimator="gmm"`)<sup>4</sup> | linearmodels `IVGMM` on within-transformed data | R `momentfit` on within-transformed data, FE-2SLS references (`fixest`, `plm`) | 1e-8 / 1e-8 |

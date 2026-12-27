@@ -13,6 +13,7 @@ from _assertions import assert_close, assert_dict_close
 from _cross_method_helpers import (
     FE_DF_RESID_ONE_WAY,
     FE_DF_RESID_TWO_WAY,
+    IV_ESTIMATOR_OPTIONS,
     N_COARSE,
     N_ENTITIES,
     N_GROUPS,
@@ -167,7 +168,8 @@ def test_ordered_uses_normal_for_slopes_and_cutpoints(
 
 
 @pytest.mark.parametrize(
-    ("estimator", "dist"), [("2sls", "t"), ("gmm", "normal")]
+    ("estimator", "dist"),
+    [("2sls", "t"), ("gmm", "normal"), ("liml", "t"), ("kclass", "t")],
 )
 def test_iv_distribution_follows_estimator(panel_df, estimator, dist):
     res = IV(
@@ -176,7 +178,7 @@ def test_iv_distribution_follows_estimator(panel_df, estimator, dist):
         x_exog=["x1"],
         x_endog=["endog"],
         instruments=["z1", "z2"],
-        options=IVOptions(estimator=estimator),
+        options=IVOptions(**IV_ESTIMATOR_OPTIONS[estimator]),
     ).fit()
     assert res.stat_dist == dist
     if dist == "t":
@@ -186,14 +188,19 @@ def test_iv_distribution_follows_estimator(panel_df, estimator, dist):
     assert set(res.test_stats) == set(res.params)
 
 
-def test_iv_2sls_cluster_uses_g_minus_one_df(panel_df):
+@pytest.mark.parametrize("estimator", ["2sls", "liml", "kclass"])
+def test_iv_cluster_uses_g_minus_one_df(panel_df, estimator):
     res = IV(
         panel_df,
         y="y",
         x_exog=["x1"],
         x_endog=["endog"],
         instruments=["z1", "z2"],
-        options=IVOptions(cov_type="cluster", cluster="entity"),
+        options=IVOptions(
+            cov_type="cluster",
+            cluster="entity",
+            **IV_ESTIMATOR_OPTIONS[estimator],
+        ),
     ).fit()
     _check_t(res, N_ENTITIES - 1)
 

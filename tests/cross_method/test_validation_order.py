@@ -200,6 +200,13 @@ _IV_FAULTS = (
     "missing_time_column",
     "bad_confidence_level",
 )
+_IV_LIML_FAULTS = (*_IV_FAULTS, "unused_kappa", "bad_fuller_alpha")
+_IV_KCLASS_FAULTS = (
+    *_IV_FAULTS,
+    "unused_fuller_alpha",
+    "missing_kappa",
+    "bad_kappa",
+)
 _PANEL_FAULTS = (
     "uint128_y",
     "uint128_x",
@@ -316,7 +323,7 @@ METHODS = [
         "iv",
         _simple(IV, IVOptions),
         _IV_ARGS,
-        _IV_FAULTS,
+        (*_IV_FAULTS, "unused_kappa", "unused_fuller_alpha"),
         time_cov_type="hac",
         time_option="hac_time",
         x_role="x_exog",
@@ -327,6 +334,8 @@ METHODS = [
         _IV_ARGS,
         (
             *_IV_FAULTS,
+            "unused_kappa",
+            "unused_fuller_alpha",
             "unused_gmm_weight_type",
             "missing_weight_time_option",
             "missing_weight_cluster_column",
@@ -335,6 +344,26 @@ METHODS = [
             "bad_gmm_tol",
         ),
         base_opts={"estimator": "gmm"},
+        time_cov_type="hac",
+        time_option="hac_time",
+        x_role="x_exog",
+    ),
+    Method(
+        "iv_liml",
+        _simple(IV, IVOptions),
+        _IV_ARGS,
+        _IV_LIML_FAULTS,
+        base_opts={"estimator": "liml"},
+        time_cov_type="hac",
+        time_option="hac_time",
+        x_role="x_exog",
+    ),
+    Method(
+        "iv_kclass",
+        _simple(IV, IVOptions),
+        _IV_ARGS,
+        _IV_KCLASS_FAULTS,
+        base_opts={"estimator": "kclass", "kappa": 0.5},
         time_cov_type="hac",
         time_option="hac_time",
         x_role="x_exog",
@@ -459,9 +488,9 @@ class Fault:
 
 # 順位の第1要素が段階、第2要素が段階内の順。段階2の第2要素は仕様の報告順
 # （estimator → cov_type → gmm_type → gmm_weight_type → solver → variance_method → dk_kernel）。
-# 段階3は使われないオプション(0) → `cov_type`の必須オプションの欠落(1) →
+# 段階3は使われないオプション(0) → `kappa`の欠落と`cov_type`の必須オプションの欠落(1) →
 # `gmm_weight_type`の必須オプションの欠落(2) → 非整数の`dk_bandwidth`(3)。段階6は`cov_type`の列(0, 1)が先、
-# GMMの重み行列の列(2)が後。段階7は`confidence_level`(0) → `max_iter`(1) → `tol`(2) →
+# GMMの重み行列の列(2)が後。段階7は`confidence_level`(0) → `max_iter`・`kappa`・`fuller_alpha`(1) → `tol`(2) →
 # `gmm_max_iter`(3) → `gmm_tol`(4) → `y`の値・打ち切り境界(5)。順序モデルは`y`の値を
 # 整数(5) → カテゴリ数(6) → 欠番(7)の順に調べ、閾値の名前との衝突(8) → 定数の`y`(9) →
 # 定数の列(10)が続く。
@@ -510,6 +539,31 @@ FAULTS = {
             (2, 6),
             code=ErrorCode.OPTION_UNKNOWN_VALUE,
             params=_unknown("dk_kernel"),
+        ),
+        Fault(
+            "unused_kappa",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "kappa"},
+        ),
+        Fault(
+            "unused_fuller_alpha",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "fuller_alpha"},
+        ),
+        Fault("missing_kappa", (3, 1), code=ErrorCode.KAPPA_REQUIRED),
+        Fault(
+            "bad_kappa",
+            (7, 1),
+            code=ErrorCode.KAPPA_OUT_OF_RANGE,
+            params={"value": -1.0},
+        ),
+        Fault(
+            "bad_fuller_alpha",
+            (7, 1),
+            code=ErrorCode.FULLER_ALPHA_NOT_POSITIVE_FINITE,
+            params={"value": 0.0},
         ),
         Fault(
             "unused_cluster",
@@ -997,6 +1051,16 @@ def changes(method: Method, fault_id: str) -> Changes:
     x_role = method.x_role
     base_x = method.base_args[x_role]
     match fault_id:
+        case "unused_kappa":
+            return {}, {"kappa": 1.0}
+        case "unused_fuller_alpha":
+            return {}, {"fuller_alpha": 1.0}
+        case "missing_kappa":
+            return {}, {"kappa": None}
+        case "bad_kappa":
+            return {}, {"kappa": -1.0}
+        case "bad_fuller_alpha":
+            return {}, {"fuller_alpha": 0.0}
         case "unknown_estimator":
             return {}, {"estimator": "bogus"}
         case "unknown_cov_type":
@@ -1241,6 +1305,14 @@ _UNUSED_GMM_ITER = (
     "unused_gmm_tol",
     "unused_raise_on_non_convergence",
 )
+# IVの`kappa`・`fuller_alpha`は、他の使われないオプションより先に調べる。
+_UNUSED_K_CLASS = ("unused_kappa", "unused_fuller_alpha")
+# `kappa`の欠落は、`cov_type`が要求するオプションの欠落より先に報告する。
+_MISSING_KAPPA = (
+    "missing_kappa",
+    "missing_time_option",
+    "missing_cluster_option",
+)
 _IV_ROLE_ORDER = (
     ("y_in_x", "shared_endog_exog", "shared_instrument_endog"),
     ("duplicate_x", "duplicate_endog", "duplicate_instrument"),
@@ -1276,11 +1348,25 @@ SAME_RANK_ORDER: dict[str, tuple[tuple[str, ...], ...]] = {
     ),
     "tobit": (("const_in_x", "sigma_in_x"),),
     "iv": (
-        (*_UNUSED_GMM_ITER, *_UNUSED_HAC),
+        (*_UNUSED_K_CLASS, *_UNUSED_GMM_ITER, *_UNUSED_HAC),
         *_IV_ROLE_ORDER,
     ),
     "iv_gmm": (
-        ("unused_gmm_weight_type", *_UNUSED_GMM_ITER, *_UNUSED_HAC),
+        (
+            *_UNUSED_K_CLASS,
+            "unused_gmm_weight_type",
+            *_UNUSED_GMM_ITER,
+            *_UNUSED_HAC,
+        ),
+        *_IV_ROLE_ORDER,
+    ),
+    "iv_liml": (
+        ("unused_kappa", *_UNUSED_GMM_ITER, *_UNUSED_HAC),
+        *_IV_ROLE_ORDER,
+    ),
+    "iv_kclass": (
+        ("unused_fuller_alpha", *_UNUSED_GMM_ITER, *_UNUSED_HAC),
+        _MISSING_KAPPA,
         *_IV_ROLE_ORDER,
     ),
     "fe": (_UNUSED_DK, *_PANEL_ROLE_ORDER),
@@ -1514,6 +1600,8 @@ _TOO_FEW_ROWS_CODE = {
     "ordered_probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "iv_gmm": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "iv_liml": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "iv_kclass": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "fe": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
     "feiv": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
     "feiv_gmm": ErrorCode.INSUFFICIENT_DEGREES_OF_FREEDOM,
@@ -1525,6 +1613,8 @@ _SETTING_FAULTS = (
     "bad_tol",
     "bad_gmm_max_iter",
     "bad_gmm_tol",
+    "bad_kappa",
+    "bad_fuller_alpha",
 )
 
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _cross_method_helpers import IV_ESTIMATOR_OPTIONS
 from _errors import raises_error
 from econometricsmodels import (
     FE,
@@ -140,7 +141,7 @@ def _fit_single(
         instruments=["z"],
         options=IVOptions(
             cov_type=cov_type,
-            estimator="gmm" if model == "IV-GMM" else "2sls",
+            **IV_ESTIMATOR_OPTIONS[model.removeprefix("IV-").lower()],
             include_intercept=intercept,
             **extra,
         ),
@@ -197,6 +198,8 @@ SINGLE_STAGE = {
     "WLS": None,
     "IV-2SLS": "FIRST_STAGE",
     "IV-GMM": "FIRST_STAGE",
+    "IV-LIML": "FIRST_STAGE",
+    "IV-KCLASS": "FIRST_STAGE",
 }
 
 

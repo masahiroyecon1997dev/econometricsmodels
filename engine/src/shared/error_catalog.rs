@@ -33,6 +33,7 @@ pub enum ErrorCode {
     KappaRequired,
     KappaOutOfRange,
     FullerAlphaNotPositiveFinite,
+    FullerAlphaTooLargeForData,
     KappaTooLargeForData,
     HacTimeRequired,
     DkTimeRequired,
@@ -139,6 +140,7 @@ impl ErrorCode {
         Self::KappaRequired,
         Self::KappaOutOfRange,
         Self::FullerAlphaNotPositiveFinite,
+        Self::FullerAlphaTooLargeForData,
         Self::KappaTooLargeForData,
         Self::HacTimeRequired,
         Self::DkTimeRequired,
@@ -246,6 +248,7 @@ impl ErrorCode {
             Self::KappaRequired => "KAPPA_REQUIRED",
             Self::KappaOutOfRange => "KAPPA_OUT_OF_RANGE",
             Self::FullerAlphaNotPositiveFinite => "FULLER_ALPHA_NOT_POSITIVE_FINITE",
+            Self::FullerAlphaTooLargeForData => "FULLER_ALPHA_TOO_LARGE_FOR_DATA",
             Self::KappaTooLargeForData => "KAPPA_TOO_LARGE_FOR_DATA",
             Self::HacTimeRequired => "HAC_TIME_REQUIRED",
             Self::DkTimeRequired => "DK_TIME_REQUIRED",
@@ -1323,7 +1326,9 @@ pub static CATALOG: &[ErrorSpec] = &[
             in_text: true,
         }],
         message: r#"kappa must be a non-negative finite number, got {value}."#,
-        hint: Some(r#"Pass 0 for OLS, 1 for 2SLS, or a value near 1."#),
+        hint: Some(
+            r#"Pass 0 for the OLS coefficients, 1 for the 2SLS estimator, or a value near 1."#,
+        ),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1339,6 +1344,25 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
+        code: ErrorCode::FullerAlphaTooLargeForData,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "value",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "upper",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"fuller_alpha={value} makes kappa negative for this data; fuller_alpha can be at most {upper}."#,
+        hint: Some(r#"Pass a smaller fuller_alpha, or omit it for plain LIML."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
         code: ErrorCode::KappaTooLargeForData,
         class: ErrorClass::Computation,
         params: &[ParamSpec {
@@ -1346,7 +1370,7 @@ pub static CATALOG: &[ErrorSpec] = &[
             ty: ParamType::Float,
             in_text: true,
         }],
-        message: r#"The k-class matrix is not positive definite at kappa={kappa}, so the estimator is not defined for this data."#,
+        message: r#"The k-class matrix is not positive definite at kappa={kappa}, so the estimator is not computed for this data."#,
         hint: Some(r#"Use a smaller kappa."#),
         stage_allowed: false,
     },

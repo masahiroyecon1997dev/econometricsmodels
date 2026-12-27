@@ -97,7 +97,12 @@ pub enum IvError {
     #[error("{}", self.catalog_message())]
     InvalidKappa { kappa: f64 },
 
-    /// 指定した`kappa`が大きく、`X'(I − κM_Z)X`が正定値でない（推定量が定義できない）。
+    /// Fuller修正の`alpha`が大きく、修正後のκが負になる。`upper`はこのデータで指定できる最大値
+    /// （`κ_LIML·(n − l)`）。
+    #[error("{}", self.catalog_message())]
+    FullerAlphaTooLarge { alpha: f64, upper: f64 },
+
+    /// 指定した`kappa`が大きく、`X'(I − κM_Z)X`が正定値でない（このパッケージは推定量を計算しない）。
     #[error("{}", self.catalog_message())]
     KappaTooLarge { kappa: f64 },
 
@@ -167,6 +172,11 @@ impl ErrorInfo for IvError {
             }
             Self::InvalidKappa { kappa } => {
                 ErrorReport::new(ErrorCode::KappaOutOfRange).param("value", *kappa)
+            }
+            Self::FullerAlphaTooLarge { alpha, upper } => {
+                ErrorReport::new(ErrorCode::FullerAlphaTooLargeForData)
+                    .param("value", *alpha)
+                    .param("upper", *upper)
             }
             Self::KappaTooLarge { kappa } => {
                 ErrorReport::new(ErrorCode::KappaTooLargeForData).param("kappa", *kappa)

@@ -36,6 +36,7 @@
 
 - **k-classの共分散は`covariance_stage`に直交座標`Q`と`identity()`を渡してから`H̃⁻¹`を挟む。`xtx_inv`に`H⁻¹`を渡さない**: HC2・HC3のレバレッジが`x̂'H⁻¹x̂`になり、定義（`X̂`の射影の対角）と違う値が黙って返る。classicalは`s²I`が返るので`H̃⁻¹`を片側だけ掛ける。回帰ガード: `k_class/fit/tests/reference.rs`の`robust_covariances_use_the_first_stage_fitted_scores_and_the_k_class_bread`。詳細: `docs/spec/iv-spec.md`3.12節。
 - **LIMLのκは`M_X1 W`を分解して求める。`M_Z W`を分解しない**: 内生変数と操作変数の間の厳密な一次関係で`M_Z W`が特異でもκは定義でき、2SLSは推定できる入力をLIMLだけが拒否することになる。回帰ガード: `k_class/fit/tests/reference.rs`の`liml_is_defined_when_an_instrument_completes_a_linear_identity`。
+- **`fit_k_class`の検査を足すときは、完全フィットが`PERFECT_FIT`で出るかを平均の大きい`y`でも確かめる**: `[y, x_endog]`の残差の列は丸め誤差の分だけ独立になり、条件数の判定（`K_CLASS_MOMENT`）に落ちる。回帰ガード: `k_class/fit/tests/validation.rs`の`an_exact_structural_equation_with_a_large_mean_is_a_perfect_fit`。
 - **列が丸め誤差の範囲で0の列は、列を揃えた条件数では検出できない（ノイズの列が良条件に見える）。`is_perfect_fit`で列ごとに先に弾く**: 詳細: `k_class/kappa.rs`。
 
 ## 診断統計量の方針と過剰識別検定

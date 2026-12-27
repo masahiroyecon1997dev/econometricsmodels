@@ -16,9 +16,9 @@ The example is badly conditioned: the squared experience variable has a much lar
 
 The cases are the synthetic scenarios of 2SLS (including two and three endogenous variables, models without a constant, cluster groups and analytic weights) and Wooldridge `card`, each with `"liml"`, Fuller's modification with `fuller_alpha` of 1 and 4, and `"kclass"` with `kappa=0.5`.
 
-- **The sample with three observations** is compared only for `"kclass"`: linearmodels needs one more observation than this package to compute the LIML \(\kappa\), also for an exactly identified model. That LIML equals 2SLS there is checked by this package's own tests.
+- **The sample with three observations** is compared only for `"kclass"`: linearmodels (7.1) needs one more observation than this package to compute the LIML \(\kappa\), also for an exactly identified model. That LIML equals 2SLS there is checked by this package's own tests.
 - **Overidentification.** linearmodels gives the statistic for the classical covariance (`sargan`) and, at the LIML residuals, for HC0 and HC1 (`wooldridge_overid`). The cluster and HAC statistics are compared with `ivreg2r` only. `ivreg2r` also reports a statistic for `"kclass"`, which this package does not.
-- **HC2 and HC3** have no reference package. They are compared with a numpy computation of the definition, with the engine's tests of the formula and, at `kappa=1`, with 2SLS.
+- **HC2 and HC3** have no reference package. Their coefficients, standard errors and covariance matrix are compared, with and without `weight`, with a numpy computation of the definition and, at `kappa=1`, with 2SLS; the engine's unit tests also check the formula.
 
 ### IV with weights
 

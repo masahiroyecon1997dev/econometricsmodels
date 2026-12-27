@@ -247,8 +247,8 @@ class CraggDonaldResult:
     `IVResults.weak_instrument_f_statistics`.
 
     For `estimator="liml"` and `"kclass"` both sets of critical values
-    are `None`: the tables are for 2SLS, and the statistic itself does
-    not depend on the estimator.
+    are `None`, because the tables are for 2SLS. The statistic itself
+    does not depend on the estimator.
 
     The critical values are tabulated for a limited number of endogenous
     variables and excluded instruments. Outside the table the statistic is

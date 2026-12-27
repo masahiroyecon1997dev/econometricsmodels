@@ -806,6 +806,9 @@ error.rs`）:
 - **値の範囲**: `kappa`は有限で0以上（0がOLS。負のκに標準的な意味は無い）、`fuller_alpha`は有限の正の値。
   検査はengine（`KClassSpec::validate`）で、`confidence_level`の次・識別の前。`kappa`の欠落（`KAPPA_REQUIRED`）は
   データを読まないバインディングが弾く。
+- **Fullerで`κ`が負になる`alpha`はエラー**（`FULLER_ALPHA_TOO_LARGE_FOR_DATA`。`alpha > κ_LIML(n − l)`）: 指定の`κ`が0以上で
+  あることと揃える。受け付けると推定値がOLSを越えて動き、標準誤差が`alpha`とともに0に近づく結果をエラーなしで返す。
+  `κ_LIML`が要るので`ComputationError`。上限ちょうどは受け付け、`κ`の丸め誤差は0に丸める。
 - **構成**: `engine/src/iv/k_class/`の`KClassEstimator`。2SLSは委譲せず独立のまま。第一段階の列の取り出し・`X̂`・
   総平方和・残差の尺度の変換は`iv/common/second_stage.rs`、共分散のmeatは`two_sls`の`covariance_stage`、
   過剰識別検定は`two_sls`の`overid_test`を共有する。
@@ -819,6 +822,10 @@ error.rs`）:
   参照値も同じ理由で、κを指定するケースだけが持つ。
 - **直交座標**: `X̂ = QR`、`H̃ = I − (κ−1)R⁻ᵀV'VR⁻¹`で`H = R'H̃R`を作らずに解く。`H̃`が正定値でなければ、
   指定の`κ > 1`は`KAPPA_TOO_LARGE_FOR_DATA`、それ以外は`MATRIX_NEAR_SINGULAR`（`K_CLASS_MOMENT`）。
+  `V = M_Z X`は外生変数の列が0なので作らず、第一段階の残差から`V'V`・`V'y`を求める。
+- **κ_LIMLが解けないときの完全フィット**: `y`の平均が大きい等で`[y, x_endog]`の残差の列が丸め誤差の分だけ独立になると、
+  完全フィットでも条件数の判定に落ちる。失敗したときだけ`y`の当てはまりを調べ、丸め誤差の範囲なら他の推定量と同じ
+  `PERFECT_FIT`にする。`y`の残差がそれより大きく条件数だけが上限を超える帯は、2SLSは推定できLIMLは`K_CLASS_MOMENT`になる。
 - **推論**: t・F分布（2SLSと同じ）。classicalは`s² H⁻¹`、それ以外は`H⁻¹ (meat) H⁻¹`で、meatは2SLSと同じ
   （スコアは`X̂ = P_Z X`と推定量の構造残差、HC2・HC3のレバレッジは`X̂`の射影の対角）。
   `covariance_stage`に直交座標の`Q`を渡せばこの定義になる（`xtx_inv`に`H⁻¹`を渡すとレバレッジが`x̂'H⁻¹x̂`になる）。

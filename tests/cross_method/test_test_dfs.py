@@ -13,6 +13,7 @@ from _assertions import assert_close, assert_differs
 from _cross_method_helpers import (
     FE_DF_RESID_ONE_WAY,
     FE_DF_RESID_TWO_WAY,
+    IV_ESTIMATOR_OPTIONS,
     N_COARSE,
     N_ENTITIES,
     N_GROUPS,
@@ -386,10 +387,10 @@ def test_unbalanced_dk_f_denominator_uses_observed_periods(
 # ── IVの診断検定の自由度 ──────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("estimator", ["2sls", "gmm", "liml"])
 def test_iv_overid_df(panel_df, estimator):
     """`len(instruments) - len(x_endog) = 3 - 1 = 2`（過剰識別）。"""
-    res = _iv(panel_df, estimator=estimator)
+    res = _iv(panel_df, **IV_ESTIMATOR_OPTIONS[estimator])
     assert res.overid_df == 2
     _assert_chi2_p_value(res.overid_p_value, res.overid_statistic, 2)
 
@@ -406,9 +407,9 @@ def test_iv_overid_df_is_none_when_just_identified(panel_df):
     assert res.overid_df is None
 
 
-@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("estimator", list(IV_ESTIMATOR_OPTIONS))
 def test_iv_wu_hausman_dfs(panel_df, estimator):
-    res = _iv(panel_df, estimator=estimator)
+    res = _iv(panel_df, **IV_ESTIMATOR_OPTIONS[estimator])
     assert res.wu_hausman_df_num == 1
     # 拡張回帰（const, x1, endog, 第一段階残差）の残差自由度
     assert res.wu_hausman_df_denom == N - 4
@@ -417,10 +418,10 @@ def test_iv_wu_hausman_dfs(panel_df, estimator):
     )
 
 
-@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("estimator", list(IV_ESTIMATOR_OPTIONS))
 def test_iv_weak_instrument_f_dfs(panel_df, estimator):
     """分子=除外操作変数の数、分母=第一段階回帰の残差自由度（const, x1, z1〜z3）。"""
-    res = _iv(panel_df, estimator=estimator)
+    res = _iv(panel_df, **IV_ESTIMATOR_OPTIONS[estimator])
     assert res.weak_instrument_f_df_num == 3
     assert res.weak_instrument_f_df_denom == N - 5
     assert all(

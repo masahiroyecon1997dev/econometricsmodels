@@ -17,6 +17,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _cross_method_helpers import IV_ESTIMATOR_OPTIONS
 from _errors import raises_error
 from econometricsmodels import (
     FE,
@@ -69,9 +70,18 @@ ALL_MODELS = [
     "RE",
     "IV-2SLS",
     "IV-GMM",
+    "IV-LIML",
+    "IV-KCLASS",
     *FEIV_MODELS,
 ]
-SINGLE_EQUATION_MODELS = ["OLS", "WLS", "IV-2SLS", "IV-GMM"]
+SINGLE_EQUATION_MODELS = [
+    "OLS",
+    "WLS",
+    "IV-2SLS",
+    "IV-GMM",
+    "IV-LIML",
+    "IV-KCLASS",
+]
 MODEL_COV_CASES = [
     (model, cov_type)
     for model in ALL_MODELS
@@ -174,7 +184,6 @@ def _fit(
                 **opts,
             ),
         ).fit()
-    estimator = "gmm" if model == "IV-GMM" else "2sls"
     return IV(
         df,
         "y",
@@ -182,7 +191,7 @@ def _fit(
         ["endog"],
         ["z", "z2"],
         options=IVOptions(
-            estimator=estimator,
+            **IV_ESTIMATOR_OPTIONS[model.removeprefix("IV-").lower()],
             include_intercept=include_intercept,
             **opts,
             **gmm,
@@ -308,7 +317,8 @@ def test_a_small_but_real_error_is_not_a_perfect_fit(model, df):
 
 
 @pytest.mark.parametrize(
-    "model", ["OLS", "WLS", "FE", "IV-2SLS", "IV-GMM", *FEIV_MODELS]
+    "model",
+    ["OLS", "WLS", "FE", *SINGLE_EQUATION_MODELS[2:], *FEIV_MODELS],
 )
 def test_the_threshold_separates_a_real_error_from_rounding_noise(model, df):
     """閾値（残差の標準偏差が`y`の約`3e-8`倍）の両側: `1e-6`は推定でき、`1e-9`は完全フィット。
@@ -328,7 +338,7 @@ def test_perfect_first_stage_is_reported_with_the_first_stage_context(df):
         endog=2.0 * pl.col("z") - pl.col("z2"),
         y=1.0 + pl.col("x") + pl.col("noise"),
     )
-    for estimator in ("2sls", "gmm"):
+    for iv_options in IV_ESTIMATOR_OPTIONS.values():
         with raises_error(
             ErrorCode.PERFECT_FIT, stage="FIRST_STAGE", endog_name="endog"
         ):
@@ -338,7 +348,7 @@ def test_perfect_first_stage_is_reported_with_the_first_stage_context(df):
                 ["x"],
                 ["endog"],
                 ["z", "z2"],
-                options=IVOptions(estimator=estimator),
+                options=IVOptions(**iv_options),
             ).fit()
 
 
@@ -394,7 +404,7 @@ def test_only_the_second_endogenous_regressor_has_a_perfect_first_stage(df):
         ).fit()
 
 
-@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("estimator", list(IV_ESTIMATOR_OPTIONS))
 def test_wu_hausman_is_none_when_only_the_augmented_regression_is_exact(
     estimator, df
 ):
@@ -408,7 +418,7 @@ def test_wu_hausman_is_none_when_only_the_augmented_regression_is_exact(
             ["x"],
             ["endog"],
             ["z", "z2"],
-            options=IVOptions(estimator=estimator),
+            options=IVOptions(**IV_ESTIMATOR_OPTIONS[estimator]),
         )
         .fit()
         .first_stage()["endog"]
@@ -423,7 +433,7 @@ def test_wu_hausman_is_none_when_only_the_augmented_regression_is_exact(
         ["x"],
         ["endog"],
         ["z", "z2"],
-        options=IVOptions(estimator=estimator),
+        options=IVOptions(**IV_ESTIMATOR_OPTIONS[estimator]),
     ).fit()
     assert result.wu_hausman_statistic is None
     assert result.wu_hausman_p_value is None
@@ -503,7 +513,7 @@ def test_a_small_but_real_variation_is_not_a_constant_outcome(model, df):
     assert np.isfinite(result.r_squared)
 
 
-@pytest.mark.parametrize("model", ["OLS", "WLS", "IV-2SLS", "IV-GMM"])
+@pytest.mark.parametrize("model", SINGLE_EQUATION_MODELS)
 def test_constant_outcome_without_an_intercept_is_estimated(model, df):
     """切片なしでは、定数の`y`の非中心化の総平方和が正なので説明する対象がある
     （`OUTCOME_CONSTANT`にならず、`x`が説明できる範囲で通常どおり推定する）。"""
@@ -515,7 +525,7 @@ def test_constant_outcome_without_an_intercept_is_estimated(model, df):
 def test_constant_outcome_is_reported_before_the_first_stage(df):
     """IVでは、定数の`y`は第一段階より前に報告する（第一段階の失敗に隠れない）。"""
     data = df.with_columns(y=pl.lit(3.0), endog=2.0 * pl.col("z"))
-    for estimator in ("2sls", "gmm"):
+    for iv_options in IV_ESTIMATOR_OPTIONS.values():
         with raises_error(ErrorCode.OUTCOME_CONSTANT):
             IV(
                 data,
@@ -523,7 +533,7 @@ def test_constant_outcome_is_reported_before_the_first_stage(df):
                 ["x"],
                 ["endog"],
                 ["z", "z2"],
-                options=IVOptions(estimator=estimator),
+                options=IVOptions(**iv_options),
             ).fit()
 
 

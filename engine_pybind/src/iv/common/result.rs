@@ -134,7 +134,7 @@ pub struct IVResult {
     /// `IVOptions.windmeijer`). Always `False` unless `estimator="gmm"`.
     #[pyo3(get)]
     pub windmeijer: bool,
-    /// The k of the k-class estimator that was used: for `estimator="liml"` the LIML
+    /// The constant `kappa` of the k-class estimator that was used: for `estimator="liml"` the LIML
     /// value (with Fuller's modification, the modified one) and for `estimator="kclass"`
     /// the given `kappa`. `None` for `estimator="2sls"` and `"gmm"`.
     #[pyo3(get)]

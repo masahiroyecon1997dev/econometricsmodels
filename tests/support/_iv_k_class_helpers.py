@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from _assertions import assert_p_value_close, assert_same_keys
 from econometricsmodels import IV, IVOptions, IVResults
 
 from benchmark.iv.k_class_cases import (
@@ -41,3 +42,22 @@ def k_class_fit(case: KClassCase, estimator: str, cov_type: str) -> IVResults:
         instruments=case.instruments,
         options=k_class_options(case, estimator, cov_type),
     ).fit()
+
+
+def assert_k_class_p_values_close(
+    ours: dict[str, float],
+    ref: dict[str, float],
+    label: str,
+    *,
+    rtol: float,
+) -> None:
+    """係数のp値を裾まで相対誤差で比べる。参照値が0（倍精度の下限を下回る）の係数は、
+    こちらも下限付近であることを確かめる。"""
+    assert_same_keys(ours, ref, label)
+    for name, expected in ref.items():
+        if expected == 0.0:
+            assert ours[name] < 1e-300, f"{label}/{name}: {ours[name]!r}"
+        else:
+            assert_p_value_close(
+                ours[name], expected, f"{label}/{name}", rtol=rtol
+            )

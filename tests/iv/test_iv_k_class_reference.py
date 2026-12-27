@@ -21,7 +21,7 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR
 from _fixture_cov import load_fixtures_with_cov
-from _iv_k_class_helpers import k_class_fit
+from _iv_k_class_helpers import assert_k_class_p_values_close, k_class_fit
 from _tolerances import TOLERANCES
 
 from benchmark.iv.k_class_cases import K_CLASS_CASES
@@ -59,7 +59,14 @@ def test_matches_linearmodels(fixtures, name, estimator, cov_type):
     label = f"{name}/{estimator}/{cov_type}"
     res = k_class_fit(K_CLASS_CASES[name], estimator, cov_type)
 
-    assert_inference_close(res, ref, label, rtol=RTOL, atol=ATOL)
+    assert_inference_close(
+        res,
+        ref,
+        label,
+        rtol=RTOL,
+        atol=ATOL,
+        p_value_check=partial(assert_k_class_p_values_close, rtol=RTOL),
+    )
     assert_cov_params_close(
         res.cov_params, ref["cov_params"], label, rtol=RTOL
     )

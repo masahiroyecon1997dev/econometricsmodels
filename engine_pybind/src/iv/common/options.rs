@@ -42,18 +42,19 @@ pub struct IVOptions {
     #[pyo3(get)]
     pub estimator: String,
 
-    /// The k of the k-class estimator, a finite number of at least 0: 0 gives the OLS
-    /// coefficients and 1 the 2SLS coefficients. Required with `estimator="kclass"`;
+    /// The constant `kappa` of the k-class estimator, a finite number of at least 0: 0 gives
+    /// the OLS coefficients and 1 the 2SLS coefficients. Required with `estimator="kclass"`;
     /// specifying it with any other estimator raises `ValidationError`. The robust,
     /// cluster and HAC standard errors are built for `kappa` close to 1, so at
     /// `kappa=0` they do not equal those of OLS.
     #[pyo3(get)]
     pub kappa: Option<f64>,
 
-    /// Fuller's modification of LIML, a positive finite number (1 and 4 are the usual
-    /// choices): the k used is the LIML one minus `fuller_alpha / (n - l)`, where `l` is the
-    /// number of exogenous variables and excluded instruments, including the constant.
-    /// `None` (default) is plain LIML. Specifying it with any estimator other than "liml"
+    /// Fuller's modification of LIML, a positive finite number (1 and 4 are the usual choices): the
+    /// `kappa` used is the LIML value minus `fuller_alpha / (n - l)`, where `n` is the number of
+    /// observations and `l` the number of exogenous variables and excluded instruments, including
+    /// the constant. A value so large that `kappa` would be negative raises `ComputationError` at
+    /// `fit()`. `None` (default) is plain LIML. Specifying it with any estimator other than "liml"
     /// raises `ValidationError`.
     #[pyo3(get)]
     pub fuller_alpha: Option<f64>,
@@ -70,14 +71,14 @@ pub struct IVOptions {
     #[pyo3(get)]
     pub include_intercept: bool,
 
-    /// Column name of an analytic weight (the error variance is proportional to
-    /// `1 / weight`), as in `WLS`: the fit is the 2SLS of the data multiplied by the square
-    /// root of the weight, including the intercept. Every weight must be finite and strictly
-    /// positive, and the column must differ from `y`; it may also be one of `x_exog`,
-    /// `x_endog` or `instruments`. Weights are not normalized, and multiplying all of them
-    /// by a constant changes no result. `residuals` stay on the original scale, and
-    /// `first_stage()` returns `WLSResults` instead of `OLSResults`. Every estimator except
-    /// "gmm" supports it; specifying it with `estimator="gmm"` raises `ValidationError`.
+    /// Column name of an analytic weight (the error variance is proportional to `1 / weight`), as
+    /// in `WLS`: the chosen estimator is applied to the data multiplied by the square root of the
+    /// weight, including the intercept. Every weight must be finite and strictly positive, and the
+    /// column must differ from `y`; it may also be one of `x_exog`, `x_endog` or `instruments`.
+    /// Weights are not normalized, and multiplying all of them by a constant changes no result.
+    /// `residuals` stay on the original scale, and `first_stage()` returns `WLSResults` instead of
+    /// `OLSResults`. Every estimator except "gmm" supports it; specifying it with `estimator="gmm"`
+    /// raises `ValidationError`.
     #[pyo3(get)]
     pub weight: Option<String>,
 

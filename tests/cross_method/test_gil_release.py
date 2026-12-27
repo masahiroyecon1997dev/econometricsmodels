@@ -43,6 +43,7 @@ from econometricsmodels import (
     RE,
     WLS,
     FEIVOptions,
+    IVOptions,
     Logit,
     MultinomialLogit,
     OrderedLogit,
@@ -106,6 +107,7 @@ ROWS = {
     "OrderedLogit": 30_000,
     "OrderedProbit": 30_000,
     "IV": 200_000,
+    "IV.fit_liml": 200_000,
     "FE": 600_000,
     "FEIV": 160_000,
     "FEIV.fit_gmm": 120_000,
@@ -224,6 +226,17 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     "FEIV.kleibergen_paap": _post_case("FEIV", lambda r: r.kleibergen_paap()),
     "FEIV.effective_f": _post_case("FEIV", lambda r: r.effective_f()),
     "FEIV.fixed_effects": _post_case("FEIV", lambda r: r.fixed_effects()),
+    # k-classは第二段階の解き方と`kappa`の固有値計算が2SLSと別の経路。
+    "IV.fit_liml": _fit_case(
+        lambda d: IV(
+            d,
+            y="y",
+            x_exog=X_NAMES,
+            x_endog=["endog"],
+            instruments=["z1", "z2"],
+            options=IVOptions(estimator="liml"),
+        ).fit()
+    ),
     "FEIV.fit_gmm": _fit_case(_fe_iv_gmm_fit),
     "FEIV.c_stat": lambda data: partial(
         _fe_iv_gmm_fit(data).c_stat, variables=["endog"]

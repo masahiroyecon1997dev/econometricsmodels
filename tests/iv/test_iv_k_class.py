@@ -197,28 +197,35 @@ def test_liml_coefficients_equal_cue_with_the_classical_weight(data):
 # ── HC2・HC3（参照実装が無い） ────────────────────────────────────────
 
 
+@pytest.mark.parametrize("weighted", [False, True], ids=["", "weighted"])
 @pytest.mark.parametrize("cov_type", ["hc2", "hc3"])
 @pytest.mark.parametrize(
     "base", [_LIML, _FULLER, _KCLASS], ids=["liml", "fuller", "kclass"]
 )
 def test_hc2_and_hc3_match_an_independent_numpy_computation(
-    data, base, cov_type
+    data, base, cov_type, weighted
 ):
-    """レバレッジは第二段階の射影行列`X̂(X̂'X̂)⁻¹X̂'`の対角、breadはk-classの`H⁻¹`。"""
-    res = our_fit(data, options=_options(base, cov_type))
+    """レバレッジは第二段階の射影行列`X̂(X̂'X̂)⁻¹X̂'`の対角、breadはk-classの`H⁻¹`。
+    重みは全ての列（定数項を含む）に`√w`を掛けた同じ計算。"""
     n = data.height
+    weights = 1.0 + (np.arange(n) % 4) if weighted else np.ones(n)
+    kwargs = {"weight": "w"} if weighted else {}
+    res = our_fit(
+        data.with_columns(pl.Series("w", weights)),
+        options=_options(base, cov_type, **kwargs),
+    )
+    root = np.sqrt(weights)[:, None]
     ones = np.ones(n)
-    x = np.column_stack([ones, data["x1"], data["endog1"]])
-    z = np.column_stack([ones, data["x1"], data["z1"], data["z2"]])
-    y = data["y"].to_numpy()
+    x = root * np.column_stack([ones, data["x1"], data["endog1"]])
+    z = root * np.column_stack([ones, data["x1"], data["z1"], data["z2"]])
+    y = root[:, 0] * data["y"].to_numpy()
     x_hat = z @ np.linalg.lstsq(z, x, rcond=None)[0]
     first_stage_residuals = x - x_hat
     h = x_hat.T @ x_hat - (res.kappa - 1.0) * (
         first_stage_residuals.T @ first_stage_residuals
     )
-    e = y - x @ np.linalg.solve(
-        h, (x - res.kappa * first_stage_residuals).T @ y
-    )
+    beta = np.linalg.solve(h, (x - res.kappa * first_stage_residuals).T @ y)
+    e = y - x @ beta
     leverage = np.einsum(
         "ij,ij->i", x_hat @ np.linalg.inv(x_hat.T @ x_hat), x_hat
     )
@@ -228,9 +235,21 @@ def test_hc2_and_hc3_match_an_independent_numpy_computation(
 
     names = ["const", "x1", "endog1"]
     _assert_dict_close(
+        res.params, dict(zip(names, beta, strict=True)), f"{cov_type}/params"
+    )
+    _assert_dict_close(
         res.std_errors,
         dict(zip(names, np.sqrt(np.diag(cov)), strict=True)),
         f"{cov_type}/std_errors",
+    )
+    assert_cov_params_close(
+        res.cov_params,
+        {
+            row: dict(zip(names, map(float, values), strict=True))
+            for row, values in zip(names, cov, strict=True)
+        },
+        cov_type,
+        rtol=_TOL["rtol"],
     )
 
 
@@ -383,6 +402,21 @@ def test_kappa_that_makes_the_matrix_indefinite_is_rejected(data):
         our_fit(data, options=IVOptions(estimator="kclass", kappa=1e6))
 
 
+def test_fuller_alpha_that_makes_kappa_negative_is_rejected(data):
+    with raises_error(
+        ErrorCode.FULLER_ALPHA_TOO_LARGE_FOR_DATA, value=1e6
+    ) as info:
+        our_fit(data, options=IVOptions(estimator="liml", fuller_alpha=1e6))
+    upper = info.value.params["upper"]
+
+    # 上限ちょうどは受け付け、kappaは0（丸め誤差の範囲）になる。
+    options = IVOptions(estimator="liml", fuller_alpha=upper)
+    assert 0.0 <= our_fit(data, options=options).kappa < 1e-12
+    with raises_error(ErrorCode.FULLER_ALPHA_TOO_LARGE_FOR_DATA):
+        options = IVOptions(estimator="liml", fuller_alpha=upper * 1.001)
+        our_fit(data, options=options)
+
+
 @pytest.mark.parametrize(
     "base", [_LIML, _FULLER, _KCLASS], ids=["liml", "fuller", "kclass"]
 )
@@ -431,17 +465,31 @@ def test_endogenous_variable_that_the_instruments_predict_exactly_is_rejected(
         our_fit(frame, x_endog=["exact"], options=IVOptions(**base))
 
 
-def test_outcome_nearly_exact_in_the_regressors_has_no_liml_kappa(data):
-    """`M_X1 [y, x_endog]`の列を揃えた条件数が上限を超える。"""
-    frame = data.with_columns(
+def _nearly_exact_outcome(data: pl.DataFrame, scale: float) -> pl.DataFrame:
+    return data.with_columns(
         (
             1.0
             + pl.col("x1")
             + 2.0 * pl.col("endog1")
-            + 1e-9 * pl.col("z2") * pl.col("z2")
+            + scale * pl.col("z2") * pl.col("z2")
         ).alias("y")
     )
 
+
+def test_outcome_exact_up_to_rounding_is_a_perfect_fit(data):
+    """残差が丸め誤差の範囲なら、2SLSと同じ`PERFECT_FIT`。"""
+    frame = _nearly_exact_outcome(data, 1e-9)
+
+    for base in (_LIML, {"estimator": "2sls"}):
+        with raises_error(ErrorCode.PERFECT_FIT):
+            our_fit(frame, options=IVOptions(**base))
+
+
+def test_outcome_nearly_exact_in_the_regressors_has_no_liml_kappa(data):
+    """`M_X1 [y, x_endog]`の列を揃えた条件数が上限を超える。2SLSは推定できる。"""
+    frame = _nearly_exact_outcome(data, 5e-8)
+
+    our_fit(frame)
     with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR, matrix="K_CLASS_MOMENT"):
         our_fit(frame, options=IVOptions(**_LIML))
 

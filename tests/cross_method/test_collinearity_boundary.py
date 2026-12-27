@@ -85,6 +85,22 @@ _FITTERS: dict[str, Callable[[pl.DataFrame], object]] = {
         ["z1", "z2", "z3"],
         options=IVOptions(estimator="gmm"),
     ).fit(),
+    "iv_liml": lambda df: IV(
+        df,
+        "y",
+        ["a", "b"],
+        ["d"],
+        ["z1", "z2", "z3"],
+        options=IVOptions(estimator="liml"),
+    ).fit(),
+    "iv_kclass": lambda df: IV(
+        df,
+        "y",
+        ["a", "b"],
+        ["d"],
+        ["z1", "z2", "z3"],
+        options=IVOptions(estimator="kclass", kappa=0.5),
+    ).fit(),
     "fe": lambda df: FE(
         df,
         "y",
@@ -272,8 +288,13 @@ def _instrument_data(eps: float, which: str) -> pl.DataFrame:
 
 
 def _fit_iv_side(method: str, df: pl.DataFrame, endog: list[str]) -> object:
-    if method == "iv":
-        return IV(df, "y", ["a"], endog, ["z1", "z2", "z3"]).fit()
+    if method in ("iv", "iv_liml"):
+        options = IVOptions(
+            estimator="liml" if method == "iv_liml" else "2sls"
+        )
+        return IV(
+            df, "y", ["a"], endog, ["z1", "z2", "z3"], options=options
+        ).fit()
     return FEIV(
         df,
         y="y",
@@ -284,7 +305,7 @@ def _fit_iv_side(method: str, df: pl.DataFrame, endog: list[str]) -> object:
     ).fit()
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("which", ["zz", "za"])
 @pytest.mark.parametrize("eps", _INSIDE)
 def test_almost_collinear_instruments_inside_the_limit_are_estimated(
@@ -293,7 +314,7 @@ def test_almost_collinear_instruments_inside_the_limit_are_estimated(
     _fit_iv_side(method, _instrument_data(eps, which), ["d1"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("which", ["zz", "za"])
 @pytest.mark.parametrize("eps", _OUTSIDE)
 def test_almost_collinear_instruments_outside_the_limit_stop_in_the_first_stage(
@@ -307,7 +328,7 @@ def test_almost_collinear_instruments_outside_the_limit_stop_in_the_first_stage(
         _fit_iv_side(method, _instrument_data(eps, which), ["d1"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("which", ["zz", "za"])
 def test_instruments_far_beyond_the_limit_raise_a_first_stage_design_error(
     method, which
@@ -324,7 +345,7 @@ def test_instruments_far_beyond_the_limit_raise_a_first_stage_design_error(
         _fit_iv_side(method, _instrument_data(1e-13, which), ["d1"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("eps", [1e-5, 1e-6])
 def test_almost_collinear_fitted_endogenous_regressors_are_estimated(
     method, eps
@@ -332,7 +353,7 @@ def test_almost_collinear_fitted_endogenous_regressors_are_estimated(
     _fit_iv_side(method, _instrument_data(eps, "dd"), ["d1", "d2"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("eps", [1e-8, 1e-10])
 def test_almost_collinear_fitted_endogenous_regressors_stop_in_the_second_stage(
     method, eps
@@ -347,7 +368,7 @@ def test_almost_collinear_fitted_endogenous_regressors_stop_in_the_second_stage(
         _fit_iv_side(method, _instrument_data(eps, "dd"), ["d1", "d2"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 def test_fitted_endogenous_regressors_far_beyond_the_limit_stop_in_the_second_stage(
     method,
 ):

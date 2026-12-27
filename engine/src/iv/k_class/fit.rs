@@ -19,7 +19,6 @@ use crate::shared::large_df::StudentT;
 use crate::shared::orthonormal::OrthonormalDesign;
 use crate::shared::validation::validate_has_regressors;
 use crate::shared::wald::{name_unit_leverage_cause, wald_f_test};
-use faer::Mat;
 
 /// [`KClassEstimator::fit`]の本体。契約（エラー条件を含む）は`fit`のdocコメント参照。
 pub(super) fn fit_k_class(
@@ -56,23 +55,26 @@ pub(super) fn fit_k_class(
         KClassSpec::Fuller { alpha } => {
             // `n > l`は`validate_iv_fit_inputs`が検証済み。
             let l = input.k_exog() + input.k_instruments();
-            liml_kappa(&input, &first_stage_residuals)? - alpha / ((n - l) as f64)
+            let liml = liml_kappa(&input, &first_stage_residuals)?;
+            // κが負になる`alpha`は弾く（指定のκが0以上であることと揃える）。
+            let upper = liml * ((n - l) as f64);
+            if alpha > upper {
+                return Err(IvError::FullerAlphaTooLarge { alpha, upper });
+            }
+            // `alpha == upper`の丸め誤差で負にならないようにする。
+            (liml - alpha / ((n - l) as f64)).max(0.0)
         }
         KClassSpec::Fixed { kappa } => kappa,
     };
 
-    // `V = M_Z X`。外生変数の列は0で、内生変数の列は第一段階の残差。
-    let k_exog = input.k_exog();
-    let v = Mat::from_fn(n, k, |i, j| {
-        if j < k_exog {
-            0.0
-        } else {
-            first_stage_residuals[j - k_exog][i]
-        }
-    });
     let x_structural = hcat(input.x_exog(), input.x_endog());
-    let solution = solve_k_class(&design, &v, &x_structural, input.y(), kappa);
-    drop(v);
+    let solution = solve_k_class(
+        &design,
+        &first_stage_residuals,
+        &x_structural,
+        input.y(),
+        kappa,
+    );
     drop(x_structural);
     let KClassSolution {
         params: beta,

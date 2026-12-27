@@ -8,6 +8,7 @@
 use super::*;
 use crate::iv::common::IvEstimate;
 use crate::shared::group_codes::GroupCodes;
+use faer::Mat;
 
 mod basic;
 mod proptests;

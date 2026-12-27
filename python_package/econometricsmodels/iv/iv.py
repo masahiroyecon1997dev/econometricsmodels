@@ -142,8 +142,9 @@ class IV:
                 computation (e.g. a singular first- or second-stage
                 design matrix, a perfect fit of the structural
                 equation or of a first stage: residuals zero up to
-                rounding, or a `kappa` so large that the k-class matrix
-                is not positive definite). A subclass of
+                rounding, a `kappa` so large that the k-class matrix
+                is not positive definite, or a `fuller_alpha` so large that
+                `kappa` would be negative). A subclass of
                 `RuntimeError`.
         """
         raw = _lib.fit_iv(
@@ -412,12 +413,14 @@ class IVResults:
 
     @property
     def kappa(self) -> float | None:
-        """The k of the k-class estimator that was used.
+        """The constant `kappa` of the k-class estimator that was used.
 
-        For `estimator="liml"` the LIML value, the smallest eigenvalue
-        described in the Definitions page, which is at least 1; with
-        `fuller_alpha` the modified value `LIML k - fuller_alpha / (n - l)`.
-        For `estimator="kclass"` the given `kappa`. `None` for
+        For `estimator="liml"` the LIML value, which is at least 1; with
+        `fuller_alpha`, that value minus `fuller_alpha / (n - l)`, where
+        `n` is the number of observations and `l` the number of exogenous
+        variables (including the constant) and excluded instruments. The
+        LIML value is defined in Definitions: IV. For
+        `estimator="kclass"` the given `kappa`. `None` for
         `estimator="2sls"` and `"gmm"`.
         """
         return self._raw.kappa
@@ -550,9 +553,9 @@ class IVResults:
         the same value, because the weight matrix has no small-sample
         or leverage correction, as with `gmm_weight_type="robust"`.
         With `estimator="gmm"` it is the Hansen J statistic of the fit.
-        With `estimator="liml"` the two 2SLS statistics are computed
-        from the residuals of the LIML (or Fuller) estimate, and with
-        `estimator="kclass"` it is always `None`.
+        With `estimator="liml"` it follows `cov_type` in the same way as
+        for 2SLS, with the residuals of the LIML (or Fuller) estimate, and
+        with `estimator="kclass"` it is always `None`.
 
         `None` when just identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). It is also `None` for

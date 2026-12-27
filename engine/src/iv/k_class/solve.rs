@@ -7,7 +7,7 @@ use crate::shared::least_squares::residual_sum_of_squares;
 use crate::shared::linear_algebra::forward_substitute;
 use crate::shared::orthonormal::OrthonormalDesign;
 use faer::prelude::Solve;
-use faer::{Mat, Side};
+use faer::{ColRef, Mat, Side};
 
 /// [`solve_k_class`]の結果。
 pub(super) struct KClassSolution {
@@ -25,11 +25,12 @@ pub(super) struct KClassSolution {
 
 /// k-classの解。`H̃`が数値的に正定値でなければ`None`。
 ///
-/// `design`は`X̂`のQR（呼び出し側が`new_checked`で作る）、`v`は`M_Z X`（n×k。外生変数の列は0）、
-/// `x`は`[x_exog, x_endog]`。
+/// `design`は`X̂`のQR（呼び出し側が`new_checked`で作る）、`endog_residuals`は内生変数ごとの第一段階の
+/// OLS残差、`x`は`[x_exog, x_endog]`。`V = M_Z X`は外生変数の列が0で内生変数の列が`endog_residuals`
+/// なので、n×kの行列は作らずに`V'V`・`V'y`を求める。
 pub(super) fn solve_k_class(
     design: &OrthonormalDesign,
-    v: &Mat<f64>,
+    endog_residuals: &[Vec<f64>],
     x: &Mat<f64>,
     y: &Mat<f64>,
     kappa: f64,
@@ -38,7 +39,15 @@ pub(super) fn solve_k_class(
     let shift = kappa - 1.0;
     // `R'`（下三角）。`R⁻ᵀa`は前進代入。
     let lower = design.r_factor().transpose();
-    let vtv = v.transpose() * v;
+    let k_exog = k - endog_residuals.len();
+    let v_column = |j: usize| {
+        j.checked_sub(k_exog)
+            .map(|endog| ColRef::from_slice(endog_residuals[endog].as_slice()))
+    };
+    let vtv = Mat::from_fn(k, k, |i, j| match (v_column(i), v_column(j)) {
+        (Some(a), Some(b)) => a.transpose() * b,
+        _ => 0.0,
+    });
     let half = forward_substitute(lower, &vtv);
     let g = forward_substitute(lower, &half.transpose().to_owned());
     let h = Mat::from_fn(k, k, |i, j| {
@@ -58,7 +67,9 @@ pub(super) fn solve_k_class(
     }
     let h_inverse = h.llt(Side::Lower).ok()?.solve(Mat::<f64>::identity(k, k));
 
-    let vty = v.transpose() * y;
+    let vty = Mat::from_fn(k, 1, |i, _| {
+        v_column(i).map_or(0.0, |a| a.transpose() * y.col(0))
+    });
     let adjustment = forward_substitute(lower, &vty);
     let coordinates_2sls = design.coordinates(y);
     let rhs = Mat::from_fn(k, 1, |i, _| {

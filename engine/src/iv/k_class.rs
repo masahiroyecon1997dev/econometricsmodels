@@ -10,7 +10,8 @@
 //!
 //! （`X̂ = P_Z X`、`V = M_Z X`）。`κ = 0`はOLS、`κ = 1`は2SLS。LIMLの`κ`は`W = [y, x_endog]`の
 //! `det(W'M_X1 W − κ W'M_Z W) = 0`の最小の根（`M_X1`は外生変数の残差化。`k_class/kappa.rs`）で、
-//! Fuller修正は`κ_LIML − α/(n − l)`（`l`は`Z`の列数）。
+//! Fuller修正は`κ_LIML − α/(n − l)`（`l`は`Z`の列数）。修正後の`κ`が負になる`α`はエラーにする
+//! （指定する`κ`が0以上であることと揃える。負の`κ`は標準誤差が0に近づく結果を返す）。
 //!
 //! ## 標準誤差
 //!
@@ -86,6 +87,7 @@ impl KClassEstimator {
     /// - 第一段階回帰が失敗: `IvError::FirstStageFailed`
     /// - `X̂`が特異: `IvError::SecondStageFailed`
     /// - 構造残差が丸め誤差の範囲で0: `CommonError::PerfectFit`
+    /// - Fullerの`alpha`が大きく、修正後のκが負になる: `IvError::FullerAlphaTooLarge`
     /// - 指定した`kappa`が大きく`H`が正定値でない: `IvError::KappaTooLarge`
     /// - それ以外で`H`が数値的にほぼ特異: `CommonError::NearSingularMatrix`
     /// - `cov_type`起因のエラーは2SLSと同じ

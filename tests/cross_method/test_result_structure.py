@@ -181,6 +181,18 @@ CASES = [
         "y",
         ("const", "x2", "x1"),
     ),
+    Case(
+        "iv_liml",
+        _fit(IV, _IV_ARGS, IVOptions(estimator="liml")),
+        "y",
+        ("const", "x2", "x1"),
+    ),
+    Case(
+        "iv_kclass",
+        _fit(IV, _IV_ARGS, IVOptions(estimator="kclass", kappa=0.5)),
+        "y",
+        ("const", "x2", "x1"),
+    ),
     # 固定効果が切片を吸収するので`const`は無い。
     Case("fe", _fit(FE, _PANEL_ARGS), "y", ("x1", "x2")),
     Case("feiv", _fit(FEIV, _FE_IV_ARGS), "y", ("x2", "x1")),

@@ -21,6 +21,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _cross_method_helpers import IV_ESTIMATOR_OPTIONS
 from _errors import raises_error
 from econometricsmodels import (
     FE,
@@ -123,8 +124,7 @@ def _fit(model: str, cov_type: str, unit: float) -> object:
                 cov_type=cov_type, **SINGLE_OPTIONS.get(cov_type, {})
             ),
         ).fit()
-    if model in ("IV-2SLS", "IV-GMM"):
-        estimator = "gmm" if model == "IV-GMM" else "2sls"
+    if model.startswith("IV-"):
         return IV(
             _single_equation_data(unit),
             y="y",
@@ -133,7 +133,7 @@ def _fit(model: str, cov_type: str, unit: float) -> object:
             instruments=["z"],
             options=IVOptions(
                 cov_type=cov_type,
-                estimator=estimator,
+                **IV_ESTIMATOR_OPTIONS[model.removeprefix("IV-").lower()],
                 **SINGLE_OPTIONS.get(cov_type, {}),
             ),
         ).fit()
@@ -195,6 +195,8 @@ MODELS = [
     "WLS",
     "IV-2SLS",
     "IV-GMM",
+    "IV-LIML",
+    "IV-KCLASS",
     "FE",
     "RE",
     "FEIV-2SLS",
@@ -208,6 +210,8 @@ EXPECTED_STAGE = {
     "WLS": None,
     "IV-2SLS": "FIRST_STAGE",
     "IV-GMM": "FIRST_STAGE",
+    "IV-LIML": "FIRST_STAGE",
+    "IV-KCLASS": "FIRST_STAGE",
     "FE": None,
     "RE": "HAUSMAN_REGRESSION",
     "FEIV-2SLS": "FIRST_STAGE",
@@ -237,6 +241,8 @@ def test_hc2_and_hc3_report_the_unit_leverage_observation_in_every_method(
         ("WLS", 1, DUMMY_ROW),
         ("IV-2SLS", 1, DUMMY_ROW),
         ("IV-GMM", 1, DUMMY_ROW),
+        ("IV-LIML", 1, DUMMY_ROW),
+        ("IV-KCLASS", 1, DUMMY_ROW),
         # `T_i = 2`の個体0の2行（`x2`が個体内で変わるのはこの個体だけ）。
         ("FE", SHORT_ENTITY_PERIODS, 0),
         ("RE", SHORT_ENTITY_PERIODS, 0),
@@ -325,7 +331,9 @@ def test_two_way_effects_report_a_single_row_dummy(cov_type: str) -> None:
         ).fit()
 
 
-@pytest.mark.parametrize("model", ["OLS", "WLS", "IV-2SLS", "IV-GMM"])
+@pytest.mark.parametrize(
+    "model", ["OLS", "WLS", "IV-2SLS", "IV-GMM", "IV-LIML", "IV-KCLASS"]
+)
 @pytest.mark.parametrize(
     "cov_type", ["classical", "hc0", "hc1", "hac", "cluster"]
 )

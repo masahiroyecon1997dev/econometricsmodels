@@ -137,6 +137,24 @@ CASES = {
         ).fit(),
         _WALD,
     ),
+    "iv_liml": (
+        lambda d: IV(
+            d,
+            y="iv_y",
+            **_IV_COLUMNS,
+            options=IVOptions(estimator="liml"),
+        ).fit(),
+        (*_WALD, *_WU_HAUSMAN),
+    ),
+    "iv_kclass": (
+        lambda d: IV(
+            d,
+            y="iv_y",
+            **_IV_COLUMNS,
+            options=IVOptions(estimator="kclass", kappa=0.5),
+        ).fit(),
+        (*_WALD, *_WU_HAUSMAN),
+    ),
     "fe_iv": (
         lambda d: FEIV(d, y="iv_y", **_IV_COLUMNS, effects=["entity"]).fit(),
         (*_WALD, *_WU_HAUSMAN),

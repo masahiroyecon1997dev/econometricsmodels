@@ -73,6 +73,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.KAPPA_REQUIRED,
         ErrorCode.KAPPA_OUT_OF_RANGE,
         ErrorCode.FULLER_ALPHA_NOT_POSITIVE_FINITE,
+        ErrorCode.FULLER_ALPHA_TOO_LARGE_FOR_DATA,
         ErrorCode.KAPPA_TOO_LARGE_FOR_DATA,
         ErrorCode.HAC_TIME_REQUIRED,
         ErrorCode.DK_TIME_REQUIRED,

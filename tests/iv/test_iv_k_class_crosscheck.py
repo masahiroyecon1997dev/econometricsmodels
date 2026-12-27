@@ -18,7 +18,7 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR
 from _fixture_cov import load_fixtures_with_cov
-from _iv_k_class_helpers import k_class_fit
+from _iv_k_class_helpers import assert_k_class_p_values_close, k_class_fit
 from _tolerances import TOLERANCES
 
 from benchmark.iv.k_class_cases import K_CLASS_CASES
@@ -80,9 +80,12 @@ def test_matches_ivreg2r(fixtures, name, estimator, cov_type):
         _assert_dict_close(
             res.test_stats, ref["test_stats"], f"{label}/test_stats"
         )
-        # ivreg2rの係数のp値は裾が0に丸まるので、絶対誤差の下限つきで比べる
-        # （裾の相対比較は主リファレンスとの照合が担う）。
-        _assert_dict_close(res.p_values, ref["p_values"], f"{label}/p_values")
+        assert_k_class_p_values_close(
+            res.p_values,
+            ref["p_values"],
+            f"{label}/p_values",
+            rtol=RTOL,
+        )
         for bound, side in enumerate(("conf_lower", "conf_upper")):
             _assert_dict_close(
                 {k: v[bound] for k, v in res.conf_int.items()},

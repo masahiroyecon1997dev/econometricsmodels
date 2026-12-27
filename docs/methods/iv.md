@@ -21,7 +21,7 @@ With `weight` (every estimator except `"gmm"`), the weights \(w_i > 0\) are **an
 - \(R^2\) and the adjusted \(R^2\) use the weighted total sum of squares \(\sum_i w_i (y_i - \bar y_w)^2\), where \(\bar y_w\) is the weighted mean, centered when there is a constant.
 - `first_stage()` returns a [`WLSResults`](../api/wls.md) per endogenous variable (the first stage is the WLS regression with the same weight).
 - `c_stat()` is not available for a weighted fit, and `estimator="gmm"` does not accept `weight`.
-- With `"liml"` and `"kclass"` the \(n\) in Fuller's modification is the number of observations, not the sum of the weights.
+- In Fuller's modification (`fuller_alpha`), \(n\) is the number of observations, not the sum of the weights.
 
 ## Estimators: `estimator`
 
@@ -96,14 +96,14 @@ With \(M_Z = I - P_Z\), the **k-class** estimator with constant \(\kappa\) is
 where \(\hat X = P_Z X\) and \(V = M_Z X\) holds the first-stage residuals (its columns for \(X_1\) are zero). \(\kappa = 0\) gives the OLS coefficients and \(\kappa = 1\) the 2SLS ones. `kappa` in the results is the \(\kappa\) that was used.
 
 - **`"kclass"`** takes \(\kappa\) from `kappa`, a finite number of at least 0. `fit()` raises an error if \(H\) is not positive definite, which can only happen with \(\kappa > 1\).
-- **`"liml"`** is limited-information maximum likelihood (Anderson and Rubin, 1949). With \(W = [y, X_2]\) and \(M_1\) the annihilator of \(X_1\),
+- **`"liml"`** is limited-information maximum likelihood (Anderson and Rubin, 1949). With \(Y = [y, X_2]\) and \(M_1 = I - X_1(X_1'X_1)^{-1}X_1'\) (the identity when there is no exogenous regressor),
 
 \[
-\kappa_{\mathrm{LIML}} = \lambda_{\min}\Big( (W'M_Z W)^{-1} (W'M_1 W) \Big) \ge 1 .
+\kappa_{\mathrm{LIML}} = \lambda_{\min}\Big( (Y'M_Z Y)^{-1} (Y'M_1 Y) \Big) \ge 1 .
 \]
 
-  Equivalently, it is the minimum over \(b\) of \((y - X_2 b)'M_1(y - X_2 b) / (y - X_2 b)'M_Z(y - X_2 b)\), which also defines it when \(W'M_Z W\) is singular, for example when an endogenous variable, an instrument and other regressors satisfy an exact linear identity. When the model is exactly identified, \(\kappa_{\mathrm{LIML}} = 1\) and the estimate is the 2SLS estimate.
-- **Fuller's modification** (`fuller_alpha`, Fuller 1977) uses \(\kappa = \kappa_{\mathrm{LIML}} - \alpha/(n - l)\), with \(\alpha > 0\). Unlike LIML, it has finite moments; \(\alpha = 1\) and \(\alpha = 4\) are the usual choices.
+  Equivalently, it is the minimum over \(b\) of \((y - X_2 b)'M_1(y - X_2 b) / (y - X_2 b)'M_Z(y - X_2 b)\), which also defines it when \(Y'M_Z Y\) is singular, for example when an endogenous variable, an instrument and other regressors satisfy an exact linear identity. When the model is exactly identified, \(\kappa_{\mathrm{LIML}} = 1\) and the estimate is the 2SLS estimate.
+- **Fuller's modification** (`fuller_alpha`, Fuller 1977) uses \(\kappa = \kappa_{\mathrm{LIML}} - \alpha/(n - l)\), with \(\alpha > 0\). Unlike LIML, it has finite moments; \(\alpha = 1\) and \(\alpha = 4\) are the usual choices. \(\kappa\) would be negative for \(\alpha > \kappa_{\mathrm{LIML}}(n - l)\), and `fit()` raises a `ComputationError` there; with the usual choices this can only happen in very small samples.
 
 With a classical weight, the CUE of the GMM estimator has the same coefficients as LIML; the standard errors and test distributions differ.
 
@@ -131,7 +131,7 @@ The small-sample factors use \(k\), the number of coefficients of the structural
 `"classical"` is \(\hat\sigma^2 H^{-1}\), with \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/(n-k)\). Every other option is \(H^{-1}\hat S H^{-1}\), where \(\hat S\) is the middle term of the 2SLS table above: the scores are \(\hat x_i\hat\varepsilon_i\), with \(\hat X = P_Z X\) and the structural residuals of the estimate, and the leverage of `"hc2"` and `"hc3"` is that of 2SLS, \(\hat x_i'(\hat X'\hat X)^{-1}\hat x_i\). Only \(H\) differs from 2SLS.
 
 !!! note "The robust standard errors are built for \(\kappa\) close to 1"
-    The scores \(\hat x_i\hat\varepsilon_i\) are justified when \(\sqrt n(\kappa - 1) \to 0\), which holds for LIML and Fuller. A \(\kappa\) fixed away from 1 has no such justification. In particular, at \(\kappa = 0\) the coefficients and the classical standard errors equal those of OLS, but the robust, cluster and HAC standard errors do **not**: use [`OLS`](ols.md) for OLS.
+    The scores \(\hat x_i\hat\varepsilon_i\) are justified when \(\sqrt n(\kappa - 1) \to 0\), which holds for LIML, and for Fuller's modification when \(\alpha\) is small relative to \(n - l\). A \(\kappa\) fixed away from 1 has no such justification: when the regressors in `x_endog` are in fact endogenous, such a k-class estimator is not consistent for \(\beta\), so its standard errors (the classical ones included), tests and confidence intervals are not valid inference about \(\beta\). In particular, at \(\kappa = 0\) the coefficients and the classical standard errors equal those of OLS, but the robust, cluster and HAC standard errors do **not**: use [`OLS`](ols.md) for OLS.
 
 ### GMM
 
@@ -225,14 +225,14 @@ where \(\mathrm{SSR}_r\) is the residual sum of squares of the restricted regres
 
 ### Overidentification: `overid_statistic`
 
-Chi-squared with \(l - k\) degrees of freedom (`overid_df`); `None` when just identified, and in the cases listed in the last detail below. `overid_test` says which test the statistic is: `"sargan"` or `"hansen_j"`, as in the table. It names the formula, not the value, so `estimator="gmm"` is always `"hansen_j"`, even where the value equals the Sargan statistic (a classical weight, or `gmm_type="one_step"`). It is `None` exactly when `overid_statistic` is `None`.
+Chi-squared with \(l - k\) degrees of freedom (`overid_df`); `None` when just identified, with `estimator="kclass"`, and in the cases listed in the last detail below. `overid_test` says which test the statistic is: `"sargan"` or `"hansen_j"`, as in the table. It names the formula, not the value, so `estimator="gmm"` is always `"hansen_j"`, even where the value equals the Sargan statistic (a classical weight, or `gmm_type="one_step"`). It is `None` exactly when `overid_statistic` is `None`.
 
 | `estimator` | Statistic |
 |---|---|
 | `"2sls"`, `cov_type="classical"` | Sargan: \(\hat\varepsilon' Z (Z'Z)^{-1} Z'\hat\varepsilon / \hat\sigma^2\), with \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\). Assumes homoskedastic errors. |
 | `"2sls"`, any other `cov_type` | Hansen J with the weight matrix of the covariance, evaluated at the GMM estimate that uses this weight matrix (below). Robust to the heteroskedasticity, clustering or autocorrelation that `cov_type` allows for. |
 | `"gmm"` | Hansen J: \((Z'\hat\varepsilon)' S^{-1} (Z'\hat\varepsilon)\), with the weight matrix used for the point estimate, so it follows `gmm_weight_type`. |
-| `"liml"` | The two 2SLS statistics above, with the residuals of the LIML (or Fuller) estimate in place of the 2SLS residuals. |
+| `"liml"` | The two 2SLS statistics above, with the residuals of the LIML (or Fuller) estimate wherever the 2SLS residuals are used (the Sargan formula, or step 1 below). |
 | `"kclass"` | `None`: for an arbitrary \(\kappa\) the statistic has no chi-squared distribution. |
 
 For 2SLS with a `cov_type` other than `"classical"`, the statistic is computed in three steps.
@@ -328,17 +328,17 @@ with \(c = 1/\tau\) for `simplified_critical_values` and \(c = B_{\max}/\tau\) f
 
 With one excluded instrument the 2SLS estimator has no finite mean, and with two it has a finite mean but no finite variance (the moments of 2SLS exist up to the degree of overidentification; Kinal, 1980). A bias-based critical value then rests on the Nagar approximation alone and is a weaker guide. The values are still computed. Prefer `simplified_critical_values`, which are the more conservative set (with one excluded instrument the two sets are identical). Under a classical covariance with two excluded instruments the Nagar bias is zero, so `bias_bound` is 0 and `critical_values` take the same value for every \(\tau\).
 
-The critical values and `bias_bound` of `effective_f()` concern the bias of 2SLS, so they are `None` for `estimator="liml"` and `"kclass"`; the statistic is the same.
+The critical values and `bias_bound` of `effective_f()` concern the bias of 2SLS, so they are `None` for `estimator="liml"` and `"kclass"`; the statistic is the same. Montiel Olea and Pflueger also derive critical values for LIML, which this package does not include.
 
 #### When a diagnostic cannot be computed
 
-If no statistic can be computed for the data (for example the instruments are collinear with the exogenous regressors, or the covariance of the scores is singular), the method raises a `ComputationError` instead of returning a missing value. Some fields can still be `None` when the statistic itself is defined: one of the two Kleibergen-Paap statistics, the Stock-Yogo critical values outside the published tables, and the `critical_values` and `bias_bound` of `effective_f()`. In addition, `effective_f()` raises a `ValidationError` unless the model has exactly one endogenous variable and `alpha` is strictly between 0 and 1.
+If no statistic can be computed for the data (for example the instruments are collinear with the exogenous regressors, or the covariance of the scores is singular), the method raises a `ComputationError` instead of returning a missing value. Some fields can still be `None` when the statistic itself is defined: one of the two Kleibergen-Paap statistics, the Stock-Yogo critical values outside the published tables, and the `critical_values` and `bias_bound` of `effective_f()`. With `estimator="liml"` or `"kclass"`, all critical values of `cragg_donald()` and `effective_f()`, and `bias_bound`, are `None`. In addition, `effective_f()` raises a `ValidationError` unless the model has exactly one endogenous variable and `alpha` is strictly between 0 and 1.
 
 References: Kinal (1980), "The existence of moments of k-class estimators", Econometrica 48; Cragg and Donald (1993), "Testing identifiability and specification in instrumental variable models", Econometric Theory 9; Stock and Yogo (2005), "Testing for weak instruments in linear IV regression", in Andrews and Stock (eds.), *Identification and Inference for Econometric Models*, Cambridge University Press (the tables are transcribed from the working-paper version, NBER Technical Working Paper 284, <https://www.nber.org/papers/t0284>); Kleibergen and Paap (2006), "Generalized reduced rank tests using the singular value decomposition", Journal of Econometrics 133; Montiel Olea and Pflueger (2013), "A robust test for weak instruments", Journal of Business & Economic Statistics 31.
 
 ### Exogeneity and instrument validity, post-estimation: `c_stat()`
 
-`c_stat()` is a method, not a field: it is never computed by `fit()`. It re-reads the variables from the copy of the data kept at `fit()` and works for every estimator. It tests the validity of a set \(\mathcal{T}\) of moment conditions with the C statistic, also called the difference-in-Hansen or GMM distance test (Eichenbaum, Hansen and Singleton, 1988). The null hypothesis is that all moment conditions in \(\mathcal{T}\) are valid: the endogenous variables in `variables` are exogenous, and the excluded instruments in `instruments` are uncorrelated with the error. Either list may be given, or both. The test is conditional: the moment conditions that remain in \(Z_c\) below (the exogenous regressors and the excluded instruments that are not tested) are maintained as valid, so a rejection points to the tested moment conditions only if the remaining ones are valid. With only `variables` it plays the role of the Wu-Hausman test for a GMM fit, which has none; with only `instruments` it tests a subset of the instruments that the overall Hansen J or Sargan statistic of `fit()` tests jointly.
+`c_stat()` is a method, not a field: it is never computed by `fit()`. It re-reads the variables from the copy of the data kept at `fit()` and works for every estimator. It tests the validity of a set \(\mathcal{T}\) of moment conditions with the C statistic, also called the difference-in-Hansen or GMM distance test (Eichenbaum, Hansen and Singleton, 1988). The null hypothesis is that all moment conditions in \(\mathcal{T}\) are valid: the endogenous variables in `variables` are exogenous, and the excluded instruments in `instruments` are uncorrelated with the error. Either list may be given, or both. The test is conditional: the moment conditions that remain in \(Z_c\) below (the exogenous regressors and the excluded instruments that are not tested) are maintained as valid, so a rejection points to the tested moment conditions only if the remaining ones are valid. With only `variables` it is an alternative to the Wu-Hausman test that is based on a GMM weight matrix; with only `instruments` it tests a subset of the instruments that the overall Hansen J or Sargan statistic of `fit()` tests jointly.
 
 With \(X_1\) the exogenous regressors (the constant included, \(k_1\) columns), \(X_{2B}\) the \(k_{2B}\) tested endogenous variables and \(Z_2\) all \(m\) excluded instruments, the model is estimated by two-step GMM twice, with the instruments
 

@@ -17,3 +17,11 @@ paths:
   - **cov軸**: 手法が対応する標準誤差を全て、固定のn（100,000）・k=5で測る（`PerfAdapter.cov_cases`）。clusterはクラスター数G（50 / n÷10）とクラスターの行の並び（random / sorted）の2×2で測る。パネル（FE/RE）のclusterは個体（`effects`の先頭の列）固定の1ケース。リファレンスに同等の標準誤差が無いもの（linearmodelsのHC2/HC3、statsmodels discrete modelの`opg`・`hc1`）は`CovCase.libraries`でengine単独にする。新しいcov_typeを手法に足したら、cov軸のケースも足す。
   - **method軸**: solver・estimatorの違いは代表点1つ。標準誤差と組になる変種（IVのGMMの重み行列・反復）はcov軸の`CovCase.method`/`variant`で測る。
   - 手法ごとに性能比較を1回は作成することは必須。公開ページ（`docs/guide/performance.md`）のサマリーは、既定の標準誤差の表と、cov軸の速度比マトリクス（手法×標準誤差の種類）を機械的に生成する。
+
+
+## 退行チェック（前の版との比較）
+
+- 性能の退行は、保存した過去の結果JSONではなく、同じマシンで基準の版（直前のリリースタグ）と現在の版を交互に測って判定する（`performance/_regression.py`。理由は`docs/spec/ci-cd-notes.md`「性能の退行チェック」）。
+- ワーカーの引数（`--worker --library --cov-case --n --k --seed --repeats --method`）は、次のリリースの比較で現在のハーネスから旧版のワーカーを呼ぶ契約。名前を変える・必須の引数を足すときは、旧版を呼べるようにする（呼べないと比較できた点が0になりジョブが警告を出す）。
+- `cov_case`のラベルとmethodの名前は版をまたいで同じ点を指す。意味を変えるときは名前も変える。
+- 警告の仕分けは`perf-regression-triage`スキル。

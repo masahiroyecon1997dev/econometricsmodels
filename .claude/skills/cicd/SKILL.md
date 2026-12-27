@@ -25,7 +25,7 @@ $ARGUMENTS
    - `ci_workflows.yml`: workflowとDependabot設定の静的解析（zizmor）。`.github/**`に触れるPRと週次。
    - `cd_release.yml`: maturin-actionでのマルチOS（Linux/macOS/Windows）wheelビルド。タグpush + `workflow_dispatch`。
    - `cd_docs.yml`: mkdocs → GitHub Pages。`push`（`docs/`・`python_package/`・`engine_pybind/`等） + `workflow_dispatch`。
-   - `benchmark_performance.yml`: `performance/compare_<method>.py`を手法ごとのmatrixで実行し、job summaryに出す。タグpush・`main`向けPR・`workflow_dispatch`（定期実行はしない）。
+   - `benchmark_performance.yml`: `performance/compare_<method>.py`を手法ごとのmatrixで実行し、job summaryに出す。続けて直前のリリースタグと交互に測り、退行は警告にする。タグpush・`main`向けPR・`workflow_dispatch`（定期実行はしない）。
    - `check_r_updates.yml`・`check_cargo_tool_updates.yml`: 依存の新版を週次で確認し、Issueで通知する。
    - 各ワークフローの設計理由は`docs/spec/ci-cd-notes.md`。
 2. 既存のワークフローファイルがあれば内容を読み、既存の構成・命名規則に合わせる。

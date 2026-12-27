@@ -82,6 +82,7 @@ import numpy as np
 import polars as pl
 
 from benchmark.common import hac_auto_lag
+from performance import _regression
 
 THIS_FILE = Path(__file__).resolve()
 REPO_ROOT = THIS_FILE.parents[1]
@@ -585,16 +586,23 @@ def _run_isolated(
     k: int,
     seed: int,
     repeats: int,
-    method: str,
+    method: str | None,
+    python: str = sys.executable,
+    root: Path = REPO_ROOT,
 ) -> dict:
-    """1計測点をサブプロセスで実行する（プロセスRSS隔離のため、モジュール docstring参照）。"""
+    """1計測点をサブプロセスで実行する（プロセスRSS隔離のため、モジュール docstring参照）。
+
+    `python`・`root` に別のツリーのものを渡すと、そのツリーの版を測る
+    （ワーカーの引数は版をまたいで同じである必要がある）。`method` が `None`
+    なら `--method` を渡さず、ワーカーの既定で測る。
+    """
     # ワーカーは `-m` でリポジトリルートを cwd にして起動する。DGP 等を
     # `import benchmark.*` で解決するため、
     # ファイルパス直接起動だと解決できない。cwd=リポジトリルートなら `-m` が
     # ルートを sys.path に載せるため PYTHONPATH に依存しない。
     proc = subprocess.run(
         [
-            sys.executable,
+            python,
             "-m",
             adapter.module,
             "--worker",
@@ -610,13 +618,12 @@ def _run_isolated(
             str(seed),
             "--repeats",
             str(repeats),
-            "--method",
-            method,
+            *([] if method is None else ["--method", method]),
         ],
         capture_output=True,
         text=True,
         check=True,
-        cwd=str(REPO_ROOT),
+        cwd=str(root),
         env={**os.environ, **_SINGLE_THREAD_ENV},
     )
     return json.loads(proc.stdout)
@@ -908,6 +915,156 @@ def build_report(
     return report
 
 
+def build_comparison_report(
+    adapter: PerfAdapter,
+    baseline_dir: Path,
+    baseline_label: str,
+    repeats: int,
+    seed: int,
+    axes: Sequence[str] = AXES,
+    cov_filter: Sequence[str] | None = None,
+    time_threshold: float = _regression.DEFAULT_TIME_THRESHOLD,
+    rss_threshold: float = _regression.DEFAULT_RSS_THRESHOLD,
+) -> dict:
+    """engine の計測点を基準の版と比べたレポート dict を作る。
+
+    基準の版にこの手法の性能比較が無ければ（後から足した手法）、比べた点が
+    空のレポートを返す。
+    """
+    script = Path(*adapter.module.split(".")).with_suffix(".py")
+    new_method = not (baseline_dir / script).exists()
+
+    points: list[MeasurePoint] = []
+    if not new_method:
+        if "n" in axes:
+            points += _n_points(adapter)
+        if "k" in axes:
+            points += _k_points(adapter)
+        if "cov" in axes:
+            points += _cov_points(adapter, cov_filter)
+        if "method" in axes:
+            points += _method_points(adapter)
+        points = [p for p in points if p.library == "engine"]
+        from econometricsmodels import _lib
+
+        _regression.check_release_build(
+            Path(_lib.__file__), _DEBUG_BUILD_SO_SIZE_THRESHOLD_BYTES
+        )
+        python = str(
+            _regression.baseline_python(
+                baseline_dir, _DEBUG_BUILD_SO_SIZE_THRESHOLD_BYTES
+            )
+        )
+
+    def measure(point: MeasurePoint, is_baseline: bool) -> dict:
+        tree = {"python": python, "root": baseline_dir} if is_baseline else {}
+
+        def run(method: str | None) -> dict:
+            return _run_isolated(
+                adapter,
+                point.library,
+                point.case.label,
+                point.n,
+                point.k,
+                seed,
+                repeats,
+                method,
+                **tree,
+            )
+
+        try:
+            try:
+                return run(point.method)
+            except subprocess.CalledProcessError as error:
+                # method 軸を持たない版は既定の method 名が違うことがある
+                # （REは "newton" だった）。その版の既定で測る。
+                if (
+                    is_baseline
+                    and point.method == adapter.default_method
+                    and "argument --method: invalid choice" in error.stderr
+                ):
+                    return run(None)
+                raise
+        except subprocess.CalledProcessError as error:
+            error.from_baseline = is_baseline
+            if not is_baseline:
+                print(error.stderr, file=sys.stderr)
+            raise
+
+    rows, skipped, failed = _regression.compare_points(
+        points, measure, time_threshold, rss_threshold
+    )
+    return {
+        "_meta": {
+            "kind": "baseline_comparison",
+            "method": adapter.method,
+            "generated_at": datetime.now(UTC).isoformat(),
+            "baseline": baseline_label,
+            "new_method": new_method,
+            "time_threshold": time_threshold,
+            "rss_threshold": rss_threshold,
+            "confirm_rounds": _regression.DEFAULT_CONFIRM_ROUNDS,
+            "repeats": repeats,
+            "seed": seed,
+        },
+        "results": rows,
+        "skipped": skipped,
+        "failed": failed,
+    }
+
+
+def _run_comparison(
+    adapter: PerfAdapter,
+    args: argparse.Namespace,
+    axes: Sequence[str],
+    cov_filter: Sequence[str] | None,
+) -> None:
+    """`--baseline-dir` 指定時の実行。退行があっても成功で終わる（警告のみ）。"""
+    baseline_dir = Path(args.baseline_dir).resolve()
+    report = build_comparison_report(
+        adapter,
+        baseline_dir,
+        args.baseline_label or baseline_dir.name,
+        args.repeats,
+        args.seed,
+        axes,
+        cov_filter,
+        args.time_threshold,
+        args.rss_threshold,
+    )
+    _write_report(report, args.output)
+    rows = report["results"]
+    flagged = sum(r["slower"] or r["heavier"] for r in rows)
+    # GitHub Actions のアノテーション。標準出力にJSONを出すときは混ぜない。
+    if flagged and args.output:
+        print(
+            f"::warning::{adapter.method}: {flagged} of {len(rows)} points "
+            f"regressed against {report['_meta']['baseline']}"
+        )
+    if report["failed"] and args.output:
+        print(
+            f"::warning::{adapter.method}: the baseline failed on "
+            f"{len(report['failed'])} points"
+        )
+    if report["_meta"]["new_method"] and args.output:
+        print(f"::notice::{adapter.method}: not in the baseline, not compared")
+    # 1点も比べられていないのに成功すると、比較が壊れても気づけない。
+    if not rows and not report["_meta"]["new_method"]:
+        raise SystemExit("no point could be compared with the baseline")
+
+
+def _write_report(report: dict, output: str | None) -> None:
+    """レポートを `output` に書く。無ければ標準出力へ出す。"""
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    if not output:
+        print(text)
+        return
+    output_path = Path(output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(text)
+    print(f"wrote {output_path}", file=sys.stderr)
+
+
 def _csv(text: str) -> list[str]:
     return [item.strip() for item in text.split(",") if item.strip()]
 
@@ -1033,6 +1190,28 @@ def run_cli(
         "--libraries",
         help="計測するライブラリのカンマ区切り（例: engine で engine 単独）",
     )
+    comparison = parser.add_argument_group(
+        "基準の版との比較（`_regression` 参照。engine だけを測る）"
+    )
+    comparison.add_argument(
+        "--baseline-dir",
+        help="基準の版をビルド済みのツリー（`.venv` を持つ git worktree 等）",
+    )
+    comparison.add_argument(
+        "--baseline-label", help="レポートに出す基準の版の名前（タグ等）"
+    )
+    comparison.add_argument(
+        "--time-threshold",
+        type=float,
+        default=_regression.DEFAULT_TIME_THRESHOLD,
+        help="退行とする実行時間の比（現在 / 基準）",
+    )
+    comparison.add_argument(
+        "--rss-threshold",
+        type=float,
+        default=_regression.DEFAULT_RSS_THRESHOLD,
+        help="退行とするピークRSSの比（現在 / 基準）",
+    )
     args = parser.parse_args(argv)
 
     if args.worker:
@@ -1050,16 +1229,11 @@ def run_cli(
         return
 
     adapter, axes, cov_filter = _apply_overrides(parser, adapter, args)
+    if args.baseline_dir:
+        _run_comparison(adapter, args, axes, cov_filter)
+        return
     report = build_report(adapter, args.repeats, args.seed, axes, cov_filter)
-    if args.output:
-        output_path = Path(args.output)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            json.dumps(report, indent=2, ensure_ascii=False)
-        )
-        print(f"wrote {output_path}", file=sys.stderr)
-    else:
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+    _write_report(report, args.output)
     # レポートを書いた後に落とす（CI は結果 JSON と job summary を残せる）。
     if report["_meta"]["failures"]:
         raise SystemExit(1)

@@ -15,6 +15,7 @@ use std::borrow::Borrow;
 
 use faer::Mat;
 
+use crate::shared::covariance::ResolvedHac;
 use crate::shared::error::{CommonError, MatrixKind};
 use crate::shared::gmm::{HansenJ, gmm_solve};
 use crate::shared::gmm_iteration::gmm_whiten_for_weight;
@@ -24,10 +25,10 @@ use crate::shared::group_codes::GroupCodes;
 /// [`reweighted_hansen_j`]の入力のうち、`Z`・`X`以外。
 pub(crate) struct ReweightedHansenJ<'a> {
     /// 重みの種類（`Robust`・`Cluster`・`Hac`）。どの種類かだけを見る（`Cluster`のグループは`cluster`、
-    /// `Hac`のラグ数と時系列順は`hac`から取る）。`Classical`は呼び出し側がSarganにする。
+    /// `Hac`のカーネル・バンド幅・時系列順は`hac`から取る）。`Classical`は呼び出し側がSarganにする。
     pub(crate) weight_type: &'a WeightType,
     pub(crate) cluster: Option<&'a GroupCodes>,
-    pub(crate) hac: Option<&'a (usize, Vec<usize>)>,
+    pub(crate) hac: Option<&'a ResolvedHac>,
     /// 被説明変数（n×1）。2SLSの構造残差を渡してもよい（再推定の係数が2SLSの係数との差になるだけで、
     /// 再推定の残差と`J`は同じ）。
     pub(crate) y: &'a Mat<f64>,

@@ -1,7 +1,7 @@
 """WLS の入力・オプションのバリデーション（`ValidationError` パス）の検証。
 
 重み列固有の検証（欠損・非正・NaN・`y`/`x` との衝突）と、OLS と共通化された
-経路の検証（cov_type・cluster・confidence_level・hac_lags 等）。想定した例外
+経路の検証（cov_type・cluster・confidence_level・hac_bandwidth 等）。想定した例外
 クラスが送出されることのみを確認する（`.claude/rules/testing-policy.md`
 「テストの3系統」）。成功パスの構造・API は `test_wls_api.py`、主リファレンス
 との数値照合は `test_wls_reference.py`、R クロスチェックは
@@ -821,18 +821,112 @@ def test_invalid_confidence_level_raises(
 
 
 @pytest.mark.parametrize(
-    "hac_lags", [-1, 100]
+    "hac_bandwidth", [-1, 100]
 )  # 100 == dataset の n_obs（上限側境界）
-def test_invalid_hac_lags_raises(unit_weight_dataset, hac_lags):
-    """`hac_lags`が`[0, n)`の範囲外の場合`ValidationError`（OLSと同じ検証、
+def test_invalid_hac_bandwidth_raises(unit_weight_dataset, hac_bandwidth):
+    """`hac_bandwidth`が`[0, n)`の範囲外の場合`ValidationError`（OLSと同じ検証、
     共通化された経路）。
     """
     df = with_row_time(unit_weight_dataset)
-    options = WLSOptions(cov_type="hac", hac_lags=hac_lags, hac_time=ROW_TIME)
+    options = WLSOptions(
+        cov_type="hac", hac_bandwidth=hac_bandwidth, hac_time=ROW_TIME
+    )
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=hac_lags, n_obs=100, max=99
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=hac_bandwidth,
+        n_obs=100,
+        max=99,
     ):
         WLS(df, y="y", x=["x1", "x2"], weight="weight", options=options).fit()
+
+
+@pytest.mark.parametrize("hac_kernel", [None, "bartlett", "parzen"])
+def test_fractional_hac_bandwidth_is_rejected_except_for_qs(
+    unit_weight_dataset, hac_kernel
+):
+    """非整数の`hac_bandwidth`は、重みを持つ最大のラグがバンド幅のBartlett・
+    Parzenでは`ValidationError`。
+    """
+    options = WLSOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel=hac_kernel,
+        hac_time=ROW_TIME,
+    )
+    with raises_error(ErrorCode.HAC_BANDWIDTH_NOT_INTEGER, value=2.5):
+        WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        ).fit()
+
+
+def test_fractional_hac_bandwidth_is_accepted_by_qs(unit_weight_dataset):
+    options = WLSOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    assert (
+        WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        )
+        .fit()
+        .hac_bandwidth_used
+        == 2.5
+    )
+
+
+@pytest.mark.parametrize("hac_bandwidth", [-0.5, float("nan"), float("inf")])
+def test_qs_bandwidth_outside_the_range_raises(
+    unit_weight_dataset, hac_bandwidth
+):
+    """非整数を受けるQSでも、`[0, n - 1]`の外と非有限値は範囲外。"""
+    options = WLSOptions(
+        cov_type="hac",
+        hac_bandwidth=hac_bandwidth,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    with raises_error(
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=approx_param(hac_bandwidth),
+        n_obs=100,
+        max=100 - 1,
+    ):
+        WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        ).fit()
+
+
+def test_unknown_hac_kernel_raises(unit_weight_dataset):
+    options = WLSOptions(
+        cov_type="hac", hac_kernel="newey_west", hac_time=ROW_TIME
+    )
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="hac_kernel",
+        value="newey_west",
+        allowed=["bartlett", "parzen", "qs"],
+    ):
+        WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        ).fit()
 
 
 @pytest.mark.parametrize("n_groups", [2, 3])
@@ -861,8 +955,10 @@ def test_cluster_count_at_most_slopes_raises_validation_error(n_groups):
     [
         ("classical", "cluster", "cluster", 'cov_type="cluster"'),
         ("hc1", "cluster", "cluster", 'cov_type="cluster"'),
-        ("cluster", "hac_lags", 2, 'cov_type="hac"'),
-        ("classical", "hac_lags", 2, 'cov_type="hac"'),
+        ("cluster", "hac_bandwidth", 2, 'cov_type="hac"'),
+        ("classical", "hac_bandwidth", 2, 'cov_type="hac"'),
+        ("classical", "hac_kernel", "qs", 'cov_type="hac"'),
+        ("cluster", "hac_kernel", "parzen", 'cov_type="hac"'),
         ("cluster", "hac_time", "x1", 'cov_type="hac"'),
         ("classical", "hac_time", "x1", 'cov_type="hac"'),
         ("hc1", "hac_time", "x1", 'cov_type="hac"'),
@@ -871,7 +967,7 @@ def test_cluster_count_at_most_slopes_raises_validation_error(n_groups):
 def test_option_unused_by_cov_type_raises(
     unit_weight_dataset, cov_type, option, value, condition
 ):
-    """選んだ`cov_type`で使われない`cluster`/`hac_lags`/`hac_time`が指定
+    """選んだ`cov_type`で使われない`cluster`/`hac_bandwidth`/`hac_time`が指定
     されたら黙って無視せず`ValidationError`（`cov_type="cluster"`の
     書き忘れでclassicalの標準誤差が返るのを防ぐ）。
     """
@@ -892,7 +988,7 @@ def test_option_unused_by_cov_type_raises(
 def test_hac_requires_hac_time(unit_weight_dataset, cov_type):
     """`cov_type="hac"`で`hac_time`が未指定だと`ValidationError`（OLSと同じ）。"""
     df = unit_weight_dataset
-    options = WLSOptions(cov_type=cov_type, hac_lags=2)
+    options = WLSOptions(cov_type=cov_type, hac_bandwidth=2)
     with raises_error(ErrorCode.HAC_TIME_REQUIRED, setting="cov_type"):
         WLS(df, y="y", x=["x1", "x2"], weight="weight", options=options).fit()
 
@@ -905,7 +1001,7 @@ def test_hac_time_with_tied_values_raises(
     定まらず、行順に黙ってフォールバックするのを防ぐ）。
     """
     df = unit_weight_dataset.with_columns(time_expr.alias("t"))
-    options = WLSOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = WLSOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
     with raises_error(
         ErrorCode.COLUMN_VALUES_TIED,
         column="t",

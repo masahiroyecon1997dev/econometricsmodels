@@ -45,6 +45,7 @@
 //! `validate_role_non_empty`が弾くのと同じ構図）。
 
 use crate::shared::errors::{guard, internal_error};
+use crate::shared::hac_kernel::kernel_name;
 use engine::panel::fe::{FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, FixedEffects};
 use engine::shared::kernel::HacKernel;
 use polars::prelude::DataFrame;
@@ -55,9 +56,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 use super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, dk_kernel_name, extract_effect_groups,
-    extract_time_keys, groups_dict, panel_error_to_pyerr, parse_dk_kernel, parse_panel_cov_kind,
-    require_dk_time, validate_panel_roles,
+    PanelCovKind, PanelModel, check_panel_cov_options, extract_effect_groups, extract_time_keys,
+    groups_dict, panel_error_to_pyerr, parse_dk_kernel, parse_panel_cov_kind, require_dk_time,
+    validate_panel_roles,
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
@@ -878,7 +879,7 @@ pub(crate) fn fe_result_fields(
         cluster_used: estimator.n_clusters().and(cluster),
         dk_kernel_used: estimator
             .dk_kernel_used()
-            .map(|kernel| dk_kernel_name(kernel).to_string()),
+            .map(|kernel| kernel_name(kernel).to_string()),
         f_statistic: estimator.f_statistic(),
         f_p_value: estimator.f_p_value(),
         f_df_num: estimator.f_df().map(|(num, _)| num),

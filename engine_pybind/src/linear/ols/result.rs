@@ -61,11 +61,15 @@ pub struct OLSResult {
     /// lowercase; e.g. `"classical"`, `"hc1"`, `"hac"`, `"cluster"`).
     #[pyo3(get)]
     pub cov_type: String,
-    /// Number of HAC (Newey-West) lags actually used: the explicit `hac_lags` if given,
-    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ^ (2 / 9))`.
-    /// `None` unless `cov_type="hac"`.
+    /// Bandwidth of the HAC kernel actually used: the explicit `hac_bandwidth` if given,
+    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ** (2 / 9))`. It is a
+    /// `float` even when the value is a whole number. `None` unless `cov_type="hac"`.
     #[pyo3(get)]
-    pub hac_lags_used: Option<i64>,
+    pub hac_bandwidth_used: Option<f64>,
+    /// HAC kernel actually used: "bartlett" (also when `hac_kernel` was not given), "parzen" or
+    /// "qs". `None` unless `cov_type="hac"`.
+    #[pyo3(get)]
+    pub hac_kernel_used: Option<String>,
     /// Number of clusters `G` used by the cluster-robust covariance (the p-values and
     /// confidence intervals use `G - 1` degrees of freedom). `None` unless
     /// `cov_type="cluster"`.
@@ -152,7 +156,8 @@ crate::shared::pickle::impl_pickle_state!(OLSResult {
     dep_var_name,
     n_obs,
     cov_type,
-    hac_lags_used,
+    hac_bandwidth_used,
+    hac_kernel_used,
     n_clusters,
     cluster_used,
     r_squared,
@@ -193,7 +198,8 @@ impl OLSResult {
             dep_var_name,
             n_obs,
             cov_type,
-            hac_lags_used,
+            hac_bandwidth_used,
+            hac_kernel_used,
             n_clusters,
             cluster_used,
             r_squared,
@@ -227,7 +233,8 @@ impl OLSResult {
             dep_var_name: dep_var_name.clone(),
             n_obs: *n_obs,
             cov_type: cov_type.clone(),
-            hac_lags_used: *hac_lags_used,
+            hac_bandwidth_used: *hac_bandwidth_used,
+            hac_kernel_used: hac_kernel_used.clone(),
             n_clusters: *n_clusters,
             cluster_used: cluster_used.clone(),
             r_squared: *r_squared,

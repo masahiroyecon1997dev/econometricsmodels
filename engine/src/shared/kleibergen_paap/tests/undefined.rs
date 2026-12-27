@@ -1,6 +1,7 @@
 //! 統計量が定義できない入力(`None`になる条件)。
 
 use super::*;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn it_is_undefined_when_the_statistic_cannot_be_formed() {
@@ -107,7 +108,8 @@ fn it_is_undefined_when_the_score_covariance_is_singular() {
             &z,
             0,
             ScoreCovariance::Hac {
-                lags: 1,
+                kernel: HacKernel::Bartlett,
+                bandwidth: 1.0,
                 order: &order
             }
         )
@@ -127,13 +129,14 @@ fn a_covariance_with_exactly_as_many_clusters_as_dimensions_is_undefined_for_lar
     assert!(kleibergen_paap_f(&y, &exog, &z, 0, cluster).is_none());
 }
 
-/// `lags >= n`は`resolve_hac_lags`が拒否する設定で、ここでも未定義とする。
+/// `bandwidth >= n`は`resolve_hac_bandwidth`が拒否する設定で、ここでも未定義とする。
 #[test]
 fn hac_with_lags_not_below_the_number_of_rows_is_undefined() {
     let (y, exog, z) = data();
     let order: Vec<usize> = (0..12).collect();
-    let hac = |lags| ScoreCovariance::Hac {
-        lags,
+    let hac = |bandwidth: usize| ScoreCovariance::Hac {
+        kernel: HacKernel::Bartlett,
+        bandwidth: bandwidth as f64,
         order: &order,
     };
     assert!(kleibergen_paap_lm(&y, &exog, &z, 0, hac(11)).is_some());

@@ -7,6 +7,7 @@ use crate::iv::gmm::{
 };
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::error_catalog::ErrorCode;
+use crate::shared::kernel::HacKernel;
 
 fn target(endog: &[usize], instruments: &[usize]) -> CStatisticTarget {
     CStatisticTarget {
@@ -105,14 +106,18 @@ fn returns_an_error_when_the_cluster_codes_do_not_match_the_number_of_rows() {
 }
 
 #[test]
-fn returns_an_error_when_the_hac_lags_are_out_of_range() {
+fn returns_an_error_when_the_hac_bandwidth_is_out_of_range() {
     let weight = WeightType::Hac {
-        lags: Some(N as i64),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(N as f64),
         time_order: (0..N).map(|i| i as f64).collect(),
     };
     let err = error_of(&input(), &target(&[0], &[]), &weight);
     assert!(
-        matches!(err, IvError::Common(CommonError::InvalidHacLags { .. })),
+        matches!(
+            err,
+            IvError::Common(CommonError::InvalidHacBandwidth { .. })
+        ),
         "{err:?}"
     );
 }

@@ -8,6 +8,7 @@
 use crate::iv::common::IvInput;
 use crate::iv::gmm::WeightType;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 mod data;
 mod invariants;
@@ -75,7 +76,8 @@ pub(super) fn cluster_weight(n_groups: usize) -> WeightType {
 /// ラグ2のNewey-West。時間順は行番号。
 pub(super) fn hac_weight() -> WeightType {
     WeightType::Hac {
-        lags: Some(2),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(2.0),
         time_order: (0..N).map(|i| i as f64).collect(),
     }
 }

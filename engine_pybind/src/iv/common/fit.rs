@@ -4,6 +4,7 @@ use crate::linear::ols::ols_estimator_to_result;
 use crate::linear::wls::wls_estimator_to_result_from_scaled;
 use crate::shared::column_extraction::SelectedData;
 use crate::shared::errors::internal_error;
+use crate::shared::hac_kernel::kernel_name;
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use engine::iv::common::{IvEstimate, compute_first_stage_with, validate_iv_fit_inputs};
 use engine::iv::gmm::GmmEstimator;
@@ -340,7 +341,10 @@ fn build_result<E: IvEstimate>(
         converged: specific.converged,
         n_iter: specific.n_iter,
         cov_type: shared.cov_type,
-        hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        hac_bandwidth_used: estimator.hac_bandwidth_used(),
+        hac_kernel_used: estimator
+            .hac_kernel_used()
+            .map(|kernel| kernel_name(kernel).to_string()),
         n_clusters: estimator.n_clusters().map(|g| g as i64),
         // `cluster`は`cov_type`か`gmm_weight_type`がクラスターのときにしか指定できない（検証済み）ので、
         // `n_clusters`が`Some`のときだけ列名を返す。

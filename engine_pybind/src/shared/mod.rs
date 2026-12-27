@@ -8,6 +8,7 @@ pub(crate) mod catalog_export;
 pub(crate) mod column_error;
 pub(crate) mod column_extraction;
 pub(crate) mod errors;
+pub(crate) mod hac_kernel;
 pub(crate) mod mat_conversion;
 pub(crate) mod option_repr;
 pub(crate) mod option_values;

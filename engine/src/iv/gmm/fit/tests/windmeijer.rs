@@ -12,6 +12,7 @@ use crate::iv::gmm::test_support::*;
 use crate::linear::ols::CovType;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// 16観測・定数項あり・内生変数1個。`n_instruments`が1なら丁度識別、2なら過剰識別。
 fn input(n_instruments: usize) -> IvInput {
@@ -56,11 +57,13 @@ fn matching_settings() -> Vec<(WeightType, CovType)> {
         ),
         (
             WeightType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: hac_time_order(),
             },
             CovType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: hac_time_order(),
             },
         ),
@@ -169,8 +172,10 @@ fn small_sample_factor_follows_cov_type() {
     );
     let (weight, cov_type) = matching_settings().remove(3);
     assert_eq!(
-        fit(2, &weight, &cov_type, true).unwrap().hac_lags_used(),
-        Some(2)
+        fit(2, &weight, &cov_type, true)
+            .unwrap()
+            .hac_bandwidth_used(),
+        Some(2.0)
     );
 }
 
@@ -215,12 +220,14 @@ fn inapplicable_settings_are_rejected_as_internal_errors() {
         (
             GmmType::TwoStep {
                 weight: WeightType::Hac {
-                    lags: Some(2),
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: Some(2.0),
                     time_order: hac_time_order(),
                 },
             },
             CovType::Hac {
-                lags: Some(3),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(3.0),
                 time_order: hac_time_order(),
             },
         ),

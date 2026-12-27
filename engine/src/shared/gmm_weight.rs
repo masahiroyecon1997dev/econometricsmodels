@@ -7,10 +7,11 @@
 
 use faer::Mat;
 
-use crate::shared::covariance::{cluster_meat, hac_meat, hc_meat, resolve_hac_lags};
+use crate::shared::covariance::{ResolvedHac, cluster_meat, hc_meat, resolve_hac_bandwidth};
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_iteration::GmmType;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use crate::shared::validation::validate_cluster_groups;
 
 /// GMMの点推定に使う重み行列の種別（`docs/spec/iv-spec.md`1.2節）。
@@ -26,11 +27,12 @@ pub enum WeightType {
     /// クラスター頑健。`groups`が`None`の場合は`CommonError::MissingClusterColumn`、コードの
     /// 行数が`n`と食い違う場合は`CommonError::ClusterDimensionMismatch`。
     Cluster { groups: Option<GroupCodes> },
-    /// Newey-West（Bartlettカーネル）によるHAC型。`lags=None`なら
-    /// `shared::covariance::resolve_hac_lags`の経験則で自動計算する。`time_order`は`IvInput`の行と対応する長さnの配列で、この値の昇順を
-    /// 時系列順とする（必須。行順を暗黙に時系列順とみなす既定は置かない）。
+    /// HAC型。`kernel`はラグに掛ける重み。`bandwidth`の意味と非整数の扱いは[`HacKernel`]、`None`なら
+    /// カーネルによらず`floor(4*(n/100)^(2/9))`で自動計算する。`time_order`は`IvInput`の行と対応する長さnの
+    /// 配列で、この値の昇順を時系列順とする（必須。行順を暗黙に時系列順とみなす既定は置かない）。
     Hac {
-        lags: Option<i64>,
+        kernel: HacKernel,
+        bandwidth: Option<f64>,
         time_order: Vec<f64>,
     },
 }
@@ -87,8 +89,10 @@ pub(crate) fn validate_weight_type(
             }
             return Ok(Some(groups));
         }
-        WeightType::Hac { lags, .. } => {
-            resolve_hac_lags(*lags, n)?;
+        WeightType::Hac {
+            kernel, bandwidth, ..
+        } => {
+            resolve_hac_bandwidth(*kernel, *bandwidth, n)?;
         }
     }
     Ok(None)
@@ -118,34 +122,29 @@ pub(crate) fn cluster_moment_covariance(
     cluster_meat(groups, l, |i, a| (*residuals.get(i, 0)) * (*z.get(i, a))).0
 }
 
-/// Newey-West（Bartlettカーネル）によるモーメント分散共分散行列: `shared::covariance::hac_meat`
-/// （`Par::Seq`を明示指定する理由もそちら）を、スコア`êᵢzᵢ`で呼ぶ。小標本補正が無い点が
-/// `two_sls/cov.rs`のHAC共分散との違い（`gmm.rs`のモジュールdoc参照）。
+/// HAC型のモーメント分散共分散行列: `shared::covariance::kernel_meat`をスコア`êᵢzᵢ`で呼ぶ。
+/// 小標本補正が無い点が`two_sls/cov.rs`のHAC共分散との違い（`gmm.rs`のモジュールdoc参照）。
 pub(crate) fn hac_moment_covariance(
     z: &Mat<f64>,
     residuals: &Mat<f64>,
-    n: usize,
-    l: usize,
-    lags: usize,
-    order: &[usize],
+    hac: &ResolvedHac,
 ) -> Mat<f64> {
-    hac_meat(n, l, lags, order, |i, a| {
-        (*residuals.get(i, 0)) * (*z.get(i, a))
-    })
+    hac.meat(z.ncols(), |i, a| (*residuals.get(i, 0)) * (*z.get(i, a)))
 }
 
 /// `S = A'A`となる行列`A`（`m×l`）を返す。ロバスト重みは行`êᵢzᵢ`（`m = n`）、クラスター重みは
-/// クラスターごとのスコア`Σ_{i∈g} êᵢzᵢ`（`m = G`）、HAC重み（Bartlettカーネル）は長さ`L+1`の窓の
+/// クラスターごとのスコア`Σ_{i∈g} êᵢzᵢ`（`m = G`）、BartlettカーネルのHAC重みは長さ`L+1`の窓の
 /// スコア和`w_t = Σ_{j=0}^{L} u_{t−j}`（`u_s = ê z`を時系列順に並べ、範囲の外は0、`t = 0..n+L`）を
 /// `√(L+1)`で割った行（`m = n + L`）。HACは`Σ_t w_t w_t' = Σ_h (L+1−|h|) Γ_h`（窓が2つのスコアを
 /// 両方含む数が`L+1−h`）なので、`(1/(L+1)) Σ_t w_t w_t' = Γ₀ + Σ_h (1 − h/(L+1))(Γ_h + Γ_h')`
-/// で`hac_meat`の`S`に厳密に一致する。`S`を作って分解せず、`A`のQR分解から白色化するため
+/// で`kernel_meat`の`S`に厳密に一致する。`S`を作って分解せず、`A`のQR分解から白色化するため
 /// （`WhitenedInstruments::from_factor_rows`）。`Classical`は`A`の形に書けない（`σ̂²Z'Z`で`Z`のQRを使う）
-/// ので`None`。`Hac`で`hac`が無い、`Cluster`で`cluster`が無いときも`None`。
+/// ので`None`。Parzen・QSのHACもこの形の`A`が無いので`None`（`gmm_whiten_for_weight`が`Z`の直交基底を
+/// 使う経路にする）。`Hac`で`hac`が無い、`Cluster`で`cluster`が無いときも`None`。
 pub(crate) fn moment_factor_rows(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     residuals: &Mat<f64>,
 ) -> Option<Mat<f64>> {
@@ -165,8 +164,10 @@ pub(crate) fn moment_factor_rows(
             Some(scores)
         }
         WeightType::Hac { .. } => {
-            let (lags, order) = hac?;
-            let lags = *lags;
+            let hac = hac.filter(|hac| hac.kernel == HacKernel::Bartlett)?;
+            // Bartlettの`bandwidth`は整数値。
+            let lags = hac.bandwidth as usize;
+            let order = &hac.order;
             let norm = 1.0 / ((lags + 1) as f64).sqrt();
             Some(Mat::from_fn(n + lags, l, |t, a| {
                 // 窓`[t − L, t]`のうち`0..n`に入る位置のスコアの和（直接足して、累積和の丸めを避ける）。
@@ -187,13 +188,13 @@ pub(crate) fn moment_factor_rows(
 
 /// 残差から重み行列の元になる`S`（モーメント条件の分散共分散行列、`n`で割らない生の和）を作る。
 ///
-/// `weight_type`が`Cluster`なら`cluster`（検証済みのコード）、`Hac`なら`hac`（解決済みのラグ数と
-/// 時系列順の添字）が必要で、反復の外で1度だけ用意して渡す。`Classical`の`S`は`σ̂²・Z'Z`
+/// `weight_type`が`Cluster`なら`cluster`（検証済みのコード）、`Hac`なら`hac`（解決済みのカーネル・
+/// バンド幅・時系列順の添字）が必要で、反復の外で1度だけ用意して渡す。`Classical`の`S`は`σ̂²・Z'Z`
 /// （`σ̂²=ê'ê/n`、中心化しない。Hansen Jの絶対スケールがSarganと一致するために必要）。
 pub(crate) fn moment_covariance(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     residuals: &Mat<f64>,
     ztz: &Mat<f64>,
@@ -213,10 +214,10 @@ pub(crate) fn moment_covariance(
             cluster_moment_covariance(z, residuals, l, groups)
         }
         WeightType::Hac { .. } => {
-            let (lags, order) = hac.ok_or_else(|| {
-                CommonError::internal("the HAC lags and time order were not resolved")
+            let hac = hac.ok_or_else(|| {
+                CommonError::internal("the HAC bandwidth and time order were not resolved")
             })?;
-            hac_moment_covariance(z, residuals, n, l, *lags, order)
+            hac_moment_covariance(z, residuals, hac)
         }
     })
 }
@@ -257,9 +258,14 @@ mod tests {
         };
         for lags in [0_usize, 1, 3, 7] {
             let order: Vec<usize> = (0..n).rev().collect();
-            let hac = (lags, order);
+            let hac = ResolvedHac {
+                kernel: HacKernel::Bartlett,
+                bandwidth: lags as f64,
+                order,
+            };
             let weight = WeightType::Hac {
-                lags: Some(lags as i64),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(lags as f64),
                 time_order: (0..n).map(|i| (n - i) as f64).collect(),
             };
             let cases = [
@@ -285,7 +291,8 @@ mod tests {
         // `Classical`は`A`の形に書けない。`Hac`で時系列順・ラグが無いときは`None`。
         assert!(moment_factor_rows(&WeightType::Classical, None, None, &z, &e).is_none());
         let hac_weight = WeightType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: vec![],
         };
         assert!(moment_factor_rows(&hac_weight, None, None, &z, &e).is_none());

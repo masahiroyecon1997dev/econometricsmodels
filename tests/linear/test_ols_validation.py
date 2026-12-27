@@ -573,13 +573,87 @@ def test_invalid_confidence_level_raises(dataset, confidence_level):
 
 
 @pytest.mark.parametrize(
-    "hac_lags", [-1, 100]
+    "hac_bandwidth", [-1, 100]
 )  # 100 == dataset の n_obs（上限側境界）
-def test_invalid_hac_lags_raises(dataset, hac_lags):
-    """`hac_lags`が`[0, n)`の範囲外の場合`ValidationError`。"""
-    options = OLSOptions(cov_type="hac", hac_lags=hac_lags, hac_time=ROW_TIME)
+def test_invalid_hac_bandwidth_raises(dataset, hac_bandwidth):
+    """`hac_bandwidth`が`[0, n)`の範囲外の場合`ValidationError`。"""
+    options = OLSOptions(
+        cov_type="hac", hac_bandwidth=hac_bandwidth, hac_time=ROW_TIME
+    )
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=hac_lags, n_obs=100, max=99
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=hac_bandwidth,
+        n_obs=100,
+        max=99,
+    ):
+        OLS(
+            with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+        ).fit()
+
+
+@pytest.mark.parametrize("hac_kernel", [None, "bartlett", "parzen"])
+def test_fractional_hac_bandwidth_is_rejected_except_for_qs(
+    dataset, hac_kernel
+):
+    """非整数の`hac_bandwidth`は、重みを持つ最大のラグがバンド幅のBartlett・
+    Parzenでは`ValidationError`。
+    """
+    options = OLSOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel=hac_kernel,
+        hac_time=ROW_TIME,
+    )
+    with raises_error(ErrorCode.HAC_BANDWIDTH_NOT_INTEGER, value=2.5):
+        OLS(
+            with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+        ).fit()
+
+
+def test_fractional_hac_bandwidth_is_accepted_by_qs(dataset):
+    options = OLSOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    assert (
+        OLS(with_row_time(dataset), y="y", x=["x1", "x2"], options=options)
+        .fit()
+        .hac_bandwidth_used
+        == 2.5
+    )
+
+
+@pytest.mark.parametrize("hac_bandwidth", [-0.5, float("nan"), float("inf")])
+def test_qs_bandwidth_outside_the_range_raises(dataset, hac_bandwidth):
+    """非整数を受けるQSでも、`[0, n - 1]`の外と非有限値は範囲外。"""
+    options = OLSOptions(
+        cov_type="hac",
+        hac_bandwidth=hac_bandwidth,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    with raises_error(
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=approx_param(hac_bandwidth),
+        n_obs=100,
+        max=100 - 1,
+    ):
+        OLS(
+            with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+        ).fit()
+
+
+def test_unknown_hac_kernel_raises(dataset):
+    options = OLSOptions(
+        cov_type="hac", hac_kernel="newey_west", hac_time=ROW_TIME
+    )
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="hac_kernel",
+        value="newey_west",
+        allowed=["bartlett", "parzen", "qs"],
     ):
         OLS(
             with_row_time(dataset), y="y", x=["x1", "x2"], options=options
@@ -619,8 +693,10 @@ def test_cluster_count_at_most_slopes_raises_validation_error(n_groups):
     [
         ("classical", "cluster", "cluster", 'cov_type="cluster"'),
         ("hc1", "cluster", "cluster", 'cov_type="cluster"'),
-        ("cluster", "hac_lags", 2, 'cov_type="hac"'),
-        ("classical", "hac_lags", 2, 'cov_type="hac"'),
+        ("cluster", "hac_bandwidth", 2, 'cov_type="hac"'),
+        ("classical", "hac_bandwidth", 2, 'cov_type="hac"'),
+        ("classical", "hac_kernel", "qs", 'cov_type="hac"'),
+        ("cluster", "hac_kernel", "parzen", 'cov_type="hac"'),
         ("cluster", "hac_time", "x1", 'cov_type="hac"'),
         ("classical", "hac_time", "x1", 'cov_type="hac"'),
         ("hc1", "hac_time", "x1", 'cov_type="hac"'),
@@ -629,7 +705,7 @@ def test_cluster_count_at_most_slopes_raises_validation_error(n_groups):
 def test_option_unused_by_cov_type_raises(
     dataset, cov_type, option, value, condition
 ):
-    """選んだ`cov_type`で使われない`cluster`/`hac_lags`/`hac_time`が指定
+    """選んだ`cov_type`で使われない`cluster`/`hac_bandwidth`/`hac_time`が指定
     されたら黙って無視せず`ValidationError`（`cov_type="cluster"`の
     書き忘れでclassicalの標準誤差が返るのを防ぐ）。
     """
@@ -645,8 +721,8 @@ def test_option_unused_by_cov_type_raises(
     [
         ("cluster", {"cluster": "cluster"}),
         ("CLUSTER", {"cluster": "cluster"}),
-        ("hac", {"hac_lags": 2, "hac_time": "x1"}),
-        ("HAC", {"hac_lags": 2, "hac_time": "x1"}),
+        ("hac", {"hac_bandwidth": 2, "hac_time": "x1"}),
+        ("HAC", {"hac_bandwidth": 2, "hac_time": "x1"}),
     ],
 )
 def test_option_used_by_cov_type_is_accepted(dataset, cov_type, kwargs):
@@ -661,7 +737,7 @@ def test_hac_requires_hac_time(dataset, cov_type):
     みなす暗黙の既定は置かない（時間順に並んでいないデータでも、時系列順のHACに
     見える誤った結果が黙って返るのを防ぐ）。
     """
-    options = OLSOptions(cov_type=cov_type, hac_lags=2)
+    options = OLSOptions(cov_type=cov_type, hac_bandwidth=2)
     with raises_error(ErrorCode.HAC_TIME_REQUIRED, setting="cov_type"):
         OLS(dataset, y="y", x=["x1", "x2"], options=options).fit()
 
@@ -673,7 +749,7 @@ def test_hac_time_with_tied_values_raises(dataset, time_expr, rows):
     返してしまうため。
     """
     df = dataset.with_columns(time_expr.alias("t"))
-    options = OLSOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
     with raises_error(
         ErrorCode.COLUMN_VALUES_TIED,
         column="t",

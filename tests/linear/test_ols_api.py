@@ -29,6 +29,7 @@ import statsmodels.api as sm
 from _assertions import (
     assert_close,
     assert_hac_time_reorders_rows,
+    assert_option_case_insensitive,
     assert_same_estimates,
 )
 from _constants import DATA_DIR, WIDE_X
@@ -121,7 +122,7 @@ def test_params_follow_the_column_order_of_the_true_coefficients(
 
 #
 # cov_type以外のOLSOptionsフィールド（include_intercept・confidence_level・
-# hac_lags=None・hac_time）が、engine_pybind側の列抽出・分岐ロジックを経て
+# hac_bandwidth=None・hac_time）が、engine_pybind側の列抽出・分岐ロジックを経て
 # 正しく反映されることを確認する。
 
 
@@ -131,7 +132,7 @@ def test_cov_type_is_case_insensitive(dataset, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の
     綴りでも正規形と同一の推定結果になること（`engine_pybind`側の
     `parse_cov_kind`のRust単体テストと対になる、Python API境界での確認）。
-    HACは`hac_lags`省略時の自動計算式で確認する。
+    HACは`hac_bandwidth`省略時の自動計算式で確認する。
     """
 
     def fit(label: str):
@@ -186,7 +187,7 @@ def test_include_intercept_false_omits_const(wide_dataset):
 
 def test_hac_runs_and_returns_finite_std_errors(dataset):
     """HACが（statsmodelsとの数値照合なしで）エラーなく動作すること。"""
-    options = OLSOptions(cov_type="hac", hac_lags=2, hac_time=ROW_TIME)
+    options = OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time=ROW_TIME)
     res = OLS(
         with_row_time(dataset), y="y", x=["x1", "x2"], options=options
     ).fit()
@@ -197,11 +198,11 @@ def test_hac_runs_and_returns_finite_std_errors(dataset):
 
 
 def test_hac_auto_lags_runs_and_returns_finite_std_errors(dataset):
-    """`hac_lags`省略時（`None`、自動計算式）でもエラーなく動作すること
-    （`None`がPython→Rustに正しく伝播する経路。`hac_lags`を明示する経路は
+    """`hac_bandwidth`省略時（`None`、自動計算式）でもエラーなく動作すること
+    （`None`がPython→Rustに正しく伝播する経路。`hac_bandwidth`を明示する経路は
     `test_hac_runs_and_returns_finite_std_errors`）。
     """
-    # hac_lags省略 = 自動計算
+    # hac_bandwidth省略 = 自動計算
     options = OLSOptions(cov_type="hac", hac_time=ROW_TIME)
     res = OLS(
         with_row_time(dataset), y="y", x=["x1", "x2"], options=options
@@ -210,6 +211,37 @@ def test_hac_auto_lags_runs_and_returns_finite_std_errors(dataset):
     assert res.cov_type == "hac"
     for se in res.std_errors.values():
         assert se > 0.0
+
+
+@pytest.mark.parametrize("spelling", CASE_SPELLINGS)
+@pytest.mark.parametrize("kernel", ["bartlett", "parzen", "qs"])
+def test_hac_kernel_is_case_insensitive(dataset, kernel, spelling):
+    def fit(label: str):
+        options = OLSOptions(
+            cov_type="hac", hac_time=ROW_TIME, hac_kernel=label
+        )
+        return OLS(
+            with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+        ).fit()
+
+    assert_option_case_insensitive(fit, "hac_kernel_used", kernel, spelling)
+
+
+def test_hac_kernel_defaults_to_bartlett_and_is_none_unless_hac(dataset):
+    def fit(cov_type: str, kernel: str | None = None):
+        options = OLSOptions(
+            cov_type=cov_type,
+            hac_time=ROW_TIME if cov_type == "hac" else None,
+            hac_kernel=kernel,
+        )
+        return OLS(
+            with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+        ).fit()
+
+    default = fit("hac")
+    assert default.hac_kernel_used == "bartlett"
+    assert_same_estimates(default, fit("hac", "bartlett"))
+    assert fit("hc1").hac_kernel_used is None
 
 
 def test_hac_time_reorders_rows_before_computing_lags():
@@ -226,7 +258,9 @@ def test_hac_time_reorders_rows_before_computing_lags():
     shuffled_df = reorder_rows(ordered_df, HAC_REORDER_ORDER)
 
     def fit_std_errors(df: pl.DataFrame, hac_time: str) -> dict[str, float]:
-        options = OLSOptions(cov_type="hac", hac_lags=1, hac_time=hac_time)
+        options = OLSOptions(
+            cov_type="hac", hac_bandwidth=1, hac_time=hac_time
+        )
         return OLS(df, y="y", x=["x1"], options=options).fit().std_errors
 
     assert_hac_time_reorders_rows(
@@ -641,7 +675,9 @@ def test_augment_confidence_interval_hac_matches_statsmodels(wide_dataset):
         options=OLSOptions(cov_type="hac", hac_time=ROW_TIME),
     ).fit()
     sm_res = sm.OLS(df["y"].to_numpy(), sm_design(df, WIDE_X)).fit(
-        cov_type="HAC", cov_kwds={"maxlags": res.hac_lags_used}, use_t=True
+        cov_type="HAC",
+        cov_kwds={"maxlags": int(res.hac_bandwidth_used)},
+        use_t=True,
     )
 
     _assert_interval_matches_statsmodels(
@@ -918,32 +954,36 @@ def test_n_clusters_and_cluster_used_are_none_unless_cluster(
     assert res.cluster_used is None
 
 
-# ── HACの実使用ラグ数（hac_lags_used） ────────────────────────────────
+# ── HACの実使用値（hac_bandwidth_used） ────────────────────────────────
 
 
 @pytest.mark.parametrize("n", HAC_AUTO_LAG_SAMPLE_SIZES)
-def test_hac_lags_used_matches_python_auto_lag_formula(n):
-    """`hac_lags`省略時の`hac_lags_used`が、Python側の独立実装
+def test_hac_bandwidth_used_matches_python_auto_lag_formula(n):
+    """`hac_bandwidth`省略時の`hac_bandwidth_used`が、Python側の独立実装
     （`benchmark.common.hac_auto_lag`）と複数の標本サイズで一致すること。
     """
     options = OLSOptions(cov_type="hac", hac_time=ROW_TIME)
     res = OLS(hac_lag_frame(n), y="y", x=["x1", "x2"], options=options).fit()
-    assert res.hac_lags_used == hac_auto_lag(n)
+    assert res.hac_bandwidth_used == hac_auto_lag(n)
 
 
-@pytest.mark.parametrize("hac_lags", [0, 3, 10])
-def test_hac_lags_used_echoes_explicit_hac_lags(dataset, hac_lags):
-    """`hac_lags`を明示指定したときは、自動計算値ではなく指定値が返ること。"""
-    options = OLSOptions(cov_type="hac", hac_lags=hac_lags, hac_time=ROW_TIME)
+@pytest.mark.parametrize("hac_bandwidth", [0, 3, 10])
+def test_hac_bandwidth_used_echoes_explicit_hac_bandwidth(
+    dataset, hac_bandwidth
+):
+    """`hac_bandwidth`を明示指定したときは、自動計算値ではなく指定値が返ること。"""
+    options = OLSOptions(
+        cov_type="hac", hac_bandwidth=hac_bandwidth, hac_time=ROW_TIME
+    )
     res = OLS(
         with_row_time(dataset), y="y", x=["x1", "x2"], options=options
     ).fit()
-    assert res.hac_lags_used == hac_lags
+    assert res.hac_bandwidth_used == hac_bandwidth
 
 
 @pytest.mark.parametrize("cov_type", ["classical", "hc0", "hc3"])
-def test_hac_lags_used_is_none_unless_hac(dataset, cov_type):
+def test_hac_bandwidth_used_is_none_unless_hac(dataset, cov_type):
     res = OLS(
         dataset, y="y", x=["x1", "x2"], options=OLSOptions(cov_type=cov_type)
     ).fit()
-    assert res.hac_lags_used is None
+    assert res.hac_bandwidth_used is None

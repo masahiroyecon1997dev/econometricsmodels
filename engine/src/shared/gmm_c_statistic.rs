@@ -32,7 +32,7 @@
 use crate::shared::large_df::ChiSquare;
 use faer::Mat;
 
-use super::covariance::{resolve_hac_lags, time_ordering};
+use super::covariance::ResolvedHac;
 use super::error::{ClusterSetting, CommonError};
 use super::gmm::hansen_j_statistic;
 use super::gmm_cue::CueModel;
@@ -137,7 +137,7 @@ pub(crate) fn validate_c_statistic_target(
 /// - `CommonError::CStatisticUndefined`: 必要な行列が特異（操作変数の共線、完全フィット、モーメント
 ///   共分散のランク落ち。クラスター数が`Z_full`の列数に足りない（CUEは`Z_full`の列数以下の）
 ///   場合を含む）。
-/// - `weight`の設定の誤り（クラスター列が無い・行数が合わない・HACのラグ数が範囲外）。HACの
+/// - `weight`の設定の誤り（クラスター列が無い・行数が合わない・HACのバンド幅が範囲外）。HACの
 ///   `time_order`の長さは`n`と一致している前提（`engine_pybind`が保証する。`gmm_iterate`と同じ）。
 /// - `target`の添字が範囲外・重複（呼び出し側の誤りで、`CommonError::Internal`）。
 pub(crate) fn gmm_c_statistic(
@@ -316,10 +316,10 @@ fn validate_positions(positions: &[usize], len: usize, what: &str) -> Result<(),
     }
 }
 
-/// `S`の組み立てに要る前処理（`weight`に応じたクラスターのコードか、HACのラグ数と時系列順）。
+/// `S`の組み立てに要る前処理（`weight`に応じたクラスターのコードか、HACのカーネル・バンド幅・時系列順）。
 struct PreparedWeight<'a> {
     cluster: Option<&'a GroupCodes>,
-    hac: Option<(usize, Vec<usize>)>,
+    hac: Option<ResolvedHac>,
 }
 
 /// `weight`から前処理を1度だけ作る（`time_order`の長さは`n`と一致している前提）。
@@ -349,9 +349,12 @@ fn prepare_weight(
             }
             prepared.cluster = Some(groups);
         }
-        WeightType::Hac { lags, time_order } => {
-            let lags = resolve_hac_lags(*lags, n)?;
-            prepared.hac = Some((lags, time_ordering(time_order, n)));
+        WeightType::Hac {
+            kernel,
+            bandwidth,
+            time_order,
+        } => {
+            prepared.hac = Some(ResolvedHac::new(*kernel, *bandwidth, time_order, n)?);
         }
     }
     Ok(prepared)

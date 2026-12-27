@@ -1,11 +1,15 @@
 //! `IVOptions`の文字列オプションの解釈（値）と検査（組合せ）。
 
-use crate::linear::common::{CovKind, parse_cov_kind, require_hac_time};
+use crate::linear::common::{
+    CovKind, check_hac_bandwidth_is_accepted, parse_cov_kind, require_hac_time,
+};
 use crate::shared::errors::user_error;
+use crate::shared::hac_kernel::parse_kernel;
 use crate::shared::option_values::parse_choice;
 use crate::shared::validation::{reject_unused_option, require_cluster};
 use engine::shared::error::ClusterSetting;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
+use engine::shared::kernel::HacKernel;
 use pyo3::prelude::*;
 
 use super::options::IVOptions;
@@ -99,6 +103,8 @@ pub(crate) struct IvOptionValues {
     pub(crate) cov: CovKind,
     pub(crate) gmm_type: GmmKind,
     pub(crate) weight: WeightKind,
+    /// `hac_kernel`（未指定はBartlett）。HACを使わないときは参照しない。
+    pub(crate) kernel: HacKernel,
 }
 
 impl IvOptionValues {
@@ -164,9 +170,9 @@ fn parse_weight_kind(weight_type: &str) -> PyResult<WeightKind> {
     )
 }
 
-/// 文字列のオプション（`estimator`・`cov_type`・`gmm_type`・`gmm_weight_type`）を種類に
+/// 文字列のオプション（`estimator`・`cov_type`・`gmm_type`・`gmm_weight_type`・`hac_kernel`）を種類に
 /// する。DataFrameは見ない。報告順は`estimator` → `cov_type` → `gmm_type` →
-/// `gmm_weight_type`。`gmm_type`/`gmm_weight_type`は指定されていれば`estimator`によらず
+/// `gmm_weight_type` → `hac_kernel`。`gmm_type`/`gmm_weight_type`は指定されていれば`estimator`によらず
 /// 検査し、指定が無ければ実効既定値（`two_step`/`classical`）にする。
 ///
 /// # Errors
@@ -182,11 +188,13 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
         Some(value) => parse_weight_kind(value)?,
         None => WeightKind::Classical,
     };
+    let kernel = parse_kernel("hac_kernel", options.hac_kernel.as_deref())?;
     Ok(IvOptionValues {
         estimator,
         cov,
         gmm_type,
         weight,
+        kernel,
     })
 }
 
@@ -205,7 +213,7 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
 ///   `cluster`・`hac`のときのみ（それ以外は`OPTION_UNUSED`）。さらに`cov_type`が重みと対応しない
 ///   （`robust`は`hc0`・`hc1`、`cluster`は`cluster`、`hac`は`hac`以外）と
 ///   `WINDMEIJER_COV_TYPE_MISMATCH`。
-/// - `cluster`/`hac_lags`/`hac_time`: `cov_type`と`gmm_weight_type`の両方から参照される
+/// - `cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`: `cov_type`と`gmm_weight_type`の両方から参照される
 ///   ため、どちらか一方でも使えば有効（`gmm_weight_type`側は重み行列を使うときのみ）。
 /// - `hac_time`・`cluster`の必須: `cov_type`が要求するものが先、`gmm_weight_type`が要求する
 ///   ものが後。
@@ -284,18 +292,13 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
         CLUSTER_CONDITION,
     )?;
     let hac_used = values.cov == CovKind::Hac || (uses_weight && values.weight == WeightKind::Hac);
-    reject_unused_option(
-        "hac_lags",
-        options.hac_lags.is_some(),
-        hac_used,
-        HAC_CONDITION,
-    )?;
-    reject_unused_option(
-        "hac_time",
-        options.hac_time.is_some(),
-        hac_used,
-        HAC_CONDITION,
-    )?;
+    for (name, specified) in [
+        ("hac_bandwidth", options.hac_bandwidth.is_some()),
+        ("hac_kernel", options.hac_kernel.is_some()),
+        ("hac_time", options.hac_time.is_some()),
+    ] {
+        reject_unused_option(name, specified, hac_used, HAC_CONDITION)?;
+    }
 
     if values.estimator == IvEstimator::KClass && options.kappa.is_none() {
         return Err(user_error(ErrorCode::KappaRequired, vec![]));
@@ -312,6 +315,7 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
     if uses_weight && values.weight == WeightKind::Cluster {
         require_cluster(options.cluster.as_deref(), ClusterSetting::GmmWeightType)?;
     }
+    check_hac_bandwidth_is_accepted(options.hac_bandwidth, values.kernel)?;
     if options.windmeijer {
         check_windmeijer_cov_type(values)?;
     }
@@ -320,7 +324,7 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
 
 /// `windmeijer=True`のとき、`cov_type`が重み（`gmm_weight_type`）と対応することを検査する。補正は、
 /// `Ω̂`が重み行列`S`と同じ形の効率的GMMの分散への補正なので、`robust`は`hc0`・`hc1`、`cluster`は
-/// `cluster`、`hac`は`hac`に限る（`cluster`・`hac_lags`・`hac_time`は`cov_type`と重みで共用なので、
+/// `cluster`、`hac`は`hac`に限る（`cluster`・`hac_*`は`cov_type`と重みで共用なので、
 /// 同じ列・ラグ・時系列順になる）。`hc2`・`hc3`はレバレッジ補正が重み行列の形にならない。
 /// `uses_windmeijer`を通った後（重みは`robust`・`cluster`・`hac`）に呼ぶ。
 fn check_windmeijer_cov_type(values: &IvOptionValues) -> PyResult<()> {
@@ -484,7 +488,7 @@ mod tests {
         assert!(options_are_ok(
             |o| {
                 o.gmm_weight_type = Some("hac".into());
-                o.hac_lags = Some(2);
+                o.hac_bandwidth = Some(2.0);
                 o.hac_time = Some("t".into());
             },
             "gmm"
@@ -493,7 +497,7 @@ mod tests {
         assert!(options_are_ok(
             |o| {
                 o.cov_type = "HAC".into();
-                o.hac_lags = Some(2);
+                o.hac_bandwidth = Some(2.0);
                 o.hac_time = Some("t".into());
             },
             "2sls"
@@ -634,13 +638,13 @@ mod tests {
             "gmm"
         ));
         // `cov_type`が`classical`/`cluster`のとき`hac_*`は使われない。
-        assert!(!options_are_ok(|o| o.hac_lags = Some(2), "2sls"));
+        assert!(!options_are_ok(|o| o.hac_bandwidth = Some(2.0), "2sls"));
         assert!(!options_are_ok(|o| o.hac_time = Some("t".into()), "2sls"));
         assert!(!options_are_ok(
             |o| {
                 o.cov_type = "cluster".into();
                 o.cluster = Some("g".into());
-                o.hac_lags = Some(2);
+                o.hac_bandwidth = Some(2.0);
             },
             "2sls"
         ));
@@ -660,7 +664,7 @@ mod tests {
                 o.cluster = Some("g".into());
                 o.gmm_weight_type = Some("hac".into());
                 o.hac_time = Some("t".into());
-                o.hac_lags = Some(1);
+                o.hac_bandwidth = Some(1.0);
             },
             "gmm"
         ));

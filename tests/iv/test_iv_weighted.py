@@ -20,6 +20,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close
 from _errors import raises_error
+from _helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     IV,
@@ -88,7 +89,7 @@ def _scaled(data: pl.DataFrame, weight: str = "w") -> pl.DataFrame:
     )
 
 
-def _fit_scaled(data: pl.DataFrame, cov_type: str = "classical"):
+def _fit_scaled(data: pl.DataFrame, cov_type: str = "classical", **options):
     s = _scaled(data)
     return IV(
         s,
@@ -96,7 +97,9 @@ def _fit_scaled(data: pl.DataFrame, cov_type: str = "classical"):
         ["c_s", *[c + "_s" for c in X_EXOG]],
         [c + "_s" for c in X_ENDOG],
         [c + "_s" for c in INSTRUMENTS],
-        options=IVOptions(cov_type=cov_type, include_intercept=False),
+        options=IVOptions(
+            cov_type=cov_type, include_intercept=False, **options
+        ),
     ).fit()
 
 
@@ -193,6 +196,44 @@ def test_weighted_fit_equals_the_fit_of_the_manually_scaled_data(
     _assert_close(
         manual.effective_f().statistic, weighted.effective_f().statistic, 1e-10
     )
+
+
+@pytest.mark.parametrize("estimator", ["2sls", "liml"])
+@pytest.mark.parametrize(("kernel", "bandwidth"), [("parzen", 3), ("qs", 2.5)])
+def test_weighted_hac_kernel_fit_equals_the_fit_of_the_manually_scaled_data(
+    data, estimator, kernel, bandwidth
+):
+    options = {
+        "estimator": estimator,
+        "hac_time": ROW_TIME,
+        "hac_kernel": kernel,
+        "hac_bandwidth": bandwidth,
+    }
+    timed = with_row_time(data)
+    weighted = _fit(timed, "hac", weight="w", **options)
+    manual = _fit_scaled(timed, "hac", **options)
+    assert weighted.hac_kernel_used == manual.hac_kernel_used == kernel
+    for name, value in weighted.params.items():
+        scaled_name = {"const": "c_s"}.get(name, name + "_s")
+        _assert_close(manual.params[scaled_name], value, 1e-11, name)
+        _assert_close(
+            manual.std_errors[scaled_name],
+            weighted.std_errors[name],
+            1e-10,
+            name,
+        )
+    _assert_close(
+        manual.wu_hausman_statistic, weighted.wu_hausman_statistic, 1e-10
+    )
+    _assert_close(
+        manual.kleibergen_paap().rk_wald_f,
+        weighted.kleibergen_paap().rk_wald_f,
+        1e-10,
+    )
+    if estimator == "2sls":
+        _assert_close(
+            manual.overid_statistic, weighted.overid_statistic, 1e-10
+        )
 
 
 def test_residuals_are_on_the_original_scale_and_r_squared_is_weighted(data):

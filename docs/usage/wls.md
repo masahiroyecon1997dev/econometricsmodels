@@ -24,11 +24,11 @@ print(result.params)
 print(result.std_errors)
 ```
 
-Estimation options are set with `WLSOptions`: `cov_type`, `include_intercept`, `confidence_level`, `cluster`, `hac_lags` and `hac_time`. See [Options and results](../api/wls.md) for every option and result field and [Definitions: WLS](../methods/wls.md) for how the weights enter the estimates and fit statistics. `r_squared` is computed from weighted sums of squares, so it is not directly comparable with the `r_squared` of an unweighted fit. `log_likelihood`, `aic` and `bic` are those of `y` itself under error variances proportional to `1 / weight` (the log-likelihood includes the term for the weights).
+Estimation options are set with `WLSOptions`: `cov_type`, `include_intercept`, `confidence_level`, `cluster`, `hac_bandwidth`, `hac_kernel` and `hac_time`. See [Options and results](../api/wls.md) for every option and result field and [Definitions: WLS](../methods/wls.md) for how the weights enter the estimates and fit statistics. `r_squared` is computed from weighted sums of squares, so it is not directly comparable with the `r_squared` of an unweighted fit. `log_likelihood`, `aic` and `bic` are those of `y` itself under error variances proportional to `1 / weight` (the log-likelihood includes the term for the weights).
 
 ## Standard errors
 
-[Choosing the type of standard error](ols.md#choosing-the-type-of-standard-error) applies unchanged: the options mean the same as for [OLS](ols.md), and the weights do not change the degrees of freedom or the lag length.
+[Choosing the type of standard error](ols.md#choosing-the-type-of-standard-error) applies unchanged: the options mean the same as for [OLS](ols.md), and the weights do not change the degrees of freedom or the automatic HAC bandwidth.
 
 ```python
 from econometricsmodels import WLSOptions

@@ -60,6 +60,7 @@
 use crate::iv::common::{IvError, IvEstimate, IvInput};
 use crate::linear::ols::CovType;
 use crate::shared::inference;
+use crate::shared::kernel::HacKernel;
 use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
@@ -108,10 +109,10 @@ pub struct TwoSlsEstimator {
     /// t検定・信頼区間・F検定に使った自由度。`cov_type=Cluster`のときだけ`G-1`
     /// （`fit()`のコメント参照）で、それ以外は`df_resid`と一致する。
     df_inference: usize,
-    /// `cov_type=Hac`のとき、実際に使われたラグ数（`hac_lags`の明示指定値、または未指定時に
-    /// 経験則で自動計算した値）。`CovType::Hac`の`lags`はユーザー指定値のまま変更しない
+    /// `cov_type=Hac`のとき、実際に使われたカーネルとバンド幅（バンド幅は明示指定値、または未指定時に
+    /// 経験則で自動計算した値）。`CovType::Hac`の`bandwidth`はユーザー指定値のまま変更しない
     /// ため別フィールドで保持する。`Hac`以外では`None`。
-    hac_lags_used: Option<usize>,
+    hac_used: Option<(HacKernel, f64)>,
     /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
     n_clusters: Option<usize>,
     df_model: usize,
@@ -159,7 +160,7 @@ impl TwoSlsEstimator {
     /// - 第一段階回帰（内生変数ごと）が失敗: `IvError::FirstStageFailed`
     ///   （`cov_type=Cluster`でグループキー未指定等、`cov_type`起因のエラーもここに含まれる）
     /// - 第二段階の回帰が失敗（回帰変数が無い・設計行列が特異）: `IvError::SecondStageFailed`
-    /// - `cov_type=Hac`の`hac_lags`が不正: `CommonError::InvalidHacLags`
+    /// - `cov_type=Hac`の`bandwidth`が不正: `CommonError::InvalidHacBandwidth`・`HacBandwidthNotInteger`
     /// - `cov_type=Cluster`でグループキー未指定・クラスター数不足:
     ///   `IvError::Common(CommonError::MissingClusterColumn` /
     ///   `CommonError::InsufficientClusters)`
@@ -265,10 +266,12 @@ impl IvEstimate for TwoSlsEstimator {
         &self.cov_type
     }
 
-    /// `cov_type=Hac`のとき、実際に使われたラグ数（`hac_lags`の明示指定値、または
-    /// 未指定時に経験則で自動計算した値）。`Hac`以外は`None`。
-    fn hac_lags_used(&self) -> Option<usize> {
-        self.hac_lags_used
+    fn hac_kernel_used(&self) -> Option<HacKernel> {
+        self.hac_used.map(|(kernel, _)| kernel)
+    }
+
+    fn hac_bandwidth_used(&self) -> Option<f64> {
+        self.hac_used.map(|(_, bandwidth)| bandwidth)
     }
 
     fn n_clusters(&self) -> Option<usize> {

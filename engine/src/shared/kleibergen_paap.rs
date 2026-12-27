@@ -87,7 +87,7 @@ pub struct KleibergenPaapStatistics {
 /// 前処理で定義できないとき(内生変数が無い、`q < k`、`X`がフルランクでない、`Z`の列が`X`の張る空間に
 /// ほぼ入っている、`Z̃`または`Ỹ`が共線、最小の正準相関が1(完全フィット)、入力に非有限値がある)は
 /// 全体が`None`。それ以外は統計量ごとに`None`になりうる: HC2・HC3でレバレッジが1、`n_absorbed > 0`の
-/// `Hc(Hc2)`・`Hc(Hc3)`、クラスターが2未満、`Hac`の`lags >= n`、`Dk`の`bandwidth >= 時点数`、LMで`Dk`の時点数がスコアの次元`q − k + 1`以下、スコアの共分散が特異(クラスターや観測が少なすぎる)。
+/// `Hc(Hc2)`・`Hc(Hc3)`、クラスターが2未満、`Hac`の`bandwidth`が`[0, n - 1]`の外、`Dk`の`bandwidth >= 時点数`、LMで`Dk`の時点数がスコアの次元`q − k + 1`以下、スコアの共分散が特異(クラスターや観測が少なすぎる)。
 /// Wald Fはさらに自由度`n − l − n_absorbed`が1未満のとき`None`。
 pub(crate) fn kleibergen_paap(
     y_endog: &Mat<f64>,

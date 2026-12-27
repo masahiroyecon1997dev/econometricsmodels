@@ -1,8 +1,8 @@
 //! OLSの`cov_type`別の係数分散共分散行列と、それに伴う推論の自由度。
 //!
 //! `shared::covariance`の部品（classical / HC0-3 / HAC / cluster）を、OLS固有の規則で
-//! つなぐ層: HACのラグ数の解決（`shared::covariance::resolve_hac_lags`、範囲外は
-//! `CommonError::InvalidHacLags`）、クラスター列の検証、推論の自由度`df_inference`（`cov_type=Cluster`のときだけ`G-1`）。エラー型が
+//! つなぐ層: HACのバンド幅の解決（`shared::covariance::resolve_hac_bandwidth`、不正な値は
+//! `CommonError::InvalidHacBandwidth`・`HacBandwidthNotInteger`）、クラスター列の検証、推論の自由度`df_inference`（`cov_type=Cluster`のときだけ`G-1`）。エラー型が
 //! `LeastSquaresError`のため`shared/`には置けない。
 //!
 //! テストは`cov_params/tests.rs`と`cov_params/tests/`にテーマ別で置く。
@@ -12,10 +12,10 @@ use faer::Mat;
 use super::cov_type::CovType;
 use crate::linear::common::LeastSquaresError;
 use crate::shared::covariance::{
-    HcVariant, classical_cov_params, cluster_cov_params, hac_cov_params, hc_cov_params,
-    resolve_hac_lags, time_ordering,
+    HcVariant, ResolvedHac, classical_cov_params, cluster_cov_params, hac_cov_params, hc_cov_params,
 };
 use crate::shared::error::{ClusterSetting, CommonError};
+use crate::shared::kernel::HacKernel;
 use crate::shared::validation::{validate_cluster_count_covers_slopes, validate_cluster_groups};
 
 /// [`compute_cov_params`]の結果。
@@ -28,8 +28,8 @@ pub(super) struct CovParams {
     /// 慣行でもある。`df_resid`自体は分散推定量`σ̂²`・調整済みR²・AIC/BIC等では
     /// 引き続き`n-k`のまま使う。`docs/spec/ols-spec.md`「標準誤差」のクラスター参照）。
     pub(super) df_inference: usize,
-    /// `cov_type=Hac`のとき、実際に使われたラグ数。`Hac`以外では`None`。
-    pub(super) hac_lags_used: Option<usize>,
+    /// `cov_type=Hac`のとき、実際に使われたカーネルとバンド幅。`Hac`以外では`None`。
+    pub(super) hac_used: Option<(HacKernel, f64)>,
     /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference + 1`）。`Cluster`以外では`None`。
     pub(super) n_clusters: Option<usize>,
 }
@@ -78,7 +78,7 @@ pub(super) fn compute_cov_params(
 ) -> Result<CovParams, LeastSquaresError> {
     let n = x.nrows();
     let k = x.ncols();
-    let mut hac_lags_used = None;
+    let mut hac_used = None;
     let mut n_clusters = None;
     let (cov_params, df_inference) = match cov_type {
         CovType::Classical => (classical_cov_params(sigma2, xtx_inv, k), df_resid),
@@ -98,14 +98,14 @@ pub(super) fn compute_cov_params(
             hc_cov_params(x, residuals, xtx_inv, HcVariant::Hc3)?,
             df_resid,
         ),
-        CovType::Hac { lags, time_order } => {
-            let lags = resolve_hac_lags(*lags, n)?;
-            hac_lags_used = Some(lags);
-            let order = time_ordering(time_order, n);
-            (
-                hac_cov_params(x, residuals, xtx_inv, lags, &order),
-                df_resid,
-            )
+        CovType::Hac {
+            kernel,
+            bandwidth,
+            time_order,
+        } => {
+            let hac = ResolvedHac::new(*kernel, *bandwidth, time_order, n)?;
+            hac_used = Some((hac.kernel, hac.bandwidth));
+            (hac_cov_params(x, residuals, xtx_inv, &hac), df_resid)
         }
         CovType::Cluster { groups } => {
             let groups = groups.as_ref().ok_or(CommonError::MissingClusterColumn {
@@ -123,7 +123,7 @@ pub(super) fn compute_cov_params(
     Ok(CovParams {
         cov_params,
         df_inference,
-        hac_lags_used,
+        hac_used,
         n_clusters,
     })
 }

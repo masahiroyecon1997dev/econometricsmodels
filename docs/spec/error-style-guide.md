@@ -19,7 +19,7 @@
 ## 2. 文体
 
 - 事実を述べる平叙文。`Error:`・`Invalid`・`failed to`・`please`・`!`を使わない。
-- 主語は問題の対象（`Column 'x1' ...`・`hac_lags must be ...`）。「あなた」を主語にしない。
+- 主語は問題の対象（`Column 'x1' ...`・`hac_bandwidth must be ...`）。「あなた」を主語にしない。
 - 識別子（引数名・オプション名）は綴りのまま書き、文頭でも大文字にしない（`max_iter must be ...`）。
 - 受動態は避ける。「〜できない」は理由とセットで書く（`cannot be put in time order because the values are tied`）。
 - 内部の実装語を書かない: `Hessian`・`OPG`・`bread`・`simplex`・`GroupCodes`・Rustの型名・`faer`・`argmin`・`statrs`。

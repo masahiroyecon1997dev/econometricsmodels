@@ -267,8 +267,11 @@ mod tests {
         assert!(report.validate().is_ok());
         assert_eq!(report.message(), "nlags must be a positive integer, got 0.");
 
-        let wrapped = LeastSquaresError::Common(CommonError::InvalidHacLags { hac_lags: -1, n: 5 });
-        assert_eq!(wrapped.report().code(), ErrorCode::HacLagsOutOfRange);
+        let wrapped = LeastSquaresError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: -1.0,
+            n: 5,
+        });
+        assert_eq!(wrapped.report().code(), ErrorCode::HacBandwidthOutOfRange);
         assert_eq!(
             LeastSquaresError::SingularMatrix {
                 columns: vec!["x".to_string()]

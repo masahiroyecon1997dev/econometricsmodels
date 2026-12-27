@@ -115,7 +115,7 @@ def respell(label: str, spelling: str) -> str:
     return CASE_SPELLINGS[spelling](label)
 
 
-# `hac_lags_used`/`dk_bandwidth_used`の自動選択ラグ（`floor(4*(n/100)^(2/9))`）を
+# `hac_bandwidth_used`/`dk_bandwidth_used`の自動選択ラグ（`floor(4*(n/100)^(2/9))`）を
 # `benchmark.common.hac_auto_lag`と直接突き合わせる標本サイズ。式の値が切り替わる前後
 # （n=100は丁度4、n=8・20・500・1000は値が異なる）と、厳密値が整数（16）になる
 # 境界n=51200（浮動小数点では15.999…になり、RustとPythonで同じく15に床される）を含む。

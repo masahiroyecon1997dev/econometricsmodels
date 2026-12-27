@@ -251,7 +251,7 @@ def test_result_does_not_depend_on_any_cov_type(ar1, cov_type):
     説明変数・時間列の再抽出が崩れず結果が変わらない。"""
     df = with_cluster_groups(with_row_time(ar1), 10)
     kwargs = {
-        "hac": {"hac_lags": 1, "hac_time": ROW_TIME},
+        "hac": {"hac_bandwidth": 1, "hac_time": ROW_TIME},
         "cluster": {"cluster": "cluster_group"},
     }.get(cov_type, {})
 

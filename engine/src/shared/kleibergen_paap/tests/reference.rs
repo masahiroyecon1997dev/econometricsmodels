@@ -1,6 +1,7 @@
 //! 参照実装(linearmodels)・Cragg-Donald・閉形式との照合。
 
 use super::*;
+use crate::shared::kernel::HacKernel;
 use crate::shared::weak_instruments::cragg_donald;
 
 // 期待値はlinearmodels 7.1の`kleibergen_paap`・`kleibergen_paap_f`(`unadjusted`・`robust`・
@@ -106,7 +107,8 @@ fn it_matches_the_reference_on_a_larger_sample() {
         ),
         (
             ScoreCovariance::Hac {
-                lags: 4,
+                kernel: HacKernel::Bartlett,
+                bandwidth: 4.0,
                 order: &order,
             },
             11.419456702919037,

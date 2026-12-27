@@ -19,6 +19,7 @@
 //! `n`の既定は1,000,000。シナリオ名を渡すと、その部分文字列を含むものだけを実行する。
 //! 標準出力には要約の表だけを出す。
 
+use engine::shared::kernel::HacKernel;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -311,7 +312,8 @@ fn main() {
     ols(
         "ols/hac",
         CovType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: small.time_order.clone(),
         },
         &small,

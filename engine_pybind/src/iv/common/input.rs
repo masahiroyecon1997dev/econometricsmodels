@@ -193,8 +193,7 @@ pub(crate) fn build_iv_input_with(
             df,
             values.cov,
             options.cluster.as_deref(),
-            options.hac_lags,
-            options.hac_time.as_deref(),
+            options.hac_args(),
         )?)
     };
     // 重み行列の列（`estimator="gmm"`のみ）も、エンジンの検査より前に抽出する。
@@ -263,6 +262,7 @@ mod tests {
     use super::super::options::default_options;
     use super::*;
     use engine::shared::group_codes::GroupCodes;
+    use engine::shared::kernel::HacKernel;
     use polars::df;
 
     fn well_formed_df() -> DataFrame {
@@ -668,7 +668,7 @@ mod tests {
         let mut options = default_options();
         options.cov_type = "hac".to_string();
         options.hac_time = Some("t".to_string());
-        options.hac_lags = Some(1);
+        options.hac_bandwidth = Some(1.0);
 
         let BuiltIvInput { cov_type, .. } = build_iv_input(
             &df,
@@ -683,7 +683,8 @@ mod tests {
         assert_eq!(
             cov_type,
             Some(EngineCovType::Hac {
-                lags: Some(1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(1.0),
                 // 値ではなく昇順の位置（順位）をエンジンに渡す。
                 time_order: vec![2.0, 0.0, 3.0, 1.0],
             })

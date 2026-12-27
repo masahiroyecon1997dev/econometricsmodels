@@ -44,6 +44,8 @@ In the last three columns, "none" means that the normal distribution is used, so
 
 The defaults below were checked against the package versions listed under [Verification](verification.md#reference-implementations). Statements about a package apply to those versions.
 
+**HAC bandwidth.** `hac_bandwidth` is the number of lags \(L\) for the Bartlett and Parzen kernels, and the scale for the quadratic spectral kernel. A package that takes the kernel denominator instead (for example `bw` of `momentfit` or `ivreg2r`) needs \(L + 1\) for Bartlett and Parzen, and the same value for the quadratic spectral kernel.
+
 ### R
 
 | R | Reference distribution | Difference from econometricsmodels |

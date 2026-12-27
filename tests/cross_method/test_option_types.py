@@ -63,9 +63,9 @@ def df() -> pl.DataFrame:
 # （`None`を許す）かどうかは`NULLABLE`で表す。
 FIELDS = [
     (OLSOptions, "confidence_level", "float"),
-    (OLSOptions, "hac_lags", "int"),
+    (OLSOptions, "hac_bandwidth", "float"),
     (WLSOptions, "confidence_level", "float"),
-    (WLSOptions, "hac_lags", "int"),
+    (WLSOptions, "hac_bandwidth", "float"),
     (LogitOptions, "confidence_level", "float"),
     (LogitOptions, "max_iter", "int"),
     (LogitOptions, "tol", "float"),
@@ -88,7 +88,7 @@ FIELDS = [
     (OrderedProbitOptions, "max_iter", "int"),
     (OrderedProbitOptions, "tol", "float"),
     (IVOptions, "confidence_level", "float"),
-    (IVOptions, "hac_lags", "int"),
+    (IVOptions, "hac_bandwidth", "float"),
     (IVOptions, "gmm_max_iter", "int"),
     (IVOptions, "gmm_tol", "float"),
     (FEOptions, "confidence_level", "float"),
@@ -107,7 +107,7 @@ FIELDS = [
 
 # `None`を渡せる（既定が`None`、または`None`が「自動」を表す）フィールド。
 NULLABLE = {
-    "hac_lags",
+    "hac_bandwidth",
     "base_category",
     "gmm_max_iter",
     "gmm_tol",
@@ -203,15 +203,15 @@ def test_valid_values_round_trip():
     options = OLSOptions(
         cov_type="hac",
         confidence_level=0.9,
-        hac_lags=3,
+        hac_bandwidth=3,
         include_intercept=True,
     )
-    assert options.hac_lags == 3
+    assert options.hac_bandwidth == 3
     assert options.confidence_level == 0.9
 
-    options.hac_lags = 5
+    options.hac_bandwidth = 5
     options.confidence_level = 1 - 0.05  # 実数の計算結果
-    assert options.hac_lags == 5
+    assert options.hac_bandwidth == 5
 
     # 整数を実数のフィールドに渡してよい（`tol=1`は`1.0`）。
     assert LogitOptions(tol=1).tol == 1.0
@@ -388,17 +388,16 @@ def _with_value(cls, name, value, how, **kwargs):
 @pytest.mark.parametrize(
     "cls", [OLSOptions, WLSOptions, IVOptions], ids=["OLS", "WLS", "IV"]
 )
-def test_huge_hac_lags_is_validation_error_not_overflow(df, cls, huge, how):
-    """`hac_lags`が`i64`に収まらなくても`OverflowError`ではなく、範囲検査の
-    `ValidationError`（メッセージには丸めた`i64`の端の値が出る）。
-    """
+def test_huge_hac_bandwidth_is_validation_error(df, cls, huge, how):
     options = _with_value(
-        cls, "hac_lags", huge, how, cov_type="hac", hac_time="row"
+        cls, "hac_bandwidth", huge, how, cov_type="hac", hac_time="row"
     )
 
-    value = I64_MAX if huge > 0 else I64_MIN
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=value, n_obs=N, max=N - 1
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=float(huge),
+        n_obs=N,
+        max=N - 1,
     ):
         _fit(options, df)
 
@@ -664,10 +663,12 @@ def test_numpy_bool_is_rejected_like_bool(cls, name, kind, value):
 def test_numpy_numbers_are_accepted():
     """NumPyの整数・実数のスカラーは通常の数値として受け付ける。"""
     options = OLSOptions(
-        cov_type="hac", hac_lags=np.int64(3), confidence_level=np.float64(0.9)
+        cov_type="hac",
+        hac_bandwidth=np.int64(3),
+        confidence_level=np.float64(0.9),
     )
 
-    assert options.hac_lags == 3
+    assert options.hac_bandwidth == 3
     assert options.confidence_level == 0.9
     # `np.float32(1e-3)`は単精度に丸めた値で受け取る（`float`との差は単精度の丸め誤差）。
     assert_close(
@@ -681,10 +682,10 @@ def test_numpy_numbers_are_accepted():
 
 @pytest.mark.parametrize("how", SETTERS)
 def test_numpy_uint64_beyond_i64_is_validation_error(df, how):
-    """`i64`を超える`numpy.uint64`も`OverflowError`ではなく`ValidationError`。"""
+    """`i64`を超える`numpy.uint64`も実数のバンド幅として受け、範囲外にする。"""
     options = _with_value(
         OLSOptions,
-        "hac_lags",
+        "hac_bandwidth",
         np.uint64(2**63 + 5),
         how,
         cov_type="hac",
@@ -692,7 +693,10 @@ def test_numpy_uint64_beyond_i64_is_validation_error(df, how):
     )
 
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=I64_MAX, n_obs=N, max=N - 1
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=float(2**63 + 5),
+        n_obs=N,
+        max=N - 1,
     ):
         _fit(options, df)
 
@@ -707,9 +711,11 @@ STRING_FIELDS = [
     (OLSOptions, "cov_type", "text", False),
     (OLSOptions, "cluster", "column", True),
     (OLSOptions, "hac_time", "column", True),
+    (OLSOptions, "hac_kernel", "text", True),
     (WLSOptions, "cov_type", "text", False),
     (WLSOptions, "cluster", "column", True),
     (WLSOptions, "hac_time", "column", True),
+    (WLSOptions, "hac_kernel", "text", True),
     (LogitOptions, "cov_type", "text", False),
     (LogitOptions, "cluster", "column", True),
     (LogitOptions, "solver", "text", False),
@@ -732,6 +738,7 @@ STRING_FIELDS = [
     (IVOptions, "cov_type", "text", False),
     (IVOptions, "cluster", "column", True),
     (IVOptions, "hac_time", "column", True),
+    (IVOptions, "hac_kernel", "text", True),
     (IVOptions, "gmm_weight_type", "text", True),
     (IVOptions, "gmm_type", "text", True),
     (FEOptions, "cov_type", "text", False),

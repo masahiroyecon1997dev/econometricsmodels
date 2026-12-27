@@ -1,6 +1,7 @@
 //! スケール・線形結合・行の並べ替えと、固定効果の吸収に対する不変性。
 
 use super::*;
+use crate::shared::kernel::HacKernel;
 use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
 /// 列のスケール・操作変数の正則な線形結合・行の並べ替えで、統計量も臨界値も変わらない。
@@ -94,7 +95,8 @@ fn dummies_in_the_regressors_equal_the_demeaned_data_with_absorbed_parameters() 
                 ScoreCovariance::Hc(HcVariant::Hc1),
                 ScoreCovariance::Cluster(&groups),
                 ScoreCovariance::Hac {
-                    lags: 4,
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: 4.0,
                     order: &order,
                 },
             ] {

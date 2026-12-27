@@ -3,6 +3,7 @@
 use crate::linear::common::require_hac_time;
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{extract_optional_cluster_groups, extract_time_order_ranks};
+use crate::shared::hac_kernel::parse_kernel;
 use engine::iv::gmm::{GmmType, WeightType};
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
@@ -17,7 +18,7 @@ use super::options::IVOptions;
 /// `linear::common::resolve_cov_type`と対になる。`WeightType`が`CovType`と異なる型のため
 /// 独立実装）。
 ///
-/// `cluster`/`hac_lags`/`hac_time`は`cov_type`と共用する（モジュールdocコメント
+/// `cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`は`cov_type`と共用する（モジュールdocコメント
 /// 「GMMのgmm_weight_type」参照、`IVOptions`に別フィールドを増やさない設計）。
 ///
 /// # Errors
@@ -41,7 +42,8 @@ fn resolve_weight_type(
         WeightKind::Hac => {
             let col_name = require_hac_time(options.hac_time.as_deref(), "gmm_weight_type")?;
             WeightType::Hac {
-                lags: options.hac_lags,
+                kernel: parse_kernel("hac_kernel", options.hac_kernel.as_deref())?,
+                bandwidth: options.hac_bandwidth,
                 time_order: extract_time_order_ranks(
                     df,
                     col_name,
@@ -124,6 +126,7 @@ pub(super) fn resolve_gmm_setup(
 mod tests {
     use super::super::options::default_options;
     use super::*;
+    use engine::shared::kernel::HacKernel;
     use polars::df;
 
     #[test]
@@ -133,7 +136,7 @@ mod tests {
         options.estimator = "gmm".to_string();
         options.gmm_weight_type = Some("hac".to_string());
         options.hac_time = Some("t".to_string());
-        options.hac_lags = Some(1);
+        options.hac_bandwidth = Some(1.0);
 
         let Ok(weight_type) = resolve_weight_type(&df, &options, WeightKind::Hac) else {
             panic!("expected Ok");
@@ -142,7 +145,8 @@ mod tests {
         assert_eq!(
             weight_type,
             WeightType::Hac {
-                lags: Some(1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(1.0),
                 time_order: vec![2.0, 0.0, 3.0, 1.0],
             }
         );

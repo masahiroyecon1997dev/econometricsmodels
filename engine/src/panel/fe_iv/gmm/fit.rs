@@ -190,7 +190,7 @@ pub(super) fn fit_fe_gmm<T>(
         s_used,
         n_iter,
         converged,
-        hac_lags_used: _,
+        hac_used: _,
     } = gmm_iterate(
         &shared_type,
         weight_type,

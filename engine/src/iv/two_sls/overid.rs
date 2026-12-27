@@ -7,10 +7,11 @@
 
 use crate::iv::common::{IvError, IvInput, hcat};
 use crate::linear::ols::CovType;
-use crate::shared::covariance::time_ordering;
+use crate::shared::covariance::{ResolvedHac, time_ordering};
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_overid::{ReweightedHansenJ, reweighted_hansen_j};
 use crate::shared::gmm_weight::WeightType;
+use crate::shared::kernel::HacKernel;
 use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
@@ -35,18 +36,18 @@ pub(crate) struct OverIdTest {
 ///
 /// `Hc0`〜`Hc3`は同じ検定を返す。重みの`S`は補正を含まない素のロバストな`Σᵢ êᵢ²zᵢzᵢ'`で
 /// （GMMの`gmm_weight_type="robust"`と同じ）、クラスターは`(G/(G-1))((n-1)/(n-k))`の補正なし、
-/// HACはBartlettカーネルの重み付けのみ。補正を入れない理由は2つ: `Hc1`の`n/(n-k)`のように`S`を
+/// HACはカーネル（`hac_kernel`）の重み付けのみ。補正を入れない理由は2つ: `Hc1`の`n/(n-k)`のように`S`を
 /// 一様に定数倍する補正は、点推定を変えない一方で`J`の尺度を`1/c`倍に変える。`Hc2`・`Hc3`の
 /// レバレッジ補正は行ごとに違う重みで、スカラーでさえない。
 ///
-/// `hac_lags_used`は`cov_type=Hac`のとき共分散の計算が解決したラグ数。
+/// `hac_used`は`cov_type=Hac`のとき共分散の計算が解決したカーネルとバンド幅。
 ///
 /// # Errors
 /// 上の`None`にする条件以外の失敗（到達不能な内部の不整合等）。
 pub(crate) fn overid_test(
     input: &IvInput,
     cov_type: &CovType,
-    hac_lags_used: Option<usize>,
+    hac_used: Option<(HacKernel, f64)>,
     residuals: &Mat<f64>,
     ssr: f64,
 ) -> Result<Option<OverIdTest>, IvError> {
@@ -57,19 +58,19 @@ pub(crate) fn overid_test(
     if matches!(cov_type, CovType::Classical) {
         return sargan_test(input, residuals, ssr, df).map(Some);
     }
-    robust_overid_test(input, cov_type, hac_lags_used, residuals, df)
+    robust_overid_test(input, cov_type, hac_used, residuals, df)
 }
 
 /// `cov_type`がClassical以外のときの検定（`shared::gmm_overid`に、`cov_type`に対応する重みを渡す）。
 fn robust_overid_test(
     input: &IvInput,
     cov_type: &CovType,
-    hac_lags_used: Option<usize>,
+    hac_used: Option<(HacKernel, f64)>,
     residuals: &Mat<f64>,
     df: usize,
 ) -> Result<Option<OverIdTest>, IvError> {
     let n = input.nobs();
-    // `weight_type`はどの種類かだけを見る（クラスターのグループとHACのラグ数・時系列順は別の引数で
+    // `weight_type`はどの種類かだけを見る（クラスターのグループとHACのカーネル・バンド幅・時系列順は別の引数で
     // 渡す）ので、中身は空でよい。
     let (weight_type, cluster, hac) = match cov_type {
         CovType::Classical => {
@@ -82,16 +83,23 @@ fn robust_overid_test(
             (WeightType::Robust, None, None)
         }
         CovType::Hac { time_order, .. } => {
-            let lags = hac_lags_used.ok_or_else(|| {
-                CommonError::internal("the HAC lags were not resolved for the overidentification")
+            let (kernel, bandwidth) = hac_used.ok_or_else(|| {
+                CommonError::internal(
+                    "the HAC bandwidth was not resolved for the overidentification",
+                )
             })?;
             (
                 WeightType::Hac {
-                    lags: None,
+                    kernel,
+                    bandwidth: None,
                     time_order: Vec::new(),
                 },
                 None,
-                Some((lags, time_ordering(time_order, n))),
+                Some(ResolvedHac {
+                    kernel,
+                    bandwidth,
+                    order: time_ordering(time_order, n),
+                }),
             )
         }
         CovType::Cluster { groups } => {
@@ -184,7 +192,8 @@ mod tests {
 
     fn hac(lags: i64) -> CovType {
         CovType::Hac {
-            lags: Some(lags),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(lags as f64),
             time_order: (0..N).map(|i| i as f64).collect(),
         }
     }
@@ -352,7 +361,8 @@ mod tests {
         assert_close(
             two_sls(hac(2)).overid_statistic().unwrap(),
             gmm_j(WeightType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: (0..N).map(|i| i as f64).collect(),
             }),
             "hac",
@@ -414,7 +424,8 @@ mod tests {
     fn is_none_when_just_identified_for_every_cov_type() {
         // `just_identified_input`は5行。
         let hac_5 = CovType::Hac {
-            lags: Some(1),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(1.0),
             time_order: (0..5).map(|i| i as f64).collect(),
         };
         let cluster_2 = CovType::Cluster {
@@ -444,7 +455,8 @@ mod tests {
         // 時点`t`の行（`7⁻¹ = 7 (mod 24)`）。
         let order: Vec<usize> = (0..N).map(|t| ((t + N - 3) % N * 7) % N).collect();
         let cov = || CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: time.clone(),
         };
         let expected = manual_j(manual_hac_s_ordered(2, order));
@@ -457,7 +469,8 @@ mod tests {
         assert_close(
             actual,
             gmm_j(WeightType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: time.clone(),
             }),
             "permuted time order vs gmm",
@@ -469,19 +482,22 @@ mod tests {
     fn hac_with_automatic_lags_matches_gmm_and_zero_lags_match_hc0() {
         let time: Vec<f64> = (0..N).map(|i| i as f64).collect();
         let automatic = CovType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: time.clone(),
         };
         assert_close(
             two_sls(automatic).overid_statistic().unwrap(),
             gmm_j(WeightType::Hac {
-                lags: None,
+                kernel: HacKernel::Bartlett,
+                bandwidth: None,
                 time_order: time.clone(),
             }),
             "automatic lags",
         );
         let zero = CovType::Hac {
-            lags: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time_order: time,
         };
         assert_close(

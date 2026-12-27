@@ -279,7 +279,7 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
 - **`effects`の列の型は位置で決まる**: `effects[0]`は同一性だけのキー（`extract_entity_groups`）、`effects[1]`は時点のキー
   （`extract_time_keys`）、FEの3つ目以降は同一性だけのキー。エラーの`argument`は`"effects"`に揃え、どの列かは`column`で示す
   （エンジンは`with_effect_names`で列名を受け取るだけで計算に使わない）。`EFFECTS_TOO_MANY`の文面は上限だけを示す
-  （同じ`code`は同じ`hint`）。`dk_bandwidth`は時点数ベースで観測数ベースの`hac_lags`と意味が違うので別名にした。
+  （同じ`code`は同じ`hint`）。`dk_bandwidth`は時点数ベースで観測数ベースの`hac_bandwidth`と基準が違うので別名にした。
 - **キー列のコード化**: `effects`・`cluster`・`dk_time`は行ごとの`String`を作らず、列の値そのもの（文字列・整数の内部表現・
   浮動小数のビット列）でハッシュして仮コードを振り、ユニークな値ごとにだけ文字列表現を作って`engine`（`GroupCodes::from_factorized*`・
   `TimeKeys::*_factorized`）に渡す。辞書順・同じ文字列になる値のまとめ方・時点の順序づけは`engine`の規則で、`engine_pybind`は

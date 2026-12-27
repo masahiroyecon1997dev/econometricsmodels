@@ -31,7 +31,7 @@ With `include_intercept` (default `True`), a constant term (`const`) is automati
 
 ## Switching the type of standard error
 
-Setting `cov_type` on `OLSOptions` lets you switch to heteroskedasticity-robust standard errors (HC0–HC3), cluster-robust standard errors, or HAC (Newey-West) standard errors.
+Setting `cov_type` on `OLSOptions` lets you switch to heteroskedasticity-robust standard errors (HC0–HC3), cluster-robust standard errors, or HAC standard errors (Newey-West by default).
 
 ```python
 from econometricsmodels import OLS, OLSOptions
@@ -48,9 +48,15 @@ result = OLS(df, y="y", x=["x1"], options=options).fit()
 # The row order is never assumed, so add an index column if the rows are already sorted.
 options = OLSOptions(cov_type="hac", hac_time="period")
 result = OLS(df, y="y", x=["x1"], options=options).fit()
+
+# The same with the quadratic spectral kernel and a chosen bandwidth
+options = OLSOptions(
+    cov_type="hac", hac_time="period", hac_kernel="qs", hac_bandwidth=2.5
+)
+result = OLS(df, y="y", x=["x1"], options=options).fit()
 ```
 
-When `hac_lags` is omitted, the number of lags is chosen automatically as `floor(4 * (n / 100) ** (2 / 9))`. The lag count actually used (the explicit `hac_lags` or the automatic value) is available as `result.hac_lags_used`, which is `None` for any other `cov_type`.
+`hac_kernel` is `"bartlett"` (Newey-West, the default), `"parzen"` or `"qs"` (quadratic spectral). Keep the default unless you need a particular kernel, for example to reproduce another analysis. The meaning of `hac_bandwidth` depends on the kernel: with `"bartlett"` and `"parzen"` it is the number of lags and must be a whole number; with `"qs"` it is a scale that may be fractional, and every lag is used, so the fit takes longer on long series. With `"qs"`, keep it small relative to `n / k` (see [the definition](../methods/ols.md#hac-kernel-hac)). When `hac_bandwidth` is omitted, the bandwidth is chosen automatically as `floor(4 * (n / 100) ** (2 / 9))`, whatever the kernel. The kernel and the bandwidth actually used are available as `result.hac_kernel_used` and `result.hac_bandwidth_used`, which are `None` for any other `cov_type`. See [the definition](../methods/ols.md#hac-kernel-hac) for the weights of each kernel.
 
 With `cov_type="cluster"`, `result.n_clusters` is the number of clusters `G` (the p-values and confidence intervals use `G - 1` degrees of freedom, as in `result.stat_df`) and `result.cluster_used` is the name of the cluster column. Both are `None` for any other `cov_type`.
 
@@ -65,7 +71,7 @@ The coefficients are the same for every `cov_type`; only the standard errors, th
 | Homoskedastic and uncorrelated | `"classical"` (default) | The textbook formula; unreliable (too small or too large) if the variance of the errors depends on the regressors |
 | Heteroskedastic, observations independent | `"hc0"` to `"hc3"` | HC1 rescales HC0 by `n / (n - k)`. HC2 and HC3 correct for the leverage of each observation and are more cautious in small samples. |
 | Correlated within groups (firms, schools, regions) | `"cluster"` with `cluster=` | Name the column of the level at which errors can be correlated. The result is unreliable with few clusters; at least two are required, and more than the number of slope coefficients |
-| Serially correlated (time series) | `"hac"` with `hac_time=` | Newey-West. Also robust to heteroskedasticity. The lag length is chosen automatically unless you set `hac_lags` |
+| Serially correlated (time series) | `"hac"` with `hac_time=` | Newey-West by default. Also robust to heteroskedasticity. The bandwidth is chosen automatically unless you set `hac_bandwidth` |
 
 If the observations are independent and you are not sure that the errors are homoskedastic, use `"hc1"` or `"hc3"`. A large difference between these and the classical standard errors is itself a sign of heteroskedasticity, or of a misspecified model. The panel models have their own defaults and the Driscoll-Kraay type, which is robust to correlation across entities as well: see [FE: choosing the standard error](fe.md#choosing-the-type-of-standard-error). The formulas and degrees of freedom are in [Definitions: OLS](../methods/ols.md#covariance-of-the-coefficients-cov_type).
 

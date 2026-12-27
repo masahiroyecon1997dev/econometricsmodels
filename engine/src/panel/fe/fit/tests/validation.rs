@@ -826,7 +826,7 @@ fn fe_estimator_fit_hac_rejects_time_override_with_wrong_length() {
 #[test]
 fn fe_estimator_fit_hac_rejects_bandwidth_out_of_range() {
     // n_periods=3のため`bandwidth`の許容範囲は`[0, 3)`。`bandwidth=3`（`t`自体）は
-    // 範囲外（OLSの`hac_lags`と同型の`[0, n)`境界、`t`版）。
+    // 範囲外（OLSの`hac_bandwidth`と同型の`[0, n)`境界、`t`版）。
     let (entity, time, x, y) = fixest_reference_input();
     let input = FeInput::from_columns(
         &y,

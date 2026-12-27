@@ -10,9 +10,10 @@ use faer::Mat;
 use super::gmm::{GmmSolution, WhitenedInstruments, gmm_solve};
 use super::gmm_cue::{CueModel, gmm_cue_refine};
 use super::gmm_weight::{WeightType, moment_covariance, moment_factor_rows};
-use crate::shared::covariance::{resolve_hac_lags, time_ordering};
-use crate::shared::error::CommonError;
+use crate::shared::covariance::ResolvedHac;
+use crate::shared::error::{CommonError, MatrixKind};
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use crate::shared::validation::{GMM_MAX_ITER_MIN, MAX_ITER_LIMIT};
 
 /// GMMの推定方式（`docs/spec/iv-spec.md`3.3節）。
@@ -97,8 +98,8 @@ pub(crate) struct GmmIteration {
     pub(crate) s_used: Mat<f64>,
     pub(crate) n_iter: i64,
     pub(crate) converged: bool,
-    /// `weight_type=Hac`のとき実際に使われたラグ数。それ以外では`None`。
-    pub(crate) hac_lags_used: Option<usize>,
+    /// `weight_type=Hac`のとき実際に使われたカーネルとバンド幅。それ以外では`None`。
+    pub(crate) hac_used: Option<(HacKernel, f64)>,
 }
 
 /// [`gmm_initial_step`]の戻り値。
@@ -173,7 +174,7 @@ pub(crate) fn gmm_iterate(
     // ループ内で実際に収束条件を満たした場合のみtrueに更新する（`max_iter>=3`のため
     // 比較対象となる前回推定値は必ず存在する）。
     let mut converged = !matches!(gmm_type, GmmType::Iterated { .. } | GmmType::Cue { .. });
-    let mut hac_lags_used: Option<usize> = None;
+    let mut hac_used: Option<(HacKernel, f64)> = None;
     let (max_steps, tol): (i64, Option<f64>) = match gmm_type {
         GmmType::OneStep => (1, None),
         // `Cue`は2段階GMMの解を開始点にする（最適化は下で行う）。
@@ -182,17 +183,20 @@ pub(crate) fn gmm_iterate(
     };
 
     if let Some(weight_type) = weight_type {
-        // Hacのlags解決・時系列順序（`O(n log n)`のソートを含む）はweight_typeに対して
+        // Hacのバンド幅の解決・時系列順序（`O(n log n)`のソートを含む）はweight_typeに対して
         // 不変な前処理のため、ループの外で一度だけ計算し使い回す（ループ内で反復のたびに
         // 再計算すると、max_iterが大きいiterated GMMで無駄なコストが反復回数倍に
         // 膨らむ）。Clusterのgroups検証は`validate_weight_type`（`fit()`冒頭）で既に
         // 1回行っているため、ループ内では再検証しない。
         let hac_precomputed = match weight_type {
-            WeightType::Hac { lags, time_order } => {
-                let lags = resolve_hac_lags(*lags, n)?;
-                hac_lags_used = Some(lags);
-                let order = time_ordering(time_order, n);
-                Some((lags, order))
+            WeightType::Hac {
+                kernel,
+                bandwidth,
+                time_order,
+            } => {
+                let hac = ResolvedHac::new(*kernel, *bandwidth, time_order, n)?;
+                hac_used = Some((hac.kernel, hac.bandwidth));
+                Some(hac)
             }
             _ => None,
         };
@@ -245,7 +249,7 @@ pub(crate) fn gmm_iterate(
                 s_used,
                 n_iter,
                 converged,
-                hac_lags_used,
+                hac_used,
             };
             return gmm_cue_refine(&model, two_step, *max_iter, *tol);
         }
@@ -258,7 +262,7 @@ pub(crate) fn gmm_iterate(
         s_used,
         n_iter,
         converged,
-        hac_lags_used,
+        hac_used,
     })
 }
 
@@ -268,11 +272,12 @@ pub(crate) fn gmm_iterate(
 ///
 /// 白色化は、古典的な重み`σ̂²Z'Z`は`Z`のQR分解、ロバスト・クラスター・HACは`S`（対角を揃えた
 /// `D S D`）の条件数が小さければ`S`のCholesky分解、大きければ`S = A'A`の`A`のQR分解（`S`を作らない。
-/// `A`の条件数の2乗で精度を失わない。HACは窓のスコア和の行）。再推定の前に`Z`を手放したい呼び出し側
+/// `A`の条件数の2乗で精度を失わない。BartlettのHACは窓のスコア和の行）。`A`の形に書けないParzen・QSの
+/// HACは[`whiten_through_orthonormal_basis`]。再推定の前に`Z`を手放したい呼び出し側
 /// （`X`を組み立てる前に`Z`を捨ててピークのヒープを減らす2SLSの過剰識別検定）が、`gmm_solve`と分けて呼ぶ。
 ///
-/// `weight_type`はどの種類かだけを見る（`Cluster`のグループは`cluster`、`Hac`のラグ数と時系列順は
-/// `hac`から取る）。`Classical`のときだけ`ztz`（`Z'Z`）を使う。
+/// `weight_type`はどの種類かだけを見る（`Cluster`のグループは`cluster`、`Hac`のカーネル・バンド幅・
+/// 時系列順は`hac`から取る）。`Classical`のときだけ`ztz`（`Z'Z`）を使う。
 ///
 /// # Errors
 /// `S`の白色化の失敗は`NearSingularMatrix`（`GMM_WEIGHT`）。`Cluster`で`cluster`が`None`のとき
@@ -280,7 +285,7 @@ pub(crate) fn gmm_iterate(
 pub(crate) fn gmm_whiten_for_weight(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     ztz: &Mat<f64>,
     residuals: &Mat<f64>,
@@ -296,16 +301,54 @@ pub(crate) fn gmm_whiten_for_weight(
             )? {
                 Some(whitening) => whitening,
                 None => {
-                    let rows = moment_factor_rows(weight_type, cluster, hac, z, residuals)
-                        .ok_or_else(|| {
-                            CommonError::internal("the moment rows of the weight are missing")
-                        })?;
-                    WhitenedInstruments::from_factor_rows(z, &rows)?
+                    if hac.is_some_and(|hac| hac.kernel != HacKernel::Bartlett) {
+                        whiten_through_orthonormal_basis(
+                            weight_type,
+                            cluster,
+                            hac,
+                            z,
+                            ztz,
+                            residuals,
+                        )?
+                    } else {
+                        let rows = moment_factor_rows(weight_type, cluster, hac, z, residuals)
+                            .ok_or_else(|| {
+                                CommonError::internal("the moment rows of the weight are missing")
+                            })?;
+                        WhitenedInstruments::from_factor_rows(z, &rows)?
+                    }
                 }
             }
         }
     };
     Ok((whitening, s_next))
+}
+
+/// `S = A'A`の形の`A`を持たない重み（Parzen・QSのHAC）を、条件の悪い`Z`でも精度を落とさずに白色化する。
+///
+/// `Z = QR`の直交基底`Q`のスコアから`S_q = R⁻ᵀ S R⁻¹`を作り、`Z̃ = Q L_q⁻ᵀ`（`S_q = L_q L_q'`）にする。
+/// `Z L⁻ᵀ`（`S = L L'`）とは直交回転の差なので推定値は同じで、`S_q`の条件数は`Z`の条件数を含まない。
+///
+/// # Errors
+/// `Z`か`S_q`が数値的に特異のとき`NearSingularMatrix`（`GMM_WEIGHT`）。`S_q`の上限は
+/// `ensure_well_conditioned_symmetric_matrix`と同じ相対閾値（`l · ε`）の逆数。
+fn whiten_through_orthonormal_basis(
+    weight_type: &WeightType,
+    cluster: Option<&GroupCodes>,
+    hac: Option<&ResolvedHac>,
+    z: &Mat<f64>,
+    ztz: &Mat<f64>,
+    residuals: &Mat<f64>,
+) -> Result<WhitenedInstruments, CommonError> {
+    let basis = WhitenedInstruments::from_instruments(z)?;
+    let q = basis.z_tilde();
+    let s_q = moment_covariance(weight_type, cluster, hac, q, residuals, ztz)?;
+    let max_condition = 1.0 / (z.ncols() as f64 * f64::EPSILON);
+    WhitenedInstruments::from_weight_if_well_conditioned(q, &s_q, max_condition)?.ok_or(
+        CommonError::NearSingularMatrix {
+            matrix: MatrixKind::GmmWeight,
+        },
+    )
 }
 
 /// 直前の残差`residuals`から重み行列`S`を作り、白色化して再推定する1ステップ
@@ -322,7 +365,7 @@ pub(crate) fn gmm_whiten_for_weight(
 pub(crate) fn gmm_reweighted_step(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     x: &Mat<f64>,
     y: &Mat<f64>,
@@ -558,5 +601,93 @@ mod tests {
                 }
             },
         );
+    }
+
+    /// 除外操作変数2個（定数列つき）の決定的な疑似データ。`delta`が小さいほど`z`の2列がほぼ共線で、
+    /// 張る空間は`delta`によらない（`z₂' = z₁ + delta·z₂`）。
+    fn iv_data(delta: f64) -> (Mat<f64>, Mat<f64>, Mat<f64>) {
+        let n = 80;
+        let wave = |i: usize, p: usize| ((i * p % 97) as f64 - 48.0) / 29.0;
+        let z = Mat::from_fn(n, 3, |i, j| match j {
+            0 => 1.0,
+            1 => wave(i, 37),
+            _ => wave(i, 37) + delta * wave(i, 53),
+        });
+        let x = Mat::from_fn(n, 2, |i, j| match j {
+            0 => 1.0,
+            _ => wave(i, 37) + 0.7 * wave(i, 53) + 0.3 * wave(i, 61),
+        });
+        let y = Mat::from_fn(n, 1, |i, _| {
+            1.0 + 2.0 * x.get(i, 1) + (0.5 + wave(i, 37).abs()) * wave(i, 71)
+        });
+        (z, x, y)
+    }
+
+    fn hac_cases(n: usize) -> Vec<(WeightType, ResolvedHac)> {
+        [
+            (HacKernel::Bartlett, 3.0),
+            (HacKernel::Parzen, 3.0),
+            (HacKernel::QuadraticSpectral, 2.5),
+        ]
+        .into_iter()
+        .map(|(kernel, bandwidth)| {
+            let time_order: Vec<f64> = (0..n).map(|i| i as f64).collect();
+            let hac = ResolvedHac::new(kernel, Some(bandwidth), &time_order, n).unwrap();
+            let weight = WeightType::Hac {
+                kernel,
+                bandwidth: Some(bandwidth),
+                time_order,
+            };
+            (weight, hac)
+        })
+        .collect()
+    }
+
+    /// 操作変数がほぼ共線で`S`のCholesky分解に回せない場合も、推定値は条件の良い操作変数
+    /// （同じ空間を張る）と一致する。Bartlettはスコア和の行のQR、Parzen・QSは`Z`の直交基底の経路。
+    #[test]
+    fn nearly_collinear_instruments_keep_the_hac_estimate() {
+        let (z, x, y) = iv_data(1.0);
+        let (z_near, _, _) = iv_data(1e-5);
+        let n = z.nrows();
+        for (weight, hac) in hac_cases(n) {
+            let estimate = |z: &Mat<f64>| {
+                let initial = gmm_initial_step(z, &x, &y).unwrap();
+                let (solution, s) = gmm_reweighted_step(
+                    &weight,
+                    None,
+                    Some(&hac),
+                    z,
+                    &x,
+                    &y,
+                    &initial.ztz,
+                    &initial.residuals,
+                )
+                .unwrap();
+                (solution.beta().clone(), s)
+            };
+            let (beta, s) = estimate(&z);
+            let (beta_near, s_near) = estimate(&z_near);
+            let cholesky = |z: &Mat<f64>, s: &Mat<f64>| {
+                WhitenedInstruments::from_weight_if_well_conditioned(
+                    z,
+                    s,
+                    WEIGHT_CHOLESKY_MAX_CONDITION,
+                )
+                .unwrap()
+                .is_some()
+            };
+            // 前提: 条件の良い方はCholeskyの経路、ほぼ共線な方は別の経路を通る。
+            assert!(cholesky(&z, &s), "{weight:?}");
+            assert!(!cholesky(&z_near, &s_near), "{weight:?}");
+            for j in 0..2 {
+                let (got, want) = (*beta_near.get(j, 0), *beta.get(j, 0));
+                assert!(
+                    (got - want).abs() <= 1e-8 * want.abs(),
+                    "{:?} {j}: {got} vs {want}",
+                    hac.kernel
+                );
+            }
+        }
     }
 }

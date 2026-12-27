@@ -42,7 +42,8 @@ _LINEAR = {
     "include_intercept": False,
     "confidence_level": 0.9,
     "cluster": "g",
-    "hac_lags": 3,
+    "hac_bandwidth": 3,
+    "hac_kernel": "qs",
     "hac_time": "t",
 }
 
@@ -107,7 +108,8 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "weight": "w",
         "confidence_level": 0.9,
         "cluster": "g",
-        "hac_lags": 3,
+        "hac_bandwidth": 3,
+        "hac_kernel": "qs",
         "hac_time": "t",
         "gmm_weight_type": "hac",
         "gmm_type": "iterated",

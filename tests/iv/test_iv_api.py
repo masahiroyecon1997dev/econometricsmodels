@@ -198,7 +198,7 @@ def test_overid_statistic_present_for_gmm_hansen_j(iv_dataset):
         (IVOptions(cov_type="hc2"), "hansen_j"),
         (IVOptions(cov_type="hc3"), "hansen_j"),
         (IVOptions(cov_type="cluster", cluster="cluster_group"), "hansen_j"),
-        (IVOptions(cov_type="hac", hac_lags=2, hac_time="t"), "hansen_j"),
+        (IVOptions(cov_type="hac", hac_bandwidth=2, hac_time="t"), "hansen_j"),
         (IVOptions(estimator="gmm"), "hansen_j"),
         # 古典重み・1段階GMMはSargan統計量と一致しうるが、式はHansen J。
         (
@@ -405,7 +405,9 @@ def test_overid_statistic_of_2sls_hac_uses_hac_time_order_not_row_order(
             x_exog=["x1"],
             x_endog=["endog1"],
             instruments=["z1", "z2"],
-            options=IVOptions(cov_type="hac", hac_lags=2, hac_time=hac_time),
+            options=IVOptions(
+                cov_type="hac", hac_bandwidth=2, hac_time=hac_time
+            ),
         ).fit()
         assert res.overid_statistic is not None
         return res.overid_statistic
@@ -767,7 +769,7 @@ def test_include_intercept_false_allows_const_in_instruments():
 
 
 def test_hac_auto_lags_runs_and_returns_finite_std_errors(iv_dataset):
-    """`hac_lags`省略時（`None`、自動計算式）でもエラーなく動作すること。"""
+    """`hac_bandwidth`省略時（`None`、自動計算式）でもエラーなく動作すること。"""
     options = IVOptions(cov_type="hac", hac_time=ROW_TIME)
     res = our_fit(iv_dataset, options=options)
     assert res.cov_type == "hac"
@@ -791,7 +793,7 @@ def test_hac_time_reorders_rows_before_computing_lags():
     shuffled_df = reorder_rows(ordered_df, [3, 1, 5, 2, 4, 0, 7, 6])
 
     def fit_std_errors(df: pl.DataFrame, hac_time: str) -> dict[str, float]:
-        options = IVOptions(cov_type="hac", hac_lags=1, hac_time=hac_time)
+        options = IVOptions(cov_type="hac", hac_bandwidth=1, hac_time=hac_time)
         return (
             IV(
                 df,
@@ -862,7 +864,7 @@ def test_weight_type_is_case_insensitive(
     （小文字）で返り、どの大文字小文字の綴りでも正規形と同一の推定結果で収束
     すること（`engine_pybind`側の`parse_iv_option_values`と対になる、Python API
     境界での確認。数値照合は`test_iv_gmm_reference.py`）。`cluster`/`hac`は
-    `cov_type`と同じ`cluster`フィールドと`hac_lags`フィールドを共用する仕様
+    `cov_type`と同じ`cluster`フィールドと`hac_bandwidth`フィールドを共用する仕様
     （`docs/spec/iv-spec.md`3.10節参照）。
     """
     df = clustered_dataset if gmm_weight_type == "cluster" else iv_dataset
@@ -1003,34 +1005,63 @@ def test_gmm_type_is_none_for_2sls(iv_dataset):
     assert res.gmm_type is None
 
 
-# ── HACの実使用ラグ数（hac_lags_used） ────────────────────────────────
+@pytest.mark.parametrize("spelling", CASE_SPELLINGS)
+@pytest.mark.parametrize("kernel", ["bartlett", "parzen", "qs"])
+def test_hac_kernel_is_case_insensitive(iv_dataset, kernel, spelling):
+    def fit(label: str):
+        options = IVOptions(
+            cov_type="hac", hac_time=ROW_TIME, hac_kernel=label
+        )
+        return our_fit(iv_dataset, options=options)
+
+    assert_option_case_insensitive(fit, "hac_kernel_used", kernel, spelling)
+
+
+def test_hac_kernel_defaults_to_bartlett_and_is_none_unless_hac(iv_dataset):
+    def fit(cov_type: str, kernel: str | None = None):
+        options = IVOptions(
+            cov_type=cov_type,
+            hac_time=ROW_TIME if cov_type == "hac" else None,
+            hac_kernel=kernel,
+        )
+        return our_fit(iv_dataset, options=options)
+
+    default = fit("hac")
+    assert default.hac_kernel_used == "bartlett"
+    assert_same_estimates(default, fit("hac", "bartlett"))
+    assert fit("hc1").hac_kernel_used is None
+
+
+# ── HACの実使用値（hac_bandwidth_used） ────────────────────────────────
 
 
 @pytest.mark.parametrize("n", HAC_AUTO_LAG_SAMPLE_SIZES)
 @pytest.mark.parametrize("estimator", ["2sls", "gmm"])
-def test_hac_lags_used_matches_python_auto_lag_formula(n, estimator):
-    """`hac_lags`省略時の`hac_lags_used`が、Python側の独立実装
+def test_hac_bandwidth_used_matches_python_auto_lag_formula(n, estimator):
+    """`hac_bandwidth`省略時の`hac_bandwidth_used`が、Python側の独立実装
     （`benchmark.common.hac_auto_lag`）と複数の標本サイズで一致すること
     （2SLSとGMMはRust側で別々に実装されている）。第一段階の結果も同じ値になる。
     """
     options = IVOptions(estimator=estimator, cov_type="hac", hac_time=ROW_TIME)
     res = our_fit(hac_lag_frame(n), options=options)
-    assert res.hac_lags_used == hac_auto_lag(n)
+    assert res.hac_bandwidth_used == hac_auto_lag(n)
     for first_stage in res.first_stage().values():
-        assert first_stage.hac_lags_used == hac_auto_lag(n)
+        assert first_stage.hac_bandwidth_used == hac_auto_lag(n)
 
 
 @pytest.mark.parametrize("n", [20, 1000])
+@pytest.mark.parametrize("hac_kernel", [None, "parzen", "qs"])
 @pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
-def test_hac_lags_used_with_hac_weight_type_only(n, gmm_type):
+def test_hac_bandwidth_used_with_hac_weight_type_only(n, gmm_type, hac_kernel):
     """GMMで`cov_type`はHacでなく`gmm_weight_type="hac"`だけでも、実際に
-    使われたラグ数が返ること。
+    使われたバンド幅とカーネルが返ること。
     """
     options = IVOptions(
         estimator="gmm",
         gmm_type=gmm_type,
         gmm_weight_type="hac",
         hac_time=ROW_TIME,
+        hac_kernel=hac_kernel,
         # 収束は検証対象外（反復GMMが収束しなくてもラグは報告される）
         **(
             {"raise_on_non_convergence": False}
@@ -1040,15 +1071,18 @@ def test_hac_lags_used_with_hac_weight_type_only(n, gmm_type):
     )
     res = our_fit(hac_lag_frame(n), options=options)
     assert res.cov_type == "classical"
-    assert res.hac_lags_used == hac_auto_lag(n)
+    assert res.hac_bandwidth_used == hac_auto_lag(n)
+    assert res.hac_kernel_used == (hac_kernel or "bartlett")
 
 
 @pytest.mark.parametrize("estimator", ["2sls", "gmm"])
-def test_hac_lags_used_echoes_explicit_hac_lags(iv_dataset, estimator):
+def test_hac_bandwidth_used_echoes_explicit_hac_bandwidth(
+    iv_dataset, estimator
+):
     options = IVOptions(
-        estimator=estimator, cov_type="hac", hac_lags=3, hac_time=ROW_TIME
+        estimator=estimator, cov_type="hac", hac_bandwidth=3, hac_time=ROW_TIME
     )
-    assert our_fit(iv_dataset, options=options).hac_lags_used == 3
+    assert our_fit(iv_dataset, options=options).hac_bandwidth_used == 3
 
 
 @pytest.mark.parametrize(
@@ -1064,5 +1098,5 @@ def test_hac_lags_used_echoes_explicit_hac_lags(iv_dataset, estimator):
     ],
     ids=["2sls_hc1", "gmm_hc1", "gmm_one_step", "gmm_robust_weight"],
 )
-def test_hac_lags_used_is_none_unless_hac(iv_dataset, options):
-    assert our_fit(iv_dataset, options=options).hac_lags_used is None
+def test_hac_bandwidth_used_is_none_unless_hac(iv_dataset, options):
+    assert our_fit(iv_dataset, options=options).hac_bandwidth_used is None

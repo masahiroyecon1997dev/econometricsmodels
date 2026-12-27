@@ -3,7 +3,7 @@
 //! `IVResult`の`#[pymethods]`は`result.rs`に1つだけ置く（`multiple-pymethods`を使わない）ので、
 //! メソッドの中身はここの自由関数（`run_*`）に置き、`result.rs`の各メソッドが`guard`で包んで呼ぶ。
 //! 診断は`fit()`では計算しない。結果が保持する元のデータと`y`・`x_exog`・`x_endog`・`instruments`・
-//! オプション（`cov_type`・`cluster`・`hac_lags`・`hac_time`）から`IvInput`を作り直して、エンジンの
+//! オプション（`cov_type`・`cluster`・`hac_bandwidth`・`hac_kernel`・`hac_time`）から`IvInput`を作り直して、エンジンの
 //! `compute_*`を呼ぶ（`fit()`と同じ`build_iv_input`なので、列の検査・並びは`fit()`と一致する。`c_stat`の
 //! 重み行列を持つGMMだけ、使わない`cov_type`の列を抽出しない）。
 

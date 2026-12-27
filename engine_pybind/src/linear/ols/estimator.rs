@@ -5,6 +5,7 @@ use crate::linear::common::{
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{SelectedData, extract_f64_column, extract_f64_columns};
+use crate::shared::hac_kernel::kernel_name;
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::validation::validate_common_roles;
 use engine::linear::ols::{OlsEstimator, OlsInput};
@@ -26,7 +27,7 @@ use super::result::OLSResult;
 ///   先に、分かりやすいメッセージで弾く）
 /// - `cov_type`の文字列が不正な場合は`ValidationError`
 /// - それ以外（観測数不足・信頼水準の範囲外・特異行列・クラスター数不足・
-///   `hac_lags`の範囲外・クラスターキー未指定等）は`engine::linear::common::LeastSquaresError`から
+///   `hac_bandwidth`の範囲外・クラスターキー未指定等）は`engine::linear::common::LeastSquaresError`から
 ///   `least_squares_error_to_pyerr`で変換
 pub fn fit(
     py: Python<'_>,
@@ -56,12 +57,7 @@ fn fit_frame(
     // 「Order in which errors are reported」: オプションの値 → オプションの組合せ →
     // ロール構造 → `y`/`x`の列 → オプション列 → エンジン。
     let cov_kind = parse_cov_kind(&options.cov_type)?;
-    check_cov_options(
-        cov_kind,
-        options.cluster.as_deref(),
-        options.hac_lags,
-        options.hac_time.as_deref(),
-    )?;
+    check_cov_options(cov_kind, options.cluster.as_deref(), options.hac_args())?;
 
     // 完全な多重共線性を早期に、分かりやすいエラーで防ぐ（`validation.rs`に集約、
     // WLS/Logitと共通、`.claude/rules/rust-style.md`参照）。
@@ -74,13 +70,7 @@ fn fit_frame(
     let x_slices = extract_f64_columns(df, &x, ColumnSource::new("x", "data"))?;
 
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ）─────────────
-    let cov_type = resolve_cov_type(
-        df,
-        cov_kind,
-        options.cluster.as_deref(),
-        options.hac_lags,
-        options.hac_time.as_deref(),
-    )?;
+    let cov_type = resolve_cov_type(df, cov_kind, options.cluster.as_deref(), options.hac_args())?;
 
     let input = OlsInput::from_columns(&y_slice, &x_slices, x, options.include_intercept, y)
         .map_err(least_squares_error_to_pyerr)?;
@@ -142,7 +132,10 @@ pub(crate) fn ols_estimator_to_result(
         dep_var_name: estimator.input().dep_var_name().to_string(),
         n_obs: estimator.input().nobs(),
         cov_type: cov_type_name,
-        hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        hac_bandwidth_used: estimator.hac_bandwidth_used(),
+        hac_kernel_used: estimator
+            .hac_kernel_used()
+            .map(|kernel| kernel_name(kernel).to_string()),
         n_clusters: estimator.n_clusters().map(|g| g as i64),
         // `n_clusters`が`Some`のとき（`cov_type="cluster"`）だけ列名を返す。
         cluster_used: estimator.n_clusters().and(cluster_used),

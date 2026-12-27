@@ -205,7 +205,7 @@ def test_iv_gmm_wald_and_hansen_j_are_invariant_to_reparametrization(
         estimator="gmm",
         gmm_type=gmm_type,
         gmm_weight_type=weight,
-        hac_lags=2 if weight == "hac" else None,
+        hac_bandwidth=2 if weight == "hac" else None,
         cov_type=cov_type,
         cluster="g" if "cluster" in (cov_type, weight) else None,
         hac_time="t" if "hac" in (cov_type, weight) else None,

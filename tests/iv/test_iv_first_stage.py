@@ -73,7 +73,7 @@ INT_FIELDS = [
     "f_df_num",
     "f_df_denom",
     "stat_df",
-    "hac_lags_used",
+    "hac_bandwidth_used",
 ]
 DICT_FIELDS = ["params", "std_errors", "test_stats", "p_values"]
 
@@ -109,9 +109,12 @@ def _assert_first_stage_matches_ols(
     include_intercept: bool,
     confidence_level: float = 0.95,
     iv_only_options: dict | None = None,
+    hac_options: dict | None = None,
 ) -> None:
-    """`iv_only_options`は`IVOptions`にだけ渡す設定（`OLS`には渡さない）。"""
+    """`iv_only_options`は`IVOptions`にだけ渡す設定（`OLS`には渡さない）。`hac_options`は
+    両方に渡すHACの設定（`hac_kernel`・`hac_bandwidth`）。"""
     shared = _shared_options(cov_type, include_intercept, confidence_level)
+    shared |= hac_options or {}
     res = IV(
         df,
         y="y",
@@ -139,6 +142,7 @@ def _assert_first_stage_matches_ols(
         assert ours.dep_var_name == name, f"{label}/dep_var_name"
         assert ours.cov_type == direct.cov_type, f"{label}/cov_type"
         assert ours.stat_dist == direct.stat_dist, f"{label}/stat_dist"
+        assert ours.hac_kernel_used == direct.hac_kernel_used, label
 
         for field in DICT_FIELDS:
             assert_dict_close(
@@ -243,6 +247,23 @@ def test_first_stage_matches_direct_ols(
         estimator=estimator,
         cov_type=cov_type,
         include_intercept=include_intercept,
+    )
+
+
+@pytest.mark.parametrize(("kernel", "bandwidth"), [("parzen", 3), ("qs", 2.5)])
+@pytest.mark.parametrize("estimator", ["2sls", "liml", "gmm"])
+def test_first_stage_uses_the_hac_kernel(estimator, kernel, bandwidth):
+    """既定でないカーネルとバンド幅が、第一段階の回帰にも渡る。"""
+    df, x_exog, x_endog, instruments = _load(next(iter(SCENARIOS)))
+    _assert_first_stage_matches_ols(
+        df,
+        x_exog,
+        x_endog,
+        instruments,
+        estimator=estimator,
+        cov_type="hac",
+        include_intercept=True,
+        hac_options={"hac_kernel": kernel, "hac_bandwidth": bandwidth},
     )
 
 

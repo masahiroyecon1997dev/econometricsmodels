@@ -111,7 +111,7 @@ pub(super) fn fit_gmm(
         s_used: _,
         n_iter,
         converged,
-        hac_lags_used,
+        hac_used,
     } = gmm_iterate(
         &gmm_type,
         weight_type,
@@ -145,14 +145,14 @@ pub(super) fn fit_gmm(
     let GmmCovariance {
         cov_params,
         wald,
-        hac_lags_used: cov_hac_lags,
+        hac_used: cov_hac,
         n_clusters: cov_n_clusters,
     } = match (windmeijer, weight_type, first_residuals.as_ref()) {
         (true, Some(weight_type), Some(first_residuals)) => windmeijer_covariance(
             weight_type,
             &cov_type,
             weight_cluster_codes,
-            hac_lags_used,
+            hac_used,
             &z,
             &x,
             y,
@@ -170,8 +170,8 @@ pub(super) fn fit_gmm(
         }
         (false, _, _) => sandwich_covariance(&cov_type, &x, &residuals, &solution, df_resid)?,
     };
-    // `cov_type=Hac`のラグ数は`weight_type=Hac`のラグ数より優先する。
-    let hac_lags_used = cov_hac_lags.or(hac_lags_used);
+    // `cov_type=Hac`のカーネル・バンド幅は`weight_type=Hac`のものより優先する。
+    let hac_used = cov_hac.or(hac_used);
     // クラスター数も同じ優先順位（`cov_type`側が先、無ければ`weight_type=Cluster`のグループ）。
     let n_clusters = cov_n_clusters.or(weight_cluster_codes
         .as_ref()
@@ -232,7 +232,7 @@ pub(super) fn fit_gmm(
         k,
         cov_type,
         windmeijer,
-        hac_lags_used,
+        hac_used,
         n_clusters,
         std_errors,
         cov_params,

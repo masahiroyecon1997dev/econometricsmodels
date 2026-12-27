@@ -31,7 +31,7 @@ In the sandwich estimators the weights therefore enter squared. For example, HC0
 \hat S = \sum_i \tilde\varepsilon_i^2\, \tilde x_i \tilde x_i' = \sum_i w_i^2\, \hat\varepsilon_i^2\, x_i x_i'
 \]
 
-The weights play no part in the choice of the HAC lag length, in the grouping by `cluster`, or in the small-sample factor and degrees of freedom: those depend only on \(n\), \(k\) and \(G\), exactly as for OLS.
+The weights play no part in the choice of the HAC bandwidth, in the grouping by `cluster`, or in the small-sample factor and degrees of freedom: those depend only on \(n\), \(k\) and \(G\), exactly as for OLS.
 
 ## Test distributions and confidence intervals
 

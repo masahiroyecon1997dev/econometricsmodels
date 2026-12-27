@@ -12,6 +12,7 @@ use crate::iv::two_sls::TwoSlsEstimator;
 use crate::linear::ols::CovType;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// 過剰識別（`z1`・`z2`）・内生変数1個・定数項あり（16観測）。
 fn over_identified_input() -> IvInput {
@@ -270,7 +271,8 @@ fn gmm_matches_two_sls_with_two_endogenous_variables() {
         CovType::Classical,
         CovType::Hc1,
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: (0..n).map(|i| i as f64).collect(),
         },
         CovType::Cluster {

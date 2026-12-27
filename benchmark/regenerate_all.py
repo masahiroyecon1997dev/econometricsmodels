@@ -63,6 +63,7 @@ _FIXTURE_MODULES = [
     "benchmark.linear.fixtures.generate_ols_reset_fixtures",
     "benchmark.linear.fixtures.generate_wls_fixtures",
     "benchmark.linear.fixtures.generate_wls_diagnostics_fixtures",
+    "benchmark.linear.fixtures.generate_hac_kernel_fixtures",
     "benchmark.nonlinear.fixtures.generate_logit_fixtures",
     "benchmark.nonlinear.fixtures.generate_probit_fixtures",
     "benchmark.nonlinear.fixtures.generate_ordered_logit_fixtures",
@@ -72,6 +73,7 @@ _FIXTURE_MODULES = [
     "benchmark.iv.fixtures.generate_iv_gmm_fixtures",
     "benchmark.iv.fixtures.generate_iv_k_class_fixtures",
     "benchmark.iv.fixtures.generate_iv_cue_fixtures",
+    "benchmark.iv.fixtures.generate_iv_hac_kernel_fixtures",
     "benchmark.panel.fixtures.generate_fe_fixtures",
     "benchmark.panel.fixtures.generate_re_fixtures",
     # Tobit は主リファレンス（AER::tobit）も交差検証（censReg）も R 実装のため
@@ -86,6 +88,7 @@ _FIXTURE_MODULES = [
     "benchmark.linear.fixtures.generate_ols_reset_crosscheck_fixtures",
     "benchmark.linear.fixtures.generate_wls_crosscheck_fixtures",
     "benchmark.linear.fixtures.generate_wls_diagnostics_crosscheck_fixtures",
+    "benchmark.linear.fixtures.generate_hac_kernel_crosscheck_fixtures",
     "benchmark.nonlinear.fixtures.generate_logit_crosscheck_fixtures",
     "benchmark.nonlinear.fixtures.generate_probit_crosscheck_fixtures",
     "benchmark.nonlinear.fixtures.generate_tobit_crosscheck_fixtures",
@@ -97,6 +100,9 @@ _FIXTURE_MODULES = [
     # LIML・Fuller・k-classの独立クロスチェックはR ivreg2r（`Rscript`必須）。
     "benchmark.iv.fixtures.generate_iv_k_class_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_cue_crosscheck_fixtures",
+    # HAC（Parzen・QS）の独立クロスチェックはR ivreg2r（`Rscript`必須）。
+    "benchmark.iv.fixtures.generate_iv_hac_kernel_crosscheck_fixtures",
+    "benchmark.iv.fixtures.generate_iv_hac_kernel_momentfit_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_windmeijer_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_weak_diagnostics_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_c_statistic_crosscheck_fixtures",

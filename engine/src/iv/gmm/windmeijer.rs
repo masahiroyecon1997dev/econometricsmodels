@@ -9,12 +9,13 @@ use super::GmmType;
 use super::sandwich::GmmCovariance;
 use crate::iv::common::IvError;
 use crate::linear::ols::CovType;
-use crate::shared::covariance::{cluster_correction, time_ordering};
+use crate::shared::covariance::{ResolvedHac, cluster_correction, time_ordering};
 use crate::shared::error::CommonError;
 use crate::shared::gmm::GmmSolution;
 use crate::shared::gmm_weight::WeightType;
 use crate::shared::gmm_windmeijer::windmeijer_cov_params;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// 補正が定義される`gmm_type`・`cov_type`の組み合わせかを確かめる。`windmeijer_cov_params`の
 /// `Classical`の検査と二重なのは意図的（核は`fit`以外からも呼べる）。
@@ -25,7 +26,7 @@ use crate::shared::group_codes::GroupCodes;
 ///   補正の前提と違う。
 /// - `cov_type`は重みと対応するもの（`Hc0`・`Hc1`↔`Robust`、`Cluster`↔`Cluster`、`Hac`↔`Hac`）。
 ///   補正は`Ω̂ = S`の効率的GMMの分散への補正なので、`Ω̂`が`S`と違う`cov_type`（`Classical`・`Hc2`・`Hc3`
-///   や、別のクラスター・ラグ・時系列順）には定義されない。
+///   や、別のクラスター・カーネル・バンド幅・時系列順）には定義されない。
 pub(super) fn check_applicable(gmm_type: &GmmType, cov_type: &CovType) -> Result<(), IvError> {
     let GmmType::TwoStep { weight } = gmm_type else {
         return Err(not_applicable("the weight must come from a two-step GMM"));
@@ -34,12 +35,17 @@ pub(super) fn check_applicable(gmm_type: &GmmType, cov_type: &CovType) -> Result
         (WeightType::Robust, CovType::Hc0 | CovType::Hc1) => true,
         (WeightType::Cluster { groups: weight }, CovType::Cluster { groups: cov }) => weight == cov,
         (
-            WeightType::Hac { lags, time_order },
+            WeightType::Hac {
+                kernel,
+                bandwidth,
+                time_order,
+            },
             CovType::Hac {
-                lags: cov_lags,
+                kernel: cov_kernel,
+                bandwidth: cov_bandwidth,
                 time_order: cov_time_order,
             },
-        ) => lags == cov_lags && time_order == cov_time_order,
+        ) => kernel == cov_kernel && bandwidth == cov_bandwidth && time_order == cov_time_order,
         _ => false,
     };
     if matches {
@@ -62,14 +68,14 @@ fn not_applicable(detail: &str) -> IvError {
 /// （`Hc1`は`n/(n-k)`、`Cluster`は`(G/(G-1))((n-1)/(n-k))`、`Hc0`・`Hac`は1。`V₂`・`V₁`は`S`に比例し
 /// `D`は`S`のスケールに依らないので、`V_c`全体に掛けることは`S`に`c`を掛けるのと同じ）。
 ///
-/// `weight_cluster_codes`は`validate_weight_type`が返した重みのグループ、`hac_lags`は`gmm_iterate`が
-/// 解決した重みのラグ数。`first_residuals`は1段階目の残差`ê₁`。
+/// `weight_cluster_codes`は`validate_weight_type`が返した重みのグループ、`hac_used`は`gmm_iterate`が
+/// 解決した重みのカーネルとバンド幅。`first_residuals`は1段階目の残差`ê₁`。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn windmeijer_covariance(
     weight_type: &WeightType,
     cov_type: &CovType,
     weight_cluster_codes: Option<&GroupCodes>,
-    hac_lags: Option<usize>,
+    hac_used: Option<(HacKernel, f64)>,
     z: &Mat<f64>,
     x: &Mat<f64>,
     y: &Mat<f64>,
@@ -78,10 +84,12 @@ pub(super) fn windmeijer_covariance(
     residuals: &Mat<f64>,
 ) -> Result<GmmCovariance, IvError> {
     let (n, k) = (x.nrows(), x.ncols());
-    let hac = match (weight_type, hac_lags) {
-        (WeightType::Hac { time_order, .. }, Some(lags)) => {
-            Some((lags, time_ordering(time_order, n)))
-        }
+    let hac = match (weight_type, hac_used) {
+        (WeightType::Hac { time_order, .. }, Some((kernel, bandwidth))) => Some(ResolvedHac {
+            kernel,
+            bandwidth,
+            order: time_ordering(time_order, n),
+        }),
         _ => None,
     };
     let v_c = windmeijer_cov_params(
@@ -112,7 +120,7 @@ pub(super) fn windmeijer_covariance(
     Ok(GmmCovariance {
         cov_params,
         wald,
-        hac_lags_used: hac.as_ref().map(|(lags, _)| *lags),
+        hac_used: hac.as_ref().map(|hac| (hac.kernel, hac.bandwidth)),
         n_clusters,
     })
 }

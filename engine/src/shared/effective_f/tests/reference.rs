@@ -1,6 +1,7 @@
 //! 参照(Cragg-Donald・Kleibergen-Paap・手計算・独立実装)との照合。
 
 use super::*;
+use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::kleibergen_paap;
 use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 use crate::shared::weak_instruments::cragg_donald;
@@ -54,7 +55,8 @@ fn with_one_instrument_it_equals_the_kleibergen_paap_wald_f() {
                 ScoreCovariance::Hc(HcVariant::Hc3),
                 ScoreCovariance::Cluster(&groups),
                 ScoreCovariance::Hac {
-                    lags: 4,
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: 4.0,
                     order: &order,
                 },
             ];
@@ -527,7 +529,8 @@ fn it_matches_the_independent_implementation_of_the_paper() {
                         &large_groups
                     }),
                     "hac" => ScoreCovariance::Hac {
-                        lags: if is_small { 2 } else { 4 },
+                        kernel: HacKernel::Bartlett,
+                        bandwidth: if is_small { 2.0 } else { 4.0 },
                         order: if is_small { &small_order } else { &large_order },
                     },
                     _ => unreachable!(),

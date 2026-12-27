@@ -126,7 +126,7 @@ pub(super) fn second_stage_design_for(input: &IvInput, x1: &[f64]) -> Mat<f64> {
 
 /// `x_endog=[]`（第一段階ループが一度も回らない退化ケース）の`IvInput`を組み立てる。
 /// サンドイッチ計算（`fit()`本体、第二段階）固有のcov_typeエラー
-/// （`InvalidHacLags`/`MissingClusterColumn`/`InsufficientClusters`）を検証するテストで
+/// （`InvalidHacBandwidth`/`MissingClusterColumn`/`InsufficientClusters`）を検証するテストで
 /// 使う。`x_endog`が1つでもあると、同じ`cov_type`が第一段階にも渡るため
 /// （`two_sls.rs`のモジュールdoc参照）、エラーは先に`FirstStageFailed`として
 /// 発生してしまい、第二段階固有の経路を検証できない。

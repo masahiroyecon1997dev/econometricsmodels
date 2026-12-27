@@ -1,7 +1,7 @@
 //! 系統をまたいで共有するバリデーションエラー型。
 //!
 //! `DimensionMismatch`/`InsufficientObservations`/`InvalidConfidenceLevel`/`MissingClusterColumn`/
-//! `InsufficientClusters`/`InvalidHacLags`/`NearSingularMatrix`/`Internal`等、系統をまたいで同じ意味・文面になる
+//! `InsufficientClusters`/`InvalidHacBandwidth`/`NearSingularMatrix`/`Internal`等、系統をまたいで同じ意味・文面になる
 //! バリアントをここに集約し、各系統のエラー型はthiserrorの`#[error(transparent)] Common(#[from] CommonError)`で
 //! 包む（系統ごとに重複させると、文面や条件が片方だけずれる）。
 //!
@@ -212,13 +212,19 @@ pub enum CommonError {
     #[error("{}", self.catalog_message())]
     CStatisticUndefined,
 
-    /// `cov_type="hac"`（GMMの`weight_type="hac"`を含む）の`hac_lags`が負、または観測数`n`以上（`[0, n)`の範囲外）。
+    /// `cov_type="hac"`（GMMの`weight_type="hac"`を含む）の`hac_bandwidth`が`[0, n - 1]`の範囲外
+    /// （`n`は観測数。NaN・無限大を含む）。
     ///
-    /// OLS/WLS・2SLS・GMMのHACが共有する検証（`shared::covariance::resolve_hac_lags`）。
+    /// OLS/WLS・2SLS・GMMのHACが共有する検証（`shared::covariance::resolve_hac_bandwidth`）。
     /// パネルのDriscoll-Kraay型HACは上限が観測数`n`ではなく時点数`t`なので、同型でも
     /// 別のバリアント（`PanelError::InvalidDkBandwidth`）にしてある。
     #[error("{}", self.catalog_message())]
-    InvalidHacLags { hac_lags: i64, n: usize },
+    InvalidHacBandwidth { bandwidth: f64, n: usize },
+
+    /// 非整数の`hac_bandwidth`を、整数値だけを受けるカーネル（Bartlett・Parzen）に指定した
+    /// （`HacKernel::accepts_bandwidth`）。
+    #[error("{}", self.catalog_message())]
+    HacBandwidthNotInteger { bandwidth: f64 },
 
     /// `matrix`が数値的にほぼ特異で、推定量や共分散の計算を続けられない（設計行列の列を単位長に
     /// 揃えた条件数が上限を超える場合（`DESIGN_GRAM`。列の単位を変えても合否は動かない）、共分散や
@@ -288,10 +294,15 @@ impl ErrorInfo for CommonError {
                 ErrorReport::new(ErrorCode::ConfidenceLevelOutOfRange)
                     .param("value", *confidence_level)
             }
-            Self::InvalidHacLags { hac_lags, n } => ErrorReport::new(ErrorCode::HacLagsOutOfRange)
-                .param("value", *hac_lags)
-                .param("n_obs", *n)
-                .param("max", n.saturating_sub(1)),
+            Self::InvalidHacBandwidth { bandwidth, n } => {
+                ErrorReport::new(ErrorCode::HacBandwidthOutOfRange)
+                    .param("value", *bandwidth)
+                    .param("n_obs", *n)
+                    .param("max", n.saturating_sub(1))
+            }
+            Self::HacBandwidthNotInteger { bandwidth } => {
+                ErrorReport::new(ErrorCode::HacBandwidthNotInteger).param("value", *bandwidth)
+            }
             Self::InsufficientObservations { n, k } => {
                 ErrorReport::new(ErrorCode::InsufficientObservations)
                     .param("n_obs", *n)
@@ -419,11 +430,15 @@ mod tests {
             CommonError::InvalidConfidenceLevel {
                 confidence_level: f64::NAN,
             },
-            CommonError::InvalidHacLags {
-                hac_lags: usize::MAX as i64,
+            CommonError::InvalidHacBandwidth {
+                bandwidth: f64::NAN,
                 n: usize::MAX,
             },
-            CommonError::InvalidHacLags { hac_lags: 5, n: 5 },
+            CommonError::InvalidHacBandwidth {
+                bandwidth: 5.0,
+                n: 5,
+            },
+            CommonError::HacBandwidthNotInteger { bandwidth: 2.5 },
         ] {
             let report = err.report();
             assert!(report.validate().is_ok());
@@ -447,16 +462,24 @@ mod tests {
         assert_eq!(level.code(), ErrorCode::ConfidenceLevelOutOfRange);
         assert!(level.validate().is_ok());
 
-        let lags = CommonError::InvalidHacLags {
-            hac_lags: 100,
+        let bandwidth = CommonError::InvalidHacBandwidth {
+            bandwidth: 100.0,
             n: 100,
         }
         .report();
-        assert_eq!(lags.code(), ErrorCode::HacLagsOutOfRange);
-        assert!(lags.validate().is_ok());
+        assert_eq!(bandwidth.code(), ErrorCode::HacBandwidthOutOfRange);
+        assert!(bandwidth.validate().is_ok());
         assert_eq!(
-            lags.message(),
-            "hac_lags must be from 0 to 99, one less than the number of observations (100), got 100."
+            bandwidth.message(),
+            "hac_bandwidth must be from 0 to 99, one less than the number of observations (100), got 100.0."
+        );
+
+        let fraction = CommonError::HacBandwidthNotInteger { bandwidth: 2.5 }.report();
+        assert_eq!(fraction.code(), ErrorCode::HacBandwidthNotInteger);
+        assert!(fraction.validate().is_ok());
+        assert_eq!(
+            fraction.message(),
+            "hac_bandwidth must be a whole number unless hac_kernel is \"qs\", got 2.5."
         );
     }
 
@@ -542,12 +565,12 @@ mod tests {
             "confidence_level must be strictly between 0 and 1, got 1.5."
         );
         assert_eq!(
-            CommonError::InvalidHacLags {
-                hac_lags: -1,
+            CommonError::InvalidHacBandwidth {
+                bandwidth: -1.0,
                 n: 100
             }
             .to_string(),
-            "hac_lags must be from 0 to 99, one less than the number of observations (100), got -1."
+            "hac_bandwidth must be from 0 to 99, one less than the number of observations (100), got -1.0."
         );
     }
 

@@ -8,7 +8,9 @@
 #   fuller_alpha・kappa: 上のとおり
 #   cov_type: "classical"・"hc0"・"hc1"・"cluster"・"hac"
 #   cluster: クラスターの列名（cov_type="cluster"のとき）
-#   bw・tvar: HACのバンド幅（ラグ数+1）と時間の列名（cov_type="hac"のとき）
+#   bw・tvar: HACのバンド幅（ivreg2rの`bw`。Bartlett・Parzenはラグ数+1、QSは尺度そのもの）と
+#     時間の列名（cov_type="hac"のとき）
+#   kernel: HACのカーネル（"bartlett"（省略時）・"parzen"・"qs"）
 #   weight: 重みの列名（無ければ重みなし）
 #   noconstant: trueなら切片なし
 #   confidence_level: 信頼区間の水準
@@ -59,7 +61,11 @@ run <- function(cfg) {
   if (cfg$cov_type == "cluster") call_args$clusters <- as.formula(paste0("~", cfg$cluster))
   if (cfg$cov_type == "hac") {
     call_args$vcov <- "HAC"
-    call_args$kernel <- "bartlett"
+    kernel <- if (is.null(cfg$kernel)) "bartlett" else cfg$kernel
+    call_args$kernel <- switch(kernel,
+      bartlett = "bartlett", parzen = "parzen", qs = "quadratic spectral",
+      stop("unknown kernel: ", kernel)
+    )
     call_args$bw <- cfg$bw
     call_args$tvar <- cfg$tvar
   }

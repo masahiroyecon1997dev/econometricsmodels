@@ -2,6 +2,7 @@
 
 use crate::linear::ols::CovType;
 use crate::shared::inference::StatDist;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 /// 2SLS（[`TwoSlsEstimator`](crate::iv::two_sls::TwoSlsEstimator)）とGMM
@@ -35,8 +36,11 @@ pub trait IvEstimate {
     /// 使用した標準誤差の種別（呼び出し元が指定した`cov_type`）。
     fn cov_type(&self) -> &CovType;
 
-    /// 実際に使われたHACラグ数。HACを使わなければ`None`。
-    fn hac_lags_used(&self) -> Option<usize>;
+    /// 実際に使われたHACのカーネル。HACを使わなければ`None`。
+    fn hac_kernel_used(&self) -> Option<HacKernel>;
+
+    /// 実際に使われたHACのバンド幅。HACを使わなければ`None`。
+    fn hac_bandwidth_used(&self) -> Option<f64>;
 
     /// 実際に使われたクラスター数`G`。クラスターを使わなければ`None`（2SLSは`cov_type=Cluster`、
     /// GMMは`cov_type=Cluster`または点推定の重み`weight_type=Cluster`）。

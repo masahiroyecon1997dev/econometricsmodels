@@ -613,7 +613,7 @@ def test_non_positive_degrees_of_freedom_are_rejected() -> None:
 
 
 @pytest.mark.parametrize("lags", [12, 20])
-def test_hac_lags_must_be_less_than_the_sample_size(lags: int) -> None:
+def test_hac_bandwidth_must_be_less_than_the_sample_size(lags: int) -> None:
     data = dataset_d1()
     with pytest.raises(ValueError, match="lags must be less than S"):
         mop.reduced_form(

@@ -235,7 +235,7 @@ pub enum PanelError {
 
     /// `FeCovType::Dk`の明示的な`bandwidth`が`[0, t - 1]`の範囲外（`t`はユニークな時点数。NaNを含む）。
     ///
-    /// `CommonError::InvalidHacLags`と同型のバリデーションだが、上限が観測数`n`
+    /// `CommonError::InvalidHacBandwidth`と同型のバリデーションだが、上限が観測数`n`
     /// ではなく時点数`t`になる点が異なる（DKのバンド幅は「時点のラグ」であり「観測の
     /// ラグ」ではないため、`fe.rs`モジュールdoc「Driscoll-Kraay型パネルHAC」
     /// 参照）。
@@ -679,8 +679,11 @@ mod tests {
             "dk_bandwidth must be from 0 to 5, one less than the number of unique time periods \
              in dk_time (6), got 6.0."
         );
-        let wrapped = PanelError::Common(CommonError::InvalidHacLags { hac_lags: 3, n: 3 });
-        assert_eq!(wrapped.report().code(), ErrorCode::HacLagsOutOfRange);
+        let wrapped = PanelError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: 3.0,
+            n: 3,
+        });
+        assert_eq!(wrapped.report().code(), ErrorCode::HacBandwidthOutOfRange);
     }
 
     /// F検定とWald検定の失敗は、同じ原因の`code`に別の段階（`OVERALL_F_TEST`・`OVERALL_WALD_TEST`）と

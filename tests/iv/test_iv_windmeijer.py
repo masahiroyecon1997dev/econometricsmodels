@@ -43,7 +43,7 @@ MATCHING = [
     ("robust", "hc0", {}),
     ("robust", "hc1", {}),
     ("cluster", "cluster", {"cluster": "cluster_group"}),
-    ("hac", "hac", {"hac_time": ROW_TIME, "hac_lags": 3}),
+    ("hac", "hac", {"hac_time": ROW_TIME, "hac_bandwidth": 3}),
 ]
 MATCHING_IDS = ["robust-hc0", "robust-hc1", "cluster", "hac"]
 
@@ -212,7 +212,7 @@ def test_windmeijer_needs_cov_type_to_match_the_weight(
 
 def _oracle_cases(n: int) -> list:
     """`(重み, cov_type, オプション, オラクルの引数)`。`hac_time`が行順と逆の列と、ラグ未指定
-    （自動のラグ数）も含む。エンジンの単体テストと違い、`hac_time`・`hac_lags`・小標本補正の
+    （自動のラグ数）も含む。エンジンの単体テストと違い、`hac_time`・`hac_bandwidth`・小標本補正の
     受け渡しまで`IV(...).fit()`を通して確かめる。"""
     rows = np.arange(n)
     return [
@@ -227,7 +227,7 @@ def _oracle_cases(n: int) -> list:
         (
             "hac",
             "hac",
-            {"hac_time": ROW_TIME, "hac_lags": 3},
+            {"hac_time": ROW_TIME, "hac_bandwidth": 3},
             {"order": rows, "lags": 3},
         ),
         (
@@ -239,8 +239,20 @@ def _oracle_cases(n: int) -> list:
         (
             "hac",
             "hac",
-            {"hac_time": "reverse_time", "hac_lags": 2},
+            {"hac_time": "reverse_time", "hac_bandwidth": 2},
             {"order": rows[::-1], "lags": 2},
+        ),
+        (
+            "hac",
+            "hac",
+            {"hac_time": ROW_TIME, "hac_kernel": "parzen", "hac_bandwidth": 4},
+            {"order": rows, "lags": 4, "kernel": "parzen"},
+        ),
+        (
+            "hac",
+            "hac",
+            {"hac_time": ROW_TIME, "hac_kernel": "qs", "hac_bandwidth": 2.5},
+            {"order": rows, "lags": 2.5, "kernel": "qs"},
         ),
     ]
 
@@ -252,6 +264,8 @@ ORACLE_IDS = [
     "hac-lags3",
     "hac-auto-lags",
     "hac-reversed-time",
+    "hac-parzen",
+    "hac-qs",
 ]
 
 
@@ -261,7 +275,8 @@ ORACLE_IDS = [
 def test_windmeijer_covariance_matches_the_numpy_oracle(
     clustered_dataset, case
 ):
-    """`hc0`・`hc1`・`cluster`・`hac`（ラグ指定・自動・時系列順が逆）の補正済みの分散を、`D`を数値微分で
+    """`hc0`・`hc1`・`cluster`・`hac`（ラグ指定・自動・時系列順が逆・Parzen・QS）の補正済みの分散を、
+    `D`を数値微分で
     求めた独立の組み立て（`_windmeijer_oracle.py`）と比べる。外部リファレンス（`pgmm`）はクラスター重みしか
     持たないので、他の重みの数値はここが公開APIを通して守る。"""
     weight, cov_type, extra, oracle_kwargs = case
@@ -357,7 +372,10 @@ def test_windmeijer_null_hac_time_raises(iv_dataset):
         pl.Series("t_null", [None, *values[1:]], dtype=pl.Float64)
     )
     options = _options(
-        "hac", "hac", {"hac_time": "t_null", "hac_lags": 2}, windmeijer=True
+        "hac",
+        "hac",
+        {"hac_time": "t_null", "hac_bandwidth": 2},
+        windmeijer=True,
     )
     with raises_error(
         ErrorCode.COLUMN_CONTAINS_NULL,

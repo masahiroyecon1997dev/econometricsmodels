@@ -12,6 +12,7 @@ use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::gmm_weight::WeightType;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// 2段階GMMで`weight_type`が不正（`Cluster`で`groups`未指定）なら
 /// `MissingClusterColumn`になる（1段階GMMは`weight_type`を持たないため検証もしない、
@@ -50,9 +51,9 @@ fn fit_returns_missing_cluster_column_error_when_two_step_gmm_has_invalid_cluste
 }
 
 /// 同様に2段階GMMで`weight_type=Hac`の`lags`が範囲外なら
-/// `InvalidHacLags`になる。
+/// `InvalidHacBandwidth`になる。
 #[test]
-fn fit_returns_invalid_hac_lags_error_when_two_step_gmm_has_invalid_hac_weight_type() {
+fn fit_returns_invalid_hac_bandwidth_error_when_two_step_gmm_has_invalid_hac_weight_type() {
     let (y, x_endog, z1, z2) = heteroskedastic_test_columns();
     let n = y.len();
     let input = IvInput::from_columns(
@@ -72,7 +73,8 @@ fn fit_returns_invalid_hac_lags_error_when_two_step_gmm_has_invalid_hac_weight_t
         input,
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(-1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(-1.0),
                 time_order: row_time_order(n),
             },
         },
@@ -82,7 +84,7 @@ fn fit_returns_invalid_hac_lags_error_when_two_step_gmm_has_invalid_hac_weight_t
     );
     assert_eq!(
         result.unwrap_err(),
-        IvError::Common(CommonError::InvalidHacLags { hac_lags: -1, n })
+        IvError::Common(CommonError::InvalidHacBandwidth { bandwidth: -1.0, n })
     );
 }
 
@@ -223,9 +225,9 @@ fn fit_returns_insufficient_clusters_error_when_only_one_group() {
     );
 }
 
-/// `weight_type=Hac`の`lags`が範囲外（負・n以上）なら`InvalidHacLags`。
+/// `weight_type=Hac`の`lags`が範囲外（負・n以上）なら`InvalidHacBandwidth`。
 #[test]
-fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
+fn fit_returns_invalid_hac_bandwidth_error_when_out_of_range() {
     let (y, x_endog, z1, z2) = heteroskedastic_test_columns();
     let n = y.len();
     let build_input = || {
@@ -247,7 +249,8 @@ fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
         build_input(),
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(-1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(-1.0),
                 time_order: row_time_order(n),
             },
         },
@@ -257,14 +260,15 @@ fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
     );
     assert_eq!(
         result.unwrap_err(),
-        IvError::Common(CommonError::InvalidHacLags { hac_lags: -1, n })
+        IvError::Common(CommonError::InvalidHacBandwidth { bandwidth: -1.0, n })
     );
 
     let result = GmmEstimator::fit(
         build_input(),
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(n as i64),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(n as f64),
                 time_order: row_time_order(n),
             },
         },
@@ -274,9 +278,9 @@ fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
     );
     assert_eq!(
         result.unwrap_err(),
-        IvError::Common(CommonError::InvalidHacLags {
-            hac_lags: n as i64,
-            n
+        IvError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: n as f64,
+            n,
         })
     );
 }

@@ -400,7 +400,7 @@ def test_diagnostics_to_dict_is_json_ready(data) -> None:
 _SETTINGS = {
     "hc2": {"cov_type": "hc2"},
     "hc3": {"cov_type": "hc3"},
-    "hac": {"cov_type": "hac", "hac_time": "t", "hac_lags": 3},
+    "hac": {"cov_type": "hac", "hac_time": "t", "hac_bandwidth": 3},
     "no_intercept": {"cov_type": "hc1", "include_intercept": False},
     "gmm_cluster_weight": {
         "estimator": "gmm",

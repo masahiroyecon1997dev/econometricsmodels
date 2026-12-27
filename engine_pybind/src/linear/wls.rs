@@ -15,7 +15,9 @@
 //! 公開API（`WLSOptions`/`WLSResult`）のdocコメントは英語。それ以外（このファイルの
 //! 説明・非公開関数のdocコメント等）は日本語のまま。
 
+use crate::linear::common::HacArgs;
 use crate::shared::errors::guard;
+use crate::shared::hac_kernel::kernel_name;
 use engine::linear::ols::OlsEstimator;
 use engine::linear::wls::{WlsEstimator, WlsInput, weighted_fit_from_scaled};
 use polars::prelude::DataFrame;
@@ -36,8 +38,8 @@ use crate::shared::column_extraction::{SelectedData, extract_f64_column, extract
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_bool, extract_strict_float, extract_strict_opt_column, extract_strict_opt_int,
-    extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_opt_column, extract_strict_opt_float,
+    extract_strict_opt_text, extract_strict_text,
 };
 use crate::shared::validation::validate_weighted_roles;
 
@@ -50,7 +52,7 @@ use crate::shared::validation::validate_weighted_roles;
 /// Options by purpose:
 ///
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
-///   `"hac"` also `hac_time` (required) and `hac_lags`.
+///   `"hac"` also `hac_time` (required), `hac_bandwidth` and `hac_kernel`.
 /// - Confidence intervals: `confidence_level`.
 /// - Model: `include_intercept`.
 // 各フィールドの意味・既定値の根拠は`docs/spec/wls-spec.md`「API引数」。
@@ -91,11 +93,23 @@ pub struct WLSOptions {
     #[pyo3(get)]
     pub cluster: Option<String>,
 
-    /// Number of lags (bandwidth) for HAC (Newey-West) when `cov_type="hac"`.
-    /// When `None`, computed automatically via `L = floor(4*(n/100)^(2/9))`.
-    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    /// Bandwidth of the HAC kernel when `cov_type="hac"`. With `hac_kernel="bartlett"` or
+    /// `"parzen"` it is the number of lags and must be a whole number; with "qs" it is a scale
+    /// that may be fractional, and every lag is used (0 uses lag 0 only). Must be from 0 to
+    /// `n - 1`. When `None`, computed automatically via `floor(4 * (n / 100) ** (2 / 9))`, whatever
+    /// `hac_kernel` is. Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
-    pub hac_lags: Option<i64>,
+    pub hac_bandwidth: Option<f64>,
+
+    /// Kernel that weights the lags of the HAC covariance when `cov_type="hac"`: one of
+    /// "bartlett" (Newey-West), "parzen" or "qs" (quadratic spectral), case-insensitive.
+    /// `None` (default) means "bartlett". With bandwidth `L`, "bartlett" and "parzen" give
+    /// weights to lags 1 to `L` only, while "qs" gives a weight to every lag, so its running time
+    /// grows with the square of `n`; keep a "qs" bandwidth small relative to `n` divided by the
+    /// number of coefficients. The formulas are on the OLS definitions page. Specifying it with
+    /// any other `cov_type` raises `ValidationError`.
+    #[pyo3(get)]
+    pub hac_kernel: Option<String>,
 
     /// Column name giving the time order for HAC. Required when
     /// `cov_type="hac"` (omitting it raises `ValidationError`): the row order
@@ -110,11 +124,21 @@ crate::shared::pickle::impl_pickle_state!(WLSOptions {
     include_intercept,
     confidence_level,
     cluster,
-    hac_lags,
+    hac_bandwidth,
+    hac_kernel,
     hac_time,
 });
 
 impl WLSOptions {
+    /// `hac_*`の指定。
+    pub(crate) fn hac_args(&self) -> HacArgs<'_> {
+        HacArgs {
+            bandwidth: self.hac_bandwidth,
+            kernel: self.hac_kernel.as_deref(),
+            time: self.hac_time.as_deref(),
+        }
+    }
+
     /// このオプションが指名するデータの列（`cluster`・`hac_time`）。使われるかどうか（`cov_type`等）には
     /// よらず、指名されたものを全て返す。`fit()`はこれらと`y`・`x`等だけをデータから取り込む。
     pub(crate) fn data_columns(&self) -> Vec<String> {
@@ -135,7 +159,8 @@ impl WLSOptions {
         include_intercept = true,
         confidence_level = 0.95,
         cluster = None,
-        hac_lags = None,
+        hac_bandwidth = None,
+        hac_kernel = None,
         hac_time = None,
     ))]
     fn new(
@@ -144,7 +169,11 @@ impl WLSOptions {
         include_intercept: bool,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
-        #[pyo3(from_py_with = crate::shared::option_values::hac_lags_arg)] hac_lags: Option<i64>,
+        #[pyo3(from_py_with = crate::shared::option_values::hac_bandwidth_arg)]
+        hac_bandwidth: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::hac_kernel_arg)] hac_kernel: Option<
+            String,
+        >,
         #[pyo3(from_py_with = crate::shared::option_values::hac_time_arg)] hac_time: Option<String>,
     ) -> Self {
         Self {
@@ -152,7 +181,8 @@ impl WLSOptions {
             include_intercept,
             confidence_level,
             cluster,
-            hac_lags,
+            hac_bandwidth,
+            hac_kernel,
             hac_time,
         }
     }
@@ -170,8 +200,14 @@ impl WLSOptions {
     }
 
     #[setter]
-    fn set_hac_lags(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.hac_lags = extract_strict_opt_int(value, "hac_lags")?;
+    fn set_hac_bandwidth(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.hac_bandwidth = extract_strict_opt_float(value, "hac_bandwidth")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_hac_kernel(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.hac_kernel = extract_strict_opt_text(value, "hac_kernel")?;
         Ok(())
     }
 
@@ -196,12 +232,13 @@ impl WLSOptions {
     fn __repr__(&self) -> String {
         format!(
             "WLSOptions(cov_type={}, include_intercept={}, confidence_level={}, \
-             cluster={}, hac_lags={}, hac_time={})",
+             cluster={}, hac_bandwidth={}, hac_kernel={}, hac_time={})",
             self.cov_type.py_repr(),
             self.include_intercept.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
-            self.hac_lags.py_repr(),
+            self.hac_bandwidth.py_repr(),
+            self.hac_kernel.py_repr(),
             self.hac_time.py_repr()
         )
     }
@@ -253,11 +290,15 @@ pub struct WLSResult {
     /// lowercase; e.g. `"classical"`, `"hc1"`, `"hac"`, `"cluster"`).
     #[pyo3(get)]
     pub cov_type: String,
-    /// Number of HAC (Newey-West) lags actually used: the explicit `hac_lags` if given,
-    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ^ (2 / 9))`.
-    /// `None` unless `cov_type="hac"`.
+    /// Bandwidth of the HAC kernel actually used: the explicit `hac_bandwidth` if given,
+    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ** (2 / 9))`. It is a
+    /// `float` even when the value is a whole number. `None` unless `cov_type="hac"`.
     #[pyo3(get)]
-    pub hac_lags_used: Option<i64>,
+    pub hac_bandwidth_used: Option<f64>,
+    /// HAC kernel actually used: "bartlett" (also when `hac_kernel` was not given), "parzen" or
+    /// "qs". `None` unless `cov_type="hac"`.
+    #[pyo3(get)]
+    pub hac_kernel_used: Option<String>,
     /// Number of clusters `G` used by the cluster-robust covariance (the p-values and
     /// confidence intervals use `G - 1` degrees of freedom). `None` unless
     /// `cov_type="cluster"`.
@@ -338,7 +379,8 @@ crate::shared::pickle::impl_pickle_state!(WLSResult {
     dep_var_name,
     n_obs,
     cov_type,
-    hac_lags_used,
+    hac_bandwidth_used,
+    hac_kernel_used,
     n_clusters,
     cluster_used,
     r_squared,
@@ -693,7 +735,8 @@ impl WLSResult {
             dep_var_name,
             n_obs,
             cov_type,
-            hac_lags_used,
+            hac_bandwidth_used,
+            hac_kernel_used,
             n_clusters,
             cluster_used,
             r_squared,
@@ -728,7 +771,8 @@ impl WLSResult {
             dep_var_name: dep_var_name.clone(),
             n_obs: *n_obs,
             cov_type: cov_type.clone(),
-            hac_lags_used: *hac_lags_used,
+            hac_bandwidth_used: *hac_bandwidth_used,
+            hac_kernel_used: hac_kernel_used.clone(),
             n_clusters: *n_clusters,
             cluster_used: cluster_used.clone(),
             r_squared: *r_squared,
@@ -809,7 +853,10 @@ pub(crate) fn wls_estimator_to_result_from_scaled(
         dep_var_name: estimator.input().dep_var_name().to_string(),
         n_obs: estimator.input().nobs(),
         cov_type: cov_type_name,
-        hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        hac_bandwidth_used: estimator.hac_bandwidth_used(),
+        hac_kernel_used: estimator
+            .hac_kernel_used()
+            .map(|kernel| kernel_name(kernel).to_string()),
         n_clusters: estimator.n_clusters().map(|g| g as i64),
         cluster_used: estimator.n_clusters().and(cluster_used),
         r_squared: fit.r_squared,
@@ -842,7 +889,7 @@ pub(crate) fn wls_estimator_to_result_from_scaled(
 ///   ここ（受け口）の責務で`ValidationError`（OLSの`fit`と同じパターン）
 /// - `cov_type`の文字列が不正な場合は`ValidationError`
 /// - それ以外（観測数不足・信頼水準の範囲外・特異行列・クラスター数不足・
-///   `hac_lags`の範囲外・クラスターキー未指定・重みの次元不一致・非正の重み等）は
+///   `hac_bandwidth`の範囲外・クラスターキー未指定・重みの次元不一致・非正の重み等）は
 ///   `engine::linear::common::LeastSquaresError`から`least_squares_error_to_pyerr`で変換
 pub fn fit(
     py: Python<'_>,
@@ -871,12 +918,7 @@ fn fit_frame(
 ) -> PyResult<WLSResult> {
     // DataFrameを見ない検査を先に行う（報告順は`ols/estimator.rs`の`fit`と同じ）。
     let cov_kind = parse_cov_kind(&options.cov_type)?;
-    check_cov_options(
-        cov_kind,
-        options.cluster.as_deref(),
-        options.hac_lags,
-        options.hac_time.as_deref(),
-    )?;
+    check_cov_options(cov_kind, options.cluster.as_deref(), options.hac_args())?;
 
     // 誤って同じ列を複数の役割に指定するミスを、分かりやすいエラーで早期に防ぐ
     // （`docs/spec/wls-spec.md`「API引数」参照）。`weight`と`x`の重複は禁止しない
@@ -897,13 +939,7 @@ fn fit_frame(
     let weight_slice = extract_f64_column(df, &weight, ColumnSource::new("weight", "data"))?;
 
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ、OLSと同じ）─────
-    let cov_type = resolve_cov_type(
-        df,
-        cov_kind,
-        options.cluster.as_deref(),
-        options.hac_lags,
-        options.hac_time.as_deref(),
-    )?;
+    let cov_type = resolve_cov_type(df, cov_kind, options.cluster.as_deref(), options.hac_args())?;
 
     let wls_estimator = WlsEstimator::fit(
         WlsInput {
@@ -937,7 +973,10 @@ fn fit_frame(
         dep_var_name: estimator.input().dep_var_name().to_string(),
         n_obs: estimator.input().nobs(),
         cov_type: cov_kind.name().to_string(),
-        hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        hac_bandwidth_used: estimator.hac_bandwidth_used(),
+        hac_kernel_used: estimator
+            .hac_kernel_used()
+            .map(|kernel| kernel_name(kernel).to_string()),
         n_clusters: estimator.n_clusters().map(|g| g as i64),
         cluster_used: estimator.n_clusters().and(options.cluster.clone()),
         // r_squared/adj_r_squared/log_likelihood/aic/bicは`estimator`（変換後データに対する

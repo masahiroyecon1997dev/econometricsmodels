@@ -48,6 +48,7 @@ use argmin::solver::linesearch::MoreThuenteLineSearch;
 use argmin::solver::quasinewton::LBFGS;
 use faer::Mat;
 
+use super::covariance::ResolvedHac;
 use super::error::{CommonError, MatrixKind};
 use super::gmm::gmm_solve;
 use super::gmm_iteration::{GmmIteration, gmm_coefficients_converged, gmm_whiten_for_weight};
@@ -73,7 +74,7 @@ const ARGMIN_TOLERANCE_MARGIN: f64 = 0.1;
 pub(crate) struct CueModel<'a> {
     pub(crate) weight_type: &'a WeightType,
     pub(crate) cluster: Option<&'a GroupCodes>,
-    pub(crate) hac: Option<&'a (usize, Vec<usize>)>,
+    pub(crate) hac: Option<&'a ResolvedHac>,
     pub(crate) z: &'a Mat<f64>,
     pub(crate) x: &'a Mat<f64>,
     pub(crate) y: &'a Mat<f64>,
@@ -441,7 +442,7 @@ pub(crate) fn gmm_cue_refine(
         s_used,
         n_iter,
         converged,
-        hac_lags_used: two_step.hac_lags_used,
+        hac_used: two_step.hac_used,
     })
 }
 
@@ -449,6 +450,7 @@ pub(crate) fn gmm_cue_refine(
 mod tests {
     use super::*;
     use crate::shared::gmm_iteration::{GmmType, gmm_initial_step, gmm_iterate};
+    use crate::shared::kernel::HacKernel;
 
     const N: usize = 80;
 
@@ -497,14 +499,24 @@ mod tests {
         (z, x, y)
     }
 
-    type Case = (WeightType, Option<GroupCodes>, Option<(usize, Vec<usize>)>);
+    /// Bartlettの解決済みの設定。
+    fn resolved(lags: usize, order: Vec<usize>) -> ResolvedHac {
+        ResolvedHac {
+            kernel: HacKernel::Bartlett,
+            bandwidth: lags as f64,
+            order,
+        }
+    }
 
-    /// 古典的・ロバスト・クラスター・HAC（ラグ3・時系列順が行順と逆でラグ2）。
+    type Case = (WeightType, Option<GroupCodes>, Option<ResolvedHac>);
+
+    /// 古典的・ロバスト・クラスター・HAC（Bartlettのラグ3、時系列順が行順と逆のラグ2、Parzen、非整数のQS）。
     fn cases() -> Vec<Case> {
         let labels: Vec<String> = (0..N).map(|i| format!("g{}", i % 10)).collect();
         let codes = GroupCodes::from_labels_without_keys(&labels);
         let hac = |lags: usize, reversed: bool| WeightType::Hac {
-            lags: Some(lags as i64),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(lags as f64),
             time_order: (0..N)
                 .map(|i| if reversed { (N - i) as f64 } else { i as f64 })
                 .collect(),
@@ -519,9 +531,26 @@ mod tests {
                 Some(codes),
                 None,
             ),
-            (hac(3, false), None, Some((3, (0..N).collect()))),
-            (hac(2, true), None, Some((2, (0..N).rev().collect()))),
+            (hac(3, false), None, Some(resolved(3, (0..N).collect()))),
+            (
+                hac(2, true),
+                None,
+                Some(resolved(2, (0..N).rev().collect())),
+            ),
+            kernel_case(HacKernel::Parzen, 3.0),
+            kernel_case(HacKernel::QuadraticSpectral, 2.5),
         ]
+    }
+
+    fn kernel_case(kernel: HacKernel, bandwidth: f64) -> Case {
+        let time_order: Vec<f64> = (0..N).map(|i| i as f64).collect();
+        let resolved = ResolvedHac::new(kernel, Some(bandwidth), &time_order, N).unwrap();
+        let weight = WeightType::Hac {
+            kernel,
+            bandwidth: Some(bandwidth),
+            time_order,
+        };
+        (weight, None, Some(resolved))
     }
 
     /// 試行点の評価が失敗する経路: 非有限の`β`、古典的な重みでの完全フィット（`σ̂² = 0`）は
@@ -650,13 +679,11 @@ mod tests {
     ) -> f64 {
         let ztz = z.transpose() * z;
         let hac = match weight {
-            WeightType::Hac { lags, time_order } => {
-                let lags = lags.unwrap() as usize;
-                Some((
-                    lags,
-                    crate::shared::covariance::time_ordering(time_order, z.nrows()),
-                ))
-            }
+            WeightType::Hac {
+                kernel,
+                bandwidth,
+                time_order,
+            } => Some(ResolvedHac::new(*kernel, *bandwidth, time_order, z.nrows()).unwrap()),
             _ => None,
         };
         let model = CueModel {

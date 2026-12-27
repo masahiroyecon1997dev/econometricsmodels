@@ -8,6 +8,7 @@ use crate::iv::gmm::test_support::*;
 use crate::linear::common::row_time_order;
 use crate::linear::ols::CovType;
 use crate::shared::gmm_weight::WeightType;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 use faer::Side;
 use faer::prelude::Solve;
@@ -177,7 +178,8 @@ fn fit_hac_with_zero_lags_matches_robust() {
         build_input(),
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(0),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(0.0),
                 time_order: row_time_order(16),
             },
         },
@@ -221,7 +223,8 @@ fn fit_computes_hac_weighted_estimate_matching_manual_formula_with_lags_two() {
         input,
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: row_time_order(n),
             },
         },
@@ -336,7 +339,8 @@ fn fit_with_hac_weight_type_and_auto_lags_matches_explicit_lags_two() {
         build_input(),
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: None,
+                kernel: HacKernel::Bartlett,
+                bandwidth: None,
                 time_order: row_time_order(16),
             },
         },
@@ -349,7 +353,8 @@ fn fit_with_hac_weight_type_and_auto_lags_matches_explicit_lags_two() {
         build_input(),
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: row_time_order(16),
             },
         },
@@ -367,21 +372,23 @@ fn fit_with_hac_weight_type_and_auto_lags_matches_explicit_lags_two() {
     }
 }
 
-/// `hac_lags_used()`は`cov_type=Hac`または`weight_type=Hac`のどちらかが該当すれば
-/// 解決後のラグ数（`n=16`の自動計算は2）、どちらも該当しなければ`None`。両方がHacで
-/// `lags`が異なる場合は`cov_type`側を優先する。
+/// `hac_bandwidth_used()`は`cov_type=Hac`または`weight_type=Hac`のどちらかが該当すれば
+/// 解決後のバンド幅（`n=16`の自動計算は2）、どちらも該当しなければ`None`。両方がHacで
+/// `bandwidth`が異なる場合は`cov_type`側を優先する。
 #[test]
-fn hac_lags_used_covers_cov_type_and_weight_type() {
+fn hac_bandwidth_used_covers_cov_type_and_weight_type() {
     let (y, x_endog, z1, z2) = heteroskedastic_test_columns();
-    let hac = |lags: Option<i64>| CovType::Hac {
-        lags,
+    let hac = |bandwidth: Option<f64>| CovType::Hac {
+        kernel: HacKernel::Bartlett,
+        bandwidth,
         time_order: row_time_order(16),
     };
-    let hac_weight = |lags: Option<i64>| WeightType::Hac {
-        lags,
+    let hac_weight = |bandwidth: Option<f64>| WeightType::Hac {
+        kernel: HacKernel::Bartlett,
+        bandwidth,
         time_order: row_time_order(16),
     };
-    let lags_used = |gmm_type: GmmType, cov_type: CovType| {
+    let bandwidth_used = |gmm_type: GmmType, cov_type: CovType| {
         let input = IvInput::from_columns(
             &y,
             &[],
@@ -397,13 +404,13 @@ fn hac_lags_used_covers_cov_type_and_weight_type() {
         // 収束は検証対象外（反復GMMが`max_iter`内に収束しなくてもラグは報告される）
         GmmEstimator::fit(input, gmm_type, false, cov_type, 0.95)
             .unwrap()
-            .hac_lags_used()
+            .hac_bandwidth_used()
     };
 
     // どちらもHacでない
-    assert_eq!(lags_used(GmmType::OneStep, CovType::Classical), None);
+    assert_eq!(bandwidth_used(GmmType::OneStep, CovType::Classical), None);
     assert_eq!(
-        lags_used(
+        bandwidth_used(
             GmmType::TwoStep {
                 weight: WeightType::Robust
             },
@@ -412,29 +419,29 @@ fn hac_lags_used_covers_cov_type_and_weight_type() {
         None
     );
     // `cov_type=Hac`のみ（1段階は`weight_type`を持たない）
-    assert_eq!(lags_used(GmmType::OneStep, hac(None)), Some(2));
+    assert_eq!(bandwidth_used(GmmType::OneStep, hac(None)), Some(2.0));
     assert_eq!(
-        lags_used(
+        bandwidth_used(
             GmmType::TwoStep {
                 weight: WeightType::Robust
             },
-            hac(Some(3))
+            hac(Some(3.0))
         ),
-        Some(3)
+        Some(3.0)
     );
     // `weight_type=Hac`のみ
     assert_eq!(
-        lags_used(
+        bandwidth_used(
             GmmType::TwoStep {
                 weight: hac_weight(None)
             },
             CovType::Classical
         ),
-        Some(2)
+        Some(2.0)
     );
     // 反復GMMでも`weight_type=Hac`のラグが報告される
     assert_eq!(
-        lags_used(
+        bandwidth_used(
             GmmType::Iterated {
                 weight: hac_weight(None),
                 max_iter: 5,
@@ -442,17 +449,17 @@ fn hac_lags_used_covers_cov_type_and_weight_type() {
             },
             CovType::Classical
         ),
-        Some(2)
+        Some(2.0)
     );
     // 両方Hacで`lags`が異なる場合は`cov_type`側
     assert_eq!(
-        lags_used(
+        bandwidth_used(
             GmmType::TwoStep {
-                weight: hac_weight(Some(1))
+                weight: hac_weight(Some(1.0))
             },
-            hac(Some(3))
+            hac(Some(3.0))
         ),
-        Some(3)
+        Some(3.0)
     );
 }
 
@@ -487,7 +494,8 @@ fn fit_with_hac_weight_type_respects_time_order() {
         shuffled_input,
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: shuffled_time,
             },
         },
@@ -513,7 +521,8 @@ fn fit_with_hac_weight_type_respects_time_order() {
         unshuffled_input,
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: row_time_order(n),
             },
         },

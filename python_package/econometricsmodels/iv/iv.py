@@ -195,8 +195,9 @@ class IVResults:
       `gmm_weight_type`, `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
-    - Settings echoed back: `cov_type`, `windmeijer`, `hac_lags_used`,
-      `n_clusters`, `cluster_used`.
+    - Settings echoed back: `cov_type`, `windmeijer`,
+      `hac_bandwidth_used`, `hac_kernel_used`, `n_clusters`,
+      `cluster_used`.
     - Residuals: `residuals` (structural residuals, on the original
       scale when `IVOptions.weight` is given).
     - Methods: `first_stage()` (one `OLSResults` per endogenous
@@ -379,14 +380,23 @@ class IVResults:
         return self._raw.windmeijer
 
     @property
-    def hac_lags_used(self) -> int | None:
-        """Number of HAC (Newey-West) lags actually used: the explicit
-        `hac_lags` if given, otherwise the value chosen automatically,
-        `floor(4 * (n / 100) ** (2 / 9))`. Set when `cov_type="hac"` or,
-        for `estimator="gmm"` with `gmm_type` `"two_step"`,
-        `"iterated"` or `"cue"`, `gmm_weight_type="hac"` (both share
-        `hac_lags`, so the value is the same); `None` otherwise."""
-        return self._raw.hac_lags_used
+    def hac_bandwidth_used(self) -> float | None:
+        """Bandwidth of the HAC kernel actually used: the explicit
+        `hac_bandwidth` if given, otherwise the value chosen
+        automatically, `floor(4 * (n / 100) ** (2 / 9))`. It is a
+        `float` even when the value is a whole number. Set when
+        `cov_type="hac"` or, for `estimator="gmm"` with `gmm_type`
+        `"two_step"`, `"iterated"` or `"cue"`,
+        `gmm_weight_type="hac"` (both share `hac_bandwidth`, so the
+        value is the same); `None` otherwise."""
+        return self._raw.hac_bandwidth_used
+
+    @property
+    def hac_kernel_used(self) -> str | None:
+        """HAC kernel actually used: `"bartlett"` (also when
+        `hac_kernel` was not given), `"parzen"` or `"qs"` (quadratic
+        spectral). Set in the same cases as `hac_bandwidth_used`."""
+        return self._raw.hac_kernel_used
 
     @property
     def n_clusters(self) -> int | None:
@@ -734,7 +744,8 @@ class IVResults:
 
         Robust versions of the Cragg-Donald analysis. The covariance of
         the first-stage scores follows the `cov_type` (and `cluster`,
-        `hac_lags`, `hac_time`) of the options passed to `fit()`, so with
+        `hac_bandwidth`, `hac_kernel`, `hac_time`) of the options passed
+        to `fit()`, so with
         `cov_type="classical"` the rk Wald F equals the Cragg-Donald
         statistic. The rk LM statistic tests that the first stage is
         underidentified. The result has no critical values; for one
@@ -764,8 +775,9 @@ class IVResults:
 
         A weak-instrument statistic for one endogenous variable that is
         valid under heteroskedasticity, clustering and autocorrelation.
-        The covariance follows the `cov_type` (and `cluster`, `hac_lags`,
-        `hac_time`) of the options passed to `fit()`; with
+        The covariance follows the `cov_type` (and `cluster`,
+        `hac_bandwidth`, `hac_kernel`, `hac_time`) of the options passed
+        to `fit()`; with
         `cov_type="classical"` it equals the Cragg-Donald statistic. With
         one or two excluded instruments, prefer the simplified critical
         values (see `EffectiveFResult`).
@@ -822,7 +834,8 @@ class IVResults:
 
         - `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or
           `"cue"`: `gmm_weight_type` (grouped by `cluster` for the cluster
-          weight, and using `hac_lags` and `hac_time` for the HAC weight).
+          weight, and using `hac_bandwidth`, `hac_kernel` and `hac_time`
+          for the HAC weight).
         - `estimator="2sls"`, `"liml"` or `"kclass"`, and
           `gmm_type="one_step"`: the covariance of the same kind
           as `cov_type` (`"classical"`; `"hc0"` to `"hc3"` as a robust

@@ -262,7 +262,7 @@ def test_hac_time_accepts_date_and_datetime_in_the_same_order(base, dtype):
     rng = np.random.default_rng(3)
     order = rng.permutation(N)
     base = base.with_columns(pl.Series("t_int", order, dtype=pl.Int32))
-    options = OLSOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
 
     as_int = base.with_columns(pl.col("t_int").alias("t"))
     as_date = base.with_columns(
@@ -283,7 +283,7 @@ def test_hac_time_accepts_date_for_iv(base):
         pl.Series("z", z),
         pl.Series("t_int", rng.permutation(N), dtype=pl.Int32),
     )
-    options = IVOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = IVOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
 
     def fit(df):
         return IV(
@@ -314,7 +314,7 @@ def test_hac_time_accepts_date_for_iv(base):
 def test_hac_time_rejects_non_orderable_dtypes(base, dtype, label):
     """`hac_time`に文字列・時刻・期間・カテゴリを使うと、時点列用のメッセージで拒否する。"""
     df = base.with_columns(_non_numeric_column("t", dtype))
-    options = OLSOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
 
     with raises_error(
         ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
@@ -605,14 +605,14 @@ HAC_FITS = {
         d,
         "y",
         ["x1"],
-        options=OLSOptions(cov_type="hac", hac_lags=2, hac_time=hac_time),
+        options=OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time=hac_time),
     ).fit(),
     "WLS": lambda d, hac_time="t": WLS(
         d,
         "y",
         ["x1"],
         "w",
-        options=WLSOptions(cov_type="hac", hac_lags=2, hac_time=hac_time),
+        options=WLSOptions(cov_type="hac", hac_bandwidth=2, hac_time=hac_time),
     ).fit(),
     "IV": lambda d, hac_time="t": IV(
         d,
@@ -620,7 +620,7 @@ HAC_FITS = {
         ["x2"],
         ["x1"],
         ["z", "z2"],
-        options=IVOptions(cov_type="hac", hac_lags=2, hac_time=hac_time),
+        options=IVOptions(cov_type="hac", hac_bandwidth=2, hac_time=hac_time),
     ).fit(),
     "IV-GMM-cov": lambda d, hac_time="t": IV(
         d,
@@ -629,7 +629,7 @@ HAC_FITS = {
         ["x1"],
         ["z", "z2"],
         options=IVOptions(
-            estimator="gmm", cov_type="hac", hac_lags=2, hac_time=hac_time
+            estimator="gmm", cov_type="hac", hac_bandwidth=2, hac_time=hac_time
         ),
     ).fit(),
     "IV-GMM-weight": lambda d, hac_time="t": IV(
@@ -641,7 +641,7 @@ HAC_FITS = {
         options=IVOptions(
             estimator="gmm",
             gmm_weight_type="hac",
-            hac_lags=2,
+            hac_bandwidth=2,
             hac_time=hac_time,
         ),
     ).fit(),

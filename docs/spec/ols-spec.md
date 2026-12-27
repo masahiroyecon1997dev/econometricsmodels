@@ -23,7 +23,8 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
   | `include_intercept` | `bool` | `True` | `True`なら設計行列の先頭に定数列を自動追加する |
   | `confidence_level` | `float` | `0.95` | 信頼区間の信頼水準、`(0, 1)` |
   | `cluster` | `str \| None` | `None` | `cov_type="cluster"`時のグループキー列名（`data`内の列）。他の`cov_type`で指定すると`ValidationError` |
-  | `hac_lags` | `int \| None` | `None` | `cov_type="hac"`時のラグ数。`None`なら`L=floor(4*(n/100)^(2/9))`で自動計算。他の`cov_type`で指定すると`ValidationError` |
+  | `hac_bandwidth` | `float \| None` | `None` | `cov_type="hac"`時のカーネルのバンド幅。`[0, n-1]`で、非整数は`hac_kernel="qs"`だけ。`None`ならカーネルによらず`floor(4*(n/100)^(2/9))`。他の`cov_type`で指定すると`ValidationError` |
+  | `hac_kernel` | `str \| None` | `None` | `cov_type="hac"`時のカーネル。`"bartlett"`（`None`も同じ）/`"parzen"`/`"qs"`（大小無視）。他の`cov_type`で指定すると`ValidationError` |
   | `hac_time` | `str \| None` | `None` | `cov_type="hac"`時の時系列順序列（**必須**。未指定は`ValidationError`）。列の値は全行で互いに異なること（同値が1組でもあれば`ValidationError`）。他の`cov_type`で指定すると`ValidationError` |
 
 - `include_intercept=True`のとき`x`に`"const"`列があるとエラー（自動追加する定数項と衝突）。
@@ -36,7 +37,7 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
 
 `OLSResult`（`#[pyclass]`、`skip_from_py_object`）が公開する配列＋名前リスト:
 `params` / `std_errors` / `test_stats` / `p_values` / `conf_lower` / `conf_upper` / `param_names` /
-`residuals` / `dep_var_name` / `n_obs` / `cov_type`（実際に使われた種別の小文字文字列） / `hac_lags_used` / `n_clusters` / `cluster_used` /
+`residuals` / `dep_var_name` / `n_obs` / `cov_type`（実際に使われた種別の小文字文字列） / `hac_bandwidth_used` / `hac_kernel_used` / `n_clusters` / `cluster_used` /
 `r_squared` / `adj_r_squared` / `f_statistic` / `f_p_value` / `f_df_num` / `f_df_denom` /
 `df_resid` / `df_model` / `log_likelihood` / `aic` / `bic`。
 
@@ -51,9 +52,10 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
   `OlsEstimator::fit`（`OLS(...).fit()`・WLS・FE・REの各`fit`が使う）は従来どおり`G <= q`を
   `ValidationError`で拒否する。FE・RE・WLSの`f_statistic`/`f_p_value`も同じ`float | None`。
 
-- `hac_lags_used`: `cov_type="hac"`のとき実際に使われたラグ数`L`（`hac_lags`明示指定ならその値、
-  未指定なら経験則で自動計算した値。engineの`resolve_hac_lags`の戻り値をそのまま保持する）。
-  `hac`以外は`None`。入力`hac_lags`（`None`のまま）とは別フィールドで、ユーザー指定値は書き換えない。
+- `hac_bandwidth_used`・`hac_kernel_used`: `cov_type="hac"`のとき実際に使われたバンド幅（`float`。
+  `hac_bandwidth`明示指定ならその値、未指定なら経験則の値。engineの`resolve_hac_bandwidth`の戻り値）と
+  カーネル名。`hac`以外は`None`。入力のオプション（`None`のまま）とは別フィールドで、ユーザー指定値は
+  書き換えない。
 - `n_clusters`/`cluster_used`: `cov_type="cluster"`のときだけ値を持つ（それ以外は`None`）。`n_clusters`は
   `G`で、`cov_params.rs`が`df_inference = G-1`を決めるときに使う`validate_cluster_groups`の戻り値を
   そのまま保持する（`stat_df == n_clusters - 1`）。`cluster_used`は`OLSOptions.cluster`の列名で、
@@ -144,9 +146,14 @@ classical / HC0〜HC3 / HAC / cluster の定義式、検定分布、自由度の
 KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`を止めない）。閾値の直上では`1 - h_ii`の
 相対誤差が約1e-5で、テストの許容誤差（1e-8）を保証する線ではなく、任意の値が返るのを防ぐ線である。
 
-**HAC（Newey-West、Bartlettカーネル）**:
-- ラグ数`L`: `hac_lags`指定時は`0 <= L < n`を検証。未指定時の経験則はデータ非依存の式（EViews等でも
-  使われる）。完全なデータ依存の自動バンド幅選択は主リファレンスのstatsmodelsに同等機能がなく未実装。
+**HAC**（カーネルとバンド幅の定義は`docs/methods/ols.md`の`"hac"`）:
+- カーネルはBartlett（既定。Newey-West）・Parzen・Quadratic Spectral。重みと使うラグは
+  `shared::kernel::HacKernel`が持ち、パネルのDriscoll-Kraayと共有する。
+- バンド幅: 指定値はカーネルが受ける値（非整数はQSだけ）で`0 <= L <= n-1`かを検証する。未指定時の経験則は
+  データ非依存の式（EViews等でも使われる）で、Bartlett向けの目安を全カーネルに使う。データ依存の自動
+  バンド幅選択は主リファレンスのstatsmodelsに同等機能がなく未実装。
+- QSは打ち切りが無く全ラグを使う。ラグごとに積を足すと`O(n²k²)`になるので、重みのToeplitz行列を
+  タイルに区切って行列積にする（`O(n²k)`。`shared::covariance`の`add_all_lags`）。
 - `hac_time`は必須（未指定は`ValidationError`）。行順を時系列順とみなす暗黙の既定は置かない:
   データが時系列順に並んでいなくてもエラーにならず、時系列順のHACに見える誤った結果が黙って
   返るため、時間順は常に列で明示させる（行順がそのまま時間順なら、`df.with_row_index("t")`
@@ -164,13 +171,17 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   同値に潰れて、この検査をすり抜けるため。
 - **パフォーマンス上の罠**: `k×k`という小さい出力サイズの行列積で、faer既定の並列実行は
   ディスパッチオーバーヘッドが計算本体を上回り逐次より遅くなる（実測n=10,000,k=2で6倍悪化）。
-  `shared::covariance::hac_meat`内でのみ`Par::Seq`を明示指定して回避している。他手法で同様の小さい行列の
+  `shared::covariance::kernel_meat`内でのみ`Par::Seq`を明示指定して回避している。他手法で同様の小さい行列の
   頻繁な積を書く場合も並列化の要否を実測してから決めること。
 - statsmodelsとの照合は`cov_kwds={"maxlags": L}, use_t=True`。`use_correction`（小標本補正）は
   既定の`False`のままで一致することを確認済み。`L`は主リファレンス（statsmodels）もRクロスチェックも
   本実装の自動選択式（`benchmark.common.hac_auto_lag(n)`）に揃え、どちらのフィクスチャにも`hac_lag`として残す
-  （statsmodelsとの照合は`hac_lags`を省略し、`hac_lags_used`が`hac_lag`と一致することも確認する）。
-  自動選択とは別に、baselineで`hac_lags`を明示した`0`（HC0相当）・`1`もstatsmodels・Rの両方と照合する。
+  （statsmodelsとの照合は`hac_bandwidth`を省略し、`hac_bandwidth_used`が`hac_lag`と一致することも確認する）。
+  自動選択とは別に、baselineで`hac_bandwidth`を明示した`0`（HC0相当）・`1`もstatsmodels・Rの両方と照合する。
+- Parzen・QSは、statsmodelsに同等の指定が無いのでlinearmodelsの`cov_type="kernel"`を主リファレンスに、
+  Rの`sandwich::vcovHAC`（重みは`sandwich::kweights`）をクロスチェックにする（`benchmark/linear/hac_kernel_cases.py`）。
+  バンド幅の意味はstatsmodelsの`maxlags`・linearmodelsの`bandwidth`が本実装と同じで、`sandwich`の`bw`は
+  Bartlett・Parzenが本実装の値+1、QSが同じ値。
 
 **クラスター**: 式は`methods/ols.md`。
 - グループ化は**キーの辞書順に整数コードを振る`GroupCodes`（`BTreeMap`と同じ反復順）を使う
@@ -375,7 +386,8 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   | `Common(InsufficientClusters)` | `CLUSTER_COUNT_TOO_SMALL` | `ValidationError` |
   | `Common(InsufficientClustersForInference)` | `CLUSTER_COUNT_NOT_ABOVE_SLOPES` | `ValidationError` |
   | `Common(InvalidConfidenceLevel)` | `CONFIDENCE_LEVEL_OUT_OF_RANGE` | `ValidationError` |
-  | `Common(InvalidHacLags)` | `HAC_LAGS_OUT_OF_RANGE` | `ValidationError` |
+  | `Common(InvalidHacBandwidth)` | `HAC_BANDWIDTH_OUT_OF_RANGE` | `ValidationError` |
+  | `Common(HacBandwidthNotInteger)` | `HAC_BANDWIDTH_NOT_INTEGER` | `ValidationError` |
   | `NonPositiveWeight`（WLS） | `WEIGHT_NOT_POSITIVE` | `ValidationError` |
   | `SingularMatrix` | `DESIGN_MATRIX_SINGULAR` | `ComputationError` |
   | `Common(NearSingularMatrix { matrix })` | `MATRIX_NEAR_SINGULAR` | `ComputationError` |
@@ -407,7 +419,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   `validate_weighted_roles`（WLS）でまとめて呼び、「空の`x`→`y`/`x`の重複→（WLSのみ）`weight`/`y`の重複→`x`内の重複→`"const"`」の順に
   する（役割間の重複を先に報告し、`docs/guide/validation.md`の順序を全手法で揃える。`weight`を別に呼ぶと崩れる）。
 - **列どうしの行数の不一致は検査しない**: 同じDataFrameから抽出する限り到達不能（polarsのDataFrameは全列が同じ長さ）。
-- **`cov_type`の検査は3段**: `parse_cov_kind`（値。正規形は`CovKind::name()`）→`check_cov_options`（`cluster`・`hac_lags`・`hac_time`の
+- **`cov_type`の検査は3段**: `parse_cov_kind`（値。正規形は`CovKind::name()`）→`check_cov_options`（`cluster`・`hac_bandwidth`・`hac_kernel`・`hac_time`の
   未使用→`hac_time`・`cluster`の欠落）→`resolve_cov_type`（列を抽出して`CovType`にする）。`fit`の報告順はDataFrameを見ない検査→役割→
   `y`/`x`（WLSは`weight`）の列→`cluster`/`hac_time`の列。関数は`&OLSOptions`ではなく個々のフィールド値を取り、`OLSOptions`・`WLSOptions`・
   `IVOptions`の`fit`が展開して渡す。`cluster`・`hac_time`は該当する`cov_type`のときだけ抽出する。`WLSOptions`は`OLSOptions`と同じ
@@ -435,9 +447,9 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   `test_ols_reference.py`（statsmodels主リファレンスとの数値照合、`ols.json`＋ライブ照合）/
   `test_ols_crosscheck.py`（R独立実装、`ols_crosscheck.json`）。一般的なテスト方針は
   `.claude/rules/testing-policy.md`を参照。
-- `hac_lags_used`（自動選択ラグ数）は、`tests/linear/test_ols_api.py`が複数の標本サイズ
+- `hac_bandwidth_used`（自動選択の値）は、`tests/linear/test_ols_api.py`が複数の標本サイズ
   （境界`n=51200`を含む）でPython側の独立実装`benchmark.common.hac_auto_lag`と直接比較する
-  （Rust側`shared::covariance::resolve_hac_lags`との式の一致の直接検証。WLS・IV・FE/REのDKも各`*_api.py`で同様）。
+  （Rust側`shared::covariance::resolve_hac_bandwidth`との式の一致の直接検証。WLS・IV・FE/REのDKも各`*_api.py`で同様）。
 - pyfixestはリファレンスに使わない（v0.60.0のHC2/HC3がfixestと系統的に乖離し、HC1用の小標本補正が
   加わっているとみなすと説明できる差だったため。原因は断定していない。性能比較にも使わない:
   [`../performance/ols.md`](../performance/ols.md)）。

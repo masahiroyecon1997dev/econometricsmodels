@@ -1,11 +1,11 @@
 //! 推定オプション（`#[pyclass]`の`*Options`）の数値・文字列・真偽値フィールドを厳密に取り出すユーティリティ。
 //!
 //! PyO3の標準の`i64`/`f64`抽出には2つの問題がある。
-//! - `bool`が整数・実数として通る（`hac_lags=True`が1、`tol=True`が1.0になる）。`bool`を
+//! - `bool`が整数・実数として通る（`max_iter=True`が1、`tol=True`が1.0になる）。`bool`を
 //!   数値として渡す意図はないため、型の誤りとして`TypeError`にする。
 //! - `i64`に収まらない巨大な整数が`OverflowError`になる。値の誤りは`ValidationError`で
 //!   報告したいため、符号に応じて`i64::MIN`/`i64::MAX`に飽和させ、各手法の範囲検査
-//!   （`hac_lags`は`[0, n)`、`max_iter`は`1..=10000`等）に到達させる。この変換自体は固定の
+//!   （`base_category`はデータの値、`max_iter`は`1..=10000`等）に到達させる。この変換自体は固定の
 //!   上限を持たない。実数も同様に`±inf`に飽和させる。
 //!
 //! 真偽値のオプションは、受け付ける値をPyO3の標準の`bool`抽出と同じにしたまま、型の誤りの
@@ -209,7 +209,7 @@ pub fn extract_strict_opt_column(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<
     extract_column_name(ob, name).map(Some)
 }
 
-/// `None`を許す文字列のオプション値（`gmm_type`・`gmm_weight_type`・`dk_kernel`）。
+/// `None`を許す文字列のオプション値（`gmm_type`・`gmm_weight_type`・`hac_kernel`・`dk_kernel`）。
 pub fn extract_strict_opt_text(ob: &Bound<'_, PyAny>, name: &str) -> PyResult<Option<String>> {
     if ob.is_none() {
         return Ok(None);
@@ -230,7 +230,8 @@ macro_rules! arg_extractors {
 
 arg_extractors! {
     confidence_level_arg => extract_strict_float("confidence_level") -> f64;
-    hac_lags_arg => extract_strict_opt_int("hac_lags") -> Option<i64>;
+    hac_bandwidth_arg => extract_strict_opt_float("hac_bandwidth") -> Option<f64>;
+    hac_kernel_arg => extract_strict_opt_text("hac_kernel") -> Option<String>;
     max_iter_arg => extract_strict_int("max_iter") -> i64;
     tol_arg => extract_strict_opt_float("tol") -> Option<f64>;
     lower_arg => extract_strict_opt_float("lower") -> Option<f64>;

@@ -102,7 +102,7 @@ pub(super) fn fit_k_class(
     let CovStage {
         cov_params: meat,
         df_inference,
-        hac_lags_used,
+        hac_used,
         n_clusters,
     } = covariance_stage(
         &cov_type,
@@ -157,7 +157,7 @@ pub(super) fn fit_k_class(
     // 任意のκでは統計量がχ²に従う根拠が無いので、LIML・Fullerだけで計算する。
     let overid = match spec {
         KClassSpec::Liml | KClassSpec::Fuller { .. } => {
-            overid_test(&input, &cov_type, hac_lags_used, &residuals, ssr)?
+            overid_test(&input, &cov_type, hac_used, &residuals, ssr)?
         }
         KClassSpec::Fixed { .. } => None,
     };
@@ -179,7 +179,7 @@ pub(super) fn fit_k_class(
         conf_upper,
         df_resid,
         df_inference,
-        hac_lags_used,
+        hac_used,
         n_clusters,
         df_model,
         r_squared,

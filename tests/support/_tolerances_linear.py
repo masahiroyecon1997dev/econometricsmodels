@@ -14,6 +14,21 @@ from _tolerances_common import (
 )
 
 LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
+    # HAC（Parzen・QS）のlinearmodels（主）・sandwich（クロスチェック）との比較
+    # （`tests/linear/test_linear_hac_kernel_*.py`、ケースは`benchmark/linear/hac_kernel_cases.py`）。
+    # 1ケースを除く実測最大相対誤差: 係数 2.5e-11、標準誤差 4.7e-11、係数の共分散行列 9.3e-11（尺度は
+    # `assert_cov_params_close`の`sqrt(V_ii·V_jj)`）、係数のp値 1.3e-9、F統計量 1.9e-9、F p値 3.4e-9。
+    # `rtol_ill_conditioned_*`は`prminwge`の`qs`・`bandwidth = n-1`だけ。この共分散は丸め誤差が
+    # 増幅され、有理数で厳密に解いた値との差は参照側が大きい（F統計量はlinearmodelsが4.4e-8、
+    # sandwichが2.6e-8、本実装が9e-13）。参照との実測最大相対誤差: F統計量 4.4e-8、F p値 7.6e-7、
+    # 係数のp値 9.5e-9。約4倍のマージンを置く。
+    "linear_hac_kernel": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "rtol_ill_conditioned_p_values": 4e-8,
+        "rtol_ill_conditioned_f": 2e-7,
+        "rtol_ill_conditioned_p": 3e-6,
+    },
     # --- 主リファレンス（statsmodels/linearmodels/R）との数値比較 ---
     # 係数の分散共分散行列（`<手法>_cov.json`）も同じ`rtol`で比べる。要素ごとの尺度は
     # `sqrt(V_ii·V_jj)`で、絶対誤差のフロアは使わない（`assert_cov_params_close`）。

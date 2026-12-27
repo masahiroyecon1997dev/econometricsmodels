@@ -9,6 +9,7 @@ use crate::iv::gmm::test_support::*;
 use crate::linear::common::row_time_order;
 use crate::linear::ols::CovType;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 use faer::Side;
 use faer::prelude::Solve;
@@ -302,7 +303,8 @@ fn fit_computes_hac_std_errors_matching_manual_sandwich_formula() {
         },
         true,
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: row_time_order(n),
         },
         0.95,

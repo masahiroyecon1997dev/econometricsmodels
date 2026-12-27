@@ -9,6 +9,7 @@ use faer::Mat;
 
 use crate::shared::covariance::{cluster_meat, hac_meat, hc_meat, resolve_hac_lags};
 use crate::shared::error::{ClusterSetting, CommonError};
+use crate::shared::gmm_iteration::GmmType;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::validation::validate_cluster_groups;
 
@@ -34,27 +35,34 @@ pub enum WeightType {
     },
 }
 
-/// `weight_type`自体の引数が妥当かどうかだけを検証する（`S`は構築しない）。
+/// `gmm_type`が持つ重みの引数が妥当かどうかだけを検証する（`S`は構築しない）。
 ///
-/// `TwoStep`/`Iterated`の`weight_type`について、呼び出し元の設定ミス（`Cluster`指定なのに
-/// `groups`未指定、`Hac`の`lags`が範囲外、`Cluster`でクラスター数が重み行列`S`の階数に
-/// 足りない等）を検出する。`OneStep`は`weight_type`を持たないため呼ばれない。
+/// `TwoStep`/`Iterated`/`Cue`の`weight_type`について、呼び出し元の設定ミス（`Cluster`指定なのに
+/// `groups`未指定、`Hac`の`lags`が範囲外、`Cluster`でクラスター数が足りない等）を検出する。
+/// `OneStep`は`weight_type`を持たないので何も検証しない。
 /// `fit()`本体の`match`も`S`構築の過程で同じ検証を重ねて行う
 /// （冗長だが検証コスト自体は軽微で、各分岐を自己完結させる方を優先した）。
 ///
 /// `k`は構造方程式の係数の数、`l`は全操作変数（`x_exog ++ instruments`）の数。
-/// `Cluster`の`S`（l×l）は`rank(S) ≤ G`で、丁度識別（`l == k`）では`Z'ê = 0`により
-/// `rank(S) ≤ G-1`となる。よって過剰識別は`G < l`、丁度識別は`G <= l`で構造的に特異に
-/// なるため`CommonError::InsufficientClustersForWeightMatrix`で弾く。
+/// `Cluster`の`S = M'M`（`M`はクラスターごとのモーメントの和を並べた`G×l`行列）は
+/// `rank(S) ≤ G`で、丁度識別（`l == k`）では`Z'ê = 0`により`rank(S) ≤ G-1`となる。よって
+/// 過剰識別は`G < l`、丁度識別は`G <= l`で構造的に特異になる。過剰識別の`Iterated`・`Cue`は
+/// `G == l`も弾く: `M`が正方で正則なら`m'S⁻¹m = 1'M(M'M)⁻¹M'1 = G`が係数に依らないので、
+/// `Cue`は目的関数が定数になって開始点を返し、`Iterated`は`S`が特異になる係数へ向かって
+/// 進むことが多く、収束と判定してもHansen Jが推定値での値（`G`）と一致しない。
+/// いずれも`CommonError::InsufficientClustersForWeightMatrix`。
 ///
 /// `Cluster`のとき、検証したグループ（整数コード）を返す（それ以外は`None`）。
 /// 呼び出し元は、このコードを反復の間そのまま借りて`cluster_moment_covariance`に渡す。
 pub(crate) fn validate_weight_type(
-    weight_type: &WeightType,
+    gmm_type: &GmmType,
     n: usize,
     k: usize,
     l: usize,
 ) -> Result<Option<&GroupCodes>, CommonError> {
+    let Some(weight_type) = gmm_type.weight_type() else {
+        return Ok(None);
+    };
     match weight_type {
         WeightType::Classical | WeightType::Robust => {}
         WeightType::Cluster { groups } => {
@@ -62,8 +70,14 @@ pub(crate) fn validate_weight_type(
                 setting: ClusterSetting::GmmWeightType,
             })?;
             let g = validate_cluster_groups(groups, n, ClusterSetting::GmmWeightType)?;
-            // 丁度識別は`G <= l`、過剰識別は`G < l`で`S`が特異になる。
-            let min_clusters = if l == k { l + 1 } else { l };
+            // 重みを推定値で更新し続ける方式（反復・CUE）は`G == l`で退化する。
+            let updates_to_the_estimate =
+                matches!(gmm_type, GmmType::Iterated { .. } | GmmType::Cue { .. });
+            let min_clusters = if l == k || updates_to_the_estimate {
+                l + 1
+            } else {
+                l
+            };
             if g < min_clusters {
                 return Err(CommonError::InsufficientClustersForWeightMatrix {
                     g,
@@ -277,48 +291,56 @@ mod tests {
         assert!(moment_factor_rows(&hac_weight, None, None, &z, &e).is_none());
     }
 
-    /// 過剰識別（`l > k`）は`G < l`で拒否し`G == l`は受理、丁度識別（`l == k`）は`G <= l`で拒否し
-    /// `G == l + 1`は受理する。`Classical`・`Robust`は常に受理する。
+    /// `two_step`の過剰識別（`l > k`）は`G < l`で拒否し`G == l`は受理、`iterated`・`cue`は
+    /// `G == l`も拒否する。丁度識別（`l == k`）はどの方式も`G <= l`で拒否し`G == l + 1`は受理する。
+    /// `Classical`・`Robust`・`OneStep`は常に受理する。
     #[test]
     fn validate_weight_type_cluster_boundaries() {
         let (n, k) = (30, 2);
-        let reject = |g, l| validate_weight_type(&groups(n, g), n, k, l).unwrap_err();
-        assert_eq!(
-            reject(2, 3),
-            CommonError::InsufficientClustersForWeightMatrix {
-                g: 2,
-                l: 3,
-                min_clusters: 3
-            }
-        );
-        assert!(
-            validate_weight_type(&groups(n, 3), n, k, 3)
-                .unwrap()
-                .is_some()
-        );
-        assert_eq!(
-            reject(2, 2),
-            CommonError::InsufficientClustersForWeightMatrix {
-                g: 2,
-                l: 2,
-                min_clusters: 3
-            }
-        );
-        assert!(
-            validate_weight_type(&groups(n, 3), n, k, 2)
-                .unwrap()
-                .is_some()
-        );
-        for weight in [WeightType::Classical, WeightType::Robust] {
-            assert_eq!(validate_weight_type(&weight, n, k, 3), Ok(None));
+        let cluster = |g| groups(n, g);
+        let two_step = |weight| GmmType::TwoStep { weight };
+        let iterated = |weight| GmmType::Iterated {
+            weight,
+            max_iter: 100,
+            tol: 1e-6,
+        };
+        let cue = |weight| GmmType::Cue {
+            weight,
+            max_iter: 100,
+            tol: 1e-6,
+        };
+        let rejected = |g, l, min_clusters| CommonError::InsufficientClustersForWeightMatrix {
+            g,
+            l,
+            min_clusters,
+        };
+        let check = |gmm_type: GmmType, l: usize| {
+            validate_weight_type(&gmm_type, n, k, l).map(|codes| codes.map(GroupCodes::n_groups))
+        };
+
+        assert_eq!(check(two_step(cluster(2)), 3), Err(rejected(2, 3, 3)));
+        assert_eq!(check(two_step(cluster(3)), 3), Ok(Some(3)));
+        for updating in [iterated, cue] {
+            assert_eq!(check(updating(cluster(3)), 3), Err(rejected(3, 3, 4)));
+            assert_eq!(check(updating(cluster(4)), 3), Ok(Some(4)));
         }
+        for method in [two_step, iterated, cue] {
+            assert_eq!(check(method(cluster(2)), 2), Err(rejected(2, 2, 3)));
+            assert_eq!(check(method(cluster(3)), 2), Ok(Some(3)));
+            for weight in [WeightType::Classical, WeightType::Robust] {
+                assert_eq!(check(method(weight), 3), Ok(None));
+            }
+        }
+        assert_eq!(check(GmmType::OneStep, 3), Ok(None));
     }
 
     /// 反復の外で解決する前提のグループが無い`Cluster`は`MissingClusterColumn`。
     #[test]
     fn validate_weight_type_requires_cluster_groups() {
-        let err =
-            validate_weight_type(&WeightType::Cluster { groups: None }, 10, 2, 3).unwrap_err();
+        let gmm_type = GmmType::TwoStep {
+            weight: WeightType::Cluster { groups: None },
+        };
+        let err = validate_weight_type(&gmm_type, 10, 2, 3).unwrap_err();
         assert!(matches!(err, CommonError::MissingClusterColumn { .. }));
     }
 

@@ -154,7 +154,8 @@ impl FeGmmEstimator {
     /// - 自由度が足りなければ`PanelError::InsufficientDegreesOfFreedom`（構造式を先に、次に操作変数）
     /// - `Cluster`の重みで、クラスター列の長さが観測数と違う・クラスター数が足りないとき
     ///   `CommonError::ClusterDimensionMismatch`・`InsufficientClusters`・
-    ///   `InsufficientClustersForWeightMatrix`（過剰識別は`G < l`、丁度識別は`G <= l`）
+    ///   `InsufficientClustersForWeightMatrix`（過剰識別は`G < l`（`Iterated`・`Cue`は`G <= l`）、
+    ///   丁度識別は`G <= l`）
     /// - 重み行列・`X̃'Z̃W Z̃'X̃`が数値的に特異なら`CommonError::NearSingularMatrix`
     /// - `confidence_level`が`(0, 1)`の範囲外なら`PanelError::WithinRegressionFailed`（`FeTwoSlsEstimator`と同じ）
     /// - `cov_type=Cluster`で`groups`が`None`なら`PanelError::ClusterColumnRequired`

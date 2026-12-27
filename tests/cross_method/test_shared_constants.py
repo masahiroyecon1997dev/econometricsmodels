@@ -489,6 +489,10 @@ PINNED_LISTS = {
             ("three_way",),
         ],
     ),
+    "fe_gmm.ITERATED_CLUSTER_EXCLUDED": (
+        list(fe_iv_gmm_cases._ITERATED_CLUSTER_EXCLUDED),
+        [("two_way", "df1_boundary_two_way")],
+    ),
     "fe_gmm.CROSSCHECK_STRUCTURES": (
         list(fe_iv_gmm_cases._CROSSCHECK_STRUCTURES),
         [
@@ -1482,10 +1486,10 @@ FE_IV_CASES = {
     fe_iv_cases.ivdiag_cases: (109, ["classical", *_ALL_CLUSTERS, "hc1"]),
     fe_iv_cases.ivreg2r_dk_cases: (56, _ALL_DK),
     fe_iv_gmm_cases.primary_cases: (
-        341,
+        338,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],
     ),
-    fe_iv_gmm_cases.crosscheck_cases: (144, ["classical", "cluster", "hc1"]),
+    fe_iv_gmm_cases.crosscheck_cases: (141, ["classical", "cluster", "hc1"]),
     fe_iv_gmm_cases.cue_cases: (
         174,
         ["classical", "cluster", "cluster_region_uneven", "hc1"],

@@ -274,8 +274,8 @@ IV本体の`compute_first_stage_with`と同じ方針。
   `Z_full = [x̃_exog, x̃_{2B}, z̃]`と`Z_c`（検定する列を外す）で、`Z_full`の2段階GMMの`S_e`・`J_e`、`S_e`の部分行列`S_c`を重みにした`Z_c`の`J_c`、`C = J_e − J_c`を`χ²`で検定する。
   重みは`fit()`の`gmm_type`・`cov_type`に依存せず、`two_step`・`iterated`は`gmm_weight_type`、`one_step`は`Classical`。`S`の尺度の規則はHansen Jと同じ
   （`Classical`・`Robust`は`S_e`を`n/(n−neffects)`倍し、`C`は`(n−neffects)/n`倍になる）。`J_e`は同じ重みの2段階`fit`のHansen Jと一致する（除外操作変数だけを検定するとき）。
-  公開の形は事後診断で、呼び出し時に`prepare_within`で変換し直す（設計行列を保持しない）。クラスター数が`Z_full`の列数に足りないと`CStatisticUndefined`（`ComputationError`）。
-  `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`、丁度識別は`G ≤ l`）とはクラスが違う。検査は軽いものから重いものへ並べる
+  公開の形は事後診断で、呼び出し時に`prepare_within`で変換し直す（設計行列を保持しない）。クラスター数が`Z_full`の列数に足りない（`cue`は列数以下の）と`CStatisticUndefined`（`ComputationError`）。
+  `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`（`iterated`・`cue`は`G ≤ l`）、丁度識別は`G ≤ l`。理由は`docs/spec/iv-spec.md`3.1節）とはクラスが違う。検査は軽いものから重いものへ並べる
   （設定値・操作変数の数・singleton・生の定数列、`target`の検査、全列のwithin変換とその後の検査、`weight`の検査の順。
   `target`が不正でも重い変換を払わない。`InsufficientInstruments`は`CStatisticNothingToTest`より先で、`fit`と同じ）。
   **コスト**: 診断は`with_estimator`で毎回推定量を作り直す（保持するのは`fit()`時点の`DataFrame`の浅いコピーだけで、キャッシュはしない）が、`c_stat()`は`fit()`より軽い。n=20万・2000グループ・内生1・操作変数3・外生1・1-wayでの実測（中央値、2sls／gmm）は`fit()`が141／182 ms、`c_stat()`が83／72 ms（0.4〜0.6倍）、`cragg_donald()`・`kleibergen_paap()`・`effective_f()`が198〜271 ms（1.1〜1.4倍）、`fixed_effects()`が139／150 ms（1.0倍）。`c_stat()`が軽い理由はプロファイルしていない。推測は、`c_stat()`がwithin変換した行列に`gmm_c_statistic`を当てるだけで、`fit()`が持つ第一段階・係数の共分散・Wu-Hausman・R²・固定効果の準備を作らないこと（ここが`fit()`に比べて重い）。公開ドキュメントは「`fit()`を超えない程度」と書き、倍率は約束しない。

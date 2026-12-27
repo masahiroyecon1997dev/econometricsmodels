@@ -16,6 +16,9 @@
 //!   `validate_weight_type`で検証する。
 //! - `Iterated { weight, max_iter, tol }`: 再推定を、収束するか`max_iter`回（初回推定を含む）まで繰り返す。
 //!   `max_iter`は3以上（2回以下は`TwoStep`と紛らわしいため`CommonError::InvalidGmmMaxIter`）。
+//! - `Cue { weight, max_iter, tol }`: `TwoStep`の解を開始点に`J(β)`を最小化する（`shared/gmm_cue.rs`）。
+//!
+//! `Cluster`の重みは、`Iterated`・`Cue`が`TwoStep`より1つ多いクラスターを要る（`validate_weight_type`）。
 //!
 //! ## 収束条件
 //!
@@ -190,7 +193,7 @@ impl GmmEstimator {
     ///   `IvError::Common(CommonError::MissingClusterColumn` /
     ///   `CommonError::InsufficientClusters)`
     /// - `TwoStep`/`Iterated`の`weight`が`Cluster`でクラスター数`g`が全操作変数の数`l`に対して不足
-    ///   （過剰識別は`g < l`、丁度識別（`l == k`）は`g <= l`）:
+    ///   （過剰識別は`g < l`（`Iterated`・`Cue`は`g <= l`）、丁度識別（`l == k`）は`g <= l`）:
     ///   `CommonError::InsufficientClustersForWeightMatrix`（重み行列`S`（l×l）が構造的に
     ///   特異。`validate_weight_type`で検証する）
     /// - `Z'Z`または`X'WX`型のブレッド行列が（数値的に）特異（上記の`g`と`l`の関係で

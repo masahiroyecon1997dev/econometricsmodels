@@ -89,11 +89,8 @@ pub(super) fn fit_fe_gmm<T>(
         false,
     )?;
 
-    // `weight_type=Cluster`のグループ（検証して返す）。丁度識別の閾値の違いは`validate_weight_type`が持つ。
-    let weight_cluster_codes = match weight_type {
-        Some(weight_type) => validate_weight_type(weight_type, n, k, l)?,
-        None => None,
-    };
+    // `weight_type=Cluster`のグループ（検証して返す）。識別と方式による閾値の違いは`validate_weight_type`が持つ。
+    let weight_cluster_codes = validate_weight_type(&shared_type, n, k, l)?;
     // `cov_type`の要件は、点推定の特異行列・完全適合より先に報告する（重みの要件の次）。
     check_cov_requirements(
         &cov_type,

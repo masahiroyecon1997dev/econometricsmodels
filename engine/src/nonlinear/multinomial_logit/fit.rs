@@ -1,15 +1,17 @@
 //! `MultinomialLogitEstimator::fit`の本体。検証 → 標準化とランクチェック → 初期値 → 最適化 →
-//! 分離検出 → `cov_type`別の共分散 → 推論統計量の組み立て。
+//! 分離検出 →
+//! `cov_type`別の共分散 → 推論統計量 → 適合度統計量の組み立て。
 //!
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く。
 
 use super::MultinomialLogitEstimator;
 use super::fitted::MultinomialLogitFitted;
 use super::input::MultinomialLogitInput;
-use super::model::log_likelihood;
+use super::model::{equation_of, log_likelihood};
 use super::problem::{MultinomialLogitProblem, MultinomialScoreRows};
 use crate::nonlinear::common::{
-    ColumnScale, MleError, MleFitOptions, ScoreRows, cov_params_for_type, destandardize_params,
+    ColumnScale, GoodnessOfFit, MleError, MleFitOptions, ScoreRows, cov_params_for_type,
+    destandardize_params, goodness_of_fit_with_df_model, log_likelihood_null_from_counts,
     run_solver_keeping_problem, scores_needed, standardize_columns, validate_cluster_cov_type,
     validate_full_rank, validate_has_regressors, validate_mle_options,
     validate_observations_for_cov_type, validate_sufficient_observations,
@@ -66,7 +68,8 @@ pub(super) fn fit_multinomial_logit(
     let (x_std, scale) = standardize_columns(input.x(), input.has_intercept());
 
     let outcome = equation_indices(input.y(), &categories, base_index);
-    let initial_params = initial_params(&outcome, n_equations, k, input.has_intercept());
+    let counts = category_counts(&outcome, n_equations);
+    let initial_params = initial_params(&counts, k, input.has_intercept());
 
     let problem = MultinomialLogitProblem::new(x_std, outcome, n_equations);
     let (output, problem) = run_solver_keeping_problem(
@@ -127,8 +130,21 @@ pub(super) fn fit_multinomial_logit(
         conf_upper[j] = stat.conf_high;
     }
 
-    // 対数尤度は元のスケールで評価し直す（Logitと同じ）。
+    // 対数尤度は元のスケールで評価し直す（Logitと同じ）。帰無モデル（切片だけ）は閉形式。
     let llf = log_likelihood(input.x(), &outcome, &params);
+    let llnull = log_likelihood_null_from_counts(&counts);
+    // LRの自由度は傾きの数`(J-1)(k-1)`（帰無モデルにも切片`J-1`個が残る）。`include_intercept=false`でも
+    // 同じ式（Logitと同じ。帰無モデルは入れ子にならない）。AIC・BIC・`df_resid`は総パラメータ数。
+    let df_model = n_equations * k.saturating_sub(1);
+    let GoodnessOfFit {
+        lr_statistic,
+        lr_p_value,
+        pseudo_r_squared,
+        aic,
+        bic,
+        df_model,
+        df_resid,
+    } = goodness_of_fit_with_df_model(llf, llnull, n, n_params, df_model)?;
 
     Ok(MultinomialLogitEstimator {
         fitted: MultinomialLogitFitted::new_unchecked(
@@ -142,10 +158,18 @@ pub(super) fn fit_multinomial_logit(
         converged,
         n_iter: output.n_iter,
         log_likelihood: llf,
+        log_likelihood_null: llnull,
+        lr_statistic,
+        lr_p_value,
+        pseudo_r_squared,
+        aic,
+        bic,
+        df_model,
+        df_resid,
     })
 }
 
-/// 観測ごとのカテゴリを方程式の番号にする。基準以外はコードの昇順に`0..m`、基準は`m`。
+/// 観測ごとのカテゴリを方程式の番号にする（[`equation_of`]）。
 fn equation_indices(y: &Mat<f64>, categories: &[i64], base_index: usize) -> Vec<usize> {
     let n_equations = categories.len() - 1;
     let lowest = categories[0];
@@ -153,29 +177,26 @@ fn equation_indices(y: &Mat<f64>, categories: &[i64], base_index: usize) -> Vec<
         .map(|i| {
             // `y`は検査済みの整数で、`lowest`以上・最大のコード以下（欠番なし）。
             let position = (*y.get(i, 0) as i64 - lowest) as usize;
-            match position.cmp(&base_index) {
-                std::cmp::Ordering::Less => position,
-                std::cmp::Ordering::Equal => n_equations,
-                std::cmp::Ordering::Greater => position - 1,
-            }
+            equation_of(position, base_index, n_equations)
         })
         .collect()
 }
 
+/// カテゴリ（方程式の番号。基準は`n_equations`）ごとの観測数。
+fn category_counts(outcome: &[usize], n_equations: usize) -> Vec<usize> {
+    let mut counts = vec![0_usize; n_equations + 1];
+    for &j in outcome {
+        counts[j] += 1;
+    }
+    counts
+}
+
 /// 初期値: 傾きは0、切片は`ln(n_j / n_base)`（切片だけのモデルの厳密解）。切片なしは全て0。
-/// 傾きが0なので、標準化空間でも同じ値。
-fn initial_params(
-    outcome: &[usize],
-    n_equations: usize,
-    k: usize,
-    has_intercept: bool,
-) -> Vec<f64> {
+/// 傾きが0なので、標準化空間でも同じ値。`counts`は[`category_counts`]（最後が基準）。
+fn initial_params(counts: &[usize], k: usize, has_intercept: bool) -> Vec<f64> {
+    let n_equations = counts.len() - 1;
     let mut params = vec![0.0; n_equations * k];
     if has_intercept {
-        let mut counts = vec![0_usize; n_equations + 1];
-        for &j in outcome {
-            counts[j] += 1;
-        }
         // 欠番は検査済みなので、どのカテゴリにも観測がある。
         let base = counts[n_equations] as f64;
         for (j, &count) in counts[..n_equations].iter().enumerate() {

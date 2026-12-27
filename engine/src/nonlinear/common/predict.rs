@@ -1,4 +1,5 @@
-//! 線形予測子・予測確率・的中表（`linear_predictor`・`pred_table`・`predict_from_link`・`predict_new_data`）。
+//! 線形予測子・予測確率・的中表（`linear_predictor`・`pred_table`・`category_pred_table`・`predict_from_link`・
+//! `predict_new_data`）。
 
 use faer::Mat;
 
@@ -120,6 +121,31 @@ pub fn predict_new_data(
             ))
         })
         .collect()
+}
+
+/// カテゴリが3つ以上のモデルの的中表（`J×J`、`table[actual][predicted]`の観測数）。
+///
+/// 予測カテゴリは確率が最大のカテゴリで、同点は先のカテゴリ（小さいコード）。どの観測にも予測されない
+/// カテゴリの列も0のまま残す。`probabilities`はカテゴリごとの確率の列（コードの昇順）、`lowest`は
+/// 最小のコード。`y`の値は`lowest`から始まる連続した整数コードのどれか（呼び出し側の検査済み）。
+pub(crate) fn category_pred_table(
+    probabilities: &[Vec<f64>],
+    y: &Mat<f64>,
+    lowest: i64,
+) -> Mat<f64> {
+    let n_categories = probabilities.len();
+    let mut table = Mat::zeros(n_categories, n_categories);
+    for i in 0..y.nrows() {
+        let actual = (*y.get(i, 0) as i64 - lowest) as usize;
+        let mut predicted = 0;
+        for r in 1..n_categories {
+            if probabilities[r][i] > probabilities[predicted][i] {
+                predicted = r;
+            }
+        }
+        *table.get_mut(actual, predicted) += 1.0;
+    }
+    table
 }
 
 #[cfg(test)]
@@ -244,5 +270,28 @@ mod tests {
         let new_x_columns = vec![vec![10.0, 20.0]]; // 1列しかない
 
         let _ = predict_new_data(&params, true, &new_x_columns, |z| z);
+    }
+
+    /// 3カテゴリ以上の的中表は、行が実測・列が予測。同点は先のカテゴリで、予測されないカテゴリの
+    /// 列も0で残る。
+    #[test]
+    fn category_pred_table_counts_the_most_probable_category() {
+        let probabilities = vec![
+            vec![0.6, 0.4, 0.1, 0.4],
+            vec![0.3, 0.4, 0.2, 0.2],
+            vec![0.1, 0.2, 0.7, 0.4],
+        ];
+        let y = Mat::from_fn(4, 1, |i, _| [5.0, 6.0, 7.0, 7.0][i]);
+        let table = category_pred_table(&probabilities, &y, 5);
+        let expected = [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]];
+        for (actual, row) in expected.iter().enumerate() {
+            for (predicted, &count) in row.iter().enumerate() {
+                assert_eq!(
+                    *table.get(actual, predicted),
+                    count,
+                    "({actual}, {predicted})"
+                );
+            }
+        }
     }
 }

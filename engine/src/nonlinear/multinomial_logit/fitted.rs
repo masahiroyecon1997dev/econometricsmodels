@@ -1,7 +1,10 @@
-//! `MultinomialLogitFitted`（予測・的中表・限界効果に必要な最小の状態）と、その復元用の`from_parts`。
+//! `MultinomialLogitFitted`（予測・的中表・限界効果に必要な最小の状態）と、カテゴリの確率・的中表、
+//! 復元用の`from_parts`。
 
 use super::input::MultinomialLogitInput;
-use crate::nonlinear::common::MleError;
+use super::model::{equation_of, softmax};
+use crate::nonlinear::common::{MleError, category_pred_table, linear_predictor};
+use crate::shared::design_matrix::new_data_linear_predictor;
 use crate::shared::error::CommonError;
 use faer::Mat;
 
@@ -45,8 +48,9 @@ impl MultinomialLogitFitted {
     /// `input`の指定から決める。
     ///
     /// 最適性は検証できない（`fit`が収束した結果であることは呼び出し側が保証する）。後続のメソッドが
-    /// 添字の範囲外にならないことだけを検査する: `input`の`y`と基準カテゴリが`fit`の検査を通り、その
-    /// カテゴリが`categories`（3個以上）と一致し、パラメータの長さと共分散の形が`(J-1)k`であること。
+    /// panicや添字の範囲外にならないことだけを検査する: `input`の`y`と基準カテゴリが`fit`の検査を通り、
+    /// そのカテゴリが`categories`（3個以上）と一致し、係数が1個以上で、パラメータの長さと共分散の形が
+    /// `(J-1)k`であること。
     ///
     /// 壊れた・改ざんされたpickleだけが到達する入力エラーで、`engine_pybind`が`PICKLE_FORMAT_MISMATCH`へ変換する。
     ///
@@ -63,6 +67,7 @@ impl MultinomialLogitFitted {
         let p = found.len().saturating_sub(1) * input.k();
         if found != categories
             || found.len() < 3
+            || input.k() == 0
             || params.len() != p
             || cov_params.nrows() != p
             || cov_params.ncols() != p
@@ -95,6 +100,101 @@ impl MultinomialLogitFitted {
 
     pub fn cov_params(&self) -> &Mat<f64> {
         &self.cov_params
+    }
+
+    /// 学習データの各観測の、全カテゴリの確率。返り値は`J`本の列（[`Self::categories`]の順。基準を
+    /// 含む）で、各列は観測順の確率（長さ`n`）。各観測の`J`個の確率の和は1。
+    pub fn predict(&self) -> Vec<Vec<f64>> {
+        let x = self.input.x();
+        self.probability_columns(x.nrows(), |i, coefficients| {
+            linear_predictor(x, i, coefficients)
+        })
+    }
+
+    /// 新しいデータの各観測の、全カテゴリの確率（[`Self::predict`]と同じ形）。`new_x_columns`は`fit`の
+    /// `x`と同じ本数・同じ順序の列（切片の列は含めない。呼び出し側が列名で対応づける）。
+    pub fn predict_new_data(&self, new_x_columns: &[Vec<f64>]) -> Vec<Vec<f64>> {
+        let has_intercept = self.input.has_intercept();
+        debug_assert_eq!(
+            new_x_columns.len(),
+            self.input.k() - usize::from(has_intercept),
+            "new_x_columns must have one column per regressor (caller contract)"
+        );
+        let n = new_x_columns.first().map_or(0, Vec::len);
+        // 和が有限なら`linear_predictor`と同じ順序（列の昇順の逐次加算）の値。
+        self.probability_columns(n, |i, coefficients| {
+            new_data_linear_predictor(has_intercept, new_x_columns, i, coefficients)
+        })
+    }
+
+    /// 的中表（`J×J`、`table[actual][predicted]`の観測数）。予測カテゴリは最大確率のカテゴリ
+    /// （同点は小さいコード）。行・列とも[`Self::categories`]の順で、予測されないカテゴリの列も残る。
+    pub fn pred_table(&self) -> Mat<f64> {
+        // `y`は`fit`または`from_parts`がカテゴリのコードのどれかであることを検査済み。
+        category_pred_table(&self.predict(), self.input.y(), self.categories[0])
+    }
+
+    /// `n`観測の確率の列（`J`本）を作る。`linear(i, β)`は`i`番目の観測の線形予測子`x_i'β`。
+    ///
+    /// 線形予測子が`f64`の範囲を超える観測（新しいデータの極端な値）は、softmaxに`±∞`を渡すと`NaN`に
+    /// なるので、カテゴリ間の差`x'(β_j - β_a)`（`a`は線形予測子が最大のカテゴリ）から確率を作る。
+    fn probability_columns(
+        &self,
+        n: usize,
+        linear: impl Fn(usize, &[f64]) -> f64,
+    ) -> Vec<Vec<f64>> {
+        let k = self.input.k();
+        let m = self.categories.len() - 1;
+        let mut columns = vec![Vec::with_capacity(n); m + 1];
+        let mut eta = vec![0.0; m];
+        // 方程式の順の確率（最後が基準）。
+        let mut probabilities = vec![0.0; m + 1];
+        for i in 0..n {
+            for (value, coefficients) in eta.iter_mut().zip(self.params.chunks(k)) {
+                *value = linear(i, coefficients);
+            }
+            if eta.iter().all(|v| v.is_finite()) {
+                softmax(&eta, &mut probabilities);
+            } else {
+                self.probabilities_from_differences(&mut probabilities, |c| linear(i, c));
+            }
+            for (position, column) in columns.iter_mut().enumerate() {
+                column.push(probabilities[equation_of(position, self.base_index, m)]);
+            }
+        }
+        columns
+    }
+
+    /// 1観測の確率を、カテゴリ間の線形予測子の差から作る（`probabilities`は方程式の順、最後が基準）。
+    fn probabilities_from_differences(
+        &self,
+        probabilities: &mut [f64],
+        linear: impl Fn(&[f64]) -> f64,
+    ) {
+        let k = self.input.k();
+        let m = self.categories.len() - 1;
+        // `x'(β_j - β_a)`。基準（番号`m`）の係数は0。
+        let difference = |j: usize, a: usize| {
+            let coefficient = |equation: usize, c: usize| {
+                if equation < m {
+                    self.params[equation * k + c]
+                } else {
+                    0.0
+                }
+            };
+            let difference: Vec<f64> = (0..k)
+                .map(|c| coefficient(j, c) - coefficient(a, c))
+                .collect();
+            linear(&difference)
+        };
+        let largest = (0..m).fold(m, |a, j| if difference(j, a) > 0.0 { j } else { a });
+        for (j, p) in probabilities.iter_mut().enumerate() {
+            *p = difference(j, largest).exp();
+        }
+        let total: f64 = probabilities.iter().sum();
+        for p in probabilities.iter_mut() {
+            *p /= total;
+        }
     }
 }
 
@@ -152,5 +252,91 @@ mod tests {
                 MleError::Common(CommonError::Internal { .. })
             ));
         }
+    }
+
+    /// 係数が無い入力（`k = 0`）は、長さの整合が取れていても拒否する（予測の行分割がpanicする）。
+    #[test]
+    fn from_parts_rejects_a_model_without_coefficients() {
+        let input = MultinomialLogitInput::from_columns(
+            &[1.0, 2.0, 3.0],
+            &[],
+            vec![],
+            false,
+            "y".to_string(),
+            None,
+        )
+        .unwrap();
+        let err =
+            MultinomialLogitFitted::from_parts(input, vec![1, 2, 3], vec![], Mat::zeros(0, 0))
+                .unwrap_err();
+        assert!(matches!(
+            err,
+            MleError::Common(CommonError::Internal { .. })
+        ));
+    }
+
+    /// 切片+1変数・コード1, 2, 3・基準はコード2（位置1）。係数はコード1とコード3の順。
+    fn fitted_with(params: [f64; 4]) -> MultinomialLogitFitted {
+        MultinomialLogitFitted::from_parts(
+            input(Some(2)),
+            vec![1, 2, 3],
+            params.to_vec(),
+            Mat::identity(4, 4),
+        )
+        .unwrap()
+    }
+
+    /// 列はコードの昇順（基準を含む）で、学習データと同じ値を新しいデータとして渡すとビット単位で同じ。
+    #[test]
+    fn probabilities_are_ordered_by_code_and_sum_to_one() {
+        let fitted = fitted_with([0.2, -0.3, -0.1, 0.4]);
+        let probabilities = fitted.predict();
+        assert_eq!(probabilities.len(), 3);
+        for i in 0..6 {
+            let x = i as f64;
+            let weights = [(0.2 - 0.3 * x).exp(), 1.0, (-0.1 + 0.4 * x).exp()];
+            let total: f64 = weights.iter().sum();
+            for (column, w) in probabilities.iter().zip(weights) {
+                assert!((column[i] - w / total).abs() < 1e-15, "row {i}");
+            }
+        }
+        let again = fitted.predict_new_data(&[(0..6).map(f64::from).collect()]);
+        for (a, b) in probabilities.iter().zip(&again) {
+            for (p, q) in a.iter().zip(b) {
+                assert_eq!(p.to_bits(), q.to_bits());
+            }
+        }
+    }
+
+    /// 線形予測子が`f64`の範囲を超えても、確率は`NaN`にならず、最も大きいカテゴリが1になる。
+    #[test]
+    fn linear_predictors_beyond_the_float_range_give_limit_probabilities() {
+        // コード1が`2x`、基準（コード2）が0、コード3が`3x`。`x = 1e308`で2つとも`+∞`になるが、
+        // 大きいのはコード3。`x = -1e308`で2つとも`-∞`になり、基準が最大。
+        let fitted = fitted_with([0.0, 2.0, 0.0, 3.0]);
+        let probabilities = fitted.predict_new_data(&[vec![1e308, -1e308]]);
+        let row = |i: usize| {
+            [
+                probabilities[0][i],
+                probabilities[1][i],
+                probabilities[2][i],
+            ]
+        };
+        assert_eq!(row(0), [0.0, 0.0, 1.0]);
+        assert_eq!(row(1), [0.0, 1.0, 0.0]);
+
+        // 1つが`-∞`でも、残りのカテゴリの確率の比はsoftmaxのまま（コード3の線形予測子は0.5）。
+        let fitted = fitted_with([0.0, -3.0, 0.5, 0.0]);
+        let probabilities = fitted.predict_new_data(&[vec![1e308]]);
+        let weight = 0.5_f64.exp();
+        assert_eq!(probabilities[0][0], 0.0);
+        assert!((probabilities[1][0] - 1.0 / (1.0 + weight)).abs() < 1e-15);
+        assert!((probabilities[2][0] - weight / (1.0 + weight)).abs() < 1e-15);
+
+        // 最大の2カテゴリの係数が同じなら、確率を分け合う。
+        let fitted = fitted_with([0.0, 3.0, 0.0, 3.0]);
+        let probabilities = fitted.predict_new_data(&[vec![1e308]]);
+        let row: Vec<f64> = probabilities.iter().map(|column| column[0]).collect();
+        assert_eq!(row, [0.5, 0.0, 0.5]);
     }
 }

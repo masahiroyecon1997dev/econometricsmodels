@@ -17,13 +17,14 @@
 //! - `input.rs`: `MultinomialLogitInput`と`y`のカテゴリの検査
 //! - `model.rs`: softmaxの確率・対数確率と対数尤度
 //! - `problem.rs`: `MultinomialLogitProblem`（`CostFunction`/`Gradient`/`Hessian`）とスコア
-//! - `fitted.rs`: `MultinomialLogitFitted`（`from_parts`）
+//! - `fitted.rs`: `MultinomialLogitFitted`（カテゴリの確率・的中表・`from_parts`）
 //! - `fit.rs`: `fit`の本体
 //! - `test_support.rs`: 複数ファイルのテストが共有するフィクスチャ（`#[cfg(test)]`）
 
 use faer::Mat;
 
 use crate::nonlinear::common::{MleError, MleFitOptions};
+use crate::shared::inference;
 
 mod fit;
 mod fitted;
@@ -63,11 +64,28 @@ pub struct MultinomialLogitEstimator {
     n_iter: usize,
     /// 対数尤度（収束点で評価）
     log_likelihood: f64,
+    /// 切片だけのモデルの対数尤度`Σⱼ nⱼ ln(nⱼ/n)`。`include_intercept=false`でも同じ（Logitと同じく、
+    /// そのときは推定したモデルの入れ子にならないので`lr_statistic`が負になりうる）
+    log_likelihood_null: f64,
+    /// 尤度比検定統計量
+    lr_statistic: f64,
+    /// 尤度比検定のp値（`df_model == 0`ならNaN）
+    lr_p_value: f64,
+    /// McFadden疑似決定係数
+    pseudo_r_squared: f64,
+    /// 赤池情報量規準（パラメータ数は`(J-1)k`）
+    aic: f64,
+    /// ベイズ情報量規準（パラメータ数は`(J-1)k`）
+    bic: f64,
+    /// モデルの自由度`(J-1)(k-1)`
+    df_model: usize,
+    /// 残差自由度`n - (J-1)k`
+    df_resid: i64,
 }
 
 impl MultinomialLogitEstimator {
     /// 負の対数尤度を`solver`（Newton-Raphson/BFGS/L-BFGS）で最小化し、係数・標準誤差・z値・
-    /// p値・信頼区間を推定する。
+    /// p値・信頼区間・適合度統計量を推定する。
     ///
     /// 最適化は標準化した説明変数（切片ありは中心化と尺度、切片なしは尺度だけ）で行い、結果を元の
     /// スケールへ戻す。初期値は傾き0、切片`ln(n_j / n_base)`。収束点のHessianは`solver`に依らず
@@ -149,5 +167,67 @@ impl MultinomialLogitEstimator {
 
     pub fn log_likelihood(&self) -> f64 {
         self.log_likelihood
+    }
+
+    pub fn log_likelihood_null(&self) -> f64 {
+        self.log_likelihood_null
+    }
+
+    pub fn lr_statistic(&self) -> f64 {
+        self.lr_statistic
+    }
+
+    pub fn lr_p_value(&self) -> f64 {
+        self.lr_p_value
+    }
+
+    /// 尤度比検定の自由度`(J-1)(k-1)`。説明変数が無いモデル（と、切片なしで説明変数が1個のモデル）は
+    /// `None`
+    pub fn lr_df(&self) -> Option<usize> {
+        (self.df_model > 0).then_some(self.df_model)
+    }
+
+    pub fn pseudo_r_squared(&self) -> f64 {
+        self.pseudo_r_squared
+    }
+
+    pub fn aic(&self) -> f64 {
+        self.aic
+    }
+
+    pub fn bic(&self) -> f64 {
+        self.bic
+    }
+
+    pub fn n_obs(&self) -> usize {
+        self.fitted.input().nobs()
+    }
+
+    pub fn df_model(&self) -> usize {
+        self.df_model
+    }
+
+    pub fn df_resid(&self) -> i64 {
+        self.df_resid
+    }
+
+    /// 検定統計量の分布（常に標準正規分布）
+    pub fn stat_dist(&self) -> inference::StatDist {
+        inference::StatDist::Normal
+    }
+
+    /// 学習データの各観測の全カテゴリの確率（[`MultinomialLogitFitted::predict`]）
+    pub fn predict(&self) -> Vec<Vec<f64>> {
+        self.fitted.predict()
+    }
+
+    /// 新しいデータの各観測の全カテゴリの確率（[`MultinomialLogitFitted::predict_new_data`]）
+    pub fn predict_new_data(&self, new_x_columns: &[Vec<f64>]) -> Vec<Vec<f64>> {
+        self.fitted.predict_new_data(new_x_columns)
+    }
+
+    /// 的中表（[`MultinomialLogitFitted::pred_table`]）
+    pub fn pred_table(&self) -> Mat<f64> {
+        self.fitted.pred_table()
     }
 }

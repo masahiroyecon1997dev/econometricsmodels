@@ -105,4 +105,33 @@ proptest! {
             prop_assert!((llf - first).abs() < 1e-8, "{llf} vs {first}");
         }
     }
+
+    /// 切片ありの収束点では、各カテゴリの予測確率の和が観測数に一致する（切片の一次条件）。
+    /// 確率は各観測で和が1で、的中表の合計は観測数。
+    #[test]
+    fn predicted_probabilities_add_up_to_the_category_counts((x, y) in case_strategy()) {
+        let fitted = fit(input_from(&y, &x, true, None), SolverType::Newton, CovType::Classical);
+        if let Err(err) = &fitted {
+            prop_assert!(is_expected_failure(err), "{err:?}");
+            return Ok(());
+        }
+        let est = fitted.unwrap();
+        let probabilities = est.predict();
+        for i in 0..y.len() {
+            let total: f64 = probabilities.iter().map(|column| column[i]).sum();
+            prop_assert!((total - 1.0).abs() < 1e-12);
+        }
+        for (column, &code) in probabilities.iter().zip(est.categories()) {
+            let count = y.iter().filter(|&&v| v == code as f64).count() as f64;
+            let total: f64 = column.iter().sum();
+            prop_assert!((total - count).abs() < 1e-4, "{code}: {total} vs {count}");
+        }
+        let table = est.pred_table();
+        let total: f64 = (0..table.nrows())
+            .flat_map(|a| (0..table.ncols()).map(move |b| (a, b)))
+            .map(|(a, b)| *table.get(a, b))
+            .sum();
+        prop_assert_eq!(total, y.len() as f64);
+        prop_assert!(est.log_likelihood() >= est.log_likelihood_null() - 1e-8);
+    }
 }

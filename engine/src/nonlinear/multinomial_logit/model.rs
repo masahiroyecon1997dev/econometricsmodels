@@ -49,7 +49,7 @@ impl RowProbabilities<'_> {
 
 /// 確率を`probabilities`（`eta.len() + 1`個。最後が基準）に書き、`(max_eta, ln_total)`を返す。
 /// 最大の項を`ln_1p`の外に出すので、1つのカテゴリの確率が1に近いときも`ln P`が正確。
-fn softmax(eta: &[f64], probabilities: &mut [f64]) -> (f64, f64) {
+pub(super) fn softmax(eta: &[f64], probabilities: &mut [f64]) -> (f64, f64) {
     let mut max_eta = 0.0;
     let mut largest = eta.len();
     for (j, &value) in eta.iter().enumerate() {
@@ -70,6 +70,15 @@ fn softmax(eta: &[f64], probabilities: &mut [f64]) -> (f64, f64) {
         *p /= total;
     }
     (max_eta, rest.ln_1p())
+}
+
+/// `categories`の中の位置（コードの昇順）から方程式の番号にする。基準以外は昇順に`0..m`、基準は`m`。
+pub(super) fn equation_of(position: usize, base_index: usize, n_equations: usize) -> usize {
+    match position.cmp(&base_index) {
+        std::cmp::Ordering::Less => position,
+        std::cmp::Ordering::Equal => n_equations,
+        std::cmp::Ordering::Greater => position - 1,
+    }
 }
 
 /// 行`start..start + n_rows`の確率を、行の順に`f`へ渡す。`params`の長さは`x.ncols()`の倍数。

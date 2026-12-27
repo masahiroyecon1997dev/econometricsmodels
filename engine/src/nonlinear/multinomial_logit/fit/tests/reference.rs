@@ -170,3 +170,181 @@ fn check_covariances_by_recomputation(make_input: impl Fn() -> MultinomialLogitI
         }
     }
 }
+
+/// statsmodels 0.15の適合度・予測確率・的中表（`baseline_matches_statsmodels`と同じデータ）の
+/// 切片あり・なし。`new`は`x = (0.5, 2.0)`と`(-2.0, 6.0)`の予測。帰無モデルの対数尤度・LR統計量・
+/// 疑似決定係数は閉形式`Σⱼ nⱼ ln(nⱼ/n)`（度数132・72・192・204）から作った値にする（statsmodelsは
+/// 帰無モデルを数値最適化するので、約`8e-8`ずれる）。
+#[test]
+fn goodness_of_fit_and_probabilities_match_statsmodels() {
+    struct Expected {
+        include_intercept: bool,
+        llf: f64,
+        lr: f64,
+        lr_p_value: f64,
+        pseudo_r_squared: f64,
+        aic: f64,
+        bic: f64,
+        df_model: usize,
+        df_resid: i64,
+        rows: [[f64; 4]; 3],
+        pred_table: [[f64; 4]; 4],
+        new: [[f64; 4]; 2],
+    }
+    let cases = [
+        Expected {
+            include_intercept: true,
+            llf: -755.1688890285093,
+            lr: 72.40699915413461,
+            lr_p_value: 1.310602909627015e-13,
+            pseudo_r_squared: 0.04574774164266593,
+            aic: 1528.3377780570186,
+            bic: 1567.910144953964,
+            df_model: 6,
+            df_resid: 591,
+            rows: [
+                [
+                    0.22323692478297116,
+                    0.10574813702238388,
+                    0.38063975310915316,
+                    0.29037518508549176,
+                ],
+                [
+                    0.2483404293322594,
+                    0.03739390224107999,
+                    0.39564524547899566,
+                    0.31862042294766496,
+                ],
+                [
+                    0.18648030393413736,
+                    0.1303023252066307,
+                    0.4890262871466842,
+                    0.1941910837125477,
+                ],
+            ],
+            pred_table: [
+                [0.0, 2.0, 51.0, 79.0],
+                [0.0, 10.0, 25.0, 37.0],
+                [0.0, 2.0, 120.0, 70.0],
+                [0.0, 3.0, 70.0, 131.0],
+            ],
+            new: [
+                [
+                    0.17111395378473707,
+                    0.2803899163721607,
+                    0.3279994086013625,
+                    0.2204967212417398,
+                ],
+                [
+                    0.2857178417800492,
+                    0.002165108547895208,
+                    0.18875574219713365,
+                    0.5233613074749219,
+                ],
+            ],
+        },
+        Expected {
+            include_intercept: false,
+            llf: -768.2551984470979,
+            lr: 46.23438031695741,
+            lr_p_value: 5.056620781470987e-10,
+            pseudo_r_squared: 0.029211519748890802,
+            aic: 1548.5103968941958,
+            bic: 1574.8919748254925,
+            df_model: 3,
+            df_resid: 594,
+            rows: [
+                [
+                    0.23670342893781215,
+                    0.09622140890698033,
+                    0.3338871414011028,
+                    0.33318802075410475,
+                ],
+                [
+                    0.2154137626082223,
+                    0.04102351009283278,
+                    0.47195891474217194,
+                    0.27160381255677296,
+                ],
+                [
+                    0.24323598856547715,
+                    0.10261538868364288,
+                    0.35336745331153946,
+                    0.3007811694393405,
+                ],
+            ],
+            pred_table: [
+                [0.0, 0.0, 52.0, 80.0],
+                [0.0, 0.0, 21.0, 51.0],
+                [0.0, 0.0, 102.0, 90.0],
+                [0.0, 0.0, 62.0, 142.0],
+            ],
+            new: [
+                [
+                    0.22973531972010447,
+                    0.20732875504330925,
+                    0.20504554902958597,
+                    0.3578903762070003,
+                ],
+                [
+                    0.1355991770463604,
+                    0.005224755739033211,
+                    0.6880640138774786,
+                    0.17111205333712773,
+                ],
+            ],
+        },
+    ];
+    for expected in cases {
+        let (y, x) = baseline_columns();
+        let input = input_from(&y, &x, expected.include_intercept, None);
+        let est = fit(input, SolverType::Newton, CovType::Classical).unwrap();
+        let what = if expected.include_intercept {
+            "const"
+        } else {
+            "noconst"
+        };
+        assert_close(
+            &[
+                est.log_likelihood(),
+                est.log_likelihood_null(),
+                est.lr_statistic(),
+                est.pseudo_r_squared(),
+                est.aic(),
+                est.bic(),
+            ],
+            &[
+                expected.llf,
+                -791.3723886055766,
+                expected.lr,
+                expected.pseudo_r_squared,
+                expected.aic,
+                expected.bic,
+            ],
+            1e-9,
+            what,
+        );
+        assert_close(&[est.lr_p_value()], &[expected.lr_p_value], 1e-6, what);
+        assert_eq!(est.df_model(), expected.df_model, "{what}");
+        assert_eq!(est.lr_df(), Some(expected.df_model), "{what}");
+        assert_eq!(est.df_resid(), expected.df_resid, "{what}");
+        assert_eq!(est.n_obs(), 600, "{what}");
+
+        let probabilities = est.predict();
+        for (row, values) in [0, 1, 599].into_iter().zip(&expected.rows) {
+            let actual: Vec<f64> = probabilities.iter().map(|column| column[row]).collect();
+            assert_close(&actual, values, 1e-8, what);
+        }
+        let new = est.predict_new_data(&[vec![0.5, -2.0], vec![2.0, 6.0]]);
+        for (row, values) in expected.new.iter().enumerate() {
+            let actual: Vec<f64> = new.iter().map(|column| column[row]).collect();
+            assert_close(&actual, values, 1e-8, what);
+        }
+        let table = est.pred_table();
+        for (actual, counts) in expected.pred_table.iter().enumerate() {
+            for (predicted, &count) in counts.iter().enumerate() {
+                assert_eq!(*table.get(actual, predicted), count, "{what}");
+            }
+        }
+    }
+}

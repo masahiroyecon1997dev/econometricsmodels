@@ -3,9 +3,9 @@
 use super::input::OrderedLogitInput;
 use crate::nonlinear::common::{
     LogisticLink, MarginalEffectsAt, MleError, ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES,
-    OrderedFittedForMarginalEffects, OrderedMarginalEffects, category_probabilities,
-    cutpoint_names, cutpoints_increasing, linear_predictor, linear_predictor_range,
-    ordered_marginal_effects,
+    OrderedFittedForMarginalEffects, OrderedMarginalEffects, category_pred_table,
+    category_probabilities, cutpoint_names, cutpoints_increasing, linear_predictor,
+    linear_predictor_range, ordered_marginal_effects,
 };
 use crate::shared::design_matrix::new_data_linear_predictor;
 use crate::shared::error::CommonError;
@@ -188,23 +188,8 @@ impl OrderedLogitFitted {
     /// 的中表（`K×K`、`table[actual][predicted]`の観測数）。予測カテゴリは最大確率のカテゴリ
     /// （同点は小さいコード）。行・列とも`categories`の順。
     pub fn pred_table(&self) -> Mat<f64> {
-        let n_categories = self.categories.len();
-        let probabilities = self.predict();
-        let y = self.input.y();
-        let lowest = self.categories[0];
-        let mut table = Mat::zeros(n_categories, n_categories);
-        for i in 0..y.nrows() {
-            // `y`は`fit`または`from_parts`がカテゴリのコードのどれかであることを検査済み。
-            let actual = (*y.get(i, 0) as i64 - lowest) as usize;
-            let mut predicted = 0;
-            for r in 1..n_categories {
-                if probabilities[r][i] > probabilities[predicted][i] {
-                    predicted = r;
-                }
-            }
-            *table.get_mut(actual, predicted) += 1.0;
-        }
-        table
+        // `y`は`fit`または`from_parts`がカテゴリのコードのどれかであることを検査済み。
+        category_pred_table(&self.predict(), self.input.y(), self.categories[0])
     }
 
     /// `n`観測の線形予測子`eta(i)`から、カテゴリごとの確率の列（`K`本）を作る。

@@ -113,6 +113,50 @@ fn intercept_only_model_matches_the_category_shares() {
     );
     let llf = 3.0 * 0.3_f64.ln() + 5.0 * 0.5_f64.ln() + 2.0 * 0.2_f64.ln();
     assert!((est.log_likelihood() - llf).abs() < 1e-12);
+    // 帰無モデルそのものなので、LR統計量と疑似決定係数は0で、検定の自由度は無い。
+    assert!((est.log_likelihood_null() - llf).abs() < 1e-12);
+    assert!(est.lr_statistic().abs() < 1e-10);
+    assert!(est.pseudo_r_squared().abs() < 1e-12);
+    assert!(est.lr_p_value().is_nan());
+    assert_eq!((est.df_model(), est.lr_df(), est.df_resid()), (0, None, 8));
+    // 予測確率は各カテゴリの比率。
+    for (column, share) in est.predict().iter().zip([0.3, 0.5, 0.2]) {
+        assert_close(column, &[share; 10], 1e-12, "predict");
+    }
+}
+
+/// 基準カテゴリを変えても、予測確率と的中表は同じ（列の順はコードの昇順のまま）。
+#[test]
+fn probabilities_do_not_depend_on_the_base_category() {
+    let (y, x) = baseline_columns();
+    let default = fit(baseline_input(), SolverType::Newton, CovType::Classical).unwrap();
+    for base in [2, 4] {
+        let changed = fit(
+            input_from(&y, &x, true, Some(base)),
+            SolverType::Newton,
+            CovType::Classical,
+        )
+        .unwrap();
+        for (a, b) in changed.predict().iter().zip(default.predict()) {
+            assert_close(a, &b, 1e-7, "predict");
+        }
+        assert_eq!(changed.pred_table(), default.pred_table());
+    }
+}
+
+/// 切片なしで説明変数が1個なら、傾きの数の式`(J-1)(k-1)`が0になり、LR検定は定義しない。
+#[test]
+fn a_single_regressor_without_an_intercept_has_no_likelihood_ratio_degrees_of_freedom() {
+    let (y, x) = baseline_columns();
+    let est = fit(
+        input_from(&y, &x[..1], false, None),
+        SolverType::Newton,
+        CovType::Classical,
+    )
+    .unwrap();
+    assert_eq!((est.df_model(), est.lr_df()), (0, None));
+    assert!(est.lr_p_value().is_nan());
+    assert!(est.lr_statistic().is_finite());
 }
 
 #[test]

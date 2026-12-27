@@ -116,7 +116,7 @@ R^2_{\mathrm{McFadden}} = 1 - \frac{\ell}{\ell_0}
 
 The LR statistic has this distribution asymptotically, under the null hypothesis that every slope coefficient of every category is zero. \(\nu\) is reported as `lr_df` and as `df_model`, and `df_resid` is \(n - p\) (negative when \(n < p\); it is reported only and is not used in any test). The overall test is the likelihood-ratio test whatever `cov_type` is used.
 
-With `include_intercept=False`, \(\ell_0\) is still the log-likelihood of the model with intercepts only, which is not nested in the fitted model, and \(\nu = (J-1)(k-1)\) is used all the same (the convention of statsmodels). The LR statistic can then be negative and the test is not meaningful. If \(\nu = 0\) (`include_intercept=False` with a single regressor), `lr_df` is `None` and `lr_p_value` is `NaN`, while `lr_statistic` and `pseudo_r_squared` are still computed.
+With `include_intercept=False`, \(\ell_0\) is still the log-likelihood of the model with intercepts only, and \(\nu = (J-1)(k-1)\) is used all the same (the convention of statsmodels). The model with intercepts only is nested in the fitted model only if a linear combination of the columns of `x` is constant, as with one dummy for every level of a categorical variable; the test is then the same as with an intercept. Otherwise the LR statistic can be negative, and the test and the pseudo R-squared are not meaningful. If \(\nu = 0\) (`include_intercept=False` with a single regressor), `lr_df` is `None` and `lr_p_value` is `NaN`, while `lr_statistic` and `pseudo_r_squared` are still computed.
 
 ## Predictions
 

@@ -123,7 +123,7 @@ print(result.lr_statistic, result.lr_p_value, result.lr_df)  # lr_df is 4
 print(result.aic, result.bic)
 ```
 
-With `include_intercept=False` the model with intercepts only is not a restricted version of the fitted model. The LR statistic can then be negative, and the test and the pseudo R-squared are not meaningful.
+With `include_intercept=False` the model with intercepts only is a restricted version of the fitted model only if the columns of `x` can form a constant (for example, one dummy for every level of a categorical variable). Otherwise the LR statistic can be negative, and the test and the pseudo R-squared are not meaningful.
 
 ## Predicted probabilities and classification table
 

@@ -153,7 +153,7 @@ for row in result.marginal_effects():
 mean_effects = result.marginal_effects(at="mean")
 ```
 
-`marginal_effects_cov()` returns the covariance matrix of these effects as a dictionary of dictionaries, like `cov_params`. Each key is `"name[code]"`: `"x1[2]"` is the effect of `x1` on the probability of category `2`, so the covariance of `"x1[2]"` and `"x2[3]"` is `result.marginal_effects_cov()["x1[2]"]["x2[3]"]`. The keys follow the row order of `marginal_effects()`, and the square roots of the diagonal are its `std_error` column. A column name that itself contains `[` and `]` can make a key ambiguous; match rows by `param_name` and `category` in `marginal_effects()` in that case.
+`marginal_effects_cov()` returns the covariance matrix of these effects as a dictionary of dictionaries, like `cov_params`. Each key is `"name[code]"`: `"x1[2]"` is the effect of `x1` on the probability of category `2`, so the covariance of `"x1[2]"` and `"x2[3]"` is `result.marginal_effects_cov()["x1[2]"]["x2[3]"]`. The keys follow the row order of `marginal_effects()`, and the square roots of the diagonal are its `std_error` column. The keys stay unique even if a column name contains brackets, because the code is the part inside the last pair.
 
 The matrix includes the covariance between categories, so you can test a contrast such as the effect of `x1` on category 2 minus its effect on category 3. Call `marginal_effects()` and `marginal_effects_cov()` with the same `at`.
 

@@ -291,7 +291,12 @@ class TobitResults:
 
     @property
     def converged(self) -> bool:
-        """Whether the solver converged within `max_iter` iterations."""
+        """Whether the fit converged. Always `True` when
+        `raise_on_non_convergence` is `True`, because a failure raises
+        an error instead. With `False`, it is `False` when the solver
+        did not converge within `max_iter` iterations, and also when
+        the censoring status is separated, the likelihood is unbounded,
+        or one of these checks could not be completed."""
         return self._raw.converged
 
     @property

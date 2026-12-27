@@ -13,7 +13,7 @@ Pass a `MultinomialLogitOptions` as `options=`.
 | Option | Purpose | Default | Notes |
 |---|---|---|---|
 | `cov_type` | Standard error type: `"classical"`, `"opg"`, `"hc0"`, `"hc1"`, `"cluster"` | `"classical"` | `"cluster"` needs `cluster`. `"hc1"` and `"cluster"` count the coefficients of all categories in their small-sample factors |
-| `include_intercept` | Add the constant column `const` to every equation | `True` | With `False` the likelihood-ratio test and the pseudo R-squared are not meaningful |
+| `include_intercept` | Add the constant column `const` to every equation | `True` | With `False` the likelihood-ratio test and the pseudo R-squared are meaningful only if the columns of `x` can form a constant |
 | `base_category` | Code of the category whose coefficients are zero | `None` (the smallest code) | A code that does not occur in `y` raises a `ValidationError` |
 | `cluster` | Column that defines the clusters | `None` | Only with `cov_type="cluster"`. There must be more clusters than slope coefficients, counted over all categories |
 | `solver` | `"newton"`, `"bfgs"` or `"lbfgs"` | `"newton"` | In the verification scenarios, `"bfgs"` and `"lbfgs"` agree with `"newton"` to about `4e-6` in relative terms; see [Solvers and convergence](../methods/multinomial_logit.md#solvers-and-convergence) |

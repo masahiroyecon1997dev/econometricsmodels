@@ -225,8 +225,10 @@ class ProbitResults:
 
         It compares the fitted model with the intercept-only model, even
         when the model was fitted with `include_intercept=False`. In that
-        case the intercept-only model is not nested in the fitted model,
-        so the statistic can be negative and the test is not meaningful.
+        case the intercept-only model is nested in the fitted model only
+        if the columns of `x` can form a constant (such as a full set of
+        dummies). Otherwise the statistic can be negative and the test is
+        not meaningful.
         """
         return self._raw.lr_statistic
 
@@ -283,7 +285,12 @@ class ProbitResults:
 
     @property
     def converged(self) -> bool:
-        """Whether the solver converged within `max_iter` iterations."""
+        """Whether the fit converged. Always `True` when
+        `raise_on_non_convergence` is `True`, because a failure raises
+        an error instead. With `False`, it is `False` when the solver
+        did not converge within `max_iter` iterations, and also when
+        separation was detected or the separation check could not be
+        completed."""
         return self._raw.converged
 
     @property

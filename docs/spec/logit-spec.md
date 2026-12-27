@@ -56,9 +56,10 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
 - `df_model`は`include_intercept`の値に関わらず常に`k-1`固定（OLSの`df_model = k - k_constant`とは
   定義が異なる）。`log_likelihood_null`が常に「切片のみ」モデルを参照するため、LR検定の自由度
   （フィット対象モデルと切片のみnullモデルとのパラメータ数差）として`k-1`に統一している。
-  `include_intercept=false`でフィットした場合、この「切片のみ」nullモデルの上位集合（入れ子）には
-  ならないため、`lr_statistic`が負になったりp値が統計的に意味の薄い値になったりしうる
-  （statsmodels準拠の仕様上の挙動）。`df_model==0`のとき`lr_p_value`はNaN。
+  `include_intercept=false`でフィットした場合、`x`の列の線形結合で定数が作れなければ（全水準の
+  ダミー等が無ければ）、「切片のみ」nullモデルは入れ子にならず、`lr_statistic`が負になったりp値が
+  統計的に意味の薄い値になったりしうる（statsmodels準拠の仕様上の挙動）。定数が作れる場合は入れ子で、
+  切片ありと同じ検定になる。`df_model==0`のとき`lr_p_value`はNaN。
 - `summary()`（テキスト整形）は作らない（OLSと同じ理由、`ols-spec.md`参照）。
 - python_package層（`LogitResults`）: `params`/`std_errors`/`test_stats`/`p_values`/`conf_int`は
   係数名→値の`dict`。`params_table()`は行指向`list[dict]`（キーは`param_name`/`param`/`std_error`/`test_stat`/`p_value`/`conf_lower`/`conf_upper`）。

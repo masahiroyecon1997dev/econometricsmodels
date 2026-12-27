@@ -296,8 +296,9 @@ class MultinomialLogitResults:
     def log_likelihood_null(self) -> float:
         """Log-likelihood of the intercept-only model, which predicts
         every category with its share in the sample. It is the same
-        with `include_intercept=False`, where it is not a restricted
-        version of the fitted model."""
+        with `include_intercept=False`, where it is a restricted version
+        of the fitted model only if the columns of `x` can form a
+        constant."""
         return self._raw.log_likelihood_null
 
     @property
@@ -305,7 +306,8 @@ class MultinomialLogitResults:
         """Likelihood-ratio test statistic (overall significance of the
         slope coefficients), comparing the fitted model with the
         intercept-only model. With `include_intercept=False` the two
-        models are not nested and the statistic can be negative."""
+        models are nested only if the columns of `x` can form a constant;
+        otherwise the statistic can be negative."""
         return self._raw.lr_statistic
 
     @property
@@ -359,7 +361,12 @@ class MultinomialLogitResults:
 
     @property
     def converged(self) -> bool:
-        """Whether the solver converged within `max_iter` iterations."""
+        """Whether the fit converged. Always `True` when
+        `raise_on_non_convergence` is `True`, because a failure raises
+        an error instead. With `False`, it is `False` when the solver
+        did not converge within `max_iter` iterations, and also when
+        separation was detected or the separation check could not be
+        completed."""
         return self._raw.converged
 
     @property

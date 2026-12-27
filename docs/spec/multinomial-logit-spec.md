@@ -57,8 +57,8 @@
 - 小標本補正の`k`は総パラメータ数`(J-1)k`。`hc1`・`opg`・`cluster`は`n > (J-1)k`を要求し、クラスター数は
   傾きの総数`(J-1)(k - k_constant)`より多いことを要求する。
 - `df_model = lr_df = (J-1)(k-1)`、`df_resid = n - (J-1)k`、AIC・BICは総パラメータ数。
-  `include_intercept=False`でも同じ式にする（Logitと同じで、帰無モデルが入れ子でない注意は公開ページに
-  書く。`(J-1)(k-1) = 0`なら`lr_df`は`None`）。
+  `include_intercept=False`でも同じ式にする（Logitと同じ。`x`で定数が作れない限り帰無モデルは入れ子で
+  ない、という注意は公開ページに書く。`(J-1)(k-1) = 0`なら`lr_df`は`None`）。
 - 定数の`y`は、切片の有無に依らず、相対閾値ではなくカテゴリの数で判定する（順序モデルと同じ理由）。
 - 限界効果は共通骨格`g = w·β_m`の形にならないので、ヤコビアンは`multinomial_logit/marginal_effects.rs`で
   作り、デルタ法と推論統計量の組み立て（`marginal_effects_from_jacobian`）だけを共有する。

@@ -22,6 +22,7 @@ use crate::shared::column_extraction::{
     physical_f64, physical_i128, with_group_labels,
 };
 use crate::shared::errors::{to_pyerr, user_error};
+use crate::shared::hac_kernel::parse_kernel;
 use crate::shared::option_values::{allowed_names, parse_choice};
 use crate::shared::validation::{
     RoleValue, reject_unused_option, validate_no_duplicate_roles,
@@ -115,32 +116,13 @@ pub(crate) fn parse_panel_cov_kind(cov_type: &str, model: PanelModel) -> PyResul
     parse_choice("cov_type", cov_type, PANEL_COV_CHOICES)
 }
 
-/// `dk_kernel`が受け付ける値。
-const DK_KERNEL_CHOICES: &[(&str, HacKernel)] = &[
-    ("bartlett", HacKernel::Bartlett),
-    ("parzen", HacKernel::Parzen),
-    ("qs", HacKernel::QuadraticSpectral),
-];
-
 /// `dk_kernel`文字列（大文字小文字を区別しない）を[`HacKernel`]にする。未指定はBartlett。
 /// DataFrameは見ない。`cov_type`で使われるかどうかは[`check_panel_dk_options`]が検査する。
 ///
 /// # Errors
 /// 既知の値のいずれでもない場合は`ValidationError`。
 pub(crate) fn parse_dk_kernel(dk_kernel: Option<&str>) -> PyResult<HacKernel> {
-    match dk_kernel {
-        Some(value) => parse_choice("dk_kernel", value, DK_KERNEL_CHOICES),
-        None => Ok(HacKernel::Bartlett),
-    }
-}
-
-/// `*Result.dk_kernel_used`に格納する正規形の名前（`dk_kernel`の値と同じ）。
-pub(crate) fn dk_kernel_name(kernel: HacKernel) -> &'static str {
-    match kernel {
-        HacKernel::Bartlett => "bartlett",
-        HacKernel::Parzen => "parzen",
-        HacKernel::QuadraticSpectral => "qs",
-    }
+    parse_kernel("dk_kernel", dk_kernel)
 }
 
 /// DKの時点列`dk_time`が指定されていることを確かめ、その列名を返す。
@@ -647,18 +629,6 @@ mod tests {
             assert!(check_dk_bandwidth_is_accepted(Some(f64::NAN), kernel).is_ok());
         }
         assert!(check_dk_bandwidth_is_accepted(Some(2.5), Some("QS")).is_ok());
-    }
-
-    #[test]
-    fn parse_dk_kernel_defaults_to_bartlett_and_round_trips_the_names() {
-        assert!(matches!(parse_dk_kernel(None), Ok(HacKernel::Bartlett)));
-        for (name, kernel) in DK_KERNEL_CHOICES {
-            assert!(matches!(parse_dk_kernel(Some(&name.to_uppercase())), Ok(k) if k == *kernel));
-            assert_eq!(dk_kernel_name(*kernel), *name);
-        }
-        for value in ["quadratic_spectral", "newey-west", ""] {
-            assert!(parse_dk_kernel(Some(value)).is_err(), "{value:?}");
-        }
     }
 
     #[test]

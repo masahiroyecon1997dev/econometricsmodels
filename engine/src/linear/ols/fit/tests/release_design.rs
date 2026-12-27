@@ -3,6 +3,7 @@
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::{CovType, OlsEstimator, OlsInput};
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 const N: usize = 60;
 
@@ -41,7 +42,8 @@ fn cov_types() -> Vec<CovType> {
         CovType::Hc2,
         CovType::Hc3,
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: (0..N).map(|i| i as f64).collect(),
         },
         CovType::Cluster {
@@ -85,8 +87,8 @@ fn fit_releasing_design_matches_fit_for_every_cov_type() {
         assert_eq!(released.df_resid(), borrowed.df_resid(), "{label}");
         assert_eq!(released.df_inference(), borrowed.df_inference(), "{label}");
         assert_eq!(
-            released.hac_lags_used(),
-            borrowed.hac_lags_used(),
+            released.hac_bandwidth_used(),
+            borrowed.hac_bandwidth_used(),
             "{label}"
         );
         assert_eq!(released.n_clusters(), borrowed.n_clusters(), "{label}");

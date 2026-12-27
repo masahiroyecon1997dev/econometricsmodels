@@ -78,7 +78,7 @@ def _fit_once_engine(ctx: FitContext):
         options = WLSOptions(cov_type=ctx.cov_type)
     elif ctx.cov_type == "hac":
         options = WLSOptions(
-            cov_type="hac", hac_lags=ctx.hac_lags, hac_time=ctx.hac_time
+            cov_type="hac", hac_bandwidth=ctx.hac_lags, hac_time=ctx.hac_time
         )
     elif ctx.cov_type == "cluster":
         options = WLSOptions(cov_type="cluster", cluster=ctx.cluster)

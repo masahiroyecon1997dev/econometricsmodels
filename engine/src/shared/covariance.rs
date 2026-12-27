@@ -9,7 +9,7 @@
 
 use faer::linalg::matmul::matmul;
 use faer::prelude::Solve;
-use faer::{Accum, Mat, Par, Side};
+use faer::{Accum, Mat, MatRef, Par, Side};
 
 use super::error::CommonError;
 use super::group_codes::GroupCodes;
@@ -166,7 +166,7 @@ fn ensure_leverage_below_one(leverage: &[f64]) -> Result<(), CommonError> {
 /// （`x`が操作変数`Z`）にも使う。
 ///
 /// 行列積は演算子`*`なので、faerのグローバル並列度（各`fit()`冒頭の`ensure_serial()`が固定する
-/// `Par::Seq`）に依存する（`hac_meat`は`Par::Seq`を引数で明示する点が異なる）。
+/// `Par::Seq`）に依存する（`kernel_meat`は`Par::Seq`を引数で明示する点が異なる）。
 ///
 /// # Panics
 /// `row_scales.len() != x.nrows()`のとき（debugビルド。呼び出し側の実装の誤り）。
@@ -240,40 +240,93 @@ pub(crate) fn time_ordering(time_order: &[f64], n: usize) -> Vec<usize> {
     order
 }
 
-/// Newey-West HACの既定のラグ数（バンド幅）`floor(4*(m/100)^(2/9))`。データに依存しない
-/// 決定的な経験則で、`m`はOLS・2SLS・GMMでは観測数`n`、パネルのDriscoll-Kraay型では
-/// ユニークな時点数`t`を渡す。
+/// HACの既定のバンド幅`floor(4*(m/100)^(2/9))`。データに依存しない決定的な経験則で、カーネルに
+/// よらない。`m`はOLS・2SLS・GMMでは観測数`n`、パネルのDriscoll-Kraay型ではユニークな時点数`t`を渡す。
 pub(crate) fn default_hac_lags(m: usize) -> usize {
     (4.0 * (m as f64 / 100.0).powf(2.0 / 9.0)).floor() as usize
 }
 
-/// `cov_type="hac"`（および GMMの`weight_type="hac"`）の`lags`（`Option<i64>`）を実際に使う
-/// ラグ数（`usize`）に解決する。
+/// `cov_type="hac"`（および GMMの`weight_type="hac"`）の`bandwidth`（`Option<f64>`）を実際に使う
+/// 値に解決する。
 ///
-/// `Some(l)`は`0 <= l < n`を検証してそのまま使い、範囲外は`CommonError::InvalidHacLags`。
-/// `None`は[`default_hac_lags`]で自動計算する。OLS/WLS・2SLS・GMMが共有する。
-pub(crate) fn resolve_hac_lags(lags: Option<i64>, n: usize) -> Result<usize, CommonError> {
-    match lags {
-        Some(l) => {
-            if l < 0 || (l as usize) >= n {
-                return Err(CommonError::InvalidHacLags { hac_lags: l, n });
+/// `Some(bw)`は、カーネルが値を受けるか（[`HacKernel::accepts_bandwidth`]。受けなければ
+/// `CommonError::HacBandwidthNotInteger`）、次に`0 <= bw <= n - 1`か（NaNを含む範囲外は
+/// `CommonError::InvalidHacBandwidth`）を検証してそのまま使う。`None`は[`default_hac_lags`]で
+/// 自動計算する。OLS/WLS・2SLS・GMMが共有する。
+pub(crate) fn resolve_hac_bandwidth(
+    kernel: HacKernel,
+    bandwidth: Option<f64>,
+    n: usize,
+) -> Result<f64, CommonError> {
+    match bandwidth {
+        Some(bw) => {
+            if !kernel.accepts_bandwidth(bw) {
+                return Err(CommonError::HacBandwidthNotInteger { bandwidth: bw });
             }
-            Ok(l as usize)
+            if !(0.0..=n.saturating_sub(1) as f64).contains(&bw) {
+                return Err(CommonError::InvalidHacBandwidth { bandwidth: bw, n });
+            }
+            // 範囲内なので`abs`は`-0.0`を`0.0`にするだけ（使ったバンド幅に符号を残さない）。
+            Ok(bw.abs())
         }
-        None => Ok(default_hac_lags(n)),
+        None => Ok(default_hac_lags(n) as f64),
     }
 }
 
-/// Newey-West HAC（Bartlettカーネル）の`meat`: `Ŝ = Ŝ₀ + Σ_{l=1}^{L} w_l (Ŝ_l + Ŝ_l')`（k×k）。
+/// 解決済みのHACの設定。`bandwidth`の解決と時系列順の並べ替え（`O(n log n)`）を1度だけ行い、
+/// 反復GMM・過剰識別検定で使い回す。
+#[derive(Debug, Clone)]
+pub(crate) struct ResolvedHac {
+    pub(crate) kernel: HacKernel,
+    /// [`resolve_hac_bandwidth`]が返した値。
+    pub(crate) bandwidth: f64,
+    /// 時系列の昇順に並べた行の添字（[`time_ordering`]）。
+    pub(crate) order: Vec<usize>,
+}
+
+impl ResolvedHac {
+    /// # Errors
+    /// [`resolve_hac_bandwidth`]と同じ。
+    pub(crate) fn new(
+        kernel: HacKernel,
+        bandwidth: Option<f64>,
+        time_order: &[f64],
+        n: usize,
+    ) -> Result<Self, CommonError> {
+        let bandwidth = resolve_hac_bandwidth(kernel, bandwidth, n)?;
+        Ok(Self {
+            kernel,
+            bandwidth,
+            order: time_ordering(time_order, n),
+        })
+    }
+
+    /// この設定の[`kernel_meat`]。
+    pub(crate) fn meat(&self, k: usize, score: impl Fn(usize, usize) -> f64) -> Mat<f64> {
+        kernel_meat(
+            self.order.len(),
+            k,
+            self.kernel,
+            self.bandwidth,
+            &self.order,
+            score,
+        )
+    }
+}
+
+/// HAC型の`meat`: `Ŝ = Ŝ₀ + Σ_{l=1}^{max_lag} w_l (Ŝ_l + Ŝ_l')`（k×k）、`Ŝ_l = Σ_{t=l+1}^{n} s_t s_{t-l}'`。
 ///
-/// Bartlett重み`w_l = 1 - l/(L+1)`、`Ŝ_l = Σ_{t=l+1}^{n} s_t s_{t-l}'`。`order`で指定された
-/// 時系列順に並べ替えたスコアを使ってラグ付き自己共分散を計算する。`score(i, a)`は
-/// 元データの`i`行目の`a`列目のスコア。
+/// `w_l`と`max_lag`は[`HacKernel::weight`]・[`HacKernel::max_lag`]が決める（Bartlett・Parzenは
+/// `bandwidth`まで、QSは全ラグ`n - 1`まで）。`order`で指定された時系列順に並べ替えたスコアを使って
+/// ラグ付き自己共分散を計算する。`score(i, a)`は元データの`i`行目の`a`列目のスコア。
 ///
-/// 時系列順に並べたスコア行列`Xe`（`Xe[t,a] = score(order[t], a)`）を使うと、
-/// `Ŝ₀ = Xe'Xe`、`Ŝ_l = Xe[l:,:]'Xe[:n-l,:]`という行列積に落とし込める（`Ŝ_l'`は転置を
-/// 取るだけで再計算不要）。手書きの三重ループ（ラグ×観測×`k²`）よりfaerの行列積を使う方が
-/// 大幅に高速（計測方法論は`docs/performance/ols.md`、実測値は`docs/guide/performance-results.md`参照）。
+/// 時系列順に並べたスコア行列`Xe`（`Xe[t,a] = score(order[t], a)`）を使うと、`Ŝ₀ = Xe'Xe`、
+/// `Ŝ_l = Xe[l:,:]'Xe[:n-l,:]`という行列積に落とし込める（`Ŝ_l'`は転置を取るだけで再計算不要）。
+/// 手書きの三重ループ（ラグ×観測×`k²`）よりfaerの行列積を使う方が大幅に高速（計測方法論は
+/// `docs/performance/ols.md`、実測値は`docs/guide/performance-results.md`参照）。
+///
+/// Bartlett・Parzenはラグごとに`k×k`の積を作る（`O(n L k²)`）。QSは打ち切りが無くこの形だと
+/// `O(n² k²)`になるので、全ラグをまとめて足す[`add_all_lags`]を使う（`O(n² k + n k²)`）。
 ///
 /// **`Par::Seq`を明示指定する理由**: `Ŝ_l`の行列積はラグの数だけ繰り返し呼ぶことになるが、
 /// 1回あたりの行列積は`k×k`という小さい出力サイズのため、faer既定の並列実行（グローバル
@@ -286,30 +339,13 @@ pub(crate) fn resolve_hac_lags(lags: Option<i64>, n: usize) -> Result<usize, Com
 /// - `order`は`0..n`の置換（長さ`n`。重複や範囲外は検出されない）。時系列順に並べる必要が無い
 ///   ときは恒等順序`0..n`を渡す（パネルのDriscoll-Kraayは、時点を行とみなした`n = T`のスコアに
 ///   恒等順序で使う）。
-/// - `lags <= n`（`resolve_hac_lags`が保証する。`lags=None`の経験則は`n = 1`のときだけ`n`に
-///   等しくなる。DKは`resolve_dk_bandwidth`が`bandwidth <= t - 1`を保証する）。`lags > n`だと
-///   `n - l`が`usize`でアンダーフローする。
+/// - `bandwidth`は非負でカーネルが受ける値で、`n`以下（`resolve_hac_bandwidth`が保証する。
+///   `None`の経験則は`n = 1`のときだけ`n`に等しくなる。DKは`resolve_dk_bandwidth`が
+///   `bandwidth <= t - 1`を保証する）。Bartlett・Parzenで`n`を超えると`n - l`が`usize`で
+///   アンダーフローする。
 ///
 /// # Panics
-/// `order.len() != n`または`lags > n`のとき（debugビルド）。
-pub(crate) fn hac_meat(
-    n: usize,
-    k: usize,
-    lags: usize,
-    order: &[usize],
-    score: impl Fn(usize, usize) -> f64,
-) -> Mat<f64> {
-    kernel_meat(n, k, HacKernel::Bartlett, lags as f64, order, score)
-}
-
-/// [`hac_meat`]の重みをカーネル`kernel`にしたmeat: `Ŝ = Ŝ₀ + Σ_{l=1}^{max_lag} w_l (Ŝ_l + Ŝ_l')`。
-///
-/// `w_l`と`max_lag`は[`HacKernel::weight`]・[`HacKernel::max_lag`]が決める（Bartlett・Parzenは
-/// `bandwidth`まで、QSは全ラグ`n - 1`まで）。前提は[`hac_meat`]と同じで、
-/// `lags`を`bandwidth`に読み替える（Bartlett・Parzenは整数値）。
-///
-/// Bartlett・Parzenはラグごとに`k×k`の積を作る（`O(n L k²)`）。QSは打ち切りが無くこの形だと
-/// `O(n² k²)`になるので、全ラグをまとめて足す[`add_all_lags`]を使う（`O(n² k + n k²)`）。
+/// `order.len() != n`、`bandwidth > n`、またはカーネルが受けない`bandwidth`のとき（debugビルド）。
 pub(crate) fn kernel_meat(
     n: usize,
     k: usize,
@@ -375,41 +411,11 @@ const ALL_LAGS_TILE_ROWS: usize = 128;
 /// 全ラグの加重和`Σ_{l=1}^{n-1} w_l (Ŝ_l + Ŝ_l')`を`s_hat`に足す。`w_l = weight(l)`、
 /// `Ŝ_l = Σ_t x_t x_{t-l}'`（`x_t'`は`xe`の`t`行目）。`n >= 1`が前提。
 ///
-/// `u_t = Σ_{s<t} w_{t-s} x_s`を行に並べた`U = W X`を作れば、足す和は`X'U + U'X`になる。
-/// `W`（n×n、`W[t,s] = w_{t-s}`、`s >= t`は0）は持たず、`b×b`のタイルに区切る。`W`はToeplitzで、
-/// ブロックのずれ`d = i - j`が同じタイルは同じ行列なので、ずれごとに1回作り、全ての`j`で
-/// `U_{j+d} += W_d X_j`に使う。追加のメモリは`U`（n×k）・重み（n）・タイル1枚。
-/// 行列積は[`hac_meat`]と同じ理由で`Par::Seq`。
+/// `u_t = Σ_{s<t} w_{t-s} x_s`を行に並べた`U = W X`（[`lower_toeplitz_product`]）を作れば、足す和は
+/// `X'U + U'X`になる。行列積は[`kernel_meat`]と同じ理由で`Par::Seq`。
 fn add_all_lags(s_hat: &mut Mat<f64>, xe: &Mat<f64>, weight: impl Fn(usize) -> f64) {
-    let (n, k) = (xe.nrows(), xe.ncols());
-    // ラグ0は`Ŝ₀`として足し済みなので、重み0にする。
-    let weights: Vec<f64> = std::iter::once(0.0).chain((1..n).map(weight)).collect();
-    let b = ALL_LAGS_TILE_ROWS.min(n);
-    let n_blocks = n.div_ceil(b);
-    let mut tile = Mat::<f64>::zeros(b, b);
-    let mut u = Mat::<f64>::zeros(n, k);
-    for d in 0..n_blocks {
-        // タイルの`(r, c)`は、行`(j + d)·b + r`と列`j·b + c`の重み（ラグ`d·b + r − c`）。
-        // ラグが負（`W`の上三角）か`n`以上（末尾の端数の外）は0。
-        for c in 0..b {
-            for r in 0..b {
-                let lag = (d * b + r).checked_sub(c);
-                *tile.get_mut(r, c) = lag.and_then(|l| weights.get(l)).copied().unwrap_or(0.0);
-            }
-        }
-        for j in 0..n_blocks - d {
-            let (first_row, first_col) = ((j + d) * b, j * b);
-            let (rows, cols) = (b.min(n - first_row), b.min(n - first_col));
-            matmul(
-                u.as_mut().subrows_mut(first_row, rows),
-                Accum::Add,
-                tile.as_ref().submatrix(0, 0, rows, cols),
-                xe.as_ref().subrows(first_col, cols),
-                1.0,
-                Par::Seq,
-            );
-        }
-    }
+    let k = xe.ncols();
+    let u = lower_toeplitz_product(&lag_weights(xe.nrows(), weight), xe.as_ref());
 
     let mut cross = Mat::<f64>::zeros(k, k);
     matmul(
@@ -427,18 +433,69 @@ fn add_all_lags(s_hat: &mut Mat<f64>, xe: &Mat<f64>, weight: impl Fn(usize) -> f
     }
 }
 
-/// Newey-West HACの係数分散共分散行列: `(X'X)⁻¹Ŝ(X'X)⁻¹`（k×k）。スコアは`s_i = ε̂_i x_i`
+/// ラグ`0..n`の重みの配列。ラグ0は自己共分散の和（`Ŝ₀`）や積の対角として別に足すので、0にする。
+fn lag_weights(n: usize, weight: impl Fn(usize) -> f64) -> Vec<f64> {
+    std::iter::once(0.0).chain((1..n).map(weight)).collect()
+}
+
+/// 厳密な下三角のToeplitz行列`W`（n×n、`W[t,s] = weights[t-s]`、`s >= t`は0）と`x`（n×p）の積。
+/// `weights`は長さ`n`で先頭は0（[`lag_weights`]）。
+///
+/// `W`は持たず、`b×b`のタイルに区切る。`W`はToeplitzで、ブロックのずれ`d = i - j`が同じタイルは
+/// 同じ行列なので、ずれごとに1回作り、全ての`j`で`U_{j+d} += W_d X_j`に使う。追加のメモリは`U`
+/// （n×p）・重み（n）・タイル1枚。計算量は`O(n² p)`。
+fn lower_toeplitz_product(weights: &[f64], x: MatRef<'_, f64>) -> Mat<f64> {
+    let (n, p) = (x.nrows(), x.ncols());
+    let b = ALL_LAGS_TILE_ROWS.min(n);
+    let n_blocks = n.div_ceil(b);
+    let mut tile = Mat::<f64>::zeros(b, b);
+    let mut u = Mat::<f64>::zeros(n, p);
+    for d in 0..n_blocks {
+        // タイルの`(r, c)`は、行`(j + d)·b + r`と列`j·b + c`の重み（ラグ`d·b + r − c`）。
+        // ラグが負（`W`の上三角）か`n`以上（末尾の端数の外）は0。
+        for c in 0..b {
+            for r in 0..b {
+                let lag = (d * b + r).checked_sub(c);
+                *tile.get_mut(r, c) = lag.and_then(|l| weights.get(l)).copied().unwrap_or(0.0);
+            }
+        }
+        for j in 0..n_blocks - d {
+            let (first_row, first_col) = ((j + d) * b, j * b);
+            let (rows, cols) = (b.min(n - first_row), b.min(n - first_col));
+            matmul(
+                u.as_mut().subrows_mut(first_row, rows),
+                Accum::Add,
+                tile.as_ref().submatrix(0, 0, rows, cols),
+                x.subrows(first_col, cols),
+                1.0,
+                Par::Seq,
+            );
+        }
+    }
+    u
+}
+
+/// 対角が0の対称なToeplitz行列`T`（`T[t,s] = weight(|t-s|)`）と`x`（n×p）の積`T x`。`n >= 1`が前提。
+///
+/// 下三角の部分は[`lower_toeplitz_product`]で、上三角の部分`W' x`は行を逆順にすれば下三角の積になる
+/// （`T`がToeplitzなので`J W J = W'`、`J`は行の逆順の置換）。
+pub(crate) fn symmetric_toeplitz_product(x: &Mat<f64>, weight: impl Fn(usize) -> f64) -> Mat<f64> {
+    let weights = lag_weights(x.nrows(), weight);
+    let lower = lower_toeplitz_product(&weights, x.as_ref());
+    let reversed = x.as_ref().reverse_rows().to_owned();
+    let upper = lower_toeplitz_product(&weights, reversed.as_ref());
+    lower + upper.as_ref().reverse_rows()
+}
+
+/// HACの係数分散共分散行列: `(X'X)⁻¹Ŝ(X'X)⁻¹`（k×k）。スコアは`s_i = ε̂_i x_i`
 /// （`docs/spec/ols-spec.md`「標準誤差」のHAC）。
 pub(crate) fn hac_cov_params(
     x: &Mat<f64>,
     residuals: &Mat<f64>,
     xtx_inv: &Mat<f64>,
-    lags: usize,
-    order: &[usize],
+    hac: &ResolvedHac,
 ) -> Mat<f64> {
-    let meat = hac_meat(x.nrows(), x.ncols(), lags, order, |i, a| {
-        (*residuals.get(i, 0)) * (*x.get(i, a))
-    });
+    let meat = hac.meat(x.ncols(), |i, a| (*residuals.get(i, 0)) * (*x.get(i, a)));
     sandwich(xtx_inv, &meat)
 }
 

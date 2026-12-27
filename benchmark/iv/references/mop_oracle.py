@@ -41,6 +41,8 @@ from typing import Literal
 import numpy as np
 from scipy import optimize, stats
 
+from benchmark.iv.references.hac_weights import Kernel, hac_sum
+
 CovKind = Literal["classical", "hc0", "hc1", "hc2", "hc3", "cluster", "hac"]
 BMethod = Literal["beta", "angle"]
 
@@ -138,7 +140,8 @@ def reduced_form(
     *,
     n_absorbed: int = 0,
     groups: np.ndarray | None = None,
-    lags: int | None = None,
+    lags: float | None = None,
+    kernel: Kernel = "bartlett",
 ) -> ReducedForm:
     """前処理（2.2.1節 Step 1）と誘導形の漸近共分散 ``W_hat`` の推定。
 
@@ -150,7 +153,8 @@ def reduced_form(
         cov: 共分散の種類。
         n_absorbed: 吸収したパラメータ数。小標本係数 ``c`` にだけ入る。
         groups: ``cov="cluster"`` のグループ。
-        lags: ``cov="hac"`` のラグ数 ``L``（Bartlett核）。
+        lags: ``cov="hac"`` のバンド幅 ``L``。
+        kernel: ``cov="hac"`` のカーネル。
 
     Returns:
         直交正規化後の ``pi_hat`` と ``W_hat``。
@@ -216,10 +220,7 @@ def reduced_form(
     elif cov == "hac":
         if lags is None:
             raise ValueError("lags is required for cov='hac'")
-        meat = scores.T @ scores
-        for j in range(1, lags + 1):
-            gamma_j = scores[j:].T @ scores[:-j]
-            meat = meat + (1.0 - j / (lags + 1)) * (gamma_j + gamma_j.T)
+        meat = hac_sum(scores, kernel, lags)
         c = dof_c
     else:
         raise ValueError(f"unknown cov: {cov}")

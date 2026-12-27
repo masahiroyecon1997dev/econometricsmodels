@@ -16,7 +16,7 @@ fn liml_exposes_the_metadata_of_an_over_identified_fit() {
     assert_eq!(est.dep_var_name(), "y");
     assert_eq!(est.stat_dist(), StatDist::T { df: N - 4 });
     assert_eq!(est.wald_df(), Some((3, N - 4)));
-    assert_eq!(est.hac_lags_used(), None);
+    assert_eq!(est.hac_bandwidth_used(), None);
     assert_eq!(est.n_clusters(), None);
     assert_eq!(est.weak_instrument_f_statistics().len(), 2);
     assert_eq!(est.overid_kind(), Some(OverIdKind::Sargan));

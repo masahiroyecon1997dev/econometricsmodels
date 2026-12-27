@@ -12,6 +12,7 @@ use crate::linear::ols::CovType;
 use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// `cov_type`と`weight_type`が同じ`fit()`で別々のグルーピングを使うとき、それぞれが
 /// 自分のコードで計算される（片方のコードをもう片方に流用していない）ことの確認。
@@ -249,7 +250,8 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
         CovType::Hc2,
         CovType::Hc3,
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: row_time_order(16),
         },
         CovType::Cluster {

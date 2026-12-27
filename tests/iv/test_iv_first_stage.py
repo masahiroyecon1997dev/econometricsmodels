@@ -73,7 +73,7 @@ INT_FIELDS = [
     "f_df_num",
     "f_df_denom",
     "stat_df",
-    "hac_lags_used",
+    "hac_bandwidth_used",
 ]
 DICT_FIELDS = ["params", "std_errors", "test_stats", "p_values"]
 

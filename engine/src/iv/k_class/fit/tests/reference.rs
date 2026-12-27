@@ -108,7 +108,11 @@ fn kappa_one_is_2sls_for_every_cov_type() {
         assert_columns_close(est.conf_lower(), two_sls.conf_lower(), 1e-12, &label);
         assert_columns_close(est.residuals(), two_sls.residuals(), 1e-12, &label);
         assert_eq!(est.stat_dist(), two_sls.stat_dist(), "{label}");
-        assert_eq!(est.hac_lags_used(), two_sls.hac_lags_used(), "{label}");
+        assert_eq!(
+            est.hac_bandwidth_used(),
+            two_sls.hac_bandwidth_used(),
+            "{label}"
+        );
         assert_eq!(est.n_clusters(), two_sls.n_clusters(), "{label}");
         assert_close(
             est.wald_statistic().unwrap(),

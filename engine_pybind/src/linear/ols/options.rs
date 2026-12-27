@@ -1,9 +1,10 @@
 //! `OLSOptions`（OLSの推定オプション）。
 
+use crate::linear::common::HacArgs;
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_bool, extract_strict_float, extract_strict_opt_column, extract_strict_opt_int,
-    extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_opt_column, extract_strict_opt_float,
+    extract_strict_opt_text, extract_strict_text,
 };
 use pyo3::prelude::*;
 
@@ -14,7 +15,7 @@ use pyo3::prelude::*;
 /// Options by purpose:
 ///
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
-///   `"hac"` also `hac_time` (required) and `hac_lags`.
+///   `"hac"` also `hac_time` (required), `hac_bandwidth` and `hac_kernel`.
 /// - Confidence intervals: `confidence_level`.
 /// - Model: `include_intercept`.
 // 各フィールドの意味・既定値の根拠は`docs/spec/ols-spec.md`「API引数」。
@@ -51,11 +52,22 @@ pub struct OLSOptions {
     #[pyo3(get)]
     pub cluster: Option<String>,
 
-    /// Number of lags (bandwidth) for HAC (Newey-West) when `cov_type="hac"`.
-    /// When `None`, computed automatically via `L = floor(4*(n/100)^(2/9))`.
-    /// Specifying it with any other `cov_type` raises `ValidationError`.
+    /// Bandwidth of the HAC kernel when `cov_type="hac"`. With `hac_kernel="bartlett"` or
+    /// `"parzen"` it is the number of lags and must be a whole number; with "qs" it is a scale
+    /// that may be fractional, and every lag is used (0 uses lag 0 only). Must be from 0 to
+    /// `n - 1`. When `None`, computed automatically via `floor(4*(n/100)^(2/9))`, whatever
+    /// `hac_kernel` is. Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
-    pub hac_lags: Option<i64>,
+    pub hac_bandwidth: Option<f64>,
+
+    /// Kernel that weights the lags of the HAC covariance when `cov_type="hac"`: one of
+    /// "bartlett" (Newey-West), "parzen" or "qs" (quadratic spectral), case-insensitive.
+    /// `None` (default) means "bartlett". With bandwidth `L` and lag `j`, "bartlett" and
+    /// "parzen" are functions of `j / (L + 1)` over lags 1 to `L`, and "qs" is a function of
+    /// `j / L` over all lags, so its running time grows with the square of `n`. Specifying it
+    /// with any other `cov_type` raises `ValidationError`.
+    #[pyo3(get)]
+    pub hac_kernel: Option<String>,
 
     /// Column name giving the time order for HAC. Required when
     /// `cov_type="hac"` (omitting it raises `ValidationError`): the row order
@@ -70,11 +82,21 @@ crate::shared::pickle::impl_pickle_state!(OLSOptions {
     include_intercept,
     confidence_level,
     cluster,
-    hac_lags,
+    hac_bandwidth,
+    hac_kernel,
     hac_time,
 });
 
 impl OLSOptions {
+    /// `hac_*`の指定。
+    pub(crate) fn hac_args(&self) -> HacArgs<'_> {
+        HacArgs {
+            bandwidth: self.hac_bandwidth,
+            kernel: self.hac_kernel.as_deref(),
+            time: self.hac_time.as_deref(),
+        }
+    }
+
     /// このオプションが指名するデータの列（`cluster`・`hac_time`）。使われるかどうか（`cov_type`）には
     /// よらず、指名されたものを全て返す。`fit()`はこれらと`y`・`x`だけをデータから取り込む。
     pub(crate) fn data_columns(&self) -> Vec<String> {
@@ -95,7 +117,8 @@ impl OLSOptions {
         include_intercept = true,
         confidence_level = 0.95,
         cluster = None,
-        hac_lags = None,
+        hac_bandwidth = None,
+        hac_kernel = None,
         hac_time = None,
     ))]
     fn new(
@@ -104,7 +127,11 @@ impl OLSOptions {
         include_intercept: bool,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
-        #[pyo3(from_py_with = crate::shared::option_values::hac_lags_arg)] hac_lags: Option<i64>,
+        #[pyo3(from_py_with = crate::shared::option_values::hac_bandwidth_arg)]
+        hac_bandwidth: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::hac_kernel_arg)] hac_kernel: Option<
+            String,
+        >,
         #[pyo3(from_py_with = crate::shared::option_values::hac_time_arg)] hac_time: Option<String>,
     ) -> Self {
         Self {
@@ -112,7 +139,8 @@ impl OLSOptions {
             include_intercept,
             confidence_level,
             cluster,
-            hac_lags,
+            hac_bandwidth,
+            hac_kernel,
             hac_time,
         }
     }
@@ -130,8 +158,14 @@ impl OLSOptions {
     }
 
     #[setter]
-    fn set_hac_lags(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.hac_lags = extract_strict_opt_int(value, "hac_lags")?;
+    fn set_hac_bandwidth(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.hac_bandwidth = extract_strict_opt_float(value, "hac_bandwidth")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_hac_kernel(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.hac_kernel = extract_strict_opt_text(value, "hac_kernel")?;
         Ok(())
     }
 
@@ -156,12 +190,13 @@ impl OLSOptions {
     fn __repr__(&self) -> String {
         format!(
             "OLSOptions(cov_type={}, include_intercept={}, confidence_level={}, \
-             cluster={}, hac_lags={}, hac_time={})",
+             cluster={}, hac_bandwidth={}, hac_kernel={}, hac_time={})",
             self.cov_type.py_repr(),
             self.include_intercept.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
-            self.hac_lags.py_repr(),
+            self.hac_bandwidth.py_repr(),
+            self.hac_kernel.py_repr(),
             self.hac_time.py_repr()
         )
     }

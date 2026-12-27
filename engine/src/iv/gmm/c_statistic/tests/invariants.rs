@@ -8,6 +8,7 @@ use crate::iv::gmm::{
 };
 use crate::linear::ols::CovType;
 use crate::shared::error::CommonError;
+use crate::shared::kernel::HacKernel;
 
 fn target(endog: &[usize], instruments: &[usize]) -> CStatisticTarget {
     CStatisticTarget {
@@ -268,13 +269,15 @@ fn maps_each_cov_type_to_the_weight_of_the_same_family() {
         assert_eq!(weight_type_for_cov_type(&cov_type), WeightType::Robust);
     }
     let hac = CovType::Hac {
-        lags: Some(2),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(2.0),
         time_order: vec![1.0, 2.0, 3.0],
     };
     assert_eq!(
         weight_type_for_cov_type(&hac),
         WeightType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: vec![1.0, 2.0, 3.0],
         }
     );

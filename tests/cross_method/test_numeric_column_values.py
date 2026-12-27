@@ -473,7 +473,9 @@ def test_key_columns_are_not_subject_to_the_magnitude_window(frame, scale):
         one_entity,
         "y",
         ["x1"],
-        options=OLSOptions(cov_type="hac", hac_lags=1, hac_time="time_key"),
+        options=OLSOptions(
+            cov_type="hac", hac_bandwidth=1, hac_time="time_key"
+        ),
     ).fit()
     OLS(
         keyed,

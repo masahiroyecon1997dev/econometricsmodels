@@ -101,9 +101,9 @@ RTOL = TOLERANCES["ols_reference"]["rtol"]
 ATOL = TOLERANCES["ols_reference"]["atol"]
 RTOL_EXACT = TOLERANCES["ols_exact_cluster"]["rtol"]
 
-# HACのラグは`hac_lags`を省略して本実装の自動選択に任せる。フィクスチャ生成側
+# HACのラグは`hac_bandwidth`を省略して本実装の自動選択に任せる。フィクスチャ生成側
 # （benchmark/linear/references/statsmodels_ref.py）は同じ式（`hac_auto_lag(n)`）で
-# 選んだラグを`hac_lag`に残しており、`_check_result`が`hac_lags_used`との一致を
+# 選んだラグを`hac_lag`に残しており、`_check_result`が`hac_bandwidth_used`との一致を
 # 確認する（Rクロスチェックも同じラグで照合する）。
 
 
@@ -137,7 +137,9 @@ def _check_result(res, ref: dict, label: str) -> None:
     assert res.n_obs == ref["nobs"], f"{label}/n_obs"
     if res.cov_type == "hac":
         # `hac_lag`が無い（フィクスチャ再生成で落ちた）場合はKeyErrorで失敗させる。
-        assert res.hac_lags_used == ref["hac_lag"], f"{label}/hac_lags_used"
+        assert res.hac_bandwidth_used == ref["hac_lag"], (
+            f"{label}/hac_bandwidth_used"
+        )
 
 
 # ── 凍結フィクスチャとの数値照合（合成データ） ────────────────────────
@@ -391,14 +393,16 @@ def test_confidence_level_cluster_matches_statsmodels(fixtures):
     )
 
 
-@pytest.mark.parametrize("hac_lags", HAC_LAGS_EXPLICIT)
-def test_hac_lags_matches_statsmodels(fixtures, hac_lags):
-    """自動選択とは別に`hac_lags`を明示指定したHAC標準誤差が、statsmodelsの
-    `maxlags`と一致すること（baselineシナリオ）。`hac_lags=0`はHC0相当の
+@pytest.mark.parametrize("hac_bandwidth", HAC_LAGS_EXPLICIT)
+def test_hac_bandwidth_matches_statsmodels(fixtures, hac_bandwidth):
+    """自動選択とは別に`hac_bandwidth`を明示指定したHAC標準誤差が、statsmodelsの
+    `maxlags`と一致すること（baselineシナリオ）。`hac_bandwidth=0`はHC0相当の
     境界値。自動ラグは合成データ・実データの`hac`ケースで確認する。
     """
     df = pl.read_csv(DATA_DIR / "synthetic_baseline.csv")
-    options = OLSOptions(cov_type="hac", hac_lags=hac_lags, hac_time=ROW_TIME)
+    options = OLSOptions(
+        cov_type="hac", hac_bandwidth=hac_bandwidth, hac_time=ROW_TIME
+    )
     res = OLS(
         with_row_time(df),
         y="y",
@@ -408,8 +412,8 @@ def test_hac_lags_matches_statsmodels(fixtures, hac_lags):
 
     _check_result(
         res,
-        fixtures["synthetic"]["baseline"]["hac_lags"][str(hac_lags)],
-        f"hac_lags={hac_lags}",
+        fixtures["synthetic"]["baseline"]["hac_lags"][str(hac_bandwidth)],
+        f"hac_bandwidth={hac_bandwidth}",
     )
 
 

@@ -78,7 +78,8 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
 | `include_intercept` | `bool` | `True` | `x_exog`側の設計行列にのみ定数列を自動追加する。`x_endog`/`instruments`には自動追加しない |
 | `confidence_level` | `float` | `0.95` | |
 | `cluster` | `str \| None` | `None` | `cov_type="cluster"`時（`gmm_weight_type="cluster"`とも共用）のグループキー列名。どちらからも使われないモードで指定すると`ValidationError` |
-| `hac_lags` | `int \| None` | `None` | `cov_type="hac"`時（`gmm_weight_type="hac"`とも共用）のラグ数。`None`なら自動計算。どちらからも使われないモードで指定すると`ValidationError` |
+| `hac_bandwidth` | `float \| None` | `None` | `cov_type="hac"`時（`gmm_weight_type="hac"`とも共用）のカーネルのバンド幅。`[0, n-1]`で、非整数は`hac_kernel="qs"`だけ。`None`なら自動計算。どちらからも使われないモードで指定すると`ValidationError` |
+| `hac_kernel` | `str \| None` | `None` | HACのカーネル（`"bartlett"`（`None`も同じ）/`"parzen"`/`"qs"`）。共分散とGMMの重みで共用。どちらからも使われないモードで指定すると`ValidationError` |
 | `hac_time` | `str \| None` | `None` | `cov_type="hac"`時（`gmm_weight_type="hac"`とも共用）の時系列順序列（**どちらかがHACなら必須**、未指定は`ValidationError`。値は全行で互いに異なること。同値があれば`ValidationError`、`ols-spec.md`「標準誤差」のHAC参照）。どちらからも使われないモードで指定すると`ValidationError` |
 | `gmm_weight_type` | `str \| None` | `None` | GMMの点推定に使う重み行列（`gmm_type="two_step"`/`"iterated"`/`"cue"`のみ。`None`は実効既定値`"classical"`）: `"classical"` / `"robust"` / `"cluster"` / `"hac"`（`cov_type`と同じ語彙。旧名`unadjusted`/`kernel`と別名`homoskedastic`/`heteroskedastic`は受け付けない）。`estimator="2sls"`と`gmm_type="one_step"`で指定すると`ValidationError` |
 | `gmm_type` | `str \| None` | `None` | GMMの推定方式（`estimator="gmm"`のみ、`None`は実効既定値`"two_step"`。`estimator="2sls"`で指定すると`ValidationError`）: `"one_step"`（1段階、重み`(Z'Z)⁻¹`のみ）/ `"two_step"`（2段階の効率的GMM）/ `"iterated"`（収束まで反復）/ `"cue"`（連続更新GMM、3.3.2節）。大文字小文字は区別しない |
@@ -87,7 +88,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
 | `raise_on_non_convergence` | `bool \| None` | `None` | `gmm_type="iterated"`・`"cue"`で収束しなければ`True`でエラー、`False`で`converged=False`のまま結果を返す。`None`は実効既定値`True`。それ以外の`gmm_type`・`estimator="2sls"`で指定すると`ValidationError` |
 | `windmeijer` | `bool` | `False` | 2段階GMMの係数分散にWindmeijer（2005）補正を使う（3.3.1節）。`estimator="gmm"`・`gmm_type="two_step"`・`gmm_weight_type`が`robust`/`cluster`/`hac`のときだけ`True`にでき、それ以外は`OPTION_UNUSED`、`cov_type`が重みと対応しないと`WINDMEIJER_COV_TYPE_MISMATCH`（`ValidationError`） |
 
-- **`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`（GMM）で共用する**
+- **`cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`は`cov_type`と`gmm_weight_type`（GMM）で共用する**
   （`IVOptions`に別フィールドを増やさない設計。異なるクラスター変数を使い分けたいニーズが
   出てきたら別フィールド化を検討）。
 - **`gmm_weight_type`（GMMの点推定に使う重み行列）と`cov_type`（最終的な報告用SE計算）を
@@ -113,7 +114,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
 
 `IVResult`（`#[pyclass]`）が公開する項目: `params` / `std_errors` / `test_stats` / `stat_dist` / `stat_df` / `p_values` /
 `conf_lower` / `conf_upper` / `param_names` / `residuals` / `dep_var_name` / `n_obs` /
-`df_resid` / `df_model` / `converged` / `n_iter` / `cov_type` / `hac_lags_used` / `estimator` / `gmm_weight_type` /
+`df_resid` / `df_model` / `converged` / `n_iter` / `cov_type` / `hac_bandwidth_used` / `hac_kernel_used` / `estimator` / `gmm_weight_type` /
 `wald_statistic` / `wald_p_value` / `wald_dist` / `wald_df_num` / `wald_df_denom` /
 `r_squared` / `adj_r_squared` / `weak_instrument_f_statistics` / `weak_instrument_f_df_num` /
 `weak_instrument_f_df_denom` / `overid_df` / `wu_hausman_df_num` / `wu_hausman_df_denom` /
@@ -124,11 +125,11 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
   分布は`stat_dist`（`"t"`/`"normal"`）と`stat_df`（t分布の自由度。正規分布は`None`）で示す。
   2SLSの`cov_type="cluster"`は`df_resid`ではなく`G-1`を使うため、`stat_df`は実際に使った
   自由度である（`df_resid`とは限らない）。
-- **`hac_lags_used`**: 実際に使われたHACラグ数（`hac_lags`明示指定ならその値、未指定なら経験則
-  `floor(4*(n/100)^(2/9))`の自動計算値）。`cov_type="hac"`、または`estimator="gmm"`かつ
-  `gmm_type`が`two_step`/`iterated`で`gmm_weight_type="hac"`のとき`Some`、それ以外は`None`
-  （`hac_lags`は`cov_type`と`gmm_weight_type`で共用のため、両方がHacでも値は同じ。engine層では
-  両者のラグが異なる場合`cov_type`側を優先する）。`first_stage()`の各`OLSResult`も同じ`cov_type`で
+- **`hac_bandwidth_used`・`hac_kernel_used`**: 実際に使われたHACのバンド幅（`float`。指定値、未指定なら
+  経験則`floor(4*(n/100)^(2/9))`）とカーネル名。`cov_type="hac"`、または`estimator="gmm"`かつ
+  `gmm_type`が`two_step`/`iterated`/`cue`で`gmm_weight_type="hac"`のとき`Some`、それ以外は`None`
+  （`hac_bandwidth`・`hac_kernel`は`cov_type`と`gmm_weight_type`で共用のため、両方がHacでも値は同じ。
+  engine層では両者が異なる場合`cov_type`側を優先する）。`first_stage()`の各`OLSResult`も同じ`cov_type`で
   推定されるため、HACなら同じ値を持つ。
 - **`n_clusters`・`cluster_used`**: 実際に使われたクラスター数`G`と`cluster`列名。`cov_type="cluster"`、または
   `estimator="gmm"`かつ`gmm_type`が`two_step`/`iterated`で`gmm_weight_type="cluster"`のとき値を持ち、
@@ -293,7 +294,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
   `gmm_type`/`gmm_weight_type`/`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`は
   `estimator="gmm"`のときのみ、`gmm_weight_type`はさらに`gmm_type`が`"two_step"`/
   `"iterated"`/`"cue"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`は`"iterated"`・
-  `"cue"`のときのみ有効。`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`の
+  `"cue"`のときのみ有効。`cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`は`cov_type`と`gmm_weight_type`の
   どちらか一方でも使えば有効。実効既定値を持つオプションは、指定有無を区別する
   ため既定値を`None`にして使われるモードでのみ実効既定値に解決する。
 - **`gmm_max_iter`は初回推定を含めて数え、3以上10000以下を必須とする**（linearmodelsの`iter_limit`と
@@ -335,7 +336,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
 - **適用できる組み合わせ**は`gmm_type="two_step"`、重みが`robust`/`cluster`/`hac`、`cov_type`が重みと対応
   （`hc0`・`hc1`↔`robust`、`cluster`↔`cluster`、`hac`↔`hac`）。`classical`の重みは`β̂₂`が`S`のスカラー倍に
   依らず補正が恒等的に0、`hc2`・`hc3`はレバレッジ補正が重み行列の形にならない、`iterated`は1段階目の推定値への
-  依存の形が違う。`cluster`・`hac_lags`・`hac_time`は`cov_type`と重みで共用なので、対応する`cov_type`なら
+  依存の形が違う。`cluster`・`hac_bandwidth`・`hac_kernel`・`hac_time`は`cov_type`と重みで共用なので、対応する`cov_type`なら
   同じ列・ラグ・時系列順になる。利用者向けの検証（`OPTION_UNUSED`・`WINDMEIJER_COV_TYPE_MISMATCH`）は
   `engine_pybind`が行い、engineは不適合を`INTERNAL_ERROR`で返す（Rust APIの誤用）。
 - **点推定・Hansen J・C統計量・Wu-Hausmanは変えない**。`cov_params`・標準誤差・検定統計量・全体Waldが補正済みの
@@ -450,12 +451,12 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   2006）。`V̂_λ`は一次段階のスコア`v_i⊗z̃_i`（`vec(Q_zx)`の標本平均の被積分）を`λ`の方向へ射影した
   `q−k+1`次元のスコア`ψ_i = (v_i'·B⊥'Q_xx^{-1/2}')·(z̃_i'·A⊥'Q_zz^{-1/2}')`の共分散（平均を引かず、
   自由度補正なし）。**射影するとクロネッカー積の`qk×qk`行列を作らずに済み**、meatは共有の
-  `hc_meat`・`cluster_meat`・`hac_meat`をそのまま使える。LMのスコアの`v_i`は`Ỹ`、rk Wald Fでは
+  `hc_meat`・`cluster_meat`・`kernel_meat`をそのまま使える。LMのスコアの`v_i`は`Ỹ`、rk Wald Fでは
   `Ỹ`を`Z̃`に回帰した残差。
 - **`cov_type`ごとの共分散**: `Classical`（射影後は`ω·I`。LMはAndersonの`n·r²_min`、FはCragg-Donaldに
   一致）、`Hc0`〜`Hc3`（スコア全体に行スケールを掛ける。`Hc1`は`√(n/(n−q−k_exog−n_absorbed))`、
-  `Hc2`・`Hc3`は`[X_exog, Z]`のレバレッジ`h_i`による`1/√(1−h_i)`・`1/(1−h_i)`）、`Cluster`、`Hac`（Bartlett核。
-  `lags`は共有の`hac_meat`と同じ定義）。`1−h_i ≤ 1e-10`の行があるHC2・HC3は`None`（診断統計量なので`fit()`を止めない。閾値と検査は共有の`hc_scales`と同じ`UNIT_LEVERAGE_TOLERANCE`。係数の標準誤差のHC2・HC3は同じ条件で`UNIT_LEVERAGE_OBSERVATION`の`ComputationError`）。レバレッジは`[X_exog, Z]`だけから計算し、吸収した効果の分を
+  `Hc2`・`Hc3`は`[X_exog, Z]`のレバレッジ`h_i`による`1/√(1−h_i)`・`1/(1−h_i)`）、`Cluster`、`Hac`（カーネルと
+  バンド幅は共有の`kernel_meat`と同じ定義）。`1−h_i ≤ 1e-10`の行があるHC2・HC3は`None`（診断統計量なので`fit()`を止めない。閾値と検査は共有の`hc_scales`と同じ`UNIT_LEVERAGE_TOLERANCE`。係数の標準誤差のHC2・HC3は同じ条件で`UNIT_LEVERAGE_OBSERVATION`の`ComputationError`）。レバレッジは`[X_exog, Z]`だけから計算し、吸収した効果の分を
   含まないので、`n_absorbed > 0`のHC2・HC3も`None`（個体ダミーを回帰子に入れた定義と食い違うため。固定効果つき
   2SLSで吸収した効果のレバレッジを受け取る口を足すまでの扱い）。
 - **rk Wald Fの小標本の補正**（`l = q + k_exog`）: `F = W/q`に、`Classical`・`Hac`は`(n−l−n_absorbed)/n`、
@@ -464,10 +465,10 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   HC0のWald統計量`W`に`(n−l)/n`を掛ける。meatに`n/(n−l)`を掛けるHC1と同じ）と同じ値になるよう置いたもので、**linearmodelsの`robust`のFは
   このプロジェクトの`Hc1`に、`robust`のLMは`Hc0`に対応する**。LMには自由度補正が無い
   （`Hc1`のLMだけ行スケールで`√(n/(n−l−n_absorbed))`が入る）。
-- **参照が無い範囲**: linearmodelsとivreg2が持つのは`robust`（HC0）・クラスター（一元）・Bartlett HACだけ
-  なので、`Hc2`・`Hc3`、`Hc1`のLM、`n_absorbed`つきのロバスト版はこのプロジェクトの拡張で、
+- **参照が無い範囲**: linearmodelsとivreg2の弱操作変数診断が持つのは`robust`（HC0）・クラスター（一元）・Bartlett HACだけ
+  （`ivreg2r`はカーネルの指定によらずBartlettで計算する）なので、ParzenとQSのHAC、`Hc2`・`Hc3`、`Hc1`のLM、`n_absorbed`つきのロバスト版はこのプロジェクトの拡張で、
   linearmodelsの`_rk_chi2`に行スケールを掛けたスコアを渡す独立な計算（クロネッカー積をそのまま使う形）と
-  照合した。DK（Driscoll-Kraay）は未対応で、固定効果つき2SLSで時点ごとに合計したスコアを`hac_meat`に
+  照合した。DK（Driscoll-Kraay）は未対応で、固定効果つき2SLSで時点ごとに合計したスコアを`kernel_meat`に
   渡す分岐を足す（`ScoreCovariance`に1バリアント）。
 - **定義できないとき`None`**（LMとWald Fは独立に判定する）: 3.4.1節と同じ条件に加えて、最小の正準相関が1
   （完全フィット）、スコアの共分散が正定値でない（クラスター・観測が少なすぎる。linearmodelsは一般化逆行列と
@@ -679,7 +680,7 @@ error.rs`）:
 
 | `IvError` | `code`（カタログ） | 例外 |
 |---|---|---|
-| `Common(CommonError)`（`InvalidHacLags`を含む） | `CommonError`と同じ | `CommonError`と同じ |
+| `Common(CommonError)`（`InvalidHacBandwidth`・`HacBandwidthNotInteger`を含む） | `CommonError`と同じ | `CommonError`と同じ |
 | `InsufficientInstruments` | `INSUFFICIENT_INSTRUMENTS` | `ValidationError` |
 | `InsufficientObservationsForFirstStage` | `INSUFFICIENT_OBSERVATIONS_FOR_FIRST_STAGE` | `ValidationError` |
 | `InsufficientClustersForWeightMatrix` | `GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`min_clusters`は丁度識別と`iterated`・`cue`で`l+1`、過剰識別の`two_step`で`l`） | `ValidationError` |
@@ -729,7 +730,7 @@ error.rs`）:
 `compute_c_statistic`を呼ぶ（2SLSでも1段階GMMでも2段階GMMでも同じ）。判断:
 
 - **戻り値は`CStatisticResult(DiagnosticResult)`**: 統計量・p値・自由度・分布を持つ検定なので、ルートCLAUDE.md 2章の「検定は`DiagnosticResult`の継承型」に沿う。継承型に、検定した変数名（`x_endog`の順）・操作変数名（`instruments`の順）・2つのJ統計量を足す。`distribution`は`"chi2"`、`df_denom`は`None`。
-- **重みの決め方**: `estimator="gmm"`で`gmm_type`が`two_step`・`iterated`なら`gmm_weight_type`（`cluster`・`hac_lags`・`hac_time`を含む）、2SLSと`gmm_type="one_step"`（重み行列を持たない）は`cov_type`の系統（`weight_type_for_cov_type`）。1段階GMMは点推定が2SLSと同じなので2SLSと同じ扱いにした。`two_step`・`iterated`の`c_stat`は`cov_type`を使わないので、入力の組み立てで`cov_type`の列（`cluster`・`hac_time`）を抽出しない（n=1,000,000で時間が1〜2割減り、`cov_type`だけがクラスターのときはピークRSSも下がる）。2SLSと1段階GMMは`cov_type`から重みを作るので抽出する。
+- **重みの決め方**: `estimator="gmm"`で`gmm_type`が`two_step`・`iterated`なら`gmm_weight_type`（`cluster`・`hac_bandwidth`・`hac_kernel`・`hac_time`を含む）、2SLSと`gmm_type="one_step"`（重み行列を持たない）は`cov_type`の系統（`weight_type_for_cov_type`）。1段階GMMは点推定が2SLSと同じなので2SLSと同じ扱いにした。`two_step`・`iterated`の`c_stat`は`cov_type`を使わないので、入力の組み立てで`cov_type`の列（`cluster`・`hac_time`）を抽出しない（n=1,000,000で時間が1〜2割減り、`cov_type`だけがクラスターのときはピークRSSも下がる）。2SLSと1段階GMMは`cov_type`から重みを作るので抽出する。
   `gmm_type`・`gmm_max_iter`・`gmm_tol`・（GMMの）`cov_type`には依存しない。
 - **名前はPython側で位置にする**: `variables`は`x_endog`、`instruments`は除外操作変数の名前。空の一覧は`ROLE_EMPTY`、重複は`ROLE_DUPLICATE_COLUMN`、モデルに無い名前は`C_STATISTIC_UNKNOWN_VARIABLE`（`ColumnNotFound`は`hint`が`data`の列の綴りを指し、役割の名前としては合わないので別コード）、
   両方とも指定が無い場合・外した後の操作変数が足りない場合・`S_e`が特異な場合は、engineの`C_STATISTIC_NOTHING_TO_TEST`・`C_STATISTIC_TOO_MANY_TESTED_INSTRUMENTS`・`C_STATISTIC_UNDEFINED`。型の誤りは`TypeError`。
@@ -757,7 +758,7 @@ error.rs`）:
   `tests/cross_method/test_validation_order.py`が固定する。`fit_frame`は、構造方程式の検査（`validate_iv_fit_inputs`）を
   `compute_first_stage`より前に呼ぶ（1.1節）。
 - **GMMの重みの列**: `gmm_weight_type="hac"`も`hac_time`が必須（`require_hac_time`。文面は要求している設定名を示す）。
-  `cluster`・`hac_lags`・`hac_time`は`cov_type`と共用し、`IVOptions`に別フィールドを足さない（`cov_type`と重みで別の
+  `cluster`・`hac_bandwidth`・`hac_kernel`・`hac_time`は`cov_type`と共用し、`IVOptions`に別フィールドを足さない（`cov_type`と重みで別の
   クラスター列が要るニーズが出たら別フィールドを検討する）。`resolve_weight_type`は`WeightType`を組み立てるので
   `resolve_cov_type`とは独立の実装。
 - **結果の組み立て**: `fit.rs`の`build_result`が一度だけ行う。2SLSとGMMで同じ値は`IvEstimate`から、推定量ごとに違う値
@@ -958,7 +959,7 @@ error.rs`）:
 
 - **事後診断のメソッドにする**: `alpha`・`cov_type`の選択が利用者のものになる、`fit()`の計算量（IVの性能比較）を増やさない、
   C統計量（`source_data`を保持して2回GMMを推定し直す）と同じ仕組みを共有できる。Sargan・Wu-Hausman（2SLSとGMM）・部分Fは`fit()`のプロパティ。
-- **`cov_type`は`fit()`のものを使う**（メソッドの引数にしない）。`cluster`・`hac_lags`・`hac_time`の列も`fit()`のオプションから。
+- **`cov_type`は`fit()`のものを使う**（メソッドの引数にしない）。`cluster`・`hac_bandwidth`・`hac_kernel`・`hac_time`の列も`fit()`のオプションから。
   CDは等分散で`cov_type`に依存しない。
 - **戻り値は診断ごとの専用のfrozen dataclass**（`DiagnosticResult`を継承しない。CDと有効Fにp値が無いため）。臨界値は
   水準をキーにした`dict`（CD: バイアス表0.05/0.10/0.20/0.30・サイズ表0.10/0.15/0.20/0.25、有効F: `tau`0.05/0.10/0.20/0.30）で、

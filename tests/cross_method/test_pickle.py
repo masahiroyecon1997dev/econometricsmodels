@@ -151,7 +151,7 @@ SAMPLES = {
         cov_type="hac",
         include_intercept=False,
         confidence_level=0.9,
-        hac_lags=2,
+        hac_bandwidth=2,
         hac_time="t",
     ),
     "WLSOptions": lambda: WLSOptions(
@@ -159,7 +159,7 @@ SAMPLES = {
         include_intercept=False,
         confidence_level=0.8,
         cluster="cluster",
-        hac_lags=1,
+        hac_bandwidth=1,
         hac_time="t",
     ),
     "LogitOptions": lambda: LogitOptions(
@@ -216,7 +216,7 @@ SAMPLES = {
         estimator="gmm",
         include_intercept=False,
         cluster="cluster",
-        hac_lags=3,
+        hac_bandwidth=3,
         hac_time="t",
         gmm_type="iterated",
         gmm_weight_type="hc1",

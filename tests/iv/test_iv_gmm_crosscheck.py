@@ -134,7 +134,9 @@ def _check_result(res, ref: dict, label: str) -> None:
         )
 
     if "hac_lag" in ref:
-        assert res.hac_lags_used == ref["hac_lag"], f"{label}/hac_lags_used"
+        assert res.hac_bandwidth_used == ref["hac_lag"], (
+            f"{label}/hac_bandwidth_used"
+        )
 
 
 def _fit(

@@ -1,5 +1,6 @@
 //! `IVOptions`（IVの推定オプション）。
 
+use crate::linear::common::HacArgs;
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
     extract_strict_bool, extract_strict_float, extract_strict_opt_bool, extract_strict_opt_column,
@@ -19,9 +20,9 @@ use pyo3::prelude::*;
 /// - Estimator: `estimator`; with `"kclass"` also `kappa` (required), with
 ///   `"liml"` optionally `fuller_alpha`.
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
-///   `"hac"` also `hac_time` (required) and `hac_lags`.
+///   `"hac"` also `hac_time` (required), `hac_bandwidth` and `hac_kernel`.
 /// - GMM only: `gmm_type`, `gmm_weight_type` (the weight matrix of the point
-///   estimate, with the same `cluster`, `hac_time` and `hac_lags` fields).
+///   estimate, with the same `cluster`, `hac_time`, `hac_bandwidth` and `hac_kernel` fields).
 /// - GMM, `gmm_type="iterated"` or `"cue"` only: `gmm_max_iter`, `gmm_tol`,
 ///   `raise_on_non_convergence`.
 /// - GMM, `gmm_type="two_step"` only: `windmeijer` (the Windmeijer 2005
@@ -94,11 +95,24 @@ pub struct IVOptions {
     #[pyo3(get)]
     pub cluster: Option<String>,
 
-    /// Number of lags (bandwidth) for HAC (Newey-West), used by `cov_type="hac"` and, with
-    /// `estimator="gmm"`, by `gmm_weight_type="hac"`. When `None`, computed automatically.
-    /// Specifying it when neither uses it raises `ValidationError`.
+    /// Bandwidth of the HAC kernel, used by `cov_type="hac"` and, with `estimator="gmm"`, by
+    /// `gmm_weight_type="hac"`. With `hac_kernel="bartlett"` or `"parzen"` it is the number of
+    /// lags and must be a whole number; with "qs" it is a scale that may be fractional, and
+    /// every lag is used (0 uses lag 0 only). Must be from 0 to `n - 1`. When `None`, computed
+    /// automatically via `floor(4*(n/100)^(2/9))`, whatever `hac_kernel` is. Specifying it when
+    /// neither uses it raises `ValidationError`.
     #[pyo3(get)]
-    pub hac_lags: Option<i64>,
+    pub hac_bandwidth: Option<f64>,
+
+    /// Kernel that weights the lags of the HAC covariance and of the "hac" GMM weight matrix:
+    /// one of "bartlett" (Newey-West), "parzen" or "qs" (quadratic spectral),
+    /// case-insensitive. `None` (default) means "bartlett". With bandwidth `L` and lag `j`,
+    /// "bartlett" and "parzen" are functions of `j / (L + 1)` over lags 1 to `L`, and "qs" is a
+    /// function of `j / L` over all lags, so its running time grows with the square of `n`.
+    /// Specifying it when neither `cov_type` nor `gmm_weight_type` is "hac" raises
+    /// `ValidationError`.
+    #[pyo3(get)]
+    pub hac_kernel: Option<String>,
 
     /// Column name giving the time order for HAC, used by `cov_type="hac"` and, with
     /// `estimator="gmm"`, by `gmm_weight_type="hac"`. Required when either is "hac"
@@ -127,7 +141,7 @@ pub struct IVOptions {
     /// as `cov_type`. Case-insensitive. `None` (default) means "classical" for
     /// `gmm_type="two_step"`/`"iterated"`/`"cue"`. Specifying it with another estimator or
     /// `gmm_type="one_step"` (which does not use a weight matrix) raises `ValidationError`.
-    /// "cluster"/"hac" draw from the same `cluster`/`hac_lags`/`hac_time` fields as
+    /// "cluster"/"hac" draw from the same `cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time` fields as
     /// `cov_type` (there are no separate fields for GMM).
     #[pyo3(get)]
     pub gmm_weight_type: Option<String>,
@@ -166,8 +180,8 @@ pub struct IVOptions {
     /// matrix; the coefficients and the Hansen J statistic do not change. Defaults to
     /// `False`. `True` requires `estimator="gmm"`, `gmm_type="two_step"` and `gmm_weight_type`
     /// of "robust", "cluster" or "hac", and `cov_type` matching the weight ("hc0" or "hc1"
-    /// for "robust", "cluster" for "cluster", "hac" for "hac"; the `cluster`, `hac_lags` and
-    /// `hac_time` fields are shared). Otherwise it raises `ValidationError`.
+    /// for "robust", "cluster" for "cluster", "hac" for "hac"; the `cluster`, `hac_bandwidth`,
+    /// `hac_kernel` and `hac_time` fields are shared). Otherwise it raises `ValidationError`.
     #[pyo3(get)]
     pub windmeijer: bool,
 }
@@ -179,7 +193,8 @@ crate::shared::pickle::impl_pickle_state!(IVOptions {
     weight,
     confidence_level,
     cluster,
-    hac_lags,
+    hac_bandwidth,
+    hac_kernel,
     hac_time,
     gmm_type,
     gmm_weight_type,
@@ -192,6 +207,15 @@ crate::shared::pickle::impl_pickle_state!(IVOptions {
 });
 
 impl IVOptions {
+    /// `hac_*`の指定。
+    pub(crate) fn hac_args(&self) -> HacArgs<'_> {
+        HacArgs {
+            bandwidth: self.hac_bandwidth,
+            kernel: self.hac_kernel.as_deref(),
+            time: self.hac_time.as_deref(),
+        }
+    }
+
     /// このオプションが指名するデータの列（`weight`・`cluster`・`hac_time`）。使われるかどうか
     /// （`cov_type`等）にはよらず、指名されたものを全て返す。`fit()`はこれらと`y`・`x`等だけを
     /// データから取り込む。
@@ -220,7 +244,8 @@ impl IVOptions {
         weight = None,
         confidence_level = 0.95,
         cluster = None,
-        hac_lags = None,
+        hac_bandwidth = None,
+        hac_kernel = None,
         hac_time = None,
         gmm_type = None,
         gmm_weight_type = None,
@@ -240,7 +265,11 @@ impl IVOptions {
         #[pyo3(from_py_with = crate::shared::option_values::weight_arg)] weight: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
-        #[pyo3(from_py_with = crate::shared::option_values::hac_lags_arg)] hac_lags: Option<i64>,
+        #[pyo3(from_py_with = crate::shared::option_values::hac_bandwidth_arg)]
+        hac_bandwidth: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::hac_kernel_arg)] hac_kernel: Option<
+            String,
+        >,
         #[pyo3(from_py_with = crate::shared::option_values::hac_time_arg)] hac_time: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_type_arg)] gmm_type: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::gmm_weight_type_arg)]
@@ -264,7 +293,8 @@ impl IVOptions {
             weight,
             confidence_level,
             cluster,
-            hac_lags,
+            hac_bandwidth,
+            hac_kernel,
             hac_time,
             gmm_type,
             gmm_weight_type,
@@ -308,8 +338,14 @@ impl IVOptions {
     }
 
     #[setter]
-    fn set_hac_lags(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
-        self.hac_lags = extract_strict_opt_int(value, "hac_lags")?;
+    fn set_hac_bandwidth(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.hac_bandwidth = extract_strict_opt_float(value, "hac_bandwidth")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_hac_kernel(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.hac_kernel = extract_strict_opt_text(value, "hac_kernel")?;
         Ok(())
     }
 
@@ -376,7 +412,7 @@ impl IVOptions {
     fn __repr__(&self) -> String {
         format!(
             "IVOptions(estimator={}, cov_type={}, include_intercept={}, weight={}, \
-             confidence_level={}, cluster={}, hac_lags={}, hac_time={}, \
+             confidence_level={}, cluster={}, hac_bandwidth={}, hac_kernel={}, hac_time={}, \
              gmm_type={}, gmm_weight_type={}, gmm_max_iter={}, gmm_tol={}, \
              raise_on_non_convergence={}, windmeijer={}, kappa={}, fuller_alpha={})",
             self.estimator.py_repr(),
@@ -385,7 +421,8 @@ impl IVOptions {
             self.weight.py_repr(),
             self.confidence_level.py_repr(),
             self.cluster.py_repr(),
-            self.hac_lags.py_repr(),
+            self.hac_bandwidth.py_repr(),
+            self.hac_kernel.py_repr(),
             self.hac_time.py_repr(),
             self.gmm_type.py_repr(),
             self.gmm_weight_type.py_repr(),
@@ -409,6 +446,7 @@ pub(super) fn default_options() -> IVOptions {
         true,
         None,
         0.95,
+        None,
         None,
         None,
         None,

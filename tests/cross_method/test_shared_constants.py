@@ -56,18 +56,21 @@ from econometricsmodels import (
     WLSOptions,
 )
 
+from benchmark.common import hac_kernel_keys
 from benchmark.iv import (
     constants as iv_constants,
 )
 from benchmark.iv import (
     datasets as iv_datasets,
 )
+from benchmark.iv import hac_kernel_cases as iv_hac_kernel_cases
 from benchmark.iv.constants import IV_COV_TYPES, PGMM_MODELS
 from benchmark.iv.datasets import WINDMEIJER_PANEL_SCENARIOS
 from benchmark.iv.k_class_cases import K_CLASS_CASES, K_CLASS_ESTIMATORS
 from benchmark.iv.references import mop_oracle_cases
 from benchmark.linear import constants as linear_constants
 from benchmark.linear import datasets as linear_datasets
+from benchmark.linear import hac_kernel_cases as linear_hac_kernel_cases
 from benchmark.nonlinear import constants as nonlinear_constants
 from benchmark.nonlinear import datasets as nonlinear_datasets
 from benchmark.nonlinear.constants import MLE_COV_TYPES, MLE_SOLVERS
@@ -279,6 +282,15 @@ def test_dk_kernel_cases_cover_every_accepted_kernel_except_bartlett():
     df = make_frame()
     allowed = _allowed(lambda: _fe_dk(df, dk_kernel=UNKNOWN))
     assert sorted(["bartlett", *dk_kernel_cases.KERNELS]) == allowed
+
+
+def test_hac_kernel_cases_cover_every_accepted_kernel_except_bartlett():
+    # Bartlettは各手法のstatsmodels・linearmodels・Rの照合が持つ。
+    df = make_frame()
+    allowed = _allowed(
+        lambda: _ols(df, cov_type="hac", hac_time="t", hac_kernel=UNKNOWN)
+    )
+    assert sorted(["bartlett", *hac_kernel_keys.KERNELS]) == allowed
 
 
 @pytest.mark.parametrize("method", list(PANEL_FITS))
@@ -1673,6 +1685,35 @@ def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
         "parzen": [None, 1, 3, 9],
         "qs": [None, 1, 3, 9, 0.5, 2.5],
     }
+
+
+def test_hac_kernel_cases_cover_the_documented_datasets_and_bandwidths():
+    assert linear_hac_kernel_cases.MODEL_DATASETS == {
+        "ols": ("baseline", "autocorrelated", "prminwge"),
+        "wls": ("baseline", "autocorrelated"),
+    }
+    assert iv_hac_kernel_cases.DATASETS == ("baseline", "autocorrelated")
+    assert iv_hac_kernel_cases.MODELS == ("2sls", "gmm")
+    # 観測数10のときの`hac_bandwidth`（既定・1・3・`n-1`と、QSだけの非整数）。
+    options = {
+        kernel: [
+            hac_kernel_keys.bandwidth_option(key, 10)
+            for key in hac_kernel_keys.bandwidth_keys(kernel)
+        ]
+        for kernel in hac_kernel_keys.KERNELS
+    }
+    assert options == {
+        "parzen": [None, 1, 3, 9],
+        "qs": [None, 1, 3, 9, 0.5, 2.5],
+    }
+    assert len(linear_hac_kernel_cases.cases()) == 50
+    assert len(iv_hac_kernel_cases.cases()) == 40
+    assert len(iv_hac_kernel_cases.ivreg2r_cases()) == 36
+    # 本実装のバンド幅から`ivreg2r`の値への対応（Parzenは+1、QSは同じ値）。
+    assert [
+        hac_kernel_keys.ivreg2r_bandwidth(k, 3)
+        for k in hac_kernel_keys.KERNELS
+    ] == [4, 3]
 
 
 def test_fe_iv_real_data_cases_are_unchanged():

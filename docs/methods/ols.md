@@ -39,21 +39,31 @@ This assumes homoskedastic, uncorrelated errors.
 
 \(h_{ii} = x_i'(X'X)^{-1}x_i\) is the leverage of observation \(i\). HC2 and HC3 grow without bound as a leverage approaches 1, so a single extreme observation can dominate them. An observation with \(h_{ii} = 1\) (for example a dummy that is nonzero in one row) is fitted exactly and its weight is not defined; the fit raises `ComputationError` (`UNIT_LEVERAGE_OBSERVATION`) instead of returning a number that depends on rounding (see [Validation](../guide/validation.md#observation-with-leverage-1)).
 
-### `"hac"`: Newey-West
+### `"hac"`: kernel HAC
 
-Heteroskedasticity- and autocorrelation-consistent standard errors with Bartlett weights:
+Heteroskedasticity- and autocorrelation-consistent standard errors:
 
 \[
-\hat S = \hat S_0 + \sum_{l=1}^{L} w_l \big(\hat S_l + \hat S_l'\big), \qquad w_l = 1 - \frac{l}{L+1}, \qquad \hat S_l = \sum_{t=l+1}^{n} \hat\varepsilon_t \hat\varepsilon_{t-l}\, x_t x_{t-l}'
+\hat S = \hat S_0 + \sum_{l \ge 1} w_l \big(\hat S_l + \hat S_l'\big), \qquad \hat S_l = \sum_{t=l+1}^{n} \hat\varepsilon_t \hat\varepsilon_{t-l}\, x_t x_{t-l}'
 \]
 
-The observations are put in time order by the column named in `hac_time` (required: row order is never assumed to be time order, and the values must all differ). The number of lags \(L\) is `hac_lags` when given, with \(0 \le L < n\). Otherwise it is chosen as
+where the kernel `hac_kernel` and the bandwidth \(L\) give the weights \(w_l\) and the lags that are summed:
+
+| `hac_kernel` | Lags | Weight \(w_l\) |
+|---|---|---|
+| `"bartlett"` (default; Newey-West) | \(1\) to \(L\) | \(1 - z\), with \(z = l/(L+1)\) |
+| `"parzen"` | \(1\) to \(L\) | with \(z = l/(L+1)\): \(1 - 6z^2 + 6z^3\) if \(z \le 1/2\), otherwise \(2(1-z)^3\) |
+| `"qs"` (quadratic spectral) | \(1\) to \(n - 1\) (all) | \(\frac{3}{z^2}\big(\frac{\sin z}{z} - \cos z\big)\), with \(z = 6\pi l/(5L)\) |
+
+The observations are put in time order by the column named in `hac_time` (required: row order is never assumed to be time order, and the values must all differ). The bandwidth \(L\) is `hac_bandwidth` when given, with \(0 \le L \le n - 1\): a whole number for `"bartlett"` and `"parzen"`, any real number in that range for `"qs"`. Otherwise it is chosen as
 
 \[
 L = \left\lfloor 4\,(n/100)^{2/9} \right\rfloor
 \]
 
-This rule depends only on `n`, not on the data. The value used is returned as `hac_lags_used`.
+This rule depends only on `n`, not on the data. It is the common rule of thumb for the Bartlett kernel and is used for every kernel; it is not tuned to the other two. The kernel and the bandwidth used are returned as `hac_kernel_used` and `hac_bandwidth_used`.
+
+For `"bartlett"` and `"parzen"`, \(L\) is the last lag with a weight. For `"qs"`, \(L\) only scales the weights, which can be negative, and every lag is used; `hac_bandwidth=0` uses lag 0 only, as with the other kernels. With `"qs"` the computing time grows with \(n^2\). A `"qs"` bandwidth that is large relative to \(n\) gives weights close to one at every lag, and the scores sum to zero, so the covariance then shrinks towards zero: keep the bandwidth small relative to \(n\).
 
 ### `"cluster"`: cluster-robust
 

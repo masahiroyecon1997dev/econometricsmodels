@@ -6,6 +6,7 @@ use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
 use crate::linear::wls::{WlsEstimator, WlsInput};
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn fitted_values_equals_y_minus_residuals() {
@@ -310,7 +311,8 @@ fn fit_matches_manually_transformed_ols_for_all_cov_types() {
         CovType::Hc2,
         CovType::Hc3,
         CovType::Hac {
-            lags: Some(1),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(1.0),
             time_order: row_time_order(6),
         },
         CovType::Cluster {

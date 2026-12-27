@@ -40,6 +40,7 @@
 //! 指定が無ければ他手法と同じく`ROLE_EMPTY`。`null_model=True`で`x`が空でなければ指定が使われない
 //! ので`OPTION_UNUSED`。
 
+use crate::shared::hac_kernel::kernel_name;
 use std::collections::BTreeMap;
 
 use crate::shared::errors::guard;
@@ -50,9 +51,9 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, dk_kernel_name, extract_effects,
-    extract_time_keys, group_counts, groups_dict, panel_error_to_pyerr, parse_dk_kernel,
-    parse_panel_cov_kind, require_dk_time, validate_panel_roles,
+    PanelCovKind, PanelModel, check_panel_cov_options, extract_effects, extract_time_keys,
+    group_counts, groups_dict, panel_error_to_pyerr, parse_dk_kernel, parse_panel_cov_kind,
+    require_dk_time, validate_panel_roles,
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
@@ -908,7 +909,7 @@ fn fit_frame(
         cluster_used: estimator.n_clusters().and_then(|_| options.cluster.clone()),
         dk_kernel_used: estimator
             .dk_kernel_used()
-            .map(|kernel| dk_kernel_name(kernel).to_string()),
+            .map(|kernel| kernel_name(kernel).to_string()),
         f_statistic: estimator.f_statistic(),
         f_p_value: estimator.f_p_value(),
         f_df_num: estimator.f_df().map(|(num, _)| num),

@@ -141,7 +141,7 @@ impl AuxiliaryFit {
             return Ok(CovParams {
                 cov_params: classical_cov_params(sigma2, &self.design.identity(), k),
                 df_inference: df_resid,
-                hac_lags_used: None,
+                hac_used: None,
                 n_clusters: None,
             });
         }
@@ -221,6 +221,7 @@ mod tests {
     use super::*;
     use crate::linear::ols::OlsEstimator;
     use crate::shared::group_codes::GroupCodes;
+    use crate::shared::kernel::HacKernel;
 
     /// 決定的な非自明データ（n=60、切片 + 4列、不均一な誤差）。
     fn columns(n: usize) -> (Vec<f64>, Vec<Vec<f64>>) {
@@ -341,7 +342,8 @@ mod tests {
             CovType::Hc2,
             CovType::Hc3,
             CovType::Hac {
-                lags: Some(2),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(2.0),
                 time_order: (0..n).map(|i| i as f64).collect(),
             },
             CovType::Cluster {

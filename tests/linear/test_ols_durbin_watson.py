@@ -224,7 +224,7 @@ def test_only_the_order_of_the_time_values_matters(ar1):
 def test_result_does_not_depend_on_any_cov_type(ar1, cov_type):
     df = with_cluster_groups(with_row_time(ar1), 10)
     kwargs = {
-        "hac": {"hac_lags": 1, "hac_time": ROW_TIME},
+        "hac": {"hac_bandwidth": 1, "hac_time": ROW_TIME},
         "cluster": {"cluster": "cluster_group"},
     }.get(cov_type, {})
     classical = OLS(df, y="y", x=["x"]).fit().durbin_watson_test("t")

@@ -8,8 +8,8 @@
 use faer::Mat;
 
 use super::covariance::{
-    HcScale, HcVariant, cluster_correction, cluster_meat, hac_meat, hc_meat, hc_scales,
-    kernel_meat, leverages, xtx_inverse,
+    HcScale, HcVariant, cluster_correction, cluster_meat, hc_meat, hc_scales, kernel_meat,
+    leverages, xtx_inverse,
 };
 use super::group_codes::GroupCodes;
 use super::kernel::HacKernel;
@@ -25,8 +25,12 @@ pub(crate) enum ScoreCovariance<'a> {
     Hc(HcVariant),
     /// クラスターロバスト。`groups`の長さは行数に等しい。
     Cluster(&'a GroupCodes),
-    /// Bartlett核のNewey-West。`order`は`0..n`の置換(時間順)、`lags < n`。
-    Hac { lags: usize, order: &'a [usize] },
+    /// HAC。`order`は`0..n`の置換(時間順)、`0 <= bandwidth <= n - 1`。
+    Hac {
+        kernel: HacKernel,
+        bandwidth: f64,
+        order: &'a [usize],
+    },
     /// 固定効果を吸収した回帰のHC2・HC3。`leverage`は吸収した効果(ダミー)のレバレッジ(長さは行数)で、
     /// 一次段階の回帰子`[X_exog, Z]`のレバレッジに足す(within変換後の列とダミーは直交するので、
     /// ダミーを回帰子に入れたときのレバレッジに等しい)。`Hc0`・`Hc1`は`leverage`を使わず[`Hc`]と同じ。
@@ -113,7 +117,7 @@ pub(crate) fn hc_row_scales(
 /// 遅延評価する。第2引数は`HcAbsorbed`の吸収した効果のレバレッジ)。`Cluster`・`Dk`はクラスター数・
 /// 時点数を返す。
 /// 次のとき`None`: `row_scales`が`None`、クラスターが2未満または行数が合わない、`Hac`の時間順の長さが
-/// 行数と違う・`lags >= n`、`Dk`の時点が2未満・行数が合わない・`bandwidth`が`[0, 時点数 - 1]`の外か
+/// 行数と違う・`bandwidth`が`[0, n - 1]`の外かカーネルが受けない値、`Dk`の時点が2未満・行数が合わない・`bandwidth`が`[0, 時点数 - 1]`の外か
 /// カーネルが受けない値。
 pub(crate) fn score_meat(
     psi: &Mat<f64>,
@@ -139,11 +143,20 @@ pub(crate) fn score_meat(
             let (meat, g) = cluster_meat(groups, d, |i, a| *psi.get(i, a));
             Some((meat, Some(g)))
         }
-        ScoreCovariance::Hac { lags, order } => {
-            if order.len() != n || lags >= n {
+        ScoreCovariance::Hac {
+            kernel,
+            bandwidth,
+            order,
+        } => {
+            if order.len() != n
+                || n == 0
+                || !(0.0..=(n - 1) as f64).contains(&bandwidth)
+                || !kernel.accepts_bandwidth(bandwidth)
+            {
                 return None;
             }
-            Some((hac_meat(n, d, lags, order, |i, a| *psi.get(i, a)), None))
+            let meat = kernel_meat(n, d, kernel, bandwidth, order, |i, a| *psi.get(i, a));
+            Some((meat, None))
         }
         ScoreCovariance::Dk {
             time,
@@ -273,7 +286,8 @@ mod tests {
         assert_eq!(
             c(
                 ScoreCovariance::Hac {
-                    lags: 3,
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: 3.0,
                     order: &order
                 },
                 None
@@ -334,7 +348,8 @@ mod tests {
             score_meat(
                 &psi,
                 ScoreCovariance::Hac {
-                    lags: 1,
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: 1.0,
                     order: &order
                 },
                 |_, _| None,
@@ -347,7 +362,8 @@ mod tests {
             score_meat(
                 &psi,
                 ScoreCovariance::Hac {
-                    lags: 6,
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: 6.0,
                     order: &identity
                 },
                 |_, _| None,

@@ -138,8 +138,8 @@ class WLSResults:
       `aic`, `bic`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
-    - Settings echoed back: `cov_type`, `hac_lags_used`,
-      `n_clusters`, `cluster_used`.
+    - Settings echoed back: `cov_type`, `hac_bandwidth_used`,
+      `hac_kernel_used`, `n_clusters`, `cluster_used`.
     - Residuals: `residuals`.
     - Methods: `predict()`, `augment()` (the data plus `"predicted"`,
       `"residuals"` before `"predicted"` for the training data, and
@@ -252,12 +252,20 @@ class WLSResults:
         return self._raw.cov_type
 
     @property
-    def hac_lags_used(self) -> int | None:
-        """Number of HAC (Newey-West) lags actually used: the explicit
-        `hac_lags` if given, otherwise the value chosen automatically,
-        `floor(4 * (n / 100) ** (2 / 9))`. `None` unless
+    def hac_bandwidth_used(self) -> float | None:
+        """Bandwidth of the HAC kernel actually used: the explicit
+        `hac_bandwidth` if given, otherwise the value chosen
+        automatically, `floor(4 * (n / 100) ** (2 / 9))`. It is a
+        `float` even when the value is a whole number. `None` unless
         `cov_type="hac"`."""
-        return self._raw.hac_lags_used
+        return self._raw.hac_bandwidth_used
+
+    @property
+    def hac_kernel_used(self) -> str | None:
+        """HAC kernel actually used: `"bartlett"` (also when
+        `hac_kernel` was not given), `"parzen"` or `"qs"` (quadratic
+        spectral). `None` unless `cov_type="hac"`."""
+        return self._raw.hac_kernel_used
 
     @property
     def n_clusters(self) -> int | None:

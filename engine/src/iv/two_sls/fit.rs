@@ -97,7 +97,7 @@ pub(super) fn fit_two_sls(
     let CovStage {
         cov_params: meat,
         df_inference,
-        hac_lags_used,
+        hac_used,
         n_clusters,
     } = covariance_stage(
         &cov_type,
@@ -139,7 +139,7 @@ pub(super) fn fit_two_sls(
 
     let residual_columns: Vec<&[f64]> = first_stage_residuals.iter().map(Vec::as_slice).collect();
     let wu_hausman = wu_hausman_test(&input, &residual_columns, &cov_type, confidence_level)?;
-    let overid = overid_test(&input, &cov_type, hac_lags_used, &residuals, ssr)?;
+    let overid = overid_test(&input, &cov_type, hac_used, &residuals, ssr)?;
     // 共分散・Wald・過剰識別は上でスケール後の残差を使い終えている。
     let original_scale_residuals = residuals_on_original_scale(&input, residuals);
 
@@ -158,7 +158,7 @@ pub(super) fn fit_two_sls(
         conf_upper,
         df_resid,
         df_inference,
-        hac_lags_used,
+        hac_used,
         n_clusters,
         df_model,
         r_squared,

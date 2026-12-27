@@ -80,7 +80,7 @@ The boundary follows the nature of the check: could you see the problem by looki
 
 ### Wrong argument types
 
-A wrong argument *type* raises the built-in `TypeError`, following the Python convention. The message names the argument, the type it expected and the type it got. Passing a pandas DataFrame or a `polars.LazyFrame` as `data`, passing `x="x1"` instead of `x=["x1"]`, a `bool` or a non-integer for an integer option such as `hac_lags`, an options object of the wrong class and an unknown option name are all `TypeError`. The types each argument accepts are listed in [Accepted data](accepted-data.md#argument-types).
+A wrong argument *type* raises the built-in `TypeError`, following the Python convention. The message names the argument, the type it expected and the type it got. Passing a pandas DataFrame or a `polars.LazyFrame` as `data`, passing `x="x1"` instead of `x=["x1"]`, a `bool` or a non-integer for an integer option such as `max_iter`, an options object of the wrong class and an unknown option name are all `TypeError`. The types each argument accepts are listed in [Accepted data](accepted-data.md#argument-types).
 
 ## Design philosophy
 
@@ -130,8 +130,8 @@ The checks cover whether the input and the numerical computation are well define
 A call is checked in a fixed order, the same for every method, and the **first** problem found is the one reported. If an input has several problems, fixing the error you see can reveal the next one. The order is:
 
 1. **Argument types.** A wrong type raises `TypeError` (see [Wrong argument types](#wrong-argument-types)), before anything else.
-2. **Option values.** An unknown string for `estimator`, `cov_type`, `gmm_type`, `gmm_weight_type`, `solver`, `variance_method` or `dk_kernel`, checked in this order (a method without the option skips it). An unknown value is reported even if the option would not be used, for example `gmm_type="bogus"` with `estimator="2sls"`.
-3. **Option combinations.** An option that would have no effect with the chosen `cov_type`, estimator or columns (for example `cluster` with `cov_type="classical"`, or `null_model=True` in RE with a non-empty `x`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, `dk_time` with `cov_type="dk"`, or `cluster` with `cov_type="cluster"`). In IV and FEIV the options that `cov_type` requires come before the ones that `gmm_weight_type` requires. The last checks of this step reject, in FE, FEIV and RE, a finite non-integer `dk_bandwidth` with `"bartlett"` or `"parzen"` (NaN and infinity are reported as out of range in step 8), and then, in IV and FEIV with `windmeijer=True`, a `cov_type` that does not match the weight matrix.
+2. **Option values.** An unknown string for `estimator`, `cov_type`, `gmm_type`, `gmm_weight_type`, `solver`, `variance_method`, `hac_kernel` or `dk_kernel`, checked in this order (a method without the option skips it). An unknown value is reported even if the option would not be used, for example `gmm_type="bogus"` with `estimator="2sls"`.
+3. **Option combinations.** An option that would have no effect with the chosen `cov_type`, estimator or columns (for example `cluster` with `cov_type="classical"`, or `null_model=True` in RE with a non-empty `x`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, `dk_time` with `cov_type="dk"`, or `cluster` with `cov_type="cluster"`). In IV and FEIV the options that `cov_type` requires come before the ones that `gmm_weight_type` requires. The last checks of this step reject a finite non-integer `hac_bandwidth` (OLS, WLS and IV) or `dk_bandwidth` (FE, FEIV and RE) with `"bartlett"` or `"parzen"` (NaN and infinity are reported as out of range in step 8), and then, in IV and FEIV with `windmeijer=True`, a `cov_type` that does not match the weight matrix.
 4. **The number of columns in `effects`** (FE, FEIV and RE). An empty list, more than five columns in FE or FEIV, or more than two in RE. This comes before the checks of an empty `x` or an empty role in step 5.
 5. **Roles.** In this order: an empty `x` (allowed in RE with `null_model=True`); in IV and FEIV, which take no `x`, an empty `x_endog` and then an empty `instruments` (`x_exog` may be empty); the same column used in two roles (`y`, `weight` in WLS and IV, `effects` and `x`; in IV and FEIV, `x_exog`, `x_endog` and `instruments` take the place of `x`); a column named twice in `x` (in IV and FEIV, in any of `x_exog`, `x_endog` and `instruments`); a column named twice in `effects`; and, for `dk_time`, the roles it may not share. Then, when an intercept is added, `"const"` in `x` (in IV, in any of `x_exog`, `x_endog` and `instruments`).
 6. **The `y`, `x` and other model columns.** A column that does not exist, has an unsupported dtype, contains missing values, or has a largest absolute value outside the supported range (`COLUMN_MAGNITUDE_OUT_OF_RANGE`). The order is `y`, then `x` (in IV and FEIV, `x_exog`, `x_endog` and `instruments`), then `effects`.
@@ -183,7 +183,7 @@ Each bullet is a situation that raises a `ValidationError`.
 
 - `confidence_level` is outside (0, 1) or NaN.
 - An unknown `cov_type` or other option value.
-- `hac_lags` is outside `[0, n)`, including a very large integer.
+- `hac_bandwidth` is outside `[0, n - 1]`, including NaN and infinity, or is not a whole number with a Bartlett or Parzen kernel.
 - `tol` or `gmm_tol` is not a positive finite number.
 - An option is set that would have no effect with the chosen `cov_type`, estimator or columns.
 - `cov_type="hac"` (or IV's `gmm_weight_type="hac"`) without `hac_time`.

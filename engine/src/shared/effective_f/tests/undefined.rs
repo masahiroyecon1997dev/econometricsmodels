@@ -1,6 +1,7 @@
 //! 統計量が定義できない入力(`None`になる条件)。
 
 use super::*;
+use crate::shared::kernel::HacKernel;
 use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
 
 #[test]
@@ -68,7 +69,8 @@ fn it_is_undefined_when_the_statistic_cannot_be_formed() {
                     &z,
                     0,
                     ScoreCovariance::Hac {
-                        lags: 1,
+                        kernel: HacKernel::Bartlett,
+                        bandwidth: 1.0,
                         order: &short
                     },
                     0.05
@@ -145,8 +147,9 @@ fn infinite_inputs_and_unusable_lags_are_undefined() {
             *neg_infinite.get_mut(5, 1) = f64::NEG_INFINITY;
             assert!(effective_f(&endog, &exog, &neg_infinite, 0, classical, 0.05).is_none());
             let order: Vec<usize> = (0..12).collect();
-            let hac = |lags| ScoreCovariance::Hac {
-                lags,
+            let hac = |bandwidth: usize| ScoreCovariance::Hac {
+                kernel: HacKernel::Bartlett,
+                bandwidth: bandwidth as f64,
                 order: &order,
             };
             assert!(effective_f(&endog, &exog, &z, 0, hac(11), 0.05).is_some());

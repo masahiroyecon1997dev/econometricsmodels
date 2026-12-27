@@ -16,7 +16,7 @@ WLS（Weighted Least Squares）の確定済み仕様。数式・定義の正本�
   必須でデフォルトがない。置き場所の基準（必須なら引数、任意ならOptions）と`weight`が単数形の理由は
   [`api-conventions.md`](./api-conventions.md)を参照。
 - 専用の`WLSOptions`型を持ち、`OLSOptions`と完全に同一のフィールド
-  構成（`cov_type`/`include_intercept`/`confidence_level`/`cluster`/`hac_lags`/`hac_time`、
+  構成（`cov_type`/`include_intercept`/`confidence_level`/`cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`、
   意味論もOLSと完全に同じ）を持つ独立したpyclassとして実装する。結果型`WLSResult`が独立型なのと
   対称にするためと、将来WLS固有のオプションが必要になった際に`OLSOptions`/OLS利用者へ影響を
   与えずに拡張できるようにするため、`OLSOptions`を再利用せず独立型にしている。このフィールド重複自体は意図的に共通base
@@ -41,7 +41,7 @@ WLS（Weighted Least Squares）の確定済み仕様。数式・定義の正本�
 型としては別に定義する（重み付き残差等、WLS固有フィールドが将来追加される可能性があり、
 `OLSResult`との乖離リスクをOptions（共有）より高く見積もったため）。
 
-- `hac_lags_used`（`cov_type="hac"`のとき実際に使われたラグ数、他は`None`）は`OLSResult`と同じ
+- `hac_bandwidth_used`・`hac_kernel_used`（`cov_type="hac"`のとき実際に使われたバンド幅とカーネル、他は`None`）は`OLSResult`と同じ
   意味（`ols-spec.md`「結果構造体」参照）。`WlsEstimator`が内部で保持する`OlsEstimator`の値をそのまま使う。
 - `n_clusters`・`cluster_used`も`OLSResult`と同じ意味（`cov_type="cluster"`のときだけ値を持つ。
   `ols-spec.md`「結果構造体」参照）。

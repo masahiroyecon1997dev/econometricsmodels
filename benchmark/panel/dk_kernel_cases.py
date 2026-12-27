@@ -21,24 +21,33 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
-    hac_auto_lag,
+)
+from benchmark.common.hac_kernel_keys import (
+    KERNELS,
+    bandwidth_keys,
+    bandwidth_option,
+    ivreg2r_bandwidth,
+    resolved_bandwidth,
 )
 
-KERNELS = ("parzen", "qs")
-
-# バンド幅のキー。`default`は`dk_bandwidth`を指定しない（既定式）、`bw_max`は`T-1`
-# （許容範囲の上限）。0はラグ0だけでカーネルに依らないので、engineの単体テストが確かめる。
-BANDWIDTH_KEYS = ("default", "bw1", "bw3", "bw_max")
-# 非整数のバンド幅（QSだけが受ける）。1未満と1より大きい値。
-FRACTIONAL_BANDWIDTH_KEYS = ("bw0.5", "bw2.5")
-
-
-def bandwidth_keys(kernel: str) -> tuple[str, ...]:
-    """カーネルごとに照合するバンド幅のキー。"""
-    if kernel == "qs":
-        return BANDWIDTH_KEYS + FRACTIONAL_BANDWIDTH_KEYS
-    return BANDWIDTH_KEYS
-
+__all__ = [
+    "CROSSCHECK_MODELS",
+    "IVREG2R_KERNELS",
+    "KERNELS",
+    "MODEL_DATASETS",
+    "PRIMARY_MODELS",
+    "WAGEPAN",
+    "Case",
+    "bandwidth_keys",
+    "bandwidth_option",
+    "cases",
+    "csv_path",
+    "ivreg2r_bandwidth",
+    "ivreg2r_cases",
+    "n_periods",
+    "resolved_bandwidth",
+    "spec",
+]
 
 WAGEPAN = "wagepan"
 
@@ -112,24 +121,6 @@ def n_periods(df: pl.DataFrame, model: str, dataset: str) -> int:
     return df[spec(model, dataset).time].n_unique()
 
 
-def bandwidth_option(key: str, t_periods: int) -> float | None:
-    """`dk_bandwidth`に渡す値。"""
-    return {
-        "default": None,
-        "bw1": 1,
-        "bw3": 3,
-        "bw_max": t_periods - 1,
-        "bw0.5": 0.5,
-        "bw2.5": 2.5,
-    }[key]
-
-
-def resolved_bandwidth(key: str, t_periods: int) -> float:
-    """実際に使うバンド幅（`default`は本実装の既定式の値）。"""
-    value = bandwidth_option(key, t_periods)
-    return hac_auto_lag(t_periods) if value is None else value
-
-
 def cases(models: tuple[str, ...]) -> list[Case]:
     return [
         Case(dataset, model, kernel, key)
@@ -144,12 +135,6 @@ def cases(models: tuple[str, ...]) -> list[Case]:
 
 # `ivreg2r`は3つのカーネルを全て持つ（Bartlettを含む）。
 IVREG2R_KERNELS = ("bartlett", *KERNELS)
-
-
-def ivreg2r_bandwidth(kernel: str, bandwidth: float) -> float:
-    """本実装のバンド幅に対応する`ivreg2r`の`dkraay`の値。Bartlett・Parzenは`+ 1`（重みが
-    `j/bw`の関数）、QSは同じ値。`ivreg2r`は`bw <= T - 1`を要求する。"""
-    return bandwidth if kernel == "qs" else bandwidth + 1
 
 
 def ivreg2r_cases() -> list[Case]:

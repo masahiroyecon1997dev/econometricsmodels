@@ -168,7 +168,7 @@ def _fit_once_engine(ctx: FitContext):
 
     kwargs: dict = {"estimator": ctx.method, "cov_type": ctx.cov_type}
     if ctx.cov_type == "hac":
-        kwargs.update(hac_lags=ctx.hac_lags, hac_time=ctx.hac_time)
+        kwargs.update(hac_bandwidth=ctx.hac_lags, hac_time=ctx.hac_time)
     elif ctx.cov_type == "cluster":
         kwargs.update(cluster=ctx.cluster)
     elif ctx.cov_type not in _ENGINE_COV_TYPES:

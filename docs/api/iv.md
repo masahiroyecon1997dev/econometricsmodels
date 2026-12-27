@@ -16,7 +16,8 @@ Pass an `IVOptions` as `options=`. For an option whose default is `None`, the va
 | `cov_type` | Standard error type: `"classical"`, `"hc0"` to `"hc3"`, `"hac"`, `"cluster"` | `"classical"` | For GMM it is independent of `gmm_weight_type`, except with `windmeijer=True`, which requires the two to match. For 2SLS and LIML it also selects the overidentification test: Sargan with `"classical"`, otherwise the Hansen J with the weight of that covariance (see [Definitions: IV](../methods/iv.md#overidentification-overid_statistic)). Also used by the Wu-Hausman test (with every estimator, independent of the GMM weight), `kleibergen_paap()`, `effective_f()` and, for every estimator except GMM with a weight matrix, `c_stat()` |
 | `cluster` | Column that defines the clusters | `None` | With `cov_type="cluster"` or `gmm_weight_type="cluster"` |
 | `hac_time` | Column that gives the time order | `None` | Required with `cov_type="hac"` or `gmm_weight_type="hac"` |
-| `hac_lags` | Number of Newey-West lags | `None` (automatic) | Only with `cov_type="hac"` or `gmm_weight_type="hac"` |
+| `hac_bandwidth` | Bandwidth of the HAC kernel | `None` (automatic) | Only with `cov_type="hac"` or `gmm_weight_type="hac"`; a whole number unless `hac_kernel="qs"` |
+| `hac_kernel` | HAC kernel: `"bartlett"`, `"parzen"` or `"qs"` | `None` (`"bartlett"`) | Only with `cov_type="hac"` or `gmm_weight_type="hac"` |
 | `gmm_type` | `"one_step"`, `"two_step"`, `"iterated"` or `"cue"` (continuously updated GMM) | `None` (`"two_step"`) | GMM only |
 | `gmm_weight_type` | Weight matrix for the point estimate: `"classical"`, `"robust"`, `"cluster"`, `"hac"` | `None` (`"classical"`) | GMM only; not with `gmm_type="one_step"`. Also the weight used by `c_stat()` |
 | `gmm_max_iter` | Maximum number of estimations (`"iterated"`) or optimizer iterations (`"cue"`), 3 to 10,000 | `None` (`100`) | `gmm_type="iterated"` or `"cue"` only |
@@ -32,10 +33,10 @@ Which options go with which `cov_type` (an option set where it is not used raise
 | `cov_type` | Required | Optional |
 |---|---|---|
 | `"classical"`, `"hc0"` to `"hc3"` | | |
-| `"hac"` | `hac_time` | `hac_lags` |
+| `"hac"` | `hac_time` | `hac_bandwidth`, `hac_kernel` |
 | `"cluster"` | `cluster` | |
 
-For GMM, `gmm_weight_type` is chosen separately from `cov_type`: `"cluster"` needs `cluster`, and `"hac"` needs `hac_time` (and takes `hac_lags`). The GMM-only options (`gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol`, `raise_on_non_convergence`) raise a `ValidationError` with any other estimator, and so do `kappa` without `estimator="kclass"` and `fuller_alpha` without `estimator="liml"`. `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` need `gmm_type="iterated"` or `"cue"`, and `gmm_weight_type` is not allowed with `gmm_type="one_step"`. `windmeijer=True` raises a `ValidationError` unless `gmm_type="two_step"` and `gmm_weight_type` is `"robust"`, `"cluster"` or `"hac"`, and also when `cov_type` does not match the weight: `"hc0"` or `"hc1"` for `"robust"`, `"cluster"` for `"cluster"`, `"hac"` for `"hac"` (they then share `cluster`, `hac_lags` and `hac_time`). The estimator, GMM type, weight type and whether the correction was applied (`windmeijer`) are echoed back on the results.
+For GMM, `gmm_weight_type` is chosen separately from `cov_type`: `"cluster"` needs `cluster`, and `"hac"` needs `hac_time` (and takes `hac_bandwidth` and `hac_kernel`). The GMM-only options (`gmm_type`, `gmm_weight_type`, `gmm_max_iter`, `gmm_tol`, `raise_on_non_convergence`) raise a `ValidationError` with any other estimator, and so do `kappa` without `estimator="kclass"` and `fuller_alpha` without `estimator="liml"`. `gmm_max_iter`, `gmm_tol` and `raise_on_non_convergence` need `gmm_type="iterated"` or `"cue"`, and `gmm_weight_type` is not allowed with `gmm_type="one_step"`. `windmeijer=True` raises a `ValidationError` unless `gmm_type="two_step"` and `gmm_weight_type` is `"robust"`, `"cluster"` or `"hac"`, and also when `cov_type` does not match the weight: `"hc0"` or `"hc1"` for `"robust"`, `"cluster"` for `"cluster"`, `"hac"` for `"hac"` (they then share `cluster`, `hac_kernel`, `hac_bandwidth` and `hac_time`). The estimator, GMM type, weight type and whether the correction was applied (`windmeijer`) are echoed back on the results.
 
 The fields of the results are listed by purpose at the top of the results class below.
 

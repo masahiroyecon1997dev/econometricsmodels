@@ -25,7 +25,7 @@ FE固有の内容のみを記載する。
   | `confidence_level` | `float` | `0.95` | |
   | `cluster` | `str \| None` | `None` | クラスターのグループキー列名。`cov_type="cluster"`では必須（未指定は`CLUSTER_REQUIRED`。`effects`の列は借用しない。`panel-common.md`参照）。他の`cov_type`で指定すると`ValidationError` |
   | `dk_time` | `str \| None` | `None` | DK HACの時点列（`cov_type="dk"`では必須、未指定は1-way・2-wayとも`ValidationError`）。`effects`とは独立で、2-wayでも常にこちらがDK計算に使われる（`effects`の列は借用しない）（固定効果は四半期、DKは年次、等も指定できる）。`cov_type="dk"`以外で指定すると`ValidationError` |
-  | `dk_bandwidth` | `float \| None` | `None` | DK HACのバンド幅（時点数`t`ベース、OLSの`hac_lags`とは意味が異なるため別名）。`[0, t-1]`で、非整数は`dk_kernel="qs"`だけ（3.3節）。省略時は`floor(4*(t/100)^(2/9))`で自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
+  | `dk_bandwidth` | `float \| None` | `None` | DK HACのバンド幅（時点数`t`ベース、OLSの`hac_bandwidth`とは基準が違うため別名）。`[0, t-1]`で、非整数は`dk_kernel="qs"`だけ（3.3節）。省略時は`floor(4*(t/100)^(2/9))`で自動計算。`cov_type="dk"`以外で指定すると`ValidationError` |
   | `dk_kernel` | `str \| None` | `None` | DK HACのカーネル。`"bartlett"`（`None`も同じ）/ `"parzen"` / `"qs"`（大小無視、別名なし）。`cov_type="dk"`以外で指定すると`ValidationError` |
 
 - **`include_intercept`は無い**: withinの変換で切片が構造的に消えるため、OLS/WLS/IVと異なり
@@ -87,7 +87,7 @@ FE固有の内容のみを記載する。
 
 - **`dk_bandwidth_used`**: `cov_type="dk"`のとき実際に使われたバンド幅（`dk_bandwidth`明示指定ならその値、
   未指定なら`resolve_dk_bandwidth`が`floor(4*(t/100)^(2/9))`で解決した値、`t`は`dk_time`のユニーク数）。
-  `dk`以外は`None`。OLS/IVの`hac_lags_used`とは基準が観測数`n`でなく時点数`t`のため別名にしている。
+  `dk`以外は`None`。OLS/IVの`hac_bandwidth_used`とは基準が観測数`n`でなく時点数`t`のため別名にしている。
   整数値でもカーネルによらず`float`（カーネルで型が変わると扱いにくい）。
 - **`n_clusters`・`cluster_used`**: `cov_type="cluster"`のとき`cluster`列のクラスター数`G`と列名（それ以外は`None`）。
   `stat_df`は`G-1`で、`G`は`panel_cov_params`が検証して返す値をそのまま保持する（`effects`の列でなくても同じ）。
@@ -282,7 +282,7 @@ n=100万・k=5・classical・1-wayのハーネス（`performance/compare_fe.py`�
      切り詰めるか上限を広げるかを決める（上限を広げるのは破壊的変更ではない）。
 2. **バンド幅**はカーネルによらず`linearmodels`のデフォルトルール`floor(4*(t/100)^(2/9))`（Bartlett向けの
    経験則。Parzen・QS向けの定数・指数は使わない）（`t`=ユニークな
-   時点数、OLSの`hac_lags`が観測数`n`ベースなのと違う点に注意）。明示指定は`[0, t-1]`範囲検証
+   時点数、OLSの`hac_bandwidth`が観測数`n`ベースなのと違う点に注意）。明示指定は`[0, t-1]`範囲検証
    （`PanelError::InvalidDkBandwidth`）。`t<2`は`G=1`のクラスターと同じ理由
    （`t/(t-1)`が発散する）で`PanelError::InsufficientDkPeriods`として拒否する。
    また`t <= k`（時点数が傾き係数の数以下）も`PanelError::InsufficientDkPeriodsForInference`

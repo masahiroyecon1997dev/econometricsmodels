@@ -97,13 +97,18 @@ pub struct IVResult {
     /// lowercase; e.g. `"classical"`, `"hc1"`, `"hac"`, `"cluster"`).
     #[pyo3(get)]
     pub cov_type: String,
-    /// Number of HAC (Newey-West) lags actually used: the explicit `hac_lags` if given,
-    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ^ (2 / 9))`. `Some` when
-    /// `cov_type="hac"` or, with `estimator="gmm"` and `gmm_type` `"two_step"`/`"iterated"`/`"cue"`,
-    /// `gmm_weight_type="hac"` (both share `hac_lags`, so the value is the same); `None`
+    /// Bandwidth of the HAC kernel actually used: the explicit `hac_bandwidth` if given,
+    /// otherwise the value chosen automatically, `floor(4 * (n / 100) ^ (2 / 9))`. It is a
+    /// `float` even when the value is a whole number. `Some` when `cov_type="hac"` or, with
+    /// `estimator="gmm"` and `gmm_type` `"two_step"`/`"iterated"`/`"cue"`,
+    /// `gmm_weight_type="hac"` (both share `hac_bandwidth`, so the value is the same); `None`
     /// otherwise.
     #[pyo3(get)]
-    pub hac_lags_used: Option<i64>,
+    pub hac_bandwidth_used: Option<f64>,
+    /// HAC kernel actually used: "bartlett" (also when `hac_kernel` was not given), "parzen" or
+    /// "qs". `Some` in the same cases as `hac_bandwidth_used`.
+    #[pyo3(get)]
+    pub hac_kernel_used: Option<String>,
     /// Number of clusters `G` actually used: `Some` when `cov_type="cluster"` (the p-values and
     /// confidence intervals then use `G - 1` degrees of freedom) or, with `estimator="gmm"` and
     /// `gmm_type` `"two_step"`/`"iterated"`/`"cue"`, `gmm_weight_type="cluster"` (both share `cluster`,
@@ -382,7 +387,8 @@ crate::shared::pickle::impl_pickle_state!(IVResult {
     converged,
     n_iter,
     cov_type,
-    hac_lags_used,
+    hac_bandwidth_used,
+    hac_kernel_used,
     n_clusters,
     cluster_used,
     estimator,
@@ -495,7 +501,7 @@ impl IVResult {
     /// Kleibergen-Paap rk LM and rk Wald F statistics, robust to the `cov_type` of the fit.
     ///
     /// A post-estimation diagnostic: never computed by `fit()`. The covariance of the
-    /// first-stage scores follows `cov_type`, `cluster`, `hac_lags` and `hac_time` of the
+    /// first-stage scores follows `cov_type`, `cluster`, `hac_bandwidth`, `hac_kernel` and `hac_time` of the
     /// options passed to `fit()`. Either statistic may be `None` when only the other is
     /// defined.
     ///
@@ -534,7 +540,7 @@ impl IVResult {
     /// A post-estimation diagnostic: never computed by `fit()`. The model is estimated twice by
     /// two-step GMM, with and without the tested moment conditions, from the same covariance of
     /// the moment conditions; the statistic is the difference of the two Hansen J statistics.
-    /// The weight follows `gmm_weight_type` for `estimator="gmm"` (`cluster`, `hac_lags` and
+    /// The weight follows `gmm_weight_type` for `estimator="gmm"` (`cluster`, `hac_bandwidth`, `hac_kernel` and
     /// `hac_time` included) and the `cov_type` family otherwise (also for
     /// `gmm_type="one_step"`, which has no weight matrix).
     ///

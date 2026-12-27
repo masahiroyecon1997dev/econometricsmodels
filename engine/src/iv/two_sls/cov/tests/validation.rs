@@ -14,21 +14,26 @@ use crate::linear::ols::OlsInput;
 use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 #[test]
-fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
+fn fit_returns_invalid_hac_bandwidth_error_when_out_of_range() {
     let result = TwoSlsEstimator::fit(
         x_endog_empty_input(),
         CovType::Hac {
-            lags: Some(-1),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(-1.0),
             time_order: row_time_order(5),
         },
         0.95,
     );
     assert_eq!(
         result.unwrap_err(),
-        IvError::Common(CommonError::InvalidHacLags { hac_lags: -1, n: 5 })
+        IvError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: -1.0,
+            n: 5
+        })
     );
 }
 

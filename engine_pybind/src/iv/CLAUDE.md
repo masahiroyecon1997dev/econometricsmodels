@@ -10,7 +10,7 @@
 
 ## GMMのオプション
 
-- **GMM専用オプションは既定`None`にし、使うモードでだけ実効既定値に解決する。使わないモードでの明示指定は`check_iv_options`で`ValidationError`。`cluster`・`hac_lags`・`hac_time`は`cov_type`と`gmm_weight_type`のどちらかが使えば有効**: 黙って無視すると書き忘れに気づけない。`one_step`は重みをengineに渡さず、結果の`gmm_weight_type`も`None`。詳細: `iv-spec.md`3.3節。
+- **GMM専用オプションは既定`None`にし、使うモードでだけ実効既定値に解決する。使わないモードでの明示指定は`check_iv_options`で`ValidationError`。`cluster`・`hac_bandwidth`・`hac_kernel`・`hac_time`は`cov_type`と`gmm_weight_type`のどちらかが使えば有効**: 黙って無視すると書き忘れに気づけない。`one_step`は重みをengineに渡さず、結果の`gmm_weight_type`も`None`。詳細: `iv-spec.md`3.3節。
 - **`gmm_weight_type="hac"`も`hac_time`必須。`cluster`・`hac_*`は`cov_type`と共用し、重み用のフィールドを足さない**: 詳細: `iv-spec.md`3.10節。
 
 ## 結果

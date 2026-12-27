@@ -14,6 +14,21 @@ from _tolerances_common import (
 )
 
 IV_TOLERANCES: dict[str, dict[str, float]] = {
+    # IVのHAC（Parzen・QS）のlinearmodels（主）・ivreg2r（クロスチェック）との比較
+    # （`tests/iv/test_iv_hac_kernel_*.py`、ケースは`benchmark/iv/hac_kernel_cases.py`）。実測最大
+    # 相対誤差: 係数 1.7e-12、標準誤差 8.5e-12、係数の共分散行列 2.4e-11（尺度は
+    # `assert_cov_params_close`の`sqrt(V_ii·V_jj)`）、p値 5.8e-9（裾の小さいp値）、Hansen J 6e-14。
+    # HACのカーネル（Bartlett・Parzen・QS）でのKleibergen-Paap・有効Fと、numpyのオラクル
+    # （`tests/iv/test_iv_hac_kernel_diagnostics.py`）。本実装と別のアルゴリズムで計算し直した値なので
+    # 基本方針の1e-8で比べる。
+    "iv_hac_kernel_diagnostics": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_b_tsls": RTOL_MACHINE_PRECISION,
+    },
+    "iv_hac_kernel": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
     # --- 主リファレンス（statsmodels/linearmodels/R）との数値比較 ---
     # 2SLSのlinearmodelsとの比較（実測は新旧シナリオ・実データ全体）。係数・SE・t値・
     # R²・Wu-Hausman統計量・弱操作変数Fは相対差1e-10以下（最大: 係数・SEは5e-11、

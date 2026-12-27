@@ -11,6 +11,7 @@ use crate::iv::gmm::test_support::*;
 use crate::linear::ols::CovType;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// 16観測・定数項あり・内生変数1個。`n_instruments`が1なら丁度識別、2なら過剰識別。
 fn input(n_instruments: usize) -> IvInput {
@@ -52,7 +53,8 @@ fn weights() -> Vec<WeightType> {
             ))),
         },
         WeightType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: (0..16).map(|i| i as f64).collect(),
         },
     ]

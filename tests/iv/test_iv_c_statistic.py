@@ -119,7 +119,7 @@ def _options(
     estimator: str,
     setting: str,
     cluster: str = _CLUSTER,
-    hac_lags: int | None = _LAGS,
+    hac_bandwidth: int | None = _LAGS,
     **extra,
 ) -> IVOptions:
     """`setting`は、GMMなら`gmm_weight_type`、2SLSなら`cov_type`の値。"""
@@ -133,7 +133,7 @@ def _options(
     if family == "cluster":
         kwargs["cluster"] = cluster
     if family == "hac":
-        kwargs["hac_lags"] = hac_lags
+        kwargs["hac_bandwidth"] = hac_bandwidth
         kwargs["hac_time"] = ROW_TIME
     return IVOptions(estimator=estimator, **kwargs)
 
@@ -558,11 +558,11 @@ def test_without_an_intercept_robust_and_hac_weights_match_linearmodels(
 
 
 @pytest.mark.parametrize("lags", [1, 3, 5])
-def test_hac_lags_other_than_two_match_the_rebuilt_reference(
+def test_hac_bandwidth_other_than_two_match_the_rebuilt_reference(
     frame, lags
 ) -> None:
     result = _fit(
-        frame, _ONE, estimator="gmm", setting="hac", hac_lags=lags
+        frame, _ONE, estimator="gmm", setting="hac", hac_bandwidth=lags
     ).c_stat(variables=["endog1"], instruments=["z3"])
     reference = _rebuilt(
         frame,
@@ -579,14 +579,14 @@ def test_hac_with_automatic_lags_equals_the_explicit_automatic_lag(
     frame,
 ) -> None:
     auto = _fit(
-        frame, _ONE, estimator="gmm", setting="hac", hac_lags=None
+        frame, _ONE, estimator="gmm", setting="hac", hac_bandwidth=None
     ).c_stat(variables=["endog1"])
     explicit = _fit(
         frame,
         _ONE,
         estimator="gmm",
         setting="hac",
-        hac_lags=hac_auto_lag(frame.height),
+        hac_bandwidth=hac_auto_lag(frame.height),
     ).c_stat(variables=["endog1"])
     _CLOSE(auto.statistic, explicit.statistic, "automatic lags")
 
@@ -705,7 +705,7 @@ def _cov_type_extra(cov_type: str) -> dict:
     if cov_type == "cluster":
         extra["cluster"] = _CLUSTER
     if cov_type == "hac":
-        extra.update(hac_lags=_LAGS, hac_time=ROW_TIME)
+        extra.update(hac_bandwidth=_LAGS, hac_time=ROW_TIME)
     return extra
 
 
@@ -957,7 +957,7 @@ def _fit_with_cov_type(
         gmm_weight_type=weight if gmm_type != "one_step" else None,
         cov_type=cov_type,
         cluster=_CLUSTER if "cluster" in (cov_type, weight) else None,
-        hac_lags=_LAGS if "hac" in (cov_type, weight) else None,
+        hac_bandwidth=_LAGS if "hac" in (cov_type, weight) else None,
         hac_time=ROW_TIME if "hac" in (cov_type, weight) else None,
     )
     return IV(frame, y="y", options=options, **_TWO).fit()

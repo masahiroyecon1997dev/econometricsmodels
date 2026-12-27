@@ -437,8 +437,11 @@ mod tests {
             max_iter: MAX_ITER_LIMIT + 1,
         };
         assert_eq!(max_iter.to_string(), max_iter.report().message());
-        let wrapped = MleError::Common(CommonError::InvalidHacLags { hac_lags: 9, n: 9 });
-        assert_eq!(wrapped.report().code(), ErrorCode::HacLagsOutOfRange);
+        let wrapped = MleError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: 9.0,
+            n: 9,
+        });
+        assert_eq!(wrapped.report().code(), ErrorCode::HacBandwidthOutOfRange);
     }
 
     #[test]

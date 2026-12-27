@@ -98,7 +98,7 @@ def _fit(
     if weight == "cluster":
         options["cluster"] = cluster_column
     if weight == "hac":
-        options["hac_lags"] = C_STAT_HAC_LAGS
+        options["hac_bandwidth"] = C_STAT_HAC_LAGS
         options["hac_time"] = ROW_TIME
     return IV(
         with_row_time(df),

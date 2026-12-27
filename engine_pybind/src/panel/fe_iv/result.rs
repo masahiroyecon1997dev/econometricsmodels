@@ -19,6 +19,7 @@
 //! GMMなら`fit()`の重み、2SLSなら`cov_type`の系統で決める（`dk`は重み行列が無いので
 //! `C_STATISTIC_COV_TYPE_NOT_SUPPORTED`）。持たないメソッドは無い。
 
+use crate::shared::hac_kernel::kernel_name;
 use std::collections::HashMap;
 
 use crate::iv::common::{
@@ -32,7 +33,7 @@ use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
-use super::super::common::{dk_kernel_name, groups_dict};
+use super::super::common::groups_dict;
 use super::super::fe::{FEResult, fixed_effects_dict};
 use super::fit::{Estimated, compute_c_statistic, estimate_again};
 use super::gmm_setup::C_STATISTIC_2SLS_COV_TYPES;
@@ -392,7 +393,7 @@ impl FEIVResult {
             cluster_used: estimator.n_clusters().and(cluster),
             dk_kernel_used: estimator
                 .dk_kernel_used()
-                .map(|kernel| dk_kernel_name(kernel).to_string()),
+                .map(|kernel| kernel_name(kernel).to_string()),
             estimator: EstimatorKind::TwoSls.name().to_string(),
             gmm_type: None,
             gmm_weight_type: None,
@@ -482,7 +483,7 @@ impl FEIVResult {
             cluster_used: estimator.n_clusters().and(cluster),
             dk_kernel_used: estimator
                 .dk_kernel_used()
-                .map(|kernel| dk_kernel_name(kernel).to_string()),
+                .map(|kernel| kernel_name(kernel).to_string()),
             estimator: EstimatorKind::Gmm.name().to_string(),
             gmm_type: Some(gmm_type_name),
             gmm_weight_type: weight_type_name,

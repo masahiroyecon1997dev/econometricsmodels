@@ -134,7 +134,7 @@ pub(super) fn fit_ols(
     let CovParams {
         cov_params: meat,
         df_inference,
-        hac_lags_used,
+        hac_used,
         n_clusters,
     } = compute_cov_params(
         &cov_type,
@@ -223,7 +223,7 @@ pub(super) fn fit_ols(
         cov_params,
         wald,
         df_inference,
-        hac_lags_used,
+        hac_used,
         n_clusters,
     })
 }

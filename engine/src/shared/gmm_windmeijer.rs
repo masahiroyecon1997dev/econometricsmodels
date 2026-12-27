@@ -31,6 +31,7 @@
 
 use faer::{Mat, MatRef};
 
+use crate::shared::covariance::{ResolvedHac, symmetric_toeplitz_product};
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm::{GmmSolution, WhitenedInstruments, gmm_solve};
 use crate::shared::gmm_weight::{WeightType, moment_covariance};
@@ -42,19 +43,19 @@ use crate::shared::kernel::HacKernel;
 /// 並べた観測。
 struct ScoreRows {
     u: Mat<f64>,
-    /// Bartlettカーネルのラグ数（ロバスト・クラスターは0）。
-    lags: usize,
+    /// HACのカーネルとバンド幅（ロバスト・クラスターは`None`）。
+    hac: Option<(HacKernel, f64)>,
 }
 
 /// 重みの種類に応じて、スコアの行列`u`を作る。`z`は操作変数（白色化した`Z̃`でも`Z`でもよい）。
 ///
 /// # Errors
 /// `Classical`は`CommonError::Internal`（呼び出し側が事前に弾く）、`Cluster`で`cluster`が`None`のとき
-/// `MissingClusterColumn`、`Hac`で`hac`が`None`のとき、ラグ・時系列順が解決されていない`Internal`。
+/// `MissingClusterColumn`、`Hac`で`hac`が`None`のとき、バンド幅・時系列順が解決されていない`Internal`。
 fn score_rows(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     residuals: &Mat<f64>,
 ) -> Result<ScoreRows, CommonError> {
@@ -66,7 +67,7 @@ fn score_rows(
         )),
         WeightType::Robust => Ok(ScoreRows {
             u: Mat::from_fn(n, l, score),
-            lags: 0,
+            hac: None,
         }),
         WeightType::Cluster { .. } => {
             let groups = cluster.ok_or(CommonError::MissingClusterColumn {
@@ -78,15 +79,17 @@ fn score_rows(
                     *u.get_mut(code, a) += score(i, a);
                 }
             }
-            Ok(ScoreRows { u, lags: 0 })
+            Ok(ScoreRows { u, hac: None })
         }
         WeightType::Hac { .. } => {
-            let (lags, order) = hac.ok_or_else(|| {
-                CommonError::internal("the HAC lags and time order of the weight were not resolved")
+            let hac = hac.ok_or_else(|| {
+                CommonError::internal(
+                    "the HAC bandwidth and time order of the weight were not resolved",
+                )
             })?;
             Ok(ScoreRows {
-                u: Mat::from_fn(n, l, |t, a| score(order[t], a)),
-                lags: *lags,
+                u: Mat::from_fn(n, l, |t, a| score(hac.order[t], a)),
+                hac: Some((hac.kernel, hac.bandwidth)),
             })
         }
     }
@@ -96,7 +99,7 @@ fn score_rows(
 fn score_derivative_rows(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     x: &Mat<f64>,
     j: usize,
@@ -113,8 +116,8 @@ fn score_derivative_rows(
             }
             du
         }
-        (WeightType::Hac { .. }, _, Some((_, order))) => {
-            Mat::from_fn(n, l, |t, a| derivative(order[t], a))
+        (WeightType::Hac { .. }, _, Some(hac)) => {
+            Mat::from_fn(n, l, |t, a| derivative(hac.order[t], a))
         }
         _ => Mat::from_fn(n, l, derivative),
     }
@@ -127,7 +130,7 @@ fn window(mat: &Mat<f64>, first: usize, len: usize) -> MatRef<'_, f64> {
 
 /// `S`の`β_j`による偏微分に、ベクトル`m`（l×1）を掛けた`(∂S/∂β_j) m`を、`j = 0..k`の列に並べた
 /// 行列（l×k）。`D`に必要なのはこの積だけなので、`∂S/∂β_j`（l×l）を作らず、行列とベクトルの積だけで
-/// 求める（`O(lags·n·l)`。l×lを作ると`O(lags·n·l²)`）。
+/// 求める（l×lを作ると`l`倍かかる）。
 ///
 /// `S = Γ₀ + Σ_h w_h(Γ_h + Γ_h')`、`Γ_h = Σ_t u_t u_{t−h}'`の双線形性から
 /// `∂Γ_h = Σ_t (du_t u_{t−h}' + u_t du_{t−h}')`。`a = u m`、`b = du m`（m行のベクトル）として
@@ -138,7 +141,11 @@ fn window(mat: &Mat<f64>, first: usize, len: usize) -> MatRef<'_, f64> {
 /// ```
 ///
 /// （`top`は行`h..`、`bot`は行`..m−h`）。`Γ₀ = u'u`は対称で`∂Γ₀ = du'u + u'du`も対称なので、`h = 0`は
-/// `Γ_h + Γ_h'`の形にせず1回だけ数える。
+/// `Γ_h + Γ_h'`の形にせず1回だけ数える。Bartlett・Parzenはラグごとに足す（`O(L·n·l·k)`）。
+///
+/// QSは全ラグを使うので、重みを`T[t,s] = w_{|t−s|}`（対角は0）にまとめ、
+/// `Σ_h w_h (∂Γ_h + ∂Γ_h') m = du'(T a) + u'(T b)`を使う（`T a`・`T b`は
+/// [`symmetric_toeplitz_product`]で、全ての`j`の分を1度に作る。`O(n²k)`）。
 ///
 /// `z`・`residuals`は`S`を作ったときと同じもの（`residuals`は`S`に使った1段階目の残差`ê₁`）。
 /// `z`に白色化した`Z̃`を渡すと`L⁻¹(∂S/∂β_j)L⁻ᵀ m`が得られる。
@@ -148,28 +155,60 @@ fn window(mat: &Mat<f64>, first: usize, len: usize) -> MatRef<'_, f64> {
 pub(crate) fn moment_covariance_derivative_products(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     residuals: &Mat<f64>,
     x: &Mat<f64>,
     m: &Mat<f64>,
 ) -> Result<Mat<f64>, CommonError> {
-    let ScoreRows { u, lags } = score_rows(weight_type, cluster, hac, z, residuals)?;
+    let ScoreRows { u, hac: kernel } = score_rows(weight_type, cluster, hac, z, residuals)?;
     let (rows, l, k) = (u.nrows(), u.ncols(), x.ncols());
     let a = &u * m; // rows×1
+    let derivative = |j| score_derivative_rows(weight_type, cluster, hac, z, x, j);
     let mut products = Mat::<f64>::zeros(l, k);
+
+    if let Some((kernel @ HacKernel::QuadraticSpectral, bandwidth)) = kernel
+        && kernel.max_lag(bandwidth, rows) > 0
+    {
+        // `[a, b_0, …, b_{k−1}]`をまとめて`T`に掛ける。
+        let mut vectors = Mat::<f64>::zeros(rows, k + 1);
+        for t in 0..rows {
+            *vectors.get_mut(t, 0) = *a.get(t, 0);
+        }
+        for j in 0..k {
+            let b = &derivative(j) * m;
+            for t in 0..rows {
+                *vectors.get_mut(t, j + 1) = *b.get(t, 0);
+            }
+        }
+        let lagged = symmetric_toeplitz_product(&vectors, |lag| kernel.weight(lag, bandwidth));
+        let total = &vectors + &lagged;
+        let a_total = total.as_ref().subcols(0, 1);
+        for j in 0..k {
+            let du = derivative(j);
+            let column =
+                du.transpose() * a_total + u.transpose() * total.as_ref().subcols(j + 1, 1);
+            for r in 0..l {
+                *products.get_mut(r, j) = *column.get(r, 0);
+            }
+        }
+        return Ok(products);
+    }
+
     for j in 0..k {
-        let du = score_derivative_rows(weight_type, cluster, hac, z, x, j);
+        let du = derivative(j);
         let b = &du * m;
         let mut column = du.transpose() * &a + u.transpose() * &b;
-        for h in 1..=lags {
-            let weight = HacKernel::Bartlett.weight(h, lags as f64);
-            let (n_lag, top, bottom) = (rows - h, h, 0);
-            let term = window(&du, top, n_lag).transpose() * window(&a, bottom, n_lag)
-                + window(&u, top, n_lag).transpose() * window(&b, bottom, n_lag)
-                + window(&u, bottom, n_lag).transpose() * window(&b, top, n_lag)
-                + window(&du, bottom, n_lag).transpose() * window(&a, top, n_lag);
-            column += weight * term;
+        if let Some((kernel, bandwidth)) = kernel {
+            for h in 1..=kernel.max_lag(bandwidth, rows) {
+                let weight = kernel.weight(h, bandwidth);
+                let (n_lag, top, bottom) = (rows - h, h, 0);
+                let term = window(&du, top, n_lag).transpose() * window(&a, bottom, n_lag)
+                    + window(&u, top, n_lag).transpose() * window(&b, bottom, n_lag)
+                    + window(&u, bottom, n_lag).transpose() * window(&b, top, n_lag)
+                    + window(&du, bottom, n_lag).transpose() * window(&a, top, n_lag);
+                column += weight * term;
+            }
         }
         for r in 0..l {
             *products.get_mut(r, j) = *column.get(r, 0);
@@ -188,7 +227,7 @@ pub(crate) fn moment_covariance_derivative_products(
 /// - `z`・`x`・`y`: 全操作変数（n×l）、構造方程式の設計行列（n×k）、被説明変数（n×1）。
 /// - `first_residuals`: 1段階目（`W₀ = (Z'Z)⁻¹`）の残差`ê₁`。`S`を作ったもの。
 /// - `solution`・`residuals`: 2段階目の解（`S(β̂₁)`で白色化済み）と残差`ê₂`。
-/// - `weight_type`・`cluster`・`hac`: `S`を作ったときと同じ（ラグ・時系列順は解決済みの値）。
+/// - `weight_type`・`cluster`・`hac`: `S`を作ったときと同じ（バンド幅・時系列順は解決済みの値）。
 ///
 /// 1段階目の解の`Q`（`Z`のQR）は、`GmmIteration`に持たせず、ここで作り直す（`O(nl²)`で、
 /// 2段階目の白色化と同じ程度。FE-IVの`GmmIteration`の利用箇所を変えないため）。
@@ -200,7 +239,7 @@ pub(crate) fn moment_covariance_derivative_products(
 pub(crate) fn windmeijer_cov_params(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     x: &Mat<f64>,
     y: &Mat<f64>,
@@ -313,15 +352,40 @@ mod tests {
 
     fn hac_weight(lags: usize) -> WeightType {
         WeightType::Hac {
-            lags: Some(lags as i64),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(lags as f64),
             time_order: (0..N).map(|i| i as f64).collect(),
         }
     }
 
-    /// `(重み, クラスターのコード, HAC（ラグ, 順序）)`。
-    type WeightCase = (WeightType, Option<GroupCodes>, Option<(usize, Vec<usize>)>);
+    /// Bartlettの解決済みの設定。
+    fn resolved(lags: usize, order: Vec<usize>) -> ResolvedHac {
+        ResolvedHac {
+            kernel: HacKernel::Bartlett,
+            bandwidth: lags as f64,
+            order,
+        }
+    }
 
-    /// ロバスト・クラスター・HAC（ラグ0（ロバストと同じ`S`）・3・時系列順が行順と逆の2）。
+    /// Parzen・QSのHAC（重みと解決済みの設定の組）。QSは非整数のバンド幅も通す。
+    fn kernel_case(kernel: HacKernel, bandwidth: f64, reversed: bool) -> WeightCase {
+        let time_order: Vec<f64> = (0..N)
+            .map(|i| if reversed { (N - i) as f64 } else { i as f64 })
+            .collect();
+        let resolved = ResolvedHac::new(kernel, Some(bandwidth), &time_order, N).unwrap();
+        let weight = WeightType::Hac {
+            kernel,
+            bandwidth: Some(bandwidth),
+            time_order,
+        };
+        (weight, None, Some(resolved))
+    }
+
+    /// `(重み, クラスターのコード, HACの解決済みの設定)`。
+    type WeightCase = (WeightType, Option<GroupCodes>, Option<ResolvedHac>);
+
+    /// ロバスト・クラスター・HAC（Bartlettはラグ0（ロバストと同じ`S`）・3・時系列順が行順と逆の2。
+    /// Parzen・QSは整数と非整数のバンド幅）。
     fn weights() -> Vec<WeightCase> {
         let cluster = cluster_weight();
         let codes = match &cluster {
@@ -331,9 +395,16 @@ mod tests {
         vec![
             (WeightType::Robust, None, None),
             (cluster, codes, None),
-            (hac_weight(0), None, Some((0, (0..N).collect()))),
-            (hac_weight(3), None, Some((3, (0..N).collect()))),
-            (hac_weight(2), None, Some((2, (0..N).rev().collect()))),
+            (hac_weight(0), None, Some(resolved(0, (0..N).collect()))),
+            (hac_weight(3), None, Some(resolved(3, (0..N).collect()))),
+            (
+                hac_weight(2),
+                None,
+                Some(resolved(2, (0..N).rev().collect())),
+            ),
+            kernel_case(HacKernel::Parzen, 3.0, false),
+            kernel_case(HacKernel::QuadraticSpectral, 2.5, false),
+            kernel_case(HacKernel::QuadraticSpectral, 4.0, true),
         ]
     }
 
@@ -391,7 +462,7 @@ mod tests {
     fn oracle_cov_params(
         weight: &WeightType,
         cluster: Option<&GroupCodes>,
-        hac: Option<&(usize, Vec<usize>)>,
+        hac: Option<&ResolvedHac>,
         z: &Mat<f64>,
         x: &Mat<f64>,
         y: &Mat<f64>,
@@ -436,7 +507,7 @@ mod tests {
     fn engine_cov_params(
         weight: &WeightType,
         cluster: Option<&GroupCodes>,
-        hac: Option<&(usize, Vec<usize>)>,
+        hac: Option<&ResolvedHac>,
         z: &Mat<f64>,
         x: &Mat<f64>,
         y: &Mat<f64>,

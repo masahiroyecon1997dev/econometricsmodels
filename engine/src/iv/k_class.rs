@@ -29,6 +29,7 @@
 use crate::iv::common::{IvError, IvEstimate, IvInput, KClassSpec};
 use crate::linear::ols::CovType;
 use crate::shared::inference;
+use crate::shared::kernel::HacKernel;
 use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
@@ -59,7 +60,7 @@ pub struct KClassEstimator {
     df_resid: usize,
     /// t検定・信頼区間・F検定の自由度。`cov_type=Cluster`のときだけ`G-1`。
     df_inference: usize,
-    hac_lags_used: Option<usize>,
+    hac_used: Option<(HacKernel, f64)>,
     n_clusters: Option<usize>,
     df_model: usize,
     r_squared: f64,
@@ -177,8 +178,12 @@ impl IvEstimate for KClassEstimator {
         &self.cov_type
     }
 
-    fn hac_lags_used(&self) -> Option<usize> {
-        self.hac_lags_used
+    fn hac_kernel_used(&self) -> Option<HacKernel> {
+        self.hac_used.map(|(kernel, _)| kernel)
+    }
+
+    fn hac_bandwidth_used(&self) -> Option<f64> {
+        self.hac_used.map(|(_, bandwidth)| bandwidth)
     }
 
     fn n_clusters(&self) -> Option<usize> {

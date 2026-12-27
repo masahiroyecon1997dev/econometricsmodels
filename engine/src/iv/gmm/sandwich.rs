@@ -5,13 +5,13 @@
 //!
 //! テストは`sandwich/tests.rs`と`sandwich/tests/`にテーマ別で置く。
 
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 use crate::iv::common::IvError;
 use crate::linear::ols::CovType;
 use crate::shared::covariance::{
-    HcScale, HcVariant, cluster_correction, cluster_meat, hc_meat, hc_scales, resolve_hac_lags,
-    time_ordering,
+    HcScale, HcVariant, ResolvedHac, cluster_correction, cluster_meat, hc_meat, hc_scales,
 };
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm::GmmSolution;
@@ -24,8 +24,8 @@ pub(super) struct GmmCovariance {
     pub(super) cov_params: Mat<f64>,
     /// 全体Wald検定に使う直交座標（`b̃`・`M̃`。`cov_params = R⁻¹M̃R⁻ᵀ`と同じ計算から出る）。
     pub(super) wald: WaldCoordinates,
-    /// `cov_type=Hac`のとき実際に使われたラグ数。それ以外では`None`。
-    pub(super) hac_lags_used: Option<usize>,
+    /// `cov_type=Hac`のとき実際に使われたカーネルとバンド幅。それ以外では`None`。
+    pub(super) hac_used: Option<(HacKernel, f64)>,
     /// `cov_type=Cluster`のとき、クラスター数`G`。`Cluster`以外では`None`。
     pub(super) n_clusters: Option<usize>,
 }
@@ -58,7 +58,7 @@ pub(super) fn sandwich_covariance(
     let n = z.nrows();
     let l = z.ncols();
     let k = x.ncols();
-    let mut hac_lags_used = None;
+    let mut hac_used = None;
     let mut n_clusters = None;
 
     let omega_hat = match cov_type {
@@ -77,15 +77,18 @@ pub(super) fn sandwich_covariance(
         CovType::Hc1 => gmm_hc_omega(z, residuals, n, k, HcVariant::Hc1)?,
         CovType::Hc2 => gmm_hc_omega(z, residuals, n, k, HcVariant::Hc2)?,
         CovType::Hc3 => gmm_hc_omega(z, residuals, n, k, HcVariant::Hc3)?,
-        CovType::Hac { lags, time_order } => {
-            let lags = resolve_hac_lags(*lags, n)?;
-            hac_lags_used = Some(lags);
-            let order = time_ordering(time_order, n);
-            // Newey-West重み付け以外の小標本補正を持たないため、点推定用の
+        CovType::Hac {
+            kernel,
+            bandwidth,
+            time_order,
+        } => {
+            let hac = ResolvedHac::new(*kernel, *bandwidth, time_order, n)?;
+            hac_used = Some((hac.kernel, hac.bandwidth));
+            // カーネルの重み付け以外の小標本補正を持たないため、点推定用の
             // `hac_moment_covariance`と計算式が一致する（`gmm.rs`の
             // モジュールdoc参照。`robust_moment_covariance`/`cluster_moment_covariance`は
             // 補正が無く使い回せないのと対照的）。
-            hac_moment_covariance(z, residuals, n, l, lags, &order)
+            hac_moment_covariance(z, residuals, &hac)
         }
         CovType::Cluster { groups } => {
             // クラスター数 `g >= 2`・`g > df_model`（構造方程式の傾き係数の数）は`fit()`冒頭
@@ -102,7 +105,7 @@ pub(super) fn sandwich_covariance(
     Ok(GmmCovariance {
         cov_params,
         wald,
-        hac_lags_used,
+        hac_used,
         n_clusters,
     })
 }

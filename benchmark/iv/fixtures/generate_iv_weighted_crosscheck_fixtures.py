@@ -220,7 +220,11 @@ CASES: dict[str, dict] = {
         "r_se": True,
     },
     "hac": {
-        "options": {"cov_type": "hac", "hac_time": "t", "hac_lags": HAC_LAGS},
+        "options": {
+            "cov_type": "hac",
+            "hac_time": "t",
+            "hac_bandwidth": HAC_LAGS,
+        },
         "lm": ("kernel", False),
         "r": "hac",
         "r_se": True,
@@ -293,7 +297,7 @@ def _linearmodels_case(df: pl.DataFrame, spec: dict, case: dict) -> dict:
         cov_config["clusters"] = pdf[options["cluster"]]
     if lm_cov_type == "kernel":
         cov_config["kernel"] = "bartlett"
-        cov_config["bandwidth"] = options["hac_lags"]
+        cov_config["bandwidth"] = options["hac_bandwidth"]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         res = IV2SLS(

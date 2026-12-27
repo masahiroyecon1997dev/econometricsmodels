@@ -20,8 +20,13 @@ pub fn weight_type_for_cov_type(cov_type: &CovType) -> WeightType {
     match cov_type {
         CovType::Classical => WeightType::Classical,
         CovType::Hc0 | CovType::Hc1 | CovType::Hc2 | CovType::Hc3 => WeightType::Robust,
-        CovType::Hac { lags, time_order } => WeightType::Hac {
-            lags: *lags,
+        CovType::Hac {
+            kernel,
+            bandwidth,
+            time_order,
+        } => WeightType::Hac {
+            kernel: *kernel,
+            bandwidth: *bandwidth,
             time_order: time_order.clone(),
         },
         CovType::Cluster { groups } => WeightType::Cluster {

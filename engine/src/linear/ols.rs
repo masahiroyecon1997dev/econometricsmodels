@@ -27,6 +27,7 @@ use faer::Mat;
 
 use crate::linear::common::LeastSquaresError;
 use crate::shared::inference;
+use crate::shared::kernel::HacKernel;
 use crate::shared::orthonormal::WaldCoordinates;
 
 mod auxiliary;
@@ -100,10 +101,10 @@ pub struct OlsEstimator {
     /// ときだけ`G-1`になる（`fit()`のdocコメント「df_inference」参照）。`cov_params`と
     /// 同じ理由で保持している。
     df_inference: usize,
-    /// `cov_type=Hac`のとき、実際に使われたラグ数（`hac_lags`明示指定、または`None`なら
-    /// 経験則による自動計算の結果）。`CovType::Hac`の`lags`はユーザー指定値のまま
+    /// `cov_type=Hac`のとき、実際に使われたカーネルとバンド幅（バンド幅は明示指定値、または`None`なら
+    /// 経験則による自動計算の結果）。`CovType::Hac`の`bandwidth`はユーザー指定値のまま
     /// 変更しないため別フィールドで保持する。`Hac`以外では`None`。
-    hac_lags_used: Option<usize>,
+    hac_used: Option<(HacKernel, f64)>,
     /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
     n_clusters: Option<usize>,
 }
@@ -329,10 +330,15 @@ impl OlsEstimator {
         self.df_inference
     }
 
-    /// `cov_type=Hac`のとき、実際に使われたラグ数（`hac_lags`の明示指定値、または
+    /// `cov_type=Hac`のとき、実際に使われたカーネル。`Hac`以外は`None`。
+    pub fn hac_kernel_used(&self) -> Option<HacKernel> {
+        self.hac_used.map(|(kernel, _)| kernel)
+    }
+
+    /// `cov_type=Hac`のとき、実際に使われたバンド幅（`bandwidth`の明示指定値、または
     /// 未指定時に経験則で自動計算した値）。`Hac`以外は`None`。
-    pub fn hac_lags_used(&self) -> Option<usize> {
-        self.hac_lags_used
+    pub fn hac_bandwidth_used(&self) -> Option<f64> {
+        self.hac_used.map(|(_, bandwidth)| bandwidth)
     }
 
     /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference()`は`G-1`）。`Cluster`以外は`None`。

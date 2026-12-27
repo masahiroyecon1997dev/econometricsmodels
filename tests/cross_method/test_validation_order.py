@@ -113,9 +113,12 @@ _LINEAR_FAULTS = (
     "uint128_x",
     "uint128_cluster",
     "unknown_cov_type",
+    "unknown_hac_kernel",
     "unused_cluster",
-    "unused_hac_lags",
+    "unused_hac_bandwidth",
+    "unused_hac_kernel",
     "unused_hac_time",
+    "fractional_hac_bandwidth",
     "missing_time_option",
     "missing_cluster_option",
     "duplicate_x",
@@ -174,9 +177,12 @@ _IV_FAULTS = (
     "unknown_cov_type",
     "unknown_gmm_type",
     "unknown_gmm_weight_type",
+    "unknown_hac_kernel",
     "unused_cluster",
-    "unused_hac_lags",
+    "unused_hac_bandwidth",
+    "unused_hac_kernel",
     "unused_hac_time",
+    "fractional_hac_bandwidth",
     "unused_gmm_max_iter",
     "unused_gmm_tol",
     "unused_raise_on_non_convergence",
@@ -487,9 +493,9 @@ class Fault:
 
 
 # 順位の第1要素が段階、第2要素が段階内の順。段階2の第2要素は仕様の報告順
-# （estimator → cov_type → gmm_type → gmm_weight_type → solver → variance_method → dk_kernel）。
+# （estimator → cov_type → gmm_type → gmm_weight_type → solver → variance_method → hac_kernel / dk_kernel。HACとDKは同じ手法に無い）。
 # 段階3は使われないオプション(0) → `kappa`の欠落と`cov_type`の必須オプションの欠落(1) →
-# `gmm_weight_type`の必須オプションの欠落(2) → 非整数の`dk_bandwidth`(3)。段階6は`cov_type`の列(0, 1)が先、
+# `gmm_weight_type`の必須オプションの欠落(2) → 非整数の`hac_bandwidth`・`dk_bandwidth`(3)。段階6は`cov_type`の列(0, 1)が先、
 # GMMの重み行列の列(2)が後。段階7は`confidence_level`(0) → `max_iter`・`kappa`・`fuller_alpha`(1) → `tol`(2) →
 # `gmm_max_iter`(3) → `gmm_tol`(4) → `y`の値・打ち切り境界(5)。順序モデルは`y`の値を
 # 整数(5) → カテゴリ数(6) → 欠番(7)の順に調べ、閾値の名前との衝突(8) → 定数の`y`(9) →
@@ -541,6 +547,24 @@ FAULTS = {
             params=_unknown("dk_kernel"),
         ),
         Fault(
+            "unknown_hac_kernel",
+            (2, 6),
+            code=ErrorCode.OPTION_UNKNOWN_VALUE,
+            params=_unknown("hac_kernel"),
+        ),
+        Fault(
+            "unused_hac_kernel",
+            (3, 0),
+            code=ErrorCode.OPTION_UNUSED,
+            params={"option": "hac_kernel"},
+        ),
+        Fault(
+            "fractional_hac_bandwidth",
+            (3, 3),
+            code=ErrorCode.HAC_BANDWIDTH_NOT_INTEGER,
+            params={"value": 2.5},
+        ),
+        Fault(
             "unused_kappa",
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
@@ -572,10 +596,10 @@ FAULTS = {
             params={"option": "cluster"},
         ),
         Fault(
-            "unused_hac_lags",
+            "unused_hac_bandwidth",
             (3, 0),
             code=ErrorCode.OPTION_UNUSED,
-            params={"option": "hac_lags"},
+            params={"option": "hac_bandwidth"},
         ),
         Fault(
             "unused_dk_bandwidth",
@@ -1025,10 +1049,11 @@ _UNUSED_WITHOUT_ITERATED = frozenset(
         "unused_raise_on_non_convergence",
     }
 )
-# `hac`/`dk`を選ぶと使われてしまう、`hac_lags`/`dk_*`の未使用の故障。
+# `hac`/`dk`を選ぶと使われてしまう、`hac_bandwidth`/`dk_*`の未使用の故障。
 _UNUSED_WITHOUT_TIME_COV = frozenset(
     {
-        "unused_hac_lags",
+        "unused_hac_bandwidth",
+        "unused_hac_kernel",
         "unused_hac_time",
         "unused_dk_bandwidth",
         "unused_dk_time",
@@ -1079,8 +1104,18 @@ def changes(method: Method, fault_id: str) -> Changes:
         case "unused_cluster":
             # どの手法も既定は`cluster`列を使わない。
             return {}, {"cluster": "cluster"}
-        case "unused_hac_lags":
-            return {}, {"hac_lags": 2}
+        case "unused_hac_bandwidth":
+            return {}, {"hac_bandwidth": 2}
+        case "unused_hac_kernel":
+            return {}, {"hac_kernel": "qs"}
+        case "unknown_hac_kernel":
+            return {}, {"hac_kernel": "bogus"}
+        case "fractional_hac_bandwidth":
+            return {}, {
+                "cov_type": "hac",
+                "hac_time": "t",
+                "hac_bandwidth": 2.5,
+            }
         case "unused_hac_time":
             return {}, {"hac_time": "t"}
         case "unused_raise_on_non_convergence":
@@ -1232,8 +1267,8 @@ def compose(
 
     - 同じキーに別の値を入れる故障同士
     - 「時間順の列が無い」故障と、その列を指定する故障
-    - `hac_lags`/`dk_*`の未使用の故障と、`hac`/`dk`を選ぶ故障
-      （選ぶと`hac_lags`/`dk_*`は使われる）
+    - `hac_bandwidth`/`dk_*`の未使用の故障と、`hac`/`dk`を選ぶ故障
+      （選ぶと`hac_bandwidth`/`dk_*`は使われる）
     - `y`の列名を使う故障と、`y`を別の列に変える故障
     - `gmm_max_iter`/`gmm_tol`の未使用の故障と、`gmm_type="iterated"`を選ぶ故障
       （選ぶと`gmm_max_iter`/`gmm_tol`は使われる）
@@ -1293,7 +1328,12 @@ BOUNDARIES = [(2, 3), (3, 4), (4, 5), (5, 6), (6, 7)]
 # 組の中で`compose`が混ぜられない対（同じ引数に別の値を入れる`uint128_x`と`missing_x`等）は、
 # 検査から外れる。`"const"`を別々のロールに入れる故障（`const_in_x`・`const_in_endog`・
 # `const_in_instrument`）は、同時に入れると`"const"`がロール間の重複になるので、表に載せない。
-_UNUSED_HAC = ("unused_cluster", "unused_hac_lags", "unused_hac_time")
+_UNUSED_HAC = (
+    "unused_cluster",
+    "unused_hac_bandwidth",
+    "unused_hac_kernel",
+    "unused_hac_time",
+)
 _UNUSED_DK = (
     "unused_cluster",
     "unused_dk_time",

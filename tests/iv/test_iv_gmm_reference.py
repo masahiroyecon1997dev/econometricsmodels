@@ -115,7 +115,7 @@ IV_2SLS_FIXTURE_PATH = FIXTURE_PATH.with_name("iv.json")
 RTOL = TOLERANCES["iv_gmm_reference"]["rtol"]
 ATOL = TOLERANCES["iv_gmm_reference"]["atol"]
 
-# HACラグはIVOptions.hac_lags未指定（自動計算）で、engineとlinearmodelsが
+# HACラグはIVOptions.hac_bandwidth未指定（自動計算）で、engineとlinearmodelsが
 # 同じ式を使うため明示指定不要（`test_iv_reference.py`と同じ理由）。
 
 

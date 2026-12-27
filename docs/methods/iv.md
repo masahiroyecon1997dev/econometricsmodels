@@ -57,7 +57,7 @@ The moment conditions are \(E[z_i \varepsilon_i] = 0\). For a weight matrix \(W\
 | `"classical"` | \(\hat\sigma^2 Z'Z\), with \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon / n\). With `"two_step"` this reproduces 2SLS, and the Hansen J statistic equals the Sargan statistic. |
 | `"robust"` | \(\sum_i \hat\varepsilon_i^2 z_i z_i'\) |
 | `"cluster"` | \(\sum_g \big(\sum_{i\in g} z_i\hat\varepsilon_i\big)\big(\sum_{i\in g} z_i\hat\varepsilon_i\big)'\), over the \(G\) groups of the column named in `cluster` |
-| `"hac"` | The Newey-West (Bartlett) form of the OLS HAC estimator, applied to \(z_i\hat\varepsilon_i\) |
+| `"hac"` | The [OLS HAC estimator](ols.md#hac-kernel-hac) applied to \(z_i\hat\varepsilon_i\), with the kernel `hac_kernel` and the bandwidth `hac_bandwidth` |
 
 The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type` (except with [`windmeijer=True`](#windmeijer-correction-windmeijertrue)), but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type; its Hansen J statistic (below) is computed with \(S = \hat\sigma^2 Z'Z\), \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\), so it equals the Sargan statistic. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to \(S\).
 
@@ -121,7 +121,7 @@ Every option is a sandwich \((\hat X'\hat X)^{-1}\hat S(\hat X'\hat X)^{-1}\) bu
 |---|---|
 | `"classical"` (default) | \(\hat\sigma^2 (X'P_ZX)^{-1}\), \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/(n-k)\) |
 | `"hc0"` to `"hc3"` | \(\hat S = \sum_i c_i \hat\varepsilon_i^2 \hat x_i\hat x_i'\), with the same \(c_i\) as in [OLS](ols.md#hc0-to-hc3-heteroskedasticity-robust) and the leverage \(h_{ii} = \hat x_i'(X'P_ZX)^{-1}\hat x_i\) |
-| `"hac"` | The Newey-West estimator of [OLS](ols.md#hac-newey-west) on \(\hat x_i\hat\varepsilon_i\); `hac_time` is required |
+| `"hac"` | The HAC estimator of [OLS](ols.md#hac-kernel-hac) on \(\hat x_i\hat\varepsilon_i\); `hac_time` is required |
 | `"cluster"` | The cluster estimator of [OLS](ols.md#cluster-cluster-robust) on \(\hat x_i\hat\varepsilon_i\), with the factor \(\frac{G}{G-1}\cdot\frac{n-1}{n-k}\) |
 
 The small-sample factors use \(k\), the number of coefficients of the structural equation, not the number of instruments \(l\).
@@ -150,7 +150,7 @@ where \(W = S^{-1}\) is the weight matrix actually used for the point estimate a
 | `"hc1"` | `"hc0"` multiplied by \(n/(n-k)\) |
 | `"hc2"`, `"hc3"` | \(\sum_i c_i \hat\varepsilon_i^2 z_i z_i'\) with \(c_i = 1/(1-h_{ii})\) or \(1/(1-h_{ii})^2\), \(h_{ii} = z_i'(Z'Z)^{-1}z_i\) |
 | `"cluster"` | the cluster form of \(S\) above, multiplied by \(\dfrac{G}{G-1}\cdot\dfrac{n-1}{n-k}\) |
-| `"hac"` | the Newey-West form of \(S\) above, with no small-sample factor |
+| `"hac"` | the HAC form of \(S\) above, with no small-sample factor |
 
 As for 2SLS, the factors use \(k\), the number of coefficients of the structural equation, not \(l\). The weight matrix \(S\) used for the point estimate has no small-sample factor.
 
@@ -177,7 +177,7 @@ D_j = -V_2\,G'W\,\frac{\partial S(\hat\beta_1)}{\partial\beta_j}\,W\,Z'\hat\vare
 
 The leading term \(V_2\) is built from \(S(\hat\beta_1)\), whereas the uncorrected sandwich above uses \(\hat\Omega\) from the second-step residuals, so the two differ even apart from the correction terms when the model is overidentified. When it is just identified, \(D = 0\) and the corrected covariance equals the uncorrected one.
 
-`windmeijer=True` requires `estimator="gmm"`, `gmm_type="two_step"`, and `gmm_weight_type` of `"robust"`, `"cluster"` or `"hac"`. With `"classical"`, \(S(\beta)\) changes only by a scalar and the correction is identically zero. `cov_type` has to match the weight: `"hc0"` or `"hc1"` for `"robust"`, `"cluster"` for `"cluster"`, `"hac"` for `"hac"`, with the same `cluster`, `hac_lags` and `hac_time`. `"hc2"`, `"hc3"` and `"classical"` are not a weight matrix of this form. `"one_step"` has no second step, and `"iterated"` and `"cue"` do not have the dependence on a single first-step estimate that the correction accounts for. Otherwise `fit()` raises a `ValidationError`.
+`windmeijer=True` requires `estimator="gmm"`, `gmm_type="two_step"`, and `gmm_weight_type` of `"robust"`, `"cluster"` or `"hac"`. With `"classical"`, \(S(\beta)\) changes only by a scalar and the correction is identically zero. `cov_type` has to match the weight: `"hc0"` or `"hc1"` for `"robust"`, `"cluster"` for `"cluster"`, `"hac"` for `"hac"`, with the same `cluster`, `hac_kernel`, `hac_bandwidth` and `hac_time`. `"hc2"`, `"hc3"` and `"classical"` are not a weight matrix of this form. `"one_step"` has no second step, and `"iterated"` and `"cue"` do not have the dependence on a single first-step estimate that the correction accounts for. Otherwise `fit()` raises a `ValidationError`.
 
 Reference: Windmeijer (2005), "A finite sample correction for the variance of linear efficient two-step GMM estimators", Journal of Econometrics 126(1).
 
@@ -243,7 +243,7 @@ For 2SLS with a `cov_type` other than `"classical"`, the statistic is computed i
 2. Build the weight matrix \(S\) from \(\tilde\varepsilon\), as in [the weight types of the GMM estimator](#gmm):
     - `"hc0"` to `"hc3"`: \(\sum_i \tilde\varepsilon_i^2 z_i z_i'\);
     - `"cluster"`: the sum over clusters of the outer products of the cluster score sums \(\sum_{i \in g}\tilde\varepsilon_i z_i\);
-    - `"hac"`: the Bartlett-kernel sum \(\Gamma_0 + \sum_{h=1}^{L}(1 - h/(L+1))(\Gamma_h + \Gamma_h')\), where \(\Gamma_h = \sum_{t=h+1}^{n}\tilde\varepsilon_t\tilde\varepsilon_{t-h}z_tz_{t-h}'\), the observations are in the order of `hac_time`, and \(L\) is `hac_lags` or its automatic choice, as in [the OLS definition](ols.md#hac-newey-west).
+    - `"hac"`: the kernel sum \(\Gamma_0 + \sum_{h \ge 1} w_h(\Gamma_h + \Gamma_h')\), where \(\Gamma_h = \sum_{t=h+1}^{n}\tilde\varepsilon_t\tilde\varepsilon_{t-h}z_tz_{t-h}'\), the observations are in the order of `hac_time`, and the weights \(w_h\), the lags and the bandwidth (`hac_kernel`, `hac_bandwidth`) are those of [the OLS definition](ols.md#hac-kernel-hac).
 3. Compute the GMM estimate \(\hat\beta_S = (X'Z S^{-1} Z'X)^{-1} X'Z S^{-1} Z'y\), its residuals \(\hat\varepsilon = y - X\hat\beta_S\), and the statistic \(J = (Z'\hat\varepsilon)' S^{-1} (Z'\hat\varepsilon)\), not divided by \(n\).
 
 The result equals the Hansen J of the two-step GMM estimator with the same weight type.
@@ -270,7 +270,7 @@ The diagnostics of this section are methods: `fit()` never computes them.
 
 ### Weak instruments, post-estimation
 
-`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields: they are never computed by `fit()`. Each re-reads the variables from the copy of the data kept at `fit()` and recomputes the statistic on every call, and each works the same for every estimator (except for the critical values, below). For GMM, `kleibergen_paap()` and `effective_f()` follow `cov_type` (with `cluster`, `hac_lags` and `hac_time`), not `gmm_weight_type`, and `cragg_donald()` follows neither.
+`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields: they are never computed by `fit()`. Each re-reads the variables from the copy of the data kept at `fit()` and recomputes the statistic on every call, and each works the same for every estimator (except for the critical values, below). For GMM, `kleibergen_paap()` and `effective_f()` follow `cov_type` (with `cluster`, `hac_kernel`, `hac_bandwidth` and `hac_time`), not `gmm_weight_type`, and `cragg_donald()` follows neither.
 
 Partial out the exogenous regressors \(X_1\) (\(k_1\) columns, including the constant if there is one) from the endogenous variables \(X_2\) (\(k_2\) columns) and from the excluded instruments \(Z_2\) (\(m\) columns), giving \(\tilde X_2\) and \(\tilde Z_2\). Write \(l = k_1 + m\).
 
@@ -298,7 +298,7 @@ Both statistics (Kleibergen and Paap, 2006) are built from the first-stage coeff
 \psi_i = \bigl(V_\perp' C_X^{-1} u_i\bigr)\,\bigl(U_\perp' C_Z^{-1}\tilde z_i\bigr),
 \]
 
-and \(\hat V_\lambda\) is their covariance, chosen by `cov_type` (with `cluster`, `hac_lags`, `hac_time`).
+and \(\hat V_\lambda\) is their covariance, chosen by `cov_type` (with `cluster`, `hac_kernel`, `hac_bandwidth`, `hac_time`).
 
 - The **rk LM statistic** takes \(u_i = \tilde x_i\) and is \(n\,\hat\lambda'\hat V_\lambda^{-1}\hat\lambda\). It tests that the first-stage coefficient matrix has less than full column rank (underidentification); under the null it is chi-squared with \(m - k_2 + 1\) degrees of freedom. It has no further small-sample factor.
 - The **rk Wald F statistic** takes \(u_i = \hat e_i\), the residual of the first stage \(\tilde X_2 \sim \tilde Z_2\). With \(W_{\mathrm{rk}} = n\,\hat\lambda'\hat V_\lambda^{-1}\hat\lambda\) for these scores, \(F = \kappa\,W_{\mathrm{rk}}/m\), where the factor \(\kappa\) is the small-sample convention of `cov_type`:
@@ -359,7 +359,7 @@ where \(Z_{2B}\) are the \(m_B\) tested instruments. The structural equation is 
 
 | Fit | Weight of \(S_e\) |
 |---|---|
-| `estimator="gmm"`, `gmm_type` `"two_step"`, `"iterated"` or `"cue"` | `gmm_weight_type` (with `cluster`, `hac_lags`, `hac_time`) |
+| `estimator="gmm"`, `gmm_type` `"two_step"`, `"iterated"` or `"cue"` | `gmm_weight_type` (with `cluster`, `hac_kernel`, `hac_bandwidth`, `hac_time`) |
 | `estimator="2sls"`, `"liml"` or `"kclass"`, or `gmm_type="one_step"` (which has no weight matrix) | the weight of the same kind as `cov_type`: classical for `"classical"`, robust for `"hc0"` to `"hc3"` (without a small-sample correction), HAC for `"hac"`, cluster for `"cluster"` |
 
 The statistic does not depend on `gmm_max_iter` or `gmm_tol`, except with `gmm_type="cue"`. A fit with `gmm_type="two_step"` or `"iterated"` does not depend on `cov_type` either. With `gmm_type="cue"`, \(J_e\) is the CUE minimum with all instruments (the continuously updated estimator above, with `gmm_max_iter` and `gmm_tol` of the fit) and \(J_c\) is the CUE minimum without the tested ones, capped at the value of the restricted objective at the full-model estimate because the minimization is local. \(S_c(\beta)\) is the sub-matrix of \(S_e(\beta)\) at every \(\beta\), so \(J_e(\beta) \ge J_c(\beta)\) everywhere and \(C\) is still never negative. If a minimization does not converge, the statistic is not defined and `c_stat()` raises an error. A model fitted with `gmm_type="one_step"` gets the two-step statistic, with the weight taken from `cov_type` as in the table. With a classical weight, \(C\) is a difference of Sargan statistics that share one error variance estimate. The residuals are never centered when estimating \(\hat\sigma^2\) (as in the Hansen J statistic of `fit()`); with a constant in the model their mean is zero anyway.

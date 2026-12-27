@@ -18,7 +18,7 @@ rk Wald FはCragg-Donaldの統計量に一致し（実測）、ここのスコ�
 
 - rk LM: `n λ' V⁻¹ λ`。`hc1`だけ`V`に`n/(n - l)`を掛ける（`l`は`[外生変数, 除外操作変数]`の列数）。
 - rk Wald F: `κ W / m`。`classical`は`(n - l)/n`、`cluster`は`(n - l)(G - 1)/(G (n - 1))`、`hc*`は1
-  （`hc1`は`V`のほうに`n/(n - l)`）。
+  （`hc1`は`V`のほうに`n/(n - l)`）。`hac`は`classical`と同じ`(n - l)/n`。
 """
 
 from __future__ import annotations
@@ -29,7 +29,9 @@ from typing import Literal
 import numpy as np
 from scipy import stats
 
-CovKind = Literal["classical", "hc1", "hc2", "hc3", "cluster"]
+from benchmark.iv.references.hac_weights import Kernel, hac_sum
+
+CovKind = Literal["classical", "hc1", "hc2", "hc3", "cluster", "hac"]
 
 
 @dataclass(frozen=True)
@@ -66,6 +68,7 @@ def _covariance(
     cov: CovKind,
     leverage: np.ndarray,
     groups: np.ndarray | None,
+    hac: tuple[Kernel, float] | None,
 ) -> np.ndarray:
     n = psi.shape[0]
     if cov == "classical":
@@ -75,6 +78,8 @@ def _covariance(
         summed = np.zeros((codes.max() + 1, psi.shape[1]))
         np.add.at(summed, codes, psi)
         return summed.T @ summed / n
+    if cov == "hac":
+        return hac_sum(psi, *hac) / n
     weight = np.ones(n)
     if cov in ("hc2", "hc3"):
         weight = 1.0 / (1.0 - leverage) ** (1 if cov == "hc2" else 2)
@@ -88,6 +93,7 @@ def kleibergen_paap(
     cov: CovKind,
     *,
     groups: np.ndarray | None = None,
+    hac: tuple[Kernel, float] | None = None,
 ) -> KleibergenPaap:
     """rk LMとrk Wald Fを求める。
 
@@ -97,6 +103,7 @@ def kleibergen_paap(
         instruments: 除外操作変数（`n x m`）。
         cov: 共分散の種類。
         groups: `cov="cluster"`のクラスター。
+        hac: `cov="hac"`のカーネルとバンド幅。時間順は行順。
     """
     x2 = np.asarray(x_endog, dtype=float)
     x1 = np.asarray(x_exog, dtype=float)
@@ -130,7 +137,7 @@ def kleibergen_paap(
 
     def statistic(u: np.ndarray, sigma: float) -> float:
         psi = _scores(u, zt, c_x, c_z, v_perp, u_perp)
-        v = _covariance(psi, sigma, cov, leverage, groups)
+        v = _covariance(psi, sigma, cov, leverage, groups, hac)
         if cov == "hc1":
             v = v * n / (n - l_cols)
         return float(n * lam @ np.linalg.solve(v, lam))
@@ -143,7 +150,7 @@ def kleibergen_paap(
     w_lm = statistic(xt, sigma_lm)
     w_rk = statistic(first_stage_resid, sigma_f)
 
-    if cov == "classical":
+    if cov in ("classical", "hac"):
         kappa = (n - l_cols) / n
     elif cov == "cluster":
         g = len(np.unique(groups))

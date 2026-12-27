@@ -301,7 +301,7 @@ def _gmm_options(
         if config["weight"] == "cluster":
             kwargs["cluster"] = cluster
         if config["weight"] == "hac":
-            kwargs["hac_lags"] = config["hac"]
+            kwargs["hac_bandwidth"] = config["hac"]
     return options_cls(**kwargs)
 
 

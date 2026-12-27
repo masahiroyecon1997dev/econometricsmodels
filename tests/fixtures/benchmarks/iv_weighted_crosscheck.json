@@ -4340,7 +4340,7 @@
               "options": {
                 "cov_type": "hac",
                 "hac_time": "t",
-                "hac_lags": 3
+                "hac_bandwidth": 3
               },
               "r": "hac",
               "r_se": true,
@@ -5092,7 +5092,7 @@
               "options": {
                 "cov_type": "hac",
                 "hac_time": "t",
-                "hac_lags": 3
+                "hac_bandwidth": 3
               },
               "r": "hac",
               "r_se": true,
@@ -9764,7 +9764,7 @@
               "options": {
                 "cov_type": "hac",
                 "hac_time": "t",
-                "hac_lags": 3
+                "hac_bandwidth": 3
               },
               "r": "hac",
               "r_se": true,
@@ -10516,7 +10516,7 @@
               "options": {
                 "cov_type": "hac",
                 "hac_time": "t",
-                "hac_lags": 3
+                "hac_bandwidth": 3
               },
               "r": "hac",
               "r_se": true,
@@ -12068,7 +12068,7 @@
               "options": {
                 "cov_type": "hac",
                 "hac_time": "t",
-                "hac_lags": 3
+                "hac_bandwidth": 3
               },
               "r": "hac",
               "r_se": true,
@@ -12820,7 +12820,7 @@
               "options": {
                 "cov_type": "hac",
                 "hac_time": "t",
-                "hac_lags": 3
+                "hac_bandwidth": 3
               },
               "r": "hac",
               "r_se": true,
@@ -13156,7 +13156,7 @@
   "_meta": {
     "method": "iv_weighted",
     "purpose": "重み付き2SLS（analytic weight）のlinearmodels（主）とR ivreg2r（独立実装）による値",
-    "generated_at": "2026-12-12T09:04:03.188532+00:00",
+    "generated_at": "2026-12-27T06:54:43.140477+00:00",
     "r_version": "4.5.3",
     "ivreg2r_version": "0.1.0",
     "linearmodels_version": "7.1",

@@ -76,6 +76,7 @@
 use crate::iv::common::{IvError, IvEstimate, IvInput};
 use crate::linear::ols::CovType;
 use crate::shared::inference;
+use crate::shared::kernel::HacKernel;
 use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
@@ -121,13 +122,13 @@ pub struct GmmEstimator {
     /// 係数の分散共分散行列にWindmeijer（2005）補正を使ったか（`TwoStep`のみ。`cov_params`以下の
     /// 標準誤差・検定統計量・全体Waldに効き、点推定・Hansen Jは変わらない）。
     windmeijer: bool,
-    /// 実際に使われたHACラグ数（`hac_lags`の明示指定値、または未指定時に経験則で
+    /// 実際に使われたHACのカーネルとバンド幅（バンド幅は明示指定値、または未指定時に経験則で
     /// 自動計算した値）。`cov_type=Hac`、または点推定の重み行列`weight_type=Hac`
     /// （2段階・反復のみ）のいずれかが該当するときに`Some`、どちらも該当しなければ`None`。
-    /// 両方がHacで`lags`が異なる場合は`cov_type`側を優先する（`engine_pybind`は両者に
-    /// 同じ`hac_lags`を渡すため通常は一致する）。`CovType::Hac`/`WeightType::Hac`の
-    /// `lags`はユーザー指定値のまま変更しないため別フィールドで保持する。
-    hac_lags_used: Option<usize>,
+    /// 両方がHacでカーネルかバンド幅が異なる場合は`cov_type`側を優先する（`engine_pybind`は両者に
+    /// 同じ`hac_kernel`・`hac_bandwidth`を渡すため通常は一致する）。`CovType::Hac`/`WeightType::Hac`の
+    /// `bandwidth`はユーザー指定値のまま変更しないため別フィールドで保持する。
+    hac_used: Option<(HacKernel, f64)>,
     /// 実際に使われたクラスター数`G`。`cov_type=Cluster`、または点推定の重み`weight_type=Cluster`
     /// （2段階・反復のみ）が該当するときに`Some`（両方該当する場合は`cov_type`側のグループ）。
     n_clusters: Option<usize>,
@@ -188,7 +189,7 @@ impl GmmEstimator {
     ///
     /// - `raise_on_non_convergence=true`かつ`Iterated`が`max_iter`回
     ///   以内に収束しなかった: `CommonError::GmmNonConvergence`
-    /// - `TwoStep`/`Iterated`の`weight`が`Hac`で`lags`が不正: `CommonError::InvalidHacLags`
+    /// - `TwoStep`/`Iterated`の`weight`が`Hac`で`bandwidth`が不正: `CommonError::InvalidHacBandwidth`・`HacBandwidthNotInteger`
     /// - `TwoStep`/`Iterated`の`weight`が`Cluster`でグループキー未指定・クラスター数不足:
     ///   `IvError::Common(CommonError::MissingClusterColumn` /
     ///   `CommonError::InsufficientClusters)`
@@ -205,7 +206,7 @@ impl GmmEstimator {
     /// - `cov_type=Cluster`でクラスター数`g`が傾き係数の数`q`（`k - k_constant`）以下:
     ///   `IvError::Common(CommonError::InsufficientClustersForInference)`（`rank(Ŝ) ≤ g-1`
     ///   のためロバストWald（χ²）検定の`q×q`部分行列が構造的に特異になる）
-    /// - `cov_type=Hac`の`lags`が不正: `CommonError::InvalidHacLags`
+    /// - `cov_type=Hac`の`bandwidth`が不正: `CommonError::InvalidHacBandwidth`・`HacBandwidthNotInteger`
     pub fn fit(
         input: IvInput,
         gmm_type: GmmType,
@@ -396,11 +397,12 @@ impl IvEstimate for GmmEstimator {
         &self.cov_type
     }
 
-    /// 実際に使われたHACラグ数。`cov_type=Hac`または`weight_type=Hac`のいずれかが該当する
-    /// ときに`Some`（明示指定値、または未指定時に経験則で自動計算した値）、どちらも
-    /// 該当しなければ`None`。両方がHacで`lags`が異なる場合は`cov_type`側の値。
-    fn hac_lags_used(&self) -> Option<usize> {
-        self.hac_lags_used
+    fn hac_kernel_used(&self) -> Option<HacKernel> {
+        self.hac_used.map(|(kernel, _)| kernel)
+    }
+
+    fn hac_bandwidth_used(&self) -> Option<f64> {
+        self.hac_used.map(|(_, bandwidth)| bandwidth)
     }
 
     fn n_clusters(&self) -> Option<usize> {

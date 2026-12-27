@@ -2,8 +2,8 @@
 
 use super::{assert_matrix_close, single_regressor_case};
 use crate::shared::covariance::{
-    ALL_LAGS_TILE_ROWS, HcVariant, default_hac_lags, hac_cov_params, hac_meat, hc_cov_params,
-    kernel_meat, resolve_hac_lags, time_ordering,
+    ALL_LAGS_TILE_ROWS, HcVariant, ResolvedHac, default_hac_lags, hac_cov_params, hc_cov_params,
+    kernel_meat, resolve_hac_bandwidth, symmetric_toeplitz_product, time_ordering,
 };
 use crate::shared::error::CommonError;
 use crate::shared::kernel::HacKernel;
@@ -79,48 +79,121 @@ fn default_hac_lags_follows_the_floor_4_m_over_100_to_2_9_rule() {
 }
 
 #[test]
-fn resolve_hac_lags_accepts_explicit_lags_in_zero_to_n_minus_one() {
-    assert_eq!(resolve_hac_lags(Some(0), 5), Ok(0));
-    assert_eq!(resolve_hac_lags(Some(4), 5), Ok(4));
-}
-
-#[test]
-fn resolve_hac_lags_uses_the_default_rule_when_lags_is_none() {
-    assert_eq!(resolve_hac_lags(None, 100), Ok(4));
-}
-
-#[test]
-fn resolve_hac_lags_rejects_negative_and_n_or_larger_lags() {
+fn resolve_hac_bandwidth_accepts_values_in_zero_to_n_minus_one() {
+    for kernel in [
+        HacKernel::Bartlett,
+        HacKernel::Parzen,
+        HacKernel::QuadraticSpectral,
+    ] {
+        for bandwidth in [0.0, 4.0] {
+            assert_eq!(
+                resolve_hac_bandwidth(kernel, Some(bandwidth), 5),
+                Ok(bandwidth)
+            );
+        }
+        // `-0.0`は符号を残さない。
+        let zero = resolve_hac_bandwidth(kernel, Some(-0.0), 5).unwrap();
+        assert!(zero.is_sign_positive(), "{kernel:?}");
+    }
     assert_eq!(
-        resolve_hac_lags(Some(-1), 5),
-        Err(CommonError::InvalidHacLags { hac_lags: -1, n: 5 })
-    );
-    assert_eq!(
-        resolve_hac_lags(Some(5), 5),
-        Err(CommonError::InvalidHacLags { hac_lags: 5, n: 5 })
+        resolve_hac_bandwidth(HacKernel::QuadraticSpectral, Some(2.5), 5),
+        Ok(2.5)
     );
 }
 
 #[test]
-fn hac_with_zero_lags_equals_the_hc0_covariance() {
+fn resolve_hac_bandwidth_uses_the_default_rule_when_none_whatever_the_kernel() {
+    for kernel in [
+        HacKernel::Bartlett,
+        HacKernel::Parzen,
+        HacKernel::QuadraticSpectral,
+    ] {
+        assert_eq!(resolve_hac_bandwidth(kernel, None, 100), Ok(4.0));
+    }
+}
+
+#[test]
+fn resolve_hac_bandwidth_rejects_values_outside_the_range() {
+    for bandwidth in [-1.0, 5.0, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(
+            resolve_hac_bandwidth(HacKernel::Bartlett, Some(bandwidth), 5),
+            Err(CommonError::InvalidHacBandwidth { bandwidth, n: 5 })
+        );
+    }
+    assert!(matches!(
+        resolve_hac_bandwidth(HacKernel::Parzen, Some(f64::NAN), 5),
+        Err(CommonError::InvalidHacBandwidth { .. })
+    ));
+}
+
+#[test]
+fn resolve_hac_bandwidth_rejects_a_fraction_except_for_quadratic_spectral() {
+    for kernel in [HacKernel::Bartlett, HacKernel::Parzen] {
+        // 範囲外でも、非整数であることを先に報告する。
+        for bandwidth in [2.5, 7.5] {
+            assert_eq!(
+                resolve_hac_bandwidth(kernel, Some(bandwidth), 5),
+                Err(CommonError::HacBandwidthNotInteger { bandwidth })
+            );
+        }
+    }
+}
+
+/// `T x`（`T[t,s] = w(|t−s|)`、対角は0）を定義どおりに足した値と照合する。タイルの境界と端数を通る行数を含む。
+#[test]
+fn symmetric_toeplitz_product_matches_the_direct_sum() {
+    let weight = |lag: usize| HacKernel::QuadraticSpectral.weight(lag, 7.5);
+    for n in [
+        1,
+        2,
+        ALL_LAGS_TILE_ROWS - 1,
+        ALL_LAGS_TILE_ROWS,
+        ALL_LAGS_TILE_ROWS + 1,
+        2 * ALL_LAGS_TILE_ROWS + 37,
+    ] {
+        let x = Mat::from_fn(n, 3, |i, j| ((i * 31 + j * 17) % 23) as f64 / 7.0 - 1.5);
+        let product = symmetric_toeplitz_product(&x, weight);
+        for t in 0..n {
+            for j in 0..3 {
+                let expected: f64 = (0..n)
+                    .filter(|&s| s != t)
+                    .map(|s| weight(t.abs_diff(s)) * x.get(s, j))
+                    .sum();
+                assert!(
+                    (product.get(t, j) - expected).abs() <= 1e-11 * expected.abs().max(1.0),
+                    "n={n} ({t},{j}): {} vs {expected}",
+                    product.get(t, j)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn hac_with_zero_bandwidth_equals_the_hc0_covariance() {
     let (x, residuals, xtx_inv) = single_regressor_case();
     let order = time_ordering(&[0.0, 1.0, 2.0], 3);
 
-    let hac = hac_cov_params(&x, &residuals, &xtx_inv, 0, &order);
+    let settings = ResolvedHac {
+        kernel: HacKernel::Bartlett,
+        bandwidth: 0.0,
+        order,
+    };
+    let hac = hac_cov_params(&x, &residuals, &xtx_inv, &settings);
     let hc0 = hc_cov_params(&x, &residuals, &xtx_inv, HcVariant::Hc0).unwrap();
 
     assert_matrix_close(&hac, &hc0, 1e-14);
 }
 
 #[test]
-fn hac_meat_adds_bartlett_weighted_autocovariances() {
+fn bartlett_meat_adds_weighted_autocovariances() {
     // 1変数・スコア s = [1, 2, 3]（時系列順）、lags=1: Ŝ₀ = 14、Ŝ₁ = s₂s₁ + s₃s₂ = 2 + 6 = 8、
     // w₁ = 1 - 1/2 = 0.5 → Ŝ = 14 + 0.5 × (8 + 8) = 22。
     let s = [1.0, 2.0, 3.0];
-    let meat = hac_meat(3, 1, 1, &[0, 1, 2], |i, _| s[i]);
+    let meat = kernel_meat(3, 1, HacKernel::Bartlett, 1.0, &[0, 1, 2], |i, _| s[i]);
     assert!((*meat.get(0, 0) - 22.0).abs() < 1e-12);
 
     // 並べ替え順を逆にしても、自己共分散は対称なため同じ値になる。
-    let reversed = hac_meat(3, 1, 1, &[2, 1, 0], |i, _| s[i]);
+    let reversed = kernel_meat(3, 1, HacKernel::Bartlett, 1.0, &[2, 1, 0], |i, _| s[i]);
     assert!((*reversed.get(0, 0) - 22.0).abs() < 1e-12);
 }

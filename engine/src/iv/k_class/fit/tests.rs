@@ -8,6 +8,7 @@
 use super::*;
 use crate::iv::common::IvEstimate;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 mod basic;
@@ -107,7 +108,8 @@ pub(super) fn all_cov_types() -> Vec<CovType> {
         CovType::Hc2,
         CovType::Hc3,
         CovType::Hac {
-            lags: Some(3),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(3.0),
             time_order: (0..N).rev().map(|i| i as f64).collect(),
         },
         CovType::Cluster {

@@ -294,7 +294,7 @@ def test_result_does_not_depend_on_any_cov_type(cov_type):
     df, x_cols = _synthetic("baseline")
     df = with_cluster_groups(with_row_time(df), 10)
     kwargs = {
-        "hac": {"hac_lags": 1, "hac_time": ROW_TIME},
+        "hac": {"hac_bandwidth": 1, "hac_time": ROW_TIME},
         "cluster": {"cluster": "cluster_group"},
     }.get(cov_type, {})
 

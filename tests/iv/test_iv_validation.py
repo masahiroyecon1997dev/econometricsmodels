@@ -555,7 +555,7 @@ def test_hac_time_with_tied_values_raises(
     どちらでも、時点の順序が定まらないまま行順にフォールバックしない。
     """
     df = iv_dataset.with_columns(time_expr.alias("t"))
-    options = IVOptions(hac_lags=2, hac_time="t", **options_kwargs)
+    options = IVOptions(hac_bandwidth=2, hac_time="t", **options_kwargs)
     with raises_error(
         ErrorCode.COLUMN_VALUES_TIED,
         column="t",
@@ -1021,29 +1021,99 @@ def test_invalid_confidence_level_raises(iv_dataset, confidence_level):
         our_fit(iv_dataset, options=options)
 
 
-@pytest.mark.parametrize("hac_lags", [-1, 500])  # 500 == iv_dataset の n_obs
-def test_invalid_hac_lags_raises(iv_dataset, hac_lags):
-    """`hac_lags`が`[0, n)`の範囲外の場合`ValidationError`。"""
-    options = IVOptions(cov_type="hac", hac_lags=hac_lags, hac_time=ROW_TIME)
+@pytest.mark.parametrize(
+    "hac_bandwidth", [-1, 500]
+)  # 500 == iv_dataset の n_obs
+def test_invalid_hac_bandwidth_raises(iv_dataset, hac_bandwidth):
+    """`hac_bandwidth`が`[0, n)`の範囲外の場合`ValidationError`。"""
+    options = IVOptions(
+        cov_type="hac", hac_bandwidth=hac_bandwidth, hac_time=ROW_TIME
+    )
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=hac_lags, n_obs=500, max=499
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=hac_bandwidth,
+        n_obs=500,
+        max=499,
     ):
         our_fit(iv_dataset, options=options)
 
 
-@pytest.mark.parametrize("hac_lags", [-1, 500])  # 500 == iv_dataset の n_obs
-def test_invalid_gmm_weight_hac_lags_raises(iv_dataset, hac_lags):
-    """`gmm_weight_type="hac"`の`hac_lags`が`[0, n)`の範囲外の場合も
-    `cov_type="hac"`と同じ`HAC_LAGS_OUT_OF_RANGE`の`ValidationError`。
+@pytest.mark.parametrize(
+    "hac_bandwidth", [-1, 500]
+)  # 500 == iv_dataset の n_obs
+def test_invalid_gmm_weight_hac_bandwidth_raises(iv_dataset, hac_bandwidth):
+    """`gmm_weight_type="hac"`の`hac_bandwidth`が`[0, n)`の範囲外の場合も
+    `cov_type="hac"`と同じ`HAC_BANDWIDTH_OUT_OF_RANGE`の`ValidationError`。
     """
     options = IVOptions(
         estimator="gmm",
         gmm_weight_type="hac",
-        hac_lags=hac_lags,
+        hac_bandwidth=hac_bandwidth,
         hac_time=ROW_TIME,
     )
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=hac_lags, n_obs=500, max=499
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=hac_bandwidth,
+        n_obs=500,
+        max=499,
+    ):
+        our_fit(iv_dataset, options=options)
+
+
+@pytest.mark.parametrize("hac_kernel", [None, "bartlett", "parzen"])
+def test_fractional_hac_bandwidth_is_rejected_except_for_qs(
+    iv_dataset, hac_kernel
+):
+    """非整数の`hac_bandwidth`は、重みを持つ最大のラグがバンド幅のBartlett・
+    Parzenでは`ValidationError`。
+    """
+    options = IVOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel=hac_kernel,
+        hac_time=ROW_TIME,
+    )
+    with raises_error(ErrorCode.HAC_BANDWIDTH_NOT_INTEGER, value=2.5):
+        our_fit(iv_dataset, options=options)
+
+
+def test_fractional_hac_bandwidth_is_accepted_by_qs(iv_dataset):
+    options = IVOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    assert our_fit(iv_dataset, options=options).hac_bandwidth_used == 2.5
+
+
+@pytest.mark.parametrize("hac_bandwidth", [-0.5, float("nan"), float("inf")])
+def test_qs_bandwidth_outside_the_range_raises(iv_dataset, hac_bandwidth):
+    """非整数を受けるQSでも、`[0, n - 1]`の外と非有限値は範囲外。"""
+    options = IVOptions(
+        cov_type="hac",
+        hac_bandwidth=hac_bandwidth,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    with raises_error(
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=approx_param(hac_bandwidth),
+        n_obs=500,
+        max=500 - 1,
+    ):
+        our_fit(iv_dataset, options=options)
+
+
+def test_unknown_hac_kernel_raises(iv_dataset):
+    options = IVOptions(
+        cov_type="hac", hac_kernel="newey_west", hac_time=ROW_TIME
+    )
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="hac_kernel",
+        value="newey_west",
+        allowed=["bartlett", "parzen", "qs"],
     ):
         our_fit(iv_dataset, options=options)
 
@@ -1173,12 +1243,18 @@ def test_gmm_option_unused_by_mode_raises(
             "cluster",
             _CLUSTER_CONDITION,
         ),
-        ({"cov_type": "cluster"}, "hac_lags", _HAC_CONDITION),
+        ({"cov_type": "cluster"}, "hac_bandwidth", _HAC_CONDITION),
+        ({"cov_type": "cluster"}, "hac_kernel", _HAC_CONDITION),
+        (
+            {"estimator": "gmm", "gmm_type": "one_step"},
+            "hac_kernel",
+            _HAC_CONDITION,
+        ),
         ({"cov_type": "cluster"}, "hac_time", _HAC_CONDITION),
         # gmm_type="one_step"はgmm_weight_typeを使わないため、hacも使われない
         (
             {"estimator": "gmm", "gmm_type": "one_step"},
-            "hac_lags",
+            "hac_bandwidth",
             _HAC_CONDITION,
         ),
         (
@@ -1191,10 +1267,10 @@ def test_gmm_option_unused_by_mode_raises(
 def test_cov_option_unused_by_mode_raises(
     iv_dataset, options_kwargs, option, condition
 ):
-    """`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`の
+    """`cluster`/`hac_bandwidth`/`hac_time`は`cov_type`と`gmm_weight_type`の
     どちらからも使われないときだけ`ValidationError`。
     """
-    value = 2 if option == "hac_lags" else "x1"
+    value = {"hac_bandwidth": 2, "hac_kernel": "qs"}.get(option, "x1")
     options = IVOptions(**options_kwargs, **{option: value})
     with raises_error(
         ErrorCode.OPTION_UNUSED, option=option, condition=condition
@@ -1249,7 +1325,7 @@ def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
         {
             "estimator": "GMM",
             "gmm_weight_type": "HAC",
-            "hac_lags": 2,
+            "hac_bandwidth": 2,
             "hac_time": "x1",
         },
         # gmm_type="iterated"は重みと反復オプションの全てを使う
@@ -1265,7 +1341,7 @@ def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
         {
             "estimator": "2sls",
             "cov_type": "HAC",
-            "hac_lags": 2,
+            "hac_bandwidth": 2,
             "hac_time": "x1",
         },
     ],
@@ -1331,7 +1407,7 @@ def test_hac_requires_hac_time(iv_dataset, options_kwargs, setting):
     `ValidationError`。`hac_time`は`cov_type`と`gmm_weight_type`で共用するが、
     どちらが要求しているかをメッセージで示す。
     """
-    options = IVOptions(hac_lags=2, **options_kwargs)
+    options = IVOptions(hac_bandwidth=2, **options_kwargs)
     with raises_error(ErrorCode.HAC_TIME_REQUIRED, setting=setting):
         our_fit(iv_dataset, options=options)
 

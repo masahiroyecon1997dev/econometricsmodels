@@ -23,6 +23,7 @@ import statsmodels.api as sm
 from _assertions import (
     assert_close,
     assert_hac_time_reorders_rows,
+    assert_option_case_insensitive,
     assert_same_estimates,
 )
 from _constants import DATA_DIR, WIDE_X
@@ -169,7 +170,7 @@ def test_cov_type_is_case_insensitive(unit_weight_dataset, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の
     綴りでも正規形と同一の推定結果になること（OLSの
     `test_ols_api.py::test_cov_type_is_case_insensitive`と同じ観点、共通化された
-    経路の検証）。HACは`hac_lags`省略時の自動計算式で確認する。
+    経路の検証）。HACは`hac_bandwidth`省略時の自動計算式で確認する。
     """
     df = with_row_time(unit_weight_dataset)
 
@@ -226,11 +227,11 @@ def test_include_intercept_false_omits_const(wide_dataset):
 
 
 def test_hac_auto_lags_runs_and_returns_finite_std_errors(unit_weight_dataset):
-    """`hac_lags`省略時（`None`、自動計算式）でもエラーなく動作すること
+    """`hac_bandwidth`省略時（`None`、自動計算式）でもエラーなく動作すること
     （OLSと同じ検証）。
     """
     df = with_row_time(unit_weight_dataset)
-    # hac_lags省略 = 自動計算
+    # hac_bandwidth省略 = 自動計算
     options = WLSOptions(cov_type="hac", hac_time=ROW_TIME)
     res = WLS(
         df, y="y", x=["x1", "x2"], weight="weight", options=options
@@ -239,6 +240,47 @@ def test_hac_auto_lags_runs_and_returns_finite_std_errors(unit_weight_dataset):
     assert res.cov_type == "hac"
     for se in res.std_errors.values():
         assert se > 0.0
+
+
+@pytest.mark.parametrize("spelling", CASE_SPELLINGS)
+@pytest.mark.parametrize("kernel", ["bartlett", "parzen", "qs"])
+def test_hac_kernel_is_case_insensitive(unit_weight_dataset, kernel, spelling):
+    def fit(label: str):
+        options = WLSOptions(
+            cov_type="hac", hac_time=ROW_TIME, hac_kernel=label
+        )
+        return WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        ).fit()
+
+    assert_option_case_insensitive(fit, "hac_kernel_used", kernel, spelling)
+
+
+def test_hac_kernel_defaults_to_bartlett_and_is_none_unless_hac(
+    unit_weight_dataset,
+):
+    def fit(cov_type: str, kernel: str | None = None):
+        options = WLSOptions(
+            cov_type=cov_type,
+            hac_time=ROW_TIME if cov_type == "hac" else None,
+            hac_kernel=kernel,
+        )
+        return WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        ).fit()
+
+    default = fit("hac")
+    assert default.hac_kernel_used == "bartlett"
+    assert_same_estimates(default, fit("hac", "bartlett"))
+    assert fit("hc1").hac_kernel_used is None
 
 
 def test_hac_time_reorders_rows_before_computing_lags():
@@ -250,7 +292,9 @@ def test_hac_time_reorders_rows_before_computing_lags():
     shuffled_df = reorder_rows(ordered_df, HAC_REORDER_ORDER)
 
     def fit_std_errors(df: pl.DataFrame, hac_time: str) -> dict[str, float]:
-        options = WLSOptions(cov_type="hac", hac_lags=1, hac_time=hac_time)
+        options = WLSOptions(
+            cov_type="hac", hac_bandwidth=1, hac_time=hac_time
+        )
         return (
             WLS(df, y="y", x=["x1"], weight="weight", options=options)
             .fit()
@@ -724,7 +768,11 @@ def test_augment_confidence_interval_hac_matches_statsmodels(
     design = sm_design(df, WIDE_X)
     sm_res = sm.WLS(
         df["y"].to_numpy(), design, weights=df["weight"].to_numpy()
-    ).fit(cov_type="HAC", cov_kwds={"maxlags": res.hac_lags_used}, use_t=True)
+    ).fit(
+        cov_type="HAC",
+        cov_kwds={"maxlags": int(res.hac_bandwidth_used)},
+        use_t=True,
+    )
 
     _assert_confidence_interval_matches(
         res.augment(interval="confidence"),
@@ -926,12 +974,12 @@ def test_weight_one_matches_ols_predict(unit_weight_dataset):
         assert wls_val == ols_val
 
 
-# ── HACの実使用ラグ数（hac_lags_used） ────────────────────────────────
+# ── HACの実使用値（hac_bandwidth_used） ────────────────────────────────
 
 
 @pytest.mark.parametrize("n", HAC_AUTO_LAG_SAMPLE_SIZES)
-def test_hac_lags_used_matches_python_auto_lag_formula(n):
-    """`hac_lags`省略時の`hac_lags_used`が、Python側の独立実装
+def test_hac_bandwidth_used_matches_python_auto_lag_formula(n):
+    """`hac_bandwidth`省略時の`hac_bandwidth_used`が、Python側の独立実装
     （`benchmark.common.hac_auto_lag`）と複数の標本サイズで一致すること。
     """
     options = WLSOptions(cov_type="hac", hac_time=ROW_TIME)
@@ -942,13 +990,13 @@ def test_hac_lags_used_matches_python_auto_lag_formula(n):
         weight="weight",
         options=options,
     ).fit()
-    assert res.hac_lags_used == hac_auto_lag(n)
+    assert res.hac_bandwidth_used == hac_auto_lag(n)
 
 
-def test_hac_lags_used_echoes_explicit_hac_lags_and_is_none_unless_hac():
+def test_hac_bandwidth_used_echoes_explicit_hac_bandwidth_and_is_none_unless_hac():
     df = hac_lag_frame(50)
     kwargs = {"y": "y", "x": ["x1", "x2"], "weight": "weight"}
-    hac = WLSOptions(cov_type="hac", hac_lags=3, hac_time=ROW_TIME)
-    assert WLS(df, options=hac, **kwargs).fit().hac_lags_used == 3
+    hac = WLSOptions(cov_type="hac", hac_bandwidth=3, hac_time=ROW_TIME)
+    assert WLS(df, options=hac, **kwargs).fit().hac_bandwidth_used == 3
     hc1 = WLSOptions(cov_type="hc1")
-    assert WLS(df, options=hc1, **kwargs).fit().hac_lags_used is None
+    assert WLS(df, options=hc1, **kwargs).fit().hac_bandwidth_used is None

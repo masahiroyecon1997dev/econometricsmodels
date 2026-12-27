@@ -73,7 +73,7 @@ impl WlsEstimator {
     /// # Errors
     /// `OlsInput::from_columns_weighted`・`OlsEstimator::fit`が返しうるエラーをそのまま返す
     /// （次元不一致・非正の重み・観測数不足・特異行列・信頼水準の範囲外・クラスター数不足・
-    /// `hac_lags`の範囲外等）。
+    /// `hac_bandwidth`の範囲外等）。
     pub fn fit(
         input: WlsInput<'_>,
         cov_type: CovType,

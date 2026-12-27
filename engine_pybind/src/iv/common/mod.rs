@@ -24,10 +24,10 @@
 //! 保持する。各結果は`fit`が`retain_source`で、`IVResult`と同じ`fit()`に渡されたDataFrameへの
 //! 参照を持つ。`first_stage()`は`clone_ref`で複製して返すだけで、pickleでは各結果がそのまま状態に入る。
 //!
-//! ## GMMの`gmm_weight_type`（`IVOptions.gmm_weight_type`/`cluster`/`hac_lags`/`hac_time`）
+//! ## GMMの`gmm_weight_type`（`IVOptions.gmm_weight_type`/`cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`）
 //!
 //! `gmm_weight_type`は`cov_type`とは独立の軸（点推定に使う重み行列の選択、`engine::iv::gmm`の
-//! モジュールdocコメント参照）だが、`cluster`/`hac_lags`/`hac_time`は`cov_type`と
+//! モジュールdocコメント参照）だが、`cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`は`cov_type`と
 //! 共用する（`IVOptions`に別フィールドを増やさない設計、`resolve_weight_type`参照）。
 //! `gmm_weight_type`と`cov_type`が異なる場合でも同じ列を共用する。
 //!

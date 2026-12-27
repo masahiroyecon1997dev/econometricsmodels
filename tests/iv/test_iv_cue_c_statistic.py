@@ -225,7 +225,7 @@ def _options(weight: str) -> IVOptions:
         kwargs["cluster"] = _CLUSTER
     if weight == "hac":
         kwargs["hac_time"] = ROW_TIME
-        kwargs["hac_lags"] = _LAGS
+        kwargs["hac_bandwidth"] = _LAGS
     return IVOptions(
         estimator="gmm", gmm_type="cue", gmm_weight_type=weight, **kwargs
     )

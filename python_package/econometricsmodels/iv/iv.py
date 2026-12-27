@@ -845,7 +845,8 @@ class IVResults:
                 example because the instruments are collinear, or because
                 there are fewer clusters than the columns of the full
                 instrument set (the exogenous regressors, the tested
-                endogenous variables and all excluded instruments). Unlike
+                endogenous variables and all excluded instruments), or
+                only as many with `gmm_type="cue"`. Unlike
                 `fit()`, which rejects too few clusters for the cluster
                 weight of GMM (`gmm_weight_type="cluster"`) with a
                 `ValidationError`, the diagnostic can only detect this

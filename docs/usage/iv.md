@@ -230,7 +230,7 @@ The statistic is computed by two-step GMM, also for a model fitted with `gmm_typ
 
 **Errors.**
 
-- If no statistic can be computed for your data, the method raises a `ComputationError`. A cluster weight needs at least as many clusters as there are columns in the model with the tested moment conditions (the exogenous regressors, the tested endogenous variables and all excluded instruments), which can be more than the fit needed.
+- If no statistic can be computed for your data, the method raises a `ComputationError`. A cluster weight needs at least as many clusters as there are columns in the model with the tested moment conditions (the exogenous regressors, the tested endogenous variables and all excluded instruments), and more than that with `gmm_type="cue"`. This can be more than the fit needed.
 - A `ValidationError` is raised when neither list is given, when a list is empty or repeats a name, when a name is not an `x_endog` variable or an excluded instrument, or when the test would leave the model unidentified. A value that is not a list of strings raises a `TypeError`.
 
 The definition is in [Definitions: IV](../methods/iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat).

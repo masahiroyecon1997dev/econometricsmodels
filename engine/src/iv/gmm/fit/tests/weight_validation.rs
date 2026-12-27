@@ -1,6 +1,6 @@
 //! 入力検証・エラー返却・クラスター数の境界（受理する側を含む）のテスト。
 
-use super::fit_cluster_weighted;
+use super::{fit_cluster_weighted, fit_cluster_weighted_with};
 use crate::iv::common::IvError;
 use crate::iv::common::IvInput;
 use crate::iv::gmm::GmmEstimator;
@@ -117,6 +117,37 @@ fn fit_returns_insufficient_clusters_for_weight_matrix_when_just_identified_and_
             min_clusters: 3
         })
     );
+}
+
+/// 反復・CUEは、過剰識別（l=3）で`G == l`も弾く（`two_step`は受理する）。`M`（G×l）が正方で正則だと
+/// `J = G`が係数に依らないため。`G = l + 1`は受理し、`J`は`G`より小さい。
+#[test]
+fn fit_requires_one_more_cluster_than_instruments_for_iterated_and_cue() {
+    let iterated = |weight| GmmType::Iterated {
+        weight,
+        max_iter: 100,
+        tol: 1e-6,
+    };
+    let cue = |weight| GmmType::Cue {
+        weight,
+        max_iter: 100,
+        tol: 1e-6,
+    };
+    assert!(fit_cluster_weighted(2, 3).is_ok());
+    for gmm_type in [iterated, cue] {
+        assert_eq!(
+            fit_cluster_weighted_with(2, 3, gmm_type).unwrap_err(),
+            IvError::Common(CommonError::InsufficientClustersForWeightMatrix {
+                g: 3,
+                l: 3,
+                min_clusters: 4
+            })
+        );
+        let fitted = fit_cluster_weighted_with(2, 4, gmm_type).unwrap();
+        assert!(fitted.converged());
+        let j = fitted.hansen_j_statistic().unwrap();
+        assert!(j < 4.0 - 1e-6, "{j}");
+    }
 }
 
 /// クラスター頑健版でグループ列未指定なら`MissingClusterColumn`。

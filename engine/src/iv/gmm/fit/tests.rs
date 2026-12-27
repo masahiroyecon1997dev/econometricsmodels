@@ -40,6 +40,15 @@ pub(super) fn fit_cluster_weighted(
     n_instruments: usize,
     g: usize,
 ) -> Result<GmmEstimator, IvError> {
+    fit_cluster_weighted_with(n_instruments, g, |weight| GmmType::TwoStep { weight })
+}
+
+/// [`fit_cluster_weighted`]を、重みから作る任意の`gmm_type`で行う。
+pub(super) fn fit_cluster_weighted_with(
+    n_instruments: usize,
+    g: usize,
+    gmm_type: impl FnOnce(WeightType) -> GmmType,
+) -> Result<GmmEstimator, IvError> {
     let (y, x_endog, z1, z2) = heteroskedastic_test_columns();
     let n = y.len();
     let groups: Vec<String> = (0..n).map(|i| format!("g{}", i % g)).collect();
@@ -62,11 +71,9 @@ pub(super) fn fit_cluster_weighted(
     .unwrap();
     GmmEstimator::fit(
         input,
-        GmmType::TwoStep {
-            weight: WeightType::Cluster {
-                groups: Some(GroupCodes::from_labels_without_keys(&groups)),
-            },
-        },
+        gmm_type(WeightType::Cluster {
+            groups: Some(GroupCodes::from_labels_without_keys(&groups)),
+        }),
         true,
         CovType::Classical,
         0.95,

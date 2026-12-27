@@ -498,6 +498,19 @@ def test_cluster_boundary_needs_as_many_clusters_as_moment_conditions(
     )
 
 
+def test_cue_needs_more_clusters_than_moment_conditions(frame) -> None:
+    # Z_fullは7列。CUEは`J_e`がクラスター数と列数が同じだと係数に依らないので、8クラスター以上が要る
+    # （`fit()`は`l = 6`で7クラスターから通る。linearmodelsはC統計量のCUE版を持たない）。
+    exact = frame.with_columns((pl.int_range(pl.len()) % 7).alias(_CLUSTER))
+    more = frame.with_columns((pl.int_range(pl.len()) % 8).alias(_CLUSTER))
+    cue = {"estimator": "gmm", "setting": "cluster", "gmm_type": "cue"}
+    res_exact = _fit(exact, _ONE, **cue)
+    with raises_error("C_STATISTIC_UNDEFINED"):
+        res_exact.c_stat(variables=["endog1"])
+    result = _fit(more, _ONE, **cue).c_stat(variables=["endog1"])
+    assert result.j_with_tested < 8.0 - 1e-6
+
+
 @pytest.mark.parametrize("estimator", ["gmm", "2sls"])
 def test_unbalanced_clusters_match_the_rebuilt_reference(
     frame, estimator

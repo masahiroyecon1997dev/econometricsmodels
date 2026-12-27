@@ -28,7 +28,7 @@ use crate::panel::fe_iv::common::{FeIvInput, RoleColumns};
 use crate::panel::fe_iv::gmm::{FeGmmType, FeWeightType, fe_gmm_c_statistic};
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::error_catalog::ErrorCode;
-use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget};
+use crate::shared::gmm_c_statistic::{CStatistic, CStatisticTarget, CueSettings};
 use crate::shared::gmm_weight::WeightType;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
@@ -529,6 +529,43 @@ fn too_few_clusters_for_the_full_instrument_set_are_undefined() {
                 )
                 .is_ok()
             );
+        },
+    );
+}
+
+/// CUE版は、クラスター数が`Z_full`の列数と同じでも未定義（`J_e`が係数に依らずその数になる）。
+#[test]
+fn the_cue_version_needs_one_more_cluster_than_the_full_instrument_set() {
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "the_cue_version_needs_one_more_cluster_than_the_full_instrument_set",
+        || {
+            // `Z_full`は5列。
+            let input = input_spec(&all_rows(), &[entity_labels()], 1, 1, 3);
+            let run = |count: usize, cue: Option<CueSettings>| {
+                let labels: Vec<String> = (0..40).map(|r| format!("g{}", r % count)).collect();
+                fe_gmm_c_statistic(
+                    &input,
+                    FeEffects::OneWay,
+                    &FeAbsorption::default(),
+                    &target(&[0], &[]),
+                    &FeWeightType::Cluster {
+                        groups: GroupCodes::from_labels_without_keys(&labels),
+                    },
+                    cue,
+                )
+            };
+            let cue = Some(CueSettings {
+                max_iter: 100,
+                tol: 1e-6,
+            });
+            assert!(run(5, None).is_ok());
+            assert_eq!(
+                run(5, cue).unwrap_err(),
+                PanelError::Common(CommonError::CStatisticUndefined)
+            );
+            let result = run(6, cue).unwrap();
+            assert!(result.j_with_tested < 6.0 - 1e-6, "{result:?}");
         },
     );
 }

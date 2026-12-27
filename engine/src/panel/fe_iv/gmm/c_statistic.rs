@@ -39,7 +39,7 @@ use crate::shared::gmm_c_statistic::{
 ///   within変換の前に行う。
 /// - `CommonError::CStatisticNothingToTest`・`CStatisticTooManyTestedInstruments`（変換の前）・
 ///   `CStatisticUndefined`（`shared::gmm_c_statistic::gmm_c_statistic`と同じ。クラスター数が`Z_full`の
-///   列数に足りない場合を含む）
+///   列数に足りない（`cue`が`Some`なら列数以下の）場合を含む）
 /// - `weight`の`Cluster`の列の長さが観測数と違うとき`CommonError::ClusterDimensionMismatch`等
 /// - `target`の添字が範囲外・重複なら`CommonError::Internal`（呼び出し側の誤り）
 pub fn fe_gmm_c_statistic(

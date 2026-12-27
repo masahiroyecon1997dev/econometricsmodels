@@ -899,8 +899,9 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
     （`docs/spec/iv-spec.md`3.1節参照）。
     `G=2 < l=3`（`x_exog=[]`・`instruments=["z1","z2"]`で`l=const+z1+z2=3`、過剰識別）
     だと`S`が構造的に特異になるため、`fit()`冒頭で`ValidationError`
-    （`IvError::InsufficientClustersForWeightMatrix`）として弾く。`gmm_type="one_step"`
-    は`gmm_weight_type`を使わないため検証しない。
+    （`IvError::InsufficientClustersForWeightMatrix`）として弾く。下限は`two_step`が`l`、
+    `iterated`・`cue`が`l + 1`。`gmm_type="one_step"`は`gmm_weight_type`を使わないため
+    検証しない。
     """
     n = iv_dataset.height
     df = iv_dataset.with_columns(
@@ -917,7 +918,7 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         ErrorCode.GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL,
         n_clusters=2,
         n_instruments=3,
-        min_clusters=3,
+        min_clusters=3 if gmm_type == "two_step" else 4,
     ):
         IV(
             df,
@@ -942,6 +943,11 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         ("iterated", ["z1"], 3, 2, "ok"),
         ("cue", ["z1"], 2, 2, "raises"),
         ("cue", ["z1"], 3, 2, "ok"),
+        # 過剰識別の反復・CUEはG=lも弾き、G=l+1は受理する。
+        ("iterated", ["z1", "z2"], 3, 3, "raises"),
+        ("cue", ["z1", "z2"], 3, 3, "raises"),
+        ("iterated", ["z1", "z2"], 4, 3, "ok"),
+        ("cue", ["z1", "z2"], 4, 3, "ok"),
     ],
     ids=[
         "over_identified_g_equals_l-two_step",
@@ -951,6 +957,10 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         "just_identified_g_exceeds_l-iterated",
         "just_identified_g_equals_l-cue",
         "just_identified_g_exceeds_l-cue",
+        "over_identified_g_equals_l-iterated",
+        "over_identified_g_equals_l-cue",
+        "over_identified_g_exceeds_l-iterated",
+        "over_identified_g_exceeds_l-cue",
     ],
 )
 def test_gmm_cluster_weight_type_cluster_count_boundaries(
@@ -962,10 +972,8 @@ def test_gmm_cluster_weight_type_cluster_count_boundaries(
     `docs/spec/iv-spec.md`3.1節参照）。
     `cov_type="classical"`のため、この検証だけが効く。
 
-    過剰識別でG=lちょうどは`two_step`のみ確認する。`iterated`では、重みを残差から
-    作り直すたびにJ統計量が常にl（`S`が`G×G`の正方行列`ĜĜ'`になり
-    `Ĝ'S⁻¹Ĝ=I`）となって目的関数が平坦になり、反復推定が退化して
-    `ComputationError`になる。
+    過剰識別でG=lちょうどは`two_step`だけが受理する。`iterated`・`cue`は、クラスターごとの
+    モーメントの行列`M`が正方なので`J = 1'M(M'M)⁻¹M'1 = G`が係数に依らず退化する。
     """
     df = with_cluster_groups(iv_dataset, n_groups)
     options = IVOptions(
@@ -987,7 +995,7 @@ def test_gmm_cluster_weight_type_cluster_count_boundaries(
         ).fit()
 
     if outcome == "raises":
-        # 丁度識別（`instruments`が1つ）は`l + 1`、過剰識別は`l`が下限。
+        # ここで失敗するのは丁度識別か反復・CUEで、どれも下限は`l + 1`。
         with raises_error(
             ErrorCode.GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL,
             n_clusters=n_groups,

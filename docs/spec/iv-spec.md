@@ -229,8 +229,16 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   特異になる問題は別軸**（`cov_type=Cluster`の`G<=q`とは対象・閾値が異なる）。
   過剰識別（`l>k`）は`G<l`、丁度識別（`l==k`）は`G<=l`（`Z'ê=0`により`rank(S)≤G-1`）で
   `CommonError::InsufficientClustersForWeightMatrix`＝`ValidationError`。`fit()`冒頭で
-  `gmm_type="two_step"`/`"iterated"`のとき検証する（`"one_step"`は`gmm_weight_type`を
+  `gmm_type="two_step"`/`"iterated"`/`"cue"`のとき検証する（`"one_step"`は`gmm_weight_type`を
   使わないため検証しない）。悪条件の`ComputationError`はbackstopとして残る。
+- **過剰識別でも`"iterated"`・`"cue"`は`G == l`を弾く（下限`l+1`）**: `M`（クラスターごとのモーメントの和、`G×l`）が
+  正方で正則だと`m'S⁻¹m = 1'M(M'M)⁻¹M'1 = G`が係数にもデータにも依らない。`cue`は目的関数が定数になり、開始点
+  （2段階の推定値）を収束として返す。`iterated`は多くの場合`S`が特異になる係数へ向かって進み、収束判定を満たしても
+  報告されるHansen Jが推定値で作り直した値（`G`）と一致しない（`l=3`・`G=3`の200個の乱数データで185件）。
+  linearmodelsは`IVGMMCUE`を同じ下限で弾くが、反復GMMは弾かない（本実装は意図して弾く）。`two_step`は`S`が固定で
+  `J`が係数に依るので下限は`l`のまま。モーメントの行が全て0のクラスター（固定効果つきで、個体内で操作変数が
+  変化せず外生変数も無い個体）があると`G > l`でも同じ退化が起きるが、検査しない（起きる条件が狭く、丸め誤差の
+  ため0の行の判定に閾値が要る）。
 - **GMMの重み行列`S`には小標本補正を入れない**: `β̂(W)`は`S`の正のスカラー倍で変わらない（`W=S⁻¹`が分子・分母で
   相殺する）ので、HC1の`n/(n-k)`やクラスターの`(G/(G-1))((n-1)/(n-k))`のような一様な補正は意味を持たない
   （`gmm_point_estimate_is_invariant_to_positive_scaling_of_s`）。HC2/HC3のレバレッジ補正は成分ごとに違うので、この
@@ -669,7 +677,7 @@ error.rs`）:
 | `Common(CommonError)`（`InvalidHacLags`を含む） | `CommonError`と同じ | `CommonError`と同じ |
 | `InsufficientInstruments` | `INSUFFICIENT_INSTRUMENTS` | `ValidationError` |
 | `InsufficientObservationsForFirstStage` | `INSUFFICIENT_OBSERVATIONS_FOR_FIRST_STAGE` | `ValidationError` |
-| `InsufficientClustersForWeightMatrix` | `GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`min_clusters`は丁度識別で`l+1`、過剰識別で`l`） | `ValidationError` |
+| `InsufficientClustersForWeightMatrix` | `GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`min_clusters`は丁度識別と`iterated`・`cue`で`l+1`、過剰識別の`two_step`で`l`） | `ValidationError` |
 | `InvalidGmmMaxIter` / `InvalidGmmTol` | `GMM_MAX_ITER_OUT_OF_RANGE` / `TOLERANCE_NOT_POSITIVE_FINITE` | `ValidationError` |
 | `GmmNonConvergence` | `NOT_CONVERGED`（`iter_option="gmm_max_iter"`。`MleError::NonConvergence`と同じ分類: パラメータの不正ではなく計算過程で発覚した問題） | `ComputationError` |
 | `FirstStageFailed` / `SecondStageFailed` / `HausmanRegressionFailed` | 内部の`LeastSquaresError`の`code`に`stage`（`FIRST_STAGE`・`SECOND_STAGE`・`WU_HAUSMAN_REGRESSION`）を付ける（`stage`を付けてよい`code`のみ） | `code`のクラスで決まる |
@@ -698,6 +706,8 @@ error.rs`）:
   重みの決め方（`two_sls/overid.rs`）は同じ対応（`Hc0`〜`Hc3`→素のロバスト）。
 - **クラスターは`G < l_full`（`Z_full`の列数）を構造的な特異として未定義**にする（`S_e`のランクは`G`以下。`Z_full`は常に過剰識別）。linearmodelsも、クラスター数が足りないと無効な統計量（`InvalidTestStatistic`）を返す（`G=6`・`l_full=7`で確認）。
   検定する変数が増えるほど`l_full`が増えるので、`fit()`が通るクラスター数でも未定義になりうる。
+  `gmm_type="cue"`のC統計量は`G == l_full`も未定義にする（`J_e`が係数に依らず`G`になる。3.1節と同じ退化）。
+  `Z_c`は`Z_full`より列が少ないので追加の検査は要らない。
 - **定義できないときはエラー**: `C_STATISTIC_UNDEFINED`（`ComputationError`。操作変数の共線・初期推定の完全フィット・`S_e`のランク落ち）と、`C_STATISTIC_NOTHING_TO_TEST`（`ValidationError`）。
   外した後の除外操作変数が内生変数より少ないときは`C_STATISTIC_TOO_MANY_TESTED_INSTRUMENTS`（`ValidationError`。既存の`INSUFFICIENT_INSTRUMENTS`は文面と`hint`が「操作変数を足す」で、検定する操作変数を減らす案内にならない）。`target`の添字の誤りは`INTERNAL_ERROR`（呼び出し側の責務）。
 - `Z_c`が丁度識別なら`J_c`は厳密に0を返す（推定しない）。

@@ -138,7 +138,7 @@ Tobitは`DenseSimplex`のまま。
 - 分離検出は、engineの単体テストで制約生成の判定を全行を一度に解いた判定と照合する
   （`separation/multinomial.rs`の`matches_solving_with_all_rows_at_once`）。
 
-性能比較は未作成。
+性能比較は`docs/performance/multinomial_logit.md`。
 
 ## 4. 未実装
 

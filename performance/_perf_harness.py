@@ -342,6 +342,11 @@ class PerfAdapter:
             全て。リファレンス実装が持たない method（REの2-wayは linearmodels に
             無い）を engine 単独にするために使う。キーは `extra_methods` の値で、
             値は `libraries` の部分集合であること。
+        method_sizes: method 軸で、method ごとに計測点の `(n, k)` を上書きする
+            `{method: (n, k)}`。ここに無い method は n=n_sweep[-1]・
+            k=n_sweep_fixed_k。代表点と違う大きさでないと現れないコストがある
+            手法で使う（多項ロジットの係数が多いときの分離検出）。キーは
+            `extra_methods` の値であること。
         k_sweep_libraries: k 軸スイープでのみ使うライブラリの部分集合。`None`
             なら `libraries` をそのまま使う。リファレンス実装が k を増やすと
             計測不能になる手法で、k 軸だけ engine 単独に絞るために使う。n 軸・
@@ -400,6 +405,7 @@ class PerfAdapter:
     k_sweep: Sequence[int] = (5, 20)
     k_sweep_fixed_n: int = 10_000
     method_libraries: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    method_sizes: Mapping[str, tuple[int, int]] = field(default_factory=dict)
     k_sweep_libraries: Sequence[str] | None = None
     cluster: str | None = None
     weight_col: str | None = None
@@ -437,6 +443,12 @@ class PerfAdapter:
                     f"{self.method}: method_libraries[{method!r}] "
                     f"{sorted(libraries)} are not in the adapter's libraries"
                 )
+        unknown_sizes = set(self.method_sizes) - set(self.extra_methods)
+        if unknown_sizes:
+            raise ValueError(
+                f"{self.method}: method_sizes keys {sorted(unknown_sizes)} "
+                "are not in extra_methods"
+            )
         n_axis_ns = {*self.n_sweep, *self.n_sweep_engine_only}
         for method, n in self.max_n_iter:
             if method != self.default_method or n not in n_axis_ns:
@@ -768,17 +780,23 @@ def _cov_axis_cases(
 def _method_points(adapter: PerfAdapter) -> list[MeasurePoint]:
     """method 軸の計測点（`adapter.extra_methods` を代表点1つで）。
 
-    既定の標準誤差・k=n_sweep_fixed_k・n=n_sweep[-1] の1点で、
-    追加 method（bfgs/lbfgs、gmm 等）× ライブラリを回す。`default_method` は
-    n/k スイープに含まれるため対象外。`extra_methods` が空なら点は無い。
+    既定の標準誤差で、追加 method（bfgs/lbfgs、gmm 等）× ライブラリを回す。
+    大きさは k=n_sweep_fixed_k・n=n_sweep[-1] の1点で、`method_sizes` にある
+    method はその `(n, k)` で測る。`default_method` は n/k スイープに含まれる
+    ため対象外。`extra_methods` が空なら点は無い。
     """
     if not adapter.extra_methods:
         return []
     case = _default_case(adapter)
-    n = adapter.n_sweep[-1]
-    k = adapter.n_sweep_fixed_k
+    representative = (adapter.n_sweep[-1], adapter.n_sweep_fixed_k)
     return [
-        MeasurePoint("method", n, k, case, library, method)
+        MeasurePoint(
+            "method",
+            *adapter.method_sizes.get(method, representative),
+            case,
+            library,
+            method,
+        )
         for method in adapter.extra_methods
         for library in _case_libraries(
             adapter, case, only=adapter.method_libraries.get(method)
@@ -898,6 +916,9 @@ def build_report(
             "method_sweep_n": (
                 adapter.n_sweep[-1] if adapter.extra_methods else None
             ),
+            "method_sizes": {
+                m: list(size) for m, size in adapter.method_sizes.items()
+            },
             "repeats": repeats,
             "seed": seed,
         },
@@ -1082,7 +1103,8 @@ def _apply_overrides(
 
     ローカルで一部の点だけを素早く回すための上書き。`--n-sweep` を指定すると
     n 軸全体を上書きするため `n_sweep_engine_only` と、n 軸の点に紐づく
-    `max_n_iter` も空にする（上限の検査は無効になる）。
+    `max_n_iter` も空にする（上限の検査は無効になる）。`method_sizes` の点は
+    上書きしない。
     """
     axes = _csv(args.axes) if args.axes else list(AXES)
     for axis in axes:

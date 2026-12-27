@@ -221,26 +221,39 @@ def _render_cov_section(
     return lines
 
 
+def method_size_cells(rows: list[dict], method: str) -> list[str]:
+    """method 軸の表の n・k の列（その method の計測行の値）。"""
+    row = next(r for r in rows if r["method"] == method)
+    return [f"{row['n']:,}", str(row["k"])]
+
+
 def _render_method_section(
     method_results: list[dict], libraries: list[str], meta: dict
 ) -> list[str]:
     """method軸（bfgs/lbfgs、gmm 等を代表点で計測）のセクションを組み立てる。
 
-    行=method、列=library の1表のみ（既定の標準誤差・n/k 固定）。既定の
-    method（`default_method`）は n軸の同条件（n=method_sweep_n）を参照する。
+    行=method、列=library の1表のみ（既定の標準誤差）。既定の method
+    （`default_method`）は n軸の同条件（n=method_sweep_n）を参照する。
+    大きさが method で違う手法（`meta["method_sizes"]`）は、n・k の列を足す。
     """
     if not method_results:
         return []
     n = meta.get("method_sweep_n")
     n_label = f"{n:,}" if isinstance(n, int) else str(n)
     default_method = meta.get("default_method", "newton")
+    sized = bool(meta.get("method_sizes"))
+    size_label = (
+        "n・k は表の列"
+        if sized
+        else f"k={meta['n_sweep_fixed_k']}, n={n_label}固定"
+    )
     lines = [
-        (
-            f"## method軸（{default_case(meta)}, k={meta['n_sweep_fixed_k']}, "
-            f"n={n_label}固定）"
-        ),
+        f"## method軸（{default_case(meta)}, {size_label}）",
         "",
-        f"実行時間（秒、中央値）。{default_method} は n軸の同条件を参照。",
+        (
+            f"実行時間（秒、中央値）。{default_method} は n軸の同条件"
+            f"（n={n_label}, k={meta['n_sweep_fixed_k']}）を参照。"
+        ),
         "",
     ]
     # method 軸で実際に計測されたライブラリのみを列にする（n/k 軸の
@@ -251,10 +264,14 @@ def _render_method_section(
         if any(r["library"] == lib for r in method_results)
     ]
     methods = sorted({r["method"] for r in method_results})
-    lines.append("| method | " + " | ".join(present) + " |")
-    lines.append("|---" * (len(present) + 1) + "|")
+    size_columns = ["n", "k"] if sized else []
+    header = ["method", *size_columns, *present]
+    lines.append("| " + " | ".join(header) + " |")
+    lines.append("|---" * len(header) + "|")
     for m in methods:
         cells = []
+        if sized:
+            cells += method_size_cells(method_results, m)
         for library in present:
             match = next(
                 (

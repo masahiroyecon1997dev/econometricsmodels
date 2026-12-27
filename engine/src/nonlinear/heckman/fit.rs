@@ -1,28 +1,33 @@
 //! `HeckmanEstimator::fit`の本体。入力検証 → 選択式のProbit → 逆ミルズ比 → アウトカム式の最小二乗 →
-//! `σ`・`ρ` → 共分散 → 推論統計量。
+//! `σ`・`ρ` → 共分散（`cov_type`で分岐）→ 推論統計量。
 //!
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く。
 
 use faer::Mat;
 use statrs::distribution::Normal;
 
-use super::cov::{OutcomeCovariance, classical_covariance};
+use super::cov::{
+    Sandwich, SandwichInput, TwoStepCovariance, classical_covariance, sandwich_covariance,
+};
 use super::fitted::HeckmanFitted;
 use super::input::HeckmanInput;
 use super::options::{HeckmanCovType, HeckmanFitOptions};
 use super::{HeckmanEstimator, INVERSE_MILLS_RATIO_NAME};
 use crate::nonlinear::common::{
-    CovType, MleError, MleFitOptions, inverse_mills_ratio_and_gap, linear_predictor,
-    validate_mle_options, validate_outcome_not_constant,
+    CovType, MleError, MleFitOptions, clamped_pdf_cdf, inverse_mills_ratio_and_gap,
+    linear_predictor, validate_mle_options, validate_outcome_not_constant,
+    validate_sufficient_observations,
 };
 use crate::nonlinear::probit::{ProbitEstimator, ProbitInput};
-use crate::shared::error::{CommonError, MatrixKind};
+use crate::shared::error::{ClusterSetting, CommonError, MatrixKind};
 use crate::shared::error_catalog::Stage;
 use crate::shared::goodness_of_fit::{is_perfect_fit, total_sum_of_squares};
+use crate::shared::group_codes::GroupCodes;
 use crate::shared::inference::inference_table;
 use crate::shared::linear_algebra::{RankDeficient, collinear_columns, column_names};
 use crate::shared::normal::StandardNormal;
 use crate::shared::orthonormal::OrthonormalDesign;
+use crate::shared::validation::{validate_cluster_count_covers_slopes, validate_cluster_groups};
 use crate::shared::wald::wald_chi2_test;
 
 /// [`HeckmanEstimator::fit`]の本体。契約（エラー条件を含む）は`fit`のdocコメント参照。
@@ -71,6 +76,9 @@ pub(super) fn fit_heckman(
         })
         .in_stage(Stage::OutcomeEquation));
     }
+    let k_z = x_select_names.len() + k_constant;
+    let df_model = k_x - k_constant;
+    validate_robust_cov_type(&cov_type, n_obs, k_w + k_z, df_model)?;
 
     let outcome_values = values_on_rows(&y, &rows)?;
     let x_selected = x_columns
@@ -109,7 +117,6 @@ pub(super) fn fit_heckman(
     // 逆ミルズ比`λ = φ(η)/Φ(η)`と`δ = λ(λ+η)`。`a = -η`と置くと`λ`は右裾のハザード率で、
     // `λ + η = λ - a`は超過分として引き算せずに得られる（裾で桁落ちしない）。
     let z_all = selection.input().x();
-    let k_z = z_all.ncols();
     let z = Mat::from_fn(n_selected, k_z, |i, j| *z_all.get(rows[i], j));
     let normal = Normal::new(0.0, 1.0).map_err(|e| CommonError::internal(e.to_string()))?;
     let mut mills = Vec::with_capacity(n_selected);
@@ -178,12 +185,19 @@ pub(super) fn fit_heckman(
         (sigma, rho, variance)
     };
 
-    let OutcomeCovariance {
+    let variant = match &cov_type {
+        HeckmanCovType::Classical => None,
+        HeckmanCovType::Hc0 => Some(Sandwich::Hc0),
+        HeckmanCovType::Hc1 => Some(Sandwich::Hc1),
+        HeckmanCovType::Cluster { groups } => Some(Sandwich::Cluster(required_groups(groups)?)),
+    };
+    let TwoStepCovariance {
         meat,
         outcome: outcome_cov,
         cross,
-    } = match cov_type {
-        HeckmanCovType::Classical => classical_covariance(
+        selection: selection_cov,
+    } = match variant {
+        None => classical_covariance(
             &design,
             &z,
             &delta,
@@ -191,9 +205,34 @@ pub(super) fn fit_heckman(
             variance,
             mills_coefficient,
         ),
+        Some(variant) => {
+            // 一般化残差はProbitの`hc0`と同じ式（クランプを含む）で作る。
+            let y_selection = selection.input().y();
+            let probit_residuals: Vec<f64> = (0..n_obs)
+                .map(|i| {
+                    let q = 2.0 * *y_selection.get(i, 0) - 1.0;
+                    let u = q * linear_predictor(z_all, i, selection.params());
+                    let (phi, big_phi) = clamped_pdf_cdf(&normal, u);
+                    q * phi / big_phi
+                })
+                .collect();
+            sandwich_covariance(
+                SandwichInput {
+                    design: &design,
+                    rows: &rows,
+                    z: z_all,
+                    probit_residuals: &probit_residuals,
+                    delta: &delta,
+                    residuals: &residuals,
+                    selection_cov: selection.cov_params(),
+                    mills_coefficient,
+                    mills_column: k_constant,
+                },
+                variant,
+            )
+        }
     };
 
-    let df_model = k_x - k_constant;
     let (wald_statistic, wald_p_value) = if df_model == 0 {
         (f64::NAN, f64::NAN)
     } else {
@@ -213,7 +252,6 @@ pub(super) fn fit_heckman(
         Source::Outcome(j) => *coefficients.get(j, 0),
         Source::Selection(j) => selection.params()[j],
     });
-    let selection_cov = selection.cov_params();
     let cov_params = Mat::from_fn(p, p, |i, j| match (layout.source(i), layout.source(j)) {
         (Source::Outcome(a), Source::Outcome(b)) => *outcome_cov.get(a, b),
         (Source::Selection(a), Source::Selection(b)) => *selection_cov.get(a, b),
@@ -260,6 +298,34 @@ fn validate_exclusion_restriction(input: &HeckmanInput) -> Result<(), MleError> 
         return Err(MleError::ExclusionRestrictionMissing);
     }
     Ok(())
+}
+
+/// `hc1`・`cluster`の前提: 全行数が全パラメータ数`p`より多いこと。`cluster`はさらに、クラスターが
+/// 指定されていて、その数が2以上かつアウトカム式の傾きの数`n_slopes`より多いこと。
+fn validate_robust_cov_type(
+    cov_type: &HeckmanCovType,
+    n: usize,
+    p: usize,
+    n_slopes: usize,
+) -> Result<(), MleError> {
+    match cov_type {
+        HeckmanCovType::Classical | HeckmanCovType::Hc0 => {}
+        HeckmanCovType::Hc1 => validate_sufficient_observations(n, p)?,
+        HeckmanCovType::Cluster { groups } => {
+            validate_sufficient_observations(n, p)?;
+            let groups = required_groups(groups)?;
+            let g = validate_cluster_groups(groups, n, ClusterSetting::CovType)?;
+            validate_cluster_count_covers_slopes(g, n_slopes)?;
+        }
+    }
+    Ok(())
+}
+
+/// `cov_type=Cluster`のグループ。未指定はエラー。
+fn required_groups(groups: &Option<GroupCodes>) -> Result<&GroupCodes, CommonError> {
+    groups.as_ref().ok_or(CommonError::MissingClusterColumn {
+        setting: ClusterSetting::CovType,
+    })
 }
 
 /// 選択された行の番号。`selected`が0/1でない、または全行で同じ値ならエラー。

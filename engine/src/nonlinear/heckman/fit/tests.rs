@@ -2,6 +2,7 @@
 //!
 //! - `basic.rs`: 係数の並び・getter・`ρ`の丸め・選択されない行の扱い
 //! - `reference.rs`: 独立な計算・`sampleSelection`の値との照合
+//! - `cov_type.rs`: `cov_type`別の共分散の性質
 //! - `validation.rs`: 入力検証・エラー返却・検証順序
 //! - `convergence.rs`: 1段目のソルバー・非収束・分離
 //! - `proptests.rs`: property-basedテスト
@@ -23,6 +24,7 @@
 
 mod basic;
 mod convergence;
+mod cov_type;
 mod proptests;
 mod reference;
 mod validation;

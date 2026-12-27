@@ -9,6 +9,7 @@ use crate::nonlinear::heckman::HeckmanEstimator;
 use crate::nonlinear::heckman::HeckmanInput;
 use crate::shared::error::ErrorInfo;
 use crate::shared::error_catalog::{ErrorCode, Stage};
+use crate::shared::group_codes::GroupCodes;
 use statrs::distribution::{Continuous, Normal};
 
 fn data() -> Data {
@@ -335,5 +336,116 @@ fn out_of_range_options_are_not_wrapped_in_a_stage() {
         let err = HeckmanEstimator::fit(input(&d, true), bad).unwrap_err();
         assert_eq!(err.report().code(), expected);
         assert_eq!(err.report().stage(), None);
+    }
+}
+
+/// `cov_type=Cluster`で`g`クラスター（行番号を`g`で割った余り。長さは`rows`）を指定した`fit`のエラー。
+fn cluster_error(rows: usize, g: usize) -> (ErrorCode, Option<Stage>) {
+    let labels: Vec<String> = (0..rows).map(|i| (i % g).to_string()).collect();
+    let mut fit_options = options();
+    fit_options.cov_type = HeckmanCovType::Cluster {
+        groups: Some(GroupCodes::from_labels(&labels)),
+    };
+    let report = HeckmanEstimator::fit(input(&data(), true), fit_options)
+        .unwrap_err()
+        .report();
+    report.validate().unwrap();
+    (report.code(), report.stage().cloned())
+}
+
+#[test]
+fn cluster_requires_groups_matching_the_rows() {
+    let mut fit_options = options();
+    fit_options.cov_type = HeckmanCovType::Cluster { groups: None };
+    let err = HeckmanEstimator::fit(input(&data(), true), fit_options).unwrap_err();
+    assert_eq!(err.report().code(), ErrorCode::ClusterRequired);
+
+    assert_eq!(
+        cluster_error(ORDINARY.n - 1, 15),
+        (ErrorCode::InternalError, None)
+    );
+}
+
+/// クラスター数は、2以上かつアウトカム式の傾きの数（2）より多いことを要る。選択式の傾きの数は
+/// 条件に含めない。
+#[test]
+fn cluster_count_must_exceed_the_outcome_slopes() {
+    assert_eq!(
+        cluster_error(ORDINARY.n, 1),
+        (ErrorCode::ClusterCountTooSmall, None)
+    );
+    assert_eq!(
+        cluster_error(ORDINARY.n, 2),
+        (ErrorCode::ClusterCountNotAboveSlopes, None)
+    );
+    let labels: Vec<String> = (0..ORDINARY.n).map(|i| (i % 3).to_string()).collect();
+    let mut fit_options = options();
+    fit_options.cov_type = HeckmanCovType::Cluster {
+        groups: Some(GroupCodes::from_labels(&labels)),
+    };
+    // 選択式の傾きは3個だが、3クラスターで通る。
+    let d = data();
+    let result = HeckmanEstimator::fit(
+        input_with(&d, &["x1", "x2"], &["x1", "x2", "z1"], true),
+        fit_options,
+    );
+    assert!(result.is_ok(), "{result:?}");
+}
+
+/// `hc1`・`cluster`は、全行数が全パラメータ数より多いことを要る。`classical`・`hc0`は要らない。
+#[test]
+fn small_sample_factors_need_more_rows_than_all_parameters() {
+    // 8行・うち6行を選択。`[X, λ]`は4列、`Z`は5列で、全9パラメータ。
+    let n = 8;
+    let column = |step: usize| -> Vec<f64> {
+        (0..n)
+            .map(|i| ((i * step + step * step) % 11) as f64)
+            .collect()
+    };
+    let columns: Vec<Vec<f64>> = [2, 3, 5, 7].iter().map(|&step| column(step)).collect();
+    let y = (0..n)
+        .map(|i| (i < 6).then_some((i * i) as f64 + 1.0))
+        .collect::<Vec<_>>();
+    let s: Vec<f64> = (0..n).map(|i| f64::from(u8::from(i < 6))).collect();
+    let build = || {
+        input_from(
+            y.clone(),
+            &[("x1", &columns[0]), ("x2", &columns[1])],
+            s.clone(),
+            &[
+                ("x1", &columns[0]),
+                ("x2", &columns[1]),
+                ("z1", &columns[2]),
+                ("z2", &columns[3]),
+            ],
+            true,
+        )
+    };
+    let labels: Vec<String> = (0..n).map(|i| (i % 4).to_string()).collect();
+    for cov_type in [
+        HeckmanCovType::Hc1,
+        HeckmanCovType::Cluster {
+            groups: Some(GroupCodes::from_labels(&labels)),
+        },
+    ] {
+        let mut fit_options = options();
+        fit_options.cov_type = cov_type;
+        let err = HeckmanEstimator::fit(build(), fit_options).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "Not enough observations: 8 observation(s) for 9 parameter(s); at least 10 are needed."
+        );
+    }
+    for cov_type in [HeckmanCovType::Classical, HeckmanCovType::Hc0] {
+        let mut fit_options = options();
+        fit_options.cov_type = cov_type;
+        // この観測数の検査では弾かない（他の理由で失敗するのはよい）。
+        if let Err(err) = HeckmanEstimator::fit(build(), fit_options) {
+            assert_ne!(
+                err.report().code(),
+                ErrorCode::InsufficientObservations,
+                "{err}"
+            );
+        }
     }
 }

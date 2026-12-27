@@ -37,6 +37,7 @@
 ## Heckman（two-step）
 
 - **2段目の列順は`[const, λ, xの傾き]`で、公開の係数の並び`[β, γ, β_λ]`と違う。2段目の行列から値を取り出すときは`ParamLayout`を通す**: 全体のWald検定は対象が末尾の列という前提（`shared::orthonormal`）なので、`λ`を傾きの前に置いている。`[X, λ]`に戻すと検定対象が`λ`を含む。回帰ガード: `heckman/fit/tests/reference.rs`の`unequal_numbers_of_regressors_match_the_references`。
+- **`hc1`・`cluster`の小標本補正は、行列全体に1つの係数（`n`は全行数、`k`は両方の式の全パラメータ数）を掛ける。選択式のブロックが単独のProbitの`hc1`と違っても直さない**: 1つの推定系として多項ロジット等と揃える設計で、`hc0`は一致する。回帰ガード: `heckman/fit/tests/cov_type.rs`の`selection_block_relates_to_a_standalone_probit`。
 - **1段目のProbitと2段目の最小二乗のエラーは、`MleError::in_stage`で`SELECTION_EQUATION`・`OUTCOME_EQUATION`を付ける**: 付けないと、どちらの式の列・観測数の問題か分からない。回帰ガード: `heckman/fit/tests/validation.rs`。
 
 ## Probit/TobitのHessianの重み

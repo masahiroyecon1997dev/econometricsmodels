@@ -173,6 +173,10 @@ params = {
 - `marginal_effects()`・`marginal_effects_cov()`は最初の版に含め、同じ`target`で出す。`at`は他の非線形モデルと
   同じ`"overall"`（既定）・`"mean"`・`"median"`。デルタ法は
   `(β, γ, β_λ)`の共分散（方程式をまたぐブロックを含む）を使う。
+- 限界効果の行は、`expected_latent`が`x`、`prob_selected`が`x_select`、`expected_selected`が両方の和集合
+  （`x`の順の後に`x_select`だけの変数）。両方にある変数は、直接の効果と選択を通じた効果を合わせた1行。
+- `at`の平均・中央値は全行で取る。どの`target`の限界効果も`x`の値に依らないので、選択されない行の`x`が
+  nullでも計算できる。
 - 学習データの`predict()`・`augment()`は、選択の有無に関わらず、その`target`が使う列がそろう行に値を出す。
   nullになるのは使う列がnullの行だけで、他の理由ではnullにしない（理由が分からなくならないようにする）。
   `new_data`のnullはエラー。
@@ -217,8 +221,6 @@ params = {
 |---|---|
 | `param_names` | `dict[str, list[str]]`（キーは方程式。多項ロジットは方程式で共通なので`list[str]`） |
 | `params_table()` | 行指向のままで`equation`の列を足す |
-| 限界効果の行 | `expected_latent`は`x`、`prob_selected`は`x_select`、`expected_selected`は両方の和集合 |
-| 限界効果の平均 | 全行で取る。`expected_selected`の微分`β_j - ρσ γ_j δ(z'γ)`は`x`の値に依らない |
 
 ## 7. MLEの着手時に決める項目
 

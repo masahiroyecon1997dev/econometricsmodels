@@ -26,26 +26,35 @@
 //! 1つの係数を掛け、`n`は全行数、`k`は両方の式の全パラメータ数にする。このため選択式の`hc1`の
 //! 標準誤差は単独のProbit（`k`は選択式の列数）と少し違う（`hc0`は一致する）。
 //!
+//! # 予測と限界効果
+//!
+//! 対象は[`HeckmanTarget`]の3つ。的中表は選択式のもの。
+//!
 //! # ファイル構成
 //!
 //! - `input.rs`: `HeckmanInput`
 //! - `options.rs`: `HeckmanCovType`・`HeckmanFitOptions`
 //! - `fit.rs`: `fit`の本体（入力検証・1段目のProbit・2段目の最小二乗・推論）
 //! - `cov.rs`: classical共分散とサンドイッチ分散（どちらも方程式をまたぐブロックを含む）
-//! - `fitted.rs`: `HeckmanFitted`
+//! - `fitted.rs`: `HeckmanFitted`・`HeckmanTarget`と、予測・的中表
+//! - `marginal_effects.rs`: 限界効果の値とヤコビアン
+//! - `test_support.rs`: テストが共有するデータ
 
 use faer::Mat;
 
-use crate::nonlinear::common::MleError;
+use crate::nonlinear::common::{MarginalEffects, MarginalEffectsAt, MleError};
 use crate::shared::inference::StatDist;
 
 mod cov;
 mod fit;
 mod fitted;
 mod input;
+mod marginal_effects;
 mod options;
+#[cfg(test)]
+mod test_support;
 
-pub use fitted::HeckmanFitted;
+pub use fitted::{HeckmanFitted, HeckmanTarget};
 pub use input::HeckmanInput;
 pub use options::{HeckmanCovType, HeckmanFitOptions};
 
@@ -125,6 +134,41 @@ impl HeckmanEstimator {
     /// 予測に必要な状態を取り出す
     pub fn into_fitted(self) -> HeckmanFitted {
         self.fitted
+    }
+
+    /// 学習データの予測値。実装は[`HeckmanFitted::predict`]。
+    pub fn predict(&self, target: HeckmanTarget) -> Vec<Option<f64>> {
+        self.fitted.predict(target)
+    }
+
+    /// 新規データの予測値。実装は[`HeckmanFitted::predict_new_data`]。
+    pub fn predict_new_data(
+        &self,
+        target: HeckmanTarget,
+        n_rows: usize,
+        new_x_columns: &[Vec<f64>],
+        new_x_select_columns: &[Vec<f64>],
+    ) -> Vec<f64> {
+        self.fitted
+            .predict_new_data(target, n_rows, new_x_columns, new_x_select_columns)
+    }
+
+    /// 選択式の的中表。実装は[`HeckmanFitted::pred_table`]。
+    pub fn pred_table(&self, threshold: f64) -> Mat<f64> {
+        self.fitted.pred_table(threshold)
+    }
+
+    /// 限界効果。実装は[`HeckmanFitted::marginal_effects`]。
+    ///
+    /// # Errors
+    /// `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`
+    pub fn marginal_effects(
+        &self,
+        at: MarginalEffectsAt,
+        target: HeckmanTarget,
+        confidence_level: f64,
+    ) -> Result<MarginalEffects, MleError> {
+        self.fitted.marginal_effects(at, target, confidence_level)
     }
 
     /// アウトカム式の係数名（切片ありなら先頭が`"const"`）

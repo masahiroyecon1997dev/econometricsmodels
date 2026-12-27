@@ -1,0 +1,145 @@
+//! 限界効果の値と、係数`[β, γ, β_λ]`についてのヤコビアン。
+//!
+//! `η = z'γ`、`λ = φ(η)/Φ(η)`、`δ = λ(λ+η) = -dλ/dη`とする。変数`v`の限界効果は次の通りで、`v`が
+//! 含まれない式の項は0。
+//!
+//! | 対象 | 限界効果 |
+//! |---|---|
+//! | `ExpectedLatent` | `β_v` |
+//! | `ProbSelected` | `w γ_v`（`w = φ(η)`） |
+//! | `ExpectedSelected` | `β_v - β_λ w γ_v`（`w = δ(η)`） |
+//!
+//! `w`は、`at="overall"`なら全行の平均、`"mean"`・`"median"`なら`z`の代表点での値。どの対象も`x`の
+//! 値に依らないので、選択されない行の`x`が欠損していても全行で取れる。
+
+use faer::Mat;
+use statrs::distribution::{Continuous, Normal};
+
+use super::fitted::{HeckmanFitted, HeckmanTarget};
+use crate::nonlinear::common::{
+    MarginalEffects, MarginalEffectsAt, MleError, column_means, column_medians,
+    inverse_mills_ratio_and_gap, linear_predictor, marginal_effects_from_jacobian,
+};
+
+/// [`HeckmanFitted::marginal_effects`]の本体。
+pub(super) fn heckman_marginal_effects(
+    fitted: &HeckmanFitted,
+    at: MarginalEffectsAt,
+    target: HeckmanTarget,
+    confidence_level: f64,
+) -> Result<MarginalEffects, MleError> {
+    let z = fitted.selection().input().x();
+    let gamma = fitted.gamma();
+    let beta = fitted.beta();
+    let mills_coefficient = fitted.mills_coefficient();
+    let k_constant = usize::from(fitted.include_intercept());
+    let (k_x, k_z) = (beta.len(), gamma.len());
+    let p = fitted.params().len();
+    let x_names = fitted.outcome_param_names();
+    let z_names = fitted.selection_param_names();
+    let normal = Normal::standard();
+
+    // 行ごとの（変数名, `β`の番号, `γ`の番号）。
+    let outcome_variables = (k_constant..k_x).map(|j| (&x_names[j], Some(j), None));
+    let selection_variables = (k_constant..k_z).map(|m| (&z_names[m], None, Some(m)));
+    let variables: Vec<(&String, Option<usize>, Option<usize>)> = match target {
+        HeckmanTarget::ExpectedLatent => outcome_variables.collect(),
+        HeckmanTarget::ProbSelected => selection_variables.collect(),
+        HeckmanTarget::ExpectedSelected => {
+            let mut variables: Vec<_> = outcome_variables.collect();
+            for (name, _, m) in selection_variables {
+                match variables.iter_mut().find(|(other, ..)| *other == name) {
+                    Some(variable) => variable.2 = m,
+                    None => variables.push((name, None, m)),
+                }
+            }
+            variables
+        }
+    };
+
+    // `w`と`∂w/∂γ`。
+    let (w, w_gradient) = match target {
+        HeckmanTarget::ExpectedLatent => (0.0, vec![0.0; k_z]),
+        HeckmanTarget::ProbSelected => value_and_gradient(z, gamma, at, |eta| {
+            let phi = normal.pdf(eta);
+            (phi, -eta * phi)
+        }),
+        HeckmanTarget::ExpectedSelected => value_and_gradient(z, gamma, at, |eta| {
+            // `λ`と`λ+η`は、裾で引き算せずに得られる。`dδ/dη = λ - δ(λ + (λ+η))`。
+            let (lambda, gap) = inverse_mills_ratio_and_gap(&normal, -eta);
+            let delta = lambda * gap;
+            (delta, lambda - delta * (lambda + gap))
+        }),
+    };
+    // 選択式の項`w γ_v`に掛かる係数。
+    let selection_scale = match target {
+        HeckmanTarget::ExpectedSelected => -mills_coefficient,
+        HeckmanTarget::ExpectedLatent | HeckmanTarget::ProbSelected => 1.0,
+    };
+
+    let mut names = Vec::with_capacity(variables.len());
+    let mut effect = Vec::with_capacity(variables.len());
+    let mut jacobian = Vec::with_capacity(variables.len());
+    for (name, outcome, selection) in variables {
+        let mut value = 0.0;
+        let mut row = vec![0.0; p];
+        if let Some(j) = outcome {
+            value += beta[j];
+            row[j] = 1.0;
+        }
+        if let Some(v) = selection {
+            value += selection_scale * w * gamma[v];
+            for (m, gradient) in w_gradient.iter().enumerate() {
+                let diagonal = if m == v { w } else { 0.0 };
+                row[k_x + m] = selection_scale * (gamma[v] * gradient + diagonal);
+            }
+            if target == HeckmanTarget::ExpectedSelected {
+                row[p - 1] = -w * gamma[v];
+            }
+        }
+        names.push(name.clone());
+        effect.push(value);
+        jacobian.push(row);
+    }
+
+    marginal_effects_from_jacobian(
+        names,
+        effect,
+        &jacobian,
+        fitted.cov_params(),
+        confidence_level,
+    )
+}
+
+/// `η = z'γ`の関数`f`（値と導関数を返す）の、評価点`at`での値`w`と`γ`についての勾配。
+fn value_and_gradient(
+    z: &Mat<f64>,
+    gamma: &[f64],
+    at: MarginalEffectsAt,
+    f: impl Fn(f64) -> (f64, f64),
+) -> (f64, Vec<f64>) {
+    let at_point = |point: Vec<f64>| {
+        let eta: f64 = point.iter().zip(gamma).map(|(v, g)| v * g).sum();
+        let (value, derivative) = f(eta);
+        (value, point.iter().map(|v| derivative * v).collect())
+    };
+    match at {
+        MarginalEffectsAt::Mean => at_point(column_means(z)),
+        MarginalEffectsAt::Median => at_point(column_medians(z)),
+        MarginalEffectsAt::Overall => {
+            let n = z.nrows();
+            let mut value = 0.0;
+            let mut gradient = vec![0.0; gamma.len()];
+            for i in 0..n {
+                let (value_i, derivative) = f(linear_predictor(z, i, gamma));
+                value += value_i;
+                for (m, g) in gradient.iter_mut().enumerate() {
+                    *g += derivative * *z.get(i, m);
+                }
+            }
+            let n = n as f64;
+            gradient.iter_mut().for_each(|g| *g /= n);
+            (value / n, gradient)
+        }
+    }
+}

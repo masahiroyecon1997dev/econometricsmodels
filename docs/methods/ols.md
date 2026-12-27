@@ -65,7 +65,7 @@ This rule depends only on `n`, not on the data. It is the common rule of thumb f
 
 For `"bartlett"` and `"parzen"`, \(L\) is the last lag with a weight. For `"qs"`, \(L\) only scales the weights, which can be negative, and every lag is used; `hac_bandwidth=0` uses lag 0 only, as with the other kernels. With `"qs"` the computing time grows with \(n^2\). A bandwidth that is large relative to \(n\) puts substantial weight on long lags and, because the scores sum to zero, biases the covariance towards zero (with every kernel): keep the bandwidth small relative to \(n\).
 
-**With `"qs"`, also keep the bandwidth small relative to \(n/k\).** The matrix of weights between observations has an effective rank of only about \(1.2\,n/L\). When that is close to or below the number of coefficients \(k\), the covariance is close to singular in some directions: the overall F test can be very large for data with no effect, and some standard errors far too small, without any error. `fit()` raises `ComputationError` only when a matrix is numerically singular.
+**With `"qs"`, also keep the bandwidth small relative to \(n/k\).** The matrix of weights between observations has an effective rank of only about \(1.2\,n/L\). When that is close to or below the number of coefficients \(k\), the covariance is close to singular in some directions: the overall F test can be very large for data with no effect, and some standard errors far too small, without any error. `fit()` raises `ComputationError` only when a matrix is numerically singular. This happens with large explicit bandwidths, and also with the default one when \(k\) is large relative to \(n\); `"bartlett"` and `"parzen"` are not affected in the same way.
 
 ### `"cluster"`: cluster-robust
 

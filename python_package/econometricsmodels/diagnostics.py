@@ -246,6 +246,10 @@ class CraggDonaldResult:
     one endogenous variable it equals the partial F-statistic in
     `IVResults.weak_instrument_f_statistics`.
 
+    For `estimator="liml"` and `"kclass"` both sets of critical values
+    are `None`: the tables are for 2SLS, and the statistic itself does
+    not depend on the estimator.
+
     The critical values are tabulated for a limited number of endogenous
     variables and excluded instruments. Outside the table the statistic is
     still valid and the corresponding field is `None`. With more than 30
@@ -268,12 +272,13 @@ class CraggDonaldResult:
             of 2SLS, keyed by the largest acceptable relative bias (0.05,
             0.10, 0.20, 0.30), or `None` when not tabulated (tabulated for
             1 to 3 endogenous variables, and from `n_endog + 2` to 30
-            excluded instruments).
+            excluded instruments) and for `"liml"` and `"kclass"`.
         tsls_size_critical_values: Critical values for the size distortion
             of the 5% Wald test of 2SLS, keyed by the largest acceptable
             actual size of that test (0.10, 0.15, 0.20, 0.25), or `None`
             when not tabulated (tabulated for 1 or 2 endogenous variables,
-            and from `n_endog` to 30 excluded instruments).
+            and from `n_endog` to 30 excluded instruments) and for `"liml"`
+            and `"kclass"`.
     """
 
     statistic: float
@@ -405,7 +410,10 @@ class EffectiveFResult:
     perfectly correlated; with homoskedastic errors it is the OLS bias.
 
     `critical_values`, when not `None`, is the sharper set;
-    `simplified_critical_values` is always available and is conservative.
+    `simplified_critical_values` is conservative. Both concern the bias of
+    2SLS, so for `estimator="liml"` and `"kclass"` they and `bias_bound`
+    are `None`, and only the statistic is reported. Otherwise
+    `simplified_critical_values` is always available.
     With one excluded instrument 2SLS has no finite mean, and with two no
     finite variance, so a bias-based critical value is a weaker guide there;
     prefer `simplified_critical_values`. With two excluded instruments and
@@ -422,11 +430,13 @@ class EffectiveFResult:
         n_excluded: Number of excluded instruments.
         alpha: Level of the critical values.
         simplified_critical_values: Critical values of the simplified 2SLS
-            bias bound, keyed by `tau`.
+            bias bound, keyed by `tau`, or `None` for `estimator="liml"`
+            and `"kclass"`.
         critical_values: Critical values that use the data-dependent
             bound `bias_bound` on the worst-case bias (equal to or smaller
             than `simplified_critical_values`), keyed by `tau`, or `None`
-            when the bound is not defined.
+            when the bound is not defined and for `"liml"` and
+            `"kclass"`.
         bias_bound: The bound on the worst-case Nagar bias of 2SLS relative
             to the benchmark, between 0 and 1 inclusive (it is 0 with two
             excluded instruments and `cov_type="classical"`), or `None`
@@ -436,7 +446,7 @@ class EffectiveFResult:
     statistic: float
     n_excluded: int
     alpha: float
-    simplified_critical_values: dict[float, float]
+    simplified_critical_values: dict[float, float] | None
     critical_values: dict[float, float] | None
     bias_bound: float | None
 

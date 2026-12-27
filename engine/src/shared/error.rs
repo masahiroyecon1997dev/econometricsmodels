@@ -67,6 +67,9 @@ pub enum MatrixKind {
     /// GMMの重みで白色化した構造方程式のモーメント行列`Ĝ = Z̃'X`（`X'ZWZ'X = Ĝ'Ĝ`のパンの因子）の、
     /// 列を揃えた条件数・ランクの判定。
     GmmBread,
+    /// k-classの行列`X'(I − κM_Z)X`（列を`X̂`で正規化した形）と、LIMLの`κ`を求める
+    /// `W'M_X1 W`（`M_X1`は外生変数の残差化）。
+    KClassMoment,
 }
 
 impl MatrixKind {
@@ -80,6 +83,7 @@ impl MatrixKind {
             Self::Opg => "OPG",
             Self::GmmWeight => "GMM_WEIGHT",
             Self::GmmBread => "GMM_BREAD",
+            Self::KClassMoment => "K_CLASS_MOMENT",
         }
     }
 }

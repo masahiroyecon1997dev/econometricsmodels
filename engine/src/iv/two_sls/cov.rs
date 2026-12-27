@@ -15,15 +15,15 @@ use crate::shared::validation::validate_cluster_groups;
 use faer::Mat;
 
 /// [`covariance_stage`]の戻り値。
-pub(super) struct CovStage {
-    pub(super) cov_params: Mat<f64>,
+pub(crate) struct CovStage {
+    pub(crate) cov_params: Mat<f64>,
     /// t検定・信頼区間・F検定に使う自由度。`cov_type=Cluster`のときだけ`G-1`、それ以外は
     /// `covariance_stage`に渡された`df_resid`と一致する。
-    pub(super) df_inference: usize,
+    pub(crate) df_inference: usize,
     /// `cov_type=Hac`のとき実際に使われたラグ数。`Hac`以外では`None`。
-    pub(super) hac_lags_used: Option<usize>,
+    pub(crate) hac_lags_used: Option<usize>,
     /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference + 1`）。`Cluster`以外では`None`。
-    pub(super) n_clusters: Option<usize>,
+    pub(crate) n_clusters: Option<usize>,
 }
 
 /// `cov_type`に応じた2SLSの係数分散共分散行列（`X̂`・構造残差`e`のサンドイッチ型）と推論の自由度。
@@ -40,7 +40,7 @@ pub(super) struct CovStage {
 /// - `cov_type=Hac`の`lags`が不正: `CommonError::InvalidHacLags`
 /// - `cov_type=Cluster`でグループキー未指定・長さ不一致・クラスター数不足:
 ///   `CommonError::MissingClusterColumn` / `CommonError::InsufficientClusters`等
-pub(super) fn covariance_stage(
+pub(crate) fn covariance_stage(
     cov_type: &CovType,
     x_hat: &Mat<f64>,
     residuals: &Mat<f64>,

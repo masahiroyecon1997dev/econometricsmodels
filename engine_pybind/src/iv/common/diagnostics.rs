@@ -34,7 +34,8 @@ use crate::shared::validation::{validate_no_duplicate_within_role, validate_role
 ///
 /// `tsls_bias` and `tsls_size` are lists of `(level, critical value)` pairs from the Stock-Yogo
 /// tables, or `None` when the number of endogenous variables and excluded instruments is
-/// outside the tabulated range.
+/// outside the tabulated range, or for `estimator="liml"` and `"kclass"` (the tables are for
+/// 2SLS).
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct CraggDonaldOutput {
@@ -77,7 +78,8 @@ pub struct KleibergenPaapOutput {
 ///
 /// `simplified_critical_values` and `critical_values` are lists of `(tau, critical value)`
 /// pairs; `critical_values` and `bias_bound` are `None` when the generalized bound is not
-/// defined.
+/// defined. All three are `None` for `estimator="liml"` and `"kclass"` (they concern the
+/// bias of 2SLS).
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct EffectiveFOutput {
@@ -88,7 +90,7 @@ pub struct EffectiveFOutput {
     #[pyo3(get)]
     pub alpha: f64,
     #[pyo3(get)]
-    pub simplified_critical_values: Vec<(f64, f64)>,
+    pub simplified_critical_values: Option<Vec<(f64, f64)>>,
     #[pyo3(get)]
     pub critical_values: Option<Vec<(f64, f64)>>,
     #[pyo3(get)]
@@ -221,6 +223,15 @@ impl CraggDonaldOutput {
             tsls_size: stock_yogo(cd.tsls_size),
         }
     }
+
+    /// 臨界値を外す（Stock-Yogoの表は2SLS用で、k-classには当てはまらない）。
+    fn without_tsls_critical_values(self) -> Self {
+        Self {
+            tsls_bias: None,
+            tsls_size: None,
+            ..self
+        }
+    }
 }
 
 impl KleibergenPaapOutput {
@@ -244,9 +255,19 @@ impl EffectiveFOutput {
             statistic: eff.statistic,
             n_excluded: eff.n_instruments,
             alpha: eff.alpha,
-            simplified_critical_values: patnaik(&eff.simplified_tsls),
+            simplified_critical_values: Some(patnaik(&eff.simplified_tsls)),
             critical_values: eff.tsls.as_ref().map(|values| patnaik(values)),
             bias_bound: eff.bias_bound,
+        }
+    }
+
+    /// 臨界値と、その元になる2SLSのバイアスの上限を外す（k-class）。
+    fn without_tsls_critical_values(self) -> Self {
+        Self {
+            simplified_critical_values: None,
+            critical_values: None,
+            bias_bound: None,
+            ..self
         }
     }
 }
@@ -254,9 +275,14 @@ impl EffectiveFOutput {
 pub(super) fn run_cragg_donald(model: &IVResult, py: Python<'_>) -> PyResult<CraggDonaldOutput> {
     let rebuilt = Rebuilt::new(model, py)?;
     py.detach(|| {
-        rebuilt.with_input(|input, _| {
-            let cd = compute_cragg_donald(input).map_err(iv_error_to_pyerr)?;
-            Ok(CraggDonaldOutput::from_engine(cd))
+        rebuilt.with_built(true, |built| {
+            let cd = compute_cragg_donald(&built.input).map_err(iv_error_to_pyerr)?;
+            let output = CraggDonaldOutput::from_engine(cd);
+            Ok(if built.plan.estimator.is_k_class() {
+                output.without_tsls_critical_values()
+            } else {
+                output
+            })
         })
     })
 }
@@ -281,9 +307,15 @@ pub(super) fn run_effective_f(
 ) -> PyResult<EffectiveFOutput> {
     let rebuilt = Rebuilt::new(model, py)?;
     py.detach(|| {
-        rebuilt.with_input(|input, cov_type| {
-            let eff = compute_effective_f(input, cov_type, alpha).map_err(iv_error_to_pyerr)?;
-            Ok(EffectiveFOutput::from_engine(eff))
+        rebuilt.with_built(true, |built| {
+            let eff = compute_effective_f(&built.input, built.cov_type()?, alpha)
+                .map_err(iv_error_to_pyerr)?;
+            let output = EffectiveFOutput::from_engine(eff);
+            Ok(if built.plan.estimator.is_k_class() {
+                output.without_tsls_critical_values()
+            } else {
+                output
+            })
         })
     })
 }

@@ -14,6 +14,10 @@ TOBIT_SIGMA_NAME_COLLISION [Validation]: x contains a column named "sigma", whic
 AUGMENT_COLUMN_EXISTS [Validation]: The data already has a column named 'abc', and augment() would overwrite it. Rename or drop that column before calling augment().
 OPTION_UNKNOWN_VALUE [Validation]: Unknown value "abc" for abc. Use one of: "a", "b".
 OPTION_UNUSED [Validation]: abc is only used when abc, so it would be silently ignored. Set abc, or remove abc.
+KAPPA_REQUIRED [Validation]: estimator="kclass" requires the kappa option. Pass kappa, or use estimator="liml" to estimate it from the data.
+KAPPA_OUT_OF_RANGE [Validation]: kappa must be a non-negative finite number, got 1.5. Pass 0 for OLS, 1 for 2SLS, or a value near 1.
+FULLER_ALPHA_NOT_POSITIVE_FINITE [Validation]: fuller_alpha must be a positive finite number, got 1.5. Omit fuller_alpha for plain LIML, or pass a value such as 1 or 4.
+KAPPA_TOO_LARGE_FOR_DATA [Computation]: The k-class matrix is not positive definite at kappa=1.5, so the estimator is not defined for this data. Use a smaller kappa.
 HAC_TIME_REQUIRED [Validation]: abc="hac" requires the hac_time option, the column that gives the time order of the observations; the row order of the data is never assumed to be the time order. Pass hac_time, using an index column such as df.with_row_index("t") if the rows are already in time order.
 DK_TIME_REQUIRED [Validation]: cov_type="dk" requires the dk_time option, the column that defines the time periods of the Driscoll-Kraay estimator; it is not taken from the columns in effects. Pass dk_time explicitly.
 CLUSTER_REQUIRED [Validation]: abc="cluster" requires the cluster option, the column that identifies the clusters. Pass the column name, for example cluster="abc".

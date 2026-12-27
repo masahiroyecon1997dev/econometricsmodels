@@ -1,10 +1,10 @@
-# engine/src/iv/ 実装ノート（2SLS/GMM）
+# engine/src/iv/ 実装ノート（2SLS/GMM/k-class）
 
 このファイルは `engine/src/iv/` 配下のファイルを読み書きするときだけ自動ロードされる。設計の背景・数式・実測は`docs/spec/iv-spec.md`（GMMの白色化は`docs/spec/orthogonal-coordinates.md`4.2節）が正本。GMMだけ、または`common/`の第一段階・診断だけに関わる罠はサブディレクトリの`CLAUDE.md`に分けてある（下の「サブディレクトリのノート」）。
 
 ## ファイル構成
 
-- `two_sls.rs`・`gmm.rs`・`common.rs`は外から見える面（構造体・getter・`IvEstimate`実装・`fit`の契約と委譲・再エクスポート）だけを持つファサードで、ロジックは`two_sls/`（`fit`・`cov`・`overid`・`sargan`）・`gmm/`（`fit`・`hansen_j`・`sandwich`・`c_statistic`）・`common/`（`error`・`input`・`validation`・`wu_hausman`・`first_stage`・`estimate`・`weak_instruments`・`proptest_support`）にある。テストはロジックと同じファイルの`mod tests`（`fit`を通すテストと大きいファイルは`<ファイル名>/tests/`にテーマ別）。
+- `two_sls.rs`・`gmm.rs`・`k_class.rs`・`common.rs`は外から見える面（構造体・getter・`IvEstimate`実装・`fit`の契約と委譲・再エクスポート）だけを持つファサードで、ロジックは`two_sls/`（`fit`・`cov`・`overid`・`sargan`）・`gmm/`（`fit`・`hansen_j`・`sandwich`・`c_statistic`）・`k_class/`（`fit`・`kappa`・`solve`）・`common/`（`error`・`input`・`validation`・`second_stage`・`k_class_spec`・`wu_hausman`・`first_stage`・`estimate`・`weak_instruments`・`proptest_support`）にある。テストはロジックと同じファイルの`mod tests`（`fit`を通すテストと大きいファイルは`<ファイル名>/tests/`にテーマ別）。
 - **GMMの点推定の反復（`GmmType`・`gmm_iterate`・収束判定）・重み行列`S`（`WeightType`・`moment_covariance`・`validate_weight_type`）・白色化した座標の解（`shared/gmm.rs`）・C統計量の核は`engine/src/shared/`にある**（`gmm_iteration.rs`・`gmm_weight.rs`・`gmm.rs`・`gmm_c_statistic.rs`。2SLSの過剰識別検定の再推定は`gmm_overid.rs`）: 固定効果つきGMM（`panel/fe_iv/gmm`）がwithin変換後の行列で同じコアを呼ぶため、行列だけを受け取り`CommonError`を返す。2SLSの行列版の部品（点推定・Sargan・部分F・Wu-Hausmanの列）は`shared/instrumental_variables.rs`、弱操作変数診断の核は`shared/`の`weak_instruments.rs`・`kleibergen_paap.rs`・`effective_f.rs`・`score_covariance.rs`。これらを`fit`越しに確かめるテストは`gmm/fit/tests/`（`iteration.rs`・`weight_validation.rs`・`weight_robust_hac.rs`・`weight_cluster.rs`）。
 
 ## サブディレクトリのノート
@@ -30,7 +30,13 @@
 - **クラスター列は`engine_pybind`が一度だけ整数コード（`GroupCodes`）にして渡し、engineは`String`列を受け取ってコード化し直さない。`cov_type`と`gmm_weight_type`のコードは同じ列名でも別物として扱う**: 第一段階・Wu-Hausmanの拡張回帰・反復GMMで同じコードを借りる。詳細: `docs/spec/iv-spec.md`3.1節。
 - **定数の`y`（切片あり）は第一段階より前に`validate_outcome_not_constant`で弾く。完全フィットは構造残差`y - Xβ̂`で判定する（2SLSは`ssr`の直後、GMMは初期推定の残差で`S`が0になる前）。第二段階（`X̂`への回帰）と部分Fの制限モデルでは判定しない**: 第二段階は別の量。テストで操作変数が内生変数を完全に予測するデータ（`x_endog = z`）を使うと第一段階が`PERFECT_FIT`（`stage=FIRST_STAGE`）で失敗する。詳細: `docs/spec/iv-spec.md`1.1節。
 
-- **重み（`IvInput::from_columns_weighted`）は2SLSだけ。公開する残差は元の尺度（`to_original_scale`）にし、共分散・Wald・過剰識別はスケール後の残差で計算し終えてから変換する。定数`y`・`SST`・完全フィットは元の尺度の（重み付き）値で判定し、スケール後の`y`の分散で判定しない**: スケール後の`y`は元の`y`が定数でも一定でない。GMMは重みありの入力を`validate_iv_fit_inputs`が弾く。回帰ガード: `two_sls/fit/tests/weighted.rs`の`fit_rejects_an_outcome_that_is_constant_on_the_original_scale`・`fit_reports_residuals_on_the_original_scale_and_r_squared_with_the_weighted_sst`。詳細: `docs/spec/iv-spec.md`3.11節。
+- **重み（`IvInput::from_columns_weighted`）はGMM以外（2SLS・k-class）。公開する残差は元の尺度（`to_original_scale`）にし、共分散・Wald・過剰識別はスケール後の残差で計算し終えてから変換する。定数`y`・`SST`・完全フィットは元の尺度の（重み付き）値で判定し、スケール後の`y`の分散で判定しない**: スケール後の`y`は元の`y`が定数でも一定でない。GMMは重みありの入力を`validate_iv_fit_inputs`が弾く。回帰ガード: `two_sls/fit/tests/weighted.rs`の`fit_rejects_an_outcome_that_is_constant_on_the_original_scale`・`fit_reports_residuals_on_the_original_scale_and_r_squared_with_the_weighted_sst`。詳細: `docs/spec/iv-spec.md`3.11節。
+
+## k-class（LIML・Fuller・κ指定）
+
+- **k-classの共分散は`covariance_stage`に直交座標`Q`と`identity()`を渡してから`H̃⁻¹`を挟む。`xtx_inv`に`H⁻¹`を渡さない**: HC2・HC3のレバレッジが`x̂'H⁻¹x̂`になり、定義（`X̂`の射影の対角）と違う値が黙って返る。classicalは`s²I`が返るので`H̃⁻¹`を片側だけ掛ける。回帰ガード: `k_class/fit/tests/reference.rs`の`robust_covariances_use_the_first_stage_fitted_scores_and_the_k_class_bread`。詳細: `docs/spec/iv-spec.md`3.12節。
+- **LIMLのκは`M_X1 W`を分解して求める。`M_Z W`を分解しない**: 内生変数と操作変数の間の厳密な一次関係で`M_Z W`が特異でもκは定義でき、2SLSは推定できる入力をLIMLだけが拒否することになる。回帰ガード: `k_class/fit/tests/reference.rs`の`liml_is_defined_when_an_instrument_completes_a_linear_identity`。
+- **列が丸め誤差の範囲で0の列は、列を揃えた条件数では検出できない（ノイズの列が良条件に見える）。`is_perfect_fit`で列ごとに先に弾く**: 詳細: `k_class/kappa.rs`。
 
 ## 診断統計量の方針と過剰識別検定
 

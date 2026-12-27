@@ -7,7 +7,7 @@ lists of column names for `x_exog`, `x_endog`, `instruments` and
 `effects`, and an options object for the estimation settings.
 
 `FEIVOptions` is re-exported as-is from `_lib`. `FEIVOptions.estimator`
-selects two-stage least squares or GMM, as `IVOptions.estimator` does. The
+selects two-stage least squares or GMM (`IV` also has LIML and k-class). The
 first-stage regressions are returned as `FEResults`, and the
 weak-instrument diagnostics and the C statistic use the same result types
 as `IVResults`. There is no `summary()`: results are returned as

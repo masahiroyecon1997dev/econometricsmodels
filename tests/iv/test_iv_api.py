@@ -837,14 +837,16 @@ def test_gmm_cov_type_options_run_independently_of_weight_type(
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("estimator", ["2sls", "gmm", "liml", "kclass"])
 def test_estimator_is_case_insensitive(iv_dataset, estimator, spelling):
     """`res.estimator`が正規形（小文字）で返り、どの大文字小文字の綴りでも
     正規形と同一の推定結果になること（`test_cov_type_is_case_insensitive`と同型）。
     """
 
+    kappa = {"kappa": 0.5} if estimator == "kclass" else {}
+
     def fit(label):
-        return our_fit(iv_dataset, options=IVOptions(estimator=label))
+        return our_fit(iv_dataset, options=IVOptions(estimator=label, **kappa))
 
     assert_option_case_insensitive(fit, "estimator", estimator, spelling)
 

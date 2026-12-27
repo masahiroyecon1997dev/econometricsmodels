@@ -31,7 +31,7 @@ print(result.std_errors)  # {"const": ..., "endog1": ...}
 print(result.r_squared)
 ```
 
-`IVOptions.estimator` selects `"2sls"` (default) or `"gmm"`. `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, `"iterated"`, or `"cue"`, the continuously updated estimator; see below) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type` (except with `windmeijer=True`, below); the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors. `augment()` therefore appends only the `"residuals"` column (the structural residuals) to the data passed to `fit()`.
+`IVOptions.estimator` selects `"2sls"` (default), `"gmm"`, `"liml"` or `"kclass"` (see [LIML and k-class](#liml-and-k-class)). `cov_type` supports the same range as [OLS](ols.md#switching-the-type-of-standard-error), and the guidance on [choosing between them](ols.md#choosing-the-type-of-standard-error) applies. With `estimator="gmm"`, two further options control the point estimate: `gmm_type` (`"two_step"` by default, `"one_step"`, which gives the 2SLS estimate, `"iterated"`, or `"cue"`, the continuously updated estimator; see below) and `gmm_weight_type`, the weight matrix (`"classical"` by default, `"robust"`, `"cluster"` or `"hac"`; not allowed with `"one_step"`). `cov_type` chooses the type of standard error independently of `gmm_weight_type` (except with `windmeijer=True`, below); the values still depend on the weight matrix, which changes the estimate and enters the covariance formula. See [Options and results](../api/iv.md) for the full list of options. `IV` has no `predict()`: the fitted values of an IV regression are not predictions of `y` from the observed regressors. `augment()` therefore appends only the `"residuals"` column (the structural residuals) to the data passed to `fit()`.
 
 ## 2SLS and GMM
 
@@ -97,9 +97,39 @@ Two-step standard errors tend to be too small in small samples and with many ins
 
 2SLS reports t and F statistics; GMM, which is an asymptotic estimator, reports normal and chi-squared statistics. The definitions are in [Definitions: IV](../methods/iv.md#estimators-estimator).
 
+## LIML and k-class
+
+`estimator="liml"` is limited-information maximum likelihood. With many or weak instruments it has less median bias than 2SLS, but its estimates are more dispersed. The standard errors are the usual large-sample ones: they are not corrected for a number of instruments that is large relative to the sample (Bekker-type standard errors are not provided). Fuller's modification, `fuller_alpha` (usually 1 or 4), reduces the dispersion. `estimator="kclass"` takes the constant `kappa` of the k-class directly: 0 gives the OLS coefficients and 1 the 2SLS ones. `result.kappa` is the constant that was used.
+
+```python
+liml = IV(
+    iv_df,
+    y="y",
+    x_exog=["x1"],
+    x_endog=["endog1"],
+    instruments=["z1", "z2"],
+    options=IVOptions(estimator="liml"),
+).fit()
+
+fuller = IV(
+    iv_df,
+    y="y",
+    x_exog=["x1"],
+    x_endog=["endog1"],
+    instruments=["z1", "z2"],
+    options=IVOptions(estimator="liml", fuller_alpha=1.0),
+).fit()
+
+print(liml.kappa, fuller.kappa)  # LIML is at least 1; Fuller's is smaller
+print(liml.params["endog1"], fuller.params["endog1"], two_sls.params["endog1"])
+print(liml.overid_statistic, liml.wu_hausman_statistic)
+```
+
+With an exactly identified model LIML equals 2SLS. Tests are t and F, as for 2SLS. The robust, cluster and HAC standard errors assume that `kappa` is close to 1, which holds for LIML and Fuller; at `kappa=0` they are not the OLS ones. The overidentification test is reported for `"liml"` and not for `"kclass"`, and `cragg_donald()` and `effective_f()` report no critical values for either, because their tables are for 2SLS. See [Definitions: IV](../methods/iv.md#liml-and-kclass-the-k-class).
+
 ## Weighted 2SLS, for example grouped data
 
-`IVOptions.weight` names a column of analytic weights, as in [WLS](wls.md): the error variance of an observation is proportional to `1 / weight`. A typical use is a regression on group means, where the weight is the group size. Only `estimator="2sls"` supports it.
+`IVOptions.weight` names a column of analytic weights, as in [WLS](wls.md): the error variance of an observation is proportional to `1 / weight`. A typical use is a regression on group means, where the weight is the group size. Every estimator except `"gmm"` supports it.
 
 ```python
 grouped = pl.DataFrame(
@@ -160,7 +190,7 @@ Each first-stage result shares the copy of the data that the `IVResults` keeps (
     - *What it tests.* The null hypothesis is that all instruments are valid, that is uncorrelated with the error. A small p-value says that at least one instrument is invalid or the model is misspecified; a large one is consistent with validity but does not prove it. To test whether particular instruments are valid, treating the others as valid, use [`c_stat(instruments=...)`](#exogeneity-and-instrument-validity-post-estimation).
     - *Robustness.* The Sargan test assumes homoskedastic errors. Every other version is robust to what the covariance allows for (heteroskedasticity, clustering, autocorrelation). `"hc0"` to `"hc3"` give the same value.
     - *When it is `None`.* All three fields are `None` when the model is just identified (as many instruments as endogenous variables), because there is nothing to test. For 2SLS they are also `None` when the weight matrix of the covariance is singular: always with `cov_type="cluster"` and fewer clusters than the exogenous regressors (including the constant) and the excluded instruments together, and rarely, with nearly collinear regressors, for numerical reasons. The fit itself still succeeds.
-- **Endogeneity** (`wu_hausman_statistic`, `wu_hausman_p_value`, both estimators). The null hypothesis is that the suspect regressors are in fact exogenous, so that OLS would be consistent. A small p-value supports treating them as endogenous and using IV; a large one means the data cannot distinguish IV from OLS, and OLS is then more precise. The test follows `cov_type` and does not use the GMM weight, so for the same data and `cov_type` it takes the same value with `estimator="2sls"` and `estimator="gmm"`. [`c_stat()`](#exogeneity-and-instrument-validity-post-estimation) is the alternative: it tests exogeneity through the difference of two Hansen J statistics, can test a subset of the endogenous variables and can also test instruments.
+- **Endogeneity** (`wu_hausman_statistic`, `wu_hausman_p_value`, every estimator). The null hypothesis is that the suspect regressors are in fact exogenous, so that OLS would be consistent. A small p-value supports treating them as endogenous and using IV; a large one means the data cannot distinguish IV from OLS, and OLS is then more precise. The test follows `cov_type` and does not use the GMM weight, so for the same data and `cov_type` it takes the same value with every `estimator`. [`c_stat()`](#exogeneity-and-instrument-validity-post-estimation) is the alternative: it tests exogeneity through the difference of two Hansen J statistics, can test a subset of the endogenous variables and can also test instruments.
 
 The other diagnostics are methods that `fit()` never calls: the [weak-instrument statistics](#weak-instrument-diagnostics-post-estimation) (`cragg_donald()`, `kleibergen_paap()`, `effective_f()`) and the [C statistic](#exogeneity-and-instrument-validity-post-estimation) (`c_stat()`).
 
@@ -168,7 +198,7 @@ See [Definitions: IV](../methods/iv.md#diagnostics) for what each diagnostic tes
 
 ## Weak-instrument diagnostics, post-estimation
 
-`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods rather than fields. They are optional, and a statistic can be undefined for data on which the fit itself succeeds, so `fit()` never computes them. Each re-reads the copy of the data kept at `fit()` (changes you make to your DataFrame afterwards are not seen; see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and recomputes the statistic on every call, and each works the same for `estimator="2sls"` and `estimator="gmm"`.
+`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods rather than fields. They are optional, and a statistic can be undefined for data on which the fit itself succeeds, so `fit()` never computes them. Each re-reads the copy of the data kept at `fit()` (changes you make to your DataFrame afterwards are not seen; see [Data kept by results](../guide/accepted-data.md#data-kept-by-results)) and recomputes the statistic on every call, and each works the same for every `estimator`, except that `cragg_donald()` and `effective_f()` report no critical values for `"liml"` and `"kclass"`.
 
 ```python
 cd = two_sls.cragg_donald()

@@ -3,6 +3,7 @@
 
 use super::error::IvError;
 use super::input::IvInput;
+use super::k_class_spec::KClassSpec;
 use crate::linear::ols::CovType;
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_iteration::GmmType;
@@ -107,6 +108,7 @@ pub fn validate_iv_fit_inputs(
     cov_type: &CovType,
     confidence_level: f64,
     gmm_type: Option<&GmmType>,
+    k_class: Option<&KClassSpec>,
 ) -> Result<(), IvError> {
     if !(confidence_level > 0.0 && confidence_level < 1.0) {
         return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
@@ -120,6 +122,9 @@ pub fn validate_iv_fit_inputs(
             );
         }
         gmm_type.validate()?;
+    }
+    if let Some(spec) = k_class {
+        spec.validate()?;
     }
     if input.k_instruments() < input.k_endog() {
         return Err(IvError::InsufficientInstruments {
@@ -407,12 +412,13 @@ mod tests {
             )
             .unwrap()
         };
-        assert!(validate_iv_fit_inputs(&weighted(), &CovType::Classical, 0.95, None).is_ok());
+        assert!(validate_iv_fit_inputs(&weighted(), &CovType::Classical, 0.95, None, None).is_ok());
         let err = validate_iv_fit_inputs(
             &weighted(),
             &CovType::Classical,
             0.95,
             Some(&GmmType::OneStep),
+            None,
         )
         .unwrap_err();
         assert!(

@@ -17,11 +17,11 @@ use faer::Mat;
 use super::sargan::sargan_test;
 
 /// [`overid_test`]の戻り値。`df`はχ²分布の自由度。
-pub(super) struct OverIdTest {
-    pub(super) kind: OverIdKind,
-    pub(super) statistic: f64,
-    pub(super) p_value: f64,
-    pub(super) df: usize,
+pub(crate) struct OverIdTest {
+    pub(crate) kind: OverIdKind,
+    pub(crate) statistic: f64,
+    pub(crate) p_value: f64,
+    pub(crate) df: usize,
 }
 
 /// `cov_type`に追従する過剰識別検定。自由度は`len(instruments) - len(x_endog)`
@@ -43,7 +43,7 @@ pub(super) struct OverIdTest {
 ///
 /// # Errors
 /// 上の`None`にする条件以外の失敗（到達不能な内部の不整合等）。
-pub(super) fn overid_test(
+pub(crate) fn overid_test(
     input: &IvInput,
     cov_type: &CovType,
     hac_lags_used: Option<usize>,

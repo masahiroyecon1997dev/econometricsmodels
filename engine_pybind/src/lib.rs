@@ -291,7 +291,8 @@ fn fit_tobit(
 /// instruments : list[str]
 ///     Column names of the excluded instruments (must not overlap with `x_exog`).
 /// options : IVOptions
-///     Estimation options. `options.estimator` selects "2sls" (default) or "gmm".
+///     Estimation options. `options.estimator` selects "2sls" (default), "gmm",
+///     "liml" or "kclass".
 #[pyfunction]
 fn fit_iv(
     py: Python<'_>,

@@ -2,7 +2,7 @@
 
 **IV**: [Usage](../usage/iv.md) · [Options and results](../api/iv.md) · **Definitions**
 
-This page defines what `IV` computes: the 2SLS and GMM estimators, the covariance estimators behind `cov_type`, the test distributions, and the diagnostics (weak instruments, overidentification, endogeneity, and the C statistic for exogeneity and instrument validity). For the arguments and return values see the [IV API reference](../api/iv.md); for how the test distributions differ from R, statsmodels and linearmodels see [Inference conventions](../guide/inference-conventions.md).
+This page defines what `IV` computes: the 2SLS, GMM, LIML and k-class estimators, the covariance estimators behind `cov_type`, the test distributions, and the diagnostics (weak instruments, overidentification, endogeneity, and the C statistic for exogeneity and instrument validity). For the arguments and return values see the [IV API reference](../api/iv.md); for how the test distributions differ from R, statsmodels and linearmodels see [Inference conventions](../guide/inference-conventions.md).
 
 ## Model and notation
 
@@ -14,13 +14,14 @@ Residuals are always the **structural residuals** \(\hat\varepsilon = y - X\hat\
 
 `weight` turns every formula on this page into its weighted version by scaling each row by \(\sqrt{w_i}\).
 
-With `weight` (2SLS only), the weights \(w_i > 0\) are **analytic weights**: the error variance is proportional to \(1 / w_i\), as in [WLS](wls.md). Frequency and probability (sampling) weights are not supported. The estimate is the 2SLS estimate of the data multiplied row by row by \(\sqrt{w_i}\): \(\tilde y_i = \sqrt{w_i}\,y_i\), \(\tilde X_i = \sqrt{w_i}\,X_i\) and \(\tilde Z_i = \sqrt{w_i}\,Z_i\), **including the constant column**, which becomes \(\sqrt{w_i}\). Every formula of this page then applies to the scaled data, with \(\tilde\varepsilon_i = \sqrt{w_i}\,\hat\varepsilon_i\) in place of \(\hat\varepsilon_i\): the covariance estimators, the first-stage statistics, the overidentification test, the Wu-Hausman test and the post-estimation diagnostics (`cragg_donald()`, `kleibergen_paap()` and `effective_f()`). The number of observations, the degrees of freedom and the small-sample corrections depend on \(n\), \(k\) and the number of clusters, not on the weights.
+With `weight` (every estimator except `"gmm"`), the weights \(w_i > 0\) are **analytic weights**: the error variance is proportional to \(1 / w_i\), as in [WLS](wls.md). Frequency and probability (sampling) weights are not supported. The estimate is that of the unweighted estimator applied to the data multiplied row by row by \(\sqrt{w_i}\): \(\tilde y_i = \sqrt{w_i}\,y_i\), \(\tilde X_i = \sqrt{w_i}\,X_i\) and \(\tilde Z_i = \sqrt{w_i}\,Z_i\), **including the constant column**, which becomes \(\sqrt{w_i}\). Every formula of this page then applies to the scaled data, with \(\tilde\varepsilon_i = \sqrt{w_i}\,\hat\varepsilon_i\) in place of \(\hat\varepsilon_i\): the covariance estimators, the first-stage statistics, the overidentification test, the Wu-Hausman test and the post-estimation diagnostics (`cragg_donald()`, `kleibergen_paap()` and `effective_f()`). The number of observations, the degrees of freedom and the small-sample corrections depend on \(n\), \(k\) and the number of clusters, not on the weights.
 
 - Multiplying all weights by a constant changes no result: the weights are not normalized.
 - `residuals` are on the original scale, \(y_i - x_i'\hat\beta\), not the weighted residuals \(\tilde\varepsilon_i\).
 - \(R^2\) and the adjusted \(R^2\) use the weighted total sum of squares \(\sum_i w_i (y_i - \bar y_w)^2\), where \(\bar y_w\) is the weighted mean, centered when there is a constant.
 - `first_stage()` returns a [`WLSResults`](../api/wls.md) per endogenous variable (the first stage is the WLS regression with the same weight).
 - `c_stat()` is not available for a weighted fit, and `estimator="gmm"` does not accept `weight`.
+- With `"liml"` and `"kclass"` the \(n\) in Fuller's modification is the number of observations, not the sum of the weights.
 
 ## Estimators: `estimator`
 
@@ -84,9 +85,33 @@ where \(S(\beta)\) is the covariance of the moments \(z_i(y_i - x_i'\beta)\) of 
 
 References: Hansen, Heaton and Yaron (1996), "Finite-sample properties of some alternative GMM estimators", Journal of Business & Economic Statistics 14(3); Newey and Windmeijer (2009), "Generalized method of moments with many weak moment conditions", Econometrica 77(3).
 
+### `"liml"` and `"kclass"`: the k-class
+
+With \(M_Z = I - P_Z\), the **k-class** estimator with constant \(\kappa\) is
+
+\[
+\hat\beta(\kappa) = H^{-1} X'(I - \kappa M_Z) y, \qquad H = X'(I - \kappa M_Z) X = \hat X'\hat X - (\kappa - 1)\, V'V,
+\]
+
+where \(\hat X = P_Z X\) and \(V = M_Z X\) holds the first-stage residuals (its columns for \(X_1\) are zero). \(\kappa = 0\) gives the OLS coefficients and \(\kappa = 1\) the 2SLS ones. `kappa` in the results is the \(\kappa\) that was used.
+
+- **`"kclass"`** takes \(\kappa\) from `kappa`, a finite number of at least 0. `fit()` raises an error if \(H\) is not positive definite, which can only happen with \(\kappa > 1\).
+- **`"liml"`** is limited-information maximum likelihood (Anderson and Rubin, 1949). With \(W = [y, X_2]\) and \(M_1\) the annihilator of \(X_1\),
+
+\[
+\kappa_{\mathrm{LIML}} = \lambda_{\min}\Big( (W'M_Z W)^{-1} (W'M_1 W) \Big) \ge 1 .
+\]
+
+  Equivalently, it is the minimum over \(b\) of \((y - X_2 b)'M_1(y - X_2 b) / (y - X_2 b)'M_Z(y - X_2 b)\), which also defines it when \(W'M_Z W\) is singular, for example when an endogenous variable, an instrument and other regressors satisfy an exact linear identity. When the model is exactly identified, \(\kappa_{\mathrm{LIML}} = 1\) and the estimate is the 2SLS estimate.
+- **Fuller's modification** (`fuller_alpha`, Fuller 1977) uses \(\kappa = \kappa_{\mathrm{LIML}} - \alpha/(n - l)\), with \(\alpha > 0\). Unlike LIML, it has finite moments; \(\alpha = 1\) and \(\alpha = 4\) are the usual choices.
+
+With a classical weight, the CUE of the GMM estimator has the same coefficients as LIML; the standard errors and test distributions differ.
+
+References: Anderson and Rubin (1949), "Estimation of the parameters of a single equation in a complete system of stochastic equations", Annals of Mathematical Statistics 20; Fuller (1977), "Some properties of a modification of the limited information estimator", Econometrica 45.
+
 ## Covariance of the coefficients: `cov_type`
 
-The covariance matrix of the coefficients, for either estimator, is available as `cov_params` on the results; the standard errors are the square roots of its diagonal.
+The covariance matrix of the coefficients, for every estimator, is available as `cov_params` on the results; the standard errors are the square roots of its diagonal.
 
 ### 2SLS
 
@@ -100,6 +125,13 @@ Every option is a sandwich \((\hat X'\hat X)^{-1}\hat S(\hat X'\hat X)^{-1}\) bu
 | `"cluster"` | The cluster estimator of [OLS](ols.md#cluster-cluster-robust) on \(\hat x_i\hat\varepsilon_i\), with the factor \(\frac{G}{G-1}\cdot\frac{n-1}{n-k}\) |
 
 The small-sample factors use \(k\), the number of coefficients of the structural equation, not the number of instruments \(l\).
+
+### LIML and k-class
+
+`"classical"` is \(\hat\sigma^2 H^{-1}\), with \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/(n-k)\). Every other option is \(H^{-1}\hat S H^{-1}\), where \(\hat S\) is the middle term of the 2SLS table above: the scores are \(\hat x_i\hat\varepsilon_i\), with \(\hat X = P_Z X\) and the structural residuals of the estimate, and the leverage of `"hc2"` and `"hc3"` is that of 2SLS, \(\hat x_i'(\hat X'\hat X)^{-1}\hat x_i\). Only \(H\) differs from 2SLS.
+
+!!! note "The robust standard errors are built for \(\kappa\) close to 1"
+    The scores \(\hat x_i\hat\varepsilon_i\) are justified when \(\sqrt n(\kappa - 1) \to 0\), which holds for LIML and Fuller. A \(\kappa\) fixed away from 1 has no such justification. In particular, at \(\kappa = 0\) the coefficients and the classical standard errors equal those of OLS, but the robust, cluster and HAC standard errors do **not**: use [`OLS`](ols.md) for OLS.
 
 ### GMM
 
@@ -157,10 +189,10 @@ With `cov_type="cluster"`, `fit()` raises an error with fewer than two clusters,
 
 | | Coefficient statistics | Overall test | Degrees of freedom |
 |---|---|---|---|
-| `"2sls"` | t | F | \(n-k\); \(G-1\) with `cov_type="cluster"` |
+| `"2sls"`, `"liml"`, `"kclass"` | t | F | \(n-k\); \(G-1\) with `cov_type="cluster"` |
 | `"gmm"` | normal | chi-squared | none |
 
-GMM is an asymptotic estimator with no finite-sample degrees of freedom, so it uses the normal distribution; 2SLS uses the t and F distributions in the same way as [OLS](ols.md#test-distributions-and-confidence-intervals). `stat_dist` and `wald_dist` report which was used, and `stat_df` is `None` for GMM.
+GMM is an asymptotic estimator with no finite-sample degrees of freedom, so it uses the normal distribution; 2SLS, LIML and the k-class use the t and F distributions in the same way as [OLS](ols.md#test-distributions-and-confidence-intervals). `stat_dist` and `wald_dist` report which was used, and `stat_df` is `None` for GMM.
 
 ## Overall test and fit statistics
 
@@ -170,7 +202,7 @@ The overall test, `wald_statistic`, is the Wald test that all \(q\) slope coeffi
 
 \[
 \mathrm{Wald} = \hat\beta_s'\hat\Sigma_s^{-1}\hat\beta_s, \qquad
-\text{2SLS: } F = \mathrm{Wald}/q \sim F(q, \mathrm{df}), \qquad \text{GMM: } \mathrm{Wald} \sim \chi^2(q)
+\text{2SLS, LIML, k-class: } F = \mathrm{Wald}/q \sim F(q, \mathrm{df}), \qquad \text{GMM: } \mathrm{Wald} \sim \chi^2(q)
 \]
 
 ### Fit statistics
@@ -200,6 +232,8 @@ Chi-squared with \(l - k\) degrees of freedom (`overid_df`); `None` when just id
 | `"2sls"`, `cov_type="classical"` | Sargan: \(\hat\varepsilon' Z (Z'Z)^{-1} Z'\hat\varepsilon / \hat\sigma^2\), with \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\). Assumes homoskedastic errors. |
 | `"2sls"`, any other `cov_type` | Hansen J with the weight matrix of the covariance, evaluated at the GMM estimate that uses this weight matrix (below). Robust to the heteroskedasticity, clustering or autocorrelation that `cov_type` allows for. |
 | `"gmm"` | Hansen J: \((Z'\hat\varepsilon)' S^{-1} (Z'\hat\varepsilon)\), with the weight matrix used for the point estimate, so it follows `gmm_weight_type`. |
+| `"liml"` | The two 2SLS statistics above, with the residuals of the LIML (or Fuller) estimate in place of the 2SLS residuals. |
+| `"kclass"` | `None`: for an arbitrary \(\kappa\) the statistic has no chi-squared distribution. |
 
 For 2SLS with a `cov_type` other than `"classical"`, the statistic is computed in three steps.
 
@@ -226,7 +260,7 @@ The regression-based (control function) version: the first-stage residuals \(\ha
 
 linearmodels reports the Wald statistic of this regression with a chi-squared reference. Here that statistic is divided by the number of endogenous variables and compared with an F distribution. The degrees of freedom are the number of endogenous variables and the residual degrees of freedom of the augmented regression, \(n - k - k_{\text{endog}}\) (\(G - 1\) with `cov_type="cluster"`).
 
-It is computed with both estimators, and the reference distribution is F in both (unlike the z and chi-squared tests of the GMM coefficients, this is the Wald test of a least-squares regression). The augmented regression is a least-squares regression that uses neither the second-stage coefficients nor the GMM weight, so for the same data and `cov_type` the value is the same with `estimator="2sls"` and `estimator="gmm"`; [`c_stat()`](#exogeneity-and-instrument-validity-post-estimation-c_stat) is the test that uses the GMM weight. It is `None` when the augmented regression cannot be estimated: it has \(k_{\text{endog}}\) more columns than the structural equation, so there may be too few observations or clusters, or it may fit perfectly.
+It is computed with every estimator, and the reference distribution is F for all of them (unlike the z and chi-squared tests of the GMM coefficients, this is the Wald test of a least-squares regression). The augmented regression is a least-squares regression that uses neither the second-stage coefficients nor the GMM weight, so for the same data and `cov_type` the value is the same with every `estimator`; [`c_stat()`](#exogeneity-and-instrument-validity-post-estimation-c_stat) is the test that uses the GMM weight. It is `None` when the augmented regression cannot be estimated: it has \(k_{\text{endog}}\) more columns than the structural equation, so there may be too few observations or clusters, or it may fit perfectly.
 
 ## Post-estimation diagnostics
 
@@ -234,7 +268,7 @@ The diagnostics of this section are methods: `fit()` never computes them.
 
 ### Weak instruments, post-estimation
 
-`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields: they are never computed by `fit()`. Each re-reads the variables from the copy of the data kept at `fit()` and recomputes the statistic on every call, and each works the same for both estimators. For GMM, `kleibergen_paap()` and `effective_f()` follow `cov_type` (with `cluster`, `hac_lags` and `hac_time`), not `gmm_weight_type`, and `cragg_donald()` follows neither.
+`cragg_donald()`, `kleibergen_paap()` and `effective_f()` are methods, not fields: they are never computed by `fit()`. Each re-reads the variables from the copy of the data kept at `fit()` and recomputes the statistic on every call, and each works the same for every estimator (except for the critical values, below). For GMM, `kleibergen_paap()` and `effective_f()` follow `cov_type` (with `cluster`, `hac_lags` and `hac_time`), not `gmm_weight_type`, and `cragg_donald()` follows neither.
 
 Partial out the exogenous regressors \(X_1\) (\(k_1\) columns, including the constant if there is one) from the endogenous variables \(X_2\) (\(k_2\) columns) and from the excluded instruments \(Z_2\) (\(m\) columns), giving \(\tilde X_2\) and \(\tilde Z_2\). Write \(l = k_1 + m\).
 
@@ -248,7 +282,7 @@ With \(A_{\mathrm{CD}} = \tilde X_2' P_{\tilde Z_2} \tilde X_2\), \(S_{\mathrm{C
 
 (Cragg and Donald, 1993). It assumes homoskedastic errors, does not depend on `cov_type`, has no p-value, and with one endogenous variable equals the partial F statistic above.
 
-It is compared with the Stock-Yogo critical values (Stock and Yogo, 2005). They are tabulated for the 2SLS relative bias (1 to 3 endogenous variables, \(m\) from \(k_2 + 2\) to 30) and for the size distortion of the 5% Wald test of 2SLS (1 or 2 endogenous variables, \(m\) from \(k_2\) to 30). A statistic above the critical value for a level rejects, at the 5% significance level, the null that the instruments are weak at that level. Outside the tables the statistic is valid and the critical values are `None`.
+It is compared with the Stock-Yogo critical values (Stock and Yogo, 2005). They are tabulated for the 2SLS relative bias (1 to 3 endogenous variables, \(m\) from \(k_2 + 2\) to 30) and for the size distortion of the 5% Wald test of 2SLS (1 or 2 endogenous variables, \(m\) from \(k_2\) to 30). A statistic above the critical value for a level rejects, at the 5% significance level, the null that the instruments are weak at that level. Outside the tables the statistic is valid and the critical values are `None`. They are also `None` for `estimator="liml"` and `"kclass"`: the tables are for 2SLS, and Stock and Yogo give separate tables for LIML and Fuller, which this package does not include.
 
 With more than 30 excluded instruments (\(m > 30\)) the critical values are `None` and are not extrapolated. The values are taken from Tables 1 and 2 of the working-paper version of Stock and Yogo (2005), NBER Technical Working Paper 284 (see the references), which stop at 30. This package provides no values beyond 30.
 
@@ -294,6 +328,8 @@ with \(c = 1/\tau\) for `simplified_critical_values` and \(c = B_{\max}/\tau\) f
 
 With one excluded instrument the 2SLS estimator has no finite mean, and with two it has a finite mean but no finite variance (the moments of 2SLS exist up to the degree of overidentification; Kinal, 1980). A bias-based critical value then rests on the Nagar approximation alone and is a weaker guide. The values are still computed. Prefer `simplified_critical_values`, which are the more conservative set (with one excluded instrument the two sets are identical). Under a classical covariance with two excluded instruments the Nagar bias is zero, so `bias_bound` is 0 and `critical_values` take the same value for every \(\tau\).
 
+The critical values and `bias_bound` of `effective_f()` concern the bias of 2SLS, so they are `None` for `estimator="liml"` and `"kclass"`; the statistic is the same.
+
 #### When a diagnostic cannot be computed
 
 If no statistic can be computed for the data (for example the instruments are collinear with the exogenous regressors, or the covariance of the scores is singular), the method raises a `ComputationError` instead of returning a missing value. Some fields can still be `None` when the statistic itself is defined: one of the two Kleibergen-Paap statistics, the Stock-Yogo critical values outside the published tables, and the `critical_values` and `bias_bound` of `effective_f()`. In addition, `effective_f()` raises a `ValidationError` unless the model has exactly one endogenous variable and `alpha` is strictly between 0 and 1.
@@ -302,7 +338,7 @@ References: Kinal (1980), "The existence of moments of k-class estimators", Econ
 
 ### Exogeneity and instrument validity, post-estimation: `c_stat()`
 
-`c_stat()` is a method, not a field: it is never computed by `fit()`. It re-reads the variables from the copy of the data kept at `fit()` and works for both estimators. It tests the validity of a set \(\mathcal{T}\) of moment conditions with the C statistic, also called the difference-in-Hansen or GMM distance test (Eichenbaum, Hansen and Singleton, 1988). The null hypothesis is that all moment conditions in \(\mathcal{T}\) are valid: the endogenous variables in `variables` are exogenous, and the excluded instruments in `instruments` are uncorrelated with the error. Either list may be given, or both. The test is conditional: the moment conditions that remain in \(Z_c\) below (the exogenous regressors and the excluded instruments that are not tested) are maintained as valid, so a rejection points to the tested moment conditions only if the remaining ones are valid. With only `variables` it plays the role of the Wu-Hausman test for a GMM fit, which has none; with only `instruments` it tests a subset of the instruments that the overall Hansen J or Sargan statistic of `fit()` tests jointly.
+`c_stat()` is a method, not a field: it is never computed by `fit()`. It re-reads the variables from the copy of the data kept at `fit()` and works for every estimator. It tests the validity of a set \(\mathcal{T}\) of moment conditions with the C statistic, also called the difference-in-Hansen or GMM distance test (Eichenbaum, Hansen and Singleton, 1988). The null hypothesis is that all moment conditions in \(\mathcal{T}\) are valid: the endogenous variables in `variables` are exogenous, and the excluded instruments in `instruments` are uncorrelated with the error. Either list may be given, or both. The test is conditional: the moment conditions that remain in \(Z_c\) below (the exogenous regressors and the excluded instruments that are not tested) are maintained as valid, so a rejection points to the tested moment conditions only if the remaining ones are valid. With only `variables` it plays the role of the Wu-Hausman test for a GMM fit, which has none; with only `instruments` it tests a subset of the instruments that the overall Hansen J or Sargan statistic of `fit()` tests jointly.
 
 With \(X_1\) the exogenous regressors (the constant included, \(k_1\) columns), \(X_{2B}\) the \(k_{2B}\) tested endogenous variables and \(Z_2\) all \(m\) excluded instruments, the model is estimated by two-step GMM twice, with the instruments
 
@@ -322,7 +358,7 @@ where \(Z_{2B}\) are the \(m_B\) tested instruments. The structural equation is 
 | Fit | Weight of \(S_e\) |
 |---|---|
 | `estimator="gmm"`, `gmm_type` `"two_step"`, `"iterated"` or `"cue"` | `gmm_weight_type` (with `cluster`, `hac_lags`, `hac_time`) |
-| `estimator="2sls"`, or `gmm_type="one_step"` (which has no weight matrix) | the weight of the same kind as `cov_type`: classical for `"classical"`, robust for `"hc0"` to `"hc3"` (without a small-sample correction), HAC for `"hac"`, cluster for `"cluster"` |
+| `estimator="2sls"`, `"liml"` or `"kclass"`, or `gmm_type="one_step"` (which has no weight matrix) | the weight of the same kind as `cov_type`: classical for `"classical"`, robust for `"hc0"` to `"hc3"` (without a small-sample correction), HAC for `"hac"`, cluster for `"cluster"` |
 
 The statistic does not depend on `gmm_max_iter` or `gmm_tol`, except with `gmm_type="cue"`. A fit with `gmm_type="two_step"` or `"iterated"` does not depend on `cov_type` either. With `gmm_type="cue"`, \(J_e\) is the CUE minimum with all instruments (the continuously updated estimator above, with `gmm_max_iter` and `gmm_tol` of the fit) and \(J_c\) is the CUE minimum without the tested ones, capped at the value of the restricted objective at the full-model estimate because the minimization is local. \(S_c(\beta)\) is the sub-matrix of \(S_e(\beta)\) at every \(\beta\), so \(J_e(\beta) \ge J_c(\beta)\) everywhere and \(C\) is still never negative. If a minimization does not converge, the statistic is not defined and `c_stat()` raises an error. A model fitted with `gmm_type="one_step"` gets the two-step statistic, with the weight taken from `cov_type` as in the table. With a classical weight, \(C\) is a difference of Sargan statistics that share one error variance estimate. The residuals are never centered when estimating \(\hat\sigma^2\) (as in the Hansen J statistic of `fit()`); with a constant in the model their mean is zero anyway.
 
@@ -332,4 +368,4 @@ References: Eichenbaum, Hansen and Singleton (1988), "A time-series analysis of 
 
 ## First stage: `first_stage()`
 
-Returns, per endogenous variable, the plain OLS regression of `x_endog[i]` on `x_exog` and `instruments` as an `OLSResults` (a `WLSResults` with the same weight when `weight` is given; see [Weights](#weights-weight)). Its standard errors and overall F test follow the `cov_type` of the fit, for both estimators, whereas `weak_instrument_f_statistics` is always classical. Its `f_statistic` tests all slope coefficients including those of `x_exog`, so it is not the partial F statistic above. With `cov_type="cluster"` and as many clusters as, or fewer than, the slope coefficients of a first stage (but more than the structural equation's), that regression's overall F statistic is `None`. Each result shares the copy of the data kept at `fit()`, so `augment()` and the post-estimation tests of [OLS](ols.md#post-estimation-diagnostics) (of [WLS](wls.md#post-estimation-diagnostics) when `weight` is given) apply to it.
+Returns, per endogenous variable, the plain OLS regression of `x_endog[i]` on `x_exog` and `instruments` as an `OLSResults` (a `WLSResults` with the same weight when `weight` is given; see [Weights](#weights-weight)). Its standard errors and overall F test follow the `cov_type` of the fit, for every estimator, whereas `weak_instrument_f_statistics` is always classical. Its `f_statistic` tests all slope coefficients including those of `x_exog`, so it is not the partial F statistic above. With `cov_type="cluster"` and as many clusters as, or fewer than, the slope coefficients of a first stage (but more than the structural equation's), that regression's overall F statistic is `None`. Each result shares the copy of the data kept at `fit()`, so `augment()` and the post-estimation tests of [OLS](ols.md#post-estimation-diagnostics) (of [WLS](wls.md#post-estimation-diagnostics) when `weight` is given) apply to it.

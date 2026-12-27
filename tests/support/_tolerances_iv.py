@@ -47,6 +47,28 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
         "atol": ATOL_REFERENCE_FLOOR,
         "min_rel_windmeijer_effect": 5e-5,
     },
+    # LIML・Fuller・k-class。`iv_k_class`は本実装内の不変条件（2SLS・OLS・CUEとの一致、重みの尺度）と
+    # numpyの独立計算との照合で、`min_rel_robust_vs_ols`は`kappa=0`のhc1の標準誤差がOLSと違うことの
+    # 検出の下限。
+    "iv_k_class": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "min_rel_robust_vs_ols": 1e-2,
+        # `y`に1e8を足した推定との比較。丸め誤差は`ε·1e8`の大きさ。
+        "rtol_shifted": 1e-6,
+    },
+    # linearmodels `IVLIML`との照合（`iv_k_class.json`）。実測の最大は、`card`×クラスターのWald/Fの
+    # 相対差2.3e-9（9地域のクラスター。2SLSの同じケースは8.5e-10）で、他は7e-10以下。
+    "iv_k_class_reference": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
+    # R `ivreg2r`との照合（`iv_k_class_crosscheck.json`）。実測の最大は、`card`×クラスターのWald/Fの
+    # 相対差1.7e-9で、他は7e-10以下。
+    "iv_k_class_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+    },
     "iv_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

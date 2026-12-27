@@ -20,6 +20,8 @@ pub(super) const DEFAULT_GMM_TOL: f64 = 1e-6;
 pub(crate) enum IvEstimator {
     TwoSls,
     Gmm,
+    Liml,
+    KClass,
 }
 
 impl IvEstimator {
@@ -28,7 +30,14 @@ impl IvEstimator {
         match self {
             Self::TwoSls => "2sls",
             Self::Gmm => "gmm",
+            Self::Liml => "liml",
+            Self::KClass => "kclass",
         }
+    }
+
+    /// k-class（`liml`・`kclass`）か。
+    pub(crate) fn is_k_class(self) -> bool {
+        matches!(self, Self::Liml | Self::KClass)
     }
 }
 
@@ -120,7 +129,12 @@ fn parse_estimator(estimator: &str) -> PyResult<IvEstimator> {
     parse_choice(
         "estimator",
         estimator,
-        &[("2sls", IvEstimator::TwoSls), ("gmm", IvEstimator::Gmm)],
+        &[
+            ("2sls", IvEstimator::TwoSls),
+            ("gmm", IvEstimator::Gmm),
+            ("liml", IvEstimator::Liml),
+            ("kclass", IvEstimator::KClass),
+        ],
     )
 }
 
@@ -181,6 +195,8 @@ pub(crate) fn parse_iv_option_values(options: &IVOptions) -> PyResult<IvOptionVa
 /// 書き忘れ等に気づけないため）。そのあと、必須の`hac_time`・`cluster`の欠落を検査する。
 /// DataFrameは見ない。
 ///
+/// - `kappa`は`estimator="kclass"`だけ（`kclass`では必須）、`fuller_alpha`は`estimator="liml"`だけ。
+///   `weight`は`gmm`以外。
 /// - `gmm_type`/`gmm_weight_type`/`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`:
 ///   `estimator="gmm"`のときのみ。さらに`gmm_weight_type`は`gmm_type`が
 ///   `"two_step"`/`"iterated"`/`"cue"`のとき、`gmm_max_iter`/`gmm_tol`/`raise_on_non_convergence`
@@ -209,12 +225,24 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
 
     let uses_weight = values.uses_weight();
     let is_iterated = values.uses_iteration_settings();
-    // 観測の重み（`weight`）は2SLSだけが使う（GMMの重み付けは未対応。`gmm_weight_type`の重み行列とは別物）。
+    // 観測の重み（`weight`）はGMM以外が使う（GMMの重み付けは未対応。`gmm_weight_type`の重み行列とは別物）。
     reject_unused_option(
         "weight",
         options.weight.is_some(),
         !values.is_gmm(),
-        "estimator=\"2sls\"",
+        "estimator in (\"2sls\", \"liml\", \"kclass\")",
+    )?;
+    reject_unused_option(
+        "kappa",
+        options.kappa.is_some(),
+        values.estimator == IvEstimator::KClass,
+        "estimator=\"kclass\"",
+    )?;
+    reject_unused_option(
+        "fuller_alpha",
+        options.fuller_alpha.is_some(),
+        values.estimator == IvEstimator::Liml,
+        "estimator=\"liml\"",
     )?;
     reject_unused_option("gmm_type", options.gmm_type.is_some(), values.is_gmm(), GMM)?;
     reject_unused_option(
@@ -269,6 +297,9 @@ pub(crate) fn check_iv_options(options: &IVOptions, values: &IvOptionValues) -> 
         HAC_CONDITION,
     )?;
 
+    if values.estimator == IvEstimator::KClass && options.kappa.is_none() {
+        return Err(user_error(ErrorCode::KappaRequired, vec![]));
+    }
     if values.cov == CovKind::Hac {
         require_hac_time(options.hac_time.as_deref(), "cov_type")?;
     }
@@ -530,7 +561,13 @@ mod tests {
 
     #[test]
     fn parse_iv_option_values_is_case_insensitive_for_every_kind() {
-        for (estimator, expected) in [("2sls", "2sls"), ("2SLS", "2sls"), ("Gmm", "gmm")] {
+        for (estimator, expected) in [
+            ("2sls", "2sls"),
+            ("2SLS", "2sls"),
+            ("Gmm", "gmm"),
+            ("LIML", "liml"),
+            ("KClass", "kclass"),
+        ] {
             let Ok(kind) = parse_estimator(estimator) else {
                 panic!("expected Ok for estimator={estimator}");
             };

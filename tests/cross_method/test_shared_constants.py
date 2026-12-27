@@ -61,6 +61,7 @@ from benchmark.iv import (
 )
 from benchmark.iv.constants import IV_COV_TYPES, PGMM_MODELS
 from benchmark.iv.datasets import WINDMEIJER_PANEL_SCENARIOS
+from benchmark.iv.k_class_cases import K_CLASS_CASES, K_CLASS_ESTIMATORS
 from benchmark.iv.references import mop_oracle_cases
 from benchmark.linear import constants as linear_constants
 from benchmark.linear import datasets as linear_datasets
@@ -283,6 +284,14 @@ def test_re_variance_methods_are_every_accepted_value():
     assert sorted(re_variance_method_cases.ALL_METHODS) == allowed
 
 
+def test_iv_k_class_estimators_cover_every_k_class_estimator():
+    df = make_frame()
+    allowed = _allowed(lambda: _iv(df, estimator=UNKNOWN))
+    k_class = {s["estimator"] for s in K_CLASS_ESTIMATORS.values()}
+    # `2sls`・`gmm`は別のフィクスチャが持つ。
+    assert sorted({*k_class, "2sls", "gmm"}) == allowed
+
+
 def test_iv_gmm_weight_types_are_every_accepted_value():
     df = make_frame()
     allowed = _allowed(
@@ -322,6 +331,54 @@ def _variance_cases(cases):
 
 
 PINNED_LISTS = {
+    # LIML・Fuller・k-classの照合（linearmodels・ivreg2r）の推定量の設定と、ケースの数。
+    "iv.K_CLASS_ESTIMATORS": (
+        list(K_CLASS_ESTIMATORS),
+        ["liml", "fuller1", "fuller4", "kclass"],
+    ),
+    "iv.K_CLASS_CASES": (
+        list(K_CLASS_CASES),
+        [
+            "baseline",
+            "just_identified",
+            "weak_instruments",
+            "small_n",
+            "high_variance",
+            "heteroskedastic",
+            "autocorrelated",
+            "moderate_multicollinearity",
+            "high_condition_number",
+            "scale_variance_mild",
+            "invalid_instrument",
+            "many_regressors",
+            "outlier_regressor",
+            "multi_endog_baseline",
+            "multi_endog_just_identified",
+            "multi_endog_weak_instruments",
+            "multi_endog_heteroskedastic",
+            "multi_endog_autocorrelated",
+            "multi_endog_small_n",
+            "three_endog",
+            "card",
+            "df1",
+            "no_intercept_baseline",
+            "no_intercept_just_identified",
+            "no_intercept_x_exog_empty",
+            "no_intercept_multi_endog",
+            "cluster",
+            "cluster_imbalanced",
+            "cluster_g2",
+            "cluster_multi_endog",
+            "cluster_high_condition_number",
+            "cluster_moderate_multicollinearity",
+            "cluster_card",
+            "cluster_no_intercept",
+            "weighted",
+            "weighted_cluster",
+            "confidence_level",
+            "confidence_level_cluster",
+        ],
+    ),
     # Windmeijer補正の外部照合（plm::pgmm）。意図して2つのパネルと2つの段階だけを比べる。
     "iv.WINDMEIJER_PANEL_SCENARIOS": (
         list(WINDMEIJER_PANEL_SCENARIOS),

@@ -46,7 +46,7 @@ pub(super) fn fit_gmm(
     // `W₀ = (Z'Z)⁻¹`のGMMのOLSへの縮退を防ぐ。
     // `weight_type=Cluster`の重み行列`S`（l×l）の`G`と`l`の関係は別軸のため
     // `validate_weight_type`側で検証する。
-    validate_iv_fit_inputs(&input, &cov_type, confidence_level, Some(&gmm_type))?;
+    validate_iv_fit_inputs(&input, &cov_type, confidence_level, Some(&gmm_type), None)?;
     if let Some(columns) = first_stage_residuals
         && (columns.len() != input.k_endog() || columns.iter().any(|column| column.len() != n))
     {

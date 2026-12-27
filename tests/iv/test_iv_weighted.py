@@ -377,7 +377,9 @@ def test_unknown_weight_column_is_rejected(data):
 @pytest.mark.parametrize("gmm_type", [None, "one_step", "iterated"])
 def test_weight_with_gmm_is_rejected(data, gmm_type):
     with raises_error(
-        ErrorCode.OPTION_UNUSED, option="weight", condition='estimator="2sls"'
+        ErrorCode.OPTION_UNUSED,
+        option="weight",
+        condition='estimator in ("2sls", "liml", "kclass")',
     ):
         _fit(data, estimator="gmm", gmm_type=gmm_type, weight="w")
 

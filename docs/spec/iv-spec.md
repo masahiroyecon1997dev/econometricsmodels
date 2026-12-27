@@ -1,16 +1,17 @@
 # IV 仕様書
 
-IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two_sls.rs`/`gmm.rs`、共通基盤は
+IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/src/iv/`（`two_sls.rs`/`gmm.rs`/`k_class.rs`、共通基盤は
 `engine/src/iv/common.rs`と`common/`）・`engine_pybind/src/iv/common/`・
-`python_package/econometricsmodels/iv/iv.py`として実装済み。`estimator="2sls"`/`estimator="gmm"`を
-単一の`IV`/`IVResults`ペアで扱う設計のため、本ドキュメントは2SLS/GMM両方を扱う。
+`python_package/econometricsmodels/iv/iv.py`として実装済み。`estimator="2sls"`/`"gmm"`/`"liml"`/`"kclass"`を
+単一の`IV`/`IVResults`ペアで扱う設計のため、本ドキュメントは全ての推定量を扱う（LIML・k-classに固有の
+事項は3.12節）。
 
 ## 1. API引数
 
 3層構成: `IV(data, y, x_exog, x_endog, instruments, options=options).fit() -> IVResults`
 （python_package）→ `fit_iv(data, y, x_exog, x_endog, instruments, options) -> IVResult`
-（engine_pybind）→ `TwoSlsEstimator::fit` / `GmmEstimator::fit`（engine、`IVOptions.estimator`で
-振り分け）。
+（engine_pybind）→ `TwoSlsEstimator::fit` / `GmmEstimator::fit` / `KClassEstimator::fit`（engine、
+`IVOptions.estimator`で振り分け）。
 
 ### 1.1 `y` / `x_exog` / `x_endog` / `instruments`
 
@@ -70,7 +71,9 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 
 | フィールド | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `estimator` | `str` | `"2sls"` | `"2sls"` / `"gmm"`（大小無視） |
+| `estimator` | `str` | `"2sls"` | `"2sls"` / `"gmm"` / `"liml"` / `"kclass"`（大小無視） |
+| `kappa` | `float \| None` | `None` | k-classのκ。`estimator="kclass"`で必須、他では`ValidationError`（3.12節） |
+| `fuller_alpha` | `float \| None` | `None` | Fuller修正。`estimator="liml"`のみ（3.12節） |
 | `cov_type` | `str` | `"classical"` | `"classical"` / `"hc0"`〜`"hc3"` / `"cluster"` / `"hac"`（大小無視）。`estimator="gmm"`でも`gmm_weight_type`とは独立の軸（最終的な報告用SE計算） |
 | `include_intercept` | `bool` | `True` | `x_exog`側の設計行列にのみ定数列を自動追加する。`x_endog`/`instruments`には自動追加しない |
 | `confidence_level` | `float` | `0.95` | |
@@ -132,8 +135,9 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
   それ以外は`None`（`cluster`は`cov_type`と`gmm_weight_type`で共用のため、両方がクラスターでも`G`は同じ。
   engine層では`cov_type`側のグループを優先する）。2SLSの`stat_df`は`G-1`。`first_stage()`の各`OLSResult`も
   同じ`cov_type`・`cluster`で推定されるため、クラスターなら同じ値を持つ。
-- **`estimator`**: `IVOptions.estimator`を正規化した小文字文字列（`"2sls"`/`"gmm"`）。
+- **`estimator`**: `IVOptions.estimator`を正規化した小文字文字列（`"2sls"`/`"gmm"`/`"liml"`/`"kclass"`）。
   常に反映される。
+- **`kappa`**: 型は`Option<f64>`。`"liml"`・`"kclass"`で実際に使ったκ（Fullerは修正後の値）、他は`None`。
 - **`gmm_weight_type`**: 型は`Option<String>`。`estimator="gmm"`のときだけ
   `Some(String)`（`IVOptions.gmm_weight_type`を正規化した小文字文字列）、
   `estimator="2sls"`では概念自体が存在しないため常に`None`。
@@ -389,7 +393,8 @@ IV（操作変数法: 2SLS/GMM）の確定済み仕様。`engine/src/iv/`（`two
 - **臨界値**（`shared/stock_yogo.rs`）: 2SLSの相対バイアス（`b`=0.05/0.10/0.20/0.30。内生変数1〜3個、
   `K2`が`n+2`〜30）と、5%のWald検定のサイズ歪み（`r`=0.10/0.15/0.20/0.25。内生変数1〜2個、
   `K2`が`n`〜30）の2表のみ。表に無い組み合わせは`None`。統計量が臨界値を超えれば5%水準で
-  「操作変数は弱い」を棄却する。LIMLとFullerの表は、そのような推定量が無いので持たない。
+  「操作変数は弱い」を棄却する。LIMLとFullerには別の表があるが持たないので、`estimator="liml"`・`"kclass"`では
+  臨界値を返さない（3.12節）。
 - **値の出典と検証**: 表は著者のワーキングペーパー（NBER Technical Working Paper 284、2001年8月、
   2002年10月改訂版）のTable 1・Table 2を、PDFから機械的に取り出して転記した。単体テストで、欠損セルの
   位置・水準と`K2`と内生変数の数に対する単調性・隣り合う`K2`の差の滑らかさ・広く引用される値との
@@ -518,7 +523,7 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   同次分散（`Ŵ = Ω⊗I_K`、`classical`）では`B_TSLS = |1 − 2/K|`で、論文の公表値（`τ = 0.10`、`α = 0.05`で`K = 3`が8.53、
   `K = 30`が12.27）を再現する。被説明変数の形が不正・`Ŵ`が不定値・`v1 = βv2`の完全な比例などでは、一般化版だけが`None`
   （統計量と単純版は返す）。
-- **未実装**: LIML（このプロジェクトに推定量が無い）、内生変数が2個以上（原論文は1個。拡張を実装した参照実装が無く、
+- **未実装**: LIMLの臨界値（`B_LIML`。`estimator="liml"`・`"kclass"`では臨界値を返さない。3.12節）、内生変数が2個以上（原論文は1個。拡張を実装した参照実装が無く、
   検証手段が無いので`None`）。
 - **`Ŵ2`が特異のとき**: 論文は`Ŵ2`の正定値を仮定するので、Kleibergen-Paapに揃えて未定義とする（最小固有値が最大固有値の
   `1e-10`倍以下は`None`）。丸め誤差の範囲の負の固有値は0にそろえ、最小固有値が
@@ -761,7 +766,7 @@ error.rs`）:
 
 ### 3.11 重み付き2SLS（`IVOptions.weight`）
 
-2SLSだけがanalytic weightの列`weight`を受け取る（GMM・FE・RE・FEIVは未対応）。判断:
+2SLSとk-class（LIMLを含む）がanalytic weightの列`weight`を受け取る（GMM・FE・RE・FEIVは未対応）。判断:
 
 - **表現は`IvInput`の構築時の`sqrt(w)`倍**（`IvInput::from_columns_weighted`）。`y`・`x_exog`（自動追加の定数項列を含む）・`x_endog`・
   `instruments`の各行に`sqrt(w_i)`を掛け、`sqrt_weights()`を保持する。2SLSの点推定・共分散・Wald・Sargan・過剰識別のGMM再推定・部分F・
@@ -791,6 +796,49 @@ error.rs`）:
   元の尺度の残差・第一段階がWLSと一致（全体Fを含む）・極端な定数倍と重みの幅・null/inf/文字列の重み・最小標本・pickle・検証）、engineの`two_sls/fit/tests/weighted.rs`（切片列を`1.0`に戻す変異で落ちることを確認済み）と`proptests.rs`（定数倍・並べ替えの不変、整数の重み＝行の複製。操作変数を`sqrt(w)`倍しない変異で失敗することを確認済み）。
   参照が無い: 有効F・MOP・Stock-Yogoの臨界値（linearmodelsに有効Fは無く、臨界値は重みに依らない）。KP rk Wald Fはlinearmodelsだけが参照（`ivreg2r`はrobustでもCDを返す）。linearmodelsのWooldridge回帰ベース検定はχ²形式で、
   本実装のF形式（内生変数の数で割った値）と比べるときに自由度を掛ける。
+
+### 3.12 LIML・k-class（`estimator="liml"`・`"kclass"`）
+
+定義式は`docs/methods/iv.md`「`"liml"` and `"kclass"`: the k-class」。ここは実装上の判断と理由。
+
+- **`IV`の`estimator`の値にする**（別のクラスにしない）: モデルの指定・結果の型・第一段階が2SLSと同じで、
+  2SLSはκ=1のk-class。`"liml"`には`kappa`を持たせず`"kclass"`と分ける（指定すると中身がLIMLでなくなるため）。
+- **値の範囲**: `kappa`は有限で0以上（0がOLS。負のκに標準的な意味は無い）、`fuller_alpha`は有限の正の値。
+  検査はengine（`KClassSpec::validate`）で、`confidence_level`の次・識別の前。`kappa`の欠落（`KAPPA_REQUIRED`）は
+  データを読まないバインディングが弾く。
+- **構成**: `engine/src/iv/k_class/`の`KClassEstimator`。2SLSは委譲せず独立のまま。第一段階の列の取り出し・`X̂`・
+  総平方和・残差の尺度の変換は`iv/common/second_stage.rs`、共分散のmeatは`two_sls`の`covariance_stage`、
+  過剰識別検定は`two_sls`の`overid_test`を共有する。
+- **κ_LIML**は固有値を直接求めず、`D = M_X1 W − M_Z W`と`M_X1 W = QR`から`ν = σ_min(D R⁻¹)²`、
+  `κ = 1/(1 − ν)`にする（1に近いときの桁落ちが無い）。丁度識別は計算せず`1`（2SLSと厳密に一致させる）。
+- **分解するのは`M_X1 W`で、`M_Z W`ではない**: 内生変数と操作変数の間に厳密な一次関係があるデータ
+  （`card`で`exper = age − educ − 6`、`age`を操作変数にする等）は`M_Z W`が特異になる。2SLSも古典的な重みの
+  CUEも推定でき、LIMLの最小値も定義できるので、エラーにしない。同じ理由で、観測数の条件は2SLSと同じ
+  （`n > l`。`M_Z W`の階数が足りなくてもよい）。linearmodelsの`IVLIML`は`M_Z W`が特異だと失敗するので、
+  この場合の参照値は無く、古典的な重みのCUE・最小の根であることの確認（engine）で照合する。自由度1の
+  参照値も同じ理由で、κを指定するケースだけが持つ。
+- **直交座標**: `X̂ = QR`、`H̃ = I − (κ−1)R⁻ᵀV'VR⁻¹`で`H = R'H̃R`を作らずに解く。`H̃`が正定値でなければ、
+  指定の`κ > 1`は`KAPPA_TOO_LARGE_FOR_DATA`、それ以外は`MATRIX_NEAR_SINGULAR`（`K_CLASS_MOMENT`）。
+- **推論**: t・F分布（2SLSと同じ）。classicalは`s² H⁻¹`、それ以外は`H⁻¹ (meat) H⁻¹`で、meatは2SLSと同じ
+  （スコアは`X̂ = P_Z X`と推定量の構造残差、HC2・HC3のレバレッジは`X̂`の射影の対角）。
+  `covariance_stage`に直交座標の`Q`を渡せばこの定義になる（`xtx_inv`に`H⁻¹`を渡すとレバレッジが`x̂'H⁻¹x̂`になる）。
+- **robust系の適用範囲**: `X̂`をスコアに使う形は`√n(κ−1) → 0`のとき（LIML・Fuller・2SLS）に妥当で、固定した
+  κには理論の裏付けが無い（`κ=0`はOLSのロバスト標準誤差に一致しない）。公開ページに定義式・前提・この挙動を書く。
+  `kclass`だけスコアを`(I−κM_Z)X`にする案（`κ=0`でOLSに一致）は採らなかった: `kclass`のrobust分散を外部の
+  参照と照合できなくなり、`kappa=κ_LIML`と`"liml"`の標準誤差が一致しなくなる。
+- **過剰識別検定**: `"liml"`（Fuller含む）は2SLSと同じ定義を推定量の構造残差に当てはめる（classicalはSargan、
+  それ以外はその残差から重みを作るHansen J。linearmodelsの`sargan`・`wooldridge_overid`、ivreg2rと一致）。
+  `"kclass"`は任意のκでχ²になる根拠が無いので`None`。
+- **Wu-Hausman・第一段階・部分F・Kleibergen-Paap・`c_stat()`**は推定量に依らないので2SLSと同じ。
+- **`cragg_donald()`・`effective_f()`の臨界値は`None`**（統計量は返す）: いまの表は2SLSの偏り用で、LIML・Fullerには
+  別の表がある。`EffectiveFResult.simplified_critical_values`もこのため`None`になりうる。
+- **重み**: 2SLSと同じ`sqrt(w)`倍。Fullerの`n − l`の`n`は観測数（重みの和ではない）。
+- **検証**: 主はlinearmodels `IVLIML`、独立実装はR `ivreg2r`（`method="liml"`・`fuller`・`kclass`。複数の内生変数も扱う）。
+  ケースと推定量の設定は`benchmark/iv/k_class_cases.py`。HC2・HC3は参照が無いので、engineの手計算・numpyの独立計算・
+  `kappa=1`での2SLSとの一致で確かめる（`tests/iv/test_iv_k_class.py`）。cluster・hacの過剰識別検定の参照は
+  ivreg2rだけ。
+- **未対応**: 固定効果つきIV（`FEIV`）、Stock-YogoのLIML・Fullerの表、有効FのLIML臨界値、多数操作変数に頑健な
+  推定量・標準誤差。
 
 ## 4. テスト
 
@@ -881,6 +929,7 @@ error.rs`）:
 ## 5. 未実装・未対応
 
 - 重み付きGMM（`weight`と`estimator="gmm"`、重みありの`c_stat()`）と、FE・RE・FEIVの重み
+- 固定効果つきIVのLIML・k-class、Stock-YogoのLIML・Fullerの表、有効FのLIML臨界値（3.12節）
 - Montiel Olea-Pflueger有効Fの複数内生変数への拡張（3.4.3節）
 - Wu-Hausman検定の変数ごとのサブセット検定（現状は内生変数全体のジョイント検定のみ）
 

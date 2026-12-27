@@ -115,7 +115,7 @@ VARIABLES_ELEMENT_NOT_STR = (
 )
 
 # `OPTION_UNKNOWN_VALUE`の`allowed`（受け付ける値の一覧）。
-ALLOWED_ESTIMATORS = ["2sls", "gmm"]
+ALLOWED_ESTIMATORS = ["2sls", "gmm", "liml", "kclass"]
 ALLOWED_GMM_TYPES = ["one_step", "two_step", "iterated", "cue"]
 ALLOWED_GMM_WEIGHT_TYPES = ["classical", "robust", "cluster", "hac"]
 

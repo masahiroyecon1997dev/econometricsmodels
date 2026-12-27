@@ -323,6 +323,25 @@ def _overid_for_cov_type(
     return out
 
 
+def _overid_for_k_class(
+    res, k_class: dict, cov_type: str, n_instruments: int, n_endog: int
+) -> dict:
+    """`IVLIML`の過剰識別検定の参照値（`run`のdocstring参照）。"""
+    none = {"overid_statistic": None, "overid_p_value": None}
+    if k_class["estimator"] == "kclass" or n_instruments <= n_endog:
+        return none
+    if cov_type == "classical":
+        test = res.sargan
+    elif cov_type in ("hc0", "hc1"):
+        test = res.wooldridge_overid
+    else:
+        return {}
+    return {
+        "overid_statistic": float(test.stat),
+        "overid_p_value": float(test.pval),
+    }
+
+
 def run(
     dataset: str,
     x_exog_cols: list[str],
@@ -335,11 +354,31 @@ def run(
     dataset_source: str = "synthetic",
     y_col: str = "y",
     include_intercept: bool = True,
+    k_class: dict | None = None,
+    frame: pl.DataFrame | None = None,
+    weight_col: str | None = None,
 ) -> dict:
-    from linearmodels.iv import IV2SLS
+    """`IV2SLS`（`k_class`を渡すと`IVLIML`）で参照値を作る。
+
+    Args:
+        k_class: `IVOptions`の`estimator`・`fuller_alpha`・`kappa`（`estimator`が`"liml"`・
+            `"kclass"`のもの）。`None`は2SLS。
+        frame: 使うデータ。`None`なら`dataset_source`・`dataset`から読む。
+        weight_col: analytic weightの列名（`IVOptions.weight`）。
+
+    Returns:
+        参照値の辞書。`k_class`のときは`kappa`を含み、過剰識別検定はclassicalが
+        `res.sargan`、hc0・hc1が`res.wooldridge_overid`（どちらもLIMLの構造残差）。
+        cluster・hacの過剰識別検定はlinearmodelsに直接の実装が無いので含めない
+        （ivreg2rのクロスチェックが持つ）。`kclass`の過剰識別検定は`None`。
+    """
+    from linearmodels.iv import IV2SLS, IVLIML
     from scipy import stats as scipy_stats
 
-    df, true_beta = _load_iv_dataset(dataset_source, dataset)
+    if frame is None:
+        df, true_beta = _load_iv_dataset(dataset_source, dataset)
+    else:
+        df, true_beta = frame, None
     pdf = df.to_pandas()
     n = len(pdf)
 
@@ -357,7 +396,17 @@ def run(
         cov_config["kernel"] = "bartlett"
         cov_config["bandwidth"] = hac_lag_used
 
-    mod = IV2SLS.from_formula(formula, pdf)
+    weights = None if weight_col is None else pdf[weight_col]
+    if k_class is None:
+        mod = IV2SLS.from_formula(formula, pdf, weights=weights)
+    else:
+        mod = IVLIML.from_formula(
+            formula,
+            pdf,
+            weights=weights,
+            fuller=k_class.get("fuller_alpha", 0),
+            kappa=k_class.get("kappa"),
+        )
     res = mod.fit(cov_type=lm_cov_type, **cov_config)
 
     # 本実装の2SLSは常にt分布・F分布で推論統計量を報告する（iv-spec.md 3.2節）。
@@ -473,21 +522,36 @@ def run(
         "wu_hausman_statistic": wu_hausman_statistic,
         "wu_hausman_p_value": wu_hausman_p_value,
     }
-    result.update(
-        _overid_for_cov_type(
-            pdf,
-            formula,
-            res,
-            cov_type,
-            cluster,
-            hac_lag_used,
-            len(x_exog_cols) + (1 if include_intercept else 0),
-            len(instrument_cols),
-            len(x_endog_cols),
+    if k_class is None:
+        result.update(
+            _overid_for_cov_type(
+                pdf,
+                formula,
+                res,
+                cov_type,
+                cluster,
+                hac_lag_used,
+                len(x_exog_cols) + (1 if include_intercept else 0),
+                len(instrument_cols),
+                len(x_endog_cols),
+            )
         )
-    )
 
-    if x_endog_cols:
+    else:
+        result["kappa"] = float(res.kappa)
+        result.update(
+            _overid_for_k_class(
+                res,
+                k_class,
+                cov_type,
+                len(instrument_cols),
+                len(x_endog_cols),
+            )
+        )
+
+    # 重みありは、独立計算の部分Fが重みなしの定義なので比べない
+    # （重み付きの第一段階は`test_iv_weighted*.py`が2SLSで検証している）。
+    if x_endog_cols and weight_col is None:
         # weak_instrument_f_statisticsは本実装では常にclassical（等分散前提）で
         # 計算する設計（`docs/spec/iv-spec.md`3.4節参照、cov_typeに
         # 依存しない）。ここでも常にclassical/debiased=Trueで再fitして計算する

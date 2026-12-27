@@ -15,21 +15,22 @@ use super::diagnostics::{
 };
 use super::options::IVOptions;
 
-/// Estimation results for IV (2SLS/GMM).
+/// Estimation results for IV (2SLS, GMM, LIML and k-class).
 ///
 /// Structured data only (no `summary()`). All array-valued fields (`params`,
 /// `std_errors`, etc.) share the same order as `param_names`.
 ///
-/// `test_stats` holds the t-statistics (`estimator="2sls"`) or z-statistics
-/// (`estimator="gmm"`); `stat_dist`/`stat_df` say which distribution (and, for
+/// `test_stats` holds the z-statistics (`estimator="gmm"`) or t-statistics
+/// (every other estimator); `stat_dist`/`stat_df` say which distribution (and, for
 /// `"t"`, how many degrees of freedom) that is.
 ///
 /// The first-stage regressions are not a field: `first_stage()` is a separate method.
 /// `weak_instrument_f_statistics` and `first_stage()` are computed the same way for
-/// both estimators. `wu_hausman_*` is also computed for both estimators (it follows
-/// `cov_type`, not the GMM weight), and `overid_*` is the overidentification test: for `estimator="2sls"` it follows
-/// `cov_type` (the Sargan test with `"classical"`, the Hansen J test that is robust to
-/// the chosen covariance otherwise), and for `estimator="gmm"` it is the Hansen J test.
+/// every estimator. `wu_hausman_*` is also computed for every estimator (it follows
+/// `cov_type`, not the GMM weight), and `overid_*` is the overidentification test: for
+/// `estimator="2sls"` and `"liml"` it follows `cov_type` (the Sargan test with
+/// `"classical"`, the Hansen J test that is robust to the chosen covariance otherwise),
+/// for `estimator="gmm"` it is the Hansen J test, and `estimator="kclass"` has none.
 // `first_stage()`（内生変数ごとの第一段階回帰結果）はフィールドに含めず別メソッドとして公開する。
 // `LogitResult`/`ProbitResult`が`predict()`用に推定量そのものを非公開フィールドとして保持する
 // のと同じパターンだが、`IVResult`は`estimator`（2sls/gmm）非依存の非公開フィールド
@@ -81,7 +82,7 @@ pub struct IVResult {
     #[pyo3(get)]
     pub df_model: usize,
     /// Whether GMM iteration converged (`estimator="gmm"` only). Always `true` for
-    /// `estimator="2sls"` (2SLS is a closed-form, non-iterative estimator, so convergence is
+    /// the other estimators (they are closed forms, so convergence is
     /// trivially satisfied). Also always `true` for `gmm_type="one_step"`/`"two_step"` —
     /// convergence is only actually checked for `gmm_type="iterated"` and `"cue"`.
     #[pyo3(get)]
@@ -89,7 +90,7 @@ pub struct IVResult {
     /// Number of GMM estimations actually run, counting the initial estimate
     /// (`estimator="gmm"` only): 1 for "one_step", 2 for "two_step", at most `gmm_max_iter`
     /// for "iterated". For "cue", the number of optimizer iterations (2 when exactly
-    /// identified, where no optimization is run). Always `1` for `estimator="2sls"`.
+    /// identified, where no optimization is run). Always `1` for the other estimators.
     #[pyo3(get)]
     pub n_iter: i64,
     /// Standard error type actually used (echoes `IVOptions.cov_type`, normalized to
@@ -114,30 +115,35 @@ pub struct IVResult {
     #[pyo3(get)]
     pub cluster_used: Option<String>,
     /// Estimator actually used (echoes `IVOptions.estimator`, normalized to
-    /// lowercase): `"2sls"` or `"gmm"`.
+    /// lowercase): `"2sls"`, `"gmm"`, `"liml"` or `"kclass"`.
     #[pyo3(get)]
     pub estimator: String,
     /// Weight matrix actually used for GMM point estimation (echoes
     /// `IVOptions.gmm_weight_type`, normalized to lowercase; e.g. `"classical"`,
     /// `"robust"`, `"cluster"`, `"hac"`). `Some` only for `estimator="gmm"` (mirrors
     /// `overid_statistic`/`wu_hausman_statistic`'s use of `None` for "not applicable to
-    /// this estimator"); always `None` for `estimator="2sls"`, which has no such concept, and
+    /// this estimator"); always `None` for the other estimators, which have no such concept, and
     /// for `gmm_type="one_step"`, which does not use a weight type.
     #[pyo3(get)]
     pub gmm_weight_type: Option<String>,
     /// GMM estimation type actually used (echoes `IVOptions.gmm_type`, normalized to
-    /// lowercase): `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None` for `estimator="2sls"`.
+    /// lowercase): `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None` for the other estimators.
     #[pyo3(get)]
     pub gmm_type: Option<String>,
     /// Whether the Windmeijer (2005) correction was applied to `cov_params` (echoes
-    /// `IVOptions.windmeijer`). Always `False` for `estimator="2sls"`.
+    /// `IVOptions.windmeijer`). Always `False` unless `estimator="gmm"`.
     #[pyo3(get)]
     pub windmeijer: bool,
+    /// The k of the k-class estimator that was used: for `estimator="liml"` the LIML
+    /// value (with Fuller's modification, the modified one) and for `estimator="kclass"`
+    /// the given `kappa`. `None` for `estimator="2sls"` and `"gmm"`.
+    #[pyo3(get)]
+    pub kappa: Option<f64>,
     #[pyo3(get)]
     pub wald_statistic: f64,
     #[pyo3(get)]
     pub wald_p_value: f64,
-    /// Distribution of `wald_statistic`: `"f"` for `estimator="2sls"` (the Wald statistic
+    /// Distribution of `wald_statistic`: `"f"` for every estimator but GMM (the Wald statistic
     /// divided by the number of slope coefficients), `"chi2"` for `estimator="gmm"` (the
     /// undivided Wald statistic).
     #[pyo3(get)]
@@ -175,7 +181,8 @@ pub struct IVResult {
     /// weight matrix of the covariance (`"hc0"` to `"hc3"` give the same value: the weight
     /// is the plain robust one, without small-sample or leverage corrections). For
     /// `estimator="gmm"` it is the Hansen J statistic. `None` when just identified
-    /// (`len(instruments) == len(x_endog)`, degrees of freedom 0), and for 2SLS when the
+    /// (`len(instruments) == len(x_endog)`, degrees of freedom 0), for `estimator="kclass"`,
+    /// and for 2SLS and LIML when the
     /// weight matrix of the covariance is singular (the fit still succeeds): always with
     /// `cov_type="cluster"` and fewer clusters than the exogenous regressors (including the
     /// constant) and the excluded instruments together, and rarely for numerical reasons,
@@ -199,8 +206,8 @@ pub struct IVResult {
     /// fits perfectly; or there are too few observations or clusters for the extra residual
     /// columns) — this does not fail
     /// `fit()` itself, since the other results remain valid. Computed for both
-    /// estimators; with the same data and `cov_type` the value is identical for `"2sls"`
-    /// and `"gmm"` (the test uses neither the second-stage coefficients nor the GMM weight).
+    /// estimators; with the same data and `cov_type` the value is identical for every
+    /// estimator (the test uses neither the second-stage coefficients nor the GMM weight).
     #[pyo3(get)]
     pub wu_hausman_statistic: Option<f64>,
     /// P-value of the Wu-Hausman test. `None` exactly when `wu_hausman_statistic` is `None`.
@@ -382,6 +389,7 @@ crate::shared::pickle::impl_pickle_state!(IVResult {
     gmm_weight_type,
     gmm_type,
     windmeijer,
+    kappa,
     wald_statistic,
     wald_p_value,
     wald_dist,
@@ -438,7 +446,7 @@ impl IVResult {
     /// instruments' joint significance after partialling out `x_exog`.
     /// **Not** the same as the plain F-statistic of the corresponding regression in
     /// `first_stage()`, which includes `x_exog`'s contribution too.
-    /// Computed the same way for both `estimator="2sls"` and `estimator="gmm"`.
+    /// Computed the same way for every estimator.
     #[getter]
     fn weak_instrument_f_statistics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         guard(|| dict_in_x_endog_order(py, &self.x_endog, &self.weak_instrument_f_statistics))
@@ -453,7 +461,7 @@ impl IVResult {
     /// result type is needed. Its `f_statistic`/`f_p_value`
     /// include `x_exog`'s contribution and are **not** the weak-instrument partial
     /// F-statistic (`weak_instrument_f_statistics`, computed separately).
-    /// Computed the same way for both `estimator="2sls"` and `estimator="gmm"`.
+    /// Computed the same way for every estimator.
     fn first_stage<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         guard(|| {
             // `self.first_stage`は`x_endog`の順の`Vec`なので、挿入順がそのまま`x_endog`の順になる。
@@ -472,7 +480,8 @@ impl IVResult {
     /// the copy of the data kept at `fit()` and recomputes the statistic on every call. Homoskedastic, so it does not
     /// depend on `cov_type`. With one
     /// endogenous variable it equals the partial F-statistic in `weak_instrument_f_statistics`.
-    /// The same for `estimator="2sls"` and `estimator="gmm"`.
+    /// The same for every estimator, except that `"liml"` and `"kclass"` have no critical
+    /// values (the tables are for 2SLS).
     ///
     /// Raises
     /// ------

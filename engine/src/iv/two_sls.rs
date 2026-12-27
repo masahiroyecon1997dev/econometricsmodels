@@ -70,6 +70,10 @@ mod sargan;
 #[cfg(test)]
 mod test_support;
 
+// k-classの推定量（`iv::k_class`）が、構造残差と`X̂`に同じ計算を当てはめる。
+pub(crate) use cov::{CovStage, covariance_stage};
+pub(crate) use overid::overid_test;
+
 /// 2SLSの点推定結果。
 ///
 /// フィールドはprivate（`.claude/rules/rust-style.md`「推定量構造体の設計」参照）。

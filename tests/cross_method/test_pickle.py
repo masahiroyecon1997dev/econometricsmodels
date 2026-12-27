@@ -820,10 +820,11 @@ def test_restored_iv_result_keeps_first_stage_and_diagnostics(
     assert _same(result.params_table(), clone.params_table())
 
 
-# 第一段階の結果が元のデータを持つことの検証に使うIVの設定。重みはIV（2SLS）だけが受ける。
+# 第一段階の結果が元のデータを持つことの検証に使うIVの設定。重みはGMM以外が受ける。
 IV_RETENTION_VARIANTS = {
     "2sls": {},
     "gmm": {"estimator": "gmm"},
+    "liml": {"estimator": "liml"},
     "2sls_weighted": {"weight": "w"},
 }
 

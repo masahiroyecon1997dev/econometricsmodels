@@ -89,6 +89,9 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `AUGMENT_COLUMN_EXISTS` | `column` (str) | The data already has a column named '{column}', and augment() would overwrite it. | Rename or drop that column before calling augment(). |
 | `OPTION_UNKNOWN_VALUE` | `option` (str)<br>`value` (str)<br>`allowed` (list of str) | Unknown value "{value}" for {option}. | Use one of: {allowed}. |
 | `OPTION_UNUSED` | `option` (str)<br>`condition` (str) | {option} is only used when {condition}, so it would be silently ignored. | Set {condition}, or remove {option}. |
+| `KAPPA_REQUIRED` | - | estimator="kclass" requires the kappa option. | Pass kappa, or use estimator="liml" to estimate it from the data. |
+| `KAPPA_OUT_OF_RANGE` | `value` (float) | kappa must be a non-negative finite number, got {value}. | Pass 0 for OLS, 1 for 2SLS, or a value near 1. |
+| `FULLER_ALPHA_NOT_POSITIVE_FINITE` | `value` (float) | fuller_alpha must be a positive finite number, got {value}. | Omit fuller_alpha for plain LIML, or pass a value such as 1 or 4. |
 | `HAC_TIME_REQUIRED` | `setting` (str) | {setting}="hac" requires the hac_time option, the column that gives the time order of the observations; the row order of the data is never assumed to be the time order. | Pass hac_time, using an index column such as df.with_row_index("t") if the rows are already in time order. |
 | `DK_TIME_REQUIRED` | - | cov_type="dk" requires the dk_time option, the column that defines the time periods of the Driscoll-Kraay estimator; it is not taken from the columns in effects. | Pass dk_time explicitly. |
 | `CLUSTER_REQUIRED` | `setting` (str)<br>`example` (str) | {setting}="cluster" requires the cluster option, the column that identifies the clusters. | Pass the column name, for example cluster="{example}". |
@@ -152,6 +155,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 
 | Code | Parameters | Message | Hint |
 |---|---|---|---|
+| `KAPPA_TOO_LARGE_FOR_DATA` | `kappa` (float) | The k-class matrix is not positive definite at kappa={kappa}, so the estimator is not defined for this data. | Use a smaller kappa. |
 | `WEAK_INSTRUMENT_STATISTIC_UNDEFINED` | `statistic` (str) | The {statistic} statistic is undefined for these data: a matrix it needs is singular (collinear instruments, a first stage that fits perfectly, an observation with leverage one, or too few clusters). | Check the instruments for collinearity and the covariance settings (cov_type, cluster, hac_lags, hac_time). |
 | `C_STATISTIC_UNDEFINED` | - | The C statistic is undefined for these data: a matrix it needs is singular (collinear instruments, a perfect fit, or too few clusters or observations for the covariance of the moment conditions). | Check the instruments for collinearity and the covariance options (cov_type, gmm_weight_type, cluster). |
 | `DESIGN_MATRIX_SINGULAR` | `columns` (list of str (column names))<br>`stage` (optional, see Stages) | The design matrix is singular: the columns {columns} are perfectly collinear. | Remove or combine the collinear columns, for example duplicated columns or a constant column together with the intercept. |

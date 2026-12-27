@@ -1,4 +1,4 @@
-# engine_pybind/src/iv/ 実装ノート（IV: 2SLS/GMM）
+# engine_pybind/src/iv/ 実装ノート（IV: 2SLS/GMM/k-class）
 
 配下を読み書きすると自動ロードされる。背景は`docs/spec/iv-spec.md`（3.10節がバインディング）。
 
@@ -27,9 +27,13 @@
 - **`c_stat()`の引数は`resolve_c_stat_target`（FEIVと共用）が検査し、モデルに無い名前は`COLUMN_NOT_FOUND`ではなく`C_STATISTIC_UNKNOWN_VARIABLE`、両方未指定はここで`C_STATISTIC_NOTHING_TO_TEST`を返す。重みは`two_step`・`iterated`・`cue`なら`fit()`の重み（`cue`はC統計量もCUEの最小値で、`fit()`の`gmm_max_iter`・`gmm_tol`を使う）、それ以外（2SLS・1段階GMM）は`weight_type_for_cov_type`。前者では`cov_type`の列を抽出しない（`build_iv_input_with(.., needs_cov_type=false)`。`BuiltIvInput.cov_type`は`None`で、アクセサ`cov_type()`は`INTERNAL_ERROR`を返す）**: `COLUMN_NOT_FOUND`の`hint`は`data`の列を指すので合わない。新しい事後診断は`test_pickle.py`の`TRANSIENT`・`test_gil_release.py`・`test_keyword_only_arguments.py`に登録する。詳細: `iv-spec.md`3.9.1節。
 - **`diagnostics.rs`の出力型と`c_stat`の引数検査はFEIVも使う**: 変えるときは`panel/fe_iv/`も確認する。
 
+## k-class（`estimator="liml"`・`"kclass"`）
+
+- **事後診断の臨界値は、`built.plan.estimator.is_k_class()`で`diagnostics.rs`が外す**: 表は2SLS用。診断を足すときに臨界値を持つなら同じ扱いにする。詳細: `iv-spec.md`3.12節。
+
 ## 重み（`IVOptions.weight`）
 
-- **`weight`は2SLSだけ（`check_iv_options`が`estimator="gmm"`との併用を`OPTION_UNUSED`で弾く）。列は`IVOptions::data_columns()`に入れ、`build_iv_input`が`IvInput::from_columns_weighted`に渡す。事後診断の`Rebuilt`は`data_columns()`から同じ重みの入力を作り直すので、重みの経路を別に書かない。`c_stat()`は引数の検査の後、再推定の前に`C_STATISTIC_WEIGHT_NOT_SUPPORTED`にする**: 重み付きGMMは未対応。詳細: `iv-spec.md`3.11節。
+- **`weight`はGMM以外（`check_iv_options`が`estimator="gmm"`との併用を`OPTION_UNUSED`で弾く）。列は`IVOptions::data_columns()`に入れ、`build_iv_input`が`IvInput::from_columns_weighted`に渡す。事後診断の`Rebuilt`は`data_columns()`から同じ重みの入力を作り直すので、重みの経路を別に書かない。`c_stat()`は引数の検査の後、再推定の前に`C_STATISTIC_WEIGHT_NOT_SUPPORTED`にする**: 重み付きGMMは未対応。詳細: `iv-spec.md`3.11節。
 - **`first_stage`は`FirstStageResult`（`OLSResult`か`WLSResult`）を持ち、重みありは`wls_estimator_to_result_from_scaled`で`WLSResult`にする。第一段階の結果（`OLSResult`・`WLSResult`）の`source_data`は、`fit`が`IVResult::retain_source`で`IVResult`と同じDataFrameへの参照として付ける（構築時は`None`で、付け忘れるとaugment・事後診断が`INTERNAL_ERROR`）。pickleは`PickleField for Vec<(String, FirstStageResult)>`が両方を復元する**: 回帰ガード: `tests/iv/test_iv_weighted.py`の`test_first_stage_is_the_wls_with_the_same_weight`・`test_weighted_result_and_its_first_stage_survive_pickle`、`tests/iv/test_iv_first_stage.py`の`test_first_stage_diagnostics_match_direct_ols`、`tests/cross_method/test_pickle.py`の`test_iv_pickle_holds_the_training_data_once`。
 
 ## Rust側の罠

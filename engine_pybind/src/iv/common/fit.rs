@@ -7,6 +7,7 @@ use crate::shared::errors::internal_error;
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use engine::iv::common::{IvEstimate, compute_first_stage_with, validate_iv_fit_inputs};
 use engine::iv::gmm::GmmEstimator;
+use engine::iv::k_class::KClassEstimator;
 use engine::iv::two_sls::TwoSlsEstimator;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
@@ -107,6 +108,7 @@ fn fit_frame(
         &cov_type,
         options.confidence_level,
         plan.gmm.as_ref().map(|gmm| &gmm.gmm_type),
+        plan.k_class.as_ref(),
     )
     .map_err(iv_error_to_pyerr)?;
 
@@ -201,6 +203,33 @@ fn fit_frame(
             wu_hausman_p_value: estimator.wu_hausman_p_value(),
             wu_hausman_df_num: estimator.wu_hausman_df().map(|(num, _)| num),
             wu_hausman_df_denom: estimator.wu_hausman_df().map(|(_, denom)| denom),
+            kappa: None,
+        };
+        return build_result(&estimator, shared, specific);
+    }
+
+    if let Some(spec) = plan.k_class {
+        let estimator = KClassEstimator::fit(input, spec, cov_type, options.confidence_level)
+            .map_err(iv_error_to_pyerr)?;
+        let specific = EstimatorSpecific {
+            // 閉形式・非反復（2SLSと同じ）。
+            converged: true,
+            n_iter: 1,
+            gmm_weight_type: None,
+            gmm_type: None,
+            windmeijer: false,
+            wald_dist: "f",
+            wald_df_num: estimator.wald_df().map(|(num, _)| num),
+            wald_df_denom: estimator.wald_df().map(|(_, denom)| denom),
+            overid_test: estimator.overid_kind().map(|kind| kind.as_str().to_owned()),
+            overid_statistic: estimator.overid_statistic(),
+            overid_p_value: estimator.overid_p_value(),
+            overid_df: estimator.overid_df(),
+            wu_hausman_statistic: estimator.wu_hausman_statistic(),
+            wu_hausman_p_value: estimator.wu_hausman_p_value(),
+            wu_hausman_df_num: estimator.wu_hausman_df().map(|(num, _)| num),
+            wu_hausman_df_denom: estimator.wu_hausman_df().map(|(_, denom)| denom),
+            kappa: Some(estimator.kappa()),
         };
         return build_result(&estimator, shared, specific);
     }
@@ -229,6 +258,7 @@ fn fit_frame(
         wu_hausman_p_value: estimator.wu_hausman_p_value(),
         wu_hausman_df_num: estimator.wu_hausman_df().map(|(num, _)| num),
         wu_hausman_df_denom: estimator.wu_hausman_df().map(|(_, denom)| denom),
+        kappa: None,
     };
     build_result(&estimator, shared, specific)
 }
@@ -256,8 +286,8 @@ struct RetainedNames {
 /// `IVResult`のフィールドのうち、`estimator`によって値の出どころや意味が変わるもの
 /// （収束・反復、GMM専用の設定、Wald検定の分布、過剰識別検定、Wu-Hausman検定）。
 ///
-/// `Default`は実装しない。`2sls`と`gmm`の両方の分岐で全フィールドを明示することで、
-/// 新しいフィールドを足したときに片方の分岐だけ書き忘れるとビルドエラーになる。
+/// `Default`は実装しない。推定量ごとの全ての分岐で全フィールドを明示することで、
+/// 新しいフィールドを足したときにどれかの分岐だけ書き忘れるとビルドエラーになる。
 struct EstimatorSpecific {
     converged: bool,
     n_iter: i64,
@@ -275,6 +305,7 @@ struct EstimatorSpecific {
     wu_hausman_p_value: Option<f64>,
     wu_hausman_df_num: Option<usize>,
     wu_hausman_df_denom: Option<usize>,
+    kappa: Option<f64>,
 }
 
 /// `IVResult`を組み立てる。推定量の読み出し口（[`IvEstimate`]）から読める共通のフィールドは
@@ -318,6 +349,7 @@ fn build_result<E: IvEstimate>(
         gmm_weight_type: specific.gmm_weight_type,
         gmm_type: specific.gmm_type,
         windmeijer: specific.windmeijer,
+        kappa: specific.kappa,
         wald_statistic,
         wald_p_value,
         wald_dist: specific.wald_dist.to_string(),

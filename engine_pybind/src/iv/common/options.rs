@@ -7,16 +7,17 @@ use crate::shared::option_values::{
 };
 use pyo3::prelude::*;
 
-/// Estimation options for IV (2SLS/GMM).
+/// Estimation options for IV (2SLS, GMM, LIML and k-class).
 ///
 /// All arguments are keyword-only.
 ///
-/// A single options class serves both estimation methods; fields that apply to
-/// only one estimator are documented as such.
+/// A single options class serves every estimator; fields that apply to only some
+/// of them are documented as such.
 ///
 /// Options by purpose:
 ///
-/// - Estimator: `estimator`.
+/// - Estimator: `estimator`; with `"kclass"` also `kappa` (required), with
+///   `"liml"` optionally `fuller_alpha`.
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`; with
 ///   `"hac"` also `hac_time` (required) and `hac_lags`.
 /// - GMM only: `gmm_type`, `gmm_weight_type` (the weight matrix of the point
@@ -26,16 +27,36 @@ use pyo3::prelude::*;
 /// - GMM, `gmm_type="two_step"` only: `windmeijer` (the Windmeijer 2005
 ///   correction of the standard errors).
 /// - Confidence intervals: `confidence_level`.
-/// - Model: `include_intercept`; `weight` (an analytic weight column, `estimator="2sls"` only).
+/// - Model: `include_intercept`; `weight` (an analytic weight column, not for
+///   `estimator="gmm"`).
 // 各フィールドの意味・既定値の根拠は`docs/spec/iv-spec.md`。
 // module/from_py_objectの理由は`OLSOptions`/`LogitOptions`と同じ
 // （`engine_pybind/src/linear/ols/options.rs`のコメント参照）。
 #[pyclass(from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct IVOptions {
-    /// Estimator: "2sls" (default) or "gmm". Case-insensitive.
+    /// Estimator: "2sls" (default), "gmm", "liml" or "kclass". Case-insensitive.
+    ///
+    /// "liml" is limited-information maximum likelihood, or Fuller's modification of it
+    /// with `fuller_alpha`. "kclass" is the k-class estimator with a given `kappa`.
     #[pyo3(get)]
     pub estimator: String,
+
+    /// The k of the k-class estimator, a finite number of at least 0: 0 gives the OLS
+    /// coefficients and 1 the 2SLS coefficients. Required with `estimator="kclass"`;
+    /// specifying it with any other estimator raises `ValidationError`. The robust,
+    /// cluster and HAC standard errors are built for `kappa` close to 1, so at
+    /// `kappa=0` they do not equal those of OLS.
+    #[pyo3(get)]
+    pub kappa: Option<f64>,
+
+    /// Fuller's modification of LIML, a positive finite number (1 and 4 are the usual
+    /// choices): the k used is the LIML one minus `fuller_alpha / (n - l)`, where `l` is the
+    /// number of exogenous variables and excluded instruments, including the constant.
+    /// `None` (default) is plain LIML. Specifying it with any estimator other than "liml"
+    /// raises `ValidationError`.
+    #[pyo3(get)]
+    pub fuller_alpha: Option<f64>,
 
     /// Standard error type: one of "classical", "hc0" through "hc3", "hac", "cluster".
     /// Case-insensitive. For `estimator="gmm"`, this is independent of `gmm_weight_type`
@@ -55,8 +76,8 @@ pub struct IVOptions {
     /// positive, and the column must differ from `y`; it may also be one of `x_exog`,
     /// `x_endog` or `instruments`. Weights are not normalized, and multiplying all of them
     /// by a constant changes no result. `residuals` stay on the original scale, and
-    /// `first_stage()` returns `WLSResults` instead of `OLSResults`. Only `estimator="2sls"`
-    /// supports it; specifying it with `estimator="gmm"` raises `ValidationError`.
+    /// `first_stage()` returns `WLSResults` instead of `OLSResults`. Every estimator except
+    /// "gmm" supports it; specifying it with `estimator="gmm"` raises `ValidationError`.
     #[pyo3(get)]
     pub weight: Option<String>,
 
@@ -96,14 +117,14 @@ pub struct IVOptions {
     /// made. With an exactly identified model it equals the 2SLS estimate.
     ///
     /// Case-insensitive. `None` (default) means "two_step" for `estimator="gmm"`.
-    /// Specifying it with `estimator="2sls"` raises `ValidationError`.
+    /// Specifying it with another estimator raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_type: Option<String>,
 
     /// Weight matrix used for GMM point estimation: one of "classical" (homoskedastic),
     /// "robust" (heteroskedasticity-robust), "cluster", "hac" (Newey-West). Same vocabulary
     /// as `cov_type`. Case-insensitive. `None` (default) means "classical" for
-    /// `gmm_type="two_step"`/`"iterated"`/`"cue"`. Specifying it with `estimator="2sls"` or
+    /// `gmm_type="two_step"`/`"iterated"`/`"cue"`. Specifying it with another estimator or
     /// `gmm_type="one_step"` (which does not use a weight matrix) raises `ValidationError`.
     /// "cluster"/"hac" draw from the same `cluster`/`hac_lags`/`hac_time` fields as
     /// `cov_type` (there are no separate fields for GMM).
@@ -113,7 +134,7 @@ pub struct IVOptions {
     /// Maximum number of GMM estimations for `gmm_type="iterated"`, counting the initial
     /// estimate, or maximum number of optimizer iterations for `gmm_type="cue"`; an integer
     /// from 3 to 10,000 (use `gmm_type="two_step"` for two steps). `None` (default) means
-    /// 100. Specifying it with any other `gmm_type` or with `estimator="2sls"` raises
+    /// 100. Specifying it with any other `gmm_type` or with another estimator raises
     /// `ValidationError`.
     #[pyo3(get)]
     pub gmm_max_iter: Option<i64>,
@@ -124,7 +145,7 @@ pub struct IVOptions {
     /// coefficient criterion applies to the last optimizer step and, in addition, the Newton
     /// step from the final point (the distance to the minimum, in units of the standard
     /// errors of the two-step estimate) must be shorter than this tolerance. `None` (default)
-    /// means 1e-6. Specifying it with any other `gmm_type` or with `estimator="2sls"`
+    /// means 1e-6. Specifying it with any other `gmm_type` or with another estimator
     /// raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_tol: Option<f64>,
@@ -132,7 +153,7 @@ pub struct IVOptions {
     /// Whether to raise an error if `gmm_type="iterated"` or `"cue"` does not converge within
     /// `gmm_max_iter`. If `False`, returns the result with `converged=False` instead of
     /// raising. `None` (default) means `True`. Specifying it with any other `gmm_type`
-    /// (which never checks convergence) or with `estimator="2sls"` raises
+    /// (which never checks convergence) or with another estimator raises
     /// `ValidationError`.
     #[pyo3(get)]
     pub raise_on_non_convergence: Option<bool>,
@@ -165,6 +186,8 @@ crate::shared::pickle::impl_pickle_state!(IVOptions {
     gmm_tol,
     raise_on_non_convergence,
     windmeijer,
+    kappa,
+    fuller_alpha,
 });
 
 impl IVOptions {
@@ -204,6 +227,8 @@ impl IVOptions {
         gmm_tol = None,
         raise_on_non_convergence = None,
         windmeijer = false,
+        kappa = None,
+        fuller_alpha = None,
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -226,6 +251,10 @@ impl IVOptions {
         #[pyo3(from_py_with = crate::shared::option_values::opt_raise_on_non_convergence_arg)]
         raise_on_non_convergence: Option<bool>,
         #[pyo3(from_py_with = crate::shared::option_values::windmeijer_arg)] windmeijer: bool,
+        #[pyo3(from_py_with = crate::shared::option_values::kappa_arg)] kappa: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::fuller_alpha_arg)] fuller_alpha: Option<
+            f64,
+        >,
     ) -> Self {
         Self {
             estimator,
@@ -242,7 +271,21 @@ impl IVOptions {
             gmm_tol,
             raise_on_non_convergence,
             windmeijer,
+            kappa,
+            fuller_alpha,
         }
+    }
+
+    #[setter]
+    fn set_kappa(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.kappa = extract_strict_opt_float(value, "kappa")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_fuller_alpha(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.fuller_alpha = extract_strict_opt_float(value, "fuller_alpha")?;
+        Ok(())
     }
 
     #[setter]
@@ -334,7 +377,7 @@ impl IVOptions {
             "IVOptions(estimator={}, cov_type={}, include_intercept={}, weight={}, \
              confidence_level={}, cluster={}, hac_lags={}, hac_time={}, \
              gmm_type={}, gmm_weight_type={}, gmm_max_iter={}, gmm_tol={}, \
-             raise_on_non_convergence={}, windmeijer={})",
+             raise_on_non_convergence={}, windmeijer={}, kappa={}, fuller_alpha={})",
             self.estimator.py_repr(),
             self.cov_type.py_repr(),
             self.include_intercept.py_repr(),
@@ -349,6 +392,8 @@ impl IVOptions {
             self.gmm_tol.py_repr(),
             self.raise_on_non_convergence.py_repr(),
             self.windmeijer.py_repr(),
+            self.kappa.py_repr(),
+            self.fuller_alpha.py_repr(),
         )
     }
 }
@@ -372,5 +417,7 @@ pub(super) fn default_options() -> IVOptions {
         None,
         None,
         false,
+        None,
+        None,
     )
 }

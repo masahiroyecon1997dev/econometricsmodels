@@ -113,6 +113,8 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
         "gmm_tol": 1e-4,
         "raise_on_non_convergence": False,
         "windmeijer": True,
+        "kappa": 0.5,
+        "fuller_alpha": 1.0,
     },
 }
 CLASSES = list(NON_DEFAULT_KWARGS)

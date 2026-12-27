@@ -69,6 +69,7 @@ _FIXTURE_MODULES = [
     "benchmark.nonlinear.fixtures.generate_ordered_probit_fixtures",
     "benchmark.iv.fixtures.generate_iv_fixtures",
     "benchmark.iv.fixtures.generate_iv_gmm_fixtures",
+    "benchmark.iv.fixtures.generate_iv_k_class_fixtures",
     "benchmark.iv.fixtures.generate_iv_cue_fixtures",
     "benchmark.panel.fixtures.generate_fe_fixtures",
     "benchmark.panel.fixtures.generate_re_fixtures",
@@ -91,6 +92,8 @@ _FIXTURE_MODULES = [
     "benchmark.nonlinear.fixtures.generate_ordered_probit_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_gmm_crosscheck_fixtures",
+    # LIML・Fuller・k-classの独立クロスチェックはR ivreg2r（`Rscript`必須）。
+    "benchmark.iv.fixtures.generate_iv_k_class_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_cue_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_windmeijer_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_weak_diagnostics_crosscheck_fixtures",

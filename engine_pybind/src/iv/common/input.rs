@@ -8,7 +8,7 @@ use crate::shared::validation::{
     RoleValue, validate_no_const_collision, validate_no_duplicate_roles,
     validate_no_duplicate_within_role, validate_role_non_empty,
 };
-use engine::iv::common::IvInput;
+use engine::iv::common::{IvInput, KClassSpec};
 use engine::linear::ols::CovType as EngineCovType;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
@@ -24,6 +24,8 @@ pub(crate) struct IvPlan {
     pub(crate) estimator: IvEstimator,
     /// `estimator="gmm"`のときのみ`Some`。
     pub(crate) gmm: Option<GmmSetup>,
+    /// `estimator`が`"liml"`・`"kclass"`のときのみ`Some`。
+    pub(crate) k_class: Option<KClassSpec>,
 }
 
 /// [`build_iv_input`]の戻り値。
@@ -230,9 +232,23 @@ pub(crate) fn build_iv_input_with(
     }
     .map_err(iv_error_to_pyerr)?;
 
+    let k_class = match values.estimator {
+        IvEstimator::Liml => Some(match options.fuller_alpha {
+            Some(alpha) => KClassSpec::Fuller { alpha },
+            None => KClassSpec::Liml,
+        }),
+        IvEstimator::KClass => Some(KClassSpec::Fixed {
+            // `check_iv_options`が欠落を`KAPPA_REQUIRED`で弾いている。
+            kappa: options
+                .kappa
+                .ok_or_else(|| internal_error("the kappa of a k-class fit is missing"))?,
+        }),
+        IvEstimator::TwoSls | IvEstimator::Gmm => None,
+    };
     let plan = IvPlan {
         estimator: values.estimator,
         gmm,
+        k_class,
     };
     Ok(BuiltIvInput {
         input,

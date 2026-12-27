@@ -89,6 +89,18 @@ pub enum IvError {
         source: LeastSquaresError,
     },
 
+    /// Fuller修正の`alpha`が有限の正の値でない。
+    #[error("{}", self.catalog_message())]
+    InvalidFullerAlpha { alpha: f64 },
+
+    /// k-classの`kappa`が有限の0以上の値でない。
+    #[error("{}", self.catalog_message())]
+    InvalidKappa { kappa: f64 },
+
+    /// 指定した`kappa`が大きく、`X'(I − κM_Z)X`が正定値でない（推定量が定義できない）。
+    #[error("{}", self.catalog_message())]
+    KappaTooLarge { kappa: f64 },
+
     /// 有効F統計量（Montiel Olea-Pflueger）が内生変数1個のときだけ定義されるのに、内生変数の数が違う。
     #[error("{}", self.catalog_message())]
     EffectiveFEndogenousCount { n_endog: usize },
@@ -149,6 +161,15 @@ impl ErrorInfo for IvError {
                     .param("n_obs", *n)
                     .param("n_params", *l)
                     .param("min_obs", l + 1)
+            }
+            Self::InvalidFullerAlpha { alpha } => {
+                ErrorReport::new(ErrorCode::FullerAlphaNotPositiveFinite).param("value", *alpha)
+            }
+            Self::InvalidKappa { kappa } => {
+                ErrorReport::new(ErrorCode::KappaOutOfRange).param("value", *kappa)
+            }
+            Self::KappaTooLarge { kappa } => {
+                ErrorReport::new(ErrorCode::KappaTooLargeForData).param("kappa", *kappa)
             }
             Self::EffectiveFEndogenousCount { n_endog } => {
                 ErrorReport::new(ErrorCode::EffectiveFEndogenousCount).param("n_endog", *n_endog)

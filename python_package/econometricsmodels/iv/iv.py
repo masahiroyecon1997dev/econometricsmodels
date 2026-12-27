@@ -1,4 +1,4 @@
-"""Python wrapper for IV (instrumental variables: 2SLS/GMM).
+"""Python wrapper for IV (instrumental variables: 2SLS, GMM, k-class).
 
 A thin wrapper around `econometricsmodels._lib.fit_iv` (the Rust
 implementation). Validation and estimation happen on the Rust side; this
@@ -7,9 +7,9 @@ lists of column names for `x_exog`, `x_endog` and `instruments`, and an
 options object for the estimation settings.
 
 `IVOptions` is re-exported as-is from `_lib`. `IVOptions.estimator`
-selects `"2sls"` (default) or `"gmm"`; a single `IV`/`IVResults` pair
-serves both. There is no `summary()`: results are returned as structured
-data.
+selects `"2sls"` (default), `"gmm"`, `"liml"` or `"kclass"`; a single
+`IV`/`IVResults` pair serves all of them. There is no `summary()`: results
+are returned as structured data.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ __all__ = ["IV", "IVOptions", "IVResults"]
 
 
 class IV:
-    """Instrumental variables estimator (2SLS/GMM).
+    """Instrumental variables estimator (2SLS, GMM, LIML and k-class).
 
     Estimates a linear model for `y` whose regressors are `x_exog` and
     `x_endog`. A constant is added to the exogenous regressors unless
@@ -67,8 +67,9 @@ class IV:
         options: Estimation options. Defaults to `IVOptions()`
             (`estimator="2sls"`, classical, with intercept,
             confidence_level=0.95) when omitted. `IVOptions.weight`
-            names a column of analytic weights (2SLS only). It must
-            differ from `y`; it may also be one of `x_exog`,
+            names a column of analytic weights (not for
+            `estimator="gmm"`). It must differ from `y`; it may also be one of
+            `x_exog`,
             `x_endog` or `instruments`.
 
     Examples:
@@ -131,14 +132,19 @@ class IV:
                 with a `cov_type` that does not match that weight),
                 `weight` being the same column as `y`,
                 containing a value that is not finite or not strictly
-                positive, or given with `estimator="gmm"`, too few
+                positive, or given with `estimator="gmm"`,
+                `estimator="kclass"` without `kappa`, a `kappa` that is
+                negative or not finite, a `fuller_alpha` that is not
+                positive and finite, too few
                 instruments for identification, or `y` constant with
                 an intercept). A subclass of `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. a singular first- or second-stage
-                design matrix, or a perfect fit of the structural
+                design matrix, a perfect fit of the structural
                 equation or of a first stage: residuals zero up to
-                rounding). A subclass of `RuntimeError`.
+                rounding, or a `kappa` so large that the k-class matrix
+                is not positive definite). A subclass of
+                `RuntimeError`.
         """
         raw = _lib.fit_iv(
             self._data,
@@ -170,21 +176,22 @@ class IVResults:
     - Coefficients: `params`, `std_errors`, `test_stats`, `p_values`,
       `conf_int`; the names in order: `param_names`.
     - Covariance of the coefficients: `cov_params`.
-    - Which distribution the tests use: `stat_dist` (`"t"` for 2SLS,
-      `"normal"` for GMM), `stat_df`.
+    - Which distribution the tests use: `stat_dist` (`"normal"` for
+      GMM, `"t"` otherwise), `stat_df`.
     - Overall Wald test: `wald_statistic`, `wald_p_value`,
       `wald_dist`, `wald_df_num`, `wald_df_denom`.
     - Weak instruments: `weak_instrument_f_statistics`,
       `weak_instrument_f_df_num`, `weak_instrument_f_df_denom`.
-    - Overidentification (for 2SLS the Sargan statistic or a Hansen J
-      statistic that follows `cov_type`, for GMM the Hansen J
-      statistic): `overid_test` (which one), `overid_statistic`,
+    - Overidentification (for 2SLS and LIML the Sargan statistic or a
+      Hansen J statistic that follows `cov_type`, for GMM the Hansen J
+      statistic, none for `estimator="kclass"`): `overid_test` (which one),
+      `overid_statistic`,
       `overid_p_value`, `overid_df`.
-    - Endogeneity (Wu-Hausman, both estimators): `wu_hausman_statistic`,
+    - Endogeneity (Wu-Hausman, every estimator): `wu_hausman_statistic`,
       `wu_hausman_p_value`, `wu_hausman_df_num`, `wu_hausman_df_denom`.
     - Fit: `r_squared`, `adj_r_squared`.
-    - Estimator used: `estimator`, `gmm_type`, `gmm_weight_type`,
-      `converged`, `n_iter`.
+    - Estimator used: `estimator`, `kappa`, `gmm_type`,
+      `gmm_weight_type`, `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
     - Settings echoed back: `cov_type`, `windmeijer`, `hac_lags_used`,
@@ -197,7 +204,7 @@ class IVResults:
       `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called):
       `cragg_donald()`, `kleibergen_paap()`, `effective_f()`.
-    - Exogeneity and instrument validity, for either estimator (method,
+    - Exogeneity and instrument validity, for every estimator (method,
       computed when called): `c_stat()`. Unlike the Wu-Hausman test,
       which is a regression test, it is the difference of two Hansen J
       statistics, and it can test a subset of the endogenous variables
@@ -249,15 +256,15 @@ class IVResults:
     def test_stats(self) -> dict[str, float]:
         """Coefficient name to test statistic.
 
-        t-statistic for `estimator="2sls"`, z-statistic for
-        `estimator="gmm"`; `stat_dist` tells which.
+        z-statistic for `estimator="gmm"`, t-statistic otherwise;
+        `stat_dist` tells which.
         """
         return by_param(self._raw.param_names, self._raw.test_stats)
 
     @property
     def stat_dist(self) -> Literal["t", "normal"]:
-        """Distribution of `test_stats`: `"t"` for `estimator="2sls"`,
-        `"normal"` for `estimator="gmm"`."""
+        """Distribution of `test_stats`: `"normal"` for
+        `estimator="gmm"`, `"t"` otherwise."""
         return self._raw.stat_dist
 
     @property
@@ -337,8 +344,9 @@ class IVResults:
         """Whether the estimation converged.
 
         Only `gmm_type="iterated"` and `"cue"` can fail to converge. The
-        value is always `True` for `"one_step"`, `"two_step"` and
-        `estimator="2sls"`, which do not iterate, and also for `"cue"` with an
+        value is always `True` for `"one_step"`, `"two_step"` and the
+        estimators other than GMM, which do not iterate, and also for `"cue"`
+        with an
         exactly identified model, where no optimization is run.
         """
         return self._raw.converged
@@ -346,7 +354,8 @@ class IVResults:
     @property
     def n_iter(self) -> int:
         """Number of estimations run, counting the initial one: `1` for
-        `estimator="2sls"` and `gmm_type="one_step"`, `2` for
+        `estimator="2sls"`, `"liml"`, `"kclass"` and `gmm_type="one_step"`, `2`
+        for
         `"two_step"`, and at most `gmm_max_iter` for `"iterated"`. For
         `"cue"` it is the number of optimizer iterations (`2` when
         exactly identified)."""
@@ -363,7 +372,7 @@ class IVResults:
 
         When `True`, `cov_params` (and so the standard errors, test
         statistics, confidence intervals and the overall Wald test)
-        has the correction. Always `False` for `estimator="2sls"`. The
+        has the correction. Always `False` unless `estimator="gmm"`. The
         coefficients and the Hansen J statistic are the same with and
         without it."""
         return self._raw.windmeijer
@@ -381,8 +390,8 @@ class IVResults:
     @property
     def n_clusters(self) -> int | None:
         """Number of clusters `G` actually used. Set when
-        `cov_type="cluster"` (then `stat_df` is `G - 1` for
-        `estimator="2sls"`) or, for
+        `cov_type="cluster"` (then `stat_df` is `G - 1` unless
+        `estimator="gmm"`) or, for
         `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or
         `"cue"`, `gmm_weight_type="cluster"` (both share `cluster`, so the
         value is the same); `None` otherwise."""
@@ -396,10 +405,22 @@ class IVResults:
         return self._raw.cluster_used
 
     @property
-    def estimator(self) -> Literal["2sls", "gmm"]:
-        """Estimator actually used (normalized to lowercase):
-        `"2sls"` or `"gmm"`."""
+    def estimator(self) -> Literal["2sls", "gmm", "liml", "kclass"]:
+        """Estimator actually used (normalized to lowercase): `"2sls"`,
+        `"gmm"`, `"liml"` or `"kclass"`."""
         return self._raw.estimator
+
+    @property
+    def kappa(self) -> float | None:
+        """The k of the k-class estimator that was used.
+
+        For `estimator="liml"` the LIML value, the smallest eigenvalue
+        described in the Definitions page, which is at least 1; with
+        `fuller_alpha` the modified value `LIML k - fuller_alpha / (n - l)`.
+        For `estimator="kclass"` the given `kappa`. `None` for
+        `estimator="2sls"` and `"gmm"`.
+        """
+        return self._raw.kappa
 
     @property
     def gmm_weight_type(
@@ -407,9 +428,8 @@ class IVResults:
     ) -> Literal["classical", "robust", "hac", "cluster"] | None:
         """Weight matrix actually used for GMM point estimation
         (normalized to lowercase): `"classical"`, `"robust"`, `"hac"` or
-        `"cluster"`. `None` for `estimator="2sls"`, which has no such
-        concept, and for `gmm_type="one_step"`, which does not use a
-        weight type."""
+        `"cluster"`. `None` unless `estimator="gmm"`, and for
+        `gmm_type="one_step"`, which does not use a weight type."""
         return self._raw.gmm_weight_type
 
     @property
@@ -418,7 +438,7 @@ class IVResults:
     ) -> Literal["one_step", "two_step", "iterated", "cue"] | None:
         """GMM estimation type actually used (normalized to
         lowercase): `"one_step"`, `"two_step"`, `"iterated"` or `"cue"`. `None`
-        for `estimator="2sls"`."""
+        unless `estimator="gmm"`."""
         return self._raw.gmm_type
 
     @property
@@ -439,7 +459,7 @@ class IVResults:
     def wald_statistic(self) -> float:
         """Wald test statistic for all slope coefficients being zero.
 
-        For `estimator="2sls"` this is the F-type statistic (the Wald
+        Unless `estimator="gmm"` this is the F-type statistic (the Wald
         statistic divided by the number of slope coefficients; the
         counterpart of `OLSResults.f_statistic`, a classical F-test when
         `cov_type="classical"`, a robust Wald test otherwise). For
@@ -456,8 +476,8 @@ class IVResults:
 
     @property
     def wald_dist(self) -> Literal["f", "chi2"]:
-        """Distribution of `wald_statistic`: `"f"` (F distribution) for
-        `estimator="2sls"`, `"chi2"` (chi-squared) for `estimator="gmm"`."""
+        """Distribution of `wald_statistic`: `"chi2"` (chi-squared) for
+        `estimator="gmm"`, `"f"` (F distribution) otherwise."""
         return self._raw.wald_dist
 
     @property
@@ -485,8 +505,7 @@ class IVResults:
         (homoskedastic) formula regardless of `cov_type`. Not the
         same as the plain F-statistic of the corresponding regression
         in `first_stage()`, which includes `x_exog`'s contribution
-        too. Computed the same way for both `estimator="2sls"` and
-        `estimator="gmm"`.
+        too. Computed the same way for every estimator.
         """
         return self._raw.weak_instrument_f_statistics
 
@@ -511,9 +530,9 @@ class IVResults:
         `"sargan"` or `"hansen_j"`, the formula used and not the value:
         with `estimator="gmm"` it is always `"hansen_j"`, even where the
         statistic equals the Sargan statistic (a classical weight or
-        `gmm_type="one_step"`). With `estimator="2sls"` it is `"sargan"`
-        for `cov_type="classical"` and `"hansen_j"` for the other
-        covariances.
+        `gmm_type="one_step"`). With `estimator="2sls"` and `"liml"` it
+        is `"sargan"` for `cov_type="classical"` and `"hansen_j"` for the
+        other covariances.
 
         `None` exactly when `overid_statistic` is `None`.
         """
@@ -531,10 +550,13 @@ class IVResults:
         the same value, because the weight matrix has no small-sample
         or leverage correction, as with `gmm_weight_type="robust"`.
         With `estimator="gmm"` it is the Hansen J statistic of the fit.
+        With `estimator="liml"` the two 2SLS statistics are computed
+        from the residuals of the LIML (or Fuller) estimate, and with
+        `estimator="kclass"` it is always `None`.
 
         `None` when just identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). It is also `None` for
-        2SLS when the weight matrix of the covariance is singular
+        2SLS and LIML when the weight matrix of the covariance is singular
         (the fit still succeeds). That always happens with
         `cov_type="cluster"` when the number of clusters is smaller
         than the number of exogenous regressors (including the
@@ -570,11 +592,10 @@ class IVResults:
         `weak_instrument_f_statistics`, this is always computed under
         the `cov_type` in `options`.
 
-        It is computed with both estimators. It uses neither the
+        It is computed with every estimator. It uses neither the
         second-stage coefficients nor the GMM weight, so for the same
-        data and `cov_type` it has the same value with
-        `estimator="2sls"` and `estimator="gmm"`. For a test based on
-        Hansen J statistics, use `c_stat()`.
+        data and `cov_type` it has the same value with each of them.
+        For a test based on Hansen J statistics, use `c_stat()`.
 
         `None` when the augmented regression cannot be estimated, which
         does not affect the other results. This happens when its design
@@ -688,14 +709,15 @@ class IVResults:
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the copy of the data
         kept at `fit()` and recomputes the statistic on every call.
-        It works the same for `estimator="2sls"` and
-        `estimator="gmm"`; it follows neither `cov_type` nor
-        `gmm_weight_type`.
+        The statistic is the same for every estimator; it follows
+        neither `cov_type` nor `gmm_weight_type`.
 
         Returns:
             A `CraggDonaldResult` with the statistic, the numbers of
             endogenous variables and excluded instruments, and the
-            critical values (`None` where not tabulated).
+            critical values (`None` where not tabulated, and for
+            `estimator="liml"` and `"kclass"`, because the tables are
+            for 2SLS).
 
         Raises:
             ComputationError: The statistic is undefined for these data,
@@ -718,9 +740,8 @@ class IVResults:
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the copy of the data
         kept at `fit()` and recomputes the statistic on every call.
-        It works the same for `estimator="2sls"` and
-        `estimator="gmm"`. For GMM it follows `cov_type`, not
-        `gmm_weight_type`.
+        It works the same for every estimator. For GMM it follows
+        `cov_type`, not `gmm_weight_type`.
 
         Returns:
             A `KleibergenPaapResult`. Either statistic is `None` when
@@ -749,9 +770,10 @@ class IVResults:
         This is a post-estimation diagnostic: it is never computed by
         `fit()`. It re-reads the variables from the copy of the data
         kept at `fit()` and recomputes the statistic on every call.
-        It works the same for `estimator="2sls"` and
-        `estimator="gmm"`. For GMM it follows `cov_type`, not
-        `gmm_weight_type`.
+        The statistic is the same for every estimator. For GMM it
+        follows `cov_type`, not `gmm_weight_type`. The critical values
+        concern the bias of 2SLS, so they are `None` for
+        `estimator="liml"` and `"kclass"`.
 
         Args:
             alpha: Level of the critical values, strictly between 0 and
@@ -759,7 +781,8 @@ class IVResults:
 
         Returns:
             An `EffectiveFResult` with the statistic and the critical
-            values for the worst-case Nagar bias thresholds.
+            values for the worst-case Nagar bias thresholds (`None` for
+            `estimator="liml"` and `"kclass"`).
 
         Raises:
             TypeError: `alpha` is not a real number.
@@ -797,7 +820,8 @@ class IVResults:
         - `estimator="gmm"` with `gmm_type` `"two_step"`, `"iterated"` or
           `"cue"`: `gmm_weight_type` (grouped by `cluster` for the cluster
           weight, and using `hac_lags` and `hac_time` for the HAC weight).
-        - 2SLS, and `gmm_type="one_step"`: the covariance of the same kind
+        - `estimator="2sls"`, `"liml"` or `"kclass"`, and
+          `gmm_type="one_step"`: the covariance of the same kind
           as `cov_type` (`"classical"`; `"hc0"` to `"hc3"` as a robust
           covariance; `"hac"`; `"cluster"`).
 

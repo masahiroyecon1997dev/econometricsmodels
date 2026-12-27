@@ -422,12 +422,12 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   （`param_name`/`effect`/`std_error`/`test_stat`/`p_value`/`conf_lower`/`conf_upper`。`effect`は
   `params_table`の値の列`param`に当たる限界効果の列で、`effect`以外のキーは`params_table`と同名）。「見る/見ない」を切り替える
   フラグは設けない（可変なのは`at`のみ）。
-- `marginal_effects_cov(at="overall" | "mean" | "median", ...)`: 限界効果の分散共分散行列（Logit/Probit/Tobit/順序モデル。
+- `marginal_effects_cov(at="overall" | "mean" | "median", ...)`: 限界効果の分散共分散行列（Logit/Probit/Tobit/順序モデル/多項ロジット。
   Tobitは`target`も取る）。`marginal_effects()`の返り値に共分散を足さず別メソッドにしたのは、`list[dict]`
   （`pl.DataFrame`・`json.dumps`にそのまま渡せる公開形）を変えず、共分散が要らない呼び出しに行列の計算を
   課さないため。`fit`の結果が`params`と`cov_params`を別の属性にしているのと同じ分け方。返り値は
   `cov_params`と同じ`dict[str, dict[str, float]]`（`marginal_effects()`の`param_name`の順。切片とTobitの
-  `sigma`は除く）。`J Σ Jᵀ`は`marginal_effects_from_w_s`が標準誤差のために作る`J`から同じ計算で得て、標準誤差は
+  `sigma`は除く）。`J Σ Jᵀ`は`marginal_effects_from_jacobian`が標準誤差のために作る`J`から同じ計算で得て、標準誤差は
   その対角の平方根にした（二重に計算しない）。`confidence_level`に依らないので引数に持たない。
   キャッシュはしない（`marginal_effects()`も毎回`w`・`s`を計算し直す。再最適化はしない）。
   順序モデルも同じメソッドを持つ（`target`なし）。行・列は（変数, カテゴリ）の`kK`個で、キーは
@@ -452,6 +452,10 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 ヤコビアン`∂g_j/∂θ_m=θⱼ*s_m+[j==m]*w`を計算する部分（`at`に依らず共通、
 `dydx_and_jacobian`/`marginal_effects_from_w_s`として`nonlinear/common/marginal_effects.rs`に実装）を
 分離する。分散は`Var(g_j) = jac_jの行ベクトル・cov_params・jac_jの行ベクトル'`（二次形式）。
+
+多項ロジットの効果`P_j(β_jm - Σ_l P_l β_lm)`はこの形にならないので、効果とヤコビアンは
+`multinomial_logit/marginal_effects.rs`で作り、デルタ法と推論統計量の組み立て（`marginal_effects_from_jacobian`）
+だけを共有する。行・キーは順序モデルと同じ（11章）で、基準カテゴリを含む。
 
 - **離散変数（0/1のダミー変数）の自動判定は行わない**: データ入力がlist渡し（列の型情報を
   持たない、CLAUDE.md非交渉事項）のため、statsmodelsの`dummy=True`相当の離散差分は実装
@@ -689,9 +693,9 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
     （推論の組み立てが2か所に分かれるため）。
   - **`f' = f·g`の`g`（`pdf_log_slope`）は有限の引数でしか呼ばない**: 端のカテゴリには閾値が無いので
     `(f, f')`を0にする（11.4節と同じ理由）。
-  - **`engine_pybind`は別のクラス`OrderedMarginalEffectsResult`で返す**: Logit等の`MarginalEffectsResult`に
+  - **`engine_pybind`は別のクラス`CategoryMarginalEffectsResult`で返す**: Logit等の`MarginalEffectsResult`に
     `categories`を足すと、既存のクラスのpickleの状態が変わる。
-  - 効果の共分散行列は公開しない。0/1の列の離散差分は全手法でまとめて検討する。
+  - 0/1の列の離散差分は全手法でまとめて検討する。
 - `*Options`は`LogitOptions`から`include_intercept`を除いたもの。
 - 配線は10章と同じ（`extract_mle_columns`に`include_intercept: false`を渡す）。違いは、`predict`が`K`本の列を
   返してキーはPython側で組み立てること、pickleの状態に`categories`を持つこと（`pickle-support.md`）。

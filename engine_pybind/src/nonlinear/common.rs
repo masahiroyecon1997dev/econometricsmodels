@@ -8,7 +8,7 @@
 //! `params`に変換するため、系統ごとに同じ判定ロジックを重複させない。
 
 use engine::nonlinear::common::{
-    CovType, MarginalEffects, MarginalEffectsAt, MleError, OrderedMarginalEffects, SolverType,
+    CategoryMarginalEffects, CovType, MarginalEffects, MarginalEffectsAt, MleError, SolverType,
 };
 use engine::shared::error::ClusterSetting;
 use polars::prelude::DataFrame;
@@ -247,14 +247,14 @@ impl MarginalEffectsResult {
     }
 }
 
-/// Result of `marginal_effects()` for OrderedLogit and OrderedProbit: one row per
-/// (column of `x`, category), ordered by the columns of `x` and, within a column,
-/// by increasing category. The fields line up row by row; `categories` holds the
-/// category code of each row.
+/// Result of `marginal_effects()` for OrderedLogit, OrderedProbit and
+/// MultinomialLogit: one row per (column of `x`, category), ordered by the columns
+/// of `x` and, within a column, by increasing category. The fields line up row by
+/// row; `categories` holds the category code of each row.
 // Logit等の`MarginalEffectsResult`に列を足さず別の型にするのは、既存の型のpickleの状態を変えないため。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
-pub struct OrderedMarginalEffectsResult {
+pub struct CategoryMarginalEffectsResult {
     #[pyo3(get)]
     pub param_names: Vec<String>,
     #[pyo3(get)]
@@ -273,7 +273,7 @@ pub struct OrderedMarginalEffectsResult {
     pub conf_upper: Vec<f64>,
 }
 
-crate::shared::pickle::impl_pickle_state!(OrderedMarginalEffectsResult {
+crate::shared::pickle::impl_pickle_state!(CategoryMarginalEffectsResult {
     param_names,
     categories,
     effect,
@@ -284,9 +284,9 @@ crate::shared::pickle::impl_pickle_state!(OrderedMarginalEffectsResult {
     conf_upper,
 });
 
-impl OrderedMarginalEffectsResult {
-    /// `engine`の`OrderedMarginalEffects`を、Python向けの結果に詰め替える（順序モデル共通）。
-    pub(crate) fn from_engine(result: &OrderedMarginalEffects) -> Self {
+impl CategoryMarginalEffectsResult {
+    /// `engine`の`CategoryMarginalEffects`を、Python向けの結果に詰め替える（順序モデル・多項ロジット共通）。
+    pub(crate) fn from_engine(result: &CategoryMarginalEffects) -> Self {
         let effects = result.effects();
         Self {
             param_names: effects.param_names().to_vec(),
@@ -302,7 +302,7 @@ impl OrderedMarginalEffectsResult {
 }
 
 #[pymethods]
-impl OrderedMarginalEffectsResult {
+impl CategoryMarginalEffectsResult {
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }
@@ -437,17 +437,16 @@ pub(crate) fn solver_name(solver: SolverType) -> &'static str {
     }
 }
 
-/// 順序モデルの`marginal_effects_cov`の返り値`(param_names, categories, rows)`。行・列は
+/// 順序モデル・多項ロジットの`marginal_effects_cov`の返り値`(param_names, categories, rows)`。行・列は
 /// （説明変数, カテゴリ）の行の順。
-pub(crate) type OrderedMarginalEffectsCov = (Vec<String>, Vec<i64>, Vec<Vec<f64>>);
+pub(crate) type CategoryMarginalEffectsCov = (Vec<String>, Vec<i64>, Vec<Vec<f64>>);
 
 /// `marginal_effects_cov`が内部で`marginal_effects`を呼ぶときの信頼水準。分散共分散行列は
 /// 信頼水準に依存しないので値は結果に影響せず、`(0, 1)`の範囲内であればよい。
 pub(crate) const MARGINAL_EFFECTS_COV_LEVEL: f64 = 0.95;
 
 /// `at`文字列（大文字小文字を区別しない）を`engine::nonlinear::common::MarginalEffectsAt`に
-/// パースする。Logit/Probit/Tobit/順序モデル共通（`marginal_effects`の受け口はいずれもこの関数を呼ぶ前に
-/// `.to_lowercase()`する）。
+/// パースする。Logit/Probit/Tobit/順序モデル/多項ロジット共通。
 ///
 /// # Errors
 /// `at`が既知の値のいずれでもない: `ValidationError`

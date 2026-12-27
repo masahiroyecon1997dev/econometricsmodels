@@ -270,10 +270,11 @@ def test_multinomial_cov_type_and_solver_keep_the_case_given(
     [
         (OrderedLogit, OrderedLogitOptions),
         (OrderedProbit, OrderedProbitOptions),
+        (MultinomialLogit, MultinomialLogitOptions),
     ],
-    ids=["OrderedLogit", "OrderedProbit"],
+    ids=["OrderedLogit", "OrderedProbit", "MultinomialLogit"],
 )
-def test_ordered_cov_type_solver_and_at_keep_the_case_given(
+def test_category_model_cov_type_solver_and_at_keep_the_case_given(
     frame: pl.DataFrame, model: type, options_cls: type
 ) -> None:
     def fit(options) -> None:

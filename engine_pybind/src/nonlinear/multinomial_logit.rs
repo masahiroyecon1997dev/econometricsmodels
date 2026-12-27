@@ -10,6 +10,7 @@
 //!   1つの方程式の`k`個。カテゴリと係数名の入れ子はPythonのラッパーが組み立てる。
 //! - `predict()`はカテゴリごとの`J`本の列（基準を含む）を返し、Pythonのラッパーが`categories`をキーにした
 //!   `dict`にする。`augment()`は`predicted_probability_<コード>`を`J`列足す。`pred_table()`は`J×J`。
+//! - `marginal_effects()`は順序モデルと同じ形（（`x`の列, カテゴリ）の行。基準カテゴリを含む）。
 //! - pickleの状態に`categories`と指定された`base_category`を持たせる（`from_parts`が`source_data`の`y`との
 //!   整合を検査する）。
 //!
@@ -25,8 +26,9 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    BuiltMleInput, MleColumnSpec, extract_mle_columns, mle_error_to_pyerr, predict_out_of_sample,
-    resolve_mle_tol_default, solver_name,
+    BuiltMleInput, CategoryMarginalEffectsCov, CategoryMarginalEffectsResult,
+    MARGINAL_EFFECTS_COV_LEVEL, MleColumnSpec, extract_mle_columns, mle_error_to_pyerr,
+    parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default, solver_name,
 };
 use crate::shared::augment::append_predicted_columns;
 use crate::shared::column_extraction::{SelectedData, x_column_names};
@@ -288,7 +290,8 @@ impl MultinomialLogitOptions {
 /// other than the base category (in the order of `categories`), each block in the
 /// order of `param_names`.
 ///
-/// `predict()` / `augment()` / `pred_table()` are separate methods, not fields.
+/// `predict()` / `augment()` / `pred_table()` / `marginal_effects()` are separate
+/// methods, not fields.
 // `LogitResult`と同じ設計（`skip_from_py_object`・フィールドごとの`#[pyo3(get)]`・`Clone`なし）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
@@ -364,7 +367,7 @@ pub struct MultinomialLogitResult {
     /// normalized to lowercase; one of `"newton"`, `"bfgs"`, `"lbfgs"`).
     #[pyo3(get)]
     pub solver: String,
-    /// Not exposed to Python; only `predict`/`augment`/`pred_table` read it.
+    /// Not exposed to Python; only the post-estimation methods read it.
     fitted: MultinomialLogitFitted,
     /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
     /// `augment(new_data=None)` appends
@@ -545,6 +548,62 @@ impl MultinomialLogitResult {
     /// describes the training data only.
     fn pred_table(&self) -> PyResult<Vec<Vec<f64>>> {
         guard(|| Ok(mat_to_rows(&self.fitted.pred_table())))
+    }
+
+    /// Marginal effects of each column of `x` on the probability of each category
+    /// (the base category included), with delta-method standard errors. One row per
+    /// (column of `x`, category).
+    ///
+    /// Independent of `fit()`'s `confidence_level` (re-evaluated here so callers can
+    /// use a different confidence level without re-fitting).
+    ///
+    /// # Errors
+    /// - `at` is not one of `"overall"`, `"mean"`, `"median"` (case-insensitive):
+    ///   `ValidationError`
+    /// - `confidence_level` is outside `(0, 1)`: `ValidationError`
+    #[pyo3(signature = (at="overall".to_string(), confidence_level=0.95))]
+    fn marginal_effects(
+        &self,
+        py: Python<'_>,
+        at: String,
+        confidence_level: f64,
+    ) -> PyResult<CategoryMarginalEffectsResult> {
+        guard(|| {
+            let at = parse_marginal_effects_at(&at)?;
+            // 推定量だけを使う純Rustの計算なので、GILを手放して走らせる。
+            let effects = py
+                .detach(|| self.fitted.marginal_effects(at, confidence_level))
+                .map_err(mle_error_to_pyerr)?;
+            Ok(CategoryMarginalEffectsResult::from_engine(&effects))
+        })
+    }
+
+    /// Covariance matrix of the marginal effects (delta method, `J Sigma J'`) as
+    /// `(param_names, categories, rows)`: one row and column per (column of `x`, category), in
+    /// the order of `marginal_effects()`. The matrix is singular (the effects of a column sum
+    /// to zero over the categories). It does not depend on `confidence_level`.
+    ///
+    /// # Errors
+    /// - `at` is not one of `"overall"`, `"mean"`, `"median"` (case-insensitive):
+    ///   `ValidationError`
+    #[pyo3(signature = (at="overall".to_string()))]
+    fn marginal_effects_cov(
+        &self,
+        py: Python<'_>,
+        at: String,
+    ) -> PyResult<CategoryMarginalEffectsCov> {
+        guard(|| {
+            let at = parse_marginal_effects_at(&at)?;
+            let result = py
+                .detach(|| self.fitted.marginal_effects(at, MARGINAL_EFFECTS_COV_LEVEL))
+                .map_err(mle_error_to_pyerr)?;
+            let effects = result.effects();
+            Ok((
+                effects.param_names().to_vec(),
+                result.categories().to_vec(),
+                mat_to_rows(effects.cov()),
+            ))
+        })
     }
 }
 

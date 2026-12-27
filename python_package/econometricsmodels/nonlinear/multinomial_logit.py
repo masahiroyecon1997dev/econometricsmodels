@@ -20,6 +20,8 @@ from .. import _lib
 from .._lib import MultinomialLogitOptions
 from .._results_utils import (
     by_category_param,
+    category_marginal_effect_rows,
+    category_marginal_effects_cov_by_key,
     category_params_table_rows,
     cov_params_by_category_param,
     results_repr,
@@ -160,7 +162,8 @@ class MultinomialLogitResults:
       `dep_var_name`.
     - Settings echoed back: `cov_type`.
     - Methods: `predict()` (probabilities of every category),
-      `augment()`, `pred_table()`, `params_table()`.
+      `augment()`, `pred_table()`, `marginal_effects()`,
+      `marginal_effects_cov()`, `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -492,3 +495,93 @@ class MultinomialLogitResults:
             }
             for actual, row in zip(categories, raw)
         ]
+
+    def marginal_effects(
+        self, *, at: str = "overall", confidence_level: float = 0.95
+    ) -> list[dict[str, float | int | str]]:
+        """Marginal effects on the probability of each category.
+
+        The effect of a column `x_m` on the probability of category
+        `j` is `dP(y = j)/dx_m`, with delta-method standard errors.
+        It is given for every category, including the base category,
+        and does not depend on which category is the base. For each
+        column, the effects sum to zero over the categories. An effect
+        can differ in sign from the coefficient of the same column and
+        category, which is measured relative to the base category.
+        `confidence_level` is an argument of its own: it need not equal
+        the `confidence_level` of the options used to fit the model.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects over the training data), `"mean"`, or
+                `"median"` (the column means or medians of `x`).
+                Case-insensitive.
+            confidence_level: Confidence level for the confidence
+                interval, in the range (0, 1). Defaults to 0.95.
+
+        Returns:
+            A list of dictionaries, one per (column of `x`, category),
+            ordered by the columns of `x` and, within a column, by
+            increasing category. Keys are `param_name`, `category`
+            (the outcome code), `effect`, `std_error`, `test_stat`,
+            `p_value`, `conf_lower`, `conf_upper`. `test_stat` is
+            always a z-statistic (normal distribution). The intercept
+            has no row. Every column is treated as continuous (no
+            discrete change for 0/1 columns).
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`, or `confidence_level` is out of range. A
+                subclass of `ValueError`.
+        """
+        raw = self._raw.marginal_effects(at, confidence_level)
+        return category_marginal_effect_rows(raw)
+
+    def marginal_effects_cov(
+        self, *, at: str = "overall"
+    ) -> dict[str, dict[str, float]]:
+        """Covariance matrix of the marginal effects.
+
+        The delta-method covariance `J Sigma J'` of the effects returned
+        by `marginal_effects()` for the same `at`, where `Sigma` is the
+        covariance of the coefficients of every category except the base
+        category (`cov_params`, so it follows the `cov_type` of the
+        fit). It includes the
+        covariance between effects on different categories and on
+        different columns of `x`. Use it to test a combination of
+        effects, such as the difference between the effects of one
+        column on two categories. It does not depend on a confidence
+        level.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects), `"mean"`, or `"median"`.
+                Case-insensitive.
+
+        Returns:
+            A dictionary of dictionaries with one key per (column of
+            `x`, category) written `"name[code]"`: `"x1[2]"` is the
+            effect of `x1` on the probability of category `2`, and the
+            covariance of `"a[2]"` and `"b[3]"` is
+            `result["a[2]"]["b[3]"]`. Unlike `cov_params`, it is not
+            nested by category first. The keys follow the row order of
+            `marginal_effects()`, and the square roots of the diagonal
+            are its `std_error` column. Floating-point rounding can make
+            the matrix asymmetric at the 1e-16 level, so compare entries
+            with a tolerance.
+
+        Note:
+            The matrix is singular because the effects of a column sum
+            to zero over the categories, so do not invert it, for
+            example to build a joint test of all effects. Drop one
+            category per column first. Variances of contrasts, such as
+            `"x1[2]"` minus `"x1[3]"`, are valid.
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`. A subclass of `ValueError`.
+        """
+        names, categories, rows = self._raw.marginal_effects_cov(at)
+        return category_marginal_effects_cov_by_key(names, categories, rows)

@@ -317,6 +317,14 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol_probability": 1e-8,
         "rtol_identity": 1e-8,
         "rtol_base_category": 1e-8,
+        # 列ごとの限界効果のカテゴリ方向の和（0）。実測の最大は6.6e-16。
+        "atol_marginal_effect_sum": 1e-12,
+        # `predict()`の中心差分（刻み1e-5）と限界効果の相対差。打ち切りと丸めの誤差が残るので、
+        # 参照実装との照合（1e-8）より緩くする。実測の最大は2.5e-10（カテゴリ数3・4・10）。
+        "rtol_derivative": 1e-6,
+        # 限界効果の共分散の階数の判定（最大固有値に対する比）。階数に入る最小の固有値と、
+        # 入らない固有値の間のどこでも判定できる。
+        "rtol_rank": 1e-9,
     },
     # OrderedProbit の主リファレンス statsmodels `OrderedModel`（distr="probit"、newton、
     # tol=1e-14）。区分は OrderedLogit と同じ（`_ordered_choice_checks.py`）。

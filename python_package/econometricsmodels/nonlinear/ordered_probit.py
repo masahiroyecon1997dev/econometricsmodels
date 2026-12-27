@@ -20,11 +20,11 @@ from .. import _lib
 from .._lib import OrderedProbitOptions
 from .._results_utils import (
     by_param,
+    category_marginal_effect_rows,
+    category_marginal_effects_cov_by_key,
     conf_int_by_param,
     cov_params_by_param,
     cutpoint_identification_result,
-    ordered_marginal_effect_rows,
-    ordered_marginal_effects_cov_by_key,
     params_table_rows,
     results_repr,
 )
@@ -540,7 +540,7 @@ class OrderedProbitResults:
                 subclass of `ValueError`.
         """
         raw = self._raw.marginal_effects(at, confidence_level)
-        return ordered_marginal_effect_rows(raw)
+        return category_marginal_effect_rows(raw)
 
     def marginal_effects_cov(
         self, *, at: str = "overall"
@@ -566,15 +566,12 @@ class OrderedProbitResults:
             A dictionary of dictionaries, like `cov_params`, with one
             key per (column of `x`, category) written `"name[code]"`:
             `"x1[2]"` is the effect of `x1` on the probability of
-            category `2`, and the covariance of `"a[2]"` and `"b[3]"`
-            is `result["a[2]"]["b[3]"]`. The keys follow the row order
-            of `marginal_effects()`, and the square roots of the
-            diagonal are its `std_error` column. A column name that
-            itself contains `[` and `]` can make a key ambiguous; match
-            rows by `param_name` and `category` in `marginal_effects()`
-            in that case. Floating-point rounding can make the matrix
-            asymmetric at the 1e-16 level, so compare entries with a
-            tolerance.
+            category `2`, and the covariance of `"a[2]"` and `"b[3]"` is
+            `result["a[2]"]["b[3]"]`. The keys follow the row order of
+            `marginal_effects()`, and the square roots of the diagonal
+            are its `std_error` column. Floating-point rounding can make
+            the matrix asymmetric at the 1e-16 level, so compare entries
+            with a tolerance.
 
         Note:
             The matrix is singular, so do not invert it, for example to
@@ -592,4 +589,4 @@ class OrderedProbitResults:
                 `"median"`. A subclass of `ValueError`.
         """
         names, categories, rows = self._raw.marginal_effects_cov(at)
-        return ordered_marginal_effects_cov_by_key(names, categories, rows)
+        return category_marginal_effects_cov_by_key(names, categories, rows)

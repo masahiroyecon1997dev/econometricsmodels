@@ -2,8 +2,8 @@
 
 use super::input::OrderedLogitInput;
 use crate::nonlinear::common::{
-    LogisticLink, MarginalEffectsAt, MleError, ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES,
-    OrderedFittedForMarginalEffects, OrderedMarginalEffects, category_pred_table,
+    CategoryMarginalEffects, LogisticLink, MarginalEffectsAt, MleError, ORDERED_MAX_CATEGORIES,
+    ORDERED_MIN_CATEGORIES, OrderedFittedForMarginalEffects, category_pred_table,
     category_probabilities, cutpoint_names, cutpoints_increasing, linear_predictor,
     linear_predictor_range, ordered_marginal_effects,
 };
@@ -171,7 +171,7 @@ impl OrderedLogitFitted {
         &self,
         at: MarginalEffectsAt,
         confidence_level: f64,
-    ) -> Result<OrderedMarginalEffects, MleError> {
+    ) -> Result<CategoryMarginalEffects, MleError> {
         ordered_marginal_effects::<LogisticLink>(
             OrderedFittedForMarginalEffects {
                 x: self.input.x(),

@@ -25,8 +25,8 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    BuiltMleInput, MARGINAL_EFFECTS_COV_LEVEL, MleColumnSpec, OrderedMarginalEffectsCov,
-    OrderedMarginalEffectsResult, extract_mle_columns, mle_error_to_pyerr,
+    BuiltMleInput, CategoryMarginalEffectsCov, CategoryMarginalEffectsResult,
+    MARGINAL_EFFECTS_COV_LEVEL, MleColumnSpec, extract_mle_columns, mle_error_to_pyerr,
     parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default, solver_name,
 };
 use crate::shared::augment::append_predicted_columns;
@@ -521,14 +521,14 @@ impl OrderedLogitResult {
         py: Python<'_>,
         at: String,
         confidence_level: f64,
-    ) -> PyResult<OrderedMarginalEffectsResult> {
+    ) -> PyResult<CategoryMarginalEffectsResult> {
         guard(|| {
             let at = parse_marginal_effects_at(&at)?;
             // 推定量だけを使う純Rustの計算なので、GILを手放して走らせる。
             let effects = py
                 .detach(|| self.fitted.marginal_effects(at, confidence_level))
                 .map_err(mle_error_to_pyerr)?;
-            Ok(OrderedMarginalEffectsResult::from_engine(&effects))
+            Ok(CategoryMarginalEffectsResult::from_engine(&effects))
         })
     }
 
@@ -545,7 +545,7 @@ impl OrderedLogitResult {
         &self,
         py: Python<'_>,
         at: String,
-    ) -> PyResult<OrderedMarginalEffectsCov> {
+    ) -> PyResult<CategoryMarginalEffectsCov> {
         guard(|| {
             let at = parse_marginal_effects_at(&at)?;
             let result = py

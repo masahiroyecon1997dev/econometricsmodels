@@ -25,7 +25,7 @@
 use faer::Mat;
 
 use crate::nonlinear::common::{
-    MarginalEffectsAt, MleError, MleFitOptions, OrderedMarginalEffects,
+    CategoryMarginalEffects, MarginalEffectsAt, MleError, MleFitOptions,
 };
 use crate::shared::inference;
 
@@ -257,7 +257,7 @@ impl OrderedProbitEstimator {
         &self,
         at: MarginalEffectsAt,
         confidence_level: f64,
-    ) -> Result<OrderedMarginalEffects, MleError> {
+    ) -> Result<CategoryMarginalEffects, MleError> {
         self.fitted.marginal_effects(at, confidence_level)
     }
 

@@ -5,8 +5,8 @@
 大文字小文字、不正な値の拒否、`confidence_level`への非依存、pickleの往復を確かめる。
 数値は、`fit()`の`params`・`cov_params`と、リンク関数から組み直した限界効果の数値微分
 （ヤコビアンの独立計算）とも照合する。照合は`marginal_effects()`の`effect`との一致を先に
-確かめてから行うので、式の取り違えは先に落ちる。順序モデルは末尾の節で、（変数, カテゴリ）の
-キー・カテゴリ和が0・階数を確かめる。
+確かめてから行うので、式の取り違えは先に落ちる。順序モデルと多項ロジットは末尾の節で、
+（変数, カテゴリ）のキー・カテゴリ和が0・階数を確かめる。
 """
 
 from __future__ import annotations
@@ -30,6 +30,8 @@ from econometricsmodels import (
     ErrorCode,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OrderedLogit,
     OrderedLogitOptions,
     OrderedProbit,
@@ -79,13 +81,21 @@ def _ordered_probit(df, **options):
     ).fit()
 
 
+def _multinomial_logit(df, **options):
+    return MultinomialLogit(
+        df, y="y_ord", x=X, options=MultinomialLogitOptions(**options)
+    ).fit()
+
+
 BINARY_FITS = {"logit": _logit, "probit": _probit}
 NON_ORDERED_FITS = {**BINARY_FITS, "tobit": _tobit}
 ORDERED_FITS = {
     "ordered-logit": _ordered_logit,
     "ordered-probit": _ordered_probit,
 }
-ALL_FITS = {**NON_ORDERED_FITS, **ORDERED_FITS}
+# 行が（変数, カテゴリ）の手法。
+CATEGORY_FITS = {**ORDERED_FITS, "multinomial-logit": _multinomial_logit}
+ALL_FITS = {**NON_ORDERED_FITS, **CATEGORY_FITS}
 
 
 def _fit_options(cov_type, **extra):
@@ -430,37 +440,37 @@ def test_tobit_marginal_effects_cov_survives_a_pickle_round_trip(
     ) == res.marginal_effects_cov(target=target)
 
 
-# ── 順序モデル: (変数, カテゴリ)のキー・特異性 ──────────────────────
+# ── 順序モデル・多項ロジット: (変数, カテゴリ)のキー・特異性 ────────
 
 
 @pytest.fixture(
     scope="module",
     params=[
         (method, cov_type, at)
-        for method in ORDERED_FITS
+        for method in CATEGORY_FITS
         for cov_type in COV_TYPES
         for at in AT_VALUES
     ],
     ids=lambda p: "-".join(p),
 )
-def ordered_case(request, panel_df):
+def category_case(request, panel_df):
     method, cov_type, at = request.param
-    res = ORDERED_FITS[method](panel_df, **_fit_options(cov_type))
-    return res, at
+    res = CATEGORY_FITS[method](panel_df, **_fit_options(cov_type))
+    return method, res, at
 
 
-def _ordered_keys(res, at):
+def _category_keys(res, at):
     return [
         f"{row['param_name']}[{row['category']}]"
         for row in res.marginal_effects(at=at)
     ]
 
 
-def test_ordered_marginal_effects_cov_is_keyed_by_name_and_category(
-    ordered_case,
+def test_category_marginal_effects_cov_is_keyed_by_name_and_category(
+    category_case,
 ):
-    res, at = ordered_case
-    keys = _ordered_keys(res, at)
+    _, res, at = category_case
+    keys = _category_keys(res, at)
     cov = res.marginal_effects_cov(at=at)
     assert len(keys) == len(X) * len(res.categories)
     assert list(cov) == keys
@@ -468,12 +478,12 @@ def test_ordered_marginal_effects_cov_is_keyed_by_name_and_category(
         assert list(row) == keys
 
 
-def test_ordered_marginal_effects_cov_diagonal_is_squared_std_error(
-    ordered_case,
+def test_category_marginal_effects_cov_diagonal_is_squared_std_error(
+    category_case,
 ):
-    res, at = ordered_case
+    _, res, at = category_case
     cov = res.marginal_effects_cov(at=at)
-    keys = _ordered_keys(res, at)
+    keys = _category_keys(res, at)
     std_errors = [row["std_error"] for row in res.marginal_effects(at=at)]
     assert_dict_close(
         {key: math.sqrt(cov[key][key]) for key in keys},
@@ -484,8 +494,8 @@ def test_ordered_marginal_effects_cov_diagonal_is_squared_std_error(
     )
 
 
-def test_ordered_marginal_effects_cov_is_symmetric(ordered_case):
-    res, at = ordered_case
+def test_category_marginal_effects_cov_is_symmetric(category_case):
+    _, res, at = category_case
     cov = res.marginal_effects_cov(at=at)
     for a in cov:
         for b in cov:
@@ -499,11 +509,11 @@ def test_ordered_marginal_effects_cov_is_symmetric(ordered_case):
             )
 
 
-def test_ordered_marginal_effects_cov_rows_sum_to_zero_over_categories(
-    ordered_case,
+def test_category_marginal_effects_cov_rows_sum_to_zero_over_categories(
+    category_case,
 ):
     """各変数の効果はカテゴリで足すと0なので、カテゴリで足した共分散も0になる。"""
-    res, at = ordered_case
+    _, res, at = category_case
     cov = res.marginal_effects_cov(at=at)
     codes = res.categories
     for name in X:
@@ -522,14 +532,20 @@ def test_ordered_marginal_effects_cov_rows_sum_to_zero_over_categories(
             )
 
 
-def test_ordered_marginal_effects_cov_has_the_expected_rank(ordered_case):
-    """半正定値で、階数は`k+K-2`ちょうど（一般の設計では下限も満たす）。"""
-    res, at = ordered_case
+def test_category_marginal_effects_cov_has_the_expected_rank(category_case):
+    """半正定値で、階数は順序モデルが`k+K-2`、多項ロジットが`k(K-1)`ちょうど（一般の設計では下限も
+    満たす）。
+    """
+    method, res, at = category_case
     cov = res.marginal_effects_cov(at=at)
     keys = list(cov)
     matrix = np.array([[cov[a][b] for b in keys] for a in keys])
     k, n_categories = len(X), len(res.categories)
-    expected_rank = k + n_categories - 2
+    expected_rank = (
+        k * (n_categories - 1)
+        if method == "multinomial-logit"
+        else k + n_categories - 2
+    )
     eigenvalues = np.linalg.eigvalsh((matrix + matrix.T) / 2.0)
     assert eigenvalues.min() >= -_TOL["rtol_psd"] * eigenvalues.max()
     rank = int(np.sum(eigenvalues > _TOL["rtol_rank"] * eigenvalues.max()))
@@ -605,4 +621,157 @@ def test_ordered_marginal_effects_cov_matches_numerical_delta_method(
                 f"marginal_effects_cov/{a}/{b}",
                 rtol=_TOL["rtol_numerical_delta_method"],
                 atol=_TOL["atol_numerical_delta_method"],
+            )
+
+
+# ── 多項ロジット: 数値微分・ライブ statsmodels との照合 ───────────────
+
+
+def _multinomial_numeric_cov(res, df, *, at, intercept):
+    """（変数, カテゴリ）の効果`P_j (β_jl - Σ_h P_h β_hl)`を数値微分して`J Σ Jᵀ`を組む。
+
+    `at="overall"`は観測の平均、`"mean"`・`"median"`は代表点（`x`の各列の平均・中央値、切片列は1）
+    での値。確率はsoftmaxを直接計算する。`(効果, 共分散)`を返す。
+    """
+    design = np.column_stack(
+        [np.ones(df.height)] * intercept + [df[name].to_numpy() for name in X]
+    )
+    if at != "overall":
+        reducer = np.mean if at == "mean" else np.median
+        design = reducer(design, axis=0).reshape(1, -1)
+    equations = [str(c) for c in res.categories if c != res.base_category]
+    names = res.param_names
+    theta = np.array([res.params[c][n] for c in equations for n in names])
+    cov_theta = np.array(
+        [
+            [res.cov_params[a][n][b][m] for b in equations for m in names]
+            for a in equations
+            for n in names
+        ]
+    )
+    base = res.categories.index(res.base_category)
+
+    def effects(t):
+        beta = np.insert(t.reshape(len(equations), -1), base, 0.0, axis=0)
+        p = np.exp(design @ beta.T)
+        p /= p.sum(axis=1, keepdims=True)
+        slopes = beta[:, int(intercept) :]
+        return np.array(
+            [
+                np.mean(p[:, j] * (slopes[j, col] - p @ slopes[:, col]))
+                for col in range(len(X))
+                for j in range(len(res.categories))
+            ]
+        )
+
+    step = 1e-6
+    jac = np.empty((len(X) * len(res.categories), len(theta)))
+    for m in range(len(theta)):
+        up, down = theta.copy(), theta.copy()
+        up[m] += step
+        down[m] -= step
+        jac[:, m] = (effects(up) - effects(down)) / (2.0 * step)
+    return effects(theta), jac @ cov_theta @ jac.T
+
+
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize(
+    "options",
+    [
+        *(_fit_options(cov_type) for cov_type in COV_TYPES),
+        {"include_intercept": False},
+        {"base_category": 3},
+    ],
+    ids=[*COV_TYPES, "no_intercept", "base_category"],
+)
+def test_multinomial_marginal_effects_cov_matches_numerical_delta_method(
+    options, at, panel_df
+):
+    res = _multinomial_logit(panel_df, **options)
+    effects, expected = _multinomial_numeric_cov(
+        res,
+        panel_df,
+        at=at,
+        intercept=options.get("include_intercept", True),
+    )
+    reported = [row["effect"] for row in res.marginal_effects(at=at)]
+    assert_dict_close(
+        dict(enumerate(effects)),
+        dict(enumerate(reported)),
+        "effect",
+        rtol=_TOL["rtol_numerical_delta_method"],
+        atol=_TOL["atol_numerical_delta_method"],
+    )
+    cov = res.marginal_effects_cov(at=at)
+    keys = list(cov)
+    for i, a in enumerate(keys):
+        for j, b in enumerate(keys):
+            assert_close(
+                cov[a][b],
+                float(expected[i, j]),
+                f"marginal_effects_cov/{a}/{b}",
+                rtol=_TOL["rtol_numerical_delta_method"],
+                atol=_TOL["atol_numerical_delta_method"],
+            )
+
+
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize("cov_type", ("classical", "hc0", "cluster"))
+def test_multinomial_marginal_effects_match_statsmodels(
+    cov_type, at, panel_df
+):
+    """statsmodels `MNLogit`の`get_margeff()`と、効果・標準誤差・共分散が一致する。
+
+    statsmodelsの`margeff`は（変数, カテゴリ）の行列、`margeff_cov`はカテゴリが外側の並び。
+    """
+    design = np.column_stack(
+        [np.ones(panel_df.height)] + [panel_df[name].to_numpy() for name in X]
+    )
+    sm_options = {
+        "classical": {},
+        "hc0": {"cov_type": "HC0"},
+        "cluster": {
+            "cov_type": "cluster",
+            "cov_kwds": {"groups": panel_df["entity"].to_numpy()},
+        },
+    }[cov_type]
+    reference = (
+        sm.MNLogit(panel_df["y_ord"].to_numpy(), design)
+        .fit(disp=0, method="newton", tol=1e-12, **sm_options)
+        .get_margeff(at=at, method="dydx")
+    )
+    res = _multinomial_logit(panel_df, **_fit_options(cov_type), tol=1e-10)
+    rows = res.marginal_effects(at=at)
+    n_columns, n_categories = len(X), len(res.categories)
+    for key, expected in (
+        ("effect", reference.margeff),
+        ("std_error", reference.margeff_se),
+    ):
+        assert_dict_close(
+            {(r["param_name"], r["category"]): r[key] for r in rows},
+            {
+                (name, code): float(expected[i, j])
+                for i, name in enumerate(X)
+                for j, code in enumerate(res.categories)
+            },
+            key,
+            rtol=_TOL["rtol_statsmodels"],
+            atol=0.0,
+        )
+    order = [
+        j * n_columns + i
+        for i in range(n_columns)
+        for j in range(n_categories)
+    ]
+    expected_cov = np.asarray(reference.margeff_cov)[np.ix_(order, order)]
+    cov = res.marginal_effects_cov(at=at)
+    keys = list(cov)
+    for i, a in enumerate(keys):
+        for j, b in enumerate(keys):
+            assert_close(
+                cov[a][b],
+                float(expected_cov[i, j]),
+                f"marginal_effects_cov/{a}/{b}",
+                rtol=_TOL["rtol_statsmodels"],
+                atol=0.0,
             )

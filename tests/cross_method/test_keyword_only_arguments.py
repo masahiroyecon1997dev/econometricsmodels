@@ -168,7 +168,12 @@ _RESULT_METHODS = {
     "LogitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "ProbitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "TobitResults": ("predict", "augment", "marginal_effects"),
-    "MultinomialLogitResults": ("predict", "augment", "pred_table"),
+    "MultinomialLogitResults": (
+        "predict",
+        "augment",
+        "pred_table",
+        "marginal_effects",
+    ),
     "OrderedLogitResults": (
         "predict",
         "augment",
@@ -358,6 +363,7 @@ def test_result_methods_reject_positional_arguments(
         lambda: tobit_result.marginal_effects("mean"),
         lambda: multinomial_logit_result.predict(new_data),
         lambda: multinomial_logit_result.augment(new_data),
+        lambda: multinomial_logit_result.marginal_effects("mean"),
         lambda: ordered_logit_result.predict(new_data).to_list(),
         lambda: ordered_logit_result.augment(new_data),
         lambda: ordered_logit_result.marginal_effects("mean"),

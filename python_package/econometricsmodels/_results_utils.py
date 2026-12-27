@@ -94,7 +94,7 @@ class _MarginalEffectColumns(_ConfIntColumns, Protocol):
     def p_values(self) -> Sequence[float]: ...
 
 
-class _OrderedMarginalEffectColumns(_MarginalEffectColumns, Protocol):
+class _CategoryMarginalEffectColumns(_MarginalEffectColumns, Protocol):
     @property
     def categories(self) -> Sequence[int]: ...
 
@@ -224,12 +224,12 @@ def marginal_effect_rows(
     ]
 
 
-def ordered_marginal_effects_cov_by_key(
+def category_marginal_effects_cov_by_key(
     param_names: Sequence[str],
     categories: Sequence[int],
     rows: Sequence[Sequence[float]],
 ) -> dict[str, dict[str, float]]:
-    """Key the covariance of ordered-model marginal effects by `name[code]`.
+    """Key the covariance of per-category marginal effects by `name[code]`.
 
     Args:
         param_names: The column of `x` of each row (repeated once per
@@ -250,16 +250,16 @@ def ordered_marginal_effects_cov_by_key(
     return cov_params_by_param(keys, rows)
 
 
-def ordered_marginal_effect_rows(
-    raw: _OrderedMarginalEffectColumns,
+def category_marginal_effect_rows(
+    raw: _CategoryMarginalEffectColumns,
 ) -> list[dict[str, float | int | str]]:
-    """Build the row-oriented marginal effects table of an ordered model.
+    """Build the row-oriented table of per-category marginal effects.
 
     Same layout as `marginal_effect_rows`, with the category code of
     each row under `category`, right after `param_name`.
 
     Args:
-        raw: A `_lib` ordered marginal effects object.
+        raw: A `_lib` per-category marginal effects object.
 
     Returns:
         One dictionary per (regressor, category) with keys

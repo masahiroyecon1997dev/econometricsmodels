@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import _error_expectations as msgs
 import polars as pl
 import pytest
 from _errors import ErrorCode, raises_error
@@ -147,6 +148,33 @@ def test_clusters_must_outnumber_the_slopes_of_every_category():
     assert fit("g5").cov_type == "cluster"
     with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL):
         fit("g1")
+
+
+# ── ValidationError（marginal_effects()） ────────────────────────
+
+
+def test_marginal_effects_unknown_at_is_rejected():
+    res = _fit(_frame([0, 1, 1, 2, 0, 2] * 10))
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="at",
+        value="bogus",
+        allowed=msgs.ALLOWED_MARGINAL_EFFECTS_AT,
+    ):
+        res.marginal_effects(at="bogus")
+
+
+@pytest.mark.parametrize(
+    ("confidence_level", "reported"),
+    [(0.0, 0.0), (1.0, 1.0), (-0.1, -0.1), (float("nan"), "nan")],
+)
+def test_marginal_effects_confidence_level_out_of_range_is_rejected(
+    confidence_level, reported
+):
+    """非有限の値は`params`では文字列になる。"""
+    res = _fit(_frame([0, 1, 1, 2, 0, 2] * 10))
+    with raises_error(ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE, value=reported):
+        res.marginal_effects(confidence_level=confidence_level)
 
 
 # ── ComputationError ─────────────────────────────────────────────

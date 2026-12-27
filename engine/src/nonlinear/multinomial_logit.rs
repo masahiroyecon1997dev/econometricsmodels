@@ -18,17 +18,21 @@
 //! - `model.rs`: softmaxの確率・対数確率と対数尤度
 //! - `problem.rs`: `MultinomialLogitProblem`（`CostFunction`/`Gradient`/`Hessian`）とスコア
 //! - `fitted.rs`: `MultinomialLogitFitted`（カテゴリの確率・的中表・`from_parts`）
+//! - `marginal_effects.rs`: 限界効果とそのデルタ法
 //! - `fit.rs`: `fit`の本体
 //! - `test_support.rs`: 複数ファイルのテストが共有するフィクスチャ（`#[cfg(test)]`）
 
 use faer::Mat;
 
-use crate::nonlinear::common::{MleError, MleFitOptions};
+use crate::nonlinear::common::{
+    CategoryMarginalEffects, MarginalEffectsAt, MleError, MleFitOptions,
+};
 use crate::shared::inference;
 
 mod fit;
 mod fitted;
 mod input;
+mod marginal_effects;
 mod model;
 mod problem;
 #[cfg(test)]
@@ -229,5 +233,14 @@ impl MultinomialLogitEstimator {
     /// 的中表（[`MultinomialLogitFitted::pred_table`]）
     pub fn pred_table(&self) -> Mat<f64> {
         self.fitted.pred_table()
+    }
+
+    /// 限界効果（[`MultinomialLogitFitted::marginal_effects`]）
+    pub fn marginal_effects(
+        &self,
+        at: MarginalEffectsAt,
+        confidence_level: f64,
+    ) -> Result<CategoryMarginalEffects, MleError> {
+        self.fitted.marginal_effects(at, confidence_level)
     }
 }

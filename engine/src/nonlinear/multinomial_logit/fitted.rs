@@ -2,8 +2,11 @@
 //! 復元用の`from_parts`。
 
 use super::input::MultinomialLogitInput;
+use super::marginal_effects::{FittedForMarginalEffects, multinomial_marginal_effects};
 use super::model::{equation_of, softmax};
-use crate::nonlinear::common::{MleError, category_pred_table, linear_predictor};
+use crate::nonlinear::common::{
+    CategoryMarginalEffects, MarginalEffectsAt, MleError, category_pred_table, linear_predictor,
+};
 use crate::shared::design_matrix::new_data_linear_predictor;
 use crate::shared::error::CommonError;
 use faer::Mat;
@@ -125,6 +128,32 @@ impl MultinomialLogitFitted {
         self.probability_columns(n, |i, coefficients| {
             new_data_linear_predictor(has_intercept, new_x_columns, i, coefficients)
         })
+    }
+
+    /// 限界効果`∂P(y = j)/∂x_m`とデルタ法の標準誤差。行は（切片を除く説明変数, カテゴリ）ごとで、
+    /// `x`の列の順、同じ説明変数の中ではカテゴリの昇順（基準を含む）。`at`は学習データでの平均
+    /// （`Overall`）か、列ごとの平均・中央値からなる代表点。式は`marginal_effects.rs`のモジュールdoc。
+    ///
+    /// # Errors
+    /// `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`
+    pub fn marginal_effects(
+        &self,
+        at: MarginalEffectsAt,
+        confidence_level: f64,
+    ) -> Result<CategoryMarginalEffects, MleError> {
+        multinomial_marginal_effects(
+            FittedForMarginalEffects {
+                x: self.input.x(),
+                param_names: self.input.param_names(),
+                has_intercept: self.input.has_intercept(),
+                categories: &self.categories,
+                base_index: self.base_index,
+                params: &self.params,
+                cov_params: &self.cov_params,
+            },
+            at,
+            confidence_level,
+        )
     }
 
     /// 的中表（`J×J`、`table[actual][predicted]`の観測数）。予測カテゴリは最大確率のカテゴリ

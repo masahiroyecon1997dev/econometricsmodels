@@ -298,7 +298,7 @@ SAMPLES = {
     "OrderedLogitResult": _ordered_logit_raw,
     "OrderedProbitResult": _ordered_probit_raw,
     "MarginalEffectsResult": lambda: _logit_raw().marginal_effects(),
-    "OrderedMarginalEffectsResult": lambda: (
+    "CategoryMarginalEffectsResult": lambda: (
         _ordered_logit_raw().marginal_effects()
     ),
     "CensoringFitCheckResult": lambda: _tobit_raw().censoring_fit_check(),
@@ -706,7 +706,7 @@ def test_restored_tobit_result_keeps_every_method(
 def test_restored_multinomial_result_keeps_every_method(
     options: dict[str, object],
 ) -> None:
-    """カテゴリ・基準カテゴリ、入れ子の係数、カテゴリ別の確率、的中表が往復後も同じ値を返す。
+    """カテゴリ・基準カテゴリ、入れ子の係数、カテゴリ別の確率、的中表、限界効果が往復後も同じ値を返す。
 
     `y`のコードを0始まりにずらし、基準カテゴリを指定しても保たれる。
     """
@@ -732,6 +732,10 @@ def test_restored_multinomial_result_keeps_every_method(
     ):
         assert ours.equals(theirs)
     assert restored.augment().equals(result.augment())
+    for at in MARGEFF_AT:
+        assert restored.marginal_effects(
+            at=at, confidence_level=0.9
+        ) == result.marginal_effects(at=at, confidence_level=0.9)
 
 
 @pytest.mark.parametrize(
@@ -1076,7 +1080,7 @@ _RESULTS_WITHOUT_COV_PARAMS = frozenset(
         "CensoringFitCategoryResult",
         "CensoringFitCheckResult",
         "MarginalEffectsResult",
-        "OrderedMarginalEffectsResult",
+        "CategoryMarginalEffectsResult",
     }
 )
 _RESULT_NAMES = sorted(name for name in SAMPLES if name.endswith("Result"))

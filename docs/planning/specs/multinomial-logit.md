@@ -151,7 +151,7 @@ LPの変数は`(J-1)k`個で、行は観測ごとに`J-1`本。回帰テスト�
 - engine: `nonlinear/multinomial_logit.rs`（ファサード）＋`multinomial_logit/`（`input.rs`・`fit.rs`・`problem.rs`・`fitted.rs`・`marginal_effects.rs`）。
 - `MultinomialLogitInput::from_columns`が`include_intercept`と`base_category`を持つ（Tobitの打ち切り境界と同じ扱い。`MleFitOptions`は共通のまま）。値の検査は`fit`。
 - スコアは`ScoreRows`で行ブロックごとに供給する。
-- 限界効果`P_j(β_jm - Σ_l P_l β_lm)`は、共通骨格`g = w·β_m`の形にならない。ヤコビアンはこの手法で作り、`(効果, J, cov)`から推論統計量を組み立てる部分を`marginal_effects_from_w_s`から切り出して共有する。
+- 限界効果`P_j(β_jm - Σ_l P_l β_lm)`は、共通骨格`g = w·β_m`の形にならない。ヤコビアンはこの手法で作り、`(効果, J, cov)`から推論統計量を組み立てる部分を`marginal_effects_from_w_s`から切り出して共有する（実装済み: `marginal_effects_from_jacobian`。結果の型は順序モデルと共通の`CategoryMarginalEffects`、`_lib`では`CategoryMarginalEffectsResult`）。
 - pickleは順序モデルと同じ形（`y`・`x`は`source_data`から作り直し、`categories`・`base_category`は状態に持つ）。
 
 ## 4. テストの方針

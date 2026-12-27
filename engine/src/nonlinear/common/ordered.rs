@@ -11,7 +11,7 @@
 //! - `link.rs`: `OrderedLink`と`LogisticLink`・`NormalLink`
 //! - `model.rs`: 区間の確率の対数とその微分・対数尤度・カテゴリ別確率
 //! - `problem.rs`: `OrderedProblem<L>`（`CostFunction`/`Gradient`/`Hessian`・スコア）
-//! - `marginal_effects.rs`: カテゴリごとの限界効果の`w`・`s`と`OrderedMarginalEffects`
+//! - `marginal_effects.rs`: カテゴリごとの限界効果の`w`・`s`と行の並べ替え（結果の型は`common/marginal_effects.rs`の`CategoryMarginalEffects`）
 
 mod link;
 mod marginal_effects;
@@ -19,7 +19,6 @@ mod model;
 mod problem;
 
 pub(crate) use link::{LogisticLink, NormalLink};
-pub use marginal_effects::OrderedMarginalEffects;
 pub(crate) use marginal_effects::{OrderedFittedForMarginalEffects, ordered_marginal_effects};
 pub(crate) use model::{category_probabilities, cutpoints_increasing, ordered_log_likelihood};
 pub(crate) use problem::OrderedProblem;

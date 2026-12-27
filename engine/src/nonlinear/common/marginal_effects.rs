@@ -88,10 +88,91 @@ pub struct MarginalEffects {
     /// 信頼区間の上限
     conf_upper: Vec<f64>,
     /// 限界効果の分散共分散行列（デルタ法の`J Σ Jᵀ`、`param_names`の順の`m×m`。対角の平方根が
-    /// `std_errors`）。`confidence_level`には依存しない。順序モデルの最終結果では（変数, カテゴリ）の
-    /// `kK×kK`で、カテゴリをまたぐ共分散を含む（構造的に特異）。順序モデルの内部でカテゴリごとに作る
+    /// `std_errors`）。`confidence_level`には依存しない。順序モデル・多項ロジットの最終結果では
+    /// （変数, カテゴリ）の`kK×kK`で、カテゴリをまたぐ共分散を含む（構造的に特異）。順序モデルの内部でカテゴリごとに作る
     /// `MarginalEffects`の`k×k`は、そのカテゴリの効果どうしだけで使わない
     cov: Mat<f64>,
+}
+
+/// カテゴリごとの限界効果（順序モデル・多項ロジット）。行は（説明変数, カテゴリ）ごとで、`x`の列の順、
+/// 同じ説明変数の中ではカテゴリの昇順に並ぶ（切片を除く説明変数の数を`k`、カテゴリ数を`K`として`kK`行）。
+/// `effects`の`param_names`は行ごとの説明変数名（同じ名前が`K`回続く）で、`categories`は行ごとの
+/// カテゴリのコード。
+#[derive(Debug)]
+pub struct CategoryMarginalEffects {
+    effects: MarginalEffects,
+    categories: Vec<i64>,
+}
+
+impl CategoryMarginalEffects {
+    /// `categories`は行ごとのカテゴリのコード（`effects`の行と同じ長さ）。
+    pub(crate) fn new(effects: MarginalEffects, categories: Vec<i64>) -> Self {
+        debug_assert_eq!(
+            categories.len(),
+            effects.param_names().len(),
+            "categories must have one entry per row"
+        );
+        Self {
+            effects,
+            categories,
+        }
+    }
+
+    /// 行ごとの効果・標準誤差・統計量（`param_names`は行ごとの説明変数名）
+    pub fn effects(&self) -> &MarginalEffects {
+        &self.effects
+    }
+
+    /// 行ごとのカテゴリのコード
+    pub fn categories(&self) -> &[i64] {
+        &self.categories
+    }
+}
+
+/// 限界効果の値`effect`と、そのヤコビアンの行`jac_rows`（`effect`と同じ順。各行の長さは全パラメータの数）
+/// から、デルタ法の共分散`J Σ Jᵀ`・標準誤差・z値・p値・信頼区間を組み立てる。`param_names`は行ごとの
+/// 説明変数名。
+///
+/// # Errors
+/// `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`
+pub(crate) fn marginal_effects_from_jacobian(
+    param_names: Vec<String>,
+    effect: Vec<f64>,
+    jac_rows: &[Vec<f64>],
+    cov_params: &Mat<f64>,
+    confidence_level: f64,
+) -> Result<MarginalEffects, MleError> {
+    validate_confidence_level(confidence_level)?;
+    let normal = StandardNormal;
+    let z_crit = inference::critical_value(&normal, confidence_level);
+    let cov = delta_method_cov(jac_rows, cov_params);
+
+    let m = effect.len();
+    let mut std_errors = Vec::with_capacity(m);
+    let mut test_stats = Vec::with_capacity(m);
+    let mut p_values = Vec::with_capacity(m);
+    let mut conf_lower = Vec::with_capacity(m);
+    let mut conf_upper = Vec::with_capacity(m);
+    for (i, &effect_i) in effect.iter().enumerate() {
+        let se = (*cov.get(i, i)).sqrt();
+        let stat = inference::compute_inference_stat(&normal, effect_i, se, z_crit);
+        std_errors.push(se);
+        test_stats.push(stat.stat);
+        p_values.push(stat.p_value);
+        conf_lower.push(stat.conf_low);
+        conf_upper.push(stat.conf_high);
+    }
+
+    Ok(MarginalEffects::from_parts(
+        param_names,
+        effect,
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+        cov,
+    ))
 }
 
 /// デルタ法による限界効果の分散共分散行列`J Σ Jᵀ`。`jac_rows`は限界効果ごとのヤコビアンの行
@@ -107,10 +188,9 @@ pub(crate) fn delta_method_cov(jac_rows: &[Vec<f64>], cov_params: &Mat<f64>) -> 
 impl MarginalEffects {
     /// クレート内の他モジュールから`MarginalEffects`を組み立てるためのコンストラクタ。
     /// フィールドはprivateのため（`.claude/rules/rust-style.md`「推定量構造体の設計」）、
-    /// `marginal_effects_from_w_s`を経由しないモデル（Tobit。
-    /// `w`/`s`自体の計算式は独自実装だが、出力構造体の形は`params_table`と同じ行指向で
-    /// Logit/Probitと共通、`docs/spec/nonlinear-common.md`6章）が、独自に計算したデルタ法の
-    /// 結果からこの構造体を構築するために必要。
+    /// デルタ法の結果を自分で組み立てる呼び出し側（`marginal_effects_from_jacobian`、Tobit、
+    /// 順序モデル）が使う。出力構造体の形は`params_table`と同じ行指向で全モデル共通
+    /// （`docs/spec/nonlinear-common.md`6章）。
     #[allow(clippy::too_many_arguments)] // フィールドと1対1に対応する内部のコンストラクタ
     pub(crate) fn from_parts(
         param_names: Vec<String>,
@@ -122,7 +202,7 @@ impl MarginalEffects {
         conf_upper: Vec<f64>,
         cov: Mat<f64>,
     ) -> Self {
-        // 呼び出し元（`tobit/marginal_effects.rs`の`marginal_effects_from_tobit_w_s`）の内部契約であり、
+        // 呼び出し元の内部契約であり、
         // 実データに起因する`ValidationError`とは性質が異なるため`debug_assert_eq!`で
         // 検証する（`TobitInput::from_columns`の`x_columns.len() == x_names.len()`と
         // 同じ方針）。
@@ -290,47 +370,19 @@ pub fn marginal_effects_from_w_s(
     );
     let (dydx, jacobian) = dydx_and_jacobian(k, params, w, s);
 
-    let normal = StandardNormal;
-    let z_crit = inference::critical_value(&normal, confidence_level);
-
-    let k_constant = usize::from(has_intercept);
-    let mut out_param_names = Vec::with_capacity(k - k_constant);
-    let mut out_effect = Vec::with_capacity(k - k_constant);
-    let mut std_errors = Vec::with_capacity(k - k_constant);
-    let mut test_stats = Vec::with_capacity(k - k_constant);
-    let mut p_values = Vec::with_capacity(k - k_constant);
-    let mut conf_lower = Vec::with_capacity(k - k_constant);
-    let mut conf_upper = Vec::with_capacity(k - k_constant);
-
-    let jac_rows: Vec<Vec<f64>> = (k_constant..k)
+    // 定数項（先頭列）は行にしない。
+    let rows = usize::from(has_intercept)..k;
+    let jac_rows: Vec<Vec<f64>> = rows
+        .clone()
         .map(|j| (0..p).map(|m| *jacobian.get(j, m)).collect())
         .collect();
-    let cov = delta_method_cov(&jac_rows, cov_params);
-
-    for (i, j) in (k_constant..k).enumerate() {
-        let dydx_j = dydx[j];
-        let se = (*cov.get(i, i)).sqrt();
-        let stat = inference::compute_inference_stat(&normal, dydx_j, se, z_crit);
-
-        out_param_names.push(param_names[j].clone());
-        out_effect.push(dydx_j);
-        std_errors.push(se);
-        test_stats.push(stat.stat);
-        p_values.push(stat.p_value);
-        conf_lower.push(stat.conf_low);
-        conf_upper.push(stat.conf_high);
-    }
-
-    Ok(MarginalEffects {
-        param_names: out_param_names,
-        effect: out_effect,
-        std_errors,
-        test_stats,
-        p_values,
-        conf_lower,
-        conf_upper,
-        cov,
-    })
+    marginal_effects_from_jacobian(
+        param_names[rows.clone()].to_vec(),
+        dydx[rows].to_vec(),
+        &jac_rows,
+        cov_params,
+        confidence_level,
+    )
 }
 
 #[cfg(test)]

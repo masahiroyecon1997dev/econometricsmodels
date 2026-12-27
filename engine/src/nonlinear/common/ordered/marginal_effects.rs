@@ -1,5 +1,5 @@
 //! 順序モデルの限界効果（リンク非依存）: カテゴリごとの`w_j`とその勾配`s_j`、（説明変数, カテゴリ）
-//! ごとの行に並べた結果[`OrderedMarginalEffects`]。
+//! ごとの行に並べた結果[`CategoryMarginalEffects`]。
 //!
 //! ## 式
 //!
@@ -21,31 +21,10 @@ use faer::Mat;
 
 use super::link::OrderedLink;
 use crate::nonlinear::common::{
-    FittedModelForMarginalEffects, MarginalEffects, MarginalEffectsAt, MleError, column_means,
-    column_medians, delta_method_cov, dydx_and_jacobian, linear_predictor,
+    CategoryMarginalEffects, FittedModelForMarginalEffects, MarginalEffects, MarginalEffectsAt,
+    MleError, column_means, column_medians, delta_method_cov, dydx_and_jacobian, linear_predictor,
     marginal_effects_from_w_s,
 };
-
-/// 順序モデルの限界効果。行は（説明変数, カテゴリ）ごとで、`x`の列の順、同じ説明変数の中では
-/// カテゴリの昇順に並ぶ（`n_rows = k·K`）。`effects`の`param_names`は行ごとの説明変数名（同じ名前が
-/// `K`回続く）で、`categories`は行ごとのカテゴリのコード。
-#[derive(Debug)]
-pub struct OrderedMarginalEffects {
-    effects: MarginalEffects,
-    categories: Vec<i64>,
-}
-
-impl OrderedMarginalEffects {
-    /// 行ごとの効果・標準誤差・統計量（`param_names`は行ごとの説明変数名）
-    pub fn effects(&self) -> &MarginalEffects {
-        &self.effects
-    }
-
-    /// 行ごとのカテゴリのコード
-    pub fn categories(&self) -> &[i64] {
-        &self.categories
-    }
-}
 
 /// 閾値の位置`t = τ - η`での`(f(t), f'(t))`。`t`は`η`が有限なら有限（端のカテゴリには閾値が無く、
 /// 呼び出し側が`(0, 0)`にする）。
@@ -164,7 +143,7 @@ pub(crate) fn ordered_marginal_effects<L: OrderedLink>(
     model: OrderedFittedForMarginalEffects,
     at: MarginalEffectsAt,
     confidence_level: f64,
-) -> Result<OrderedMarginalEffects, MleError> {
+) -> Result<CategoryMarginalEffects, MleError> {
     let OrderedFittedForMarginalEffects {
         x,
         x_names,
@@ -233,10 +212,7 @@ pub(crate) fn ordered_marginal_effects<L: OrderedLink>(
         cov,
     );
 
-    Ok(OrderedMarginalEffects {
-        effects,
-        categories: row_categories,
-    })
+    Ok(CategoryMarginalEffects::new(effects, row_categories))
 }
 
 #[cfg(test)]

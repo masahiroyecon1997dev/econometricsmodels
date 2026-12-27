@@ -29,6 +29,7 @@
 //! - `marginal_effects.rs`: 限界効果とデルタ法
 //! - `predict.rs`: 線形予測子・予測確率・的中表
 //! - `normal.rs`: 標準正規分布の`φ`・`Φ`の評価（クランプ）
+//! - `mills.rs`: 逆ミルズ比・`Φ(x)-1/2`（裾で安定。クランプなし）
 //! - `ordered.rs`＋`ordered/`: 順序モデルのリンクと尤度・勾配・Hessianの骨格・限界効果
 //! - `numerics.rs`: 補償和・ノルム・小さな密行列演算
 //! - `solver.rs`: `run_solver`と`BudgetedProblem`
@@ -49,6 +50,7 @@ mod initial;
 mod lbfgs;
 mod line_search;
 mod marginal_effects;
+mod mills;
 mod newton;
 mod normal;
 mod numerics;
@@ -78,6 +80,10 @@ pub use marginal_effects::{
     column_means, column_medians, dydx_and_jacobian, marginal_effects_from_w_s,
 };
 pub(crate) use marginal_effects::{delta_method_cov, marginal_effects_from_jacobian};
+pub(crate) use mills::{
+    MILLS_CONTINUED_FRACTION_DEPTH, MILLS_CONTINUED_FRACTION_THRESHOLD,
+    inverse_mills_ratio_and_gap, normal_cdf_minus_half,
+};
 pub use normal::{U_CLAMP, clamped_pdf_cdf};
 pub(crate) use numerics::compensated_sum;
 pub use options::{CovType, MleFitOptions, SolverType};

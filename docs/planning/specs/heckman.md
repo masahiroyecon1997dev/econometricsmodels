@@ -44,8 +44,13 @@ Heckman(data, y, x, selected, x_select, options=HeckmanOptions(...)).fit()  # ->
   1つのリスト内の重複は不可。
 - `include_intercept=True`のときの`"const"`の衝突は、IVと同じ検査。
 - `selected`は文字列を受け付けない。0/1以外の値は`OUTCOME_NOT_BINARY`。全て0か全て1はエラー
-  （新しい`code`。`OUTCOME_CONSTANT`の文面は切片・順序モデル向けで合わない）。
-- 除外制約の違反は新しい`code`にする。
+  （新しい`code`の`SELECTION_INDICATOR_CONSTANT`。`OUTCOME_CONSTANT`の文面は切片・順序モデル向けで
+  合わない）。
+- 除外制約の違反は新しい`code`の`EXCLUSION_RESTRICTION_MISSING`。
+- 選択された行の`y`が定数（`include_intercept=True`）なら`OUTCOME_CONSTANT`、2段目が完全適合なら
+  `PERFECT_FIT`。どちらも`stage=OUTCOME_EQUATION`を付ける。
+- 列の役割の検査は、他の手法と同じく`engine_pybind`に置く。engineは除外制約を列名で調べる。
+- どちらの式で起きたエラーかは`stage`（`SELECTION_EQUATION`・`OUTCOME_EQUATION`）で示す。
 - 選択された行数は`k_x + 1`（アウトカム式と逆ミルズ比）より多いこと。
 - 選択式のProbitの分離は、既存の検査で検出する。
 - `x_select`のランクは全行で、`[x, 逆ミルズ比]`のランクは選択された行で調べる（`DESIGN_MATRIX_SINGULAR`）。
@@ -61,6 +66,7 @@ Heckman(data, y, x, selected, x_select, options=HeckmanOptions(...)).fit()  # ->
 - `NaN`・`±inf`は、選択されない行の`x`でもエラー（他の手法と同じ）。
 - 選択されない行の`y`が非nullの場合の`hint`は、nullにすることと、`NaN`はnullではないので`fill_nan(None)`を
   使うことを案内する。
+- engineの入力は、`y`と`x`を全行分の`Option<f64>`で受ける（選択されない行の`x`は後で予測に使う）。
 - `engine_pybind`に、指定した行のnullを許す列抽出を足す。`accepted-data.md`・`validation.md`も直す。
 
 ## 3. 推定（two-step）
@@ -166,9 +172,13 @@ params = {
 ## 5. 追加で触るもの
 
 - `tests/cross_method/`への登録、エラーカタログ、pickle、公開ドキュメント（`usage/`・`api/`・`methods/`と
-  `guide/`の表）。
+  `guide/`の表。`guide/validation.md`の分類表の行は、手法の公開と同時に足す）。
+- バインディングを足したら、`tests/support/_errors.py`の`UNREACHABLE_CODES`から
+  `SELECTION_INDICATOR_CONSTANT`・`EXCLUSION_RESTRICTION_MISSING`を外す。
 - `sampleSelection`は`.devcontainer/Dockerfile`で1.2-16に固定している。参照値の生成前にコンテナの再構築が要る。
 - 実データはWooldridgeの`mroz`（`lwage`と就業`inlf`）を使う。
+- engineの単体テストの参照値は、独立な計算（R）と`sampleSelection`の値をコードに書いたもの。生成する
+  スクリプトは、参照値の生成を`benchmark/`に足すときに作る。
 
 ### 5.1 参照実装の挙動（two-step、`sampleSelection` 1.2-16で確認）
 

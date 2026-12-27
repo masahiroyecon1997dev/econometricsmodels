@@ -181,6 +181,14 @@ UNREACHABLE_CODES: dict[str, str] = {
         "分離の判定の線形計画が数値的に完了しないときだけ。病的なデータでないと"
         "起きず、再現できる入力が作れない"
     ),
+    ErrorCode.SELECTION_INDICATOR_CONSTANT: (
+        "Heckmanだけが送出し、Heckmanのバインディングがまだ無い（`engine`の"
+        "単体テストが検査する）"
+    ),
+    ErrorCode.EXCLUSION_RESTRICTION_MISSING: (
+        "Heckmanだけが送出し、Heckmanのバインディングがまだ無い（`engine`の"
+        "単体テストが検査する）"
+    ),
 }
 
 

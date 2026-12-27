@@ -332,6 +332,9 @@ Tobit固有のバリアント（打ち切り境界の検証等）も同じ`MleEr
 | `OutcomeNotInteger`・`OutcomeCategoryCountOutOfRange`・`OutcomeCategoriesNotConsecutive`・`CutpointNameCollision`・`RegressorConstantWithCutpoints`（順序モデル） | `OUTCOME_NOT_INTEGER`・`OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE`・`OUTCOME_CATEGORIES_NOT_CONSECUTIVE`・`CUTPOINT_NAME_COLLISION`・`REGRESSOR_CONSTANT_WITH_CUTPOINTS`（`ValidationError`） | 順序の`y`の形・閾値の名前との衝突・定数列（11.2節） |
 | `YOutOfCensoringBounds { column, row, value, lower, upper }`（Tobit専用） | `OUTCOME_OUTSIDE_CENSORING_BOUNDS`（`ValidationError`） | `y`が打ち切り境界の外 |
 | `NoUncensoredObservations { lower, upper }`（Tobit専用） | `NO_UNCENSORED_OBSERVATIONS`（`ValidationError`） | 境界の内側に観測が1件も無い |
+| `InvalidSelectionIndicator { column, row, value }`（Heckman専用） | `OUTCOME_NOT_BINARY`（`argument="selected"`、`ValidationError`） | `selected`が`{0.0, 1.0}`以外 |
+| `SelectionIndicatorConstant { column }`・`ExclusionRestrictionMissing`（Heckman専用） | `SELECTION_INDICATOR_CONSTANT`・`EXCLUSION_RESTRICTION_MISSING`（`ValidationError`） | `selected`が全行で同じ値・`x_select`の全ての列が`x`にもある |
+| `InStage { stage, source }`（Heckman専用） | 原因の`code`に`stage`（`SELECTION_EQUATION`・`OUTCOME_EQUATION`）を足す | 2本の式のどちらで起きたか。`stage`を付けられない`code`は包まない |
 
 各バリアントは`ErrorInfo::report()`で`code`・`params`に変換され、`engine_pybind`側の
 `mle_error_to_pyerr`（`to_pyerr`を呼ぶだけの1行）が`ValidationError`/`ComputationError`にする。

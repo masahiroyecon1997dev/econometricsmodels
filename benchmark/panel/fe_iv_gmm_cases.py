@@ -118,6 +118,23 @@ _FULL_STRUCTURES = (
     ("two_way", "df1_boundary_two_way"),
     ("three_way",),
 )
+# クラスター重みの反復GMM（`ITERATED`）を作らない構造。`df1_boundary_two_way`（3個体）はクラスター数が
+# モーメント条件の数と同じで`J`が係数に依らないので、本実装は`ValidationError`にする
+# （反復は`ITERATED_ROBUST`で調べる）。
+_ITERATED_CLUSTER_EXCLUDED = (("two_way", "df1_boundary_two_way"),)
+
+
+def _specs_for(case: Case, specs: tuple[GmmSpec, ...]) -> list[GmmSpec]:
+    """`specs`のうち、`case`の構造で本実装が受け付けるもの。"""
+    return [
+        spec
+        for spec in specs
+        if not (
+            spec == ITERATED and case.path[:-1] in _ITERATED_CLUSTER_EXCLUDED
+        )
+    ]
+
+
 # 重みと推定方式の全部を調べる構造。
 _SWEEP_STRUCTURES = (
     ("baseline",),
@@ -237,7 +254,7 @@ def primary_cases() -> list[GmmCase]:
     for structure_cases in _by_structure(_PRIMARY_SWEEP_STRUCTURES).values():
         for case in structure_cases:
             if case.cov.key in BASIC_COVS:
-                for spec in OTHER_SPECS:
+                for spec in _specs_for(case, OTHER_SPECS):
                     cases.append(_gmm(case, spec))
     # 既定以外の重みでも、クラスターの列・DK・HC2・HC3を調べる。
     for structure_cases in _by_structure(_FULL_SPEC_STRUCTURES).values():
@@ -386,7 +403,7 @@ def crosscheck_cases() -> list[GmmCase]:
     for structure_cases in _by_structure(_CROSSCHECK_STRUCTURES).values():
         for case in structure_cases:
             if case.cov.key in BASIC_COVS:
-                for spec in ALL_SPECS:
+                for spec in _specs_for(case, ALL_SPECS):
                     cases.append(_gmm(case, spec))
     return cases
 

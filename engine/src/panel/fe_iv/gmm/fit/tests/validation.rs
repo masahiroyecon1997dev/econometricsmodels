@@ -193,6 +193,35 @@ fn over_identified_cluster_count_boundary() {
     assert!(fit(make(), FeEffects::OneWay, two_step(groups_of(3))).is_ok());
 }
 
+/// 反復・CUEは過剰識別で`G == l`も拒否し、`G = l + 1`は受理する。
+#[test]
+fn iterated_and_cue_need_one_more_cluster_than_instruments() {
+    let make = || input_spec(&all_rows(), &[entity_labels()], 1, 1, 2);
+    let iterated = |count| FeGmmType::Iterated {
+        weight: groups_of(count),
+        max_iter: 100,
+        tol: 1e-6,
+    };
+    let cue = |count| FeGmmType::Cue {
+        weight: groups_of(count),
+        max_iter: 100,
+        tol: 1e-6,
+    };
+    for gmm_type in [iterated, cue] {
+        let err = error_of(fit(make(), FeEffects::OneWay, gmm_type(3)));
+        assert_eq!(
+            err,
+            PanelError::Common(CommonError::InsufficientClustersForWeightMatrix {
+                g: 3,
+                l: 3,
+                min_clusters: 4
+            })
+        );
+        let fitted = fit(make(), FeEffects::OneWay, gmm_type(4));
+        assert!(fitted.is_ok(), "{:?}", fitted.map(|_| ()));
+    }
+}
+
 /// 丁度識別（`l = k = 2`）は`G <= l`で拒否（`Z'ê = 0`で階数が`G − 1`以下）。`G = l + 1`は受理する。
 #[test]
 fn just_identified_cluster_count_boundary() {

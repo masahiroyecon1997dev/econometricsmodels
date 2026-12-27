@@ -97,7 +97,8 @@ pub struct LogitOptions {
     /// Convergence tolerance on the norm of the gradient of the log-likelihood.
     /// The gradient is taken in the solver's internal, rescaled parameterization,
     /// not with respect to the reported coefficients (see "Solvers and
-    /// convergence" in the definitions of Logit, OrderedLogit or OrderedProbit).
+    /// convergence" in the definitions of Logit, MultinomialLogit, OrderedLogit
+    /// or OrderedProbit).
     ///
     /// What the threshold applies to depends on `solver`:
     ///

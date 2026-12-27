@@ -14,7 +14,7 @@ CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラス
   持たない）。`tol`のdocはTobitと同じ文面（分離の近くの一致の目安を述べない）で、
   bfgs/lbfgsとnewtonの差の目安の数値だけが手法ごとの実測値。
 - MultinomialLogit = Logit + `base_category`（末尾）。`tol`のdocは順序モデルと同じくTobitの文面で、
-  bfgs/lbfgsとnewtonの差の目安は述べない。
+  bfgs/lbfgsとnewtonの差の目安の数値だけが手法の実測値。
 - 比較は`{クラス名: 値}`の辞書で行い、失敗時にどのクラスがずれたか分かるようにする。
 """
 
@@ -39,7 +39,7 @@ TOBIT_ONLY = ("lower", "upper")
 # `tol`のdocが参照する定義ページ。Tobitは内部のパラメータ化が違うので自分のページを指す。
 SHARED_TOL_REFERENCE = (
     'see "Solvers and convergence" in the definitions of Logit, '
-    "OrderedLogit or OrderedProbit"
+    "MultinomialLogit, OrderedLogit or OrderedProbit"
 )
 TOBIT_TOL_REFERENCE = 'see "Model and estimator" in the definitions of Tobit'
 # docが意図的に手法ごとに異なる共通フィールドと、その差（Logit側の語句, Tobit側の語句の組）。
@@ -388,6 +388,9 @@ def test_ordered_repr_is_logit_repr_without_intercept(
 
 # ── 多項ロジット（Logitに`base_category`を足したもの）──────────────────
 
+# `bfgs`/`lbfgs`と`newton`の差の目安（検証シナリオと実データの実測の最大は3.5e-6）。
+MULTINOMIAL_TOL_DOC_WORD = "`4e-6`"
+
 
 def test_multinomial_signature_is_logit_signature_plus_base_category() -> None:
     multinomial = _params(MultinomialLogitOptions)
@@ -420,15 +423,11 @@ def test_multinomial_field_docs_match(name: str) -> None:
         assert multinomial == getattr(LogitOptions, name).__doc__
         return
     tobit = " ".join(TobitOptions.tol.__doc__.split())
-    sentence = (
-        " In the verification scenarios the coefficients and standard errors "
-        'differ from those of `solver="newton"` by about '
-        f"{TOBIT_TOL_DOC_WORD} in relative terms."
-    )
-    assert sentence in tobit
-    expected = tobit.replace(sentence, "").replace(
-        TOBIT_TOL_REFERENCE, SHARED_TOL_REFERENCE
-    )
+    assert TOBIT_TOL_DOC_WORD in tobit
+    assert TOBIT_TOL_REFERENCE in tobit
+    expected = tobit.replace(
+        TOBIT_TOL_DOC_WORD, MULTINOMIAL_TOL_DOC_WORD
+    ).replace(TOBIT_TOL_REFERENCE, SHARED_TOL_REFERENCE)
     assert " ".join(multinomial.split()) == expected
 
 

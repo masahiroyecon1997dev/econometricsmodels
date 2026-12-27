@@ -171,7 +171,7 @@ pub(crate) fn validate_dk_periods_cover_tested_coefficients(
 /// `bandwidth == t_periods - 1`でも最終ラグ項`l = bandwidth`を含める標準の形で、この境界では
 /// fixestと一致しない（`docs/spec/fe-spec.md`3.3節）。
 ///
-/// ラグごとの`k×k`行列積は`kernel_meat`が`Par::Seq`を明示して行う（OLS・2SLS・GMMのNewey-West
+/// ラグの加重和は`kernel_meat`が行列積（`Par::Seq`を明示）で求める（OLS・2SLS・GMMのNewey-West
 /// HACと同じ。`.claude/rules/rust-style.md`「パフォーマンス」参照）。
 pub(crate) fn panel_driscoll_kraay_cov_params(
     x: &Mat<f64>,

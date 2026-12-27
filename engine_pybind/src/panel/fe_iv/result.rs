@@ -762,7 +762,8 @@ impl FEIVResult {
     ///     of the model, or too many instruments are tested.
     /// ComputationError
     ///     The statistic is undefined for these data (collinear instruments, a perfect fit,
-    ///     or fewer clusters than the moment conditions of the full model).
+    ///     or fewer clusters than the moment conditions of the full model, or only as many
+    ///     with `gmm_type="cue"`).
     #[pyo3(signature = (variables=None, instruments=None))]
     fn c_stat(
         &self,

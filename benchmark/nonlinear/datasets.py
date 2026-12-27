@@ -850,6 +850,167 @@ def generate_ordered_choice_dataset(
     return pl.DataFrame(data), np.concatenate((beta, cutpoints))
 
 
+MULTINOMIAL_SCENARIOS = [
+    *SCENARIOS,
+    "k_min",
+    "k_max",
+    "sparse_category",
+    "large_means",
+    "heteroskedastic",
+]
+
+# 有限のMLEが存在しない、または設計行列が特異なシナリオ（参照との照合はせず、
+# ComputationErrorの確認だけに使う）。
+MULTINOMIAL_ERROR_PATH_SCENARIOS = BINARY_ERROR_PATH_SCENARIOS
+
+# 参照実装と数値比較するシナリオ。主リファレンスとRクロスチェックが同じ定義を参照する。
+MULTINOMIAL_NUMERIC_SCENARIOS = [
+    s
+    for s in MULTINOMIAL_SCENARIOS
+    if s not in MULTINOMIAL_ERROR_PATH_SCENARIOS
+]
+
+# 参照実装（R）を尺度を戻したデータで回すシナリオと、凍結CSVの列に掛かっている倍率
+# （`benchmark/nonlinear/references/multinomial.py`の`x_scales`）。
+MULTINOMIAL_X_SCALES = {
+    "scale_variance": {
+        "x1": _SCALE_VARIANCE_X1_SCALE,
+        "x2": _SCALE_VARIANCE_X2_SCALE,
+    },
+}
+
+# k_maxのカテゴリ数（多項ロジットが受け付ける上限）。n=500で1カテゴリ約50観測。
+MULTINOMIAL_K_MAX = 10
+
+# near_separationで最後のカテゴリのx1の係数を上書きする値。分離せず、x1のSEがbaselineより
+# 大きく膨らむ。
+_MULTINOMIAL_NEAR_SEPARATION_BETA1 = 8.0
+
+# sparse_categoryで最後のカテゴリの切片に足す値（比率が数%になる）。
+_MULTINOMIAL_SPARSE_SHIFT = -3.5
+
+
+def generate_multinomial_choice_dataset(
+    scenario: str,
+    n: int = 500,
+    k: int = 3,
+    n_categories: int = 4,
+    seed: int = 42,
+) -> tuple[pl.DataFrame, np.ndarray]:
+    """順序のないカテゴリの被説明変数（コード`1..J`）を持つ合成データセットを生成する。
+
+    効用`U_j = a_j + x'b_j + ε_j`（`ε_j`は独立な標準Gumbel。コード1が基準で`a_1 = 0`・
+    `b_1 = 0`）の最大のカテゴリを`y`にする。これは多項ロジットの確率を持つ。2値モデルと
+    共通のシナリオは`generate_binary_choice_dataset`と同じ`X`の作り方（`scale_variance`・
+    `many_regressors`は未スケーリングの`X`で`y`を作り、出力直前に列と係数をスケーリングする）。
+
+    Args:
+        scenario: `MULTINOMIAL_SCENARIOS`のいずれか。
+        n: サンプルサイズ（`small_n`は60に強制）。
+        k: 説明変数の数（`many_regressors`は20、`k_min`は1に強制）。
+        n_categories: カテゴリ数`J`（`small_n`・`k_min`は3、`k_max`は10に強制）。
+        seed: 乱数シード。
+
+    Returns:
+        `(df, true_params)`。`df`は列`y`（Int64、`1..J`）と`x1..xk`。`true_params`は
+        基準以外のカテゴリを外側にした`[a_j, b_j1..b_jk]`の並び（本実装の`params`の並び）。
+        分離・共線のシナリオでは、`y`の生成に係数を使わない（または一部を上書きする）ので、
+        返す値は参考値。
+
+    Raises:
+        ValueError: 未知のscenario、またはk不足の場合。
+    """
+    validate_choice(scenario, MULTINOMIAL_SCENARIOS, "scenario")
+    rng = np.random.default_rng(seed)
+
+    if scenario in ("small_n", "k_min"):
+        n_categories = 3
+    if scenario == "k_max":
+        n_categories = MULTINOMIAL_K_MAX
+    if scenario == "small_n":
+        n = 60
+    if scenario == "k_min":
+        k = 1
+    if scenario == "many_regressors":
+        k = MANY_REGRESSORS_K
+    n_equations = n_categories - 1
+
+    if scenario == "many_regressors":
+        magnitudes = _MANY_REGRESSORS_SLOPE_MAGNITUDE_BASE + (
+            _MANY_REGRESSORS_SLOPE_MAGNITUDE_STEP * np.arange(k)
+        )
+        slopes = rng.choice([-1.0, 1.0], size=(n_equations, k)) * magnitudes
+    else:
+        slopes = rng.uniform(-1.0, 1.0, size=(n_equations, k))
+    intercepts = rng.uniform(-0.5, 0.5, size=n_equations)
+
+    multicollinear = ("moderate_multicollinearity", "high_condition_number")
+    if scenario in multicollinear and k < 2:
+        raise ValueError(f"{scenario} requires k >= 2")
+    X = correlated_design_matrix(rng, scenario, n, k)
+
+    needs_three = ("perfect_multicollinearity", "quasi_complete_separation")
+    if scenario in needs_three and k < 3:
+        raise ValueError(f"{scenario} requires k >= 3")
+    if scenario == "perfect_multicollinearity":
+        apply_perfect_multicollinearity(X)
+    if scenario == "near_separation":
+        slopes[-1, 0] = _MULTINOMIAL_NEAR_SEPARATION_BETA1
+    if scenario == "quasi_complete_separation":
+        X[:, 2] = (X[:, 2] > _QUASI_COMPLETE_DUMMY_THRESHOLD).astype(
+            np.float64
+        )
+    if scenario == "sparse_category":
+        intercepts[-1] += _MULTINOMIAL_SPARSE_SHIFT
+    if scenario == "outlier_regressor":
+        is_outlier = rng.uniform(size=n) < _OUTLIER_REGRESSOR_CONTAM_PROB
+        outlier_vals = rng.normal(0.0, _OUTLIER_REGRESSOR_CONTAM_SCALE, size=n)
+        X[:, 0] = np.where(is_outlier, outlier_vals, X[:, 0])
+
+    utility = np.column_stack([np.zeros(n), intercepts + X @ slopes.T])
+    noise = rng.gumbel(size=(n, n_categories))
+    if scenario == "heteroskedastic":
+        noise = noise * np.exp(_ORDERED_HETEROSKEDASTIC_LOG_SLOPE * X[:, :1])
+    y = np.argmax(utility + noise, axis=1) + 1
+
+    if scenario == "complete_separation":
+        # カテゴリをx1の区間だけで決定論的に決める。
+        edges = np.quantile(X[:, 0], np.arange(1, n_categories) / n_categories)
+        y = np.searchsorted(edges, X[:, 0], side="left") + 1
+    if scenario == "quasi_complete_separation":
+        # ダミーが1の観測は全て最後のカテゴリ（ダミーが0の観測は全カテゴリが混在）。
+        y = np.where(X[:, 2] == 1.0, n_categories, y)
+
+    if scenario == "large_means":
+        if k > len(_ORDERED_LARGE_MEANS):
+            raise ValueError(
+                f"{scenario} requires k <= {len(_ORDERED_LARGE_MEANS)}"
+            )
+        # `y`は中心化した列で作り、列をずらした分は切片に入れる。
+        means = np.asarray(_ORDERED_LARGE_MEANS[:k])
+        X = X + means
+        intercepts = intercepts - slopes @ means
+    if scenario == "scale_variance":
+        if k < 2:
+            raise ValueError(f"{scenario} requires k >= 2")
+        X = X.copy()
+        X[:, 0] *= _SCALE_VARIANCE_X1_SCALE
+        X[:, 1] *= _SCALE_VARIANCE_X2_SCALE
+        slopes = slopes.copy()
+        slopes[:, 0] /= _SCALE_VARIANCE_X1_SCALE
+        slopes[:, 1] /= _SCALE_VARIANCE_X2_SCALE
+    if scenario == "many_regressors":
+        col_scales = np.logspace(*_MANY_REGRESSORS_LOG_SCALE_RANGE, k)
+        X = X * col_scales
+        slopes = slopes / col_scales
+
+    data: dict[str, np.ndarray] = {"y": y.astype(np.int64)}
+    for j in range(k):
+        data[f"x{j + 1}"] = X[:, j]
+    true_params = np.column_stack([intercepts, slopes]).ravel()
+    return pl.DataFrame(data), true_params
+
+
 if __name__ == "__main__":
     from functools import partial
 

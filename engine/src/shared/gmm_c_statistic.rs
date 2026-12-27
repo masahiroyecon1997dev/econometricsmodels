@@ -135,7 +135,8 @@ pub(crate) fn validate_c_statistic_target(
 /// - `CommonError::CStatisticNothingToTest`: `target`が空。
 /// - `CommonError::CStatisticTooManyTestedInstruments`: 外した後の除外操作変数が内生変数の数より少ない。
 /// - `CommonError::CStatisticUndefined`: 必要な行列が特異（操作変数の共線、完全フィット、モーメント
-///   共分散のランク落ち。クラスター数が`Z_full`の列数に足りない場合を含む）。
+///   共分散のランク落ち。クラスター数が`Z_full`の列数に足りない（CUEは`Z_full`の列数以下の）
+///   場合を含む）。
 /// - `weight`の設定の誤り（クラスター列が無い・行数が合わない・HACのラグ数が範囲外）。HACの
 ///   `time_order`の長さは`n`と一致している前提（`engine_pybind`が保証する。`gmm_iterate`と同じ）。
 /// - `target`の添字が範囲外・重複（呼び出し側の誤りで、`CommonError::Internal`）。
@@ -184,7 +185,9 @@ pub(crate) fn gmm_c_statistic(
         }
     });
 
-    let prepared = prepare_weight(settings.weight, n, z_full.ncols())?;
+    // CUEの`J_e`は、`S_e`のモーメントの行列が正方（`G == l_full`）だと係数に依らず`G`になる。
+    let min_clusters = z_full.ncols() + usize::from(settings.cue.is_some());
+    let prepared = prepare_weight(settings.weight, n, min_clusters)?;
     let ztz = z_full.transpose() * &z_full;
 
     let (j_with_tested, j_without_tested) = if let Some(cue) = &settings.cue {
@@ -323,10 +326,12 @@ struct PreparedWeight<'a> {
 ///
 /// クラスターは`S_e`（`l_full`×`l_full`）が`rank(S_e) ≤ G`なので、`G < l_full`は構造的に特異で、
 /// 数値的な特異の検出に任せず未定義にする（`Z_full`は常に過剰識別なので丁度識別の補正は要らない）。
+/// CUEは`G == l_full`も退化する（`validate_weight_type`参照）ので、呼び出し側が方式に応じた下限を
+/// `min_clusters`で渡す。`Z_c`は`Z_full`より列が少ないので、この下限で足りる。
 fn prepare_weight(
     weight: &WeightType,
     n: usize,
-    l_full: usize,
+    min_clusters: usize,
 ) -> Result<PreparedWeight<'_>, CommonError> {
     let mut prepared = PreparedWeight {
         cluster: None,
@@ -339,7 +344,7 @@ fn prepare_weight(
                 setting: ClusterSetting::GmmWeightType,
             })?;
             let n_groups = validate_cluster_groups(groups, n, ClusterSetting::GmmWeightType)?;
-            if n_groups < l_full {
+            if n_groups < min_clusters {
                 return Err(CommonError::CStatisticUndefined);
             }
             prepared.cluster = Some(groups);

@@ -128,14 +128,17 @@ fn validate_weight_type_returns_the_groups_only_for_cluster() {
             n, 4, "a",
         ))),
     };
-    let codes = validate_weight_type(&cluster, n, 2, 3)
+    let two_step = |weight| GmmType::TwoStep { weight };
+    let gmm_type = two_step(cluster);
+    let codes = validate_weight_type(&gmm_type, n, 2, 3)
         .unwrap()
         .expect("Cluster weight must expose its groups");
     assert_eq!(codes.nobs(), n);
     assert_eq!(codes.n_groups(), 4);
 
     for weight in [WeightType::Classical, WeightType::Robust] {
-        assert!(validate_weight_type(&weight, n, 2, 3).unwrap().is_none());
+        let gmm_type = two_step(weight);
+        assert!(validate_weight_type(&gmm_type, n, 2, 3).unwrap().is_none());
     }
 }
 

@@ -169,6 +169,7 @@ pub enum CommonError {
     /// `S = Σ_g S_g S_g'`はG個のランク1行列の和なので`rank(S) ≤ g`。丁度識別（`l == k`）の
     /// ときは`Z'ê = 0`（`Σ_g S_g = 0`）が成り立つため`rank(S) ≤ g-1`となり、`g <= l`で
     /// 特異になる。過剰識別（`l > k`）では`Z'ê = 0`が成り立たないため`g < l`で特異になる。
+    /// 過剰識別の`gmm_type="iterated"`・`"cue"`は`g == l`も退化する（`validate_weight_type`）。
     /// `cov_type=Cluster`の[`CommonError::InsufficientClustersForInference`]（係数共分散の
     /// Wald部分行列、閾値は`q`）とは対象・閾値が異なる別軸のため別のバリアントとする。IV・固定効果つきGMMが共有する。
     /// `g`・`l`は入力だけから判定できるため、行列計算を待たず`fit()`冒頭で弾く。
@@ -176,7 +177,8 @@ pub enum CommonError {
     InsufficientClustersForWeightMatrix {
         g: usize,
         l: usize,
-        /// 必要なクラスター数の下限（過剰識別は`l`、丁度識別は`l + 1`）。
+        /// 必要なクラスター数の下限（過剰識別の`two_step`は`l`、丁度識別と`iterated`・`cue`は
+        /// `l + 1`）。
         min_clusters: usize,
     },
 

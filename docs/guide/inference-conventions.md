@@ -59,6 +59,7 @@ The defaults below were checked against the package versions listed under [Verif
 | `plm` (`random`) | z (normal) | RE uses t, so p-values and confidence intervals differ; RE's `cov_type="cluster"` small-sample correction matches `plm::vcovHC(type="sss")` (Stata/R-style `G/(G-1)·(n-1)/(n-K)`) |
 | `ivreg::ivreg` | t | same as 2SLS, except with cluster standard errors: `ivreg` takes the Wu-Hausman F denominator degrees of freedom from the observations (`n - k_aug`), while this package uses `G - 1` |
 | `AER::tobit` | z | same as Tobit |
+| `nnet::multinom` | by default, `summary()` reports coefficients and standard errors without test statistics (`Wald.ratios = TRUE` adds the ratios) | MultinomialLogit takes z statistics and p-values from the normal distribution |
 | `MASS::polr` | `summary()` reports a `t value` column without p-values | with `method = "logistic"` or `method = "probit"`, the statistic is the same ratio as the z statistic of OrderedLogit or OrderedProbit, which take their p-values from the normal distribution |
 
 #### `fixest::feols`: FE and FEIV
@@ -73,6 +74,7 @@ The small-sample corrections of FE for `cov_type="cluster"` and `"dk"` and their
 
 - With the default `cov_type="nonrobust"`, `OLS` uses the t distribution. With any other `cov_type` (HC0–HC3, `"cluster"`, `"HAC"`) it switches to the normal distribution (`use_t=False`). econometricsmodels uses t for every `cov_type`, so pass `use_t=True` to statsmodels when comparing.
 - `Logit` and `Probit` use the normal distribution, as here.
+- `MNLogit` uses the normal distribution, as MultinomialLogit does. With `cov_type="HC1"` it returns the HC0 covariance (no `n/(n-p)` correction).
 - `OrderedModel` uses the normal distribution, as OrderedLogit and OrderedProbit do, but reports its threshold parameters (named `1/2`, `2/3`, …) as the first cutpoint followed by the logarithms of the gaps between consecutive cutpoints, so their values, standard errors and tests differ from the cutpoints of OrderedLogit and OrderedProbit (`1|2`, `2|3`, …), which are the cutpoints themselves. With `cov_type="HC1"` it returns the HC0 covariance (no `n/(n-k)` correction).
 
 ### linearmodels

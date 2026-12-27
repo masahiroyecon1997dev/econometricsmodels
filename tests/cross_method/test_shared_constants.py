@@ -23,6 +23,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+import polars as pl
 import pytest
 from _constants import DATA_DIR, MARGEFF_AT
 from _dtype_helpers import make_frame
@@ -252,6 +253,10 @@ def test_mle_statsmodels_cov_types_are_the_non_cluster_ones_it_implements():
     assert nonlinear_constants.ORDERED_STATSMODELS_COV_TYPES == [
         c for c in non_cluster if c not in ("opg", "hc1")
     ]
+    # `MNLogit`も`hc1`を持たず、`opg`はRが主リファレンス。
+    assert nonlinear_constants.MULTINOMIAL_STATSMODELS_COV_TYPES == [
+        c for c in non_cluster if c not in ("opg", "hc1")
+    ]
 
 
 @pytest.mark.parametrize("method", list(MLE_FITS))
@@ -261,9 +266,7 @@ def test_mle_solvers_are_every_accepted_value(method):
     assert sorted(MLE_SOLVERS) == _allowed(lambda: fit(df, solver=UNKNOWN))
 
 
-@pytest.mark.parametrize(
-    "method", ["logit", "probit", "tobit", "ordered-logit", "ordered-probit"]
-)
+@pytest.mark.parametrize("method", list(MLE_FITS))
 def test_marginal_effects_at_values_are_every_accepted_value(method):
     res = MLE_FITS[method](make_frame())
     assert sorted(MARGEFF_AT) == _allowed(
@@ -554,6 +557,10 @@ PINNED_LISTS = {
             ("two_way", "df1_boundary_two_way"),
             ("three_way",),
         ],
+    ),
+    "fe_gmm.ITERATED_CLUSTER_EXCLUDED": (
+        list(fe_iv_gmm_cases._ITERATED_CLUSTER_EXCLUDED),
+        [("two_way", "df1_boundary_two_way")],
     ),
     "fe_gmm.CROSSCHECK_STRUCTURES": (
         list(fe_iv_gmm_cases._CROSSCHECK_STRUCTURES),
@@ -1134,6 +1141,10 @@ PINNED_LISTS = {
         nonlinear_constants.ORDERED_STATSMODELS_COV_TYPES,
         ["classical", "hc0"],
     ),
+    "multinomial.MULTINOMIAL_STATSMODELS_COV_TYPES": (
+        nonlinear_constants.MULTINOMIAL_STATSMODELS_COV_TYPES,
+        ["classical", "hc0"],
+    ),
     "fe.DK_EXPLICIT_BANDWIDTHS": (
         fe_cases.DK_EXPLICIT_BANDWIDTHS,
         {
@@ -1548,10 +1559,10 @@ FE_IV_CASES = {
     fe_iv_cases.ivdiag_cases: (109, ["classical", *_ALL_CLUSTERS, "hc1"]),
     fe_iv_cases.ivreg2r_dk_cases: (56, _ALL_DK),
     fe_iv_gmm_cases.primary_cases: (
-        341,
+        338,
         ["classical", *_ALL_CLUSTERS, *_ALL_DK, "hc1", "hc2", "hc3"],
     ),
-    fe_iv_gmm_cases.crosscheck_cases: (144, ["classical", "cluster", "hc1"]),
+    fe_iv_gmm_cases.crosscheck_cases: (141, ["classical", "cluster", "hc1"]),
     fe_iv_gmm_cases.cue_cases: (
         174,
         ["classical", "cluster", "cluster_region_uneven", "hc1"],
@@ -1816,6 +1827,23 @@ def test_ordered_numeric_scenarios_cover_every_dataset_scenario():
     assert sorted(_ordered_fixtures.NUMERIC_SCENARIOS) == sorted(expected)
 
 
+def test_multinomial_numeric_scenarios_cover_every_dataset_scenario():
+    expected = _without(
+        nonlinear_datasets.MULTINOMIAL_SCENARIOS,
+        nonlinear_datasets.MULTINOMIAL_ERROR_PATH_SCENARIOS,
+    )
+    assert sorted(nonlinear_datasets.MULTINOMIAL_NUMERIC_SCENARIOS) == sorted(
+        expected
+    )
+
+
+def test_multinomial_boundary_clusters_are_one_more_than_the_slopes():
+    # クラスター数の条件は`G > q`（傾きの数`q = (J-1)·k`）。境界のケースは`q + 1`。
+    baseline = pl.read_csv(DATA_DIR / "multinomial_logit_baseline.csv")
+    n_slopes = (baseline["y"].n_unique() - 1) * (baseline.width - 1)
+    assert nonlinear_constants.MULTINOMIAL_BOUNDARY_CLUSTERS == n_slopes + 1
+
+
 def test_ordered_boundary_scenarios_are_the_dataset_boundary_scenarios():
     # 全`cov_type`を回す`NUMERIC_SCENARIOS`とは別に、`BOUNDARY_COV_TYPES`だけで比べる。
     assert _ordered_fixtures.BOUNDARY_SCENARIOS == ["boundary_df0"]
@@ -1885,6 +1913,14 @@ PINNED_SCENARIOS = {
     ),
     "binary.ERROR_PATH_SCENARIOS": (
         nonlinear_datasets.BINARY_ERROR_PATH_SCENARIOS,
+        [
+            "perfect_multicollinearity",
+            "complete_separation",
+            "quasi_complete_separation",
+        ],
+    ),
+    "multinomial.ERROR_PATH_SCENARIOS": (
+        nonlinear_datasets.MULTINOMIAL_ERROR_PATH_SCENARIOS,
         [
             "perfect_multicollinearity",
             "complete_separation",

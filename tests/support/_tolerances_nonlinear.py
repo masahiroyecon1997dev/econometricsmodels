@@ -312,11 +312,51 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     #   帰無モデルの対数尤度の閉形式）。実測最大 2.5e-16 級。
     # rtol_base_category: 基準カテゴリを変えて推定し直した係数・標準誤差・対数尤度の差（同じ尤度の
     #   別の最適化）。実測最大 2.2e-15。
+    # MultinomialLogit の主リファレンス statsmodels `MNLogit`（newton、tol=1e-12）。`rtol`は係数の
+    # 推論と適合度、`rtol_margeff`は限界効果の値、`rtol_margeff_se`は限界効果の標準誤差・z値・p値
+    # （区間の端は参照値の標準誤差を掛けた絶対差の上限にする）。いずれも基本の1e-8で、合成データの
+    # 一部は本実装の`tol`を1e-8に締めて比べる（`_multinomial_checks.TIGHT_TOL_SCENARIOS`）。
+    # 絶対誤差の下限は置かない。実測の最大は、合成データ2.2e-9（限界効果のp値だけ1.2e-8）、実データ
+    # （alcohol）9e-13。
+    "multinomial_logit_reference": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_margeff": RTOL_MACHINE_PRECISION,
+        "rtol_margeff_se": RTOL_MACHINE_PRECISION,
+        # 限界効果のp値の相対誤差は、z値の誤差が約z²倍になる（p値が5e-19の葉で実測1.2e-8）。
+        "rtol_margeff_p": 1e-7,
+    },
+    # `bfgs`・`lbfgs`をstatsmodelsの`newton`の値と比べる（上の表に重ねる）。停止点の差が残る。
+    # 実測の最大は5.7e-7（baselineの限界効果のz値）で、約5倍のマージン。
+    "multinomial_logit_solver": {
+        "rtol": 3e-6,
+        "rtol_margeff": 3e-6,
+        "rtol_margeff_se": 3e-6,
+        "rtol_margeff_p": 3e-6,
+    },
+    # MultinomialLogit のクロスチェック（hc1・opg は主リファレンス）R `nnet::multinom` + `sandwich`。
+    # 係数の推論と適合度は基本の1e-8（BFGSの点推定にNewtonの仕上げをした参照値）。限界効果は
+    # `marginaleffects`のデルタ法のヤコビアンと微分が数値微分なので緩める: 効果（実測4.6e-8）、
+    # 標準誤差とz値（実測1.8e-6）、p値（実測6.2e-5）のそれぞれに約10倍のマージン。係数側の実測の
+    # 最大は4.9e-9。
+    "multinomial_logit_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_margeff": 5e-7,
+        "rtol_margeff_se": 2e-5,
+        "rtol_margeff_p": 5e-4,
+    },
     "multinomial_logit_api": {
         "atol_probability_sum": 1e-12,
         "rtol_probability": 1e-8,
         "rtol_identity": 1e-8,
         "rtol_base_category": 1e-8,
+        # 列ごとの限界効果のカテゴリ方向の和（0）。実測の最大は6.6e-16。
+        "atol_marginal_effect_sum": 1e-12,
+        # `predict()`の中心差分（刻み1e-5）と限界効果の相対差。打ち切りと丸めの誤差が残るので、
+        # 参照実装との照合（1e-8）より緩くする。実測の最大は2.5e-10（カテゴリ数3・4・10）。
+        "rtol_derivative": 1e-6,
+        # 限界効果の共分散の階数の判定（最大固有値に対する比）。階数に入る最小の固有値と、
+        # 入らない固有値の間のどこでも判定できる。
+        "rtol_rank": 1e-9,
     },
     # OrderedProbit の主リファレンス statsmodels `OrderedModel`（distr="probit"、newton、
     # tol=1e-14）。区分は OrderedLogit と同じ（`_ordered_choice_checks.py`）。

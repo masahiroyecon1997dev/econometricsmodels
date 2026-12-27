@@ -254,8 +254,8 @@ n=100万・k=5・classical・1-wayのハーネス（`performance/compare_fe.py`�
 （`panel-common.md`参照）。2-way clustering（個体+時点同時）はv1スコープ外。
 
 **Driscoll-Kraay型パネルHAC（`FeCovType::Dk { bandwidth, time }`）**: カーネル本体
-（カーネルの重み・ラグ項の積算）は`linearmodels.panel.covariance.DriscollKraay`のソースに
-基づく。**小標本補正だけはfixestの`vcov="DK"`（`ssc()`）に従う**。
+（カーネルの重み・ラグ項の積算）の定義は`linearmodels.panel.covariance.DriscollKraay`と
+合わせる。**小標本補正だけはfixestの`vcov="DK"`（`ssc()`）に従う**。
 
 1. **カーネルはBartlett（既定）・Parzen・QSの閉じた3択**（`shared::kernel::HacKernel`。定義は
    `docs/methods/fe.md`）。OLS/WLS/IVの`hac`はBartlettだけで、パネルと揃っていない。
@@ -265,8 +265,13 @@ n=100万・k=5・classical・1-wayのハーネス（`performance/compare_fe.py`�
      （linearmodels）は指定と違う値を黙って使い、`j/(L+1)`に実数の`L`を入れる定義はlinearmodelsと
      一致しない。判定は`HacKernel::accepts_bandwidth`の1か所で、`engine_pybind`はデータを読む前に、
      `engine`は`resolve_dk_bandwidth`で呼ぶ。有限でない値は「整数でない」ではなく範囲外にする。
-   - Bartlett・Parzenは`j/(L+1)`で`L`まで、QSは`j/L`で全ラグ`T-1`まで（打ち切りが無い。計算量は
-     `O(T²k²)`）。QSの`L = 0`は`L → 0`の極限としてラグ0だけにする（`j/0`を避け、他のカーネルの
+   - Bartlett・Parzenは`j/(L+1)`で`L`まで、QSは`j/L`で全ラグ`T-1`まで（打ち切りが無い）。
+     ラグごとに`k×k`の積を作るとQSは`O(T²k²)`になるので、QSは時点を行とする重みの行列`W`を
+     Toeplitzのタイルに区切り、時点ごとのスコア和`ξ_t`を行に並べた`Ξ`から`U = WΞ`を行列積で作って
+     `Ξ'U + U'Ξ`を足す（`O(T²k + Tk²)`。`k = 5`・`T`が2,000〜100,000の実測で約9〜24倍速い）。
+     Bartlett・Parzenは値を変えないためにラグごとの形のまま（`O(TLk²)`なので、`L`を`T`近くに
+     指定するとこの2つも`T`の2乗で遅くなる）。FFTは依存が増えるので使わない。
+   - QSの`L = 0`は`L → 0`の極限としてラグ0だけにする（`j/0`を避け、他のカーネルの
      `0`と同じ意味にする）。
    - `L <= T-1`の検証と`t <= q`・時点2つの退化の検査はカーネルによらない（`Ŝ`の階数は`Σ_t h_t = 0`から
      どのカーネルでも`T-1`以下）。QSは`L`が`T`に比べて大きいと重みが全て1に近づき`Ŝ`が0に

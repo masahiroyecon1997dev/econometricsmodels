@@ -46,6 +46,18 @@ ORDERED_STATSMODELS_COV_TYPES = ["classical", "hc0"]
 # `n>p`を要するので、観測情報行列に基づく2つだけにする。
 BOUNDARY_COV_TYPES = ["classical", "hc0"]
 
+# MultinomialLogitの主リファレンス（statsmodels `MNLogit`）で照合する`cov_type`（cluster列を
+# 使わないもの）。`hc1`はHC0と同じ値を返し、`opg`は実装が無いので、この2つはR（`nnet`＋
+# `sandwich`）が主リファレンス。
+MULTINOMIAL_STATSMODELS_COV_TYPES = ["classical", "hc0"]
+
+# MultinomialLogitのbaselineのクラスター数。境界は G = q + 1（傾きの数 q = (J-1)·k = 9）。
+MULTINOMIAL_CLUSTERS = 20
+MULTINOMIAL_BOUNDARY_CLUSTERS = 10
+
+# `base_category`を指定するフィクスチャの基準カテゴリのコード（baselineのコードは1〜4）。
+MULTINOMIAL_BASE_CATEGORY = 3
+
 # `confidence_level`の非既定値のフィクスチャ（係数と限界効果の信頼区間）に使う値。
 # オプションの配線自体の確認が目的のため、baselineシナリオのみで全`cov_type`
 # （`NON_CLUSTER_COV_TYPES` + cluster）と組み合わせる。0.95（既定）・0.99/0.80

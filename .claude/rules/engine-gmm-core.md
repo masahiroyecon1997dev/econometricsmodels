@@ -37,4 +37,4 @@ paths:
 
 ## C統計量
 
-- **C統計量（核は`shared/gmm_c_statistic.rs`）の`J_c`の重みは`S_e`の部分行列の逆行列`S_c⁻¹`にし、`S_e⁻¹`の部分行列にしない。`J_c`の点推定も`Z_c`で推定し直す**: 共通の`S`から作るので`C = J_e − J_c ≥ 0`になる（`S_e⁻¹`の部分行列だと負になりうる）。`gmm_type`が`cue`でなければ常に2段階で重みの種類だけを引き継ぎ（`cue`のときだけ上の「CUE」の節の最小値）、クラスターは`G < l_full`で未定義、`validate_weight_type`は呼ばない（文面が`gmm_weight_type`のもの）。詳細: `docs/spec/iv-spec.md`3.9節。
+- **C統計量（核は`shared/gmm_c_statistic.rs`）の`J_c`の重みは`S_e`の部分行列の逆行列`S_c⁻¹`にし、`S_e⁻¹`の部分行列にしない。`J_c`の点推定も`Z_c`で推定し直す**: 共通の`S`から作るので`C = J_e − J_c ≥ 0`になる（`S_e⁻¹`の部分行列だと負になりうる）。`gmm_type`が`cue`でなければ常に2段階で重みの種類だけを引き継ぎ（`cue`のときだけ上の「CUE」の節の最小値）、クラスターは`G < l_full`（CUE版は`G <= l_full`。`J_e`が係数に依らず`G`になる）で未定義、`validate_weight_type`は呼ばない（文面が`gmm_weight_type`のもの）。詳細: `docs/spec/iv-spec.md`3.9節。

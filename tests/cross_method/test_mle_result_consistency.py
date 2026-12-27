@@ -93,12 +93,10 @@ ORDERED_METHODS = {"pred_table", "marginal_effects_cov"}
 # `_lib`側は線形予測子の範囲`linear_index_range()`だけを返す。
 ORDERED_WRAPPER_METHODS = {"cutpoint_identification_check"}
 ORDERED_RAW_METHODS = {"linear_index_range"}
-# 多項ロジットは2値モデルの適合度に、カテゴリの構造を足す。限界効果は未実装なので、共通の
-# `marginal_effects`も持たない（足したらこの表を直す）。
+# 多項ロジットは2値モデルの適合度に、カテゴリの構造を足す。
 MULTINOMIAL = "MultinomialLogit"
 MULTINOMIAL_VALUES = {*BINARY_CHOICE_VALUES, "categories", "base_category"}
-MULTINOMIAL_METHODS = {"pred_table"}
-MULTINOMIAL_ABSENT_METHODS = {"marginal_effects"}
+MULTINOMIAL_METHODS = {"pred_table", "marginal_effects_cov"}
 TOBIT_VALUES = {
     "sigma",
     "lower",
@@ -133,8 +131,6 @@ def _expected(name: str, layer: str) -> tuple[set[str], set[str]]:
     """`(値の属性, メソッド)`の期待集合。layerは`wrapper`か`raw`。"""
     values = COMMON_VALUES | SPECIFIC_VALUES[name]
     methods = COMMON_METHODS | SPECIFIC_METHODS[name]
-    if name == MULTINOMIAL:
-        methods = methods - MULTINOMIAL_ABSENT_METHODS
     ordered = name.startswith("Ordered")
     if layer == "wrapper":
         if ordered:
@@ -244,8 +240,6 @@ def test_other_models_expose_every_common_attribute(
     results: dict[str, Any], name: str, layer: str
 ) -> None:
     common = COMMON_VALUES | COMMON_METHODS
-    if name == MULTINOMIAL:
-        common = common - MULTINOMIAL_ABSENT_METHODS
     missing = common - _public(_layer(results, name, layer))
     assert not missing, sorted(missing)
 

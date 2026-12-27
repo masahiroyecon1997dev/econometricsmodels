@@ -67,6 +67,7 @@ _FIXTURE_MODULES = [
     "benchmark.nonlinear.fixtures.generate_probit_fixtures",
     "benchmark.nonlinear.fixtures.generate_ordered_logit_fixtures",
     "benchmark.nonlinear.fixtures.generate_ordered_probit_fixtures",
+    "benchmark.nonlinear.fixtures.generate_multinomial_logit_fixtures",
     "benchmark.iv.fixtures.generate_iv_fixtures",
     "benchmark.iv.fixtures.generate_iv_gmm_fixtures",
     "benchmark.iv.fixtures.generate_iv_k_class_fixtures",
@@ -90,6 +91,7 @@ _FIXTURE_MODULES = [
     "benchmark.nonlinear.fixtures.generate_tobit_crosscheck_fixtures",
     "benchmark.nonlinear.fixtures.generate_ordered_logit_crosscheck_fixtures",
     "benchmark.nonlinear.fixtures.generate_ordered_probit_crosscheck_fixtures",
+    "benchmark.nonlinear.fixtures.generate_multinomial_logit_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_crosscheck_fixtures",
     "benchmark.iv.fixtures.generate_iv_gmm_crosscheck_fixtures",
     # LIML・Fuller・k-classの独立クロスチェックはR ivreg2r（`Rscript`必須）。

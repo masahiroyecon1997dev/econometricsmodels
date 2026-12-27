@@ -12,7 +12,7 @@ use linear::ols::{
     OLSOptions, OLSResult, ResetTestOutput, WhiteTestOutput,
 };
 use linear::wls::{WLSOptions, WLSResult};
-use nonlinear::common::{MarginalEffectsResult, OrderedMarginalEffectsResult};
+use nonlinear::common::{CategoryMarginalEffectsResult, MarginalEffectsResult};
 use nonlinear::logit::{LogitOptions, LogitResult};
 use nonlinear::multinomial_logit::{MultinomialLogitOptions, MultinomialLogitResult};
 use nonlinear::ordered_logit::{OrderedLogitOptions, OrderedLogitResult};
@@ -538,7 +538,7 @@ fn _restore_pickled(
             kind_name.as_str(), py, state, mismatch();
             OLSOptions, OLSResult, WLSOptions, WLSResult, LogitOptions, LogitResult, MarginalEffectsResult,
             OrderedLogitOptions, OrderedLogitResult, OrderedProbitOptions, OrderedProbitResult,
-            OrderedMarginalEffectsResult, MultinomialLogitOptions, MultinomialLogitResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
+            CategoryMarginalEffectsResult, MultinomialLogitOptions, MultinomialLogitResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
             IVOptions, IVResult, FEOptions, FEResult, FEIVOptions, FEIVResult, REOptions, REResult,
         )
     })
@@ -568,7 +568,7 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<LogitOptions>()?;
     m.add_class::<LogitResult>()?;
     m.add_class::<MarginalEffectsResult>()?;
-    m.add_class::<OrderedMarginalEffectsResult>()?;
+    m.add_class::<CategoryMarginalEffectsResult>()?;
     m.add_function(wrap_pyfunction!(fit_multinomial_logit, m)?)?;
     m.add_class::<MultinomialLogitOptions>()?;
     m.add_class::<MultinomialLogitResult>()?;

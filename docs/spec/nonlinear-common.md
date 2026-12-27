@@ -1,13 +1,15 @@
 # 非線形モデル（MLEベース）共通仕様
 
-Logit/Probit/Tobit/OrderedLogit/OrderedProbit（最尤推定ベースの非線形モデル）が共有する基盤の確定済み仕様。
+Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit（最尤推定ベースの非線形モデル）が共有する基盤の確定済み仕様。
 `engine/src/nonlinear/common.rs`・`engine_pybind/src/nonlinear/`として実装済み。手法固有の
 内容（尤度・スコア・Hessianの具体式、限界効果の`w`の式等）は
 [`logit-spec.md`](./logit-spec.md) / [`probit-spec.md`](./probit-spec.md) /
 [`tobit-spec.md`](./tobit-spec.md) / [`ordered-logit-spec.md`](./ordered-logit-spec.md) /
-[`ordered-probit-spec.md`](./ordered-probit-spec.md)を参照し、本ドキュメントには手法が共有する設計判断のみを
+[`ordered-probit-spec.md`](./ordered-probit-spec.md) /
+[`multinomial-logit-spec.md`](./multinomial-logit-spec.md)を参照し、本ドキュメントには手法が共有する設計判断のみを
 記載する。1〜10章はLogit/Probit/Tobitを前提に書いてあり、順序モデル（OrderedLogit・OrderedProbit）が
-共有する判断と1〜10章との違いは11章にまとめる。将来実装予定の多項ロジット等もこの基盤を前提とする。
+共有する判断と1〜10章との違いは11章にまとめる。多項ロジットもこの基盤に乗り、固有の判断は
+[`multinomial-logit-spec.md`](./multinomial-logit-spec.md)に置く。
 
 ## 1. 数値最適化基盤
 
@@ -422,12 +424,12 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
   （`param_name`/`effect`/`std_error`/`test_stat`/`p_value`/`conf_lower`/`conf_upper`。`effect`は
   `params_table`の値の列`param`に当たる限界効果の列で、`effect`以外のキーは`params_table`と同名）。「見る/見ない」を切り替える
   フラグは設けない（可変なのは`at`のみ）。
-- `marginal_effects_cov(at="overall" | "mean" | "median", ...)`: 限界効果の分散共分散行列（Logit/Probit/Tobit/順序モデル。
+- `marginal_effects_cov(at="overall" | "mean" | "median", ...)`: 限界効果の分散共分散行列（Logit/Probit/Tobit/順序モデル/多項ロジット。
   Tobitは`target`も取る）。`marginal_effects()`の返り値に共分散を足さず別メソッドにしたのは、`list[dict]`
   （`pl.DataFrame`・`json.dumps`にそのまま渡せる公開形）を変えず、共分散が要らない呼び出しに行列の計算を
   課さないため。`fit`の結果が`params`と`cov_params`を別の属性にしているのと同じ分け方。返り値は
   `cov_params`と同じ`dict[str, dict[str, float]]`（`marginal_effects()`の`param_name`の順。切片とTobitの
-  `sigma`は除く）。`J Σ Jᵀ`は`marginal_effects_from_w_s`が標準誤差のために作る`J`から同じ計算で得て、標準誤差は
+  `sigma`は除く）。`J Σ Jᵀ`は`marginal_effects_from_jacobian`が標準誤差のために作る`J`から同じ計算で得て、標準誤差は
   その対角の平方根にした（二重に計算しない）。`confidence_level`に依らないので引数に持たない。
   キャッシュはしない（`marginal_effects()`も毎回`w`・`s`を計算し直す。再最適化はしない）。
   順序モデルも同じメソッドを持つ（`target`なし）。行・列は（変数, カテゴリ）の`kK`個で、キーは
@@ -453,6 +455,10 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 `dydx_and_jacobian`/`marginal_effects_from_w_s`として`nonlinear/common/marginal_effects.rs`に実装）を
 分離する。分散は`Var(g_j) = jac_jの行ベクトル・cov_params・jac_jの行ベクトル'`（二次形式）。
 
+多項ロジットの効果`P_j(β_jm - Σ_l P_l β_lm)`はこの形にならないので、効果とヤコビアンは
+`multinomial_logit/marginal_effects.rs`で作り、デルタ法と推論統計量の組み立て（`marginal_effects_from_jacobian`）
+だけを共有する。行・キーは順序モデルと同じ（11章）で、基準カテゴリを含む。
+
 - **離散変数（0/1のダミー変数）の自動判定は行わない**: データ入力がlist渡し（列の型情報を
   持たない、CLAUDE.md非交渉事項）のため、statsmodelsの`dummy=True`相当の離散差分は実装
   せず、常に連続変数として扱う（`dummy=False`相当）。
@@ -475,7 +481,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 | Logit / Probit | `start_params: Option<Vec<f64>>`（ユーザー指定初期値） | 未実装（見送り）。`None`時の内部初期値は1.4節のwarm start |
 | Tobit | 打ち切り方向（左/右/両側）・下限/上限値 | 確定（`TobitOptions.lower: Option<f64>`既定`Some(0.0)`・`upper: Option<f64>`既定`None`。両方`None`は`CensoringBoundsMissing`、`lower>=upper`は`CensoringBoundsNotOrdered`、NaN・無限大は`CensoringBoundNotFinite`、`y`が境界と矛盾する場合は`YOutOfCensoringBounds`） |
 | Tobit | `dist`（誤差分布） | Gaussian固定。他分布はv1では対象外 |
-| 多項ロジット | 参照カテゴリ（`base_category`等） | 着手時に決定 |
+| 多項ロジット | 基準カテゴリ（`base_category`） | 確定（`multinomial-logit-spec.md`1.2節） |
 | 順序ロジット/プロビット | 閾値パラメータ数 | オプション化しない。yのカテゴリ数（K個）から`K-1`個を自動導出する |
 | 全般 | `weights`（頻度/分析重み）、`offset` | 見送り。Phase6のIO手法で必要になった時点で追加検討 |
 
@@ -485,7 +491,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 |---|---|---|
 | Logit / Probit | statsmodels | R `glm()` |
 | Tobit | R `AER::tobit`（`survival::survreg`エンジン） | R `censReg`（`maxLik`エンジン。`survreg`と`maxLik`は最適化実装が完全に独立しているため交差検証として組み合わせる価値が高い） |
-| 多項ロジット | R `nnet::multinom`、statsmodels `MNLogit` | ― |
+| 多項ロジット | statsmodels `MNLogit`（`hc1`・`opg`はR `nnet::multinom`＋`sandwich`が主） | R `nnet::multinom`＋`sandwich`・`marginaleffects` |
 | 順序ロジット/プロビット | statsmodels `OrderedModel`（`newton`。`hc1`・`opg`はR `MASS::polr`＋`sandwich`が主） | R `MASS::polr`＋`sandwich` |
 
 - Python製`py4etrics`（Tobit/Truncreg/Heckit/probit）は教材付随パッケージで査読・保守体制が
@@ -498,7 +504,6 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 
 ## 9. 未実装・未対応・将来課題
 
-- 多項ロジットの参照カテゴリ等の詳細仕様（着手時に決定）
 - `start_params`（ユーザー指定初期値）
 - Tobitの尤度比検定（LR statistic/p-value）の追加実装（v1では`wald_statistic`のみ）
 - `NEWTON_STALL_GRAD_FACTOR`（1.3節の副次収束判定が使う絶対閾値）を、スケール不変な
@@ -689,9 +694,9 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
     （推論の組み立てが2か所に分かれるため）。
   - **`f' = f·g`の`g`（`pdf_log_slope`）は有限の引数でしか呼ばない**: 端のカテゴリには閾値が無いので
     `(f, f')`を0にする（11.4節と同じ理由）。
-  - **`engine_pybind`は別のクラス`OrderedMarginalEffectsResult`で返す**: Logit等の`MarginalEffectsResult`に
+  - **`engine_pybind`は別のクラス`CategoryMarginalEffectsResult`で返す**: Logit等の`MarginalEffectsResult`に
     `categories`を足すと、既存のクラスのpickleの状態が変わる。
-  - 効果の共分散行列は公開しない。0/1の列の離散差分は全手法でまとめて検討する。
+  - 0/1の列の離散差分は全手法でまとめて検討する。
 - `*Options`は`LogitOptions`から`include_intercept`を除いたもの。
 - 配線は10章と同じ（`extract_mle_columns`に`include_intercept: false`を渡す）。違いは、`predict`が`K`本の列を
   返してキーはPython側で組み立てること、pickleの状態に`categories`を持つこと（`pickle-support.md`）。

@@ -183,19 +183,25 @@ def test_cue_gmm_tol_is_validated(df, gmm_tol) -> None:
         _fit(df, gmm_weight_type="robust", gmm_tol=gmm_tol)
 
 
-def test_cue_cluster_weight_needs_as_many_clusters_as_instruments(df) -> None:
-    """過剰識別（`l = 1 + 2 = 3`）では、クラスター数が`l`以上でなければならない。"""
+@pytest.mark.parametrize("gmm_type", ["iterated", "cue"])
+def test_iterated_and_cue_need_more_clusters_than_instruments(
+    df, gmm_type
+) -> None:
+    """過剰識別（`l = 1 + 2 = 3`）でも、クラスター数が`l`より多くなければならない。
+
+    `third`（3群）は`two_step`なら受理されるが、反復・CUEは`J = G`が係数に依らない。
+    """
     options = FEIVOptions(
         estimator="gmm",
-        gmm_type="cue",
+        gmm_type=gmm_type,
         gmm_weight_type="cluster",
-        cluster="half",
+        cluster="third",
     )
     with raises_error(
         ErrorCode.GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL,
-        n_clusters=2,
+        n_clusters=3,
         n_instruments=3,
-        min_clusters=3,
+        min_clusters=4,
     ):
         FEIV(
             df,

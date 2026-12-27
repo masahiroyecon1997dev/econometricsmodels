@@ -132,6 +132,7 @@ ROWS = {
     "Logit.marginal_effects": 2_560_000,
     "Probit.marginal_effects": 2_560_000,
     "Tobit.marginal_effects": 1_200_000,
+    "MultinomialLogit.marginal_effects": 80_000,
     "OrderedLogit.marginal_effects": 500_000,
     "OrderedProbit.marginal_effects": 1_280_000,
     # `marginal_effects_cov`は`marginal_effects`と同じ`w`・`s`の計算に`J Σ Jᵀ`が加わる
@@ -139,6 +140,7 @@ ROWS = {
     "Logit.marginal_effects_cov": 2_560_000,
     "Probit.marginal_effects_cov": 2_560_000,
     "Tobit.marginal_effects_cov": 1_200_000,
+    "MultinomialLogit.marginal_effects_cov": 80_000,
     "OrderedLogit.marginal_effects_cov": 500_000,
     "OrderedProbit.marginal_effects_cov": 1_280_000,
     "IV.cragg_donald": 400_000,
@@ -200,6 +202,9 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     "Tobit.marginal_effects": _post_case(
         "Tobit", lambda r: r.marginal_effects()
     ),
+    "MultinomialLogit.marginal_effects": _post_case(
+        "MultinomialLogit", lambda r: r.marginal_effects()
+    ),
     "OrderedLogit.marginal_effects": _post_case(
         "OrderedLogit", lambda r: r.marginal_effects()
     ),
@@ -214,6 +219,7 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
             "Logit",
             "Probit",
             "Tobit",
+            "MultinomialLogit",
             "OrderedLogit",
             "OrderedProbit",
         )

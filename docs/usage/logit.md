@@ -2,7 +2,7 @@
 
 **Logit**: **Usage** · [Options and results](../api/logit.md) · [Definitions](../methods/logit.md)
 
-`Logit` estimates a binary logistic regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. With an intercept (the default), a `y` that has the same value in every row raises a `ValidationError`. For three or more ordered categories, use [OrderedLogit](ordered_logit.md) or [OrderedProbit](ordered_probit.md). [Probit](probit.md) has the same interface as `Logit` with a normal link in place of the logistic one; see [Probit or Logit](probit.md#probit-or-logit) for how to choose between them.
+`Logit` estimates a binary logistic regression model by maximum likelihood. The dependent variable `y` must be coded 0/1. With an intercept (the default), a `y` that has the same value in every row raises a `ValidationError`. For three or more ordered categories, use [OrderedLogit](ordered_logit.md) or [OrderedProbit](ordered_probit.md), and for categories with no order [MultinomialLogit](multinomial_logit.md). [Probit](probit.md) has the same interface as `Logit` with a normal link in place of the logistic one; see [Probit or Logit](probit.md#probit-or-logit) for how to choose between them.
 
 ```python
 import polars as pl
@@ -133,4 +133,4 @@ print(diff, se, diff / se)  # the difference, its standard error and z
 
 ## See also
 
-[Probit](probit.md), [Tobit](tobit.md), [OrderedLogit](ordered_logit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[Probit](probit.md), [Tobit](tobit.md), [MultinomialLogit](multinomial_logit.md), [OrderedLogit](ordered_logit.md), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

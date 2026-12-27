@@ -250,7 +250,7 @@ A small p-value rejects the null that the tested moment conditions are valid: fo
 
 **Short panels.** As with the Hansen J test, the statistic with the robust weight is not in general robust to heteroskedasticity on a short panel. The cluster weight does not have this problem when every column of `effects` is nested in the clusters; with other clusters the same caveats as for Hansen J apply (see [Definitions: FEIV](../methods/fe_iv.md#exogeneity-and-instrument-validity-post-estimation-c_stat)).
 
-**Number of clusters.** With the cluster weight the statistic needs at least as many clusters as the columns of the full instrument set (the exogenous regressors, the tested endogenous variables and all excluded instruments). With `estimator="gmm"`, `fit()` checks the clusters needed for the weight of the fit, and a shortfall raises a `ValidationError`. `c_stat()` can detect this only while computing, and raises a `ComputationError`.
+**Number of clusters.** With the cluster weight the statistic needs at least as many clusters as the columns of the full instrument set (the exogenous regressors, the tested endogenous variables and all excluded instruments), and more than that with `gmm_type="cue"`. With `estimator="gmm"`, `fit()` checks the clusters needed for the weight of the fit, and a shortfall raises a `ValidationError`. `c_stat()` can detect this only while computing, and raises a `ComputationError`.
 
 ## Covariance matrix of the coefficients
 

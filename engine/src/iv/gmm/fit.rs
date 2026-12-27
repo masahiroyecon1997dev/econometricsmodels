@@ -66,10 +66,7 @@ pub(super) fn fit_gmm(
     let l_instruments = input.k_exog() + input.instruments().ncols();
     // `weight_type=Cluster`のグループ（`validate_weight_type`が検証して返す）。`cov_type=Cluster`
     // のグループとは別の入力で、同じ列を指していても別々に渡される。
-    let weight_cluster_codes = match weight_type {
-        Some(weight_type) => validate_weight_type(weight_type, n, k, l_instruments)?,
-        None => None,
-    };
+    let weight_cluster_codes = validate_weight_type(&gmm_type, n, k, l_instruments)?;
 
     // Z = x_exog ++ instruments（全操作変数、docs/spec/iv-spec.md 1.1節）。
     let z = hcat(input.x_exog(), input.instruments());

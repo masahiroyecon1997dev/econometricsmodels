@@ -13,6 +13,7 @@ import numpy as np
 import polars as pl
 import pytest
 from _assertions import (
+    assert_argument_case_insensitive,
     assert_close,
     assert_dict_close,
     assert_option_case_insensitive,
@@ -25,8 +26,9 @@ from econometricsmodels import (
     MultinomialLogitOptions,
     MultinomialLogitResults,
 )
+from scipy.stats import norm
 
-from benchmark.nonlinear.constants import MLE_SOLVERS
+from benchmark.nonlinear.constants import MARGEFF_AT, MLE_SOLVERS
 
 _TOL = TOLERANCES["multinomial_logit_api"]
 X = ["x1", "x2"]
@@ -407,3 +409,192 @@ def test_pred_table_counts_the_most_probable_category(df):
         }
         for actual in res.categories
     ]
+
+
+# ── marginal_effects() ───────────────────────────────────────────
+
+
+def _effects(res, **kwargs) -> dict[tuple[str, int], float]:
+    return {
+        (row["param_name"], row["category"]): row["effect"]
+        for row in res.marginal_effects(**kwargs)
+    }
+
+
+def test_marginal_effects_rows_follow_regressors_then_categories(df):
+    """行は（`x`の列, カテゴリ）ごとで、`x`の列の順、列の中ではカテゴリの昇順。基準を含み、切片は
+    無い。
+    """
+    res = _fit(df.with_columns(y=pl.col("y") - 1), base_category=1)
+    for at in MARGEFF_AT:
+        rows = res.marginal_effects(at=at)
+        assert [(row["param_name"], row["category"]) for row in rows] == [
+            (name, code) for name in X for code in [-1, 0, 1, 2]
+        ]
+        for row in rows:
+            assert list(row) == [
+                "param_name",
+                "category",
+                "effect",
+                "std_error",
+                "test_stat",
+                "p_value",
+                "conf_lower",
+                "conf_upper",
+            ]
+            assert type(row["category"]) is int
+            assert_close(
+                row["test_stat"],
+                row["effect"] / row["std_error"],
+                "test_stat",
+                rtol=_TOL["rtol_identity"],
+                atol=0.0,
+            )
+        for name in X:
+            total = sum(r["effect"] for r in rows if r["param_name"] == name)
+            # 確率の和が1なので、列ごとの効果の和は0。
+            assert abs(total) <= _TOL["atol_marginal_effect_sum"]
+
+
+@pytest.mark.parametrize(
+    "options", [{}, {"include_intercept": False}], ids=["const", "no_const"]
+)
+def test_marginal_effects_are_derivatives_of_predicted_probabilities(
+    df, options
+):
+    """`predict(new_data=...)`の中心差分と一致する（`"overall"`は観測の平均、`"mean"`・`"median"`は
+    代表点の1行）。
+    """
+    res = _fit(df, **options)
+    points = {
+        "overall": df.select(X),
+        "mean": df.select(pl.col(X).mean()),
+        "median": df.select(pl.col(X).median()),
+    }
+    step = 1e-5
+    for at, data in points.items():
+        expected = {}
+        for name in X:
+            up, down = (
+                res.predict(
+                    new_data=data.with_columns(pl.col(name) + sign * step)
+                )
+                for sign in (1.0, -1.0)
+            )
+            for code in res.categories:
+                difference = up[str(code)] - down[str(code)]
+                expected[(name, code)] = float(difference.mean()) / (2 * step)
+        assert_dict_close(
+            _effects(res, at=at),
+            expected,
+            f"effect/{at}",
+            rtol=_TOL["rtol_derivative"],
+            atol=0.0,
+        )
+
+
+def test_marginal_effects_do_not_depend_on_the_base_category(df):
+    default, changed = _fit(df), _fit(df, base_category=3)
+    for key in ("effect", "std_error"):
+        assert_dict_close(
+            {
+                (r["param_name"], r["category"]): r[key]
+                for r in changed.marginal_effects()
+            },
+            {
+                (r["param_name"], r["category"]): r[key]
+                for r in default.marginal_effects()
+            },
+            key,
+            rtol=_TOL["rtol_base_category"],
+            atol=0.0,
+        )
+
+
+@pytest.mark.parametrize("spelling", list(CASE_SPELLINGS))
+@pytest.mark.parametrize("at", MARGEFF_AT)
+def test_marginal_effects_at_is_case_insensitive(df, at, spelling):
+    res = _fit(df)
+    assert_argument_case_insensitive(
+        lambda label: res.marginal_effects(at=label), at, spelling
+    )
+
+
+def test_marginal_effects_confidence_level_is_independent_of_fit(df):
+    base = _fit(df)
+    assert _fit(df, confidence_level=0.8).marginal_effects() == (
+        base.marginal_effects()
+    )
+
+    default = base.marginal_effects()
+    narrow = base.marginal_effects(confidence_level=0.8)
+    for d, n in zip(default, narrow, strict=True):
+        assert (
+            n["conf_upper"] - n["conf_lower"]
+            < d["conf_upper"] - d["conf_lower"]
+        )
+        assert d["effect"] == n["effect"]
+        assert d["std_error"] == n["std_error"]
+
+
+@pytest.mark.parametrize("confidence_level", [0.95, 0.8])
+def test_marginal_effects_inference_follows_from_effect_and_std_error(
+    df, confidence_level
+):
+    """両側のp値と区間は、効果と標準誤差から標準正規分布で作る。"""
+    rows = _fit(df).marginal_effects(confidence_level=confidence_level)
+    half_width = norm.ppf(0.5 + confidence_level / 2.0)
+    for key, expected in {
+        "p_value": lambda r: 2.0 * norm.sf(abs(r["effect"] / r["std_error"])),
+        "conf_lower": lambda r: r["effect"] - half_width * r["std_error"],
+        "conf_upper": lambda r: r["effect"] + half_width * r["std_error"],
+    }.items():
+        assert_dict_close(
+            {(r["param_name"], r["category"]): r[key] for r in rows},
+            {
+                (r["param_name"], r["category"]): float(expected(r))
+                for r in rows
+            },
+            key,
+            rtol=_TOL["rtol_identity"],
+            atol=0.0,
+        )
+
+
+@pytest.mark.parametrize("n_categories", [3, 10])
+def test_marginal_effects_at_the_category_count_limits(n_categories):
+    """カテゴリ数の下限・上限でも、効果は確率の微分で、和は0、共分散の階数は`k(J-1)`。"""
+    rng = np.random.default_rng(11)
+    n = 1500
+    x1, x2 = rng.normal(size=n), rng.normal(size=n)
+    slopes = np.linspace(-0.8, 0.8, n_categories)
+    utility = np.outer(x1, slopes) + np.outer(x2, slopes[::-1] ** 2)
+    y = np.argmax(utility + rng.gumbel(size=utility.shape), axis=1)
+    data = pl.DataFrame({"y": y, "x1": x1, "x2": x2})
+    res = _fit(data)
+    assert res.categories == list(range(n_categories))
+
+    effects = _effects(res)
+    step = 1e-5
+    expected = {}
+    for name in X:
+        up, down = (
+            res.predict(new_data=data.with_columns(pl.col(name) + sign * step))
+            for sign in (1.0, -1.0)
+        )
+        for code in res.categories:
+            difference = up[str(code)] - down[str(code)]
+            expected[(name, code)] = float(difference.mean()) / (2 * step)
+    assert_dict_close(
+        effects, expected, "effect", rtol=_TOL["rtol_derivative"], atol=0.0
+    )
+    for name in X:
+        total = sum(effects[(name, code)] for code in res.categories)
+        assert abs(total) <= _TOL["atol_marginal_effect_sum"]
+
+    cov = res.marginal_effects_cov()
+    matrix = np.array([[cov[a][b] for b in cov] for a in cov])
+    assert matrix.shape == (len(X) * n_categories,) * 2
+    eigenvalues = np.linalg.eigvalsh((matrix + matrix.T) / 2.0)
+    rank = int(np.sum(eigenvalues > _TOL["rtol_rank"] * eigenvalues.max()))
+    assert rank == len(X) * (n_categories - 1)

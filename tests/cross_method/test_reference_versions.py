@@ -78,6 +78,8 @@ UNPINNED_META_PACKAGES = {
 BUNDLED_WITH_R = {
     # OrderedLogit・OrderedProbitのクロスチェック・hc1/opgの主リファレンス（`MASS::polr`）。
     "MASS": "MASS::polr is the reference for OrderedLogit and OrderedProbit",
+    # MultinomialLogitのクロスチェック・hc1/opgの主リファレンス（`nnet::multinom`）。
+    "nnet": "nnet::multinom is the reference for MultinomialLogit",
 }
 
 # 文が折り返されても読めるように、改行をまたいで探す。

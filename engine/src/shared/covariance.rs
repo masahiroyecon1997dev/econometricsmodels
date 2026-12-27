@@ -305,8 +305,11 @@ pub(crate) fn hac_meat(
 /// [`hac_meat`]の重みをカーネル`kernel`にしたmeat: `Ŝ = Ŝ₀ + Σ_{l=1}^{max_lag} w_l (Ŝ_l + Ŝ_l')`。
 ///
 /// `w_l`と`max_lag`は[`HacKernel::weight`]・[`HacKernel::max_lag`]が決める（Bartlett・Parzenは
-/// `bandwidth`まで、QSは全ラグ`n - 1`まで。QSは`O(n² k²)`）。前提は[`hac_meat`]と同じで、
+/// `bandwidth`まで、QSは全ラグ`n - 1`まで）。前提は[`hac_meat`]と同じで、
 /// `lags`を`bandwidth`に読み替える（Bartlett・Parzenは整数値）。
+///
+/// Bartlett・Parzenはラグごとに`k×k`の積を作る（`O(n L k²)`）。QSは打ち切りが無くこの形だと
+/// `O(n² k²)`になるので、全ラグをまとめて足す[`add_all_lags`]を使う（`O(n² k + n k²)`）。
 pub(crate) fn kernel_meat(
     n: usize,
     k: usize,
@@ -333,9 +336,15 @@ pub(crate) fn kernel_meat(
         Par::Seq,
     );
 
+    let max_lag = kernel.max_lag(bandwidth, n);
+    if kernel == HacKernel::QuadraticSpectral && max_lag > 0 {
+        add_all_lags(&mut s_hat, &xe, |l| kernel.weight(l, bandwidth));
+        return s_hat;
+    }
+
     // l=1..=max_lag項: w_l * (Ŝ_l + Ŝ_l')
     let mut s_l = Mat::<f64>::zeros(k, k);
-    for l in 1..=kernel.max_lag(bandwidth, n) {
+    for l in 1..=max_lag {
         let weight = kernel.weight(l, bandwidth);
         let xe_top = xe.as_ref().subrows(l, n - l);
         let xe_bot = xe.as_ref().subrows(0, n - l);
@@ -357,6 +366,65 @@ pub(crate) fn kernel_meat(
     }
 
     s_hat
+}
+
+/// [`add_all_lags`]が重みの行列を区切るタイルの行数（列数）。小さいと行列積の呼び出しが増え、
+/// 大きいとタイルがキャッシュに収まらない（64〜128が速いことを実測）。
+const ALL_LAGS_TILE_ROWS: usize = 128;
+
+/// 全ラグの加重和`Σ_{l=1}^{n-1} w_l (Ŝ_l + Ŝ_l')`を`s_hat`に足す。`w_l = weight(l)`、
+/// `Ŝ_l = Σ_t x_t x_{t-l}'`（`x_t'`は`xe`の`t`行目）。`n >= 1`が前提。
+///
+/// `u_t = Σ_{s<t} w_{t-s} x_s`を行に並べた`U = W X`を作れば、足す和は`X'U + U'X`になる。
+/// `W`（n×n、`W[t,s] = w_{t-s}`、`s >= t`は0）は持たず、`b×b`のタイルに区切る。`W`はToeplitzで、
+/// ブロックのずれ`d = i - j`が同じタイルは同じ行列なので、ずれごとに1回作り、全ての`j`で
+/// `U_{j+d} += W_d X_j`に使う。追加のメモリは`U`（n×k）・重み（n）・タイル1枚。
+/// 行列積は[`hac_meat`]と同じ理由で`Par::Seq`。
+fn add_all_lags(s_hat: &mut Mat<f64>, xe: &Mat<f64>, weight: impl Fn(usize) -> f64) {
+    let (n, k) = (xe.nrows(), xe.ncols());
+    // ラグ0は`Ŝ₀`として足し済みなので、重み0にする。
+    let weights: Vec<f64> = std::iter::once(0.0).chain((1..n).map(weight)).collect();
+    let b = ALL_LAGS_TILE_ROWS.min(n);
+    let n_blocks = n.div_ceil(b);
+    let mut tile = Mat::<f64>::zeros(b, b);
+    let mut u = Mat::<f64>::zeros(n, k);
+    for d in 0..n_blocks {
+        // タイルの`(r, c)`は、行`(j + d)·b + r`と列`j·b + c`の重み（ラグ`d·b + r − c`）。
+        // ラグが負（`W`の上三角）か`n`以上（末尾の端数の外）は0。
+        for c in 0..b {
+            for r in 0..b {
+                let lag = (d * b + r).checked_sub(c);
+                *tile.get_mut(r, c) = lag.and_then(|l| weights.get(l)).copied().unwrap_or(0.0);
+            }
+        }
+        for j in 0..n_blocks - d {
+            let (first_row, first_col) = ((j + d) * b, j * b);
+            let (rows, cols) = (b.min(n - first_row), b.min(n - first_col));
+            matmul(
+                u.as_mut().subrows_mut(first_row, rows),
+                Accum::Add,
+                tile.as_ref().submatrix(0, 0, rows, cols),
+                xe.as_ref().subrows(first_col, cols),
+                1.0,
+                Par::Seq,
+            );
+        }
+    }
+
+    let mut cross = Mat::<f64>::zeros(k, k);
+    matmul(
+        cross.as_mut(),
+        Accum::Replace,
+        xe.transpose(),
+        u.as_ref(),
+        1.0,
+        Par::Seq,
+    );
+    for i in 0..k {
+        for j in 0..k {
+            *s_hat.get_mut(i, j) += *cross.get(i, j) + *cross.get(j, i);
+        }
+    }
 }
 
 /// Newey-West HACの係数分散共分散行列: `(X'X)⁻¹Ŝ(X'X)⁻¹`（k×k）。スコアは`s_i = ε̂_i x_i`
@@ -458,6 +526,61 @@ mod tests {
                     (a - e).abs() <= tol * e.abs().max(1.0),
                     "[{i},{j}]: {a} vs {e}"
                 );
+            }
+        }
+    }
+
+    /// QSの全ラグ和（重みのタイルでまとめて足す）が、定義式の二重和
+    /// `Σ_t Σ_s w_{|t-s|} x_t x_s'`と一致する。`n`はタイルが1枚で済む長さと、行数の境界の前後・
+    /// 末尾のタイルが端数になる長さ。
+    #[test]
+    fn quadratic_spectral_meat_matches_the_double_sum_across_tile_boundaries() {
+        let b = ALL_LAGS_TILE_ROWS;
+        // `k`は2のほか、列が1本・0本の退化も通す。
+        for (n, k) in [1, 2, 5, b - 1, b, b + 1, 2 * b, 2 * b + 1, 3 * b + 7]
+            .map(|n| (n, 2))
+            .into_iter()
+            .chain([(b + 1, 1), (b + 1, 0)])
+        {
+            let x = Mat::from_fn(n, k, |i, a| ((i * i + 3 * i + 7 * a) as f64 * 0.37).sin());
+            // 時系列順は行順と違う置換（逆順だと二重和が変わらず、順序の使い忘れを検出できない）。
+            let order: Vec<usize> = (0..n).map(|t| (t * 1009) % n).collect();
+            let scale: f64 = (0..n)
+                .flat_map(|i| (0..k).map(move |a| (i, a)))
+                .map(|(i, a)| x.get(i, a).powi(2))
+                .sum();
+            let longest = (n - 1) as f64;
+            for bandwidth in [0.0, 0.5_f64.min(longest), 4.0_f64.min(longest), longest] {
+                let weight = |lag: usize| match lag {
+                    0 => 1.0,
+                    _ if bandwidth == 0.0 => 0.0,
+                    _ => HacKernel::QuadraticSpectral.weight(lag, bandwidth),
+                };
+                let expected = Mat::from_fn(k, k, |i, j| {
+                    (0..n)
+                        .flat_map(|t| (0..n).map(move |s| (t, s)))
+                        .map(|(t, s)| {
+                            weight(t.abs_diff(s)) * x.get(order[t], i) * x.get(order[s], j)
+                        })
+                        .sum()
+                });
+                let meat = kernel_meat(
+                    n,
+                    k,
+                    HacKernel::QuadraticSpectral,
+                    bandwidth,
+                    &order,
+                    |i, a| *x.get(i, a),
+                );
+                for i in 0..k {
+                    for j in 0..k {
+                        let (got, want): (f64, f64) = (*meat.get(i, j), *expected.get(i, j));
+                        assert!(
+                            (got - want).abs() <= 1e-12 * scale,
+                            "n={n} bandwidth={bandwidth} [{i},{j}]: {got} vs {want}"
+                        );
+                    }
+                }
             }
         }
     }

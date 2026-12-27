@@ -25,6 +25,7 @@ from __future__ import annotations
 import atexit
 import shutil
 import tempfile
+import threading
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
@@ -128,11 +129,21 @@ def _directory() -> Path:
 
 
 @cache
-def real_csv_path(name: str) -> Path:
-    """実データの一時CSV（プロセスごとに1回書く）。"""
+def _write_real_csv(name: str) -> Path:
     path = _directory() / f"{name}.csv"
     real_frame(name).write_csv(path)
     return path
+
+
+_csv_lock = threading.Lock()
+
+
+def real_csv_path(name: str) -> Path:
+    """実データの一時CSV（プロセスごとに1回書く。複数のスレッドから呼べる）。"""
+    # `functools.cache`は同時の呼び出しを直列化しないので、ロックが無いと、他のスレッドが
+    # 書き直している途中のファイルを読むことがある。
+    with _csv_lock:
+        return _write_real_csv(name)
 
 
 def real_dimensions(name: str) -> tuple[int, int]:

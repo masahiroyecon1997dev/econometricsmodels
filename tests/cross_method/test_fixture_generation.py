@@ -6,6 +6,7 @@
 - `--only`・`--jobs`などの指定と、失敗の報告。
 - 統計量のJSONと行列のJSONへの書き分け。
 - 生成スクリプトとして起動したプロセスだけ、線形代数のスレッド数が1になる。
+- 実データの一時CSVは、複数のスレッドから呼んでも1回だけ書く。
 """
 
 from __future__ import annotations
@@ -16,15 +17,18 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import polars as pl
 import pytest
 
 from benchmark import regenerate_all
 from benchmark.common import BENCHMARKS_DIR, driver
 from benchmark.common.cov_fixtures import cov_fixture_path
+from benchmark.panel import fe_iv_real
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -509,6 +513,36 @@ def test_run_fixture_cli_requires_cov_output_and_purpose_together(
         driver.run_fixture_cli(
             _build_fixtures, tmp_path / "stats.json", **kwargs
         )
+
+
+# ── 実データの一時CSV ─────────────────────────────────────────────────
+
+
+def test_real_csv_path_writes_once_across_threads(monkeypatch):
+    name = fe_iv_real.REAL_DATASETS[0]
+    threads = 4
+    barrier = threading.Barrier(threads, timeout=10)
+    writes: list[Path] = []
+    write_csv = pl.DataFrame.write_csv
+
+    def slow_write_csv(frame, path):
+        writes.append(path)
+        # 書き終わる前に、他のスレッドが`real_csv_path`に入れるようにする。
+        time.sleep(0.2)
+        write_csv(frame, path)
+
+    def call(_):
+        barrier.wait()
+        return fe_iv_real.real_csv_path(name)
+
+    monkeypatch.setattr(pl.DataFrame, "write_csv", slow_write_csv)
+    fe_iv_real._write_real_csv.cache_clear()
+
+    with ThreadPoolExecutor(max_workers=threads) as pool:
+        paths = list(pool.map(call, range(threads)))
+
+    assert len(writes) == 1
+    assert set(paths) == set(writes)
 
 
 # ── 線形代数のスレッド数 ──────────────────────────────────────────────

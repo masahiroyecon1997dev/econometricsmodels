@@ -329,10 +329,12 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 - **実装層は`engine_pybind`**（`python_package`側で`predict()`の結果を`with_columns()`するだけでも
   実現できるが、列名衝突のエラー送出のしやすさを優先しユーザー判断でRust側に置いた）。
   `OLSResult`（Rust）に`fit()`に渡された元の`polars.DataFrame`を`source_data: Option<RetainedFrame>`として
-  非公開保持し（参照を持つだけでコピーしない）、`new_data=None`ではそれに予測値の列を足して返す。
-  推定に使わない列（取り込めないdtypeの列を含む）もそのまま残る。`new_data`指定時は`predict()`と同じ
-  `x`列抽出＋`engine::linear::ols::predict_new_data`を再利用し、`new_data`自体をソースにする
-  （`x`列だけを取り込み、予測値の列は`new_data`の`polars.DataFrame`に足す）。
+  非公開保持し（列を共有する浅いコピーで、データはコピーしない）、`new_data=None`ではそれに予測値の列を
+  足して返す。推定に使わない列（取り込めないdtypeの列を含む）もそのまま残る。`new_data`指定時は`predict()`と
+  同じ`x`列抽出＋`engine::linear::ols::predict_new_data`を再利用し、`x`列を読んだ`new_data`の浅いコピー
+  （`SelectedData.source`）に予測値の列を足す。`new_data`自体に足さないのは、列を読んでから足すまでの
+  Pythonのメソッド呼び出しの間に他のスレッドが`new_data`をその場で書き換えると、予測値が違う値の行に付く
+  （行を足されると長さが合わず内部エラーになる）ため。
 - **列名衝突は`ValidationError`**（ソースデータに既に`"predicted"`列（`interval`指定時は`"lower"`・`"upper"`も）がある場合、`include_intercept=True`
   時の`"const"`列衝突と同じ発想で黙って上書きしない。`engine_pybind::shared::augment::append_predicted_column`）。
 - `IVResult.first_stage()`の`OLSResults`も、`fit()`に渡されたDataFrameへの参照（`IVResult`と同じオブジェクトで

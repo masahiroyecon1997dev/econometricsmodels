@@ -28,8 +28,9 @@ use pyo3::prelude::*;
 
 use super::common::{
     BuiltMleInput, CategoryMarginalEffectsCov, CategoryMarginalEffectsResult,
-    MARGINAL_EFFECTS_COV_LEVEL, MleColumnSpec, extract_mle_columns, mle_error_to_pyerr,
-    parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default, solver_name,
+    MARGINAL_EFFECTS_COV_LEVEL, MleColumnSpec, ProbabilityColumns, extract_mle_columns,
+    mle_error_to_pyerr, parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default,
+    solver_name,
 };
 use crate::shared::augment::append_predicted_columns;
 use crate::shared::column_extraction::{SelectedData, x_column_names};
@@ -484,17 +485,21 @@ crate::shared::pickle::impl_pickle_state!(MultinomialLogitResult {
 
 impl MultinomialLogitResult {
     /// `new_data`（`Some`のとき）または学習データの、カテゴリごとの確率の列（`categories`の順）。
-    fn probability_columns(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<Vec<f64>>> {
+    fn probability_columns(
+        &self,
+        new_data: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<ProbabilityColumns> {
         let Some(new_data) = new_data else {
-            return Ok(self.fitted.predict());
+            return Ok((None, self.fitted.predict()));
         };
         let input = self.fitted.input();
-        predict_out_of_sample(
+        let (source, probabilities) = predict_out_of_sample(
             new_data,
             input.param_names(),
             input.has_intercept(),
             |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
-        )
+        )?;
+        Ok((Some(source), probabilities))
     }
 
     /// `predict()`の列の名前（`augment()`の列名と同じ。`categories`の順）。
@@ -536,7 +541,7 @@ impl MultinomialLogitResult {
     #[pyo3(signature = (new_data=None))]
     fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<pyo3_polars::PySeries>> {
         guard(|| {
-            let probabilities = self.probability_columns(new_data)?;
+            let (_, probabilities) = self.probability_columns(new_data)?;
             Ok(self
                 .probability_column_names()
                 .zip(probabilities)
@@ -556,13 +561,10 @@ impl MultinomialLogitResult {
     #[pyo3(signature = (new_data=None))]
     fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
         guard(|| {
-            let probabilities = self.probability_columns(new_data)?;
-            let source = match new_data {
-                Some(new_data) => new_data.clone(),
-                None => self.source_data.bind(py).clone(),
-            };
+            let (new_data_copy, probabilities) = self.probability_columns(new_data)?;
+            let source = new_data_copy.as_ref().unwrap_or(&self.source_data).bind(py);
             let columns = self.probability_column_names().zip(probabilities).collect();
-            append_predicted_columns(&source, columns)
+            append_predicted_columns(source, columns)
         })
     }
 

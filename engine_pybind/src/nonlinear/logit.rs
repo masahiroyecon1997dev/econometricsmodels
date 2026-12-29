@@ -477,7 +477,7 @@ impl LogitResult {
                 ));
             };
 
-            let predicted = predict_out_of_sample(
+            let (_, predicted) = predict_out_of_sample(
                 new_data,
                 self.fitted.input().param_names(),
                 self.fitted.input().has_intercept(),
@@ -506,19 +506,16 @@ impl LogitResult {
     fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
         guard(|| {
             let (source, probability) = match new_data {
-                Some(new_data) => {
-                    let probability = predict_out_of_sample(
-                        new_data,
-                        self.fitted.input().param_names(),
-                        self.fitted.input().has_intercept(),
-                        |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
-                    )?;
-                    (new_data.clone(), probability)
-                }
-                None => (self.source_data.bind(py).clone(), self.fitted.predict()),
+                Some(new_data) => predict_out_of_sample(
+                    new_data,
+                    self.fitted.input().param_names(),
+                    self.fitted.input().has_intercept(),
+                    |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
+                )?,
+                None => (self.source_data.clone_ref(py), self.fitted.predict()),
             };
 
-            append_predicted_column(&source, "predicted_probability", probability)
+            append_predicted_column(source.bind(py), "predicted_probability", probability)
         })
     }
 

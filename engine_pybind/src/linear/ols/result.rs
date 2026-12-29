@@ -297,7 +297,7 @@ impl OLSResult {
                 ));
             };
 
-            let predicted = predict_out_of_sample(
+            let (_, predicted) = predict_out_of_sample(
                 new_data,
                 &self.param_names,
                 &self.params,

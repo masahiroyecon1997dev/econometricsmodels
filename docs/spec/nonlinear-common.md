@@ -552,7 +552,8 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 - **新規データの予測**: `predict(new_data)`・`augment(new_data)`は`predict_out_of_sample`が`x`列だけを取り込んで抽出し、
   `self.fitted.predict_new_data(...)`を呼ぶ。OLSのようにengineのフリー関数を直接呼ばないのは、`link`の選択（ロジスティック・
   正規分布CDF・Tobitの`target`ごとの予測値）という手法固有の分岐を`engine_pybind`に持ち込まないため（`engine_pybind`は
-  statrsに依存しない）。`augment`のために`source_data`を常に保持する（`Option`にしない。`WLSResult`と同じ）。追加する列名は
+  statrsに依存しない）。`augment`のために`source_data`を常に保持する（`Option`にしない。`WLSResult`と同じ）。`new_data`
+  指定時の`augment`は`predict_out_of_sample`が返す浅いコピーに列を足す（理由は`ols-spec.md`「augment()」）。追加する列名は
   Logit/Probitが`"predicted_probability"`、Tobitが`"predicted_{target}"`（`target`ごとに積み上げられるようにする）。
 - **pickle**: 状態に`y`・`x`を入れず（観測数に比例する）、列名と係数・共分散（Tobitは境界と`σ`）だけを入れ、`source_data`から
   `rebuild_columns`で取り出し直して`from_parts`で組み立てる（`impl_pickle_state!`の`rebuilt_from(source_data) { fitted }`）。

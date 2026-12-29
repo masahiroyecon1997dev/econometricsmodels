@@ -274,12 +274,13 @@ crate::shared::pickle::impl_pickle_state!(HeckmanResult {
 });
 
 impl HeckmanResult {
-    /// `new_data`の予測値。`target`が使う列だけを取り込む。
+    /// `new_data`の予測値。`target`が使う列だけを取り込む。1つ目の値は予測値を計算した
+    /// `new_data`の浅いコピー（`augment()`が列を足す先）。
     fn predict_new(
         &self,
         new_data: &Bound<'_, PyAny>,
         target: HeckmanTarget,
-    ) -> PyResult<Vec<Option<f64>>> {
+    ) -> PyResult<(Py<PyAny>, Vec<Option<f64>>)> {
         let has_intercept = self.fitted.include_intercept();
         let (uses_x, uses_x_select) = match target {
             HeckmanTarget::ExpectedLatent => (true, false),
@@ -306,12 +307,13 @@ impl HeckmanResult {
         };
         let x = extract(uses_x, outcome_names, "x", &data.frame)?;
         let x_select = extract(uses_x_select, selection_names, "x_select", &data.frame)?;
-        Ok(self
+        let values = self
             .fitted
             .predict_new_data(target, data.frame.height(), &x, &x_select)
             .into_iter()
             .map(Some)
-            .collect())
+            .collect();
+        Ok((data.source, values))
     }
 }
 
@@ -360,7 +362,7 @@ impl HeckmanResult {
             let name = format!("predicted_{}", target.to_lowercase());
             let target = parse_heckman_target(&target)?;
             let values = match new_data {
-                Some(new_data) => self.predict_new(new_data, target)?,
+                Some(new_data) => self.predict_new(new_data, target)?.1,
                 None => self.fitted.predict(target),
             };
             Ok(crate::shared::series::optional_float_series(&name, values))
@@ -387,13 +389,10 @@ impl HeckmanResult {
             let column_name = format!("predicted_{}", target.to_lowercase());
             let target = parse_heckman_target(&target)?;
             let (source, values) = match new_data {
-                Some(new_data) => (new_data.clone(), self.predict_new(new_data, target)?),
-                None => (
-                    self.source_data.bind(py).clone(),
-                    self.fitted.predict(target),
-                ),
+                Some(new_data) => self.predict_new(new_data, target)?,
+                None => (self.source_data.clone_ref(py), self.fitted.predict(target)),
             };
-            append_optional_predicted_column(&source, &column_name, values)
+            append_optional_predicted_column(source.bind(py), &column_name, values)
         })
     }
 

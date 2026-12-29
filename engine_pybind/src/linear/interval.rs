@@ -330,14 +330,14 @@ pub(crate) fn augment<'py>(
     let mut columns: Vec<(String, Vec<f64>)> = Vec::new();
     let source = match (kind, new_data) {
         (None, Some(new_data)) => {
-            let predicted = predict_out_of_sample(
+            let (source, predicted) = predict_out_of_sample(
                 new_data,
                 model.param_names,
                 model.params,
                 model.has_intercept,
             )?;
             columns.push(("predicted".to_string(), predicted));
-            new_data.clone()
+            source.into_bound(py)
         }
         (None, None) => {
             columns.push((RESIDUALS_COLUMN.to_string(), model.residuals.to_vec()));

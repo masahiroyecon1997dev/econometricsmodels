@@ -48,6 +48,10 @@ pub(crate) fn mle_error_to_pyerr(err: MleError) -> PyErr {
     to_pyerr(&err)
 }
 
+/// 順序モデル・多項ロジットの`probability_columns`の戻り値。`new_data`を指定したときに確率を計算した
+/// 浅いコピー（`augment()`が列を足す先。学習データなら`None`）と、カテゴリごとの確率の列。
+pub(crate) type ProbabilityColumns = (Option<Py<PyAny>>, Vec<Vec<f64>>);
+
 /// `LogitResult`/`ProbitResult`/`TobitResult`/`OrderedLogitResult`/`OrderedProbitResult`/`MultinomialLogitResult`の
 /// `predict()`/`augment()`が`new_data`を受け取ったときに共有する、out-of-sample予測（`x`列だけの取り込み→列の抽出→
 /// `predict`の呼び出し）。
@@ -59,8 +63,9 @@ pub(crate) fn mle_error_to_pyerr(err: MleError) -> PyErr {
 /// `fitted`の係数名（Tobitは`σ`を含まない）で、結果側の`param_names`ではない。pickleから復元した
 /// 状態でも両者の食い違いで列数が合わなくならない。
 ///
-/// 戻り値は予測値だけで、`select_model_x_columns`が返す`SelectedData`の`source`は使わない。
-/// `augment()`が予測値を足す先は取り込み前の`new_data`自体で、呼び出し側が持っている。
+/// 戻り値は`(SelectedData::source, predictの戻り値)`。`augment()`は`new_data`ではなく、予測値を
+/// 計算した浅いコピー`source`に列を足す（`new_data`は他のスレッドがその場で書き換えうるため。推定に
+/// 使わない列も`source`に残る）。
 ///
 /// # Errors
 /// `new_data`が`polars.DataFrame`でない場合は`TypeError`。必要な`x`列が無い、数値にキャストできない、
@@ -71,7 +76,7 @@ pub(crate) fn predict_out_of_sample<T>(
     param_names: &[String],
     has_intercept: bool,
     predict: impl FnOnce(&[Vec<f64>]) -> PyResult<T>,
-) -> PyResult<T> {
+) -> PyResult<(Py<PyAny>, T)> {
     let selected = select_model_x_columns(new_data, "new_data", param_names, has_intercept)?;
     let x_columns = extract_prediction_x_columns(
         &selected.frame,
@@ -80,7 +85,8 @@ pub(crate) fn predict_out_of_sample<T>(
         ColumnSource::new("x", "new_data"),
     )?;
 
-    predict(&x_columns)
+    let predicted = predict(&x_columns)?;
+    Ok((selected.source, predicted))
 }
 
 /// pickleの復元で、`source_data`（`fit()`に渡された`polars.DataFrame`）から`y`と`x`の列を取り出し直す。

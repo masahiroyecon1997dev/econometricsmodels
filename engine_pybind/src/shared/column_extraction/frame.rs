@@ -135,8 +135,8 @@ fn parse_marker(column_name: &str) -> Option<(&str, &str)> {
 /// （[`missing_column_error`]）が「存在しない」ではなく「取り込めないdtype」と報告するために使う。
 const UNREADABLE_MARKER: &str = "\u{1}unreadable\u{1}";
 
-/// `fit()`に渡されたデータ。推定に使う列だけを取り込んだ`frame`と、元のPythonオブジェクト
-/// `source`（`augment()`が全列を残して予測値の列を足すために保持する）。
+/// `fit()`の`data`や`predict()`/`augment()`の`new_data`の取り込み結果。指名した列だけを取り込んだ
+/// `frame`と、元のオブジェクトの浅いコピー`source`（`augment()`が全列を残して予測値の列を足す）。
 pub struct SelectedData {
     /// 元の`polars.DataFrame`の浅いコピー（列は共有し、データはコピーしない）。
     pub source: Py<PyAny>,

@@ -639,10 +639,23 @@ def test_interval_augment_appends_to_the_new_data_it_read(frame):
     result = OLS(frame, "y", ["x1", "x2"]).fit()
     expected = result.augment(new_data=frame, interval="confidence")
 
-    got = result.augment(
-        new_data=_edited_while_read(frame, "x1"), interval="confidence"
-    )
+    new_data = _edited_while_read(frame, "x1")
+    got = result.augment(new_data=new_data, interval="confidence")
 
+    assert (new_data["x1"] == 0.0).all()  # 読んでいる間の書き換えが起きた
+    assert got.equals(expected)
+
+
+@pytest.mark.parametrize("method", list(NEW_DATA_METHODS))
+def test_augment_appends_to_the_new_data_it_read(frame, method):
+    """`augment(new_data=...)`は、予測値を計算した値の行に列を足す。"""
+    result = NEW_DATA_METHODS[method](frame)
+    expected = result.augment(new_data=frame)
+
+    new_data = _edited_while_read(frame, "x1")
+    got = result.augment(new_data=new_data)
+
+    assert (new_data["x1"] == 0.0).all()  # 読んでいる間の書き換えが起きた
     assert got.equals(expected)
 
 

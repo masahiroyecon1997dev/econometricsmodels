@@ -267,7 +267,7 @@ impl TobitResult {
                 return Ok(crate::shared::series::float_series_owned(&name, predicted));
             };
 
-            let predicted = predict_out_of_sample(
+            let (_, predicted) = predict_out_of_sample(
                 new_data,
                 self.fitted.input().param_names(),
                 self.fitted.input().has_intercept(),
@@ -310,21 +310,18 @@ impl TobitResult {
             let target_enum = parse_marginal_effects_target(&target)?;
 
             let (source, predicted) = match new_data {
-                Some(new_data) => {
-                    let predicted = predict_out_of_sample(
-                        new_data,
-                        self.fitted.input().param_names(),
-                        self.fitted.input().has_intercept(),
-                        |x_columns| {
-                            self.fitted
-                                .predict_new_data(target_enum, x_columns)
-                                .map_err(mle_error_to_pyerr)
-                        },
-                    )?;
-                    (new_data.clone(), predicted)
-                }
+                Some(new_data) => predict_out_of_sample(
+                    new_data,
+                    self.fitted.input().param_names(),
+                    self.fitted.input().has_intercept(),
+                    |x_columns| {
+                        self.fitted
+                            .predict_new_data(target_enum, x_columns)
+                            .map_err(mle_error_to_pyerr)
+                    },
+                )?,
                 None => (
-                    self.source_data.bind(py).clone(),
+                    self.source_data.clone_ref(py),
                     self.fitted
                         .predict(target_enum)
                         .map_err(mle_error_to_pyerr)?,
@@ -332,7 +329,7 @@ impl TobitResult {
             };
 
             let column_name = format!("predicted_{}", target.to_lowercase());
-            append_predicted_column(&source, &column_name, predicted)
+            append_predicted_column(source.bind(py), &column_name, predicted)
         })
     }
 

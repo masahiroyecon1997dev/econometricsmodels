@@ -43,6 +43,7 @@ from econometricsmodels import (
     RE,
     WLS,
     FEIVOptions,
+    Heckman,
     IVOptions,
     Logit,
     MultinomialLogit,
@@ -74,6 +75,9 @@ FITS: dict[str, Callable[[pl.DataFrame], object]] = {
     "Logit": lambda d: Logit(d, y="y_bin", x=X_NAMES).fit(),
     "Probit": lambda d: Probit(d, y="y_bin", x=X_NAMES).fit(),
     "Tobit": lambda d: Tobit(d, y="y_cens", x=X_NAMES).fit(),
+    "Heckman": lambda d: Heckman(
+        d, y="y_sel", x=X_NAMES, selected="s", x_select=[*X_NAMES, "z1"]
+    ).fit(),
     "MultinomialLogit": lambda d: MultinomialLogit(
         d, y="y_ord", x=X_NAMES
     ).fit(),
@@ -103,6 +107,7 @@ ROWS = {
     "Logit": 60_000,
     "Probit": 50_000,
     "Tobit": 40_000,
+    "Heckman": 60_000,
     "MultinomialLogit": 30_000,
     "OrderedLogit": 30_000,
     "OrderedProbit": 30_000,
@@ -132,6 +137,7 @@ ROWS = {
     "Logit.marginal_effects": 2_560_000,
     "Probit.marginal_effects": 2_560_000,
     "Tobit.marginal_effects": 1_200_000,
+    "Heckman.marginal_effects": 1_200_000,
     "MultinomialLogit.marginal_effects": 80_000,
     "OrderedLogit.marginal_effects": 500_000,
     "OrderedProbit.marginal_effects": 1_280_000,
@@ -140,6 +146,7 @@ ROWS = {
     "Logit.marginal_effects_cov": 2_560_000,
     "Probit.marginal_effects_cov": 2_560_000,
     "Tobit.marginal_effects_cov": 1_200_000,
+    "Heckman.marginal_effects_cov": 1_200_000,
     "MultinomialLogit.marginal_effects_cov": 80_000,
     "OrderedLogit.marginal_effects_cov": 500_000,
     "OrderedProbit.marginal_effects_cov": 1_280_000,
@@ -202,6 +209,9 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     "Tobit.marginal_effects": _post_case(
         "Tobit", lambda r: r.marginal_effects()
     ),
+    "Heckman.marginal_effects": _post_case(
+        "Heckman", lambda r: r.marginal_effects(target="expected_selected")
+    ),
     "MultinomialLogit.marginal_effects": _post_case(
         "MultinomialLogit", lambda r: r.marginal_effects()
     ),
@@ -210,6 +220,10 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     ),
     "OrderedProbit.marginal_effects": _post_case(
         "OrderedProbit", lambda r: r.marginal_effects()
+    ),
+    "Heckman.marginal_effects_cov": _post_case(
+        "Heckman",
+        lambda r: r.marginal_effects_cov(target="expected_selected"),
     ),
     **{
         f"{name}.marginal_effects_cov": _post_case(
@@ -281,7 +295,7 @@ MAX_ATTEMPTS = 5
 @lru_cache(maxsize=1)
 def make_data(n: int) -> pl.DataFrame:
     """全手法で使える列を持つ`n`行のデータ。`y_bin`（二値）・`y_cens`（0で左打ち切り）・
-    `y_ord`（潜在変数の四分位で区切った1〜4の順序カテゴリ）・`w`（重み）・`entity`（10期のパネル）・時間順`t`・内生変数`endog`と操作変数`z1`/`z2`を含む。"""
+    `y_ord`（潜在変数の四分位で区切った1〜4の順序カテゴリ）・`s`（選択の指示）・`y_sel`（`s`が偽の行がnull）・`w`（重み）・`entity`（10期のパネル）・時間順`t`・内生変数`endog`と操作変数`z1`/`z2`を含む。"""
     rng = np.random.default_rng(587)
     x = rng.normal(size=(n, len(X_NAMES)))
     z = rng.normal(size=(n, 2))
@@ -300,8 +314,12 @@ def make_data(n: int) -> pl.DataFrame:
         endog=endog,
         z1=z[:, 0],
         z2=z[:, 1],
+        # 他の列の値を変えないよう、乱数は最後に引く。
+        s=x[:, 0] + z[:, 0] + rng.normal(size=n) > 0,
     )
-    return pl.DataFrame(frame)
+    return pl.DataFrame(frame).with_columns(
+        y_sel=pl.when(pl.col("s")).then(pl.col("y"))
+    )
 
 
 def _longest_stall_during(fit: Callable[[], object]) -> tuple[float, float]:

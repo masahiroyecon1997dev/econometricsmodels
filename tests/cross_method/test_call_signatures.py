@@ -118,6 +118,7 @@ def test_every_estimator_is_checked() -> None:
     assert ESTIMATORS == [
         "FE",
         "FEIV",
+        "Heckman",
         "IV",
         "Logit",
         "MultinomialLogit",

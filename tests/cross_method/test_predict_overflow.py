@@ -18,6 +18,7 @@ from _tolerances import TOLERANCES
 from econometricsmodels import (
     OLS,
     WLS,
+    Heckman,
     Logit,
     MultinomialLogit,
     OrderedLogit,
@@ -96,6 +97,21 @@ def test_binary_probability_survives_overflowing_terms(
     res = model(data, "binary", X).fit()
     expected = [float(v > 0) for v in _exact_linear_predictors(res.params)]
     assert res.predict(new_data=NEW_DATA).to_list() == expected
+
+
+def test_heckman_latent_prediction_survives_overflowing_terms(
+    data: pl.DataFrame,
+) -> None:
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=data.height)
+    selected = z + rng.normal(size=data.height) > -0.5
+    frame = data.with_columns(
+        pl.Series("s", selected), pl.Series("z", z)
+    ).with_columns(ys=pl.when(pl.col("s")).then(pl.col("y")))
+    res = Heckman(frame, "ys", X, "s", ["a", "z"]).fit()
+    expected = _exact_linear_predictors(res.params["outcome"])
+    predicted = res.predict(new_data=NEW_DATA).to_list()
+    np.testing.assert_allclose(predicted, expected, **TOL)
 
 
 def test_multinomial_probabilities_survive_overflowing_terms(

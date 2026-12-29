@@ -287,6 +287,7 @@ where
                 tol,
                 stalled_at_optimum: false,
                 region,
+                current_cost: None,
             };
             let result = Executor::new(problem, optimizer)
                 .configure(|state| state.param(initial_params).max_iters(max_iter))

@@ -31,6 +31,8 @@ from econometricsmodels import (
     OLS,
     WLS,
     FEIVOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -136,6 +138,7 @@ _ESTIMATORS = (
     "Logit",
     "Probit",
     "Tobit",
+    "Heckman",
     "MultinomialLogit",
     "OrderedLogit",
     "OrderedProbit",
@@ -168,6 +171,13 @@ _RESULT_METHODS = {
     "LogitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "ProbitResults": ("predict", "augment", "pred_table", "marginal_effects"),
     "TobitResults": ("predict", "augment", "marginal_effects"),
+    "HeckmanResults": (
+        "predict",
+        "augment",
+        "pred_table",
+        "marginal_effects",
+        "marginal_effects_cov",
+    ),
     "MultinomialLogitResults": (
         "predict",
         "augment",
@@ -242,6 +252,11 @@ def tobit_result(frame: pl.DataFrame):
 
 
 @pytest.fixture(scope="module")
+def heckman_result(frame: pl.DataFrame):
+    return Heckman(frame, "ys", ["x1", "x2"], "s", ["x1", "z"]).fit()
+
+
+@pytest.fixture(scope="module")
 def multinomial_logit_result(frame: pl.DataFrame):
     return MultinomialLogit(frame, "yo", ["x1", "x2"]).fit()
 
@@ -296,6 +311,7 @@ def test_options_reject_positional_arguments() -> None:
         lambda: FEIVOptions("hc1"),
         lambda: LogitOptions("hc1", True),
         lambda: TobitOptions("hc1"),
+        lambda: HeckmanOptions("two_step"),
         lambda: MultinomialLogitOptions("hc1"),
         lambda: OrderedLogitOptions("hc1"),
         lambda: OrderedProbitOptions("hc1"),
@@ -340,6 +356,7 @@ def test_result_methods_reject_positional_arguments(
     wls_result,
     logit_result,
     tobit_result,
+    heckman_result,
     multinomial_logit_result,
     ordered_logit_result,
     ordered_probit_result,
@@ -361,6 +378,11 @@ def test_result_methods_reject_positional_arguments(
         lambda: logit_result.marginal_effects("mean"),
         lambda: tobit_result.predict(new_data).to_list(),
         lambda: tobit_result.marginal_effects("mean"),
+        lambda: heckman_result.predict(frame),
+        lambda: heckman_result.augment(frame),
+        lambda: heckman_result.pred_table(0.9),
+        lambda: heckman_result.marginal_effects("mean"),
+        lambda: heckman_result.marginal_effects_cov("mean"),
         lambda: multinomial_logit_result.predict(new_data),
         lambda: multinomial_logit_result.augment(new_data),
         lambda: multinomial_logit_result.marginal_effects("mean"),

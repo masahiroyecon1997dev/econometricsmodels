@@ -1,4 +1,4 @@
-"""Logit/Probit/Tobit/順序モデル/多項ロジットの`*Results`が共通の属性を全て公開していることのテスト。
+"""Logit/Probit/Tobit/順序モデル/多項ロジット/Heckmanの`*Results`が共通の属性を全て公開していることのテスト。
 
 各手法の結果オブジェクトは、共通の属性をそれぞれ独立に宣言・構築している
 （共通化しない設計判断、`docs/spec/nonlinear-common.md`10章参照）。共通属性を
@@ -9,6 +9,8 @@
 - 公開属性の集合が「共通＋その手法固有」に一致する（公開し忘れ・想定外の追加の検出）。
   Logit/Probit、OrderedLogit/OrderedProbitはそれぞれ互いに一致し、Tobit・順序モデル・多項ロジットは
   共通部分を含む。多項ロジットは限界効果が未実装で、係数の辞書はカテゴリと係数名の入れ子。
+  Heckmanの係数の辞書は方程式と係数名の入れ子で、`_lib`は`param_names`の代わりに方程式ごとの
+  2つの名前の配列を持つ。two-stepは尤度が無いので、`log_likelihood`等は`None`。
 - メソッドとプロパティの区別が表の通りである（`@property`の付け忘れの検出）。
 - ラッパーのプロパティが対応する`_raw`の属性を返す（読み先の取り違えの検出）。
 - 係数ごとの配列・辞書の長さが係数の数に揃う。
@@ -24,8 +26,11 @@ from typing import Any
 
 import pytest
 from _assertions import assert_close
+from _dtype_helpers import make_frame
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    Heckman,
+    HeckmanOptions,
     Logit,
     LogitOptions,
     MultinomialLogit,
@@ -107,11 +112,29 @@ TOBIT_VALUES = {
     "wald_df",
 }
 TOBIT_METHODS = {"censoring_fit_check", "marginal_effects_cov"}
+HECKMAN = "Heckman"
+HECKMAN_VALUES = {
+    "selected_name",
+    "sigma",
+    "rho",
+    "rho_truncated",
+    "n_selected",
+    "estimator",
+    "selection_bias_statistic",
+    "selection_bias_p_value",
+    "wald_statistic",
+    "wald_p_value",
+    "wald_dist",
+    "wald_df",
+}
+HECKMAN_METHODS = {"pred_table", "marginal_effects_cov"}
+HECKMAN_RAW_NAMES = {"outcome_param_names", "selection_param_names"}
 
 SPECIFIC_VALUES = {
     "Logit": BINARY_CHOICE_VALUES,
     "Probit": BINARY_CHOICE_VALUES,
     "Tobit": TOBIT_VALUES,
+    "Heckman": HECKMAN_VALUES,
     "MultinomialLogit": MULTINOMIAL_VALUES,
     "OrderedLogit": ORDERED_VALUES,
     "OrderedProbit": ORDERED_VALUES,
@@ -120,6 +143,7 @@ SPECIFIC_METHODS = {
     "Logit": BINARY_CHOICE_METHODS,
     "Probit": BINARY_CHOICE_METHODS,
     "Tobit": TOBIT_METHODS,
+    "Heckman": HECKMAN_METHODS,
     "MultinomialLogit": MULTINOMIAL_METHODS,
     "OrderedLogit": ORDERED_METHODS,
     "OrderedProbit": ORDERED_METHODS,
@@ -138,6 +162,8 @@ def _expected(name: str, layer: str) -> tuple[set[str], set[str]]:
         return values | WRAPPER_ONLY_VALUES, methods | WRAPPER_ONLY_METHODS
     if ordered:
         methods = methods | ORDERED_RAW_METHODS
+    if name == HECKMAN:
+        values = (values - {"param_names"}) | HECKMAN_RAW_NAMES
     return values | RAW_ONLY_VALUES, methods
 
 
@@ -149,6 +175,7 @@ def datasets(
         "Logit": binary_dataset,
         "Probit": binary_dataset,
         "Tobit": censored_dataset,
+        "Heckman": make_frame().select(y="ys", x1="x1", x2="x2", z="z", s="s"),
         "MultinomialLogit": ordered_dataset,
         "OrderedLogit": ordered_dataset,
         "OrderedProbit": ordered_dataset,
@@ -166,6 +193,14 @@ def results(datasets: dict[str, Any]) -> dict[str, Any]:
         ).fit(),
         "Tobit": Tobit(
             datasets["Tobit"], "y", X, options=TobitOptions()
+        ).fit(),
+        "Heckman": Heckman(
+            datasets["Heckman"],
+            "y",
+            X,
+            "s",
+            ["x1", "z"],
+            options=HeckmanOptions(),
         ).fit(),
         "MultinomialLogit": MultinomialLogit(
             datasets["MultinomialLogit"],
@@ -234,12 +269,15 @@ def test_logit_and_probit_variants_expose_the_same_attributes(
 
 @pytest.mark.parametrize("layer", LAYERS)
 @pytest.mark.parametrize(
-    "name", ["Tobit", "MultinomialLogit", "OrderedLogit", "OrderedProbit"]
+    "name",
+    ["Tobit", "Heckman", "MultinomialLogit", "OrderedLogit", "OrderedProbit"],
 )
 def test_other_models_expose_every_common_attribute(
     results: dict[str, Any], name: str, layer: str
 ) -> None:
     common = COMMON_VALUES | COMMON_METHODS
+    if name == HECKMAN and layer == "raw":
+        common = (common - {"param_names"}) | HECKMAN_RAW_NAMES
     missing = common - _public(_layer(results, name, layer))
     assert not missing, sorted(missing)
 
@@ -283,8 +321,23 @@ def _nest(wrapper: Any, values: list) -> dict[str, dict[str, Any]]:
     }
 
 
+def _nest_equations(wrapper: Any, values: list) -> dict[str, dict[str, Any]]:
+    """Heckmanの`_lib`の平坦な配列を、方程式と係数名の入れ子にする。"""
+    nested = {}
+    start = 0
+    for equation, names in wrapper.param_names.items():
+        nested[equation] = dict(
+            zip(names, values[start : start + len(names)], strict=True)
+        )
+        start += len(names)
+    assert start == len(values)
+    return nested
+
+
 def _n_params(name: str, result: Any) -> int:
-    """推定したパラメータの数。多項ロジットは`(J - 1) * k`。"""
+    """推定したパラメータの数。多項ロジットは`(J - 1) * k`、Heckmanは全方程式の和。"""
+    if name == HECKMAN:
+        return sum(map(len, result.param_names.values()))
     blocks = len(result.categories) - 1 if name == MULTINOMIAL else 1
     return len(result.param_names) * blocks
 
@@ -297,10 +350,16 @@ def test_wrapper_returns_the_matching_raw_attribute(
     raw = wrapper._raw
     by_param = {"params", "std_errors", "test_stats", "p_values"}
     # `cov_params`は行列（名前→名前→値）なので、`_raw`の行ごとの配列と別に照合する
+    nested_only = {"cov_params"}
+    if name == HECKMAN:
+        nested_only = nested_only | {"param_names"}
     for attr in (
-        (COMMON_VALUES | SPECIFIC_VALUES[name]) - by_param - {"cov_params"}
+        (COMMON_VALUES | SPECIFIC_VALUES[name]) - by_param - nested_only
     ):
         assert _same(getattr(wrapper, attr), getattr(raw, attr)), attr
+    if name == HECKMAN:
+        _assert_equations_match_raw(wrapper, raw, by_param)
+        return
     if name == MULTINOMIAL:
         _assert_nested_matches_raw(wrapper, raw, by_param)
         return
@@ -322,6 +381,22 @@ def test_wrapper_returns_the_matching_raw_attribute(
     }
 
 
+def _assert_equations_match_raw(
+    wrapper: Any, raw: Any, by_param: set[str]
+) -> None:
+    assert wrapper.param_names["outcome"] == raw.outcome_param_names
+    assert wrapper.param_names["selection"] == raw.selection_param_names
+    for attr in by_param:
+        assert getattr(wrapper, attr) == _nest_equations(
+            wrapper, getattr(raw, attr)
+        )
+    assert wrapper.conf_int == _nest_equations(
+        wrapper, list(zip(raw.conf_lower, raw.conf_upper, strict=True))
+    )
+    rows = [_nest_equations(wrapper, row) for row in raw.cov_params]
+    assert wrapper.cov_params == _nest_equations(wrapper, rows)
+
+
 def _assert_nested_matches_raw(
     wrapper: Any, raw: Any, by_param: set[str]
 ) -> None:
@@ -340,6 +415,23 @@ def test_per_parameter_attributes_have_one_entry_per_parameter(
 ) -> None:
     result = results[name]
     raw = result._raw
+    if name == HECKMAN:
+        n_params = _n_params(name, result)
+        assert n_params == (len(X) + 1) + 3 + 1
+        for attr in ("params", "std_errors", "test_stats", "p_values"):
+            blocks = getattr(result, attr)
+            assert sum(map(len, blocks.values())) == n_params, attr
+        for attr in ("conf_lower", "conf_upper", "params", "std_errors"):
+            assert len(getattr(raw, attr)) == n_params, attr
+        assert [
+            (row["equation"], row["param_name"])
+            for row in result.params_table()
+        ] == [
+            (equation, param)
+            for equation, names in result.param_names.items()
+            for param in names
+        ]
+        return
     if name == MULTINOMIAL:
         n_params = _n_params(name, result)
         assert n_params == 3 * (len(X) + 1)
@@ -384,6 +476,15 @@ def test_scalar_attributes_are_consistent_with_each_other(
     n_params = _n_params(name, result)
     assert result.dep_var_name == "y"
     assert result.n_obs == datasets[name].height
+    # 検定分布と自由度の組（正規分布なら自由度なし）
+    assert (result.stat_dist, result.stat_df) == ("normal", None)
+    assert result.converged is True
+    assert result.n_iter >= 1
+    if name == HECKMAN:
+        # two-stepは尤度も、モデルで1つの残差自由度も持たない。
+        absent = (result.log_likelihood, result.aic, result.bic)
+        assert (*absent, result.df_resid) == (None,) * 4
+        return
     assert result.df_resid == result.n_obs - n_params
     for label, ours, want in (
         ("aic", result.aic, -2 * result.log_likelihood + 2 * n_params),
@@ -402,7 +503,3 @@ def test_scalar_attributes_are_consistent_with_each_other(
             ],
             atol=0.0,
         )
-    # 検定分布と自由度の組（正規分布なら自由度なし）
-    assert (result.stat_dist, result.stat_df) == ("normal", None)
-    assert result.converged is True
-    assert result.n_iter >= 1

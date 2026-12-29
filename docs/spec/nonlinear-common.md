@@ -9,7 +9,8 @@ Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit（最尤推定ベ
 [`multinomial-logit-spec.md`](./multinomial-logit-spec.md)を参照し、本ドキュメントには手法が共有する設計判断のみを
 記載する。1〜10章はLogit/Probit/Tobitを前提に書いてあり、順序モデル（OrderedLogit・OrderedProbit）が
 共有する判断と1〜10章との違いは11章にまとめる。多項ロジットもこの基盤に乗り、固有の判断は
-[`multinomial-logit-spec.md`](./multinomial-logit-spec.md)に置く。
+[`multinomial-logit-spec.md`](./multinomial-logit-spec.md)に置く。Heckman（two-step）は1段目のProbitと
+`MleError`を共有し、固有の判断は[`heckman-spec.md`](./heckman-spec.md)に置く。
 
 ## 1. 数値最適化基盤
 
@@ -45,6 +46,9 @@ Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit（最尤推定ベ
   - **ステップの検証（LM型減衰）**: `regularized_newton_step`は`H + λI`で`cost`が狭義に減少する
     候補が見つかるまで`λ`を`0→1e-3→×4→…`（最大40段）と増やす（Tobitの不定符号Hessian対策、
     [`tobit-spec.md`](./tobit-spec.md)3.1節）。
+  - **受理した候補のコストは次の反復で使い回す**（`FaerNewton::current_cost`）: ラダーの中で
+    評価済みの点を次の反復で評価し直さない。推定値はビット単位で変わらない。コスト比較を省いて
+    採った候補は未評価なので、次の反復で評価する。
   - **予測減少量がコストの分解能以下なら比較を省く**: Hessianが正定値（`llt`成功）で、生の
     Newtonステップの予測減少量`½gᵀH⁻¹g`が`10·ε·|cost|`（`NEWTON_COST_RESOLUTION_FACTOR`）以下の
     ときは、コスト比較とLMラダーを行わずに生のステップを返し（`RegularizedStep::BelowCostResolution`）、

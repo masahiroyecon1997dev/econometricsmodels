@@ -13,7 +13,7 @@ per method. The same goes for wrapping the weak-instrument diagnostics of
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from .diagnostics import (
@@ -26,15 +26,19 @@ from .diagnostics import (
 
 __all__ = [
     "by_category_param",
+    "by_equation_param",
     "by_param",
     "c_statistic_result",
     "category_params_table_rows",
     "conf_int_by_param",
     "cov_params_by_category_param",
+    "cov_params_by_equation_param",
     "cov_params_by_param",
     "cragg_donald_result",
     "cutpoint_identification_result",
     "effective_f_result",
+    "equation_params_table_rows",
+    "equation_results_repr",
     "kleibergen_paap_result",
     "marginal_effect_rows",
     "params_table_rows",
@@ -57,7 +61,7 @@ class _ConfIntColumns(Protocol):
     def conf_upper(self) -> Sequence[float]: ...
 
 
-class _ParamsTableColumns(_ConfIntColumns, Protocol):
+class _CoefficientColumns(Protocol):
     @property
     def params(self) -> Sequence[float]: ...
     @property
@@ -66,9 +70,17 @@ class _ParamsTableColumns(_ConfIntColumns, Protocol):
     def test_stats(self) -> Sequence[float]: ...
     @property
     def p_values(self) -> Sequence[float]: ...
+    @property
+    def conf_lower(self) -> Sequence[float]: ...
+    @property
+    def conf_upper(self) -> Sequence[float]: ...
 
 
-class _ReprColumns(Protocol):
+class _ParamsTableColumns(_CoefficientColumns, _ConfIntColumns, Protocol):
+    pass
+
+
+class _ReprValues(Protocol):
     @property
     def dep_var_name(self) -> str: ...
     @property
@@ -76,11 +88,14 @@ class _ReprColumns(Protocol):
     @property
     def cov_type(self) -> str: ...
     @property
-    def param_names(self) -> Sequence[str]: ...
-    @property
     def params(self) -> Sequence[float]: ...
     @property
     def std_errors(self) -> Sequence[float]: ...
+
+
+class _ReprColumns(_ReprValues, Protocol):
+    @property
+    def param_names(self) -> Sequence[str]: ...
 
 
 class _MarginalEffectColumns(_ConfIntColumns, Protocol):
@@ -328,6 +343,48 @@ def cov_params_by_category_param(
     return by_category_param(codes, param_names, nested_rows)
 
 
+def _labeled_params_table_rows[L](
+    raw: _CoefficientColumns,
+    label_key: str,
+    labels: Sequence[tuple[L, str]],
+) -> list[dict[str, float | L | str]]:
+    """Build a parameter table with one extra key per row.
+
+    Args:
+        raw: A `_lib` result object exposing the coefficient columns.
+        label_key: The key that tells the rows of one block from
+            those of another, placed right after `param_name`.
+        labels: `(label, coefficient name)` of each row, in order.
+
+    Returns:
+        One dictionary per row, with the keys of `params_table_rows` and
+        `label_key`.
+    """
+    rows = zip(
+        labels,
+        raw.params,
+        raw.std_errors,
+        raw.test_stats,
+        raw.p_values,
+        raw.conf_lower,
+        raw.conf_upper,
+        strict=True,
+    )
+    return [
+        {
+            "param_name": name,
+            label_key: label,
+            "param": param,
+            "std_error": se,
+            "test_stat": test_stat,
+            "p_value": p,
+            "conf_lower": lower,
+            "conf_upper": upper,
+        }
+        for (label, name), param, se, test_stat, p, lower, upper in rows
+    ]
+
+
 def category_params_table_rows(
     raw: _ParamsTableColumns, codes: Sequence[int]
 ) -> list[dict[str, float | int | str]]:
@@ -343,29 +400,84 @@ def category_params_table_rows(
         One dictionary per (category, coefficient), with the keys of
         `params_table_rows` and `category` right after `param_name`.
     """
-    rows = zip(
+    return _labeled_params_table_rows(
+        raw,
+        "category",
         [(code, name) for code in codes for name in raw.param_names],
-        raw.params,
-        raw.std_errors,
-        raw.test_stats,
-        raw.p_values,
-        raw.conf_lower,
-        raw.conf_upper,
-        strict=True,
     )
-    return [
-        {
-            "param_name": name,
-            "category": code,
-            "param": param,
-            "std_error": se,
-            "test_stat": test_stat,
-            "p_value": p,
-            "conf_lower": lower,
-            "conf_upper": upper,
-        }
-        for (code, name), param, se, test_stat, p, lower, upper in rows
-    ]
+
+
+def by_equation_param[T](
+    equation_names: Mapping[str, Sequence[str]],
+    values: Sequence[T],
+) -> dict[str, dict[str, T]]:
+    """Nest the flat coefficient values of a model with several equations.
+
+    Unlike `by_category_param`, every equation has its own coefficient
+    names.
+
+    Args:
+        equation_names: Equation to its coefficient names, in the order
+            of `values`.
+        values: One value per coefficient, one block per equation.
+
+    Returns:
+        A dictionary keyed by equation, then by coefficient name.
+    """
+    nested: dict[str, dict[str, T]] = {}
+    start = 0
+    for equation, names in equation_names.items():
+        stop = start + len(names)
+        nested[equation] = dict(zip(names, values[start:stop], strict=True))
+        start = stop
+    if start != len(values):
+        raise ValueError(f"{len(values)} values for {start} coefficient names")
+    return nested
+
+
+def cov_params_by_equation_param(
+    equation_names: Mapping[str, Sequence[str]],
+    rows: Sequence[Sequence[float]],
+) -> dict[str, dict[str, dict[str, dict[str, float]]]]:
+    """Nest the covariance matrix of a model with several equations.
+
+    Args:
+        equation_names: Equation to its coefficient names.
+        rows: The covariance matrix as one row per coefficient, in the
+            order of `by_equation_param` on both axes.
+
+    Returns:
+        `result[a][name_a][b][name_b]` for the covariance of the
+        coefficient `name_a` of equation `a` and `name_b` of `b`.
+    """
+    nested_rows = [by_equation_param(equation_names, row) for row in rows]
+    return by_equation_param(equation_names, nested_rows)
+
+
+def equation_params_table_rows(
+    raw: _CoefficientColumns,
+    equation_names: Mapping[str, Sequence[str]],
+) -> list[dict[str, float | str]]:
+    """Build the parameter table of a model with several equations.
+
+    Args:
+        raw: A `_lib` result object whose columns hold one block of
+            coefficients per equation.
+        equation_names: Equation to its coefficient names.
+
+    Returns:
+        One dictionary per coefficient, with the keys of
+        `params_table_rows` and `equation` right after `param_name`.
+    """
+    return _labeled_params_table_rows(
+        raw,
+        "equation",
+        [
+            (equation, name)
+            for equation, names in equation_names.items()
+            for name in names
+        ],
+    )
 
 
 def results_repr(
@@ -400,15 +512,68 @@ def results_repr(
     Returns:
         The text, without a trailing newline.
     """
-    head = (
-        f"{class_name}(dep_var={raw.dep_var_name!r}, "
-        f"n_obs={raw.n_obs}, cov_type={raw.cov_type!r})"
-    )
     all_names = list(raw.param_names)
     row_categories: list[str] = []
     if category_codes is not None:
         row_categories = [str(c) for c in category_codes for _ in all_names]
         all_names = all_names * len(category_codes)
+    return _repr_table(class_name, raw, all_names, "category", row_categories)
+
+
+def equation_results_repr(
+    class_name: str,
+    raw: _ReprValues,
+    equation_names: Mapping[str, Sequence[str]],
+) -> str:
+    """Build the `repr()` text of a model with several equations.
+
+    Same layout as `results_repr`, with an `equation` column.
+
+    Args:
+        class_name: Name of the result class, for the first line.
+        raw: A `_lib` result object exposing `dep_var_name`, `n_obs`,
+            `cov_type`, `params` and `std_errors`.
+        equation_names: Equation to its coefficient names.
+
+    Returns:
+        The text, without a trailing newline.
+    """
+    return _repr_table(
+        class_name,
+        raw,
+        [name for names in equation_names.values() for name in names],
+        "equation",
+        [
+            equation
+            for equation, names in equation_names.items()
+            for _ in names
+        ],
+    )
+
+
+def _repr_table(
+    class_name: str,
+    raw: _ReprValues,
+    all_names: Sequence[str],
+    label_header: str,
+    row_labels: Sequence[str],
+) -> str:
+    """Lay out the header line and coefficient rows of a `repr()`.
+
+    Args:
+        class_name: Name of the result class, for the first line.
+        raw: A `_lib` result object.
+        all_names: Coefficient name of every row.
+        label_header: Header of the label column.
+        row_labels: Label of every row, or empty for no label column.
+
+    Returns:
+        The text, without a trailing newline.
+    """
+    head = (
+        f"{class_name}(dep_var={raw.dep_var_name!r}, "
+        f"n_obs={raw.n_obs}, cov_type={raw.cov_type!r})"
+    )
     all_params = raw.params
     all_std_errors = raw.std_errors
     count = len(all_names)
@@ -434,16 +599,16 @@ def results_repr(
         f"{'':<{name_width}}  {'param':>{param_width}}  "
         f"{'std_error':>{se_width}}"
     )
-    if row_categories:
-        width = max([len("category"), *map(len, row_categories)])
-        shown_categories = [row_categories[i] for i in shown]
+    if row_labels:
+        width = max([len(label_header), *map(len, row_labels)])
+        shown_labels = [row_labels[i] for i in shown]
         if omitted:
-            shown_categories.insert(len(shown_categories) - 1, "")
+            shown_labels.insert(len(shown_labels) - 1, "")
         rows = [
-            f"{category:<{width}}  {row}" if category else row
-            for category, row in zip(shown_categories, rows)
+            f"{label:<{width}}  {row}" if label else row
+            for label, row in zip(shown_labels, rows)
         ]
-        column_header = f"{'category':<{width}}  {column_header}"
+        column_header = f"{label_header:<{width}}  {column_header}"
     return "\n".join([head, column_header, *rows])
 
 

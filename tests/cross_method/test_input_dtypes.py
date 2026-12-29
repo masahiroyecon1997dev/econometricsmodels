@@ -31,6 +31,7 @@ from econometricsmodels import (
     RE,
     WLS,
     ErrorCode,
+    Heckman,
     IVOptions,
     Logit,
     MultinomialLogit,
@@ -358,6 +359,21 @@ ROLE_FITS = {
     "logit.y": lambda d: Logit(d, "col", ["x1"]).fit(),
     "probit.y": lambda d: Probit(d, "col", ["x1"]).fit(),
     "tobit.y": lambda d: Tobit(d, "col", ["x1"]).fit(),
+    # `y`・`x`は選択されない行のnullを許す別の抽出箇所を通る。
+    "heckman.y": lambda d: Heckman(
+        d.with_columns(col=pl.when(pl.col("s")).then(pl.col("col"))),
+        "col",
+        ["x1"],
+        "s",
+        ["x1", "z"],
+    ).fit(),
+    "heckman.selected": lambda d: Heckman(
+        d, "ys", ["x1"], "col", ["x1", "z"]
+    ).fit(),
+    "heckman.x": lambda d: Heckman(d, "ys", ["col"], "s", ["x1", "z"]).fit(),
+    "heckman.x_select": lambda d: Heckman(
+        d, "ys", ["x1"], "s", ["x1", "col"]
+    ).fit(),
     "multinomial_logit.y": lambda d: MultinomialLogit(d, "col", ["x1"]).fit(),
     "ordered_logit.y": lambda d: OrderedLogit(d, "col", ["x1"]).fit(),
     "ordered_probit.y": lambda d: OrderedProbit(d, "col", ["x1"]).fit(),
@@ -391,7 +407,10 @@ def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
     その他は整数値の乱数。
     """
     rng = np.random.default_rng(13)
-    if role in BINARY_Y_ROLES:
+    if role == "heckman.selected":
+        # `ys`がnullの行と食い違わないように、`make_frame`の指示と同じ値にする。
+        values = make_frame()["s"].cast(pl.Int64).to_numpy()
+    elif role in BINARY_Y_ROLES:
         values = np.arange(N) % 2
         values[:4] = [0, 1, 1, 0]
         # 説明変数と無関係に交互にすると分離しないよう、少し崩す
@@ -525,14 +544,23 @@ def test_all_null_column_reports_missing_values_in_every_numeric_role(
 ):
     """全値が欠損の列（`Null`型）は、どのロールでも欠損値として報告する。"""
     df = roles_frame.with_columns(pl.Series("col", [None] * N, dtype=pl.Null))
+    where = {
+        "column": "col",
+        "argument": _role_argument(role),
+        "data_argument": "data",
+    }
 
-    with raises_error(
-        ErrorCode.COLUMN_CONTAINS_NULL,
-        column="col",
-        count=N,
-        argument=_role_argument(role),
-        data_argument="data",
-    ):
+    # Heckmanの`y`・`x`は選択されない行のnullを許すので、選択された行の欠損として報告する。
+    if role in ("heckman.y", "heckman.x"):
+        with raises_error(
+            ErrorCode.COLUMN_NULL_ON_SELECTED_ROWS,
+            selected="s",
+            count=roles_frame["s"].sum(),
+            **where,
+        ):
+            ROLE_FITS[role](df)
+        return
+    with raises_error(ErrorCode.COLUMN_CONTAINS_NULL, count=N, **where):
         ROLE_FITS[role](df)
 
 

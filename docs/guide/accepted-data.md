@@ -32,7 +32,7 @@ A result that reads the data again after `fit()` keeps a shallow copy of your Da
     - IV: `cragg_donald()`, `kleibergen_paap()`, `effective_f()` and `c_stat()` rebuild the inputs from the kept data and compute their statistic again on every call (`c_stat()` estimates the model twice, by two-step GMM). Each takes up to about as long as `fit()`.
     - FEIV: `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()` and `effective_f()` estimate the model again on every call, so each costs about as much as `fit()`. `c_stat()` also estimates it again (twice, by two-step GMM) and costs at most about as much as `fit()`.
 
-`FEResults`, `REResults` and the nonlinear results (`LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults`) keep the data in the same way and read it in `augment()`; the nonlinear ones also read it to rebuild the design matrix when a pickle is restored. The first-stage results of an `IVResults` or a `FEIVResults` share the copy that the parent result keeps.
+`FEResults`, `REResults` and the nonlinear results (`LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults`, `HeckmanResults`) keep the data in the same way and read it in `augment()`; the nonlinear ones also read it to rebuild the design matrix when a pickle is restored. The first-stage results of an `IVResults` or a `FEIVResults` share the copy that the parent result keeps.
 
 ## Column types by role
 
@@ -40,7 +40,8 @@ A column is read in one of four roles, and each role accepts different dtypes. T
 
 | Role | Arguments | Accepted dtypes |
 |---|---|---|
-| Numeric value | `y`, `x`, `weight`, `x_exog`, `x_endog`, `instruments` | Integers (`Int8` to `Int128`, `UInt8` to `UInt64`; `UInt128` is not accepted in any role), floats (`Float16`, `Float32`, `Float64`), `Boolean`, `Decimal` |
+| Numeric value | `y`, `x`, `weight`, `x_exog`, `x_endog`, `instruments`, `x_select` | Integers (`Int8` to `Int128`, `UInt8` to `UInt64`; `UInt128` is not accepted in any role), floats (`Float16`, `Float32`, `Float64`), `Boolean`, `Decimal` |
+| Numeric value, 0/1 indicator | `selected` in Heckman | The dtypes of a numeric value. The values must be 0 or 1 (`False` or `True`) |
 | Numeric value, unordered category codes | `y` in MultinomialLogit | The dtypes of a numeric value. The values must also be whole numbers that code the categories as consecutive integers, from 3 to 10 categories (see [Validation and errors](validation.md#method-specific)). The order of the codes has no meaning. `Boolean` passes the dtype check but has at most two categories, so it is rejected |
 | Numeric value, ordered category codes | `y` in OrderedLogit and OrderedProbit | The dtypes of a numeric value. The values must also be whole numbers that code the categories as consecutive integers, from 3 to 30 categories (see [Validation and errors](validation.md#method-specific)). `Boolean` passes the dtype check but has at most two categories, so it is rejected |
 | Group identity | the first column of `effects` (FE, FEIV, RE), the third and later columns of `effects` (FE, FEIV), `cluster` | Integers, floats, `String`, `Categorical`, `Enum`, `Boolean`, `Date`, `Datetime` (no time zone) |
@@ -75,7 +76,7 @@ Numeric values are converted to 64-bit floating point before the estimation. Flo
 
 The conversion is silent. If the exact value matters, check the range of your data before estimating.
 
-The magnitude of a numeric column is limited as well. The largest absolute value of each column used in estimation (`y`, `x`, weights and instruments) must be between `1e-70` and `1e70`, except that a column of zeros is not rejected here. Outside that range the squares that the standard errors need would overflow or underflow, so the column is rejected with `COLUMN_MAGNITUDE_OUT_OF_RANGE` instead. Change the unit of the column, for example from yen to million yen. The `new_data` of `predict()` is not limited this way.
+The magnitude of a numeric column is limited as well. The largest absolute value of each column used in estimation (`y`, `x`, `x_select`, weights and instruments) must be between `1e-70` and `1e70`, except that a column of zeros is not rejected here. In Heckman, only the selected rows of `y` and `x` count. Outside that range the squares that the standard errors need would overflow or underflow, so the column is rejected with `COLUMN_MAGNITUDE_OUT_OF_RANGE` instead. Change the unit of the column, for example from yen to million yen. The `new_data` of `predict()` is not limited this way.
 
 Group identity and time period columns are compared by their text form, so only equality matters for a group identity. A time period also has an order, which comes from the values of the column rather than from the text (see the next section). Floats are accepted but must be finite: a NaN or an infinite value in a float column of any of these roles is an error, as it is for numeric values. Because the comparison is on the text form, `0.0` and `-0.0` are different groups. If such values can occur in a float key, convert the column to an integer or a string first.
 
@@ -113,8 +114,8 @@ Arguments that name columns must have the expected Python type. A mistake in the
 | Argument | Type |
 |---|---|
 | `data`, `new_data` | `polars.DataFrame` |
-| `y`, `weight` | `str` |
-| `x`, `x_exog`, `x_endog`, `instruments`, `effects` | `list` of `str` (not a `str`, a tuple, or a `polars.Series`) |
+| `y`, `weight`, `selected` | `str` |
+| `x`, `x_exog`, `x_endog`, `instruments`, `effects`, `x_select` | `list` of `str` (not a `str`, a tuple, or a `polars.Series`) |
 | `options` | The options class of the method (for example `OLSOptions`), or omitted |
 | `cluster`, `hac_time`, `dk_time` (fields of the options) | `str`, or `None` |
 
@@ -125,7 +126,7 @@ OLS(df, y="y", x="x1").fit()
 OLS(df, y="y", x=["x1"]).fit()  # correct
 ```
 
-Numeric options are checked the same way, both when the options object is created and when an attribute is assigned. An integer option (`max_iter`, `gmm_max_iter`, `base_category`) must be an `int` (or `None` where that is a default), and a real-valued option (`confidence_level`, `tol`, `gmm_tol`, `kappa`, `fuller_alpha`, `lower`, `upper`, `hac_bandwidth`, `dk_bandwidth`) must be an `int` or a `float`. A `bool`, a string, or `None` where a number is required raises `TypeError`: `OLSOptions(hac_bandwidth=True)` is an error, not a bandwidth of 1. Whether the value is acceptable (a range, NaN, a very large integer, or a fractional `hac_bandwidth` or `dk_bandwidth` with the Bartlett or Parzen kernel) is checked at `fit()` and raises `ValidationError`. The iteration limits are `max_iter` (Logit, Probit, Tobit, MultinomialLogit, OrderedLogit, OrderedProbit), which must be between 1 and 10,000, and `gmm_max_iter` (IV), which must be between 3 and 10,000: a larger value is rejected, because a problem that does not converge would run for an unbounded time and cannot be interrupted.
+Numeric options are checked the same way, both when the options object is created and when an attribute is assigned. An integer option (`max_iter`, `gmm_max_iter`, `base_category`) must be an `int` (or `None` where that is a default), and a real-valued option (`confidence_level`, `tol`, `gmm_tol`, `kappa`, `fuller_alpha`, `lower`, `upper`, `hac_bandwidth`, `dk_bandwidth`) must be an `int` or a `float`. A `bool`, a string, or `None` where a number is required raises `TypeError`: `OLSOptions(hac_bandwidth=True)` is an error, not a bandwidth of 1. Whether the value is acceptable (a range, NaN, a very large integer, or a fractional `hac_bandwidth` or `dk_bandwidth` with the Bartlett or Parzen kernel) is checked at `fit()` and raises `ValidationError`. The iteration limits are `max_iter` (Logit, Probit, Tobit, MultinomialLogit, OrderedLogit, OrderedProbit, Heckman), which must be between 1 and 10,000, and `gmm_max_iter` (IV), which must be between 3 and 10,000: a larger value is rejected, because a problem that does not converge would run for an unbounded time and cannot be interrupted.
 
 A flag option (`include_intercept`, `raise_on_non_convergence`, `windmeijer`) must be a `bool` or a NumPy boolean, again both when the options object is created and when an attribute is assigned. Other values that Python treats as true or false, such as `1`, `0` or a string, raise `TypeError`. `raise_on_non_convergence` of `IVOptions` and `FEIVOptions` also accepts `None`, its default.
 

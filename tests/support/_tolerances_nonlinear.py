@@ -228,6 +228,40 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     "probit_api": {
         "rtol_predict_closed_form": 1e-9,
     },
+    # Heckman の`_api.py`。
+    # rtol_identity: 本実装内の恒等式（`rho * sigma`、`hc1`の補正係数、限界効果の共分散の対角と
+    #   標準誤差）。丸め誤差だけなので下限の1e-12を置く。
+    # rtol_predict_closed_form: `predict()`を、公開している係数から`scipy.stats.norm`で
+    #   組んだ値と比べる。実測の最大相対差は8.4e-15で、基本方針の1e-8を使う。
+    # min_rel_cluster: クラスター列を変えたときの、アウトカム式の標準誤差の相対差の下限。
+    "heckman_api": {
+        "rtol_identity": 1e-12,
+        "rtol_predict_closed_form": 1e-8,
+        "min_rel_cluster": 1e-3,
+    },
+    # Heckman の主リファレンス R `sampleSelection`（`_reference.py`）。`sampleSelection`の
+    # two-step は内部の Probit に収束条件を渡せず、既定の条件で止まる（`glm`を`epsilon=1e-15`で
+    # 解いた値との差が mroz で`1e-8`）。実測の最大相対差は係数`1.0e-8`・分散共分散行列`1.4e-8`・
+    # 予測値`1.5e-8`で、約7倍のマージンを置く。
+    "heckman_reference": {
+        "rtol": 1e-7,
+    },
+    # Heckman の独立な R の計算と`momentfit`（`_crosscheck.py`）。独立な計算は基本方針の`1e-8`
+    # （実測の最大: 係数`4e-12`・標準誤差`2e-9`・分散共分散行列`4e-9`）。
+    # rtol_conf_int: 係数の区間の端点が0に近いと相対誤差が大きくなる（実測の最大は mroz の
+    #   クラスターの`expersq`で`2.1e-7`、約10倍）。限界効果の区間は標準誤差を尺度にした下限を置く。
+    # rtol_p_value: 裾のp値は統計量の誤差が`z²`倍になる（実測`5e-8`、約20倍）。
+    # rtol_default_tol: 既定の`tol`（1段目が`7e-9`ずれて止まる）での`solver`ごとの照合。
+    # rtol_momentfit*: `momentfit`は微分と推定が数値計算。実測の最大は係数`4e-8`・
+    #   標準誤差`1.3e-7`・分散共分散行列`2.6e-7`で、約10倍のマージンを置く。
+    "heckman_crosscheck": {
+        "rtol": 1e-8,
+        "rtol_conf_int": 2e-6,
+        "rtol_p_value": 1e-6,
+        "rtol_default_tol": 1e-7,
+        "rtol_momentfit_params": 4e-7,
+        "rtol_momentfit": 2e-6,
+    },
     # OrderedLogit の主リファレンス statsmodels `OrderedModel`（newton、tol=1e-14）。
     # statsmodels は Hessian もスコアも数値微分なので、区分ごとに実測から決める
     # （区分は`tests/support/_ordered_choice_checks.py`のモジュール docstring）。

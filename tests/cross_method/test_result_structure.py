@@ -29,6 +29,8 @@ from econometricsmodels import (
     RE,
     WLS,
     FEIVOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -408,3 +410,56 @@ def test_multinomial_results_are_nested_by_category_then_name(options, names):
         ]
     assert res.n_obs == df.height
     assert res.dep_var_name == "yo"
+
+
+# ── Heckman（係数は方程式と係数名の入れ子） ────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("options", "constant"),
+    [({}, ["const"]), ({"include_intercept": False}, [])],
+    ids=["default", "no_intercept"],
+)
+def test_heckman_results_are_nested_by_equation_then_name(options, constant):
+    """外側のキーは`outcome`・`selection`・`auxiliary`、内側は`param_names`。`params_table()`は同じ順の
+    行で、`param_name`の直後に`equation`がある。"""
+    df = make_frame()
+    res = Heckman(
+        df, "ys", _X, "s", ["x1", "z"], options=HeckmanOptions(**options)
+    ).fit()
+
+    names = {
+        "outcome": [*constant, "x1", "x2"],
+        "selection": [*constant, "x1", "z"],
+        "auxiliary": ["inverse_mills_ratio"],
+    }
+    assert res.param_names == names
+    assert res.n_obs == df.height
+    assert res.n_selected == df["s"].sum()
+    assert res.dep_var_name == "ys"
+    assert res.selected_name == "s"
+    for field in ("params", "std_errors", "test_stats", "p_values"):
+        nested = getattr(res, field)
+        assert list(nested) == list(names), field
+        for equation, block in nested.items():
+            assert list(block) == names[equation], field
+    assert list(res.conf_int) == list(names)
+    for equation, block in res.conf_int.items():
+        assert list(block) == names[equation]
+        assert all(lower < upper for lower, upper in block.values())
+
+    table = res.params_table()
+    assert [(row["equation"], row["param_name"]) for row in table] == [
+        (equation, name) for equation, block in names.items() for name in block
+    ]
+    for row in table:
+        equation, name = row["equation"], row["param_name"]
+        assert list(row)[:2] == ["param_name", "equation"]
+        assert set(row) == _ROW_KEYS | {"equation"}
+        assert row["param"] == res.params[equation][name]
+        assert row["std_error"] == res.std_errors[equation][name]
+        assert row["test_stat"] == res.test_stats[equation][name]
+        assert row["p_value"] == res.p_values[equation][name]
+        assert (row["conf_lower"], row["conf_upper"]) == res.conf_int[
+            equation
+        ][name]

@@ -1,6 +1,6 @@
 # engine/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/順序モデル/多項ロジット/Heckman）
 
-このファイルは `engine/src/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。設計の背景・数式・実測は `docs/spec/nonlinear-common.md`（最適化・収束・標準化・メモリ）/ `docs/spec/logit-spec.md`（分離検出）/ `docs/spec/probit-spec.md` / `docs/spec/tobit-spec.md` / `docs/spec/orthogonal-coordinates.md`（順序モデルは`docs/spec/nonlinear-common.md`11章と`ordered-logit-spec.md`・`ordered-probit-spec.md`）が正本。ソルバー・Tobitだけに関わる罠はサブディレクトリの`CLAUDE.md`に、分離検出の罠は`.claude/rules/engine-separation.md`に分けてある（下の「サブディレクトリのノート」）。
+このファイルは `engine/src/nonlinear/` 配下のファイルを読み書きするときだけ自動ロードされる。設計の背景・数式・実測は `docs/spec/nonlinear-common.md`（最適化・収束・標準化・メモリ）/ `docs/spec/logit-spec.md`（分離検出）/ `docs/spec/probit-spec.md` / `docs/spec/tobit-spec.md` / `docs/spec/orthogonal-coordinates.md`（順序モデルは`docs/spec/nonlinear-common.md`11章と`ordered-logit-spec.md`・`ordered-probit-spec.md`、Heckmanは`docs/spec/heckman-spec.md`）が正本。ソルバー・Tobitだけに関わる罠はサブディレクトリの`CLAUDE.md`に、分離検出の罠は`.claude/rules/engine-separation.md`に分けてある（下の「サブディレクトリのノート」）。
 
 ## ファイル構成
 

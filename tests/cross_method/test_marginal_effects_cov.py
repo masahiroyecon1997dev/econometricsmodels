@@ -28,6 +28,8 @@ from _helpers import CASE_SPELLINGS
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     ErrorCode,
+    Heckman,
+    HeckmanOptions,
     Logit,
     LogitOptions,
     MultinomialLogit,
@@ -87,6 +89,21 @@ def _multinomial_logit(df, **options):
     ).fit()
 
 
+HECKMAN_X_SELECT = ["x1", "z1"]
+HECKMAN_TARGETS = ("expected_latent", "expected_selected", "prob_selected")
+
+
+def _heckman(df, **options):
+    return Heckman(
+        df,
+        y="ys",
+        x=X,
+        selected="s",
+        x_select=HECKMAN_X_SELECT,
+        options=HeckmanOptions(**options),
+    ).fit()
+
+
 BINARY_FITS = {"logit": _logit, "probit": _probit}
 NON_ORDERED_FITS = {**BINARY_FITS, "tobit": _tobit}
 ORDERED_FITS = {
@@ -95,7 +112,7 @@ ORDERED_FITS = {
 }
 # 行が（変数, カテゴリ）の手法。
 CATEGORY_FITS = {**ORDERED_FITS, "multinomial-logit": _multinomial_logit}
-ALL_FITS = {**NON_ORDERED_FITS, **CATEGORY_FITS}
+ALL_FITS = {**NON_ORDERED_FITS, **CATEGORY_FITS, "heckman": _heckman}
 
 
 def _fit_options(cov_type, **extra):
@@ -306,6 +323,101 @@ def test_tobit_marginal_effects_cov_matches_numerical_delta_method(
     _assert_matches_numeric(res, effects, cov, at=at, target=target)
 
 
+def _heckman_numeric_cov(res, df, *, at, target, intercept):
+    """Heckmanの限界効果を係数`(β, γ, β_λ)`の式として組み、数値微分で`J Σ Jᵀ`を作る。
+
+    逆ミルズ比`λ = φ(η)/Φ(η)`と`δ = λ(λ+η)`をscipyの分布から組み直し、エンジンのヤコビアンは
+    使わない。`(行の変数名, 効果, 共分散)`を返す。
+    """
+    x_names = res.param_names["outcome"]
+    z_names = res.param_names["selection"]
+    flat = [
+        (equation, name)
+        for equation, names in res.param_names.items()
+        for name in names
+    ]
+    theta = np.array([res.params[e][n] for e, n in flat])
+    cov_theta = np.array(
+        [[res.cov_params[a][i][b][j] for b, j in flat] for a, i in flat]
+    )
+    design = np.column_stack(
+        [np.ones(df.height)] * intercept
+        + [df[name].to_numpy() for name in HECKMAN_X_SELECT]
+    )
+    if at != "overall":
+        reducer = np.mean if at == "mean" else np.median
+        design = reducer(design, axis=0, keepdims=True)
+    x_variables = [n for n in x_names if n != "const"]
+    z_variables = [n for n in z_names if n != "const"]
+    variables = {
+        "expected_latent": x_variables,
+        "prob_selected": z_variables,
+        "expected_selected": x_variables
+        + [n for n in z_variables if n not in x_variables],
+    }[target]
+
+    def effects(t):
+        beta = dict(zip(x_names, t[: len(x_names)], strict=True))
+        gamma = t[len(x_names) : -1]
+        mills = t[-1]
+        eta = design @ gamma
+        gamma = dict(zip(z_names, gamma, strict=True))
+        if target == "prob_selected":
+            w = np.mean(norm.pdf(eta))
+            return np.array([w * gamma[v] for v in variables])
+        if target == "expected_latent":
+            return np.array([beta[v] for v in variables])
+        ratio = norm.pdf(eta) / norm.cdf(eta)
+        w = np.mean(ratio * (ratio + eta))
+        return np.array(
+            [
+                beta.get(v, 0.0) - mills * w * gamma.get(v, 0.0)
+                for v in variables
+            ]
+        )
+
+    step = 1e-6
+    jac = np.empty((len(variables), len(theta)))
+    for m in range(len(theta)):
+        up, down = theta.copy(), theta.copy()
+        up[m] += step
+        down[m] -= step
+        jac[:, m] = (effects(up) - effects(down)) / (2.0 * step)
+    return variables, effects(theta), jac @ cov_theta @ jac.T
+
+
+@pytest.mark.parametrize("target", HECKMAN_TARGETS)
+@pytest.mark.parametrize("at", AT_VALUES)
+@pytest.mark.parametrize("intercept", [True, False])
+@pytest.mark.parametrize("cov_type", ("classical", "hc1"))
+def test_heckman_marginal_effects_cov_matches_numerical_delta_method(
+    cov_type, intercept, at, target, panel_df
+):
+    res = _heckman(panel_df, cov_type=cov_type, include_intercept=intercept)
+    variables, effects, expected = _heckman_numeric_cov(
+        res, panel_df, at=at, target=target, intercept=intercept
+    )
+    rows = res.marginal_effects(at=at, target=target)
+    assert_dict_close(
+        dict(zip(variables, effects, strict=True)),
+        {row["param_name"]: row["effect"] for row in rows},
+        "effect",
+        rtol=_TOL["rtol_numerical_delta_method"],
+        atol=0.0,
+    )
+    cov = res.marginal_effects_cov(at=at, target=target)
+    assert list(cov) == variables
+    for i, a in enumerate(variables):
+        for j, b in enumerate(variables):
+            assert_close(
+                cov[a][b],
+                float(expected[i, j]),
+                f"marginal_effects_cov/{a}/{b}",
+                rtol=_TOL["rtol_numerical_delta_method"],
+                atol=0.0,
+            )
+
+
 # ── ライブ statsmodels との照合（Logit・Probit） ──────────────────────
 
 
@@ -406,6 +518,28 @@ def test_marginal_effects_cov_unknown_at_raises(fit, panel_df):
         allowed=msgs.ALLOWED_MARGINAL_EFFECTS_AT,
     ):
         res.marginal_effects_cov(at="bogus")
+
+
+@pytest.mark.parametrize("spelling", list(CASE_SPELLINGS))
+@pytest.mark.parametrize("target", HECKMAN_TARGETS)
+def test_heckman_marginal_effects_cov_target_is_case_insensitive(
+    target, spelling, panel_df
+):
+    res = _heckman(panel_df)
+    assert_argument_case_insensitive(
+        lambda label: res.marginal_effects_cov(target=label), target, spelling
+    )
+
+
+@pytest.mark.parametrize("target", HECKMAN_TARGETS)
+def test_heckman_marginal_effects_cov_survives_a_pickle_round_trip(
+    target, panel_df
+):
+    res = _heckman(panel_df)
+    restored = pickle.loads(pickle.dumps(res))
+    assert restored.marginal_effects_cov(
+        target=target
+    ) == res.marginal_effects_cov(target=target)
 
 
 def test_marginal_effects_cov_unknown_target_raises(panel_df):

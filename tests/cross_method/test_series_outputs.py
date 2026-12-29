@@ -16,6 +16,7 @@ from econometricsmodels import (
     OLS,
     RE,
     WLS,
+    Heckman,
     Logit,
     MultinomialLogit,
     OrderedLogit,
@@ -60,6 +61,10 @@ PREDICTIONS = {
     "Tobit": (
         lambda d: Tobit(d, "yc", X).fit(),
         "predicted_expected_observed",
+    ),
+    "Heckman": (
+        lambda d: Heckman(d, "ys", X, "s", ["x1", "z"]).fit(),
+        "predicted_expected_latent",
     ),
 }
 
@@ -127,5 +132,12 @@ def test_tobit_predict_name_follows_target(frame):
         "prob_uncensored",
         "expected_uncensored",
     ]:
+        assert res.predict(target=target).name == f"predicted_{target}"
+        assert res.augment(target=target).columns[-1] == f"predicted_{target}"
+
+
+def test_heckman_predict_name_follows_target(frame):
+    res = Heckman(frame, "ys", X, "s", ["x1", "z"]).fit()
+    for target in ["expected_selected", "prob_selected"]:
         assert res.predict(target=target).name == f"predicted_{target}"
         assert res.augment(target=target).columns[-1] == f"predicted_{target}"

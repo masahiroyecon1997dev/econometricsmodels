@@ -37,6 +37,8 @@ from econometricsmodels import (
     ErrorCode,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -771,6 +773,46 @@ def test_restored_multinomial_result_keeps_every_method(
         assert restored.marginal_effects(
             at=at, confidence_level=0.9
         ) == result.marginal_effects(at=at, confidence_level=0.9)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [{}, {"include_intercept": False}, {"cov_type": "hc1"}],
+    ids=["classical", "no_intercept", "hc1"],
+)
+def test_restored_heckman_result_keeps_every_method(
+    options: dict[str, object],
+) -> None:
+    """方程式ごとの入れ子の結果、`target`ごとの予測と限界効果、的中表が往復後も同じ値を返す。"""
+    frame = _heckman_frame()
+    result = Heckman(
+        frame,
+        "yh",
+        ["x1", "x2"],
+        "s",
+        ["x1", "z"],
+        options=HeckmanOptions(**options),
+    ).fit()
+    restored = pickle.loads(pickle.dumps(result))
+    assert repr(restored) == repr(result)
+    assert _result_properties(restored) == _result_properties(result)
+    assert restored.params_table() == result.params_table()
+    assert restored.pred_table() == result.pred_table()
+    new_data = _frame().select("z", "x2", "x1").head(5)
+    for target in ["expected_latent", "expected_selected", "prob_selected"]:
+        assert restored.predict(target=target).equals(
+            result.predict(target=target)
+        )
+        assert restored.predict(new_data=new_data, target=target).equals(
+            result.predict(new_data=new_data, target=target)
+        )
+        assert restored.augment(target=target).equals(
+            result.augment(target=target)
+        )
+        for at in MARGEFF_AT:
+            assert restored.marginal_effects(
+                at=at, target=target
+            ) == result.marginal_effects(at=at, target=target)
 
 
 @pytest.mark.parametrize(

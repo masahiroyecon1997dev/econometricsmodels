@@ -15,6 +15,7 @@ import pytest
 from econometricsmodels import (
     FEIVOptions,
     FEOptions,
+    HeckmanOptions,
     IVOptions,
     LogitOptions,
     MultinomialLogitOptions,
@@ -55,6 +56,7 @@ NON_DEFAULT_KWARGS: dict[type, dict[str, Any]] = {
     LogitOptions: _COMMON_MLE,
     ProbitOptions: _COMMON_MLE,
     TobitOptions: {**_COMMON_MLE, "lower": -1.5, "upper": 2.5},
+    HeckmanOptions: {**_COMMON_MLE, "estimator": "TWO_STEP"},
     MultinomialLogitOptions: {**_COMMON_MLE, "base_category": 2},
     OrderedLogitOptions: {
         k: v for k, v in _COMMON_MLE.items() if k != "include_intercept"

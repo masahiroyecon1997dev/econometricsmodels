@@ -28,6 +28,7 @@ from .error_codes import ErrorCode
 from .iv.iv import IV, IVOptions, IVResults
 from .linear.ols import OLS, OLSOptions, OLSResults
 from .linear.wls import WLS, WLSOptions, WLSResults
+from .nonlinear.heckman import Heckman, HeckmanOptions, HeckmanResults
 from .nonlinear.logit import Logit, LogitOptions, LogitResults
 from .nonlinear.multinomial_logit import (
     MultinomialLogit,
@@ -72,6 +73,9 @@ __all__ = [
     "FEIVResults",
     "FEOptions",
     "FEResults",
+    "Heckman",
+    "HeckmanOptions",
+    "HeckmanResults",
     "IVOptions",
     "IVResults",
     "JarqueBeraTestResult",

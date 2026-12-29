@@ -20,6 +20,8 @@ from econometricsmodels import (
     ErrorCode,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -245,6 +247,35 @@ def test_probit_and_tobit_at_and_augment_target_keep_the_case_given(
         ErrorCode.OPTION_UNKNOWN_VALUE, option="at", value="Average"
     ):
         tobit.marginal_effects(at="Average")
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [("estimator", "Mle"), ("cov_type", "HC3"), ("solver", "Adam")],
+)
+def test_heckman_options_keep_the_case_given(
+    frame: pl.DataFrame, option: str, value: str
+) -> None:
+    options = HeckmanOptions(**{option: value})
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option=option, value=value
+    ):
+        Heckman(frame, "ys", ["x1"], "s", ["x1", "z"], options=options).fit()
+
+
+def test_heckman_at_and_target_keep_the_case_given(
+    frame: pl.DataFrame,
+) -> None:
+    result = Heckman(frame, "ys", ["x1"], "s", ["x1", "z"]).fit()
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE, option="at", value="Average"
+    ):
+        result.marginal_effects(at="Average")
+    for call in (result.predict, result.augment, result.marginal_effects):
+        with raises_error(
+            ErrorCode.OPTION_UNKNOWN_VALUE, option="target", value="Latent"
+        ):
+            call(target="Latent")
 
 
 def test_multinomial_cov_type_and_solver_keep_the_case_given(

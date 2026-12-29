@@ -14,6 +14,7 @@
    `dk_time`のロール → `"const"`などの名前の衝突
    （FE/REの`effects`の列数の検査は、これより前に行われる）
 5. `y`・`x`などモデルの列（存在・dtype・欠損値）。順序は`y` → `x` → `effects`
+   （Heckmanは`y` → `x` → `selected` → `x_select`）
 6. オプションの列（`cluster`・`hac_time`・`dk_time`・GMMの重み行列の列）
 7. エンジンの検査。設定値 → データの大きさに依る検査の順:
    `confidence_level` → `max_iter` → `tol` → `gmm_max_iter` → `gmm_tol` →
@@ -57,6 +58,8 @@ from econometricsmodels import (
     ErrorCode,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -168,6 +171,17 @@ _MULTINOMIAL_FAULTS = (
     "gap_in_categories",
     "base_category_not_in_outcome",
     "constant_ordered_y",
+)
+# Heckmanは非線形モデルの故障に、`estimator`と、選択式の引数（`selected`・`x_select`）の故障が加わる。
+_HECKMAN_FAULTS = (
+    *_NONLINEAR_FAULTS,
+    "unknown_estimator",
+    "empty_x_select",
+    "duplicate_x_select",
+    "missing_selected",
+    "missing_x_select",
+    "no_exclusion_restriction",
+    "non_binary_selection",
 )
 _IV_FAULTS = (
     "uint128_y",
@@ -306,6 +320,12 @@ METHODS = [
         _simple(Tobit, TobitOptions),
         {"y": "yc", "x": _X},
         (*_NONLINEAR_FAULTS, "sigma_in_x", "bad_censoring_bounds"),
+    ),
+    Method(
+        "heckman",
+        _simple(Heckman, HeckmanOptions),
+        {"y": "ys", "x": _X, "selected": "s", "x_select": ["x1", "z"]},
+        _HECKMAN_FAULTS,
     ),
     Method(
         "multinomial_logit",
@@ -760,6 +780,18 @@ FAULTS = {
             params=lambda m: {"argument": _arg_role(m)},
         ),
         Fault(
+            "empty_x_select",
+            (4, 1),
+            code=ErrorCode.ROLE_EMPTY,
+            params={"argument": "x_select"},
+        ),
+        Fault(
+            "duplicate_x_select",
+            (4, 3),
+            code=ErrorCode.ROLE_DUPLICATE_COLUMN,
+            params={"column": "x1", "argument": "x_select"},
+        ),
+        Fault(
             "weight_is_y",
             (4, 2),
             code=ErrorCode.ROLE_COLUMN_OVERLAP,
@@ -856,6 +888,15 @@ FAULTS = {
             argument="effects",
         ),
         Fault(
+            "missing_selected", (5, 2), column="no_such_s", argument="selected"
+        ),
+        Fault(
+            "missing_x_select",
+            (5, 3),
+            column="no_such_z",
+            argument="x_select",
+        ),
+        Fault(
             "missing_cluster_column",
             (6, 0),
             column="no_such_cluster",
@@ -917,6 +958,18 @@ FAULTS = {
                 "argument": "y",
                 "data_argument": "data",
             },
+        ),
+        Fault(
+            "no_exclusion_restriction",
+            (7, 5),
+            code=ErrorCode.EXCLUSION_RESTRICTION_MISSING,
+            params={"argument": "x_select", "other_argument": "x"},
+        ),
+        Fault(
+            "non_binary_selection",
+            (7, 6),
+            code=ErrorCode.OUTCOME_NOT_BINARY,
+            params={"column": "s_two", "value": 2.0},
         ),
         Fault(
             "non_integer_y",
@@ -1180,6 +1233,21 @@ def changes(method: Method, fault_id: str) -> Changes:
             if "x_endog" in method.base_args:
                 return {"x_endog": []}, {}
             return {x_role: []}, {}
+        case "empty_x_select":
+            return {"x_select": []}, {}
+        case "duplicate_x_select":
+            return {"x_select": ["x1", "x1", "z"]}, {}
+        case "missing_selected":
+            return {"selected": "no_such_s"}, {}
+        case "missing_x_select":
+            return {
+                "x_select": [*method.base_args["x_select"], "no_such_z"]
+            }, {}
+        case "no_exclusion_restriction":
+            return {"x_select": ["x1"]}, {}
+        case "non_binary_selection":
+            # `s`の選択された1行だけを2にした列（欠損の検査には掛からない）。
+            return {"selected": "s_two"}, {}
         case "weight_is_y":
             return {"weight": method.base_args["y"]}, {}
         case "sigma_in_x":
@@ -1387,6 +1455,10 @@ SAME_RANK_ORDER: dict[str, tuple[tuple[str, ...], ...]] = {
         ("uint128_x", "missing_x", "missing_weight"),
     ),
     "tobit": (("const_in_x", "sigma_in_x"),),
+    "heckman": (
+        ("empty_x", "empty_x_select"),
+        ("duplicate_x", "duplicate_x_select"),
+    ),
     "iv": (
         (*_UNUSED_K_CLASS, *_UNUSED_GMM_ITER, *_UNUSED_HAC),
         *_IV_ROLE_ORDER,
@@ -1517,6 +1589,13 @@ def df() -> pl.DataFrame:
     u128 = pl.Series("u128", range(frame.height), dtype=pl.Int64).cast(
         pl.UInt128
     )
+    # Heckmanは指示が定数かを観測数より先に調べるので、先頭の2行（観測数の不足の確認に使う）の
+    # 一方を非選択にする。
+    unselected = pl.int_range(pl.len()) == 1
+    frame = frame.with_columns(
+        s=pl.col("s") & ~unselected,
+        ys=pl.when(~unselected).then(pl.col("ys")),
+    )
     # 順序モデルの`y`の故障の列（4行目だけ整数でない・コード4を欠く・定数）と、
     # 閾値の名前`"1|2"`と同名の列・定数の列。
     row = pl.int_range(pl.len())
@@ -1525,6 +1604,10 @@ def df() -> pl.DataFrame:
         yo_gap=pl.when(pl.col("yo") == 4).then(5).otherwise(pl.col("yo")),
         yo_const=pl.lit(2),
         one=pl.lit(1.0),
+        # Heckmanの指示の故障の列（選択された最初の行だけ2）。
+        s_two=pl.when(row == frame["s"].arg_max())
+        .then(2)
+        .otherwise(pl.col("s").cast(pl.Int64)),
     ).with_columns((pl.col("x1") * 0.5 + pl.col("x2")).alias("1|2"))
     return ordered.with_columns(u128, u128.alias("u128_x"))
 
@@ -1635,6 +1718,7 @@ _TOO_FEW_ROWS_CODE = {
     "logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "tobit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "heckman": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "multinomial_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "ordered_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "ordered_probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,

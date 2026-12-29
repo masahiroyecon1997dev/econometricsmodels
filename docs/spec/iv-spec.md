@@ -803,7 +803,7 @@ error.rs`）:
   `ssr`などの絶対尺度に依る内部量と、WLSと同じ`log_likelihood`のヤコビアン補正だけが尺度に依るが、IVの公開値には出ない。
 - **`first_stage()`は重みありなら`WLSResults`**: 第一段階は同じ重みのWLS回帰。`weighted_fit_from_scaled`（`linear/wls/statistics.rs`）が
   元の尺度の当てはめ値・残差と、重み付きの`R²`・対数尤度・AIC・BICをスケール後の推定量から得て、`engine_pybind`が`WLSResult`にする
-  （`FirstStageResult`が`OLSResult`か`WLSResult`を持つ。`WLSResult.source_data`は`OLSResult`と同じく`Option`で、第一段階は`None`）。
+  （`FirstStageResult`が`OLSResult`か`WLSResult`を持つ。`WLSResult.source_data`は`OLSResult`と同じく`Option`で、第一段階の結果は構築時だけ`None`。`fit`が`retain_source`で`IVResult`と同じDataFrameへの参照を付ける）。
   型ヒントは`dict[str, OLSResults | WLSResults]`で、共通基底クラスは作らない（結果の型をまたぐ共通性は別に決める）。
 - **検証**: `weight`は有限・厳密に正（`WEIGHT_NOT_POSITIVE`・NaNは`COLUMN_NON_FINITE`）、`y`と同じ列は`ROLE_COLUMN_OVERLAP`、`x_exog`・`x_endog`・
   `instruments`に含めるのは可。`estimator="gmm"`と併用すると`OPTION_UNUSED`（`check_iv_options`。GMMの`gmm_weight_type`の重み行列とは別物）。

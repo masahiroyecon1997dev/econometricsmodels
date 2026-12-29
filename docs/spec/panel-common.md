@@ -261,7 +261,7 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
 - **`fixed_effects()`の遅延計算**: `FEResult`は`LazyFixedEffects`（`FeEstimator`を`Arc`で持ち、初回の`fixed_effects()`か
   pickleのときに計算して`OnceLock`に保持する）を持つ。エンティティ数に比例する辞書を使わない利用者に作らせないため。
   pickleから復元した結果は計算済みの固定効果だけを持つ。`Arc`で共有するので`FEResult`は`Clone`できる（FEIVの`first_stage()`が
-  複製を返す）。`fit`の末尾で推定量を`LazyFixedEffects::new`へムーブするので、他のフィールドはそれより前に借用で計算する。
+  複製を返す）。`fit`は推定量を`Arc`に包んで`LazyFixedEffects::new`に複製を渡し、他のフィールドも同じ`Arc`から読む。
   返す形は1-way・2-wayとも`{列名: {水準: 効果}}`の入れ子の`dict`（2.1節）。
 - **`x=[]`は`validate_role_non_empty`で拒否する。例外はREの`null_model=True`だけ**（engineのFEはk=0を
   受理する）。FEの固定効果のみのモデルは説明変数のない別の操作になるので受け付けない。REの分散成分のみの

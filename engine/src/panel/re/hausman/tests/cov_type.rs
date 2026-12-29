@@ -209,14 +209,18 @@ fn re_estimator_fit_hausman_dk_uses_the_kernel() {
         re.hausman_statistic().unwrap()
     };
     let bartlett = statistic(HacKernel::Bartlett, 1.0);
-    for kernel in [HacKernel::Parzen, HacKernel::QuadraticSpectral] {
+    // QSは補助回帰の傾き4本・時点数3なので、バンド幅は`1.2·3/4 = 0.9`未満だけ受ける。
+    for (kernel, bandwidth) in [
+        (HacKernel::Parzen, 1.0),
+        (HacKernel::QuadraticSpectral, 0.8),
+    ] {
         assert_eq!(statistic(kernel, 0.0), statistic(HacKernel::Bartlett, 0.0));
         assert!(
-            (statistic(kernel, 1.0) - bartlett).abs() > 1e-6,
+            (statistic(kernel, bandwidth) - bartlett).abs() > 1e-6,
             "{kernel:?}"
         );
     }
     // 非整数のバンド幅も補助回帰の共分散に渡る（QS）。
     let qs = |bandwidth| statistic(HacKernel::QuadraticSpectral, bandwidth);
-    assert!((qs(1.5) - qs(1.0)).abs() > 1e-6);
+    assert!((qs(0.8) - qs(0.5)).abs() > 1e-6);
 }

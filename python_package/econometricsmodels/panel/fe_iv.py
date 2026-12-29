@@ -744,7 +744,11 @@ class FEIVResults:
         regressors and the first-stage residuals, there are too few
         observations, or the covariance of the first-stage residuals'
         coefficients is numerically singular) — this does not affect
-        the validity of the other results.
+        the validity of the other results. It is also `None` with
+        `dk_kernel="qs"` when `1.2 * T / dk_bandwidth` (`T` periods)
+        does not exceed the number of slope coefficients of the
+        augmented regression (the regressors and one residual per
+        endogenous variable).
         """
         return self._raw.wu_hausman_statistic
 
@@ -904,7 +908,9 @@ class FEIVResults:
                 scores is singular. With `cov_type="dk"` this also
                 happens when the number of `dk_time` periods is at most
                 `len(instruments) - len(x_endog) + 1`: neither statistic
-                is defined then.
+                is defined then. The same applies with `dk_kernel="qs"`
+                when `1.2 * T / dk_bandwidth` does not exceed that number
+                (`T` periods).
         """
         return kleibergen_paap_result(self._raw.kleibergen_paap())
 
@@ -944,7 +950,9 @@ class FEIVResults:
                 for example because the covariance of the scores is
                 singular (too few clusters or observations, or, with
                 `cov_type="dk"`, a number of `dk_time` periods that is at
-                most `len(instruments) - len(x_endog) + 1`).
+                most `len(instruments) - len(x_endog) + 1`, or, with
+                `dk_kernel="qs"`, `1.2 * T / dk_bandwidth` not larger
+                than `len(instruments)` for `T` periods).
         """
         return effective_f_result(self._raw.effective_f(alpha))
 

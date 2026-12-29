@@ -59,7 +59,18 @@ The moment conditions are \(E[z_i \varepsilon_i] = 0\). For a weight matrix \(W\
 | `"cluster"` | \(\sum_g \big(\sum_{i\in g} z_i\hat\varepsilon_i\big)\big(\sum_{i\in g} z_i\hat\varepsilon_i\big)'\), over the \(G\) groups of the column named in `cluster` |
 | `"hac"` | The [OLS HAC estimator](ols.md#hac-kernel-hac) applied to \(z_i\hat\varepsilon_i\), with the kernel `hac_kernel` and the bandwidth `hac_bandwidth` |
 
-With `"qs"`, also keep `hac_bandwidth` small relative to \(n/l\), where \(l\) is the number of instruments including the exogenous regressors. When \(1.2\,n/L\) is close to or below \(l\), the weight matrix \(S\) is close to singular and GMM standard errors can be many times too small, without any error. This can happen with the default bandwidth too when \(l\) is large relative to \(n\).
+With `"qs"`, `hac_bandwidth` is limited by the number of dimensions of the matrix that uses the kernel (see [OLS](ols.md#hac-kernel-hac)): \(1.2\,n/L\) has to exceed that number. Here \(l\) is the number of instruments including the exogenous regressors and the constant, \(k\) the number of coefficients of the structural equation, and \(m\) and \(k_2\) the numbers of excluded instruments and endogenous variables.
+
+| Result | \(1.2\,n/L\) has to exceed | Otherwise |
+|---|---|---|
+| Covariance of the structural equation | the number of slope coefficients | `fit()` raises `HAC_QS_BANDWIDTH_TOO_LARGE` |
+| GMM weight matrix (`gmm_weight_type="hac"`) | \(l\) | `fit()` raises `HAC_QS_BANDWIDTH_TOO_LARGE` |
+| Overall F test of a first stage | the number of its slope coefficients | that test is `None` |
+| Overidentification test of 2SLS and LIML | \(l\) | `None` |
+| Wu-Hausman test | the number of slope coefficients of its augmented regression | `None` |
+| `kleibergen_paap()` | \(m - k_2 + 1\) | `ComputationError` |
+| `effective_f()` | \(m\) | `ComputationError` |
+| `c_stat()` | the number of columns of \(Z_{\mathrm{full}}\) | `ComputationError` |
 
 The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type` (except with [`windmeijer=True`](#windmeijer-correction-windmeijertrue)), but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type; its Hansen J statistic (below) is computed with \(S = \hat\sigma^2 Z'Z\), \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\), so it equals the Sargan statistic. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to \(S\).
 

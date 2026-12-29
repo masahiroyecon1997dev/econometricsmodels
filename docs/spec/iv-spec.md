@@ -33,7 +33,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
   誤用も検出できる。
 - **`fit()`冒頭の検査順**（`engine::iv::common::validate_iv_fit_inputs`。2SLS・GMM・`engine_pybind`が共有する）:
   `confidence_level`の範囲 → `gmm_type="iterated"`の`gmm_max_iter` → `gmm_tol` → 識別の順序条件 → 観測数 →
-  クラスター数 → 被説明変数の定数。設定値の検査をデータの大きさに依る検査より先に行い、OLS・Logit・Probit・Tobitと
+  クラスター数 → QSのバンド幅の上限（`cov_type=hac`。`ols-spec.md`「標準誤差」のHAC）→ 被説明変数の定数。設定値の検査をデータの大きさに依る検査より先に行い、OLS・Logit・Probit・Tobitと
   順序を揃える（`error-handling.md`5.2節）。2SLSの`confidence_level`は段階の包みが付かない（`fit()`冒頭で一度だけ検査する。第一段階の
   `OlsEstimator`に任せると、観測数などの後に段階つきで報告されることになる）。
 - **識別の順序条件**（`len(instruments) >= len(x_endog)`）を満たさない場合は`fit()`冒頭
@@ -481,6 +481,8 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   （完全フィット）、スコアの共分散が正定値でない（クラスター・観測が少なすぎる。linearmodelsは一般化逆行列と
   自由度の減少で警告つきの値を返すが、ここでは使わない）、クラスターが2未満、クラスターや時間順の長さが行数と
   違う。
+- **HAC・DKのQSは、実効ランク（約`1.2m/L`）が支える次元以下なら未定義にする**（KPは`d = q−k+1`、有効Fは除外操作変数の数、
+  C統計量は`Z_full`の列数、GMMの重み行列は`l`で`ValidationError`。`ols-spec.md`「標準誤差」のHAC）。
 - **クラスター・DKは群の数`G`（DKは時点数）が`d = q−k+1`以下なら、ランクの判定の前にLM・Wald Fとも
   未定義にする**: Wald Fのスコアは合計が0なので共分散の階数が`G−1 < d`になる。LMは`G < d`ならランク落ちし、
   `G = d`ではデータに依らない値になる（クラスターと`bandwidth = 0`のDKでは`G`）ので、p値がデータを反映しない。
@@ -592,7 +594,7 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   - **`None`になる条件**（`fit()`は失敗させない。診断1つのために必須の出力を捨てない。失敗にすると、近共線な外生変数×クラスターで
     2SLSの推定そのものが`ComputationError`になる。`tests/cross_method/test_near_collinear_exact.py`が守る）: 丁度識別、`cov_type=cluster`でクラスター数`G`が全操作変数の数`l`より少ない
     （`rank(S) ≤ G`で`S`が必ず特異。`gmm_weight_type="cluster"`は点推定に必要なので
-    `InsufficientClustersForWeightMatrix`で弾くのとは対照的）、重みの白色化・`Ĝ`の分解が
+    `InsufficientClustersForWeightMatrix`で弾くのとは対照的）、`cov_type=hac`のQSで`S`の実効ランクが`l`以下、重みの白色化・`Ĝ`の分解が
     `NearSingularMatrix`（`GmmWeight`・`GmmBread`）で失敗する（近共線な外生変数×クラスターの重みなど。
     同じ入力で`gmm_weight_type="cluster"`のGMMも失敗する）。この2種類以外の失敗は伝播する。
     `None`のとき`overid_df`も`None`。

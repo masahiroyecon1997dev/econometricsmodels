@@ -364,9 +364,12 @@ def test_dk_flag_counts_the_periods(frame):
     _assert_full_rank(_re_dk(frame, 4))
 
 
-@pytest.mark.parametrize("kernel", ["parzen", "qs"])
-def test_dk_flag_does_not_depend_on_the_kernel(kernel, frame):
-    opts = REOptions(cov_type="dk", dk_time="t3", dk_kernel=kernel)
+@pytest.mark.parametrize(("kernel", "bandwidth"), [("parzen", 1), ("qs", 0.8)])
+def test_dk_flag_does_not_depend_on_the_kernel(kernel, bandwidth, frame):
+    # QSはREのハウスマン検定の補助回帰（傾き4本）で`1.2·3/4 = 0.9`未満だけ受ける。
+    opts = REOptions(
+        cov_type="dk", dk_time="t3", dk_kernel=kernel, dk_bandwidth=bandwidth
+    )
 
     result = RE(frame, "y", X, ["entity"], options=opts).fit()
 

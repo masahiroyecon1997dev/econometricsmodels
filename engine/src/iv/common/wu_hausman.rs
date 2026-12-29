@@ -43,6 +43,8 @@ pub(crate) struct WuHausmanTest {
 /// overall F検定がその手前で弾く）。これも上記の他の理由と同じく診断統計量だけの
 /// 問題なので`None`へdegradeする。
 /// 拡張回帰の`cov_type`がHC2・HC3で、レバレッジが1の行があるとき（`UnitLeverage`）も同様。
+/// `cov_type=Hac`のQSのバンド幅が拡張回帰の傾き`q_aug`本を支えられないとき
+/// （`HacQsBandwidthTooLarge`）も、クラスター数の不足と同じく`None`にする。
 /// これらはWu-Hausman検定固有の問題であり、`params`/`std_errors`等の主要な推定
 /// 結果とは無関係に正しく計算できるため、`fit()`全体を失敗させず`None`を返す
 /// （`FirstStageFailed`/`SecondStageFailed`が`fit()`全体を失敗させる
@@ -122,6 +124,7 @@ fn is_expected_failure(err: &LeastSquaresError) -> bool {
                 CommonError::PerfectFit
                     | CommonError::InsufficientObservations { .. }
                     | CommonError::InsufficientClustersForInference { .. }
+                    | CommonError::HacQsBandwidthTooLarge { .. }
                     | CommonError::NearSingularMatrix { .. }
                     | CommonError::UnitLeverage { .. }
             )

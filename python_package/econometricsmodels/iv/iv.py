@@ -592,8 +592,9 @@ class IVResults:
         (the fit still succeeds). That always happens with
         `cov_type="cluster"` when the number of clusters is smaller
         than the number of exogenous regressors (including the
-        intercept) plus excluded instruments, and it can happen rarely
-        for numerical reasons, for example with nearly collinear
+        intercept) plus excluded instruments, with `hac_kernel="qs"`
+        when `1.2 * n / hac_bandwidth` does not exceed that number, and
+        rarely for numerical reasons, for example with nearly collinear
         regressors.
         """
         return self._raw.overid_statistic
@@ -634,7 +635,8 @@ class IVResults:
         is singular, when it fits perfectly (the second-stage regressors
         and the first-stage residuals explain `y` exactly), or when
         there are too few observations or clusters for the extra
-        residual columns.
+        residual columns, or the `"qs"` bandwidth is too large for
+        them.
         """
         return self._raw.wu_hausman_statistic
 
@@ -699,6 +701,10 @@ class IVResults:
         same weight, for the `WLSResults` returned with
         `IVOptions.weight`). `predict(new_data=...)` needs only the
         regressor columns, not the weight.
+
+        With `hac_kernel="qs"`, `f_statistic`, `f_p_value`, `f_df_num`
+        and `f_df_denom` of a regression are `None` when the bandwidth is
+        at least `1.2 * n` divided by its number of slope coefficients.
 
         With `cov_type="cluster"` and a number of clusters that is larger
         than the slope coefficients of the structural equation but not
@@ -785,7 +791,9 @@ class IVResults:
             ComputationError: Neither statistic is defined for these
                 data, for example because the instruments are collinear
                 with the exogenous variables or the covariance of the
-                scores is singular.
+                scores is singular, or `hac_kernel="qs"` has a bandwidth
+                of at least `1.2 * n / (len(instruments) - len(x_endog)
+                + 1)`.
         """
         return kleibergen_paap_result(self._raw.kleibergen_paap())
 
@@ -824,7 +832,8 @@ class IVResults:
                 the model does not have exactly one endogenous variable.
             ComputationError: The statistic is undefined for these data,
                 for example because the covariance of the scores is
-                singular (too few clusters or observations).
+                singular (too few clusters or observations, or a `"qs"`
+                bandwidth of at least `1.2 * n / len(instruments)`).
         """
         return effective_f_result(self._raw.effective_f(alpha))
 
@@ -905,7 +914,9 @@ class IVResults:
                 there are fewer clusters than the columns of the full
                 instrument set (the exogenous regressors, the tested
                 endogenous variables and all excluded instruments), or
-                only as many with `gmm_type="cue"`. Unlike
+                only as many with `gmm_type="cue"`, or because, with the
+                HAC covariance and `hac_kernel="qs"`, the bandwidth is at
+                least `1.2 * n` divided by that number of columns. Unlike
                 `fit()`, which rejects too few clusters for the cluster
                 weight of GMM (`gmm_weight_type="cluster"`) with a
                 `ValidationError`, the diagnostic can only detect this

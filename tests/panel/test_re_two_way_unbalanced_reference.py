@@ -373,7 +373,7 @@ _OPTION_CASES = {
             ("bartlett", 0),
             ("bartlett", 3),
             ("parzen", 2),
-            ("qs", 2),
+            ("qs", 1.5),
         ]
     },
     "confidence_level": (

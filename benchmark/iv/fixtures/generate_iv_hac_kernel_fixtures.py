@@ -21,7 +21,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.hac_kernel_keys import resolved_bandwidth
 from benchmark.iv.hac_kernel_cases import (
     FULLER_ALPHA,
     INSTRUMENTS,
@@ -33,6 +32,7 @@ from benchmark.iv.hac_kernel_cases import (
     Y,
     cases,
     frame,
+    resolved_bandwidth,
 )
 from benchmark.iv.references.linearmodels_hac_kernel_ref import (
     run_2sls,
@@ -58,7 +58,7 @@ _RUNNERS = {
 
 def _run(case: Case) -> dict:
     df = frame(case.dataset)
-    bandwidth = resolved_bandwidth(case.bandwidth_key, df.height)
+    bandwidth = resolved_bandwidth(case, df.height)
     result = _RUNNERS[case.model](
         df,
         y=Y,

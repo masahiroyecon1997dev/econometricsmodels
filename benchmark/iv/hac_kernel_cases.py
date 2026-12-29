@@ -21,7 +21,7 @@ from typing import NamedTuple
 
 import polars as pl
 
-from benchmark.common import DATA_DIR
+from benchmark.common import DATA_DIR, hac_kernel_keys
 from benchmark.common.hac_kernel_keys import KERNELS, bandwidth_keys
 
 DATASETS = ("baseline", "autocorrelated")
@@ -132,6 +132,25 @@ def frame(dataset: str) -> pl.DataFrame:
 def model_options(model: str) -> dict:
     """`model`の推定オプション（`hac_*`以外）。`cov_type`を必ず含む。"""
     return {"cov_type": "hac", **_MODEL_OPTIONS[model]}
+
+
+# 共分散が支える次元の数のうち、照合する統計量で最も多いもの（定数を含む全操作変数の数。
+# GMMの重み行列と2SLSの過剰識別検定が使う）。
+N_DIMENSIONS = 1 + len(X_EXOG) + len(INSTRUMENTS)
+
+
+def bandwidth_option(case: Case | CStatCase, length: int) -> float | None:
+    """ケースの本実装のバンド幅オプション。"""
+    return hac_kernel_keys.bandwidth_option(
+        case.kernel, case.bandwidth_key, length, N_DIMENSIONS
+    )
+
+
+def resolved_bandwidth(case: Case | CStatCase, length: int) -> float:
+    """ケースで実際に使うバンド幅。"""
+    return hac_kernel_keys.resolved_bandwidth(
+        case.kernel, case.bandwidth_key, length, N_DIMENSIONS
+    )
 
 
 def _keys(model: str, kernel: str) -> tuple[str, ...]:

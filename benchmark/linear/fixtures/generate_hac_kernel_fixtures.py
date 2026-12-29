@@ -20,12 +20,12 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.hac_kernel_keys import resolved_bandwidth
 from benchmark.linear.hac_kernel_cases import (
     PRMINWGE,
     Case,
     cases,
     frame,
+    resolved_bandwidth,
     spec,
 )
 from benchmark.linear.references.linearmodels_hac_kernel_ref import run
@@ -35,7 +35,7 @@ def _run(case: Case) -> dict:
     df = frame(case.dataset)
     columns = spec(case.model, case.dataset)
     # `default`も本実装の既定式の値を渡す（linearmodelsの省略時はデータ依存の選択）。
-    bandwidth = resolved_bandwidth(case.bandwidth_key, df.height)
+    bandwidth = resolved_bandwidth(case, df.height)
     result = run(
         df,
         y=columns.y,

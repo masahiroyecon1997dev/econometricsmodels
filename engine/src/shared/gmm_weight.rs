@@ -7,7 +7,9 @@
 
 use faer::Mat;
 
-use crate::shared::covariance::{ResolvedHac, cluster_meat, hc_meat, resolve_hac_bandwidth};
+use crate::shared::covariance::{
+    ResolvedHac, cluster_meat, hc_meat, resolve_hac_bandwidth, validate_hac_rank,
+};
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_iteration::GmmType;
 use crate::shared::group_codes::GroupCodes;
@@ -48,7 +50,8 @@ pub enum WeightType {
 /// `k`は構造方程式の係数の数、`l`は全操作変数（`x_exog ++ instruments`）の数。
 /// `Cluster`の`S = M'M`（`M`はクラスターごとのモーメントの和を並べた`G×l`行列）は
 /// `rank(S) ≤ G`で、丁度識別（`l == k`）では`Z'ê = 0`により`rank(S) ≤ G-1`となる。よって
-/// 過剰識別は`G < l`、丁度識別は`G <= l`で構造的に特異になる。過剰識別の`Iterated`・`Cue`は
+/// 過剰識別は`G < l`、丁度識別は`G <= l`で構造的に特異になる。`Hac`のQSは、バンド幅が大きく`S`の
+/// 実効的なランクが`l`以下になるものを弾く（`validate_hac_rank`）。過剰識別の`Iterated`・`Cue`は
 /// `G == l`も弾く: `M`が正方で正則なら`m'S⁻¹m = 1'M(M'M)⁻¹M'1 = G`が係数に依らないので、
 /// `Cue`は目的関数が定数になって開始点を返し、`Iterated`は`S`が特異になる係数へ向かって
 /// 進むことが多く、収束と判定してもHansen Jが推定値での値（`G`）と一致しない。
@@ -92,7 +95,9 @@ pub(crate) fn validate_weight_type(
         WeightType::Hac {
             kernel, bandwidth, ..
         } => {
-            resolve_hac_bandwidth(*kernel, *bandwidth, n)?;
+            let bandwidth = resolve_hac_bandwidth(*kernel, *bandwidth, n)?;
+            // `S`は`l×l`なので、支えるべき次元はモーメント条件の数`l`。
+            validate_hac_rank(*kernel, bandwidth, n, l)?;
         }
     }
     Ok(None)

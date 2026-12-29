@@ -187,7 +187,7 @@ pub(crate) fn gmm_c_statistic(
 
     // CUEの`J_e`は、`S_e`のモーメントの行列が正方（`G == l_full`）だと係数に依らず`G`になる。
     let min_clusters = z_full.ncols() + usize::from(settings.cue.is_some());
-    let prepared = prepare_weight(settings.weight, n, min_clusters)?;
+    let prepared = prepare_weight(settings.weight, n, min_clusters, z_full.ncols())?;
     let ztz = z_full.transpose() * &z_full;
 
     let (j_with_tested, j_without_tested) = if let Some(cue) = &settings.cue {
@@ -327,11 +327,13 @@ struct PreparedWeight<'a> {
 /// クラスターは`S_e`（`l_full`×`l_full`）が`rank(S_e) ≤ G`なので、`G < l_full`は構造的に特異で、
 /// 数値的な特異の検出に任せず未定義にする（`Z_full`は常に過剰識別なので丁度識別の補正は要らない）。
 /// CUEは`G == l_full`も退化する（`validate_weight_type`参照）ので、呼び出し側が方式に応じた下限を
-/// `min_clusters`で渡す。`Z_c`は`Z_full`より列が少ないので、この下限で足りる。
+/// `min_clusters`で渡す。`Z_c`は`Z_full`より列が少ないので、この下限で足りる。HACのQSも、`n_moments`
+/// （`l_full`）を支えられないバンド幅は未定義にする。
 fn prepare_weight(
     weight: &WeightType,
     n: usize,
     min_clusters: usize,
+    n_moments: usize,
 ) -> Result<PreparedWeight<'_>, CommonError> {
     let mut prepared = PreparedWeight {
         cluster: None,
@@ -354,7 +356,16 @@ fn prepare_weight(
             bandwidth,
             time_order,
         } => {
-            prepared.hac = Some(ResolvedHac::new(*kernel, *bandwidth, time_order, n)?);
+            let hac = ResolvedHac::new(*kernel, *bandwidth, time_order, n)?;
+            // QSのバンド幅が大きく`S_e`の実効的なランクが`l_full`以下なら、クラスター数の不足と同じく未定義。
+            if hac
+                .kernel
+                .rank_deficient_bandwidth_limit(hac.bandwidth, n, n_moments)
+                .is_some()
+            {
+                return Err(CommonError::CStatisticUndefined);
+            }
+            prepared.hac = Some(hac);
         }
     }
     Ok(prepared)

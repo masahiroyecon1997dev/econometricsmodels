@@ -151,6 +151,29 @@ pub(crate) fn validate_dk_periods_cover_tested_coefficients(
     Ok(())
 }
 
+/// DKの共分散が`q`個の傾き係数を支えられるバンド幅かを検証する（`bandwidth`は
+/// [`resolve_dk_bandwidth`]が返した値。条件は`HacKernel::rank_deficient_bandwidth_limit`で、
+/// 系列の長さは時点数`t_periods`）。
+///
+/// # Errors
+/// QSのバンド幅が大きすぎるとき`PanelError::DkQsBandwidthTooLarge`。
+pub(crate) fn validate_dk_rank(
+    kernel: HacKernel,
+    bandwidth: f64,
+    t_periods: usize,
+    q: usize,
+) -> Result<(), PanelError> {
+    match kernel.rank_deficient_bandwidth_limit(bandwidth, t_periods, q) {
+        Some(max_bandwidth) => Err(PanelError::DkQsBandwidthTooLarge {
+            bandwidth,
+            t_periods,
+            dimensions: q,
+            max_bandwidth,
+        }),
+        None => Ok(()),
+    }
+}
+
 /// Driscoll-Kraay型パネルHAC共分散行列（k×k）。
 ///
 /// `Ŝ = Σ_t ξ_t ξ_t' + Σ_{l>=1} w_l (ξ_t ξ_{t-l}' + ξ_{t-l} ξ_t')`

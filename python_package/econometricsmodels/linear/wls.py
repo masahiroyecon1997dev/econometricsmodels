@@ -318,7 +318,16 @@ class WLSResults:
     @property
     def f_statistic(self) -> float | None:
         """F-statistic of the overall test that all slope coefficients are
-        zero (`None` when there are no slope coefficients)."""
+        zero.
+
+        `None` when the test is not defined: there are no slope
+        coefficients, or, for a first-stage regression returned by
+        `IVResults.first_stage()`, the covariance of the slopes is
+        singular: with `cov_type="cluster"` the number of clusters is not
+        larger than the number of slope coefficients, or with
+        `hac_kernel="qs"` the bandwidth is at least `1.2 * n` divided by
+        that number.
+        """
         return self._raw.f_statistic
 
     @property

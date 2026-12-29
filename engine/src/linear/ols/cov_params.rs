@@ -12,7 +12,8 @@ use faer::Mat;
 use super::cov_type::CovType;
 use crate::linear::common::LeastSquaresError;
 use crate::shared::covariance::{
-    HcVariant, ResolvedHac, classical_cov_params, cluster_cov_params, hac_cov_params, hc_cov_params,
+    HcVariant, ResolvedHac, classical_cov_params, cluster_cov_params, hac_cov_params,
+    hc_cov_params, resolve_hac_bandwidth, validate_hac_rank,
 };
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::kernel::HacKernel;
@@ -61,6 +62,34 @@ pub(super) fn validate_cluster_count(
         Err(CommonError::InsufficientClustersForInference { .. }) if allow_undefined_f_test => {
             Ok(false)
         }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// `cov_type=Hac`のQSのバンド幅が傾き係数の数`q`（`n_slopes`）を支えられるかを検証する
+/// （[`validate_cluster_count`]のHAC版で、戻り値と`allow_undefined_f_test`の意味も同じ）。
+/// 入力だけから判定できるので、QR分解より前に弾く。
+///
+/// バンド幅の範囲・整数の検査の失敗はここでは返さない（[`compute_cov_params`]が返す。
+/// 設計行列の特異性などより後に報告する順序を変えないため）。
+pub(super) fn validate_hac_rank_for_f_test(
+    cov_type: &CovType,
+    n: usize,
+    n_slopes: usize,
+    allow_undefined_f_test: bool,
+) -> Result<bool, LeastSquaresError> {
+    let CovType::Hac {
+        kernel, bandwidth, ..
+    } = cov_type
+    else {
+        return Ok(true);
+    };
+    let Ok(bandwidth) = resolve_hac_bandwidth(*kernel, *bandwidth, n) else {
+        return Ok(true);
+    };
+    match validate_hac_rank(*kernel, bandwidth, n, n_slopes) {
+        Ok(()) => Ok(true),
+        Err(CommonError::HacQsBandwidthTooLarge { .. }) if allow_undefined_f_test => Ok(false),
         Err(e) => Err(e.into()),
     }
 }

@@ -281,10 +281,16 @@ def test_dk_bandwidth_used_is_none_unless_dk(cov_type):
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
 @pytest.mark.parametrize("kernel", ["bartlett", "parzen", "qs"])
 def test_dk_kernel_is_case_insensitive(fe_dataset, kernel, spelling):
+    # 時点数6・補助回帰の傾き4本なので、QSは`1.2·6/4 = 1.8`未満のバンド幅だけ受ける。
     def fit(label: str):
         return our_fit_re(
             fe_dataset,
-            options=REOptions(cov_type="dk", dk_time="time", dk_kernel=label),
+            options=REOptions(
+                cov_type="dk",
+                dk_time="time",
+                dk_kernel=label,
+                dk_bandwidth=1,
+            ),
         )
 
     assert_option_case_insensitive(fit, "dk_kernel_used", kernel, spelling)

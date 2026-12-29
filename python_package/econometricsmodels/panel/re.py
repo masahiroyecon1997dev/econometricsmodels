@@ -693,7 +693,10 @@ class REResults:
         because the entity mean, and for two-way effects also the time
         mean, of every time-varying regressor is also a regressor). If
         the auxiliary regression cannot be computed, `fit()` raises
-        instead."""
+        instead. With `dk_kernel="qs"` this includes a `dk_bandwidth`
+        of at least `1.2 * T` divided by the number of slope
+        coefficients of the auxiliary regression (`T` periods), which
+        is up to twice the number of regressors."""
         return self._raw.hausman_statistic
 
     @property

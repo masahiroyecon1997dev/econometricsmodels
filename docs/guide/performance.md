@@ -12,18 +12,19 @@ The second table covers every standard-error type of every method at one sample 
 
 | Method | Standard error | n | econometricsmodels | Reference | Speed-up | Peak RSS (econometricsmodels / reference) |
 |---|---|---|---|---|---|---|
-| OLS | classical | 1,000,000 | 0.1684s vs 0.2041s | statsmodels | 1.2x | 258.8MB / 565.8MB |
-| WLS | classical | 1,000,000 | 0.1470s vs 0.1914s | statsmodels | 1.3x | 355.1MB / 684.7MB |
-| Logit | classical | 1,000,000 | 0.6783s vs 1.5659s | statsmodels | 2.3x | 401.5MB / 539.0MB |
-| Probit | classical | 100,000 | 0.1140s vs 0.1742s | statsmodels | 1.5x | 207.7MB / 343.2MB |
-| Tobit | classical | 1,000,000 | 1.9571s | - | - | 394.8MB |
-| MultinomialLogit | classical | 100,000 | 0.1772s vs 2.1855s | statsmodels | 12.3x | 212.0MB / 356.7MB |
-| OrderedLogit | classical | 100,000 | 0.1712s vs 4.2356s | statsmodels | 24.7x | 209.2MB / 311.4MB |
-| OrderedProbit | classical | 100,000 | 0.1564s vs 5.6841s | statsmodels | 36.3x | 208.8MB / 312.0MB |
-| IV | classical | 1,000,000 | 1.0392s vs 15.3374s | linearmodels | 14.8x | 740.0MB / 4092.8MB |
-| FE | classical | 1,000,000 | 0.1889s vs 2.4747s | linearmodels | 13.1x | 549.6MB / 1072.4MB |
-| FEIV | classical | 1,000,000 | 0.8112s | - | - | 685.0MB |
-| RE | classical | 1,000,000 | 0.7725s vs 4.6632s | linearmodels | 6.0x | 793.2MB / 1314.4MB |
+| OLS | classical | 1,000,000 | 0.1253s vs 0.1695s | statsmodels | 1.4x | 304.6MB / 565.6MB |
+| WLS | classical | 1,000,000 | 0.1443s vs 0.1885s | statsmodels | 1.3x | 319.7MB / 611.1MB |
+| Logit | classical | 1,000,000 | 0.3851s vs 0.8223s | statsmodels | 2.1x | 358.3MB / 465.7MB |
+| Probit | classical | 100,000 | 0.0684s vs 0.0953s | statsmodels | 1.4x | 166.7MB / 269.6MB |
+| Tobit | classical | 1,000,000 | 2.0886s | - | - | 351.9MB |
+| Heckman | classical | 1,000,000 | 1.1344s | - | - | 512.4MB |
+| MultinomialLogit | classical | 100,000 | 0.0897s vs 1.5563s | statsmodels | 17.3x | 169.4MB / 283.1MB |
+| OrderedLogit | classical | 100,000 | 0.1725s vs 4.2942s | statsmodels | 24.9x | 166.5MB / 238.0MB |
+| OrderedProbit | classical | 100,000 | 0.1893s vs 6.7680s | statsmodels | 35.8x | 165.9MB / 236.3MB |
+| IV | classical | 1,000,000 | 1.0234s vs 15.5321s | linearmodels | 15.2x | 640.2MB / 4015.7MB |
+| FE | classical | 1,000,000 | 0.2234s vs 3.4876s | linearmodels | 15.6x | 473.9MB / 995.5MB |
+| FEIV | classical | 1,000,000 | 0.7580s | - | - | 645.5MB |
+| RE | classical | 1,000,000 | 0.5331s vs 2.9898s | linearmodels | 5.6x | 719.9MB / 1240.9MB |
 
 **Speed-up by standard-error type**
 
@@ -31,25 +32,26 @@ Every standard-error type is measured at a single sample size (`n = 100,000`, `k
 
 | Method | classical | hc0 | hc1 | hc2 | hc3 | opg | hac | dk | cluster |
 |---|---|---|---|---|---|---|---|---|---|
-| OLS | 1.1x | 1.0x | 1.2x | 1.2x | 1.2x | - | 2.0x | - | 1.2x |
-| WLS | 1.5x | 1.2x | 1.3x | 1.3x | 1.3x | - | 1.8x | - | 1.4x |
-| Logit | 1.4x | 1.2x | engine only | - | - | engine only | - | - | 1.4x |
-| Probit | 1.5x | 1.5x | engine only | - | - | engine only | - | - | 1.5x |
+| OLS | 0.96x | 1.0x | 1.0x | 1.1x | 1.1x | - | 2.1x | - | 1.0x |
+| WLS | 1.4x | 1.2x | 1.3x | 1.3x | 1.3x | - | 1.8x | - | 1.3x |
+| Logit | 0.97x | 1.0x | engine only | - | - | engine only | - | - | 1.1x |
+| Probit | 1.3x | 1.3x | engine only | - | - | engine only | - | - | 1.3x |
 | Tobit | engine only | engine only | engine only | - | - | engine only | - | - | engine only |
-| MultinomialLogit | 13.1x | 7.4x | engine only | - | - | engine only | - | - | 7.1x |
-| OrderedLogit | 24.8x | 27.2x | engine only | - | - | engine only | - | - | 26.1x |
-| OrderedProbit | 34.5x | 37.4x | engine only | - | - | engine only | - | - | 35.5x |
-| IV | 15.6x | 13.6x | 13.6x | engine only | engine only | - | 9.2x | - | 15.2x |
-| FE | 18.1x | - | 14.9x | engine only | engine only | - | - | 14.0x | 17.0x |
+| Heckman | engine only | engine only | engine only | - | - | engine only | - | - | engine only |
+| MultinomialLogit | 18.4x | 7.1x | engine only | - | - | engine only | - | - | 6.7x |
+| OrderedLogit | 25.2x | 26.7x | engine only | - | - | engine only | - | - | 26.0x |
+| OrderedProbit | 35.1x | 37.6x | engine only | - | - | engine only | - | - | 36.4x |
+| IV | 15.6x | 13.8x | 13.1x | engine only | engine only | - | 9.9x | - | 15.1x |
+| FE | 17.1x | - | 15.0x | engine only | engine only | - | - | 12.9x | 18.8x |
 | FEIV | engine only | - | engine only | engine only | engine only | - | - | engine only | engine only |
-| RE | 8.9x | - | 7.2x | engine only | engine only | - | - | 7.4x | 8.4x |
+| RE | 8.8x | - | 6.9x | engine only | engine only | - | - | 7.2x | 8.1x |
 
 <!-- END GENERATED SUMMARY -->
 
 ## How to read these numbers
 
 - **Relative, not absolute.** The numbers come from the *Benchmark (performance)* workflow on shared GitHub Actions runners, so absolute times vary from run to run, often by tens of percent. Compare the two columns within a row, not the absolute values across pages or releases. They are refreshed at each release.
-- **Ratios also vary between runs.** The CI runners do not all have the same CPU. For example, the Logit ratio at `n = 1,000,000` ranged from about 1.5x to 2.3x over four runs (the value in the summary table is at the upper end). Timings of only a few milliseconds are also noisy, since each value is the median of just three runs. Treat small differences from 1x as inconclusive.
+- **Ratios also vary between runs.** The CI runners do not all have the same CPU. For example, the Logit ratio at `n = 1,000,000` ranged from about 1.5x to 2.3x over five runs (the value in the summary table is near the upper end), and at `n = 100,000` it was about 1.4x in one run and 1.0x in the next. Timings of only a few milliseconds are also noisy, since each value is the median of just three runs. Treat small differences from 1x as inconclusive.
 - **Times at large `n` depend on memory allocation.** At `n = 1,000,000`, this package and the reference packages can both spend a noticeable part of the time in the C memory allocator, which returns freed memory to the operating system and then requests it again. The benchmark uses the default allocator settings. In a separate check on a Linux CI runner, with glibc told to keep freed memory (`MALLOC_MMAP_THRESHOLD_` and `MALLOC_TRIM_THRESHOLD_`), OLS and IV in this package took about half as long and statsmodels Logit about 30% less time; some other fits hardly changed, and peak memory rose for some. These settings can therefore move the speed-up ratios at this size in either direction. Only Linux was checked.
 - **Single-threaded.** The linear-algebra backends of both sides are pinned to one thread. This isolates the efficiency of the computation itself from thread-pool behavior. Speed on many cores for very wide models is a different question that these tables do not answer.
 - **Like for like.** The package computes the full set of reported statistics (fit statistics, tests, information criteria) in every call, while the reference packages compute many of them lazily. The benchmark touches those lazy results so both sides do the same work. For MultinomialLogit this decides which package comes out faster (see [Known limitations](#known-limitations)).
@@ -63,8 +65,8 @@ Every standard-error type is measured at a single sample size (`n = 100,000`, `k
 
 Performance is a goal rather than a guarantee. The points below are the ones worth knowing about.
 
-- **OLS and WLS are not far ahead of statsmodels.** Both packages run the heavy linear algebra of these closed-form estimators in compiled code. With the classical, heteroskedasticity-robust and cluster-robust standard errors the ratio is modest (about 0.9x to 1.8x in the tables above and on [Performance results](performance-results.md)), and statsmodels is as fast or slightly faster for OLS at some points. The gap is larger for `hac` (about 2x).
-- **Logit and Probit are not far ahead of statsmodels, and are slower with 20 regressors.** They are iterative maximum-likelihood fits. At `n = 100,000` with `k = 5` the ratio is about 1.2x to 1.6x across standard-error types. It shrinks as the number of regressors grows: with `k = 20` and `n = 10,000` this package takes about 1.1 times as long as statsmodels for Logit and 1.6 times as long for Probit (see the k-axis tables on [Performance results](performance-results.md)). Logit shows a larger ratio at `n = 1,000,000`, where memory allocation plays a part (see [How to read these numbers](#how-to-read-these-numbers)). In this package, the default `newton` solver is as fast as or faster than `bfgs` and `lbfgs`.
+- **OLS and WLS are not far ahead of statsmodels.** Both packages run the heavy linear algebra of these closed-form estimators in compiled code. With the classical, heteroskedasticity-robust and cluster-robust standard errors the ratio is modest (about 0.9x to 2x in the tables above and on [Performance results](performance-results.md)), and statsmodels is as fast or slightly faster for OLS at some points. For `hac` it is about 2x.
+- **Logit and Probit are not far ahead of statsmodels, and are slower with 20 regressors.** They are iterative maximum-likelihood fits. At `n = 100,000` with `k = 5` the ratio is about 1.0x to 1.4x across standard-error types. It shrinks as the number of regressors grows: with `k = 20` and `n = 10,000` this package takes about 1.1 times as long as statsmodels for Logit and 1.5 times as long for Probit (see the k-axis tables on [Performance results](performance-results.md)). Logit shows a larger ratio at `n = 1,000,000`, where memory allocation plays a part (see [How to read these numbers](#how-to-read-these-numbers)). In this package, the default `newton` solver is as fast as or faster than `bfgs` and `lbfgs`.
 - **MultinomialLogit: the advantage over statsmodels comes from the null model.** statsmodels 0.15.0 `MNLogit` estimates the intercept-only model by numerical optimization when its log-likelihood (and with it the pseudo R-squared and the likelihood-ratio test) is first read, while this package computes it from the category counts. The benchmark reads these values, as for the other methods. Estimating the model itself is not faster in this package: in a separate breakdown on the same kind of CI runner (`k = 5` or `20`, `n` from 10,000 to 1,000,000), it took about 1.2 to 1.9 times as long as in statsmodels with four categories, and about the same time with ten. So if you do not need those statistics, statsmodels can be somewhat faster.
 - **Driscoll-Kraay for FE, RE and FEIV is measured with `k = 5` only.** The Driscoll-Kraay covariance has rank at most `T - 1` (the number of time periods minus one), so a joint test of more coefficients than that is not possible. With six periods and `k = 20`, `fit()` rejects `cov_type="dk"` with a `ValidationError`: for FE because of the slope F-test, for RE because of the Hausman test, which is always included, and for FEIV because of the overall F test of the slope coefficients. The standard-error sweep therefore uses `k = 5`, and the regressor sweep uses the classical covariance.
 - **RE: this package does more work than the reference.** `RE.fit()` always computes the Hausman test (which includes an internal fixed-effects fit), while linearmodels' `RandomEffects` has no equivalent, so the RE speed-up understates the difference in efficiency.
@@ -78,7 +80,7 @@ Performance is a goal rather than a guarantee. The points below are the ones wor
 - **OrderedLogit and OrderedProbit: the speed-up includes the reference's numerical derivatives.** statsmodels 0.15.0 `OrderedModel` computes the score and the Hessian by finite differences; the Hessian alone takes a number of log-likelihood evaluations that grows with the square of the number of parameters (the `k` slopes plus the `K - 1` cutpoints, where `K` is the number of categories). This package uses analytic derivatives. The speed-up therefore reflects both compiled code and analytic derivatives, not compiled code alone, and it widens as `k` grows (see the k-axis tables of OrderedLogit and OrderedProbit on [Performance results](performance-results.md)). All sweeps use four outcome categories.
 - **OrderedLogit and OrderedProbit: how the reference is run.** statsmodels is fitted with `method="newton"` (its default for `OrderedModel` is Nelder-Mead), and both packages use their default convergence settings; both fits reach the same estimates (in local checks the slopes agreed to within about `1e-8` in relative terms). At their default settings, statsmodels' `bfgs` and `lbfgs` stop farther from the maximum than statsmodels' `newton` and than this package with any solver (in local checks their slopes differed from the Newton solution by up to about `2e-4` for OrderedLogit and about `1e-5` for OrderedProbit, in relative terms), so their rows in the Variants tables of OrderedLogit and OrderedProbit on [Performance results](performance-results.md) time a looser fit.
 - **Probit, MultinomialLogit, OrderedLogit and OrderedProbit at the largest sizes are timed for this package alone.** The reference implementation is not timed at `n = 200,000` and `n = 1,000,000` for these four methods, so their largest comparison is at 100,000 observations. Tobit and Heckman have no reference timing at any size (see the next item).
-- **Tobit and Heckman have no reference timing.** No Python reference is timed for them (statsmodels 0.15.0 has neither a Tobit nor a Heckman model), so their rows show this package alone (absolute time and scaling with `n` and `k`). Their correctness is checked against R, see [Verification](verification.md). For Heckman, `n` counts all rows, selected or not (about 60% are selected in the benchmark data), `k` is the number of regressors of the outcome equation (the selection equation has one more). The default rows are the two-step estimator. In the Variants table, `bfgs` and `lbfgs` change the solver of its selection probit, and `mle_newton` is joint maximum likelihood with Newton's method. In the standard-error sweep, `opg` is measured with maximum likelihood, the only estimator of Heckman that offers it.
+- **Tobit and Heckman have no reference timing.** No Python reference is timed for them (statsmodels 0.15.0 has neither a Tobit nor a Heckman model), so their rows show this package alone (absolute time and scaling with `n` and `k`). Their correctness is checked against R, see [Verification](verification.md). For Heckman, `n` counts all rows, selected or not (about 60% are selected in the benchmark data), and `k` is the number of regressors of the outcome equation (the selection equation has one more). Unless stated otherwise, the rows time the two-step estimator. In the Variants table, `bfgs` and `lbfgs` change the solver of the selection probit in the two-step estimator, and `mle_newton` is joint maximum likelihood with Newton's method. In the standard-error table, the `mle_opg` row is maximum likelihood, the only estimator of Heckman that offers `opg`, so compare it with `mle_newton` rather than with the two-step rows.
 - **FEIV has no reference timing.** linearmodels has no fixed-effects instrumental-variable model, and a stand-in (demeaning in pandas and then `IV2SLS`, or dummy variables) would mostly time the stand-in, so the FEIV rows show this package alone. Its correctness is checked against `fixest`, `plm`, `ivDiag`, `momentfit`, linearmodels `IVGMM` and a dummy-variable implementation, see [Verification](verification.md).
 - **What the FEIV rows measure.**
     - `k` is the number of slope coefficients, endogenous variables included (FE uses the same `k`; IV counts only the exogenous ones).

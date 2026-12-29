@@ -273,6 +273,28 @@ pub(crate) fn resolve_hac_bandwidth(
     }
 }
 
+/// HACの共分散が`dimensions`個の次元を支えられるかを検証する（`bandwidth`は
+/// [`resolve_hac_bandwidth`]が返した値。条件は[`HacKernel::rank_deficient_bandwidth_limit`]）。
+///
+/// # Errors
+/// QSのバンド幅が大きすぎるとき`CommonError::HacQsBandwidthTooLarge`。
+pub(crate) fn validate_hac_rank(
+    kernel: HacKernel,
+    bandwidth: f64,
+    n: usize,
+    dimensions: usize,
+) -> Result<(), CommonError> {
+    match kernel.rank_deficient_bandwidth_limit(bandwidth, n, dimensions) {
+        Some(max_bandwidth) => Err(CommonError::HacQsBandwidthTooLarge {
+            bandwidth,
+            n,
+            dimensions,
+            max_bandwidth,
+        }),
+        None => Ok(()),
+    }
+}
+
 /// 解決済みのHACの設定。`bandwidth`の解決と時系列順の並べ替え（`O(n log n)`）を1度だけ行い、
 /// 反復GMM・過剰識別検定で使い回す。
 #[derive(Debug, Clone)]

@@ -271,6 +271,16 @@ pub enum PanelError {
     #[error("{}", self.catalog_message())]
     InsufficientDkPeriodsForInference { t_periods: usize, q: usize },
 
+    /// `dk_kernel="qs"`のバンド幅が大きく、共分散の実効的なランク（約`1.2 T / L`、`T`は時点数）が
+    /// 検定する傾き係数の数`dimensions`以下になる（`CommonError::HacQsBandwidthTooLarge`のDK版）。
+    #[error("{}", self.catalog_message())]
+    DkQsBandwidthTooLarge {
+        bandwidth: f64,
+        t_periods: usize,
+        dimensions: usize,
+        max_bandwidth: f64,
+    },
+
     /// FEで`FeCovType::Dk`の時点数が2、かつ吸収したFE次元（常にentity、2-wayではtimeも）の
     /// いずれかで全水準がその2時点に1観測ずつ（傾き係数`k >= 1`のとき）。
     ///
@@ -622,6 +632,16 @@ impl ErrorInfo for PanelError {
                     .param("n_coefficients", *q)
                     .param("min_periods", q + 1)
             }
+            Self::DkQsBandwidthTooLarge {
+                bandwidth,
+                t_periods,
+                dimensions,
+                max_bandwidth,
+            } => ErrorReport::new(ErrorCode::DkQsBandwidthTooLarge)
+                .param("value", *bandwidth)
+                .param("n_periods", *t_periods)
+                .param("n_coefficients", *dimensions)
+                .param("max_bandwidth", *max_bandwidth),
             Self::DegenerateDkTwoPeriods => ErrorReport::new(ErrorCode::DkTwoPeriodsDegenerate),
             Self::DegenerateClusterTwoGroups => {
                 ErrorReport::new(ErrorCode::ClusterTwoGroupsDegenerate)

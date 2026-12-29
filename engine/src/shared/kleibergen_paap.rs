@@ -228,12 +228,16 @@ impl FirstStage {
         // クラスター・DKは、群(クラスター・時点)の数`G`が`d`以下なら未定義とする。Wald Fのスコアは合計が0なので
         // 共分散の階数が`G − 1 < d`になる。LMは`G < d`ならランク落ちし、`G = d`ではデータに依らない値に
         // なる(クラスターと`bandwidth = 0`のDKでは`G`)。ランクの判定は丸め誤差に左右されるので、群の数で先に決める。
+        // QSのバンド幅が大きいHAC・DKも、実効的なランクが`d`以下なら同じ扱いにする
+        // （`HacKernel::rank_deficient_bandwidth_limit`）。
         let n_score_groups = match covariance {
             ScoreCovariance::Cluster(groups) => Some(groups.n_groups()),
             ScoreCovariance::Dk { time, .. } => Some(time.n_groups()),
             _ => None,
         };
-        if n_score_groups.is_some_and(|groups| groups <= d) {
+        if n_score_groups.is_some_and(|groups| groups <= d)
+            || covariance.qs_rank_is_too_low(self.n, d)
+        {
             return None;
         }
         let n_f = n as f64;

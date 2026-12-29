@@ -483,17 +483,12 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     },
     # Driscoll-Kraay（Parzen・QS）のlinearmodels（主）・plm＋sandwich（クロスチェック）との
     # 比較（`tests/panel/test_panel_dk_kernel_reference.py`・`..._crosscheck.py`、ケースは
-    # `benchmark/panel/dk_kernel_cases.py`）。1ケースを除き機械精度で一致する。実測最大相対誤差:
-    # std_errors 6e-13・p値 3e-12・F p値 1.1e-11・係数の共分散行列 1.1e-12（不均衡な2-way FE。尺度は
-    # `assert_cov_params_close`の`sqrt(V_ii·V_jj)`）・ハウスマン統計量とそのp値 1.1e-10。
-    # `rtol_ill_conditioned`はwagepanのREの`qs`・`bandwidth = T-1`のF統計量とそのp値だけ。
-    # この共分散は傾きの相関行列の条件数が3e7で、丸め誤差が増幅される（参照同士の
-    # linearmodelsとplmも4e-9ずれ、本実装の値は本実装の共分散を有理数で厳密に解いた値と
-    # 2e-9ずれる）。実測最大相対誤差: F統計量 1.4e-8・F p値 4.7e-8。約4倍のマージンを置く。
+    # `benchmark/panel/dk_kernel_cases.py`）。機械精度で一致する。実測最大相対誤差:
+    # std_errors 6e-13・p値 3e-12・F p値 2e-12・係数の共分散行列 1e-12（尺度は
+    # `assert_cov_params_close`の`sqrt(V_ii·V_jj)`）・ハウスマン統計量とそのp値 4e-11。
     "panel_dk_kernel": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
-        "rtol_ill_conditioned": 2e-7,
     },
     # FE-2SLSのDriscoll-Kraay（Bartlett・Parzen・QS）のR ivreg2rとの比較（`tests/panel/
     # test_fe_iv_dk_kernel_ivreg2r_crosscheck.py`、ケースは`benchmark/panel/dk_kernel_cases.py`の

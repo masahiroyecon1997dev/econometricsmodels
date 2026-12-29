@@ -64,9 +64,9 @@ pub struct OLSOptions {
     /// "bartlett" (Newey-West), "parzen" or "qs" (quadratic spectral), case-insensitive.
     /// `None` (default) means "bartlett". With bandwidth `L`, "bartlett" and "parzen" give
     /// weights to lags 1 to `L` only, while "qs" gives a weight to every lag, so its running time
-    /// grows with the square of `n`; keep a "qs" bandwidth small relative to `n` divided by the
-    /// number of coefficients. The formulas are on the OLS definitions page. Specifying it with
-    /// any other `cov_type` raises `ValidationError`.
+    /// grows with the square of `n`. A "qs" bandwidth must be below `1.2 * n / q` (`q` slope
+    /// coefficients), or `fit()` raises `ValidationError`. The formulas are on the OLS
+    /// definitions page. Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub hac_kernel: Option<String>,
 

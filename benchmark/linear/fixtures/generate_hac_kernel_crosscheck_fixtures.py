@@ -21,12 +21,12 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.hac_kernel_keys import resolved_bandwidth
 from benchmark.linear.hac_kernel_cases import (
     PRMINWGE,
     Case,
     cases,
     frame,
+    resolved_bandwidth,
     spec,
 )
 
@@ -38,7 +38,7 @@ _R_SCRIPT = (
 def _run(case: Case, csv: Path) -> dict:
     df = frame(case.dataset)
     columns = spec(case.model, case.dataset)
-    bandwidth = resolved_bandwidth(case.bandwidth_key, df.height)
+    bandwidth = resolved_bandwidth(case, df.height)
     df.write_csv(csv)
     command = [
         "Rscript",

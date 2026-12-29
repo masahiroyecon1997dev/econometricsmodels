@@ -20,7 +20,6 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.hac_kernel_keys import resolved_bandwidth
 from benchmark.iv.constants import C_STAT_SINGLE_ENDOG_TESTS
 from benchmark.iv.hac_kernel_cases import (
     INSTRUMENTS,
@@ -34,6 +33,7 @@ from benchmark.iv.hac_kernel_cases import (
     frame,
     model_options,
     momentfit_cases,
+    resolved_bandwidth,
 )
 from benchmark.iv.references.r import run_momentfit_c_stat_r, run_momentfit_r
 
@@ -54,9 +54,7 @@ def _formula(rhs_endog: list[str]) -> str:
 
 def _run(case: Case) -> dict:
     options = model_options(case.model)
-    bandwidth = resolved_bandwidth(
-        case.bandwidth_key, frame(case.dataset).height
-    )
+    bandwidth = resolved_bandwidth(case, frame(case.dataset).height)
     result = run_momentfit_r(
         csv_path(case.dataset),
         _formula([]),
@@ -98,9 +96,7 @@ def build_fixtures() -> dict:
         )[case.bandwidth_key] = _run(case)
 
     for case in c_stat_cases():
-        bandwidth = resolved_bandwidth(
-            case.bandwidth_key, frame(case.dataset).height
-        )
+        bandwidth = resolved_bandwidth(case, frame(case.dataset).height)
         tests = {
             name: run_momentfit_c_stat_r(
                 csv_path(case.dataset),

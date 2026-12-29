@@ -58,6 +58,7 @@ pub(super) fn fit_fe_two_sls<T>(
         exog_range,
         endog_range,
         instrument_range,
+        dummy_leverage,
     } = prepare_within(
         &input,
         effects,
@@ -77,7 +78,10 @@ pub(super) fn fit_fe_two_sls<T>(
             n_slopes: k,
             tests_slopes: true,
             entity_name: input.index().effect_name(PanelDimension::ENTITY),
-            structure: PanelStructure::FixedEffects { levels: &levels },
+            structure: PanelStructure::FixedEffects {
+                levels: &levels,
+                dummy_leverage: &dummy_leverage,
+            },
             overall_test: Stage::OverallFTest,
         },
     )?;
@@ -101,6 +105,7 @@ pub(super) fn fit_fe_two_sls<T>(
             neffects,
             exog_range: &exog_range,
             instrument_range: &instrument_range,
+            dummy_leverage: &dummy_leverage,
         },
         consume,
     )?;
@@ -183,7 +188,10 @@ pub(super) fn fit_fe_two_sls<T>(
             n_slopes: k,
             tests_slopes: true,
             entity_name: input.index().effect_name(PanelDimension::ENTITY),
-            structure: PanelStructure::FixedEffects { levels: &levels },
+            structure: PanelStructure::FixedEffects {
+                levels: &levels,
+                dummy_leverage: &dummy_leverage,
+            },
         },
     )?;
     let cov_params = design.coefficient_covariance(&meat);
@@ -196,7 +204,7 @@ pub(super) fn fit_fe_two_sls<T>(
             &meat,
             k,
             df_inference,
-            || leverage_full(&design.row_leverages(), &levels, n).ok(),
+            || leverage_full(&design.row_leverages(), &levels, n, &dummy_leverage).ok(),
         )?)
     } else {
         None
@@ -226,6 +234,7 @@ pub(super) fn fit_fe_two_sls<T>(
         tilde: &tilde,
         first_stages: &mut first_stage_summaries,
         noise,
+        dummy_leverage: &dummy_leverage,
     })?;
 
     // 弱操作変数診断（Cragg-Donald・Kleibergen-Paap・有効F）が使う、第一段階のwithin変換済みの行列。
@@ -297,6 +306,7 @@ pub(super) fn fit_fe_two_sls<T>(
         wu_hausman,
         structural,
         absorbed: structural_absorbed,
+        dummy_leverage,
     };
     Ok((estimator, consumed))
 }

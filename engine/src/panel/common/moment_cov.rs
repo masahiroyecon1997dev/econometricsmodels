@@ -11,7 +11,7 @@ use faer::Mat;
 use super::cov_params::{driscoll_kraay_scale, panel_driscoll_kraay_meat};
 use super::cov_type::PanelCovType;
 use super::error::PanelError;
-use super::fe_adjustment::leverage_full;
+use super::fe_adjustment::{DummyLeverageCache, leverage_full};
 use super::panel_cov::{ClusterSetup, DkSetup, PanelStructure, cluster_setup, dk_setup};
 use crate::shared::covariance::{HcScale, cluster_correction, cluster_meat, hc_meat, hc_scales};
 use crate::shared::error::CommonError;
@@ -39,6 +39,8 @@ pub(crate) struct PanelMomentInput<'a> {
     /// 吸収した効果の次元（`effects`の順。1つ目が`entity`）。HC2・HC3のレバレッジ、クラスターの`K`、
     /// 2グループ退化の検査に使う。
     pub(crate) levels: &'a [&'a GroupCodes],
+    /// HC2・HC3のダミーのレバレッジの置き場。
+    pub(crate) dummy_leverage: &'a DummyLeverageCache,
 }
 
 /// [`panel_moment_covariance`]の結果。
@@ -68,6 +70,7 @@ pub(crate) fn panel_moment_factor(
         n_slopes,
         entity_name,
         levels,
+        dummy_leverage,
         ..
     } = *input;
     let n = z.nrows();
@@ -85,7 +88,10 @@ pub(crate) fn panel_moment_factor(
                 df_model,
                 n_slopes,
                 true,
-                PanelStructure::FixedEffects { levels },
+                PanelStructure::FixedEffects {
+                    levels,
+                    dummy_leverage,
+                },
             )?;
             Ok((
                 cluster_correction(n_groups, n, k_correction),
@@ -121,8 +127,12 @@ pub(crate) fn panel_moment_covariance(
         n_slopes,
         entity_name,
         levels,
+        dummy_leverage,
     } = *input;
-    let structure = PanelStructure::FixedEffects { levels };
+    let structure = PanelStructure::FixedEffects {
+        levels,
+        dummy_leverage,
+    };
     let (n, l) = (z.nrows(), z.ncols());
     let plain = |omega: Mat<f64>| PanelMoment {
         omega,
@@ -149,7 +159,7 @@ pub(crate) fn panel_moment_covariance(
                     "the instruments could not be factorized for the HC2/HC3 leverage",
                 )
             })?;
-            let h = leverage_full(&design.row_leverages(), levels, n)?;
+            let h = leverage_full(&design.row_leverages(), levels, n, dummy_leverage)?;
             let scale = if matches!(cov_type, PanelCovType::Hc2) {
                 HcScale::Hc2 { leverage: &h }
             } else {
@@ -239,6 +249,7 @@ mod tests {
             n_slopes,
             entity_name: "entity",
             levels,
+            dummy_leverage: Box::leak(Box::default()),
         }
     }
 

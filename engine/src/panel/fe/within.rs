@@ -4,8 +4,8 @@
 
 use super::input::{FeAbsorption, FeInput};
 use crate::panel::common::{
-    ColumnRole, PanelError, WithinTransform, check_leverage_dimension, covers_every_combination,
-    ensure_no_singleton_groups, ensure_no_zero_variance_columns,
+    ColumnRole, DummyLeverageCache, PanelError, WithinTransform, check_leverage_dimension,
+    covers_every_combination, ensure_no_singleton_groups, ensure_no_zero_variance_columns,
 };
 use crate::shared::alternating_projections::{GroupSystem, ProjectionOptions};
 use crate::shared::error::CommonError;
@@ -32,6 +32,9 @@ pub(crate) struct WithinOutput {
     /// 変換後の値に残る誤差の、元の値の最大絶対値に対する相対的な大きさ。閉形式（バランスパネル）は0、
     /// 交互射影（不均衡）は打ち切りの許容度に比例する。分散ゼロ・完全適合の判定に足す。
     pub(crate) noise: f64,
+    /// この変換の次元でのHC2/HC3のダミーのレバレッジの置き場。同じ行・次元の回帰をするFEIVは、
+    /// `clone`を渡して使い回す。
+    pub(crate) dummy_leverage: DummyLeverageCache,
 }
 
 /// 交互射影が各列から引いた各次元の効果。`y[d]`・`x[j][d]`は、次元`d`（`effects`の順。0が個体、1が時点）の
@@ -112,6 +115,7 @@ fn transform_input_columns(
         x,
         absorbed,
         noise,
+        dummy_leverage: DummyLeverageCache::default(),
     })
 }
 

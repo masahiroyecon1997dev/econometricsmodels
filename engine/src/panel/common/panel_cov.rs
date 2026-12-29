@@ -10,7 +10,9 @@ use super::cov_params::{
 };
 use super::cov_type::PanelCovType;
 use super::error::{PanelDimension, PanelError};
-use super::fe_adjustment::{fe_cluster_k_correction, leverage_full, two_group_split_is_degenerate};
+use super::fe_adjustment::{
+    DummyLeverageCache, fe_cluster_k_correction, leverage_full, two_group_split_is_degenerate,
+};
 use super::time_keys::TimeKeys;
 use crate::shared::covariance::leverages;
 use crate::shared::error::ClusterSetting;
@@ -30,6 +32,8 @@ pub(crate) enum PanelStructure<'a> {
         /// 吸収した効果の次元（`effects`の順。1つ目が`PanelCovInput::entity`と同じ個体で、1-wayは
         /// 個体のみ、2-wayは個体と時点、高次元は全ての列）。
         levels: &'a [&'a GroupCodes],
+        /// HC2/HC3のダミーのレバレッジの置き場。同じ`levels`の回帰で使い回す。
+        dummy_leverage: &'a DummyLeverageCache,
     },
     /// RE: 変換済み設計行列に省略された固定効果ダミーが無い。素のレバレッジ、クラスターのK
     /// は`df_model`、退化検査は不要。
@@ -198,7 +202,10 @@ pub(crate) fn panel_cov_params(
         PanelCovType::Hc2 | PanelCovType::Hc3 => {
             let h_plain = leverages(x, xtx_inv);
             let h = match structure {
-                PanelStructure::FixedEffects { levels } => leverage_full(&h_plain, levels, n)?,
+                PanelStructure::FixedEffects {
+                    levels,
+                    dummy_leverage,
+                } => leverage_full(&h_plain, levels, n, dummy_leverage)?,
                 PanelStructure::RandomEffects => h_plain,
             };
             let variant = if matches!(cov_type, PanelCovType::Hc2) {
@@ -298,7 +305,7 @@ pub(super) fn cluster_setup<'a>(
         validate_cluster_count_covers_slopes(n_groups, n_slopes)?;
     }
     let k_correction = match structure {
-        PanelStructure::FixedEffects { levels } => {
+        PanelStructure::FixedEffects { levels, .. } => {
             // F検定をするなら、直前の`G > q`により、ここで`G=2`なら`q`は高々1。
             if n_slopes >= 1 && n_groups == 2 && two_group_split_is_degenerate(levels, group_codes)
             {
@@ -354,7 +361,7 @@ pub(super) fn dk_setup<'a>(
         validate_dk_periods_cover_tested_coefficients(t_periods, n_slopes)
             .map_err(|e| e.in_stage(overall_test))?;
     }
-    if let PanelStructure::FixedEffects { levels } = structure {
+    if let PanelStructure::FixedEffects { levels, .. } = structure {
         // F検定をするなら、直前の`t_periods > q`により、ここで`t_periods=2`なら`q`は高々1。
         if n_slopes >= 1 && t_periods == 2 && two_group_split_is_degenerate(levels, time_codes) {
             return Err(PanelError::DegenerateDkTwoPeriods);
@@ -425,7 +432,10 @@ mod tests {
                 cov_error(
                     &cov_type,
                     &x,
-                    PanelStructure::FixedEffects { levels: &levels }
+                    PanelStructure::FixedEffects {
+                        levels: &levels,
+                        dummy_leverage: &DummyLeverageCache::default()
+                    }
                 ),
                 Some(PanelError::Common(CommonError::UnitLeverage {
                     n_affected: 2,
@@ -439,7 +449,10 @@ mod tests {
                 cov_error(
                     &cov_type,
                     &x,
-                    PanelStructure::FixedEffects { levels: &levels }
+                    PanelStructure::FixedEffects {
+                        levels: &levels,
+                        dummy_leverage: &DummyLeverageCache::default()
+                    }
                 )
                 .is_none()
             );

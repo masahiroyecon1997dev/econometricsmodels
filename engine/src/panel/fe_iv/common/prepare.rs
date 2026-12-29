@@ -10,7 +10,7 @@ use faer::Mat;
 
 use super::input::FeIvInput;
 use crate::panel::common::{
-    ColumnRole, PanelError, absorbed_parameters, ensure_no_constant_columns,
+    ColumnRole, DummyLeverageCache, PanelError, absorbed_parameters, ensure_no_constant_columns,
     ensure_no_singleton_groups, ensure_no_zero_variance_columns, validate_confidence_level,
 };
 use crate::panel::fe::{FeAbsorption, FeEffects, FeInput, WithinColumns, within_transform_columns};
@@ -51,6 +51,8 @@ pub(in crate::panel::fe_iv) struct WithinPrepared<'a> {
     pub(in crate::panel::fe_iv) exog_range: Range<usize>,
     pub(in crate::panel::fe_iv) endog_range: Range<usize>,
     pub(in crate::panel::fe_iv) instrument_range: Range<usize>,
+    /// 1回の推定の回帰（構造式・第一段階・Wu-Hausman）が共有する、HC2/HC3のダミーのレバレッジの置き場。
+    pub(in crate::panel::fe_iv) dummy_leverage: DummyLeverageCache,
 }
 
 /// [`WithinPrepared`]を作る（[`check_before_within`]の後に[`transform_and_check`]）。
@@ -231,6 +233,7 @@ pub(in crate::panel::fe_iv) fn transform_and_check<'a>(
         exog_range,
         endog_range,
         instrument_range,
+        dummy_leverage: DummyLeverageCache::default(),
     })
 }
 

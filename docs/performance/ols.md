@@ -26,6 +26,7 @@
 - **メモリ**: プロセス単位のピークRSS（`resource.getrusage(RUSAGE_SELF).ru_maxrss`）。`tracemalloc`はRust内部（faerの行列確保等）やnumpyバッファのようなネイティブメモリ確保を捕捉できないことを実測で確認したため不採用（設計行列だけで80MB相当のケースで3.8KB程度しか検知しなかった）。**ピークRSSはライブヒープの見積り（`engine/examples/memory_probe.rs`）と食い違うことがある**: glibcの既定ではmmap閾値が動的に上がり、8MB級の列を早く`drop`してもRSSが下がらない（解放した領域を、後で確保する大きい行列が使えない）。RSSに効くのは、確保そのものをなくす変更（複製・設計行列の保持）と、mmapされる大きい行列の解放で、変更の効果は変更前後のピークRSSで確かめる
 - **サブプロセス隔離**: 1計測点＝1サブプロセス。同一プロセス内で連続測定するとアロケータが解放済みメモリを保持したままになり後続の計測のRSSが汚染されるため
 - **変換コスト除外**: polars→pandas変換（`df.to_pandas()`）は計測区間の外で1回だけ実施し、各試行で使い回す（リファレンス実装本体の処理ではないため）。engine側はArrowゼロコピーでpolarsをそのまま渡す
+- **参照実装の行列の準備も区間外（全手法共通）**: 列の選択・定数列の追加・クラスター id の取り出しは`PerfAdapter.build_reference_input`が1回だけ行い、計測区間はモデルの生成・推定・統計量の取得だけにする。formula（`smf.ols`・`from_formula`等）は使わない。渡す形は statsmodels が NumPy 配列、linearmodels が pandas（statsmodels に DataFrame を、linearmodels の IV に NumPy 配列を渡すと、参照側のピーク RSS が増えることを実測したため。パネルは MultiIndex が要る）。engine の時間には同じ準備（polars からの列の取り出し・定数列の追加・入力検証）が`fit()`の一部として含まれるので、時間の偏る向きは本パッケージに不利な側になる。定数列を区間内で追加すると、参照実装の`fit`だけでなく準備まで計ることになり、本パッケージの`fit()`だけの時間と比べる形に見えるため区間外にする。開発ノートに残る以前の statsmodels・linearmodels の時間は、この規約より前の計測で、formula の解析（OLS・WLS・Logit・Probit・IV）や定数列の追加・列の選択を区間内に含むものがある
 - **スイープ軸**: n軸（k=5固定、n=10,000 / 100,000 / 1,000,000）、k軸（n=10,000固定、k=5・20）、cov軸（上記）。n軸・k軸は既定の classical のみ。
 
 ## 既知の限界

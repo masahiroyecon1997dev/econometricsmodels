@@ -50,6 +50,7 @@ from performance._perf_harness import (
     CovCase,
     FitContext,
     PerfAdapter,
+    ReferenceInput,
     cluster_cases,
     run_cli,
 )
@@ -78,17 +79,29 @@ def _fit_once_engine(ctx: FitContext):
     return OLS(ctx.df, y=ctx.y_col, x=ctx.x_cols, options=options).fit()
 
 
-def _fit_once_statsmodels(ctx: FitContext):
-    import statsmodels.formula.api as smf
+def _build_reference_input(ctx: FitContext) -> ReferenceInput:
+    import statsmodels.api as sm
 
-    formula = f"{ctx.y_col} ~ " + " + ".join(ctx.x_cols)
+    data = ctx.pandas_df
+    return ReferenceInput(
+        model={
+            "endog": data[ctx.y_col].to_numpy(),
+            "exog": sm.add_constant(data[ctx.x_cols].to_numpy()),
+        },
+        groups=None if ctx.cluster is None else data[ctx.cluster].to_numpy(),
+    )
+
+
+def _fit_once_statsmodels(ctx: FitContext):
+    import statsmodels.api as sm
+
     sm_cov_type = {"classical": "nonrobust"}.get(ctx.cov_type, ctx.cov_type)
     fit_kwargs: dict = {"cov_type": sm_cov_type, "use_t": True}
     if ctx.cov_type == "hac":
         fit_kwargs["cov_kwds"] = {"maxlags": ctx.hac_lags}
     elif ctx.cov_type == "cluster":
-        fit_kwargs["cov_kwds"] = {"groups": ctx.pandas_df[ctx.cluster]}
-    res = smf.ols(formula, data=ctx.pandas_df).fit(**fit_kwargs)
+        fit_kwargs["cov_kwds"] = {"groups": ctx.reference.groups}
+    res = sm.OLS(**ctx.reference.model).fit(**fit_kwargs)
     # engine と計測範囲を揃えるため、遅延評価プロパティを明示的に確定させる
     # （モジュール docstring「計測範囲の対称性」参照）。
     _ = (
@@ -125,6 +138,7 @@ OLS_ADAPTER = PerfAdapter(
         "statsmodels_version": statsmodels.__version__
     },
     build_dataframe=_build_dataframe,
+    build_reference_input=_build_reference_input,
     fit_once=_fit_once,
 )
 

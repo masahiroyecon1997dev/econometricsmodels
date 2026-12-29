@@ -43,7 +43,7 @@
   | Logit | 2 | 100,000 | 5 | classical | 0.060秒 | 0.017秒 | 0.027秒 |
   | Logit | 2 | 1,000,000 | 5 | classical | 0.678秒 | 0.300秒 | 0.332秒 |
 
-  2値の Logit はこの差がより大きい。なお`compare_logit.py`の statsmodels は formula（`smf.logit`）で組み立てて計測区間に含めるので、ここの`sm.Logit`の時間より長く出る。
+  2値の Logit はこの差がより大きい。
 - **`llnull`は`MNLogit`の時間の大半**: statsmodels は帰無モデルを Nelder-Mead で解き直す（`J=10`では1,000回を超える反復）。
 - **statsmodels の時間は classical が hc0・cluster の約2倍**: 点ごとに別プロセスで測る本体の比較（run 52080244324、`n=100,000`）で classical 1.95秒・hc0 0.91秒・cluster 0.94〜1.02秒。上の内訳では差は`llnull`の Nelder-Mead の時間にあり、反復数・関数評価数は同じ（116回・214回）。内訳は実行順を入れ替えていないので、cov_type そのものの影響かプロセスの状態の影響かは分からない。
 - **engine の時間の中身**: `J=4`・`n=10,000`ではコスト10回・勾配6回・Hessian6回の評価があり、どれも観測を走査して確率を計算し直す。

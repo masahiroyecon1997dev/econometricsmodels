@@ -141,6 +141,7 @@ from performance._perf_harness import (
     CovCase,
     FitContext,
     PerfAdapter,
+    ReferenceInput,
     run_cli,
 )
 
@@ -261,6 +262,14 @@ def _build_pandas_df(df: pl.DataFrame) -> pd.DataFrame:
     return pdf.set_index([_ENTITY_COL, _TIME_COL])
 
 
+def _build_reference_input(ctx: FitContext) -> ReferenceInput:
+    data = ctx.pandas_df
+    model = {"dependent": data[ctx.y_col], "exog": data[ctx.x_cols]}
+    if ctx.method == "three_way":
+        model["absorb"] = data[_ABSORB_COLS]
+    return ReferenceInput(model=model)
+
+
 def _fit_once_engine(ctx: FitContext):
     from econometricsmodels import FE, FEOptions
 
@@ -287,11 +296,7 @@ def _fit_once_absorbing_ls(ctx: FitContext):
             f"three_way is measured with classical only, got {ctx.cov_type!r}"
         )
 
-    mod = AbsorbingLS(
-        ctx.pandas_df[ctx.y_col],
-        ctx.pandas_df[ctx.x_cols],
-        absorb=ctx.pandas_df[_ABSORB_COLS],
-    )
+    mod = AbsorbingLS(**ctx.reference.model)
     res = mod.fit(cov_type="unadjusted", debiased=True)
     _ = (res.params, res.std_errors, res.tstats, res.pvalues)
     return res
@@ -304,8 +309,7 @@ def _fit_once_linearmodels(ctx: FitContext):
         return _fit_once_absorbing_ls(ctx)
     two_way = ctx.method in ("two_way", "two_way_unbalanced")
     mod = PanelOLS(
-        ctx.pandas_df[ctx.y_col],
-        ctx.pandas_df[ctx.x_cols],
+        **ctx.reference.model,
         entity_effects=True,
         time_effects=two_way,
     )
@@ -365,6 +369,7 @@ FE_ADAPTER = PerfAdapter(
     },
     build_dataframe=_build_dataframe,
     build_pandas_df=_build_pandas_df,
+    build_reference_input=_build_reference_input,
     fit_once=_fit_once,
     default_method="one_way",
     extra_methods=("two_way", "two_way_unbalanced", "three_way"),

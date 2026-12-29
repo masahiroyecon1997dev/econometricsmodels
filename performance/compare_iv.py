@@ -83,6 +83,7 @@ from performance._perf_harness import (
     CovCase,
     FitContext,
     PerfAdapter,
+    ReferenceInput,
     cluster_cases,
     run_cli,
 )
@@ -202,14 +203,24 @@ def _fit_once_engine(ctx: FitContext):
     ).fit()
 
 
+def _build_reference_input(ctx: FitContext) -> ReferenceInput:
+    from statsmodels.api import add_constant
+
+    data = ctx.pandas_df
+    return ReferenceInput(
+        model={
+            "dependent": data[ctx.y_col],
+            "exog": add_constant(data[ctx.x_cols]),
+            "endog": data[_ENDOG_COLS],
+            "instruments": data[_INSTRUMENT_COLS],
+        },
+        groups=None if ctx.cluster is None else data[ctx.cluster],
+    )
+
+
 def _fit_once_linearmodels(ctx: FitContext):
     from linearmodels.iv import IV2SLS, IVGMM, IVGMMCUE
 
-    formula = (
-        f"{ctx.y_col} ~ 1 + "
-        + " + ".join(ctx.x_cols)
-        + f" + [{' + '.join(_ENDOG_COLS)} ~ {' + '.join(_INSTRUMENT_COLS)}]"
-    )
     if ctx.cov_type == "hac":
         cov_type = "kernel"
         cov_config = {
@@ -221,12 +232,12 @@ def _fit_once_linearmodels(ctx: FitContext):
         cov_type, debiased = _LINEARMODELS_COV_TYPES[ctx.cov_type]
         cov_config = {"debiased": debiased}
         if ctx.cov_type == "cluster":
-            cov_config["clusters"] = ctx.pandas_df[ctx.cluster]
+            cov_config["clusters"] = ctx.reference.groups
     else:
         raise ValueError(f"unknown cov_type: {ctx.cov_type!r}")
 
     if ctx.method == "2sls":
-        res = IV2SLS.from_formula(formula, ctx.pandas_df).fit(
+        res = IV2SLS(**ctx.reference.model).fit(
             cov_type=cov_type, **cov_config
         )
     else:
@@ -235,7 +246,7 @@ def _fit_once_linearmodels(ctx: FitContext):
         weight_type, weight_config, fit_kwargs = "unadjusted", {}, {}
         if ctx.variant == _VARIANT_CLUSTER_WEIGHT:
             weight_type = "clustered"
-            weight_config = {"clusters": ctx.pandas_df[ctx.cluster]}
+            weight_config = {"clusters": ctx.reference.groups}
         elif ctx.variant == _VARIANT_ITERATED:
             weight_type = "robust"
             fit_kwargs = {"iter_limit": _GMM_MAX_ITER, "tol": _GMM_TOL}
@@ -247,9 +258,8 @@ def _fit_once_linearmodels(ctx: FitContext):
         elif ctx.variant is not None:
             raise ValueError(f"unknown variant: {ctx.variant!r}")
         model_class = IVGMMCUE if ctx.variant == _VARIANT_CUE else IVGMM
-        res = model_class.from_formula(
-            formula,
-            ctx.pandas_df,
+        res = model_class(
+            **ctx.reference.model,
             weight_type=weight_type,
             **weight_config,
         ).fit(cov_type=cov_type, **fit_kwargs, **cov_config)
@@ -299,6 +309,7 @@ IV_ADAPTER = PerfAdapter(
         "linearmodels_version": linearmodels.__version__
     },
     build_dataframe=_build_dataframe,
+    build_reference_input=_build_reference_input,
     fit_once=_fit_once,
     default_method="2sls",
     extra_methods=("gmm",),

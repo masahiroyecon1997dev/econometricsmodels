@@ -24,8 +24,8 @@ CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量�
   p値・信頼区間に対応する `bse`/`pvalues`/`conf_int` は共分散行列から作るだけなので
   アクセスしない（Probit と同じ）。
 - **モデルの組み立て**: formula ではなく `MNLogit(endog, exog)` で組み立てる
-  （formula の解析は推定と関係が無い）。定数列の追加とカテゴリの検査は engine の
-  入力検証と対になるので計測区間に含める。
+  （formula の解析は推定と関係が無い）。定数列の追加は計測区間の外、モデルの生成
+  （カテゴリの検査を含む）は engine の入力検証と対になるので計測区間に含める。
 
 ## 最適化器と収束条件
 
@@ -88,7 +88,6 @@ from __future__ import annotations
 
 from functools import partial
 
-import numpy as np
 import polars as pl
 import statsmodels
 
@@ -97,6 +96,7 @@ from performance._perf_harness import (
     CovCase,
     FitContext,
     PerfAdapter,
+    ReferenceInput,
     cluster_cases,
     run_cli,
 )
@@ -162,21 +162,32 @@ def _fit_once_engine(ctx: FitContext):
     ).fit()
 
 
+def _build_reference_input(ctx: FitContext) -> ReferenceInput:
+    import statsmodels.api as sm
+
+    data = ctx.pandas_df
+    return ReferenceInput(
+        model={
+            "endog": data[ctx.y_col].to_numpy(),
+            "exog": sm.add_constant(data[ctx.x_cols].to_numpy()),
+        },
+        groups=None if ctx.cluster is None else data[ctx.cluster].to_numpy(),
+    )
+
+
 def _fit_once_statsmodels(ctx: FitContext):
     import statsmodels.api as sm
 
     if ctx.cov_type not in _STATSMODELS_COV_TYPES:
         raise ValueError(f"unknown cov_type: {ctx.cov_type!r}")
-    data = ctx.pandas_df
     fit_kwargs: dict = {
         "method": _solver(ctx.method),
         "disp": 0,
         "cov_type": _STATSMODELS_COV_TYPES[ctx.cov_type],
     }
     if ctx.cov_type == "cluster":
-        fit_kwargs["cov_kwds"] = {"groups": np.asarray(data[ctx.cluster])}
-    exog = sm.add_constant(data[ctx.x_cols])
-    res = sm.MNLogit(data[ctx.y_col], exog).fit(**fit_kwargs)
+        fit_kwargs["cov_kwds"] = {"groups": ctx.reference.groups}
+    res = sm.MNLogit(**ctx.reference.model).fit(**fit_kwargs)
     # engine と計測範囲を揃えるため、遅延評価プロパティを明示的に確定させる
     # （モジュール docstring「計測範囲の対称性」参照）。
     _ = (
@@ -208,6 +219,7 @@ MULTINOMIAL_LOGIT_ADAPTER = PerfAdapter(
         "statsmodels_version": statsmodels.__version__
     },
     build_dataframe=_build_dataframe,
+    build_reference_input=_build_reference_input,
     fit_once=_fit_once,
     # statsmodels 比較は n=100,000 まで（n=1,000,000 は1回が10秒以上）。
     n_sweep=(10_000, 100_000),

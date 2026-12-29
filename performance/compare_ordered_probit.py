@@ -36,8 +36,8 @@ CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量�
   合わせるための後処理で、statsmodels の推定そのものではないので計測に含めない。
 - **モデルの組み立て**: formula ではなく `OrderedModel(endog, exog)` で組み立てる
   （正確性検証のアダプタと同じ。`OrderedModel.from_formula` は切片の扱いに注意が
-  要り、formula の解析は推定と関係が無い）。組み立て（カテゴリの検査を含む）は
-  engine の入力検証と対になるので計測区間に含める。
+  要り、formula の解析は推定と関係が無い）。列の選択は計測区間の外、モデルの生成
+  （カテゴリの検査を含む）は engine の入力検証と対になるので計測区間に含める。
 
 ## 最適化器と収束条件
 
@@ -121,7 +121,6 @@ newton との傾きの最大相対差が bfgs 約8e-7・lbfgs 約1e-5（engine �
 
 from __future__ import annotations
 
-import numpy as np
 import statsmodels
 
 from benchmark.nonlinear.datasets import generate_ordered_choice_dataset
@@ -129,6 +128,7 @@ from performance._perf_harness import (
     CovCase,
     FitContext,
     PerfAdapter,
+    ReferenceInput,
     cluster_cases,
     run_cli,
 )
@@ -182,20 +182,30 @@ def _fit_once_engine(ctx: FitContext):
     ).fit()
 
 
+def _build_reference_input(ctx: FitContext) -> ReferenceInput:
+    data = ctx.pandas_df
+    return ReferenceInput(
+        model={
+            "endog": data[ctx.y_col].to_numpy(),
+            "exog": data[ctx.x_cols].to_numpy(),
+        },
+        groups=None if ctx.cluster is None else data[ctx.cluster].to_numpy(),
+    )
+
+
 def _fit_once_statsmodels(ctx: FitContext):
     from statsmodels.miscmodels.ordinal_model import OrderedModel
 
     if ctx.cov_type not in _STATSMODELS_COV_TYPES:
         raise ValueError(f"unknown cov_type: {ctx.cov_type!r}")
-    data = ctx.pandas_df
     fit_kwargs: dict = {
         "method": ctx.method,
         "disp": False,
         "cov_type": _STATSMODELS_COV_TYPES[ctx.cov_type],
     }
     if ctx.cov_type == "cluster":
-        fit_kwargs["cov_kwds"] = {"groups": np.asarray(data[ctx.cluster])}
-    model = OrderedModel(data[ctx.y_col], data[ctx.x_cols], distr="probit")
+        fit_kwargs["cov_kwds"] = {"groups": ctx.reference.groups}
+    model = OrderedModel(**ctx.reference.model, distr="probit")
     res = model.fit(**fit_kwargs)
     # engine と計測範囲を揃えるため、遅延評価プロパティを明示的に確定させる
     # （モジュール docstring「計測範囲の対称性」参照）。
@@ -228,6 +238,7 @@ ORDERED_PROBIT_ADAPTER = PerfAdapter(
         "statsmodels_version": statsmodels.__version__
     },
     build_dataframe=_build_dataframe,
+    build_reference_input=_build_reference_input,
     fit_once=_fit_once,
     # statsmodels 比較は n=100,000 まで（n=1,000,000 は外挿で1回約55秒）。
     n_sweep=(10_000, 100_000),

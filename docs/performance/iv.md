@@ -20,8 +20,8 @@
 
 ## 考察（結果表の外に残す、機構・経緯の記録）
 
-- **OLS/WLSより差が大きい理由**: 対称化で linearmodels 側に `first_stage.diagnostics`（第一段階のフル再fit）を含めているため。n=1,000,000 で linearmodels の内訳を実測すると、係数・標準誤差・R²・F統計量・Sargan・Wu-Hausman までで約5.2s、`first_stage.diagnostics` 追加で約16.4s。**この再fitを除いても engine（1.51s）は linearmodels コア（5.2s）の約3.4倍速い**（engine は第一段階を2SLS本体で1回通すだけで弱操作変数Fまで得るため、再fitのコストが実質ゼロ）。
-- **メモリはengineが大幅に軽い**: n=1,000,000 で engine 約1.1GB に対し linearmodels 約3.9GB（約3.6倍）。linearmodels は patsy/pandas が構造式・第一段階の設計行列を複数回フルに構築するため、大規模nでメモリが伸びる。engine は Arrow ゼロコピーで polars をそのまま受け取り、内部行列も faer で必要分のみ確保する。
+- **OLS/WLSより差が大きい理由**: 対称化で linearmodels 側に `first_stage.diagnostics`（第一段階のフル再fit）を含めているため。n=1,000,000 で linearmodels の内訳を実測すると、係数・標準誤差・R²・F統計量・Sargan・Wu-Hausman までで約5.2s、`first_stage.diagnostics` 追加で約16.4s。**この再fitを除いても engine（1.51s）は linearmodels コア（5.2s）の約3.4倍速い**（engine は第一段階を2SLS本体で1回通すだけで弱操作変数Fまで得るため、再fitのコストが実質ゼロ）。この内訳と倍率は formula で組み立てて開発機で測ったもので、今の計測範囲では未確認。
+- **メモリはengineが軽い**: engine は Arrow ゼロコピーで polars をそのまま受け取り、内部行列も faer で必要分のみ確保する。数値は公開ページの CI の計測を参照。
 - **method軸: GMM も engine が大幅に速い**: 代表点（classical, k=5, n=1,000,000）で engine 0.49s vs linearmodels 12.20s（約25倍）。engine の GMM（2ステップ）は 2SLS より速い（0.49s vs 1.51s）— 過剰識別が2本と軽く、かつ第一段階診断の再計算が無いため。
 
 ## 既知の限界
@@ -29,7 +29,7 @@
 - HAC（`hac`）の計測と退行チェックは、既定のBartlettカーネルだけ。`hac_kernel="qs"`は全ラグを使う別の経路（`O(n²k)`）で、この計測には現れない（`"parzen"`はBartlettと同じくラグごとの和）。
 - **CUEは2ステップ・反復GMMより重いが、linearmodels の `IVGMMCUE` よりは速い**: 実測（robust の重み・hc1、k=5）で engine は n=10,000 が0.017s（linearmodels 0.28s、約17倍）、n=100,000 が0.26s（3.4s、約13倍）。反復GMM（0.0076s・0.10s）の2〜3倍。n=1,000,000 は手元の単点実測（`--cov-sweep-n 1000000 --cov-filter gmm_cue --libraries engine`）で engine 単独7.7s（n が10倍で時間は約30倍になり、n に対して線形ではない。ピークRSS 0.88GB。linearmodels は計測していない）。評価1回が`O(n·l²)`（`Z̃`の作成と`S`）で、反復数が効く。大きい n で重いと感じる場合の見直し候補は、再開の回数と`Z̃`の再利用。
 - **linearmodels の GMM + kernel（hac）が病的に遅い**: `IVGMM` を `weight_type="kernel"` で回すと n=100,000, k=5 で約**40秒**（engine の同条件 0.063s の600倍以上）。n=1,000,000 では数百秒規模になり計測が非現実的なため、**GMM × hac は性能比較の対象から外している**。engine 側の問題ではなく linearmodels の `IVGMM` + kernel weight の実装特性。GMM は classical の代表点のみ計測する。
-- **`first_stage.diagnostics` の再fitを計測範囲に含めている**: 上記「計測方法」「考察」のとおり、これは engine が常に計算する弱操作変数診断と処理範囲を揃えるための対称化であり、linearmodels に不利な非対称計測を避けるための措置。再fitを除いた linearmodels コアでも engine が約3倍速いことは「考察」に併記した。
+- **`first_stage.diagnostics` の再fitを計測範囲に含めている**: 上記「計測方法」「考察」のとおり、これは engine が常に計算する弱操作変数診断と処理範囲を揃えるための対称化であり、linearmodels に不利な非対称計測を避けるための措置。
 - **2SLS の cluster・hac では過剰識別検定の統計量が両者で一致しない**: engine は `cov_type` に追従して cluster・HAC の重みでの Hansen J を1回計算する。linearmodels に同じ統計量を直接出す手段が無いため、`_fit_once_linearmodels` は `wooldridge_overid`（HC0 の形のロバストな score 検定で、`fit` の `cov_type` に依らない）を触って「過剰識別検定を1回計算する」作業量を揃えている。hc0 では同じ量だが、cluster・hac は同等の作業量を測るもので、同じ統計量の比較ではない（FE/RE の cluster・dk で標準誤差が定数倍ずれる比較と同じ位置づけ）。
 - その他は `ols.md`「既知の限界」と共通。特に **engineのマルチスレッド線形代数が多コア機・負荷下で不安定になる問題**のため、本計測はengine・linearmodelsとも1スレッドに固定しており、数値は「シングルスレッドでの計算コア効率」である。計測は開発コンテナ上の1回のスイープ（`repeats=3`の中央値）で、環境ノイズを排除しきれていない。
 

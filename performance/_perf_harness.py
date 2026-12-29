@@ -24,8 +24,8 @@
   タイミング計測に入る（初回呼び出し特有の一回性オーバーヘッドを除外するため）。
 - **実行時間**: ウォームアップ後、`repeats` 回実行し中央値を採用する
   （`time.perf_counter()`。外れ値の影響を避けるため平均ではなく中央値）。
-- **DataFrame→pandas変換は計測区間の外**: リファレンス実装（statsmodels/linearmodels）は
-  pandas入力を前提とするため `df.to_pandas()` が必要だが、これはライブラリ本体の
+- **DataFrame→pandas変換は計測区間の外**: リファレンス実装（statsmodels/linearmodels）に
+  渡すには `df.to_pandas()` が必要だが、これはライブラリ本体の
   仕事ではなく変換コストなので、`_worker()` が計測ループの外で1回だけ実施し、
   `FitContext.pandas_df` として渡す（`.claude/rules/performance-benchmarking.md`「パフォーマンス
   比較（ベンチマーク）の方法論」）。**単純な`to_pandas()`だけでは足りない手法
@@ -34,6 +34,12 @@
   MultiIndex構築（・REの切片用定数列追加）も実務上は一度きりのデータ準備段階で
   行うものであり、`to_pandas()`と同じ性質のコストのため計測区間の外に置く
   （`performance/compare_fe.py`/`compare_re.py`参照）。
+- **参照実装に渡す行列の準備も計測区間の外**: 列の選択・定数列の追加・クラスター id
+  の取り出しは `PerfAdapter.build_reference_input` が1回だけ行い、計測区間では
+  モデルの生成・推定・統計量の取得だけを行う。渡す形は statsmodels が NumPy 配列、
+  linearmodels が pandas（理由は `.claude/rules/performance-benchmarking.md`
+  「パフォーマンス比較（ベンチマーク）の方法論」）。engine の時間には、同じ準備
+  （polars からの列の取り出し・定数列の追加・入力検証）が `.fit()` の一部として含まれる。
 - **HACのラグ数を明示的に揃える**: ライブラリごとに自動ラグ選択式が異なりうるため、
   `benchmark.common.hac_auto_lag(n)`（engineの自動選択式と同じ）で計算した同一の
   ラグ数を `FitContext.hac_lags` で渡す。ラグ選択方式自体の違いではなく、
@@ -225,6 +231,20 @@ def make_cluster_ids(
 
 
 @dataclass(frozen=True)
+class ReferenceInput:
+    """参照実装に渡す、組み立て済みの入力（計測区間の外で1回だけ作る）。
+
+    Attributes:
+        model: モデルのコンストラクタに渡すキーワード引数（被説明変数・定数列を含む
+            設計行列・重み・操作変数等）。
+        groups: クラスター id。クラスターを計測しない点では `None`。
+    """
+
+    model: Mapping[str, object]
+    groups: object | None = None
+
+
+@dataclass(frozen=True)
 class FitContext:
     """`PerfAdapter.fit_once` に渡す、手法によらず固定のシグネチャ。
 
@@ -253,6 +273,8 @@ class FitContext:
             method 軸では `PerfAdapter.extra_methods` の各値が入る。method 軸を
             持たない手法では常に `default_method`（`fit_once` 側で無視してよい）。
         variant: `CovCase.variant`。使わない手法・ケースでは `None`。
+        reference: `PerfAdapter.build_reference_input` の結果。`library ==
+            "engine"` のときと、フックを持たない手法では `None`。
     """
 
     library: str
@@ -267,6 +289,7 @@ class FitContext:
     weight_col: str | None
     method: str
     variant: str | None
+    reference: ReferenceInput | None = None
 
 
 @dataclass(frozen=True)
@@ -316,6 +339,10 @@ class PerfAdapter:
             linearmodelsがMultiIndex(entity, time)を要求するパネル系（FE/RE）等、
             単純な変換だけでは足りない手法はこれを上書きする（モジュールdocstring
             「DataFrame→pandas変換は計測区間の外」参照）。
+        build_reference_input: `FitContext -> ReferenceInput`。`library !=
+            "engine"` のとき、`_worker()` が計測区間の外で1回だけ呼んで
+            `FitContext.reference` に入れる。`fit_once` の参照実装側は、列の選択や
+            定数列の追加をせずにこれを使う。参照実装を持たない手法は `None`。
         fit_once: `FitContext -> object`。1回の推定を実行する（計測区間内で
             呼ばれる）。返り値は使われないが、**リファレンス実装が結果を遅延評価
             （lazy property）で計算する設計の場合、この関数内で明示的にアクセスして
@@ -394,6 +421,7 @@ class PerfAdapter:
     build_pandas_df: Callable[[pl.DataFrame], object] = lambda df: (
         df.to_pandas()
     )
+    build_reference_input: Callable[[FitContext], ReferenceInput] | None = None
     method_dataframes: Mapping[
         str, Callable[[int, int, int], pl.DataFrame]
     ] = field(default_factory=dict)
@@ -563,6 +591,8 @@ def _worker(
         method=method,
         variant=case.variant,
     )
+    if library != "engine" and adapter.build_reference_input is not None:
+        ctx = replace(ctx, reference=adapter.build_reference_input(ctx))
 
     if library == "engine":
         _warn_if_debug_build()

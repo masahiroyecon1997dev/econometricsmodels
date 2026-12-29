@@ -117,6 +117,7 @@ from performance._perf_harness import (
     CovCase,
     FitContext,
     PerfAdapter,
+    ReferenceInput,
     run_cli,
 )
 
@@ -224,6 +225,16 @@ def _build_pandas_df(df: pl.DataFrame) -> pd.DataFrame:
     return pdf.set_index([_ENTITY_COL, _TIME_COL])
 
 
+def _build_reference_input(ctx: FitContext) -> ReferenceInput:
+    data = ctx.pandas_df
+    return ReferenceInput(
+        model={
+            "dependent": data[ctx.y_col],
+            "exog": data[["const", *ctx.x_cols]],
+        }
+    )
+
+
 def _fit_once_engine(ctx: FitContext):
     from econometricsmodels import RE, REOptions
 
@@ -251,9 +262,7 @@ def _fit_once_linearmodels(ctx: FitContext):
     if ctx.method != "one_way":
         # `RandomEffects`は1-wayしか持たない（`method_libraries`でengine単独にしている）。
         raise ValueError(f"linearmodels has no {ctx.method!r} model")
-    mod = RandomEffects(
-        ctx.pandas_df[ctx.y_col], ctx.pandas_df[["const", *ctx.x_cols]]
-    )
+    mod = RandomEffects(**ctx.reference.model)
     if ctx.cov_type == "classical":
         lm_cov_type, cov_config = "unadjusted", {"debiased": True}
     elif ctx.cov_type == "hc1":
@@ -310,6 +319,7 @@ RE_ADAPTER = PerfAdapter(
     },
     build_dataframe=_build_dataframe,
     build_pandas_df=_build_pandas_df,
+    build_reference_input=_build_reference_input,
     fit_once=_fit_once,
     default_method="one_way",
     extra_methods=_TWO_WAY_METHODS,

@@ -3,7 +3,7 @@
 //!
 //! 係数ごとの量は`[β, γ, β_λ]`の順の平坦な配列で持ち、方程式ごとの入れ子はPython側で組み立てる。
 
-use engine::nonlinear::heckman::{HeckmanFitted, HeckmanTarget};
+use engine::nonlinear::heckman::{HeckmanEstimatorKind, HeckmanFitted, HeckmanTarget};
 use engine::nonlinear::probit::ProbitInput;
 use engine::shared::cov_rank::CovRankBound;
 use polars::prelude::DataFrame;
@@ -211,6 +211,7 @@ impl crate::shared::pickle::PickleFieldFromSource for HeckmanFitted {
         )
         .ok()?;
         HeckmanFitted::from_parts(
+            HeckmanEstimatorKind::TwoStep,
             selection_input,
             PickleField::from_py(&items[6])?,
             x,

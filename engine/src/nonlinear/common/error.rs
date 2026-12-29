@@ -172,6 +172,15 @@ pub enum MleError {
     #[error("{}", self.catalog_message())]
     UncensoredIntervalTooNarrow { lower: f64, upper: f64, sigma: f64 },
 
+    /// Heckmanの最尤推定専用: 2つの誤差の相関の推定値`ρ̂`が境界`±1`に向かい、`|atanh ρ̂|`が上限を
+    /// 超えた。尤度が`ρ = ±1`に向かって増え続けていて内点の最大点が無く、漸近的な標準誤差も
+    /// 使えない。
+    #[error("{}", self.catalog_message())]
+    SelectionCorrelationAtBound {
+        /// 打ち切った点の`ρ̂`
+        rho: f64,
+    },
+
     /// `bfgs`/`lbfgs`のline search（`MoreThuenteLineSearch`）が、収束判定を一度も満たさない
     /// まま目的関数・勾配の評価回数の総枠（`BudgetedProblem`）を使い切った。
     ///
@@ -319,6 +328,9 @@ impl ErrorInfo for MleError {
                 ErrorReport::new(ErrorCode::CensoringSeparationDetected)
             }
             Self::LikelihoodUnbounded => ErrorReport::new(ErrorCode::LikelihoodUnbounded),
+            Self::SelectionCorrelationAtBound { rho } => {
+                ErrorReport::new(ErrorCode::SelectionCorrelationAtBound).param("rho", *rho)
+            }
             Self::UncensoredIntervalTooNarrow {
                 lower,
                 upper,
@@ -576,6 +588,7 @@ mod tests {
             MleError::SeparationDetected,
             MleError::CensoringSeparationDetected,
             MleError::LikelihoodUnbounded,
+            MleError::SelectionCorrelationAtBound { rho: 1.0 },
             MleError::UncensoredIntervalTooNarrow {
                 lower: 0.0,
                 upper: 0.001,

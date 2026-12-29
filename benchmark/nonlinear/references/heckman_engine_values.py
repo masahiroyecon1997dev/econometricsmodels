@@ -2,8 +2,8 @@
 
 `engine/src/nonlinear/heckman/fit/tests.rs`の定数は、`heckman/test_support.rs`の`generate`と
 同じデータを R に渡した値。このスクリプトは同じデータを作り、独立な R の計算
-（`run_heckman_crosscheck.R`。`classical`・`hc0`・15群のクラスター）と`sampleSelection`の値を
-JSON に書き出す。定数への反映は手で行う（engine のテストはフィクスチャを読まない）。
+（`run_heckman_crosscheck.R`。`classical`・`hc0`・15群のクラスター）、`sampleSelection`の two-step と
+最尤推定の値を JSON に書き出す。定数への反映は手で行う（engine のテストはフィクスチャを読まない）。
 
 使用例（リポジトリルートから）:
     python -m benchmark.nonlinear.references.heckman_engine_values --output values.json
@@ -31,6 +31,8 @@ CASES: dict[str, tuple] = {
     "narrow_selection": (1, 200, 0.6, True, ["x1", "x2"], ["z1"]),
     "wide_selection": (1, 200, 0.6, True, ["x1"], ["x1", "x2", "z1"]),
 }
+# 最尤推定の値を出すケース（`|ρ̂|`が境界に届かないもの）。
+MLE_CASES = ("ordinary", "no_intercept", "narrow_selection", "wide_selection")
 # クラスターは行番号（0始まり）を15で割った余り。
 N_CLUSTERS = 15
 
@@ -140,6 +142,10 @@ def build() -> dict:
                     "run_heckman_sample_selection.R", *args
                 ),
             }
+            if name in MLE_CASES:
+                values[name]["mle"] = _run(
+                    "run_heckman_mle_sample_selection.R", *args, "g"
+                )
     return values
 
 

@@ -17,6 +17,8 @@ from benchmark.nonlinear.heckman_cases import HeckmanCase, case_data
 REFERENCE_PATH = BENCHMARKS_DIR / "heckman.json"
 CROSSCHECK_PATH = BENCHMARKS_DIR / "heckman_crosscheck.json"
 MOMENTFIT_PATH = BENCHMARKS_DIR / "heckman_momentfit.json"
+MLE_REFERENCE_PATH = BENCHMARKS_DIR / "heckman_mle.json"
+MLE_CROSSCHECK_PATH = BENCHMARKS_DIR / "heckman_mle_crosscheck.json"
 
 
 def load(path) -> dict:
@@ -28,8 +30,8 @@ def leaf(fixtures: dict, case: HeckmanCase) -> dict:
     return fixtures[section][case.group][case.key]
 
 
-# 参照値の R の Probit はステップが`1e-13`まで反復するので、1段目の収束条件を厳しくして
-# 解の精度をそろえる（既定の`tol`では、係数に最大`7e-9`の差が残る）。
+# 参照値の R は Probit（two-step）も同時尤度（最尤推定）も収束の限界まで反復するので、本実装の
+# 収束条件も厳しくして解の精度をそろえる（two-stepは既定の`tol`だと係数に最大`7e-9`の差が残る）。
 TIGHT_TOL = 1e-10
 
 
@@ -37,6 +39,7 @@ def fit(case: HeckmanCase, **extra_options) -> HeckmanResults:
     """`case`を推定する（`extra_options`は`HeckmanOptions`へそのまま足す。`tol`の既定は
     `TIGHT_TOL`で、`tol=None`を渡すと本実装の既定になる）。"""
     options = HeckmanOptions(
+        estimator=case.estimator,
         cov_type=case.cov_type,
         cluster=case.cluster,
         include_intercept=case.include_intercept,

@@ -452,3 +452,17 @@ def heckman_dataset(n: int = 200) -> pl.DataFrame:
     return pl.DataFrame(
         {"y": y, "x1": x1, "x2": x2, "z1": z1, "s": s}
     ).with_columns(y=pl.when(pl.col("s")).then(pl.col("y")))
+
+
+def heckman_bound_dataset() -> pl.DataFrame:
+    """同時尤度が`rho = 1`に向かって増え続ける小標本（真の`rho`は0.95）。
+
+    内点の最大点が無いので、最尤推定は境界解として報告する。
+    """
+    rng = np.random.default_rng(0)
+    x1, z1, u, v = (rng.standard_normal(50) for _ in range(4))
+    s = 0.3 + 0.5 * x1 + 1.0 * z1 + u > 0
+    y = 1 + 2 * x1 + 1.5 * (0.95 * u + np.sqrt(1 - 0.95**2) * v)
+    return pl.DataFrame({"y": y, "x1": x1, "z1": z1, "s": s}).with_columns(
+        y=pl.when(pl.col("s")).then(pl.col("y"))
+    )

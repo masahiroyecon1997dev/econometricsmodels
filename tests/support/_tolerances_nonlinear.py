@@ -240,11 +240,13 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
         "min_rel_cluster": 1e-3,
     },
     # Heckman の主リファレンス R `sampleSelection`（`_reference.py`）。`sampleSelection`の
+    # 最尤推定（rtol_mle）は基本方針の`1e-8`（実測の最大: 係数`3e-12`・分散共分散行列`2.4e-11`）。
     # two-step は内部の Probit に収束条件を渡せず、既定の条件で止まる（`glm`を`epsilon=1e-15`で
     # 解いた値との差が mroz で`1e-8`）。実測の最大相対差は係数`1.0e-8`・分散共分散行列`1.4e-8`・
     # 予測値`1.5e-8`で、約7倍のマージンを置く。
     "heckman_reference": {
         "rtol": 1e-7,
+        "rtol_mle": 1e-8,
     },
     # Heckman の独立な R の計算と`momentfit`（`_crosscheck.py`）。独立な計算は基本方針の`1e-8`
     # （実測の最大: 係数`4e-12`・標準誤差`2e-9`・分散共分散行列`4e-9`）。
@@ -252,6 +254,8 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     #   クラスターの`expersq`で`2.1e-7`、約10倍）。限界効果の区間は標準誤差を尺度にした下限を置く。
     # rtol_p_value: 裾のp値は統計量の誤差が`z²`倍になる（実測`5e-8`、約20倍）。
     # rtol_default_tol: 既定の`tol`（1段目が`7e-9`ずれて止まる）での`solver`ごとの照合。
+    # 最尤推定と独立な計算の比較は、信頼区間も`rtol`で比べる（実測の最大: 係数`4e-13`・
+    #   分散共分散行列`5e-10`・信頼区間`6e-10`・p値`1e-8`）。
     # rtol_momentfit*: `momentfit`は微分と推定が数値計算。実測の最大は係数`4e-8`・
     #   標準誤差`1.3e-7`・分散共分散行列`2.6e-7`で、約10倍のマージンを置く。
     "heckman_crosscheck": {

@@ -21,6 +21,7 @@ import pytest
 from _assertions import assert_params_table_matches_attributes
 from _constants import WIDE_X
 from _dtype_helpers import make_frame
+from _nonlinear_helpers import heckman_dataset
 from econometricsmodels import (
     FE,
     FEIV,
@@ -416,14 +417,25 @@ def test_multinomial_results_are_nested_by_category_then_name(options, names):
 
 
 @pytest.mark.parametrize(
-    ("options", "constant"),
-    [({}, ["const"]), ({"include_intercept": False}, [])],
-    ids=["default", "no_intercept"],
+    ("options", "constant", "auxiliary"),
+    [
+        ({}, ["const"], ["inverse_mills_ratio"]),
+        ({"include_intercept": False}, [], ["inverse_mills_ratio"]),
+        ({"estimator": "mle"}, ["const"], ["rho", "sigma"]),
+    ],
+    ids=["default", "no_intercept", "mle"],
 )
-def test_heckman_results_are_nested_by_equation_then_name(options, constant):
+def test_heckman_results_are_nested_by_equation_then_name(
+    options, constant, auxiliary
+):
     """外側のキーは`outcome`・`selection`・`auxiliary`、内側は`param_names`。`params_table()`は同じ順の
     行で、`param_name`の直後に`equation`がある。"""
-    df = make_frame()
+    # 最尤推定は、60行の共通のデータでは境界解になるので、別のデータを使う。
+    df = (
+        heckman_dataset().rename({"y": "ys", "z1": "z"})
+        if options.get("estimator") == "mle"
+        else make_frame()
+    )
     res = Heckman(
         df, "ys", _X, "s", ["x1", "z"], options=HeckmanOptions(**options)
     ).fit()
@@ -431,7 +443,7 @@ def test_heckman_results_are_nested_by_equation_then_name(options, constant):
     names = {
         "outcome": [*constant, "x1", "x2"],
         "selection": [*constant, "x1", "z"],
-        "auxiliary": ["inverse_mills_ratio"],
+        "auxiliary": auxiliary,
     }
     assert res.param_names == names
     assert res.n_obs == df.height

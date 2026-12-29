@@ -44,6 +44,7 @@ from econometricsmodels import (
     WLS,
     FEIVOptions,
     Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     MultinomialLogit,
@@ -108,6 +109,7 @@ ROWS = {
     "Probit": 50_000,
     "Tobit": 40_000,
     "Heckman": 60_000,
+    "Heckman.fit_mle": 30_000,
     "MultinomialLogit": 30_000,
     "OrderedLogit": 30_000,
     "OrderedProbit": 30_000,
@@ -176,6 +178,16 @@ def _post_case(method: str, call: Callable[[Any], object]):
 # 推定後のメソッドは、列の取り込み（GILが要る）の後の計算をGILを手放して走らせるもの。
 CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     **{method: _fit_case(fit) for method, fit in FITS.items()},
+    "Heckman.fit_mle": _fit_case(
+        lambda d: Heckman(
+            d,
+            y="y_sel",
+            x=X_NAMES,
+            selected="s",
+            x_select=[*X_NAMES, "z1"],
+            options=HeckmanOptions(estimator="mle"),
+        ).fit()
+    ),
     "OLS.white_test": _post_case("OLS", lambda r: r.white_test()),
     "OLS.breusch_pagan_test": _post_case(
         "OLS", lambda r: r.breusch_pagan_test()

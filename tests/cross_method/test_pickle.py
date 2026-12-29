@@ -28,6 +28,7 @@ from _constants import MARGEFF_AT
 from _cross_method_helpers import fit_fe, fit_re
 from _dtype_helpers import make_frame
 from _errors import raises_error
+from _nonlinear_helpers import heckman_dataset
 from econometricsmodels import (
     FE,
     FEIV,
@@ -777,14 +778,24 @@ def test_restored_multinomial_result_keeps_every_method(
 
 @pytest.mark.parametrize(
     "options",
-    [{}, {"include_intercept": False}, {"cov_type": "hc1"}],
-    ids=["classical", "no_intercept", "hc1"],
+    [
+        {},
+        {"include_intercept": False},
+        {"cov_type": "hc1"},
+        {"estimator": "mle"},
+    ],
+    ids=["classical", "no_intercept", "hc1", "mle"],
 )
 def test_restored_heckman_result_keeps_every_method(
     options: dict[str, object],
 ) -> None:
     """方程式ごとの入れ子の結果、`target`ごとの予測と限界効果、的中表が往復後も同じ値を返す。"""
-    frame = _heckman_frame()
+    # 最尤推定は、選択を`y`で決める小さいデータでは境界解になるので、別のデータを使う。
+    frame = (
+        heckman_dataset().rename({"y": "yh", "z1": "z"})
+        if options.get("estimator") == "mle"
+        else _heckman_frame()
+    )
     result = Heckman(
         frame,
         "yh",
@@ -1275,7 +1286,8 @@ def _fitted_layout(name: str) -> dict[str, int]:
     Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)、
     順序モデルは(xの列名, yの列名, カテゴリのコード, params, cov)、
     多項ロジットは(xの列名, yの列名, 切片の有無, 指定した基準カテゴリ, カテゴリのコード, params, cov)、
-    Heckmanは(xの列名, x_selectの列名, selectedの列名, 切片の有無, params, cov, 1段目のcov)。
+    Heckmanは(xの列名, x_selectの列名, selectedの列名, 切片の有無, params, cov, 1段目のcov,
+    推定量の名前)。
     Heckmanの`dep`は、`source_data`から作り直すのに使う`selected`の列（`y`は読まない）。
     """
     if name == "HeckmanResult":
@@ -1287,6 +1299,7 @@ def _fitted_layout(name: str) -> dict[str, int]:
             "params": 4,
             "cov": 5,
             "selection_cov": 6,
+            "estimator": 7,
         }
     if name == "MultinomialLogitResult":
         return {
@@ -1430,6 +1443,11 @@ HECKMAN_TAMPERED_PARTS = {
     },
     "selection_cov_shape": lambda layout, parts: {
         layout["selection_cov"]: (1, 1, bytes(8))
+    },
+    "unknown_estimator": lambda layout, parts: {layout["estimator"]: "other"},
+    # 係数の数（two-stepは補助パラメータ1個）と合わない。
+    "estimator_with_other_length": lambda layout, parts: {
+        layout["estimator"]: "mle"
     },
 }
 

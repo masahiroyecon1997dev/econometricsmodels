@@ -127,8 +127,9 @@ def test_tobit_uses_normal(panel_df):
     )
 
 
+@pytest.mark.parametrize("estimator", ["two_step", "mle"])
 @pytest.mark.parametrize("cov_type", ["classical", "cluster"])
-def test_heckman_uses_normal(panel_df, cov_type):
+def test_heckman_uses_normal(panel_df, cov_type, estimator):
     """`cluster`でも自由度`G-1`のt分布にしない。"""
     cluster = {"cluster": "entity"} if cov_type == "cluster" else {}
     res = Heckman(
@@ -137,7 +138,9 @@ def test_heckman_uses_normal(panel_df, cov_type):
         ["x1", "x2"],
         "s",
         ["x1", "z2"],
-        options=HeckmanOptions(cov_type=cov_type, **cluster),
+        options=HeckmanOptions(
+            estimator=estimator, cov_type=cov_type, **cluster
+        ),
     ).fit()
     assert res.stat_dist == "normal"
     assert res.stat_df is None

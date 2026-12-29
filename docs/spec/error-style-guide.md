@@ -92,7 +92,7 @@
 ## 8. 例
 
 良い:
-- `Column 'x1' (given as x) in data contains 3 missing value(s) (null). Missing values are never dropped automatically. Drop or impute them first, for example with drop_nulls().`
+- `Column 'x1' (given as x) in data contains 3 missing value(s) (null). Missing values are never dropped automatically. Check why column 'x1' has missing values, then handle them, for example by removing the rows or imputing the values.`
 - `cov_type="cluster" needs at least 4 clusters, but the cluster column has 3. Use a cluster column with more distinct values, or set a different cov_type.`
 
 悪い（と直し方）:

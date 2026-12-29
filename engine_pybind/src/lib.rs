@@ -13,6 +13,7 @@ use linear::ols::{
 };
 use linear::wls::{WLSOptions, WLSResult};
 use nonlinear::common::{CategoryMarginalEffectsResult, MarginalEffectsResult};
+use nonlinear::heckman::{HeckmanOptions, HeckmanResult};
 use nonlinear::logit::{LogitOptions, LogitResult};
 use nonlinear::multinomial_logit::{MultinomialLogitOptions, MultinomialLogitResult};
 use nonlinear::ordered_logit::{OrderedLogitOptions, OrderedLogitResult};
@@ -101,6 +102,52 @@ fn fit_wls(
         columns.extend(options.data_columns());
         let data = select_columns(data, "data", &columns)?;
         linear::wls::fit(py, data, y, x, weight, &options)
+    })
+}
+
+/// Entry point for Heckman sample selection model estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `x`, `selected`, `x_select`, and (if
+///     specified) cluster columns.
+/// y : str
+///     Column name of the outcome. It must be null on the rows that are not selected.
+/// x : list[str]
+///     Column names of the outcome equation's regressors. May be null on the rows
+///     that are not selected.
+/// selected : str
+///     Column name of the selection indicator: a Boolean column, or 0 and 1.
+/// x_select : list[str]
+///     Column names of all the regressors of the selection equation. At least one
+///     must not appear in `x`.
+/// options : HeckmanOptions
+///     Estimation options.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+fn fit_heckman(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    x: &Bound<'_, PyAny>,
+    selected: &Bound<'_, PyAny>,
+    x_select: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<HeckmanResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let y = extract_column_name(y, "y")?;
+        let x = extract_column_list(x, "x")?;
+        let selected = extract_column_name(selected, "selected")?;
+        let x_select = extract_column_list(x_select, "x_select")?;
+        let options: HeckmanOptions = extract_options(options, "options")?;
+        let mut columns: Vec<String> = vec![y.clone(), selected.clone()];
+        columns.extend(x.iter().cloned());
+        columns.extend(x_select.iter().cloned());
+        columns.extend(options.data_columns());
+        let data = select_columns(data, "data", &columns)?;
+        nonlinear::heckman::fit(py, data, y, x, selected, x_select, &options)
     })
 }
 
@@ -540,6 +587,7 @@ fn _restore_pickled(
             OrderedLogitOptions, OrderedLogitResult, OrderedProbitOptions, OrderedProbitResult,
             CategoryMarginalEffectsResult, MultinomialLogitOptions, MultinomialLogitResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
             IVOptions, IVResult, FEOptions, FEResult, FEIVOptions, FEIVResult, REOptions, REResult,
+            HeckmanOptions, HeckmanResult,
         )
     })
 }
@@ -564,6 +612,9 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(fit_wls, m)?)?;
     m.add_class::<WLSOptions>()?;
     m.add_class::<WLSResult>()?;
+    m.add_function(wrap_pyfunction!(fit_heckman, m)?)?;
+    m.add_class::<HeckmanOptions>()?;
+    m.add_class::<HeckmanResult>()?;
     m.add_function(wrap_pyfunction!(fit_logit, m)?)?;
     m.add_class::<LogitOptions>()?;
     m.add_class::<LogitResult>()?;

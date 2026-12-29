@@ -3,7 +3,8 @@
 use statrs::distribution::{Continuous, Normal};
 
 use super::*;
-use crate::nonlinear::common::{CovType, MleFitOptions, SolverType};
+use crate::nonlinear::common::{CovType, MarginalEffectsAt, MleError, MleFitOptions, SolverType};
+use crate::nonlinear::heckman::HeckmanFitted;
 use crate::nonlinear::probit::{ProbitEstimator, ProbitInput};
 use crate::shared::normal::normal_cdf;
 
@@ -143,4 +144,62 @@ fn pred_table_is_the_classification_table_of_the_selection_equation() {
             }
         }
     }
+}
+
+/// `from_parts`に渡す部分を`est`から取り出して組み立て直す。`params`の末尾を`drop`個落とせる。
+fn rebuilt(est: &HeckmanEstimator, d: &Data, drop: usize) -> Result<HeckmanFitted, MleError> {
+    let input = ProbitInput::from_columns(
+        &d.s,
+        &[d.x1.clone(), d.z1.clone()],
+        vec!["x1".to_string(), "z1".to_string()],
+        true,
+        "s".to_string(),
+    )
+    .unwrap();
+    let fitted = est.fitted();
+    let mut params = fitted.params().to_vec();
+    params.truncate(params.len() - drop);
+    HeckmanFitted::from_parts(
+        input,
+        fitted.selection().cov_params().clone(),
+        fitted.x_columns().to_vec(),
+        fitted.outcome_param_names().to_vec(),
+        params,
+        fitted.cov_params().clone(),
+    )
+}
+
+#[test]
+fn a_model_rebuilt_from_its_parts_behaves_like_the_original() {
+    let d = data();
+    let est = fit_with(&d, HeckmanCovType::Hc0);
+    let restored = rebuilt(&est, &d, 0).unwrap();
+    for target in TARGETS {
+        assert_eq!(restored.predict(target), est.predict(target));
+        let at = MarginalEffectsAt::Overall;
+        let (a, b) = (
+            restored.marginal_effects(at, target, 0.95).unwrap(),
+            est.marginal_effects(at, target, 0.95).unwrap(),
+        );
+        assert_eq!(a.effect(), b.effect());
+        assert_eq!(a.std_errors(), b.std_errors());
+    }
+    let (a, b) = (restored.pred_table(0.5), est.pred_table(0.5));
+    for i in 0..2 {
+        for j in 0..2 {
+            assert_eq!(a.get(i, j), b.get(i, j));
+        }
+    }
+}
+
+#[test]
+fn parts_with_inconsistent_shapes_are_rejected() {
+    let d = data();
+    let est = fit_with(&d, HeckmanCovType::Classical);
+    assert!(rebuilt(&est, &d, 1).is_err());
+    let mut short = data();
+    short.s.pop();
+    short.x1.pop();
+    short.z1.pop();
+    assert!(rebuilt(&est, &short, 0).is_err());
 }

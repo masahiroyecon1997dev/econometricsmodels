@@ -144,6 +144,29 @@ def _tobit_raw():
     return Tobit(_frame(), y="yc", x=["x1", "x2"], options=options).fit()._raw
 
 
+def _heckman_frame() -> pl.DataFrame:
+    """選択の指示`s`を持ち、選択されない行の`y`と`x2`がnullのデータ。"""
+    return (
+        _frame()
+        .with_columns(s=pl.col("y01") == 1)
+        .with_columns(
+            yh=pl.when(pl.col("s")).then(pl.col("y")),
+            x2=pl.when(pl.col("s")).then(pl.col("x2")),
+        )
+    )
+
+
+def _heckman_raw(**options):
+    return _lib.fit_heckman(
+        _heckman_frame(),
+        "yh",
+        ["x1", "x2"],
+        "s",
+        ["x1", "z"],
+        _lib.HeckmanOptions(**options),
+    )
+
+
 # クラス名 -> 往復する見本を作る関数。結果は`_lib`の本体（ラッパーの`_raw`）を使う。
 # オプションには、既定値から変えた値を入れる（既定値のままだと取りこぼしに気づけない）。
 SAMPLES = {
@@ -297,6 +320,18 @@ SAMPLES = {
     "MultinomialLogitResult": _multinomial_logit_raw,
     "OrderedLogitResult": _ordered_logit_raw,
     "OrderedProbitResult": _ordered_probit_raw,
+    "HeckmanOptions": lambda: _lib.HeckmanOptions(
+        cov_type="cluster",
+        include_intercept=False,
+        confidence_level=0.9,
+        cluster="entity",
+        solver="bfgs",
+        max_iter=66,
+        tol=1e-7,
+        raise_on_non_convergence=False,
+    ),
+    # 頑健な共分散は、1段目の`V_γ`と`γ`のブロックが違う。
+    "HeckmanResult": lambda: _heckman_raw(cov_type="hc0"),
     "MarginalEffectsResult": lambda: _logit_raw().marginal_effects(),
     "CategoryMarginalEffectsResult": lambda: (
         _ordered_logit_raw().marginal_effects()
@@ -1184,6 +1219,7 @@ FITTED_NAMES = [
     "MultinomialLogitResult",
     "OrderedLogitResult",
     "OrderedProbitResult",
+    "HeckmanResult",
 ]
 ORDERED_FITTED_NAMES = frozenset({"OrderedLogitResult", "OrderedProbitResult"})
 
@@ -1195,8 +1231,20 @@ def _fitted_layout(name: str) -> dict[str, int]:
     (xの列名, yの列名, 切片の有無, params, cov)、
     Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)、
     順序モデルは(xの列名, yの列名, カテゴリのコード, params, cov)、
-    多項ロジットは(xの列名, yの列名, 切片の有無, 指定した基準カテゴリ, カテゴリのコード, params, cov)。
+    多項ロジットは(xの列名, yの列名, 切片の有無, 指定した基準カテゴリ, カテゴリのコード, params, cov)、
+    Heckmanは(xの列名, x_selectの列名, selectedの列名, 切片の有無, params, cov, 1段目のcov)。
+    Heckmanの`dep`は、`source_data`から作り直すのに使う`selected`の列（`y`は読まない）。
     """
+    if name == "HeckmanResult":
+        return {
+            "x_names": 0,
+            "x_select_names": 1,
+            "dep": 2,
+            "intercept": 3,
+            "params": 4,
+            "cov": 5,
+            "selection_cov": 6,
+        }
     if name == "MultinomialLogitResult":
         return {
             "x_names": 0,
@@ -1328,7 +1376,24 @@ MULTINOMIAL_TAMPERED_PARTS = {
 }
 
 
+# Heckmanは2値モデルの改ざんに、選択式の列名と1段目の共分散の改ざんを足す。
+HECKMAN_TAMPERED_PARTS = {
+    "unknown_x_select": lambda layout, parts: {
+        layout["x_select_names"]: [*parts[layout["x_select_names"]][:-1], "zz"]
+    },
+    "no_x_select": lambda layout, parts: {layout["x_select_names"]: []},
+    "many_duplicated_x_select": lambda layout, parts: {
+        layout["x_select_names"]: parts[layout["x_select_names"]][:1] * 10_000
+    },
+    "selection_cov_shape": lambda layout, parts: {
+        layout["selection_cov"]: (1, 1, bytes(8))
+    },
+}
+
+
 def _tampered_cases(name: str) -> dict:
+    if name == "HeckmanResult":
+        return {**TAMPERED_PARTS, **HECKMAN_TAMPERED_PARTS}
     if name == "MultinomialLogitResult":
         return {**TAMPERED_PARTS, **MULTINOMIAL_TAMPERED_PARTS}
     if name in ORDERED_FITTED_NAMES:

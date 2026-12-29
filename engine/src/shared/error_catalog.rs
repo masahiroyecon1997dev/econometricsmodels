@@ -16,6 +16,8 @@ use std::fmt::Write as _;
 pub enum ErrorCode {
     ColumnNotFound,
     ColumnContainsNull,
+    ColumnNullOnSelectedRows,
+    ColumnNotNullOnUnselectedRows,
     ColumnNonFinite,
     ColumnMagnitudeOutOfRange,
     ColumnBlankLabel,
@@ -126,6 +128,8 @@ impl ErrorCode {
     pub const ALL: &'static [ErrorCode] = &[
         Self::ColumnNotFound,
         Self::ColumnContainsNull,
+        Self::ColumnNullOnSelectedRows,
+        Self::ColumnNotNullOnUnselectedRows,
         Self::ColumnNonFinite,
         Self::ColumnMagnitudeOutOfRange,
         Self::ColumnBlankLabel,
@@ -237,6 +241,8 @@ impl ErrorCode {
         match self {
             Self::ColumnNotFound => "COLUMN_NOT_FOUND",
             Self::ColumnContainsNull => "COLUMN_CONTAINS_NULL",
+            Self::ColumnNullOnSelectedRows => "COLUMN_NULL_ON_SELECTED_ROWS",
+            Self::ColumnNotNullOnUnselectedRows => "COLUMN_NOT_NULL_ON_UNSELECTED_ROWS",
             Self::ColumnNonFinite => "COLUMN_NON_FINITE",
             Self::ColumnMagnitudeOutOfRange => "COLUMN_MAGNITUDE_OUT_OF_RANGE",
             Self::ColumnBlankLabel => "COLUMN_BLANK_LABEL",
@@ -976,7 +982,86 @@ pub static CATALOG: &[ErrorSpec] = &[
             },
         ],
         message: r#"Column '{column}' (given as {argument}) in {data_argument} contains {count} missing value(s) (null), and missing values are never dropped automatically."#,
-        hint: Some(r#"Drop or impute the missing values first, for example with drop_nulls()."#),
+        hint: Some(
+            r#"Check why column '{column}' has missing values, then handle them, for example by removing the rows or imputing the values."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::ColumnNullOnSelectedRows,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "selected",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "count",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} contains {count} missing value(s) (null) on rows that column '{selected}' marks as selected."#,
+        hint: Some(
+            r#"Check why column '{column}' has missing values, then handle those rows, for example by filling in or removing them."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::ColumnNotNullOnUnselectedRows,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "selected",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "count",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {count} value(s) that are not null on rows that column '{selected}' marks as not selected, the first at row {row} (0-based)."#,
+        hint: Some(
+            r#"Set those values to null, for example with fill_nan(None) when they are NaN."#,
+        ),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -1015,7 +1100,9 @@ pub static CATALOG: &[ErrorSpec] = &[
             },
         ],
         message: r#"Column '{column}' (given as {argument}) in {data_argument} contains {count} non-finite value(s), the first being {value} at row {row} (0-based), and non-finite values are never dropped automatically."#,
-        hint: Some(r#"Remove or replace the NaN and infinite values first."#),
+        hint: Some(
+            r#"Check how column '{column}' got NaN or infinite values, then handle them, for example by removing or replacing them."#,
+        ),
         stage_allowed: false,
     },
     ErrorSpec {

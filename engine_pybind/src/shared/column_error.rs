@@ -120,6 +120,24 @@ pub(crate) enum ColumnExtractionError {
         source: SourceNames,
     },
 
+    /// 選択の指示の列`selected`が1の行に欠損値（null）がある。
+    NullOnSelectedRows {
+        name: String,
+        selected: String,
+        count: usize,
+        source: SourceNames,
+    },
+
+    /// 選択の指示の列`selected`が0の行に、null以外の値（`NaN`を含む）がある。`row`は最初に見つかった
+    /// 行（0始まり）、`count`は該当する行の数。
+    NotNullOnUnselectedRows {
+        name: String,
+        selected: String,
+        count: usize,
+        row: usize,
+        source: SourceNames,
+    },
+
     /// 空文字列・空白だけの文字列のラベルを含む。`row`は最初に見つかった行（0始まり）、
     /// `count`は該当する行の数。
     BlankLabel {
@@ -200,6 +218,36 @@ impl ColumnExtractionError {
         Self::ContainsNull {
             name: name.to_string(),
             count,
+            source: source.into(),
+        }
+    }
+
+    pub(crate) fn null_on_selected_rows(
+        name: &str,
+        selected: &str,
+        count: usize,
+        source: ColumnSource<'_>,
+    ) -> Self {
+        Self::NullOnSelectedRows {
+            name: name.to_string(),
+            selected: selected.to_string(),
+            count,
+            source: source.into(),
+        }
+    }
+
+    pub(crate) fn not_null_on_unselected_rows(
+        name: &str,
+        selected: &str,
+        count: usize,
+        row: usize,
+        source: ColumnSource<'_>,
+    ) -> Self {
+        Self::NotNullOnUnselectedRows {
+            name: name.to_string(),
+            selected: selected.to_string(),
+            count,
+            row,
             source: source.into(),
         }
     }
@@ -313,6 +361,24 @@ impl ErrorInfo for ColumnExtractionError {
                 count,
                 source,
             } => located(ErrorCode::ColumnContainsNull, name, source).param("count", *count),
+            Self::NullOnSelectedRows {
+                name,
+                selected,
+                count,
+                source,
+            } => located(ErrorCode::ColumnNullOnSelectedRows, name, source)
+                .param("selected", selected.as_str())
+                .param("count", *count),
+            Self::NotNullOnUnselectedRows {
+                name,
+                selected,
+                count,
+                row,
+                source,
+            } => located(ErrorCode::ColumnNotNullOnUnselectedRows, name, source)
+                .param("selected", selected.as_str())
+                .param("count", *count)
+                .param("row", *row),
             Self::BlankLabel {
                 name,
                 count,
@@ -439,8 +505,8 @@ mod tests {
         assert_eq!(
             full(&err),
             "Column 'wage' (given as x) in data contains 3 missing value(s) (null), and missing \
-             values are never dropped automatically. Drop or impute the missing values first, for \
-             example with drop_nulls()."
+             values are never dropped automatically. Check why column 'wage' has missing values, \
+             then handle them, for example by removing the rows or imputing the values."
         );
     }
 
@@ -463,8 +529,9 @@ mod tests {
         assert_eq!(
             full(&err),
             "Column 'wage' (given as x) in data contains 3 non-finite value(s), the first being nan \
-             at row 4 (0-based), and non-finite values are never dropped automatically. Remove \
-             or replace the NaN and infinite values first."
+             at row 4 (0-based), and non-finite values are never dropped automatically. Check how \
+             column 'wage' got NaN or infinite values, then handle them, for example by removing \
+             or replacing them."
         );
         let negative = ColumnExtractionError::non_finite("wage", 0, f64::NEG_INFINITY, 1, SRC);
         assert!(full(&negative).contains("-inf at row 0"));

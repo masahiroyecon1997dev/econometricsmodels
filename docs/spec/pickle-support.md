@@ -80,6 +80,10 @@ pickleは永続化形式ではない。パッケージの版をまたぐ互換�
     `impl_pickle_state!`の`rebuilt_from(source_data) { fitted }`（`PickleFieldFromSource`）で表し、元のフィールドを
     先に復元する。状態の`source_data`を差し替えれば作り直す値も変わる（`source_data`の値を検査する手段は無い。
     信頼できる入力にだけ使う前提は変わらない）。
+- **Heckman**: `HeckmanFitted`は`source_data`から`x`・`selected`・`x_select`を作り直す（`y`は読まない）。`x`は
+  選択されない行の欠損を持つので、`fit`と同じ欠損を許す列抽出と、選択された行の検査を通す。状態は列名・切片の有無・
+  係数・分散共分散行列に加えて、1段目のProbitの`V_γ`（`cov_params`の`γ`のブロックは`cov_type`に依るので、
+  そこからは作り直せない）。
 - **順序モデル（OrderedLogit・OrderedProbit）**: Logit等と同じ形（`OrderedLogitFitted`・`OrderedProbitFitted`）で、
   状態は`x`の列名・`y`の列名・カテゴリのコード・パラメータ（傾きの後に閾値）・分散共分散行列。カテゴリは`y`から
   作り直せるが状態に持つ。`from_parts`が「`source_data`の`y`が保存時のカテゴリのコードで書かれているか」を

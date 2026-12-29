@@ -43,6 +43,10 @@ RAISED_CODES: set[str] = set()
 # 全`code`を対象にする。
 MIGRATED_CODES: frozenset[str] = frozenset(
     {
+        ErrorCode.COLUMN_NOT_NULL_ON_UNSELECTED_ROWS,
+        ErrorCode.COLUMN_NULL_ON_SELECTED_ROWS,
+        ErrorCode.EXCLUSION_RESTRICTION_MISSING,
+        ErrorCode.SELECTION_INDICATOR_CONSTANT,
         ErrorCode.ALPHA_OUT_OF_RANGE,
         ErrorCode.EFFECTIVE_F_ENDOGENOUS_COUNT,
         ErrorCode.WEAK_INSTRUMENT_STATISTIC_UNDEFINED,
@@ -181,14 +185,6 @@ UNREACHABLE_CODES: dict[str, str] = {
     ErrorCode.SEPARATION_CHECK_FAILED: (
         "分離の判定の線形計画が数値的に完了しないときだけ。病的なデータでないと"
         "起きず、再現できる入力が作れない"
-    ),
-    ErrorCode.SELECTION_INDICATOR_CONSTANT: (
-        "Heckmanだけが送出し、Heckmanのバインディングがまだ無い（`engine`の"
-        "単体テストが検査する）"
-    ),
-    ErrorCode.EXCLUSION_RESTRICTION_MISSING: (
-        "Heckmanだけが送出し、Heckmanのバインディングがまだ無い（`engine`の"
-        "単体テストが検査する）"
     ),
 }
 

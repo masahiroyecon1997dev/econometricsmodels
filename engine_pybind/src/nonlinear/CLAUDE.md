@@ -1,4 +1,4 @@
-# engine_pybind/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit）
+# engine_pybind/src/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit/Heckman）
 
 配下を読み書きすると自動ロードされる。背景は`docs/spec/nonlinear-common.md`（10章がバインディング、11章が順序モデル）と各手法のspec・`pickle-support.md`。全系統に共通する規約は`.claude/rules/engine-pybind-boundary.md`。
 
@@ -18,6 +18,11 @@
 - **多項ロジットの`_lib`の結果は係数ごとの量を平坦な`(J-1)k`（基準以外のカテゴリが外側）で持ち、`param_names`は1つの方程式の`k`個。入れ子はPythonで組み立てる**: pickleは指定された`base_category`と`categories`を持つ。`marginal_effects`は順序モデルと同じ`CategoryMarginalEffectsResult`を返す。
 - **順序モデルのpickleの`categories`は`source_data`の`y`から作り直さず保持する。`rebuild_columns`の`n_params`は傾きの数**: 復元時の`y`の検査が整合の確認になる。回帰ガード: `test_pickle.py`の`ORDERED_TAMPERED_PARTS`。
 - **pickleの状態に`y`・`x`を入れず、`source_data`から`rebuild_columns`で取り直す**: 詳細: `pickle-support.md`。
+
+## Heckman
+
+- **`y`・`x`は`extract_f64_column(s)`ではなく`extract_nullable_f64_column`で読み、`selected`を読んだ後で行ごとに検査する（`check_selected_rows`・`check_unselected_rows_are_null`）**: 選択されない行のnullは正しい入力。大きさの窓は選択された行の値にだけ掛ける。`selected`が0でも1でもない行は検査せず、エンジンの`OUTCOME_NOT_BINARY`に任せる（ここで非選択とみなすと別のエラーが先に出る）。回帰ガード: `numeric.rs`の`selected_rows_must_be_*`・`unselected_rows_must_be_null_*`、`tests/nonlinear/test_heckman_validation.py`。
+- **pickleの状態には1段目の`V_γ`（`fitted.selection().cov_params()`）も入れる**: `cov_params`の`γ`のブロックは`cov_type`に依るので、そこからは作り直せない。回帰ガード: `test_pickle.py`の`HeckmanResult`の見本（`hc0`）。
 
 ## テストの制約
 

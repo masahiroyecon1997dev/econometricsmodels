@@ -46,6 +46,7 @@ pub(super) fn fit_heckman(
 
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
+    let n_clusters = cov_type.n_clusters();
 
     validate_mle_options(confidence_level, max_iter, tol)?;
     validate_exclusion_restriction(&input)?;
@@ -218,6 +219,7 @@ pub(super) fn fit_heckman(
     let selection_bias_p_value = *table.p_values.get(p - 1, 0);
 
     Ok(HeckmanEstimator {
+        n_clusters,
         selection_bias_statistic,
         selection_bias_p_value,
         likelihood: None,

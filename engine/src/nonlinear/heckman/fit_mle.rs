@@ -63,6 +63,7 @@ pub(super) fn fit_heckman_mle(
 
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
+    let n_clusters = cov_type.n_clusters();
 
     validate_mle_options(confidence_level, max_iter, tol)?;
     validate_exclusion_restriction(&input)?;
@@ -356,6 +357,7 @@ pub(super) fn fit_heckman_mle(
     let selection = ProbitFitted::from_parts(probit.into_input(), gamma, gamma_cov)?;
 
     Ok(HeckmanEstimator {
+        n_clusters,
         std_errors: column(&table.std_errors),
         test_stats: column(&table.test_stats),
         p_values: column(&table.p_values),

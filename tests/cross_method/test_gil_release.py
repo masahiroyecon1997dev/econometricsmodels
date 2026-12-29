@@ -1,4 +1,5 @@
-"""`fit()`と推定後のメソッドが計算中にGILを手放すことのテスト。
+"""`fit()`と推定後のメソッドが計算中にGILを手放すことと、手放すメソッドの一覧が公開ページと
+一致することのテスト。
 
 GILを持ったまま推定すると、Webサーバー・GUIに組み込んだときに他のPythonスレッドが止まり、
 複数のfitをスレッドで並行しても速くならない。境界の関数は、列の取り込み（GILが要る）の後の
@@ -24,11 +25,14 @@ GILを持ったまま推定すると、Webサーバー・GUIに組み込んだ�
 
 from __future__ import annotations
 
+import inspect
+import re
 import sys
 import threading
 import time
 from collections.abc import Callable
 from functools import lru_cache, partial
+from pathlib import Path
 from typing import Any
 
 import econometricsmodels
@@ -136,6 +140,9 @@ ROWS = {
     "WLS.jarque_bera_test": 4_000_000,
     "WLS.reset_test": 400_000,
     "WLS.durbin_watson_test": 400_000,
+    # 区間付きの`augment()`。行ごとに`x0'Vx0`を計算する。
+    "OLS.augment.confidence": 400_000,
+    "WLS.augment.prediction": 400_000,
     "Logit.marginal_effects": 2_560_000,
     "Probit.marginal_effects": 2_560_000,
     "Tobit.marginal_effects": 1_200_000,
@@ -174,8 +181,10 @@ def _post_case(method: str, call: Callable[[Any], object]):
     return lambda data: partial(call, FITS[method](data))
 
 
-# 測るケース。キーは手法名（`fit()`）か`<手法名>.<メソッド名>`（推定後のメソッド）。
-# 推定後のメソッドは、列の取り込み（GILが要る）の後の計算をGILを手放して走らせるもの。
+# 測るケース。キーは手法名（`fit()`）か`<手法名>.<メソッド名>`（推定後のメソッド。同じメソッドを
+# 引数の違いで分けるときは`<手法名>.<メソッド名>.<変種>`）。推定後のメソッドは、列の取り込み
+# （GILが要る）の後の計算をGILを手放して走らせるもので、公開ページの表と一致させる
+# （`test_performance_guide_lists_the_releasing_methods`）。
 CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     **{method: _fit_case(fit) for method, fit in FITS.items()},
     "Heckman.fit_mle": _fit_case(
@@ -211,6 +220,16 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     "WLS.reset_test": _post_case("WLS", lambda r: r.reset_test()),
     "WLS.durbin_watson_test": _post_case(
         "WLS", lambda r: r.durbin_watson_test("t", method="normal")
+    ),
+    # `augment()`は区間を付けるときだけGILを手放す。WLSの予測区間は`new_data`を渡して、
+    # 学習時の重みの列も取り込む経路を通す。
+    "OLS.augment.confidence": _post_case(
+        "OLS", lambda r: r.augment(interval="confidence")
+    ),
+    "WLS.augment.prediction": lambda data: partial(
+        FITS["WLS"](data).augment,
+        new_data=data,
+        interval="prediction",
     ),
     "Logit.marginal_effects": _post_case(
         "Logit", lambda r: r.marginal_effects()
@@ -275,6 +294,36 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     ),
 }
 
+
+# GILを保持したまま処理する結果のメソッド（メソッド名ごとの手法名）。どれもモデルを推定し直さない。
+# 区間の無い`augment()`と`predict()`は行数に比例する軽い処理。OLS・WLSの`augment()`は区間を
+# 付けるとGILを手放すので、`CASES`にも載る。FEの`fixed_effects()`は推定値から効果を求めるだけで
+# （FEIVは推定し直すのでGILを手放し、`CASES`に載る）。新しい手法を足したときに扱いを決め忘れない
+# ように、手法名はまとめずに書き並べる。
+_NONLINEAR = {
+    "Logit",
+    "Probit",
+    "Tobit",
+    "Heckman",
+    "MultinomialLogit",
+    "OrderedLogit",
+    "OrderedProbit",
+}
+_ALL = {"OLS", "WLS", "IV", "FE", "FEIV", "RE"} | _NONLINEAR
+HOLDING_METHODS: dict[str, set[str]] = {
+    "augment": _ALL,
+    "censoring_fit_check": {"Tobit"},
+    "cutpoint_identification_check": {"OrderedLogit", "OrderedProbit"},
+    "first_stage": {"IV", "FEIV"},
+    "fixed_effects": {"FE"},
+    "params_table": _ALL,
+    "pred_table": _NONLINEAR - {"Tobit"},
+    "predict": {"OLS", "WLS"} | _NONLINEAR,
+}
+
+PERFORMANCE_GUIDE = (
+    Path(__file__).parents[2] / "docs" / "guide" / "performance.md"
+)
 
 # 最長の停止時間が`fit()`の所要時間に占める割合の上限。GILを持ったままだと1.0に近く、
 # 手放していれば負荷の無い開発環境で0.02以下。全体の1割を超えてGILを握る区間（例: 反復
@@ -415,6 +464,61 @@ def test_every_method_is_covered():
     for case in CASES.keys() - methods:
         assert case.partition(".")[0] in methods, case
     assert all(n % PERIODS == 0 for n in ROWS.values())
+
+
+def _releasing_methods() -> set[tuple[str, str]]:
+    """`CASES`の推定後のメソッドの(手法名, メソッド名)。`fit`の変種は除く。"""
+    pairs = (tuple(case.split(".")[:2]) for case in CASES if "." in case)
+    return {
+        (method, name) for method, name in pairs if not name.startswith("fit")
+    }
+
+
+def _result_methods() -> set[tuple[str, str]]:
+    """公開されている結果クラス（`*Results`）の公開メソッドの(手法名, メソッド名)。
+    プロパティは保持している値を返すだけなので含めない。"""
+    return {
+        (class_name.removesuffix("Results"), name)
+        for class_name in econometricsmodels.__all__
+        if class_name.endswith("Results")
+        for name, _ in inspect.getmembers(
+            getattr(econometricsmodels, class_name), inspect.isfunction
+        )
+        if not name.startswith("_")
+    }
+
+
+def test_every_result_method_is_classified():
+    """結果クラスの公開メソッドは、GILを手放すもの（`CASES`）か、保持するもの
+    （`HOLDING_METHODS`）のどちらかに入る。新しい手法・メソッドを足したときに、GILの扱いを
+    決め忘れないようにする。既存のメソッドに重い引数を足した場合は検出できない。"""
+    methods = _result_methods()
+    releasing = _releasing_methods()
+    holding = {
+        (method, name)
+        for name, method_names in HOLDING_METHODS.items()
+        for method in method_names
+    }
+    assert methods - releasing - holding == set()
+    # 実在しないメソッドが一覧に残っていないこと
+    assert (releasing | holding) - methods == set()
+
+
+def test_performance_guide_lists_the_releasing_methods():
+    """公開ページ`docs/guide/performance.md`の表が、GILを手放す推定後のメソッド
+    （`CASES`）と一致する。"""
+    text = PERFORMANCE_GUIDE.read_text(encoding="utf-8")
+    section = text.split("## Using fits from threads\n")[1].split("\n## ")[0]
+    rows = [line for line in section.splitlines() if line.startswith("| `")]
+    documented = set()
+    for row in rows:
+        methods_cell, results_cell = row.strip("|").split("|")
+        documented |= {
+            (method.strip(), name)
+            for method in results_cell.split(",")
+            for name in re.findall(r"`(\w+)\(", methods_cell)
+        }
+    assert documented == _releasing_methods()
 
 
 @pytest.mark.parametrize("case", CASES)

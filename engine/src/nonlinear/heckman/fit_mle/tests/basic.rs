@@ -5,6 +5,8 @@ use crate::nonlinear::heckman::{
     HeckmanEstimator, HeckmanEstimatorKind, HeckmanFitted, HeckmanTarget,
 };
 use crate::nonlinear::probit::ProbitInput;
+use crate::shared::cov_rank::CovRankBound;
+use crate::shared::group_codes::GroupCodes;
 use crate::shared::normal::{normal_cdf, normal_sf};
 
 const TARGETS: [HeckmanTarget; 3] = [
@@ -250,4 +252,32 @@ fn predictions_for_new_data_equal_those_for_the_same_training_rows() {
             assert!((a - b.unwrap()).abs() < 1e-12);
         }
     }
+}
+
+#[test]
+fn cluster_count_and_rank_bound_follow_the_number_of_parameters() {
+    let d = data();
+    let with_clusters = |g: usize| {
+        let labels: Vec<String> = (0..200).map(|i| (i % g).to_string()).collect();
+        let mut opts = options();
+        opts.cov_type = CovType::Cluster {
+            groups: Some(GroupCodes::from_labels(&labels)),
+        };
+        HeckmanEstimator::fit_mle(input(&d, true), opts).unwrap()
+    };
+
+    // パラメータは8個（`[β, γ, ρ, σ]`）。`G = 8`が上限の下回る最大の`G`。
+    let few = with_clusters(8);
+    assert_eq!(few.n_clusters(), Some(8));
+    assert_eq!(
+        few.cov_rank_bound(),
+        Some(CovRankBound {
+            bound: 7,
+            n_groups: 8
+        })
+    );
+    let enough = with_clusters(9);
+    assert_eq!(enough.n_clusters(), Some(9));
+    assert_eq!(enough.cov_rank_bound(), None);
+    assert_eq!(fit(&d).n_clusters(), None);
 }

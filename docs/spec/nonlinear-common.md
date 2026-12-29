@@ -373,9 +373,10 @@ Hessianとする。いずれも標準化空間で`Σ_std`を計算した後、`d
   （`G <= q`は`InsufficientClustersForInference`、`ValidationError`）。
   クラスターロバスト共分散`Ŝ`はクラスター寄与スコアの総和がゼロ（MLEの一次条件
   `Σᵢsᵢ=0`）のため`rank(Ŝ) ≤ G-1`で、`G<=q`だと退化する。Logit/Probitは全体検定がLR
-  （`q×q`部分行列の反転を要求しない）だが、退化した共分散から読んだSEを黙って返すのは
-  識別失敗の隠蔽になるため`fit()`冒頭で弾く（OLS/WLS/Tobit/IVと横断統一）。少数クラスタ
-  一般の漸近的信頼性（`G=5, q=2`等、計算は通るケース）は別軸で弾かない。
+  （`q×q`部分行列の反転を要求しない）だが、傾きの共分散が退化した入力は`fit()`冒頭で弾く
+  （OLS/WLS/Tobit/IVと横断統一）。`q < G <= p`では全パラメータの`cov_params`はなお特異で、
+  これは弾かずに結果の`cov_params_rank_deficient`で知らせる（`inference-conventions.md`7章）。
+  少数クラスタ一般の漸近的信頼性（`G=5, q=2`等、計算は通るケース）は別軸で弾かない。
 - **クラスターキー未指定・クラスター数不足の検証はこの共通関数のスコープ外**（呼び出し側の
   責務、OLSの`validate_cluster_groups`を共有し`engine::shared::validation::validate_cluster_groups`
   に集約済み）。反復最適化の無駄を避けるため、この検証は全手法`fit()`冒頭・最適化実行前に

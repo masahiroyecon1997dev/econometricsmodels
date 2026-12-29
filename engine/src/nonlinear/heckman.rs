@@ -51,6 +51,7 @@
 use faer::Mat;
 
 use crate::nonlinear::common::{MarginalEffects, MarginalEffectsAt, MleError, MleFitOptions};
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference::StatDist;
 
 mod cov;
@@ -98,6 +99,8 @@ pub struct HeckmanEstimator {
     wald_p_value: f64,
     /// 収束したか。two-stepは1段目のProbit、MLEは同時尤度の最適化
     converged: bool,
+    /// `cov_type`が`Cluster`のときのクラスター数`G`。
+    n_clusters: Option<usize>,
     /// 反復回数（`converged`と同じ最適化のもの）
     n_iter: usize,
     /// 全行の数
@@ -311,6 +314,17 @@ impl HeckmanEstimator {
     /// 同じ検定の両側p値
     pub fn selection_bias_p_value(&self) -> f64 {
         self.selection_bias_p_value
+    }
+
+    /// クラスター数`G`。`cov_type`が`Cluster`でなければ`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
+    }
+
+    /// クラスターロバストの`cov_params`のランクの上限がパラメータ数を下回るときの上限。
+    /// 未収束ではスコアの総和が0にならない。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.n_clusters?, self.cov_params().nrows(), self.converged)
     }
 
     /// 対数尤度。two-stepは`None`

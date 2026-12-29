@@ -38,6 +38,7 @@ pub(super) fn fit_ordered_logit(
 
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
+    let n_clusters = cov_type.n_clusters();
 
     let n = input.nobs();
     let k = input.k();
@@ -162,6 +163,7 @@ pub(super) fn fit_ordered_logit(
     } = goodness_of_fit_with_df_model(llf, llnull, n, n_params, k)?;
 
     Ok(OrderedLogitEstimator {
+        n_clusters,
         fitted: OrderedLogitFitted::new_unchecked(input, categories, params, cov_params),
         std_errors,
         test_stats,

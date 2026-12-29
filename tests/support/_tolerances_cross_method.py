@@ -10,6 +10,9 @@ from __future__ import annotations
 from _tolerances_common import RTOL_MACHINE_PRECISION
 
 CROSS_METHOD_TOLERANCES: dict[str, dict[str, float]] = {
+    # `cov_params`の数値ランク（相関行列の固有値が、最大の固有値のこの比を超える数）。このテストの
+    # データでの実測は、0でない固有値の最小が比4.7e-6、0の固有値の最大が比9.2e-16。
+    "cov_rank_deficient": {"rtol_rank": 1e-10},
     # 数値列の大きさの窓の端（最大絶対値が`1e70`・`1e-70`の1%内側）まで尺度を変えた`fit()`の
     # t統計量を、尺度1のときの値と比べる（t統計量は列の単位に依らない）。全手法・
     # `y`・`x`・操作変数・重みの実測の最大は2.1e-15（Tobit）。本実装内の不変条件なので

@@ -38,6 +38,7 @@ pub(super) fn fit_multinomial_logit(
 
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
+    let n_clusters = cov_type.n_clusters();
 
     let n = input.nobs();
     let k = input.k();
@@ -138,6 +139,7 @@ pub(super) fn fit_multinomial_logit(
     } = goodness_of_fit_with_df_model(llf, llnull, n, n_params, df_model)?;
 
     Ok(MultinomialLogitEstimator {
+        n_clusters,
         fitted: MultinomialLogitFitted::new_unchecked(
             input, categories, base_index, params, cov_params,
         ),

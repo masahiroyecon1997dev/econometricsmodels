@@ -20,6 +20,7 @@
 //! `C_STATISTIC_COV_TYPE_NOT_SUPPORTED`）。持たないメソッドは無い。
 
 use crate::shared::hac_kernel::kernel_name;
+use engine::shared::cov_rank::CovRankBound;
 use std::collections::HashMap;
 
 use crate::iv::common::{
@@ -111,6 +112,9 @@ impl crate::shared::pickle::PickleField for Vec<(String, FEResult)> {
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
 pub struct FEIVResult {
+    /// `cov_params`のランクの上限がパラメータ数を下回るときの上限（`repr`と
+    /// `cov_params_rank_deficient`が読む）。
+    pub(crate) cov_rank_bound: Option<CovRankBound>,
     #[pyo3(get)]
     pub params: Vec<f64>,
     #[pyo3(get)]
@@ -269,6 +273,7 @@ pub struct FEIVResult {
 }
 
 crate::shared::pickle::impl_pickle_state!(FEIVResult {
+    cov_rank_bound,
     params,
     std_errors,
     cov_params,
@@ -388,6 +393,7 @@ impl FEIVResult {
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
             dk_bandwidth_used: estimator.dk_bandwidth_used(),
+            cov_rank_bound: estimator.cov_rank_bound(),
             n_clusters: estimator.n_clusters().map(|g| g as i64),
             cluster_used: estimator.n_clusters().and(cluster),
             dk_kernel_used: estimator
@@ -478,6 +484,7 @@ impl FEIVResult {
             group_counts: estimator.n_groups().to_vec(),
             cov_type: cov_type_name,
             dk_bandwidth_used: estimator.dk_bandwidth_used(),
+            cov_rank_bound: estimator.cov_rank_bound(),
             n_clusters: estimator.n_clusters().map(|g| g as i64),
             cluster_used: estimator.n_clusters().and(cluster),
             dk_kernel_used: estimator
@@ -587,6 +594,20 @@ impl FEIVResult {
 
 #[pymethods]
 impl FEIVResult {
+    /// `True` if `cov_params` is rank-deficient because `cov_type` sums the scores over too
+    /// few clusters or periods for the number of parameters. `False` does not guarantee that
+    /// `cov_params` has full rank.
+    #[getter]
+    fn cov_params_rank_deficient(&self) -> bool {
+        self.cov_rank_bound.is_some()
+    }
+
+    /// `(rank bound, clusters or periods)` if `cov_params_rank_deficient`, for `repr`.
+    #[getter(_cov_rank_bound)]
+    fn rank_bound_and_groups(&self) -> Option<(usize, usize)> {
+        self.cov_rank_bound.map(|b| (b.bound, b.n_groups))
+    }
+
     /// Residuals as a `polars.Series` named `residuals`, in observation order.
     #[getter]
     fn residuals(&self) -> pyo3_polars::PySeries {

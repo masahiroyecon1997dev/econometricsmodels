@@ -392,6 +392,14 @@ impl IvEstimate for GmmEstimator {
         self.k
     }
 
+    /// 過剰識別のCUEは、目的関数の一次条件が重みの微分を含むので、総和が0にならない。
+    /// Windmeijer補正はサンドイッチ型でないが、クラスターでは重みと同じグループが要り、重みの
+    /// 正則性からパラメータ数より多いクラスターが必要になるので、上限が下回ることは無い。
+    fn cluster_scores_sum_to_zero(&self) -> bool {
+        let overidentified = self.hansen_j_df.is_some();
+        !(overidentified && matches!(self.gmm_type, GmmType::Cue { .. }))
+    }
+
     /// 使用した標準誤差の種別（呼び出し元が指定した`cov_type`、`weight_type`とは独立）。
     fn cov_type(&self) -> &CovType {
         &self.cov_type

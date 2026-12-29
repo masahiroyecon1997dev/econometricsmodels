@@ -20,6 +20,7 @@ use crate::shared::errors::guard;
 use crate::shared::hac_kernel::kernel_name;
 use engine::linear::ols::OlsEstimator;
 use engine::linear::wls::{WlsEstimator, WlsInput, weighted_fit_from_scaled};
+use engine::shared::cov_rank::CovRankBound;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
@@ -254,6 +255,9 @@ impl WLSOptions {
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct WLSResult {
+    /// `cov_params`のランクの上限がパラメータ数を下回るときの上限（`repr`と
+    /// `cov_params_rank_deficient`が読む）。
+    pub(crate) cov_rank_bound: Option<CovRankBound>,
     #[pyo3(get)]
     pub params: Vec<f64>,
     #[pyo3(get)]
@@ -366,6 +370,7 @@ pub struct WLSResult {
 }
 
 crate::shared::pickle::impl_pickle_state!(WLSResult {
+    cov_rank_bound,
     params,
     std_errors,
     cov_params,
@@ -404,6 +409,20 @@ crate::shared::pickle::impl_pickle_state!(WLSResult {
 
 #[pymethods]
 impl WLSResult {
+    /// `True` if `cov_params` is rank-deficient because `cov_type` sums the scores over too
+    /// few clusters or periods for the number of parameters. `False` does not guarantee that
+    /// `cov_params` has full rank.
+    #[getter]
+    fn cov_params_rank_deficient(&self) -> bool {
+        self.cov_rank_bound.is_some()
+    }
+
+    /// `(rank bound, clusters or periods)` if `cov_params_rank_deficient`, for `repr`.
+    #[getter(_cov_rank_bound)]
+    fn rank_bound_and_groups(&self) -> Option<(usize, usize)> {
+        self.cov_rank_bound.map(|b| (b.bound, b.n_groups))
+    }
+
     /// Residuals as a `polars.Series` named `residuals`, in observation order.
     #[getter]
     fn residuals(&self) -> pyo3_polars::PySeries {
@@ -487,6 +506,7 @@ impl WLSResult {
     ) -> PyResult<Py<PyAny>> {
         guard(|| {
             crate::linear::interval::augment(
+                py,
                 &self.interval_model(),
                 &self.fitted_values,
                 new_data,
@@ -765,6 +785,7 @@ pub(crate) fn wls_estimator_to_result_from_scaled(
 ) -> WLSResult {
     let fit = weighted_fit_from_scaled(estimator, sqrt_weights);
     WLSResult {
+        cov_rank_bound: estimator.cov_rank_bound(),
         params: mat_to_vec(estimator.params()),
         std_errors: mat_to_vec(estimator.std_errors()),
         cov_params: mat_to_rows(estimator.cov_params()),
@@ -885,6 +906,7 @@ fn fit_frame(
     let estimator = wls_estimator.estimator();
 
     Ok(WLSResult {
+        cov_rank_bound: estimator.cov_rank_bound(),
         params: mat_to_vec(estimator.params()),
         std_errors: mat_to_vec(estimator.std_errors()),
         cov_params: mat_to_rows(estimator.cov_params()),

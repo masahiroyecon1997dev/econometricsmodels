@@ -61,6 +61,7 @@ class _FakeRaw:
     dep_var_name = "y"
     n_obs = 5
     cov_type = "classical"
+    _cov_rank_bound: tuple[int, int] | None = None
 
     def __init__(
         self,
@@ -455,6 +456,26 @@ def test_repr_of_a_truncated_tobit_still_shows_sigma(panel_df):
     lines = repr(result).splitlines()
     assert any(line.startswith("...") for line in lines)
     assert lines[-1].split()[0] == "sigma"
+
+
+# ── ランク落ちの行 ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("cov_type", "unit"), [("cluster", "clusters"), ("dk", "periods")]
+)
+def test_repr_adds_a_last_line_for_a_rank_deficient_cov_params(cov_type, unit):
+    raw = _fake(_REPR_MAX_ROWS + 3)
+    raw.cov_type = cov_type
+    raw._cov_rank_bound = (4, 5)
+
+    lines = results_repr("OLSResults", raw).splitlines()
+
+    assert len(lines) == 2 + _REPR_MAX_ROWS + 1 + 1
+    assert lines[-1] == (
+        "cov_params is rank-deficient: rank at most 4 for "
+        f"{_REPR_MAX_ROWS + 3} parameters (5 {unit})"
+    )
 
 
 # ── 整形 ──────────────────────────────────────────────────────────────

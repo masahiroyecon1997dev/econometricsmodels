@@ -609,6 +609,43 @@ def test_a_result_is_not_changed_by_editing_the_data_in_place(frame, method):
     assert result.augment().equals(expected)
 
 
+def _edited_while_read(frame: pl.DataFrame, column: str) -> pl.DataFrame:
+    """列を読まれるたびに、自分の`column`をその場で0に置き換える`DataFrame`。列を読んでいる
+    間に他のスレッドが元のデータを書き換える状況を、タイミングに依存せずに作る。"""
+
+    class EditedWhileRead(pl.DataFrame):
+        def get_column(self, name):
+            series = super().get_column(name)
+            original.replace_column(
+                original.get_column_index(column),
+                pl.Series(column, [0.0] * original.height),
+            )
+            return series
+
+    original = EditedWhileRead(frame)
+    return original
+
+
+def test_fit_keeps_the_data_it_read_when_the_data_is_edited_meanwhile(frame):
+    """結果が持つデータは、推定に使った値と同じ。"""
+    result = OLS(_edited_while_read(frame, "x1"), "y", ["x1", "x2"]).fit()
+
+    assert result.params == OLS(frame, "y", ["x1", "x2"]).fit().params
+    assert result.augment()["x1"].equals(frame["x1"])
+
+
+def test_interval_augment_appends_to_the_new_data_it_read(frame):
+    """区間付きの`augment(new_data=...)`は、区間を計算した値の行に列を足す。"""
+    result = OLS(frame, "y", ["x1", "x2"]).fit()
+    expected = result.augment(new_data=frame, interval="confidence")
+
+    got = result.augment(
+        new_data=_edited_while_read(frame, "x1"), interval="confidence"
+    )
+
+    assert got.equals(expected)
+
+
 def test_ols_diagnostics_are_not_changed_by_editing_the_data_in_place(frame):
     data = _with_uint128(frame)
     result = OLS(data, "y", ["x1", "x2"]).fit()

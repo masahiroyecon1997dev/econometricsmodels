@@ -1,6 +1,7 @@
 //! 2SLSとGMMが共通で持つ、推定結果の読み出し口（`IvEstimate`）。
 
 use crate::linear::ols::CovType;
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference::StatDist;
 use crate::shared::kernel::HacKernel;
 use faer::Mat;
@@ -45,6 +46,20 @@ pub trait IvEstimate {
     /// 実際に使われたクラスター数`G`。クラスターを使わなければ`None`（2SLSは`cov_type=Cluster`、
     /// GMMは`cov_type=Cluster`または点推定の重み`weight_type=Cluster`）。
     fn n_clusters(&self) -> Option<usize>;
+
+    /// `cov_type=Cluster`のミートに使うスコアの総和が、推定値で0になるか。
+    fn cluster_scores_sum_to_zero(&self) -> bool;
+
+    /// クラスターロバストの`cov_params`のランクの上限が係数の数を下回るときの上限。
+    ///
+    /// `G`は`cov_type`のグループから取る（`n_clusters()`はGMMの重みのクラスターも返すため）。
+    fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(
+            self.cov_type().cluster_groups()?.n_groups(),
+            self.cov_params().nrows(),
+            self.cluster_scores_sum_to_zero(),
+        )
+    }
 
     /// 構造残差 `e = y - Xβ̂`（n, 1）。
     fn residuals(&self) -> &Mat<f64>;

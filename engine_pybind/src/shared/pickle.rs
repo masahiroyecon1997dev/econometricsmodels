@@ -22,6 +22,7 @@
 //! （`*Options`のコンストラクタを通さない）。pickleは信頼できる入力にだけ使う前提で、不正な値のオプションは
 //! `fit()`が通常どおり検査し、`ValidationError`にする。
 
+use engine::shared::cov_rank::CovRankBound;
 use std::collections::{BTreeMap, HashMap};
 
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
@@ -208,6 +209,18 @@ impl<T: PickleField> PickleField for Option<T> {
         } else {
             T::from_py(obj).map(Some)
         }
+    }
+}
+
+/// `(上限, 群の数)`のタプル。
+impl PickleField for CovRankBound {
+    fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        (self.bound, self.n_groups).into_bound_py_any(py)
+    }
+
+    fn from_py(obj: &Bound<'_, PyAny>) -> Option<Self> {
+        let (bound, n_groups) = obj.extract().ok()?;
+        Some(Self { bound, n_groups })
     }
 }
 

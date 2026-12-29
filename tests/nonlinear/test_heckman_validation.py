@@ -466,14 +466,34 @@ def test_a_correlation_running_to_its_bound_raises(sign: int) -> None:
 @pytest.mark.parametrize("solver", ["bfgs", "lbfgs"])
 def test_quasi_newton_solvers_report_the_bound(solver: str) -> None:
     with raises_error(ErrorCode.SELECTION_CORRELATION_AT_BOUND):
-        _fit_small(heckman_bound_dataset(), solver=solver, max_iter=100)
+        _fit_small(heckman_bound_dataset(), solver=solver)
 
 
 def test_a_line_search_can_fail_on_the_way_to_the_bound() -> None:
     """反復を続けると`bfgs`の直線探索は境界の手前で失敗し、停止点が無いので境界解とは
-    判定できない。"""
+    判定できない。
+
+    直線探索の成否は丸めに敏感なので、行の順や微小な摂動を変えても失敗する向き（`y`の符号を
+    反転し、`rho`が`-1`に向かうデータ）を使う。
+    """
+    data = heckman_bound_dataset().with_columns(y=-pl.col("y"))
     with raises_error(ErrorCode.LINE_SEARCH_FAILED):
-        _fit_small(heckman_bound_dataset(), solver="bfgs", max_iter=300)
+        _fit_small(data, solver="bfgs", max_iter=300)
+
+
+@pytest.mark.parametrize("solver", ["bfgs", "lbfgs"])
+def test_a_non_positive_definite_point_is_not_converged(solver: str) -> None:
+    """`tol`を極端に緩めると初期値で勾配の判定を通るが、Hessianが正定値でないので収束に
+    しない。やり直しの無い`bfgs`・`lbfgs`で、2階条件が効くことを確かめる。
+
+    `opg`の共分散はこの点でも計算できるので、2階条件が無いと推定値として返る。
+    """
+    data = heckman_saddle_dataset()
+    options = {"solver": solver, "tol": 1e30, "cov_type": "opg"}
+    with raises_error(ErrorCode.NOT_CONVERGED, n_iter=0):
+        _fit_small(data, **options)
+    result = _fit_small(data, raise_on_non_convergence=False, **options)
+    assert result.converged is False
 
 
 @pytest.mark.parametrize("cov_type", ["classical", "opg"])

@@ -209,7 +209,8 @@ class HeckmanResults:
 
     - Coefficients: `params`, `std_errors`, `test_stats`, `p_values`,
       `conf_int`; the coefficient names by equation: `param_names`.
-    - Covariance of the coefficients: `cov_params`.
+    - Covariance of the coefficients: `cov_params`,
+      `cov_params_rank_deficient`.
     - Which distribution the tests use: `stat_dist` (always
       `"normal"`), `stat_df`.
     - Errors of the two equations: `sigma`, `rho`, `rho_truncated`.
@@ -223,7 +224,7 @@ class HeckmanResults:
       with `"mle"`): `solver`, `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `n_selected`, `df_model`,
       `df_resid`, `dep_var_name`, `selected_name`.
-    - Settings echoed back: `estimator`, `cov_type`.
+    - Settings echoed back: `estimator`, `cov_type`, `n_clusters`.
     - Methods: `predict()`, `augment()` (both take a `target`),
       `pred_table()`, `marginal_effects()`, `marginal_effects_cov()`
       (both take a `target`), `params_table()`.
@@ -317,6 +318,28 @@ class HeckmanResults:
         return cov_params_by_equation_param(
             self._equation_names(), self._raw.cov_params
         )
+
+    @property
+    def cov_params_rank_deficient(self) -> bool:
+        """Whether `cov_params` is rank-deficient because of too few clusters.
+
+        `True` with `cov_type="cluster"` when the upper bound on the rank of
+        `cov_params` is below the number of parameters `p` (both equations and
+        the auxiliary parameters). With `G` clusters the bound is `G - 1` when
+        `converged` is `True` and `G` otherwise. The standard errors can all be
+        positive while some linear combinations of the parameters have an
+        estimated variance of zero, so a Wald test or delta method built from
+        `cov_params` can silently use one of them. `repr()` adds a line that
+        states the bound.
+
+        `converged` is judged by `tol`: with a `tol` much looser than the
+        default, `cov_params` can have full rank although this is `True`.
+
+        `False` does not guarantee full rank: a dummy that is non-zero in
+        one cluster only, for example, also loses rank. Standard errors are
+        unreliable with few clusters even when this is `False`.
+        """
+        return self._raw.cov_params_rank_deficient
 
     @property
     def test_stats(self) -> dict[str, dict[str, float]]:
@@ -459,15 +482,16 @@ class HeckmanResults:
 
     @property
     def converged(self) -> bool:
-        """Whether the optimizer converged: that of the selection probit
-        (`"two_step"`) or of the joint likelihood (`"mle"`, where a
-        converged result is a maximum of the likelihood, not necessarily
-        the highest one). Always `True` when `raise_on_non_convergence` is
-        `True`, because a failure raises an error instead. With `False`,
-        it is `False` when the solver did not converge within `max_iter`
-        iterations, when separation was detected or the separation check
-        could not be completed, and, for maximum likelihood, when the
-        estimate of `rho` ran to -1 or 1."""
+        """Whether the optimizer of the selection probit (`"two_step"`)
+        or of the joint likelihood (`"mle"`) converged. With `"mle"`, a
+        converged result is a local maximum of the likelihood, not
+        necessarily the highest one. Always `True` when
+        `raise_on_non_convergence` is `True`, because a failure raises an
+        error instead. With `False`, it is `False` when the solver did not
+        converge within `max_iter` iterations; when separation was detected
+        or the separation check could not be completed; and, for maximum
+        likelihood, when the estimate of `rho` ran to -1 or 1 or the solver
+        stopped at a point that is not a maximum (a saddle point)."""
         return self._raw.converged
 
     @property
@@ -485,6 +509,13 @@ class HeckmanResults:
     def cov_type(self) -> str:
         """Standard error type actually used (normalized to lowercase)."""
         return self._raw.cov_type
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` behind the cluster-robust covariance.
+        `None` unless `cov_type="cluster"`.
+        """
+        return self._raw.n_clusters
 
     @property
     def solver(self) -> str:

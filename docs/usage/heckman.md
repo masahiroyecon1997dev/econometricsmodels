@@ -76,7 +76,7 @@ At least one column of `x_select` must not be in `x` (the *exclusion restriction
 
 ## Choosing the estimator
 
-`HeckmanOptions(estimator="mle")` estimates the two equations together by maximum likelihood. It gives standard errors for `rho` and `sigma`, and `log_likelihood`, `aic` and `bic`. If the model is correct, it is more efficient than the two-step estimator. It also relies more heavily on the joint normality of the errors, and it can fail where the two-step estimator does not: when the likelihood keeps increasing as `rho` approaches -1 or 1, `fit()` raises a `ComputationError` (`SELECTION_CORRELATION_AT_BOUND`). That happens mostly in small samples with strongly correlated errors; use `"two_step"` then, or change the regressors of the two equations.
+`HeckmanOptions(estimator="mle")` estimates the two equations together by maximum likelihood. It gives standard errors for `rho` and `sigma`, and `log_likelihood`, `aic` and `bic`. If the model is correct, it is asymptotically more efficient than the two-step estimator. It also relies more heavily on the joint normality of the errors, and it can fail where the two-step estimator does not: when the likelihood keeps increasing as `rho` approaches -1 or 1, `fit()` raises a `ComputationError` (`SELECTION_CORRELATION_AT_BOUND`). That happens mostly in small samples with strongly correlated errors; try another `solver`, use `"two_step"`, or change the regressors of the two equations.
 
 ```python
 from econometricsmodels import HeckmanOptions
@@ -95,7 +95,7 @@ print(mle.std_errors["auxiliary"]["rho"])
 print(mle.log_likelihood, mle.aic, mle.bic)
 ```
 
-In small samples the likelihood can have more than one maximum. `fit()` returns the one that the solver reaches from the two-step estimates, which is not guaranteed to be the highest (see [Definitions](../methods/heckman.md#more-than-one-maximum)). Treat an `"mle"` estimate with caution if `rho` is close to -1 or 1 or far from the two-step estimate; agreement with the two-step estimate does not show that it is the highest.
+In small samples the likelihood can have more than one maximum. `fit()` returns the one that the solver reaches from the two-step estimates, which is not guaranteed to be the highest (see [Definitions](../methods/heckman.md#more-than-one-maximum)). Treat an `"mle"` estimate with caution if `rho` is close to -1 or 1, or far from the two-step estimate. Fitting with another `solver` and comparing `log_likelihood` can reveal a higher maximum. Agreement with the two-step estimate does not show that the maximum found is the highest one.
 
 ## Reading the coefficients
 
@@ -130,7 +130,7 @@ In the two-step estimator, the second step uses an estimated regressor (the inve
 | `cov_type` | Use it when |
 |---|---|
 | `"classical"` (default) | You trust the model, including the joint normality of the errors (Heckman's analytical correction; for `"mle"`, the observed information) |
-| `"opg"` | With `"mle"` only: you trust the model specification and want the estimate based on the outer product of the scores |
+| `"opg"` | With `"mle"` only: like `"classical"`, it relies on the model being correct, but it builds the covariance matrix from the outer product of the scores instead of the second derivatives |
 | `"hc0"`, `"hc1"` | You want standard errors that do not rely on the model's variance formula (a sandwich estimator); `"hc1"` adds a small-sample factor |
 | `"cluster"` | You expect observations to be correlated within groups (name the column in `cluster=`) |
 
@@ -224,7 +224,7 @@ The value is the derivative for every variable, so for a 0/1 variable it is not 
 
 ## Convergence and separation
 
-`solver`, `max_iter`, `tol` and `raise_on_non_convergence` of `HeckmanOptions` apply to the probit of the first step in the two-step estimator, and to the joint likelihood with `"mle"`. `converged` and `n_iter` describe that optimization. By default, non-convergence and [separation](../methods/logit.md#separation) of the selection equation raise a `ComputationError`. With `raise_on_non_convergence=False` the result is returned with `converged=False` where it can be computed; in the two-step estimator the second step uses the last iterate and can still fail, for example when separation makes the inverse Mills ratio collinear with the constant. With `"mle"`, a `rho` that runs to -1 or 1 is treated in the same way: `fit()` raises `SELECTION_CORRELATION_AT_BOUND`, and with `False` it returns the point with `converged=False` unless the covariance matrix cannot be computed there. See [Solvers and convergence](../methods/logit.md#solvers-and-convergence).
+`solver`, `max_iter`, `tol` and `raise_on_non_convergence` of `HeckmanOptions` apply to the probit of the first step in the two-step estimator, and to the joint likelihood with `"mle"`. `converged` and `n_iter` describe that optimization. By default, non-convergence and [separation](../methods/logit.md#separation) of the selection equation raise a `ComputationError`. With `raise_on_non_convergence=False` the result is returned with `converged=False` where it can be computed; in the two-step estimator the second step uses the last iterate and can still fail, for example when separation makes the inverse Mills ratio collinear with the constant. With `"mle"`, a `rho` that runs to -1 or 1 is treated in the same way: by default `fit()` raises `SELECTION_CORRELATION_AT_BOUND`, and with `raise_on_non_convergence=False` it returns the point with `converged=False` unless the covariance matrix cannot be computed there. See [Solvers and convergence](../methods/logit.md#solvers-and-convergence).
 
 An error raised while one of the two equations is checked or estimated, such as separation in the selection equation or collinear columns in the outcome equation, says which in the exception's `e.params["stage"]`: `"SELECTION_EQUATION"` or `"OUTCOME_EQUATION"`. Errors about an input column, such as a null in `x_select`, have no `stage` and name the column and the argument instead.
 

@@ -26,6 +26,7 @@
 use faer::Mat;
 
 use crate::linear::common::LeastSquaresError;
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference;
 use crate::shared::kernel::HacKernel;
 use crate::shared::orthonormal::WaldCoordinates;
@@ -339,6 +340,11 @@ impl OlsEstimator {
     /// 未指定時に経験則で自動計算した値）。`Hac`以外は`None`。
     pub fn hac_bandwidth_used(&self) -> Option<f64> {
         self.hac_used.map(|(_, bandwidth)| bandwidth)
+    }
+
+    /// クラスターロバストの`cov_params`のランクの上限がパラメータ数を下回るときの上限。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.n_clusters?, self.cov_params.nrows(), true)
     }
 
     /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference()`は`G-1`）。`Cluster`以外は`None`。

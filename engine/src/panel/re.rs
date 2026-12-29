@@ -89,6 +89,7 @@ use faer::Mat;
 use crate::linear::ols::OlsEstimator;
 use crate::panel::common::PanelError;
 use crate::panel::fe::FeAbsorption;
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference;
 use crate::shared::kernel::HacKernel;
 
@@ -326,6 +327,12 @@ impl ReEstimator {
     /// `cov_type`別の標準誤差。
     pub fn std_errors(&self) -> &Mat<f64> {
         &self.std_errors
+    }
+
+    /// クラスターロバスト・Driscoll-Kraayの`cov_params`のランクの上限がパラメータ数を下回る
+    /// ときの上限。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.cov_type.score_groups()?, self.cov_params.nrows(), true)
     }
 
     /// `cov_type`別の係数の分散共分散行列（切片を含む`(df_model, df_model)`、`params()`と対応）。

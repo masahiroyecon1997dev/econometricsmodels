@@ -53,6 +53,8 @@ COMMON_VALUES = {
     "params",
     "std_errors",
     "cov_params",
+    "cov_params_rank_deficient",
+    "n_clusters",
     "test_stats",
     "stat_dist",
     "stat_df",

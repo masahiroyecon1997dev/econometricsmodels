@@ -21,6 +21,18 @@ pub enum HeckmanCovType {
     },
 }
 
+impl HeckmanCovType {
+    /// `Cluster`のクラスター数`G`。他の種類と、グループ未指定は`None`。
+    pub(crate) fn n_clusters(&self) -> Option<usize> {
+        match self {
+            HeckmanCovType::Cluster {
+                groups: Some(groups),
+            } => Some(groups.n_groups()),
+            _ => None,
+        }
+    }
+}
+
 /// `HeckmanEstimator::fit`のオプション。
 #[derive(Debug, Clone)]
 pub struct HeckmanFitOptions {

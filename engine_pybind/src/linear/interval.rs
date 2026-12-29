@@ -7,13 +7,14 @@
 use engine::linear::ols::{ExtraVariance, predict_intervals};
 use engine::shared::error::CommonError;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
+use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use crate::linear::common::predict_out_of_sample;
 use crate::shared::augment::{RESIDUALS_COLUMN, append_predicted_columns};
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
-    extract_f64_column, extract_prediction_x_columns, select_columns, x_column_names,
+    SelectedData, extract_f64_column, extract_prediction_x_columns, select_columns, x_column_names,
 };
 use crate::shared::errors::{
     common_error_to_pyerr, internal_error, unknown_option_value, user_error,
@@ -117,17 +118,23 @@ impl IntervalModel<'_> {
     /// （`σ̂² = Σ w u²/df_resid`は学習時の重みから、`w0`は`new_data`の重みの列から。`new_data=None`では
     /// 学習時の重み）。`σ̂²`の自由度は`df_resid`で、`cov_type`の自由度（クラスターの`G-1`）ではない。
     ///
+    /// 行ごとに`x0'Vx0`を計算するので行数に比例して時間がかかり（`k`については2乗）、列の取り込み
+    /// （GILが要る）の後はGILを手放して走る。その間に他のスレッドが`data`をその場で書き換えても
+    /// 行の対応が崩れないように、区間と一緒に、列を読んだ時点の`data`の浅いコピーを返す
+    /// （予測値と区間の列はこのコピーに足す）。
+    ///
     /// # Errors
     /// - 必要な`x`列（予測区間でWLSなら重みの列も）が無い・数値でない・欠損値/NaN/無限大を含む:
     ///   `ValidationError`
     /// - WLSの予測区間で`new_data`の重みが0以下: `ValidationError`（`WEIGHT_NOT_POSITIVE`）
     pub(crate) fn intervals(
         &self,
+        py: Python<'_>,
         kind: IntervalKind,
         level: f64,
         new_data: Option<&Bound<'_, PyAny>>,
         training: Option<&Bound<'_, PyAny>>,
-    ) -> PyResult<IntervalColumns> {
+    ) -> PyResult<(Py<PyAny>, IntervalColumns)> {
         let (data, data_name) = match (new_data, training) {
             (Some(new_data), _) => (new_data, "new_data"),
             (None, Some(training)) => (training, "data"),
@@ -143,9 +150,45 @@ impl IntervalModel<'_> {
         };
         let mut names = x_column_names(self.param_names, self.has_intercept).to_vec();
         names.extend(weight_name.map(str::to_string));
-        let frame = select_columns(data, data_name, &names)?.frame;
+        let SelectedData { source, frame } = select_columns(data, data_name, &names)?;
+        // WLSの予測区間を`new_data`に付けるときは、`σ̂²`を求める学習時の重みの列も取り込む
+        let training_weight_frame = match (weight_name, new_data) {
+            (Some(weight_name), Some(_)) => {
+                let training = training.ok_or_else(|| {
+                    internal_error(
+                        "the training data is needed for the weights of a prediction interval",
+                    )
+                })?;
+                Some(select_columns(training, "data", &[weight_name.to_string()])?.frame)
+            }
+            _ => None,
+        };
+
+        // 列の取り込み（GILが要る）の後は、Pythonオブジェクトに触れない。
+        let columns = py.detach(|| {
+            self.intervals_from_frames(
+                kind,
+                level,
+                &frame,
+                training_weight_frame.as_ref(),
+                data_name,
+            )
+        })?;
+        Ok((source, columns))
+    }
+
+    /// [`IntervalModel::intervals`]の純Rust部分（GILを手放した状態で走る）。`frame`は対象の行の列、
+    /// `training_weight_frame`は学習時の重みの列（WLSの予測区間を`new_data`に付けるときだけ`Some`）。
+    fn intervals_from_frames(
+        &self,
+        kind: IntervalKind,
+        level: f64,
+        frame: &DataFrame,
+        training_weight_frame: Option<&DataFrame>,
+        data_name: &str,
+    ) -> PyResult<IntervalColumns> {
         let x_columns = extract_prediction_x_columns(
-            &frame,
+            frame,
             self.param_names,
             self.has_intercept,
             ColumnSource::new("x", data_name),
@@ -165,7 +208,7 @@ impl IntervalModel<'_> {
             }
             IntervalKind::Prediction => (
                 self.df_resid,
-                self.prediction_extra_variance(new_data.is_some(), &frame, training, data_name)?,
+                self.prediction_extra_variance(frame, training_weight_frame, data_name)?,
             ),
         };
         let extra = match &owned_extra {
@@ -201,14 +244,13 @@ enum OwnedExtraVariance {
 impl IntervalModel<'_> {
     /// 予測区間で`x0'Vx0`に足す新規観測の誤差分散。OLSは全行`σ̂²`、WLSは行ごとの`σ̂²/w0`。
     ///
-    /// `frame`は`data_name`（`"new_data"`か学習データの`"data"`）から取り込んだ列。`is_new_data`が
-    /// 真のとき、学習時の重み（`σ̂²`用）は`training`から、`w0`は`frame`から読む。偽のとき両方とも
-    /// `frame`（学習データ）の重み。
+    /// `frame`は`data_name`（`"new_data"`か学習データの`"data"`）から取り込んだ列。
+    /// `training_weight_frame`が`Some`（対象が`new_data`）のとき、学習時の重み（`σ̂²`用）はそこから、
+    /// `w0`は`frame`から読む。`None`のとき両方とも`frame`（学習データ）の重み。
     fn prediction_extra_variance(
         &self,
-        is_new_data: bool,
-        frame: &polars::prelude::DataFrame,
-        training: Option<&Bound<'_, PyAny>>,
+        frame: &DataFrame,
+        training_weight_frame: Option<&DataFrame>,
         data_name: &str,
     ) -> PyResult<OwnedExtraVariance> {
         let Some(weight_name) = self.weight_name else {
@@ -216,22 +258,11 @@ impl IntervalModel<'_> {
             return Ok(OwnedExtraVariance::Constant(ssr / self.df_resid as f64));
         };
 
-        let training_weights = if is_new_data {
-            let training = training.ok_or_else(|| {
-                internal_error(
-                    "the training data is needed for the weights of a prediction interval",
-                )
-            })?;
-            let training_frame =
-                select_columns(training, "data", &[weight_name.to_string()])?.frame;
-            extract_f64_column(
-                &training_frame,
-                weight_name,
-                ColumnSource::new("weight", "data"),
-            )?
-        } else {
-            extract_f64_column(frame, weight_name, ColumnSource::new("weight", "data"))?
-        };
+        let training_weights = extract_f64_column(
+            training_weight_frame.unwrap_or(frame),
+            weight_name,
+            ColumnSource::new("weight", "data"),
+        )?;
         if training_weights.len() != self.residuals.len() {
             return Err(internal_error(format!(
                 "the weight column has {} rows but the result has {} residuals",
@@ -246,8 +277,8 @@ impl IntervalModel<'_> {
             .sum();
         let sigma2 = weighted_ssr / self.df_resid as f64;
 
-        let new_weights = if is_new_data {
-            extract_f64_column(frame, weight_name, ColumnSource::new("weight", "new_data"))?
+        let new_weights = if training_weight_frame.is_some() {
+            extract_f64_column(frame, weight_name, ColumnSource::new("weight", data_name))?
         } else {
             training_weights
         };
@@ -282,6 +313,7 @@ impl IntervalModel<'_> {
 /// - `interval`を指定したときの検査は[`IntervalModel::resolve_level`]と[`IntervalModel::intervals`]
 /// - 予測値の列の検査・列名の衝突は`predict()`・[`append_predicted_columns`]と同じ
 pub(crate) fn augment<'py>(
+    py: Python<'py>,
     model: &IntervalModel<'_>,
     fitted_values: &[f64],
     new_data: Option<&Bound<'py, PyAny>>,
@@ -322,25 +354,18 @@ pub(crate) fn augment<'py>(
             } else {
                 None
             };
-            let out = model.intervals(kind, level, new_data, training.as_ref())?;
-            let source = match (new_data, training) {
-                (Some(new_data), _) => new_data.clone(),
-                (None, Some(training)) => {
-                    columns.push((RESIDUALS_COLUMN.to_string(), model.residuals.to_vec()));
-                    training
-                }
-                (None, None) => return Err(internal_error("the training data was not read")),
-            };
+            let (source, out) = model.intervals(py, kind, level, new_data, training.as_ref())?;
             // 学習データの予測値は`fit()`が保持する当てはめ値（`predict()`・区間なしの`augment()`と同じ値）
             let predicted = if new_data.is_some() {
                 out.predicted
             } else {
+                columns.push((RESIDUALS_COLUMN.to_string(), model.residuals.to_vec()));
                 fitted_values.to_vec()
             };
             columns.push(("predicted".to_string(), predicted));
             columns.push(("lower".to_string(), out.lower));
             columns.push(("upper".to_string(), out.upper));
-            source
+            source.into_bound(py)
         }
     };
     append_predicted_columns(&source, columns)

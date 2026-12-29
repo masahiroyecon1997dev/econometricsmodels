@@ -53,6 +53,17 @@ pub enum PanelCovType {
 }
 
 impl PanelCovType {
+    /// スコアを足し合わせる群の数。`Cluster`はクラスター数`G`、`Dk`は時点数`T`。他は`None`。
+    pub(crate) fn score_groups(&self) -> Option<usize> {
+        match self {
+            Self::Cluster {
+                groups: Some(groups),
+            } => Some(groups.n_groups()),
+            Self::Dk { time, .. } => Some(time.codes().n_groups()),
+            _ => None,
+        }
+    }
+
     /// `Dk`のときのカーネル。それ以外は`None`。
     pub(crate) fn dk_kernel(&self) -> Option<HacKernel> {
         match self {

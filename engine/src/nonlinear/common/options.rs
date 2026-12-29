@@ -44,6 +44,18 @@ pub enum CovType {
     },
 }
 
+impl CovType {
+    /// `Cluster`のクラスター数`G`。他の種類と、グループ未指定は`None`。
+    pub(crate) fn n_clusters(&self) -> Option<usize> {
+        match self {
+            CovType::Cluster {
+                groups: Some(groups),
+            } => Some(groups.n_groups()),
+            _ => None,
+        }
+    }
+}
+
 /// `LogitEstimator::fit`/`ProbitEstimator::fit`/`TobitEstimator::fit`が共通で受け取る
 /// 最適化・推論オプション（`solver`/`max_iter`/`tol`/`raise_on_non_convergence`/
 /// `cov_type`/`confidence_level`）をまとめた構造体。

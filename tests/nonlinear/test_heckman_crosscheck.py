@@ -5,6 +5,9 @@
 Wald 統計量・予測値・的中表・限界効果を比べる。頑健な共分散（`hc0`とクラスター）は
 `momentfit`の丁度識別の GMM とも比べる。`sampleSelection`との照合は
 `test_heckman_reference.py`。
+
+最尤推定（`test_mle_*`）は、定義の尤度を R で直接最大化する計算
+（`run_heckman_mle_crosscheck.R`）と、同じ量に対数尤度・情報量規準を加えて比べる。
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ from benchmark.nonlinear.constants import (
 )
 from benchmark.nonlinear.heckman_cases import (
     CROSSCHECK_CASES,
+    MLE_CROSSCHECK_CASES,
     MOMENTFIT_CASES,
     HeckmanCase,
 )
@@ -56,6 +60,11 @@ def fixtures() -> dict:
 
 
 @pytest.fixture(scope="module")
+def mle_fixtures() -> dict:
+    return checks.load(checks.MLE_CROSSCHECK_PATH)
+
+
+@pytest.fixture(scope="module")
 def momentfit_fixtures() -> dict:
     return checks.load(checks.MOMENTFIT_PATH)
 
@@ -64,14 +73,21 @@ def _p_value_check(ours: dict, ref: dict, label: str) -> None:
     assert_dict_close(ours, ref, label, rtol=_TOL["rtol_p_value"], atol=0.0)
 
 
-def _assert_inference(res, ref: dict, label: str, *, rtol: float) -> None:
+def _assert_inference(
+    res,
+    ref: dict,
+    label: str,
+    *,
+    rtol: float,
+    rtol_conf_int: float = _TOL["rtol_conf_int"],
+) -> None:
     assert_inference_close(
         checks.flat_result(res),
         ref,
         label,
         rtol=rtol,
         atol=0.0,
-        rtol_conf_int=max(rtol, _TOL["rtol_conf_int"]),
+        rtol_conf_int=max(rtol, rtol_conf_int),
         p_value_check=_p_value_check,
     )
 
@@ -171,6 +187,25 @@ def _assert_matches_r(case: HeckmanCase, fixtures: dict) -> None:
     _assert_margeff(res, case, ref["margeff"], label)
 
 
+def _assert_mle_matches_r(case: HeckmanCase, fixtures: dict) -> None:
+    ref = checks.leaf(fixtures, case)
+    res = checks.fit(case)
+    label = f"{case.group}/{case.key}"
+    _assert_inference(res, ref, label, rtol=RTOL, rtol_conf_int=RTOL)
+    _assert_model_statistics(res, ref, label)
+    assert res.df_resid == ref["df_resid"], label
+    for name in ("log_likelihood", "aic", "bic"):
+        assert_close(
+            getattr(res, name),
+            ref[name],
+            f"{label}/{name}",
+            rtol=RTOL,
+            atol=0.0,
+        )
+    _assert_predictions(res, ref, label)
+    _assert_margeff(res, case, ref["margeff"], label)
+
+
 def _assert_matches_momentfit(case: HeckmanCase, fixtures: dict) -> None:
     ref = checks.leaf(fixtures, case)
     ours = checks.flat_result(checks.fit(case))
@@ -216,6 +251,22 @@ def test_cluster_matches_r(case, fixtures):
     _assert_matches_r(case, fixtures)
 
 
+@pytest.mark.parametrize("case", _params(MLE_CROSSCHECK_CASES, _is_synthetic))
+def test_mle_matches_r(case, mle_fixtures):
+    _assert_mle_matches_r(case, mle_fixtures)
+
+
+@pytest.mark.parametrize(
+    "case",
+    _params(
+        MLE_CROSSCHECK_CASES,
+        lambda c: c.key.startswith("cluster") and c.group == _BASELINE,
+    ),
+)
+def test_mle_cluster_matches_r(case, mle_fixtures):
+    _assert_mle_matches_r(case, mle_fixtures)
+
+
 @pytest.mark.parametrize(
     "case", _params(MOMENTFIT_CASES, lambda c: c.group != "mroz")
 )
@@ -238,6 +289,33 @@ def test_no_intercept_matches_r(case, fixtures):
 )
 def test_confidence_level_matches_r(case, fixtures):
     _assert_matches_r(case, fixtures)
+
+
+@pytest.mark.parametrize(
+    "case",
+    _params(MLE_CROSSCHECK_CASES, lambda c: c.group in _OPTION_GROUPS),
+)
+def test_mle_options_match_r(case, mle_fixtures):
+    """切片なしと、既定以外の`confidence_level`。"""
+    _assert_mle_matches_r(case, mle_fixtures)
+
+
+@pytest.mark.parametrize("solver", MLE_SOLVERS)
+def test_mle_solver_matches_r(solver, mle_fixtures):
+    """各`solver`を既定の`tol`で解いても、参照値と一致する。"""
+    case = next(
+        c
+        for c in MLE_CROSSCHECK_CASES
+        if c.group == _BASELINE and c.key == "classical"
+    )
+    res = checks.fit(case, solver=solver, tol=None)
+    assert res.solver == solver
+    _assert_inference(
+        res,
+        checks.leaf(mle_fixtures, case),
+        f"solver/{solver}",
+        rtol=_TOL["rtol_default_tol"],
+    )
 
 
 @pytest.mark.parametrize("solver", MLE_SOLVERS)
@@ -266,6 +344,13 @@ def test_solver_matches_r(solver, fixtures):
 )
 def test_mroz_matches_r(case, fixtures):
     _assert_matches_r(case, fixtures)
+
+
+@pytest.mark.parametrize(
+    "case", _params(MLE_CROSSCHECK_CASES, lambda c: c.group == "mroz")
+)
+def test_mle_mroz_matches_r(case, mle_fixtures):
+    _assert_mle_matches_r(case, mle_fixtures)
 
 
 @pytest.mark.parametrize(

@@ -6,8 +6,8 @@
 #
 # 出力（JSON）: 係数 [outcome, selection, rho, sigma] の順の値・対数尤度・cov_type ごとの共分散
 # （行を並べた平坦な配列）。classical は観測情報行列の逆行列（vcov）、opg は観測ごとのスコア
-# （estfun）の外積和の逆行列、hc0 は sandwich、cluster は vcovCL の HC1 型
-# （G/(G-1)・(n-1)/(n-k) の補正）。
+# （estfun）の外積和の逆行列、hc0・hc1 は sandwich（hc1 は n/(n-k) の補正あり）、cluster は
+# vcovCL の HC1 型（G/(G-1)・(n-1)/(n-k) の補正）。
 
 suppressMessages({
   library(sampleSelection)
@@ -29,11 +29,12 @@ make_formula <- function(lhs, rhs) {
   if (!include_intercept) text <- paste(text, "- 1")
   as.formula(text)
 }
-# 収束の判定を、相対的な改善量ではなく勾配で止まるところまで厳しくする。
+# 収束の判定を、相対的な改善量ではなく勾配で止まるところまで厳しくする。勾配の閾値をこれより
+# 小さくすると、列の単位が大きいデータでは丸め誤差に埋もれて反復の上限に達する。
 model <- selection(
   make_formula(selected, x_select), make_formula(y, x),
   data = data, method = "ml",
-  gradtol = 1e-12, reltol = 0, tol = 0, iterlim = 500
+  gradtol = 1e-10, reltol = 0, tol = 0, iterlim = 500
 )
 stopifnot(model$code %in% c(1, 2, 3))
 
@@ -45,14 +46,25 @@ order <- c(
 stopifnot(length(order) == length(coef(model)))
 flat <- function(v) as.vector(t(v[order, order]))
 
+# `vcov`は`-H`の固有値の比が`eigentol`（既定`1e-12`）を下回ると特異とみなして`NA`を返す。列の
+# 単位が大きいだけの行列は逆行列が取れるので、閾値を下げる。`sandwich`・`vcovCL`は内部で
+# 既定の`vcov`を呼ぶため、bread（`n`倍した逆行列）を明示して渡す。
+classical <- vcov(model, eigentol = 1e-20)
+stopifnot(!anyNA(classical))
+bread_matrix <- classical * nrow(estfun(model))
+robust <- function(meat_matrix) {
+  flat(sandwich(model, bread. = bread_matrix, meat. = meat_matrix))
+}
+
 covariances <- list(
-  classical = flat(vcov(model)),
+  classical = flat(classical),
   opg = flat(solve(crossprod(estfun(model)))),
-  hc0 = flat(sandwich(model))
+  hc0 = robust(meat(model)),
+  hc1 = robust(meat(model, adjust = TRUE))
 )
 if (cluster != "NA") {
-  covariances$cluster <- flat(
-    vcovCL(model, cluster = data[[cluster]], type = "HC1")
+  covariances$cluster <- robust(
+    meatCL(model, cluster = data[[cluster]], type = "HC1")
   )
 }
 cat(toJSON(

@@ -2,9 +2,9 @@
 
 **Heckman**: [Usage](../usage/heckman.md) · [Options and results](../api/heckman.md) · **Definitions**
 
-This page defines what `Heckman` computes: the two-step estimator, the covariance estimators behind `cov_type`, the test distributions, the tests, the three prediction targets and the marginal effects. For the arguments and return values see the [Heckman API reference](../api/heckman.md).
+This page defines what `Heckman` computes: the two estimators (two-step and maximum likelihood), the covariance estimators behind `cov_type`, the test distributions, the tests, the three prediction targets and the marginal effects. For the arguments and return values see the [Heckman API reference](../api/heckman.md).
 
-## Model and estimator
+## Model
 
 The selection indicator \(s_i\) and the outcome \(y_i\) follow
 
@@ -20,7 +20,11 @@ E[y_i \mid x_i, z_i, s_i = 1] = x_i'\beta + \rho\sigma\,\lambda(z_i'\gamma), \qq
 \lambda(a) = \frac{\phi(a)}{\Phi(a)}
 \]
 
-with \(\lambda\) the inverse Mills ratio, \(\phi\) the standard normal density and \(\Phi\) its CDF. Least squares of \(y\) on \(x\) alone omits the second term. Heckman's two-step estimator adds an estimate of this term to the regression:
+with \(\lambda\) the inverse Mills ratio, \(\phi\) the standard normal density and \(\Phi\) its CDF. Least squares of \(y\) on \(x\) alone omits the second term. `HeckmanOptions.estimator` chooses between two ways of estimating the model.
+
+## Two-step estimator
+
+With `estimator="two_step"` (the default), an estimate of this term is added to the regression:
 
 1. A [probit](probit.md) of \(s\) on \(z\), using all \(n\) rows, gives \(\hat\gamma\).
 2. With \(\lambda_i = \lambda(z_i'\hat\gamma)\) on the \(n_1\) selected rows, least squares of \(y\) on \(w_i = (x_i, \lambda_i)\) gives \(b = (\hat\beta, \hat\beta_\lambda)\). The coefficient \(\hat\beta_\lambda\), reported as `inverse_mills_ratio`, estimates \(\rho\sigma\).
@@ -32,21 +36,43 @@ With \(e_i\) the residuals of the second step and \(\delta_i = \lambda_i(\lambda
 \hat\rho = \frac{\hat\beta_\lambda}{\hat\sigma}
 \]
 
-reported as `sigma` and `rho`. The two-step estimator gives no standard error for them.
+reported as `sigma` and `rho`. The two-step estimator gives no standard error for them. Its coefficients are ordered \((\beta, \gamma, \beta_\lambda)\), by equation: `"outcome"`, `"selection"` and `"auxiliary"`.
 
 ### `rho` outside `[-1, 1]`
 
 \(\hat\rho\) is not restricted by the construction above and can exceed 1 in absolute value. It is then set to \(\pm 1\) (the sign of \(\hat\beta_\lambda\)) and \(\hat\sigma\) to \(|\hat\beta_\lambda|\), so that \(\hat\beta_\lambda = \hat\rho\hat\sigma\) still holds, and `rho_truncated` is `True`. The coefficients do not change. The `"classical"` covariance below uses the adjusted values, which keeps the variance \(\hat\sigma^2 - \hat\beta_\lambda^2\delta_i\) of every selected observation non-negative.
 
-### Exclusion restriction
-
-`x_select` needs at least one column that is not in `x` (the constant does not count); otherwise `fit()` raises `EXCLUSION_RESTRICTION_MISSING`. Without it, \(\beta\) is identified only through the nonlinearity of \(\lambda\), which is close to linear over much of its range, so that \(\lambda_i\) is nearly collinear with \(x_i\). The check compares column names only. It does not verify that the additional column affects selection, or that it has no effect of its own on the outcome.
-
 ### The selection probit
 
 The first step is the maximum-likelihood probit of [Probit](probit.md), with the solvers and the meaning of `solver`, `max_iter`, `tol` and `raise_on_non_convergence` described in [Solvers and convergence](logit.md#solvers-and-convergence), and the [separation](logit.md#separation) check of Logit and Probit. `converged` and `n_iter` report the outcome of this step. With `raise_on_non_convergence=False` the second step uses the last iterate, and it can still fail, for example when separation makes \(\lambda_i\) collinear with the constant.
 
-### What `fit()` rejects
+## Maximum likelihood estimator
+
+With `estimator="mle"`, \((\beta, \gamma, \rho, \sigma)\) are estimated together by maximizing the log-likelihood of the two equations. Writing \(r_i = (y_i - x_i'\beta)/\sigma\),
+
+\[
+\ln L = \sum_{i:\,s_i = 0} \ln \Phi(-z_i'\gamma)
+      + \sum_{i:\,s_i = 1} \Big[ \ln \phi(r_i) - \ln \sigma
+      + \ln \Phi\Big(\frac{z_i'\gamma + \rho\, r_i}{\sqrt{1 - \rho^2}}\Big) \Big]
+\]
+
+The coefficients are ordered \((\beta, \gamma, \rho, \sigma)\): `params["auxiliary"]` holds `"rho"` and `"sigma"`, which have standard errors like the other coefficients.
+
+The optimizer works with \(\operatorname{atanh}\rho\) and \(\ln\sigma\), so that every step stays in the valid range, and starts from the two-step estimates (with \(\hat\rho\) limited to \([-0.99, 0.99]\)). `solver`, `max_iter`, `tol` and `raise_on_non_convergence` apply to this optimization; the two-step starting values are computed with default settings. The solvers are described in [Solvers and convergence](logit.md#solvers-and-convergence). The selection equation is checked for [separation](logit.md#separation) before the optimization. `converged` and `n_iter` report the joint optimization.
+
+### `rho` running to -1 or 1
+
+In some samples the likelihood keeps increasing as \(\rho\) approaches \(\pm 1\), so there is no estimate inside the range. This is not rare in small samples with strongly correlated errors. If the final point has \(|\operatorname{atanh}\hat\rho| > 8\) (that is, \(|\hat\rho| > 0.9999998\)), `fit()` raises `SELECTION_CORRELATION_AT_BOUND`, whether or not the solver reported convergence. With `raise_on_non_convergence=False` it returns the point with `converged=False`, unless the covariance matrix cannot be computed there, in which case the same error is raised. `"bfgs"` and `"lbfgs"` can fail on the way to the bound with `LINE_SEARCH_FAILED`, where `"newton"` reports the bound.
+
+### More than one maximum
+
+The log-likelihood is not concave in \(\rho\). In small samples it can have more than one local maximum, and a higher value can lie towards \(\rho = \pm 1\) than at the maximum inside the range. `fit()` returns the maximum that the optimizer reaches from the two-step estimates, which is not guaranteed to be the global one. This becomes rare as the sample grows. An estimate of \(\rho\) close to \(\pm 1\), or one that is far from the two-step estimate, is a reason for caution.
+
+## Exclusion restriction
+
+`x_select` needs at least one column that is not in `x` (the constant does not count); otherwise `fit()` raises `EXCLUSION_RESTRICTION_MISSING`. Without it, \(\beta\) is identified only through the nonlinearity of \(\lambda\), which is close to linear over much of its range, so that \(\lambda_i\) is nearly collinear with \(x_i\). The check compares column names only. It does not verify that the additional column affects selection, or that it has no effect of its own on the outcome.
+
+## What `fit()` rejects
 
 `fit()` raises an error if:
 
@@ -57,11 +83,26 @@ The first step is the maximum-likelihood probit of [Probit](probit.md), with the
 - the second step fits the selected rows exactly (`PERFECT_FIT`);
 - the columns of `x_select` are collinear over all rows, or those of \((x, \lambda)\) over the selected rows (`DESIGN_MATRIX_SINGULAR`; see also [near-singular matrices](../guide/validation.md#near-singular-matrices)).
 
+The checks on the second step apply to `"mle"` too, because it starts from the two-step estimates. With `"mle"`, `fit()` also raises an error if the number of rows is not larger than the number of parameters, and if `rho` runs to \(\pm 1\) (above).
+
 An error raised while one of the two equations is checked or estimated says which in the exception's `e.params["stage"]`: `SELECTION_EQUATION` or `OUTCOME_EQUATION`. Errors about an input column, such as a value of `selected` other than 0 and 1, have no `stage` and name the column and the argument instead.
 
 ## Covariance of the coefficients: `cov_type`
 
-The coefficients are ordered \((\beta, \gamma, \beta_\lambda)\) by equation: `"outcome"`, `"selection"` and `"auxiliary"`. `cov_params` covers all of them, including the covariances between the two equations. All types account for \(\gamma\) being estimated in the first step. The least squares standard errors of the second step are not offered, because they are wrong when \(\rho \neq 0\).
+`cov_params` covers all coefficients, including the covariances between the two equations.
+
+| `cov_type` | `"two_step"` | `"mle"` |
+|---|---|---|
+| `"classical"` (default) | Heckman's analytical correction | Inverse of the observed information |
+| `"opg"` | not available | Inverse of the outer product of the scores |
+| `"hc0"`, `"hc1"` | Sandwich over the moment conditions of both steps | Sandwich of the likelihood |
+| `"cluster"` | Same, with the scores summed by cluster | Same, with the scores summed by cluster |
+
+`"hc2"`, `"hc3"` and `"hac"` are not available. `"cluster"` needs at least two clusters and more clusters than slope coefficients of the outcome equation.
+
+## Covariance of the two-step estimator
+
+All types account for \(\gamma\) being estimated in the first step. The least squares standard errors of the second step are not offered, because they are wrong when \(\rho \neq 0\).
 
 Write \(W\) and \(Z\) for the matrices of the rows \(w_i'\) and \(z_i'\) over the selected rows, \(\Delta = \operatorname{diag}(\delta_i)\), and \(V_\gamma\) for the inverse of the observed information matrix of the probit (computed over all rows).
 
@@ -107,21 +148,30 @@ Here \(n\) counts all rows, selected or not, \(p\) counts all parameters of both
 - The `"hc0"` standard errors of the selection equation equal those of [Probit](probit.md) on the same data. With `"hc1"` and `"cluster"` they differ slightly, because the factor counts the parameters of both equations.
 - The small-sample factor of the outcome equation is close to 1 when \(n\) is large, even if few rows are selected.
 
-`"cluster"` needs at least two clusters and more clusters than slope coefficients of the outcome equation. `"opg"`, `"hc2"`, `"hc3"` and `"hac"` are not available.
+## Covariance of the maximum likelihood estimator
+
+Write \(\ell_i\) for the log-likelihood of row \(i\), \(\theta = (\beta, \gamma, \rho, \sigma)\), \(q_i = \partial \ell_i / \partial \theta\) and \(H = \sum_i \partial^2 \ell_i / \partial\theta\,\partial\theta'\), all at the estimates.
+
+| `cov_type` | Definition |
+|---|---|
+| `"classical"` | \((-H)^{-1}\) |
+| `"opg"` | \(\big(\sum_i q_i q_i'\big)^{-1}\) |
+| `"hc0"` | \((-H)^{-1} \big(\sum_i q_i q_i'\big) (-H)^{-1}\) |
+| `"hc1"` | `"hc0"` times \(\dfrac{n}{n - p}\) |
+| `"cluster"` | \((-H)^{-1} \big(\sum_c Q_c Q_c'\big) (-H)^{-1} \cdot \dfrac{G}{G-1}\cdot\dfrac{n-1}{n-p}\), with \(Q_c = \sum_{i \in c} q_i\) |
+
+Here \(n\) counts all rows, \(p\) counts all parameters, including \(\rho\) and \(\sigma\), and \(G\) is the number of clusters.
 
 ## Test distributions and confidence intervals
 
-Every `cov_type` uses the standard normal distribution (`stat_dist` is `"normal"`, `stat_df` is `None`): the justification of the two-step estimator is asymptotic.
+Every `cov_type` and both estimators use the standard normal distribution (`stat_dist` is `"normal"`, `stat_df` is `None`): their justification is asymptotic. The confidence intervals are the estimate plus or minus the normal quantile times the standard error, also for `rho` and `sigma` of maximum likelihood, so an interval can reach outside \([-1, 1]\) or below zero.
 
 ## Tests and fit statistics
 
-**Test of no selection bias.** \(H_0: \rho = 0\), equivalently \(\beta_\lambda = 0\), is tested with the z statistic of the inverse Mills ratio,
+**Test of no selection bias.** \(H_0: \rho = 0\). The result is in `selection_bias_statistic` and `selection_bias_p_value` (two-sided), with the standard error of the chosen `cov_type`.
 
-\[
-z = \hat\beta_\lambda \big/ \widehat{\operatorname{se}}(\hat\beta_\lambda)
-\]
-
-with the standard error of the chosen `cov_type` (`selection_bias_statistic`, `selection_bias_p_value`, two-sided).
+- Two-step: \(\rho = 0\) is equivalent to \(\beta_\lambda = 0\), tested with \(z = \hat\beta_\lambda \big/ \widehat{\operatorname{se}}(\hat\beta_\lambda)\).
+- Maximum likelihood: a Wald test on \(\operatorname{atanh}\rho\), \(z = \operatorname{atanh}\hat\rho \big/ \widehat{\operatorname{se}}(\operatorname{atanh}\hat\rho)\), where \(\widehat{\operatorname{se}}(\operatorname{atanh}\hat\rho) = \widehat{\operatorname{se}}(\hat\rho)/(1 - \hat\rho^2)\). The `"rho"` row of the coefficient table tests the same hypothesis on the scale of \(\rho\), so its p-value differs. A likelihood-ratio test is not reported.
 
 **Overall test.** A Wald test that all \(q\) slope coefficients of the outcome equation are zero, with \(\hat\beta_s\) those coefficients and \(\hat\Sigma_s\) the corresponding block of the covariance matrix:
 
@@ -129,13 +179,15 @@ with the standard error of the chosen `cov_type` (`selection_bias_statistic`, `s
 \hat\beta_s' \hat\Sigma_s^{-1} \hat\beta_s \sim \chi^2(q)
 \]
 
-reported as `wald_statistic`, `wald_p_value` and `wald_df`. It follows `cov_type`. The intercept, \(\beta_\lambda\) and the selection equation are not part of it.
+reported as `wald_statistic`, `wald_p_value` and `wald_df`. It follows `cov_type`. The intercept, the auxiliary parameters and the selection equation are not part of it.
 
-**Sample and model size.** `n_obs` is \(n\), `n_selected` is \(n_1\) and `df_model` is \(q\). The two-step estimator has no likelihood, so `log_likelihood`, `aic` and `bic` are `None`. `df_resid` is `None` too: the two steps use different numbers of rows and coefficients. No R² is reported.
+**Sample and model size.** `n_obs` is \(n\), `n_selected` is \(n_1\) and `df_model` is \(q\). No R² is reported.
+
+**Likelihood statistics.** Maximum likelihood reports `log_likelihood`, `aic` \(= -2\ln L + 2p\), `bic` \(= -2\ln L + p \ln n\) and `df_resid` \(= n - p\). The two-step estimator has no likelihood, so these are `None`; its two steps use different numbers of rows and coefficients, so it has no single `df_resid` either.
 
 ## Predictions and marginal effects: `target`
 
-`predict()` and `marginal_effects()` take a `target`. Write \(\eta_i = z_i'\hat\gamma\).
+`predict()` and `marginal_effects()` take a `target`. Write \(\eta_i = z_i'\hat\gamma\). For maximum likelihood, \(\hat\beta_\lambda\) below stands for \(\hat\rho\hat\sigma\).
 
 | `target` | Quantity | Expression | Columns used |
 |---|---|---|---|
@@ -161,7 +213,7 @@ A variable is identified by its column name, so one that is in both equations ha
 
 The point of evaluation is chosen by `at`: `"overall"` (the default) averages the effect over all rows, selected or not, and `"mean"` and `"median"` evaluate it at the mean or median of the columns of `x_select`, taken over all rows. The values of `x` do not enter any of the effects, so missing values of `x` on rows that are not selected do not matter. Every column is treated as continuous, including 0/1 columns.
 
-Standard errors use the delta method, \(J \hat V J'\), with \(\hat V\) the covariance matrix of \((\hat\beta, \hat\gamma, \hat\beta_\lambda)\) under the fit's `cov_type`, including the covariances between the equations. `marginal_effects_cov()` returns the full matrix.
+Standard errors use the delta method, \(J \hat V J'\), with \(\hat V\) the covariance matrix of the coefficients under the fit's `cov_type`, including the covariances between the equations. `marginal_effects_cov()` returns the full matrix.
 
 ## Classification table of the selection equation
 

@@ -3,13 +3,16 @@
 //! 欠損値の扱いは他の手法と違う。`y`と`x`は選択されない行のnullを許す（`y`は選択されない行では
 //! nullでなければならない）ので、`selected`の値を読んでから行ごとに検査する。
 
-use engine::nonlinear::common::SolverType;
-use engine::nonlinear::heckman::{HeckmanCovType, HeckmanInput};
+use engine::nonlinear::common::{CovType, SolverType};
+use engine::nonlinear::heckman::{HeckmanCovType, HeckmanEstimatorKind, HeckmanInput};
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::options::HeckmanOptions;
-use crate::nonlinear::common::{CovKind, check_cov_options, mle_error_to_pyerr, parse_solver_type};
+use crate::nonlinear::common::{
+    CovKind, check_cov_options, mle_error_to_pyerr, parse_cov_kind, parse_solver_type,
+    resolve_cov_type,
+};
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
     check_selected_rows, check_unselected_rows_are_null, extract_f64_column, extract_f64_columns,
@@ -22,15 +25,42 @@ use crate::shared::validation::{
     validate_no_duplicate_within_role, validate_role_non_empty,
 };
 
+/// 推定量と、その推定量のエンジンに渡す`cov_type`（`cluster`のグループを持つ）。
+#[derive(Debug)]
+pub(super) enum EstimatorCov {
+    TwoStep(HeckmanCovType),
+    Mle(CovType),
+}
+
 /// [`build_heckman_input`]の結果。
 #[derive(Debug)]
 pub(super) struct BuiltHeckmanInput {
     pub(super) input: HeckmanInput,
-    /// エンジンに渡す`cov_type`（`cluster`のグループを持つ）。
-    pub(super) cov_type: HeckmanCovType,
+    pub(super) estimator_cov: EstimatorCov,
     /// `HeckmanResult.cov_type`に格納する正規形の名前。
     pub(super) cov_type_name: &'static str,
     pub(super) solver: SolverType,
+}
+
+/// `HeckmanResult.estimator`・`HeckmanOptions.estimator`の正規形の名前。
+pub(super) fn estimator_name(kind: HeckmanEstimatorKind) -> &'static str {
+    match kind {
+        HeckmanEstimatorKind::TwoStep => "two_step",
+        HeckmanEstimatorKind::Mle => "mle",
+    }
+}
+
+/// `estimator`文字列（大文字小文字を区別しない）を`HeckmanEstimatorKind`にする。
+///
+/// # Errors
+/// 既知の値のいずれでもない: `ValidationError`
+pub(super) fn parse_estimator(estimator: &str) -> PyResult<HeckmanEstimatorKind> {
+    parse_choice(
+        "estimator",
+        estimator,
+        &[HeckmanEstimatorKind::TwoStep, HeckmanEstimatorKind::Mle]
+            .map(|kind| (estimator_name(kind), kind)),
+    )
 }
 
 /// 列の役割の検査。`x`と`x_select`は重なってよい。
@@ -141,18 +171,22 @@ pub(super) fn build_heckman_input(
     x_select: Vec<String>,
     options: &HeckmanOptions,
 ) -> PyResult<BuiltHeckmanInput> {
-    // two-stepだけ。値の検査のみで、engineには渡さない。
-    parse_choice("estimator", &options.estimator, &[("two_step", ())])?;
-    let cov_kind = parse_choice(
-        "cov_type",
-        &options.cov_type,
-        &[
-            ("classical", CovKind::Classical),
-            ("hc0", CovKind::Hc0),
-            ("hc1", CovKind::Hc1),
-            ("cluster", CovKind::Cluster),
-        ],
-    )?;
+    let estimator = parse_estimator(&options.estimator)?;
+    // two-stepには尤度のスコアが無いので、`opg`は受け付けない。
+    let cov_kind = match estimator {
+        HeckmanEstimatorKind::TwoStep => parse_choice(
+            "cov_type",
+            &options.cov_type,
+            &[
+                CovKind::Classical,
+                CovKind::Hc0,
+                CovKind::Hc1,
+                CovKind::Cluster,
+            ]
+            .map(|kind| (kind.name(), kind)),
+        )?,
+        HeckmanEstimatorKind::Mle => parse_cov_kind(&options.cov_type)?,
+    };
     let solver = parse_solver_type(&options.solver)?;
     check_cov_options(cov_kind, options.cluster.as_deref())?;
     validate_heckman_roles(
@@ -171,22 +205,26 @@ pub(super) fn build_heckman_input(
     check_selected_regressors(&columns, &x, &selected)?;
     let x_select_values = extract_selection_columns(df, &x_select)?;
 
-    let cov_type = match cov_kind {
-        CovKind::Classical => HeckmanCovType::Classical,
-        CovKind::Hc0 => HeckmanCovType::Hc0,
-        CovKind::Hc1 => HeckmanCovType::Hc1,
-        CovKind::Cluster => HeckmanCovType::Cluster {
-            groups: extract_optional_cluster_groups(
-                df,
-                options.cluster.as_deref(),
-                ColumnSource::new("cluster", "data"),
-            )?,
-        },
-        CovKind::Opg => {
-            return Err(internal_error(
-                "\"opg\" is not an accepted value here".to_string(),
-            ));
-        }
+    let cluster = options.cluster.as_deref();
+    let estimator_cov = match estimator {
+        HeckmanEstimatorKind::TwoStep => EstimatorCov::TwoStep(match cov_kind {
+            CovKind::Classical => HeckmanCovType::Classical,
+            CovKind::Hc0 => HeckmanCovType::Hc0,
+            CovKind::Hc1 => HeckmanCovType::Hc1,
+            CovKind::Cluster => HeckmanCovType::Cluster {
+                groups: extract_optional_cluster_groups(
+                    df,
+                    cluster,
+                    ColumnSource::new("cluster", "data"),
+                )?,
+            },
+            CovKind::Opg => {
+                return Err(internal_error(
+                    "\"opg\" is not an accepted value here".to_string(),
+                ));
+            }
+        }),
+        HeckmanEstimatorKind::Mle => EstimatorCov::Mle(resolve_cov_type(df, cov_kind, cluster)?),
     };
 
     let OutcomeColumns {
@@ -208,7 +246,7 @@ pub(super) fn build_heckman_input(
 
     Ok(BuiltHeckmanInput {
         input,
-        cov_type,
+        estimator_cov,
         cov_type_name: cov_kind.name(),
         solver,
     })
@@ -289,11 +327,39 @@ mod tests {
             )
         };
         assert!(build_valid(&default_options()).is_ok());
-        for (estimator, cov_type) in [("mle", "classical"), ("two_step", "opg")] {
+        for (estimator, cov_type) in [("twostep", "classical"), ("two_step", "opg")] {
             let mut options = default_options();
             options.estimator = estimator.to_string();
             options.cov_type = cov_type.to_string();
             assert!(build_valid(&options).is_err(), "{estimator} {cov_type}");
         }
+    }
+
+    /// `estimator`で`cov_type`の型が決まる。`opg`は最尤推定だけが受け付ける。
+    #[test]
+    fn estimator_selects_the_covariance_type() {
+        let build_with = |estimator: &str, cov_type: &str| {
+            let mut options = default_options();
+            options.estimator = estimator.to_string();
+            options.cov_type = cov_type.to_string();
+            build_heckman_input(
+                &well_formed_df(),
+                "y".to_string(),
+                vec!["x1".to_string()],
+                "s".to_string(),
+                vec!["z1".to_string()],
+                &options,
+            )
+            .unwrap_or_else(|_| panic!("{estimator} {cov_type}"))
+            .estimator_cov
+        };
+        assert!(matches!(
+            build_with("TWO_STEP", "hc0"),
+            EstimatorCov::TwoStep(HeckmanCovType::Hc0)
+        ));
+        assert!(matches!(
+            build_with("Mle", "opg"),
+            EstimatorCov::Mle(CovType::Opg)
+        ));
     }
 }

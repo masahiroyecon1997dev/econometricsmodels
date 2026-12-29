@@ -271,10 +271,19 @@ def test_mle_statsmodels_cov_types_are_the_non_cluster_ones_it_implements():
     ]
 
 
-def test_heckman_cov_types_are_every_accepted_value():
+@pytest.mark.parametrize(
+    ("estimator", "cov_types"),
+    [
+        ("two_step", nonlinear_constants.HECKMAN_COV_TYPES),
+        ("mle", MLE_COV_TYPES),
+    ],
+)
+def test_heckman_cov_types_are_every_accepted_value(estimator, cov_types):
     df = make_frame()
-    allowed = _allowed(lambda: _heckman(df, cov_type=UNKNOWN))
-    assert sorted(nonlinear_constants.HECKMAN_COV_TYPES) == allowed
+    allowed = _allowed(
+        lambda: _heckman(df, estimator=estimator, cov_type=UNKNOWN)
+    )
+    assert sorted(cov_types) == allowed
 
 
 # `solver`と`at`の値は、Heckman（1段目のProbitと限界効果）も同じ一覧を受け付ける。
@@ -2227,3 +2236,30 @@ def test_verification_guide_states_the_wls_diagnostic_tolerances(
     ]
     assert rows, needle
     assert any(_documented(value) in row for row in rows), (key, name, value)
+
+
+def test_heckman_mle_cases_cover_every_scenario_and_option():
+    cases = heckman_cases.MLE_CROSSCHECK_CASES
+    assert heckman_cases.MLE_EXCLUDED_SCENARIOS == [
+        "truncated_positive",
+        "truncated_negative",
+        "boundary_df1",
+    ]
+    scenarios = set(nonlinear_datasets.HECKMAN_SCENARIOS) - set(
+        heckman_cases.MLE_EXCLUDED_SCENARIOS
+    )
+    assert scenarios == {c.dataset for c in cases} - {"mroz"}
+    assert {c.estimator for c in cases} == {"mle"}
+    groups = {c.group for c in cases} - scenarios
+    assert groups == {"no_intercept", "confidence_level", "mroz"}
+    for group in ("no_intercept", "confidence_level", "mroz"):
+        assert sorted(c.cov_type for c in cases if c.group == group) == sorted(
+            MLE_COV_TYPES
+        )
+    non_cluster = [c for c in MLE_COV_TYPES if c != "cluster"]
+    assert {(c.group, c.key) for c in cases if c.group in scenarios} == {
+        (s, k) for s in scenarios for k in non_cluster
+    } | {("baseline", key) for key in heckman_cases.CLUSTER_GROUPS}
+    assert [(c.group, c.key) for c in heckman_cases.MLE_REFERENCE_CASES] == [
+        (c.group, c.key) for c in cases if c.group != "confidence_level"
+    ]

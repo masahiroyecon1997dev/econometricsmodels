@@ -1,6 +1,6 @@
 # Heckman: パフォーマンス比較
 
-`Heckman(...).fit()`（two-step。Rust engine + PyO3）の実行時間・ピークメモリの記録。**engine 単独の計測**で、
+`Heckman(...).fit()`（two-step と最尤推定。Rust engine + PyO3）の実行時間・ピークメモリの記録。**engine 単独の計測**で、
 リファレンス実装との相対比較は行わない。engine の Heckman が軸ごとに「時間がかかりすぎていないか」
 （絶対値・スケーリングの推移）を観察する。正確性の数値照合は`tests/nonlinear/test_heckman_reference.py`
 （R `sampleSelection`）・`test_heckman_crosscheck.py`が担う。
@@ -33,7 +33,8 @@
 - **データ**: `benchmark/nonlinear/datasets.py`の`generate_heckman_scaling_dataset`。傾きを`1/√k`に比例させ、
   `k`を変えても選択率と当てはまりが変わらないようにした。`ρ = 0.6`で、`ρ̂`の丸めは起きない。
 - **軸**: n軸は10,000 / 100,000と大標本点200,000 / 1,000,000、k軸は5・20、cov軸は`classical`・`hc0`・
-  `hc1`・cluster 2×2、method軸は選択式のProbitの`bfgs`・`lbfgs`（n=100,000の1点）。
+  `hc1`・cluster 2×2、method軸は選択式のProbitの`bfgs`・`lbfgs`と最尤推定の`mle`（newton。n=100,000の1点）。
+  最尤推定のn軸・cov軸は測らない（推定の本体は観測ごとの和で、伸び方は他の最尤推定の手法と同じ形）。
 - **反復回数の上限は持たない**: 選択式のProbitは`compare_probit.py`と同じソルバーで、そちらの
   `max_n_iter`（n=1,000,000）が同じ経路を検査する。大標本点で`fit()`が例外を投げればジョブは失敗する。
 
@@ -59,4 +60,5 @@ uv run python -m performance.render_performance_summary \
 - 頑健な`cov_type`は、全行分の影響関数（`n × (k_w + k_z)`）と、その部品の行列を同時に持つ
   （`engine/src/nonlinear/heckman/cov.rs`の`sandwich_covariance`）。大標本でピーク RSS が問題になれば、
   行ブロックごとに積む形（`engine/src/nonlinear/common/cov.rs`の`ScoreRows`と同じ考え方）を検討する。
-- MLE推定量を足すときは、method軸かcov軸に推定量の違いを足し、`sampleSelection`との比較を改めて検討する。
+- 最尤推定は、選択式の分離の判定（LP）を2回実行する（`fit_mle`の冒頭と、初期値のProbitの中）。
+  大標本で効くかは未計測。

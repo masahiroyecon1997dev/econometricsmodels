@@ -83,6 +83,8 @@ _FIXTURE_MODULES = [
     "benchmark.nonlinear.fixtures.generate_heckman_fixtures",
     "benchmark.nonlinear.fixtures.generate_heckman_crosscheck_fixtures",
     "benchmark.nonlinear.fixtures.generate_heckman_momentfit_fixtures",
+    "benchmark.nonlinear.fixtures.generate_heckman_mle_fixtures",
+    "benchmark.nonlinear.fixtures.generate_heckman_mle_crosscheck_fixtures",
     "benchmark.linear.fixtures.generate_ols_crosscheck_fixtures",
     "benchmark.linear.fixtures.generate_ols_white_crosscheck_fixtures",
     "benchmark.linear.fixtures.generate_ols_breusch_pagan_crosscheck_fixtures",

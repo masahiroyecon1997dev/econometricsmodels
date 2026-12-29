@@ -226,7 +226,7 @@ Currently implemented:
 
 - OLS, WLS
 - Logit, Probit, Tobit
-- Heckman (sample selection model, two-step estimator)
+- Heckman (sample selection model, two-step and maximum likelihood estimators)
 - MultinomialLogit (multinomial logistic regression)
 - OrderedLogit, OrderedProbit (ordered logistic and ordered probit regression)
 - IV (2SLS, GMM, LIML, k-class)
@@ -259,6 +259,7 @@ model tests — for each supported covariance type.
 | Probit | statsmodels `Probit` | R `glm` + `sandwich`, `marginaleffects` | 1e-8 / 2e-7 |
 | Tobit<sup>2</sup> | R `AER::tobit` | R `censReg` | 1e-8 / 1e-8 (exceptions on the verification page) |
 | Heckman (two-step) | R `sampleSelection` (classical standard errors); a computation in R from the definitions for what it does not provide | A computation in R from the definitions; R `momentfit` for the HC0 and cluster covariances | 1e-7 / 1e-8 (exceptions on the verification page) |
+| Heckman (maximum likelihood) | R `sampleSelection` | A computation in R from the definitions | 1e-8 (exceptions on the verification page) |
 | MultinomialLogit | statsmodels `MNLogit`; R `nnet::multinom` + `sandwich` for HC1 and OPG | R `nnet::multinom` + `sandwich`, `marginaleffects` | 1e-8 / 1e-8 for estimates (marginal effects looser in the cross-check, see the verification page) |
 | OrderedLogit | statsmodels `OrderedModel`; R `MASS::polr` + `sandwich` for HC1 and OPG; R `marginaleffects` for the marginal effects | R `MASS::polr` + `sandwich`; R `erer::ocME` for the marginal effects at the mean | 5e-8 / 3e-6 for estimates; 3e-5 / 1e-6 for standard errors (details on the verification page) |
 | OrderedProbit | statsmodels `OrderedModel`; R `MASS::polr(method = "probit")` + `sandwich` for HC1 and OPG; R `marginaleffects` for the marginal effects | R `MASS::polr(method = "probit")` + `sandwich`; R `erer::ocME` for the marginal effects at the mean | 3e-7 / 1e-5 for estimates; 5e-5 / 5e-6 for standard errors (details on the verification page) |

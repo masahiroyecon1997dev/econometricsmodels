@@ -6,6 +6,8 @@
 
 - `group`: 合成データのシナリオ名か、`no_intercept`・`confidence_level`・`mroz`
 - `key`: `cov_type`か、クラスターの組み方を足した名前（`cluster_imbalanced`・`cluster_g3`）
+
+two-stepと最尤推定は参照値の計算が別なので、ケースの一覧も分ける（`MLE_`で始まる名前が最尤推定）。
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from benchmark.nonlinear.constants import (
     HECKMAN_BASELINE_SCENARIO,
     HECKMAN_COV_TYPES,
     HECKMAN_NO_INTERCEPT_SCENARIO,
+    MLE_COV_TYPES,
 )
 from benchmark.nonlinear.datasets import HECKMAN_SCENARIOS, heckman_columns
 
@@ -58,8 +61,6 @@ MROZ_CLUSTER = "age"
 # Wooldridge mroz（Example 17.5 の賃金と就業）。
 MROZ_OUTCOME_X = ["educ", "exper", "expersq"]
 
-_NON_CLUSTER_COV_TYPES = [c for c in HECKMAN_COV_TYPES if c != "cluster"]
-
 
 @dataclass(frozen=True)
 class HeckmanCase:
@@ -71,6 +72,7 @@ class HeckmanCase:
     cov_type: str
     include_intercept: bool = True
     confidence_level: float = 0.95
+    estimator: str = "two_step"
 
     @property
     def is_real_data(self) -> bool:
@@ -115,46 +117,52 @@ def case_data(case: HeckmanCase) -> pl.DataFrame:
     return data.with_columns(pl.Series(CLUSTER_COLUMN, groups))
 
 
-def _cases() -> list[HeckmanCase]:
+def _cases(
+    estimator: str, all_cov_types: list[str], scenarios: list[str]
+) -> list[HeckmanCase]:
+    def case(group: str, key: str, dataset: str, cov_type: str, **options):
+        return HeckmanCase(
+            group, key, dataset, cov_type, estimator=estimator, **options
+        )
+
     cases = [
-        HeckmanCase(scenario, cov_type, scenario, cov_type)
-        for scenario in HECKMAN_SCENARIOS
-        for cov_type in _NON_CLUSTER_COV_TYPES
+        case(scenario, cov_type, scenario, cov_type)
+        for scenario in scenarios
+        for cov_type in all_cov_types
+        if cov_type != "cluster"
     ]
     baseline = HECKMAN_BASELINE_SCENARIO
     cases += [
-        HeckmanCase(baseline, key, baseline, "cluster")
-        for key in CLUSTER_GROUPS
+        case(baseline, key, baseline, "cluster") for key in CLUSTER_GROUPS
     ]
     cases += [
-        HeckmanCase(
+        case(
             "no_intercept",
             cov_type,
             HECKMAN_NO_INTERCEPT_SCENARIO,
             cov_type,
             include_intercept=False,
         )
-        for cov_type in HECKMAN_COV_TYPES
+        for cov_type in all_cov_types
     ]
     cases += [
-        HeckmanCase(
+        case(
             "confidence_level",
             cov_type,
             baseline,
             cov_type,
             confidence_level=CONFIDENCE_LEVEL_NON_DEFAULT,
         )
-        for cov_type in HECKMAN_COV_TYPES
+        for cov_type in all_cov_types
     ]
     cases += [
-        HeckmanCase("mroz", cov_type, "mroz", cov_type)
-        for cov_type in HECKMAN_COV_TYPES
+        case("mroz", cov_type, "mroz", cov_type) for cov_type in all_cov_types
     ]
     return cases
 
 
 # 独立な R の計算と照合する全ケース。
-CROSSCHECK_CASES = _cases()
+CROSSCHECK_CASES = _cases("two_step", HECKMAN_COV_TYPES, HECKMAN_SCENARIOS)
 
 # `sampleSelection`と照合するケース（`classical`だけ。`confidence_level`は`sampleSelection`の
 # 値に現れないので除く）。
@@ -169,6 +177,29 @@ MOMENTFIT_CASES = [
     c
     for c in CROSSCHECK_CASES
     if c.cov_type in ("hc0", "cluster") and c.group != "confidence_level"
+]
+
+# 最尤推定の照合から除くシナリオ。`truncated_negative`・`boundary_df1`は`ρ̂`が`±1`に向かう
+# （境界解のエラーになる）。`truncated_positive`は尤度が多峰で、本実装はtwo-stepの初期値から
+# 内点の局所解に達するが、参照実装（`sampleSelection`と独立な計算）は境界へ向かうため、比べる
+# 相手が無い。
+MLE_EXCLUDED_SCENARIOS = [
+    "truncated_positive",
+    "truncated_negative",
+    "boundary_df1",
+]
+
+# 最尤推定を独立な R の計算と照合する全ケース。
+MLE_CROSSCHECK_CASES = _cases(
+    "mle",
+    MLE_COV_TYPES,
+    [s for s in HECKMAN_SCENARIOS if s not in MLE_EXCLUDED_SCENARIOS],
+)
+
+# 最尤推定を`sampleSelection`と照合するケース（`confidence_level`は`sampleSelection`の値に
+# 現れないので除く）。
+MLE_REFERENCE_CASES = [
+    c for c in MLE_CROSSCHECK_CASES if c.group != "confidence_level"
 ]
 
 # `ρ̂`が`[-1, 1]`の外に出るシナリオ。`sampleSelection`は丸めないので、アウトカム式の

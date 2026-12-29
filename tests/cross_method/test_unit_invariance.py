@@ -25,6 +25,7 @@ from econometricsmodels import (
     ErrorCode,
     FEOptions,
     Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     MultinomialLogit,
@@ -123,6 +124,19 @@ CASES = {
             ["x1", "x2"],
             "s",
             ["x1", "z1"],
+        ).fit(),
+        _WALD,
+    ),
+    "heckman_mle": (
+        lambda d: Heckman(
+            d.with_columns(s=pl.col("z1") + pl.col("w") > 1.0).with_columns(
+                ys=pl.when(pl.col("s")).then(pl.col("y"))
+            ),
+            "ys",
+            ["x1", "x2"],
+            "s",
+            ["x1", "z1"],
+            options=HeckmanOptions(estimator="mle"),
         ).fit(),
         _WALD,
     ),

@@ -17,7 +17,7 @@ from _assertions import (
     assert_option_case_insensitive,
 )
 from _helpers import CASE_SPELLINGS
-from _nonlinear_helpers import heckman_dataset
+from _nonlinear_helpers import heckman_bound_dataset, heckman_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import Heckman, HeckmanOptions, HeckmanResults
 from scipy.stats import norm
@@ -55,7 +55,12 @@ def _expected_predictions(
     """公開している係数から、定義式で組んだ3つの`target`の予測値。"""
     beta = result.params["outcome"]
     gamma = result.params["selection"]
-    mills = result.params["auxiliary"]["inverse_mills_ratio"]
+    auxiliary = result.params["auxiliary"]
+    mills = (
+        auxiliary["rho"] * auxiliary["sigma"]
+        if result.estimator == "mle"
+        else auxiliary["inverse_mills_ratio"]
+    )
     x_beta = sum(
         beta[name] * (1.0 if name == "const" else data[name].to_numpy())
         for name in beta
@@ -256,11 +261,12 @@ def test_include_intercept_false_applies_to_both_equations(data):
 
 
 @pytest.mark.parametrize("spelling", list(CASE_SPELLINGS))
-def test_estimator_is_case_insensitive(data, spelling):
+@pytest.mark.parametrize("estimator", ["two_step", "mle"])
+def test_estimator_is_case_insensitive(data, estimator, spelling):
     assert_option_case_insensitive(
         lambda label: _fit(data, estimator=label),
         "estimator",
-        "two_step",
+        estimator,
         spelling,
     )
 
@@ -459,3 +465,124 @@ def test_marginal_effects_target_is_case_insensitive(result, target, spelling):
     assert_argument_case_insensitive(
         lambda label: result.marginal_effects(target=label), target, spelling
     )
+
+
+# ── 最尤推定（estimator="mle"） ──────────────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def mle(data: pl.DataFrame) -> HeckmanResults:
+    return _fit(data, estimator="mle")
+
+
+def test_mle_auxiliary_parameters_are_rho_and_sigma(data, mle):
+    assert mle.estimator == "mle"
+    assert mle.param_names["auxiliary"] == ["rho", "sigma"]
+    assert mle.params["auxiliary"] == {"rho": mle.rho, "sigma": mle.sigma}
+    assert mle.rho_truncated is False
+    assert mle.converged is True
+    assert list(mle.cov_params["auxiliary"]["rho"]["auxiliary"]) == [
+        "rho",
+        "sigma",
+    ]
+
+
+def test_mle_likelihood_statistics(data, mle):
+    k = sum(len(names) for names in mle.param_names.values())
+    log_likelihood = mle.log_likelihood
+    assert mle.df_resid == data.height - k
+    assert_close(
+        mle.aic, -2 * log_likelihood + 2 * k, "aic", rtol=RTOL, atol=0.0
+    )
+    assert_close(
+        mle.bic,
+        -2 * log_likelihood + np.log(data.height) * k,
+        "bic",
+        rtol=RTOL,
+        atol=0.0,
+    )
+
+
+def test_mle_selection_bias_test_is_on_atanh_rho(mle):
+    """`atanh ρ`のWald検定は、係数表の`rho`の行（`ρ / SE(ρ)`）とは別の量。"""
+    rho = mle.rho
+    std_error = mle.std_errors["auxiliary"]["rho"]
+    assert_close(
+        mle.selection_bias_statistic,
+        np.arctanh(rho) / (std_error / (1 - rho**2)),
+        "selection_bias_statistic",
+        rtol=RTOL_CLOSED_FORM,
+        atol=0.0,
+    )
+    assert_close(
+        mle.selection_bias_p_value,
+        2 * norm.sf(abs(mle.selection_bias_statistic)),
+        "selection_bias_p_value",
+        rtol=RTOL_CLOSED_FORM,
+        atol=0.0,
+    )
+
+
+@pytest.mark.parametrize("spelling", list(CASE_SPELLINGS))
+@pytest.mark.parametrize(
+    "cov_type", ["classical", "opg", "hc0", "hc1", "cluster"]
+)
+def test_mle_cov_type_is_case_insensitive(data, cov_type, spelling):
+    grouped = data.with_columns(g=pl.int_range(pl.len()) % 15)
+    kwargs = {"cluster": "g"} if cov_type == "cluster" else {}
+    assert_option_case_insensitive(
+        lambda label: _fit(grouped, estimator="mle", cov_type=label, **kwargs),
+        "cov_type",
+        cov_type,
+        spelling,
+    )
+
+
+@pytest.mark.parametrize("solver", ["bfgs", "lbfgs"])
+def test_mle_solvers_converge(data, solver):
+    res = _fit(data, estimator="mle", solver=solver)
+    assert (res.solver, res.converged) == (solver, True)
+
+
+@pytest.mark.parametrize("include_intercept", [True, False])
+@pytest.mark.parametrize("target", TARGETS)
+def test_mle_predictions_follow_the_definition(
+    data, target, include_intercept
+):
+    if not include_intercept:
+        # アウトカム式の真の切片（1）を除く。残したまま切片なしで推定すると、
+        # 定式化の誤りで境界解になる。
+        data = data.with_columns(y=pl.col("y") - 1)
+    result = _fit(data, estimator="mle", include_intercept=include_intercept)
+    expected = _expected_predictions(result, data)[target]
+    for predicted in (
+        result.predict(target=target),
+        result.predict(new_data=data, target=target),
+    ):
+        np.testing.assert_allclose(
+            predicted.to_numpy(), expected, rtol=RTOL_CLOSED_FORM, atol=0.0
+        )
+
+
+def test_an_unconverged_mle_can_be_accepted(data):
+    res = _fit(
+        data, estimator="mle", max_iter=1, raise_on_non_convergence=False
+    )
+    assert res.converged is False
+    assert res.n_iter == 1
+
+
+def test_a_bound_correlation_can_be_accepted():
+    res = Heckman(
+        heckman_bound_dataset(),
+        "y",
+        ["x1"],
+        "s",
+        ["x1", "z1"],
+        options=HeckmanOptions(
+            estimator="mle", raise_on_non_convergence=False
+        ),
+    ).fit()
+    assert res.converged is False
+    # 打ち切りの判定は`|atanh ρ| > 8`。
+    assert np.arctanh(res.rho) > 8

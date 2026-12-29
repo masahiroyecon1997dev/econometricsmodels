@@ -251,7 +251,7 @@ def test_probit_and_tobit_at_and_augment_target_keep_the_case_given(
 
 @pytest.mark.parametrize(
     ("option", "value"),
-    [("estimator", "Mle"), ("cov_type", "HC3"), ("solver", "Adam")],
+    [("estimator", "TwoStage"), ("cov_type", "HC3"), ("solver", "Adam")],
 )
 def test_heckman_options_keep_the_case_given(
     frame: pl.DataFrame, option: str, value: str

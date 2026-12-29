@@ -58,7 +58,7 @@ const   0.14   0.135253
 x1      1.96  0.0444222
 ```
 
-A result with more than ten coefficients (counting `const`, Tobit's `sigma` and the cutpoints of OrderedLogit and OrderedProbit; for MultinomialLogit, over all categories) shows the first nine rows, a line such as `... (2 more)`, and the last row, so a final parameter such as Tobit's `sigma` is always visible.
+A result with more than ten coefficients (counting `const`, Tobit's `sigma` and the cutpoints of OrderedLogit and OrderedProbit; for MultinomialLogit, over all categories; for Heckman, over both equations and the inverse Mills ratio) shows the first nine rows, a line such as `... (2 more)`, and the last row, so a final parameter such as Tobit's `sigma` is always visible.
 
 To use the values in code, read them from the result. Coefficient-level results are dictionaries keyed by coefficient name. For a row-oriented listing, for example for a REST API response, use `params_table()`, which is a plain list of dictionaries that can be passed to polars or `json.dumps`.
 
@@ -67,7 +67,7 @@ for row in result.params_table():
     print(row["param_name"], row["param"], row["std_error"], row["p_value"])
 ```
 
-Every method's results share these fields (except where the table says otherwise), so code that reads one result type works with the others (MultinomialLogit has one set of coefficients per category, so its `params`, `std_errors`, `test_stats`, `p_values` and `conf_int` are nested by category, then by coefficient name, and `cov_params` by category and name on both axes):
+Every method's results share these fields (except where the table says otherwise), so code that reads one result type works with the others (MultinomialLogit has one set of coefficients per category, so its `params`, `std_errors`, `test_stats`, `p_values` and `conf_int` are nested by category, then by coefficient name, and `cov_params` by category and name on both axes; Heckman has two equations, so they are nested by equation instead of by category, and its `param_names` lists the names by equation):
 
 | Field | Content |
 |---|---|
@@ -77,7 +77,7 @@ Every method's results share these fields (except where the table says otherwise
 | `param_names` | The coefficient names, in order (`"const"` first when there is an intercept; Tobit ends with `"sigma"`, and OrderedLogit and OrderedProbit end with their cutpoints) |
 | `stat_dist`, `stat_df` | The distribution behind `test_stats` and `p_values` (`"t"` or `"normal"`) and its degrees of freedom (`None` for the normal distribution) |
 | `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom |
-| `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV and FEIV) |
+| `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV and FEIV; `None` in Heckman, whose two-step estimator has no likelihood, as is its `df_resid`) |
 
 The remaining fields depend on the method (for example `r_squared` for OLS, `lr_statistic` for Logit, `hausman_statistic` for RE). They are grouped by purpose at the top of each results class on the method's *Options and results* page.
 

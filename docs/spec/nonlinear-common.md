@@ -9,7 +9,8 @@ Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit（最尤推定ベ
 [`multinomial-logit-spec.md`](./multinomial-logit-spec.md)を参照し、本ドキュメントには手法が共有する設計判断のみを
 記載する。1〜10章はLogit/Probit/Tobitを前提に書いてあり、順序モデル（OrderedLogit・OrderedProbit）が
 共有する判断と1〜10章との違いは11章にまとめる。多項ロジットもこの基盤に乗り、固有の判断は
-[`multinomial-logit-spec.md`](./multinomial-logit-spec.md)に置く。
+[`multinomial-logit-spec.md`](./multinomial-logit-spec.md)に置く。Heckman（two-step）は1段目のProbitと
+`MleError`を共有し、固有の判断は[`heckman-spec.md`](./heckman-spec.md)に置く。
 
 ## 1. 数値最適化基盤
 

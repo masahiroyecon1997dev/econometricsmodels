@@ -9,7 +9,8 @@
 //!
 //! # 参照値
 //!
-//! データは`heckman/test_support.rs`の生成で、参照値を作った計算（R。リポジトリには無い）と同じ値になる。
+//! データは`heckman/test_support.rs`の生成で、参照値を作った計算（R）と同じ値になる。参照値は
+//! `benchmark/nonlinear/references/heckman_engine_values.py`で作り直せる（定数への反映は手で行う）。
 //!
 //! 参照値は2組ある。
 //!

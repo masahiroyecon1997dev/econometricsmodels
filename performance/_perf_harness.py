@@ -22,8 +22,11 @@
   その計測点だけの値になる。
 - **ウォームアップ**: 計測対象のライブラリ・cov_typeで1回ウォームアップ実行してから
   タイミング計測に入る（初回呼び出し特有の一回性オーバーヘッドを除外するため）。
-- **ウォームアップの結果は解放してから計測する**: 参照実装の結果オブジェクトは
-  モデルとデータを抱えるので、持ち続けるとピークRSSが「1回分の推定＋前の結果」になる。
+- **ピークRSSは最初の推定（ウォームアップ）の直後に読む**: 1回推定したプロセスの値に
+  する。参照実装の結果オブジェクトはモデルとデータを抱えるので、繰り返しの後に読むと
+  「1回分の推定＋前の結果」になる。時間の計測中にウォームアップの結果を解放して避ける
+  方法は、アロケータ（glibc）のメモリの再利用が変わって実行時間まで変わるので採らない
+  （WLS の engine が約1.3倍遅く出た）。
 - **実行時間**: ウォームアップ後、`repeats` 回実行し中央値を採用する
   （`time.perf_counter()`。外れ値の影響を避けるため平均ではなく中央値）。
 - **DataFrame→pandas変換は計測区間の外**: リファレンス実装（statsmodels/linearmodels）に
@@ -600,14 +603,8 @@ def _worker(
         _warn_if_debug_build()
 
     warmup_result = adapter.fit_once(ctx)  # warmup
-    # 反復回数は決定的なので計測前のウォームアップ実行の値を使う。反復最適化を
-    # 持たない手法・リファレンス実装の行は None（`PerfAdapter.max_n_iter`）。
-    n_iter = (
-        getattr(warmup_result, "n_iter", None) if library == "engine" else None
-    )
-    # 結果を持ち続けると、次の推定の間もその結果が抱えるモデルとデータが残り、
-    # ピークRSSに重ねて数える。
-    del warmup_result
+    # ピークRSSは1回推定した直後の値（モジュール docstring参照）。
+    peak_rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 
     times: list[float] = []
     for _ in range(repeats):
@@ -618,9 +615,15 @@ def _worker(
     return {
         "time_median_s": statistics.median(times),
         "time_all_s": times,
-        "peak_rss_kb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "peak_rss_kb": peak_rss_kb,
         "n_clusters": n_clusters,
-        "n_iter": n_iter,
+        # 反復回数は決定的なので計測前のウォームアップ実行の値を使う。反復最適化を
+        # 持たない手法・リファレンス実装の行は None（`PerfAdapter.max_n_iter`）。
+        "n_iter": (
+            getattr(warmup_result, "n_iter", None)
+            if library == "engine"
+            else None
+        ),
     }
 
 

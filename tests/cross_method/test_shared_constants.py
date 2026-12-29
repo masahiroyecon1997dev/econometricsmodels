@@ -37,6 +37,8 @@ from econometricsmodels import (
     WLS,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -73,6 +75,7 @@ from benchmark.linear import datasets as linear_datasets
 from benchmark.linear import hac_kernel_cases as linear_hac_kernel_cases
 from benchmark.nonlinear import constants as nonlinear_constants
 from benchmark.nonlinear import datasets as nonlinear_datasets
+from benchmark.nonlinear import heckman_cases
 from benchmark.nonlinear.constants import MLE_COV_TYPES, MLE_SOLVERS
 from benchmark.nonlinear.fixtures import (
     _ordered_fixtures,
@@ -198,6 +201,12 @@ PANEL_FITS = {
 }
 
 
+def _heckman(df, **options):
+    return Heckman(
+        df, "ys", X, "s", ["x1", "z"], options=HeckmanOptions(**options)
+    ).fit()
+
+
 MLE_FITS = {
     "logit": _logit,
     "probit": _probit,
@@ -262,16 +271,26 @@ def test_mle_statsmodels_cov_types_are_the_non_cluster_ones_it_implements():
     ]
 
 
-@pytest.mark.parametrize("method", list(MLE_FITS))
+def test_heckman_cov_types_are_every_accepted_value():
+    df = make_frame()
+    allowed = _allowed(lambda: _heckman(df, cov_type=UNKNOWN))
+    assert sorted(nonlinear_constants.HECKMAN_COV_TYPES) == allowed
+
+
+# `solver`と`at`の値は、Heckman（1段目のProbitと限界効果）も同じ一覧を受け付ける。
+SOLVER_FITS = {**MLE_FITS, "heckman": _heckman}
+
+
+@pytest.mark.parametrize("method", list(SOLVER_FITS))
 def test_mle_solvers_are_every_accepted_value(method):
     df = make_frame()
-    fit = MLE_FITS[method]
+    fit = SOLVER_FITS[method]
     assert sorted(MLE_SOLVERS) == _allowed(lambda: fit(df, solver=UNKNOWN))
 
 
-@pytest.mark.parametrize("method", list(MLE_FITS))
+@pytest.mark.parametrize("method", list(SOLVER_FITS))
 def test_marginal_effects_at_values_are_every_accepted_value(method):
-    res = MLE_FITS[method](make_frame())
+    res = SOLVER_FITS[method](make_frame())
     assert sorted(MARGEFF_AT) == _allowed(
         lambda: res.marginal_effects(at=UNKNOWN)
     )
@@ -1916,6 +1935,68 @@ def test_tobit_boundary_scenarios_are_the_dataset_boundary_scenarios():
     )
     assert not set(_tobit_fixtures.NUMERIC_SCENARIOS) & set(
         _tobit_fixtures.TOBIT_BOUNDARY_SCENARIOS
+    )
+
+
+def test_heckman_cases_cover_every_scenario_and_option():
+    """Heckmanの参照値の照合は`heckman_cases`の一覧でパラメータ化するので、要素が消えると
+    テストも黙って減る。"""
+    cases = heckman_cases.CROSSCHECK_CASES
+    scenarios = set(nonlinear_datasets.HECKMAN_SCENARIOS)
+    assert scenarios == {c.dataset for c in cases} - {"mroz"}
+    assert set(heckman_cases.TRUNCATED_SCENARIOS) <= scenarios
+    assert nonlinear_datasets.HECKMAN_SCENARIOS == [
+        "baseline",
+        "negative_rho",
+        "rho_zero",
+        "zero_intercepts",
+        "small_n",
+        "high_variance",
+        "heteroskedastic",
+        "moderate_multicollinearity",
+        "high_condition_number",
+        "scale_variance_mild",
+        "weak_exclusion",
+        "outlier_regressor",
+        "many_regressors",
+        "light_selection",
+        "heavy_selection",
+        "separate_regressors",
+        "shared_regressors",
+        "truncated_positive",
+        "truncated_negative",
+        "boundary_df1",
+    ]
+    groups = {c.group for c in cases} - scenarios
+    assert groups == {"no_intercept", "confidence_level", "mroz"}
+    cluster_keys = [
+        "cluster",
+        "cluster_imbalanced",
+        "cluster_g3",
+        "cluster_unselected",
+    ]
+    assert list(heckman_cases.CLUSTER_GROUPS) == cluster_keys
+    cov_types = sorted(nonlinear_constants.HECKMAN_COV_TYPES)
+    for group in ("no_intercept", "confidence_level", "mroz"):
+        assert (
+            sorted(c.cov_type for c in cases if c.group == group) == cov_types
+        )
+
+    def positions(selected) -> set[tuple[str, str]]:
+        return {(c.group, c.key) for c in selected}
+
+    baseline_clusters = {("baseline", key) for key in cluster_keys}
+    assert positions(heckman_cases.REFERENCE_CASES) == {
+        (s, "classical") for s in scenarios
+    } | {("no_intercept", "classical"), ("mroz", "classical")}
+    assert positions(heckman_cases.MOMENTFIT_CASES) == (
+        {(s, "hc0") for s in scenarios}
+        | baseline_clusters
+        | {
+            (g, k)
+            for g in ("no_intercept", "mroz")
+            for k in ("hc0", "cluster")
+        }
     )
 
 

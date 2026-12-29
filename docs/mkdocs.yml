@@ -49,6 +49,10 @@ nav:
               - Usage: usage/tobit.md
               - Options and results: api/tobit.md
               - Definitions: methods/tobit.md
+          - Heckman:
+              - Usage: usage/heckman.md
+              - Options and results: api/heckman.md
+              - Definitions: methods/heckman.md
           - MultinomialLogit:
               - Usage: usage/multinomial_logit.md
               - Options and results: api/multinomial_logit.md

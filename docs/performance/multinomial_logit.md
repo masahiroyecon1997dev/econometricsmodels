@@ -28,6 +28,9 @@
 
 速度に関する数値は CI（`benchmark_performance.yml`、GitHub Actions の共有ランナー、releaseビルド、1スレッド、`baseline`・seed=42）の計測を使う。開発機（devcontainer）では同じ点が CI の数倍かかり、大小関係まで変わったことがあるので、結論に使わない。
 
+- **Intel の開発機で`J=4`が数倍遅かった原因は、faer のカーネルが`vzeroupper`を呼ばないこと**（対策済み）。faer 0.24.4 の行列積は`M·N·K > 4096`で`private-gemm-x86` 0.1.22 のアセンブリのカーネルを通り、AVX の上位を使用中のまま戻る（上流の[sarah-quinones/gemm-x64-v2 の 3 番](https://github.com/sarah-quinones/gemm-x64-v2/issues/3)、2026-12 時点で未解決）。直後の行ごとのループの`exp`と SSE 命令が遅くなる。推定値は変わらない。CI（AMD EPYC）では再現しないので、この項目だけは開発機（Intel Core 7 150U、releaseビルド、engine のみ）の値を残す。対策の前後の`fit`（21回の最小値）は、`J=4`（`n=10,000`〜`1,000,000`、`k=5`・`20`）で2.2〜3.2倍の差（例: `n=100,000`・`k=5`で0.642秒→0.287秒）、`J=10`は変化なし。倍率は回によって大きく変わり、別の回では約6倍だった（同じ点で1.397秒→0.228秒）。コアの種類が混在する CPU の仮想環境であることが原因とみているが、確かめていない。
+  - `J=3`〜`9`が影響を受け、`J=10`は受けなかった。作業用の配列（`J`個の`f64`）の確保が、80バイトでは glibc の`memset`（`vzeroupper`を含む）を通るため。
+  - 対策は`shared::avx_state::clear_upper_avx_state`を、多項ロジットの行列積の直後に呼ぶ。依存にパッチを当てて同梱する案は、他の手法（OLS（`hac`を含む）・WLS・IV・GMM・FE・RE・FE-IV・Logit・Tobit、`n=100,000`。`dk`・Probit・順序モデル・Heckman は未計測）の`fit`でパッチの有無の差が出なかったので採らなかった。状態を見るテストは、`XGETBV(1)`で判定できない環境では何も検査せずに通る。faer の版を上げるときは、上流の修正が入ったかを確かめて、入っていればこの呼び出しを外せる。
 - **帰無モデルを除いた本体の推定は、`J=4`では engine のほうが遅い**。内訳は通常の軸に無いので、一時ブランチで`sm.MNLogit.fit`を包んで本体と帰無モデルを分けて測った（run 52083615739、AMD EPYC 9V74・4 vCPU。`n=1,000,000`と`J=10`は3回、他は5回の中央値。全ケースを1プロセスで表の順に実行し、statsmodels の`fit`は定数列の追加を計測区間に含めない。スクリプトはリリースブランチに入れていない）:
 
   | 対象 | J | n | k | cov_type | engine | statsmodels `fit` | statsmodels `llnull` |

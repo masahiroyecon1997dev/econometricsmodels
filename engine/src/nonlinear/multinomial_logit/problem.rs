@@ -7,6 +7,7 @@ use faer::{Accum, Mat, Par};
 
 use super::model::{blocks, log_likelihood, visit_rows};
 use crate::nonlinear::common::ScoreRows;
+use crate::shared::avx_state::clear_upper_avx_state;
 
 /// 多項ロジットの負の対数尤度。パラメータは方程式（基準以外のカテゴリ）を外側に並べた`m·k`個。
 ///
@@ -76,6 +77,8 @@ impl Gradient for MultinomialLogitProblem {
                 1.0,
                 Par::Seq,
             );
+            // 次のブロックの残差は行ごとのループで作る（`shared::avx_state`）。
+            clear_upper_avx_state();
         }
         Ok((0..self.n_params())
             .map(|p| *gradient.get(p % k, p / k))
@@ -127,6 +130,8 @@ impl Hessian for MultinomialLogitProblem {
                         1.0,
                         Par::Seq,
                     );
+                    // 次のブロックの重みは要素ごとのループで作る（`shared::avx_state`）。
+                    clear_upper_avx_state();
                 }
             }
         }
@@ -209,6 +214,26 @@ mod tests {
                 "j={j}: {analytic} {numeric}"
             );
         }
+    }
+
+    /// 勾配・Hessianの行列積の後も、AVXの上位を使用中のまま残さない（`shared::avx_state`）。
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn gradient_and_hessian_do_not_leave_upper_avx_state_in_use() {
+        use crate::shared::avx_state::detect::Detector;
+
+        let Some(detector) = Detector::new() else {
+            return;
+        };
+        crate::shared::parallelism::ensure_serial();
+        // 行列積がアセンブリのカーネルを通る大きさ。
+        let problem = problem(BLOCK_ROWS);
+        let params = PARAMS.to_vec();
+
+        problem.gradient(&params).unwrap();
+        assert!(!detector.upper_state_in_use(), "gradient");
+        problem.hessian(&params).unwrap();
+        assert!(!detector.upper_state_in_use(), "hessian");
     }
 
     #[test]

@@ -6,6 +6,7 @@
 use faer::Mat;
 
 use crate::nonlinear::common::compensated_sum;
+use crate::shared::avx_state::clear_upper_avx_state;
 
 /// 行列の行を一度に扱う数。線形予測子とHessianの作業領域を`n`に依らない大きさにする。
 pub(super) const BLOCK_ROWS: usize = 1024;
@@ -93,6 +94,8 @@ pub(super) fn visit_rows(
     let m = params.len() / k;
     let coefficients = Mat::from_fn(k, m, |c, j| params[j * k + c]);
     let eta_block = x.as_ref().subrows(start, n_rows) * &coefficients;
+    // 下の行ごとのループは`exp`を呼ぶ（`shared::avx_state`）。
+    clear_upper_avx_state();
     let mut eta = vec![0.0; m];
     let mut probabilities = vec![0.0; m + 1];
     for r in 0..n_rows {
@@ -132,6 +135,30 @@ pub(super) fn log_likelihood(x: &Mat<f64>, outcome: &[usize], params: &[f64]) ->
 mod tests {
 
     use super::*;
+
+    /// 行ごとのループに入る時点で、AVXの上位を使用中のまま残さない（`shared::avx_state`）。速度だけの
+    /// 問題なので、値の比較では検出できない。
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn visit_rows_clears_upper_avx_state_before_the_row_loop() {
+        use crate::shared::avx_state::detect::Detector;
+
+        let Some(detector) = Detector::new() else {
+            return;
+        };
+        crate::shared::parallelism::ensure_serial();
+        // 線形予測子の積がアセンブリのカーネルを通る大きさ。方程式3個では、作業用の配列の確保が
+        // libcの`memset`（`vzeroupper`を含む）を通らないので、偶然には掃除されない。
+        let x = Mat::from_fn(BLOCK_ROWS, 5, |i, j| ((i + j) % 7) as f64 / 3.0 - 1.0);
+        let params = [0.1; 15];
+
+        // ループの中で確保すると`memcpy`等が掃除するので、値を集めずに論理和をとる。
+        let mut in_use = false;
+        visit_rows(&x, &params, 0, BLOCK_ROWS, |_| {
+            in_use |= detector.upper_state_in_use();
+        });
+        assert!(!in_use);
+    }
 
     #[test]
     fn probabilities_match_the_direct_formula() {

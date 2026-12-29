@@ -1145,6 +1145,49 @@ def heckman_true_params(scenario: str) -> list[float]:
     ]
 
 
+def generate_heckman_scaling_dataset(
+    n: int, k: int, seed: int
+) -> pl.DataFrame:
+    """性能比較用に、行数と説明変数の数を指定してHeckmanのデータを生成する。
+
+    選択式の説明変数はアウトカム式の`x1..xk`と、選択式だけの`z1`（除外制約）。
+    傾きは`1/√k`に比例させ、`k`を変えても選択される行の割合（約6割）と
+    アウトカムの当てはまりが変わらないようにする。
+
+    Args:
+        n: 全行数。
+        k: アウトカム式の説明変数の数。
+        seed: 乱数シード。
+
+    Returns:
+        列`y`（選択されない行はnull）・`s`（0/1の選択の指示）・`x1..xk`・`z1`。
+    """
+    config = _HECKMAN_BASE
+    rng = np.random.default_rng(seed)
+    x = rng.standard_normal((n, k))
+    z = rng.standard_normal(n)
+    u = rng.standard_normal(n)
+    v = rng.standard_normal(n)
+
+    signs = np.where(np.arange(k) % 2 == 0, 1.0, -1.0)
+    gamma = signs * 0.5 / np.sqrt(k)
+    beta = signs * 0.7 / np.sqrt(k)
+    selected = config["selection_const"] + x @ gamma + 0.8 * z + u > 0
+    rho = config["rho"]
+    error = config["sigma"] * (rho * u + np.sqrt(1.0 - rho**2) * v)
+    outcome = config["outcome_const"] + x @ beta + error
+
+    frame = pl.DataFrame(
+        {
+            "y": outcome,
+            "s": selected.astype(np.int64),
+            **{f"x{j + 1}": x[:, j] for j in range(k)},
+            "z1": z,
+        }
+    )
+    return frame.with_columns(y=pl.when(pl.col("s") == 1).then(pl.col("y")))
+
+
 def generate_heckman_dataset(scenario: str) -> pl.DataFrame:
     """Heckmanの標本選択モデルの合成データセットを生成する。
 

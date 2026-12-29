@@ -45,6 +45,9 @@ Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit（最尤推定ベ
   - **ステップの検証（LM型減衰）**: `regularized_newton_step`は`H + λI`で`cost`が狭義に減少する
     候補が見つかるまで`λ`を`0→1e-3→×4→…`（最大40段）と増やす（Tobitの不定符号Hessian対策、
     [`tobit-spec.md`](./tobit-spec.md)3.1節）。
+  - **受理した候補のコストは次の反復で使い回す**（`FaerNewton::current_cost`）: ラダーの中で
+    評価済みの点を次の反復で評価し直さない。推定値はビット単位で変わらない。コスト比較を省いて
+    採った候補は未評価なので、次の反復で評価する。
   - **予測減少量がコストの分解能以下なら比較を省く**: Hessianが正定値（`llt`成功）で、生の
     Newtonステップの予測減少量`½gᵀH⁻¹g`が`10·ε·|cost|`（`NEWTON_COST_RESOLUTION_FACTOR`）以下の
     ときは、コスト比較とLMラダーを行わずに生のステップを返し（`RegularizedStep::BelowCostResolution`）、

@@ -51,6 +51,15 @@ pub(super) struct FaerNewton {
     /// 省く2つの経路（`BelowCostResolution`・`NoProgress`）は候補のコストを見ないので、ここで
     /// 領域の中かを確かめる（[`regularized_newton_step`]参照）。
     pub(super) region: FeasibleRegion,
+    /// 現在の点のコストが評価済みならその値（構築時は`None`）。LMラダーが受理した候補は
+    /// ラダーの中でコストを評価済みなので、次の反復で同じ点を評価し直さない。コスト比較を
+    /// 省いて採った候補（[`RegularizedStep::NoProgress`]・
+    /// [`RegularizedStep::BelowCostResolution`]）のコストは未評価なので`None`に戻る。
+    /// `next_iter`が冒頭で`take`するので、古い点の値が残ることはない。
+    ///
+    /// `IterState`の`cost`に入れないのは、argminの`best_param`の更新が変わるため
+    /// （`newton`は返却点に`best_param`を使う）。
+    pub(super) current_cost: Option<f64>,
 }
 
 type NewtonState = IterState<Vec<f64>, Vec<f64>, (), Vec<Vec<f64>>, (), f64>;
@@ -180,12 +189,16 @@ where
             .take_gradient()
             .ok_or_else(|| OptimizerError::msg("FaerNewton: gradient in state not set"))?;
         let hessian = problem.hessian(&param)?;
-        let cost = problem.cost(&param)?;
+        let cost = match self.current_cost.take() {
+            Some(cost) => cost,
+            None => problem.cost(&param)?,
+        };
         // 収束判定（terminate）が「更新後のparamに対応する勾配」を見られるよう、
         // 更新前のgradを使い回さずnew_paramで改めて評価する。
         let (new_param, new_grad) =
             match regularized_newton_step(problem, &param, &grad, &hessian, cost, self.region)? {
-                RegularizedStep::Accepted(next) => {
+                RegularizedStep::Accepted(next, next_cost) => {
+                    self.current_cost = Some(next_cost);
                     let next_grad = problem.gradient(&next)?;
                     (next, next_grad)
                 }
@@ -316,8 +329,8 @@ where
 ///   変えない）。
 enum RegularizedStep {
     /// コストを狭義に減少させる有限のステップが見つかった。中身は更新後のパラメータ
-    /// `θ - Δθ`。
-    Accepted(Vec<f64>),
+    /// `θ - Δθ`と、その点のコスト。
+    Accepted(Vec<f64>, f64),
     /// `MAX_LM_ATTEMPTS`回試してもコストを減少させるステップが無かったが、`λ=0`の
     /// Hessianは可逆だった（＝真に特異ではない）。中身は`λ=0`の生の
     /// Newtonステップを適用した候補パラメータ`θ - H⁻¹g`（最適点近傍なら差は丸め誤差
@@ -397,7 +410,7 @@ where
             && candidate_cost.is_finite()
             && candidate_cost < cost
         {
-            return Ok(RegularizedStep::Accepted(candidate));
+            return Ok(RegularizedStep::Accepted(candidate, candidate_cost));
         }
         lambda = if lambda == 0.0 {
             INITIAL_LM_LAMBDA

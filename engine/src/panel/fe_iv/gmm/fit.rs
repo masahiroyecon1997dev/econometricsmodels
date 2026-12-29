@@ -80,6 +80,7 @@ pub(super) fn fit_fe_gmm<T>(
         exog_range,
         endog_range,
         instrument_range,
+        dummy_leverage,
     } = prepare_within(
         &input,
         effects,
@@ -100,7 +101,10 @@ pub(super) fn fit_fe_gmm<T>(
             n_slopes: k,
             tests_slopes: true,
             entity_name: input.index().effect_name(PanelDimension::ENTITY),
-            structure: PanelStructure::FixedEffects { levels: &levels },
+            structure: PanelStructure::FixedEffects {
+                levels: &levels,
+                dummy_leverage: &dummy_leverage,
+            },
             overall_test: Stage::OverallWaldTest,
         },
     )?;
@@ -126,6 +130,7 @@ pub(super) fn fit_fe_gmm<T>(
             neffects,
             exog_range: &exog_range,
             instrument_range: &instrument_range,
+            dummy_leverage: &dummy_leverage,
         },
         consume,
     )?;
@@ -259,6 +264,7 @@ pub(super) fn fit_fe_gmm<T>(
                         n_slopes: k,
                         entity_name,
                         levels: &levels,
+                        dummy_leverage: &dummy_leverage,
                     },
                     weight_cluster_codes,
                     &z,
@@ -308,6 +314,7 @@ pub(super) fn fit_fe_gmm<T>(
                         n_slopes: k,
                         entity_name,
                         levels: &levels,
+                        dummy_leverage: &dummy_leverage,
                     },
                 )?;
                 let (cov_params, wald_coordinates) = solution.covariance(&omega_tilde);
@@ -341,7 +348,7 @@ pub(super) fn fit_fe_gmm<T>(
         // 失敗したときだけ求める。
         let leverage = || {
             let design = OrthonormalDesign::new(&solution.effective_regressors()).ok()?;
-            leverage_full(&design.row_leverages(), &levels, n).ok()
+            leverage_full(&design.row_leverages(), &levels, n, &dummy_leverage).ok()
         };
         Some(
             wald_chi2_test(&wald_coordinates.coordinates, &wald_coordinates.meat, 0, k).map_err(
@@ -376,6 +383,7 @@ pub(super) fn fit_fe_gmm<T>(
         tilde: &tilde,
         first_stages: &mut first_stage_summaries,
         noise,
+        dummy_leverage: &dummy_leverage,
     })?;
     drop(first_stage_summaries);
     // 弱操作変数診断（Cragg-Donald・Kleibergen-Paap・有効F）が使う、第一段階のwithin変換済みの行列。
@@ -386,6 +394,7 @@ pub(super) fn fit_fe_gmm<T>(
     drop(absorbed);
 
     let estimator = FeGmmEstimator {
+        dummy_leverage,
         input,
         effects,
         gmm_type,

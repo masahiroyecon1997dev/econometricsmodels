@@ -4,7 +4,7 @@
 //! `cov_type`は`fit`に渡したものを使う。
 
 use crate::linear::common::LeastSquaresError;
-use crate::panel::common::PanelError;
+use crate::panel::common::{DummyLeverageCache, PanelError};
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator, FeInput, WithinOutput};
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::error_catalog::Stage;
@@ -41,6 +41,7 @@ pub(in crate::panel::fe_iv) struct WuHausmanContext<'a> {
     pub(in crate::panel::fe_iv) first_stages: &'a mut [FirstStageSummary],
     /// 変換が残す誤差（完全適合の判定に使う）。
     pub(in crate::panel::fe_iv) noise: f64,
+    pub(in crate::panel::fe_iv) dummy_leverage: &'a DummyLeverageCache,
 }
 
 /// 補助回帰の失敗のうち、この検定だけの問題として`None`にするもの（構造式・第一段階の推定とは無関係）。
@@ -124,6 +125,7 @@ pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
         tilde,
         first_stages,
         noise,
+        dummy_leverage,
     } = context;
     let (k_exog, k_endog) = (input.k_exog(), input.k_endog());
     if k_endog == 0 {
@@ -166,6 +168,7 @@ pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
                 x: within_x,
                 absorbed: None,
                 noise,
+                dummy_leverage: dummy_leverage.clone(),
             },
             false,
         )?;

@@ -14,7 +14,7 @@ use faer::Mat;
 use super::input::FeIvInput;
 use super::prepare::{in_first_stage, mat_from_columns};
 use super::weak_instruments::first_stage_partial_f;
-use crate::panel::common::{PanelDimension, PanelError};
+use crate::panel::common::{DummyLeverageCache, PanelDimension, PanelError};
 use crate::panel::fe::{AbsorbedEffects, FeCovType, FeEffects, FeEstimator, FeInput, WithinOutput};
 
 /// 第一段階のwithin変換済みの行列。弱操作変数診断（Cragg-Donald・Kleibergen-Paap・有効F）が読む。
@@ -88,6 +88,7 @@ pub(in crate::panel::fe_iv) struct FirstStageArgs<'a> {
     pub(in crate::panel::fe_iv) neffects: usize,
     pub(in crate::panel::fe_iv) exog_range: &'a Range<usize>,
     pub(in crate::panel::fe_iv) instrument_range: &'a Range<usize>,
+    pub(in crate::panel::fe_iv) dummy_leverage: &'a DummyLeverageCache,
 }
 
 /// [`run_first_stages`]の結果。いずれも`x_endog`の順。
@@ -125,6 +126,7 @@ pub(in crate::panel::fe_iv) fn run_first_stages<T>(
         neffects,
         exog_range,
         instrument_range,
+        dummy_leverage,
     } = args;
     let groups = input.index().effect_codes();
     let n = input.nobs();
@@ -161,6 +163,7 @@ pub(in crate::panel::fe_iv) fn run_first_stages<T>(
             x: x_columns.clone().map(|c| tilde[c].clone()).collect(),
             absorbed: pick_absorbed(absorbed, endog_column, x_columns),
             noise: *noise,
+            dummy_leverage: (*dummy_leverage).clone(),
         };
         let stage = FeEstimator::fit_from_within(
             stage_input,

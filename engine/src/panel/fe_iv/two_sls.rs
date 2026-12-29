@@ -61,7 +61,7 @@
 use faer::Mat;
 
 use super::common::{FeIvInput, FeWuHausmanTest, FirstStageWithin, WeakInstrumentView};
-use crate::panel::common::PanelError;
+use crate::panel::common::{DummyLeverageCache, PanelError};
 use crate::panel::fe::{FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, FixedEffects};
 use crate::shared::effective_f::EffectiveF;
 use crate::shared::kernel::HacKernel;
@@ -118,6 +118,8 @@ pub struct FeTwoSlsEstimator {
     structural: FeInput,
     /// 交互射影が`y`・`x_exog`・`x_endog`の列から引いた各次元の効果（`structural`の列と同じ順）。
     absorbed: Option<crate::panel::fe::AbsorbedEffects>,
+    /// `fit`で求めたHC2/HC3のダミーのレバレッジ（事後診断が使い回す。閉形式の場合とHC2/HC3以外は空）。
+    dummy_leverage: DummyLeverageCache,
 }
 
 impl FeTwoSlsEstimator {
@@ -225,6 +227,7 @@ impl FeTwoSlsEstimator {
             residuals: &self.residuals,
             first_stage_within: self.first_stage_within.as_ref(),
             weak_instrument_f: &self.weak_instrument_f,
+            dummy_leverage: &self.dummy_leverage,
         }
     }
 

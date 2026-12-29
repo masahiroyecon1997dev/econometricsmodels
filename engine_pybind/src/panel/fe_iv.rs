@@ -21,6 +21,8 @@ mod input;
 mod option_values;
 mod options;
 mod result;
+#[cfg(test)]
+mod test_support;
 
 pub(crate) use fit::fit;
 pub(crate) use input::FeIvColumns;

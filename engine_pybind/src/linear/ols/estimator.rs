@@ -41,7 +41,7 @@ pub fn fit(
     // （他のPythonスレッドを止めず、複数のfitをスレッドで並行できる）。GILが要る`source`は
     // クロージャの外に残し、結果への取り付けは戻ってから行う。
     let mut result = py.detach(|| fit_frame(&frame, y, x, options))?;
-    result.source_data = Some(source);
+    result.retain_source(source);
     Ok(result)
 }
 

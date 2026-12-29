@@ -1,11 +1,12 @@
-//! Python境界の`fit`: `build_heckman_input`の後に`HeckmanEstimator::fit`を呼び、`HeckmanResult`を
-//! 組み立てる。
+//! Python境界の`fit`: `build_heckman_input`の後に`estimator`に応じて`HeckmanEstimator::fit`か
+//! `fit_mle`を呼び、`HeckmanResult`を組み立てる。
 
+use engine::nonlinear::common::MleFitOptions;
 use engine::nonlinear::heckman::{HeckmanEstimator, HeckmanFitOptions};
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
-use super::input::{BuiltHeckmanInput, build_heckman_input};
+use super::input::{BuiltHeckmanInput, EstimatorCov, build_heckman_input, estimator_name};
 use super::options::HeckmanOptions;
 use super::result::HeckmanResult;
 use crate::nonlinear::common::{mle_error_to_pyerr, solver_name};
@@ -17,8 +18,8 @@ use crate::shared::mat_conversion::mat_to_rows;
 /// # Errors
 /// - `build_heckman_input`が返すエラー（列の抽出・役割・欠損値・`estimator`等の値）は
 ///   `ValidationError`
-/// - `HeckmanEstimator::fit`が返す`MleError`は`mle_error_to_pyerr`で変換（詳細はその
-///   docコメント参照）
+/// - `HeckmanEstimator::fit`・`fit_mle`が返す`MleError`は`mle_error_to_pyerr`で変換（詳細は
+///   それぞれのdocコメント参照）
 pub(crate) fn fit(
     py: Python<'_>,
     data: SelectedData,
@@ -48,22 +49,35 @@ fn fit_frame(
     let selected_name = selected.clone();
     let BuiltHeckmanInput {
         input,
-        cov_type,
+        estimator_cov,
         cov_type_name,
         solver,
     } = build_heckman_input(df, y, x, selected, x_select, options)?;
 
-    let estimator = HeckmanEstimator::fit(
-        input,
-        HeckmanFitOptions {
-            solver,
-            max_iter: options.max_iter,
-            tol: options.tol,
-            raise_on_non_convergence: options.raise_on_non_convergence,
-            cov_type,
-            confidence_level: options.confidence_level,
-        },
-    )
+    let estimator = match estimator_cov {
+        EstimatorCov::TwoStep(cov_type) => HeckmanEstimator::fit(
+            input,
+            HeckmanFitOptions {
+                solver,
+                max_iter: options.max_iter,
+                tol: options.tol,
+                raise_on_non_convergence: options.raise_on_non_convergence,
+                cov_type,
+                confidence_level: options.confidence_level,
+            },
+        ),
+        EstimatorCov::Mle(cov_type) => HeckmanEstimator::fit_mle(
+            input,
+            MleFitOptions {
+                solver,
+                max_iter: options.max_iter,
+                tol: options.tol,
+                raise_on_non_convergence: options.raise_on_non_convergence,
+                cov_type,
+                confidence_level: options.confidence_level,
+            },
+        ),
+    }
     .map_err(mle_error_to_pyerr)?;
 
     let df_model = estimator.df_model();
@@ -86,15 +100,15 @@ fn fit_frame(
         sigma: estimator.sigma(),
         rho: estimator.rho(),
         rho_truncated: estimator.rho_truncated(),
-        // two-stepには尤度が無い。
-        log_likelihood: None,
-        aic: None,
-        bic: None,
+        // two-stepには尤度が無く、`None`になる。
+        log_likelihood: estimator.log_likelihood(),
+        aic: estimator.aic(),
+        bic: estimator.bic(),
         n_obs: estimator.n_obs(),
         n_selected: estimator.n_selected(),
         df_model,
-        // two-stepは段階ごとに自由度が違い、モデルで1つの値が無い。
-        df_resid: None,
+        // two-stepは段階ごとに自由度が違い、モデルで1つの値が無い（`None`）。
+        df_resid: estimator.df_resid(),
         wald_statistic: estimator.wald_statistic(),
         wald_p_value: estimator.wald_p_value(),
         wald_dist: "chi2".to_string(),
@@ -103,7 +117,7 @@ fn fit_frame(
         selection_bias_p_value: estimator.selection_bias_p_value(),
         converged: estimator.converged(),
         n_iter: estimator.n_iter(),
-        estimator: "two_step".to_string(),
+        estimator: estimator_name(estimator.fitted().kind()).to_string(),
         cov_type: cov_type_name.to_string(),
         solver: solver_name(solver).to_string(),
         fitted: estimator.into_fitted(),

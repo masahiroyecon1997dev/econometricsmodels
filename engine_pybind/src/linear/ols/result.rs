@@ -2,6 +2,7 @@
 
 use crate::linear::common::predict_out_of_sample;
 use crate::shared::errors::guard;
+use crate::shared::retained_frame::RetainedFrame;
 use engine::shared::cov_rank::CovRankBound;
 use pyo3::prelude::*;
 
@@ -25,7 +26,7 @@ use crate::linear::diagnostics::{
 // 返す値のキャッシュ、`docs/spec/ols-spec.md`「predict()」）はPython側に独立したプロパティとして
 // 公開しない設計上の決定のため、この1フィールドだけ`#[pyo3(get)]`を付けずに残す必要がある。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct OLSResult {
     /// `cov_params`のランクの上限がパラメータ数を下回るときの上限（`repr`と
     /// `cov_params_rank_deficient`が読む）。
@@ -142,7 +143,7 @@ pub struct OLSResult {
     /// `None` only while a result is being built by `ols_estimator_to_result`; `fit()` and
     /// `IVResult`'s `fit` attach the shallow copy (a reference, not a deep copy) before the result
     /// reaches the user, so the methods that read it treat `None` as an internal error.
-    pub(super) source_data: Option<Py<PyAny>>,
+    pub(super) source_data: Option<RetainedFrame>,
 }
 
 crate::shared::pickle::impl_pickle_state!(OLSResult {
@@ -183,87 +184,6 @@ crate::shared::pickle::impl_pickle_state!(OLSResult {
 });
 
 impl OLSResult {
-    /// 全フィールドの複製（`source_data`は同じDataFrameへの参照を増やすだけで、データはコピーしない）。
-    /// `Py<PyAny>`は`Clone`を実装しない（参照カウントの増加にGILが要る）ため`#[derive(Clone)]`ではなく、
-    /// `IVResult`が保持する第一段階の結果から`first_stage()`の戻り値を作るのに使う。
-    /// フィールドは分割代入で網羅するので、足し忘れはコンパイルエラーになる。
-    pub(crate) fn clone_ref(&self, py: Python<'_>) -> Self {
-        let Self {
-            cov_rank_bound,
-            params,
-            std_errors,
-            cov_params,
-            test_stats,
-            stat_dist,
-            stat_df,
-            p_values,
-            conf_lower,
-            conf_upper,
-            param_names,
-            residuals,
-            dep_var_name,
-            n_obs,
-            cov_type,
-            hac_bandwidth_used,
-            hac_kernel_used,
-            n_clusters,
-            cluster_used,
-            r_squared,
-            adj_r_squared,
-            f_statistic,
-            f_p_value,
-            f_df_num,
-            f_df_denom,
-            df_resid,
-            df_model,
-            log_likelihood,
-            aic,
-            bic,
-            confidence_level,
-            fitted_values,
-            has_intercept,
-            source_data,
-        } = self;
-        Self {
-            cov_rank_bound: *cov_rank_bound,
-            params: params.clone(),
-            std_errors: std_errors.clone(),
-            cov_params: cov_params.clone(),
-            test_stats: test_stats.clone(),
-            stat_dist: stat_dist.clone(),
-            stat_df: *stat_df,
-            p_values: p_values.clone(),
-            conf_lower: conf_lower.clone(),
-            conf_upper: conf_upper.clone(),
-            param_names: param_names.clone(),
-            residuals: residuals.clone(),
-            dep_var_name: dep_var_name.clone(),
-            n_obs: *n_obs,
-            cov_type: cov_type.clone(),
-            hac_bandwidth_used: *hac_bandwidth_used,
-            hac_kernel_used: hac_kernel_used.clone(),
-            n_clusters: *n_clusters,
-            cluster_used: cluster_used.clone(),
-            r_squared: *r_squared,
-            adj_r_squared: *adj_r_squared,
-            f_statistic: *f_statistic,
-            f_p_value: *f_p_value,
-            f_df_num: *f_df_num,
-            f_df_denom: *f_df_denom,
-            df_resid: *df_resid,
-            df_model: *df_model,
-            log_likelihood: *log_likelihood,
-            aic: *aic,
-            bic: *bic,
-            confidence_level: *confidence_level,
-            fitted_values: fitted_values.clone(),
-            has_intercept: *has_intercept,
-            source_data: source_data.as_ref().map(|data| data.clone_ref(py)),
-        }
-    }
-}
-
-impl OLSResult {
     /// `augment(interval=...)`が借りる値。
     fn interval_model(&self) -> crate::linear::interval::IntervalModel<'_> {
         crate::linear::interval::IntervalModel {
@@ -289,7 +209,7 @@ impl OLSResult {
     /// 状態として`INTERNAL_ERROR`。
     pub(super) fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         crate::shared::retained_frame::retained_source(
-            self.source_data.as_ref(),
+            self.source_data.as_ref().map(|frame| &frame.0),
             py,
             "an OLSResult",
         )
@@ -298,7 +218,7 @@ impl OLSResult {
     /// 結果を組み立てた側が、`fit()`に渡された`polars.DataFrame`への参照を付ける（GILを持って呼ぶ）。
     /// `IVResult.first_stage()`の結果は、`IVResult`と同じDataFrameを指す（コピーしない）。
     pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
-        self.source_data = Some(source);
+        self.source_data = Some(RetainedFrame(source));
     }
 }
 

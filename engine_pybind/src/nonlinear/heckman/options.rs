@@ -16,19 +16,23 @@ use pyo3::prelude::*;
 ///
 /// - Estimator: `estimator`.
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`.
-/// - Selection probit optimizer: `solver`, `max_iter`, `tol`, `raise_on_non_convergence`.
+/// - Optimizer (of the selection probit, or of the joint likelihood with
+///   `estimator="mle"`): `solver`, `max_iter`, `tol`, `raise_on_non_convergence`.
 /// - Confidence intervals: `confidence_level`.
 /// - Model: `include_intercept`.
 #[pyclass(from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct HeckmanOptions {
-    /// Estimator. Only `"two_step"` (Heckman's two-step estimator) is available.
-    /// Case-insensitive.
+    /// Estimator: `"two_step"` (default; Heckman's two-step estimator) or
+    /// `"mle"` (joint maximum likelihood of both equations). Case-insensitive.
     #[pyo3(get)]
     pub estimator: String,
 
-    /// Standard error type: one of "classical" (Heckman's correction for the two
-    /// steps), "hc0", "hc1", "cluster". Case-insensitive.
+    /// Standard error type. Case-insensitive.
+    ///
+    /// With `estimator="two_step"`: "classical" (Heckman's correction for the two
+    /// steps), "hc0", "hc1" or "cluster". With `estimator="mle"`: "classical"
+    /// (inverse of the observed information), "opg", "hc0", "hc1" or "cluster".
     #[pyo3(get)]
     pub cov_type: String,
 
@@ -46,26 +50,32 @@ pub struct HeckmanOptions {
     #[pyo3(get)]
     pub cluster: Option<String>,
 
-    /// Optimization solver of the selection probit: one of "newton" (default),
-    /// "bfgs", "lbfgs". Case-insensitive.
+    /// Optimization solver: one of "newton" (default), "bfgs", "lbfgs".
+    /// Case-insensitive.
+    ///
+    /// With `estimator="two_step"` this and the three options below apply to the
+    /// selection probit. With `"mle"` they apply to the joint likelihood only: the
+    /// starting values are two-step estimates computed with default settings.
     #[pyo3(get)]
     pub solver: String,
 
-    /// Maximum number of iterations of the selection probit, an integer from 1 to
-    /// 10,000 (anything else raises `ValidationError`).
+    /// Maximum number of iterations, an integer from 1 to 10,000 (anything else
+    /// raises `ValidationError`).
     #[pyo3(get)]
     pub max_iter: i64,
 
-    /// Convergence tolerance of the selection probit, interpreted as in
+    /// Convergence tolerance, interpreted as in
     /// `ProbitOptions.tol`: the default depends on `solver` (`1e-6` for `"newton"`,
     /// `1e-8` for `"bfgs"` and `"lbfgs"`) and is resolved once, when the options
     /// object is created.
     #[pyo3(get)]
     pub tol: f64,
 
-    /// If true (default), raise `ComputationError` when the selection probit
-    /// fails to converge. If false, continue with its final iterate and return a
-    /// result with `converged=False`.
+    /// If true (default), raise `ComputationError` when the optimizer fails to
+    /// converge, when the selection equation is separated or, with
+    /// `estimator="mle"`, when the estimate of `rho` runs to -1 or 1
+    /// (`SELECTION_CORRELATION_AT_BOUND`). If false, continue with the final
+    /// iterate and return a result with `converged=False` where possible.
     #[pyo3(get)]
     pub raise_on_non_convergence: bool,
 }

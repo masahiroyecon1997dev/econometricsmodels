@@ -33,8 +33,11 @@ from .._results_utils import (
 
 __all__ = ["Heckman", "HeckmanOptions", "HeckmanResults"]
 
-# Name of the coefficient in the `"auxiliary"` block.
-_INVERSE_MILLS_RATIO = "inverse_mills_ratio"
+# Names of the parameters in the `"auxiliary"` block, by estimator.
+_AUXILIARY_NAMES = {
+    "two_step": ["inverse_mills_ratio"],
+    "mle": ["rho", "sigma"],
+}
 
 
 class Heckman:
@@ -49,10 +52,14 @@ class Heckman:
     `s` is the column named by `selected`. The errors `u` and `ε` are
     independent of the explanatory variables and jointly normal with
     correlation `ρ`; `u` has variance 1 and `ε` has standard deviation
-    `σ`. The model is estimated with Heckman's two-step estimator: a
-    probit of the selection indicator on `x_select`, then least squares
-    of `y` on `x` and the inverse Mills ratio from the probit, using
-    the selected rows.
+    `σ`. `HeckmanOptions.estimator` chooses how it is estimated:
+
+    - `"two_step"` (default), Heckman's two-step estimator: a probit of
+      the selection indicator on `x_select`, then least squares of `y`
+      on `x` and the inverse Mills ratio from the probit, using the
+      selected rows.
+    - `"mle"`, maximum likelihood of both equations together, started
+      from the two-step estimates.
 
     Args:
         data: A polars DataFrame with all rows, both selected and not
@@ -150,9 +157,12 @@ class Heckman:
                 A subclass of `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. a singular design matrix, a perfect
-                fit of the outcome equation, non-convergence or
-                separation in the selection probit). A subclass of
-                `RuntimeError`.
+                fit of the outcome equation, non-convergence, or
+                separation in the selection equation). With
+                `estimator="mle"` also an estimate of `rho` that runs to
+                -1 or 1 (`SELECTION_CORRELATION_AT_BOUND`), or a failed
+                line search of `"bfgs"` or `"lbfgs"`
+                (`LINE_SEARCH_FAILED`). A subclass of `RuntimeError`.
 
         An error raised while one of the two equations is checked or
         estimated (of either class) says which in its
@@ -178,10 +188,11 @@ class HeckmanResults:
     Coefficient-level properties (`params`, `std_errors`, etc.) are
     nested dictionaries: first by equation, then by coefficient name.
     The outer keys are `"outcome"` (the coefficients of `x`),
-    `"selection"` (those of `x_select`) and `"auxiliary"`, whose only
-    entry is `"inverse_mills_ratio"`, the coefficient of the inverse
-    Mills ratio (`ρσ`). A coefficient is read as
-    `result.params["outcome"]["x1"]`. Use `params_table()` for a
+    `"selection"` (those of `x_select`) and `"auxiliary"`. The entries
+    of `"auxiliary"` depend on the estimator: `"inverse_mills_ratio"`,
+    the coefficient of the inverse Mills ratio (`ρσ`), for
+    `"two_step"`; `"rho"` and `"sigma"` for `"mle"`. A coefficient is
+    read as `result.params["outcome"]["x1"]`. Use `params_table()` for a
     row-oriented listing (a list of dicts), for example for a JSON
     response.
 
@@ -204,10 +215,10 @@ class HeckmanResults:
       `selection_bias_p_value`.
     - Overall Wald test of the outcome equation: `wald_statistic`,
       `wald_p_value`, `wald_df`, `wald_dist`.
-    - Fit (not available for the two-step estimator):
-      `log_likelihood`, `aic`, `bic`.
-    - Optimizer of the selection probit: `solver`, `converged`,
-      `n_iter`.
+    - Fit (`None` for the two-step estimator): `log_likelihood`,
+      `aic`, `bic`.
+    - Optimizer (of the selection probit, or of the joint likelihood
+      with `"mle"`): `solver`, `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `n_selected`, `df_model`,
       `df_resid`, `dep_var_name`, `selected_name`.
     - Settings echoed back: `estimator`, `cov_type`, `n_clusters`.
@@ -233,7 +244,7 @@ class HeckmanResults:
         return {
             "outcome": self._raw.outcome_param_names,
             "selection": self._raw.selection_param_names,
-            "auxiliary": [_INVERSE_MILLS_RATIO],
+            "auxiliary": list(_AUXILIARY_NAMES[self._raw.estimator]),
         }
 
     def _nested(self, values: list[float]) -> dict[str, dict[str, float]]:
@@ -263,8 +274,9 @@ class HeckmanResults:
 
         `params["outcome"]` are the effects on the mean of the outcome
         in the whole population, `x'β`; `params["selection"]` are
-        probit coefficients; and
-        `params["auxiliary"]["inverse_mills_ratio"]` is `ρσ`.
+        probit coefficients; and `params["auxiliary"]` holds
+        `"inverse_mills_ratio"` (`ρσ`) for the two-step estimator, or
+        `"rho"` and `"sigma"` for maximum likelihood.
         """
         return self._nested(self._raw.params)
 
@@ -272,13 +284,14 @@ class HeckmanResults:
     def std_errors(self) -> dict[str, dict[str, float]]:
         """Equation, then coefficient name, to standard error.
 
-        The standard errors of the outcome equation account for the
-        selection probit being estimated first (see
-        `HeckmanOptions.cov_type`). With `"hc1"` and `"cluster"`, the
+        With the two-step estimator, the standard errors of the outcome
+        equation account for the selection probit being estimated first
+        (see `HeckmanOptions.cov_type`); maximum likelihood estimates
+        all parameters together. With `"hc1"` and `"cluster"`, the
         small-sample correction uses all rows and the parameters of
-        both equations, so the standard errors of the selection
-        equation differ slightly from those of `Probit` on the same
-        data.
+        both equations, so the standard errors of the two-step
+        selection equation differ slightly from those of `Probit` on the
+        same data.
         """
         return self._nested(self._raw.std_errors)
 
@@ -359,14 +372,17 @@ class HeckmanResults:
     @property
     def sigma(self) -> float:
         """Standard deviation of the error of the outcome equation. The
-        two-step estimator gives no standard error for it."""
+        two-step estimator gives no standard error for it; with
+        `"mle"`, it is `params["auxiliary"]["sigma"]`, and the standard
+        error is in `std_errors`."""
         return self._raw.sigma
 
     @property
     def rho(self) -> float:
         """Correlation between the errors of the two equations, in
         `[-1, 1]`. The two-step estimator gives no standard error for
-        it."""
+        it; with `"mle"`, it is `params["auxiliary"]["rho"]`, and the
+        standard error is in `std_errors`."""
         return self._raw.rho
 
     @property
@@ -375,13 +391,18 @@ class HeckmanResults:
         `[-1, 1]`. It is then set to the bound it crossed, and `sigma`
         to the absolute value of the coefficient of the inverse Mills
         ratio, so that `rho * sigma` still equals that coefficient. The
-        coefficients themselves do not change."""
+        coefficients themselves do not change. Always `False` for
+        maximum likelihood."""
         return self._raw.rho_truncated
 
     @property
     def selection_bias_statistic(self) -> float:
-        """z-statistic of the test of no selection bias (`ρ = 0`): the
-        test statistic of the coefficient of the inverse Mills ratio."""
+        """z-statistic of the test of no selection bias (`ρ = 0`).
+
+        With the two-step estimator it is the test statistic of the
+        coefficient of the inverse Mills ratio. With maximum likelihood
+        it is a Wald test of `atanh(ρ) = 0`, so it differs from the
+        statistic in the `"rho"` row of `test_stats`."""
         return self._raw.selection_bias_statistic
 
     @property
@@ -392,8 +413,8 @@ class HeckmanResults:
     @property
     def wald_statistic(self) -> float:
         """Wald test statistic that all slope coefficients of the
-        outcome equation are zero. The intercept, the inverse Mills
-        ratio and the selection equation are not part of the test.
+        outcome equation are zero. The intercept, the auxiliary
+        parameters and the selection equation are not part of the test.
         Computed with the `cov_type` of the options."""
         return self._raw.wald_statistic
 
@@ -416,19 +437,20 @@ class HeckmanResults:
 
     @property
     def log_likelihood(self) -> float | None:
-        """Always `None`: the two-step estimator has no likelihood."""
+        """Log-likelihood of both equations. `None` for the two-step
+        estimator, which has no likelihood."""
         return self._raw.log_likelihood
 
     @property
     def aic(self) -> float | None:
-        """Always `None` for the two-step estimator (see
-        `log_likelihood`)."""
+        """Akaike information criterion, counting `rho` and `sigma` as
+        parameters. `None` for the two-step estimator."""
         return self._raw.aic
 
     @property
     def bic(self) -> float | None:
-        """Always `None` for the two-step estimator (see
-        `log_likelihood`)."""
+        """Bayesian information criterion, with `n_obs` as the sample
+        size. `None` for the two-step estimator."""
         return self._raw.bic
 
     @property
@@ -449,29 +471,32 @@ class HeckmanResults:
 
     @property
     def df_resid(self) -> int | None:
-        """Always `None` for the two-step estimator: its two steps use
+        """`n_obs` minus the number of parameters, for maximum
+        likelihood. `None` for the two-step estimator: its two steps use
         different numbers of rows and coefficients, so the model has no
         single value."""
         return self._raw.df_resid
 
     @property
     def converged(self) -> bool:
-        """Whether the selection probit converged. Always `True` when
-        `raise_on_non_convergence` is `True`, because a failure raises
-        an error instead. With `False`, it is `False` when the solver
-        did not converge within `max_iter` iterations, and also when
-        separation was detected or the separation check could not be
-        completed."""
+        """Whether the optimizer converged: the selection probit of the
+        two-step estimator, or the joint likelihood of maximum
+        likelihood. Always `True` when `raise_on_non_convergence` is
+        `True`, because a failure raises an error instead. With `False`,
+        it is `False` when the solver did not converge within `max_iter`
+        iterations, when separation was detected or the separation check
+        could not be completed, and, for maximum likelihood, when the
+        estimate of `rho` ran to -1 or 1."""
         return self._raw.converged
 
     @property
     def n_iter(self) -> int:
-        """Actual number of solver iterations of the selection
-        probit."""
+        """Actual number of solver iterations of the optimizer that
+        `converged` describes."""
         return self._raw.n_iter
 
     @property
-    def estimator(self) -> Literal["two_step"]:
+    def estimator(self) -> Literal["two_step", "mle"]:
         """Estimator actually used."""
         return self._raw.estimator
 
@@ -489,8 +514,8 @@ class HeckmanResults:
 
     @property
     def solver(self) -> str:
-        """Optimization solver of the selection probit actually used
-        (normalized to lowercase)."""
+        """Optimization solver actually used (normalized to
+        lowercase)."""
         return self._raw.solver
 
     def params_table(self) -> list[dict[str, float | str]]:

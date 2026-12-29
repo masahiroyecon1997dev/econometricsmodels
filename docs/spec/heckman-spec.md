@@ -3,7 +3,7 @@
 Heckmanの標本選択モデル（Tobit II型）の確定済み仕様。`engine/src/nonlinear/heckman.rs`（ファサード）と
 `heckman/`・`engine_pybind/src/nonlinear/heckman/`・`python_package/econometricsmodels/nonlinear/heckman.py`
 として実装済み。非線形モデルの共通基盤（[`nonlinear-common.md`](./nonlinear-common.md)）に乗り、書いていない点は
-Tobit・Probitと同じ。推定量・共分散・検定・予測・限界効果の定義式の正本は公開ページ
+Tobit・Probitと同じ。推定量（two-stepと最尤推定）・共分散・検定・予測・限界効果の定義式の正本は公開ページ
 [`docs/methods/heckman.md`](../methods/heckman.md)で、ここには重複させず、判断の理由と実装上の注意を置く。
 
 ## 1. 公開API
@@ -12,10 +12,11 @@ Tobit・Probitと同じ。推定量・共分散・検定・予測・限界効果
 
 - 4つの列はどれも必須なので`data`の後ろに置く（[`api-conventions.md`](./api-conventions.md)）。段階ではなく方程式の
   役割で名付ける（MLEには段階がない）。`x`と`x_select`は重なってよい。
-- 1クラスで、推定量は`HeckmanOptions.estimator`で選ぶ。受け付けるのは`"two_step"`だけで、MLEが入るまで`"mle"`は
-  受け付けない。
-- `include_intercept`は1つで両方の式に効く。`solver`・`max_iter`・`tol`・`raise_on_non_convergence`は1段目の
-  Probitに効く。
+- 1クラスで、推定量は`HeckmanOptions.estimator`で選ぶ（`"two_step"`が既定、`"mle"`）。既定をtwo-stepにするのは、
+  MLEが小標本で境界解になりうるため。
+- `include_intercept`は1つで両方の式に効く。`solver`・`max_iter`・`tol`・`raise_on_non_convergence`は、two-stepでは
+  1段目のProbitに、MLEでは同時尤度にだけ効く（MLEの初期値を作るtwo-stepは既定の設定で走らせる。利用者の設定は
+  推定したい最適化に向けたもので、初期値の失敗で結果が変わらないようにする）。
 - engineは`linear/`に依存せず、最小二乗は`shared/`を使う。
 
 ## 2. 入力の検証
@@ -60,12 +61,15 @@ Tobit・Probitと同じ。推定量・共分散・検定・予測・限界効果
 - 係数ごとの量は、方程式（`outcome`・`selection`・`auxiliary`）を外側にした入れ子の`dict`。`param_names`は式ごとに
   名前が違うので、多項ロジットのような`list[str]`ではなく方程式をキーにした`dict`。`params_table()`は他の手法と同じ
   行指向の表に`equation`の列を足す。
-- `sigma`・`rho`はスカラーのプロパティ。two-stepでは標準誤差を出さない。
+- `sigma`・`rho`はスカラーのプロパティ。two-stepでは標準誤差を出さない。MLEでは`params["auxiliary"]`の
+  `rho`・`sigma`でもあり、標準誤差を持つ。`rho`・`sigma`の信頼区間は係数と同じ`値 ± z·SE`（Tobitの`sigma`・
+  `sampleSelection`と同じ）。
 - モデル全体の統計量は、方程式ごとではなく1組。`df_resid`は、1段目が`n_obs - k_select`、2段目が
-  `n_selected - k_x - 1`で1つの値が無いので`None`。対数尤度・情報量規準はMLEだけ。疑似R²・自由度調整済みR²は持たない。
+  `n_selected - k_x - 1`で1つの値が無いので`None`。MLEは`n_obs - (k_x + k_select + 2)`。対数尤度・情報量規準はMLEだけ。
+  疑似R²・自由度調整済みR²は持たない。
 - 全体のWald検定はアウトカム式の傾きだけ（切片と逆ミルズ比を除く）。選択式の傾きの検定は作らない。
 - **選択バイアスが無い検定は`fit()`で計算してプロパティにする**（推定量の識別に属する検定。CLAUDE.md 2章）。
-  MLEでもLR検定は出さない（頑健な共分散と合わない）。
+  MLEは`atanh ρ`のWald検定で、LR検定は出さない（頑健な共分散と合わない）。
 - **検定分布はz**。two-stepは`λ`が推定値で誤差も不均一なので、有限標本で厳密なt分布は係数に無い。`ρ = 0`の下で
   逆ミルズ比のt値が厳密に`t(n1 - k_x - 1)`に従うのは素のOLSの標準誤差を使う場合で、本パッケージは係数表と同じ補正済み
   （または頑健な）標準誤差を使うので当てはまらない。
@@ -75,7 +79,32 @@ Tobit・Probitと同じ。推定量・共分散・検定・予測・限界効果
 - 限界効果の`at`の代表点は全行で取る。どの`target`の限界効果も`x`の値に依らないので、選択されない行の`x`がnullでも
   計算できる。
 
-## 5. テスト
+## 5. 最尤推定の判断
+
+- **内部の最適化変数は`(γ, β, atanh ρ, ln σ)`**で、両方の式の設計行列を標準化して直交座標に移し、`y`を2の冪で割る
+  （`common/scaled_design.rs`・`common/standardize.rs`。Tobitと共有）。共分散は座標の上で求め、デルタ法で
+  `(β, γ, ρ, σ)`に戻す。
+- **初期値はtwo-stepの推定値**。`|ρ̂|`が0.99を超える場合は内側へ寄せる（`±1`では`atanh ρ`が無限大）。
+- **`ρ → ±1`は分離と同じ扱い**: `|atanh ρ̂| > 8`（`|ρ̂| > 0.9999998`。収束の有無によらない）なら
+  `SELECTION_CORRELATION_AT_BOUND`。`raise_on_non_convergence=false`なら`converged=false`で返し、打ち切った点で
+  共分散が計算できないときは同じエラーにする。
+  - 参照実装（`sampleSelection`）で各40回推定すると、`|ρ̂| > 0.999`は`n=100`・`ρ=0.95`で19回、`n=50`・`ρ=0.9`で
+    25回、`n=200`・`ρ=0`で0回で、小標本・高相関では珍しくない。
+  - 閾値は模擬データの`|atanh ρ̂|`の実測（`n`=50〜1000、真の`ρ`=0〜0.999、7条件×300seed、`max_iter`=35）から。
+    収束した解は全て6未満、`newton`で収束しなかった点は640件中638件が10以上。反復が足りないだけの内点の解
+    （`≈ 2`で37反復）も非収束と区別される。収束しない点は実際に境界解で、`sampleSelection`が`|ρ̂| < 0.999`で止まる
+    例でも本実装の方が対数尤度が高かった（91件）。
+  - **限界**: `bfgs`・`lbfgs`は境界へ向かう途中でline searchが失敗することがあり（`max_iter`=300で2100件中
+    200〜700件）、停止点が無いので境界解と判定できず`LINE_SEARCH_FAILED`になる。`newton`では起きない。
+- **尤度が多峰なら、two-stepの初期値から達した局所解を返す**（公開ページに明記する）。模擬データ各200回で、収束した
+  内点解より高い尤度が`ρ → ±1`側などにあった割合は、`n=50`・`ρ=0.9`で約27%、`n=100`・`ρ=0.9`で約6%、
+  `n=200`・`ρ=0.9`で約1%、`n=100`・`ρ=0`で1.5%、`n=500`で0件。境界側の点は退化した解で推定値として使いにくく、
+  `sampleSelection`も初期値からの局所最適化である。境界側も探索するオプションはGitHub Issueで検討する。
+- 選択の分離は最適化の前にLPで判定する（完全分離の発散点では計算できないので、`raise_on_non_convergence=false`でも
+  エラーになることがある）。
+- 小標本補正の`n`は全行数、パラメータ数は`k_x + k_select + 2`（Tobitと同じ形）。`opg`はtwo-stepでは受け付けない。
+
+## 6. テスト
 
 - **engineの単体テストの参照値**は、独立な計算（R）と`sampleSelection`の値をコードに書いたもの。
   `benchmark/nonlinear/references/heckman_engine_values.py`で作り直せる。
@@ -95,7 +124,7 @@ Tobit・Probitと同じ。推定量・共分散・検定・予測・限界効果
   `test_unit_invariance.py`が確かめる。
 - 実データはWooldridgeの`mroz`（`lwage`と就業`inlf`）。自然な群の列が無い（`city`は2群）ので、クラスターは`age`。
 
-### 5.1 `sampleSelection` 1.2-16との違い
+### 6.1 `sampleSelection` 1.2-16との違い（two-step）
 
 定義式から組んだ独立の計算と比べた結果。
 
@@ -112,15 +141,14 @@ Tobit・Probitと同じ。推定量・共分散・検定・予測・限界効果
 - `sampleSelection`のtwo-stepには`sandwich::vcovHC`が使えないので、頑健な共分散は上の独立な計算と`momentfit`で確かめる。
 - 丸めの違いは、公開の`docs/guide/inference-conventions.md`に書く。
 
-## 6. 未実装: MLE
+### 6.2 最尤推定の照合
 
-`estimator="mle"`は未実装。着手時に次を決める。
+| フィクスチャ | 参照 | 確かめるもの |
+|---|---|---|
+| `heckman_mle.json` | R `sampleSelection`（`method = "ml"`）と`sandwich` | 全`cov_type`の係数・共分散と対数尤度 |
+| `heckman_mle_crosscheck.json` | Rで定義の尤度を直接最大化する独立の計算 | 上に加えて推論の表・情報量規準・検定・限界効果・予測・的中表 |
 
-- 初期値（two-stepの推定値。`|ρ̂| = 1`の場合の扱い）とソルバー。尤度は大域凹ではない。
-- `rho`・`sigma`の信頼区間（係数と同じ`値 ± z·SE`か、`atanh`・`ln`の尺度から変換するか）。
-- 分離・退化（`ρ → ±1`、`σ → 0`）の検出とエラー。
-- `cov_type`（Tobitと同じ`classical`・`opg`・`hc0`・`hc1`・`cluster`を想定）。
-
-MLEを足すときに決まっていること: `params["auxiliary"]`は`rho`・`sigma`にする。`log_likelihood`・`aic`・`bic`を持ち
-（パラメータ数は`k_x + k_select + 2`、`n`は全行）、`df_resid`は`n_obs - (k_select + k_x + 2)`。選択バイアスの検定は
-`atanh(ρ)`のWald検定。参照実装は`sampleSelection::selection`。
+- ケースからは、境界解になる2シナリオと、尤度が多峰で参照実装が内点解に達しない`truncated_positive`を除く。
+- `sampleSelection`は勾配の閾値を`1e-10`にする（`1e-12`だと列の単位が大きいデータで丸め誤差に埋もれて反復の上限に
+  達する）。`vcov`の特異判定の閾値（`eigentol`）も下げ、`sandwich`・`vcovCL`には逆行列を明示して渡す（列の単位が
+  大きいだけの行列を特異とみなして`NA`を返すため）。

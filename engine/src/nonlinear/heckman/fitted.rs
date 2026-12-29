@@ -37,7 +37,7 @@ pub enum HeckmanEstimatorKind {
 
 impl HeckmanEstimatorKind {
     /// 補助パラメータの数。
-    pub(super) fn n_auxiliary(self) -> usize {
+    pub fn n_auxiliary(self) -> usize {
         match self {
             Self::TwoStep => 1,
             Self::Mle => 2,

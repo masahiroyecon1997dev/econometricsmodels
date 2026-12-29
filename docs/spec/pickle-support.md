@@ -96,7 +96,8 @@ pickleは永続化形式ではない。パッケージの版をまたぐ互換�
   派生するので、`Py<PyAny>`を`Python::attach`で複製する型に包む）。pickleはその分大きくなり、`source_data`を持たない旧版のpickleは
   `PICKLE_FORMAT_MISMATCH`になる。FEIVの`first_stage()`の`FEResult`にも同じ`source_data`を持たせる。
 - **IV**: 第一段階の`OlsEstimator`（設計行列を持つ）を、`fit`で`OLSResult`へ変換して保持する。`first_stage()`は
-  `OLSResult::clone_ref`で複製して返し、pickleでは各`OLSResult`がそのまま状態に入る。設計行列を手放すので、
+  複製して返し、pickleでは各`OLSResult`（重みありは`WLSResult`）がそのまま状態に入る。`OLSResult`・`WLSResult`も
+  `Clone`を派生するので`source_data`は`RetainedFrame`。設計行列を手放すので、
   メモリは減る。`fit`が`IVResult::retain_source`で、各第一段階の結果にも`IVResult`と同じDataFrameへの参照を付ける
   （FEIVの`first_stage()`の`FEResult`と同じ）。
 

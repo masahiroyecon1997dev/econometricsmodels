@@ -187,6 +187,24 @@ fn select_statistic(
     }
 }
 
+/// `AuxRegressionTest`と版から`WhiteTestOutput`・`BreuschPaganTestOutput`を組み立てる（2つは
+/// Pythonへ別のクラスとして公開するが、フィールドは同じ）。
+macro_rules! aux_test_output {
+    ($output:ident, $result:expr, $version:expr) => {{
+        let result = $result;
+        let (statistic, p_value, df_denom, distribution) = select_statistic(&result, $version);
+        $output {
+            statistic,
+            p_value,
+            df: result.df,
+            df_denom,
+            distribution,
+            aux_terms: result.aux_terms,
+            dropped_terms: result.dropped_terms,
+        }
+    }};
+}
+
 /// Raw result of `OLSResult.breusch_godfrey_test()` and `WLSResult.breusch_godfrey_test()`; the Python package wraps it in its
 /// `BreuschGodfreyTestResult` dataclass.
 ///
@@ -292,16 +310,7 @@ pub(crate) fn run_white_test<M: DiagnosticModel>(
         let result =
             white_test(&x_columns, x_names, &residuals).map_err(least_squares_error_to_pyerr)?;
 
-        let (statistic, p_value, df_denom, distribution) = select_statistic(&result, version);
-        Ok(WhiteTestOutput {
-            statistic,
-            p_value,
-            df: result.df,
-            df_denom,
-            distribution,
-            aux_terms: result.aux_terms,
-            dropped_terms: result.dropped_terms,
-        })
+        Ok(aux_test_output!(WhiteTestOutput, result, version))
     })
 }
 
@@ -342,16 +351,7 @@ pub(crate) fn run_breusch_pagan_test<M: DiagnosticModel>(
         let result = breusch_pagan_test(&z_columns, z_names, &residuals, studentize)
             .map_err(least_squares_error_to_pyerr)?;
 
-        let (statistic, p_value, df_denom, distribution) = select_statistic(&result, version);
-        Ok(BreuschPaganTestOutput {
-            statistic,
-            p_value,
-            df: result.df,
-            df_denom,
-            distribution,
-            aux_terms: result.aux_terms,
-            dropped_terms: result.dropped_terms,
-        })
+        Ok(aux_test_output!(BreuschPaganTestOutput, result, version))
     })
 }
 

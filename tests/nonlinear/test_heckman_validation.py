@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 import pytest
 from _errors import raises_error
-from _nonlinear_helpers import heckman_dataset
+from _nonlinear_helpers import heckman_bound_dataset, heckman_dataset
 from econometricsmodels import (
     ErrorCode,
     Heckman,
@@ -329,13 +329,29 @@ def test_augment_refuses_to_overwrite_a_column() -> None:
 
 @pytest.mark.parametrize(
     ("option", "value"),
-    [("estimator", "mle"), ("cov_type", "opg"), ("cov_type", "hac")],
+    [
+        ("estimator", "twostep"),
+        ("cov_type", "opg"),
+        ("cov_type", "hac"),
+    ],
 )
 def test_unavailable_option_values_are_rejected(
     option: str, value: str
 ) -> None:
     with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option=option):
         _fit(heckman_dataset(), **{option: value})
+
+
+def test_opg_is_only_available_for_maximum_likelihood() -> None:
+    data = heckman_dataset()
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="cov_type",
+        value="opg",
+        allowed=["classical", "hc0", "hc1", "cluster"],
+    ):
+        _fit(data, cov_type="opg")
+    assert _fit(data, estimator="mle", cov_type="opg").cov_type == "opg"
 
 
 def test_cluster_options() -> None:
@@ -381,6 +397,19 @@ def test_marginal_effects_arguments_are_checked() -> None:
 def test_an_unconverged_first_stage_raises() -> None:
     with raises_error(ErrorCode.NOT_CONVERGED, stage="SELECTION_EQUATION"):
         _fit(heckman_dataset(), max_iter=1)
+
+
+def test_a_correlation_running_to_its_bound_raises() -> None:
+    result = Heckman(
+        heckman_bound_dataset(),
+        "y",
+        ["x1"],
+        "s",
+        ["x1", "z1"],
+        options=HeckmanOptions(estimator="mle"),
+    )
+    with raises_error(ErrorCode.SELECTION_CORRELATION_AT_BOUND):
+        result.fit()
 
 
 def test_a_separated_selection_equation_raises() -> None:

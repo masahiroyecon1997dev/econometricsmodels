@@ -23,6 +23,7 @@ from .._results_utils import (
     category_marginal_effect_rows,
     category_marginal_effects_cov_by_key,
     category_params_table_rows,
+    classification_table_rows,
     cov_params_by_category_param,
     results_repr,
 )
@@ -520,18 +521,9 @@ class MultinomialLogitResults:
             code) and `predicted_<code>` for every category
             (observation counts).
         """
-        categories = self._raw.categories
-        raw = self._raw.pred_table()
-        return [
-            {
-                "actual": actual,
-                **{
-                    f"predicted_{code}": count
-                    for code, count in zip(categories, row)
-                },
-            }
-            for actual, row in zip(categories, raw)
-        ]
+        return classification_table_rows(
+            self._raw.categories, self._raw.pred_table()
+        )
 
     def marginal_effects(
         self, *, at: str = "overall", confidence_level: float = 0.95

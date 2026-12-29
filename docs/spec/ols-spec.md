@@ -328,7 +328,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   公開済みの版に対する破壊的変更にならない）。
 - **実装層は`engine_pybind`**（`python_package`側で`predict()`の結果を`with_columns()`するだけでも
   実現できるが、列名衝突のエラー送出のしやすさを優先しユーザー判断でRust側に置いた）。
-  `OLSResult`（Rust）に`fit()`に渡された元の`polars.DataFrame`を`source_data: Option<Py<PyAny>>`として
+  `OLSResult`（Rust）に`fit()`に渡された元の`polars.DataFrame`を`source_data: Option<RetainedFrame>`として
   非公開保持し（参照を持つだけでコピーしない）、`new_data=None`ではそれに予測値の列を足して返す。
   推定に使わない列（取り込めないdtypeの列を含む）もそのまま残る。`new_data`指定時は`predict()`と同じ
   `x`列抽出＋`engine::linear::ols::predict_new_data`を再利用し、`new_data`自体をソースにする

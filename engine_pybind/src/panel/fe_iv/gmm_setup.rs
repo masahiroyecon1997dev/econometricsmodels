@@ -109,30 +109,17 @@ pub(super) const C_STATISTIC_2SLS_COV_TYPES: [&str; 5] =
 #[cfg(test)]
 mod tests {
     use super::super::option_values::parse_option_values;
+    use super::super::test_support::gmm_options;
     use super::*;
-    use engine::panel::fe::FeAbsorption;
     use engine::shared::group_codes::GroupCodes;
     use polars::df;
 
     /// `estimator="gmm"`のオプション（`cov_type`は`cluster`）。`gmm_type`・`gmm_weight_type`・反復の設定は
     /// 呼び出し側が上書きする。
-    fn gmm_options() -> FEIVOptions {
+    fn cluster_cov_gmm_options() -> FEIVOptions {
         FEIVOptions {
-            estimator: "gmm".to_string(),
             cov_type: "cluster".to_string(),
-            confidence_level: 0.95,
-            cluster: None,
-            dk_time: None,
-            dk_bandwidth: None,
-            dk_kernel: None,
-            gmm_type: None,
-            gmm_weight_type: None,
-            gmm_max_iter: None,
-            gmm_tol: None,
-            raise_on_non_convergence: None,
-            tol: FeAbsorption::default().tol,
-            max_iter: 10000,
-            windmeijer: false,
+            ..gmm_options()
         }
     }
 
@@ -155,7 +142,7 @@ mod tests {
         FEIVOptions {
             cluster: Some("cluster".to_string()),
             gmm_weight_type: Some("cluster".to_string()),
-            ..gmm_options()
+            ..cluster_cov_gmm_options()
         }
     }
 
@@ -163,7 +150,7 @@ mod tests {
     fn the_default_is_two_step_with_the_classical_weight() {
         // `gmm_type`・`gmm_weight_type`を指定しないと、2段階・`classical`の重みになる。
         assert_eq!(
-            resolve(&gmm_options()).unwrap(),
+            resolve(&cluster_cov_gmm_options()).unwrap(),
             FeGmmType::TwoStep {
                 weight: FeWeightType::Classical
             }
@@ -197,7 +184,7 @@ mod tests {
         ] {
             let options = FEIVOptions {
                 gmm_weight_type: Some(name.to_string()),
-                ..gmm_options()
+                ..cluster_cov_gmm_options()
             };
             assert_eq!(
                 resolve(&options).unwrap(),
@@ -210,7 +197,7 @@ mod tests {
     fn one_step_has_no_weight() {
         let options = FEIVOptions {
             gmm_type: Some("one_step".to_string()),
-            ..gmm_options()
+            ..cluster_cov_gmm_options()
         };
         assert_eq!(resolve(&options).unwrap(), FeGmmType::OneStep);
     }
@@ -219,7 +206,7 @@ mod tests {
     fn iterated_defaults_to_one_hundred_iterations_and_a_tolerance_of_one_millionth() {
         let options = FEIVOptions {
             gmm_type: Some("iterated".to_string()),
-            ..gmm_options()
+            ..cluster_cov_gmm_options()
         };
         assert_eq!(
             resolve(&options).unwrap(),
@@ -239,7 +226,7 @@ mod tests {
             gmm_weight_type: Some("robust".to_string()),
             gmm_max_iter: Some(7),
             gmm_tol: Some(1e-9),
-            ..gmm_options()
+            ..cluster_cov_gmm_options()
         };
         assert_eq!(
             resolve(&options).unwrap(),
@@ -256,7 +243,7 @@ mod tests {
         let options = FEIVOptions {
             gmm_type: Some("cue".to_string()),
             gmm_weight_type: Some("robust".to_string()),
-            ..gmm_options()
+            ..cluster_cov_gmm_options()
         };
         assert_eq!(
             resolve(&options).unwrap(),
@@ -314,7 +301,7 @@ mod tests {
             gmm_type: Some("iterated".to_string()),
             gmm_weight_type: Some("robust".to_string()),
             gmm_max_iter: Some(0),
-            ..gmm_options()
+            ..cluster_cov_gmm_options()
         };
         assert_eq!(
             resolve(&options).unwrap(),
@@ -333,7 +320,7 @@ mod tests {
             gmm_type: Some("iterated".to_string()),
             gmm_weight_type: Some("robust".to_string()),
             gmm_max_iter: Some(-1),
-            ..gmm_options()
+            ..cluster_cov_gmm_options()
         };
         assert_eq!(
             resolve(&options).unwrap(),

@@ -581,3 +581,30 @@ def test_first_stage_flag_survives_pickle(fit, options, frame):
 
     assert restored.cov_params_rank_deficient is True
     assert repr(restored) == repr(stage)
+
+
+# ── Heckmanの最尤推定 ─────────────────────────────────────────────────
+
+# `[β（3）, γ（3）, ρ, σ]`で`p = 8`。
+HECKMAN_MLE_PARAMS = 8
+
+
+def test_heckman_mle_flag_follows_the_same_rule(frame):
+    p = HECKMAN_MLE_PARAMS
+    few = _heckman(frame, p, estimator="mle")
+
+    assert few.converged is True
+    assert few.n_clusters == p
+    _assert_deficient(few, p - 1, p)
+    _assert_full_rank(_heckman(frame, p + 1, estimator="mle"))
+
+
+def test_unconverged_heckman_mle_bound_is_the_cluster_count(frame):
+    p = HECKMAN_MLE_PARAMS
+
+    at_params = _heckman(frame, p, estimator="mle", **UNCONVERGED)
+    below = _heckman(frame, p - 1, estimator="mle", **UNCONVERGED)
+
+    assert at_params.converged is False
+    _assert_full_rank(at_params)
+    _assert_deficient(below, p - 1, p - 1)

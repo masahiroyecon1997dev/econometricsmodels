@@ -22,7 +22,7 @@
 //! `IVResult`は第一段階の`OlsEstimator`（設計行列を持つ）を`OLSResult`（重みありは`WLSResult`）へ変換
 //! （`linear::ols::ols_estimator_to_result`）して`first_stage: Vec<(String, FirstStageResult)>`として
 //! 保持する。各結果は`fit`が`retain_source`で、`IVResult`と同じ`fit()`に渡されたDataFrameへの
-//! 参照を持つ。`first_stage()`は`clone_ref`で複製して返すだけで、pickleでは各結果がそのまま状態に入る。
+//! 参照を持つ。`first_stage()`は各結果を複製して返すだけで、pickleでは各結果がそのまま状態に入る。
 //!
 //! ## GMMの`gmm_weight_type`（`IVOptions.gmm_weight_type`/`cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`）
 //!

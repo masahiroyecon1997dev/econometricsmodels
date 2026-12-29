@@ -65,7 +65,7 @@ MULTINOMIAL_BASE_CATEGORY = 3
 # （`benchmark/linear/constants.py`・`benchmark/iv/constants.py`と同じ値）。
 CONFIDENCE_LEVEL_NON_DEFAULT = 0.90
 
-# Heckman（two-step）が受け付ける`cov_type`の全体。`opg`は無い。
+# Heckman（two-step）が受け付ける`cov_type`の全体。`opg`は無い。最尤推定は`MLE_COV_TYPES`。
 HECKMAN_COV_TYPES = ["classical", "hc0", "hc1", "cluster"]
 
 # Heckmanのクラスター・solver・`confidence_level`のケースに使う合成シナリオと、切片なしの

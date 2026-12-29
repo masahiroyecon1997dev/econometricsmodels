@@ -19,11 +19,17 @@ import polars as pl
 from .. import _lib
 from .._lib import WLSOptions
 from .._results_utils import (
+    breusch_godfrey_test_result,
+    breusch_pagan_test_result,
     by_param,
     conf_int_by_param,
     cov_params_by_param,
+    durbin_watson_test_result,
+    jarque_bera_test_result,
     params_table_rows,
+    reset_test_result,
     results_repr,
+    white_test_result,
 )
 from ..diagnostics import (
     BreuschGodfreyTestResult,
@@ -523,16 +529,7 @@ class WLSResults:
                 statistic is undefined (`DIAGNOSTIC_STATISTIC_UNDEFINED`,
                 for example because the squared residuals are constant).
         """
-        raw = self._raw.white_test(statistic)
-        return WhiteTestResult(
-            statistic=raw.statistic,
-            p_value=raw.p_value,
-            df=raw.df,
-            df_denom=raw.df_denom,
-            distribution=raw.distribution,
-            aux_terms=raw.aux_terms,
-            dropped_terms=raw.dropped_terms,
-        )
+        return white_test_result(self._raw.white_test(statistic))
 
     def breusch_pagan_test(
         self,
@@ -615,15 +612,8 @@ class WLSResults:
                 statistic is undefined (`DIAGNOSTIC_STATISTIC_UNDEFINED`,
                 for example because the squared residuals are constant).
         """
-        raw = self._raw.breusch_pagan_test(variables, statistic, studentize)
-        return BreuschPaganTestResult(
-            statistic=raw.statistic,
-            p_value=raw.p_value,
-            df=raw.df,
-            df_denom=raw.df_denom,
-            distribution=raw.distribution,
-            aux_terms=raw.aux_terms,
-            dropped_terms=raw.dropped_terms,
+        return breusch_pagan_test_result(
+            self._raw.breusch_pagan_test(variables, statistic, studentize)
         )
 
     def breusch_godfrey_test(
@@ -698,14 +688,8 @@ class WLSResults:
                 matrix is too large to allocate
                 (`BREUSCH_GODFREY_MATRIX_TOO_LARGE`).
         """
-        raw = self._raw.breusch_godfrey_test(time, nlags, statistic)
-        return BreuschGodfreyTestResult(
-            statistic=raw.statistic,
-            p_value=raw.p_value,
-            df=raw.df,
-            df_denom=raw.df_denom,
-            distribution=raw.distribution,
-            nlags=raw.nlags,
+        return breusch_godfrey_test_result(
+            self._raw.breusch_godfrey_test(time, nlags, statistic)
         )
 
     def jarque_bera_test(self) -> JarqueBeraTestResult:
@@ -742,16 +726,7 @@ class WLSResults:
                 residuals are (numerically) constant, for example all
                 zero, or not finite (`DIAGNOSTIC_STATISTIC_UNDEFINED`).
         """
-        raw = self._raw.jarque_bera_test()
-        return JarqueBeraTestResult(
-            statistic=raw.statistic,
-            p_value=raw.p_value,
-            df=raw.df,
-            df_denom=raw.df_denom,
-            distribution=raw.distribution,
-            skewness=raw.skewness,
-            kurtosis=raw.kurtosis,
-        )
+        return jarque_bera_test_result(self._raw.jarque_bera_test())
 
     def reset_test(
         self,
@@ -829,16 +804,7 @@ class WLSResults:
                 with the added columns is still singular or its values
                 are too large to scale.
         """
-        raw = self._raw.reset_test(powers, statistic)
-        return ResetTestResult(
-            statistic=raw.statistic,
-            p_value=raw.p_value,
-            df=raw.df,
-            df_denom=raw.df_denom,
-            distribution=raw.distribution,
-            powers=raw.powers,
-            dropped_powers=raw.dropped_powers,
-        )
+        return reset_test_result(self._raw.reset_test(powers, statistic))
 
     def durbin_watson_test(
         self,
@@ -923,12 +889,6 @@ class WLSResults:
                 are too large to allocate
                 (`DURBIN_WATSON_MATRIX_TOO_LARGE`).
         """
-        raw = self._raw.durbin_watson_test(time, alternative, method)
-        return DurbinWatsonTestResult(
-            statistic=raw.statistic,
-            p_value=raw.p_value,
-            distribution=raw.distribution,
-            nobs=raw.nobs,
-            method=raw.method,
-            alternative=raw.alternative,
+        return durbin_watson_test_result(
+            self._raw.durbin_watson_test(time, alternative, method)
         )

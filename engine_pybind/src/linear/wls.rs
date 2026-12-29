@@ -42,6 +42,7 @@ use crate::shared::option_values::{
     extract_strict_bool, extract_strict_float, extract_strict_opt_column, extract_strict_opt_float,
     extract_strict_opt_text, extract_strict_text,
 };
+use crate::shared::retained_frame::{RetainedFrame, retained_source};
 use crate::shared::validation::validate_weighted_roles;
 
 /// Estimation options for WLS.
@@ -252,7 +253,7 @@ impl WLSOptions {
 // `get_all`ではなく個別`#[pyo3(get)]`にしている理由は`OLSResult`と同じ
 // （`fitted_values`/`has_intercept`をPython側に公開しないため）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct WLSResult {
     /// `cov_params`のランクの上限がパラメータ数を下回るときの上限（`repr`と
     /// `cov_params_rank_deficient`が読む）。
@@ -365,7 +366,7 @@ pub struct WLSResult {
     /// does not read. `WLS.fit()` attaches it after building the result, and so does `IV`'s `fit` for the
     /// first-stage results of a weighted fit (the same `DataFrame` object as the `IVResult`'s, not a
     /// copy), so it is never `None` for a result a user holds.
-    source_data: Option<Py<PyAny>>,
+    source_data: Option<RetainedFrame>,
 }
 
 crate::shared::pickle::impl_pickle_state!(WLSResult {
@@ -725,94 +726,17 @@ impl WLSResult {
     /// 結果を組み立てた側が、`fit()`に渡された`polars.DataFrame`への参照を付ける（GILを持って呼ぶ。
     /// `OLSResult::retain_source`と同じ）。
     pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
-        self.source_data = Some(source);
+        self.source_data = Some(RetainedFrame(source));
     }
 
     /// 元のデータ（`fit()`に渡された`polars.DataFrame`）。`WLS.fit()`と`IVResult`の`fit`が結果を組み立てた後に
     /// 必ず付けるので`None`にはならない。`None`なら到達不能な状態として`INTERNAL_ERROR`。
     fn retained_source<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        crate::shared::retained_frame::retained_source(self.source_data.as_ref(), py, "a WLSResult")
-    }
-
-    /// 全フィールドの複製（`source_data`は同じDataFrameへの参照を増やすだけ）。`Py<PyAny>`は`Clone`を
-    /// 実装しないので`#[derive(Clone)]`ではなく、`IVResult`が保持する第一段階の結果から
-    /// `first_stage()`の戻り値を作るのに使う（`OLSResult::clone_ref`と同じ）。フィールドは分割代入で
-    /// 網羅するので、足し忘れはコンパイルエラーになる。
-    pub(crate) fn clone_ref(&self, py: Python<'_>) -> Self {
-        let Self {
-            cov_rank_bound,
-            params,
-            std_errors,
-            cov_params,
-            test_stats,
-            stat_dist,
-            stat_df,
-            p_values,
-            conf_lower,
-            conf_upper,
-            param_names,
-            residuals,
-            dep_var_name,
-            n_obs,
-            cov_type,
-            hac_bandwidth_used,
-            hac_kernel_used,
-            n_clusters,
-            cluster_used,
-            r_squared,
-            adj_r_squared,
-            f_statistic,
-            f_p_value,
-            f_df_num,
-            f_df_denom,
-            df_resid,
-            df_model,
-            log_likelihood,
-            aic,
-            bic,
-            confidence_level,
-            fitted_values,
-            has_intercept,
-            weight_name,
-            source_data,
-        } = self;
-        Self {
-            cov_rank_bound: *cov_rank_bound,
-            params: params.clone(),
-            std_errors: std_errors.clone(),
-            cov_params: cov_params.clone(),
-            test_stats: test_stats.clone(),
-            stat_dist: stat_dist.clone(),
-            stat_df: *stat_df,
-            p_values: p_values.clone(),
-            conf_lower: conf_lower.clone(),
-            conf_upper: conf_upper.clone(),
-            param_names: param_names.clone(),
-            residuals: residuals.clone(),
-            dep_var_name: dep_var_name.clone(),
-            n_obs: *n_obs,
-            cov_type: cov_type.clone(),
-            hac_bandwidth_used: *hac_bandwidth_used,
-            hac_kernel_used: hac_kernel_used.clone(),
-            n_clusters: *n_clusters,
-            cluster_used: cluster_used.clone(),
-            r_squared: *r_squared,
-            adj_r_squared: *adj_r_squared,
-            f_statistic: *f_statistic,
-            f_p_value: *f_p_value,
-            f_df_num: *f_df_num,
-            f_df_denom: *f_df_denom,
-            df_resid: *df_resid,
-            df_model: *df_model,
-            log_likelihood: *log_likelihood,
-            aic: *aic,
-            bic: *bic,
-            confidence_level: *confidence_level,
-            fitted_values: fitted_values.clone(),
-            has_intercept: *has_intercept,
-            weight_name: weight_name.clone(),
-            source_data: source_data.as_ref().map(|data| data.clone_ref(py)),
-        }
+        retained_source(
+            self.source_data.as_ref().map(|frame| &frame.0),
+            py,
+            "a WLSResult",
+        )
     }
 }
 
@@ -1021,6 +945,6 @@ fn fit_frame(
         fitted_values: wls_estimator.fitted_values().to_vec(),
         has_intercept: estimator.input().has_intercept(),
         weight_name: Some(weight),
-        source_data: Some(source),
+        source_data: Some(RetainedFrame(source)),
     })
 }

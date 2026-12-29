@@ -345,7 +345,15 @@ def test_multinomial_cov_params_is_symmetric_and_matches_std_errors(
 
 # ── Heckman（`cov_params`は方程式と係数名の4段） ────────────────────────
 
-HECKMAN_COV_TYPES = ("classical", "hc0", "hc1", "cluster")
+HECKMAN_COV_TYPES = {
+    "two_step": ("classical", "hc0", "hc1", "cluster"),
+    "mle": ("classical", "opg", "hc0", "hc1", "cluster"),
+}
+HECKMAN_CASES = [
+    (estimator, cov_type)
+    for estimator, cov_types in HECKMAN_COV_TYPES.items()
+    for cov_type in cov_types
+]
 
 
 def _heckman(df, **options):
@@ -359,18 +367,23 @@ def _heckman(df, **options):
     ).fit()
 
 
-def test_heckman_cov_types_cover_every_value_the_option_accepts(panel_df):
+@pytest.mark.parametrize("estimator", list(HECKMAN_COV_TYPES))
+def test_heckman_cov_types_cover_every_value_the_option_accepts(
+    panel_df, estimator
+):
     with pytest.raises(ValidationError) as caught:
-        _heckman(panel_df, cov_type="not-a-cov-type")
-    assert sorted(caught.value.params["allowed"]) == sorted(HECKMAN_COV_TYPES)
+        _heckman(panel_df, estimator=estimator, cov_type="not-a-cov-type")
+    assert sorted(caught.value.params["allowed"]) == sorted(
+        HECKMAN_COV_TYPES[estimator]
+    )
 
 
-@pytest.mark.parametrize("cov_type", HECKMAN_COV_TYPES)
+@pytest.mark.parametrize(("estimator", "cov_type"), HECKMAN_CASES)
 def test_heckman_cov_params_is_symmetric_and_matches_std_errors(
-    panel_df, cov_type
+    panel_df, estimator, cov_type
 ):
     options = {"cov_type": cov_type, **COV_TYPE_OPTIONS.get(cov_type, {})}
-    res = _heckman(panel_df, **options)
+    res = _heckman(panel_df, estimator=estimator, **options)
     keys = [
         (equation, name)
         for equation, names in res.param_names.items()

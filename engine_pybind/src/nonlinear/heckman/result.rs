@@ -1,17 +1,18 @@
 //! `HeckmanResult`（Heckmanの推定結果）と、その`#[pymethods]`（`predict`・`augment`・`pred_table`・
 //! `marginal_effects`）。
 //!
-//! 係数ごとの量は`[β, γ, β_λ]`の順の平坦な配列で持ち、方程式ごとの入れ子はPython側で組み立てる。
+//! 係数ごとの量は`[β, γ, β_λ]`（two-step）または`[β, γ, ρ, σ]`（最尤推定）の順の平坦な配列で持ち、
+//! 方程式ごとの入れ子はPython側で組み立てる。
 
-use engine::nonlinear::heckman::{HeckmanEstimatorKind, HeckmanFitted, HeckmanTarget};
+use engine::nonlinear::heckman::{HeckmanFitted, HeckmanTarget};
 use engine::nonlinear::probit::ProbitInput;
 use engine::shared::cov_rank::CovRankBound;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::input::{
-    OutcomeColumns, check_selected_regressors, extract_outcome_columns, extract_selection_columns,
-    validate_heckman_roles,
+    OutcomeColumns, check_selected_regressors, estimator_name, extract_outcome_columns,
+    extract_selection_columns, parse_estimator, validate_heckman_roles,
 };
 use crate::nonlinear::common::{
     MARGINAL_EFFECTS_COV_LEVEL, MarginalEffectsResult, mle_error_to_pyerr,
@@ -31,8 +32,9 @@ use crate::shared::option_values::parse_choice;
 /// Structured data only (no `summary()`). `params`, `std_errors`, `test_stats`,
 /// `p_values`, `conf_lower`, `conf_upper` and both axes of `cov_params` share one
 /// order: the outcome equation (`outcome_param_names`), then the selection
-/// equation (`selection_param_names`), then the coefficient of the inverse Mills
-/// ratio.
+/// equation (`selection_param_names`), then the auxiliary parameters: the
+/// coefficient of the inverse Mills ratio (`"two_step"`), or `rho` and `sigma`
+/// (`"mle"`).
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
 pub struct HeckmanResult {
@@ -82,9 +84,11 @@ pub struct HeckmanResult {
     #[pyo3(get)]
     pub rho: f64,
     /// Whether the estimate of `rho` was outside `[-1, 1]` and was set to the bound.
+    /// Always `False` for the maximum likelihood estimator.
     #[pyo3(get)]
     pub rho_truncated: bool,
-    /// Always `None` for the two-step estimator, which has no likelihood.
+    /// Log-likelihood. `None` for the two-step estimator, which has no likelihood;
+    /// `aic` and `bic` are then `None` too.
     #[pyo3(get)]
     pub log_likelihood: Option<f64>,
     #[pyo3(get)]
@@ -99,8 +103,8 @@ pub struct HeckmanResult {
     /// Number of slope coefficients of the outcome equation.
     #[pyo3(get)]
     pub df_model: usize,
-    /// Always `None` for the two-step estimator (the two steps have different
-    /// degrees of freedom).
+    /// `n_obs` minus the number of parameters. `None` for the two-step estimator
+    /// (the two steps have different degrees of freedom).
     #[pyo3(get)]
     pub df_resid: Option<i64>,
     /// Wald test statistic that all slope coefficients of the outcome equation are
@@ -115,18 +119,19 @@ pub struct HeckmanResult {
     #[pyo3(get)]
     pub wald_df: Option<usize>,
     /// Test of no selection bias: the z statistic of the inverse Mills ratio
-    /// coefficient.
+    /// coefficient (`"two_step"`) or of `atanh(rho)` (`"mle"`).
     #[pyo3(get)]
     pub selection_bias_statistic: f64,
     #[pyo3(get)]
     pub selection_bias_p_value: f64,
-    /// Whether the first-stage probit converged.
+    /// Whether the optimizer converged: that of the first-stage probit
+    /// (`"two_step"`) or of the joint likelihood (`"mle"`).
     #[pyo3(get)]
     pub converged: bool,
-    /// Iterations of the first-stage probit.
+    /// Iterations of that optimizer.
     #[pyo3(get)]
     pub n_iter: usize,
-    /// Estimator actually used: `"two_step"`.
+    /// Estimator actually used: `"two_step"` or `"mle"`.
     #[pyo3(get)]
     pub estimator: String,
     #[pyo3(get)]
@@ -140,7 +145,7 @@ pub struct HeckmanResult {
 }
 
 // `x`・`selected`・`x_select`は状態に入れない（`source_data`の列から作り直せる）。入れるのは、列名・
-// 切片の有無・係数・分散共分散行列と、1段目の`V_γ`。
+// 切片の有無・係数・分散共分散行列・`selection`が持つ`V_γ`と、推定量の種類。
 impl crate::shared::pickle::PickleFieldFromSource for HeckmanFitted {
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         use crate::shared::pickle::{PickleField, to_tuple};
@@ -158,22 +163,25 @@ impl crate::shared::pickle::PickleFieldFromSource for HeckmanFitted {
                 self.params().to_vec().to_py(py)?,
                 self.cov_params().to_py(py)?,
                 self.selection().cov_params().to_py(py)?,
+                estimator_name(self.kind()).to_string().to_py(py)?,
             ],
         )
     }
 
     fn from_py(obj: &Bound<'_, PyAny>, source: &Bound<'_, PyAny>) -> Option<Self> {
         use crate::shared::pickle::{PickleField, from_tuple};
-        let items = from_tuple(obj, 7)?;
+        let items = from_tuple(obj, 8)?;
         let x_names: Vec<String> = PickleField::from_py(&items[0])?;
         let x_select_names: Vec<String> = PickleField::from_py(&items[1])?;
         let selected_name: String = PickleField::from_py(&items[2])?;
         let has_intercept: bool = PickleField::from_py(&items[3])?;
         let params: Vec<f64> = PickleField::from_py(&items[4])?;
+        let estimator: String = PickleField::from_py(&items[7])?;
+        let kind = parse_estimator(&estimator).ok()?;
         // 列を読む前に`fit()`と同じ役割の検査と係数の数の確認を通す（改ざんされた列名から巨大な行列を
         // 確保しないため）。
         let k_constant = usize::from(has_intercept);
-        let p = x_names.len() + x_select_names.len() + 2 * k_constant + 1;
+        let p = x_names.len() + x_select_names.len() + 2 * k_constant + kind.n_auxiliary();
         validate_heckman_roles(
             None,
             &x_names,
@@ -211,7 +219,7 @@ impl crate::shared::pickle::PickleFieldFromSource for HeckmanFitted {
         )
         .ok()?;
         HeckmanFitted::from_parts(
-            HeckmanEstimatorKind::TwoStep,
+            kind,
             selection_input,
             PickleField::from_py(&items[6])?,
             x,

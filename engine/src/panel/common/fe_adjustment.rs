@@ -1,5 +1,7 @@
 //! FE固有の補正（フルレバレッジ・fixest流のK・2グループ退化の検査）。
 
+use std::sync::{Arc, OnceLock};
+
 use super::dummy_leverage::dummy_leverage;
 use super::error::PanelError;
 use super::validation::covers_every_combination;
@@ -16,6 +18,24 @@ pub(crate) fn absorbed_parameters(n_groups: &[usize]) -> usize {
         .saturating_sub(n_groups.len().saturating_sub(1))
 }
 
+/// ダミーのレバレッジ`h_dummy`を密な行列で解く場合（組合せが欠ける2-way、3つ以上の次元）の結果を、
+/// 1回の推定の中の回帰で1度だけ求めて使い回す置き場。`clone`は同じ置き場を指す。`h_dummy`は行と吸収する
+/// 次元だけで決まるので、**同じ行・同じ`levels`の回帰（構造式・第一段階・Wu-Hausman）にだけ渡す**。
+/// 閉形式（1-way・バランスな2-way）は軽いので置かない。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DummyLeverageCache(Arc<OnceLock<Vec<f64>>>);
+
+impl DummyLeverageCache {
+    /// 置いてあればそれを、無ければ`levels`から計算して置いたものを返す。失敗は置かない。
+    fn get_or_compute(&self, levels: &[&GroupCodes]) -> Result<&[f64], PanelError> {
+        if let Some(dummy) = self.0.get() {
+            return Ok(dummy);
+        }
+        let computed = dummy_leverage(levels)?;
+        Ok(self.0.get_or_init(|| computed))
+    }
+}
+
 /// LSDV相当のフルレバレッジ`h_ii_full`（HC2/HC3用、`fe-spec.md`3.3節）。分割回帰（Frisch-Waugh-Lovell）のレバレッジ分解則により、固定効果ダミーを
 /// 明示的に含めた設計行列でのレバレッジは、ダミーのみの回帰のレバレッジ（`h_dummy`）と
 /// within変換後のレバレッジ（`h_within`）の和になる（fixestの`vcov="HC2"`/`"HC3"`と数値一致を
@@ -24,7 +44,8 @@ pub(crate) fn absorbed_parameters(n_groups: &[usize]) -> usize {
 /// `levels`は吸収した効果の次元（`effects`の順。個体、2-wayなら時点）。`h_dummy`は、1-wayが`1/T_i`、
 /// 全組合せがそろうバランスの2-wayが`1/T_i + 1/N_t − 1/n`（グループサイズ`T_i`/`N_t`はコードの
 /// `counts()`から引く）。組合せが欠ける不均衡の2-wayと3つ以上の次元は閉形式が無く、最大の次元を除いた次元の水準数の合計
-/// （2-wayでは水準の少ない方の効果の水準数）の密な行列を解く（`dummy_leverage`）。
+/// （2-wayでは水準の少ない方の効果の水準数）の密な行列を解く（`dummy_leverage`）。この結果だけを
+/// `cache`に置く。
 ///
 /// # Errors
 /// - 密な行列を解く場合（組合せが欠ける2-way、3つ以上の次元）で、最大の次元を除いた次元の水準数の
@@ -33,6 +54,7 @@ pub(crate) fn leverage_full(
     h_within: &[f64],
     levels: &[&GroupCodes],
     n: usize,
+    cache: &DummyLeverageCache,
 ) -> Result<Vec<f64>, PanelError> {
     match levels {
         [entity] => {
@@ -55,11 +77,15 @@ pub(crate) fn leverage_full(
                 })
                 .collect())
         }
-        _ => Ok(dummy_leverage(levels)?
-            .into_iter()
-            .zip(h_within)
-            .map(|(dummy, within)| dummy + within)
-            .collect()),
+        _ => {
+            let dummy = cache.get_or_compute(levels)?;
+            debug_assert_eq!(dummy.len(), h_within.len(), "cache of another regression");
+            Ok(dummy
+                .iter()
+                .zip(h_within)
+                .map(|(dummy, within)| dummy + within)
+                .collect())
+        }
     }
 }
 
@@ -232,7 +258,8 @@ mod tests {
         let h_within = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
         let sizes = [2.0, 3.0, 1.0, 3.0, 2.0, 3.0];
 
-        let h_full = leverage_full(&h_within, &[&entity], 6).unwrap();
+        let h_full =
+            leverage_full(&h_within, &[&entity], 6, &DummyLeverageCache::default()).unwrap();
 
         for i in 0..6 {
             assert!(
@@ -249,7 +276,13 @@ mod tests {
         let time = codes(&["t2", "t1", "t1", "t2", "t1", "t2"]);
         let h_within = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
 
-        let h_full = leverage_full(&h_within, &[&entity, &time], 6).unwrap();
+        let h_full = leverage_full(
+            &h_within,
+            &[&entity, &time],
+            6,
+            &DummyLeverageCache::default(),
+        )
+        .unwrap();
 
         for i in 0..6 {
             let expected = 1.0 / 2.0 + 1.0 / 3.0 - 1.0 / 6.0 + h_within[i];
@@ -264,7 +297,13 @@ mod tests {
         let time = codes(&["t1", "t1", "t2", "t3", "t2", "t2", "t3"]);
         let h_within = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
 
-        let h_full = leverage_full(&h_within, &[&entity, &time], 7).unwrap();
+        let h_full = leverage_full(
+            &h_within,
+            &[&entity, &time],
+            7,
+            &DummyLeverageCache::default(),
+        )
+        .unwrap();
         let dummy = dummy_leverage(&[&entity, &time]).unwrap();
 
         for i in 0..7 {
@@ -273,6 +312,38 @@ mod tests {
                 "row {i}"
             );
         }
+    }
+
+    #[test]
+    fn leverage_full_computes_the_dense_dummy_leverage_once_and_clones_share_it() {
+        // 不均衡な2-way。2回目は置いた値を使い、`h_within`が違っても足し直す。
+        let entity = codes(&["b", "a", "c", "a", "b", "a", "c"]);
+        let time = codes(&["t1", "t1", "t2", "t3", "t2", "t2", "t3"]);
+        let levels = [&entity, &time];
+        let cache = DummyLeverageCache::default();
+        let shared = cache.clone();
+        let zeros = [0.0; 7];
+        let h_within = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
+
+        let first = leverage_full(&zeros, &levels, 7, &cache).unwrap();
+        let stored = shared.0.get().expect("stored by the first call").as_ptr();
+        let second = leverage_full(&h_within, &levels, 7, &shared).unwrap();
+
+        assert_eq!(first, dummy_leverage(&levels).unwrap());
+        assert_eq!(cache.0.get().unwrap().as_ptr(), stored);
+        for i in 0..7 {
+            assert_eq!(second[i], first[i] + h_within[i], "row {i}");
+        }
+    }
+
+    #[test]
+    fn leverage_full_closed_forms_leave_the_cache_empty() {
+        let entity = codes(&["b", "a", "c", "a", "b", "c"]);
+        let time = codes(&["t2", "t1", "t1", "t2", "t1", "t2"]);
+        let cache = DummyLeverageCache::default();
+        leverage_full(&[0.0; 6], &[&entity], 6, &cache).unwrap();
+        leverage_full(&[0.0; 6], &[&entity, &time], 6, &cache).unwrap();
+        assert!(cache.0.get().is_none());
     }
 
     #[test]

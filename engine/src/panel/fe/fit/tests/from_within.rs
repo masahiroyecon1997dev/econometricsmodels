@@ -21,6 +21,7 @@ fn transform(input: &FeInput, levels: &[&GroupCodes]) -> WithinOutput {
         x: cols.collect(),
         absorbed: None,
         noise: out.noise,
+        dummy_leverage: Default::default(),
     }
 }
 

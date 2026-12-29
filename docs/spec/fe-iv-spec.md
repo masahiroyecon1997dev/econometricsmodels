@@ -219,8 +219,11 @@ IV本体の`compute_first_stage_with`と同じ方針。
   推定後のメソッドで、行列を受け取る共有関数（`shared/weak_instruments.rs`・`kleibergen_paap.rs`・`effective_f.rs`・`score_covariance.rs`）を第一段階の設計行列から取り出した行列で呼ぶ。
   - `ScoreCovariance`に`Dk{time, bandwidth}`（時点ごとのスコアの和にBartlett核）と`HcAbsorbed{variant, leverage}`（`n_absorbed > 0`のHC2/HC3。吸収した効果のレバレッジを含む）を持たせる。
     DKのKP・有効Fは実装する。HC2/HC3の吸収レバレッジは`leverage_full(0, levels)`（within変換後の素のレバレッジを0にしたダミー分）。
-  - **DKで`T ≤ d`（`d = 除外操作変数の数 − 内生変数の数 + 1`）のときrk LMは自明な値になる**（時点ごとのスコアが`d`次元を張るのに足りず、`T = d`・`bandwidth = 0`でLMがちょうど`T`になる）。
-    KPのLMで`Dk`かつ`T ≤ d`は未定義にした。rk Wald Fも未定義になり（スコアの和が0でランク落ち）、`kleibergen_paap()`・`effective_f()`は`ComputationError`になる。
+    ダミーのレバレッジを密な行列で解く場合（不均衡な2-way・3次元以上）は、水準数のほぼ3乗の時間がかかるので、
+    `fit`の第一段階・構造式・Wu-Hausmanで1度だけ計算して`DummyLeverageCache`で使い回す（推定量が持つので事後診断も
+    計算し直さない。Pythonの結果オブジェクトには残らない）。
+  - **DK・クラスターで群の数（時点数・クラスター数）が`d = 除外操作変数の数 − 内生変数の数 + 1`以下のときは、rk LM・rk Wald Fとも未定義にする**（理由は`iv-spec.md`3.4.2節。IVと共通の実装）。
+    DKで`T ≤ d`なら`kleibergen_paap()`・`effective_f()`は`ComputationError`になる。
     有効Fのスコアは`2q`次元だが使うのは`q × q`の`Ŵ2`だけで、ランク落ちは既存の閾値が未定義にするので、同じ検査は要らない。
   - 有効Fは`Ŵ2`のランク落ち（最小固有値が最大の`1e-10`倍以下）を未定義にする（KPに揃える）。内生変数が2個以上は未定義（原論文は1個）。
   - Stock-Yogoの臨界値は表をそのまま使う。吸収自由度を統計量の自由度に反映することが条件（反映しないと、10%基準で臨界値を超える確率が`T=2`で77.5%・`T=3`で45.6%・`T=6`で19.2%に膨らむ。

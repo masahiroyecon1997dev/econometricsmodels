@@ -18,10 +18,10 @@ use super::within::{
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::OlsInput;
 use crate::panel::common::{
-    ColumnRole, CovRequirements, PanelCov, PanelCovInput, PanelDimension, PanelError,
-    PanelStructure, absorbed_parameters, check_cov_requirements, ensure_no_constant_columns,
-    leverage_full, overall_f_test, panel_classical_cov_params, panel_cov_params,
-    validate_confidence_level,
+    ColumnRole, CovRequirements, DummyLeverageCache, PanelCov, PanelCovInput, PanelDimension,
+    PanelError, PanelStructure, absorbed_parameters, check_cov_requirements,
+    ensure_no_constant_columns, leverage_full, overall_f_test, panel_classical_cov_params,
+    panel_cov_params, validate_confidence_level,
 };
 use crate::shared::error::CommonError;
 use crate::shared::error_catalog::Stage;
@@ -110,6 +110,7 @@ pub(super) fn fit_fe(
                 x,
                 absorbed: None,
                 noise: 0.0,
+                dummy_leverage: DummyLeverageCache::default(),
             }
         }
         FeEffects::TwoWay => within_transform_two_way_with(&input, absorption, leverage_needed)?,
@@ -319,6 +320,7 @@ pub(in crate::panel) fn fit_fe_core_from_within(
         x,
         absorbed,
         noise,
+        dummy_leverage,
     } = within;
     let levels = absorbed_levels(effects, &input)?;
 
@@ -359,7 +361,10 @@ pub(in crate::panel) fn fit_fe_core_from_within(
             n_slopes: k,
             tests_slopes: tests_overall_f,
             entity_name: input.effect_names().get(PanelDimension::ENTITY),
-            structure: PanelStructure::FixedEffects { levels: &levels },
+            structure: PanelStructure::FixedEffects {
+                levels: &levels,
+                dummy_leverage: &dummy_leverage,
+            },
             overall_test: Stage::OverallFTest,
         },
     )?;
@@ -476,7 +481,10 @@ pub(in crate::panel) fn fit_fe_core_from_within(
                 n_slopes: k,
                 tests_slopes: tests_overall_f,
                 entity_name: input.effect_names().get(PanelDimension::ENTITY),
-                structure: PanelStructure::FixedEffects { levels: &levels },
+                structure: PanelStructure::FixedEffects {
+                    levels: &levels,
+                    dummy_leverage: &dummy_leverage,
+                },
             },
         )?
     };
@@ -492,7 +500,7 @@ pub(in crate::panel) fn fit_fe_core_from_within(
             &wald.meat,
             k,
             df_inference,
-            || leverage_full(&design.row_leverages(), &levels, n).ok(),
+            || leverage_full(&design.row_leverages(), &levels, n, &dummy_leverage).ok(),
         )?),
         // 説明変数が無いモデル、またはF検定をしない呼び出し。検定対象が存在しないため
         // `OlsEstimator::fit`同様定義なし（`None`）。

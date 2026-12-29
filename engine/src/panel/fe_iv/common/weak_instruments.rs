@@ -25,7 +25,7 @@ use faer::Mat;
 use super::first_stage::FirstStageWithin;
 use super::input::FeIvInput;
 use crate::panel::common::{
-    PanelError, absorbed_parameters, fe_cluster_k_correction, leverage_full,
+    DummyLeverageCache, PanelError, absorbed_parameters, fe_cluster_k_correction, leverage_full,
 };
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator};
 use crate::shared::covariance::HcVariant;
@@ -94,6 +94,8 @@ pub(in crate::panel::fe_iv) struct WeakInstrumentView<'a> {
     /// 内生変数が無ければ`None`。
     pub(in crate::panel::fe_iv) first_stage_within: Option<&'a FirstStageWithin>,
     pub(in crate::panel::fe_iv) weak_instrument_f: &'a [(String, f64)],
+    /// `fit`が使ったダミーのレバレッジの置き場（HC2/HC3の診断が計算し直さない）。
+    pub(in crate::panel::fe_iv) dummy_leverage: &'a DummyLeverageCache,
 }
 
 impl WeakInstrumentView<'_> {
@@ -152,7 +154,7 @@ impl WeakInstrumentView<'_> {
                 };
                 // 吸収した効果のレバレッジ（within変換後の素のレバレッジは0にして、ダミー分だけ）。
                 // `fit`が同じ`levels`で計算済みなので、ここで`LeverageDimensionTooLarge`になることはない。
-                let leverage = leverage_full(&vec![0.0; n], &levels, n)?;
+                let leverage = leverage_full(&vec![0.0; n], &levels, n, self.dummy_leverage)?;
                 body(
                     ScoreCovariance::HcAbsorbed {
                         variant,

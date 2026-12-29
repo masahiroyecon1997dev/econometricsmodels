@@ -395,16 +395,24 @@ mod tests {
         );
     }
 
-    /// LMとWald Fは独立に定義の可否が決まる: 2クラスターでLM(自由度2)は定義できるが、Wald Fはできない。
+    /// クラスター数がrk統計量の自由度(2)以下なら両方とも定義できず、3クラスターなら両方定義できる。
     #[test]
-    fn kleibergen_paap_reports_the_two_statistics_independently() {
-        let labels: Vec<String> = (0..12).map(|i| format!("g{}", i / 6)).collect();
-        let two_clusters = CovType::Cluster {
-            groups: Some(crate::shared::group_codes::GroupCodes::from_labels_without_keys(&labels)),
+    fn kleibergen_paap_needs_more_clusters_than_its_degrees_of_freedom() {
+        let clusters = |n_clusters: usize| {
+            let labels: Vec<String> = (0..12).map(|i| format!("g{}", i % n_clusters)).collect();
+            CovType::Cluster {
+                groups: Some(
+                    crate::shared::group_codes::GroupCodes::from_labels_without_keys(&labels),
+                ),
+            }
         };
-        let kp = compute_kleibergen_paap(&input(2, true), &two_clusters).unwrap();
+        assert_eq!(
+            compute_kleibergen_paap(&input(2, true), &clusters(2)),
+            Err(undefined(KLEIBERGEN_PAAP_LABEL))
+        );
+        let kp = compute_kleibergen_paap(&input(2, true), &clusters(3)).unwrap();
         assert!(kp.rk_lm.is_some());
-        assert_eq!(kp.rk_wald_f, None);
+        assert!(kp.rk_wald_f.is_some());
     }
 
     #[test]

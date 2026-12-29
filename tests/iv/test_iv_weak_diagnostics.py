@@ -254,20 +254,28 @@ def test_kleibergen_paap_with_two_endogenous_variables(
     assert result.rk_lm_df == 2
 
 
-def test_kleibergen_paap_one_statistic_can_be_undefined(data) -> None:
-    # Two clusters: the LM statistic is defined but the Wald F needs one more.
-    df = with_cluster_groups(data, 4, _CLUSTER)
-    res = IV(
-        df,
-        y="y",
-        x_exog=[],
-        x_endog=_X_ENDOG,
-        instruments=_INSTRUMENTS,
-        options=IVOptions(cov_type="cluster", cluster=_CLUSTER),
-    ).fit()
-    result = res.kleibergen_paap()
+def test_kleibergen_paap_needs_more_clusters_than_its_df(data) -> None:
+    # Two excluded instruments and one endogenous variable: two degrees of
+    # freedom. With two clusters the rk LM statistic would equal the number
+    # of clusters for any data, so neither statistic is defined.
+    def fit(n_clusters: int):
+        return IV(
+            with_cluster_groups(data, n_clusters, _CLUSTER),
+            y="y",
+            x_exog=[],
+            x_endog=_X_ENDOG,
+            instruments=_INSTRUMENTS,
+            options=IVOptions(cov_type="cluster", cluster=_CLUSTER),
+        ).fit()
+
+    with raises_error(
+        "WEAK_INSTRUMENT_STATISTIC_UNDEFINED", statistic="Kleibergen-Paap"
+    ):
+        fit(2).kleibergen_paap()
+    result = fit(3).kleibergen_paap()
+    assert result.rk_lm_df == 2
     assert result.rk_lm_statistic is not None
-    assert (result.rk_lm_df is None) == (result.rk_lm_p_value is None)
+    assert result.rk_wald_f is not None
 
 
 # ── 有効F ────────────────────────────────────────────────────────────────

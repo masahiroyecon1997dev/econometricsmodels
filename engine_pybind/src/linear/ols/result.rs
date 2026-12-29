@@ -346,6 +346,7 @@ impl OLSResult {
     ) -> PyResult<Py<PyAny>> {
         guard(|| {
             crate::linear::interval::augment(
+                py,
                 &self.interval_model(),
                 &self.fitted_values,
                 new_data,

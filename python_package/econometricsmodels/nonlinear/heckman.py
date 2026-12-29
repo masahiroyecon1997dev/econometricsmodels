@@ -43,14 +43,16 @@ class Heckman:
     The outcome `y` is observed only for the rows that are selected:
 
     - selection: `s = 1` if `z'γ + u > 0`, otherwise `0`,
-    - outcome: `y = x'β + e`, observed when `s = 1`,
+    - outcome: `y = x'β + ε`, observed when `s = 1`,
 
-    where `u` and `e` are jointly normal errors with correlation `ρ`,
-    `u` has variance 1 and `e` has standard deviation `σ`. It is
-    estimated with Heckman's two-step estimator: a probit of the
-    selection indicator on `x_select`, then least squares of `y` on `x`
-    and the inverse Mills ratio from the probit, using the selected
-    rows.
+    where `x` holds the columns of `x`, `z` those of `x_select`, and
+    `s` is the column named by `selected`. The errors `u` and `ε` are
+    independent of the explanatory variables and jointly normal with
+    correlation `ρ`; `u` has variance 1 and `ε` has standard deviation
+    `σ`. The model is estimated with Heckman's two-step estimator: a
+    probit of the selection indicator on `x_select`, then least squares
+    of `y` on `x` and the inverse Mills ratio from the probit, using
+    the selected rows.
 
     Args:
         data: A polars DataFrame with all rows, both selected and not
@@ -152,9 +154,12 @@ class Heckman:
                 separation in the selection probit). A subclass of
                 `RuntimeError`.
 
-        An error that belongs to one of the two equations (of either
-        class) says which in its `params["stage"]`:
-        `"SELECTION_EQUATION"` or `"OUTCOME_EQUATION"`.
+        An error raised while one of the two equations is checked or
+        estimated (of either class) says which in its
+        `params["stage"]`: `"SELECTION_EQUATION"` or
+        `"OUTCOME_EQUATION"`. Errors about an input column, such as a
+        null in `x_select`, have no `stage` and name the column and the
+        argument instead.
         """
         raw = _lib.fit_heckman(
             self._data,
@@ -255,8 +260,9 @@ class HeckmanResults:
     def params(self) -> dict[str, dict[str, float]]:
         """Equation, then coefficient name, to estimate.
 
-        `params["outcome"]` are the effects on the latent outcome
-        `x'β`, `params["selection"]` are probit coefficients, and
+        `params["outcome"]` are the effects on the mean of the outcome
+        in the whole population, `x'β`; `params["selection"]` are
+        probit coefficients; and
         `params["auxiliary"]["inverse_mills_ratio"]` is `ρσ`.
         """
         return self._nested(self._raw.params)

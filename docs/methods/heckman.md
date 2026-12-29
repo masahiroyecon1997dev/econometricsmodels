@@ -13,14 +13,14 @@ s_i = 1\big(z_i'\gamma + u_i > 0\big), \qquad
 y_i = x_i'\beta + \varepsilon_i \quad \text{(observed only when } s_i = 1\text{)}
 \]
 
-where \((u_i, \varepsilon_i)\) is bivariate normal with mean zero, \(\operatorname{Var}(u_i) = 1\), \(\operatorname{Var}(\varepsilon_i) = \sigma^2\) and correlation \(\rho\). The row \(x_i'\) holds the columns of `x` and \(z_i'\) those of `x_select`, each with a constant if `include_intercept=True`. Among the selected rows,
+where the errors \((u_i, \varepsilon_i)\) are independent of \((x_i, z_i)\) and across observations (across clusters with `"cluster"`), and bivariate normal with mean zero, \(\operatorname{Var}(u_i) = 1\), \(\operatorname{Var}(\varepsilon_i) = \sigma^2\) and correlation \(\rho\). The row \(x_i'\) holds the columns of `x` and \(z_i'\) those of `x_select`, each with a constant if `include_intercept=True`. Among the selected rows,
 
 \[
 E[y_i \mid x_i, z_i, s_i = 1] = x_i'\beta + \rho\sigma\,\lambda(z_i'\gamma), \qquad
 \lambda(a) = \frac{\phi(a)}{\Phi(a)}
 \]
 
-with \(\lambda\) the inverse Mills ratio, \(\phi\) the standard normal density and \(\Phi\) its CDF. Least squares of \(y\) on \(x\) alone omits the second term. Heckman's two-step estimator estimates it:
+with \(\lambda\) the inverse Mills ratio, \(\phi\) the standard normal density and \(\Phi\) its CDF. Least squares of \(y\) on \(x\) alone omits the second term. Heckman's two-step estimator adds an estimate of this term to the regression:
 
 1. A [probit](probit.md) of \(s\) on \(z\), using all \(n\) rows, gives \(\hat\gamma\).
 2. With \(\lambda_i = \lambda(z_i'\hat\gamma)\) on the \(n_1\) selected rows, least squares of \(y\) on \(w_i = (x_i, \lambda_i)\) gives \(b = (\hat\beta, \hat\beta_\lambda)\). The coefficient \(\hat\beta_\lambda\), reported as `inverse_mills_ratio`, estimates \(\rho\sigma\).
@@ -44,7 +44,7 @@ reported as `sigma` and `rho`. The two-step estimator gives no standard error fo
 
 ### The selection probit
 
-The first step is the maximum-likelihood probit of [Probit](probit.md), with the solvers and the meaning of `solver`, `max_iter`, `tol` and `raise_on_non_convergence` described in [Solvers and convergence](logit.md#solvers-and-convergence), and the [separation](logit.md#separation) check of Logit and Probit. `converged` and `n_iter` report the outcome of this step.
+The first step is the maximum-likelihood probit of [Probit](probit.md), with the solvers and the meaning of `solver`, `max_iter`, `tol` and `raise_on_non_convergence` described in [Solvers and convergence](logit.md#solvers-and-convergence), and the [separation](logit.md#separation) check of Logit and Probit. `converged` and `n_iter` report the outcome of this step. With `raise_on_non_convergence=False` the second step uses the last iterate, and it can still fail, for example when separation makes \(\lambda_i\) collinear with the constant.
 
 ### What `fit()` rejects
 
@@ -57,7 +57,7 @@ The first step is the maximum-likelihood probit of [Probit](probit.md), with the
 - the second step fits the selected rows exactly (`PERFECT_FIT`);
 - the columns of `x_select` are collinear over all rows, or those of \((x, \lambda)\) over the selected rows (`DESIGN_MATRIX_SINGULAR`; see also [near-singular matrices](../guide/validation.md#near-singular-matrices)).
 
-An error that belongs to one of the two equations says which in `params["stage"]`: `SELECTION_EQUATION` or `OUTCOME_EQUATION`.
+An error raised while one of the two equations is checked or estimated says which in the exception's `e.params["stage"]`: `SELECTION_EQUATION` or `OUTCOME_EQUATION`. Errors about an input column, such as a value of `selected` other than 0 and 1, have no `stage` and name the column and the argument instead.
 
 ## Covariance of the coefficients: `cov_type`
 
@@ -88,19 +88,19 @@ A sandwich estimator of both steps taken as one system of moment conditions. For
 g_i(\theta) = \begin{pmatrix} r_i(\gamma)\, z_i \\ s_i\, w_i(\gamma)\,\big(y_i - w_i(\gamma)'b\big) \end{pmatrix}, \qquad \theta = (\gamma, b)
 \]
 
-where the first block is the score of the probit (\(r_i = q_i\,\phi(q_i z_i'\gamma)/\Phi(q_i z_i'\gamma)\) with \(q_i = 2s_i - 1\)) and the second the normal equations of the second step. Then
+where the first block is the score of the probit (\(r_i = a_i\,\phi(a_i z_i'\gamma)/\Phi(a_i z_i'\gamma)\) with \(a_i = 2s_i - 1\)) and the second the normal equations of the second step. Then
 
 \[
 \hat V_\theta = A^{-1} B\, A^{-1\prime}, \qquad A = \sum_i \frac{\partial g_i}{\partial \theta'}, \qquad B = \sum_i g_i g_i'
 \]
 
-\(A\) is the exact derivative of the moment conditions at the estimates. Its block of the second step with respect to \(\gamma\) is \(\hat\beta_\lambda W'\Delta Z\) minus a term that contains the residuals (the derivative of the regressor \(\lambda_i\), multiplied by \(e_i\)). That term has expectation zero under the model and is kept, so that the estimator does not rely on it.
+\(A\) is the exact derivative of the moment conditions at the estimates. Its block of the second step with respect to \(\gamma\) is \(\hat\beta_\lambda W'\Delta Z\) minus a term that contains the residuals (the derivative of the regressor \(\lambda_i\), multiplied by \(e_i\)). That term has expectation zero under the model. It is nevertheless kept, so that the sandwich estimator does not rely on the model for it to vanish.
 
 | `cov_type` | Definition |
 |---|---|
 | `"hc0"` | \(\hat V_\theta\) |
 | `"hc1"` | \(\hat V_\theta \cdot \dfrac{n}{n - p}\) |
-| `"cluster"` | \(B = \sum_{g} \big(\sum_{i \in g} g_i\big)\big(\sum_{i \in g} g_i\big)'\), and \(\hat V_\theta \cdot \dfrac{G}{G-1}\cdot\dfrac{n-1}{n-p}\) |
+| `"cluster"` | \(B = \sum_{c} \big(\sum_{i \in c} g_i\big)\big(\sum_{i \in c} g_i\big)'\) over the clusters \(c\), and \(\hat V_\theta \cdot \dfrac{G}{G-1}\cdot\dfrac{n-1}{n-p}\) |
 
 Here \(n\) counts all rows, selected or not, \(p\) counts all parameters of both equations, including \(\beta_\lambda\), and \(G\) is the number of clusters, formed over all rows. One factor multiplies the whole matrix. Two consequences:
 
@@ -126,7 +126,7 @@ with the standard error of the chosen `cov_type` (`selection_bias_statistic`, `s
 **Overall test.** A Wald test that all \(q\) slope coefficients of the outcome equation are zero, with \(\hat\beta_s\) those coefficients and \(\hat\Sigma_s\) the corresponding block of the covariance matrix:
 
 \[
-W = \hat\beta_s' \hat\Sigma_s^{-1} \hat\beta_s \sim \chi^2(q)
+\hat\beta_s' \hat\Sigma_s^{-1} \hat\beta_s \sim \chi^2(q)
 \]
 
 reported as `wald_statistic`, `wald_p_value` and `wald_df`. It follows `cov_type`. The intercept, \(\beta_\lambda\) and the selection equation are not part of it.

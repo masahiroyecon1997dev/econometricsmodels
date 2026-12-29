@@ -7,11 +7,11 @@
 The model has two equations:
 
 - selection: a row is observed (`s = 1`) if `z'γ + u > 0`,
-- outcome: `y = x'β + e`, observed when `s = 1`,
+- outcome: `y = x'β + ε`, observed when `s = 1`,
 
-where the errors `u` and `e` are jointly normal with correlation `ρ`, `u` has variance 1 and `e` has standard deviation `σ`. It is estimated with Heckman's two-step estimator: a probit of the selection indicator on `x_select`, then least squares of `y` on `x` and the inverse Mills ratio from the probit, using the selected rows. Maximum likelihood estimation of this model is not available.
+where `x` holds the columns of `x`, `z` those of `x_select`, and `s` is the column named by `selected`. The errors `u` and `ε` are independent of the explanatory variables and jointly normal with correlation `ρ`; `u` has variance 1 and `ε` has standard deviation `σ`. The model is estimated with Heckman's two-step estimator: a probit of the selection indicator on `x_select`, then least squares of `y` on `x` and the inverse Mills ratio from the probit, using the selected rows. Maximum likelihood estimation of this model is not available.
 
-The constructor takes four columns:
+The constructor takes four column arguments:
 
 | Argument | Columns | Content |
 |---|---|---|
@@ -66,7 +66,7 @@ prepared = df.with_columns(
 )
 ```
 
-The columns of `x` need values on the selected rows. On the other rows they may be null, unless the column is also in `x_select`. The columns of `x_select`, `selected` and `cluster` must not contain nulls on any row. Missing values are never dropped for you (see [Validation and errors](../guide/validation.md)).
+The columns of `x` need values on the selected rows. On the other rows they may be null, unless the column is also in `x_select`; `NaN` and infinite values are rejected on every row. The columns of `x_select`, `selected` and `cluster` must not contain nulls on any row. Missing values are never dropped for you (see [Validation and errors](../guide/validation.md)).
 
 ## Choosing `x_select`
 
@@ -94,11 +94,13 @@ for row in result.params_table():
 table = pl.DataFrame(result.params_table())
 ```
 
+The coefficients of the selection equation are probit coefficients, not changes in probability. A positive coefficient of the inverse Mills ratio means that the unobserved factors that make a row more likely to be selected also go with a higher outcome. For changes in the probability of selection or in the mean of the outcome, use [marginal effects](#predictions-and-marginal-effects).
+
 `cov_params` has the same two levels on both sides: `result.cov_params["outcome"]["educ"]["selection"]["kids"]` is the covariance between a coefficient of the outcome equation and one of the selection equation.
 
 ## Standard errors
 
-The second step uses an estimated regressor (the inverse Mills ratio), and its errors are heteroskedastic, so the usual least squares standard errors would be wrong. `Heckman` never reports them; every `cov_type` accounts for both steps.
+The second step uses an estimated regressor (the inverse Mills ratio), and the errors of that regression are heteroskedastic, so the usual least squares standard errors are in general wrong (when `ρ` is not zero). `Heckman` never reports them; every `cov_type` accounts for both steps.
 
 | `cov_type` | Use it when |
 |---|---|
@@ -107,6 +109,8 @@ The second step uses an estimated regressor (the inverse Mills ratio), and its e
 | `"cluster"` | You expect observations to be correlated within groups (name the column in `cluster=`) |
 
 `"opg"`, `"hc2"`, `"hc3"` and `"hac"` are not available. The coefficients, `sigma` and `rho` do not depend on `cov_type`.
+
+Keep the default unless you have a reason to change it, and use `"cluster"` when the observations are grouped. The other types change only the standard errors, not the estimates: if the assumptions of the model about the errors fail (for example, `u` is not normal), the estimates themselves can be inconsistent, whichever `cov_type` you choose.
 
 ```python
 from econometricsmodels import HeckmanOptions
@@ -121,6 +125,18 @@ robust = Heckman(
 ).fit()
 
 print(result.std_errors["outcome"]["educ"], robust.std_errors["outcome"]["educ"])
+
+# a made-up grouping of the rows, for illustration
+grouped = df.with_columns((pl.int_range(pl.len()) % 50).alias("region"))
+clustered = Heckman(
+    grouped,
+    y="lwage",
+    x=["educ", "exper"],
+    selected="works",
+    x_select=["educ", "exper", "kids"],
+    options=HeckmanOptions(cov_type="cluster", cluster="region"),
+).fit()
+print(clustered.std_errors["outcome"]["educ"])
 ```
 
 With `"cluster"` there must be at least two clusters and more clusters than slope coefficients of the outcome equation.
@@ -129,9 +145,16 @@ With `"cluster"` there must be at least two clusters and more clusters than slop
 
 If the errors of the two equations are uncorrelated (`ρ = 0`), a least squares regression on the selected rows is not biased by the selection. `fit()` tests this with the z statistic of the inverse Mills ratio (`selection_bias_statistic`, `selection_bias_p_value`), using the standard error of the chosen `cov_type`. A large p-value does not show that there is no bias: with a weak exclusion restriction the test has little power.
 
+## Overall test and `rho`
+
 `wald_statistic` and `wald_p_value` test that all slope coefficients of the outcome equation are zero. There is no log-likelihood, AIC, BIC or R² for the two-step estimator (`log_likelihood`, `aic` and `bic` are `None`).
 
-The two-step estimate of `rho` can fall outside `[-1, 1]`. It is then set to the bound, `sigma` is set to the absolute value of the coefficient of the inverse Mills ratio, and `rho_truncated` is `True`. This can happen when the model fits the data poorly, the sample is small or the exclusion restriction is weak.
+The two-step estimate of `rho` can fall outside `[-1, 1]`. It is then set to `-1` or `1`, `sigma` is set to the absolute value of the coefficient of the inverse Mills ratio, and `rho_truncated` is `True`. This can happen when the model fits the data poorly, the sample is small or the exclusion restriction is weak.
+
+```python
+print(result.wald_statistic, result.wald_p_value, result.wald_df)
+print(result.rho_truncated)  # False
+```
 
 ## Predictions and marginal effects
 
@@ -139,7 +162,7 @@ The two-step estimate of `rho` can fall outside `[-1, 1]`. It is then set to the
 
 | `target` | Quantity | Use it to answer |
 |---|---|---|
-| `"expected_latent"` (default) | `x'β`, the mean of the outcome in the whole population | What would the outcome be for anyone, observed or not? |
+| `"expected_latent"` (default) | `x'β`, the mean of the outcome in the whole population (the "latent" outcome: `y` as it would be if observed on every row) | What would the outcome be for anyone, observed or not? |
 | `"expected_selected"` | `x'β + ρσλ(z'γ)`, the mean of the outcome given selection, with `λ` the inverse Mills ratio | What do we expect to observe among the selected? |
 | `"prob_selected"` | `Φ(z'γ)`, the probability of selection | How likely is the outcome to be observed? |
 
@@ -159,9 +182,9 @@ augmented = result.augment(target="prob_selected")
 print(result.pred_table())
 ```
 
-On the training data, `predict()` gives a value for every row, selected or not, for which the columns used by the `target` are present.
+On the training data, `predict()` returns a value for every row, selected or not; a value is null only where a column used by the `target` is null on that row.
 
-`marginal_effects()` returns the derivative of the chosen quantity with respect to each explanatory variable, with delta-method standard errors. For `"expected_selected"`, a variable that is in both equations has one row that adds its direct effect and its effect through selection.
+`marginal_effects()` returns the derivative of the chosen quantity with respect to each explanatory variable, with delta-method standard errors. For `"expected_selected"`, a variable that is in both equations has one row that adds its direct effect and its effect through selection. Use `at` to choose where the effects are evaluated: `"overall"` (default, the average over all rows, selected or not), `"mean"` or `"median"`. `marginal_effects_cov()` returns the covariance matrix of these effects as a dictionary of dictionaries keyed by column name; the square roots of its diagonal are the `std_error` column.
 
 ```python
 for row in result.marginal_effects(target="expected_selected"):
@@ -175,8 +198,10 @@ The value is the derivative for every variable, so for a 0/1 variable it is not 
 
 ## Convergence and separation of the selection probit
 
-`solver`, `max_iter`, `tol` and `raise_on_non_convergence` of `HeckmanOptions` apply to the probit of the first step, as in [Probit](probit.md). `converged` and `n_iter` describe that probit. An error that belongs to one of the two equations, such as separation in the selection equation or collinear columns in the outcome equation, says which in `params["stage"]`: `"SELECTION_EQUATION"` or `"OUTCOME_EQUATION"`.
+`solver`, `max_iter`, `tol` and `raise_on_non_convergence` of `HeckmanOptions` apply to the probit of the first step, as in [Probit](probit.md). `converged` and `n_iter` describe that probit. By default, non-convergence and [separation](../methods/logit.md#separation) raise a `ComputationError`. With `raise_on_non_convergence=False` the second step uses the last iterate and the result has `converged=False`; the second step can still fail, for example when separation makes the inverse Mills ratio collinear with the constant. See [Solvers and convergence](../methods/logit.md#solvers-and-convergence).
+
+An error raised while one of the two equations is checked or estimated, such as separation in the selection equation or collinear columns in the outcome equation, says which in the exception's `e.params["stage"]`: `"SELECTION_EQUATION"` or `"OUTCOME_EQUATION"`. Errors about an input column, such as a null in `x_select`, have no `stage` and name the column and the argument instead.
 
 ## See also
 
-[Probit](probit.md), [Tobit](tobit.md) (a censored outcome, where one equation decides both), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).
+[Probit](probit.md), [Tobit](tobit.md) (a censored outcome, where a single equation determines both whether the outcome is censored and its value), [Accepted data](../guide/accepted-data.md), [Validation and errors](../guide/validation.md), [Inference conventions](../guide/inference-conventions.md) and [Verification](../guide/verification.md).

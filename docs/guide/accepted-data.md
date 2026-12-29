@@ -36,7 +36,7 @@ A result that reads the data again after `fit()` keeps a shallow copy of your Da
 
 ## Column types by role
 
-A column is read in one of four roles, and each role accepts different dtypes. The outcome `y` of MultinomialLogit, OrderedLogit and OrderedProbit is a numeric value with an extra condition on its values, listed in its own row of the table. A dtype that is not accepted in a role raises a `ValidationError` that names the column and its dtype. Nothing is converted behind your back: in particular, a string column is never parsed as numbers, and a date column is never turned into a count of days.
+A column is read in one of four roles, and each role accepts different dtypes. The outcome `y` of MultinomialLogit, OrderedLogit and OrderedProbit and `selected` of Heckman are numeric values with an extra condition on their values, each listed in its own row of the table. A dtype that is not accepted in a role raises a `ValidationError` that names the column and its dtype. Nothing is converted behind your back: in particular, a string column is never parsed as numbers, and a date column is never turned into a count of days.
 
 | Role | Arguments | Accepted dtypes |
 |---|---|---|
@@ -76,7 +76,7 @@ Numeric values are converted to 64-bit floating point before the estimation. Flo
 
 The conversion is silent. If the exact value matters, check the range of your data before estimating.
 
-The magnitude of a numeric column is limited as well. The largest absolute value of each column used in estimation (`y`, `x`, `x_select`, weights and instruments) must be between `1e-70` and `1e70`, except that a column of zeros is not rejected here. In Heckman, only the selected rows of `y` and `x` count. Outside that range the squares that the standard errors need would overflow or underflow, so the column is rejected with `COLUMN_MAGNITUDE_OUT_OF_RANGE` instead. Change the unit of the column, for example from yen to million yen. The `new_data` of `predict()` is not limited this way.
+The magnitude of a numeric column is limited as well. The largest absolute value of each column used in estimation (`y`, `x`, `x_select`, weights and instruments) must be between `1e-70` and `1e70`, except that a column of zeros is not rejected here. In Heckman, only the selected rows of `y` and `x` count, but a column of `x` that is also in `x_select` is checked on every row. Outside that range the squares that the standard errors need would overflow or underflow, so the column is rejected with `COLUMN_MAGNITUDE_OUT_OF_RANGE` instead. Change the unit of the column, for example from yen to million yen. The `new_data` of `predict()` is not limited this way.
 
 Group identity and time period columns are compared by their text form, so only equality matters for a group identity. A time period also has an order, which comes from the values of the column rather than from the text (see the next section). Floats are accepted but must be finite: a NaN or an infinite value in a float column of any of these roles is an error, as it is for numeric values. Because the comparison is on the text form, `0.0` and `-0.0` are different groups. If such values can occur in a float key, convert the column to an integer or a string first.
 

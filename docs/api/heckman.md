@@ -18,8 +18,8 @@ Pass a `HeckmanOptions` as `options=`.
 | `cluster` | Column that defines the clusters | `None` | Only with `cov_type="cluster"`. It must have no nulls on any row |
 | `solver` | Solver of the selection probit: `"newton"`, `"bfgs"` or `"lbfgs"` | `"newton"` | See [Solvers and convergence](../methods/logit.md#solvers-and-convergence) |
 | `max_iter` | Iteration limit of the selection probit, 1 to 10,000 | `35` | |
-| `tol` | Convergence tolerance of the selection probit | `1e-6` for `"newton"`, `1e-8` for the others | The meaning depends on the solver; see the docstring |
-| `raise_on_non_convergence` | Raise an error if the selection probit does not converge | `True` | With `False` the second step uses the last iterate and the result has `converged=False` |
+| `tol` | Convergence tolerance of the selection probit | `1e-6` for `"newton"`, `1e-8` for the others | The meaning depends on the solver; see [Solvers and convergence](../methods/logit.md#solvers-and-convergence) |
+| `raise_on_non_convergence` | Raise an error if the selection probit does not converge | `True` | With `False` the second step uses the last iterate and the result has `converged=False` (the second step can still fail, for example when the selection equation is separated) |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 
 The fields of the results are listed by purpose at the top of the results class below.

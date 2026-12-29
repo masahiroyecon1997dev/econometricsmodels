@@ -16,7 +16,7 @@ use pyo3::prelude::*;
 ///
 /// - Estimator: `estimator`.
 /// - Standard errors: `cov_type`; with `"cluster"` also `cluster`.
-/// - First-stage probit optimizer: `solver`, `max_iter`, `tol`, `raise_on_non_convergence`.
+/// - Selection probit optimizer: `solver`, `max_iter`, `tol`, `raise_on_non_convergence`.
 /// - Confidence intervals: `confidence_level`.
 /// - Model: `include_intercept`.
 #[pyclass(from_py_object, module = "econometricsmodels._lib")]
@@ -46,24 +46,24 @@ pub struct HeckmanOptions {
     #[pyo3(get)]
     pub cluster: Option<String>,
 
-    /// Optimization solver of the first-stage probit: one of "newton" (default),
+    /// Optimization solver of the selection probit: one of "newton" (default),
     /// "bfgs", "lbfgs". Case-insensitive.
     #[pyo3(get)]
     pub solver: String,
 
-    /// Maximum number of iterations of the first-stage probit, an integer from 1 to
+    /// Maximum number of iterations of the selection probit, an integer from 1 to
     /// 10,000 (anything else raises `ValidationError`).
     #[pyo3(get)]
     pub max_iter: i64,
 
-    /// Convergence tolerance of the first-stage probit, interpreted as in
+    /// Convergence tolerance of the selection probit, interpreted as in
     /// `ProbitOptions.tol`: the default depends on `solver` (`1e-6` for `"newton"`,
     /// `1e-8` for `"bfgs"` and `"lbfgs"`) and is resolved once, when the options
     /// object is created.
     #[pyo3(get)]
     pub tol: f64,
 
-    /// If true (default), raise `ComputationError` when the first-stage probit
+    /// If true (default), raise `ComputationError` when the selection probit
     /// fails to converge. If false, continue with its final iterate and return a
     /// result with `converged=False`.
     #[pyo3(get)]

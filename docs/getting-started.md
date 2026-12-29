@@ -67,7 +67,11 @@ for row in result.params_table():
     print(row["param_name"], row["param"], row["std_error"], row["p_value"])
 ```
 
-Every method's results share these fields (except where the table says otherwise), so code that reads one result type works with the others (MultinomialLogit has one set of coefficients per category, so its `params`, `std_errors`, `test_stats`, `p_values` and `conf_int` are nested by category, then by coefficient name, and `cov_params` by category and name on both axes; Heckman has two equations, so they are nested by equation instead of by category, and its `param_names` lists the names by equation):
+Every method's results share these fields (except where the table says otherwise), so code that reads one result type works with the others. Two methods nest the coefficient-level fields (`params`, `std_errors`, `test_stats`, `p_values`, `conf_int`, and `cov_params` on both axes):
+
+- MultinomialLogit, which has one set of coefficients per category: by category, then by coefficient name.
+- Heckman, which has two equations: by equation, then by coefficient name. Its `param_names` also lists the names by equation.
+
 
 | Field | Content |
 |---|---|
@@ -76,8 +80,8 @@ Every method's results share these fields (except where the table says otherwise
 | `cov_params` | Covariance matrix of the coefficients under `cov_type`: a `dict` of `dict`s keyed by coefficient name on both axes (Tobit also has `"sigma"` as the last row and column; OrderedLogit and OrderedProbit have their cutpoints after the coefficients) |
 | `param_names` | The coefficient names, in order (`"const"` first when there is an intercept; Tobit ends with `"sigma"`, and OrderedLogit and OrderedProbit end with their cutpoints) |
 | `stat_dist`, `stat_df` | The distribution behind `test_stats` and `p_values` (`"t"` or `"normal"`) and its degrees of freedom (`None` for the normal distribution) |
-| `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom |
-| `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV and FEIV; `None` in Heckman, whose two-step estimator has no likelihood, as is its `df_resid`) |
+| `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom (`df_resid` is `None` in Heckman) |
+| `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV and FEIV; `None` in Heckman, whose two-step estimator has no likelihood) |
 
 The remaining fields depend on the method (for example `r_squared` for OLS, `lr_statistic` for Logit, `hausman_statistic` for RE). They are grouped by purpose at the top of each results class on the method's *Options and results* page.
 
@@ -108,6 +112,7 @@ Methods with extra inputs add arguments:
 
 - `IV` takes `x_exog`, `x_endog` and `instruments` in place of `x`.
 - `WLS` takes `weight`.
+- `Heckman` takes `selected`, the selection indicator, and `x_select`, the explanatory variables of the selection equation, in addition to `x`.
 - The panel models `FE`, `FEIV` and `RE` take `effects`, a list of columns: the entity first, then the time period (`FE` and `FEIV` accept up to five, `RE` up to two). `FEIV` takes `x_exog`, `x_endog` and `instruments` as well.
 
 Columns that define the model are arguments; everything optional, including optional columns such as `cluster`, goes in the options object. [Arguments and options](guide/api-conventions.md) gives the rule and lists the arguments of every model.

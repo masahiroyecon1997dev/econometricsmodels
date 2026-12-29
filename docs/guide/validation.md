@@ -88,7 +88,7 @@ A wrong argument *type* raises the built-in `TypeError`, following the Python co
 
 Where the data or the options cannot be used as given, the package stops with an error rather than quietly fixing the problem. It never changes the estimation sample or the model on its own:
 
-- **Missing values are never dropped.** A null, a NaN or an infinite value in any column used by the model raises an error. There is no listwise deletion. The one place where nulls are expected is [Heckman](#method-specific), where the outcome of a row that is not selected does not exist. An empty or whitespace-only label in a group or time column (`effects`, `cluster`, `dk_time`) is rejected too, so that missing labels written as `""` are not pooled into one group.
+- **Missing values are never dropped.** A null, a NaN or an infinite value in any column used by the model raises an error. There is no listwise deletion. The one place where nulls are expected is Heckman, where the outcome of a row that is not selected does not exist (see Heckman under [Method-specific](#method-specific)). An empty or whitespace-only label in a group or time column (`effects`, `cluster`, `dk_time`) is rejected too, so that missing labels written as `""` are not pooled into one group.
 - **Collinear columns are never removed.** A perfectly collinear design raises an error instead of estimating on a reduced set of regressors. The one exception is RE's internal regressions that only estimate variance components or run the Hausman test (the between regression and the Hausman auxiliary regression), which drop aliased columns like R `lm` so that a correlated-random-effects specification (a regressor together with its entity mean) can be estimated; the final regression keeps every column. A column counts as aliased when its residual after regressing on the earlier columns is below `1e-7` of its size. That is a separate test from the condition-number limit in [Near-singular matrices](#when-computationerror-is-raised): a design with two almost identical time-varying slopes (a relative difference of about `4e-8` to `3e-7`, measured after the quasi-demeaning; a smaller one is stopped by the condition-number limit) is accepted, but the Hausman regression drops one of them, so `hausman_df` is smaller than the number of time-varying regressors and the variance components are estimated without it.
 - **Small groups are never discarded.** FE, FEIV and RE reject a group (a level of a column of `effects`) with a single observation with a `ValidationError` instead of dropping it.
 - **Options that would have no effect are rejected.** For example, passing `cluster` while `cov_type` is not `"cluster"` raises an error instead of being ignored.
@@ -97,7 +97,7 @@ Where the data or the options cannot be used as given, the package stops with an
 
 Dropping the rows with missing values is a modeling decision, not a technicality. If the values are missing for a reason related to the outcome or to the regressors, the remaining rows are a selected sample, and the estimates describe that selected sample rather than the population you care about (sample selection bias). When rows disappear silently, the number of observations changes without anyone choosing it, and the person running the analysis may not notice, especially in scripts and applications where nobody looks at the intermediate data.
 
-Making the error explicit puts the decision where it belongs. You decide whether to drop the rows, impute the values, or model the missingness, and your code records the choice. With polars this is a few lines:
+Making the error explicit puts the decision where it belongs. You decide whether to drop the rows, impute the values, or model the missingness (for an outcome that is missing because of selection, see [Heckman](../usage/heckman.md)), and your code records the choice. With polars this is a few lines:
 
 ```python
 import polars as pl
@@ -133,12 +133,10 @@ A call is checked in a fixed order, the same for every method, and the **first**
 2. **Option values.** An unknown string for `estimator`, `cov_type`, `gmm_type`, `gmm_weight_type`, `solver`, `variance_method`, `hac_kernel` or `dk_kernel`, checked in this order (a method without the option skips it). An unknown value is reported even if the option would not be used, for example `gmm_type="bogus"` with `estimator="2sls"`.
 3. **Option combinations.** An option that would have no effect with the chosen `cov_type`, estimator or columns (for example `cluster` with `cov_type="classical"`, or `null_model=True` in RE with a non-empty `x`), and then a required option that is missing (for example `hac_time` with `cov_type="hac"`, `dk_time` with `cov_type="dk"`, or `cluster` with `cov_type="cluster"`). In IV and FEIV the options that `cov_type` requires come before the ones that `gmm_weight_type` requires. The last checks of this step reject a finite non-integer `hac_bandwidth` (OLS, WLS and IV) or `dk_bandwidth` (FE, FEIV and RE) with `"bartlett"` (also when the kernel option is omitted) or `"parzen"` (NaN and infinity are reported as out of range in step 8), and then, in IV and FEIV with `windmeijer=True`, a `cov_type` that does not match the weight matrix.
 4. **The number of columns in `effects`** (FE, FEIV and RE). An empty list, more than five columns in FE or FEIV, or more than two in RE. This comes before the checks of an empty `x` or an empty role in step 5.
-5. **Roles.** In this order: an empty `x` (allowed in RE with `null_model=True`); in IV and FEIV, which take no `x`, an empty `x_endog` and then an empty `instruments` (`x_exog` may be empty); the same column used in two roles (`y`, `weight` in WLS and IV, `effects` and `x`; in IV and FEIV, `x_exog`, `x_endog` and `instruments` take the place of `x`); a column named twice in `x` (in IV and FEIV, in any of `x_exog`, `x_endog` and `instruments`); a column named twice in `effects`; and, for `dk_time`, the roles it may not share. Then, when an intercept is added, `"const"` in `x` (in IV, in any of `x_exog`, `x_endog` and `instruments`).
-6. **The `y`, `x` and other model columns.** A column that does not exist, has an unsupported dtype, contains missing values, or has a largest absolute value outside the supported range (`COLUMN_MAGNITUDE_OUT_OF_RANGE`). The order is `y`, then `x` (in IV and FEIV, `x_exog`, `x_endog` and `instruments`), then `effects`.
+5. **Roles.** In this order: an empty `x` (allowed in RE with `null_model=True`); in IV and FEIV, which take no `x`, an empty `x_endog` and then an empty `instruments` (`x_exog` may be empty); the same column used in two roles (`y`, `weight` in WLS and IV, `effects` and `x`; in IV and FEIV, `x_exog`, `x_endog` and `instruments` take the place of `x`); a column named twice in `x` (in IV and FEIV, in any of `x_exog`, `x_endog` and `instruments`); a column named twice in `effects`; and, for `dk_time`, the roles it may not share. Then, when an intercept is added, `"const"` in `x` (in IV, in any of `x_exog`, `x_endog` and `instruments`). Heckman checks an empty `x` and then an empty `x_select`; `y` against `x`, `x_select` and `selected`; `selected` against `x` and `x_select`; a column named twice in `x` or in `x_select`; and then `"const"` in either.
+6. **The `y`, `x` and other model columns.** A column that does not exist, has an unsupported dtype, contains missing values, or has a largest absolute value outside the supported range (`COLUMN_MAGNITUDE_OUT_OF_RANGE`). The order is `y`, then `x` (in IV and FEIV, `x_exog`, `x_endog` and `instruments`), then `effects`. Heckman reads `y`, then `x`, then `selected`, then checks the rows of `y` and of `x` against `selected`, and then reads `x_select`.
 7. **The columns named by options.** `cluster`, `hac_time` and `dk_time`, with the same checks as in step 6.
 8. **The estimation itself.** Checks of the settings that do not look at the data come first, then the checks that need the sizes of the problem. The order is: `confidence_level`; `max_iter` and then `tol` (in FE, FEIV and RE, the settings of the alternating projections; in IV and FEIV with `estimator="gmm"` and `gmm_type="iterated"`, `gmm_max_iter` and then `gmm_tol` come after them; in IV with `estimator="liml"` or `"kclass"`, `fuller_alpha` and `kappa` come after `confidence_level`); the values of `y` and the censoring bounds (Logit, Probit, Tobit, MultinomialLogit, OrderedLogit and OrderedProbit; in MultinomialLogit followed by `base_category`, in OrderedLogit and OrderedProbit by a column of `x` named like a cutpoint), and in Heckman the exclusion restriction and then the values of `selected`; the number of observations or degrees of freedom; the number of clusters or periods; a constant `y`; and singular matrices. The checks that read the data, such as singleton groups or a column with the same value in every row, keep their own order among the later checks, but never come before a setting. In FE and FEIV, a column with the same value in every row, including a constant `y`, is therefore reported before the degrees of freedom and before the number of clusters or periods. In RE this applies to a constant `y`; a constant column of `x` is treated as a regressor that does not vary over time, and is reported later as a singular matrix. In these models the range of `dk_bandwidth` is checked together with the number of periods. The range of `hac_bandwidth` is checked when the covariance matrix or the GMM weight matrix is computed, so a constant `y` or a singular design matrix is reported first.
-
-In Heckman, step 6 reads `y`, then `x`, then `selected`, then checks the rows of `y` and of `x` against `selected`, and then reads `x_select`.
 
 Steps 2 to 5 look only at the arguments and options, never at the data. So a typo in `cov_type` is reported even if a column name is also wrong, and an option that the chosen `cov_type` ignores is reported before a column it names is looked up. `ComputationError` can only come from step 8. For example, `confidence_level=2.0` together with too few rows reports `CONFIDENCE_LEVEL_OUT_OF_RANGE` in every method, not the sample size error.
 
@@ -172,7 +170,7 @@ Each bullet is a situation that raises a `ValidationError`.
 
 **Extreme scales**
 
-- A numeric column used in estimation (`y`, `x`, a weight, an instrument, or the `variables` of a post-estimation test) whose largest absolute value is below `1e-70` or above `1e70` (`COLUMN_MAGNITUDE_OUT_OF_RANGE`; the error gives the value and the limits). An all-zero column is not rejected here. Squares of such values overflow or underflow in double precision, which would otherwise give wrong standard errors without an error. The bound is the same for every column because the variance of a coefficient depends on the ratio of the scales of `y` and `x`. Change the unit of the column. The `new_data` of `predict()` is not checked.
+- A numeric column used in estimation (`y`, `x`, `x_select`, a weight, an instrument, or the `variables` of a post-estimation test) whose largest absolute value is below `1e-70` or above `1e70` (`COLUMN_MAGNITUDE_OUT_OF_RANGE`; the error gives the value and the limits). An all-zero column is not rejected here. Squares of such values overflow or underflow in double precision, which would otherwise give wrong standard errors without an error. The bound is the same for every column because the variance of a coefficient depends on the ratio of the scales of `y` and `x`. Change the unit of the column. The `new_data` of `predict()` is not checked.
 
 **Sample size**
 
@@ -253,19 +251,6 @@ These are in addition to the situations above.
 - Every regressor is constant.
 - Too few observations for the auxiliary regression, which has far more columns than the model (all squares and products of the regressors).
 
-**Heckman**
-
-- A value of `selected` is neither 0 nor 1 (`OUTCOME_NOT_BINARY`), or `selected` has the same value in every row (`SELECTION_INDICATOR_CONSTANT`).
-- Every column of `x_select` is also in `x` (`EXCLUSION_RESTRICTION_MISSING`).
-- `y` is null on a selected row (`COLUMN_NULL_ON_SELECTED_ROWS`) or not null on a row that is not selected (`COLUMN_NOT_NULL_ON_UNSELECTED_ROWS`; `NaN` is not null).
-- A column of `x` is null on a selected row (`COLUMN_NULL_ON_SELECTED_ROWS`). On the other rows it may be null, unless it is also in `x_select`.
-- `selected`, `x_select` or `cluster` has a null on any row.
-- A column of `x` or `x_select` has a NaN or infinite value on any row, selected or not.
-- `x` or `x_select` is empty, or names a column twice; `y` is also in `x`, `x_select` or `selected`; or `selected` is also in `x` or `x_select`. A column may be in both `x` and `x_select`.
-- With an intercept, `y` has the same value on every selected row (`OUTCOME_CONSTANT`, with `stage` `OUTCOME_EQUATION`).
-- There are not more selected rows than the coefficients of the outcome equation plus one, for the inverse Mills ratio (`INSUFFICIENT_OBSERVATIONS`, with `stage` `OUTCOME_EQUATION`).
-- With `cov_type="hc1"` or `"cluster"`, there are not more rows than parameters of both equations. With `"cluster"`, there are fewer than two clusters or not more clusters than slope coefficients of the outcome equation.
-
 **Logit, Probit**
 
 - `y` is not coded exactly 0 or 1.
@@ -280,6 +265,21 @@ These are in addition to the situations above.
 - There are not more observations than coefficients in `x` (including the intercept): `n <= k` (`INSUFFICIENT_OBSERVATIONS`), because the design is then square and `sigma` can shrink to zero without bound. With `cov_type="hc1"`, `"opg"` or `"cluster"` the count includes `sigma`: `n <= k + 1`, because the small-sample factor and the inverse of the score outer product are then undefined. With `n = k + 1` and another `cov_type`, the count alone does not decide whether the likelihood is bounded: it depends on the uncensored observations. If some coefficients fit every uncensored observation exactly and the censored observations agree with that fit, `fit()` raises `LIKELIHOOD_UNBOUNDED` before the optimizer runs (with `raise_on_non_convergence=False` it continues and returns `converged=False`).
 - `x` contains a column named `"sigma"`.
 - A censoring bound is NaN or infinite (`CENSORING_BOUND_NOT_FINITE`); use `None` for a side that is not censored.
+
+**Heckman**
+
+- A value of `selected` is neither 0 nor 1 (`OUTCOME_NOT_BINARY`), or `selected` has the same value in every row (`SELECTION_INDICATOR_CONSTANT`).
+- Every column of `x_select` is also in `x` (`EXCLUSION_RESTRICTION_MISSING`).
+- `y` is null on a selected row (`COLUMN_NULL_ON_SELECTED_ROWS`) or not null on a row that is not selected (`COLUMN_NOT_NULL_ON_UNSELECTED_ROWS`; `NaN` is not null).
+- A column of `x` is null on a selected row (`COLUMN_NULL_ON_SELECTED_ROWS`). On the other rows it may be null, unless it is also in `x_select`.
+- `selected`, `x_select` or `cluster` has a null on any row.
+- A column of `x` or `x_select` has a NaN or infinite value on any row, selected or not.
+- `x` or `x_select` is empty, or names a column twice; `y` is also in `x`, `x_select` or `selected`; or `selected` is also in `x` or `x_select`. A column may be in both `x` and `x_select`.
+- With an intercept, `y` has the same value on every selected row (`OUTCOME_CONSTANT`, with `stage` `OUTCOME_EQUATION`).
+- There are not more selected rows than the coefficients of the outcome equation plus one, for the inverse Mills ratio (`INSUFFICIENT_OBSERVATIONS`, with `stage` `OUTCOME_EQUATION`).
+- With `cov_type="hc1"` or `"cluster"`, there are not more rows than parameters of both equations. With `"cluster"`, there are fewer than two clusters or not more clusters than slope coefficients of the outcome equation.
+- There are not more rows than coefficients of the selection equation (`INSUFFICIENT_OBSERVATIONS`, with `stage` `SELECTION_EQUATION`). Unlike the other sample size checks, this one comes after the check for a constant `y`.
+- `max_iter` is not an integer from 1 to 10,000, or `tol` is not a positive finite number.
 
 **MultinomialLogit**
 
@@ -420,7 +420,7 @@ OLS, WLS, IV, FE, RE, FEIV (2SLS and GMM), Tobit and the outcome equation of Hec
 - **Within the limit.** The overall F or Wald statistic is computed in orthogonal coordinates, so it works with the covariances of every method even for highly correlated slopes. It can still stop when the covariance of the moment conditions or of the clusters is itself singular (for example, when the residuals are concentrated in fewer clusters than there are slopes, so that the cluster scores are linearly dependent).
 - **Far beyond the limit.** A design with a condition number above about `1e12`, where double precision leaves no significant digits in the coefficients, is treated as perfectly collinear and reported as `DESIGN_MATRIX_SINGULAR`, with the columns. This includes exactly collinear designs such as the dummy-variable trap or a duplicated column, whose condition number is about `1e14` to `1e16`. The rank check that reports `DESIGN_MATRIX_SINGULAR` uses the same scaled columns, so it does not depend on the unit of a column either.
 - **Tobit** fits in the orthogonal coordinates of the standardized design matrix, so it accepts the same range as the linear methods, whatever `cov_type` is used.
-- **Logit, Probit, MultinomialLogit, OrderedLogit and OrderedProbit** also report an exactly collinear design as `DESIGN_MATRIX_SINGULAR`, but they have no condition-number check: a nearly collinear design is rejected when the Hessian is singular (`matrix` is `HESSIAN`).
+- **Logit, Probit, MultinomialLogit, OrderedLogit, OrderedProbit and the selection equation of Heckman** also report an exactly collinear design as `DESIGN_MATRIX_SINGULAR`, but they have no condition-number check: a nearly collinear design is rejected when the Hessian is singular (`matrix` is `HESSIAN`).
 - **GMM estimators.** The matrices checked are the weighted matrix of the moment conditions with its columns scaled (`GMM_BREAD`) and the matrix of the instruments (`GMM_WEIGHT`).
 - **LIML (including Fuller's modification).** `matrix` is `K_CLASS_MOMENT` when `y` and the `x_endog` columns, after each is regressed on `x_exog`, leave numerically collinear residuals, as when the structural equation fits almost perfectly, although 2SLS can still be computed. A structural equation that fits exactly up to rounding is reported as `PERFECT_FIT`, as for the other estimators.
 - **Cluster weight of GMM.** With `gmm_weight_type="cluster"` the matrix of cluster scores has a condition number of its own, and with few clusters it can exceed the limit before the design does (`GMM_WEIGHT`).
@@ -460,7 +460,7 @@ The residual sum of squares is at most `k · ε` times the total sum of squares 
 
 How the cause is reported can depend on the estimator and on the solver. For instance, separated data in a binary-choice model may surface as detected separation, as non-convergence or as a singular Hessian, because the optimizer can fail before the separation check runs.
 
-For Logit, Probit, Tobit, MultinomialLogit, OrderedLogit, OrderedProbit, Heckman and IV (GMM), `raise_on_non_convergence=False` returns the result of the last iteration with `converged=False` instead of raising when the optimizer does not converge. Other failures, such as a singular Hessian, are still raised, so inspect `converged` before using a result obtained this way. Detected separation is treated like non-convergence: with `raise_on_non_convergence=False` the result is returned with `converged=False`.
+For Logit, Probit, Tobit, MultinomialLogit, OrderedLogit, OrderedProbit, Heckman and IV (GMM), `raise_on_non_convergence=False` returns the result of the last iteration with `converged=False` instead of raising when the optimizer does not converge. Other failures, such as a singular Hessian, are still raised, so inspect `converged` before using a result obtained this way. Detected separation is treated like non-convergence: with `raise_on_non_convergence=False` the result is returned with `converged=False`. In Heckman the second step must still be computable from the last iterate of the selection probit: when the selection equation is separated, the inverse Mills ratio can become collinear with the constant or with `x`, and `fit()` then raises an error with `stage` `OUTCOME_EQUATION` even with `raise_on_non_convergence=False`.
 
 ## What is not checked
 
@@ -468,6 +468,7 @@ The absence of an error says nothing about the following. They are your responsi
 
 - **Model specification.** Functional form, omitted variables, and the choice of regressors are not assessed.
 - **Heteroskedasticity, autocorrelation and clustering structure.** The package computes the standard errors you ask for through `cov_type`. It does not test which one is appropriate.
+- **Exclusion restriction.** In Heckman only the column names are compared. Whether the extra column affects selection, and has no effect of its own on the outcome, is not checked.
 - **Endogeneity.** For OLS, FE and RE nothing tests whether regressors are correlated with the error term. The Hausman test for RE and the Wu-Hausman test for IV and FEIV are reported as statistics, not used to stop the estimation (both estimators report the Wu-Hausman test, which follows `cov_type`; `c_stat(variables=...)` tests exogeneity with the GMM weight).
 - **Instrument validity and strength.** In IV and FEIV only the order condition (at least as many instruments as endogenous regressors) is checked up front. The rank condition is not, so irrelevant instruments may surface later as a singular first stage (IV and FEIV). The weak-instrument F statistic (IV and FEIV) is reported without a verdict, and the overidentification test is `None` when the model is just identified.
 - **Stationarity, outliers and influential observations.**

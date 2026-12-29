@@ -19,7 +19,7 @@ In the last three columns, "none" means that the normal distribution is used, so
 | FEIV, `estimator="gmm"` | normal | chi-squared (`wald_dist="chi2"`) | none | none | none |
 | Logit, Probit | normal | likelihood-ratio chi-squared (`lr_statistic`, `lr_df`) | none | none | not available |
 | Tobit | normal | Wald chi-squared (`wald_dist="chi2"`, `wald_df`) | none | none | not available |
-| Heckman, `estimator="two_step"` | normal (also the test of no selection bias) | Wald chi-squared of the slopes of the outcome equation (`wald_dist="chi2"`, `wald_df`) | none | none | not available |
+| [Heckman](../methods/heckman.md), `estimator="two_step"` | normal (also the test of no selection bias) | Wald chi-squared of the slopes of the outcome equation (`wald_dist="chi2"`, `wald_df`) | none | none | not available |
 | MultinomialLogit | normal | likelihood-ratio chi-squared (`lr_statistic`, `lr_df`) | none | none | not available |
 | OrderedLogit, OrderedProbit | normal (coefficients and cutpoints) | likelihood-ratio chi-squared (`lr_statistic`, `lr_df`) | none | none | not available |
 

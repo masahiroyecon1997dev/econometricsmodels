@@ -37,7 +37,7 @@ The `TypeError` raised for a value of the wrong type is described in [Argument t
 | [`Probit`](../usage/probit.md) | `y`, `x` | `cluster` |
 | [`Tobit`](../usage/tobit.md) | `y`, `x` | `cluster` |
 | [`MultinomialLogit`](../usage/multinomial_logit.md) | `y`, `x` | `cluster` |
-| `Heckman` | `y`, `x`, `selected`, `x_select` | `cluster` |
+| [`Heckman`](../usage/heckman.md) | `y`, `x`, `selected`, `x_select` | `cluster` |
 | [`OrderedLogit`](../usage/ordered_logit.md) | `y`, `x` | `cluster` |
 | [`OrderedProbit`](../usage/ordered_probit.md) | `y`, `x` | `cluster` |
 | [`IV`](../usage/iv.md) | `y`, `x_exog`, `x_endog`, `instruments` | `cluster`, `hac_time` |

@@ -119,7 +119,7 @@ A pickle contains everything the result needs. For the results whose methods rea
 | Results | Keeps the DataFrame | Reads it in |
 |---|---|---|
 | `OLSResults`, `WLSResults` | yes | `augment()` and the diagnostic tests |
-| `LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults` | yes | `augment()`; the design matrix is also rebuilt from it when the pickle is restored |
+| `LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults`, `HeckmanResults` | yes | `augment()`; the design matrix is also rebuilt from it when the pickle is restored |
 | `IVResults` (also holds the first-stage results and the options) | yes | `augment()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
 | `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`, `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()`, which estimate the model again (with either estimator) |
 | `FEResults`, `REResults` | yes | `augment()` |
@@ -127,7 +127,7 @@ A pickle contains everything the result needs. For the results whose methods rea
 
 Keeping the data is what lets a restored result call these methods.
 
-The consequence is size: **for the results that keep the data, a pickle is at least as large as the DataFrame you fitted on.** For a DataFrame of three float columns with 100,000 rows (about 2.4 MB), the pickle of a `LogitResults` is about 2.4 MB (the DataFrame plus the coefficients), and that of an `OLSResults` about 4.0 MB, because it also holds the residuals and fitted values (two values per row). Logit, Probit, Tobit, MultinomialLogit, OrderedLogit and OrderedProbit do not store their design matrix: it is rebuilt from the DataFrame when the pickle is restored, with the same column extraction as `fit()`, so restoring costs about as much as reading the columns again. `FEResults` and `REResults` keep the DataFrame too, so their pickles are also at least as large as it. The time to pickle grows in proportion to the size.
+The consequence is size: **for the results that keep the data, a pickle is at least as large as the DataFrame you fitted on.** For a DataFrame of three float columns with 100,000 rows (about 2.4 MB), the pickle of a `LogitResults` is about 2.4 MB (the DataFrame plus the coefficients), and that of an `OLSResults` about 4.0 MB, because it also holds the residuals and fitted values (two values per row). Logit, Probit, Tobit, MultinomialLogit, OrderedLogit, OrderedProbit and Heckman do not store their design matrices: they are rebuilt from the DataFrame when the pickle is restored, with the same column extraction as `fit()`, so restoring costs about as much as reading the columns again. `FEResults` and `REResults` keep the DataFrame too, so their pickles are also at least as large as it. The time to pickle grows in proportion to the size.
 
 When only the numbers are needed, take them out of the result before sending it, instead of sending the result:
 
@@ -142,7 +142,7 @@ summary = {
 print(len(pickle.dumps(summary)) < len(pickle.dumps(result)))  # True
 ```
 
-`params_table()` is a list of plain dictionaries, and `params`, `std_errors`, `conf_int` and the other coefficient fields are plain dictionaries keyed by the column name (in MultinomialLogit, nested by category and then by name), so they pickle (and convert to JSON) without this package.
+`params_table()` is a list of plain dictionaries, and `params`, `std_errors`, `conf_int` and the other coefficient fields are plain dictionaries keyed by the column name (in MultinomialLogit, nested by category and then by name; in Heckman, by equation and then by name), so they pickle (and convert to JSON) without this package.
 
 Some results cost a little more than others:
 

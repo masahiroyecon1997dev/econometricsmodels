@@ -2,6 +2,7 @@
 
 use crate::linear::common::predict_out_of_sample;
 use crate::shared::errors::guard;
+use engine::shared::cov_rank::CovRankBound;
 use pyo3::prelude::*;
 
 use crate::linear::diagnostics::{
@@ -26,6 +27,9 @@ use crate::linear::diagnostics::{
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
 pub struct OLSResult {
+    /// `cov_params`のランクの上限がパラメータ数を下回るときの上限（`repr`と
+    /// `cov_params_rank_deficient`が読む）。
+    pub(crate) cov_rank_bound: Option<CovRankBound>,
     #[pyo3(get)]
     pub params: Vec<f64>,
     #[pyo3(get)]
@@ -142,6 +146,7 @@ pub struct OLSResult {
 }
 
 crate::shared::pickle::impl_pickle_state!(OLSResult {
+    cov_rank_bound,
     params,
     std_errors,
     cov_params,
@@ -184,6 +189,7 @@ impl OLSResult {
     /// フィールドは分割代入で網羅するので、足し忘れはコンパイルエラーになる。
     pub(crate) fn clone_ref(&self, py: Python<'_>) -> Self {
         let Self {
+            cov_rank_bound,
             params,
             std_errors,
             cov_params,
@@ -219,6 +225,7 @@ impl OLSResult {
             source_data,
         } = self;
         Self {
+            cov_rank_bound: *cov_rank_bound,
             params: params.clone(),
             std_errors: std_errors.clone(),
             cov_params: cov_params.clone(),
@@ -323,6 +330,20 @@ impl DiagnosticModel for OLSResult {
 
 #[pymethods]
 impl OLSResult {
+    /// `True` if `cov_params` is rank-deficient because `cov_type` sums the scores over too
+    /// few clusters or periods for the number of parameters. `False` does not guarantee that
+    /// `cov_params` has full rank.
+    #[getter]
+    fn cov_params_rank_deficient(&self) -> bool {
+        self.cov_rank_bound.is_some()
+    }
+
+    /// `(rank bound, clusters or periods)` if `cov_params_rank_deficient`, for `repr`.
+    #[getter(_cov_rank_bound)]
+    fn rank_bound_and_groups(&self) -> Option<(usize, usize)> {
+        self.cov_rank_bound.map(|b| (b.bound, b.n_groups))
+    }
+
     /// Residuals as a `polars.Series` named `residuals`, in observation order.
     #[getter]
     fn residuals(&self) -> pyo3_polars::PySeries {

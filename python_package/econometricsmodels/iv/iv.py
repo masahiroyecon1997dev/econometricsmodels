@@ -176,7 +176,8 @@ class IVResults:
 
     - Coefficients: `params`, `std_errors`, `test_stats`, `p_values`,
       `conf_int`; the names in order: `param_names`.
-    - Covariance of the coefficients: `cov_params`.
+    - Covariance of the coefficients: `cov_params`,
+      `cov_params_rank_deficient`.
     - Which distribution the tests use: `stat_dist` (`"normal"` for
       GMM, `"t"` otherwise), `stat_df`.
     - Overall Wald test: `wald_statistic`, `wald_p_value`,
@@ -253,6 +254,24 @@ class IVResults:
         than with `==`.
         """
         return cov_params_by_param(self._raw.param_names, self._raw.cov_params)
+
+    @property
+    def cov_params_rank_deficient(self) -> bool:
+        """Whether `cov_params` is rank-deficient because of too few clusters.
+
+        `True` with `cov_type="cluster"` when the upper bound on the rank of
+        `cov_params` is below the number of coefficients `p`. With `G` clusters
+        the bound is `G - 1`, except that it is `G` for `estimator="liml"` or
+        `"kclass"` with a kappa other than 1 and for an over-identified GMM
+        with `gmm_type="cue"`. `repr()` adds a line that states the bound.
+        `fit()` does not require more clusters than slope coefficients for the
+        first stages, which have their own flag (`first_stage()`).
+
+        `False` does not guarantee full rank: a dummy that is non-zero in
+        one cluster only, for example, also loses rank. Standard errors are
+        unreliable with few clusters even when this is `False`.
+        """
+        return self._raw.cov_params_rank_deficient
 
     @property
     def test_stats(self) -> dict[str, float]:

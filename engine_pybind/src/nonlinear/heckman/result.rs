@@ -5,6 +5,7 @@
 
 use engine::nonlinear::heckman::{HeckmanFitted, HeckmanTarget};
 use engine::nonlinear::probit::ProbitInput;
+use engine::shared::cov_rank::CovRankBound;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
@@ -35,6 +36,12 @@ use crate::shared::option_values::parse_choice;
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
 pub struct HeckmanResult {
+    /// Number of clusters `G` (`None` unless `cov_type="cluster"`).
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// `cov_params`のランクの上限がパラメータ数を下回るときの上限（`repr`と
+    /// `cov_params_rank_deficient`が読む）。
+    pub(crate) cov_rank_bound: Option<CovRankBound>,
     #[pyo3(get)]
     pub params: Vec<f64>,
     #[pyo3(get)]
@@ -216,6 +223,8 @@ impl crate::shared::pickle::PickleFieldFromSource for HeckmanFitted {
 }
 
 crate::shared::pickle::impl_pickle_state!(HeckmanResult {
+    n_clusters,
+    cov_rank_bound,
     params,
     std_errors,
     cov_params,
@@ -299,6 +308,20 @@ impl HeckmanResult {
 
 #[pymethods]
 impl HeckmanResult {
+    /// `True` if `cov_params` is rank-deficient because `cov_type` sums the scores over too
+    /// few clusters or periods for the number of parameters. `False` does not guarantee that
+    /// `cov_params` has full rank.
+    #[getter]
+    fn cov_params_rank_deficient(&self) -> bool {
+        self.cov_rank_bound.is_some()
+    }
+
+    /// `(rank bound, clusters or periods)` if `cov_params_rank_deficient`, for `repr`.
+    #[getter(_cov_rank_bound)]
+    fn rank_bound_and_groups(&self) -> Option<(usize, usize)> {
+        self.cov_rank_bound.map(|b| (b.bound, b.n_groups))
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }

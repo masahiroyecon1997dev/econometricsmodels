@@ -66,6 +66,7 @@ use crate::panel::common::{DummyLeverageCache, PanelError};
 use crate::panel::fe::{
     AbsorbedEffects, FeAbsorption, FeCovType, FeEffects, FeEstimator, FixedEffects,
 };
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::effective_f::EffectiveF;
 use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::KleibergenPaap;
@@ -399,6 +400,20 @@ impl FeGmmEstimator {
     /// 標準誤差 (k, 1)。
     pub fn std_errors(&self) -> &Mat<f64> {
         &self.std_errors
+    }
+
+    /// クラスターロバスト・Driscoll-Kraayの`cov_params`のランクの上限がパラメータ数を下回る
+    /// ときの上限。過剰識別のCUEは、目的関数の一次条件が重みの微分を含むので、スコアの総和が
+    /// 0にならない（構造式は`G > q = p`・`T > q`が必須なので、この区別は結果に出ない）。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        let overidentified = self.input.k_instruments() > self.input.k_endog();
+        let scores_sum_to_zero =
+            !(overidentified && matches!(self.gmm_type, FeGmmType::Cue { .. }));
+        CovRankBound::below_params(
+            self.cov_type.score_groups()?,
+            self.cov_params.nrows(),
+            scores_sum_to_zero,
+        )
     }
 
     /// 係数の分散共分散行列 (k, k)。

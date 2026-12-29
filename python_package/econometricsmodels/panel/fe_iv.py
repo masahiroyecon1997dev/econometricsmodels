@@ -260,7 +260,8 @@ class FEIVResults:
     - Coefficients (no intercept): `params`, `std_errors`,
       `test_stats`, `p_values`, `conf_int`; the names in order:
       `param_names`.
-    - Covariance of the coefficients: `cov_params`.
+    - Covariance of the coefficients: `cov_params`,
+      `cov_params_rank_deficient`.
     - Which distribution the tests use: `stat_dist`, `stat_df`.
     - Overall Wald test: `wald_statistic`, `wald_p_value`,
       `wald_dist`, `wald_df_num`, `wald_df_denom`.
@@ -343,6 +344,21 @@ class FEIVResults:
         than with `==`.
         """
         return cov_params_by_param(self._raw.param_names, self._raw.cov_params)
+
+    @property
+    def cov_params_rank_deficient(self) -> bool:
+        """Whether too few clusters or periods make `cov_params` singular.
+
+        `FEIV.fit()` requires more clusters (`cov_type="cluster"`) and
+        periods (`cov_type="dk"`) than coefficients, so this is `False` for
+        the structural equation. It does not require that for the first
+        stages, which have their own flag (`first_stage()`).
+
+        `False` does not guarantee full rank: a dummy that is non-zero in
+        one cluster only, for example, also loses rank. Standard errors are
+        unreliable with few clusters or periods even when this is `False`.
+        """
+        return self._raw.cov_params_rank_deficient
 
     @property
     def test_stats(self) -> dict[str, float]:

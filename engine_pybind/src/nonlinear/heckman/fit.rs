@@ -68,6 +68,8 @@ fn fit_frame(
 
     let df_model = estimator.df_model();
     Ok(HeckmanResult {
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        cov_rank_bound: estimator.cov_rank_bound(),
         params: estimator.params().to_vec(),
         std_errors: estimator.std_errors().to_vec(),
         cov_params: mat_to_rows(estimator.cov_params()),

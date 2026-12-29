@@ -38,6 +38,7 @@ pub(super) fn fit_tobit(
 
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
+    let n_clusters = cov_type.n_clusters();
 
     validate_mle_options(confidence_level, max_iter, tol)?;
     // 打ち切り境界自体と、`y`と境界の整合性（`TobitInput::from_columns`は次元だけを検証する）。
@@ -201,6 +202,7 @@ pub(super) fn fit_tobit(
     };
 
     Ok(TobitEstimator {
+        n_clusters,
         fitted: TobitFitted {
             input,
             params,

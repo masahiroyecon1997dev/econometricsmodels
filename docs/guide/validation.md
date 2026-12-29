@@ -195,6 +195,8 @@ Each bullet is a situation that raises a `ValidationError`.
 - In IV the slope coefficients of the structural equation are counted.
 - A first-stage regression with more slope coefficients than clusters does not fail: its overall F statistic is `None` (see [Inference conventions](inference-conventions.md#weak-instruments)).
 
+`fit()` accepts `G` clusters for `q` slope coefficients when `G > q`, which can still be too few for all `p` parameters: see [Rank-deficient covariance matrix](#rank-deficient-covariance-matrix).
+
 **Prediction**
 
 - Columns of `new_data` are missing, null or non-finite.
@@ -374,6 +376,28 @@ Not an error: unlike FE, RE accepts a time-invariant regressor, and a regressor 
 - `cov_type="dk"` with fewer than two distinct `dk_time` periods (`DK_PERIODS_TOO_FEW`).
 - `cov_type="dk"` with no more distinct `dk_time` periods `T` than slope coefficients (`DK_PERIODS_NOT_ABOVE_COEFFICIENTS`). The period scores sum to zero, so the Driscoll-Kraay covariance of the slopes has rank at most `T - 1` for every kernel and bandwidth. It is singular when `T` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined.
 - `cov_type="cluster"` with two clusters in which every entity (and, with two-way effects, every period) is observed exactly once in each: the covariance is identically zero (`CLUSTER_TWO_GROUPS_DEGENERATE`).
+
+## Rank-deficient covariance matrix
+
+With `cov_type="cluster"` the covariance matrix is built from one score sum per cluster, so its rank is limited by the number of clusters `G`. These sums add to zero, which limits the rank to `G - 1`. With `cov_type="dk"` the same holds for the number of periods `T`. When `G` (or `T`) is at most the number of parameters `p`, `cov_params` is therefore singular. This is not an error: the individual standard errors can all be positive, but some linear combinations of the parameters have an estimated variance of zero, and a Wald test or delta method built from `cov_params` can silently use one of them.
+
+The result says so: `cov_params_rank_deficient` is `True`, and printing the result adds a line that states the bound, for example
+
+```text
+cov_params is rank-deficient: rank at most 4 for 7 parameters (5 clusters)
+```
+
+The score sums do not add to zero for a maximum likelihood fit that did not converge (`converged` is `False`), for IV with `estimator="liml"` or `"kclass"` and a `kappa` other than 1, and for over-identified GMM with `gmm_type="cue"`. The bound is then `G`, and the flag is `True` only when `G < p`. For the maximum likelihood methods, `converged` is judged by `tol`: with a `tol` much looser than the default the fit can stop far enough from the maximum that `cov_params` has full rank although the flag is `True`.
+
+Where it can happen:
+
+- OLS, WLS, IV, Logit and Probit: with an intercept, when `G` equals the number of parameters and the bound is `G - 1`.
+- Tobit, the ordered models, MultinomialLogit and Heckman, which have more parameters besides the slopes: when `q < G <= p`, where `q` is the number of slope coefficients that the cluster requirement counts.
+- RE: with `cov_type="dk"` when `T` equals `p`; with `cov_type="cluster"` only when the Hausman test has no coefficient to compare.
+- The first stages of IV and FEIV, for which `fit()` does not require `G > q`. Check the flag of each result of `first_stage()`.
+- Never for the structural equation of FE and FEIV.
+
+`False` does not guarantee full rank: a dummy that is non-zero in one cluster only, for example, also loses rank. Standard errors are unreliable with few clusters or periods even when `cov_params` has full rank.
 
 ## When `ComputationError` is raised
 

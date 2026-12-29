@@ -58,7 +58,7 @@ result = OLS(df, y="y", x=["x1"], options=options).fit()
 
 `hac_kernel` is `"bartlett"` (Newey-West, the default), `"parzen"` or `"qs"` (quadratic spectral). Keep the default unless you need a particular kernel, for example to reproduce another analysis. The meaning of `hac_bandwidth` depends on the kernel: with `"bartlett"` and `"parzen"` it is the number of lags and must be a whole number; with `"qs"` it is a scale that may be fractional, and every lag is used, so the fit takes longer on long series. With `"qs"`, keep it small relative to `n / k` (see [the definition](../methods/ols.md#hac-kernel-hac)). When `hac_bandwidth` is omitted, the bandwidth is chosen automatically as `floor(4 * (n / 100) ** (2 / 9))`, whatever the kernel. The kernel and the bandwidth actually used are available as `result.hac_kernel_used` and `result.hac_bandwidth_used`, which are `None` for any other `cov_type`. See [the definition](../methods/ols.md#hac-kernel-hac) for the weights of each kernel.
 
-With `cov_type="cluster"`, `result.n_clusters` is the number of clusters `G` (the p-values and confidence intervals use `G - 1` degrees of freedom, as in `result.stat_df`) and `result.cluster_used` is the name of the cluster column. Both are `None` for any other `cov_type`.
+With `cov_type="cluster"`, `result.n_clusters` is the number of clusters `G` (the p-values and confidence intervals use `G - 1` degrees of freedom, as in `result.stat_df`) and `result.cluster_used` is the name of the cluster column. Both are `None` for any other `cov_type`. (The maximum likelihood methods and Heckman have `n_clusters` but not `cluster_used`.)
 
 See [Options and results](../api/ols.md) for the full list of available options.
 
@@ -101,6 +101,7 @@ The results of every method in the package, not only OLS, share these fields, so
 | `params`, `std_errors`, `test_stats`, `p_values` | `dict` keyed by coefficient name |
 | `conf_int` | `dict` of `(lower, upper)` keyed by coefficient name |
 | `cov_params` | Covariance matrix of the coefficients: a `dict` of `dict`s keyed by coefficient name on both axes (Tobit also has `"sigma"` as the last row and column). See [below](#covariance-matrix-of-the-coefficients) |
+| `cov_params_rank_deficient` | `True` when there are too few clusters or periods for `cov_params` to have full rank. See [below](#covariance-matrix-of-the-coefficients) |
 | `param_names` | The coefficient names, in order (`"const"` first when there is an intercept) |
 | `stat_dist`, `stat_df` | The distribution behind `test_stats` and `p_values` (`"t"` or `"normal"`) and its degrees of freedom (`None` for the normal distribution) |
 | `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom |
@@ -130,6 +131,8 @@ print(estimate, std_error, t_stat)
 ```
 
 Compare `t_stat` with the distribution named in `stat_dist`: here a t distribution with `two_vars.stat_df` degrees of freedom, so the two-sided p-value is twice the upper tail probability of `abs(t_stat)` (for example `2 * scipy.stats.t.sf(abs(t_stat), two_vars.stat_df)`; SciPy is not a dependency of this package). Logit, Probit, Tobit and GMM use the standard normal distribution instead (`stat_dist` is `"normal"` and `stat_df` is `None`).
+
+With few clusters `cov_params` can be singular although every standard error is positive. `result.cov_params_rank_deficient` is `True` in that case, and `print(result)` adds a line with the bound on the rank. Do not build a test from the matrix then. See [Rank-deficient covariance matrix](../guide/validation.md#rank-deficient-covariance-matrix) for when this happens and what `False` does not guarantee.
 
 ## Predicted values
 

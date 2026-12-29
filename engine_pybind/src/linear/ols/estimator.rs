@@ -118,6 +118,7 @@ pub(crate) fn ols_estimator_to_result(
     confidence_level: f64,
 ) -> OLSResult {
     OLSResult {
+        cov_rank_bound: estimator.cov_rank_bound(),
         params: mat_to_vec(estimator.params()),
         std_errors: mat_to_vec(estimator.std_errors()),
         cov_params: mat_to_rows(estimator.cov_params()),

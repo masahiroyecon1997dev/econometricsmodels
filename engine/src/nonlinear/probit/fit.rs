@@ -36,6 +36,7 @@ pub(super) fn fit_probit(
 
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
+    let n_clusters = cov_type.n_clusters();
 
     let n = input.nobs();
     let k = input.k();
@@ -146,6 +147,7 @@ pub(super) fn fit_probit(
     } = gof;
 
     Ok(ProbitEstimator {
+        n_clusters,
         fitted: ProbitFitted {
             input,
             params,

@@ -27,6 +27,7 @@ use faer::Mat;
 use crate::nonlinear::common::{
     CategoryMarginalEffects, MarginalEffectsAt, MleError, MleFitOptions,
 };
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference;
 
 mod fit;
@@ -64,6 +65,8 @@ pub struct MultinomialLogitEstimator {
     conf_upper: Vec<f64>,
     /// 収束したかどうか（分離を検出した、または確認できなかったときは`false`）
     converged: bool,
+    /// `cov_type`が`Cluster`のときのクラスター数`G`。
+    n_clusters: Option<usize>,
     /// 実際の反復回数
     n_iter: usize,
     /// 対数尤度（収束点で評価）
@@ -159,6 +162,17 @@ impl MultinomialLogitEstimator {
 
     pub fn conf_upper(&self) -> &[f64] {
         &self.conf_upper
+    }
+
+    /// クラスター数`G`。`cov_type`が`Cluster`でなければ`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
+    }
+
+    /// クラスターロバストの`cov_params`のランクの上限がパラメータ数を下回るときの上限。
+    /// 未収束ではスコアの総和が0にならない。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.n_clusters?, self.cov_params().nrows(), self.converged)
     }
 
     pub fn converged(&self) -> bool {

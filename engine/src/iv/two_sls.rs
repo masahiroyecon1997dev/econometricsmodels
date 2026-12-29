@@ -261,6 +261,10 @@ impl IvEstimate for TwoSlsEstimator {
         self.params.nrows()
     }
 
+    fn cluster_scores_sum_to_zero(&self) -> bool {
+        true
+    }
+
     /// 使用した標準誤差の種別（呼び出し元が指定した`cov_type`）。
     fn cov_type(&self) -> &CovType {
         &self.cov_type

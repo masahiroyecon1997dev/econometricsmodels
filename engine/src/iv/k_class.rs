@@ -174,6 +174,12 @@ impl IvEstimate for KClassEstimator {
         self.params.nrows()
     }
 
+    /// 推定方程式は`X̂'e = (κ − 1)V'e`なので、総和が0になるのは`κ = 1`だけ（丁度識別のLIMLは
+    /// `liml_kappa`が`1.0`ちょうどを返す）。
+    fn cluster_scores_sum_to_zero(&self) -> bool {
+        self.kappa == 1.0
+    }
+
     fn cov_type(&self) -> &CovType {
         &self.cov_type
     }

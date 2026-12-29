@@ -323,6 +323,7 @@ fn build_result<E: IvEstimate>(
             .zip(estimator.wald_p_value())
             .ok_or_else(|| internal_error("the joint test of an IV fit is missing"))?;
     Ok(IVResult {
+        cov_rank_bound: estimator.cov_rank_bound(),
         params: mat_to_vec(estimator.params()),
         std_errors: mat_to_vec(estimator.std_errors()),
         cov_params: mat_to_rows(estimator.cov_params()),

@@ -91,6 +91,8 @@ class _ReprValues(Protocol):
     def params(self) -> Sequence[float]: ...
     @property
     def std_errors(self) -> Sequence[float]: ...
+    @property
+    def _cov_rank_bound(self) -> tuple[int, int] | None: ...
 
 
 class _ReprColumns(_ReprValues, Protocol):
@@ -496,9 +498,10 @@ def results_repr(
     parameter such as the `sigma` of Tobit is always shown. Names are
     escaped to one line and cut when long; widths are counted in
     characters, so wide (for example Japanese) names may misalign the
-    columns. The layout is for reading in a terminal or notebook and
-    may change between versions; use `params_table()` for
-    machine-readable output.
+    columns. A last line is added when `cov_params` is rank-deficient
+    because of too few clusters or periods. The layout is for reading
+    in a terminal or notebook and may change between versions; use
+    `params_table()` for machine-readable output.
 
     Args:
         class_name: Name of the result class, for the first line.
@@ -609,7 +612,16 @@ def _repr_table(
             for label, row in zip(shown_labels, rows)
         ]
         column_header = f"{label_header:<{width}}  {column_header}"
-    return "\n".join([head, column_header, *rows])
+    lines = [head, column_header, *rows]
+    rank = raw._cov_rank_bound
+    if rank is not None:
+        bound, groups = rank
+        unit = "periods" if raw.cov_type == "dk" else "clusters"
+        lines.append(
+            f"cov_params is rank-deficient: rank at most {bound} for "
+            f"{count} parameters ({groups} {unit})"
+        )
+    return "\n".join(lines)
 
 
 def _as_dict(

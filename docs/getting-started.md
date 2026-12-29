@@ -45,7 +45,7 @@ result = OLS(df, y="y", x=["x1"], options=options).fit()
 
 ## Reading the results
 
-Printing a result shows a header line (the dependent variable, the number of observations and the `cov_type`) and a short table of the coefficients and their standard errors. This is enough for a quick look in a terminal or notebook. It is not a `summary()`-style report, and its layout may change between versions, so in code read values from the attributes described below.
+Printing a result shows a header line (the dependent variable, the number of observations and the `cov_type`) and a short table of the coefficients and their standard errors (and a last line when [`cov_params` is rank-deficient](guide/validation.md#rank-deficient-covariance-matrix)). This is enough for a quick look in a terminal or notebook. It is not a `summary()`-style report, and its layout may change between versions, so in code read values from the attributes described below.
 
 ```python
 print(result)

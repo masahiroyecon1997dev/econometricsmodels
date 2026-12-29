@@ -4,9 +4,10 @@
 //! 使うかでは分けない（利用側は手法の追加で変わるため）。各系統の`common.rs`（系統内で共有する
 //! ロジック）とは別。
 //!
-//! `engine_pybind`から使うモジュール（`error`・`error_catalog`・`group_codes`・`kernel`・`parallelism`）のみ`pub`、
+//! `engine_pybind`から使うモジュール（`cov_rank`・`error`・`error_catalog`・`group_codes`・`kernel`・`parallelism`）のみ`pub`、
 //! engine内部だけで使うものは`pub(crate)`。
 
+pub mod cov_rank;
 pub mod error;
 pub mod error_catalog;
 pub mod group_codes;

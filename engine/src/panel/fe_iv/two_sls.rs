@@ -63,6 +63,7 @@ use faer::Mat;
 use super::common::{FeIvInput, FeWuHausmanTest, FirstStageWithin, WeakInstrumentView};
 use crate::panel::common::{DummyLeverageCache, PanelError};
 use crate::panel::fe::{FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, FixedEffects};
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::effective_f::EffectiveF;
 use crate::shared::kernel::HacKernel;
 use crate::shared::kleibergen_paap::KleibergenPaap;
@@ -299,6 +300,12 @@ impl FeTwoSlsEstimator {
     /// 標準誤差 (k, 1)。
     pub fn std_errors(&self) -> &Mat<f64> {
         &self.std_errors
+    }
+
+    /// クラスターロバスト・Driscoll-Kraayの`cov_params`のランクの上限がパラメータ数を下回る
+    /// ときの上限。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.cov_type.score_groups()?, self.cov_params.nrows(), true)
     }
 
     /// `cov_type`別の係数の分散共分散行列 (k, k)。

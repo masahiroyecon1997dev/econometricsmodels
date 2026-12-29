@@ -118,7 +118,8 @@ class OLSResults:
 
     - Coefficients: `params`, `std_errors`, `test_stats`, `p_values`,
       `conf_int`; the names in order: `param_names`.
-    - Covariance of the coefficients: `cov_params`.
+    - Covariance of the coefficients: `cov_params`,
+      `cov_params_rank_deficient`.
     - Which distribution the tests use: `stat_dist`, `stat_df`.
     - Overall F test: `f_statistic`, `f_p_value`, `f_df_num`,
       `f_df_denom`.
@@ -177,6 +178,24 @@ class OLSResults:
         than with `==`.
         """
         return cov_params_by_param(self._raw.param_names, self._raw.cov_params)
+
+    @property
+    def cov_params_rank_deficient(self) -> bool:
+        """Whether `cov_params` is rank-deficient because of too few clusters.
+
+        `True` with `cov_type="cluster"` when the number of clusters `G` is
+        at most the number of coefficients `p`: the rank of `cov_params` is
+        then at most `G - 1`. The standard errors can all be positive while
+        some linear combinations of the coefficients have an estimated
+        variance of zero, so a Wald test or delta method built from
+        `cov_params` can silently use one of them. `repr()` adds a line that
+        states the bound.
+
+        `False` does not guarantee full rank: a dummy that is non-zero in
+        one cluster only, for example, also loses rank. Standard errors are
+        unreliable with few clusters even when this is `False`.
+        """
+        return self._raw.cov_params_rank_deficient
 
     @property
     def test_stats(self) -> dict[str, float]:

@@ -132,6 +132,7 @@
 use faer::Mat;
 
 use crate::nonlinear::common::{MarginalEffects, MarginalEffectsAt, MleError, MleFitOptions};
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference;
 
 mod censoring_check;
@@ -192,6 +193,8 @@ pub struct TobitEstimator {
     wald_p_value: f64,
     /// 収束したかどうか
     converged: bool,
+    /// `cov_type`が`Cluster`のときのクラスター数`G`。
+    n_clusters: Option<usize>,
     /// 実際の反復回数
     n_iter: usize,
 }
@@ -370,6 +373,17 @@ impl TobitEstimator {
     /// Wald検定の自由度（χ²、`df_model`）。`df_model==0`でNaNのときは`None`。
     pub fn wald_df(&self) -> Option<usize> {
         (self.df_model() > 0).then_some(self.df_model())
+    }
+
+    /// クラスター数`G`。`cov_type`が`Cluster`でなければ`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
+    }
+
+    /// クラスターロバストの`cov_params`のランクの上限がパラメータ数を下回るときの上限。
+    /// 未収束ではスコアの総和が0にならない。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.n_clusters?, self.cov_params().nrows(), self.converged)
     }
 
     /// 収束したかどうか

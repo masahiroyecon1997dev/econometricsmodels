@@ -151,7 +151,8 @@ class MultinomialLogitResults:
       `conf_int`; the coefficient names
       within one category: `param_names`.
     - Outcome categories: `categories`, `base_category`.
-    - Covariance of the coefficients: `cov_params`.
+    - Covariance of the coefficients: `cov_params`,
+      `cov_params_rank_deficient`.
     - Which distribution the tests use: `stat_dist` (always
       `"normal"`), `stat_df`.
     - Overall likelihood-ratio test: `lr_statistic`, `lr_p_value`,
@@ -161,7 +162,7 @@ class MultinomialLogitResults:
     - Optimizer: `solver`, `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
-    - Settings echoed back: `cov_type`.
+    - Settings echoed back: `cov_type`, `n_clusters`.
     - Methods: `predict()` (probabilities of every category),
       `augment()`, `pred_table()`, `marginal_effects()`,
       `marginal_effects_cov()`, `params_table()`.
@@ -251,6 +252,27 @@ class MultinomialLogitResults:
             self._raw.param_names,
             self._raw.cov_params,
         )
+
+    @property
+    def cov_params_rank_deficient(self) -> bool:
+        """Whether `cov_params` is rank-deficient because of too few clusters.
+
+        `True` with `cov_type="cluster"` when the upper bound on the rank of
+        `cov_params` is below the number of parameters `p` (over every
+        category). With `G` clusters the bound is `G - 1` when `converged` is
+        `True` and `G` otherwise. The standard errors can all be positive while
+        some linear combinations of the parameters have an estimated variance
+        of zero, so a Wald test or delta method built from `cov_params` can
+        silently use one of them. `repr()` adds a line that states the bound.
+
+        `converged` is judged by `tol`: with a `tol` much looser than the
+        default, `cov_params` can have full rank although this is `True`.
+
+        `False` does not guarantee full rank: a dummy that is non-zero in
+        one cluster only, for example, also loses rank. Standard errors are
+        unreliable with few clusters even when this is `False`.
+        """
+        return self._raw.cov_params_rank_deficient
 
     @property
     def test_stats(self) -> dict[str, dict[str, float]]:
@@ -378,6 +400,13 @@ class MultinomialLogitResults:
     def cov_type(self) -> str:
         """Standard error type actually used (normalized to lowercase)."""
         return self._raw.cov_type
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` behind the cluster-robust covariance.
+        `None` unless `cov_type="cluster"`.
+        """
+        return self._raw.n_clusters
 
     @property
     def solver(self) -> str:

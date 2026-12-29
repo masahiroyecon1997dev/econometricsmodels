@@ -209,7 +209,8 @@ class FEResults:
     - Coefficients (no intercept): `params`, `std_errors`,
       `test_stats`, `p_values`, `conf_int`; the names in order:
       `param_names`.
-    - Covariance of the coefficients: `cov_params`.
+    - Covariance of the coefficients: `cov_params`,
+      `cov_params_rank_deficient`.
     - Which distribution the tests use: `stat_dist`, `stat_df`.
     - Overall F test: `f_statistic`, `f_p_value`, `f_df_num`,
       `f_df_denom`.
@@ -266,6 +267,24 @@ class FEResults:
         than with `==`.
         """
         return cov_params_by_param(self._raw.param_names, self._raw.cov_params)
+
+    @property
+    def cov_params_rank_deficient(self) -> bool:
+        """Whether too few clusters or periods make `cov_params` singular.
+
+        `True` when `cov_type="cluster"` has at most as many clusters `G`,
+        or `cov_type="dk"` at most as many periods `T`, as there are
+        coefficients `p`: the rank of `cov_params` is then at most `G - 1`
+        or `T - 1`. `FE.fit()` requires more clusters and periods than
+        coefficients, so this is only `True` for a first stage returned by
+        `FEIVResults.first_stage()`. `repr()` adds a line that states the
+        bound.
+
+        `False` does not guarantee full rank: a dummy that is non-zero in
+        one cluster only, for example, also loses rank. Standard errors are
+        unreliable with few clusters or periods even when this is `False`.
+        """
+        return self._raw.cov_params_rank_deficient
 
     @property
     def test_stats(self) -> dict[str, float]:

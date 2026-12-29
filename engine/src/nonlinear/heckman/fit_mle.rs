@@ -22,8 +22,9 @@ use super::input::HeckmanInput;
 use super::problem::{HeckmanProblem, HeckmanScoreRows};
 use super::{HeckmanEstimator, Likelihood};
 use crate::nonlinear::common::{
-    ColumnScale, CovType, MleError, MleFitOptions, ScaledDesign, ScoreRows, SolverType,
-    cov_params_for_type, destandardize_params, power_of_two_scale, run_solver_keeping_problem,
+    ColumnScale, CovType, MleError, MleFitOptions, ScaledDesign, ScoreRows, SolverOutput,
+    SolverType, cost_hessian_is_positive_definite, cov_params_for_type, destandardize_params,
+    power_of_two_scale, run_solver_keeping_problem, run_solver_keeping_problem_avoiding_saddles,
     scaled_orthonormal_design, scores_needed, validate_cluster_cov_type, validate_mle_options,
     validate_sufficient_observations,
 };
@@ -210,25 +211,32 @@ pub(super) fn fit_heckman_mle(
 
     // 非収束は、境界解かどうかを見てから扱う。ソルバー自体が失敗したとき（`bfgs`・`lbfgs`のline
     // searchなど）は停止点が無いので、境界解かどうかは判定できない。
-    let (output, problem) = run_solver_keeping_problem(
-        problem,
-        solver,
+    let optimum = optimize_likelihood(
+        &problem,
         initial_params,
-        max_iter as u64,
-        tol,
-        n_obs,
-        false,
+        OptimizeSettings {
+            solver,
+            max_iter: max_iter as u64,
+            tol,
+            n_obs,
+            // 分離は初期値と尤度の発散の原因で、やり直しても解けない。
+            retry_allowed: no_separation,
+            alpha_index: k_z + k_x,
+        },
     )
     .map_err(or_separation)?;
+    let at_bound = optimum.at_bound;
+    // 勾配だけの収束判定は鞍点でも通るので、極大の2階条件（コストHessianの正定値）も満たして
+    // 収束とする。
+    let converged = optimum.output.converged && optimum.positive_definite;
+    let output = optimum.output;
     let (alpha, log_sigma) = (output.params[k_z + k_x], output.params[k_z + k_x + 1]);
-    // 境界解は、収束の判定を通っていても有効な推定値ではない（分離と同じ扱い）。
-    let at_bound = alpha.abs() > BOUNDARY_ATANH_RHO;
     let boundary_error = || MleError::SelectionCorrelationAtBound { rho: alpha.tanh() };
     if raise_on_non_convergence {
         if at_bound {
             return Err(boundary_error());
         }
-        if !output.converged {
+        if !converged {
             return Err(MleError::NonConvergence {
                 n_iter: output.n_iter,
             });
@@ -369,7 +377,7 @@ pub(super) fn fit_heckman_mle(
         rho_truncated: false,
         wald_statistic,
         wald_p_value,
-        converged: output.converged && no_separation && !at_bound,
+        converged: converged && no_separation && !at_bound,
         n_iter: output.n_iter,
         n_obs,
         n_selected,
@@ -383,6 +391,101 @@ pub(super) fn fit_heckman_mle(
             df_resid: n_obs as i64 - p as i64,
         }),
     })
+}
+
+/// [`optimize_likelihood`]の設定。
+#[derive(Clone, Copy)]
+struct OptimizeSettings {
+    solver: SolverType,
+    max_iter: u64,
+    tol: f64,
+    n_obs: usize,
+    /// 内点の極大に着かないとき、やり直してよいか。
+    retry_allowed: bool,
+    /// パラメータの中の`atanh ρ`の位置。
+    alpha_index: usize,
+}
+
+/// 同時尤度の最適化が停止した点。
+struct Optimum {
+    output: SolverOutput,
+    /// コストHessianが正定値か（停留点なら極大）。
+    positive_definite: bool,
+    /// `ρ`が境界に達しているか。
+    at_bound: bool,
+}
+
+impl Optimum {
+    fn new(output: SolverOutput, alpha_index: usize) -> Self {
+        let cost_hessian: Vec<Vec<f64>> = output
+            .hessian
+            .iter()
+            .map(|row| row.iter().map(|v| -v).collect())
+            .collect();
+        Self {
+            positive_definite: cost_hessian_is_positive_definite(&cost_hessian),
+            at_bound: output.params[alpha_index].abs() > BOUNDARY_ATANH_RHO,
+            output,
+        }
+    }
+
+    fn is_interior_maximum(&self) -> bool {
+        self.output.converged && self.positive_definite && !self.at_bound
+    }
+
+    /// 勾配の判定は通ったが、極大ではない内点。
+    fn is_saddle(&self) -> bool {
+        self.output.converged && !self.positive_definite && !self.at_bound
+    }
+}
+
+/// 同時尤度を最適化する。尤度は大域凹でなく、`newton`の生のステップは鞍点や境界へ向かうことが
+/// あるので、内点の極大に着かなければ、同じ初期値から正定値にしたステップ
+/// （[`run_solver_keeping_problem_avoiding_saddles`]）でやり直す。生のステップで解ける標本の
+/// 結果は変わらない。やり直しが内点の極大でなければ最初の結果を返す（最初の結果が鞍点のときは、
+/// 境界解などのやり直しの結果の方が状況を表すのでそちらを返す）。
+fn optimize_likelihood(
+    problem: &HeckmanProblem,
+    initial_params: Vec<f64>,
+    settings: OptimizeSettings,
+) -> Result<Optimum, MleError> {
+    let OptimizeSettings {
+        solver,
+        max_iter,
+        tol,
+        n_obs,
+        retry_allowed,
+        alpha_index,
+    } = settings;
+    let first = run_solver_keeping_problem(
+        problem,
+        solver,
+        initial_params.clone(),
+        max_iter,
+        tol,
+        n_obs,
+        false,
+    )
+    .map(|(output, _)| Optimum::new(output, alpha_index));
+    let done = matches!(&first, Ok(optimum) if optimum.is_interior_maximum());
+    if done || !retry_allowed || solver != SolverType::Newton {
+        return first;
+    }
+    let retry = run_solver_keeping_problem_avoiding_saddles(
+        problem,
+        solver,
+        initial_params,
+        max_iter,
+        tol,
+        n_obs,
+        false,
+    )
+    .map(|(output, _)| Optimum::new(output, alpha_index));
+    match (retry, first) {
+        (Ok(retry), _) if retry.is_interior_maximum() => Ok(retry),
+        (retry, Ok(first)) if first.is_saddle() => retry,
+        (_, first) => first,
+    }
 }
 
 /// 標準化空間の係数`θ̃`を座標`b = (R/s)θ̃`に移す。

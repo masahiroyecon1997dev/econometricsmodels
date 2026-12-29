@@ -2,16 +2,31 @@
 
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import polars as pl
 import pytest
 from _errors import raises_error
-from _nonlinear_helpers import heckman_bound_dataset, heckman_dataset
+from _nonlinear_helpers import (
+    heckman_bound_dataset,
+    heckman_dataset,
+    heckman_quasi_separated_dataset,
+    heckman_saddle_dataset,
+)
 from econometricsmodels import (
     ErrorCode,
     Heckman,
     HeckmanOptions,
 )
+
+from benchmark.common import load_frozen_dataset
+from benchmark.nonlinear.datasets import heckman_columns
+from benchmark.nonlinear.heckman_cases import MLE_EXCLUDED_SCENARIOS
+
+ESTIMATORS = ["two_step", "mle"]
+# 境界解とみなす`|rho|`の下限（`|atanh rho| > 8`）。
+RHO_BOUND = 0.9999998
 
 
 def _fit(data: pl.DataFrame, x=None, x_select=None, y="y", **options):
@@ -212,7 +227,8 @@ def test_selection_indicator_must_be_finite(value: float) -> None:
         _fit(bad)
 
 
-def test_constant_outcome_on_the_selected_rows() -> None:
+@pytest.mark.parametrize("estimator", ESTIMATORS)
+def test_constant_outcome_on_the_selected_rows(estimator: str) -> None:
     data = heckman_dataset().with_columns(
         wage=pl.when(pl.col("s")).then(pl.lit(2.0))
     )
@@ -222,7 +238,7 @@ def test_constant_outcome_on_the_selected_rows() -> None:
         argument="y",
         stage="OUTCOME_EQUATION",
     ):
-        _fit(data, y="wage")
+        _fit(data, y="wage", estimator=estimator)
 
 
 def _keep_selected(data: pl.DataFrame, n_selected: int) -> pl.DataFrame:
@@ -354,27 +370,52 @@ def test_opg_is_only_available_for_maximum_likelihood() -> None:
     assert _fit(data, estimator="mle", cov_type="opg").cov_type == "opg"
 
 
-def test_cluster_options() -> None:
+@pytest.mark.parametrize("estimator", ESTIMATORS)
+def test_cluster_options(estimator: str) -> None:
     data = heckman_dataset().with_columns(g=pl.int_range(pl.len()) % 15)
-    result = _fit(data, cov_type="cluster", cluster="g")
+    fit = partial(_fit, estimator=estimator)
+    result = fit(data, cov_type="cluster", cluster="g")
     assert result.cov_type == "cluster"
     with raises_error(ErrorCode.CLUSTER_REQUIRED, setting="cov_type"):
-        _fit(data, cov_type="cluster")
+        fit(data, cov_type="cluster")
     with raises_error(ErrorCode.OPTION_UNUSED, option="cluster"):
-        _fit(data, cluster="g")
+        fit(data, cluster="g")
+    with raises_error(ErrorCode.COLUMN_NOT_FOUND, column="h"):
+        fit(data, cov_type="cluster", cluster="h")
+    nulls = data.with_columns(
+        g=pl.when(pl.int_range(pl.len()) > 0).then(pl.col("g"))
+    )
+    with raises_error(ErrorCode.COLUMN_CONTAINS_NULL, column="g"):
+        fit(nulls, cov_type="cluster", cluster="g")
 
 
-def test_cluster_count_must_exceed_the_outcome_slopes() -> None:
+@pytest.mark.parametrize("estimator", ESTIMATORS)
+def test_cluster_count_must_exceed_the_outcome_slopes(estimator: str) -> None:
     """アウトカム式の傾きは2個なので、クラスターは3個から。"""
     data = heckman_dataset()
+    fit = partial(_fit, estimator=estimator)
     one = data.with_columns(g=pl.lit(0))
     with raises_error(ErrorCode.CLUSTER_COUNT_TOO_SMALL):
-        _fit(one, cov_type="cluster", cluster="g")
+        fit(one, cov_type="cluster", cluster="g")
     two = data.with_columns(g=pl.int_range(pl.len()) % 2)
     with raises_error(ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES):
-        _fit(two, cov_type="cluster", cluster="g")
+        fit(two, cov_type="cluster", cluster="g")
     three = data.with_columns(g=pl.int_range(pl.len()) % 3)
-    assert _fit(three, cov_type="cluster", cluster="g").cov_type == "cluster"
+    assert fit(three, cov_type="cluster", cluster="g").cov_type == "cluster"
+
+
+def test_maximum_likelihood_needs_more_rows_than_parameters() -> None:
+    """パラメータは`rho`・`sigma`を含めて8個。"""
+    data = heckman_dataset()
+    rows = (
+        data.filter(pl.col("s"))
+        .head(6)
+        .vstack(data.filter(~pl.col("s")).head(2))
+    )
+    with raises_error(
+        ErrorCode.INSUFFICIENT_OBSERVATIONS, n_obs=8, n_params=8
+    ):
+        _fit(rows, estimator="mle")
 
 
 # ── ValidationError（marginal_effects()） ─────────────────────────────
@@ -399,20 +440,76 @@ def test_an_unconverged_first_stage_raises() -> None:
         _fit(heckman_dataset(), max_iter=1)
 
 
-def test_a_correlation_running_to_its_bound_raises() -> None:
-    result = Heckman(
-        heckman_bound_dataset(),
-        "y",
-        ["x1"],
-        "s",
-        ["x1", "z1"],
-        options=HeckmanOptions(estimator="mle"),
+def test_an_unconverged_joint_likelihood_raises() -> None:
+    """同時尤度の非収束には`stage`が付かない。"""
+    with raises_error(ErrorCode.NOT_CONVERGED, n_iter=1) as info:
+        _fit(heckman_dataset(), estimator="mle", max_iter=1)
+    assert "stage" not in info.value.params
+
+
+def _fit_small(data: pl.DataFrame, **options):
+    """`heckman_bound_dataset`などの、アウトカム式が`x1`だけのデータを最尤推定する。"""
+    return _fit(
+        data, x=["x1"], x_select=["x1", "z1"], estimator="mle", **options
     )
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_a_correlation_running_to_its_bound_raises(sign: int) -> None:
+    """`y`の符号を反転すると、`rho`は`-1`に向かう。"""
+    data = heckman_bound_dataset().with_columns(y=sign * pl.col("y"))
+    with raises_error(ErrorCode.SELECTION_CORRELATION_AT_BOUND) as info:
+        _fit_small(data)
+    assert sign * info.value.params["rho"] > RHO_BOUND
+
+
+@pytest.mark.parametrize("solver", ["bfgs", "lbfgs"])
+def test_quasi_newton_solvers_report_the_bound(solver: str) -> None:
     with raises_error(ErrorCode.SELECTION_CORRELATION_AT_BOUND):
-        result.fit()
+        _fit_small(heckman_bound_dataset(), solver=solver, max_iter=100)
 
 
-def test_a_separated_selection_equation_raises() -> None:
+def test_a_line_search_can_fail_on_the_way_to_the_bound() -> None:
+    """反復を続けると`bfgs`の直線探索は境界の手前で失敗し、停止点が無いので境界解とは
+    判定できない。"""
+    with raises_error(ErrorCode.LINE_SEARCH_FAILED):
+        _fit_small(heckman_bound_dataset(), solver="bfgs", max_iter=300)
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "opg"])
+def test_a_saddle_point_is_not_returned_as_an_estimate(cov_type: str) -> None:
+    """鞍点では勾配が0になるが、`opg`の共分散は計算できてしまうので、推定値として返らない
+    ことを確かめる。"""
+    with raises_error(ErrorCode.SELECTION_CORRELATION_AT_BOUND):
+        _fit_small(heckman_saddle_dataset(), cov_type=cov_type)
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [s for s in MLE_EXCLUDED_SCENARIOS if s != "truncated_positive"],
+)
+def test_scenarios_without_an_interior_maximum_report_the_bound(
+    scenario: str,
+) -> None:
+    """参照値の照合から外すシナリオの挙動。"""
+    data, _ = load_frozen_dataset("heckman", scenario)
+    x, x_select = heckman_columns(scenario)
+    with raises_error(ErrorCode.SELECTION_CORRELATION_AT_BOUND):
+        _fit(data, x=x, x_select=x_select, estimator="mle")
+
+
+def test_a_quasi_separated_selection_equation_can_be_accepted() -> None:
+    data = heckman_quasi_separated_dataset()
+    with raises_error(
+        ErrorCode.SEPARATION_DETECTED, stage="SELECTION_EQUATION"
+    ):
+        _fit(data, estimator="mle")
+    accepted = _fit(data, estimator="mle", raise_on_non_convergence=False)
+    assert accepted.converged is False
+
+
+@pytest.mark.parametrize("estimator", ESTIMATORS)
+def test_a_separated_selection_equation_raises(estimator: str) -> None:
     data = heckman_dataset()
     s = data["z1"] > 0
     separated = data.with_columns(
@@ -421,9 +518,10 @@ def test_a_separated_selection_equation_raises() -> None:
     with raises_error(
         ErrorCode.SEPARATION_DETECTED, stage="SELECTION_EQUATION"
     ):
-        _fit(separated)
+        _fit(separated, estimator=estimator)
 
 
+@pytest.mark.parametrize("estimator", ESTIMATORS)
 @pytest.mark.parametrize(
     ("x", "x_select", "columns", "stage"),
     [
@@ -438,19 +536,20 @@ def test_a_separated_selection_equation_raises() -> None:
     ids=["outcome", "selection"],
 )
 def test_collinear_columns_name_the_equation(
-    x, x_select, columns, stage
+    x, x_select, columns, stage, estimator
 ) -> None:
     data = heckman_dataset().with_columns(x1_copy=pl.col("x1"))
     with raises_error(
         ErrorCode.DESIGN_MATRIX_SINGULAR, columns=columns, stage=stage
     ):
-        _fit(data, x=x, x_select=x_select)
+        _fit(data, x=x, x_select=x_select, estimator=estimator)
 
 
-def test_a_perfectly_fitted_outcome_equation_raises() -> None:
+@pytest.mark.parametrize("estimator", ESTIMATORS)
+def test_a_perfectly_fitted_outcome_equation_raises(estimator: str) -> None:
     """`y`が`x`の正確な線形関数（逆ミルズ比の係数は0）。"""
     data = heckman_dataset().with_columns(
         y=pl.when(pl.col("s")).then(1.0 + 2.0 * pl.col("x1") - pl.col("x2"))
     )
     with raises_error(ErrorCode.PERFECT_FIT, stage="OUTCOME_EQUATION"):
-        _fit(data)
+        _fit(data, estimator=estimator)

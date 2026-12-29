@@ -19,7 +19,7 @@ Pass a `HeckmanOptions` as `options=`.
 | `solver` | Solver: `"newton"`, `"bfgs"` or `"lbfgs"` | `"newton"` | Of the selection probit (`"two_step"`) or of the joint likelihood (`"mle"`). See [Solvers and convergence](../methods/logit.md#solvers-and-convergence) |
 | `max_iter` | Iteration limit, 1 to 10,000 | `35` | |
 | `tol` | Convergence tolerance | `1e-6` for `"newton"`, `1e-8` for the others | The meaning depends on the solver; see [Solvers and convergence](../methods/logit.md#solvers-and-convergence) |
-| `raise_on_non_convergence` | Raise an error if the optimization does not converge (also separation, and for `"mle"` a `rho` at -1 or 1) | `True` | With `False` the result has `converged=False`; some cases still raise an error |
+| `raise_on_non_convergence` | Raise an error on non-convergence, on separation of the selection equation and, with `"mle"`, when `rho` runs to -1 or 1 | `True` | With `False` the result has `converged=False`. An error is still raised if the result cannot be computed (for example the covariance matrix or the second step) |
 | `confidence_level` | Level of `conf_int`, in (0, 1) | `0.95` | |
 
 The fields of the results are listed by purpose at the top of the results class below.

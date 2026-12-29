@@ -11,7 +11,7 @@ use super::bfgs::FaerBfgs;
 use super::error::MleError;
 use super::lbfgs::{FaerLbfgs, LBFGS_HISTORY_SIZE};
 use super::line_search::{FeasibleRegion, convert_optimizer_error, wolfe_line_search};
-use super::newton::FaerNewton;
+use super::newton::{FaerNewton, IndefiniteStep};
 use super::options::SolverType;
 use crate::shared::error::CommonError;
 
@@ -268,6 +268,68 @@ where
         + Gradient<Param = Vec<f64>, Gradient = Vec<f64>>
         + Hessian<Param = Vec<f64>, Hessian = Vec<Vec<f64>>>,
 {
+    optimize(
+        problem,
+        region,
+        IndefiniteStep::Raw,
+        solver,
+        initial_params,
+        max_iter,
+        tol,
+        n_obs,
+        raise_on_non_convergence,
+    )
+}
+
+/// [`run_solver_keeping_problem`]の、尤度が大域凹でなく鞍点を持つ手法向けの版。`newton`は、
+/// コストHessianが正定値でない点では正定値にしたステップだけを使う（[`IndefiniteStep`]）。
+/// `bfgs`/`lbfgs`は変わらない。どのsolverも収束は勾配で判定するので、返った点が極大かは
+/// 呼び出し側がHessianで確かめる。契約・エラーは`run_solver`と同じ。
+pub(crate) fn run_solver_keeping_problem_avoiding_saddles<O>(
+    problem: O,
+    solver: SolverType,
+    initial_params: Vec<f64>,
+    max_iter: u64,
+    tol: f64,
+    n_obs: usize,
+    raise_on_non_convergence: bool,
+) -> Result<(SolverOutput, O), MleError>
+where
+    O: CostFunction<Param = Vec<f64>, Output = f64>
+        + Gradient<Param = Vec<f64>, Gradient = Vec<f64>>
+        + Hessian<Param = Vec<f64>, Hessian = Vec<Vec<f64>>>,
+{
+    optimize(
+        problem,
+        FeasibleRegion::Unbounded,
+        IndefiniteStep::Regularized,
+        solver,
+        initial_params,
+        max_iter,
+        tol,
+        n_obs,
+        raise_on_non_convergence,
+    )
+}
+
+/// 各入口が共有する最適化の本体。
+#[allow(clippy::too_many_arguments)]
+fn optimize<O>(
+    problem: O,
+    region: FeasibleRegion,
+    indefinite_step: IndefiniteStep,
+    solver: SolverType,
+    initial_params: Vec<f64>,
+    max_iter: u64,
+    tol: f64,
+    n_obs: usize,
+    raise_on_non_convergence: bool,
+) -> Result<(SolverOutput, O), MleError>
+where
+    O: CostFunction<Param = Vec<f64>, Output = f64>
+        + Gradient<Param = Vec<f64>, Gradient = Vec<f64>>
+        + Hessian<Param = Vec<f64>, Hessian = Vec<Vec<f64>>>,
+{
     // line search（bfgs/lbfgs）の内側ループが収束判定を満たさないまま暴走するのを防ぐ
     // 安全網（`BudgetedProblem`のdocコメント参照）。`newton`はこの経路を
     // 通らず自前のLMラダーで既に有限回に抑えられているが、将来のsolver追加も含めた
@@ -287,6 +349,7 @@ where
                 tol,
                 stalled_at_optimum: false,
                 region,
+                indefinite_step,
                 current_cost: None,
             };
             let result = Executor::new(problem, optimizer)

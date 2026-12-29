@@ -3,7 +3,9 @@
 use crate::nonlinear::common::error::MleError;
 use crate::nonlinear::common::numerics::l2_norm;
 use crate::nonlinear::common::options::SolverType;
-use crate::nonlinear::common::solver::{run_solver, run_solver_keeping_problem};
+use crate::nonlinear::common::solver::{
+    run_solver, run_solver_keeping_problem, run_solver_keeping_problem_avoiding_saddles,
+};
 use crate::nonlinear::common::test_support::*;
 use argmin::core::CostFunction;
 use argmin::core::Error as OptimizerError;
@@ -277,5 +279,72 @@ fn faer_newton_terminate_reflects_gradient_at_returned_params_not_previous_param
         "converged=true was reported but the actual gradient at the returned params {:?} is {:?}",
         output.params,
         actual_grad
+    );
+}
+
+/// `f(x, y) = x² - y² + y⁴`。原点が鞍点で、最小点は`y = ±1/√2`。
+struct SaddleProblem;
+
+impl CostFunction for SaddleProblem {
+    type Param = Vec<f64>;
+    type Output = f64;
+
+    fn cost(&self, p: &Self::Param) -> Result<f64, OptimizerError> {
+        Ok(p[0].powi(2) - p[1].powi(2) + p[1].powi(4))
+    }
+}
+
+impl Gradient for SaddleProblem {
+    type Param = Vec<f64>;
+    type Gradient = Vec<f64>;
+
+    fn gradient(&self, p: &Self::Param) -> Result<Vec<f64>, OptimizerError> {
+        Ok(vec![2.0 * p[0], -2.0 * p[1] + 4.0 * p[1].powi(3)])
+    }
+}
+
+impl Hessian for SaddleProblem {
+    type Param = Vec<f64>;
+    type Hessian = Vec<Vec<f64>>;
+
+    fn hessian(&self, p: &Self::Param) -> Result<Vec<Vec<f64>>, OptimizerError> {
+        Ok(vec![vec![2.0, 0.0], vec![0.0, -2.0 + 12.0 * p[1].powi(2)]])
+    }
+}
+
+/// 生のNewtonステップは不定符号の点から鞍点に向かい、勾配が0なので収束したことになる。
+/// 鞍点を避ける入口は、正定値にしたステップだけを使って最小点に着く。
+#[test]
+fn run_solver_avoiding_saddles_leaves_a_saddle_that_the_raw_step_converges_to() {
+    let start = vec![0.5, 1.0e-3];
+    let raw = run_solver(
+        SaddleProblem,
+        SolverType::Newton,
+        start.clone(),
+        35,
+        1e-8,
+        1,
+        true,
+    )
+    .unwrap();
+    assert!(raw.converged);
+    assert!(raw.params[1].abs() < 1e-6, "{:?}", raw.params);
+
+    let (output, _) = run_solver_keeping_problem_avoiding_saddles(
+        SaddleProblem,
+        SolverType::Newton,
+        start,
+        35,
+        1e-8,
+        1,
+        true,
+    )
+    .unwrap();
+    assert!(output.converged);
+    assert!(output.params[0].abs() < 1e-6, "{:?}", output.params);
+    assert!(
+        (output.params[1] - 0.5_f64.sqrt()).abs() < 1e-6,
+        "{:?}",
+        output.params
     );
 }

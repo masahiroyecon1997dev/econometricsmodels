@@ -1,8 +1,9 @@
 """Heckman の実行時間・ピークRSS を計測するベンチマークスクリプト（engine 単独）。
 
 `Heckman(...).fit()` 全体（Python API 呼び出し、Arrow 変換・PyO3 オーバーヘッド込みの
-エンドツーエンド）を計測する。n・k・cov 軸の推定量は two-step（選択式の Probit と、
-逆ミルズ比を加えた最小二乗、両方の段階を反映した共分散）。最尤推定は method 軸で測る。
+エンドツーエンド）を計測する。n・k 軸の推定量は two-step（選択式の Probit と、逆ミルズ比を
+加えた最小二乗、両方の段階を反映した共分散）。最尤推定は method 軸（`classical`）と、cov 軸の
+`opg`（最尤推定だけの標準誤差）で測る。
 
 計測ハーネス（サブプロセス隔離・ウォームアップ＋中央値・ピークRSS・release ビルド
 検知・スレッド数の固定）は `performance/_perf_harness.py` に共通化してある。本
@@ -24,8 +25,8 @@ Heckman は無い。statsmodels の Probit と OLS を組み合わせても、�
   200,000・1,000,000。
 - **k 軸**（n=10,000 固定、newton）: k=5・20、classical のみ。
 - **cov 軸**（n=100,000・k=5、newton）: `classical`・`hc0`・`hc1`、cluster の 2×2
-  （G=50 / G=n/10 × random / sorted）。
-- **method 軸**: 選択式の Probit の solver（`bfgs`・`lbfgs`）と、最尤推定（`mle`、newton）
+  （G=50 / G=n/10 × random / sorted）、最尤推定の `opg`。
+- **method 軸**: 選択式の Probit の solver（`bfgs`・`lbfgs`）と、最尤推定（`mle_newton`）
   を代表点1つ（classical・k=5・n=100,000）で計測する。
 
 大標本点でジョブが失敗するのは、`.fit()` が例外を投げたときだけ（実行時間とピークRSSの
@@ -55,13 +56,16 @@ from performance._perf_harness import (
     run_cli,
 )
 
-_ENGINE_COV_TYPES = ("classical", "hc0", "hc1")
+_ENGINE_COV_TYPES = ("classical", "opg", "hc0", "hc1")
+_MLE_METHOD = "mle_newton"
 
 _COV_CASES = (
     CovCase("classical", "classical"),
     CovCase("hc0", "hc0"),
     CovCase("hc1", "hc1"),
     *cluster_cases(),
+    # `opg`は最尤推定だけが受け付ける。
+    CovCase("mle_opg", "opg", method=_MLE_METHOD),
 )
 
 
@@ -69,7 +73,7 @@ def _fit_once(ctx: FitContext):
     from econometricsmodels import Heckman, HeckmanOptions
 
     # method は two-step の選択式の solver か、最尤推定（solver は newton）。
-    if ctx.method == "mle":
+    if ctx.method == _MLE_METHOD:
         estimator, solver = "mle", "newton"
     else:
         estimator, solver = "two_step", ctx.method
@@ -109,7 +113,7 @@ HECKMAN_ADAPTER = PerfAdapter(
     # Probit・Tobit と n の刻み・method 軸の代表点（n=100,000）を揃える。
     n_sweep=(10_000, 100_000),
     n_sweep_engine_only=(200_000, 1_000_000),
-    extra_methods=("bfgs", "lbfgs", "mle"),
+    extra_methods=("bfgs", "lbfgs", _MLE_METHOD),
 )
 
 

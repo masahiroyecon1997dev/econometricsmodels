@@ -324,7 +324,8 @@ def test_tobit_marginal_effects_cov_matches_numerical_delta_method(
 
 
 def _heckman_numeric_cov(res, df, *, at, target, intercept):
-    """Heckmanの限界効果を係数`(β, γ, β_λ)`の式として組み、数値微分で`J Σ Jᵀ`を作る。
+    """Heckmanの限界効果を係数の式として組み、数値微分で`J Σ Jᵀ`を作る。係数はtwo-stepが
+    `(β, γ, β_λ)`、最尤推定が`(β, γ, ρ, σ)`で、後者は`β_λ = ρσ`。
 
     逆ミルズ比`λ = φ(η)/Φ(η)`と`δ = λ(λ+η)`をscipyの分布から組み直し、エンジンのヤコビアンは
     使わない。`(行の変数名, 効果, 共分散)`を返す。
@@ -356,10 +357,12 @@ def _heckman_numeric_cov(res, df, *, at, target, intercept):
         + [n for n in z_variables if n not in x_variables],
     }[target]
 
+    n_auxiliary = len(res.param_names["auxiliary"])
+
     def effects(t):
         beta = dict(zip(x_names, t[: len(x_names)], strict=True))
-        gamma = t[len(x_names) : -1]
-        mills = t[-1]
+        gamma = t[len(x_names) : len(t) - n_auxiliary]
+        mills = np.prod(t[len(t) - n_auxiliary :])
         eta = design @ gamma
         gamma = dict(zip(z_names, gamma, strict=True))
         if target == "prob_selected":
@@ -390,10 +393,16 @@ def _heckman_numeric_cov(res, df, *, at, target, intercept):
 @pytest.mark.parametrize("at", AT_VALUES)
 @pytest.mark.parametrize("intercept", [True, False])
 @pytest.mark.parametrize("cov_type", ("classical", "hc1"))
+@pytest.mark.parametrize("estimator", ("two_step", "mle"))
 def test_heckman_marginal_effects_cov_matches_numerical_delta_method(
-    cov_type, intercept, at, target, panel_df
+    estimator, cov_type, intercept, at, target, panel_df
 ):
-    res = _heckman(panel_df, cov_type=cov_type, include_intercept=intercept)
+    res = _heckman(
+        panel_df,
+        estimator=estimator,
+        cov_type=cov_type,
+        include_intercept=intercept,
+    )
     variables, effects, expected = _heckman_numeric_cov(
         res, panel_df, at=at, target=target, intercept=intercept
     )

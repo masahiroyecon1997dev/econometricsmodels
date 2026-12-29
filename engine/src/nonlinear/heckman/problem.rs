@@ -336,6 +336,34 @@ impl Hessian for HeckmanProblem {
     }
 }
 
+// 参照にも実装して、問題を複製せずに同じ尤度を2回最適化できるようにする（`fit_mle`のやり直し）。
+impl CostFunction for &HeckmanProblem {
+    type Param = Vec<f64>;
+    type Output = f64;
+
+    fn cost(&self, param: &Self::Param) -> Result<Self::Output, OptimizerError> {
+        (**self).cost(param)
+    }
+}
+
+impl Gradient for &HeckmanProblem {
+    type Param = Vec<f64>;
+    type Gradient = Vec<f64>;
+
+    fn gradient(&self, param: &Self::Param) -> Result<Self::Gradient, OptimizerError> {
+        (**self).gradient(param)
+    }
+}
+
+impl Hessian for &HeckmanProblem {
+    type Param = Vec<f64>;
+    type Hessian = Vec<Vec<f64>>;
+
+    fn hessian(&self, param: &Self::Param) -> Result<Self::Hessian, OptimizerError> {
+        (**self).hessian(param)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

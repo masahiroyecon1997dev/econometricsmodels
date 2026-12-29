@@ -466,3 +466,38 @@ def heckman_bound_dataset() -> pl.DataFrame:
     return pl.DataFrame({"y": y, "x1": x1, "z1": z1, "s": s}).with_columns(
         y=pl.when(pl.col("s")).then(pl.col("y"))
     )
+
+
+def _heckman_simulated(
+    seed: int, n: int, rho: float, selection_z: float = 1.0
+) -> pl.DataFrame:
+    """選択式`s = 1(0.3 + 0.5·x1 + z1 + u > 0)`、アウトカム式`y = 1 + x1 + e`の小標本。"""
+    rng = np.random.default_rng(seed)
+    x1, z1, u, v = (rng.standard_normal(n) for _ in range(4))
+    s = 0.3 + 0.5 * x1 + selection_z * z1 + u > 0
+    y = 1 + x1 + rho * u + np.sqrt(1 - rho**2) * v
+    return pl.DataFrame({"y": y, "x1": x1, "z1": z1, "s": s}).with_columns(
+        y=pl.when(pl.col("s")).then(pl.col("y"))
+    )
+
+
+def heckman_saddle_dataset() -> pl.DataFrame:
+    """同時尤度に鞍点がある小標本。生のNewtonステップは鞍点で勾配が0になり、内点の極大は無い。"""
+    return _heckman_simulated(seed=14, n=20, rho=0.0)
+
+
+def heckman_retry_dataset() -> pl.DataFrame:
+    """内点の極大があるが、生のNewtonステップはそこに着かない小標本。"""
+    return _heckman_simulated(seed=110, n=50, rho=0.9)
+
+
+def heckman_quasi_separated_dataset() -> pl.DataFrame:
+    """選択が`z1`で準完全分離する`heckman_dataset`（`z1 = 0`の行だけ両方の値がある）。"""
+    data = heckman_dataset()
+    z1 = data["z1"].to_numpy().copy()
+    z1[:6] = 0.0
+    s = z1 > 0
+    s[:3], s[3:6] = True, False
+    return data.with_columns(z1=pl.Series(z1), s=pl.Series(s)).with_columns(
+        y=pl.when(pl.col("s")).then(pl.col("y").fill_null(1.0) + pl.col("x1"))
+    )

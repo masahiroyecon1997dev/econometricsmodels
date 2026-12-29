@@ -47,6 +47,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.COLUMN_NULL_ON_SELECTED_ROWS,
         ErrorCode.EXCLUSION_RESTRICTION_MISSING,
         ErrorCode.SELECTION_CORRELATION_AT_BOUND,
+        ErrorCode.LINE_SEARCH_FAILED,
         ErrorCode.SELECTION_INDICATOR_CONSTANT,
         ErrorCode.ALPHA_OUT_OF_RANGE,
         ErrorCode.EFFECTIVE_F_ENDOGENOUS_COUNT,
@@ -178,10 +179,6 @@ UNREACHABLE_CODES: dict[str, str] = {
         "（`COLUMN_MAGNITUDE_OUT_OF_RANGE`）の内側では、二乗が1e140程度までで溢れず、1 ulp以上の"
         "変動がある列の分散は0にならないので、Pythonからは起こせない（窓のない`engine`の単体テストが"
         "検査する）"
-    ),
-    ErrorCode.LINE_SEARCH_FAILED: (
-        "最適化の直線探索が上限回数で収束しないときだけ。病的な尤度でないと起きず、"
-        "再現できる入力が作れない"
     ),
     ErrorCode.SEPARATION_CHECK_FAILED: (
         "分離の判定の線形計画が数値的に完了しないときだけ。病的なデータでないと"

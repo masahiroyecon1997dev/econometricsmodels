@@ -51,6 +51,8 @@ pub(super) struct FaerNewton {
     /// 省く2つの経路（`BelowCostResolution`・`NoProgress`）は候補のコストを見ないので、ここで
     /// 領域の中かを確かめる（[`regularized_newton_step`]参照）。
     pub(super) region: FeasibleRegion,
+    /// コストHessianが正定値でない点でのステップの作り方。
+    pub(super) indefinite_step: IndefiniteStep,
     /// 現在の点のコストが評価済みならその値（構築時は`None`）。LMラダーが受理した候補は
     /// ラダーの中でコストを評価済みなので、次の反復で同じ点を評価し直さない。コスト比較を
     /// 省いて採った候補（[`RegularizedStep::NoProgress`]・
@@ -63,6 +65,17 @@ pub(super) struct FaerNewton {
 }
 
 type NewtonState = IterState<Vec<f64>, Vec<f64>, (), Vec<Vec<f64>>, (), f64>;
+
+/// コストHessian（負の対数尤度のHessian）が正定値でない点でのステップの作り方。正定値の点では
+/// どちらも同じ計算になる。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum IndefiniteStep {
+    /// 生のNewtonステップも候補にし、コストが下がれば採る。
+    Raw,
+    /// `H+λI`が正定値になる`λ`のステップだけを候補にする。負の曲率の方向の生のステップは
+    /// 鞍点に向かうので、尤度が大域凹でなく鞍点を持つ手法が使う。
+    Regularized,
+}
 
 /// [`regularized_newton_step`]がコスト減少の候補が見つからない場合に諦めるまでの
 /// 最大試行回数（`INITIAL_LM_LAMBDA`から`LM_LAMBDA_GROWTH`倍ずつ`λ`を増やしながら試す）。
@@ -195,53 +208,60 @@ where
         };
         // 収束判定（terminate）が「更新後のparamに対応する勾配」を見られるよう、
         // 更新前のgradを使い回さずnew_paramで改めて評価する。
-        let (new_param, new_grad) =
-            match regularized_newton_step(problem, &param, &grad, &hessian, cost, self.region)? {
-                RegularizedStep::Accepted(next, next_cost) => {
-                    self.current_cost = Some(next_cost);
-                    let next_grad = problem.gradient(&next)?;
-                    (next, next_grad)
+        let (new_param, new_grad) = match regularized_newton_step(
+            problem,
+            &param,
+            &grad,
+            &hessian,
+            cost,
+            self.region,
+            self.indefinite_step,
+        )? {
+            RegularizedStep::Accepted(next, next_cost) => {
+                self.current_cost = Some(next_cost);
+                let next_grad = problem.gradient(&next)?;
+                (next, next_grad)
+            }
+            RegularizedStep::NoProgress(raw_candidate)
+            | RegularizedStep::BelowCostResolution(raw_candidate) => {
+                // コスト比較ではraw Newtonステップの良否を判定できなかった
+                // （`NoProgress`: LMラダーがコストを減少させるステップを1つも
+                // 見つけられなかった。`BelowCostResolution`: 予測減少量がコストの
+                // 評価値の分解能以下で、比較自体を省いた）。どちらも`λ=0`の
+                // Hessianは可逆なので、真に特異な問題（`SingularHessian`）ではない。
+                // 代わりに勾配で判定し、次の3条件がそろったとき「最適点に到達し
+                // これ以上進めない」とみなして収束を通知する（`terminate`の
+                // フォールバック）:
+                //   (1) 生のNewtonステップを1回進めても勾配ノルムが実質的に減らない
+                //       （＝これ以上詰められない）。
+                //   (2) 勾配ノルムが収束目標`tol`の近傍にある（`NEWTON_STALL_GRAD_FACTOR`
+                //       倍未満）。最適点から遠い場所での停滞は (2) で除外される。
+                //   (3) コスト関数（負の対数尤度）のHessianが正定値
+                //       （＝内点最大の2階条件）。`newton_step`の可逆性判定だけでは
+                //       鞍点（可逆だが不定符号）を弾けないため（Tobitの`(β, logσ)`
+                //       尤度は大域凹ではない、`docs/spec/tobit-spec.md`3.1節）、
+                //       ここで`llt`により明示的に確認する。
+                let raw_grad = problem.gradient(&raw_candidate)?;
+                let raw_grad_norm = l2_norm(&raw_grad);
+                let stalled = raw_grad_norm >= NEWTON_STALL_GRAD_RATIO * l2_norm(&grad)
+                    && raw_grad_norm < NEWTON_STALL_GRAD_FACTOR * self.tol
+                    && cost_hessian_is_positive_definite(&hessian);
+                if stalled {
+                    // 最適点に到達しており、これ以上動かさない（現在点をそのまま返す。
+                    // 生のNewtonステップは丸め誤差オーダーでコストを狭義には減少
+                    // させないため適用しない）。
+                    self.stalled_at_optimum = true;
+                    (param, grad)
+                } else {
+                    // 生のNewtonステップを適用して次反復へ進む。収束点近傍の通常の
+                    // ケース（生ステップで勾配が桁で減る、条件(1)が偽）はここで
+                    // 勾配が`tol`を下回り、`terminate`の勾配基準で収束する。
+                    // 鞍点や勾配がまだ目標から遠い場合もここに来て、降下方向が
+                    // 最後まで見つからなければ`max_iter`到達で`NonConvergence`になる。
+                    (raw_candidate, raw_grad)
                 }
-                RegularizedStep::NoProgress(raw_candidate)
-                | RegularizedStep::BelowCostResolution(raw_candidate) => {
-                    // コスト比較ではraw Newtonステップの良否を判定できなかった
-                    // （`NoProgress`: LMラダーがコストを減少させるステップを1つも
-                    // 見つけられなかった。`BelowCostResolution`: 予測減少量がコストの
-                    // 評価値の分解能以下で、比較自体を省いた）。どちらも`λ=0`の
-                    // Hessianは可逆なので、真に特異な問題（`SingularHessian`）ではない。
-                    // 代わりに勾配で判定し、次の3条件がそろったとき「最適点に到達し
-                    // これ以上進めない」とみなして収束を通知する（`terminate`の
-                    // フォールバック）:
-                    //   (1) 生のNewtonステップを1回進めても勾配ノルムが実質的に減らない
-                    //       （＝これ以上詰められない）。
-                    //   (2) 勾配ノルムが収束目標`tol`の近傍にある（`NEWTON_STALL_GRAD_FACTOR`
-                    //       倍未満）。最適点から遠い場所での停滞は (2) で除外される。
-                    //   (3) コスト関数（負の対数尤度）のHessianが正定値
-                    //       （＝内点最大の2階条件）。`newton_step`の可逆性判定だけでは
-                    //       鞍点（可逆だが不定符号）を弾けないため（Tobitの`(β, logσ)`
-                    //       尤度は大域凹ではない、`docs/spec/tobit-spec.md`3.1節）、
-                    //       ここで`llt`により明示的に確認する。
-                    let raw_grad = problem.gradient(&raw_candidate)?;
-                    let raw_grad_norm = l2_norm(&raw_grad);
-                    let stalled = raw_grad_norm >= NEWTON_STALL_GRAD_RATIO * l2_norm(&grad)
-                        && raw_grad_norm < NEWTON_STALL_GRAD_FACTOR * self.tol
-                        && cost_hessian_is_positive_definite(&hessian);
-                    if stalled {
-                        // 最適点に到達しており、これ以上動かさない（現在点をそのまま返す。
-                        // 生のNewtonステップは丸め誤差オーダーでコストを狭義には減少
-                        // させないため適用しない）。
-                        self.stalled_at_optimum = true;
-                        (param, grad)
-                    } else {
-                        // 生のNewtonステップを適用して次反復へ進む。収束点近傍の通常の
-                        // ケース（生ステップで勾配が桁で減る、条件(1)が偽）はここで
-                        // 勾配が`tol`を下回り、`terminate`の勾配基準で収束する。
-                        // 鞍点や勾配がまだ目標から遠い場合もここに来て、降下方向が
-                        // 最後まで見つからなければ`max_iter`到達で`NonConvergence`になる。
-                        (raw_candidate, raw_grad)
-                    }
-                }
-            };
+            }
+        };
         let state = state.param(new_param).gradient(new_grad);
         Ok((state, None))
     }
@@ -357,6 +377,7 @@ fn regularized_newton_step<O>(
     hessian: &[Vec<f64>],
     cost: f64,
     region: FeasibleRegion,
+    indefinite_step: IndefiniteStep,
 ) -> Result<RegularizedStep, OptimizerError>
 where
     O: CostFunction<Param = Vec<f64>, Output = f64>,
@@ -371,7 +392,15 @@ where
     // 可逆なら適用後のパラメータ`θ - H⁻¹g`も控える（`NoProgress`で返す候補。生の局所
     // 2次モデルの最良推定で、最適点との差は丸め誤差オーダー）。ループ初回（`λ=0`）は
     // この値を使い回し、`newton_step`の二重計算を避ける。
-    let raw_newton_step = newton_step(hessian, grad).ok();
+    // `Regularized`で`H`が正定値でない点では、正定値にならないステップ（生のステップを含む）を
+    // 候補にしない。
+    let positive_definite_only = indefinite_step == IndefiniteStep::Regularized
+        && !cost_hessian_is_positive_definite(hessian);
+    let raw_newton_step = if positive_definite_only {
+        None
+    } else {
+        newton_step(hessian, grad).ok()
+    };
 
     // 予測減少量がコストの分解能以下なら、コスト比較は丸め誤差の符号を見ているだけになる
     // （正しいステップを棄却し、LMラダーが無意味な極小ステップを偶然受理して反復とcost評価を
@@ -401,9 +430,13 @@ where
                         .collect()
                 })
                 .collect();
-            newton_step(&regularized, grad)
-                .ok()
-                .map(|step| apply_step(&step))
+            if positive_definite_only && !cost_hessian_is_positive_definite(&regularized) {
+                None
+            } else {
+                newton_step(&regularized, grad)
+                    .ok()
+                    .map(|step| apply_step(&step))
+            }
         };
         if let Some(candidate) = candidate
             && let Ok(candidate_cost) = problem.cost(&candidate)
@@ -429,6 +462,9 @@ where
             Ok(RegularizedStep::NoProgress(candidate))
         }
         Some(_) => Ok(RegularizedStep::NoProgress(param.to_vec())),
+        // 生のステップを候補にしなかった点は、動かずに反復を続ける（収束しなければ
+        // `NonConvergence`になる）。
+        None if positive_definite_only => Ok(RegularizedStep::NoProgress(param.to_vec())),
         None => Err(MleError::SingularHessian.into()),
     }
 }

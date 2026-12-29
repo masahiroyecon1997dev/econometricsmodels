@@ -27,6 +27,7 @@ from typing import Any
 import pytest
 from _assertions import assert_close
 from _dtype_helpers import make_frame
+from _nonlinear_helpers import heckman_dataset
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     Heckman,
@@ -505,3 +506,26 @@ def test_scalar_attributes_are_consistent_with_each_other(
             ],
             atol=0.0,
         )
+
+
+def test_heckman_maximum_likelihood_wrapper_matches_the_raw_result() -> None:
+    """最尤推定は、尤度の統計量が値を持ち、補助パラメータの方程式が2個になる。"""
+    # 60行の共通のデータは境界解になるので、別のデータを使う。
+    wrapper = Heckman(
+        heckman_dataset(),
+        "y",
+        ["x1", "x2"],
+        "s",
+        ["x1", "z1"],
+        options=HeckmanOptions(estimator="mle"),
+    ).fit()
+    raw = wrapper._raw
+    by_param = {"params", "std_errors", "test_stats", "p_values"}
+    nested_only = {"cov_params", "param_names"}
+    for attr in (
+        (COMMON_VALUES | SPECIFIC_VALUES[HECKMAN]) - by_param - nested_only
+    ):
+        assert _same(getattr(wrapper, attr), getattr(raw, attr)), attr
+    _assert_equations_match_raw(wrapper, raw, by_param)
+    for name in ("log_likelihood", "aic", "bic", "df_resid"):
+        assert getattr(wrapper, name) is not None, name

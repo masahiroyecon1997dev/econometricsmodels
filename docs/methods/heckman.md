@@ -48,25 +48,31 @@ The first step is the maximum-likelihood probit of [Probit](probit.md), with the
 
 ## Maximum likelihood estimator
 
-With `estimator="mle"`, \((\beta, \gamma, \rho, \sigma)\) are estimated together by maximizing the log-likelihood of the two equations. Writing \(r_i = (y_i - x_i'\beta)/\sigma\),
+With `estimator="mle"`, \((\beta, \gamma, \rho, \sigma)\) are estimated together by maximizing the log-likelihood of the two equations. Writing \(v_i = (y_i - x_i'\beta)/\sigma\),
 
 \[
 \ln L = \sum_{i:\,s_i = 0} \ln \Phi(-z_i'\gamma)
-      + \sum_{i:\,s_i = 1} \Big[ \ln \phi(r_i) - \ln \sigma
-      + \ln \Phi\Big(\frac{z_i'\gamma + \rho\, r_i}{\sqrt{1 - \rho^2}}\Big) \Big]
+      + \sum_{i:\,s_i = 1} \Big[ \ln \phi(v_i) - \ln \sigma
+      + \ln \Phi\Big(\frac{z_i'\gamma + \rho\, v_i}{\sqrt{1 - \rho^2}}\Big) \Big]
 \]
 
 The coefficients are ordered \((\beta, \gamma, \rho, \sigma)\): `params["auxiliary"]` holds `"rho"` and `"sigma"`, which have standard errors like the other coefficients.
 
-The optimizer works with \(\operatorname{atanh}\rho\) and \(\ln\sigma\), so that every step stays in the valid range, and starts from the two-step estimates (with \(\hat\rho\) limited to \([-0.99, 0.99]\)). `solver`, `max_iter`, `tol` and `raise_on_non_convergence` apply to this optimization; the two-step starting values are computed with default settings. The solvers are described in [Solvers and convergence](logit.md#solvers-and-convergence). The selection equation is checked for [separation](logit.md#separation) before the optimization. `converged` and `n_iter` report the joint optimization.
+The optimizer works with \(\operatorname{atanh}\rho\) and \(\ln\sigma\), so that every step stays in the valid range, and starts from the two-step estimates (with \(\hat\rho\) limited to \([-0.99, 0.99]\)). `solver`, `max_iter`, `tol` and `raise_on_non_convergence` apply to this optimization; the two-step starting values are computed with default settings. The solvers are described in [Solvers and convergence](logit.md#solvers-and-convergence). The gradient that `tol` applies to is taken in an internal parameterization: the outcome is divided by a power of two close to its standard deviation, the columns of each equation are standardized and orthogonalized, and \(\rho\) and \(\sigma\) enter as \(\operatorname{atanh}\rho\) and \(\ln\sigma\). The selection equation is checked for [separation](logit.md#separation) before the optimization. `converged` and `n_iter` report the joint optimization.
+
+### Saddle points
+
+The log-likelihood is not concave, and its gradient is also zero at a saddle point. A result is therefore accepted only if the Hessian at it is negative definite, as at a maximum; otherwise it counts as non-convergence. With `"newton"`, if the first run does not end at a maximum inside the range (it stops at a saddle point, runs to the bound below, or does not converge), a second run starts from the same values and modifies the Hessian wherever it is not negative definite, so that every step goes uphill. Its result is used if it is a maximum inside the range, and `n_iter` is that of the run whose result is returned.
 
 ### `rho` running to -1 or 1
 
-In some samples the likelihood keeps increasing as \(\rho\) approaches \(\pm 1\), so there is no estimate inside the range. This is not rare in small samples with strongly correlated errors. If the final point has \(|\operatorname{atanh}\hat\rho| > 8\) (that is, \(|\hat\rho| > 0.9999998\)), `fit()` raises `SELECTION_CORRELATION_AT_BOUND`, whether or not the solver reported convergence. With `raise_on_non_convergence=False` it returns the point with `converged=False`, unless the covariance matrix cannot be computed there, in which case the same error is raised. `"bfgs"` and `"lbfgs"` can fail on the way to the bound with `LINE_SEARCH_FAILED`, where `"newton"` reports the bound.
+In some samples the optimizer, started from the two-step estimates, finds the likelihood still increasing as \(\rho\) approaches \(\pm 1\). This is not rare in small samples with strongly correlated errors. If the final point has \(|\operatorname{atanh}\hat\rho| > 8\) (that is, \(|\hat\rho| > 0.9999998\)), `fit()` raises `SELECTION_CORRELATION_AT_BOUND`, whether or not the solver reported convergence. With `raise_on_non_convergence=False` it returns the point with `converged=False`, unless the covariance matrix cannot be computed there, in which case the same error is raised.
+
+The error describes where the optimizer went from the starting values. It does not prove that there is no maximum inside the range: there can be a local one (below) that another `solver` reaches. On the way to the bound a solver can also stop with `NOT_CONVERGED` or, with `"bfgs"` and `"lbfgs"`, with `LINE_SEARCH_FAILED`.
 
 ### More than one maximum
 
-The log-likelihood is not concave in \(\rho\). In small samples it can have more than one local maximum, and a higher value can lie towards \(\rho = \pm 1\) than at the maximum inside the range. `fit()` returns the maximum that the optimizer reaches from the two-step estimates, which is not guaranteed to be the global one. This becomes rare as the sample grows. An estimate of \(\rho\) close to \(\pm 1\), or one that is far from the two-step estimate, is a reason for caution.
+The log-likelihood can have more than one local maximum in small samples, and it can be higher near \(\rho = \pm 1\) than at the maximum inside the range. `fit()` returns the maximum that the chosen `solver` reaches from the two-step estimates. It is not guaranteed to be the global one, and different solvers can end at different points. Such samples become rare as the sample size grows. An estimate of \(\rho\) close to \(\pm 1\), or one that is far from the two-step estimate, is a reason for caution, but a fit with neither sign can also have a higher value elsewhere.
 
 ## Exclusion restriction
 
@@ -83,7 +89,7 @@ The log-likelihood is not concave in \(\rho\). In small samples it can have more
 - the second step fits the selected rows exactly (`PERFECT_FIT`);
 - the columns of `x_select` are collinear over all rows, or those of \((x, \lambda)\) over the selected rows (`DESIGN_MATRIX_SINGULAR`; see also [near-singular matrices](../guide/validation.md#near-singular-matrices)).
 
-The checks on the second step apply to `"mle"` too, because it starts from the two-step estimates. With `"mle"`, `fit()` also raises an error if the number of rows is not larger than the number of parameters, and if `rho` runs to \(\pm 1\) (above).
+The checks on the second step apply to `"mle"` too, because it starts from the two-step estimates. With `"mle"`, `fit()` also raises an error if the number of rows is not larger than the number of parameters, and if `rho` runs to \(\pm 1\) (above). Errors from the joint optimization, such as non-convergence or `rho` at the bound, have no `stage`.
 
 An error raised while one of the two equations is checked or estimated says which in the exception's `e.params["stage"]`: `SELECTION_EQUATION` or `OUTCOME_EQUATION`. Errors about an input column, such as a value of `selected` other than 0 and 1, have no `stage` and name the column and the argument instead.
 
@@ -100,13 +106,13 @@ An error raised while one of the two equations is checked or estimated says whic
 
 `"hc2"`, `"hc3"` and `"hac"` are not available. `"cluster"` needs at least two clusters and more clusters than slope coefficients of the outcome equation.
 
-## Covariance of the two-step estimator
+### Two-step estimator
 
 All types account for \(\gamma\) being estimated in the first step. The least squares standard errors of the second step are not offered, because they are wrong when \(\rho \neq 0\).
 
 Write \(W\) and \(Z\) for the matrices of the rows \(w_i'\) and \(z_i'\) over the selected rows, \(\Delta = \operatorname{diag}(\delta_i)\), and \(V_\gamma\) for the inverse of the observed information matrix of the probit (computed over all rows).
 
-### `"classical"`
+#### `"classical"`
 
 Heckman's analytical correction, which relies on the model, including the joint normality and homoskedasticity of the errors:
 
@@ -121,7 +127,7 @@ The first term in the brackets is the heteroskedasticity caused by selection, th
 \widehat{\operatorname{Cov}}(b, \hat\gamma) = \hat\beta_\lambda\, (W'W)^{-1} (W'\Delta Z)\, V_\gamma
 \]
 
-### `"hc0"`, `"hc1"`, `"cluster"`
+#### `"hc0"`, `"hc1"`, `"cluster"`
 
 A sandwich estimator of both steps taken as one system of moment conditions. For each of the \(n\) rows,
 
@@ -148,23 +154,23 @@ Here \(n\) counts all rows, selected or not, \(p\) counts all parameters of both
 - The `"hc0"` standard errors of the selection equation equal those of [Probit](probit.md) on the same data. With `"hc1"` and `"cluster"` they differ slightly, because the factor counts the parameters of both equations.
 - The small-sample factor of the outcome equation is close to 1 when \(n\) is large, even if few rows are selected.
 
-## Covariance of the maximum likelihood estimator
+### Maximum likelihood estimator
 
-Write \(\ell_i\) for the log-likelihood of row \(i\), \(\theta = (\beta, \gamma, \rho, \sigma)\), \(q_i = \partial \ell_i / \partial \theta\) and \(H = \sum_i \partial^2 \ell_i / \partial\theta\,\partial\theta'\), all at the estimates.
+Write \(\ell_i\) for the log-likelihood of row \(i\), \(\theta = (\beta, \gamma, \rho, \sigma)\), \(\psi_i = \partial \ell_i / \partial \theta\) and \(H = \sum_i \partial^2 \ell_i / \partial\theta\,\partial\theta'\), all at the estimates.
 
 | `cov_type` | Definition |
 |---|---|
 | `"classical"` | \((-H)^{-1}\) |
-| `"opg"` | \(\big(\sum_i q_i q_i'\big)^{-1}\) |
-| `"hc0"` | \((-H)^{-1} \big(\sum_i q_i q_i'\big) (-H)^{-1}\) |
+| `"opg"` | \(\big(\sum_i \psi_i \psi_i'\big)^{-1}\) |
+| `"hc0"` | \((-H)^{-1} \big(\sum_i \psi_i \psi_i'\big) (-H)^{-1}\) |
 | `"hc1"` | `"hc0"` times \(\dfrac{n}{n - p}\) |
-| `"cluster"` | \((-H)^{-1} \big(\sum_c Q_c Q_c'\big) (-H)^{-1} \cdot \dfrac{G}{G-1}\cdot\dfrac{n-1}{n-p}\), with \(Q_c = \sum_{i \in c} q_i\) |
+| `"cluster"` | \((-H)^{-1} \big(\sum_c \Psi_c \Psi_c'\big) (-H)^{-1} \cdot \dfrac{G}{G-1}\cdot\dfrac{n-1}{n-p}\), with \(\Psi_c = \sum_{i \in c} \psi_i\) |
 
 Here \(n\) counts all rows, \(p\) counts all parameters, including \(\rho\) and \(\sigma\), and \(G\) is the number of clusters.
 
 ## Test distributions and confidence intervals
 
-Every `cov_type` and both estimators use the standard normal distribution (`stat_dist` is `"normal"`, `stat_df` is `None`): their justification is asymptotic. The confidence intervals are the estimate plus or minus the normal quantile times the standard error, also for `rho` and `sigma` of maximum likelihood, so an interval can reach outside \([-1, 1]\) or below zero.
+Every `cov_type` and both estimators use the standard normal distribution (`stat_dist` is `"normal"`, `stat_df` is `None`): their justification is asymptotic. The confidence intervals are the estimate plus or minus the normal quantile times the standard error, including those for `rho` and `sigma` in the maximum likelihood estimator, so an interval can reach outside \([-1, 1]\) or below zero.
 
 ## Tests and fit statistics
 

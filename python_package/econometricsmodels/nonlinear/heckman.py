@@ -59,7 +59,10 @@ class Heckman:
       on `x` and the inverse Mills ratio from the probit, using the
       selected rows.
     - `"mle"`, maximum likelihood of both equations together, started
-      from the two-step estimates.
+      from the two-step estimates. In small samples the likelihood can
+      have more than one maximum; `fit()` returns the one reached from
+      the two-step estimates, which is not guaranteed to be the
+      highest.
 
     Args:
         data: A polars DataFrame with all rows, both selected and not
@@ -157,12 +160,12 @@ class Heckman:
                 A subclass of `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. a singular design matrix, a perfect
-                fit of the outcome equation, non-convergence, or
-                separation in the selection equation). With
-                `estimator="mle"` also an estimate of `rho` that runs to
-                -1 or 1 (`SELECTION_CORRELATION_AT_BOUND`), or a failed
-                line search of `"bfgs"` or `"lbfgs"`
-                (`LINE_SEARCH_FAILED`). A subclass of `RuntimeError`.
+                fit of the outcome equation, non-convergence,
+                separation in the selection equation, or a failed line
+                search of `"bfgs"` or `"lbfgs"`, `LINE_SEARCH_FAILED`).
+                With `estimator="mle"` also an estimate of `rho` that
+                runs to -1 or 1 (`SELECTION_CORRELATION_AT_BOUND`). A
+                subclass of `RuntimeError`.
 
         An error raised while one of the two equations is checked or
         estimated (of either class) says which in its
@@ -373,16 +376,16 @@ class HeckmanResults:
     def sigma(self) -> float:
         """Standard deviation of the error of the outcome equation. The
         two-step estimator gives no standard error for it; with
-        `"mle"`, it is `params["auxiliary"]["sigma"]`, and the standard
-        error is in `std_errors`."""
+        `"mle"`, it is `params["auxiliary"]["sigma"]`, with the standard
+        error `std_errors["auxiliary"]["sigma"]`."""
         return self._raw.sigma
 
     @property
     def rho(self) -> float:
         """Correlation between the errors of the two equations, in
         `[-1, 1]`. The two-step estimator gives no standard error for
-        it; with `"mle"`, it is `params["auxiliary"]["rho"]`, and the
-        standard error is in `std_errors`."""
+        it; with `"mle"`, it is `params["auxiliary"]["rho"]`, with the
+        standard error `std_errors["auxiliary"]["rho"]`."""
         return self._raw.rho
 
     @property
@@ -401,8 +404,8 @@ class HeckmanResults:
 
         With the two-step estimator it is the test statistic of the
         coefficient of the inverse Mills ratio. With maximum likelihood
-        it is a Wald test of `atanh(ρ) = 0`, so it differs from the
-        statistic in the `"rho"` row of `test_stats`."""
+        it is the statistic of a Wald test of `atanh(ρ) = 0`, so it
+        differs from the one in the `"rho"` row of `test_stats`."""
         return self._raw.selection_bias_statistic
 
     @property
@@ -479,9 +482,10 @@ class HeckmanResults:
 
     @property
     def converged(self) -> bool:
-        """Whether the optimizer converged: the selection probit of the
-        two-step estimator, or the joint likelihood of maximum
-        likelihood. Always `True` when `raise_on_non_convergence` is
+        """Whether the optimizer converged: that of the selection probit
+        (`"two_step"`) or of the joint likelihood (`"mle"`, where a
+        converged result is a maximum of the likelihood, not necessarily
+        the highest one). Always `True` when `raise_on_non_convergence` is
         `True`, because a failure raises an error instead. With `False`,
         it is `False` when the solver did not converge within `max_iter`
         iterations, when separation was detected or the separation check

@@ -1,4 +1,4 @@
-//! Heckmanの標本選択モデル（two-step推定）のPython境界。
+//! Heckmanの標本選択モデル（two-step推定と最尤推定）のPython境界。
 //!
 //! `engine::nonlinear::heckman`を呼ぶ。`predict()`・`marginal_effects()`等の計算は`engine`の
 //! `HeckmanFitted`にあり、ここでは列の抽出と結果の組み立てだけを行う。

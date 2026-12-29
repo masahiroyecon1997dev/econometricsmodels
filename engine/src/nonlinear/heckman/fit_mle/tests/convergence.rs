@@ -144,10 +144,27 @@ fn accepting_a_bound_solution_reports_it_as_not_converged() {
 #[test]
 fn a_slowly_converging_interior_solution_is_not_reported_as_a_bound_solution() {
     let d = generate(80, 200, 0.95, true);
-    let err = HeckmanEstimator::fit_mle(input(&d, true), boundary_options()).unwrap_err();
-    assert_eq!(err, MleError::NonConvergence { n_iter: 35 });
+    let mut opts = boundary_options();
+    opts.max_iter = 5;
+    let err = HeckmanEstimator::fit_mle(input(&d, true), opts).unwrap_err();
+    assert_eq!(err, MleError::NonConvergence { n_iter: 5 });
 
     let est = HeckmanEstimator::fit_mle(input(&d, true), options()).unwrap();
     assert!(est.converged());
     assert!(est.rho() > 0.95 && est.rho() < 0.98, "{}", est.rho());
+}
+
+/// 生のNewtonステップは35反復で収束しないが、正定値にしたステップのやり直しは同じ極大に着く。
+#[test]
+fn a_fit_that_the_raw_step_does_not_finish_is_retried_with_positive_definite_steps() {
+    let d = generate(80, 200, 0.95, true);
+    let retried = HeckmanEstimator::fit_mle(input(&d, true), boundary_options()).unwrap();
+    assert!(retried.converged());
+    let long = HeckmanEstimator::fit_mle(input(&d, true), options()).unwrap();
+    for (i, (a, b)) in retried.params().iter().zip(long.params()).enumerate() {
+        assert!(
+            (a - b).abs() < 1e-5 * long.std_errors()[i],
+            "params[{i}]: {a} vs {b}"
+        );
+    }
 }

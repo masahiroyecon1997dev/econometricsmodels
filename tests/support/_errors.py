@@ -164,6 +164,9 @@ MIGRATED_CODES: frozenset[str] = frozenset(
 # ため、手組みの特異な`M̃`でRustの単体テストが固定する（`panel/common/overall_wald.rs`・
 # `panel/fe_iv/wu_hausman.rs`・`panel/re/hausman/tests/undefined.rs`）。
 UNREACHABLE_CODES: dict[str, str] = {
+    ErrorCode.SELECTION_CORRELATION_AT_BOUND: (
+        'Heckmanの最尤推定だけが送出する。`estimator="mle"`はまだ受け付けない'
+    ),
     ErrorCode.BREUSCH_GODFREY_MATRIX_TOO_LARGE: (
         "補助回帰の行列を確保できない大きさのときだけ。`n <= k_aux`の検査が先に"
         "働き、確保の失敗を起こせる入力はテストでは作れない"

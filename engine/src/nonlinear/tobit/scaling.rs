@@ -1,16 +1,7 @@
 //! `TobitScaling`（`x`と`y`の標準化と、`(β, logσ)`の逆変換）。
 
-use crate::nonlinear::common::ColumnScale;
+use crate::nonlinear::common::{ColumnScale, power_of_two_scale};
 use faer::Mat;
-
-/// 列（または`y`）の母集団標準偏差（`ddof=0`）。標準偏差が0（定数列）の場合は`1.0`を
-/// 返す（0除算回避）。
-fn population_std(values: impl Iterator<Item = f64> + Clone, n: usize) -> f64 {
-    let mean: f64 = values.clone().sum::<f64>() / n as f64;
-    let var: f64 = values.map(|v| (v - mean).powi(2)).sum::<f64>() / n as f64;
-    let sd = var.sqrt();
-    if sd > 0.0 { sd } else { 1.0 }
-}
 
 /// `TobitEstimator::fit`が最適化に使う、設計行列`x`・被説明変数`y`の標準化スケール。
 ///
@@ -62,16 +53,9 @@ pub(super) struct TobitScaling {
 impl TobitScaling {
     /// `x`・`y`から標準化スケールを求める。
     pub(super) fn fit(x: &Mat<f64>, y: &Mat<f64>, has_intercept: bool) -> Self {
-        let n = x.nrows();
         // `y`の母集団標準偏差を2の冪に丸める（構造体docコメント「`y`のスケーリング」参照。
         // 2の冪での除算は仮数部を変えないため、`y`が程よいスケールなら恒等変換になる）。
-        // 指数は倍精度の正規化数の範囲に収める（極端な`y`はengine_pybind側の非有限値
-        // チェックで既に弾かれているため、この`clamp`は防御的）。
-        let y_exp = (population_std((0..n).map(|i| *y.get(i, 0)), n)
-            .log2()
-            .round() as i32)
-            .clamp(-1000, 1000);
-        let y_scale = 2.0_f64.powi(y_exp);
+        let y_scale = power_of_two_scale((0..x.nrows()).map(|i| *y.get(i, 0)));
         Self {
             x: ColumnScale::fit(x, has_intercept),
             y_scale,
@@ -146,16 +130,6 @@ impl TobitScaling {
 mod tests {
 
     use super::*;
-
-    #[test]
-    fn population_std_returns_population_std_and_falls_back_to_one_for_constant() {
-        // 母集団分散 = ((1.5)² + (0.5)² + (0.5)² + (1.5)²)/4 = 1.25 → std = √1.25
-        let v = [1.0, 2.0, 3.0, 4.0];
-        assert!((population_std(v.iter().copied(), 4) - 1.25_f64.sqrt()).abs() < 1e-12);
-
-        // 定数（std=0）のときは0除算回避のため`1.0`にフォールバックする。
-        assert_eq!(population_std([7.0, 7.0, 7.0].iter().copied(), 3), 1.0);
-    }
 
     /// `TobitScaling`の逆変換（`destandardize_params`）が、標準化した設計行列・`y`で
     /// 評価した線形予測子`x̃'β̃`を元のスケールの`x'β/c`に戻すことを、切片あり・切片なし

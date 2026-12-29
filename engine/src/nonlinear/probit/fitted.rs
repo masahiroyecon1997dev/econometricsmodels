@@ -53,6 +53,11 @@ impl ProbitFitted {
         })
     }
 
+    /// 入力データを取り出す（Heckmanの同時推定が、係数と共分散を差し替えて作り直す）。
+    pub(crate) fn into_input(self) -> ProbitInput {
+        self.input
+    }
+
     pub fn input(&self) -> &ProbitInput {
         &self.input
     }

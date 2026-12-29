@@ -6,18 +6,14 @@
 //! 単位行列なので、`H`の条件数は共線性に依らず重み（打ち切りの度合い）だけで決まる。ニュートン法は
 //! パラメータの線形変換に対して不変なので、厳密な演算では同じ反復になる。
 //!
-//! **`Q`は2の冪（約`√n`）倍する**: 標準化した列のノルムは`√n`で、`Q`の列は単位ノルムなので、そのままだと
-//! 勾配が`√n`分小さくなり、`tol`（勾配のノルムとの比較。`bfgs`・`lbfgs`は`tol·n`）が`X̃`の座標より
-//! `√n`倍ゆるむ。`√n`に近い2の冪を掛けて、勾配の大きさを`X̃`の座標に合わせる。2の冪は丸めなしで掛かる。
+//! `Q`は2の冪（約`√n`）倍する（理由は`common`の`scaled_orthonormal_design`）。
 //!
 //! 受け入れ範囲は他の手法と同じ（列を揃えた`R`の条件数、`OrthonormalDesign::new_checked`）。
 
 use faer::Mat;
 
-use crate::nonlinear::common::MleError;
-use crate::shared::error::{CommonError, MatrixKind};
-use crate::shared::linear_algebra::{RankDeficient, collinear_columns, column_names};
-use crate::shared::orthonormal::{OrthonormalDesign, covariance_from_factor, solve_upper};
+use crate::nonlinear::common::{MleError, ScaledDesign, scaled_orthonormal_design};
+use crate::shared::orthonormal::{covariance_from_factor, solve_upper};
 
 /// 打ち切りを無視したOLSの残差標準偏差が、`y`のスケールに対しこの割合以下なら、完全な当てはまりとして
 /// `σ = 1`にフォールバックする。
@@ -33,44 +29,14 @@ pub(super) struct DesignCoordinates {
 }
 
 impl DesignCoordinates {
-    /// 標準化した設計行列`x_std`（n×k、切片ありなら先頭が切片列）を`QR`に分解し、`s·Q`（n×k）と
-    /// 座標の対応を返す。`x_std`は呼び出し側が先に標準化したもので、ランク判定・条件数のガードも
-    /// この行列に対して行う。
-    ///
-    /// **`x_std`は受け取って、複製せずその場で分解する**（`OrthonormalDesign::new_checked_owned`。
-    /// `x_std`・QRの格納・`Q`の3つが同時に生きる`3·n·k`が`2·n·k`で済む）。呼び出し側は`x_std`を
-    /// その後に使えない（`fit_tobit`も`Q`ができたら不要）。
-    ///
-    /// **共線な列は標準化前の`x`で特定する**: 切片ありの標準化は非切片列の平均を引くので、標準化後の
-    /// 行列ではダミー変数の罠・定数列が切片を含まない形に見える。報告する列名は元の設計の列。
-    ///
-    /// # Errors
-    /// - ランク落ち（完全な多重共線性、列を揃えた条件数が`1e12`超）: `MleError::SingularDesignMatrix`
-    /// - 列を揃えた条件数が`5e7`超: `NearSingularMatrix`（`DESIGN_GRAM`。`CommonError`）
+    /// 標準化した設計行列`x_std`を分解し、`s·Q`（n×k）と座標の対応を返す。引数・エラーは
+    /// [`scaled_orthonormal_design`]と同じ。
     pub(super) fn new(
         x_std: Mat<f64>,
         x: &Mat<f64>,
         names: &[String],
     ) -> Result<(Self, Mat<f64>), MleError> {
-        let (n, k) = (x_std.nrows(), x_std.ncols());
-        let design = OrthonormalDesign::new_checked_owned(x_std).map_err(|err| match err.kind {
-            RankDeficient::Columns => MleError::SingularDesignMatrix {
-                columns: column_names(&collinear_columns(x), names),
-            },
-            RankDeficient::GramMatrix => MleError::Common(CommonError::NearSingularMatrix {
-                matrix: MatrixKind::DesignGram,
-            }),
-        })?;
-        let (mut q, r) = design.into_parts();
-        // `√n`に近い2の冪（`n ≥ 1`なので指数は0以上）。
-        let exponent = (n as f64).sqrt().log2().round() as i32;
-        let scale = 2.0_f64.powi(exponent);
-        for j in 0..k {
-            for i in 0..n {
-                *q.get_mut(i, j) *= scale;
-            }
-        }
-        let r = Mat::from_fn(k, k, |i, j| *r.get(i, j) / scale);
+        let ScaledDesign { q, r, scale } = scaled_orthonormal_design(x_std, x, names)?;
         Ok((Self { r, scale }, q))
     }
 
@@ -138,6 +104,7 @@ impl DesignCoordinates {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared::error::{CommonError, MatrixKind};
 
     fn design(n: usize) -> (Mat<f64>, Vec<String>) {
         let x = Mat::from_fn(n, 3, |i, j| match j {

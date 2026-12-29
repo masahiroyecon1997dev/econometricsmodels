@@ -76,6 +76,7 @@ pub enum ErrorCode {
     SeparationDetected,
     CensoringSeparationDetected,
     LikelihoodUnbounded,
+    SelectionCorrelationAtBound,
     SeparationCheckFailed,
     UncensoredIntervalTooNarrow,
     InternalError,
@@ -188,6 +189,7 @@ impl ErrorCode {
         Self::SeparationDetected,
         Self::CensoringSeparationDetected,
         Self::LikelihoodUnbounded,
+        Self::SelectionCorrelationAtBound,
         Self::SeparationCheckFailed,
         Self::UncensoredIntervalTooNarrow,
         Self::InternalError,
@@ -303,6 +305,7 @@ impl ErrorCode {
             Self::SeparationDetected => "SEPARATION_DETECTED",
             Self::CensoringSeparationDetected => "CENSORING_SEPARATION_DETECTED",
             Self::LikelihoodUnbounded => "LIKELIHOOD_UNBOUNDED",
+            Self::SelectionCorrelationAtBound => "SELECTION_CORRELATION_AT_BOUND",
             Self::SeparationCheckFailed => "SEPARATION_CHECK_FAILED",
             Self::UncensoredIntervalTooNarrow => "UNCENSORED_INTERVAL_TOO_NARROW",
             Self::InternalError => "INTERNAL_ERROR",
@@ -2132,6 +2135,18 @@ pub static CATALOG: &[ErrorSpec] = &[
         hint: Some(
             r#"Add uncensored observations that the regressors cannot fit exactly, or remove regressors."#,
         ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::SelectionCorrelationAtBound,
+        class: ErrorClass::Computation,
+        params: &[ParamSpec {
+            name: "rho",
+            ty: ParamType::Float,
+            in_text: false,
+        }],
+        message: r#"The correlation between the errors of the selection and outcome equations reached -1 or 1, so there is no maximum likelihood estimate with usable standard errors."#,
+        hint: Some(r#"Use estimator="two_step", or change the regressors of the two equations."#),
         stage_allowed: false,
     },
     ErrorSpec {

@@ -100,8 +100,7 @@ impl ColumnScale {
     }
 
     /// 元のスケールのパラメータ`θ`を標準化空間の`θ̃`へ変換する（`destandardize_params`の
-    /// 逆変換。テストで標準化空間の値を再現するために使う）。
-    #[cfg(test)]
+    /// 逆変換。初期値を元のスケールで作る`fit`と、テストが使う）。
     pub fn standardize_params(&self, params: &[f64]) -> Vec<f64> {
         let mut out: Vec<f64> = params.iter().zip(&self.stds).map(|(p, s)| p * s).collect();
         if self.has_intercept {
@@ -133,6 +132,18 @@ impl ColumnScale {
             }
         })
     }
+}
+
+/// 値の母集団標準偏差を2の冪に丸めた尺度（`2^round(log2(sd))`）。定数なら`1`。連続の被説明変数を
+/// 最適化の前に割るのに使う（2の冪での除算は仮数部を変えないので丸め誤差が出ない）。指数は倍精度の
+/// 正規化数の範囲に収める（極端な値は`engine_pybind`の検査が先に弾くので防御的）。
+pub(crate) fn power_of_two_scale(values: impl Iterator<Item = f64> + Clone) -> f64 {
+    let n = values.clone().count() as f64;
+    let mean: f64 = values.clone().sum::<f64>() / n;
+    let var: f64 = values.map(|v| (v - mean).powi(2)).sum::<f64>() / n;
+    let sd = var.sqrt();
+    let sd = if sd > 0.0 { sd } else { 1.0 };
+    2.0_f64.powi((sd.log2().round() as i32).clamp(-1000, 1000))
 }
 
 /// 列`j`の平均と標準偏差（`n`で割る母標準偏差）。[`ColumnScale`]と[`CenteredScale`]で共有する。
@@ -309,6 +320,20 @@ pub fn destandardize_cov_params(cov_std: &Mat<f64>, scale: &ColumnScale) -> Mat<
 mod tests {
 
     use super::*;
+
+    #[test]
+    fn power_of_two_scale_rounds_the_population_std_and_is_one_for_a_constant() {
+        // 母集団std = √125 ≈ 11.18 → log2 ≈ 3.48 → 2³
+        let v = [10.0, 20.0, 30.0, 40.0];
+        assert_eq!(power_of_two_scale(v.iter().copied()), 8.0);
+        // std ≈ 1.118は1に丸まる
+        assert_eq!(
+            power_of_two_scale([1.0, 2.0, 3.0, 4.0].iter().copied()),
+            1.0
+        );
+        // 定数（std = 0）は0除算を避けて1
+        assert_eq!(power_of_two_scale([7.0, 7.0, 7.0].iter().copied()), 1.0);
+    }
 
     #[test]
     fn standardize_columns_scales_to_unit_variance_and_leaves_intercept_untouched() {

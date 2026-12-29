@@ -4,7 +4,7 @@ use statrs::distribution::{Continuous, Normal};
 
 use super::*;
 use crate::nonlinear::common::{CovType, MarginalEffectsAt, MleError, MleFitOptions, SolverType};
-use crate::nonlinear::heckman::HeckmanFitted;
+use crate::nonlinear::heckman::{HeckmanEstimatorKind, HeckmanFitted};
 use crate::nonlinear::probit::{ProbitEstimator, ProbitInput};
 use crate::shared::normal::normal_cdf;
 
@@ -160,6 +160,7 @@ fn rebuilt(est: &HeckmanEstimator, d: &Data, drop: usize) -> Result<HeckmanFitte
     let mut params = fitted.params().to_vec();
     params.truncate(params.len() - drop);
     HeckmanFitted::from_parts(
+        HeckmanEstimatorKind::TwoStep,
         input,
         fitted.selection().cov_params().clone(),
         fitted.x_columns().to_vec(),

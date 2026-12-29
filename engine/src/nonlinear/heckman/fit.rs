@@ -9,7 +9,7 @@ use statrs::distribution::Normal;
 use super::cov::{
     Sandwich, SandwichInput, TwoStepCovariance, classical_covariance, sandwich_covariance,
 };
-use super::fitted::HeckmanFitted;
+use super::fitted::{HeckmanEstimatorKind, HeckmanFitted};
 use super::input::HeckmanInput;
 use super::options::{HeckmanCovType, HeckmanFitOptions};
 use super::{HeckmanEstimator, INVERSE_MILLS_RATIO_NAME};
@@ -85,9 +85,7 @@ pub(super) fn fit_heckman(
         .iter()
         .map(|column| values_on_rows(column, &rows))
         .collect::<Result<Vec<_>, _>>()?;
-    let outcome = Mat::from_fn(n_selected, 1, |i, _| outcome_values[i]);
-    validate_outcome_not_constant(&outcome, &dep_var_name, include_intercept)
-        .map_err(|err| err.in_stage(Stage::OutcomeEquation))?;
+    validate_selected_outcome(&outcome_values, &dep_var_name, include_intercept)?;
 
     // 1段目: 選択式のProbit（全行）。
     let selection_input = ProbitInput::from_columns(
@@ -114,76 +112,30 @@ pub(super) fn fit_heckman(
     let n_iter = probit.n_iter();
     let selection = probit.into_fitted();
 
-    // 逆ミルズ比`λ = φ(η)/Φ(η)`と`δ = λ(λ+η)`。`a = -η`と置くと`λ`は右裾のハザード率で、
-    // `λ + η = λ - a`は超過分として引き算せずに得られる（裾で桁落ちしない）。
     let z_all = selection.input().x();
-    let z = Mat::from_fn(n_selected, k_z, |i, j| *z_all.get(rows[i], j));
     let normal = Normal::new(0.0, 1.0).map_err(|e| CommonError::internal(e.to_string()))?;
-    let mut mills = Vec::with_capacity(n_selected);
-    let mut delta = Vec::with_capacity(n_selected);
-    for i in 0..n_selected {
-        let eta = linear_predictor(&z, i, selection.params());
-        let (lambda, gap) = inverse_mills_ratio_and_gap(&normal, -eta);
-        mills.push(lambda);
-        delta.push(lambda * gap);
-    }
-
-    // 2段目の列は`[const, λ, xの傾き]`の順にする（全体のWald検定の対象を末尾に置くため）。
-    let w = Mat::from_fn(n_selected, k_w, |i, j| {
-        if j < k_constant {
-            1.0
-        } else if j == k_constant {
-            mills[i]
-        } else {
-            x_selected[j - k_constant - 1][i]
-        }
-    });
-    drop((mills, x_selected));
-    let mut outcome_param_names = Vec::with_capacity(k_x);
-    if include_intercept {
-        outcome_param_names.push("const".to_string());
-    }
-    outcome_param_names.extend(x_names);
-    let mut w_names = outcome_param_names.clone();
-    w_names.insert(k_constant, INVERSE_MILLS_RATIO_NAME.to_string());
-
-    let design = OrthonormalDesign::new_checked_owned(w).map_err(|err| {
-        let error = match err.kind {
-            RankDeficient::Columns => MleError::SingularDesignMatrix {
-                columns: column_names(&collinear_columns(&err.x), &w_names),
-            },
-            RankDeficient::GramMatrix => CommonError::NearSingularMatrix {
-                matrix: MatrixKind::DesignGram,
-            }
-            .into(),
-        };
-        error.in_stage(Stage::OutcomeEquation)
-    })?;
-    let coordinates = design.coordinates(&outcome);
-    let coefficients = design.coefficients(&coordinates);
-    let residuals = design.residuals(&outcome, &coordinates);
-    let ssr: f64 = (0..n_selected).map(|i| residuals.get(i, 0).powi(2)).sum();
-    let sst = total_sum_of_squares(&outcome_values, None, include_intercept);
-    if is_perfect_fit(ssr, sst, k_w) {
-        return Err(MleError::from(CommonError::PerfectFit).in_stage(Stage::OutcomeEquation));
-    }
-
-    let mills_coefficient = *coefficients.get(k_constant, 0);
-    let mean_delta = delta.iter().sum::<f64>() / n_selected as f64;
-    let variance = ssr / n_selected as f64 + mills_coefficient.powi(2) * mean_delta;
-    let sigma = variance.sqrt();
-    let rho = mills_coefficient / sigma;
-    // `|ρ̂| > 1`は±1に丸め、`σ̂ = |β̂_λ|`にして`β_λ = ρσ`を保つ。
-    let rho_truncated = rho.abs() > 1.0;
-    let (sigma, rho, variance) = if rho_truncated {
-        (
-            mills_coefficient.abs(),
-            mills_coefficient.signum(),
-            mills_coefficient.powi(2),
-        )
-    } else {
-        (sigma, rho, variance)
-    };
+    let SecondStep {
+        outcome_param_names,
+        z,
+        delta,
+        design,
+        coordinates,
+        coefficients,
+        residuals,
+        mills_coefficient,
+        sigma,
+        rho,
+        variance,
+        rho_truncated,
+    } = second_step(
+        z_all,
+        selection.params(),
+        &rows,
+        &outcome_values,
+        x_selected,
+        x_names,
+        include_intercept,
+    )?;
 
     let variant = match &cov_type {
         HeckmanCovType::Classical => None,
@@ -261,13 +213,21 @@ pub(super) fn fit_heckman(
     let table = inference_table(&params, &cov_params, &StandardNormal, confidence_level);
     let column = |m: &Mat<f64>| (0..p).map(|i| *m.get(i, 0)).collect::<Vec<_>>();
 
+    // 選択バイアスの検定は`β_λ`（並びの末尾）のz検定。
+    let selection_bias_statistic = *table.test_stats.get(p - 1, 0);
+    let selection_bias_p_value = *table.p_values.get(p - 1, 0);
+
     Ok(HeckmanEstimator {
+        selection_bias_statistic,
+        selection_bias_p_value,
+        likelihood: None,
         std_errors: column(&table.std_errors),
         test_stats: column(&table.test_stats),
         p_values: column(&table.p_values),
         conf_lower: column(&table.conf_lower),
         conf_upper: column(&table.conf_upper),
         fitted: HeckmanFitted {
+            kind: HeckmanEstimatorKind::TwoStep,
             selection,
             x_columns,
             outcome_param_names,
@@ -288,8 +248,152 @@ pub(super) fn fit_heckman(
     })
 }
 
+/// 2段目（選択された行の最小二乗）と、そこから求まる`σ̂`・`ρ̂`。
+pub(super) struct SecondStep {
+    /// アウトカム式の係数名（切片ありなら先頭が`"const"`）
+    pub(super) outcome_param_names: Vec<String>,
+    /// 選択された行の選択式の説明変数
+    pub(super) z: Mat<f64>,
+    /// `δ = λ(λ+η)`（選択された行）
+    pub(super) delta: Vec<f64>,
+    /// `[const, λ, xの傾き]`の直交座標の分解
+    pub(super) design: OrthonormalDesign,
+    /// `Q'y`
+    pub(super) coordinates: Mat<f64>,
+    /// 係数（`design`の列の順）
+    pub(super) coefficients: Mat<f64>,
+    /// 残差
+    pub(super) residuals: Mat<f64>,
+    /// `β̂_λ`
+    pub(super) mills_coefficient: f64,
+    /// `σ̂`
+    pub(super) sigma: f64,
+    /// `ρ̂`（`[-1, 1]`）
+    pub(super) rho: f64,
+    /// `σ̂²`
+    pub(super) variance: f64,
+    /// `ρ̂`を±1に丸めたか
+    pub(super) rho_truncated: bool,
+}
+
+/// 選択式の係数`gamma`から逆ミルズ比を作り、選択された行の`outcome`を`[X, λ]`に最小二乗する。
+/// `z_all`は選択式の説明変数（全行）、`x_selected`は選択された行の`x`の列、`rows`は選択された行。
+///
+/// # Errors
+/// いずれも`stage=OUTCOME_EQUATION`。`[X, λ]`が特異または悪条件: `MleError::SingularDesignMatrix`・
+/// `CommonError::NearSingularMatrix`。完全適合: `CommonError::PerfectFit`
+pub(super) fn second_step(
+    z_all: &Mat<f64>,
+    gamma: &[f64],
+    rows: &[usize],
+    outcome: &[f64],
+    x_selected: Vec<Vec<f64>>,
+    x_names: Vec<String>,
+    include_intercept: bool,
+) -> Result<SecondStep, MleError> {
+    let n_selected = rows.len();
+    let k_constant = usize::from(include_intercept);
+    let k_w = x_selected.len() + k_constant + 1;
+    // 逆ミルズ比`λ = φ(η)/Φ(η)`と`δ = λ(λ+η)`。`a = -η`と置くと`λ`は右裾のハザード率で、
+    // `λ + η = λ - a`は超過分として引き算せずに得られる（裾で桁落ちしない）。
+    let z = Mat::from_fn(n_selected, z_all.ncols(), |i, j| *z_all.get(rows[i], j));
+    let normal = Normal::new(0.0, 1.0).map_err(|e| CommonError::internal(e.to_string()))?;
+    let mut mills = Vec::with_capacity(n_selected);
+    let mut delta = Vec::with_capacity(n_selected);
+    for i in 0..n_selected {
+        let eta = linear_predictor(&z, i, gamma);
+        let (lambda, gap) = inverse_mills_ratio_and_gap(&normal, -eta);
+        mills.push(lambda);
+        delta.push(lambda * gap);
+    }
+
+    // 2段目の列は`[const, λ, xの傾き]`の順にする（全体のWald検定の対象を末尾に置くため）。
+    let w = Mat::from_fn(n_selected, k_w, |i, j| {
+        if j < k_constant {
+            1.0
+        } else if j == k_constant {
+            mills[i]
+        } else {
+            x_selected[j - k_constant - 1][i]
+        }
+    });
+    drop((mills, x_selected));
+    let mut outcome_param_names = Vec::with_capacity(k_w - 1);
+    if include_intercept {
+        outcome_param_names.push("const".to_string());
+    }
+    outcome_param_names.extend(x_names);
+    let mut w_names = outcome_param_names.clone();
+    w_names.insert(k_constant, INVERSE_MILLS_RATIO_NAME.to_string());
+
+    let design = OrthonormalDesign::new_checked_owned(w).map_err(|err| {
+        let error = match err.kind {
+            RankDeficient::Columns => MleError::SingularDesignMatrix {
+                columns: column_names(&collinear_columns(&err.x), &w_names),
+            },
+            RankDeficient::GramMatrix => CommonError::NearSingularMatrix {
+                matrix: MatrixKind::DesignGram,
+            }
+            .into(),
+        };
+        error.in_stage(Stage::OutcomeEquation)
+    })?;
+    let y = Mat::from_fn(n_selected, 1, |i, _| outcome[i]);
+    let coordinates = design.coordinates(&y);
+    let coefficients = design.coefficients(&coordinates);
+    let residuals = design.residuals(&y, &coordinates);
+    let ssr: f64 = (0..n_selected).map(|i| residuals.get(i, 0).powi(2)).sum();
+    let sst = total_sum_of_squares(outcome, None, include_intercept);
+    if is_perfect_fit(ssr, sst, k_w) {
+        return Err(MleError::from(CommonError::PerfectFit).in_stage(Stage::OutcomeEquation));
+    }
+
+    let mills_coefficient = *coefficients.get(k_constant, 0);
+    let mean_delta = delta.iter().sum::<f64>() / n_selected as f64;
+    let variance = ssr / n_selected as f64 + mills_coefficient.powi(2) * mean_delta;
+    let sigma = variance.sqrt();
+    let rho = mills_coefficient / sigma;
+    // `|ρ̂| > 1`は±1に丸め、`σ̂ = |β̂_λ|`にして`β_λ = ρσ`を保つ。
+    let rho_truncated = rho.abs() > 1.0;
+    let (sigma, rho, variance) = if rho_truncated {
+        (
+            mills_coefficient.abs(),
+            mills_coefficient.signum(),
+            mills_coefficient.powi(2),
+        )
+    } else {
+        (sigma, rho, variance)
+    };
+
+    Ok(SecondStep {
+        outcome_param_names,
+        z,
+        delta,
+        design,
+        coordinates,
+        coefficients,
+        residuals,
+        mills_coefficient,
+        sigma,
+        rho,
+        variance,
+        rho_truncated,
+    })
+}
+
+/// 切片があるとき、選択された行の`y`が定数でないこと（`stage=OUTCOME_EQUATION`）。
+pub(super) fn validate_selected_outcome(
+    outcome: &[f64],
+    dep_var_name: &str,
+    include_intercept: bool,
+) -> Result<(), MleError> {
+    let outcome = Mat::from_fn(outcome.len(), 1, |i, _| outcome[i]);
+    validate_outcome_not_constant(&outcome, dep_var_name, include_intercept)
+        .map_err(|err| err.in_stage(Stage::OutcomeEquation))
+}
+
 /// 除外制約: 選択式の説明変数に、アウトカム式に無い列が1つ以上必要（切片は数えない）。
-fn validate_exclusion_restriction(input: &HeckmanInput) -> Result<(), MleError> {
+pub(super) fn validate_exclusion_restriction(input: &HeckmanInput) -> Result<(), MleError> {
     if input
         .x_select_names
         .iter()
@@ -329,7 +433,7 @@ fn required_groups(groups: &Option<GroupCodes>) -> Result<&GroupCodes, CommonErr
 }
 
 /// 選択された行の番号。`selected`が0/1でない、または全行で同じ値ならエラー。
-fn selected_rows(selected: &[f64], name: &str) -> Result<Vec<usize>, MleError> {
+pub(super) fn selected_rows(selected: &[f64], name: &str) -> Result<Vec<usize>, MleError> {
     let mut rows = Vec::new();
     for (row, &value) in selected.iter().enumerate() {
         if value == 1.0 {
@@ -351,7 +455,10 @@ fn selected_rows(selected: &[f64], name: &str) -> Result<Vec<usize>, MleError> {
 }
 
 /// `rows`の値。選択された行の欠損は`engine_pybind`が先に弾くので、ここで欠けていれば内部エラー。
-fn values_on_rows(column: &[Option<f64>], rows: &[usize]) -> Result<Vec<f64>, CommonError> {
+pub(super) fn values_on_rows(
+    column: &[Option<f64>],
+    rows: &[usize],
+) -> Result<Vec<f64>, CommonError> {
     rows.iter()
         .map(|&row| {
             column[row].ok_or_else(|| {

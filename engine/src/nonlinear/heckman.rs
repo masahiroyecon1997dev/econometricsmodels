@@ -1,5 +1,5 @@
-//! Heckmanの標本選択モデル（Tobit II型）の推定量`HeckmanEstimator`（two-step推定。`fit`の契約と
-//! getter）。入力データ、`fit`の本体、共分散、予測に必要な状態`HeckmanFitted`は子モジュールに置く。
+//! Heckmanの標本選択モデル（Tobit II型）の推定量`HeckmanEstimator`（two-step推定と最尤推定。`fit`・
+//! `fit_mle`の契約とgetter）。入力データ、`fit`の本体、共分散、予測に必要な状態`HeckmanFitted`は子モジュールに置く。
 //!
 //! ## モデルと推定
 //!
@@ -19,12 +19,18 @@
 //! `params`・`std_errors`等と`cov_params`の行・列は`[β（`outcome_param_names`）, γ
 //! （`selection_param_names`）, β_λ]`の順（切片はそれぞれの先頭の`"const"`）。
 //!
+//! 同時尤度の最尤推定（`fit_mle`）は`(γ, β, ρ, σ)`を1つの尤度から推定する。`|ρ̂|`が`±1`に向かう
+//! 標本は内点の最大点が無いので、エラー（または`converged=false`）にする。
+//!
 //! # 共分散
 //!
 //! `classical`はHeckman(1979)の解析的な補正。`hc0`・`hc1`・`cluster`は、1段目のProbitのスコアと2段目の
 //! 正規方程式を積み上げたモーメント条件のサンドイッチ分散。`hc1`・`cluster`の小標本補正は行列全体に
 //! 1つの係数を掛け、`n`は全行数、`k`は両方の式の全パラメータ数にする。このため選択式の`hc1`の
 //! 標準誤差は単独のProbit（`k`は選択式の列数）と少し違う（`hc0`は一致する）。
+//!
+//! 最尤推定の`params`は`[β, γ, ρ, σ]`で、共分散は非線形モデル共通の`classical`・`opg`・`hc0`・`hc1`・
+//! `cluster`（小標本補正のパラメータ数は`ρ`・`σ`を含む）。
 //!
 //! # 予測と限界効果
 //!
@@ -35,6 +41,8 @@
 //! - `input.rs`: `HeckmanInput`
 //! - `options.rs`: `HeckmanCovType`・`HeckmanFitOptions`
 //! - `fit.rs`: `fit`の本体（入力検証・1段目のProbit・2段目の最小二乗・推論）
+//! - `fit_mle.rs`: `fit_mle`の本体（初期値・最適化・境界解の判定・共分散の座標変換・推論）
+//! - `problem.rs`: 同時尤度の目的関数（対数尤度・スコア・Hessian）
 //! - `cov.rs`: classical共分散とサンドイッチ分散（どちらも方程式をまたぐブロックを含む）
 //! - `fitted.rs`: `HeckmanFitted`・`HeckmanTarget`と、予測・的中表
 //! - `marginal_effects.rs`: 限界効果の値とヤコビアン
@@ -42,26 +50,28 @@
 
 use faer::Mat;
 
-use crate::nonlinear::common::{MarginalEffects, MarginalEffectsAt, MleError};
+use crate::nonlinear::common::{MarginalEffects, MarginalEffectsAt, MleError, MleFitOptions};
 use crate::shared::inference::StatDist;
 
 mod cov;
 mod fit;
+mod fit_mle;
 mod fitted;
 mod input;
 mod marginal_effects;
 mod options;
+mod problem;
 #[cfg(test)]
 mod test_support;
 
-pub use fitted::{HeckmanFitted, HeckmanTarget};
+pub use fitted::{HeckmanEstimatorKind, HeckmanFitted, HeckmanTarget};
 pub use input::HeckmanInput;
 pub use options::{HeckmanCovType, HeckmanFitOptions};
 
 /// 逆ミルズ比の係数`β_λ`の名前。
 pub const INVERSE_MILLS_RATIO_NAME: &str = "inverse_mills_ratio";
 
-/// Heckmanの推定結果。`fit`の入力検証・2つの段階の推定・共分散の計算を通過した状態を表す。
+/// Heckmanの推定結果。`fit`・`fit_mle`の入力検証・推定・共分散の計算を通過した状態を表す。
 #[derive(Debug)]
 pub struct HeckmanEstimator {
     /// 係数・共分散と、予測に必要な状態。
@@ -86,9 +96,9 @@ pub struct HeckmanEstimator {
     wald_statistic: f64,
     /// 同じ検定のp値（自由度`df_model`のカイ二乗分布）
     wald_p_value: f64,
-    /// 1段目のProbitが収束したか
+    /// 収束したか。two-stepは1段目のProbit、MLEは同時尤度の最適化
     converged: bool,
-    /// 1段目のProbitの反復回数
+    /// 反復回数（`converged`と同じ最適化のもの）
     n_iter: usize,
     /// 全行の数
     n_obs: usize,
@@ -96,6 +106,21 @@ pub struct HeckmanEstimator {
     n_selected: usize,
     /// アウトカム式の傾きの数
     df_model: usize,
+    /// 選択バイアスが無い（`ρ = 0`）という検定の統計量
+    selection_bias_statistic: f64,
+    /// 同じ検定の両側p値
+    selection_bias_p_value: f64,
+    /// 尤度に基づく統計量。two-stepは`None`
+    likelihood: Option<Likelihood>,
+}
+
+/// MLEだけが持つ、尤度に基づく統計量。
+#[derive(Debug, Clone, Copy)]
+struct Likelihood {
+    log_likelihood: f64,
+    aic: f64,
+    bic: f64,
+    df_resid: i64,
 }
 
 impl HeckmanEstimator {
@@ -124,6 +149,37 @@ impl HeckmanEstimator {
     ///   （`stage=OUTCOME_EQUATION`）
     pub fn fit(input: HeckmanInput, options: HeckmanFitOptions) -> Result<Self, MleError> {
         fit::fit_heckman(input, options)
+    }
+
+    /// 同時尤度の最尤推定量を求める。初期値はtwo-stepの推定値で、そのProbitは既定の設定で走らせる
+    /// （`options`のソルバーの設定は同時尤度の最適化にだけ効く）。係数の並びは`[β, γ, ρ, σ]`で、
+    /// 検定は標準正規分布。
+    ///
+    /// # Errors
+    /// 次の順に調べる。
+    /// - `confidence_level`・`max_iter`・`tol`が範囲外
+    /// - 除外制約が無い・`selected`の値・選択された行数（two-stepの[`Self::fit`]と同じ）
+    /// - 全行数がパラメータ数以下: `CommonError::InsufficientObservations`
+    /// - `cov_type`が`Cluster`: グループが無い・行数が違う・クラスター数が2未満またはアウトカム式の
+    ///   傾きの数以下（`Self::fit`と同じ）
+    /// - 切片があり、選択された行の`y`が定数: `CommonError::OutcomeConstant`
+    ///   （`stage=OUTCOME_EQUATION`）
+    /// - 選択式の設計行列が特異または悪条件（`stage=SELECTION_EQUATION`）
+    /// - 選択が（準）完全に分離している: `MleError::SeparationDetected`
+    ///   （`stage=SELECTION_EQUATION`。`raise_on_non_convergence=false`なら`converged=false`で続行する）
+    /// - アウトカム式の設計行列が特異または悪条件、two-stepの2段目が特異・完全適合
+    ///   （`stage=OUTCOME_EQUATION`）
+    /// - ソルバーの失敗（`bfgs`・`lbfgs`のline searchの`MleError::LineSearchFailed`・
+    ///   `MleError::EvaluationBudgetExceeded`等）。停止点が無いので、境界に向かう途中で失敗しても
+    ///   境界解とは判定しない
+    /// - 分離の判定が数値的に完了しない: `MleError::SeparationCheckFailed`
+    /// - `raise_on_non_convergence=true`で、`ρ̂`が`±1`に向かった:
+    ///   `MleError::SelectionCorrelationAtBound`、収束しない: `MleError::NonConvergence`
+    ///   （`false`ならどちらも`converged=false`で返す。打ち切った点で共分散が計算できないときは
+    ///   原因のエラーを返す）
+    /// - Hessian・スコアの外積和・傾きの共分散が特異
+    pub fn fit_mle(input: HeckmanInput, options: MleFitOptions) -> Result<Self, MleError> {
+        fit_mle::fit_heckman_mle(input, options)
     }
 
     /// 予測に必要な状態
@@ -181,7 +237,7 @@ impl HeckmanEstimator {
         self.fitted.selection_param_names()
     }
 
-    /// 係数（`[β, γ, β_λ]`）
+    /// 係数（two-stepは`[β, γ, β_λ]`、MLEは`[β, γ, ρ, σ]`）
     pub fn params(&self) -> &[f64] {
         self.fitted.params()
     }
@@ -246,23 +302,44 @@ impl HeckmanEstimator {
         self.wald_p_value
     }
 
-    /// 選択バイアスが無い（`ρ = 0`）という検定の統計量。two-stepでは`β_λ`のz統計量
+    /// 選択バイアスが無い（`ρ = 0`）という検定の統計量。two-stepは`β_λ`のz統計量、MLEは
+    /// `atanh ρ`のz統計量（Wald検定）
     pub fn selection_bias_statistic(&self) -> f64 {
-        // `β_λ`は並びの末尾（`[β, γ, β_λ]`）。`fit`が長さ1以上を保証する。
-        self.test_stats[self.test_stats.len() - 1]
+        self.selection_bias_statistic
     }
 
     /// 同じ検定の両側p値
     pub fn selection_bias_p_value(&self) -> f64 {
-        self.p_values[self.p_values.len() - 1]
+        self.selection_bias_p_value
     }
 
-    /// 1段目のProbitが収束したか
+    /// 対数尤度。two-stepは`None`
+    pub fn log_likelihood(&self) -> Option<f64> {
+        self.likelihood.map(|l| l.log_likelihood)
+    }
+
+    /// 赤池情報量規準（パラメータ数は`params`の長さ）。two-stepは`None`
+    pub fn aic(&self) -> Option<f64> {
+        self.likelihood.map(|l| l.aic)
+    }
+
+    /// ベイズ情報量規準（`n`は全行数）。two-stepは`None`
+    pub fn bic(&self) -> Option<f64> {
+        self.likelihood.map(|l| l.bic)
+    }
+
+    /// 残差自由度（全行数からパラメータ数を引いた値）。two-stepは`None`（2つの段階で
+    /// 行数と係数の数が違う）
+    pub fn df_resid(&self) -> Option<i64> {
+        self.likelihood.map(|l| l.df_resid)
+    }
+
+    /// 収束したか（two-stepは1段目のProbit、MLEは同時尤度の最適化）
     pub fn converged(&self) -> bool {
         self.converged
     }
 
-    /// 1段目のProbitの反復回数
+    /// 反復回数
     pub fn n_iter(&self) -> usize {
         self.n_iter
     }

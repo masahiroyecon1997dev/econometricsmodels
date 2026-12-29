@@ -57,6 +57,7 @@ mod numerics;
 mod options;
 mod ordered;
 mod predict;
+mod scaled_design;
 mod solver;
 mod standardize;
 #[cfg(test)]
@@ -93,9 +94,10 @@ pub(crate) use ordered::{
 };
 pub(crate) use predict::{category_pred_table, linear_predictor, linear_predictor_range};
 pub use predict::{pred_table, predict_from_link, predict_new_data};
+pub(crate) use scaled_design::{ScaledDesign, scaled_orthonormal_design};
 pub(crate) use solver::run_solver_keeping_problem_in_region;
 pub use solver::{SolverOutput, run_solver, run_solver_keeping_problem};
-pub(crate) use standardize::CenteredScale;
+pub(crate) use standardize::{CenteredScale, power_of_two_scale};
 pub use standardize::{
     ColumnScale, destandardize_cov_params, destandardize_params, standardize_columns,
 };

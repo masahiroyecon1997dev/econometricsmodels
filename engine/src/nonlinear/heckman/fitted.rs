@@ -26,18 +26,40 @@ pub enum HeckmanTarget {
     ProbSelected,
 }
 
+/// 推定量の種類。係数の並びの末尾（補助パラメータ）が違う。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeckmanEstimatorKind {
+    /// Heckmanのtwo-step推定量。補助パラメータは逆ミルズ比の係数`β_λ = ρσ`
+    TwoStep,
+    /// 同時尤度の最尤推定量。補助パラメータは`ρ`・`σ`
+    Mle,
+}
+
+impl HeckmanEstimatorKind {
+    /// 補助パラメータの数。
+    pub(super) fn n_auxiliary(self) -> usize {
+        match self {
+            Self::TwoStep => 1,
+            Self::Mle => 2,
+        }
+    }
+}
+
 /// 推定済みのHeckmanモデルのうち、予測・的中表・限界効果に必要な状態。
 #[derive(Debug)]
 pub struct HeckmanFitted {
-    /// 選択式（1段目のProbit）。全行の`z`・`selected`と`γ̂`・`V_γ`を持つ。この`V_γ`は`cov_type`に
-    /// 依らず観測情報行列の逆行列なので、`γ̂`の標準誤差には使わず、`cov_params`の`γ`のブロックを使う。
+    /// 推定量の種類
+    pub(super) kind: HeckmanEstimatorKind,
+    /// 選択式のProbitの形の状態。全行の`z`・`selected`と`γ̂`・`γ̂`の共分散を持つ。共分散は、two-stepでは
+    /// `cov_type`に依らない1段目の観測情報行列の逆行列、MLEでは`cov_params`の`γ`のブロックで意味が
+    /// 違うので、`γ̂`の標準誤差には使わず`cov_params`を使う。
     /// `γ̂`は`params`にもあり、`fit`では同じ値（予測・限界効果は`params`、的中表はこちらを読む）
     pub(super) selection: ProbitFitted,
     /// アウトカム式の説明変数（全行。切片の列は含まない）
     pub(super) x_columns: Vec<Vec<Option<f64>>>,
     /// アウトカム式の係数名（切片ありなら先頭が"const"）
     pub(super) outcome_param_names: Vec<String>,
-    /// 係数`[β, γ, β_λ]`
+    /// 係数`[β, γ, β_λ]`（two-step）または`[β, γ, ρ, σ]`（MLE）
     pub(super) params: Vec<f64>,
     /// `params`と同じ並びの分散共分散行列
     pub(super) cov_params: Mat<f64>,
@@ -47,7 +69,7 @@ pub struct HeckmanFitted {
 
 impl HeckmanFitted {
     /// 保存した部分から組み立てる（pickleの復元用）。`selection_input`は選択式の入力データ、
-    /// `selection_cov`は1段目の観測情報行列の逆行列`V_γ`、`x_columns`はアウトカム式の説明変数（全行）。
+    /// `selection_cov`は`selection`が持つ`γ̂`の共分散（[`Self::selection`]の`cov_params`）、`x_columns`はアウトカム式の説明変数（全行）。
     /// 切片の有無は`selection_input`に合わせ、選択式の係数`γ`は`params`のブロックから取る。
     ///
     /// 最適性は検証できない。ここで検査するのは、後続のメソッドが添字の範囲外にならないための次元の整合
@@ -57,6 +79,7 @@ impl HeckmanFitted {
     /// 列の本数・行数、または`params`・`cov_params`・`selection_cov`の形が合わない:
     /// `CommonError::Internal`
     pub fn from_parts(
+        kind: HeckmanEstimatorKind,
         selection_input: ProbitInput,
         selection_cov: Mat<f64>,
         x_columns: Vec<Vec<Option<f64>>>,
@@ -67,7 +90,7 @@ impl HeckmanFitted {
         let include_intercept = selection_input.has_intercept();
         let (n, k_z) = (selection_input.nobs(), selection_input.k());
         let k_x = outcome_param_names.len();
-        let p = k_x + k_z + 1;
+        let p = k_x + k_z + kind.n_auxiliary();
         let consistent = x_columns.len() + usize::from(include_intercept) == k_x
             && x_columns.iter().all(|column| column.len() == n)
             && params.len() == p
@@ -79,6 +102,7 @@ impl HeckmanFitted {
         let gamma = params[k_x..k_x + k_z].to_vec();
         let selection = ProbitFitted::from_parts(selection_input, gamma, selection_cov)?;
         Ok(Self {
+            kind,
             selection,
             x_columns,
             outcome_param_names,
@@ -86,6 +110,10 @@ impl HeckmanFitted {
             cov_params,
             include_intercept,
         })
+    }
+
+    pub fn kind(&self) -> HeckmanEstimatorKind {
+        self.kind
     }
 
     pub fn selection(&self) -> &ProbitFitted {
@@ -123,12 +151,16 @@ impl HeckmanFitted {
 
     /// 選択式の係数`γ`
     pub(super) fn gamma(&self) -> &[f64] {
-        &self.params[self.outcome_param_names.len()..self.params.len() - 1]
+        &self.params[self.outcome_param_names.len()..self.params.len() - self.kind.n_auxiliary()]
     }
 
-    /// 逆ミルズ比の係数`β_λ`
+    /// 逆ミルズ比の係数`β_λ = ρσ`。MLEは`ρ`・`σ`の積。
     pub(super) fn mills_coefficient(&self) -> f64 {
-        self.params[self.params.len() - 1]
+        let last = self.params.len() - 1;
+        match self.kind {
+            HeckmanEstimatorKind::TwoStep => self.params[last],
+            HeckmanEstimatorKind::Mle => self.params[last - 1] * self.params[last],
+        }
     }
 
     /// 学習データの行`i`の`x_i'β`。`x`に欠損があれば`None`。

@@ -1,6 +1,6 @@
-//! 限界効果の値と、係数`[β, γ, β_λ]`についてのヤコビアン。
+//! 限界効果の値と、係数（two-stepは`[β, γ, β_λ]`、MLEは`[β, γ, ρ, σ]`）についてのヤコビアン。
 //!
-//! `η = z'γ`、`λ = φ(η)/Φ(η)`、`δ = λ(λ+η) = -dλ/dη`とする。変数`v`の限界効果は次の通りで、`v`が
+//! `β_λ = ρσ`、`η = z'γ`、`λ = φ(η)/Φ(η)`、`δ = λ(λ+η) = -dλ/dη`とする。変数`v`の限界効果は次の通りで、`v`が
 //! 含まれない式の項は0。
 //!
 //! | 対象 | 限界効果 |
@@ -15,7 +15,7 @@
 use faer::Mat;
 use statrs::distribution::{Continuous, Normal};
 
-use super::fitted::{HeckmanFitted, HeckmanTarget};
+use super::fitted::{HeckmanEstimatorKind, HeckmanFitted, HeckmanTarget};
 use crate::nonlinear::common::{
     MarginalEffects, MarginalEffectsAt, MleError, column_means, column_medians,
     inverse_mills_ratio_and_gap, linear_predictor, marginal_effects_from_jacobian,
@@ -94,7 +94,16 @@ pub(super) fn heckman_marginal_effects(
                 row[k_x + m] = selection_scale * (gamma[v] * gradient + diagonal);
             }
             if target == HeckmanTarget::ExpectedSelected {
-                row[p - 1] = -w * gamma[v];
+                // `β_λ`についての微分`-w γ_v`。MLEは`β_λ = ρσ`なので`ρ`・`σ`へ連鎖律で分ける。
+                let by_mills = -w * gamma[v];
+                match fitted.kind() {
+                    HeckmanEstimatorKind::TwoStep => row[p - 1] = by_mills,
+                    HeckmanEstimatorKind::Mle => {
+                        let (rho, sigma) = (fitted.params()[p - 2], fitted.params()[p - 1]);
+                        row[p - 2] = by_mills * sigma;
+                        row[p - 1] = by_mills * rho;
+                    }
+                }
             }
         }
         names.push(name.clone());

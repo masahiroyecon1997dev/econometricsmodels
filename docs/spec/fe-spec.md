@@ -104,10 +104,10 @@ FE固有の内容のみを記載する。
   `r_squared_*`は`cov_type`・パネル自由度調整を反映してFE自身が計算する。素の最小二乗の
   `df_resid = n - k`を前提にした統計量を使うと、`neffects`が反映されない。
 - **`fixed_effects()`（固定効果自体）は`fit()`の戻り値本体に含めず別メソッド**（IVの
-  `first_stage()`と同じ「追加結果は別メソッド」方針）。`FEResult`は非公開フィールド
-  `estimator: FeEstimator`として推定量本体を保持し、呼び出し時にオンデマンドで
-  `FeEstimator::fixed_effects()`を呼ぶ（`FeEstimator`は`Clone`未実装のため`FEResult`から
-  `#[derive(Clone)]`は外している）。
+  `first_stage()`と同じ「追加結果は別メソッド」方針）。`FEResult`は非公開フィールドの
+  `LazyFixedEffects`で推定量を`Arc`に持ち、初回の`fixed_effects()`かpickleのときに
+  `FeEstimator::fixed_effects()`を計算して保持する（`Arc`で共有するので`FEResult`は`Clone`を
+  派生できる。`panel-common.md`4.7節）。
 - `summary()`は実装しない（structured-data-only出力方針）。
 - python_package層（`FEResults`）: `params`/`std_errors`/`test_stats`/`p_values`/`conf_int`は
   係数名→値の`dict`。`params_table()`は行指向`list[dict]`（キーは`param_name`/`param`/`std_error`/

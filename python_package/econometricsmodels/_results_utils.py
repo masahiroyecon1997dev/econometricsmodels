@@ -6,8 +6,8 @@ row-oriented tables. Keeping that zip in one place means a fix (such as
 guarding against duplicate coefficient names) applies to every method at
 once. Property docstrings stay on each result class, since they differ
 per method. The same goes for wrapping the weak-instrument diagnostics of
-`IV` and `FEIV`, and the C statistic of `IV` and `FEIV`, into their
-`dataclass` results.
+`IV` and `FEIV`, the C statistic of `IV` and `FEIV`, and the
+post-estimation tests of `OLS` and `WLS`, into their `dataclass` results.
 """
 
 from __future__ import annotations
@@ -17,32 +17,45 @@ from collections.abc import Mapping, Sequence
 from typing import Any, Protocol
 
 from .diagnostics import (
+    BreuschGodfreyTestResult,
+    BreuschPaganTestResult,
     CraggDonaldResult,
     CStatisticResult,
     CutpointIdentificationResult,
+    DurbinWatsonTestResult,
     EffectiveFResult,
+    JarqueBeraTestResult,
     KleibergenPaapResult,
+    ResetTestResult,
+    WhiteTestResult,
 )
 
 __all__ = [
+    "breusch_godfrey_test_result",
+    "breusch_pagan_test_result",
     "by_category_param",
     "by_equation_param",
     "by_param",
     "c_statistic_result",
     "category_params_table_rows",
+    "classification_table_rows",
     "conf_int_by_param",
     "cov_params_by_category_param",
     "cov_params_by_equation_param",
     "cov_params_by_param",
     "cragg_donald_result",
     "cutpoint_identification_result",
+    "durbin_watson_test_result",
     "effective_f_result",
     "equation_params_table_rows",
     "equation_results_repr",
+    "jarque_bera_test_result",
     "kleibergen_paap_result",
     "marginal_effect_rows",
     "params_table_rows",
+    "reset_test_result",
     "results_repr",
+    "white_test_result",
 ]
 
 # Most coefficient rows `results_repr` shows; with more coefficients, the
@@ -200,6 +213,32 @@ def params_table_rows(
             raw.conf_lower,
             raw.conf_upper,
         )
+    ]
+
+
+def classification_table_rows(
+    categories: Sequence[int], counts: Sequence[Sequence[float]]
+) -> list[dict[str, float]]:
+    """Build the classification table of a multi-category model.
+
+    Args:
+        categories: Outcome codes, in the order of both axes of `counts`.
+        counts: One row per actual category, holding the number of
+            observations predicted as each category.
+
+    Returns:
+        One dictionary per actual category with keys `actual` and
+        `predicted_<code>` for every category.
+    """
+    return [
+        {
+            "actual": actual,
+            **{
+                f"predicted_{code}": count
+                for code, count in zip(categories, row)
+            },
+        }
+        for actual, row in zip(categories, counts)
     ]
 
 
@@ -704,4 +743,80 @@ def c_statistic_result(raw: Any) -> CStatisticResult:
         instruments=list(raw.instruments),
         j_with_tested=raw.j_with_tested,
         j_without_tested=raw.j_without_tested,
+    )
+
+
+def white_test_result(raw: Any) -> WhiteTestResult:
+    """Wrap the `_lib` White output of `OLS` or `WLS`."""
+    return WhiteTestResult(
+        statistic=raw.statistic,
+        p_value=raw.p_value,
+        df=raw.df,
+        df_denom=raw.df_denom,
+        distribution=raw.distribution,
+        aux_terms=raw.aux_terms,
+        dropped_terms=raw.dropped_terms,
+    )
+
+
+def breusch_pagan_test_result(raw: Any) -> BreuschPaganTestResult:
+    """Wrap the `_lib` Breusch-Pagan output of `OLS` or `WLS`."""
+    return BreuschPaganTestResult(
+        statistic=raw.statistic,
+        p_value=raw.p_value,
+        df=raw.df,
+        df_denom=raw.df_denom,
+        distribution=raw.distribution,
+        aux_terms=raw.aux_terms,
+        dropped_terms=raw.dropped_terms,
+    )
+
+
+def breusch_godfrey_test_result(raw: Any) -> BreuschGodfreyTestResult:
+    """Wrap the `_lib` Breusch-Godfrey output of `OLS` or `WLS`."""
+    return BreuschGodfreyTestResult(
+        statistic=raw.statistic,
+        p_value=raw.p_value,
+        df=raw.df,
+        df_denom=raw.df_denom,
+        distribution=raw.distribution,
+        nlags=raw.nlags,
+    )
+
+
+def jarque_bera_test_result(raw: Any) -> JarqueBeraTestResult:
+    """Wrap the `_lib` Jarque-Bera output of `OLS` or `WLS`."""
+    return JarqueBeraTestResult(
+        statistic=raw.statistic,
+        p_value=raw.p_value,
+        df=raw.df,
+        df_denom=raw.df_denom,
+        distribution=raw.distribution,
+        skewness=raw.skewness,
+        kurtosis=raw.kurtosis,
+    )
+
+
+def reset_test_result(raw: Any) -> ResetTestResult:
+    """Wrap the `_lib` RESET output of `OLS` or `WLS`."""
+    return ResetTestResult(
+        statistic=raw.statistic,
+        p_value=raw.p_value,
+        df=raw.df,
+        df_denom=raw.df_denom,
+        distribution=raw.distribution,
+        powers=raw.powers,
+        dropped_powers=raw.dropped_powers,
+    )
+
+
+def durbin_watson_test_result(raw: Any) -> DurbinWatsonTestResult:
+    """Wrap the `_lib` Durbin-Watson output of `OLS` or `WLS`."""
+    return DurbinWatsonTestResult(
+        statistic=raw.statistic,
+        p_value=raw.p_value,
+        distribution=raw.distribution,
+        nobs=raw.nobs,
+        method=raw.method,
+        alternative=raw.alternative,
     )

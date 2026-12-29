@@ -22,6 +22,7 @@ from .._results_utils import (
     by_param,
     category_marginal_effect_rows,
     category_marginal_effects_cov_by_key,
+    classification_table_rows,
     conf_int_by_param,
     cov_params_by_param,
     cutpoint_identification_result,
@@ -495,18 +496,9 @@ class OrderedProbitResults:
             code) and `predicted_<code>` for every category
             (observation counts).
         """
-        categories = self._raw.categories
-        raw = self._raw.pred_table()
-        return [
-            {
-                "actual": actual,
-                **{
-                    f"predicted_{code}": count
-                    for code, count in zip(categories, row)
-                },
-            }
-            for actual, row in zip(categories, raw)
-        ]
+        return classification_table_rows(
+            self._raw.categories, self._raw.pred_table()
+        )
 
     def marginal_effects(
         self, *, at: str = "overall", confidence_level: float = 0.95

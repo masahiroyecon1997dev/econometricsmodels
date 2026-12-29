@@ -359,9 +359,10 @@ class KleibergenPaapResult:
     Stock-Yogo values (see `CraggDonaldResult`) is only a heuristic; for
     one endogenous variable use `IVResults.effective_f()`. The rejection of
     the LM test does not show that the instruments are strong, because its
-    null is underidentification. The two statistics are defined
-    independently, so one of them can be `None`: the Wald F needs one more
-    cluster than the LM.
+    null is underidentification. With `cov_type` `"cluster"` or `"dk"`,
+    both statistics need more clusters (periods) than the degrees of
+    freedom of the rk LM statistic. They are computed independently, so
+    one of them can still be `None`.
 
     Attributes are read-only and `to_dict()` returns a new `dict`.
 

@@ -812,6 +812,26 @@ def test_weak_instrument_statistics_are_undefined_when_dk_periods_are_too_few(
     assert enough.effective_f().statistic > 0
 
 
+def test_kleibergen_paap_needs_more_clusters_than_its_df(df):
+    """クラスター数が`d`（除外操作変数の数 − 内生変数の数 + 1 = 3）以下だと、
+    Kleibergen-Paapは定義できず`ComputationError`。4クラスターは成功する。"""
+    options = {"cov_type": "cluster", "cluster": "g"}
+    kwargs = {"instruments": ["z1", "z2", "z3"]}
+
+    def fit(n_clusters: int):
+        data = df.with_columns(g=pl.col("entity") % n_clusters)
+        return _fit(data, **kwargs, **options)
+
+    with raises_error(
+        ErrorCode.WEAK_INSTRUMENT_STATISTIC_UNDEFINED,
+        statistic="Kleibergen-Paap",
+    ):
+        fit(3).kleibergen_paap()
+    enough = fit(4).kleibergen_paap()
+    assert enough.rk_lm_statistic is not None
+    assert enough.rk_wald_f is not None
+
+
 # ── 例外クラスの継承 ────────────────────────────────────────────────────
 
 

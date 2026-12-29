@@ -5,6 +5,7 @@ use super::error::IvError;
 use super::input::IvInput;
 use super::k_class_spec::KClassSpec;
 use crate::linear::ols::CovType;
+use crate::shared::covariance::{resolve_hac_bandwidth, validate_hac_rank};
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_iteration::GmmType;
 use crate::shared::validation::{
@@ -70,6 +71,31 @@ pub(super) fn validate_structural_cluster_count(
     Ok(())
 }
 
+/// `cov_type=Hac`のQSのバンド幅が構造方程式の傾き係数の数`q`を支えられることを検証する
+/// （[`validate_structural_cluster_count`]のHAC版。第一段階は`compute_first_stage`が全体F検定だけを
+/// `None`にする）。バンド幅の範囲・整数の検査の失敗は共分散の計算が返す。
+///
+/// # Errors
+/// QSのバンド幅が大きすぎる: `CommonError::HacQsBandwidthTooLarge`
+fn validate_structural_hac_rank(input: &IvInput, cov_type: &CovType) -> Result<(), CommonError> {
+    let CovType::Hac {
+        kernel, bandwidth, ..
+    } = cov_type
+    else {
+        return Ok(());
+    };
+    let n = input.nobs();
+    let Ok(bandwidth) = resolve_hac_bandwidth(*kernel, *bandwidth, n) else {
+        return Ok(());
+    };
+    validate_hac_rank(
+        *kernel,
+        bandwidth,
+        n,
+        input.k_exog() + input.k_endog() - usize::from(input.has_intercept()),
+    )
+}
+
 /// 構造方程式の被説明変数が全行で同じ値で、切片のあるモデルが説明するものを持たない入力を弾く
 /// （`CommonError::OutcomeConstant`、`ValidationError`）。切片なしのモデルでは定数でも非中心化の
 /// 総平方和が正なので対象外。`TwoSlsEstimator::fit`・`GmmEstimator::fit`と`engine_pybind`の`fit`が
@@ -91,7 +117,7 @@ fn validate_outcome_not_constant(input: &IvInput) -> Result<(), CommonError> {
 /// `engine_pybind`の`fit`が共有する）。順序は`confidence_level`の範囲 → `gmm_type`の反復設定
 /// （`gmm_max_iter`→`gmm_tol`。`None`なら2SLS）→ 識別の順序条件（`len(instruments) >= len(x_endog)`）→
 /// `validate_observation_counts`（観測数）→ `validate_structural_cluster_count`
-/// （`cov_type=Cluster`のクラスター数）→ `validate_outcome_not_constant`（被説明変数が定数）で、
+/// （`cov_type=Cluster`のクラスター数）→ `validate_structural_hac_rank`（`cov_type=Hac`のQSのバンド幅）→ `validate_outcome_not_constant`（被説明変数が定数）で、
 /// OLS・Logit・Probit・Tobitと同じく、設定値の検査をデータの大きさに依る検査より先に行う。
 /// 構造方程式の検証は、第一段階の失敗に構造方程式側の`k`・`q`が隠れないよう、いずれも
 /// `compute_first_stage`より前に呼ぶ（理由は各関数のdocコメント）。
@@ -134,6 +160,7 @@ pub fn validate_iv_fit_inputs(
     }
     validate_observation_counts(input)?;
     validate_structural_cluster_count(input, cov_type)?;
+    validate_structural_hac_rank(input, cov_type)?;
     validate_outcome_not_constant(input)?;
     Ok(())
 }

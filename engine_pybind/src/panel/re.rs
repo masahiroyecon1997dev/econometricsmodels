@@ -123,11 +123,11 @@ pub struct REOptions {
     /// raises `ValidationError`); "qs" takes any value in the range. When `None`, computed
     /// automatically via `floor(4*(t/100)^(2/9))`,
     /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
-    /// off the lags, and 0 uses lag 0 only. With "qs", a bandwidth that is not small relative to
-    /// `t / k` (`k` slope coefficients) makes the covariance close to singular: standard errors
-    /// can be far too small and the joint tests meaninglessly large, without an error. This can
-    /// happen with the default too when `k` is close to `t`. Specifying it with any other
-    /// `cov_type` raises `ValidationError`.
+    /// off the lags, and 0 uses lag 0 only. A "qs" bandwidth must be below `1.2 * t / q`, where `q`
+    /// is the number of slope coefficients of the auxiliary regression of the Hausman test (up
+    /// to twice the number of regressors), or `fit()` raises `ValidationError`; this can reject
+    /// the default when `t` is small. Specifying it with any other `cov_type` raises
+    /// `ValidationError`.
     #[pyo3(get)]
     pub dk_bandwidth: Option<f64>,
 

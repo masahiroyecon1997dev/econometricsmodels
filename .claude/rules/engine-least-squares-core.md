@@ -29,6 +29,7 @@ paths:
 
 - **HC・HAC・クラスターの演算順序（`resid * x`を先に作ってから積み上げる、`bread * meat * bread`の結合順）を変えない**: 最終桁がずれ、`1e-8`の照合は通っても過去の出力とのビット一致が崩れる。HACとクラスターはスコアをクロージャで受け、n×kの行列を追加で確保しない。詳細: `docs/spec/ols-spec.md`3.2節。
 - **HACの`k×k`の行列積は`Par::Seq`を明示する（`kernel_meat`・`add_all_lags`）。小さい行列の頻繁な積を他手法で書くときも、並列化の要否は実測してから決める**: faerの並列ディスパッチのオーバーヘッドが計算本体を上回る。詳細: `docs/spec/ols-spec.md`3.2節「HAC」。
+- **`kernel_meat`の結果を推論に使う経路を足すときは、支える次元の数で`HacKernel::rank_deficient_bandwidth_limit`を調べる（HACは`validate_hac_rank`、DKは`validate_dk_rank`、`ScoreCovariance`は`qs_rank_is_too_low`）**: QSはバンド幅が大きいと共分散がほぼ特異でも数値的な特異性判定をすり抜け、巨大な統計量を黙って返す。回帰ガード: `tests/cross_method/test_qs_rank.py`。詳細: `docs/spec/ols-spec.md`3.2節「HAC」。
 - **クラスターの蓄積（`Σ_g S_g S_g'`）と小標本補正は`shared::covariance::cluster_meat`・`cluster_correction`を使い、新しいクラスター系の計算でこのループを書き直さない**: 加算順と最適化をここ1か所で保つ（行を観測順に1回走査する）。詳細: 同上。
 
 ## クラスターのコード（`group_codes`）

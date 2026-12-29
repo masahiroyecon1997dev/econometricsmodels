@@ -213,7 +213,9 @@ IV本体の`compute_first_stage_with`と同じ方針。
 - **Wu-Hausman**: 補助FE回帰`ỹ ~ [x̃_exog, x̃_endog, v̂]`（`v̂`は第一段階の残差）を`cov_type`と同じ共分散で回し、`v̂`列のWald F。分母自由度は補助回帰のもの
   （Clusterは`G−1`、DKは`T−1`、それ以外は`n − k − k_endog − neffects`）。`fixest`の`wh`はiid前提なので、classical以外は一致しない（参照の作り方は6.2）。
   補助回帰は`tests_slopes=false`なので、`G`が`k+1`〜`k+k_endog`でも`v̂`の`k_endog × k_endog`部分行列で検定でき値を持つ（IV本体との違い）。
-  `None`になる条件: 内生変数なし・補助回帰の自由度不足・`v̂`の分散ゼロ・完全適合・特異。それ以外の失敗は`stage=WU_HAUSMAN_REGRESSION`つきで返す。
+  例外はDKのQSで、バンド幅が補助回帰の傾き`k + k_endog`本を支えられないときは`None`（IV本体と同じ。
+  `k_endog`本を支えられるだけでは部分行列がほぼ特異で統計量が爆発する）。
+  `None`になる条件: 内生変数なし・補助回帰の自由度不足・`v̂`の分散ゼロ・完全適合・特異・上のQSのバンド幅。それ以外の失敗は`stage=WU_HAUSMAN_REGRESSION`つきで返す。
   構造式の共分散・F検定の後に呼ぶ（構造式のエラーが補助回帰のエラーに隠れないように）。
 - **弱操作変数**: 部分Fは`fit()`時のプロパティ。**`cov_type`によらず等分散前提**で、分母自由度は`n − l − n_absorbed`（ロバスト版はKP・MOP）。CD・KP・有効Fは
   推定後のメソッドで、行列を受け取る共有関数（`shared/weak_instruments.rs`・`kleibergen_paap.rs`・`effective_f.rs`・`score_covariance.rs`）を第一段階の設計行列から取り出した行列で呼ぶ。

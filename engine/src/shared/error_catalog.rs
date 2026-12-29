@@ -57,8 +57,10 @@ pub enum ErrorCode {
     GmmMaxIterOutOfRange,
     HacBandwidthOutOfRange,
     HacBandwidthNotInteger,
+    HacQsBandwidthTooLarge,
     DkBandwidthOutOfRange,
     DkBandwidthNotInteger,
+    DkQsBandwidthTooLarge,
     NlagsNotPositive,
     ResetPowersInvalid,
     CovTypeNotAvailableForModel,
@@ -170,8 +172,10 @@ impl ErrorCode {
         Self::GmmMaxIterOutOfRange,
         Self::HacBandwidthOutOfRange,
         Self::HacBandwidthNotInteger,
+        Self::HacQsBandwidthTooLarge,
         Self::DkBandwidthOutOfRange,
         Self::DkBandwidthNotInteger,
+        Self::DkQsBandwidthTooLarge,
         Self::NlagsNotPositive,
         Self::ResetPowersInvalid,
         Self::CovTypeNotAvailableForModel,
@@ -286,8 +290,10 @@ impl ErrorCode {
             Self::GmmMaxIterOutOfRange => "GMM_MAX_ITER_OUT_OF_RANGE",
             Self::HacBandwidthOutOfRange => "HAC_BANDWIDTH_OUT_OF_RANGE",
             Self::HacBandwidthNotInteger => "HAC_BANDWIDTH_NOT_INTEGER",
+            Self::HacQsBandwidthTooLarge => "HAC_QS_BANDWIDTH_TOO_LARGE",
             Self::DkBandwidthOutOfRange => "DK_BANDWIDTH_OUT_OF_RANGE",
             Self::DkBandwidthNotInteger => "DK_BANDWIDTH_NOT_INTEGER",
+            Self::DkQsBandwidthTooLarge => "DK_QS_BANDWIDTH_TOO_LARGE",
             Self::NlagsNotPositive => "NLAGS_NOT_POSITIVE",
             Self::ResetPowersInvalid => "RESET_POWERS_INVALID",
             Self::CovTypeNotAvailableForModel => "COV_TYPE_NOT_AVAILABLE_FOR_MODEL",
@@ -1813,6 +1819,37 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
+        code: ErrorCode::HacQsBandwidthTooLarge,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "value",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_obs",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_coefficients",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "max_bandwidth",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"hac_bandwidth {value} is too large for the "qs" kernel with {n_obs} observations and {n_coefficients} coefficient(s) or moment condition(s): the HAC covariance would be close to singular."#,
+        hint: Some(
+            r#"Pass a hac_bandwidth below {max_bandwidth}, or use the "bartlett" or "parzen" kernel."#,
+        ),
+        stage_allowed: true,
+    },
+    ErrorSpec {
         code: ErrorCode::DkBandwidthOutOfRange,
         class: ErrorClass::Validation,
         params: &[
@@ -1847,6 +1884,37 @@ pub static CATALOG: &[ErrorSpec] = &[
         message: r#"dk_bandwidth must be a whole number unless dk_kernel is "qs", got {value}."#,
         hint: Some(r#"Pass a whole number, or omit dk_bandwidth to use the default."#),
         stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::DkQsBandwidthTooLarge,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "value",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_periods",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_coefficients",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "max_bandwidth",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"dk_bandwidth {value} is too large for the "qs" kernel with {n_periods} time periods and {n_coefficients} slope coefficient(s): the Driscoll-Kraay covariance would be close to singular."#,
+        hint: Some(
+            r#"Pass a dk_bandwidth below {max_bandwidth}, or use the "bartlett" or "parzen" kernel."#,
+        ),
+        stage_allowed: true,
     },
     ErrorSpec {
         code: ErrorCode::NlagsNotPositive,

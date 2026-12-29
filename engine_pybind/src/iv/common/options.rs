@@ -108,8 +108,11 @@ pub struct IVOptions {
     /// one of "bartlett" (Newey-West), "parzen" or "qs" (quadratic spectral),
     /// case-insensitive. `None` (default) means "bartlett". With bandwidth `L`, "bartlett" and
     /// "parzen" give weights to lags 1 to `L` only, while "qs" gives a weight to every lag, so
-    /// its running time grows with the square of `n`; keep a "qs" bandwidth small relative to
-    /// `n` divided by the number of instruments. The formulas are on the OLS definitions page.
+    /// its running time grows with the square of `n`. A "qs" bandwidth must be below
+    /// `1.2 * n / q` (`q` slope coefficients) with `cov_type="hac"` and below `1.2 * n / l`
+    /// (`l` instruments including the exogenous regressors and the constant) with
+    /// `gmm_weight_type="hac"`, or `fit()` raises `ValidationError`; some diagnostics have their own limits. The formulas and limits are on
+    /// the definitions pages.
     /// Specifying it when neither `cov_type` nor `gmm_weight_type` is "hac" raises
     /// `ValidationError`.
     #[pyo3(get)]

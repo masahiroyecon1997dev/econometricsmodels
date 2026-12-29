@@ -21,10 +21,7 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.hac_kernel_keys import (
-    ivreg2r_bandwidth,
-    resolved_bandwidth,
-)
+from benchmark.common.hac_kernel_keys import ivreg2r_bandwidth
 from benchmark.iv.hac_kernel_cases import (
     INSTRUMENTS,
     K_CLASS_MODELS,
@@ -36,6 +33,7 @@ from benchmark.iv.hac_kernel_cases import (
     frame,
     ivreg2r_cases,
     model_options,
+    resolved_bandwidth,
 )
 from benchmark.iv.references.ivreg2r_k_class_ref import run_ivreg2r_k_class
 
@@ -67,7 +65,7 @@ def _run_k_class(cases: list[Case]) -> dict[Case, dict]:
     df = frame(cases[0].dataset).with_row_index("t")
     configs = {}
     for case in cases:
-        bandwidth = resolved_bandwidth(case.bandwidth_key, df.height)
+        bandwidth = resolved_bandwidth(case, df.height)
         options = model_options(case.model)
         configs[case.label] = {
             **options,
@@ -117,9 +115,7 @@ def build_fixtures() -> dict:
             [c for c in k_class if c.dataset == dataset]
         )
     for case in ivreg2r_cases():
-        bandwidth = resolved_bandwidth(
-            case.bandwidth_key, frame(case.dataset).height
-        )
+        bandwidth = resolved_bandwidth(case, frame(case.dataset).height)
         if case.model in K_CLASS_MODELS:
             result = k_class_results[case]
         else:

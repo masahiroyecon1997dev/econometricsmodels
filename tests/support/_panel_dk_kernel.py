@@ -27,9 +27,6 @@ from benchmark.panel.dk_kernel_cases import (
 
 _TOL = TOLERANCES["panel_dk_kernel"]
 
-# F統計量とそのp値が丸め誤差の増幅を受ける唯一のケース（`_tolerances_panel.py`参照）。
-_ILL_CONDITIONED = Case("wagepan", "re", "qs", "bw_max")
-
 # 参照ごとの、全体の検定の統計量（`F`・`Wald`）とp値・分母の自由度の名前。
 # FE-IVのクロスチェックはWald統計量を持たない。
 PRIMARY = "linearmodels"
@@ -67,7 +64,7 @@ def fit_case(case: Case):
         "cov_type": "dk",
         "dk_time": columns.time,
         "dk_kernel": case.kernel,
-        "dk_bandwidth": bandwidth_option(case.bandwidth_key, t_periods),
+        "dk_bandwidth": bandwidth_option(case, t_periods),
     }
     if case.model == "fe_iv":
         model = FEIV(
@@ -117,7 +114,7 @@ def check_case(fixtures: dict, case: Case, reference: str) -> None:
     res, t_periods = fit_case(case)
     assert res.cov_type == "dk"
     assert res.dk_kernel_used == case.kernel
-    bandwidth = resolved_bandwidth(case.bandwidth_key, t_periods)
+    bandwidth = resolved_bandwidth(case, t_periods)
     assert res.dk_bandwidth_used == ref["bandwidth"] == bandwidth
 
     if case.model == "hausman":
@@ -149,22 +146,17 @@ def check_case(fixtures: dict, case: Case, reference: str) -> None:
         return
     statistic, p_value, df_denom = names
     assert getattr(res, df_denom) == t_periods - 1
-    rtol = (
-        _TOL["rtol_ill_conditioned"]
-        if case == _ILL_CONDITIONED
-        else _TOL["rtol"]
-    )
     assert_close(
         getattr(res, statistic),
         ref[statistic],
-        rtol=rtol,
+        rtol=_TOL["rtol"],
         atol=_TOL["atol"],
         label=f"{case.label}/{statistic}",
     )
     assert_close(
         getattr(res, p_value),
         ref[p_value],
-        rtol=rtol,
+        rtol=_TOL["rtol"],
         atol=0.0,
         label=f"{case.label}/{p_value}",
     )

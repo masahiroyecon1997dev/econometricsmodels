@@ -11,9 +11,11 @@ use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::{AuxiliaryFit, CovType, OlsInput};
 use crate::panel::common::{
     PanelError, panel_cluster_cov_params, panel_driscoll_kraay_cov_params, resolve_dk_bandwidth,
+    validate_dk_rank,
 };
 use crate::panel::fe::FeEstimator;
 use crate::shared::error::{ClusterSetting, CommonError};
+use crate::shared::error_catalog::Stage;
 use crate::shared::linear_algebra::{COLLINEARITY_TOLERANCE, independent_columns_in_order};
 use crate::shared::validation::{validate_cluster_count_covers_slopes, validate_cluster_groups};
 use crate::shared::wald::{name_unit_leverage_cause, wald_f_test};
@@ -113,7 +115,9 @@ fn hausman_wald_f(
 /// 比較対象の傾き係数が0個、または検定できる列が残らないなら`Ok(None)`（検定対象が無い）。補助回帰・Wald検定の失敗
 /// （ランク落ち・クラスター数不足・共分散部分行列のほぼ特異性等）は、計算自体が成立しない
 /// ため`PanelError::HausmanTestFailed`として伝播し`fit()`全体を失敗させる（設計行列の
-/// 多重共線性と同じ方針。`re.rs`のモジュールdoc「ハウスマン検定」参照）。
+/// 多重共線性と同じ方針。`re.rs`のモジュールdoc「ハウスマン検定」参照）。DKのQSのバンド幅が
+/// 補助回帰の傾きの数を支えられないときも同じく失敗させる（`DkQsBandwidthTooLarge`、
+/// `stage=HAUSMAN_REGRESSION`）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn re_hausman_test(
     fe: &FeEstimator,
@@ -186,6 +190,20 @@ pub(super) fn re_hausman_test(
             .iter()
             .map(|&m| format!("{}_within", fe.input().x_names()[m])),
     );
+
+    // DKのQSのバンド幅が、補助回帰の傾き（`X*`と検定する`X̃`）の数を支えられないときは、クラスター数の
+    // 不足と同じく失敗させる（RE本体の傾きの数より多いので、本体の検査を通っても起こる）。
+    if let ReCovType::Dk {
+        kernel,
+        bandwidth,
+        time,
+    } = cov_type
+    {
+        let t_periods = time.codes().n_groups();
+        let bandwidth = resolve_dk_bandwidth(*kernel, *bandwidth, t_periods)?;
+        validate_dk_rank(*kernel, bandwidth, t_periods, columns.len())
+            .map_err(|e| e.in_stage(Stage::HausmanRegression))?;
+    }
 
     let aux_input =
         OlsInput::from_column_slices(y_star, &columns, names, true, dep_var_name.to_string())

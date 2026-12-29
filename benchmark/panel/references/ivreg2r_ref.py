@@ -72,7 +72,7 @@ def run_ivreg2r_dk_kernel(case: DkKernelCase) -> dict:
     path = csv_path(case.model, case.dataset)
     df = pd.read_csv(path)
     t_periods = df[columns.time].nunique()
-    bandwidth = resolved_bandwidth(case.bandwidth_key, t_periods)
+    bandwidth = resolved_bandwidth(case, t_periods)
     dummies = dummy_matrix(df, (columns.entity,))
     dummies.columns = [f"fe_dummy_{i}" for i in range(dummies.shape[1])]
     exog = " + ".join([*columns.x, *dummies.columns])

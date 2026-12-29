@@ -65,7 +65,7 @@ def _run(case: Case, wagepan_csv: Path) -> dict:
     )
     columns = spec(case.model, case.dataset)
     t_periods = n_periods(pl.read_csv(path), case.model, case.dataset)
-    bandwidth = resolved_bandwidth(case.bandwidth_key, t_periods)
+    bandwidth = resolved_bandwidth(case, t_periods)
     result = run_dk_kernel_plm_r(
         path,
         _formula(case),

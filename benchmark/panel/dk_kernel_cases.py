@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from functools import cache
 from typing import NamedTuple
 
 import polars as pl
@@ -21,14 +22,15 @@ from benchmark.common import (
     WAGEPAN_TIME,
     WAGEPAN_X,
     WAGEPAN_Y,
+    hac_kernel_keys,
 )
 from benchmark.common.hac_kernel_keys import (
     KERNELS,
     bandwidth_keys,
-    bandwidth_option,
+    is_accepted,
     ivreg2r_bandwidth,
-    resolved_bandwidth,
 )
+from benchmark.common.load_wooldridge import load as load_wooldridge
 
 __all__ = [
     "CROSSCHECK_MODELS",
@@ -121,14 +123,63 @@ def n_periods(df: pl.DataFrame, model: str, dataset: str) -> int:
     return df[spec(model, dataset).time].n_unique()
 
 
+def n_dimensions(model: str, dataset: str) -> int:
+    """共分散が支える次元の数。REはハウスマン検定の補助回帰の傾きの数（どのデータも説明変数は
+    全て時間変化するので、本体の2倍）、ほかは傾き係数の数。"""
+    columns = spec(model, dataset)
+    slopes = len(columns.x) + len(columns.x_endog)
+    return 2 * slopes if model in ("re", "hausman") else slopes
+
+
+def bandwidth_option(case: Case, length: int) -> float | None:
+    """ケースの本実装のバンド幅オプション。"""
+    return hac_kernel_keys.bandwidth_option(
+        case.kernel,
+        case.bandwidth_key,
+        length,
+        n_dimensions(case.model, case.dataset),
+    )
+
+
+def resolved_bandwidth(case: Case, length: int) -> float:
+    """ケースで実際に使うバンド幅。"""
+    return hac_kernel_keys.resolved_bandwidth(
+        case.kernel,
+        case.bandwidth_key,
+        length,
+        n_dimensions(case.model, case.dataset),
+    )
+
+
+@cache
+def _length(model: str, dataset: str) -> int:
+    """ケースのデータの時点数。"""
+    df = (
+        load_wooldridge(WAGEPAN)
+        if dataset == WAGEPAN
+        else pl.read_csv(csv_path(model, dataset))
+    )
+    return n_periods(df, model, dataset)
+
+
+def _is_accepted(case: Case) -> bool:
+    return is_accepted(
+        case.kernel,
+        case.bandwidth_key,
+        _length(case.model, case.dataset),
+        n_dimensions(case.model, case.dataset),
+    )
+
+
 def cases(models: tuple[str, ...]) -> list[Case]:
-    return [
+    every = (
         Case(dataset, model, kernel, key)
         for model in models
         for dataset in MODEL_DATASETS[model]
         for kernel in KERNELS
         for key in bandwidth_keys(kernel)
-    ]
+    )
+    return [case for case in every if _is_accepted(case)]
 
 
 # ── FEIV（2SLS）のivreg2rによるクロスチェック ────────────────────────
@@ -146,4 +197,5 @@ def ivreg2r_cases() -> list[Case]:
         for kernel in IVREG2R_KERNELS
         for key in bandwidth_keys(kernel)
         if not (kernel != "qs" and key == "bw_max")
+        and _is_accepted(Case(dataset, "fe_iv", kernel, key))
     ]

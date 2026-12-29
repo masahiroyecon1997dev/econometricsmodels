@@ -23,18 +23,20 @@ from econometricsmodels import (
     WLSOptions,
 )
 
-from benchmark.common.hac_kernel_keys import (
-    bandwidth_option,
-    resolved_bandwidth,
-)
 from benchmark.iv import hac_kernel_cases as iv_cases
 from benchmark.linear import hac_kernel_cases as linear_cases
 
 _LINEAR_TOL = TOLERANCES["linear_hac_kernel"]
 _IV_TOL = TOLERANCES["iv_hac_kernel"]
 
-# p値とF統計量が丸め誤差の増幅を受ける唯一のケース（`_tolerances_linear.py`参照）。
-_ILL_CONDITIONED = linear_cases.Case("prminwge", "ols", "qs", "bw_max")
+
+# F p値が分布の深い裾にある唯一のケース（`_tolerances_linear.py`参照）。
+_TAIL_F_P = linear_cases.Case("prminwge", "ols", "qs", "bw_max")
+
+
+def _cases_of(case):
+    """ケースを定義するモジュール（`CStatCase`はIV）。"""
+    return linear_cases if isinstance(case, linear_cases.Case) else iv_cases
 
 
 def _hac_options(case, n_obs: int) -> dict:
@@ -42,7 +44,7 @@ def _hac_options(case, n_obs: int) -> dict:
         "cov_type": "hac",
         "hac_time": ROW_TIME,
         "hac_kernel": case.kernel,
-        "hac_bandwidth": bandwidth_option(case.bandwidth_key, n_obs),
+        "hac_bandwidth": _cases_of(case).bandwidth_option(case, n_obs),
     }
 
 
@@ -56,7 +58,7 @@ def _entry(fixtures: dict, case) -> dict:
 def _check_settings(res, ref: dict, case, cov_type: str = "hac") -> None:
     assert res.cov_type == cov_type
     assert res.hac_kernel_used == case.kernel
-    bandwidth = resolved_bandwidth(case.bandwidth_key, res.n_obs)
+    bandwidth = _cases_of(case).resolved_bandwidth(case, res.n_obs)
     assert res.hac_bandwidth_used == ref["bandwidth"] == bandwidth
 
 
@@ -85,10 +87,6 @@ def check_linear_case(fixtures: dict, case: linear_cases.Case) -> None:
     ref = _entry(fixtures, case)
     _check_settings(res, ref, case)
 
-    ill_conditioned = case == _ILL_CONDITIONED
-    rtol_p_values = _LINEAR_TOL[
-        "rtol_ill_conditioned_p_values" if ill_conditioned else "rtol"
-    ]
     assert_inference_close(
         res,
         ref,
@@ -96,23 +94,21 @@ def check_linear_case(fixtures: dict, case: linear_cases.Case) -> None:
         rtol=_LINEAR_TOL["rtol"],
         atol=_LINEAR_TOL["atol"],
         # p値は絶対誤差の下限を置かない（裾のp値が0に潰れる実装を見逃さないため）。
-        p_value_check=partial(assert_dict_close, rtol=rtol_p_values, atol=0.0),
+        p_value_check=partial(
+            assert_dict_close, rtol=_LINEAR_TOL["rtol"], atol=0.0
+        ),
     )
     assert_close(
         res.f_statistic,
         ref["f_statistic"],
-        rtol=_LINEAR_TOL[
-            "rtol_ill_conditioned_f" if ill_conditioned else "rtol"
-        ],
+        rtol=_LINEAR_TOL["rtol"],
         atol=_LINEAR_TOL["atol"],
         label=f"{case.label}/f_statistic",
     )
     assert_close(
         res.f_p_value,
         ref["f_p_value"],
-        rtol=_LINEAR_TOL[
-            "rtol_ill_conditioned_p" if ill_conditioned else "rtol"
-        ],
+        rtol=_LINEAR_TOL["rtol_tail_f_p" if case == _TAIL_F_P else "rtol"],
         atol=0.0,
         label=f"{case.label}/f_p_value",
     )

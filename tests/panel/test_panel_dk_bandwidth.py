@@ -30,7 +30,14 @@ MODELS = ["fe", "re", "feiv", "feiv_gmm"]
 WHOLE_NUMBER_KERNELS = [None, "bartlett", "parzen"]
 
 
-def _fit(model: str, *, x_extra: str | None = None, **options):
+def _fit(
+    model: str,
+    *,
+    x_extra: str | None = None,
+    single_slope: bool = False,
+    **options,
+):
+    """`single_slope`は傾き係数が1本のモデル（FEは`x1`、FEIVは内生変数だけ）にする。"""
     options = {"cov_type": "dk", "dk_time": "time", **options}
     if model in ("feiv", "feiv_gmm"):
         if model == "feiv_gmm":
@@ -38,7 +45,7 @@ def _fit(model: str, *, x_extra: str | None = None, **options):
         return FEIV(
             pl.read_csv(DATA_DIR / "fe_iv_baseline.csv"),
             y="y",
-            x_exog=[x_extra or "x1"],
+            x_exog=[] if single_slope else [x_extra or "x1"],
             x_endog=["endog1"],
             instruments=["z1", "z2"],
             effects=["entity"],
@@ -51,7 +58,7 @@ def _fit(model: str, *, x_extra: str | None = None, **options):
     return estimator(
         pl.read_csv(DATA_DIR / "fe_baseline.csv"),
         y="y",
-        x=[x_extra or "x1", "x2"],
+        x=["x1"] if single_slope else [x_extra or "x1", "x2"],
         effects=["entity"],
         options=options_class(**options),
     ).fit()
@@ -69,11 +76,12 @@ def test_option_is_stored_as_a_float(options_class):
 @pytest.mark.parametrize("kernel", [*WHOLE_NUMBER_KERNELS, "qs"])
 @pytest.mark.parametrize("model", MODELS)
 def test_whole_number_float_matches_int(model, kernel):
-    as_int = _fit(model, dk_kernel=kernel, dk_bandwidth=2)
-    as_float = _fit(model, dk_kernel=kernel, dk_bandwidth=2.0)
+    # REのハウスマン検定の補助回帰は傾き4本で、時点数6ではQSは`1.2·6/4 = 1.8`未満だけ受ける。
+    as_int = _fit(model, dk_kernel=kernel, dk_bandwidth=1)
+    as_float = _fit(model, dk_kernel=kernel, dk_bandwidth=1.0)
     assert as_float.std_errors == as_int.std_errors
     assert type(as_int.dk_bandwidth_used) is float
-    assert as_int.dk_bandwidth_used == as_float.dk_bandwidth_used == 2.0
+    assert as_int.dk_bandwidth_used == as_float.dk_bandwidth_used == 1.0
 
 
 @pytest.mark.parametrize("model", MODELS)
@@ -87,16 +95,17 @@ def test_default_bandwidth_used_is_a_float(model):
 @pytest.mark.parametrize("model", MODELS)
 def test_qs_uses_a_fractional_bandwidth_as_is(model):
     """QSカーネルは小数のバンド幅を丸めずに使う。重みは全てのラグに掛かるので、全ての係数で
-    隣の整数（2・3）のバンド幅と違う標準誤差になることを求める。"""
+    前後（1・1.75）のバンド幅と違う標準誤差になることを求める。"""
     results = {
-        bw: _fit(model, dk_kernel="qs", dk_bandwidth=bw) for bw in (2, 2.5, 3)
+        bw: _fit(model, dk_kernel="qs", dk_bandwidth=bw)
+        for bw in (1, 1.5, 1.75)
     }
-    assert results[2.5].dk_bandwidth_used == 2.5
-    for neighbour in (2, 3):
+    assert results[1.5].dk_bandwidth_used == 1.5
+    for neighbour in (1, 1.75):
         assert_dict_differs(
-            results[2.5].std_errors,
+            results[1.5].std_errors,
             results[neighbour].std_errors,
-            f"dk_bandwidth=2.5 vs {neighbour}/std_errors",
+            f"dk_bandwidth=1.5 vs {neighbour}/std_errors",
             min_rel=TOLERANCES["panel_dk_bandwidth"]["min_rel_effect"],
         )
 
@@ -129,9 +138,13 @@ def test_out_of_range_value_is_rejected(model, kernel, value):
 
 
 @pytest.mark.parametrize("value", [-0.5, T_PERIODS - 0.5])
-@pytest.mark.parametrize("model", MODELS)
+@pytest.mark.parametrize("model", ["fe", "feiv", "feiv_gmm"])
 def test_qs_range_is_closed_at_t_minus_1(model, value):
-    res = _fit(model, dk_kernel="qs", dk_bandwidth=T_PERIODS - 1)
+    """`T - 1`をQSで受けるのは傾きが1本のときだけ（ランクの制限）。REはハウスマン検定の
+    補助回帰の傾きが2本以上になるので含めない。"""
+    res = _fit(
+        model, dk_kernel="qs", dk_bandwidth=T_PERIODS - 1, single_slope=True
+    )
     assert res.dk_bandwidth_used == T_PERIODS - 1
     with raises_error(
         ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
@@ -139,7 +152,7 @@ def test_qs_range_is_closed_at_t_minus_1(model, value):
         n_periods=T_PERIODS,
         max=T_PERIODS - 1,
     ):
-        _fit(model, dk_kernel="qs", dk_bandwidth=value)
+        _fit(model, dk_kernel="qs", dk_bandwidth=value, single_slope=True)
 
 
 @pytest.mark.parametrize("model", MODELS)

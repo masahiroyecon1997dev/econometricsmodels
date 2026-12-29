@@ -6,7 +6,9 @@
 use crate::shared::large_df::StudentT;
 
 use super::OlsEstimator;
-use super::cov_params::{CovParams, compute_cov_params, validate_cluster_count};
+use super::cov_params::{
+    CovParams, compute_cov_params, validate_cluster_count, validate_hac_rank_for_f_test,
+};
 use super::cov_type::CovType;
 use super::input::OlsInput;
 use crate::linear::common::LeastSquaresError;
@@ -51,14 +53,11 @@ pub(super) fn preflight(
         return Err(CommonError::InsufficientObservations { n, k }.into());
     }
 
-    // 入力だけから判定できるクラスター数の検証は、QR分解・残差計算より前に行う
-    // （`cov_params::validate_cluster_count`参照）。
-    let f_test_defined = validate_cluster_count(
-        cov_type,
-        n,
-        k - usize::from(input.has_intercept()),
-        allow_undefined_f_test,
-    )?;
+    // 入力だけから判定できるクラスター数・QSのバンド幅の検証は、QR分解・残差計算より前に行う
+    // （`cov_params::validate_cluster_count`・`validate_hac_rank_for_f_test`参照）。
+    let n_slopes = k - usize::from(input.has_intercept());
+    let f_test_defined = validate_cluster_count(cov_type, n, n_slopes, allow_undefined_f_test)?
+        && validate_hac_rank_for_f_test(cov_type, n, n_slopes, allow_undefined_f_test)?;
 
     // 入力だけから分かる被説明変数の検証も、QR分解より前に行う。
     if check_outcome && input.has_intercept() && input.outcome_constant() {

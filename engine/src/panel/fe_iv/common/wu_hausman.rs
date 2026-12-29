@@ -4,7 +4,7 @@
 //! `cov_type`は`fit`に渡したものを使う。
 
 use crate::linear::common::LeastSquaresError;
-use crate::panel::common::{DummyLeverageCache, PanelError};
+use crate::panel::common::{DummyLeverageCache, PanelError, resolve_dk_bandwidth};
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator, FeInput, WithinOutput};
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::error_catalog::Stage;
@@ -110,6 +110,9 @@ fn wu_hausman_wald(
 /// 保証されているので、`G`が`k + 1`〜`k + k_endog`でも検定は値を持つ（数値的に特異なら`None`）。
 /// それ以外の失敗は、`stage=WU_HAUSMAN_REGRESSION`を付けて返す。
 ///
+/// 例外はDKのQSで、バンド幅が補助回帰の傾き`k + k_endog`本を支えられないときは`None`にする（実効ランクが
+/// `k_endog`を少し超えるだけでは、部分行列がほぼ特異で巨大な統計量になる）。
+///
 /// # Errors
 /// 補助回帰の、`None`にしない失敗（`is_expected_failure`以外）。
 pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
@@ -132,6 +135,25 @@ pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
         return Ok(None);
     }
     let n = input.nobs();
+
+    // DKのQSのバンド幅が補助回帰の傾き（`x_exog`・`x_endog`・第一段階の残差）の数を支えられないときは、
+    // IV本体と同じく`None`（構造式の検査は`k_exog + k_endog`本までしか見ていない）。
+    if let FeCovType::Dk {
+        kernel,
+        bandwidth,
+        time,
+    } = cov_type
+    {
+        let t_periods = time.codes().n_groups();
+        let bandwidth = resolve_dk_bandwidth(*kernel, *bandwidth, t_periods)?;
+        let n_slopes = k_exog + 2 * k_endog;
+        if kernel
+            .rank_deficient_bandwidth_limit(bandwidth, t_periods, n_slopes)
+            .is_some()
+        {
+            return Ok(None);
+        }
+    }
 
     // 第一段階の残差は、補助回帰のwithin空間の列へ移す（要約が持ち続けると同じ列が3つ生きる）。
     // 生の列には、`wu_hausman_columns`が所有を要るので1つだけ複製する。

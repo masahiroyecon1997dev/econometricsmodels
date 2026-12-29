@@ -291,6 +291,7 @@ SAMPLES = {
             time_column="t",
             cov_type="dk",
             dk_time="t",
+            dk_bandwidth=1,
             dk_kernel="qs",
         )._raw
     ),

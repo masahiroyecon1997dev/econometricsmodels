@@ -15,8 +15,12 @@ from typing import NamedTuple
 
 import polars as pl
 
-from benchmark.common import DATA_DIR
-from benchmark.common.hac_kernel_keys import KERNELS, bandwidth_keys
+from benchmark.common import DATA_DIR, hac_kernel_keys
+from benchmark.common.hac_kernel_keys import (
+    KERNELS,
+    bandwidth_keys,
+    is_accepted,
+)
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.linear.constants import WOOLDRIDGE_HAC_CASES
 
@@ -65,6 +69,31 @@ def frame(dataset: str) -> pl.DataFrame:
     return pl.read_csv(DATA_DIR / f"synthetic_{dataset}.csv")
 
 
+def n_dimensions(model: str, dataset: str) -> int:
+    """共分散が支える次元の数（傾き係数の数）。"""
+    return len(spec(model, dataset).x)
+
+
+def bandwidth_option(case: Case, length: int) -> float | None:
+    """ケースの本実装のバンド幅オプション。"""
+    return hac_kernel_keys.bandwidth_option(
+        case.kernel,
+        case.bandwidth_key,
+        length,
+        n_dimensions(case.model, case.dataset),
+    )
+
+
+def resolved_bandwidth(case: Case, length: int) -> float:
+    """ケースで実際に使うバンド幅。"""
+    return hac_kernel_keys.resolved_bandwidth(
+        case.kernel,
+        case.bandwidth_key,
+        length,
+        n_dimensions(case.model, case.dataset),
+    )
+
+
 def cases() -> list[Case]:
     return [
         Case(dataset, model, kernel, key)
@@ -72,4 +101,10 @@ def cases() -> list[Case]:
         for dataset in datasets
         for kernel in KERNELS
         for key in bandwidth_keys(kernel)
+        if is_accepted(
+            kernel,
+            key,
+            frame(dataset).height,
+            n_dimensions(model, dataset),
+        )
     ]

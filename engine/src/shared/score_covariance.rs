@@ -189,6 +189,27 @@ pub(crate) fn score_meat(
     }
 }
 
+impl ScoreCovariance<'_> {
+    /// HAC・DKのQSのバンド幅が大きく、共分散の実効的なランクが`dimensions`以下になるか
+    /// （`HacKernel::rank_deficient_bandwidth_limit`。系列の長さはHACが観測数`n`、DKが時点数）。
+    pub(crate) fn qs_rank_is_too_low(&self, n: usize, dimensions: usize) -> bool {
+        let (kernel, bandwidth, length) = match *self {
+            Self::Hac {
+                kernel, bandwidth, ..
+            } => (kernel, bandwidth, n),
+            Self::Dk {
+                kernel,
+                bandwidth,
+                time,
+            } => (kernel, bandwidth, time.n_groups()),
+            _ => return false,
+        };
+        kernel
+            .rank_deficient_bandwidth_limit(bandwidth, length, dimensions)
+            .is_some()
+    }
+}
+
 /// 共分散行列に掛ける小標本の係数`c`(`Ŵ = c · meat / n`の`c`)。
 ///
 /// - `Classical`・`Hac`: `n/(n − n_params)`

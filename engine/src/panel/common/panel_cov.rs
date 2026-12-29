@@ -6,7 +6,7 @@ use faer::Mat;
 use super::cov_params::{
     PanelHcVariant, panel_classical_cov_params, panel_cluster_cov_params,
     panel_driscoll_kraay_cov_params, panel_hc_cov_params, resolve_dk_bandwidth,
-    validate_dk_periods_cover_tested_coefficients,
+    validate_dk_periods_cover_tested_coefficients, validate_dk_rank,
 };
 use super::cov_type::PanelCovType;
 use super::error::{PanelDimension, PanelError};
@@ -359,6 +359,7 @@ pub(super) fn dk_setup<'a>(
     let bandwidth = resolve_dk_bandwidth(kernel, bandwidth, t_periods)?;
     if tests_slopes {
         validate_dk_periods_cover_tested_coefficients(t_periods, n_slopes)
+            .and_then(|()| validate_dk_rank(kernel, bandwidth, t_periods, n_slopes))
             .map_err(|e| e.in_stage(overall_test))?;
     }
     if let PanelStructure::FixedEffects { levels, .. } = structure {

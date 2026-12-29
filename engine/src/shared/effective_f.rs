@@ -127,6 +127,10 @@ pub(crate) fn effective_f(
     if y_endog.ncols() != 1 || k == 0 || n == 0 || !(alpha > 0.0 && alpha < 1.0) {
         return None;
     }
+    // `Ŵ2`（`K×K`）をQSの共分散が支えられないバンド幅は、ランク落ちと同じく未定義。
+    if covariance.qs_rank_is_too_low(n, k) {
+        return None;
+    }
     let first_stage = FirstStage::new(y_endog, x_exog, z)?;
     let n_f = n as f64;
     let n_params = k + x_exog.ncols() + n_absorbed;

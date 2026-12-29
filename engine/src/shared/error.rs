@@ -226,6 +226,17 @@ pub enum CommonError {
     #[error("{}", self.catalog_message())]
     HacBandwidthNotInteger { bandwidth: f64 },
 
+    /// `hac_kernel="qs"`のバンド幅が大きく、共分散の実効的なランク（約`1.2 n / L`）が、支えるべき
+    /// `dimensions`個（検定する傾き係数、またはGMMの重み行列のモーメント条件）以下になる
+    /// （`HacKernel::rank_deficient_bandwidth_limit`）。`max_bandwidth`はこれ未満なら受け入れる値。
+    #[error("{}", self.catalog_message())]
+    HacQsBandwidthTooLarge {
+        bandwidth: f64,
+        n: usize,
+        dimensions: usize,
+        max_bandwidth: f64,
+    },
+
     /// `matrix`が数値的にほぼ特異で、推定量や共分散の計算を続けられない（設計行列の列を単位長に
     /// 揃えた条件数が上限を超える場合（`DESIGN_GRAM`。列の単位を変えても合否は動かない）、共分散や
     /// ヘッセ行列の条件数が倍精度の限界を超える場合等）。`hint`は同じ`code`で一つなので、共線な
@@ -303,6 +314,16 @@ impl ErrorInfo for CommonError {
             Self::HacBandwidthNotInteger { bandwidth } => {
                 ErrorReport::new(ErrorCode::HacBandwidthNotInteger).param("value", *bandwidth)
             }
+            Self::HacQsBandwidthTooLarge {
+                bandwidth,
+                n,
+                dimensions,
+                max_bandwidth,
+            } => ErrorReport::new(ErrorCode::HacQsBandwidthTooLarge)
+                .param("value", *bandwidth)
+                .param("n_obs", *n)
+                .param("n_coefficients", *dimensions)
+                .param("max_bandwidth", *max_bandwidth),
             Self::InsufficientObservations { n, k } => {
                 ErrorReport::new(ErrorCode::InsufficientObservations)
                     .param("n_obs", *n)
@@ -439,6 +460,12 @@ mod tests {
                 n: 5,
             },
             CommonError::HacBandwidthNotInteger { bandwidth: 2.5 },
+            CommonError::HacQsBandwidthTooLarge {
+                bandwidth: 12.0,
+                n: 200,
+                dimensions: 21,
+                max_bandwidth: 240.0 / 21.0,
+            },
         ] {
             let report = err.report();
             assert!(report.validate().is_ok());

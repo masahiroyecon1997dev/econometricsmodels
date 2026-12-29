@@ -38,6 +38,30 @@ impl HacKernel {
         }
     }
 
+    /// QSのバンド幅が大きすぎて、共分散が`dimensions`個の次元を支えられないとき、受け入れられる
+    /// バンド幅の上限（これ未満）を返す。`m`は系列の長さ（HACは観測数、Driscoll-Kraayは時点数）、
+    /// `dimensions`は検定する傾き係数やモーメント条件の数。
+    ///
+    /// QSのスペクトル窓は`|ω| ≤ 6π/(5L)`の外で0なので、重みの行列（`m×m`）の実効的なランクは約
+    /// `1.2 m / L`になり、これが`dimensions`以下だと共分散はほぼ特異になる（理由は
+    /// `docs/spec/ols-spec.md`「標準誤差」のHAC）。Bartlett・Parzenの重みの行列はフルランクで、
+    /// `dimensions = 0`は支える次元が無いので、どちらも常に`None`。
+    pub(crate) fn rank_deficient_bandwidth_limit(
+        self,
+        bandwidth: f64,
+        m: usize,
+        dimensions: usize,
+    ) -> Option<f64> {
+        if self != Self::QuadraticSpectral || dimensions == 0 {
+            return None;
+        }
+        // `dimensions >= 1.2 m / L`は`L >= 6m / (5·dimensions)`。エラーに載せる上限そのものと比べ、
+        // 「上限ちょうどは弾き、それ未満は通す」が丸め誤差に左右されないようにする（割り切れる
+        // 上限は除算が厳密なので、整数のバンド幅の境界もずれない）。
+        let limit = (6 * m) as f64 / (5 * dimensions) as f64;
+        (bandwidth >= limit).then_some(limit)
+    }
+
     /// ラグ`lag`（`1 <= lag <= max_lag`）の重み。
     pub(crate) fn weight(self, lag: usize, bandwidth: f64) -> f64 {
         match self {
@@ -136,6 +160,40 @@ mod tests {
         let z: f64 = 6.0 * PI / (5.0 * 2.5);
         let expected = 3.0 / (z * z) * (z.sin() / z - z.cos());
         assert_close(HacKernel::QuadraticSpectral.weight(1, 2.5), expected);
+    }
+
+    /// 境界は`dimensions >= 1.2 m / L`。`m = 50`・`dimensions = 6`なら`L = 10`がちょうど境界
+    /// （`1.2·50/10 = 6`）で弾き、その直下は通す。上限は`L`の値そのもの。
+    #[test]
+    fn the_qs_rank_limit_rejects_from_the_boundary_on() {
+        let qs = HacKernel::QuadraticSpectral;
+        assert_eq!(qs.rank_deficient_bandwidth_limit(10.0, 50, 6), Some(10.0));
+        assert_eq!(
+            qs.rank_deficient_bandwidth_limit(10.0_f64.next_down(), 50, 6),
+            None
+        );
+        assert_eq!(qs.rank_deficient_bandwidth_limit(49.0, 50, 6), Some(10.0));
+        // 上限が割り切れない場合も、返した上限ちょうどは弾き、直下は通す。
+        for (m, q) in [(200, 21), (5, 11), (7, 3), (1_000, 7)] {
+            let limit = qs.rank_deficient_bandwidth_limit(1e9, m, q).unwrap();
+            assert_close(limit, 6.0 * m as f64 / (5.0 * q as f64));
+            assert_eq!(qs.rank_deficient_bandwidth_limit(limit, m, q), Some(limit));
+            assert_eq!(
+                qs.rank_deficient_bandwidth_limit(limit.next_down(), m, q),
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn the_qs_rank_limit_never_applies_without_dimensions_lags_or_the_qs_kernel() {
+        for kernel in [HacKernel::Bartlett, HacKernel::Parzen] {
+            assert_eq!(kernel.rank_deficient_bandwidth_limit(49.0, 50, 40), None);
+        }
+        let qs = HacKernel::QuadraticSpectral;
+        assert_eq!(qs.rank_deficient_bandwidth_limit(49.0, 50, 0), None);
+        // `L = 0`はラグ0だけで、重みの行列は単位行列。
+        assert_eq!(qs.rank_deficient_bandwidth_limit(0.0, 50, 40), None);
     }
 
     #[test]

@@ -57,7 +57,7 @@ def _run(case: Case) -> dict:
         "time": columns.time,
         "kernel": case.kernel,
         # `default`はNoneのまま渡し、linearmodels自身の規則に選ばせる。
-        "bandwidth": bandwidth_option(case.bandwidth_key, t_periods),
+        "bandwidth": bandwidth_option(case, t_periods),
     }
     if case.model == "fe_iv":
         result = run_fe_iv(
@@ -72,7 +72,7 @@ def _run(case: Case) -> dict:
     # 本実装の`dk_bandwidth_used`と比べる値。
     return {
         **result,
-        "bandwidth": resolved_bandwidth(case.bandwidth_key, t_periods),
+        "bandwidth": resolved_bandwidth(case, t_periods),
     }
 
 

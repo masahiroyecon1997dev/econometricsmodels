@@ -48,6 +48,8 @@ pub(crate) struct ReweightedHansenJ<'a> {
 /// 失敗させない）:
 /// - `Cluster`でクラスター数`G`が全操作変数の数`l`より少ない。クラスターの`S`は`rank(S) ≤ G`なので
 ///   `G < l`で必ず特異になる。
+/// - HACのQSのバンド幅が大きく、`S`の実効的なランクが`l`以下
+///   （`HacKernel::rank_deficient_bandwidth_limit`）。
 /// - 重み`S`の白色化、または再推定の`Ĝ = Z̃'X`の分解が数値的にほぼ特異で失敗する
 ///   （`NearSingularMatrix`の`GmmWeight`・`GmmBread`）。近共線な外生変数とクラスターの重みなどで、
 ///   `gmm_weight_type`が同じGMMも同じ入力で失敗する。2SLSの推定は直交座標で近共線の設計行列まで
@@ -71,6 +73,14 @@ pub(crate) fn reweighted_hansen_j(
     } = *args;
     debug_assert!(!matches!(weight_type, WeightType::Classical));
     if cluster.is_some_and(|groups| groups.n_groups() < z.borrow().ncols()) {
+        return Ok(None);
+    }
+    if hac.is_some_and(|hac| {
+        let (n, l) = (z.borrow().nrows(), z.borrow().ncols());
+        hac.kernel
+            .rank_deficient_bandwidth_limit(hac.bandwidth, n, l)
+            .is_some()
+    }) {
         return Ok(None);
     }
 

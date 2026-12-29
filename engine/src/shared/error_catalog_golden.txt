@@ -41,8 +41,10 @@ MAX_ITER_OUT_OF_RANGE [Validation]: max_iter must be an integer from 3 to 3, got
 GMM_MAX_ITER_OUT_OF_RANGE [Validation]: gmm_max_iter must be an integer from 3 to 3 (the initial estimate counts as one iteration), got 3. Pass a value from 3 to 3, or use gmm_type="two_step" for a two-step estimate without iteration.
 HAC_BANDWIDTH_OUT_OF_RANGE [Validation]: hac_bandwidth must be from 0 to 3, one less than the number of observations (3), got 1.5. Pass a value from 0 to 3, or omit hac_bandwidth to use the default.
 HAC_BANDWIDTH_NOT_INTEGER [Validation]: hac_bandwidth must be a whole number unless hac_kernel is "qs", got 1.5. Pass a whole number, or omit hac_bandwidth to use the default.
+HAC_QS_BANDWIDTH_TOO_LARGE [Validation]: hac_bandwidth 1.5 is too large for the "qs" kernel with 3 observations and 3 coefficient(s) or moment condition(s): the HAC covariance would be close to singular. Pass a hac_bandwidth below 1.5, or use the "bartlett" or "parzen" kernel.
 DK_BANDWIDTH_OUT_OF_RANGE [Validation]: dk_bandwidth must be from 0 to 3, one less than the number of unique time periods in dk_time (3), got 1.5. Pass a value from 0 to 3, or omit dk_bandwidth to use the default.
 DK_BANDWIDTH_NOT_INTEGER [Validation]: dk_bandwidth must be a whole number unless dk_kernel is "qs", got 1.5. Pass a whole number, or omit dk_bandwidth to use the default.
+DK_QS_BANDWIDTH_TOO_LARGE [Validation]: dk_bandwidth 1.5 is too large for the "qs" kernel with 3 time periods and 3 slope coefficient(s): the Driscoll-Kraay covariance would be close to singular. Pass a dk_bandwidth below 1.5, or use the "bartlett" or "parzen" kernel.
 NLAGS_NOT_POSITIVE [Validation]: nlags must be a positive integer, got 3. Pass nlags of 1 or more.
 RESET_POWERS_INVALID [Validation]: powers must be a non-empty list of distinct integers, each 2 or more, got abc. Pass distinct integers of 2 or more, for example powers=(2, 3).
 COV_TYPE_NOT_AVAILABLE_FOR_MODEL [Validation]: cov_type="abc" is not available for abc. Use one of: "a", "b".

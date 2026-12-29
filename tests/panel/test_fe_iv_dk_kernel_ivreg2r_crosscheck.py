@@ -35,6 +35,7 @@ from _panel_dk_kernel import fit_case
 from _tolerances import TOLERANCES
 
 from benchmark.panel.dk_kernel_cases import (
+    Case,
     csv_path,
     ivreg2r_bandwidth,
     ivreg2r_cases,
@@ -124,7 +125,9 @@ def test_the_default_bandwidth_differs_from_the_fixed_ones(dataset) -> None:
     t_periods = n_periods(
         pl.read_csv(csv_path("fe_iv", dataset)), "fe_iv", dataset
     )
-    default = resolved_bandwidth("default", t_periods)
+    default = resolved_bandwidth(
+        Case(dataset, "fe_iv", "bartlett", "default"), t_periods
+    )
     assert default not in {1, 3}
     # Bartlett・Parzenは`+ 1`した値が`ivreg2r`の上限`T - 1`以下。
     assert default + 1 <= t_periods - 1

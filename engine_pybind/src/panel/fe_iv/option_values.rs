@@ -276,35 +276,8 @@ fn check_windmeijer_cov_type(values: &OptionValues) -> PyResult<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_support::{default_options, gmm_options};
     use super::*;
-    use engine::panel::fe::FeAbsorption;
-
-    fn default_options() -> FEIVOptions {
-        FEIVOptions {
-            estimator: "2sls".to_string(),
-            cov_type: "classical".to_string(),
-            confidence_level: 0.95,
-            cluster: None,
-            dk_time: None,
-            dk_bandwidth: None,
-            dk_kernel: None,
-            gmm_type: None,
-            gmm_weight_type: None,
-            gmm_max_iter: None,
-            gmm_tol: None,
-            raise_on_non_convergence: None,
-            tol: FeAbsorption::default().tol,
-            max_iter: 10000,
-            windmeijer: false,
-        }
-    }
-
-    fn gmm_options() -> FEIVOptions {
-        FEIVOptions {
-            estimator: "gmm".to_string(),
-            ..default_options()
-        }
-    }
 
     /// オプションの検査（値 → 組合せ）の判定表（`Err`になる/ならない）。エラー文言そのものは`PyErr`の
     /// DisplayがGILを要求するためpytest側（`test_fe_iv_validation.py`）で確認する。

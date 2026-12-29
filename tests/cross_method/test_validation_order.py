@@ -328,6 +328,13 @@ METHODS = [
         _HECKMAN_FAULTS,
     ),
     Method(
+        "heckman_mle",
+        _simple(Heckman, HeckmanOptions),
+        {"y": "ys", "x": _X, "selected": "s", "x_select": ["x1", "z"]},
+        _HECKMAN_FAULTS,
+        base_opts={"estimator": "mle"},
+    ),
+    Method(
         "multinomial_logit",
         _simple(MultinomialLogit, MultinomialLogitOptions),
         {"y": "yo", "x": _X},
@@ -1459,6 +1466,10 @@ SAME_RANK_ORDER: dict[str, tuple[tuple[str, ...], ...]] = {
         ("empty_x", "empty_x_select"),
         ("duplicate_x", "duplicate_x_select"),
     ),
+    "heckman_mle": (
+        ("empty_x", "empty_x_select"),
+        ("duplicate_x", "duplicate_x_select"),
+    ),
     "iv": (
         (*_UNUSED_K_CLASS, *_UNUSED_GMM_ITER, *_UNUSED_HAC),
         *_IV_ROLE_ORDER,
@@ -1719,6 +1730,7 @@ _TOO_FEW_ROWS_CODE = {
     "probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "tobit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "heckman": ErrorCode.INSUFFICIENT_OBSERVATIONS,
+    "heckman_mle": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "multinomial_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "ordered_logit": ErrorCode.INSUFFICIENT_OBSERVATIONS,
     "ordered_probit": ErrorCode.INSUFFICIENT_OBSERVATIONS,

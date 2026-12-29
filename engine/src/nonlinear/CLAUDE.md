@@ -41,6 +41,11 @@
 - **限界効果などで`γ̂`の共分散が要るときは、`HeckmanFitted`の`cov_params`の`γ`のブロックを使う。`selection().cov_params()`や`ProbitFitted::marginal_effects`を使わない**: `selection`が持つのは`cov_type`に依らない観測情報行列の逆行列。回帰ガード: `heckman/fitted/tests/marginal_effects.rs`の`prob_selected_effects_match_a_standalone_probit_with_the_same_cov_type`。
 - **1段目のProbitと2段目の最小二乗のエラーは、`MleError::in_stage`で`SELECTION_EQUATION`・`OUTCOME_EQUATION`を付ける**: 付けないと、どちらの式の列・観測数の問題か分からない。回帰ガード: `heckman/fit/tests/validation.rs`。
 
+## Heckman（最尤推定）
+
+- **収束の判定に、停止点のコストHessianの正定値も要る（どのsolverでも）**: 同時尤度は鞍点を持ち、勾配の判定だけだと`cov_type="opg"`が鞍点を推定値として返す。回帰ガード: `tests/nonlinear/test_heckman_validation.py`の`test_a_saddle_point_is_not_returned_as_an_estimate`。詳細: `docs/spec/heckman-spec.md`5章。
+- **`newton`は生のステップを先に使い、内点の極大に着かないときだけ正定値にしたステップ（`run_solver_keeping_problem_avoiding_saddles`）でやり直す。最初から正定値にしたステップを使わない**: 解ける標本がかえって減る。回帰ガード: `heckman/fit_mle/tests/convergence.rs`の`a_fit_that_the_raw_step_does_not_finish_is_retried_with_positive_definite_steps`、`tests/nonlinear/test_heckman_api.py`の`test_newton_finds_the_maximum_that_the_raw_step_misses`、`common/newton/tests/solver.rs`の`run_solver_avoiding_saddles_leaves_a_saddle_that_the_raw_step_converges_to`。詳細: 同上。
+
 ## Probit/TobitのHessianの重み
 
 - **Probit/TobitのHessianの重みは、`λ`と`z`（`zeta`）を同じクランプ済みの引数から作る。新しい重み（期待情報等）を足すときも同じ**: 混在させると`|z|>U_CLAMP`の誤分類観測で重みが負になり、大域凹性が数値的に破れる。回帰ガード: `probit/problem.rs`の`hessian_weight_is_non_negative_even_when_misclassified_observation_exceeds_u_clamp`・`hessian_weight_is_non_negative_at_extreme_params`、Tobitの`censored_hessian_weight_is_non_negative_at_extreme_params`。詳細: `docs/spec/probit-spec.md`4章、`docs/spec/tobit-spec.md`4章。

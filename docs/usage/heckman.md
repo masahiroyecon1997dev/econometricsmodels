@@ -74,9 +74,34 @@ The columns of `x` need values on the selected rows. On the other rows they may 
 
 At least one column of `x_select` must not be in `x` (the *exclusion restriction*): a variable that affects whether a row is observed, but not the outcome itself. In the example it is `kids`. Without such a variable the model is identified only by the curvature of the inverse Mills ratio, which is close to a straight line over much of its range, so the estimates can be very imprecise. `fit()` raises a `ValidationError` (`EXCLUSION_RESTRICTION_MISSING`) in that case. It can only compare column names: whether the variable really affects selection, and really has no effect of its own on the outcome, is your assumption to justify. A variable that barely affects selection gives large standard errors.
 
+## Choosing the estimator
+
+`HeckmanOptions(estimator="mle")` estimates the two equations together by maximum likelihood. It gives standard errors for `rho` and `sigma`, and `log_likelihood`, `aic` and `bic`. If the model is correct, it is more efficient than the two-step estimator. It also relies more heavily on the joint normality of the errors, and it can fail where the two-step estimator does not: when the likelihood keeps increasing as `rho` approaches -1 or 1, `fit()` raises a `ComputationError` (`SELECTION_CORRELATION_AT_BOUND`). That happens mostly in small samples with strongly correlated errors; use `"two_step"` then, or change the regressors of the two equations.
+
+```python
+from econometricsmodels import HeckmanOptions
+
+mle = Heckman(
+    df,
+    y="lwage",
+    x=["educ", "exper"],
+    selected="works",
+    x_select=["educ", "exper", "kids"],
+    options=HeckmanOptions(estimator="mle"),
+).fit()
+
+print(mle.params["auxiliary"])  # rho about 0.55 (two-step: 0.63), sigma about 0.52
+print(mle.std_errors["auxiliary"]["rho"])
+print(mle.log_likelihood, mle.aic, mle.bic)
+```
+
+In small samples the likelihood can have more than one maximum. `fit()` returns the one that the solver reaches from the two-step estimates, which is not guaranteed to be the highest (see [Definitions](../methods/heckman.md#more-than-one-maximum)). Treat an `"mle"` estimate with caution if `rho` is close to -1 or 1 or far from the two-step estimate; agreement with the two-step estimate does not show that it is the highest.
+
 ## Reading the coefficients
 
-The coefficients belong to two equations and one extra term, so `params`, `std_errors`, `test_stats`, `p_values` and `conf_int` are nested dictionaries: first the equation, then the coefficient name. `param_names` lists the names by equation.
+The coefficients belong to two equations and an `"auxiliary"` block (the coefficient of the inverse Mills ratio, or `rho` and `sigma` with `"mle"`), so `params`, `std_errors`, `test_stats`, `p_values` and `conf_int` are nested dictionaries: first the equation, then the coefficient name. `param_names` lists the names by equation.
+
+The output below is for the default two-step estimator.
 
 ```python
 print(result.param_names)
@@ -105,7 +130,7 @@ In the two-step estimator, the second step uses an estimated regressor (the inve
 | `cov_type` | Use it when |
 |---|---|
 | `"classical"` (default) | You trust the model, including the joint normality of the errors (Heckman's analytical correction; for `"mle"`, the observed information) |
-| `"opg"` | `"mle"` only: the outer product of the scores |
+| `"opg"` | With `"mle"` only: you trust the model specification and want the estimate based on the outer product of the scores |
 | `"hc0"`, `"hc1"` | You want standard errors that do not rely on the model's variance formula (a sandwich estimator); `"hc1"` adds a small-sample factor |
 | `"cluster"` | You expect observations to be correlated within groups (name the column in `cluster=`) |
 
@@ -142,32 +167,9 @@ print(clustered.std_errors["outcome"]["educ"])
 
 With `"cluster"` there must be at least two clusters and more clusters than slope coefficients of the outcome equation.
 
-## Choosing the estimator
-
-`HeckmanOptions(estimator="mle")` estimates the two equations together by maximum likelihood. If the model is correct, it uses the information in the data more efficiently and gives standard errors for `rho` and `sigma`, and `log_likelihood`, `aic` and `bic`. It relies on the joint normality of the errors more heavily, and it can fail where the two-step estimator does not: when the likelihood keeps increasing as `rho` approaches -1 or 1, `fit()` raises a `ComputationError` (`SELECTION_CORRELATION_AT_BOUND`). That happens mostly in small samples with strongly correlated errors.
-
-```python
-from econometricsmodels import HeckmanOptions
-
-mle = Heckman(
-    df,
-    y="lwage",
-    x=["educ", "exper"],
-    selected="works",
-    x_select=["educ", "exper", "kids"],
-    options=HeckmanOptions(estimator="mle"),
-).fit()
-
-print(mle.params["auxiliary"])  # {"rho": ..., "sigma": ...}
-print(mle.std_errors["auxiliary"]["rho"])
-print(mle.log_likelihood, mle.aic, mle.bic)
-```
-
-The likelihood is not concave in `rho`, so in small samples it can have more than one maximum. `fit()` returns the one reached from the two-step estimates, which is not guaranteed to be the highest (see [Definitions](../methods/heckman.md#more-than-one-maximum)). Compare the two estimators if in doubt.
-
 ## Testing for selection bias
 
-If the errors of the two equations are uncorrelated (`ρ = 0`), a least squares regression on the selected rows is not biased by the selection. `fit()` tests this (`selection_bias_statistic`, `selection_bias_p_value`), using the standard error of the chosen `cov_type`: with the two-step estimator it is the z statistic of the inverse Mills ratio, and with `"mle"` a Wald test on `atanh(ρ)`, whose p-value differs from that in the `"rho"` row of the coefficient table. A large p-value does not show that there is no bias: with a weak exclusion restriction the test has little power.
+If the errors of the two equations are uncorrelated (`ρ = 0`), a least squares regression on the selected rows is not biased by the selection. `fit()` tests this (`selection_bias_statistic`, `selection_bias_p_value`), using the standard error of the chosen `cov_type`. With the two-step estimator, this is the z statistic of the inverse Mills ratio. With `"mle"`, it is a Wald test on `atanh(ρ)`, so its p-value differs from that in the `"rho"` row of the coefficient table. A large p-value does not show that there is no bias: with a weak exclusion restriction the test has little power.
 
 ## Overall test and `rho`
 
@@ -222,7 +224,7 @@ The value is the derivative for every variable, so for a 0/1 variable it is not 
 
 ## Convergence and separation
 
-`solver`, `max_iter`, `tol` and `raise_on_non_convergence` of `HeckmanOptions` apply to the probit of the first step in the two-step estimator, and to the joint likelihood with `"mle"`. `converged` and `n_iter` describe that optimization. By default, non-convergence and [separation](../methods/logit.md#separation) of the selection equation raise a `ComputationError`. With `raise_on_non_convergence=False` the result is returned with `converged=False` where it can be computed; in the two-step estimator the second step uses the last iterate and can still fail, for example when separation makes the inverse Mills ratio collinear with the constant. See [Solvers and convergence](../methods/logit.md#solvers-and-convergence).
+`solver`, `max_iter`, `tol` and `raise_on_non_convergence` of `HeckmanOptions` apply to the probit of the first step in the two-step estimator, and to the joint likelihood with `"mle"`. `converged` and `n_iter` describe that optimization. By default, non-convergence and [separation](../methods/logit.md#separation) of the selection equation raise a `ComputationError`. With `raise_on_non_convergence=False` the result is returned with `converged=False` where it can be computed; in the two-step estimator the second step uses the last iterate and can still fail, for example when separation makes the inverse Mills ratio collinear with the constant. With `"mle"`, a `rho` that runs to -1 or 1 is treated in the same way: `fit()` raises `SELECTION_CORRELATION_AT_BOUND`, and with `False` it returns the point with `converged=False` unless the covariance matrix cannot be computed there. See [Solvers and convergence](../methods/logit.md#solvers-and-convergence).
 
 An error raised while one of the two equations is checked or estimated, such as separation in the selection equation or collinear columns in the outcome equation, says which in the exception's `e.params["stage"]`: `"SELECTION_EQUATION"` or `"OUTCOME_EQUATION"`. Errors about an input column, such as a null in `x_select`, have no `stage` and name the column and the argument instead.
 

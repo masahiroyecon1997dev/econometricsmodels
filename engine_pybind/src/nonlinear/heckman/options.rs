@@ -53,9 +53,10 @@ pub struct HeckmanOptions {
     /// Optimization solver: one of "newton" (default), "bfgs", "lbfgs".
     /// Case-insensitive.
     ///
-    /// With `estimator="two_step"` this and the three options below apply to the
-    /// selection probit. With `"mle"` they apply to the joint likelihood only: the
-    /// starting values are two-step estimates computed with default settings.
+    /// With `estimator="two_step"`, `solver`, `max_iter`, `tol` and
+    /// `raise_on_non_convergence` apply to the selection probit. With `"mle"` they
+    /// apply to the joint likelihood only: the starting values are two-step
+    /// estimates computed with default settings.
     #[pyo3(get)]
     pub solver: String,
 
@@ -75,7 +76,9 @@ pub struct HeckmanOptions {
     /// converge, when the selection equation is separated or, with
     /// `estimator="mle"`, when the estimate of `rho` runs to -1 or 1
     /// (`SELECTION_CORRELATION_AT_BOUND`). If false, continue with the final
-    /// iterate and return a result with `converged=False` where possible.
+    /// iterate and return a result with `converged=False`. An error is still
+    /// raised if the result cannot be computed (for example the covariance matrix
+    /// or the second step).
     #[pyo3(get)]
     pub raise_on_non_convergence: bool,
 }

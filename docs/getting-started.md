@@ -58,7 +58,7 @@ const   0.14   0.135253
 x1      1.96  0.0444222
 ```
 
-A result with more than ten coefficients (counting `const`, Tobit's `sigma` and the cutpoints of OrderedLogit and OrderedProbit; for MultinomialLogit, over all categories; for Heckman, over both equations and the inverse Mills ratio) shows the first nine rows, a line such as `... (2 more)`, and the last row, so a final parameter such as Tobit's `sigma` is always visible.
+A result with more than ten coefficients (counting `const`, Tobit's `sigma` and the cutpoints of OrderedLogit and OrderedProbit; for MultinomialLogit, over all categories; for Heckman, over both equations and the auxiliary parameters) shows the first nine rows, a line such as `... (2 more)`, and the last row, so a final parameter such as Tobit's `sigma` is always visible.
 
 To use the values in code, read them from the result. Coefficient-level results are dictionaries keyed by coefficient name. For a row-oriented listing, for example for a REST API response, use `params_table()`, which is a plain list of dictionaries that can be passed to polars or `json.dumps`.
 
@@ -80,8 +80,8 @@ Every method's results share these fields (except where the table says otherwise
 | `cov_params` | Covariance matrix of the coefficients under `cov_type`: a `dict` of `dict`s keyed by coefficient name on both axes (Tobit also has `"sigma"` as the last row and column; OrderedLogit and OrderedProbit have their cutpoints after the coefficients) |
 | `param_names` | The coefficient names, in order (`"const"` first when there is an intercept; Tobit ends with `"sigma"`, and OrderedLogit and OrderedProbit end with their cutpoints) |
 | `stat_dist`, `stat_df` | The distribution behind `test_stats` and `p_values` (`"t"` or `"normal"`) and its degrees of freedom (`None` for the normal distribution) |
-| `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom (`df_resid` is `None` in Heckman) |
-| `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV and FEIV; `None` in Heckman, whose two-step estimator has no likelihood) |
+| `cov_type`, `n_obs`, `df_resid` | The standard error type used, the number of observations and the residual degrees of freedom (`df_resid` is `None` in the two-step Heckman estimator) |
+| `log_likelihood`, `aic`, `bic` | Log-likelihood and information criteria (every method except IV and FEIV; `None` in the two-step Heckman estimator, which has no likelihood) |
 
 The remaining fields depend on the method (for example `r_squared` for OLS, `lr_statistic` for Logit, `hausman_statistic` for RE). They are grouped by purpose at the top of each results class on the method's *Options and results* page.
 

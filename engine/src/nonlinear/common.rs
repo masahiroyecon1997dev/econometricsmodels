@@ -86,7 +86,7 @@ pub(crate) use mills::{
     inverse_mills_ratio_and_gap, normal_cdf_minus_half,
 };
 pub use normal::{U_CLAMP, clamped_pdf_cdf};
-pub(crate) use numerics::compensated_sum;
+pub(crate) use numerics::{compensated_sum, cost_hessian_is_positive_definite};
 pub use options::{CovType, MleFitOptions, SolverType};
 pub(crate) use ordered::{
     LogisticLink, NormalLink, OrderedFittedForMarginalEffects, OrderedProblem,
@@ -95,8 +95,10 @@ pub(crate) use ordered::{
 pub(crate) use predict::{category_pred_table, linear_predictor, linear_predictor_range};
 pub use predict::{pred_table, predict_from_link, predict_new_data};
 pub(crate) use scaled_design::{ScaledDesign, scaled_orthonormal_design};
-pub(crate) use solver::run_solver_keeping_problem_in_region;
 pub use solver::{SolverOutput, run_solver, run_solver_keeping_problem};
+pub(crate) use solver::{
+    run_solver_keeping_problem_avoiding_saddles, run_solver_keeping_problem_in_region,
+};
 pub(crate) use standardize::{CenteredScale, power_of_two_scale};
 pub use standardize::{
     ColumnScale, destandardize_cov_params, destandardize_params, standardize_columns,

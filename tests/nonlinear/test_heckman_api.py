@@ -17,10 +17,17 @@ from _assertions import (
     assert_option_case_insensitive,
 )
 from _helpers import CASE_SPELLINGS
-from _nonlinear_helpers import heckman_bound_dataset, heckman_dataset
+from _nonlinear_helpers import (
+    heckman_bound_dataset,
+    heckman_dataset,
+    heckman_retry_dataset,
+)
 from _tolerances import TOLERANCES
 from econometricsmodels import Heckman, HeckmanOptions, HeckmanResults
 from scipy.stats import norm
+
+from benchmark.common import load_frozen_dataset
+from benchmark.nonlinear.datasets import heckman_columns
 
 TARGETS = ["expected_latent", "expected_selected", "prob_selected"]
 RTOL = TOLERANCES["heckman_api"]["rtol_identity"]
@@ -586,3 +593,41 @@ def test_a_bound_correlation_can_be_accepted():
     assert res.converged is False
     # 打ち切りの判定は`|atanh ρ| > 8`。
     assert np.arctanh(res.rho) > 8
+
+
+def test_newton_finds_the_maximum_that_the_raw_step_misses():
+    """生のNewtonステップで着かない標本でも、`newton`は`bfgs`と同じ内点の極大を返す。"""
+    fits = [
+        Heckman(
+            heckman_retry_dataset(),
+            "y",
+            ["x1"],
+            "s",
+            ["x1", "z1"],
+            options=HeckmanOptions(estimator="mle", solver=solver),
+        ).fit()
+        for solver in ["newton", "bfgs"]
+    ]
+    newton, bfgs = fits
+    assert newton.converged is True
+    assert_close(
+        newton.log_likelihood,
+        bfgs.log_likelihood,
+        "log_likelihood",
+        rtol=RTOL_CLOSED_FORM,
+        atol=0.0,
+    )
+
+
+def test_a_likelihood_with_two_maxima_returns_the_one_near_the_two_step():
+    """`truncated_positive`は`rho = 1`の側により高い尤度があり、two-stepの初期値から達する
+    内点の極大を返す。"""
+    data, _ = load_frozen_dataset("heckman", "truncated_positive")
+    x, x_select = heckman_columns("truncated_positive")
+    res = Heckman(
+        data, "y", x, "s", x_select, options=HeckmanOptions(estimator="mle")
+    ).fit()
+    assert res.converged is True
+    assert 0.98 < res.rho < 0.99
+    # 内点の極大の対数尤度は約-74.80（`rho = 1`の側は約-73.05）。
+    assert -74.81 < res.log_likelihood < -74.80

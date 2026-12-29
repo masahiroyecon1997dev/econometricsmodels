@@ -385,13 +385,16 @@ def _matrix_cell(report: dict, cov_type: str) -> str:
     その種類のケースのうち参照実装と比べられたものの最小の速度比（cluster は
     G・並びが違う複数ケースの最悪値になる）。比べられたケースが無く engine
     だけを測っていれば "engine only"、その手法が対応しない種類は "-"。
-    method を変えたケース（IV の GMM）は標準誤差の種類ではないので含めない。
+    method を変えたケース（IV の GMM）は標準誤差の種類の比較には含めないが、
+    その種類を method を変えたケースでしか測っていなければ（Heckman の
+    最尤推定だけの `opg`）、それを使う。
     """
-    cases = [
+    same_type = [
         c
         for c in report["_meta"].get("cov_cases") or []
-        if c["cov_type"] == cov_type and c.get("method") is None
+        if c["cov_type"] == cov_type
     ]
+    cases = [c for c in same_type if c.get("method") is None] or same_type
     cov_rows = [r for r in report["results"] if r["axis"] == "cov"]
     ratios: list[float] = []
     engine_measured = False

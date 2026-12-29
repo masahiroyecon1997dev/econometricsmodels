@@ -347,39 +347,45 @@ classical standard errors:
 | Logit | 0.68 s |
 | Probit | 1.2 s |
 | Tobit | 2.0 s |
+| MultinomialLogit | 1.8 s |
+| OrderedLogit | 1.7 s |
+| OrderedProbit | 1.6 s |
 | IV (2SLS) | 1.0 s |
 | FE | 0.19 s |
 | FEIV | 0.81 s |
 | RE | 0.77 s |
 
 Execution time and memory are compared against statsmodels and linearmodels
-wherever a comparable Python implementation exists. Some examples at the
-same sample size (reference time divided by ours):
+wherever a comparable Python implementation exists. Some examples (reference
+time divided by ours; 1,000,000 observations and 5 regressors unless stated
+otherwise):
 
 - IV (2SLS): about 15x faster than linearmodels.
 - FE: about 13x faster than linearmodels.
-- OLS: about 1.2x faster than statsmodels at 1,000,000 observations, and
-  about on par with it at 100,000.
-- Logit: about 1.4x faster than statsmodels at 100,000 observations. At
-  1,000,000 observations the ratio is 2.3x, which partly reflects how
-  memory is allocated.
+- OLS: about 1.2x faster than statsmodels, and roughly on par with it at
+  100,000 observations.
+- Logit: about 1.4x faster than statsmodels at 100,000 observations with
+  classical standard errors. At 1,000,000 observations the ratio was 2.3x
+  in the run shown, but it ranged from about 1.5x to 2.3x over four CI runs
+  and partly reflects how memory is allocated.
 - Logit and Probit with 20 regressors (10,000 observations): statsmodels
-  is faster than this package.
-- Tobit is not compared with a Python implementation, so only its own time
-  is shown.
+  is faster than this package (ratios of about 0.9x and 0.6x).
+- Tobit and FEIV are not compared with a Python implementation, so only
+  their own times are shown.
+
+In the largest cases measured, peak memory is lower than that of the
+reference packages: IV (2SLS) peaks at about 0.74 GB against about 4.1 GB for
+linearmodels, and OLS at about 0.26 GB against about 0.57 GB for statsmodels.
+These are whole-process peaks after one fit, including the Python
+interpreter, the libraries and the input data; the reference processes also
+hold a pandas version of the data and the prepared inputs.
 
 The reference packages are given prepared data (NumPy arrays or pandas
 objects), so formula parsing and building the design matrix are not part of
 their time.
 
-Peak memory is lower in the largest cases measured too: IV (2SLS) peaks at
-about 0.74 GB against about 4.1 GB for linearmodels, and OLS at about 0.26 GB
-against about 0.57 GB for statsmodels (whole-process peak after one fit,
-including the Python interpreter).
-
-Times are end-to-end measurements from CI on shared runners, so absolute
-values vary from run to run; the comparison between two packages within a
-run is the meaningful part. See the
+Times are end-to-end measurements from CI on shared runners. Absolute values
+vary from run to run, and the ratios between packages can vary too. See the
 [performance page](https://masahiroyecon1997dev.github.io/econometricsmodels/guide/performance/)
 for the current numbers, measurement conditions, and known limitations, and
 the

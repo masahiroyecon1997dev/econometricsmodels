@@ -70,8 +70,8 @@ method でデータの形が変わるため、`PerfAdapter.method_dataframes`（
 打ち切りの既定（atol・btol=1e-8）のまま測る（利用者が普通に呼ぶ設定。engineの
 `tol`は1e-12で、精度はengineの方が厳しい側）。`AbsorbingLS.fit`は`params`等を
 その場で計算するので、遅延評価の確定は`params`・`std_errors`・`tstats`・`pvalues`の
-アクセスだけにしている（engineが一括計算するパネルR²・F統計量に当たる量は
-`AbsorbingLS`に無い）。`absorb`に渡すカテゴリ列は`build_pandas_df`で作り、計測区間の外に置く。
+アクセスだけにしている（engineが一括計算するパネルR²〈within・between・overall〉は
+`AbsorbingLS`に無く、モデルのF統計量は読まない）。`absorb`に渡すカテゴリ列は`build_pandas_df`で作り、計測区間の外に置く。
 
 3-wayのHC2/HC3は`linearmodels`に対応が無いのでengine単独で、cov軸に
 `hc2_three_way`・`hc3_three_way`として足す（n=100,000・k=5）。3-wayの`classical`は

@@ -482,15 +482,16 @@ class HeckmanResults:
 
     @property
     def converged(self) -> bool:
-        """Whether the optimizer converged: that of the selection probit
-        (`"two_step"`) or of the joint likelihood (`"mle"`, where a
-        converged result is a maximum of the likelihood, not necessarily
-        the highest one). Always `True` when `raise_on_non_convergence` is
-        `True`, because a failure raises an error instead. With `False`,
-        it is `False` when the solver did not converge within `max_iter`
-        iterations, when separation was detected or the separation check
-        could not be completed, and, for maximum likelihood, when the
-        estimate of `rho` ran to -1 or 1."""
+        """Whether the optimizer of the selection probit (`"two_step"`)
+        or of the joint likelihood (`"mle"`) converged. With `"mle"`, a
+        converged result is a local maximum of the likelihood, not
+        necessarily the highest one. Always `True` when
+        `raise_on_non_convergence` is `True`, because a failure raises an
+        error instead. With `False`, it is `False` when the solver did not
+        converge within `max_iter` iterations; when separation was detected
+        or the separation check could not be completed; and, for maximum
+        likelihood, when the estimate of `rho` ran to -1 or 1 or the solver
+        stopped at a point that is not a maximum (a saddle point)."""
         return self._raw.converged
 
     @property

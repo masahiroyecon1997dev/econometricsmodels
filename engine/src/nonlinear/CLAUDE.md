@@ -43,7 +43,7 @@
 
 ## Heckman（最尤推定）
 
-- **収束の判定に、停止点のコストHessianの正定値も要る（どのsolverでも）**: 同時尤度は鞍点を持ち、勾配の判定だけだと`cov_type="opg"`が鞍点を推定値として返す。回帰ガード: `tests/nonlinear/test_heckman_validation.py`の`test_a_saddle_point_is_not_returned_as_an_estimate`。詳細: `docs/spec/heckman-spec.md`5章。
+- **収束の判定に、停止点のコストHessianの正定値も要る（どのsolverでも）**: 同時尤度は鞍点を持ち、勾配の判定だけだと`cov_type="opg"`が鞍点を推定値として返す。回帰ガード: `tests/nonlinear/test_heckman_validation.py`の`test_a_non_positive_definite_point_is_not_converged`（`test_a_saddle_point_is_not_returned_as_an_estimate`は`newton`のやり直しの分岐の確認で、この判定を外しても通る）。詳細: `docs/spec/heckman-spec.md`5章。
 - **`newton`は生のステップを先に使い、内点の極大に着かないときだけ正定値にしたステップ（`run_solver_keeping_problem_avoiding_saddles`）でやり直す。最初から正定値にしたステップを使わない**: 解ける標本がかえって減る。回帰ガード: `heckman/fit_mle/tests/convergence.rs`の`a_fit_that_the_raw_step_does_not_finish_is_retried_with_positive_definite_steps`、`tests/nonlinear/test_heckman_api.py`の`test_newton_finds_the_maximum_that_the_raw_step_misses`、`common/newton/tests/solver.rs`の`run_solver_avoiding_saddles_leaves_a_saddle_that_the_raw_step_converges_to`。詳細: 同上。
 
 ## Probit/TobitのHessianの重み

@@ -2145,8 +2145,10 @@ pub static CATALOG: &[ErrorSpec] = &[
             ty: ParamType::Float,
             in_text: false,
         }],
-        message: r#"The correlation between the errors of the selection and outcome equations reached -1 or 1, so there is no maximum likelihood estimate with usable standard errors."#,
-        hint: Some(r#"Use estimator="two_step", or change the regressors of the two equations."#),
+        message: r#"The correlation between the errors of the selection and outcome equations reached -1 or 1 during the optimization, so no estimate is returned."#,
+        hint: Some(
+            r#"Use estimator="two_step", try another solver, or change the regressors of the two equations."#,
+        ),
         stage_allowed: false,
     },
     ErrorSpec {

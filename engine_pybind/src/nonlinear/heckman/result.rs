@@ -124,8 +124,9 @@ pub struct HeckmanResult {
     pub selection_bias_statistic: f64,
     #[pyo3(get)]
     pub selection_bias_p_value: f64,
-    /// Whether the optimizer converged: that of the first-stage probit
-    /// (`"two_step"`) or of the joint likelihood (`"mle"`).
+    /// Whether the optimizer of the first-stage probit (`"two_step"`) or of
+    /// the joint likelihood (`"mle"`) converged. With `"mle"`, it is also
+    /// `False` for a stop at a point that is not a maximum.
     #[pyo3(get)]
     pub converged: bool,
     /// Iterations of that optimizer.

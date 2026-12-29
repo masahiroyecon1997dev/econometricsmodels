@@ -62,17 +62,17 @@ The optimizer works with \(\operatorname{atanh}\rho\) and \(\ln\sigma\), so that
 
 ### Saddle points
 
-The log-likelihood is not concave, and its gradient is also zero at a saddle point. A result is therefore accepted only if the Hessian at it is negative definite, as at a maximum; otherwise it counts as non-convergence. With `"newton"`, if the first run does not end at a maximum inside the range (it stops at a saddle point, runs to the bound below, or does not converge), a second run starts from the same values and modifies the Hessian wherever it is not negative definite, so that every step goes uphill. Its result is used if it is a maximum inside the range, and `n_iter` is that of the run whose result is returned.
+The log-likelihood is not concave, and its gradient is also zero at a saddle point. A result is therefore accepted only if the Hessian at it is negative definite, as at a maximum; otherwise it counts as non-convergence. With `"newton"`, if the first run does not end at a maximum with \(\rho\) inside \((-1, 1)\) (it stops at a saddle point, runs to \(\pm 1\) as described below, does not converge or fails), a second run starts from the same values and modifies the Hessian wherever it is not negative definite, so that every step goes uphill. Its result is used if it is such a maximum, or if the first run stopped at a saddle point; otherwise the result of the first run is used. `n_iter` is that of the run whose result is used. There is no second run when the selection equation is separated.
 
 ### `rho` running to -1 or 1
 
 In some samples the optimizer, started from the two-step estimates, finds the likelihood still increasing as \(\rho\) approaches \(\pm 1\). This is not rare in small samples with strongly correlated errors. If the final point has \(|\operatorname{atanh}\hat\rho| > 8\) (that is, \(|\hat\rho| > 0.9999998\)), `fit()` raises `SELECTION_CORRELATION_AT_BOUND`, whether or not the solver reported convergence. With `raise_on_non_convergence=False` it returns the point with `converged=False`, unless the covariance matrix cannot be computed there, in which case the same error is raised.
 
-The error describes where the optimizer went from the starting values. It does not prove that there is no maximum inside the range: there can be a local one (below) that another `solver` reaches. On the way to the bound a solver can also stop with `NOT_CONVERGED` or, with `"bfgs"` and `"lbfgs"`, with `LINE_SEARCH_FAILED`.
+The error describes where the optimizer went from the starting values. It does not prove that there is no maximum inside the range: there can be a local maximum inside the range that another `solver` reaches (see [More than one maximum](#more-than-one-maximum)). On the way to the bound a solver can also stop with `NOT_CONVERGED` or, with `"bfgs"` and `"lbfgs"`, with `LINE_SEARCH_FAILED`.
 
 ### More than one maximum
 
-The log-likelihood can have more than one local maximum in small samples, and it can be higher near \(\rho = \pm 1\) than at the maximum inside the range. `fit()` returns the maximum that the chosen `solver` reaches from the two-step estimates. It is not guaranteed to be the global one, and different solvers can end at different points. Such samples become rare as the sample size grows. An estimate of \(\rho\) close to \(\pm 1\), or one that is far from the two-step estimate, is a reason for caution, but a fit with neither sign can also have a higher value elsewhere.
+The log-likelihood can have more than one local maximum in small samples, and it can be higher near \(\rho = \pm 1\) than at the maximum inside the range. `fit()` returns the maximum that the chosen `solver` reaches from the two-step estimates. It is not guaranteed to be the global one, and different solvers can end at different points. Such samples become rare as the sample size grows. An estimate of \(\rho\) close to \(\pm 1\), or one that is far from the two-step estimate, is a reason for caution, but even when neither applies, the likelihood can be higher elsewhere.
 
 ## Exclusion restriction
 
@@ -106,7 +106,7 @@ An error raised while one of the two equations is checked or estimated says whic
 
 `"hc2"`, `"hc3"` and `"hac"` are not available. `"cluster"` needs at least two clusters and more clusters than slope coefficients of the outcome equation.
 
-### Two-step estimator
+### Covariance of the two-step estimator
 
 All types account for \(\gamma\) being estimated in the first step. The least squares standard errors of the second step are not offered, because they are wrong when \(\rho \neq 0\).
 
@@ -154,7 +154,7 @@ Here \(n\) counts all rows, selected or not, \(p\) counts all parameters of both
 - The `"hc0"` standard errors of the selection equation equal those of [Probit](probit.md) on the same data. With `"hc1"` and `"cluster"` they differ slightly, because the factor counts the parameters of both equations.
 - The small-sample factor of the outcome equation is close to 1 when \(n\) is large, even if few rows are selected.
 
-### Maximum likelihood estimator
+### Covariance of the maximum likelihood estimator
 
 Write \(\ell_i\) for the log-likelihood of row \(i\), \(\theta = (\beta, \gamma, \rho, \sigma)\), \(\psi_i = \partial \ell_i / \partial \theta\) and \(H = \sum_i \partial^2 \ell_i / \partial\theta\,\partial\theta'\), all at the estimates.
 

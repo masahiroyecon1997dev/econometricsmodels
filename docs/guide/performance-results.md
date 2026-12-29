@@ -2,7 +2,7 @@
 
 # Performance results
 
-Measured at release **v0.10.0** (commit `18569d7c7278d4023e8c8d6a1a1f4fe67a0fb7f4`) by the *Benchmark (performance)* workflow on GitHub Actions (`ubuntu-latest`, shared runner; [run 45088844886](https://github.com/masahiroyecon1997dev/econometricsmodels/actions/runs/45088844886)). Each point is the median of 3 runs after one warm-up run, with the linear-algebra backends pinned to one thread and the extension built in release mode. See [Performance](performance.md) for how to read these numbers.
+Measured at release **v0.11.0** (commit `5c267fb4a3b67f275667481197398100f0e2aa2a`) by the *Benchmark (performance)* workflow on GitHub Actions (`ubuntu-latest`, shared runner; [run 52449148194](https://github.com/masahiroyecon1997dev/econometricsmodels/actions/runs/52449148194)). Each point is the median of 3 runs after one warm-up run, with the linear-algebra backends pinned to one thread and the extension built in release mode. See [Performance](performance.md) for how to read these numbers.
 
 ## OLS
 
@@ -14,9 +14,9 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB.
 
 | n | econometricsmodels | statsmodels |
 |---|---|---|
-| 10,000 | 0.0007s / 125.1MB | 0.0100s / 283.6MB |
-| 100,000 | 0.0106s / 138.1MB | 0.0307s / 318.9MB |
-| 1,000,000 | 0.1258s / 352.6MB | 0.2633s / 764.3MB |
+| 10,000 | 0.0010s / 100.4MB | 0.0015s / 264.1MB |
+| 100,000 | 0.0120s / 107.6MB | 0.0119s / 278.2MB |
+| 1,000,000 | 0.1684s / 258.8MB | 0.2041s / 565.8MB |
 
 ### k-axis (n=10,000)
 
@@ -24,8 +24,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels | statsmodels |
 |---|---|---|
-| 5 | 0.0011s | 0.0098s |
-| 20 | 0.0048s | 0.0349s |
+| 5 | 0.0014s | 0.0012s |
+| 20 | 0.0052s | 0.0053s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -33,16 +33,16 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels | statsmodels | speed-up |
 |---|---|---|---|
-| classical | 0.0110s / 138.2MB | 0.0301s / 319.6MB | 2.7x |
-| hc0 | 0.0116s / 139.1MB | 0.0360s / 320.8MB | 3.1x |
-| hc1 | 0.0117s / 138.3MB | 0.0333s / 320.4MB | 2.8x |
-| hc2 | 0.0138s / 139.1MB | 0.0350s / 319.8MB | 2.5x |
-| hc3 | 0.0133s / 138.4MB | 0.0358s / 319.6MB | 2.7x |
-| hac | 0.0214s / 145.8MB | 0.0596s / 324.2MB | 2.8x |
-| cluster (G=50, random) | 0.0141s / 144.0MB | 0.0350s / 320.0MB | 2.5x |
-| cluster (G=50, sorted) | 0.0140s / 143.7MB | 0.0387s / 319.9MB | 2.8x |
-| cluster (G=n/10, random) | 0.0173s / 144.6MB | 0.0431s / 320.8MB | 2.5x |
-| cluster (G=n/10, sorted) | 0.0163s / 144.5MB | 0.0399s / 320.1MB | 2.4x |
+| classical | 0.0114s / 107.9MB | 0.0120s / 277.1MB | 1.1x |
+| hc0 | 0.0135s / 109.4MB | 0.0141s / 277.4MB | 1.0x |
+| hc1 | 0.0128s / 112.4MB | 0.0148s / 278.2MB | 1.2x |
+| hc2 | 0.0144s / 112.1MB | 0.0177s / 278.1MB | 1.2x |
+| hc3 | 0.0143s / 112.2MB | 0.0175s / 277.2MB | 1.2x |
+| hac | 0.0243s / 116.7MB | 0.0483s / 286.5MB | 2.0x |
+| cluster (G=50, random) | 0.0159s / 118.3MB | 0.0193s / 278.4MB | 1.2x |
+| cluster (G=50, sorted) | 0.0160s / 113.5MB | 0.0194s / 278.2MB | 1.2x |
+| cluster (G=n/10, random) | 0.0181s / 113.7MB | 0.0238s / 278.4MB | 1.3x |
+| cluster (G=n/10, sorted) | 0.0168s / 113.7MB | 0.0215s / 279.3MB | 1.3x |
 
 ## WLS
 
@@ -54,9 +54,9 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB.
 
 | n | econometricsmodels | statsmodels |
 |---|---|---|
-| 10,000 | 0.0007s / 126.6MB | 0.0069s / 288.2MB |
-| 100,000 | 0.0099s / 143.5MB | 0.0237s / 327.2MB |
-| 1,000,000 | 0.1189s / 377.0MB | 0.2195s / 816.2MB |
+| 10,000 | 0.0009s / 135.9MB | 0.0015s / 339.4MB |
+| 100,000 | 0.0139s / 149.0MB | 0.0183s / 356.9MB |
+| 1,000,000 | 0.1470s / 355.1MB | 0.1914s / 684.7MB |
 
 ### k-axis (n=10,000)
 
@@ -64,8 +64,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels | statsmodels |
 |---|---|---|
-| 5 | 0.0010s | 0.0076s |
-| 20 | 0.0038s | 0.0252s |
+| 5 | 0.0013s | 0.0014s |
+| 20 | 0.0047s | 0.0086s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -73,16 +73,16 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels | statsmodels | speed-up |
 |---|---|---|---|
-| classical | 0.0098s / 143.4MB | 0.0238s / 327.0MB | 2.4x |
-| hc0 | 0.0128s / 148.0MB | 0.0260s / 334.0MB | 2.0x |
-| hc1 | 0.0130s / 148.1MB | 0.0248s / 328.3MB | 1.9x |
-| hc2 | 0.0149s / 148.2MB | 0.0269s / 327.6MB | 1.8x |
-| hc3 | 0.0145s / 147.9MB | 0.0271s / 329.0MB | 1.9x |
-| hac | 0.0198s / 150.7MB | 0.0477s / 336.7MB | 2.4x |
-| cluster (G=50, random) | 0.0131s / 149.3MB | 0.0281s / 329.1MB | 2.1x |
-| cluster (G=50, sorted) | 0.0131s / 148.8MB | 0.0302s / 329.0MB | 2.3x |
-| cluster (G=n/10, random) | 0.0155s / 149.3MB | 0.0337s / 333.4MB | 2.2x |
-| cluster (G=n/10, sorted) | 0.0148s / 149.0MB | 0.0324s / 333.5MB | 2.2x |
+| classical | 0.0131s / 148.9MB | 0.0191s / 356.2MB | 1.5x |
+| hc0 | 0.0161s / 149.9MB | 0.0200s / 358.3MB | 1.2x |
+| hc1 | 0.0160s / 149.9MB | 0.0208s / 359.2MB | 1.3x |
+| hc2 | 0.0178s / 150.7MB | 0.0227s / 359.5MB | 1.3x |
+| hc3 | 0.0172s / 150.7MB | 0.0222s / 357.9MB | 1.3x |
+| hac | 0.0262s / 152.5MB | 0.0468s / 367.2MB | 1.8x |
+| cluster (G=50, random) | 0.0174s / 154.6MB | 0.0247s / 358.7MB | 1.4x |
+| cluster (G=50, sorted) | 0.0170s / 154.7MB | 0.0254s / 359.2MB | 1.5x |
+| cluster (G=n/10, random) | 0.0200s / 154.7MB | 0.0306s / 360.7MB | 1.5x |
+| cluster (G=n/10, sorted) | 0.0192s / 154.7MB | 0.0271s / 360.4MB | 1.4x |
 
 ## Logit
 
@@ -94,9 +94,9 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB.
 
 | n | econometricsmodels | statsmodels |
 |---|---|---|
-| 10,000 | 0.0079s / 182.5MB | 0.0164s / 286.3MB |
-| 100,000 | 0.0798s / 206.1MB | 0.0968s / 311.0MB |
-| 1,000,000 | 0.8641s / 446.5MB | 1.1086s / 610.2MB |
+| 10,000 | 0.0059s / 191.4MB | 0.0086s / 336.7MB |
+| 100,000 | 0.0610s / 209.3MB | 0.0845s / 341.5MB |
+| 1,000,000 | 0.6783s / 401.5MB | 1.5659s / 539.0MB |
 
 ### k-axis (n=10,000)
 
@@ -104,8 +104,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels | statsmodels |
 |---|---|---|
-| 5 | 0.0076s | 0.0160s |
-| 20 | 0.0368s | 0.0404s |
+| 5 | 0.0059s | 0.0081s |
+| 20 | 0.0196s | 0.0172s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -113,14 +113,14 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels | statsmodels | speed-up |
 |---|---|---|---|
-| classical | 0.0772s / 209.4MB | 0.0934s / 311.2MB | 1.2x |
-| opg | 0.0823s / 213.9MB | - | - |
-| hc0 | 0.0814s / 210.2MB | 0.1012s / 313.1MB | 1.2x |
-| hc1 | 0.0835s / 213.4MB | - | - |
-| cluster (G=50, random) | 0.0873s / 220.8MB | 0.1046s / 314.9MB | 1.2x |
-| cluster (G=50, sorted) | 0.0861s / 215.7MB | 0.1056s / 315.2MB | 1.2x |
-| cluster (G=n/10, random) | 0.0880s / 216.4MB | 0.1087s / 315.0MB | 1.2x |
-| cluster (G=n/10, sorted) | 0.0878s / 215.1MB | 0.1074s / 315.0MB | 1.2x |
+| classical | 0.0627s / 209.4MB | 0.0850s / 341.9MB | 1.4x |
+| opg | 0.0793s / 209.4MB | - | - |
+| hc0 | 0.0783s / 209.0MB | 0.0946s / 345.2MB | 1.2x |
+| hc1 | 0.0781s / 209.1MB | - | - |
+| cluster (G=50, random) | 0.0698s / 214.4MB | 0.1004s / 347.7MB | 1.4x |
+| cluster (G=50, sorted) | 0.0704s / 214.3MB | 0.0995s / 349.0MB | 1.4x |
+| cluster (G=n/10, random) | 0.0728s / 213.8MB | 0.1041s / 348.0MB | 1.4x |
+| cluster (G=n/10, sorted) | 0.0728s / 214.7MB | 0.1028s / 349.0MB | 1.4x |
 
 ### Variants (classical, k=5, n=1,000,000)
 
@@ -128,8 +128,8 @@ Time in seconds (median). The default variant (`newton`) is the matching row of 
 
 | variant | econometricsmodels | statsmodels |
 |---|---|---|
-| bfgs | 0.8342s | 1.1362s |
-| lbfgs | 0.8298s | 1.0296s |
+| bfgs | 0.8000s | 1.6590s |
+| lbfgs | 0.8001s | 1.5090s |
 
 ## Probit
 
@@ -141,10 +141,10 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB. Rows for n
 
 | n | econometricsmodels | statsmodels |
 |---|---|---|
-| 10,000 | 0.0099s / 181.4MB | 0.0198s / 282.8MB |
-| 100,000 | 0.1026s / 208.1MB | 0.1472s / 306.8MB |
-| 200,000 | 0.2099s / 236.7MB | - |
-| 1,000,000 | 1.1006s / 431.9MB | - |
+| 10,000 | 0.0113s / 189.6MB | 0.0203s / 337.6MB |
+| 100,000 | 0.1140s / 207.7MB | 0.1742s / 343.2MB |
+| 200,000 | 0.2288s / 228.3MB | - |
+| 1,000,000 | 1.2082s / 386.6MB | - |
 
 ### k-axis (n=10,000)
 
@@ -152,8 +152,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels | statsmodels |
 |---|---|---|
-| 5 | 0.0100s | 0.0192s |
-| 20 | 0.0388s | 0.0414s |
+| 5 | 0.0116s | 0.0196s |
+| 20 | 0.0444s | 0.0280s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -161,14 +161,14 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels | statsmodels | speed-up |
 |---|---|---|---|
-| classical | 0.1017s / 209.1MB | 0.1454s / 307.0MB | 1.4x |
-| opg | 0.1076s / 212.0MB | - | - |
-| hc0 | 0.1049s / 208.8MB | 0.1511s / 309.3MB | 1.4x |
-| hc1 | 0.1032s / 206.4MB | - | - |
-| cluster (G=50, random) | 0.1096s / 214.8MB | 0.1534s / 311.1MB | 1.4x |
-| cluster (G=50, sorted) | 0.1091s / 213.5MB | 0.1523s / 311.2MB | 1.4x |
-| cluster (G=n/10, random) | 0.1099s / 215.2MB | 0.1548s / 310.7MB | 1.4x |
-| cluster (G=n/10, sorted) | 0.1096s / 214.5MB | 0.1538s / 311.2MB | 1.4x |
+| classical | 0.1141s / 207.0MB | 0.1747s / 342.6MB | 1.5x |
+| opg | 0.1276s / 207.8MB | - | - |
+| hc0 | 0.1278s / 208.2MB | 0.1879s / 345.7MB | 1.5x |
+| hc1 | 0.1272s / 207.9MB | - | - |
+| cluster (G=50, random) | 0.1249s / 213.8MB | 0.1921s / 350.0MB | 1.5x |
+| cluster (G=50, sorted) | 0.1242s / 212.6MB | 0.1926s / 350.0MB | 1.6x |
+| cluster (G=n/10, random) | 0.1250s / 212.3MB | 0.1978s / 348.9MB | 1.6x |
+| cluster (G=n/10, sorted) | 0.1259s / 213.4MB | 0.1948s / 349.0MB | 1.5x |
 
 ### Variants (classical, k=5, n=100,000)
 
@@ -176,8 +176,8 @@ Time in seconds (median). The default variant (`newton`) is the matching row of 
 
 | variant | econometricsmodels | statsmodels |
 |---|---|---|
-| bfgs | 0.1015s | 0.1415s |
-| lbfgs | 0.1032s | 0.1311s |
+| bfgs | 0.1312s | 0.1800s |
+| lbfgs | 0.1316s | 0.1641s |
 
 ## Tobit
 
@@ -189,10 +189,10 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB. Rows for n
 
 | n | econometricsmodels |
 |---|---|
-| 10,000 | 0.0230s / 180.3MB |
-| 100,000 | 0.2357s / 207.8MB |
-| 200,000 | 0.4797s / 238.4MB |
-| 1,000,000 | 2.4658s / 482.7MB |
+| 10,000 | 0.0185s / 191.9MB |
+| 100,000 | 0.1944s / 212.6MB |
+| 200,000 | 0.3884s / 237.2MB |
+| 1,000,000 | 1.9571s / 394.8MB |
 
 ### k-axis (n=10,000)
 
@@ -200,8 +200,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels |
 |---|---|
-| 5 | 0.0228s |
-| 20 | 0.0683s |
+| 5 | 0.0187s |
+| 20 | 0.0792s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -209,14 +209,14 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels |
 |---|---|
-| classical | 0.2385s / 210.9MB |
-| opg | 0.2441s / 217.0MB |
-| hc0 | 0.2442s / 212.5MB |
-| hc1 | 0.2444s / 217.3MB |
-| cluster (G=50, random) | 0.2485s / 219.9MB |
-| cluster (G=50, sorted) | 0.2481s / 218.7MB |
-| cluster (G=n/10, random) | 0.2501s / 219.9MB |
-| cluster (G=n/10, sorted) | 0.2491s / 218.8MB |
+| classical | 0.1942s / 212.7MB |
+| opg | 0.2001s / 212.9MB |
+| hc0 | 0.2003s / 212.8MB |
+| hc1 | 0.2002s / 209.3MB |
+| cluster (G=50, random) | 0.2030s / 219.1MB |
+| cluster (G=50, sorted) | 0.2026s / 214.9MB |
+| cluster (G=n/10, random) | 0.2047s / 215.2MB |
+| cluster (G=n/10, sorted) | 0.2042s / 215.2MB |
 
 ### Variants (classical, k=5, n=100,000)
 
@@ -224,7 +224,154 @@ Time in seconds (median). The default variant (`newton`) is the matching row of 
 
 | variant | econometricsmodels |
 |---|---|
-| lbfgs | 0.2523s |
+| bfgs | 0.1664s |
+| lbfgs | 0.2148s |
+
+## MultinomialLogit
+
+Compared with statsmodels 0.15.0.
+
+### n-axis (k=5)
+
+Standard error: classical. Time in seconds (median) / peak RSS in MB. Rows for n=200,000, 1,000,000 are measured without the reference implementation.
+
+| n | econometricsmodels | statsmodels |
+|---|---|---|
+| 10,000 | 0.0180s / 194.2MB | 0.1197s / 341.6MB |
+| 100,000 | 0.1772s / 212.0MB | 2.1855s / 356.7MB |
+| 200,000 | 0.3560s / 232.7MB | - |
+| 1,000,000 | 1.7936s / 397.0MB | - |
+
+### k-axis (n=10,000)
+
+Standard error: classical. Time in seconds (median).
+
+| k | econometricsmodels | statsmodels |
+|---|---|---|
+| 5 | 0.0180s | 0.1163s |
+| 20 | 0.0452s | 0.1809s |
+
+### Standard errors (n=100,000, k=5)
+
+One row per standard-error type. Time in seconds (median) / peak RSS in MB; speed-up is the reference time divided by the econometricsmodels time (below 1: the reference was faster). A row without a reference time has no equivalent standard error in the reference implementation. Cluster rows give the number of clusters G and whether the rows of a cluster are scattered (random) or contiguous (sorted).
+
+| standard error | econometricsmodels | statsmodels | speed-up |
+|---|---|---|---|
+| classical | 0.1766s / 213.2MB | 2.3078s / 356.5MB | 13.1x |
+| opg | 0.1907s / 209.9MB | - | - |
+| hc0 | 0.1956s / 212.1MB | 1.4547s / 363.6MB | 7.4x |
+| hc1 | 0.1933s / 212.3MB | - | - |
+| cluster (G=50, random) | 0.1975s / 215.8MB | 1.4401s / 366.6MB | 7.3x |
+| cluster (G=50, sorted) | 0.1941s / 216.8MB | 1.3977s / 366.6MB | 7.2x |
+| cluster (G=n/10, random) | 0.1959s / 216.2MB | 1.4079s / 366.5MB | 7.2x |
+| cluster (G=n/10, sorted) | 0.1981s / 217.0MB | 1.4009s / 366.3MB | 7.1x |
+
+### Variants (classical, `n` and `k` as listed)
+
+Time in seconds (median). The default variant (`newton`) is the n=100,000 row of the n-axis table above (k=5).
+
+| variant | n | k | econometricsmodels | statsmodels |
+|---|---|---|---|---|
+| bfgs | 100,000 | 5 | 0.3686s | 2.6345s |
+| lbfgs | 100,000 | 5 | 0.3636s | 2.2894s |
+| ten_categories | 100,000 | 5 | 0.5157s | 36.1585s |
+| ten_categories_many_regressors | 10,000 | 20 | 0.3398s | - |
+
+## OrderedLogit
+
+Compared with statsmodels 0.15.0.
+
+### n-axis (k=5)
+
+Standard error: classical. Time in seconds (median) / peak RSS in MB. Rows for n=200,000, 1,000,000 are measured without the reference implementation.
+
+| n | econometricsmodels | statsmodels |
+|---|---|---|
+| 10,000 | 0.0177s / 192.8MB | 0.4451s / 305.2MB |
+| 100,000 | 0.1712s / 209.2MB | 4.2356s / 311.4MB |
+| 200,000 | 0.3428s / 229.1MB | - |
+| 1,000,000 | 1.7446s / 387.8MB | - |
+
+### k-axis (n=10,000)
+
+Standard error: classical. Time in seconds (median).
+
+| k | econometricsmodels | statsmodels |
+|---|---|---|
+| 5 | 0.0173s | 0.4373s |
+| 20 | 0.0404s | 4.1357s |
+
+### Standard errors (n=100,000, k=5)
+
+One row per standard-error type. Time in seconds (median) / peak RSS in MB; speed-up is the reference time divided by the econometricsmodels time (below 1: the reference was faster). A row without a reference time has no equivalent standard error in the reference implementation. Cluster rows give the number of clusters G and whether the rows of a cluster are scattered (random) or contiguous (sorted).
+
+| standard error | econometricsmodels | statsmodels | speed-up |
+|---|---|---|---|
+| classical | 0.1707s / 209.0MB | 4.2410s / 311.4MB | 24.8x |
+| opg | 0.1784s / 211.0MB | - | - |
+| hc0 | 0.1822s / 210.6MB | 4.9571s / 321.1MB | 27.2x |
+| hc1 | 0.1821s / 215.2MB | - | - |
+| cluster (G=50, random) | 0.1854s / 219.3MB | 4.9285s / 321.8MB | 26.6x |
+| cluster (G=50, sorted) | 0.1849s / 219.3MB | 4.9407s / 322.0MB | 26.7x |
+| cluster (G=n/10, random) | 0.1877s / 217.0MB | 4.9992s / 322.3MB | 26.6x |
+| cluster (G=n/10, sorted) | 0.1880s / 217.0MB | 4.9022s / 322.3MB | 26.1x |
+
+### Variants (classical, k=5, n=100,000)
+
+Time in seconds (median). The default variant (`newton`) is the matching row of the n-axis table above.
+
+| variant | econometricsmodels | statsmodels |
+|---|---|---|
+| bfgs | 0.2715s | 1.7656s |
+| lbfgs | 0.2483s | 1.4360s |
+
+## OrderedProbit
+
+Compared with statsmodels 0.15.0.
+
+### n-axis (k=5)
+
+Standard error: classical. Time in seconds (median) / peak RSS in MB. Rows for n=200,000, 1,000,000 are measured without the reference implementation.
+
+| n | econometricsmodels | statsmodels |
+|---|---|---|
+| 10,000 | 0.0160s / 192.0MB | 0.5659s / 305.2MB |
+| 100,000 | 0.1564s / 208.8MB | 5.6841s / 312.0MB |
+| 200,000 | 0.3203s / 228.9MB | - |
+| 1,000,000 | 1.6221s / 387.4MB | - |
+
+### k-axis (n=10,000)
+
+Standard error: classical. Time in seconds (median).
+
+| k | econometricsmodels | statsmodels |
+|---|---|---|
+| 5 | 0.0159s | 0.5380s |
+| 20 | 0.0365s | 4.9319s |
+
+### Standard errors (n=100,000, k=5)
+
+One row per standard-error type. Time in seconds (median) / peak RSS in MB; speed-up is the reference time divided by the econometricsmodels time (below 1: the reference was faster). A row without a reference time has no equivalent standard error in the reference implementation. Cluster rows give the number of clusters G and whether the rows of a cluster are scattered (random) or contiguous (sorted).
+
+| standard error | econometricsmodels | statsmodels | speed-up |
+|---|---|---|---|
+| classical | 0.1605s / 209.5MB | 5.5321s / 310.9MB | 34.5x |
+| opg | 0.1721s / 215.1MB | - | - |
+| hc0 | 0.1731s / 215.1MB | 6.4738s / 321.2MB | 37.4x |
+| hc1 | 0.1670s / 210.6MB | - | - |
+| cluster (G=50, random) | 0.1718s / 219.0MB | 6.4630s / 322.9MB | 37.6x |
+| cluster (G=50, sorted) | 0.1718s / 219.0MB | 6.7492s / 322.2MB | 39.3x |
+| cluster (G=n/10, random) | 0.1796s / 216.8MB | 6.3784s / 321.9MB | 35.5x |
+| cluster (G=n/10, sorted) | 0.1756s / 216.9MB | 6.3228s / 322.0MB | 36.0x |
+
+### Variants (classical, k=5, n=100,000)
+
+Time in seconds (median). The default variant (`newton`) is the matching row of the n-axis table above.
+
+| variant | econometricsmodels | statsmodels |
+|---|---|---|
+| bfgs | 0.3178s | 1.9729s |
+| lbfgs | 0.2739s | 1.7298s |
 
 ## IV
 
@@ -236,9 +383,9 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB.
 
 | n | econometricsmodels | linearmodels |
 |---|---|---|
-| 10,000 | 0.0040s / 275.5MB | 0.1191s / 314.2MB |
-| 100,000 | 0.0550s / 316.2MB | 0.8976s / 727.5MB |
-| 1,000,000 | 0.7269s / 713.5MB | 10.9958s / 4829.5MB |
+| 10,000 | 0.0062s / 302.9MB | 0.1683s / 368.3MB |
+| 100,000 | 0.0906s / 340.0MB | 1.3569s / 704.3MB |
+| 1,000,000 | 1.0392s / 740.0MB | 15.3374s / 4092.8MB |
 
 ### k-axis (n=10,000)
 
@@ -246,8 +393,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels | linearmodels |
 |---|---|---|
-| 5 | 0.0039s | 0.1095s |
-| 20 | 0.0196s | 0.2273s |
+| 5 | 0.0062s | 0.1585s |
+| 20 | 0.0295s | 0.3167s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -255,18 +402,19 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels | linearmodels | speed-up |
 |---|---|---|---|
-| classical | 0.0605s / 315.7MB | 0.8776s / 728.0MB | 14.5x |
-| hc0 | 0.0776s / 322.0MB | 1.0082s / 728.8MB | 13.0x |
-| hc1 | 0.0771s / 321.6MB | 1.0196s / 729.3MB | 13.2x |
-| hc2 | 0.0913s / 321.7MB | - | - |
-| hc3 | 0.0891s / 320.8MB | - | - |
-| hac | 0.0989s / 324.5MB | 1.0010s / 728.8MB | 10.1x |
-| cluster (G=50, random) | 0.0947s / 320.9MB | 0.9956s / 731.2MB | 10.5x |
-| cluster (G=50, sorted) | 0.0692s / 320.8MB | 0.9917s / 731.4MB | 14.3x |
-| cluster (G=n/10, random) | 0.0711s / 321.4MB | 1.1005s / 732.1MB | 15.5x |
-| cluster (G=n/10, sorted) | 0.0723s / 324.5MB | 1.0989s / 732.7MB | 15.2x |
-| gmm_cluster_weight (G=50, random) | 0.0557s / 337.4MB | 0.7265s / 728.4MB | 13.1x |
-| gmm_iterated | 0.0600s / 326.6MB | 0.6627s / 724.4MB | 11.0x |
+| classical | 0.0867s / 341.1MB | 1.3521s / 703.4MB | 15.6x |
+| hc0 | 0.1106s / 348.1MB | 1.5041s / 703.8MB | 13.6x |
+| hc1 | 0.1109s / 346.7MB | 1.5051s / 703.1MB | 13.6x |
+| hc2 | 0.1172s / 345.6MB | - | - |
+| hc3 | 0.1164s / 348.0MB | - | - |
+| hac | 0.1682s / 351.6MB | 1.5472s / 702.3MB | 9.2x |
+| cluster (G=50, random) | 0.0987s / 342.5MB | 1.5530s / 705.9MB | 15.7x |
+| cluster (G=50, sorted) | 0.0991s / 348.7MB | 1.5068s / 706.0MB | 15.2x |
+| cluster (G=n/10, random) | 0.1073s / 348.7MB | 1.6787s / 707.2MB | 15.6x |
+| cluster (G=n/10, sorted) | 0.1029s / 342.2MB | 1.6419s / 707.1MB | 16.0x |
+| gmm_cluster_weight (G=50, random) | 0.0796s / 354.8MB | 1.0568s / 705.4MB | 13.3x |
+| gmm_iterated | 0.0896s / 346.5MB | 1.0243s / 702.7MB | 11.4x |
+| gmm_cue | 0.1886s / 359.6MB | 1.8826s / 703.2MB | 10.0x |
 
 ### Variants (classical, k=5, n=1,000,000)
 
@@ -274,7 +422,7 @@ Time in seconds (median). The default variant (`2sls`) is the matching row of th
 
 | variant | econometricsmodels | linearmodels |
 |---|---|---|
-| gmm | 0.6215s | 7.5921s |
+| gmm | 0.9050s | 12.1898s |
 
 ## FE
 
@@ -286,9 +434,9 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB.
 
 | n | econometricsmodels | linearmodels |
 |---|---|---|
-| 10,000 | 0.0021s / 271.8MB | 0.0484s / 284.0MB |
-| 100,000 | 0.0218s / 312.6MB | 0.3118s / 391.1MB |
-| 1,000,000 | 0.2368s / 738.4MB | 3.0090s / 1257.2MB |
+| 10,000 | 0.0010s / 300.4MB | 0.0364s / 309.2MB |
+| 100,000 | 0.0132s / 321.6MB | 0.2301s / 396.9MB |
+| 1,000,000 | 0.1889s / 549.6MB | 2.4747s / 1072.4MB |
 
 ### k-axis (n=10,000)
 
@@ -296,8 +444,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels | linearmodels |
 |---|---|---|
-| 5 | 0.0021s | 0.0460s |
-| 20 | 0.0070s | 0.0822s |
+| 5 | 0.0010s | 0.0366s |
+| 20 | 0.0031s | 0.0689s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -305,14 +453,14 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels | linearmodels | speed-up |
 |---|---|---|---|
-| classical | 0.0220s / 313.3MB | 0.3130s / 391.2MB | 14.2x |
-| hc1 | 0.0245s / 317.0MB | 0.3120s / 391.3MB | 12.8x |
-| hc2 | 0.0273s / 316.0MB | - | - |
-| hc3 | 0.0214s / 317.8MB | - | - |
-| cluster | 0.0228s / 313.5MB | 0.3648s / 390.5MB | 16.0x |
-| dk | 0.0249s / 314.8MB | 0.2948s / 392.3MB | 11.8x |
-| hc2_three_way | 0.0869s / 326.1MB | - | - |
-| hc3_three_way | 0.0829s / 326.4MB | - | - |
+| classical | 0.0138s / 322.7MB | 0.2496s / 395.4MB | 18.1x |
+| hc1 | 0.0164s / 329.2MB | 0.2444s / 395.7MB | 14.9x |
+| hc2 | 0.0184s / 329.9MB | - | - |
+| hc3 | 0.0187s / 328.7MB | - | - |
+| cluster | 0.0167s / 326.0MB | 0.2839s / 395.5MB | 17.0x |
+| dk | 0.0174s / 325.7MB | 0.2430s / 395.5MB | 14.0x |
+| hc2_three_way | 0.0701s / 335.2MB | - | - |
+| hc3_three_way | 0.0687s / 335.0MB | - | - |
 
 ### Variants (classical, k=5, n=1,000,000)
 
@@ -320,9 +468,9 @@ Time in seconds (median). The default variant (`one_way`) is the matching row of
 
 | variant | econometricsmodels | linearmodels |
 |---|---|---|
-| three_way | 0.5398s | 6.7384s |
-| two_way | 0.2821s | 4.0487s |
-| two_way_unbalanced | 0.3035s | 3.2444s |
+| three_way | 0.3993s | 5.1232s |
+| two_way | 0.2220s | 3.4156s |
+| two_way_unbalanced | 0.2267s | 2.7264s |
 
 ## FEIV
 
@@ -334,9 +482,9 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB.
 
 | n | econometricsmodels |
 |---|---|
-| 10,000 | 0.0028s / 130.0MB |
-| 100,000 | 0.0423s / 177.6MB |
-| 1,000,000 | 0.5379s / 700.0MB |
+| 10,000 | 0.0045s / 144.2MB |
+| 100,000 | 0.0598s / 187.9MB |
+| 1,000,000 | 0.8112s / 685.0MB |
 
 ### k-axis (n=10,000)
 
@@ -344,8 +492,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels |
 |---|---|
-| 5 | 0.0033s |
-| 20 | 0.0118s |
+| 5 | 0.0049s |
+| 20 | 0.0191s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -353,19 +501,19 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels |
 |---|---|
-| classical | 0.0382s / 178.1MB |
-| hc1 | 0.0464s / 182.4MB |
-| hc2 | 0.0551s / 182.3MB |
-| hc3 | 0.0486s / 182.5MB |
-| cluster | 0.0402s / 178.1MB |
-| dk | 0.0398s / 179.6MB |
-| hc2_three_way | 0.1537s / 191.1MB |
-| hc3_three_way | 0.1526s / 191.5MB |
-| gmm_hc1 | 0.0523s / 188.4MB |
-| gmm_hc2 | 0.0609s / 187.7MB |
-| gmm_hc3 | 0.0628s / 187.9MB |
-| gmm_cluster | 0.0487s / 183.6MB |
-| gmm_dk | 0.0477s / 184.9MB |
+| classical | 0.0585s / 188.7MB |
+| hc1 | 0.0677s / 193.2MB |
+| hc2 | 0.0692s / 192.4MB |
+| hc3 | 0.0730s / 193.2MB |
+| cluster | 0.0647s / 190.4MB |
+| dk | 0.0581s / 189.3MB |
+| hc2_three_way | 0.1481s / 200.1MB |
+| hc3_three_way | 0.1481s / 201.1MB |
+| gmm_hc1 | 0.0770s / 195.7MB |
+| gmm_hc2 | 0.0844s / 195.8MB |
+| gmm_hc3 | 0.0892s / 195.7MB |
+| gmm_cluster | 0.0761s / 192.0MB |
+| gmm_dk | 0.0773s / 193.3MB |
 
 ### Variants (classical, k=5, n=1,000,000)
 
@@ -373,17 +521,18 @@ Time in seconds (median). The default variant (`one_way`) is the matching row of
 
 | variant | econometricsmodels |
 |---|---|
-| endog3 | 0.9741s |
-| gmm_endog3 | 0.9846s |
-| gmm_iterated | 0.5507s |
-| gmm_iterated_robust | 0.6417s |
-| gmm_two_step | 0.5713s |
-| gmm_two_step_robust | 0.6371s |
-| gmm_two_way_unbalanced | 0.5495s |
-| inst6 | 0.7085s |
-| three_way | 0.7741s |
-| two_way | 0.5824s |
-| two_way_unbalanced | 0.5194s |
+| endog3 | 1.4305s |
+| gmm_cue | 1.3799s |
+| gmm_endog3 | 1.5344s |
+| gmm_iterated | 0.8725s |
+| gmm_iterated_robust | 0.8888s |
+| gmm_two_step | 0.9328s |
+| gmm_two_step_robust | 0.8875s |
+| gmm_two_way_unbalanced | 0.8663s |
+| inst6 | 1.0332s |
+| three_way | 1.2430s |
+| two_way | 0.8443s |
+| two_way_unbalanced | 0.8054s |
 
 ## RE
 
@@ -395,9 +544,9 @@ Standard error: classical. Time in seconds (median) / peak RSS in MB.
 
 | n | econometricsmodels | linearmodels |
 |---|---|---|
-| 10,000 | 0.0065s / 276.6MB | 0.0778s / 292.9MB |
-| 100,000 | 0.0662s / 332.8MB | 0.4689s / 418.3MB |
-| 1,000,000 | 0.9354s / 900.9MB | 5.0051s / 1538.9MB |
+| 10,000 | 0.0050s / 301.3MB | 0.0761s / 309.7MB |
+| 100,000 | 0.0510s / 345.1MB | 0.4645s / 413.5MB |
+| 1,000,000 | 0.7725s / 793.2MB | 4.6632s / 1314.4MB |
 
 ### k-axis (n=10,000)
 
@@ -405,8 +554,8 @@ Standard error: classical. Time in seconds (median).
 
 | k | econometricsmodels | linearmodels |
 |---|---|---|
-| 5 | 0.0064s | 0.0770s |
-| 20 | 0.0275s | 0.1055s |
+| 5 | 0.0048s | 0.0761s |
+| 20 | 0.0202s | 0.1069s |
 
 ### Standard errors (n=100,000, k=5)
 
@@ -414,9 +563,19 @@ One row per standard-error type. Time in seconds (median) / peak RSS in MB; spee
 
 | standard error | econometricsmodels | linearmodels | speed-up |
 |---|---|---|---|
-| classical | 0.0667s / 333.6MB | 0.4537s / 420.2MB | 6.8x |
-| hc1 | 0.0743s / 342.5MB | 0.4593s / 419.8MB | 6.2x |
-| hc2 | 0.0786s / 341.8MB | - | - |
-| hc3 | 0.0778s / 341.1MB | - | - |
-| cluster | 0.0709s / 333.1MB | 0.5130s / 421.1MB | 7.2x |
-| dk | 0.0720s / 334.5MB | 0.4600s / 419.7MB | 6.4x |
+| classical | 0.0547s / 345.5MB | 0.4853s / 414.0MB | 8.9x |
+| hc1 | 0.0654s / 352.8MB | 0.4716s / 413.9MB | 7.2x |
+| hc2 | 0.0694s / 351.5MB | - | - |
+| hc3 | 0.0685s / 352.5MB | - | - |
+| cluster | 0.0673s / 354.3MB | 0.5654s / 414.0MB | 8.4x |
+| dk | 0.0649s / 354.3MB | 0.4809s / 413.1MB | 7.4x |
+
+### Variants (classical, k=5, n=1,000,000)
+
+Time in seconds (median). The default variant (`one_way`) is the matching row of the n-axis table above.
+
+| variant | econometricsmodels |
+|---|---|
+| two_way | 0.8252s |
+| two_way_unbalanced | 0.7830s |
+| two_way_unbalanced_square | 2.1077s |

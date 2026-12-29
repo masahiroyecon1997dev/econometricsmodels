@@ -342,33 +342,40 @@ classical standard errors:
 
 | Method | `fit()` time |
 |---|---|
-| OLS | 0.13 s |
-| WLS | 0.12 s |
-| Logit | 0.86 s |
-| Probit | 1.1 s |
-| Tobit | 2.5 s |
-| IV (2SLS) | 0.73 s |
-| FE | 0.24 s |
-| FEIV | 0.54 s |
-| RE | 0.94 s |
+| OLS | 0.17 s |
+| WLS | 0.15 s |
+| Logit | 0.68 s |
+| Probit | 1.2 s |
+| Tobit | 2.0 s |
+| IV (2SLS) | 1.0 s |
+| FE | 0.19 s |
+| FEIV | 0.81 s |
+| RE | 0.77 s |
 
 Execution time and memory are compared against statsmodels and linearmodels
 wherever a comparable Python implementation exists. Some examples at the
 same sample size (reference time divided by ours):
 
-- OLS: about 2.1x faster than statsmodels.
 - IV (2SLS): about 15x faster than linearmodels.
 - FE: about 13x faster than linearmodels.
-- Logit: about 1.3x faster than statsmodels at 1,000,000 observations,
-  and about 1.2x faster at 100,000 observations for every standard-error
-  type, including clustered ones.
+- OLS: about 1.2x faster than statsmodels at 1,000,000 observations, and
+  about on par with it at 100,000.
+- Logit: about 1.4x faster than statsmodels at 100,000 observations. At
+  1,000,000 observations the ratio is 2.3x, which partly reflects how
+  memory is allocated.
+- Logit and Probit with 20 regressors (10,000 observations): statsmodels
+  is faster than this package.
 - Tobit is not compared with a Python implementation, so only its own time
   is shown.
 
+The reference packages are given prepared data (NumPy arrays or pandas
+objects), so formula parsing and building the design matrix are not part of
+their time.
+
 Peak memory is lower in the largest cases measured too: IV (2SLS) peaks at
-about 0.71 GB against about 4.8 GB for linearmodels, and OLS at about 0.35 GB
-against about 0.76 GB for statsmodels (whole-process peak, including the
-Python interpreter).
+about 0.74 GB against about 4.1 GB for linearmodels, and OLS at about 0.26 GB
+against about 0.57 GB for statsmodels (whole-process peak after one fit,
+including the Python interpreter).
 
 Times are end-to-end measurements from CI on shared runners, so absolute
 values vary from run to run; the comparison between two packages within a

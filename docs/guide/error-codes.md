@@ -46,6 +46,10 @@ A code about a problem in the values of a column of your data names the column i
 
 `REGRESSOR_CONSTANT`, `REGRESSOR_CONSTANT_WITH_CUTPOINTS` and `REGRESSOR_NO_WITHIN_VARIATION` carry `columns`, the names of **all** the columns of one argument (`argument`) that have the problem, in the order in which you passed them. Every column of that argument is checked, so one run shows all of them. In FEIV the arguments are checked one at a time (`x_exog`, `x_endog`, then `instruments`) and the first one with such a column is reported. `COLUMN_NON_FINITE` and `COLUMN_CONTAINS_NULL` name one column; they carry `count`, the number of non-finite or missing values in that column, and `COLUMN_NON_FINITE` also gives the row and the value of the first non-finite value.
 
+## Constant outcome
+
+Every estimator can raise `OUTCOME_CONSTANT`. OLS, WLS, IV, Logit, Probit, Tobit and Heckman raise it only for a model with an intercept (for Heckman, when `y` is constant on the selected rows). FE, FEIV and RE raise it when `y` has the same value in every row, and the ordered and multinomial models when `y` has a single distinct value, whether or not there is an intercept.
+
 ## Internal errors
 
 `INTERNAL_ERROR` means that the package itself failed, not your input. It is raised as a `ComputationError`, including when the Rust code panics: a panic does not escape as a `pyo3_runtime.PanicException` (which is not an `Exception` and is not caught by `except Exception`). The `detail` parameter starts with `panic: ` and then gives the panic message. The location of the panic is printed to standard error by Rust's default hook. If you get this error, please report it as a bug with the data or a minimal example that reproduces it.

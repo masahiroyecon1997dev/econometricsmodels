@@ -228,6 +228,17 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     "probit_api": {
         "rtol_predict_closed_form": 1e-9,
     },
+    # Heckman の`_api.py`。
+    # rtol_identity: 本実装内の恒等式（`rho * sigma`、`hc1`の補正係数、限界効果の共分散の対角と
+    #   標準誤差）。丸め誤差だけなので下限の1e-12を置く。
+    # rtol_predict_closed_form: `predict()`を、公開している係数から`scipy.stats.norm`で
+    #   組んだ値と比べる。実測の最大相対差は8.4e-15で、基本方針の1e-8を使う。
+    # min_rel_cluster: クラスター列を変えたときの、アウトカム式の標準誤差の相対差の下限。
+    "heckman_api": {
+        "rtol_identity": 1e-12,
+        "rtol_predict_closed_form": 1e-8,
+        "min_rel_cluster": 1e-3,
+    },
     # OrderedLogit の主リファレンス statsmodels `OrderedModel`（newton、tol=1e-14）。
     # statsmodels は Hessian もスコアも数値微分なので、区分ごとに実測から決める
     # （区分は`tests/support/_ordered_choice_checks.py`のモジュール docstring）。

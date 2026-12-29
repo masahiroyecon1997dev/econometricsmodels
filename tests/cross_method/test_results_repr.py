@@ -28,6 +28,8 @@ from econometricsmodels import (
     WLS,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -114,6 +116,17 @@ def _tobit(df, *, x=X, **options):
     return Tobit(df, y="y_cens", x=x, options=TobitOptions(**options)).fit()
 
 
+def _heckman(df, **options):
+    return Heckman(
+        df,
+        y="ys",
+        x=X,
+        selected="s",
+        x_select=["x1", "z2"],
+        options=HeckmanOptions(**options),
+    ).fit()
+
+
 def _iv(df, **options):
     return IV(
         df,
@@ -156,6 +169,7 @@ FITS = {
     "LogitResults": _logit,
     "ProbitResults": _probit,
     "TobitResults": _tobit,
+    "HeckmanResults": _heckman,
     "MultinomialLogitResults": _multinomial_logit,
     "OrderedLogitResults": _ordered_logit,
     "OrderedProbitResults": _ordered_probit,
@@ -198,8 +212,48 @@ def test_every_results_class_is_covered_here():
 # ── 全手法の形 ────────────────────────────────────────────────────────
 
 
-# 係数の表がカテゴリの列を持つ手法。形は下の「カテゴリの列がある表」が確かめる。
-BY_CATEGORY = {"MultinomialLogitResults"}
+# 係数の表がラベルの列（カテゴリ・方程式）を持つ手法。形はそれぞれのテストが確かめる。
+WITH_LABEL_COLUMN = {"MultinomialLogitResults", "HeckmanResults"}
+
+
+def test_heckman_repr_has_an_equation_column(panel_df):
+    result = _heckman(panel_df)
+    lines = repr(result).splitlines()
+
+    assert lines[0] == (
+        f"HeckmanResults(dep_var='ys', n_obs={result.n_obs}, "
+        "cov_type='classical')"
+    )
+    assert lines[1].split() == ["equation", "param", "std_error"]
+    rows = _table(result)
+    assert [(row[0], row[1]) for row in rows] == [
+        (equation, name)
+        for equation, names in result.param_names.items()
+        for name in names
+    ]
+    for equation, name, param, std_error in rows:
+        assert_repr_close(
+            float(param),
+            result.params[equation][name],
+            f"{equation} {name} param",
+        )
+        assert_repr_close(
+            float(std_error),
+            result.std_errors[equation][name],
+            f"{equation} {name} std_error",
+        )
+
+
+def test_heckman_repr_omits_the_middle_rows_of_a_long_table(panel_df):
+    """係数が10を超えると、先頭の9行・省略の行・最後の1行（逆ミルズ比）を出す。"""
+    x = [f"v{i}" for i in range(6)]
+    df = _wide_frame(panel_df, 6)
+    result = Heckman(df, "ys", x, "s", [*x, "z2"]).fit()
+    lines = repr(result).splitlines()
+
+    assert len(lines) == 2 + 9 + 1 + 1
+    assert lines[-2] == "... (6 more)"
+    assert lines[-1].split()[:2] == ["auxiliary", "inverse_mills_ratio"]
 
 
 def test_multinomial_repr_has_a_category_column(panel_df):
@@ -238,7 +292,9 @@ def test_multinomial_repr_omits_the_middle_rows_of_a_long_table(panel_df):
     assert lines[-1].split()[:2] == ["4", "v3"]
 
 
-@pytest.mark.parametrize("name", [n for n in FITS if n not in BY_CATEGORY])
+@pytest.mark.parametrize(
+    "name", [n for n in FITS if n not in WITH_LABEL_COLUMN]
+)
 def test_repr_shows_header_and_one_row_per_coefficient(name, panel_df):
     result = FITS[name](panel_df)
     lines = repr(result).splitlines()
@@ -283,6 +339,7 @@ COV_TYPE_CASES = {
         {"cov_type": "cluster", "cluster": "entity"},
         "cluster",
     ),
+    "heckman-hc0": (_heckman, {"cov_type": "HC0"}, "hc0"),
     "multinomial_logit-hc1": (_multinomial_logit, {"cov_type": "HC1"}, "hc1"),
     "ordered_logit-opg": (_ordered_logit, {"cov_type": "OPG"}, "opg"),
     "ordered_probit-hc0": (_ordered_probit, {"cov_type": "HC0"}, "hc0"),

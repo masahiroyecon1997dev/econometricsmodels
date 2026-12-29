@@ -22,6 +22,8 @@ from econometricsmodels import (
     WLS,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -321,6 +323,60 @@ def test_multinomial_cov_params_is_symmetric_and_matches_std_errors(
     options = {"cov_type": cov_type, **COV_TYPE_OPTIONS.get(cov_type, {})}
     res = _multinomial_logit(panel_df, **options)
     keys = [(code, name) for code in res.params for name in res.param_names]
+
+    for a, i in keys:
+        assert_close(
+            math.sqrt(res.cov_params[a][i][a][i]),
+            res.std_errors[a][i],
+            f"se/{a}/{i}",
+            rtol=_TOL["rtol_identity"],
+            atol=0.0,
+        )
+        for b, j in keys:
+            scale = res.std_errors[a][i] * res.std_errors[b][j]
+            assert_close(
+                res.cov_params[a][i][b][j],
+                res.cov_params[b][j][a][i],
+                f"symmetry/{a}/{i}/{b}/{j}",
+                rtol=0.0,
+                atol=_TOL["rtol_symmetry"] * scale,
+            )
+
+
+# ── Heckman（`cov_params`は方程式と係数名の4段） ────────────────────────
+
+HECKMAN_COV_TYPES = ("classical", "hc0", "hc1", "cluster")
+
+
+def _heckman(df, **options):
+    return Heckman(
+        df,
+        y="ys",
+        x=X,
+        selected="s",
+        x_select=["x1", "z2"],
+        options=HeckmanOptions(**options),
+    ).fit()
+
+
+def test_heckman_cov_types_cover_every_value_the_option_accepts(panel_df):
+    with pytest.raises(ValidationError) as caught:
+        _heckman(panel_df, cov_type="not-a-cov-type")
+    assert sorted(caught.value.params["allowed"]) == sorted(HECKMAN_COV_TYPES)
+
+
+@pytest.mark.parametrize("cov_type", HECKMAN_COV_TYPES)
+def test_heckman_cov_params_is_symmetric_and_matches_std_errors(
+    panel_df, cov_type
+):
+    options = {"cov_type": cov_type, **COV_TYPE_OPTIONS.get(cov_type, {})}
+    res = _heckman(panel_df, **options)
+    keys = [
+        (equation, name)
+        for equation, names in res.param_names.items()
+        for name in names
+    ]
+    assert list(res.cov_params) == list(res.param_names)
 
     for a, i in keys:
         assert_close(

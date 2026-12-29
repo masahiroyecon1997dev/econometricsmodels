@@ -32,6 +32,8 @@ from econometricsmodels import (
     ErrorCode,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -75,6 +77,14 @@ CLUSTER_FITS = {
     ).fit(),
     "Tobit": lambda d: Tobit(
         d, "yc", ["x1"], options=TobitOptions(**CLUSTER)
+    ).fit(),
+    "Heckman": lambda d: Heckman(
+        d,
+        "ys",
+        ["x1"],
+        "s",
+        ["x1", "z"],
+        options=HeckmanOptions(**CLUSTER),
     ).fit(),
     "MultinomialLogit": lambda d: MultinomialLogit(
         d, "yo", ["x1"], options=MultinomialLogitOptions(**CLUSTER)

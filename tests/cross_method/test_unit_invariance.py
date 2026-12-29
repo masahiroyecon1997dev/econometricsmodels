@@ -24,6 +24,7 @@ from econometricsmodels import (
     WLS,
     ErrorCode,
     FEOptions,
+    Heckman,
     IVOptions,
     Logit,
     MultinomialLogit,
@@ -112,6 +113,19 @@ CASES = {
     "logit": (lambda d: Logit(d, y="ybin", x=["x1", "x2"]).fit(), ()),
     "probit": (lambda d: Probit(d, y="ybin", x=["x1", "x2"]).fit(), ()),
     "tobit": (lambda d: Tobit(d, y="ycens", x=["x1", "x2"]).fit(), _WALD),
+    # 選択の指示は`z1`と独立な誤差（`w`の順位）で作り、単位を変える`x1`に依らない。
+    "heckman": (
+        lambda d: Heckman(
+            d.with_columns(s=pl.col("z1") + pl.col("w") > 1.0).with_columns(
+                ys=pl.when(pl.col("s")).then(pl.col("y"))
+            ),
+            "ys",
+            ["x1", "x2"],
+            "s",
+            ["x1", "z1"],
+        ).fit(),
+        _WALD,
+    ),
     "multinomial_logit": (
         lambda d: MultinomialLogit(d, y="yord", x=["x1", "x2"]).fit(),
         (),

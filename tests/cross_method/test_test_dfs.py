@@ -31,6 +31,7 @@ from econometricsmodels import (
     OLS,
     WLS,
     FEOptions,
+    Heckman,
     IVOptions,
     Logit,
     MultinomialLogit,
@@ -137,6 +138,14 @@ def test_tobit_wald_dist_and_df(panel_df):
     ).fit()
     assert res.wald_dist == "chi2"
     assert res.wald_df == 2
+    _assert_chi2_p_value(res.wald_p_value, res.wald_statistic, 2)
+
+
+def test_heckman_wald_dist_and_df(panel_df):
+    """全体のWald検定の自由度はアウトカム式の傾きの数（逆ミルズ比と選択式は含まない）。"""
+    res = Heckman(panel_df, "ys", ["x1", "x2"], "s", ["x1", "z2"]).fit()
+    assert res.wald_dist == "chi2"
+    assert res.wald_df == res.df_model == 2
     _assert_chi2_p_value(res.wald_p_value, res.wald_statistic, 2)
 
 

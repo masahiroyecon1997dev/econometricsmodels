@@ -15,6 +15,8 @@ CLAUDE.md`参照）。フィールド追加・既定値変更のとき1クラス
   bfgs/lbfgsとnewtonの差の目安の数値だけが手法ごとの実測値。
 - MultinomialLogit = Logit + `base_category`（末尾）。`tol`のdocは順序モデルと同じくTobitの文面で、
   bfgs/lbfgsとnewtonの差の目安の数値だけが手法の実測値。
+- Heckman = `estimator`（先頭） + Logit。ソルバー関係のフィールドは1段目のProbitに効くので、
+  名前・順序・既定値・型の検査をそろえる（docは手法ごとの意味を書くので比べない）。
 - 比較は`{クラス名: 値}`の辞書で行い、失敗時にどのクラスがずれたか分かるようにする。
 """
 
@@ -25,6 +27,7 @@ from typing import Any
 
 import pytest
 from econometricsmodels import (
+    HeckmanOptions,
     LogitOptions,
     MultinomialLogitOptions,
     OrderedLogitOptions,
@@ -437,3 +440,46 @@ def test_multinomial_repr_is_logit_repr_plus_base_category() -> None:
         "MultinomialLogitOptions", "Options", 1
     )
     assert multinomial == logit.removesuffix(")") + ", base_category=None)"
+
+
+# ── Heckman（Logitの先頭に`estimator`を足したもの）──────────────────
+
+
+def test_heckman_signature_is_estimator_plus_logit_signature() -> None:
+    heckman = _params(HeckmanOptions)
+    logit = _params(LogitOptions)
+    assert list(heckman) == ["estimator", *logit]
+    for name, param in logit.items():
+        assert heckman[name] == param
+    assert HeckmanOptions().estimator == "two_step"
+
+
+@pytest.mark.parametrize("name", _shared_names())
+def test_heckman_defaults_and_setters_match_logit(name: str) -> None:
+    _assert_all_equal(_pair(HeckmanOptions, lambda cls: getattr(cls(), name)))
+    _assert_all_equal(
+        _pair(HeckmanOptions, lambda cls: _probe_outcomes(cls, name))
+    )
+    obj = HeckmanOptions()
+    before = _attrs(obj, _shared_names())
+    value = _non_default_value(name, before[name])
+    setattr(obj, name, value)
+    assert _attrs(obj, _shared_names()) == {**before, name: value}
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"solver": "bfgs"},
+        {"solver": "LBFGS"},
+        {"solver": "newton", "tol": 1e-3},
+    ],
+    ids=str,
+)
+def test_heckman_constructor_resolution_matches_logit(
+    kwargs: dict[str, Any],
+) -> None:
+    names = _shared_names()
+    _assert_all_equal(
+        _pair(HeckmanOptions, lambda cls: _attrs(cls(**kwargs), names))
+    )

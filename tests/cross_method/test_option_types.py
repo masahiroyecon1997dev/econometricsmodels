@@ -31,6 +31,8 @@ from econometricsmodels import (
     ErrorCode,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -77,6 +79,9 @@ FIELDS = [
     (TobitOptions, "tol", "float"),
     (TobitOptions, "lower", "float"),
     (TobitOptions, "upper", "float"),
+    (HeckmanOptions, "confidence_level", "float"),
+    (HeckmanOptions, "max_iter", "int"),
+    (HeckmanOptions, "tol", "float"),
     (MultinomialLogitOptions, "confidence_level", "float"),
     (MultinomialLogitOptions, "max_iter", "int"),
     (MultinomialLogitOptions, "tol", "float"),
@@ -324,6 +329,15 @@ def _fit(options, df):
         return Probit(df, y="y01", x=["x1"], options=options).fit()
     if cls is TobitOptions:
         return Tobit(df, y="yc", x=["x1"], options=options).fit()
+    if cls is HeckmanOptions:
+        return Heckman(
+            df,
+            y="ys",
+            x=["x1"],
+            selected="s",
+            x_select=["x1", "z"],
+            options=options,
+        ).fit()
     if cls is MultinomialLogitOptions:
         return MultinomialLogit(df, y="yo", x=["x1"], options=options).fit()
     if cls is OrderedLogitOptions:
@@ -362,6 +376,7 @@ ALL_OPTION_CLASSES = [
     LogitOptions,
     ProbitOptions,
     TobitOptions,
+    HeckmanOptions,
     MultinomialLogitOptions,
     OrderedLogitOptions,
     OrderedProbitOptions,
@@ -429,6 +444,7 @@ def test_huge_dk_bandwidth_is_validation_error(df, cls, huge, how):
         LogitOptions,
         ProbitOptions,
         TobitOptions,
+        HeckmanOptions,
         MultinomialLogitOptions,
         OrderedLogitOptions,
         OrderedProbitOptions,
@@ -437,6 +453,7 @@ def test_huge_dk_bandwidth_is_validation_error(df, cls, huge, how):
         "Logit",
         "Probit",
         "Tobit",
+        "Heckman",
         "MultinomialLogit",
         "OrderedLogit",
         "OrderedProbit",
@@ -725,6 +742,10 @@ STRING_FIELDS = [
     (TobitOptions, "cov_type", "text", False),
     (TobitOptions, "cluster", "column", True),
     (TobitOptions, "solver", "text", False),
+    (HeckmanOptions, "estimator", "text", False),
+    (HeckmanOptions, "cov_type", "text", False),
+    (HeckmanOptions, "cluster", "column", True),
+    (HeckmanOptions, "solver", "text", False),
     (MultinomialLogitOptions, "cov_type", "text", False),
     (MultinomialLogitOptions, "cluster", "column", True),
     (MultinomialLogitOptions, "solver", "text", False),
@@ -839,6 +860,8 @@ BOOL_FIELDS = [
     (LogitOptions, "include_intercept", False),
     (ProbitOptions, "include_intercept", False),
     (TobitOptions, "include_intercept", False),
+    (HeckmanOptions, "include_intercept", False),
+    (HeckmanOptions, "raise_on_non_convergence", False),
     (MultinomialLogitOptions, "include_intercept", False),
     (MultinomialLogitOptions, "raise_on_non_convergence", False),
     (IVOptions, "raise_on_non_convergence", True),

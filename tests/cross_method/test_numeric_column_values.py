@@ -28,6 +28,7 @@ from econometricsmodels import (
     WLS,
     ErrorCode,
     FEIVOptions,
+    Heckman,
     IVOptions,
     Logit,
     MultinomialLogit,
@@ -116,6 +117,12 @@ FIT_CASES = {
         lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
         [("yc", "y"), ("x1", "x"), ("x2", "x")],
     ),
+    # 選択されない行の値は、大きさの窓と欠損の検査の対象外（`y`はnullでなければならない）。
+    # `x2`はアウトカム式だけ、`x1`・`z`は選択式（全行が対象）。
+    "Heckman": (
+        lambda d: Heckman(d, "ys", ["x2"], "s", ["x1", "z"]).fit(),
+        [("ys", "y"), ("x2", "x"), ("x1", "x_select"), ("z", "x_select")],
+    ),
     "MultinomialLogit": (
         lambda d: MultinomialLogit(d, "yo", ["x1", "x2"]).fit(),
         [("yo", "y"), ("x1", "x"), ("x2", "x")],
@@ -197,6 +204,18 @@ def test_bad_value_in_any_used_column_raises_in_fit(
     fit, _ = FIT_CASES[method]
     df = _break(frame, column, bad, ROW)
 
+    # Heckmanの`y`・`x`の、選択された行の欠損は専用のエラーになる。
+    if method == "Heckman" and bad is None and argument in ("y", "x"):
+        assert frame["s"][ROW]
+        with raises_error(
+            ErrorCode.COLUMN_NULL_ON_SELECTED_ROWS,
+            column=column,
+            argument=argument,
+            selected="s",
+            count=1,
+        ):
+            fit(df)
+        return
     _assert_rejected(lambda: fit(df), column, argument, "data", bad, ROW)
 
 
@@ -217,6 +236,9 @@ FITTED = {
     "Logit": lambda d: Logit(d, "y01", ["x1", "x2"]).fit(),
     "Probit": lambda d: Probit(d, "y01", ["x1", "x2"]).fit(),
     "Tobit": lambda d: Tobit(d, "yc", ["x1", "x2"]).fit(),
+    "Heckman": lambda d: Heckman(
+        d, "ys", ["x1", "x2"], "s", ["x1", "z"]
+    ).fit(),
     "MultinomialLogit": lambda d: MultinomialLogit(
         d, "yo", ["x1", "x2"]
     ).fit(),
@@ -361,14 +383,14 @@ def test_column_inside_the_magnitude_window_gives_the_same_t_statistics(
     fit, _ = FIT_CASES[method]
     # 多項ロジットは同じ係数名の行がカテゴリごとにあるので、カテゴリもキーに含める。
     expected = {
-        (r["param_name"], r.get("category")): r["test_stat"]
+        (r["param_name"], r.get("category"), r.get("equation")): r["test_stat"]
         for r in fit(frame).params_table()
     }
 
     scaled = fit(_with_max_abs(frame, column, target))
 
     for row in scaled.params_table():
-        key = (row["param_name"], row.get("category"))
+        key = (row["param_name"], row.get("category"), row.get("equation"))
         assert_close(
             row["test_stat"],
             expected[key],

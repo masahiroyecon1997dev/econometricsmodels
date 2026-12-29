@@ -4,7 +4,7 @@
 定義式の正本は、作成後の公開ページ`docs/methods/heckman.md`にする。
 
 非線形モデルの共通基盤（`docs/spec/nonlinear-common.md`）に乗り、書いていない点はTobit・Probitに合わせる。
-1〜5章は決定事項、6章は案（未確認）、7章はMLEの着手時に決める項目。
+1〜5章は決定事項、6章はMLEの着手時に決める項目。
 
 ## 1. スコープと公開API
 
@@ -134,6 +134,9 @@ params = {
 - `std_errors`・`test_stats`・`p_values`・`conf_int`も同じ形。`cov_params`も同じキーの並びにする
   （`cov_params[方程式a][係数a][方程式b][係数b]`）。
 - `sigma`・`rho`は、両推定量でスカラーのプロパティとしても読める。two-stepでは標準誤差を出さない。
+- `param_names`は方程式をキーにした`dict[str, list[str]]`（`params`と同じ3つのキー）。係数名が方程式で
+  違うので、多項ロジットのような`list[str]`にはできない。
+- `params_table()`は他の手法と同じ行指向の1つの表で、`param_name`の直後に`equation`の列を足す。
 
 ### 4.2 モデル全体の統計量
 
@@ -213,16 +216,7 @@ params = {
 - Rの`glm()`のProbitは期待情報行列の共分散を返すので、独立な計算ではそのまま使わない。
 - 頑健な共分散の照合は3.2節。
 
-## 6. 案（未確認）
-
-実装の該当タスクに着手する前に確認する。
-
-| 項目 | 案 |
-|---|---|
-| `param_names` | `dict[str, list[str]]`（キーは方程式。多項ロジットは方程式で共通なので`list[str]`） |
-| `params_table()` | 行指向のままで`equation`の列を足す |
-
-## 7. MLEの着手時に決める項目
+## 6. MLEの着手時に決める項目
 
 - 初期値（two-stepの推定値。`|ρ̂| = 1`の場合の扱い）とソルバー。尤度は大域凹ではない。
 - `rho`・`sigma`の信頼区間（係数と同じ`値 ± z·SE`か、`atanh`・`ln`の尺度から変換するか）。

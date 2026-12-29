@@ -1,4 +1,4 @@
-# python_package/econometricsmodels/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit）
+# python_package/econometricsmodels/nonlinear/ 実装ノート（Logit/Probit/Tobit/OrderedLogit/OrderedProbit/MultinomialLogit/Heckman）
 
 配下を読み書きすると自動ロードされる。背景は`docs/spec/nonlinear-common.md`6章・10章・11章と各手法のspec。`probit.py`は`logit.py`と、`ordered_probit.py`は`ordered_logit.py`と同型。フィールドの意味はdocstringが正本。
 
@@ -24,6 +24,10 @@
 ## 多項ロジット
 
 - **係数ごとの結果はカテゴリ（`str(code)`。基準を除く）と係数名の入れ子で、`cov_params`は4段。表は`params_table()`の`category`の行、`predict()`は基準を含む`dict`**: 組み立ては`_results_utils.by_category_param`等。手法横断テストで平坦な`params`を前提にするものは、入れ子用の分岐か別の確認を足す。
+
+## Heckman
+
+- **係数ごとの結果は方程式（`outcome`・`selection`・`auxiliary`）と係数名の入れ子で、`_lib`に`param_names`は無い（`outcome_param_names`・`selection_param_names`から組み立てる。ユーザー確認済み）**: `raw.param_names`を前提にする共通ヘルパー・手法横断テストには、方程式用の関数（`_results_utils.equation_*`・`by_equation_param`）か分岐を使う。
 
 ## 結果
 

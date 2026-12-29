@@ -107,8 +107,7 @@ impl crate::shared::pickle::PickleField for Vec<(String, FEResult)> {
 /// `first_stage()`, `cragg_donald()`, `kleibergen_paap()` and `effective_f()`, available with both
 /// estimators. The fixed effects themselves are the method `fixed_effects()` and the C statistic
 /// is the method `c_stat()`; both are available with both estimators.
-// `Clone`を派生しない: 第一段階の`FEResult`は複製できるが、`source_data`（`Py<PyAny>`）が
-// GILなしでは複製できない（`IVResult`と同じ理由）。
+// `source_data`が`Py<PyAny>`なので`Clone`は派生しない（`FEIVResult`を複製する経路は無い。`IVResult`と同じ）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
 pub struct FEIVResult {

@@ -943,7 +943,8 @@ def test_restored_iv_result_keeps_first_stage_and_diagnostics(
     assert properties
     for prop, value in properties.items():
         assert _same(value, getattr(restored["x1"], prop)), prop
-    # 第一段階は通常のOLS回帰なので、独立に推定したOLSと一致する（`clone_ref`の取り違えを検出する）。
+    # 第一段階は通常のOLS回帰なので、独立に推定したOLSと一致する（往復の比較だけでは検出できない、
+    # `first_stage()`が返す値そのものの誤りを検出する）。
     independent = OLS(
         _frame(),
         y="x1",

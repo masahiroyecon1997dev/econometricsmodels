@@ -42,8 +42,7 @@ use super::options::IVOptions;
 // 受け取ることは想定していないため`skip_from_py_object`（`IVOptions`の`from_py_object`とは
 // 対照的、`OLSResult`/`LogitResult`と同じ理由）。
 //
-// `Clone`を派生しない: `first_stage`の要素`OLSResult`が、GILなしでは複製できない`Py<PyAny>`
-// （`source_data`）を持つため`Clone`を実装していない。複製が要るときは`OLSResult::clone_ref`を使う。
+// `source_data`が`Py<PyAny>`なので`Clone`は派生しない（`IVResult`を複製する経路は無い）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
 pub struct IVResult {
@@ -300,7 +299,7 @@ impl crate::shared::pickle::PickleField for IVOptions {
 
 /// 内生変数ごとの第一段階の結果。重みなしは`OLSResult`、重みあり（`IVOptions.weight`）は`WLSResult`
 /// （構造方程式と同じ重みのWLS。R²・対数尤度が重み付きの式になる）。
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum FirstStageResult {
     Ols(OLSResult),
     Wls(WLSResult),
@@ -324,28 +323,20 @@ impl FirstStageResult {
         }
     }
 
-    pub(crate) fn clone_ref(&self, py: Python<'_>) -> Self {
-        match self {
-            Self::Ols(result) => Self::Ols(result.clone_ref(py)),
-            Self::Wls(result) => Self::Wls(result.clone_ref(py)),
-        }
-    }
-
     /// `first_stage()`の戻り値と`__reduce__`の状態に入れる、Pythonのオブジェクト（複製）。
     pub(super) fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
-        match self.clone_ref(py) {
+        match self.clone() {
             Self::Ols(result) => Ok(Py::new(py, result)?.into_bound(py).into_any()),
             Self::Wls(result) => Ok(Py::new(py, result)?.into_bound(py).into_any()),
         }
     }
 
     fn from_py(item: &Bound<'_, PyAny>) -> Option<Self> {
-        let py = item.py();
         if let Ok(result) = item.cast::<OLSResult>() {
-            return Some(Self::Ols(result.try_borrow().ok()?.clone_ref(py)));
+            return Some(Self::Ols(result.try_borrow().ok()?.clone()));
         }
         let result = item.cast::<WLSResult>().ok()?;
-        Some(Self::Wls(result.try_borrow().ok()?.clone_ref(py)))
+        Some(Self::Wls(result.try_borrow().ok()?.clone()))
     }
 }
 

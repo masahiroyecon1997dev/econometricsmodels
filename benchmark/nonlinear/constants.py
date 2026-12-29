@@ -64,3 +64,11 @@ MULTINOMIAL_BASE_CATEGORY = 3
 # （`test_logit_api.py`等の幅の単調性テストで使用済み）とは異なる値として0.90を選ぶ
 # （`benchmark/linear/constants.py`・`benchmark/iv/constants.py`と同じ値）。
 CONFIDENCE_LEVEL_NON_DEFAULT = 0.90
+
+# Heckman（two-step）が受け付ける`cov_type`の全体。`opg`は無い。
+HECKMAN_COV_TYPES = ["classical", "hc0", "hc1", "cluster"]
+
+# Heckmanのクラスター・solver・`confidence_level`のケースに使う合成シナリオと、切片なしの
+# ケースに使うシナリオ（切片ありで作ったデータを切片なしで推定すると`ρ̂`が丸められる）。
+HECKMAN_BASELINE_SCENARIO = "baseline"
+HECKMAN_NO_INTERCEPT_SCENARIO = "zero_intercepts"

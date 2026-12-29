@@ -193,10 +193,13 @@ params = {
   `guide/`の表。`guide/validation.md`の分類表の行は、手法の公開と同時に足す）。
 - バインディングを足したら、`tests/support/_errors.py`の`UNREACHABLE_CODES`から
   `SELECTION_INDICATOR_CONSTANT`・`EXCLUSION_RESTRICTION_MISSING`を外す。
-- `sampleSelection`は`.devcontainer/Dockerfile`で1.2-16に固定している。参照値の生成前にコンテナの再構築が要る。
+- `sampleSelection`は`.devcontainer/Dockerfile`で1.2-16に固定している（依存の`mvtnorm`・`VGAM`も固定）。
 - 実データはWooldridgeの`mroz`（`lwage`と就業`inlf`）を使う。
-- engineの単体テストの参照値は、独立な計算（R）と`sampleSelection`の値をコードに書いたもの。生成する
-  スクリプトは、参照値の生成を`benchmark/`に足すときに作る。
+- engineの単体テストの参照値は、独立な計算（R）と`sampleSelection`の値をコードに書いたもの。
+  `benchmark/nonlinear/references/heckman_engine_values.py`で作り直せる。
+- Pythonの照合の参照値は3組: `sampleSelection`（`heckman.json`。内部のProbitの収束条件を渡せないので
+  許容誤差は`1e-7`）、独立な計算（`heckman_crosscheck.json`）、`momentfit`（`heckman_momentfit.json`。
+  `hc0`とクラスター）。ケースの定義は`benchmark/nonlinear/heckman_cases.py`。
 
 ### 5.1 参照実装の挙動（two-step、`sampleSelection` 1.2-16で確認）
 

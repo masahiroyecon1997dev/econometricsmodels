@@ -1047,3 +1047,158 @@ if __name__ == "__main__":
                 f"link={link_arg}, y mean (class balance): {df['y'].mean():.3f}"
             ),
         )
+
+
+# ── Heckman（標本選択モデル） ─────────────────────────────────────────
+#
+# 選択 `s = 1(γ0 + z'γ + u > 0)`、アウトカム `y = β0 + x'β + σ(ρu + √(1-ρ²)v)`（`u`・`v`は
+# 独立な標準正規）。`y`は選択されない行で欠損にする。変数名は`x*`が`x`の列、`z*`が選択式だけの列
+# （除外制約）。
+
+# 基準の構成。各シナリオはここからの差分だけを持つ。
+_HECKMAN_BASE: dict[str, object] = {
+    "n": 500,
+    "rho": 0.6,
+    "sigma": 1.0,
+    "selection_const": 0.3,
+    "outcome_const": 1.0,
+    "gamma": {"x1": 0.5, "z1": 0.8},
+    "beta": {"x1": 0.7, "x2": -0.4},
+    "seed": 42,
+}
+
+_HECKMAN_SCENARIO_CONFIG: dict[str, dict[str, object]] = {
+    "baseline": {},
+    "negative_rho": {"rho": -0.7},
+    "rho_zero": {"rho": 0.0},
+    # 両方の式の切片が0。切片なし（`include_intercept=False`）のケースに使う。
+    "zero_intercepts": {"selection_const": 0.0, "outcome_const": 0.0},
+    "small_n": {"n": 60},
+    "high_variance": {"sigma": 10.0},
+    "heteroskedastic": {},
+    "moderate_multicollinearity": {},
+    "high_condition_number": {},
+    # 列の単位の差は`10^6`まで。`10^9`（`x1`は`10^6`倍、`x2`は`10^-3`倍）では、参照の R の
+    # 3実装がどれも`solve()`で特異になる。大きな単位の差は`tests/cross_method/
+    # test_unit_invariance.py`（`10^9`倍・`10^-9`倍）が確かめる。
+    "scale_variance_mild": {},
+    # 除外制約が弱く、逆ミルズ比が`x`とほぼ線形従属になる。
+    "weak_exclusion": {"n": 1000, "gamma": {"x1": 1.0, "z1": 0.05}},
+    "outlier_regressor": {},
+    "many_regressors": {
+        "n": 1000,
+        "gamma": {
+            **{f"x{j}": 0.15 for j in range(1, 6)},
+            "z1": 0.5,
+            "z2": -0.4,
+            "z3": 0.3,
+        },
+        # 列の取り違えが見つかるように、間隔を空けた係数にする。
+        "beta": {f"x{j}": 0.1 * j * (-1) ** j for j in range(1, 16)},
+    },
+    "light_selection": {"selection_const": 1.6},
+    "heavy_selection": {"selection_const": -0.9, "n": 800},
+    # 2つの式が列を共有しない。
+    "separate_regressors": {"gamma": {"z1": 0.8, "z2": -0.5}},
+    # アウトカム式の全列が選択式にも入り、除外制約の列が2つ。
+    "shared_regressors": {
+        "gamma": {"x1": 0.5, "x2": 0.3, "z1": 0.8, "z2": -0.5}
+    },
+    # `ρ̂`が`[-1, 1]`の外に出て丸められる（`generate_heckman_*fixtures.py`が生成時に確かめる）。
+    "truncated_positive": {"n": 80, "rho": 0.98, "seed": 1},
+    "truncated_negative": {"n": 80, "rho": -0.98, "seed": 1},
+    # 選択された行が`[X, λ]`の列数より1つだけ多い（2段目の残差の自由度が1）。
+    "boundary_df1": {
+        "n": 40,
+        "gamma": {"z1": 0.8},
+        "beta": {"x1": 0.7},
+        "n_selected": 4,
+        "seed": 2,
+    },
+}
+
+HECKMAN_SCENARIOS = list(_HECKMAN_SCENARIO_CONFIG)
+
+_HECKMAN_HETEROSKEDASTIC_LOG_SLOPE = 0.5
+
+
+def heckman_columns(scenario: str) -> tuple[list[str], list[str]]:
+    """シナリオの`(x, x_select)`の列名。"""
+    validate_choice(scenario, HECKMAN_SCENARIOS, "scenario")
+    config = {**_HECKMAN_BASE, **_HECKMAN_SCENARIO_CONFIG[scenario]}
+    return list(config["beta"]), list(config["gamma"])
+
+
+def heckman_true_params(scenario: str) -> list[float]:
+    """シナリオの真の係数（`[β, γ, ρσ]`の並び。切片を含む）。
+
+    `scale_variance_mild`は列の単位を変える前の値。
+    """
+    validate_choice(scenario, HECKMAN_SCENARIOS, "scenario")
+    config = {**_HECKMAN_BASE, **_HECKMAN_SCENARIO_CONFIG[scenario]}
+    return [
+        config["outcome_const"],
+        *config["beta"].values(),
+        config["selection_const"],
+        *config["gamma"].values(),
+        config["rho"] * config["sigma"],
+    ]
+
+
+def generate_heckman_dataset(scenario: str) -> pl.DataFrame:
+    """Heckmanの標本選択モデルの合成データセットを生成する。
+
+    Args:
+        scenario: `HECKMAN_SCENARIOS`のいずれか。
+
+    Returns:
+        列`y`（選択されない行はnull）・`s`（0/1の選択の指示）と、`x`・`x_select`の列。
+
+    Raises:
+        ValueError: 未知のscenarioの場合。
+    """
+    x_names, x_select_names = heckman_columns(scenario)
+    config = {**_HECKMAN_BASE, **_HECKMAN_SCENARIO_CONFIG[scenario]}
+    n = config["n"]
+    rng = np.random.default_rng(config["seed"])
+
+    design = correlated_design_matrix(rng, scenario, n, len(x_names))
+    if scenario == "outlier_regressor":
+        is_outlier = rng.uniform(size=n) < _OUTLIER_REGRESSOR_CONTAM_PROB
+        outliers = rng.normal(0.0, 5.0, size=n)
+        design[:, 0] = np.where(is_outlier, outliers, design[:, 0])
+    columns = {name: design[:, j] for j, name in enumerate(x_names)}
+    for name in x_select_names:
+        if name not in columns:
+            columns[name] = rng.standard_normal(n)
+
+    u = rng.standard_normal(n)
+    v = rng.standard_normal(n)
+    index = sum(g * columns[name] for name, g in config["gamma"].items())
+    latent_selection = config["selection_const"] + index + u
+    if "n_selected" in config:
+        # 選択の潜在変数が大きい順に`n_selected`行を選ぶ（切片をずらした閾値と同じ）。
+        order = np.argsort(latent_selection)[::-1][: config["n_selected"]]
+        selected = np.zeros(n, dtype=bool)
+        selected[order] = True
+    else:
+        selected = latent_selection > 0
+
+    rho = config["rho"]
+    error = config["sigma"] * (rho * u + np.sqrt(1.0 - rho**2) * v)
+    if scenario == "heteroskedastic":
+        error = error * np.exp(
+            _HECKMAN_HETEROSKEDASTIC_LOG_SLOPE * columns[x_names[0]]
+        )
+    outcome = config["outcome_const"] + error
+    outcome += sum(b * columns[name] for name, b in config["beta"].items())
+
+    # 列の単位だけを変える（`y`と選択は変えない）。
+    if scenario == "scale_variance_mild":
+        columns["x1"] = columns["x1"] * 1e3
+        columns["x2"] = columns["x2"] * 1e-3
+
+    frame = pl.DataFrame(
+        {"y": outcome, "s": selected.astype(np.int64), **columns}
+    )
+    return frame.with_columns(y=pl.when(pl.col("s") == 1).then(pl.col("y")))

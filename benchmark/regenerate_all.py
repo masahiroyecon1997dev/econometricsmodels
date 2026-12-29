@@ -79,6 +79,10 @@ _FIXTURE_MODULES = [
     # Tobit は主リファレンス（AER::tobit）も交差検証（censReg）も R 実装のため
     # 両方 Rscript 必須。
     "benchmark.nonlinear.fixtures.generate_tobit_fixtures",
+    # Heckman は主リファレンス（sampleSelection）も交差検証も R 実装。
+    "benchmark.nonlinear.fixtures.generate_heckman_fixtures",
+    "benchmark.nonlinear.fixtures.generate_heckman_crosscheck_fixtures",
+    "benchmark.nonlinear.fixtures.generate_heckman_momentfit_fixtures",
     "benchmark.linear.fixtures.generate_ols_crosscheck_fixtures",
     "benchmark.linear.fixtures.generate_ols_white_crosscheck_fixtures",
     "benchmark.linear.fixtures.generate_ols_breusch_pagan_crosscheck_fixtures",

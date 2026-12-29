@@ -89,17 +89,18 @@ Performance is a goal rather than a guarantee. The points below are the ones wor
 
 ## Using fits from threads
 
-`fit()` releases the Python global interpreter lock (GIL) while it estimates, for every method. Other Python threads keep running during a long fit, so a web server or a GUI is not blocked, and fits running in separate threads run in parallel.
+`fit()` holds the Python global interpreter lock (GIL) while it takes the columns it needs from the `polars.DataFrame`, and then releases it for what follows, including the conversion of those columns to numeric arrays and the estimation. This applies to every estimator. Other Python threads keep running during a long fit, so a web server or a GUI is not blocked, and fits running in separate threads run in parallel.
+
+The columns taken this way still share memory with your DataFrame. While a call is running, do not write from another thread into a buffer that the DataFrame shares, such as a NumPy array it was built from; see [Data kept by results](accepted-data.md#data-kept-by-results).
 
 - The linear algebra of each fit runs on a single thread. Speed-ups on many cores come from running several fits at once, for example a thread pool over bootstrap samples, specifications or groups.
 - Each running fit holds its own copy of the numeric columns it uses, so peak memory grows with the number of fits in flight.
 - A running fit cannot be interrupted with `KeyboardInterrupt`; the interrupt is raised when the fit returns.
 - To run fits in separate processes instead, see [Pickling and copying](pickling.md#sending-results-between-processes).
-- `fit()` takes the columns it needs from the `polars.DataFrame` while it still holds the lock, and releases the lock for what follows, including the conversion of those columns to numeric arrays and the estimation.
 
-These methods of results objects also release the lock while they compute:
+These methods of results objects also release the GIL while they compute, so other Python threads keep running, and calls made in separate threads can run in parallel:
 
-| Methods | Results of |
+| Methods | Estimators |
 |---|---|
 | `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()`, `durbin_watson_test()` | OLS, WLS |
 | `augment(interval=...)` | OLS, WLS |
@@ -107,7 +108,9 @@ These methods of results objects also release the lock while they compute:
 | `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` | IV, FEIV |
 | `fixed_effects()` | FEIV |
 
-The other methods of a results object, such as `predict()`, `augment()` without `interval` and `fixed_effects()` on FE results, hold the lock. None of them estimates the model again, but those that go through the rows of the data take longer as the data grows.
+As for `fit()`, a running call to one of the methods in the table cannot be interrupted, and those that read the data again hold their own copy of the columns they use while they run.
+
+The other methods of a results object hold the GIL. None of them estimates the model again. Those that go through the rows of the data, such as `predict()`, `augment()` without `interval` and `fixed_effects()` on FE results, keep other threads waiting longer as the data grows.
 
 ## Reproducing
 

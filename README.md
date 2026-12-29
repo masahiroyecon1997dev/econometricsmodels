@@ -193,8 +193,9 @@ df_missing = df.with_columns(
 )
 OLS(df_missing, y="y", x=["x1", "x2"]).fit()
 # ValidationError: Column 'x1' (given as x) in data contains 1 missing value(s)
-# (null), and missing values are never dropped automatically. Drop or impute
-# the missing values first, for example with drop_nulls().
+# (null), and missing values are never dropped automatically. Check why column
+# 'x1' has missing values, then handle them, for example by removing the rows
+# or imputing the values.
 ```
 
 **Perfectly collinear columns are never removed.** A perfectly collinear

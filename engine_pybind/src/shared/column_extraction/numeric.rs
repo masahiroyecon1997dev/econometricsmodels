@@ -115,6 +115,121 @@ fn check_magnitude_window(
     Ok(())
 }
 
+/// `df`から`name`列を、欠損値（null）を`None`にした`Vec`で取り出す（選択されない行の欠損を許す列用）。
+///
+/// 存在とdtypeだけを検査し、非有限値（`NaN`・無限大）もそのまま返す。行ごとの扱いは選択の指示に依るので、
+/// 呼び出し側が[`reject_non_finite_values`]・[`check_selected_rows`]・[`check_unselected_rows_are_null`]で
+/// 検査する。
+///
+/// # Errors（すべて`ValidationError`）
+/// 列が存在しない、または数値として使えないdtype。
+pub fn extract_nullable_f64_column(
+    df: &DataFrame,
+    name: &str,
+    source: ColumnSource<'_>,
+) -> PyResult<Vec<Option<f64>>> {
+    let series = df
+        .column(name)
+        .map_err(|_| missing_column_error(df, name, ColumnRole::Numeric, source))?;
+    check_numeric_dtype(name, series.dtype(), NumericRole::Value, source)?;
+    let series = series
+        .cast(&DataType::Float64)
+        .map_err(|e| ColumnExtractionError::conversion_failed(name, e))?;
+    let ca = series
+        .f64()
+        .map_err(|e| ColumnExtractionError::conversion_failed(name, e))?;
+    Ok(ca.iter().collect())
+}
+
+/// null以外の値に`NaN`・無限大が無いことを確かめる。`row`・`value`は最初の1件、`count`は全件数。
+pub(crate) fn reject_non_finite_values(
+    name: &str,
+    values: &[Option<f64>],
+    source: ColumnSource<'_>,
+) -> Result<(), ColumnExtractionError> {
+    let mut non_finite = values
+        .iter()
+        .enumerate()
+        .filter_map(|(row, value)| value.filter(|v| !v.is_finite()).map(|v| (row, v)));
+    match non_finite.next() {
+        Some((row, value)) => Err(ColumnExtractionError::non_finite(
+            name,
+            row,
+            value,
+            1 + non_finite.count(),
+            source,
+        )),
+        None => Ok(()),
+    }
+}
+
+/// `selected`が1の行について、`values`が欠損でなく有限で、最大絶対値が大きさの窓の中にあることを
+/// 確かめる。推定に使うのはこの行だけなので、窓は他の行の値には掛けない。
+///
+/// `selected`が0でも1でもない行は見ない（値の誤りはエンジンが報告する）。
+pub(crate) fn check_selected_rows(
+    name: &str,
+    values: &[Option<f64>],
+    selected_name: &str,
+    selected: &[f64],
+    source: ColumnSource<'_>,
+) -> Result<(), ColumnExtractionError> {
+    let rows = || {
+        values
+            .iter()
+            .zip(selected)
+            .enumerate()
+            .filter(|(_, (_, s))| **s == 1.0)
+    };
+    let missing = rows().filter(|(_, (value, _))| value.is_none()).count();
+    if missing > 0 {
+        return Err(ColumnExtractionError::null_on_selected_rows(
+            name,
+            selected_name,
+            missing,
+            source,
+        ));
+    }
+    let mut non_finite =
+        rows().filter_map(|(row, (value, _))| value.filter(|v| !v.is_finite()).map(|v| (row, v)));
+    if let Some((row, value)) = non_finite.next() {
+        return Err(ColumnExtractionError::non_finite(
+            name,
+            row,
+            value,
+            1 + non_finite.count(),
+            source,
+        ));
+    }
+    let present: Vec<f64> = rows().filter_map(|(_, (value, _))| *value).collect();
+    check_magnitude_window(name, &present, source)
+}
+
+/// `selected`が0の行の`values`が全てnullであることを確かめる（`NaN`はnullではない）。
+pub(crate) fn check_unselected_rows_are_null(
+    name: &str,
+    values: &[Option<f64>],
+    selected_name: &str,
+    selected: &[f64],
+    source: ColumnSource<'_>,
+) -> Result<(), ColumnExtractionError> {
+    let mut present = values
+        .iter()
+        .zip(selected)
+        .enumerate()
+        .filter(|(_, (value, s))| **s == 0.0 && value.is_some());
+    match present.next() {
+        Some((row, _)) => Err(ColumnExtractionError::not_null_on_unselected_rows(
+            name,
+            selected_name,
+            1 + present.count(),
+            row,
+            source,
+        )),
+        None => Ok(()),
+    }
+}
+
 /// `df`から`name`列を、行の並び順を決めるための**順位**のVecで取り出す（HACの`hac_time`）。
 ///
 /// 戻り値の`i`番目は、列の値を昇順に並べたときの`i`行目の位置（0始まり、`f64`）。エンジンは
@@ -331,6 +446,8 @@ pub(crate) fn physical_f64(name: &str, series: &Series) -> Result<Vec<f64>, Colu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use engine::shared::error::ErrorInfo;
+    use engine::shared::error_catalog::ErrorCode;
     use polars::df;
 
     const SRC: ColumnSource<'static> = ColumnSource::new("x", "data");
@@ -355,6 +472,68 @@ mod tests {
             Err(ColumnExtractionError::MagnitudeOutOfRange { value, .. }) => Some(value),
             other => panic!("expected MagnitudeOutOfRange, got {other:?}"),
         }
+    }
+
+    /// 選択の指示の検査の共通の入力。行0・2が選択、行1・3が非選択、行4は0でも1でもない。
+    const SELECTED: [f64; 5] = [1.0, 0.0, 1.0, 0.0, 2.0];
+
+    #[test]
+    fn selected_rows_must_be_present_finite_and_within_the_magnitude_window() {
+        let check = |values: [Option<f64>; 5]| {
+            check_selected_rows("y", &values, "s", &SELECTED, SRC)
+                .map_err(|err| err.report().code())
+        };
+        // 非選択の行と、0でも1でもない行の値は見ない。
+        assert_eq!(
+            check([Some(1.0), None, Some(2.0), Some(f64::NAN), None]),
+            Ok(())
+        );
+        assert_eq!(
+            check([Some(1.0), None, None, None, None]),
+            Err(ErrorCode::ColumnNullOnSelectedRows)
+        );
+        assert_eq!(
+            check([Some(f64::INFINITY), None, Some(2.0), None, None]),
+            Err(ErrorCode::ColumnNonFinite)
+        );
+        assert_eq!(
+            check([Some(1e80), None, Some(2.0), None, None]),
+            Err(ErrorCode::ColumnMagnitudeOutOfRange)
+        );
+        assert_eq!(
+            check([Some(1.0), Some(1e80), Some(2.0), None, None]),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn unselected_rows_must_be_null_and_nan_is_not_null() {
+        let check = |values: [Option<f64>; 5]| {
+            check_unselected_rows_are_null("y", &values, "s", &SELECTED, SRC)
+        };
+        assert!(check([Some(1.0), None, Some(2.0), None, Some(3.0)]).is_ok());
+        let err = check([Some(1.0), None, Some(2.0), Some(f64::NAN), None]).unwrap_err();
+        assert_eq!(
+            err.report().full_text(),
+            "Column 'y' (given as x) in data has 1 value(s) that are not null on rows that column \
+             's' marks as not selected, the first at row 3 (0-based). Set those values to null, \
+             for example with fill_nan(None) when they are NaN."
+        );
+    }
+
+    #[test]
+    fn non_finite_values_are_rejected_among_present_values_only() {
+        assert!(reject_non_finite_values("x", &[Some(1.0), None], SRC).is_ok());
+        let err = reject_non_finite_values("x", &[None, Some(f64::NAN), Some(f64::INFINITY)], SRC)
+            .unwrap_err();
+        assert!(matches!(
+            err,
+            ColumnExtractionError::NonFinite {
+                row: 1,
+                count: 2,
+                ..
+            }
+        ));
     }
 
     #[test]

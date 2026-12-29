@@ -22,6 +22,7 @@ use crate::nonlinear::common::{
     CategoryMarginalEffects, MarginalEffectsAt, MleError, column_means, column_medians,
     marginal_effects_from_jacobian, validate_confidence_level,
 };
+use crate::shared::avx_state::clear_upper_avx_state;
 
 /// 限界効果の計算に要る、推定結果の一部（`clippy::too_many_arguments`を避けるため）。
 pub(super) struct FittedForMarginalEffects<'a> {
@@ -136,6 +137,8 @@ fn effects_and_jacobian(
                     weight,
                     Par::Seq,
                 );
+                // 次の`(j, q)`は要素ごとのループで作る（`shared::avx_state`）。
+                clear_upper_avx_state();
             }
         }
     }

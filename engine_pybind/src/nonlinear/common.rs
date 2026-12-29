@@ -194,7 +194,7 @@ pub(crate) fn extract_mle_columns(
     })
 }
 
-/// Result of `marginal_effects()` for Logit, Probit and Tobit. The intercept (and, for
+/// Result of `marginal_effects()` for Logit, Probit, Tobit and Heckman. The intercept (and, for
 /// Tobit, `sigma`) is excluded. The fields line up with `param_names`.
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]

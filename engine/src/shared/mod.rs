@@ -15,6 +15,7 @@ pub mod overid_kind;
 pub mod parallelism;
 
 pub(crate) mod alternating_projections;
+pub(crate) mod avx_state;
 pub(crate) mod covariance;
 pub(crate) mod design_matrix;
 pub(crate) mod effective_f;

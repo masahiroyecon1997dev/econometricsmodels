@@ -1,6 +1,6 @@
 //! `augment()`（ソースデータに予測値の列を付加したDataFrameを返す）の共通処理。
 //!
-//! OLS/WLS/Logit/Probit/Tobit/MultinomialLogit/OrderedLogit/OrderedProbitの`augment()`に共通する、列名衝突の検査→列の付加→
+//! OLS/WLS/Logit/Probit/Tobit/MultinomialLogit/OrderedLogit/OrderedProbit/Heckmanの`augment()`に共通する、列名衝突の検査→列の付加→
 //! `DataFrame`化の手順をここに置く。順序モデル・多項ロジットはカテゴリごとの列を一度に足す。
 
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
@@ -56,6 +56,34 @@ pub fn append_predicted_columns(
     source: &Bound<'_, PyAny>,
     columns: Vec<(String, Vec<f64>)>,
 ) -> PyResult<Py<PyAny>> {
+    let columns = columns
+        .into_iter()
+        .map(|(name, values)| {
+            let series = Series::new(name.as_str().into(), values);
+            (name, series)
+        })
+        .collect();
+    append_columns(source, columns)
+}
+
+/// [`append_predicted_column`]の、値の無い行（`None`）がnullになる版。
+///
+/// # Errors
+/// [`append_predicted_columns`]と同じ。
+pub fn append_optional_predicted_column(
+    source: &Bound<'_, PyAny>,
+    column_name: &str,
+    values: Vec<Option<f64>>,
+) -> PyResult<Py<PyAny>> {
+    let series = Series::new(column_name.into(), values);
+    append_columns(source, vec![(column_name.to_string(), series)])
+}
+
+/// [`append_predicted_columns`]の本体。`columns`は（列名, その名前の`Series`）。
+fn append_columns(
+    source: &Bound<'_, PyAny>,
+    columns: Vec<(String, Series)>,
+) -> PyResult<Py<PyAny>> {
     let existing: Vec<String> = source.getattr("columns")?.extract()?;
     if let Some((name, _)) = columns
         .iter()
@@ -75,7 +103,7 @@ pub fn append_predicted_columns(
     }
     let series: Vec<PySeries> = columns
         .into_iter()
-        .map(|(name, values)| PySeries(Series::new(name.into(), values)))
+        .map(|(_, series)| PySeries(series))
         .collect();
     Ok(source.call_method1("with_columns", (series,))?.unbind())
 }

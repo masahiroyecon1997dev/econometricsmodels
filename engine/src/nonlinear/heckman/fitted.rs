@@ -9,8 +9,9 @@ use super::marginal_effects::heckman_marginal_effects;
 use crate::nonlinear::common::{
     MarginalEffects, MarginalEffectsAt, MleError, inverse_mills_ratio_and_gap, linear_predictor,
 };
-use crate::nonlinear::probit::ProbitFitted;
+use crate::nonlinear::probit::{ProbitFitted, ProbitInput};
 use crate::shared::design_matrix::new_data_linear_predictor;
+use crate::shared::error::CommonError;
 use crate::shared::normal::normal_cdf;
 
 /// 予測・限界効果の対象。`x`はアウトカム式の説明変数、`z`は選択式の説明変数。
@@ -45,6 +46,48 @@ pub struct HeckmanFitted {
 }
 
 impl HeckmanFitted {
+    /// 保存した部分から組み立てる（pickleの復元用）。`selection_input`は選択式の入力データ、
+    /// `selection_cov`は1段目の観測情報行列の逆行列`V_γ`、`x_columns`はアウトカム式の説明変数（全行）。
+    /// 切片の有無は`selection_input`に合わせ、選択式の係数`γ`は`params`のブロックから取る。
+    ///
+    /// 最適性は検証できない。ここで検査するのは、後続のメソッドが添字の範囲外にならないための次元の整合
+    /// だけ。
+    ///
+    /// # Errors
+    /// 列の本数・行数、または`params`・`cov_params`・`selection_cov`の形が合わない:
+    /// `CommonError::Internal`
+    pub fn from_parts(
+        selection_input: ProbitInput,
+        selection_cov: Mat<f64>,
+        x_columns: Vec<Vec<Option<f64>>>,
+        outcome_param_names: Vec<String>,
+        params: Vec<f64>,
+        cov_params: Mat<f64>,
+    ) -> Result<Self, MleError> {
+        let include_intercept = selection_input.has_intercept();
+        let (n, k_z) = (selection_input.nobs(), selection_input.k());
+        let k_x = outcome_param_names.len();
+        let p = k_x + k_z + 1;
+        let consistent = x_columns.len() + usize::from(include_intercept) == k_x
+            && x_columns.iter().all(|column| column.len() == n)
+            && params.len() == p
+            && cov_params.nrows() == p
+            && cov_params.ncols() == p;
+        if !consistent {
+            return Err(CommonError::internal("inconsistent fitted model parts").into());
+        }
+        let gamma = params[k_x..k_x + k_z].to_vec();
+        let selection = ProbitFitted::from_parts(selection_input, gamma, selection_cov)?;
+        Ok(Self {
+            selection,
+            x_columns,
+            outcome_param_names,
+            params,
+            cov_params,
+            include_intercept,
+        })
+    }
+
     pub fn selection(&self) -> &ProbitFitted {
         &self.selection
     }

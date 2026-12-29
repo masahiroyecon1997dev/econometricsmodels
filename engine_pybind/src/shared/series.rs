@@ -20,6 +20,11 @@ pub fn float_series_owned(name: &str, values: Vec<f64>) -> PySeries {
     PySeries(Series::new(name.into(), values))
 }
 
+/// `None`をnullにして、`name`という名前の`Float64`の`Series`にする（一部の行の値が無い予測値用）。
+pub fn optional_float_series(name: &str, values: Vec<Option<f64>>) -> PySeries {
+    PySeries(Series::new(name.into(), values))
+}
+
 /// 結果が持つ残差を、`augment()`の列名と同じ名前（`residuals`）の`Series`にする。
 pub fn residuals_series(residuals: &[f64]) -> PySeries {
     float_series(RESIDUALS_COLUMN, residuals)

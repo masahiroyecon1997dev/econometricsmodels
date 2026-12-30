@@ -705,7 +705,12 @@ class REResults:
         bandwidth is `1.2 * T / q` or more, where `T` is the number of
         periods and `q` the number of slope coefficients of the
         auxiliary regression (up to twice the number of
-        regressors)."""
+        regressors).
+
+        With `cov_type="dk"` the test can reject a true null far too
+        often: on panels with few periods, and also on long ones when the
+        variance of the entity effects depends on the regressors. See
+        "Hausman test with Driscoll-Kraay" in the definitions of RE."""
         return self._raw.hausman_statistic
 
     @property

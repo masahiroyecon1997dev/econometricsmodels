@@ -96,6 +96,8 @@ print(one_way.hausman_statistic, one_way.hausman_p_value, one_way.hausman_df)
 
 The test follows `cov_type`: with the default `"classical"` it is the classical version, and with `cov_type="cluster"` the cluster-robust one. It tests the regressors that vary within entities: the three values are `None` when no coefficient can be tested. See [Definitions: RE](../methods/re.md#hausman-test).
 
+With `cov_type="dk"` the Hausman test can reject a true null far too often, and not only on short panels. Without cross-sectional dependence, prefer `"cluster"`. The reasons and simulated rejection rates are in [Hausman test with Driscoll-Kraay](../methods/re.md#hausman-test-with-driscoll-kraay).
+
 ## Fixed or random effects?
 
 Choose [FE](fe.md) when the entity effects (or the time effects in a two-way model) may be correlated with the regressors, and RE when you believe they are not, for example when units are sampled at random from a large population, or when you need the coefficient of a regressor that does not change over time. The Hausman test above compares the two on your data. If a regressor is correlated with the error itself, use [FEIV](fe_iv.md), a fixed effects estimator with instruments; this package has no random effects instrumental-variable estimator.

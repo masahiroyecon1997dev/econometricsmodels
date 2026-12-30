@@ -379,7 +379,9 @@ def _heckman_numeric_cov(res, df, *, at, target, intercept):
             ]
         )
 
-    step = 1e-6
+    # 打ち消し合って0に近くなる共分散の要素があり、刻み`1e-6`では中心差分の丸め誤差が
+    # 相対`1.5e-6`になる。`1e-5`なら全ケースで`4e-8`以内（打ち切り誤差は約`2e-9`）。
+    step = 1e-5
     jac = np.empty((len(variables), len(theta)))
     for m in range(len(theta)):
         up, down = theta.copy(), theta.copy()

@@ -3,6 +3,7 @@
 use super::*;
 use crate::nonlinear::common::{CovType, MleFitOptions};
 use crate::nonlinear::heckman::HeckmanEstimator;
+use crate::nonlinear::heckman::test_support::input_from;
 use crate::nonlinear::probit::{ProbitEstimator, ProbitInput};
 use crate::shared::group_codes::GroupCodes;
 
@@ -154,5 +155,59 @@ fn an_intercept_only_outcome_equation_has_robust_errors_but_no_wald_test() {
         .unwrap();
         assert!(est.std_errors().iter().all(|v| v.is_finite() && *v > 0.0));
         assert!(est.wald_statistic().is_nan());
+    }
+}
+
+/// 選択式だけの説明変数に大きな定数を足しても、切片以外の係数と標準誤差は変わらない。元の尺度の
+/// `V_γ`を使って2段目の分散を作ると、平均が標準偏差の`1e9`倍で標準誤差が桁違いになる。
+#[test]
+fn a_large_mean_of_a_selection_regressor_does_not_lose_precision() {
+    let d = data();
+    // `2^-20`の倍数にすると、`2^30`を足しても丸めが入らない。
+    let grid = (2.0_f64).powi(20);
+    let z1: Vec<f64> = d.z1.iter().map(|v| (v * grid).round() / grid).collect();
+    let shifted: Vec<f64> = z1.iter().map(|v| v + (2.0_f64).powi(30)).collect();
+    let fit_with = |z1: &[f64], cov_type: HeckmanCovType| {
+        let mut fit_options = options();
+        fit_options.cov_type = cov_type;
+        let input = input_from(
+            d.y.clone(),
+            &[("x1", &d.x1), ("x2", &d.x2)],
+            d.s.clone(),
+            &[("x1", &d.x1), ("z1", z1)],
+            true,
+        );
+        HeckmanEstimator::fit(input, fit_options).unwrap()
+    };
+    for cov_type in [
+        HeckmanCovType::Classical,
+        HeckmanCovType::Hc0,
+        HeckmanCovType::Hc1,
+        cluster(15),
+    ] {
+        let base = fit_with(&z1, cov_type.clone());
+        let moved = fit_with(&shifted, cov_type.clone());
+        // 並びは`[const, x1, x2, 選択式のconst, x1, z1, λ]`。切片（0・3）は平行移動で変わる。
+        let slopes = [1, 2, 4, 5, 6];
+        for i in slopes {
+            for j in slopes {
+                // 0に近い要素があるので、対角の大きさを尺度にする。
+                let scale = base.std_errors()[i] * base.std_errors()[j];
+                let (a, b) = (*moved.cov_params().get(i, j), *base.cov_params().get(i, j));
+                assert!(
+                    (a - b).abs() <= 1e-8 * scale,
+                    "{cov_type:?} cov[{i},{j}]: {a} vs {b}"
+                );
+            }
+            for (what, a, b) in [
+                ("param", moved.params()[i], base.params()[i]),
+                ("std_error", moved.std_errors()[i], base.std_errors()[i]),
+            ] {
+                assert!(
+                    (a - b).abs() <= 1e-8 * b.abs(),
+                    "{cov_type:?} {what}[{i}]: {a} vs {b}"
+                );
+            }
+        }
     }
 }

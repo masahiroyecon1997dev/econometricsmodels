@@ -9,7 +9,7 @@ use super::input::ProbitInput;
 use super::model::log_likelihood;
 use super::problem::{ProbitProblem, ProbitScoreRows};
 use crate::nonlinear::common::{
-    GoodnessOfFit, MleError, MleFitOptions, ScoreRows, cov_params_for_type,
+    ColumnScale, GoodnessOfFit, MleError, MleFitOptions, ScoreRows, cov_params_for_type,
     destandardize_cov_params, destandardize_params, goodness_of_fit, log_likelihood_null,
     ols_based_initial_params, run_solver_keeping_problem, scores_needed, standardize_columns,
     validate_fit_preconditions,
@@ -19,6 +19,22 @@ use crate::shared::inference::{InferenceColumns, inference_columns};
 use crate::shared::normal::StandardNormal;
 use faer::Mat;
 use statrs::distribution::{Continuous, ContinuousCDF, Normal};
+
+/// 標準化した設計行列の座標での推定値と共分散。元の尺度の`params`・`cov_params`は、ここから
+/// `destandardize_params`・`destandardize_cov_params`で作る。
+///
+/// Probitの共分散を使って別の量の分散を作る呼び出し側（Heckmanの2段目）は、こちらを使う。元の尺度の
+/// 切片の分散は説明変数の平均の2乗で大きくなるので、平均が標準偏差より桁違いに大きい列があると、
+/// 元の尺度の共分散との2次形式は桁落ちする。
+#[derive(Debug, Clone)]
+pub(crate) struct StandardizedEstimate {
+    /// 標準化に使った列ごとの平均・標準偏差。
+    pub(crate) scale: ColumnScale,
+    /// 係数（標準化した座標）。
+    pub(crate) params: Vec<f64>,
+    /// 係数の共分散（標準化した座標。`cov_type`のもの）。
+    pub(crate) cov_params: Mat<f64>,
+}
 
 /// [`ProbitEstimator::fit`]の本体。契約（エラー条件を含む）は`fit`のdocコメント参照。
 pub(super) fn fit_probit(
@@ -169,6 +185,11 @@ pub(super) fn fit_probit(
         bic,
         df_model,
         df_resid,
+        standardized: StandardizedEstimate {
+            scale,
+            params: output.params,
+            cov_params: cov_params_std,
+        },
     })
 }
 

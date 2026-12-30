@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import partial
 
+import _error_expectations as msgs
 import numpy as np
 import polars as pl
 import pytest
@@ -274,8 +275,13 @@ def test_new_data_columns_are_checked() -> None:
         ErrorCode.COLUMN_CONTAINS_NULL, argument="x", data_argument="new_data"
     ):
         result.predict(new_data=missing)
-    with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option="target"):
-        result.predict(target="expected_observed")
+    for method in (result.predict, result.augment):
+        with raises_error(
+            ErrorCode.OPTION_UNKNOWN_VALUE,
+            option="target",
+            allowed=msgs.ALLOWED_HECKMAN_TARGETS,
+        ):
+            method(target="expected_observed")
 
 
 @pytest.mark.parametrize("bad", [None, float("nan"), float("inf")])
@@ -344,18 +350,46 @@ def test_augment_refuses_to_overwrite_a_column() -> None:
 
 
 @pytest.mark.parametrize(
-    ("option", "value"),
+    ("options", "option", "allowed"),
     [
-        ("estimator", "twostep"),
-        ("cov_type", "opg"),
-        ("cov_type", "hac"),
+        (
+            {"estimator": "twostep"},
+            "estimator",
+            msgs.ALLOWED_HECKMAN_ESTIMATORS,
+        ),
+        (
+            {"cov_type": "opg"},
+            "cov_type",
+            msgs.ALLOWED_HECKMAN_TWO_STEP_COV_TYPES,
+        ),
+        (
+            {"cov_type": "hac"},
+            "cov_type",
+            msgs.ALLOWED_HECKMAN_TWO_STEP_COV_TYPES,
+        ),
+        (
+            {"estimator": "mle", "cov_type": "hac"},
+            "cov_type",
+            msgs.ALLOWED_COV_TYPES_NONLINEAR,
+        ),
+        ({"solver": "adam"}, "solver", msgs.ALLOWED_SOLVERS),
+        (
+            {"estimator": "mle", "solver": "adam"},
+            "solver",
+            msgs.ALLOWED_SOLVERS,
+        ),
     ],
 )
 def test_unavailable_option_values_are_rejected(
-    option: str, value: str
+    options: dict, option: str, allowed: list[str]
 ) -> None:
-    with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option=option):
-        _fit(heckman_dataset(), **{option: value})
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option=option,
+        value=options[option],
+        allowed=allowed,
+    ):
+        _fit(heckman_dataset(), **options)
 
 
 def test_opg_is_only_available_for_maximum_likelihood() -> None:
@@ -364,7 +398,7 @@ def test_opg_is_only_available_for_maximum_likelihood() -> None:
         ErrorCode.OPTION_UNKNOWN_VALUE,
         option="cov_type",
         value="opg",
-        allowed=["classical", "hc0", "hc1", "cluster"],
+        allowed=msgs.ALLOWED_HECKMAN_TWO_STEP_COV_TYPES,
     ):
         _fit(data, cov_type="opg")
     assert _fit(data, estimator="mle", cov_type="opg").cov_type == "opg"
@@ -424,9 +458,17 @@ def test_maximum_likelihood_needs_more_rows_than_parameters() -> None:
 def test_marginal_effects_arguments_are_checked() -> None:
     result = _fit(heckman_dataset())
     for method in (result.marginal_effects, result.marginal_effects_cov):
-        with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option="at"):
+        with raises_error(
+            ErrorCode.OPTION_UNKNOWN_VALUE,
+            option="at",
+            allowed=msgs.ALLOWED_MARGINAL_EFFECTS_AT,
+        ):
             method(at="bogus")
-        with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option="target"):
+        with raises_error(
+            ErrorCode.OPTION_UNKNOWN_VALUE,
+            option="target",
+            allowed=msgs.ALLOWED_HECKMAN_TARGETS,
+        ):
             method(target="bogus")
     with raises_error(ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE, value=1.0):
         result.marginal_effects(confidence_level=1.0)

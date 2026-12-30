@@ -122,6 +122,14 @@ ALLOWED_GMM_WEIGHT_TYPES = ["classical", "robust", "cluster", "hac"]
 # `OPTION_UNKNOWN_VALUE`の`allowed`（受け付ける値の一覧）。
 ALLOWED_COV_TYPES_NONLINEAR = ["classical", "opg", "hc0", "hc1", "cluster"]
 ALLOWED_SOLVERS = ["newton", "bfgs", "lbfgs"]
+# Heckman。
+ALLOWED_HECKMAN_ESTIMATORS = ["two_step", "mle"]
+ALLOWED_HECKMAN_TWO_STEP_COV_TYPES = ["classical", "hc0", "hc1", "cluster"]
+ALLOWED_HECKMAN_TARGETS = [
+    "expected_latent",
+    "expected_selected",
+    "prob_selected",
+]
 ALLOWED_MARGINAL_EFFECTS_AT = ["overall", "mean", "median"]
 # Tobitの`marginal_effects()`・`predict()`・`augment()`の`target`。
 ALLOWED_MARGINAL_EFFECTS_TARGET = [

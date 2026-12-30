@@ -14,9 +14,9 @@ use super::input::HeckmanInput;
 use super::options::{HeckmanCovType, HeckmanFitOptions};
 use super::{HeckmanEstimator, INVERSE_MILLS_RATIO_NAME};
 use crate::nonlinear::common::{
-    CovType, MleError, MleFitOptions, clamped_pdf_cdf, inverse_mills_ratio_and_gap,
-    linear_predictor, validate_mle_options, validate_outcome_not_constant,
-    validate_sufficient_observations,
+    CovType, MleError, MleFitOptions, clamped_pdf_cdf, destandardize_cov_params,
+    inverse_mills_ratio_and_gap, linear_predictor, validate_mle_options,
+    validate_outcome_not_constant, validate_sufficient_observations,
 };
 use crate::nonlinear::probit::{ProbitEstimator, ProbitInput};
 use crate::shared::error::{ClusterSetting, CommonError, MatrixKind};
@@ -111,9 +111,13 @@ pub(super) fn fit_heckman(
     .map_err(|err| err.in_stage(Stage::SelectionEquation))?;
     let converged = probit.converged();
     let n_iter = probit.n_iter();
-    let selection = probit.into_fitted();
+    let (selection, standardized) = probit.into_fitted_and_standardized();
 
-    let z_all = selection.input().x();
+    // 2段目と共分散は、選択式の説明変数を標準化した座標で計算し、選択式の共分散を最後に元の尺度へ
+    // 戻す。`η`とアウトカム式の係数・共分散はこの座標の取り方で変わらず、選択式の説明変数の平均が
+    // 標準偏差より桁違いに大きくても、選択式の共分散との2次形式が桁落ちしない
+    // （`StandardizedEstimate`のdocコメント参照）。
+    let z_std = standardized.scale.standardize(selection.input().x());
     let normal = Normal::new(0.0, 1.0).map_err(|e| CommonError::internal(e.to_string()))?;
     let SecondStep {
         outcome_param_names,
@@ -129,8 +133,8 @@ pub(super) fn fit_heckman(
         variance,
         rho_truncated,
     } = second_step(
-        z_all,
-        selection.params(),
+        &z_std,
+        &standardized.params,
         &rows,
         &outcome_values,
         x_selected,
@@ -147,14 +151,14 @@ pub(super) fn fit_heckman(
     let TwoStepCovariance {
         meat,
         outcome: outcome_cov,
-        cross,
-        selection: selection_cov,
+        cross: standardized_cross,
+        selection: standardized_selection_cov,
     } = match variant {
         None => classical_covariance(
             &design,
             &z,
             &delta,
-            selection.cov_params(),
+            &standardized.cov_params,
             variance,
             mills_coefficient,
         ),
@@ -164,7 +168,7 @@ pub(super) fn fit_heckman(
             let probit_residuals: Vec<f64> = (0..n_obs)
                 .map(|i| {
                     let q = 2.0 * *y_selection.get(i, 0) - 1.0;
-                    let u = q * linear_predictor(z_all, i, selection.params());
+                    let u = q * linear_predictor(&z_std, i, &standardized.params);
                     let (phi, big_phi) = clamped_pdf_cdf(&normal, u);
                     q * phi / big_phi
                 })
@@ -173,11 +177,11 @@ pub(super) fn fit_heckman(
                 SandwichInput {
                     design: &design,
                     rows: &rows,
-                    z: z_all,
+                    z: &z_std,
                     probit_residuals: &probit_residuals,
                     delta: &delta,
                     residuals: &residuals,
-                    selection_cov: selection.cov_params(),
+                    selection_cov: &standardized.cov_params,
                     mills_coefficient,
                     mills_column: k_constant,
                 },
@@ -185,6 +189,11 @@ pub(super) fn fit_heckman(
             )
         }
     };
+
+    // `γ`の座標を元の尺度に戻す（`γ = Jγ̃`）。
+    let jacobian = standardized.scale.param_jacobian();
+    let cross = standardized_cross * jacobian.transpose();
+    let selection_cov = destandardize_cov_params(&standardized_selection_cov, &standardized.scale);
 
     let (wald_statistic, wald_p_value) = if df_model == 0 {
         (f64::NAN, f64::NAN)
@@ -254,7 +263,7 @@ pub(super) fn fit_heckman(
 pub(super) struct SecondStep {
     /// アウトカム式の係数名（切片ありなら先頭が`"const"`）
     pub(super) outcome_param_names: Vec<String>,
-    /// 選択された行の選択式の説明変数
+    /// 選択された行の選択式の説明変数（`second_step`に渡した`z_all`の座標）
     pub(super) z: Mat<f64>,
     /// `δ = λ(λ+η)`（選択された行）
     pub(super) delta: Vec<f64>,
@@ -280,6 +289,7 @@ pub(super) struct SecondStep {
 
 /// 選択式の係数`gamma`から逆ミルズ比を作り、選択された行の`outcome`を`[X, λ]`に最小二乗する。
 /// `z_all`は選択式の説明変数（全行）、`x_selected`は選択された行の`x`の列、`rows`は選択された行。
+/// `z_all`と`gamma`は同じ座標であればよい（元の尺度でも標準化した座標でも`η`は同じ）。
 ///
 /// # Errors
 /// いずれも`stage=OUTCOME_EQUATION`。`[X, λ]`が特異または悪条件: `MleError::SingularDesignMatrix`・

@@ -30,6 +30,8 @@ from econometricsmodels import (
     ErrorCode,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
@@ -119,6 +121,8 @@ def df() -> pl.DataFrame:
             # 重複のない時間順（`cov_type="hac"`の`hac_time`）。
             "t": np.arange(N),
             "noise": rng.normal(size=N),
+            # Heckmanの選択式の誤差。
+            "u": rng.normal(size=N),
         }
     )
 
@@ -472,6 +476,80 @@ def test_the_perfect_fit_text_does_not_mention_scale(df):
     text = str(info.value)
     assert "fits the data perfectly" in text
     assert "scale" not in text.lower()
+
+
+# --- Heckman: 完全フィット ---
+#
+# `y`は選択された行にだけあるので、他の手法の`_fit`と分ける。どちらの`estimator`も、
+# アウトカム式の最小二乗（MLEではその初期値）で判定し、`stage=OUTCOME_EQUATION`が付く。
+
+HECKMAN_ESTIMATORS = ["two_step", "mle"]
+HECKMAN_COV_CASES = [
+    (estimator, cov_type)
+    for estimator in HECKMAN_ESTIMATORS
+    for cov_type in [
+        "classical",
+        "hc0",
+        "hc1",
+        "cluster",
+        *(["opg"] if estimator == "mle" else []),
+    ]
+]
+_HECKMAN_Y = 1.0 + 2.0 * pl.col("x") - 1.5 * pl.col("x2")
+
+
+def _fit_heckman(
+    df: pl.DataFrame,
+    y: pl.Expr,
+    estimator: str,
+    cov_type: str = "classical",
+    include_intercept: bool = True,
+):
+    """`y`を選択された行にだけ残して、`x`・`x2`に回帰する（選択式は`x`・`z`）。"""
+    data = df.with_columns(
+        s=0.3 + 0.5 * pl.col("x") + 0.8 * pl.col("z") + pl.col("u") > 0
+    ).with_columns(y=pl.when(pl.col("s")).then(y))
+    return Heckman(
+        data,
+        "y",
+        ["x", "x2"],
+        "s",
+        ["x", "z"],
+        options=HeckmanOptions(
+            estimator=estimator,
+            include_intercept=include_intercept,
+            **_cov_options(cov_type),
+        ),
+    ).fit()
+
+
+@pytest.mark.parametrize(("estimator", "cov_type"), HECKMAN_COV_CASES)
+def test_heckman_noise_free_outcome_is_a_perfect_fit(estimator, cov_type, df):
+    with raises_error(ErrorCode.PERFECT_FIT, stage="OUTCOME_EQUATION"):
+        _fit_heckman(df, _HECKMAN_Y, estimator, cov_type)
+
+
+@pytest.mark.parametrize("estimator", HECKMAN_ESTIMATORS)
+def test_heckman_perfect_fit_without_an_intercept(estimator, df):
+    with raises_error(ErrorCode.PERFECT_FIT, stage="OUTCOME_EQUATION"):
+        _fit_heckman(df, _HECKMAN_Y - 1.0, estimator, include_intercept=False)
+
+
+@pytest.mark.parametrize("estimator", HECKMAN_ESTIMATORS)
+def test_heckman_perfect_fit_with_a_large_mean(estimator, df):
+    with raises_error(ErrorCode.PERFECT_FIT, stage="OUTCOME_EQUATION"):
+        _fit_heckman(df, _HECKMAN_Y + 1e6, estimator)
+
+
+@pytest.mark.parametrize("estimator", HECKMAN_ESTIMATORS)
+def test_heckman_threshold_separates_a_real_error_from_rounding_noise(
+    estimator, df
+):
+    """閾値の両側: 誤差の標準偏差が`1e-6`は推定でき、`1e-9`は完全フィット。"""
+    above = _fit_heckman(df, _HECKMAN_Y + 1e-6 * pl.col("noise"), estimator)
+    assert np.isfinite(list(above.std_errors["outcome"].values())).all()
+    with raises_error(ErrorCode.PERFECT_FIT, stage="OUTCOME_EQUATION"):
+        _fit_heckman(df, _HECKMAN_Y + 1e-9 * pl.col("noise"), estimator)
 
 
 # ── 定数の被説明変数 ────────────────────────────────────────────────────
@@ -908,3 +986,30 @@ def test_multinomial_constant_outcome_is_a_validation_error(
         MultinomialLogit(
             df.with_columns(y=pl.lit(3)), "y", ["x", "x2"], options=options
         ).fit()
+
+
+# --- Heckman: 定数の被説明変数 ---
+
+
+@pytest.mark.parametrize("estimator", HECKMAN_ESTIMATORS)
+def test_heckman_an_outcome_that_differs_by_one_ulp_is_constant(estimator, df):
+    one_ulp = pl.when(pl.int_range(pl.len()) % 2 == 0).then(1.0)
+    with raises_error(
+        ErrorCode.OUTCOME_CONSTANT, column="y", stage="OUTCOME_EQUATION"
+    ):
+        _fit_heckman(df, one_ulp.otherwise(1.0 + 2**-52), estimator)
+
+
+def test_heckman_constant_outcome_without_an_intercept_is_estimated(df):
+    """two-stepは切片が無ければ定数の`y`も推定する（最尤推定は`rho`が境界に向かいうるので
+    対象外）。"""
+    result = _fit_heckman(df, pl.lit(2.0), "two_step", include_intercept=False)
+    assert np.isfinite(list(result.std_errors["outcome"].values())).all()
+
+
+@pytest.mark.parametrize("estimator", HECKMAN_ESTIMATORS)
+def test_heckman_a_small_but_real_variation_is_not_a_constant_outcome(
+    estimator, df
+):
+    result = _fit_heckman(df, 3.0 + 1e-6 * pl.col("noise"), estimator)
+    assert np.isfinite(list(result.std_errors["outcome"].values())).all()

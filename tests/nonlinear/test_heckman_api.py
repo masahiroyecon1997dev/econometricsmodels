@@ -33,6 +33,7 @@ TARGETS = ["expected_latent", "expected_selected", "prob_selected"]
 RTOL = TOLERANCES["heckman_api"]["rtol_identity"]
 RTOL_CLOSED_FORM = TOLERANCES["heckman_api"]["rtol_predict_closed_form"]
 MIN_REL_CLUSTER = TOLERANCES["heckman_api"]["min_rel_cluster"]
+RTOL_MEAN_SHIFT = TOLERANCES["heckman_api"]["rtol_mean_shift"]
 
 
 @pytest.fixture(scope="module")
@@ -571,6 +572,19 @@ def test_mle_predictions_follow_the_definition(
         )
 
 
+@pytest.mark.parametrize("target", TARGETS)
+def test_mle_augment_appends_the_prediction_column(data, mle, target):
+    augmented = mle.augment(target=target)
+    assert augmented.columns == [*data.columns, f"predicted_{target}"]
+    assert augmented[f"predicted_{target}"].equals(mle.predict(target=target))
+    head = data.head(5)
+    appended = mle.augment(new_data=head, target=target)
+    assert appended.drop(f"predicted_{target}").equals(head)
+    assert appended[f"predicted_{target}"].equals(
+        mle.predict(new_data=head, target=target)
+    )
+
+
 def test_an_unconverged_mle_can_be_accepted(data):
     res = _fit(
         data, estimator="mle", max_iter=1, raise_on_non_convergence=False
@@ -631,3 +645,71 @@ def test_a_likelihood_with_two_maxima_returns_the_one_near_the_two_step():
     assert 0.98 < res.rho < 0.99
     # 内点の極大の対数尤度は約-74.80（`rho = 1`の側は約-73.05）。
     assert -74.81 < res.log_likelihood < -74.80
+
+
+# ── 説明変数の平行移動 ────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("estimator", "cov_type"),
+    [("two_step", c) for c in ["classical", "hc0", "hc1", "cluster"]]
+    + [("mle", c) for c in ["classical", "opg", "hc0", "hc1", "cluster"]],
+)
+def test_a_large_mean_of_a_selection_regressor_keeps_the_slopes(
+    data, estimator, cov_type
+):
+    """選択式だけの説明変数の平均が標準偏差の約`1e9`倍でも、切片以外の係数・標準誤差・
+    分散共分散行列と、`rho`・`sigma`・検定統計量は、平行移動する前と同じになる。"""
+    # `2^-20`の倍数にすると、`2^30`を足しても丸めが入らない。
+    grid = 2.0**20
+    base = data.with_columns(
+        (pl.col("z1") * grid).round() / grid,
+        g=pl.int_range(pl.len()) % 15,
+    )
+    moved = base.with_columns(pl.col("z1") + 2.0**30)
+    options = {"estimator": estimator, "cov_type": cov_type}
+    if cov_type == "cluster":
+        options["cluster"] = "g"
+    expected, actual = _fit(base, **options), _fit(moved, **options)
+    for quantity in ("params", "std_errors"):
+        for equation, names in expected.param_names.items():
+            for name in names:
+                if name == "const":
+                    continue
+                assert_close(
+                    getattr(actual, quantity)[equation][name],
+                    getattr(expected, quantity)[equation][name],
+                    f"{quantity}/{equation}/{name}",
+                    rtol=RTOL_MEAN_SHIFT,
+                    atol=0.0,
+                )
+    keys = [
+        (equation, name)
+        for equation, names in expected.param_names.items()
+        for name in names
+        if name != "const"
+    ]
+    for a, i in keys:
+        for b, j in keys:
+            # 0に近い要素があるので、対角の大きさを尺度にする。
+            scale = expected.std_errors[a][i] * expected.std_errors[b][j]
+            assert_close(
+                actual.cov_params[a][i][b][j],
+                expected.cov_params[a][i][b][j],
+                f"cov_params/{a}/{i}/{b}/{j}",
+                rtol=0.0,
+                atol=RTOL_MEAN_SHIFT * scale,
+            )
+    for quantity in (
+        "rho",
+        "sigma",
+        "wald_statistic",
+        "selection_bias_statistic",
+    ):
+        assert_close(
+            getattr(actual, quantity),
+            getattr(expected, quantity),
+            quantity,
+            rtol=RTOL_MEAN_SHIFT,
+            atol=0.0,
+        )

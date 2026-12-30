@@ -443,7 +443,8 @@ impl Optimum {
 /// あるので、内点の極大に着かなければ、同じ初期値から正定値にしたステップ
 /// （[`run_solver_keeping_problem_avoiding_saddles`]）でやり直す。生のステップで解ける標本の
 /// 結果は変わらない。やり直しが内点の極大でなければ最初の結果を返す（最初の結果が鞍点のときは、
-/// 境界解などのやり直しの結果の方が状況を表すのでそちらを返す）。
+/// 境界解などのやり直しの結果の方が状況を表すのでそちらを返す）。やり直しがエラーで終わったときは、
+/// 最初の結果を返す。
 fn optimize_likelihood(
     problem: &HeckmanProblem,
     initial_params: Vec<f64>,
@@ -481,10 +482,19 @@ fn optimize_likelihood(
         false,
     )
     .map(|(output, _)| Optimum::new(output, alpha_index));
-    match (retry, first) {
-        (Ok(retry), _) if retry.is_interior_maximum() => Ok(retry),
-        (retry, Ok(first)) if first.is_saddle() => retry,
-        (_, first) => first,
+    select_run(first, retry)
+}
+
+/// 最初の結果`first`とやり直しの結果`retry`のどちらを返すか（[`optimize_likelihood`]）。
+/// やり直しがエラーで終わったときは、最初の結果（停止点があるならその点）を返す。
+fn select_run(
+    first: Result<Optimum, MleError>,
+    retry: Result<Optimum, MleError>,
+) -> Result<Optimum, MleError> {
+    match (first, retry) {
+        (_, Ok(retry)) if retry.is_interior_maximum() => Ok(retry),
+        (Ok(first), Ok(retry)) if first.is_saddle() => Ok(retry),
+        (first, _) => first,
     }
 }
 

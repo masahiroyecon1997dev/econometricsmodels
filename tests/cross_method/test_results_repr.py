@@ -217,8 +217,9 @@ def test_every_results_class_is_covered_here():
 WITH_LABEL_COLUMN = {"MultinomialLogitResults", "HeckmanResults"}
 
 
-def test_heckman_repr_has_an_equation_column(panel_df):
-    result = _heckman(panel_df)
+@pytest.mark.parametrize("estimator", ["two_step", "mle"])
+def test_heckman_repr_has_an_equation_column(estimator, panel_df):
+    result = _heckman(panel_df, estimator=estimator)
     lines = repr(result).splitlines()
 
     assert lines[0] == (
@@ -341,6 +342,11 @@ COV_TYPE_CASES = {
         "cluster",
     ),
     "heckman-hc0": (_heckman, {"cov_type": "HC0"}, "hc0"),
+    "heckman-mle-opg": (
+        _heckman,
+        {"estimator": "mle", "cov_type": "OPG"},
+        "opg",
+    ),
     "multinomial_logit-hc1": (_multinomial_logit, {"cov_type": "HC1"}, "hc1"),
     "ordered_logit-opg": (_ordered_logit, {"cov_type": "OPG"}, "opg"),
     "ordered_probit-hc0": (_ordered_probit, {"cov_type": "HC0"}, "hc0"),

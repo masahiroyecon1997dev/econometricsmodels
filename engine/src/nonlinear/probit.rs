@@ -94,6 +94,7 @@ mod problem;
 #[cfg(test)]
 mod test_support;
 
+use fit::StandardizedEstimate;
 pub use fitted::ProbitFitted;
 pub use input::ProbitInput;
 pub use problem::ProbitProblem;
@@ -161,6 +162,8 @@ pub struct ProbitEstimator {
     df_model: usize,
     /// 残差自由度 `n-k`
     df_resid: i64,
+    /// 最適化した座標（標準化した設計行列）での推定値と共分散。
+    standardized: StandardizedEstimate,
 }
 
 impl ProbitEstimator {
@@ -385,5 +388,10 @@ impl ProbitEstimator {
     /// （標準誤差や適合度統計量。結果側に値のコピーがある）を持たずに済む。
     pub fn into_fitted(self) -> ProbitFitted {
         self.fitted
+    }
+
+    /// [`Self::into_fitted`]の状態と、標準化した座標の推定値・共分散を取り出す。
+    pub(crate) fn into_fitted_and_standardized(self) -> (ProbitFitted, StandardizedEstimate) {
+        (self.fitted, self.standardized)
     }
 }

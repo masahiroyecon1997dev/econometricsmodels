@@ -20,6 +20,8 @@ from econometricsmodels import (
     WLS,
     ErrorCode,
     FEIVOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     MultinomialLogit,
@@ -559,3 +561,72 @@ class TestOrderedDesign:
             ErrorCode.DESIGN_MATRIX_SINGULAR, columns=["x1", "x2", "combo"]
         ):
             fit(["x3", "x1", "x2", "combo"])
+
+
+@pytest.mark.parametrize("estimator", ["two_step", "mle"])
+class TestHeckmanDesign:
+    """Heckmanは方程式ごとに設計行列を持つので、共線な列と`stage`（どちらの式か）を報告する。
+    調べる順は選択式 → アウトカム式。"""
+
+    @pytest.fixture
+    def fit(self, df, estimator):
+        data = df.with_columns(
+            s=pl.col("y01") == 1,
+            # 選択された行でだけ`x1`と同じ列。
+            x1_on_selected=pl.when(pl.col("y01") == 1)
+            .then(pl.col("x1"))
+            .otherwise(pl.col("x2")),
+        ).with_columns(y=pl.when(pl.col("s")).then(pl.col("y")))
+        return lambda x, x_select: Heckman(
+            data,
+            "y",
+            x,
+            "s",
+            x_select,
+            options=HeckmanOptions(estimator=estimator),
+        ).fit()
+
+    @pytest.mark.parametrize(
+        ("columns", "reported"),
+        [
+            (["x1", "x1_copy"], ["x1", "x1_copy"]),
+            (["x1", "const_col"], ["const", "const_col"]),
+            (["x1", "zeros"], ["zeros"]),
+            (["d1", "d2"], ["const", "d1", "d2"]),
+            (["x1", "x2", "combo"], ["x1", "x2", "combo"]),
+            (["x1", "x1_shift"], ["const", "x1", "x1_shift"]),
+        ],
+        ids=["duplicate", "constant", "zero", "dummy_trap", "combo", "shift"],
+    )
+    @pytest.mark.parametrize(
+        "stage", ["OUTCOME_EQUATION", "SELECTION_EQUATION"]
+    )
+    def test_collinear_columns_of_either_equation(
+        self, fit, stage, columns, reported
+    ):
+        # 除外制約（`x_select`に`x`に無い列がある）を保つ。
+        x, x_select = (
+            (columns, ["z1"])
+            if stage == "OUTCOME_EQUATION"
+            else (["x3"], columns)
+        )
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR, columns=reported, stage=stage
+        ):
+            fit(x, x_select)
+
+    def test_columns_collinear_only_on_the_selected_rows(self, fit):
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            columns=["x1", "x1_on_selected"],
+            stage="OUTCOME_EQUATION",
+        ):
+            fit(["x1", "x1_on_selected"], ["z1"])
+
+    def test_the_selection_equation_is_reported_first(self, fit):
+        with raises_error(
+            ErrorCode.DESIGN_MATRIX_SINGULAR,
+            columns=["z1", "z1_copy"],
+            stage="SELECTION_EQUATION",
+        ):
+            fit(["x1", "x1_copy"], ["z1", "z1_copy"])

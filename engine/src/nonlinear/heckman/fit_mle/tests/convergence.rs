@@ -1,5 +1,6 @@
+use super::super::{Optimum, select_run};
 use super::{data, fit, options};
-use crate::nonlinear::common::{MleError, MleFitOptions, SolverType};
+use crate::nonlinear::common::{MleError, MleFitOptions, SolverOutput, SolverType};
 use crate::nonlinear::heckman::HeckmanEstimator;
 use crate::nonlinear::heckman::test_support::{
     generate, input, input_from, options as two_step_options,
@@ -167,4 +168,78 @@ fn a_fit_that_the_raw_step_does_not_finish_is_retried_with_positive_definite_ste
             "params[{i}]: {a} vs {b}"
         );
     }
+}
+
+/// `n_iter`で区別できる停止点。
+fn stopped_at(n_iter: usize, converged: bool, positive_definite: bool) -> Optimum {
+    Optimum {
+        output: SolverOutput {
+            params: vec![0.0],
+            hessian: vec![vec![-1.0]],
+            converged,
+            n_iter,
+        },
+        positive_definite,
+        at_bound: false,
+    }
+}
+
+fn selected_n_iter(
+    first: Result<Optimum, MleError>,
+    retry: Result<Optimum, MleError>,
+) -> Result<usize, MleError> {
+    select_run(first, retry).map(|optimum| optimum.output.n_iter)
+}
+
+/// やり直しがエラーで終わったときは、最初の停止点（鞍点でも）を返す。エラーを返すと、
+/// `raise_on_non_convergence=false`でも結果が得られなくなる。
+#[test]
+fn a_failed_retry_keeps_the_result_of_the_first_run() {
+    let saddle = || Ok(stopped_at(1, true, false));
+    let unfinished = || Ok(stopped_at(1, false, true));
+    let failed = || Err(MleError::SingularHessian);
+    assert_eq!(selected_n_iter(saddle(), failed()), Ok(1));
+    assert_eq!(selected_n_iter(unfinished(), failed()), Ok(1));
+    assert_eq!(
+        selected_n_iter(Err(MleError::SingularOpgMatrix), failed()),
+        Err(MleError::SingularOpgMatrix)
+    );
+}
+
+#[test]
+fn the_retry_is_used_when_it_describes_the_likelihood_better() {
+    let saddle = || Ok(stopped_at(1, true, false));
+    let unfinished = || Ok(stopped_at(1, false, true));
+    let maximum = || Ok(stopped_at(2, true, true));
+    let elsewhere = || Ok(stopped_at(2, false, true));
+    // 内点の極大に着いたやり直しは、最初の結果によらず使う。
+    assert_eq!(selected_n_iter(saddle(), maximum()), Ok(2));
+    assert_eq!(selected_n_iter(unfinished(), maximum()), Ok(2));
+    assert_eq!(
+        selected_n_iter(Err(MleError::SingularHessian), maximum()),
+        Ok(2)
+    );
+    // 極大でないやり直しは、最初が鞍点のときだけ使う。
+    assert_eq!(selected_n_iter(saddle(), elsewhere()), Ok(2));
+    assert_eq!(selected_n_iter(unfinished(), elsewhere()), Ok(1));
+    assert_eq!(
+        selected_n_iter(Err(MleError::SingularHessian), elsewhere()),
+        Err(MleError::SingularHessian)
+    );
+}
+
+/// `rho`が境界に達した停止点は、勾配の判定を通っても内点の極大でも鞍点でもない。
+#[test]
+fn a_stop_at_the_bound_is_neither_a_maximum_nor_a_saddle() {
+    let at_bound = |n_iter, positive_definite| {
+        let mut optimum = stopped_at(n_iter, true, positive_definite);
+        optimum.at_bound = true;
+        Ok(optimum)
+    };
+    let unfinished = || Ok(stopped_at(1, false, true));
+    let elsewhere = || Ok(stopped_at(2, false, true));
+    // 境界のやり直しは、正定値でも最初の結果より優先しない。
+    assert_eq!(selected_n_iter(unfinished(), at_bound(2, true)), Ok(1));
+    // 最初が境界なら鞍点扱いせず、極大でないやり直しに置き換えない。
+    assert_eq!(selected_n_iter(at_bound(1, false), elsewhere()), Ok(1));
 }

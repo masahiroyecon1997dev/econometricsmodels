@@ -40,6 +40,7 @@
 - **`hc1`・`cluster`の小標本補正は、行列全体に1つの係数（`n`は全行数、`k`は両方の式の全パラメータ数）を掛ける。選択式のブロックが単独のProbitの`hc1`と違っても直さない**: 1つの推定系として多項ロジット等と揃える設計で、`hc0`は一致する。回帰ガード: `heckman/fit/tests/cov_type.rs`の`selection_block_relates_to_a_standalone_probit`。
 - **限界効果などで`γ̂`の共分散が要るときは、`HeckmanFitted`の`cov_params`の`γ`のブロックを使う。`selection().cov_params()`や`ProbitFitted::marginal_effects`を使わない**: `selection`が持つのは`cov_type`に依らない観測情報行列の逆行列。回帰ガード: `heckman/fitted/tests/marginal_effects.rs`の`prob_selected_effects_match_a_standalone_probit_with_the_same_cov_type`。
 - **1段目のProbitと2段目の最小二乗のエラーは、`MleError::in_stage`で`SELECTION_EQUATION`・`OUTCOME_EQUATION`を付ける**: 付けないと、どちらの式の列・観測数の問題か分からない。回帰ガード: `heckman/fit/tests/validation.rs`。
+- **2段目と共分散の`Z`・`γ̂`・`V_γ`は、標準化した座標（`ProbitEstimator::into_fitted_and_standardized`）を使う。元の尺度の`selection.cov_params()`で2次形式を作らない**: 平均の大きい列があると桁落ちして、標準誤差がエラーなしで桁違いになる。回帰ガード: `heckman/fit/tests/cov_type.rs`の`a_large_mean_of_a_selection_regressor_does_not_lose_precision`。詳細: `docs/spec/heckman-spec.md`3章。
 
 ## Heckman（最尤推定）
 

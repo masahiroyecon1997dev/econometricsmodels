@@ -234,10 +234,13 @@ NONLINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # rtol_predict_closed_form: `predict()`を、公開している係数から`scipy.stats.norm`で
     #   組んだ値と比べる。実測の最大相対差は8.4e-15で、基本方針の1e-8を使う。
     # min_rel_cluster: クラスター列を変えたときの、アウトカム式の標準誤差の相対差の下限。
+    # rtol_mean_shift: 選択式の説明変数に`2^30`を足したときの、切片以外の係数と標準誤差の差。
+    #   実測の最大相対差はtwo-stepが`9e-16`、最尤推定が`5e-14`で、下限の`1e-12`を置く。
     "heckman_api": {
         "rtol_identity": 1e-12,
         "rtol_predict_closed_form": 1e-8,
         "min_rel_cluster": 1e-3,
+        "rtol_mean_shift": 1e-12,
     },
     # Heckman の主リファレンス R `sampleSelection`（`_reference.py`）。`sampleSelection`の
     # 最尤推定（rtol_mle）は基本方針の`1e-8`（実測の最大: 係数`3e-12`・分散共分散行列`2.4e-11`）。

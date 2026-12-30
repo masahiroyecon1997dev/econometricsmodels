@@ -1,4 +1,6 @@
 //! 自前のNewton法（`FaerNewton`）。Levenberg-Marquardt型の正則化と、収束点近傍の停滞収束判定を持つ。
+//! 尤度が大域凹でない手法向けに、コストHessianが正定値でない点では正定値にしたステップだけを使う
+//! 指定もある（[`IndefiniteStep::Regularized`]）。
 //!
 //! テストは`newton/tests.rs`と`newton/tests/`にテーマ別で置く。
 
@@ -227,8 +229,11 @@ where
                 // コスト比較ではraw Newtonステップの良否を判定できなかった
                 // （`NoProgress`: LMラダーがコストを減少させるステップを1つも
                 // 見つけられなかった。`BelowCostResolution`: 予測減少量がコストの
-                // 評価値の分解能以下で、比較自体を省いた）。どちらも`λ=0`の
-                // Hessianは可逆なので、真に特異な問題（`SingularHessian`）ではない。
+                // 評価値の分解能以下で、比較自体を省いた）。どちらも`SingularHessian`
+                // にはしない（[`IndefiniteStep::Raw`]では`λ=0`のHessianが可逆と分かっている。
+                // [`IndefiniteStep::Regularized`]の正定値でない点では可逆性を調べない）。
+                // 生のステップを候補にできない点では`raw_candidate`が現在点で、停滞判定が
+                // 成り立たなければ同じ点のまま反復を続けて`NonConvergence`になる。
                 // 代わりに勾配で判定し、次の3条件がそろったとき「最適点に到達し
                 // これ以上進めない」とみなして収束を通知する（`terminate`の
                 // フォールバック）:
@@ -280,6 +285,28 @@ where
         }
         TerminationStatus::NotTerminated
     }
+}
+
+/// [`regularized_newton_step`]の結果（どのステップを、どう選んだか）。
+enum RegularizedStep {
+    /// コストを狭義に減少させる有限のステップが見つかった。中身は更新後のパラメータ
+    /// `θ - Δθ`と、その点のコスト。
+    Accepted(Vec<f64>, f64),
+    /// `MAX_LM_ATTEMPTS`回試してもコストを減少させるステップが無かったが、`SingularHessian`には
+    /// しない（[`IndefiniteStep::Raw`]では`λ=0`のHessianが可逆で真に特異ではない場合。
+    /// [`IndefiniteStep::Regularized`]の正定値でない点では可逆性を問わない）。中身は`λ=0`の生の
+    /// Newtonステップを適用した候補パラメータ`θ - H⁻¹g`（最適点近傍なら差は丸め誤差
+    /// オーダー）。`FaerNewton::next_iter`がこの候補で停滞条件を判定し、収束と判断した
+    /// 場合は候補を適用せず現在点`θ`にとどまる。
+    ///
+    /// 生のステップを候補にできないとき（候補が実行可能領域の外、または
+    /// [`IndefiniteStep::Regularized`]で`H`が正定値でない）は、中身は現在点`θ`そのもの。
+    NoProgress(Vec<f64>),
+    /// Hessianが正定値で、raw Newtonステップの予測コスト減少量`½gᵀH⁻¹g`がコストの
+    /// 評価値の分解能（[`NEWTON_COST_RESOLUTION_FACTOR`]`·ε·|cost|`）以下のため、
+    /// コスト比較とLMラダーを省いた。中身は`NoProgress`と同じくraw Newtonステップを適用した
+    /// 候補`θ - H⁻¹g`で、`FaerNewton::next_iter`も`NoProgress`と同じ勾配ベースの判定で扱う。
+    BelowCostResolution(Vec<f64>),
 }
 
 /// `Δθ = (H+λI)⁻¹g`（`λ=0`なら生のNewtonステップと同じ）で候補パラメータを求め、
@@ -347,23 +374,12 @@ where
 /// - `λ=0`で`newton_step`が特異だった場合 → `SingularHessian`（完全な多重共線性等、
 ///   `run_solver_newton_returns_singular_hessian_error`のケース。既存のエラー型・意味を
 ///   変えない）。
-enum RegularizedStep {
-    /// コストを狭義に減少させる有限のステップが見つかった。中身は更新後のパラメータ
-    /// `θ - Δθ`と、その点のコスト。
-    Accepted(Vec<f64>, f64),
-    /// `MAX_LM_ATTEMPTS`回試してもコストを減少させるステップが無かったが、`λ=0`の
-    /// Hessianは可逆だった（＝真に特異ではない）。中身は`λ=0`の生の
-    /// Newtonステップを適用した候補パラメータ`θ - H⁻¹g`（最適点近傍なら差は丸め誤差
-    /// オーダー）。`FaerNewton::next_iter`がこの候補で停滞条件を判定し、収束と判断した
-    /// 場合は候補を適用せず現在点`θ`にとどまる。
-    NoProgress(Vec<f64>),
-    /// Hessianが正定値で、raw Newtonステップの予測コスト減少量`½gᵀH⁻¹g`がコストの
-    /// 評価値の分解能（[`NEWTON_COST_RESOLUTION_FACTOR`]`·ε·|cost|`）以下のため、
-    /// コスト比較とLMラダーを省いた。中身は`NoProgress`と同じくraw Newtonステップを適用した
-    /// 候補`θ - H⁻¹g`で、`FaerNewton::next_iter`も`NoProgress`と同じ勾配ベースの判定で扱う。
-    BelowCostResolution(Vec<f64>),
-}
-
+///
+/// **コストHessianが正定値でない点のステップ**（`indefinite_step`）: [`IndefiniteStep::Raw`]は上の
+/// とおり。[`IndefiniteStep::Regularized`]は、`H`が正定値でない点では、`H+λI`が正定値になる`λ`の
+/// ステップだけを候補にする（生のステップは候補にせず、上の「予測減少量がコストの分解能以下」の
+/// 近道も使わない）。全段失敗したときは、`SingularHessian`にせず現在点を`NoProgress`で返す。
+/// 正定値の点では`Raw`と同じ計算になる。
 ///
 /// **実行可能領域**（`region`）: コスト比較を省く2つの経路は、raw Newtonステップの候補が領域の外なら
 /// 採らない。`BelowCostResolution`の近道は使わずLMラダーに回し（ラダーは領域の外の候補を

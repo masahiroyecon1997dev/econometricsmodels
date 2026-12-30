@@ -46,7 +46,9 @@ use crate::shared::linear_algebra::ensure_well_conditioned_symmetric_matrix;
 /// `fit()`冒頭のバリデーション（`validate_cluster_count_covers_slopes`、`CommonError::
 /// InsufficientClustersForInference`）で弾かれる**。クラスターロバスト
 /// 共分散`Ŝ = Σ_g S_g S_g'`はクラスター寄与スコアの総和がゼロ（正規方程式`X'e = 0`）に
-/// なるため`rank(Ŝ) ≤ g - 1`であり、傾き係数の数`q ≥ g`なら`Σ`が構造的に特異になる。
+/// なるため`rank(Ŝ) ≤ g - 1`であり、傾き係数の数`q ≥ g`なら`Σ`が構造的に特異になる
+/// （スコアの総和が0にならない推定量は`q == g`で特異とは限らないが、同じ条件で弾く。
+/// `docs/spec/inference-conventions.md`7章）。
 /// `g`・`q`は入力だけから判定できるため、行列計算を待たず事前検証する方針にした。
 ///
 /// この関数の`ensure_well_conditioned_symmetric_matrix`（`crate::shared::linear_algebra`、

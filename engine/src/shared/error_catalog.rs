@@ -2056,7 +2056,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"{setting}="cluster" needs more clusters than slope coefficients: with {n_clusters} clusters for {n_slopes} slope coefficient(s), the cluster covariance of the slopes is singular. At least {min_clusters} clusters are needed."#,
+        message: r#"{setting}="cluster" needs more clusters than slope coefficients: with {n_clusters} clusters for {n_slopes} slope coefficient(s), the cluster covariance of the slopes can be singular. At least {min_clusters} clusters are needed."#,
         hint: Some(
             r#"Use a cluster column with more distinct values, remove regressors, or set a different {setting}."#,
         ),
@@ -3246,7 +3246,7 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"cov_type="dk" needs more time periods than slope coefficients: with {n_periods} periods for {n_coefficients} slope coefficient(s), the Driscoll-Kraay covariance is singular. At least {min_periods} periods are needed."#,
+        message: r#"cov_type="dk" needs more time periods than slope coefficients: with {n_periods} periods for {n_coefficients} slope coefficient(s), the Driscoll-Kraay covariance of the slopes can be singular. At least {min_periods} periods are needed."#,
         hint: Some(
             r#"Use a dk_time column with more distinct periods, remove regressors, or set a different cov_type."#,
         ),
@@ -3389,8 +3389,9 @@ mod tests {
         ),
     ];
 
-    /// 文面の長さの上限（未置換のテンプレート長）。スタイルガイドの「300文字程度」より余裕を持たせてある。
-    const MAX_TEXT_LEN: usize = 320;
+    /// `message`と`hint`の固定の文（`{name}`を除く）の長さの上限。値の長さはテンプレートだけ
+    /// では決まらないので数えない。
+    const MAX_TEXT_LEN: usize = 300;
 
     fn placeholders(t: &str) -> Vec<&str> {
         let mut out = Vec::new();
@@ -3675,7 +3676,13 @@ mod tests {
                     "{code}: {counted} params exceed the limit of {MAX_PARAMS}"
                 ));
             }
-            let len = spec.message.len() + spec.hint.map_or(0, str::len);
+            let len: usize = std::iter::once(spec.message)
+                .chain(spec.hint)
+                .map(|t| {
+                    let in_braces: usize = placeholders(t).iter().map(|ph| ph.len() + 2).sum();
+                    t.len() - in_braces
+                })
+                .sum();
             if len > MAX_TEXT_LEN {
                 problems.push(format!("{code}: text is {len} characters"));
             }

@@ -60,7 +60,9 @@ pub(crate) fn validate_cluster_groups(
 /// クラスターロバスト共分散`Ŝ = Σ_g S_g S_g'`は、クラスター寄与スコアの総和がゼロ
 /// （OLS/WLS/2SLSの正規方程式`X'e = 0`、MLE（Logit/Probit/Tobit）の一次条件
 /// `Σ_i s_i = 0`）になるため`rank(Ŝ) ≤ g - 1`。全体検定が使う`q×q`部分行列
-/// （`q = k - k_constant`）は`g <= q`だと構造的に特異になる。`g`（クラスター列の
+/// （`q = k - k_constant`）は`g <= q`だと構造的に特異になる。スコアの総和が0にならない
+/// 推定量（`κ ≠ 1`のk-class、過剰識別のCUE、未収束の最尤推定）は上限が`g`で、`g == q`では
+/// 特異とは限らないが、同じ条件で弾く（`docs/spec/inference-conventions.md`7章）。`g`（クラスター列の
 /// ユニーク数）も`q`（説明変数の列数）も入力だけから判定できるため、行列計算を
 /// 待たず`fit()`冒頭のバリデーションで弾く（`g < 2`の
 /// `InsufficientClusters`と同じカテゴリの閾値違い）。

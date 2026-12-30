@@ -215,7 +215,8 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
 - **`cov_type="cluster"`はクラスター数`G`が構造方程式の傾き係数の数`q`（`k - k_constant`）
   より多くなければならない**（`G <= q`は`CommonError::InsufficientClustersForInference`＝
   `ValidationError`。`rank(Ŝ) ≤ G-1`のためロバストWald/F（χ²）検定の`q×q`
-  部分行列が構造的に特異。`fit()`冒頭で構造方程式の`q`を使って弾く。判定は
+  部分行列が構造的に特異。`κ ≠ 1`のk-classと過剰識別のCUEはスコアの総和が0にならず上限が`G`で、
+  `G == q`では特異とは限らないが、同じ条件で弾く。`fit()`冒頭で構造方程式の`q`を使って弾く。判定は
   `engine::iv::common::validate_iv_fit_inputs`（内部の`validate_structural_cluster_count`）に集約し、`TwoSlsEstimator::fit`/
   `GmmEstimator::fit`冒頭と`engine_pybind`の`fit`（`compute_first_stage`より前）が共有する。
   第二段階は行列版の点推定で、共分散の検証は走らない（第一段階の`OlsEstimator::fit`は第一段階の

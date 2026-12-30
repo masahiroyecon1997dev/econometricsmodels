@@ -265,6 +265,8 @@ pub enum PanelError {
     /// `{h_1, …, h_T}`の張る空間に収まり、正規方程式`Σ_t h_t = X'e = 0`により
     /// `rank(S) ≤ t_periods - 1`。`t_periods <= q`だと検定の`q×q`部分行列が構造的に
     /// 特異になる（`CommonError::InsufficientClustersForInference`の`g <= q`と同じ構造）。
+    /// 過剰識別のFE-GMM（CUE）は`Σ_t h_t`が0にならず上限が`t_periods`で、`t_periods == q`では
+    /// 特異とは限らないが、同じ条件で弾く。
     /// 数値的な特異性判定（`ensure_well_conditioned_symmetric_matrix`）任せにすると、
     /// 理論上0の固有値に乗る丸め誤差が閾値を超えた場合に巨大な無意味な統計量を
     /// 黙って返しうるため、入力だけから判定できるこの条件を行列計算の前に弾く。
@@ -917,7 +919,7 @@ mod tests {
             (
                 PanelError::InsufficientDkPeriodsForInference { t_periods: 3, q: 3 },
                 ErrorCode::DkPeriodsNotAboveCoefficients,
-                "cov_type=\"dk\" needs more time periods than slope coefficients: with 3 periods for 3 slope coefficient(s), the Driscoll-Kraay covariance is singular. At least 4 periods are needed.",
+                "cov_type=\"dk\" needs more time periods than slope coefficients: with 3 periods for 3 slope coefficient(s), the Driscoll-Kraay covariance of the slopes can be singular. At least 4 periods are needed.",
             ),
             (
                 PanelError::AmemiyaRequiresWithinVariation {

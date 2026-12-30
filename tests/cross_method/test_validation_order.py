@@ -783,8 +783,15 @@ FAULTS = {
         Fault(
             "empty_x",
             (4, 1),
-            code=ErrorCode.ROLE_EMPTY,
-            params=lambda m: {"argument": _arg_role(m)},
+            # REは説明変数の無いモデルの指定を案内する専用の`code`。
+            code=lambda m: (
+                ErrorCode.NULL_MODEL_REQUIRED
+                if m.name == "re"
+                else ErrorCode.ROLE_EMPTY
+            ),
+            params=lambda m: (
+                {} if m.name == "re" else {"argument": _arg_role(m)}
+            ),
         ),
         Fault(
             "empty_x_select",
@@ -1763,9 +1770,14 @@ def test_confidence_level_is_reported_before_the_observation_count(df, method):
     """行数が足りない入力でも、範囲外の`confidence_level`が先に報告される。
 
     故障は入力の行を変えられないので、組合せには入れず、ここで別に確かめる。
-    先頭の2行は同じ個体の2行で、どの手法も観測数（FE/RE/FEIVは自由度）が足りない。
+    先頭の2行は同じ個体の2行で、どの手法も観測数（FE/FEIVは自由度）が足りない。REは個体が
+    1つだと水準数の不足を先に報告するので、2個体×2行で自由度を足りなくする。
     """
     small = df.head(2)
+    if method.name == "re":
+        small = pl.concat(
+            [df.filter(pl.col("entity") == e).head(2) for e in (0, 1)]
+        )
     args = dict(method.base_args)
     opts = dict(method.base_opts)
     # 前提: 行数が足りない入力は、それだけで観測数・自由度の不足になる。

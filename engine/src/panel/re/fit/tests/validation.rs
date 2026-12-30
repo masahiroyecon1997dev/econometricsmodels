@@ -267,7 +267,7 @@ fn two_way_between_and_fe_degrees_of_freedom_boundaries() {
     let two_periods: Vec<usize> = (0..24).filter(|r| r % 4 < 2).collect();
     assert!(matches!(
         fit(&two_periods, &["x1"]),
-        Err(PanelError::BetweenRegressionFailed {
+        Err(PanelError::EffectGroupsNotAboveCoefficients {
             means: BetweenMeans::Time,
             ..
         })
@@ -278,7 +278,7 @@ fn two_way_between_and_fe_degrees_of_freedom_boundaries() {
     let err = fit(&two_entities, &["x1"]).unwrap_err();
     assert!(matches!(
         err,
-        PanelError::BetweenRegressionFailed {
+        PanelError::EffectGroupsNotAboveCoefficients {
             means: BetweenMeans::Entity,
             ..
         }

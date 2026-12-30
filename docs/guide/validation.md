@@ -366,8 +366,9 @@ In step 8 these are checked in the order of this list, after `confidence_level` 
 
 - The outcome is constant within every entity.
 - A group with a single observation: a singleton entity or, in a two-way model (two columns in `effects`), a singleton time period (`SINGLETON_GROUP`, with `n_dropped_rows` as in FE).
-- Only one entity, or in a two-way model only one time period: the variance of that effect is not identified (`INSUFFICIENT_OBSERVATIONS`, with `stage` `BETWEEN_REGRESSION_ENTITY` or `BETWEEN_REGRESSION_TIME`, for every `variance_method`). The singleton check comes first: in a two-way model with one entity, a period with a single row is reported as `SINGLETON_GROUP` (and likewise for an entity when there is one period).
-- `x=[]` without `null_model=True` (`ROLE_EMPTY`), or `null_model=True` with a non-empty `x` (`OPTION_UNUSED`).
+- Only one entity, or in a two-way model only one time period: the variance of that effect is not identified (`EFFECT_GROUPS_TOO_FEW`, for every `variance_method`). This is checked before singleton groups, the degrees of freedom and a constant `y`.
+- With `variance_method="swamy_arora"` (the default), not more entities (or, in a two-way model, periods) than the between regression on their means has coefficients, counting the intercept (`EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS`, with `stage` `BETWEEN_REGRESSION_ENTITY` or `BETWEEN_REGRESSION_TIME`). A regressor whose mean is the same for every entity (or period), or repeats the mean of an earlier regressor, is not counted.
+- `x=[]` without `null_model=True` (`NULL_MODEL_REQUIRED`), or `null_model=True` with a non-empty `x` (`OPTION_UNUSED`).
 - `y` has the same value in every row (`OUTCOME_CONSTANT`).
 - A two-way model on an unbalanced panel whose effect with fewer levels has more than 3,000 of them (`TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE`).
 - `max_iter` or `tol` out of range. On an unbalanced two-way panel, removing the effects may also fail to converge (`ABSORPTION_NOT_CONVERGED`, a `ComputationError`), and an effect variance may be too large for the GLS transformation (`TWO_WAY_TRANSFORM_SINGULAR`, a `ComputationError`).

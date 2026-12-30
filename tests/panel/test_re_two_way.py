@@ -734,11 +734,10 @@ def test_two_way_with_many_regressors_raises_because_time_means_cannot_be_fitted
     """`k = 20`・`T = 6`: 時点平均のbetween回帰が`T <= K_b + 1`で失敗する。"""
     many = _shape(pl.read_csv(DATA_DIR / "fe_many_regressors.csv"), unbalanced)
     with raises_error(
-        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        ErrorCode.EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS,
         stage="BETWEEN_REGRESSION_TIME",
-        n_obs=6,
-        n_params=6,
-        min_obs=7,
+        column="time",
+        n_groups=6,
     ):
         _fit(
             many,
@@ -1400,11 +1399,10 @@ def test_between_regression_failure_names_the_regression(panel, keep, means):
     """2-wayは個体平均・時点平均の2本のbetween回帰を推定するため、失敗したメッセージが
     どちらかを示す。"""
     with raises_error(
-        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        ErrorCode.EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS,
         stage=f"BETWEEN_REGRESSION_{means.upper()}",
-        n_obs=2,
-        n_params=2,
-        min_obs=3,
+        column=means,
+        n_groups=2,
     ):
         _fit(panel.filter(keep), REOptions(), x=("x1",))
 

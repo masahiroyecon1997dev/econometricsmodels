@@ -186,20 +186,35 @@ def test_duplicate_within_x_raises(fe_dataset):
     "variance_method", ["swamy_arora", "wallace_hussain", "amemiya"]
 )
 @pytest.mark.parametrize(
-    "one_level,effects,stage",
+    "one_level,effects,other_distinct",
     [
-        ("entity", ["entity"], "BETWEEN_REGRESSION_ENTITY"),
-        ("entity", ["entity", "time"], "BETWEEN_REGRESSION_ENTITY"),
-        ("time", ["entity", "time"], "BETWEEN_REGRESSION_TIME"),
+        ("entity", ["entity"], False),
+        ("entity", ["entity", "time"], False),
+        ("time", ["entity", "time"], False),
+        ("entity", ["entity", "time"], True),
+        ("time", ["entity", "time"], True),
     ],
-    ids=["one_entity", "two_way_one_entity", "two_way_one_period"],
+    ids=[
+        "one_entity",
+        "two_way_one_entity",
+        "two_way_one_period",
+        "two_way_one_entity_unique_rows",
+        "two_way_one_period_unique_rows",
+    ],
 )
 def test_single_entity_or_period_raises(
-    variance_method, one_level, effects, stage
+    variance_method, one_level, effects, other_distinct
 ):
-    """水準が1つの効果の分散は識別できないので、どの推定法でも拒否する。"""
+    """水準が1つの効果の分散は識別できないので、どの推定法でも拒否する。
+
+    (個体, 時点)が重複しないパネル（`*_unique_rows`）は、相手の次元の全ての群が
+    singletonになる。案内どおりに行を除くとデータが無くなるので、singletonより
+    先に、水準が1つであることを報告する。
+    """
     levels = ["a", "a", "a", "b", "b", "b", "b", "b", "c", "c"]
     one = ["o"] * len(levels)
+    if other_distinct:
+        levels = [f"d{i}" for i in range(len(levels))]
     df = pl.DataFrame(
         {
             "y": [1.0, 2.0, 4.0, 8.0, 9.0, 3.0, 5.0, 4.0, 6.0, 7.0],
@@ -211,9 +226,39 @@ def test_single_entity_or_period_raises(
     options = REOptions(variance_method=variance_method)
 
     with raises_error(
-        ErrorCode.INSUFFICIENT_OBSERVATIONS, stage=stage, n_obs=1, n_params=1
+        ErrorCode.EFFECT_GROUPS_TOO_FEW,
+        column=one_level,
+        argument="effects",
+        data_argument="data",
     ):
         RE(df, y="y", x=["x1"], effects=effects, options=options).fit()
+
+
+def test_a_single_entity_is_reported_after_the_settings_and_before_the_size():
+    # 自由度も足りない入力。同じ個体に行を足しても推定できないので、個体数を先に報告する。
+    df = pl.DataFrame(
+        {"y": [1.0, 2.0], "x1": [1.0, 3.0], "entity": ["a", "a"]}
+    )
+
+    with raises_error(ErrorCode.EFFECT_GROUPS_TOO_FEW, column="entity"):
+        RE(df, y="y", x=["x1"], effects=["entity"]).fit()
+    with raises_error(ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE):
+        RE(
+            df,
+            y="y",
+            x=["x1"],
+            effects=["entity"],
+            options=REOptions(confidence_level=2.0),
+        ).fit()
+
+
+def test_a_single_entity_is_reported_before_a_constant_outcome():
+    df = pl.DataFrame(
+        {"y": [1.0] * 4, "x1": [1.0, 3.0, 2.0, 5.0], "entity": ["a"] * 4}
+    )
+
+    with raises_error(ErrorCode.EFFECT_GROUPS_TOO_FEW, column="entity"):
+        RE(df, y="y", x=["x1"], effects=["entity"]).fit()
 
 
 # ── ValidationError（入力データ: 列の存在・欠損値） ───────────────────
@@ -438,9 +483,8 @@ def test_insufficient_degrees_of_freedom_in_internal_within_regression_raises():
 
 def test_between_regression_insufficient_entities_raises():
     """between回帰は切片+傾き`k`個で`k+1`パラメータのため、
-    `n_entities <= k+1`だと`OlsEstimator::fit`自身の`n<=k`検証で
-    `PanelError::BetweenRegressionFailed`（`docs/spec/re-spec.md`
-    3.1節参照）。entity 2つ
+    `n_entities <= k+1`だと`EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS`
+    （`docs/spec/re-spec.md`3.1節参照）。entity 2つ
     （singletonにならないよう各2観測、`x1`1本でk=1）で誘発する。
     """
     df = pl.DataFrame(
@@ -451,11 +495,10 @@ def test_between_regression_insufficient_entities_raises():
         }
     )
     with raises_error(
-        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        ErrorCode.EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS,
         stage="BETWEEN_REGRESSION_ENTITY",
-        n_obs=2,
-        n_params=2,
-        min_obs=3,
+        column="entity",
+        n_groups=2,
     ):
         RE(df, y="y", x=["x1"], effects=["entity"]).fit()
 

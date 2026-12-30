@@ -20,8 +20,8 @@ use super::variance::{
     within_for_variance_component,
 };
 use super::variance_method::{
-    VarianceMethod, check_positive, ensure_effect_variances_identified, group_means, pooled_design,
-    trace_of_product, within_fit_residuals,
+    VarianceMethod, check_positive, group_means, pooled_design, trace_of_product,
+    within_fit_residuals,
 };
 use crate::panel::common::{
     BetweenMeans, PanelDimension, PanelError, ensure_no_singleton_groups, xtx_inverse,
@@ -63,7 +63,7 @@ type Moments = ([[f64; 3]; 3], [f64; 3]);
 ///
 /// # Errors
 /// - 内部FE推定の失敗（singleton・自由度不足・交互射影の非収束等）は`PanelError`のまま伝播する。
-/// - `SwamyArora`のbetween回帰の失敗は`PanelError::BetweenRegressionFailed`。
+/// - `SwamyArora`のbetween回帰の単位数不足は`PanelError::EffectGroupsNotAboveCoefficients`。
 /// - `WallaceHussain`のプールドOLSが特異なら`PanelError::PooledRegressionFailed`。
 /// - `Amemiya`でwithin変動の無い列があれば`PanelError::AmemiyaRequiresWithinVariation`。
 /// - `WallaceHussain`・`Amemiya`で`σ_ε²`が0以下なら`PanelError::NonPositiveIdiosyncraticVariance`。
@@ -79,7 +79,6 @@ pub(super) fn two_way_unbalanced_variance_components(
     let entity = input.entity_codes();
     let time = input.time_codes().ok_or(PanelError::TwoWayRequiresTime)?;
     let (fe, time_varying) = internal_fe_unbalanced(input, absorption, confidence_level)?;
-    ensure_effect_variances_identified(input, ReEffects::TwoWay)?;
     let panel = TwoWayPanel {
         entity,
         time,
@@ -284,14 +283,14 @@ fn swamy_arora_moments(
     let by_entity = between_regression(
         &entity_stats,
         &x_scales,
-        input.x_names(),
+        input,
         BetweenMeans::Entity,
         Some(&entity_stats.t),
     )?;
     let by_time = between_regression(
         &time_stats,
         &x_scales,
-        input.x_names(),
+        input,
         BetweenMeans::Time,
         Some(&time_stats.t),
     )?;
@@ -788,7 +787,7 @@ mod tests {
         // 時点平均の回帰は4時点で4列になり、列数が足りない。
         assert!(matches!(
             vc,
-            Err(PanelError::BetweenRegressionFailed { .. })
+            Err(PanelError::EffectGroupsNotAboveCoefficients { .. })
         ));
         let vc = components(&input, VarianceMethod::WallaceHussain).unwrap();
         assert_eq!(vc.time_varying, vec![1]);

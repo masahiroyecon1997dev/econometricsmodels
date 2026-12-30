@@ -43,15 +43,17 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   エンジンでは`ReInput.time`が2-wayの時間次元、DKの時点列は`ReCovType::Dk { time }`（必須の
   `TimeKeys`）で別に渡す（FEの`FeCovType::Dk.time`と同じ）。`effects`の列は`y`・`x`と重複できず、
   `effects`内でも重複できない。
-- **個体（2-wayは時点も）が1つだけの入力は全推定法で拒否する**: その効果の分散は識別できない。Swamy-Arora
-  はbetween回帰の単位数の検査が拒否するが、Wallace-Hussain・Amemiyaはbetween回帰を持たず、バランスの形は
-  分散0を、不均衡の2-wayの連立は丸め誤差だけの行を解いた値を返すので、明示的に検査する
-  （`ensure_effect_variances_identified`）。エラーはSwamy-Aroraと同じ（`INSUFFICIENT_OBSERVATIONS`、
-  `stage`はbetween回帰）にして、推定法でエラーが変わらないようにする。
+- **個体（2-wayは時点も）が1つだけの入力は全推定法で拒否する**（`EFFECT_GROUPS_TOO_FEW`）: その効果の分散は
+  識別できない。Wallace-Hussain・Amemiyaはbetween回帰を持たず、バランスの形は分散0を、不均衡の2-wayの連立は
+  丸め誤差だけの行を解いた値を返すので、推定法によらず分散成分の推定より前に検査する。singletonの検出より
+  前に置くのは、(個体, 時点)が重複しない2-wayのパネルで水準が1つだと相手の次元の全ての群がsingletonになり、
+  `SINGLETON_GROUP`の案内どおりに行を除くとデータが無くなるため。観測数不足（`INSUFFICIENT_OBSERVATIONS`）を
+  流用しないのは、必要なのが観測の追加ではなく2つ目の水準で、説明変数の無いモデルでは列も減らせないため。
 - **`x=[]`は`null_model=True`のときだけ受け付ける**: `x=[]`は分散成分と級内相関を推定するnullモデル
   （マルチレベル分析の"null model"）になる。指定なしで受け付けると、スクリプトで組み立てた`x`が意図せず
   空になったときに定数項だけの結果が黙って返り、`x=[]`を拒否する他の手法とも挙動が食い違うので、
-  `REOptions.null_model`を明示させる。指定なしの`x=[]`は他の手法と同じ`ROLE_EMPTY`、指定ありで`x`が
+  `REOptions.null_model`を明示させる。指定なしの`x=[]`は、指定の方法を`hint`で案内するために
+  他の手法の`ROLE_EMPTY`ではなく`NULL_MODEL_REQUIRED`にする。指定ありで`x`が
   空でなければ`OPTION_UNUSED`（条件は`x=[]`）。名前を`icc`にしないのは、級内相関は説明変数があっても
   考えられる量（条件付き）で、`x`を空にする指定だと伝わらないため。engineの`ReInput`は`k = 0`を
   受け付ける（指定の検査はバインディングだけが持つ）。
@@ -69,7 +71,7 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   相違は「σ_ε²の推定はFEのwithin回帰の残差分散をそのまま利用する」という設計の意図的な
   帰結であり、ベンチマーク/テストフィクスチャは全エンティティ`T_i>=2`を確保して作成する。
 - between回帰は切片+傾き`K_b`個で`K_b+1`パラメータのため個体数`N > K_b+1`が必要（`N <=
-  K_b+1`だと`PanelError::BetweenRegressionFailed`。`K_b`は定数列と別名の列を落とした後の
+  K_b+1`だと`EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS`。`K_b`は定数列と別名の列を落とした後の
   傾きの数で、落とす列が無ければ説明変数の数`k`。`linearmodels`自身も`N=k+1`ちょうど
   で`ZeroDivisionError`になることを実地確認済み）。
 - 欠損値（null・NaN/無限大）は常にエラー（方針は[`docs/guide/validation.md`](../guide/validation.md)）。
@@ -210,9 +212,11 @@ R `plm`のデフォルト（`random.method="swar"`、`ercomp`）に従う。不�
   では、個体平均の回帰で`x`と`x̄`の個体平均が同じ列になり、後ろの列が落ちる。残差平方和とランクは
   どちらを落としても変わらないため`σ_u²`は列順によらない（`plm`の`ercomp`と一致）。時点平均を加える
   2-wayでは時点平均の回帰で同様に別名になる。
-  単位数が`K_b + 1`以下なら`BetweenRegressionFailed`（`ComputationError`ではなく`ValidationError`。
-  個体平均・時点平均のどちらの回帰かがメッセージに入る。`K_b`は別名を落とした後の数）。別名を落とした後の設計行列は
-  通常特異にならない（非有限値などでは同じバリアントで失敗する）。最終回帰の設計行列は全列を残すため、
+  単位数が`K_b + 1`以下なら`EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS`（`ValidationError`。個体平均・時点平均の
+  どちらの回帰かは`stage`に入る。`K_b`は別名を落とした後の数）。足りないのは観測ではなく個体（時点）なので、
+  `INSUFFICIENT_OBSERVATIONS`ではなく列名を持つ専用の`code`にする。必要な単位数は文面にも`params`にも
+  載せない（残す列は単位平均で選ぶので、数えた`K_b + 1`は単位数で頭打ちになり、単位を増やすと変わる）。別名を落とした後の設計行列は
+  通常特異にならない（非有限値などでは`BetweenRegressionFailed`で失敗する）。最終回帰の設計行列は全列を残すため、
   完全共線は`QuasiDemeanedRegressionFailed`（`ComputationError`）のまま。
 - **θ**: 3つの重み`θ₁ = 1 - σ_ε/σ₁`・`θ₂ = 1 - σ_ε/σ₂`・`θ₃ = θ₁ + θ₂ - 1 + σ_ε/σ₄`
   （`σ₁² = σ_ε² + Tσ_u²`・`σ₂² = σ_ε² + Nσ_λ²`・`σ₄² = σ_ε² + Tσ_u² + Nσ_λ²`）。`θ₃ ≠ θ₁θ₂`で、
@@ -574,11 +578,11 @@ engineの単体テスト（`plm`の係数から定義どおりに計算した値
 ### 3.8 engine_pybind: エラー変換
 
 `fe-spec.md`「engine_pybind: エラー変換」と同じ`PanelError` → `PyErr`変換（`panel_error_to_
-pyerr`、FE/RE共有）を使う。RE固有の追加バリアントは`BetweenRegressionFailed`（between回帰の
-失敗）・`QuasiDemeanedRegressionFailed`（最終的な準偏差変換後の委譲回帰の失敗）で、いずれも
-FEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の分類に従う（特異行列等なら
-`ComputationError`、それ以外は`ValidationError`）。例えばbetween回帰は`N <= K_b + 1`（`N`=個体数）
-だと内側が観測数不足になり`ValidationError`になる。
+pyerr`、FE/RE共有）を使う。RE固有の追加バリアントは`EffectGroupsTooFew`・
+`EffectGroupsNotAboveCoefficients`（個体・時点の数の不足。専用の`code`で`ValidationError`）と、
+`BetweenRegressionFailed`（between回帰の失敗）・`QuasiDemeanedRegressionFailed`（最終的な準偏差変換後の
+委譲回帰の失敗）。後の2つはいずれもFEの`WithinRegressionFailed`と同じく内側の`LeastSquaresError`の
+分類に従う（特異行列等なら`ComputationError`、それ以外は`ValidationError`）。
 
 ## 4. テスト
 

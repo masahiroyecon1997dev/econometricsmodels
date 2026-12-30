@@ -127,7 +127,7 @@ def test_null_model_option_defaults_to_false_and_can_be_set():
 
 
 def test_empty_x_without_null_model_raises(panel):
-    with raises_error(ErrorCode.ROLE_EMPTY, argument="x"):
+    with raises_error(ErrorCode.NULL_MODEL_REQUIRED):
         RE(panel, y="y", x=[], effects=["entity"]).fit()
 
 
@@ -180,12 +180,7 @@ def test_one_dk_period_is_rejected_in_a_null_model(panel):
     "variance_method", ["swamy_arora", "wallace_hussain", "amemiya"]
 )
 def test_one_entity_is_rejected_in_a_null_model(panel, variance_method):
-    with raises_error(
-        ErrorCode.INSUFFICIENT_OBSERVATIONS,
-        stage="BETWEEN_REGRESSION_ENTITY",
-        n_obs=1,
-        n_params=1,
-    ):
+    with raises_error(ErrorCode.EFFECT_GROUPS_TOO_FEW, column="entity"):
         _fit(
             panel.filter(pl.col("entity") == "e00"),
             variance_method=variance_method,

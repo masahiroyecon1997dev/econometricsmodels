@@ -352,14 +352,29 @@ pub enum PanelError {
     ///
     /// `WithinRegressionFailed`と同じ`LeastSquaresError`ラップだが、対象がFEのwithin回帰
     /// ではなくREのbetween回帰のため別バリアントにする（`FTestFailed`と同じ判断、
-    /// `common.rs`のモジュールdoc参照）。最も起こりやすいのはエンティティ数が説明変数の数以下
-    /// （`CommonError::InsufficientObservations`）。
+    /// `common.rs`のモジュールdoc参照）。単位数の不足はこのバリアントではなく
+    /// `EffectGroupsNotAboveCoefficients`。
     #[error("{}", self.catalog_message())]
     BetweenRegressionFailed {
         /// どの平均への回帰が失敗したか（2-wayは個体平均・時点平均の2本を推定する）。
         means: BetweenMeans,
         #[source]
         source: LeastSquaresError,
+    },
+
+    /// REの効果の水準が1つだけで、その効果の分散を推定できない（`re-spec.md`3.1節）。
+    /// `column`はその次元の列名。
+    #[error("{}", self.catalog_message())]
+    EffectGroupsTooFew { column: String },
+
+    /// REのbetween回帰（`between_regression`）の単位数（個体数・時点数）が、推定する係数の数
+    /// （切片を含む）を超えない。`means`は個体平均・時点平均のどちらの回帰か。係数の数と必要な単位数は
+    /// 持たない（残す列は`n_groups`行の単位平均で選ぶので、数えた列数が単位数で頭打ちになる）。
+    #[error("{}", self.catalog_message())]
+    EffectGroupsNotAboveCoefficients {
+        means: BetweenMeans,
+        column: String,
+        n_groups: usize,
     },
 
     /// RE（`variance_method`が`WallaceHussain`、`re-spec.md`3.1.2節）の1段目の回帰
@@ -505,6 +520,25 @@ impl ErrorInfo for PanelError {
                 .param("n_endog", *n_endog),
             Self::BetweenRegressionFailed { means, source } => staged_report(
                 source.report(),
+                match means {
+                    BetweenMeans::Entity => Stage::BetweenRegressionEntity,
+                    BetweenMeans::Time => Stage::BetweenRegressionTime,
+                },
+            ),
+            Self::EffectGroupsTooFew { column } => ErrorReport::new(ErrorCode::EffectGroupsTooFew)
+                .param("column", column.as_str())
+                .param("argument", "effects")
+                .param("data_argument", "data"),
+            Self::EffectGroupsNotAboveCoefficients {
+                means,
+                column,
+                n_groups,
+            } => staged_report(
+                ErrorReport::new(ErrorCode::EffectGroupsNotAboveCoefficients)
+                    .param("column", column.as_str())
+                    .param("argument", "effects")
+                    .param("data_argument", "data")
+                    .param("n_groups", *n_groups),
                 match means {
                     BetweenMeans::Entity => Stage::BetweenRegressionEntity,
                     BetweenMeans::Time => Stage::BetweenRegressionTime,
@@ -1149,6 +1183,46 @@ mod tests {
         .report();
         assert_eq!(report.code(), ErrorCode::ClusterRequired);
         assert!(report.stage().is_none());
+    }
+
+    #[test]
+    fn effect_group_errors_name_the_column_and_only_the_shortage_carries_a_stage() {
+        let report = PanelError::EffectGroupsTooFew {
+            column: "firm".to_string(),
+        }
+        .report();
+        assert_eq!(report.code(), ErrorCode::EffectGroupsTooFew);
+        assert!(report.stage().is_none());
+        assert!(report.validate().is_ok());
+        assert_eq!(
+            report.full_text(),
+            "Column 'firm' (given as effects) in data has only 1 distinct value, so the variance \
+             of its effect cannot be estimated. Use data with at least 2 distinct values in column \
+             'firm', or use a different column in effects."
+        );
+
+        for (means, stage) in [
+            (BetweenMeans::Entity, Stage::BetweenRegressionEntity),
+            (BetweenMeans::Time, Stage::BetweenRegressionTime),
+        ] {
+            let report = PanelError::EffectGroupsNotAboveCoefficients {
+                means,
+                column: "year".to_string(),
+                n_groups: 2,
+            }
+            .report();
+            assert_eq!(report.code(), ErrorCode::EffectGroupsNotAboveCoefficients);
+            assert_eq!(report.stage(), Some(&stage));
+            assert!(report.validate().is_ok());
+            assert!(
+                report.message().ends_with(
+                    "Column 'year' (given as effects) in data has 2 distinct value(s), too few for \
+                     the between regression, which needs more distinct values than coefficients."
+                ),
+                "{}",
+                report.message()
+            );
+        }
     }
 
     #[test]

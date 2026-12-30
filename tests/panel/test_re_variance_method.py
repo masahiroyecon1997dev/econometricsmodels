@@ -794,11 +794,10 @@ def test_entity_count_equal_to_slope_count_plus_one_blocks_only_swamy_arora():
         ).fit()
 
     with raises_error(
-        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        ErrorCode.EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS,
         stage="BETWEEN_REGRESSION_ENTITY",
-        n_obs=3,
-        n_params=3,
-        min_obs=4,
+        column="entity",
+        n_groups=3,
     ):
         fit("swamy_arora")
     panel = _Panel(df, ["x1", "x2"], "entity", "time", "y")

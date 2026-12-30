@@ -56,10 +56,9 @@ fn swamy_arora_variance_components_propagates_fe_singleton_error() {
 }
 
 #[test]
-fn swamy_arora_variance_components_returns_between_regression_failed_when_entities_are_insufficient()
- {
+fn swamy_arora_variance_components_rejects_too_few_entities_for_the_between_regression() {
     // between回帰は切片+傾き1個で2パラメータ。エンティティ数が2つだけだと
-    // `n_entities <= k`（`OlsEstimator::fit`自身の`n<=k`検証）で失敗する。
+    // `n_entities <= k`で失敗する。
     // singletonにならないよう各エンティティは2観測以上にする。
     let entity = strings(&["a", "a", "b", "b"]);
     let x1 = vec![1.0, 2.0, 3.0, 4.0];
@@ -71,15 +70,14 @@ fn swamy_arora_variance_components_returns_between_regression_failed_when_entiti
 
     assert!(matches!(
         result,
-        Err(PanelError::BetweenRegressionFailed { .. })
+        Err(PanelError::EffectGroupsNotAboveCoefficients { .. })
     ));
 }
 
 #[test]
-fn re_estimator_fit_propagates_between_regression_failed_error() {
-    // `swamy_arora_variance_components_returns_between_regression_failed_when_
-    // entities_are_insufficient`と同じデータ（n_entities=2, k=1で between回帰が
-    // 特異になる）。`ReEstimator::fit`が分散成分推定の失敗をそのまま伝播することを
+fn re_estimator_fit_propagates_the_between_regression_shortage() {
+    // `swamy_arora_variance_components_rejects_too_few_entities_for_the_between_regression`と
+    // 同じデータ（n_entities=2, k=1で between回帰の単位数が足りない）。`ReEstimator::fit`が分散成分推定の失敗をそのまま伝播することを
     // 確認する。
     let entity = strings(&["a", "a", "b", "b"]);
     let x1 = vec![1.0, 2.0, 3.0, 4.0];
@@ -91,7 +89,7 @@ fn re_estimator_fit_propagates_between_regression_failed_error() {
 
     assert!(matches!(
         result,
-        Err(PanelError::BetweenRegressionFailed { .. })
+        Err(PanelError::EffectGroupsNotAboveCoefficients { .. })
     ));
 }
 

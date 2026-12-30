@@ -265,7 +265,8 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
   返す形は1-way・2-wayとも`{列名: {水準: 効果}}`の入れ子の`dict`（2.1節）。
 - **`x=[]`は`validate_role_non_empty`で拒否する。例外はREの`null_model=True`だけ**（engineのFEはk=0を
   受理する）。FEの固定効果のみのモデルは説明変数のない別の操作になるので受け付けない。REの分散成分のみの
-  nullモデルは単独で意味があるので、指定を明示した場合だけ受け付ける（`re-spec.md`1章）。
+  nullモデルは単独で意味があるので、指定を明示した場合だけ受け付け、指定の無いREの`x=[]`は指定の方法を
+  案内する`NULL_MODEL_REQUIRED`にする（`re-spec.md`1章）。
   `validate_panel_roles`の`allow_empty_x`で分け、FEは常に`false`。`FEOptions`に`include_intercept`は
   無い（within変換で切片が消える）。
 - **`hc0`は専用の`code`（`COV_TYPE_NOT_AVAILABLE_FOR_MODEL`）で弾く**: OLS・WLS・IVでは有効な値で利用者が混同しやすいので、

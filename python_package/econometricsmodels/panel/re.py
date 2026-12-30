@@ -156,6 +156,9 @@ class RE:
 
                 - `x` is empty without `null_model=True`, or
                   `null_model=True` is given with a non-empty `x`.
+                - With `variance_method="swamy_arora"`, not more
+                  entities (or periods) than the between regression on
+                  their means has coefficients.
                 - A column is missing, or a column contains missing
                   values, NaN or infinity.
                 - `effects` is empty or has more than two columns, or

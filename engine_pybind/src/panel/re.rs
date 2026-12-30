@@ -37,7 +37,7 @@
 //!
 //! `x=[]`は切片だけのモデル（分散成分と級内相関を推定するnullモデル）になる。組み立てた`x`が
 //! 意図せず空になったときに黙って推定しないよう、`REOptions.null_model`を指定したときだけ受け付け、
-//! 指定が無ければ他手法と同じく`ROLE_EMPTY`。`null_model=True`で`x`が空でなければ指定が使われない
+//! 指定が無ければ`NULL_MODEL_REQUIRED`（指定の方法を案内するRE専用の`code`）。`null_model=True`で`x`が空でなければ指定が使われない
 //! ので`OPTION_UNUSED`。
 
 use crate::shared::hac_kernel::kernel_name;
@@ -826,7 +826,7 @@ pub(crate) fn build_re_input(
 /// # Errors
 /// - `build_re_input`が返すエラー（列抽出・y/x/effects/dk_timeの重複・`cov_type`文字列の
 ///   検証等）は`ValidationError`
-/// - `ReEstimator::fit`が返す`engine::panel::common::PanelError`（Swamy-Arora分散成分
+/// - `ReEstimator::fit`が返す`engine::panel::common::PanelError`（効果の水準数の不足、Swamy-Arora分散成分
 ///   推定の失敗——内部FE推定のsingleton検出・自由度不足、between回帰の失敗——、
 ///   準偏差変換済みデータへの委譲失敗、クラスター数不足、HAC関連のバリデーション等）は
 ///   `panel_error_to_pyerr`で変換

@@ -299,7 +299,8 @@ fn validate_effects(model: PanelModel, effects: &[String]) -> PyResult<()> {
 /// 次の順に検査し、最初の違反で返す。
 ///
 /// 1. `effects`の列数（空→`ROLE_EMPTY`、上限（FE=5、RE=2）超→`EFFECTS_TOO_MANY`。[`validate_effects`]）
-/// 2. `x`が空でない（`allow_empty_x`が`true`なら検査しない。REの`null_model=True`だけが指定する）
+/// 2. `x`が空でない（`allow_empty_x`が`true`なら検査しない。REの`null_model=True`だけが指定する）。
+///    空の場合、REは`NULL_MODEL_REQUIRED`、FEは`ROLE_EMPTY`
 /// 3. `y`・`effects`・`x`の間に同じ列が無い
 /// 4. `x`の内部に重複が無い
 /// 5. `effects`の内部に重複が無い
@@ -323,6 +324,10 @@ pub(crate) fn validate_panel_roles(
     // `effects`の列数（空・上限超過）を先に見る。
     validate_effects(model, effects)?;
     if !allow_empty_x {
+        // REは説明変数の無いモデルを指定で受け付けるので、その指定を案内する別の`code`にする。
+        if x.is_empty() && matches!(model, PanelModel::Re) {
+            return Err(user_error(ErrorCode::NullModelRequired, vec![]));
+        }
         validate_role_non_empty("x", x)?;
     }
     validate_no_duplicate_roles(&[

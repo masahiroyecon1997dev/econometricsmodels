@@ -83,7 +83,7 @@ fn between_regression_drops_a_column_that_repeats_an_earlier_one() {
         between_regression(
             &means,
             &column_max_abs(input.x()),
-            input.x_names(),
+            input,
             BetweenMeans::Entity,
             Some(&means.t),
         )
@@ -281,7 +281,7 @@ fn one_way_unbalanced_panel_keeps_time_only_column_in_between_regression() {
         between_regression(
             &means,
             &column_max_abs(input.x()),
-            input.x_names(),
+            input,
             BetweenMeans::Entity,
             Some(&means.t),
         )
@@ -310,6 +310,6 @@ fn one_way_between_regression_counts_only_columns_that_still_vary() {
     assert!(swamy_arora_variance_components(&build(3), ReEffects::OneWay, 0.95).is_ok());
     assert!(matches!(
         swamy_arora_variance_components(&build(2), ReEffects::OneWay, 0.95),
-        Err(PanelError::BetweenRegressionFailed { .. })
+        Err(PanelError::EffectGroupsNotAboveCoefficients { .. })
     ));
 }

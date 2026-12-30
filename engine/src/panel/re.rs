@@ -207,8 +207,9 @@ impl ReEstimator {
     /// 分散成分の推定法はSwamy-Arora。計算の順序・`cov_type`・自由度はモジュールdoc参照。
     ///
     /// # Errors
-    /// - 分散成分の推定が失敗した場合（内部FE推定のsingleton検出・自由度不足、between回帰の失敗）は、
-    ///   その`PanelError`をそのまま伝播する。
+    /// - 水準が1つだけの効果（個体、2-wayは時点も）があれば`PanelError::EffectGroupsTooFew`。
+    /// - 分散成分の推定が失敗した場合（内部FE推定のsingleton検出・自由度不足、between回帰の単位数不足
+    ///   （`PanelError::EffectGroupsNotAboveCoefficients`）・失敗）は、その`PanelError`をそのまま伝播する。
     /// - 準偏差変換済みデータへの委譲が失敗した場合（観測数不足・特異行列等）は
     ///   `PanelError::QuasiDemeanedRegressionFailed`。
     /// - `cov_type=Cluster`で`groups`が`None`なら`PanelError::ClusterColumnRequired`（`effects`の列で

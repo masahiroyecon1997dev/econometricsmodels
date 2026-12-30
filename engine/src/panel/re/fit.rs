@@ -30,6 +30,35 @@ use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::orthonormal::OrthonormalDesign;
 use crate::shared::wald::{name_unit_leverage_cause, wald_f_test};
 
+/// 水準が1つだけの効果（個体、2-wayは時点も）を拒否する（その効果の分散は識別できない）。
+///
+/// between回帰を持たないWallace-Hussain・Amemiyaは、検査しないとバランスの形は分散0を、不均衡の
+/// 2-wayの連立は丸め誤差だけの行を解いた値を返す。
+///
+/// # Errors
+/// 該当すれば`PanelError::EffectGroupsTooFew`（個体を先に調べる）。
+fn ensure_effect_variances_identified(
+    input: &ReInput,
+    effects: ReEffects,
+) -> Result<(), PanelError> {
+    let time = match effects {
+        ReEffects::OneWay => None,
+        ReEffects::TwoWay => input.time_codes(),
+    };
+    let dimensions = [
+        (Some(input.entity_codes()), PanelDimension::ENTITY),
+        (time, PanelDimension::TIME),
+    ];
+    for (groups, dimension) in dimensions {
+        if groups.is_some_and(|groups| groups.n_groups() == 1) {
+            return Err(PanelError::EffectGroupsTooFew {
+                column: input.effect_names().get(dimension).to_string(),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// [`ReEstimator::fit_with_variance_method`]の本体。契約（エラー条件を含む）は`fit_with_variance_method`と
 /// `fit`のdocコメント参照。
 pub(super) fn fit_re(
@@ -49,6 +78,9 @@ pub(super) fn fit_re(
     // 設定値の検査は、分散成分の推定（内部のFEが行うsingleton・自由度などのデータを見る検査）より先に行う。
     validate_confidence_level(confidence_level)?;
     absorption.validate()?;
+    // 分散成分の推定より前に調べる。内部のFEのsingleton検出が先だと、2-wayで水準が1つのパネルは
+    // 相手の次元の全ての群がsingletonになり、案内どおりに行を除くとデータが無くなる。
+    ensure_effect_variances_identified(&input, effects)?;
 
     // `cov_type`の要件の検査。分散成分の推定の内部の回帰が持つ検査（singleton・定数の`y`・自由度）より後、
     // 特異行列・完全適合より先に報告する。

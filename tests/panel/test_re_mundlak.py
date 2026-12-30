@@ -256,11 +256,10 @@ def test_entity_count_boundary_uses_the_identified_columns():
         }
     ).with_columns(x1_bar=pl.col("x1").mean().over("entity"))  # fmt: skip
     with raises_error(
-        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        ErrorCode.EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS,
         stage="BETWEEN_REGRESSION_ENTITY",
-        n_obs=3,
-        n_params=3,
-        min_obs=4,
+        column="entity",
+        n_groups=3,
     ):
         _fit(["x1", "x2", "x1_bar"], df=df)
     res = _fit(["x1", "x1_bar"], df=df)

@@ -414,6 +414,7 @@ n=100万・k=5・classical・1-wayのハーネス（`performance/compare_fe.py`�
 | `InvalidDkBandwidth` / `InsufficientDkPeriods` / `InsufficientDkPeriodsForInference` | `DK_BANDWIDTH_OUT_OF_RANGE` / `DK_PERIODS_TOO_FEW` / `DK_PERIODS_NOT_ABOVE_COEFFICIENTS` | `ValidationError` |
 | `DegenerateDkTwoPeriods` / `DegenerateClusterTwoGroups` | `DK_TWO_PERIODS_DEGENERATE` / `CLUSTER_TWO_GROUPS_DEGENERATE` | `ValidationError` |
 | `AmemiyaRequiresWithinVariation` | `AMEMIYA_REQUIRES_WITHIN_VARIATION` | `ValidationError` |
+| `EffectGroupsTooFew` / `EffectGroupsNotAboveCoefficients`（RE） | `EFFECT_GROUPS_TOO_FEW` / `EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS`（後者はbetween回帰の`stage`つき） | `ValidationError` |
 | `NonPositiveIdiosyncraticVariance` / `VarianceComponentsMomentsSingular` | `NON_POSITIVE_IDIOSYNCRATIC_VARIANCE` / `VARIANCE_COMPONENTS_MOMENTS_SINGULAR` | `ComputationError` |
 | `InStage` | 包んだ`source`の`code`に、起きた計算の`stage`を付ける。REの内部FE（分散成分の推定）の自由度不足・最小二乗・F検定の失敗は`VARIANCE_COMPONENT_WITHIN_REGRESSION`、FE・REのDK時点数不足は`OVERALL_F_TEST` | `source`と同じ |
 | `IdentifierDimensionMismatch` / `TwoWayRequiresTime` | `INTERNAL_ERROR`（Python APIからは起こらない） | `ComputationError` |

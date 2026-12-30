@@ -3,7 +3,6 @@
 use super::all_rows;
 use super::components;
 use super::input;
-use crate::panel::common::BetweenMeans;
 use crate::panel::common::PanelError;
 use crate::panel::re::ReCovType;
 use crate::panel::re::ReEstimator;
@@ -171,15 +170,20 @@ fn a_single_entity_or_period_is_rejected_by_every_method() {
         .collect();
     let n = many.len();
     let one = vec!["o".to_string(); n];
+    // 水準が1つの次元の相手が全て異なる（(個体, 時点)が重複しない通常のパネル）と、相手の次元の
+    // 全ての群がsingletonになる。それより先に、水準が1つであることを報告する。
+    let distinct: Vec<String> = (0..n).map(|i| format!("d{i}")).collect();
     let y: Vec<f64> = (0..n)
         .map(|i| ((i * 7 + 3) % 11) as f64 + 0.25 * i as f64)
         .collect();
     let x: Vec<f64> = (0..n).map(|i| ((i * 5 + 1) % 9) as f64).collect();
     // (推定する効果, 個体, 時点, 水準が1つの次元)
     let cases = [
-        (ReEffects::OneWay, &one, None, BetweenMeans::Entity),
-        (ReEffects::TwoWay, &one, Some(&many), BetweenMeans::Entity),
-        (ReEffects::TwoWay, &many, Some(&one), BetweenMeans::Time),
+        (ReEffects::OneWay, &one, None, "entity"),
+        (ReEffects::TwoWay, &one, Some(&many), "entity"),
+        (ReEffects::TwoWay, &many, Some(&one), "time"),
+        (ReEffects::TwoWay, &one, Some(&distinct), "entity"),
+        (ReEffects::TwoWay, &distinct, Some(&one), "time"),
     ];
     for method in [
         VarianceMethod::SwamyArora,
@@ -209,12 +213,12 @@ fn a_single_entity_or_period_is_rejected_by_every_method() {
                     method,
                     0.95,
                 );
-                assert!(
-                    matches!(
-                        result,
-                        Err(PanelError::BetweenRegressionFailed { means, .. }) if means == expected
-                    ),
-                    "{method:?} {effects:?} {expected:?} with_x={with_x}: {result:?}"
+                assert_eq!(
+                    result.unwrap_err(),
+                    PanelError::EffectGroupsTooFew {
+                        column: expected.to_string()
+                    },
+                    "{method:?} {effects:?} with_x={with_x}"
                 );
             }
         }

@@ -40,6 +40,7 @@ pub enum ErrorCode {
     HacTimeRequired,
     DkTimeRequired,
     ClusterRequired,
+    NullModelRequired,
     ConfidenceLevelOutOfRange,
     AlphaOutOfRange,
     EffectiveFEndogenousCount,
@@ -110,6 +111,8 @@ pub enum ErrorCode {
     GmmWeightClusterCountTooSmall,
     InsufficientDegreesOfFreedom,
     SingletonGroup,
+    EffectGroupsTooFew,
+    EffectGroupsNotAboveCoefficients,
     EffectsTooMany,
     TwoWayRandomEffectsDimensionTooLarge,
     TwoWayTransformSingular,
@@ -155,6 +158,7 @@ impl ErrorCode {
         Self::HacTimeRequired,
         Self::DkTimeRequired,
         Self::ClusterRequired,
+        Self::NullModelRequired,
         Self::ConfidenceLevelOutOfRange,
         Self::AlphaOutOfRange,
         Self::EffectiveFEndogenousCount,
@@ -225,6 +229,8 @@ impl ErrorCode {
         Self::GmmWeightClusterCountTooSmall,
         Self::InsufficientDegreesOfFreedom,
         Self::SingletonGroup,
+        Self::EffectGroupsTooFew,
+        Self::EffectGroupsNotAboveCoefficients,
         Self::EffectsTooMany,
         Self::TwoWayRandomEffectsDimensionTooLarge,
         Self::TwoWayTransformSingular,
@@ -271,6 +277,7 @@ impl ErrorCode {
             Self::HacTimeRequired => "HAC_TIME_REQUIRED",
             Self::DkTimeRequired => "DK_TIME_REQUIRED",
             Self::ClusterRequired => "CLUSTER_REQUIRED",
+            Self::NullModelRequired => "NULL_MODEL_REQUIRED",
             Self::ConfidenceLevelOutOfRange => "CONFIDENCE_LEVEL_OUT_OF_RANGE",
             Self::AlphaOutOfRange => "ALPHA_OUT_OF_RANGE",
             Self::EffectiveFEndogenousCount => "EFFECTIVE_F_ENDOGENOUS_COUNT",
@@ -347,6 +354,8 @@ impl ErrorCode {
             Self::GmmWeightClusterCountTooSmall => "GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL",
             Self::InsufficientDegreesOfFreedom => "INSUFFICIENT_DEGREES_OF_FREEDOM",
             Self::SingletonGroup => "SINGLETON_GROUP",
+            Self::EffectGroupsTooFew => "EFFECT_GROUPS_TOO_FEW",
+            Self::EffectGroupsNotAboveCoefficients => "EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS",
             Self::EffectsTooMany => "EFFECTS_TOO_MANY",
             Self::TwoWayRandomEffectsDimensionTooLarge => {
                 "TWO_WAY_RANDOM_EFFECTS_DIMENSION_TOO_LARGE"
@@ -1528,6 +1537,14 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"{setting}="cluster" requires the cluster option, the column that identifies the clusters."#,
         hint: Some(r#"Pass the column name, for example cluster="{example}"."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::NullModelRequired,
+        class: ErrorClass::Validation,
+        params: &[],
+        message: r#"x is empty, and a model without regressors is fitted only with null_model=True."#,
+        hint: Some(r#"Pass a non-empty list, for example x=["x1"], or set null_model=True."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -2965,6 +2982,63 @@ pub static CATALOG: &[ErrorSpec] = &[
             r#"Remove its rows from the input, and repeat while removing rows leaves new singleton groups."#,
         ),
         stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::EffectGroupsTooFew,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has only 1 distinct value, so the variance of its effect cannot be estimated."#,
+        hint: Some(
+            r#"Use data with at least 2 distinct values in column '{column}', or use a different column in {argument}."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::EffectGroupsNotAboveCoefficients,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_groups",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {n_groups} distinct value(s), too few for the between regression, which needs more distinct values than coefficients."#,
+        hint: Some(
+            r#"Use data with more distinct values in column '{column}', or remove regressors."#,
+        ),
+        stage_allowed: true,
     },
     ErrorSpec {
         code: ErrorCode::EffectsTooMany,

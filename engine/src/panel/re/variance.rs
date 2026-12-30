@@ -7,11 +7,11 @@ use faer::Mat;
 use super::input::{ReEffects, ReInput};
 use crate::linear::common::LeastSquaresError;
 use crate::panel::common::{
-    BetweenMeans, PanelError, ensure_no_singleton_groups, time_varying_regressor_indices,
-    two_way_time_varying_regressor_indices,
+    BetweenMeans, PanelDimension, PanelError, ensure_no_singleton_groups,
+    time_varying_regressor_indices, two_way_time_varying_regressor_indices,
 };
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator, FeInput};
-use crate::shared::error::{CommonError, ErrorInfo};
+use crate::shared::error::ErrorInfo;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
 use crate::shared::least_squares::residual_sum_of_squares;
@@ -129,8 +129,8 @@ pub(super) struct VarianceComponents {
 /// # Errors
 /// - 内部FE推定が失敗した場合（singleton・自由度不足等）は、その
 ///   `PanelError`（FE用バリアント）をそのまま伝播する。
-/// - between回帰が失敗した場合（エンティティ数が説明変数の数以下等）は
-///   `PanelError::BetweenRegressionFailed`。
+/// - between回帰の単位数が係数の数（切片込み）以下なら
+///   `PanelError::EffectGroupsNotAboveCoefficients`。
 ///
 pub(super) fn swamy_arora_variance_components(
     input: &ReInput,
@@ -181,17 +181,11 @@ fn two_way_variance_components(
     let entity_fit = between_regression(
         &entity_mean_stats,
         &x_scales,
-        input.x_names(),
+        input,
         BetweenMeans::Entity,
         None,
     )?;
-    let time_fit = between_regression(
-        &time_means,
-        &x_scales,
-        input.x_names(),
-        BetweenMeans::Time,
-        None,
-    )?;
+    let time_fit = between_regression(&time_means, &x_scales, input, BetweenMeans::Time, None)?;
     let n_periods = time.n_groups() as f64;
     let n_entities = entity.n_groups() as f64;
     let sigma2_u = (entity_fit.ssr / entity_fit.df_resid as f64 - sigma2_eps / n_periods).max(0.0);
@@ -247,13 +241,14 @@ pub(super) struct BetweenFit {
 /// 列の選別は重みによらない（正の重みは列のランクを変えない）。
 ///
 /// # Errors
-/// 単位数が`K_b + 1`以下なら`PanelError::BetweenRegressionFailed`（`kind`が個体平均・時点平均の
-/// どちらの回帰かを持つ）。別名の列を落とした後の設計行列が特異になることは通常無い（相対`1e-7`で落とすので、
-/// `OrthonormalDesign::new_checked`のランク判定（等化した`R`に対する相対`k·ε`）より手前で落とす）が、非有限値などで失敗したときも同じバリアントで返す。
+/// 単位数が`K_b + 1`以下なら`PanelError::EffectGroupsNotAboveCoefficients`（`kind`が個体平均・時点平均の
+/// どちらの回帰かを持ち、列名は`input`から引く）。別名の列を落とした後の設計行列が特異になることは
+/// 通常無い（相対`1e-7`で落とすので、`OrthonormalDesign::new_checked`のランク判定（等化した`R`に対する
+/// 相対`k·ε`）より手前で落とす）が、非有限値などで失敗したときは`PanelError::BetweenRegressionFailed`。
 pub(super) fn between_regression(
     means: &EntityMeans,
     x_scales: &[f64],
-    x_names: &[String],
+    input: &ReInput,
     kind: BetweenMeans,
     weights: Option<&[f64]>,
 ) -> Result<BetweenFit, PanelError> {
@@ -273,12 +268,14 @@ pub(super) fn between_regression(
         .collect();
     let n_params = kept.len() + 1;
     if n_units <= n_params {
-        return Err(PanelError::BetweenRegressionFailed {
+        let dimension = match kind {
+            BetweenMeans::Entity => PanelDimension::ENTITY,
+            BetweenMeans::Time => PanelDimension::TIME,
+        };
+        return Err(PanelError::EffectGroupsNotAboveCoefficients {
             means: kind,
-            source: LeastSquaresError::Common(CommonError::InsufficientObservations {
-                n: n_units,
-                k: n_params,
-            }),
+            column: input.effect_names().get(dimension).to_string(),
+            n_groups: n_units,
         });
     }
     let root_weights: Vec<f64> = match weights {
@@ -294,7 +291,7 @@ pub(super) fn between_regression(
     // 相対残差が`1e-7`より大きいので、ここで特異と判定される入力は通常無い（防御的なエラー）。
     let design = OrthonormalDesign::new_checked(&design_matrix).map_err(|err| {
         let names: Vec<String> = std::iter::once("const".to_string())
-            .chain(kept.iter().map(|&j| x_names[j].clone()))
+            .chain(kept.iter().map(|&j| input.x_names()[j].clone()))
             .collect();
         PanelError::BetweenRegressionFailed {
             means: kind,
@@ -430,7 +427,7 @@ fn one_way_variance_components(
     let between = between_regression(
         &means,
         &column_max_abs(input.x()),
-        input.x_names(),
+        input,
         BetweenMeans::Entity,
         Some(&means.t),
     )?;

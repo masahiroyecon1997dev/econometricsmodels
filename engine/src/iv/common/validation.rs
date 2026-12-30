@@ -44,7 +44,8 @@ fn validate_observation_counts(input: &IvInput) -> Result<(), IvError> {
 /// `groups=None`（`MissingClusterColumn`は呼び出し側が別途扱う）では何もしない。
 ///
 /// `rank(Ŝ) ≤ g - 1`のため`g <= q`でロバストWald/F（χ²）検定の`q×q`部分行列が構造的に
-/// 特異になる（`validate_cluster_count_covers_slopes`参照）。構造方程式の結果は全体Wald
+/// 特異になる（`validate_cluster_count_covers_slopes`参照。`κ ≠ 1`のk-classと過剰識別のCUEは
+/// 上限が`g`だが、同じ条件で弾く）。構造方程式の結果は全体Wald
 /// 検定を必須の出力に持つため拒否する（第一段階は全体F検定が診断なので、`g <= q_first`でも
 /// 失敗させず`None`にする。`compute_first_stage`参照）。第一段階の傾き係数の数は識別条件に
 /// より構造方程式以上のため、`compute_first_stage`より先にこのチェックを行わないと、

@@ -141,8 +141,10 @@ pub enum CommonError {
     /// 数`q`（= `k - k_constant`）以下。クラスターロバスト共分散`Ŝ = Σ_g S_g S_g'`は、
     /// クラスター寄与スコアの総和がゼロ（OLSの正規方程式`X'e = 0`、MLEの一次条件
     /// `Σ_i s_i = 0`）になるため`rank(Ŝ) ≤ g - 1`であり、`g <= q`だと検定の`q×q`
-    /// 部分行列が構造的に特異になる。`g`（クラスター列のユニーク数）も`q`（説明変数の
-    /// 列数）も入力だけから判定できるため、行列計算を待たず`fit()`冒頭で弾く。
+    /// 部分行列が構造的に特異になる。スコアの総和が0にならない推定量（`κ ≠ 1`のk-class、
+    /// 過剰識別のCUE、未収束の最尤推定）は上限が`g`で、`g == q`では特異とは限らないが、同じ
+    /// 条件で弾く（`docs/spec/inference-conventions.md`7章）。`g`（クラスター列のユニーク数）も
+    /// `q`（説明変数の列数）も入力だけから判定できるため、行列計算を待たず`fit()`冒頭で弾く。
     /// `InsufficientClusters`（`g < 2`）とはメッセージが異なるため
     /// 別バリアントに分ける。
     ///
@@ -536,7 +538,7 @@ mod tests {
             (
                 CommonError::InsufficientClustersForInference { g: 2, q: 3 },
                 ErrorCode::ClusterCountNotAboveSlopes,
-                r#"cov_type="cluster" needs more clusters than slope coefficients: with 2 clusters for 3 slope coefficient(s), the cluster covariance of the slopes is singular. At least 4 clusters are needed."#,
+                r#"cov_type="cluster" needs more clusters than slope coefficients: with 2 clusters for 3 slope coefficient(s), the cluster covariance of the slopes can be singular. At least 4 clusters are needed."#,
             ),
         ];
         for (err, code, message) in cases {

@@ -205,7 +205,8 @@ impl GmmEstimator {
     ///   `CommonError::InsufficientClusters)`
     /// - `cov_type=Cluster`でクラスター数`g`が傾き係数の数`q`（`k - k_constant`）以下:
     ///   `IvError::Common(CommonError::InsufficientClustersForInference)`（`rank(Ŝ) ≤ g-1`
-    ///   のためロバストWald（χ²）検定の`q×q`部分行列が構造的に特異になる）
+    ///   のためロバストWald（χ²）検定の`q×q`部分行列が構造的に特異になる。過剰識別のCUEは
+    ///   スコアの総和が0にならず`g == q`では特異とは限らないが、同じ条件で拒否する）
     /// - `cov_type=Hac`の`bandwidth`が不正: `CommonError::InvalidHacBandwidth`・`HacBandwidthNotInteger`
     pub fn fit(
         input: IvInput,

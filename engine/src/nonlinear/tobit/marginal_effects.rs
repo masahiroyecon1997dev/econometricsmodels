@@ -73,9 +73,9 @@ pub(super) struct TobitMarginalEffectsInputs<'a> {
     pub(super) has_intercept: bool,
     /// 説明変数の数（定数項を含む、`σ`は含まない）
     pub(super) k: usize,
-    /// 係数（元のスケール、`β`部分のみ）
+    /// 係数（`β`部分のみ。座標は`w`・`s`・`cov_params`と揃える。限界効果は標準化した`x`の座標で呼ぶ）
     pub(super) beta: &'a [f64],
-    /// `(β,σ)`の分散共分散行列（元のスケール、`(k+1)×(k+1)`）
+    /// `(β,σ)`の分散共分散行列（`beta`と同じ座標、`(k+1)×(k+1)`）
     pub(super) cov_params: &'a Mat<f64>,
 }
 

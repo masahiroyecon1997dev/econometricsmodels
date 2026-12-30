@@ -146,6 +146,7 @@ pub(super) fn fit_logit(
             input,
             params,
             cov_params,
+            cov_standardized: cov_params_std,
         },
         std_errors,
         test_stats,

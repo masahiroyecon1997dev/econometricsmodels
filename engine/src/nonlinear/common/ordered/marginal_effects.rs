@@ -90,7 +90,7 @@ impl Accumulator {
 }
 
 /// 全カテゴリの`w_j`（長さ`K`）と、その全パラメータについての勾配`s_j`（`K`本、長さ`p`）。
-/// `x`は切片列を持たない説明変数（元のスケール）、`params`は傾き`k`個の後に閾値`K-1`個。
+/// `x`は切片列を持たない説明変数（`params`と同じ座標。限界効果は標準化した座標で呼ぶ）、`params`は傾き`k`個の後に閾値`K-1`個。
 pub(super) fn ordered_w_and_s<L: OrderedLink>(
     x: &Mat<f64>,
     params: &[f64],
@@ -123,7 +123,7 @@ pub(super) fn ordered_w_and_s<L: OrderedLink>(
 
 /// 順序モデルの推定結果のうち、限界効果の計算に要るもの（`clippy::too_many_arguments`を避けるため）。
 pub(crate) struct OrderedFittedForMarginalEffects<'a> {
-    /// 説明変数（切片列なし、元のスケール）
+    /// 説明変数（切片列なし。`params`と同じ座標）
     pub(crate) x: &'a Mat<f64>,
     /// 説明変数名（`x`の列の順）
     pub(crate) x_names: &'a [String],

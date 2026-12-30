@@ -112,7 +112,8 @@ pub(super) fn fit_multinomial_logit(
         .chunks(k)
         .flat_map(|equation| destandardize_params(equation, &scale))
         .collect();
-    let cov_params = destandardize_cov_blocks(&cov_params_std?, &scale);
+    let cov_standardized = cov_params_std?;
+    let cov_params = destandardize_cov_blocks(&cov_standardized, &scale);
 
     let InferenceColumns {
         std_errors,
@@ -141,7 +142,12 @@ pub(super) fn fit_multinomial_logit(
     Ok(MultinomialLogitEstimator {
         n_clusters,
         fitted: MultinomialLogitFitted::new_unchecked(
-            input, categories, base_index, params, cov_params,
+            input,
+            categories,
+            base_index,
+            params,
+            cov_params,
+            cov_standardized,
         ),
         std_errors,
         test_stats,

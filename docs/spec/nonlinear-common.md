@@ -427,8 +427,8 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 いずれも`fit()`のReturn本体には含めず、**Resultオブジェクトの別メソッド**として提供する。
 
 - `marginal_effects(at="overall" | "mean" | "median", ...)`: 限界効果。既定は`at="overall"`
-  （AME、average marginal effects）。標準誤差はデルタ法で計算し、`fit()`時の`cov_params`を
-  再利用する（再最適化不要）。Return形式は`params_table`と同じ行指向
+  （AME、average marginal effects）。標準誤差はデルタ法で計算し、`fit()`時の共分散を
+  再利用する（再最適化不要。座標は下の「限界効果は標準化した座標のモデルとして求め」を参照）。Return形式は`params_table`と同じ行指向
   （`param_name`/`effect`/`std_error`/`test_stat`/`p_value`/`conf_lower`/`conf_upper`。`effect`は
   `params_table`の値の列`param`に当たる限界効果の列で、`effect`以外のキーは`params_table`と同名）。「見る/見ない」を切り替える
   フラグは設けない（可変なのは`at`のみ）。
@@ -461,12 +461,21 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 `s_m=∂w/∂θ_m`の計算（`at`ごとに異なる、モデルファイル側に実装）と、そこから`dydx`・
 ヤコビアン`∂g_j/∂θ_m=θⱼ*s_m+[j==m]*w`を計算する部分（`at`に依らず共通、
 `dydx_and_jacobian`/`marginal_effects_from_w_s`として`nonlinear/common/marginal_effects.rs`に実装）を
-分離する。分散は`Var(g_j) = jac_jの行ベクトル・cov_params・jac_jの行ベクトル'`（二次形式）。
+分離する。分散は`Var(g_j) = jac_jの行ベクトル・Σ・jac_jの行ベクトル'`（二次形式。`Σ`は`θ`の共分散）。
 
 多項ロジットの効果`P_j(β_jm - Σ_l P_l β_lm)`はこの形にならないので、効果とヤコビアンは
 `multinomial_logit/marginal_effects.rs`で作り、デルタ法と推論統計量の組み立て（`marginal_effects_from_jacobian`）
 だけを共有する。行・キーは順序モデルと同じ（11章）で、基準カテゴリを含む。
 
+- **限界効果は標準化した座標のモデルとして求め、最後に元の説明変数1単位あたりに直す**
+  （`MarginalEffects::per_original_unit`）。元の尺度の`cov_params`は切片（順序モデルは閾値）の分散が
+  説明変数の平均の2乗で大きくなり、`J cov_params Jᵀ`が桁落ちする（平均が標準偏差の`1e7`倍の列で標準誤差の
+  相対誤差が`1e-4`〜`1e-2`、`1e9`倍で`nan`）。元の尺度の行列を倍精度で持った時点で情報が失われるので、
+  後から中心化し直しても戻らない。このため`*Fitted`は`cov_params`に加えて標準化した座標の共分散
+  （`cov_standardized`）を持つ。標準化のスケールは`*Fitted`の`x`から作り直せるので持たない。
+  効果の値と係数の誤差は線形予測子`x'θ`の打ち消し合い（機械イプシロン×平均/標準偏差）にとどまる。
+  切片なしのモデルは列を中心化できないので、`x`に定数列やダミー一式を入れて切片の代わりにすると、この桁落ちが
+  残る（Tobitで平均が標準偏差の`1e6`倍の列があると標準誤差の相対誤差が`5e-5`。係数の標準誤差は正確）。
 - **離散変数（0/1のダミー変数）の自動判定は行わない**: データ入力がlist渡し（列の型情報を
   持たない、CLAUDE.md非交渉事項）のため、statsmodelsの`dummy=True`相当の離散差分は実装
   せず、常に連続変数として扱う（`dummy=False`相当）。

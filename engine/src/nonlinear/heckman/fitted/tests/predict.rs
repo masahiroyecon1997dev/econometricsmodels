@@ -163,10 +163,12 @@ fn rebuilt(est: &HeckmanEstimator, d: &Data, drop: usize) -> Result<HeckmanFitte
         HeckmanEstimatorKind::TwoStep,
         input,
         fitted.selection().cov_params().clone(),
+        fitted.selection().cov_standardized().clone(),
         fitted.x_columns().to_vec(),
         fitted.outcome_param_names().to_vec(),
         params,
         fitted.cov_params().clone(),
+        fitted.cov_standardized().clone(),
     )
 }
 

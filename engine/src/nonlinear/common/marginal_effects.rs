@@ -127,6 +127,21 @@ impl CategoryMarginalEffects {
     pub fn categories(&self) -> &[i64] {
         &self.categories
     }
+
+    /// [`MarginalEffects::per_original_unit`]と同じ。`stds`は説明変数ごと（行は説明変数ごとに
+    /// カテゴリの数だけ続く）。
+    pub(crate) fn per_original_unit(self, stds: &[f64]) -> Self {
+        let n_rows = self.categories.len();
+        let n_categories = n_rows.checked_div(stds.len()).unwrap_or(0);
+        let row_stds: Vec<f64> = stds
+            .iter()
+            .flat_map(|&s| std::iter::repeat_n(s, n_categories))
+            .collect();
+        Self {
+            effects: self.effects.per_original_unit(&row_stds),
+            categories: self.categories,
+        }
+    }
 }
 
 /// 限界効果の値`effect`と、そのヤコビアンの行`jac_rows`（`effect`と同じ順。各行の長さは全パラメータの数）
@@ -242,6 +257,34 @@ impl MarginalEffects {
         }
     }
 
+    /// 標準化した説明変数について求めた限界効果を、元の説明変数1単位あたりに直す。`row_stds`は行ごとの
+    /// 説明変数の標準偏差（行の順）。
+    ///
+    /// 限界効果は標準化した座標（切片ありは平均も引く。[`ColumnScale`](super::ColumnScale)）のモデルとして
+    /// 求める。元の尺度の共分散は切片（順序モデルは閾値）の分散が説明変数の平均の2乗で大きくなり、
+    /// デルタ法の2次形式が桁落ちするため。`x_j = x̄_j + std_j x̃_j`なので`∂/∂x_j = (1/std_j) ∂/∂x̃_j`で、
+    /// 効果・標準誤差・信頼区間は`1/std_j`倍、共分散は`1/(std_i std_j)`倍になり、z値とp値は変わらない。
+    pub(crate) fn per_original_unit(mut self, row_stds: &[f64]) -> Self {
+        debug_assert_eq!(
+            row_stds.len(),
+            self.param_names.len(),
+            "row_stds must have one entry per row"
+        );
+        for values in [
+            &mut self.effect,
+            &mut self.std_errors,
+            &mut self.conf_lower,
+            &mut self.conf_upper,
+        ] {
+            values.iter_mut().zip(row_stds).for_each(|(v, s)| *v /= s);
+        }
+        // 2回に分けて割る（`std_i std_j`の積が桁あふれしないように）。
+        self.cov = Mat::from_fn(self.cov.nrows(), self.cov.ncols(), |i, j| {
+            *self.cov.get(i, j) / row_stds[i] / row_stds[j]
+        });
+        self
+    }
+
     /// 説明変数名（定数項を除く）
     pub fn param_names(&self) -> &[String] {
         &self.param_names
@@ -318,10 +361,11 @@ pub struct FittedModelForMarginalEffects<'a> {
     pub has_intercept: bool,
     /// 説明変数の数（定数項を含む）。限界効果の行は先頭`k`個のパラメータから作る
     pub k: usize,
-    /// 全パラメータ（元のスケール、長さ`p ≥ k`）。先頭`k`個が説明変数の係数で、残りは限界効果を
+    /// 全パラメータ（長さ`p ≥ k`。座標は呼び出し側が決め、`cov_params`・`w`・`s`と揃える。
+    /// 限界効果は標準化した座標で呼ぶ）。先頭`k`個が説明変数の係数で、残りは限界効果を
     /// 持たないパラメータ（順序モデルの閾値。Logit/Probitは`p = k`）
     pub params: &'a [f64],
-    /// 全パラメータの分散共分散行列（元のスケール、`p×p`）
+    /// `params`の分散共分散行列（`p×p`）
     pub cov_params: &'a Mat<f64>,
 }
 
@@ -647,6 +691,48 @@ mod tests {
                 .map(|(a, b)| row[a] * cov_params.get(a, b) * row[b])
                 .sum();
             assert!((effects.std_errors()[j] - var.sqrt()).abs() < 1e-14);
+        }
+    }
+
+    /// 標準化した説明変数の効果を1単位あたりに直すと、効果・標準誤差・信頼区間は行の標準偏差で、
+    /// 共分散は行と列の標準偏差で割られ、z値とp値は変わらない。カテゴリごとの結果は、同じ説明変数の
+    /// 行（`x`ごとにカテゴリの数だけ続く）を同じ標準偏差で割る。
+    #[test]
+    fn per_original_unit_divides_by_the_standard_deviations() {
+        let build = || {
+            marginal_effects_from_jacobian(
+                vec!["x1".into(), "x1".into(), "x2".into(), "x2".into()],
+                vec![0.4, -0.4, 0.2, -0.2],
+                &[
+                    vec![1.0, 0.5],
+                    vec![-1.0, -0.5],
+                    vec![0.3, 2.0],
+                    vec![-0.3, -2.0],
+                ],
+                &Mat::from_fn(2, 2, |i, j| [[0.04, 0.01], [0.01, 0.09]][i][j]),
+                0.95,
+            )
+            .unwrap()
+        };
+        let before = build();
+        let stds = [8.0, 8.0, 0.25, 0.25];
+        for after in [
+            build().per_original_unit(&stds),
+            CategoryMarginalEffects::new(build(), vec![1, 2, 1, 2])
+                .per_original_unit(&[8.0, 0.25])
+                .effects,
+        ] {
+            for (i, s) in stds.iter().enumerate() {
+                assert_eq!(after.effect()[i], before.effect()[i] / s);
+                assert_eq!(after.std_errors()[i], before.std_errors()[i] / s);
+                assert_eq!(after.conf_lower()[i], before.conf_lower()[i] / s);
+                assert_eq!(after.conf_upper()[i], before.conf_upper()[i] / s);
+                for (j, t) in stds.iter().enumerate() {
+                    assert_eq!(*after.cov().get(i, j), *before.cov().get(i, j) / s / t);
+                }
+            }
+            assert_eq!(after.test_stats(), before.test_stats());
+            assert_eq!(after.p_values(), before.p_values());
         }
     }
 

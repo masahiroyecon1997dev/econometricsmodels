@@ -2,10 +2,10 @@
 
 use super::input::OrderedLogitInput;
 use crate::nonlinear::common::{
-    CategoryMarginalEffects, LogisticLink, MarginalEffectsAt, MleError, ORDERED_MAX_CATEGORIES,
-    ORDERED_MIN_CATEGORIES, OrderedFittedForMarginalEffects, category_pred_table,
-    category_probabilities, cutpoint_names, cutpoints_increasing, linear_predictor,
-    linear_predictor_range, ordered_marginal_effects,
+    CategoryMarginalEffects, CenteredScale, LogisticLink, MarginalEffectsAt, MleError,
+    ORDERED_MAX_CATEGORIES, ORDERED_MIN_CATEGORIES, OrderedFittedForMarginalEffects,
+    category_pred_table, category_probabilities, cutpoint_names, cutpoints_increasing,
+    linear_predictor, linear_predictor_range, ordered_marginal_effects,
 };
 use crate::shared::design_matrix::new_data_linear_predictor;
 use crate::shared::error::CommonError;
@@ -27,6 +27,9 @@ pub struct OrderedLogitFitted {
     params: Vec<f64>,
     /// パラメータの分散共分散行列（元のスケール、`(k+K-1)×(k+K-1)`）
     cov_params: Mat<f64>,
+    /// 説明変数を標準化した座標（`CenteredScale`）の分散共分散行列（`cov_params`と同じ形）。
+    /// 限界効果（デルタ法）で使う
+    cov_standardized: Mat<f64>,
 }
 
 impl OrderedLogitFitted {
@@ -36,6 +39,7 @@ impl OrderedLogitFitted {
         categories: Vec<i64>,
         params: Vec<f64>,
         cov_params: Mat<f64>,
+        cov_standardized: Mat<f64>,
     ) -> Self {
         let param_names = input
             .x_names()
@@ -49,6 +53,7 @@ impl OrderedLogitFitted {
             param_names,
             params,
             cov_params,
+            cov_standardized,
         }
     }
 
@@ -68,6 +73,7 @@ impl OrderedLogitFitted {
         categories: Vec<i64>,
         params: Vec<f64>,
         cov_params: Mat<f64>,
+        cov_standardized: Mat<f64>,
     ) -> Result<Self, MleError> {
         let consecutive = (ORDERED_MIN_CATEGORIES..=ORDERED_MAX_CATEGORIES)
             .contains(&categories.len())
@@ -75,9 +81,9 @@ impl OrderedLogitFitted {
                 .windows(2)
                 .all(|w| w[0].checked_add(1) == Some(w[1]));
         let n_params = input.k() + categories.len().saturating_sub(1);
-        let shapes_match = params.len() == n_params
-            && cov_params.nrows() == n_params
-            && cov_params.ncols() == n_params;
+        let is_square = |m: &Mat<f64>| m.nrows() == n_params && m.ncols() == n_params;
+        let shapes_match =
+            params.len() == n_params && is_square(&cov_params) && is_square(&cov_standardized);
         if !consecutive || !shapes_match || !cutpoints_increasing(&params[input.k()..]) {
             return Err(CommonError::internal("inconsistent fitted model parts").into());
         }
@@ -95,7 +101,13 @@ impl OrderedLogitFitted {
                 CommonError::internal("outcome values outside the fitted categories").into(),
             );
         }
-        Ok(Self::new_unchecked(input, categories, params, cov_params))
+        Ok(Self::new_unchecked(
+            input,
+            categories,
+            params,
+            cov_params,
+            cov_standardized,
+        ))
     }
 
     pub fn input(&self) -> &OrderedLogitInput {
@@ -128,6 +140,11 @@ impl OrderedLogitFitted {
 
     pub fn cov_params(&self) -> &Mat<f64> {
         &self.cov_params
+    }
+
+    /// 説明変数を標準化した座標の分散共分散行列（pickleの状態に入れる）。
+    pub fn cov_standardized(&self) -> &Mat<f64> {
+        &self.cov_standardized
     }
 
     /// 学習データの各観測の、全カテゴリの確率。返り値は`K`本の列（`categories`の順）で、各列は観測順の
@@ -172,17 +189,22 @@ impl OrderedLogitFitted {
         at: MarginalEffectsAt,
         confidence_level: f64,
     ) -> Result<CategoryMarginalEffects, MleError> {
-        ordered_marginal_effects::<LogisticLink>(
+        // 標準化した座標のモデルとして求める（`MarginalEffects::per_original_unit`）。
+        let scale = CenteredScale::fit(self.input.x());
+        let x = scale.standardize(self.input.x());
+        let params = scale.standardize_params(&self.params);
+        let effects = ordered_marginal_effects::<LogisticLink>(
             OrderedFittedForMarginalEffects {
-                x: self.input.x(),
+                x: &x,
                 x_names: self.input.x_names(),
                 categories: &self.categories,
-                params: &self.params,
-                cov_params: &self.cov_params,
+                params: &params,
+                cov_params: &self.cov_standardized,
             },
             at,
             confidence_level,
-        )
+        )?;
+        Ok(effects.per_original_unit(scale.stds()))
     }
 
     /// 的中表（`K×K`、`table[actual][predicted]`の観測数）。予測カテゴリは最大確率のカテゴリ
@@ -224,6 +246,7 @@ mod tests {
             input,
             vec![1, 2, 3],
             vec![0.8, -0.5, 0.7],
+            Mat::identity(3, 3),
             Mat::identity(3, 3),
         )
         .unwrap()
@@ -316,6 +339,7 @@ mod tests {
             vec![1, 2, 3],
             vec![0.0, -0.01, 0.01],
             Mat::identity(3, 3),
+            Mat::identity(3, 3),
         )
         .unwrap();
         let probabilities = fitted.predict();
@@ -344,12 +368,22 @@ mod tests {
                 categories.clone(),
                 params.clone(),
                 Mat::identity(dim, dim),
+                Mat::identity(dim, dim),
             );
             assert!(
                 matches!(result, Err(MleError::Common(CommonError::Internal { .. }))),
                 "{categories:?} {params:?} {dim}: {result:?}"
             );
         }
+        // 標準化した座標の共分散だけが壊れている場合。
+        let result = OrderedLogitFitted::from_parts(
+            three_category_input(),
+            vec![1, 2, 3],
+            vec![0.8, -0.5, 0.7],
+            Mat::identity(3, 3),
+            Mat::identity(2, 2),
+        );
+        assert!(result.is_err());
     }
 
     /// 平均限界効果（`Overall`）は、学習データの`x1`を`±h`ずらした予測確率の差分の平均と一致する

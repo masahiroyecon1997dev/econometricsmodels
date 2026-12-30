@@ -13,8 +13,8 @@ use super::target::{
     MarginalEffectsTarget, ensure_uncensored_interval_resolvable, predicted_value,
 };
 use crate::nonlinear::common::{
-    MarginalEffects, MarginalEffectsAt, MleError, column_means, column_medians, linear_predictor,
-    predict_new_data,
+    ColumnScale, MarginalEffects, MarginalEffectsAt, MleError, column_means, column_medians,
+    linear_predictor, predict_new_data,
 };
 use crate::shared::error::CommonError;
 use crate::shared::normal::{normal_cdf, normal_sf};
@@ -36,6 +36,9 @@ pub struct TobitFitted {
     pub(super) sigma: f64,
     /// `(β, σ)`の分散共分散行列（元のスケール、`(k+1)×(k+1)`）
     pub(super) cov_params: Mat<f64>,
+    /// 標準化した設計行列（`ColumnScale`）の係数と`σ`の分散共分散行列（`(k+1)×(k+1)`。`y`の尺度は元のまま）。
+    /// 限界効果（デルタ法）で使う
+    pub(super) cov_standardized: Mat<f64>,
 }
 
 impl TobitFitted {
@@ -47,24 +50,27 @@ impl TobitFitted {
     /// `σ`が正の有限値であることだけ。
     ///
     /// 壊れた・改ざんされたpickleだけが到達する入力エラーで、`engine_pybind`が`PICKLE_FORMAT_MISMATCH`へ変換する。
-    /// `params`・`cov_params`の値が有限かは検査しない（非有限値は後続の計算にNaNとして伝わるだけ）。
+    /// `params`・共分散の値が有限かは検査しない（非有限値は後続の計算にNaNとして伝わるだけ）。
     ///
     /// # Errors
     /// - 打ち切り境界が両方`None`・非有限・順序が逆、または`y`が境界の範囲外:
     ///   `MleError::CensoringBoundsMissing`等（`TobitInput::validate_censoring_bounds`）
-    /// - `params`の長さが`k`と合わない、`cov_params`が`(k+1)×(k+1)`でない、`σ`が正の有限値でない:
+    /// - `params`の長さが`k`と合わない、`cov_params`・`cov_standardized`が`(k+1)×(k+1)`でない、
+    ///   `σ`が正の有限値でない:
     ///   `CommonError::Internal`
     pub fn from_parts(
         input: TobitInput,
         params: Vec<f64>,
         sigma: f64,
         cov_params: Mat<f64>,
+        cov_standardized: Mat<f64>,
     ) -> Result<Self, MleError> {
         input.validate_censoring_bounds()?;
         let k = input.k();
+        let is_square = |m: &Mat<f64>| m.nrows() == k + 1 && m.ncols() == k + 1;
         let consistent = params.len() == k
-            && cov_params.nrows() == k + 1
-            && cov_params.ncols() == k + 1
+            && is_square(&cov_params)
+            && is_square(&cov_standardized)
             && sigma.is_finite()
             && sigma > 0.0;
         if !consistent {
@@ -75,6 +81,7 @@ impl TobitFitted {
             params,
             sigma,
             cov_params,
+            cov_standardized,
         })
     }
 
@@ -94,9 +101,15 @@ impl TobitFitted {
         &self.cov_params
     }
 
+    /// 標準化した設計行列の係数と`σ`の分散共分散行列（pickleの状態に入れる）。
+    pub fn cov_standardized(&self) -> &Mat<f64> {
+        &self.cov_standardized
+    }
+
     /// 限界効果（`marginal_effects`）。`fit()`とは独立した別メソッド（`fit()`のReturn
     /// 本体には含めない、`docs/spec/nonlinear-common.md`6章で確定済み）。`fit()`時の
-    /// `cov_params`（`(k+1)×(k+1)`、`β∪{σ}`空間）を再利用するため再最適化は不要
+    /// 共分散（`(k+1)×(k+1)`、`β∪{σ}`空間）を再利用するため再最適化は不要。デルタ法は標準化した
+    /// 説明変数の座標（`cov_standardized`）で行う（`MarginalEffects::per_original_unit`）
     /// （`confidence_level`は`fit()`とは独立したパラメータとして受け取る、
     /// `LogitEstimator::marginal_effects`と同じ設計）。
     ///
@@ -119,7 +132,6 @@ impl TobitFitted {
         target: MarginalEffectsTarget,
         confidence_level: f64,
     ) -> Result<MarginalEffects, MleError> {
-        let x = self.input.x();
         let k = self.input.k();
         let lower = self.input.lower();
         let upper = self.input.upper();
@@ -127,14 +139,19 @@ impl TobitFitted {
         if target == MarginalEffectsTarget::ExpectedUncensored {
             ensure_uncensored_interval_resolvable(lower, upper, self.sigma)?;
         }
+        // 標準化した座標のモデルとして求める（`MarginalEffects::per_original_unit`）。`y`・境界・`σ`は
+        // 元の尺度のまま。
+        let scale = ColumnScale::fit(self.input.x(), self.input.has_intercept());
+        let x = &scale.standardize(self.input.x());
+        let params = scale.standardize_params(&self.params);
 
         let (w, s_beta, s_sigma) = match at {
             MarginalEffectsAt::Overall => {
-                overall_target_w_and_s(x, &self.params, self.sigma, lower, upper, target, &normal)
+                overall_target_w_and_s(x, &params, self.sigma, lower, upper, target, &normal)
             }
             MarginalEffectsAt::Mean => at_point_target_w_and_s(
                 &column_means(x),
-                &self.params,
+                &params,
                 self.sigma,
                 lower,
                 upper,
@@ -143,7 +160,7 @@ impl TobitFitted {
             ),
             MarginalEffectsAt::Median => at_point_target_w_and_s(
                 &column_medians(x),
-                &self.params,
+                &params,
                 self.sigma,
                 lower,
                 upper,
@@ -152,19 +169,20 @@ impl TobitFitted {
             ),
         };
 
-        marginal_effects_from_tobit_w_s(
+        let effects = marginal_effects_from_tobit_w_s(
             TobitMarginalEffectsInputs {
                 param_names: self.input.param_names(),
                 has_intercept: self.input.has_intercept(),
                 k,
-                beta: &self.params,
-                cov_params: &self.cov_params,
+                beta: &params,
+                cov_params: &self.cov_standardized,
             },
             w,
             &s_beta,
             s_sigma,
             confidence_level,
-        )
+        )?;
+        Ok(effects.per_original_unit(scale.regressor_stds()))
     }
 
     /// 予測値（`predict`）。`target`で予測量を選ぶ（`MarginalEffectsTarget`を

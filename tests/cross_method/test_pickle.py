@@ -1287,8 +1287,9 @@ def _fitted_layout(name: str) -> dict[str, int]:
     Tobitは(xの列名, yの列名, 切片の有無, lower, upper, params, sigma, cov)、
     順序モデルは(xの列名, yの列名, カテゴリのコード, params, cov)、
     多項ロジットは(xの列名, yの列名, 切片の有無, 指定した基準カテゴリ, カテゴリのコード, params, cov)、
+    これらは末尾に標準化した座標の共分散(std_cov)が続く。
     Heckmanは(xの列名, x_selectの列名, selectedの列名, 切片の有無, params, cov, 1段目のcov,
-    推定量の名前)。
+    推定量の名前, `γ`を標準化した座標のcov(std_cov), 1段目の標準化した座標のcov)。
     Heckmanの`dep`は、`source_data`から作り直すのに使う`selected`の列（`y`は読まない）。
     """
     if name == "HeckmanResult":
@@ -1301,6 +1302,8 @@ def _fitted_layout(name: str) -> dict[str, int]:
             "cov": 5,
             "selection_cov": 6,
             "estimator": 7,
+            "std_cov": 8,
+            "selection_std_cov": 9,
         }
     if name == "MultinomialLogitResult":
         return {
@@ -1311,6 +1314,7 @@ def _fitted_layout(name: str) -> dict[str, int]:
             "categories": 4,
             "params": 5,
             "cov": 6,
+            "std_cov": 7,
         }
     if name in ORDERED_FITTED_NAMES:
         return {
@@ -1319,6 +1323,7 @@ def _fitted_layout(name: str) -> dict[str, int]:
             "categories": 2,
             "params": 3,
             "cov": 4,
+            "std_cov": 5,
         }
     if name == "TobitResult":
         return {
@@ -1330,8 +1335,16 @@ def _fitted_layout(name: str) -> dict[str, int]:
             "params": 5,
             "sigma": 6,
             "cov": 7,
+            "std_cov": 8,
         }
-    return {"x_names": 0, "dep": 1, "intercept": 2, "params": 3, "cov": 4}
+    return {
+        "x_names": 0,
+        "dep": 1,
+        "intercept": 2,
+        "params": 3,
+        "cov": 4,
+        "std_cov": 5,
+    }
 
 
 def _restore_with(
@@ -1445,6 +1458,9 @@ HECKMAN_TAMPERED_PARTS = {
     "selection_cov_shape": lambda layout, parts: {
         layout["selection_cov"]: (1, 1, bytes(8))
     },
+    "selection_std_cov_shape": lambda layout, parts: {
+        layout["selection_std_cov"]: (1, 1, bytes(8))
+    },
     "unknown_estimator": lambda layout, parts: {layout["estimator"]: "other"},
     # 係数の数（two-stepは補助パラメータ1個）と合わない。
     "estimator_with_other_length": lambda layout, parts: {
@@ -1453,19 +1469,28 @@ HECKMAN_TAMPERED_PARTS = {
 }
 
 
+# 標準化した座標の共分散を持つ状態の改ざん。
+STD_COV_TAMPERED_PARTS = {
+    "std_cov_shape": lambda layout, parts: {
+        layout["std_cov"]: (1, 1, bytes(8))
+    },
+}
+
+
 def _tampered_cases(name: str) -> dict:
+    base = {**TAMPERED_PARTS, **STD_COV_TAMPERED_PARTS}
     if name == "HeckmanResult":
-        return {**TAMPERED_PARTS, **HECKMAN_TAMPERED_PARTS}
+        return {**base, **HECKMAN_TAMPERED_PARTS}
     if name == "MultinomialLogitResult":
-        return {**TAMPERED_PARTS, **MULTINOMIAL_TAMPERED_PARTS}
+        return {**base, **MULTINOMIAL_TAMPERED_PARTS}
     if name in ORDERED_FITTED_NAMES:
         common = {
             case: tamper
-            for case, tamper in TAMPERED_PARTS.items()
+            for case, tamper in base.items()
             if case not in _INTERCEPT_CASES
         }
         return {**common, **ORDERED_TAMPERED_PARTS}
-    return TAMPERED_PARTS
+    return base
 
 
 @pytest.mark.parametrize(
@@ -1492,6 +1517,21 @@ def test_restore_rejects_a_fitted_state_with_inconsistent_parts(
         tampered[index] = value
     with raises_error(ErrorCode.PICKLE_FORMAT_MISMATCH, object=kind):
         _restore_with(kind, version, state, tampered)
+
+
+@pytest.mark.parametrize("name", FITTED_NAMES)
+def test_restore_rejects_a_fitted_state_without_the_standardized_covariance(
+    samples: dict[str, object], name: str
+) -> None:
+    """標準化した座標の共分散を持たない並び（項目が足りない状態）は、他の例外や誤った復元にしない。"""
+    kind, version, state = _reduce_args(samples[name])
+    layout = _fitted_layout(name)
+    missing = {layout["std_cov"], layout.get("selection_std_cov")}
+    fitted = [
+        item for i, item in enumerate(state["fitted"]) if i not in missing
+    ]
+    with raises_error(ErrorCode.PICKLE_FORMAT_MISMATCH, object=kind):
+        _restore_with(kind, version, state, fitted)
 
 
 BROKEN_SOURCES = {

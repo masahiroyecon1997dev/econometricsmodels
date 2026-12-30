@@ -295,34 +295,41 @@ pub(super) fn fit_heckman_mle(
             0.0
         }
     });
-    let cov_standardized = covariance_from_factor(&factor, &cov_coordinates);
+    let cov_all_standardized = covariance_from_factor(&factor, &cov_coordinates);
     let (z_jacobian, x_jacobian) = (z_scale.param_jacobian(), x_scale.param_jacobian());
     // `dρ/dα = 1/cosh²α`（`1 - ρ²`は`ρ`が1に近いと桁落ちする）。
     let rho_derivative = alpha.cosh().powi(2).recip();
-    let jacobian = Mat::from_fn(p, p, |i, j| {
-        if i < k_x {
-            if (k_z..k_z + k_x).contains(&j) {
-                y_scale * *x_jacobian.get(i, j - k_z)
+    // `z_block`は`γ`の行のヤコビアン（`γ̃`についての微分）。
+    let back_transform = |z_block: &Mat<f64>| {
+        let jacobian = Mat::from_fn(p, p, |i, j| {
+            if i < k_x {
+                if (k_z..k_z + k_x).contains(&j) {
+                    y_scale * *x_jacobian.get(i, j - k_z)
+                } else {
+                    0.0
+                }
+            } else if i < k_x + k_z {
+                if j < k_z {
+                    *z_block.get(i - k_x, j)
+                } else {
+                    0.0
+                }
+            } else if i == j {
+                if i == k_x + k_z {
+                    rho_derivative
+                } else {
+                    sigma
+                }
             } else {
                 0.0
             }
-        } else if i < k_x + k_z {
-            if j < k_z {
-                *z_jacobian.get(i - k_x, j)
-            } else {
-                0.0
-            }
-        } else if i == j {
-            if i == k_x + k_z {
-                rho_derivative
-            } else {
-                sigma
-            }
-        } else {
-            0.0
-        }
-    });
-    let cov_params = &jacobian * &cov_standardized * jacobian.transpose();
+        });
+        &jacobian * &cov_all_standardized * jacobian.transpose()
+    };
+    let cov_params = back_transform(&z_jacobian);
+    // `γ`だけ標準化した座標に残したもの。限界効果で使う。
+    let identity = Mat::from_fn(k_z, k_z, |i, j| if i == j { 1.0 } else { 0.0 });
+    let cov_selection_standardized = back_transform(&identity);
 
     let params: Vec<f64> = beta
         .iter()
@@ -353,8 +360,13 @@ pub(super) fn fit_heckman_mle(
     let selection_bias_p_value = 2.0 * normal_sf(selection_bias_statistic.abs());
 
     // 的中表は推定した`γ`で作る。`V_γ`には`cov_params`の`γ`のブロックを持つ。
-    let gamma_cov = Mat::from_fn(k_z, k_z, |i, j| *cov_params.get(k_x + i, k_x + j));
-    let selection = ProbitFitted::from_parts(probit.into_input(), gamma, gamma_cov)?;
+    let gamma_block = |cov: &Mat<f64>| Mat::from_fn(k_z, k_z, |i, j| *cov.get(k_x + i, k_x + j));
+    let selection = ProbitFitted::from_parts(
+        probit.into_input(),
+        gamma,
+        gamma_block(&cov_params),
+        gamma_block(&cov_selection_standardized),
+    )?;
 
     Ok(HeckmanEstimator {
         n_clusters,
@@ -370,6 +382,7 @@ pub(super) fn fit_heckman_mle(
             outcome_param_names,
             params,
             cov_params,
+            cov_standardized: cov_selection_standardized,
             include_intercept,
         },
         sigma,

@@ -119,6 +119,17 @@ impl TobitScaling {
         })
     }
 
+    /// `x`は標準化したまま、`y`のスケーリングと`s̃→σ`だけを解いた`(β_x̃, σ)`の共分散
+    /// （`β_x̃`は標準化した`x`の係数で、`y`の尺度は元のまま）。限界効果はこの座標で求める。
+    /// ヤコビアンは対角`(c, …, c, σ)`。
+    pub(super) fn standardized_x_cov_params(&self, cov_std: &Mat<f64>, sigma: f64) -> Mat<f64> {
+        let k = self.x.stds().len();
+        let scale = |i: usize| if i < k { self.y_scale } else { sigma };
+        Mat::from_fn(k + 1, k + 1, |i, j| {
+            scale(i) * *cov_std.get(i, j) * scale(j)
+        })
+    }
+
     /// `Cov(β, σ) = J · cov_std · Jᵀ`（`param_jacobian`のJを両側から適用）。
     pub(super) fn destandardize_cov_params(&self, cov_std: &Mat<f64>, sigma: f64) -> Mat<f64> {
         let j = self.param_jacobian(sigma);
@@ -363,6 +374,44 @@ mod tests {
                         "has_intercept={has_intercept} ({i},{m}): analytic={a}, numeric={numeric}"
                     );
                 }
+            }
+        }
+    }
+
+    /// `(β, σ)`の共分散は、`x`を標準化した座標の`(β_x̃, σ)`の共分散に`x`側のヤコビアンを両側から
+    /// 掛けたものと一致する（限界効果は後者の座標で求める）。
+    #[test]
+    fn standardized_x_cov_params_is_the_covariance_before_undoing_the_x_standardization() {
+        let x = Mat::from_fn(5, 2, |i, j| {
+            if j == 0 {
+                1.0
+            } else {
+                [10.0, 12.0, 15.0, 11.0, 17.0][i]
+            }
+        });
+        let y = Mat::from_fn(5, 1, |i, _| [0.0, 30.0, 70.0, 5.0, 90.0][i]);
+        let scaling = TobitScaling::fit(&x, &y, true);
+        let cov_std = Mat::from_fn(3, 3, |i, j| {
+            [[4.0, 1.0, 0.5], [1.0, 3.0, 0.2], [0.5, 0.2, 2.0]][i][j]
+        });
+        let sigma = 1.7;
+        let cov_x = scaling.standardized_x_cov_params(&cov_std, sigma);
+        let jx = ColumnScale::fit(&x, true).param_jacobian();
+        let jacobian = Mat::from_fn(3, 3, |i, j| {
+            if i < 2 && j < 2 {
+                *jx.get(i, j)
+            } else if i == j {
+                1.0
+            } else {
+                0.0
+            }
+        });
+        let back = &jacobian * &cov_x * jacobian.transpose();
+        let expected = scaling.destandardize_cov_params(&cov_std, sigma);
+        for i in 0..3 {
+            for j in 0..3 {
+                let (a, b) = (*back.get(i, j), *expected.get(i, j));
+                assert!((a - b).abs() <= 1e-12 * b.abs(), "({i},{j}): {a} vs {b}");
             }
         }
     }

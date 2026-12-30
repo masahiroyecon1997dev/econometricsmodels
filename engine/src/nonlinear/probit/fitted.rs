@@ -5,8 +5,9 @@
 use super::input::ProbitInput;
 use super::model::{at_point_w_and_s, overall_w_and_s};
 use crate::nonlinear::common::{
-    FittedModelForMarginalEffects, MarginalEffects, MarginalEffectsAt, MleError, column_means,
-    column_medians, marginal_effects_from_w_s, pred_table, predict_from_link, predict_new_data,
+    ColumnScale, FittedModelForMarginalEffects, MarginalEffects, MarginalEffectsAt, MleError,
+    column_means, column_medians, marginal_effects_from_w_s, pred_table, predict_from_link,
+    predict_new_data,
 };
 use crate::shared::error::CommonError;
 use crate::shared::normal::normal_cdf;
@@ -24,6 +25,9 @@ pub struct ProbitFitted {
     pub(super) params: Vec<f64>,
     /// 係数の分散共分散行列（元のスケール、k×k）。限界効果（デルタ法）で使う
     pub(super) cov_params: Mat<f64>,
+    /// 標準化した設計行列（`ColumnScale`）の係数の分散共分散行列（k×k）。限界効果（デルタ法）と
+    /// Heckmanの2段目で使う
+    pub(super) cov_standardized: Mat<f64>,
 }
 
 impl ProbitFitted {
@@ -33,23 +37,26 @@ impl ProbitFitted {
     /// 後続のメソッドが添字の範囲外にならないための次元の整合だけ。
     ///
     /// 壊れた・改ざんされたpickleだけが到達する入力エラーで、`engine_pybind`が`PICKLE_FORMAT_MISMATCH`へ変換する。
-    /// `params`・`cov_params`の値が有限かは検査しない（非有限値は後続の計算にNaNとして伝わるだけ）。
+    /// `params`・共分散の値が有限かは検査しない（非有限値は後続の計算にNaNとして伝わるだけ）。
     ///
     /// # Errors
-    /// `params`の長さまたは`cov_params`の形が`k`と合わない: `CommonError::Internal`
+    /// `params`の長さ、または`cov_params`・`cov_standardized`の形が`k`と合わない: `CommonError::Internal`
     pub fn from_parts(
         input: ProbitInput,
         params: Vec<f64>,
         cov_params: Mat<f64>,
+        cov_standardized: Mat<f64>,
     ) -> Result<Self, MleError> {
         let k = input.k();
-        if params.len() != k || cov_params.nrows() != k || cov_params.ncols() != k {
+        let is_k_by_k = |m: &Mat<f64>| m.nrows() == k && m.ncols() == k;
+        if params.len() != k || !is_k_by_k(&cov_params) || !is_k_by_k(&cov_standardized) {
             return Err(CommonError::internal("inconsistent fitted model parts").into());
         }
         Ok(Self {
             input,
             params,
             cov_params,
+            cov_standardized,
         })
     }
 
@@ -70,13 +77,22 @@ impl ProbitFitted {
         &self.cov_params
     }
 
+    /// 標準化した設計行列の係数の分散共分散行列（pickleの状態に入れる）。
+    pub fn cov_standardized(&self) -> &Mat<f64> {
+        &self.cov_standardized
+    }
+
     /// 限界効果（`marginal_effects`）。`fit()`とは独立した別メソッド（`fit()`のReturn
     /// 本体には含めない、`docs/spec/nonlinear-common.md`6章で確定済み）。`fit()`時の
-    /// `cov_params`を再利用するため再最適化は不要（`confidence_level`は`fit()`とは
+    /// 共分散を再利用するため再最適化は不要（`confidence_level`は`fit()`とは
     /// 独立したパラメータとして受け取り、`fit()`時の値に縛られず事後的に異なる
     /// CI幅を見られるようにする、`LogitEstimator::marginal_effects`と同じ設計）。
     ///
     /// ## 数式（デルタ法）
+    ///
+    /// 以下の式は、標準化した説明変数のモデル（`x`・`θ`・`Σ`とも標準化した座標。`Σ`は
+    /// `cov_standardized`）に適用し、結果を元の1単位あたりに直す（`MarginalEffects::per_original_unit`）。
+    /// 元の尺度の`cov_params`は、説明変数の平均が大きいと桁落ちするので使わない。
     ///
     /// `p_i = Φ(x_i'θ)`のとき、変数`j`（連続変数として扱う。`dummy=False`が既定の
     /// statsmodelsの`get_margeff()`に倣い、離散変数の自動判定は行わない設計、
@@ -97,7 +113,7 @@ impl ProbitFitted {
     /// （Logitと数式まで同型であることを確認済み）。
     ///
     /// 変数`j`の分散は`Var(g_j) = jac_j · Σ · jac_jᵀ`（`jac_j`はヤコビアンの`j`行目、
-    /// `Σ=cov_params`）。標準誤差はこの平方根、検定分布は標準正規分布
+    /// `Σ=cov_standardized`）。標準誤差はこの平方根、検定分布は標準正規分布
     /// （`fit()`本体と同じ、`docs/spec/nonlinear-common.md`4章）。
     ///
     /// 定数項（切片）は出力から除外する（切片の限界効果は意味を持たない、
@@ -110,25 +126,29 @@ impl ProbitFitted {
         at: MarginalEffectsAt,
         confidence_level: f64,
     ) -> Result<MarginalEffects, MleError> {
-        let x = self.input.x();
+        // 標準化した座標のモデルとして求める（`MarginalEffects::per_original_unit`）。
+        let scale = ColumnScale::fit(self.input.x(), self.input.has_intercept());
+        let x = scale.standardize(self.input.x());
+        let params = scale.standardize_params(&self.params);
         let k = self.input.k();
         let (w, s) = match at {
-            MarginalEffectsAt::Overall => overall_w_and_s(x, &self.params),
-            MarginalEffectsAt::Mean => at_point_w_and_s(&column_means(x), &self.params),
-            MarginalEffectsAt::Median => at_point_w_and_s(&column_medians(x), &self.params),
+            MarginalEffectsAt::Overall => overall_w_and_s(&x, &params),
+            MarginalEffectsAt::Mean => at_point_w_and_s(&column_means(&x), &params),
+            MarginalEffectsAt::Median => at_point_w_and_s(&column_medians(&x), &params),
         };
-        marginal_effects_from_w_s(
+        let effects = marginal_effects_from_w_s(
             FittedModelForMarginalEffects {
                 param_names: self.input.param_names(),
                 has_intercept: self.input.has_intercept(),
                 k,
-                params: &self.params,
-                cov_params: &self.cov_params,
+                params: &params,
+                cov_params: &self.cov_standardized,
             },
             w,
             &s,
             confidence_level,
-        )
+        )?;
+        Ok(effects.per_original_unit(scale.regressor_stds()))
     }
 
     /// 予測確率 `p_i = Φ(x_i'θ)` を、`fit()`に使った学習データ（`self.input.x()`）の

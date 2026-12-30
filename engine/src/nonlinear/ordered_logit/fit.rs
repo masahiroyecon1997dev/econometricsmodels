@@ -164,7 +164,13 @@ pub(super) fn fit_ordered_logit(
 
     Ok(OrderedLogitEstimator {
         n_clusters,
-        fitted: OrderedLogitFitted::new_unchecked(input, categories, params, cov_params),
+        fitted: OrderedLogitFitted::new_unchecked(
+            input,
+            categories,
+            params,
+            cov_params,
+            cov_params_std,
+        ),
         std_errors,
         test_stats,
         p_values,

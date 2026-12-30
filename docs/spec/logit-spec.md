@@ -295,7 +295,8 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
 `marginal_effects(at, confidence_level)`は`fit()`とは独立したメソッド。`at="overall"`（既定、AME）/
 `"mean"`/`"median"`いずれも`dy/dx_j = w(θ)*θⱼ`という同じ形に帰着する（`w`はLogitでは`p(1-p)`、
 `at="overall"`は全観測平均、`mean`/`median`は代表点での1点評価）。デルタ法の標準誤差は
-`w`の勾配`s`から求めるヤコビアンと`fit()`時の`cov_params`の二次形式（`jac_j・Σ・jac_j'`）で計算する。
+`w`の勾配`s`から求めるヤコビアンと`fit()`時の共分散の二次形式（`jac_j・Σ・jac_j'`）で計算する
+（座標は標準化したもの。[`nonlinear-common.md`](./nonlinear-common.md)6章）。
 定数項は出力から除外する。`column_means`/`column_medians`・ヤコビアン計算・デルタ法本体
 （`dydx_and_jacobian`/`marginal_effects_from_w_s`）はリンク関数に依存しないためProbitと共有する
 （`nonlinear/common/marginal_effects.rs`）。

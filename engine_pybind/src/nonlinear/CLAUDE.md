@@ -22,7 +22,7 @@
 ## Heckman
 
 - **`y`・`x`は`extract_f64_column(s)`ではなく`extract_nullable_f64_column`で読み、`selected`を読んだ後で行ごとに検査する（`check_selected_rows`・`check_unselected_rows_are_null`）**: 選択されない行のnullは正しい入力。大きさの窓は選択された行の値にだけ掛ける。`selected`が0でも1でもない行は検査せず、エンジンの`OUTCOME_NOT_BINARY`に任せる（ここで非選択とみなすと別のエラーが先に出る）。回帰ガード: `numeric.rs`の`selected_rows_must_be_*`・`unselected_rows_must_be_null_*`、`tests/nonlinear/test_heckman_validation.py`。
-- **pickleの状態には`V_γ`（`fitted.selection().cov_params()`）と推定量の名前も入れる**: two-stepの`cov_params`の`γ`のブロックは`cov_type`に依るので`V_γ`は作り直せず、係数の末尾の補助パラメータの数は推定量で違う。回帰ガード: `test_pickle.py`の`HeckmanResult`の見本（`hc0`）と`test_restored_heckman_result_keeps_every_method`の`mle`。
+- **pickleの状態には`V_γ`（`fitted.selection().cov_params()`）と推定量の名前も入れる**: two-stepの`cov_params`の`γ`のブロックは`cov_type`に依るので`V_γ`は作り直せず（限界効果用の標準化した座標の共分散2つも同じ理由で状態に入れる）、係数の末尾の補助パラメータの数は推定量で違う。回帰ガード: `test_pickle.py`の`HeckmanResult`の見本（`hc0`）と`test_restored_heckman_result_keeps_every_method`の`mle`。
 
 ## テストの制約
 

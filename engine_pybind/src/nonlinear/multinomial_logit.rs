@@ -388,7 +388,7 @@ pub struct MultinomialLogitResult {
 }
 
 // 入力データのうち`y`・`x`は状態に入れない（`source_data`の列から作り直せる）。入れるのは、`x`の列名・`y`の列名・
-// 切片の有無・指定された基準カテゴリ・カテゴリのコード・パラメータ・分散共分散行列。`categories`は、`from_parts`が
+// 切片の有無・指定された基準カテゴリ・カテゴリのコード・パラメータ・分散共分散行列（元の尺度と標準化した座標）。`categories`は、`from_parts`が
 // 「`source_data`の`y`が保存時のカテゴリのコードで書かれているか」を検査するために入れる。列が無い・不整合なら
 // `PICKLE_FORMAT_MISMATCH`。
 impl crate::shared::pickle::PickleFieldFromSource for MultinomialLogitFitted {
@@ -407,6 +407,7 @@ impl crate::shared::pickle::PickleFieldFromSource for MultinomialLogitFitted {
                 self.categories().to_vec().to_py(py)?,
                 self.params().to_vec().to_py(py)?,
                 self.cov_params().to_py(py)?,
+                self.cov_standardized().to_py(py)?,
             ],
         )
     }
@@ -414,7 +415,7 @@ impl crate::shared::pickle::PickleFieldFromSource for MultinomialLogitFitted {
     fn from_py(obj: &Bound<'_, PyAny>, source: &Bound<'_, PyAny>) -> Option<Self> {
         use crate::nonlinear::common::rebuild_columns;
         use crate::shared::pickle::{PickleField, from_tuple};
-        let items = from_tuple(obj, 7)?;
+        let items = from_tuple(obj, 8)?;
         let x_names: Vec<String> = PickleField::from_py(&items[0])?;
         let dep_var_name: String = PickleField::from_py(&items[1])?;
         let has_intercept: bool = PickleField::from_py(&items[2])?;
@@ -442,6 +443,7 @@ impl crate::shared::pickle::PickleFieldFromSource for MultinomialLogitFitted {
             categories,
             params,
             PickleField::from_py(&items[6])?,
+            PickleField::from_py(&items[7])?,
         )
         .ok()
     }

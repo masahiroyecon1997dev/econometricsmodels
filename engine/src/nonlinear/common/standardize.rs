@@ -88,6 +88,11 @@ impl ColumnScale {
         &self.stds
     }
 
+    /// 切片列を除く列の標準偏差（限界効果の行の順）。
+    pub(crate) fn regressor_stds(&self) -> &[f64] {
+        &self.stds[usize::from(self.has_intercept)..]
+    }
+
     /// 列ごとの平均（切片ありのときの切片以外の列だけ非0。切片なしは全列0）。`fit()`が最適化で
     /// 引く量で、`Tobit`の厳密な当てはめの判定が行を同じ座標に中心化するために使う。
     pub(crate) fn means(&self) -> &[f64] {
@@ -100,7 +105,7 @@ impl ColumnScale {
     }
 
     /// 元のスケールのパラメータ`θ`を標準化空間の`θ̃`へ変換する（`destandardize_params`の
-    /// 逆変換。初期値を元のスケールで作る`fit`と、テストが使う）。
+    /// 逆変換。初期値を元のスケールで作る`fit`と、標準化した座標で求める限界効果が使う）。
     pub fn standardize_params(&self, params: &[f64]) -> Vec<f64> {
         let mut out: Vec<f64> = params.iter().zip(&self.stds).map(|(p, s)| p * s).collect();
         if self.has_intercept {
@@ -249,9 +254,9 @@ impl CenteredScale {
         &j * cov_std * j.transpose()
     }
 
-    /// 元のスケールのパラメータを標準化空間へ変換する（`destandardize_params`の逆。テスト用）。
-    #[cfg(test)]
-    fn standardize_params(&self, params: &[f64]) -> Vec<f64> {
+    /// 元のスケールのパラメータを標準化空間へ変換する（`destandardize_params`の逆。限界効果は
+    /// 標準化した座標で求める）。
+    pub(crate) fn standardize_params(&self, params: &[f64]) -> Vec<f64> {
         let k = self.stds.len();
         let (slopes, cutpoints) = params.split_at(k);
         let shift: f64 = slopes.iter().zip(&self.means).map(|(b, m)| b * m).sum();

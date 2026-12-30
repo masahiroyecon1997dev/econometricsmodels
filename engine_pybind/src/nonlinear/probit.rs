@@ -370,7 +370,7 @@ pub struct ProbitResult {
 }
 
 // 入力データのうち`y`・`x`は状態に入れない（`source_data`の列から作り直せる）。入れるのは、`x`の列名・`y`の列名・
-// 切片の有無・係数・分散共分散行列。復元は`from_columns`/`from_parts`を通して次元の整合を検査する
+// 切片の有無・係数・分散共分散行列（元の尺度と標準化した座標）。復元は`from_columns`/`from_parts`を通して次元の整合を検査する
 // （列が無い・不整合なら`PICKLE_FORMAT_MISMATCH`）。
 impl crate::shared::pickle::PickleFieldFromSource for ProbitFitted {
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
@@ -385,6 +385,7 @@ impl crate::shared::pickle::PickleFieldFromSource for ProbitFitted {
                 input.has_intercept().to_py(py)?,
                 self.params().to_vec().to_py(py)?,
                 self.cov_params().to_py(py)?,
+                self.cov_standardized().to_py(py)?,
             ],
         )
     }
@@ -392,14 +393,20 @@ impl crate::shared::pickle::PickleFieldFromSource for ProbitFitted {
     fn from_py(obj: &Bound<'_, PyAny>, source: &Bound<'_, PyAny>) -> Option<Self> {
         use crate::nonlinear::common::rebuild_columns;
         use crate::shared::pickle::{PickleField, from_tuple};
-        let items = from_tuple(obj, 5)?;
+        let items = from_tuple(obj, 6)?;
         let x_names: Vec<String> = PickleField::from_py(&items[0])?;
         let dep_var_name: String = PickleField::from_py(&items[1])?;
         let has_intercept: bool = PickleField::from_py(&items[2])?;
         let params: Vec<f64> = PickleField::from_py(&items[3])?;
         let (y, x) = rebuild_columns(source, &dep_var_name, &x_names, has_intercept, params.len())?;
         let input = ProbitInput::from_columns(&y, &x, x_names, has_intercept, dep_var_name).ok()?;
-        ProbitFitted::from_parts(input, params, PickleField::from_py(&items[4])?).ok()
+        ProbitFitted::from_parts(
+            input,
+            params,
+            PickleField::from_py(&items[4])?,
+            PickleField::from_py(&items[5])?,
+        )
+        .ok()
     }
 }
 

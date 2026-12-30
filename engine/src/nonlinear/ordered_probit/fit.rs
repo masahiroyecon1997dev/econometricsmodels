@@ -165,7 +165,13 @@ pub(super) fn fit_ordered_probit(
 
     Ok(OrderedProbitEstimator {
         n_clusters,
-        fitted: OrderedProbitFitted::new_unchecked(input, categories, params, cov_params),
+        fitted: OrderedProbitFitted::new_unchecked(
+            input,
+            categories,
+            params,
+            cov_params,
+            cov_params_std,
+        ),
         std_errors,
         test_stats,
         p_values,

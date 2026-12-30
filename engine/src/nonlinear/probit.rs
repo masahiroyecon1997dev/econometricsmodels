@@ -162,7 +162,7 @@ pub struct ProbitEstimator {
     df_model: usize,
     /// 残差自由度 `n-k`
     df_resid: i64,
-    /// 最適化した座標（標準化した設計行列）での推定値と共分散。
+    /// 最適化した座標（標準化した設計行列）での推定値と、その座標の取り方。
     standardized: StandardizedEstimate,
 }
 
@@ -390,7 +390,8 @@ impl ProbitEstimator {
         self.fitted
     }
 
-    /// [`Self::into_fitted`]の状態と、標準化した座標の推定値・共分散を取り出す。
+    /// [`Self::into_fitted`]の状態と、標準化した座標の推定値を取り出す（共分散は状態の
+    /// `cov_standardized`）。
     pub(crate) fn into_fitted_and_standardized(self) -> (ProbitFitted, StandardizedEstimate) {
         (self.fitted, self.standardized)
     }

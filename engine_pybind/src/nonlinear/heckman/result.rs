@@ -165,13 +165,15 @@ impl crate::shared::pickle::PickleFieldFromSource for HeckmanFitted {
                 self.cov_params().to_py(py)?,
                 self.selection().cov_params().to_py(py)?,
                 estimator_name(self.kind()).to_string().to_py(py)?,
+                self.cov_standardized().to_py(py)?,
+                self.selection().cov_standardized().to_py(py)?,
             ],
         )
     }
 
     fn from_py(obj: &Bound<'_, PyAny>, source: &Bound<'_, PyAny>) -> Option<Self> {
         use crate::shared::pickle::{PickleField, from_tuple};
-        let items = from_tuple(obj, 8)?;
+        let items = from_tuple(obj, 10)?;
         let x_names: Vec<String> = PickleField::from_py(&items[0])?;
         let x_select_names: Vec<String> = PickleField::from_py(&items[1])?;
         let selected_name: String = PickleField::from_py(&items[2])?;
@@ -223,10 +225,12 @@ impl crate::shared::pickle::PickleFieldFromSource for HeckmanFitted {
             kind,
             selection_input,
             PickleField::from_py(&items[6])?,
+            PickleField::from_py(&items[9])?,
             x,
             outcome_param_names,
             params,
             PickleField::from_py(&items[5])?,
+            PickleField::from_py(&items[8])?,
         )
         .ok()
     }

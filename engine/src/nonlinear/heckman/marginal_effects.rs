@@ -11,13 +11,17 @@
 //!
 //! `w`は、`at="overall"`なら全行の平均、`"mean"`・`"median"`なら`z`の代表点での値。どの対象も`x`の
 //! 値に依らないので、選択されない行の`x`が欠損していても全行で取れる。
+//!
+//! 選択式の側は、標準化した`z̃`の係数`γ̃`について微分し、`fitted`の`cov_standardized`と組む
+//! （`γ_v = γ̃_v / std_v`、`η = z̃'γ̃`）。元の尺度の`γ`の共分散は切片の分散が説明変数の平均の2乗で
+//! 大きくなり、デルタ法の2次形式が桁落ちするため。`β`の傾きは元の尺度でも桁落ちしない。
 
 use faer::Mat;
 use statrs::distribution::{Continuous, Normal};
 
 use super::fitted::{HeckmanEstimatorKind, HeckmanFitted, HeckmanTarget};
 use crate::nonlinear::common::{
-    MarginalEffects, MarginalEffectsAt, MleError, column_means, column_medians,
+    ColumnScale, MarginalEffects, MarginalEffectsAt, MleError, column_means, column_medians,
     inverse_mills_ratio_and_gap, linear_predictor, marginal_effects_from_jacobian,
 };
 
@@ -28,7 +32,6 @@ pub(super) fn heckman_marginal_effects(
     target: HeckmanTarget,
     confidence_level: f64,
 ) -> Result<MarginalEffects, MleError> {
-    let z = fitted.selection().input().x();
     let gamma = fitted.gamma();
     let beta = fitted.beta();
     let mills_coefficient = fitted.mills_coefficient();
@@ -38,6 +41,12 @@ pub(super) fn heckman_marginal_effects(
     let x_names = fitted.outcome_param_names();
     let z_names = fitted.selection_param_names();
     let normal = Normal::standard();
+    let selection_x = fitted.selection().input().x();
+    let z_scale = ColumnScale::fit(selection_x, fitted.include_intercept());
+    let z = &z_scale.standardize(selection_x);
+    let gamma_standardized = &z_scale.standardize_params(gamma);
+    // 切片列を除く列は`regressor_stds`の順。
+    let z_stds = z_scale.regressor_stds();
 
     // 行ごとの（変数名, `β`の番号, `γ`の番号）。
     let outcome_variables = (k_constant..k_x).map(|j| (&x_names[j], Some(j), None));
@@ -57,14 +66,14 @@ pub(super) fn heckman_marginal_effects(
         }
     };
 
-    // `w`と`∂w/∂γ`。
+    // `w`と`∂w/∂γ̃`。
     let (w, w_gradient) = match target {
         HeckmanTarget::ExpectedLatent => (0.0, vec![0.0; k_z]),
-        HeckmanTarget::ProbSelected => value_and_gradient(z, gamma, at, |eta| {
+        HeckmanTarget::ProbSelected => value_and_gradient(z, gamma_standardized, at, |eta| {
             let phi = normal.pdf(eta);
             (phi, -eta * phi)
         }),
-        HeckmanTarget::ExpectedSelected => value_and_gradient(z, gamma, at, |eta| {
+        HeckmanTarget::ExpectedSelected => value_and_gradient(z, gamma_standardized, at, |eta| {
             // `λ`と`λ+η`は、裾で引き算せずに得られる。`dδ/dη = λ - δ(λ + (λ+η))`。
             let (lambda, gap) = inverse_mills_ratio_and_gap(&normal, -eta);
             let delta = lambda * gap;
@@ -89,8 +98,9 @@ pub(super) fn heckman_marginal_effects(
         }
         if let Some(v) = selection {
             value += selection_scale * w * gamma[v];
+            let std_v = z_stds[v - k_constant];
             for (m, gradient) in w_gradient.iter().enumerate() {
-                let diagonal = if m == v { w } else { 0.0 };
+                let diagonal = if m == v { w / std_v } else { 0.0 };
                 row[k_x + m] = selection_scale * (gamma[v] * gradient + diagonal);
             }
             if target == HeckmanTarget::ExpectedSelected {
@@ -115,7 +125,7 @@ pub(super) fn heckman_marginal_effects(
         names,
         effect,
         &jacobian,
-        fitted.cov_params(),
+        fitted.cov_standardized(),
         confidence_level,
     )
 }

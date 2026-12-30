@@ -157,6 +157,7 @@ pub(super) fn fit_tobit(
     // 1本のヤコビアンに合成済み。`cov_type`の種類に依存しない共通の後処理、
     // `tobit.rs`の`TobitEstimator::fit`のdocコメント「標準化空間」「σのSE」節参照）。
     let cov_params = scaling.destandardize_cov_params(&cov_params_std, sigma);
+    let cov_standardized = scaling.standardized_x_cov_params(&cov_params_std, sigma);
 
     // 表の並びは`(β, σ)`。`cov_params`も同じ並び。
     let coefs: Vec<f64> = params.iter().copied().chain([sigma]).collect();
@@ -208,6 +209,7 @@ pub(super) fn fit_tobit(
             params,
             sigma,
             cov_params,
+            cov_standardized,
         },
         std_errors,
         test_stats,

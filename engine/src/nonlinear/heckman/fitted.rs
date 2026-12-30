@@ -63,29 +63,36 @@ pub struct HeckmanFitted {
     pub(super) params: Vec<f64>,
     /// `params`と同じ並びの分散共分散行列
     pub(super) cov_params: Mat<f64>,
+    /// `cov_params`のうち`γ`を、標準化した選択式の説明変数（`ColumnScale`）の係数で表したもの
+    /// （他のパラメータは元の尺度）。限界効果（デルタ法）で使う
+    pub(super) cov_standardized: Mat<f64>,
     /// 両方の式に切片があるか
     pub(super) include_intercept: bool,
 }
 
 impl HeckmanFitted {
     /// 保存した部分から組み立てる（pickleの復元用）。`selection_input`は選択式の入力データ、
-    /// `selection_cov`は`selection`が持つ`γ̂`の共分散（[`Self::selection`]の`cov_params`）、`x_columns`はアウトカム式の説明変数（全行）。
+    /// `selection_cov`・`selection_cov_standardized`は`selection`が持つ`γ̂`の共分散（[`Self::selection`]の
+    /// `cov_params`・`cov_standardized`）、`x_columns`はアウトカム式の説明変数（全行）。
     /// 切片の有無は`selection_input`に合わせ、選択式の係数`γ`は`params`のブロックから取る。
     ///
     /// 最適性は検証できない。ここで検査するのは、後続のメソッドが添字の範囲外にならないための次元の整合
     /// だけ。
     ///
     /// # Errors
-    /// 列の本数・行数、または`params`・`cov_params`・`selection_cov`の形が合わない:
+    /// 列の本数・行数、または`params`・共分散の行列の形が合わない:
     /// `CommonError::Internal`
+    #[allow(clippy::too_many_arguments)] // pickleの状態の項目と1対1に対応する
     pub fn from_parts(
         kind: HeckmanEstimatorKind,
         selection_input: ProbitInput,
         selection_cov: Mat<f64>,
+        selection_cov_standardized: Mat<f64>,
         x_columns: Vec<Vec<Option<f64>>>,
         outcome_param_names: Vec<String>,
         params: Vec<f64>,
         cov_params: Mat<f64>,
+        cov_standardized: Mat<f64>,
     ) -> Result<Self, MleError> {
         let include_intercept = selection_input.has_intercept();
         let (n, k_z) = (selection_input.nobs(), selection_input.k());
@@ -94,13 +101,19 @@ impl HeckmanFitted {
         let consistent = x_columns.len() + usize::from(include_intercept) == k_x
             && x_columns.iter().all(|column| column.len() == n)
             && params.len() == p
-            && cov_params.nrows() == p
-            && cov_params.ncols() == p;
+            && [&cov_params, &cov_standardized]
+                .iter()
+                .all(|m| m.nrows() == p && m.ncols() == p);
         if !consistent {
             return Err(CommonError::internal("inconsistent fitted model parts").into());
         }
         let gamma = params[k_x..k_x + k_z].to_vec();
-        let selection = ProbitFitted::from_parts(selection_input, gamma, selection_cov)?;
+        let selection = ProbitFitted::from_parts(
+            selection_input,
+            gamma,
+            selection_cov,
+            selection_cov_standardized,
+        )?;
         Ok(Self {
             kind,
             selection,
@@ -108,6 +121,7 @@ impl HeckmanFitted {
             outcome_param_names,
             params,
             cov_params,
+            cov_standardized,
             include_intercept,
         })
     }
@@ -138,6 +152,11 @@ impl HeckmanFitted {
 
     pub fn cov_params(&self) -> &Mat<f64> {
         &self.cov_params
+    }
+
+    /// `γ`を標準化した座標で表した分散共分散行列（pickleの状態に入れる）。
+    pub fn cov_standardized(&self) -> &Mat<f64> {
+        &self.cov_standardized
     }
 
     pub fn include_intercept(&self) -> bool {
@@ -244,8 +263,8 @@ impl HeckmanFitted {
         self.selection.pred_table(threshold)
     }
 
-    /// `target`の限界効果と、デルタ法の共分散。共分散は`fit`の`cov_type`の`cov_params`
-    /// （方程式をまたぐブロックを含む）から作る。
+    /// `target`の限界効果と、デルタ法の共分散。共分散は`fit`の`cov_type`のもの（方程式をまたぐ
+    /// ブロックを含む。`γ`を標準化した座標の`cov_standardized`）から作る。
     ///
     /// 行は切片を除く説明変数で、`ExpectedLatent`は`x`の順、`ProbSelected`は`x_select`の順、
     /// `ExpectedSelected`は`x`の順の後に`x_select`だけにある変数が続く。両方の式にある変数は、直接の

@@ -363,8 +363,9 @@ Tobit固有の差分:
   `k+1`（`β∪{σ}`）である点が`common/marginal_effects.rs`の`dydx_and_jacobian`と異なるため**Logit/Probitとは共有
   せず独立実装する**（`w`/`s`の計算式そのものが共有できないため）。
 - デルタ法のヤコビアン（4対象共通）: `∂g_j/∂β_m = βⱼ·s_beta[m] + [j==m]·w`、`∂g_j/∂σ = βⱼ·s_sigma`。分散は
-  `jac_j·cov_params·jac_j'`（`(k+1)`次元の二次形式）、標準誤差はその平方根、検定分布は標準正規分布。
-  `fit()`時の`cov_params`をそのまま再利用し再最適化しない。
+  `jac_j·Σ·jac_j'`（`(k+1)`次元の二次形式）、標準誤差はその平方根、検定分布は標準正規分布。
+  `fit()`時の共分散を再利用し再最適化しない（座標は標準化したもの。
+  [`nonlinear-common.md`](./nonlinear-common.md)6章）。
 - 定数項は出力から除外する。
 
 ### 3.6 predict() / augment() / censoring_fit_check()

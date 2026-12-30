@@ -19,6 +19,8 @@
 - **`predict`・`predict_new_data`・`pred_table`・`marginal_effects`・`censoring_fit_check`の実装は`*Fitted`に置き、`*Estimator`は委譲するだけ。新しいMLE手法で`predict`等を持つときも同じ形にする**: `engine_pybind`の結果は`into_fitted()`だけを持ち、pickleの復元でも`*Fitted`を使う。標準誤差・適合度・収束情報は`*Estimator`だけが持つ。
 - **`*Fitted`の構築経路は`fit`と`from_parts`の2つだけ。新しい復元の経路も`from_parts`を通す**: Tobitの打ち切り境界の検査（`TobitInput::validate_censoring_bounds`）は`from_columns`ではなく`fit()`と`from_parts`が行う。最適性と`params`・`cov_params`の有限性は検査しない（壊れたpickleだけが`CommonError::Internal`→`PICKLE_FORMAT_MISMATCH`に到達する）。詳細: `docs/spec/pickle-support.md`。
 
+- **限界効果のデルタ法に元の尺度の`cov_params`を使わない。`*Fitted`の`cov_standardized`で標準化した座標の効果を求め、`per_original_unit`で戻す**: 元の尺度は切片の分散が平均の2乗で大きくなり、平均の大きい列で標準誤差が桁落ちする。回帰ガード: `tests/cross_method/test_large_offset.py`。詳細: `docs/spec/nonlinear-common.md`6章。
+
 ## 新しいMLE手法の`fit()`に必ず入れるもの
 
 - **最初に`validate_mle_options`（`confidence_level`→`max_iter`→`tol`）を呼ぶ**
@@ -38,7 +40,7 @@
 
 - **2段目の列順は`[const, λ, xの傾き]`で、公開の係数の並び`[β, γ, β_λ]`と違う。2段目の行列から値を取り出すときは`ParamLayout`を通す**: 全体のWald検定は対象が末尾の列という前提（`shared::orthonormal`）なので、`λ`を傾きの前に置いている。`[X, λ]`に戻すと検定対象が`λ`を含む。回帰ガード: `heckman/fit/tests/reference.rs`の`unequal_numbers_of_regressors_match_the_references`。
 - **`hc1`・`cluster`の小標本補正は、行列全体に1つの係数（`n`は全行数、`k`は両方の式の全パラメータ数）を掛ける。選択式のブロックが単独のProbitの`hc1`と違っても直さない**: 1つの推定系として多項ロジット等と揃える設計で、`hc0`は一致する。回帰ガード: `heckman/fit/tests/cov_type.rs`の`selection_block_relates_to_a_standalone_probit`。
-- **限界効果などで`γ̂`の共分散が要るときは、`HeckmanFitted`の`cov_params`の`γ`のブロックを使う。`selection().cov_params()`や`ProbitFitted::marginal_effects`を使わない**: `selection`が持つのは`cov_type`に依らない観測情報行列の逆行列。回帰ガード: `heckman/fitted/tests/marginal_effects.rs`の`prob_selected_effects_match_a_standalone_probit_with_the_same_cov_type`。
+- **限界効果などで`γ̂`の共分散が要るときは、`HeckmanFitted`の`cov_standardized`（`γ`を標準化した座標。元の尺度は`cov_params`）の`γ`のブロックを使う。`selection().cov_params()`や`ProbitFitted::marginal_effects`を使わない**: `selection`が持つのは`cov_type`に依らない観測情報行列の逆行列。回帰ガード: `heckman/fitted/tests/marginal_effects.rs`の`prob_selected_effects_match_a_standalone_probit_with_the_same_cov_type`。
 - **1段目のProbitと2段目の最小二乗のエラーは、`MleError::in_stage`で`SELECTION_EQUATION`・`OUTCOME_EQUATION`を付ける**: 付けないと、どちらの式の列・観測数の問題か分からない。回帰ガード: `heckman/fit/tests/validation.rs`。
 - **2段目と共分散の`Z`・`γ̂`・`V_γ`は、標準化した座標（`ProbitEstimator::into_fitted_and_standardized`）を使う。元の尺度の`selection.cov_params()`で2次形式を作らない**: 平均の大きい列があると桁落ちして、標準誤差がエラーなしで桁違いになる。回帰ガード: `heckman/fit/tests/cov_type.rs`の`a_large_mean_of_a_selection_regressor_does_not_lose_precision`。詳細: `docs/spec/heckman-spec.md`3章。
 

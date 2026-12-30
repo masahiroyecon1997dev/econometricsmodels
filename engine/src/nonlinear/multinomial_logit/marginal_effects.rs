@@ -26,7 +26,7 @@ use crate::shared::avx_state::clear_upper_avx_state;
 
 /// 限界効果の計算に要る、推定結果の一部（`clippy::too_many_arguments`を避けるため）。
 pub(super) struct FittedForMarginalEffects<'a> {
-    /// 設計行列（元のスケール。切片ありは先頭列が定数項）
+    /// 設計行列（`params`と同じ座標。限界効果は標準化した座標で呼ぶ。切片ありは先頭列が定数項）
     pub(super) x: &'a Mat<f64>,
     /// 1つの方程式の係数名（`x`の列の順）
     pub(super) param_names: &'a [String],

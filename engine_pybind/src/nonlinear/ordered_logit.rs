@@ -350,7 +350,7 @@ pub struct OrderedLogitResult {
 }
 
 // 入力データのうち`y`・`x`は状態に入れない（`source_data`の列から作り直せる）。入れるのは、`x`の列名・`y`の列名・
-// カテゴリのコード・パラメータ（傾きの後に閾値）・分散共分散行列。`categories`を入れるのは、`from_parts`が
+// カテゴリのコード・パラメータ（傾きの後に閾値）・分散共分散行列（元の尺度と標準化した座標）。`categories`を入れるのは、`from_parts`が
 // 「`source_data`の`y`が保存時のカテゴリのコードで書かれているか」を検査できるようにするため（`y`から作り直すと
 // 検査が同じ`y`同士の比較になり意味を持たない）。列が無い・不整合なら`PICKLE_FORMAT_MISMATCH`。
 impl crate::shared::pickle::PickleFieldFromSource for OrderedLogitFitted {
@@ -365,6 +365,7 @@ impl crate::shared::pickle::PickleFieldFromSource for OrderedLogitFitted {
                 self.categories().to_vec().to_py(py)?,
                 self.params().to_vec().to_py(py)?,
                 self.cov_params().to_py(py)?,
+                self.cov_standardized().to_py(py)?,
             ],
         )
     }
@@ -372,7 +373,7 @@ impl crate::shared::pickle::PickleFieldFromSource for OrderedLogitFitted {
     fn from_py(obj: &Bound<'_, PyAny>, source: &Bound<'_, PyAny>) -> Option<Self> {
         use crate::nonlinear::common::rebuild_columns;
         use crate::shared::pickle::{PickleField, from_tuple};
-        let items = from_tuple(obj, 5)?;
+        let items = from_tuple(obj, 6)?;
         let x_names: Vec<String> = PickleField::from_py(&items[0])?;
         let dep_var_name: String = PickleField::from_py(&items[1])?;
         let categories: Vec<i64> = PickleField::from_py(&items[2])?;
@@ -381,8 +382,14 @@ impl crate::shared::pickle::PickleFieldFromSource for OrderedLogitFitted {
         let n_slopes = params.len().checked_sub(categories.len().checked_sub(1)?)?;
         let (y, x) = rebuild_columns(source, &dep_var_name, &x_names, false, n_slopes)?;
         let input = OrderedLogitInput::from_columns(&y, &x, x_names, dep_var_name).ok()?;
-        OrderedLogitFitted::from_parts(input, categories, params, PickleField::from_py(&items[4])?)
-            .ok()
+        OrderedLogitFitted::from_parts(
+            input,
+            categories,
+            params,
+            PickleField::from_py(&items[4])?,
+            PickleField::from_py(&items[5])?,
+        )
+        .ok()
     }
 }
 

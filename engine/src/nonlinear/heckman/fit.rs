@@ -158,7 +158,7 @@ pub(super) fn fit_heckman(
             &design,
             &z,
             &delta,
-            &standardized.cov_params,
+            selection.cov_standardized(),
             variance,
             mills_coefficient,
         ),
@@ -181,7 +181,7 @@ pub(super) fn fit_heckman(
                     probit_residuals: &probit_residuals,
                     delta: &delta,
                     residuals: &residuals,
-                    selection_cov: &standardized.cov_params,
+                    selection_cov: selection.cov_standardized(),
                     mills_coefficient,
                     mills_column: k_constant,
                 },
@@ -190,9 +190,9 @@ pub(super) fn fit_heckman(
         }
     };
 
-    // `γ`の座標を元の尺度に戻す（`γ = Jγ̃`）。
+    // `γ`の座標を元の尺度に戻す（`γ = Jγ̃`）。標準化した座標の共分散は限界効果で使う。
     let jacobian = standardized.scale.param_jacobian();
-    let cross = standardized_cross * jacobian.transpose();
+    let cross = &standardized_cross * jacobian.transpose();
     let selection_cov = destandardize_cov_params(&standardized_selection_cov, &standardized.scale);
 
     let (wald_statistic, wald_p_value) = if df_model == 0 {
@@ -214,12 +214,17 @@ pub(super) fn fit_heckman(
         Source::Outcome(j) => *coefficients.get(j, 0),
         Source::Selection(j) => selection.params()[j],
     });
-    let cov_params = Mat::from_fn(p, p, |i, j| match (layout.source(i), layout.source(j)) {
-        (Source::Outcome(a), Source::Outcome(b)) => *outcome_cov.get(a, b),
-        (Source::Selection(a), Source::Selection(b)) => *selection_cov.get(a, b),
-        (Source::Outcome(a), Source::Selection(b)) => *cross.get(a, b),
-        (Source::Selection(a), Source::Outcome(b)) => *cross.get(b, a),
-    });
+    // 両方の式の共分散を、`γ`の座標に対応する`(Cov(b, γ), Cov(γ))`から公開の並びに組み立てる。
+    let assemble = |cross: &Mat<f64>, selection_cov: &Mat<f64>| {
+        Mat::from_fn(p, p, |i, j| match (layout.source(i), layout.source(j)) {
+            (Source::Outcome(a), Source::Outcome(b)) => *outcome_cov.get(a, b),
+            (Source::Selection(a), Source::Selection(b)) => *selection_cov.get(a, b),
+            (Source::Outcome(a), Source::Selection(b)) => *cross.get(a, b),
+            (Source::Selection(a), Source::Outcome(b)) => *cross.get(b, a),
+        })
+    };
+    let cov_params = assemble(&cross, &selection_cov);
+    let cov_standardized = assemble(&standardized_cross, &standardized_selection_cov);
     let table = inference_table(&params, &cov_params, &StandardNormal, confidence_level);
     let column = |m: &Mat<f64>| (0..p).map(|i| *m.get(i, 0)).collect::<Vec<_>>();
 
@@ -244,6 +249,7 @@ pub(super) fn fit_heckman(
             outcome_param_names,
             params: column(&params),
             cov_params,
+            cov_standardized,
             include_intercept,
         },
         sigma,

@@ -554,6 +554,7 @@ fn fitted_rebuilt_from_parts_reproduces_predict_marginal_effects_and_censoring_c
         original.params().to_vec(),
         original.sigma(),
         original.cov_params().clone(),
+        original.cov_standardized().clone(),
     )
     .unwrap();
 
@@ -596,6 +597,7 @@ fn from_parts_rejects_censoring_bounds_that_fit_would_reject() {
             original.params().to_vec(),
             original.sigma(),
             original.cov_params().clone(),
+            original.cov_standardized().clone(),
         )
     };
     assert!(make(lower, upper).is_ok());
@@ -624,7 +626,8 @@ fn from_parts_rejects_parts_of_the_wrong_size_or_a_bad_sigma() {
     let k = original.params().len();
     let cov = || original.cov_params().clone();
     let make = |params: Vec<f64>, sigma: f64, cov: Mat<f64>| {
-        TobitFitted::from_parts(rebuilt_input(&original), params, sigma, cov)
+        let std = original.cov_standardized().clone();
+        TobitFitted::from_parts(rebuilt_input(&original), params, sigma, cov, std)
     };
     let params = || original.params().to_vec();
     let sigma = original.sigma();
@@ -633,6 +636,10 @@ fn from_parts_rejects_parts_of_the_wrong_size_or_a_bad_sigma() {
     // `cov_params`は`(k+1)×(k+1)`（`σ`の行・列を含む）
     assert!(make(params(), sigma, Mat::zeros(k, k)).is_err());
     assert!(make(params(), sigma, Mat::zeros(k + 1, k + 2)).is_err());
+    // 標準化した座標の共分散も同じ形
+    let input = rebuilt_input(&original);
+    let wrong = Mat::zeros(k, k);
+    assert!(TobitFitted::from_parts(input, params(), sigma, cov(), wrong).is_err());
     assert!(make(params(), 0.0, cov()).is_err());
     assert!(make(params(), -1.0, cov()).is_err());
     assert!(make(params(), f64::NAN, cov()).is_err());

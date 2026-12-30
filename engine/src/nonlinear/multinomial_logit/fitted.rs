@@ -5,7 +5,8 @@ use super::input::MultinomialLogitInput;
 use super::marginal_effects::{FittedForMarginalEffects, multinomial_marginal_effects};
 use super::model::{equation_of, softmax};
 use crate::nonlinear::common::{
-    CategoryMarginalEffects, MarginalEffectsAt, MleError, category_pred_table, linear_predictor,
+    CategoryMarginalEffects, ColumnScale, MarginalEffectsAt, MleError, category_pred_table,
+    linear_predictor,
 };
 use crate::shared::design_matrix::new_data_linear_predictor;
 use crate::shared::error::CommonError;
@@ -27,6 +28,9 @@ pub struct MultinomialLogitFitted {
     params: Vec<f64>,
     /// パラメータの分散共分散行列（元のスケール、`(J-1)k×(J-1)k`。順は`params`と同じ）
     cov_params: Mat<f64>,
+    /// 標準化した設計行列（`ColumnScale`）のパラメータの分散共分散行列（`cov_params`と同じ形）。
+    /// 限界効果（デルタ法）で使う
+    cov_standardized: Mat<f64>,
 }
 
 impl MultinomialLogitFitted {
@@ -37,6 +41,7 @@ impl MultinomialLogitFitted {
         base_index: usize,
         params: Vec<f64>,
         cov_params: Mat<f64>,
+        cov_standardized: Mat<f64>,
     ) -> Self {
         Self {
             input,
@@ -44,6 +49,7 @@ impl MultinomialLogitFitted {
             base_index,
             params,
             cov_params,
+            cov_standardized,
         }
     }
 
@@ -64,21 +70,28 @@ impl MultinomialLogitFitted {
         categories: Vec<i64>,
         params: Vec<f64>,
         cov_params: Mat<f64>,
+        cov_standardized: Mat<f64>,
     ) -> Result<Self, MleError> {
         let inconsistent = || CommonError::internal("inconsistent fitted model parts");
         let (found, base_index) = input.categories_and_base().map_err(|_| inconsistent())?;
         let p = found.len().saturating_sub(1) * input.k();
+        let is_p_by_p = |m: &Mat<f64>| m.nrows() == p && m.ncols() == p;
         if found != categories
             || found.len() < 3
             || input.k() == 0
             || params.len() != p
-            || cov_params.nrows() != p
-            || cov_params.ncols() != p
+            || !is_p_by_p(&cov_params)
+            || !is_p_by_p(&cov_standardized)
         {
             return Err(inconsistent().into());
         }
         Ok(Self::new_unchecked(
-            input, categories, base_index, params, cov_params,
+            input,
+            categories,
+            base_index,
+            params,
+            cov_params,
+            cov_standardized,
         ))
     }
 
@@ -103,6 +116,11 @@ impl MultinomialLogitFitted {
 
     pub fn cov_params(&self) -> &Mat<f64> {
         &self.cov_params
+    }
+
+    /// 標準化した設計行列のパラメータの分散共分散行列（pickleの状態に入れる）。
+    pub fn cov_standardized(&self) -> &Mat<f64> {
+        &self.cov_standardized
     }
 
     /// 学習データの各観測の、全カテゴリの確率。返り値は`J`本の列（[`Self::categories`]の順。基準を
@@ -141,19 +159,28 @@ impl MultinomialLogitFitted {
         at: MarginalEffectsAt,
         confidence_level: f64,
     ) -> Result<CategoryMarginalEffects, MleError> {
-        multinomial_marginal_effects(
+        // 標準化した座標のモデルとして求める（`MarginalEffects::per_original_unit`）。
+        let scale = ColumnScale::fit(self.input.x(), self.input.has_intercept());
+        let x = scale.standardize(self.input.x());
+        let params: Vec<f64> = self
+            .params
+            .chunks(self.input.k())
+            .flat_map(|equation| scale.standardize_params(equation))
+            .collect();
+        let effects = multinomial_marginal_effects(
             FittedForMarginalEffects {
-                x: self.input.x(),
+                x: &x,
                 param_names: self.input.param_names(),
                 has_intercept: self.input.has_intercept(),
                 categories: &self.categories,
                 base_index: self.base_index,
-                params: &self.params,
-                cov_params: &self.cov_params,
+                params: &params,
+                cov_params: &self.cov_standardized,
             },
             at,
             confidence_level,
-        )
+        )?;
+        Ok(effects.per_original_unit(scale.regressor_stds()))
     }
 
     /// 的中表（`J×J`、`table[actual][predicted]`の観測数）。予測カテゴリは最大確率のカテゴリ
@@ -253,6 +280,7 @@ mod tests {
                 vec![1, 2, 3],
                 vec![0.0; 4],
                 Mat::zeros(4, 4),
+                Mat::zeros(4, 4),
             )
             .unwrap();
             assert_eq!(fitted.base_category(), base);
@@ -263,17 +291,19 @@ mod tests {
     #[test]
     fn from_parts_rejects_parts_that_do_not_fit_together() {
         let cases = [
-            (None, vec![1, 2, 4], 4, 4),
-            (None, vec![1, 2, 3], 3, 4),
-            (None, vec![1, 2, 3], 4, 3),
-            (Some(9), vec![1, 2, 3], 4, 4),
+            (None, vec![1, 2, 4], 4, 4, 4),
+            (None, vec![1, 2, 3], 3, 4, 4),
+            (None, vec![1, 2, 3], 4, 3, 4),
+            (None, vec![1, 2, 3], 4, 4, 3),
+            (Some(9), vec![1, 2, 3], 4, 4, 4),
         ];
-        for (base, categories, n_params, n_cov) in cases {
+        for (base, categories, n_params, n_cov, n_std) in cases {
             let err = MultinomialLogitFitted::from_parts(
                 input(base),
                 categories,
                 vec![0.0; n_params],
                 Mat::zeros(n_cov, n_cov),
+                Mat::zeros(n_std, n_std),
             )
             .unwrap_err();
             assert!(matches!(
@@ -295,9 +325,14 @@ mod tests {
             None,
         )
         .unwrap();
-        let err =
-            MultinomialLogitFitted::from_parts(input, vec![1, 2, 3], vec![], Mat::zeros(0, 0))
-                .unwrap_err();
+        let err = MultinomialLogitFitted::from_parts(
+            input,
+            vec![1, 2, 3],
+            vec![],
+            Mat::zeros(0, 0),
+            Mat::zeros(0, 0),
+        )
+        .unwrap_err();
         assert!(matches!(
             err,
             MleError::Common(CommonError::Internal { .. })
@@ -310,6 +345,7 @@ mod tests {
             input(Some(2)),
             vec![1, 2, 3],
             params.to_vec(),
+            Mat::identity(4, 4),
             Mat::identity(4, 4),
         )
         .unwrap()

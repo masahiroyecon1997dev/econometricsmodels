@@ -20,10 +20,11 @@ use crate::shared::normal::StandardNormal;
 use faer::Mat;
 use statrs::distribution::{Continuous, ContinuousCDF, Normal};
 
-/// 標準化した設計行列の座標での推定値と共分散。元の尺度の`params`・`cov_params`は、ここから
+/// 標準化した設計行列の座標での推定値と、その座標の取り方。共分散は同じ座標の
+/// [`ProbitFitted::cov_standardized`]。元の尺度の`params`・`cov_params`は、ここから
 /// `destandardize_params`・`destandardize_cov_params`で作る。
 ///
-/// Probitの共分散を使って別の量の分散を作る呼び出し側（Heckmanの2段目）は、こちらを使う。元の尺度の
+/// Probitの共分散を使って別の量の分散を作る呼び出し側（Heckmanの2段目）は、この座標を使う。元の尺度の
 /// 切片の分散は説明変数の平均の2乗で大きくなるので、平均が標準偏差より桁違いに大きい列があると、
 /// 元の尺度の共分散との2次形式は桁落ちする。
 #[derive(Debug, Clone)]
@@ -32,8 +33,6 @@ pub(crate) struct StandardizedEstimate {
     pub(crate) scale: ColumnScale,
     /// 係数（標準化した座標）。
     pub(crate) params: Vec<f64>,
-    /// 係数の共分散（標準化した座標。`cov_type`のもの）。
-    pub(crate) cov_params: Mat<f64>,
 }
 
 /// [`ProbitEstimator::fit`]の本体。契約（エラー条件を含む）は`fit`のdocコメント参照。
@@ -168,6 +167,7 @@ pub(super) fn fit_probit(
             input,
             params,
             cov_params,
+            cov_standardized: cov_params_std,
         },
         std_errors,
         test_stats,
@@ -188,7 +188,6 @@ pub(super) fn fit_probit(
         standardized: StandardizedEstimate {
             scale,
             params: output.params,
-            cov_params: cov_params_std,
         },
     })
 }

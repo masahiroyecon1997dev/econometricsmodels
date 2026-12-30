@@ -152,6 +152,9 @@ class FE:
                 - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
                   `dk_time` periods), or is not a whole number with the
                   `"bartlett"` or `"parzen"` kernel.
+                - `dk_kernel="qs"` with a bandwidth (given or automatic) of
+                  `1.2 * T` divided by the number of slope coefficients, or
+                  more (`T` unique `dk_time` periods).
                 - `cluster`, `dk_time`, `dk_bandwidth` or `dk_kernel`
                   is given with a `cov_type` that does not use it, or
                   `cov_type="dk"` is requested without `dk_time` (the

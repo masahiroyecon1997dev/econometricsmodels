@@ -155,6 +155,17 @@ def test_qs_range_is_closed_at_t_minus_1(model, value):
         _fit(model, dk_kernel="qs", dk_bandwidth=value, single_slope=True)
 
 
+@pytest.mark.parametrize("value", [-0.5, T_PERIODS - 0.5])
+def test_re_reports_the_qs_range_before_the_rank_limit(value):
+    with raises_error(
+        ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
+        value=value,
+        n_periods=T_PERIODS,
+        max=T_PERIODS - 1,
+    ):
+        _fit("re", dk_kernel="qs", dk_bandwidth=value)
+
+
 @pytest.mark.parametrize("model", MODELS)
 def test_fraction_is_reported_before_the_data_are_read(model):
     with raises_error(ErrorCode.DK_BANDWIDTH_NOT_INTEGER, value=2.5):

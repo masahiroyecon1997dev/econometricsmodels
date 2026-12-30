@@ -74,18 +74,18 @@ def _single_data(n: int = N, n_regressors: int = len(X)) -> pl.DataFrame:
     )
 
 
-def _panel_data() -> pl.DataFrame:
-    """バランスパネル（`N_ENTITIES`個体 × `PERIODS`時点）。"""
+def _panel_data(periods: int = PERIODS) -> pl.DataFrame:
+    """バランスパネル（`N_ENTITIES`個体 × `periods`時点）。"""
     rng = np.random.default_rng(1)
-    n = N_ENTITIES * PERIODS
+    n = N_ENTITIES * periods
     columns = {name: rng.normal(size=n) for name in PANEL_X}
     z = {name: rng.normal(size=n) for name in INSTRUMENTS}
     error = rng.normal(size=n)
     endog = sum(z.values()) + 0.5 * error + rng.normal(size=n)
     return pl.DataFrame(
         {
-            "id": np.repeat(np.arange(N_ENTITIES), PERIODS),
-            "time": np.tile(np.arange(PERIODS), N_ENTITIES),
+            "id": np.repeat(np.arange(N_ENTITIES), periods),
+            "time": np.tile(np.arange(periods), N_ENTITIES),
             **columns,
             **z,
             "endog": endog,
@@ -124,7 +124,7 @@ def _wls(bandwidth):
     ).fit()
 
 
-def _iv(bandwidth, **options):
+def _iv(bandwidth, *, cov_type="hac", **options):
     """外生の`x1`と内生の`endog`（傾き2本、全操作変数は定数を含め5本）。"""
     return IV(
         _single_data(),
@@ -133,7 +133,7 @@ def _iv(bandwidth, **options):
         ["endog"],
         INSTRUMENTS,
         options=IVOptions(
-            cov_type="hac",
+            cov_type=cov_type,
             hac_kernel="qs",
             hac_bandwidth=bandwidth,
             hac_time="t",
@@ -142,13 +142,57 @@ def _iv(bandwidth, **options):
     ).fit()
 
 
-def _fe(model, bandwidth):
+def _two_endogenous(data: pl.DataFrame) -> pl.DataFrame:
+    """内生変数をもう1本（`endog2`）と、操作変数をもう1本（`z4`）足す。"""
+    rng = np.random.default_rng(2)
+    z4 = rng.normal(size=data.height)
+    endog2 = data["z1"].to_numpy() - data["z2"].to_numpy() + z4
+    return data.with_columns(
+        pl.Series("z4", z4),
+        pl.Series("endog2", endog2 + rng.normal(size=data.height)),
+    )
+
+
+def _iv_two_endogenous(bandwidth, *, x_exog=()):
+    return IV(
+        _two_endogenous(_single_data()),
+        "y",
+        list(x_exog),
+        ["endog", "endog2"],
+        [*INSTRUMENTS, "z4"],
+        options=IVOptions(
+            cov_type="hac",
+            hac_kernel="qs",
+            hac_bandwidth=bandwidth,
+            hac_time="t",
+        ),
+    ).fit()
+
+
+def _feiv_two_endogenous(bandwidth, *, x_exog=("x1",)):
+    return FEIV(
+        _two_endogenous(_panel_data()),
+        "y",
+        list(x_exog),
+        ["endog", "endog2"],
+        [*INSTRUMENTS, "z4"],
+        ["id"],
+        options=FEIVOptions(
+            cov_type="dk",
+            dk_kernel="qs",
+            dk_bandwidth=bandwidth,
+            dk_time="time",
+        ),
+    ).fit()
+
+
+def _fe(model, bandwidth, *, x=PANEL_X, effects=("id",), data=None):
     options = {FE: FEOptions, RE: REOptions}[model]
     return model(
-        _panel_data(),
+        _panel_data() if data is None else data,
         "y",
-        PANEL_X,
-        ["id"],
+        x,
+        list(effects),
         options=options(
             cov_type="dk",
             dk_kernel="qs",
@@ -185,10 +229,18 @@ HAC_FITS = {
     "iv_liml": (lambda L: _iv(L, estimator="liml"), 2),
     "iv_kclass": (lambda L: _iv(L, estimator="kclass", kappa=1.0), 2),
     "iv_gmm_classical_weight": (lambda L: _iv(L, estimator="gmm"), 2),
+    "iv_fuller": (lambda L: _iv(L, estimator="liml", fuller_alpha=1.0), 2),
+    "iv_cue": (lambda L: _iv(L, estimator="gmm", gmm_type="cue"), 2),
+    "iv_2sls_weighted": (lambda L: _iv(L, weight="w"), 2),
 }
 
 DK_FITS = {
     "fe": (lambda L: _fe(FE, L), len(PANEL_X), "OVERALL_F_TEST"),
+    "fe_two_way": (
+        lambda L: _fe(FE, L, effects=("id", "time")),
+        len(PANEL_X),
+        "OVERALL_F_TEST",
+    ),
     "feiv_2sls": (_feiv, 2, "OVERALL_F_TEST"),
     "feiv_gmm": (
         lambda L: _feiv(L, estimator="gmm"),
@@ -314,16 +366,108 @@ def test_re_is_limited_by_the_hausman_auxiliary_regression():
     assert _fe(RE, _below(aux_limit)).hausman_statistic is not None
 
 
+@pytest.mark.parametrize("effects", [("id",), ("id", "time")])
+def test_re_two_way_has_the_same_auxiliary_limit(effects):
+    aux_limit = _limit(PERIODS, 2 * len(PANEL_X))
+
+    with raises_error(
+        ErrorCode.DK_QS_BANDWIDTH_TOO_LARGE,
+        n_coefficients=2 * len(PANEL_X),
+        stage="HAUSMAN_REGRESSION",
+    ):
+        _fe(RE, aux_limit, effects=effects)
+
+    res = _fe(RE, _below(aux_limit), effects=effects)
+    assert res.hausman_statistic is not None
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        # 時点間でのみ変わる列は、`X̃`が定数項と共線になり検定から外れる。
+        pl.col("time").cast(pl.Float64),
+        # 時間不変の列は、`X*`にだけあり`X̃`が無い。
+        (pl.col("id") % 5).cast(pl.Float64),
+    ],
+    ids=["time_trend", "time_invariant"],
+)
+def test_re_auxiliary_limit_counts_only_the_columns_that_are_in_it(extra):
+    """本体は傾き4本で、補助回帰は`X*`の4本と検定する`X̃`の3本の7本。"""
+    data = _panel_data().with_columns(extra.alias("extra"))
+    x = [*PANEL_X, "extra"]
+    aux_limit = _limit(PERIODS, 7)
+
+    with raises_error(
+        ErrorCode.DK_QS_BANDWIDTH_TOO_LARGE,
+        value=aux_limit,
+        n_coefficients=7,
+        max_bandwidth=aux_limit,
+        stage="HAUSMAN_REGRESSION",
+    ):
+        _fe(RE, aux_limit, x=x, data=data)
+
+    res = _fe(RE, _below(aux_limit), x=x, data=data)
+    assert res.hausman_df == len(PANEL_X)
+
+
+def test_re_without_a_testable_column_is_limited_by_its_own_slopes():
+    """時間不変の説明変数だけならハウスマン検定が無く、本体の上限だけになる。"""
+    data = _panel_data().with_columns(
+        (pl.col("id") % 5).cast(pl.Float64).alias("c1"),
+        (pl.col("id") % 3).cast(pl.Float64).alias("c2"),
+    )
+    limit = _limit(PERIODS, 2)
+
+    with raises_error(
+        ErrorCode.DK_QS_BANDWIDTH_TOO_LARGE,
+        n_coefficients=2,
+        stage="OVERALL_F_TEST",
+    ):
+        _fe(RE, limit, x=["c1", "c2"], data=data)
+
+    res = _fe(RE, _below(limit), x=["c1", "c2"], data=data)
+    assert res.hausman_statistic is None
+    assert res.f_statistic is not None
+
+
+@pytest.mark.parametrize(
+    ("model", "periods", "stage"),
+    [(FE, 5, "OVERALL_F_TEST"), (RE, 10, "HAUSMAN_REGRESSION")],
+)
+def test_the_default_dk_bandwidth_can_be_rejected(model, periods, stage):
+    """説明変数3本の既定`L = 2`は、FEは5時点、REは10時点でちょうど上限になる。"""
+    with raises_error(
+        ErrorCode.DK_QS_BANDWIDTH_TOO_LARGE,
+        value=2.0,
+        n_periods=periods,
+        max_bandwidth=2.0,
+        stage=stage,
+    ):
+        _fe(model, None, data=_panel_data(periods))
+
+
+@pytest.mark.parametrize("model", [FE, RE])
+def test_a_constant_outcome_is_reported_before_the_dk_rank_limit(model):
+    data = _panel_data().with_columns(pl.lit(1.0).alias("y"))
+
+    with raises_error(ErrorCode.OUTCOME_CONSTANT):
+        _fe(model, PERIODS - 1, data=data)
+
+
 # ── GMMの重み行列（モーメント条件の数） ──────────────────────────────
 
 
-@pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
-def test_gmm_hac_weight_is_limited_by_the_number_of_moments(gmm_type):
+@pytest.mark.parametrize("cov_type", ["hac", "classical"])
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated", "cue"])
+def test_gmm_hac_weight_is_limited_by_the_number_of_moments(
+    gmm_type, cov_type
+):
     """重み行列は`l = 5`次元なので、傾き2本の共分散より早く弾く。"""
     options = {
         "estimator": "gmm",
         "gmm_weight_type": "hac",
         "gmm_type": gmm_type,
+        "cov_type": cov_type,
     }
     limit = _limit(N, 5)
 
@@ -335,7 +479,7 @@ def test_gmm_hac_weight_is_limited_by_the_number_of_moments(gmm_type):
     ):
         _iv(limit, **options)
 
-    assert _iv(_below(limit), **options).hac_bandwidth_used is not None
+    assert _iv(_below(limit), **options).n_obs == N
 
 
 # ── その値だけNoneになる診断 ────────────────────────────────────────
@@ -350,6 +494,8 @@ def test_first_stage_f_test_is_none_from_its_own_limit_on():
 
     assert at_limit.f_statistic is None
     assert at_limit.f_p_value is None
+    assert at_limit.f_df_num is None
+    assert at_limit.f_df_denom is None
     assert set(at_limit.std_errors) == {"const", "x1", *INSTRUMENTS}
     assert below.f_statistic is not None
 
@@ -363,33 +509,97 @@ def test_weighted_iv_first_stage_f_test_is_none_from_its_own_limit_on():
     assert below.f_statistic is not None
 
 
-def test_overid_test_is_none_when_the_weight_matrix_is_not_supported():
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"estimator": "liml"},
+        {"estimator": "liml", "fuller_alpha": 1.0},
+        {"weight": "w"},
+    ],
+    ids=["2sls", "liml", "fuller", "weighted"],
+)
+def test_overid_test_is_none_when_the_weight_matrix_is_not_supported(options):
     """過剰識別検定の重み行列は`l = 5`次元。"""
     limit = _limit(N, 5)
 
-    at_limit = _iv(limit)
-    below = _iv(_below(limit))
+    at_limit = _iv(limit, **options)
+    below = _iv(_below(limit), **options)
 
     assert at_limit.overid_statistic is None
     assert at_limit.overid_p_value is None
     assert at_limit.overid_test is None
+    assert at_limit.overid_df is None
     assert below.overid_statistic is not None
 
 
-def test_wu_hausman_is_none_when_the_augmented_regression_is_not_supported():
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"estimator": "liml"},
+        {"estimator": "kclass", "kappa": 1.0},
+        {"estimator": "gmm"},
+    ],
+    ids=["2sls", "liml", "kclass", "gmm"],
+)
+def test_wu_hausman_is_none_when_the_augmented_regression_is_not_supported(
+    options,
+):
     """拡張回帰は傾き3本（`x1`・`endog`・第一段階の残差）。"""
     limit = _limit(N, 3)
 
-    assert _iv(limit).wu_hausman_statistic is None
-    assert _iv(_below(limit)).wu_hausman_statistic is not None
+    at_limit = _iv(limit, **options)
+
+    assert at_limit.wu_hausman_statistic is None
+    assert at_limit.wu_hausman_p_value is None
+    assert at_limit.wu_hausman_df_num is None
+    assert at_limit.wu_hausman_df_denom is None
+    assert _iv(_below(limit), **options).wu_hausman_statistic is not None
 
 
-def test_feiv_wu_hausman_is_none_from_the_augmented_regression_limit_on():
+@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+def test_feiv_wu_hausman_is_none_from_the_augmented_regression_limit_on(
+    estimator,
+):
     """拡張回帰は傾き3本（`x1`・`endog`・第一段階の残差）。構造方程式は2本で通る。"""
     limit = _limit(PERIODS, 3)
 
-    assert _feiv(limit).wu_hausman_statistic is None
-    assert _feiv(_below(limit)).wu_hausman_statistic is not None
+    assert _feiv(limit, estimator=estimator).wu_hausman_statistic is None
+    below = _feiv(_below(limit), estimator=estimator)
+    assert below.wu_hausman_statistic is not None
+
+
+@pytest.mark.parametrize(
+    ("fit", "m"),
+    [
+        (lambda L: _iv_two_endogenous(L, x_exog=["x1"]), N),
+        (_feiv_two_endogenous, PERIODS),
+    ],
+    ids=["iv", "feiv"],
+)
+def test_wu_hausman_counts_two_residuals_with_two_endogenous(fit, m):
+    """拡張回帰は傾き5本（`x1`・内生2本・第一段階の残差2本）。"""
+    limit = _limit(m, 5)
+
+    assert fit(limit).wu_hausman_statistic is None
+    assert fit(_below(limit)).wu_hausman_statistic is not None
+
+
+@pytest.mark.parametrize(
+    ("fit", "m"),
+    [(_iv_two_endogenous, N), (_feiv_two_endogenous, PERIODS)],
+    ids=["iv", "feiv"],
+)
+def test_kleibergen_paap_dimension_falls_with_two_endogenous(fit, m):
+    """除外操作変数4本・内生2本で、次元は`4 - 2 + 1 = 3`。外生変数を無しにして、
+    `fit()`の上限（傾き2本）をこれより上にする。"""
+    limit = _limit(m, 3)
+
+    with raises_error(ErrorCode.WEAK_INSTRUMENT_STATISTIC_UNDEFINED):
+        fit(limit, x_exog=()).kleibergen_paap()
+
+    fit(_below(limit), x_exog=()).kleibergen_paap()
 
 
 # ── 未定義になる診断 ────────────────────────────────────────────────
@@ -409,11 +619,40 @@ def test_weak_instrument_diagnostics_are_undefined_without_enough_rank(
     getattr(fit(_below(limit)), method)()
 
 
-def test_c_statistic_is_undefined_without_enough_rank():
-    """`endog`を検定する`Z_full`は定数・`x1`・`endog`・操作変数3本の6列。"""
-    limit = _limit(N, 6)
+@pytest.mark.parametrize(
+    "options",
+    [
+        {},
+        {"estimator": "gmm", "gmm_weight_type": "hac"},
+        {"estimator": "gmm", "gmm_weight_type": "hac", "gmm_type": "cue"},
+    ],
+    ids=["2sls", "gmm_two_step", "gmm_cue"],
+)
+@pytest.mark.parametrize(
+    ("target", "columns"),
+    [
+        # `endog`を検定する`Z_full`は定数・`x1`・`endog`・操作変数3本の6列。
+        ({"variables": ["endog"]}, 6),
+        # 操作変数の直交性の検定は、元の`Z`の5列。
+        ({"instruments": ["z3"]}, 5),
+    ],
+    ids=["endogeneity", "orthogonality"],
+)
+def test_c_statistic_is_undefined_without_enough_rank(
+    options, target, columns
+):
+    """HAC重みのGMMは`fit()`の上限が`l = 5`次元なので、内生性の検定だけが先に
+    未定義になる。直交性の検定は`fit()`と同じ上限で、上限では`fit()`がエラーになる。
+    """
+    limit = _limit(N, columns)
+    weighted = "gmm_weight_type" in options
 
-    with raises_error(ErrorCode.C_STATISTIC_UNDEFINED):
-        _iv(limit).c_stat(variables=["endog"])
+    if weighted and columns == 5:
+        with raises_error(ErrorCode.HAC_QS_BANDWIDTH_TOO_LARGE):
+            _iv(limit, **options)
+    else:
+        with raises_error(ErrorCode.C_STATISTIC_UNDEFINED):
+            _iv(limit, **options).c_stat(**target)
 
-    assert _iv(_below(limit)).c_stat(variables=["endog"]).statistic >= 0.0
+    res = _iv(_below(limit), **options).c_stat(**target)
+    assert math.isfinite(res.statistic)

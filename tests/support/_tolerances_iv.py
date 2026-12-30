@@ -18,9 +18,9 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # （`tests/iv/test_iv_hac_kernel_{reference,crosscheck}.py`、ケースは
     # `benchmark/iv/hac_kernel_cases.py`）。CUE以外の実測最大相対誤差: 係数 6.3e-11、標準誤差
     # 4.2e-10、係数の共分散行列 8.4e-10（尺度は`assert_cov_params_close`の
-    # `sqrt(V_ii·V_jj)`）、Hansen J 4.9e-11、Wu-Hausman 3.9e-11、κ 2.9e-15（ここまでの
+    # `sqrt(V_ii·V_jj)`）、Hansen J 4.9e-11、Wu-Hausman 1.1e-12、κ 2.9e-15（ここまでの
     # 最大はmomentfit。linearmodels・ivreg2rはいずれも3e-11以下）。p値は裾の非常に小さい値で
-    # zの相対誤差が約z²倍になる: linearmodels 5.8e-9、momentfit 2.4e-8。
+    # zの相対誤差が約z²倍になる: linearmodels 3.2e-11、momentfit 2.4e-8。
     # CUEは本実装も参照も数値最適化（目的関数が最適点の近くで平坦）。実測最大は係数・z値
     # 1.1e-7、信頼区間の端点 5.0e-7、共分散行列 6.6e-9、Hansen J 3.2e-13、p値（1e-140の裾）
     # 7.0e-6。

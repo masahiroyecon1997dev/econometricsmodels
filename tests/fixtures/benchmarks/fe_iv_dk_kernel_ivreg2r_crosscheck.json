@@ -129,12 +129,12 @@
             "endog1": 0.822561931919782
           },
           "std_errors": {
-            "x1": 0.038326356165263,
-            "endog1": 0.0571855346626463
+            "x1": 0.0374785936182302,
+            "endog1": 0.05312908983582
           },
-          "wald_statistic": 1813.34728487738,
+          "wald_statistic": 3284.73584184688,
           "wald_df_num": 2,
-          "bandwidth": 3
+          "bandwidth": 3.42
         },
         "bw0.5": {
           "params": {
@@ -293,12 +293,12 @@
             "endog1": 0.862159719541478
           },
           "std_errors": {
-            "x1": 0.0303056957221904,
-            "endog1": 0.0167708220168375
+            "x1": 0.0264027992151524,
+            "endog1": 0.0113658245080406
           },
-          "wald_statistic": 2398.39736094189,
+          "wald_statistic": 3841.94296279609,
           "wald_df_num": 2,
-          "bandwidth": 3
+          "bandwidth": 3.42
         },
         "bw0.5": {
           "params": {
@@ -457,12 +457,12 @@
             "endog1": 0.832223067716755
           },
           "std_errors": {
-            "x1": 0.080747091037856,
-            "endog1": 0.0217728298612726
+            "x1": 0.0771112793415626,
+            "endog1": 0.0211351639084128
           },
-          "wald_statistic": 2040.71929897426,
+          "wald_statistic": 2130.42110378392,
           "wald_df_num": 2,
-          "bandwidth": 11
+          "bandwidth": 11.4
         },
         "bw0.5": {
           "params": {
@@ -496,7 +496,7 @@
   "wooldridge": {},
   "_meta": {
     "method": "fe_iv_dk_kernel",
-    "generated_at": "2026-12-29T10:48:48.335711+00:00",
+    "generated_at": "2026-12-30T07:12:57.997163+00:00",
     "reference": "ivreg2r (R, dummy-variable 2SLS)",
     "ivreg2r_version": "0.1.0",
     "note": "固定効果は全水準のダミー変数。ivreg2(..., dkraay = bw, kernel, small = TRUE)で本実装の小標本補正と一致する。bwはBartlett・Parzenが本実装のバンド幅+1、QSが同じ値（bw <= T-1が条件）。全体のWaldは、ivreg2rの係数と共分散行列のうち傾きの係数からF = b'V^-1 b / qで作る（ivreg2rのmodel_fはダミーを含む全係数のF検定）。"

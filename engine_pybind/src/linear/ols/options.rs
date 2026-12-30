@@ -55,8 +55,9 @@ pub struct OLSOptions {
     /// Bandwidth of the HAC kernel when `cov_type="hac"`. With `hac_kernel="bartlett"` or
     /// `"parzen"` it is the number of lags and must be a whole number; with "qs" it is a scale
     /// that may be fractional, and every lag is used (0 uses lag 0 only). Must be from 0 to
-    /// `n - 1`. When `None`, computed automatically via `floor(4 * (n / 100) ** (2 / 9))`, whatever
-    /// `hac_kernel` is. Specifying it with any other `cov_type` raises `ValidationError`.
+    /// `n - 1`; with "qs" it also has a lower upper limit (see `hac_kernel`). When `None`,
+    /// computed automatically via `floor(4 * (n / 100) ** (2 / 9))`, whatever `hac_kernel` is.
+    /// Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub hac_bandwidth: Option<f64>,
 

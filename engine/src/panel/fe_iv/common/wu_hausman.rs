@@ -37,7 +37,7 @@ pub(in crate::panel::fe_iv) struct WuHausmanContext<'a> {
     /// within変換した列（順は`y`、`x_exog`、`x_endog`、`instruments`）。
     pub(in crate::panel::fe_iv) tilde: &'a [Vec<f64>],
     /// 内生変数ごとの第一段階から取り出した係数・残差（`x_endog`の順）。残差は補助回帰の列へ
-    /// 複製せず移すので、`fe_wu_hausman_test`の後は空になる（係数は残る）。
+    /// 複製せず移すので、`fe_wu_hausman_test`が補助回帰を組んだ後は空になる（係数は残る）。
     pub(in crate::panel::fe_iv) first_stages: &'a mut [FirstStageSummary],
     /// 変換が残す誤差（完全適合の判定に使う）。
     pub(in crate::panel::fe_iv) noise: f64,

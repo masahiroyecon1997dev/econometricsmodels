@@ -589,13 +589,13 @@ class IVResults:
         `None` when just identified (`len(instruments) ==
         len(x_endog)`, degrees of freedom 0). It is also `None` for
         2SLS and LIML when the weight matrix of the covariance is singular
-        (the fit still succeeds). That always happens with
+        (the fit still succeeds). It is always the case with
         `cov_type="cluster"` when the number of clusters is smaller
         than the number of exogenous regressors (including the
-        intercept) plus excluded instruments, with `hac_kernel="qs"`
-        when `1.2 * n / hac_bandwidth` does not exceed that number, and
-        rarely for numerical reasons, for example with nearly collinear
-        regressors.
+        intercept) plus excluded instruments, and with
+        `hac_kernel="qs"` when `1.2 * n / hac_bandwidth` does not
+        exceed that number. It can also happen, rarely, for numerical
+        reasons, for example with nearly collinear regressors.
         """
         return self._raw.overid_statistic
 
@@ -633,10 +633,10 @@ class IVResults:
         `None` when the augmented regression cannot be estimated, which
         does not affect the other results. This happens when its design
         is singular, when it fits perfectly (the second-stage regressors
-        and the first-stage residuals explain `y` exactly), or when
-        there are too few observations or clusters for the extra
-        residual columns, or the `"qs"` bandwidth is too large for
-        them.
+        and the first-stage residuals explain `y` exactly), when there
+        are too few observations or clusters for the extra residual
+        columns, or when the `"qs"` bandwidth is too large for the
+        augmented regression.
         """
         return self._raw.wu_hausman_statistic
 
@@ -914,9 +914,11 @@ class IVResults:
                 there are fewer clusters than the columns of the full
                 instrument set (the exogenous regressors, the tested
                 endogenous variables and all excluded instruments), or
-                only as many with `gmm_type="cue"`, or because, with the
-                HAC covariance and `hac_kernel="qs"`, the bandwidth is at
-                least `1.2 * n` divided by that number of columns. Unlike
+                only as many with `gmm_type="cue"`, or because, with a HAC
+                weight (`gmm_weight_type="hac"` after `estimator="gmm"`,
+                `cov_type="hac"` otherwise) and `hac_kernel="qs"`, the
+                bandwidth is at least `1.2 * n` divided by that number of
+                columns. Unlike
                 `fit()`, which rejects too few clusters for the cluster
                 weight of GMM (`gmm_weight_type="cluster"`) with a
                 `ValidationError`, the diagnostic can only detect this

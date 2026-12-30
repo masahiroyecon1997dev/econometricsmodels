@@ -75,7 +75,7 @@ With observations grouped by the column named in `cluster` (\(G\) groups):
 \hat S = \sum_g s_g s_g', \qquad s_g = \sum_{i \in g} \hat\varepsilon_i x_i
 \]
 
-and the covariance is multiplied by the small-sample factor \(\dfrac{G}{G-1}\cdot\dfrac{n-1}{n-k}\). The factor is always applied. `fit()` raises an error with fewer than two clusters, and also when there are not more clusters than slope coefficients, because the overall F test (below) is then not defined.
+and the covariance is multiplied by the small-sample factor \(\dfrac{G}{G-1}\cdot\dfrac{n-1}{n-k}\). The factor is always applied. `fit()` raises an error with fewer than two clusters, and also when \(G\) does not exceed the number of slope coefficients. In the latter case the covariance of the slopes would be singular: the \(s_g\) sum to zero, so its rank is at most \(G-1\).
 
 ## Test distributions and confidence intervals
 

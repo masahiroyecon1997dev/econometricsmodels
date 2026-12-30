@@ -191,7 +191,7 @@ Each bullet is a situation that raises a `ValidationError`.
 **Clustering**
 
 - `cov_type="cluster"` without a `cluster` column.
-- Fewer than two clusters, or a number of clusters `G` that is at most the number of slope coefficients. The score contributions that enter the cluster covariance sum to zero over the clusters, so the cluster covariance of the slopes has rank at most `G - 1`. It is singular when `G` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined.
+- Fewer than two clusters, or a number of clusters `G` that is at most the number of slope coefficients. The score contributions that enter the cluster covariance sum to zero over the clusters, except in a maximum likelihood fit that did not converge, in IV with `estimator="liml"` or `"kclass"` and a `kappa` other than 1, and in overidentified GMM with `gmm_type="cue"` (see [Rank-deficient covariance matrix](#rank-deficient-covariance-matrix)). When they do, the cluster covariance of the slopes has rank at most `G - 1`, so it is singular when `G` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined. In the three exceptions the bound is `G`. The error is raised under the same condition, although with `G` equal to the number of slopes the covariance need not be singular.
 - In IV the slope coefficients of the structural equation are counted.
 - A first-stage regression with more slope coefficients than clusters does not fail: its overall F statistic is `None` (see [Inference conventions](inference-conventions.md#weak-instruments)).
 
@@ -381,7 +381,7 @@ Not an error: unlike FE, RE accepts a time-invariant regressor, and a regressor 
 
 - `cov_type="dk"` without `dk_time` (neither borrows a column of `effects` for it), with an unknown `dk_kernel`, with an invalid `dk_bandwidth` (outside 0 to the number of periods minus 1, or not a whole number with the Bartlett or Parzen kernel), or with a degenerate two-period structure.
 - `cov_type="dk"` with fewer than two distinct `dk_time` periods (`DK_PERIODS_TOO_FEW`).
-- `cov_type="dk"` with no more distinct `dk_time` periods `T` than slope coefficients (`DK_PERIODS_NOT_ABOVE_COEFFICIENTS`). The period scores sum to zero, so the Driscoll-Kraay covariance of the slopes has rank at most `T - 1` for every kernel and bandwidth. It is singular when `T` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined.
+- `cov_type="dk"` with no more distinct `dk_time` periods `T` than slope coefficients (`DK_PERIODS_NOT_ABOVE_COEFFICIENTS`). The period scores sum to zero, except in an overidentified FEIV model with `gmm_type="cue"`. When they do, the Driscoll-Kraay covariance of the slopes has rank at most `T - 1` for every kernel and bandwidth, so it is singular when `T` is at most the number of slopes, and the overall test statistic reported with the fit would not be defined. In the exception the bound is `T`. The error is raised under the same condition, although with `T` equal to the number of slopes the covariance need not be singular.
 - `dk_kernel="qs"` with `1.2 * T / dk_bandwidth` not larger than the number of slope coefficients, where `T` is the number of distinct `dk_time` periods (`DK_QS_BANDWIDTH_TOO_LARGE`), for the same reason as with `hac_kernel="qs"` (see [the definition](../methods/fe.md#driscoll-kraay-dk)). RE also applies the limit to the Hausman auxiliary regression, which has up to twice as many slope coefficients as there are regressors. `stage` is `OVERALL_F_TEST` when the limit of the RE coefficients is exceeded, and `HAUSMAN_REGRESSION` when only the limit of the auxiliary regression is.
 - `cov_type="cluster"` with two clusters in which every entity (and, with two-way effects, every period) is observed exactly once in each: the covariance is identically zero (`CLUSTER_TWO_GROUPS_DEGENERATE`).
 
@@ -395,7 +395,7 @@ The result says so: `cov_params_rank_deficient` is `True`, and printing the resu
 cov_params is rank-deficient: rank at most 4 for 7 parameters (5 clusters)
 ```
 
-The score sums do not add to zero for a maximum likelihood fit that did not converge (`converged` is `False`), for IV with `estimator="liml"` or `"kclass"` and a `kappa` other than 1, and for over-identified GMM with `gmm_type="cue"`. The bound is then `G`, and the flag is `True` only when `G < p`. For the maximum likelihood methods, `converged` is judged by `tol`: with a `tol` much looser than the default the fit can stop far enough from the maximum that `cov_params` has full rank although the flag is `True`.
+The score sums do not add to zero for a maximum likelihood fit that did not converge (`converged` is `False`), for IV with `estimator="liml"` or `"kclass"` and a `kappa` other than 1, and for overidentified GMM with `gmm_type="cue"`. The bound is then `G`, and the flag is `True` only when `G < p`. For the maximum likelihood methods, `converged` is judged by `tol`: with a `tol` much looser than the default the fit can stop far enough from the maximum that `cov_params` has full rank although the flag is `True`.
 
 Where it can happen:
 

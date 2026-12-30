@@ -4,6 +4,8 @@
     "benchmark/linear",
     "benchmark/nonlinear",
     "benchmark/iv",
-    "benchmark/performance"
-  ]
+    "benchmark/performance",
+    "tests/support"
+  ],
+  "r.lsp.enabled": false
 }

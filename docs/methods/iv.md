@@ -185,7 +185,11 @@ Reference: Windmeijer (2005), "A finite sample correction for the variance of li
 
 ### Clusters
 
-With `cov_type="cluster"`, `fit()` raises an error with fewer than two clusters, and also when there are not more clusters than slope coefficients of the structural equation, because the overall test is then not defined. For `gmm_weight_type="cluster"` the weight matrix \(S\) is \(l \times l\) and has rank at most \(G\) (at most \(G-1\) when just identified, because the moments then sum to zero), so `fit()` raises an error unless \(G \ge l\) when overidentified with `gmm_type="two_step"`, or \(G > l\) when just identified or with `gmm_type="iterated"` or `"cue"`.
+With `cov_type="cluster"`, `fit()` raises an error with fewer than two clusters, and also when the number of clusters \(G\) does not exceed the number of slope coefficients of the structural equation.
+
+The second condition comes from the rank of the covariance of the slopes, which is built from one sum per cluster: of \(\hat x_i\hat\varepsilon_i\) for 2SLS, LIML and the k-class, and of \(X'ZW z_i\hat\varepsilon_i\) for GMM. With 2SLS (and any k-class estimate with \(\kappa = 1\)) and with GMM, these sums add up to zero over the clusters, so the rank is at most \(G-1\) and the covariance is singular when the condition fails. The exceptions are LIML and the k-class when \(\kappa \ne 1\), and an overidentified model with `gmm_type="cue"`: there the sums do not add up to zero and the bound is \(G\). `fit()` requires the same number of clusters, although with \(G\) equal to the number of slope coefficients the covariance need not be singular.
+
+For `gmm_weight_type="cluster"` the weight matrix \(S\) is \(l \times l\) and has rank at most \(G\) (at most \(G-1\) when just identified, because the moments then sum to zero), so `fit()` raises an error unless \(G \ge l\) when overidentified with `gmm_type="two_step"`, or \(G > l\) when just identified or with `gmm_type="iterated"` or `"cue"`.
 
 The stricter condition for `"iterated"` and `"cue"` is needed because, when \(G = l\) and \(S(\beta)\) is invertible, \(m(\beta)' S(\beta)^{-1} m(\beta) = G\) for every \(\beta\), with \(m(\beta) = Z'(y - X\beta)\). The objective of the CUE is then constant, and the iterated estimator either reports that same value or drifts towards coefficients where \(S\) is singular.
 

@@ -193,10 +193,11 @@ class RE:
                   time period).
                 - `cov_type="dk"` with no more unique `dk_time` periods
                   than regressors: the Driscoll-Kraay covariance has
-                  rank at most `T - 1` (`T` periods), so the Hausman
-                  test cannot be computed.
+                  rank at most `T - 1` (`T` periods), so the covariance
+                  of the slopes is singular.
                 - `cov_type="cluster"` with no more clusters than the
-                  slope coefficients compared in the Hausman test.
+                  slope coefficients of the RE model or of the Hausman
+                  auxiliary regression (which has up to twice as many).
                 - The outcome is constant within every entity.
                 - `variance_method="amemiya"` with a regressor that has
                   no within variation (time-invariant; for two-way

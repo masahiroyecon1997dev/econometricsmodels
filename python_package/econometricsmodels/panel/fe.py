@@ -168,8 +168,8 @@ class FE:
                   left after the fixed effects are removed.
                 - `cov_type="dk"` with no more unique `dk_time` periods
                   than regressors: the Driscoll-Kraay covariance has
-                  rank at most `T - 1` (`T` periods), so the F-test of
-                  the slopes cannot be computed.
+                  rank at most `T - 1` (`T` periods), so the covariance
+                  of the slopes is singular.
                 - `cov_type="dk"` with 2 `dk_time` periods, or
                   `cov_type="cluster"` with 2 clusters, where every
                   group of at least one column in `effects` is

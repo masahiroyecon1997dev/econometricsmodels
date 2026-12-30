@@ -140,6 +140,8 @@ extend-select = ["TID251"]
 # - "tests/support": 共有ヘルパー・系統別ヘルパー（`tests/support/_helpers.py` 等）の置き場。
 #           `tests/` の全サブディレクトリのテストが `from _helpers import ...` 等の
 #           裸importで解決できるようにする（サブディレクトリからでも1経路）。
+# `pythonpath`はpytestだけが読み、VSCodeのPylanceは読まない。ディレクトリを足すときは
+# .vscode/settings.jsonの`python.analysis.extraPaths`にも足す（直下の"."は不要）。
 [tool.pytest.ini_options]
 pythonpath = [".", "tests/support"]
 # 1テストの上限（秒）。最も遅いテスト（test_gil_release.py）がローカルで約27秒、CIは数倍遅いので、

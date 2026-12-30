@@ -114,7 +114,7 @@ def test_the_cases_cover_every_kernel_and_dataset(fixtures) -> None:
 
 
 def test_the_bw_max_case_is_only_for_qs() -> None:
-    # `bw_max`（本実装のバンド幅が`T - 1`）は、`ivreg2r`が受けないBartlett・Parzenには無く、QSにだけある。
+    # `bw_max`（Bartlett・Parzenは`T - 1`）は、`ivreg2r`が受けないBartlett・Parzenには無く、QSにだけある。
     with_max = {c.kernel for c in CASES if c.bandwidth_key == "bw_max"}
     assert with_max == {"qs"}
 

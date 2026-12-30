@@ -150,6 +150,10 @@ plugins:
             show_symbol_type_heading: true
             show_symbol_type_toc: true
             docstring_section_style: table
+            # 指定しないと`Returns:`の折り返した1行ごとが別々の戻り値になり、表が行で割れる。
+            # 指定後も、1行目を「1語:」で始めるとその語は戻り値の名前になり本文から外れる。
+            docstring_options:
+              returns_multiple_items: false
             # PyO3コンパイル済みクラスは動的検査でdunderメソッド（__new__/__repr__等）も
             # メンバーとして拾われるため、明示的に除外する。
             filters:

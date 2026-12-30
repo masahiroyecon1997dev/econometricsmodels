@@ -175,6 +175,11 @@ class RE:
                 - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
                   `dk_time` periods), or is not a whole number with the
                   `"bartlett"` or `"parzen"` kernel.
+                - `dk_kernel="qs"` with a bandwidth (given or automatic) of
+                  `1.2 * T` divided by the number of slope coefficients of
+                  the Hausman auxiliary regression (of the model itself when
+                  there is no Hausman test), or more (`T` unique `dk_time`
+                  periods).
                 - `cluster`, `dk_time`, `dk_bandwidth` or `dk_kernel`
                   is given with a `cov_type` that does not use it, or
                   `cov_type="dk"` is requested without `dk_time`.
@@ -696,10 +701,11 @@ class REResults:
         because the entity mean, and for two-way effects also the time
         mean, of every time-varying regressor is also a regressor). If
         the auxiliary regression cannot be computed, `fit()` raises
-        instead. With `dk_kernel="qs"` this includes a `dk_bandwidth`
-        of at least `1.2 * T` divided by the number of slope
-        coefficients of the auxiliary regression (`T` periods), which
-        is up to twice the number of regressors."""
+        instead. With `dk_kernel="qs"`, `fit()` also raises when the
+        bandwidth is `1.2 * T / q` or more, where `T` is the number of
+        periods and `q` the number of slope coefficients of the
+        auxiliary regression (up to twice the number of
+        regressors)."""
         return self._raw.hausman_statistic
 
     @property

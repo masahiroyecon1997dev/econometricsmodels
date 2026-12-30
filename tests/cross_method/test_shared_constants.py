@@ -1702,7 +1702,7 @@ def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
         "hausman",
     )
     # 時点数10・次元2のときの`dk_bandwidth`（既定・1・3・上限と、QSだけの非整数）。QSの上限は
-    # ランクの制限`1.2·10/2 = 6`の直下の整数。
+    # ランクの制限`1.2·10/2 = 6`の95%。
     options = {
         kernel: [
             hac_kernel_keys.bandwidth_option(kernel, key, 10, 2)
@@ -1712,7 +1712,7 @@ def test_dk_kernel_cases_cover_the_documented_models_and_bandwidths():
     }
     assert options == {
         "parzen": [None, 1, 3, 9],
-        "qs": [None, 1, 3, 5, 0.5, 2.5],
+        "qs": [None, 1, 3, 5.7, 0.5, 2.5],
     }
     # 本実装が受け付けないケースは作らない（時点数6のREは、補助回帰の傾き4本で`L < 1.8`）。
     assert [
@@ -1744,7 +1744,7 @@ def test_hac_kernel_cases_cover_the_documented_datasets_and_bandwidths():
         "qs": ("default", "bw2.5"),
     }
     # 観測数10・次元4のときの`hac_bandwidth`（既定・1・3・上限と、QSだけの非整数）。QSの上限は
-    # ランクの制限`1.2·10/4 = 3`の直下の整数。
+    # ランクの制限`1.2·10/4 = 3`の95%。
     options = {
         kernel: [
             hac_kernel_keys.bandwidth_option(kernel, key, 10, 4)
@@ -1754,7 +1754,7 @@ def test_hac_kernel_cases_cover_the_documented_datasets_and_bandwidths():
     }
     assert options == {
         "parzen": [None, 1, 3, 9],
-        "qs": [None, 1, 3, 2, 0.5, 2.5],
+        "qs": [None, 1, 3, 2.85, 0.5, 2.5],
     }
     assert len(linear_hac_kernel_cases.cases()) == 50
     assert len(iv_hac_kernel_cases.cases()) == 104

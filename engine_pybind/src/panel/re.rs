@@ -126,9 +126,9 @@ pub struct REOptions {
     /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
     /// off the lags, and 0 uses lag 0 only. A "qs" bandwidth must be below `1.2 * t / q`, where `q`
     /// is the number of slope coefficients of the auxiliary regression of the Hausman test (up
-    /// to twice the number of regressors), or `fit()` raises `ValidationError`; this can reject
-    /// the default when `t` is small. Specifying it with any other `cov_type` raises
-    /// `ValidationError`.
+    /// to twice the number of regressors; without a Hausman test, those of the model), or
+    /// `fit()` raises `ValidationError`; this can reject the default when `t` is small.
+    /// Specifying it with any other `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub dk_bandwidth: Option<f64>,
 

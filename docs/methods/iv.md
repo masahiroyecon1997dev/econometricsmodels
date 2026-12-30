@@ -59,18 +59,7 @@ The moment conditions are \(E[z_i \varepsilon_i] = 0\). For a weight matrix \(W\
 | `"cluster"` | \(\sum_g \big(\sum_{i\in g} z_i\hat\varepsilon_i\big)\big(\sum_{i\in g} z_i\hat\varepsilon_i\big)'\), over the \(G\) groups of the column named in `cluster` |
 | `"hac"` | The [OLS HAC estimator](ols.md#hac-kernel-hac) applied to \(z_i\hat\varepsilon_i\), with the kernel `hac_kernel` and the bandwidth `hac_bandwidth` |
 
-With `"qs"`, `hac_bandwidth` is limited by the number of dimensions of the matrix that uses the kernel (see [OLS](ols.md#hac-kernel-hac)): \(1.2\,n/L\) has to exceed that number. Here \(l\) is the number of instruments including the exogenous regressors and the constant, \(k\) the number of coefficients of the structural equation, and \(m\) and \(k_2\) the numbers of excluded instruments and endogenous variables.
-
-| Result | \(1.2\,n/L\) has to exceed | Otherwise |
-|---|---|---|
-| Covariance of the structural equation | the number of slope coefficients | `fit()` raises `HAC_QS_BANDWIDTH_TOO_LARGE` |
-| GMM weight matrix (`gmm_weight_type="hac"`) | \(l\) | `fit()` raises `HAC_QS_BANDWIDTH_TOO_LARGE` |
-| Overall F test of a first stage | the number of its slope coefficients | that test is `None` |
-| Overidentification test of 2SLS and LIML | \(l\) | `None` |
-| Wu-Hausman test | the number of slope coefficients of its augmented regression | `None` |
-| `kleibergen_paap()` | \(m - k_2 + 1\) | `ComputationError` |
-| `effective_f()` | \(m\) | `ComputationError` |
-| `c_stat()` | the number of columns of \(Z_{\mathrm{full}}\) | `ComputationError` |
+With `hac_kernel="qs"`, the bandwidth has an upper limit: see [Limits of the `"qs"` bandwidth](#limits-of-the-qs-bandwidth).
 
 The weight type determines the point estimate and the Hansen J statistic. The type of standard error is chosen independently by `cov_type` (except with [`windmeijer=True`](#windmeijer-correction-windmeijertrue)), but its value depends on the weight matrix, which enters the covariance formula. `gmm_type="one_step"` does not use a weight type; its Hansen J statistic (below) is computed with \(S = \hat\sigma^2 Z'Z\), \(\hat\sigma^2 = \hat\varepsilon'\hat\varepsilon/n\), so it equals the Sargan statistic. A positive scalar multiple of \(S\) does not change \(\hat\beta\), so no small-sample factor is applied to \(S\).
 
@@ -200,6 +189,21 @@ With `cov_type="cluster"`, `fit()` raises an error with fewer than two clusters,
 
 The stricter condition for `"iterated"` and `"cue"` is needed because, when \(G = l\) and \(S(\beta)\) is invertible, \(m(\beta)' S(\beta)^{-1} m(\beta) = G\) for every \(\beta\), with \(m(\beta) = Z'(y - X\beta)\). The objective of the CUE is then constant, and the iterated estimator either reports that same value or drifts towards coefficients where \(S\) is singular.
 
+### Limits of the `"qs"` bandwidth
+
+With `hac_kernel="qs"`, the bandwidth \(L\) (`hac_bandwidth`, or the automatic value when omitted) has an upper limit that depends on the result: \(1.2\,n/L\) has to exceed the number in the table, where \(n\) is the number of observations. The matrix of weights between observations has an effective rank of only about that ratio (see [OLS](ols.md#hac-kernel-hac)). The automatic bandwidth can be above the limit too, when that number is large relative to \(n\). A row applies when the setting that the result uses is `"hac"`: `gmm_weight_type` for the GMM weight matrix and for `c_stat()` after `estimator="gmm"`, and `cov_type` for everything else. Below, \(l\) is the number of instruments including the exogenous regressors and the constant, \(m\) the number of excluded instruments and \(k_2\) the number of endogenous variables.
+
+| Result | \(1.2\,n/L\) has to exceed | Otherwise |
+|---|---|---|
+| Covariance of the structural equation | the number of slope coefficients | `fit()` raises `ValidationError` (`HAC_QS_BANDWIDTH_TOO_LARGE`) |
+| GMM weight matrix | \(l\) | `fit()` raises `ValidationError` (`HAC_QS_BANDWIDTH_TOO_LARGE`) |
+| Overall F test of a first stage | the number of its slope coefficients | that test is `None` |
+| Overidentification test of 2SLS and LIML | \(l\) | `None` |
+| Wu-Hausman test | the number of slope coefficients of its augmented regression | `None` |
+| `kleibergen_paap()` | \(m - k_2 + 1\) | `ComputationError` |
+| `effective_f()` | \(m\) | `ComputationError` |
+| [`c_stat()`](#exogeneity-and-instrument-validity-post-estimation-c_stat) | the number of columns of \(Z_{\mathrm{full}}\) | `ComputationError` |
+
 ## Test distributions and confidence intervals
 
 | | Coefficient statistics | Overall test | Degrees of freedom |
@@ -267,7 +271,7 @@ Three details:
 
 - **It is not \((Z'\tilde\varepsilon)' S^{-1} (Z'\tilde\varepsilon)\), the quadratic form at the 2SLS residuals.** 2SLS does not use \(S^{-1}\) as its weight. When the errors are not homoskedastic, \(Z'\tilde\varepsilon\) has a singular asymptotic variance of rank \(l - k\) that is not \(S\), and \(S^{-1}\) is not its generalized inverse, so that statistic is not chi-squared in large samples. Evaluating \(J\) at \(\hat\beta_S\) restores the chi-squared limit with \(l - k\) degrees of freedom.
 - **`"hc0"`, `"hc1"`, `"hc2"` and `"hc3"` give the same value.** \(S\) has no small-sample factor and no leverage adjustment, as with `gmm_weight_type="robust"`; the statistic depends on the scale of \(S\), so a factor such as \(n/(n-k)\) would change it. The same holds for the cluster factor \((G/(G-1))((n-1)/(n-k))\).
-- **The statistic is `None` when \(S\) is singular.** With `cov_type="cluster"` this always happens when there are fewer clusters \(G\) than columns \(l\) of \(Z\) (the exogenous regressors, including the constant, and the excluded instruments): \(S\) is a sum of \(G\) rank-one matrices. With any covariance it can also happen because \(S\), or the matrix \(Z'X\) weighted by it, is numerically close to singular, for example with nearly collinear regressors; this is rare. The fit itself still succeeds and the other results are reported. `gmm_weight_type="cluster"` with too few clusters raises an error instead, because the weight is needed for the point estimate.
+- **The statistic is `None` when \(S\) is singular.** With `cov_type="cluster"` this always happens when there are fewer clusters \(G\) than columns \(l\) of \(Z\) (the exogenous regressors, including the constant, and the excluded instruments): \(S\) is a sum of \(G\) rank-one matrices. With any covariance it can also happen because \(S\), or the matrix \(Z'X\) weighted by it, is numerically close to singular, for example with nearly collinear regressors; this is rare. For 2SLS and LIML with `cov_type="hac"` and `hac_kernel="qs"`, it is also `None` when \(1.2\,n/L\) does not exceed \(l\) (see [Limits of the `"qs"` bandwidth](#limits-of-the-qs-bandwidth)). The fit itself still succeeds and the other results are reported. `gmm_weight_type="cluster"` with too few clusters raises an error instead, because the weight is needed for the point estimate.
 
 ### Endogeneity: `wu_hausman_statistic`
 
@@ -275,7 +279,7 @@ The regression-based (control function) version: the first-stage residuals \(\ha
 
 linearmodels reports the Wald statistic of this regression with a chi-squared reference. Here that statistic is divided by the number of endogenous variables and compared with an F distribution. The degrees of freedom are the number of endogenous variables and the residual degrees of freedom of the augmented regression, \(n - k - k_{\text{endog}}\) (\(G - 1\) with `cov_type="cluster"`).
 
-It is computed with every estimator, and the reference distribution is F for all of them (unlike the z and chi-squared tests of the GMM coefficients, this is the Wald test of a least-squares regression). The augmented regression is a least-squares regression that uses neither the second-stage coefficients nor the GMM weight, so for the same data and `cov_type` the value is the same with every `estimator`; [`c_stat()`](#exogeneity-and-instrument-validity-post-estimation-c_stat) is the test that uses the GMM weight. It is `None` when the augmented regression cannot be estimated: it has \(k_{\text{endog}}\) more columns than the structural equation, so there may be too few observations or clusters, or it may fit perfectly.
+It is computed with every estimator, and the reference distribution is F for all of them (unlike the z and chi-squared tests of the GMM coefficients, this is the Wald test of a least-squares regression). The augmented regression is a least-squares regression that uses neither the second-stage coefficients nor the GMM weight, so for the same data and `cov_type` the value is the same with every `estimator`; [`c_stat()`](#exogeneity-and-instrument-validity-post-estimation-c_stat) is the test that uses the GMM weight. It is `None` when the augmented regression cannot be estimated: it has \(k_{\text{endog}}\) more columns than the structural equation, so there may be too few observations or clusters, or it may fit perfectly. With `cov_type="hac"` and `hac_kernel="qs"`, it is also `None` when \(1.2\,n/L\) does not exceed the number of slope coefficients of the augmented regression (see [Limits of the `"qs"` bandwidth](#limits-of-the-qs-bandwidth)); `fit()` itself still succeeds.
 
 ## Post-estimation diagnostics
 
@@ -351,6 +355,8 @@ If no statistic can be computed for the data (for example the instruments are co
 
 References: Kinal (1980), "The existence of moments of k-class estimators", Econometrica 48; Cragg and Donald (1993), "Testing identifiability and specification in instrumental variable models", Econometric Theory 9; Stock and Yogo (2005), "Testing for weak instruments in linear IV regression", in Andrews and Stock (eds.), *Identification and Inference for Econometric Models*, Cambridge University Press (the tables are transcribed from the working-paper version, NBER Technical Working Paper 284, <https://www.nber.org/papers/t0284>); Kleibergen and Paap (2006), "Generalized reduced rank tests using the singular value decomposition", Journal of Econometrics 133; Montiel Olea and Pflueger (2013), "A robust test for weak instruments", Journal of Business & Economic Statistics 31.
 
+With `hac_kernel="qs"`, `kleibergen_paap()`, `effective_f()` and `c_stat()` also raise it above [the limit of the bandwidth](#limits-of-the-qs-bandwidth).
+
 ### Exogeneity and instrument validity, post-estimation: `c_stat()`
 
 `c_stat()` is a method, not a field: it is never computed by `fit()`. It re-reads the variables from the copy of the data kept at `fit()` and works for every estimator. It tests the validity of a set \(\mathcal{T}\) of moment conditions with the C statistic, also called the difference-in-Hansen or GMM distance test (Eichenbaum, Hansen and Singleton, 1988). The null hypothesis is that all moment conditions in \(\mathcal{T}\) are valid: the endogenous variables in `variables` are exogenous, and the excluded instruments in `instruments` are uncorrelated with the error. Either list may be given, or both. The test is conditional: the moment conditions that remain in \(Z_c\) below (the exogenous regressors and the excluded instruments that are not tested) are maintained as valid, so a rejection points to the tested moment conditions only if the remaining ones are valid. With only `variables` it is an alternative to the Wu-Hausman test that is based on a GMM weight matrix; with only `instruments` it tests a subset of the instruments that the overall Hansen J or Sargan statistic of `fit()` tests jointly.
@@ -384,3 +390,5 @@ References: Eichenbaum, Hansen and Singleton (1988), "A time-series analysis of 
 ## First stage: `first_stage()`
 
 Returns, per endogenous variable, the plain OLS regression of `x_endog[i]` on `x_exog` and `instruments` as an `OLSResults` (a `WLSResults` with the same weight when `weight` is given; see [Weights](#weights-weight)). Its standard errors and overall F test follow the `cov_type` of the fit, for every estimator, whereas `weak_instrument_f_statistics` is always classical. Its `f_statistic` tests all slope coefficients including those of `x_exog`, so it is not the partial F statistic above. With `cov_type="cluster"` and as many clusters as, or fewer than, the slope coefficients of a first stage (but more than the structural equation's), that regression's overall F statistic is `None`. Each result shares the copy of the data kept at `fit()`, so `augment()` and the post-estimation tests of [OLS](ols.md#post-estimation-diagnostics) (of [WLS](wls.md#post-estimation-diagnostics) when `weight` is given) apply to it.
+
+With `hac_kernel="qs"`, its overall F test is `None` above [the limit of the bandwidth](#limits-of-the-qs-bandwidth), counted for that regression.

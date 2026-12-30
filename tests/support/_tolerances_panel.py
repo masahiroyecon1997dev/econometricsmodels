@@ -484,7 +484,7 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     # Driscoll-Kraay（Parzen・QS）のlinearmodels（主）・plm＋sandwich（クロスチェック）との
     # 比較（`tests/panel/test_panel_dk_kernel_reference.py`・`..._crosscheck.py`、ケースは
     # `benchmark/panel/dk_kernel_cases.py`）。機械精度で一致する。実測最大相対誤差:
-    # std_errors 6e-13・p値 3e-12・F p値 2e-12・係数の共分散行列 1e-12（尺度は
+    # std_errors 6e-13・p値 3e-12・F p値 2.2e-12・係数の共分散行列 1e-12（尺度は
     # `assert_cov_params_close`の`sqrt(V_ii·V_jj)`）・ハウスマン統計量とそのp値 4e-11。
     "panel_dk_kernel": {
         "rtol": RTOL_MACHINE_PRECISION,
@@ -493,7 +493,7 @@ PANEL_TOLERANCES: dict[str, dict[str, float]] = {
     # FE-2SLSのDriscoll-Kraay（Bartlett・Parzen・QS）のR ivreg2rとの比較（`tests/panel/
     # test_fe_iv_dk_kernel_ivreg2r_crosscheck.py`、ケースは`benchmark/panel/dk_kernel_cases.py`の
     # `ivreg2r_cases()`）。係数・標準誤差・共分散行列・全体のWald統計量。実測最大相対誤差: 係数 4e-15、
-    # 標準誤差 4e-14、共分散行列 9e-14（尺度は`assert_cov_params_close`の`sqrt(V_ii·V_jj)`）、Wald 6e-14。
+    # 標準誤差 2e-14、共分散行列 4e-14（尺度は`assert_cov_params_close`の`sqrt(V_ii·V_jj)`）、Wald 4e-14。
     "fe_iv_dk_kernel_ivreg2r_crosscheck": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

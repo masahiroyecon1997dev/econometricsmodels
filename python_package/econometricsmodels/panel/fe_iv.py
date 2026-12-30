@@ -202,6 +202,9 @@ class FEIV:
                 - `dk_bandwidth` is outside 0 to `T - 1` (`T` unique
                   `dk_time` periods), or is not a whole number with the
                   `"bartlett"` or `"parzen"` kernel.
+                - `dk_kernel="qs"` with a bandwidth (given or automatic) of
+                  `1.2 * T` divided by the number of slope coefficients, or
+                  more (`T` unique `dk_time` periods).
                 - `cov_type="cluster"` or `gmm_weight_type="cluster"`
                   is requested without `cluster` (the columns of
                   `effects` are not used instead).

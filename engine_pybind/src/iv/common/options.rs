@@ -98,9 +98,10 @@ pub struct IVOptions {
     /// Bandwidth of the HAC kernel, used by `cov_type="hac"` and, with `estimator="gmm"`, by
     /// `gmm_weight_type="hac"`. With `hac_kernel="bartlett"` or `"parzen"` it is the number of
     /// lags and must be a whole number; with "qs" it is a scale that may be fractional, and
-    /// every lag is used (0 uses lag 0 only). Must be from 0 to `n - 1`. When `None`, computed
-    /// automatically via `floor(4 * (n / 100) ** (2 / 9))`, whatever `hac_kernel` is. Specifying it when
-    /// neither uses it raises `ValidationError`.
+    /// every lag is used (0 uses lag 0 only). Must be from 0 to `n - 1`; with "qs" it also has a
+    /// lower upper limit (see `hac_kernel`). When `None`, computed automatically via
+    /// `floor(4 * (n / 100) ** (2 / 9))`, whatever `hac_kernel` is. Specifying it when neither
+    /// uses it raises `ValidationError`.
     #[pyo3(get)]
     pub hac_bandwidth: Option<f64>,
 
@@ -111,8 +112,8 @@ pub struct IVOptions {
     /// its running time grows with the square of `n`. A "qs" bandwidth must be below
     /// `1.2 * n / q` (`q` slope coefficients) with `cov_type="hac"` and below `1.2 * n / l`
     /// (`l` instruments including the exogenous regressors and the constant) with
-    /// `gmm_weight_type="hac"`, or `fit()` raises `ValidationError`; some diagnostics have their own limits. The formulas and limits are on
-    /// the definitions pages.
+    /// `gmm_weight_type="hac"`, or `fit()` raises `ValidationError`; some diagnostics have
+    /// their own limits. The formulas and limits are on the definitions pages.
     /// Specifying it when neither `cov_type` nor `gmm_weight_type` is "hac" raises
     /// `ValidationError`.
     #[pyo3(get)]

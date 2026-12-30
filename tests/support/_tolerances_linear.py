@@ -16,10 +16,10 @@ from _tolerances_common import (
 LINEAR_TOLERANCES: dict[str, dict[str, float]] = {
     # HAC（Parzen・QS）のlinearmodels（主）・sandwich（クロスチェック）との比較
     # （`tests/linear/test_linear_hac_kernel_*.py`、ケースは`benchmark/linear/hac_kernel_cases.py`）。
-    # 実測最大相対誤差: 係数 2.5e-11、標準誤差 2.5e-10、係数の共分散行列 5.1e-10（尺度は
-    # `assert_cov_params_close`の`sqrt(V_ii·V_jj)`）、係数のp値 7.5e-9、F統計量 3.0e-9、F p値 3.4e-9。
-    # `rtol_tail_f_p`は`prminwge`の`qs`・`bw_max`のF p値だけ（F p値が約3e-32の裾で、F統計量の
-    # 丸め誤差が拡大される。参照との実測最大相対誤差5.1e-8に約4倍のマージンを置く）。
+    # 実測最大相対誤差: 係数 2.5e-11、標準誤差 2.7e-10、係数の共分散行列 5.4e-10（尺度は
+    # `assert_cov_params_close`の`sqrt(V_ii·V_jj)`）、係数のp値 8.0e-9、F統計量 2.5e-9、F p値 3.4e-9。
+    # `rtol_tail_f_p`は`prminwge`の`qs`・`bw_max`のF p値だけ（F p値が約1e-31の裾で、F統計量の
+    # 丸め誤差が拡大される。参照との実測最大相対誤差4.3e-8に約4倍のマージンを置く）。
     "linear_hac_kernel": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,

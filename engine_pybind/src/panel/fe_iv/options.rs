@@ -92,7 +92,8 @@ pub struct FEIVOptions {
     /// whatever `dk_kernel` is. For `dk_kernel="qs"` it scales the weights instead of cutting
     /// off the lags, and 0 uses lag 0 only. A "qs" bandwidth must be below `1.2 * t / q` (`q` slope
     /// coefficients), or `fit()` raises `ValidationError`; this can reject the default when `t`
-    /// is small. Specifying it with any other `cov_type` raises `ValidationError`.
+    /// is small. Some diagnostics have their own limits. Specifying it with any other
+    /// `cov_type` raises `ValidationError`.
     #[pyo3(get)]
     pub dk_bandwidth: Option<f64>,
 

@@ -20,17 +20,20 @@
 //! 説明変数の相関（`exper`と`expersq`のように相関の高い列）に左右されず、L-BFGSが少ない反復で
 //! 収束する（標準誤差で割るだけの対角のスケーリングでは、相関の高い列で100反復では収束しなかった）。
 //!
-//! 収束は、係数の判定（`gmm_coefficients_converged`。最後の1反復の係数の変化）**と**勾配の判定の
-//! 両方を満たしたときだけとする。勾配の判定は`‖∇_u J‖₂ / 2 ≤ tol`（`u`ではHessianが`2I`に近いので、
-//! Newtonステップの長さ、つまり最適点までの距離を2段階GMMの標準誤差の単位で測った値。`n`・`y`・
-//! 説明変数の単位に依らない）。`β`での勾配を係数の大きさで重みづけするような判定は、`β`の尺度が
-//! 大きいと、`J`の丸め誤差で届かない精度を要求して止まらなくなる。目的関数が最適点の近くで平坦だと、ステップ幅だけの
-//! 判定は最適点の手前で満たされる。
+//! 収束は、最適化が反復の上限で止まったのでも`Err`で終わったのでもなく、**かつ**勾配の判定を
+//! 満たしたときだけとする。勾配の判定は`‖∇_u J‖₂ / 2 ≤ tol`（`u`ではHessianが`2I`に近いので、Newtonステップの長さ、
+//! つまり最適点までの距離を2段階GMMの標準誤差の単位で測った値。`n`・`y`・説明変数の単位に依らない）。
+//! `β`での勾配を係数の大きさで重みづけするような判定は、`β`の尺度が大きいと、`J`の丸め誤差で
+//! 届かない精度を要求して止まらなくなる。係数の変化（ステップ幅）は判定に使わない。目的関数が最適点の
+//! 近くで平坦だと、ステップ幅の判定は最適点の手前で満たされる。なお、argminのL-BFGSは状態に1つ前の
+//! 点を残さない（`prev_param`は常に`None`）。
 //!
-//! 試行点で`S(β)`の白色化が失敗したとき（`NearSingularMatrix`）や、直線探索が失敗したときは、argminが
-//! `Err`を返す（`MoreThuenteLineSearch`は非有限のコストを棄却せず失敗する）。その場合は、そこまでに
-//! 評価した中で`J`が最小の点を、`converged = false`で返す。開始点（2段階GMMの解）で失敗するときは通常の
-//! エラー。
+//! 試行点で`S(β)`の白色化が失敗したとき（`NearSingularMatrix`）や、直線探索が進めないときは、argminの
+//! L-BFGSは直線探索の`Err`を`Ok`（`TerminationReason::SolverExit`）にして終了する
+//! （`MoreThuenteLineSearch`は非有限のコストを棄却せず失敗する）。この失敗そのものは未収束の理由にせず、
+//! それまでに評価した中で`J`が最小の点を勾配の判定にかける（満たさなければ、`J`が下がった限り最良の点
+//! から再開する）。直線探索の外の失敗はargminが`Err`を返し、未収束とする。開始点（2段階GMMの解）で
+//! 失敗するときは通常のエラー。
 //!
 //! 推定量を通すテストは`iv/gmm/fit/tests/`にある（`IvInput`・`GmmEstimator`が要るため）。
 
@@ -51,7 +54,7 @@ use faer::Mat;
 use super::covariance::ResolvedHac;
 use super::error::{CommonError, MatrixKind};
 use super::gmm::gmm_solve;
-use super::gmm_iteration::{GmmIteration, gmm_coefficients_converged, gmm_whiten_for_weight};
+use super::gmm_iteration::{GmmIteration, gmm_whiten_for_weight};
 use super::gmm_weight::WeightType;
 use super::gmm_windmeijer::moment_covariance_derivative_products;
 use super::group_codes::GroupCodes;
@@ -267,7 +270,8 @@ impl Observe<IterState<Vec<f64>, Vec<f64>, (), (), (), f64>> for IterationCounte
         state: &IterState<Vec<f64>, Vec<f64>, (), (), (), f64>,
         _kv: &KV,
     ) -> Result<(), OptimizerError> {
-        self.0.store(state.get_iter(), Ordering::Relaxed);
+        // argminはobserverを反復番号を進める前に呼ぶので、終えた反復の数は`get_iter() + 1`。
+        self.0.store(state.get_iter() + 1, Ordering::Relaxed);
         Ok(())
     }
 }
@@ -304,7 +308,8 @@ fn newton_step_length(gradient: &[f64], r_inverse: &Mat<f64>) -> f64 {
 ///
 /// # Errors
 /// 開始点（`β̂₂`）での`S(β)`の白色化の失敗（`NearSingularMatrix`、`GMM_WEIGHT`）、最終点の`Ĝ`の分解の
-/// 失敗（`GMM_BREAD`）。最適化の途中の失敗はエラーにせず`converged = false`で返す。
+/// 失敗（`GMM_BREAD`）。最適化の途中の失敗はエラーにせず、評価した中の最良の点を返す（収束の判定は
+/// モジュールdoc）。
 pub(crate) fn gmm_cue_refine(
     model: &CueModel<'_>,
     two_step: GmmIteration,
@@ -336,11 +341,6 @@ pub(crate) fn gmm_cue_refine(
     }));
     // argminの勾配ノルムの停止（`‖∇_u‖₂`）を、判定（`‖∇_u‖₂ / 2 ≤ tol`）より厳しくする。
     let tolerance_grad = ARGMIN_TOLERANCE_MARGIN * 2.0 * tol;
-    let beta_of = |u: &[f64]| -> Mat<f64> {
-        let beta = beta_from_u(&beta0, &r_inverse, u);
-        Mat::from_fn(k, 1, |j, _| beta[j])
-    };
-
     // L-BFGSを、判定を満たすか、反復の上限か、`J`が下がらなくなるまで、最良の点から再開して回す。
     // argminはコストの変化が小さい・直線探索が進まないと、勾配がまだ大きくても止まる（古い曲率の
     // 履歴のため）。その場合に履歴を捨てて最良の点から再開すると、最適点まで進めることが多い。
@@ -378,24 +378,14 @@ pub(crate) fn gmm_cue_refine(
             .run();
         used += iterations.load(Ordering::Relaxed).max(1);
 
-        // 係数の判定に使う、最後の1反復の前後の係数（`Ok`のときだけ。`Err`は未収束）。
-        let settled = match run {
-            Ok(result) => {
-                let state = result.state();
-                let stopped_at_limit = matches!(
-                    state.get_termination_reason(),
-                    Some(TerminationReason::MaxItersReached)
-                );
-                let coefficients_settled = match (state.prev_param.as_ref(), state.get_param()) {
-                    (Some(prev), Some(current)) => {
-                        gmm_coefficients_converged(&beta_of(prev), &beta_of(current), tol)
-                    }
-                    // 1反復も進まずに終わった（開始点が勾配の停止条件を満たす）。
-                    _ => true,
-                };
-                !stopped_at_limit && coefficients_settled
-            }
-            // 試行点の`S(β)`の特異と、argminの直線探索・停止条件の失敗は未収束として扱う。それ以外の
+        // 反復の上限で止まった実行と`Err`で終わった実行は、勾配の判定を満たしても収束としない。直線探索の
+        // 失敗はargminが`Ok`（`SolverExit`）で返すので、勾配の判定だけで決まる。
+        let finished = match run {
+            Ok(result) => !matches!(
+                result.state().get_termination_reason(),
+                Some(TerminationReason::MaxItersReached)
+            ),
+            // 直線探索の外で起きた`S(β)`の特異と、argmin自身の失敗は未収束として扱う。それ以外の
             // `CommonError`（列の欠落・内部エラー等）は不具合・入力の不整合なので隠さず返す。
             Err(error) => match error.downcast::<CommonError>() {
                 Ok(CommonError::NearSingularMatrix { .. }) | Err(_) => false,
@@ -406,7 +396,7 @@ pub(crate) fn gmm_cue_refine(
             let b = best.borrow();
             (newton_step_length(&b.gradient, &r_inverse) <= tol, b.j)
         };
-        if settled && gradient_settled {
+        if finished && gradient_settled {
             converged = true;
             break;
         }
@@ -554,7 +544,7 @@ mod tests {
     }
 
     /// 試行点の評価が失敗する経路: 非有限の`β`、古典的な重みでの完全フィット（`σ̂² = 0`）は
-    /// どちらも`NearSingularMatrix`（`GMM_WEIGHT`）で、最適化はこれを未収束として扱う。
+    /// どちらも`NearSingularMatrix`（`GMM_WEIGHT`）。
     #[test]
     fn evaluate_reports_a_singular_weight_for_non_finite_beta_and_a_perfect_fit() {
         let (z, x, y) = data(4, 2);
@@ -740,6 +730,104 @@ mod tests {
         assert!(j_cue <= j_two + 1e-9);
     }
 
+    /// 返す点が勾配の判定を満たしていても、反復の上限で止まった結果は収束と報告しない。`tol`は、
+    /// 上限の3反復で返る点の勾配の判定量が閾値の約1/3になる値（argminの勾配の停止条件は閾値の1/10
+    /// なので、argminは収束ではなく上限で止まる）。上限に余裕があれば、同じ`tol`で収束する。
+    #[test]
+    fn cue_is_not_converged_at_the_iteration_limit_even_if_the_gradient_condition_holds() {
+        let (z, x, y) = data(4, 2);
+        let tol = 5e-3;
+        let run_with = |max_iter: i64| {
+            let step = gmm_initial_step(&z, &x, &y).unwrap();
+            gmm_iterate(
+                &GmmType::Cue {
+                    weight: WeightType::Robust,
+                    max_iter,
+                    tol,
+                },
+                Some(&WeightType::Robust),
+                None,
+                &z,
+                &x,
+                &y,
+                &step.ztz,
+                step.solution,
+                step.beta,
+                step.residuals,
+                step.classical_s,
+            )
+            .unwrap()
+        };
+        let limited = run_with(3);
+        assert_eq!(limited.n_iter, 3);
+        let ztz = z.transpose() * &z;
+        let model = CueModel {
+            classical_z_tilde: std::cell::OnceCell::new(),
+            weight_type: &WeightType::Robust,
+            cluster: None,
+            hac: None,
+            z: &z,
+            x: &x,
+            y: &y,
+            ztz: &ztz,
+        };
+        let beta: Vec<f64> = (0..2).map(|j| *limited.beta.get(j, 0)).collect();
+        let gradient = model.evaluate(&beta).unwrap().gradient;
+        let r_inverse = solve_upper(
+            limited.solution.r_factor(),
+            Mat::<f64>::identity(2, 2).as_ref(),
+        );
+        assert!(newton_step_length(&gradient, &r_inverse) <= tol);
+        assert!(!limited.converged);
+        assert!(run_with(100).converged);
+    }
+
+    /// `IterationCounter`が数える反復回数は、argminが実際に回した回数（`Ok`で終わったときの
+    /// 最終状態の反復番号）と一致する。observerは反復番号を進める前に呼ばれる。
+    #[test]
+    fn iteration_counter_counts_every_iteration_that_argmin_ran() {
+        let (z, x, y) = data(5, 3);
+        let ztz = z.transpose() * &z;
+        let model = CueModel {
+            classical_z_tilde: std::cell::OnceCell::new(),
+            weight_type: &WeightType::Robust,
+            cluster: None,
+            hac: None,
+            z: &z,
+            x: &x,
+            y: &y,
+            ztz: &ztz,
+        };
+        let beta0 = vec![0.0; 3];
+        for max_iters in [1, 3, 100] {
+            let start = model.evaluate(&beta0).unwrap();
+            let problem = CueProblem {
+                model: &model,
+                beta0: beta0.clone(),
+                r_inverse: Mat::identity(3, 3),
+                cache: RefCell::new(None),
+                best: Rc::new(RefCell::new(Best {
+                    j: start.j,
+                    beta: beta0.clone(),
+                    gradient: start.gradient,
+                })),
+            };
+            let solver = LBFGS::new(MoreThuenteLineSearch::new(), LBFGS_HISTORY_SIZE);
+            let iterations = Arc::new(AtomicU64::new(0));
+            let result = Executor::new(problem, solver)
+                .configure(|state| state.param(vec![0.0; 3]).max_iters(max_iters))
+                .add_observer(
+                    IterationCounter(Arc::clone(&iterations)),
+                    ObserverMode::Always,
+                )
+                .run()
+                .unwrap();
+            let ran = result.state().get_iter();
+            assert!(ran >= 1);
+            assert_eq!(iterations.load(Ordering::Relaxed), ran, "{max_iters}");
+        }
+    }
+
     /// `y`と`X`の外生でない列を定数倍しても、CUEの係数は同じだけ変わるだけ（`J`は単位に依らない）。
     #[test]
     fn cue_coefficients_scale_with_the_outcome() {
@@ -761,7 +849,7 @@ mod tests {
     }
 
     /// 収束と報告された点では、Newtonステップの長さ（最適点までの距離を標準誤差の単位で測った値）が
-    /// 小さい（係数の判定だけでは足りない、の回帰ガード）。勾配は独立にその点で評価し直す。
+    /// 小さい（勾配の判定の回帰ガード）。勾配は独立にその点で評価し直す。
     #[test]
     fn converged_points_satisfy_the_gradient_condition() {
         for (l, k) in [(4, 2), (5, 3)] {

@@ -184,3 +184,130 @@ impl CausalError {
         self.report().message()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shared::error_catalog::ParamValue;
+
+    /// `(エラー, code, argument, 整数のparams)`。
+    type Case = (
+        CausalError,
+        ErrorCode,
+        &'static str,
+        &'static [(&'static str, usize)],
+    );
+
+    #[test]
+    fn every_variant_reports_its_code_and_parameters() {
+        let column = || "c".to_string();
+        let treated = || "d".to_string();
+        let cases: [Case; 10] = [
+            (
+                CausalError::TreatmentIndicatorNotBinary {
+                    column: column(),
+                    row: 3,
+                    value: 2.0,
+                },
+                ErrorCode::TreatmentIndicatorNotBinary,
+                "treated",
+                &[("row", 3)],
+            ),
+            (
+                CausalError::TreatedGroupEmpty { column: column() },
+                ErrorCode::TreatedGroupEmpty,
+                "treated",
+                &[],
+            ),
+            (
+                CausalError::ColumnVariesWithinEntity {
+                    column: column(),
+                    argument: "cluster",
+                    row: 4,
+                },
+                ErrorCode::ColumnVariesWithinEntity,
+                "cluster",
+                &[("row", 4)],
+            ),
+            (
+                CausalError::TreatmentTimeMissing {
+                    column: column(),
+                    treated: treated(),
+                    count: 5,
+                },
+                ErrorCode::ColumnNullOnSelectedRows,
+                "treatment_time",
+                &[("count", 5)],
+            ),
+            (
+                CausalError::TreatmentTimeOnControlRows {
+                    column: column(),
+                    treated: treated(),
+                    count: 6,
+                    row: 7,
+                },
+                ErrorCode::ColumnNotNullOnUnselectedRows,
+                "treatment_time",
+                &[("count", 6), ("row", 7)],
+            ),
+            (
+                CausalError::TreatmentTimeAfterLastPeriod {
+                    column: column(),
+                    treated: treated(),
+                    count: 8,
+                    row: 9,
+                },
+                ErrorCode::TreatmentTimeAfterLastPeriod,
+                "treatment_time",
+                &[("count", 8), ("row", 9)],
+            ),
+            (
+                CausalError::TimeDuplicatedWithinEntity {
+                    column: column(),
+                    row: 2,
+                },
+                ErrorCode::TimeDuplicatedWithinEntity,
+                "time",
+                &[("row", 2)],
+            ),
+            (
+                CausalError::TreatedObservationsWithoutBasePeriod {
+                    column: column(),
+                    count: 10,
+                    row: 11,
+                    anticipation: 1,
+                },
+                ErrorCode::TreatedObservationsWithoutBasePeriod,
+                "treatment_time",
+                &[("count", 10), ("row", 11), ("anticipation", 1)],
+            ),
+            (
+                CausalError::NeverTreatedGroupEmpty { column: column() },
+                ErrorCode::NeverTreatedGroupEmpty,
+                "treated",
+                &[],
+            ),
+            (
+                CausalError::PostTreatmentEffectsNotEstimable { column: column() },
+                ErrorCode::PostTreatmentEffectsNotEstimable,
+                "treatment_time",
+                &[],
+            ),
+        ];
+        for (error, code, argument, numbers) in cases {
+            let report = error.report();
+
+            assert_eq!(report.validate(), Ok(()), "{error:?}");
+            assert_eq!(report.code(), code, "{error:?}");
+            assert_eq!(error.to_string(), report.message());
+            let params = report.all_params();
+            let value_of = |name: &str| params.iter().find(|(n, _)| n == name).map(|(_, v)| v);
+            let expected = ParamValue::from(argument);
+            assert_eq!(value_of("argument"), Some(&expected), "{error:?}");
+            for &(name, number) in numbers {
+                let expected = ParamValue::from(number);
+                assert_eq!(value_of(name), Some(&expected), "{error:?} {name}");
+            }
+        }
+    }
+}

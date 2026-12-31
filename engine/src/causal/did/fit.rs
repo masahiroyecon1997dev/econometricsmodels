@@ -1,14 +1,15 @@
 //! `DidEstimator::fit`の本体。
 
 use super::DidEstimator;
-use super::att_gt::{CellInference, Comparison, GroupTimeEffect};
-use super::cov::std_error;
+use super::aggregate::aggregate;
+use super::att_gt::{Comparison, GroupTimeEffect};
+use super::cov::{inference, std_error};
 use super::input::{DidInput, Sample};
-use super::options::{ControlGroup, CovType};
+use super::options::{ControlGroup, CovType, RelativeTime};
 use crate::causal::common::CausalError;
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::group_codes::GroupCodes;
-use crate::shared::inference::{compute_inference_stat, critical_value};
+use crate::shared::inference::critical_value;
 use crate::shared::normal::StandardNormal;
 use crate::shared::parallelism::ensure_serial;
 use crate::shared::validation::validate_cluster_groups;
@@ -18,6 +19,7 @@ pub(super) fn fit_did(
     input: &DidInput,
     control_group: ControlGroup,
     anticipation: usize,
+    relative_time: RelativeTime,
     cov_type: &CovType,
     confidence_level: f64,
 ) -> Result<DidEstimator, CausalError> {
@@ -61,28 +63,33 @@ pub(super) fn fit_did(
         });
     }
 
+    let relative_times: Vec<i64> = comparisons
+        .iter()
+        .map(|c| time_since(input, relative_time, c.cohort, c.time))
+        .collect();
     let crit = critical_value(&StandardNormal, confidence_level);
     let mut psi = vec![0.0; input.n_units()];
     let group_time_effects = comparisons
         .iter()
-        .map(|comparison| {
+        .zip(&relative_times)
+        .map(|(comparison, &relative_time)| {
             let (effect, inference) = if comparison.is_reference() {
                 (Some(0.0), None)
             } else if let Some(effect) = comparison.effect() {
-                comparison.influence(input, &mut psi);
+                psi.fill(0.0);
+                comparison.add_influence(input, 1.0, &mut psi);
                 let se = std_error(&psi, clusters.as_ref());
-                // 群と対照が1個体ずつ等では標準誤差が0になり、検定できない。
-                let inference = (!comparison.is_zero_up_to_rounding(se)).then(|| CellInference {
-                    std_error: se,
-                    stat: compute_inference_stat(&StandardNormal, effect, se, crit),
-                });
-                (Some(effect), inference)
+                (
+                    Some(effect),
+                    inference(effect, se, comparison.scale(), crit),
+                )
             } else {
                 (None, None)
             };
             GroupTimeEffect {
                 cohort: comparison.cohort,
                 time: comparison.time,
+                relative_time,
                 n_treated: comparison.n_treated(),
                 n_control: comparison.n_control(),
                 effect,
@@ -90,9 +97,17 @@ pub(super) fn fit_did(
             }
         })
         .collect();
+    let aggregates = aggregate(
+        input,
+        &comparisons,
+        &relative_times,
+        clusters.as_ref(),
+        crit,
+    );
 
     Ok(DidEstimator {
         group_time_effects,
+        aggregates,
         periods: input.periods.clone(),
         n_obs: input.n_obs(),
         n_entities: matches!(input.sample, Sample::Panel { .. }).then_some(input.n_units()),
@@ -100,6 +115,14 @@ pub(super) fn fit_did(
         confidence_level,
         dep_var_name: input.names.y.clone(),
     })
+}
+
+/// 時点`time`の、群`cohort`の処置の開始からの経過。
+fn time_since(input: &DidInput, relative_time: RelativeTime, cohort: usize, time: usize) -> i64 {
+    match relative_time {
+        RelativeTime::Periods => time as i64 - cohort as i64,
+        RelativeTime::Values => input.periods[time].saturating_sub(input.periods[cohort]),
+    }
 }
 
 /// クラスターが2つ以上あり、個体内で一定であることを検査して、クラスター数を返す。

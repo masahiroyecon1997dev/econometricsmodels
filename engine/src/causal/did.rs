@@ -2,9 +2,10 @@
 //! 基準期との2×2比較で処置効果ATT(g,t)を推定する。処置時点が共通でも群ごとに違っても
 //! 同じ入力と出力で扱う。データはパネル（不均衡を含む）か反復クロスセクション。
 //!
-//! 入力型と検査は`input`、(g,t)ごとの比較と影響関数は`att_gt`、標準誤差は`cov`、
-//! `fit`の本体は`fit`。
+//! 入力型と検査は`input`、(g,t)ごとの比較と影響関数は`att_gt`、集約は`aggregate`、
+//! 標準誤差と共分散は`cov`、`fit`の本体は`fit`。
 
+mod aggregate;
 mod att_gt;
 mod cov;
 mod fit;
@@ -13,16 +14,21 @@ mod options;
 #[cfg(test)]
 mod test_support;
 
-pub use att_gt::{CellInference, GroupTimeEffect};
+pub use aggregate::{CalendarEffect, CohortEffect, EventStudyEffect, OverallEffect};
+pub use att_gt::{EffectInference, GroupTimeEffect};
 pub use input::{DidColumnNames, DidInput};
-pub use options::{ControlGroup, CovType};
+pub use options::{ControlGroup, CovType, RelativeTime};
+
+use faer::Mat;
 
 use crate::causal::common::CausalError;
+use aggregate::Aggregates;
 
 /// DIDの推定結果。時点は、データに現れる時点を順に並べた`periods()`の添字で表す。
 #[derive(Debug, Clone)]
 pub struct DidEstimator {
     group_time_effects: Vec<GroupTimeEffect>,
+    aggregates: Aggregates,
     periods: Vec<i64>,
     n_obs: usize,
     n_entities: Option<usize>,
@@ -36,6 +42,37 @@ impl DidEstimator {
     /// 推論の値がない。基準期以外で比較ができない(g,t)は`effect`も推論の値もない。
     pub fn group_time_effects(&self) -> &[GroupTimeEffect] {
         &self.group_time_effects
+    }
+
+    /// 全体ATT。群ごとの処置後の効果の平均を、群の大きさで重み付けする。
+    pub fn overall_att(&self) -> OverallEffect {
+        self.aggregates.overall
+    }
+
+    /// 相対時点ごとの効果（相対時点の順）。予期の期間も含む。
+    pub fn event_study(&self) -> &[EventStudyEffect] {
+        &self.aggregates.event_study
+    }
+
+    /// 群ごとの処置後の効果の平均（群の順）。処置後の(g,t)が推定できない群は含まない。
+    pub fn cohort_effects(&self) -> &[CohortEffect] {
+        &self.aggregates.cohort_effects
+    }
+
+    /// 時点ごとの効果（時点の順）。処置が始まった群がある時点だけを含む。
+    pub fn calendar_effects(&self) -> &[CalendarEffect] {
+        &self.aggregates.calendar_effects
+    }
+
+    /// 基準期を除くイベントスタディの共分散行列。行と列の並びは[`Self::event_study_cov_times`]。
+    /// 推論の値が無い行（標準誤差が丸め誤差の範囲で0）は、行と列が0。
+    pub fn event_study_cov(&self) -> &Mat<f64> {
+        &self.aggregates.event_study_cov
+    }
+
+    /// [`Self::event_study_cov`]の行と列に対応する相対時点（昇順）。
+    pub fn event_study_cov_times(&self) -> &[i64] {
+        &self.aggregates.event_study_cov_times
     }
 
     /// データに現れる時点（順序を表す整数値、昇順）。
@@ -82,6 +119,7 @@ impl DidEstimator {
         input: &DidInput,
         control_group: ControlGroup,
         anticipation: usize,
+        relative_time: RelativeTime,
         cov_type: &CovType,
         confidence_level: f64,
     ) -> Result<Self, CausalError> {
@@ -89,6 +127,7 @@ impl DidEstimator {
             input,
             control_group,
             anticipation,
+            relative_time,
             cov_type,
             confidence_level,
         )

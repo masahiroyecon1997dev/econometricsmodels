@@ -16,6 +16,7 @@ fn fit_with(
         &columns.input().unwrap(),
         control_group,
         anticipation,
+        RelativeTime::Periods,
         &cov_type,
         confidence_level,
     )
@@ -240,6 +241,7 @@ fn a_repeated_cross_section_does_not_need_clusters_constant_within_a_name() {
         &staggered().cross_section().unwrap(),
         ControlGroup::NeverTreated,
         0,
+        RelativeTime::Periods,
         &cluster(Some(GroupCodes::from_labels(&labels))),
         0.95,
     )
@@ -251,7 +253,7 @@ fn a_repeated_cross_section_does_not_need_clusters_constant_within_a_name() {
 #[test]
 fn cluster_must_be_constant_within_an_entity_of_an_unbalanced_panel() {
     let (columns, mut labels) = unbalanced();
-    let row = columns.entity.iter().rposition(|e| e == "0004").unwrap();
+    let row = columns.entity.iter().rposition(|e| e == "000004").unwrap();
     labels[row] = "other".to_string();
 
     let error = fit_with(
@@ -284,6 +286,7 @@ fn a_repeated_cross_section_needs_a_control_after_some_treatment() {
         &columns.cross_section().unwrap(),
         ControlGroup::NotYetTreated,
         0,
+        RelativeTime::Periods,
         &CovType::Robust,
         0.95,
     )

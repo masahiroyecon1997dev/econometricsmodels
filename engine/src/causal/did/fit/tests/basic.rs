@@ -1,7 +1,6 @@
 //! 基本の挙動とgetter。
 
 use super::*;
-use crate::causal::did::input::DidInput;
 use crate::causal::did::test_support::{staggered, staggered_clusters, unbalanced};
 use crate::shared::group_codes::GroupCodes;
 
@@ -52,6 +51,7 @@ fn a_cell_without_controls_has_neither_an_effect_nor_inference() {
         &columns.input().unwrap(),
         ControlGroup::NotYetTreated,
         0,
+        RelativeTime::Periods,
         &CovType::Robust,
         0.95,
     )
@@ -116,6 +116,7 @@ fn a_cluster_variance_that_is_zero_up_to_rounding_gives_no_inference() {
                 &columns.input().unwrap(),
                 ControlGroup::NeverTreated,
                 0,
+                RelativeTime::Periods,
                 &cov_type,
                 0.95,
             )
@@ -164,6 +165,7 @@ fn post_treatment_cell(columns: &Columns, cov_type: CovType) -> GroupTimeEffect 
         &columns.cross_section().unwrap(),
         ControlGroup::NeverTreated,
         0,
+        RelativeTime::Periods,
         &cov_type,
         0.95,
     )
@@ -227,6 +229,7 @@ fn a_cohort_without_base_period_rows_in_a_cross_section_has_no_effects() {
         &columns.cross_section().unwrap(),
         ControlGroup::NeverTreated,
         0,
+        RelativeTime::Periods,
         &CovType::Robust,
         0.95,
     )
@@ -288,6 +291,7 @@ fn inference_uses_the_standard_normal_distribution() {
         &staggered().input().unwrap(),
         ControlGroup::NeverTreated,
         0,
+        RelativeTime::Periods,
         &CovType::Robust,
         0.9,
     )
@@ -307,6 +311,7 @@ fn cluster_std_errors_report_the_number_of_clusters() {
         &staggered().input().unwrap(),
         ControlGroup::NeverTreated,
         0,
+        RelativeTime::Periods,
         &CovType::Cluster {
             groups: Some(staggered_clusters()),
             column: "state".to_string(),
@@ -324,6 +329,7 @@ fn a_repeated_cross_section_has_no_entities() {
         &staggered().cross_section().unwrap(),
         ControlGroup::NeverTreated,
         0,
+        RelativeTime::Periods,
         &CovType::Robust,
         0.95,
     )
@@ -361,6 +367,7 @@ fn the_row_order_does_not_change_the_cluster_results() {
             &columns.input().unwrap(),
             ControlGroup::NotYetTreated,
             0,
+            RelativeTime::Periods,
             &CovType::Cluster {
                 groups: Some(GroupCodes::from_labels(labels)),
                 column: "state".to_string(),
@@ -390,6 +397,7 @@ fn the_row_order_does_not_change_unbalanced_and_cross_section_results() {
             &input,
             ControlGroup::NotYetTreated,
             0,
+            RelativeTime::Periods,
             &by_group(GroupCodes::from_labels(labels)),
             0.95,
         )

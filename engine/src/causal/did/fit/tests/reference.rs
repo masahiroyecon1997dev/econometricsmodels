@@ -10,8 +10,9 @@
 //! ```
 
 use super::*;
-use crate::causal::did::input::DidInput;
-use crate::causal::did::test_support::{staggered, staggered_clusters, unbalanced};
+use crate::causal::did::test_support::{
+    formula, staggered, staggered_clusters, unbalanced, without_never_treated,
+};
 use crate::shared::group_codes::GroupCodes;
 
 /// `(群の時点, 時点, ATT, 標準誤差(robust, cluster))`。時点は値（1始まり）。基準期は`None`。
@@ -229,8 +230,15 @@ fn check(control_group: ControlGroup, anticipation: usize, expected: &[Reference
         },
     ];
     for (which, cov_type) in cov_types.iter().enumerate() {
-        let result =
-            DidEstimator::fit(&input, control_group, anticipation, cov_type, 0.95).unwrap();
+        let result = DidEstimator::fit(
+            &input,
+            control_group,
+            anticipation,
+            RelativeTime::Periods,
+            cov_type,
+            0.95,
+        )
+        .unwrap();
         assert_eq!(result.group_time_effects().len(), expected.len());
         for (cell, &(g, t, att, se)) in result.group_time_effects().iter().zip(expected) {
             assert_eq!((cell.cohort + 1, cell.time + 1), (g, t));
@@ -269,30 +277,6 @@ fn not_yet_treated_controls_with_anticipation_match_the_reference() {
     );
 }
 
-/// 24個体×6期で、処置されない個体が無い。個体0-7は時点3、8-15は時点4、16-23は時点6から処置。
-fn without_never_treated() -> (Columns, Vec<String>) {
-    let times: Vec<i64> = (1..=6).collect();
-    let treatment: Vec<Option<i64>> = (0..24).map(|i| Some([3, 4, 6][i / 8])).collect();
-    let outcomes: Vec<Vec<f64>> = (0..24_i64)
-        .map(|i| {
-            times
-                .iter()
-                .map(|&t| {
-                    let effect = match treatment[i as usize] {
-                        Some(g) if t >= g => 2.0,
-                        _ => 0.0,
-                    };
-                    ((i * 7 + t * 13 + i * t * 3) % 17) as f64 + effect
-                })
-                .collect()
-        })
-        .collect();
-    let clusters = (0..24)
-        .flat_map(|i| std::iter::repeat_n(format!("{}", i % 7), 6))
-        .collect();
-    (Columns::balanced(&times, &treatment, &outcomes), clusters)
-}
-
 /// `did`は対照の無い時点と群を出力しないので、ここに無い(g,t)は基準期以外で推定値が無い。
 const WITHOUT_NEVER_TREATED: [Reference; 10] = [
     (3, 1, 2.0, Some((2.948781528021362, 3.3024612034057266))),
@@ -319,8 +303,15 @@ fn not_yet_treated_controls_without_never_treated_entities_match_the_reference()
         },
     ];
     for (which, cov_type) in cov_types.iter().enumerate() {
-        let result =
-            DidEstimator::fit(&input, ControlGroup::NotYetTreated, 0, cov_type, 0.95).unwrap();
+        let result = DidEstimator::fit(
+            &input,
+            ControlGroup::NotYetTreated,
+            0,
+            RelativeTime::Periods,
+            cov_type,
+            0.95,
+        )
+        .unwrap();
         // 3群×6期。
         assert_eq!(result.group_time_effects().len(), 18);
         let mut matched = 0;
@@ -1047,7 +1038,15 @@ fn check_counted(
         },
     ];
     for (which, cov_type) in cov_types.iter().enumerate() {
-        let result = DidEstimator::fit(input, control_group, anticipation, cov_type, 0.95).unwrap();
+        let result = DidEstimator::fit(
+            input,
+            control_group,
+            anticipation,
+            RelativeTime::Periods,
+            cov_type,
+            0.95,
+        )
+        .unwrap();
         let mut matched = 0;
         for cell in result.group_time_effects() {
             let key = (cell.cohort + 1, cell.time + 1);
@@ -1121,5 +1120,100 @@ fn a_repeated_cross_section_matches_the_reference() {
         ),
     ] {
         check_counted(&input, &clusters, control_group, anticipation, expected);
+    }
+}
+
+/// 24個体×7期。処置されない個体、時点4と時点6からの群が8個体ずつ。
+const TWO_ANTICIPATION_NEVER_TREATED: [Reference; 14] = [
+    (4, 1, 0.0, None),
+    (4, 2, 2.75, Some((3.3389275972982704, 3.2754412870634697))),
+    (4, 3, 7.625, Some((3.166906515039558, 3.1546252005983213))),
+    (4, 4, 3.875, Some((3.2843735133203107, 3.344115050166486))),
+    (4, 5, 4.5, Some((3.104306484546911, 2.672651568433491))),
+    (4, 6, 5.125, Some((3.0768160287869017, 3.0117770138657343))),
+    (4, 7, 3.625, Some((3.1902561613450415, 2.775362448176814))),
+    (
+        6,
+        1,
+        -0.37500000000000006,
+        Some((3.707835874873644, 4.631593695074083)),
+    ),
+    (6, 2, 0.875, Some((3.76429566785076, 3.950190363292635))),
+    (6, 3, 0.0, None),
+    (6, 4, 1.25, Some((2.626487673681337, 3.1755289913650606))),
+    (6, 5, 0.375, Some((2.5901707231377626, 2.6815887023833467))),
+    (6, 6, 1.5, Some((3.6529097990506143, 4.180497877047661))),
+    (6, 7, 2.75, Some((3.968134794837494, 4.617128013576188))),
+];
+
+const TWO_ANTICIPATION_NOT_YET_TREATED: [Reference; 14] = [
+    (4, 1, 0.0, None),
+    (
+        4,
+        2,
+        2.1250000000000004,
+        Some((2.9972317957575454, 2.134714696613461)),
+    ),
+    (4, 3, 7.4375, Some((2.616009529679699, 1.0785070654540818))),
+    (4, 4, 3.875, Some((3.2843735133203107, 3.344115050166486))),
+    (4, 5, 4.5, Some((3.104306484546911, 2.672651568433491))),
+    (4, 6, 5.125, Some((3.0768160287869017, 3.0117770138657343))),
+    (4, 7, 3.625, Some((3.1902561613450415, 2.775362448176814))),
+    (
+        6,
+        1,
+        -0.37500000000000006,
+        Some((3.707835874873644, 4.631593695074083)),
+    ),
+    (6, 2, 0.875, Some((3.76429566785076, 3.950190363292635))),
+    (6, 3, 0.0, None),
+    (6, 4, 1.25, Some((2.626487673681337, 3.1755289913650606))),
+    (6, 5, 0.375, Some((2.5901707231377626, 2.6815887023833467))),
+    (6, 6, 1.5, Some((3.6529097990506143, 4.180497877047661))),
+    (6, 7, 2.75, Some((3.968134794837494, 4.617128013576188))),
+];
+
+#[test]
+fn two_anticipation_periods_match_the_reference() {
+    let times: Vec<i64> = (1..=7).collect();
+    let treatment: Vec<Option<i64>> = (0..24).map(|i| [None, Some(4), Some(6)][i / 8]).collect();
+    let (columns, clusters) = formula(&times, &treatment);
+    let input = columns.input().unwrap();
+    let cov_types = [
+        CovType::Robust,
+        CovType::Cluster {
+            groups: Some(GroupCodes::from_labels(&clusters)),
+            column: "state".to_string(),
+        },
+    ];
+    for (control_group, expected) in [
+        (ControlGroup::NeverTreated, &TWO_ANTICIPATION_NEVER_TREATED),
+        (
+            ControlGroup::NotYetTreated,
+            &TWO_ANTICIPATION_NOT_YET_TREATED,
+        ),
+    ] {
+        for (which, cov_type) in cov_types.iter().enumerate() {
+            let result = DidEstimator::fit(
+                &input,
+                control_group,
+                2,
+                RelativeTime::Periods,
+                cov_type,
+                0.95,
+            )
+            .unwrap();
+            assert_eq!(result.group_time_effects().len(), expected.len());
+            for (cell, &(g, t, att, se)) in result.group_time_effects().iter().zip(expected) {
+                assert_eq!((cell.cohort + 1, cell.time + 1), (g, t));
+                assert_close(cell.effect.unwrap(), att);
+                match se {
+                    Some((robust, cluster)) => {
+                        assert_close(cell.inference.unwrap().std_error, [robust, cluster][which])
+                    }
+                    None => assert_eq!(cell.inference, None),
+                }
+            }
+        }
     }
 }

@@ -25,6 +25,7 @@ fn fit_not_yet_treated(columns: &Columns) -> DidEstimator {
         &columns.input().unwrap(),
         ControlGroup::NotYetTreated,
         0,
+        RelativeTime::Periods,
         &CovType::Robust,
         0.95,
     )
@@ -69,7 +70,7 @@ proptest! {
         let cross_section = DidEstimator::fit(
             &columns.cross_section().unwrap(),
             ControlGroup::NotYetTreated,
-            0,
+            0, RelativeTime::Periods,
             &CovType::Robust,
             0.95,
         )
@@ -107,6 +108,43 @@ proptest! {
         for (x, z) in a.group_time_effects().iter().zip(b.group_time_effects()) {
             let added = if x.cohort == 4 && x.time >= 4 { effect } else { 0.0 };
             prop_assert!(close(x.effect.unwrap() + added, z.effect.unwrap()));
+        }
+    }
+
+    /// 処置群の処置後の値に同じ定数を足すと、処置後の集約はすべてその分増え、処置前は
+    /// 変わらない。
+    #[test]
+    fn a_common_effect_is_added_to_every_post_treatment_aggregation(
+        y in outcomes(),
+        effect in -100.0_f64..100.0,
+    ) {
+        let mut base = staggered();
+        base.y = y;
+        let mut treated = base.clone();
+        for (row, value) in treated.y.iter_mut().enumerate() {
+            let first = match row / 6 {
+                6..12 => 2,
+                12.. => 4,
+                _ => usize::MAX,
+            };
+            if row % 6 >= first {
+                *value += effect;
+            }
+        }
+
+        let a = fit_default(&base).unwrap();
+        let b = fit_default(&treated).unwrap();
+
+        prop_assert!(close(a.overall_att().effect + effect, b.overall_att().effect));
+        for (x, z) in a.cohort_effects().iter().zip(b.cohort_effects()) {
+            prop_assert!(close(x.effect + effect, z.effect));
+        }
+        for (x, z) in a.calendar_effects().iter().zip(b.calendar_effects()) {
+            prop_assert!(close(x.effect + effect, z.effect));
+        }
+        for (x, z) in a.event_study().iter().zip(b.event_study()) {
+            let added = if x.relative_time >= 0 { effect } else { 0.0 };
+            prop_assert!(close(x.effect + added, z.effect));
         }
     }
 }

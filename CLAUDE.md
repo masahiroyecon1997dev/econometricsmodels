@@ -81,6 +81,10 @@ Issue・作業内容ごとにブランチを切ってworktreeで作業し、`dev
 - **マージ**: CIがgreenであることに加え、内容を確認してからmergeする（自動セルフマージはしない）。
 - **worktreeでの作業**: メモリを抑えるため、同時にビルド・テストするworktreeは1つにし、順に進める作業はworktreeを使い回してブランチを切り替える。シェルの`VIRTUAL_ENV`は本体の`.venv`を指すので、worktreeでは`export VIRTUAL_ENV="$PWD/.venv"`してからビルドする（そのままだと本体の拡張を上書きする）。`cargo test -p engine_pybind`には、そのPythonの`PYO3_PYTHON`と`LD_LIBRARY_PATH`も要る。
 - **依存の更新で同時に直すもの**: `Cargo.lock`を変えたら`cargo about generate about.hbs -o THIRD-PARTY-LICENSES.html`で再生成する（`ci_engine.yml`の`licenses`ジョブが古さを検出する）。polarsの下限を変えるときは`pyproject.toml`と`ci_python.yml`の最古版の指定を揃える。
+- **Issueのクローズ**: Issueは、その変更が`main`に入った時点で閉じる（openは未リリースを意味する）。GitHubが自動で閉じるのは、キーワードがデフォルトブランチの`main`に届いたときだけで、`dev`向けPRの説明の`Closes`やIssueのコメントの`Closes`は効かない。
+  - Issueを完了させるコミットのメッセージに`Closes #N`を書く。一部だけの対応では書かない。複数は`Closes #1, closes #2`のように番号ごとにキーワードを付ける。
+  - `dev`へのマージを確認したら、そのIssueに`merged-in-dev`ラベルを付ける（未着手のIssueと区別し、二重の着手を防ぐ）。
+  - `dev`→`main`のPRの本文にも`Closes`を列挙する（`.claude/skills/release-publish/SKILL.md`）。緊急対応の`main`向けPRは本文に書く。
 - **GitHub Issue**: リポジトリがpublicなため、英語で記述する（README・MkDocsと同様の理由）。対象はIssue本文のみで、セッション内の会話・コミットメッセージは対象外（引き続き日本語）。
 - **リファクタリング・テスト拡充の候補**: 実装の過程で気づいた候補は、メモファイルに溜めず、ユーザーの承認を得てGitHub Issueに直接起票する（関連する項目は1つのIssueにまとめる。既存Issueで扱える場合はコメントで追記する）。
 

@@ -1,10 +1,11 @@
-use super::super::{Optimum, select_run};
+use super::super::{Optimum, fit_with_lp_solver, select_run};
 use super::{data, fit, options};
 use crate::nonlinear::common::{MleError, MleFitOptions, SolverOutput, SolverType};
 use crate::nonlinear::heckman::HeckmanEstimator;
 use crate::nonlinear::heckman::test_support::{
     generate, input, input_from, options as two_step_options,
 };
+use crate::nonlinear::separation::test_support::FailingSolver;
 use crate::shared::error_catalog::Stage;
 
 #[test]
@@ -242,4 +243,69 @@ fn a_stop_at_the_bound_is_neither_a_maximum_nor_a_saddle() {
     assert_eq!(selected_n_iter(unfinished(), at_bound(2, true)), Ok(1));
     // 最初が境界なら鞍点扱いせず、極大でないやり直しに置き換えない。
     assert_eq!(selected_n_iter(at_bound(1, false), elsewhere()), Ok(1));
+}
+
+/// 分離の判定が完了しないまま続行した推定。
+fn fit_without_separation_check(
+    input: crate::nonlinear::heckman::HeckmanInput,
+    mut opts: MleFitOptions,
+) -> Result<HeckmanEstimator, MleError> {
+    opts.raise_on_non_convergence = false;
+    fit_with_lp_solver(input, opts, &FailingSolver)
+}
+
+#[test]
+fn an_incomplete_separation_check_only_clears_converged() {
+    let d = data();
+    let est = fit_without_separation_check(input(&d, true), options()).unwrap();
+    assert!(!est.converged());
+    assert_eq!(est.params(), fit(&d).params());
+}
+
+/// 確認できなかっただけでは分離とみなさないので、`newton`のやり直しは働く。
+#[test]
+fn an_incomplete_separation_check_does_not_disable_the_retry() {
+    let d = generate(80, 200, 0.95, true);
+    let est = fit_without_separation_check(input(&d, true), boundary_options()).unwrap();
+    let checked = HeckmanEstimator::fit_mle(input(&d, true), boundary_options()).unwrap();
+    assert_eq!(est.params(), checked.params());
+}
+
+#[test]
+fn an_incomplete_separation_check_does_not_hide_a_bound_solution() {
+    let d = generate(13, 100, 0.95, true);
+    let mut opts = boundary_options();
+    opts.max_iter = 500;
+    let err = fit_without_separation_check(input(&d, true), opts).unwrap_err();
+    assert!(
+        matches!(err, MleError::SelectionCorrelationAtBound { .. }),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn an_incomplete_separation_check_is_an_error_of_the_selection_equation() {
+    let err = fit_with_lp_solver(input(&data(), true), options(), &FailingSolver).unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            MleError::InStage { stage: Stage::SelectionEquation, source }
+                if matches!(**source, MleError::SeparationCheckFailed { .. })
+        ),
+        "{err:?}"
+    );
+}
+
+/// 後の計算が失敗したときは、分離と断定せず、判定が完了しなかったことを知らせる。
+#[test]
+fn a_failure_after_an_incomplete_separation_check_reports_the_check() {
+    let err = fit_without_separation_check(separated(), options()).unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            MleError::InStage { stage: Stage::SelectionEquation, source }
+                if matches!(**source, MleError::SeparationCheckFailed { .. })
+        ),
+        "{err:?}"
+    );
 }

@@ -1,9 +1,12 @@
 //! `fit`のソルバー・収束・非収束・分離・スケールに関するテスト。
 
+use super::super::{covariance_failure, fit_with_lp_solver};
 use crate::nonlinear::common::CovType;
 use crate::nonlinear::common::MleError;
 use crate::nonlinear::common::MleFitOptions;
 use crate::nonlinear::common::SolverType;
+use crate::nonlinear::separation::SeparationCheck;
+use crate::nonlinear::separation::test_support::FailingSolver;
 use crate::nonlinear::tobit::TobitEstimator;
 use crate::nonlinear::tobit::TobitInput;
 use crate::nonlinear::tobit::test_support::*;
@@ -753,4 +756,57 @@ fn fit_returns_unconverged_result_for_every_solver_and_cov_type_at_truncated_poi
             }
         },
     );
+}
+
+#[test]
+fn an_incomplete_separation_check_only_clears_converged() {
+    let options = MleFitOptions {
+        solver: SolverType::Newton,
+        max_iter: 100,
+        tol: 1e-8,
+        raise_on_non_convergence: false,
+        cov_type: CovType::Classical,
+        confidence_level: 0.95,
+    };
+    let checked = TobitEstimator::fit(multivariate_censored_input(), options.clone()).unwrap();
+    assert!(checked.converged());
+    let unchecked =
+        fit_with_lp_solver(multivariate_censored_input(), options, &FailingSolver).unwrap();
+    assert!(!unchecked.converged());
+    assert_eq!(unchecked.params(), checked.params());
+}
+
+#[test]
+fn covariance_failure_names_separation_or_degeneracy_only_when_detected() {
+    use SeparationCheck::{Absent, Detected};
+    let incomplete = || {
+        SeparationCheck::Incomplete(MleError::SeparationCheckFailed {
+            detail: "d".to_string(),
+        })
+    };
+    let failed = MleError::SeparationCheckFailed {
+        detail: "d".to_string(),
+    };
+    let original = MleError::SingularHessian;
+    let cases = [
+        (Absent, Absent, original.clone()),
+        (Detected, Absent, MleError::CensoringSeparationDetected),
+        (Absent, Detected, MleError::LikelihoodUnbounded),
+        (Detected, Detected, MleError::CensoringSeparationDetected),
+        (
+            Detected,
+            incomplete(),
+            MleError::CensoringSeparationDetected,
+        ),
+        (incomplete(), Detected, MleError::LikelihoodUnbounded),
+        (incomplete(), Absent, failed.clone()),
+        (Absent, incomplete(), failed.clone()),
+    ];
+    for (separation, degeneracy, expected) in cases {
+        assert_eq!(
+            covariance_failure(&separation, &degeneracy, original.clone()),
+            expected,
+            "{separation:?} {degeneracy:?}"
+        );
+    }
 }

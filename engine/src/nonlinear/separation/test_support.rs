@@ -30,7 +30,7 @@ pub(super) fn quasi_complete_dummy_data(n: usize) -> (Mat<f64>, Mat<f64>) {
 }
 
 /// 常にエラーを返すソルバー（LPの失敗が`SeparationCheckFailed`になることの検証用）。
-pub(super) struct FailingSolver;
+pub(crate) struct FailingSolver;
 
 impl LinearProgramSolver for FailingSolver {
     fn maximize(&self, _: &BoxBoundedLp<'_>) -> Result<Vec<f64>, LpError> {

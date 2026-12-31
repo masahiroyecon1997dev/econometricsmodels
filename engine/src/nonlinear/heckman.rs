@@ -176,6 +176,9 @@ impl HeckmanEstimator {
     ///   `MleError::EvaluationBudgetExceeded`等）。停止点が無いので、境界に向かう途中で失敗しても
     ///   境界解とは判定しない
     /// - 分離の判定が数値的に完了しない: `MleError::SeparationCheckFailed`
+    ///   （`stage=SELECTION_EQUATION`。`raise_on_non_convergence=false`なら`converged=false`で続行し、
+    ///   後の計算が失敗したときにこのエラーを返す。`ρ̂`が`±1`に向かっていれば
+    ///   `MleError::SelectionCorrelationAtBound`が先）
     /// - `raise_on_non_convergence=true`で、`ρ̂`が`±1`に向かった:
     ///   `MleError::SelectionCorrelationAtBound`、収束しない: `MleError::NonConvergence`
     ///   （`false`ならどちらも`converged=false`で返す。打ち切った点で共分散が計算できないときは

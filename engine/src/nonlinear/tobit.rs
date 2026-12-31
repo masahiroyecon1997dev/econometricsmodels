@@ -268,6 +268,11 @@ impl TobitEstimator {
     ///   `NearSingularMatrix`（`ComputationError`）に任せず`fit()`冒頭のバリデーションで弾く）
     /// - OLS初期値計算時に`x`が特異（完全な多重共線性等）: `MleError::SingularDesignMatrix`
     ///   （`DesignCoordinates::new`参照）
+    /// - 打ち切りの有無が説明変数で（準）完全に分離している: `MleError::CensoringSeparationDetected`、
+    ///   `σ→0`で尤度が非有界: `MleError::LikelihoodUnbounded`、これらの判定が数値的に完了しない:
+    ///   `MleError::SeparationCheckFailed`。`raise_on_non_convergence=false`ならエラーにせず
+    ///   `converged=false`で続行し、共分散が計算できないときに返す（検出していれば分離・非有界、
+    ///   判定が完了していなければ`SeparationCheckFailed`）
     /// - `raise_on_non_convergence=true`かつ`max_iter`回で未収束: `MleError::NonConvergence`
     /// - 収束点（または`raise_on_non_convergence=false`時の打ち切り点）のHessianが特異:
     ///   `MleError::SingularHessian`

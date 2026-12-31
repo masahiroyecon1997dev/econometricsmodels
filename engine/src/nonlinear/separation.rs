@@ -27,9 +27,9 @@
 //!
 //! # ファイル構成
 //!
-//! このファイルは分離チェックの入口（`SeparationVerdict`・`verify_no_separation`とそのソルバー注入版・
-//! `verify_no_ordered_separation`・`verify_no_multinomial_separation`・これらが共有する
-//! `raise_on_non_convergence`の扱い）だけを持つ。
+//! このファイルは分離チェックの入口（`SeparationVerdict`・`SeparationCheck`・`verify_no_separation`と
+//! そのソルバー注入版・`verify_no_ordered_separation`・`verify_no_multinomial_separation`・Tobit・
+//! Heckmanの最適化前の判定・これらが共有する`raise_on_non_convergence`の扱い）だけを持つ。
 //! LPの判定と行の生成は子モジュールに置き、テストは各ロジックと同じファイルの`mod tests`に置く。
 //!
 //! - `lp.rs`: 制約生成によるLPの判定（`detect_separation`・行から判定する`detect_separation_in_rows`・閾値）
@@ -54,7 +54,7 @@ mod multinomial;
 mod ordered;
 mod rows;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 
 use censored::CensoredRows;
 use exact_fit::ExactFitRows;
@@ -69,6 +69,21 @@ use ordered::OrderedRows;
 pub(crate) enum SeparationVerdict {
     NotSeparated,
     Separated,
+}
+
+/// [`apply_raise_policy`]後の分離（Tobitは`σ→0`の退化も）の確認の結果。`Absent`以外は
+/// `raise_on_non_convergence=false`のときだけ返り、`fit()`は`converged=false`にする。
+///
+/// 続行した後の計算が失敗したとき、原因として分離を報告してよいのは`Detected`だけで、
+/// `Incomplete`は確認できなかったことをそのまま報告する。
+#[derive(Debug, PartialEq)]
+pub(crate) enum SeparationCheck {
+    /// 分離が無いと確認できた。
+    Absent,
+    /// 分離を検出した。
+    Detected,
+    /// 判定が数値的に完了しなかった。中身はそのエラー（`SeparationCheckFailed`）。
+    Incomplete(MleError),
 }
 
 /// 収束後の分離チェックを行い、チェック後の`converged`を返す。`fit()`はこれを1回呼ぶだけでよい。
@@ -114,6 +129,19 @@ fn verify_with_solver<S: LinearProgramSolver>(
     if !converged {
         return Ok(false);
     }
+    let check = check_separation(x, scale, y, raise_on_non_convergence, solver)?;
+    Ok(check == SeparationCheck::Absent)
+}
+
+/// [`verify_no_separation`]と同じ判定を、収束を待たずに行い、確認の結果を返す（Heckmanの最尤推定は
+/// 最適化の前に呼び、分離を検出した場合と確認できなかった場合で後続のエラーを変える）。
+pub(crate) fn check_separation<S: LinearProgramSolver>(
+    x: &Mat<f64>,
+    scale: &ColumnScale,
+    y: &Mat<f64>,
+    raise_on_non_convergence: bool,
+    solver: &S,
+) -> Result<SeparationCheck, MleError> {
     apply_raise_policy(
         detect_separation(x, scale, y, solver),
         MleError::SeparationDetected,
@@ -139,11 +167,12 @@ pub(crate) fn verify_no_ordered_separation(
         return Ok(false);
     }
     let rows = OrderedRows::new(x, means, stds, y, categories);
-    apply_raise_policy(
+    let check = apply_raise_policy(
         detect_separation_in_rows(&rows, &DenseSimplex),
         MleError::SeparationDetected,
         raise_on_non_convergence,
-    )
+    )?;
+    Ok(check == SeparationCheck::Absent)
 }
 
 /// 多項ロジットの収束後の分離チェック（[`verify_no_separation`]と同じ契約）。`x`は標準化前の
@@ -161,43 +190,24 @@ pub(crate) fn verify_no_multinomial_separation(
         return Ok(false);
     }
     let rows = MultinomialRows::new(x, scale.means(), scale.stds(), outcome, n_equations);
-    apply_raise_policy(
+    let check = apply_raise_policy(
         detect_multinomial_separation(&rows),
         MleError::SeparationDetected,
         raise_on_non_convergence,
-    )
+    )?;
+    Ok(check == SeparationCheck::Absent)
 }
 
 /// Tobitの分離チェック。他と違い、**最適化の前**に呼ぶ（判定は推定値に依らない）。分離していれば
 /// 最適化が収束しない（`bfgs`・`lbfgs`は原因の分からない`NonConvergence`）か、`newton`が有限でない
-/// 推定値で収束と誤報告するため、先に原因を知らせる。戻り値は「分離が無いと確認できた」で、
-/// `false`なら`fit()`は最適化の結果によらず`converged=false`にする。分離を検出したとき
-/// `raise_on_non_convergence=true`なら[`MleError::CensoringSeparationDetected`]、判定が数値的に
-/// 完了しなかったときは`SeparationCheckFailed`（[`verify_no_separation`]と同じ方針）。
+/// 推定値で収束と誤報告するため、先に原因を知らせる。戻り値が`Absent`でなければ`fit()`は最適化の
+/// 結果によらず`converged=false`にする。分離を検出したとき`raise_on_non_convergence=true`なら
+/// [`MleError::CensoringSeparationDetected`]、判定が数値的に完了しなかったときは
+/// `SeparationCheckFailed`（[`verify_no_separation`]と同じ方針）。
 ///
 /// `x`は標準化前の設計行列、`scale`は`fit()`の`x`の列のスケール。`lower`・`upper`は元のスケールの
 /// 打ち切り境界で、`y`と同じスケール。前提は`censored.rs`のモジュールdoc。
-pub(crate) fn verify_no_censoring_separation(
-    x: &Mat<f64>,
-    scale: &ColumnScale,
-    y: &Mat<f64>,
-    lower: Option<f64>,
-    upper: Option<f64>,
-    raise_on_non_convergence: bool,
-) -> Result<bool, MleError> {
-    verify_censoring_with_solver(
-        x,
-        scale,
-        y,
-        lower,
-        upper,
-        raise_on_non_convergence,
-        &DenseSimplex,
-    )
-}
-
-/// [`verify_no_censoring_separation`]のLPソルバーを注入できる版（LP失敗時の方針をテストするため）。
-fn verify_censoring_with_solver<S: LinearProgramSolver>(
+pub(crate) fn check_censoring_separation<S: LinearProgramSolver>(
     x: &Mat<f64>,
     scale: &ColumnScale,
     y: &Mat<f64>,
@@ -205,7 +215,7 @@ fn verify_censoring_with_solver<S: LinearProgramSolver>(
     upper: Option<f64>,
     raise_on_non_convergence: bool,
     solver: &S,
-) -> Result<bool, MleError> {
+) -> Result<SeparationCheck, MleError> {
     let rows = CensoredRows::new(x, scale, y, lower, upper);
     apply_raise_policy(
         detect_separation_in_rows(&rows, solver),
@@ -215,16 +225,15 @@ fn verify_censoring_with_solver<S: LinearProgramSolver>(
 }
 
 /// Tobitの`σ→0`の退化（非打ち切りの観測を厳密に当てはめる係数があり、打ち切られた観測がそれと
-/// 矛盾しない）の判定。[`verify_no_censoring_separation`]と同じく最適化の前に呼び、戻り値は
-/// 「退化が無いと確認できた」。退化していれば`raise_on_non_convergence=true`なら
-/// [`MleError::LikelihoodUnbounded`]、`false`なら`false`（`fit()`が`converged=false`にする）。
-/// 判定が数値的に完了しなかったときは分離と同じ方針。
+/// 矛盾しない）の判定。[`check_censoring_separation`]と同じく最適化の前に呼ぶ。退化していれば
+/// `raise_on_non_convergence=true`なら[`MleError::LikelihoodUnbounded`]、`false`なら`Detected`
+/// （`fit()`が`converged=false`にする）。判定が数値的に完了しなかったときは分離と同じ方針。
 ///
 /// `x`は標準化前の設計行列、`scale`は`x`の列のスケール、`y`・`lower`・`upper`は元のスケール
 /// （観測の分類用）、`y_std`・`lower_std`・`upper_std`は`fit()`のスケーリング後の値。前提は
 /// `exact_fit.rs`のモジュールdoc。
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn verify_no_exact_fit(
+pub(crate) fn check_exact_fit_degeneracy<S: LinearProgramSolver>(
     x: &Mat<f64>,
     scale: &ColumnScale,
     y: &Mat<f64>,
@@ -234,40 +243,35 @@ pub(crate) fn verify_no_exact_fit(
     lower_std: Option<f64>,
     upper_std: Option<f64>,
     raise_on_non_convergence: bool,
-) -> Result<bool, MleError> {
-    verify_exact_fit_with_solver(
-        &ExactFitRows::new(x, scale, y, lower, upper, y_std, lower_std, upper_std),
+    solver: &S,
+) -> Result<SeparationCheck, MleError> {
+    let rows = ExactFitRows::new(x, scale, y, lower, upper, y_std, lower_std, upper_std);
+    let verdict = detect_exact_fit(&rows, solver).map(|degenerate| {
+        if degenerate {
+            SeparationVerdict::Separated
+        } else {
+            SeparationVerdict::NotSeparated
+        }
+    });
+    apply_raise_policy(
+        verdict,
+        MleError::LikelihoodUnbounded,
         raise_on_non_convergence,
-        &DenseSimplex,
     )
 }
 
-fn verify_exact_fit_with_solver<S: LinearProgramSolver>(
-    rows: &ExactFitRows<'_>,
-    raise_on_non_convergence: bool,
-    solver: &S,
-) -> Result<bool, MleError> {
-    match detect_exact_fit(rows, solver) {
-        Ok(false) => Ok(true),
-        Ok(true) if raise_on_non_convergence => Err(MleError::LikelihoodUnbounded),
-        Ok(true) => Ok(false),
-        Err(e) if raise_on_non_convergence => Err(e),
-        Err(_) => Ok(false),
-    }
-}
-
-/// 分離の判定結果を、`raise_on_non_convergence`に従ってチェック後の`converged`かエラーにする。
+/// 分離の判定結果を、`raise_on_non_convergence`に従って確認の結果かエラーにする。
 fn apply_raise_policy(
     verdict: Result<SeparationVerdict, MleError>,
     on_separated: MleError,
     raise_on_non_convergence: bool,
-) -> Result<bool, MleError> {
+) -> Result<SeparationCheck, MleError> {
     match verdict {
-        Ok(SeparationVerdict::NotSeparated) => Ok(true),
+        Ok(SeparationVerdict::NotSeparated) => Ok(SeparationCheck::Absent),
         Ok(SeparationVerdict::Separated) if raise_on_non_convergence => Err(on_separated),
-        Ok(SeparationVerdict::Separated) => Ok(false),
+        Ok(SeparationVerdict::Separated) => Ok(SeparationCheck::Detected),
         Err(e) if raise_on_non_convergence => Err(e),
-        Err(_) => Ok(false),
+        Err(e) => Ok(SeparationCheck::Incomplete(e)),
     }
 }
 
@@ -288,6 +292,19 @@ mod tests {
         assert!(matches!(err, MleError::SeparationCheckFailed { .. }));
         // raise=false: 推定結果は返し、`converged=false`にする。
         assert!(!verify_with_solver(&x, &scale, &y, true, false, &FailingSolver).unwrap());
+    }
+
+    #[test]
+    fn check_separation_tells_an_incomplete_check_from_separation() {
+        let (x, y) = quasi_complete_dummy_data(60);
+        let (_, scale) = standardize_columns(&x, true);
+        let check = check_separation(&x, &scale, &y, false, &FailingSolver).unwrap();
+        assert!(matches!(
+            check,
+            SeparationCheck::Incomplete(MleError::SeparationCheckFailed { .. })
+        ));
+        let check = check_separation(&x, &scale, &y, false, &DenseSimplex).unwrap();
+        assert_eq!(check, SeparationCheck::Detected);
     }
 
     #[test]
@@ -331,11 +348,12 @@ mod tests {
 
     fn check_censoring(x: &Mat<f64>, y: &Mat<f64>, raise: bool) -> Result<bool, MleError> {
         let (_, scale) = standardize_columns(x, true);
-        verify_no_censoring_separation(x, &scale, y, Some(0.0), Some(1.0), raise)
+        check_censoring_separation(x, &scale, y, Some(0.0), Some(1.0), raise, &DenseSimplex)
+            .map(|check| check == SeparationCheck::Absent)
     }
 
     #[test]
-    fn verify_no_censoring_separation_flags_a_dummy_that_is_on_only_among_left_censored_rows() {
+    fn check_censoring_separation_flags_a_dummy_that_is_on_only_among_left_censored_rows() {
         // d=1は下限に打ち切られた行の一部だけ。`θ_d<0`の方向で下限の項が増え続ける。
         let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
         let (x, y) = censored_data(90, &|i| i.is_multiple_of(6), &kind);
@@ -347,7 +365,7 @@ mod tests {
     }
 
     #[test]
-    fn verify_no_censoring_separation_flags_a_dummy_that_is_on_only_among_right_censored_rows() {
+    fn check_censoring_separation_flags_a_dummy_that_is_on_only_among_right_censored_rows() {
         let kind = |i: usize| if i.is_multiple_of(3) { 'u' } else { 'm' };
         let (x, y) = censored_data(90, &|i| i.is_multiple_of(6), &kind);
         assert_eq!(
@@ -357,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn verify_no_censoring_separation_respects_the_sign_of_each_censoring_side() {
+    fn check_censoring_separation_respects_the_sign_of_each_censoring_side() {
         // d=1が下限と上限の両方に打ち切られた行にある。`θ_d`は下限側で負・上限側で正が要るので、
         // 同時には満たせず分離しない。
         let kind = |i: usize| match i % 4 {
@@ -370,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn verify_no_censoring_separation_does_not_flag_a_dummy_that_is_on_among_uncensored_rows() {
+    fn check_censoring_separation_does_not_flag_a_dummy_that_is_on_among_uncensored_rows() {
         // dが内部の観測にもあると、非打ち切りの等式が`θ_d=0`を強いる。
         let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
         let (x, y) = censored_data(90, &|i| i.is_multiple_of(6) || i % 6 == 1, &kind);
@@ -378,8 +396,8 @@ mod tests {
     }
 
     #[test]
-    fn verify_no_censoring_separation_flags_a_dummy_on_uncensored_rows_only_when_it_is_exactly_absent()
-     {
+    fn check_censoring_separation_flags_a_dummy_on_uncensored_rows_only_when_it_is_exactly_absent()
+    {
         // dが左打ち切りの行の一部と、内部の行のうち`overlap_rows`行にもある。内部の行にあれば
         // `θ_d=0`が強いられ分離しない。内部の1行だけにある（近共線に近い）場合も分離しない。
         let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
@@ -402,27 +420,18 @@ mod tests {
     }
 
     #[test]
-    fn verify_no_censoring_separation_follows_the_raise_policy_when_the_check_cannot_be_completed()
-    {
+    fn check_censoring_separation_follows_the_raise_policy_when_the_check_cannot_be_completed() {
         let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
         let (x, y) = censored_data(90, &|i| i.is_multiple_of(6), &kind);
         let (_, scale) = standardize_columns(&x, true);
         let check = |raise: bool| {
-            verify_censoring_with_solver(
-                &x,
-                &scale,
-                &y,
-                Some(0.0),
-                Some(1.0),
-                raise,
-                &FailingSolver,
-            )
+            check_censoring_separation(&x, &scale, &y, Some(0.0), Some(1.0), raise, &FailingSolver)
         };
         assert!(matches!(
             check(true),
             Err(MleError::SeparationCheckFailed { .. })
         ));
-        assert_eq!(check(false), Ok(false));
+        assert!(matches!(check(false), Ok(SeparationCheck::Incomplete(_))));
     }
 
     /// `k`個の連続の説明変数（列ごとに尺度が違い、`outliers`なら一部の行が`1e6`倍の外れ値）と、
@@ -469,11 +478,12 @@ mod tests {
 
     fn check_lower_only(x: &Mat<f64>, y: &Mat<f64>) -> Result<bool, MleError> {
         let (_, scale) = standardize_columns(x, true);
-        verify_no_censoring_separation(x, &scale, y, Some(0.0), None, true)
+        check_censoring_separation(x, &scale, y, Some(0.0), None, true, &DenseSimplex)
+            .map(|check| check == SeparationCheck::Absent)
     }
 
     #[test]
-    fn verify_no_censoring_separation_handles_many_regressors_and_outliers() {
+    fn check_censoring_separation_handles_many_regressors_and_outliers() {
         for (n, k, outliers) in [(2000, 30, false), (2000, 30, true), (400, 12, true)] {
             let (x, y) = wide_censored_data(n, k, outliers, false);
             assert!(y.col(0).iter().any(|&v| v == 0.0), "needs censored rows");
@@ -517,10 +527,22 @@ mod tests {
         let (_, scale) = standardize_columns(&x, true);
         assert!(verify_no_separation(&x, &scale, &y, true, true).unwrap());
     }
-    /// 一方の説明変数`x`と`y`で、`verify_no_exact_fit`を下限0（スケーリングなし）で呼ぶ。
+    /// 一方の説明変数`x`と`y`で、`check_exact_fit_degeneracy`を下限0（スケーリングなし）で呼ぶ。
     fn check_exact_fit(x: &Mat<f64>, y: &Mat<f64>, raise: bool) -> Result<bool, MleError> {
         let (_, scale) = standardize_columns(x, true);
-        verify_no_exact_fit(x, &scale, y, Some(0.0), None, y, Some(0.0), None, raise)
+        check_exact_fit_degeneracy(
+            x,
+            &scale,
+            y,
+            Some(0.0),
+            None,
+            y,
+            Some(0.0),
+            None,
+            raise,
+            &DenseSimplex,
+        )
+        .map(|check| check == SeparationCheck::Absent)
     }
 
     #[test]
@@ -566,15 +588,25 @@ mod tests {
         let x = design(&[&[1.0, 2.0, 3.0, 4.0]]);
         let y = response(&[4.0, 1.0, 0.0, 0.0]);
         let (_, scale) = standardize_columns(&x, true);
-        let rows = ExactFitRows::new(&x, &scale, &y, Some(0.0), None, &y, Some(0.0), None);
+        let check = |raise: bool| {
+            check_exact_fit_degeneracy(
+                &x,
+                &scale,
+                &y,
+                Some(0.0),
+                None,
+                &y,
+                Some(0.0),
+                None,
+                raise,
+                &FailingSolver,
+            )
+        };
         assert!(matches!(
-            verify_exact_fit_with_solver(&rows, true, &FailingSolver),
+            check(true),
             Err(MleError::SeparationCheckFailed { .. })
         ));
-        assert_eq!(
-            verify_exact_fit_with_solver(&rows, false, &FailingSolver),
-            Ok(false)
-        );
+        assert!(matches!(check(false), Ok(SeparationCheck::Incomplete(_))));
     }
     /// `check_exact_fit`の一般形（境界・切片の有無を指定。`y`はスケーリング済みとして`y_std`にも渡す）。
     fn check_exact_fit_with(
@@ -585,7 +617,19 @@ mod tests {
         has_intercept: bool,
     ) -> Result<bool, MleError> {
         let (_, scale) = standardize_columns(x, has_intercept);
-        verify_no_exact_fit(x, &scale, y, lower, upper, y, lower, upper, true)
+        check_exact_fit_degeneracy(
+            x,
+            &scale,
+            y,
+            lower,
+            upper,
+            y,
+            lower,
+            upper,
+            true,
+            &DenseSimplex,
+        )
+        .map(|check| check == SeparationCheck::Absent)
     }
 
     const UNBOUNDED: Result<bool, MleError> = Err(MleError::LikelihoodUnbounded);

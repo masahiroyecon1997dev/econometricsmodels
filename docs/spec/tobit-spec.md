@@ -201,7 +201,8 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
       最適化が先に`NonConvergence`になって原因が分からなくなるのを避ける。
     - **`raise_on_non_convergence=false`での共分散**: 発散した点では`opg`のOPG行列が特異になり、共分散を
       作れないことがある。分離のときはその失敗を`CENSORING_SEPARATION_DETECTED`に置き換える（原因は行列の
-      特異性ではなく分離）。`classical`・`hc0`・`hc1`は`converged=false`の結果を返す。
+      特異性ではなく分離）。`classical`・`hc0`・`hc1`は`converged=false`の結果を返す。分離・退化を検出せず
+      判定が完了しなかった場合の共分散の失敗は`SEPARATION_CHECK_FAILED`にする（分離と断定しない）。
     - **別のエラーコードにした理由**: `SEPARATION_DETECTED`の文言は被説明変数の完全予測で、Tobitでは
       分離する対象が打ち切りの有無なので`CENSORING_SEPARATION_DETECTED`にした。判定が数値的に完了しない
       ときは共通の`SEPARATION_CHECK_FAILED`。

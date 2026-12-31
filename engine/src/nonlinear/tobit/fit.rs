@@ -16,8 +16,11 @@ use crate::nonlinear::common::{
     validate_observations_for_cov_type, validate_outcome_not_constant,
     validate_sufficient_observations,
 };
-use crate::nonlinear::separation::{verify_no_censoring_separation, verify_no_exact_fit};
+use crate::nonlinear::separation::{
+    SeparationCheck, check_censoring_separation, check_exact_fit_degeneracy,
+};
 use crate::shared::inference::{InferenceColumns, inference_columns};
+use crate::shared::linear_program::{DenseSimplex, LinearProgramSolver};
 use crate::shared::normal::StandardNormal;
 use crate::shared::wald::wald_chi2_test;
 use faer::Mat;
@@ -26,6 +29,15 @@ use faer::Mat;
 pub(super) fn fit_tobit(
     input: TobitInput,
     options: MleFitOptions,
+) -> Result<TobitEstimator, MleError> {
+    fit_with_lp_solver(input, options, &DenseSimplex)
+}
+
+/// [`fit_tobit`]の、分離・退化の判定のLPソルバーを注入できる版（LP失敗時の扱いをテストするため）。
+fn fit_with_lp_solver<S: LinearProgramSolver>(
+    input: TobitInput,
+    options: MleFitOptions,
+    lp_solver: &S,
 ) -> Result<TobitEstimator, MleError> {
     let MleFitOptions {
         solver,
@@ -71,17 +83,18 @@ pub(super) fn fit_tobit(
     // 依らない厳密な判定なので最適化の前に行う（`bfgs`・`lbfgs`の原因不明の`NonConvergence`や、
     // `newton`の誤った収束報告を避ける）。分離なら`raise_on_non_convergence`に応じてエラー、または
     // 最適化の結果によらず`converged=false`で続行する。ランクの確認（上の`DesignCoordinates::new`）の後。
-    let no_separation = verify_no_censoring_separation(
+    let separation = check_censoring_separation(
         input.x(),
         &scaling.x,
         input.y(),
         input.lower(),
         input.upper(),
         raise_on_non_convergence,
+        lp_solver,
     )?;
     // 非打ち切りの観測を厳密に当てはめられ、打ち切りの観測がそれと矛盾しないと`σ→0`で尤度が
     // 非有界になる。分離と同じく推定値に依らない判定なので最適化の前に行い、同じ方針で扱う。
-    let no_degeneracy = verify_no_exact_fit(
+    let degeneracy = check_exact_fit_degeneracy(
         input.x(),
         &scaling.x,
         input.y(),
@@ -91,6 +104,7 @@ pub(super) fn fit_tobit(
         lower_std,
         upper_std,
         raise_on_non_convergence,
+        lp_solver,
     )?;
     let problem = TobitProblem::from_standardized(q, y_std, lower_std, upper_std);
 
@@ -115,7 +129,7 @@ pub(super) fn fit_tobit(
     };
     // 全件打ち切りは`σ→0`の退化として現れるので`validate_has_uncensored_observations`
     // （`NoUncensoredObservations`）で先に弾き、それ以外の分離は上の
-    // `verify_no_censoring_separation`で判定済み。
+    // `check_censoring_separation`で判定済み。
 
     // `Q`の座標の最適解`(b, logσ̃)`を標準化空間`(β̃, s̃)`（`β̃ = R⁻¹b`）に戻し、元のスケールの
     // `(β, logσ)`へ逆変換する（`TobitScaling`のdocコメントの式）。
@@ -137,18 +151,7 @@ pub(super) fn fit_tobit(
         n,
         k + 1,
     )
-    // 分離・`σ→0`の退化のとき`raise_on_non_convergence=false`で続行しても、発散した点では共分散が
-    // 計算できないことがある（Hessian・OPG行列が特異）。その原因は行列の特異性ではなく分離・退化
-    // なので、そう知らせる（両方のときは分離）。
-    .map_err(|e| {
-        if !no_separation {
-            MleError::CensoringSeparationDetected
-        } else if !no_degeneracy {
-            MleError::LikelihoodUnbounded
-        } else {
-            e
-        }
-    })?;
+    .map_err(|e| covariance_failure(&separation, &degeneracy, e))?;
     drop(kept_problem);
     let cov_params_std = coordinates.standardized_covariance(&cov_q);
     // 標準化空間`(β̃, s̃)`の分散共分散行列を、元のスケール`(β, σ)`空間へ
@@ -224,9 +227,31 @@ pub(super) fn fit_tobit(
         df_resid,
         wald_statistic,
         wald_p_value,
-        converged: output.converged && no_separation && no_degeneracy,
+        converged: output.converged
+            && separation == SeparationCheck::Absent
+            && degeneracy == SeparationCheck::Absent,
         n_iter: output.n_iter,
     })
+}
+
+/// 共分散の計算の失敗`error`を、分離・`σ→0`の退化の確認の結果に応じて置き換える。
+///
+/// `raise_on_non_convergence=false`で続行すると、発散した点では共分散が計算できないことがある
+/// （Hessian・OPG行列が特異）。分離・退化を検出していれば原因は行列の特異性ではないので、そう知らせる
+/// （両方のときは分離）。どちらも検出せず、判定が完了しなかったものがあれば、そのことを知らせる。
+fn covariance_failure(
+    separation: &SeparationCheck,
+    degeneracy: &SeparationCheck,
+    error: MleError,
+) -> MleError {
+    match (separation, degeneracy) {
+        (SeparationCheck::Detected, _) => MleError::CensoringSeparationDetected,
+        (_, SeparationCheck::Detected) => MleError::LikelihoodUnbounded,
+        (SeparationCheck::Incomplete(failure), _) | (_, SeparationCheck::Incomplete(failure)) => {
+            failure.clone()
+        }
+        (SeparationCheck::Absent, SeparationCheck::Absent) => error,
+    }
 }
 
 #[cfg(test)]

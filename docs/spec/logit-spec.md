@@ -151,7 +151,9 @@ Newton-Raphson/BFGS/L-BFGSによる対数尤度最大化）。
   - **LPが数値的に完了しないとき**（ピボット上限・作業集合の肥大・解が自分の制約を大きく破る）:
     分離が無いと確認できなかったので、`raise_on_non_convergence=true`なら`MleError::SeparationCheckFailed`
     （`code`は`SEPARATION_CHECK_FAILED`、`ComputationError`）、`false`なら推定結果は返して
-    `converged=false`にする。実測のデータでは発生していない。
+    `converged=false`にする。実測のデータでは発生していない。続行した後の失敗を分離に置き換える手法は、
+    分離を検出した場合にだけそうする（判定が完了しなかった場合の扱いは[`tobit-spec.md`](./tobit-spec.md)
+    3.2節と[`heckman-spec.md`](./heckman-spec.md)5章）。
   - **実測（合成データ、scipy/HiGHSの全制約LPを正解とする）**: 分離データ883件（`n=5〜2000`・
     Logit/Probit・完全/準完全分離）を`newton`で全件検出、見逃し0・誤検知0。`bfgs`/`lbfgs`は
     分離データの一部でソルバー自身が`NonConvergence`等になるが、いずれも`ComputationError`で無警告の

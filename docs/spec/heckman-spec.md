@@ -123,6 +123,10 @@ Tobit・Probitと同じ。推定量（two-stepと最尤推定）・共分散・�
   `sampleSelection`も初期値からの局所最適化である。境界側も探索するオプションはGitHub Issueで検討する。
 - 選択の分離は最適化の前にLPで判定する（完全分離の発散点では計算できないので、`raise_on_non_convergence=false`でも
   エラーになることがある）。
+  - **判定が数値的に完了しないときは分離と同じ扱いにしない**（`raise_on_non_convergence=false`）: `converged=false`に
+    するだけで`newton`のやり直しは行う。後の計算が失敗したら`SEPARATION_CHECK_FAILED`を返し、`ρ`が境界に達して
+    いれば、停止点で確かめた事実である`SELECTION_CORRELATION_AT_BOUND`を優先する。元の失敗の原因は利用者に
+    見えなくなるが、分離でないと確認できていないのでそちらを知らせる（LPの失敗は実測のデータで起きていない）。
 - 小標本補正の`n`は全行数、パラメータ数は`k_x + k_select + 2`（Tobitと同じ形）。`opg`はtwo-stepでは受け付けない。
 
 ## 6. テスト

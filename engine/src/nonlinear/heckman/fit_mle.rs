@@ -29,10 +29,11 @@ use crate::nonlinear::common::{
     validate_sufficient_observations,
 };
 use crate::nonlinear::probit::{ProbitEstimator, ProbitFitted, ProbitInput};
-use crate::nonlinear::separation::verify_no_separation;
+use crate::nonlinear::separation::{SeparationCheck, check_separation};
 use crate::shared::error::CommonError;
 use crate::shared::error_catalog::Stage;
 use crate::shared::inference::inference_table;
+use crate::shared::linear_program::{DenseSimplex, LinearProgramSolver};
 use crate::shared::normal::{StandardNormal, normal_sf};
 use crate::shared::orthonormal::{covariance_from_factor, solve_upper};
 use crate::shared::wald::wald_chi2_test;
@@ -51,6 +52,15 @@ const BOUNDARY_ATANH_RHO: f64 = 8.0;
 pub(super) fn fit_heckman_mle(
     input: HeckmanInput,
     options: MleFitOptions,
+) -> Result<HeckmanEstimator, MleError> {
+    fit_with_lp_solver(input, options, &DenseSimplex)
+}
+
+/// [`fit_heckman_mle`]の、分離の判定のLPソルバーを注入できる版（LP失敗時の扱いをテストするため）。
+fn fit_with_lp_solver<S: LinearProgramSolver>(
+    input: HeckmanInput,
+    options: MleFitOptions,
+    lp_solver: &S,
 ) -> Result<HeckmanEstimator, MleError> {
     let MleFitOptions {
         solver,
@@ -124,22 +134,24 @@ pub(super) fn fit_heckman_mle(
     .map_err(|err| err.in_stage(Stage::SelectionEquation))?;
     // 選択が分離していると有限の最尤推定量が無い。推定値に依らない判定なので最適化の前に行う
     // （ランクの確認の後）。
-    let no_separation = verify_no_separation(
+    let separation = check_separation(
         selection_input.x(),
         &z_scale,
         selection_input.y(),
-        true,
         raise_on_non_convergence,
+        lp_solver,
     )
     .map_err(|err| err.in_stage(Stage::SelectionEquation))?;
-    // 分離のとき`raise_on_non_convergence=false`で続行しても、発散した点では計算できないことがある。
-    // その原因は分離なので、そう知らせる。
-    let or_separation = |err: MleError| {
-        if no_separation {
-            err
-        } else {
+    let separated = separation == SeparationCheck::Detected;
+    // `raise_on_non_convergence=false`で続行すると、後の計算が失敗することがある。分離を検出していれば
+    // 原因は分離（発散した点では計算できない）なのでそう知らせ、分離の判定が完了しなかったときは
+    // そのことを知らせる（分離とは断定しない）。
+    let or_separation = |err: MleError| match &separation {
+        SeparationCheck::Absent => err,
+        SeparationCheck::Detected => {
             MleError::SeparationDetected.in_stage(Stage::SelectionEquation)
         }
+        SeparationCheck::Incomplete(failure) => failure.clone().in_stage(Stage::SelectionEquation),
     };
 
     // アウトカム式の座標（選択された行）。
@@ -220,7 +232,7 @@ pub(super) fn fit_heckman_mle(
             tol,
             n_obs,
             // 分離は初期値と尤度の発散の原因で、やり直しても解けない。
-            retry_allowed: no_separation,
+            retry_allowed: !separated,
             alpha_index: k_z + k_x,
         },
     )
@@ -242,9 +254,10 @@ pub(super) fn fit_heckman_mle(
             });
         }
     }
-    // 続行した発散点で共分散などが計算できないときは、原因（分離・境界解）を知らせる。
+    // 続行した発散点で共分散などが計算できないときは、原因（分離・境界解）を知らせる。境界解は停止点で
+    // 確かめた事実なので、分離の判定が完了しなかったことより先に知らせる。
     let or_cause = |err: MleError| {
-        if at_bound && no_separation {
+        if at_bound && !separated {
             boundary_error()
         } else {
             or_separation(err)
@@ -390,7 +403,7 @@ pub(super) fn fit_heckman_mle(
         rho_truncated: false,
         wald_statistic,
         wald_p_value,
-        converged: converged && no_separation && !at_bound,
+        converged: converged && separation == SeparationCheck::Absent && !at_bound,
         n_iter: output.n_iter,
         n_obs,
         n_selected,

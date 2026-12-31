@@ -1,9 +1,11 @@
 //! `fit`の入力検証・エラー返却（完全適合・定数のyをエラーとして返すものを含む）・検証順序のテスト。
 
+use super::super::fit_with_lp_solver;
 use crate::nonlinear::common::CovType;
 use crate::nonlinear::common::MleError;
 use crate::nonlinear::common::MleFitOptions;
 use crate::nonlinear::common::SolverType;
+use crate::nonlinear::separation::test_support::FailingSolver;
 use crate::nonlinear::tobit::TobitEstimator;
 use crate::nonlinear::tobit::TobitInput;
 use crate::nonlinear::tobit::test_support::*;
@@ -103,6 +105,27 @@ fn fit_replaces_the_covariance_failure_with_likelihood_unbounded_at_truncated_po
     );
     assert!(
         matches!(result, Err(MleError::LikelihoodUnbounded)),
+        "{result:?}"
+    );
+}
+
+/// 同じ打ち切り点でも、退化の判定が完了しなければ退化と断定せず、判定が完了しなかったことを知らせる。
+#[test]
+fn fit_reports_the_incomplete_check_when_the_covariance_fails_without_it() {
+    let result = fit_with_lp_solver(
+        noise_free_separation_input(),
+        MleFitOptions {
+            solver: SolverType::Newton,
+            max_iter: 5,
+            tol: 1e-12,
+            raise_on_non_convergence: false,
+            cov_type: CovType::Classical,
+            confidence_level: 0.95,
+        },
+        &FailingSolver,
+    );
+    assert!(
+        matches!(result, Err(MleError::SeparationCheckFailed { .. })),
         "{result:?}"
     );
 }
@@ -772,7 +795,7 @@ fn fit_rejects_cov_types_that_need_more_observations_than_parameters_at_n_equal_
 #[test]
 fn fit_reports_likelihood_unbounded_when_sigma_collapses_at_n_equal_k_plus_1() {
     // `n>k`でも、非打ち切り観測が少なく打ち切り観測が整合すると`σ→0`で尤度が非有界になる。
-    // `n`だけの検査では捕捉できず、最適化の前の厳密な当てはまりの判定（`verify_no_exact_fit`）で報告される。
+    // `n`だけの検査では捕捉できず、最適化の前の厳密な当てはまりの判定（`check_exact_fit_degeneracy`）で報告される。
     let input = TobitInput::from_columns(
         &[0.0, 0.5, 2.7],
         &[vec![0.0, 1.0, 3.0]],

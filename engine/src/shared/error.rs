@@ -94,7 +94,7 @@ impl MatrixKind {
 /// （`.claude/rules/rust-style.md`「エラーハンドリング」参照）。`engine_pybind`側は
 /// [`ErrorInfo::report()`]の結果（`code`・`params`）を`to_pyerr`で例外にするだけで、
 /// バリアントごとの分岐は持たない。
-#[derive(Debug, Error, PartialEq)]
+#[derive(Debug, Clone, Error, PartialEq)]
 pub enum CommonError {
     /// yとxの行数が一致しない。`engine_pybind`は同じ`DataFrame`の列から作るため、Python APIからは
     /// 起こらない（起きたら実装の誤りなので`INTERNAL_ERROR`として報告する）。

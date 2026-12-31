@@ -10,7 +10,7 @@ use crate::shared::validation::{MAX_ITER_LIMIT, MAX_ITER_MIN};
 ///
 /// `engine`はPyO3を知らないため、Python例外への変換は`engine_pybind`側で行う
 /// （`.claude/rules/rust-style.md`「エラーハンドリング」参照）。
-#[derive(Debug, Error, PartialEq)]
+#[derive(Debug, Clone, Error, PartialEq)]
 pub enum MleError {
     /// 系統をまたいで共通のバリデーション・計算エラー（`CommonError`参照）。
     #[error(transparent)]

@@ -3,7 +3,7 @@
 use proptest::prelude::*;
 
 use super::*;
-use crate::causal::did::test_support::staggered;
+use crate::causal::did::test_support::{staggered, unbalanced};
 
 fn outcomes() -> impl Strategy<Value = Vec<f64>> {
     prop::collection::vec(-100.0_f64..100.0, 108)
@@ -32,17 +32,20 @@ fn fit_not_yet_treated(columns: &Columns) -> DidEstimator {
 }
 
 proptest! {
-    /// 個体ごと・時点ごとの水準を足しても、差の差は変わらない。
+    /// 個体ごと・時点ごとの水準を足しても、差の差は変わらない。不均衡パネルでも、
+    /// 2期とも観測された個体の変化を使うので変わらない。
     #[test]
     fn entity_and_time_shifts_leave_effects_and_std_errors_unchanged(
-        y in outcomes(),
+        y in prop::collection::vec(-100.0_f64..100.0, 98),
         (entity_shift, time_shift) in shifts(),
     ) {
-        let mut base = staggered();
+        let mut base = unbalanced().0;
         base.y = y;
         let mut shifted = base.clone();
-        for (row, value) in shifted.y.iter_mut().enumerate() {
-            *value += entity_shift[row / 6] + time_shift[row % 6];
+        for row in 0..shifted.y.len() {
+            let unit: usize = shifted.entity[row].parse().unwrap();
+            let time = shifted.time[row] as usize - 1;
+            shifted.y[row] += entity_shift[unit] + time_shift[time];
         }
 
         let a = fit_not_yet_treated(&base);
@@ -53,6 +56,32 @@ proptest! {
             if let (Some(i), Some(j)) = (x.inference, z.inference) {
                 prop_assert!(close(i.std_error, j.std_error));
             }
+        }
+    }
+
+    /// すべての個体がすべての時点にあれば、行を抽出の単位にしても点推定は同じになる。
+    #[test]
+    fn a_balanced_cross_section_has_the_same_effects_as_the_panel(y in outcomes()) {
+        let mut columns = staggered();
+        columns.y = y;
+
+        let panel = fit_not_yet_treated(&columns);
+        let cross_section = DidEstimator::fit(
+            &columns.cross_section().unwrap(),
+            ControlGroup::NotYetTreated,
+            0,
+            &CovType::Robust,
+            0.95,
+        )
+        .unwrap();
+
+        for (x, z) in panel
+            .group_time_effects()
+            .iter()
+            .zip(cross_section.group_time_effects())
+        {
+            prop_assert!(close(x.effect.unwrap(), z.effect.unwrap()));
+            prop_assert_eq!((x.n_treated, x.n_control), (z.n_treated, z.n_control));
         }
     }
 

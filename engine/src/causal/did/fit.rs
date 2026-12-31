@@ -3,7 +3,7 @@
 use super::DidEstimator;
 use super::att_gt::{CellInference, Comparison, GroupTimeEffect};
 use super::cov::std_error;
-use super::input::DidInput;
+use super::input::{DidInput, Sample};
 use super::options::{ControlGroup, CovType};
 use crate::causal::common::CausalError;
 use crate::shared::error::{ClusterSetting, CommonError};
@@ -72,11 +72,10 @@ pub(super) fn fit_did(
                 comparison.influence(input, &mut psi);
                 let se = std_error(&psi, clusters.as_ref());
                 // 群と対照が1個体ずつ等では標準誤差が0になり、検定できない。
-                let inference =
-                    (!comparison.is_zero_up_to_rounding(input, se)).then(|| CellInference {
-                        std_error: se,
-                        stat: compute_inference_stat(&StandardNormal, effect, se, crit),
-                    });
+                let inference = (!comparison.is_zero_up_to_rounding(se)).then(|| CellInference {
+                    std_error: se,
+                    stat: compute_inference_stat(&StandardNormal, effect, se, crit),
+                });
                 (Some(effect), inference)
             } else {
                 (None, None)
@@ -84,8 +83,8 @@ pub(super) fn fit_did(
             GroupTimeEffect {
                 cohort: comparison.cohort,
                 time: comparison.time,
-                n_treated: comparison.n_treated,
-                n_control: comparison.n_control,
+                n_treated: comparison.n_treated(),
+                n_control: comparison.n_control(),
                 effect,
                 inference,
             }
@@ -95,8 +94,8 @@ pub(super) fn fit_did(
     Ok(DidEstimator {
         group_time_effects,
         periods: input.periods.clone(),
-        n_obs: input.entity.nobs(),
-        n_entities: input.n_units(),
+        n_obs: input.n_obs(),
+        n_entities: matches!(input.sample, Sample::Panel { .. }).then_some(input.n_units()),
         n_clusters,
         confidence_level,
         dep_var_name: input.names.y.clone(),
@@ -109,12 +108,10 @@ fn validate_clusters(
     groups: &GroupCodes,
     column: &str,
 ) -> Result<usize, CausalError> {
-    let n_clusters = validate_cluster_groups(groups, input.entity.nobs(), ClusterSetting::CovType)?;
-    let units = input.entity.codes();
+    let n_clusters = validate_cluster_groups(groups, input.n_obs(), ClusterSetting::CovType)?;
     let codes = groups.codes();
-    if let Some(row) =
-        (0..codes.len()).find(|&row| codes[row] != codes[input.first_rows[units[row]]])
-    {
+    let first_row = |row: usize| input.first_rows[input.unit_of(row)];
+    if let Some(row) = (0..codes.len()).find(|&row| codes[row] != codes[first_row(row)]) {
         return Err(CausalError::ColumnVariesWithinEntity {
             column: column.to_string(),
             argument: "cluster",
@@ -124,17 +121,15 @@ fn validate_clusters(
     Ok(n_clusters)
 }
 
-/// どの処置群の個体にも、処置の開始より`1 + anticipation`期前の時点があることを検査する。
+/// どの処置群の観測にも、処置の開始より`1 + anticipation`期前の時点があることを検査する。
 fn check_base_periods(input: &DidInput, anticipation: usize) -> Result<(), CausalError> {
-    let without_base: Vec<usize> = (0..input.n_units())
-        .filter(|&unit| input.cohorts[unit].is_some_and(|g| g <= anticipation))
-        .map(|unit| input.first_rows[unit])
-        .collect();
-    match without_base.iter().min() {
+    let mut without_base = (0..input.n_obs())
+        .filter(|&row| input.cohorts[input.unit_of(row)].is_some_and(|g| g <= anticipation));
+    match without_base.next() {
         None => Ok(()),
-        Some(&row) => Err(CausalError::TreatedEntitiesWithoutBasePeriod {
+        Some(row) => Err(CausalError::TreatedObservationsWithoutBasePeriod {
             column: input.names.treatment_time.clone(),
-            count: without_base.len(),
+            count: 1 + without_base.count(),
             row,
             anticipation,
         }),

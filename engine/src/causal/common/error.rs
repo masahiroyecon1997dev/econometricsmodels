@@ -26,7 +26,7 @@ pub enum CausalError {
         value: f64,
     },
 
-    /// `treated`が1の個体が1つもない。
+    /// `treated`が1の観測が1つもない。
     #[error("{}", self.catalog_message())]
     TreatedGroupEmpty { column: String },
 
@@ -68,20 +68,20 @@ pub enum CausalError {
     #[error("{}", self.catalog_message())]
     TimeDuplicatedWithinEntity { column: String, row: usize },
 
-    /// 処置の開始（予期の期間を含む）より前の期がない処置群の個体がある。
+    /// 処置の開始（予期の期間を含む）より前の期がない処置群の観測がある。`count`は行数。
     #[error("{}", self.catalog_message())]
-    TreatedEntitiesWithoutBasePeriod {
+    TreatedObservationsWithoutBasePeriod {
         column: String,
         count: usize,
         row: usize,
         anticipation: usize,
     },
 
-    /// `control_group="never_treated"`なのに、処置されない個体がない。
+    /// `control_group="never_treated"`なのに、処置されない観測がない。
     #[error("{}", self.catalog_message())]
     NeverTreatedGroupEmpty { column: String },
 
-    /// 処置後の(g,t)が1つも推定できない（どの(g,t)にも対照がない）。
+    /// 処置後の(g,t)が1つも推定できない。
     #[error("{}", self.catalog_message())]
     PostTreatmentEffectsNotEstimable { column: String },
 }
@@ -153,13 +153,13 @@ impl ErrorInfo for CausalError {
                 column_report(ErrorCode::TimeDuplicatedWithinEntity, column, "time")
                     .param("row", *row)
             }
-            Self::TreatedEntitiesWithoutBasePeriod {
+            Self::TreatedObservationsWithoutBasePeriod {
                 column,
                 count,
                 row,
                 anticipation,
             } => column_report(
-                ErrorCode::TreatedEntitiesWithoutBasePeriod,
+                ErrorCode::TreatedObservationsWithoutBasePeriod,
                 column,
                 "treatment_time",
             )

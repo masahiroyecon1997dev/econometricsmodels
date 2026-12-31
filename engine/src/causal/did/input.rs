@@ -1,4 +1,4 @@
-//! DIDの入力の検査と、個体×時点の形への組み替え。
+//! DIDの入力の検査と、推定で使う形への組み替え。パネルと反復クロスセクションの2つの形がある。
 
 use crate::causal::common::CausalError;
 use crate::shared::error::CommonError;
@@ -10,37 +10,60 @@ pub struct DidColumnNames {
     pub y: String,
     pub treated: String,
     pub treatment_time: String,
-    pub entity: String,
     pub time: String,
 }
 
-/// 検査済みのDIDの入力（バランスパネル）。
+/// 検査済みのDIDの入力。
+///
+/// 抽出の単位（独立とみなす単位）は、パネルでは個体、反復クロスセクションでは行。
 #[derive(Debug, Clone)]
 pub struct DidInput {
-    /// 個体×時点の被説明変数（`outcomes[unit * T + t]`）。
-    pub(super) outcomes: Vec<f64>,
-    /// データに現れる時点（昇順）。長さ`T`。
+    /// データに現れる時点（昇順）。
     pub(super) periods: Vec<i64>,
-    /// 個体ごとの、処置が始まる時点の添字。処置されない個体は`None`。
+    /// 単位ごとの、処置が始まる時点の添字。処置されない単位は`None`。
     pub(super) cohorts: Vec<Option<usize>>,
-    /// 行ごとの個体のコード。
-    pub(super) entity: GroupCodes,
-    /// 個体ごとの、入力で最初に現れる行。
+    /// 単位ごとの、入力で最初に現れる行。
     pub(super) first_rows: Vec<usize>,
+    pub(super) sample: Sample,
     pub(super) names: DidColumnNames,
 }
 
+/// データの形ごとの観測。時点は`periods`の添字。
+#[derive(Debug, Clone)]
+pub(super) enum Sample {
+    Panel {
+        /// 行ごとの個体のコード。
+        row_units: Vec<usize>,
+        /// 個体`u`の観測は`times`・`outcomes`の`offsets[u]..offsets[u + 1]`。
+        offsets: Vec<usize>,
+        /// 個体ごとに昇順。
+        times: Vec<usize>,
+        outcomes: Vec<f64>,
+    },
+    CrossSection {
+        /// 行ごと。
+        times: Vec<usize>,
+        outcomes: Vec<f64>,
+        /// 時点`t`の行は`rows[offsets[t]..offsets[t + 1]]`（行の順）。(g,t)ごとの比較が、
+        /// 全行ではなく2期の行だけを走査するために持つ。
+        rows: Vec<usize>,
+        offsets: Vec<usize>,
+    },
+}
+
 impl DidInput {
-    /// 列ごとの値から作る。`time`と`treatment_time`は、大小が時間順になる同じ尺度の整数
-    /// （整数の時点ならその値、日付なら日数、順序のない型なら順位）。`treatment_time`は
-    /// 処置が始まる時点の値で、処置群の行は`Some`、対照群の行は`None`。観測された時点の間に
-    /// ある値は、それ以降の最初の時点から処置とする。
+    /// パネルを列ごとの値から作る。個体がすべての時点で観測されていなくてよい。
+    ///
+    /// `time`と`treatment_time`は、大小が時間順になる同じ尺度の整数（整数の時点ならその値、
+    /// 日付なら日数、順序のない型なら順位）。`treatment_time`は処置が始まる時点の値で、
+    /// 処置群の行は`Some`、対照群の行は`None`。観測された時点の間にある値は、それ以降の
+    /// 最初の時点から処置とする。
     ///
     /// # Errors
     /// - `treated`が0と1以外、処置群が無い、`treated`・`treatment_time`が個体内で変わる
     /// - `treatment_time`の欠損が`treated`と合わない、最終期より後の値がある
     /// - 同じ個体の同じ時点の行が2つ以上ある
-    /// - 長さの食い違い・不均衡パネル（`INTERNAL_ERROR`。不均衡パネルは未対応）
+    /// - 列の長さの食い違い（`INTERNAL_ERROR`）
     pub fn new(
         y: &[f64],
         treated: &[f64],
@@ -49,21 +72,15 @@ impl DidInput {
         time: &[i64],
         names: DidColumnNames,
     ) -> Result<Self, CausalError> {
-        let n = y.len();
-        if [
-            treated.len(),
-            treatment_time.len(),
-            entity.nobs(),
-            time.len(),
-        ]
-        .iter()
-        .any(|&len| len != n)
-        {
-            return Err(CommonError::internal(
-                "the columns of a difference-in-differences model differ in length",
-            )
-            .into());
-        }
+        check_lengths(
+            &[
+                treated.len(),
+                treatment_time.len(),
+                entity.nobs(),
+                time.len(),
+            ],
+            y.len(),
+        )?;
         let codes = entity.codes();
         let n_units = entity.n_groups();
         let mut first_rows = vec![usize::MAX; n_units];
@@ -71,49 +88,112 @@ impl DidInput {
             first_rows[unit] = first_rows[unit].min(row);
         }
 
-        check_treatment(treated, treatment_time, codes, &first_rows, &names)?;
+        check_treatment(treated, treatment_time, Some((codes, &first_rows)), &names)?;
 
-        let mut periods = time.to_vec();
-        periods.sort_unstable();
-        periods.dedup();
-        let n_periods = periods.len();
-        // 密な配列を確保する前に調べる（行ごとに違う値の列を`time`に渡すと、個体数×時点の数が
-        // 行数の2乗の規模になる）。
-        let unbalanced = || CommonError::internal("unbalanced panels are not supported yet");
-        if n_units.checked_mul(n_periods).is_none_or(|cells| cells > n) {
-            return Err(unbalanced().into());
+        let periods = sorted_periods(time);
+        // 個体、時点の順に並べた行。
+        let mut order: Vec<usize> = (0..y.len()).collect();
+        order.sort_unstable_by_key(|&row| (codes[row], time[row], row));
+        if let Some(pair) = order
+            .windows(2)
+            .filter(|pair| codes[pair[0]] == codes[pair[1]] && time[pair[0]] == time[pair[1]])
+            .min_by_key(|pair| pair[1])
+        {
+            return Err(CausalError::TimeDuplicatedWithinEntity {
+                column: names.time,
+                row: pair[1],
+            });
         }
+        let mut offsets = vec![0; n_units + 1];
+        for (unit, &count) in entity.counts().iter().enumerate() {
+            offsets[unit + 1] = offsets[unit] + count;
+        }
+        let sample = Sample::Panel {
+            row_units: codes.to_vec(),
+            offsets,
+            times: order
+                .iter()
+                .map(|&row| period_index(&periods, time[row]))
+                .collect(),
+            outcomes: order.iter().map(|&row| y[row]).collect(),
+        };
 
-        let mut outcomes = vec![0.0; n_units * n_periods];
-        let mut seen = vec![false; n_units * n_periods];
-        for row in 0..n {
-            // `periods`は`time`の値から作ったので、下限の位置がその値の添字になる。
-            let t = periods.partition_point(|&p| p < time[row]);
-            let cell = codes[row] * n_periods + t;
-            if seen[cell] {
-                return Err(CausalError::TimeDuplicatedWithinEntity {
-                    column: names.time,
-                    row,
-                });
-            }
-            seen[cell] = true;
-            outcomes[cell] = y[row];
-        }
         let cohorts = cohorts(treatment_time, &first_rows, &periods, &names)?;
 
         Ok(Self {
-            outcomes,
             periods,
             cohorts,
-            entity,
             first_rows,
+            sample,
             names,
         })
     }
 
-    /// 個体数。
+    /// 反復クロスセクションを列ごとの値から作る。行がそのまま抽出の単位になる。
+    /// 引数の意味は[`DidInput::new`]と同じ。
+    ///
+    /// # Errors
+    /// - `treated`が0と1以外、処置群が無い
+    /// - `treatment_time`の欠損が`treated`と合わない、最終期より後の値がある
+    /// - 列の長さの食い違い（`INTERNAL_ERROR`）
+    pub fn repeated_cross_section(
+        y: &[f64],
+        treated: &[f64],
+        treatment_time: &[Option<i64>],
+        time: &[i64],
+        names: DidColumnNames,
+    ) -> Result<Self, CausalError> {
+        check_lengths(&[treated.len(), treatment_time.len(), time.len()], y.len())?;
+        check_treatment(treated, treatment_time, None, &names)?;
+
+        let periods = sorted_periods(time);
+        let first_rows: Vec<usize> = (0..y.len()).collect();
+        let cohorts = cohorts(treatment_time, &first_rows, &periods, &names)?;
+        let times: Vec<usize> = time.iter().map(|&t| period_index(&periods, t)).collect();
+        let mut rows: Vec<usize> = (0..times.len()).collect();
+        rows.sort_by_key(|&row| times[row]);
+        let mut offsets = vec![0; periods.len() + 1];
+        for &t in &times {
+            offsets[t + 1] += 1;
+        }
+        for t in 0..periods.len() {
+            offsets[t + 1] += offsets[t];
+        }
+        let sample = Sample::CrossSection {
+            times,
+            outcomes: y.to_vec(),
+            rows,
+            offsets,
+        };
+
+        Ok(Self {
+            periods,
+            cohorts,
+            first_rows,
+            sample,
+            names,
+        })
+    }
+
+    /// 抽出の単位の数（パネルは個体数、反復クロスセクションは行数）。
     pub(super) fn n_units(&self) -> usize {
         self.cohorts.len()
+    }
+
+    /// 行数。
+    pub(super) fn n_obs(&self) -> usize {
+        match &self.sample {
+            Sample::Panel { row_units, .. } => row_units.len(),
+            Sample::CrossSection { outcomes, .. } => outcomes.len(),
+        }
+    }
+
+    /// `row`行目が属する抽出の単位。
+    pub(super) fn unit_of(&self, row: usize) -> usize {
+        match &self.sample {
+            Sample::Panel { row_units, .. } => row_units[row],
+            Sample::CrossSection { .. } => row,
+        }
     }
 
     /// 時点の数。
@@ -122,12 +202,35 @@ impl DidInput {
     }
 }
 
-/// `treated`と`treatment_time`の値の組み合わせを検査する。
+/// すべての列の長さが`n`かを調べる。
+fn check_lengths(lengths: &[usize], n: usize) -> Result<(), CausalError> {
+    if lengths.iter().any(|&len| len != n) {
+        return Err(CommonError::internal(
+            "the columns of a difference-in-differences model differ in length",
+        )
+        .into());
+    }
+    Ok(())
+}
+
+fn sorted_periods(time: &[i64]) -> Vec<i64> {
+    let mut periods = time.to_vec();
+    periods.sort_unstable();
+    periods.dedup();
+    periods
+}
+
+/// `value`以降の最初の時点の添字。`value`が時点の値なら、その添字。
+fn period_index(periods: &[i64], value: i64) -> usize {
+    periods.partition_point(|&p| p < value)
+}
+
+/// `treated`と`treatment_time`の値の組み合わせを検査する。`within`は、パネルの行ごとの
+/// 個体のコードと、個体ごとの最初の行（反復クロスセクションは`None`）。
 fn check_treatment(
     treated: &[f64],
     treatment_time: &[Option<i64>],
-    codes: &[usize],
-    first_rows: &[usize],
+    within: Option<(&[usize], &[usize])>,
     names: &DidColumnNames,
 ) -> Result<(), CausalError> {
     if let Some(row) = treated.iter().position(|&v| v != 0.0 && v != 1.0) {
@@ -137,10 +240,14 @@ fn check_treatment(
             value: treated[row],
         });
     }
+    // 個体内で値が変わる最初の行。
+    let varies = |differs: &dyn Fn(usize, usize) -> bool| {
+        within.and_then(|(codes, first_rows)| {
+            (0..codes.len()).find(|&row| differs(row, first_rows[codes[row]]))
+        })
+    };
     // `treated`を処置後の指標として渡す誤りは、欠損の食い違いより先にここで報告する。
-    if let Some(row) =
-        (0..treated.len()).find(|&row| treated[row] != treated[first_rows[codes[row]]])
-    {
+    if let Some(row) = varies(&|row, first| treated[row] != treated[first]) {
         return Err(CausalError::ColumnVariesWithinEntity {
             column: names.treated.clone(),
             argument: "treated",
@@ -175,9 +282,7 @@ fn check_treatment(
             row,
         });
     }
-    if let Some(row) = (0..treated.len())
-        .find(|&row| treatment_time[row] != treatment_time[first_rows[codes[row]]])
-    {
+    if let Some(row) = varies(&|row, first| treatment_time[row] != treatment_time[first]) {
         return Err(CausalError::ColumnVariesWithinEntity {
             column: names.treatment_time.clone(),
             argument: "treatment_time",
@@ -187,7 +292,7 @@ fn check_treatment(
     Ok(())
 }
 
-/// 個体ごとの`treatment_time`を、処置が始まる時点の添字にする。
+/// 単位ごとの`treatment_time`を、処置が始まる時点の添字にする。
 fn cohorts(
     treatment_time: &[Option<i64>],
     first_rows: &[usize],
@@ -208,7 +313,7 @@ fn cohorts(
     }
     Ok(first_rows
         .iter()
-        .map(|&row| treatment_time[row].map(|g| periods.partition_point(|&p| p < g)))
+        .map(|&row| treatment_time[row].map(|g| period_index(periods, g)))
         .collect())
 }
 
@@ -230,25 +335,84 @@ mod tests {
         )
     }
 
+    /// パネルの個体ごとの`(時点の添字, 値)`。
+    fn observations(input: &DidInput) -> Vec<Vec<(usize, f64)>> {
+        let Sample::Panel {
+            offsets,
+            times,
+            outcomes,
+            ..
+        } = &input.sample
+        else {
+            panic!("a panel");
+        };
+        offsets
+            .windows(2)
+            .map(|w| (w[0]..w[1]).map(|i| (times[i], outcomes[i])).collect())
+            .collect()
+    }
+
     #[test]
-    fn new_reshapes_rows_in_any_order_into_entity_by_period() {
+    fn new_orders_the_observations_of_each_entity_by_period() {
         let sorted = columns();
         let mut reversed = sorted.clone();
-        reversed.y.reverse();
-        reversed.treated.reverse();
-        reversed.treatment_time.reverse();
-        reversed.entity.reverse();
-        reversed.time.reverse();
+        reversed.reverse();
 
         let a = sorted.input().unwrap();
         let b = reversed.input().unwrap();
 
         assert_eq!(a.periods, vec![2010, 2012, 2014]);
         assert_eq!(a.cohorts, vec![None, None, Some(1)]);
-        assert_eq!(a.outcomes, b.outcomes);
+        assert_eq!(observations(&a)[1], vec![(0, 4.0), (1, 5.0), (2, 6.0)]);
+        assert_eq!(observations(&a), observations(&b));
         assert_eq!(a.cohorts, b.cohorts);
         assert_eq!(a.first_rows, vec![0, 3, 6]);
         assert_eq!(b.first_rows, vec![6, 3, 0]);
+        assert_eq!((a.n_units(), a.n_obs()), (3, 9));
+    }
+
+    #[test]
+    fn an_unbalanced_panel_keeps_only_the_observed_periods() {
+        let mut data = columns();
+        data.remove(4);
+
+        let input = data.input().unwrap();
+
+        assert_eq!(observations(&input)[1], vec![(0, 4.0), (2, 6.0)]);
+        assert_eq!((input.n_units(), input.n_obs()), (3, 8));
+        assert_eq!(input.n_periods(), 3);
+    }
+
+    #[test]
+    fn a_repeated_cross_section_samples_rows() {
+        let mut data = columns();
+        // 行ごとに抽出するので、同じ名前の行の間で値が違ってもよい。
+        data.treated[6] = 0.0;
+        data.treatment_time[6] = None;
+
+        let input = data.cross_section().unwrap();
+
+        assert_eq!((input.n_units(), input.n_obs()), (9, 9));
+        assert_eq!(input.cohorts[6..], [None, Some(1), Some(1)]);
+        let Sample::CrossSection { times, .. } = &input.sample else {
+            panic!("a cross section");
+        };
+        assert_eq!(times[..3], [0, 1, 2]);
+    }
+
+    #[test]
+    fn a_repeated_cross_section_checks_the_treatment_columns() {
+        let mut data = columns();
+        data.treatment_time[6] = None;
+
+        assert_eq!(
+            data.cross_section().unwrap_err(),
+            CausalError::TreatmentTimeMissing {
+                column: "adopt".to_string(),
+                treated: "treated".to_string(),
+                count: 1,
+            }
+        );
     }
 
     #[test]
@@ -382,28 +546,36 @@ mod tests {
     }
 
     #[test]
-    fn an_unbalanced_panel_is_not_supported() {
-        let mut data = columns();
-        data.y.pop();
-        data.treated.pop();
-        data.treatment_time.pop();
-        data.entity.pop();
-        data.time.pop();
+    fn a_repeated_cross_section_rejects_the_same_values_as_a_panel() {
+        let with = |change: fn(&mut Columns)| {
+            let mut data = columns();
+            change(&mut data);
+            data.cross_section().unwrap_err()
+        };
 
         assert!(matches!(
-            data.input().unwrap_err(),
-            CausalError::Common(CommonError::Internal { .. })
+            with(|d| d.treated[4] = 2.0),
+            CausalError::TreatmentIndicatorNotBinary { row: 4, .. }
         ));
-    }
-
-    #[test]
-    fn a_time_column_with_a_value_per_row_is_rejected_before_reshaping() {
-        let mut data = columns();
-        data.time = (0..9).collect();
-        data.treatment_time[6..].fill(Some(7));
-
         assert!(matches!(
-            data.input().unwrap_err(),
+            with(|d| {
+                d.treated.fill(0.0);
+                d.treatment_time.fill(None);
+            }),
+            CausalError::TreatedGroupEmpty { .. }
+        ));
+        assert!(matches!(
+            with(|d| d.treatment_time[0] = Some(2012)),
+            CausalError::TreatmentTimeOnControlRows { row: 0, .. }
+        ));
+        assert!(matches!(
+            with(|d| d.treatment_time[8] = Some(2015)),
+            CausalError::TreatmentTimeAfterLastPeriod { row: 8, .. }
+        ));
+        assert!(matches!(
+            with(|d| {
+                d.time.pop();
+            }),
             CausalError::Common(CommonError::Internal { .. })
         ));
     }

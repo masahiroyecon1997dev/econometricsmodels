@@ -1,7 +1,7 @@
 //! `fit`が返すエラー。
 
 use super::*;
-use crate::causal::did::test_support::{staggered, staggered_clusters};
+use crate::causal::did::test_support::{staggered, staggered_clusters, unbalanced};
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
 
@@ -122,9 +122,9 @@ fn a_cohort_treated_from_the_first_period_is_rejected() {
 
     assert_eq!(
         error,
-        CausalError::TreatedEntitiesWithoutBasePeriod {
+        CausalError::TreatedObservationsWithoutBasePeriod {
             column: "adopt".to_string(),
-            count: 6,
+            count: 36,
             row: 36,
             anticipation: 0,
         }
@@ -144,9 +144,9 @@ fn anticipation_needs_earlier_periods() {
 
     assert_eq!(
         error,
-        CausalError::TreatedEntitiesWithoutBasePeriod {
+        CausalError::TreatedObservationsWithoutBasePeriod {
             column: "adopt".to_string(),
-            count: 6,
+            count: 36,
             row: 36,
             anticipation: 2,
         }
@@ -160,7 +160,7 @@ fn anticipation_needs_earlier_periods() {
     );
     assert!(matches!(
         huge,
-        CausalError::TreatedEntitiesWithoutBasePeriod { count: 12, .. }
+        CausalError::TreatedObservationsWithoutBasePeriod { count: 72, .. }
     ));
 }
 
@@ -225,8 +225,72 @@ fn errors_render_their_catalog_message() {
 
     assert_eq!(
         error.to_string(),
-        "Column 'adopt' (given as treatment_time) in data starts treatment too early for 6 \
-         treated entity(ies), the first at row 36 (0-based): no time period comes before the \
-         treatment and its 2 anticipation period(s)."
+        "Column 'adopt' (given as treatment_time) in data has 36 treated observation(s) that \
+         start treatment too early, the first at row 36 (0-based): no time period comes before \
+         the treatment and its 2 anticipation period(s)."
     );
+}
+
+#[test]
+fn a_repeated_cross_section_does_not_need_clusters_constant_within_a_name() {
+    // 行が抽出の単位なので、どの行がどのクラスターでもよい。
+    let labels: Vec<String> = (0..108).map(|row| (row % 7).to_string()).collect();
+
+    let result = DidEstimator::fit(
+        &staggered().cross_section().unwrap(),
+        ControlGroup::NeverTreated,
+        0,
+        &cluster(Some(GroupCodes::from_labels(&labels))),
+        0.95,
+    )
+    .unwrap();
+
+    assert_eq!(result.n_clusters(), Some(7));
+}
+
+#[test]
+fn cluster_must_be_constant_within_an_entity_of_an_unbalanced_panel() {
+    let (columns, mut labels) = unbalanced();
+    let row = columns.entity.iter().rposition(|e| e == "0004").unwrap();
+    labels[row] = "other".to_string();
+
+    let error = fit_with(
+        &columns,
+        ControlGroup::NeverTreated,
+        0,
+        cluster(Some(GroupCodes::from_labels(&labels))),
+        0.95,
+    );
+
+    assert_eq!(
+        error,
+        CausalError::ColumnVariesWithinEntity {
+            column: "state".to_string(),
+            argument: "cluster",
+            row,
+        }
+    );
+}
+
+#[test]
+fn a_repeated_cross_section_needs_a_control_after_some_treatment() {
+    let columns = Columns::balanced(
+        &[1, 2, 3],
+        &[Some(2), Some(2)],
+        &[vec![1.0, 2.0, 3.0], vec![2.0, 4.0, 7.0]],
+    );
+
+    let error = DidEstimator::fit(
+        &columns.cross_section().unwrap(),
+        ControlGroup::NotYetTreated,
+        0,
+        &CovType::Robust,
+        0.95,
+    )
+    .unwrap_err();
+
+    assert!(matches!(
+        error,
+        CausalError::PostTreatmentEffectsNotEstimable { .. }
+    ));
 }

@@ -1,7 +1,8 @@
 //! 基本の挙動とgetter。
 
 use super::*;
-use crate::causal::did::test_support::{staggered, staggered_clusters};
+use crate::causal::did::input::DidInput;
+use crate::causal::did::test_support::{staggered, staggered_clusters, unbalanced};
 use crate::shared::group_codes::GroupCodes;
 
 #[test]
@@ -20,7 +21,7 @@ fn cells_are_ordered_by_cohort_then_time_and_describe_the_data() {
     assert_eq!(cells, expected);
     assert_eq!(result.periods(), &[1, 2, 3, 4, 5, 6]);
     assert_eq!(result.n_obs(), 108);
-    assert_eq!(result.n_entities(), 18);
+    assert_eq!(result.n_entities(), Some(18));
     assert_eq!(result.n_clusters(), None);
     assert_eq!(result.confidence_level(), 0.95);
     assert_eq!(result.dep_var_name(), "y");
@@ -134,6 +135,113 @@ fn a_cluster_variance_that_is_zero_up_to_rounding_gives_no_inference() {
     }
 }
 
+/// 処置群と対照がそれぞれ1つのクラスターで、各群・各期に`m`件の定数の観測がある
+/// 反復クロスセクション。
+fn constant_cells(m: usize, scale: f64) -> (Columns, GroupCodes) {
+    let mut columns = Columns::balanced(&[], &[], &[]);
+    let mut labels = Vec::new();
+    let cells = [
+        (true, 1, 0.1),
+        (true, 2, 1.3),
+        (false, 1, 0.1),
+        (false, 2, 0.7),
+    ];
+    for (treated, time, y) in cells {
+        for _ in 0..m {
+            columns.y.push(scale * y);
+            columns.treated.push(if treated { 1.0 } else { 0.0 });
+            columns.treatment_time.push(treated.then_some(2));
+            columns.entity.push(String::new());
+            columns.time.push(time);
+            labels.push(treated.to_string());
+        }
+    }
+    (columns, GroupCodes::from_labels(&labels))
+}
+
+fn post_treatment_cell(columns: &Columns, cov_type: CovType) -> GroupTimeEffect {
+    DidEstimator::fit(
+        &columns.cross_section().unwrap(),
+        ControlGroup::NeverTreated,
+        0,
+        &cov_type,
+        0.95,
+    )
+    .unwrap()
+    .group_time_effects()[1]
+}
+
+fn by_group(groups: GroupCodes) -> CovType {
+    CovType::Cluster {
+        groups: Some(groups),
+        column: "state".to_string(),
+    }
+}
+
+#[test]
+fn large_constant_cells_give_no_inference() {
+    for (m, scale) in [(10_000, 1.0), (100_000, 1.0), (10_000, 1e9)] {
+        let (columns, clusters) = constant_cells(m, scale);
+
+        let cell = post_treatment_cell(&columns, by_group(clusters));
+
+        assert!((cell.effect.unwrap() - 0.6 * scale).abs() < 1e-9 * scale);
+        assert_eq!(cell.inference, None, "m {m}, scale {scale}");
+    }
+}
+
+#[test]
+fn a_cluster_per_group_with_varying_values_gives_no_inference_in_large_cells() {
+    let (mut columns, clusters) = constant_cells(50_000, 1.0);
+    for (row, y) in columns.y.iter_mut().enumerate() {
+        *y += (row * 7919 % 1000) as f64 / 1000.0;
+    }
+
+    let cell = post_treatment_cell(&columns, by_group(clusters));
+
+    assert_eq!(cell.inference, None);
+}
+
+#[test]
+fn a_tiny_relative_variation_in_large_cells_is_still_tested() {
+    // UNIX秒の大きさの値に、1秒程度のばらつき。
+    let (mut columns, _) = constant_cells(50_000, 1.0);
+    for (row, y) in columns.y.iter_mut().enumerate() {
+        *y = 1.7e9 + (row * 7919 % 1000) as f64 / 1000.0;
+    }
+
+    let cell = post_treatment_cell(&columns, CovType::Robust);
+
+    assert!(cell.inference.is_some());
+}
+
+#[test]
+fn a_cohort_without_base_period_rows_in_a_cross_section_has_no_effects() {
+    let mut columns = staggered();
+    // 時点3の群（個体6-11）の基準期（時点2）の行を除く。
+    for unit in (6..12).rev() {
+        columns.remove(unit * 6 + 1);
+    }
+
+    let result = DidEstimator::fit(
+        &columns.cross_section().unwrap(),
+        ControlGroup::NeverTreated,
+        0,
+        &CovType::Robust,
+        0.95,
+    )
+    .unwrap();
+
+    let cells = &result.group_time_effects()[..6];
+    assert_eq!((cells[1].effect, cells[1].n_treated), (Some(0.0), 0));
+    assert!(
+        cells
+            .iter()
+            .filter(|c| c.time != 1)
+            .all(|c| c.effect.is_none() && c.n_treated == 6)
+    );
+}
+
 #[test]
 fn identical_changes_within_each_group_give_no_inference() {
     // 0.1の平均は丸めで0.1と一致せず、偏差が`1e-17`程度残る。
@@ -211,6 +319,40 @@ fn cluster_std_errors_report_the_number_of_clusters() {
 }
 
 #[test]
+fn a_repeated_cross_section_has_no_entities() {
+    let result = DidEstimator::fit(
+        &staggered().cross_section().unwrap(),
+        ControlGroup::NeverTreated,
+        0,
+        &CovType::Robust,
+        0.95,
+    )
+    .unwrap();
+
+    assert_eq!(result.n_entities(), None);
+    assert_eq!(result.n_obs(), 108);
+    let reference = result.group_time_effects()[1];
+    assert_eq!(reference.effect, Some(0.0));
+    assert_eq!((reference.n_treated, reference.n_control), (6, 6));
+}
+
+#[test]
+fn a_panel_with_a_time_value_per_row_has_no_comparable_observations() {
+    let mut columns = staggered();
+    columns.time = (0..108).collect();
+    for (g, &d) in columns.treatment_time.iter_mut().zip(&columns.treated) {
+        *g = (d == 1.0).then_some(100);
+    }
+
+    let error = fit_default(&columns).unwrap_err();
+
+    assert!(matches!(
+        error,
+        CausalError::PostTreatmentEffectsNotEstimable { .. }
+    ));
+}
+
+#[test]
 fn the_row_order_does_not_change_the_cluster_results() {
     let sorted = staggered();
     let clusters: Vec<String> = sorted.entity.iter().map(|e| e[2..].to_string()).collect();
@@ -228,17 +370,48 @@ fn the_row_order_does_not_change_the_cluster_results() {
         .unwrap()
     };
     let mut reversed = sorted.clone();
-    reversed.y.reverse();
-    reversed.treated.reverse();
-    reversed.treatment_time.reverse();
-    reversed.entity.reverse();
-    reversed.time.reverse();
+    reversed.reverse();
     let reversed_clusters: Vec<String> = clusters.iter().rev().cloned().collect();
 
     let a = fit(&sorted, &clusters);
     let b = fit(&reversed, &reversed_clusters);
 
     assert_eq!(a.group_time_effects(), b.group_time_effects());
+}
+
+#[test]
+fn the_row_order_does_not_change_unbalanced_and_cross_section_results() {
+    let (sorted, clusters) = unbalanced();
+    let mut reversed = sorted.clone();
+    reversed.reverse();
+    let reversed_clusters: Vec<String> = clusters.iter().rev().cloned().collect();
+    let fit = |input: DidInput, labels: &[String]| {
+        DidEstimator::fit(
+            &input,
+            ControlGroup::NotYetTreated,
+            0,
+            &by_group(GroupCodes::from_labels(labels)),
+            0.95,
+        )
+        .unwrap()
+    };
+
+    for (a, b) in [
+        (sorted.input(), reversed.input()),
+        (sorted.cross_section(), reversed.cross_section()),
+    ] {
+        let a = fit(a.unwrap(), &clusters);
+        let b = fit(b.unwrap(), &reversed_clusters);
+
+        // 行の順が変わると加算の順が変わるので、丸め誤差の範囲で比べる。
+        for (x, y) in a.group_time_effects().iter().zip(b.group_time_effects()) {
+            assert_eq!((x.n_treated, x.n_control), (y.n_treated, y.n_control));
+            assert!((x.effect.unwrap() - y.effect.unwrap()).abs() < 1e-12);
+            if let (Some(i), Some(j)) = (x.inference, y.inference) {
+                assert!((i.std_error - j.std_error).abs() < 1e-12);
+            }
+        }
+    }
 }
 
 #[test]

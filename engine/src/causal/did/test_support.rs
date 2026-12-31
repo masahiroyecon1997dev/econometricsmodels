@@ -40,6 +40,35 @@ impl Columns {
         columns
     }
 
+    /// 行の順を逆にする。
+    pub(super) fn reverse(&mut self) {
+        self.y.reverse();
+        self.treated.reverse();
+        self.treatment_time.reverse();
+        self.entity.reverse();
+        self.time.reverse();
+    }
+
+    /// `row`行目を取り除く。
+    pub(super) fn remove(&mut self, row: usize) {
+        self.y.remove(row);
+        self.treated.remove(row);
+        self.treatment_time.remove(row);
+        self.entity.remove(row);
+        self.time.remove(row);
+    }
+
+    /// 個体の列を使わず、行を抽出の単位にした入力。
+    pub(super) fn cross_section(&self) -> Result<DidInput, crate::causal::common::CausalError> {
+        DidInput::repeated_cross_section(
+            &self.y,
+            &self.treated,
+            &self.treatment_time,
+            &self.time,
+            names(),
+        )
+    }
+
     pub(super) fn input(&self) -> Result<DidInput, crate::causal::common::CausalError> {
         DidInput::new(
             &self.y,
@@ -57,7 +86,6 @@ pub(super) fn names() -> DidColumnNames {
         y: "y".to_string(),
         treated: "treated".to_string(),
         treatment_time: "adopt".to_string(),
-        entity: "id".to_string(),
         time: "year".to_string(),
     }
 }
@@ -95,4 +123,21 @@ pub(super) fn staggered_clusters() -> GroupCodes {
         .flat_map(|i| std::iter::repeat_n(format!("{}", i % 7), 6))
         .collect();
     GroupCodes::from_labels(&labels)
+}
+
+/// [`staggered`]から`(個体 * 5 + 時点 * 3) % 11 == 0`の行を除いた不均衡なデータと、その行ごとの
+/// クラスター（[`staggered_clusters`]と同じ割り当て）。
+pub(super) fn unbalanced() -> (Columns, Vec<String>) {
+    let mut columns = staggered();
+    let mut clusters: Vec<String> = (0..18)
+        .flat_map(|i| std::iter::repeat_n(format!("{}", i % 7), 6))
+        .collect();
+    for row in (0..108).rev() {
+        let (unit, time) = (row / 6, row % 6 + 1);
+        if (unit * 5 + time * 3) % 11 == 0 {
+            columns.remove(row);
+            clusters.remove(row);
+        }
+    }
+    (columns, clusters)
 }

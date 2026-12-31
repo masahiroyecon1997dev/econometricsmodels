@@ -1,6 +1,6 @@
-//! 差分の差分法（Callaway–Sant'Anna）。処置の開始時点が同じ個体の群`g`と時点`t`ごとに、
-//! 基準期との2×2比較で処置効果ATT(g,t)を推定する。処置時点が共通でも個体ごとに違っても
-//! 同じ入力と出力で扱う。
+//! 差分の差分法（Callaway–Sant'Anna）。処置の開始時点が同じ群`g`と時点`t`ごとに、
+//! 基準期との2×2比較で処置効果ATT(g,t)を推定する。処置時点が共通でも群ごとに違っても
+//! 同じ入力と出力で扱う。データはパネル（不均衡を含む）か反復クロスセクション。
 //!
 //! 入力型と検査は`input`、(g,t)ごとの比較と影響関数は`att_gt`、標準誤差は`cov`、
 //! `fit`の本体は`fit`。
@@ -25,7 +25,7 @@ pub struct DidEstimator {
     group_time_effects: Vec<GroupTimeEffect>,
     periods: Vec<i64>,
     n_obs: usize,
-    n_entities: usize,
+    n_entities: Option<usize>,
     n_clusters: Option<usize>,
     confidence_level: f64,
     dep_var_name: String,
@@ -33,7 +33,7 @@ pub struct DidEstimator {
 
 impl DidEstimator {
     /// ATT(g,t)。群（処置の開始時点）の順、群の中では時点の順。基準期の行は`effect`が0で
-    /// 推論の値がない。基準期以外で対照がない(g,t)は`effect`も推論の値もない。
+    /// 推論の値がない。基準期以外で比較ができない(g,t)は`effect`も推論の値もない。
     pub fn group_time_effects(&self) -> &[GroupTimeEffect] {
         &self.group_time_effects
     }
@@ -48,8 +48,8 @@ impl DidEstimator {
         self.n_obs
     }
 
-    /// 個体数。
-    pub fn n_entities(&self) -> usize {
+    /// 個体数。反復クロスセクションは`None`。
+    pub fn n_entities(&self) -> Option<usize> {
         self.n_entities
     }
 
@@ -75,8 +75,8 @@ impl DidEstimator {
     /// # Errors
     /// - `confidence_level`が`(0, 1)`の範囲外
     /// - `CovType::Cluster`で、クラスターが無い・長さが行数と違う・2未満・個体内で変わる
-    /// - 基準期のない処置群の個体がある
-    /// - `ControlGroup::NeverTreated`で、処置されない個体が無い
+    /// - 基準期のない処置群の観測がある
+    /// - `ControlGroup::NeverTreated`で、処置されない観測が無い
     /// - 処置後の(g,t)が1つも推定できない
     pub fn fit(
         input: &DidInput,

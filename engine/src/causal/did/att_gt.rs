@@ -1,9 +1,13 @@
-//! 群`g`と時点`t`ごとの2×2比較と、その影響関数。
+//! 群`g`と時点`t`ごとの比較と、その影響関数。
 //!
-//! 影響関数は`個体数×(g,t)の数`の行列としては持たず、比較の要約（平均と人数）から
+//! どちらのデータの形でも、ATT(g,t)は「符号つきの群の平均の和」になる。パネルは、群`g`と対照の
+//! 2群の、個体ごとの変化（時点`t` − 基準期）の平均の差。反復クロスセクションは、群`g`と対照の
+//! それぞれを時点`t`と基準期に分けた4群の、値の平均の差の差。
+//!
+//! 影響関数は`単位数×(g,t)の数`の行列としては持たず、比較の要約（平均と件数）から
 //! 必要なときに組み立てる（群と時点が多いと、密な行列は数GBになる）。
 
-use super::input::DidInput;
+use super::input::{DidInput, Sample};
 use super::options::ControlGroup;
 use crate::shared::inference::InferenceStat;
 
@@ -19,14 +23,25 @@ pub struct CellInference {
 pub struct GroupTimeEffect {
     pub cohort: usize,
     pub time: usize,
+    /// 比較に使った処置群の件数。パネルは時点`time`と基準期の両方で観測された個体数、
+    /// 反復クロスセクションは時点`time`の観測数。
     pub n_treated: usize,
-    /// 対照の個体数。0なら推定できず、`effect`は`None`。
+    /// 対照の件数（数え方は`n_treated`と同じ）。
     pub n_control: usize,
-    /// 基準期の行は0。
+    /// 基準期の行は0。比較に要る群のどれかが空なら`None`（反復クロスセクションでは、
+    /// 基準期の観測が無い場合を含む）。
     pub effect: Option<f64>,
     /// 基準期の行、推定できない行、標準誤差が丸め誤差の範囲で0の行は`None`。
     pub inference: Option<CellInference>,
 }
+
+/// 比較の群。反復クロスセクションの基準期の観測だけが`*_BASE`に入る。
+const TREATED: usize = 0;
+const TREATED_BASE: usize = 1;
+const CONTROL: usize = 2;
+const CONTROL_BASE: usize = 3;
+/// ATT(g,t)を作るときの、群の平均の符号。
+const SIGNS: [f64; 4] = [1.0, -1.0, -1.0, 1.0];
 
 /// ある(g,t)の比較の要約。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,11 +51,12 @@ pub(super) struct Comparison {
     pub(super) base: usize,
     pub(super) control_group: ControlGroup,
     pub(super) anticipation: usize,
-    pub(super) n_treated: usize,
-    pub(super) n_control: usize,
-    /// 群`g`と対照の、基準期からの変化の平均。
-    mean_treated: f64,
-    mean_control: f64,
+    /// このデータの形の比較に要る群。
+    required: &'static [usize],
+    counts: [usize; 4],
+    means: [f64; 4],
+    /// 群ごとの、比較に使った値の大きさの二乗平均平方根（丸め誤差の尺度）。
+    magnitudes: [f64; 4],
 }
 
 /// 個体が、ある比較で属する側。
@@ -49,6 +65,15 @@ enum Arm {
     Treated,
     Control,
     Unused,
+}
+
+/// 単位が比較に加える観測。
+struct Observation {
+    part: usize,
+    /// パネルは変化、反復クロスセクションは値。
+    value: f64,
+    /// `value`を作るのに使った値の大きさ（丸め誤差の尺度）。
+    magnitude: f64,
 }
 
 impl Comparison {
@@ -61,34 +86,44 @@ impl Comparison {
         control_group: ControlGroup,
         anticipation: usize,
     ) -> Self {
+        let required: &'static [usize] = match input.sample {
+            Sample::Panel { .. } => &[TREATED, CONTROL],
+            Sample::CrossSection { .. } => &[TREATED, TREATED_BASE, CONTROL, CONTROL_BASE],
+        };
         let mut comparison = Self {
             cohort,
             time,
             base: cohort - 1 - anticipation,
             control_group,
             anticipation,
-            n_treated: 0,
-            n_control: 0,
-            mean_treated: 0.0,
-            mean_control: 0.0,
+            required,
+            counts: [0; 4],
+            means: [0.0; 4],
+            magnitudes: [0.0; 4],
         };
-        let (mut sum_treated, mut sum_control) = (0.0, 0.0);
-        for unit in 0..input.n_units() {
-            match comparison.arm(input.cohorts[unit]) {
-                Arm::Treated => {
-                    comparison.n_treated += 1;
-                    sum_treated += comparison.change(input, unit);
-                }
-                Arm::Control => {
-                    comparison.n_control += 1;
-                    sum_control += comparison.change(input, unit);
-                }
-                Arm::Unused => {}
-            }
+        let mut counts = [0_usize; 4];
+        let mut sums = [0.0; 4];
+        let mut squares = [0.0; 4];
+        comparison.for_each_observation(input, |_, o| {
+            counts[o.part] += 1;
+            sums[o.part] += o.value;
+            squares[o.part] += o.magnitude * o.magnitude;
+        });
+        // 空の群の平均は0のままだが、その群が要る比較は`effect`が`None`を返す。
+        let per_part =
+            |total: [f64; 4]| std::array::from_fn(|part| total[part] / counts[part].max(1) as f64);
+        comparison.counts = counts;
+        comparison.means = per_part(sums);
+        comparison.magnitudes = per_part(squares).map(f64::sqrt);
+        // 単純な加算の平均は、誤差が件数とともに増える。偏差の和で補正すると、群内の値が
+        // 同じなら平均がその値に一致し、数学的に0の標準誤差が件数によらず小さくなる。
+        let means = comparison.means;
+        let mut residuals = [0.0; 4];
+        comparison.for_each_observation(input, |_, o| residuals[o.part] += o.value - means[o.part]);
+        let corrections: [f64; 4] = per_part(residuals);
+        for (mean, correction) in comparison.means.iter_mut().zip(corrections) {
+            *mean += correction;
         }
-        // 対照が無いときの`mean_control`はNaNになるが、`effect`が`None`を返すので使わない。
-        comparison.mean_treated = sum_treated / comparison.n_treated as f64;
-        comparison.mean_control = sum_control / comparison.n_control as f64;
         comparison
     }
 
@@ -97,50 +132,120 @@ impl Comparison {
         self.time == self.base
     }
 
-    /// ATT(g,t)。対照が無ければ`None`。
-    pub(super) fn effect(&self) -> Option<f64> {
-        (self.n_control > 0).then_some(self.mean_treated - self.mean_control)
+    /// 比較に使った処置群の件数（時点`time`の側）。
+    pub(super) fn n_treated(&self) -> usize {
+        self.counts[TREATED]
     }
 
-    /// 個体ごとの影響関数を`out`（長さは個体数）に書く。`ATT̂ - ATT ≈ Σψ_i / n`となる
-    /// 尺度（`n`は全個体数）。対照がある比較でだけ呼ぶこと。
+    /// 対照の件数（時点`time`の側）。
+    pub(super) fn n_control(&self) -> usize {
+        self.counts[CONTROL]
+    }
+
+    /// ATT(g,t)。比較に要る群のどれかが空なら`None`。
+    pub(super) fn effect(&self) -> Option<f64> {
+        self.required
+            .iter()
+            .all(|&part| self.counts[part] > 0)
+            .then(|| {
+                self.required
+                    .iter()
+                    .map(|&part| SIGNS[part] * self.means[part])
+                    .sum()
+            })
+    }
+
+    /// 単位ごとの影響関数を`out`（長さは単位数）に書く。`ATT̂ - ATT ≈ Σψ_i / n`となる
+    /// 尺度（`n`は全単位数）。`effect`が`Some`の、基準期でない比較でだけ呼ぶこと。
     pub(super) fn influence(&self, input: &DidInput, out: &mut [f64]) {
-        debug_assert!(self.n_control > 0);
+        debug_assert!(self.effect().is_some() && !self.is_reference());
         let n = input.n_units() as f64;
-        let weight_treated = n / self.n_treated as f64;
-        let weight_control = n / self.n_control as f64;
-        for (unit, psi) in out.iter_mut().enumerate() {
-            *psi = match self.arm(input.cohorts[unit]) {
-                Arm::Treated => weight_treated * (self.change(input, unit) - self.mean_treated),
-                Arm::Control => -weight_control * (self.change(input, unit) - self.mean_control),
-                Arm::Unused => 0.0,
-            };
-        }
+        out.fill(0.0);
+        self.for_each_observation(input, |unit, o| {
+            out[unit] =
+                SIGNS[o.part] * (n / self.counts[o.part] as f64) * (o.value - self.means[o.part]);
+        });
     }
 
     /// 標準誤差`std_error`が、丸め誤差の範囲で0か。
     ///
     /// 群内の変化がすべて同じ値のときや、群や対照がそれぞれ1つのクラスターに収まるとき、
     /// 標準誤差は数学的には0だが、浮動小数点では`1e-16`程度の値になりうる。そのまま検定すると
-    /// 巨大な統計量になる。比較する2期の値の大きさに影響関数の重みを掛けた尺度に対して、
-    /// `個体数 × 機械イプシロン`倍以下を0とする（`y`の単位を変えても判定は変わらない）。
-    pub(super) fn is_zero_up_to_rounding(&self, input: &DidInput, std_error: f64) -> bool {
-        let n = input.n_units() as f64;
-        let sum_of_squares: f64 = (0..input.n_units())
-            .map(|unit| {
-                let count = match self.arm(input.cohorts[unit]) {
-                    Arm::Treated => self.n_treated,
-                    Arm::Control => self.n_control,
-                    Arm::Unused => return 0.0,
+    /// 巨大な統計量になる。比較する値の大きさの`64 × 機械イプシロン`倍以下を0とする。
+    /// 丸め誤差は値の大きさで決まり件数に依存しない（`new`の平均の補正）ので、判定は`y`の
+    /// 単位、件数、比較に使わない行に依らない。
+    pub(super) fn is_zero_up_to_rounding(&self, std_error: f64) -> bool {
+        let scale: f64 = self.required.iter().map(|&p| self.magnitudes[p]).sum();
+        std_error <= 64.0 * f64::EPSILON * scale
+    }
+
+    /// この比較に観測を加える単位ごとに`f`を呼ぶ。反復クロスセクションは、時点と基準期の行
+    /// だけを走査する。
+    fn for_each_observation(&self, input: &DidInput, mut f: impl FnMut(usize, Observation)) {
+        let mut visit = |unit: usize| {
+            if let Some(observation) = self.observation(input, unit) {
+                f(unit, observation);
+            }
+        };
+        match &input.sample {
+            Sample::Panel { .. } => (0..input.n_units()).for_each(&mut visit),
+            Sample::CrossSection { rows, offsets, .. } => {
+                let base = (!self.is_reference()).then_some(self.base);
+                for t in std::iter::once(self.time).chain(base) {
+                    rows[offsets[t]..offsets[t + 1]]
+                        .iter()
+                        .copied()
+                        .for_each(&mut visit);
+                }
+            }
+        }
+    }
+
+    fn observation(&self, input: &DidInput, unit: usize) -> Option<Observation> {
+        let first_part = match self.arm(input.cohorts[unit]) {
+            Arm::Treated => TREATED,
+            Arm::Control => CONTROL,
+            Arm::Unused => return None,
+        };
+        match &input.sample {
+            Sample::Panel {
+                offsets,
+                times,
+                outcomes,
+                ..
+            } => {
+                let observed = offsets[unit]..offsets[unit + 1];
+                let value_at = |time: usize| {
+                    times[observed.clone()]
+                        .binary_search(&time)
+                        .ok()
+                        .map(|i| outcomes[observed.start + i])
                 };
-                let row = unit * input.n_periods();
-                let magnitude =
-                    input.outcomes[row + self.time].abs() + input.outcomes[row + self.base].abs();
-                (n / count as f64 * magnitude).powi(2)
-            })
-            .sum();
-        let scale = sum_of_squares.sqrt() / n;
-        std_error <= n * f64::EPSILON * scale
+                let (now, base) = (value_at(self.time)?, value_at(self.base)?);
+                Some(Observation {
+                    part: first_part,
+                    value: now - base,
+                    magnitude: now.abs() + base.abs(),
+                })
+            }
+            Sample::CrossSection {
+                times, outcomes, ..
+            } => {
+                // 基準期の行（`time == base`）では、観測は時点の側に入る。
+                let part = if times[unit] == self.time {
+                    first_part
+                } else if times[unit] == self.base {
+                    first_part + 1
+                } else {
+                    return None;
+                };
+                Some(Observation {
+                    part,
+                    value: outcomes[unit],
+                    magnitude: outcomes[unit].abs(),
+                })
+            }
+        }
     }
 
     fn arm(&self, cohort: Option<usize>) -> Arm {
@@ -160,12 +265,6 @@ impl Comparison {
             },
         }
     }
-
-    /// 基準期から時点`time`への変化。
-    fn change(&self, input: &DidInput, unit: usize) -> f64 {
-        let row = unit * input.n_periods();
-        input.outcomes[row + self.time] - input.outcomes[row + self.base]
-    }
 }
 
 #[cfg(test)]
@@ -174,7 +273,7 @@ mod tests {
     use crate::causal::did::test_support::Columns;
 
     /// 個体0は処置なし、1は時点3、2は時点4、3は時点3から処置。
-    fn input() -> DidInput {
+    fn columns() -> Columns {
         Columns::balanced(
             &[1, 2, 3, 4],
             &[None, Some(3), Some(4), Some(3)],
@@ -185,8 +284,10 @@ mod tests {
                 vec![2.0, 5.0, 16.0, 20.0],
             ],
         )
-        .input()
-        .unwrap()
+    }
+
+    fn input() -> DidInput {
+        columns().input().unwrap()
     }
 
     #[test]
@@ -194,7 +295,7 @@ mod tests {
         // 群は時点3（添字2）、基準期は添字1。変化は個体1が9、個体3が11、対照の個体0が2。
         let c = Comparison::new(&input(), 2, 2, ControlGroup::NeverTreated, 0);
 
-        assert_eq!((c.base, c.n_treated, c.n_control), (1, 2, 1));
+        assert_eq!((c.base, c.n_treated(), c.n_control()), (1, 2, 1));
         assert_eq!(c.effect(), Some(10.0 - 2.0));
     }
 
@@ -203,14 +304,14 @@ mod tests {
         let data = input();
         // t=添字2: 時点4から処置の個体2はまだ未処置なので対照に入る。
         let early = Comparison::new(&data, 2, 2, ControlGroup::NotYetTreated, 0);
-        assert_eq!(early.n_control, 2);
+        assert_eq!(early.n_control(), 2);
         assert_eq!(early.effect(), Some(10.0 - (2.0 + 5.0) / 2.0));
         // t=添字3: 個体2は処置が始まっているので除く。
         let late = Comparison::new(&data, 2, 3, ControlGroup::NotYetTreated, 0);
-        assert_eq!(late.n_control, 1);
+        assert_eq!(late.n_control(), 1);
         // 予期が1期あると、個体2は添字2でも対照にならない。
         let anticipated = Comparison::new(&data, 2, 2, ControlGroup::NotYetTreated, 1);
-        assert_eq!((anticipated.base, anticipated.n_control), (0, 1));
+        assert_eq!((anticipated.base, anticipated.n_control()), (0, 1));
     }
 
     #[test]
@@ -218,7 +319,7 @@ mod tests {
         // 群は時点4（添字3）、基準期は添字2。時点3から処置の群は基準期で処置済み。
         let c = Comparison::new(&input(), 3, 0, ControlGroup::NotYetTreated, 0);
 
-        assert_eq!(c.n_control, 1);
+        assert_eq!(c.n_control(), 1);
     }
 
     #[test]
@@ -227,7 +328,7 @@ mod tests {
         data.cohorts = vec![Some(3), Some(2), Some(3), Some(2)];
         let c = Comparison::new(&data, 2, 3, ControlGroup::NotYetTreated, 0);
 
-        assert_eq!(c.n_control, 0);
+        assert_eq!(c.n_control(), 0);
         assert_eq!(c.effect(), None);
     }
 
@@ -241,5 +342,68 @@ mod tests {
 
         // n=4、処置2個体（変化9・11、平均10）、対照2個体（変化2・5、平均3.5）。
         assert_eq!(psi, vec![3.0, -2.0, -3.0, 2.0]);
+    }
+
+    #[test]
+    fn an_unbalanced_panel_uses_the_entities_observed_in_both_periods() {
+        let mut data = columns();
+        // 個体1の基準期（添字1）の行を除くと、群の変化は個体3の11だけになる。
+        data.remove(5);
+        let input = data.input().unwrap();
+
+        let c = Comparison::new(&input, 2, 2, ControlGroup::NeverTreated, 0);
+        let mut psi = vec![f64::NAN; 4];
+        c.influence(&input, &mut psi);
+
+        assert_eq!((c.n_treated(), c.n_control()), (1, 1));
+        assert_eq!(c.effect(), Some(11.0 - 2.0));
+        assert_eq!(psi, vec![0.0; 4]);
+    }
+
+    #[test]
+    fn a_cohort_without_entities_observed_in_both_periods_has_no_effect() {
+        let mut data = columns();
+        // 個体1と3の基準期（添字1）の行を除く。
+        data.remove(13);
+        data.remove(5);
+        let c = Comparison::new(&data.input().unwrap(), 2, 2, ControlGroup::NeverTreated, 0);
+
+        assert_eq!((c.n_treated(), c.n_control()), (0, 1));
+        assert_eq!(c.effect(), None);
+    }
+
+    #[test]
+    fn a_cross_section_takes_the_difference_in_differences_of_the_cell_means() {
+        let mut data = columns();
+        // 群の基準期の観測を1つ減らすと、基準期の平均は個体3の行の5になる。
+        data.remove(5);
+        let input = data.cross_section().unwrap();
+
+        let c = Comparison::new(&input, 2, 2, ControlGroup::NeverTreated, 0);
+
+        assert_eq!((c.n_treated(), c.n_control()), (2, 1));
+        assert_eq!(c.effect(), Some(((10.0 + 16.0) / 2.0 - 5.0) - (4.0 - 2.0)));
+        let mut psi = vec![f64::NAN; input.n_units()];
+        c.influence(&input, &mut psi);
+        // n=15。時点の行は平均13からの偏差にn/2、基準期の行は1件ずつで偏差0。
+        let nonzero: Vec<f64> = psi.into_iter().filter(|&p| p != 0.0).collect();
+        assert_eq!(nonzero, vec![-22.5, 22.5]);
+    }
+
+    #[test]
+    fn a_cross_section_without_base_period_observations_has_no_effect() {
+        let mut data = columns();
+        data.remove(13);
+        data.remove(5);
+        let c = Comparison::new(
+            &data.cross_section().unwrap(),
+            2,
+            2,
+            ControlGroup::NeverTreated,
+            0,
+        );
+
+        assert_eq!((c.n_treated(), c.n_control()), (2, 1));
+        assert_eq!(c.effect(), None);
     }
 }

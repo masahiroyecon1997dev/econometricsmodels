@@ -132,7 +132,7 @@ pub enum ErrorCode {
     ColumnVariesWithinEntity,
     TreatmentTimeAfterLastPeriod,
     TimeDuplicatedWithinEntity,
-    TreatedEntitiesWithoutBasePeriod,
+    TreatedObservationsWithoutBasePeriod,
     NeverTreatedGroupEmpty,
     PostTreatmentEffectsNotEstimable,
 }
@@ -258,7 +258,7 @@ impl ErrorCode {
         Self::ColumnVariesWithinEntity,
         Self::TreatmentTimeAfterLastPeriod,
         Self::TimeDuplicatedWithinEntity,
-        Self::TreatedEntitiesWithoutBasePeriod,
+        Self::TreatedObservationsWithoutBasePeriod,
         Self::NeverTreatedGroupEmpty,
         Self::PostTreatmentEffectsNotEstimable,
     ];
@@ -393,7 +393,9 @@ impl ErrorCode {
             Self::ColumnVariesWithinEntity => "COLUMN_VARIES_WITHIN_ENTITY",
             Self::TreatmentTimeAfterLastPeriod => "TREATMENT_TIME_AFTER_LAST_PERIOD",
             Self::TimeDuplicatedWithinEntity => "TIME_DUPLICATED_WITHIN_ENTITY",
-            Self::TreatedEntitiesWithoutBasePeriod => "TREATED_ENTITIES_WITHOUT_BASE_PERIOD",
+            Self::TreatedObservationsWithoutBasePeriod => {
+                "TREATED_OBSERVATIONS_WITHOUT_BASE_PERIOD"
+            }
             Self::NeverTreatedGroupEmpty => "NEVER_TREATED_GROUP_EMPTY",
             Self::PostTreatmentEffectsNotEstimable => "POST_TREATMENT_EFFECTS_NOT_ESTIMABLE",
         }
@@ -3407,8 +3409,8 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"Column '{column}' (given as {argument}) in {data_argument} marks no entity as treated, so there is no treatment effect to estimate."#,
-        hint: Some(r#"Use data that contain treated entities."#),
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} marks no observation as treated, so there is no treatment effect to estimate."#,
+        hint: Some(r#"Use data that contain treated observations."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -3477,7 +3479,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         ],
         message: r#"Column '{column}' (given as {argument}) in {data_argument} has {count} value(s) after the last time period in the data, the first at row {row} (0-based)."#,
         hint: Some(
-            r#"Set column '{selected}' to 0 and leave column '{column}' missing for entities not treated within the data."#,
+            r#"Set column '{selected}' to 0 and leave column '{column}' missing for observations not treated within the data."#,
         ),
         stage_allowed: false,
     },
@@ -3511,7 +3513,7 @@ pub static CATALOG: &[ErrorSpec] = &[
         stage_allowed: false,
     },
     ErrorSpec {
-        code: ErrorCode::TreatedEntitiesWithoutBasePeriod,
+        code: ErrorCode::TreatedObservationsWithoutBasePeriod,
         class: ErrorClass::Validation,
         params: &[
             ParamSpec {
@@ -3545,8 +3547,8 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"Column '{column}' (given as {argument}) in {data_argument} starts treatment too early for {count} treated entity(ies), the first at row {row} (0-based): no time period comes before the treatment and its {anticipation} anticipation period(s)."#,
-        hint: Some(r#"Remove the rows of those entities."#),
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {count} treated observation(s) that start treatment too early, the first at row {row} (0-based): no time period comes before the treatment and its {anticipation} anticipation period(s)."#,
+        hint: Some(r#"Remove those rows."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -3569,8 +3571,8 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"Column '{column}' (given as {argument}) in {data_argument} marks every entity as treated, so there are no never treated entities to use as controls with control_group="never_treated"."#,
-        hint: Some(r#"Add entities that are never treated to the data."#),
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} marks every observation as treated, so there are no never treated observations to use as controls with control_group="never_treated"."#,
+        hint: Some(r#"Add observations that are never treated to the data."#),
         stage_allowed: false,
     },
     ErrorSpec {
@@ -3593,8 +3595,10 @@ pub static CATALOG: &[ErrorSpec] = &[
                 in_text: true,
             },
         ],
-        message: r#"No group in column '{column}' (given as {argument}) in {data_argument} has a time period after the start of treatment with control entities, so no treatment effect can be estimated."#,
-        hint: Some(r#"Add entities that are treated later or never treated."#),
+        message: r#"No group in column '{column}' (given as {argument}) in {data_argument} has a time period after the start of treatment in which it can be compared with controls, so no treatment effect can be estimated."#,
+        hint: Some(
+            r#"Use data in which a treated group and controls are both observed before and after the treatment starts."#,
+        ),
         stage_allowed: false,
     },
 ];

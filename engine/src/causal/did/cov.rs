@@ -3,11 +3,11 @@
 use crate::shared::covariance::cluster_meat;
 use crate::shared::group_codes::GroupCodes;
 
-/// 個体ごとの影響関数`psi`（`ATT̂ - ATT ≈ Σψ_i / n`）から標準誤差を求める。
-/// 個体を独立とみなすと`sqrt(Σψ_i²) / n`、クラスターを独立とみなすと
+/// 抽出の単位ごとの影響関数`psi`（`ATT̂ - ATT ≈ Σψ_i / n`）から標準誤差を求める。
+/// 単位を独立とみなすと`sqrt(Σψ_i²) / n`、クラスターを独立とみなすと
 /// `sqrt(Σ_c (Σ_{i∈c} ψ_i)²) / n`。小標本の補正はしない。
 ///
-/// `clusters`は個体ごとのコード（長さは個体数）。
+/// `clusters`は単位ごとのコード（長さは単位数）。
 pub(super) fn std_error(psi: &[f64], clusters: Option<&GroupCodes>) -> f64 {
     let sum_of_squares = match clusters {
         None => psi.iter().map(|p| p * p).sum::<f64>(),

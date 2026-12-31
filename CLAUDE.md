@@ -65,15 +65,20 @@ docs/            # MkDocs。usage/ api/ methods/ guide/ は公開（英語）、
 
 ## 5. Git運用
 
-個人開発のため、リリース単位のブランチに作業を直接コミットする運用とする。
+Issue・作業内容ごとにブランチを切ってworktreeで作業し、`dev`へのPRでマージする。
 
 - **コミットメッセージ**: Conventional Commits（`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `ci:` 等）
-- **ブランチ**: `main`（PyPIに公開済みの状態。タグ付けの対象）、`dev`（mainへマージする前の検証用。Dependabotの更新PRの向け先）、`release/vX.Y.Z`（次リリースの作業ブランチ。通常の作業はここに直接コミットし、手法・フェーズ単位のfeature branchは切らない）。
+- **ブランチ**:
+  - `main`: PyPIに公開済みの状態。タグ付けの対象。
+  - `dev`: 次のリリースに入る変更の集約先。Dependabotの更新PRの向け先。常にリリースできる状態にする（作りかけが公開APIに出ない単位でマージする）。
+  - 作業ブランチ: `feat/`・`fix/`・`docs/`等＋内容。`git fetch`して`origin/dev`から切り、worktreeは`.claude/worktrees/`に作る。
+  - `release/vX.Y.Z`: リリース時だけ`origin/dev`から切る、リリース準備用。
 - **保護設定**: `main`と`dev`へはpull request経由のみ（ローカルからの直push禁止）で、署名必須。署名でClaudeが守る点は`.claude/rules/commit-signing.md`。
+- **PR**: テストのCIはPRと`main`へのpushでだけ走るので、早めにdraftで作る。`dev`へのマージには最新の`dev`の取り込みが必須なので、同時に開くPRは少なくする。
 - **緊急対応**: 配布物に入る依存の脆弱性と、公開済みの版の重大なバグは`main`へのPRで直してパッチリリースする。配布物に入らない依存の更新は緊急にしない。手順・Dependabotのsecurity updatesの扱い・配布物に入るかの判断は`docs/spec/ci-cd-notes.md`「依存の更新と緊急対応」。
-- **リリースの流れ**: `release/vX.Y.Z` → `dev`（PR）→ `main`（PR）→ タグpush（`.claude/skills/release-publish/SKILL.md`）。
+- **リリースの流れ**: `release/vX.Y.Z` → `dev`（PR）→ `main`（PR）→ タグpush（`.claude/skills/release-publish/SKILL.md`）。`/release`の開始から`dev`→`main`のマージまで、リリース以外の変更を`dev`にマージしない。
 - **マージ**: CIがgreenであることに加え、内容を確認してからmergeする（自動セルフマージはしない）。
-- **worktreeでの並行作業**: シェルの`VIRTUAL_ENV`は本体の`.venv`を指すので、worktreeでは`export VIRTUAL_ENV="$PWD/.venv"`してからビルドする（そのままだと本体の拡張を上書きする）。`cargo test -p engine_pybind`には、そのPythonの`PYO3_PYTHON`と`LD_LIBRARY_PATH`も要る。
+- **worktreeでの作業**: メモリを抑えるため、同時にビルド・テストするworktreeは1つにし、順に進める作業はworktreeを使い回してブランチを切り替える。シェルの`VIRTUAL_ENV`は本体の`.venv`を指すので、worktreeでは`export VIRTUAL_ENV="$PWD/.venv"`してからビルドする（そのままだと本体の拡張を上書きする）。`cargo test -p engine_pybind`には、そのPythonの`PYO3_PYTHON`と`LD_LIBRARY_PATH`も要る。
 - **依存の更新で同時に直すもの**: `Cargo.lock`を変えたら`cargo about generate about.hbs -o THIRD-PARTY-LICENSES.html`で再生成する（`ci_engine.yml`の`licenses`ジョブが古さを検出する）。polarsの下限を変えるときは`pyproject.toml`と`ci_python.yml`の最古版の指定を揃える。
 - **GitHub Issue**: リポジトリがpublicなため、英語で記述する（README・MkDocsと同様の理由）。対象はIssue本文のみで、セッション内の会話・コミットメッセージは対象外（引き続き日本語）。
 - **リファクタリング・テスト拡充の候補**: 実装の過程で気づいた候補は、メモファイルに溜めず、ユーザーの承認を得てGitHub Issueに直接起票する（関連する項目は1つのIssueにまとめる。既存Issueで扱える場合はコメントで追記する）。
@@ -93,6 +98,8 @@ docs/            # MkDocs。usage/ api/ methods/ guide/ は公開（英語）、
 場面ごとの規約は、対象のパスで自動ロードされる`.claude/rules/`の`testing-layout.md`・`benchmark-fixtures.md`・`performance-benchmarking.md`・`engine-testing.md`にある。
 
 **ビルドとテストの手順**: Rustを変えたら`uv run --no-sync maturin develop`で拡張をビルドし直してから`uv run --no-sync pytest`で実行する（`--no-sync`を外すと`uv run`が拡張をreleaseで再ビルドし、テスト専用関数が消える）。`cargo test -p engine`・`cargo test -p engine_pybind`は拡張を更新しない。CIの全体実行は`--check-error-coverage --check-cov-coverage --check-no-skips`を付ける。
+
+**ローカルで実行する範囲**: 変更に関係するテストだけにし、全体テストはPRのCIに任せる。
 
 
 ## 8. バージョニング・CI/CD

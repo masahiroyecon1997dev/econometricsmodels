@@ -1,13 +1,13 @@
 ---
 name: dependabot-merge
-description: Dependabotのpull requestを、中身を確認したうえでdevへマージし、依頼があればreleaseブランチへ反映する。「dependabotのPRをマージして」等の依頼でも、このスキルの手順で実行する。依頼が無いのに自動実行しない
+description: Dependabotのpull requestを、中身を確認したうえでdevへマージし、依頼があれば作業ブランチへ反映する。「dependabotのPRをマージして」等の依頼でも、このスキルの手順で実行する。依頼が無いのに自動実行しない
 argument-hint: "[PR番号...（省略時は開いている全件）]"
 allowed-tools: Read, Grep, Glob, Bash(gh pr list:*), Bash(gh pr view:*), Bash(gh pr diff:*), Bash(gh release view:*), Bash(git status:*), Bash(git log:*), Bash(git diff:*), Bash(git fetch:*), AskUserQuestion
 ---
 
 # DependabotのPRのマージ
 
-対象: `$ARGUMENTS`（省略時は開いている全件）。方針はCLAUDE.md 5章（内容を確認してからマージする）と`docs/spec/ci-cd-notes.md`「依存の更新と緊急対応」。
+対象: `$ARGUMENTS`（省略時は開いている全件）。方針はCLAUDE.md 5章（内容を確認してからマージする）と`docs/spec/ci-cd-notes.md`「依存の更新と緊急対応」。リリース中（CLAUDE.md 5章）はマージしない。
 
 ## 1. 対象の確認
 
@@ -50,13 +50,13 @@ bash .claude/skills/dependabot-merge/merge.sh <番号>:<headRefOid> <番号>:<he
 
 終わったら`gh pr list`で残りが無いことを確認する。
 
-## 4. releaseブランチへの反映
+## 4. 作業ブランチへの反映
 
-依頼されていなければ、反映するかをユーザーに聞く。
+依頼されたときだけ、対象の作業ブランチのworktreeで行う。
 
 1. `git fetch origin`し、作業ツリーと未pushのコミットを確認する。自分が作っていないコミットがあれば報告に含める。
 2. ホスト端末で署名の確認が出ることを伝えてから（`.claude/rules/commit-signing.md`）、`git merge --no-ff origin/dev`を実行する。
-3. lockファイルが衝突したら、中身を開かず`release`側を土台に作り直す。
+3. lockファイルが衝突したら、中身を開かず作業ブランチ側を土台に作り直す。
    - `uv.lock`: `git checkout --ours uv.lock && uv lock && uv lock --check`
    - `Cargo.lock`: `git checkout --ours Cargo.lock`のあと、更新されたクレートを`cargo update -p <クレート> --precise <版>`で反映し、CLAUDE.md 5章の手順で`THIRD-PARTY-LICENSES.html`を再生成する。
 4. ruffを更新した場合は、`uvx ruff@<版> check .`と`uvx ruff@<版> format --check .`を実行する。指摘があれば、旧版でも出るかを確かめて、更新が原因かを分けて報告する。

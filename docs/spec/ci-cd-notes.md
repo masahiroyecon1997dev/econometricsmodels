@@ -197,9 +197,9 @@ CI/CDワークフロー構成・既知の脆弱性対応方針。特定の推定
 
 ## 依存の更新と緊急対応
 
-- **緊急対応（配布物に入る依存の脆弱性・公開済みの版の重大なバグ）**: `fix/<内容>`等の短命ブランチを切り、`main`へのPRでマージする。その後パッチリリース（Z+1。`/release`→`/release-publish`の手順）を出し、`main`の変更を`dev`と`release/*`へ取り込む（`git merge origin/main`）。利用者が使っているPyPIの版は`main`から出るため、公開済みの版にパッチを当てられるようにする。
-- **配布物に入らない依存の更新**（`test`・`docs`・`dev`・`benchmark`グループ、CIのaction等）: 緊急にはしない。`dev`/`release/*`で通常どおり更新する。
-- **Dependabotのsecurity updates**: `dependabot.yml`の`target-branch`を無視して、デフォルトブランチ（`main`）向けにPRが出る（Dependabotの仕様）。更新対象が配布物に入るなら上の緊急対応として扱い、入らないなら`release/*`側で同じ更新（`uv lock --upgrade-package <名前>`等）を行い、`main`向けのPRは閉じる。
+- **緊急対応（配布物に入る依存の脆弱性・公開済みの版の重大なバグ）**: `origin/main`から`fix/<内容>`等の短命ブランチを切り、`main`へのPRでマージする。その後パッチリリース（Z+1。`/release`→`/release-publish`の手順）を出し、`main`の変更をPRで`dev`へ取り込む。利用者が使っているPyPIの版は`main`から出るため、公開済みの版にパッチを当てられるようにする。
+- **配布物に入らない依存の更新**（`test`・`docs`・`dev`・`benchmark`グループ、CIのaction等）: 緊急にはしない。`dev`向けのPRで通常どおり更新する。
+- **Dependabotのsecurity updates**: `dependabot.yml`の`target-branch`を無視して、デフォルトブランチ（`main`）向けにPRが出る（Dependabotの仕様）。更新対象が配布物に入るなら上の緊急対応として扱い、入らないなら作業ブランチで同じ更新（`uv lock --upgrade-package <名前>`等）をして`dev`へマージし、`main`向けのPRは閉じる。
 - **配布物に入るかの判断**: wheel/sdistに入るのは、`engine`/`engine_pybind`がビルドするRustクレートと、実行時依存（`pyproject.toml`の`dependencies`）。`cargo audit`は機能フラグを考慮せず`Cargo.lock`全体をスキャンするので、実際にビルドされるかは`cargo tree --target all -e normal,build -i <クレート>`で確認する（下の「セキュリティ」）。
 
 ## パッケージ健全性メトリクス（import時間・インストール容量）

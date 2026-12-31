@@ -132,13 +132,13 @@ def test_augment_survives_pickle_and_copy(frame, method):
 
 def test_feiv_first_stage_results_can_be_augmented(frame):
     res = RESIDUALS_ONLY["FEIV"](frame)
-    first_stage = res.first_stage()["x1"]
+    first_stage = res.first_stage["x1"]
     augmented = first_stage.augment()
     assert augmented.columns == [*frame.columns, "residuals"]
     assert augmented["residuals"].equals(first_stage.residuals)
     # 複製した第一段階もpickleの往復の後に使える。
     clone = pickle.loads(pickle.dumps(res))
-    assert clone.first_stage()["x1"].augment().equals(augmented)
+    assert clone.first_stage["x1"].augment().equals(augmented)
 
 
 # 残差の列を付けない手法（残差の定義が複数あり、`residuals`プロパティも無い）。
@@ -169,12 +169,12 @@ def test_residuals_only_models_take_no_new_data(frame, method):
 
 
 def test_iv_first_stage_results_keep_the_source_data(frame):
-    """IVの`first_stage()`は`fit()`に渡したデータを保持し、`new_data`なしの`augment()`は
+    """IVの`first_stage`は`fit()`に渡したデータを保持し、`new_data`なしの`augment()`は
     予測値と残差の列を付ける。`new_data`ありは予測値の列だけを付ける（`new_data`では
     残差を付けない）。
     """
     res = RESIDUALS_ONLY["IV"](frame)
-    first_stage = res.first_stage()["x1"]
+    first_stage = res.first_stage["x1"]
     own = first_stage.augment()
     assert own.columns[-2:] == ["residuals", "predicted"]
     assert own.select(frame.columns).equals(frame)
@@ -193,7 +193,7 @@ def test_feiv_first_stage_of_every_endogenous_variable(frame):
         instruments=["z", "z2"],
         effects=["entity"],
     ).fit()
-    first_stage = res.first_stage()
+    first_stage = res.first_stage
     assert list(first_stage) == ["x1", "x2"]
     augmented = [first_stage[name].augment() for name in first_stage]
     for name, frame_with in zip(first_stage, augmented, strict=True):
@@ -209,6 +209,6 @@ def test_feiv_first_stage_of_every_endogenous_variable(frame):
         instruments=["z", "z2"],
         effects=["entity"],
     ).fit()
-    for name in refit.first_stage():
+    for name in refit.first_stage:
         with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="residuals"):
-            refit.first_stage()[name].augment()
+            refit.first_stage[name].augment()

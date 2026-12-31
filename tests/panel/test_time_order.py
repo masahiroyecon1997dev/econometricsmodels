@@ -21,6 +21,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close, indexed
 from _constants import BENCHMARKS_DIR, DATA_DIR
+from _helpers import effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, RE, FEOptions, REOptions
 
@@ -202,7 +203,7 @@ def _time_effects(df: pl.DataFrame, column: str) -> dict:
         _x_columns(df),
         ["entity", column],
     ).fit()
-    return res.fixed_effects()[column]
+    return effects_by_label(res)[column]
 
 
 def test_two_way_time_effects_are_listed_in_time_order(frame):
@@ -255,15 +256,15 @@ def test_two_way_time_effects_values_do_not_depend_on_how_labels_are_written(
 
     # 時点のラベルは入力ごとに違うので、時点の順で対応づける。
     assert_dict_close(
-        indexed(got.fixed_effects()["label"].values()),
-        indexed(expected.fixed_effects()["label"].values()),
+        indexed(effects_by_label(got)["label"].values()),
+        indexed(effects_by_label(expected)["label"].values()),
         "fixed_effects/label",
         rtol=RTOL_INVARIANT,
         atol=ATOL_INVARIANT,
     )
     assert_dict_close(
-        got.fixed_effects()["entity"],
-        expected.fixed_effects()["entity"],
+        effects_by_label(got)["entity"],
+        effects_by_label(expected)["entity"],
         "fixed_effects/entity",
         rtol=RTOL_INVARIANT,
         atol=ATOL_INVARIANT,

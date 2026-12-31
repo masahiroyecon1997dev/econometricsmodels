@@ -77,7 +77,7 @@ pub struct IVOptions {
     /// weight, including the intercept. Every weight must be finite and strictly positive, and the
     /// column must differ from `y`; it may also be one of `x_exog`, `x_endog` or `instruments`.
     /// Weights are not normalized, and multiplying all of them by a constant changes no result.
-    /// `residuals` stay on the original scale, and `first_stage()` returns `WLSResults` instead of
+    /// `residuals` stay on the original scale, and `first_stage` returns `WLSResults` instead of
     /// `OLSResults`. Every estimator except "gmm" supports it; specifying it with `estimator="gmm"`
     /// raises `ValidationError`.
     #[pyo3(get)]

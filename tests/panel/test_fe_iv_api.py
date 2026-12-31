@@ -19,7 +19,7 @@ from _assertions import (
     assert_option_case_insensitive,
     assert_same_estimates,
 )
-from _helpers import CASE_SPELLINGS
+from _helpers import CASE_SPELLINGS, effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
@@ -128,13 +128,13 @@ def test_default_options_use_classical_cov_type(data):
 
 @pytest.mark.parametrize("x_endog", [["a", "b"], ["b", "a"]])
 def test_per_endogenous_results_follow_the_order_of_x_endog(data, x_endog):
-    """`weak_instrument_f_statistics`と`first_stage()`は`x_endog`の順に並ぶ
+    """`weak_instrument_f_statistics`と`first_stage`は`x_endog`の順に並ぶ
     （何度呼んでも、pickleから復元しても同じ）。"""
     result = _fit(data, x_endog)
     for res in (result, pickle.loads(pickle.dumps(result))):
         for _ in range(10):
             assert list(res.weak_instrument_f_statistics) == x_endog
-            assert list(res.first_stage()) == x_endog
+            assert list(res.first_stage) == x_endog
 
 
 def test_weak_instrument_f_statistics_match_the_engine(data):
@@ -153,7 +153,7 @@ def test_weak_instrument_f_statistics_match_the_engine(data):
 )
 def test_first_stage_returns_fe_results(data, options):
     result = _fit(data, ["a", "b"], **options)
-    stages = result.first_stage()
+    stages = result.first_stage
     for name, stage in stages.items():
         assert isinstance(stage, FEResults)
         assert stage.dep_var_name == name
@@ -162,7 +162,7 @@ def test_first_stage_returns_fe_results(data, options):
         assert stage.cov_type == result.cov_type
         # 第一段階では全体のF検定を計算しない。
         assert stage.f_statistic is None
-        assert list(stage.fixed_effects()) == ["entity"]
+        assert list(effects_by_label(stage)) == ["entity"]
 
 
 def test_overid_and_wu_hausman_are_exposed(data):
@@ -376,7 +376,7 @@ def test_r_squared_properties_are_floats(data):
 
 
 def test_fixed_effects_are_keyed_by_the_effects_columns(data):
-    one_way = _fit(data, ["a"]).fixed_effects()
+    one_way = effects_by_label(_fit(data, ["a"]))
     assert list(one_way) == ["entity"]
     assert len(one_way["entity"]) == N_ENTITIES
     two_way = FEIV(
@@ -387,7 +387,7 @@ def test_fixed_effects_are_keyed_by_the_effects_columns(data):
         instruments=["z1", "z2"],
         effects=["entity", "time"],
     ).fit()
-    assert list(two_way.fixed_effects()) == ["entity", "time"]
+    assert list(effects_by_label(two_way)) == ["entity", "time"]
     assert two_way.n_groups == {"entity": N_ENTITIES, "time": N_PERIODS}
 
 
@@ -550,7 +550,7 @@ def _dk_options(kernel: str, bandwidth: float | None) -> dict:
 @_DK_KERNEL_CASES
 def test_first_stage_matches_fe_with_dk_kernel(long_data, kernel, bandwidth):
     options = _dk_options(kernel, bandwidth)
-    stages = _fit(long_data, ["a", "b"], **options).first_stage()
+    stages = _fit(long_data, ["a", "b"], **options).first_stage
     for name, stage in stages.items():
         direct = FE(
             long_data,

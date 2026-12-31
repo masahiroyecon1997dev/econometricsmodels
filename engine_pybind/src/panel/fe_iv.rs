@@ -7,7 +7,7 @@
 //! - `gmm_setup.rs`: `estimator="gmm"`のときの`FeGmmType`の組み立てと`c_stat`の重み
 //! - `input.rs`: 列の役割（`FeIvColumns`）と、`FeIvInput`・推定設定の組み立て（データ抽出・バリデーション）
 //! - `fit.rs`: 推定量の推定と`FEIVResult`の組み立て
-//! - `result.rs`: `FEIVResult`のpyclass定義と、`first_stage()`・`fixed_effects()`・診断・`c_stat()`
+//! - `result.rs`: `FEIVResult`のpyclass定義と、`first_stage`・`fixed_effects`・診断・`c_stat()`
 //!
 //! 【責務分離・言語方針】`panel/fe.rs`と同じ（`.claude/rules/rust-style.md`）。公開API（`FEIVOptions`/
 //! `FEIVResult`）のdocコメントと`ValidationError`のメッセージは英語、それ以外は日本語。

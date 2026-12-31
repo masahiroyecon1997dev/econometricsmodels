@@ -72,6 +72,20 @@ The effects define the structure of the model: which groups are removed or model
 
 The Driscoll-Kraay time column `dk_time` is a different thing: it is an option, required only for `cov_type="dk"`, and it is independent of `effects`.
 
+## Properties and methods of results
+
+**A property is an estimation result that `fit()` and its options determine on their own. Everything else is a method.** A member of a results object is a method, and is written with parentheses, in three cases:
+
+| Case | Methods |
+|---|---|
+| You can specify something | `predict()`, `augment()`, `marginal_effects()`, `marginal_effects_cov()`, `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `reset_test()`, `durbin_watson_test()`, `c_stat()`, `effective_f()` |
+| A diagnostic that `fit()` does not compute, even without arguments | `jarque_bera_test()`, `cragg_donald()`, `kleibergen_paap()`, `pred_table()`, `censoring_fit_check()`, `cutpoint_identification_check()` |
+| A conversion into another shape | `params_table()` |
+
+Everything else is a property, read without parentheses: `params`, `std_errors`, `residuals`, and also `first_stage` (`IV` and `FEIV`), `fixed_effects` (`FE` and `FEIV`) and `theta_entity` and `theta_time` (`RE`). Note that `cov_params` and `conf_int` are properties here, whereas statsmodels users know them as the methods `cov_params()` and `conf_int()`.
+
+Some properties build their value when you first read it, and return the same value afterwards. In `FEIV`, the first read of `fixed_effects` estimates the model again, so it costs about as much as `fit()` (also when a tool such as a debugger's variable view reads the property).
+
 ## Where to look next
 
 - [Accepted data](accepted-data.md): the input type, the column types each role accepts, and the `TypeError` raised for a wrong argument type.

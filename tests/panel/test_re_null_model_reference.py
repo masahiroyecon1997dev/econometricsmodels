@@ -31,7 +31,7 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import load_wooldridge_dataset
+from _helpers import levels_to_dict, load_wooldridge_dataset
 from _re_oracle import assert_stats_close, hand_computed, result_stats
 from _tolerances import TOLERANCES
 from econometricsmodels import RE, REOptions
@@ -214,7 +214,7 @@ def test_one_way_swamy_arora_matches_linearmodels(case):
         atol=_ATOL,
     )
     assert_dict_close(
-        res.theta_entity,
+        levels_to_dict(res.theta_entity),
         {str(e): float(v) for e, v in ref.theta.iloc[:, 0].items()},
         f"{case.name}/theta",
         rtol=_RTOL,

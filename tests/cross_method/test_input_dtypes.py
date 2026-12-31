@@ -1025,8 +1025,8 @@ def _assert_hac_dependent_stats_match(result, expected) -> None:
         else:
             _assert_hac_close(ours, ref, name)
     if hasattr(expected, "first_stage"):
-        for key, stage in expected.first_stage().items():
-            actual = result.first_stage()[key]
+        for key, stage in expected.first_stage.items():
+            actual = result.first_stage[key]
             for field in ("std_errors", "p_values"):
                 _assert_hac_close(
                     getattr(actual, field),

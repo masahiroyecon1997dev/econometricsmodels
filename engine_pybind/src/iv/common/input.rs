@@ -158,7 +158,7 @@ pub(crate) fn build_iv_input_with(
     validate_no_duplicate_within_role("instruments", &instruments)?;
     // `"const"`衝突は`x_exog`だけでなく`x_endog`/`instruments`でも起こりうる。
     // `include_intercept=true`が自動追加する切片列は`x_exog`側の
-    // 設計行列にのみ足されるが、`first_stage()`の`param_names`（`x_exog`+
+    // 設計行列にのみ足されるが、`first_stage`の`param_names`（`x_exog`+
     // `instruments`）・構造方程式本体の`param_names`（`x_exog`+`x_endog`、
     // `IvInput::from_columns`参照）はいずれも`x_exog`の`"const"`と同名の列を
     // 連結してしまうため、衝突源が`x_endog`/`instruments`側でも同じ実害
@@ -567,7 +567,7 @@ mod tests {
     #[test]
     fn build_iv_input_returns_error_when_include_intercept_and_instruments_contains_const() {
         // `instruments`に`"const"`を含めた場合も同じ`ValidationError`
-        // で弾く（`first_stage()`の`param_names`が`x_exog`の`"const"`（真の切片）と
+        // で弾く（`first_stage`の`param_names`が`x_exog`の`"const"`（真の切片）と
         // 衝突し後勝ちでサイレントに上書きされるケース）。
         let df = well_formed_df();
         let options = default_options();

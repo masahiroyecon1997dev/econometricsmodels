@@ -301,7 +301,7 @@ class OLSResults:
 
         `None` when the test is not defined: there are no slope
         coefficients, or, for a first-stage regression returned by
-        `IVResults.first_stage()`, the covariance of the slopes is
+        `IVResults.first_stage`, the covariance of the slopes is
         singular: with `cov_type="cluster"` the number of clusters is not
         larger than the number of slope coefficients, or with
         `hac_kernel="qs"` the bandwidth is at least `1.2 * n` divided by

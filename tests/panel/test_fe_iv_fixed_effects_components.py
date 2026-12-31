@@ -1,6 +1,6 @@
-"""FE-2SLS（`FEIV`）の`fixed_effects()`の独立な照合: 連結成分が複数のパネルを含む2-way・1-way。
+"""FE-2SLS（`FEIV`）の`fixed_effects`の独立な照合: 連結成分が複数のパネルを含む2-way・1-way。
 
-`fixed_effects()`は`α_i = ȳ_i − x̄_i'β̂`の形で復元し（`β̂`は構造の係数、`X`は実際の内生変数）、2つ目以降の
+`fixed_effects`は`α_i = ȳ_i − x̄_i'β̂`の形で復元し（`β̂`は構造の係数、`X`は実際の内生変数）、2つ目以降の
 次元は連結成分ごとに最小の水準を0にして基準化する。連結成分が複数あると、ダミー変数の和は成分ごとに1つ
 識別されないので、次のように比べる。
 
@@ -20,6 +20,7 @@ import pytest
 from _assertions import assert_close, assert_dict_close
 from _constants import BENCHMARKS_DIR
 from _fe_iv_helpers import connected_components
+from _helpers import effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import FEIV
 
@@ -72,7 +73,7 @@ def test_two_way_effects_add_up_to_the_projection_on_the_dummies(
 ) -> None:
     df = pl.read_csv(DATA_DIR / f"fe_iv_{scenario}.csv")
     res = _fit(df, ["entity", "time"])
-    effects = res.fixed_effects()
+    effects = effects_by_label(res)
     resid = _structural_residual(df, res.params)
     dummies = _dummies(df, ["entity", "time"])
     projected = dummies @ np.linalg.lstsq(dummies, resid, rcond=None)[0]
@@ -97,7 +98,7 @@ def test_two_way_time_effects_are_zero_at_the_first_level_of_each_component(
     scenario: str,
 ) -> None:
     df = pl.read_csv(DATA_DIR / f"fe_iv_{scenario}.csv")
-    effects = _fit(df, ["entity", "time"]).fixed_effects()["time"]
+    effects = effects_by_label(_fit(df, ["entity", "time"]))["time"]
     components = connected_components(df)
     for rows in components:
         levels = sorted(df["time"][rows].unique())
@@ -131,7 +132,7 @@ def test_one_way_effects_are_the_entity_means_of_the_structural_residual(
         .agg(pl.col("resid").mean())
     )
     assert_dict_close(
-        res.fixed_effects()["entity"],
+        effects_by_label(res)["entity"],
         dict(zip(expected["entity"], expected["resid"], strict=True)),
         f"{scenario}/entity",
         rtol=RTOL,

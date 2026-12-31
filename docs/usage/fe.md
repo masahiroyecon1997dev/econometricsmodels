@@ -23,17 +23,22 @@ print(result.std_errors)
 print(result.r_squared_within)
 ```
 
-`fixed_effects()` recovers the fixed effects post-hoc from the fitted coefficients. It returns a single dictionary with one entry per column of `effects`, keyed by the column name. Each entry maps the groups of that column to their effects. The group keys are always strings, even for an integer column such as `year`:
+`fixed_effects` recovers the fixed effects post-hoc from the fitted coefficients. It is a dictionary with one `polars.DataFrame` per column of `effects`, keyed by the column name. Each table has two columns, the column of `effects` with its name and dtype and `"effect"`, and one row per group in ascending order of the values. Join it back to the data on that column, or filter it for one group:
 
 ```python
-print(result.fixed_effects())  # {"id": {"a": ..., "b": ..., "c": ...}} for one-way
+effects = result.fixed_effects["id"]
+print(effects)  # columns "id" and "effect", one row per group: "a", "b", "c"
+print(effects.filter(pl.col("id") == "a")["effect"].item())  # the effect of group "a"
+print(df.join(effects, on="id", how="left", maintain_order="left"))  # one effect per row of df
 ```
+
+Because `"effect"` is the name of the value column, a column of `effects` cannot have that name.
 
 FE has no `predict()` or `summary()`. `augment()` returns the data passed to `fit()` with the residuals appended as a `"residuals"` column (a `ValidationError` if the data already has a column of that name). See [Options and results](../api/fe.md) for the full list of options.
 
 ## Two-way effects
 
-Pass two columns in `effects`, the entity first and the time period second, to add time effects as well as entity effects. The panel may be unbalanced (an entity need not be observed in every period); the same (entity, time) combination may also appear in more than one row. The first column is also the first key of `fixed_effects()`. The example panel below has six firms observed in six years and is used in the rest of this page.
+Pass two columns in `effects`, the entity first and the time period second, to add time effects as well as entity effects. The panel may be unbalanced (an entity need not be observed in every period); the same (entity, time) combination may also appear in more than one row. The first column is also the first key of `fixed_effects`. The example panel below has six firms observed in six years and is used in the rest of this page.
 
 ```python
 from econometricsmodels import FEOptions
@@ -57,14 +62,15 @@ panel = pl.DataFrame(
 two_way = FE(panel, y="y", x=["x1", "x2"], effects=["firm", "year"]).fit()
 
 print(two_way.params)
-print(two_way.fixed_effects())  # {"firm": {...}, "year": {...}}
+print(two_way.fixed_effects["firm"])  # columns "firm" and "effect"
+print(two_way.fixed_effects["year"])  # columns "year" (integers, as in the data) and "effect"
 ```
 
 The number of groups in each column is in `two_way.n_groups`, a dictionary keyed by column name in the order of `effects`: here `{"firm": 6, "year": 6}`. The first period (in time order) is the reference with a time effect of 0, and the entity effects absorb the overall level.
 
 In a two-way model the order of the two columns affects only:
 
-- the order of the keys of `fixed_effects()`;
+- the order of the keys of `fixed_effects`;
 - which column has the reference period (the second column);
 - `r_squared_between`, which uses the means of the first column.
 
@@ -74,7 +80,7 @@ A regressor that the effects absorb is rejected: one that is constant within eve
 
 ## Three or more effects
 
-Pass three to five columns in `effects` to absorb further sets of effects, for example a firm, a year and an industry. The first column is the entity and the second the time period, as before; every later column only has to identify a group, and it may be a string, an integer, a category or a date (its values are used only as labels: they are not treated as ordered, and are sorted as text just to choose the reference group of `fixed_effects()`). The example adds a hypothetical industry label to the `panel` of the previous section. The label changes from row to row, so that the firm effects do not absorb it:
+Pass three to five columns in `effects` to absorb further sets of effects, for example a firm, a year and an industry. The first column is the entity and the second the time period, as before; every later column only has to identify a group, and it may be a string, an integer, a category or a date (its values are used only as labels: they are not treated as ordered, and are sorted as text just to choose the reference group of `fixed_effects`). The example adds a hypothetical industry label to the `panel` of the previous section. The label changes from row to row, so that the firm effects do not absorb it:
 
 ```python
 three = panel.with_columns(
@@ -92,7 +98,7 @@ multi = FE(
 
 print(multi.params)
 print(multi.n_groups)  # {"firm": 6, "year": 6, "industry": 3}
-print(multi.fixed_effects()["industry"])  # {"food": 0.0, ...}
+print(multi.fixed_effects["industry"])  # "food" has the effect 0.0
 ```
 
 `"food"` is the reference group of `industry` (the first in sorted order), so its effect is 0.
@@ -100,11 +106,11 @@ print(multi.fixed_effects()["industry"])  # {"food": 0.0, ...}
 With three or more effects:
 
 - Any combination of the columns may appear in more than one row (for example several plants of the same industry in a firm and year), and the panel need not be complete. The effects are removed by alternating projections, and the result is the same as including a dummy variable for every group of every column.
-- `n_groups` and `fixed_effects()` have one entry per column, in the order of `effects`.
+- `n_groups` and `fixed_effects` have one entry per column, in the order of `effects`.
 - The other arguments and options work as with fewer columns, and every `cov_type` is available.
-- The first two columns keep their roles (the entity and the time period). The later columns can be given in any order; this changes only the order of the keys of `n_groups` and `fixed_effects()`. The coefficients never depend on the order of the columns.
+- The first two columns keep their roles (the entity and the time period). The later columns can be given in any order; this changes only the order of the keys of `n_groups` and `fixed_effects`. The coefficients never depend on the order of the columns.
 
-The effects of the different columns are not separately identified, only their sum for a row is. `fixed_effects()` therefore fixes a reference: the first column absorbs the overall level, and in each of the other columns one reference group is set to 0 (the first period in time order for the second column, the first label in sorted order for the others). If the groups of a column lie inside the groups of another (every firm in a single industry, say), the two sets of effects cannot be separated and only their sum is meaningful.
+The effects of the different columns are not separately identified, only their sum for a row is. `fixed_effects` therefore fixes a reference: the first column absorbs the overall level, and in each of the other columns one reference group is set to 0 (the first period in time order for the second column, the first label in sorted order for the others). If the groups of a column lie inside the groups of another (every firm in a single industry, say), the two sets of effects cannot be separated and only their sum is meaningful.
 
 Limits specific to three or more effects:
 

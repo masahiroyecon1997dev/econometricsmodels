@@ -56,6 +56,7 @@ __all__ = [
     "reset_test_result",
     "results_repr",
     "white_test_result",
+    "without_keys",
 ]
 
 # Most coefficient rows `results_repr` shows; with more coefficients, the
@@ -832,3 +833,14 @@ def durbin_watson_test_result(raw: Any) -> DurbinWatsonTestResult:
         method=raw.method,
         alternative=raw.alternative,
     )
+
+
+def without_keys(
+    state: Mapping[str, object], keys: tuple[str, ...]
+) -> dict[str, object]:
+    """A copy of a result's instance `state` without the entries in `keys`.
+
+    Used by `__getstate__` and `__setstate__` so that values built on
+    first access are neither pickled nor restored.
+    """
+    return {name: value for name, value in state.items() if name not in keys}

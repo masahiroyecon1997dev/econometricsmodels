@@ -25,6 +25,7 @@ from _exact_wald import (
     exact_inference,
     exact_projected_design,
 )
+from _helpers import levels_to_dict
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
@@ -423,7 +424,7 @@ def _re_case(cov_type: str, eps: float) -> _Case:
             cluster="entity" if cov_type == "cluster" else None,
         ),
     ).fit()
-    (theta,) = {F(t) for t in res.theta_entity.values()}
+    (theta,) = {F(t) for t in levels_to_dict(res.theta_entity).values()}
     entity = df["entity"].to_list()
     columns = {c: df[c].to_list() for c in ["x1", "x3", "y"]}
     means = {

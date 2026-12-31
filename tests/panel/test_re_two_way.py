@@ -28,7 +28,7 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import approx_param, raises_error
-from _helpers import assert_unit_change_invariant
+from _helpers import assert_unit_change_invariant, levels_to_dict
 from _re_oracle import hand_computed
 from _tolerances import TOLERANCES
 from econometricsmodels import (
@@ -307,18 +307,20 @@ def test_two_way_exposes_variance_components_and_weights(panel):
     eps, u, lam = res.sigma2_eps, res.sigma2_u, res.sigma2_lambda
     theta1 = 1 - math.sqrt(eps / (eps + t * u))
     theta2 = 1 - math.sqrt(eps / (eps + n * lam))
-    assert list(res.theta_entity) == [f"e{i}" for i in range(1, n + 1)]
+    assert list(levels_to_dict(res.theta_entity)) == [
+        f"e{i}" for i in range(1, n + 1)
+    ]
     assert_dict_close(
-        res.theta_entity,
-        dict.fromkeys(res.theta_entity, theta1),
+        levels_to_dict(res.theta_entity),
+        dict.fromkeys(levels_to_dict(res.theta_entity), theta1),
         "theta_entity",
         rtol=RTOL_IDENTITY,
         atol=0.0,
     )
-    assert len(res.theta_time) == t
+    assert len(levels_to_dict(res.theta_time)) == t
     assert_dict_close(
-        res.theta_time,
-        dict.fromkeys(res.theta_time, theta2),
+        levels_to_dict(res.theta_time),
+        dict.fromkeys(levels_to_dict(res.theta_time), theta2),
         "theta_time",
         rtol=RTOL_IDENTITY,
         atol=0.0,
@@ -331,7 +333,7 @@ def test_theta_time_keys_follow_the_time_order(panel):
         period=pl.col("time").rank("dense").cast(pl.Int64) * 4
     )
     res = RE(df, y="y", x=["x1"], effects=["entity", "period"]).fit()
-    assert list(res.theta_time) == ["4", "8", "12", "16"]
+    assert list(levels_to_dict(res.theta_time)) == ["4", "8", "12", "16"]
 
 
 def test_one_way_exposes_theta_per_entity_and_no_time_weights(panel):
@@ -343,11 +345,13 @@ def test_one_way_exposes_theta_per_entity_and_no_time_weights(panel):
     )
     assert res.sigma2_lambda is None
     assert res.theta_time is None
-    assert list(res.theta_entity) == [f"e{i}" for i in range(1, 7)]
+    assert list(levels_to_dict(res.theta_entity)) == [
+        f"e{i}" for i in range(1, 7)
+    ]
     want = 1 - math.sqrt(res.sigma2_eps / (4 * res.sigma2_u + res.sigma2_eps))
     assert_dict_close(
-        res.theta_entity,
-        dict.fromkeys(res.theta_entity, want),
+        levels_to_dict(res.theta_entity),
+        dict.fromkeys(levels_to_dict(res.theta_entity), want),
         "theta_entity",
         rtol=RTOL_IDENTITY,
         atol=0.0,
@@ -364,8 +368,8 @@ def test_weights_are_zero_when_a_variance_component_is_zero(panel):
     res = _fit(df, REOptions(), x=("x1",))
     assert res.sigma2_u == 0.0
     assert res.sigma2_lambda == 0.0
-    assert set(res.theta_entity.values()) == {0.0}
-    assert set(res.theta_time.values()) == {0.0}
+    assert set(levels_to_dict(res.theta_entity).values()) == {0.0}
+    assert set(levels_to_dict(res.theta_time).values()) == {0.0}
 
 
 def test_one_way_has_no_n_periods(panel):
@@ -887,9 +891,9 @@ def test_two_way_with_one_zero_component_equals_the_one_component_gls(zero):
     assert (res.sigma2_u if zero == "entity" else res.sigma2_lambda) == 0.0
     assert (res.sigma2_lambda if zero == "entity" else res.sigma2_u) > 0.0
     zeroed, kept = (
-        (res.theta_entity, res.theta_time)
+        (levels_to_dict(res.theta_entity), levels_to_dict(res.theta_time))
         if zero == "entity"
-        else (res.theta_time, res.theta_entity)
+        else (levels_to_dict(res.theta_time), levels_to_dict(res.theta_entity))
     )
     assert set(zeroed.values()) == {0.0}
     (theta,) = set(kept.values())
@@ -1024,8 +1028,8 @@ def test_unbalanced_weights_follow_the_group_sizes(panel):
     df = panel[list(range(1, 24))]
     res = _fit(df, REOptions(), x=("x1",))
     for weights, column, sigma2 in (
-        (res.theta_entity, "entity", res.sigma2_u),
-        (res.theta_time, "time", res.sigma2_lambda),
+        (levels_to_dict(res.theta_entity), "entity", res.sigma2_u),
+        (levels_to_dict(res.theta_time), "time", res.sigma2_lambda),
     ):
         counts = dict(
             df.group_by(column)

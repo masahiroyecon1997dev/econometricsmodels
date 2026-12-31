@@ -26,6 +26,7 @@ from .._results_utils import (
     cov_params_by_param,
     params_table_rows,
     results_repr,
+    without_keys,
 )
 
 __all__ = ["RE", "REOptions", "REResults"]
@@ -69,7 +70,8 @@ class RE:
             which makes the model two-way. The
             order matters: the first column gives `sigma2_u` and
             `theta_entity`, the second `sigma2_lambda` and `theta_time`
-            (see above).
+            (see above). A column cannot be named `"theta"`, the name of
+            the value column of `theta_entity` and `theta_time`.
         options: Estimation options. Defaults to `REOptions()`
             (`cov_type="classical"`, confidence_level=0.95) when
             omitted. For panel data consider `cov_type="cluster"` with
@@ -161,6 +163,7 @@ class RE:
                   their means has coefficients.
                 - A column is missing, or a column contains missing
                   values, NaN or infinity.
+                - `effects` contains a column named `"theta"`.
                 - `effects` is empty or has more than two columns, or
                   `y`, `x` and `effects` overlap, or `dk_time` equals
                   `y` or the first column of `effects`.
@@ -283,10 +286,22 @@ class REResults:
         by `RE.fit()`.
     """
 
+    # 最初の参照で作る重みの表（pickle・copyには含めない）。
+    _theta_entity: pl.DataFrame | None = None
+    _theta_time: pl.DataFrame | None = None
+
     def __init__(self, raw: _lib.REResult) -> None:
         self._raw = raw
-        self._theta_entity: dict[str, float] | None = None
-        self._theta_time: dict[str, float] | None = None
+
+    def __getstate__(self) -> dict[str, object]:
+        # 参照のキャッシュはpickle・copyに含めない（`_raw`から作り直せる）。
+        return without_keys(self.__dict__, ("_theta_entity", "_theta_time"))
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        # キャッシュを状態に含む版（`theta_*`が`dict`）のpickleは、ここで捨てて作り直す。
+        self.__dict__.update(
+            without_keys(state, ("_theta_entity", "_theta_time"))
+        )
 
     def __repr__(self) -> str:
         return results_repr(type(self).__name__, self._raw)
@@ -520,7 +535,7 @@ class REResults:
         return self._raw.icc
 
     @property
-    def theta_entity(self) -> dict[str, float]:
+    def theta_entity(self) -> pl.DataFrame:
         """Quasi-demeaning weight of each entity (each level of the first
         column of `effects`),
         `θ_i = 1 - sqrt(σ_ε² / (T_i·σ_u² + σ_ε²))`, where `T_i` is the
@@ -536,18 +551,18 @@ class REResults:
         weights only describe how strongly each group is shrunk: the
         GLS transformation cannot be rebuilt from them.
 
-        The keys are the entity ids as strings, in lexicographic order
-        (so `"10"` precedes `"2"` for integer ids, and
-        `result.theta_entity[1]` raises `KeyError`; use
-        `result.theta_entity["1"]`). The same dictionary is returned on
-        every access: do not modify it."""
-        # 個体数に比例する辞書のため、最初の参照で一度だけ作る。
+        A `polars.DataFrame` with two columns: the first column of
+        `effects`, with its name and dtype, and `"theta"` (`Float64`).
+        It has one row per entity, in ascending order of the values. The
+        table is built on first access and the same object is returned
+        afterwards: do not modify it in place.
+        """
         if self._theta_entity is None:
             self._theta_entity = self._raw.theta_entity
         return self._theta_entity
 
     @property
-    def theta_time(self) -> dict[str, float] | None:
+    def theta_time(self) -> pl.DataFrame | None:
         """Weight of each time period (each level of the second column of
         `effects`), `1 - sqrt(σ_ε² / (N_t·σ_λ² + σ_ε²))`, where `N_t` is
         the number of observations of period `t`. It is 0 when σ_λ² is
@@ -557,8 +572,11 @@ class REResults:
         is not a set of weights and cannot be rebuilt from them.
         `None` for one-way effects.
 
-        The keys are the periods as strings, in time order. The same
-        dictionary is returned on every access: do not modify it."""
+        A `polars.DataFrame` shaped like `theta_entity`: the second
+        column of `effects` and `"theta"`, one row per period in time
+        order. The same object is returned on every access: do not
+        modify it in place.
+        """
         if self._theta_time is None:
             self._theta_time = self._raw.theta_time
         return self._theta_time

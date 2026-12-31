@@ -7,7 +7,7 @@
 - 重みの定数倍で結果が変わらない。
 - `sqrt(w)`倍したデータ（定数項は`sqrt(w)`の列、`include_intercept=False`）の2SLSと、
   係数・標準誤差・診断（事後診断を含む）が一致する。
-- `residuals`は元の尺度、`first_stage()`は同じ重みのWLSと一致する`WLSResults`。
+- `residuals`は元の尺度、`first_stage`は同じ重みのWLSと一致する`WLSResults`。
 - 入力の検証・GMMとの併用・C統計量の拒否。
 """
 
@@ -263,7 +263,7 @@ def test_residuals_are_on_the_original_scale_and_r_squared_is_weighted(data):
 
 def test_first_stage_is_the_wls_with_the_same_weight(data):
     result = _fit(data, "hc1", weight="w")
-    first = result.first_stage()["q1"]
+    first = result.first_stage["q1"]
     assert isinstance(first, WLSResults)
     wls = WLS(
         data,
@@ -294,7 +294,7 @@ def test_first_stage_is_the_wls_with_the_same_weight(data):
 
 
 def test_first_stage_is_ols_without_a_weight(data):
-    first = _fit(data).first_stage()["q1"]
+    first = _fit(data).first_stage["q1"]
     assert isinstance(first, OLSResults)
 
 
@@ -304,7 +304,7 @@ def test_first_stage_of_a_weighted_fit_augments_the_training_data(
 ):
     """重みありの第一段階（`WLSResults`）の`augment()`は、`fit()`に渡したデータの全ての列を
     残し、同じ重みで`WLS`を直接当てはめた結果の`augment()`と一致する。"""
-    first = _fit(data, cov_type, weight="w").first_stage()["q1"]
+    first = _fit(data, cov_type, weight="w").first_stage["q1"]
     augmented = first.augment()
     assert augmented.columns == [*data.columns, "residuals", "predicted"]
     assert augmented.select(data.columns).equals(data)
@@ -346,7 +346,7 @@ def test_first_stage_intervals_match_the_direct_regression(
 ):
     """第一段階の結果の`augment(interval=...)`は、同じ列（重みありは同じ重み）で直接当てはめた
     `OLS`/`WLS`の区間と一致する。重みありの第一段階は、結果の組み立てが直接の`WLS`と別の経路。"""
-    first = _fit(data, cov_type, weight=weight).first_stage()["q1"]
+    first = _fit(data, cov_type, weight=weight).first_stage["q1"]
     regressors = [*X_EXOG, *INSTRUMENTS]
     if weight is None:
         options = OLSOptions(cov_type=cov_type)
@@ -372,7 +372,7 @@ def test_first_stage_diagnostics_match_the_direct_wls(data, cov_type):
     """重みありの第一段階（`WLSResults`）は元データと重みの列名を持つので、事後診断6種が、同じ重みで
     `WLS`を直接当てはめた結果の診断と一致する（診断は`cov_type`に依らない）。"""
     frame = data.with_columns(t=pl.int_range(pl.len()))
-    first = _fit(frame, cov_type, weight="w").first_stage()["q1"]
+    first = _fit(frame, cov_type, weight="w").first_stage["q1"]
     direct = WLS(frame, "q1", [*X_EXOG, *INSTRUMENTS], "w").fit()
     for label, call in (
         ("white", lambda r: r.white_test()),
@@ -400,9 +400,9 @@ def test_weighted_result_and_its_first_stage_survive_pickle(data):
     result = _fit(data, "hc1", weight="w")
     restored = pickle.loads(pickle.dumps(result))
     assert restored.params == result.params
-    first = restored.first_stage()["q1"]
+    first = restored.first_stage["q1"]
     assert isinstance(first, WLSResults)
-    assert first.r_squared == result.first_stage()["q1"].r_squared
+    assert first.r_squared == result.first_stage["q1"].r_squared
     assert restored.cragg_donald().statistic == result.cragg_donald().statistic
 
 
@@ -529,7 +529,7 @@ def test_non_numeric_weight_is_rejected(data):
 
 
 def test_first_stage_overall_f_equals_the_wls_f(data):
-    first = _fit(data, "hc1", weight="w").first_stage()["q1"]
+    first = _fit(data, "hc1", weight="w").first_stage["q1"]
     wls = WLS(
         data,
         "q1",
@@ -545,7 +545,7 @@ def test_first_stage_overall_f_equals_the_wls_f(data):
 
 
 def test_weighted_first_stage_predicts_without_a_weight_column(data):
-    first = _fit(data, weight="w").first_stage()["q1"]
+    first = _fit(data, weight="w").first_stage["q1"]
     new_data = data.select([*X_EXOG, *INSTRUMENTS]).head(5)
     predicted = first.predict(new_data=new_data)
     p = first.params

@@ -166,7 +166,8 @@ pub(super) fn fit_ols(
             .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))?,
         )
     };
-    drop(design);
+    // `Q`はここで手放し、`R`は区間の計算（`predict_intervals`）のために推定量が持つ。
+    let (_, r_factor) = design.into_parts();
 
     let t_dist =
         StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
@@ -205,6 +206,7 @@ pub(super) fn fit_ols(
         bic,
         cov_params,
         wald,
+        r_factor,
         df_inference,
         hac_used,
         n_clusters,

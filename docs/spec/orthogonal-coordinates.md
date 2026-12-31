@@ -12,6 +12,7 @@ OLS・WLS・IV（2SLS・GMM）・FE・RE・FE-IV（2SLS・GMM）・Tobitが、�
 - **ピボットなしにする理由**: 列を並べ替えると「検定対象が末尾`q`成分」の性質が崩れる。全手法で切片が先頭・検定対象が末尾（FE・FE-IVは切片なし、REのHausman・Wu-Hausmanは末尾`k`列、Tobitは`[切片, logσ, 傾き]`）。
 - **ミートの再利用**: `M̃`は既存のmeat構築部品（`hc_cov_params`・`cluster_cov_params`・`hac_cov_params`・パネルの`panel_cov_params`）に`x = Q`・`xtx_inv = 単位行列`を渡すだけで得られる。小標本補正はスカラー倍なのでそのまま効き、HC2/HC3のレバレッジは`‖q_i‖²`になる。
 - **`wald_quadratic_form`**: `params = b̃`、`cov_params = M̃`を渡す（相関スケール化と悪条件の判定も`M̃_SS`に対して働く）。Wald用の別関数は持たない。
+- **区間の分散**: OLS・WLSの`augment(interval=...)`は`x0'Vx0`を`z'M̃z`（`R'z = x0`）で求める（`ols-spec.md`3.5節）。
 - **標準誤差**: `cov_params`も`V = R⁻¹M̃R⁻ᵀ`で作る（1回の`M̃`計算で統計量と標準誤差の両方）。旧経路との標準誤差の差は、完全共線の1件を除く凍結データ79件で最大`2e-12`（OLSの`cond(X) = 1e9`の1件だけ`9e-11`）で、参照実装との照合（`1e-8`）に対して十分小さい。
 
 ## 2. 共有部品（`engine/src/shared/orthonormal.rs`）

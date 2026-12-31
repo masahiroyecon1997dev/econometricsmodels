@@ -4,7 +4,7 @@
 //! 計算そのものは`engine::linear::ols::predict_intervals`で、ここは結果が持つ値（係数・共分散・
 //! 自由度・残差・重みの列名）と`new_data`（または学習データ）の列から、その入力を組み立てる。
 
-use engine::linear::ols::{ExtraVariance, predict_intervals};
+use engine::linear::ols::{ExtraVariance, OrthogonalCovariance, predict_intervals};
 use engine::shared::error::CommonError;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use polars::prelude::DataFrame;
@@ -51,8 +51,10 @@ impl IntervalKind {
 pub(crate) struct IntervalModel<'a> {
     pub param_names: &'a [String],
     pub params: &'a [f64],
-    /// `cov_type`で選んだ係数の共分散行列（`param_names`の順）。
-    pub cov_params: &'a [Vec<f64>],
+    /// 設計行列のQR分解の因子`R`（`param_names`の順。[`OrthogonalCovariance`]）。
+    pub r_factor: &'a [Vec<f64>],
+    /// `cov_type`で選んだ共分散の直交座標のミート`M̃`。
+    pub orthogonal_meat: &'a [Vec<f64>],
     pub has_intercept: bool,
     pub cov_type: &'a str,
     /// 係数のt検定の自由度（クラスターは`G-1`）。
@@ -220,7 +222,10 @@ impl IntervalModel<'_> {
             self.params,
             self.has_intercept,
             &x_columns,
-            self.cov_params,
+            OrthogonalCovariance {
+                r_factor: self.r_factor,
+                meat: self.orthogonal_meat,
+            },
             df,
             level,
             extra,

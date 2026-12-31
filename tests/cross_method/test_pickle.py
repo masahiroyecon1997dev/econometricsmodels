@@ -1025,6 +1025,9 @@ def test_iv_first_stage_results_keep_their_data_through_a_round_trip(
         clone = restored[name]
         assert _same(first.params, clone.params)
         assert clone.augment().equals(first.augment())
+        assert clone.augment(interval="confidence").equals(
+            first.augment(interval="confidence")
+        )
         for method, args in FIRST_STAGE_TESTS:
             assert _same(
                 getattr(first, method)(*args).to_dict(),

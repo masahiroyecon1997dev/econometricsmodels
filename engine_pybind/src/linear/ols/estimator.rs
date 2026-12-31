@@ -152,6 +152,8 @@ pub(crate) fn ols_estimator_to_result(
         aic: estimator.aic(),
         bic: estimator.bic(),
         confidence_level,
+        r_factor: mat_to_rows(estimator.r_factor()),
+        orthogonal_meat: mat_to_rows(estimator.orthogonal_meat()),
         fitted_values: mat_to_vec(&estimator.fitted_values()),
         has_intercept: estimator.input().has_intercept(),
         // `fit()`（本ファイル）が呼び出し後に`Some(df)`で上書きする。この関数の

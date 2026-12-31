@@ -1,11 +1,13 @@
 """説明変数の平均が標準偏差より桁違いに大きいときの限界効果（Logit・Probit・Tobit・順序モデル・
-多項ロジット・Heckman）と、Heckmanの`fit()`の結果。
+多項ロジット・Heckman）、Heckmanの`fit()`の結果、OLS・WLSの`augment(interval=...)`の区間。
 
 切片（順序モデルは閾値）のあるモデルは、説明変数に定数を足しても同じモデルで、限界効果と
 その共分散は変わらない。元の尺度の係数の共分散は切片の分散が平均の2乗で大きくなるので、そこから
 デルタ法`J V Jᵀ`を作ると桁落ちする（平均が標準偏差の`1e9`倍の列で標準誤差が`nan`になる）。
 限界効果を標準化した座標で求めていることを、平均0の列の結果との一致で確かめる。Heckmanのtwo-stepは
 `fit()`の共分散にも`γ`の共分散との2次形式があるので、係数の標準誤差とWald統計量も比べる。
+OLS・WLSの区間は分散`x0'Vx0`が同じ桁落ちをするので、区間の幅を比べる（定数の列を`x`に入れた
+切片なしのモデルも、定数を足しても同じモデル）。
 """
 
 from __future__ import annotations
@@ -16,12 +18,15 @@ import pytest
 from _assertions import assert_close, assert_cov_params_close
 from _tolerances import TOLERANCES
 from econometricsmodels import (
+    OLS,
+    WLS,
     Heckman,
     HeckmanOptions,
     Logit,
     LogitOptions,
     MultinomialLogit,
     MultinomialLogitOptions,
+    OLSOptions,
     OrderedLogit,
     OrderedLogitOptions,
     OrderedProbit,
@@ -30,6 +35,7 @@ from econometricsmodels import (
     ProbitOptions,
     Tobit,
     TobitOptions,
+    WLSOptions,
 )
 
 from benchmark.nonlinear.constants import MLE_COV_TYPES
@@ -57,6 +63,10 @@ def _data() -> pl.DataFrame:
             "censored": np.maximum(latent, 0.0),
             "category": np.digitize(latent, [-0.5, 0.7]),
             "group": np.arange(N) % 25,
+            "continuous": latent,
+            "one": np.ones(N),
+            "time": np.arange(N),
+            "weight": 1.0 + np.arange(N) % 4,
             "selected": (latent > 0).astype(np.int64),
             "outcome": np.where(latent > 0, outcome, np.nan),
         }
@@ -220,3 +230,49 @@ def test_heckman_does_not_depend_on_the_offset_of_a_regressor(
                     f"{label}/{target}/{at}",
                     rtol,
                 )
+
+
+# ── OLS・WLS（`augment(interval=...)`の区間の幅） ──
+
+
+# `fit()`が受け付ける設計の範囲（列を揃えた条件数`5e7`）に収まる定数。
+LINEAR_OFFSETS = [(2**20, TOL["rtol_2_20"]), (2**24, TOL["rtol_2_24"])]
+INTERVAL_CASES = [
+    ("classical", "confidence"),
+    ("classical", "prediction"),
+    ("hc1", "confidence"),
+    ("hc3", "confidence"),
+    ("cluster", "confidence"),
+    ("hac", "confidence"),
+]
+
+
+@pytest.mark.parametrize("include_intercept", [True, False])
+@pytest.mark.parametrize(("cov_type", "interval"), INTERVAL_CASES)
+@pytest.mark.parametrize("model", ["ols", "wls"])
+def test_interval_width_does_not_depend_on_the_offset_of_a_regressor(
+    model: str, cov_type: str, interval: str, include_intercept: bool
+) -> None:
+    data = _data()
+    x = X if include_intercept else ["one", *X]
+    options_class = OLSOptions if model == "ols" else WLSOptions
+    options = options_class(
+        cov_type=cov_type,
+        cluster="group" if cov_type == "cluster" else None,
+        hac_time="time" if cov_type == "hac" else None,
+        include_intercept=include_intercept,
+    )
+
+    def width(frame: pl.DataFrame) -> np.ndarray:
+        if model == "ols":
+            res = OLS(frame, "continuous", x, options=options).fit()
+        else:
+            res = WLS(frame, "continuous", x, "weight", options=options).fit()
+        columns = res.augment(interval=interval)
+        return (columns["upper"] - columns["lower"]).to_numpy()
+
+    reference = width(data)
+    for offset, rtol in LINEAR_OFFSETS:
+        shifted = width(data.with_columns(pl.col("x2") + offset))
+        error = np.max(np.abs(shifted - reference) / reference)
+        assert error <= rtol, f"{offset}: relative error {error:.1e}"

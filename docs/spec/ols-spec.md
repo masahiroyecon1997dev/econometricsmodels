@@ -367,17 +367,24 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   `confidence_level`（`fit()`のオプションと同じ名前。省略時は`fit()`時の値）。1回の呼び出しで選べる区間は1つ
   （両方欲しいときは2回呼ぶ）。`confidence_level`の範囲外は既存の`CONFIDENCE_LEVEL_OUT_OF_RANGE`（`ValidationError`）。
   省略時の値のために、結果は`fit()`時の`confidence_level`を保持する（pickleの状態に入る）。
-- **`cov_type`**: 信頼区間は`cov_params`（`cov_type`で選んだ共分散）を使うので全`cov_type`で使える。
+- **`cov_type`**: 信頼区間は`cov_type`で選んだ共分散を使うので全`cov_type`で使える。
   予測区間は誤差分散`σ̂²`の項が同分散を仮定するため`cov_type="classical"`のときだけで、それ以外は`ValidationError`
   （専用のエラーコード）。堅牢な共分散の予測区間を黙って計算しない。
 - **分布と自由度**: 係数の信頼区間と同じ`t`分布で、信頼区間の自由度は`stat_df`（クラスターは`G-1`、他は`df_resid`）。
   予測区間は`classical`限定なので`df_resid`。分位点は係数の信頼区間と同じ`critical_value`（大自由度の補正つき）。
 - **検査の順**: `interval`の値 → 予測区間の`cov_type` → `confidence_level`の範囲 → データの列（`x`列・WLSは重みの列）。
   列の取り込みより前に、引数だけで分かる誤りを報告する。
+- **`x0'Vx0`の計算**: `cov_params`（`V`）を使わず、結果が持つQR分解の`R`と直交座標のミート`M̃`から、
+  `R'z = x0`を解いて`z'M̃z`で求める（`orthogonal-coordinates.md`1章）。説明変数の平均が標準偏差より
+  桁違いに大きいと`V`の切片の分散が平均の2乗で大きくなり、`x0'Vx0`が桁落ちするため（平均が標準偏差の
+  `1e7`倍で幅が1%程度ずれる）。`z`の精度の落ち方は平均と標準偏差の比に比例するだけで、切片のない
+  モデルで定数の列が`x`にある場合も同じ。`R`と`M̃`は結果のフィールドでpickleの状態に入る。
+  回帰ガード: `tests/cross_method/test_large_offset.py`・`predict_interval.rs`の
+  `interval_width_does_not_depend_on_the_offset_of_a_regressor`。
 - **`σ̂²`**: 結果に持たず`residuals`と`df_resid`から`Σu²/df_resid`で再計算する（`classical`の`cov_params`の
   スケールと同じ値）。
 - **`new_data`の扱い**: `predict()`と同じ`x`列の抽出を共有し、`x`の行列（切片の列を含む）を取り出す経路を足す。
-  `x0'Vx0`は行ごとに`O(k²)`。
+  `x0'Vx0`（`z`の前進代入と2次形式）は行ごとに`O(k²)`。
 - テストの参照は statsmodels の`get_prediction().summary_frame()`（主）と R の`predict.lm(interval=)`
   （classical のみ。クロスチェック）。
 

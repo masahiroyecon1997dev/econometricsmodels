@@ -19,6 +19,10 @@
 - **全推定手法の`fit()`冒頭（と`engine_pybind`の`#[pymodule]`初期化）で`ensure_serial()`を呼び、グローバル並列度を引き上げるコードを入れない。並列化は実測で効く箇所だけ`Par::Rayon(_)`を対象APIへ明示的に渡す。`disable_global_parallelism()`は使わない**: tall-skinnyな設計行列の暗黙の全コア並列は、多コア機・負荷下で遅く不安定になる。`disable_global_parallelism()`は`get_global_parallelism()`をpanicさせる。回帰ガード: `ols/fit/tests/basic.rs`の`fit_pins_faer_global_parallelism_to_seq`。詳細: `.claude/rules/rust-style.md`「パフォーマンス」、`docs/performance/ols.md`。
 - **全体Waldの失敗は`shared::wald::name_unit_leverage_cause`で原因がレバレッジ1の行かを言い換える（`Q`を手放す前に呼ぶ）**: 新しい手法で漏れると`MATRIX_NEAR_SINGULAR`になり原因が分からない。
 
+## 区間
+
+- **`predict_intervals`の分散`x0'Vx0`を`cov_params`から作らない。`R`と直交座標のミート`M̃`から`z'M̃z`（`R'z = x0`）で求める**: 説明変数の平均が大きいと`V`の2次形式が桁落ちし、エラーなしで幅がずれる。回帰ガード: `tests/cross_method/test_large_offset.py`。詳細: `docs/spec/ols-spec.md`3.5節。
+
 ## クラスターの推論
 
 - **`cov_type=Cluster`は`G <= q`（`q = k - k_constant`）を`fit()`冒頭で`InsufficientClustersForInference`（`validate_cluster_count_covers_slopes`）にする。「クラスター数の境界の成功パス」のテストは`G > q`（厳密不等号）を保つ**: `rank(Ŝ) ≤ G - 1`で、`G = q`ちょうども常に特異。`G > q`の準多重共線性は`wald_f_test`の悪条件判定がbackstop。GMMの重み行列の`G < l`は別軸（`docs/spec/iv-spec.md`3.1節）。詳細: `docs/spec/ols-spec.md`3.2節「クラスター」。

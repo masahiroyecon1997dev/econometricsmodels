@@ -24,9 +24,11 @@ from _helpers import ROW_TIME, with_row_time
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     IV,
+    OLS,
     WLS,
     ErrorCode,
     IVOptions,
+    OLSOptions,
     OLSResults,
     WLSOptions,
     WLSResults,
@@ -324,6 +326,41 @@ def test_first_stage_of_a_weighted_fit_augments_the_training_data(
         np.testing.assert_allclose(
             augmented[column].to_numpy(),
             direct[column].to_numpy(),
+            rtol=1e-10,
+            atol=1e-12,
+            err_msg=column,
+        )
+
+
+@pytest.mark.parametrize("weight", [None, "w"])
+@pytest.mark.parametrize(
+    ("cov_type", "interval"),
+    [
+        ("classical", "confidence"),
+        ("classical", "prediction"),
+        ("hc1", "confidence"),
+    ],
+)
+def test_first_stage_intervals_match_the_direct_regression(
+    data, cov_type, interval, weight
+):
+    """第一段階の結果の`augment(interval=...)`は、同じ列（重みありは同じ重み）で直接当てはめた
+    `OLS`/`WLS`の区間と一致する。重みありの第一段階は、結果の組み立てが直接の`WLS`と別の経路。"""
+    first = _fit(data, cov_type, weight=weight).first_stage()["q1"]
+    regressors = [*X_EXOG, *INSTRUMENTS]
+    if weight is None:
+        options = OLSOptions(cov_type=cov_type)
+        direct = OLS(data, "q1", regressors, options=options).fit()
+    else:
+        options = WLSOptions(cov_type=cov_type)
+        direct = WLS(data, "q1", regressors, weight, options=options).fit()
+    ours = first.augment(interval=interval)
+    expected = direct.augment(interval=interval)
+    assert ours.columns == expected.columns
+    for column in ("lower", "upper"):
+        np.testing.assert_allclose(
+            ours[column].to_numpy(),
+            expected[column].to_numpy(),
             rtol=1e-10,
             atol=1e-12,
             err_msg=column,

@@ -42,7 +42,21 @@ pub struct PredictionIntervals {
     pub upper: Vec<f64>,
 }
 
-/// 学習済み係数`params`と係数の共分散行列`cov_params`から、新規データ（`new_x_columns`）の
+/// 区間の分散`x0'V x0`を求めるための、直交座標の係数の共分散（`V = R⁻¹ M̃ R⁻ᵀ`。
+/// `shared::orthonormal`）。`R`と`M̃`はどちらもk×kで、`params`の順。
+///
+/// `V`そのものを使わないのは、平均が標準偏差より桁違いに大きい説明変数があると`V`の切片の分散が
+/// 平均の2乗で大きくなり、`x0'V x0`が桁落ちするため。`z = R⁻ᵀ x0`は切片が先頭の列なら説明変数を
+/// 平均まわりに中心化したものになり、`z' M̃ z`は打ち消し合いを含まない。
+#[derive(Debug, Clone, Copy)]
+pub struct OrthogonalCovariance<'a> {
+    /// 設計行列のQR分解`X = QR`の上三角の因子`R`（対角は非零）。
+    pub r_factor: &'a [Vec<f64>],
+    /// 直交座標のミート`M̃`（対称、小標本補正込み）。
+    pub meat: &'a [Vec<f64>],
+}
+
+/// 学習済み係数`params`と係数の共分散（`covariance`）から、新規データ（`new_x_columns`）の
 /// 予測値`ŷ0 = x0'β̂`と、`ŷ0 ± t·sqrt(x0'V x0 + extra)`の区間を計算する
 /// （`docs/spec/ols-spec.md`「区間（`interval`）」。`docs/methods/ols.md`「Prediction intervals」）。
 ///
@@ -51,9 +65,10 @@ pub struct PredictionIntervals {
 /// `new_x_columns`の意味・並びは[`predict_new_data`](super::predict_new_data)と同じ。
 /// 予測値は`predict_new_data`と同じ値を返す。
 ///
-/// `x0'V x0`は丸めで微小に負になりうるので、負のときだけ0にしてから`extra_variance`を足す
-/// （`extra_variance`が負の分を吸収しない）。NaN（`cov_params`にNaN、巨大な`x0`での`inf - inf`等）は
-/// 0にせず区間のNaNとして返す。分散が大きすぎて表せないときは区間が`±inf`になる。
+/// `x0'V x0`は`z' M̃ z`（`R' z = x0`）として求める。丸めで微小に負になりうるので、負のときだけ0に
+/// してから`extra_variance`を足す（`extra_variance`が負の分を吸収しない）。`M̃`のNaNは0にせず区間の
+/// NaNとして返す。分散が大きすぎて表せないとき（`z`が有限に収まらないときを含む）は区間が`±inf`に
+/// なる。
 ///
 /// # Errors
 /// - `confidence_level`が`(0, 1)`の範囲外: `CommonError::InvalidConfidenceLevel`
@@ -61,13 +76,13 @@ pub struct PredictionIntervals {
 ///   （`fit`が通った結果の自由度は正で、重みは呼び出し側が正の有限値に検証するので、呼び出し側の誤り）
 ///
 /// # パニックについて
-/// `new_x_columns`の本数・`cov_params`の大きさ・`extra_variance`の長さが合わないときは
+/// `new_x_columns`の本数・`covariance`の大きさ・`extra_variance`の長さが合わないときは
 /// `debug_assert_eq!`でパニックする（`predict_new_data`と同じ、呼び出し側の実装契約）。
 pub fn predict_intervals(
     params: &[f64],
     has_intercept: bool,
     new_x_columns: &[Vec<f64>],
-    cov_params: &[Vec<f64>],
+    covariance: OrthogonalCovariance<'_>,
     df: usize,
     confidence_level: f64,
     extra_variance: ExtraVariance<'_>,
@@ -78,8 +93,11 @@ pub fn predict_intervals(
         k - usize::from(has_intercept),
         "new_x_columns length must match the number of x columns used at fit time"
     );
-    debug_assert_eq!(cov_params.len(), k, "cov_params must be k x k");
-    debug_assert!(cov_params.iter().all(|row| row.len() == k));
+    let OrthogonalCovariance { r_factor, meat } = covariance;
+    debug_assert_eq!(r_factor.len(), k, "r_factor must be k x k");
+    debug_assert!(r_factor.iter().all(|row| row.len() == k));
+    debug_assert_eq!(meat.len(), k, "meat must be k x k");
+    debug_assert!(meat.iter().all(|row| row.len() == k));
 
     if !(confidence_level > 0.0 && confidence_level < 1.0) {
         return Err(CommonError::InvalidConfidenceLevel { confidence_level });
@@ -101,12 +119,13 @@ pub fn predict_intervals(
     let mut lower = Vec::with_capacity(n);
     let mut upper = Vec::with_capacity(n);
     let mut x0 = vec![0.0; k];
+    let mut z = vec![0.0; k];
     for i in 0..n {
         let y0 = new_data_linear_predictor(has_intercept, new_x_columns, i, params);
         for (j, slot) in x0.iter_mut().enumerate() {
             *slot = design_matrix_element(has_intercept, new_x_columns, i, j);
         }
-        let mean_variance = clamp_rounding_negative(quadratic_form(&x0, cov_params));
+        let mean_variance = mean_variance(&x0, r_factor, meat, &mut z);
         let half_width = t_crit * (mean_variance + extra_variance.at(i)).sqrt();
         predicted.push(y0);
         lower.push(y0 - half_width);
@@ -118,6 +137,27 @@ pub fn predict_intervals(
         lower,
         upper,
     })
+}
+
+/// `x0' V x0 = z' M̃ z`（`R' z = x0`を前進代入で解く）。`z`は作業領域。
+///
+/// `x0`は有限なので、`z`が有限でないのはオーバーフローだけ。そのまま2次形式に入れると`0 * inf`で
+/// NaNになるので、`+inf`にする。`z`が有限でも大きいと2次形式の途中が`inf - inf`でNaNになるので、
+/// 最大の成分で割ってから2次形式を取り、後で`s²`を掛ける（`s²`は作らない。2次形式が0のとき
+/// `0 * inf`になる）。
+fn mean_variance(x0: &[f64], r: &[Vec<f64>], meat: &[Vec<f64>], z: &mut [f64]) -> f64 {
+    for j in 0..x0.len() {
+        let known: f64 = (0..j).map(|i| r[i][j] * z[i]).sum();
+        z[j] = (x0[j] - known) / r[j][j];
+    }
+    if z.iter().any(|v| !v.is_finite()) {
+        return f64::INFINITY;
+    }
+    let scale = z.iter().fold(1.0_f64, |largest, v| largest.max(v.abs()));
+    for v in z.iter_mut() {
+        *v /= scale;
+    }
+    clamp_rounding_negative(quadratic_form(z, meat)) * scale * scale
 }
 
 /// 負のときだけ0にする。`f64::max(NaN, 0.0)`は0.0を返してNaNを隠すので使わない。
@@ -152,6 +192,26 @@ mod tests {
         vec![vec![0.5, 0.1], vec![0.1, 0.2]]
     }
 
+    fn identity(k: usize) -> Vec<Vec<f64>> {
+        (0..k)
+            .map(|i| (0..k).map(|j| f64::from(u8::from(i == j))).collect())
+            .collect()
+    }
+
+    /// `R`が単位行列なら`z = x0`で、`M̃`がそのまま係数の共分散`V`になる。
+    fn covariance<'a>(r: &'a [Vec<f64>], v: &'a [Vec<f64>]) -> OrthogonalCovariance<'a> {
+        OrthogonalCovariance {
+            r_factor: r,
+            meat: v,
+        }
+    }
+
+    fn rows(m: &faer::Mat<f64>) -> Vec<Vec<f64>> {
+        (0..m.nrows())
+            .map(|r| (0..m.ncols()).map(|c| *m.get(r, c)).collect())
+            .collect()
+    }
+
     #[test]
     fn confidence_interval_matches_hand_computation() {
         // x0 = (1, 10): x0'Vx0 = 0.5 + 2*0.1*10 + 0.2*100 = 22.5、ŷ0 = 1 + 2*10 = 21
@@ -159,7 +219,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![10.0]],
-            &cov(),
+            covariance(&identity(2), &cov()),
             10,
             0.95,
             ExtraVariance::Zero,
@@ -178,7 +238,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![10.0]],
-            &cov(),
+            covariance(&identity(2), &cov()),
             10,
             0.95,
             ExtraVariance::Zero,
@@ -188,7 +248,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![10.0]],
-            &cov(),
+            covariance(&identity(2), &cov()),
             10,
             0.95,
             ExtraVariance::Constant(4.0),
@@ -209,7 +269,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![10.0, 10.0]],
-            &cov(),
+            covariance(&identity(2), &cov()),
             10,
             0.95,
             ExtraVariance::PerRow(&[0.0, 9.0]),
@@ -228,7 +288,7 @@ mod tests {
             &[2.0, 3.0],
             false,
             &[vec![10.0], vec![1.0]],
-            &v,
+            covariance(&identity(v.len()), &v),
             10,
             0.95,
             ExtraVariance::Zero,
@@ -248,8 +308,17 @@ mod tests {
             vec![0.0, 1.0, 0.0],
             vec![0.0, 0.0, 1.0],
         ];
-        let out =
-            predict_intervals(&params, true, &columns, &v, 7, 0.9, ExtraVariance::Zero).unwrap();
+        let r = identity(3);
+        let out = predict_intervals(
+            &params,
+            true,
+            &columns,
+            covariance(&r, &v),
+            7,
+            0.9,
+            ExtraVariance::Zero,
+        )
+        .unwrap();
 
         assert_eq!(out.predicted, predict_new_data(&params, true, &columns));
     }
@@ -261,7 +330,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![10.0]],
-            &v,
+            covariance(&identity(v.len()), &v),
             10,
             0.95,
             ExtraVariance::Zero,
@@ -278,7 +347,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![0.0]],
-            &v,
+            covariance(&identity(v.len()), &v),
             10,
             0.95,
             ExtraVariance::Zero,
@@ -297,7 +366,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![0.0]],
-            &v,
+            covariance(&identity(v.len()), &v),
             10,
             0.95,
             ExtraVariance::Constant(4.0),
@@ -314,7 +383,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![10.0]],
-            &v,
+            covariance(&identity(v.len()), &v),
             10,
             0.95,
             ExtraVariance::Zero,
@@ -333,7 +402,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![1e200]],
-            &v,
+            covariance(&identity(v.len()), &v),
             10,
             0.95,
             ExtraVariance::Zero,
@@ -348,12 +417,107 @@ mod tests {
     }
 
     #[test]
+    fn unrepresentable_triangular_solution_gives_an_infinite_interval() {
+        // `z = R⁻ᵀx0`の第2成分は1e250/1e-70で表せない。そのまま2次形式に入れると`0 * inf`でNaNになる。
+        let r = vec![vec![1.0, 0.0], vec![0.0, 1e-70]];
+        let v = identity(2);
+        let out = predict_intervals(
+            &[1.0, 2.0],
+            true,
+            &[vec![1e250]],
+            covariance(&r, &v),
+            10,
+            0.95,
+            ExtraVariance::Zero,
+        )
+        .unwrap();
+
+        assert_eq!(
+            (out.lower[0], out.upper[0]),
+            (f64::NEG_INFINITY, f64::INFINITY)
+        );
+    }
+
+    /// `x`の列を`x1 + offset`にして推定し、学習データの位置にある4点の区間の半幅を返す。
+    /// `has_intercept`が偽のときは、切片の代わりに定数1の列を`x`に入れる。
+    fn half_widths(offset: f64, has_intercept: bool, cov_type: CovType) -> Vec<f64> {
+        // `x1`は1/8の倍数なので、整数の`offset`を足しても丸めが入らない
+        let x1 = [-1.5, -0.875, -0.25, 0.125, 0.5, 1.0, 1.625, 2.25];
+        let y = [-0.7, 0.1, 0.9, 1.0, 1.9, 2.2, 3.4, 3.9];
+        let mut columns = vec![x1.iter().map(|x| x + offset).collect::<Vec<f64>>()];
+        let mut names = vec!["x1".to_string()];
+        if !has_intercept {
+            columns.push(vec![1.0; x1.len()]);
+            names.push("one".to_string());
+        }
+        let input =
+            OlsInput::from_columns(&y, &columns, names, has_intercept, "y".to_string()).unwrap();
+        let fit = OlsEstimator::fit(input, cov_type, 0.95).unwrap();
+        let params: Vec<f64> = (0..2).map(|j| *fit.params().get(j, 0)).collect();
+        let (r, meat) = (rows(fit.r_factor()), rows(fit.orthogonal_meat()));
+        let new_columns: Vec<Vec<f64>> = columns.iter().map(|c| c[..4].to_vec()).collect();
+        let out = predict_intervals(
+            &params,
+            has_intercept,
+            &new_columns,
+            covariance(&r, &meat),
+            fit.df_inference(),
+            0.95,
+            ExtraVariance::Zero,
+        )
+        .unwrap();
+        out.upper
+            .iter()
+            .zip(&out.lower)
+            .map(|(upper, lower)| 0.5 * (upper - lower))
+            .collect()
+    }
+
+    #[test]
+    fn interval_width_does_not_depend_on_the_offset_of_a_regressor() {
+        // `x0'Vx0`を元の尺度の`V`から作ると、`offset = 2^20`で半幅が1e-5〜1e-4ずれる。
+        for has_intercept in [true, false] {
+            for cov_type in [CovType::Classical, CovType::Hc1] {
+                let reference = half_widths(0.0, has_intercept, cov_type.clone());
+                let shifted = half_widths(1_048_576.0, has_intercept, cov_type.clone());
+                for (actual, expected) in shifted.iter().zip(&reference) {
+                    assert!(
+                        (actual - expected).abs() <= 1e-8 * expected,
+                        "has_intercept={has_intercept} {cov_type:?}: {actual} vs {expected}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn huge_regressors_with_a_correlated_covariance_give_an_infinite_interval() {
+        // `z = (1e200, -5e199)`は有限だが、`z' M̃ z`の項は`+inf`と`-inf`に溢れる（和はNaN）。
+        let v = vec![vec![1.0, 0.9], vec![0.9, 1.0]];
+        let out = predict_intervals(
+            &[1.0, 2.0],
+            false,
+            &[vec![1e200], vec![-5e199]],
+            covariance(&identity(2), &v),
+            10,
+            0.95,
+            ExtraVariance::Zero,
+        )
+        .unwrap();
+
+        assert_eq!(
+            (out.lower[0], out.upper[0]),
+            (f64::NEG_INFINITY, f64::INFINITY)
+        );
+    }
+
+    #[test]
     fn infinite_extra_variance_gives_an_infinite_interval() {
         let out = predict_intervals(
             &[1.0, 2.0],
             true,
             &[vec![10.0]],
-            &cov(),
+            covariance(&identity(2), &cov()),
             10,
             0.95,
             ExtraVariance::PerRow(&[f64::INFINITY]),
@@ -378,7 +542,7 @@ mod tests {
                 &[1.0, 2.0],
                 true,
                 &[vec![10.0, 10.0]],
-                &cov(),
+                covariance(&identity(2), &cov()),
                 10,
                 0.95,
                 extra,
@@ -398,7 +562,7 @@ mod tests {
                 &[1.0, 2.0],
                 true,
                 &[vec![10.0]],
-                &cov(),
+                covariance(&identity(2), &cov()),
                 10,
                 level,
                 ExtraVariance::Zero,
@@ -417,7 +581,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![10.0]],
-            &cov(),
+            covariance(&identity(2), &cov()),
             0,
             0.95,
             ExtraVariance::Zero,
@@ -433,7 +597,7 @@ mod tests {
             &[1.0, 2.0],
             true,
             &[vec![]],
-            &cov(),
+            covariance(&identity(2), &cov()),
             10,
             0.95,
             ExtraVariance::Zero,
@@ -458,15 +622,13 @@ mod tests {
         .unwrap();
         let fit = OlsEstimator::fit(input, CovType::Classical, 0.9).unwrap();
         let params: Vec<f64> = (0..2).map(|j| *fit.params().get(j, 0)).collect();
-        let v: Vec<Vec<f64>> = (0..2)
-            .map(|r| (0..2).map(|c| *fit.cov_params().get(r, c)).collect())
-            .collect();
+        let (r, meat) = (rows(fit.r_factor()), rows(fit.orthogonal_meat()));
 
         let out = predict_intervals(
             &params,
             true,
             &[vec![0.0]],
-            &v,
+            covariance(&r, &meat),
             fit.df_inference(),
             0.9,
             ExtraVariance::Zero,
@@ -496,9 +658,7 @@ mod tests {
         .unwrap();
         let fit = OlsEstimator::fit(input, CovType::Classical, 0.95).unwrap();
         let params: Vec<f64> = (0..2).map(|j| *fit.params().get(j, 0)).collect();
-        let v: Vec<Vec<f64>> = (0..2)
-            .map(|r| (0..2).map(|c| *fit.cov_params().get(r, c)).collect())
-            .collect();
+        let (r, meat) = (rows(fit.r_factor()), rows(fit.orthogonal_meat()));
         let df = fit.df_resid();
         let sigma2 = (0..n)
             .map(|i| fit.residuals().get(i, 0).powi(2))
@@ -513,7 +673,7 @@ mod tests {
             &params,
             true,
             &[vec![x_bar]],
-            &v,
+            covariance(&r, &meat),
             df,
             0.95,
             ExtraVariance::Zero,
@@ -523,7 +683,7 @@ mod tests {
             &params,
             true,
             &[vec![x_bar]],
-            &v,
+            covariance(&r, &meat),
             df,
             0.95,
             ExtraVariance::Constant(sigma2),

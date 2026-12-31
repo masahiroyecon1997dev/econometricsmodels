@@ -44,7 +44,9 @@ pub(crate) use auxiliary::AuxiliaryFit;
 pub use cov_type::CovType;
 pub use input::OlsInput;
 pub use predict::predict_new_data;
-pub use predict_interval::{ExtraVariance, PredictionIntervals, predict_intervals};
+pub use predict_interval::{
+    ExtraVariance, OrthogonalCovariance, PredictionIntervals, predict_intervals,
+};
 
 /// OLSの推定結果。
 ///
@@ -98,6 +100,8 @@ pub struct OlsEstimator {
     /// （`shared::orthonormal`）。`cov_params`を作ってから反転すると、傾きの相関が極端に高い
     /// ときに桁落ちするため、`V`を介さずこちらで統計量を求める。
     wald: WaldCoordinates,
+    /// 設計行列のQR分解の上三角の因子`R`（k×k）。区間の計算（[`predict_intervals`]）が`M̃`と組で使う。
+    r_factor: Mat<f64>,
     /// t検定・F検定・信頼区間に使う自由度。通常`df_resid`と同じだが`cov_type=Cluster`の
     /// ときだけ`G-1`になる（`fit()`のdocコメント「df_inference」参照）。`cov_params`と
     /// 同じ理由で保持している。
@@ -263,6 +267,16 @@ impl OlsEstimator {
     /// `cov_type`に応じた係数の分散共分散行列 (k, k)。`std_errors`はこの対角成分の平方根
     pub fn cov_params(&self) -> &Mat<f64> {
         &self.cov_params
+    }
+
+    /// 設計行列のQR分解`X = QR`の上三角の因子`R` (k, k)
+    pub fn r_factor(&self) -> &Mat<f64> {
+        &self.r_factor
+    }
+
+    /// 直交座標のミート`M̃` (k, k)。`cov_params = R⁻¹ M̃ R⁻ᵀ`
+    pub fn orthogonal_meat(&self) -> &Mat<f64> {
+        &self.wald.meat
     }
 
     /// t統計量 (k, 1)

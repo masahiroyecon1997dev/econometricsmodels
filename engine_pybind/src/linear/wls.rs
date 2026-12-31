@@ -349,6 +349,12 @@ pub struct WLSResult {
     /// The `confidence_level` of the options used by `fit()`. Not exposed to Python directly;
     /// `augment(interval=...)` uses it as the default level.
     confidence_level: f64,
+    /// Triangular factor `R` of the QR decomposition of the design matrix. Not exposed to
+    /// Python; `augment(interval=...)` computes the variance of a prediction from it and
+    /// `orthogonal_meat`, which stays accurate for regressors with a very large mean.
+    r_factor: Vec<Vec<f64>>,
+    /// `M` in `cov_params = R^-1 M R^-T`. Not exposed to Python (see `r_factor`).
+    orthogonal_meat: Vec<Vec<f64>>,
     /// Original-scale (unweighted) fitted values for the training data (`ŷ = Xβ̂`),
     /// cached at fit time. Not exposed to Python directly; only `predict(new_data=None)`
     /// reads it (same design as `OLSResult`).
@@ -402,6 +408,8 @@ crate::shared::pickle::impl_pickle_state!(WLSResult {
     aic,
     bic,
     confidence_level,
+    r_factor,
+    orthogonal_meat,
     fitted_values,
     has_intercept,
     weight_name,
@@ -714,7 +722,8 @@ impl WLSResult {
         crate::linear::interval::IntervalModel {
             param_names: &self.param_names,
             params: &self.params,
-            cov_params: &self.cov_params,
+            r_factor: &self.r_factor,
+            orthogonal_meat: &self.orthogonal_meat,
             has_intercept: self.has_intercept,
             cov_type: &self.cov_type,
             stat_df: self.stat_df,
@@ -819,6 +828,8 @@ pub(crate) fn wls_estimator_to_result_from_scaled(
         aic: fit.aic,
         bic: fit.bic,
         confidence_level,
+        r_factor: mat_to_rows(estimator.r_factor()),
+        orthogonal_meat: mat_to_rows(estimator.orthogonal_meat()),
         fitted_values: fit.fitted_values,
         has_intercept: estimator.input().has_intercept(),
         weight_name,
@@ -944,6 +955,8 @@ fn fit_frame(
         aic: wls_estimator.aic(),
         bic: wls_estimator.bic(),
         confidence_level: options.confidence_level,
+        r_factor: mat_to_rows(estimator.r_factor()),
+        orthogonal_meat: mat_to_rows(estimator.orthogonal_meat()),
         fitted_values: wls_estimator.fitted_values().to_vec(),
         has_intercept: estimator.input().has_intercept(),
         weight_name: Some(weight),

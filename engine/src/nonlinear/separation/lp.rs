@@ -714,6 +714,16 @@ mod tests {
         }
     }
 
+    /// 切片なしでは列の平均を引かない（吸収する切片が無いので、引くと別のモデルになる）。
+    /// `x`が全て正で`y`が`x`の大小で分かれるデータは、原点を通る直線では分離できず、有限の
+    /// 最尤推定量がある。平均を引くと分離と判定される。
+    #[test]
+    fn without_an_intercept_the_column_mean_is_not_subtracted() {
+        let x = Mat::from_fn(4, 1, |i, _| [1.0, 2.0, 3.0, 4.0][i]);
+        let y = response(&[0.0, 0.0, 1.0, 1.0]);
+        assert_eq!(verdict(&x, &y, false), SeparationVerdict::NotSeparated);
+    }
+
     #[test]
     fn works_without_an_intercept() {
         let x = Mat::from_fn(6, 1, |i, _| [-2.0, -1.0, -0.5, 0.5, 1.0, 2.0][i]);

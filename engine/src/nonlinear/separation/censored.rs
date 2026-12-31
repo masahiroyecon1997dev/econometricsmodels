@@ -257,4 +257,27 @@ mod tests {
         assert!(!rows.is_active(0) && !rows.is_active(1));
         assert_eq!(rows.margins(&[1.0])[..2], [0.0, 0.0]);
     }
+
+    /// 走査のマージンは、平均の大きい列でも単位行との内積に一致する。平均を和の後に引くと、
+    /// 丸め誤差が違反判定の許容幅を超える。
+    #[test]
+    fn blockwise_margins_keep_precision_with_a_large_column_mean() {
+        let n = 64;
+        let mut rng = Lcg(11);
+        let a: Vec<f64> = (0..n).map(|_| 1e12 + rng.next_unit()).collect();
+        let y: Vec<f64> = (0..n).map(|i| [0.0, 1.0, 0.5][i % 3]).collect();
+        let x = design(&[&a]);
+        let y = response(&y);
+        let (_, scale) = standardize_columns(&x, true);
+        let rows = CensoredRows::new(&x, &scale, &y, Some(0.0), Some(1.0));
+        let theta = [0.3, -0.7];
+        for (r, &margin) in rows.margins(&theta).iter().enumerate() {
+            if !rows.is_active(r) {
+                continue;
+            }
+            let u = rows.unit_row(r);
+            let dot: f64 = u.iter().zip(&theta).map(|(a, b)| a * b).sum();
+            assert!((margin - dot).abs() < 1e-12, "row {r}: {margin} vs {dot}");
+        }
+    }
 }

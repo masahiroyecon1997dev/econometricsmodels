@@ -218,4 +218,24 @@ mod tests {
             assert!((a - b).abs() < 1e-9, "objective {a} vs {b}");
         }
     }
+
+    /// 走査のマージンは、平均の大きい列でも単位行との内積に一致する。平均を和の後に引くと、
+    /// 丸め誤差が違反判定の許容幅を超える。
+    #[test]
+    fn blockwise_margins_keep_precision_with_a_large_column_mean() {
+        let n = 64;
+        let mut rng = Lcg(11);
+        let a: Vec<f64> = (0..n).map(|_| 1e12 + rng.next_unit()).collect();
+        let y: Vec<f64> = (0..n).map(|i| f64::from(i % 3 == 0)).collect();
+        let x = design(&[&a]);
+        let y = response(&y);
+        let (_, scale) = standardize_columns(&x, true);
+        let rows = SignedRows::new(&x, &scale, &y);
+        let theta = [0.3, -0.7];
+        for (r, &margin) in rows.margins(&theta).iter().enumerate() {
+            let u = rows.unit_row(r);
+            let dot: f64 = u.iter().zip(&theta).map(|(a, b)| a * b).sum();
+            assert!((margin - dot).abs() < 1e-12, "row {r}: {margin} vs {dot}");
+        }
+    }
 }

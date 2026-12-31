@@ -288,6 +288,11 @@ def test_interval_width_does_not_depend_on_the_offset_of_a_regressor(
 # ── 分離検出 ──
 
 
+# 分離と無関係な列の平均は、分離させる列より桁違いに大きくないと分離を隠さないので、
+# `OFFSETS`より大きい定数にする。
+UNRELATED_OFFSETS = [2**22, 2**30]
+
+
 def _separated_data(offset: float) -> pl.DataFrame:
     """分離の作り方ごとの列。`z`系の列は`offset`を足して使う（値は`1/64`の倍数なので丸めが
     入らない）。"""
@@ -321,11 +326,44 @@ def _separated_data(offset: float) -> pl.DataFrame:
 def test_binary_separation_is_detected_with_a_large_offset(
     method, offset: float
 ) -> None:
-    data = _separated_data(offset)
-    # 分離させる列そのものの平均が大きい場合と、分離と無関係な列の平均が大きい場合。
-    for y, x in [("complete", ["z", "w"]), ("quasi", ["dummy", "w_shifted"])]:
-        with raises_error(ErrorCode.SEPARATION_DETECTED):
-            method(data, y=y, x=x).fit()
+    with raises_error(ErrorCode.SEPARATION_DETECTED):
+        method(_separated_data(offset), y="complete", x=["z", "w"]).fit()
+
+
+@pytest.mark.parametrize("offset", UNRELATED_OFFSETS)
+@pytest.mark.parametrize("method", [Logit, Probit])
+def test_other_column_binary_separation_is_detected_with_a_large_offset(
+    method, offset: float
+) -> None:
+    with raises_error(ErrorCode.SEPARATION_DETECTED):
+        method(
+            _separated_data(offset), y="quasi", x=["dummy", "w_shifted"]
+        ).fit()
+
+
+def _assert_censoring_separation(data: pl.DataFrame, x: list[str]) -> None:
+    with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+        Tobit(data, y="censored", x=x, options=TobitOptions(lower=0.0)).fit()
+
+
+@pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])
+def test_censoring_separation_is_detected_with_a_large_offset(
+    offset: float,
+) -> None:
+    _assert_censoring_separation(
+        _separated_data(offset), ["censored_only", "w"]
+    )
+
+
+@pytest.mark.parametrize("offset", UNRELATED_OFFSETS)
+def test_other_column_censoring_separation_is_detected_with_a_large_offset(
+    offset: float,
+) -> None:
+    # `censored_only`の平均は0付近に戻し、`w`の側をずらす。
+    data = _separated_data(offset).with_columns(
+        pl.col("censored_only") - offset
+    )
+    _assert_censoring_separation(data, ["censored_only", "w_shifted"])
 
 
 @pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])
@@ -337,27 +375,6 @@ def test_category_separation_is_detected_with_a_large_offset(
 ) -> None:
     with raises_error(ErrorCode.SEPARATION_DETECTED):
         method(_separated_data(offset), y="category", x=["z"]).fit()
-
-
-@pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])
-def test_censoring_separation_is_detected_with_a_large_offset(
-    offset: float,
-) -> None:
-    data = _separated_data(offset)
-    # 分離させる列そのものの平均が大きい場合と、分離と無関係な列の平均が大きい場合
-    # （後者は`censored_only`の平均を0付近に戻し、`w`の側をずらす）。
-    cases = [
-        (["censored_only", "w"], data),
-        (
-            ["censored_only", "w_shifted"],
-            data.with_columns(pl.col("censored_only") - offset),
-        ),
-    ]
-    for x, frame in cases:
-        with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
-            Tobit(
-                frame, y="censored", x=x, options=TobitOptions(lower=0.0)
-            ).fit()
 
 
 @pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])

@@ -2,7 +2,7 @@
 name: release
 description: SemVerに基づくバージョンアップ・CHANGELOG作成を支援する（side-effectがあるため明示的な呼び出しのみ。タグ付け・PR作成以降は/release-publish）
 argument-hint: "[patch/minor/major または具体的なバージョン番号]"
-allowed-tools: Read, Edit, Bash(git log:*), Bash(git status:*), Bash(git diff:*), Bash(cargo:*), Bash(uv lock:*), Bash(gh run list:*), Bash(gh run view:*), Bash(gh run watch:*), Bash(gh run download:*), Bash(uv run --no-sync python -m performance.render_docs_results:*), AskUserQuestion
+allowed-tools: Read, Edit, Bash(git log:*), Bash(git status:*), Bash(git diff:*), Bash(git fetch:*), Bash(cargo:*), Bash(uv lock:*), Bash(gh run list:*), Bash(gh run view:*), Bash(gh run watch:*), Bash(gh run download:*), Bash(uv run --no-sync python -m performance.render_docs_results:*), AskUserQuestion
 disable-model-invocation: true
 ---
 
@@ -16,8 +16,8 @@ $ARGUMENTS （patch/minor/major、または明示的なバージョン番号）
 
 ## 手順
 
-1. `Cargo.toml` / `pyproject.toml` 等から現在のバージョンを確認する。
-2. 前回リリース（前回のtag）以降のコミットログ（Conventional Commits形式）を集計する。
+1. `git fetch origin`し、`origin/dev`の`Cargo.toml` / `pyproject.toml` 等から現在のバージョンを確認する。以降、`dev`→`main`のマージまで`dev`に他の変更をマージしないようユーザーに伝える。
+2. 前回リリース（前回のtag）から`origin/dev`までのコミットログ（Conventional Commits形式）を集計する。
    - `feat:` → Y（機能追加）
    - `fix:` → Z（バグ修正・性能改善）
    - `BREAKING CHANGE` を含むもの → X（破壊的変更）
@@ -25,7 +25,7 @@ $ARGUMENTS （patch/minor/major、または明示的なバージョン番号）
 3. コミット内容から適切なバージョン種別を判定し、`$ARGUMENTS`の指定と食い違いがあればユーザーに確認する。
 4. CHANGELOGの更新案（`[X.Y.Z] - 日付`セクションの本文、Added/Changed/Fixed等）を作成する。
 5. **バージョンバンプ・CHANGELOG案をユーザーに提示し、明示的な確認を得る**。この時点ではまだファイルを編集しない（`AskUserQuestion`でCHANGELOG本文全体をプレビュー表示し、「この内容で進める」で確認を得る形が実績あり。ファイルの差分ではなく完成形のプレビューを見せることで、確認が取りやすくなる）。
-6. 確認が得られたら、以下を実施する。
+6. 確認が得られたら、`origin/dev`から`release/vX.Y.Z`をworktreeで切り（以降はその中で作業する）、以下を実施する。
    - `CHANGELOG.md`に確認済みの内容を追記する（`[Unreleased]`の下に新しいバージョンセクションを追加し、末尾の比較リンクも更新する）。
    - バージョン番号を更新する（`Cargo.toml`の`[workspace.package] version`・`pyproject.toml`の`[project] version`・`python_package/econometricsmodels/__init__.py`の`__version__`の3箇所）。
    - `cargo check --workspace`・`uv lock`を実行し、`Cargo.lock`/`uv.lock`を同期する。

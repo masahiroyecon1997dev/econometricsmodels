@@ -1,7 +1,7 @@
 """WLS の入力・オプションのバリデーション（`ValidationError` パス）の検証。
 
 重み列固有の検証（欠損・非正・NaN・`y`/`x` との衝突）と、OLS と共通化された
-経路の検証（cov_type・cluster・confidence_level・hac_lags 等）。想定した例外
+経路の検証（cov_type・cluster・confidence_level・hac_bandwidth 等）。想定した例外
 クラスが送出されることのみを確認する（`.claude/rules/testing-policy.md`
 「テストの3系統」）。成功パスの構造・API は `test_wls_api.py`、主リファレンス
 との数値照合は `test_wls_reference.py`、R クロスチェックは
@@ -21,6 +21,7 @@ from _helpers import (
     ROW_TIME,
     TIED_TIME_COLUMNS,
     assert_unit_change_invariant,
+    hac_time_for,
     name_collision_frame,
     with_cluster_groups,
     with_row_time,
@@ -509,6 +510,209 @@ def test_augment_missing_column_raises(unit_weight_dataset):
         res.augment(new_data=new_data)
 
 
+def test_augment_prediction_interval_needs_the_weight_column(
+    unit_weight_dataset,
+):
+    """WLSの予測区間は新規観測の重みが要るので、`new_data`に重み列が無ければ
+    `ValidationError`（重み1とみなさない）。信頼区間は重みを使わないので計算できる。
+    """
+    df = unit_weight_dataset
+    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
+    new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, 0.1]})
+
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="weight",
+        argument="weight",
+        data_argument="new_data",
+    ):
+        res.augment(new_data=new_data, interval="prediction")
+    assert res.augment(new_data=new_data, interval="confidence").height == 2
+
+
+@pytest.mark.parametrize("bad_weight", [0.0, -1.0])
+def test_augment_prediction_interval_rejects_non_positive_new_weight(
+    unit_weight_dataset, bad_weight
+):
+    """`new_data`の重みが0以下の行があれば`ValidationError`（`WEIGHT_NOT_POSITIVE`。
+    `data_argument`は`new_data`）。
+    """
+    df = unit_weight_dataset
+    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
+    new_data = pl.DataFrame(
+        {"x1": [1.0, 2.0], "x2": [0.5, 0.1], "weight": [1.0, bad_weight]}
+    )
+
+    with raises_error(
+        ErrorCode.WEIGHT_NOT_POSITIVE,
+        column="weight",
+        argument="weight",
+        data_argument="new_data",
+        row=1,
+        value=bad_weight,
+    ):
+        res.augment(new_data=new_data, interval="prediction")
+
+
+@pytest.mark.parametrize(
+    "cov_type", ["hc0", "hc1", "hc2", "hc3", "hac", "cluster"]
+)
+def test_augment_prediction_interval_needs_classical_cov_type(
+    unit_weight_dataset, cov_type
+):
+    """予測区間は`cov_type="classical"`だけ（OLSと同じ。classical以外の全`cov_type`で拒否する）。"""
+    df = with_row_time(unit_weight_dataset)
+    options = WLSOptions(
+        cov_type=cov_type,
+        cluster="cluster" if cov_type == "cluster" else None,
+        **hac_time_for(cov_type),
+    )
+    res = WLS(
+        df, y="y", x=["x1", "x2"], weight="weight", options=options
+    ).fit()
+
+    with raises_error(
+        ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL,
+        cov_type=cov_type,
+    ):
+        res.augment(interval="prediction")
+    assert res.augment(interval="confidence").height == df.height
+
+
+def test_augment_interval_column_collision_raises(unit_weight_dataset):
+    """`interval`を指定したとき、元データ・`new_data`に既に`"lower"`・`"upper"`列があれば
+    `ValidationError`（黙って上書きしない）。`interval`を指定しなければ、これらの列名は
+    衝突しない。
+    """
+    df = unit_weight_dataset
+    res = WLS(df, y="y", x=["x1", "x2"], weight="weight").fit()
+    new_data = pl.DataFrame({"x1": [1.0], "x2": [0.5], "upper": [0.0]})
+
+    with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="upper"):
+        res.augment(new_data=new_data, interval="confidence")
+    assert res.augment(new_data=new_data).columns == [
+        "x1",
+        "x2",
+        "upper",
+        "predicted",
+    ]
+
+    with_lower = df.with_columns(pl.lit(0.0).alias("lower"))
+    fitted = WLS(with_lower, y="y", x=["x1", "x2"], weight="weight").fit()
+    with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="lower"):
+        fitted.augment(interval="prediction")
+
+
+@pytest.mark.parametrize("interval", ["", "mean", "Confidence", "both"])
+def test_augment_unknown_interval_raises(unit_weight_dataset, interval):
+    """`interval`は`"confidence"`・`"prediction"`・`None`だけ（大文字小文字も区別する）。"""
+    res = WLS(
+        unit_weight_dataset, y="y", x=["x1", "x2"], weight="weight"
+    ).fit()
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="interval",
+        value=interval,
+        allowed=["confidence", "prediction"],
+    ):
+        res.augment(interval=interval)
+
+
+@pytest.mark.parametrize("confidence_level", [0.0, 1.0, -0.5, 1.5])
+@pytest.mark.parametrize("interval", ["confidence", "prediction"])
+def test_augment_confidence_level_out_of_range_raises(
+    unit_weight_dataset, interval, confidence_level
+):
+    """`confidence_level`は開区間`(0, 1)`だけ。`interval`を指定しないときは使わないので検査しない。"""
+    res = WLS(
+        unit_weight_dataset, y="y", x=["x1", "x2"], weight="weight"
+    ).fit()
+    with raises_error(
+        ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE, value=confidence_level
+    ):
+        res.augment(interval=interval, confidence_level=confidence_level)
+    assert res.augment(confidence_level=confidence_level).height > 0
+
+
+def test_augment_validates_arguments_before_reading_the_data(
+    unit_weight_dataset,
+):
+    """引数だけで分かる誤りは、列（`x`・重み）の取り込みより先に報告する。順は`interval`の値、
+    予測区間の`cov_type`、`confidence_level`の範囲、`new_data`の列。
+    """
+    res = WLS(
+        unit_weight_dataset,
+        y="y",
+        x=["x1", "x2"],
+        weight="weight",
+        options=WLSOptions(cov_type="hc1"),
+    ).fit()
+    no_columns = pl.DataFrame({"unrelated": [1.0]})
+
+    with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option="interval"):
+        res.augment(new_data=no_columns, interval="both", confidence_level=2.0)
+    with raises_error(ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL):
+        res.augment(
+            new_data=no_columns, interval="prediction", confidence_level=2.0
+        )
+    with raises_error(ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE):
+        res.augment(
+            new_data=no_columns, interval="confidence", confidence_level=2.0
+        )
+    with raises_error(ErrorCode.COLUMN_NOT_FOUND):
+        res.augment(new_data=no_columns, interval="confidence")
+
+
+def _wls_new_data(weight: list) -> pl.DataFrame:
+    return pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, 0.1], "weight": weight})
+
+
+def test_augment_prediction_interval_rejects_nan_new_weight(
+    unit_weight_dataset,
+):
+    """`new_data`の重みにNaN・無限大があれば`ValidationError`
+    （`fit()`の重みと同じ取り込み。`data_argument`は`new_data`）。信頼区間は重みを読まないので
+    計算できる。
+    """
+    res = WLS(
+        unit_weight_dataset, y="y", x=["x1", "x2"], weight="weight"
+    ).fit()
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        new_data = _wls_new_data([1.0, bad])
+        with raises_error(
+            ErrorCode.COLUMN_NON_FINITE,
+            column="weight",
+            value=approx_param(bad),
+            row=1,
+            argument="weight",
+            data_argument="new_data",
+        ):
+            res.augment(new_data=new_data, interval="prediction")
+        assert (
+            res.augment(new_data=new_data, interval="confidence").height == 2
+        )
+
+
+def test_augment_prediction_interval_rejects_null_new_weight(
+    unit_weight_dataset,
+):
+    """`new_data`の重みに欠損値（null）があれば`ValidationError`。"""
+    res = WLS(
+        unit_weight_dataset, y="y", x=["x1", "x2"], weight="weight"
+    ).fit()
+    new_data = _wls_new_data([1.0, None])
+
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column="weight",
+        count=1,
+        argument="weight",
+        data_argument="new_data",
+    ):
+        res.augment(new_data=new_data, interval="prediction")
+    assert res.augment(new_data=new_data, interval="confidence").height == 2
+
+
 # ── ValidationError（オプション） ─────────────────────────────────────
 
 
@@ -617,18 +821,112 @@ def test_invalid_confidence_level_raises(
 
 
 @pytest.mark.parametrize(
-    "hac_lags", [-1, 100]
+    "hac_bandwidth", [-1, 100]
 )  # 100 == dataset の n_obs（上限側境界）
-def test_invalid_hac_lags_raises(unit_weight_dataset, hac_lags):
-    """`hac_lags`が`[0, n)`の範囲外の場合`ValidationError`（OLSと同じ検証、
+def test_invalid_hac_bandwidth_raises(unit_weight_dataset, hac_bandwidth):
+    """`hac_bandwidth`が`[0, n)`の範囲外の場合`ValidationError`（OLSと同じ検証、
     共通化された経路）。
     """
     df = with_row_time(unit_weight_dataset)
-    options = WLSOptions(cov_type="hac", hac_lags=hac_lags, hac_time=ROW_TIME)
+    options = WLSOptions(
+        cov_type="hac", hac_bandwidth=hac_bandwidth, hac_time=ROW_TIME
+    )
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=hac_lags, n_obs=100, max=99
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=hac_bandwidth,
+        n_obs=100,
+        max=99,
     ):
         WLS(df, y="y", x=["x1", "x2"], weight="weight", options=options).fit()
+
+
+@pytest.mark.parametrize("hac_kernel", [None, "bartlett", "parzen"])
+def test_fractional_hac_bandwidth_is_rejected_except_for_qs(
+    unit_weight_dataset, hac_kernel
+):
+    """非整数の`hac_bandwidth`は、重みを持つ最大のラグがバンド幅のBartlett・
+    Parzenでは`ValidationError`。
+    """
+    options = WLSOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel=hac_kernel,
+        hac_time=ROW_TIME,
+    )
+    with raises_error(ErrorCode.HAC_BANDWIDTH_NOT_INTEGER, value=2.5):
+        WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        ).fit()
+
+
+def test_fractional_hac_bandwidth_is_accepted_by_qs(unit_weight_dataset):
+    options = WLSOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    assert (
+        WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        )
+        .fit()
+        .hac_bandwidth_used
+        == 2.5
+    )
+
+
+@pytest.mark.parametrize("hac_bandwidth", [-0.5, float("nan"), float("inf")])
+def test_qs_bandwidth_outside_the_range_raises(
+    unit_weight_dataset, hac_bandwidth
+):
+    """非整数を受けるQSでも、`[0, n - 1]`の外と非有限値は範囲外。"""
+    options = WLSOptions(
+        cov_type="hac",
+        hac_bandwidth=hac_bandwidth,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    with raises_error(
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=approx_param(hac_bandwidth),
+        n_obs=100,
+        max=100 - 1,
+    ):
+        WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        ).fit()
+
+
+def test_unknown_hac_kernel_raises(unit_weight_dataset):
+    options = WLSOptions(
+        cov_type="hac", hac_kernel="newey_west", hac_time=ROW_TIME
+    )
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="hac_kernel",
+        value="newey_west",
+        allowed=["bartlett", "parzen", "qs"],
+    ):
+        WLS(
+            with_row_time(unit_weight_dataset),
+            y="y",
+            x=["x1", "x2"],
+            weight="weight",
+            options=options,
+        ).fit()
 
 
 @pytest.mark.parametrize("n_groups", [2, 3])
@@ -657,8 +955,10 @@ def test_cluster_count_at_most_slopes_raises_validation_error(n_groups):
     [
         ("classical", "cluster", "cluster", 'cov_type="cluster"'),
         ("hc1", "cluster", "cluster", 'cov_type="cluster"'),
-        ("cluster", "hac_lags", 2, 'cov_type="hac"'),
-        ("classical", "hac_lags", 2, 'cov_type="hac"'),
+        ("cluster", "hac_bandwidth", 2, 'cov_type="hac"'),
+        ("classical", "hac_bandwidth", 2, 'cov_type="hac"'),
+        ("classical", "hac_kernel", "qs", 'cov_type="hac"'),
+        ("cluster", "hac_kernel", "parzen", 'cov_type="hac"'),
         ("cluster", "hac_time", "x1", 'cov_type="hac"'),
         ("classical", "hac_time", "x1", 'cov_type="hac"'),
         ("hc1", "hac_time", "x1", 'cov_type="hac"'),
@@ -667,7 +967,7 @@ def test_cluster_count_at_most_slopes_raises_validation_error(n_groups):
 def test_option_unused_by_cov_type_raises(
     unit_weight_dataset, cov_type, option, value, condition
 ):
-    """選んだ`cov_type`で使われない`cluster`/`hac_lags`/`hac_time`が指定
+    """選んだ`cov_type`で使われない`cluster`/`hac_bandwidth`/`hac_time`が指定
     されたら黙って無視せず`ValidationError`（`cov_type="cluster"`の
     書き忘れでclassicalの標準誤差が返るのを防ぐ）。
     """
@@ -688,7 +988,7 @@ def test_option_unused_by_cov_type_raises(
 def test_hac_requires_hac_time(unit_weight_dataset, cov_type):
     """`cov_type="hac"`で`hac_time`が未指定だと`ValidationError`（OLSと同じ）。"""
     df = unit_weight_dataset
-    options = WLSOptions(cov_type=cov_type, hac_lags=2)
+    options = WLSOptions(cov_type=cov_type, hac_bandwidth=2)
     with raises_error(ErrorCode.HAC_TIME_REQUIRED, setting="cov_type"):
         WLS(df, y="y", x=["x1", "x2"], weight="weight", options=options).fit()
 
@@ -701,7 +1001,7 @@ def test_hac_time_with_tied_values_raises(
     定まらず、行順に黙ってフォールバックするのを防ぐ）。
     """
     df = unit_weight_dataset.with_columns(time_expr.alias("t"))
-    options = WLSOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = WLSOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
     with raises_error(
         ErrorCode.COLUMN_VALUES_TIED,
         column="t",

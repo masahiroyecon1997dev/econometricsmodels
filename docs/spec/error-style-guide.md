@@ -13,13 +13,13 @@
 | `message` | 何が問題か（利用者の値と限界つき）＋なぜ。1〜2文。文末にピリオド |
 | `hint` | どうすればよいか。命令形の1文（代替案は`, or`でつなぐ）。文末にピリオド。無い`code`もある |
 | 全文 | `message`と`hint`を空白1つでつなぐ（`str(e)`） |
-| 目安の長さ | 全文で300文字程度まで。それを超えるなら説明を公開ドキュメントへ回す |
+| 長さ | `message`と`hint`の固定の文（`{name}`を除く）が合計300文字まで（テストが強制する）。値の長さはテンプレートだけでは決まらないので数えない。超えるなら説明を公開ドキュメントへ回す |
 | `stage`の前置き | `In the first stage regression for 'x1': `に続けて、`message`をそのまま（先頭は大文字のまま）続ける【既定の案X】 |
 
 ## 2. 文体
 
 - 事実を述べる平叙文。`Error:`・`Invalid`・`failed to`・`please`・`!`を使わない。
-- 主語は問題の対象（`Column 'x1' ...`・`hac_lags must be ...`）。「あなた」を主語にしない。
+- 主語は問題の対象（`Column 'x1' ...`・`hac_bandwidth must be ...`）。「あなた」を主語にしない。
 - 識別子（引数名・オプション名）は綴りのまま書き、文頭でも大文字にしない（`max_iter must be ...`）。
 - 受動態は避ける。「〜できない」は理由とセットで書く（`cannot be put in time order because the values are tied`）。
 - 内部の実装語を書かない: `Hessian`・`OPG`・`bread`・`simplex`・`GroupCodes`・Rustの型名・`faer`・`argmin`・`statrs`。
@@ -92,7 +92,7 @@
 ## 8. 例
 
 良い:
-- `Column 'x1' (given as x) in data contains 3 missing value(s) (null). Missing values are never dropped automatically. Drop or impute them first, for example with drop_nulls().`
+- `Column 'x1' (given as x) in data contains 3 missing value(s) (null). Missing values are never dropped automatically. Check why column 'x1' has missing values, then handle them, for example by removing the rows or imputing the values.`
 - `cov_type="cluster" needs at least 4 clusters, but the cluster column has 3. Use a cluster column with more distinct values, or set a different cov_type.`
 
 悪い（と直し方）:

@@ -27,11 +27,9 @@ pub const GMM_MAX_ITER_MIN: i64 = 3;
 /// （nonlinear系統はz検定のため`G`自体は使わないが、検証結果として返す型は揃える）。
 ///
 /// `groups`は呼び出し側が一度だけ作った整数コード（`GroupCodes`）で、ユニーク数は
-/// コード化の時点で分かっているため、`String`を数え直さない（以前は`HashSet<&String>`で
-/// 呼び出しごとに全行をハッシュしており、n=1,000,000・G=100,000で1回約0.17秒だった）。
-/// OLS・nonlinear・IV・panelで同一のロジック・エラーメッセージが必要だったため共有化した
-/// （`ensure_well_conditioned_symmetric_matrix`を`engine::shared::linear_algebra`に
-/// 共有化したのと同じ理由：モデル固有の計算に一切依存しない純粋な検証ロジックのため）。
+/// コード化の時点で分かっているため、`String`を数え直さない（呼び出しごとに全行をハッシュすると、
+/// n=1,000,000・G=100,000で1回約0.17秒かかる）。モデル固有の計算に依存しない検証なので、
+/// OLS・nonlinear・IV・panelで共有する。
 ///
 /// `groups.nobs() != n`（コードの行数がデータの行数と食い違う）は`CommonError::
 /// ClusterDimensionMismatch`で弾く。`GroupCodes`は公開型で、呼び出し側が任意の長さの
@@ -62,7 +60,9 @@ pub(crate) fn validate_cluster_groups(
 /// クラスターロバスト共分散`Ŝ = Σ_g S_g S_g'`は、クラスター寄与スコアの総和がゼロ
 /// （OLS/WLS/2SLSの正規方程式`X'e = 0`、MLE（Logit/Probit/Tobit）の一次条件
 /// `Σ_i s_i = 0`）になるため`rank(Ŝ) ≤ g - 1`。全体検定が使う`q×q`部分行列
-/// （`q = k - k_constant`）は`g <= q`だと構造的に特異になる。`g`（クラスター列の
+/// （`q = k - k_constant`）は`g <= q`だと構造的に特異になる。スコアの総和が0にならない
+/// 推定量（`κ ≠ 1`のk-class、過剰識別のCUE、未収束の最尤推定）は上限が`g`で、`g == q`では
+/// 特異とは限らないが、同じ条件で弾く（`docs/spec/inference-conventions.md`7章）。`g`（クラスター列の
 /// ユニーク数）も`q`（説明変数の列数）も入力だけから判定できるため、行列計算を
 /// 待たず`fit()`冒頭のバリデーションで弾く（`g < 2`の
 /// `InsufficientClusters`と同じカテゴリの閾値違い）。
@@ -94,9 +94,9 @@ pub fn validate_cluster_count_covers_slopes(g: usize, q: usize) -> Result<(), Co
 ///
 /// 呼び出し元は`OlsEstimator::fit`と、`OlsEstimator`を経由しないIVの第二段階
 /// （`iv::two_sls`の`validate_second_stage`）。`OlsEstimator::fit`では`confidence_level`の検査の後に呼ぶ。
-/// `FeEstimator::fit`が直接呼ぶ
-/// `shared::least_squares::least_squares`（固定効果のみモデル、`x=[]`でk=0になりうる
-/// 正当なケース）はこの関数を経由しない（`engine/src/linear/CLAUDE.md`「k=0の扱い」参照）。
+/// `FeEstimator::fit`が直接使う
+/// `OrthonormalDesign`（固定効果のみモデル、`x=[]`でk=0になりうる
+/// 正当なケース）はこの関数を経由しない（`docs/spec/ols-spec.md`3.1節「回帰変数が0個」参照）。
 ///
 /// `n`はエラーメッセージ（`CommonError::NoRegressors { n }`）用。呼び出し側は
 /// `InsufficientObservations`と同じ引数順（`n`→`k`）で渡す。

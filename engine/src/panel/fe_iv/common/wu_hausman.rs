@@ -4,7 +4,7 @@
 //! `cov_type`は`fit`に渡したものを使う。
 
 use crate::linear::common::LeastSquaresError;
-use crate::panel::common::PanelError;
+use crate::panel::common::{DummyLeverageCache, PanelError, resolve_dk_bandwidth};
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator, FeInput, WithinOutput};
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::error_catalog::Stage;
@@ -37,10 +37,11 @@ pub(in crate::panel::fe_iv) struct WuHausmanContext<'a> {
     /// within変換した列（順は`y`、`x_exog`、`x_endog`、`instruments`）。
     pub(in crate::panel::fe_iv) tilde: &'a [Vec<f64>],
     /// 内生変数ごとの第一段階から取り出した係数・残差（`x_endog`の順）。残差は補助回帰の列へ
-    /// 複製せず移すので、`fe_wu_hausman_test`の後は空になる（係数は残る）。
+    /// 複製せず移すので、`fe_wu_hausman_test`が補助回帰を組んだ後は空になる（係数は残る）。
     pub(in crate::panel::fe_iv) first_stages: &'a mut [FirstStageSummary],
     /// 変換が残す誤差（完全適合の判定に使う）。
     pub(in crate::panel::fe_iv) noise: f64,
+    pub(in crate::panel::fe_iv) dummy_leverage: &'a DummyLeverageCache,
 }
 
 /// 補助回帰の失敗のうち、この検定だけの問題として`None`にするもの（構造式・第一段階の推定とは無関係）。
@@ -109,6 +110,9 @@ fn wu_hausman_wald(
 /// 保証されているので、`G`が`k + 1`〜`k + k_endog`でも検定は値を持つ（数値的に特異なら`None`）。
 /// それ以外の失敗は、`stage=WU_HAUSMAN_REGRESSION`を付けて返す。
 ///
+/// 例外はDKのQSで、バンド幅が補助回帰の傾き`k + k_endog`本を支えられないときは`None`にする（実効ランクが
+/// `k_endog`を少し超えるだけでは、部分行列がほぼ特異で巨大な統計量になる）。
+///
 /// # Errors
 /// 補助回帰の、`None`にしない失敗（`is_expected_failure`以外）。
 pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
@@ -124,12 +128,32 @@ pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
         tilde,
         first_stages,
         noise,
+        dummy_leverage,
     } = context;
     let (k_exog, k_endog) = (input.k_exog(), input.k_endog());
     if k_endog == 0 {
         return Ok(None);
     }
     let n = input.nobs();
+
+    // DKのQSのバンド幅が補助回帰の傾き（`x_exog`・`x_endog`・第一段階の残差）の数を支えられないときは、
+    // IV本体と同じく`None`（構造式の検査は`k_exog + k_endog`本までしか見ていない）。
+    if let FeCovType::Dk {
+        kernel,
+        bandwidth,
+        time,
+    } = cov_type
+    {
+        let t_periods = time.codes().n_groups();
+        let bandwidth = resolve_dk_bandwidth(*kernel, *bandwidth, t_periods)?;
+        let n_slopes = k_exog + 2 * k_endog;
+        if kernel
+            .rank_deficient_bandwidth_limit(bandwidth, t_periods, n_slopes)
+            .is_some()
+        {
+            return Ok(None);
+        }
+    }
 
     // 第一段階の残差は、補助回帰のwithin空間の列へ移す（要約が持ち続けると同じ列が3つ生きる）。
     // 生の列には、`wu_hausman_columns`が所有を要るので1つだけ複製する。
@@ -156,7 +180,7 @@ pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
             input.dep_var_name().to_string(),
         )?
         .with_effect_names(effect_names.to_vec());
-        let aux = FeEstimator::fit_from_within(
+        let aux = FeEstimator::fit_core_from_within(
             aux_input,
             effects,
             cov_type.clone(),
@@ -166,6 +190,7 @@ pub(in crate::panel::fe_iv) fn fe_wu_hausman_test(
                 x: within_x,
                 absorbed: None,
                 noise,
+                dummy_leverage: dummy_leverage.clone(),
             },
             false,
         )?;

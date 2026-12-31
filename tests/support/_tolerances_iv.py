@@ -14,6 +14,31 @@ from _tolerances_common import (
 )
 
 IV_TOLERANCES: dict[str, dict[str, float]] = {
+    # IVのHAC（Parzen・QS）とlinearmodels（主）・ivreg2r・momentfit（クロスチェック）の比較
+    # （`tests/iv/test_iv_hac_kernel_{reference,crosscheck}.py`、ケースは
+    # `benchmark/iv/hac_kernel_cases.py`）。CUE以外の実測最大相対誤差: 係数 6.3e-11、標準誤差
+    # 4.2e-10、係数の共分散行列 8.4e-10（尺度は`assert_cov_params_close`の
+    # `sqrt(V_ii·V_jj)`）、Hansen J 4.9e-11、Wu-Hausman 1.1e-12、κ 2.9e-15（ここまでの
+    # 最大はmomentfit。linearmodels・ivreg2rはいずれも3e-11以下）。p値は裾の非常に小さい値で
+    # zの相対誤差が約z²倍になる: linearmodels 3.2e-11、momentfit 2.4e-8。
+    # CUEは本実装も参照も数値最適化（目的関数が最適点の近くで平坦）。実測最大は係数・z値
+    # 1.1e-7、信頼区間の端点 5.0e-7、共分散行列 6.6e-9、Hansen J 3.2e-13、p値（1e-140の裾）
+    # 7.0e-6。
+    "iv_hac_kernel": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_momentfit_p_values": 1e-7,
+        "rtol_cue": 2e-6,
+        "rtol_cue_p_values": 3e-5,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "atol_just_identified": 1e-12,
+    },
+    # HACのカーネル（Bartlett・Parzen・QS）でのKleibergen-Paap・有効Fと、numpyのオラクル
+    # （`tests/iv/test_iv_hac_kernel_diagnostics.py`）。本実装と別のアルゴリズムで計算し直した値
+    # なので基本方針の1e-8で比べる。
+    "iv_hac_kernel_diagnostics": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_b_tsls": RTOL_MACHINE_PRECISION,
+    },
     # --- 主リファレンス（statsmodels/linearmodels/R）との数値比較 ---
     # 2SLSのlinearmodelsとの比較（実測は新旧シナリオ・実データ全体）。係数・SE・t値・
     # R²・Wu-Hausman統計量・弱操作変数Fは相対差1e-10以下（最大: 係数・SEは5e-11、
@@ -24,6 +49,51 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # 係数の分散共分散行列（`iv_cov.json`・`iv_gmm_cov.json`と、そのクロスチェック）も、各テストの
     # `rtol`で比べる。要素ごとの尺度は`sqrt(V_ii·V_jj)`（`assert_cov_params_close`）。実測の最大は
     # この尺度で、2SLSが主1.0e-10・R 3.7e-11、GMMが主2.5e-10・R 1.7e-10。
+    # Windmeijer補正（`windmeijer=True`）の構造テスト。丁度識別では補正が0で、補正済みと補正なしの
+    # 分散は演算順の違いだけの差（実測の相対差は標準誤差で1e-14以下）。過剰識別（n=500、操作変数2つ）で補正が
+    # 標準誤差を変えている大きさは、実測の最小が6.6e-4（robust・`x1`）なので、検出の下限`min_rel`は
+    # その約1/10にする（補正が効かなくなったら気づけるように）。
+    # Windmeijer補正のR plm::pgmmとのクロスチェック（`iv_windmeijer_crosscheck.json`）。係数・標準誤差・
+    # 分散共分散行列・Hansen Jは機械精度で一致する（実測の最大は相対差3e-15。`pgmm`は小標本補正を
+    # 掛けないので、本実装の分散を`(G/(G-1))((n-1)/(n-k))`で割って比べる）。補正なしの分散との差
+    # （補正が効いていることの確認）は、実測の最小が標準誤差で約6e-4なので、`min_rel`はその約1/10。
+    "iv_windmeijer_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+        "min_rel_windmeijer_effect": 5e-5,
+    },
+    # `atol`は他のIVの照合と同じ`ATOL_REFERENCE_FLOOR`（比べる分散・信頼区間は0から離れた値で、
+    # 床は効かない）。`rtol_oracle`は独立のnumpyオラクル（`D`の中心差分）との比較で、`D`の数値微分の
+    # 誤差が支配する。実測の最大は分散共分散行列の要素の尺度`sqrt(V_ii·V_jj)`で6e-11（ロバスト・クラスター・
+    # HACのラグ指定・自動のラグ・時系列順が逆）で、マージンを置いて1e-8にする。
+    "iv_windmeijer": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_oracle": 1e-8,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "min_rel_windmeijer_effect": 5e-5,
+    },
+    # LIML・Fuller・k-class。`iv_k_class`は本実装内の不変条件（2SLS・OLS・CUEとの一致、重みの尺度）と
+    # numpyの独立計算との照合で、`min_rel_robust_vs_ols`は`kappa=0`のhc1の標準誤差がOLSと違うことの
+    # 検出の下限。
+    "iv_k_class": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "min_rel_robust_vs_ols": 1e-2,
+        # `y`に1e8を足した推定との比較。丸め誤差は`ε·1e8`の大きさ。
+        "rtol_shifted": 1e-6,
+    },
+    # linearmodels `IVLIML`との照合（`iv_k_class.json`）。実測の最大は、`card`×クラスターのWald/Fの
+    # 相対差2.3e-9（9地域のクラスター。2SLSの同じケースは8.5e-10）で、他は7e-10以下。
+    "iv_k_class_reference": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
+    # R `ivreg2r`との照合（`iv_k_class_crosscheck.json`）。実測の最大は、`card`×クラスターのWald/Fの
+    # 相対差1.7e-9で、他は7e-10以下。
+    "iv_k_class_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": ATOL_CROSSCHECK_FLOOR,
+    },
     "iv_reference": {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
@@ -36,7 +106,42 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
         "rtol": RTOL_MACHINE_PRECISION,
         "atol": ATOL_REFERENCE_FLOOR,
     },
+    # 連続更新GMM（`IVGMMCUE`、`center=False`）との照合。目的関数が最適点の近くで平坦で、
+    # linearmodelsも本実装も数値最適化なので、基本方針の1e-8より緩める。合成データの実測の
+    # 最大相対差は、係数5.0e-6・標準誤差1.5e-6・t値4.3e-6・p値1.0e-5（いずれも内生変数2つの
+    # multi_endog）、Hansen J 2.5e-10。0付近の値（信頼区間の端点・裾のp値）は絶対誤差の下限`atol`
+    # （1e-5。係数の絶対差の実測の最大は4.0e-6、最適化の精度）で比べる。`rtol`は最大の約5倍のマージン。
+    # 悪条件・高次元・外れ値・不均衡クラスターの追加シナリオは、係数2.0e-6・p値3.5e-6以下で収束した。
+    "iv_cue_reference": {
+        "rtol": 5e-5,
+        "atol": 1e-5,
+        # 実データ（Wooldridge card）: 説明変数の相関（exper・expersq）と尺度の差で`J`が最適点の
+        # 近くでさらに平坦になり、linearmodelsの最適化の`J`は本実装より相対8.1e-7大きい。この差で
+        # 統計量ごとに差の大きさが違うので、実測の最大相対差（classical・robustの2ケース）に約4倍の
+        # マージンを置いて分ける:
+        #   係数7.9e-4 → 3e-3、標準誤差1.5e-4・t値9.4e-4 → 4e-3、信頼区間の端点6.7e-3 → 2.5e-2、
+        #   p値9.6e-3（2e-4前後の小さい値で相対差が大きく出る） → 4e-2、Hansen J 8.1e-7 → 1e-5。
+        # 係数・標準誤差の厳密な照合は、古典的な重みの`liml_params`（`rtol_liml`）と、
+        # 本実装の`J`が参照より大きくないこと（テスト本体）で行う。
+        "rtol_card": 4e-3,
+        "rtol_card_params": 3e-3,
+        "rtol_card_conf_int": 2.5e-2,
+        "rtol_card_p": 4e-2,
+        "rtol_card_j": 1e-5,
+        # LIML（`IVLIML`、古典的な重みのCUE）との照合。閉形式の厳密なオラクルで、本実装の最適化は
+        # この精度まで収束する。
+        "rtol_liml": 1e-8,
+    },
     # --- 独立実装（R等）とのクロスチェック ---
+    # 連続更新GMMのR momentfitとのクロスチェック。`momentfit`は`optim`の収束判定と数値勾配の刻みを締めて
+    # 呼ぶ（`run_momentfit.R`）。実測の最大（相対）: 合成データは信頼区間の端点9.6e-8・係数2.1e-8、
+    # 他は2.0e-8以下。実データcardはp値7.4e-6・信頼区間の端点6.3e-6・係数9.1e-7（列の尺度が違い平坦）。
+    # `rtol`・`rtol_card`はそれぞれ最大の約5倍・約7倍。
+    "iv_cue_crosscheck": {
+        "rtol": 5e-7,
+        "rtol_card": 5e-5,
+        "atol": ATOL_REFERENCE_FLOOR,
+    },
     # 2SLSのR ivregとの比較。係数・SE・t値・Wu-Hausman統計量・Wald・弱操作変数Fは
     # 相対差1e-10以下（最大: Wu-Hausman統計量9.0e-11、SE・t値1.9e-11）。p値は3.0e-10、
     # Wu-Hausman p値は2.1e-10（裾のSargan・Wu-Hausman p値は相対比較）。信頼区間の端点は
@@ -97,6 +202,11 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     "iv_weak_diagnostics": {
         "rtol": 1e-10,
         "rtol_b_tsls": 1e-10,
+        # Stock-Yogo (2005)の表の値（小数2桁）。表示桁の丸めの半分。実測の差は0。
+        "atol_published_table": 0.005,
+        # Kleibergen-Paapのrk Wald Fが`cov_type`で変わること（検出の下限）。実測の最小の相対差は
+        # 0.10（hc1）。その約1/10。
+        "min_rel_cov_type_effect": 0.01,
     },
     # --- 弱操作変数診断の独立クロスチェック（R ivDiag）。 ---
     # `rtol`: Cragg-Donaldの`F`・rk Wald `F`・有効F。実測の最大相対差はCragg-Donald
@@ -104,6 +214,13 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     # マージンは2桁以上。
     "iv_weak_diagnostics_crosscheck": {
         "rtol": 1e-10,
+    },
+    # --- Stock-Yogoの臨界値表の独立クロスチェック（R ivreg2r）。 ---
+    # 臨界値は小数2桁の表の値で、本実装の表（Stock-Yogoの章の転記）とivreg2r（Stataのivreg2由来の表）
+    # は同じ値を持つ。実測の差は、内生変数の数以上30までの`K2`の全87セルで0。許容誤差は基本の相対`RTOL_MACHINE_PRECISION`（1e-8）。
+    "iv_stock_yogo_ivreg2r_crosscheck": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "atol": 0.0,
     },
     # --- C統計量（`IVResults.c_stat()`）。リファレンスはlinearmodelsの`c_stat`（内生変数の
     # 外生性）と、`IVGMM`の部品を使った別計算（除外操作変数の直交性）、それらと一致を確認した
@@ -131,12 +248,27 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
     "iv_c_statistic_crosscheck": {
         "rtol": 1e-10,
     },
+    # --- 連続更新GMMのC統計量（numpy・scipyのオラクル）。 ---
+    # 本実装（L-BFGS）もオラクル（Levenberg-Marquardt）も数値最適化だが、最小点の`J`は係数の誤差の
+    # 2乗のオーダーでしか動かない。実測の最大（相対）は統計量・`J_e`・`J_c`が4.8e-13、p値が2.2e-12
+    # （実データcardは1.2e-14）。`rtol_cap`は上限が効くケース: 上限の値は最小点でない`J_c`なので
+    # 係数の誤差の1次で動く（実測1e-9）。
+    "iv_cue_c_statistic": {
+        "rtol": RTOL_MACHINE_PRECISION,
+        "rtol_cap": 1e-7,
+        "atol": ATOL_REFERENCE_FLOOR,
+        "atol_p_value": 0.0,
+        "rtol_p_value": RTOL_MACHINE_PRECISION,
+    },
     # --- 本実装内の不変条件（リファレンス実装との比較ではない） ---
     # 同じ入力に対して計算経路が異なる出力どうしの一致の確認（`ols_api`と同じ方針、
     # 根拠は`_tolerances_linear.py`の`ols_api`のコメント参照）。
     # `hac_time`の行順入れ替え不変性と、並べ替えが効いていることの下限
     # （`ols_api`と同じ定義）。実測は不変性の最大差2.1e-17、効果（相対差）の最小9.7e-2
     # （約97倍のマージン）。
+    # 連続更新GMM（`test_iv_cue.py`）の本実装内の一致: 丁度識別のCUEと2SLS（別のアルゴリズム）、
+    # `c_stat()`の`J_e`と`fit()`のHansen J（同じ開始点・同じ最適化の経路）。基本方針の相対`1e-8`。
+    "iv_cue": {"rtol": 1e-8, "atol": 1e-10},
     "iv_api": {
         "atol_hac_time_reorder": 1e-12,
         "min_rel_hac_time_row_order_effect": 1e-3,
@@ -154,4 +286,11 @@ IV_TOLERANCES: dict[str, dict[str, float]] = {
         # （同じ入力・同じ計算）。
         "rtol_wu_hausman_across_estimators": 1e-10,
     },
+    # 第一段階のR²を、仕様書（`docs/spec/iv-spec.md`）に載せた小数3桁の値と比べる
+    # （`tests/iv/test_iv_first_stage.py`）。表示桁の丸めの半分。実測の差は3.5e-4。
+    "iv_first_stage": {"atol_published_r_squared": 5e-4},
+    # 第一段階の結果に対する事後診断と、同じ列を`OLS`に直接渡した結果の診断の一致
+    # （`tests/iv/test_iv_first_stage.py`）。同じ列・同じ手順なので機械精度で一致する
+    # （実測の差は0）。演算順の違いの余裕として`1e-12`（本実装内の不変条件の下限）。
+    "iv_first_stage_diagnostics": {"rtol": 1e-12, "atol": 0.0},
 }

@@ -3,7 +3,7 @@
 係数の共分散行列は`(X'X)⁻¹ Ŝ (X'X)⁻¹`のような行列積で組むため、丸め誤差で左右がわずかに
 非対称になる。傾き係数が準共線だと、その非対称が条件数倍に増幅される。全体Wald/Fの二次形式は
 `cov_params`の傾き部分行列を対称化してから反転する（`shared::wald`）。ここでは、返された
-`cov_params`と係数から有理数で厳密に求めた二次形式を真値とし、2SLS・GMM・Tobitが一致することを
+`cov_params`と係数から有理数で厳密に求めた二次形式を真値とし、2SLS・GMM・FE-2SLS・FE-GMM・Tobitが一致することを
 確かめる（対称化が無いと、このデータでは相対誤差が数%から数百%になる）。
 """
 
@@ -15,7 +15,14 @@ import numpy as np
 import polars as pl
 import pytest
 from _assertions import assert_close
-from econometricsmodels import IV, IVOptions, Tobit, TobitOptions
+from econometricsmodels import (
+    FEIV,
+    IV,
+    FEIVOptions,
+    IVOptions,
+    Tobit,
+    TobitOptions,
+)
 
 # 2つの傾き（a, b）の相関が1 - 5e-9程度になる強い準共線。
 EPS = 1e-4
@@ -142,4 +149,53 @@ def test_tobit_wald_chi2_matches_exact_quadratic_form(cov_type):
         res.wald_statistic,
         _exact_wald_quadratic_form(res),
         f"tobit/wald_statistic/{cov_type}",
+    )
+
+
+# FEIVは`cov_type="hac"`を持たない。`dk`は`dk_time`の列が要るので準共線のこのデータでは扱わない。
+@pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
+def test_fe_iv_2sls_wald_f_matches_exact_quadratic_form(cov_type):
+    kwargs = {"cluster": "g"} if cov_type == "cluster" else {}
+    res = FEIV(
+        _data(),
+        "y",
+        ["a", "b"],
+        ["d"],
+        ["z1", "z2", "z3"],
+        ["g"],
+        options=FEIVOptions(estimator="2sls", cov_type=cov_type, **kwargs),
+    ).fit()
+
+    # FE-2SLSの統計量はF = W / q（切片は吸収されるので傾きは全係数）。
+    _assert_relative_close(
+        res.wald_statistic,
+        _exact_wald_quadratic_form(res) / len(res.param_names),
+        f"fe_iv_2sls/wald_statistic/{cov_type}",
+    )
+
+
+@pytest.mark.parametrize("cov_type", ["classical", "hc1", "cluster"])
+def test_fe_iv_gmm_wald_chi2_matches_exact_quadratic_form(cov_type):
+    kwargs = {"cluster": "g"} if cov_type == "cluster" else {}
+    res = FEIV(
+        _data(),
+        "y",
+        ["a", "b"],
+        ["d"],
+        ["z1", "z2", "z3"],
+        ["g"],
+        options=FEIVOptions(
+            estimator="gmm",
+            gmm_type="two_step",
+            gmm_weight_type="classical",
+            cov_type=cov_type,
+            **kwargs,
+        ),
+    ).fit()
+
+    # GMMの統計量はχ²（q で割らない生の二次形式）。
+    _assert_relative_close(
+        res.wald_statistic,
+        _exact_wald_quadratic_form(res),
+        f"fe_iv_gmm/wald_statistic/{cov_type}",
     )

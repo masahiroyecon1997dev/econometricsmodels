@@ -8,11 +8,16 @@ use pyo3::prelude::*;
 
 use iv::common::{IVOptions, IVResult};
 use linear::ols::{
-    BreuschGodfreyTestOutput, BreuschPaganTestOutput, OLSOptions, OLSResult, WhiteTestOutput,
+    BreuschGodfreyTestOutput, BreuschPaganTestOutput, DurbinWatsonTestOutput, JarqueBeraTestOutput,
+    OLSOptions, OLSResult, ResetTestOutput, WhiteTestOutput,
 };
 use linear::wls::{WLSOptions, WLSResult};
-use nonlinear::common::MarginalEffectsResult;
+use nonlinear::common::{CategoryMarginalEffectsResult, MarginalEffectsResult};
+use nonlinear::heckman::{HeckmanOptions, HeckmanResult};
 use nonlinear::logit::{LogitOptions, LogitResult};
+use nonlinear::multinomial_logit::{MultinomialLogitOptions, MultinomialLogitResult};
+use nonlinear::ordered_logit::{OrderedLogitOptions, OrderedLogitResult};
+use nonlinear::ordered_probit::{OrderedProbitOptions, OrderedProbitResult};
 use nonlinear::probit::{ProbitOptions, ProbitResult};
 use nonlinear::tobit::{
     CensoringFitCategoryResult, CensoringFitCheckResult, TobitOptions, TobitResult,
@@ -100,6 +105,52 @@ fn fit_wls(
     })
 }
 
+/// Entry point for Heckman sample selection model estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `x`, `selected`, `x_select`, and (if
+///     specified) cluster columns.
+/// y : str
+///     Column name of the outcome. It must be null on the rows that are not selected.
+/// x : list[str]
+///     Column names of the outcome equation's regressors. May be null on the rows
+///     that are not selected.
+/// selected : str
+///     Column name of the selection indicator: a Boolean column, or 0 and 1.
+/// x_select : list[str]
+///     Column names of all the regressors of the selection equation. At least one
+///     must not appear in `x`.
+/// options : HeckmanOptions
+///     Estimation options.
+#[allow(clippy::too_many_arguments)]
+#[pyfunction]
+fn fit_heckman(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    x: &Bound<'_, PyAny>,
+    selected: &Bound<'_, PyAny>,
+    x_select: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<HeckmanResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let y = extract_column_name(y, "y")?;
+        let x = extract_column_list(x, "x")?;
+        let selected = extract_column_name(selected, "selected")?;
+        let x_select = extract_column_list(x_select, "x_select")?;
+        let options: HeckmanOptions = extract_options(options, "options")?;
+        let mut columns: Vec<String> = vec![y.clone(), selected.clone()];
+        columns.extend(x.iter().cloned());
+        columns.extend(x_select.iter().cloned());
+        columns.extend(options.data_columns());
+        let data = select_columns(data, "data", &columns)?;
+        nonlinear::heckman::fit(py, data, y, x, selected, x_select, &options)
+    })
+}
+
 /// Entry point for Logit estimation.
 ///
 /// Parameters
@@ -131,6 +182,111 @@ fn fit_logit(
         columns.extend(options.data_columns());
         let data = select_columns(data, "data", &columns)?;
         nonlinear::logit::fit(py, data, y, x, &options)
+    })
+}
+
+/// Entry point for MultinomialLogit estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `x`, and (if specified) cluster columns.
+/// y : str
+///     Column name of the dependent variable. Its values must be whole numbers that
+///     code from 3 to 10 unordered categories as consecutive integers; anything else
+///     raises `ValidationError`.
+/// x : list[str]
+///     Column names of the independent variables.
+/// options : MultinomialLogitOptions
+///     Estimation options.
+#[pyfunction]
+fn fit_multinomial_logit(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    x: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<MultinomialLogitResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let y = extract_column_name(y, "y")?;
+        let x = extract_column_list(x, "x")?;
+        let options: MultinomialLogitOptions = extract_options(options, "options")?;
+        let mut columns: Vec<String> = vec![y.clone()];
+        columns.extend(x.iter().cloned());
+        columns.extend(options.data_columns());
+        let data = select_columns(data, "data", &columns)?;
+        nonlinear::multinomial_logit::fit(py, data, y, x, &options)
+    })
+}
+
+/// Entry point for OrderedLogit estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `x`, and (if specified) cluster columns.
+/// y : str
+///     Column name of the dependent variable. Its values must be whole numbers that
+///     code from 3 to 30 ordered categories as consecutive integers; anything else
+///     raises `ValidationError`.
+/// x : list[str]
+///     Column names of the independent variables.
+/// options : OrderedLogitOptions
+///     Estimation options.
+#[pyfunction]
+fn fit_ordered_logit(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    x: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<OrderedLogitResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let y = extract_column_name(y, "y")?;
+        let x = extract_column_list(x, "x")?;
+        let options: OrderedLogitOptions = extract_options(options, "options")?;
+        let mut columns: Vec<String> = vec![y.clone()];
+        columns.extend(x.iter().cloned());
+        columns.extend(options.data_columns());
+        let data = select_columns(data, "data", &columns)?;
+        nonlinear::ordered_logit::fit(py, data, y, x, &options)
+    })
+}
+
+/// Entry point for OrderedProbit estimation.
+///
+/// Parameters
+/// ----------
+/// data : polars.DataFrame
+///     The input data. Must contain the `y`, `x`, and (if specified) cluster columns.
+/// y : str
+///     Column name of the dependent variable. Its values must be whole numbers that
+///     code from 3 to 30 ordered categories as consecutive integers; anything else
+///     raises `ValidationError`.
+/// x : list[str]
+///     Column names of the independent variables.
+/// options : OrderedProbitOptions
+///     Estimation options.
+#[pyfunction]
+fn fit_ordered_probit(
+    py: Python<'_>,
+    data: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    x: &Bound<'_, PyAny>,
+    options: &Bound<'_, PyAny>,
+) -> PyResult<OrderedProbitResult> {
+    guard(|| {
+        check_dataframe(data, "data")?;
+        let y = extract_column_name(y, "y")?;
+        let x = extract_column_list(x, "x")?;
+        let options: OrderedProbitOptions = extract_options(options, "options")?;
+        let mut columns: Vec<String> = vec![y.clone()];
+        columns.extend(x.iter().cloned());
+        columns.extend(options.data_columns());
+        let data = select_columns(data, "data", &columns)?;
+        nonlinear::ordered_probit::fit(py, data, y, x, &options)
     })
 }
 
@@ -218,7 +374,8 @@ fn fit_tobit(
 /// instruments : list[str]
 ///     Column names of the excluded instruments (must not overlap with `x_exog`).
 /// options : IVOptions
-///     Estimation options. `options.estimator` selects "2sls" (default) or "gmm".
+///     Estimation options. `options.estimator` selects "2sls" (default), "gmm",
+///     "liml" or "kclass".
 #[pyfunction]
 fn fit_iv(
     py: Python<'_>,
@@ -427,8 +584,10 @@ fn _restore_pickled(
         restore_by_kind!(
             kind_name.as_str(), py, state, mismatch();
             OLSOptions, OLSResult, WLSOptions, WLSResult, LogitOptions, LogitResult, MarginalEffectsResult,
-            ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
+            OrderedLogitOptions, OrderedLogitResult, OrderedProbitOptions, OrderedProbitResult,
+            CategoryMarginalEffectsResult, MultinomialLogitOptions, MultinomialLogitResult, ProbitOptions, ProbitResult, TobitOptions, TobitResult, CensoringFitCategoryResult, CensoringFitCheckResult,
             IVOptions, IVResult, FEOptions, FEResult, FEIVOptions, FEIVResult, REOptions, REResult,
+            HeckmanOptions, HeckmanResult,
         )
     })
 }
@@ -447,13 +606,29 @@ fn _lib(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<WhiteTestOutput>()?;
     m.add_class::<BreuschPaganTestOutput>()?;
     m.add_class::<BreuschGodfreyTestOutput>()?;
+    m.add_class::<JarqueBeraTestOutput>()?;
+    m.add_class::<ResetTestOutput>()?;
+    m.add_class::<DurbinWatsonTestOutput>()?;
     m.add_function(wrap_pyfunction!(fit_wls, m)?)?;
     m.add_class::<WLSOptions>()?;
     m.add_class::<WLSResult>()?;
+    m.add_function(wrap_pyfunction!(fit_heckman, m)?)?;
+    m.add_class::<HeckmanOptions>()?;
+    m.add_class::<HeckmanResult>()?;
     m.add_function(wrap_pyfunction!(fit_logit, m)?)?;
     m.add_class::<LogitOptions>()?;
     m.add_class::<LogitResult>()?;
     m.add_class::<MarginalEffectsResult>()?;
+    m.add_class::<CategoryMarginalEffectsResult>()?;
+    m.add_function(wrap_pyfunction!(fit_multinomial_logit, m)?)?;
+    m.add_class::<MultinomialLogitOptions>()?;
+    m.add_class::<MultinomialLogitResult>()?;
+    m.add_function(wrap_pyfunction!(fit_ordered_logit, m)?)?;
+    m.add_class::<OrderedLogitOptions>()?;
+    m.add_class::<OrderedLogitResult>()?;
+    m.add_function(wrap_pyfunction!(fit_ordered_probit, m)?)?;
+    m.add_class::<OrderedProbitOptions>()?;
+    m.add_class::<OrderedProbitResult>()?;
     m.add_function(wrap_pyfunction!(fit_probit, m)?)?;
     m.add_class::<ProbitOptions>()?;
     m.add_class::<ProbitResult>()?;

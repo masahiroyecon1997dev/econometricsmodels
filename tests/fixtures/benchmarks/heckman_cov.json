@@ -1,0 +1,1529 @@
+{
+  "synthetic": {
+    "baseline": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0114507271632047,
+              "outcome:x1": -0.00331055374312495,
+              "outcome:x2": -5.44025067320243e-05,
+              "auxiliary:inverse_mills_ratio": -0.0137365867313289
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00331055374312495,
+              "outcome:x1": 0.00450525062116451,
+              "outcome:x2": -0.000304434180547132,
+              "auxiliary:inverse_mills_ratio": 0.00442167010652315
+            },
+            "outcome:x2": {
+              "outcome:const": -5.44025067320241e-05,
+              "outcome:x1": -0.000304434180547132,
+              "outcome:x2": 0.00299066240350753,
+              "auxiliary:inverse_mills_ratio": 0.000271291072935873
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0137365867313289,
+              "outcome:x1": 0.00442167010652315,
+              "outcome:x2": 0.000271291072935873,
+              "auxiliary:inverse_mills_ratio": 0.024085002857236
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00438460181632538,
+              "selection:x1": 0.000441932526011389,
+              "selection:z1": 0.000614892904593574
+            },
+            "selection:x1": {
+              "selection:const": 0.000441932526011389,
+              "selection:x1": 0.00518712809213595,
+              "selection:z1": 0.00100931896551364
+            },
+            "selection:z1": {
+              "selection:const": 0.000614892904593574,
+              "selection:x1": 0.00100931896551364,
+              "selection:z1": 0.00689030470882121
+            }
+          }
+        }
+      }
+    },
+    "negative_rho": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0102711783192637,
+              "outcome:x1": -0.00296657427196026,
+              "outcome:x2": -4.92993367350362e-05,
+              "auxiliary:inverse_mills_ratio": -0.0123082197633097
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00296657427196027,
+              "outcome:x1": 0.00403914384882989,
+              "outcome:x2": -0.000271689728219044,
+              "auxiliary:inverse_mills_ratio": 0.00396142741858103
+            },
+            "outcome:x2": {
+              "outcome:const": -4.92993367350362e-05,
+              "outcome:x1": -0.000271689728219044,
+              "outcome:x2": 0.0026708009415744,
+              "auxiliary:inverse_mills_ratio": 0.000243503160022708
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0123082197633097,
+              "outcome:x1": 0.00396142741858103,
+              "outcome:x2": 0.000243503160022708,
+              "auxiliary:inverse_mills_ratio": 0.0215449382396198
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00438460181632538,
+              "selection:x1": 0.000441932526011389,
+              "selection:z1": 0.000614892904593574
+            },
+            "selection:x1": {
+              "selection:const": 0.000441932526011389,
+              "selection:x1": 0.00518712809213595,
+              "selection:z1": 0.00100931896551364
+            },
+            "selection:z1": {
+              "selection:const": 0.000614892904593574,
+              "selection:x1": 0.00100931896551364,
+              "selection:z1": 0.00689030470882121
+            }
+          }
+        }
+      }
+    },
+    "rho_zero": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0114600763338463,
+              "outcome:x1": -0.00343785735394071,
+              "outcome:x2": -3.33383608324064e-05,
+              "auxiliary:inverse_mills_ratio": -0.0143104074963603
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00343785735394071,
+              "outcome:x1": 0.00459393996021622,
+              "outcome:x2": -0.0003630273280182,
+              "auxiliary:inverse_mills_ratio": 0.00462600014419183
+            },
+            "outcome:x2": {
+              "outcome:const": -3.33383608324063e-05,
+              "outcome:x1": -0.0003630273280182,
+              "outcome:x2": 0.00349000890287934,
+              "auxiliary:inverse_mills_ratio": 0.000264853773468478
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0143104074963603,
+              "outcome:x1": 0.00462600014419183,
+              "outcome:x2": 0.000264853773468478,
+              "auxiliary:inverse_mills_ratio": 0.0265931655129493
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00438460181632538,
+              "selection:x1": 0.000441932526011389,
+              "selection:z1": 0.000614892904593574
+            },
+            "selection:x1": {
+              "selection:const": 0.000441932526011389,
+              "selection:x1": 0.00518712809213595,
+              "selection:z1": 0.00100931896551364
+            },
+            "selection:z1": {
+              "selection:const": 0.000614892904593574,
+              "selection:x1": 0.00100931896551364,
+              "selection:z1": 0.00689030470882121
+            }
+          }
+        }
+      }
+    },
+    "zero_intercepts": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0184641466921818,
+              "outcome:x1": -0.00501689287751677,
+              "outcome:x2": -0.000242765028423198,
+              "auxiliary:inverse_mills_ratio": -0.0201949372136126
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00501689287751677,
+              "outcome:x1": 0.00529996771862896,
+              "outcome:x2": -0.000225590760294529,
+              "auxiliary:inverse_mills_ratio": 0.00553908856530968
+            },
+            "outcome:x2": {
+              "outcome:const": -0.000242765028423198,
+              "outcome:x1": -0.000225590760294529,
+              "outcome:x2": 0.00319929710444186,
+              "auxiliary:inverse_mills_ratio": 0.000539671818181345
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0201949372136126,
+              "outcome:x1": 0.00553908856530968,
+              "outcome:x2": 0.000539671818181345,
+              "auxiliary:inverse_mills_ratio": 0.028756754641137
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00415843402458604,
+              "selection:x1": -0.000105397567116801,
+              "selection:z1": -0.000449002878550647
+            },
+            "selection:x1": {
+              "selection:const": -0.000105397567116801,
+              "selection:x1": 0.00486005948304094,
+              "selection:z1": 0.000626750022623482
+            },
+            "selection:z1": {
+              "selection:const": -0.000449002878550647,
+              "selection:x1": 0.000626750022623482,
+              "selection:z1": 0.00590171495817122
+            }
+          }
+        }
+      }
+    },
+    "small_n": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0363905052754942,
+              "outcome:x1": -0.00248144838836332,
+              "outcome:x2": -0.00613050042041112,
+              "auxiliary:inverse_mills_ratio": -0.0439748111818236
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00248144838836333,
+              "outcome:x1": 0.024972702997171,
+              "outcome:x2": -0.00688127710029399,
+              "auxiliary:inverse_mills_ratio": 0.00575337665030899
+            },
+            "outcome:x2": {
+              "outcome:const": -0.00613050042041112,
+              "outcome:x1": -0.00688127710029399,
+              "outcome:x2": 0.0303153145503134,
+              "auxiliary:inverse_mills_ratio": 0.0118231808053023
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0439748111818237,
+              "outcome:x1": 0.00575337665030899,
+              "outcome:x2": 0.0118231808053023,
+              "auxiliary:inverse_mills_ratio": 0.0865231164221995
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.0393772858323303,
+              "selection:x1": 0.00749023582049783,
+              "selection:z1": 0.0164592263020246
+            },
+            "selection:x1": {
+              "selection:const": 0.00749023582049783,
+              "selection:x1": 0.052013727694488,
+              "selection:z1": 0.0161934008466232
+            },
+            "selection:z1": {
+              "selection:const": 0.0164592263020246,
+              "selection:x1": 0.0161934008466232,
+              "selection:z1": 0.0602655100663603
+            }
+          }
+        }
+      }
+    },
+    "high_variance": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 1.14507271632047,
+              "outcome:x1": -0.331055374312494,
+              "outcome:x2": -0.00544025067320242,
+              "auxiliary:inverse_mills_ratio": -1.37365867313289
+            },
+            "outcome:x1": {
+              "outcome:const": -0.331055374312494,
+              "outcome:x1": 0.45052506211645,
+              "outcome:x2": -0.0304434180547132,
+              "auxiliary:inverse_mills_ratio": 0.442167010652315
+            },
+            "outcome:x2": {
+              "outcome:const": -0.00544025067320241,
+              "outcome:x1": -0.0304434180547132,
+              "outcome:x2": 0.299066240350753,
+              "auxiliary:inverse_mills_ratio": 0.0271291072935873
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -1.37365867313289,
+              "outcome:x1": 0.442167010652315,
+              "outcome:x2": 0.0271291072935873,
+              "auxiliary:inverse_mills_ratio": 2.40850028572359
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00438460181632538,
+              "selection:x1": 0.000441932526011389,
+              "selection:z1": 0.000614892904593574
+            },
+            "selection:x1": {
+              "selection:const": 0.000441932526011389,
+              "selection:x1": 0.00518712809213595,
+              "selection:z1": 0.00100931896551364
+            },
+            "selection:z1": {
+              "selection:const": 0.000614892904593574,
+              "selection:x1": 0.00100931896551364,
+              "selection:z1": 0.00689030470882121
+            }
+          }
+        }
+      }
+    },
+    "heteroskedastic": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0224042977550519,
+              "outcome:x1": -0.00657633403716361,
+              "outcome:x2": -8.96780660833737e-05,
+              "auxiliary:inverse_mills_ratio": -0.0273236068967545
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00657633403716362,
+              "outcome:x1": 0.00888241446306536,
+              "outcome:x2": -0.000641989470041932,
+              "auxiliary:inverse_mills_ratio": 0.0088107812001027
+            },
+            "outcome:x2": {
+              "outcome:const": -8.96780660833737e-05,
+              "outcome:x1": -0.000641989470041932,
+              "outcome:x2": 0.00624613334167356,
+              "auxiliary:inverse_mills_ratio": 0.000525514906407491
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0273236068967545,
+              "outcome:x1": 0.00881078120010269,
+              "outcome:x2": 0.000525514906407491,
+              "auxiliary:inverse_mills_ratio": 0.0491007340643986
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00438460181632538,
+              "selection:x1": 0.000441932526011389,
+              "selection:z1": 0.000614892904593574
+            },
+            "selection:x1": {
+              "selection:const": 0.000441932526011389,
+              "selection:x1": 0.00518712809213595,
+              "selection:z1": 0.00100931896551364
+            },
+            "selection:z1": {
+              "selection:const": 0.000614892904593574,
+              "selection:x1": 0.00100931896551364,
+              "selection:z1": 0.00689030470882121
+            }
+          }
+        }
+      }
+    },
+    "moderate_multicollinearity": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0139929574504245,
+              "outcome:x1": -0.00398998470554125,
+              "outcome:x2": 8.7245942291856e-05,
+              "auxiliary:inverse_mills_ratio": -0.0172407894842921
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00398998470554126,
+              "outcome:x1": 0.00953464646774091,
+              "outcome:x2": -0.00740683011456172,
+              "auxiliary:inverse_mills_ratio": 0.00508440031890122
+            },
+            "outcome:x2": {
+              "outcome:const": 8.724594229186e-05,
+              "outcome:x1": -0.00740683011456172,
+              "outcome:x2": 0.0101250060225537,
+              "auxiliary:inverse_mills_ratio": 4.18062202709322e-05
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0172407894842921,
+              "outcome:x1": 0.00508440031890122,
+              "outcome:x2": 4.18062202709355e-05,
+              "auxiliary:inverse_mills_ratio": 0.0288866461011544
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00411895007869113,
+              "selection:x1": 0.000297514508149592,
+              "selection:z1": 0.000432819037168107
+            },
+            "selection:x1": {
+              "selection:const": 0.000297514508149592,
+              "selection:x1": 0.0051829224482375,
+              "selection:z1": 0.00189333340168276
+            },
+            "selection:z1": {
+              "selection:const": 0.000432819037168107,
+              "selection:x1": 0.00189333340168276,
+              "selection:z1": 0.00587735528097572
+            }
+          }
+        }
+      }
+    },
+    "high_condition_number": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0167767557459671,
+              "outcome:x1": 0.00504449434074112,
+              "outcome:x2": -0.00982030837960193,
+              "auxiliary:inverse_mills_ratio": -0.0209074766035806
+            },
+            "outcome:x1": {
+              "outcome:const": 0.00504449434074333,
+              "outcome:x1": 1.80568257332234,
+              "outcome:x2": -1.82185217933018,
+              "auxiliary:inverse_mills_ratio": -0.0115247298422954
+            },
+            "outcome:x2": {
+              "outcome:const": -0.00982030837960382,
+              "outcome:x1": -1.82185217933002,
+              "outcome:x2": 1.84295805936375,
+              "auxiliary:inverse_mills_ratio": 0.0177766041005492
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0209074766035806,
+              "outcome:x1": -0.0115247298422936,
+              "outcome:x2": 0.0177766041005483,
+              "auxiliary:inverse_mills_ratio": 0.0336015064358525
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.0039255954694967,
+              "selection:x1": 0.000165898359619999,
+              "selection:z1": 0.000229371657614457
+            },
+            "selection:x1": {
+              "selection:const": 0.000165898359619999,
+              "selection:x1": 0.00493781847671523,
+              "selection:z1": 0.00153663577088997
+            },
+            "selection:z1": {
+              "selection:const": 0.000229371657614457,
+              "selection:x1": 0.00153663577088997,
+              "selection:z1": 0.00521041623419713
+            }
+          }
+        }
+      }
+    },
+    "scale_variance_mild": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0114507271632047,
+              "outcome:x1": -3.31055374312495e-06,
+              "outcome:x2": -0.0544025067320237,
+              "auxiliary:inverse_mills_ratio": -0.0137365867313289
+            },
+            "outcome:x1": {
+              "outcome:const": -3.31055374312496e-06,
+              "outcome:x1": 4.50525062116451e-09,
+              "outcome:x2": -0.000304434180547132,
+              "auxiliary:inverse_mills_ratio": 4.42167010652317e-06
+            },
+            "outcome:x2": {
+              "outcome:const": -0.0544025067319602,
+              "outcome:x1": -0.000304434180547134,
+              "outcome:x2": 2990.66240350753,
+              "auxiliary:inverse_mills_ratio": 0.271291072935792
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0137365867313289,
+              "outcome:x1": 4.42167010652314e-06,
+              "outcome:x2": 0.271291072935873,
+              "auxiliary:inverse_mills_ratio": 0.0240850028572359
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00438460181632538,
+              "selection:x1": 4.41932526011389e-07,
+              "selection:z1": 0.000614892904593576
+            },
+            "selection:x1": {
+              "selection:const": 4.41932526011389e-07,
+              "selection:x1": 5.18712809213595e-09,
+              "selection:z1": 1.00931896551364e-06
+            },
+            "selection:z1": {
+              "selection:const": 0.000614892904593576,
+              "selection:x1": 1.00931896551364e-06,
+              "selection:z1": 0.00689030470882121
+            }
+          }
+        }
+      }
+    },
+    "weak_exclusion": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0591534451209271,
+              "outcome:x1": -0.0364489700926967,
+              "outcome:x2": -0.000227434289744412,
+              "auxiliary:inverse_mills_ratio": -0.0761046239630415
+            },
+            "outcome:x1": {
+              "outcome:const": -0.0364489700926965,
+              "outcome:x1": 0.0249378121851446,
+              "outcome:x2": 0.000100849328156021,
+              "auxiliary:inverse_mills_ratio": 0.0475943389320806
+            },
+            "outcome:x2": {
+              "outcome:const": -0.000227434289744414,
+              "outcome:x1": 0.000100849328156023,
+              "outcome:x2": 0.00159877353878198,
+              "auxiliary:inverse_mills_ratio": 0.000438963098505129
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0761046239630411,
+              "outcome:x1": 0.0475943389320806,
+              "outcome:x2": 0.000438963098505124,
+              "auxiliary:inverse_mills_ratio": 0.10204003737082
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00216541887021068,
+              "selection:x1": 0.000542348542787624,
+              "selection:z1": -4.41302796366399e-06
+            },
+            "selection:x1": {
+              "selection:const": 0.000542348542787624,
+              "selection:x1": 0.00393949163493323,
+              "selection:z1": 0.000230145227667566
+            },
+            "selection:z1": {
+              "selection:const": -4.41302796366399e-06,
+              "selection:x1": 0.000230145227667566,
+              "selection:z1": 0.00203774254508316
+            }
+          }
+        }
+      }
+    },
+    "outlier_regressor": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0100245047867435,
+              "outcome:x1": -0.00286310136632603,
+              "outcome:x2": 0.000489017809235249,
+              "auxiliary:inverse_mills_ratio": -0.0131277072947736
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00286310136632603,
+              "outcome:x1": 0.00269007617812226,
+              "outcome:x2": -0.000338829989316389,
+              "auxiliary:inverse_mills_ratio": 0.00404220177793763
+            },
+            "outcome:x2": {
+              "outcome:const": 0.00048901780923525,
+              "outcome:x1": -0.000338829989316389,
+              "outcome:x2": 0.00266539372638361,
+              "auxiliary:inverse_mills_ratio": -0.000978945130473579
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0131277072947736,
+              "outcome:x1": 0.00404220177793763,
+              "outcome:x2": -0.000978945130473579,
+              "auxiliary:inverse_mills_ratio": 0.0251372122272959
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00462240961087171,
+              "selection:x1": 0.000742946075074471,
+              "selection:z1": 0.00105759898331921
+            },
+            "selection:x1": {
+              "selection:const": 0.000742946075074471,
+              "selection:x1": 0.00522716611525704,
+              "selection:z1": 0.00124052999194539
+            },
+            "selection:z1": {
+              "selection:const": 0.00105759898331921,
+              "selection:x1": 0.00124052999194539,
+              "selection:z1": 0.00607926464432039
+            }
+          }
+        }
+      }
+    },
+    "many_regressors": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.00585340244786969,
+              "outcome:x1": -0.000487789639966507,
+              "outcome:x2": -0.000596710607999489,
+              "outcome:x3": -0.000555702594626962,
+              "outcome:x4": -0.000755546056855651,
+              "outcome:x5": -0.000634154471521713,
+              "outcome:x6": -0.000115913757472102,
+              "outcome:x7": 0.000149094168900904,
+              "outcome:x8": 4.0362415815939e-06,
+              "outcome:x9": 8.17927829250683e-05,
+              "outcome:x10": 7.19225302402121e-05,
+              "outcome:x11": 0.000252109271389233,
+              "outcome:x12": -0.000173564868153297,
+              "outcome:x13": -8.09793025150363e-05,
+              "outcome:x14": 0.000122670098428237,
+              "outcome:x15": -0.000117928226973864,
+              "auxiliary:inverse_mills_ratio": -0.00788689892320933
+            },
+            "outcome:x1": {
+              "outcome:const": -0.000487789639966506,
+              "outcome:x1": 0.00139277308882275,
+              "outcome:x2": 6.60824190355098e-05,
+              "outcome:x3": 0.000175689724820984,
+              "outcome:x4": 5.47376058803911e-05,
+              "outcome:x5": 7.4861048660528e-05,
+              "outcome:x6": 5.27398749381507e-05,
+              "outcome:x7": -1.16638142126775e-05,
+              "outcome:x8": -5.52820236282759e-06,
+              "outcome:x9": 2.93110175715836e-05,
+              "outcome:x10": 3.72222259842658e-05,
+              "outcome:x11": -1.67998235445084e-05,
+              "outcome:x12": -0.000104897346680378,
+              "outcome:x13": -1.31349641215568e-05,
+              "outcome:x14": 4.50744823832961e-05,
+              "outcome:x15": 3.34427446128883e-05,
+              "auxiliary:inverse_mills_ratio": 0.000777768356055716
+            },
+            "outcome:x2": {
+              "outcome:const": -0.000596710607999488,
+              "outcome:x1": 6.60824190355098e-05,
+              "outcome:x2": 0.0015331314216615,
+              "outcome:x3": 5.74485451358863e-05,
+              "outcome:x4": 1.43872241010297e-05,
+              "outcome:x5": -8.63970134304739e-06,
+              "outcome:x6": -2.27364916142059e-05,
+              "outcome:x7": 2.48198063051823e-05,
+              "outcome:x8": -6.7519249456956e-05,
+              "outcome:x9": 2.33795785908092e-05,
+              "outcome:x10": 2.38508846294705e-05,
+              "outcome:x11": 1.08130247762828e-05,
+              "outcome:x12": 0.000100112736070022,
+              "outcome:x13": 6.00844750111121e-05,
+              "outcome:x14": 7.0949877528326e-05,
+              "outcome:x15": 0.000111991083550415,
+              "auxiliary:inverse_mills_ratio": 0.00076512600036263
+            },
+            "outcome:x3": {
+              "outcome:const": -0.000555702594626962,
+              "outcome:x1": 0.000175689724820985,
+              "outcome:x2": 5.74485451358865e-05,
+              "outcome:x3": 0.00170152606182915,
+              "outcome:x4": 5.33811061889789e-05,
+              "outcome:x5": 6.35283357649942e-05,
+              "outcome:x6": 8.96422914209802e-05,
+              "outcome:x7": -5.21041462762011e-05,
+              "outcome:x8": 4.6099245091206e-05,
+              "outcome:x9": 6.60170534495188e-05,
+              "outcome:x10": -7.11835986599837e-05,
+              "outcome:x11": -0.000177982993178119,
+              "outcome:x12": 4.50436613549513e-05,
+              "outcome:x13": 0.000191767890170041,
+              "outcome:x14": -9.03967158217056e-07,
+              "outcome:x15": -0.00012786887489515,
+              "auxiliary:inverse_mills_ratio": 0.00100289942158206
+            },
+            "outcome:x4": {
+              "outcome:const": -0.000755546056855651,
+              "outcome:x1": 5.47376058803913e-05,
+              "outcome:x2": 1.43872241010298e-05,
+              "outcome:x3": 5.3381106188979e-05,
+              "outcome:x4": 0.00150867278068827,
+              "outcome:x5": 0.000110591209388465,
+              "outcome:x6": -9.98084126134229e-06,
+              "outcome:x7": 3.2245332488638e-05,
+              "outcome:x8": -4.5783573439927e-06,
+              "outcome:x9": 5.50289725783388e-05,
+              "outcome:x10": 4.62628734263025e-05,
+              "outcome:x11": -0.00013830978896592,
+              "outcome:x12": -2.26903165635905e-05,
+              "outcome:x13": 1.2431334532139e-05,
+              "outcome:x14": -4.9834436464615e-05,
+              "outcome:x15": -2.5488389923682e-06,
+              "auxiliary:inverse_mills_ratio": 0.0010529347539642
+            },
+            "outcome:x5": {
+              "outcome:const": -0.000634154471521713,
+              "outcome:x1": 7.48610486605281e-05,
+              "outcome:x2": -8.63970134304749e-06,
+              "outcome:x3": 6.35283357649941e-05,
+              "outcome:x4": 0.000110591209388465,
+              "outcome:x5": 0.00155061340988752,
+              "outcome:x6": -2.64936296217459e-05,
+              "outcome:x7": -8.61375750560249e-05,
+              "outcome:x8": 5.55709148517129e-05,
+              "outcome:x9": -6.61990651287943e-05,
+              "outcome:x10": -0.000138113545406632,
+              "outcome:x11": 5.47665503038668e-05,
+              "outcome:x12": -3.26599000032061e-05,
+              "outcome:x13": -2.88676044490258e-05,
+              "outcome:x14": 7.58956988719267e-05,
+              "outcome:x15": -7.63956024824599e-05,
+              "auxiliary:inverse_mills_ratio": 0.00093382511726729
+            },
+            "outcome:x6": {
+              "outcome:const": -0.000115913757472102,
+              "outcome:x1": 5.27398749381507e-05,
+              "outcome:x2": -2.27364916142058e-05,
+              "outcome:x3": 8.96422914209802e-05,
+              "outcome:x4": -9.98084126134231e-06,
+              "outcome:x5": -2.64936296217459e-05,
+              "outcome:x6": 0.00148743468241129,
+              "outcome:x7": 6.18147239097714e-05,
+              "outcome:x8": -6.58889578481002e-05,
+              "outcome:x9": -2.11202601538599e-06,
+              "outcome:x10": -4.39829958373725e-05,
+              "outcome:x11": 1.10732960070801e-06,
+              "outcome:x12": 7.84697231961105e-06,
+              "outcome:x13": 6.13709150782889e-05,
+              "outcome:x14": 1.01475091263902e-05,
+              "outcome:x15": 0.000115780248825938,
+              "auxiliary:inverse_mills_ratio": 0.000307367881823092
+            },
+            "outcome:x7": {
+              "outcome:const": 0.000149094168900903,
+              "outcome:x1": -1.16638142126775e-05,
+              "outcome:x2": 2.48198063051824e-05,
+              "outcome:x3": -5.21041462762011e-05,
+              "outcome:x4": 3.2245332488638e-05,
+              "outcome:x5": -8.6137575056025e-05,
+              "outcome:x6": 6.18147239097714e-05,
+              "outcome:x7": 0.00134971147654032,
+              "outcome:x8": -5.87481816083306e-05,
+              "outcome:x9": -7.89595740808974e-05,
+              "outcome:x10": 0.000119766235345988,
+              "outcome:x11": 9.18888322882208e-05,
+              "outcome:x12": 7.74856706148527e-06,
+              "outcome:x13": 3.01382265253547e-05,
+              "outcome:x14": 3.56576850689581e-05,
+              "outcome:x15": 3.07732320082915e-07,
+              "auxiliary:inverse_mills_ratio": -0.000271143762730129
+            },
+            "outcome:x8": {
+              "outcome:const": 4.03624158159399e-06,
+              "outcome:x1": -5.52820236282758e-06,
+              "outcome:x2": -6.7519249456956e-05,
+              "outcome:x3": 4.60992450912059e-05,
+              "outcome:x4": -4.57835734399273e-06,
+              "outcome:x5": 5.55709148517129e-05,
+              "outcome:x6": -6.58889578481001e-05,
+              "outcome:x7": -5.87481816083305e-05,
+              "outcome:x8": 0.00147337943397723,
+              "outcome:x9": 3.65546203194477e-05,
+              "outcome:x10": -8.62962979974014e-05,
+              "outcome:x11": -2.70471980216106e-05,
+              "outcome:x12": -8.90781559675654e-05,
+              "outcome:x13": -0.000120073025345296,
+              "outcome:x14": 7.78558487495121e-05,
+              "outcome:x15": -0.000115581729870831,
+              "auxiliary:inverse_mills_ratio": 1.23970813534117e-06
+            },
+            "outcome:x9": {
+              "outcome:const": 8.17927829250682e-05,
+              "outcome:x1": 2.93110175715836e-05,
+              "outcome:x2": 2.33795785908093e-05,
+              "outcome:x3": 6.60170534495188e-05,
+              "outcome:x4": 5.50289725783388e-05,
+              "outcome:x5": -6.61990651287944e-05,
+              "outcome:x6": -2.11202601538598e-06,
+              "outcome:x7": -7.89595740808974e-05,
+              "outcome:x8": 3.65546203194478e-05,
+              "outcome:x9": 0.0014899161376392,
+              "outcome:x10": 3.73423792846309e-05,
+              "outcome:x11": 2.46962917807073e-05,
+              "outcome:x12": -3.49313678062293e-05,
+              "outcome:x13": -2.41647519320595e-05,
+              "outcome:x14": -2.50235918785424e-06,
+              "outcome:x15": 8.31623950566749e-05,
+              "auxiliary:inverse_mills_ratio": -1.51228671432968e-06
+            },
+            "outcome:x10": {
+              "outcome:const": 7.19225302402122e-05,
+              "outcome:x1": 3.72222259842658e-05,
+              "outcome:x2": 2.38508846294705e-05,
+              "outcome:x3": -7.11835986599837e-05,
+              "outcome:x4": 4.62628734263026e-05,
+              "outcome:x5": -0.000138113545406633,
+              "outcome:x6": -4.39829958373725e-05,
+              "outcome:x7": 0.000119766235345988,
+              "outcome:x8": -8.62962979974015e-05,
+              "outcome:x9": 3.73423792846309e-05,
+              "outcome:x10": 0.00151750285454643,
+              "outcome:x11": 7.71081907347403e-05,
+              "outcome:x12": -3.14944993477854e-05,
+              "outcome:x13": -5.99526404572058e-05,
+              "outcome:x14": 4.24054820026316e-05,
+              "outcome:x15": 0.000102275168816537,
+              "auxiliary:inverse_mills_ratio": -0.000276061483162209
+            },
+            "outcome:x11": {
+              "outcome:const": 0.000252109271389233,
+              "outcome:x1": -1.67998235445085e-05,
+              "outcome:x2": 1.08130247762828e-05,
+              "outcome:x3": -0.000177982993178119,
+              "outcome:x4": -0.00013830978896592,
+              "outcome:x5": 5.47665503038668e-05,
+              "outcome:x6": 1.107329600708e-06,
+              "outcome:x7": 9.18888322882207e-05,
+              "outcome:x8": -2.70471980216106e-05,
+              "outcome:x9": 2.46962917807073e-05,
+              "outcome:x10": 7.71081907347402e-05,
+              "outcome:x11": 0.001443612962237,
+              "outcome:x12": -6.11321372313442e-05,
+              "outcome:x13": 0.000124328014644795,
+              "outcome:x14": 1.79670171257624e-05,
+              "outcome:x15": 6.99025503605663e-05,
+              "auxiliary:inverse_mills_ratio": -0.000276731602056563
+            },
+            "outcome:x12": {
+              "outcome:const": -0.000173564868153297,
+              "outcome:x1": -0.000104897346680378,
+              "outcome:x2": 0.000100112736070022,
+              "outcome:x3": 4.50436613549512e-05,
+              "outcome:x4": -2.26903165635905e-05,
+              "outcome:x5": -3.26599000032061e-05,
+              "outcome:x6": 7.84697231961104e-06,
+              "outcome:x7": 7.74856706148527e-06,
+              "outcome:x8": -8.90781559675654e-05,
+              "outcome:x9": -3.49313678062293e-05,
+              "outcome:x10": -3.14944993477854e-05,
+              "outcome:x11": -6.11321372313441e-05,
+              "outcome:x12": 0.00148869919223981,
+              "outcome:x13": 2.62334489411006e-05,
+              "outcome:x14": 1.55322887608902e-05,
+              "outcome:x15": 1.43642461562509e-05,
+              "auxiliary:inverse_mills_ratio": 0.000363706735046017
+            },
+            "outcome:x13": {
+              "outcome:const": -8.0979302515036e-05,
+              "outcome:x1": -1.31349641215569e-05,
+              "outcome:x2": 6.00844750111121e-05,
+              "outcome:x3": 0.000191767890170041,
+              "outcome:x4": 1.2431334532139e-05,
+              "outcome:x5": -2.88676044490258e-05,
+              "outcome:x6": 6.13709150782889e-05,
+              "outcome:x7": 3.01382265253548e-05,
+              "outcome:x8": -0.000120073025345296,
+              "outcome:x9": -2.41647519320595e-05,
+              "outcome:x10": -5.99526404572058e-05,
+              "outcome:x11": 0.000124328014644795,
+              "outcome:x12": 2.62334489411006e-05,
+              "outcome:x13": 0.00173898116977188,
+              "outcome:x14": 3.36926018775416e-05,
+              "outcome:x15": -4.93718262265113e-05,
+              "auxiliary:inverse_mills_ratio": 0.000376709846214063
+            },
+            "outcome:x14": {
+              "outcome:const": 0.000122670098428237,
+              "outcome:x1": 4.50744823832962e-05,
+              "outcome:x2": 7.0949877528326e-05,
+              "outcome:x3": -9.03967158217072e-07,
+              "outcome:x4": -4.9834436464615e-05,
+              "outcome:x5": 7.58956988719266e-05,
+              "outcome:x6": 1.01475091263902e-05,
+              "outcome:x7": 3.56576850689581e-05,
+              "outcome:x8": 7.78558487495121e-05,
+              "outcome:x9": -2.50235918785424e-06,
+              "outcome:x10": 4.24054820026316e-05,
+              "outcome:x11": 1.79670171257624e-05,
+              "outcome:x12": 1.55322887608903e-05,
+              "outcome:x13": 3.36926018775417e-05,
+              "outcome:x14": 0.00145943294993624,
+              "outcome:x15": -9.63298816818724e-05,
+              "auxiliary:inverse_mills_ratio": -0.000113327693623692
+            },
+            "outcome:x15": {
+              "outcome:const": -0.000117928226973864,
+              "outcome:x1": 3.34427446128883e-05,
+              "outcome:x2": 0.000111991083550415,
+              "outcome:x3": -0.00012786887489515,
+              "outcome:x4": -2.54883899236827e-06,
+              "outcome:x5": -7.63956024824599e-05,
+              "outcome:x6": 0.000115780248825938,
+              "outcome:x7": 3.07732320082922e-07,
+              "outcome:x8": -0.000115581729870831,
+              "outcome:x9": 8.31623950566748e-05,
+              "outcome:x10": 0.000102275168816537,
+              "outcome:x11": 6.99025503605663e-05,
+              "outcome:x12": 1.43642461562509e-05,
+              "outcome:x13": -4.93718262265113e-05,
+              "outcome:x14": -9.63298816818724e-05,
+              "outcome:x15": 0.00159578362781408,
+              "auxiliary:inverse_mills_ratio": 0.000251004200146521
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.00788689892320932,
+              "outcome:x1": 0.000777768356055717,
+              "outcome:x2": 0.00076512600036263,
+              "outcome:x3": 0.00100289942158206,
+              "outcome:x4": 0.0010529347539642,
+              "outcome:x5": 0.000933825117267291,
+              "outcome:x6": 0.000307367881823092,
+              "outcome:x7": -0.000271143762730129,
+              "outcome:x8": 1.23970813534138e-06,
+              "outcome:x9": -1.51228671432963e-06,
+              "outcome:x10": -0.000276061483162209,
+              "outcome:x11": -0.000276731602056562,
+              "outcome:x12": 0.000363706735046017,
+              "outcome:x13": 0.000376709846214063,
+              "outcome:x14": -0.000113327693623692,
+              "outcome:x15": 0.000251004200146522,
+              "auxiliary:inverse_mills_ratio": 0.0145305892784378
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00207491449612659,
+              "selection:x1": 9.18172447111173e-05,
+              "selection:x2": -4.95871914198613e-05,
+              "selection:x3": 0.000221373203548066,
+              "selection:x4": 5.58527693527699e-05,
+              "selection:x5": 8.20678506069553e-05,
+              "selection:z1": 0.000251646834752235,
+              "selection:z2": -0.000364255600365895,
+              "selection:z3": -1.76502068016447e-05
+            },
+            "selection:x1": {
+              "selection:const": 9.18172447111173e-05,
+              "selection:x1": 0.00190744172510777,
+              "selection:x2": 3.81176402789112e-05,
+              "selection:x3": 0.00016323079865576,
+              "selection:x4": 0.000110664148420077,
+              "selection:x5": 3.18204636702724e-05,
+              "selection:z1": 0.000124582958671015,
+              "selection:z2": 0.000111895269813956,
+              "selection:z3": 7.76086058865145e-05
+            },
+            "selection:x2": {
+              "selection:const": -4.95871914198613e-05,
+              "selection:x1": 3.81176402789112e-05,
+              "selection:x2": 0.00198254982603063,
+              "selection:x3": 3.07349032236242e-06,
+              "selection:x4": 2.78718888325329e-05,
+              "selection:x5": -2.17268520097337e-05,
+              "selection:z1": 0.000141959855514883,
+              "selection:z2": -0.000102476919410349,
+              "selection:z3": 9.85932679657408e-05
+            },
+            "selection:x3": {
+              "selection:const": 0.000221373203548066,
+              "selection:x1": 0.00016323079865576,
+              "selection:x2": 3.07349032236242e-06,
+              "selection:x3": 0.00200462864428257,
+              "selection:x4": 8.62882784446263e-05,
+              "selection:x5": 5.16994466330457e-05,
+              "selection:z1": 0.000199010898201735,
+              "selection:z2": -8.33174719968754e-05,
+              "selection:z3": 4.65288474236215e-05
+            },
+            "selection:x4": {
+              "selection:const": 5.58527693527699e-05,
+              "selection:x1": 0.000110664148420077,
+              "selection:x2": 2.78718888325329e-05,
+              "selection:x3": 8.62882784446263e-05,
+              "selection:x4": 0.00191488500563065,
+              "selection:x5": 9.36142275086782e-05,
+              "selection:z1": 0.000168158256617041,
+              "selection:z2": -0.000176188432648115,
+              "selection:z3": 0.000133599295314632
+            },
+            "selection:x5": {
+              "selection:const": 8.20678506069553e-05,
+              "selection:x1": 3.18204636702724e-05,
+              "selection:x2": -2.17268520097337e-05,
+              "selection:x3": 5.16994466330457e-05,
+              "selection:x4": 9.36142275086782e-05,
+              "selection:x5": 0.00193630523848612,
+              "selection:z1": 6.61469856559338e-05,
+              "selection:z2": -0.000130193036112854,
+              "selection:z3": 0.000112041227656894
+            },
+            "selection:z1": {
+              "selection:const": 0.000251646834752235,
+              "selection:x1": 0.000124582958671015,
+              "selection:x2": 0.000141959855514883,
+              "selection:x3": 0.000199010898201735,
+              "selection:x4": 0.000168158256617041,
+              "selection:x5": 6.61469856559338e-05,
+              "selection:z1": 0.0023422520242265,
+              "selection:z2": -0.000264197580807058,
+              "selection:z3": 0.000266559905506478
+            },
+            "selection:z2": {
+              "selection:const": -0.000364255600365895,
+              "selection:x1": 0.000111895269813956,
+              "selection:x2": -0.000102476919410349,
+              "selection:x3": -8.33174719968754e-05,
+              "selection:x4": -0.000176188432648115,
+              "selection:x5": -0.000130193036112854,
+              "selection:z1": -0.000264197580807058,
+              "selection:z2": 0.00230429551007874,
+              "selection:z3": -0.000280324739008198
+            },
+            "selection:z3": {
+              "selection:const": -1.76502068016447e-05,
+              "selection:x1": 7.76086058865145e-05,
+              "selection:x2": 9.85932679657408e-05,
+              "selection:x3": 4.65288474236215e-05,
+              "selection:x4": 0.000133599295314632,
+              "selection:x5": 0.000112041227656894,
+              "selection:z1": 0.000266559905506478,
+              "selection:z2": -0.000280324739008198,
+              "selection:z3": 0.00206632861181413
+            }
+          }
+        }
+      }
+    },
+    "light_selection": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.00566577739184982,
+              "outcome:x1": -0.00157501975063835,
+              "outcome:x2": 0.000144575109469419,
+              "auxiliary:inverse_mills_ratio": -0.012349404536751
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00157501975063835,
+              "outcome:x1": 0.00360442188876952,
+              "outcome:x2": -0.000342980514636968,
+              "auxiliary:inverse_mills_ratio": 0.00608922795442025
+            },
+            "outcome:x2": {
+              "outcome:const": 0.000144575109469419,
+              "outcome:x1": -0.000342980514636968,
+              "outcome:x2": 0.00239401615029267,
+              "auxiliary:inverse_mills_ratio": -1.29300396682612e-05
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.012349404536751,
+              "outcome:x1": 0.00608922795442025,
+              "outcome:x2": -1.29300396682605e-05,
+              "auxiliary:inverse_mills_ratio": 0.0522955441440222
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.0106234711262958,
+              "selection:x1": 0.00356727462138782,
+              "selection:z1": 0.00540542792711792
+            },
+            "selection:x1": {
+              "selection:const": 0.00356727462138782,
+              "selection:x1": 0.00807490917821551,
+              "selection:z1": 0.00128731383591074
+            },
+            "selection:z1": {
+              "selection:const": 0.00540542792711792,
+              "selection:x1": 0.00128731383591074,
+              "selection:z1": 0.00883059441854702
+            }
+          }
+        }
+      }
+    },
+    "heavy_selection": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0282249671719257,
+              "outcome:x1": -0.00682082225275396,
+              "outcome:x2": -0.000849850624618232,
+              "auxiliary:inverse_mills_ratio": -0.022346346356368
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00682082225275396,
+              "outcome:x1": 0.00570126810570911,
+              "outcome:x2": 0.000151914719579666,
+              "auxiliary:inverse_mills_ratio": 0.0047059627394998
+            },
+            "outcome:x2": {
+              "outcome:const": -0.000849850624618233,
+              "outcome:x1": 0.000151914719579666,
+              "outcome:x2": 0.00392154400249156,
+              "auxiliary:inverse_mills_ratio": 0.000862363993689355
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.022346346356368,
+              "outcome:x1": 0.00470596273949981,
+              "outcome:x2": 0.000862363993689355,
+              "auxiliary:inverse_mills_ratio": 0.0213486211560472
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00386598339795869,
+              "selection:x1": -0.00100145111792162,
+              "selection:z1": -0.0017675940253423
+            },
+            "selection:x1": {
+              "selection:const": -0.00100145111792162,
+              "selection:x1": 0.00357940545598729,
+              "selection:z1": 0.00105111120541832
+            },
+            "selection:z1": {
+              "selection:const": -0.0017675940253423,
+              "selection:x1": 0.00105111120541832,
+              "selection:z1": 0.00521233046230144
+            }
+          }
+        }
+      }
+    },
+    "separate_regressors": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.00837526322214482,
+              "outcome:x1": -2.76095648699876e-05,
+              "outcome:x2": -0.000170140258292593,
+              "auxiliary:inverse_mills_ratio": -0.0117797439644114
+            },
+            "outcome:x1": {
+              "outcome:const": -2.76095648699876e-05,
+              "outcome:x1": 0.0029723602343727,
+              "outcome:x2": -0.000688325275841302,
+              "auxiliary:inverse_mills_ratio": -0.000148199966235656
+            },
+            "outcome:x2": {
+              "outcome:const": -0.000170140258292593,
+              "outcome:x1": -0.000688325275841302,
+              "outcome:x2": 0.00320017186782835,
+              "auxiliary:inverse_mills_ratio": 0.00034264987339625
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0117797439644114,
+              "outcome:x1": -0.000148199966235656,
+              "outcome:x2": 0.000342649873396251,
+              "auxiliary:inverse_mills_ratio": 0.0259966880991871
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.0044221107893683,
+              "selection:z1": 0.0007173058405176,
+              "selection:z2": 0.000332625806262384
+            },
+            "selection:z1": {
+              "selection:const": 0.0007173058405176,
+              "selection:z1": 0.00637623551154193,
+              "selection:z2": -0.00136385446568967
+            },
+            "selection:z2": {
+              "selection:const": 0.000332625806262384,
+              "selection:z1": -0.00136385446568967,
+              "selection:z2": 0.00526800706639568
+            }
+          }
+        }
+      }
+    },
+    "shared_regressors": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0109558856930576,
+              "outcome:x1": -0.00303584495689339,
+              "outcome:x2": -0.00206178821846134,
+              "auxiliary:inverse_mills_ratio": -0.0152363857184687
+            },
+            "outcome:x1": {
+              "outcome:const": -0.00303584495689339,
+              "outcome:x1": 0.00430648061873892,
+              "outcome:x2": 0.000106264916600699,
+              "auxiliary:inverse_mills_ratio": 0.00463928919792223
+            },
+            "outcome:x2": {
+              "outcome:const": -0.00206178821846134,
+              "outcome:x1": 0.0001062649166007,
+              "outcome:x2": 0.00377490749544363,
+              "auxiliary:inverse_mills_ratio": 0.00352407715651138
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0152363857184687,
+              "outcome:x1": 0.00463928919792223,
+              "outcome:x2": 0.00352407715651137,
+              "auxiliary:inverse_mills_ratio": 0.0302449088511275
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.00467983613216896,
+              "selection:x1": 0.0004810762156739,
+              "selection:x2": 0.000684268928501806,
+              "selection:z1": 0.000679663402006756,
+              "selection:z2": 0.00035128975390437
+            },
+            "selection:x1": {
+              "selection:const": 0.0004810762156739,
+              "selection:x1": 0.005306653725778,
+              "selection:x2": -4.93709117096966e-05,
+              "selection:z1": 0.000780465520418952,
+              "selection:z2": -0.000639805485617385
+            },
+            "selection:x2": {
+              "selection:const": 0.000684268928501806,
+              "selection:x1": -4.93709117096966e-05,
+              "selection:x2": 0.00517926129562354,
+              "selection:z1": 0.00100168097880235,
+              "selection:z2": -0.000461353962785055
+            },
+            "selection:z1": {
+              "selection:const": 0.000679663402006756,
+              "selection:x1": 0.000780465520418952,
+              "selection:x2": 0.00100168097880235,
+              "selection:z1": 0.00632881015416328,
+              "selection:z2": -0.00108045461726605
+            },
+            "selection:z2": {
+              "selection:const": 0.00035128975390437,
+              "selection:x1": -0.000639805485617385,
+              "selection:x2": -0.000461353962785055,
+              "selection:z1": -0.00108045461726605,
+              "selection:z2": 0.00522182445683704
+            }
+          }
+        }
+      }
+    },
+    "truncated_positive": {
+      "classical": {
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.0290846726697856,
+              "selection:x1": 0.011190134608262,
+              "selection:z1": 0.00870474279029965
+            },
+            "selection:x1": {
+              "selection:const": 0.011190134608262,
+              "selection:x1": 0.0542519803382709,
+              "selection:z1": 0.0142424509956913
+            },
+            "selection:z1": {
+              "selection:const": 0.00870474279029965,
+              "selection:x1": 0.0142424509956913,
+              "selection:z1": 0.0330088066463377
+            }
+          }
+        }
+      }
+    },
+    "truncated_negative": {
+      "classical": {
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.0290846726697856,
+              "selection:x1": 0.011190134608262,
+              "selection:z1": 0.00870474279029965
+            },
+            "selection:x1": {
+              "selection:const": 0.011190134608262,
+              "selection:x1": 0.0542519803382709,
+              "selection:z1": 0.0142424509956913
+            },
+            "selection:z1": {
+              "selection:const": 0.00870474279029965,
+              "selection:x1": 0.0142424509956913,
+              "selection:z1": 0.0330088066463377
+            }
+          }
+        }
+      }
+    },
+    "boundary_df1": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 4.76397705896362,
+              "outcome:x1": -0.247444649547299,
+              "auxiliary:inverse_mills_ratio": -3.71971172355669
+            },
+            "outcome:x1": {
+              "outcome:const": -0.247444649547298,
+              "outcome:x1": 0.118450137886912,
+              "auxiliary:inverse_mills_ratio": 0.181156883573848
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -3.71971172355667,
+              "outcome:x1": 0.181156883573847,
+              "auxiliary:inverse_mills_ratio": 3.01512180733845
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.43216328405338,
+              "selection:z1": -0.281744424510168
+            },
+            "selection:z1": {
+              "selection:const": -0.281744424510168,
+              "selection:z1": 0.25051117815683
+            }
+          }
+        }
+      }
+    },
+    "no_intercept": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:x1": {
+              "outcome:x1": 0.0037406081159955,
+              "outcome:x2": -0.00029246723970432,
+              "auxiliary:inverse_mills_ratio": 1.92952349897271e-05
+            },
+            "outcome:x2": {
+              "outcome:x1": -0.00029246723970432,
+              "outcome:x2": 0.00320267290934331,
+              "auxiliary:inverse_mills_ratio": 0.000302016924817303
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:x1": 1.92952349897272e-05,
+              "outcome:x2": 0.000302016924817303,
+              "auxiliary:inverse_mills_ratio": 0.0071728916782927
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:x1": {
+              "selection:x1": 0.00483456693054158,
+              "selection:z1": 0.000603942250393033
+            },
+            "selection:z1": {
+              "selection:x1": 0.000603942250393033,
+              "selection:z1": 0.00577121018317694
+            }
+          }
+        }
+      }
+    }
+  },
+  "wooldridge": {
+    "mroz": {
+      "classical": {
+        "outcome": {
+          "cov_params": {
+            "outcome:const": {
+              "outcome:const": 0.0930287824653585,
+              "outcome:educ": -0.00396930411402804,
+              "outcome:exper": -0.00318491243197016,
+              "outcome:expersq": 6.91104648863082e-05,
+              "auxiliary:inverse_mills_ratio": -0.0310308134094389
+            },
+            "outcome:educ": {
+              "outcome:const": -0.00396930411402799,
+              "outcome:educ": 0.000240962118977667,
+              "outcome:exper": 5.15444578342847e-05,
+              "outcome:expersq": -9.17919278445622e-07,
+              "auxiliary:inverse_mills_ratio": 0.000872258470783269
+            },
+            "outcome:exper": {
+              "outcome:const": -0.00318491243197015,
+              "outcome:educ": 5.15444578342868e-05,
+              "outcome:exper": 0.000264421973017034,
+              "outcome:expersq": -6.79947927253e-06,
+              "auxiliary:inverse_mills_ratio": 0.00128453351696105
+            },
+            "outcome:expersq": {
+              "outcome:const": 6.91104648863079e-05,
+              "outcome:educ": -9.1791927844567e-07,
+              "outcome:exper": -6.79947927253002e-06,
+              "outcome:expersq": 1.92647365439372e-07,
+              "auxiliary:inverse_mills_ratio": -2.65224127412951e-05
+            },
+            "auxiliary:inverse_mills_ratio": {
+              "outcome:const": -0.0310308134094383,
+              "outcome:educ": 0.000872258470783263,
+              "outcome:exper": 0.00128453351696103,
+              "outcome:expersq": -2.65224127412946e-05,
+              "auxiliary:inverse_mills_ratio": 0.0178555450755068
+            }
+          }
+        },
+        "selection": {
+          "cov_params": {
+            "selection:const": {
+              "selection:const": 0.25866687533142,
+              "selection:nwifeinc": 0.000254624150706306,
+              "selection:educ": -0.00771898988136291,
+              "selection:exper": -0.00158696897476538,
+              "selection:expersq": 6.09071139751348e-05,
+              "selection:age": -0.00333328553331238,
+              "selection:kidslt6": -0.0188578490787957,
+              "selection:kidsge6": -0.0101150862869286
+            },
+            "selection:nwifeinc": {
+              "selection:const": 0.000254624150706306,
+              "selection:nwifeinc": 2.34240345450679e-05,
+              "selection:educ": -4.18238969672627e-05,
+              "selection:exper": 3.90850610702686e-06,
+              "selection:expersq": 1.08252083133402e-07,
+              "selection:age": -6.31270182985663e-06,
+              "selection:kidslt6": 2.48262053406444e-05,
+              "selection:kidsge6": -1.02208363649064e-05
+            },
+            "selection:educ": {
+              "selection:const": -0.00771898988136291,
+              "selection:nwifeinc": -4.18238969672627e-05,
+              "selection:educ": 0.000637774399117406,
+              "selection:exper": -2.03147720217959e-05,
+              "selection:expersq": 3.78429943122105e-07,
+              "selection:age": 2.01477239060217e-05,
+              "selection:kidslt6": -0.000411351693975163,
+              "selection:kidsge6": 0.000118490774767578
+            },
+            "selection:exper": {
+              "selection:const": -0.00158696897476538,
+              "selection:nwifeinc": 3.90850610702686e-06,
+              "selection:educ": -2.03147720217959e-05,
+              "selection:exper": 0.000350303684986277,
+              "selection:expersq": -1.02901902239467e-05,
+              "selection:age": -5.31289323792494e-06,
+              "selection:kidslt6": -5.5154024364368e-06,
+              "selection:kidsge6": 6.90642990888468e-05
+            },
+            "selection:expersq": {
+              "selection:const": 6.09071139751348e-05,
+              "selection:nwifeinc": 1.08252083133402e-07,
+              "selection:educ": 3.78429943122105e-07,
+              "selection:exper": -1.02901902239467e-05,
+              "selection:expersq": 3.59983641950833e-07,
+              "selection:age": -4.96968172926661e-07,
+              "selection:kidslt6": -6.12898792437188e-07,
+              "selection:kidsge6": -3.11455718375153e-07
+            },
+            "selection:age": {
+              "selection:const": -0.00333328553331238,
+              "selection:nwifeinc": -6.31270182985663e-06,
+              "selection:educ": 2.01477239060217e-05,
+              "selection:exper": -5.31289323792494e-06,
+              "selection:expersq": -4.96968172926661e-07,
+              "selection:age": 7.18635918956842e-05,
+              "selection:kidslt6": 0.000452860626782749,
+              "selection:kidsge6": 0.000127588456557057
+            },
+            "selection:kidslt6": {
+              "selection:const": -0.0188578490787957,
+              "selection:nwifeinc": 2.48262053406444e-05,
+              "selection:educ": -0.000411351693975163,
+              "selection:exper": -5.5154024364368e-06,
+              "selection:expersq": -6.12898792437188e-07,
+              "selection:age": 0.000452860626782749,
+              "selection:kidslt6": 0.0140475381553525,
+              "selection:kidsge6": 0.000631295695534436
+            },
+            "selection:kidsge6": {
+              "selection:const": -0.0101150862869286,
+              "selection:nwifeinc": -1.02208363649064e-05,
+              "selection:educ": 0.000118490774767578,
+              "selection:exper": 6.90642990888468e-05,
+              "selection:expersq": -3.11455718375153e-07,
+              "selection:age": 0.000127588456557057,
+              "selection:kidslt6": 0.000631295695534436,
+              "selection:kidsge6": 0.0018902310543503
+            }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "method": "heckman",
+    "primary_reference": "r-sampleSelection-2step",
+    "purpose": "R sampleSelection（two-step）の、方程式ごとの分散共分散行列。統計量のフィクスチャheckman.jsonと同じケース。",
+    "source_fixture": "heckman.json",
+    "generated_at": "2026-12-29T02:55:10.251580+00:00",
+    "r_version": "4.5.3",
+    "sampleSelection_version": "1.2.16",
+    "maxLik_version": "1.6.10"
+  }
+}

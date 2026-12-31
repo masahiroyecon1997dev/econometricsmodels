@@ -8,11 +8,16 @@
   `weight_matrix`・`estimate_parameters`・`_j_statistic`を部品に`c_stat`と同じ手順で組み直した
   参照実装（`benchmark/iv/references/linearmodels_c_stat.py`）。J統計量も照合する。
 
+CUE版（`cue=True`）は外部のパッケージに無いので、古典的な重みの閉形式の解（`u'P_Z u / u'u`の
+一般化固有値）で確かめる。
+
 内生変数が2個・操作変数が3個のモデルと、内生変数が1個・操作変数が4個のモデルを使う。後者は
 操作変数を1〜2個外しても過剰識別のままで、外す列の選び方が結果に効く。
 """
 
 from __future__ import annotations
+
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -21,6 +26,7 @@ from _assertions import assert_close
 from _constants import DATA_DIR
 from _tolerances import TOLERANCES
 from linearmodels.iv import IVGMM
+from scipy import linalg
 
 from benchmark.iv.references import linearmodels_c_stat
 from benchmark.iv.references.c_statistic_oracle import c_statistic
@@ -193,3 +199,58 @@ def test_the_statistic_is_the_difference_of_the_two_hansen_statistics(
         "difference",
         **_CLOSE,
     )
+
+
+@pytest.mark.parametrize(
+    ("spec", "tested_endog", "tested_instruments"),
+    [
+        (_TWO_ENDOG, ["endog1"], []),
+        (_TWO_ENDOG, ["endog1", "endog2"], ["z3"]),
+        (_ONE_ENDOG, ["endog1"], []),
+        (_ONE_ENDOG, [], ["z3", "endog2"]),
+    ],
+)
+def test_the_cue_oracle_matches_the_closed_form_for_the_classical_weight(
+    frame, spec, tested_endog, tested_instruments
+) -> None:
+    """古典的な重みのCUEの最小値は、`u'P_Z u / u'u`の一般化固有値の最小値の`n`倍（LIML）。"""
+    y = frame["y"].to_numpy()
+    x_exog = frame[spec["exog"]].to_numpy()
+    x_endog = frame[spec["endog"]].to_numpy()
+    instruments = frame[spec["instruments"]].to_numpy()
+    positions = [spec["endog"].index(v) for v in tested_endog]
+    dropped = [spec["instruments"].index(v) for v in tested_instruments]
+    z_full = np.column_stack([x_exog, x_endog[:, positions], instruments])
+    z_restricted = np.column_stack(
+        [x_exog, np.delete(instruments, dropped, axis=1)]
+    )
+    x = np.column_stack([x_exog, x_endog])
+
+    def minimum(z: np.ndarray) -> float:
+        if z.shape[1] == x.shape[1]:
+            return 0.0
+        columns = np.column_stack([y, x])
+        q, _ = np.linalg.qr(z)
+        projected = q @ (q.T @ columns)
+        eigenvalues = linalg.eigh(
+            columns.T @ projected, columns.T @ columns, eigvals_only=True
+        )
+        return len(y) * float(eigenvalues[0])
+
+    got = c_statistic(
+        y,
+        x_exog,
+        x_endog,
+        instruments,
+        tested_endog=positions,
+        tested_instruments=dropped,
+        weight="classical",
+        cue=True,
+    )
+    close = partial(
+        assert_close,
+        rtol=TOLERANCES["iv_cue_c_statistic"]["rtol"],
+        atol=TOLERANCES["iv_cue_c_statistic"]["atol"],
+    )
+    close(got.j_with_tested, minimum(z_full), "j_with_tested")
+    close(got.j_without_tested, minimum(z_restricted), "j_without_tested")

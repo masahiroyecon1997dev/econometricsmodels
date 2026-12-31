@@ -36,16 +36,21 @@ from _helpers import load_wooldridge_dataset
 from _nonlinear_helpers import assert_margeff_names, slope_param_names
 from econometricsmodels import Tobit, TobitOptions
 
-from benchmark.common import balanced_cluster_groups, imbalanced_cluster_groups
+from benchmark.common import (
+    balanced_cluster_groups,
+    imbalanced_cluster_groups,
+    two_group_labels,
+)
+from benchmark.nonlinear.constants import NON_NEWTON_SOLVERS
 from benchmark.nonlinear.fixtures import _tobit_fixtures
-
-FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 # フィクスチャ生成側と同じシナリオ集合を単一ソースから引く
 # （`benchmark/nonlinear/fixtures/_tobit_fixtures.py`）。cov_type 集合は
 # `benchmark.nonlinear.constants`。
 SCENARIOS = _tobit_fixtures.NUMERIC_SCENARIOS
 BASELINE_SCENARIO = _tobit_fixtures.BASELINE_SCENARIO
+# 観測数が総パラメータ数に等しい境界シナリオ（`BOUNDARY_COV_TYPES`だけで比べる）。
+BOUNDARY_SCENARIOS = list(_tobit_fixtures.TOBIT_BOUNDARY_SCENARIOS)
 
 MARGEFF_TARGETS = [
     "expected_latent",
@@ -55,7 +60,7 @@ MARGEFF_TARGETS = [
 ]
 
 CLUSTER_COV_KEYS = ["cluster", "cluster_imbalanced", "cluster_g2"]
-METHODS = ["bfgs", "lbfgs"]
+METHODS = NON_NEWTON_SOLVERS
 
 # `solver="bfgs"/"lbfgs"` と掛け合わせる代表ケース `(シナリオ, cov_key)`。リファレンス
 # （survreg / censReg）は solver 非依存で、newton 用の全シナリオ × cov_type フィクスチャを
@@ -86,7 +91,7 @@ def fixture_group(scenario: str) -> str:
 # `_tobit_fixtures.py` の `build()` / `_cluster_case()` と対応させる。
 _CLUSTER_GROUP_BUILDERS = {
     "cluster": lambda n: balanced_cluster_groups(n),
-    "cluster_g2": lambda n: [str(i % 2) for i in range(n)],
+    "cluster_g2": lambda n: two_group_labels(n),
     "cluster_imbalanced": lambda n: imbalanced_cluster_groups(n),
 }
 
@@ -224,7 +229,7 @@ def _check_predict_head(
     res, ref_predict: dict, label: str, *, rtol: float, atol: float
 ) -> None:
     for target in MARGEFF_TARGETS:
-        ours = res.predict(target=target)
+        ours = res.predict(target=target).to_list()
         ref_vals = ref_predict[target]
         assert len(ref_vals) <= len(ours), f"{label}/predict/{target}/length"
         for i, ref_v in enumerate(ref_vals):
@@ -254,7 +259,7 @@ def _check_predict_new_data(
     """
     new_data = pl.DataFrame(ref_new_x)
     for target in MARGEFF_TARGETS:
-        ours = res.predict(target=target, new_data=new_data)
+        ours = res.predict(target=target, new_data=new_data).to_list()
         ref_vals = ref_predict[target]
         assert len(ours) == len(ref_vals), (
             f"{label}/predict_new_data/{target}/length"
@@ -287,7 +292,7 @@ def _check_third_party_expected_uncensored(
     Rの推定した`(β, σ)`から計算した値と、本実装が自分の推定値から計算した値を比べる。
     標準誤差は`scipy`に対応物が無いため対象外（Rの`numDeriv`検証が担う）。
     """
-    ours_head = res.predict(target="expected_uncensored")
+    ours_head = res.predict(target="expected_uncensored").to_list()
     for i, ref_v in enumerate(ref["predict_head"]):
         assert_close(
             ours_head[i],
@@ -298,7 +303,7 @@ def _check_third_party_expected_uncensored(
         )
     ours_new = res.predict(
         target="expected_uncensored", new_data=pl.DataFrame(ref_new_x)
-    )
+    ).to_list()
     assert len(ours_new) == len(ref["predict_new_data"])
     for i, ref_v in enumerate(ref["predict_new_data"]):
         assert_close(

@@ -1,13 +1,13 @@
 """Probitの実行時間・メモリ使用量を statsmodels と比較するベンチマークスクリプト。
 
-CLAUDE.md 1章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
+CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
 `Probit(...).fit()` 全体（Python API呼び出し、Arrow変換・PyO3オーバーヘッド込みの
 エンドツーエンド）を計測する。
 
 計測ハーネス（サブプロセス隔離・ウォームアップ＋中央値・ピークRSS・releaseビルド
 検知・スレッド数の固定）は `performance/_perf_harness.py` に共通化してある。本
 ファイルは Probit 固有のアダプタのみを定義する。`compare_logit.py` と同型
-（`Logit`→`Probit`、`link="probit"`、`smf.probit` の違いのみ）。
+（`Logit`→`Probit`、`link="probit"`、`sm.Probit` の違いのみ）。
 
 ## 計測範囲の対称性（重要）
 
@@ -97,6 +97,7 @@ from performance._perf_harness import (
     CovCase,
     FitContext,
     PerfAdapter,
+    ReferenceInput,
     cluster_cases,
     run_cli,
 )
@@ -139,18 +140,30 @@ def _fit_once_engine(ctx: FitContext):
     return Probit(ctx.df, y=ctx.y_col, x=ctx.x_cols, options=options).fit()
 
 
-def _fit_once_statsmodels(ctx: FitContext):
-    import statsmodels.formula.api as smf
+def _build_reference_input(ctx: FitContext) -> ReferenceInput:
+    import statsmodels.api as sm
 
-    formula = f"{ctx.y_col} ~ " + " + ".join(ctx.x_cols)
+    data = ctx.pandas_df
+    return ReferenceInput(
+        model={
+            "endog": data[ctx.y_col].to_numpy(),
+            "exog": sm.add_constant(data[ctx.x_cols].to_numpy()),
+        },
+        groups=None if ctx.cluster is None else data[ctx.cluster].to_numpy(),
+    )
+
+
+def _fit_once_statsmodels(ctx: FitContext):
+    import statsmodels.api as sm
+
     fit_kwargs: dict = {
         "disp": 0,
         "method": ctx.method,
         "cov_type": {"classical": "nonrobust"}.get(ctx.cov_type, ctx.cov_type),
     }
     if ctx.cov_type == "cluster":
-        fit_kwargs["cov_kwds"] = {"groups": ctx.pandas_df[ctx.cluster]}
-    res = smf.probit(formula, data=ctx.pandas_df).fit(**fit_kwargs)
+        fit_kwargs["cov_kwds"] = {"groups": ctx.reference.groups}
+    res = sm.Probit(**ctx.reference.model).fit(**fit_kwargs)
     # engine と計測範囲を揃えるため、遅延評価プロパティを明示的に確定させる
     # （モジュール docstring「計測範囲の対称性」参照）。
     _ = (
@@ -182,6 +195,7 @@ PROBIT_ADAPTER = PerfAdapter(
         "statsmodels_version": statsmodels.__version__
     },
     build_dataframe=_build_dataframe,
+    build_reference_input=_build_reference_input,
     fit_once=_fit_once,
     # statsmodels 比較は n=100,000 まで（大標本点は下の engine 単独）。
     n_sweep=(10_000, 100_000),

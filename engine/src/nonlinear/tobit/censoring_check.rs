@@ -10,7 +10,7 @@ pub struct CensoringFitCategory {
     /// カテゴリは`1 - 下側比率 - 上側比率`）
     pub(super) observed_rate: f64,
     /// モデル含意の平均確率（各観測の`P(該当カテゴリ|xᵢ)`の平均。`target_w_and_s`の
-    /// `ProbUncensored`と同じ`Φ`の組み合わせ、`predicted_value`のdocコメント参照）
+    /// `ProbUncensored`と同じ`prob_uncensored`）
     pub(super) model_implied_rate: f64,
 }
 

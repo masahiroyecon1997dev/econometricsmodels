@@ -89,7 +89,7 @@ class Probit:
                 A subclass of `ValueError`.
             ComputationError: A problem was detected during
                 computation (e.g. non-convergence, a singular
-                Hessian/OPG matrix, or complete or quasi-complete
+                design, Hessian or OPG matrix, or complete or quasi-complete
                 separation of the outcome, for which no finite
                 maximum likelihood estimate exists). A subclass of
                 `RuntimeError`.
@@ -116,7 +116,8 @@ class ProbitResults:
 
     - Coefficients: `params`, `std_errors`, `test_stats`, `p_values`,
       `conf_int`; the names in order: `param_names`.
-    - Covariance of the coefficients: `cov_params`.
+    - Covariance of the coefficients: `cov_params`,
+      `cov_params_rank_deficient`.
     - Which distribution the tests use: `stat_dist` (always
       `"normal"`), `stat_df`.
     - Overall likelihood-ratio test: `lr_statistic`, `lr_p_value`,
@@ -126,9 +127,10 @@ class ProbitResults:
     - Optimizer: `solver`, `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
-    - Settings echoed back: `cov_type`.
+    - Settings echoed back: `cov_type`, `n_clusters`.
     - Methods: `predict()` (probabilities), `augment()`,
-      `marginal_effects()`, `pred_table()`, `params_table()`.
+      `marginal_effects()`, `marginal_effects_cov()`, `pred_table()`,
+      `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -178,6 +180,27 @@ class ProbitResults:
         return cov_params_by_param(self._raw.param_names, self._raw.cov_params)
 
     @property
+    def cov_params_rank_deficient(self) -> bool:
+        """Whether `cov_params` is rank-deficient because of too few clusters.
+
+        `True` with `cov_type="cluster"` when the upper bound on the rank of
+        `cov_params` is below the number of parameters `p`. With `G`
+        clusters the bound is `G - 1` when `converged` is `True` and `G`
+        otherwise. The standard errors can all be positive while some linear
+        combinations of the parameters have an estimated variance of zero,
+        so a Wald test or delta method built from `cov_params` can silently
+        use one of them. `repr()` adds a line that states the bound.
+
+        `converged` is judged by `tol`: with a `tol` much looser than the
+        default, `cov_params` can have full rank although this is `True`.
+
+        `False` does not guarantee full rank: a dummy that is non-zero in
+        one cluster only, for example, also loses rank. Standard errors are
+        unreliable with few clusters even when this is `False`.
+        """
+        return self._raw.cov_params_rank_deficient
+
+    @property
     def test_stats(self) -> dict[str, float]:
         """Coefficient name to z-statistic.
 
@@ -224,8 +247,10 @@ class ProbitResults:
 
         It compares the fitted model with the intercept-only model, even
         when the model was fitted with `include_intercept=False`. In that
-        case the intercept-only model is not nested in the fitted model,
-        so the statistic can be negative and the test is not meaningful.
+        case the intercept-only model is nested in the fitted model only
+        if the columns of `x` can form a constant (such as a full set of
+        dummies). Otherwise the statistic can be negative and the test is
+        not meaningful.
         """
         return self._raw.lr_statistic
 
@@ -233,14 +258,17 @@ class ProbitResults:
     def lr_p_value(self) -> float:
         """P-value of the likelihood-ratio test (chi-squared distribution).
 
-        See `lr_statistic` for the case `include_intercept=False`.
+        `NaN` when `lr_df` is `None`. See `lr_statistic` for the case
+        `include_intercept=False`.
         """
         return self._raw.lr_p_value
 
     @property
     def lr_df(self) -> int | None:
         """Degrees of freedom of the chi-squared likelihood-ratio test
-        (`lr_statistic`). `None` when there are no slope coefficients."""
+        (`lr_statistic`): `k - 1`, where `k` is the number of
+        coefficients. `None` when that is 0 (a model with only an
+        intercept, or without one and with a single regressor)."""
         return self._raw.lr_df
 
     @property
@@ -279,7 +307,12 @@ class ProbitResults:
 
     @property
     def converged(self) -> bool:
-        """Whether the solver converged within `max_iter` iterations."""
+        """Whether the fit converged. Always `True` when
+        `raise_on_non_convergence` is `True`, because a failure raises
+        an error instead. With `False`, it is `False` when the solver
+        did not converge within `max_iter` iterations, and also when
+        separation was detected or the separation check could not be
+        completed."""
         return self._raw.converged
 
     @property
@@ -291,6 +324,13 @@ class ProbitResults:
     def cov_type(self) -> str:
         """Standard error type actually used (normalized to lowercase)."""
         return self._raw.cov_type
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` behind the cluster-robust covariance.
+        `None` unless `cov_type="cluster"`.
+        """
+        return self._raw.n_clusters
 
     @property
     def solver(self) -> str:
@@ -311,7 +351,7 @@ class ProbitResults:
         """
         return params_table_rows(self._raw)
 
-    def predict(self, *, new_data: pl.DataFrame | None = None) -> list[float]:
+    def predict(self, *, new_data: pl.DataFrame | None = None) -> pl.Series:
         """Predicted probabilities `p_i = Φ(x_i'β̂)`.
 
         Note:
@@ -333,7 +373,8 @@ class ProbitResults:
                 `fit()`.
 
         Returns:
-            Predicted probabilities, one per observation, in row
+            A `polars.Series` named `"predicted_probability"` of the
+            predicted probabilities, one per observation, in row
             order.
 
         Raises:
@@ -349,7 +390,7 @@ class ProbitResults:
 
         Same `new_data` semantics as `predict()`, but returns a polars
         DataFrame (the training data, or `new_data` when given, plus a
-        new `"predicted_probability"` column) instead of a plain list.
+        new `"predicted_probability"` column) instead of a `polars.Series`.
         It exists to attach predictions back to their source rows.
 
         Args:
@@ -399,9 +440,9 @@ class ProbitResults:
     ) -> list[dict[str, float | str]]:
         """Marginal effects (`dy/dx`) with delta-method standard errors.
 
-        Independent of the `confidence_level` used in `fit()` (may
-        differ from it). The
-        constant term (intercept) is excluded from the output.
+        The constant term (intercept) is excluded from the output.
+        `confidence_level` is an argument of its own: it need not equal the
+        `confidence_level` of the options used to fit the model.
 
         Args:
             at: The representative point at which to evaluate the
@@ -414,7 +455,8 @@ class ProbitResults:
         Returns:
             A list of dictionaries, one per explanatory variable
             (excluding the intercept). Keys are `param_name`, `effect`,
-            `std_error`, `test_stat`, `p_value`, `conf_lower`, `conf_upper`. `test_stat` is
+            `std_error`, `test_stat`, `p_value`, `conf_lower`,
+            `conf_upper`. `test_stat` is
             always a z-statistic (normal distribution). `effect` is
             the marginal effect estimate, the derivative of the
             predicted probability (the same as `get_margeff(method=
@@ -427,3 +469,40 @@ class ProbitResults:
         """
         raw = self._raw.marginal_effects(at, confidence_level)
         return marginal_effect_rows(raw)
+
+    def marginal_effects_cov(
+        self,
+        *,
+        at: str = "overall",
+    ) -> dict[str, dict[str, float]]:
+        """Covariance matrix of the marginal effects.
+
+        The delta-method covariance `J Sigma J'` of the effects returned
+        by `marginal_effects()` for the same `at`, where `Sigma` is
+        `cov_params` (so it follows the `cov_type` of the fit). Use it
+        to test a combination of effects, such as the difference
+        between two of them. It does not depend on a confidence level.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects), `"mean"`, or `"median"`.
+                Case-insensitive.
+
+        Returns:
+            A dictionary of dictionaries, like `cov_params`: the
+            covariance of the effects of `a` and `b` is
+            `result["a"]["b"]`. The keys are the explanatory variables
+            in the `param_name` order of `marginal_effects()` (the
+            intercept is not included), and the square roots of the
+            diagonal are the `std_error` column of
+            `marginal_effects()`. Floating-point rounding can make the
+            matrix asymmetric at the 1e-16 level, so compare entries
+            with a tolerance.
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`. A subclass of `ValueError`.
+        """
+        names, rows = self._raw.marginal_effects_cov(at)
+        return cov_params_by_param(names, rows)

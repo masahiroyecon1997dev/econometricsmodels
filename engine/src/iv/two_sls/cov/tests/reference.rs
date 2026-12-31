@@ -8,6 +8,7 @@ use crate::iv::two_sls::test_support::*;
 use crate::linear::common::row_time_order;
 use crate::linear::ols::CovType;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 /// HC0〜HC3の標準誤差を、行列積のショートカット（`x_scaled.transpose() * x_scaled`）を
@@ -258,7 +259,8 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
         CovType::Hc2,
         CovType::Hc3,
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: row_time_order(16),
         },
         CovType::Cluster {

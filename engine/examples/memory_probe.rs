@@ -19,6 +19,7 @@
 //! `n`の既定は1,000,000。シナリオ名を渡すと、その部分文字列を含むものだけを実行する。
 //! 標準出力には要約の表だけを出す。
 
+use engine::shared::kernel::HacKernel;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
@@ -26,7 +27,7 @@ use engine::iv::common::IvInput;
 use engine::iv::gmm::{GmmEstimator, GmmType, WeightType};
 use engine::iv::two_sls::TwoSlsEstimator;
 use engine::linear::ols::{CovType, OlsEstimator, OlsInput};
-use engine::linear::wls::WlsEstimator;
+use engine::linear::wls::{WlsEstimator, WlsInput};
 use engine::nonlinear::common::{CovType as MleCovType, MleFitOptions, SolverType};
 use engine::nonlinear::logit::{LogitEstimator, LogitInput};
 use engine::nonlinear::tobit::{TobitEstimator, TobitInput};
@@ -311,7 +312,8 @@ fn main() {
     ols(
         "ols/hac",
         CovType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: small.time_order.clone(),
         },
         &small,
@@ -345,13 +347,15 @@ fn main() {
         if wanted(&filters, label) {
             measure(label, n, || {
                 WlsEstimator::fit(
-                    &small.y,
-                    &small.x,
-                    small.names.clone(),
-                    true,
-                    "y".into(),
-                    &small.weights,
-                    "weight".to_string(),
+                    WlsInput {
+                        y: &small.y,
+                        x_columns: &small.x,
+                        x_names: small.names.clone(),
+                        include_intercept: true,
+                        dep_var_name: "y".into(),
+                        weights: &small.weights,
+                        weight_name: "weight".to_string(),
+                    },
                     cov,
                     confidence,
                 )

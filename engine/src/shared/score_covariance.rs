@@ -8,10 +8,11 @@
 use faer::Mat;
 
 use super::covariance::{
-    HcScale, HcVariant, cluster_correction, cluster_meat, hac_meat, hc_meat, hc_scales, leverages,
-    xtx_inverse,
+    HcScale, HcVariant, cluster_correction, cluster_meat, hc_meat, hc_scales, kernel_meat,
+    leverages, xtx_inverse,
 };
 use super::group_codes::GroupCodes;
+use super::kernel::HacKernel;
 use super::linear_algebra::unit_columns;
 
 /// 一次段階のスコアの共分散の推定方法。
@@ -24,8 +25,12 @@ pub(crate) enum ScoreCovariance<'a> {
     Hc(HcVariant),
     /// クラスターロバスト。`groups`の長さは行数に等しい。
     Cluster(&'a GroupCodes),
-    /// Bartlett核のNewey-West。`order`は`0..n`の置換(時間順)、`lags < n`。
-    Hac { lags: usize, order: &'a [usize] },
+    /// HAC。`order`は`0..n`の置換(時間順)、`0 <= bandwidth <= n - 1`。
+    Hac {
+        kernel: HacKernel,
+        bandwidth: f64,
+        order: &'a [usize],
+    },
     /// 固定効果を吸収した回帰のHC2・HC3。`leverage`は吸収した効果(ダミー)のレバレッジ(長さは行数)で、
     /// 一次段階の回帰子`[X_exog, Z]`のレバレッジに足す(within変換後の列とダミーは直交するので、
     /// ダミーを回帰子に入れたときのレバレッジに等しい)。`Hc0`・`Hc1`は`leverage`を使わず[`Hc`]と同じ。
@@ -35,12 +40,13 @@ pub(crate) enum ScoreCovariance<'a> {
         variant: HcVariant,
         leverage: &'a [f64],
     },
-    /// Driscoll-Kraay。時点ごとにスコアを足し上げた系列にBartlett核のNewey-Westを当てる。`time`は
-    /// 時点のコード(行数に等しい長さ。コード順が時間順)、`bandwidth < 時点数`。小標本の係数は、
+    /// Driscoll-Kraay。時点ごとにスコアを足し上げた系列にカーネル`kernel`のHACを当てる。`time`は
+    /// 時点のコード(行数に等しい長さ。コード順が時間順)、`0 <= bandwidth <= 時点数 - 1`。小標本の係数は、
     /// 時点数をクラスター数とみなしたクラスターと同じ(`cluster_correction`)。
     Dk {
         time: &'a GroupCodes,
-        bandwidth: usize,
+        kernel: HacKernel,
+        bandwidth: f64,
     },
 }
 
@@ -111,7 +117,8 @@ pub(crate) fn hc_row_scales(
 /// 遅延評価する。第2引数は`HcAbsorbed`の吸収した効果のレバレッジ)。`Cluster`・`Dk`はクラスター数・
 /// 時点数を返す。
 /// 次のとき`None`: `row_scales`が`None`、クラスターが2未満または行数が合わない、`Hac`の時間順の長さが
-/// 行数と違う・`lags >= n`、`Dk`の時点が2未満・行数が合わない・`bandwidth >= 時点数`。
+/// 行数と違う・`bandwidth`が`[0, n - 1]`の外かカーネルが受けない値、`Dk`の時点が2未満・行数が合わない・`bandwidth`が`[0, 時点数 - 1]`の外か
+/// カーネルが受けない値。
 pub(crate) fn score_meat(
     psi: &Mat<f64>,
     covariance: ScoreCovariance<'_>,
@@ -136,18 +143,35 @@ pub(crate) fn score_meat(
             let (meat, g) = cluster_meat(groups, d, |i, a| *psi.get(i, a));
             Some((meat, Some(g)))
         }
-        ScoreCovariance::Hac { lags, order } => {
-            if order.len() != n || lags >= n {
+        ScoreCovariance::Hac {
+            kernel,
+            bandwidth,
+            order,
+        } => {
+            if order.len() != n
+                || n == 0
+                || !(0.0..=(n - 1) as f64).contains(&bandwidth)
+                || !kernel.accepts_bandwidth(bandwidth)
+            {
                 return None;
             }
-            Some((hac_meat(n, d, lags, order, |i, a| *psi.get(i, a)), None))
+            let meat = kernel_meat(n, d, kernel, bandwidth, order, |i, a| *psi.get(i, a));
+            Some((meat, None))
         }
-        ScoreCovariance::Dk { time, bandwidth } => {
+        ScoreCovariance::Dk {
+            time,
+            kernel,
+            bandwidth,
+        } => {
             let t_periods = time.n_groups();
-            if time.nobs() != n || t_periods < 2 || bandwidth >= t_periods {
+            if time.nobs() != n
+                || t_periods < 2
+                || !(0.0..=(t_periods - 1) as f64).contains(&bandwidth)
+                || !kernel.accepts_bandwidth(bandwidth)
+            {
                 return None;
             }
-            // 時点ごとのスコアの和`ξ_t`(コード順が時間順)に、Bartlett核のNewey-West。
+            // 時点ごとのスコアの和`ξ_t`(コード順が時間順)に、カーネルのHAC。
             let mut xi = Mat::<f64>::zeros(t_periods, d);
             for (t, indices) in time.group_indices().iter().enumerate() {
                 for &i in indices {
@@ -157,9 +181,32 @@ pub(crate) fn score_meat(
                 }
             }
             let order: Vec<usize> = (0..t_periods).collect();
-            let meat = hac_meat(t_periods, d, bandwidth, &order, |t, a| *xi.get(t, a));
+            let meat = kernel_meat(t_periods, d, kernel, bandwidth, &order, |t, a| {
+                *xi.get(t, a)
+            });
             Some((meat, Some(t_periods)))
         }
+    }
+}
+
+impl ScoreCovariance<'_> {
+    /// HAC・DKのQSのバンド幅が大きく、共分散の実効的なランクが`dimensions`以下になるか
+    /// （`HacKernel::rank_deficient_bandwidth_limit`。系列の長さはHACが観測数`n`、DKが時点数）。
+    pub(crate) fn qs_rank_is_too_low(&self, n: usize, dimensions: usize) -> bool {
+        let (kernel, bandwidth, length) = match *self {
+            Self::Hac {
+                kernel, bandwidth, ..
+            } => (kernel, bandwidth, n),
+            Self::Dk {
+                kernel,
+                bandwidth,
+                time,
+            } => (kernel, bandwidth, time.n_groups()),
+            _ => return false,
+        };
+        kernel
+            .rank_deficient_bandwidth_limit(bandwidth, length, dimensions)
+            .is_some()
     }
 }
 
@@ -260,7 +307,8 @@ mod tests {
         assert_eq!(
             c(
                 ScoreCovariance::Hac {
-                    lags: 3,
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: 3.0,
                     order: &order
                 },
                 None
@@ -321,7 +369,8 @@ mod tests {
             score_meat(
                 &psi,
                 ScoreCovariance::Hac {
-                    lags: 1,
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: 1.0,
                     order: &order
                 },
                 |_, _| None,
@@ -334,7 +383,8 @@ mod tests {
             score_meat(
                 &psi,
                 ScoreCovariance::Hac {
-                    lags: 6,
+                    kernel: HacKernel::Bartlett,
+                    bandwidth: 6.0,
                     order: &identity
                 },
                 |_, _| None,
@@ -387,6 +437,37 @@ mod tests {
         );
     }
 
+    /// DKのmeatは指定したカーネルを使う。`bandwidth = 1`で、Parzenの重みはラグ1が`1/4`（ラグ2以降は
+    /// 使わない）、QSはすべてのラグ`j`に`k(j / bandwidth)`を掛ける。
+    #[test]
+    fn dk_meat_uses_the_given_kernel() {
+        let time = labels(&[0, 1, 2]);
+        let psi = column(&[1.0, 2.0, 3.0]);
+        let meat = |kernel| {
+            let (meat, _) = score_meat(
+                &psi,
+                ScoreCovariance::Dk {
+                    time: &time,
+                    kernel,
+                    bandwidth: 1.0,
+                },
+                |_, _| None,
+                || unreachable!(),
+            )
+            .unwrap();
+            *meat.get(0, 0)
+        };
+        // Γ₀ = 14、Γ₁ = 8、Γ₂ = 3。
+        assert!((meat(HacKernel::Parzen) - (14.0 + 0.25 * 16.0)).abs() < 1e-12);
+        assert!((meat(HacKernel::Bartlett) - (14.0 + 0.5 * 16.0)).abs() < 1e-12);
+        let qs = |x: f64| {
+            let z = 6.0 * std::f64::consts::PI * x / 5.0;
+            3.0 / (z * z) * (z.sin() / z - z.cos())
+        };
+        let expected = 14.0 + qs(1.0) * 16.0 + qs(2.0) * 6.0;
+        assert!((meat(HacKernel::QuadraticSpectral) - expected).abs() < 1e-12);
+    }
+
     /// DKのmeatは、時点ごとにスコアを足した系列のBartlett核の和。ラグ0は時点でクラスタリングしたmeatと同じ。
     #[test]
     fn dk_meat_is_the_bartlett_sum_of_the_scores_aggregated_by_time() {
@@ -419,8 +500,9 @@ mod tests {
             let (meat, groups) = score_meat(
                 &psi,
                 ScoreCovariance::Dk {
+                    kernel: HacKernel::Bartlett,
                     time: &time,
-                    bandwidth,
+                    bandwidth: bandwidth as f64,
                 },
                 |_, _| None,
                 || unreachable!(),
@@ -447,8 +529,9 @@ mod tests {
         let (dk0, _) = score_meat(
             &psi,
             ScoreCovariance::Dk {
+                kernel: HacKernel::Bartlett,
                 time: &time,
-                bandwidth: 0,
+                bandwidth: 0.0,
             },
             |_, _| None,
             || unreachable!(),
@@ -459,24 +542,34 @@ mod tests {
                 assert!((by_time.get(a, b) - dk0.get(a, b)).abs() < 1e-12);
             }
         }
-        // 時点が1つ・行数の不一致・`bandwidth >= 時点数`は`None`。
+        // 時点が1つ・行数の不一致・`bandwidth > 時点数 - 1`（負の値・NaNも）は`None`。
         let one_period = labels(&[0; 6]);
-        let dk = |time: &GroupCodes, bandwidth| {
+        let dk = |time: &GroupCodes, bandwidth: f64| {
             score_meat(
                 &psi,
-                ScoreCovariance::Dk { time, bandwidth },
+                ScoreCovariance::Dk {
+                    kernel: HacKernel::Bartlett,
+                    time,
+                    bandwidth,
+                },
                 |_, _| None,
                 || unreachable!(),
             )
         };
-        assert!(dk(&one_period, 0).is_none());
-        assert!(dk(&labels(&[0, 1, 2]), 0).is_none());
-        assert!(dk(&time, 3).is_none());
+        assert!(dk(&one_period, 0.0).is_none());
+        assert!(dk(&labels(&[0, 1, 2]), 0.0).is_none());
+        for bandwidth in [3.0, -1.0, f64::NAN] {
+            assert!(dk(&time, bandwidth).is_none(), "bandwidth={bandwidth}");
+        }
+        assert!(dk(&time, 2.0).is_some());
+        // 範囲内でも、Bartlettは非整数を受けない。
+        assert!(dk(&time, 1.5).is_none());
         // 小標本の係数は、時点数をクラスター数とみなしたクラスターと同じ。
         let c = covariance_multiplier(
             ScoreCovariance::Dk {
+                kernel: HacKernel::Bartlett,
                 time: &time,
-                bandwidth: 1,
+                bandwidth: 1.0,
             },
             100,
             10,

@@ -1,21 +1,26 @@
-"""全手法共通の、推定オプションの数値フィールドの型・値の検証のテスト。
+"""全手法共通の、推定オプションの数値・真偽値フィールドの型・値の検証のテスト。
 
 - 型の誤り（`bool`・文字列・`None`・整数に`float`）は`TypeError`
   （コンストラクタ引数と属性代入の両方）。`bool`は`int`のサブクラスだが、数値として渡す
   意図はないため拒否する。
+- 真偽値のフィールドは`bool`と`numpy.bool_`だけを受け付ける（`1`・`0`・文字列は`TypeError`）。
 - 値の誤り（範囲外・NaN・巨大な値）は`fit()`時の`ValidationError`。`i64`に収まらない
   巨大な整数は`OverflowError`ではなく、`i64`の端に丸められて範囲検査に到達する。
 """
 
 from __future__ import annotations
 
+import inspect
+
 import _error_expectations as msgs
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_close
 from _dtype_helpers import N, make_frame
 from _error_expectations import escaped
 from _errors import approx_param, raises_error
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     FEIV,
@@ -26,10 +31,18 @@ from econometricsmodels import (
     ErrorCode,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -52,9 +65,9 @@ def df() -> pl.DataFrame:
 # （`None`を許す）かどうかは`NULLABLE`で表す。
 FIELDS = [
     (OLSOptions, "confidence_level", "float"),
-    (OLSOptions, "hac_lags", "int"),
+    (OLSOptions, "hac_bandwidth", "float"),
     (WLSOptions, "confidence_level", "float"),
-    (WLSOptions, "hac_lags", "int"),
+    (WLSOptions, "hac_bandwidth", "float"),
     (LogitOptions, "confidence_level", "float"),
     (LogitOptions, "max_iter", "int"),
     (LogitOptions, "tol", "float"),
@@ -66,23 +79,41 @@ FIELDS = [
     (TobitOptions, "tol", "float"),
     (TobitOptions, "lower", "float"),
     (TobitOptions, "upper", "float"),
+    (HeckmanOptions, "confidence_level", "float"),
+    (HeckmanOptions, "max_iter", "int"),
+    (HeckmanOptions, "tol", "float"),
+    (MultinomialLogitOptions, "confidence_level", "float"),
+    (MultinomialLogitOptions, "max_iter", "int"),
+    (MultinomialLogitOptions, "tol", "float"),
+    (MultinomialLogitOptions, "base_category", "int"),
+    (OrderedLogitOptions, "confidence_level", "float"),
+    (OrderedLogitOptions, "max_iter", "int"),
+    (OrderedLogitOptions, "tol", "float"),
+    (OrderedProbitOptions, "confidence_level", "float"),
+    (OrderedProbitOptions, "max_iter", "int"),
+    (OrderedProbitOptions, "tol", "float"),
     (IVOptions, "confidence_level", "float"),
-    (IVOptions, "hac_lags", "int"),
+    (IVOptions, "hac_bandwidth", "float"),
     (IVOptions, "gmm_max_iter", "int"),
     (IVOptions, "gmm_tol", "float"),
     (FEOptions, "confidence_level", "float"),
-    (FEOptions, "dk_bandwidth", "int"),
+    (FEOptions, "dk_bandwidth", "float"),
+    (FEOptions, "tol", "float"),
+    (FEOptions, "max_iter", "int"),
     (FEIVOptions, "confidence_level", "float"),
-    (FEIVOptions, "dk_bandwidth", "int"),
+    (FEIVOptions, "dk_bandwidth", "float"),
     (FEIVOptions, "gmm_max_iter", "int"),
     (FEIVOptions, "gmm_tol", "float"),
     (REOptions, "confidence_level", "float"),
-    (REOptions, "dk_bandwidth", "int"),
+    (REOptions, "dk_bandwidth", "float"),
+    (REOptions, "tol", "float"),
+    (REOptions, "max_iter", "int"),
 ]
 
 # `None`を渡せる（既定が`None`、または`None`が「自動」を表す）フィールド。
 NULLABLE = {
-    "hac_lags",
+    "hac_bandwidth",
+    "base_category",
     "gmm_max_iter",
     "gmm_tol",
     "dk_bandwidth",
@@ -177,15 +208,15 @@ def test_valid_values_round_trip():
     options = OLSOptions(
         cov_type="hac",
         confidence_level=0.9,
-        hac_lags=3,
+        hac_bandwidth=3,
         include_intercept=True,
     )
-    assert options.hac_lags == 3
+    assert options.hac_bandwidth == 3
     assert options.confidence_level == 0.9
 
-    options.hac_lags = 5
+    options.hac_bandwidth = 5
     options.confidence_level = 1 - 0.05  # 実数の計算結果
-    assert options.hac_lags == 5
+    assert options.hac_bandwidth == 5
 
     # 整数を実数のフィールドに渡してよい（`tol=1`は`1.0`）。
     assert LogitOptions(tol=1).tol == 1.0
@@ -230,7 +261,7 @@ def test_setter_accepts_none_for_nullable_fields(cls, name):
     options = cls(
         **{
             name: 3
-            if "iter" in name or "lags" in name or "band" in name
+            if any(s in name for s in ("iter", "lags", "band", "category"))
             else 0.5
         }
     )
@@ -298,6 +329,21 @@ def _fit(options, df):
         return Probit(df, y="y01", x=["x1"], options=options).fit()
     if cls is TobitOptions:
         return Tobit(df, y="yc", x=["x1"], options=options).fit()
+    if cls is HeckmanOptions:
+        return Heckman(
+            df,
+            y="ys",
+            x=["x1"],
+            selected="s",
+            x_select=["x1", "z"],
+            options=options,
+        ).fit()
+    if cls is MultinomialLogitOptions:
+        return MultinomialLogit(df, y="yo", x=["x1"], options=options).fit()
+    if cls is OrderedLogitOptions:
+        return OrderedLogit(df, y="yo", x=["x1"], options=options).fit()
+    if cls is OrderedProbitOptions:
+        return OrderedProbit(df, y="yo", x=["x1"], options=options).fit()
     if cls is IVOptions:
         return IV(
             df,
@@ -330,6 +376,10 @@ ALL_OPTION_CLASSES = [
     LogitOptions,
     ProbitOptions,
     TobitOptions,
+    HeckmanOptions,
+    MultinomialLogitOptions,
+    OrderedLogitOptions,
+    OrderedProbitOptions,
     IVOptions,
     FEOptions,
     FEIVOptions,
@@ -353,17 +403,16 @@ def _with_value(cls, name, value, how, **kwargs):
 @pytest.mark.parametrize(
     "cls", [OLSOptions, WLSOptions, IVOptions], ids=["OLS", "WLS", "IV"]
 )
-def test_huge_hac_lags_is_validation_error_not_overflow(df, cls, huge, how):
-    """`hac_lags`が`i64`に収まらなくても`OverflowError`ではなく、範囲検査の
-    `ValidationError`（メッセージには丸めた`i64`の端の値が出る）。
-    """
+def test_huge_hac_bandwidth_is_validation_error(df, cls, huge, how):
     options = _with_value(
-        cls, "hac_lags", huge, how, cov_type="hac", hac_time="row"
+        cls, "hac_bandwidth", huge, how, cov_type="hac", hac_time="row"
     )
 
-    value = I64_MAX if huge > 0 else I64_MIN
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=value, n_obs=N, max=N - 1
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=float(huge),
+        n_obs=N,
+        max=N - 1,
     ):
         _fit(options, df)
 
@@ -381,7 +430,7 @@ def test_huge_dk_bandwidth_is_validation_error(df, cls, huge, how):
 
     with raises_error(
         ErrorCode.DK_BANDWIDTH_OUT_OF_RANGE,
-        value=I64_MAX if huge > 0 else I64_MIN,
+        value=float(huge),
         n_periods=6,
         max=5,
     ):
@@ -391,8 +440,24 @@ def test_huge_dk_bandwidth_is_validation_error(df, cls, huge, how):
 @pytest.mark.parametrize("how", SETTERS)
 @pytest.mark.parametrize(
     "cls",
-    [LogitOptions, ProbitOptions, TobitOptions],
-    ids=["Logit", "Probit", "Tobit"],
+    [
+        LogitOptions,
+        ProbitOptions,
+        TobitOptions,
+        HeckmanOptions,
+        MultinomialLogitOptions,
+        OrderedLogitOptions,
+        OrderedProbitOptions,
+    ],
+    ids=[
+        "Logit",
+        "Probit",
+        "Tobit",
+        "Heckman",
+        "MultinomialLogit",
+        "OrderedLogit",
+        "OrderedProbit",
+    ],
 )
 class TestMleOptionValues:
     def test_negative_huge_max_iter_is_validation_error(self, df, cls, how):
@@ -615,20 +680,29 @@ def test_numpy_bool_is_rejected_like_bool(cls, name, kind, value):
 def test_numpy_numbers_are_accepted():
     """NumPyの整数・実数のスカラーは通常の数値として受け付ける。"""
     options = OLSOptions(
-        cov_type="hac", hac_lags=np.int64(3), confidence_level=np.float64(0.9)
+        cov_type="hac",
+        hac_bandwidth=np.int64(3),
+        confidence_level=np.float64(0.9),
     )
 
-    assert options.hac_lags == 3
+    assert options.hac_bandwidth == 3
     assert options.confidence_level == 0.9
-    assert LogitOptions(tol=np.float32(1e-3)).tol == pytest.approx(1e-3)
+    # `np.float32(1e-3)`は単精度に丸めた値で受け取る（`float`との差は単精度の丸め誤差）。
+    assert_close(
+        LogitOptions(tol=np.float32(1e-3)).tol,
+        1e-3,
+        "tol",
+        rtol=TOLERANCES["option_types"]["rtol_float32"],
+        atol=0.0,
+    )
 
 
 @pytest.mark.parametrize("how", SETTERS)
 def test_numpy_uint64_beyond_i64_is_validation_error(df, how):
-    """`i64`を超える`numpy.uint64`も`OverflowError`ではなく`ValidationError`。"""
+    """`i64`を超える`numpy.uint64`も実数のバンド幅として受け、範囲外にする。"""
     options = _with_value(
         OLSOptions,
-        "hac_lags",
+        "hac_bandwidth",
         np.uint64(2**63 + 5),
         how,
         cov_type="hac",
@@ -636,7 +710,10 @@ def test_numpy_uint64_beyond_i64_is_validation_error(df, how):
     )
 
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=I64_MAX, n_obs=N, max=N - 1
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=float(2**63 + 5),
+        n_obs=N,
+        max=N - 1,
     ):
         _fit(options, df)
 
@@ -651,9 +728,11 @@ STRING_FIELDS = [
     (OLSOptions, "cov_type", "text", False),
     (OLSOptions, "cluster", "column", True),
     (OLSOptions, "hac_time", "column", True),
+    (OLSOptions, "hac_kernel", "text", True),
     (WLSOptions, "cov_type", "text", False),
     (WLSOptions, "cluster", "column", True),
     (WLSOptions, "hac_time", "column", True),
+    (WLSOptions, "hac_kernel", "text", True),
     (LogitOptions, "cov_type", "text", False),
     (LogitOptions, "cluster", "column", True),
     (LogitOptions, "solver", "text", False),
@@ -663,23 +742,40 @@ STRING_FIELDS = [
     (TobitOptions, "cov_type", "text", False),
     (TobitOptions, "cluster", "column", True),
     (TobitOptions, "solver", "text", False),
+    (HeckmanOptions, "estimator", "text", False),
+    (HeckmanOptions, "cov_type", "text", False),
+    (HeckmanOptions, "cluster", "column", True),
+    (HeckmanOptions, "solver", "text", False),
+    (MultinomialLogitOptions, "cov_type", "text", False),
+    (MultinomialLogitOptions, "cluster", "column", True),
+    (MultinomialLogitOptions, "solver", "text", False),
+    (OrderedLogitOptions, "cov_type", "text", False),
+    (OrderedLogitOptions, "cluster", "column", True),
+    (OrderedLogitOptions, "solver", "text", False),
+    (OrderedProbitOptions, "cov_type", "text", False),
+    (OrderedProbitOptions, "cluster", "column", True),
+    (OrderedProbitOptions, "solver", "text", False),
     (IVOptions, "estimator", "text", False),
     (IVOptions, "cov_type", "text", False),
     (IVOptions, "cluster", "column", True),
     (IVOptions, "hac_time", "column", True),
+    (IVOptions, "hac_kernel", "text", True),
     (IVOptions, "gmm_weight_type", "text", True),
     (IVOptions, "gmm_type", "text", True),
     (FEOptions, "cov_type", "text", False),
     (FEOptions, "cluster", "column", True),
     (FEOptions, "dk_time", "column", True),
+    (FEOptions, "dk_kernel", "text", True),
     (FEIVOptions, "estimator", "text", False),
     (FEIVOptions, "cov_type", "text", False),
     (FEIVOptions, "cluster", "column", True),
     (FEIVOptions, "dk_time", "column", True),
+    (FEIVOptions, "dk_kernel", "text", True),
     (FEIVOptions, "gmm_weight_type", "text", True),
     (FEIVOptions, "gmm_type", "text", True),
     (REOptions, "cov_type", "text", False),
     (REOptions, "dk_time", "column", True),
+    (REOptions, "dk_kernel", "text", True),
     (REOptions, "cluster", "column", True),
 ]
 STRING_IDS = [f"{c.__name__}.{n}" for c, n, _, _ in STRING_FIELDS]
@@ -752,3 +848,120 @@ def test_string_option_stores_the_value_in_its_own_field(
         for other, default in others.items():
             if other != name:
                 assert getattr(options, other) == default
+
+
+# ── 真偽値のフィールド ──────────────────────────────────────────────
+
+# (オプションクラス, フィールド名, `None`を許すか)
+BOOL_FIELDS = [
+    (OLSOptions, "include_intercept", False),
+    (WLSOptions, "include_intercept", False),
+    (IVOptions, "include_intercept", False),
+    (LogitOptions, "include_intercept", False),
+    (ProbitOptions, "include_intercept", False),
+    (TobitOptions, "include_intercept", False),
+    (HeckmanOptions, "include_intercept", False),
+    (HeckmanOptions, "raise_on_non_convergence", False),
+    (MultinomialLogitOptions, "include_intercept", False),
+    (MultinomialLogitOptions, "raise_on_non_convergence", False),
+    (IVOptions, "raise_on_non_convergence", True),
+    (IVOptions, "windmeijer", False),
+    (FEIVOptions, "raise_on_non_convergence", True),
+    (FEIVOptions, "windmeijer", False),
+    (LogitOptions, "raise_on_non_convergence", False),
+    (ProbitOptions, "raise_on_non_convergence", False),
+    (TobitOptions, "raise_on_non_convergence", False),
+    (OrderedLogitOptions, "raise_on_non_convergence", False),
+    (OrderedProbitOptions, "raise_on_non_convergence", False),
+]
+
+BOOL_FIELD_IDS = [f"{cls.__name__}.{name}" for cls, name, _ in BOOL_FIELDS]
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    ("value", "type_name"),
+    [
+        (1, "int"),
+        (0, "int"),
+        (1.0, "float"),
+        ("True", "str"),
+        (np.int64(1), "numpy.int64"),
+    ],
+    ids=["1", "0", "1.0", "str", "np.int64"],
+)
+@pytest.mark.parametrize(
+    ("cls", "name", "nullable"), BOOL_FIELDS, ids=BOOL_FIELD_IDS
+)
+def test_non_bool_value_is_rejected_for_bool_fields(
+    cls, name, nullable, value, type_name, how
+):
+    match = escaped(msgs.OPTION_NOT_BOOL, name=name, type_name=type_name)
+
+    with pytest.raises(TypeError, match=match):
+        _with_value(cls, name, value, how)
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    "value",
+    [True, False, np.True_, np.False_],
+    ids=["True", "False", "np.True_", "np.False_"],
+)
+@pytest.mark.parametrize(
+    ("cls", "name", "nullable"), BOOL_FIELDS, ids=BOOL_FIELD_IDS
+)
+def test_bool_value_is_stored_in_its_own_field(
+    cls, name, nullable, value, how
+):
+    """`bool`と`numpy.bool_`は受け付け、Pythonの`bool`として同じフィールドに入る。"""
+    others = [n for c, n, _ in BOOL_FIELDS if c is cls and n != name]
+    before = {n: getattr(cls(), n) for n in others}
+
+    options = _with_value(cls, name, value, how)
+
+    assert getattr(options, name) is bool(value)
+    assert {n: getattr(options, n) for n in others} == before
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    ("cls", "name", "nullable"), BOOL_FIELDS, ids=BOOL_FIELD_IDS
+)
+def test_none_for_bool_fields(cls, name, nullable, how):
+    """`None`は、`None`を許すフィールドだけが受け付ける。"""
+    if nullable:
+        if how == "setter":
+            # 代入が効いたことを見るため、`None`でない値から始める
+            options = cls(**{name: False})
+            setattr(options, name, None)
+        else:
+            options = cls(**{name: None})
+        assert getattr(options, name) is None
+    else:
+        match = escaped(msgs.OPTION_NOT_BOOL, name=name, type_name="NoneType")
+        with pytest.raises(TypeError, match=match):
+            _with_value(cls, name, None, how)
+
+
+# ── 全フィールドの網羅 ──────────────────────────────────────────────
+
+ALL_PARAMETERS = [
+    (cls, name)
+    for cls in ALL_OPTION_CLASSES
+    for name in inspect.signature(cls).parameters
+]
+
+
+@pytest.mark.parametrize("how", SETTERS)
+@pytest.mark.parametrize(
+    ("cls", "name"),
+    ALL_PARAMETERS,
+    ids=[f"{cls.__name__}.{name}" for cls, name in ALL_PARAMETERS],
+)
+def test_every_option_names_itself_in_type_errors(cls, name, how):
+    """どのオプションも、型の誤りのメッセージが引数名で始まる。PyO3の標準の抽出に
+    任せたオプションが増えると、ここで検出する。
+    """
+    with pytest.raises(TypeError, match=f"^{name} must be "):
+        _with_value(cls, name, object(), how)

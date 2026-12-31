@@ -115,7 +115,7 @@ def respell(label: str, spelling: str) -> str:
     return CASE_SPELLINGS[spelling](label)
 
 
-# `hac_lags_used`/`dk_bandwidth_used`の自動選択ラグ（`floor(4*(n/100)^(2/9))`）を
+# `hac_bandwidth_used`/`dk_bandwidth_used`の自動選択ラグ（`floor(4*(n/100)^(2/9))`）を
 # `benchmark.common.hac_auto_lag`と直接突き合わせる標本サイズ。式の値が切り替わる前後
 # （n=100は丁度4、n=8・20・500・1000は値が異なる）と、厳密値が整数（16）になる
 # 境界n=51200（浮動小数点では15.999…になり、RustとPythonで同じく15に床される）を含む。
@@ -181,6 +181,17 @@ def with_cluster_groups(
     )
 
 
+def _by_column(values: dict) -> dict[tuple[str, ...], float]:
+    """係数の辞書を、キーの末尾が列名のタプルにそろえる（多項ロジットはカテゴリと列名の入れ子）。"""
+    flat = {}
+    for key, value in values.items():
+        if isinstance(value, dict):
+            flat |= {(key, name): v for name, v in value.items()}
+        else:
+            flat[(key,)] = value
+    return flat
+
+
 def assert_unit_change_invariant(
     fit: Callable[[pl.DataFrame], Any],
     df: pl.DataFrame,
@@ -201,19 +212,31 @@ def assert_unit_change_invariant(
     rescaled = df.with_columns(
         (pl.col(name) / scale).alias(name) for name, scale in scales.items()
     )
+    # `_assertions`は`_helpers`をimportするため、循環を避けて関数内でimportする。
+    from _assertions import assert_close
+
     original, unit = fit(df), fit(rescaled)
     for stat in stats:
-        assert getattr(original, stat) == pytest.approx(
-            getattr(unit, stat), rel=rtol, abs=1e-300
-        ), stat
+        assert_close(
+            getattr(original, stat),
+            getattr(unit, stat),
+            stat,
+            rtol=rtol,
+            atol=0.0,
+        )
     for attribute in ("params", "std_errors"):
-        got, expected = getattr(original, attribute), getattr(unit, attribute)
+        got = _by_column(getattr(original, attribute))
+        expected = _by_column(getattr(unit, attribute))
         assert got.keys() == expected.keys(), attribute
-        for name, value in got.items():
-            factor = scales.get(name, 1.0)
-            assert value * factor == pytest.approx(
-                expected[name], rel=rtol, abs=0.0
-            ), (attribute, name)
+        for key, value in got.items():
+            factor = scales.get(key[-1], 1.0)
+            assert_close(
+                value * factor,
+                expected[key],
+                f"{attribute}/{'/'.join(key)}",
+                rtol=rtol,
+                atol=0.0,
+            )
 
 
 def wooldridge_loader() -> Callable[[str], pl.DataFrame]:

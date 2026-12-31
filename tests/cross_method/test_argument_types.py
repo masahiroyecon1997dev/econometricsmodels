@@ -21,10 +21,18 @@ from econometricsmodels import (
     WLS,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -69,6 +77,28 @@ def _build_probit(df, y="y01", x=_UNSET):
 
 def _build_tobit(df, y="y", x=_UNSET):
     return Tobit(df, y=y, x=_or(x, ["x1"]))
+
+
+def _build_heckman(df, y="ys", x=_UNSET, selected="s", x_select=_UNSET):
+    return Heckman(
+        df,
+        y=y,
+        x=_or(x, ["x1"]),
+        selected=selected,
+        x_select=_or(x_select, ["x1", "z"]),
+    )
+
+
+def _build_multinomial_logit(df, y="yo", x=_UNSET):
+    return MultinomialLogit(df, y=y, x=_or(x, ["x1"]))
+
+
+def _build_ordered_logit(df, y="yo", x=_UNSET):
+    return OrderedLogit(df, y=y, x=_or(x, ["x1"]))
+
+
+def _build_ordered_probit(df, y="yo", x=_UNSET):
+    return OrderedProbit(df, y=y, x=_or(x, ["x1"]))
 
 
 def _build_fe(df, y="y", x=_UNSET, effects=_UNSET):
@@ -133,6 +163,10 @@ X_METHODS = {
     "Logit": (_build_logit, "x"),
     "Probit": (_build_probit, "x"),
     "Tobit": (_build_tobit, "x"),
+    "Heckman": (_build_heckman, "x"),
+    "MultinomialLogit": (_build_multinomial_logit, "x"),
+    "OrderedLogit": (_build_ordered_logit, "x"),
+    "OrderedProbit": (_build_ordered_probit, "x"),
     "FE": (_build_fe, "x"),
     "RE": (_build_re, "x"),
     "IV": (_build_iv, "x_exog"),
@@ -343,6 +377,39 @@ def test_iv_column_list_elements_must_be_str(
     )
 
 
+@pytest.mark.parametrize(
+    ("value", "got"), BAD_NAMES, ids=[x[1] for x in BAD_NAMES]
+)
+def test_selected_must_be_a_str(df, value, got):
+    _assert_type_error_at_fit(
+        lambda: _build_heckman(df, selected=value),
+        _msg_name("selected", got),
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "got"),
+    [("z", "str"), (("z",), "tuple"), (None, "NoneType"), ({"z"}, "set")],
+    ids=["str", "tuple", "none", "set"],
+)
+def test_x_select_must_be_a_list(df, value, got):
+    _assert_type_error_at_fit(
+        lambda: _build_heckman(df, x_select=value), _msg_list("x_select", got)
+    )
+
+
+def test_x_select_elements_must_be_str(df):
+    _assert_type_error_at_fit(
+        lambda: _build_heckman(df, x_select=["z", 2.5]),
+        escaped(
+            msgs.COLUMN_LIST_ELEMENT_NOT_STR,
+            name="x_select",
+            index=1,
+            type_name="float",
+        ),
+    )
+
+
 def test_list_arguments_still_work(df):
     """正しい`list`・`str`の引数は推定できる（回帰確認）。"""
     assert _build_ols(df, x=["x1", "x2"]).fit().n_obs == N
@@ -379,6 +446,22 @@ OPTIONS_METHODS = {
         ProbitOptions,
     ),
     "Tobit": (lambda d, o: Tobit(d, "y", ["x1"], options=o), TobitOptions),
+    "Heckman": (
+        lambda d, o: Heckman(d, "ys", ["x1"], "s", ["x1", "z"], options=o),
+        HeckmanOptions,
+    ),
+    "MultinomialLogit": (
+        lambda d, o: MultinomialLogit(d, "yo", ["x1"], options=o),
+        MultinomialLogitOptions,
+    ),
+    "OrderedLogit": (
+        lambda d, o: OrderedLogit(d, "yo", ["x1"], options=o),
+        OrderedLogitOptions,
+    ),
+    "OrderedProbit": (
+        lambda d, o: OrderedProbit(d, "yo", ["x1"], options=o),
+        OrderedProbitOptions,
+    ),
     "IV": (
         lambda d, o: IV(d, "y", ["x2"], ["x1"], ["z"], options=o),
         IVOptions,

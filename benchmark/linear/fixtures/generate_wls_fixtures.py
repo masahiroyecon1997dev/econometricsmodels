@@ -10,11 +10,14 @@
 いずれも正の値）をそのまま使う。詳細は`docs/spec/wls-spec.md`参照。
 
 このスクリプト自体は`benchmark/`側に置く。生成される`wls.json`は
-`tests/fixtures/benchmarks/`に置く（`.claude/rules/testing-policy.md`
+`tests/fixtures/benchmarks/`に置く（`.claude/rules/benchmark-fixtures.md`
 「ベンチマーク値のフィクスチャ化」参照）。合成データの入力は`tests/
 fixtures/benchmarks/data/`に固定済みのCSVを読む（`benchmark/linear/freeze.py`
 参照）。401ksubs（Wooldridge）は`load_wooldridge.py`経由で都度ロードする
 （データの再配布ライセンスが未確認のためCSVとして固定しない）。
+
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`wls_cov.json`に書き出す。
+主リファレンスはstatsmodelsの`cov_params()`（`wls.fit(cov_type=...)`の行列）。
 
 使用例（リポジトリルートから）:
     python -m benchmark.linear.fixtures.generate_wls_fixtures
@@ -31,11 +34,12 @@ from benchmark.common import (
     BENCHMARKS_DIR,
     DATA_DIR,
     balanced_cluster_groups,
+    build_formula,
     group_by_dataset_source,
     imbalanced_cluster_groups,
     run_fixture_cli,
+    two_group_labels,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.linear.constants import (
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
@@ -44,6 +48,7 @@ from benchmark.linear.constants import (
     HAC_LAGS_EXPLICIT,
     NON_HAC_COV_TYPES,
     NUMERIC_SCENARIOS,
+    WLS_REGRESSOR_WEIGHT_DATASET,
 )
 from benchmark.linear.datasets import add_age_bin
 from benchmark.linear.references.statsmodels_ref import (
@@ -83,7 +88,7 @@ def build_fixtures() -> dict:
             # ならない）。
             n_g2 = pl.read_csv(DATA_DIR / "synthetic_baseline_k1.csv").height
             fixtures[scenario]["cluster_g2"] = _run_cluster_case(
-                groups=[str(i % 2) for i in range(n_g2)],
+                groups=two_group_labels(n_g2),
                 note="クラスタ数境界（G=2ちょうど）の成功パス確認用。"
                 "説明変数1個（q=1）に絞っている（OLSの同種ケース"
                 "相当。3個だとロバストWald検定の共分散行列が特異になり"
@@ -164,6 +169,26 @@ def build_fixtures() -> dict:
                 "OLS側の横展開）。",
             )
 
+    # 説明変数に依存し範囲の広い重み（`exp(0.5*x1 - 0.5*x2)`、wideデータ。
+    # `REGRESSOR_WEIGHT_COEFS`参照）。全cov_type＋クラスターで確認する。
+    # `NUMERIC_SCENARIOS`には入れず、ここだけで持つ。
+    regressor_weight = WLS_REGRESSOR_WEIGHT_DATASET
+    fixtures[regressor_weight] = {
+        cov_type: run(
+            dataset_source="synthetic",
+            dataset=regressor_weight,
+            formula=None,
+            cov_type=cov_type,
+            weight_col="weight",
+        )
+        for cov_type in COV_TYPES
+    }
+    fixtures[regressor_weight]["cluster"] = _run_cluster_case(
+        scenario=regressor_weight,
+        note="説明変数に依存し範囲の広い重み×クラスターロバストSEの確認用。"
+        "均等な疑似グループ（行番号%10、G=10 > 傾き8個）。",
+    )
+
     fixtures["401ksubs"] = {
         cov_type: _run_401ksubs_case(cov_type)
         for cov_type in NON_HAC_COV_TYPES
@@ -210,6 +235,10 @@ def build_fixtures() -> dict:
             "COV_TYPES全種＋clusterと組み合わせて確認する（OLS側と同じ）。"
             "baseline.hac_lagsは自動選択とは別に明示したHACラグ"
             f"（{HAC_LAGS_EXPLICIT}、キーは文字列。0はHC0相当）。"
+            "baseline_wide_regressor_weightは、wideデータ（n=100・x1..x8）の重みを"
+            "exp(0.5*x1 - 0.5*x2)（最大/最小が約35で、x1・x2と符号つきで相関）に"
+            "置き換えたシナリオ。NUMERIC_SCENARIOSには入れず、COV_TYPES全種＋"
+            "clusterで確認する。"
             "baseline.confidence_levelはconfidence_level="
             f"{CONFIDENCE_LEVEL_NON_DEFAULT}（既定0.95以外）をCOV_TYPES全種＋"
             "clusterと組み合わせて確認する（幅の広さの単調性だけでなく、"
@@ -256,7 +285,7 @@ def _run_cluster_case(
     )
 
     x_cols = [c for c in df.columns if c not in ("y", "weight")]
-    formula = "y ~ " + " + ".join(x_cols)
+    formula = build_formula("y", x_cols)
     fit_formula = formula if include_intercept else f"{formula} - 1"
 
     # use_t=Trueが無いと既定で正規分布を使ってしまい、本プロジェクトのt分布
@@ -345,7 +374,11 @@ def _run_401ksubs_case(cov_type: str, cluster: str | None = None) -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "wls.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "wls_cov.json",
+        cov_purpose=(
+            "statsmodels主リファレンスによる、係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャwls.jsonと同じケース。"
+        ),
     )

@@ -43,6 +43,22 @@ fn cluster_cov_type(n_groups: usize) -> CovType {
     }
 }
 
+/// `n_clusters()`は`cov_type=Cluster`のとき`Some(G)`（`df_inference() + 1`と一致）、それ以外は`None`。
+#[test]
+fn n_clusters_is_the_cluster_count_only_for_cluster_cov_type() {
+    for g in [4_usize, 6_usize] {
+        let estimator =
+            OlsEstimator::fit(cluster_boundary_input(), cluster_cov_type(g), 0.95).unwrap();
+        assert_eq!(estimator.n_clusters(), Some(g), "g={g}");
+        assert_eq!(estimator.df_inference(), g - 1, "g={g}");
+    }
+    for cov_type in [CovType::Classical, CovType::Hc1, CovType::Hc3] {
+        let label = format!("{cov_type:?}");
+        let estimator = OlsEstimator::fit(cluster_boundary_input(), cov_type, 0.95).unwrap();
+        assert_eq!(estimator.n_clusters(), None, "{label}");
+    }
+}
+
 /// 同じデータセット（x=[1..5], y=[2,4,5,4,5]）を2クラスター（groups=["a","a","b","b","b"]）
 /// でのクラスターロバスト標準誤差。期待値はstatsmodels 0.14.6で独立に計算・検算済み
 /// （`sm.OLS(Y, X).fit(cov_type="cluster", cov_kwds={"groups": groups}, use_t=True)`。

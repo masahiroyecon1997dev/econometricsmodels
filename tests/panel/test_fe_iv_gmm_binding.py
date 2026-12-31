@@ -23,9 +23,10 @@ import numpy as np
 import polars as pl
 import pytest
 from _assertions import assert_close, assert_option_case_insensitive
+from _errors import raises_error
 from _helpers import CASE_SPELLINGS
 from _tolerances import TOLERANCES
-from econometricsmodels import _lib
+from econometricsmodels import ErrorCode, _lib
 from scipy import stats
 
 _TOL = TOLERANCES["fe_iv_gmm_binding"]
@@ -183,10 +184,10 @@ class Within:
         return beta, self.y - self.x @ beta, s_used
 
     def hansen_j(
-        self, e: np.ndarray, s_used: np.ndarray, *, homoskedastic: bool
+        self, e: np.ndarray, s_used: np.ndarray, *, rescaled: bool
     ) -> float:
-        """`Classical`・`one_step`だけ`S`を`n/(n − neffects)`倍する（`σ̂²`の分母を`n − neffects`にする）。"""
-        scale = self.n / (self.n - self.neffects) if homoskedastic else 1.0
+        """`cluster`重み以外は、`S`を`n/(n − neffects)`倍する（吸収した効果の分の補正）。"""
+        scale = self.n / (self.n - self.neffects) if rescaled else 1.0
         ze = self.z.T @ e
         return float(ze @ np.linalg.solve(scale * s_used, ze))
 
@@ -252,13 +253,13 @@ def oracle(
 def test_result_follows_the_roles_and_the_defaults(
     effects: list[str], n_groups: dict[str, int]
 ) -> None:
-    """係数の並びは`x_exog`・`x_endog`の順。既定は2段階GMM・個体のクラスター重み・クラスターSE。"""
+    """係数の並びは`x_exog`・`x_endog`の順。既定は2段階GMM・`classical`重み・`classical`のSE。"""
     result = fit(make_data(), effects=effects)
     assert result.param_names == ["x1", "a"]
     assert result.n_groups == n_groups
     assert result.gmm_type == "two_step"
-    assert result.gmm_weight_type == "cluster"
-    assert result.cov_type == "cluster"
+    assert result.gmm_weight_type == "classical"
+    assert result.cov_type == "classical"
     assert result.n_iter == 2
     assert result.converged is True
     # 推論は正規分布・χ²。
@@ -282,7 +283,9 @@ def test_one_step_has_no_weight_matrix() -> None:
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize("gmm_type", ["one_step", "two_step", "iterated"])
+@pytest.mark.parametrize(
+    "gmm_type", ["one_step", "two_step", "iterated", "cue"]
+)
 def test_gmm_type_is_case_insensitive(gmm_type: str, spelling: str) -> None:
     assert_option_case_insensitive(
         lambda label: fit(make_data(), gmm_type=label),
@@ -298,7 +301,11 @@ def test_gmm_weight_type_is_case_insensitive(
     weight: str, spelling: str
 ) -> None:
     assert_option_case_insensitive(
-        lambda label: fit(make_data(), gmm_weight_type=label),
+        lambda label: fit(
+            make_data(),
+            gmm_weight_type=label,
+            cluster="entity" if weight == "cluster" else None,
+        ),
         "gmm_weight_type",
         weight,
         spelling,
@@ -336,6 +343,8 @@ def test_estimates_match_the_within_gmm(
     options: dict[str, object] = {"gmm_type": gmm_type, "cov_type": cov_type}
     if weight is not None:
         options["gmm_weight_type"] = weight
+    if weight == "cluster":
+        options["cluster"] = "entity"
     result = fit(data, effects=effects, **options)
 
     within = oracle(data, effects)
@@ -374,9 +383,8 @@ def test_estimates_match_the_within_gmm(
         f"{label} r2",
     )
 
-    # Hansen J（過剰識別: 操作変数2個・内生変数1個）。`Classical`・`one_step`だけ`σ̂²`の分母が`n − neffects`。
-    homoskedastic = gmm_type == "one_step" or weight == "classical"
-    j = within.hansen_j(e, s_used, homoskedastic=homoskedastic)
+    # Hansen J（過剰識別: 操作変数2個・内生変数1個）。`cluster`重み以外は`S`を`n/(n − neffects)`倍する。
+    j = within.hansen_j(e, s_used, rescaled=weight != "cluster")
     close(result.overid_statistic, j, f"{label} J")
     close(result.overid_p_value, float(stats.chi2.sf(j, 1)), f"{label} J p")
     assert result.overid_df == 1
@@ -403,6 +411,7 @@ def test_iterated_gmm_matches_the_repeated_estimation(weight: str) -> None:
         data,
         gmm_type="iterated",
         gmm_weight_type=weight,
+        cluster="entity" if weight == "cluster" else None,
         gmm_max_iter=30,
         gmm_tol=1e-9,
         raise_on_non_convergence=False,
@@ -418,6 +427,28 @@ def test_iterated_gmm_matches_the_repeated_estimation(weight: str) -> None:
     )
     for j, value in enumerate(beta):
         close(result.params[j], float(value), f"{weight} params[{j}]")
+
+
+def test_cue_reports_non_convergence_without_raising_on_request() -> None:
+    """`n_iter`は最適化の反復数で、丁度識別は最適化せず2。"""
+    result = fit(
+        make_data(),
+        gmm_type="cue",
+        gmm_weight_type="robust",
+        gmm_max_iter=3,
+        gmm_tol=1e-300,
+        raise_on_non_convergence=False,
+    )
+    assert result.gmm_type == "cue"
+    assert result.converged is False
+    assert result.n_iter <= 3
+    just_identified = fit(
+        make_data(),
+        instruments=["z1"],
+        gmm_type="cue",
+        gmm_weight_type="robust",
+    )
+    assert (just_identified.n_iter, just_identified.converged) == (2, True)
 
 
 def test_iterated_gmm_reports_non_convergence_without_raising_on_request() -> (
@@ -469,15 +500,17 @@ def test_the_classical_weight_reduces_to_fe_2sls(
     close(result.overid_statistic, two_sls.overid_statistic, "J = Sargan")
 
 
-# ── クラスター列の既定と共用 ───────────────────────────────────────
+# ── 重みの既定とクラスター列の共用 ────────────────────────────────────
 
 
-def test_the_default_weight_clusters_on_the_first_effect() -> None:
+def test_the_default_weight_is_the_classical_weight() -> None:
     data = make_data()
     default = fit(data)
-    explicit = fit(data, gmm_weight_type="cluster", cluster="entity")
+    explicit = fit(data, gmm_weight_type="classical")
     assert default.params == explicit.params
     assert default.cov_params == explicit.cov_params
+    clustered = fit(data, gmm_weight_type="cluster", cluster="entity")
+    assert default.params != clustered.params
 
 
 def test_the_cluster_column_is_shared_by_the_weight_and_the_standard_errors() -> (
@@ -485,12 +518,13 @@ def test_the_cluster_column_is_shared_by_the_weight_and_the_standard_errors() ->
 ):
     """`cluster`は重みとSEの両方に効く。個体でない列を指定すると、係数もSEも変わる。"""
     data = make_data().with_columns(pair=pl.col("entity") // 2)
-    default = fit(data)
-    paired = fit(data, cluster="pair")
-    assert paired.params != default.params
-    assert paired.std_errors != default.std_errors
-    # SEだけがクラスターのとき（重みは個体のまま）に比べても違う。
-    se_only = fit(data, gmm_weight_type="classical", cluster="pair")
+    both = {"cov_type": "cluster", "gmm_weight_type": "cluster"}
+    by_entity = fit(data, cluster="entity", **both)
+    paired = fit(data, cluster="pair", **both)
+    assert paired.params != by_entity.params
+    assert paired.std_errors != by_entity.std_errors
+    # SEだけがクラスターのとき（重みは`classical`）に比べても違う。
+    se_only = fit(data, cov_type="cluster", cluster="pair")
     assert se_only.params != paired.params
 
 
@@ -498,8 +532,9 @@ def test_the_cluster_column_is_used_by_the_standard_errors_of_a_one_step_fit() -
     None
 ):
     data = make_data().with_columns(pair=pl.col("entity") // 2)
-    by_entity = fit(data, gmm_type="one_step")
-    by_pair = fit(data, gmm_type="one_step", cluster="pair")
+    options = {"gmm_type": "one_step", "cov_type": "cluster"}
+    by_entity = fit(data, cluster="entity", **options)
+    by_pair = fit(data, cluster="pair", **options)
     assert by_entity.params == by_pair.params
     assert by_entity.std_errors != by_pair.std_errors
 
@@ -581,7 +616,7 @@ def manual_c(
     beta0 = within.estimate(z_full, z_full.T @ z_full)
     e0 = within.y - within.x @ beta0
     s_e = within.s_matrix(z_full, e0, weight, group)
-    if weight == "classical":
+    if weight != "cluster":
         s_e = s_e * within.n / (within.n - within.neffects)
     beta_e = within.estimate(z_full, s_e)
     e_e = within.y - within.x @ beta_e
@@ -600,10 +635,21 @@ _C_CASES = [
     # (fit時のオプション, c_statの重み, 検定する内生変数, 検定する操作変数)
     ({"gmm_weight_type": "classical"}, "classical", ["a"], []),
     ({"gmm_weight_type": "robust"}, "robust", [], ["z3"]),
-    ({"gmm_weight_type": "cluster"}, "cluster", ["a"], ["z2"]),
-    ({}, "cluster", [], ["z3"]),
+    (
+        {"gmm_weight_type": "cluster", "cluster": "entity"},
+        "cluster",
+        ["a"],
+        ["z2"],
+    ),
+    ({}, "classical", [], ["z3"]),
     # 重み行列を持たない1段階GMMは`Classical`。
     ({"gmm_type": "one_step"}, "classical", ["a"], ["z3"]),
+    (
+        {"gmm_type": "one_step", "cov_type": "cluster", "cluster": "entity"},
+        "classical",
+        ["a"],
+        ["z3"],
+    ),
 ]
 
 
@@ -651,6 +697,11 @@ def test_c_stat_follows_the_cluster_column_the_dk_time_and_the_unbalanced_panel(
     instruments = ["z1", "z2", "z3"]
 
     def c_of(**options: object):
+        options = {
+            "gmm_weight_type": "cluster",
+            "cluster": "entity",
+            **options,
+        }
         result = fit(data, effects=effects, instruments=instruments, **options)
         return result.c_stat(instruments=["z3"])
 
@@ -682,13 +733,58 @@ def test_c_stat_follows_the_cluster_column_the_dk_time_and_the_unbalanced_panel(
     assert iterated.statistic == c_of().statistic
 
 
+def test_c_stat_of_a_cue_fit_tests_endogenous_variables_and_instruments() -> (
+    None
+):
+    """CUE版のC統計量は、内生変数の検定・除外操作変数の検定とも非負で有限。"""
+    for weight in ("classical", "robust", "cluster"):
+        result = fit(
+            make_data(),
+            x_endog=["a", "b"],
+            instruments=["z1", "z2", "z3"],
+            gmm_type="cue",
+            gmm_weight_type=weight,
+            cluster="entity" if weight == "cluster" else None,
+        )
+        for target in ({"variables": ["a"]}, {"instruments": ["z3"]}):
+            c = result.c_stat(**target)
+            assert np.isfinite(c.statistic) and c.statistic >= 0.0, (
+                weight,
+                target,
+            )
+
+
+def test_c_stat_of_a_cue_fit_uses_the_iteration_settings_of_the_fit() -> None:
+    """CUE版は`fit()`と同じ`gmm_max_iter`・`gmm_tol`で`J_e`・`J_c`を最小化する（2段階の`c_stat`と
+    違い、この設定に依る）。収束しない設定では`C_STATISTIC_UNDEFINED`。"""
+    kwargs: dict = {
+        "instruments": ["z1", "z2", "z3"],
+        "gmm_type": "cue",
+        "gmm_weight_type": "robust",
+    }
+    converging = fit(make_data(), **kwargs)
+    assert converging.c_stat(instruments=["z3"]).statistic >= 0.0
+    strict = fit(
+        make_data(),
+        gmm_max_iter=3,
+        gmm_tol=1e-300,
+        raise_on_non_convergence=False,
+        **kwargs,
+    )
+    with raises_error(ErrorCode.C_STATISTIC_UNDEFINED):
+        strict.c_stat(instruments=["z3"])
+
+
 def test_c_stat_with_the_tested_instruments_only_has_the_hansen_j_of_the_fit() -> (
     None
 ):
     """除外操作変数だけを検定するとき、`J_e`は同じ重みの`fit`のHansen Jと一致する。"""
     for weight in ("classical", "robust", "cluster"):
         result = fit(
-            make_data(), instruments=["z1", "z2", "z3"], gmm_weight_type=weight
+            make_data(),
+            instruments=["z1", "z2", "z3"],
+            gmm_weight_type=weight,
+            cluster="entity" if weight == "cluster" else None,
         )
         c = result.c_stat(instruments=["z3"])
         close(c.j_with_tested, result.overid_statistic, weight)
@@ -720,6 +816,37 @@ def test_c_stat_uses_the_options_the_fit_was_given() -> None:
 
 
 # ── オプション・pickle・コピー ─────────────────────────────────────
+
+
+def test_cue_options_and_results_survive_pickle_and_copy() -> None:
+    options = _lib.FEIVOptions(
+        estimator="gmm",
+        gmm_type="cue",
+        gmm_weight_type="robust",
+        gmm_max_iter=50,
+        gmm_tol=1e-7,
+    )
+    assert 'gmm_type="cue"' in repr(options)
+    for clone in (pickle.loads(pickle.dumps(options)), copy.deepcopy(options)):
+        assert repr(clone) == repr(options)
+    result = _lib.fit_fe_iv(
+        make_data(),
+        "y",
+        ["x1"],
+        ["a"],
+        ["z1", "z2", "z3"],
+        ["entity"],
+        options,
+    )
+    restored = pickle.loads(pickle.dumps(result))
+    assert restored.gmm_type == "cue"
+    assert restored.n_iter == result.n_iter
+    # 復元後の`c_stat`も、保持したオプション（`gmm_max_iter`・`gmm_tol`）でCUE版を計算する。
+    close(
+        restored.c_stat(instruments=["z3"]).statistic,
+        result.c_stat(instruments=["z3"]).statistic,
+        "c_stat after pickle",
+    )
 
 
 def test_options_repr_setters_and_copies() -> None:

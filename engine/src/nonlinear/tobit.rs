@@ -120,7 +120,8 @@
 //! - `problem.rs`: `TobitProblem`（`CostFunction`/`Gradient`/`Hessian`）と観測ごとの尤度の寄与
 //! - `scaling.rs`: `TobitScaling`（標準化と逆変換）
 //! - `statistics.rs`: OLS初期値・対数尤度・非打ち切り観測の検査
-//! - `mills.rs`: 正規分布の裾の安定な計算（逆ミルズ比・切断正規の密度比）
+//! - `mills.rs`: 切断正規の裾の安定な計算（密度比。逆ミルズ比は`common`の`mills.rs`）と、打ち切り境界からの
+//!   部品（`E[y|x]`・`P(uncensored|x)`・限界効果の境界項）
 //! - `target.rs`: `MarginalEffectsTarget`・`predicted_value`・`w`/`s`
 //! - `marginal_effects.rs`: 限界効果（`overall`・`mean`・`median`）の計算
 //! - `censoring_check.rs`: `CensoringFitCheck`
@@ -131,6 +132,7 @@
 use faer::Mat;
 
 use crate::nonlinear::common::{MarginalEffects, MarginalEffectsAt, MleError, MleFitOptions};
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference;
 
 mod censoring_check;
@@ -184,13 +186,15 @@ pub struct TobitEstimator {
     df_model: usize,
     /// 残差自由度 `n-(k+1)`（`σ`を含む総パラメータ数を差し引く。AER::tobit/survregの
     /// `df.residual`と同じ規約、`docs/spec/tobit-spec.md`2章参照）
-    df_resid: usize,
+    df_resid: i64,
     /// Wald検定統計量（`shared::wald::wald_chi2_test`のdocコメント参照）。`df_model==0`のときNaN
     wald_statistic: f64,
     /// Wald検定のp値（自由度`df_model`のカイ二乗分布、上側確率）。`df_model==0`のときNaN
     wald_p_value: f64,
     /// 収束したかどうか
     converged: bool,
+    /// `cov_type`が`Cluster`のときのクラスター数`G`。
+    n_clusters: Option<usize>,
     /// 実際の反復回数
     n_iter: usize,
 }
@@ -219,9 +223,9 @@ impl TobitEstimator {
     /// `Opg`/`Hc0`/`Hc1`/`Cluster`は収束点での観測ごとのスコア（`TobitProblem::scores`）が必要なため、標準化空間の設計行列を
     /// 保持したまま`TobitProblem`をクローンしておき（`Classical`のときは不要な複製を
     /// 避けるため条件付きで行う、`LogitEstimator::fit`と同じ理由）、`run_solver`が返す
-    /// 収束点のパラメータで評価する。観測数の十分性検証（`validate_sufficient_
-    /// observations`）には`x`の列数`k`ではなく総最適化パラメータ数`k+1`を使う
-    /// （`validate_sufficient_observations`のdocコメント参照）。
+    /// 収束点のパラメータで評価する。観測数の検証は、`n<=k`を`validate_sufficient_observations`、
+    /// 小標本補正が要る`cov_type`の`n<=k+1`を`validate_observations_for_cov_type`で行う
+    /// （どちらのdocコメントも参照）。
     /// Logit/Probitの`validate_has_regressors`（`k==0`検証）はTobitでは呼ばない
     /// （`logσ`が常に存在するため対応するケースが生じない、同関数のdocコメント参照）。
     /// 推定オプションの検証は3手法共通の`validate_mle_options`を使い、Logit/Probit用の
@@ -250,7 +254,8 @@ impl TobitEstimator {
     /// - `tol`が0以下: `MleError::InvalidTol`
     /// - 打ち切り境界が両方`None`・非有限・順序が逆、または`y`が境界の範囲外（`TobitInput::validate_censoring_bounds`）:
     ///   `MleError::CensoringBoundsMissing`・`CensoringBoundNotFinite`・`CensoringBoundsNotOrdered`・`YOutOfCensoringBounds`
-    /// - 観測数`n`が総パラメータ数`k+1`以下: `CommonError::InsufficientObservations`
+    /// - 観測数`n`が`k`以下、または`cov_type`が`Hc1`・`Opg`・`Cluster`で総パラメータ数`k+1`以下: `CommonError::InsufficientObservations`
+    ///   （`n<=k`は`σ→0`で尤度が非有界。`n==k+1`は小標本補正かOPGの逆行列が定義できない場合だけ弾く）
     /// - 非打ち切り観測（`y`が`lower`/`upper`いずれの境界にも一致しない観測）が1件も無い:
     ///   `MleError::NoUncensoredObservations`（`validate_has_uncensored_observations`参照）
     /// - 切片があり`y`が（丸め誤差の範囲で）全行で同じ値（上の非打ち切り観測の検証の後）: `CommonError::OutcomeConstant`
@@ -263,6 +268,11 @@ impl TobitEstimator {
     ///   `NearSingularMatrix`（`ComputationError`）に任せず`fit()`冒頭のバリデーションで弾く）
     /// - OLS初期値計算時に`x`が特異（完全な多重共線性等）: `MleError::SingularDesignMatrix`
     ///   （`DesignCoordinates::new`参照）
+    /// - 打ち切りの有無が説明変数で（準）完全に分離している: `MleError::CensoringSeparationDetected`、
+    ///   `σ→0`で尤度が非有界: `MleError::LikelihoodUnbounded`、これらの判定が数値的に完了しない:
+    ///   `MleError::SeparationCheckFailed`。`raise_on_non_convergence=false`ならエラーにせず
+    ///   `converged=false`で続行し、共分散が計算できないときに返す（検出していれば分離・非有界、
+    ///   判定が完了していなければ`SeparationCheckFailed`）
     /// - `raise_on_non_convergence=true`かつ`max_iter`回で未収束: `MleError::NonConvergence`
     /// - 収束点（または`raise_on_non_convergence=false`時の打ち切り点）のHessianが特異:
     ///   `MleError::SingularHessian`
@@ -351,7 +361,7 @@ impl TobitEstimator {
     }
 
     /// 残差自由度
-    pub fn df_resid(&self) -> usize {
+    pub fn df_resid(&self) -> i64 {
         self.df_resid
     }
 
@@ -368,6 +378,17 @@ impl TobitEstimator {
     /// Wald検定の自由度（χ²、`df_model`）。`df_model==0`でNaNのときは`None`。
     pub fn wald_df(&self) -> Option<usize> {
         (self.df_model() > 0).then_some(self.df_model())
+    }
+
+    /// クラスター数`G`。`cov_type`が`Cluster`でなければ`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
+    }
+
+    /// クラスターロバストの`cov_params`のランクの上限がパラメータ数を下回るときの上限。
+    /// 未収束ではスコアの総和が0にならない。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.n_clusters?, self.cov_params().nrows(), self.converged)
     }
 
     /// 収束したかどうか

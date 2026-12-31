@@ -1,13 +1,16 @@
 //! `TobitResult`（Tobitの推定結果）と、その`#[pymethods]`（`predict`・`augment`・`marginal_effects`・`censoring_fit_check`）。
 
 use crate::nonlinear::common::{
-    MarginalEffectsResult, mle_error_to_pyerr, parse_marginal_effects_at, predict_out_of_sample,
+    MARGINAL_EFFECTS_COV_LEVEL, MarginalEffectsResult, mle_error_to_pyerr,
+    parse_marginal_effects_at, predict_out_of_sample,
 };
 use crate::shared::augment::append_predicted_column;
 use crate::shared::column_extraction::x_column_names;
 use crate::shared::errors::guard;
+use crate::shared::mat_conversion::mat_to_rows;
 use crate::shared::option_values::parse_choice;
 use engine::nonlinear::tobit::{MarginalEffectsTarget, TobitFitted, TobitInput};
+use engine::shared::cov_rank::CovRankBound;
 use pyo3::prelude::*;
 
 use super::censoring_fit::{CensoringFitCheckResult, censoring_fit_check_to_result};
@@ -31,6 +34,12 @@ use super::input::validate_no_sigma_collision;
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
 pub struct TobitResult {
+    /// Number of clusters `G` (`None` unless `cov_type="cluster"`).
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// `cov_params`のランクの上限がパラメータ数を下回るときの上限（`repr`と
+    /// `cov_params_rank_deficient`が読む）。
+    pub(crate) cov_rank_bound: Option<CovRankBound>,
     #[pyo3(get)]
     pub params: Vec<f64>,
     #[pyo3(get)]
@@ -73,7 +82,7 @@ pub struct TobitResult {
     #[pyo3(get)]
     pub df_model: usize,
     #[pyo3(get)]
-    pub df_resid: usize,
+    pub df_resid: i64,
     /// Wald test statistic for overall model significance (all slope coefficients
     /// jointly zero). `NaN` when `df_model == 0` (no slope coefficients to test).
     #[pyo3(get)]
@@ -110,14 +119,15 @@ pub struct TobitResult {
     /// Not exposed to Python; only `predict`/`marginal_effects`/`censoring_fit_check`
     /// read it (`LogitResult`の`fitted`と同じ位置づけ)。
     pub(super) fitted: TobitFitted,
-    /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
     /// does not read.
     pub(super) source_data: Py<PyAny>,
 }
 
 // 入力データのうち`y`・`x`は状態に入れない（`source_data`の列から作り直せる）。入れるのは、`x`の列名・`y`の列名・
-// 切片の有無・打ち切り境界・係数・`σ`・分散共分散行列。復元は`from_columns`/`from_parts`を通して次元の整合を検査する
+// 切片の有無・打ち切り境界・係数・`σ`・分散共分散行列（元の尺度と標準化した座標）。復元は`from_columns`/`from_parts`を通して次元の整合を検査する
 // （列が無い・不整合なら`PICKLE_FORMAT_MISMATCH`）。
 impl crate::shared::pickle::PickleFieldFromSource for TobitFitted {
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
@@ -135,6 +145,7 @@ impl crate::shared::pickle::PickleFieldFromSource for TobitFitted {
                 self.params().to_vec().to_py(py)?,
                 self.sigma().to_py(py)?,
                 self.cov_params().to_py(py)?,
+                self.cov_standardized().to_py(py)?,
             ],
         )
     }
@@ -142,7 +153,7 @@ impl crate::shared::pickle::PickleFieldFromSource for TobitFitted {
     fn from_py(obj: &Bound<'_, PyAny>, source: &Bound<'_, PyAny>) -> Option<Self> {
         use crate::nonlinear::common::rebuild_columns;
         use crate::shared::pickle::{PickleField, from_tuple};
-        let items = from_tuple(obj, 8)?;
+        let items = from_tuple(obj, 9)?;
         let x_names: Vec<String> = PickleField::from_py(&items[0])?;
         let dep_var_name: String = PickleField::from_py(&items[1])?;
         let has_intercept: bool = PickleField::from_py(&items[2])?;
@@ -164,12 +175,15 @@ impl crate::shared::pickle::PickleFieldFromSource for TobitFitted {
             params,
             PickleField::from_py(&items[6])?,
             PickleField::from_py(&items[7])?,
+            PickleField::from_py(&items[8])?,
         )
         .ok()
     }
 }
 
 crate::shared::pickle::impl_pickle_state!(TobitResult {
+    n_clusters,
+    cov_rank_bound,
     params,
     std_errors,
     cov_params,
@@ -205,6 +219,20 @@ crate::shared::pickle::impl_pickle_state!(TobitResult {
 
 #[pymethods]
 impl TobitResult {
+    /// `True` if `cov_params` is rank-deficient because `cov_type` sums the scores over too
+    /// few clusters or periods for the number of parameters. `False` does not guarantee that
+    /// `cov_params` has full rank.
+    #[getter]
+    fn cov_params_rank_deficient(&self) -> bool {
+        self.cov_rank_bound.is_some()
+    }
+
+    /// `(rank bound, clusters or periods)` if `cov_params_rank_deficient`, for `repr`.
+    #[getter(_cov_rank_bound)]
+    fn rank_bound_and_groups(&self) -> Option<(usize, usize)> {
+        self.cov_rank_bound.map(|b| (b.bound, b.n_groups))
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }
@@ -225,16 +253,23 @@ impl TobitResult {
     ///   `ValidationError`
     /// - A required `x` column is missing from `new_data`, cannot be cast to a
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`
-    ///   (same validation as `fit()`'s column extraction, via `extract_f64_column`).
+    ///   (the same checks as `fit()`, except that the magnitude of the values is not limited).
     #[pyo3(signature = (new_data=None, target="expected_observed".to_string()))]
-    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>, target: String) -> PyResult<Vec<f64>> {
+    fn predict(
+        &self,
+        new_data: Option<&Bound<'_, PyAny>>,
+        target: String,
+    ) -> PyResult<pyo3_polars::PySeries> {
         guard(|| {
+            // `augment()`の列名`predicted_{target}`と同じ名前にする。
+            let name = format!("predicted_{}", target.to_lowercase());
             let target = parse_marginal_effects_target(&target)?;
             let Some(new_data) = new_data else {
-                return self.fitted.predict(target).map_err(mle_error_to_pyerr);
+                let predicted = self.fitted.predict(target).map_err(mle_error_to_pyerr)?;
+                return Ok(crate::shared::series::float_series_owned(&name, predicted));
             };
 
-            predict_out_of_sample(
+            let (_, predicted) = predict_out_of_sample(
                 new_data,
                 self.fitted.input().param_names(),
                 self.fitted.input().has_intercept(),
@@ -243,7 +278,8 @@ impl TobitResult {
                         .predict_new_data(target, x_columns)
                         .map_err(mle_error_to_pyerr)
                 },
-            )
+            )?;
+            Ok(crate::shared::series::float_series_owned(&name, predicted))
         })
     }
 
@@ -276,21 +312,18 @@ impl TobitResult {
             let target_enum = parse_marginal_effects_target(&target)?;
 
             let (source, predicted) = match new_data {
-                Some(new_data) => {
-                    let predicted = predict_out_of_sample(
-                        new_data,
-                        self.fitted.input().param_names(),
-                        self.fitted.input().has_intercept(),
-                        |x_columns| {
-                            self.fitted
-                                .predict_new_data(target_enum, x_columns)
-                                .map_err(mle_error_to_pyerr)
-                        },
-                    )?;
-                    (new_data.clone(), predicted)
-                }
+                Some(new_data) => predict_out_of_sample(
+                    new_data,
+                    self.fitted.input().param_names(),
+                    self.fitted.input().has_intercept(),
+                    |x_columns| {
+                        self.fitted
+                            .predict_new_data(target_enum, x_columns)
+                            .map_err(mle_error_to_pyerr)
+                    },
+                )?,
                 None => (
-                    self.source_data.bind(py).clone(),
+                    self.source_data.clone_ref(py),
                     self.fitted
                         .predict(target_enum)
                         .map_err(mle_error_to_pyerr)?,
@@ -298,7 +331,7 @@ impl TobitResult {
             };
 
             let column_name = format!("predicted_{}", target.to_lowercase());
-            append_predicted_column(&source, &column_name, predicted)
+            append_predicted_column(source.bind(py), &column_name, predicted)
         })
     }
 
@@ -337,6 +370,36 @@ impl TobitResult {
                 .map_err(mle_error_to_pyerr)?;
 
             Ok(MarginalEffectsResult::from_engine(&effects))
+        })
+    }
+
+    /// Covariance matrix of the marginal effects (delta method, `J Sigma J'`), as
+    /// `(param_names, rows)`. The names are those of `marginal_effects()` (no intercept) and
+    /// the matrix is `m x m` in that order. It does not depend on `confidence_level`, so
+    /// `marginal_effects` is evaluated at a fixed level and only the matrix is kept.
+    ///
+    /// # Errors
+    /// - `at` is not one of `"overall"`, `"mean"`, `"median"` (case-insensitive):
+    ///   `ValidationError`
+    /// - `target` is not one of the four known values (case-insensitive):
+    ///   `ValidationError`
+    #[pyo3(signature = (at="overall".to_string(), target="expected_observed".to_string()))]
+    fn marginal_effects_cov(
+        &self,
+        py: Python<'_>,
+        at: String,
+        target: String,
+    ) -> PyResult<(Vec<String>, Vec<Vec<f64>>)> {
+        guard(|| {
+            let at = parse_marginal_effects_at(&at)?;
+            let target = parse_marginal_effects_target(&target)?;
+            let effects = py
+                .detach(|| {
+                    self.fitted
+                        .marginal_effects(at, target, MARGINAL_EFFECTS_COV_LEVEL)
+                })
+                .map_err(mle_error_to_pyerr)?;
+            Ok((effects.param_names().to_vec(), mat_to_rows(effects.cov())))
         })
     }
 

@@ -33,7 +33,6 @@ Note:
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -43,7 +42,7 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
 )
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _panel_helpers import x_columns
@@ -56,24 +55,26 @@ from benchmark.common import (
     WAGEPAN_X,
     WAGEPAN_Y,
 )
-from benchmark.panel.fixtures.generate_fe_fixtures import (
-    COV_TYPES,
+from benchmark.panel.fe_cases import (
     FE_SCENARIOS,
-    WAGEPAN_COV_TYPES,
+    REFERENCE_COV_TYPES,
+    WAGEPAN_REFERENCE_COV_TYPES,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks" / "fe.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "fe.json"
 
 RTOL = TOLERANCES["fe_reference"]["rtol"]
 ATOL = TOLERANCES["fe_reference"]["atol"]
 
 ONE_WAY_CASES = [
-    (scenario, cov_type) for scenario in FE_SCENARIOS for cov_type in COV_TYPES
+    (scenario, cov_type)
+    for scenario in FE_SCENARIOS
+    for cov_type in REFERENCE_COV_TYPES
 ]
 TWO_WAY_CASES = [
-    (scenario, cov_type) for scenario in FE_SCENARIOS for cov_type in COV_TYPES
+    (scenario, cov_type)
+    for scenario in FE_SCENARIOS
+    for cov_type in REFERENCE_COV_TYPES
 ]
 
 
@@ -187,7 +188,7 @@ def test_boundary_df1_two_way_matches_linearmodels(fixtures):
 # ── 凍結フィクスチャとの数値照合（実データ: Wooldridge wagepan） ───────
 
 
-@pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
+@pytest.mark.parametrize("cov_type", WAGEPAN_REFERENCE_COV_TYPES)
 def test_wagepan_one_way_matches_linearmodels(fixtures, cov_type):
     df = load_wooldridge_dataset("wagepan")
     options = FEOptions(cov_type=cov_type)
@@ -203,7 +204,7 @@ def test_wagepan_one_way_matches_linearmodels(fixtures, cov_type):
     )
 
 
-@pytest.mark.parametrize("cov_type", WAGEPAN_COV_TYPES)
+@pytest.mark.parametrize("cov_type", WAGEPAN_REFERENCE_COV_TYPES)
 def test_wagepan_two_way_matches_linearmodels(fixtures, cov_type):
     df = load_wooldridge_dataset("wagepan")
     options = FEOptions(cov_type=cov_type)

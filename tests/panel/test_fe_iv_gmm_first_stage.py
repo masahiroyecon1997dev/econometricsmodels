@@ -22,7 +22,7 @@ from functools import cache
 
 import pytest
 from _assertions import assert_close, assert_dict_close
-from _fe_iv_gmm_helpers import FIXTURE_DIR
+from _constants import BENCHMARKS_DIR
 from _fe_iv_gmm_helpers import fit_case as fit_gmm_case
 from _fe_iv_helpers import fit_case as fit_2sls_case
 from _fe_iv_helpers import leaf
@@ -51,7 +51,7 @@ def _fits(case):
 
 @pytest.fixture(scope="module")
 def fixtures() -> dict:
-    return load_fixtures_with_cov(FIXTURE_DIR / "fe_iv.json")
+    return load_fixtures_with_cov(BENCHMARKS_DIR / "fe_iv.json")
 
 
 def test_the_reduction_cases_are_not_empty() -> None:

@@ -32,6 +32,7 @@ from performance.render_performance_summary import (
     case_label,
     default_case,
     format_ratio,
+    method_size_cells,
     speedup,
 )
 
@@ -44,6 +45,10 @@ _METHOD_ORDER = (
     "logit",
     "probit",
     "tobit",
+    "heckman",
+    "multinomial_logit",
+    "ordered_logit",
+    "ordered_probit",
     "iv",
     "fe",
     "fe_iv",
@@ -55,6 +60,10 @@ _DISPLAY_NAMES = {
     "logit": "Logit",
     "probit": "Probit",
     "tobit": "Tobit",
+    "heckman": "Heckman",
+    "multinomial_logit": "MultinomialLogit",
+    "ordered_logit": "OrderedLogit",
+    "ordered_probit": "OrderedProbit",
     "iv": "IV",
     "fe": "FE",
     "fe_iv": "FEIV",
@@ -142,22 +151,34 @@ def _method_axis_section(report: dict) -> list[str]:
         if any(r["library"] == lib for r in rows)
     ]
     rows = _relabel(rows)
+    sized = bool(meta.get("method_sizes"))
+    size_label = (
+        "`n` and `k` as listed"
+        if sized
+        else f"k={meta['n_sweep_fixed_k']}, n={n_label}"
+    )
+    header = ["variant", *(["n", "k"] if sized else []), *libraries]
+    default_row = (
+        f"the n={n_label} row of the n-axis table above"
+        f" (k={meta['n_sweep_fixed_k']})"
+        if sized
+        else "the matching row of the n-axis table above"
+    )
     lines = [
-        (
-            f"### Variants ({default_case(meta)}, "
-            f"k={meta['n_sweep_fixed_k']}, n={n_label})"
-        ),
+        f"### Variants ({default_case(meta)}, {size_label})",
         "",
         (
             "Time in seconds (median). The default variant "
-            f"(`{default}`) is the matching row of the n-axis table above."
+            f"(`{default}`) is {default_row}."
         ),
         "",
-        "| variant | " + " | ".join(libraries) + " |",
-        "|---" * (len(libraries) + 1) + "|",
+        "| " + " | ".join(header) + " |",
+        "|---" * len(header) + "|",
     ]
     for variant in sorted({r["method"] for r in rows}):
         cells = []
+        if sized:
+            cells += method_size_cells(rows, variant)
         for library in libraries:
             match = next(
                 (
@@ -364,13 +385,16 @@ def _matrix_cell(report: dict, cov_type: str) -> str:
     その種類のケースのうち参照実装と比べられたものの最小の速度比（cluster は
     G・並びが違う複数ケースの最悪値になる）。比べられたケースが無く engine
     だけを測っていれば "engine only"、その手法が対応しない種類は "-"。
-    method を変えたケース（IV の GMM）は標準誤差の種類ではないので含めない。
+    method を変えたケース（IV の GMM）は標準誤差の種類の比較には含めないが、
+    その種類を method を変えたケースでしか測っていなければ（Heckman の
+    最尤推定だけの `opg`）、それを使う。
     """
-    cases = [
+    same_type = [
         c
         for c in report["_meta"].get("cov_cases") or []
-        if c["cov_type"] == cov_type and c.get("method") is None
+        if c["cov_type"] == cov_type
     ]
+    cases = [c for c in same_type if c.get("method") is None] or same_type
     cov_rows = [r for r in report["results"] if r["axis"] == "cov"]
     ratios: list[float] = []
     engine_measured = False

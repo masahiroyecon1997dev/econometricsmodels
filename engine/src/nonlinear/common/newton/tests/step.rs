@@ -1,5 +1,7 @@
 //! LMラダーの1ステップ（`regularized_newton_step`・`predicted_decrease`）のテスト。
 
+use crate::nonlinear::common::line_search::FeasibleRegion;
+use crate::nonlinear::common::newton::IndefiniteStep;
 use crate::nonlinear::common::newton::MAX_LM_ATTEMPTS;
 use crate::nonlinear::common::newton::NEWTON_COST_RESOLUTION_FACTOR;
 use crate::nonlinear::common::newton::RegularizedStep;
@@ -49,7 +51,16 @@ fn regularized_newton_step_returns_raw_step_without_cost_comparison_below_resolu
     let grad = [1.0e-3, -1.0e-3];
     let hessian = vec![vec![1.0e6, 0.0], vec![0.0, 1.0e6]];
 
-    let step = regularized_newton_step(&mut problem, &param, &grad, &hessian, 1.0e5).unwrap();
+    let step = regularized_newton_step(
+        &mut problem,
+        &param,
+        &grad,
+        &hessian,
+        1.0e5,
+        FeasibleRegion::Unbounded,
+        IndefiniteStep::Raw,
+    )
+    .unwrap();
 
     let RegularizedStep::BelowCostResolution(candidate) = step else {
         panic!("expected BelowCostResolution");
@@ -72,10 +83,48 @@ fn regularized_newton_step_keeps_ladder_for_indefinite_hessian_below_resolution(
     let mut problem = constant_cost_problem(1.0e5);
     let hessian = vec![vec![1.0e6, 0.0], vec![0.0, -1.0e6]];
 
-    let step = regularized_newton_step(&mut problem, &[0.0, 0.0], &[1.0e-3, 0.0], &hessian, 1.0e5)
-        .unwrap();
+    let step = regularized_newton_step(
+        &mut problem,
+        &[0.0, 0.0],
+        &[1.0e-3, 0.0],
+        &hessian,
+        1.0e5,
+        FeasibleRegion::Unbounded,
+        IndefiniteStep::Raw,
+    )
+    .unwrap();
 
     assert!(matches!(step, RegularizedStep::NoProgress(_)));
+    assert_eq!(
+        constant_cost_evaluations(&mut problem),
+        MAX_LM_ATTEMPTS as u64
+    );
+}
+
+/// raw Newtonステップの候補が実行可能領域の外（ここでは閾値の順序が逆転する）なら、コスト比較を省く
+/// 近道を使わずLMラダーに回し、ラダーが全段失敗したら候補ではなく現在点を`NoProgress`で返す
+/// （呼び出し元が領域の外の点で勾配を評価しない）。
+#[test]
+fn regularized_newton_step_never_returns_a_raw_candidate_outside_the_region() {
+    let mut problem = constant_cost_problem(1.0e5);
+    let param = [0.0, 1.0e-10];
+    let hessian = vec![vec![1.0e6, 0.0], vec![0.0, 1.0e6]];
+    // raw の候補は`[1e-9, 1e-10 - 1e-9]`（順序が逆転）。予測減少量`1e-12`は分解能以下。
+    let step = regularized_newton_step(
+        &mut problem,
+        &param,
+        &[-1.0e-3, 1.0e-3],
+        &hessian,
+        1.0e5,
+        FeasibleRegion::IncreasingFrom(0),
+        IndefiniteStep::Raw,
+    )
+    .unwrap();
+
+    let RegularizedStep::NoProgress(candidate) = step else {
+        panic!("expected NoProgress at the current point");
+    };
+    assert_eq!(candidate, param);
     assert_eq!(
         constant_cost_evaluations(&mut problem),
         MAX_LM_ATTEMPTS as u64
@@ -89,7 +138,16 @@ fn regularized_newton_step_keeps_ladder_when_predicted_decrease_exceeds_resoluti
     let mut problem = constant_cost_problem(1.0e5);
     let hessian = vec![vec![1.0]];
 
-    let step = regularized_newton_step(&mut problem, &[0.0], &[1.0], &hessian, 1.0e5).unwrap();
+    let step = regularized_newton_step(
+        &mut problem,
+        &[0.0],
+        &[1.0],
+        &hessian,
+        1.0e5,
+        FeasibleRegion::Unbounded,
+        IndefiniteStep::Raw,
+    )
+    .unwrap();
 
     assert!(matches!(step, RegularizedStep::NoProgress(_)));
     assert_eq!(
@@ -141,4 +199,31 @@ fn predicted_decrease_is_below_cost_resolution_is_false_for_negative_decrease() 
         &[-1.0e-20],
         1.0e5
     ));
+}
+
+/// `Regularized`は、Hessianが正定値でない点では`H+λI`が正定値になる`λ`のステップだけを試す
+/// （ここでは最小固有値`-1`なので、`λ = 1e-3·4^k > 1`の34段）。全段失敗しても現在点にとどまり、
+/// `SingularHessian`にはしない。
+#[test]
+fn regularized_newton_step_tries_only_positive_definite_steps_when_asked() {
+    let mut problem = constant_cost_problem(1.0e5);
+    let param = [2.0, -1.0];
+    let hessian = vec![vec![1.0e6, 0.0], vec![0.0, -1.0]];
+
+    let step = regularized_newton_step(
+        &mut problem,
+        &param,
+        &[1.0, 1.0],
+        &hessian,
+        1.0e5,
+        FeasibleRegion::Unbounded,
+        IndefiniteStep::Regularized,
+    )
+    .unwrap();
+
+    let RegularizedStep::NoProgress(candidate) = step else {
+        panic!("expected NoProgress at the current point");
+    };
+    assert_eq!(candidate, param);
+    assert_eq!(constant_cost_evaluations(&mut problem), 34);
 }

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{# MathJax is loaded here instead of through extra_javascript so that the
+   browser can check it against a hash (Subresource Integrity). It must come
+   after super(), which loads the configuration in javascripts/mathjax.js.
+   When changing the version, recompute the hash:
+   openssl dgst -sha384 -binary tex-mml-chtml.js | openssl base64 -A #}
+{% block scripts %}
+  {{ super() }}
+  <script
+    src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"
+    integrity="sha384-Wuix6BuhrWbjDBs24bXrjf4ZQ5aFeFWBuKkFekO2t8xFU0iNaLQfp2K6/1Nxveei"
+    crossorigin="anonymous"></script>
+{% endblock %}

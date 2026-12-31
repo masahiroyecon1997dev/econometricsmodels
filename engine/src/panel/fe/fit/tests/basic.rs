@@ -1,6 +1,7 @@
 //! `fit`の基本挙動（既知の係数の復元・適合度・getter・成功する完全適合や定数のyなど）のテスト。
 
 use super::dk_bandwidth_zero;
+use super::fit_fe;
 use super::two_period_input;
 use crate::panel::fe::FeEstimator;
 use crate::panel::fe::input::FeCovType;
@@ -107,7 +108,7 @@ fn fe_estimator_fit_two_group_split_is_accepted_when_pattern_is_broken() {
 fn fe_estimator_fit_pins_faer_global_parallelism_to_seq() {
     // `fit()`冒頭の`crate::shared::parallelism::ensure_serial()`がfaerのグローバル
     // 並列度を`Par::Seq`へ引き戻すことの回帰ガード（panel系統代表、
-    // `engine/src/panel/CLAUDE.md`「faerのグローバル並列度」参照）。
+    // `.claude/rules/rust-style.md`「パフォーマンス」参照）。
     faer::set_global_parallelism(faer::Par::rayon(0));
 
     let entity = strings(&["a", "a", "b", "b"]);
@@ -147,15 +148,14 @@ fn fe_estimator_fit_with_no_regressors_estimates_fixed_effects_only_model() {
 
 #[test]
 fn fe_estimator_fit_exposes_input_and_cov_type_via_getters() {
-    // `input()`/`cov_type()`（カバレッジ監査で判明した未検証の単純
-    // getter）。`ols::fit_exposes_input_cov_type_and_residuals_via_getters`と同型。
+    // `input()`/`cov_type()`。`ols::fit_exposes_input_cov_type_and_residuals_via_getters`と同型。
     let entity = strings(&["a", "a", "b", "b"]);
     let x1 = vec![1.0, 2.0, 3.0, 4.0];
     let y = [7.0, 9.2, 11.0, 12.6];
     let input = FeInput::from_columns(&y, &[x1], vec!["x1".to_string()], &entity, None, "y".into())
         .unwrap();
 
-    let fe = FeEstimator::fit(
+    let fe = fit_fe(
         input,
         FeEffects::OneWay,
         FeCovType::Cluster { groups: None },
@@ -165,13 +165,14 @@ fn fe_estimator_fit_exposes_input_and_cov_type_via_getters() {
 
     assert_eq!(fe.input().nobs(), 4);
     assert_eq!(fe.input().dep_var_name(), "y");
-    assert_eq!(fe.cov_type(), &FeCovType::Cluster { groups: None });
-    // `df_inference()`/`stat_dist()`（カバレッジ監査で判明した未検証の単純
-    // getter、新設）。`n_entities=2`が既定クラスターのため
+    assert!(matches!(
+        fe.cov_type(),
+        FeCovType::Cluster { groups: Some(groups) } if groups.codes() == [0, 0, 1, 1]
+    ));
+    // `df_inference()`/`stat_dist()`。個体（`n_entities=2`）でクラスタリングするため
     // `df_inference = G-1 = 1`（`df_resid`の`n-df_model=4-3=1`とはこの
-    // データではたまたま同じ値になるが、由来は別——後続の
-    // `..._one_way_cluster_on_entity_matches_fixest_nested_k`等で
-    // `df_resid`と乖離するケースを別途確認済み）。
+    // データではたまたま同じ値になるが、由来は別——`df_resid`と乖離するケースは
+    // `..._one_way_cluster_on_entity_matches_fixest_nested_k`等で確認する）。
     assert_eq!(fe.df_inference(), 1);
     assert_eq!(fe.stat_dist(), inference::StatDist::T { df: 1 });
 }

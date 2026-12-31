@@ -56,6 +56,14 @@
     1.2,
     0.8
   ],
+  "unbalanced_disconnected": [
+    1.2,
+    0.8
+  ],
+  "df1_boundary_two_way": [
+    1.2,
+    0.8
+  ],
   "high_variance": [
     1.2,
     0.8

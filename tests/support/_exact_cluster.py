@@ -19,6 +19,9 @@ import polars as pl
 from _exact_wald import ExactInference, exact_inference
 
 from benchmark.iv.datasets import with_card_region
+from benchmark.linear.datasets import (
+    with_wage1_region,
+)
 
 REGION = "region"
 SQRT_WEIGHT = "sqrt_weight"
@@ -96,17 +99,7 @@ def load_exact_cluster_case(
     if case.dataset == "card":
         df = with_card_region(df)
     else:
-        # wage1: 地域ダミー（基準カテゴリはnortheast）から4グループの実カテゴリ列を作る。
-        df = df.with_columns(
-            pl.when(pl.col("northcen") == 1)
-            .then(pl.lit("northcen"))
-            .when(pl.col("south") == 1)
-            .then(pl.lit("south"))
-            .when(pl.col("west") == 1)
-            .then(pl.lit("west"))
-            .otherwise(pl.lit("northeast"))
-            .alias(REGION)
-        )
+        df = with_wage1_region(df)
     df = df.with_columns(
         *[
             (pl.col(src) ** power).alias(new)

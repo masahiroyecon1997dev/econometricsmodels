@@ -7,6 +7,7 @@ use crate::iv::two_sls::TwoSlsEstimator;
 use crate::iv::two_sls::test_support::*;
 use crate::linear::common::row_time_order;
 use crate::linear::ols::CovType;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 /// Newey-West HAC標準誤差を、`hac_cov_params`の`matmul`ベースの実装とは別経路
@@ -61,7 +62,8 @@ fn fit_hac_with_zero_lags_matches_hc0() {
     let hac_estimator = TwoSlsEstimator::fit(
         nontrivial_x_exog_input(),
         CovType::Hac {
-            lags: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time_order: row_time_order(8),
         },
         0.95,
@@ -86,7 +88,8 @@ fn fit_computes_hac_std_errors_with_explicit_lags_matching_manual_formula() {
     let estimator = TwoSlsEstimator::fit(
         nontrivial_x_exog_input(),
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: row_time_order(8),
         },
         0.95,
@@ -109,7 +112,8 @@ fn fit_computes_hac_std_errors_with_auto_lags_matching_explicit_lags() {
     let auto_estimator = TwoSlsEstimator::fit(
         nontrivial_x_exog_input(),
         CovType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: row_time_order(8),
         },
         0.95,
@@ -118,7 +122,8 @@ fn fit_computes_hac_std_errors_with_auto_lags_matching_explicit_lags() {
     let explicit_estimator = TwoSlsEstimator::fit(
         nontrivial_x_exog_input(),
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: row_time_order(8),
         },
         0.95,
@@ -134,35 +139,38 @@ fn fit_computes_hac_std_errors_with_auto_lags_matching_explicit_lags() {
     }
 }
 
-/// `hac_lags_used()`: `lags=None`なら経験則（`n=8`→2）、明示指定ならその値、Hac以外は
+/// `hac_bandwidth_used()`: `lags=None`なら経験則（`n=8`→2）、明示指定ならその値、Hac以外は
 /// `None`。第一段階のOLSも同じ`cov_type`で推定されるため同じ値になる。
 #[test]
-fn hac_lags_used_reflects_resolved_lags() {
+fn hac_bandwidth_used_reflects_the_resolved_bandwidth() {
     let fit = |cov_type: CovType| {
         TwoSlsEstimator::fit(nontrivial_x_exog_input(), cov_type, 0.95).unwrap()
     };
 
     let auto = fit(CovType::Hac {
-        lags: None,
+        kernel: HacKernel::Bartlett,
+        bandwidth: None,
         time_order: row_time_order(8),
     });
-    assert_eq!(auto.hac_lags_used(), Some(2));
+    assert_eq!(auto.hac_bandwidth_used(), Some(2.0));
     let auto_cov = CovType::Hac {
-        lags: None,
+        kernel: HacKernel::Bartlett,
+        bandwidth: None,
         time_order: row_time_order(8),
     };
     for (_, first_stage) in first_stage_estimators(&nontrivial_x_exog_input(), &auto_cov, 0.95) {
-        assert_eq!(first_stage.hac_lags_used(), Some(2));
+        assert_eq!(first_stage.hac_bandwidth_used(), Some(2.0));
     }
 
     let explicit = fit(CovType::Hac {
-        lags: Some(3),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(3.0),
         time_order: row_time_order(8),
     });
-    assert_eq!(explicit.hac_lags_used(), Some(3));
+    assert_eq!(explicit.hac_bandwidth_used(), Some(3.0));
 
-    assert_eq!(fit(CovType::Classical).hac_lags_used(), None);
-    assert_eq!(fit(CovType::Hc1).hac_lags_used(), None);
+    assert_eq!(fit(CovType::Classical).hac_bandwidth_used(), None);
+    assert_eq!(fit(CovType::Hc1).hac_bandwidth_used(), None);
 }
 
 /// `time_order`を指定した場合、行順がシャッフルされていても時系列順に並べ替えてから
@@ -198,7 +206,8 @@ fn fit_computes_hac_std_errors_respecting_time_order() {
     let shuffled_estimator = TwoSlsEstimator::fit(
         shuffled_input,
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: shuffled_time,
         },
         0.95,
@@ -208,7 +217,8 @@ fn fit_computes_hac_std_errors_respecting_time_order() {
     let unshuffled_estimator = TwoSlsEstimator::fit(
         nontrivial_x_exog_input(),
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: row_time_order(8),
         },
         0.95,

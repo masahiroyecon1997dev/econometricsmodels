@@ -72,6 +72,8 @@ upper <- parse_bound(args[6], Inf)
 if (!(engine %in% c("survreg", "censreg"))) {
   stop(paste("unknown engine:", engine))
 }
+# benchmark/nonlinear/constants.py の MLE_COV_TYPES と手で揃える
+# （R からは Python の定数を参照できない）。
 valid_cov <- c("classical", "opg", "hc0", "hc1", "cluster")
 if (!(cov_type %in% valid_cov)) {
   stop(paste("unknown cov_type:", cov_type))
@@ -216,9 +218,11 @@ if (df_model > 0) {
 # 独立チェック（classical・survreg のみ）: `AER:::summary.tobit` は非切片係数が
 # 同時にゼロという帰無仮説の Wald 統計量をモデルベース vcov で計算する（本実装の
 # classical wald_statistic と同じ量）。手計算値がこれと一致することを確認する
-# （opg/hc0/hc1/cluster では AER に対応物が無いため手計算のまま）。
+# （opg/hc0/hc1/cluster では AER に対応物が無いため手計算のまま）。残差自由度が0
+# （観測数が総パラメータ数に等しい境界シナリオ）では、`summary.tobit` が内部で呼ぶ
+# `car::linearHypothesis` が "residual df = 0" で失敗するので、このチェックは行わない。
 if (engine == "survreg" && cov_type == "classical" &&
-  df_model > 0 && !is.na(wald_statistic)) {
+  df_model > 0 && !is.na(wald_statistic) && isTRUE(fit$df.residual > 0)) {
   aer_wald <- as.numeric(summary(fit)$wald)
   stopifnot(isTRUE(all.equal(wald_statistic, aer_wald, tolerance = 1e-6)))
 }
@@ -428,6 +432,7 @@ margeff_targets <- c(
   "expected_latent", "expected_observed", "prob_uncensored",
   "expected_uncensored"
 )
+# benchmark/nonlinear/constants.py の MARGEFF_AT と手で揃える。
 margeff_ats <- c("overall", "mean", "median")
 margeff <- list()
 for (mt in margeff_targets) {

@@ -17,17 +17,25 @@ re-export する（サブモジュール構成が変わっても利用側の imp
 from __future__ import annotations
 
 from benchmark.common.constants import (
+    ALCOHOL_CLUSTER,
+    ALCOHOL_X,
     APPLE_CLUSTER,
     APPLE_FORMULA,
     APPLE_X,
+    BEAUTY_X,
+    HAPPINESS_CLUSTER,
+    HAPPINESS_X,
     MROZ_FORMULA,
+    MROZ_X,
     SYNTHETIC_FORMULA,
     TOBIT_MROZ_FORMULA,
     WAGEPAN_ENTITY,
     WAGEPAN_TIME,
+    WAGEPAN_TREND,
     WAGEPAN_X,
     WAGEPAN_Y,
     WEIGHT_COLUMN_NAME,
+    build_formula,
 )
 from benchmark.common.datasets_io import (
     BENCHMARKS_DIR,
@@ -44,27 +52,37 @@ from benchmark.common.dgp import (
     imbalanced_cluster_groups,
     linear_predictor,
     preview_dataset,
+    three_group_labels,
+    two_group_labels,
     validate_choice,
 )
 from benchmark.common.driver import group_by_dataset_source, run_fixture_cli
 from benchmark.common.reference.extract import extract_params_std_errors
 
 __all__ = [
+    "ALCOHOL_CLUSTER",
+    "ALCOHOL_X",
     "APPLE_CLUSTER",
     "APPLE_FORMULA",
     "APPLE_X",
+    "BEAUTY_X",
     "BENCHMARKS_DIR",
     "DATA_DIR",
+    "HAPPINESS_CLUSTER",
+    "HAPPINESS_X",
     "MROZ_FORMULA",
+    "MROZ_X",
     "SYNTHETIC_FORMULA",
     "TOBIT_MROZ_FORMULA",
     "WAGEPAN_ENTITY",
     "WAGEPAN_TIME",
+    "WAGEPAN_TREND",
     "WAGEPAN_X",
     "WAGEPAN_Y",
     "WEIGHT_COLUMN_NAME",
     "apply_perfect_multicollinearity",
     "balanced_cluster_groups",
+    "build_formula",
     "correlated_design_matrix",
     "extract_params_std_errors",
     "freeze_scenarios",
@@ -76,5 +94,7 @@ __all__ = [
     "preview_dataset",
     "run_fixture_cli",
     "run_freeze_cli",
+    "three_group_labels",
+    "two_group_labels",
     "validate_choice",
 ]

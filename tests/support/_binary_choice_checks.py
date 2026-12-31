@@ -39,7 +39,6 @@ from _assertions import (
     assert_fields_close,
     assert_inference_close,
     assert_option_case_insensitive,
-    assert_params_table_matches_attributes,
     assert_same_estimates,
 )
 from _constants import APPLE_CLUSTER, APPLE_X, DATA_DIR, MROZ_X
@@ -84,60 +83,6 @@ def check_default_options_use_classical_and_converge(dataset, estimator_cls):
     res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
     assert res.cov_type == "classical"
     assert res.converged
-
-
-# ── test_<solver>_api.py: API構造 ───────────────────────────────────
-
-
-def check_params_table_structure(dataset, estimator_cls):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    table = res.params_table()
-    assert_params_table_matches_attributes(res)
-
-    assert isinstance(table, list)
-    assert len(table) == 3  # const, x1, x2
-    expected_keys = {
-        "param_name",
-        "param",
-        "std_error",
-        "test_stat",
-        "p_value",
-        "conf_lower",
-        "conf_upper",
-    }
-    for row in table:
-        assert set(row.keys()) == expected_keys
-    assert [row["param_name"] for row in table] == ["const", "x1", "x2"]
-
-
-def check_conf_int_structure(dataset, estimator_cls):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    ci = res.conf_int
-    assert set(ci.keys()) == {"const", "x1", "x2"}
-    for lower, upper in ci.values():
-        assert lower < upper
-
-
-def check_params_std_errors_test_stats_p_values_share_keys(
-    dataset, estimator_cls
-):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    expected_keys = {"const", "x1", "x2"}
-    assert set(res.params.keys()) == expected_keys
-    assert set(res.std_errors.keys()) == expected_keys
-    assert set(res.test_stats.keys()) == expected_keys
-    assert set(res.p_values.keys()) == expected_keys
-
-
-def check_n_obs_and_dep_var_name(dataset, estimator_cls):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    assert res.n_obs == dataset.height
-    assert res.dep_var_name == "y"
-
-
-def check_param_names_include_const_first(dataset, estimator_cls):
-    res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
-    assert res.param_names == ["const", "x1", "x2"]
 
 
 # ── test_<solver>_api.py: オプションの反映 ──────────────────────────
@@ -287,7 +232,8 @@ def check_predict_returns_probabilities(dataset, estimator_cls):
     res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
     predicted = res.predict()
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == dataset.height
     for prob in predicted:
         assert isinstance(prob, float)
@@ -296,14 +242,15 @@ def check_predict_returns_probabilities(dataset, estimator_cls):
 
 def check_predict_new_data_returns_probabilities(dataset, estimator_cls):
     """`predict(new_data=...)`（out-of-sample）が学習データと構造の
-    異なる新規データに対しても同じ形状（確率の`list[float]`）を返すこと。
+    異なる新規データに対しても同じ形状（確率の`Float64`の`Series`）を返すこと。
     """
     res = estimator_cls(dataset, y="y", x=["x1", "x2"]).fit()
     new_data = pl.DataFrame({"x1": [1.0, 2.0], "x2": [0.5, -0.5]})
 
     predicted = res.predict(new_data=new_data)
 
-    assert isinstance(predicted, list)
+    assert isinstance(predicted, pl.Series)
+    assert predicted.dtype == pl.Float64
     assert len(predicted) == 2
     for prob in predicted:
         assert isinstance(prob, float)
@@ -330,7 +277,7 @@ def check_augment_none_returns_training_data_with_probability_column(
     for col in dataset.columns:
         assert augmented[col].to_list() == dataset[col].to_list()
 
-    expected = res.predict()
+    expected = res.predict().to_list()
     assert augmented["predicted_probability"].to_list() == expected
 
 
@@ -349,7 +296,7 @@ def check_augment_new_data_returns_new_data_with_probability_column(
     assert augmented.height == 2
     assert augmented.columns == ["x1", "x2", "predicted_probability"]
 
-    expected = res.predict(new_data=new_data)
+    expected = res.predict(new_data=new_data).to_list()
     assert augmented["predicted_probability"].to_list() == expected
 
 
@@ -371,12 +318,12 @@ def check_augment_without_intercept_matches_predict(
     res = estimator_cls(df, y="y", x=["x1"], options=options).fit()
 
     augmented_none = res.augment()
-    expected_none = res.predict()
+    expected_none = res.predict().to_list()
     assert augmented_none["predicted_probability"].to_list() == expected_none
 
     new_data = pl.DataFrame({"x1": [10.0, 20.0]})
     augmented_new = res.augment(new_data=new_data)
-    expected_new = res.predict(new_data=new_data)
+    expected_new = res.predict(new_data=new_data).to_list()
     assert augmented_new["predicted_probability"].to_list() == expected_new
 
 
@@ -1554,6 +1501,23 @@ def check_no_intercept_cluster_matches_statsmodels(
     )
 
 
+def check_no_intercept_cluster_imbalanced_matches_statsmodels(
+    config: BinaryChoiceReferenceConfig, fixtures
+) -> None:
+    """`include_intercept=False`×不均衡クラスタ（サイズ[2, 3, 5, 10, 30, 50]のタイル）。"""
+    res = _baseline_cluster_fit(
+        config, "cluster_imbalanced", include_intercept=False
+    )
+    check_result(
+        config,
+        res,
+        fixtures["synthetic"]["baseline"]["no_intercept"][
+            "cluster_imbalanced"
+        ],
+        "no_intercept/cluster_imbalanced",
+    )
+
+
 def check_confidence_level_matches_statsmodels(
     config: BinaryChoiceReferenceConfig, fixtures, cov_type
 ) -> None:
@@ -1833,7 +1797,7 @@ def check_predict_new_data_matches_statsmodels(
     new_data = pl.DataFrame(
         {"x2": [0.5, -1.0], "x3": [0.2, 0.1], "x1": [1.0, -0.5]}
     )
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
 
     sm_new_x = sm.add_constant(
         np.column_stack(
@@ -1869,7 +1833,7 @@ def check_predict_new_data_without_intercept_matches_statsmodels(
 
     new_x1 = [1.0, 2.0, -3.0]
     new_data = pl.DataFrame({"x1": new_x1})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
     expected = sm_fitted.predict([[v] for v in new_x1])
 
     assert len(predicted) == 3
@@ -1909,7 +1873,7 @@ def check_predict_with_include_intercept_false_and_x_named_const(
     res = estimator_cls(df, y="y", x=["const", "x2"], options=options).fit()
 
     new_data = pl.DataFrame({"const": [100.0, 200.0], "x2": [10.0, 20.0]})
-    predicted = res.predict(new_data=new_data)
+    predicted = res.predict(new_data=new_data).to_list()
 
     coef_const = res.params["const"]
     coef_x2 = res.params["x2"]

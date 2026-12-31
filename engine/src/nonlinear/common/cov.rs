@@ -19,6 +19,83 @@ use crate::shared::linear_algebra::ensure_well_conditioned_symmetric_matrix;
 // engine側では区別せず`observed_information_cov_params`ひとつに統一する
 // （文字列パースの分岐はOLSの`"classical"`と同じくengine_pybind側の責務）。
 
+/// 観測ごとのスコアの供給元（`n×k`の行列を丸ごと持たず、行ブロックごとに作れる）。
+///
+/// OPG・サンドイッチ・クラスターのmeatは、スコアを行の順に1回走査して足し込めば求まる。モデル側が
+/// このトレイトで行ブロックを作れば、`n×k`のスコア行列を同時に持たずに済み、ピークRSSが`k`列分下がる。
+/// 行列で持つ呼び出し（順序モデル・テスト）は`Mat<f64>`が実装しており、従来と同じ演算（行列積）になる。
+pub trait ScoreRows {
+    /// 観測数`n`。
+    fn nrows(&self) -> usize;
+    /// スコアの列数（パラメータ数）。
+    fn ncols(&self) -> usize;
+    /// 行`start..start + out.nrows()`のスコアを`out`（行数×`ncols()`）に書く。
+    fn fill_rows(&self, start: usize, out: &mut Mat<f64>);
+    /// スコアが`n×k`の行列として既にあるときはその参照（あれば、行列積で直接足し込む）。
+    fn as_matrix(&self) -> Option<&Mat<f64>> {
+        None
+    }
+}
+
+impl ScoreRows for Mat<f64> {
+    fn nrows(&self) -> usize {
+        Mat::nrows(self)
+    }
+
+    fn ncols(&self) -> usize {
+        Mat::ncols(self)
+    }
+
+    fn fill_rows(&self, start: usize, out: &mut Mat<f64>) {
+        for r in 0..out.nrows() {
+            for a in 0..out.ncols() {
+                *out.get_mut(r, a) = *self.get(start + r, a);
+            }
+        }
+    }
+
+    fn as_matrix(&self) -> Option<&Mat<f64>> {
+        Some(self)
+    }
+}
+
+/// [`ScoreRows::fill_rows`]で作る行ブロックの要素数（約1MB。L2キャッシュに収まる大きさ）。
+const SCORE_BLOCK_ELEMENTS: usize = 1 << 17;
+
+/// 列数`k`のスコアの行ブロックの行数。小さすぎると行ブロックごとの行列積の固定費が目立ち、大きすぎると
+/// 作業領域が`n×k`に近づく。
+fn score_block_rows(k: usize) -> usize {
+    (SCORE_BLOCK_ELEMENTS / k.max(1)).clamp(1024, 65536)
+}
+
+/// `Σᵢ sᵢsᵢ' = S'S`（k×k）。行列で持つなら行列積、そうでなければ行ブロックごとの`S_b'S_b`の和
+/// （和の順序が変わるので、行列積と丸め誤差の範囲で一致する）。
+fn score_gram(scores: &dyn ScoreRows) -> Mat<f64> {
+    if let Some(matrix) = scores.as_matrix() {
+        return matrix.transpose() * matrix;
+    }
+    let (n, k) = (scores.nrows(), scores.ncols());
+    let mut gram = Mat::<f64>::zeros(k, k);
+    let block_rows = score_block_rows(k);
+    let mut block = Mat::<f64>::zeros(block_rows.min(n), k);
+    let mut start = 0;
+    while start < n {
+        let rows = block_rows.min(n - start);
+        if block.nrows() != rows {
+            block = Mat::<f64>::zeros(rows, k);
+        }
+        scores.fill_rows(start, &mut block);
+        let part = block.transpose() * &block;
+        for a in 0..k {
+            for b in 0..k {
+                *gram.get_mut(a, b) += *part.get(a, b);
+            }
+        }
+        start += rows;
+    }
+    gram
+}
+
 /// `-H`（Hessianの符号反転）のコレスキー分解による逆行列。
 ///
 /// 真のMLE最大点では`-H`が正定値になるはず、という前提でコレスキー分解を使う
@@ -61,8 +138,8 @@ pub fn observed_information_cov_params(hessian: &Mat<f64>, k: usize) -> Result<M
 /// 観測ごとのスコア行列からOPG（outer product of gradients）行列
 /// `Ψ = Σᵢ sᵢsᵢ' = scores' * scores`を計算する。OPG（BHHH）SE自体にも、
 /// サンドイッチ型SE（hc0/hc1）にも使う共通の中間値。
-fn opg_matrix(scores: &Mat<f64>) -> Mat<f64> {
-    scores.transpose() * scores
+fn opg_matrix(scores: &dyn ScoreRows) -> Mat<f64> {
+    score_gram(scores)
 }
 
 /// OPG（BHHH）による係数分散共分散行列（`cov_type="opg"`）: `Σ = (Σᵢ sᵢsᵢ')⁻¹`。
@@ -72,7 +149,7 @@ fn opg_matrix(scores: &Mat<f64>) -> Mat<f64> {
 /// スコアの外積和のため、特異時のエラーは`MleError::SingularOpgMatrix`で区別する）。
 /// `neg_hessian_inverse`と同じ理由で、Cholesky分解の前に`ensure_well_conditioned_
 /// symmetric_matrix`による固有値ベースの悪条件検出を行う。
-pub fn opg_cov_params(scores: &Mat<f64>, k: usize) -> Result<Mat<f64>, MleError> {
+pub fn opg_cov_params(scores: &dyn ScoreRows, k: usize) -> Result<Mat<f64>, MleError> {
     let psi = opg_matrix(scores);
     ensure_well_conditioned_symmetric_matrix(&psi, k, MatrixKind::Opg)
         .map_err(|_| MleError::SingularOpgMatrix)?;
@@ -97,7 +174,7 @@ pub enum SandwichVariant {
 /// （`cov_type="hc0"`/`"hc1"`）: `Σ = H⁻¹ (Σᵢ sᵢsᵢ') H⁻¹`（`hc1`は`n/(n-k)`を追加で乗じる）。
 pub fn sandwich_cov_params(
     hessian: &Mat<f64>,
-    scores: &Mat<f64>,
+    scores: &dyn ScoreRows,
     n: usize,
     k: usize,
     variant: SandwichVariant,
@@ -126,7 +203,7 @@ pub fn sandwich_cov_params(
 /// （この関数の`debug_assert_eq!`は、検証を通さずに呼ぶ誤用を開発時に検出するためのもの）。
 pub(crate) fn cluster_cov_params(
     hessian: &Mat<f64>,
-    scores: &Mat<f64>,
+    scores: &dyn ScoreRows,
     n: usize,
     k: usize,
     groups: &GroupCodes,
@@ -139,7 +216,25 @@ pub(crate) fn cluster_cov_params(
 
     let neg_h_inv = neg_hessian_inverse(hessian, k)?;
 
-    let (s_hat, n_groups) = cluster_meat(groups, k, |i, a| *scores.get(i, a));
+    // 行の順に1回走査して足し込む`cluster_meat`へ、行ブロックのキャッシュ越しにスコアを渡す
+    // （行列で持つなら直接読む。どちらも`cluster_meat`の足し込みの順序は同じなのでビット単位で一致する）。
+    let (s_hat, n_groups) = match scores.as_matrix() {
+        Some(matrix) => cluster_meat(groups, k, |i, a| *matrix.get(i, a)),
+        None => {
+            let cache = std::cell::RefCell::new((usize::MAX, Mat::<f64>::zeros(0, k)));
+            cluster_meat(groups, k, |i, a| {
+                let mut cache = cache.borrow_mut();
+                let (start, block) = &mut *cache;
+                if i < *start || i >= *start + block.nrows() {
+                    let rows = score_block_rows(k).min(n - i);
+                    *block = Mat::<f64>::zeros(rows, k);
+                    scores.fill_rows(i, block);
+                    *start = i;
+                }
+                *block.get(i - *start, a)
+            })
+        }
+    };
 
     let correction = cluster_correction(n_groups, n, k);
     let sandwich = sandwich(&neg_h_inv, &s_hat);
@@ -167,7 +262,7 @@ pub(crate) fn scores_needed(cov_type: &CovType) -> bool {
 pub(crate) fn cov_params_for_type(
     cov_type: &CovType,
     hessian: &Mat<f64>,
-    scores: Option<&Mat<f64>>,
+    scores: Option<&dyn ScoreRows>,
     n: usize,
     k: usize,
 ) -> Result<Mat<f64>, MleError> {
@@ -411,6 +506,87 @@ mod tests {
         assert!(scores_needed(&CovType::Hc0));
         assert!(scores_needed(&CovType::Hc1));
         assert!(scores_needed(&CovType::Cluster { groups: None }));
+    }
+
+    /// 行列を持つが`as_matrix`を返さない供給元（行ブロックごとの足し込みの経路を、行列と比べるため）。
+    struct BlockwiseOnly(Mat<f64>);
+
+    impl ScoreRows for BlockwiseOnly {
+        fn nrows(&self) -> usize {
+            self.0.nrows()
+        }
+
+        fn ncols(&self) -> usize {
+            self.0.ncols()
+        }
+
+        fn fill_rows(&self, start: usize, out: &mut Mat<f64>) {
+            self.0.fill_rows(start, out);
+        }
+    }
+
+    /// 行ブロックの境界（`score_block_rows`）をまたぐ行数・またがない行数で、行ブロックの供給元は
+    /// 行列と同じ共分散を返す。クラスターは足し込みの順序が同じなのでビット単位で、OPG・サンドイッチは
+    /// 和の順序が変わるので丸め誤差の範囲（相対`1e-12`）で一致する。
+    #[test]
+    fn blockwise_scores_give_the_same_covariances_as_the_score_matrix() {
+        for n in [
+            7,
+            score_block_rows(3) - 1,
+            score_block_rows(3),
+            score_block_rows(3) + 1,
+            2 * score_block_rows(3) + 5,
+        ] {
+            let k = 3;
+            let scores = Mat::from_fn(n, k, |i, j| {
+                (((i * (j + 3) + 7 * j) % 23) as f64 - 11.0) * 0.1 + 0.01 * (i % 5) as f64
+            });
+            let hessian = Mat::from_fn(k, k, |i, j| {
+                if i == j {
+                    -(n as f64) * (1.0 + i as f64)
+                } else {
+                    -0.1 * n as f64
+                }
+            });
+            let labels: Vec<String> = (0..n).map(|i| format!("g{}", (i * 7) % 11)).collect();
+            let groups = GroupCodes::from_labels(&labels);
+            let blockwise = BlockwiseOnly(scores.clone());
+
+            let close = |a: &Mat<f64>, b: &Mat<f64>, what: &str| {
+                for i in 0..k {
+                    for j in 0..k {
+                        let (x, y) = (*a.get(i, j), *b.get(i, j));
+                        assert!(
+                            (x - y).abs() <= 1e-12 * y.abs().max(1e-30),
+                            "n={n} {what} ({i}, {j}): {x} vs {y}"
+                        );
+                    }
+                }
+            };
+            close(
+                &opg_cov_params(&blockwise, k).unwrap(),
+                &opg_cov_params(&scores, k).unwrap(),
+                "opg",
+            );
+            for variant in [SandwichVariant::Hc0, SandwichVariant::Hc1] {
+                close(
+                    &sandwich_cov_params(&hessian, &blockwise, n, k, variant).unwrap(),
+                    &sandwich_cov_params(&hessian, &scores, n, k, variant).unwrap(),
+                    "sandwich",
+                );
+            }
+            let streamed = cluster_cov_params(&hessian, &blockwise, n, k, &groups).unwrap();
+            let direct = cluster_cov_params(&hessian, &scores, n, k, &groups).unwrap();
+            for i in 0..k {
+                for j in 0..k {
+                    assert_eq!(
+                        streamed.get(i, j).to_bits(),
+                        direct.get(i, j).to_bits(),
+                        "n={n} cluster ({i}, {j})"
+                    );
+                }
+            }
+        }
     }
 
     /// `cov_params_for_type`は`cov_type`ごとに対応する個別関数を呼ぶだけの振り分けなので、

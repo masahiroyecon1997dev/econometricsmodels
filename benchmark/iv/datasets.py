@@ -125,6 +125,47 @@ THREE_ENDOG_X_ENDOG = ["endog1", "endog2", "endog3"]
 THREE_ENDOG_INSTRUMENTS = ["z1", "z2", "z3", "z4"]
 
 
+# include_intercept=False（切片なし）のシナリオ。キーが`fixtures["no_intercept"]`
+# 直下のシナリオ名。2SLS・GMMのフィクスチャ生成（主リファレンス・クロスチェック）と
+# テストが同じ定義を参照する。
+# x_exog_emptyは`x_exog=[]`かつ切片なしで、弱操作変数診断の制限モデルが
+# 回帰変数0個になる退化ケース（`docs/spec/iv-spec.md`3.4節参照）。
+NO_INTERCEPT_SCENARIOS: dict[str, dict] = {
+    "baseline": {
+        "dataset": "baseline",
+        "x_exog": ["x1"],
+        "x_endog": ["endog1"],
+        "instruments": ["z1", "z2"],
+    },
+    "just_identified": {
+        "dataset": "just_identified",
+        "x_exog": ["x1"],
+        "x_endog": ["endog1"],
+        "instruments": ["z1"],
+    },
+    "x_exog_empty": {
+        "dataset": "baseline",
+        "x_exog": [],
+        "x_endog": ["endog1"],
+        "instruments": ["z1", "z2"],
+    },
+    "multi_endog": {
+        "dataset": "baseline_multi_endog",
+        "x_exog": ["x1"],
+        "x_endog": ["endog1", "endog2"],
+        "instruments": ["z1", "z2", "z3"],
+    },
+}
+
+
+# ivregが切片なしでfitできないシナリオ。回帰変数が1列だけ（`x_exog=[]`かつ
+# 切片なし）だと`ivreg.fit`が`coef(auxreg)`を行列として扱えず
+# "incorrect number of dimensions"で失敗する（ivreg 0.6.8で実測、切片ありの
+# `y ~ endog1 | z1 + z2`は通る）。この退化ケースはlinearmodelsのfixtureと
+# `first_stage()`の直接比較テストで検証する。
+IVREG_UNSUPPORTED_NO_INTERCEPT = {"x_exog_empty"}
+
+
 def with_card_region(df: pl.DataFrame) -> pl.DataFrame:
     """Wooldridge cardに、地域ダミー（`reg661`〜`reg669`）から作った実カテゴリ列
     `region`（文字列、9グループ）を足す。実データでのクラスターロバストSEの
@@ -422,3 +463,42 @@ if __name__ == "__main__":
 
     scenario_arg = sys.argv[1] if len(sys.argv) > 1 else "baseline"
     preview_dataset(scenario_arg, generate_iv_dataset)
+
+
+# ── Windmeijer補正の外部照合用の動的パネル（`plm::pgmm`と照合する） ────────────────
+#
+# `y_it = ρ y_{i,t-1} + β x_it + η_i + e_it`（`x`は`η`と相関する外生変数、`e`は`x`に依存する
+# 不均一分散）。階差を取った式`Δy_it`を`Δy_{i,t-1}`と`Δx_it`で説明し、操作変数は`y_{i,1..t-2}`
+# （各期・各ラグを別の列にした標準のArellano-Bond操作変数）と`Δx_it`。`plm::pgmm`の階差GMMと
+# 同じ推定問題になり、`IV(estimator="gmm")`に写せる（`tests/support/_iv_windmeijer_helpers.py`）。
+WINDMEIJER_PANEL_RHO = 0.5
+WINDMEIJER_PANEL_BETA = 0.8
+
+# シナリオ: 個体数`n`・期数`t`・乱数のシード。`baseline`は操作変数11本（階差式の4期×ラグ10本と
+# `Δx`）、`short`は4本（階差式の2期×ラグ3本と`Δx`）で、操作変数の数が違う2つの過剰識別。
+WINDMEIJER_PANEL_SCENARIOS = {
+    "baseline": {"n": 120, "t": 6, "seed": 20241},
+    "short": {"n": 80, "t": 4, "seed": 20242},
+}
+
+
+def generate_windmeijer_panel(scenario: str) -> pl.DataFrame:
+    """Windmeijer補正の外部照合用の動的パネル（列`id`・`t`・`y`・`x`、個体・期の順）を生成する。"""
+    spec = WINDMEIJER_PANEL_SCENARIOS[scenario]
+    rng = np.random.default_rng(spec["seed"])
+    rows: list[tuple[int, int, float, float]] = []
+    for i in range(spec["n"]):
+        eta = rng.normal()
+        y_prev = eta + rng.normal()
+        for t in range(1, spec["t"] + 1):
+            x = 0.5 * eta + rng.normal()
+            e = rng.normal() * (0.6 + 0.5 * abs(x))
+            y = (
+                WINDMEIJER_PANEL_RHO * y_prev
+                + WINDMEIJER_PANEL_BETA * x
+                + eta
+                + e
+            )
+            rows.append((i, t, y, x))
+            y_prev = y
+    return pl.DataFrame(rows, schema=["id", "t", "y", "x"], orient="row")

@@ -14,7 +14,8 @@ ivDiagが返すのは内生変数が1個のときの統計量だけで、標準�
 - **Kleibergen-Paap の rk Wald F**: robust は`F.robust`（本実装の`hc1`）、cluster は`F.cluster`。
 - **有効F**: `eff_F`（robust は`hc1`、cluster）。
 
-rk LM統計量・Stock-Yogoの臨界値・内生変数が複数のケース・DK・HC2・HC3は比べられない。
+rk LM統計量・Stock-Yogoの臨界値・内生変数が複数のケース・DK・HC2・HC3は比べられない
+（DKのrk LM・rk Wald Fは`generate_fe_iv_dk_diagnostics_crosscheck_fixtures.py`のivreg2r）。
 1-wayの固定効果は`classical`・`hc1`・クラスター（個体・時点・region・不均衡なregion・sector）、2-wayは
 `classical`・`hc1`・`sector`のクラスター。2-wayで個体・時点・regionのクラスターを含めないのは、
 ivDiag（lfe）が、固定効果のどれかがクラスターにネストするとネストしない固定効果も自由度から外すため
@@ -36,7 +37,8 @@ from benchmark.common import (
     run_fixture_cli,
 )
 from benchmark.iv.references.ivdiag_ref import run_ivdiag_r
-from benchmark.panel.fe_iv_cases import Case, ivdiag_cases
+from benchmark.panel.fe_iv_cases import Case, ivdiag_cases, real_cases
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 
 
 def run_case(case: Case) -> dict:
@@ -62,7 +64,7 @@ def run_case(case: Case) -> dict:
 
 def build_fixtures() -> dict:
     fixtures: dict = {}
-    for case in ivdiag_cases():
+    for case in [*ivdiag_cases(), *real_cases("ivdiag")]:
         node = fixtures
         for key in case.path[:-1]:
             node = node.setdefault(key, {})
@@ -85,7 +87,7 @@ def build_fixtures() -> dict:
             "固定効果がネストしないsectorだけ（ネストするとivDiagの自由度の数え方が違う）。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """FEの実行時間・メモリ使用量を linearmodels と比較するベンチマークスクリプト。
 
-CLAUDE.md 1章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
+CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
 `FE(...).fit()` 全体（Python API呼び出し、Arrow変換・PyO3オーバーヘッド込みの
 エンドツーエンド）を計測する。
 
@@ -70,8 +70,8 @@ method でデータの形が変わるため、`PerfAdapter.method_dataframes`（
 打ち切りの既定（atol・btol=1e-8）のまま測る（利用者が普通に呼ぶ設定。engineの
 `tol`は1e-12で、精度はengineの方が厳しい側）。`AbsorbingLS.fit`は`params`等を
 その場で計算するので、遅延評価の確定は`params`・`std_errors`・`tstats`・`pvalues`の
-アクセスだけにしている（engineが一括計算するパネルR²・F統計量に当たる量は
-`AbsorbingLS`に無い）。`absorb`に渡すカテゴリ列は`build_pandas_df`で作り、計測区間の外に置く。
+アクセスだけにしている（engineが一括計算するパネルR²〈within・between・overall〉は
+`AbsorbingLS`に無く、モデルのF統計量は読まない）。`absorb`に渡すカテゴリ列は`build_pandas_df`で作り、計測区間の外に置く。
 
 3-wayのHC2/HC3は`linearmodels`に対応が無いのでengine単独で、cov軸に
 `hc2_three_way`・`hc3_three_way`として足す（n=100,000・k=5）。3-wayの`classical`は
@@ -141,6 +141,7 @@ from performance._perf_harness import (
     CovCase,
     FitContext,
     PerfAdapter,
+    ReferenceInput,
     run_cli,
 )
 
@@ -192,7 +193,7 @@ _COV_CASES = (
     CovCase("hc2", "hc2", libraries=("engine",)),
     CovCase("hc3", "hc3", libraries=("engine",)),
     # entity クラスター（モジュール docstring 参照）。クラスター列はハーネスが
-    # 作らず、engine は entity 列を既定で使う。
+    # 作らないので、engine には entity 列を指定する。
     CovCase("cluster", "cluster"),
     CovCase("dk", "dk"),
     # 3次元の固定効果のHC2/HC3（linearmodelsに対応が無いためengine単独。モジュール
@@ -261,11 +262,21 @@ def _build_pandas_df(df: pl.DataFrame) -> pd.DataFrame:
     return pdf.set_index([_ENTITY_COL, _TIME_COL])
 
 
+def _build_reference_input(ctx: FitContext) -> ReferenceInput:
+    data = ctx.pandas_df
+    model = {"dependent": data[ctx.y_col], "exog": data[ctx.x_cols]}
+    if ctx.method == "three_way":
+        model["absorb"] = data[_ABSORB_COLS]
+    return ReferenceInput(model=model)
+
+
 def _fit_once_engine(ctx: FitContext):
     from econometricsmodels import FE, FEOptions
 
     effects = _EFFECTS[ctx.method]
     kwargs: dict = {"cov_type": ctx.cov_type}
+    if ctx.cov_type == "cluster":
+        kwargs["cluster"] = _ENTITY_COL
     if ctx.cov_type == "dk":
         kwargs.update(dk_time=_TIME_COL, dk_bandwidth=_DK_BANDWIDTH)
     elif ctx.cov_type not in _ENGINE_COV_TYPES:
@@ -285,11 +296,7 @@ def _fit_once_absorbing_ls(ctx: FitContext):
             f"three_way is measured with classical only, got {ctx.cov_type!r}"
         )
 
-    mod = AbsorbingLS(
-        ctx.pandas_df[ctx.y_col],
-        ctx.pandas_df[ctx.x_cols],
-        absorb=ctx.pandas_df[_ABSORB_COLS],
-    )
+    mod = AbsorbingLS(**ctx.reference.model)
     res = mod.fit(cov_type="unadjusted", debiased=True)
     _ = (res.params, res.std_errors, res.tstats, res.pvalues)
     return res
@@ -302,8 +309,7 @@ def _fit_once_linearmodels(ctx: FitContext):
         return _fit_once_absorbing_ls(ctx)
     two_way = ctx.method in ("two_way", "two_way_unbalanced")
     mod = PanelOLS(
-        ctx.pandas_df[ctx.y_col],
-        ctx.pandas_df[ctx.x_cols],
+        **ctx.reference.model,
         entity_effects=True,
         time_effects=two_way,
     )
@@ -312,7 +318,7 @@ def _fit_once_linearmodels(ctx: FitContext):
     elif ctx.cov_type == "hc1":
         lm_cov_type, cov_config = "robust", {"debiased": True}
     elif ctx.cov_type == "cluster":
-        # engine の既定（entity クラスター）に対応する。
+        # engine の entity クラスター（`cluster`に個体の列を指定）に対応する。
         lm_cov_type, cov_config = (
             "clustered",
             {"debiased": True, "cluster_entity": True},
@@ -363,6 +369,7 @@ FE_ADAPTER = PerfAdapter(
     },
     build_dataframe=_build_dataframe,
     build_pandas_df=_build_pandas_df,
+    build_reference_input=_build_reference_input,
     fit_once=_fit_once,
     default_method="one_way",
     extra_methods=("two_way", "two_way_unbalanced", "three_way"),

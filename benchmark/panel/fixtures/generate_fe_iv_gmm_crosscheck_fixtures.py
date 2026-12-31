@@ -9,6 +9,8 @@ R `momentfit`（`benchmark/iv/references/run_momentfit.R`）に渡す。`linearm
 `benchmark/panel/references/within_gmm_r.py`のモジュールdocが正本。
 ケースは`benchmark/panel/fe_iv_gmm_cases.py`の`crosscheck_cases()`。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_iv_gmm_cov_crosscheck.json`に書き出す。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_iv_gmm_crosscheck_fixtures
 """
@@ -28,8 +30,12 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
-from benchmark.panel.fe_iv_gmm_cases import GmmCase, crosscheck_cases
+from benchmark.panel.fe_iv_gmm_cases import (
+    GmmCase,
+    crosscheck_cases,
+    real_primary_cases,
+)
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.within_gmm_r import run_within_momentfit
 
 _MAX_WORKERS = 4
@@ -49,7 +55,7 @@ def _r(expression: str) -> str:
 
 
 def build_fixtures() -> dict:
-    cases = crosscheck_cases()
+    cases = [*crosscheck_cases(), *real_primary_cases()]
     with ThreadPoolExecutor(max_workers=_MAX_WORKERS) as pool:
         results = list(pool.map(_run, cases))
     fixtures: dict = {}
@@ -72,15 +78,19 @@ def build_fixtures() -> dict:
             "one_stepは重み(Z'Z/n)^-1で推定しJはclassicalのS（Sargan）、iteratedは初期推定から回数を"
             "固定して重みを作り直す。標準誤差はrun_momentfit.Rの補正(n-k)を、classical・hc1でdf_resid、"
             "clusterでn-K（fixestのnonnested）に直したスカラー（手書き）を掛けた値。overid_statisticは"
-            "classical重みとone_stepで(n-n_absorbed)/nを掛けた本実装の尺度。z分布・chi2。"
+            "classical・robust重みとone_stepで(n-n_absorbed)/nを掛けた本実装の尺度。z分布・chi2。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_iv_gmm_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_iv_gmm_cov_crosscheck.json",
+        cov_purpose=(
+            "within変換後のデータへのR momentfitによる、FE-GMMの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_gmm_crosscheck.jsonと同じケース。"
+        ),
     )

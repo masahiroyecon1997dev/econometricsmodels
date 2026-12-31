@@ -4,8 +4,8 @@
 
 use super::input::{FeAbsorption, FeInput};
 use crate::panel::common::{
-    ColumnRole, PanelError, WithinTransform, check_leverage_dimension, covers_every_combination,
-    ensure_no_singleton_groups, ensure_no_zero_variance_columns,
+    ColumnRole, DummyLeverageCache, PanelError, WithinTransform, check_leverage_dimension,
+    covers_every_combination, ensure_no_singleton_groups, ensure_no_zero_variance_columns,
 };
 use crate::shared::alternating_projections::{GroupSystem, ProjectionOptions};
 use crate::shared::error::CommonError;
@@ -32,6 +32,9 @@ pub(crate) struct WithinOutput {
     /// 変換後の値に残る誤差の、元の値の最大絶対値に対する相対的な大きさ。閉形式（バランスパネル）は0、
     /// 交互射影（不均衡）は打ち切りの許容度に比例する。分散ゼロ・完全適合の判定に足す。
     pub(crate) noise: f64,
+    /// この変換の次元でのHC2/HC3のダミーのレバレッジの置き場。同じ行・次元の回帰をするFEIVは、
+    /// `clone`を渡して使い回す。
+    pub(crate) dummy_leverage: DummyLeverageCache,
 }
 
 /// 交互射影が各列から引いた各次元の効果。`y[d]`・`x[j][d]`は、次元`d`（`effects`の順。0が個体、1が時点）の
@@ -90,23 +93,29 @@ fn transform_input_columns(
         columns,
         absorbed,
         noise,
+        ..
     } = within_transform_columns(levels, &columns, absorption, leverage_needed)?;
+    // 入力と同じ本数の列が同じ順で返る契約。足りなければ実装の誤り。
+    let missing = || CommonError::internal("the within transform returned no column for y");
     let mut columns = columns.into_iter();
-    let y = columns.next().unwrap_or_default();
+    let y = columns.next().ok_or_else(missing)?;
     let x = columns.collect();
-    let absorbed = absorbed.map(|per_column| {
-        let mut per_column = per_column.into_iter();
-        let y = per_column.next().unwrap_or_default();
-        AbsorbedEffects {
-            y,
-            x: per_column.collect(),
-        }
-    });
+    let absorbed = absorbed
+        .map(|per_column| {
+            let mut per_column = per_column.into_iter();
+            let y = per_column.next().ok_or_else(missing)?;
+            Ok::<_, CommonError>(AbsorbedEffects {
+                y,
+                x: per_column.collect(),
+            })
+        })
+        .transpose()?;
     Ok(WithinOutput {
         y,
         x,
         absorbed,
         noise,
+        dummy_leverage: DummyLeverageCache::default(),
     })
 }
 
@@ -117,6 +126,8 @@ pub(crate) struct WithinColumns {
     pub(crate) absorbed: Option<Vec<Vec<Vec<f64>>>>,
     /// [`WithinOutput::noise`]と同じ。全ての列の最大。
     pub(crate) noise: f64,
+    /// 列ごとの`noise`（列の順は入力と同じ）。使う列だけで最大を取り直すために持つ。
+    pub(crate) column_noise: Vec<f64>,
 }
 
 /// `levels`（吸収する次元、`effects`の順）で`columns`の各列から固定効果を除く。FEの`y`・`x`と、
@@ -146,6 +157,7 @@ pub(crate) fn within_transform_columns(
                 columns: columns.iter().map(|col| within.apply(col)).collect(),
                 absorbed: None,
                 noise: 0.0,
+                column_noise: vec![0.0; columns.len()],
             })
         }
         [entity, time] => {
@@ -159,6 +171,7 @@ pub(crate) fn within_transform_columns(
                     columns: columns.iter().map(|col| within.apply(col)).collect(),
                     absorbed: None,
                     noise: 0.0,
+                    column_noise: vec![0.0; columns.len()],
                 });
             }
             project_out_columns(levels, columns, absorption)
@@ -190,6 +203,7 @@ fn project_out_columns(
     };
     // 元の列の絶対値の最大に対する、変換後の値に残る誤差の見積もりの最大。
     let mut relative_error = 0.0_f64;
+    let mut column_noise = Vec::with_capacity(columns.len());
     let mut projected_columns = Vec::with_capacity(columns.len());
     let mut absorbed = Vec::with_capacity(columns.len());
     for col in columns {
@@ -200,9 +214,13 @@ fn project_out_columns(
                 relative_change: failure.relative_change,
             })?;
         let scale = col.iter().fold(0.0_f64, |m, v| m.max(v.abs()));
-        if scale > 0.0 {
-            relative_error = relative_error.max(projected.error_bound / scale);
-        }
+        let column_error = if scale > 0.0 {
+            projected.error_bound / scale
+        } else {
+            0.0
+        };
+        relative_error = relative_error.max(column_error);
+        column_noise.push(ABSORPTION_NOISE_SAFETY * column_error);
         projected_columns.push(projected.values);
         absorbed.push(projected.effects);
     }
@@ -210,6 +228,7 @@ fn project_out_columns(
         columns: projected_columns,
         absorbed: Some(absorbed),
         noise: ABSORPTION_NOISE_SAFETY * relative_error,
+        column_noise,
     })
 }
 

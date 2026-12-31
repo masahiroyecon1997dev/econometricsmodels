@@ -110,7 +110,7 @@ fn fit_lr_statistic_can_be_negative_when_include_intercept_is_false() {
     let n = 4usize;
     let k = 2usize; // 切片なし、x1・x2のみ
     assert_eq!(estimator.df_model(), k - 1);
-    assert_eq!(estimator.df_resid(), n - k);
+    assert_eq!(estimator.df_resid(), (n - k) as i64);
 
     let expected_aic = -2.0 * estimator.log_likelihood() + 2.0 * (k as f64);
     let expected_bic = -2.0 * estimator.log_likelihood() + (n as f64).ln() * (k as f64);
@@ -224,7 +224,7 @@ fn fit_computes_goodness_of_fit_statistics_matching_independently_recomputed_val
     assert!((estimator.pseudo_r_squared() - expected_pseudo_r2).abs() < 1e-9);
 
     assert_eq!(estimator.df_model(), k - 1);
-    assert_eq!(estimator.df_resid(), n - k);
+    assert_eq!(estimator.df_resid(), (n - k) as i64);
     assert_eq!(estimator.n_obs(), n);
 
     let chi2 = ChiSquared::new((k - 1) as f64).unwrap();

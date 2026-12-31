@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 import polars as pl
 
 from benchmark.common import (
+    build_formula,
     extract_params_std_errors,
     hac_auto_lag,
     load_frozen_dataset,
@@ -128,7 +129,7 @@ def run(
         if formula is None:
             exclude = {"y", "weight"} | ({weight_col} if weight_col else set())
             x_cols = [c for c in df.columns if c not in exclude]
-            formula = "y ~ " + " + ".join(x_cols)
+            formula = build_formula("y", x_cols)
     elif dataset_source == "wooldridge":
         pandas_df = _load_wooldridge(dataset).to_pandas()
         if formula is None:
@@ -213,7 +214,7 @@ def run_predict(
         pandas_df = df.to_pandas()
         if formula is None:
             x_cols = [c for c in df.columns if c not in ("y", "weight")]
-            formula = "y ~ " + " + ".join(x_cols)
+            formula = build_formula("y", x_cols)
     elif dataset_source == "wooldridge":
         pandas_df = _load_wooldridge(dataset).to_pandas()
         if formula is None:

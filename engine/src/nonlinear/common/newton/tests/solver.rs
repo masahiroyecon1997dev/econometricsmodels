@@ -3,12 +3,15 @@
 use crate::nonlinear::common::error::MleError;
 use crate::nonlinear::common::numerics::l2_norm;
 use crate::nonlinear::common::options::SolverType;
-use crate::nonlinear::common::solver::run_solver;
+use crate::nonlinear::common::solver::{
+    run_solver, run_solver_keeping_problem, run_solver_keeping_problem_avoiding_saddles,
+};
 use crate::nonlinear::common::test_support::*;
 use argmin::core::CostFunction;
 use argmin::core::Error as OptimizerError;
 use argmin::core::Gradient;
 use argmin::core::Hessian;
+use std::cell::RefCell;
 
 /// `Hessian`が常にゼロ行列（特異）を返すダミー問題。`newton_step`の特異性検出を
 /// `run_solver`経由で（`FaerNewton`・`convert_optimizer_error`のダウンキャストを含めて）
@@ -78,6 +81,91 @@ impl Hessian for IllConditionedProblem {
 
     fn hessian(&self, param: &Self::Param) -> Result<Self::Hessian, OptimizerError> {
         Ok(vec![vec![if param[0].abs() < 1.0 { 1e-12 } else { 1.0 }]])
+    }
+}
+
+/// `Σ (exp(θᵢ-aᵢ) - (θᵢ-aᵢ))`（最小点`θ = a`）。2次関数ではないので収束までに数回の反復が
+/// 要る。コストを評価した点をビット列で記録する。
+struct CostRecordingProblem {
+    target: Vec<f64>,
+    cost_points: RefCell<Vec<Vec<u64>>>,
+}
+
+impl CostFunction for CostRecordingProblem {
+    type Param = Vec<f64>;
+    type Output = f64;
+    fn cost(&self, param: &Self::Param) -> Result<Self::Output, OptimizerError> {
+        self.cost_points
+            .borrow_mut()
+            .push(param.iter().map(|v| v.to_bits()).collect());
+        Ok(param
+            .iter()
+            .zip(&self.target)
+            .map(|(p, a)| (p - a).exp() - (p - a))
+            .sum())
+    }
+}
+
+impl Gradient for CostRecordingProblem {
+    type Param = Vec<f64>;
+    type Gradient = Vec<f64>;
+    fn gradient(&self, param: &Self::Param) -> Result<Self::Gradient, OptimizerError> {
+        Ok(param
+            .iter()
+            .zip(&self.target)
+            .map(|(p, a)| (p - a).exp() - 1.0)
+            .collect())
+    }
+}
+
+impl Hessian for CostRecordingProblem {
+    type Param = Vec<f64>;
+    type Hessian = Vec<Vec<f64>>;
+    fn hessian(&self, param: &Self::Param) -> Result<Self::Hessian, OptimizerError> {
+        let k = param.len();
+        Ok((0..k)
+            .map(|i| {
+                (0..k)
+                    .map(|j| {
+                        if i == j {
+                            (param[i] - self.target[i]).exp()
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect()
+            })
+            .collect())
+    }
+}
+
+/// LMラダーが受理した候補のコストは次の反復で使い回し、同じ点を評価し直さない。
+#[test]
+fn run_solver_newton_does_not_evaluate_the_cost_twice_at_the_same_point() {
+    let problem = CostRecordingProblem {
+        target: vec![1.0, -2.0],
+        cost_points: RefCell::new(Vec::new()),
+    };
+    let (output, problem) = run_solver_keeping_problem(
+        problem,
+        SolverType::Newton,
+        vec![0.0, 0.0],
+        35,
+        1e-6,
+        1,
+        true,
+    )
+    .unwrap();
+
+    assert!(output.converged);
+    assert!((output.params[0] - 1.0).abs() < 1e-6, "{:?}", output.params);
+    assert!((output.params[1] + 2.0).abs() < 1e-6, "{:?}", output.params);
+    // 受理した点で次の反復に進む経路を通っていることを確かめる。
+    assert!(output.n_iter >= 3, "n_iter={}", output.n_iter);
+
+    let points = problem.cost_points.into_inner();
+    for (i, point) in points.iter().enumerate() {
+        assert!(!points[..i].contains(point), "evaluated twice: {point:?}");
     }
 }
 
@@ -191,5 +279,72 @@ fn faer_newton_terminate_reflects_gradient_at_returned_params_not_previous_param
         "converged=true was reported but the actual gradient at the returned params {:?} is {:?}",
         output.params,
         actual_grad
+    );
+}
+
+/// `f(x, y) = x² - y² + y⁴`。原点が鞍点で、最小点は`y = ±1/√2`。
+struct SaddleProblem;
+
+impl CostFunction for SaddleProblem {
+    type Param = Vec<f64>;
+    type Output = f64;
+
+    fn cost(&self, p: &Self::Param) -> Result<f64, OptimizerError> {
+        Ok(p[0].powi(2) - p[1].powi(2) + p[1].powi(4))
+    }
+}
+
+impl Gradient for SaddleProblem {
+    type Param = Vec<f64>;
+    type Gradient = Vec<f64>;
+
+    fn gradient(&self, p: &Self::Param) -> Result<Vec<f64>, OptimizerError> {
+        Ok(vec![2.0 * p[0], -2.0 * p[1] + 4.0 * p[1].powi(3)])
+    }
+}
+
+impl Hessian for SaddleProblem {
+    type Param = Vec<f64>;
+    type Hessian = Vec<Vec<f64>>;
+
+    fn hessian(&self, p: &Self::Param) -> Result<Vec<Vec<f64>>, OptimizerError> {
+        Ok(vec![vec![2.0, 0.0], vec![0.0, -2.0 + 12.0 * p[1].powi(2)]])
+    }
+}
+
+/// 生のNewtonステップは不定符号の点から鞍点に向かい、勾配が0なので収束したことになる。
+/// 鞍点を避ける入口は、正定値にしたステップだけを使って最小点に着く。
+#[test]
+fn run_solver_avoiding_saddles_leaves_a_saddle_that_the_raw_step_converges_to() {
+    let start = vec![0.5, 1.0e-3];
+    let raw = run_solver(
+        SaddleProblem,
+        SolverType::Newton,
+        start.clone(),
+        35,
+        1e-8,
+        1,
+        true,
+    )
+    .unwrap();
+    assert!(raw.converged);
+    assert!(raw.params[1].abs() < 1e-6, "{:?}", raw.params);
+
+    let (output, _) = run_solver_keeping_problem_avoiding_saddles(
+        SaddleProblem,
+        SolverType::Newton,
+        start,
+        35,
+        1e-8,
+        1,
+        true,
+    )
+    .unwrap();
+    assert!(output.converged);
+    assert!(output.params[0].abs() < 1e-6, "{:?}", output.params);
+    assert!(
+        (output.params[1] - 0.5_f64.sqrt()).abs() < 1e-6,
+        "{:?}",
+        output.params
     );
 }

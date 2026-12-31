@@ -3,7 +3,7 @@
 //! のスコア計算式はLogitの`Σᵢ(yᵢ-pᵢ)xᵢ`をそのまま移植せず、Probit固有の
 //! `Σᵢλᵢxᵢ`（`ProbitProblem::gradient`と同じ一般化残差、プロパティ本体のdoc
 //! コメント参照）に置き換えている。それ以外の不変条件の理論的根拠・較正方針の
-//! 詳細は`logit/fit/tests/proptests.rs`側のdocコメント参照（`testing-policy.md`「property-basedテスト」
+//! 詳細は`logit/fit/tests/proptests.rs`側のdocコメント参照（`engine-testing.md`「property-basedテスト」
 //! 参照）。
 //!
 //! プロパティの有効性検証（バグ注入→検出確認→元に戻す）は3件とも実施済み:
@@ -21,6 +21,7 @@ use crate::nonlinear::common::SolverType;
 use crate::nonlinear::common::clamped_pdf_cdf;
 use crate::nonlinear::probit::ProbitEstimator;
 use crate::nonlinear::probit::ProbitInput;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 use statrs::distribution::ContinuousCDF;
@@ -111,7 +112,7 @@ fn assert_approx_eq(actual: f64, expected: f64, msg: &str) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(proptest_config(256))]
 
     /// MLEの一次条件（スコア方程式）: 収束点で`Σᵢλᵢxᵢ ≈ 0`が全パラメータ列で
     /// 成り立つ（`λᵢ = qᵢφ(qᵢzᵢ)/Φ(qᵢzᵢ)`、`qᵢ=2yᵢ-1`。`ProbitProblem::gradient`

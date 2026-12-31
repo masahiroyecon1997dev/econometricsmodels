@@ -1,6 +1,6 @@
 //! 入力検証・エラー返却・クラスター数の境界（受理する側を含む）のテスト。
 
-use super::fit_cluster_weighted;
+use super::{fit_cluster_weighted, fit_cluster_weighted_with};
 use crate::iv::common::IvError;
 use crate::iv::common::IvInput;
 use crate::iv::gmm::GmmEstimator;
@@ -12,6 +12,7 @@ use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::gmm_weight::WeightType;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// 2段階GMMで`weight_type`が不正（`Cluster`で`groups`未指定）なら
 /// `MissingClusterColumn`になる（1段階GMMは`weight_type`を持たないため検証もしない、
@@ -50,9 +51,9 @@ fn fit_returns_missing_cluster_column_error_when_two_step_gmm_has_invalid_cluste
 }
 
 /// 同様に2段階GMMで`weight_type=Hac`の`lags`が範囲外なら
-/// `InvalidHacLags`になる。
+/// `InvalidHacBandwidth`になる。
 #[test]
-fn fit_returns_invalid_hac_lags_error_when_two_step_gmm_has_invalid_hac_weight_type() {
+fn fit_returns_invalid_hac_bandwidth_error_when_two_step_gmm_has_invalid_hac_weight_type() {
     let (y, x_endog, z1, z2) = heteroskedastic_test_columns();
     let n = y.len();
     let input = IvInput::from_columns(
@@ -72,7 +73,8 @@ fn fit_returns_invalid_hac_lags_error_when_two_step_gmm_has_invalid_hac_weight_t
         input,
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(-1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(-1.0),
                 time_order: row_time_order(n),
             },
         },
@@ -82,7 +84,7 @@ fn fit_returns_invalid_hac_lags_error_when_two_step_gmm_has_invalid_hac_weight_t
     );
     assert_eq!(
         result.unwrap_err(),
-        IvError::Common(CommonError::InvalidHacLags { hac_lags: -1, n })
+        IvError::Common(CommonError::InvalidHacBandwidth { bandwidth: -1.0, n })
     );
 }
 
@@ -117,6 +119,37 @@ fn fit_returns_insufficient_clusters_for_weight_matrix_when_just_identified_and_
             min_clusters: 3
         })
     );
+}
+
+/// 反復・CUEは、過剰識別（l=3）で`G == l`も弾く（`two_step`は受理する）。`M`（G×l）が正方で正則だと
+/// `J = G`が係数に依らないため。`G = l + 1`は受理し、`J`は`G`より小さい。
+#[test]
+fn fit_requires_one_more_cluster_than_instruments_for_iterated_and_cue() {
+    let iterated = |weight| GmmType::Iterated {
+        weight,
+        max_iter: 100,
+        tol: 1e-6,
+    };
+    let cue = |weight| GmmType::Cue {
+        weight,
+        max_iter: 100,
+        tol: 1e-6,
+    };
+    assert!(fit_cluster_weighted(2, 3).is_ok());
+    for gmm_type in [iterated, cue] {
+        assert_eq!(
+            fit_cluster_weighted_with(2, 3, gmm_type).unwrap_err(),
+            IvError::Common(CommonError::InsufficientClustersForWeightMatrix {
+                g: 3,
+                l: 3,
+                min_clusters: 4
+            })
+        );
+        let fitted = fit_cluster_weighted_with(2, 4, gmm_type).unwrap();
+        assert!(fitted.converged());
+        let j = fitted.hansen_j_statistic().unwrap();
+        assert!(j < 4.0 - 1e-6, "{j}");
+    }
 }
 
 /// クラスター頑健版でグループ列未指定なら`MissingClusterColumn`。
@@ -192,9 +225,9 @@ fn fit_returns_insufficient_clusters_error_when_only_one_group() {
     );
 }
 
-/// `weight_type=Hac`の`lags`が範囲外（負・n以上）なら`InvalidHacLags`。
+/// `weight_type=Hac`の`lags`が範囲外（負・n以上）なら`InvalidHacBandwidth`。
 #[test]
-fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
+fn fit_returns_invalid_hac_bandwidth_error_when_out_of_range() {
     let (y, x_endog, z1, z2) = heteroskedastic_test_columns();
     let n = y.len();
     let build_input = || {
@@ -216,7 +249,8 @@ fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
         build_input(),
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(-1),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(-1.0),
                 time_order: row_time_order(n),
             },
         },
@@ -226,14 +260,15 @@ fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
     );
     assert_eq!(
         result.unwrap_err(),
-        IvError::Common(CommonError::InvalidHacLags { hac_lags: -1, n })
+        IvError::Common(CommonError::InvalidHacBandwidth { bandwidth: -1.0, n })
     );
 
     let result = GmmEstimator::fit(
         build_input(),
         GmmType::TwoStep {
             weight: WeightType::Hac {
-                lags: Some(n as i64),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(n as f64),
                 time_order: row_time_order(n),
             },
         },
@@ -243,9 +278,9 @@ fn fit_returns_invalid_hac_lags_error_when_out_of_range() {
     );
     assert_eq!(
         result.unwrap_err(),
-        IvError::Common(CommonError::InvalidHacLags {
-            hac_lags: n as i64,
-            n
+        IvError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: n as f64,
+            n,
         })
     );
 }

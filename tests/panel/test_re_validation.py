@@ -16,11 +16,9 @@ n_periods=6）は`tests/panel/conftest.py`（FEと共用、RE専用の合成デ�
 `tests/support/_re_helpers.py`。
 
 Note:
-    `CLUSTER_REQUIRED`はFEと同じ理由で構造的に到達不能
-    （`cluster=None`は常に`effects`の先頭要素の列に自動フォールバックする、
-    `engine_pybind/src/panel/re.rs::resolve_re_cov_type`参照）。`x=[]`が
-    `ValidationError`になる理由は`engine_pybind/src/panel/re.rs`
-    モジュールdoc「`x`の空リストを許容しない」参照。
+    `CLUSTER_REQUIRED`（`cluster`の省略）は
+    `tests/cross_method/test_effects_argument.py`が確認する。`x=[]`と
+    `REOptions.null_model`のエラーは`test_re_null_model.py`が確認する。
 
     **RE固有の重要な注意（σ_ε²用の内部1-way FE呼び出し vs ハウスマン検定用の
     内部FE呼び出しの違い）**: RE自身の`swamy_arora_variance_components`
@@ -53,6 +51,10 @@ from econometricsmodels import (
     ErrorCode,
     REOptions,
     ValidationError,
+)
+
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
 )
 
 # ── ValidationError（入力データ: 変数ロールの重複） ───────────────────
@@ -180,13 +182,83 @@ def test_duplicate_within_x_raises(fe_dataset):
         RE(fe_dataset, y="y", x=["x1", "x1"], effects=["entity"]).fit()
 
 
-def test_x_empty_raises(fe_dataset):
-    """`x=[]`は「分散成分（ICC）のみを推定するnullモデル」として単独で意味を
-    持つユースケースだが、他手法との一貫性を優先し拒否する設計判断
-    （`engine_pybind/src/panel/re.rs`モジュールdoc参照）。
+@pytest.mark.parametrize(
+    "variance_method", ["swamy_arora", "wallace_hussain", "amemiya"]
+)
+@pytest.mark.parametrize(
+    "one_level,effects,other_distinct",
+    [
+        ("entity", ["entity"], False),
+        ("entity", ["entity", "time"], False),
+        ("time", ["entity", "time"], False),
+        ("entity", ["entity", "time"], True),
+        ("time", ["entity", "time"], True),
+    ],
+    ids=[
+        "one_entity",
+        "two_way_one_entity",
+        "two_way_one_period",
+        "two_way_one_entity_unique_rows",
+        "two_way_one_period_unique_rows",
+    ],
+)
+def test_single_entity_or_period_raises(
+    variance_method, one_level, effects, other_distinct
+):
+    """水準が1つの効果の分散は識別できないので、どの推定法でも拒否する。
+
+    (個体, 時点)が重複しないパネル（`*_unique_rows`）は、相手の次元の全ての群が
+    singletonになる。案内どおりに行を除くとデータが無くなるので、singletonより
+    先に、水準が1つであることを報告する。
     """
-    with raises_error(ErrorCode.ROLE_EMPTY, argument="x"):
-        RE(fe_dataset, y="y", x=[], effects=["entity"]).fit()
+    levels = ["a", "a", "a", "b", "b", "b", "b", "b", "c", "c"]
+    one = ["o"] * len(levels)
+    if other_distinct:
+        levels = [f"d{i}" for i in range(len(levels))]
+    df = pl.DataFrame(
+        {
+            "y": [1.0, 2.0, 4.0, 8.0, 9.0, 3.0, 5.0, 4.0, 6.0, 7.0],
+            "x1": [1.0, 3.0, 2.0, 5.0, 4.0, 7.0, 2.0, 6.0, 1.0, 8.0],
+            "entity": one if one_level == "entity" else levels,
+            "time": one if one_level == "time" else levels,
+        }
+    )
+    options = REOptions(variance_method=variance_method)
+
+    with raises_error(
+        ErrorCode.EFFECT_GROUPS_TOO_FEW,
+        column=one_level,
+        argument="effects",
+        data_argument="data",
+    ):
+        RE(df, y="y", x=["x1"], effects=effects, options=options).fit()
+
+
+def test_a_single_entity_is_reported_after_the_settings_and_before_the_size():
+    # 自由度も足りない入力。同じ個体に行を足しても推定できないので、個体数を先に報告する。
+    df = pl.DataFrame(
+        {"y": [1.0, 2.0], "x1": [1.0, 3.0], "entity": ["a", "a"]}
+    )
+
+    with raises_error(ErrorCode.EFFECT_GROUPS_TOO_FEW, column="entity"):
+        RE(df, y="y", x=["x1"], effects=["entity"]).fit()
+    with raises_error(ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE):
+        RE(
+            df,
+            y="y",
+            x=["x1"],
+            effects=["entity"],
+            options=REOptions(confidence_level=2.0),
+        ).fit()
+
+
+def test_a_single_entity_is_reported_before_a_constant_outcome():
+    df = pl.DataFrame(
+        {"y": [1.0] * 4, "x1": [1.0, 3.0, 2.0, 5.0], "entity": ["a"] * 4}
+    )
+
+    with raises_error(ErrorCode.EFFECT_GROUPS_TOO_FEW, column="entity"):
+        RE(df, y="y", x=["x1"], effects=["entity"]).fit()
 
 
 # ── ValidationError（入力データ: 列の存在・欠損値） ───────────────────
@@ -411,9 +483,8 @@ def test_insufficient_degrees_of_freedom_in_internal_within_regression_raises():
 
 def test_between_regression_insufficient_entities_raises():
     """between回帰は切片+傾き`k`個で`k+1`パラメータのため、
-    `n_entities <= k+1`だと`OlsEstimator::fit`自身の`n<=k`検証で
-    `PanelError::BetweenRegressionFailed`（`engine/src/panel/CLAUDE.md`
-    「REのbetween回帰は切片+傾きk個でk+1パラメータ」参照）。entity 2つ
+    `n_entities <= k+1`だと`EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS`
+    （`docs/spec/re-spec.md`3.1節参照）。entity 2つ
     （singletonにならないよう各2観測、`x1`1本でk=1）で誘発する。
     """
     df = pl.DataFrame(
@@ -424,11 +495,10 @@ def test_between_regression_insufficient_entities_raises():
         }
     )
     with raises_error(
-        ErrorCode.INSUFFICIENT_OBSERVATIONS,
+        ErrorCode.EFFECT_GROUPS_NOT_ABOVE_COEFFICIENTS,
         stage="BETWEEN_REGRESSION_ENTITY",
-        n_obs=2,
-        n_params=2,
-        min_obs=3,
+        column="entity",
+        n_groups=2,
     ):
         RE(df, y="y", x=["x1"], effects=["entity"]).fit()
 
@@ -651,7 +721,7 @@ def test_many_regressors_cluster_raises_validation_error():
             y="y",
             x=x_cols,
             effects=["entity"],
-            options=REOptions(cov_type="cluster"),
+            options=REOptions(cov_type="cluster", cluster="entity"),
         ).fit()
 
 
@@ -685,12 +755,14 @@ def test_many_regressors_dk_raises_validation_error():
         ("cluster", "dk_bandwidth", 2, 'cov_type="dk"'),
         ("classical", "dk_time", "time", 'cov_type="dk"'),
         ("cluster", "dk_time", "time", 'cov_type="dk"'),
+        ("classical", "dk_kernel", "qs", 'cov_type="dk"'),
+        ("cluster", "dk_kernel", "bartlett", 'cov_type="dk"'),
     ],
 )
 def test_option_unused_by_cov_type_raises(
     fe_dataset, cov_type, option, value, condition
 ):
-    """選んだ`cov_type`で使われない`cluster`/`dk_bandwidth`/`dk_time`が指定されたら
+    """選んだ`cov_type`で使われない`cluster`/`dk_bandwidth`/`dk_time`/`dk_kernel`が指定されたら
     黙って無視せず`ValidationError`（`dk_time`はDriscoll-Kraay HACの時点列専用で、
     ハウスマン検定には影響しない）。
     """
@@ -729,9 +801,7 @@ def test_perfect_multicollinearity_raises_computation_error(fe_dataset):
         RE(df, y="y", x=["x1", "x2", "x3"], effects=["entity"]).fit()
 
 
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster"]
-)
+@pytest.mark.parametrize("cov_type", [c for c in PANEL_COV_TYPES if c != "dk"])
 def test_scale_variance_is_invariant_to_the_units(fe_dataset, cov_type):
     """変数間のスケールが極端に異なる設計行列（x1を`*1e6`、x2を`*1e-3`）でも失敗せず、
     単位を揃えたデータと同じ全体F統計量・p値になり、係数と標準誤差は列の倍率に従う。
@@ -741,7 +811,9 @@ def test_scale_variance_is_invariant_to_the_units(fe_dataset, cov_type):
     df = fe_dataset.with_columns(
         (pl.col("x1") * 1e6).alias("x1"), (pl.col("x2") * 1e-3).alias("x2")
     )
-    options = REOptions(cov_type=cov_type)
+    options = REOptions(
+        cov_type=cov_type, cluster="entity" if cov_type == "cluster" else None
+    )
     assert_unit_change_invariant(
         lambda d: RE(
             d, y="y", x=["x1", "x2"], effects=["entity"], options=options

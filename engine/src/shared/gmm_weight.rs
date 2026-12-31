@@ -7,9 +7,13 @@
 
 use faer::Mat;
 
-use crate::shared::covariance::{cluster_meat, hac_meat, hc_meat, resolve_hac_lags};
+use crate::shared::covariance::{
+    ResolvedHac, cluster_meat, hc_meat, resolve_hac_bandwidth, validate_hac_rank,
+};
 use crate::shared::error::{ClusterSetting, CommonError};
+use crate::shared::gmm_iteration::GmmType;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use crate::shared::validation::validate_cluster_groups;
 
 /// GMMの点推定に使う重み行列の種別（`docs/spec/iv-spec.md`1.2節）。
@@ -25,36 +29,45 @@ pub enum WeightType {
     /// クラスター頑健。`groups`が`None`の場合は`CommonError::MissingClusterColumn`、コードの
     /// 行数が`n`と食い違う場合は`CommonError::ClusterDimensionMismatch`。
     Cluster { groups: Option<GroupCodes> },
-    /// Newey-West（Bartlettカーネル）によるHAC型。`lags=None`なら
-    /// `shared::covariance::resolve_hac_lags`の経験則で自動計算する。`time_order`は`IvInput`の行と対応する長さnの配列で、この値の昇順を
-    /// 時系列順とする（必須。行順を暗黙に時系列順とみなす既定は置かない）。
+    /// HAC型。`kernel`はラグに掛ける重み。`bandwidth`の意味と非整数の扱いは[`HacKernel`]、`None`なら
+    /// カーネルによらず`floor(4*(n/100)^(2/9))`で自動計算する。`time_order`は`IvInput`の行と対応する長さnの
+    /// 配列で、この値の昇順を時系列順とする（必須。行順を暗黙に時系列順とみなす既定は置かない）。
     Hac {
-        lags: Option<i64>,
+        kernel: HacKernel,
+        bandwidth: Option<f64>,
         time_order: Vec<f64>,
     },
 }
 
-/// `weight_type`自体の引数が妥当かどうかだけを検証する（`S`は構築しない）。
+/// `gmm_type`が持つ重みの引数が妥当かどうかだけを検証する（`S`は構築しない）。
 ///
-/// `TwoStep`/`Iterated`の`weight_type`について、呼び出し元の設定ミス（`Cluster`指定なのに
-/// `groups`未指定、`Hac`の`lags`が範囲外、`Cluster`でクラスター数が重み行列`S`の階数に
-/// 足りない等）を検出する。`OneStep`は`weight_type`を持たないため呼ばれない。
+/// `TwoStep`/`Iterated`/`Cue`の`weight_type`について、呼び出し元の設定ミス（`Cluster`指定なのに
+/// `groups`未指定、`Hac`の`lags`が範囲外、`Cluster`でクラスター数が足りない等）を検出する。
+/// `OneStep`は`weight_type`を持たないので何も検証しない。
 /// `fit()`本体の`match`も`S`構築の過程で同じ検証を重ねて行う
 /// （冗長だが検証コスト自体は軽微で、各分岐を自己完結させる方を優先した）。
 ///
 /// `k`は構造方程式の係数の数、`l`は全操作変数（`x_exog ++ instruments`）の数。
-/// `Cluster`の`S`（l×l）は`rank(S) ≤ G`で、丁度識別（`l == k`）では`Z'ê = 0`により
-/// `rank(S) ≤ G-1`となる。よって過剰識別は`G < l`、丁度識別は`G <= l`で構造的に特異に
-/// なるため`CommonError::InsufficientClustersForWeightMatrix`で弾く。
+/// `Cluster`の`S = M'M`（`M`はクラスターごとのモーメントの和を並べた`G×l`行列）は
+/// `rank(S) ≤ G`で、丁度識別（`l == k`）では`Z'ê = 0`により`rank(S) ≤ G-1`となる。よって
+/// 過剰識別は`G < l`、丁度識別は`G <= l`で構造的に特異になる。`Hac`のQSは、バンド幅が大きく`S`の
+/// 実効的なランクが`l`以下になるものを弾く（`validate_hac_rank`）。過剰識別の`Iterated`・`Cue`は
+/// `G == l`も弾く: `M`が正方で正則なら`m'S⁻¹m = 1'M(M'M)⁻¹M'1 = G`が係数に依らないので、
+/// `Cue`は目的関数が定数になって開始点を返し、`Iterated`は`S`が特異になる係数へ向かって
+/// 進むことが多く、収束と判定してもHansen Jが推定値での値（`G`）と一致しない。
+/// いずれも`CommonError::InsufficientClustersForWeightMatrix`。
 ///
 /// `Cluster`のとき、検証したグループ（整数コード）を返す（それ以外は`None`）。
 /// 呼び出し元は、このコードを反復の間そのまま借りて`cluster_moment_covariance`に渡す。
 pub(crate) fn validate_weight_type(
-    weight_type: &WeightType,
+    gmm_type: &GmmType,
     n: usize,
     k: usize,
     l: usize,
 ) -> Result<Option<&GroupCodes>, CommonError> {
+    let Some(weight_type) = gmm_type.weight_type() else {
+        return Ok(None);
+    };
     match weight_type {
         WeightType::Classical | WeightType::Robust => {}
         WeightType::Cluster { groups } => {
@@ -62,8 +75,14 @@ pub(crate) fn validate_weight_type(
                 setting: ClusterSetting::GmmWeightType,
             })?;
             let g = validate_cluster_groups(groups, n, ClusterSetting::GmmWeightType)?;
-            // 丁度識別は`G <= l`、過剰識別は`G < l`で`S`が特異になる。
-            let min_clusters = if l == k { l + 1 } else { l };
+            // 重みを推定値で更新し続ける方式（反復・CUE）は`G == l`で退化する。
+            let updates_to_the_estimate =
+                matches!(gmm_type, GmmType::Iterated { .. } | GmmType::Cue { .. });
+            let min_clusters = if l == k || updates_to_the_estimate {
+                l + 1
+            } else {
+                l
+            };
             if g < min_clusters {
                 return Err(CommonError::InsufficientClustersForWeightMatrix {
                     g,
@@ -73,8 +92,12 @@ pub(crate) fn validate_weight_type(
             }
             return Ok(Some(groups));
         }
-        WeightType::Hac { lags, .. } => {
-            resolve_hac_lags(*lags, n)?;
+        WeightType::Hac {
+            kernel, bandwidth, ..
+        } => {
+            let bandwidth = resolve_hac_bandwidth(*kernel, *bandwidth, n)?;
+            // `S`は`l×l`なので、支えるべき次元はモーメント条件の数`l`。
+            validate_hac_rank(*kernel, bandwidth, n, l)?;
         }
     }
     Ok(None)
@@ -92,8 +115,8 @@ pub(crate) fn robust_moment_covariance(z: &Mat<f64>, residuals: &Mat<f64>, n: us
 /// クラスター頑健なモーメント分散共分散行列: `Σ_g (Σ_{i∈g} êᵢzᵢ)(Σ_{i∈g} êᵢzᵢ)'`（l×l）。
 /// `shared::covariance::cluster_meat`で`êᵢzᵢ`を集計するだけで小標本補正は無し
 /// （`gmm.rs`のモジュールdoc参照）。グループの反復順は`GroupCodes`のコード順
-/// （キーの辞書順）で、`cluster_meat`と同じ（`engine/src/linear/CLAUDE.md`
-/// 「踏んだ罠」参照、`HashMap`はグループの反復順序が実行のたびに変わりうる）。`groups`が
+/// （キーの辞書順）で、`cluster_meat`と同じ（`docs/spec/ols-spec.md`
+/// 3.2節「クラスター」参照、`HashMap`はグループの反復順序が実行のたびに変わりうる）。`groups`が
 /// `G>=2`であることは`validate_cluster_groups`（呼び出し元）で検証済みの前提。
 pub(crate) fn cluster_moment_covariance(
     z: &Mat<f64>,
@@ -104,34 +127,29 @@ pub(crate) fn cluster_moment_covariance(
     cluster_meat(groups, l, |i, a| (*residuals.get(i, 0)) * (*z.get(i, a))).0
 }
 
-/// Newey-West（Bartlettカーネル）によるモーメント分散共分散行列: `shared::covariance::hac_meat`
-/// （`Par::Seq`を明示指定する理由もそちら）を、スコア`êᵢzᵢ`で呼ぶ。小標本補正が無い点が
-/// `two_sls/cov.rs`のHAC共分散との違い（`gmm.rs`のモジュールdoc参照）。
+/// HAC型のモーメント分散共分散行列: `shared::covariance::kernel_meat`をスコア`êᵢzᵢ`で呼ぶ。
+/// 小標本補正が無い点が`two_sls/cov.rs`のHAC共分散との違い（`gmm.rs`のモジュールdoc参照）。
 pub(crate) fn hac_moment_covariance(
     z: &Mat<f64>,
     residuals: &Mat<f64>,
-    n: usize,
-    l: usize,
-    lags: usize,
-    order: &[usize],
+    hac: &ResolvedHac,
 ) -> Mat<f64> {
-    hac_meat(n, l, lags, order, |i, a| {
-        (*residuals.get(i, 0)) * (*z.get(i, a))
-    })
+    hac.meat(z.ncols(), |i, a| (*residuals.get(i, 0)) * (*z.get(i, a)))
 }
 
 /// `S = A'A`となる行列`A`（`m×l`）を返す。ロバスト重みは行`êᵢzᵢ`（`m = n`）、クラスター重みは
-/// クラスターごとのスコア`Σ_{i∈g} êᵢzᵢ`（`m = G`）、HAC重み（Bartlettカーネル）は長さ`L+1`の窓の
+/// クラスターごとのスコア`Σ_{i∈g} êᵢzᵢ`（`m = G`）、BartlettカーネルのHAC重みは長さ`L+1`の窓の
 /// スコア和`w_t = Σ_{j=0}^{L} u_{t−j}`（`u_s = ê z`を時系列順に並べ、範囲の外は0、`t = 0..n+L`）を
 /// `√(L+1)`で割った行（`m = n + L`）。HACは`Σ_t w_t w_t' = Σ_h (L+1−|h|) Γ_h`（窓が2つのスコアを
 /// 両方含む数が`L+1−h`）なので、`(1/(L+1)) Σ_t w_t w_t' = Γ₀ + Σ_h (1 − h/(L+1))(Γ_h + Γ_h')`
-/// で`hac_meat`の`S`に厳密に一致する。`S`を作って分解せず、`A`のQR分解から白色化するため
+/// で`kernel_meat`の`S`に厳密に一致する。`S`を作って分解せず、`A`のQR分解から白色化するため
 /// （`WhitenedInstruments::from_factor_rows`）。`Classical`は`A`の形に書けない（`σ̂²Z'Z`で`Z`のQRを使う）
-/// ので`None`。`Hac`で`hac`が無い、`Cluster`で`cluster`が無いときも`None`。
+/// ので`None`。Parzen・QSのHACもこの形の`A`が無いので`None`（`gmm_whiten_for_weight`が`Z`の直交基底を
+/// 使う経路にする）。`Hac`で`hac`が無い、`Cluster`で`cluster`が無いときも`None`。
 pub(crate) fn moment_factor_rows(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     residuals: &Mat<f64>,
 ) -> Option<Mat<f64>> {
@@ -151,8 +169,10 @@ pub(crate) fn moment_factor_rows(
             Some(scores)
         }
         WeightType::Hac { .. } => {
-            let (lags, order) = hac?;
-            let lags = *lags;
+            let hac = hac.filter(|hac| hac.kernel == HacKernel::Bartlett)?;
+            // Bartlettの`bandwidth`は整数値。
+            let lags = hac.bandwidth as usize;
+            let order = &hac.order;
             let norm = 1.0 / ((lags + 1) as f64).sqrt();
             Some(Mat::from_fn(n + lags, l, |t, a| {
                 // 窓`[t − L, t]`のうち`0..n`に入る位置のスコアの和（直接足して、累積和の丸めを避ける）。
@@ -173,13 +193,13 @@ pub(crate) fn moment_factor_rows(
 
 /// 残差から重み行列の元になる`S`（モーメント条件の分散共分散行列、`n`で割らない生の和）を作る。
 ///
-/// `weight_type`が`Cluster`なら`cluster`（検証済みのコード）、`Hac`なら`hac`（解決済みのラグ数と
-/// 時系列順の添字）が必要で、反復の外で1度だけ用意して渡す。`Classical`の`S`は`σ̂²・Z'Z`
+/// `weight_type`が`Cluster`なら`cluster`（検証済みのコード）、`Hac`なら`hac`（解決済みのカーネル・
+/// バンド幅・時系列順の添字）が必要で、反復の外で1度だけ用意して渡す。`Classical`の`S`は`σ̂²・Z'Z`
 /// （`σ̂²=ê'ê/n`、中心化しない。Hansen Jの絶対スケールがSarganと一致するために必要）。
 pub(crate) fn moment_covariance(
     weight_type: &WeightType,
     cluster: Option<&GroupCodes>,
-    hac: Option<&(usize, Vec<usize>)>,
+    hac: Option<&ResolvedHac>,
     z: &Mat<f64>,
     residuals: &Mat<f64>,
     ztz: &Mat<f64>,
@@ -199,10 +219,10 @@ pub(crate) fn moment_covariance(
             cluster_moment_covariance(z, residuals, l, groups)
         }
         WeightType::Hac { .. } => {
-            let (lags, order) = hac.ok_or_else(|| {
-                CommonError::internal("the HAC lags and time order were not resolved")
+            let hac = hac.ok_or_else(|| {
+                CommonError::internal("the HAC bandwidth and time order were not resolved")
             })?;
-            hac_moment_covariance(z, residuals, n, l, *lags, order)
+            hac_moment_covariance(z, residuals, hac)
         }
     })
 }
@@ -243,9 +263,14 @@ mod tests {
         };
         for lags in [0_usize, 1, 3, 7] {
             let order: Vec<usize> = (0..n).rev().collect();
-            let hac = (lags, order);
+            let hac = ResolvedHac {
+                kernel: HacKernel::Bartlett,
+                bandwidth: lags as f64,
+                order,
+            };
             let weight = WeightType::Hac {
-                lags: Some(lags as i64),
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(lags as f64),
                 time_order: (0..n).map(|i| (n - i) as f64).collect(),
             };
             let cases = [
@@ -271,54 +296,63 @@ mod tests {
         // `Classical`は`A`の形に書けない。`Hac`で時系列順・ラグが無いときは`None`。
         assert!(moment_factor_rows(&WeightType::Classical, None, None, &z, &e).is_none());
         let hac_weight = WeightType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: vec![],
         };
         assert!(moment_factor_rows(&hac_weight, None, None, &z, &e).is_none());
     }
 
-    /// 過剰識別（`l > k`）は`G < l`で拒否し`G == l`は受理、丁度識別（`l == k`）は`G <= l`で拒否し
-    /// `G == l + 1`は受理する。`Classical`・`Robust`は常に受理する。
+    /// `two_step`の過剰識別（`l > k`）は`G < l`で拒否し`G == l`は受理、`iterated`・`cue`は
+    /// `G == l`も拒否する。丁度識別（`l == k`）はどの方式も`G <= l`で拒否し`G == l + 1`は受理する。
+    /// `Classical`・`Robust`・`OneStep`は常に受理する。
     #[test]
     fn validate_weight_type_cluster_boundaries() {
         let (n, k) = (30, 2);
-        let reject = |g, l| validate_weight_type(&groups(n, g), n, k, l).unwrap_err();
-        assert_eq!(
-            reject(2, 3),
-            CommonError::InsufficientClustersForWeightMatrix {
-                g: 2,
-                l: 3,
-                min_clusters: 3
-            }
-        );
-        assert!(
-            validate_weight_type(&groups(n, 3), n, k, 3)
-                .unwrap()
-                .is_some()
-        );
-        assert_eq!(
-            reject(2, 2),
-            CommonError::InsufficientClustersForWeightMatrix {
-                g: 2,
-                l: 2,
-                min_clusters: 3
-            }
-        );
-        assert!(
-            validate_weight_type(&groups(n, 3), n, k, 2)
-                .unwrap()
-                .is_some()
-        );
-        for weight in [WeightType::Classical, WeightType::Robust] {
-            assert_eq!(validate_weight_type(&weight, n, k, 3), Ok(None));
+        let cluster = |g| groups(n, g);
+        let two_step = |weight| GmmType::TwoStep { weight };
+        let iterated = |weight| GmmType::Iterated {
+            weight,
+            max_iter: 100,
+            tol: 1e-6,
+        };
+        let cue = |weight| GmmType::Cue {
+            weight,
+            max_iter: 100,
+            tol: 1e-6,
+        };
+        let rejected = |g, l, min_clusters| CommonError::InsufficientClustersForWeightMatrix {
+            g,
+            l,
+            min_clusters,
+        };
+        let check = |gmm_type: GmmType, l: usize| {
+            validate_weight_type(&gmm_type, n, k, l).map(|codes| codes.map(GroupCodes::n_groups))
+        };
+
+        assert_eq!(check(two_step(cluster(2)), 3), Err(rejected(2, 3, 3)));
+        assert_eq!(check(two_step(cluster(3)), 3), Ok(Some(3)));
+        for updating in [iterated, cue] {
+            assert_eq!(check(updating(cluster(3)), 3), Err(rejected(3, 3, 4)));
+            assert_eq!(check(updating(cluster(4)), 3), Ok(Some(4)));
         }
+        for method in [two_step, iterated, cue] {
+            assert_eq!(check(method(cluster(2)), 2), Err(rejected(2, 2, 3)));
+            assert_eq!(check(method(cluster(3)), 2), Ok(Some(3)));
+            for weight in [WeightType::Classical, WeightType::Robust] {
+                assert_eq!(check(method(weight), 3), Ok(None));
+            }
+        }
+        assert_eq!(check(GmmType::OneStep, 3), Ok(None));
     }
 
     /// 反復の外で解決する前提のグループが無い`Cluster`は`MissingClusterColumn`。
     #[test]
     fn validate_weight_type_requires_cluster_groups() {
-        let err =
-            validate_weight_type(&WeightType::Cluster { groups: None }, 10, 2, 3).unwrap_err();
+        let gmm_type = GmmType::TwoStep {
+            weight: WeightType::Cluster { groups: None },
+        };
+        let err = validate_weight_type(&gmm_type, 10, 2, 3).unwrap_err();
         assert!(matches!(err, CommonError::MissingClusterColumn { .. }));
     }
 

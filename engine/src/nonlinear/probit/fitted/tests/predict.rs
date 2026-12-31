@@ -211,6 +211,7 @@ fn rebuilt_from_parts(original: &ProbitFitted) -> ProbitFitted {
         rebuilt_input(original),
         original.params().to_vec(),
         original.cov_params().clone(),
+        original.cov_standardized().clone(),
     )
     .unwrap()
 }
@@ -244,30 +245,17 @@ fn fitted_rebuilt_from_parts_reproduces_predict_pred_table_and_marginal_effects(
 #[test]
 fn from_parts_rejects_params_or_covariance_of_the_wrong_size() {
     let original = fitted_test_estimator().into_fitted();
-    let make_input = || rebuilt_input(&original);
     let k = original.params().len();
-    assert!(
-        ProbitFitted::from_parts(
-            make_input(),
-            vec![0.0; k + 1],
-            original.cov_params().clone()
-        )
-        .is_err()
-    );
-    assert!(
-        ProbitFitted::from_parts(
-            make_input(),
-            original.params().to_vec(),
-            Mat::zeros(k, k + 1)
-        )
-        .is_err()
-    );
-    assert!(
-        ProbitFitted::from_parts(
-            make_input(),
-            original.params().to_vec(),
-            Mat::zeros(k + 1, k)
-        )
-        .is_err()
-    );
+    let make = |params: Vec<f64>, cov: Mat<f64>, cov_standardized: Mat<f64>| {
+        ProbitFitted::from_parts(rebuilt_input(&original), params, cov, cov_standardized)
+    };
+    let params = || original.params().to_vec();
+    let cov = || original.cov_params().clone();
+    let std = || original.cov_standardized().clone();
+    assert!(make(params(), cov(), std()).is_ok());
+    assert!(make(vec![0.0; k + 1], cov(), std()).is_err());
+    for wrong in [Mat::zeros(k, k + 1), Mat::zeros(k + 1, k)] {
+        assert!(make(params(), wrong.clone(), std()).is_err());
+        assert!(make(params(), cov(), wrong).is_err());
+    }
 }

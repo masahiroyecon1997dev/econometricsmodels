@@ -9,6 +9,7 @@ use crate::iv::gmm::test_support::*;
 use crate::linear::common::row_time_order;
 use crate::linear::ols::CovType;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 use faer::Side;
 use faer::prelude::Solve;
@@ -116,7 +117,7 @@ fn fit_computes_classical_and_hc_std_errors_matching_manual_sandwich_formula() {
 
     // classical: Ω̂ = σ̂²・Z'Z（σ̂² = Σ(ê-ē)²/df_resid、中心化。この専用テストは
     // weight_type=Robustを使っており、GMMの一次条件はē=0を保証しないため
-    // 中心化の有無が実際に効く。`gmm.rs`のモジュールdoc「classical」の項参照）。
+    // 中心化の有無が実際に効く。`gmm.rs`のモジュールdoc「標準誤差・検定統計量（`cov_type`対応）」参照）。
     let mean_residual: f64 = (0..n).map(|i| *residuals.get(i, 0)).sum::<f64>() / (n as f64);
     let centered_ssr: f64 = (0..n)
         .map(|i| (*residuals.get(i, 0) - mean_residual).powi(2))
@@ -302,7 +303,8 @@ fn fit_computes_hac_std_errors_matching_manual_sandwich_formula() {
         },
         true,
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: row_time_order(n),
         },
         0.95,
@@ -431,17 +433,17 @@ fn fit_computes_f_statistic_matching_manual_wald_chi2_formula() {
     let chi2 = ChiSquared::new(1.0).unwrap();
     let expected_p = 1.0 - chi2.cdf(expected_wald);
 
-    assert!(
-        (estimator.wald_statistic() - expected_wald).abs() < 1e-8,
-        "got {}, expected {}",
-        estimator.wald_statistic(),
-        expected_wald
+    let (wald, wald_p) = (
+        estimator.wald_statistic().unwrap(),
+        estimator.wald_p_value().unwrap(),
     );
     assert!(
-        (estimator.wald_p_value() - expected_p).abs() < 1e-8,
-        "got {}, expected {}",
-        estimator.wald_p_value(),
-        expected_p
+        (wald - expected_wald).abs() < 1e-8,
+        "got {wald}, expected {expected_wald}"
+    );
+    assert!(
+        (wald_p - expected_p).abs() < 1e-8,
+        "got {wald_p}, expected {expected_p}"
     );
 }
 

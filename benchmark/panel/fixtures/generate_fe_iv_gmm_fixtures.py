@@ -9,6 +9,8 @@ Hansen J・反復回数は`IVGMM`のまま。標準誤差は`IVGMM`の漸近共�
 `benchmark/panel/references/within_gmm_ref.py`のモジュールdocが正本。
 ケースは`benchmark/panel/fe_iv_gmm_cases.py`の`primary_cases()`。
 
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`fe_iv_gmm_cov.json`に書き出す。
+
 使用例（リポジトリルートから）:
     python -m benchmark.panel.fixtures.generate_fe_iv_gmm_fixtures
 """
@@ -27,14 +29,14 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
-from benchmark.panel.fe_iv_gmm_cases import primary_cases
+from benchmark.panel.fe_iv_gmm_cases import primary_cases, real_primary_cases
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.within_gmm_ref import run_within_gmm
 
 
 def build_fixtures() -> dict:
     fixtures: dict = {}
-    for case in primary_cases():
+    for case in [*primary_cases(), *real_primary_cases()]:
         df = pd.read_csv(case.base.csv_path)
         node = fixtures
         for key in case.path[:-1]:
@@ -50,19 +52,23 @@ def build_fixtures() -> dict:
         "pandas_version": pd.__version__,
         "note": (
             "固定効果を除いた列（群の平均、2-way以上はダミー変数行列への最小二乗射影）に定数項なしの"
-            "IVGMMを当てる。係数・Hansen J・反復回数はIVGMMのまま。overid_statisticはclassical重みと"
+            "IVGMMを当てる。係数・Hansen J・反復回数はIVGMMのまま。overid_statisticはclassical・robust重みと"
             "one_stepで(n-n_absorbed)/nを掛けた本実装の尺度（one_stepはIV2SLSのSarganから）。"
             "標準誤差はIVGMMの漸近共分散（debiased=False）にclassical・hc1でn/df_resid、clusterで"
             "G/(G-1)*(n-1)/(n-K)（Kはfixestのnonnested）を掛けた値。hc2・hc3・dkはnumpyの手計算。"
             "z分布・chi2。r_squared_*は構造残差ベース（3-wayは置かない）。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "fe_iv_gmm.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "fe_iv_gmm_cov.json",
+        cov_purpose=(
+            "within変換後のデータへのlinearmodels IVGMM（hc2・hc3・dkはnumpy）による、FE-GMMの係数の分散共分散行列。標準誤差のフィクスチャfe_iv_gmm.jsonと同じケース。"
+        ),
     )

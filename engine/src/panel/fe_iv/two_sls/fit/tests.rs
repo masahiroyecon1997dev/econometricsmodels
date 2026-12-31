@@ -4,19 +4,22 @@
 //! - `cov_type.rs`: Driscoll-Kraay（時点でクラスタリングした共分散との恒等式、自由度の境界）
 //! - `lsdv.rs`: ダミー変数を明示した2SLS（LSDV）との照合（FWLにより、within変換した2SLSと係数・
 //!   共分散が一致する）。不均衡な2-wayと3次元もここで確かめる
-//! - `sargan.rs`: Sargan過剰識別検定（ダミー変数を明示した2SLSでの再計算、`σ̂²`の分母、帰無仮説下のサイズ）
+//! - `overid.rs`: `cov_type`に追従する過剰識別検定（ダミー変数を明示した2SLSのscore検定、同じ重みの固定効果つきGMM、`None`になる条件）
+//! - `sargan.rs`: そのうちのSargan（`cov_type=Classical`。ダミー変数を明示した2SLSでの再計算、`σ̂²`の分母、帰無仮説下のサイズ）
 //! - `structure.rs`: 構造残差・R²・固定効果・第一段階・不変性
 //! - `weak_instruments.rs`: 弱操作変数診断（ダミーを回帰子に入れたIV本体の診断との照合、`cov_type`別の吸収したパラメータ数、DK）
 //! - `wu_hausman.rs`: Wu-Hausman（fixestの補助回帰との照合、ダミー込みの補助回帰での再計算、`None`になる条件）
 //! - `validation.rs`: 入力検証・エラー返却・検証順序
 
 use crate::panel::common::PanelError;
+use crate::panel::common::cluster_on_entity;
 use crate::panel::fe::{FeCovType, FeEffects, FeEstimator};
 use crate::panel::fe_iv::common::FeIvInput;
 use crate::panel::fe_iv::two_sls::FeTwoSlsEstimator;
 
 mod cov_type;
 mod lsdv;
+mod overid;
 mod reference;
 mod sargan;
 mod structure;
@@ -36,6 +39,7 @@ pub(super) fn fit(
     effects: FeEffects,
     cov_type: FeCovType,
 ) -> Result<FeTwoSlsEstimator, PanelError> {
+    let cov_type = cluster_on_entity(cov_type, &input.index().effect_codes()[0]);
     FeTwoSlsEstimator::fit(input, effects, cov_type, 0.95)
 }
 
@@ -47,6 +51,7 @@ pub(super) fn fit_with_stages(
     effects: FeEffects,
     cov_type: FeCovType,
 ) -> Result<(FeTwoSlsEstimator, Vec<FeEstimator>), PanelError> {
+    let cov_type = cluster_on_entity(cov_type, &input.index().effect_codes()[0]);
     FeTwoSlsEstimator::fit_with_first_stages(
         input,
         effects,

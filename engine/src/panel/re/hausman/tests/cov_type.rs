@@ -8,8 +8,10 @@ use crate::panel::common::xtx_inverse;
 use crate::panel::re::ReEffects;
 use crate::panel::re::ReEstimator;
 use crate::panel::re::input::ReCovType;
+use crate::panel::re::test_support::fit_re;
 use crate::panel::re::test_support::*;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use crate::shared::wald::wald_f_test;
 use statrs::distribution::ChiSquared;
 use statrs::distribution::ContinuousCDF;
@@ -40,7 +42,7 @@ fn re_estimator_fit_hausman_classical_is_invariant_to_time() {
 #[test]
 fn re_estimator_fit_hausman_follows_cov_type_for_ols_covariances() {
     let entity = strings(&["a", "a", "a", "b", "b", "c", "c", "c", "d", "d", "e", "e"]);
-    let classical = ReEstimator::fit(
+    let classical = fit_re(
         hausman_two_slope_input(None),
         ReEffects::OneWay,
         ReCovType::Classical,
@@ -60,7 +62,7 @@ fn re_estimator_fit_hausman_follows_cov_type_for_ols_covariances() {
     ];
     for (re_cov, ols_cov) in cases {
         let label = format!("{re_cov:?}");
-        let re = ReEstimator::fit(
+        let re = fit_re(
             hausman_two_slope_input(None),
             ReEffects::OneWay,
             re_cov,
@@ -131,7 +133,8 @@ fn re_estimator_fit_hausman_dk_with_zero_bandwidth_equals_time_clustered_aux() {
         hausman_two_slope_input(Some(&time)),
         ReEffects::OneWay,
         ReCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,
@@ -164,6 +167,7 @@ fn re_estimator_fit_hausman_dk_default_bandwidth_matches_auto_resolved_value() {
         hausman_two_slope_input(Some(&time)),
         ReEffects::OneWay,
         ReCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: TimeKeys::lexicographic(time.clone()),
         },
@@ -174,7 +178,8 @@ fn re_estimator_fit_hausman_dk_default_bandwidth_matches_auto_resolved_value() {
         hausman_two_slope_input(Some(&time)),
         ReEffects::OneWay,
         ReCovType::Dk {
-            bandwidth: Some(1),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(1.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,
@@ -182,4 +187,40 @@ fn re_estimator_fit_hausman_dk_default_bandwidth_matches_auto_resolved_value() {
     .unwrap();
     assert_eq!(auto.hausman_statistic(), explicit.hausman_statistic());
     assert_eq!(auto.hausman_p_value(), explicit.hausman_p_value());
+}
+
+/// 補助回帰の共分散も`cov_type`のカーネルを使う。ラグの無い`bandwidth = 0`はカーネルに依らない。
+#[test]
+fn re_estimator_fit_hausman_dk_uses_the_kernel() {
+    let time = strings(&["1", "2", "3", "1", "2", "1", "2", "3", "1", "2", "1", "2"]);
+    let statistic = |kernel, bandwidth| {
+        let re = ReEstimator::fit(
+            hausman_two_slope_input(Some(&time)),
+            ReEffects::OneWay,
+            ReCovType::Dk {
+                kernel,
+                bandwidth: Some(bandwidth),
+                time: TimeKeys::lexicographic(time.clone()),
+            },
+            0.95,
+        )
+        .unwrap();
+        assert_eq!(re.dk_kernel_used(), Some(kernel));
+        re.hausman_statistic().unwrap()
+    };
+    let bartlett = statistic(HacKernel::Bartlett, 1.0);
+    // QSは補助回帰の傾き4本・時点数3なので、バンド幅は`1.2·3/4 = 0.9`未満だけ受ける。
+    for (kernel, bandwidth) in [
+        (HacKernel::Parzen, 1.0),
+        (HacKernel::QuadraticSpectral, 0.8),
+    ] {
+        assert_eq!(statistic(kernel, 0.0), statistic(HacKernel::Bartlett, 0.0));
+        assert!(
+            (statistic(kernel, bandwidth) - bartlett).abs() > 1e-6,
+            "{kernel:?}"
+        );
+    }
+    // 非整数のバンド幅も補助回帰の共分散に渡る（QS）。
+    let qs = |bandwidth| statistic(HacKernel::QuadraticSpectral, bandwidth);
+    assert!((qs(0.8) - qs(0.5)).abs() > 1e-6);
 }

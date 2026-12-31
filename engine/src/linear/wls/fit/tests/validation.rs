@@ -2,7 +2,7 @@
 
 use crate::linear::common::LeastSquaresError;
 use crate::linear::ols::CovType;
-use crate::linear::wls::WlsEstimator;
+use crate::linear::wls::{WlsEstimator, WlsInput};
 use crate::shared::error::CommonError;
 
 #[test]
@@ -13,13 +13,15 @@ fn fit_returns_perfect_fit_for_exact_data_under_any_weights() {
     let weights = vec![1.0, 2.0, 0.5, 3.0, 1.5];
 
     let result = WlsEstimator::fit(
-        &y,
-        &x_columns,
-        vec!["x1".to_string()],
-        true,
-        "y".to_string(),
-        &weights,
-        "weight".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: &x_columns,
+            x_names: vec!["x1".to_string()],
+            include_intercept: true,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     );
@@ -34,13 +36,15 @@ fn fit_returns_perfect_fit_for_exact_data_under_any_weights() {
 fn fit_returns_outcome_constant_for_a_constant_outcome_under_any_weights() {
     // 重み付き平均で中心化した総平方和も0になる。
     let result = WlsEstimator::fit(
-        &[4.0; 5],
-        &[vec![0.0, 1.0, 2.0, 3.0, 5.0]],
-        vec!["x1".to_string()],
-        true,
-        "y".to_string(),
-        &[1.0, 2.0, 0.5, 3.0, 1.5],
-        "weight".to_string(),
+        WlsInput {
+            y: &[4.0; 5],
+            x_columns: &[vec![0.0, 1.0, 2.0, 3.0, 5.0]],
+            x_names: vec!["x1".to_string()],
+            include_intercept: true,
+            dep_var_name: "y".to_string(),
+            weights: &[1.0, 2.0, 0.5, 3.0, 1.5],
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     );
@@ -60,13 +64,15 @@ fn fit_propagates_non_positive_weight_error() {
     let weights = vec![1.0, 0.0, 1.0];
 
     let result = WlsEstimator::fit(
-        &y,
-        &x_columns,
-        vec!["x1".to_string()],
-        true,
-        "y".to_string(),
-        &weights,
-        "wt".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: &x_columns,
+            x_names: vec!["x1".to_string()],
+            include_intercept: true,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "wt".to_string(),
+        },
         CovType::Classical,
         0.95,
     );
@@ -90,13 +96,15 @@ fn fit_propagates_no_regressors_error_when_k_is_zero() {
     let weights = vec![1.0; 5];
 
     let result = WlsEstimator::fit(
-        &y,
-        &[],
-        vec![],
-        false,
-        "y".to_string(),
-        &weights,
-        "weight".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: &[],
+            x_names: vec![],
+            include_intercept: false,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     );

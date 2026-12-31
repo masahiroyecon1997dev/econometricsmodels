@@ -3,9 +3,14 @@
 #[cfg(test)]
 use super::input::LogitInput;
 use super::model::{log_likelihood, logistic};
-use crate::nonlinear::common::linear_predictor;
+use crate::nonlinear::common::{ScoreRows, linear_predictor};
+use crate::shared::avx_state::clear_upper_avx_state;
 use argmin::core::{CostFunction, Error as OptimizerError, Gradient, Hessian};
-use faer::Mat;
+use faer::linalg::matmul::matmul;
+use faer::{Accum, Mat, Par};
+
+/// Hessianの行列積で一度に扱う行数。作業領域（`W X`）を`n`に依らない大きさにする。
+const BLOCK_ROWS: usize = 1024;
 
 /// Logitの負の対数尤度・スコア・Hessian（argminの`CostFunction`/`Gradient`/`Hessian`
 /// トレイト実装）。`LogitInput`の`X`・`y`を保持する（`run_solver`が`problem`の所有権を
@@ -54,6 +59,35 @@ impl LogitProblem {
     }
 }
 
+/// [`LogitProblem::scores`]と同じスコアを、`n×k`の行列を作らず行ブロックごとに供給する
+/// （[`ScoreRows`]。各要素は`scores`と同じ演算なのでビット単位で同じ）。
+pub(super) struct LogitScoreRows<'a> {
+    pub(super) problem: &'a LogitProblem,
+    pub(super) params: &'a [f64],
+}
+
+impl ScoreRows for LogitScoreRows<'_> {
+    fn nrows(&self) -> usize {
+        self.problem.x.nrows()
+    }
+
+    fn ncols(&self) -> usize {
+        self.problem.x.ncols()
+    }
+
+    fn fill_rows(&self, start: usize, out: &mut Mat<f64>) {
+        let x = &self.problem.x;
+        for r in 0..out.nrows() {
+            let i = start + r;
+            let residual =
+                *self.problem.y.get(i, 0) - logistic(linear_predictor(x, i, self.params));
+            for j in 0..out.ncols() {
+                *out.get_mut(r, j) = residual * (*x.get(i, j));
+            }
+        }
+    }
+}
+
 impl CostFunction for LogitProblem {
     type Param = Vec<f64>;
     type Output = f64;
@@ -91,20 +125,33 @@ impl Hessian for LogitProblem {
     /// `-ℓ(θ)`のHessian `X'WX`（`W = diag(pᵢ(1-pᵢ))`、対数尤度のHessian`-X'WX`の符号反転）。
     /// `run_solver`のdocコメント「`Hessian`トレイトの符号規約」参照。
     fn hessian(&self, param: &Self::Param) -> Result<Self::Hessian, OptimizerError> {
-        let n = self.x.nrows();
-        let k = self.x.ncols();
-        let mut h = vec![vec![0.0; k]; k];
-        for i in 0..n {
-            let p = logistic(linear_predictor(&self.x, i, param));
-            let w = p * (1.0 - p);
-            for (a, row) in h.iter_mut().enumerate() {
-                let xa = *self.x.get(i, a);
-                for (b, cell) in row.iter_mut().enumerate() {
-                    *cell += w * xa * (*self.x.get(i, b));
-                }
-            }
+        let (n, k) = (self.x.nrows(), self.x.ncols());
+        let mut h = Mat::<f64>::zeros(k, k);
+        for start in (0..n).step_by(BLOCK_ROWS) {
+            let n_rows = BLOCK_ROWS.min(n - start);
+            let weights: Vec<f64> = (start..start + n_rows)
+                .map(|i| {
+                    let p = logistic(linear_predictor(&self.x, i, param));
+                    p * (1.0 - p)
+                })
+                .collect();
+            let x = self.x.as_ref().subrows(start, n_rows);
+            let weighted = Mat::from_fn(n_rows, k, |r, c| weights[r] * *x.get(r, c));
+            matmul(
+                h.as_mut(),
+                Accum::Add,
+                x.transpose(),
+                weighted.as_ref(),
+                1.0,
+                Par::Seq,
+            );
+            // 次のブロックの重みは行ごとのループで作る（`shared::avx_state`）。
+            clear_upper_avx_state();
         }
-        Ok(h)
+        // `X'(WX)`の上下は丸めで一致しないことがあるので、上三角を写して厳密に対称にする。
+        Ok((0..k)
+            .map(|i| (0..k).map(|j| *h.get(i.min(j), i.max(j))).collect())
+            .collect())
     }
 }
 
@@ -139,6 +186,90 @@ mod tests {
         assert!((hessian[0][1] - 2.5).abs() < 1e-12, "{:?}", hessian);
         assert!((hessian[1][0] - 2.5).abs() < 1e-12, "{:?}", hessian);
         assert!((hessian[1][1] - 7.5).abs() < 1e-12, "{:?}", hessian);
+    }
+
+    /// 切片+2変数の問題。
+    fn problem(n: usize) -> LogitProblem {
+        let x = Mat::from_fn(n, 3, |i, j| match j {
+            0 => 1.0,
+            1 => ((i * 37 % 11) as f64) / 5.0 - 1.0,
+            _ => ((i * 13 % 7) as f64) / 3.0 - 1.0,
+        });
+        let y = Mat::from_fn(n, 1, |i, _| (i * 29 % 2) as f64);
+        LogitProblem::from_standardized(x, y)
+    }
+
+    /// Hessianは行ブロックをまたいでも観測ごとの和`Σ wᵢxᵢxᵢ'`と一致し、厳密に対称。
+    #[test]
+    fn hessian_sums_every_row_block() {
+        let n = 2 * BLOCK_ROWS + 5;
+        let problem = problem(n);
+        let params = vec![0.3, -0.2, 0.5];
+        let hessian = problem.hessian(&params).unwrap();
+
+        for (a, row) in hessian.iter().enumerate() {
+            for (b, &value) in row.iter().enumerate() {
+                let expected: f64 = (0..n)
+                    .map(|i| {
+                        let p = logistic(linear_predictor(&problem.x, i, &params));
+                        p * (1.0 - p) * *problem.x.get(i, a) * *problem.x.get(i, b)
+                    })
+                    .sum();
+                assert!(
+                    (value - expected).abs() <= 1e-12 * n as f64,
+                    "({a}, {b}): {value} {expected}"
+                );
+                assert_eq!(value.to_bits(), hessian[b][a].to_bits());
+            }
+        }
+    }
+
+    /// Hessianの行列積の後も、AVXの上位を使用中のまま残さない（`shared::avx_state`）。
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn hessian_does_not_leave_upper_avx_state_in_use() {
+        use crate::shared::avx_state::detect::Detector;
+
+        let Some(detector) = Detector::new() else {
+            return;
+        };
+        crate::shared::parallelism::ensure_serial();
+        // 行列積がアセンブリのカーネルを通る大きさ。
+        let problem = problem(2 * BLOCK_ROWS);
+
+        problem.hessian(&vec![0.3, -0.2, 0.5]).unwrap();
+        assert!(!detector.upper_state_in_use());
+    }
+
+    /// 行ブロックの供給元は`scores`とビット単位で同じ値を、開始行・行数を変えても返す。
+    #[test]
+    fn score_rows_match_the_score_matrix_bit_for_bit() {
+        let input = small_input();
+        let problem = LogitProblem::new(&input);
+        for params in [vec![0.0, 0.0], vec![0.3, -0.7], vec![40.0, -25.0]] {
+            let scores = problem.scores(&params);
+            let rows = LogitScoreRows {
+                problem: &problem,
+                params: &params,
+            };
+            assert_eq!(
+                (rows.nrows(), rows.ncols()),
+                (scores.nrows(), scores.ncols())
+            );
+            for (start, len) in [(0, 4), (1, 2), (3, 1)] {
+                let mut block = Mat::<f64>::zeros(len, scores.ncols());
+                rows.fill_rows(start, &mut block);
+                for r in 0..len {
+                    for j in 0..scores.ncols() {
+                        assert_eq!(
+                            block.get(r, j).to_bits(),
+                            scores.get(start + r, j).to_bits(),
+                            "start {start} ({r}, {j})"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// `scores`は行ごとの残差を観測あたり1回だけ計算して行を埋める。セルごとに再計算する

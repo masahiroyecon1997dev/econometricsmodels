@@ -3,7 +3,7 @@
 固定効果をwithin変換で除いた列に、numpyで書いた独立のC統計量（`benchmark/iv/references/c_statistic_oracle.py`。
 IV本体の`c_stat()`の参照で、linearmodelsの`c_stat`と照合済み）を当てる。
 ケースは`benchmark/panel/fe_iv_gmm_cases.py`の`c_stat_cases()`（構造 × 重み × 検定）。
-定義とスケール（`classical`重みの`(n − n_absorbed)/n`）は
+定義とスケール（`classical`・`robust`重みの`(n − n_absorbed)/n`）は
 `benchmark/panel/references/within_c_stat_ref.py`のモジュールdocが正本。
 
 使用例（リポジトリルートから）:
@@ -23,7 +23,12 @@ from benchmark.common import (
     group_by_dataset_source,
     run_fixture_cli,
 )
-from benchmark.panel.fe_iv_gmm_cases import CStatCase, c_stat_cases
+from benchmark.panel.fe_iv_gmm_cases import (
+    CStatCase,
+    c_stat_cases,
+    real_c_stat_cases,
+)
+from benchmark.panel.fe_iv_real import REAL_DATASETS
 from benchmark.panel.references.within_c_stat_ref import run_within_c_stat
 
 
@@ -32,7 +37,7 @@ def _run(case: CStatCase) -> dict:
 
 
 def build_fixtures() -> dict:
-    cases = c_stat_cases()
+    cases = [*c_stat_cases(), *real_c_stat_cases()]
     results = [_run(case) for case in cases]
     fixtures: dict = {}
     for case, result in zip(cases, results, strict=True):
@@ -48,10 +53,10 @@ def build_fixtures() -> dict:
         "numpy_version": np.__version__,
         "pandas_version": pd.__version__,
         "note": (
-            "固定効果を除いた列に定数項なしのC統計量（Hayashi 2000、Baum-Schaffer-Stillman 2003）をnumpyで当てる。Sは生の和。classical重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
+            "固定効果を除いた列に定数項なしのC統計量（Hayashi 2000、Baum-Schaffer-Stillman 2003）をnumpyで当てる。Sは生の和。classical・robust重みはstatistic・j_*に(n-n_absorbed)/nを掛けた本実装の尺度。pはchi2。"
         ),
     }
-    return group_by_dataset_source(fixtures, [])
+    return group_by_dataset_source(fixtures, list(REAL_DATASETS))
 
 
 if __name__ == "__main__":

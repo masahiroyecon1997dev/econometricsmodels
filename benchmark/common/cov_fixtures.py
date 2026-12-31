@@ -11,15 +11,12 @@
 キーは構造的にずれない。行列だけのファイルを別にしてあるのは、既存のフィクスチャJSONの
 中身を変えずに済ませ、行列が大きくなっても統計量の差分と混ざらないようにするため。
 
-使用例（`generate_ols_cov_fixtures.py`参照）:
-    python -m benchmark.linear.fixtures.generate_ols_cov_fixtures
+2つのファイルは、`benchmark.common.driver.run_fixture_cli`に`cov_output`を渡した
+生成スクリプトが、1回の`build_fixtures()`の結果から書き出す。
 """
 
 from __future__ import annotations
 
-import argparse
-import json
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -29,6 +26,19 @@ COV_KEY = "cov_params"
 # 行列のフィクスチャの`_meta`に、元の統計量のフィクスチャの`_meta`から写すキー
 # （リファレンスのバージョンを再取得せずに済ませる）。
 _COPIED_META_KEYS = ("method", "primary_reference")
+
+
+def cov_fixture_path(path: Path) -> Path:
+    """統計量のフィクスチャのパスから、対応する行列のフィクスチャのパスを返す。
+
+    `ols.json` → `ols_cov.json`、`ols_crosscheck.json` → `ols_cov_crosscheck.json`。
+    """
+    stem = path.stem
+    if stem.endswith("_crosscheck"):
+        stem = stem.removesuffix("_crosscheck") + "_cov_crosscheck"
+    else:
+        stem = stem + "_cov"
+    return path.with_name(stem + ".json")
 
 
 def _is_leaf(node: Any) -> bool:
@@ -63,20 +73,19 @@ def only_cov_params(tree: Any) -> Any:
 
 
 def build_cov_fixtures(
-    build_fixtures_fn: Callable[[], dict],
+    full: dict,
     *,
     source_fixture: str,
     purpose: str,
 ) -> dict:
-    """`build_fixtures_fn()`のツリーから、行列だけのフィクスチャを組み立てる。
+    """統計量のフィクスチャと同じツリー`full`から、行列だけのフィクスチャを組み立てる。
 
     Args:
-        build_fixtures_fn: 統計量のフィクスチャの`build_fixtures()`。
+        full: `build_fixtures()`の結果（葉が`cov_params`を持つ状態のもの）。
         source_fixture: 同じツリーから作る統計量のフィクスチャのファイル名
             （`_meta.source_fixture`に残す）。
         purpose: `_meta.purpose`に残す説明。
     """
-    full = build_fixtures_fn()
     cov = only_cov_params(full)
     source_meta = full.get("_meta", {})
     version_keys = [k for k in source_meta if k.endswith("_version")]
@@ -88,25 +97,3 @@ def build_cov_fixtures(
         **{k: source_meta[k] for k in version_keys},
     }
     return cov
-
-
-def run_cov_fixture_cli(
-    build_fixtures_fn: Callable[[], dict],
-    default_output: str | Path,
-    *,
-    source_fixture: str,
-    purpose: str,
-    description: str | None = None,
-) -> None:
-    """行列のフィクスチャを書き出す`__main__`の共通処理（`run_fixture_cli`の行列版）。"""
-    parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--output", default=str(default_output))
-    args = parser.parse_args()
-
-    fixtures = build_cov_fixtures(
-        build_fixtures_fn, source_fixture=source_fixture, purpose=purpose
-    )
-    output_path = Path(args.output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json.dumps(fixtures, indent=2, ensure_ascii=False))
-    print(f"wrote {output_path} ({len(json.dumps(fixtures))} bytes)")

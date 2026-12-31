@@ -8,7 +8,7 @@
 use super::error::IvError;
 use super::input::IvInput;
 use crate::linear::ols::CovType;
-use crate::shared::covariance::{HcVariant, resolve_hac_lags, time_ordering};
+use crate::shared::covariance::{HcVariant, resolve_hac_bandwidth, time_ordering};
 use crate::shared::effective_f::{EffectiveF, effective_f};
 pub use crate::shared::kleibergen_paap::KleibergenPaap;
 use crate::shared::kleibergen_paap::kleibergen_paap;
@@ -47,7 +47,7 @@ pub fn compute_cragg_donald(input: &IvInput) -> Result<CraggDonald, IvError> {
 }
 
 /// `CovType`を一次段階のスコアの共分散の選択に直す。`Hac`の時間順は`order`に書き込んで借用する。
-/// 不正な設定(グループの無い`Cluster`、HACのラグ数や時間順の長さの不正)は`None`。
+/// 不正な設定(グループの無い`Cluster`、HACのバンド幅や時間順の長さの不正)は`None`。
 fn score_covariance<'a>(
     cov_type: &'a CovType,
     n: usize,
@@ -60,13 +60,18 @@ fn score_covariance<'a>(
         CovType::Hc2 => ScoreCovariance::Hc(HcVariant::Hc2),
         CovType::Hc3 => ScoreCovariance::Hc(HcVariant::Hc3),
         CovType::Cluster { .. } => ScoreCovariance::Cluster(cov_type.cluster_groups()?),
-        CovType::Hac { lags, time_order } => {
+        CovType::Hac {
+            kernel,
+            bandwidth,
+            time_order,
+        } => {
             if time_order.len() != n {
                 return None;
             }
             *order = time_ordering(time_order, n);
             ScoreCovariance::Hac {
-                lags: resolve_hac_lags(*lags, n).ok()?,
+                kernel: *kernel,
+                bandwidth: resolve_hac_bandwidth(*kernel, *bandwidth, n).ok()?,
                 order: order.as_slice(),
             }
         }
@@ -116,11 +121,11 @@ pub fn compute_effective_f(
 /// `cov_type`に頑健なKleibergen-Paap統計量(rk LMとrk Wald F)を計算する。
 ///
 /// `cov_type`のHC・クラスター・HACが、一次段階のスコアの共分散に使われる(`Classical`のWald Fは
-/// Cragg-Donaldに一致)。`Hac`の`lags`は`None`なら経験則で解決し、時間順は`time_order`による。
+/// Cragg-Donaldに一致)。`Hac`の`bandwidth`は`None`なら経験則で解決し、時間順は`time_order`による。
 /// LMとWald Fは独立に定義の可否が決まり、片方だけ`Some`のことがある。
 ///
 /// # Errors
-/// 両方とも定義できないとき(内生変数が無い、識別不足、`Cluster`でグループが無い、HACのラグ数が
+/// 両方とも定義できないとき(内生変数が無い、識別不足、`Cluster`でグループが無い、HACのバンド幅が
 /// 不正、スコアの共分散のランク落ちなど)`IvError::WeakInstrumentStatisticUndefined`。
 pub fn compute_kleibergen_paap(
     input: &IvInput,
@@ -150,6 +155,7 @@ mod tests {
     use super::*;
     use crate::iv::common::compute_first_stage;
     use crate::linear::ols::CovType;
+    use crate::shared::kernel::HacKernel;
 
     type Columns = (Vec<f64>, Vec<f64>, Vec<Vec<f64>>, Vec<Vec<f64>>);
 
@@ -286,7 +292,8 @@ mod tests {
     fn kleibergen_paap_uses_the_covariance_of_the_cov_type() {
         let input = input(2, true);
         let hac = CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: (0..12).map(f64::from).collect(),
         };
         let cases = [
@@ -342,11 +349,13 @@ mod tests {
         )
         .unwrap();
         let identity = CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: (0..12).map(f64::from).collect(),
         };
         let shuffled = CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: time.to_vec(),
         };
 
@@ -367,7 +376,8 @@ mod tests {
             Err(undefined(KLEIBERGEN_PAAP_LABEL))
         );
         let bad_lags = CovType::Hac {
-            lags: Some(12),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(12.0),
             time_order: (0..12).map(f64::from).collect(),
         };
         assert_eq!(
@@ -375,7 +385,8 @@ mod tests {
             Err(undefined(KLEIBERGEN_PAAP_LABEL))
         );
         let short_order = CovType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: vec![0.0, 1.0],
         };
         assert_eq!(
@@ -384,16 +395,24 @@ mod tests {
         );
     }
 
-    /// LMとWald Fは独立に定義の可否が決まる: 2クラスターでLM(自由度2)は定義できるが、Wald Fはできない。
+    /// クラスター数がrk統計量の自由度(2)以下なら両方とも定義できず、3クラスターなら両方定義できる。
     #[test]
-    fn kleibergen_paap_reports_the_two_statistics_independently() {
-        let labels: Vec<String> = (0..12).map(|i| format!("g{}", i / 6)).collect();
-        let two_clusters = CovType::Cluster {
-            groups: Some(crate::shared::group_codes::GroupCodes::from_labels_without_keys(&labels)),
+    fn kleibergen_paap_needs_more_clusters_than_its_degrees_of_freedom() {
+        let clusters = |n_clusters: usize| {
+            let labels: Vec<String> = (0..12).map(|i| format!("g{}", i % n_clusters)).collect();
+            CovType::Cluster {
+                groups: Some(
+                    crate::shared::group_codes::GroupCodes::from_labels_without_keys(&labels),
+                ),
+            }
         };
-        let kp = compute_kleibergen_paap(&input(2, true), &two_clusters).unwrap();
+        assert_eq!(
+            compute_kleibergen_paap(&input(2, true), &clusters(2)),
+            Err(undefined(KLEIBERGEN_PAAP_LABEL))
+        );
+        let kp = compute_kleibergen_paap(&input(2, true), &clusters(3)).unwrap();
         assert!(kp.rk_lm.is_some());
-        assert_eq!(kp.rk_wald_f, None);
+        assert!(kp.rk_wald_f.is_some());
     }
 
     #[test]
@@ -427,8 +446,9 @@ mod tests {
             "y".to_string(),
         )
         .unwrap();
-        let hac = |lags| CovType::Hac {
-            lags,
+        let hac = |bandwidth| CovType::Hac {
+            kernel: HacKernel::Bartlett,
+            bandwidth,
             time_order: (0..12).map(f64::from).collect(),
         };
         let cov_types = [
@@ -439,7 +459,7 @@ mod tests {
             CovType::Hc3,
             clusters(),
             hac(None),
-            hac(Some(3)),
+            hac(Some(3.0)),
         ];
         for cov_type in cov_types {
             let kp = compute_kleibergen_paap(&input, &cov_type).unwrap();
@@ -497,7 +517,8 @@ mod tests {
             Err(undefined(EFFECTIVE_F_LABEL))
         );
         let short_order = CovType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: vec![0.0, 1.0],
         };
         assert_eq!(

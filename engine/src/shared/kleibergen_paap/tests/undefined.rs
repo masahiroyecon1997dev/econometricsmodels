@@ -1,6 +1,7 @@
 //! 統計量が定義できない入力(`None`になる条件)。
 
 use super::*;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn it_is_undefined_when_the_statistic_cannot_be_formed() {
@@ -78,18 +79,24 @@ fn hc2_and_hc3_are_undefined_when_a_leverage_is_one() {
     );
 }
 
-/// クラスターが少なくてスコアの共分散がランク落ちするときは、一般化逆行列を使わず未定義とする。
-/// LMの共分散は`(q − k + 1)`次元でクラスター数が階数の上限、Wald Fのスコアは合計が0なので
-/// もう1つクラスターを要する。
+/// クラスター数がスコアの次元`q − k + 1`以下なら、LM・Wald Fとも未定義とする。Wald Fのスコアは
+/// 合計が0でランク落ちし、LMはクラスター数がちょうど次元数だとデータに依らずその数になる。
 #[test]
 fn it_is_undefined_when_the_score_covariance_is_singular() {
     let (y, exog, z) = data();
     let two_labels: Vec<String> = (0..12).map(|i| ["a", "b"][i / 6].to_string()).collect();
     let two = GroupCodes::from_labels_without_keys(&two_labels);
     let cluster = ScoreCovariance::Cluster(&two);
-    // 内生変数2個(自由度2): 2クラスターならLMは定義できるが、Wald Fはできない。
-    assert!(kleibergen_paap_lm(&y, &exog, &z, 0, cluster).is_some());
+    // 内生変数2個(自由度2): 2クラスターではLM・Wald Fとも定義できない。
+    assert!(kleibergen_paap_lm(&y, &exog, &z, 0, cluster).is_none());
     assert!(kleibergen_paap_f(&y, &exog, &z, 0, cluster).is_none());
+    // 3クラスター(自由度2より多い)なら両方定義できる。
+    let three_labels: Vec<String> = (0..12)
+        .map(|i| ["a", "b", "c"][i / 4].to_string())
+        .collect();
+    let three = GroupCodes::from_labels_without_keys(&three_labels);
+    assert!(kleibergen_paap_lm(&y, &exog, &z, 0, ScoreCovariance::Cluster(&three)).is_some());
+    assert!(kleibergen_paap_f(&y, &exog, &z, 0, ScoreCovariance::Cluster(&three)).is_some());
     // 内生変数1個(自由度3): 2クラスターではLMも定義できない。
     let one_endogenous = first_column(&y);
     assert!(kleibergen_paap_lm(&one_endogenous, &exog, &z, 0, cluster).is_none());
@@ -107,7 +114,8 @@ fn it_is_undefined_when_the_score_covariance_is_singular() {
             &z,
             0,
             ScoreCovariance::Hac {
-                lags: 1,
+                kernel: HacKernel::Bartlett,
+                bandwidth: 1.0,
                 order: &order
             }
         )
@@ -115,25 +123,49 @@ fn it_is_undefined_when_the_score_covariance_is_singular() {
     );
 }
 
-/// 大きいデータでも、クラスター数がちょうど`d`(= q − k + 1 = 3)ならWald Fのスコアの共分散は
-/// ランク落ちし、丸め誤差で巨大な値を返さず`None`になる。LMは定義できる。
+/// 大きいデータでも、クラスター数がちょうど`d`(= q − k + 1 = 3)ならLM・Wald Fとも`None`になる
+/// (丸め誤差で巨大な値や、データに依らない値を返さない)。
 #[test]
 fn a_covariance_with_exactly_as_many_clusters_as_dimensions_is_undefined_for_large_n() {
     let (y, exog, z) = large_sample();
     let labels: Vec<String> = (0..240).map(|i| format!("g{}", i / 80)).collect();
     let three = GroupCodes::from_labels_without_keys(&labels);
     let cluster = ScoreCovariance::Cluster(&three);
-    assert!(kleibergen_paap_lm(&y, &exog, &z, 0, cluster).is_some());
+    assert!(kleibergen_paap_lm(&y, &exog, &z, 0, cluster).is_none());
     assert!(kleibergen_paap_f(&y, &exog, &z, 0, cluster).is_none());
 }
 
-/// `lags >= n`は`resolve_hac_lags`が拒否する設定で、ここでも未定義とする。
+/// DKも時点数が次元以下なら、ラグの数やカーネルによらず未定義とする。
+#[test]
+fn dk_with_no_more_periods_than_dimensions_is_undefined() {
+    let (y, exog, z) = large_sample();
+    let labels: Vec<String> = (0..240).map(|i| format!("t{}", i % 3)).collect();
+    let time = GroupCodes::from_labels_without_keys(&labels);
+    for kernel in [
+        HacKernel::Bartlett,
+        HacKernel::Parzen,
+        HacKernel::QuadraticSpectral,
+    ] {
+        for bandwidth in [0.0, 1.0, 2.0] {
+            let cov = ScoreCovariance::Dk {
+                time: &time,
+                kernel,
+                bandwidth,
+            };
+            assert!(kleibergen_paap_lm(&y, &exog, &z, 0, cov).is_none());
+            assert!(kleibergen_paap_f(&y, &exog, &z, 0, cov).is_none());
+        }
+    }
+}
+
+/// `bandwidth >= n`は`resolve_hac_bandwidth`が拒否する設定で、ここでも未定義とする。
 #[test]
 fn hac_with_lags_not_below_the_number_of_rows_is_undefined() {
     let (y, exog, z) = data();
     let order: Vec<usize> = (0..12).collect();
-    let hac = |lags| ScoreCovariance::Hac {
-        lags,
+    let hac = |bandwidth: usize| ScoreCovariance::Hac {
+        kernel: HacKernel::Bartlett,
+        bandwidth: bandwidth as f64,
         order: &order,
     };
     assert!(kleibergen_paap_lm(&y, &exog, &z, 0, hac(11)).is_some());

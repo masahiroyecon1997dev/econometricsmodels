@@ -1,0 +1,520 @@
+{
+  "synthetic": {
+    "baseline": {
+      "f": 0.09670236919217423,
+      "f_p_value": 0.9078433436578712,
+      "lm": 0.19567717469516213,
+      "lm_p_value": 0.9067952601698595,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:31.993785+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "baseline_k1": {
+      "f": 0.3469430502149752,
+      "f_p_value": 0.7070169803481376,
+      "lm": 0.6985047731086318,
+      "lm_p_value": 0.7052151209928863,
+      "df": 2,
+      "f_df_denom": 496,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.003307+00:00",
+        "formula": "y ~ x1",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "small_n": {
+      "f": 1.047799413893621,
+      "f_p_value": 0.3766572026778722,
+      "lm": 2.6039401829143043,
+      "lm_p_value": 0.2719954090130298,
+      "df": 2,
+      "f_df_denom": 14,
+      "n_obs": 20,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.014744+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "high_variance": {
+      "f": 0.026672955224547643,
+      "f_p_value": 0.9736810284625048,
+      "lm": 0.05398800644777197,
+      "lm_p_value": 0.973367078571282,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.028006+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "heteroskedastic": {
+      "f": 0.06810375739617495,
+      "f_p_value": 0.9341723113790332,
+      "lm": 0.1378238557718836,
+      "lm_p_value": 0.9334088837518959,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.039957+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "autocorrelated": {
+      "f": 0.525606879417899,
+      "f_p_value": 0.5915267127843755,
+      "lm": 1.0617222315774644,
+      "lm_p_value": 0.5880983308143083,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.052233+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "moderate_multicollinearity": {
+      "f": 2.0981385402860466,
+      "f_p_value": 0.12377654700787566,
+      "lm": 4.211469729523607,
+      "lm_p_value": 0.12175616706855365,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.065060+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "high_condition_number": {
+      "f": 0.9661833926140343,
+      "f_p_value": 0.3812505116382046,
+      "lm": 1.9482160417900936,
+      "lm_p_value": 0.3775289513578661,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.076299+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "scale_variance_mild": {
+      "f": 0.08478151001219132,
+      "f_p_value": 0.9187263567581032,
+      "lm": 0.17156360146419344,
+      "lm_p_value": 0.9177944714549773,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.087864+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "many_regressors": {
+      "f": 1.9591587417850502,
+      "f_p_value": 0.14210972876055278,
+      "lm": 4.073793924312298,
+      "lm_p_value": 0.13043282155016273,
+      "df": 2,
+      "f_df_denom": 477,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.131431+00:00",
+        "formula": "y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15 + x16 + x17 + x18 + x19 + x20",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "outlier_regressor": {
+      "f": 0.13612895969558997,
+      "f_p_value": 0.8727628049594798,
+      "lm": 0.2754129075920079,
+      "lm_p_value": 0.8713544369947533,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.144916+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "baseline_power_2": {
+      "f": 0.0013364815082953056,
+      "f_p_value": 0.970852234046918,
+      "lm": 0.0013499776766258778,
+      "lm_p_value": 0.9706906863051636,
+      "df": 1,
+      "f_df_denom": 495,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.155656+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2
+        ],
+        "include_intercept": true
+      }
+    },
+    "baseline_powers_2_4": {
+      "f": 0.8101499471808923,
+      "f_p_value": 0.4453814309036393,
+      "lm": 1.6346181690977677,
+      "lm_p_value": 0.44161841487005704,
+      "df": 2,
+      "f_df_denom": 494,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.165966+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          4
+        ],
+        "include_intercept": true
+      }
+    },
+    "baseline_powers_3_4_5": {
+      "f": 0.5334734207548383,
+      "f_p_value": 0.6595152454088373,
+      "lm": 1.6178921374654223,
+      "lm_p_value": 0.6553397367035196,
+      "df": 3,
+      "f_df_denom": 493,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.177957+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          3,
+          4,
+          5
+        ],
+        "include_intercept": true
+      }
+    },
+    "baseline_powers_2_3_4": {
+      "f": 0.9264108924844209,
+      "f_p_value": 0.4277588299324804,
+      "lm": 2.802893399180338,
+      "lm_p_value": 0.42302383349365547,
+      "df": 3,
+      "f_df_denom": 493,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.189732+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3,
+          4
+        ],
+        "include_intercept": true
+      }
+    },
+    "baseline_no_intercept": {
+      "f": 83.58221963482906,
+      "f_p_value": 5.317872533108609e-32,
+      "lm": 126.22577516699155,
+      "lm_p_value": 3.8942263001063837e-28,
+      "df": 2,
+      "f_df_denom": 495,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.201721+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": false
+      }
+    },
+    "autocorrelated_no_intercept": {
+      "f": 51.87619501655658,
+      "f_p_value": 3.516332117440894e-21,
+      "lm": 86.64048090678652,
+      "lm_p_value": 1.535531098174327e-19,
+      "df": 2,
+      "f_df_denom": 495,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.213785+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": false
+      }
+    }
+  },
+  "wooldridge": {
+    "wage1": {
+      "f": 6.556559737687493,
+      "f_p_value": 0.0015411079846199098,
+      "lm": 12.938156260035042,
+      "lm_p_value": 0.0015506545761290638,
+      "df": 2,
+      "f_df_denom": 520,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.229325+00:00",
+        "formula": "lwage ~ educ + exper + tenure",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "gpa2": {
+      "f": 32.756271742731435,
+      "f_p_value": 7.686978426003297e-15,
+      "lm": 64.58348202011352,
+      "lm_p_value": 9.459650003409345e-15,
+      "df": 2,
+      "f_df_denom": 4131,
+      "n_obs": 4137,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.264038+00:00",
+        "formula": "colgpa ~ sat + hsperc + tothrs",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "wage1_dummies": {
+      "f": 7.69227106551498,
+      "f_p_value": 0.0005104316593511175,
+      "lm": 15.171547957859591,
+      "lm_p_value": 0.000507621747671266,
+      "df": 2,
+      "f_df_denom": 518,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.281184+00:00",
+        "formula": "lwage ~ educ + exper + tenure + female + married",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "wage1_polynomial": {
+      "f": 5.712107003406331,
+      "f_p_value": 0.003517413594482584,
+      "lm": 11.3503243875166,
+      "lm_p_value": 0.003430112588325532,
+      "df": 2,
+      "f_df_denom": 518,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.300392+00:00",
+        "formula": "lwage ~ educ + exper + expersq + tenure + tenursq",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "wage1_region": {
+      "f": 7.408713066750273,
+      "f_p_value": 0.000672352344306042,
+      "lm": 14.627836410644246,
+      "lm_p_value": 0.0006662016167911314,
+      "df": 2,
+      "f_df_denom": 518,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.319875+00:00",
+        "formula": "lwage ~ educ + exper + northcen + south + west",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    },
+    "mroz": {
+      "f": 2.499119108626111,
+      "f_p_value": 0.08284774935496195,
+      "lm": 5.031660751716405,
+      "lm_p_value": 0.08079579346733033,
+      "df": 2,
+      "f_df_denom": 743,
+      "n_obs": 753,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.diagnostic.linear_reset",
+        "lm": "n * (SSR_r - SSR_u) / SSR_r computed from statsmodels OLS",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T01:45:32.345397+00:00",
+        "formula": "inlf ~ nwifeinc + educ + exper + expersq + age + kidslt6 + kidsge6",
+        "powers": [
+          2,
+          3
+        ],
+        "include_intercept": true
+      }
+    }
+  },
+  "_meta": {
+    "method": "ols_reset",
+    "generated_at": "2026-12-12T01:45:32.345652+00:00",
+    "primary_reference": "statsmodels.stats.diagnostic.linear_reset",
+    "statsmodels_version": "0.15.0",
+    "note": "F版はlinear_reset（use_f=True）。LM版はstatsmodelsに無いため、n * (SSR_r - SSR_u) / SSR_rを元のモデルと当てはめ値の冪を足したモデルの残差二乗和から独立に計算した値。足した列が元の列に従属するケース（自由度がランクと列の本数で異なる）はフィクスチャに含めず、テストで独立に計算する。"
+  }
+}

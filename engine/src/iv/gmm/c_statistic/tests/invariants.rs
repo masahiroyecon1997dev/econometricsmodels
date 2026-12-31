@@ -1,10 +1,14 @@
 //! 恒等式・不変性。
 
 use super::*;
+use crate::iv::common::IvError;
 use crate::iv::gmm::{
-    CStatisticTarget, GmmEstimator, GmmType, compute_c_statistic, weight_type_for_cov_type,
+    CStatisticTarget, CueSettings, GmmEstimator, GmmType, compute_c_statistic,
+    compute_c_statistic_with, weight_type_for_cov_type,
 };
 use crate::linear::ols::CovType;
+use crate::shared::error::CommonError;
+use crate::shared::kernel::HacKernel;
 
 fn target(endog: &[usize], instruments: &[usize]) -> CStatisticTarget {
     CStatisticTarget {
@@ -265,13 +269,15 @@ fn maps_each_cov_type_to_the_weight_of_the_same_family() {
         assert_eq!(weight_type_for_cov_type(&cov_type), WeightType::Robust);
     }
     let hac = CovType::Hac {
-        lags: Some(2),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(2.0),
         time_order: vec![1.0, 2.0, 3.0],
     };
     assert_eq!(
         weight_type_for_cov_type(&hac),
         WeightType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: vec![1.0, 2.0, 3.0],
         }
     );
@@ -284,5 +290,59 @@ fn maps_each_cov_type_to_the_weight_of_the_same_family() {
         WeightType::Cluster {
             groups: Some(groups)
         }
+    );
+}
+
+/// CUE版のC統計量: 非負で、`J_e`は同じ重みのCUEの`fit`のHansen Jと一致し、`J_e ≥ J_c`。
+/// 除外操作変数だけを検定するとき`Z_full`は元の全操作変数なので、`J_e`は`fit`の`J`と同じ最小値のはず。
+#[test]
+fn cue_c_statistic_is_non_negative_and_ties_to_the_cue_fit() {
+    let settings = CueSettings {
+        max_iter: 100,
+        tol: 1e-6,
+    };
+    for (label, weight) in weights() {
+        let input = input_from(columns());
+        let c = compute_c_statistic_with(&input, &target(&[], &[2]), &weight, Some(settings))
+            .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        assert!(c.statistic >= 0.0 && c.statistic.is_finite(), "{label}");
+        assert!(c.j_with_tested + 1e-9 >= c.j_without_tested, "{label}");
+        let fitted = GmmEstimator::fit(
+            input_from(columns()),
+            GmmType::Cue {
+                weight: weight.clone(),
+                max_iter: 100,
+                tol: 1e-6,
+            },
+            true,
+            CovType::Classical,
+            0.95,
+        )
+        .unwrap();
+        assert_close(
+            c.j_with_tested,
+            fitted.hansen_j_statistic().unwrap(),
+            &format!("{label}: J_e"),
+        );
+    }
+}
+
+/// CUEの最小化が収束しないとき、`J`は上に外れた値で差が意味を持たないので`CStatisticUndefined`。
+#[test]
+fn cue_c_statistic_is_undefined_when_the_minimization_does_not_converge() {
+    let settings = CueSettings {
+        max_iter: 3,
+        tol: 1e-15,
+    };
+    let input = input_from(columns());
+    let result = compute_c_statistic_with(
+        &input,
+        &target(&[], &[2]),
+        &WeightType::Robust,
+        Some(settings),
+    );
+    assert_eq!(
+        result.unwrap_err(),
+        IvError::Common(CommonError::CStatisticUndefined)
     );
 }

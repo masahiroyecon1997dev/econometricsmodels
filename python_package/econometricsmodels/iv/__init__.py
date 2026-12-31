@@ -1,6 +1,6 @@
-"""Instrumental variables methods (2SLS, GMM).
+"""Instrumental variables methods (2SLS, GMM, LIML and k-class).
 
-A single `iv.py` module covers both 2SLS and GMM (selected via
+A single `iv.py` module covers all of them (selected via
 `IVOptions.estimator`) rather than one module per estimator.
 """
 

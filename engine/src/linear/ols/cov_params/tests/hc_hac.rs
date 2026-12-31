@@ -6,16 +6,17 @@ use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::cov_type::CovType;
 use crate::linear::ols::input::OlsInput;
 use crate::shared::error::CommonError;
+use crate::shared::kernel::HacKernel;
 
-/// `n`行の単純回帰（`y = x + (i * i % 7)`）を`cov_type`で推定し`hac_lags_used`を返す補助関数。
-fn hac_lags_used_for(n: usize, cov_type: CovType) -> Option<usize> {
+/// `n`行の単純回帰（`y = x + (i * i % 7)`）を`cov_type`で推定し`hac_bandwidth_used`を返す補助関数。
+fn hac_bandwidth_used_for(n: usize, cov_type: CovType) -> Option<f64> {
     let x: Vec<f64> = (0..n).map(|i| i as f64).collect();
     let y: Vec<f64> = (0..n).map(|i| i as f64 + (i * i % 7) as f64).collect();
     let input =
         OlsInput::from_columns(&y, &[x], vec!["x1".to_string()], true, "y".to_string()).unwrap();
     OlsEstimator::fit(input, cov_type, 0.95)
         .unwrap()
-        .hac_lags_used()
+        .hac_bandwidth_used()
 }
 
 /// 同じデータセット（x=[1..5], y=[2,4,5,4,5]）でのHC0〜HC3。
@@ -123,7 +124,8 @@ fn fit_computes_hac_std_errors_with_explicit_lags() {
     .unwrap();
 
     let cov_type = CovType::Hac {
-        lags: Some(1),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(1.0),
         time_order: row_time_order(5),
     };
     let estimator = OlsEstimator::fit(input, cov_type, 0.95).unwrap();
@@ -148,7 +150,7 @@ fn fit_computes_hac_std_errors_with_explicit_lags() {
     assert!((*upper.get(1, 0) - 1.124_862_490_581_653_8).abs() < 1e-6);
 }
 
-/// `hac_lags=None`（経験則自動計算）が`L = floor(4*(n/100)^(2/9))`と一致することを確認する。
+/// `bandwidth=None`（経験則自動計算）が`L = floor(4*(n/100)^(2/9))`と一致することを確認する。
 /// n=5の場合L=2。期待値はstatsmodelsで`maxlags=2`を明示指定して独立に計算・検算済み
 /// （`docs/spec/ols-spec.md`「標準誤差」のHACの式通りベンチマーク側もL=2を使う前提）。
 #[test]
@@ -165,7 +167,8 @@ fn fit_computes_hac_std_errors_with_auto_lags() {
     .unwrap();
 
     let cov_type = CovType::Hac {
-        lags: None,
+        kernel: HacKernel::Bartlett,
+        bandwidth: None,
         time_order: row_time_order(5),
     };
     let estimator = OlsEstimator::fit(input, cov_type, 0.95).unwrap();
@@ -175,42 +178,44 @@ fn fit_computes_hac_std_errors_with_auto_lags() {
     assert!((*se.get(1, 0) - 0.164_924_225_024_705_75).abs() < 1e-6);
 }
 
-/// `hac_lags`未指定（`None`）なら経験則`floor(4*(n/100)^(2/9))`で解決した値が
-/// `hac_lags_used()`に入る。`n=5`→2、`n=100`→4（`(n/100)^(2/9)=1`ちょうど）、
+/// `bandwidth`未指定（`None`）なら経験則`floor(4*(n/100)^(2/9))`で解決した値が
+/// `hac_bandwidth_used()`に入る。`n=5`→2、`n=100`→4（`(n/100)^(2/9)=1`ちょうど）、
 /// `n=1000`→6（`4*10^(2/9)≈6.67`）。
 #[test]
-fn hac_lags_used_returns_auto_selected_lags_when_lags_is_none() {
-    for (n, expected) in [(5, 2), (100, 4), (1000, 6)] {
+fn hac_bandwidth_used_returns_the_default_when_bandwidth_is_none() {
+    for (n, expected) in [(5, 2.0), (100, 4.0), (1000, 6.0)] {
         let cov_type = CovType::Hac {
-            lags: None,
+            kernel: HacKernel::Bartlett,
+            bandwidth: None,
             time_order: row_time_order(n),
         };
-        assert_eq!(hac_lags_used_for(n, cov_type), Some(expected), "n={n}");
+        assert_eq!(hac_bandwidth_used_for(n, cov_type), Some(expected), "n={n}");
     }
 }
 
-/// `hac_lags`を明示指定した場合は、自動計算値（`n=100`なら4）ではなく指定値が入る。
+/// `bandwidth`を明示指定した場合は、自動計算値（`n=100`なら4）ではなく指定値が入る。
 #[test]
-fn hac_lags_used_returns_explicit_lags_when_specified() {
-    for lags in [0, 3, 10] {
+fn hac_bandwidth_used_returns_the_explicit_bandwidth() {
+    for bandwidth in [0.0, 3.0, 10.0] {
         let cov_type = CovType::Hac {
-            lags: Some(lags),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(bandwidth),
             time_order: row_time_order(100),
         };
         assert_eq!(
-            hac_lags_used_for(100, cov_type),
-            Some(lags as usize),
-            "lags={lags}"
+            hac_bandwidth_used_for(100, cov_type),
+            Some(bandwidth),
+            "bandwidth={bandwidth}"
         );
     }
 }
 
 /// `cov_type`がHac以外なら`None`。
 #[test]
-fn hac_lags_used_is_none_for_non_hac_cov_types() {
+fn hac_bandwidth_used_is_none_for_non_hac_cov_types() {
     for cov_type in [CovType::Classical, CovType::Hc0, CovType::Hc3] {
         let label = format!("{cov_type:?}");
-        assert_eq!(hac_lags_used_for(20, cov_type), None, "{label}");
+        assert_eq!(hac_bandwidth_used_for(20, cov_type), None, "{label}");
     }
 }
 
@@ -237,7 +242,8 @@ fn fit_computes_hac_std_errors_respecting_time_order() {
     .unwrap();
 
     let cov_type = CovType::Hac {
-        lags: Some(1),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(1.0),
         time_order: shuffled_time,
     };
     let estimator = OlsEstimator::fit(input, cov_type, 0.95).unwrap();
@@ -267,7 +273,8 @@ fn fit_hac_with_zero_lags_matches_hc0() {
     let hac = OlsEstimator::fit(
         input_hac,
         CovType::Hac {
-            lags: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time_order: row_time_order(6),
         },
         0.95,
@@ -349,7 +356,8 @@ fn fit_names_the_unit_leverage_row_when_the_slope_block_of_a_robust_covariance_i
     };
 
     let hac = CovType::Hac {
-        lags: Some(1),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(1.0),
         time_order: row_time_order(8),
     };
     for cov_type in [CovType::Hc0, CovType::Hc1, hac] {

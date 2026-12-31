@@ -4,7 +4,7 @@
 //!
 //! - `common.rs`と`common/`: 入力型`FeIvInput`・`RoleColumns`と、2つの推定量が共有する前段（入力検査・
 //!   within変換・自由度の検証）。`iv::common`に対応する。
-//! - `two_sls.rs`と`two_sls/`: `FeTwoSlsEstimator`（FE-2SLS。第一段階・Sargan・Wu-Hausman・弱操作変数診断・
+//! - `two_sls.rs`と`two_sls/`: `FeTwoSlsEstimator`（FE-2SLS。第一段階・過剰識別検定・Wu-Hausman・弱操作変数診断・
 //!   固定効果の復元）。契約はそのモジュールdocのパイプライン。`iv::two_sls`に対応する。
 //! - `gmm.rs`と`gmm/`: `FeGmmEstimator`（固定効果つきGMM。点推定・標準誤差・Hansen J）と、事後診断のC統計量
 //!   `fe_gmm_c_statistic`。契約はそのモジュールdoc。`iv::gmm`に対応する。

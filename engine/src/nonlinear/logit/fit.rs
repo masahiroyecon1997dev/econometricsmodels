@@ -7,14 +7,15 @@ use super::LogitEstimator;
 use super::fitted::LogitFitted;
 use super::input::LogitInput;
 use super::model::log_likelihood;
-use super::problem::LogitProblem;
+use super::problem::{LogitProblem, LogitScoreRows};
 use crate::nonlinear::common::{
-    GoodnessOfFit, MleError, MleFitOptions, cov_params_for_type, destandardize_cov_params,
-    destandardize_params, goodness_of_fit, log_likelihood_null, ols_based_initial_params,
-    run_solver_keeping_problem, scores_needed, standardize_columns, validate_fit_preconditions,
+    GoodnessOfFit, MleError, MleFitOptions, ScoreRows, cov_params_for_type,
+    destandardize_cov_params, destandardize_params, goodness_of_fit, log_likelihood_null,
+    ols_based_initial_params, run_solver_keeping_problem, scores_needed, standardize_columns,
+    validate_fit_preconditions,
 };
 use crate::nonlinear::separation::verify_no_separation;
-use crate::shared::inference;
+use crate::shared::inference::{InferenceColumns, inference_columns};
 use crate::shared::normal::StandardNormal;
 use faer::Mat;
 
@@ -34,6 +35,7 @@ pub(super) fn fit_logit(
 
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
+    let n_clusters = cov_type.n_clusters();
 
     let n = input.nobs();
     let k = input.k();
@@ -80,9 +82,14 @@ pub(super) fn fit_logit(
     )?;
     // `cov_type`がスコアを使う場合（`scores_needed`）、収束点でのスコア評価に標準化空間の問題が
     // 要る。`run_solver_keeping_problem`が返す問題をそのまま使い（最適化の前に複製しない）、
-    // 評価したらすぐ手放す。
-    let scores = scores_needed(&cov_type).then(|| problem.scores(&output.params));
-    drop(problem);
+    // スコアは`n×k`の行列にせず行ブロックごとに供給する（`LogitScoreRows`）ので、共分散を求めるまで持つ。
+    // classicalでは使わないので、ここで手放す。
+    let kept_problem = if scores_needed(&cov_type) {
+        Some(problem)
+    } else {
+        drop(problem);
+        None
+    };
 
     let params = destandardize_params(&output.params, &scale);
 
@@ -96,28 +103,27 @@ pub(super) fn fit_logit(
         output.converged,
         raise_on_non_convergence,
     )?;
-    let cov_params_std = cov_params_for_type(&cov_type, &hessian_std, scores.as_ref(), n, k)?;
+    let score_rows = kept_problem.as_ref().map(|problem| LogitScoreRows {
+        problem,
+        params: &output.params,
+    });
+    let cov_params_std = cov_params_for_type(
+        &cov_type,
+        &hessian_std,
+        score_rows.as_ref().map(|rows| rows as &dyn ScoreRows),
+        n,
+        k,
+    )?;
+    drop(kept_problem);
     let cov_params = destandardize_cov_params(&cov_params_std, &scale);
 
-    let normal = StandardNormal;
-    let z_crit = inference::critical_value(&normal, confidence_level);
-
-    let mut std_errors = vec![0.0; k];
-    let mut test_stats = vec![0.0; k];
-    let mut p_values = vec![0.0; k];
-    let mut conf_lower = vec![0.0; k];
-    let mut conf_upper = vec![0.0; k];
-
-    for j in 0..k {
-        let se = (*cov_params.get(j, j)).sqrt();
-        let stat = inference::compute_inference_stat(&normal, params[j], se, z_crit);
-
-        std_errors[j] = se;
-        test_stats[j] = stat.stat;
-        p_values[j] = stat.p_value;
-        conf_lower[j] = stat.conf_low;
-        conf_upper[j] = stat.conf_high;
-    }
+    let InferenceColumns {
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+    } = inference_columns(&params, &cov_params, &StandardNormal, confidence_level);
 
     let llf = log_likelihood(input.x(), input.y(), &params);
     let llnull = log_likelihood_null(input.y());
@@ -135,10 +141,12 @@ pub(super) fn fit_logit(
     } = gof;
 
     Ok(LogitEstimator {
+        n_clusters,
         fitted: LogitFitted {
             input,
             params,
             cov_params,
+            cov_standardized: cov_params_std,
         },
         std_errors,
         test_stats,

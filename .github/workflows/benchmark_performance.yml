@@ -5,13 +5,19 @@ name: Benchmark (performance)
 # メモリ比較）を統一環境で実行し、結果をjob summaryに出力する。手法ごとに
 # 独立ジョブ（matrix。ジョブ単位で個別リラン可）。
 #
+# 各ジョブは続けて、直前のリリースタグの版も同じランナーでビルドし、engine の
+# 計測点を1点ずつ交互に測って退行を探す（performance/_regression.py）。退行は
+# 警告（アノテーション・job summary）だけで、ジョブは失敗させない。前の版の
+# ビルドや比較そのものの失敗も、benchmark gate を落とさず警告にする。
+#
 # トリガー:
 #  - タグpush（v*）: リリースごとに性能を記録する（従来どおり）。
 #  - main を base とするPR（＝dev⇒mainのリリースPR）: リリース作業時に、
 #    大標本で推定量が例外を投げる等の回帰をタグを切る前に検知する。
-#    ProbitとTobitは n_sweep_engine_only=(200_000, 1_000_000) を回し、
+#    Probit・Tobit・Heckman・MultinomialLogit・OrderedLogit・OrderedProbitは
+#    n_sweep_engine_only=(200_000, 1_000_000) を回し、
 #    _run_isolated が check=True のため .fit() が例外を投げるとジョブが失敗する。
-#    加えて max_n_iter（n=1,000,000・newtonの反復回数の上限）を超えても、結果JSONを
+#    加えて max_n_iter（n=1,000,000・newtonの反復回数の上限。Heckmanには無い）を超えても、結果JSONを
 #    書いた後にジョブが失敗する（収束はするが遅くなる退行の検知）。
 #    実効的なゲートにするには main のブランチ保護で
 #    「Benchmark (performance) / benchmark gate」1個だけを required status check に
@@ -28,6 +34,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      baseline_ref:
+        description: "退行チェックの基準（タグかSHA。省略時は直前のリリースタグ）"
+        required: false
+        type: string
 
 env:
   CARGO_TERM_COLOR: always
@@ -43,34 +54,38 @@ jobs:
       # 1手法が失敗しても他手法の計測は続行する（手法ごとに独立した記録のため）。
       fail-fast: false
       matrix:
-        method: [ols, wls, logit, probit, iv, tobit, fe, fe_iv, re]
+        method: [ols, wls, logit, probit, iv, tobit, heckman, multinomial_logit, ordered_logit, ordered_probit, fe, fe_iv, re]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # 退行チェックの基準（直前のリリースタグ）を解決・展開するため。
+          fetch-depth: 0
 
-      - uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
 
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
 
       # test（statsmodels / linearmodels / pyarrow）+ dev（maturin）の2グループが必要。
       # ci_python.ymlのtestグループのみとは異なる。
+      # --no-install-project・以降の--no-syncはci_python.ymlと同じ理由（拡張を2回ビルドしない）。
+      # --no-syncは、計測の途中で`uv run`が拡張を入れ直さないことも保証する。
       - name: uv sync (test + dev groups)
-        run: uv sync --locked --group test --group dev
+        run: uv sync --locked --group test --group dev --no-install-project
 
       # 【最重要】必ずreleaseビルドで計測する。デフォルトの`maturin develop`（debugビルド）
       # のままだと最大140倍遅い誤った結果になることを実測済み
       # （docs/performance/ols.md「最重要の教訓」参照）。
       - name: maturin develop --release
-        run: uv run --locked --group test --group dev maturin develop --release
+        run: uv run --no-sync maturin develop --release
 
-      # リポジトリルートから `-m` で実行する（Initiative A のパッケージ化に伴い、
-      # `benchmark.*`（DGP）・`performance.*` を PYTHONPATH 非依存で解決するため）。
+      # リポジトリルートから `-m` で実行する
+      # （`benchmark.*`（DGP）・`performance.*` を PYTHONPATH 非依存で解決するため）。
       - name: compare_${{ matrix.method }}.py
         run: |
-          uv run --locked --group test --group dev \
+          uv run --no-sync \
             python -m performance.compare_${{ matrix.method }} --repeats 3 --output results.json
 
       - name: render job summary
@@ -78,7 +93,7 @@ jobs:
         # あれば summary と artifact を残す（例外で results.json が無いときは飛ばす）。
         if: ${{ !cancelled() && hashFiles('results.json') != '' }}
         run: |
-          uv run --locked --group test --group dev \
+          uv run --no-sync \
             python -m performance.render_performance_summary results.json >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -86,6 +101,49 @@ jobs:
         with:
           name: ${{ matrix.method }}-performance-results
           path: results.json
+
+      # 基準は「HEADに取り込み済みで、HEAD自身を指していないタグ」の最新版
+      # （タグpushでは、pushしたタグの1つ前になる）。
+      - name: build the baseline
+        id: baseline
+        # 上の計測が反復回数の上限超過で落ちた場合も、比較は残す。
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          BASELINE_REF: ${{ inputs.baseline_ref }}
+        run: |
+          ref="${BASELINE_REF:-$(git tag --list 'v*' --sort=-v:refname --merged HEAD --no-contains HEAD | head -n 1)}"
+          echo "baseline: $ref"
+          git worktree add --detach "$RUNNER_TEMP/baseline" "$ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          cd "$RUNNER_TEMP/baseline"
+          uv sync --locked --group test --group dev --no-install-project
+          uv run --no-sync maturin develop --release
+
+      - name: compare with the baseline
+        id: compare
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          BASELINE_REF: ${{ steps.baseline.outputs.ref }}
+        run: |
+          uv run --no-sync \
+            python -m performance.compare_${{ matrix.method }} --repeats 3 \
+            --baseline-dir "$RUNNER_TEMP/baseline" \
+            --baseline-label "$BASELINE_REF" \
+            --output comparison.json
+          uv run --no-sync \
+            python -m performance.render_performance_summary comparison.json >> "$GITHUB_STEP_SUMMARY"
+
+      - name: warn when the baseline comparison did not run
+        if: ${{ !cancelled() && (steps.baseline.outcome == 'failure' || steps.compare.outcome == 'failure') }}
+        run: echo "::warning::the baseline comparison of ${{ matrix.method }} did not run"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && hashFiles('comparison.json') != '' }}
+        with:
+          name: ${{ matrix.method }}-performance-comparison
+          path: comparison.json
 
   # 集約ジョブ。matrix の全 leg が success のときだけ success になる。
   # main のブランチ保護では「このジョブ1個」を required status check にすればよく、

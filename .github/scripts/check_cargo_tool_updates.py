@@ -185,8 +185,11 @@ def render_report(
         "",
         (
             "1. Bump the `ARG` value in `.devcontainer/Dockerfile` and, for "
-            "`cargo-audit`, the `tool: cargo-audit@<version>` pin in "
-            "`.github/workflows/ci_engine.yml` (keep the two identical)."
+            "`cargo-audit` and `cargo-about`, the `tool: <crate>@<version>` "
+            "pin in `.github/workflows/ci_engine.yml` (keep the two "
+            "identical). If `manifests/<crate>.json` of the pinned "
+            "`taiki-e/install-action` version does not list the new "
+            "version, bump the action as well."
         ),
         "2. Rebuild the devcontainer image.",
         (

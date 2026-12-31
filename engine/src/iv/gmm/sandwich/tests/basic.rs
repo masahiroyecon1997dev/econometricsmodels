@@ -12,6 +12,7 @@ use crate::linear::ols::CovType;
 use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 /// `cov_type`と`weight_type`が同じ`fit()`で別々のグルーピングを使うとき、それぞれが
 /// 自分のコードで計算される（片方のコードをもう片方に流用していない）ことの確認。
@@ -117,8 +118,8 @@ fn fit_sets_f_statistic_and_f_p_value_to_nan_for_const_only_model() {
     )
     .unwrap();
     assert_eq!(estimator.df_model(), 0);
-    assert!(estimator.wald_statistic().is_nan());
-    assert!(estimator.wald_p_value().is_nan());
+    assert_eq!(estimator.wald_statistic(), None);
+    assert_eq!(estimator.wald_p_value(), None);
 }
 
 /// `cov_type`対応で追加した各getterが期待通りの次元・値を返すことを確認する
@@ -160,8 +161,8 @@ fn fit_exposes_cov_type_inference_getters() {
     assert_eq!(estimator.df_resid(), n - 2);
     assert_eq!(estimator.df_model(), 1);
     assert!(estimator.r_squared() <= 1.0);
-    assert!(estimator.wald_statistic() >= 0.0);
-    assert!((0.0..=1.0).contains(&estimator.wald_p_value()));
+    assert!(estimator.wald_statistic().unwrap() >= 0.0);
+    assert!((0.0..=1.0).contains(&estimator.wald_p_value().unwrap()));
 
     for j in 0..2 {
         let coef = *estimator.params().get(j, 0);
@@ -249,7 +250,8 @@ fn cov_params_is_symmetric_and_diagonal_matches_std_errors_for_every_cov_type() 
         CovType::Hc2,
         CovType::Hc3,
         CovType::Hac {
-            lags: Some(2),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(2.0),
             time_order: row_time_order(16),
         },
         CovType::Cluster {

@@ -10,10 +10,10 @@
 //! - Baum, C. F., Schaffer, M. E., & Stillman, S. (2007). Enhanced routines for instrumental
 //!   variables/GMM estimation and testing. Stata Journal, 7(4), 465-506(`ivreg2`のrk Wald F)。
 
+use crate::shared::large_df::ChiSquare;
 use faer::Mat;
 use faer::Side;
 use faer::prelude::SolveLstsq;
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::linear_algebra::{checked_col_piv_qr, inverse_cholesky_factor};
 use super::score_covariance::{ScoreCovariance, covariance_multiplier, hc_row_scales, score_meat};
@@ -32,7 +32,7 @@ impl RankTest {
     /// 上側確率(`χ²(df)`の生存関数)。`df`は1以上なので分布は作れる(作れなければNaN)。
     #[must_use]
     pub fn p_value(&self) -> f64 {
-        ChiSquared::new(self.df as f64).map_or(f64::NAN, |chi2| chi2.sf(self.statistic))
+        ChiSquare::new(self.df as f64).map_or(f64::NAN, |chi2| chi2.sf(self.statistic))
     }
 }
 
@@ -41,8 +41,8 @@ impl RankTest {
 /// (機械イプシロンの数倍では拾えないことがある)。
 const SINGULAR_COVARIANCE_TOLERANCE: f64 = 1e-10;
 
-/// Kleibergen-Paap統計量(2SLS・固定効果つき2SLSの診断が返す)。LMとWald Fは共分散の階数の条件が違い(Wald Fのスコアは合計が0に
-/// なるので、クラスターがLMより1つ多く要る)、片方だけ定義できることがあるため、独立に`Option`にする。
+/// Kleibergen-Paap統計量(2SLS・固定効果つき2SLSの診断が返す)。LMとWald Fはスコアと小標本の補正が違い、
+/// 定義できる条件が同じとは限らないので、独立に`Option`にする。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KleibergenPaap {
     /// rk LM統計量(過小識別の検定。`χ²(n_excluded − n_endog + 1)`)。
@@ -55,8 +55,7 @@ pub struct KleibergenPaap {
     pub n_excluded: usize,
 }
 
-/// [`kleibergen_paap`]の結果。LMとWald Fは共分散の階数の条件が違い(Wald Fのスコアは合計が0になるので、
-/// クラスターがLMより1つ多く要る)、片方だけ定義できることがあるので、独立に`Option`にする。
+/// [`kleibergen_paap`]の結果。LMとWald Fは独立に`Option`にする([`KleibergenPaap`]と同じ理由)。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KleibergenPaapStatistics {
     /// rk LM統計量。
@@ -87,7 +86,7 @@ pub struct KleibergenPaapStatistics {
 /// 前処理で定義できないとき(内生変数が無い、`q < k`、`X`がフルランクでない、`Z`の列が`X`の張る空間に
 /// ほぼ入っている、`Z̃`または`Ỹ`が共線、最小の正準相関が1(完全フィット)、入力に非有限値がある)は
 /// 全体が`None`。それ以外は統計量ごとに`None`になりうる: HC2・HC3でレバレッジが1、`n_absorbed > 0`の
-/// `Hc(Hc2)`・`Hc(Hc3)`、クラスターが2未満、`Hac`の`lags >= n`、`Dk`の`bandwidth >= 時点数`、LMで`Dk`の時点数がスコアの次元`q − k + 1`以下、スコアの共分散が特異(クラスターや観測が少なすぎる)。
+/// `Hc(Hc2)`・`Hc(Hc3)`、クラスターが2未満、`Cluster`・`Dk`のクラスター数・時点数がスコアの次元`q − k + 1`以下、`Hac`の`bandwidth`が`[0, n - 1]`の外、`Dk`の`bandwidth >= 時点数`、スコアの共分散が特異(観測が少なすぎる等)。
 /// Wald Fはさらに自由度`n − l − n_absorbed`が1未満のとき`None`。
 pub(crate) fn kleibergen_paap(
     y_endog: &Mat<f64>,
@@ -196,14 +195,6 @@ impl FirstStage {
         n_absorbed: usize,
         covariance: ScoreCovariance<'_>,
     ) -> Option<RankTest> {
-        // DKは時点数`T ≤ d`だと、時点ごとのスコアが`d`次元を張るのに足りず、LMがデータに依らない値（`T = d`の
-        // `bandwidth = 0`でちょうど`T`）になるので、`T > d`を要る。Wald Fのスコアは和が0で、`T ≤ d`ならランク落ちとして
-        // `chi2`が未定義にする。
-        if let ScoreCovariance::Dk { time, .. } = covariance
-            && time.n_groups() <= self.lam.len()
-        {
-            return None;
-        }
         let (statistic, _) = self.chi2(&self.y, x_exog, n_absorbed, covariance)?;
         Some(RankTest {
             statistic,
@@ -234,6 +225,21 @@ impl FirstStage {
         covariance: ScoreCovariance<'_>,
     ) -> Option<(f64, Option<usize>)> {
         let (n, d) = (self.n, self.lam.len());
+        // クラスター・DKは、群(クラスター・時点)の数`G`が`d`以下なら未定義とする。Wald Fのスコアは合計が0なので
+        // 共分散の階数が`G − 1 < d`になる。LMは`G < d`ならランク落ちし、`G = d`ではデータに依らない値に
+        // なる(クラスターと`bandwidth = 0`のDKでは`G`)。ランクの判定は丸め誤差に左右されるので、群の数で先に決める。
+        // QSのバンド幅が大きいHAC・DKも、実効的なランクが`d`以下なら同じ扱いにする
+        // （`HacKernel::rank_deficient_bandwidth_limit`）。
+        let n_score_groups = match covariance {
+            ScoreCovariance::Cluster(groups) => Some(groups.n_groups()),
+            ScoreCovariance::Dk { time, .. } => Some(time.n_groups()),
+            _ => None,
+        };
+        if n_score_groups.is_some_and(|groups| groups <= d)
+            || covariance.qs_rank_is_too_low(self.n, d)
+        {
+            return None;
+        }
         let n_f = n as f64;
         // ψ_ia = (v_i · B⊥'C_x⁻¹) (z̃_i · A⊥_a'C_z⁻¹)。
         let projected_y: Vec<f64> = (0..n)

@@ -139,7 +139,7 @@ pub(super) fn transpose(a: &[Vec<f64>]) -> Vec<Vec<f64>> {
 /// （`docs/spec/tobit-spec.md`3.1節）ため、勾配ノルムの小ささだけを根拠に収束と
 /// 判定すると、鞍点で`cov_type="opg"`（`-H`を使わない）が誤った推定値を黙って返す
 /// リスクがある。ここで正定値性を明示的に確認して内点最大でのみ収束扱いにする。
-pub(super) fn cost_hessian_is_positive_definite(hessian: &[Vec<f64>]) -> bool {
+pub(crate) fn cost_hessian_is_positive_definite(hessian: &[Vec<f64>]) -> bool {
     let k = hessian.len();
     let h = Mat::from_fn(k, k, |i, j| hessian[i][j]);
     h.llt(Side::Lower).is_ok()

@@ -193,7 +193,7 @@ def test_fraction_reaches_the_methods_that_refit(estimator):
     for method in ("kleibergen_paap", "effective_f"):
         a, b = (getattr(fits[bw], method)() for bw in (2, 2.5))
         assert a != b
-    assert fits[2.5].first_stage()["endog1"].dk_bandwidth_used == 2.5
+    assert fits[2.5].first_stage["endog1"].dk_bandwidth_used == 2.5
 
 
 @pytest.mark.parametrize("estimator", ["feiv", "feiv_gmm"])
@@ -204,6 +204,6 @@ def test_restored_result_refits_with_the_fractional_bandwidth(estimator):
     assert restored.dk_bandwidth_used == 2.5
     for method in ("kleibergen_paap", "effective_f"):
         assert getattr(restored, method)() == getattr(result, method)()
-    stage, expected = (r.first_stage()["endog1"] for r in (restored, result))
+    stage, expected = (r.first_stage["endog1"] for r in (restored, result))
     assert stage.dk_bandwidth_used == 2.5
     assert stage.std_errors == expected.std_errors

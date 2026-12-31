@@ -96,10 +96,8 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
 - **分散成分と準偏差変換の重み**: `sigma2_eps`（σ_ε²）・`sigma2_u`（σ_u²、負の推定値は0に切り上げた値）は1-way・
   2-wayとも`float`。`sigma2_lambda`（σ_λ²、同じく0に切り上げ）は2-wayのみで1-wayは`None`。重みは1-way・
   2-wayで同じ形にする:
-  - `theta_entity`: `dict[str, float]`。キーはエンティティIDの文字列表現を辞書順に並べたもの（整数IDでも
-    `"10"`が`"2"`より前）。値は`1 - sqrt(σ_ε² / (T_i σ_u² + σ_ε²))`で、バランスの2-wayでは全個体が`θ₁`。不均衡の2-wayでも同じ式（`T_i`は個体の観測数）の値を返すが、これは説明用の値で、変換はこの重みでは再現できない（3.2節）。
-  - `theta_time`: 2-wayのみ（1-wayは`None`）の`dict[str, float]`。キーは時点を時間順に並べたもの（FEの
-    `fixed_effects()`と同じ規約）。値は`1 - sqrt(σ_ε² / (N_t σ_λ² + σ_ε²))`で、バランスでは全時点が`θ₂`（不均衡は上と同じく説明用の値）。
+  - `theta_entity`: `DataFrame[effects[0]の列, theta]`（`api-conventions.md`8章）。値は`1 - sqrt(σ_ε² / (T_i σ_u² + σ_ε²))`で、バランスの2-wayでは全個体が`θ₁`。不均衡の2-wayでも同じ式（`T_i`は個体の観測数）の値を返すが、これは説明用の値で、変換はこの重みでは再現できない（3.2節）。
+  - `theta_time`: 2-wayのみ（1-wayは`None`）の`DataFrame[effects[1]の列, theta]`で、時点の時間順。値は`1 - sqrt(σ_ε² / (N_t σ_λ² + σ_ε²))`で、バランスでは全時点が`θ₂`（不均衡は上と同じく説明用の値）。
   - 2-wayの全体平均の重み`θ₃`は公開しない。分散成分から定まり、GLS変換の内部でだけ使う。公開する項目を
     個体・時点の重みに揃えるのは、不均衡パネルの2-way GLSが3つの重みの変換では表せないため。
   - 値は`plm::ercomp`の`σ²`・`theta`（1-wayは不均衡パネルも）と一致し、1-wayは`linearmodels`の
@@ -119,9 +117,9 @@ RE固有の内容のみを記載する。FEとの共有範囲は[`fe-spec.md`](.
   のため、FEのような独自再計算が不要、後述「`df_resid`」参照）。`std_errors`/`test_stats`/
   `p_values`/`conf_lower`/`conf_upper`/`df_resid`/`df_model`/`f_statistic`/`f_p_value`/
   `r_squared_*`/`hausman_*`はRE自身のgetterから取得する。
-- **RE自身に`fixed_effects()`のような追加メソッドは無い**: ハウスマン検定は`fit()`内で
+- **RE自身に`fixed_effects`のような追加メソッドは無い**: ハウスマン検定は`fit()`内で
   自動計算済みの値をそのまま`REResult`のフィールドとして持つだけで済む（FEの
-  `fixed_effects()`のような別メソッド化は不要）。`REResult`に`estimator`のような非公開
+  `fixed_effects`のような別メソッド化は不要）。`REResult`に`estimator`のような非公開
   フィールドも無く、`#[derive(Clone)]`を問題なく維持できる。
 - `summary()`は実装しない。python_package層（`REResults`）の`params_table()`はFEと同じキー
   構成（`param_name`/`param`/`std_error`/`test_stat`/`p_value`/`conf_lower`/`conf_upper`）。

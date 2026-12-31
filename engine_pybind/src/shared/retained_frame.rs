@@ -1,11 +1,11 @@
 //! 結果が保持する、`fit()`に渡された`polars.DataFrame`（`source_data`）。
 //!
 //! `Py<PyAny>`は`Clone`を実装しない（参照カウントの増加にGILが要る）ので、`#[derive(Clone)]`を持つ
-//! 結果（OLS・WLS・FE・RE。IV・FEIVの`first_stage()`が第一段階の結果を複製する）が`source_data`を
+//! 結果（OLS・WLS・FE・RE。IV・FEIVの`first_stage`が第一段階の結果を複製する）が`source_data`を
 //! 持てるように包む。
 //! 複製はDataFrameのコピーではなく参照の追加で、`Python::attach`はGILを既に持つ呼び出し元では何もしない。
 //!
-//! **`Clone`はGILを持つ側でだけ使う**（`first_stage()`・pickleの`to_py`/`from_py`）。`py.detach`の
+//! **`Clone`はGILを持つ側でだけ使う**（`first_stage`・pickleの`to_py`/`from_py`）。`py.detach`の
 //! クロージャの中や、インタプリタが無い単体テストでこの型（またはこれを持つ結果）を複製しない:
 //! `Python::attach`が再びGILを取りに行き、デッドロックやpanicになりうる。コンパイラはこれを止めない。
 

@@ -163,7 +163,7 @@ fn estimate_built(
     })
 }
 
-/// 入力を組み立てて、`fit()`と同じ推定量を推定し直す（診断・`fixed_effects()`の再計算が使う。第一段階の
+/// 入力を組み立てて、`fit()`と同じ推定量を推定し直す（診断・`fixed_effects`の再計算が使う。第一段階の
 /// 結果は作らない）。
 pub(super) fn estimate_again(
     df: &DataFrame,
@@ -226,7 +226,7 @@ pub(crate) fn fit(
     // 取り込み済みの`frame`以降はPythonオブジェクトに触れないので、GILを手放して走らせる。`source`は結果に持たせる。
     let SelectedData { source, frame } = data;
     let mut result = py.detach(|| fit_frame(&frame, columns, options))?;
-    // 診断・`fixed_effects()`・`c_stat()`が入力を作り直すための元のデータとオプション（GILを持って付ける）。
+    // 診断・`fixed_effects`・`c_stat()`が入力を作り直すための元のデータとオプション（GILを持って付ける）。
     result.retain_source(py, source, options.clone());
     Ok(result)
 }

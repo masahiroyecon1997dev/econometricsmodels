@@ -276,7 +276,10 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
     "FEIV.cragg_donald": _post_case("FEIV", lambda r: r.cragg_donald()),
     "FEIV.kleibergen_paap": _post_case("FEIV", lambda r: r.kleibergen_paap()),
     "FEIV.effective_f": _post_case("FEIV", lambda r: r.effective_f()),
-    "FEIV.fixed_effects": _post_case("FEIV", lambda r: r.fixed_effects()),
+    # 読んだ値は結果が保持するので、測り直しのたびに新しい結果を作って再推定させる。
+    "FEIV.fixed_effects": _post_case(
+        "FEIV", lambda r: type(r)(r._raw).fixed_effects
+    ),
     # k-classは第二段階の解き方と`kappa`の固有値計算が2SLSと別の経路。
     "IV.fit_liml": _fit_case(
         lambda d: IV(
@@ -297,8 +300,7 @@ CASES: dict[str, Callable[[pl.DataFrame], Callable[[], object]]] = {
 
 # GILを保持したまま処理する結果のメソッド（メソッド名ごとの手法名）。どれもモデルを推定し直さない。
 # 区間の無い`augment()`と`predict()`は行数に比例する軽い処理。OLS・WLSの`augment()`は区間を
-# 付けるとGILを手放すので、`CASES`にも載る。FEの`fixed_effects()`は推定値から効果を求めるだけで
-# （FEIVは推定し直すのでGILを手放し、`CASES`に載る）。新しい手法を足したときに扱いを決め忘れない
+# 付けるとGILを手放すので、`CASES`にも載る。新しい手法を足したときに扱いを決め忘れない
 # ように、手法名はまとめずに書き並べる。
 _NONLINEAR = {
     "Logit",
@@ -314,12 +316,14 @@ HOLDING_METHODS: dict[str, set[str]] = {
     "augment": _ALL,
     "censoring_fit_check": {"Tobit"},
     "cutpoint_identification_check": {"OrderedLogit", "OrderedProbit"},
-    "first_stage": {"IV", "FEIV"},
-    "fixed_effects": {"FE"},
     "params_table": _ALL,
     "pred_table": _NONLINEAR - {"Tobit"},
     "predict": {"OLS", "WLS"} | _NONLINEAR,
 }
+
+# 読むとモデルを推定し直すプロパティ（最初の参照だけ）。GILを手放すので、メソッドと同じく
+# `CASES`と`docs/guide/performance.md`の表に載る。
+RELEASING_PROPERTIES = {("FEIV", "fixed_effects")}
 
 PERFORMANCE_GUIDE = (
     Path(__file__).parents[2] / "docs" / "guide" / "performance.md"
@@ -476,7 +480,7 @@ def _releasing_methods() -> set[tuple[str, str]]:
 
 def _result_methods() -> set[tuple[str, str]]:
     """公開されている結果クラス（`*Results`）の公開メソッドの(手法名, メソッド名)。
-    プロパティは保持している値を返すだけなので含めない。"""
+    プロパティは含めない（推定し直すものは`RELEASING_PROPERTIES`）。"""
     return {
         (class_name.removesuffix("Results"), name)
         for class_name in econometricsmodels.__all__
@@ -492,7 +496,10 @@ def test_every_result_method_is_classified():
     """結果クラスの公開メソッドは、GILを手放すもの（`CASES`）か、保持するもの
     （`HOLDING_METHODS`）のどちらかに入る。新しい手法・メソッドを足したときに、GILの扱いを
     決め忘れないようにする。既存のメソッドに重い引数を足した場合は検出できない。"""
-    methods = _result_methods()
+    for method, name in RELEASING_PROPERTIES:
+        results_class = getattr(econometricsmodels, f"{method}Results")
+        assert isinstance(getattr(results_class, name), property)
+    methods = _result_methods() | RELEASING_PROPERTIES
     releasing = _releasing_methods()
     holding = {
         (method, name)
@@ -516,7 +523,7 @@ def test_performance_guide_lists_the_releasing_methods():
         documented |= {
             (method.strip(), name)
             for method in results_cell.split(",")
-            for name in re.findall(r"`(\w+)\(", methods_cell)
+            for name in re.findall(r"`(\w+)(?:\([^`]*\))?`", methods_cell)
         }
     assert documented == _releasing_methods()
 

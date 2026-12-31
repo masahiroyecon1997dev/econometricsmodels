@@ -93,7 +93,7 @@ fn fit_frame(
 
 /// フィット済み`OlsEstimator`を`OLSResult`（pyclass、Pythonに返す形）に変換する。
 ///
-/// `fit`（本ファイル、OLS本体）と`iv::common`の`first_stage()`（IVの第一段階回帰
+/// `fit`（本ファイル、OLS本体）と`iv::common`の`first_stage`（IVの第一段階回帰
 /// `x_endog[i] ~ x_exog + instruments`の結果を`dict[str, OLSResults]`として返す）
 /// の両方で使う共通の変換ロジック。第一段階回帰はそれ自体が正しい
 /// （ナイーブな）通常のOLS回帰であり（`engine::iv::two_sls`のモジュールdocコメント
@@ -103,7 +103,7 @@ fn fit_frame(
 /// 同じ`linear::ols`モジュール内に置く）。
 ///
 /// `cov_type_name`を引数で受け取るのは、`fit`では`CovKind::name()`で作った正規形の名前、
-/// `first_stage()`では`IVResult.cov_type`
+/// `first_stage`では`IVResult.cov_type`
 /// （呼び出し元が指定した`cov_type`、第一段階にもそのまま使われる、`iv::two_sls`の
 /// モジュールdocコメント参照）と、呼び出し元ごとに文字列の出どころが異なるため。
 /// `cluster_used`も呼び出し元が渡す（`cov_type="cluster"`のときだけ`Some`。`engine`は列名を知らない）。

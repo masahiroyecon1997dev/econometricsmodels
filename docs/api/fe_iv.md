@@ -47,14 +47,14 @@ Both estimators have the same fields and methods. With `estimator="2sls"` and `c
 
 | Result | `estimator="2sls"` | `estimator="gmm"` |
 |---|---|---|
-| `first_stage()`, `fixed_effects()` | yes | yes (`fixed_effects()` uses that estimator's coefficients) |
+| `first_stage`, `fixed_effects` | yes | yes (`fixed_effects` uses that estimator's coefficients) |
 | `cragg_donald()`, `kleibergen_paap()`, `effective_f()` | yes | yes, the same values |
 | `weak_instrument_f_statistics` and its degrees of freedom, `wu_hausman_*` | yes | yes, the same values |
 | `overid_*` (`overid_test` names the test) | follows `cov_type`: Sargan (`"classical"`), Hansen J (`"hc1"` to `"hc3"`, `"cluster"`), `None` (`"dk"`, or a singular weight matrix) | Hansen J, follows `gmm_weight_type` |
 | `c_stat()` weight | follows `cov_type` (`"dk"` raises a `ValidationError`) | follows `gmm_weight_type` (classical for `gmm_type="one_step"`) |
 | `stat_dist`, `wald_dist` | `"t"`, `"f"` | `"normal"`, `"chi2"` |
 
-The first stage and the weak-instrument diagnostics depend only on the first stage, and the Wu-Hausman test also on a least-squares auxiliary regression, so for the same data and `cov_type` none of them depends on the estimator; `fixed_effects()` uses the coefficients of the estimator used.
+The first stage and the weak-instrument diagnostics depend only on the first stage, and the Wu-Hausman test also on a least-squares auxiliary regression, so for the same data and `cov_type` none of them depends on the estimator; `fixed_effects` uses the coefficients of the estimator used.
 
 The fields of the results are listed by purpose at the top of the results class below.
 
@@ -68,4 +68,4 @@ The fields of the results are listed by purpose at the top of the results class 
 
 ::: econometricsmodels.FEIVResults
 
-`FEIVResults.first_stage()` returns an [`FEResults`](fe.md) for each endogenous variable. `FEIVResults.cragg_donald()`, `kleibergen_paap()` and `effective_f()` return the same result types as `IVResults`, which are described on the [IV page](iv.md#econometricsmodels.CraggDonaldResult) (see also [Usage](../usage/fe_iv.md#weak-instrument-diagnostics-post-estimation)): `CraggDonaldResult`, `KleibergenPaapResult` and `EffectiveFResult`. `FEIVResults.c_stat()` returns a `CStatisticResult`, the same result type as `IVResults.c_stat()`, which is described on the [IV page](iv.md#econometricsmodels.CStatisticResult) (see also [Usage](../usage/fe_iv.md#exogeneity-and-instrument-validity-post-estimation)).
+`FEIVResults.first_stage` holds an [`FEResults`](fe.md) for each endogenous variable. `FEIVResults.cragg_donald()`, `kleibergen_paap()` and `effective_f()` return the same result types as `IVResults`, which are described on the [IV page](iv.md#econometricsmodels.CraggDonaldResult) (see also [Usage](../usage/fe_iv.md#weak-instrument-diagnostics-post-estimation)): `CraggDonaldResult`, `KleibergenPaapResult` and `EffectiveFResult`. `FEIVResults.c_stat()` returns a `CStatisticResult`, the same result type as `IVResults.c_stat()`, which is described on the [IV page](iv.md#econometricsmodels.CStatisticResult) (see also [Usage](../usage/fe_iv.md#exogeneity-and-instrument-validity-post-estimation)).

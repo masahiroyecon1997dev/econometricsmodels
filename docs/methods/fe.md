@@ -26,13 +26,13 @@ In general, with \(D\) columns in `effects`, \(y_{it} = x_{it}'\beta + \sum_{d=1
 A one-way model and a two-way model on a balanced panel (every combination of entity and period observed exactly once) use the closed forms above. Every other model is estimated by alternating projections: a two-way model on an unbalanced panel, and every model with three or more effects (balanced or not).
 
 - The projections subtract the means of the groups of each column in turn, until the largest mean subtracted in a pass is at most `tol` times the largest absolute value left in the column after the first pass (`FEOptions.tol`, at most `FEOptions.max_iter` passes). The result is the same least-squares projection as including a dummy variable for every group of every column.
-- The groups of the columns may form several disconnected sets (groups that no row links to the others). The slope coefficients are still identified, the degrees of freedom are not reduced for the disconnected sets (see [Degrees of freedom](#degrees-of-freedom)), and `fixed_effects()` fixes a reference group in each connected set.
+- The groups of the columns may form several disconnected sets (groups that no row links to the others). The slope coefficients are still identified, the degrees of freedom are not reduced for the disconnected sets (see [Degrees of freedom](#degrees-of-freedom)), and `fixed_effects` fixes a reference group in each connected set.
 - Rows may repeat the same combination of values of the columns of `effects` (the columns need not be an entity and a period). A panel with a repeated combination is not balanced, because balance requires every combination exactly once.
 - The following are rejected rather than handled: a group with a single observation in any column of `effects`, a regressor that the effects absorb completely (for example one that is constant within every entity), and an outcome with no variation left after the effects are removed. See [Validation and errors](../guide/validation.md).
 
 ## Residuals: `residuals`
 
-`residuals` are the residuals of the within regression, \(\hat\varepsilon_{it} = y_{it} - x_{it}'\hat\beta - \hat\alpha_{it}\), where \(\hat\alpha_{it}\) is the sum of the estimated effects of the observation ([`fixed_effects()`](#fixed-effects-fixed_effects)). They are on the scale of \(y\), but the fixed effects are removed, so \(y_{it} - x_{it}'\hat\beta\) is not equal to them. They are the `resid` of `fixest` and the `resids` of `linearmodels`' `PanelOLS`.
+`residuals` are the residuals of the within regression, \(\hat\varepsilon_{it} = y_{it} - x_{it}'\hat\beta - \hat\alpha_{it}\), where \(\hat\alpha_{it}\) is the sum of the estimated effects of the observation ([`fixed_effects`](#fixed-effects-fixed_effects)). They are on the scale of \(y\), but the fixed effects are removed, so \(y_{it} - x_{it}'\hat\beta\) is not equal to them. They are the `resid` of `fixest` and the `resids` of `linearmodels`' `PanelOLS`.
 
 ## Degrees of freedom
 
@@ -140,12 +140,12 @@ The between and overall values use uncentered total sums of squares, because the
 
 The log-likelihood is computed from the within residuals as for [OLS](ols.md#fit-statistics), and \(\mathrm{AIC} = -2\ell + 2\,\mathrm{df}_{\text{model}}\), \(\mathrm{BIC} = -2\ell + \mathrm{df}_{\text{model}}\ln n\).
 
-## Fixed effects: `fixed_effects()`
+## Fixed effects: `fixed_effects`
 
 The effects are recovered after estimation from the coefficients:
 
-- **One-way:** \(\hat\alpha_i = \bar y_{i\cdot} - \bar x_{i\cdot}'\hat\beta\), returned as a `dict` with the name of the `effects` column as its only key, whose value is a `dict` keyed by entity.
-- **Two-way:** the split of the overall level between \(\alpha_i\) and \(\gamma_t\) is not identified, so the first period in time order is the reference with \(\hat\gamma = 0\) and the entity effects absorb the level (on an unbalanced panel whose groups form several disconnected sets, see the next item). The result has one key per column of `effects` (the entity column first, then the time column), and the periods are listed in time order. `fixest::fixef()` chooses its own reference levels, so its values for the time effects can differ from these by a constant.
-- **Disconnected sets of groups, and three or more effects:** in each connected set of groups (groups linked through the rows), the entity effects absorb the level and one reference group of every other column is fixed to 0: the first period in time order for the second column, and for the other columns the first label in sorted order (the labels are compared as text, so `"10"` comes before `"2"`). Only the sum of the effects of a row is identified when the groups of one column lie inside the groups of another, and that sum is what the fitted values use.
+- **One-way:** \(\hat\alpha_i = \bar y_{i\cdot} - \bar x_{i\cdot}'\hat\beta\), returned as a `dict` with the name of the `effects` column as its only key, whose value is a `polars.DataFrame` with that column (in its own dtype) and `"effect"`, one row per entity in ascending order of the values.
+- **Two-way:** the split of the overall level between \(\alpha_i\) and \(\gamma_t\) is not identified, so the first period in time order is the reference with \(\hat\gamma = 0\) and the entity effects absorb the level (on an unbalanced panel whose groups form several disconnected sets, see the next item). The result has one table per column of `effects` (the entity column first, then the time column), and the periods are listed in time order. `fixest::fixef()` chooses its own reference levels, so its values for the time effects can differ from these by a constant.
+- **Disconnected sets of groups, and three or more effects:** in each connected set of groups (groups linked through the rows), the entity effects absorb the level and one reference group of every other column is fixed to 0: the first period in time order for the second column, and for the other columns the first label in sorted order (the labels are compared as text, so `10` comes before `2`; the rows of the tables are in the order of the values, so this group need not be the first row). Only the sum of the effects of a row is identified when the groups of one column lie inside the groups of another, and that sum is what the fitted values use.
 
 `FE` has no `predict()`, `augment()` or `summary()`.

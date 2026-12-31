@@ -182,7 +182,7 @@ def test_const_collision_in_instruments_with_include_intercept_raises():
     """`instruments`に`"const"`という列名を含めた場合も、自動
     追加される定数項と衝突し`ValidationError`になること。
 
-    修正前は`fit()`自体は成功していたが、`first_stage()[endog名].param_names`
+    修正前は`fit()`自体は成功していたが、`first_stage[endog名].param_names`
     に`"const"`が2回出現し、`OlsResults.params`構築時の後勝ちにより真の切片
     係数が操作変数の係数でサイレントに上書きされていた（前々項のテストの背景参照）。
     """
@@ -224,7 +224,7 @@ def test_data_not_polars_raises():
     """`data`にpolars以外のDataFrame（pandas等）を渡すと、内部実装
     （`pyo3-polars`の`get_columns`呼び出し）が漏れた`AttributeError`ではなく
     `TypeError`になること（`test_ols_validation.py`と同じ検証。
-    `IVResult`自体には`predict()`/`augment()`が無く、`first_stage()`が
+    `IVResult`自体には`predict()`/`augment()`が無く、`first_stage`が
     返す`OLSResults`側の検証は`test_ols_validation.py`でカバー済みのため
     `data`のみ確認する）。
     """
@@ -571,12 +571,12 @@ def test_hac_time_with_tied_values_raises(
 
 
 def test_first_stage_augment_with_new_data_appends_only_predicted(iv_dataset):
-    """`first_stage()`の結果の`augment(new_data=...)`は、`new_data`に予測値の列だけを
+    """`first_stage`の結果の`augment(new_data=...)`は、`new_data`に予測値の列だけを
     足す（`new_data`に`y`があっても残差は付けない）。`new_data`なしの呼び出しは、
     `fit()`に渡したデータに残差も足す（`tests/iv/test_iv_first_stage.py`）。
     """
     res = our_fit(iv_dataset)
-    first_stage = res.first_stage()["endog1"]
+    first_stage = res.first_stage["endog1"]
 
     new_data = pl.DataFrame({"x1": [1.0], "z1": [0.5], "z2": [0.2]})
     augmented = first_stage.augment(new_data=new_data)
@@ -594,7 +594,7 @@ def first_stage_result(request, iv_dataset):
         res = our_fit(df, options=IVOptions(weight="w"))
     else:
         res = our_fit(iv_dataset)
-    return res.first_stage()["endog1"]
+    return res.first_stage["endog1"]
 
 
 @pytest.mark.parametrize("method", ["predict", "augment"])
@@ -821,7 +821,7 @@ def test_cluster_count_between_structural_and_first_stage_slopes_leaves_first_st
             estimator=estimator, cov_type="cluster", cluster="cluster_group"
         ),
     )
-    first_stage = res.first_stage()["endog1"]
+    first_stage = res.first_stage["endog1"]
     assert first_stage.f_statistic is None
     assert first_stage.f_p_value is None
     assert first_stage.f_df_num is None
@@ -879,7 +879,7 @@ def test_cluster_count_boundaries(
         ["const", *expected] if include_intercept else expected
     )
     assert res.n_obs == df.height
-    first_stage = res.first_stage()["endog1"]
+    first_stage = res.first_stage["endog1"]
     if outcome == "first_stage_f_undefined":
         assert first_stage.f_statistic is None
         assert first_stage.f_p_value is None

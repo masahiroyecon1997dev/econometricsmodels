@@ -5,7 +5,7 @@
 `.claude/rules/testing-policy.md`「テストの3系統」）。
 
 役割分担:
-    - 構造・API・`fixed_effects()`: `test_fe_api.py`
+    - 構造・API・`fixed_effects`: `test_fe_api.py`
     - 主リファレンス（linearmodels）との数値照合: `test_fe_reference.py`
     - 独立実装（R: fixest）とのクロスチェック: `test_fe_crosscheck.py`
     - `ValidationError`/`ComputationError` パス: このファイル
@@ -181,6 +181,42 @@ def test_x_empty_raises(fe_dataset):
     """
     with raises_error(ErrorCode.ROLE_EMPTY, argument="x"):
         FE(fe_dataset, y="y", x=[], effects=["entity"]).fit()
+
+
+def test_effects_column_named_effect_raises(fe_dataset):
+    """`fixed_effects`の表の値の列名`effect`は、`effects`の列名にできない。"""
+    with raises_error(
+        ErrorCode.EFFECTS_NAME_COLLISION, argument="effects", column="effect"
+    ):
+        FE(
+            fe_dataset.rename({"time": "effect"}),
+            y="y",
+            x=["x1", "x2"],
+            effects=["entity", "effect"],
+        ).fit()
+
+
+def test_effects_column_named_theta_is_accepted(fe_dataset):
+    """`theta`はREだけの予約名。"""
+    res = our_fit(fe_dataset.rename({"entity": "theta"}), effects=["theta"])
+    assert res.fixed_effects["theta"].columns == ["theta", "effect"]
+
+
+def test_effects_name_is_reported_before_the_columns_are_read(fe_dataset):
+    with raises_error(
+        ErrorCode.EFFECTS_NAME_COLLISION, argument="effects", column="effect"
+    ):
+        FE(fe_dataset, y="missing", x=["x1"], effects=["effect"]).fit()
+
+
+def test_regressor_named_effect_is_accepted(fe_dataset):
+    res = FE(
+        fe_dataset.rename({"x1": "effect"}),
+        y="y",
+        x=["effect", "x2"],
+        effects=["entity"],
+    ).fit()
+    assert res.fixed_effects["entity"].columns == ["entity", "effect"]
 
 
 # ── ValidationError（入力データ: 列の存在・欠損値） ───────────────────

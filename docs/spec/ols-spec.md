@@ -45,7 +45,7 @@ OLS（最小二乗法）の確定済み仕様。`engine/src/linear/ols/`・`engi
   検定に使った自由度（`df_resid`、`cov_type="cluster"`のときだけ`G-1`）。
 - `f_statistic`/`f_p_value`/`f_df_num`/`f_df_denom`は、全体F検定が定義できないとき**4つとも`None`**
   （`float | None`）。定義できないのは、傾き係数が無いとき（NaNではなく`None`。Python APIは
-  `x`が空だと拒否するため通常は起きない）と、`IVResults.first_stage()`が返す第一段階回帰で
+  `x`が空だと拒否するため通常は起きない）と、`IVResults.first_stage`が返す第一段階回帰で
   `cov_type="cluster"`のクラスター数`G`が第一段階の傾き係数の数`q`以下のとき（`rank(Ŝ) ≤ G-1 < q`で
   傾き部分行列が構造的に特異。`iv-spec.md`2章・3.7節）。後者のため、engineには`G <= q`でも
   全体F検定だけを`None`にして続行する`OlsEstimator::fit_with_optional_f_test`がある。
@@ -350,7 +350,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
   （行を足されると長さが合わず内部エラーになる）ため。
 - **列名衝突は`ValidationError`**（ソースデータに既に`"predicted"`列（`interval`指定時は`"lower"`・`"upper"`も）がある場合、`include_intercept=True`
   時の`"const"`列衝突と同じ発想で黙って上書きしない。`engine_pybind::shared::augment::append_predicted_column`）。
-- `IVResult.first_stage()`の`OLSResults`も、`fit()`に渡されたDataFrameへの参照（`IVResult`と同じオブジェクトで
+- `IVResult.first_stage`の`OLSResults`も、`fit()`に渡されたDataFrameへの参照（`IVResult`と同じオブジェクトで
   コピーしない）を持つので、`augment(new_data=None)`は`OLS`の結果と同じく動く。`source_data`は`Option`だが、
   結果を組み立てた側（`OLS.fit()`と`IVResult`の`fit`）が必ず付けるので、`None`は到達不能で`INTERNAL_ERROR`にする
   （FE・RE・IVと同じ`shared::retained_frame::retained_source`）。
@@ -772,7 +772,7 @@ faerのグローバル並列度は`engine::shared::parallelism::ensure_serial()`
 - 診断検定のうち、D'Agostino-Pearson等（別メソッドとして順次追加。時間順が必要な検定は
   時間列を必須引数とする、`docs/spec/inference-conventions.md`6章）
 - IVの構造方程式向けの事後診断（Pagan-Hall・Cumby-Huizinga等）。2SLSの残差は`X`と直交せずOLSの式が使えない。
-  OLSの6つの診断は、WLS（重み付き残差・重み付き`X`で検定する。`wls-spec.md`3.8節）と、`IVResults.first_stage()`の
+  OLSの6つの診断は、WLS（重み付き残差・重み付き`X`で検定する。`wls-spec.md`3.8節）と、`IVResults.first_stage`の
   `OLSResults`・`WLSResults`（元のデータを保持する）で使える
 - `predict()`の信頼区間・予測区間（`augment(interval=...)`で対応。`Series`を返す専用メソッド`predict_interval()`は未実装、3.5節参照）。
   Logit・Probit・Tobitの区間（線形予測子と確率のどちらにデルタ法を使うか）も未対応

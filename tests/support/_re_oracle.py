@@ -34,6 +34,7 @@ import numpy as np
 import polars as pl
 import statsmodels.api as sm
 from _assertions import assert_close, assert_cov_params_close
+from _helpers import levels_to_dict
 from linearmodels.iv.covariance import (
     kernel_weight_bartlett,
     kernel_weight_parzen,
@@ -781,8 +782,8 @@ def result_stats(res) -> dict:
         "sigma2_eps": res.sigma2_eps,
         "sigma2_u": res.sigma2_u,
         "sigma2_lambda": res.sigma2_lambda,
-        "theta_entity": res.theta_entity,
-        "theta_time": res.theta_time,
+        "theta_entity": levels_to_dict(res.theta_entity),
+        "theta_time": levels_to_dict(res.theta_time),
         "dk_bandwidth_used": res.dk_bandwidth_used,
         "hausman_statistic": res.hausman_statistic,
         "hausman_p_value": res.hausman_p_value,

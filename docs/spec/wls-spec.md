@@ -147,7 +147,7 @@ OLSの`predict()`（`ols-spec.md`「predict()」）と完全に同じ設計・�
 OLSの`augment()`（`ols-spec.md`「augment()」）と同じ設計・シグネチャ（`interval`・`confidence_level`を含む）を適用する。
 予測値（`predicted`）と信頼区間（`interval="confidence"`）は`predict()`と同様、重みが計算に関与しない
 （信頼区間は`x0'Vx0`だけ）。重みが関与するのは予測区間（`interval="prediction"`）だけで、下の「区間」にある。`WLSResult`（Rust）は`fit()`に渡された元の
-`polars.DataFrame`を非公開保持し（`Option`だが、`WLS.fit()`と、重み付きIVの`first_stage()`を作る`IVResult`の`fit`が
+`polars.DataFrame`を非公開保持し（`Option`だが、`WLS.fit()`と、重み付きIVの`first_stage`を作る`IVResult`の`fit`が
 結果を組み立てた後に必ず付ける。`OLSResult`と同じ）、`augment(new_data=None)`はそれに予測値の列を足して返す
 （推定に使わない列も残る。`ols-spec.md`「augment()」）。
 

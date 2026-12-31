@@ -27,6 +27,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close, assert_differs
 from _errors import raises_error
+from _helpers import effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import ErrorCode, _lib
 from scipy import stats
@@ -608,7 +609,7 @@ def test_diagnostics_for_two_endogenous_variables() -> None:
     oracle = lsdv(data, ["entity"], **_SPECS["two endogenous"])
     result = fit(data, effects=["entity"], **_SPECS["two endogenous"])
     assert set(result.weak_instrument_f_statistics) == {"x2", "x3"}
-    assert set(result.first_stage()) == {"x2", "x3"}
+    assert set(result.first_stage) == {"x2", "x3"}
     cd = result.cragg_donald()
     assert (cd.n_endog, cd.n_excluded) == (2, 3)
     assert cd.statistic > 0
@@ -654,7 +655,7 @@ def test_dk_matches_the_time_cluster_without_lags() -> None:
 def test_first_stage_matches_the_dummy_regression() -> None:
     data = make_data()
     result = fit(data, effects=["entity", "time"], cov_type="classical")
-    stages = result.first_stage()
+    stages = result.first_stage
     assert list(stages) == ["x2"]
     stage = stages["x2"]
     assert stage.dep_var_name == "x2"
@@ -686,7 +687,7 @@ def test_first_stage_matches_the_dummy_regression() -> None:
             float(np.sqrt(cov[j, j])),
             f"first stage se[{j}]",
         )
-    fixed = stage.fixed_effects()
+    fixed = effects_by_label(stage)
     assert set(fixed) == {"entity", "time"}
     for i in range(N_ENTITIES):
         close(
@@ -695,7 +696,7 @@ def test_first_stage_matches_the_dummy_regression() -> None:
             f"first stage entity effect {i}",
         )
     # 複製ごとに同じ結果。
-    assert result.first_stage()["x2"].fixed_effects() == fixed
+    assert effects_by_label(result.first_stage["x2"]) == fixed
 
 
 @pytest.mark.parametrize("structure", ["1-way", "2-way", "2-way unbalanced"])
@@ -705,7 +706,7 @@ def test_fixed_effects_match_the_dummy_coefficients(structure: str) -> None:
     roles = _SPECS["one endogenous"]
     oracle = lsdv(data, effects, **roles)
     result = fit(data, effects=effects, **roles)
-    fixed = result.fixed_effects()
+    fixed = effects_by_label(result)
     assert list(fixed) == effects
     # ダミー係数は、個体の効果`α_i`と、基準の時点（最初の時点）を0にした時点の効果`γ_t`。
     entity_levels = np.unique(data["entity"].to_numpy())
@@ -733,7 +734,7 @@ def test_three_way_fixed_effects_have_one_entry_per_group() -> None:
         "time": N_PERIODS,
         "group": 3,
     }
-    fixed = result.fixed_effects()
+    fixed = effects_by_label(result)
     assert list(fixed) == ["entity", "time", "group"]
     assert [len(fixed[name]) for name in fixed] == [N_ENTITIES, N_PERIODS, 3]
 
@@ -812,14 +813,14 @@ def test_result_survives_pickle_and_copy() -> None:
         )
         assert restored.overid_statistic == result.overid_statistic
         assert restored.wu_hausman_statistic == result.wu_hausman_statistic
-        assert restored.fixed_effects() == result.fixed_effects()
-        assert restored.first_stage().keys() == result.first_stage().keys()
+        assert effects_by_label(restored) == effects_by_label(result)
+        assert restored.first_stage.keys() == result.first_stage.keys()
         assert (
-            restored.first_stage()["x2"].params
-            == result.first_stage()["x2"].params
+            restored.first_stage["x2"].params
+            == result.first_stage["x2"].params
         )
-        assert restored.first_stage()["x2"].fixed_effects() == (
-            result.first_stage()["x2"].fixed_effects()
+        assert effects_by_label(restored.first_stage["x2"]) == (
+            effects_by_label(result.first_stage["x2"])
         )
         assert restored.cragg_donald().statistic == (
             result.cragg_donald().statistic

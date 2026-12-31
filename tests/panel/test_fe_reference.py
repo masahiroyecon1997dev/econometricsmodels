@@ -15,7 +15,7 @@ classical/hc1 × 1-way/2-way（`unbalanced`のみ1-way限定）で、係数・�
 fixestだけで検証する。
 
 役割分担:
-    - 構造・API・`fixed_effects()`: `test_fe_api.py`
+    - 構造・API・`fixed_effects`: `test_fe_api.py`
     - `ValidationError`/`ComputationError` パス: `test_fe_validation.py`
     - 主リファレンス（linearmodels）との数値照合: このファイル
     - 独立実装（R: fixest）とのクロスチェック: `test_fe_crosscheck.py`

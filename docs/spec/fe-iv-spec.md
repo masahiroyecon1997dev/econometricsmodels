@@ -65,14 +65,14 @@ IV本体（2SLS・GMM・診断）は[`iv-spec.md`](./iv-spec.md)を参照し、�
 ### 2.4 結果
 
 `FEIVResults(raw)`は2SLSの項目に加えて`estimator`・`gmm_type`・`gmm_weight_type`（`one_step`と2SLSは`None`）・`windmeijer`（2SLSは`False`）・`n_iter`・`converged`を持つ。
-`weak_instrument_f_statistics`・`first_stage()`の`x_endog`の順は、`_lib`の結果が保証する（`IVResults`と同じ。
+`weak_instrument_f_statistics`・`first_stage`の`x_endog`の順は、`_lib`の結果が保証する（`IVResults`と同じ。
 `iv-spec.md`3.10節）。係数・標準誤差・推論・`df_*`・`n_groups`・`dk_bandwidth_used`・`dk_kernel_used`・`n_clusters`・`cluster_used`・`residuals`、
-Wald F（`wald_*`）、`first_stage()`（`dict[str, FEResults]`）、`weak_instrument_f_*`・`overid_*`（`cov_type`に追従。3.4）・`wu_hausman_*`、R²3つ、`fixed_effects()`、
+Wald F（`wald_*`）、`first_stage`（`dict[str, FEResults]`）、`weak_instrument_f_*`・`overid_*`（`cov_type`に追従。3.4）・`wu_hausman_*`、R²3つ、`fixed_effects`、
 `n_clusters`・`cluster_used`は`cov_type="cluster"`、またはFE-GMMで`gmm_weight_type="cluster"`のときだけ値を持つ（`iv-spec.md`と同じ規則）。
 診断メソッド`cragg_donald()`・`kleibergen_paap()`・`effective_f(*, alpha)`（3.4）を持つ。`log_likelihood`・AIC・BICは出さない。
 
 `estimator="gmm"`の結果の推論は`stat_dist="normal"`（`stat_df`は`None`）、`wald_*`は`wald_dist="chi2"`（`wald_df_denom`は`None`、`wald_df_num`は`k`。Waldは`k`で割らない）、
-`overid_*`はHansen J。それ以外（R²3つ・`n_groups`・`c_stat()`・第一段階・弱操作変数診断・Wu-Hausman・`fixed_effects()`）は2SLSと同じ形。
+`overid_*`はHansen J。それ以外（R²3つ・`n_groups`・`c_stat()`・第一段階・弱操作変数診断・Wu-Hausman・`fixed_effects`）は2SLSと同じ形。
 
 統計量の命名はIVに合わせる（`wald_*`＋`stat_dist`）。FEの`f_statistic`系ではない。`estimator="2sls"`は`stat_dist="t"`・`wald_dist="f"`、`"gmm"`は
 `"normal"`・`"chi2"`（型は`Literal["t", "normal"]`・`Literal["f", "chi2"]`）。
@@ -88,10 +88,11 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
 診断の公開形は`CLAUDE.md`の規約（推定量の妥当性・識別に属するものは`fit()`時に計算してプロパティ、利用者の選択が入るものは独立メソッド）に従う。
 
 - `fit()`時に計算してプロパティ: 部分F（弱操作変数）・Wu-Hausman（両推定量）、過剰識別検定（2SLSはSarganかHansen J、GMMはHansen J）。
-- 事後診断のメソッド: `cragg_donald()`・`kleibergen_paap()`・`effective_f()`・`c_stat()`・`fixed_effects()`（いずれも両推定量）。
+- 事後診断のメソッド: `cragg_donald()`・`kleibergen_paap()`・`effective_f()`・`c_stat()`（いずれも両推定量）。
   `fit()`では計算しない（`fit()`の計算量を増やさない）。`cov_type`は`fit()`のものを使い、メソッドの引数にしない。
 - メソッドのために結果が`fit()`に渡した`DataFrame`への参照（`source_data`。コピーしない）・列の役割・解決済みのオプションを保持し、**呼び出しのたびに再推定する**
   （設計行列を結果に持たせない）。呼び出しの間にそのデータを変えないことをdocstringに書く。
+- `fixed_effects`はプロパティだが、同じ仕組みで初回の参照時に再推定し、Python側の結果が保持する（`api-conventions.md`7章）。
 - 戻り値は診断ごとの専用frozen dataclass（`CraggDonaldResult`・`KleibergenPaapResult`・`EffectiveFResult`。FEIVはIVと共有、組み立ては`_results_utils.py`）。
   p値の無い診断があるので`DiagnosticResult`は継承しない。`CStatisticResult`はIVと**同じ型を使い回す**（`IVResults.c_stat()`・`FEIVResults.c_stat()`）。
   臨界値は水準をキーにした`dict[float, float]`。
@@ -99,23 +100,23 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
   `WEAK_INSTRUMENT_STATISTIC_UNDEFINED`（`ComputationError`）、`C_STATISTIC_UNDEFINED`（`ComputationError`）。原因（共線・完全フィット・共分散のランク落ち・レバレッジ1）は
   1つのコードにまとめ、文面の括弧内に列挙するだけで区別しない。
 
-### 2.6 `first_stage()`と`fixed_effects()`（両推定量）
+### 2.6 `first_stage`と`fixed_effects`（両推定量）
 
-- 第一段階は内生変数ごとに`FeEstimator`の後半（変換済みの列を受け取る内部経路）で1回だけ推定し、`X̂`の作成（2SLS）と`first_stage()`の両方に使う
+- 第一段階は内生変数ごとに`FeEstimator`の後半（変換済みの列を受け取る内部経路）で1回だけ推定し、`X̂`の作成（2SLS）と`first_stage`の両方に使う
   （IVの第一段階が二重に計算される問題を最初から避ける）。ループは`fe_iv/common/first_stage.rs`の`run_first_stages`で、FE-2SLSとFE-GMMが共有する。
   GMMは第一段階を**点推定の前**に回す（共線な外生変数・操作変数を`GMM_WEIGHT`でなく`stage=FIRST_STAGE`・`columns`つきで報告するため。第一段階は点推定に依存しない）。第一段階の要約（残差・係数）は点推定の間も持つが、`tilde`は元々最後まで持つのでピークRSSは変わらない（実測、`docs/performance/fe_iv.md`）。GMMの`fit()`は第一段階の分だけ重くなる。
-- `first_stage()`は既存の`FEResults`を返す（`f_statistic`等は`None`）。結果を作るとき、**固定効果の辞書をその場で計算して`LazyFixedEffects::Computed`にする**
+- `first_stage`は既存の`FEResults`を返す（`f_statistic`等は`None`）。結果を作るとき、**固定効果の値をその場で計算して`LazyFixedEffects::Computed`にする**
   （`FeEstimator`を保持しない。辞書は個体数に比例する小さなもの）。残るのは内生変数ごとの残差（8nバイト）とスカラー・係数類だけで、第一段階側でも
-  `fixed_effects()`が使える。`FeEstimator`から`FEResult`を作る変換は`engine_pybind`内の`pub(crate)`関数で、Pythonから見える面は増えない。
-- `fixed_effects()`は`α_i = ȳ_i − x̄_i'β̂`（`β̂`は構造の係数、`X`は実際の内生変数）。`fixest`の`fixef`は`mean(y − Xβ̂)`と中心化の差を除いて一致する。
+  `fixed_effects`が使える。`FeEstimator`から`FEResult`を作る変換は`engine_pybind`内の`pub(crate)`関数で、Pythonから見える面は増えない。
+- `fixed_effects`は`α_i = ȳ_i − x̄_i'β̂`（`β̂`は構造の係数、`X`は実際の内生変数）。`fixest`の`fixef`は`mean(y − Xβ̂)`と中心化の差を除いて一致する。
   基準化はFEと同じ（連結成分ごと）。GMMでは`β̂`がGMMの係数になるだけで同じ復元（`fixed_effects_of`）を呼ぶ。2SLSの推定量は構造式の`y`・`X`の`FeInput`を保持するが、
-  GMMは保持せず、呼び出し時に`structural_fe_input`で`input`から組み立てる（`fixed_effects()`は再推定を伴うので追加のコストは小さく、`fit()`後に`n(1+k)`個の複製を持たない）。
+  GMMは保持せず、呼び出し時に`structural_fe_input`で`input`から組み立てる（`fixed_effects`は再推定を伴うので追加のコストは小さく、`fit()`後に`n(1+k)`個の複製を持たない）。
   交互射影が引いた効果（`absorbed`）だけ保持する。
 
 ### 2.7 pickle
 
 `source_data`（使った列だけ）を状態に含め、`rebuilt_from`で作り直せる部分は状態に入れない。第一段階の`FEResult`は`Computed`なのでそのままpickleできる。
-`FEIVResults`は`DataFrame`とオプションを保持する（診断・`fixed_effects()`・`c_stat()`が再推定する）。
+`FEIVResults`は`DataFrame`とオプションを保持する（診断・`fixed_effects`・`c_stat()`が再推定する）。
 
 ## 3. engine
 
@@ -131,7 +132,7 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
 ### 3.2 `FeTwoSlsEstimator::fit`
 
 1. `ensure_serial()`、`InsufficientInstruments`（`len(instruments) < len(x_endog)`）。
-2. singleton検出（`ensure_no_singleton_groups`。FEの事前検証と同じ関数。FEIV側で複製しない）。観測が1つしかないグループはエラーのまま（欠測値を自動除外しない方針と揃える。除去すると行の対応（`residuals`の長さ・クラスターとDKのキー・`fixed_effects()`）が入力とずれ、役割列が4種あるFEIVでは全列で同じ行を落とす仕組みも要る）。
+2. singleton検出（`ensure_no_singleton_groups`。FEの事前検証と同じ関数。FEIV側で複製しない）。観測が1つしかないグループはエラーのまま（欠測値を自動除外しない方針と揃える。除去すると行の対応（`residuals`の長さ・クラスターとDKのキー・`fixed_effects`）が入力とずれ、役割列が4種あるFEIVでは全列で同じ行を落とす仕組みも要る）。
 3. 全列（`y`・`x_exog`・`x_endog`・`instruments`）を**1回だけ**within変換する（`prepare_within`。FE-2SLSとFE-GMMで共有。`noise`・グループ索引・連結成分も共有）。
    反復法のため変換が高コストで、第一段階を内生変数ごとに回すと変換が繰り返されるので、変換済みの列を渡す内部経路を最初から設ける。
 4. 変換後の分散ゼロ検出（全役割）、`y`の個体内定数、自由度の検証（3.3）。
@@ -142,7 +143,7 @@ within=`1 − e'e/ỹ'ỹ`、between=個体平均に`β̂`を当てはめた残�
 7. `panel_cov_params`に`X̂`と構造残差を渡す。`inference_table`（t分布）、`wald_f_test`。
 
 **第一段階は`iv::two_sls`のコアではなく`FeEstimator`で推定する**。理由: `TwoSlsEstimator`・`compute_first_stage`は自由度が`n − k`固定で、吸収した固定効果の数を
-渡せない。`FeEstimator`なら自由度・`cov_type`・F統計量が自動的にFE準拠になり、`first_stage()`も`FEResults`で返せる。
+渡せない。`FeEstimator`なら自由度・`cov_type`・F統計量が自動的にFE準拠になり、`first_stage`も`FEResults`で返せる。
 
 第一段階の共分散はIV本体と揃える: 標準誤差が計算できないときはエラー、それ以外は第一段階のFだけを`None`にする。FEの`panel_cov_params`は
 クラスター数・時点数が検定する傾きの数以下だとWald Fのために弾くので、`PanelCovInput::tests_slopes`（`false`で`G > q`・`T > q`の検査を省き`f_statistic`を`None`にする）で切り替える。
@@ -283,7 +284,7 @@ IV本体の`compute_first_stage_with`と同じ方針。
   `fit()`の`GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL`（`ValidationError`、過剰識別は`G < l`（`iterated`・`cue`は`G ≤ l`）、丁度識別は`G ≤ l`。理由は`docs/spec/iv-spec.md`3.1節）とはクラスが違う。検査は軽いものから重いものへ並べる
   （設定値・操作変数の数・singleton・生の定数列、`target`の検査、全列のwithin変換とその後の検査、`weight`の検査の順。
   `target`が不正でも重い変換を払わない。`InsufficientInstruments`は`CStatisticNothingToTest`より先で、`fit`と同じ）。
-  **コスト**: 診断は`with_estimator`で毎回推定量を作り直す（保持するのは`fit()`時点の`DataFrame`の浅いコピーだけで、キャッシュはしない）が、`c_stat()`は`fit()`より軽い。n=20万・2000グループ・内生1・操作変数3・外生1・1-wayでの実測（中央値、2sls／gmm）は`fit()`が141／182 ms、`c_stat()`が83／72 ms（0.4〜0.6倍）、`cragg_donald()`・`kleibergen_paap()`・`effective_f()`が198〜271 ms（1.1〜1.4倍）、`fixed_effects()`が139／150 ms（1.0倍）。`c_stat()`が軽い理由はプロファイルしていない。推測は、`c_stat()`がwithin変換した行列に`gmm_c_statistic`を当てるだけで、`fit()`が持つ第一段階・係数の共分散・Wu-Hausman・R²・固定効果の準備を作らないこと（ここが`fit()`に比べて重い）。公開ドキュメントは「`fit()`を超えない程度」と書き、倍率は約束しない。
+  **コスト**: 診断は`with_estimator`で毎回推定量を作り直す（保持するのは`fit()`時点の`DataFrame`の浅いコピーだけで、キャッシュはしない）が、`c_stat()`は`fit()`より軽い。n=20万・2000グループ・内生1・操作変数3・外生1・1-wayでの実測（中央値、2sls／gmm）は`fit()`が141／182 ms、`c_stat()`が83／72 ms（0.4〜0.6倍）、`cragg_donald()`・`kleibergen_paap()`・`effective_f()`が198〜271 ms（1.1〜1.4倍）、`fixed_effects`が139／150 ms（1.0倍）。`c_stat()`が軽い理由はプロファイルしていない。推測は、`c_stat()`がwithin変換した行列に`gmm_c_statistic`を当てるだけで、`fit()`が持つ第一段階・係数の共分散・Wu-Hausman・R²・固定効果の準備を作らないこと（ここが`fit()`に比べて重い）。公開ドキュメントは「`fit()`を超えない程度」と書き、倍率は約束しない。
 
   **FE-2SLSの`c_stat()`**: engineに2SLS用の関数は足さず、同じ`fe_gmm_c_statistic`を`bindings`が`FeWeightType::for_cov_type`で決めた重みで呼ぶ（核は重みだけに依存し、点推定にも`cov_type`にも依らない）。
   重みはIVの`weight_type_for_cov_type`と同じ規則: `Classical`→`Classical`、`Hc1`〜`Hc3`→`Robust`（`S`にHCの小標本補正は無い）、`Cluster`→`Cluster`（`cluster`列）。
@@ -312,7 +313,7 @@ GMMも第一段階を点推定の前に回すので、共線な外生変数・�
 - IVの診断の出力型（`diagnostics.rs`の`from_engine`）・`c_stat`の引数検査と結果の組み立て（`iv::common::diagnostics`の`resolve_c_stat_target`・`CStatisticOutput::from_engine`）はFEIVが再利用する。
 - `c_stat`の重みは`estimator="gmm"`なら`fit`の重み（`one_step`は`Classical`、`c_statistic_weight`）、`"2sls"`なら`cov_type`の系統（`c_statistic_weight_for_cov_type`。`Dk`は`None`で、
   `FEIVResult::c_stat`が再推定の前に`C_STATISTIC_COV_TYPE_NOT_SUPPORTED`にする）。検定する変数の名前を`x_endog`・`instruments`の位置に写す。空の`target`の検査はバインディングとengineの両方にある（IVと同じ）。
-- 診断・`fixed_effects()`の再推定は`fit.rs`の`Estimated`（`TwoSls`・`Gmm`）で両推定量を扱う（メソッドは両アームを書く）。`fit()`の結果は両推定量とも`first_stage`（`FEResult`、固定効果は計算済み）を持つ。
+- 診断・`fixed_effects`の再推定は`fit.rs`の`Estimated`（`TwoSls`・`Gmm`）で両推定量を扱う（メソッドは両アームを書く）。`fit()`の結果は両推定量とも`first_stage`（`FEResult`、固定効果は計算済み）を持つ。
 
 ## 5. 公開ドキュメント
 
@@ -412,7 +413,7 @@ DKは時点数が傾き係数の数を超えるケースだけ作る。時点ラ
 - **`unbalanced_disconnected`**: 本実装・`fixest`は連結成分を`n_absorbed`から引かない（3.3節）ので、係数・標準誤差・`df_*`が`fixest`と一致する（全`cov_type`での実測は係数3e-15・標準誤差6e-13以内）。ダミー変数の2SLSは
   ダミー行列がランク落ち（成分ごとに1列）してlinearmodels・`ivreg`が受け付けないため、`dummy_matrix`が冗長な列を落とし、小標本補正（`classical`・`hc1`の`n − p`、Wu-Hausman、Cragg-Donald・rk Wald・部分F、
   有効F（`mop_oracle`の`n_absorbed`））を、落とした列の数だけ本実装・`fixest`の数え方に直す（HC2・HC3は小標本補正を持たないので補正しない）。`ivDiag`（`lfe`）は連結成分ごとに基準水準を1つ除いて数える（実測で44対45）ので1ずれ、2-wayでは比べない。
-  `fixed_effects()`は成分ごとに1つ識別されないのでパッケージの参照が無く、`tests/panel/test_fe_iv_fixed_effects_components.py`が、構造残差のダミー変数（全水準）への射影（行ごとの個体の効果 + 時点の効果）・
+  `fixed_effects`は成分ごとに1つ識別されないのでパッケージの参照が無く、`tests/panel/test_fe_iv_fixed_effects_components.py`が、構造残差のダミー変数（全水準）への射影（行ごとの個体の効果 + 時点の効果）・
   成分ごとの基準化（最小の時点水準が0）・1-wayの個体平均を、連結した3シナリオとの対比つきで照合する（相対誤差1e-8、実測は1e-13）。
 
 **実データ**（`wooldridge`パッケージ。CSVに固定せず、テストのたびにロードする）: `crime4`（90郡×7年、釣り合い、630行。`lcrmrte`を`lprbarr`に、操作変数`ltaxpc`・`lmix`、外生変数`lprbconv`・`lprbpris`・`lavgsen`・`ldensity`と年ダミー）と`jtrain`（`lscrap`が観測される行から単一観測の1社を除いた139行・47社、不釣り合い。`lscrap`を`hrsemp`に、操作変数`grant`・`grant_1`、年ダミー）。どちらも個体の1-way・内生変数1個・操作変数2個（過剰識別、自由度1）。定義は`benchmark/panel/fe_iv_real.py`で、導出した列（`entity`・`time`・`y`と元の列名）を一時ディレクトリのCSVに書き、`Case.csv_path`がそれを返すので、生成スクリプト・Rスクリプト・テストは合成データと同じ経路で読む（フィクスチャは`wooldridge`の下）。DKと時点でのクラスターは、時点数（7・3）が傾き係数の数（10・3）以下で全体の検定の部分行列が特異になるので作らない。範囲: 2SLSのclassical・HC1・個体クラスターを`fixest`・`plm`・`ivDiag`、classical・HC1・HC2・HC3をダミー変数2SLSと比べ、GMMは2段階のclassical・cluster重み（`momentfit`・`ivreg2r`が持つ重み）を`IVGMM`・`momentfit`・`ivreg2r`（Hansen JとC統計量）と比べる。1段階・反復・robust重みと、第一段階のHC2・HC3は合成データだけ。
@@ -425,7 +426,7 @@ fixestの`sargan`と本実装は`(n − n_abs)/n`倍の差があるので、参�
 新シナリオ（`unbalanced_disconnected`・`df1_boundary_two_way`）の実測の最大（各参照との全比較量の相対誤差。許容誤差は上の1e-8のまま、余裕は3桁以上）:
 fixest 9.8e-12（`df1_boundary_two_way`は7.0e-13）、ダミー変数2SLS 4.5e-12（有効F。`unbalanced_disconnected`は1.0e-12）、plm 1.3e-13、ivDiag 3.3e-15、
 ivreg2r（DKのrk LM・rk Wald F）3.9e-13・（GMMのHansen J・C統計量）1.9e-13、第一段階のHC2・HC3（fixest）6.3e-14、`kp_oracle`（linearmodels）4.5e-14、
-`IVGMM` 6.0e-11（`unbalanced_disconnected`）、momentfit 2.3e-11、GMMからFE-2SLSへの還元 1.2e-12、`fixed_effects()`の独立な照合 4.2e-12。
+`IVGMM` 6.0e-11（`unbalanced_disconnected`）、momentfit 2.3e-11、GMMからFE-2SLSへの還元 1.2e-12、`fixed_effects`の独立な照合 4.2e-12。
 `unbalanced_disconnected`のダミー変数2SLSは、落とした列の分の自由度の補正を掛けた後の値で比べている（補正の誤りは、`df_*`・Wu-Hausman・有効Fの不一致として現れる）。
 
 ## 7. 性能

@@ -16,6 +16,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close, assert_dict_differs
 from _errors import raises_error
+from _helpers import effects_by_label, levels_to_dict
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
@@ -179,8 +180,8 @@ def test_n_groups_has_one_entry_per_effect_in_order(name, model, panel):
 
 
 def test_fixed_effects_are_keyed_by_the_effects_columns(panel):
-    one_way = _fit(FE, panel, ["firm"]).fixed_effects()
-    two_way = _fit(FE, panel, ["firm", "year"]).fixed_effects()
+    one_way = effects_by_label(_fit(FE, panel, ["firm"]))
+    two_way = effects_by_label(_fit(FE, panel, ["firm", "year"]))
 
     assert list(one_way) == ["firm"]
     assert len(one_way["firm"]) == N_ENTITIES
@@ -260,8 +261,8 @@ def test_re_two_way_order_swaps_the_entity_and_time_components(panel):
         ("theta_time", "theta_entity"),
     ):
         assert_dict_close(
-            getattr(forward, ours),
-            getattr(reverse, swapped),
+            levels_to_dict(getattr(forward, ours)),
+            levels_to_dict(getattr(reverse, swapped)),
             f"{ours} vs swapped {swapped}",
             rtol=RTOL_INVARIANT,
             atol=0.0,

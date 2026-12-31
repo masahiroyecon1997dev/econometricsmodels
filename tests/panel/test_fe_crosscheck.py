@@ -50,7 +50,7 @@ wagepan（T=8）は`WAGEPAN_X`が3変数で`T-1=7 > q=3`のため対象に含み
   ネストする`time`とそれ以外の2通り。
 
 役割分担:
-    - 構造・API・`fixed_effects()`: `test_fe_api.py`
+    - 構造・API・`fixed_effects`: `test_fe_api.py`
     - `ValidationError`/`ComputationError` パス: `test_fe_validation.py`
     - 主リファレンス（linearmodels、classical/hc1）との数値照合:
       `test_fe_reference.py`

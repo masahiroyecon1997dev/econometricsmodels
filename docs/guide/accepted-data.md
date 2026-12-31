@@ -11,9 +11,9 @@ The data must be an eager `polars.DataFrame`. Nothing else is accepted: not pand
 
 ## Data kept by results
 
-A result that reads the data again after `fit()` keeps a shallow copy of your DataFrame: a new DataFrame object that shares the column buffers with yours. It is made when you call `fit()`. The results that keep it, and what they read it for, are listed in [Pickling](pickling.md#what-a-pickle-contains). They read it in `augment()` and in the post-estimation methods, such as the tests of OLS and WLS (`white_test()` and the others), the IV and FEIV diagnostics (`cragg_donald()`, `c_stat()` and the others) and `FEIVResults.fixed_effects()`.
+A result that reads the data again after `fit()` keeps a shallow copy of your DataFrame: a new DataFrame object that shares the column buffers with yours. It is made when you call `fit()`. The results that keep it, and what they read it for, are listed in [Pickling](pickling.md#what-a-pickle-contains). They read it in `augment()` and in the post-estimation methods, such as the tests of OLS and WLS (`white_test()` and the others), the IV and FEIV diagnostics (`cragg_donald()`, `c_stat()` and the others). The tables of `FEResults.fixed_effects`, `FEIVResults.fixed_effects`, `REResults.theta_entity` and `REResults.theta_time` also take their level column from it, when they are first read.
 
-- **Later changes to your DataFrame are not seen.** Assigning to a cell, `replace_column`, `drop_in_place`, `extend` and `vstack(..., in_place=True)` change your DataFrame only. `augment()` and the diagnostics keep using the data as it was at `fit()`. To use changed data, fit again. The package does not detect that the data changed, and nothing is cached between calls.
+- **Later changes to your DataFrame are not seen.** Assigning to a cell, `replace_column`, `drop_in_place`, `extend` and `vstack(..., in_place=True)` change your DataFrame only. `augment()` and the diagnostics keep using the data as it was at `fit()`. To use changed data, fit again. The package does not detect that the data changed.
 - **Exception: writing into a buffer that the DataFrame shares.** If a column shares memory with another object, writing into that object also changes the column that the result reads, and so changes what the result computes and what `augment()` returns.
 
     ```python
@@ -30,9 +30,9 @@ A result that reads the data again after `fit()` keeps a shallow copy of your Da
 - **What each call costs.** Only the calls described below as estimating the model again do so.
     - OLS and WLS: the tests use the residuals stored by `fit()` and do not estimate the model again. White, Breusch-Pagan, Breusch-Godfrey and RESET fit an auxiliary regression, which can take longer than `fit()`; the White test with many regressors is the usual example. Jarque-Bera and Durbin-Watson fit none.
     - IV: `cragg_donald()`, `kleibergen_paap()`, `effective_f()` and `c_stat()` rebuild the inputs from the kept data and compute their statistic again on every call (`c_stat()` estimates the model twice, by two-step GMM). Each takes up to about as long as `fit()`.
-    - FEIV: `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()` and `effective_f()` estimate the model again on every call, so each costs about as much as `fit()`. `c_stat()` also estimates it again (twice, by two-step GMM) and costs at most about as much as `fit()`.
+    - FEIV: `cragg_donald()`, `kleibergen_paap()` and `effective_f()` estimate the model again on every call, and so does the first read of `fixed_effects`, so each costs about as much as `fit()`. `c_stat()` also estimates it again (twice, by two-step GMM) and costs at most about as much as `fit()`.
 
-`FEResults`, `REResults` and the nonlinear results (`LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults`, `HeckmanResults`) keep the data in the same way and read it in `augment()`; the nonlinear ones also read it to rebuild the design matrix when a pickle is restored. The first-stage results of an `IVResults` or a `FEIVResults` share the copy that the parent result keeps.
+`FEResults`, `REResults` and the nonlinear results (`LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults`, `HeckmanResults`) keep the data in the same way and read it in `augment()` (FE and RE also for the tables above); the nonlinear ones also read it to rebuild the design matrix when a pickle is restored. The first-stage results of an `IVResults` or a `FEIVResults` share the copy that the parent result keeps.
 
 ## Column types by role
 
@@ -97,7 +97,7 @@ For `cov_type="dk"` (Driscoll-Kraay) in FE, FEIV and RE, the package puts the pe
 
 A string or a `Categorical` has no time order of its own, so its labels are sorted as text: `"9"` comes after `"10"`, and `"Q10"` comes right after `"Q1"`. If your periods are strings, use labels whose text order is the time order (ISO 8601 dates, zero-padded numbers), or use an `Enum` with the categories listed in time order. The row order of the data does not matter.
 
-The same order applies to the fixed effects returned by `fixed_effects()`: the dictionary keyed by the name of the second `effects` column lists the periods in time order, and its first period is the reference with an effect of 0. The third and later columns of `effects` are group identities, not time periods: their groups are listed in the order of their labels written as text (so `"10"` comes before `"2"`, even for an integer column), and the first group (of each connected set of groups, when the groups are not all connected) is the reference with an effect of 0.
+The same order applies to the rows of the tables of `fixed_effects`, `theta_entity` and `theta_time`: each is in ascending order of the values of its column (numeric for numbers, chronological for `Date` and `Datetime`, the category order for `Enum`, alphabetical for strings and `Categorical`). So the table of the second `effects` column lists the periods in time order, and its first period is the reference with an effect of 0. The third and later columns of `effects` are group identities, not time periods. Their reference group, with an effect of 0, is the first one in the order of the labels written as text (so `10` comes before `2`, even for an integer column), of each connected set of groups when the groups are not all connected; it need not be the first row of the table.
 
 ## Order of observations for HAC
 

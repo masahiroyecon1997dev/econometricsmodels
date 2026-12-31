@@ -39,7 +39,7 @@ Note:
       （statsmodelsで独立計算した同じ定義のnested F検定）と比較する
       （`weak_instrument_f_linearmodels`と機械精度で一致することは
       フィクスチャ生成時に確認済み、`iv.json`の`_meta.note`参照）。
-    - 第一段階回帰の結果（`first_stage()`）はここでは比較しない（IV固有の
+    - 第一段階回帰の結果（`first_stage`）はここでは比較しない（IV固有の
       配線＝どの列を・どの切片設定で回帰に渡すかは、同じ入力の`OLS`との直接比較で
       `test_iv_first_stage.py`が検証する）。
     - `include_intercept=False`（切片なし）は`iv.json`の`synthetic.no_intercept`

@@ -47,6 +47,7 @@ from _fixture_cov import load_fixtures_with_cov
 from _helpers import (
     CASE_SPELLINGS,
     assert_unit_change_invariant,
+    levels_to_dict,
     load_wooldridge_dataset,
 )
 from _re_oracle import (
@@ -283,8 +284,8 @@ def test_one_way_theta_matches_plm_variance_components(
         .with_columns(pl.col(case.entity_col).cast(pl.String))
     )
     t = dict(zip(counts[case.entity_col], counts["len"], strict=True))
-    assert set(res.theta_entity) == set(t)
-    for entity, theta in res.theta_entity.items():
+    assert set(levels_to_dict(res.theta_entity)) == set(t)
+    for entity, theta in levels_to_dict(res.theta_entity).items():
         want = 1.0 - math.sqrt(
             plm["sigma2_eps"]
             / (t[entity] * plm["sigma2_u"] + plm["sigma2_eps"])
@@ -557,7 +558,7 @@ def test_clipped_entity_variance_makes_one_way_gls_the_pooled_ols(
     case = _case(case_name)
     res = _fit(case, "classical", method)
     assert res.sigma2_u == 0.0
-    assert set(res.theta_entity.values()) == {0.0}
+    assert set(levels_to_dict(res.theta_entity).values()) == {0.0}
     df = _frame(case)
     pooled = sm.OLS(
         df[case.y_col].to_numpy(),
@@ -574,7 +575,7 @@ def test_clipped_time_variance_drops_the_time_weight(method):
     """時点効果の無いDGPで`σ_λ²`が0に切り上げられ、時点方向の重み`θ₂`が0になる。"""
     res = _fit(_case("tw_no_time_effect"), "classical", method)
     assert res.sigma2_lambda == 0.0
-    assert set(res.theta_time.values()) == {0.0}
+    assert set(levels_to_dict(res.theta_time).values()) == {0.0}
     assert res.sigma2_u > 0.0
 
 

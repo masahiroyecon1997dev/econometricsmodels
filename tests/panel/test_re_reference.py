@@ -63,7 +63,7 @@ from _assertions import (
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import load_wooldridge_dataset
+from _helpers import levels_to_dict, load_wooldridge_dataset
 from _panel_helpers import x_columns
 from _tolerances import TOLERANCES
 from econometricsmodels import RE, REOptions
@@ -123,8 +123,12 @@ def _check_result(
     # 分散成分（linearmodels `variance_decomposition`）と準偏差変換の重み
     # （`theta_entity`）。1-wayは`σ_λ²`・`theta_time`を持たない。
     _assert_fields_close(res, ref, ("sigma2_eps", "sigma2_u"), label)
-    _assert_dict_close(res.theta_entity, ref["theta"], f"{label}/theta")
-    assert len(res.theta_entity) == len(ref["theta"]), f"{label}/theta length"
+    _assert_dict_close(
+        levels_to_dict(res.theta_entity), ref["theta"], f"{label}/theta"
+    )
+    assert len(levels_to_dict(res.theta_entity)) == len(ref["theta"]), (
+        f"{label}/theta length"
+    )
     assert res.sigma2_lambda is None, f"{label}/sigma2_lambda"
     assert res.theta_time is None, f"{label}/theta_time"
 

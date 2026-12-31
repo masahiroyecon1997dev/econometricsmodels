@@ -29,6 +29,7 @@ pub enum ErrorCode {
     RoleColumnOverlap,
     InterceptNameCollision,
     TobitSigmaNameCollision,
+    EffectsNameCollision,
     AugmentColumnExists,
     OptionUnknownValue,
     OptionUnused,
@@ -147,6 +148,7 @@ impl ErrorCode {
         Self::RoleColumnOverlap,
         Self::InterceptNameCollision,
         Self::TobitSigmaNameCollision,
+        Self::EffectsNameCollision,
         Self::AugmentColumnExists,
         Self::OptionUnknownValue,
         Self::OptionUnused,
@@ -266,6 +268,7 @@ impl ErrorCode {
             Self::RoleColumnOverlap => "ROLE_COLUMN_OVERLAP",
             Self::InterceptNameCollision => "INTERCEPT_NAME_COLLISION",
             Self::TobitSigmaNameCollision => "TOBIT_SIGMA_NAME_COLLISION",
+            Self::EffectsNameCollision => "EFFECTS_NAME_COLLISION",
             Self::AugmentColumnExists => "AUGMENT_COLUMN_EXISTS",
             Self::OptionUnknownValue => "OPTION_UNKNOWN_VALUE",
             Self::OptionUnused => "OPTION_UNUSED",
@@ -1375,6 +1378,25 @@ pub static CATALOG: &[ErrorSpec] = &[
         class: ErrorClass::Validation,
         params: &[],
         message: r#"x contains a column named "sigma", which collides with the error standard deviation that the result reports as "sigma"."#,
+        hint: Some(r#"Rename the column."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::EffectsNameCollision,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"{argument} contains a column named "{column}", which collides with the value column of the tables that the result reports for each level."#,
         hint: Some(r#"Rename the column."#),
         stage_allowed: false,
     },
@@ -3378,6 +3400,10 @@ mod tests {
         (
             "ROLE_COLUMN_OVERLAP",
             "the same column named in two arguments; data is not read",
+        ),
+        (
+            "EFFECTS_NAME_COLLISION",
+            "a column of effects with the name of a result column; data is not read",
         ),
         (
             "AUGMENT_COLUMN_EXISTS",

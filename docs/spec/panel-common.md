@@ -40,7 +40,7 @@ Swamy-Arora分散成分推定の具体式、固定効果の復元等）は[`fe-s
     （`effects[0]`が個体: `sigma2_u`・`theta_entity`、`effects[1]`が時点: `sigma2_lambda`・
     `theta_time`）、バランスパネルでは入れ替えてもモデルが対称なので検証では検出できず、
     ドキュメントとテストで保証する。FEは入れ替えても係数・SEは同じだが、デフォルトのクラスターキー、
-    `fixed_effects()`のキー順、時点側の基準期間が変わる。
+    `fixed_effects`のキー順、時点側の基準期間が変わる。
   - 列の型の規則は位置で決まる: `effects[0]`は同一性だけのキー、`effects[1]`は時点のキー、
     3つ目以降は同一性だけのキー。
   - エラーの`argument`は`"effects"`に統一し、どの列かは`column`で示す。`SINGLETON_GROUP`のparamsは
@@ -88,11 +88,11 @@ OLS（`OLSResult`、`engine_pybind/src/linear/ols/result.rs`）の項目を土�
 | `log_likelihood` / `aic` / `bic` | OLS共通 | FE/REは最小二乗族で正規性下の尤度が定義できるため含める |
 | `r_squared_within` / `r_squared_between` / `r_squared_overall` | 新規追加（OLSの`r_squared`/`adj_r_squared`を置き換え） | 詳細は2.3節 |
 
-**列名キーにしたもの・しなかったもの**: 次元ごとの件数（`n_groups`）と固定効果の水準（FEの`fixed_effects()`は
-one-wayでも常に`{列名: {水準: 効果}}`の入れ子）は、次元が増えたり形が変わる（高次元FE・不均衡パネル）ときに
+**列名キーにしたもの・しなかったもの**: 次元ごとの件数（`n_groups`）と固定効果の水準（FEの`fixed_effects`は
+one-wayでも常に列名をキーにした`dict`）は、次元が増えたり形が変わる（高次元FE・不均衡パネル）ときに
 構造が変わる標本の構造に属するので列名キーにした。一方、**`sigma2_u`・`sigma2_lambda`・`theta_entity`・
 `theta_time`は列名キーにしない**。分散成分はモデルのパラメータで、バランスの有無によらず意味が変わらない。
-`theta_*`は水準をキーにした`dict`で、`effects`の1つ目・2つ目という役割が名前で決まる。
+`theta_*`は水準ごとに1行の表（`api-conventions.md`8章）で、`effects`の1つ目・2つ目という役割が名前で決まる。
 
 ### 2.2 観測数の名前は`n_obs`
 
@@ -258,9 +258,9 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
   標準誤差・自由度・F・AIC/BIC・R²はFEが`cov_type`とパネルの自由度で計算し直した値。REの`log_likelihood`・`aic`・`bic`は
   内部の`OlsEstimator`の値をそのまま使う（REの`df_model`は`OlsInput::k()`と一致するので再計算が要らない。`ReEstimator`は
   `aic()`等を持たない）。それ以外の推論・`hausman_*`は`ReEstimator`自身のgetter。
-- **`fixed_effects()`の遅延計算**: `FEResult`は`LazyFixedEffects`（`FeEstimator`を`Arc`で持ち、初回の`fixed_effects()`か
+- **`fixed_effects`の遅延計算**: `FEResult`は`LazyFixedEffects`（`FeEstimator`を`Arc`で持ち、初回の`fixed_effects`か
   pickleのときに計算して`OnceLock`に保持する）を持つ。エンティティ数に比例する辞書を使わない利用者に作らせないため。
-  pickleから復元した結果は計算済みの固定効果だけを持つ。`Arc`で共有するので`FEResult`は`Clone`できる（FEIVの`first_stage()`が
+  pickleから復元した結果は計算済みの固定効果だけを持つ。`Arc`で共有するので`FEResult`は`Clone`できる（FEIVの`first_stage`が
   複製を返す）。`fit`は推定量を`Arc`に包んで`LazyFixedEffects::new`に複製を渡し、他のフィールドも同じ`Arc`から読む。
   返す形は1-way・2-wayとも`{列名: {水準: 効果}}`の入れ子の`dict`（2.1節）。
 - **`x=[]`は`validate_role_non_empty`で拒否する。例外はREの`null_model=True`だけ**（engineのFEはk=0を

@@ -9,7 +9,7 @@
 - 独立実装（R `tseries::jarque.bera.test`、`ols_jarque_bera_crosscheck.json`）とのクロスチェック
 
 補助回帰を使わず残差だけから計算するので、元のデータを保持しない結果
-（`IVResults.first_stage()`）でも呼べる。
+（`IVResults.first_stage`）でも呼べる。
 """
 
 from __future__ import annotations

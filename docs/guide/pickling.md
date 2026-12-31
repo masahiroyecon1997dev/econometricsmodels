@@ -5,7 +5,7 @@ Every options object and every result can be pickled and copied, so they travel 
 ## What can be pickled
 
 - All `*Options` classes (`OLSOptions`, `LogitOptions`, `FEOptions`, ...).
-- All results (`OLSResults`, `IVResults`, `FEResults`, ...), including the objects they return: the first-stage results of `IVResults.first_stage()` and `FEIVResults.first_stage()`, the tables of `marginal_effects()` and `censoring_fit_check()`, and the diagnostic test results.
+- All results (`OLSResults`, `IVResults`, `FEResults`, ...), including the objects they return: the first-stage results of `IVResults.first_stage` and `FEIVResults.first_stage`, the tables of `marginal_effects()` and `censoring_fit_check()`, and the diagnostic test results.
 - `ValidationError` and `ComputationError`, with their `code`, `params`, `message` and `hint`.
 
 `pickle.dumps`, `copy.copy` and `copy.deepcopy` work with every protocol.
@@ -121,9 +121,9 @@ A pickle contains everything the result needs. For the results whose methods rea
 | `OLSResults`, `WLSResults` | yes | `augment()` and the diagnostic tests |
 | `LogitResults`, `ProbitResults`, `TobitResults`, `MultinomialLogitResults`, `OrderedLogitResults`, `OrderedProbitResults`, `HeckmanResults` | yes | `augment()`; the design matrix is also rebuilt from it when the pickle is restored |
 | `IVResults` (also holds the first-stage results and the options) | yes | `augment()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` |
-| `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`, `fixed_effects()`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()`, which estimate the model again (with either estimator) |
-| `FEResults`, `REResults` | yes | `augment()` |
-| The results of `IVResults.first_stage()` | yes (the same copy as the `IVResults` in memory; pickled on its own, it holds a full copy of its own) | `augment()`, the diagnostic tests |
+| `FEIVResults` (also holds the first-stage results and the options) | yes | `augment()`; `fixed_effects`, `cragg_donald()`, `kleibergen_paap()`, `effective_f()` and `c_stat()`, which estimate the model again (with either estimator) |
+| `FEResults`, `REResults` | yes | `augment()`; the level columns of `fixed_effects`, `theta_entity` and `theta_time` |
+| The results in `IVResults.first_stage` | yes (the same copy as the `IVResults` in memory; pickled on its own, it holds a full copy of its own) | `augment()`, the diagnostic tests |
 
 Keeping the data is what lets a restored result call these methods.
 
@@ -146,10 +146,11 @@ print(len(pickle.dumps(summary)) < len(pickle.dumps(result)))  # True
 
 Some results cost a little more than others:
 
-- `FEResults` computes the fixed effects when it is pickled or copied, if `fixed_effects()` has not been called yet (the work grows with the number of entities). `fit()` itself is not slowed down.
+- `FEResults` computes the fixed effects when it is pickled or copied, if `fixed_effects` has not been read yet (the work grows with the number of entities). `fit()` itself is not slowed down.
 - `IVResults` keeps the first-stage regression of every endogenous variable, so its pickle holds one result per endogenous variable.
 - `FEIVResults` keeps the first-stage regression of every endogenous variable as well, and the order of `x_endog`, so the dictionaries it returns keep that order after a round trip.
-- The results returned by `IVResults.first_stage()` keep the training data too. Inside the pickle of an `IVResults` the DataFrame is stored once, however many endogenous variables there are, but a first-stage result pickled on its own carries its own copy.
+- The tables and the first-stage results that a property has already built (`fixed_effects`, `theta_entity`, `theta_time`, `first_stage`) are not stored: a restored result builds them again when they are read.
+- The results in `IVResults.first_stage` keep the training data too. Inside the pickle of an `IVResults` the DataFrame is stored once, however many endogenous variables there are, but a first-stage result pickled on its own carries its own copy.
 
 ## `copy.copy` and `copy.deepcopy`
 

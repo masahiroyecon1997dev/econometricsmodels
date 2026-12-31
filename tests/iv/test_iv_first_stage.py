@@ -1,7 +1,7 @@
-"""`first_stage()`の数値を、同じ入力の`OLS`との直接比較で検証するテスト。
+"""`first_stage`の数値を、同じ入力の`OLS`との直接比較で検証するテスト。
 
 第一段階回帰は`x_endog[j] ~ x_exog + instruments`（`include_intercept=True`なら
-切片付き）の通常のOLSで、`first_stage()`は`OLSResults`を返す。OLS自体の数値は
+切片付き）の通常のOLSで、`first_stage`は`OLSResults`を返す。OLS自体の数値は
 `tests/linear/test_ols_reference.py`が検証済みだが、IV固有の配線
 （どの列を回帰に渡すか、`has_intercept`をどう渡すか、`cov_type`・
 `confidence_level`・HAC/クラスター設定をどう引き継ぐか）はOLSのテストでは
@@ -125,7 +125,7 @@ def _assert_first_stage_matches_ols(
             estimator=estimator, **shared, **(iv_only_options or {})
         ),
     ).fit()
-    first_stage = res.first_stage()
+    first_stage = res.first_stage
 
     assert list(first_stage) == x_endog
 
@@ -235,7 +235,7 @@ def _assert_first_stage_matches_ols(
 def test_first_stage_matches_direct_ols(
     scenario, estimator, cov_type, include_intercept
 ):
-    """`first_stage()[name]`が、同じ`x_exog + instruments`・同じオプションの
+    """`first_stage[name]`が、同じ`x_exog + instruments`・同じオプションの
     `OLS(y=name, ...)`と一致する（切片の有無・`cov_type`・推定量を問わず）。
     """
     df, x_exog, x_endog, instruments = _load(scenario)
@@ -318,7 +318,7 @@ def test_first_stage_ignores_gmm_weight_and_type(
 
 def test_first_stage_regression_for_past_k_constant_bug():
     """過去のバグの再現条件そのもの（`baseline`・2SLS・既定オプション）。
-    `first_stage()["endog1"].r_squared`が切片ありのOLSの0.338で、
+    `first_stage["endog1"].r_squared`が切片ありのOLSの0.338で、
     切片を誤って`k_constant=0`扱いにした場合の0.430にならないこと
     （0.338は同じデータを`OLS(y="endog1", x=["x1", "z1", "z2"])`で直接
     fitした値、`docs/spec/iv-spec.md`3.7節参照）。
@@ -332,7 +332,7 @@ def test_first_stage_regression_for_past_k_constant_bug():
         instruments=instruments,
     ).fit()
     assert_close(
-        res.first_stage()["endog1"].r_squared,
+        res.first_stage["endog1"].r_squared,
         0.338,
         "first_stage/endog1/r_squared",
         rtol=0.0,
@@ -351,7 +351,7 @@ def test_row_time_column_is_not_a_regressor():
         instruments=instruments,
         options=IVOptions(cov_type="hac", hac_time=ROW_TIME),
     ).fit()
-    assert res.first_stage()["endog1"].param_names == [
+    assert res.first_stage["endog1"].param_names == [
         "const",
         "x1",
         "z1",
@@ -415,7 +415,7 @@ def test_first_stage_diagnostics_match_direct_ols(
         scenario, estimator, cov_type, include_intercept
     )
     for name in x_endog:
-        ours = getattr(res.first_stage()[name], method)(*args).to_dict()
+        ours = getattr(res.first_stage[name], method)(*args).to_dict()
         direct = getattr(
             OLS(
                 df,
@@ -451,7 +451,7 @@ def test_first_stage_augment_appends_to_the_training_data(
     df, _, _, _, res = _fit_for_retention(
         scenario, estimator, cov_type, include_intercept
     )
-    for name, first in res.first_stage().items():
+    for name, first in res.first_stage.items():
         augmented = first.augment()
         assert augmented.columns == [*df.columns, "residuals", "predicted"]
         assert augmented.select(df.columns).equals(df), name

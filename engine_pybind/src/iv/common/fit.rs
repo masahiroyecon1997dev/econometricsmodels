@@ -24,7 +24,7 @@ use super::result::{FirstStageResult, IVResult};
 /// （`TwoSlsEstimator::fit`または`GmmEstimator::fit`）を呼び出し、`IVResult`として返す。
 ///
 /// `first_stage`/`weak_instrument_f_statistics`は`estimator`によらず`engine::iv::common::
-/// compute_first_stage`（`IVResult`のdocコメント・モジュールdocコメント「`first_stage()`/
+/// compute_first_stage`（`IVResult`のdocコメント・モジュールdocコメント「`first_stage`/
 /// `weak_instrument_f_statistics`は`estimator`に依存しない共通ロジック」参照）から構築する。
 /// `overid_statistic`/`overid_p_value`は`estimator="2sls"`では`TwoSlsEstimator::
 /// overid_statistic()`/`overid_p_value()`（`cov_type`に追従する。classicalはSargan、それ以外は
@@ -117,7 +117,7 @@ fn fit_frame(
     // `input`は下でestimatorごとの推定器に移動するため、参照のみで済むこの呼び出しを先に行う。
     //
     // 第一段階の推定量（設計行列を持つ）は、内生変数ごとに結果へ変えてすぐ手放す（内生変数の数だけ
-    // 設計行列を同時に持たない）。`IVResult`が持つのは結果だけで、`first_stage()`の戻り値にも、
+    // 設計行列を同時に持たない）。`IVResult`が持つのは結果だけで、`first_stage`の戻り値にも、
     // pickleの状態にもそのまま使える。
     let (first_stage_with_df, weak_instrument_f_statistics) = compute_first_stage_with(
         &input,

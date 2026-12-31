@@ -25,14 +25,16 @@ use super::options::IVOptions;
 /// (every other estimator); `stat_dist`/`stat_df` say which distribution (and, for
 /// `"t"`, how many degrees of freedom) that is.
 ///
-/// The first-stage regressions are not a field: `first_stage()` is a separate method.
-/// `weak_instrument_f_statistics` and `first_stage()` are computed the same way for
+/// The first-stage regressions are run by `fit()` but are not a plain field: the `first_stage`
+/// getter returns copies of their results.
+/// `weak_instrument_f_statistics` and `first_stage` are computed the same way for
 /// every estimator. `wu_hausman_*` is also computed for every estimator (it follows
 /// `cov_type`, not the GMM weight), and `overid_*` is the overidentification test: for
 /// `estimator="2sls"` and `"liml"` it follows `cov_type` (the Sargan test with
 /// `"classical"`, the Hansen J test that is robust to the chosen covariance otherwise),
 /// for `estimator="gmm"` it is the Hansen J test, and `estimator="kclass"` has none.
-// `first_stage()`（内生変数ごとの第一段階回帰結果）はフィールドに含めず別メソッドとして公開する。
+// `first_stage`（内生変数ごとの第一段階回帰結果）は`#[pyo3(get)]`のフィールドではなく、読まれたときに
+// 組み立てるゲッターとして公開する。
 // `LogitResult`/`ProbitResult`が`predict()`用に推定量そのものを非公開フィールドとして保持する
 // のと同じパターンだが、`IVResult`は`estimator`（2sls/gmm）非依存の非公開フィールド
 // `first_stage: Vec<(String, OLSResult)>`から構築する。`engine::iv::common::compute_first_stage`が
@@ -229,7 +231,7 @@ pub struct IVResult {
     /// `wu_hausman_statistic` is `None`.
     #[pyo3(get)]
     pub wu_hausman_df_denom: Option<usize>,
-    // `first_stage()`が読む。Python側には公開しない（`OLSResult`の`fitted_values`/
+    // `first_stage`が読む。Python側には公開しない（`OLSResult`の`fitted_values`/
     // `has_intercept`、`LogitResult`/`ProbitResult`の`estimator`と同じ位置づけ）。
     // `estimator`非依存（`engine::iv::common::compute_first_stage`から構築）。
     pub(super) first_stage: Vec<(String, FirstStageResult)>,
@@ -327,7 +329,7 @@ impl FirstStageResult {
         }
     }
 
-    /// `first_stage()`の戻り値と`__reduce__`の状態に入れる、Pythonのオブジェクト（複製）。
+    /// `first_stage`の戻り値と`__reduce__`の状態に入れる、Pythonのオブジェクト（複製）。
     pub(super) fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         match self.clone() {
             Self::Ols(result) => Ok(Py::new(py, result)?.into_bound(py).into_any()),
@@ -461,7 +463,7 @@ impl IVResult {
     /// variable (keyed by variable name, in the order of `x_endog`), testing the excluded
     /// instruments' joint significance after partialling out `x_exog`.
     /// **Not** the same as the plain F-statistic of the corresponding regression in
-    /// `first_stage()`, which includes `x_exog`'s contribution too.
+    /// `first_stage`, which includes `x_exog`'s contribution too.
     /// Computed the same way for every estimator.
     #[getter]
     fn weak_instrument_f_statistics<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
@@ -478,6 +480,7 @@ impl IVResult {
     /// include `x_exog`'s contribution and are **not** the weak-instrument partial
     /// F-statistic (`weak_instrument_f_statistics`, computed separately).
     /// Computed the same way for every estimator.
+    #[getter]
     fn first_stage<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         guard(|| {
             // `self.first_stage`は`x_endog`の順の`Vec`なので、挿入順がそのまま`x_endog`の順になる。

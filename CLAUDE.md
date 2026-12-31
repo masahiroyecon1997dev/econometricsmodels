@@ -32,7 +32,8 @@
   - 理由: スクリプト・プログラムからの呼び出しやすさ（型補完、バリデーション、動的組み立て）を優先するため。
 - 計算コアはRustで実装し高速化。Python側はPyO3バインディングとして薄く保つ。
 - **引数とOptionsの置き場所**: 必須の列（モデルを定義する入力。`y`/`x`/`weight`/`x_exog`/`x_endog`/`instruments`/`effects`等）は`data`の直後の引数、任意または条件付き必須の設定（`cov_type`/`cluster`/`hac_time`/`dk_time`等）は`*Options`のフィールドに置く。`options`は末尾のキーワード専用引数。単一列は`str`で単数形、複数列は`list[str]`で`x`・`x_<役割>`・複数形。IVの`x_exog`/`x_endog`とWLSの`weight`は変えない。理由と一覧は`docs/spec/api-conventions.md`、検査は`tests/cross_method/test_call_signatures.py`。
-- **検定・診断の公開形**: 推定量そのものの妥当性・識別に属する検定（Sargan/J・Hausman・全体F/Wald/LR等）は`fit()`時に計算してプロパティで公開し、推定後の事後診断（White・Breusch-Godfrey等、利用者の選択が入るもの）は検定ごとの独立メソッドとして公開する（事後診断は`fit()`で自動計算しない）。事後診断メソッドの返り値は検定共通のfrozen dataclass（`DiagnosticResult`: `statistic`/`p_value`/`distribution`＋`to_dict()`。χ²/F分布の検定は継承型`ChiSquareFResult`で`df`/`df_denom`を足し、Durbin-Watsonのように`df`を持たない検定は`DiagnosticResult`を直接継承する。検定固有の項目はさらに継承型に足す。例: `OLSResults.white_test()`の`WhiteTestResult`）で、ドット記法で読めJSON化は`to_dict()`で行う。キーが利用者の列名で決まる結果（`params`等）と、表形式の`params_table()`/`marginal_effects()`は`dict`・`list[dict]`のまま、`predict()`と`residuals`は`polars.Series`（名前は`augment()`の列名と同じ。順序モデルはカテゴリごとの確率の列を`str(コード)`をキーにした`dict[str, polars.Series]`で返す。キーがデータで決まる結果は`dict`という同じ規則の適用）。詳細は`docs/spec/inference-conventions.md`6章。
+- **プロパティとメソッド**: プロパティは「`fit()`とそのオプションだけで決まる推定結果」、それ以外はメソッドにする（呼ぶ側の指定が入るもの、`fit()`が計算しない事後診断（引数が無くても）、`params_table()`のような形の変換）。詳細は`docs/spec/api-conventions.md`7章。
+- **検定・診断の公開形**: 推定量そのものの妥当性・識別に属する検定（Sargan/J・Hausman・全体F/Wald/LR等）は`fit()`時に計算してプロパティで公開し、推定後の事後診断（White・Breusch-Godfrey等、利用者の選択が入るもの）は検定ごとの独立メソッドとして公開する（事後診断は`fit()`で自動計算しない）。事後診断メソッドの返り値は検定共通のfrozen dataclass（`DiagnosticResult`: `statistic`/`p_value`/`distribution`＋`to_dict()`。χ²/F分布の検定は継承型`ChiSquareFResult`で`df`/`df_denom`を足し、Durbin-Watsonのように`df`を持たない検定は`DiagnosticResult`を直接継承する。検定固有の項目はさらに継承型に足す。例: `OLSResults.white_test()`の`WhiteTestResult`）で、ドット記法で読めJSON化は`to_dict()`で行う。キーが利用者の列名で決まる結果（`params`等）と、表形式の`params_table()`/`marginal_effects()`は`dict`・`list[dict]`のまま、`fixed_effects`と`theta_entity`・`theta_time`は水準ごとに1行の`polars.DataFrame`（水準ごとに1行で大きくなりうる例外。`fixed_effects`は`effects`の列名をキーにした`dict`）、`predict()`と`residuals`は`polars.Series`（名前は`augment()`の列名と同じ。順序モデルはカテゴリごとの確率の列を`str(コード)`をキーにした`dict[str, polars.Series]`で返す。キーがデータで決まる結果は`dict`という同じ規則の適用）。詳細は`docs/spec/inference-conventions.md`6章。
 
 これらの変更が必要と思われる場合も、まず提案として提示し、ユーザーの明示的な承認を得てから実装すること。
 
@@ -80,6 +81,10 @@ Issue・作業内容ごとにブランチを切ってworktreeで作業し、`dev
 - **マージ**: CIがgreenであることに加え、内容を確認してからmergeする（自動セルフマージはしない）。
 - **worktreeでの作業**: メモリを抑えるため、同時にビルド・テストするworktreeは1つにし、順に進める作業はworktreeを使い回してブランチを切り替える。シェルの`VIRTUAL_ENV`は本体の`.venv`を指すので、worktreeでは`export VIRTUAL_ENV="$PWD/.venv"`してからビルドする（そのままだと本体の拡張を上書きする）。`cargo test -p engine_pybind`には、そのPythonの`PYO3_PYTHON`と`LD_LIBRARY_PATH`も要る。
 - **依存の更新で同時に直すもの**: `Cargo.lock`を変えたら`cargo about generate about.hbs -o THIRD-PARTY-LICENSES.html`で再生成する（`ci_engine.yml`の`licenses`ジョブが古さを検出する）。polarsの下限を変えるときは`pyproject.toml`と`ci_python.yml`の最古版の指定を揃える。
+- **Issueのクローズ**: Issueは、その変更が`main`に入った時点で閉じる（openは未リリースを意味する）。GitHubが自動で閉じるのは、キーワードがデフォルトブランチの`main`に届いたときだけで、`dev`向けPRの説明の`Closes`やIssueのコメントの`Closes`は効かない。
+  - Issueを完了させるコミットのメッセージに`Closes #N`を書く。一部だけの対応では書かない。複数は`Closes #1, closes #2`のように番号ごとにキーワードを付ける。
+  - `dev`へのマージを確認したら、そのIssueに`merged-in-dev`ラベルを付ける（未着手のIssueと区別し、二重の着手を防ぐ）。
+  - `dev`→`main`のPRの本文にも`Closes`を列挙する（`.claude/skills/release-publish/SKILL.md`）。緊急対応の`main`向けPRは本文に書く。
 - **GitHub Issue**: リポジトリがpublicなため、英語で記述する（README・MkDocsと同様の理由）。対象はIssue本文のみで、セッション内の会話・コミットメッセージは対象外（引き続き日本語）。
 - **リファクタリング・テスト拡充の候補**: 実装の過程で気づいた候補は、メモファイルに溜めず、ユーザーの承認を得てGitHub Issueに直接起票する（関連する項目は1つのIssueにまとめる。既存Issueで扱える場合はコメントで追記する）。
 

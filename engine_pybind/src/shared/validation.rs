@@ -78,7 +78,7 @@ pub fn validate_no_duplicate_within_role(role_name: &str, columns: &[String]) ->
 /// （自動追加する定数項名との衝突を防ぐ）。`role_name`はエラーメッセージに使う。
 ///
 /// IVでは`x_exog`だけでなく`x_endog`/`instruments`に`"const"`という列名が含まれて
-/// いても同じ衝突が起き結果がサイレントに破損する（`first_stage()`/構造方程式本体の
+/// いても同じ衝突が起き結果がサイレントに破損する（`first_stage`/構造方程式本体の
 /// `param_names`に`"const"`が重複し、後勝ちで真の切片係数が上書きされる）ため、
 /// `validate_role_non_empty`/`validate_no_duplicate_within_role`と同じくロール名を
 /// 引数で受ける。OLS/WLS/Logit/Probit/Tobitは`role_name="x"`で呼ぶ。

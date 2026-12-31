@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking**: results have one rule for what is a property and what is a method: an estimation result that `fit()` and its options determine on their own is a property. `first_stage()` (`IVResults`, `FEIVResults`) and `fixed_effects()` (`FEResults`, `FEIVResults`) are now the properties `first_stage` and `fixed_effects`; calling them raises `TypeError: 'dict' object is not callable`. They are built on first access and each access returns a new dictionary with the same objects. In `FEIV`, the first access to `fixed_effects` estimates the model again.
+- **Breaking**: `fixed_effects` is a `dict` with one `polars.DataFrame` per column of `effects`, instead of `dict[str, dict[str, float]]`. A table has the column of `effects`, with its name and original dtype, and `"effect"`, and one row per group in ascending order of the values (the levels of an integer column are no longer strings in lexicographic order). For one group, filter the table: `result.fixed_effects["id"].filter(pl.col("id") == 1)["effect"].item()`.
+- **Breaking**: `REResults.theta_entity` and `theta_time` are `polars.DataFrame` tables of the same shape, with the value column `"theta"`, instead of `dict[str, float]`.
+- **Breaking**: a column of `effects` named `"effect"` (`FE`, `FEIV`) or `"theta"` (`RE`) raises `ValidationError` with the new code `EFFECTS_NAME_COLLISION`.
+
 ### Fixed
 
 - Logit, Probit, Tobit and Heckman: separation was not detected when a column of `x` (or, for Heckman, of `x_select`) had a mean that is large relative to its standard deviation, and `fit()` returned `converged=True` with meaningless coefficients and standard errors instead of raising `SEPARATION_DETECTED` (`CENSORING_SEPARATION_DETECTED` for Tobit). In the cases we measured, this happened from a ratio of about 1,000 to 3,000 when that column itself separates the outcome, and from about 3,000,000 it also hid separation caused by another column. It affects models with an intercept in versions 0.9.0 to 0.11.0 (the Tobit check and Heckman since 0.11.0). For data that are close to separation, the result no longer depends on the means of the columns; the estimates that are returned are unchanged. OrderedLogit, OrderedProbit and MultinomialLogit were not affected. Not fixed here: with `include_intercept=False` and a constant column (or columns that sum to a constant) in `x`, a column with a very large mean can still hide separation (observed for Tobit).

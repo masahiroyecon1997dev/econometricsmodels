@@ -11,6 +11,7 @@ import polars as pl
 import pytest
 from _assertions import assert_dict_close, indexed
 from _errors import raises_error
+from _helpers import effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions
 
@@ -118,7 +119,7 @@ def test_fixed_effects_have_one_entry_per_column_and_rebuild_the_outcome():
     df = _panel()
     effects = ["firm", "year", "industry"]
     ours = _fit(df, effects)
-    fixed = ours.fixed_effects()
+    fixed = effects_by_label(ours)
     assert list(fixed) == effects
     assert list(fixed["year"]) == [str(year) for year in range(8)]
     total = sum(
@@ -246,7 +247,7 @@ def test_a_third_column_nested_in_the_first_keeps_the_row_effects():
         rtol=RTOL_INVARIANT,
         atol=0.0,
     )
-    fixed = nested.fixed_effects()
+    fixed = effects_by_label(nested)
     total = sum(
         df[name]
         .cast(pl.Utf8)

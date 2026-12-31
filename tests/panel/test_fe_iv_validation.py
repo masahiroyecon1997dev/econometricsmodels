@@ -161,6 +161,15 @@ def test_effects_limit_names_the_model():
         _fit(data, effects=[*five, "e3"])
 
 
+def test_effects_column_named_effect_raises():
+    """`fixed_effects`の表の値の列名`effect`は、`effects`の列名にできない。"""
+    df = _panel(6, 5).rename({"entity": "effect"})
+    with raises_error(
+        ErrorCode.EFFECTS_NAME_COLLISION, argument="effects", column="effect"
+    ):
+        _fit(df, effects=["effect"])
+
+
 # ── ValidationError（入力データ: 列の存在・欠損値） ─────────────────────
 
 

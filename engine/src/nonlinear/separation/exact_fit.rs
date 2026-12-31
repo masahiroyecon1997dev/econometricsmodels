@@ -20,9 +20,9 @@
 //! 厳密な当てはめの有無は変わらず、`y`の平均が標準偏差に比べて桁違いに大きいデータでも
 //! 切片の係数が`O(1)`になる（箱`[-1,1]`が`t`を押さえつけて退化を見逃すのを避ける）。
 //!
-//! 等式は`censored.rs`と同じく、観測ごとに`+`の行と`-`の行の2本の不等式で表す。`x`は標準化と同じ
-//! 列の標準偏差で割るだけ（平均は引かない）、`yᵢ`・`lower`・`upper`は`fit()`が最適化に使う
-//! スケーリングをした値。`t`は`θ`の最後の成分。前提: 設計行列が列フルランクであること。
+//! 等式は`censored.rs`と同じく、観測ごとに`+`の行と`-`の行の2本の不等式で表す。`yᵢ`・`lower`・
+//! `upper`は`fit()`が最適化に使うスケーリングをした値。`t`は`θ`の最後の成分。前提: 設計行列が
+//! 列フルランクであること。
 
 use faer::Mat;
 use std::borrow::Cow;
@@ -145,27 +145,23 @@ impl SeparationRows for ExactFitRows<'_> {
         let n_obs = out.len().div_ceil(2);
         let mut dots = [0.0_f64; BLOCK_ROWS / 2];
         let dots = &mut dots[..n_obs];
-        let mut offset = 0.0;
-        for (((column, &inv), &mean), &t) in self
+        // 平均は要素ごとに引く（和の後に引くと、平均の大きい列で桁落ちする）。
+        for (((column, &mean), &inv), &t) in self
             .columns
             .iter()
-            .zip(&self.inv_std)
             .zip(&self.means)
+            .zip(&self.inv_std)
             .zip(theta)
         {
             let w = inv * t;
             if w == 0.0 {
                 continue;
             }
-            offset += w * mean;
             for (acc, &xv) in dots.iter_mut().zip(&column[first_obs..first_obs + n_obs]) {
-                *acc += xv * w;
+                *acc += (xv - mean) * w;
             }
         }
         let scale_t = theta[k];
-        for acc in dots.iter_mut() {
-            *acc -= offset;
-        }
         for (acc, &b) in dots
             .iter_mut()
             .zip(&self.rhs_value[first_obs..first_obs + n_obs])
@@ -230,6 +226,38 @@ mod tests {
             let u = rows.unit_row(r);
             let norm = u.iter().map(|v| v * v).sum::<f64>().sqrt();
             assert!((norm - 1.0).abs() < 1e-12, "row {r}: norm {norm}");
+            let dot: f64 = u.iter().zip(&theta).map(|(a, b)| a * b).sum();
+            assert!((margin - dot).abs() < 1e-12, "row {r}: {margin} vs {dot}");
+        }
+    }
+
+    /// 走査のマージンは、平均の大きい列でも単位行との内積に一致する。平均を和の後に引くと、
+    /// 丸め誤差が違反判定の許容幅を超えて、判定が完了しなくなる。
+    #[test]
+    fn blockwise_margins_keep_precision_with_a_large_column_mean() {
+        let n = 64;
+        let mut rng = Lcg(11);
+        let a: Vec<f64> = (0..n).map(|_| 1e12 + rng.next_unit()).collect();
+        let y: Vec<f64> = (0..n).map(|i| [0.0, 1.0, 0.5][i % 3]).collect();
+        let x = design(&[&a]);
+        let y = response(&y);
+        let (_, scale) = standardize_columns(&x, true);
+        let rows = ExactFitRows::new(
+            &x,
+            &scale,
+            &y,
+            Some(0.0),
+            Some(1.0),
+            &y,
+            Some(0.0),
+            Some(1.0),
+        );
+        let theta = [0.3, -0.7, 0.4];
+        for (r, &margin) in rows.margins(&theta).iter().enumerate() {
+            if !rows.is_active(r) {
+                continue;
+            }
+            let u = rows.unit_row(r);
             let dot: f64 = u.iter().zip(&theta).map(|(a, b)| a * b).sum();
             assert!((margin - dot).abs() < 1e-12, "row {r}: {margin} vs {dot}");
         }

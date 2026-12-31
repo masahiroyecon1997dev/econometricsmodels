@@ -1,5 +1,6 @@
 """説明変数の平均が標準偏差より桁違いに大きいときの限界効果（Logit・Probit・Tobit・順序モデル・
-多項ロジット・Heckman）、Heckmanの`fit()`の結果、OLS・WLSの`augment(interval=...)`の区間。
+多項ロジット・Heckman）、Heckmanの`fit()`の結果、OLS・WLSの`augment(interval=...)`の区間、
+分離検出（MLEモデル）。
 
 切片（順序モデルは閾値）のあるモデルは、説明変数に定数を足しても同じモデルで、限界効果と
 その共分散は変わらない。元の尺度の係数の共分散は切片の分散が平均の2乗で大きくなるので、そこから
@@ -8,6 +9,10 @@
 `fit()`の共分散にも`γ`の共分散との2次形式があるので、係数の標準誤差とWald統計量も比べる。
 OLS・WLSの区間は分散`x0'Vx0`が同じ桁落ちをするので、区間の幅を比べる（定数の列を`x`に入れた
 切片なしのモデルも、定数を足しても同じモデル）。
+
+分離検出は、切片（順序モデルは閾値）があれば列に定数を足しても判定が変わらないことを、分離した
+データが`code`付きのエラーになることで確かめる。分離していないデータは、上の照合が`fit()`の成功を
+前提にしているので兼ねる。
 """
 
 from __future__ import annotations
@@ -16,10 +21,12 @@ import numpy as np
 import polars as pl
 import pytest
 from _assertions import assert_close, assert_cov_params_close
+from _errors import raises_error
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     OLS,
     WLS,
+    ErrorCode,
     Heckman,
     HeckmanOptions,
     Logit,
@@ -276,3 +283,96 @@ def test_interval_width_does_not_depend_on_the_offset_of_a_regressor(
         shifted = width(data.with_columns(pl.col("x2") + offset))
         error = np.max(np.abs(shifted - reference) / reference)
         assert error <= rtol, f"{offset}: relative error {error:.1e}"
+
+
+# ── 分離検出 ──
+
+
+def _separated_data(offset: float) -> pl.DataFrame:
+    """分離の作り方ごとの列。`z`系の列は`offset`を足して使う（値は`1/64`の倍数なので丸めが
+    入らない）。"""
+    rng = np.random.default_rng(3)
+    z, w, e = np.round(rng.normal(size=(3, N)) * 64) / 64
+    dummy = (rng.random(N) < 0.15).astype(np.float64)
+    # 打ち切られた観測の一部だけで1になる列。
+    censored_only = np.where((z < -0.5) & (rng.random(N) < 0.3), 1.0, 0.0)
+    selected = z > 0
+    return pl.DataFrame(
+        {
+            "z": z + offset,
+            "w": w,
+            "w_shifted": w + offset,
+            "dummy": dummy,
+            "censored_only": censored_only + offset,
+            "complete": selected.astype(np.int64),
+            # `dummy`が1の観測は全て1（準完全分離）。
+            "quasi": np.where(dummy == 1, 1, z + e > 0).astype(np.int64),
+            "category": np.digitize(z, [-0.5, 0.5]),
+            "censored": np.where(
+                censored_only == 1, 0.0, np.maximum(0.5 + w + e, 0.0)
+            ),
+            "outcome": np.where(selected, 1.0 + w + e, np.nan),
+        }
+    ).with_columns(pl.col("outcome").fill_nan(None))
+
+
+@pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])
+@pytest.mark.parametrize("method", [Logit, Probit])
+def test_binary_separation_is_detected_with_a_large_offset(
+    method, offset: float
+) -> None:
+    data = _separated_data(offset)
+    # 分離させる列そのものの平均が大きい場合と、分離と無関係な列の平均が大きい場合。
+    for y, x in [("complete", ["z", "w"]), ("quasi", ["dummy", "w_shifted"])]:
+        with raises_error(ErrorCode.SEPARATION_DETECTED):
+            method(data, y=y, x=x).fit()
+
+
+@pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])
+@pytest.mark.parametrize(
+    "method", [OrderedLogit, OrderedProbit, MultinomialLogit]
+)
+def test_category_separation_is_detected_with_a_large_offset(
+    method, offset: float
+) -> None:
+    with raises_error(ErrorCode.SEPARATION_DETECTED):
+        method(_separated_data(offset), y="category", x=["z"]).fit()
+
+
+@pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])
+def test_censoring_separation_is_detected_with_a_large_offset(
+    offset: float,
+) -> None:
+    data = _separated_data(offset)
+    # 分離させる列そのものの平均が大きい場合と、分離と無関係な列の平均が大きい場合
+    # （後者は`censored_only`の平均を0付近に戻し、`w`の側をずらす）。
+    cases = [
+        (["censored_only", "w"], data),
+        (
+            ["censored_only", "w_shifted"],
+            data.with_columns(pl.col("censored_only") - offset),
+        ),
+    ]
+    for x, frame in cases:
+        with raises_error(ErrorCode.CENSORING_SEPARATION_DETECTED):
+            Tobit(
+                frame, y="censored", x=x, options=TobitOptions(lower=0.0)
+            ).fit()
+
+
+@pytest.mark.parametrize("offset", [value for value, _ in OFFSETS])
+@pytest.mark.parametrize("estimator", ["two_step", "mle"])
+def test_selection_separation_is_detected_with_a_large_offset(
+    estimator: str, offset: float
+) -> None:
+    with raises_error(
+        ErrorCode.SEPARATION_DETECTED, stage="SELECTION_EQUATION"
+    ):
+        Heckman(
+            _separated_data(offset),
+            y="outcome",
+            x=["w"],
+            selected="complete",
+            x_select=["z"],
+            options=HeckmanOptions(estimator=estimator),
+        ).fit()

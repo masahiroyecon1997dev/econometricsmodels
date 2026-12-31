@@ -1,5 +1,6 @@
 //! 分離検出のLPに渡す行。LPが行に求める操作（[`SeparationRows`]）と、2値モデルの行
-//! （[`SignedRows`]。標準化後の符号付き設計行列の行を、行列を複製せず元の`x`と`1/std`から都度計算する）。
+//! （[`SignedRows`]。標準化後の符号付き設計行列の行を、行列を複製せず元の`x`・列の平均・`1/std`から
+//! 都度計算する）。
 //!
 //! 行列を走査する処理は[`BLOCK_ROWS`]行ずつ進める。1ブロックの中で全ての列とそこから作る量を
 //! 使い切るので、行ノルムと目的関数のような依存する2つの量も、行列を1回読むだけで作れる。
@@ -58,10 +59,17 @@ pub(super) fn column_values(x: &Mat<f64>, j: usize) -> Cow<'_, [f64]> {
 }
 
 /// 標準化空間の符号付き設計行列の行`zᵢ = (2yᵢ-1)·x_stdᵢ`を、単位長にそろえて扱う。
-/// 標準化後の行列は持たず、`x`・`1/std`から都度計算する。
+/// `x_std`は`fit()`の標準化と同じで、切片ありでは列の平均を引く。標準化後の行列は持たず、
+/// `x`・平均・`1/std`から都度計算する。
+///
+/// **平均を引く理由**: 引いても分離の有無は変わらない（切片の係数が吸収する）が、引かないと、
+/// 平均が標準偏差に比べて大きい列があるときに行が互いにほぼ平行になり、分離のマージンがLPの
+/// 閾値を下回って見逃す。平均は要素ごとに引く（和の後に引くと桁落ちする）。
 pub(super) struct SignedRows<'a> {
     /// `x`の列。
     columns: Vec<Cow<'a, [f64]>>,
+    /// 列ごとの平均（切片ありのときの切片以外の列。それ以外は0）。
+    means: Vec<f64>,
     inv_std: Vec<f64>,
     /// `(2yᵢ-1)/‖x_stdᵢ‖`。零ベクトルの行（制約にならない）は`0.0`。
     row_scale: Vec<f64>,
@@ -73,6 +81,7 @@ impl<'a> SignedRows<'a> {
     pub(super) fn new(x: &'a Mat<f64>, scale: &ColumnScale, y: &Mat<f64>) -> Self {
         let n = x.nrows();
         let columns: Vec<_> = (0..x.ncols()).map(|j| column_values(x, j)).collect();
+        let means = scale.means().to_vec();
         let inv_std: Vec<f64> = scale.stds().iter().map(|s| 1.0 / s).collect();
         let y = column_values(y, 0);
 
@@ -82,9 +91,9 @@ impl<'a> SignedRows<'a> {
             let start = block * BLOCK_ROWS;
             let range = start..start + scales.len();
             // まず`scales`に行の2乗ノルムを積み、次に符号付きの`1/ノルム`へ置き換える。
-            for (column, &inv) in columns.iter().zip(&inv_std) {
+            for ((column, &mean), &inv) in columns.iter().zip(&means).zip(&inv_std) {
                 for (acc, &xv) in scales.iter_mut().zip(&column[range.clone()]) {
-                    let v = xv * inv;
+                    let v = (xv - mean) * inv;
                     *acc += v * v;
                 }
             }
@@ -97,11 +106,11 @@ impl<'a> SignedRows<'a> {
                     0.0
                 };
             }
-            for (sum, column) in sums.iter_mut().zip(&columns) {
+            for ((sum, column), &mean) in sums.iter_mut().zip(&columns).zip(&means) {
                 *sum = column[range.clone()]
                     .iter()
                     .zip(scales.iter())
-                    .fold(*sum, |acc, (&xv, &s)| acc + xv * s);
+                    .fold(*sum, |acc, (&xv, &s)| acc + (xv - mean) * s);
             }
         }
         let objective = sums
@@ -111,6 +120,7 @@ impl<'a> SignedRows<'a> {
             .collect();
         Self {
             columns,
+            means,
             inv_std,
             row_scale,
             objective,
@@ -134,13 +144,19 @@ impl SeparationRows for SignedRows<'_> {
     fn margins_into(&self, theta: &[f64], start: usize, out: &mut [f64]) {
         let range = start..start + out.len();
         out.fill(0.0);
-        for ((column, &inv), &t) in self.columns.iter().zip(&self.inv_std).zip(theta) {
+        for (((column, &mean), &inv), &t) in self
+            .columns
+            .iter()
+            .zip(&self.means)
+            .zip(&self.inv_std)
+            .zip(theta)
+        {
             let w = inv * t;
             if w == 0.0 {
                 continue;
             }
             for (a, &xv) in out.iter_mut().zip(&column[range.clone()]) {
-                *a += xv * w;
+                *a += (xv - mean) * w;
             }
         }
         for (a, &s) in out.iter_mut().zip(&self.row_scale[range]) {
@@ -151,8 +167,9 @@ impl SeparationRows for SignedRows<'_> {
     fn unit_row(&self, i: usize) -> Vec<f64> {
         self.columns
             .iter()
+            .zip(&self.means)
             .zip(&self.inv_std)
-            .map(|(column, &inv)| column[i] * inv * self.row_scale[i])
+            .map(|((column, &mean), &inv)| (column[i] - mean) * inv * self.row_scale[i])
             .collect()
     }
 

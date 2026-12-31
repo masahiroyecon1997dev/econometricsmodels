@@ -21,8 +21,10 @@
 //! `Σᵣ uᵣ`では非打ち切りの観測の2本が打ち消し合い、打ち切られた観測の和だけが残る。分離の有無の
 //! 判定（最大マージン`>1e-6`）はLP（`lp.rs`）がそのまま行う。
 //!
-//! `x`は`fit()`が最適化に使う標準化と同じ列の標準偏差で割るだけ（平均は引かない。切片の列は
-//! そのまま）。標準化後の行列は複製せず、元の`x`から都度計算する。前提: 設計行列が列フルランクで
+//! `x`は`fit()`が最適化に使う標準化と同じく、切片ありでは列の平均を引いて標準偏差で割る（切片なし
+//! では引かない。切片の列はそのまま）。平均を引いても分離の有無は変わらないが、引かないと、平均が
+//! 標準偏差に比べて大きい列があるときに行がほぼ平行になって見逃す（`rows.rs`の`SignedRows`と同じ）。
+//! 標準化後の行列は複製せず、元の`x`から都度計算する。前提: 設計行列が列フルランクで
 //! あること（そうでないと`xᵢ'θ`が恒等的に0になる`θ`が分離と判定される）。ランクチェックの後に呼ぶ。
 
 use faer::Mat;
@@ -35,6 +37,8 @@ use crate::nonlinear::common::ColumnScale;
 pub(super) struct CensoredRows<'a> {
     /// `x`の列。
     columns: Vec<Cow<'a, [f64]>>,
+    /// 列ごとの平均（切片ありのときの切片以外の列。それ以外は0）。
+    means: Vec<f64>,
     inv_std: Vec<f64>,
     /// 行ごとの`±1/‖x_stdᵢ‖`。無効な行（`x`が零ベクトル・非有限、打ち切りの向きと逆の行）は`0.0`。
     row_scale: Vec<f64>,
@@ -52,12 +56,13 @@ impl<'a> CensoredRows<'a> {
     ) -> Self {
         let n = x.nrows();
         let columns: Vec<_> = (0..x.ncols()).map(|j| column_values(x, j)).collect();
+        let means = scale.means().to_vec();
         let inv_std: Vec<f64> = scale.stds().iter().map(|s| 1.0 / s).collect();
 
         let mut norm_sq = vec![0.0_f64; n];
-        for (column, &inv) in columns.iter().zip(&inv_std) {
+        for ((column, &mean), &inv) in columns.iter().zip(&means).zip(&inv_std) {
             for (acc, &xv) in norm_sq.iter_mut().zip(column.iter()) {
-                let v = xv * inv;
+                let v = (xv - mean) * inv;
                 *acc += v * v;
             }
         }
@@ -85,17 +90,19 @@ impl<'a> CensoredRows<'a> {
         }
         let objective = columns
             .iter()
+            .zip(&means)
             .zip(&inv_std)
-            .map(|(column, &inv)| {
+            .map(|((column, &mean), &inv)| {
                 inv * column
                     .iter()
                     .zip(&net_weight)
-                    .map(|(&xv, &w)| xv * w)
+                    .map(|(&xv, &w)| (xv - mean) * w)
                     .sum::<f64>()
             })
             .collect();
         Self {
             columns,
+            means,
             inv_std,
             row_scale,
             objective,
@@ -122,13 +129,19 @@ impl SeparationRows for CensoredRows<'_> {
         let n_obs = out.len().div_ceil(2);
         let mut dots = [0.0_f64; BLOCK_ROWS / 2];
         let dots = &mut dots[..n_obs];
-        for ((column, &inv), &t) in self.columns.iter().zip(&self.inv_std).zip(theta) {
+        for (((column, &mean), &inv), &t) in self
+            .columns
+            .iter()
+            .zip(&self.means)
+            .zip(&self.inv_std)
+            .zip(theta)
+        {
             let w = inv * t;
             if w == 0.0 {
                 continue;
             }
             for (acc, &xv) in dots.iter_mut().zip(&column[first_obs..first_obs + n_obs]) {
-                *acc += xv * w;
+                *acc += (xv - mean) * w;
             }
         }
         for (k, a) in out.iter_mut().enumerate() {
@@ -140,8 +153,9 @@ impl SeparationRows for CensoredRows<'_> {
         let i = r / 2;
         self.columns
             .iter()
+            .zip(&self.means)
             .zip(&self.inv_std)
-            .map(|(column, &inv)| column[i] * inv * self.row_scale[r])
+            .map(|((column, &mean), &inv)| (column[i] - mean) * inv * self.row_scale[r])
             .collect()
     }
 

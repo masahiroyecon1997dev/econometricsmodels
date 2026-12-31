@@ -633,8 +633,7 @@ mod tests {
     }
 
     /// 平均が標準偏差より大きい列（年齢・金融資産のような正の量）を含む混合スケールの説明変数
-    /// `k`列で、`y`は重なりのある二値（分離しない）。標準偏差で割るだけの行は平均の大きい列に
-    /// 支配されて互いにほぼ平行になり、錐制約の許容領域が原点だけになる。
+    /// `k`列で、`y`は重なりのある二値（分離しない）。
     fn mixed_scale_overlapping_data(n: usize, k: usize, seed: u64) -> (Mat<f64>, Mat<f64>) {
         let mut rng = Lcg(seed);
         // 近似的に標準正規（一様4個の和を基準化）。
@@ -667,14 +666,11 @@ mod tests {
         (design(&refs), response(&y))
     }
 
-    /// 分離のないデータで、列数や列の組み合わせによって単体法が終わらず`SeparationCheckFailed`に
-    /// なっていた。この種のLPは許容領域が原点だけで、右辺の摂動（`1e-11`級）が領域の大きさそのもの
-    /// になる。比検定の同点許容幅が摂動と同じ桁だと、別々の比を同点と扱って退出行を誤り、
-    /// ピボット上限に達していた（`shared/linear_program.rs`の`RATIO_TIE_TOLERANCE`）。
+    /// 分離のない混合スケールのデータは、変数が多くても単体法が数値的に失敗せず、分離なしになる。
+    /// この種のLPは許容領域が原点だけで、右辺の摂動（`1e-11`級）が領域の大きさそのものになる。
     #[test]
     fn does_not_fail_on_mixed_scale_data_without_separation() {
-        // `k=10`は列の組み合わせで通ることがあり判別力が弱いので、`k>=14`だけを見る。変数が
-        // 約50になる順序モデルに備えて`k=48`まで見る。
+        // 変数が約50になる順序モデルに備えて`k=48`まで見る。
         for k in [14, 20, 24, 36, 48] {
             for seed in 1..=4 {
                 let (x, y) = mixed_scale_overlapping_data(3000, k, seed);
@@ -686,6 +682,35 @@ mod tests {
                     "k={k}, seed={seed}"
                 );
             }
+        }
+    }
+
+    /// 切片があれば列に定数を足しても同じモデルなので、判定は変わらない。平均を引かずに行を作ると、
+    /// 平均が標準偏差に比べて大きい列があるときに行が互いにほぼ平行になり、分離のマージンが
+    /// 閾値を下回って見逃した。分離させる列と、分離と無関係な列の両方で確かめる。
+    #[test]
+    fn a_large_column_mean_does_not_change_the_verdict() {
+        let (x, y) = complete_separation_data(400, 2, 3);
+        let (dummy_x, dummy_y) = quasi_complete_dummy_data(60);
+        let (broken_x, broken_y) = broken_separation_data(400, 2, 3);
+        let shifted = |x: &Mat<f64>, column: usize, offset: f64| {
+            Mat::from_fn(x.nrows(), x.ncols(), |i, j| {
+                *x.get(i, j) + if j == column { offset } else { 0.0 }
+            })
+        };
+        for offset in [1e4, 1e9] {
+            assert!(
+                is_separated(&shifted(&x, 1, offset), &y),
+                "complete separation, offset={offset}"
+            );
+            assert!(
+                is_separated(&shifted(&dummy_x, 2, offset), &dummy_y),
+                "separation by a dummy beside the shifted column, offset={offset}"
+            );
+            assert!(
+                !is_separated(&shifted(&broken_x, 1, offset), &broken_y),
+                "overlapping data, offset={offset}"
+            );
         }
     }
 

@@ -96,10 +96,9 @@ pub(crate) enum SeparationCheck {
 ///   （`SeparationCheckFailed`）を返し、`false`なら`converged=false`を返す。推定結果そのものは
 ///   得られているので、フラグの契約（「結果を`converged=false`で返す」）を保つ。
 ///
-/// `x`は標準化前の設計行列で、`scale`・`y`は`fit()`が最適化に使ったもの。ここでは列を標準偏差で
-/// 割るだけの行を使い（`fit()`の標準化が切片ありで平均も引くのとは別。切片込みの再パラメータ化は
-/// 分離の有無を変えず、LPの閾値の較正もこの行に対するもの）、標準化後の行列を複製せず`x`と
-/// `scale`から行を都度計算する。
+/// `x`は標準化前の設計行列で、`scale`・`y`は`fit()`が最適化に使ったもの。行は`fit()`と同じ標準化
+/// （切片ありでは平均も引く。理由は`rows.rs`の`SignedRows`）をした`x`のもので、標準化後の行列を
+/// 複製せず`x`と`scale`から都度計算する。
 pub(crate) fn verify_no_separation(
     x: &Mat<f64>,
     scale: &ColumnScale,
@@ -362,6 +361,34 @@ mod tests {
             Err(MleError::CensoringSeparationDetected)
         );
         assert_eq!(check_censoring(&x, &y, false), Ok(false));
+    }
+
+    /// 切片があれば列に定数を足しても同じモデルなので、平均の大きい列でも判定は変わらない。
+    #[test]
+    fn check_censoring_separation_is_unchanged_by_a_large_column_mean() {
+        let kind = |i: usize| if i.is_multiple_of(3) { 'l' } else { 'm' };
+        let (separated_x, separated_y) = censored_data(90, &|i| i.is_multiple_of(6), &kind);
+        let (x, y) = censored_data(90, &|i| i.is_multiple_of(6) || i % 6 == 1, &kind);
+        // 列1は`x`（分離と無関係）、列2はダミー`d`（分離させる列）。
+        let shifted = |x: &Mat<f64>, column: usize, offset: f64| {
+            Mat::from_fn(x.nrows(), x.ncols(), |i, j| {
+                *x.get(i, j) + if j == column { offset } else { 0.0 }
+            })
+        };
+        for offset in [1e4, 1e9] {
+            for column in [1, 2] {
+                assert_eq!(
+                    check_censoring(&shifted(&separated_x, column, offset), &separated_y, true),
+                    Err(MleError::CensoringSeparationDetected),
+                    "column={column}, offset={offset}"
+                );
+                assert_eq!(
+                    check_censoring(&shifted(&x, column, offset), &y, true),
+                    Ok(true),
+                    "column={column}, offset={offset}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -26,7 +26,7 @@ allowed-tools: Read, Grep, Glob, Bash(git diff:*), Bash(git status:*), Bash(git 
 
 $ARGUMENTS
 
-- 指定なし: `git diff`（作業ツリーと、リリースブランチ上の未コミットの変更）で変更された公開ページ。
+- 指定なし: `git diff --merge-base origin/dev`（作業ブランチのコミット済み・未コミットの変更）で変更された公開ページ。
   変更が無ければ`git diff <基点>...HEAD`の基点をユーザーに確認する（独自に決めない）。
   `python_package/`のdocstringや`engine_pybind`の`///`が変更されている場合も、APIページに描画される
   公開docstringなので対象に含める。

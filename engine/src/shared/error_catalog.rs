@@ -136,6 +136,9 @@ pub enum ErrorCode {
     TreatedObservationsWithoutBasePeriod,
     NeverTreatedGroupEmpty,
     PostTreatmentEffectsNotEstimable,
+    PreTrendPeriodsEmpty,
+    PreTrendCoefficientsAllExcluded,
+    PreTrendCovarianceSingular,
 }
 
 impl ErrorCode {
@@ -263,6 +266,9 @@ impl ErrorCode {
         Self::TreatedObservationsWithoutBasePeriod,
         Self::NeverTreatedGroupEmpty,
         Self::PostTreatmentEffectsNotEstimable,
+        Self::PreTrendPeriodsEmpty,
+        Self::PreTrendCoefficientsAllExcluded,
+        Self::PreTrendCovarianceSingular,
     ];
 
     /// 公開される識別子（例: `"COLUMN_NOT_FOUND"`）。
@@ -401,6 +407,9 @@ impl ErrorCode {
             }
             Self::NeverTreatedGroupEmpty => "NEVER_TREATED_GROUP_EMPTY",
             Self::PostTreatmentEffectsNotEstimable => "POST_TREATMENT_EFFECTS_NOT_ESTIMABLE",
+            Self::PreTrendPeriodsEmpty => "PRE_TREND_PERIODS_EMPTY",
+            Self::PreTrendCoefficientsAllExcluded => "PRE_TREND_COEFFICIENTS_ALL_EXCLUDED",
+            Self::PreTrendCovarianceSingular => "PRE_TREND_COVARIANCE_SINGULAR",
         }
     }
 
@@ -3620,6 +3629,61 @@ pub static CATALOG: &[ErrorSpec] = &[
         message: r#"No group in column '{column}' (given as {argument}) in {data_argument} has a time period after the start of treatment in which it can be compared with controls, so no treatment effect can be estimated."#,
         hint: Some(
             r#"Use data in which a treated group and controls are both observed before and after the treatment starts."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PreTrendPeriodsEmpty,
+        class: ErrorClass::Validation,
+        params: &[],
+        message: r#"The pre-trend test has nothing to test: no treated group can be compared with controls in a time period before its base period."#,
+        hint: Some(
+            r#"Use data with more time periods before the treatment starts, or set a smaller anticipation."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PreTrendCoefficientsAllExcluded,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "relative_times",
+                ty: ParamType::StrList,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "mixed_relative_times",
+                ty: ParamType::StrList,
+                in_text: false,
+            },
+            ParamSpec {
+                name: "zero_std_error_relative_times",
+                ty: ParamType::StrList,
+                in_text: false,
+            },
+        ],
+        message: r#"Every pre-treatment coefficient of the event study was left out of the pre-trend test: each of relative time(s) {relative_times} either averages anticipation periods or has a standard error of zero."#,
+        hint: Some(r#"Check these relative times in event_study."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PreTrendCovarianceSingular,
+        class: ErrorClass::Computation,
+        params: &[
+            ParamSpec {
+                name: "n_coefficients",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "n_units",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"The covariance matrix of the pre-trend test is singular for {n_coefficients} coefficient(s) with {n_units} sampling unit(s), which are clusters with cov_type="cluster" and otherwise entities or observations."#,
+        hint: Some(
+            r#"Use data with more clusters, entities, or observations, or check for time periods with repeated outcomes."#,
         ),
         stage_allowed: false,
     },

@@ -84,6 +84,25 @@ pub enum CausalError {
     /// 処置後の(g,t)が1つも推定できない。
     #[error("{}", self.catalog_message())]
     PostTreatmentEffectsNotEstimable { column: String },
+
+    /// 事前トレンド検定の対象（処置前の(g,t)を含むイベントスタディの係数）が無い。
+    #[error("{}", self.catalog_message())]
+    PreTrendPeriodsEmpty,
+
+    /// 事前トレンド検定の対象の係数がすべて除かれた。`mixed`は予期の期も平均している相対時点、
+    /// `zero_std_error`は標準誤差が丸め誤差の範囲で0の相対時点。
+    #[error("{}", self.catalog_message())]
+    PreTrendCoefficientsAllExcluded {
+        mixed: Vec<i64>,
+        zero_std_error: Vec<i64>,
+    },
+
+    /// 事前トレンド検定で検定する係数の共分散行列が特異。`n_units`は抽出の単位の数。
+    #[error("{}", self.catalog_message())]
+    PreTrendCovarianceSingular {
+        n_coefficients: usize,
+        n_units: usize,
+    },
 }
 
 /// 列の特定（`column`・`argument`・`data_argument`）を持つ`ErrorReport`。
@@ -174,8 +193,31 @@ impl ErrorInfo for CausalError {
                 column,
                 "treatment_time",
             ),
+            Self::PreTrendPeriodsEmpty => ErrorReport::new(ErrorCode::PreTrendPeriodsEmpty),
+            Self::PreTrendCoefficientsAllExcluded {
+                mixed,
+                zero_std_error,
+            } => {
+                let mut all: Vec<i64> = mixed.iter().chain(zero_std_error).copied().collect();
+                all.sort_unstable();
+                ErrorReport::new(ErrorCode::PreTrendCoefficientsAllExcluded)
+                    .param("relative_times", labels(&all))
+                    .param("mixed_relative_times", labels(mixed))
+                    .param("zero_std_error_relative_times", labels(zero_std_error))
+            }
+            Self::PreTrendCovarianceSingular {
+                n_coefficients,
+                n_units,
+            } => ErrorReport::new(ErrorCode::PreTrendCovarianceSingular)
+                .param("n_coefficients", *n_coefficients)
+                .param("n_units", *n_units),
         }
     }
+}
+
+/// 相対時点を、`event_study_cov`のキーと同じ文字列にする。
+fn labels(relative_times: &[i64]) -> Vec<String> {
+    relative_times.iter().map(i64::to_string).collect()
 }
 
 impl CausalError {
@@ -309,5 +351,53 @@ mod tests {
                 assert_eq!(value_of(name), Some(&expected), "{error:?} {name}");
             }
         }
+    }
+
+    #[test]
+    fn pre_trend_errors_report_their_code_and_parameters() {
+        let all_excluded = CausalError::PreTrendCoefficientsAllExcluded {
+            mixed: vec![-3],
+            zero_std_error: vec![-5, -2],
+        };
+        let cases = [
+            (
+                CausalError::PreTrendPeriodsEmpty,
+                ErrorCode::PreTrendPeriodsEmpty,
+            ),
+            (all_excluded, ErrorCode::PreTrendCoefficientsAllExcluded),
+            (
+                CausalError::PreTrendCovarianceSingular {
+                    n_coefficients: 3,
+                    n_units: 2,
+                },
+                ErrorCode::PreTrendCovarianceSingular,
+            ),
+        ];
+        for (error, code) in &cases {
+            let report = error.report();
+
+            assert_eq!(report.validate(), Ok(()), "{error:?}");
+            assert_eq!(report.code(), *code, "{error:?}");
+            assert_eq!(error.to_string(), report.message());
+        }
+        let message = cases[1].0.to_string();
+        assert!(
+            message.contains(r#"relative time(s) "-5", "-3", "-2" either"#),
+            "{message}"
+        );
+        let params = cases[1].0.report().all_params();
+        let value_of = |name: &str| params.iter().find(|(n, _)| n == name).map(|(_, v)| v);
+        for (name, labels) in [
+            ("relative_times", vec!["-5", "-3", "-2"]),
+            ("mixed_relative_times", vec!["-3"]),
+            ("zero_std_error_relative_times", vec!["-5", "-2"]),
+        ] {
+            assert_eq!(value_of(name), Some(&ParamValue::from(labels)), "{name}");
+        }
+        let units = cases[2].0.to_string();
+        assert!(
+            units.contains("3 coefficient(s) with 2 sampling unit(s)"),
+            "{units}"
+        );
     }
 }

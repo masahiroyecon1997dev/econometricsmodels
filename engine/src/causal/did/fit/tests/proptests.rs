@@ -147,4 +147,27 @@ proptest! {
             prop_assert!(close(x.effect + added, z.effect));
         }
     }
+
+    /// 事前トレンド検定の統計量は、結果の単位と行の順に依らない。
+    #[test]
+    fn pre_trend_test_is_invariant_to_the_units_of_the_outcome_and_the_row_order(
+        y in outcomes(),
+        scale in 1e-6_f64..1e6,
+    ) {
+        let mut base = staggered();
+        base.y = y;
+        let mut changed = base.clone();
+        changed.y.iter_mut().for_each(|y| *y *= scale);
+        changed.reverse();
+
+        let a = fit_not_yet_treated(&base).pre_trend_test();
+        let b = fit_not_yet_treated(&changed).pre_trend_test();
+
+        prop_assert!(a.is_ok() && b.is_ok(), "{a:?} {b:?}");
+        let (a, b) = (a.unwrap(), b.unwrap());
+        prop_assert_eq!(a.relative_times, b.relative_times);
+        prop_assert_eq!(a.excluded, b.excluded);
+        prop_assert!(close(a.statistic, b.statistic), "{} {}", a.statistic, b.statistic);
+        prop_assert!(close(a.p_value, b.p_value), "{} {}", a.p_value, b.p_value);
+    }
 }

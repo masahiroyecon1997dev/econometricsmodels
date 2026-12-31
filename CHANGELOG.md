@@ -12,6 +12,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Breaking**: `REResults.theta_entity` and `theta_time` are `polars.DataFrame` tables of the same shape, with the value column `"theta"`, instead of `dict[str, float]`.
 - **Breaking**: a column of `effects` named `"effect"` (`FE`, `FEIV`) or `"theta"` (`RE`) raises `ValidationError` with the new code `EFFECTS_NAME_COLLISION`.
 
+### Fixed
+
+- Logit, Probit, Tobit and Heckman: separation was not detected when a column of `x` (or, for Heckman, of `x_select`) had a mean that is large relative to its standard deviation, and `fit()` returned `converged=True` with meaningless coefficients and standard errors instead of raising `SEPARATION_DETECTED` (`CENSORING_SEPARATION_DETECTED` for Tobit). In the cases we measured, this happened from a ratio of about 1,000 to 3,000 when that column itself separates the outcome, and from about 3,000,000 it also hid separation caused by another column. It affects models with an intercept in versions 0.9.0 to 0.11.0 (the Tobit check and Heckman since 0.11.0). For data that are close to separation, the result no longer depends on the means of the columns; the estimates that are returned are unchanged. OrderedLogit, OrderedProbit and MultinomialLogit were not affected. Not fixed here: with `include_intercept=False`, a column with a very large mean can still hide separation (observed for Tobit).
+- Tobit: noise-free data (`sigma` would shrink to zero) with a column of `x` that has a very large mean raised `SEPARATION_CHECK_FAILED` instead of `LIKELIHOOD_UNBOUNDED`.
+
 ## [0.11.0] - 2026-12-31
 
 ### Added

@@ -100,19 +100,19 @@ The columns taken this way still share memory with your DataFrame. While a call 
 - A running fit cannot be interrupted with `KeyboardInterrupt`; the interrupt is raised when the fit returns.
 - To run fits in separate processes instead, see [Pickling and copying](pickling.md#sending-results-between-processes).
 
-These methods of results objects also release the GIL while they compute, so other Python threads keep running, and calls made in separate threads can run in parallel:
+These methods and properties of results objects also release the GIL while they compute, so other Python threads keep running, and calls made in separate threads can run in parallel:
 
-| Methods | Estimators |
+| Methods and properties | Estimators |
 |---|---|
 | `white_test()`, `breusch_pagan_test()`, `breusch_godfrey_test()`, `jarque_bera_test()`, `reset_test()`, `durbin_watson_test()` | OLS, WLS |
 | `augment(interval=...)` | OLS, WLS |
 | `marginal_effects()`, `marginal_effects_cov()` | Logit, Probit, Tobit, Heckman, MultinomialLogit, OrderedLogit, OrderedProbit |
 | `cragg_donald()`, `kleibergen_paap()`, `effective_f()`, `c_stat()` | IV, FEIV |
-| `fixed_effects()` | FEIV |
+| `fixed_effects` (the first read) | FEIV |
 
-As for `fit()`, a running call to one of the methods in the table cannot be interrupted, and those that read the data again hold their own copy of the columns they use while they run.
+As for `fit()`, a running call to one of the members in the table cannot be interrupted, and those that read the data again hold their own copy of the columns they use while they run.
 
-The other methods of a results object hold the GIL. None of them estimates the model again. Those that go through the rows of the data, such as `predict()`, `augment()` without `interval` and `fixed_effects()` on FE results, keep other threads waiting longer as the data grows.
+The other methods and properties of a results object hold the GIL. None of them estimates the model again. Those that go through the rows of the data, such as `predict()`, `augment()` without `interval`, and the first read of `fixed_effects` on FE results or of `theta_entity` and `theta_time` on RE results, keep other threads waiting longer as the data grows.
 
 ## Reproducing
 

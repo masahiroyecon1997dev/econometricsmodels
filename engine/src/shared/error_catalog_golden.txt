@@ -13,6 +13,7 @@ ROLE_DUPLICATE_COLUMN [Validation]: Column 'abc' is listed more than once in abc
 ROLE_COLUMN_OVERLAP [Validation]: Column 'abc' is used both as abc and as abc. Use a different column for each role, or remove the column from one of them.
 INTERCEPT_NAME_COLLISION [Validation]: abc contains a column named "const", which collides with the intercept that is added automatically. Rename the column, or set include_intercept=False if it already is your constant.
 TOBIT_SIGMA_NAME_COLLISION [Validation]: x contains a column named "sigma", which collides with the error standard deviation that the result reports as "sigma". Rename the column.
+EFFECTS_NAME_COLLISION [Validation]: abc contains a column named "abc", which collides with the value column of the tables that the result reports for each level. Rename the column.
 AUGMENT_COLUMN_EXISTS [Validation]: The data already has a column named 'abc', and augment() would overwrite it. Rename or drop that column before calling augment().
 OPTION_UNKNOWN_VALUE [Validation]: Unknown value "abc" for abc. Use one of: "a", "b".
 OPTION_UNUSED [Validation]: abc is only used when abc, so it would be silently ignored. Set abc, or remove abc.

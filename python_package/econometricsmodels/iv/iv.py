@@ -30,6 +30,7 @@ from .._results_utils import (
     kleibergen_paap_result,
     params_table_rows,
     results_repr,
+    without_keys,
 )
 from ..diagnostics import (
     CraggDonaldResult,
@@ -201,9 +202,9 @@ class IVResults:
       `cluster_used`.
     - Residuals: `residuals` (structural residuals, on the original
       scale when `IVOptions.weight` is given).
-    - Methods: `first_stage()` (one `OLSResults` per endogenous
-      variable, or `WLSResults` when `IVOptions.weight` is given),
-      `augment()` (the data plus a `"residuals"` column),
+    - First stage: `first_stage` (one `OLSResults` per endogenous
+      variable, or `WLSResults` when `IVOptions.weight` is given).
+    - Methods: `augment()` (the data plus a `"residuals"` column),
       `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called):
       `cragg_donald()`, `kleibergen_paap()`, `effective_f()`.
@@ -218,8 +219,19 @@ class IVResults:
         by `IV.fit()`.
     """
 
+    # 最初の参照で作る第一段階の結果（pickle・copyには含めない）。
+    _first_stage: dict[str, OLSResults | WLSResults] | None = None
+
     def __init__(self, raw: _lib.IVResult) -> None:
         self._raw = raw
+
+    def __getstate__(self) -> dict[str, object]:
+        # 参照のキャッシュはpickle・copyに含めない（`_raw`から作り直せる）。
+        return without_keys(self.__dict__, ("_first_stage",))
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        # キャッシュを状態に含む版（`theta_*`が`dict`）のpickleは、ここで捨てて作り直す。
+        self.__dict__.update(without_keys(state, ("_first_stage",)))
 
     def __repr__(self) -> str:
         return results_repr(type(self).__name__, self._raw)
@@ -265,7 +277,7 @@ class IVResults:
         `"kclass"` with a kappa other than 1 and for an over-identified GMM
         with `gmm_type="cue"`. `repr()` adds a line that states the bound.
         `fit()` does not require more clusters than slope coefficients for the
-        first stages, which have their own flag (`first_stage()`).
+        first stages, which have their own flag (`first_stage`).
 
         `False` does not guarantee full rank: a dummy that is non-zero in
         one cluster only, for example, also loses rank. Standard errors are
@@ -536,7 +548,7 @@ class IVResults:
         partialling out `x_exog`, always under the classical
         (homoskedastic) formula regardless of `cov_type`. Not the
         same as the plain F-statistic of the corresponding regression
-        in `first_stage()`, which includes `x_exog`'s contribution
+        in `first_stage`, which includes `x_exog`'s contribution
         too. Computed the same way for every estimator.
         """
         return self._raw.weak_instrument_f_statistics
@@ -676,6 +688,7 @@ class IVResults:
         """
         return params_table_rows(self._raw)
 
+    @property
     def first_stage(self) -> dict[str, OLSResults | WLSResults]:
         """Per-endogenous-variable first-stage regression results.
 
@@ -717,17 +730,20 @@ class IVResults:
         cluster-robust, so with few clusters it is not cluster-robust
         evidence of instrument relevance).
 
-        Returns:
-            A dictionary keyed by endogenous variable name, in the order
-            of `x_endog`; the values are the first-stage `OLSResults`, or
-            `WLSResults` when `IVOptions.weight` is given.
+        A dictionary keyed by endogenous variable name, in the order of
+        `x_endog`; the values are the first-stage `OLSResults`, or
+        `WLSResults` when `IVOptions.weight` is given. The results are
+        built on first access and the same objects are returned
+        afterwards, in a new dictionary each time.
         """
-        return {
-            name: WLSResults(raw)
-            if isinstance(raw, _lib.WLSResult)
-            else OLSResults(raw)
-            for name, raw in self._raw.first_stage().items()
-        }
+        if self._first_stage is None:
+            self._first_stage = {
+                name: WLSResults(raw)
+                if isinstance(raw, _lib.WLSResult)
+                else OLSResults(raw)
+                for name, raw in self._raw.first_stage.items()
+            }
+        return dict(self._first_stage)
 
     def cragg_donald(self) -> CraggDonaldResult:
         """Cragg-Donald statistic and Stock-Yogo critical values.

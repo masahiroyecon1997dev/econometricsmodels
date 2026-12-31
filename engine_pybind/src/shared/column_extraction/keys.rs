@@ -45,6 +45,8 @@ pub(crate) struct FactorizedKey {
     pub(crate) codes: Vec<usize>,
     /// 仮グループごとの代表値（最初に現れた行の値、元のdtype）。
     pub(crate) representatives: Series,
+    /// 仮グループごとの代表値がある行（`representatives`と同じ並び）。
+    pub(crate) first_rows: Vec<usize>,
 }
 
 /// 検査済みのキー列`column`を、値そのもの（文字列・整数の内部表現・浮動小数のビット列）で
@@ -71,6 +73,7 @@ pub(crate) fn factorize_checked_key(
     Ok(FactorizedKey {
         codes,
         representatives,
+        first_rows,
     })
 }
 
@@ -166,6 +169,7 @@ fn extract_cluster_groups(
     let FactorizedKey {
         codes,
         representatives,
+        ..
     } = factorize_checked_key(name, column, source)?;
     with_group_labels(name, &representatives, |labels| {
         GroupCodes::from_factorized_without_keys(codes, labels).map_err(common_error_to_pyerr)
@@ -190,7 +194,7 @@ pub fn extract_optional_cluster_groups(
 
 /// `df`から`name`列を、パネルのエンティティ列（`effects`の先頭の列）として整数コード化した`GroupCodes`で
 /// 取り出す。[`extract_cluster_groups`]と同じ分解で、グループのキー（ラベル）も作る
-/// （`fixed_effects()`のキーに使う）。
+/// （固定効果の水準の対応づけに使う）。
 ///
 /// # Errors
 /// [`extract_cluster_groups`]と同じ。
@@ -203,6 +207,7 @@ pub fn extract_entity_groups(
     let FactorizedKey {
         codes,
         representatives,
+        ..
     } = factorize_checked_key(name, column, source)?;
     with_group_labels(name, &representatives, |labels| {
         GroupCodes::from_factorized(codes, labels).map_err(common_error_to_pyerr)

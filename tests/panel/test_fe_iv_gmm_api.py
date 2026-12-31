@@ -15,7 +15,7 @@ from _assertions import (
     assert_dict_close,
     assert_option_case_insensitive,
 )
-from _helpers import CASE_SPELLINGS
+from _helpers import CASE_SPELLINGS, effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import (
     FEIV,
@@ -167,7 +167,7 @@ def test_gmm_provides_the_first_stage_and_its_diagnostics(data):
     """第一段階・弱操作変数診断・Wu-Hausmanは第一段階だけに依存するので、GMMでも持つ
     （どの項目も`None`にならない）。"""
     result = _fit(data, ["a"])
-    assert list(result.first_stage()) == ["a"]
+    assert list(result.first_stage) == ["a"]
     assert list(result.weak_instrument_f_statistics) == ["a"]
     for name in (
         "weak_instrument_f_df_num",
@@ -186,7 +186,7 @@ def test_gmm_provides_the_first_stage_and_its_diagnostics(data):
 def test_gmm_provides_the_fixed_effects(data):
     """固定効果の復元もGMMで使える（GMMの係数で復元する）。"""
     result = _fit(data, ["a"])
-    effects = result.fixed_effects()
+    effects = effects_by_label(result)
     assert list(effects) == ["entity"]
     assert len(effects["entity"]) == data["entity"].n_unique()
 

@@ -6,7 +6,7 @@
 
 - 内生変数ごとの部分F・その自由度・Kleibergen-Paapのrk Wald F・Wu-Hausman（統計量・p値・自由度）を、
   FE-2SLSの主リファレンス（R fixest: `fe_iv.json`）と（**参照テスト**。公開の検証ページの表に数える）
-- 第一段階（`first_stage()`の係数・標準誤差・t値）・Cragg-Donald・rk LM・有効Fを、同じケースのFE-2SLSの結果と
+- 第一段階（`first_stage`の係数・標準誤差・t値）・Cragg-Donald・rk LM・有効Fを、同じケースのFE-2SLSの結果と
   （**整合性テスト**。エンジンの同じ共有実装を2つの推定量から呼んだ結果が一致することを確かめるもので、独立した
   参照ではない。fixestが持たない統計量は、FE-2SLS側で済んでいるダミー変数2SLS・ivDiagとの照合
   （`test_fe_iv_dummy_crosscheck.py`・`test_fe_iv_weak_diagnostics_crosscheck.py`）に載せる橋渡しになる）
@@ -114,7 +114,7 @@ def test_matches_fixest(fixtures, case) -> None:
 def test_first_stage_equals_that_of_fe_2sls(case) -> None:
     gmm, two_sls = _fits(case)
     label = case.label
-    gmm_stages, two_sls_stages = gmm.first_stage(), two_sls.first_stage()
+    gmm_stages, two_sls_stages = gmm.first_stage, two_sls.first_stage
 
     # 内生変数の順、係数・標準誤差・t値・自由度。
     assert list(gmm_stages) == list(two_sls_stages), label

@@ -163,10 +163,10 @@ unweighted = IV(
 
 print(weighted.params, unweighted.params)  # the weights change the estimate
 print(weighted.residuals)  # on the original scale, in the units of y
-print(type(weighted.first_stage()["endog1"]).__name__)  # WLSResults
+print(type(weighted.first_stage["endog1"]).__name__)  # WLSResults
 ```
 
-The weights are not normalized, and multiplying all of them by a constant changes no result. Every statistic, including the overidentification and Wu-Hausman tests and the post-estimation weak-instrument diagnostics, is computed for the weighted model; `residuals` stay on the original scale, and `first_stage()` returns `WLSResults`. `c_stat()` is not available for a weighted fit. See [Definitions: IV](../methods/iv.md#weights-weight).
+The weights are not normalized, and multiplying all of them by a constant changes no result. Every statistic, including the overidentification and Wu-Hausman tests and the post-estimation weak-instrument diagnostics, is computed for the weighted model; `residuals` stay on the original scale, and `first_stage` holds `WLSResults`. `c_stat()` is not available for a weighted fit. See [Definitions: IV](../methods/iv.md#weights-weight).
 
 ## Diagnostics and first-stage results
 
@@ -179,7 +179,7 @@ print(two_sls.overid_statistic, two_sls.overid_p_value)  # Sargan (2SLS, classic
 print(two_sls.wu_hausman_statistic, two_sls.wu_hausman_p_value)  # every estimator
 print(gmm.overid_statistic, gmm.overid_p_value)  # Hansen J (GMM)
 
-first_stage = two_sls.first_stage()
+first_stage = two_sls.first_stage
 print(first_stage["endog1"].params)  # OLSResults for endog1 ~ x_exog + instruments
 ```
 

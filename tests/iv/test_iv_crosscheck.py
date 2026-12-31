@@ -39,7 +39,7 @@ Note:
       p値を再計算して本実装と比較し、分母自由度がG-1であることも確認する。
     - GMMはivregが対応していないため対象外（R momentfitによるクロスチェックは
       `test_iv_gmm_crosscheck.py`）。
-    - 第一段階回帰の結果（`first_stage()`）自体はここでは比較しない
+    - 第一段階回帰の結果（`first_stage`）自体はここでは比較しない
       （`test_ols_crosscheck.py`が既にOLSの数値一致を検証済みのため、
       `test_iv_reference.py`と同じ理由）。
 

@@ -103,11 +103,9 @@ FE固有の内容のみを記載する。
   `conf_lower`/`conf_upper`/`df_model`/`df_resid`/`f_statistic`/`f_p_value`/`aic`/`bic`/
   `r_squared_*`は`cov_type`・パネル自由度調整を反映してFE自身が計算する。素の最小二乗の
   `df_resid = n - k`を前提にした統計量を使うと、`neffects`が反映されない。
-- **`fixed_effects()`（固定効果自体）は`fit()`の戻り値本体に含めず別メソッド**（IVの
-  `first_stage()`と同じ「追加結果は別メソッド」方針）。`FEResult`は非公開フィールドの
-  `LazyFixedEffects`で推定量を`Arc`に持ち、初回の`fixed_effects()`かpickleのときに
-  `FeEstimator::fixed_effects()`を計算して保持する（`Arc`で共有するので`FEResult`は`Clone`を
-  派生できる。`panel-common.md`4.7節）。
+- **`fixed_effects`（固定効果自体）は`fit()`では計算せず、初回の参照で作るプロパティ**。`FEResult`は非公開フィールドの
+  `LazyFixedEffects`で推定量を`Arc`に持ち、初回の参照かpickleのときに`FeEstimator::fixed_effects()`を計算して保持する
+  （`Arc`で共有するので`FEResult`は`Clone`を派生できる。`panel-common.md`4.7節）。公開の形は`api-conventions.md`7章・8章。
 - `summary()`は実装しない（structured-data-only出力方針）。
 - python_package層（`FEResults`）: `params`/`std_errors`/`test_stats`/`p_values`/`conf_int`は
   係数名→値の`dict`。`params_table()`は行指向`list[dict]`（キーは`param_name`/`param`/`std_error`/
@@ -155,7 +153,7 @@ polarsではなく`engine`側は抽出済みのコード（`GroupCodes`）を直
     列ピボット付きQRでランクを見て独立な列だけを解く（打ち切りは`L × ε × max diag(W'W)`）。判定を誤って
     レバレッジが`[0, 1]`を外れたときは、黙って返さず`MATRIX_NEAR_SINGULAR`にする。全組合せがそろう2次元は
     閉形式で、この行列を作らない。
-  - `fixed_effects()`は`fit`が保存した列ごとの効果から`effects(y) − Σβ̂_j effects(x_j)`を組み立て、連結成分ごとに
+  - `fixed_effects`は`fit`が保存した列ごとの効果から`effects(y) − Σβ̂_j effects(x_j)`を組み立て、連結成分ごとに
     2つ目以降の各次元の基準水準（成分内でコードが最小の水準。2つ目は時間順、3つ目以降は文字列にした値の辞書順）を
     0にする（そのぶんを個体の効果に足す）。入れ子の次元など、基準化しても分離できない効果があるため、
     識別されるのは行ごとの効果の和だけ（`FixedEffects::MultiWay`）。
@@ -172,7 +170,7 @@ FEが+25〜41%遅く、QR1本で変更前並みに戻った）。
 
 **設計行列を手放す経路とピークRSS**: `engine_pybind`のFEは`FeEstimator::fit_releasing_design_with_absorption`を呼ぶ。
 within変換後の設計行列を`OrthonormalDesign::new_checked_owned`でその場でQR分解し、推定量に持たせない（`OlsEstimator::fit_releasing_design`と同じ考え方。`ols-spec.md`参照）。
-Pythonの結果が`fit()`の後に`within_input`から読むのは係数名・被説明変数名・観測数だけで、固定効果の復元（`fixed_effects()`）は元の`FeInput`と係数から行うので、`n×k`の設計行列は要らない。
+Pythonの結果が`fit()`の後に`within_input`から読むのは係数名・被説明変数名・観測数だけで、固定効果の復元（`fixed_effects`）は元の`FeInput`と係数から行うので、`n×k`の設計行列は要らない。
 手放した後は`within_input().x()`がpanicする。RE（ハウスマン・分散成分・R²）とFE-IVは推定後に`x()`を読むので、従来の`fit_with_absorption`・`fit_from_within`のまま。
 `cov_type=Classical`のときはさらに`Q`を組み立てない（`OrthonormalDesign::new_checked_owned_without_q`）。classicalのmeatは`σ²I`で`Q`の行を読まず、`Q'y`と残差はHouseholder列を`y`に適用して求める。
 HC1〜3・クラスター・DKは`Q`の行（スコア・レバレッジ）が要るので従来どおり`Q`を作る。classicalの共分散は`panel_cov_params`を通さず、同じ式（`panel_classical_cov_params`）を`x`なしで直接呼ぶ。
@@ -378,8 +376,8 @@ n=100万・k=5・classical・1-wayのハーネス（`performance/compare_fe.py`�
   選び方が一致する入力に限られる**（`fixest`自身の基準時点選択は時点列の時間順ではなく
   観測順で最初に現れた値であるため、行の並び順を変えると`fixest`側の基準時点も変わる。
   2-wayの正規化はどの`t_ref`を選んでも数学的に等価なため、本実装は`fixest`の観測順依存の
-  挙動は再現せず時間順の規約を優先する）。`fixed_effects()`は常に`{列名: {水準: 効果}}`の入れ子の`dict`（one-wayも1項目の入れ子。キーは
-  `effects`の列名で、`effects`の順）で、時点側の`dict`は時間順に並べる。入れ替えると
+  挙動は再現せず時間順の規約を優先する）。`fixed_effects`は常に`{列名: DataFrame[列名, effect]}`の`dict`（one-wayも1項目。キーは
+  `effects`の列名で、`effects`の順）で、時点側の表は時間順に並ぶ。入れ替えると
   キー順と基準期間が変わる（`panel-common.md`1.1節）。
   - **不均衡な2-wayと3次元以上**は上の閉形式が使えず、`fit`が保存した交互射影の次元ごとの効果から組み立て、
     連結成分ごとに2つ目以降の各次元の基準水準（成分内でコードが最小の水準）を0にして個体に足す

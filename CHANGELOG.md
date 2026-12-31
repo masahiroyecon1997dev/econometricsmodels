@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking**: results have one rule for what is a property and what is a method: an estimation result that `fit()` and its options determine on their own is a property. `first_stage()` (`IVResults`, `FEIVResults`) and `fixed_effects()` (`FEResults`, `FEIVResults`) are now the properties `first_stage` and `fixed_effects`; calling them raises `TypeError: 'dict' object is not callable`. They are built on first access and each access returns a new dictionary with the same objects. In `FEIV`, the first access to `fixed_effects` estimates the model again.
+- **Breaking**: `fixed_effects` is a `dict` with one `polars.DataFrame` per column of `effects`, instead of `dict[str, dict[str, float]]`. A table has the column of `effects`, with its name and original dtype, and `"effect"`, and one row per group in ascending order of the values (the levels of an integer column are no longer strings in lexicographic order). For one group, filter the table: `result.fixed_effects["id"].filter(pl.col("id") == 1)["effect"].item()`.
+- **Breaking**: `REResults.theta_entity` and `theta_time` are `polars.DataFrame` tables of the same shape, with the value column `"theta"`, instead of `dict[str, float]`.
+- **Breaking**: a column of `effects` named `"effect"` (`FE`, `FEIV`) or `"theta"` (`RE`) raises `ValidationError` with the new code `EFFECTS_NAME_COLLISION`.
+
 ## [0.11.0] - 2026-12-31
 
 ### Added

@@ -92,6 +92,7 @@ Quotation marks around single values (such as `'{column}'`) are part of the temp
 | `ROLE_COLUMN_OVERLAP` | `column` (str)<br>`argument` (str)<br>`other_argument` (str) | Column '{column}' is used both as {argument} and as {other_argument}. | Use a different column for each role, or remove the column from one of them. |
 | `INTERCEPT_NAME_COLLISION` | `argument` (str) | {argument} contains a column named "const", which collides with the intercept that is added automatically. | Rename the column, or set include_intercept=False if it already is your constant. |
 | `TOBIT_SIGMA_NAME_COLLISION` | - | x contains a column named "sigma", which collides with the error standard deviation that the result reports as "sigma". | Rename the column. |
+| `EFFECTS_NAME_COLLISION` | `argument` (str)<br>`column` (str) | {argument} contains a column named "{column}", which collides with the value column of the tables that the result reports for each level. | Rename the column. |
 | `AUGMENT_COLUMN_EXISTS` | `column` (str) | The data already has a column named '{column}', and augment() would overwrite it. | Rename or drop that column before calling augment(). |
 | `OPTION_UNKNOWN_VALUE` | `option` (str)<br>`value` (str)<br>`allowed` (list of str) | Unknown value "{value}" for {option}. | Use one of: {allowed}. |
 | `OPTION_UNUSED` | `option` (str)<br>`condition` (str) | {option} is only used when {condition}, so it would be silently ignored. | Set {condition}, or remove {option}. |

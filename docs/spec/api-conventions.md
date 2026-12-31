@@ -73,3 +73,40 @@
   形が同じなら、参照実装の`which=`（statsmodels）・`type=`（R）と同じ発想で1つのメソッドにまとめられる。
 - 事後診断を検定ごとの独立メソッドにする方針（CLAUDE.md 2章）も、結果の型が検定ごとに違うことが理由で、
   この基準と整合する。
+
+## 7. 結果のプロパティとメソッド
+
+**プロパティは「`fit()`とそのオプションだけで決まる推定結果」、それ以外はメソッドにする。** 次のどれかに当たるものはメソッド。
+
+| 条件 | 該当するメンバー |
+|---|---|
+| 呼ぶ側の指定が入る | `predict`・`augment`・`marginal_effects`・`white_test`・`breusch_pagan_test`・`breusch_godfrey_test`・`c_stat`・`effective_f` |
+| `fit()`が計算しない事後診断（引数がなくてもメソッド） | `cragg_donald`・`kleibergen_paap`・`pred_table`・`censoring_fit_check`等 |
+| 別の形への変換 | `params_table` |
+
+- `fit()`が計算しない事後診断は「推定結果」に含めない。
+- 「引数がなければプロパティ」は採らない。属性を読むだけで再推定が走り、例外も出うるため。
+- `first_stage`・`fixed_effects`・`theta_entity`・`theta_time`はプロパティ。初回の参照で作ってPython側の結果に保持し、
+  2回目以降は同じオブジェクトを返す。`dict`を返すものは外側の`dict`だけを毎回作り直す（要素の削除・差し替えが
+  次の参照に残らないように。中身の複製は水準数に比例するのでしない）。
+- `FEIV`の`fixed_effects`だけは初回の参照で再推定する。再推定は`fit()`と同じ入力（結果が保持する元データの浅いコピー）と
+  オプションで行うので、`fit()`が通った結果では失敗しない。推定量（設計行列）を結果に持たせないことを優先した。
+- 保持した値はpickle・`copy`に含めない（`__getstate__`・`__setstate__`がキャッシュのキーだけを除く）。
+  `_lib`の状態と二重になり、pickleが大きくなるため。利用者が足した属性は残す。
+- 公開クラスのどのメンバーがメソッドかは`tests/cross_method/test_result_members.py`が固定する。
+
+## 8. 水準ごとの表
+
+`FE`・`FEIV`の`fixed_effects`と`RE`の`theta_entity`・`theta_time`は、水準ごとに1行の`polars.DataFrame`にする
+（`fixed_effects`と、`effects`の列名をキーにした`dict`）。「キーがデータで決まる結果は`dict`、表は`list[dict]`」の例外
+（水準ごとに1行で大きくなりうる。文字列のキーだと元データへの結合に型変換が要り、整数の水準が辞書順になる）。
+
+- 1列目は`effects`の列と同じ名前で元のdtypeのまま、2列目は`effect`・`theta`（Float64）。行は水準のdtypeでの昇順。
+- 表はバインディングが、結果が保持する元データの列から水準を取り出して作る（`panel/common.rs`の`level_frame`）。
+  engineの結果とpickleの状態は文字列のキーのままで、値の対応はこの文字列表現でとる。行の取り出しと並べ替えは
+  Python側のpolarsで行う（型をRustとの受け渡しを経ずに保つため）。浮動小数の列の並びだけはRust側で
+  決める（polarsは`-0.0`と`0.0`を同順にし、時点の基準の`-0.0`が先頭に来ないことがある）。
+- `effects`の列名が値の列名（FE・FEIVは`effect`、REは`theta`）と同じ場合は`fit()`で拒否する
+  （`EFFECTS_NAME_COLLISION`）。属性の参照で例外を出さないため、表を作るときではなく`fit()`で弾く。
+- 返り値の型を切り替える引数は足さない（型が引数で変わり、同じ値の取り方も2通りになる）。
+

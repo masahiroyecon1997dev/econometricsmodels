@@ -176,7 +176,7 @@ def test_gmm_cluster_cov_type_reports_the_cluster(
     assert res.stat_df is None
 
 
-# ── first_stage() ─────────────────────────────────────────────────
+# ── first_stage ─────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("fit", [_iv, _fe_iv], ids=["iv", "fe_iv"])
@@ -184,6 +184,6 @@ def test_first_stage_results_follow_the_cluster_setting(
     frame: pl.DataFrame, fit: Callable[..., Any]
 ) -> None:
     res = fit(frame, cov_type="cluster", cluster="entity")
-    for stage in res.first_stage().values():
+    for stage in res.first_stage.values():
         assert stage.n_clusters == CLUSTER_COLUMNS["entity"]
         assert stage.cluster_used == "entity"

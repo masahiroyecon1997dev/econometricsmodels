@@ -14,6 +14,7 @@ import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close
 from _errors import raises_error
+from _helpers import levels_to_dict
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, RE, ErrorCode, REOptions
 
@@ -79,15 +80,17 @@ def test_theta_is_attached_to_the_right_entity_on_an_unsorted_unbalanced_panel()
     df = pl.DataFrame({"entity": labels, "y": y, "x": x})
     res = _fit(df, cov_type="classical")
 
-    assert list(res.theta_entity) == ["a", "b", "c"]
-    for entity, theta in res.theta_entity.items():
+    assert list(levels_to_dict(res.theta_entity)) == ["a", "b", "c"]
+    for entity, theta in levels_to_dict(res.theta_entity).items():
         want = 1.0 - np.sqrt(
             res.sigma2_eps / (counts[entity] * res.sigma2_u + res.sigma2_eps)
         )
         assert_close(
             theta, want, f"theta_entity/{entity}", rtol=RTOL_IDENTITY, atol=0.0
         )
-    assert len(set(res.theta_entity.values())) == 3  # T_iが違えばθ_iも違う
+    assert (
+        len(set(levels_to_dict(res.theta_entity).values())) == 3
+    )  # T_iが違えばθ_iも違う
 
 
 @pytest.mark.parametrize(
@@ -98,8 +101,9 @@ def test_theta_is_attached_to_the_right_entity_on_an_unsorted_unbalanced_panel()
     ],
     ids=["integer", "string"],
 )
-def test_theta_keys_are_the_entity_ids_as_strings_in_lexicographic_order(ids):
-    """IDは文字列表現をキーにし、辞書順に並べる（整数IDでも`"10"`が`"2"`より前）。"""
+def test_theta_table_lists_the_entity_ids_in_the_order_of_their_dtype(ids):
+    """`theta_entity`の水準は元の型のIDで、値の順に並ぶ（整数は`2`が`10`より前、
+    文字列は辞書順で`"unit10"`が`"unit2"`より前）。"""
     rng = np.random.default_rng(1)
     rows = [(i, t) for i in ids for t in range(4)]
     n = len(rows)
@@ -113,9 +117,16 @@ def test_theta_keys_are_the_entity_ids_as_strings_in_lexicographic_order(ids):
     )
     res = _fit(df, cov_type="classical")
 
-    assert list(res.theta_entity) == sorted(str(i) for i in ids)
-    assert len(res.theta_entity) == res.n_groups["entity"] == len(ids)
-    assert all(isinstance(v, float) for v in res.theta_entity.values())
+    assert res.theta_entity["entity"].dtype == df["entity"].dtype
+    assert res.theta_entity["entity"].to_list() == sorted(ids)
+    assert (
+        len(levels_to_dict(res.theta_entity))
+        == res.n_groups["entity"]
+        == len(ids)
+    )
+    assert all(
+        isinstance(v, float) for v in levels_to_dict(res.theta_entity).values()
+    )
 
 
 @pytest.mark.parametrize(
@@ -136,10 +147,10 @@ def test_variance_components_do_not_depend_on_inference_options(options):
         "sigma2_eps",
         "sigma2_u",
         "sigma2_lambda",
-        "theta_entity",
-        "theta_time",
     ):
         assert getattr(res, name) == getattr(base, name), name
+    for name in ("theta_entity", "theta_time"):
+        assert getattr(res, name).equals(getattr(base, name)), name
 
 
 def test_two_way_with_only_the_time_variance_keeps_only_the_time_weight():
@@ -149,8 +160,8 @@ def test_two_way_with_only_the_time_variance_keeps_only_the_time_weight():
     res = _fit(df, two_way=True, cov_type="classical")
     assert res.sigma2_u == 0.0
     assert res.sigma2_lambda > 0.0
-    assert set(res.theta_entity.values()) == {0.0}
-    (th,) = set(res.theta_time.values())
+    assert set(levels_to_dict(res.theta_entity).values()) == {0.0}
+    (th,) = set(levels_to_dict(res.theta_time).values())
     assert th > 0.0
 
     y = (
@@ -173,8 +184,8 @@ def test_two_way_with_only_the_entity_variance_keeps_only_the_entity_weight():
     res = _fit(df, two_way=True, cov_type="classical")
     assert res.sigma2_lambda == 0.0
     assert res.sigma2_u > 0.0
-    assert set(res.theta_time.values()) == {0.0}
-    (th,) = set(res.theta_entity.values())
+    assert set(levels_to_dict(res.theta_time).values()) == {0.0}
+    (th,) = set(levels_to_dict(res.theta_entity).values())
     assert th > 0.0
     # 変換は個体平均だけを引く（個体効果だけのRE）。係数は変換後の回帰と一致する。
     y = (
@@ -199,7 +210,7 @@ def test_one_way_negative_estimate_is_raised_to_zero():
     df = _panel(0, entity_sd=0.0, time_sd=0.0)
     res = _fit(df, cov_type="classical")
     assert res.sigma2_u == 0.0
-    assert set(res.theta_entity.values()) == {0.0}
+    assert set(levels_to_dict(res.theta_entity).values()) == {0.0}
     x = df["x"].to_numpy()
     ols = np.linalg.lstsq(
         np.column_stack([np.ones(len(x)), x]), df["y"].to_numpy(), rcond=None
@@ -216,10 +227,10 @@ def test_one_way_with_only_dk_time_has_no_time_weights():
 def test_two_way_weights_are_given_per_group():
     """バランスパネルの2-wayは、`theta_entity`・`theta_time`の全ての水準が同じ値。"""
     res = _fit(_panel(5, entity_sd=1.0), two_way=True, cov_type="classical")
-    assert len(res.theta_entity) == res.n_groups["entity"]
-    assert len(res.theta_time) == res.n_groups["time"]
-    assert len(set(res.theta_entity.values())) == 1
-    assert len(set(res.theta_time.values())) == 1
+    assert len(levels_to_dict(res.theta_entity)) == res.n_groups["entity"]
+    assert len(levels_to_dict(res.theta_time)) == res.n_groups["time"]
+    assert len(set(levels_to_dict(res.theta_entity).values())) == 1
+    assert len(set(levels_to_dict(res.theta_time).values())) == 1
     assert all(
         isinstance(v, float)
         for v in (res.sigma2_eps, res.sigma2_u, res.sigma2_lambda)
@@ -255,7 +266,7 @@ def test_tiny_error_variance_gives_theta_close_to_one_or_a_perfect_fit():
         _panel(1, entity_sd=1.0, time_sd=0.0, noise_sd=1e-6),
         cov_type="classical",
     )
-    assert 0.9999 < min(ok.theta_entity.values()) < 1.0
+    assert 0.9999 < min(levels_to_dict(ok.theta_entity).values()) < 1.0
     with raises_error(
         ErrorCode.PERFECT_FIT,
         stage="VARIANCE_COMPONENT_WITHIN_REGRESSION",
@@ -276,7 +287,7 @@ def test_noise_just_above_the_perfect_fit_threshold_estimates_the_within_slope()
         df = _panel(seed, entity_sd=1.0, time_sd=0.0, noise_sd=3e-8)
         res = _fit(df, cov_type="classical")
         fe = FE(df, y="y", x=["x"], effects=["entity"]).fit()
-        assert min(res.theta_entity.values()) > 1 - 1e-6
+        assert min(levels_to_dict(res.theta_entity).values()) > 1 - 1e-6
         assert_close(
             res.params["x"],
             fe.params["x"],

@@ -73,6 +73,7 @@ MIGRATED_CODES: frozenset[str] = frozenset(
         ErrorCode.ROLE_COLUMN_OVERLAP,
         ErrorCode.INTERCEPT_NAME_COLLISION,
         ErrorCode.TOBIT_SIGMA_NAME_COLLISION,
+        ErrorCode.EFFECTS_NAME_COLLISION,
         ErrorCode.AUGMENT_COLUMN_EXISTS,
         ErrorCode.OPTION_UNKNOWN_VALUE,
         ErrorCode.OPTION_UNUSED,

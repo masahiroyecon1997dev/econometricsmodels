@@ -34,7 +34,7 @@
 //!
 //! 第一段階の各`OlsEstimator`はそれ自体が正しい（ナイーブな）OLS回帰であり、
 //! （弱操作変数診断等で必要になる）SE・F統計量も含めてそのまま公開してよい
-//! （`compute_first_stage`が返し、`engine_pybind`の`first_stage()`が使う）。`TwoSlsEstimator`
+//! （`compute_first_stage`が返し、`engine_pybind`の`first_stage`が使う）。`TwoSlsEstimator`
 //! 自体は第一段階の推定量を保持しない（`fit`が必要な当てはめ値・残差の列だけを取り出して
 //! 手放す。設計行列を内生変数の数だけ`fit`の終わりまで持つとピークメモリが増えるため）。
 //!

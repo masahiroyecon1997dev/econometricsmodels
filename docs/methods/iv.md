@@ -19,7 +19,7 @@ With `weight` (every estimator except `"gmm"`), the weights \(w_i > 0\) are **an
 - Multiplying all weights by a constant changes no result: the weights are not normalized.
 - `residuals` are on the original scale, \(y_i - x_i'\hat\beta\), not the weighted residuals \(\tilde\varepsilon_i\).
 - \(R^2\) and the adjusted \(R^2\) use the weighted total sum of squares \(\sum_i w_i (y_i - \bar y_w)^2\), where \(\bar y_w\) is the weighted mean, centered when there is a constant.
-- `first_stage()` returns a [`WLSResults`](../api/wls.md) per endogenous variable (the first stage is the WLS regression with the same weight).
+- `first_stage` holds a [`WLSResults`](../api/wls.md) per endogenous variable (the first stage is the WLS regression with the same weight).
 - `c_stat()` is not available for a weighted fit, and `estimator="gmm"` does not accept `weight`.
 - In Fuller's modification (`fuller_alpha`), \(n\) is the number of observations, not the sum of the weights.
 
@@ -391,7 +391,7 @@ The tested moment conditions must leave the model identified: at least as many e
 
 References: Eichenbaum, Hansen and Singleton (1988), "A time-series analysis of representative agent models of consumption and leisure choice under uncertainty", Quarterly Journal of Economics 103; Hayashi (2000), *Econometrics*, Princeton University Press, Section 3.6 (pp. 217-221) and the subset test from p. 232; Baum, Schaffer and Stillman (2003), "Instrumental variables and GMM: estimation and testing", Stata Journal 3.
 
-## First stage: `first_stage()`
+## First stage: `first_stage`
 
 Returns, per endogenous variable, the plain OLS regression of `x_endog[i]` on `x_exog` and `instruments` as an `OLSResults` (a `WLSResults` with the same weight when `weight` is given; see [Weights](#weights-weight)). Its standard errors and overall F test follow the `cov_type` of the fit, for every estimator, whereas `weak_instrument_f_statistics` is always classical. Its `f_statistic` tests all slope coefficients including those of `x_exog`, so it is not the partial F statistic above. With `cov_type="cluster"` and as many clusters as, or fewer than, the slope coefficients of a first stage (but more than the structural equation's), that regression's overall F statistic is `None`. Each result shares the copy of the data kept at `fit()`, so `augment()` and the post-estimation tests of [OLS](ols.md#post-estimation-diagnostics) (of [WLS](wls.md#post-estimation-diagnostics) when `weight` is given) apply to it.
 

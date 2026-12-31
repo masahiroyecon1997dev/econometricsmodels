@@ -63,7 +63,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
   - 各ロール内部（`x_exog`/`x_endog`/`instruments`それぞれ）の重複列名も`ValidationError`。
   - `include_intercept=True`のとき、`x_exog`だけでなく`x_endog`/`instruments`のいずれかに
     `"const"`列が含まれていても`ValidationError`。`x_exog`側でのみ自動追加
-    される切片列と、構造方程式本体・`first_stage()`双方の`param_names`が衝突し、
+    される切片列と、構造方程式本体・`first_stage`双方の`param_names`が衝突し、
     `dict(zip(param_names, params))`構築時に真の切片係数が後勝ちでサイレントに
     上書きされるため、衝突源が`x_endog`/`instruments`側でも同じ実害が生じる。
 
@@ -129,12 +129,12 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
   経験則`floor(4*(n/100)^(2/9))`）とカーネル名。`cov_type="hac"`、または`estimator="gmm"`かつ
   `gmm_type`が`two_step`/`iterated`/`cue`で`gmm_weight_type="hac"`のとき`Some`、それ以外は`None`
   （`hac_bandwidth`・`hac_kernel`は`cov_type`と`gmm_weight_type`で共用のため、両方がHacでも値は同じ。
-  engine層では両者が異なる場合`cov_type`側を優先する）。`first_stage()`の各`OLSResult`も同じ`cov_type`で
+  engine層では両者が異なる場合`cov_type`側を優先する）。`first_stage`の各`OLSResult`も同じ`cov_type`で
   推定されるため、HACなら同じ値を持つ。
 - **`n_clusters`・`cluster_used`**: 実際に使われたクラスター数`G`と`cluster`列名。`cov_type="cluster"`、または
   `estimator="gmm"`かつ`gmm_type`が`two_step`/`iterated`で`gmm_weight_type="cluster"`のとき値を持ち、
   それ以外は`None`（`cluster`は`cov_type`と`gmm_weight_type`で共用のため、両方がクラスターでも`G`は同じ。
-  engine層では`cov_type`側のグループを優先する）。2SLSの`stat_df`は`G-1`。`first_stage()`の各`OLSResult`も
+  engine層では`cov_type`側のグループを優先する）。2SLSの`stat_df`は`G-1`。`first_stage`の各`OLSResult`も
   同じ`cov_type`・`cluster`で推定されるため、クラスターなら同じ値を持つ。
 - **`estimator`**: `IVOptions.estimator`を正規化した小文字文字列（`"2sls"`/`"gmm"`/`"liml"`/`"kclass"`）。
   常に反映される。
@@ -168,9 +168,8 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
   （分子は除外操作変数の数、分母は第一段階回帰の残差自由度。内生変数ごとの辞書だが自由度は
   共通のためスカラー）。統計量が`None`/NaNのときは自由度も`None`。
 - **`cov_params`（k×kの分散共分散行列）は`cov_type`に応じた値をPython側に公開する**（OLSと同じ方針、`ols-spec.md`「結果構造体」参照）。`TwoSlsEstimator`/`GmmEstimator`が`fit()`で計算した行列を保持し、`std_errors`はその対角成分の平方根。
-- **第一段階回帰結果は`first_stage()`という別メソッド**に切り出す（`fit()`の戻り値本体には
-  含めない。非線形モデルの`marginal_effects()`分離方針を踏襲）。`first_stage() -> dict[str,
-  OLSResults]`。キーは`x_endog`の変数名、値は既存の`OLSResults`型（新規のIV専用型は
+- **第一段階回帰結果は`first_stage`というプロパティ**（`dict[str, OLSResults]`。初回の参照で作る。
+  `api-conventions.md`7章）。キーは`x_endog`の変数名、値は既存の`OLSResults`型（新規のIV専用型は
   作らない）。第一段階回帰は`x_endog[i] ~ x_exog + instruments`、`estimator`によらず同じ
   （`engine::iv::common::compute_first_stage`を共有）。
 - 弱操作変数診断・過剰識別検定・Wu-Hausman検定はいずれも`fit()`の結果本体に含める
@@ -222,7 +221,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
   第二段階は行列版の点推定で、共分散の検証は走らない（第一段階の`OlsEstimator::fit`は第一段階の
   `q`で検証し、`FirstStageFailed`にラップされるため区別される）。**構造方程式では
   `G > q`でも、第一段階の傾き係数の数`q_first = k_exog傾き + k_instruments (>= q)`が`G`以下の
-  ときは、第一段階の全体F検定（`first_stage()`の`f_statistic`/`f_p_value`/`f_df_num`/
+  ときは、第一段階の全体F検定（`first_stage`の`f_statistic`/`f_p_value`/`f_df_num`/
   `f_df_denom`）だけを`None`にして`fit()`は成功する**（第一段階のロバストWald/F検定が構造的に
   特異になるが、診断でしかなく、係数・標準誤差・弱操作変数診断は有効なため。構造方程式の結果は
   全体Wald検定を必須の出力に持つので、`G <= q`は上のとおり拒否したまま）。第一段階の推定は
@@ -365,7 +364,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
 ### 3.4 弱操作変数診断（`weak_instrument_f_statistics`）
 
 - **x_exogを直交化した後の操作変数係数のみを検定する「部分F統計量」として専用計算する**
-  （`linearmodels.iv.results.FirstStageResults.diagnostics`と同じ方式）。`first_stage()`が
+  （`linearmodels.iv.results.FirstStageResults.diagnostics`と同じ方式）。`first_stage`が
   返す`OLSResults.f_statistic`（x_exog込みの全回帰係数に対する検定）とは別物。
 - 内生変数ごとに計算し`dict[str, float]`で`fit()`の主結果に含める。
 - **常に等分散前提、`cov_type`には依存しない**。理由: (1) Stock-Yogoの臨界値
@@ -649,7 +648,7 @@ Cragg-Donaldを、不均一分散・クラスター・自己相関に頑健に�
   主構造式の`df_resid`を流用しても統計量は機械精度で一致し、p値だけが最大0.2%程度（`small_n`、自由度37と36）ずれる。
   統計量とp値は別々に照合する。
 
-### 3.7 `first_stage()`
+### 3.7 `first_stage`
 
 - 各内生変数`x_endog[i]`について`x_endog[i] ~ x_exog + instruments`を通常のOLSで推定
   （`OlsEstimator → OLSResult`変換は`linear::ols::ols_estimator_to_result`を再利用）。
@@ -773,12 +772,12 @@ error.rs`）:
   （収束・反復、GMMの設定、Waldの分布、過剰識別検定、Wu-Hausman）は`EstimatorSpecific`（`Default`なしで全フィールド必須）
   から詰める。`IVResult`にフィールドを足すときはどちらに足すかを選び、両分岐の書き漏れはコンパイラが検出する。正規形の
   文字列（`cov_type`・`estimator`・`gmm_type`・`gmm_weight_type`）は`name()`から作り、小文字化し直さない。
-- **`first_stage()`**: 第一段階の`OlsEstimator`は`compute_first_stage_with`で`ols_estimator_to_result`により`OLSResult`へ変えて
-  すぐ手放し、`first_stage()`は複製して返す（推定量そのものは保持しない）。各結果には`fit`が
+- **`first_stage`**: 第一段階の`OlsEstimator`は`compute_first_stage_with`で`ols_estimator_to_result`により`OLSResult`へ変えて
+  すぐ手放し、`first_stage`は複製して返す（推定量そのものは保持しない）。各結果には`fit`が
   `retain_source`で、`IVResult`と同じ元のDataFrameへの参照を付ける（`augment()`と事後診断のため。コピーしない）。2SLSの第一段階の二重計算（3.7節）を
   なくすなら`TwoSlsEstimator`に第一段階の結果を外から渡す`fit`の変種を足す案があるが、着手前に確認する。GMMの
   Wu-Hausmanには、この第一段階の`OLSResult`の残差を借用で渡す（3.6節）。
-- **内生変数名をキーにする`dict`は`x_endog`の順**: `first_stage()`は`x_endog`の順の`Vec`から、
+- **内生変数名をキーにする`dict`は`x_endog`の順**: `first_stage`は`x_endog`の順の`Vec`から、
   `weak_instrument_f_statistics`は保持する`HashMap`を`x_endog`の順に読んで（`dict_in_x_endog_order`）
   組み立てる。`HashMap`をそのまま返すと順序が実行ごとに変わる。バインディングが順序を決めるので、
   Python側のラッパーは並べ替えない。FEIVも同じ関数を使う。
@@ -799,7 +798,7 @@ error.rs`）:
   完全フィットの判定・定数`y`の判定（`original_y`）も重み付き`SST`・元の尺度で行う。
 - **正規化しない**: 係数・標準誤差・Wald・Sargan・Hansen J・第一段階の統計量・CD・KPは重みの定数倍で不変（検査は相対閾値）。
   `ssr`などの絶対尺度に依る内部量と、WLSと同じ`log_likelihood`のヤコビアン補正だけが尺度に依るが、IVの公開値には出ない。
-- **`first_stage()`は重みありなら`WLSResults`**: 第一段階は同じ重みのWLS回帰。`weighted_fit_from_scaled`（`linear/wls/statistics.rs`）が
+- **`first_stage`は重みありなら`WLSResults`**: 第一段階は同じ重みのWLS回帰。`weighted_fit_from_scaled`（`linear/wls/statistics.rs`）が
   元の尺度の当てはめ値・残差と、重み付きの`R²`・対数尤度・AIC・BICをスケール後の推定量から得て、`engine_pybind`が`WLSResult`にする
   （`FirstStageResult`が`OLSResult`か`WLSResult`を持つ。`WLSResult.source_data`は`OLSResult`と同じく`Option`で、第一段階の結果は構築時だけ`None`。`fit`が`retain_source`で`IVResult`と同じDataFrameへの参照を付ける）。
   型ヒントは`dict[str, OLSResults | WLSResults]`で、共通基底クラスは作らない（結果の型をまたぐ共通性は別に決める）。

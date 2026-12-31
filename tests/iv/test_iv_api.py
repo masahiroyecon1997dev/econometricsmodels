@@ -112,11 +112,11 @@ def test_cluster_g2_boundary_succeeds_when_x_exog_is_empty():
 
 
 def test_first_stage_structure(iv_dataset):
-    """`first_stage()`は`x_endog`の変数名をキーにした`OLSResults`の辞書を返す。"""
+    """`first_stage`は`x_endog`の変数名をキーにした`OLSResults`の辞書を返す。"""
     from econometricsmodels import OLSResults
 
     res = our_fit(iv_dataset)
-    first_stage = res.first_stage()
+    first_stage = res.first_stage
 
     assert set(first_stage.keys()) == {"endog1"}
     assert isinstance(first_stage["endog1"], OLSResults)
@@ -144,7 +144,7 @@ def test_weak_instrument_f_statistics_keyed_by_endog_name(iv_dataset):
 def test_per_endogenous_results_follow_the_order_of_x_endog(
     estimator, x_endog
 ):
-    """`weak_instrument_f_statistics`と`first_stage()`は`x_endog`の順に並ぶ
+    """`weak_instrument_f_statistics`と`first_stage`は`x_endog`の順に並ぶ
     （名前順ではなく指定順。何度呼んでも、pickleから復元しても同じ）。"""
     res = our_fit(
         pl.read_csv(DATA_DIR / "iv_baseline_three_endog.csv"),
@@ -156,7 +156,7 @@ def test_per_endogenous_results_follow_the_order_of_x_endog(
         # 順序が実行ごとに変わる実装が偶然通らないよう、繰り返し確かめる。
         for _ in range(10):
             assert list(result.weak_instrument_f_statistics) == x_endog
-            assert list(result.first_stage()) == x_endog
+            assert list(result.first_stage) == x_endog
 
 
 def test_overid_statistic_present_when_over_identified(iv_dataset):
@@ -765,7 +765,7 @@ def test_include_intercept_false_allows_const_in_instruments():
         instruments=["const"],
         options=options,
     )
-    assert res.first_stage()["endog1"].param_names == ["x1", "const"]
+    assert res.first_stage["endog1"].param_names == ["x1", "const"]
 
 
 def test_hac_auto_lags_runs_and_returns_finite_std_errors(iv_dataset):
@@ -1045,7 +1045,7 @@ def test_hac_bandwidth_used_matches_python_auto_lag_formula(n, estimator):
     options = IVOptions(estimator=estimator, cov_type="hac", hac_time=ROW_TIME)
     res = our_fit(hac_lag_frame(n), options=options)
     assert res.hac_bandwidth_used == hac_auto_lag(n)
-    for first_stage in res.first_stage().values():
+    for first_stage in res.first_stage.values():
         assert first_stage.hac_bandwidth_used == hac_auto_lag(n)
 
 

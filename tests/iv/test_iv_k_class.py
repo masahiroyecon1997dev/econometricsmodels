@@ -294,8 +294,8 @@ def test_diagnostics_that_do_not_depend_on_the_estimator(diagnostic_pair):
         res.weak_instrument_f_statistics
         == two_sls.weak_instrument_f_statistics
     )
-    assert res.first_stage()["endog1"].params == (
-        two_sls.first_stage()["endog1"].params
+    assert res.first_stage["endog1"].params == (
+        two_sls.first_stage["endog1"].params
     )
     assert res.kleibergen_paap() == two_sls.kleibergen_paap()
     assert res.c_stat(variables=["endog1"]) == two_sls.c_stat(

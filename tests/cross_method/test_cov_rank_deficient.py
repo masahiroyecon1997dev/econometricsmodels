@@ -480,7 +480,7 @@ def test_feiv_gmm_flags_only_the_first_stage(gmm_type, frame):
     result = _fe_iv(frame, 3, estimator="gmm", gmm_type=gmm_type)
 
     assert result.cov_params_rank_deficient is False
-    _assert_deficient(result.first_stage()["endog"], 2, 3)
+    _assert_deficient(result.first_stage["endog"], 2, 3)
 
 
 def test_tobit_without_intercept_counts_sigma(frame):
@@ -521,14 +521,14 @@ def test_iv_first_stage_has_its_own_flag(frame):
     """第1段階は`p=5`で、本体が通る`G=3`でも上限が下回る。"""
     result = _iv(frame, 3)
 
-    _assert_deficient(result.first_stage()["endog"], 2, 3)
-    _assert_full_rank(_iv(frame, 6).first_stage()["endog"])
+    _assert_deficient(result.first_stage["endog"], 2, 3)
+    _assert_full_rank(_iv(frame, 6).first_stage["endog"])
 
 
 def test_weighted_iv_first_stage_has_its_own_flag(frame):
     result = _iv(frame, 3, weight="w")
 
-    _assert_deficient(result.first_stage()["endog"], 2, 3)
+    _assert_deficient(result.first_stage["endog"], 2, 3)
 
 
 def test_feiv_first_stage_has_its_own_flag(frame):
@@ -536,8 +536,8 @@ def test_feiv_first_stage_has_its_own_flag(frame):
     result = _fe_iv(frame, 3)
 
     assert result.cov_params_rank_deficient is False
-    _assert_deficient(result.first_stage()["endog"], 2, 3)
-    _assert_full_rank(_fe_iv(frame, 5).first_stage()["endog"])
+    _assert_deficient(result.first_stage["endog"], 2, 3)
+    _assert_full_rank(_fe_iv(frame, 5).first_stage["endog"])
 
 
 def test_feiv_first_stage_dk_flag_counts_the_periods(frame):
@@ -546,7 +546,7 @@ def test_feiv_first_stage_dk_flag_counts_the_periods(frame):
         frame, "y", **IV_ROLES, effects=["entity"], options=opts
     ).fit()
 
-    _assert_deficient(result.first_stage()["endog"], 2, 3, "periods")
+    _assert_deficient(result.first_stage["endog"], 2, 3, "periods")
 
 
 # ── n_clusters・pickle ────────────────────────────────────────────────
@@ -578,9 +578,9 @@ def test_flag_and_note_survive_pickle(name, frame):
 )
 def test_first_stage_flag_survives_pickle(fit, options, frame):
     result = fit(frame, 3, **options)
-    stage = result.first_stage()["endog"]
+    stage = result.first_stage["endog"]
 
-    restored = pickle.loads(pickle.dumps(result)).first_stage()["endog"]
+    restored = pickle.loads(pickle.dumps(result)).first_stage["endog"]
 
     assert restored.cov_params_rank_deficient is True
     assert repr(restored) == repr(stage)

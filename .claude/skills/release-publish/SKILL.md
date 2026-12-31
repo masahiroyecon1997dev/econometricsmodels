@@ -27,9 +27,9 @@ disable-model-invocation: true
 
 ### 2. dev → main のPR
 
-4. `dev`→`main`のPRを作成する（過去のリリース同様「release: vX.Y.Zに向けてdevをmainに反映」のようなタイトルにする）。
+4. `dev`→`main`のPRを作成する（過去のリリース同様「release: vX.Y.Zに向けてdevをmainに反映」のようなタイトルにする）。本文には、このリリースで閉じるIssueを`Closes #N`で1件ずつ列挙する（CLAUDE.md 5章「Issueのクローズ」）。対象は`gh issue list --state open --label merged-in-dev`で拾い、CHANGELOGとコミットログに照らして漏れと余分が無いか確認する。緊急対応のパッチリリース（`fix/*`を`main`へ直接PRする場合）では、この一覧を使わず、そのPRで直すIssueだけを書く（`dev`にしか無い変更のIssueを閉じないため）。
 5. CIを監視する。`main`向けPRは`dev`向けPRにない追加ジョブ（例: CodeQLの`Analyze`）が走る場合がある点に注意する。`Benchmark (performance)`の前リリースとの比較は、退行してもジョブが成功する。完了後に`gh run view <run-id>`のアノテーションを確認し、退行か比較の失敗の警告があれば`perf-regression-triage`スキルで仕分けてから次に進む。
-6. **ユーザーにマージを依頼し、待つ**。
+6. **ユーザーにマージを依頼し、待つ**。マージ後、列挙したIssueが閉じたことを確認し、開いたままのものは報告する。
 
 ### 3. 公開前のビルド確認
 

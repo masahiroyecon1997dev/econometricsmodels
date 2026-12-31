@@ -28,6 +28,7 @@ from _constants import MARGEFF_AT
 from _cross_method_helpers import fit_fe, fit_re
 from _dtype_helpers import make_frame
 from _errors import raises_error
+from _helpers import effects_by_label
 from _nonlinear_helpers import heckman_dataset
 from econometricsmodels import (
     FE,
@@ -361,7 +362,12 @@ def _same(a: object, b: object) -> bool:
     if isinstance(a, float) and isinstance(b, float):
         return a == b or (math.isnan(a) and math.isnan(b))
     if isinstance(a, pl.DataFrame):
-        return isinstance(b, pl.DataFrame) and a.equals(b)
+        # `equals`はdtypeを見ないので、スキーマも比べる。
+        return (
+            isinstance(b, pl.DataFrame)
+            and a.schema == b.schema
+            and a.equals(b)
+        )
     if isinstance(a, pl.Series):
         return (
             isinstance(b, pl.Series)
@@ -873,13 +879,15 @@ def test_restored_ordered_result_keeps_every_method(
 
 
 def test_fixed_effects_are_the_same_across_threads() -> None:
-    """初回の`fixed_effects()`を複数スレッドから同時に呼んでも、同じ値になる。"""
+    """初回の`fixed_effects`を複数スレッドから同時に呼んでも、同じ値になる。"""
     result = fit_fe(_frame(), two_way=True, time_column="t")
-    expected = fit_fe(_frame(), two_way=True, time_column="t").fixed_effects()
+    expected = effects_by_label(
+        fit_fe(_frame(), two_way=True, time_column="t")
+    )
     outputs: list[object] = []
 
     def call() -> None:
-        outputs.append(result.fixed_effects())
+        outputs.append(effects_by_label(result))
 
     threads = [threading.Thread(target=call) for _ in range(8)]
     for thread in threads:
@@ -900,17 +908,17 @@ def test_restored_fe_result_keeps_the_fixed_effects(
     """固定効果は遅延計算。計算前に`pickle`しても、計算後に`pickle`しても同じ値が出る。"""
     options = {"two_way": two_way, "time_column": "t"}
     result = fit_fe(_frame(), **options)
-    expected = fit_fe(_frame(), **options).fixed_effects()
+    expected = effects_by_label(fit_fe(_frame(), **options))
     if compute_before:
-        result.fixed_effects()
+        effects_by_label(result)
     clone = pickle.loads(pickle.dumps(result))
-    assert clone.fixed_effects() == expected
+    assert effects_by_label(clone) == expected
     # 時点の並び（時間順）も保たれる。
     if two_way:
-        assert list(clone.fixed_effects()["t"]) == list(expected["t"])
+        assert list(effects_by_label(clone)["t"]) == list(expected["t"])
     # 復元した結果をもう一度pickleしても変わらない。
     again = pickle.loads(pickle.dumps(clone))
-    assert again.fixed_effects() == expected
+    assert effects_by_label(again) == expected
 
 
 @pytest.mark.parametrize(
@@ -929,14 +937,14 @@ def test_restored_multi_way_fe_result_keeps_the_fixed_effects(
             effects=["entity", "t", "cluster"],
         ).fit()
 
-    result, expected = fit(), fit().fixed_effects()
+    result, expected = fit(), effects_by_label(fit())
     if compute_before:
-        result.fixed_effects()
+        effects_by_label(result)
     clone = pickle.loads(pickle.dumps(result))
     assert list(expected) == ["entity", "t", "cluster"]
-    assert clone.fixed_effects() == expected
+    assert effects_by_label(clone) == expected
     assert clone.n_groups == result.n_groups
-    assert pickle.loads(pickle.dumps(clone)).fixed_effects() == expected
+    assert effects_by_label(pickle.loads(pickle.dumps(clone))) == expected
 
 
 @pytest.mark.parametrize(
@@ -949,14 +957,14 @@ def test_restored_iv_result_keeps_first_stage_and_diagnostics(
 ) -> None:
     result = _fit_iv(**options)
     clone = pickle.loads(pickle.dumps(result))
-    first, restored = result.first_stage(), clone.first_stage()
+    first, restored = result.first_stage, clone.first_stage
     assert first.keys() == restored.keys() == {"x1"}
     properties = _result_properties(first["x1"])
     assert properties
     for prop, value in properties.items():
         assert _same(value, getattr(restored["x1"], prop)), prop
     # 第一段階は通常のOLS回帰なので、独立に推定したOLSと一致する（往復の比較だけでは検出できない、
-    # `first_stage()`が返す値そのものの誤りを検出する）。
+    # `first_stage`が返す値そのものの誤りを検出する）。
     independent = OLS(
         _frame(),
         y="x1",
@@ -1009,18 +1017,18 @@ def _fit_iv_two_endogenous(variant: str, frame: pl.DataFrame | None = None):
 def test_iv_first_stage_results_keep_their_data_through_a_round_trip(
     variant: str, alone: bool
 ) -> None:
-    """`IVResults.first_stage()`の結果も元のデータを持つので、往復した後も`augment()`と
+    """`IVResults.first_stage`の結果も元のデータを持つので、往復した後も`augment()`と
     事後診断が使える。`IVResults`ごと往復しても、第一段階の結果だけを往復しても同じ
     （重みありの第一段階は`WLSResults`で、重みの列名を持つので同じ診断が使える）。"""
     fitted = _fit_iv_two_endogenous(variant)
-    original = fitted.first_stage()
+    original = fitted.first_stage
     if alone:
         restored = {
             name: pickle.loads(pickle.dumps(first))
             for name, first in original.items()
         }
     else:
-        restored = pickle.loads(pickle.dumps(fitted)).first_stage()
+        restored = pickle.loads(pickle.dumps(fitted)).first_stage
     for name, first in original.items():
         clone = restored[name]
         assert _same(first.params, clone.params)
@@ -1046,7 +1054,7 @@ def test_iv_pickle_holds_the_training_data_once(variant: str) -> None:
         .otherwise(pl.lit(""))
     )
     fitted = _fit_iv_two_endogenous(variant, frame)
-    assert len(fitted.first_stage()) == 2
+    assert len(fitted.first_stage) == 2
     assert pickle.dumps(fitted).count(marker.encode()) == 1
     assert pickle.dumps(frame).count(marker.encode()) == 1
 
@@ -1061,7 +1069,7 @@ def test_wls_results_keep_the_weight_column_name() -> None:
         == "w"
     )
     fitted = _fit_iv_two_endogenous("2sls_weighted")
-    for first in fitted.first_stage().values():
+    for first in fitted.first_stage.values():
         assert _reduce_args(first._raw)[2]["weight_name"] == "w"
         clone = pickle.loads(pickle.dumps(first))
         assert _reduce_args(clone._raw)[2]["weight_name"] == "w"
@@ -1075,7 +1083,7 @@ def test_iv_first_stage_shares_the_training_data_with_the_iv_result(
     `copy.copy`はそれを共有し、`copy.deepcopy`は複製する。"""
     fitted = _fit_iv_two_endogenous(variant)
     source = _reduce_args(fitted._raw)[2]["source_data"]
-    for first in fitted.first_stage().values():
+    for first in fitted.first_stage.values():
         assert _reduce_args(first._raw)[2]["source_data"] is source
         assert _reduce_args(copy.copy(first)._raw)[2]["source_data"] is source
         assert (
@@ -1246,9 +1254,9 @@ def test_fe_iv_results_wrapper_round_trips_with_the_endogenous_order() -> None:
     for clone in (pickle.loads(pickle.dumps(result)), copy.deepcopy(result)):
         assert clone.params == result.params
         assert list(clone.weak_instrument_f_statistics) == ["x1", "z2"]
-        assert list(clone.first_stage()) == ["x1", "z2"]
+        assert list(clone.first_stage) == ["x1", "z2"]
         assert clone.cragg_donald() == result.cragg_donald()
-        assert clone.fixed_effects() == result.fixed_effects()
+        assert effects_by_label(clone) == effects_by_label(result)
 
 
 def test_fe_iv_gmm_results_wrapper_round_trips_and_computes_c_stat() -> None:
@@ -1714,7 +1722,7 @@ def test_restore_rejects_a_source_data_that_is_not_a_dataframe(
         for value in (42, "df", [1, 2], None):
             broken = {**state, "source_data": value}
             if value is None:
-                # `IVResults.first_stage()`由来の結果（重みなしは`OLSResult`、重みありは`WLSResult`）は
+                # `IVResults.first_stage`由来の結果（重みなしは`OLSResult`、重みありは`WLSResult`）は
                 # 元のデータを持たない（`None`が正しい状態）。
                 _lib._restore_pickled(kind, version, broken)
                 continue

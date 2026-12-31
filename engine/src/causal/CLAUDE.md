@@ -4,7 +4,7 @@
 
 ## モジュール構成
 
-- `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`aggregate`・`cov`・`fit`・`options`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
+- `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`aggregate`・`cov`・`fit`・`options`・`pre_trend`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
 
 ## 入力の契約
 

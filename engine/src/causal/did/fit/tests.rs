@@ -3,6 +3,7 @@
 mod aggregate_reference;
 mod aggregation;
 mod basic;
+mod pre_trend;
 mod proptests;
 mod reference;
 mod validation;

@@ -3,7 +3,7 @@
 //! 同じ入力と出力で扱う。データはパネル（不均衡を含む）か反復クロスセクション。
 //!
 //! 入力型と検査は`input`、(g,t)ごとの比較と影響関数は`att_gt`、集約は`aggregate`、
-//! 標準誤差と共分散は`cov`、`fit`の本体は`fit`。
+//! 標準誤差と共分散は`cov`、`fit`の本体は`fit`、事前トレンド検定は`pre_trend`。
 
 mod aggregate;
 mod att_gt;
@@ -11,6 +11,7 @@ mod cov;
 mod fit;
 mod input;
 mod options;
+mod pre_trend;
 #[cfg(test)]
 mod test_support;
 
@@ -18,6 +19,7 @@ pub use aggregate::{CalendarEffect, CohortEffect, EventStudyEffect, OverallEffec
 pub use att_gt::{EffectInference, GroupTimeEffect};
 pub use input::{DidColumnNames, DidInput};
 pub use options::{ControlGroup, CovType, RelativeTime};
+pub use pre_trend::{PreTrendExclusion, PreTrendExclusionReason, PreTrendTest};
 
 use faer::Mat;
 
@@ -73,6 +75,21 @@ impl DidEstimator {
     /// [`Self::event_study_cov`]の行と列に対応する相対時点（昇順）。
     pub fn event_study_cov_times(&self) -> &[i64] {
         &self.aggregates.event_study_cov_times
+    }
+
+    /// イベントスタディの処置前の係数がすべて0かどうかのWald検定。分布は、検定した係数の数を
+    /// 自由度とするχ²分布。予期の期間は含めない。予期の期の(g,t)も平均している係数と、
+    /// 標準誤差が丸め誤差の範囲で0の係数は除き、[`PreTrendTest::excluded`]に載せる。推定
+    /// できない(g,t)は係数の平均に入らないので、相対時点の(g,t)がすべて推定できなければ、
+    /// その係数は検定にも`excluded`にも現れない。
+    ///
+    /// # Errors
+    /// - 処置前の(g,t)を含む係数が無い
+    /// - 処置前の係数がすべて除かれる
+    /// - 係数の共分散行列が特異。抽出の単位（クラスター、個体、反復クロスセクションの行）の
+    ///   数が検定する係数の数以下なら必ず特異になる
+    pub fn pre_trend_test(&self) -> Result<PreTrendTest, CausalError> {
+        pre_trend::pre_trend_test(self)
     }
 
     /// データに現れる時点（順序を表す整数値、昇順）。

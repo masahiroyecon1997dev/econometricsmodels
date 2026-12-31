@@ -71,6 +71,17 @@ pub(super) struct Aggregates {
     /// 基準期を除くイベントスタディの共分散行列。並びは`event_study_cov_times`。
     pub(super) event_study_cov: Mat<f64>,
     pub(super) event_study_cov_times: Vec<i64>,
+    /// 共分散の各行の係数が平均した(g,t)の期の内訳。並びは`event_study_cov_times`。
+    pub(super) event_study_periods: Vec<AveragedPeriods>,
+}
+
+/// 相対時点の係数が平均した(g,t)に含まれる、処置前の期の種類。
+#[derive(Debug, Clone, Copy)]
+pub(super) struct AveragedPeriods {
+    /// 予期の期間より前の(g,t)を含む。
+    pub(super) pre_treatment: bool,
+    /// 予期の期間の(g,t)を含む。
+    pub(super) anticipation: bool,
 }
 
 /// 平均の対象になる1つの値（ある(g,t)の効果か、群の平均）。
@@ -291,6 +302,21 @@ pub(super) fn aggregate(
             .push(aggregator.cell(i, effect));
     }
     let event_study_cov_times: Vec<i64> = by_relative_time.keys().copied().collect();
+    let event_study_periods: Vec<AveragedPeriods> = by_relative_time
+        .values()
+        .map(|items| {
+            let cells = || {
+                items
+                    .iter()
+                    .flat_map(|item| &item.terms)
+                    .map(|&(i, _)| &comparisons[i])
+            };
+            AveragedPeriods {
+                pre_treatment: cells().any(Comparison::is_pre_treatment),
+                anticipation: cells().any(Comparison::is_anticipation),
+            }
+        })
+        .collect();
     // 推定値の無い相対時点は、基準期の行にする。不等間隔の時点を値で数えると、ある群の基準期と
     // 別の群の推定値が同じ相対時点になりうるが、そのときは推定値だけを平均する。
     let mut reference_cohorts: BTreeMap<i64, usize> = BTreeMap::new();
@@ -352,5 +378,6 @@ pub(super) fn aggregate(
         calendar_effects,
         event_study_cov,
         event_study_cov_times,
+        event_study_periods,
     }
 }

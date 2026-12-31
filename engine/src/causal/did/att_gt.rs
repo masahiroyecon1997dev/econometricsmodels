@@ -134,6 +134,16 @@ impl Comparison {
         self.time == self.base
     }
 
+    /// 時点`time`が、予期の期間より前か。
+    pub(super) fn is_pre_treatment(&self) -> bool {
+        self.time + self.anticipation < self.cohort
+    }
+
+    /// 時点`time`が予期の期間にあるか。
+    pub(super) fn is_anticipation(&self) -> bool {
+        self.time < self.cohort && !self.is_pre_treatment()
+    }
+
     /// 比較に使った処置群の件数（時点`time`の側）。
     pub(super) fn n_treated(&self) -> usize {
         self.counts[TREATED]

@@ -127,6 +127,14 @@ pub enum ErrorCode {
     AmemiyaRequiresWithinVariation,
     NonPositiveIdiosyncraticVariance,
     VarianceComponentsMomentsSingular,
+    TreatmentIndicatorNotBinary,
+    TreatedGroupEmpty,
+    ColumnVariesWithinEntity,
+    TreatmentTimeAfterLastPeriod,
+    TimeDuplicatedWithinEntity,
+    TreatedEntitiesWithoutBasePeriod,
+    NeverTreatedGroupEmpty,
+    PostTreatmentEffectsNotEstimable,
 }
 
 impl ErrorCode {
@@ -245,6 +253,14 @@ impl ErrorCode {
         Self::AmemiyaRequiresWithinVariation,
         Self::NonPositiveIdiosyncraticVariance,
         Self::VarianceComponentsMomentsSingular,
+        Self::TreatmentIndicatorNotBinary,
+        Self::TreatedGroupEmpty,
+        Self::ColumnVariesWithinEntity,
+        Self::TreatmentTimeAfterLastPeriod,
+        Self::TimeDuplicatedWithinEntity,
+        Self::TreatedEntitiesWithoutBasePeriod,
+        Self::NeverTreatedGroupEmpty,
+        Self::PostTreatmentEffectsNotEstimable,
     ];
 
     /// 公開される識別子（例: `"COLUMN_NOT_FOUND"`）。
@@ -372,6 +388,14 @@ impl ErrorCode {
             Self::AmemiyaRequiresWithinVariation => "AMEMIYA_REQUIRES_WITHIN_VARIATION",
             Self::NonPositiveIdiosyncraticVariance => "NON_POSITIVE_IDIOSYNCRATIC_VARIANCE",
             Self::VarianceComponentsMomentsSingular => "VARIANCE_COMPONENTS_MOMENTS_SINGULAR",
+            Self::TreatmentIndicatorNotBinary => "TREATMENT_INDICATOR_NOT_BINARY",
+            Self::TreatedGroupEmpty => "TREATED_GROUP_EMPTY",
+            Self::ColumnVariesWithinEntity => "COLUMN_VARIES_WITHIN_ENTITY",
+            Self::TreatmentTimeAfterLastPeriod => "TREATMENT_TIME_AFTER_LAST_PERIOD",
+            Self::TimeDuplicatedWithinEntity => "TIME_DUPLICATED_WITHIN_ENTITY",
+            Self::TreatedEntitiesWithoutBasePeriod => "TREATED_ENTITIES_WITHOUT_BASE_PERIOD",
+            Self::NeverTreatedGroupEmpty => "NEVER_TREATED_GROUP_EMPTY",
+            Self::PostTreatmentEffectsNotEstimable => "POST_TREATMENT_EFFECTS_NOT_ESTIMABLE",
         }
     }
 
@@ -3325,6 +3349,252 @@ pub static CATALOG: &[ErrorSpec] = &[
         hint: Some(
             r#"Check the effects columns, for example whether two of them define the same groups."#,
         ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatmentIndicatorNotBinary,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "value",
+                ty: ParamType::Float,
+                in_text: true,
+            },
+        ],
+        message: r#"The treatment indicator at row {row} (0-based) of column '{column}' (given as {argument}) in {data_argument} must be 0 or 1, got {value}."#,
+        hint: Some(
+            r#"Code the treatment indicator as 0 and 1, for example by casting a boolean column to an integer."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatedGroupEmpty,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} marks no entity as treated, so there is no treatment effect to estimate."#,
+        hint: Some(r#"Use data that contain treated entities."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::ColumnVariesWithinEntity,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} must have one value within each entity, but the value changes at row {row} (0-based)."#,
+        hint: Some(r#"Make column '{column}' constant within each entity."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatmentTimeAfterLastPeriod,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "selected",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "count",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has {count} value(s) after the last time period in the data, the first at row {row} (0-based)."#,
+        hint: Some(
+            r#"Set column '{selected}' to 0 and leave column '{column}' missing for entities not treated within the data."#,
+        ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TimeDuplicatedWithinEntity,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} repeats a time period within an entity at row {row} (0-based)."#,
+        hint: Some(r#"Remove rows until each entity has one row per time period."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatedEntitiesWithoutBasePeriod,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "count",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "row",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "anticipation",
+                ty: ParamType::Int,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} starts treatment too early for {count} treated entity(ies), the first at row {row} (0-based): no time period comes before the treatment and its {anticipation} anticipation period(s)."#,
+        hint: Some(r#"Remove the rows of those entities."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::NeverTreatedGroupEmpty,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} marks every entity as treated, so there are no never treated entities to use as controls with control_group="never_treated"."#,
+        hint: Some(r#"Add entities that are never treated to the data."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::PostTreatmentEffectsNotEstimable,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"No group in column '{column}' (given as {argument}) in {data_argument} has a time period after the start of treatment with control entities, so no treatment effect can be estimated."#,
+        hint: Some(r#"Add entities that are treated later or never treated."#),
         stage_allowed: false,
     },
 ];

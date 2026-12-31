@@ -271,6 +271,23 @@ impl GroupCodes {
         }
     }
 
+    /// `rows`の行だけを取り出した、キー無しのコード（コードの順序は保つ）。行を個体ごとの
+    /// 代表行に絞る（個体内で一定のクラスターを個体単位にする）ために使う。
+    ///
+    /// `rows`はどのグループも1行以上含むこと（含まないグループは観測数0で残る）。
+    pub(crate) fn select_rows(&self, rows: &[usize]) -> Self {
+        let codes: Vec<usize> = rows.iter().map(|&row| self.codes[row]).collect();
+        let mut counts = vec![0; self.n_groups()];
+        for &code in &codes {
+            counts[code] += 1;
+        }
+        Self {
+            codes,
+            counts,
+            keys: None,
+        }
+    }
+
     /// 各行のグループコード（長さ`n`）。
     pub(crate) fn codes(&self) -> &[usize] {
         &self.codes

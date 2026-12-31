@@ -189,6 +189,20 @@ UNREACHABLE_CODES: dict[str, str] = {
         "分離の判定の線形計画が数値的に完了しないときだけ。病的なデータでないと"
         "起きず、再現できる入力が作れない"
     ),
+    # DIDはengineだけで、Pythonのクラスがまだ無い。クラスを公開するときに`MIGRATED_CODES`へ移す。
+    **dict.fromkeys(
+        (
+            ErrorCode.TREATMENT_INDICATOR_NOT_BINARY,
+            ErrorCode.TREATED_GROUP_EMPTY,
+            ErrorCode.COLUMN_VARIES_WITHIN_ENTITY,
+            ErrorCode.TREATMENT_TIME_AFTER_LAST_PERIOD,
+            ErrorCode.TIME_DUPLICATED_WITHIN_ENTITY,
+            ErrorCode.TREATED_ENTITIES_WITHOUT_BASE_PERIOD,
+            ErrorCode.NEVER_TREATED_GROUP_EMPTY,
+            ErrorCode.POST_TREATMENT_EFFECTS_NOT_ESTIMABLE,
+        ),
+        "DIDのPythonのAPIがまだ無いので送出できない（`engine`の単体テストが検査する）",
+    ),
 }
 
 

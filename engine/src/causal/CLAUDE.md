@@ -1,0 +1,19 @@
+# engine/src/causal/ 実装ノート（DID）
+
+このファイルは `engine/src/causal/` 配下のファイルを読み書きするときだけ自動ロードされる。
+
+## モジュール構成
+
+- `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`cov`・`fit`・`options`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
+
+## 入力の契約
+
+- **`time`と`treatment_time`は、大小が時間順になる同じ尺度の整数で渡す。順序のない型（文字列等）の順位は、2列の値を合わせた集合で付ける**: 列ごとに順位を付けると、処置時点が黙って別の期に対応する。
+- **`fit`の指定（対照群・予期の期数・クラスター）に依存する検査は`fit`に、データだけで決まる検査は`DidInput::new`に置く**: 基準期の有無は予期の期数で変わる。
+
+## 推定
+
+- **影響関数を`個体数×(g,t)の数`の行列として持たない。`Comparison`の要約から必要なときに組み立てる**: 群と時点が多いと、密な行列は数GBになる。
+- **クラスターの和は、行ごとのコードを個体ごとに絞って（`GroupCodes::select_rows`）から`cluster_meat`に渡す**: 影響関数は個体ごとの値なので、行ごとのコードのまま渡すと長さと単位が食い違う。
+- **標準誤差が0かどうかを`== 0.0`で判定しない（`Comparison::is_zero_up_to_rounding`）。集約の標準誤差にも同じ扱いが要る**: 群と対照がそれぞれ1クラスターのとき等は数学的に0だが、丸めで`1e-16`程度になり、p値0の推論を黙って返す。回帰ガード: `a_cluster_variance_that_is_zero_up_to_rounding_gives_no_inference`。
+- **小標本の補正（`cluster_correction`）を掛けない**: 他の手法と異なる。回帰ガード: `did/fit/tests/reference.rs`。

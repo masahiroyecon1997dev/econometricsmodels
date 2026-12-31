@@ -11,9 +11,9 @@ use super::input::{DidInput, Sample};
 use super::options::ControlGroup;
 use crate::shared::inference::InferenceStat;
 
-/// ある(g,t)の推論の値（検定分布は標準正規分布）。
+/// 効果の推論の値（検定分布は標準正規分布）。
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CellInference {
+pub struct EffectInference {
     pub std_error: f64,
     pub stat: InferenceStat,
 }
@@ -23,6 +23,8 @@ pub struct CellInference {
 pub struct GroupTimeEffect {
     pub cohort: usize,
     pub time: usize,
+    /// 処置の開始からの経過（`RelativeTime`の数え方）。
+    pub relative_time: i64,
     /// 比較に使った処置群の件数。パネルは時点`time`と基準期の両方で観測された個体数、
     /// 反復クロスセクションは時点`time`の観測数。
     pub n_treated: usize,
@@ -32,7 +34,7 @@ pub struct GroupTimeEffect {
     /// 基準期の観測が無い場合を含む）。
     pub effect: Option<f64>,
     /// 基準期の行、推定できない行、標準誤差が丸め誤差の範囲で0の行は`None`。
-    pub inference: Option<CellInference>,
+    pub inference: Option<EffectInference>,
 }
 
 /// 比較の群。反復クロスセクションの基準期の観測だけが`*_BASE`に入る。
@@ -155,28 +157,23 @@ impl Comparison {
             })
     }
 
-    /// 単位ごとの影響関数を`out`（長さは単位数）に書く。`ATT̂ - ATT ≈ Σψ_i / n`となる
-    /// 尺度（`n`は全単位数）。`effect`が`Some`の、基準期でない比較でだけ呼ぶこと。
-    pub(super) fn influence(&self, input: &DidInput, out: &mut [f64]) {
+    /// 単位ごとの影響関数の`weight`倍を`out`（長さは単位数）に足す。影響関数は
+    /// `ATT̂ - ATT ≈ Σψ_i / n`となる尺度（`n`は全単位数）。`effect`が`Some`の、基準期でない
+    /// 比較でだけ呼ぶこと。
+    pub(super) fn add_influence(&self, input: &DidInput, weight: f64, out: &mut [f64]) {
         debug_assert!(self.effect().is_some() && !self.is_reference());
         let n = input.n_units() as f64;
-        out.fill(0.0);
         self.for_each_observation(input, |unit, o| {
-            out[unit] =
-                SIGNS[o.part] * (n / self.counts[o.part] as f64) * (o.value - self.means[o.part]);
+            out[unit] += weight
+                * SIGNS[o.part]
+                * (n / self.counts[o.part] as f64)
+                * (o.value - self.means[o.part]);
         });
     }
 
-    /// 標準誤差`std_error`が、丸め誤差の範囲で0か。
-    ///
-    /// 群内の変化がすべて同じ値のときや、群や対照がそれぞれ1つのクラスターに収まるとき、
-    /// 標準誤差は数学的には0だが、浮動小数点では`1e-16`程度の値になりうる。そのまま検定すると
-    /// 巨大な統計量になる。比較する値の大きさの`64 × 機械イプシロン`倍以下を0とする。
-    /// 丸め誤差は値の大きさで決まり件数に依存しない（`new`の平均の補正）ので、判定は`y`の
-    /// 単位、件数、比較に使わない行に依らない。
-    pub(super) fn is_zero_up_to_rounding(&self, std_error: f64) -> bool {
-        let scale: f64 = self.required.iter().map(|&p| self.magnitudes[p]).sum();
-        std_error <= 64.0 * f64::EPSILON * scale
+    /// 丸め誤差の尺度（比較する値の大きさ）。`cov::is_zero_up_to_rounding`に渡す。
+    pub(super) fn scale(&self) -> f64 {
+        self.required.iter().map(|&p| self.magnitudes[p]).sum()
     }
 
     /// この比較に観測を加える単位ごとに`f`を呼ぶ。反復クロスセクションは、時点と基準期の行
@@ -336,9 +333,9 @@ mod tests {
     fn influence_is_the_scaled_deviation_from_each_group_mean() {
         let data = input();
         let c = Comparison::new(&data, 2, 2, ControlGroup::NotYetTreated, 0);
-        let mut psi = vec![f64::NAN; 4];
+        let mut psi = vec![0.0; 4];
 
-        c.influence(&data, &mut psi);
+        c.add_influence(&data, 1.0, &mut psi);
 
         // n=4、処置2個体（変化9・11、平均10）、対照2個体（変化2・5、平均3.5）。
         assert_eq!(psi, vec![3.0, -2.0, -3.0, 2.0]);
@@ -352,8 +349,8 @@ mod tests {
         let input = data.input().unwrap();
 
         let c = Comparison::new(&input, 2, 2, ControlGroup::NeverTreated, 0);
-        let mut psi = vec![f64::NAN; 4];
-        c.influence(&input, &mut psi);
+        let mut psi = vec![0.0; 4];
+        c.add_influence(&input, 1.0, &mut psi);
 
         assert_eq!((c.n_treated(), c.n_control()), (1, 1));
         assert_eq!(c.effect(), Some(11.0 - 2.0));
@@ -383,8 +380,8 @@ mod tests {
 
         assert_eq!((c.n_treated(), c.n_control()), (2, 1));
         assert_eq!(c.effect(), Some(((10.0 + 16.0) / 2.0 - 5.0) - (4.0 - 2.0)));
-        let mut psi = vec![f64::NAN; input.n_units()];
-        c.influence(&input, &mut psi);
+        let mut psi = vec![0.0; input.n_units()];
+        c.add_influence(&input, 1.0, &mut psi);
         // n=15。時点の行は平均13からの偏差にn/2、基準期の行は1件ずつで偏差0。
         let nonzero: Vec<f64> = psi.into_iter().filter(|&p| p != 0.0).collect();
         assert_eq!(nonzero, vec![-22.5, 22.5]);

@@ -4,7 +4,7 @@
 
 ## モジュール構成
 
-- `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`cov`・`fit`・`options`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
+- `did.rs`はファサードで、ロジックは`did/`（`input`・`att_gt`・`aggregate`・`cov`・`fit`・`options`）にある。`fit`を通すテストは`did/fit/tests/`、共有フィクスチャは`did/test_support.rs`。エラー型は`common/error.rs`の`CausalError`。
 
 ## 入力の契約
 
@@ -15,8 +15,10 @@
 
 ## 推定
 
+- **群をまたぐ平均の標準誤差には、群の構成比を推定した分を足す（`Aggregator::by_cohort_size`）**: 群内のばらつきだけだと過小になる。回帰ガード: `different_cohort_effects_leave_the_uncertainty_of_the_weights`。
+- **クラスターがある場合、構成比の項は単位ごとに足さず、`件数 × 項`をクラスターごとに合計してから最後の単位に1回足す**: 項が打ち消し合うとき、単位ごとの加算の丸め誤差は件数とともに増える。回帰ガード: `the_weight_term_stays_zero_up_to_rounding_with_large_cohorts_in_one_cluster`。
 - **影響関数を`個体数×(g,t)の数`の行列として持たない。`Comparison`の要約から必要なときに組み立てる**: 群と時点が多いと、密な行列は数GBになる。
 - **クラスターの和は、行ごとのコードを個体ごとに絞って（`GroupCodes::select_rows`）から`cluster_meat`に渡す**: 影響関数は個体ごとの値なので、行ごとのコードのまま渡すと長さと単位が食い違う。
-- **標準誤差が0かどうかを`== 0.0`で判定しない（`Comparison::is_zero_up_to_rounding`）。集約の標準誤差にも同じ扱いが要る**: 群と対照がそれぞれ1クラスターのとき等は数学的に0だが、丸めで`1e-16`程度になり、p値0の推論を黙って返す。回帰ガード: `a_cluster_variance_that_is_zero_up_to_rounding_gives_no_inference`。
+- **標準誤差が0かどうかを`== 0.0`で判定しない（`cov::inference`を通す）**: 群と対照がそれぞれ1クラスターのとき等は数学的に0だが、丸めで`1e-16`程度になり、p値0の推論を黙って返す。回帰ガード: `a_cluster_variance_that_is_zero_up_to_rounding_gives_no_inference`。
 - **群の平均は偏差の和で補正する（単純な加算の平均に戻さない）。しきい値に件数を掛けない**: 単純な加算の誤差は件数とともに増え、大きいセルで0の判定をすり抜ける。件数を掛けたしきい値は、値が大きくばらつきが小さいデータの正しい標準誤差を落とす。回帰ガード: `large_constant_cells_give_no_inference`・`a_tiny_relative_variation_in_large_cells_is_still_tested`。
 - **小標本の補正（`cluster_correction`）を掛けない**: 他の手法と異なる。回帰ガード: `did/fit/tests/reference.rs`。

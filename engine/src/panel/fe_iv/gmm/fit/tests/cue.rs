@@ -165,6 +165,32 @@ fn cue_validates_max_iter_and_tol() {
     }
 }
 
+/// C統計量の`CueSettings`も同じ範囲を検証し、検定の対象などより先に報告する。
+#[test]
+fn cue_c_statistic_validates_the_settings_before_anything_else() {
+    let c_statistic = |max_iter: i64, tol: f64| {
+        let (input, effects) = model("one_way");
+        // 空の検定対象（それ自体がエラー）でも、設定値のエラーが先になる。
+        fe_gmm_c_statistic(
+            &input,
+            effects,
+            &FeAbsorption::default(),
+            &CStatisticTarget::default(),
+            &FeWeightType::Robust,
+            Some(CueSettings { max_iter, tol }),
+        )
+        .unwrap_err()
+    };
+    assert_eq!(
+        c_statistic(-1, 1e-6),
+        PanelError::Common(CommonError::InvalidGmmMaxIter { max_iter: -1 })
+    );
+    assert_eq!(
+        c_statistic(100, 0.0),
+        PanelError::Common(CommonError::InvalidGmmTol { gmm_tol: 0.0 })
+    );
+}
+
 /// 収束しないとき、既定は`GmmNonConvergence`、`raise_on_non_convergence = false`なら`converged() == false`。
 #[test]
 fn cue_non_convergence_is_raised_or_returned() {

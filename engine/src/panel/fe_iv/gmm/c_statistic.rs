@@ -11,7 +11,7 @@
 //! `fe_hansen_j`と同じ理由と規則）。`J_e`・`J_c`が同じ`S_e`から作られるので、`C`は補正なしの
 //! `(n − neffects)/n`倍になる。`Cluster`の`S`は補正しない（`hansen_j.rs`参照）。
 //!
-//! 検査は軽いものから重いものへ並べる。設定値・操作変数の数・singleton・生の定数列（`check_before_within`）
+//! 検査は軽いものから重いものへ並べる。`cue`の設定値を最初に調べ、続いて固定効果の設定値・操作変数の数・singleton・生の定数列（`check_before_within`）
 //! の次に、`target`だけで決まる検査（空の`target`・順序条件・添字。列数だけで判定できる）、その後に全列の
 //! within変換とその後の検査（自由度・変換後の分散ゼロ。`transform_and_check`）、最後に`weight`の検査
 //! （クラスター列・クラスター数など、行列が要るもの）を行う。`target`が不正なときに重い変換を払わず、
@@ -34,6 +34,8 @@ use crate::shared::gmm_c_statistic::{
 /// 固定効果つきGMMのC統計量。`target`の添字は`x_endog`・`instruments`の列の位置（昇順・重複なし）。
 ///
 /// # Errors
+/// - `cue`の`max_iter`・`tol`が範囲外なら`CommonError::InvalidGmmMaxIter`・`InvalidGmmTol`
+///   （他の検査より先）
 /// - `prepare_within`の検査（`FeGmmEstimator::fit`と同じ。操作変数の数・singleton・定数列・自由度・
 ///   `absorption`など）。`confidence_level`は使わない。`target`の検査は、変換より前の検査の後、全列の
 ///   within変換の前に行う。
@@ -51,6 +53,10 @@ pub fn fe_gmm_c_statistic(
     cue: Option<CueSettings>,
 ) -> Result<CStatistic, PanelError> {
     crate::shared::parallelism::ensure_serial();
+    // 核も同じ検査をするが、within変換より前に返す。
+    if let Some(cue) = &cue {
+        cue.validate()?;
+    }
 
     let n = input.nobs();
     let WithinPrepared {

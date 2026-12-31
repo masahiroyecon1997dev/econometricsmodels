@@ -1,5 +1,8 @@
 """FE-GMM（`FEIV`）の主リファレンス: within変換後のデータに`linearmodels.iv.IVGMM`を当てる。
 
+FE-2SLSの`classical`以外の過剰識別検定の主リファレンスもこのモジュール（`run_within_overid`。
+本実装の定義は同じ重みの2段階GMMのHansen J）。
+
 `FEIV`は、固定効果をwithin変換で除いた列に、定数項なしの線形GMMを当てる。このモジュールは、同じ
 within変換をこの関数の中で別の方法（1-wayは群の平均、2-way以上はダミー変数行列への最小二乗射影を
 `numpy.linalg.lstsq`で）で行い、`IVGMM`の係数・重み行列・Hansen J・反復回数を比べる。本実装の交互射影・
@@ -7,10 +10,10 @@ within変換をこの関数の中で別の方法（1-wayは群の平均、2-way�
 
 ## 比べる量と、linearmodels・本実装の定義の対応
 
-- 係数・Hansen J・反復回数: `IVGMM`のまま比べられる量。ただし、Hansen J（`classical`重みと`one_step`）は
-  本実装が`S`を`n/(n − n_absorbed)`倍する（`σ̂² = e'e/(n − n_absorbed)`）ので、`IVGMM`の値に
-  `(n − n_absorbed)/n`を掛けた値と比べる。`robust`・`cluster`重みは補正しない。`one_step`のHansen Jは
-  `IVGMM(iter_limit=1)`が`σ̂²`の尺度を掛けず一致しないため、2SLS（`IV2SLS`）のSarganで置き換える。
+- 係数・Hansen J・反復回数: `IVGMM`のまま比べられる量。ただし、Hansen J（`classical`・`robust`重みと
+  `one_step`）は本実装が`S`を`n/(n − n_absorbed)`倍するので、`IVGMM`の値に`(n − n_absorbed)/n`を掛けた
+  値と比べる。`cluster`重みは補正しない。`one_step`のHansen Jは`IVGMM(iter_limit=1)`が`σ̂²`の尺度を
+  掛けず一致しないため、2SLS（`IV2SLS`）のSarganで置き換える。
 - 標準誤差・共分散: `classical`・`hc1`・`cluster`は、`IVGMM`の漸近共分散（`debiased=False`）に、本実装の
   小標本補正のスカラーを掛けた値。`classical`・`hc1`は`n/(n − k − n_absorbed)`、`cluster`は
   `G/(G−1) · (n−1)/(n−K)`（`K`はfixestの`K.fixef = "nonnested"`の数え方、`_cluster_k`）。このスカラーは
@@ -29,12 +32,18 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from linearmodels.iv import IV2SLS, IVGMM
+from linearmodels.iv import IV2SLS, IVGMM, IVGMMCUE, IVLIML
 from scipy import stats
 
 from benchmark.common import hac_auto_lag
 from benchmark.common.reference.extract import cov_frame_to_dict
-from benchmark.panel.fe_iv_gmm_cases import ITERATED_TOL, GmmCase
+from benchmark.panel.fe_iv_cases import Case
+from benchmark.panel.fe_iv_gmm_cases import (
+    ITERATED_TOL,
+    TWO_STEP_CLUSTER,
+    TWO_STEP_ROBUST,
+    GmmCase,
+)
 from benchmark.panel.references.dummy_2sls_ref import (
     _r_squared,
     dummy_matrix,
@@ -191,15 +200,29 @@ def run_within_gmm(df: pd.DataFrame, gcase: GmmCase) -> dict:
     weight_config: dict = {}
     if spec.weight == "cluster":
         weight_config["clusters"] = df[gcase.cluster]
-    model = IVGMM(
-        within["y"],
-        exog,
-        endog,
-        inst,
-        weight_type=LM_WEIGHT[spec.weight],
-        **weight_config,
-    )
-    fit_config: dict = {"iter_limit": spec.iter_limit}
+    is_cue = spec.gmm_type == "cue"
+    if is_cue:
+        # 連続更新GMM。`center=False`: 本実装は重み`S`をモーメントを中心化せずに作る。
+        model = IVGMMCUE(
+            within["y"],
+            exog,
+            endog,
+            inst,
+            weight_type=LM_WEIGHT[spec.weight],
+            center=False,
+            **weight_config,
+        )
+        fit_config: dict = {}
+    else:
+        model = IVGMM(
+            within["y"],
+            exog,
+            endog,
+            inst,
+            weight_type=LM_WEIGHT[spec.weight],
+            **weight_config,
+        )
+        fit_config = {"iter_limit": spec.iter_limit}
     if spec.gmm_type == "iterated":
         fit_config["tol"] = ITERATED_TOL
     cov_config: dict = {"debiased": False}
@@ -253,8 +276,15 @@ def run_within_gmm(df: pd.DataFrame, gcase: GmmCase) -> dict:
         "wald_statistic": wald,
         "wald_p_value": float(stats.chi2.sf(wald, k)),
         "wald_df_num": k,
-        "n_iter": int(res.iterations),
     }
+    if not is_cue:
+        result["n_iter"] = int(res.iterations)
+    if is_cue and spec.weight == "classical":
+        # 古典的な重みのCUEはLIMLに一致する（閉形式の厳密なオラクル）。
+        liml = IVLIML(within["y"], exog, endog, inst).fit()
+        result["liml_params"] = {
+            name: float(liml.params[name]) for name in slopes
+        }
 
     overid = len(base.instruments) - len(base.x_endog)
     if overid > 0:
@@ -264,8 +294,8 @@ def run_within_gmm(df: pd.DataFrame, gcase: GmmCase) -> dict:
             stat = float(sargan.sargan.stat)
         else:
             stat = float(res.j_stat.stat)
-        if spec.weight in (None, "classical"):
-            # 本実装は`S`を`n/(n − n_absorbed)`倍する（`σ̂² = e'e/(n − n_absorbed)`）。
+        if spec.weight != "cluster":
+            # 本実装は`cluster`以外の`S`を`n/(n − n_absorbed)`倍する。
             stat *= (n - n_absorbed) / n
         result["overid_statistic"] = stat
         result["overid_p_value"] = float(stats.chi2.sf(stat, overid))
@@ -277,3 +307,25 @@ def run_within_gmm(df: pd.DataFrame, gcase: GmmCase) -> dict:
 
     result.update(_r_squared(df, base, result["params"], resid))
     return result
+
+
+def run_within_overid(df: pd.DataFrame, case: Case) -> dict:
+    """FE-2SLSの`cov_type`が`hc1`・`cluster`のときの過剰識別検定の参照。
+
+    within変換後のデータへの2段階`IVGMM`（1段階目の重みは`(Z'Z)⁻¹`で2SLS）のHansen J。重みは
+    `hc1`がrobust、`cluster`が`cov_type`のクラスター。robust重みは`run_within_gmm`が
+    `(n − n_absorbed)/n`を掛ける。
+
+    Args:
+        df: データ（`entity`・`time`・`y`と、`case`の列）。
+        case: FE-2SLSのケース（`cov_type`が`hc1`か`cluster`）。
+
+    Returns:
+        `overid_statistic`・`overid_p_value`・`overid_df`。
+    """
+    specs = {"hc1": TWO_STEP_ROBUST, "cluster": TWO_STEP_CLUSTER}
+    result = run_within_gmm(df, GmmCase(case, specs[case.cov.cov_type]))
+    return {
+        key: result[key]
+        for key in ("overid_statistic", "overid_p_value", "overid_df")
+    }

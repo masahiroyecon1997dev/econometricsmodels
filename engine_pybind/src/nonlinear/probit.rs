@@ -2,7 +2,7 @@
 //! `engine::nonlinear::probit`（Newton/BFGS/L-BFGSソルバー・標準誤差・適合度統計量）を
 //! 呼び出し、結果をPython側に返すところまでの一連の処理。
 //!
-//! 【責務分離】`.claude/rules/rust-style.md`「Python境界でのデータ受け渡し」参照。
+//! 【責務分離】`.claude/rules/engine-pybind-boundary.md`「Python境界でのデータ受け渡し」参照。
 //! polars DataFrameから列ごとの`Vec<f64>`/`Vec<String>`への抽出はここ（`column_extraction`
 //! 経由）の責務。`faer::Mat`の組み立て（切片列の自動追加を含む）は`engine::nonlinear::
 //! probit::ProbitInput`に委ねる。
@@ -21,19 +21,22 @@
 use crate::shared::errors::guard;
 use engine::nonlinear::common::MleFitOptions;
 use engine::nonlinear::probit::{ProbitEstimator, ProbitFitted, ProbitInput};
+use engine::shared::cov_rank::CovRankBound;
 use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    BuiltMleInput, MarginalEffectsResult, MleColumnSpec, extract_mle_columns, mle_error_to_pyerr,
-    parse_marginal_effects_at, predict_out_of_sample, resolve_mle_tol_default, solver_name,
+    BuiltMleInput, MARGINAL_EFFECTS_COV_LEVEL, MarginalEffectsResult, MleColumnSpec,
+    extract_mle_columns, mle_error_to_pyerr, parse_marginal_effects_at, predict_out_of_sample,
+    resolve_mle_tol_default, solver_name,
 };
 use crate::shared::augment::append_predicted_column;
 use crate::shared::column_extraction::{SelectedData, x_column_names};
 use crate::shared::mat_conversion::mat_to_rows;
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_column,
+    extract_strict_text,
 };
 
 /// Estimation options for Probit.
@@ -66,8 +69,8 @@ pub struct ProbitOptions {
     /// When true, a column of all 1.0 is prepended to the design matrix.
     /// If the user's `x` already contains a constant column while this is true,
     /// the resulting perfect collinearity raises `ComputationError` (singular
-    /// Hessian).
-    #[pyo3(get, set)]
+    /// design matrix).
+    #[pyo3(get)]
     pub include_intercept: bool,
 
     /// Confidence level for confidence intervals, in the range (0, 1).
@@ -91,38 +94,52 @@ pub struct ProbitOptions {
     #[pyo3(get)]
     pub max_iter: i64,
 
-    /// Convergence tolerance. For `solver="newton"`, an absolute threshold on
-    /// the total gradient norm (default `1e-6`). For `solver="bfgs"`/`"lbfgs"`,
-    /// a per-observation-average gradient threshold (the total gradient norm
-    /// divided by the number of observations must fall below `tol`, default
-    /// `1e-8`), matching how statsmodels/scipy normalize convergence checks
-    /// by `nobs`. The two defaults are not interchangeable: Newton's absolute
-    /// semantics with a `1e-8` threshold (or bfgs/lbfgs's normalized
-    /// semantics with a `1e-6` threshold) measurably degrades either speed or
-    /// precision. Passing `tol` explicitly always uses the
-    /// semantics of the chosen `solver`. For `bfgs`/`lbfgs`, the solver also
-    /// reports convergence when the gradient norm is within `100 * tol` of the
-    /// target and the line search can no longer make progress because the
-    /// log-likelihood has reached floating-point precision (common with very
-    /// large samples); this window scales with `tol`, so it widens if you
-    /// loosen `tol`. For `bfgs`/`lbfgs`, `tol` decides when the iteration
-    /// stops, so the estimate falls short of the exact maximum by roughly the
-    /// Newton step at the stopping point. In the verification scenarios the
+    /// Convergence tolerance on the norm of the gradient of the log-likelihood.
+    /// The gradient is taken in the solver's internal, rescaled parameterization,
+    /// not with respect to the reported coefficients (see "Solvers and
+    /// convergence" in the definitions of Logit, MultinomialLogit, OrderedLogit
+    /// or OrderedProbit).
+    ///
+    /// What the threshold applies to depends on `solver`:
+    ///
+    /// - `"newton"`: the total gradient norm must fall below `tol` (default
+    ///   `1e-6`). It also reports convergence when the gradient has stopped
+    ///   decreasing at floating-point precision and its norm is below
+    ///   `1e4 * tol`.
+    /// - `"bfgs"` and `"lbfgs"`: the total gradient norm divided by the number of
+    ///   observations must fall below `tol` (default `1e-8`), matching
+    ///   statsmodels, which passes the log-likelihood divided by `nobs` to
+    ///   scipy's optimizers.
+    ///
+    /// A `tol` passed explicitly is interpreted as described for the chosen
+    /// `solver`. The two defaults are not interchangeable: swapping them
+    /// measurably degrades speed or precision.
+    ///
+    /// `"bfgs"` and `"lbfgs"` also report convergence when the line search can no
+    /// longer make progress because the log-likelihood has reached
+    /// floating-point precision (common with very large samples) and the
+    /// gradient norm is below 100 times the threshold above. This window widens
+    /// if you loosen `tol`.
+    ///
+    /// Because `"bfgs"` and `"lbfgs"` stop at a convergence criterion, their
+    /// estimate falls short of the exact maximum by roughly the Newton step at
+    /// the stopping point. In the verification scenarios the
     /// coefficients and standard errors differ from those of `solver="newton"`
     /// by about `2e-7` in relative terms (about `2e-6` near separation). A
     /// smaller `tol` often brings them closer, but a run also stops when the
     /// log-likelihood no longer changes within floating-point precision, and
-    /// then a smaller `tol` changes nothing. Note: the solver-dependent
-    /// default is resolved once, at construction time. Changing `solver`
-    /// afterwards via the setter does not re-resolve `tol` — set both together
-    /// (or set `tol` explicitly) if you change `solver` after construction.
+    /// then a smaller `tol` changes nothing.
+    ///
+    /// The solver-dependent default is resolved once, when the options object is
+    /// created. Changing `solver` afterwards does not change `tol`, so set both
+    /// together if you change `solver`.
     #[pyo3(get)]
     pub tol: f64,
 
     /// If true (default), raise `ComputationError` when the solver fails to
     /// converge within `max_iter` iterations. If false, return the result at the
     /// final iterate instead (with `converged=False`).
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub raise_on_non_convergence: bool,
 }
 
@@ -166,12 +183,14 @@ impl ProbitOptions {
     #[allow(clippy::too_many_arguments)]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
+        #[pyo3(from_py_with = crate::shared::option_values::include_intercept_arg)]
         include_intercept: bool,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::solver_arg)] solver: String,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::raise_on_non_convergence_arg)]
         raise_on_non_convergence: bool,
     ) -> Self {
         // `tol`の既定値はsolver依存（理由は`resolve_mle_tol_default`参照）。
@@ -186,6 +205,12 @@ impl ProbitOptions {
             tol,
             raise_on_non_convergence,
         }
+    }
+
+    #[setter]
+    fn set_include_intercept(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.include_intercept = extract_strict_bool(value, "include_intercept")?;
+        Ok(())
     }
 
     #[setter]
@@ -224,6 +249,12 @@ impl ProbitOptions {
         Ok(())
     }
 
+    #[setter]
+    fn set_raise_on_non_convergence(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.raise_on_non_convergence = extract_strict_bool(value, "raise_on_non_convergence")?;
+        Ok(())
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "ProbitOptions(cov_type={}, include_intercept={}, confidence_level={}, \
@@ -259,6 +290,12 @@ impl ProbitOptions {
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
 pub struct ProbitResult {
+    /// Number of clusters `G` (`None` unless `cov_type="cluster"`).
+    #[pyo3(get)]
+    pub n_clusters: Option<i64>,
+    /// `cov_params`のランクの上限がパラメータ数を下回るときの上限（`repr`と
+    /// `cov_params_rank_deficient`が読む）。
+    pub(crate) cov_rank_bound: Option<CovRankBound>,
     #[pyo3(get)]
     pub params: Vec<f64>,
     #[pyo3(get)]
@@ -309,7 +346,7 @@ pub struct ProbitResult {
     #[pyo3(get)]
     pub df_model: usize,
     #[pyo3(get)]
-    pub df_resid: usize,
+    pub df_resid: i64,
     #[pyo3(get)]
     pub converged: bool,
     #[pyo3(get)]
@@ -325,14 +362,15 @@ pub struct ProbitResult {
     /// Not exposed to Python; only `predict`/`pred_table`/`marginal_effects` read it
     /// (`LogitResult`の`fitted`と同じ位置づけ、コメント参照)。
     fitted: ProbitFitted,
-    /// The `polars.DataFrame` passed to `fit()`, as given. `augment(new_data=None)` appends
+    /// The `polars.DataFrame` kept by `fit()`: a shallow copy of the one passed in.
+    /// `augment(new_data=None)` appends
     /// the predicted column to it, so every column is kept, including the ones the model
     /// does not read.
     source_data: Py<PyAny>,
 }
 
 // 入力データのうち`y`・`x`は状態に入れない（`source_data`の列から作り直せる）。入れるのは、`x`の列名・`y`の列名・
-// 切片の有無・係数・分散共分散行列。復元は`from_columns`/`from_parts`を通して次元の整合を検査する
+// 切片の有無・係数・分散共分散行列（元の尺度と標準化した座標）。復元は`from_columns`/`from_parts`を通して次元の整合を検査する
 // （列が無い・不整合なら`PICKLE_FORMAT_MISMATCH`）。
 impl crate::shared::pickle::PickleFieldFromSource for ProbitFitted {
     fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
@@ -347,6 +385,7 @@ impl crate::shared::pickle::PickleFieldFromSource for ProbitFitted {
                 input.has_intercept().to_py(py)?,
                 self.params().to_vec().to_py(py)?,
                 self.cov_params().to_py(py)?,
+                self.cov_standardized().to_py(py)?,
             ],
         )
     }
@@ -354,18 +393,26 @@ impl crate::shared::pickle::PickleFieldFromSource for ProbitFitted {
     fn from_py(obj: &Bound<'_, PyAny>, source: &Bound<'_, PyAny>) -> Option<Self> {
         use crate::nonlinear::common::rebuild_columns;
         use crate::shared::pickle::{PickleField, from_tuple};
-        let items = from_tuple(obj, 5)?;
+        let items = from_tuple(obj, 6)?;
         let x_names: Vec<String> = PickleField::from_py(&items[0])?;
         let dep_var_name: String = PickleField::from_py(&items[1])?;
         let has_intercept: bool = PickleField::from_py(&items[2])?;
         let params: Vec<f64> = PickleField::from_py(&items[3])?;
         let (y, x) = rebuild_columns(source, &dep_var_name, &x_names, has_intercept, params.len())?;
         let input = ProbitInput::from_columns(&y, &x, x_names, has_intercept, dep_var_name).ok()?;
-        ProbitFitted::from_parts(input, params, PickleField::from_py(&items[4])?).ok()
+        ProbitFitted::from_parts(
+            input,
+            params,
+            PickleField::from_py(&items[4])?,
+            PickleField::from_py(&items[5])?,
+        )
+        .ok()
     }
 }
 
 crate::shared::pickle::impl_pickle_state!(ProbitResult {
+    n_clusters,
+    cov_rank_bound,
     params,
     std_errors,
     cov_params,
@@ -399,6 +446,20 @@ crate::shared::pickle::impl_pickle_state!(ProbitResult {
 
 #[pymethods]
 impl ProbitResult {
+    /// `True` if `cov_params` is rank-deficient because `cov_type` sums the scores over too
+    /// few clusters or periods for the number of parameters. `False` does not guarantee that
+    /// `cov_params` has full rank.
+    #[getter]
+    fn cov_params_rank_deficient(&self) -> bool {
+        self.cov_rank_bound.is_some()
+    }
+
+    /// `(rank bound, clusters or periods)` if `cov_params_rank_deficient`, for `repr`.
+    #[getter(_cov_rank_bound)]
+    fn rank_bound_and_groups(&self) -> Option<(usize, usize)> {
+        self.cov_rank_bound.map(|b| (b.bound, b.n_groups))
+    }
+
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         crate::shared::pickle::reduce(slf)
     }
@@ -409,20 +470,27 @@ impl ProbitResult {
     /// # Errors
     /// - A required `x` column is missing from `new_data`, cannot be cast to a
     ///   numeric type, or contains missing/NaN/infinite values: `ValidationError`
-    ///   (same validation as `fit()`'s column extraction, via `extract_f64_column`).
+    ///   (the same checks as `fit()`, except that the magnitude of the values is not limited).
     #[pyo3(signature = (new_data=None))]
-    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<f64>> {
+    fn predict(&self, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<pyo3_polars::PySeries> {
         guard(|| {
             let Some(new_data) = new_data else {
-                return Ok(self.fitted.predict());
+                return Ok(crate::shared::series::float_series_owned(
+                    "predicted_probability",
+                    self.fitted.predict(),
+                ));
             };
 
-            predict_out_of_sample(
+            let (_, predicted) = predict_out_of_sample(
                 new_data,
                 self.fitted.input().param_names(),
                 self.fitted.input().has_intercept(),
                 |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
-            )
+            )?;
+            Ok(crate::shared::series::float_series_owned(
+                "predicted_probability",
+                predicted,
+            ))
         })
     }
 
@@ -442,19 +510,16 @@ impl ProbitResult {
     fn augment(&self, py: Python<'_>, new_data: Option<&Bound<'_, PyAny>>) -> PyResult<Py<PyAny>> {
         guard(|| {
             let (source, probability) = match new_data {
-                Some(new_data) => {
-                    let probability = predict_out_of_sample(
-                        new_data,
-                        self.fitted.input().param_names(),
-                        self.fitted.input().has_intercept(),
-                        |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
-                    )?;
-                    (new_data.clone(), probability)
-                }
-                None => (self.source_data.bind(py).clone(), self.fitted.predict()),
+                Some(new_data) => predict_out_of_sample(
+                    new_data,
+                    self.fitted.input().param_names(),
+                    self.fitted.input().has_intercept(),
+                    |x_columns| Ok(self.fitted.predict_new_data(x_columns)),
+                )?,
+                None => (self.source_data.clone_ref(py), self.fitted.predict()),
             };
 
-            append_predicted_column(&source, "predicted_probability", probability)
+            append_predicted_column(source.bind(py), "predicted_probability", probability)
         })
     }
 
@@ -494,6 +559,29 @@ impl ProbitResult {
                 .map_err(mle_error_to_pyerr)?;
 
             Ok(MarginalEffectsResult::from_engine(&effects))
+        })
+    }
+
+    /// Covariance matrix of the marginal effects (delta method, `J Sigma J'`), as
+    /// `(param_names, rows)`. The names are those of `marginal_effects()` (no intercept) and
+    /// the matrix is `m x m` in that order. It does not depend on `confidence_level`, so
+    /// `marginal_effects` is evaluated at a fixed level and only the matrix is kept.
+    ///
+    /// # Errors
+    /// - `at` is not one of `"overall"`, `"mean"`, `"median"` (case-insensitive):
+    ///   `ValidationError`
+    #[pyo3(signature = (at="overall".to_string()))]
+    fn marginal_effects_cov(
+        &self,
+        py: Python<'_>,
+        at: String,
+    ) -> PyResult<(Vec<String>, Vec<Vec<f64>>)> {
+        guard(|| {
+            let at = parse_marginal_effects_at(&at)?;
+            let effects = py
+                .detach(|| self.fitted.marginal_effects(at, MARGINAL_EFFECTS_COV_LEVEL))
+                .map_err(mle_error_to_pyerr)?;
+            Ok((effects.param_names().to_vec(), mat_to_rows(effects.cov())))
         })
     }
 }
@@ -599,6 +687,8 @@ fn fit_frame(
     .map_err(mle_error_to_pyerr)?;
 
     Ok(ProbitResult {
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        cov_rank_bound: estimator.cov_rank_bound(),
         params: estimator.params().to_vec(),
         std_errors: estimator.std_errors().to_vec(),
         cov_params: mat_to_rows(estimator.cov_params()),

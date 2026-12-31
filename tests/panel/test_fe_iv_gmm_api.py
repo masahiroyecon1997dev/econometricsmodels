@@ -10,14 +10,23 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
-from _assertions import assert_option_case_insensitive
+from _assertions import (
+    assert_close,
+    assert_dict_close,
+    assert_option_case_insensitive,
+)
 from _helpers import CASE_SPELLINGS
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FEIV,
     CStatisticResult,
     FEIVOptions,
     FEIVResults,
     _lib,
+)
+
+from benchmark.panel.constants import (
+    PANEL_COV_TYPES,
 )
 
 N_ENTITIES = 12
@@ -79,7 +88,7 @@ def test_fit_succeeds_and_returns_fe_iv_gmm_results(data):
     assert result.dep_var_name == "y"
 
 
-def test_default_options_use_two_step_with_the_cluster_weight(data):
+def test_default_options_use_two_step_with_the_classical_weight(data):
     result = FEIV(
         data,
         y="y",
@@ -89,9 +98,9 @@ def test_default_options_use_two_step_with_the_cluster_weight(data):
         effects=["entity"],
         options=FEIVOptions(estimator="gmm"),
     ).fit()
-    assert result.cov_type == "cluster"
+    assert result.cov_type == "classical"
     assert result.gmm_type == "two_step"
-    assert result.gmm_weight_type == "cluster"
+    assert result.gmm_weight_type == "classical"
     assert result.n_iter == 2
     assert result.converged is True
     assert result.stat_dist == "normal"
@@ -101,33 +110,6 @@ def test_default_options_use_two_step_with_the_cluster_weight(data):
 
 
 # ── API構造 ──────────────────────────────────────────────────────────────
-
-
-def test_params_table_structure(data):
-    result = _fit(data, ["a"])
-    rows = result.params_table()
-    assert [row["param_name"] for row in rows] == result.param_names
-    for row in rows:
-        name = row["param_name"]
-        assert row["param"] == result.params[name]
-        assert row["std_error"] == result.std_errors[name]
-        assert row["test_stat"] == result.test_stats[name]
-        assert row["p_value"] == result.p_values[name]
-        assert (row["conf_lower"], row["conf_upper"]) == result.conf_int[name]
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(data):
-    result = _fit(data, ["a", "b"])
-    keys = list(result.params)
-    assert keys == result.param_names
-    for table in (
-        result.std_errors,
-        result.test_stats,
-        result.p_values,
-        result.conf_int,
-        result.cov_params,
-    ):
-        assert list(table) == keys
 
 
 def test_overid_test_is_hansen_j(data):
@@ -245,8 +227,12 @@ def test_c_stat_wraps_the_engine_output(data):
     assert c.distribution == "chi2"
     assert c.variables == ["a"]
     assert c.instruments == ["z3"]
-    assert c.statistic == pytest.approx(
-        c.j_with_tested - c.j_without_tested, rel=1e-12
+    assert_close(
+        c.statistic,
+        c.j_with_tested - c.j_without_tested,
+        "c_stat",
+        rtol=TOLERANCES["fe_iv_gmm_api"]["rtol_identity"],
+        atol=0.0,
     )
 
 
@@ -285,14 +271,15 @@ def test_options_are_not_read_before_fit(data):
 
 
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
-@pytest.mark.parametrize(
-    "cov_type", ["classical", "hc1", "hc2", "hc3", "cluster", "dk"]
-)
+@pytest.mark.parametrize("cov_type", PANEL_COV_TYPES)
 def test_cov_type_is_case_insensitive(data, cov_type, spelling):
     """全`cov_type`で、`res.cov_type`が正規形（小文字）で返り、どの大文字小文字の綴りでも正規形と
     同一の推定結果になる。`hc0`はFEIVでは受け付けない（`test_fe_iv_gmm_validation.py`）。`dk`は
     `dk_time`が無いと`ValidationError`になるため`dk_time="time"`を渡す。"""
-    kwargs = {"dk_time": "time"} if cov_type == "dk" else {}
+    kwargs = {
+        "dk": {"dk_time": "time"},
+        "cluster": {"cluster": "entity"},
+    }.get(cov_type, {})
 
     def fit(label: str) -> FEIVResults:
         return _fit(data, ["a", "b"], cov_type=label, **kwargs)
@@ -322,3 +309,40 @@ def test_repr_has_header_and_one_row_per_coefficient(data):
     lines = text.splitlines()
     assert lines[0].startswith("FEIVResults(dep_var='y'")
     assert len(lines) == 2 + 3
+
+
+# ── Driscoll-Kraayのカーネル ─────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("kernel", "bandwidth"), [("parzen", None), ("qs", None), ("qs", 2.5)]
+)
+def test_one_step_dk_standard_errors_equal_two_stage_least_squares(
+    data, kernel, bandwidth
+):
+    """`one_step`のサンドイッチは2SLSのサンドイッチと一致する。GMMはモーメント条件の分散、
+    2SLSは係数の共分散と別の経路でカーネルを適用するので、両方に同じカーネルが渡ることの確認になる。"""
+    options = {
+        "cov_type": "dk",
+        "dk_time": "time",
+        "dk_kernel": kernel,
+        "dk_bandwidth": bandwidth,
+    }
+    gmm = _fit(data, ["a"], gmm_type="one_step", **options)
+    two_sls = FEIV(
+        data,
+        y="y",
+        x_exog=["x1"],
+        x_endog=["a"],
+        instruments=["z1", "z2", "z3"],
+        effects=["entity"],
+        options=FEIVOptions(**options),
+    ).fit()
+    assert gmm.dk_kernel_used == two_sls.dk_kernel_used == kernel
+    assert_dict_close(
+        gmm.std_errors,
+        two_sls.std_errors,
+        "std_errors",
+        rtol=TOLERANCES["fe_iv_gmm_reduction"]["rtol"],
+        atol=0.0,
+    )

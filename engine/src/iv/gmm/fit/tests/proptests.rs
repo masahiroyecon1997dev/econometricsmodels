@@ -15,6 +15,7 @@ use crate::iv::gmm::WeightType;
 use crate::iv::two_sls::TwoSlsEstimator;
 use crate::linear::ols::CovType as OlsCovType;
 use crate::shared::gmm_iteration::gmm_point_estimate;
+use crate::shared::test_timeout::proptest_config;
 use faer::Mat;
 use proptest::prelude::*;
 use std::collections::HashMap;
@@ -65,7 +66,7 @@ fn design_matrices(case: &IvCase) -> (Mat<f64>, Mat<f64>, Mat<f64>) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(proptest_config(256))]
 
     /// `weight_type=Classical`のGMM点推定は2SLSの点推定と一致する（`W₁∝(Z'Z)⁻¹`）。
     #[test]

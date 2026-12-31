@@ -3,6 +3,7 @@
 use super::*;
 use crate::shared::covariance::HcVariant;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 mod absorbed;
 mod invariance;
@@ -112,7 +113,11 @@ pub(super) fn covariance<'a>(
         "hc2" => ScoreCovariance::Hc(HcVariant::Hc2),
         "hc3" => ScoreCovariance::Hc(HcVariant::Hc3),
         "cluster" => ScoreCovariance::Cluster(groups),
-        "hac" => ScoreCovariance::Hac { lags: 2, order },
+        "hac" => ScoreCovariance::Hac {
+            kernel: HacKernel::Bartlett,
+            bandwidth: 2.0,
+            order,
+        },
         _ => unreachable!(),
     }
 }

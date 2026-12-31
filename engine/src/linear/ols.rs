@@ -19,12 +19,16 @@
 //! - `cov_params.rs`: cov_type別の共分散行列と推論の自由度、HACラグの解決、クラスター数の事前検証
 //! - `fit.rs`: `fit`の本体（検証順序・最小二乗・共分散・t検定・適合度・F検定のオーケストレーション）
 //! - `wald.rs`: 設計行列の末尾`q`列に対するWald検定（`wald_test_last_columns`）
+//! - `auxiliary.rs`: 推定量を作らない補助回帰（`AuxiliaryFit`。Wu-Hausman・REのハウスマン検定が使う）
 //! - `predict.rs`: `predict_new_data`
+//! - `predict_interval.rs`: `predict_intervals`（予測値の信頼区間・予測区間）
 
 use faer::Mat;
 
 use crate::linear::common::LeastSquaresError;
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference;
+use crate::shared::kernel::HacKernel;
 use crate::shared::orthonormal::WaldCoordinates;
 
 mod auxiliary;
@@ -33,12 +37,16 @@ mod cov_type;
 mod fit;
 mod input;
 mod predict;
+mod predict_interval;
 mod wald;
 
 pub(crate) use auxiliary::AuxiliaryFit;
 pub use cov_type::CovType;
 pub use input::OlsInput;
 pub use predict::predict_new_data;
+pub use predict_interval::{
+    ExtraVariance, OrthogonalCovariance, PredictionIntervals, predict_intervals,
+};
 
 /// OLSの推定結果。
 ///
@@ -92,14 +100,18 @@ pub struct OlsEstimator {
     /// （`shared::orthonormal`）。`cov_params`を作ってから反転すると、傾きの相関が極端に高い
     /// ときに桁落ちするため、`V`を介さずこちらで統計量を求める。
     wald: WaldCoordinates,
+    /// 設計行列のQR分解の上三角の因子`R`（k×k）。区間の計算（[`predict_intervals`]）が`M̃`と組で使う。
+    r_factor: Mat<f64>,
     /// t検定・F検定・信頼区間に使う自由度。通常`df_resid`と同じだが`cov_type=Cluster`の
     /// ときだけ`G-1`になる（`fit()`のdocコメント「df_inference」参照）。`cov_params`と
     /// 同じ理由で保持している。
     df_inference: usize,
-    /// `cov_type=Hac`のとき、実際に使われたラグ数（`hac_lags`明示指定、または`None`なら
-    /// 経験則による自動計算の結果）。`CovType::Hac`の`lags`はユーザー指定値のまま
+    /// `cov_type=Hac`のとき、実際に使われたカーネルとバンド幅（バンド幅は明示指定値、または`None`なら
+    /// 経験則による自動計算の結果）。`CovType::Hac`の`bandwidth`はユーザー指定値のまま
     /// 変更しないため別フィールドで保持する。`Hac`以外では`None`。
-    hac_lags_used: Option<usize>,
+    hac_used: Option<(HacKernel, f64)>,
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference`は`G-1`）。`Cluster`以外では`None`。
+    n_clusters: Option<usize>,
 }
 
 impl OlsEstimator {
@@ -257,6 +269,16 @@ impl OlsEstimator {
         &self.cov_params
     }
 
+    /// 設計行列のQR分解`X = QR`の上三角の因子`R` (k, k)
+    pub fn r_factor(&self) -> &Mat<f64> {
+        &self.r_factor
+    }
+
+    /// 直交座標のミート`M̃` (k, k)。`cov_params = R⁻¹ M̃ R⁻ᵀ`
+    pub fn orthogonal_meat(&self) -> &Mat<f64> {
+        &self.wald.meat
+    }
+
     /// t統計量 (k, 1)
     pub fn test_stats(&self) -> &Mat<f64> {
         &self.test_stats
@@ -323,10 +345,25 @@ impl OlsEstimator {
         self.df_inference
     }
 
-    /// `cov_type=Hac`のとき、実際に使われたラグ数（`hac_lags`の明示指定値、または
+    /// `cov_type=Hac`のとき、実際に使われたカーネル。`Hac`以外は`None`。
+    pub fn hac_kernel_used(&self) -> Option<HacKernel> {
+        self.hac_used.map(|(kernel, _)| kernel)
+    }
+
+    /// `cov_type=Hac`のとき、実際に使われたバンド幅（`bandwidth`の明示指定値、または
     /// 未指定時に経験則で自動計算した値）。`Hac`以外は`None`。
-    pub fn hac_lags_used(&self) -> Option<usize> {
-        self.hac_lags_used
+    pub fn hac_bandwidth_used(&self) -> Option<f64> {
+        self.hac_used.map(|(_, bandwidth)| bandwidth)
+    }
+
+    /// クラスターロバストの`cov_params`のランクの上限がパラメータ数を下回るときの上限。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.n_clusters?, self.cov_params.nrows(), true)
+    }
+
+    /// `cov_type=Cluster`のとき、クラスター数`G`（`df_inference()`は`G-1`）。`Cluster`以外は`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
     }
 
     /// F統計量の自由度`(分子, 分母)`。`f_statistic()`が`None`のときは`None`。

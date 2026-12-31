@@ -1,13 +1,14 @@
 //! `fit`レベルのproperty-basedテスト（固定シナリオとは別に、加法シフト・スケール・行の並べ替えの
 //! 不変性などを、ランダムなパネルで検証する）。
 
+use super::fit_fe;
 use crate::linear::ols::CovType;
 use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
-use crate::panel::fe::FeEstimator;
 use crate::panel::fe::input::FeCovType;
 use crate::panel::fe::input::FeEffects;
 use crate::panel::fe::input::FeInput;
+use crate::shared::test_timeout::proptest_config;
 use proptest::collection;
 use proptest::prelude::*;
 
@@ -109,7 +110,7 @@ fn fit_slopes(
 ) -> Option<(Vec<f64>, Vec<f64>)> {
     let names: Vec<String> = (0..x.len()).map(|j| format!("x{j}")).collect();
     let input = FeInput::from_columns(y, x, names, entity, Some(time), "y".to_string()).ok()?;
-    let est = FeEstimator::fit(input, case.effects, cov, 0.95).ok()?;
+    let est = fit_fe(input, case.effects, cov, 0.95).ok()?;
     let k = x.len();
     let params = (0..k).map(|j| *est.params().get(j, 0)).collect();
     let se = (0..k).map(|j| *est.std_errors().get(j, 0)).collect();
@@ -145,7 +146,7 @@ fn assert_all_approx_eq(actual: &[f64], expected: &[f64], msg: &str) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(proptest_config(64))]
 
     /// yにentity定数（2-wayはtime定数も）を加えても、傾き・SEは変わらない
     /// （固定効果が吸収するため）。

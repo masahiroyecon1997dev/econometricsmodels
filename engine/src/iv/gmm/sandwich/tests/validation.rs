@@ -13,6 +13,7 @@ use crate::shared::covariance::HcVariant;
 use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 use faer::Mat;
 
 /// `cov_type=Cluster`で`groups`未指定なら`MissingClusterColumn`
@@ -132,10 +133,10 @@ fn fit_returns_validation_error_when_cov_type_cluster_count_at_most_slopes() {
     );
 }
 
-/// `cov_type=Hac`の`lags`が範囲外（負・n以上）なら`InvalidHacLags`
+/// `cov_type=Hac`の`lags`が範囲外（負・n以上）なら`InvalidHacBandwidth`
 /// （`weight_type`側の同種の検証と対になる、こちらは`cov_type`側）。
 #[test]
-fn fit_returns_invalid_hac_lags_error_when_cov_type_hac_lags_out_of_range() {
+fn fit_returns_invalid_hac_bandwidth_error_when_the_cov_type_bandwidth_is_out_of_range() {
     let (y, x_endog, z1, z2) = heteroskedastic_test_columns();
     let n = y.len();
     let input = IvInput::from_columns(
@@ -158,14 +159,15 @@ fn fit_returns_invalid_hac_lags_error_when_cov_type_hac_lags_out_of_range() {
         },
         true,
         CovType::Hac {
-            lags: Some(-1),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(-1.0),
             time_order: row_time_order(n),
         },
         0.95,
     );
     assert_eq!(
         result.unwrap_err(),
-        IvError::Common(CommonError::InvalidHacLags { hac_lags: -1, n })
+        IvError::Common(CommonError::InvalidHacBandwidth { bandwidth: -1.0, n })
     );
 }
 

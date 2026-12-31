@@ -5,6 +5,7 @@ use crate::linear::common::row_time_order;
 use crate::linear::ols::CovType;
 use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn fit_auxiliary_recovers_known_coefficients_for_exact_fit_data() {
@@ -296,7 +297,8 @@ fn fit_computes_robust_wald_f_test_for_hc_and_hac() {
     )
     .unwrap();
     let cov_type_hac = CovType::Hac {
-        lags: Some(1),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(1.0),
         time_order: row_time_order(5),
     };
     let estimator_hac = OlsEstimator::fit(input_hac, cov_type_hac, 0.95).unwrap();

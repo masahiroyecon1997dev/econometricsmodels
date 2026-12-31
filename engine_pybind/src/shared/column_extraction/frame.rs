@@ -135,8 +135,8 @@ fn parse_marker(column_name: &str) -> Option<(&str, &str)> {
 /// （[`missing_column_error`]）が「存在しない」ではなく「取り込めないdtype」と報告するために使う。
 const UNREADABLE_MARKER: &str = "\u{1}unreadable\u{1}";
 
-/// `fit()`に渡されたデータ。推定に使う列だけを取り込んだ`frame`と、元のPythonオブジェクト
-/// `source`（`augment()`が全列を残して予測値の列を足すために保持する）。
+/// `fit()`の`data`や`predict()`/`augment()`の`new_data`の取り込み結果。指名した列だけを取り込んだ
+/// `frame`と、元のオブジェクトの浅いコピー`source`（`augment()`が全列を残して予測値の列を足す）。
 pub struct SelectedData {
     /// 元の`polars.DataFrame`の浅いコピー（列は共有し、データはコピーしない）。
     pub source: Py<PyAny>,
@@ -166,8 +166,14 @@ pub fn select_columns(
             "failed to read {param_name} as a polars.DataFrame: {err}"
         ))
     };
-    let schema = ob.getattr("schema").map_err(read)?;
-    let height: usize = ob
+    // 元のオブジェクトそのものではなく、列を共有する浅いコピー（`DataFrame.clone()`）を先に取り、
+    // 以降はコピーだけを読んで、`source`として返す。結果が保持する間や列を読んでいる間に、利用者
+    // （別のスレッドを含む）が元のデータをその場で変更（`replace_column`・`drop_in_place`・
+    // `extend`等）しても、推定に使った値と`augment()`や診断検定が読むデータが食い違わないようにする
+    // ため。属性の読み取りはPythonのメソッド呼び出しなので、途中で他のスレッドに切り替わる。
+    let source = ob.call_method0("clone").map_err(read)?;
+    let schema = source.getattr("schema").map_err(read)?;
+    let height: usize = source
         .getattr("height")
         .and_then(|h| h.extract())
         .map_err(read)?;
@@ -185,7 +191,7 @@ pub fn select_columns(
             markers.push(Series::new_null(marker.as_str().into(), height).into());
             continue;
         }
-        let series: pyo3_polars::PySeries = ob
+        let series: pyo3_polars::PySeries = source
             .call_method1("get_column", (name,))
             .and_then(|s| s.extract())
             .map_err(read)?;
@@ -197,11 +203,10 @@ pub fn select_columns(
             "failed to read {param_name} as a polars.DataFrame: {err}"
         ))
     })?;
-    // 元のオブジェクトそのものではなく、列を共有する浅いコピー（`DataFrame.clone()`）を持つ。
-    // 結果が保持する間に、利用者が元のデータをその場で変更（`replace_column`・`drop_in_place`
-    // ・`extend`等）しても、結果の`augment()`や診断検定に混入しないようにするため。
-    let source = ob.call_method0("clone").map_err(read)?.unbind();
-    Ok(SelectedData { source, frame })
+    Ok(SelectedData {
+        source: source.unbind(),
+        frame,
+    })
 }
 
 /// 列`name`が`df`に無いときのエラー。取り込めないdtypeのために目印の列が入っていれば

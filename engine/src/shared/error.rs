@@ -1,13 +1,9 @@
 //! 系統をまたいで共有するバリデーションエラー型。
 //!
-//! `engine::linear::common::LeastSquaresError`と`engine::nonlinear::common::MleError`で、
-//! `DimensionMismatch`/`InsufficientObservations`/`InvalidConfidenceLevel`/
-//! `MissingClusterColumn`/`InsufficientClusters`等のバリアントがエラーメッセージの文言まで
-//! 完全に重複していた（その後、OLS/2SLS/GMMで重複していた`InvalidHacLags`や、数値的な
-//! ほぼ特異性を表す`NearSingularMatrix`、実装の誤りを表す`Internal`も加えている）。
-//! IV/panel/causal/io/time_series等、今後7系統・20〜30手法に増える前提のため、
-//! 系統をまたぐ共通バリデーション・計算エラーをここに集約し、各系統のエラー型はthiserrorの
-//! `#[error(transparent)] Common(#[from] CommonError)`で包む設計にする。
+//! `DimensionMismatch`/`InsufficientObservations`/`InvalidConfidenceLevel`/`MissingClusterColumn`/
+//! `InsufficientClusters`/`InvalidHacBandwidth`/`NearSingularMatrix`/`Internal`等、系統をまたいで同じ意味・文面になる
+//! バリアントをここに集約し、各系統のエラー型はthiserrorの`#[error(transparent)] Common(#[from] CommonError)`で
+//! 包む（系統ごとに重複させると、文面や条件が片方だけずれる）。
 //!
 //! 文面と`ValidationError`/`ComputationError`の別は、各バリアントの[`ErrorInfo::report()`]が返す
 //! `code`を引いてカタログ（`shared::error_catalog`）が決める。
@@ -71,6 +67,9 @@ pub enum MatrixKind {
     /// GMMの重みで白色化した構造方程式のモーメント行列`Ĝ = Z̃'X`（`X'ZWZ'X = Ĝ'Ĝ`のパンの因子）の、
     /// 列を揃えた条件数・ランクの判定。
     GmmBread,
+    /// k-classの行列`X'(I − κM_Z)X`（列を`X̂`で正規化した形）と、LIMLの`κ`を求める
+    /// `W'M_X1 W`（`M_X1`は外生変数の残差化）。
+    KClassMoment,
 }
 
 impl MatrixKind {
@@ -84,6 +83,7 @@ impl MatrixKind {
             Self::Opg => "OPG",
             Self::GmmWeight => "GMM_WEIGHT",
             Self::GmmBread => "GMM_BREAD",
+            Self::KClassMoment => "K_CLASS_MOMENT",
         }
     }
 }
@@ -94,7 +94,7 @@ impl MatrixKind {
 /// （`.claude/rules/rust-style.md`「エラーハンドリング」参照）。`engine_pybind`側は
 /// [`ErrorInfo::report()`]の結果（`code`・`params`）を`to_pyerr`で例外にするだけで、
 /// バリアントごとの分岐は持たない。
-#[derive(Debug, Error, PartialEq)]
+#[derive(Debug, Clone, Error, PartialEq)]
 pub enum CommonError {
     /// yとxの行数が一致しない。`engine_pybind`は同じ`DataFrame`の列から作るため、Python APIからは
     /// 起こらない（起きたら実装の誤りなので`INTERNAL_ERROR`として報告する）。
@@ -141,8 +141,10 @@ pub enum CommonError {
     /// 数`q`（= `k - k_constant`）以下。クラスターロバスト共分散`Ŝ = Σ_g S_g S_g'`は、
     /// クラスター寄与スコアの総和がゼロ（OLSの正規方程式`X'e = 0`、MLEの一次条件
     /// `Σ_i s_i = 0`）になるため`rank(Ŝ) ≤ g - 1`であり、`g <= q`だと検定の`q×q`
-    /// 部分行列が構造的に特異になる。`g`（クラスター列のユニーク数）も`q`（説明変数の
-    /// 列数）も入力だけから判定できるため、行列計算を待たず`fit()`冒頭で弾く。
+    /// 部分行列が構造的に特異になる。スコアの総和が0にならない推定量（`κ ≠ 1`のk-class、
+    /// 過剰識別のCUE、未収束の最尤推定）は上限が`g`で、`g == q`では特異とは限らないが、同じ
+    /// 条件で弾く（`docs/spec/inference-conventions.md`7章）。`g`（クラスター列のユニーク数）も
+    /// `q`（説明変数の列数）も入力だけから判定できるため、行列計算を待たず`fit()`冒頭で弾く。
     /// `InsufficientClusters`（`g < 2`）とはメッセージが異なるため
     /// 別バリアントに分ける。
     ///
@@ -169,6 +171,7 @@ pub enum CommonError {
     /// `S = Σ_g S_g S_g'`はG個のランク1行列の和なので`rank(S) ≤ g`。丁度識別（`l == k`）の
     /// ときは`Z'ê = 0`（`Σ_g S_g = 0`）が成り立つため`rank(S) ≤ g-1`となり、`g <= l`で
     /// 特異になる。過剰識別（`l > k`）では`Z'ê = 0`が成り立たないため`g < l`で特異になる。
+    /// 過剰識別の`gmm_type="iterated"`・`"cue"`は`g == l`も退化する（`validate_weight_type`）。
     /// `cov_type=Cluster`の[`CommonError::InsufficientClustersForInference`]（係数共分散の
     /// Wald部分行列、閾値は`q`）とは対象・閾値が異なる別軸のため別のバリアントとする。IV・固定効果つきGMMが共有する。
     /// `g`・`l`は入力だけから判定できるため、行列計算を待たず`fit()`冒頭で弾く。
@@ -176,7 +179,8 @@ pub enum CommonError {
     InsufficientClustersForWeightMatrix {
         g: usize,
         l: usize,
-        /// 必要なクラスター数の下限（過剰識別は`l`、丁度識別は`l + 1`）。
+        /// 必要なクラスター数の下限（過剰識別の`two_step`は`l`、丁度識別と`iterated`・`cue`は
+        /// `l + 1`）。
         min_clusters: usize,
     },
 
@@ -210,13 +214,30 @@ pub enum CommonError {
     #[error("{}", self.catalog_message())]
     CStatisticUndefined,
 
-    /// `cov_type="hac"`（GMMの`weight_type="hac"`を含む）の`hac_lags`が負、または観測数`n`以上（`[0, n)`の範囲外）。
+    /// `cov_type="hac"`（GMMの`weight_type="hac"`を含む）の`hac_bandwidth`が`[0, n - 1]`の範囲外
+    /// （`n`は観測数。NaN・無限大を含む）。
     ///
-    /// OLS/WLS・2SLS・GMMのHACが共有する検証（`shared::covariance::resolve_hac_lags`）。
+    /// OLS/WLS・2SLS・GMMのHACが共有する検証（`shared::covariance::resolve_hac_bandwidth`）。
     /// パネルのDriscoll-Kraay型HACは上限が観測数`n`ではなく時点数`t`なので、同型でも
     /// 別のバリアント（`PanelError::InvalidDkBandwidth`）にしてある。
     #[error("{}", self.catalog_message())]
-    InvalidHacLags { hac_lags: i64, n: usize },
+    InvalidHacBandwidth { bandwidth: f64, n: usize },
+
+    /// 非整数の`hac_bandwidth`を、整数値だけを受けるカーネル（Bartlett・Parzen）に指定した
+    /// （`HacKernel::accepts_bandwidth`）。
+    #[error("{}", self.catalog_message())]
+    HacBandwidthNotInteger { bandwidth: f64 },
+
+    /// `hac_kernel="qs"`のバンド幅が大きく、共分散の実効的なランク（約`1.2 n / L`）が、支えるべき
+    /// `dimensions`個（検定する傾き係数、またはGMMの重み行列のモーメント条件）以下になる
+    /// （`HacKernel::rank_deficient_bandwidth_limit`）。`max_bandwidth`はこれ未満なら受け入れる値。
+    #[error("{}", self.catalog_message())]
+    HacQsBandwidthTooLarge {
+        bandwidth: f64,
+        n: usize,
+        dimensions: usize,
+        max_bandwidth: f64,
+    },
 
     /// `matrix`が数値的にほぼ特異で、推定量や共分散の計算を続けられない（設計行列の列を単位長に
     /// 揃えた条件数が上限を超える場合（`DESIGN_GRAM`。列の単位を変えても合否は動かない）、共分散や
@@ -286,19 +307,34 @@ impl ErrorInfo for CommonError {
                 ErrorReport::new(ErrorCode::ConfidenceLevelOutOfRange)
                     .param("value", *confidence_level)
             }
-            Self::InvalidHacLags { hac_lags, n } => ErrorReport::new(ErrorCode::HacLagsOutOfRange)
-                .param("value", *hac_lags)
+            Self::InvalidHacBandwidth { bandwidth, n } => {
+                ErrorReport::new(ErrorCode::HacBandwidthOutOfRange)
+                    .param("value", *bandwidth)
+                    .param("n_obs", *n)
+                    .param("max", n.saturating_sub(1))
+            }
+            Self::HacBandwidthNotInteger { bandwidth } => {
+                ErrorReport::new(ErrorCode::HacBandwidthNotInteger).param("value", *bandwidth)
+            }
+            Self::HacQsBandwidthTooLarge {
+                bandwidth,
+                n,
+                dimensions,
+                max_bandwidth,
+            } => ErrorReport::new(ErrorCode::HacQsBandwidthTooLarge)
+                .param("value", *bandwidth)
                 .param("n_obs", *n)
-                .param("max", n.saturating_sub(1)),
+                .param("n_coefficients", *dimensions)
+                .param("max_bandwidth", *max_bandwidth),
             Self::InsufficientObservations { n, k } => {
                 ErrorReport::new(ErrorCode::InsufficientObservations)
                     .param("n_obs", *n)
                     .param("n_params", *k)
                     .param("min_obs", k + 1)
             }
-            Self::MissingClusterColumn { setting } => {
-                ErrorReport::new(ErrorCode::ClusterRequired).param("setting", setting.name())
-            }
+            Self::MissingClusterColumn { setting } => ErrorReport::new(ErrorCode::ClusterRequired)
+                .param("setting", setting.name())
+                .param("example", "firm_id"),
             Self::InsufficientClusters { setting, g } => {
                 ErrorReport::new(ErrorCode::ClusterCountTooSmall)
                     .param("setting", setting.name())
@@ -417,11 +453,21 @@ mod tests {
             CommonError::InvalidConfidenceLevel {
                 confidence_level: f64::NAN,
             },
-            CommonError::InvalidHacLags {
-                hac_lags: usize::MAX as i64,
+            CommonError::InvalidHacBandwidth {
+                bandwidth: f64::NAN,
                 n: usize::MAX,
             },
-            CommonError::InvalidHacLags { hac_lags: 5, n: 5 },
+            CommonError::InvalidHacBandwidth {
+                bandwidth: 5.0,
+                n: 5,
+            },
+            CommonError::HacBandwidthNotInteger { bandwidth: 2.5 },
+            CommonError::HacQsBandwidthTooLarge {
+                bandwidth: 12.0,
+                n: 200,
+                dimensions: 21,
+                max_bandwidth: 240.0 / 21.0,
+            },
         ] {
             let report = err.report();
             assert!(report.validate().is_ok());
@@ -445,16 +491,24 @@ mod tests {
         assert_eq!(level.code(), ErrorCode::ConfidenceLevelOutOfRange);
         assert!(level.validate().is_ok());
 
-        let lags = CommonError::InvalidHacLags {
-            hac_lags: 100,
+        let bandwidth = CommonError::InvalidHacBandwidth {
+            bandwidth: 100.0,
             n: 100,
         }
         .report();
-        assert_eq!(lags.code(), ErrorCode::HacLagsOutOfRange);
-        assert!(lags.validate().is_ok());
+        assert_eq!(bandwidth.code(), ErrorCode::HacBandwidthOutOfRange);
+        assert!(bandwidth.validate().is_ok());
         assert_eq!(
-            lags.message(),
-            "hac_lags must be from 0 to 99, one less than the number of observations (100), got 100."
+            bandwidth.message(),
+            "hac_bandwidth must be from 0 to 99, one less than the number of observations (100), got 100.0."
+        );
+
+        let fraction = CommonError::HacBandwidthNotInteger { bandwidth: 2.5 }.report();
+        assert_eq!(fraction.code(), ErrorCode::HacBandwidthNotInteger);
+        assert!(fraction.validate().is_ok());
+        assert_eq!(
+            fraction.message(),
+            "hac_bandwidth must be a whole number unless hac_kernel is \"qs\", got 2.5."
         );
     }
 
@@ -484,7 +538,7 @@ mod tests {
             (
                 CommonError::InsufficientClustersForInference { g: 2, q: 3 },
                 ErrorCode::ClusterCountNotAboveSlopes,
-                r#"cov_type="cluster" needs more clusters than slope coefficients for the overall F/Wald test: the cluster column has 2 clusters for 3 slope coefficient(s); at least 4 are needed."#,
+                r#"cov_type="cluster" needs more clusters than slope coefficients: with 2 clusters for 3 slope coefficient(s), the cluster covariance of the slopes can be singular. At least 4 clusters are needed."#,
             ),
         ];
         for (err, code, message) in cases {
@@ -540,12 +594,12 @@ mod tests {
             "confidence_level must be strictly between 0 and 1, got 1.5."
         );
         assert_eq!(
-            CommonError::InvalidHacLags {
-                hac_lags: -1,
+            CommonError::InvalidHacBandwidth {
+                bandwidth: -1.0,
                 n: 100
             }
             .to_string(),
-            "hac_lags must be from 0 to 99, one less than the number of observations (100), got -1."
+            "hac_bandwidth must be from 0 to 99, one less than the number of observations (100), got -1.0."
         );
     }
 

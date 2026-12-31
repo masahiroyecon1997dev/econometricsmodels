@@ -1,7 +1,9 @@
 //! 正規誤差を仮定した最小二乗の適合度統計量（R²・調整済みR²・対数尤度・AIC・BIC）。
 //!
-//! 重み付き最小二乗（WLS）は重み付き平均のTSSと変換のヤコビアン補正が要るため、この式を
-//! そのまま使ってはいけない（`WlsEstimator`が別に計算している）。
+//! 重み付き最小二乗（WLS）は重み付き平均のTSSと変換のヤコビアン補正が要るため、
+//! [`gaussian_goodness_of_fit`]（重みなしのTSSを`Mat`から作る）をそのまま使ってはいけない。
+//! WLSは[`total_sum_of_squares`]（重み付き）で作ったTSSを[`gaussian_goodness_of_fit_from_sums`]に渡し、
+//! 対数尤度のヤコビアン補正を[`GaussianGoodnessOfFit::with_log_likelihood_shift`]で足す。
 
 use faer::Mat;
 
@@ -13,6 +15,30 @@ pub(crate) struct GaussianGoodnessOfFit {
     pub(crate) log_likelihood: f64,
     pub(crate) aic: f64,
     pub(crate) bic: f64,
+}
+
+impl GaussianGoodnessOfFit {
+    /// 対数尤度に`shift`を足し、AIC/BICを`n`・`k`で作り直した結果を返す（R²・調整済みR²は変えない）。
+    ///
+    /// WLSの`sqrt(weight)`変換のヤコビアン補正`+0.5*Σlog(w_i)`のように、尤度だけが
+    /// 変換後データのOLSと異なる手法が使う。`n`・`k`は作ったときと同じ値を渡す。
+    pub(crate) fn with_log_likelihood_shift(self, shift: f64, n: usize, k: usize) -> Self {
+        let log_likelihood = self.log_likelihood + shift;
+        Self {
+            log_likelihood,
+            aic: aic(log_likelihood, k),
+            bic: bic(log_likelihood, n, k),
+            ..self
+        }
+    }
+}
+
+fn aic(log_likelihood: f64, k: usize) -> f64 {
+    -2.0 * log_likelihood + 2.0 * (k as f64)
+}
+
+fn bic(log_likelihood: f64, n: usize, k: usize) -> f64 {
+    -2.0 * log_likelihood + (n as f64).ln() * (k as f64)
 }
 
 /// 完全フィット（残差が丸め誤差の範囲で0）か。`SSR <= k * epsilon * SST`。
@@ -41,6 +67,33 @@ pub(crate) fn total_sum_of_squares(y: &[f64], weights: Option<&[f64]>, has_inter
     }
 }
 
+/// [`total_sum_of_squares`]を、すでに`sqrt(w)`倍された`y_scaled = √w·y`から求める（元の`y`・`w`は不要）。
+/// `has_intercept`なら`Σw(y-ȳ_w)² = Σ(ỹ - ȳ_w√w)²`（`ȳ_w = Σ√w·ỹ / Σw`）、なければ`Σw·y² = Σỹ²`。
+/// `sqrt_weights`は`y_scaled`と同じ長さ。重みが全て1なら`total_sum_of_squares(y, None, _)`と一致する。
+pub(crate) fn scaled_total_sum_of_squares(
+    y_scaled: &[f64],
+    sqrt_weights: &[f64],
+    has_intercept: bool,
+) -> f64 {
+    debug_assert_eq!(y_scaled.len(), sqrt_weights.len());
+    if has_intercept {
+        let weight_sum: f64 = sqrt_weights.iter().map(|sw| sw * sw).sum();
+        let mean_numerator: f64 = y_scaled
+            .iter()
+            .zip(sqrt_weights)
+            .map(|(y, sw)| y * sw)
+            .sum();
+        let mean = mean_numerator / weight_sum;
+        y_scaled
+            .iter()
+            .zip(sqrt_weights)
+            .map(|(y, sw)| (y - mean * sw).powi(2))
+            .sum()
+    } else {
+        y_scaled.iter().map(|y| y * y).sum()
+    }
+}
+
 /// `y`（n×1）に`k`個の係数（切片を含む）をあてはめた残差平方和`ssr`から適合度統計量を求める。
 ///
 /// - `R² = 1 - SSR/SST`。`has_intercept`なら`SST = Σ(y-ȳ)²`、なければ`Σy²`（非中心化）。
@@ -56,29 +109,41 @@ pub(crate) fn gaussian_goodness_of_fit(
     has_intercept: bool,
 ) -> GaussianGoodnessOfFit {
     let n = y.nrows();
-    let df_resid = n - k;
-    let k_constant = usize::from(has_intercept);
-
     let sst: f64 = if has_intercept {
         let y_mean: f64 = (0..n).map(|i| *y.get(i, 0)).sum::<f64>() / (n as f64);
         (0..n).map(|i| (*y.get(i, 0) - y_mean).powi(2)).sum()
     } else {
         (0..n).map(|i| (*y.get(i, 0)).powi(2)).sum()
     };
+    gaussian_goodness_of_fit_from_sums(n, ssr, sst, k, has_intercept)
+}
+
+/// 残差平方和`ssr`と総平方和`sst`（呼び出し側の定義。重み付きでもよい）から適合度統計量を求める。
+/// 式は[`gaussian_goodness_of_fit`]と同じで、こちらがその本体。`n`は観測数。
+///
+/// 前提: `n > k`（`n - k`は`usize`の減算）。
+pub(crate) fn gaussian_goodness_of_fit_from_sums(
+    n: usize,
+    ssr: f64,
+    sst: f64,
+    k: usize,
+    has_intercept: bool,
+) -> GaussianGoodnessOfFit {
+    let df_resid = n - k;
+    let k_constant = usize::from(has_intercept);
+
     let r_squared = 1.0 - ssr / sst;
     let adj_r_squared = 1.0 - ((n - k_constant) as f64 / df_resid as f64) * (1.0 - r_squared);
 
     let log_likelihood =
         -(n as f64 / 2.0) * ((2.0 * std::f64::consts::PI).ln() + (ssr / n as f64).ln() + 1.0);
-    let aic = -2.0 * log_likelihood + 2.0 * (k as f64);
-    let bic = -2.0 * log_likelihood + (n as f64).ln() * (k as f64);
 
     GaussianGoodnessOfFit {
         r_squared,
         adj_r_squared,
         log_likelihood,
-        aic,
-        bic,
+        aic: aic(log_likelihood, k),
+        bic: bic(log_likelihood, n, k),
     }
 }
 
@@ -171,5 +236,58 @@ mod tests {
         assert!((fit.log_likelihood - expected_ll).abs() < 1e-12);
         assert!((fit.aic - (-2.0 * expected_ll + 4.0)).abs() < 1e-12);
         assert!((fit.bic - (-2.0 * expected_ll + n.ln() * 2.0)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn from_sums_matches_the_matrix_form_for_the_same_total_sum_of_squares() {
+        let y = [0.1, 0.1, 0.1, 0.7, 1.3];
+        let sst = total_sum_of_squares(&y, None, true);
+        let a = gaussian_goodness_of_fit(&column(&y), 0.5, 2, true);
+        let b = gaussian_goodness_of_fit_from_sums(5, 0.5, sst, 2, true);
+
+        assert!((a.r_squared - b.r_squared).abs() < 1e-15);
+        assert!((a.log_likelihood - b.log_likelihood).abs() < 1e-15);
+        assert!((a.aic - b.aic).abs() < 1e-12);
+        assert!((a.bic - b.bic).abs() < 1e-12);
+    }
+
+    #[test]
+    fn log_likelihood_shift_moves_the_information_criteria_but_not_r_squared() {
+        let base = gaussian_goodness_of_fit(&column(&[1.0, 2.0, 3.0, 5.0]), 2.0, 2, true);
+        let shifted = base.with_log_likelihood_shift(0.75, 4, 2);
+
+        assert_eq!(shifted.r_squared, base.r_squared);
+        assert_eq!(shifted.adj_r_squared, base.adj_r_squared);
+        assert!((shifted.log_likelihood - (base.log_likelihood + 0.75)).abs() < 1e-12);
+        assert!((shifted.aic - (base.aic - 1.5)).abs() < 1e-12);
+        assert!((shifted.bic - (base.bic - 1.5)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn scaled_total_sum_of_squares_matches_the_weighted_definition() {
+        let y = [1.0, 4.0, 2.5, 7.0, 3.0];
+        let w = [0.5, 2.0, 1.5, 0.25, 3.0];
+        let sqrt_w: Vec<f64> = w.iter().map(|wi| f64::sqrt(*wi)).collect();
+        let y_scaled: Vec<f64> = y.iter().zip(&sqrt_w).map(|(yi, s)| yi * s).collect();
+        for has_intercept in [true, false] {
+            let expected = total_sum_of_squares(&y, Some(&w), has_intercept);
+            let actual = scaled_total_sum_of_squares(&y_scaled, &sqrt_w, has_intercept);
+            assert!(
+                (actual - expected).abs() <= 1e-12 * expected.abs(),
+                "has_intercept={has_intercept}: {actual} vs {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn scaled_total_sum_of_squares_with_unit_weights_equals_the_unweighted_value() {
+        let y = [1.0, 4.0, 2.5, 7.0, 3.0];
+        let ones = [1.0; 5];
+        for has_intercept in [true, false] {
+            assert_eq!(
+                scaled_total_sum_of_squares(&y, &ones, has_intercept),
+                total_sum_of_squares(&y, None, has_intercept)
+            );
+        }
     }
 }

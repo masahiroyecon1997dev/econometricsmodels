@@ -14,9 +14,9 @@
 
 ## 検証範囲
 
-バランスパネルの`cov_type="cluster"`のみ（entityクラスターに加え、entity以外の
-クラスター列による境界ケース: 不均衡サイズ・G=3）。分散成分はplm
-推定のため、不均衡パネルは対象外。DK（Driscoll-Kraay）の自由度`T-1`は
+`cov_type="cluster"`のみ（バランス・不均衡パネルのentityクラスターに加え、entity以外の
+クラスター列による境界ケース: 不均衡サイズ・G=3）。分散成分はplmの推定値で、本実装の
+1-wayのSwamy-Aroraと同じ式なので不均衡パネルでも一致する。DK（Driscoll-Kraay）の自由度`T-1`は
 statsmodelsが同じ規約を持たず（`hac-groupsum`の`df_resid_inference`は`T-1`に
 ならない）、第2リファレンスがない（`docs/guide/verification.md`参照）。
 
@@ -29,12 +29,11 @@ statsmodelsが同じ規約を持たず（`hac-groupsum`の`df_resid_inference`�
 from __future__ import annotations
 
 from functools import partial
-from pathlib import Path
 
 import polars as pl
 import pytest
 from _assertions import assert_close, assert_dict_close, assert_inference_close
-from _constants import DATA_DIR
+from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _helpers import load_wooldridge_dataset
 from _panel_helpers import x_columns
@@ -48,17 +47,12 @@ from benchmark.panel.cluster_cases import (
     cluster_g3_groups,
     cluster_imbalanced_groups,
 )
-from benchmark.panel.fixtures.generate_re_statsmodels_cluster_fixtures import (
+from benchmark.panel.re_statsmodels_cluster_cases import (
     SCENARIOS,
     shuffled_cluster_imbalanced_frame,
 )
 
-FIXTURE_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "fixtures"
-    / "benchmarks"
-    / "re_statsmodels_cluster.json"
-)
+FIXTURE_PATH = BENCHMARKS_DIR / "re_statsmodels_cluster.json"
 
 RTOL = TOLERANCES["re_statsmodels_cluster"]["rtol"]
 ATOL = TOLERANCES["re_statsmodels_cluster"]["atol"]
@@ -110,7 +104,7 @@ def test_cluster_matches_statsmodels(reference, scenario):
         y="y",
         x=x_cols,
         effects=["entity"],
-        options=REOptions(cov_type="cluster"),
+        options=REOptions(cov_type="cluster", cluster="entity"),
     ).fit()
 
     _check(
@@ -192,7 +186,7 @@ def test_wagepan_cluster_matches_statsmodels(reference):
         y=WAGEPAN_Y,
         x=WAGEPAN_X,
         effects=[WAGEPAN_ENTITY],
-        options=REOptions(cov_type="cluster"),
+        options=REOptions(cov_type="cluster", cluster=WAGEPAN_ENTITY),
     ).fit()
 
     _check(

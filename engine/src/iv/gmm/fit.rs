@@ -6,6 +6,7 @@ use super::GmmEstimator;
 use super::GmmType;
 use super::hansen_j::hansen_j_test;
 use super::sandwich::{GmmCovariance, sandwich_covariance};
+use super::windmeijer::{check_applicable, windmeijer_covariance};
 use crate::iv::common::{
     IvError, IvInput, compute_first_stage_with, hcat, mat_column_to_vec, validate_iv_fit_inputs,
     wu_hausman_test,
@@ -32,6 +33,7 @@ pub(super) fn fit_gmm(
     cov_type: CovType,
     confidence_level: f64,
     first_stage_residuals: Option<&[&[f64]]>,
+    windmeijer: bool,
 ) -> Result<GmmEstimator, IvError> {
     // faer のグローバル並列度を Par::Seq に固定する（`crate::shared::parallelism`）。
     crate::shared::parallelism::ensure_serial();
@@ -44,7 +46,7 @@ pub(super) fn fit_gmm(
     // `W₀ = (Z'Z)⁻¹`のGMMのOLSへの縮退を防ぐ。
     // `weight_type=Cluster`の重み行列`S`（l×l）の`G`と`l`の関係は別軸のため
     // `validate_weight_type`側で検証する。
-    validate_iv_fit_inputs(&input, &cov_type, confidence_level, Some(&gmm_type))?;
+    validate_iv_fit_inputs(&input, &cov_type, confidence_level, Some(&gmm_type), None)?;
     if let Some(columns) = first_stage_residuals
         && (columns.len() != input.k_endog() || columns.iter().any(|column| column.len() != n))
     {
@@ -52,6 +54,9 @@ pub(super) fn fit_gmm(
             "first-stage residuals do not match the endogenous variables and observations",
         )
         .into());
+    }
+    if windmeijer {
+        check_applicable(&gmm_type, &cov_type)?;
     }
     let k = input.k_exog() + input.k_endog();
 
@@ -61,10 +66,7 @@ pub(super) fn fit_gmm(
     let l_instruments = input.k_exog() + input.instruments().ncols();
     // `weight_type=Cluster`のグループ（`validate_weight_type`が検証して返す）。`cov_type=Cluster`
     // のグループとは別の入力で、同じ列を指していても別々に渡される。
-    let weight_cluster_codes = match weight_type {
-        Some(weight_type) => validate_weight_type(weight_type, n, k, l_instruments)?,
-        None => None,
-    };
+    let weight_cluster_codes = validate_weight_type(&gmm_type, n, k, l_instruments)?;
 
     // Z = x_exog ++ instruments（全操作変数、docs/spec/iv-spec.md 1.1節）。
     let z = hcat(input.x_exog(), input.instruments());
@@ -98,6 +100,9 @@ pub(super) fn fit_gmm(
         return Err(CommonError::PerfectFit.into());
     }
 
+    // Windmeijer補正は`S`を作った1段階目の残差`ê₁`を使う（`gmm_iterate`は`residuals0`を手放す）。
+    let first_residuals = windmeijer.then(|| residuals0.clone());
+
     // 方式（`gmm_type`）に応じた回数の再推定（詳細は`gmm_iterate`のdocコメント）。
     let GmmIteration {
         beta,
@@ -106,7 +111,7 @@ pub(super) fn fit_gmm(
         s_used: _,
         n_iter,
         converged,
-        hac_lags_used,
+        hac_used,
     } = gmm_iterate(
         &gmm_type,
         weight_type,
@@ -140,10 +145,37 @@ pub(super) fn fit_gmm(
     let GmmCovariance {
         cov_params,
         wald,
-        hac_lags_used: cov_hac_lags,
-    } = sandwich_covariance(&cov_type, &x, &residuals, &solution, df_resid)?;
-    // `cov_type=Hac`のラグ数は`weight_type=Hac`のラグ数より優先する。
-    let hac_lags_used = cov_hac_lags.or(hac_lags_used);
+        hac_used: cov_hac,
+        n_clusters: cov_n_clusters,
+    } = match (windmeijer, weight_type, first_residuals.as_ref()) {
+        (true, Some(weight_type), Some(first_residuals)) => windmeijer_covariance(
+            weight_type,
+            &cov_type,
+            weight_cluster_codes,
+            hac_used,
+            &z,
+            &x,
+            y,
+            first_residuals,
+            &solution,
+            &residuals,
+        )?,
+        // `check_applicable`が`TwoStep`（`weight_type`が`Some`）を保証し、`first_residuals`は
+        // `windmeijer`のとき必ず作るので、到達しない（`unwrap`を避けた防御的な`Result`）。
+        (true, _, _) => {
+            return Err(CommonError::internal(
+                "the first-step residuals of the Windmeijer correction are missing",
+            )
+            .into());
+        }
+        (false, _, _) => sandwich_covariance(&cov_type, &x, &residuals, &solution, df_resid)?,
+    };
+    // `cov_type=Hac`のカーネル・バンド幅は`weight_type=Hac`のものより優先する。
+    let hac_used = cov_hac.or(hac_used);
+    // クラスター数も同じ優先順位（`cov_type`側が先、無ければ`weight_type=Cluster`のグループ）。
+    let n_clusters = cov_n_clusters.or(weight_cluster_codes
+        .as_ref()
+        .map(|groups| groups.n_groups()));
 
     let normal_dist = StandardNormal;
     let InferenceTable {
@@ -158,11 +190,13 @@ pub(super) fn fit_gmm(
     let adj_r_squared = 1.0 - ((n - k_constant) as f64 / df_resid as f64) * (1.0 - r_squared);
 
     let (wald_statistic, wald_p_value) = if df_model == 0 {
-        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため
-        // 2SLSと同様NaNを返す（0除算を避ける）。
-        (f64::NAN, f64::NAN)
+        // 説明変数が定数項のみ（傾き係数が無い）モデル。検定対象が存在しないため`None`
+        // （バインディングは`x_endog`の空を拒否するので、Pythonからは届かない）。
+        (None, None)
     } else {
-        wald_chi2_test(&wald.coordinates, &wald.meat, k_constant, df_model)?
+        let (statistic, p_value) =
+            wald_chi2_test(&wald.coordinates, &wald.meat, k_constant, df_model)?;
+        (Some(statistic), Some(p_value))
     };
 
     // Wu-Hausman内生性検定（`common/wu_hausman.rs`。2SLSと共有）。補助回帰は第一段階の残差を足した最小二乗で、
@@ -197,7 +231,9 @@ pub(super) fn fit_gmm(
         nobs: n,
         k,
         cov_type,
-        hac_lags_used,
+        windmeijer,
+        hac_used,
+        n_clusters,
         std_errors,
         cov_params,
         test_stats,

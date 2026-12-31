@@ -74,6 +74,8 @@ fn fit_frame(
     param_names.push("sigma".to_string());
 
     Ok(TobitResult {
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        cov_rank_bound: estimator.cov_rank_bound(),
         params,
         std_errors: estimator.std_errors().to_vec(),
         cov_params: mat_to_rows(estimator.cov_params()),

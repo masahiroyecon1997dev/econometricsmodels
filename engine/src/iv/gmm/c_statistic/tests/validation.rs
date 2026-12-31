@@ -2,9 +2,12 @@
 
 use super::*;
 use crate::iv::common::IvError;
-use crate::iv::gmm::{CStatisticTarget, compute_c_statistic};
+use crate::iv::gmm::{
+    CStatisticTarget, CueSettings, compute_c_statistic, compute_c_statistic_with,
+};
 use crate::shared::error::{CommonError, ErrorInfo};
 use crate::shared::error_catalog::ErrorCode;
+use crate::shared::kernel::HacKernel;
 
 fn target(endog: &[usize], instruments: &[usize]) -> CStatisticTarget {
     CStatisticTarget {
@@ -103,14 +106,18 @@ fn returns_an_error_when_the_cluster_codes_do_not_match_the_number_of_rows() {
 }
 
 #[test]
-fn returns_an_error_when_the_hac_lags_are_out_of_range() {
+fn returns_an_error_when_the_hac_bandwidth_is_out_of_range() {
     let weight = WeightType::Hac {
-        lags: Some(N as i64),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(N as f64),
         time_order: (0..N).map(|i| i as f64).collect(),
     };
     let err = error_of(&input(), &target(&[0], &[]), &weight);
     assert!(
-        matches!(err, IvError::Common(CommonError::InvalidHacLags { .. })),
+        matches!(
+            err,
+            IvError::Common(CommonError::InvalidHacBandwidth { .. })
+        ),
         "{err:?}"
     );
 }
@@ -127,6 +134,25 @@ fn is_undefined_when_the_clusters_are_fewer_than_the_moment_conditions_of_the_mo
     let err = error_of(&input(), &target(&[0], &[]), &cluster_weight(5));
     assert_eq!(err, IvError::Common(CommonError::CStatisticUndefined));
     assert_eq!(err.report().code(), ErrorCode::CStatisticUndefined);
+}
+
+#[test]
+fn needs_one_more_cluster_than_the_moment_conditions_for_the_cue_version() {
+    // Z_fullは6列。2段階版は6クラスターで計算できるが、CUE版は`J_e`が係数に依らず6になるので、
+    // 7クラスター以上が要る。
+    let cue = Some(CueSettings {
+        max_iter: 100,
+        tol: 1e-6,
+    });
+    let run = |n_groups| {
+        compute_c_statistic_with(&input(), &target(&[0], &[]), &cluster_weight(n_groups), cue)
+    };
+    assert_eq!(
+        run(6).unwrap_err(),
+        IvError::Common(CommonError::CStatisticUndefined)
+    );
+    let result = run(7).unwrap();
+    assert!(result.j_with_tested < 7.0 - 1e-6, "{result:?}");
 }
 
 #[test]

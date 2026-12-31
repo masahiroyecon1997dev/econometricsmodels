@@ -28,11 +28,19 @@ from econometricsmodels import (
     WLS,
     FEIVOptions,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
     LogitOptions,
+    MultinomialLogit,
+    MultinomialLogitOptions,
     OLSOptions,
     OLSResults,
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedProbit,
+    OrderedProbitOptions,
     Probit,
     ProbitOptions,
     REOptions,
@@ -53,6 +61,7 @@ class _FakeRaw:
     dep_var_name = "y"
     n_obs = 5
     cov_type = "classical"
+    _cov_rank_bound: tuple[int, int] | None = None
 
     def __init__(
         self,
@@ -85,9 +94,38 @@ def _probit(df, **options):
     return Probit(df, y="y_bin", x=X, options=ProbitOptions(**options)).fit()
 
 
+def _multinomial_logit(df, **options):
+    return MultinomialLogit(
+        df, y="y_ord", x=X, options=MultinomialLogitOptions(**options)
+    ).fit()
+
+
+def _ordered_logit(df, **options):
+    return OrderedLogit(
+        df, y="y_ord", x=X, options=OrderedLogitOptions(**options)
+    ).fit()
+
+
+def _ordered_probit(df, **options):
+    return OrderedProbit(
+        df, y="y_ord", x=X, options=OrderedProbitOptions(**options)
+    ).fit()
+
+
 def _tobit(df, *, x=X, **options):
     options = {"lower": 0.5, **options}
     return Tobit(df, y="y_cens", x=x, options=TobitOptions(**options)).fit()
+
+
+def _heckman(df, **options):
+    return Heckman(
+        df,
+        y="ys",
+        x=X,
+        selected="s",
+        x_select=["x1", "z2"],
+        options=HeckmanOptions(**options),
+    ).fit()
 
 
 def _iv(df, **options):
@@ -132,6 +170,10 @@ FITS = {
     "LogitResults": _logit,
     "ProbitResults": _probit,
     "TobitResults": _tobit,
+    "HeckmanResults": _heckman,
+    "MultinomialLogitResults": _multinomial_logit,
+    "OrderedLogitResults": _ordered_logit,
+    "OrderedProbitResults": _ordered_probit,
     "IVResults": _iv,
     "FEResults": _fe,
     "FEIVResults": _fe_iv,
@@ -171,7 +213,90 @@ def test_every_results_class_is_covered_here():
 # ── 全手法の形 ────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("name", FITS)
+# 係数の表がラベルの列（カテゴリ・方程式）を持つ手法。形はそれぞれのテストが確かめる。
+WITH_LABEL_COLUMN = {"MultinomialLogitResults", "HeckmanResults"}
+
+
+@pytest.mark.parametrize("estimator", ["two_step", "mle"])
+def test_heckman_repr_has_an_equation_column(estimator, panel_df):
+    result = _heckman(panel_df, estimator=estimator)
+    lines = repr(result).splitlines()
+
+    assert lines[0] == (
+        f"HeckmanResults(dep_var='ys', n_obs={result.n_obs}, "
+        "cov_type='classical')"
+    )
+    assert lines[1].split() == ["equation", "param", "std_error"]
+    rows = _table(result)
+    assert [(row[0], row[1]) for row in rows] == [
+        (equation, name)
+        for equation, names in result.param_names.items()
+        for name in names
+    ]
+    for equation, name, param, std_error in rows:
+        assert_repr_close(
+            float(param),
+            result.params[equation][name],
+            f"{equation} {name} param",
+        )
+        assert_repr_close(
+            float(std_error),
+            result.std_errors[equation][name],
+            f"{equation} {name} std_error",
+        )
+
+
+def test_heckman_repr_omits_the_middle_rows_of_a_long_table(panel_df):
+    """係数が10を超えると、先頭の9行・省略の行・最後の1行（逆ミルズ比）を出す。"""
+    x = [f"v{i}" for i in range(6)]
+    df = _wide_frame(panel_df, 6)
+    result = Heckman(df, "ys", x, "s", [*x, "z2"]).fit()
+    lines = repr(result).splitlines()
+
+    assert len(lines) == 2 + 9 + 1 + 1
+    assert lines[-2] == "... (6 more)"
+    assert lines[-1].split()[:2] == ["auxiliary", "inverse_mills_ratio"]
+
+
+def test_multinomial_repr_has_a_category_column(panel_df):
+    result = _multinomial_logit(panel_df)
+    lines = repr(result).splitlines()
+
+    assert lines[0] == (
+        f"MultinomialLogitResults(dep_var='y_ord', n_obs={result.n_obs}, "
+        "cov_type='classical')"
+    )
+    assert lines[1].split() == ["category", "param", "std_error"]
+    rows = _table(result)
+    assert [(row[0], row[1]) for row in rows] == [
+        (code, name) for code in result.params for name in result.param_names
+    ]
+    for code, name, param, std_error in rows:
+        assert_repr_close(
+            float(param), result.params[code][name], f"{code} {name} param"
+        )
+        assert_repr_close(
+            float(std_error),
+            result.std_errors[code][name],
+            f"{code} {name} std_error",
+        )
+
+
+def test_multinomial_repr_omits_the_middle_rows_of_a_long_table(panel_df):
+    """係数が10を超えると、先頭の9行・省略の行・最後の1行を出す。"""
+    df = _wide_frame(panel_df, 4)
+    x = [f"v{i}" for i in range(4)]
+    result = MultinomialLogit(df, "y_ord", x).fit()
+    lines = repr(result).splitlines()
+
+    assert len(lines) == 2 + 9 + 1 + 1
+    assert lines[-2] == "... (5 more)"
+    assert lines[-1].split()[:2] == ["4", "v3"]
+
+
+@pytest.mark.parametrize(
+    "name", [n for n in FITS if n not in WITH_LABEL_COLUMN]
+)
 def test_repr_shows_header_and_one_row_per_coefficient(name, panel_df):
     result = FITS[name](panel_df)
     lines = repr(result).splitlines()
@@ -216,6 +341,15 @@ COV_TYPE_CASES = {
         {"cov_type": "cluster", "cluster": "entity"},
         "cluster",
     ),
+    "heckman-hc0": (_heckman, {"cov_type": "HC0"}, "hc0"),
+    "heckman-mle-opg": (
+        _heckman,
+        {"estimator": "mle", "cov_type": "OPG"},
+        "opg",
+    ),
+    "multinomial_logit-hc1": (_multinomial_logit, {"cov_type": "HC1"}, "hc1"),
+    "ordered_logit-opg": (_ordered_logit, {"cov_type": "OPG"}, "opg"),
+    "ordered_probit-hc0": (_ordered_probit, {"cov_type": "HC0"}, "hc0"),
     "iv-hc1": (_iv, {"cov_type": "hc1"}, "hc1"),
     "fe-dk": (_fe, {"cov_type": "dk", "dk_time": "time"}, "dk"),
     "re-hc1": (_re, {"cov_type": "hc1"}, "hc1"),
@@ -328,6 +462,26 @@ def test_repr_of_a_truncated_tobit_still_shows_sigma(panel_df):
     lines = repr(result).splitlines()
     assert any(line.startswith("...") for line in lines)
     assert lines[-1].split()[0] == "sigma"
+
+
+# ── ランク落ちの行 ────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("cov_type", "unit"), [("cluster", "clusters"), ("dk", "periods")]
+)
+def test_repr_adds_a_last_line_for_a_rank_deficient_cov_params(cov_type, unit):
+    raw = _fake(_REPR_MAX_ROWS + 3)
+    raw.cov_type = cov_type
+    raw._cov_rank_bound = (4, 5)
+
+    lines = results_repr("OLSResults", raw).splitlines()
+
+    assert len(lines) == 2 + _REPR_MAX_ROWS + 1 + 1
+    assert lines[-1] == (
+        "cov_params is rank-deficient: rank at most 4 for "
+        f"{_REPR_MAX_ROWS + 3} parameters (5 {unit})"
+    )
 
 
 # ── 整形 ──────────────────────────────────────────────────────────────

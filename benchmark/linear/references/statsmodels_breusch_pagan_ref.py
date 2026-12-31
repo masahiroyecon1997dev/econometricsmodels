@@ -1,7 +1,8 @@
 """statsmodelsでBreusch-Pagan検定（`het_breuschpagan`）のベンチマーク値を生成する。
 
 `OLSResults.breusch_pagan_test()`の主リファレンス。`robust=True`（既定、Koenkerの
-標準化版 `LM = n * R^2`）を使う。補助回帰の説明変数`exog_het`には常に定数列を足して渡す
+標準化版 `LM = n * R^2`、`studentize=True`）と`robust=False`（元のBreusch-Pagan版
+`LM = ESS / 2`、`studentize=False`）の両方を使う。F版は`robust`に依らない。補助回帰の説明変数`exog_het`には常に定数列を足して渡す
 （本実装は`include_intercept`に関わらず補助回帰に定数を含める。statsmodelsは`exog_het`に
 定数が無いと補助回帰に定数を入れない）。
 
@@ -35,7 +36,10 @@ def run_breusch_pagan(
     variables: list[str],
     include_intercept: bool = True,
 ) -> dict:
-    """OLSの残差に対する`het_breuschpagan(robust=True)`の結果を返す。
+    """OLSの残差に対する`het_breuschpagan`（`robust=True`と`False`）の結果を返す。
+
+    `lm`・`lm_p_value`が`robust=True`（Koenker版）、`lm_original`・`lm_original_p_value`が
+    `robust=False`（元のBreusch-Pagan版）。
 
     Args:
         df: データ。
@@ -55,10 +59,17 @@ def run_breusch_pagan(
         df.select(variables).to_numpy(), has_constant="add"
     )
     lm, lm_p, f_value, f_p = het_breuschpagan(resid, exog_het, robust=True)
+    lm_orig, lm_orig_p, f_orig, _ = het_breuschpagan(
+        resid, exog_het, robust=False
+    )
+    # F版は`robust`に依らない（被説明変数のスケールで`R^2`が変わらない）。
+    assert abs(f_orig - f_value) <= 1e-9 * abs(f_value)
 
     return {
         "lm": float(lm),
         "lm_p_value": float(lm_p),
+        "lm_original": float(lm_orig),
+        "lm_original_p_value": float(lm_orig_p),
         "f": float(f_value),
         "f_p_value": float(f_p),
         "df": len(variables),
@@ -66,7 +77,7 @@ def run_breusch_pagan(
         "_meta": {
             "reference": "statsmodels",
             "function": "statsmodels.stats.diagnostic.het_breuschpagan",
-            "robust": True,
+            "robust": [True, False],
             "statsmodels_version": statsmodels.__version__,
             "generated_at": datetime.now(UTC).isoformat(),
             "y": y_col,

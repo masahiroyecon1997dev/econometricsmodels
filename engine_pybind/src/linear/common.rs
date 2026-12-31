@@ -13,19 +13,37 @@
 //! バリアントごとの分岐は持たない。
 
 use engine::linear::common::LeastSquaresError;
+use engine::linear::diagnostics::InterceptColumn;
 use engine::linear::ols::CovType as EngineCovType;
+use engine::shared::error::{ClusterSetting, CommonError};
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
+use engine::shared::kernel::HacKernel;
 use polars::prelude::DataFrame;
-use pyo3::{Bound, PyAny, PyErr, PyResult};
+use pyo3::{Bound, Py, PyAny, PyErr, PyResult};
 
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
-    extract_model_x_columns, extract_optional_cluster_groups, extract_time_order_ranks,
+    extract_optional_cluster_groups, extract_prediction_x_columns, extract_time_order_ranks,
     select_model_x_columns,
 };
 use crate::shared::errors::{to_pyerr, user_error};
+use crate::shared::hac_kernel::parse_kernel;
 use crate::shared::option_values::parse_choice;
-use crate::shared::validation::reject_unused_option;
+use crate::shared::validation::{reject_unused_option, require_cluster};
+
+/// 事後診断（Breusch-Godfrey・RESET・Durbin-Watson）に渡す、元のモデルの切片列。切片なしのモデルは`Absent`、
+/// OLSの定数列は全て1（`Ones`）、WLSは変換後のモデルの切片列`sqrt(w)`（`Values`。`sqrt_weights`は重みを
+/// 使うモデルだけ`Some`）。
+pub(crate) fn intercept_column(
+    has_intercept: bool,
+    sqrt_weights: Option<&[f64]>,
+) -> InterceptColumn<'_> {
+    match (has_intercept, sqrt_weights) {
+        (false, _) => InterceptColumn::Absent,
+        (true, None) => InterceptColumn::Ones,
+        (true, Some(sqrt_weights)) => InterceptColumn::Values(sqrt_weights),
+    }
+}
 
 /// `engine::linear::common::LeastSquaresError`をPython例外に変換する。
 ///
@@ -39,13 +57,13 @@ pub(crate) fn least_squares_error_to_pyerr(err: LeastSquaresError) -> PyErr {
     to_pyerr(&err)
 }
 
-/// `cov_type`の種類。列名や`hac_lags`を持たない、文字列だけから決まる値。
+/// `cov_type`の種類。列名や`hac_bandwidth`を持たない、文字列だけから決まる値。
 ///
 /// `cov_type`の検査は、DataFrameを見ない順に3つに分ける
 /// （`docs/guide/validation.md`「Order in which errors are reported」）。
 ///
 /// - 値: [`parse_cov_kind`]が文字列を`CovKind`にする（未知の値は`ValidationError`）
-/// - 組合せ: [`check_cov_options`]が`cluster`/`hac_lags`/`hac_time`と`CovKind`の矛盾
+/// - 組合せ: [`check_cov_options`]が`cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`と`CovKind`の矛盾
 ///   （使われないオプションの指定、必須の`hac_time`の欠落）を検査する
 /// - 列: [`resolve_cov_type`]が列を抽出して`engine`の`CovType`にする
 ///
@@ -99,25 +117,56 @@ pub(crate) fn parse_cov_kind(cov_type: &str) -> PyResult<CovKind> {
     )
 }
 
-/// `cluster`/`hac_lags`/`hac_time`が`kind`と矛盾しないことを検査する。DataFrameは見ない。
+/// `*Options`のHACの指定。
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct HacArgs<'a> {
+    /// `hac_bandwidth`
+    pub(crate) bandwidth: Option<f64>,
+    /// `hac_kernel`
+    pub(crate) kernel: Option<&'a str>,
+    /// `hac_time`
+    pub(crate) time: Option<&'a str>,
+}
+
+/// 非整数の`hac_bandwidth`を、整数値だけを受けるカーネル（`HacKernel::accepts_bandwidth`）に指定して
+/// いないことを検査する。DataFrameは見ない。値の範囲は観測数が要るので`engine`が検査する。
 ///
-/// `cluster`は`Cluster`、`hac_lags`/`hac_time`は`Hac`でなければ使われない。その状態で
-/// 指定されていれば`ValidationError`にする（黙って無視すると`cov_type="cluster"`の
-/// 書き忘れに気づけないため）。`Hac`では`hac_time`が必須（行順を時間順とみなす暗黙の既定は
-/// 置かない、[`require_hac_time`]）。使われないオプションの検査が先で、必須の欠落が後。
+/// # Errors
+/// 非整数の`bandwidth`でカーネルがBartlett・Parzenの場合は`ValidationError`。
+pub(crate) fn check_hac_bandwidth_is_accepted(
+    bandwidth: Option<f64>,
+    kernel: HacKernel,
+) -> PyResult<()> {
+    match bandwidth {
+        Some(bandwidth) if !kernel.accepts_bandwidth(bandwidth) => {
+            Err(to_pyerr(&CommonError::HacBandwidthNotInteger { bandwidth }))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// `cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`が`kind`と矛盾しないことを検査する。DataFrameは
+/// 見ない。
+///
+/// `cluster`は`Cluster`、`hac_*`は`Hac`でなければ使われない。その状態で指定されていれば
+/// `ValidationError`にする（黙って無視すると`cov_type="cluster"`の書き忘れに気づけないため）。
+/// `Hac`では`hac_time`が必須（行順を時間順とみなす暗黙の既定は置かない、[`require_hac_time`]）。
+/// `Cluster`では`cluster`が必須。順序は、`hac_kernel`の値 → 使われないオプション → 必須の欠落 →
+/// `hac_bandwidth`の値とカーネルの組合せ（パネルの`dk_*`と同じ）。
 ///
 /// IVは`gmm_weight_type`も同じ値を使い`cov_type`単独では判定できないため、
 /// この関数ではなく`iv::common::check_iv_options`を使う。
 ///
 /// # Errors
-/// 使われないオプションが指定されている場合、または`Hac`で`hac_time`が未指定の場合は
-/// `ValidationError`。
+/// `hac_kernel`が未知の値の場合、使われないオプションが指定されている場合、`Hac`で`hac_time`が
+/// 未指定の場合、`Cluster`で`cluster`が未指定の場合、または非整数の`hac_bandwidth`をBartlett・Parzenに
+/// 指定した場合は`ValidationError`。
 pub(crate) fn check_cov_options(
     kind: CovKind,
     cluster: Option<&str>,
-    hac_lags: Option<i64>,
-    hac_time: Option<&str>,
+    hac: HacArgs<'_>,
 ) -> PyResult<()> {
+    let kernel = parse_kernel("hac_kernel", hac.kernel)?;
     let is_hac = kind == CovKind::Hac;
     reject_unused_option(
         "cluster",
@@ -125,12 +174,20 @@ pub(crate) fn check_cov_options(
         kind == CovKind::Cluster,
         "cov_type=\"cluster\"",
     )?;
-    reject_unused_option("hac_lags", hac_lags.is_some(), is_hac, "cov_type=\"hac\"")?;
-    reject_unused_option("hac_time", hac_time.is_some(), is_hac, "cov_type=\"hac\"")?;
-    if is_hac {
-        require_hac_time(hac_time, "cov_type")?;
+    for (name, specified) in [
+        ("hac_bandwidth", hac.bandwidth.is_some()),
+        ("hac_kernel", hac.kernel.is_some()),
+        ("hac_time", hac.time.is_some()),
+    ] {
+        reject_unused_option(name, specified, is_hac, "cov_type=\"hac\"")?;
     }
-    Ok(())
+    if is_hac {
+        require_hac_time(hac.time, "cov_type")?;
+    }
+    if kind == CovKind::Cluster {
+        require_cluster(cluster, ClusterSetting::CovType)?;
+    }
+    check_hac_bandwidth_is_accepted(hac.bandwidth, kernel)
 }
 
 /// HAC（`cov_type="hac"`・IV GMMの`gmm_weight_type="hac"`）の時間順序列`hac_time`が
@@ -164,8 +221,7 @@ pub(crate) fn resolve_cov_type(
     df: &DataFrame,
     kind: CovKind,
     cluster: Option<&str>,
-    hac_lags: Option<i64>,
-    hac_time: Option<&str>,
+    hac: HacArgs<'_>,
 ) -> PyResult<EngineCovType> {
     Ok(match kind {
         CovKind::Classical => EngineCovType::Classical,
@@ -174,9 +230,10 @@ pub(crate) fn resolve_cov_type(
         CovKind::Hc2 => EngineCovType::Hc2,
         CovKind::Hc3 => EngineCovType::Hc3,
         CovKind::Hac => {
-            let col_name = require_hac_time(hac_time, "cov_type")?;
+            let col_name = require_hac_time(hac.time, "cov_type")?;
             EngineCovType::Hac {
-                lags: hac_lags,
+                kernel: parse_kernel("hac_kernel", hac.kernel)?,
+                bandwidth: hac.bandwidth,
                 time_order: extract_time_order_ranks(
                     df,
                     col_name,
@@ -197,44 +254,68 @@ pub(crate) fn resolve_cov_type(
 /// `OLSResult`/`WLSResult`の`predict()`/`augment()`が`new_data`を受け取ったときに共有する、
 /// out-of-sample予測（`x`列だけの取り込み→列の抽出→`predict_new_data`）。
 ///
-/// 戻り値は予測値だけで、`select_model_x_columns`が返す`SelectedData`の`source`は使わない。
-/// `augment()`が予測値を足す先は取り込み前の`new_data`自体（推定に使わない列を出力に残すため）で、
-/// 呼び出し側が持っている。WLSでも重みは予測に関与しない（`x_i'β̂`）。
+/// 戻り値は`(SelectedData::source, 予測値)`。`augment()`は`new_data`ではなく、予測値を計算した
+/// 浅いコピー`source`に列を足す（`new_data`は他のスレッドがその場で書き換えうるため。推定に使わない
+/// 列も`source`に残る）。WLSでも重みは予測に関与しない（`x_i'β̂`）。
 ///
 /// # Errors
 /// `new_data`が`polars.DataFrame`でない場合は`TypeError`。必要な`x`列が無い、数値にキャスト
-/// できない、欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出）。
+/// できない、欠損値・NaN・無限大を含む場合は`ValidationError`（`fit()`と同じ列抽出。ただし値の大きさの窓は掛けない）。
 pub(crate) fn predict_out_of_sample(
     new_data: &Bound<'_, PyAny>,
     param_names: &[String],
     params: &[f64],
     has_intercept: bool,
-) -> PyResult<Vec<f64>> {
+) -> PyResult<(Py<PyAny>, Vec<f64>)> {
     let selected = select_model_x_columns(new_data, "new_data", param_names, has_intercept)?;
-    let x_columns = extract_model_x_columns(
+    let x_columns = extract_prediction_x_columns(
         &selected.frame,
         param_names,
         has_intercept,
         ColumnSource::new("x", "new_data"),
     )?;
 
-    Ok(engine::linear::ols::predict_new_data(
-        params,
-        has_intercept,
-        &x_columns,
-    ))
+    let predicted = engine::linear::ols::predict_new_data(params, has_intercept, &x_columns);
+    Ok((selected.source, predicted))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn args(bandwidth: Option<f64>, time: Option<&str>) -> HacArgs<'_> {
+        HacArgs {
+            bandwidth,
+            kernel: None,
+            time,
+        }
+    }
     use polars::df;
+
+    #[test]
+    fn intercept_column_follows_has_intercept_and_sqrt_weights() {
+        let sqrt_weights = [1.0, 2.0, 3.0];
+        for weights in [None, Some(&sqrt_weights[..])] {
+            assert!(matches!(
+                intercept_column(false, weights),
+                InterceptColumn::Absent
+            ));
+        }
+        assert!(matches!(
+            intercept_column(true, None),
+            InterceptColumn::Ones
+        ));
+        let InterceptColumn::Values(values) = intercept_column(true, Some(&sqrt_weights)) else {
+            panic!("expected Values for a weighted model with an intercept");
+        };
+        assert_eq!(values, &sqrt_weights);
+    }
 
     /// `unwrap()`/`expect()`は使わない：`PyErr`の`Debug`実装（`unwrap()`失敗時の
     /// panicメッセージ生成に使われる）はGIL取得を要求し、GIL未初期化のこのテスト
     /// 環境では二重パニック（テストバイナリ全体がSIGABRTでクラッシュし、他のテスト
-    /// 結果も失われる）を起こす（`validation.rs`と同じ制約、`nonlinear/CLAUDE.md`
-    /// 「テストの制約」参照。`let-else`のpanicメッセージ自体はErr値のDebug/Displayに
+    /// 結果も失われる）を起こす（`validation.rs`と同じ制約、`docs/spec/nonlinear-common.md`
+    /// 10章「テストの制約」参照。`let-else`のpanicメッセージ自体はErr値のDebug/Displayに
     /// 触れないため安全）。
     #[test]
     fn parse_cov_kind_is_case_insensitive_and_has_canonical_names() {
@@ -265,32 +346,37 @@ mod tests {
 
     #[test]
     fn check_cov_options_rejects_options_the_kind_does_not_use() {
-        assert!(check_cov_options(CovKind::Classical, Some("g"), None, None).is_err());
-        assert!(check_cov_options(CovKind::Cluster, None, Some(1), None).is_err());
-        assert!(check_cov_options(CovKind::Cluster, None, None, Some("t")).is_err());
-        assert!(check_cov_options(CovKind::Hac, Some("g"), None, Some("t")).is_err());
-        assert!(check_cov_options(CovKind::Cluster, Some("g"), None, None).is_ok());
+        assert!(check_cov_options(CovKind::Classical, Some("g"), args(None, None)).is_err());
+        assert!(check_cov_options(CovKind::Cluster, None, args(Some(1.0), None)).is_err());
+        assert!(check_cov_options(CovKind::Cluster, None, args(None, Some("t"))).is_err());
+        assert!(check_cov_options(CovKind::Hac, Some("g"), args(None, Some("t"))).is_err());
+        assert!(check_cov_options(CovKind::Cluster, Some("g"), args(None, None)).is_ok());
         // `Cluster`で`cluster`が未指定なのはここでは弾かない（engineの検証に委ねる）。
-        assert!(check_cov_options(CovKind::Cluster, None, None, None).is_ok());
+        assert!(check_cov_options(CovKind::Cluster, None, args(None, None)).is_err());
     }
 
     #[test]
     fn check_cov_options_requires_hac_time_for_hac() {
         // 行順を時間順とみなす暗黙の既定は置かない(`require_hac_time`参照)。
-        assert!(check_cov_options(CovKind::Hac, None, None, None).is_err());
-        assert!(check_cov_options(CovKind::Hac, None, Some(1), Some("t")).is_ok());
+        assert!(check_cov_options(CovKind::Hac, None, args(None, None)).is_err());
+        assert!(check_cov_options(CovKind::Hac, None, args(Some(1.0), Some("t"))).is_ok());
     }
 
     #[test]
     fn resolve_cov_type_passes_time_order_ranks_for_hac() {
         // engineの`time_order`は必須。pybindは`hac_time`の順位を渡す。
         let df = df!("t" => [30.0, 10.0, 20.0]).unwrap();
-        let Ok(cov_type) = resolve_cov_type(&df, CovKind::Hac, None, Some(1), Some("t")) else {
+        let Ok(cov_type) = resolve_cov_type(&df, CovKind::Hac, None, args(Some(1.0), Some("t")))
+        else {
             panic!("expected Ok");
         };
         assert!(matches!(
             cov_type,
-            EngineCovType::Hac { lags: Some(1), time_order: ref ranks }
+            EngineCovType::Hac {
+                kernel: HacKernel::Bartlett,
+                bandwidth: Some(1.0),
+                time_order: ref ranks,
+            }
                 if *ranks == vec![2.0, 0.0, 1.0]
         ));
     }
@@ -298,19 +384,20 @@ mod tests {
     #[test]
     fn resolve_cov_type_returns_error_for_missing_column() {
         let df = df!("t" => [1.0, 2.0, 3.0]).unwrap();
-        assert!(resolve_cov_type(&df, CovKind::Cluster, Some("nope"), None, None).is_err());
-        assert!(resolve_cov_type(&df, CovKind::Hac, None, None, Some("nope")).is_err());
+        assert!(resolve_cov_type(&df, CovKind::Cluster, Some("nope"), args(None, None)).is_err());
+        assert!(resolve_cov_type(&df, CovKind::Hac, None, args(None, Some("nope"))).is_err());
     }
 
     #[test]
     fn resolve_cov_type_leaves_cluster_groups_unset_when_cluster_is_omitted() {
         // 未指定はここでは弾かず、engineの`MissingClusterColumn`検証に委ねる。
         let df = df!("g" => [1.0, 2.0, 3.0]).unwrap();
-        let Ok(resolved) = resolve_cov_type(&df, CovKind::Cluster, None, None, None) else {
+        let Ok(resolved) = resolve_cov_type(&df, CovKind::Cluster, None, args(None, None)) else {
             panic!("expected Ok");
         };
         assert!(matches!(resolved, EngineCovType::Cluster { groups: None }));
-        let Ok(resolved) = resolve_cov_type(&df, CovKind::Cluster, Some("g"), None, None) else {
+        let Ok(resolved) = resolve_cov_type(&df, CovKind::Cluster, Some("g"), args(None, None))
+        else {
             panic!("expected Ok");
         };
         assert!(matches!(

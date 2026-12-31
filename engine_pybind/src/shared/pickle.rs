@@ -22,6 +22,7 @@
 //! （`*Options`のコンストラクタを通さない）。pickleは信頼できる入力にだけ使う前提で、不正な値のオプションは
 //! `fit()`が通常どおり検査し、`ValidationError`にする。
 
+use engine::shared::cov_rank::CovRankBound;
 use std::collections::{BTreeMap, HashMap};
 
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
@@ -33,7 +34,7 @@ use super::column_extraction::check_dataframe;
 use super::errors::user_error;
 
 /// 状態のdictの形式の版。復元関数が一致を確かめる。
-pub(crate) const FORMAT_VERSION: u32 = 1;
+pub(crate) const FORMAT_VERSION: u32 = 2;
 
 /// pickleできる`#[pyclass]`。[`impl_pickle_state!`]で実装する。
 pub(crate) trait PickleState: Sized {
@@ -89,9 +90,12 @@ plain_pickle_field!(
     String,
     Vec<String>,
     Vec<usize>,
+    Vec<i64>,
     (f64, f64),
     BTreeMap<String, f64>,
     HashMap<String, f64>,
+    // 順序を持つ`dict`の中身（REの時点ごとの重み。時間順を保つ）。
+    Vec<(String, f64)>,
 );
 
 impl PickleField for Vec<f64> {
@@ -205,6 +209,18 @@ impl<T: PickleField> PickleField for Option<T> {
         } else {
             T::from_py(obj).map(Some)
         }
+    }
+}
+
+/// `(上限, 群の数)`のタプル。
+impl PickleField for CovRankBound {
+    fn to_py<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        (self.bound, self.n_groups).into_bound_py_any(py)
+    }
+
+    fn from_py(obj: &Bound<'_, PyAny>) -> Option<Self> {
+        let (bound, n_groups) = obj.extract().ok()?;
+        Some(Self { bound, n_groups })
     }
 }
 

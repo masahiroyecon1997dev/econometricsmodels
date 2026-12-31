@@ -1,0 +1,313 @@
+{
+  "synthetic": {
+    "baseline": {
+      "jb": 0.14387475656098192,
+      "p_value": 0.9305891690805248,
+      "skewness": -0.00820035471304256,
+      "kurtosis": 2.918532183991172,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.650438+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "baseline_k1": {
+      "jb": 2.4246411000403687,
+      "p_value": 0.2975060999954766,
+      "skewness": -0.14661044372949822,
+      "kurtosis": 3.174368242405824,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.660364+00:00",
+        "formula": "y ~ x1",
+        "include_intercept": true
+      }
+    },
+    "small_n": {
+      "jb": 0.3341954191544475,
+      "p_value": 0.8461169335701881,
+      "skewness": -0.31123910468737387,
+      "kurtosis": 3.116427581950948,
+      "n_obs": 20,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.673700+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "high_variance": {
+      "jb": 0.143874756560977,
+      "p_value": 0.9305891690805271,
+      "skewness": -0.00820035471304229,
+      "kurtosis": 2.9185321839911733,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.685357+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "heteroskedastic": {
+      "jb": 696.6245514461208,
+      "p_value": 5.3690898810021505e-152,
+      "skewness": -0.1414152427061006,
+      "kurtosis": 8.775637227694906,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.697248+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "autocorrelated": {
+      "jb": 1.4204566934341405,
+      "p_value": 0.49153194493924346,
+      "skewness": -0.08431088044661691,
+      "kurtosis": 2.800629432869082,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.708420+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "moderate_multicollinearity": {
+      "jb": 0.14387475656097617,
+      "p_value": 0.9305891690805275,
+      "skewness": -0.008200354713042783,
+      "kurtosis": 2.9185321839911738,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.720117+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "high_condition_number": {
+      "jb": 0.14387475656097473,
+      "p_value": 0.9305891690805281,
+      "skewness": -0.00820035471304172,
+      "kurtosis": 2.9185321839911738,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.732087+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "scale_variance_mild": {
+      "jb": 0.14387475656100518,
+      "p_value": 0.930589169080514,
+      "skewness": -0.00820035471304412,
+      "kurtosis": 2.9185321839911658,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.744448+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "many_regressors": {
+      "jb": 1.2368052853395348,
+      "p_value": 0.5388044137470737,
+      "skewness": 0.09923685685457362,
+      "kurtosis": 2.8586676305201206,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.785108+00:00",
+        "formula": "y ~ x1 + x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10 + x11 + x12 + x13 + x14 + x15 + x16 + x17 + x18 + x19 + x20",
+        "include_intercept": true
+      }
+    },
+    "outlier_regressor": {
+      "jb": 1.1880029133374617,
+      "p_value": 0.552113600059728,
+      "skewness": -0.025806361236612035,
+      "kurtosis": 2.7668471172833153,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.799130+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "baseline_df1": {
+      "jb": 0.4064904098802144,
+      "p_value": 0.8160781105058582,
+      "skewness": -0.380748351804166,
+      "kurtosis": 1.8289847405696742,
+      "n_obs": 5,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.811914+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": true
+      }
+    },
+    "baseline_no_intercept": {
+      "jb": 0.3060854840456031,
+      "p_value": 0.8580930443950965,
+      "skewness": -0.010714990907946403,
+      "kurtosis": 2.8806984530127147,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.824201+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": false
+      }
+    },
+    "autocorrelated_no_intercept": {
+      "jb": 1.2985694911530787,
+      "p_value": 0.5224193058803465,
+      "skewness": -0.0824898865553535,
+      "kurtosis": 2.8126153420375952,
+      "n_obs": 500,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.835849+00:00",
+        "formula": "y ~ x1 + x2 + x3",
+        "include_intercept": false
+      }
+    }
+  },
+  "wooldridge": {
+    "wage1": {
+      "jb": 20.94123035550013,
+      "p_value": 2.835760874450447e-05,
+      "skewness": 0.02123204572444322,
+      "kurtosis": 3.9765706329745827,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.852980+00:00",
+        "formula": "lwage ~ educ + exper + tenure",
+        "include_intercept": true
+      }
+    },
+    "gpa2": {
+      "jb": 141.44562254137756,
+      "p_value": 1.9296267918636736e-31,
+      "skewness": -0.3872911453513497,
+      "kurtosis": 3.4696717084820876,
+      "n_obs": 4137,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.887930+00:00",
+        "formula": "colgpa ~ sat + hsperc + tothrs",
+        "include_intercept": true
+      }
+    },
+    "wage1_dummies": {
+      "jb": 21.152089605874554,
+      "p_value": 2.5520084128105086e-05,
+      "skewness": 0.07117140053359786,
+      "kurtosis": 3.972035432288869,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.906275+00:00",
+        "formula": "lwage ~ educ + exper + tenure + female + married",
+        "include_intercept": true
+      }
+    },
+    "wage1_polynomial": {
+      "jb": 24.10950231985713,
+      "p_value": 5.81685302434073e-06,
+      "skewness": -0.10483510086714418,
+      "kurtosis": 4.027663244595651,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.925908+00:00",
+        "formula": "lwage ~ educ + exper + expersq + tenure + tenursq",
+        "include_intercept": true
+      }
+    },
+    "wage1_region": {
+      "jb": 13.071002284306394,
+      "p_value": 0.0014510016874078977,
+      "skewness": 0.11802500842117938,
+      "kurtosis": 3.735306691821846,
+      "n_obs": 526,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.942369+00:00",
+        "formula": "lwage ~ educ + exper + northcen + south + west",
+        "include_intercept": true
+      }
+    },
+    "mroz": {
+      "jb": 36.74116324217577,
+      "p_value": 1.0513753065431609e-08,
+      "skewness": -0.19604651360260494,
+      "kurtosis": 1.9913889999602707,
+      "n_obs": 753,
+      "_meta": {
+        "reference": "statsmodels",
+        "function": "statsmodels.stats.stattools.jarque_bera",
+        "statsmodels_version": "0.15.0",
+        "generated_at": "2026-12-12T00:55:20.969052+00:00",
+        "formula": "inlf ~ nwifeinc + educ + exper + expersq + age + kidslt6 + kidsge6",
+        "include_intercept": true
+      }
+    }
+  },
+  "_meta": {
+    "method": "ols_jarque_bera",
+    "generated_at": "2026-12-12T00:55:20.969194+00:00",
+    "primary_reference": "statsmodels.stats.stattools.jarque_bera",
+    "statsmodels_version": "0.15.0",
+    "note": "残差を平均で中心化して歪度・尖度（尖度は超過でなくKが3の定義）を求める。*_no_interceptは切片なしのモデルの残差で、平均が0とは限らない。"
+  }
+}

@@ -555,7 +555,7 @@ def test_hac_time_with_tied_values_raises(
     どちらでも、時点の順序が定まらないまま行順にフォールバックしない。
     """
     df = iv_dataset.with_columns(time_expr.alias("t"))
-    options = IVOptions(hac_lags=2, hac_time="t", **options_kwargs)
+    options = IVOptions(hac_bandwidth=2, hac_time="t", **options_kwargs)
     with raises_error(
         ErrorCode.COLUMN_VALUES_TIED,
         column="t",
@@ -570,21 +570,76 @@ def test_hac_time_with_tied_values_raises(
 # ── ValidationError（augment()） ──────────────────────────────────────
 
 
-def test_first_stage_augment_none_raises_validation_error(iv_dataset):
-    """`first_stage()`が返す`OLSResults`は、各内生変数の第一段階回帰専用に
-    構築され単一のソースDataFrameを持たないため、`augment(new_data=None)`は
-    `ValidationError`（`new_data`を指定した呼び出しは通常どおり動作する、
-    `docs/spec/ols-spec.md`「augment()」参照）。
+def test_first_stage_augment_with_new_data_appends_only_predicted(iv_dataset):
+    """`first_stage()`の結果の`augment(new_data=...)`は、`new_data`に予測値の列だけを
+    足す（`new_data`に`y`があっても残差は付けない）。`new_data`なしの呼び出しは、
+    `fit()`に渡したデータに残差も足す（`tests/iv/test_iv_first_stage.py`）。
     """
     res = our_fit(iv_dataset)
     first_stage = res.first_stage()["endog1"]
 
-    with raises_error(ErrorCode.AUGMENT_REQUIRES_NEW_DATA):
-        first_stage.augment()
-
     new_data = pl.DataFrame({"x1": [1.0], "z1": [0.5], "z2": [0.2]})
     augmented = first_stage.augment(new_data=new_data)
     assert augmented.columns == ["x1", "z1", "z2", "predicted"]
+
+
+@pytest.fixture(params=["unweighted", "weighted"])
+def first_stage_result(request, iv_dataset):
+    """重みなし（`OLSResults`）と重みあり（`WLSResults`）の第一段階。`new_data`の検査は
+    どちらも`OLS`・`WLS`と同じ経路を通る。"""
+    if request.param == "weighted":
+        df = iv_dataset.with_columns(
+            w=1.0 + (pl.int_range(pl.len()) % 3).cast(pl.Float64)
+        )
+        res = our_fit(df, options=IVOptions(weight="w"))
+    else:
+        res = our_fit(iv_dataset)
+    return res.first_stage()["endog1"]
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_missing_column_raises(
+    first_stage_result, method
+):
+    new_data = pl.DataFrame({"x1": [1.0, 2.0], "z1": [0.5, 0.1]})  # z2が無い
+    with raises_error(
+        ErrorCode.COLUMN_NOT_FOUND,
+        column="z2",
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_null_raises(first_stage_result, method):
+    new_data = pl.DataFrame(
+        {"x1": [1.0, None], "z1": [0.5, 0.1], "z2": [0.2, 0.3]}
+    )
+    with raises_error(
+        ErrorCode.COLUMN_CONTAINS_NULL,
+        column="x1",
+        count=1,
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
+
+
+@pytest.mark.parametrize("method", ["predict", "augment"])
+def test_first_stage_new_data_non_finite_raises(first_stage_result, method):
+    new_data = pl.DataFrame(
+        {"x1": [1.0, float("nan")], "z1": [0.5, 0.1], "z2": [0.2, 0.3]}
+    )
+    with raises_error(
+        ErrorCode.COLUMN_NON_FINITE,
+        column="x1",
+        value="nan",
+        row=1,
+        argument="x",
+        data_argument="new_data",
+    ):
+        getattr(first_stage_result, method)(new_data=new_data)
 
 
 # ── ValidationError（オプション） ─────────────────────────────────────
@@ -835,17 +890,18 @@ def test_cluster_count_boundaries(
         assert (first_stage.f_df_num, first_stage.f_df_denom) == (3, 3)
 
 
-@pytest.mark.parametrize("gmm_type", ["two_step", "iterated"])
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated", "cue"])
 def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_less_than_instrument_count(
     iv_dataset, gmm_type
 ):
     """`estimator="gmm"`固有のValidationErrorパス。`gmm_weight_type="cluster"`の重み行列`S`
     （l×l、`l`は全操作変数の数）はG個のランク1行列の和のため`rank(S)≤G`
-    （`engine/src/iv/CLAUDE.md`「クラスター数Gと操作変数の数lの関係」参照）。
+    （`docs/spec/iv-spec.md`3.1節参照）。
     `G=2 < l=3`（`x_exog=[]`・`instruments=["z1","z2"]`で`l=const+z1+z2=3`、過剰識別）
     だと`S`が構造的に特異になるため、`fit()`冒頭で`ValidationError`
-    （`IvError::InsufficientClustersForWeightMatrix`）として弾く。`gmm_type="one_step"`
-    は`gmm_weight_type`を使わないため検証しない。
+    （`IvError::InsufficientClustersForWeightMatrix`）として弾く。下限は`two_step`が`l`、
+    `iterated`・`cue`が`l + 1`。`gmm_type="one_step"`は`gmm_weight_type`を使わないため
+    検証しない。
     """
     n = iv_dataset.height
     df = iv_dataset.with_columns(
@@ -862,7 +918,7 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         ErrorCode.GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL,
         n_clusters=2,
         n_instruments=3,
-        min_clusters=3,
+        min_clusters=3 if gmm_type == "two_step" else 4,
     ):
         IV(
             df,
@@ -885,6 +941,13 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         ("iterated", ["z1"], 2, 2, "raises"),
         ("two_step", ["z1"], 3, 2, "ok"),
         ("iterated", ["z1"], 3, 2, "ok"),
+        ("cue", ["z1"], 2, 2, "raises"),
+        ("cue", ["z1"], 3, 2, "ok"),
+        # 過剰識別の反復・CUEはG=lも弾き、G=l+1は受理する。
+        ("iterated", ["z1", "z2"], 3, 3, "raises"),
+        ("cue", ["z1", "z2"], 3, 3, "raises"),
+        ("iterated", ["z1", "z2"], 4, 3, "ok"),
+        ("cue", ["z1", "z2"], 4, 3, "ok"),
     ],
     ids=[
         "over_identified_g_equals_l-two_step",
@@ -892,6 +955,12 @@ def test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_l
         "just_identified_g_equals_l-iterated",
         "just_identified_g_exceeds_l-two_step",
         "just_identified_g_exceeds_l-iterated",
+        "just_identified_g_equals_l-cue",
+        "just_identified_g_exceeds_l-cue",
+        "over_identified_g_equals_l-iterated",
+        "over_identified_g_equals_l-cue",
+        "over_identified_g_exceeds_l-iterated",
+        "over_identified_g_exceeds_l-cue",
     ],
 )
 def test_gmm_cluster_weight_type_cluster_count_boundaries(
@@ -900,13 +969,11 @@ def test_gmm_cluster_weight_type_cluster_count_boundaries(
     """`gmm_weight_type="cluster"`のクラスター数の境界の、失敗の反対側（成功）。
     `test_gmm_cluster_weight_type_raises_validation_error_when_cluster_count_is_less_
     than_instrument_count`（過剰識別でG<l）と対にする（閾値は識別状態で異なる、
-    `engine/src/iv/CLAUDE.md`「クラスター数Gと操作変数の数lの関係」参照）。
+    `docs/spec/iv-spec.md`3.1節参照）。
     `cov_type="classical"`のため、この検証だけが効く。
 
-    過剰識別でG=lちょうどは`two_step`のみ確認する。`iterated`では、重みを残差から
-    作り直すたびにJ統計量が常にl（`S`が`G×G`の正方行列`ĜĜ'`になり
-    `Ĝ'S⁻¹Ĝ=I`）となって目的関数が平坦になり、反復推定が退化して
-    `ComputationError`になる。
+    過剰識別でG=lちょうどは`two_step`だけが受理する。`iterated`・`cue`は、クラスターごとの
+    モーメントの行列`M`が正方なので`J = 1'M(M'M)⁻¹M'1 = G`が係数に依らず退化する。
     """
     df = with_cluster_groups(iv_dataset, n_groups)
     options = IVOptions(
@@ -928,7 +995,7 @@ def test_gmm_cluster_weight_type_cluster_count_boundaries(
         ).fit()
 
     if outcome == "raises":
-        # 丁度識別（`instruments`が1つ）は`l + 1`、過剰識別は`l`が下限。
+        # ここで失敗するのは丁度識別か反復・CUEで、どれも下限は`l + 1`。
         with raises_error(
             ErrorCode.GMM_WEIGHT_CLUSTER_COUNT_TOO_SMALL,
             n_clusters=n_groups,
@@ -954,29 +1021,117 @@ def test_invalid_confidence_level_raises(iv_dataset, confidence_level):
         our_fit(iv_dataset, options=options)
 
 
-@pytest.mark.parametrize("hac_lags", [-1, 500])  # 500 == iv_dataset の n_obs
-def test_invalid_hac_lags_raises(iv_dataset, hac_lags):
-    """`hac_lags`が`[0, n)`の範囲外の場合`ValidationError`。"""
-    options = IVOptions(cov_type="hac", hac_lags=hac_lags, hac_time=ROW_TIME)
+@pytest.mark.parametrize(
+    "hac_bandwidth", [-1, 500]
+)  # 500 == iv_dataset の n_obs
+def test_invalid_hac_bandwidth_raises(iv_dataset, hac_bandwidth):
+    """`hac_bandwidth`が`[0, n)`の範囲外の場合`ValidationError`。"""
+    options = IVOptions(
+        cov_type="hac", hac_bandwidth=hac_bandwidth, hac_time=ROW_TIME
+    )
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=hac_lags, n_obs=500, max=499
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=hac_bandwidth,
+        n_obs=500,
+        max=499,
     ):
         our_fit(iv_dataset, options=options)
 
 
-@pytest.mark.parametrize("hac_lags", [-1, 500])  # 500 == iv_dataset の n_obs
-def test_invalid_gmm_weight_hac_lags_raises(iv_dataset, hac_lags):
-    """`gmm_weight_type="hac"`の`hac_lags`が`[0, n)`の範囲外の場合も
-    `cov_type="hac"`と同じ`HAC_LAGS_OUT_OF_RANGE`の`ValidationError`。
+@pytest.mark.parametrize(
+    "hac_bandwidth", [-1, 500]
+)  # 500 == iv_dataset の n_obs
+def test_invalid_gmm_weight_hac_bandwidth_raises(iv_dataset, hac_bandwidth):
+    """`gmm_weight_type="hac"`の`hac_bandwidth`が`[0, n)`の範囲外の場合も
+    `cov_type="hac"`と同じ`HAC_BANDWIDTH_OUT_OF_RANGE`の`ValidationError`。
     """
     options = IVOptions(
         estimator="gmm",
         gmm_weight_type="hac",
-        hac_lags=hac_lags,
+        hac_bandwidth=hac_bandwidth,
         hac_time=ROW_TIME,
     )
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=hac_lags, n_obs=500, max=499
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=hac_bandwidth,
+        n_obs=500,
+        max=499,
+    ):
+        our_fit(iv_dataset, options=options)
+
+
+@pytest.mark.parametrize("hac_kernel", [None, "bartlett", "parzen"])
+def test_fractional_hac_bandwidth_is_rejected_except_for_qs(
+    iv_dataset, hac_kernel
+):
+    """非整数の`hac_bandwidth`は、重みを持つ最大のラグがバンド幅のBartlett・
+    Parzenでは`ValidationError`。
+    """
+    options = IVOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel=hac_kernel,
+        hac_time=ROW_TIME,
+    )
+    with raises_error(ErrorCode.HAC_BANDWIDTH_NOT_INTEGER, value=2.5):
+        our_fit(iv_dataset, options=options)
+
+
+def test_fractional_hac_bandwidth_is_accepted_by_qs(iv_dataset):
+    options = IVOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    assert our_fit(iv_dataset, options=options).hac_bandwidth_used == 2.5
+
+
+@pytest.mark.parametrize("gmm_type", ["two_step", "iterated", "cue"])
+def test_fractional_hac_bandwidth_of_the_weight_alone_needs_qs(
+    iv_dataset, gmm_type
+):
+    """`cov_type`がHACでなくても、重みのバンド幅はカーネルに応じて検査する。"""
+    options = {
+        "estimator": "gmm",
+        "gmm_type": gmm_type,
+        "gmm_weight_type": "hac",
+        "hac_bandwidth": 2.5,
+        "hac_time": ROW_TIME,
+    }
+    with raises_error(ErrorCode.HAC_BANDWIDTH_NOT_INTEGER, value=2.5):
+        our_fit(iv_dataset, options=IVOptions(hac_kernel="parzen", **options))
+    res = our_fit(iv_dataset, options=IVOptions(hac_kernel="qs", **options))
+    assert res.hac_bandwidth_used == 2.5
+
+
+@pytest.mark.parametrize("hac_bandwidth", [-0.5, float("nan"), float("inf")])
+def test_qs_bandwidth_outside_the_range_raises(iv_dataset, hac_bandwidth):
+    """非整数を受けるQSでも、`[0, n - 1]`の外と非有限値は範囲外。"""
+    options = IVOptions(
+        cov_type="hac",
+        hac_bandwidth=hac_bandwidth,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    with raises_error(
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=approx_param(hac_bandwidth),
+        n_obs=500,
+        max=500 - 1,
+    ):
+        our_fit(iv_dataset, options=options)
+
+
+def test_unknown_hac_kernel_raises(iv_dataset):
+    options = IVOptions(
+        cov_type="hac", hac_kernel="newey_west", hac_time=ROW_TIME
+    )
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="hac_kernel",
+        value="newey_west",
+        allowed=["bartlett", "parzen", "qs"],
     ):
         our_fit(iv_dataset, options=options)
 
@@ -1027,21 +1182,25 @@ def test_unknown_gmm_type_raises(iv_dataset):
 _GMM = 'estimator="gmm"'
 
 
-_GMM_WEIGHTED = 'estimator="gmm" and gmm_type in ("two_step", "iterated")'
+_GMM_WEIGHTED = (
+    'estimator="gmm" and gmm_type in ("two_step", "iterated", "cue")'
+)
 
 
-_GMM_ITERATED = 'estimator="gmm" and gmm_type="iterated"'
+_GMM_ITERATED = 'estimator="gmm" and gmm_type in ("iterated", "cue")'
 
 
 _CLUSTER_CONDITION = (
     'cov_type="cluster" or (estimator="gmm" and '
-    'gmm_type in ("two_step", "iterated") and gmm_weight_type="cluster")'
+    'gmm_type in ("two_step", "iterated", "cue") '
+    'and gmm_weight_type="cluster")'
 )
 
 
 _HAC_CONDITION = (
     'cov_type="hac" or (estimator="gmm" and '
-    'gmm_type in ("two_step", "iterated") and gmm_weight_type="hac")'
+    'gmm_type in ("two_step", "iterated", "cue") '
+    'and gmm_weight_type="hac")'
 )
 
 
@@ -1102,12 +1261,18 @@ def test_gmm_option_unused_by_mode_raises(
             "cluster",
             _CLUSTER_CONDITION,
         ),
-        ({"cov_type": "cluster"}, "hac_lags", _HAC_CONDITION),
+        ({"cov_type": "cluster"}, "hac_bandwidth", _HAC_CONDITION),
+        ({"cov_type": "cluster"}, "hac_kernel", _HAC_CONDITION),
+        (
+            {"estimator": "gmm", "gmm_type": "one_step"},
+            "hac_kernel",
+            _HAC_CONDITION,
+        ),
         ({"cov_type": "cluster"}, "hac_time", _HAC_CONDITION),
         # gmm_type="one_step"はgmm_weight_typeを使わないため、hacも使われない
         (
             {"estimator": "gmm", "gmm_type": "one_step"},
-            "hac_lags",
+            "hac_bandwidth",
             _HAC_CONDITION,
         ),
         (
@@ -1120,10 +1285,10 @@ def test_gmm_option_unused_by_mode_raises(
 def test_cov_option_unused_by_mode_raises(
     iv_dataset, options_kwargs, option, condition
 ):
-    """`cluster`/`hac_lags`/`hac_time`は`cov_type`と`gmm_weight_type`の
+    """`cluster`/`hac_bandwidth`/`hac_time`は`cov_type`と`gmm_weight_type`の
     どちらからも使われないときだけ`ValidationError`。
     """
-    value = 2 if option == "hac_lags" else "x1"
+    value = {"hac_bandwidth": 2, "hac_kernel": "qs"}.get(option, "x1")
     options = IVOptions(**options_kwargs, **{option: value})
     with raises_error(
         ErrorCode.OPTION_UNUSED, option=option, condition=condition
@@ -1145,8 +1310,9 @@ def test_cluster_used_only_by_gmm_weight_type_is_accepted(clustered_dataset):
 
 
 @pytest.mark.parametrize("gmm_tol", [0.0, -1.0])
-def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol):
-    options = IVOptions(estimator="gmm", gmm_type="iterated", gmm_tol=gmm_tol)
+@pytest.mark.parametrize("gmm_type", ["iterated", "cue"])
+def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
+    options = IVOptions(estimator="gmm", gmm_type=gmm_type, gmm_tol=gmm_tol)
     with raises_error(
         ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE,
         option="gmm_tol",
@@ -1156,11 +1322,12 @@ def test_invalid_gmm_tol_raises(iv_dataset, gmm_tol):
 
 
 @pytest.mark.parametrize("gmm_tol", [float("nan"), float("inf")])
-def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol):
+@pytest.mark.parametrize("gmm_type", ["iterated", "cue"])
+def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol, gmm_type):
     """NaN/infの`gmm_tol`は収束判定として無意味なため、常に未収束になる前に
     `ValidationError`で弾く。
     """
-    options = IVOptions(estimator="gmm", gmm_type="iterated", gmm_tol=gmm_tol)
+    options = IVOptions(estimator="gmm", gmm_type=gmm_type, gmm_tol=gmm_tol)
     with raises_error(
         ErrorCode.TOLERANCE_NOT_POSITIVE_FINITE,
         option="gmm_tol",
@@ -1176,7 +1343,15 @@ def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol):
         {
             "estimator": "GMM",
             "gmm_weight_type": "HAC",
-            "hac_lags": 2,
+            "hac_bandwidth": 2,
+            "hac_time": "x1",
+        },
+        # gmm_weight_type="hac"だけなら、hac_kernelも使う
+        {
+            "estimator": "gmm",
+            "gmm_weight_type": "hac",
+            "hac_kernel": "qs",
+            "hac_bandwidth": 2.5,
             "hac_time": "x1",
         },
         # gmm_type="iterated"は重みと反復オプションの全てを使う
@@ -1192,7 +1367,7 @@ def test_non_finite_gmm_tol_raises(iv_dataset, gmm_tol):
         {
             "estimator": "2sls",
             "cov_type": "HAC",
-            "hac_lags": 2,
+            "hac_bandwidth": 2,
             "hac_time": "x1",
         },
     ],
@@ -1258,7 +1433,7 @@ def test_hac_requires_hac_time(iv_dataset, options_kwargs, setting):
     `ValidationError`。`hac_time`は`cov_type`と`gmm_weight_type`で共用するが、
     どちらが要求しているかをメッセージで示す。
     """
-    options = IVOptions(hac_lags=2, **options_kwargs)
+    options = IVOptions(hac_bandwidth=2, **options_kwargs)
     with raises_error(ErrorCode.HAC_TIME_REQUIRED, setting=setting):
         our_fit(iv_dataset, options=options)
 

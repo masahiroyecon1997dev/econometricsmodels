@@ -372,7 +372,7 @@ def check_predictions(
     予測確率`predict_new_data`。`augment()`は`predict()`と同じ確率を
     `predicted_probability`列に付けた表なので、同じ参照値で比べる。
     """
-    predicted = res.predict()
+    predicted = res.predict().to_list()
     # 分類表は整数の一致で比べるため、0.5のごく近くに確率を持つ観測があると、
     # 実装とRの確率の微小なずれ（~1e-7）で分類が分かれて誤って落ちる。データに
     # その余裕があることを先に確かめ、無ければ原因が分かる形で落とす
@@ -421,7 +421,7 @@ def check_predictions(
 
     new_data = pl.DataFrame(ref["new_x"])
     ref_new = ref["predict_new_data"]
-    predicted_new = res.predict(new_data=new_data)
+    predicted_new = res.predict(new_data=new_data).to_list()
     assert len(predicted_new) == len(ref_new), f"{label}/predict_new/length"
     augmented_new = res.augment(new_data=new_data)
     assert augmented_new["predicted_probability"].to_list() == predicted_new, (
@@ -438,3 +438,66 @@ def check_predictions(
             rtol=rtol,
             atol=atol,
         )
+
+
+def heckman_dataset(n: int = 200) -> pl.DataFrame:
+    """Heckmanの標本選択データ。選択されない行の`y`はnullで、`s`は`Boolean`。
+
+    `x1`は両方の式、`x2`はアウトカム式だけ、`z1`は選択式だけ（除外制約）の列。
+    """
+    rng = np.random.default_rng(3)
+    x1, x2, z1, u, v = (rng.standard_normal(n) for _ in range(5))
+    s = 0.3 + 0.5 * x1 + 0.8 * z1 + u > 0
+    y = 1 + 0.7 * x1 - 0.4 * x2 + 0.6 * u + 0.8 * v
+    return pl.DataFrame(
+        {"y": y, "x1": x1, "x2": x2, "z1": z1, "s": s}
+    ).with_columns(y=pl.when(pl.col("s")).then(pl.col("y")))
+
+
+def heckman_bound_dataset() -> pl.DataFrame:
+    """同時尤度が`rho = 1`に向かって増え続ける小標本（真の`rho`は0.95）。
+
+    内点の最大点が無いので、最尤推定は境界解として報告する。
+    """
+    rng = np.random.default_rng(0)
+    x1, z1, u, v = (rng.standard_normal(50) for _ in range(4))
+    s = 0.3 + 0.5 * x1 + 1.0 * z1 + u > 0
+    y = 1 + 2 * x1 + 1.5 * (0.95 * u + np.sqrt(1 - 0.95**2) * v)
+    return pl.DataFrame({"y": y, "x1": x1, "z1": z1, "s": s}).with_columns(
+        y=pl.when(pl.col("s")).then(pl.col("y"))
+    )
+
+
+def _heckman_simulated(
+    seed: int, n: int, rho: float, selection_z: float = 1.0
+) -> pl.DataFrame:
+    """選択式`s = 1(0.3 + 0.5·x1 + z1 + u > 0)`、アウトカム式`y = 1 + x1 + e`の小標本。"""
+    rng = np.random.default_rng(seed)
+    x1, z1, u, v = (rng.standard_normal(n) for _ in range(4))
+    s = 0.3 + 0.5 * x1 + selection_z * z1 + u > 0
+    y = 1 + x1 + rho * u + np.sqrt(1 - rho**2) * v
+    return pl.DataFrame({"y": y, "x1": x1, "z1": z1, "s": s}).with_columns(
+        y=pl.when(pl.col("s")).then(pl.col("y"))
+    )
+
+
+def heckman_saddle_dataset() -> pl.DataFrame:
+    """同時尤度に鞍点がある小標本。生のNewtonステップは鞍点で勾配が0になり、内点の極大は無い。"""
+    return _heckman_simulated(seed=14, n=20, rho=0.0)
+
+
+def heckman_retry_dataset() -> pl.DataFrame:
+    """内点の極大があるが、生のNewtonステップはそこに着かない小標本。"""
+    return _heckman_simulated(seed=110, n=50, rho=0.9)
+
+
+def heckman_quasi_separated_dataset() -> pl.DataFrame:
+    """選択が`z1`で準完全分離する`heckman_dataset`（`z1 = 0`の行だけ両方の値がある）。"""
+    data = heckman_dataset()
+    z1 = data["z1"].to_numpy().copy()
+    z1[:6] = 0.0
+    s = z1 > 0
+    s[:3], s[3:6] = True, False
+    return data.with_columns(z1=pl.Series(z1), s=pl.Series(s)).with_columns(
+        y=pl.when(pl.col("s")).then(pl.col("y").fill_null(1.0) + pl.col("x1"))
+    )

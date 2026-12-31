@@ -45,6 +45,36 @@ def load_apple_adoption() -> pl.DataFrame:
     )
 
 
+# happiness の`happy`（文字列）から順序のコードへの対応。
+_HAPPY_CODES = {"not too happy": 1, "pretty happy": 2, "very happy": 3}
+
+
+def load_happiness_ordered() -> pl.DataFrame:
+    """Wooldridge `happiness`を、OrderedLogit の実データケースの形にして返す。
+
+    `happy`（文字列の3水準）を順序のコード`y`（1〜3、Int64）に直し、`y`・
+    `HAPPINESS_X`・`HAPPINESS_CLUSTER`のいずれかが欠損の行を除く（本パッケージは
+    欠損値を自動で除かないため）。
+    """
+    from benchmark.common.constants import HAPPINESS_CLUSTER, HAPPINESS_X
+
+    df = load("happiness").with_columns(
+        pl.col("happy").replace_strict(_HAPPY_CODES, default=None).alias("y")
+    )
+    return df.select(["y", *HAPPINESS_X, HAPPINESS_CLUSTER]).drop_nulls()
+
+
+def load_alcohol_status() -> pl.DataFrame:
+    """Wooldridge `alcohol`を、多項ロジットの実データケースの形にして返す。
+
+    `status`を被説明変数`y`にし、`ALCOHOL_X`だけを残す（クラスターのグループに使う
+    `ALCOHOL_CLUSTER`は`ALCOHOL_X`に含まれる）。
+    """
+    from benchmark.common.constants import ALCOHOL_X
+
+    return load("alcohol").select(pl.col("status").alias("y"), *ALCOHOL_X)
+
+
 if __name__ == "__main__":
     import sys
 

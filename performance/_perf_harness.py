@@ -22,18 +22,29 @@
   その計測点だけの値になる。
 - **ウォームアップ**: 計測対象のライブラリ・cov_typeで1回ウォームアップ実行してから
   タイミング計測に入る（初回呼び出し特有の一回性オーバーヘッドを除外するため）。
+- **ピークRSSは最初の推定（ウォームアップ）の直後に読む**: 1回推定したプロセスの値に
+  する。参照実装の結果オブジェクトはモデルとデータを抱えるので、繰り返しの後に読むと
+  「1回分の推定＋前の結果」になる。時間の計測中にウォームアップの結果を解放して避ける
+  方法は、アロケータ（glibc）のメモリの再利用が変わって実行時間まで変わるので採らない
+  （WLS の engine が約1.3倍遅く出た）。
 - **実行時間**: ウォームアップ後、`repeats` 回実行し中央値を採用する
   （`time.perf_counter()`。外れ値の影響を避けるため平均ではなく中央値）。
-- **DataFrame→pandas変換は計測区間の外**: リファレンス実装（statsmodels/linearmodels）は
-  pandas入力を前提とするため `df.to_pandas()` が必要だが、これはライブラリ本体の
+- **DataFrame→pandas変換は計測区間の外**: リファレンス実装（statsmodels/linearmodels）に
+  渡すには `df.to_pandas()` が必要だが、これはライブラリ本体の
   仕事ではなく変換コストなので、`_worker()` が計測ループの外で1回だけ実施し、
-  `FitContext.pandas_df` として渡す（`.claude/rules/testing-policy.md`「パフォーマンス
+  `FitContext.pandas_df` として渡す（`.claude/rules/performance-benchmarking.md`「パフォーマンス
   比較（ベンチマーク）の方法論」）。**単純な`to_pandas()`だけでは足りない手法
   （linearmodelsがMultiIndex(entity, time)を要求するパネル系のFE/RE等）は、
   `PerfAdapter.build_pandas_df`でこの変換ステップ自体を差し替えられる**——
   MultiIndex構築（・REの切片用定数列追加）も実務上は一度きりのデータ準備段階で
   行うものであり、`to_pandas()`と同じ性質のコストのため計測区間の外に置く
   （`performance/compare_fe.py`/`compare_re.py`参照）。
+- **参照実装に渡す行列の準備も計測区間の外**: 列の選択・定数列の追加・クラスター id
+  の取り出しは `PerfAdapter.build_reference_input` が1回だけ行い、計測区間では
+  モデルの生成・推定・統計量の取得だけを行う。渡す形は statsmodels が NumPy 配列、
+  linearmodels が pandas（理由は `.claude/rules/performance-benchmarking.md`
+  「パフォーマンス比較（ベンチマーク）の方法論」）。engine の時間には、同じ準備
+  （polars からの列の取り出し・定数列の追加・入力検証）が `.fit()` の一部として含まれる。
 - **HACのラグ数を明示的に揃える**: ライブラリごとに自動ラグ選択式が異なりうるため、
   `benchmark.common.hac_auto_lag(n)`（engineの自動選択式と同じ）で計算した同一の
   ラグ数を `FitContext.hac_lags` で渡す。ラグ選択方式自体の違いではなく、
@@ -82,6 +93,7 @@ import numpy as np
 import polars as pl
 
 from benchmark.common import hac_auto_lag
+from performance import _regression
 
 THIS_FILE = Path(__file__).resolve()
 REPO_ROOT = THIS_FILE.parents[1]
@@ -224,6 +236,20 @@ def make_cluster_ids(
 
 
 @dataclass(frozen=True)
+class ReferenceInput:
+    """参照実装に渡す、組み立て済みの入力（計測区間の外で1回だけ作る）。
+
+    Attributes:
+        model: モデルのコンストラクタに渡すキーワード引数（被説明変数・定数列を含む
+            設計行列・重み・操作変数等）。
+        groups: クラスター id。クラスターを計測しない点では `None`。
+    """
+
+    model: Mapping[str, object]
+    groups: object | None = None
+
+
+@dataclass(frozen=True)
 class FitContext:
     """`PerfAdapter.fit_once` に渡す、手法によらず固定のシグネチャ。
 
@@ -252,6 +278,8 @@ class FitContext:
             method 軸では `PerfAdapter.extra_methods` の各値が入る。method 軸を
             持たない手法では常に `default_method`（`fit_once` 側で無視してよい）。
         variant: `CovCase.variant`。使わない手法・ケースでは `None`。
+        reference: `PerfAdapter.build_reference_input` の結果。`library ==
+            "engine"` のときと、フックを持たない手法では `None`。
     """
 
     library: str
@@ -266,6 +294,7 @@ class FitContext:
     weight_col: str | None
     method: str
     variant: str | None
+    reference: ReferenceInput | None = None
 
 
 @dataclass(frozen=True)
@@ -315,6 +344,10 @@ class PerfAdapter:
             linearmodelsがMultiIndex(entity, time)を要求するパネル系（FE/RE）等、
             単純な変換だけでは足りない手法はこれを上書きする（モジュールdocstring
             「DataFrame→pandas変換は計測区間の外」参照）。
+        build_reference_input: `FitContext -> ReferenceInput`。`library !=
+            "engine"` のとき、`_worker()` が計測区間の外で1回だけ呼んで
+            `FitContext.reference` に入れる。`fit_once` の参照実装側は、列の選択や
+            定数列の追加をせずにこれを使う。参照実装を持たない手法は `None`。
         fit_once: `FitContext -> object`。1回の推定を実行する（計測区間内で
             呼ばれる）。返り値は使われないが、**リファレンス実装が結果を遅延評価
             （lazy property）で計算する設計の場合、この関数内で明示的にアクセスして
@@ -335,7 +368,17 @@ class PerfAdapter:
             `("bfgs", "lbfgs")`、IV の `("gmm",)` 等）。`default_method` は n/k
             スイープに含まれるため列挙しない。空なら method 軸なし。method 軸は
             既定の標準誤差・k=n_sweep_fixed_k・n=n_sweep[-1] の1点でのみ
-            回す（testing-policy.md「方法論」＝代表点で足りる）。
+            回す（performance-benchmarking.md「方法論」＝代表点で足りる）。
+        method_libraries: method 軸で、method ごとに計測するライブラリを絞る
+            `{method: ライブラリ}`。ここに無い method は既定のケースのライブラリ
+            全て。リファレンス実装が持たない method（REの2-wayは linearmodels に
+            無い）を engine 単独にするために使う。キーは `extra_methods` の値で、
+            値は `libraries` の部分集合であること。
+        method_sizes: method 軸で、method ごとに計測点の `(n, k)` を上書きする
+            `{method: (n, k)}`。ここに無い method は n=n_sweep[-1]・
+            k=n_sweep_fixed_k。代表点と違う大きさでないと現れないコストがある
+            手法で使う（多項ロジットの係数が多いときの分離検出）。キーは
+            `extra_methods` の値であること。
         k_sweep_libraries: k 軸スイープでのみ使うライブラリの部分集合。`None`
             なら `libraries` をそのまま使う。リファレンス実装が k を増やすと
             計測不能になる手法で、k 軸だけ engine 単独に絞るために使う。n 軸・
@@ -383,6 +426,7 @@ class PerfAdapter:
     build_pandas_df: Callable[[pl.DataFrame], object] = lambda df: (
         df.to_pandas()
     )
+    build_reference_input: Callable[[FitContext], ReferenceInput] | None = None
     method_dataframes: Mapping[
         str, Callable[[int, int, int], pl.DataFrame]
     ] = field(default_factory=dict)
@@ -393,6 +437,8 @@ class PerfAdapter:
     max_n_iter: Mapping[tuple[str, int], int] = field(default_factory=dict)
     k_sweep: Sequence[int] = (5, 20)
     k_sweep_fixed_n: int = 10_000
+    method_libraries: Mapping[str, Sequence[str]] = field(default_factory=dict)
+    method_sizes: Mapping[str, tuple[int, int]] = field(default_factory=dict)
     k_sweep_libraries: Sequence[str] | None = None
     cluster: str | None = None
     weight_col: str | None = None
@@ -418,6 +464,23 @@ class PerfAdapter:
                 f"{self.method}: method_dataframes keys "
                 f"{sorted(unknown_methods)} are neither default_method nor "
                 "in extra_methods"
+            )
+        for method, libraries in self.method_libraries.items():
+            if method not in self.extra_methods:
+                raise ValueError(
+                    f"{self.method}: method_libraries key {method!r} is not "
+                    "in extra_methods"
+                )
+            if set(libraries) - set(self.libraries):
+                raise ValueError(
+                    f"{self.method}: method_libraries[{method!r}] "
+                    f"{sorted(libraries)} are not in the adapter's libraries"
+                )
+        unknown_sizes = set(self.method_sizes) - set(self.extra_methods)
+        if unknown_sizes:
+            raise ValueError(
+                f"{self.method}: method_sizes keys {sorted(unknown_sizes)} "
+                "are not in extra_methods"
             )
         n_axis_ns = {*self.n_sweep, *self.n_sweep_engine_only}
         for method, n in self.max_n_iter:
@@ -474,10 +537,22 @@ def _default_case(adapter: PerfAdapter) -> CovCase:
     return _find_case(adapter, adapter.default_cov_case)
 
 
-def _case_libraries(adapter: PerfAdapter, case: CovCase) -> list[str]:
-    if case.libraries is None:
-        return list(adapter.libraries)
-    return [lib for lib in adapter.libraries if lib in case.libraries]
+def _case_libraries(
+    adapter: PerfAdapter,
+    case: CovCase,
+    only: Sequence[str] | None = None,
+) -> list[str]:
+    """ケースで計測するライブラリ（`adapter.libraries` の順）。
+
+    `case.libraries` と、あれば `only`（k 軸・method 軸の絞り込み）の両方に
+    含まれるものだけを返す。
+    """
+    return [
+        lib
+        for lib in adapter.libraries
+        if (case.libraries is None or lib in case.libraries)
+        and (only is None or lib in only)
+    ]
 
 
 def _worker(
@@ -488,7 +563,7 @@ def _worker(
     k: int,
     seed: int,
     repeats: int,
-    method: str = "newton",
+    method: str,
 ) -> dict:
     case = _find_case(adapter, cov_case)
     build_dataframe = adapter.method_dataframes.get(
@@ -521,11 +596,15 @@ def _worker(
         method=method,
         variant=case.variant,
     )
+    if library != "engine" and adapter.build_reference_input is not None:
+        ctx = replace(ctx, reference=adapter.build_reference_input(ctx))
 
     if library == "engine":
         _warn_if_debug_build()
 
     warmup_result = adapter.fit_once(ctx)  # warmup
+    # ピークRSSは1回推定した直後の値（モジュール docstring参照）。
+    peak_rss_kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
 
     times: list[float] = []
     for _ in range(repeats):
@@ -536,7 +615,7 @@ def _worker(
     return {
         "time_median_s": statistics.median(times),
         "time_all_s": times,
-        "peak_rss_kb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "peak_rss_kb": peak_rss_kb,
         "n_clusters": n_clusters,
         # 反復回数は決定的なので計測前のウォームアップ実行の値を使う。反復最適化を
         # 持たない手法・リファレンス実装の行は None（`PerfAdapter.max_n_iter`）。
@@ -556,16 +635,23 @@ def _run_isolated(
     k: int,
     seed: int,
     repeats: int,
-    method: str = "newton",
+    method: str | None,
+    python: str = sys.executable,
+    root: Path = REPO_ROOT,
 ) -> dict:
-    """1計測点をサブプロセスで実行する（プロセスRSS隔離のため、モジュール docstring参照）。"""
+    """1計測点をサブプロセスで実行する（プロセスRSS隔離のため、モジュール docstring参照）。
+
+    `python`・`root` に別のツリーのものを渡すと、そのツリーの版を測る
+    （ワーカーの引数は版をまたいで同じである必要がある）。`method` が `None`
+    なら `--method` を渡さず、ワーカーの既定で測る。
+    """
     # ワーカーは `-m` でリポジトリルートを cwd にして起動する。DGP 等を
-    # `import benchmark.*` で解決するため（Initiative A でパッケージ化）、
+    # `import benchmark.*` で解決するため、
     # ファイルパス直接起動だと解決できない。cwd=リポジトリルートなら `-m` が
     # ルートを sys.path に載せるため PYTHONPATH に依存しない。
     proc = subprocess.run(
         [
-            sys.executable,
+            python,
             "-m",
             adapter.module,
             "--worker",
@@ -581,151 +667,143 @@ def _run_isolated(
             str(seed),
             "--repeats",
             str(repeats),
-            "--method",
-            method,
+            *([] if method is None else ["--method", method]),
         ],
         capture_output=True,
         text=True,
         check=True,
-        cwd=str(REPO_ROOT),
+        cwd=str(root),
         env={**os.environ, **_SINGLE_THREAD_ENV},
     )
     return json.loads(proc.stdout)
 
 
+@dataclass(frozen=True)
+class MeasurePoint:
+    """1計測点（サブプロセス1回）を決める値。
+
+    n・k がともに int なので、取り違えないようキーワードで組み立てる。
+    """
+
+    axis: str
+    n: int
+    k: int
+    case: CovCase
+    library: str
+    method: str
+
+
 def _measure_point(
-    adapter: PerfAdapter,
-    axis: str,
-    n: int,
-    k: int,
-    case: CovCase,
-    library: str,
-    repeats: int,
-    seed: int,
-    method: str = "newton",
+    adapter: PerfAdapter, point: MeasurePoint, repeats: int, seed: int
 ) -> dict:
+    case = point.case
     measured = _run_isolated(
-        adapter, library, case.label, n, k, seed, repeats, method
+        adapter,
+        point.library,
+        case.label,
+        point.n,
+        point.k,
+        seed,
+        repeats,
+        point.method,
     )
     row = {
-        "axis": axis,
-        "n": n,
-        "k": k,
+        "axis": point.axis,
+        "n": point.n,
+        "k": point.k,
         "cov_type": case.cov_type,
         "cov_case": case.label,
         "cluster_layout": case.cluster_layout,
-        "method": method,
-        "library": library,
+        "method": point.method,
+        "library": point.library,
         **measured,
     }
     print(
-        f"[{axis}-sweep] n={n} k={k} cov_case={case.label} method={method} "
-        f"library={library}: time_median={row['time_median_s']:.4f}s "
+        f"[{point.axis}-sweep] n={point.n} k={point.k} "
+        f"cov_case={case.label} method={point.method} "
+        f"library={point.library}: time_median={row['time_median_s']:.4f}s "
         f"peak_rss={row['peak_rss_kb'] / 1024:.1f}MB",
         file=sys.stderr,
     )
     return row
 
 
-def run_n_sweep(adapter: PerfAdapter, repeats: int, seed: int) -> list[dict]:
-    """n 軸のスイープ（k は `adapter.n_sweep_fixed_k` 固定、既定の標準誤差のみ）。
+def _measure_all(
+    adapter: PerfAdapter,
+    points: Sequence[MeasurePoint],
+    repeats: int,
+    seed: int,
+) -> list[dict]:
+    return [_measure_point(adapter, p, repeats, seed) for p in points]
+
+
+def _n_points(adapter: PerfAdapter) -> list[MeasurePoint]:
+    """n 軸の計測点（k は `adapter.n_sweep_fixed_k` 固定、既定の標準誤差のみ）。
 
     `adapter.n_sweep_engine_only` が設定されていれば、その n では engine 単独・
     既定の標準誤差のみ追加で計測する（リファレンス実装が大 n で計測不能な手法の
     大標本回帰検知。`PerfAdapter` docstring 参照）。
     """
     case = _default_case(adapter)
-    results = []
-    for n in adapter.n_sweep:
-        for library in _case_libraries(adapter, case):
-            results.append(
-                _measure_point(
-                    adapter,
-                    "n",
-                    n,
-                    adapter.n_sweep_fixed_k,
-                    case,
-                    library,
-                    repeats,
-                    seed,
-                    adapter.default_method,
-                )
-            )
-    for n in adapter.n_sweep_engine_only:
-        results.append(
-            _measure_point(
-                adapter,
-                "n",
-                n,
-                adapter.n_sweep_fixed_k,
-                case,
-                "engine",
-                repeats,
-                seed,
-                adapter.default_method,
-            )
-        )
-    return results
+    k = adapter.n_sweep_fixed_k
+    method = adapter.default_method
+    points = [
+        MeasurePoint("n", n, k, case, library, method)
+        for n in adapter.n_sweep
+        for library in _case_libraries(adapter, case)
+    ]
+    points += [
+        MeasurePoint("n", n, k, case, "engine", method)
+        for n in adapter.n_sweep_engine_only
+    ]
+    return points
 
 
-def run_k_sweep(adapter: PerfAdapter, repeats: int, seed: int) -> list[dict]:
-    """k 軸のスイープ（n は `adapter.k_sweep_fixed_n` 固定、既定の標準誤差のみ）。
+def _k_points(adapter: PerfAdapter) -> list[MeasurePoint]:
+    """k 軸の計測点（n は `adapter.k_sweep_fixed_n` 固定、既定の標準誤差のみ）。
 
     `adapter.k_sweep_libraries` が設定されていればそのライブラリのみを回す
     （リファレンス実装が k 軸で計測不能な手法向け。`PerfAdapter` docstring 参照）。
     """
-    libraries = adapter.k_sweep_libraries or adapter.libraries
     case = _default_case(adapter)
-    results = []
-    for k in adapter.k_sweep:
-        for library in _case_libraries(adapter, case):
-            if library not in libraries:
-                continue
-            results.append(
-                _measure_point(
-                    adapter,
-                    "k",
-                    adapter.k_sweep_fixed_n,
-                    k,
-                    case,
-                    library,
-                    repeats,
-                    seed,
-                    adapter.default_method,
-                )
-            )
-    return results
+    libraries = _case_libraries(
+        adapter, case, only=adapter.k_sweep_libraries or None
+    )
+    return [
+        MeasurePoint(
+            "k",
+            adapter.k_sweep_fixed_n,
+            k,
+            case,
+            library,
+            adapter.default_method,
+        )
+        for k in adapter.k_sweep
+        for library in libraries
+    ]
 
 
-def run_cov_sweep(
-    adapter: PerfAdapter,
-    repeats: int,
-    seed: int,
-    cov_filter: Sequence[str] | None = None,
-) -> list[dict]:
-    """cov 軸（全 `cov_cases` を `cov_sweep_n`・k=`n_sweep_fixed_k` の1点で計測）。
+def _cov_points(
+    adapter: PerfAdapter, cov_filter: Sequence[str] | None = None
+) -> list[MeasurePoint]:
+    """cov 軸の計測点（全 `cov_cases` を `cov_sweep_n`・k=`n_sweep_fixed_k` の1点で）。
 
     method は `CovCase.method`（`None` なら `default_method`）。ケースごとに
     `CovCase.libraries` で絞ったライブラリを回す。`cov_filter` があればそのラベルの
     ケースだけを回す。
     """
-    results = []
-    for case in _cov_axis_cases(adapter, cov_filter):
-        for library in _case_libraries(adapter, case):
-            results.append(
-                _measure_point(
-                    adapter,
-                    "cov",
-                    adapter.cov_sweep_n,
-                    adapter.n_sweep_fixed_k,
-                    case,
-                    library,
-                    repeats,
-                    seed,
-                    case.method or adapter.default_method,
-                )
-            )
-    return results
+    return [
+        MeasurePoint(
+            "cov",
+            adapter.cov_sweep_n,
+            adapter.n_sweep_fixed_k,
+            case,
+            library,
+            case.method or adapter.default_method,
+        )
+        for case in _cov_axis_cases(adapter, cov_filter)
+        for library in _case_libraries(adapter, case)
+    ]
 
 
 def _cov_axis_cases(
@@ -736,37 +814,31 @@ def _cov_axis_cases(
     return [c for c in adapter.cov_cases if c.label in cov_filter]
 
 
-def run_method_sweep(
-    adapter: PerfAdapter, repeats: int, seed: int
-) -> list[dict]:
-    """method 軸（`adapter.extra_methods` を代表点1つで計測）。
+def _method_points(adapter: PerfAdapter) -> list[MeasurePoint]:
+    """method 軸の計測点（`adapter.extra_methods` を代表点1つで）。
 
-    既定の標準誤差・k=n_sweep_fixed_k・n=n_sweep[-1] の1点で、
-    追加 method（bfgs/lbfgs、gmm 等）× ライブラリを回す。`default_method` は
-    n/k スイープに含まれるため対象外。`extra_methods` が空なら何もしない。
+    既定の標準誤差で、追加 method（bfgs/lbfgs、gmm 等）× ライブラリを回す。
+    大きさは k=n_sweep_fixed_k・n=n_sweep[-1] の1点で、`method_sizes` にある
+    method はその `(n, k)` で測る。`default_method` は n/k スイープに含まれる
+    ため対象外。`extra_methods` が空なら点は無い。
     """
     if not adapter.extra_methods:
         return []
     case = _default_case(adapter)
-    n = adapter.n_sweep[-1]
-    k = adapter.n_sweep_fixed_k
-    results = []
-    for method in adapter.extra_methods:
-        for library in _case_libraries(adapter, case):
-            results.append(
-                _measure_point(
-                    adapter,
-                    "method",
-                    n,
-                    k,
-                    case,
-                    library,
-                    repeats,
-                    seed,
-                    method,
-                )
-            )
-    return results
+    representative = (adapter.n_sweep[-1], adapter.n_sweep_fixed_k)
+    return [
+        MeasurePoint(
+            "method",
+            *adapter.method_sizes.get(method, representative),
+            case,
+            library,
+            method,
+        )
+        for method in adapter.extra_methods
+        for library in _case_libraries(
+            adapter, case, only=adapter.method_libraries.get(method)
+        )
+    ]
 
 
 def check_n_iter_limits(adapter: PerfAdapter, report: dict) -> list[str]:
@@ -836,13 +908,17 @@ def build_report(
     """指定した軸を計測してレポート dict を作る（`axes` は `AXES` の部分集合）。"""
     results: list[dict] = []
     if "n" in axes:
-        results += run_n_sweep(adapter, repeats, seed)
+        results += _measure_all(adapter, _n_points(adapter), repeats, seed)
     if "k" in axes:
-        results += run_k_sweep(adapter, repeats, seed)
+        results += _measure_all(adapter, _k_points(adapter), repeats, seed)
     if "cov" in axes:
-        results += run_cov_sweep(adapter, repeats, seed, cov_filter)
+        results += _measure_all(
+            adapter, _cov_points(adapter, cov_filter), repeats, seed
+        )
     if "method" in axes:
-        results += run_method_sweep(adapter, repeats, seed)
+        results += _measure_all(
+            adapter, _method_points(adapter), repeats, seed
+        )
     # リファレンス実装（`libraries` の "engine" 以降）が無い手法（Tobit）では
     # 相対比較ではなく engine 単独の推移を記録する。
     reference_libs = "/".join(adapter.libraries[1:])
@@ -877,6 +953,9 @@ def build_report(
             "method_sweep_n": (
                 adapter.n_sweep[-1] if adapter.extra_methods else None
             ),
+            "method_sizes": {
+                m: list(size) for m, size in adapter.method_sizes.items()
+            },
             "repeats": repeats,
             "seed": seed,
         },
@@ -892,6 +971,156 @@ def build_report(
     for failure in failures:
         print(f"ERROR: {failure}", file=sys.stderr)
     return report
+
+
+def build_comparison_report(
+    adapter: PerfAdapter,
+    baseline_dir: Path,
+    baseline_label: str,
+    repeats: int,
+    seed: int,
+    axes: Sequence[str] = AXES,
+    cov_filter: Sequence[str] | None = None,
+    time_threshold: float = _regression.DEFAULT_TIME_THRESHOLD,
+    rss_threshold: float = _regression.DEFAULT_RSS_THRESHOLD,
+) -> dict:
+    """engine の計測点を基準の版と比べたレポート dict を作る。
+
+    基準の版にこの手法の性能比較が無ければ（後から足した手法）、比べた点が
+    空のレポートを返す。
+    """
+    script = Path(*adapter.module.split(".")).with_suffix(".py")
+    new_method = not (baseline_dir / script).exists()
+
+    points: list[MeasurePoint] = []
+    if not new_method:
+        if "n" in axes:
+            points += _n_points(adapter)
+        if "k" in axes:
+            points += _k_points(adapter)
+        if "cov" in axes:
+            points += _cov_points(adapter, cov_filter)
+        if "method" in axes:
+            points += _method_points(adapter)
+        points = [p for p in points if p.library == "engine"]
+        from econometricsmodels import _lib
+
+        _regression.check_release_build(
+            Path(_lib.__file__), _DEBUG_BUILD_SO_SIZE_THRESHOLD_BYTES
+        )
+        python = str(
+            _regression.baseline_python(
+                baseline_dir, _DEBUG_BUILD_SO_SIZE_THRESHOLD_BYTES
+            )
+        )
+
+    def measure(point: MeasurePoint, is_baseline: bool) -> dict:
+        tree = {"python": python, "root": baseline_dir} if is_baseline else {}
+
+        def run(method: str | None) -> dict:
+            return _run_isolated(
+                adapter,
+                point.library,
+                point.case.label,
+                point.n,
+                point.k,
+                seed,
+                repeats,
+                method,
+                **tree,
+            )
+
+        try:
+            try:
+                return run(point.method)
+            except subprocess.CalledProcessError as error:
+                # method 軸を持たない版は既定の method 名が違うことがある
+                # （REは "newton" だった）。その版の既定で測る。
+                if (
+                    is_baseline
+                    and point.method == adapter.default_method
+                    and "argument --method: invalid choice" in error.stderr
+                ):
+                    return run(None)
+                raise
+        except subprocess.CalledProcessError as error:
+            error.from_baseline = is_baseline
+            if not is_baseline:
+                print(error.stderr, file=sys.stderr)
+            raise
+
+    rows, skipped, failed = _regression.compare_points(
+        points, measure, time_threshold, rss_threshold
+    )
+    return {
+        "_meta": {
+            "kind": "baseline_comparison",
+            "method": adapter.method,
+            "generated_at": datetime.now(UTC).isoformat(),
+            "baseline": baseline_label,
+            "new_method": new_method,
+            "time_threshold": time_threshold,
+            "rss_threshold": rss_threshold,
+            "confirm_rounds": _regression.DEFAULT_CONFIRM_ROUNDS,
+            "repeats": repeats,
+            "seed": seed,
+        },
+        "results": rows,
+        "skipped": skipped,
+        "failed": failed,
+    }
+
+
+def _run_comparison(
+    adapter: PerfAdapter,
+    args: argparse.Namespace,
+    axes: Sequence[str],
+    cov_filter: Sequence[str] | None,
+) -> None:
+    """`--baseline-dir` 指定時の実行。退行があっても成功で終わる（警告のみ）。"""
+    baseline_dir = Path(args.baseline_dir).resolve()
+    report = build_comparison_report(
+        adapter,
+        baseline_dir,
+        args.baseline_label or baseline_dir.name,
+        args.repeats,
+        args.seed,
+        axes,
+        cov_filter,
+        args.time_threshold,
+        args.rss_threshold,
+    )
+    _write_report(report, args.output)
+    rows = report["results"]
+    flagged = sum(r["slower"] or r["heavier"] for r in rows)
+    # GitHub Actions のアノテーション。標準出力にJSONを出すときは混ぜない。
+    if flagged and args.output:
+        print(
+            f"::warning::{adapter.method}: {flagged} of {len(rows)} points "
+            f"regressed against {report['_meta']['baseline']}"
+        )
+    if report["failed"] and args.output:
+        print(
+            f"::warning::{adapter.method}: the baseline failed on "
+            f"{len(report['failed'])} points"
+        )
+    if report["_meta"]["new_method"] and args.output:
+        print(f"::notice::{adapter.method}: not in the baseline, not compared")
+    # 1点も比べられていないのに成功すると、比較が壊れても気づけない。
+    if not rows and not report["_meta"]["new_method"]:
+        raise SystemExit("no point could be compared with the baseline")
+
+
+def _write_report(report: dict, output: str | None) -> None:
+    """レポートを `output` に書く。無ければ標準出力へ出す。"""
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    if not output:
+        print(text)
+        return
+    output_path = Path(output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(text)
+    print(f"wrote {output_path}", file=sys.stderr)
 
 
 def _csv(text: str) -> list[str]:
@@ -911,7 +1140,8 @@ def _apply_overrides(
 
     ローカルで一部の点だけを素早く回すための上書き。`--n-sweep` を指定すると
     n 軸全体を上書きするため `n_sweep_engine_only` と、n 軸の点に紐づく
-    `max_n_iter` も空にする（上限の検査は無効になる）。
+    `max_n_iter` も空にする（上限の検査は無効になる）。`method_sizes` の点は
+    上書きしない。
     """
     axes = _csv(args.axes) if args.axes else list(AXES)
     for axis in axes:
@@ -1019,6 +1249,28 @@ def run_cli(
         "--libraries",
         help="計測するライブラリのカンマ区切り（例: engine で engine 単独）",
     )
+    comparison = parser.add_argument_group(
+        "基準の版との比較（`_regression` 参照。engine だけを測る）"
+    )
+    comparison.add_argument(
+        "--baseline-dir",
+        help="基準の版をビルド済みのツリー（`.venv` を持つ git worktree 等）",
+    )
+    comparison.add_argument(
+        "--baseline-label", help="レポートに出す基準の版の名前（タグ等）"
+    )
+    comparison.add_argument(
+        "--time-threshold",
+        type=float,
+        default=_regression.DEFAULT_TIME_THRESHOLD,
+        help="退行とする実行時間の比（現在 / 基準）",
+    )
+    comparison.add_argument(
+        "--rss-threshold",
+        type=float,
+        default=_regression.DEFAULT_RSS_THRESHOLD,
+        help="退行とするピークRSSの比（現在 / 基準）",
+    )
     args = parser.parse_args(argv)
 
     if args.worker:
@@ -1036,16 +1288,11 @@ def run_cli(
         return
 
     adapter, axes, cov_filter = _apply_overrides(parser, adapter, args)
+    if args.baseline_dir:
+        _run_comparison(adapter, args, axes, cov_filter)
+        return
     report = build_report(adapter, args.repeats, args.seed, axes, cov_filter)
-    if args.output:
-        output_path = Path(args.output)
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(
-            json.dumps(report, indent=2, ensure_ascii=False)
-        )
-        print(f"wrote {output_path}", file=sys.stderr)
-    else:
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+    _write_report(report, args.output)
     # レポートを書いた後に落とす（CI は結果 JSON と job summary を残せる）。
     if report["_meta"]["failures"]:
         raise SystemExit(1)

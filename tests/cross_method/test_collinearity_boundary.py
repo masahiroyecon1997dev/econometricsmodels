@@ -30,7 +30,9 @@ from econometricsmodels import (
     ComputationError,
     ErrorCode,
     FEIVOptions,
+    FEOptions,
     IVOptions,
+    REOptions,
 )
 
 if TYPE_CHECKING:
@@ -83,8 +85,36 @@ _FITTERS: dict[str, Callable[[pl.DataFrame], object]] = {
         ["z1", "z2", "z3"],
         options=IVOptions(estimator="gmm"),
     ).fit(),
-    "fe": lambda df: FE(df, "y", ["a", "b", "d"], effects=["entity"]).fit(),
-    "re": lambda df: RE(df, "y", ["a", "b", "d"], effects=["entity"]).fit(),
+    "iv_liml": lambda df: IV(
+        df,
+        "y",
+        ["a", "b"],
+        ["d"],
+        ["z1", "z2", "z3"],
+        options=IVOptions(estimator="liml"),
+    ).fit(),
+    "iv_kclass": lambda df: IV(
+        df,
+        "y",
+        ["a", "b"],
+        ["d"],
+        ["z1", "z2", "z3"],
+        options=IVOptions(estimator="kclass", kappa=0.5),
+    ).fit(),
+    "fe": lambda df: FE(
+        df,
+        "y",
+        ["a", "b", "d"],
+        effects=["entity"],
+        options=FEOptions(cov_type="cluster", cluster="entity"),
+    ).fit(),
+    "re": lambda df: RE(
+        df,
+        "y",
+        ["a", "b", "d"],
+        effects=["entity"],
+        options=REOptions(cov_type="cluster", cluster="entity"),
+    ).fit(),
     "fe_iv": lambda df: FEIV(
         df,
         y="y",
@@ -92,12 +122,13 @@ _FITTERS: dict[str, Callable[[pl.DataFrame], object]] = {
         x_endog=["d"],
         instruments=["z1", "z2", "z3"],
         effects=["entity"],
+        options=FEIVOptions(cov_type="cluster", cluster="entity"),
     ).fit(),
 }
 
 
-# 固定効果つきのIV GMMは第一段階を持たないので、操作変数の列・`Ĝ`の判定（`GMM_WEIGHT`・`GMM_BREAD`）で
-# 止まる（受け入れる境界は他の手法とほぼ同じで、このデータでは約`4.2e-8`〜`4.5e-8`。他は約`3.8e-8`）。
+# 固定効果つきのIV GMMは、第一段階（`DESIGN_GRAM`）・構造式の`X̃`・操作変数の列・`Ĝ`の判定
+# （`GMM_WEIGHT`・`GMM_BREAD`）のどれかで止まる（受け入れる境界は他の手法とほぼ同じで、このデータでは約`4.2e-8`〜`4.5e-8`。他は約`3.8e-8`）。
 # 下の専用のテストで確かめる。
 def _FE_IV_GMM(df: pl.DataFrame) -> object:
     return FEIV(
@@ -107,7 +138,12 @@ def _FE_IV_GMM(df: pl.DataFrame) -> object:
         x_endog=["d"],
         instruments=["z1", "z2", "z3"],
         effects=["entity"],
-        options=FEIVOptions(estimator="gmm"),
+        options=FEIVOptions(
+            estimator="gmm",
+            gmm_weight_type="cluster",
+            cov_type="cluster",
+            cluster="entity",
+        ),
     ).fit()
 
 
@@ -252,8 +288,13 @@ def _instrument_data(eps: float, which: str) -> pl.DataFrame:
 
 
 def _fit_iv_side(method: str, df: pl.DataFrame, endog: list[str]) -> object:
-    if method == "iv":
-        return IV(df, "y", ["a"], endog, ["z1", "z2", "z3"]).fit()
+    if method in ("iv", "iv_liml"):
+        options = IVOptions(
+            estimator="liml" if method == "iv_liml" else "2sls"
+        )
+        return IV(
+            df, "y", ["a"], endog, ["z1", "z2", "z3"], options=options
+        ).fit()
     return FEIV(
         df,
         y="y",
@@ -264,7 +305,7 @@ def _fit_iv_side(method: str, df: pl.DataFrame, endog: list[str]) -> object:
     ).fit()
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("which", ["zz", "za"])
 @pytest.mark.parametrize("eps", _INSIDE)
 def test_almost_collinear_instruments_inside_the_limit_are_estimated(
@@ -273,7 +314,7 @@ def test_almost_collinear_instruments_inside_the_limit_are_estimated(
     _fit_iv_side(method, _instrument_data(eps, which), ["d1"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("which", ["zz", "za"])
 @pytest.mark.parametrize("eps", _OUTSIDE)
 def test_almost_collinear_instruments_outside_the_limit_stop_in_the_first_stage(
@@ -287,7 +328,7 @@ def test_almost_collinear_instruments_outside_the_limit_stop_in_the_first_stage(
         _fit_iv_side(method, _instrument_data(eps, which), ["d1"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("which", ["zz", "za"])
 def test_instruments_far_beyond_the_limit_raise_a_first_stage_design_error(
     method, which
@@ -304,7 +345,7 @@ def test_instruments_far_beyond_the_limit_raise_a_first_stage_design_error(
         _fit_iv_side(method, _instrument_data(1e-13, which), ["d1"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("eps", [1e-5, 1e-6])
 def test_almost_collinear_fitted_endogenous_regressors_are_estimated(
     method, eps
@@ -312,7 +353,7 @@ def test_almost_collinear_fitted_endogenous_regressors_are_estimated(
     _fit_iv_side(method, _instrument_data(eps, "dd"), ["d1", "d2"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 @pytest.mark.parametrize("eps", [1e-8, 1e-10])
 def test_almost_collinear_fitted_endogenous_regressors_stop_in_the_second_stage(
     method, eps
@@ -327,7 +368,7 @@ def test_almost_collinear_fitted_endogenous_regressors_stop_in_the_second_stage(
         _fit_iv_side(method, _instrument_data(eps, "dd"), ["d1", "d2"])
 
 
-@pytest.mark.parametrize("method", ["iv", "fe_iv"])
+@pytest.mark.parametrize("method", ["iv", "iv_liml", "fe_iv"])
 def test_fitted_endogenous_regressors_far_beyond_the_limit_stop_in_the_second_stage(
     method,
 ):
@@ -385,7 +426,7 @@ def test_exact_collinearity_is_reported_with_the_columns_at_any_sample_size(
         OLS(df, "y", x).fit()
 
 
-# ── 固定効果つきのIV GMM（第一段階が無く、`GMM_WEIGHT`・`GMM_BREAD`で止まる） ──────
+# ── 固定効果つきのIV GMM（第一段階・`X̃`・`GMM_WEIGHT`・`GMM_BREAD`のどれかで止まる） ──────
 
 
 @pytest.mark.parametrize("scale", [1.0, 1e6, 1e-6, 1e12, 1e-12])
@@ -400,7 +441,7 @@ def test_fe_iv_gmm_accepts_the_same_range_and_does_not_depend_on_the_unit(
 @pytest.mark.parametrize("eps", [_NEAR_OUTSIDE, *_OUTSIDE, *_FAR_BEYOND])
 @pytest.mark.parametrize("scale", [1.0, 1e6, 1e-6])
 def test_fe_iv_gmm_rejects_designs_outside_the_limit(eps, scale):
-    """第一段階が無いので、`Z`（`GMM_WEIGHT`）か`Ĝ`（`GMM_BREAD`）の条件数で止まる。条件数が約`1e12`を
+    """第一段階・`X̃`・`Z`（`GMM_WEIGHT`）・`Ĝ`（`GMM_BREAD`）のどれかの条件数で止まる。条件数が約`1e12`を
     超えると共線として列名つきの`DESIGN_MATRIX_SINGULAR`にもなりうる。"""
     with pytest.raises(ComputationError) as info:
         _FE_IV_GMM(_data(eps, scale))
@@ -454,7 +495,8 @@ def test_gmm_estimates_when_the_weighted_moment_matrix_is_inside_the_limit(
 @pytest.mark.parametrize("eps", [1e-7, 1e-8, 1e-10])
 def test_gmm_rejects_a_nearly_collinear_weighted_moment_matrix(method, eps):
     """第一段階の設計行列は良条件で、内生変数の操作変数で説明される部分（`Ĝ = Z̃'X`）だけがほぼ共線の
-    とき、`GMM_BREAD`で止まる（2SLSの第二段階の`DESIGN_GRAM`と同じ境界）。"""
+    とき、`GMM_BREAD`で止まる（2SLSの第二段階の`DESIGN_GRAM`と同じ境界）。FE-GMMも、構造式の`X̃`が
+    完全な共線でない限り（条件数が`1e12`以下）`X̃`の検査では止まらず、`Ĝ`が止める。"""
     with raises_error(ErrorCode.MATRIX_NEAR_SINGULAR, matrix="GMM_BREAD"):
         _fit_gmm_two_endogenous(method, _instrument_data(eps, "dd"))
 

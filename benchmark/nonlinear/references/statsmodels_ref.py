@@ -72,6 +72,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+from benchmark.common import build_formula
 from benchmark.common import load_frozen_dataset as _load_synthetic
 from benchmark.common.load_wooldridge import load as _load_wooldridge
 from benchmark.common.load_wooldridge import load_apple_adoption
@@ -80,8 +81,7 @@ from benchmark.common.reference.normalize import (
     normalize_cov_params,
     normalize_names,
 )
-
-MARGEFF_AT = ["overall", "mean", "median"]
+from benchmark.nonlinear.constants import MARGEFF_AT
 
 
 def _margeff_frame(fit_result, at: str, alpha: float) -> dict:
@@ -139,7 +139,7 @@ def run(
             cluster = cluster or "_group"
         if formula is None:
             x_cols = [c for c in df.columns if c != "y"]
-            formula = "y ~ " + " + ".join(x_cols)
+            formula = build_formula("y", x_cols)
     elif dataset_source == "wooldridge":
         # appleは`ecolbs > 0`の2値`y`を導出してから使う（Wooldridgeの生データには無い）。
         frame = (

@@ -1,6 +1,7 @@
 //! 列のスケール・線形結合・行の並べ替えに対する不変性と、`Hac`の時間順。
 
 use super::*;
+use crate::shared::kernel::HacKernel;
 
 /// `Hac`の`order`は時間順を表す。行を並べ替えたデータに、元の時間順を表す`order`を渡した結果は、
 /// 元のデータに恒等順序を渡した結果と一致し、恒等順序のままでは一致しない(逆順では核が対称で
@@ -18,7 +19,11 @@ fn hac_uses_the_given_order_of_the_rows() {
     time_sorted.sort_by_key(|&i| rows[i]);
 
     fn hac(order: &[usize]) -> ScoreCovariance<'_> {
-        ScoreCovariance::Hac { lags: 2, order }
+        ScoreCovariance::Hac {
+            kernel: HacKernel::Bartlett,
+            bandwidth: 2.0,
+            order,
+        }
     }
     let expected = f(&y, &exog, &z, 0, hac(&identity));
     assert_close(

@@ -120,6 +120,24 @@ pub(crate) enum ColumnExtractionError {
         source: SourceNames,
     },
 
+    /// 選択の指示の列`selected`が1の行に欠損値（null）がある。
+    NullOnSelectedRows {
+        name: String,
+        selected: String,
+        count: usize,
+        source: SourceNames,
+    },
+
+    /// 選択の指示の列`selected`が0の行に、null以外の値（`NaN`を含む）がある。`row`は最初に見つかった
+    /// 行（0始まり）、`count`は該当する行の数。
+    NotNullOnUnselectedRows {
+        name: String,
+        selected: String,
+        count: usize,
+        row: usize,
+        source: SourceNames,
+    },
+
     /// 空文字列・空白だけの文字列のラベルを含む。`row`は最初に見つかった行（0始まり）、
     /// `count`は該当する行の数。
     BlankLabel {
@@ -135,6 +153,16 @@ pub(crate) enum ColumnExtractionError {
         row: usize,
         value: f64,
         count: usize,
+        source: SourceNames,
+    },
+
+    /// 最大絶対値が、2乗してもf64の範囲に収まる窓（`lower`〜`upper`）の外にある（0だけの列は対象外）。
+    /// `value`はその列の最大絶対値。
+    MagnitudeOutOfRange {
+        name: String,
+        value: f64,
+        lower: f64,
+        upper: f64,
         source: SourceNames,
     },
 
@@ -194,6 +222,36 @@ impl ColumnExtractionError {
         }
     }
 
+    pub(crate) fn null_on_selected_rows(
+        name: &str,
+        selected: &str,
+        count: usize,
+        source: ColumnSource<'_>,
+    ) -> Self {
+        Self::NullOnSelectedRows {
+            name: name.to_string(),
+            selected: selected.to_string(),
+            count,
+            source: source.into(),
+        }
+    }
+
+    pub(crate) fn not_null_on_unselected_rows(
+        name: &str,
+        selected: &str,
+        count: usize,
+        row: usize,
+        source: ColumnSource<'_>,
+    ) -> Self {
+        Self::NotNullOnUnselectedRows {
+            name: name.to_string(),
+            selected: selected.to_string(),
+            count,
+            row,
+            source: source.into(),
+        }
+    }
+
     pub(crate) fn blank_label(
         name: &str,
         count: usize,
@@ -204,6 +262,22 @@ impl ColumnExtractionError {
             name: name.to_string(),
             count,
             row,
+            source: source.into(),
+        }
+    }
+
+    pub(crate) fn magnitude_out_of_range(
+        name: &str,
+        value: f64,
+        lower: f64,
+        upper: f64,
+        source: ColumnSource<'_>,
+    ) -> Self {
+        Self::MagnitudeOutOfRange {
+            name: name.to_string(),
+            value,
+            lower,
+            upper,
             source: source.into(),
         }
     }
@@ -287,6 +361,24 @@ impl ErrorInfo for ColumnExtractionError {
                 count,
                 source,
             } => located(ErrorCode::ColumnContainsNull, name, source).param("count", *count),
+            Self::NullOnSelectedRows {
+                name,
+                selected,
+                count,
+                source,
+            } => located(ErrorCode::ColumnNullOnSelectedRows, name, source)
+                .param("selected", selected.as_str())
+                .param("count", *count),
+            Self::NotNullOnUnselectedRows {
+                name,
+                selected,
+                count,
+                row,
+                source,
+            } => located(ErrorCode::ColumnNotNullOnUnselectedRows, name, source)
+                .param("selected", selected.as_str())
+                .param("count", *count)
+                .param("row", *row),
             Self::BlankLabel {
                 name,
                 count,
@@ -305,6 +397,16 @@ impl ErrorInfo for ColumnExtractionError {
                 .param("row", *row)
                 .param("value", *value)
                 .param("count", *count),
+            Self::MagnitudeOutOfRange {
+                name,
+                value,
+                lower,
+                upper,
+                source,
+            } => located(ErrorCode::ColumnMagnitudeOutOfRange, name, source)
+                .param("value", *value)
+                .param("lower", *lower)
+                .param("upper", *upper),
             Self::UnsupportedDtype {
                 name,
                 dtype,
@@ -403,8 +505,8 @@ mod tests {
         assert_eq!(
             full(&err),
             "Column 'wage' (given as x) in data contains 3 missing value(s) (null), and missing \
-             values are never dropped automatically. Drop or impute the missing values first, for \
-             example with drop_nulls()."
+             values are never dropped automatically. Check why column 'wage' has missing values, \
+             then handle them, for example by removing the rows or imputing the values."
         );
     }
 
@@ -427,11 +529,24 @@ mod tests {
         assert_eq!(
             full(&err),
             "Column 'wage' (given as x) in data contains 3 non-finite value(s), the first being nan \
-             at row 4 (0-based), and non-finite values are never dropped automatically. Remove \
-             or replace the NaN and infinite values first."
+             at row 4 (0-based), and non-finite values are never dropped automatically. Check how \
+             column 'wage' got NaN or infinite values, then handle them, for example by removing \
+             or replacing them."
         );
         let negative = ColumnExtractionError::non_finite("wage", 0, f64::NEG_INFINITY, 1, SRC);
         assert!(full(&negative).contains("-inf at row 0"));
+    }
+
+    #[test]
+    fn magnitude_out_of_range_names_the_value_and_the_supported_range() {
+        let err = ColumnExtractionError::magnitude_out_of_range("wage", 1e80, 1e-70, 1e70, SRC);
+        assert_eq!(err.report().code(), ErrorCode::ColumnMagnitudeOutOfRange);
+        assert_eq!(
+            full(&err),
+            "Column 'wage' (given as x) in data has a largest absolute value of 1e80, outside \
+             the supported range from 1e-70 to 1e70, so the squares of its values overflow or \
+             underflow. Rescale the column, for example by changing its unit, to fit the range."
+        );
     }
 
     #[test]
@@ -508,6 +623,7 @@ mod tests {
             ColumnExtractionError::contains_null("c", 1, SRC),
             ColumnExtractionError::blank_label("c", 1, 0, SRC),
             ColumnExtractionError::non_finite("c", 0, 1.0, 1, SRC),
+            ColumnExtractionError::magnitude_out_of_range("c", 1e80, 1e-70, 1e70, SRC),
             ColumnExtractionError::unsupported_dtype("c", "String".into(), ColumnRole::Time, SRC),
             ColumnExtractionError::time_zone_not_supported("c", "UTC", SRC),
             ColumnExtractionError::tied_values("c", 0, 1, SRC),

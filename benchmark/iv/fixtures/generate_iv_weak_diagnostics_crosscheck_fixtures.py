@@ -45,8 +45,11 @@ from benchmark.common import (
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
 )
 from benchmark.iv.datasets import (
@@ -182,9 +185,9 @@ def build_wooldridge_fixtures(tmpdir: Path) -> dict:
     csv_path = tmpdir / "card.csv"
     df.write_csv(csv_path)
     case = {
-        "y": "lwage",
-        "x_endog": "educ",
-        "instruments": ["nearc2", "nearc4"],
+        "y": CARD_Y,
+        "x_endog": CARD_X_ENDOG[0],
+        "instruments": CARD_INSTRUMENTS,
         "x_exog": CARD_X_EXOG,
     }
     return {

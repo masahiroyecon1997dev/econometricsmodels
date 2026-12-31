@@ -3,11 +3,12 @@
 //!
 //! テストは`fit/tests.rs`と`fit/tests/`にテーマ別で置く（`basic`・`reference`・`cov_type`・`validation`・`proptests`等）。
 
-use faer::Mat;
-use statrs::distribution::StudentsT;
+use crate::shared::large_df::StudentT;
 
 use super::OlsEstimator;
-use super::cov_params::{CovParams, compute_cov_params, validate_cluster_count};
+use super::cov_params::{
+    CovParams, compute_cov_params, validate_cluster_count, validate_hac_rank_for_f_test,
+};
 use super::cov_type::CovType;
 use super::input::OlsInput;
 use crate::linear::common::LeastSquaresError;
@@ -15,7 +16,7 @@ use crate::shared::error::CommonError;
 use crate::shared::goodness_of_fit::{
     GaussianGoodnessOfFit, gaussian_goodness_of_fit, is_perfect_fit,
 };
-use crate::shared::inference;
+use crate::shared::inference::{InferenceTable, inference_table};
 use crate::shared::least_squares::residual_sum_of_squares;
 use crate::shared::orthonormal::{OrthonormalDesign, WaldCoordinates};
 use crate::shared::validation::validate_has_regressors;
@@ -52,14 +53,11 @@ pub(super) fn preflight(
         return Err(CommonError::InsufficientObservations { n, k }.into());
     }
 
-    // 入力だけから判定できるクラスター数の検証は、QR分解・残差計算より前に行う
-    // （`cov_params::validate_cluster_count`参照）。
-    let f_test_defined = validate_cluster_count(
-        cov_type,
-        n,
-        k - usize::from(input.has_intercept()),
-        allow_undefined_f_test,
-    )?;
+    // 入力だけから判定できるクラスター数・QSのバンド幅の検証は、QR分解・残差計算より前に行う
+    // （`cov_params::validate_cluster_count`・`validate_hac_rank_for_f_test`参照）。
+    let n_slopes = k - usize::from(input.has_intercept());
+    let f_test_defined = validate_cluster_count(cov_type, n, n_slopes, allow_undefined_f_test)?
+        && validate_hac_rank_for_f_test(cov_type, n, n_slopes, allow_undefined_f_test)?;
 
     // 入力だけから分かる被説明変数の検証も、QR分解より前に行う。
     if check_outcome && input.has_intercept() && input.outcome_constant() {
@@ -134,7 +132,8 @@ pub(super) fn fit_ols(
     let CovParams {
         cov_params: meat,
         df_inference,
-        hac_lags_used,
+        hac_used,
+        n_clusters,
     } = compute_cov_params(
         &cov_type,
         design.q(),
@@ -167,32 +166,18 @@ pub(super) fn fit_ols(
             .map_err(|err| name_unit_leverage_cause(err, || Some(design.row_leverages())))?,
         )
     };
-    drop(design);
+    // `Q`はここで手放し、`R`は区間の計算（`predict_intervals`）のために推定量が持つ。
+    let (_, r_factor) = design.into_parts();
 
-    let mut std_errors = Mat::zeros(k, 1);
-    for j in 0..k {
-        *std_errors.get_mut(j, 0) = (*cov_params.get(j, j)).sqrt();
-    }
-
-    let t_dist = StudentsT::new(0.0, 1.0, df_inference as f64)
-        .map_err(|e| CommonError::internal(e.to_string()))?;
-    let t_crit = inference::critical_value(&t_dist, confidence_level);
-
-    let mut test_stats = Mat::zeros(k, 1);
-    let mut p_values = Mat::zeros(k, 1);
-    let mut conf_lower = Mat::zeros(k, 1);
-    let mut conf_upper = Mat::zeros(k, 1);
-
-    for j in 0..k {
-        let coef = *params.get(j, 0);
-        let se = *std_errors.get(j, 0);
-        let stat = inference::compute_inference_stat(&t_dist, coef, se, t_crit);
-
-        *test_stats.get_mut(j, 0) = stat.stat;
-        *p_values.get_mut(j, 0) = stat.p_value;
-        *conf_lower.get_mut(j, 0) = stat.conf_low;
-        *conf_upper.get_mut(j, 0) = stat.conf_high;
-    }
+    let t_dist =
+        StudentT::new(df_inference as f64).map_err(|e| CommonError::internal(e.to_string()))?;
+    let InferenceTable {
+        std_errors,
+        test_stats,
+        p_values,
+        conf_lower,
+        conf_upper,
+    } = inference_table(&params, &cov_params, &t_dist, confidence_level);
 
     let GaussianGoodnessOfFit {
         r_squared,
@@ -221,8 +206,10 @@ pub(super) fn fit_ols(
         bic,
         cov_params,
         wald,
+        r_factor,
         df_inference,
-        hac_lags_used,
+        hac_used,
+        n_clusters,
     })
 }
 

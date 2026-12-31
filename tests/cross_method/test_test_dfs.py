@@ -9,9 +9,11 @@ from __future__ import annotations
 import math
 
 import pytest
+from _assertions import assert_close, assert_differs
 from _cross_method_helpers import (
     FE_DF_RESID_ONE_WAY,
     FE_DF_RESID_TWO_WAY,
+    IV_ESTIMATOR_OPTIONS,
     N_COARSE,
     N_ENTITIES,
     N_GROUPS,
@@ -22,29 +24,49 @@ from _cross_method_helpers import (
     fit_fe,
     fit_re,
 )
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     IV,
     OLS,
-    RE,
     WLS,
     FEOptions,
+    Heckman,
     IVOptions,
     Logit,
+    MultinomialLogit,
     OLSOptions,
+    OrderedLogit,
+    OrderedProbit,
     Probit,
     Tobit,
     TobitOptions,
 )
 from scipy import stats as sps
 
-
-def _f_p(stat, num, denom):
-    return float(sps.f.sf(stat, num, denom))
+_TOL = TOLERANCES["test_dfs"]
 
 
-def _chi2_p(stat, df_):
-    return float(sps.chi2.sf(stat, df_))
+def _assert_f_p_value(p_value, stat, num, denom):
+    """公開したp値が、統計量と自由度から`scipy`で計算し直したF分布の上側確率と一致する。"""
+    assert_close(
+        p_value,
+        float(sps.f.sf(stat, num, denom)),
+        f"F({num}, {denom}) p-value",
+        rtol=_TOL["rtol_p_value"],
+        atol=0.0,
+    )
+
+
+def _assert_chi2_p_value(p_value, stat, df_):
+    """公開したp値が、統計量と自由度から`scipy`で計算し直したχ²分布の上側確率と一致する。"""
+    assert_close(
+        p_value,
+        float(sps.chi2.sf(stat, df_)),
+        f"chi2({df_}) p-value",
+        rtol=_TOL["rtol_p_value"],
+        atol=0.0,
+    )
 
 
 def _iv(panel_df, **options):
@@ -66,9 +88,7 @@ def test_ols_df_resid_df_model_and_f_dfs(panel_df):
     assert res.df_resid == N - 3
     assert res.df_model == 2
     assert (res.f_df_num, res.f_df_denom) == (2, N - 3)
-    assert _f_p(res.f_statistic, 2, N - 3) == pytest.approx(
-        res.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.f_p_value, res.f_statistic, 2, N - 3)
 
 
 def test_ols_without_intercept_df_model_counts_all_columns(panel_df):
@@ -84,18 +104,32 @@ def test_wls_df_resid_df_model_and_f_dfs(panel_df):
     res = WLS(panel_df, y="y", x=["x1", "x2"], weight="w").fit()
     assert (res.df_resid, res.df_model) == (N - 3, 2)
     assert (res.f_df_num, res.f_df_denom) == (2, N - 3)
-    assert _f_p(res.f_statistic, 2, N - 3) == pytest.approx(
-        res.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.f_p_value, res.f_statistic, 2, N - 3)
 
 
 @pytest.mark.parametrize("model", [Logit, Probit])
 def test_logit_probit_lr_df(panel_df, model):
     res = model(panel_df, y="y_bin", x=["x1", "x2"]).fit()
     assert res.lr_df == 2
-    assert _chi2_p(res.lr_statistic, 2) == pytest.approx(
-        res.lr_p_value, rel=1e-6
-    )
+    _assert_chi2_p_value(res.lr_p_value, res.lr_statistic, 2)
+
+
+def test_multinomial_lr_df_counts_the_slopes_of_every_category(panel_df):
+    """切片だけの帰無モデルにも各カテゴリの切片があるので、LRの自由度は傾きの総数。"""
+    res = MultinomialLogit(panel_df, y="y_ord", x=["x1", "x2"]).fit()
+    slopes = (len(res.categories) - 1) * 2
+    assert res.lr_df == slopes
+    _assert_chi2_p_value(res.lr_p_value, res.lr_statistic, slopes)
+
+
+@pytest.mark.parametrize(
+    "model", [OrderedLogit, OrderedProbit], ids=lambda m: m.__name__
+)
+def test_ordered_lr_df_counts_slopes_only(panel_df, model):
+    """閾値は帰無モデル（閾値だけ）にも含まれるので、LRの自由度は傾きの数。"""
+    res = model(panel_df, y="y_ord", x=["x1", "x2"]).fit()
+    assert res.lr_df == 2
+    _assert_chi2_p_value(res.lr_p_value, res.lr_statistic, 2)
 
 
 def test_tobit_wald_dist_and_df(panel_df):
@@ -104,18 +138,22 @@ def test_tobit_wald_dist_and_df(panel_df):
     ).fit()
     assert res.wald_dist == "chi2"
     assert res.wald_df == 2
-    assert _chi2_p(res.wald_statistic, 2) == pytest.approx(
-        res.wald_p_value, rel=1e-6
-    )
+    _assert_chi2_p_value(res.wald_p_value, res.wald_statistic, 2)
+
+
+def test_heckman_wald_dist_and_df(panel_df):
+    """全体のWald検定の自由度はアウトカム式の傾きの数（逆ミルズ比と選択式は含まない）。"""
+    res = Heckman(panel_df, "ys", ["x1", "x2"], "s", ["x1", "z2"]).fit()
+    assert res.wald_dist == "chi2"
+    assert res.wald_df == res.df_model == 2
+    _assert_chi2_p_value(res.wald_p_value, res.wald_statistic, 2)
 
 
 def test_iv_2sls_wald_is_f_type(panel_df):
     res = _iv(panel_df)
     assert res.wald_dist == "f"
     assert (res.wald_df_num, res.wald_df_denom) == (2, res.df_resid)
-    assert _f_p(res.wald_statistic, 2, res.df_resid) == pytest.approx(
-        res.wald_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.wald_p_value, res.wald_statistic, 2, res.df_resid)
 
 
 def test_iv_gmm_wald_is_chi2_type(panel_df):
@@ -123,9 +161,7 @@ def test_iv_gmm_wald_is_chi2_type(panel_df):
     assert res.wald_dist == "chi2"
     assert res.wald_df_num == 2
     assert res.wald_df_denom is None
-    assert _chi2_p(res.wald_statistic, 2) == pytest.approx(
-        res.wald_p_value, rel=1e-8
-    )
+    _assert_chi2_p_value(res.wald_p_value, res.wald_statistic, 2)
 
 
 def test_fe_f_dfs(panel_df):
@@ -142,14 +178,14 @@ def test_fe_f_dfs(panel_df):
         2,
         classical.df_resid,
     )
-    assert _f_p(classical.f_statistic, 2, classical.df_resid) == pytest.approx(
-        classical.f_p_value, rel=1e-8
+    _assert_f_p_value(
+        classical.f_p_value, classical.f_statistic, 2, classical.df_resid
     )
 
-    cluster = FE(panel_df, y="y", x=["x1", "x2"], effects=["entity"]).fit()
+    cluster = fit_fe(panel_df, cov_type="cluster", cluster="entity")
     assert (cluster.f_df_num, cluster.f_df_denom) == (2, N_ENTITIES - 1)
-    assert _f_p(cluster.f_statistic, 2, N_ENTITIES - 1) == pytest.approx(
-        cluster.f_p_value, rel=1e-8
+    _assert_f_p_value(
+        cluster.f_p_value, cluster.f_statistic, 2, N_ENTITIES - 1
     )
 
     dk = FE(
@@ -160,18 +196,14 @@ def test_fe_f_dfs(panel_df):
         options=FEOptions(cov_type="dk", dk_time="time"),
     ).fit()
     assert (dk.f_df_num, dk.f_df_denom) == (2, N_PERIODS - 1)
-    assert _f_p(dk.f_statistic, 2, N_PERIODS - 1) == pytest.approx(
-        dk.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(dk.f_p_value, dk.f_statistic, 2, N_PERIODS - 1)
 
 
 def test_re_f_dfs_and_hausman_df(panel_df):
-    # 既定の`cov_type`は`cluster`（entityクラスター）なので分母自由度は`G-1`。
-    res = RE(panel_df, y="y", x=["x1", "x2"], effects=["entity"]).fit()
+    # `cov_type="cluster"`の分母自由度は`G-1`。
+    res = fit_re(panel_df, cov_type="cluster", cluster="entity")
     assert (res.f_df_num, res.f_df_denom) == (2, N_ENTITIES - 1)
-    assert _f_p(res.f_statistic, 2, N_ENTITIES - 1) == pytest.approx(
-        res.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.f_p_value, res.f_statistic, 2, N_ENTITIES - 1)
     assert res.hausman_df == 2
 
 
@@ -183,9 +215,7 @@ def test_ols_cluster_f_denominator_is_g_minus_one(panel_df):
     res = OLS(panel_df, y="y", x=["x1", "x2"], options=options).fit()
     assert res.df_resid == N - 3
     assert (res.f_df_num, res.f_df_denom) == (2, N_ENTITIES - 1)
-    assert _f_p(res.f_statistic, 2, N_ENTITIES - 1) == pytest.approx(
-        res.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.f_p_value, res.f_statistic, 2, N_ENTITIES - 1)
 
 
 def test_iv_2sls_cluster_wald_denominator_is_g_minus_one(panel_df):
@@ -200,9 +230,7 @@ def test_fe_hc_f_denominator_is_df_resid(panel_df, cov_type, two_way):
     expected = FE_DF_RESID_TWO_WAY if two_way else FE_DF_RESID_ONE_WAY
     assert res.df_resid == expected
     assert (res.f_df_num, res.f_df_denom) == (2, expected)
-    assert _f_p(res.f_statistic, 2, expected) == pytest.approx(
-        res.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.f_p_value, res.f_statistic, 2, expected)
 
 
 def test_fe_two_way_f_dfs_follow_cov_type(panel_df):
@@ -211,21 +239,21 @@ def test_fe_two_way_f_dfs_follow_cov_type(panel_df):
         2,
         FE_DF_RESID_TWO_WAY,
     )
-    assert _f_p(
-        classical.f_statistic, 2, FE_DF_RESID_TWO_WAY
-    ) == pytest.approx(classical.f_p_value, rel=1e-8)
+    _assert_f_p_value(
+        classical.f_p_value, classical.f_statistic, 2, FE_DF_RESID_TWO_WAY
+    )
 
-    cluster = fit_fe(panel_df, cov_type="cluster", two_way=True)
+    cluster = fit_fe(
+        panel_df, cov_type="cluster", cluster="entity", two_way=True
+    )
     assert (cluster.f_df_num, cluster.f_df_denom) == (2, N_ENTITIES - 1)
-    assert _f_p(cluster.f_statistic, 2, N_ENTITIES - 1) == pytest.approx(
-        cluster.f_p_value, rel=1e-8
+    _assert_f_p_value(
+        cluster.f_p_value, cluster.f_statistic, 2, N_ENTITIES - 1
     )
 
     dk = fit_fe(panel_df, cov_type="dk", dk_time="time", two_way=True)
     assert (dk.f_df_num, dk.f_df_denom) == (2, N_PERIODS - 1)
-    assert _f_p(dk.f_statistic, 2, N_PERIODS - 1) == pytest.approx(
-        dk.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(dk.f_p_value, dk.f_statistic, 2, N_PERIODS - 1)
 
 
 @pytest.mark.parametrize("two_way", [False, True])
@@ -246,9 +274,7 @@ def test_fe_cluster_f_denominator_is_g_minus_one(
         panel_df, cov_type="cluster", cluster=cluster, two_way=two_way
     )
     assert (res.f_df_num, res.f_df_denom) == (2, n_clusters - 1)
-    assert _f_p(res.f_statistic, 2, n_clusters - 1) == pytest.approx(
-        res.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.f_p_value, res.f_statistic, 2, n_clusters - 1)
 
 
 @pytest.mark.parametrize(
@@ -271,9 +297,7 @@ def test_fe_cluster_f_denominator_is_g_minus_one(
 def test_fe_dk_f_denominator_is_t_minus_one(panel_df, options, n_periods):
     res = fit_fe(panel_df, cov_type="dk", **options)
     assert (res.f_df_num, res.f_df_denom) == (2, n_periods - 1)
-    assert _f_p(res.f_statistic, 2, n_periods - 1) == pytest.approx(
-        res.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.f_p_value, res.f_statistic, 2, n_periods - 1)
 
 
 @pytest.mark.parametrize(
@@ -283,7 +307,7 @@ def test_fe_dk_f_denominator_is_t_minus_one(panel_df, options, n_periods):
         ({"cov_type": "hc1"}, RE_DF_RESID),
         ({"cov_type": "hc2"}, RE_DF_RESID),
         ({"cov_type": "hc3"}, RE_DF_RESID),
-        ({"cov_type": "cluster"}, N_ENTITIES - 1),
+        ({"cov_type": "cluster", "cluster": "entity"}, N_ENTITIES - 1),
         ({"cov_type": "cluster", "cluster": "grp"}, N_GROUPS - 1),
         ({"cov_type": "cluster", "cluster": "coarse"}, N_COARSE - 1),
         ({"cov_type": "cluster", "cluster": "time"}, N_PERIODS - 1),
@@ -301,9 +325,7 @@ def test_re_f_denominator_follows_cov_type(
     assert res.df_resid == RE_DF_RESID
     assert (res.f_df_num, res.f_df_denom) == (2, expected_df_denom)
     assert res.f_df_denom == res.stat_df
-    assert _f_p(res.f_statistic, 2, expected_df_denom) == pytest.approx(
-        res.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(res.f_p_value, res.f_statistic, 2, expected_df_denom)
 
 
 def test_re_f_statistic_depends_on_cov_type(panel_df):
@@ -316,7 +338,12 @@ def test_re_f_statistic_depends_on_cov_type(panel_df):
         {"cov_type": "dk", "dk_time": "time"},
     ):
         res = fit_re(panel_df, **options)
-        assert res.f_statistic != pytest.approx(base.f_statistic, rel=1e-6)
+        assert_differs(
+            res.f_statistic,
+            base.f_statistic,
+            f"{options['cov_type']} vs classical/f_statistic",
+            min_rel=_TOL["min_rel_cov_type_effect"],
+        )
 
 
 # ── 不均衡パネル ──────────────────────────────────────────────────────
@@ -336,9 +363,7 @@ def test_unbalanced_fe_re_f_denominator_is_df_resid(
     n_entities = panel_df_unbalanced["entity"].n_unique()
     fe = fit_fe(panel_df_unbalanced, cov_type=cov_type)
     assert fe.f_df_denom == n - n_entities - 2
-    assert _f_p(fe.f_statistic, 2, fe.f_df_denom) == pytest.approx(
-        fe.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(fe.f_p_value, fe.f_statistic, 2, fe.f_df_denom)
     re = fit_re(panel_df_unbalanced, cov_type=cov_type)
     assert re.f_df_denom == n - 3
 
@@ -350,14 +375,10 @@ def test_unbalanced_fe_cluster_f_denominator_is_g_minus_one(
     g = panel_df_unbalanced[cluster].n_unique()
     fe = fit_fe(panel_df_unbalanced, cov_type="cluster", cluster=cluster)
     assert (fe.f_df_num, fe.f_df_denom) == (2, g - 1)
-    assert _f_p(fe.f_statistic, 2, g - 1) == pytest.approx(
-        fe.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(fe.f_p_value, fe.f_statistic, 2, g - 1)
     re = fit_re(panel_df_unbalanced, cov_type="cluster", cluster=cluster)
     assert (re.f_df_num, re.f_df_denom) == (2, g - 1)
-    assert _f_p(re.f_statistic, 2, g - 1) == pytest.approx(
-        re.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(re.f_p_value, re.f_statistic, 2, g - 1)
 
 
 def test_unbalanced_dk_f_denominator_uses_observed_periods(
@@ -366,27 +387,21 @@ def test_unbalanced_dk_f_denominator_uses_observed_periods(
     t = panel_df_unbalanced["time"].n_unique()
     fe = fit_fe(panel_df_unbalanced, cov_type="dk", dk_time="time")
     assert fe.f_df_denom == t - 1
-    assert _f_p(fe.f_statistic, 2, t - 1) == pytest.approx(
-        fe.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(fe.f_p_value, fe.f_statistic, 2, t - 1)
     re = fit_re(panel_df_unbalanced, cov_type="dk", dk_time="time")
     assert re.f_df_denom == t - 1
-    assert _f_p(re.f_statistic, 2, t - 1) == pytest.approx(
-        re.f_p_value, rel=1e-8
-    )
+    _assert_f_p_value(re.f_p_value, re.f_statistic, 2, t - 1)
 
 
 # ── IVの診断検定の自由度 ──────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("estimator", ["2sls", "gmm", "liml"])
 def test_iv_overid_df(panel_df, estimator):
     """`len(instruments) - len(x_endog) = 3 - 1 = 2`（過剰識別）。"""
-    res = _iv(panel_df, estimator=estimator)
+    res = _iv(panel_df, **IV_ESTIMATOR_OPTIONS[estimator])
     assert res.overid_df == 2
-    assert _chi2_p(res.overid_statistic, 2) == pytest.approx(
-        res.overid_p_value, rel=1e-6
-    )
+    _assert_chi2_p_value(res.overid_p_value, res.overid_statistic, 2)
 
 
 def test_iv_overid_df_is_none_when_just_identified(panel_df):
@@ -401,21 +416,21 @@ def test_iv_overid_df_is_none_when_just_identified(panel_df):
     assert res.overid_df is None
 
 
-@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("estimator", list(IV_ESTIMATOR_OPTIONS))
 def test_iv_wu_hausman_dfs(panel_df, estimator):
-    res = _iv(panel_df, estimator=estimator)
+    res = _iv(panel_df, **IV_ESTIMATOR_OPTIONS[estimator])
     assert res.wu_hausman_df_num == 1
     # 拡張回帰（const, x1, endog, 第一段階残差）の残差自由度
     assert res.wu_hausman_df_denom == N - 4
-    assert _f_p(res.wu_hausman_statistic, 1, N - 4) == pytest.approx(
-        res.wu_hausman_p_value, rel=1e-6
+    _assert_f_p_value(
+        res.wu_hausman_p_value, res.wu_hausman_statistic, 1, N - 4
     )
 
 
-@pytest.mark.parametrize("estimator", ["2sls", "gmm"])
+@pytest.mark.parametrize("estimator", list(IV_ESTIMATOR_OPTIONS))
 def test_iv_weak_instrument_f_dfs(panel_df, estimator):
     """分子=除外操作変数の数、分母=第一段階回帰の残差自由度（const, x1, z1〜z3）。"""
-    res = _iv(panel_df, estimator=estimator)
+    res = _iv(panel_df, **IV_ESTIMATOR_OPTIONS[estimator])
     assert res.weak_instrument_f_df_num == 3
     assert res.weak_instrument_f_df_denom == N - 5
     assert all(

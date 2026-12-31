@@ -3,6 +3,7 @@
 use super::overid::OverIdTest;
 use crate::iv::common::{IvError, IvInput, hcat};
 use crate::shared::instrumental_variables;
+use crate::shared::overid_kind::OverIdKind;
 use faer::Mat;
 
 /// Sargan過剰識別検定（docs/spec/iv-spec.md 3.5節）。構造残差`e`を全操作変数
@@ -16,11 +17,11 @@ use faer::Mat;
 /// `cov_type`は`overid.rs`のロバストな検定（`Z`の重み`S`でGMMを再推定したHansen J）になる。
 ///
 /// 計算は共有の`shared::instrumental_variables::sargan_test`で、`σ̂²`の分母（`n`）と自由度を
-/// ここで決めて渡す。`Z = [x_exog, instruments]`は`OlsInput::from_columns`を経由せず行列代数
-/// （`Z'Z`等）で使うため、定数項の扱いは通常の回帰変数と同じで良く、定数項込みの
-/// `x_exog`をそのまま使う。`Z'Z`は第一段階回帰（同じ列を設計行列とする`OlsEstimator::fit`）が
-/// `OrthonormalDesign::new_checked`で既にfull column rankを検証済みのため、ここでの特異性は理論上到達不能
-/// （`xtx_inverse`と同じ防御的`Result`化）。
+/// ここで決めて渡す。`Z = [x_exog, instruments]`は`OlsInput::from_columns`を経由せず行列のQR分解で
+/// 使うため、定数項の扱いは通常の回帰変数と同じで良く、定数項込みの`x_exog`をそのまま使う。`Z`の
+/// フルカラムランクは、第一段階回帰（同じ列を設計行列とする`OlsEstimator::fit`）が
+/// `OrthonormalDesign::new_checked`で検証済み。エラーは`df == 0`（呼び出し側が先に除く）と形の不一致だけで、
+/// 理論上到達不能（防御的`Result`化）。
 pub(super) fn sargan_test(
     input: &IvInput,
     residuals: &Mat<f64>,
@@ -29,8 +30,9 @@ pub(super) fn sargan_test(
 ) -> Result<OverIdTest, IvError> {
     let z = hcat(input.x_exog(), input.instruments());
     let sigma2 = ssr / (input.nobs() as f64);
-    let test = instrumental_variables::sargan_test(&z, residuals, sigma2, df)?;
+    let test = instrumental_variables::sargan_test(z, residuals, sigma2, df)?;
     Ok(OverIdTest {
+        kind: OverIdKind::Sargan,
         statistic: test.statistic,
         p_value: test.p_value,
         df,

@@ -41,52 +41,53 @@ def sm_design(df: pl.DataFrame, x: list[str] = NARROW_X) -> np.ndarray:
     return sm.add_constant(df.select(x).to_numpy())
 
 
-def sm_fit(
-    df: pl.DataFrame, cov_type: str = "classical", x: list[str] = NARROW_X
-):
-    """statsmodelsでの推定。
+def _sm_results(model, df: pl.DataFrame, cov_type: str):
+    """statsmodelsのモデルを`cov_type`で推定する。`cluster`は`cluster`列を使う。
 
     `use_t=True`を明示指定する（本プロジェクトはcov_typeによらず
     t分布で統一する方針だが、statsmodelsの既定は`cov_type="nonrobust"`
     以外でuse_t=False。`docs/spec/ols-spec.md`「標準誤差」参照）。
     """
-    y = df["y"].to_numpy()
-    model = sm.OLS(y, sm_design(df, x))
     if cov_type == "classical":
         return model.fit(use_t=True)
+    if cov_type == "cluster":
+        groups = df["cluster"].to_numpy()
+        return model.fit(
+            cov_type="cluster", cov_kwds={"groups": groups}, use_t=True
+        )
     return model.fit(cov_type=cov_type.upper(), use_t=True)
 
 
-def sm_wls_fit(
-    df: pl.DataFrame, x: list[str] = NARROW_X, weight: str = "weight"
+def sm_fit(
+    df: pl.DataFrame, cov_type: str = "classical", x: list[str] = NARROW_X
 ):
-    """statsmodels `sm.WLS`での推定（`use_t=True`、classical）。"""
-    return sm.WLS(
+    """statsmodels `sm.OLS`での推定。"""
+    model = sm.OLS(df["y"].to_numpy(), sm_design(df, x))
+    return _sm_results(model, df, cov_type)
+
+
+def sm_wls_fit(
+    df: pl.DataFrame,
+    cov_type: str = "classical",
+    x: list[str] = NARROW_X,
+    weight: str = "weight",
+):
+    """statsmodels `sm.WLS`での推定。"""
+    model = sm.WLS(
         df["y"].to_numpy(),
         sm_design(df, x),
         weights=df[weight].to_numpy(),
-    ).fit(use_t=True)
-
-
-def sm_fit_cluster(df: pl.DataFrame):
-    y = df["y"].to_numpy()
-    x = sm_design(df)
-    groups = df["cluster"].to_numpy()
-    return sm.OLS(y, x).fit(
-        cov_type="cluster", cov_kwds={"groups": groups}, use_t=True
     )
+    return _sm_results(model, df, cov_type)
 
 
 def our_fit(
     df: pl.DataFrame, cov_type: str = "classical", x: list[str] = NARROW_X
 ) -> OLSResults:
-    options = OLSOptions(cov_type=cov_type)
+    """`OLS`での推定。`cluster`は`cluster`列を使う。"""
+    cluster = "cluster" if cov_type == "cluster" else None
+    options = OLSOptions(cov_type=cov_type, cluster=cluster)
     return OLS(df, y="y", x=x, options=options).fit()
-
-
-def our_fit_cluster(df: pl.DataFrame) -> OLSResults:
-    options = OLSOptions(cov_type="cluster", cluster="cluster")
-    return OLS(df, y="y", x=["x1", "x2"], options=options).fit()
 
 
 # `hac_time`の行順入れ替えテスト（OLS/WLS）の時間順データ（n=5）と、行の並べ替え。

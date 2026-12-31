@@ -4,8 +4,9 @@ use crate::linear::common::row_time_order;
 use crate::linear::ols::CovType;
 use crate::linear::ols::OlsEstimator;
 use crate::linear::ols::OlsInput;
-use crate::linear::wls::WlsEstimator;
+use crate::linear::wls::{WlsEstimator, WlsInput};
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn fitted_values_equals_y_minus_residuals() {
@@ -17,13 +18,15 @@ fn fitted_values_equals_y_minus_residuals() {
     let weights = vec![1.0, 4.0, 0.25, 9.0, 2.0];
 
     let wls = WlsEstimator::fit(
-        &y,
-        &x_columns,
-        vec!["x1".to_string()],
-        true,
-        "y".to_string(),
-        &weights,
-        "weight".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: &x_columns,
+            x_names: vec!["x1".to_string()],
+            include_intercept: true,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     )
@@ -43,13 +46,15 @@ fn fit_recovers_known_coefficients_with_nonuniform_weights() {
     let weights = vec![1.0, 2.0, 0.5, 3.0, 1.5];
 
     let wls = WlsEstimator::fit(
-        &y,
-        &x_columns,
-        vec!["x1".to_string()],
-        true,
-        "y".to_string(),
-        &weights,
-        "weight".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: &x_columns,
+            x_names: vec!["x1".to_string()],
+            include_intercept: true,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     )
@@ -93,13 +98,15 @@ fn fit_without_intercept_uses_uncentered_r_squared_and_omits_const() {
     let weights = vec![1.0, 2.0, 0.5, 3.0, 1.5];
 
     let wls = WlsEstimator::fit(
-        &y,
-        std::slice::from_ref(&x1),
-        vec!["x1".to_string()],
-        false,
-        "y".to_string(),
-        &weights,
-        "weight".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: std::slice::from_ref(&x1),
+            x_names: vec!["x1".to_string()],
+            include_intercept: false,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     )
@@ -138,13 +145,15 @@ fn fit_with_multiple_x_columns_recovers_known_coefficients() {
     let weights = vec![1.0, 2.0, 0.5, 3.0, 1.5, 2.5];
 
     let wls = WlsEstimator::fit(
-        &y,
-        &[x1.clone(), x2.clone()],
-        vec!["x1".to_string(), "x2".to_string()],
-        true,
-        "y".to_string(),
-        &weights,
-        "weight".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: &[x1.clone(), x2.clone()],
+            x_names: vec!["x1".to_string(), "x2".to_string()],
+            include_intercept: true,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     )
@@ -168,13 +177,15 @@ fn fit_with_all_weights_one_matches_ols() {
     let weights = vec![1.0; 5];
 
     let wls = WlsEstimator::fit(
-        &y,
-        &x_columns,
-        vec!["x1".to_string()],
-        true,
-        "y".to_string(),
-        &weights,
-        "weight".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: &x_columns,
+            x_names: vec!["x1".to_string()],
+            include_intercept: true,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     )
@@ -241,13 +252,15 @@ fn fit_computes_r_squared_and_information_criteria_matching_statsmodels() {
     let weights = vec![1.0, 4.0, 0.25, 9.0, 2.0];
 
     let wls = WlsEstimator::fit(
-        &y,
-        &x_columns,
-        vec!["x1".to_string()],
-        true,
-        "y".to_string(),
-        &weights,
-        "weight".to_string(),
+        WlsInput {
+            y: &y,
+            x_columns: &x_columns,
+            x_names: vec!["x1".to_string()],
+            include_intercept: true,
+            dep_var_name: "y".to_string(),
+            weights: &weights,
+            weight_name: "weight".to_string(),
+        },
         CovType::Classical,
         0.95,
     )
@@ -298,7 +311,8 @@ fn fit_matches_manually_transformed_ols_for_all_cov_types() {
         CovType::Hc2,
         CovType::Hc3,
         CovType::Hac {
-            lags: Some(1),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(1.0),
             time_order: row_time_order(6),
         },
         CovType::Cluster {
@@ -320,13 +334,15 @@ fn fit_matches_manually_transformed_ols_for_all_cov_types() {
         let manual = OlsEstimator::fit(manual_input, cov_type.clone(), 0.95).unwrap();
 
         let wls = WlsEstimator::fit(
-            &y,
-            std::slice::from_ref(&x1),
-            vec!["x1".to_string()],
-            true,
-            "y".to_string(),
-            &weights,
-            "weight".to_string(),
+            WlsInput {
+                y: &y,
+                x_columns: std::slice::from_ref(&x1),
+                x_names: vec!["x1".to_string()],
+                include_intercept: true,
+                dep_var_name: "y".to_string(),
+                weights: &weights,
+                weight_name: "weight".to_string(),
+            },
             cov_type,
             0.95,
         )

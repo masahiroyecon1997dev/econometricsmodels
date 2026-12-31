@@ -30,10 +30,24 @@ pub(super) fn quasi_complete_dummy_data(n: usize) -> (Mat<f64>, Mat<f64>) {
 }
 
 /// 常にエラーを返すソルバー（LPの失敗が`SeparationCheckFailed`になることの検証用）。
-pub(super) struct FailingSolver;
+pub(crate) struct FailingSolver;
 
 impl LinearProgramSolver for FailingSolver {
     fn maximize(&self, _: &BoxBoundedLp<'_>) -> Result<Vec<f64>, LpError> {
         Err(LpError::IterationLimit { pivots: 1 })
+    }
+}
+
+/// 簡易な線形合同法（テストの再現性のため外部の乱数に依存しない）。
+pub(super) struct Lcg(pub(super) u64);
+
+impl Lcg {
+    /// `[-1, 1)`の一様乱数。
+    pub(super) fn next_unit(&mut self) -> f64 {
+        self.0 = self
+            .0
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((self.0 >> 11) as f64) / ((1u64 << 53) as f64) * 2.0 - 1.0
     }
 }

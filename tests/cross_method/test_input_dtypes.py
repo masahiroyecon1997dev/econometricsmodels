@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 import pytest
+from _assertions import assert_close, assert_dict_close
 from _dtype_helpers import (
     NON_NUMERIC_DTYPES,
     NUMERIC_DTYPES,
@@ -22,6 +23,7 @@ from _dtype_helpers import (
 )
 from _errors import approx_param, raises_error
 from _helpers import ROW_TIME, with_row_time
+from _tolerances import TOLERANCES
 from econometricsmodels import (
     FE,
     IV,
@@ -29,13 +31,43 @@ from econometricsmodels import (
     RE,
     WLS,
     ErrorCode,
+    Heckman,
     IVOptions,
     Logit,
+    MultinomialLogit,
     OLSOptions,
+    OrderedLogit,
+    OrderedProbit,
     Probit,
     Tobit,
     WLSOptions,
 )
+
+_TOL = TOLERANCES["input_dtypes"]
+RTOL_DTYPE = _TOL["rtol_dtype"]
+RTOL_HAC_TIME = _TOL["rtol_hac_time"]
+
+
+def _flat_params(params: dict) -> dict[str, float]:
+    """多項ロジットの入れ子の`params`は、`"カテゴリ/係数名"`の平坦な辞書にする。"""
+    flat = {}
+    for key, value in params.items():
+        if isinstance(value, dict):
+            flat |= {f"{key}/{name}": v for name, v in value.items()}
+        else:
+            flat[key] = value
+    return flat
+
+
+def _assert_same_params(result, expected) -> None:
+    """入力の型だけが違う推定で、係数が一致する。"""
+    assert_dict_close(
+        _flat_params(result.params),
+        _flat_params(expected.params),
+        "params",
+        rtol=RTOL_DTYPE,
+        atol=0.0,
+    )
 
 
 @pytest.fixture(scope="module")
@@ -71,8 +103,7 @@ def test_numeric_dtype_as_x_matches_float64(base, dtype):
     result = OLS(df, y="y", x=["x1", "x2"]).fit()
 
     expected = OLS(base, y="y", x=["x1", "x2"]).fit()
-    for name, value in expected.params.items():
-        assert result.params[name] == pytest.approx(value, rel=1e-12)
+    _assert_same_params(result, expected)
 
 
 @pytest.mark.parametrize("dtype", NUMERIC_DTYPES, ids=dtype_id)
@@ -85,8 +116,7 @@ def test_numeric_dtype_as_y_matches_float64(base, dtype):
     result = OLS(df, y="y", x=["x1", "x2"]).fit()
 
     expected = OLS(df_float, y="y", x=["x1", "x2"]).fit()
-    for name, value in expected.params.items():
-        assert result.params[name] == pytest.approx(value, rel=1e-12)
+    _assert_same_params(result, expected)
 
 
 def test_to_dummies_columns_are_usable_as_regressors():
@@ -233,7 +263,7 @@ def test_hac_time_accepts_date_and_datetime_in_the_same_order(base, dtype):
     rng = np.random.default_rng(3)
     order = rng.permutation(N)
     base = base.with_columns(pl.Series("t_int", order, dtype=pl.Int32))
-    options = OLSOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
 
     as_int = base.with_columns(pl.col("t_int").alias("t"))
     as_date = base.with_columns(
@@ -254,7 +284,7 @@ def test_hac_time_accepts_date_for_iv(base):
         pl.Series("z", z),
         pl.Series("t_int", rng.permutation(N), dtype=pl.Int32),
     )
-    options = IVOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = IVOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
 
     def fit(df):
         return IV(
@@ -285,7 +315,7 @@ def test_hac_time_accepts_date_for_iv(base):
 def test_hac_time_rejects_non_orderable_dtypes(base, dtype, label):
     """`hac_time`に文字列・時刻・期間・カテゴリを使うと、時点列用のメッセージで拒否する。"""
     df = base.with_columns(_non_numeric_column("t", dtype))
-    options = OLSOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
 
     with raises_error(
         ErrorCode.COLUMN_UNSUPPORTED_DTYPE,
@@ -329,10 +359,35 @@ ROLE_FITS = {
     "logit.y": lambda d: Logit(d, "col", ["x1"]).fit(),
     "probit.y": lambda d: Probit(d, "col", ["x1"]).fit(),
     "tobit.y": lambda d: Tobit(d, "col", ["x1"]).fit(),
+    # `y`・`x`は選択されない行のnullを許す別の抽出箇所を通る。
+    "heckman.y": lambda d: Heckman(
+        d.with_columns(col=pl.when(pl.col("s")).then(pl.col("col"))),
+        "col",
+        ["x1"],
+        "s",
+        ["x1", "z"],
+    ).fit(),
+    "heckman.selected": lambda d: Heckman(
+        d, "ys", ["x1"], "col", ["x1", "z"]
+    ).fit(),
+    "heckman.x": lambda d: Heckman(d, "ys", ["col"], "s", ["x1", "z"]).fit(),
+    "heckman.x_select": lambda d: Heckman(
+        d, "ys", ["x1"], "s", ["x1", "col"]
+    ).fit(),
+    "multinomial_logit.y": lambda d: MultinomialLogit(d, "col", ["x1"]).fit(),
+    "ordered_logit.y": lambda d: OrderedLogit(d, "col", ["x1"]).fit(),
+    "ordered_probit.y": lambda d: OrderedProbit(d, "col", ["x1"]).fit(),
     "ols.x": lambda d: OLS(d, "y", ["col"]).fit(),
 }
 
 BINARY_Y_ROLES = {"logit.y", "probit.y"}
+# カテゴリのコード（1〜4の整数）を取るロールと、カテゴリ数の上限。2値にすると2カテゴリで拒否される。
+CATEGORICAL_Y_MAX = {
+    "multinomial_logit.y": 10,
+    "ordered_logit.y": 30,
+    "ordered_probit.y": 30,
+}
+CATEGORICAL_Y_ROLES = set(CATEGORICAL_Y_MAX)
 
 
 def _role_argument(role: str) -> str:
@@ -348,14 +403,20 @@ def roles_frame() -> pl.DataFrame:
 def _role_column(role: str, dtype: pl.DataType) -> pl.Series:
     """ロールに合う値の列（`N`行）を`dtype`で作る。
 
-    二値の`y`は0/1、重みは正の整数、Tobitの`y`は0以上、その他は整数値の乱数。
+    二値の`y`は0/1、順序モデル・多項ロジットの`y`は1〜4、重みは正の整数、Tobitの`y`は0以上、
+    その他は整数値の乱数。
     """
     rng = np.random.default_rng(13)
-    if role in BINARY_Y_ROLES:
+    if role == "heckman.selected":
+        # `ys`がnullの行と食い違わないように、`make_frame`の指示と同じ値にする。
+        values = make_frame()["s"].cast(pl.Int64).to_numpy()
+    elif role in BINARY_Y_ROLES:
         values = np.arange(N) % 2
         values[:4] = [0, 1, 1, 0]
         # 説明変数と無関係に交互にすると分離しないよう、少し崩す
         values = np.where(rng.random(N) < 0.5, values, 1 - values)
+    elif role in CATEGORICAL_Y_ROLES:
+        values = rng.integers(1, 5, N)
     elif role == "wls.weight":
         values = rng.integers(1, 100, N)
     else:
@@ -388,15 +449,22 @@ def test_numeric_dtypes_are_accepted_in_every_numeric_role(
     expected = ROLE_FITS[role](as_float)
 
     assert result.n_obs == N
-    for name, value in expected.params.items():
-        assert result.params[name] == pytest.approx(value, rel=1e-12)
+    _assert_same_params(result, expected)
 
 
-@pytest.mark.parametrize("role", [r for r in ROLE_FITS if r != "wls.weight"])
+@pytest.mark.parametrize(
+    "role",
+    [
+        r
+        for r in ROLE_FITS
+        if r != "wls.weight" and r not in CATEGORICAL_Y_ROLES
+    ],
+)
 def test_boolean_is_accepted_in_every_numeric_role_except_weight(
     roles_frame, role
 ):
-    """`Boolean`は`True`=1の数値として使える。重みは0を許さないため別のテストで扱う。"""
+    """`Boolean`は`True`=1の数値として使える。重みは0を許さないため、順序モデル・多項ロジットの
+    `y`は2カテゴリにしかならないため、別のテストで扱う。"""
     as_int = _role_column(role, pl.Int64) % 2
     df = roles_frame.with_columns((as_int == 1).alias("col"))
     as_float = roles_frame.with_columns(as_int.cast(pl.Float64).alias("col"))
@@ -404,8 +472,27 @@ def test_boolean_is_accepted_in_every_numeric_role_except_weight(
     result = ROLE_FITS[role](df)
     expected = ROLE_FITS[role](as_float)
 
-    for name, value in expected.params.items():
-        assert result.params[name] == pytest.approx(value, rel=1e-12)
+    _assert_same_params(result, expected)
+
+
+@pytest.mark.parametrize("role", sorted(CATEGORICAL_Y_ROLES))
+def test_boolean_categorical_outcome_is_rejected_as_two_categories(
+    roles_frame, role
+):
+    """`Boolean`の`y`は0/1の数値として取り込み、2カテゴリなのでカテゴリ数の検査で拒否する。"""
+    df = roles_frame.with_columns(
+        (pl.int_range(pl.len()) % 2 == 0).alias("col")
+    )
+    with raises_error(
+        ErrorCode.OUTCOME_CATEGORY_COUNT_OUT_OF_RANGE,
+        column="col",
+        argument="y",
+        data_argument="data",
+        n_categories=2,
+        min_categories=3,
+        max_categories=CATEGORICAL_Y_MAX[role],
+    ):
+        ROLE_FITS[role](df)
 
 
 def test_boolean_weight_is_accepted_when_all_true_and_rejected_with_false(
@@ -457,14 +544,23 @@ def test_all_null_column_reports_missing_values_in_every_numeric_role(
 ):
     """全値が欠損の列（`Null`型）は、どのロールでも欠損値として報告する。"""
     df = roles_frame.with_columns(pl.Series("col", [None] * N, dtype=pl.Null))
+    where = {
+        "column": "col",
+        "argument": _role_argument(role),
+        "data_argument": "data",
+    }
 
-    with raises_error(
-        ErrorCode.COLUMN_CONTAINS_NULL,
-        column="col",
-        count=N,
-        argument=_role_argument(role),
-        data_argument="data",
-    ):
+    # Heckmanの`y`・`x`は選択されない行のnullを許すので、選択された行の欠損として報告する。
+    if role in ("heckman.y", "heckman.x"):
+        with raises_error(
+            ErrorCode.COLUMN_NULL_ON_SELECTED_ROWS,
+            selected="s",
+            count=roles_frame["s"].sum(),
+            **where,
+        ):
+            ROLE_FITS[role](df)
+        return
+    with raises_error(ErrorCode.COLUMN_CONTAINS_NULL, count=N, **where):
         ROLE_FITS[role](df)
 
 
@@ -518,8 +614,12 @@ def test_decimal_with_scale_keeps_its_value(roles_frame):
     result = ROLE_FITS["ols.x"](roles_frame.with_columns(as_decimal))
     expected = ROLE_FITS["ols.x"](roles_frame.with_columns(as_float))
 
-    assert result.params["col"] == pytest.approx(
-        expected.params["col"], rel=1e-12
+    assert_close(
+        result.params["col"],
+        expected.params["col"],
+        "params/col",
+        rtol=RTOL_DTYPE,
+        atol=0.0,
     )
 
 
@@ -533,14 +633,14 @@ HAC_FITS = {
         d,
         "y",
         ["x1"],
-        options=OLSOptions(cov_type="hac", hac_lags=2, hac_time=hac_time),
+        options=OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time=hac_time),
     ).fit(),
     "WLS": lambda d, hac_time="t": WLS(
         d,
         "y",
         ["x1"],
         "w",
-        options=WLSOptions(cov_type="hac", hac_lags=2, hac_time=hac_time),
+        options=WLSOptions(cov_type="hac", hac_bandwidth=2, hac_time=hac_time),
     ).fit(),
     "IV": lambda d, hac_time="t": IV(
         d,
@@ -548,7 +648,7 @@ HAC_FITS = {
         ["x2"],
         ["x1"],
         ["z", "z2"],
-        options=IVOptions(cov_type="hac", hac_lags=2, hac_time=hac_time),
+        options=IVOptions(cov_type="hac", hac_bandwidth=2, hac_time=hac_time),
     ).fit(),
     "IV-GMM-cov": lambda d, hac_time="t": IV(
         d,
@@ -557,7 +657,7 @@ HAC_FITS = {
         ["x1"],
         ["z", "z2"],
         options=IVOptions(
-            estimator="gmm", cov_type="hac", hac_lags=2, hac_time=hac_time
+            estimator="gmm", cov_type="hac", hac_bandwidth=2, hac_time=hac_time
         ),
     ).fit(),
     "IV-GMM-weight": lambda d, hac_time="t": IV(
@@ -569,7 +669,7 @@ HAC_FITS = {
         options=IVOptions(
             estimator="gmm",
             gmm_weight_type="hac",
-            hac_lags=2,
+            hac_bandwidth=2,
             hac_time=hac_time,
         ),
     ).fit(),
@@ -867,8 +967,7 @@ def test_hac_time_matches_row_order_hac_on_sorted_rows(
 
     result = HAC_FITS[method](frame)
 
-    for name, value in expected.std_errors.items():
-        assert result.std_errors[name] == pytest.approx(value, rel=1e-9)
+    _assert_hac_close(result.std_errors, expected.std_errors, "std_errors")
     _assert_hac_dependent_stats_match(result, expected)
 
 
@@ -902,25 +1001,39 @@ def _assert_hac_dependent_stats_match(result, expected) -> None:
         expected_value = getattr(expected, name)
         if expected_value is None:
             # 推定量によって定義されない統計量（`float | None`）は`None`同士で
-            # 比べる。pytest 9.2から`approx(None, rel=...)`は`TypeError`になる。
+            # 比べる（`assert_close`は`None`を受け付けない）。
             assert getattr(result, name) is None, name
         else:
-            assert getattr(result, name) == pytest.approx(
-                expected_value, rel=1e-9
-            ), name
+            assert_close(
+                getattr(result, name),
+                expected_value,
+                name,
+                rtol=RTOL_HAC_TIME,
+                atol=0.0,
+            )
     for name in _HAC_DICT_STATS:
         if not hasattr(expected, name):
             continue
-        for key, value in getattr(expected, name).items():
-            assert getattr(result, name)[key] == pytest.approx(
-                value, rel=1e-9
-            ), (name, key)
+        ours, ref = getattr(result, name), getattr(expected, name)
+        if name == "conf_int":
+            for side, bound in (("lower", 0), ("upper", 1)):
+                _assert_hac_close(
+                    {k: v[bound] for k, v in ours.items()},
+                    {k: v[bound] for k, v in ref.items()},
+                    f"conf_int/{side}",
+                )
+        else:
+            _assert_hac_close(ours, ref, name)
     if hasattr(expected, "first_stage"):
         for key, stage in expected.first_stage().items():
             actual = result.first_stage()[key]
-            for param, value in stage.std_errors.items():
-                assert actual.std_errors[param] == pytest.approx(
-                    value, rel=1e-9
+            for field in ("std_errors", "p_values"):
+                _assert_hac_close(
+                    getattr(actual, field),
+                    getattr(stage, field),
+                    f"first_stage/{key}/{field}",
                 )
-            for param, value in stage.p_values.items():
-                assert actual.p_values[param] == pytest.approx(value, rel=1e-9)
+
+
+def _assert_hac_close(ours, ref, label) -> None:
+    assert_dict_close(ours, ref, label, rtol=RTOL_HAC_TIME, atol=0.0)

@@ -14,13 +14,14 @@
 #   4. C = J_e - J_c を χ²(外したモーメント条件の数) で検定する。
 #
 # momentfit を本実装と揃える設定は `run_momentfit.R` のヘッダコメントと同じ
-# （`initW`・`centeredVcov = FALSE`・HAC の `bw = lag + 1`・`adjust = FALSE`・クラスターの
-# `cadjust = FALSE`・HAC/クラスターの重み行列は `vcov()` から作って明示的に渡す）。
+# （`centeredVcov = FALSE`・HAC の `bw = lag + 1`・`adjust = FALSE`・クラスターの
+# `cadjust = FALSE`）。手順 3. で S_e の部分行列を重みに使うため、重み行列は重みの型によらず
+# `vcov()`（classical は下記）から作って明示的に渡す。
 # classical の S は `mean(e0^2) * Z'Z / n`（非中心化の分散。momentfit の `iid` 共分散は
 # 中心化・n-1 の分散を使うので使わない）。
 #
 # 引数: <data.csv> <ivreg形式のformula> <weight_type> <外すモーメント条件の列名|カンマ区切り>
-#       <cluster列|NA> <hac_lag|NA>
+#       <cluster列|NA> <hac_lag|NA> [<hacのカーネル: bartlett|parzen|qs>]
 #   formula: `y ~ x_exog + x_endog | x_exog + 検定する内生変数 + instruments`（`|` の右が Z_full）。
 #   weight_type: classical / robust / cluster / hac
 #   外すモーメント条件: `|` の右の列名（切片は `(Intercept)`）。
@@ -35,7 +36,13 @@ formula_str <- args[2]
 weight_type <- tolower(args[3])
 tested_names <- strsplit(args[4], ",", fixed = TRUE)[[1]]
 cluster_col <- if (args[5] == "NA") NA_character_ else args[5]
-hac_lag <- if (args[6] == "NA") NA_integer_ else as.integer(args[6])
+hac_lag <- if (args[6] == "NA") NA_real_ else as.numeric(args[6])
+# 7番目の引数（省略可）: HACのカーネル。省略時はBartlett。`bw`の対応は`run_momentfit.R`と同じ。
+hac_kernel <- if (length(args) >= 7) tolower(args[7]) else "bartlett"
+kernel_name <- switch(hac_kernel,
+  bartlett = "Bartlett", parzen = "Parzen", qs = "Quadratic Spectral",
+  stop(paste("unknown hac kernel:", hac_kernel))
+)
 
 df <- read.csv(data_path, check.names = FALSE)
 
@@ -61,7 +68,7 @@ options_for <- function(kind) {
     MDS = list(),
     CL = list(cluster = cluster_formula, cadjust = FALSE, type = "HC0"),
     HAC = list(
-      kernel = "Bartlett", bw = hac_lag + 1, prewhite = FALSE,
+      kernel = kernel_name, bw = if (hac_kernel == "qs") hac_lag else hac_lag + 1, prewhite = FALSE,
       ar.method = "ols", approx = "AR(1)", tol = 1e-7, adjust = FALSE
     )
   )

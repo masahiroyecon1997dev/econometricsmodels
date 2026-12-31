@@ -8,9 +8,9 @@
 //! GMM(within変換後のデータと自前の`Ω̂`)も同じ関数を呼ぶ。`IvInput`・系統のエラー型には依存しない。
 //! 明示的な形（`gmm_sandwich_covariance`・`hansen_j_statistic`）は、C統計量と単体テストの参照実装として残る。
 
+use crate::shared::large_df::ChiSquare;
 use faer::prelude::Solve;
 use faer::{Mat, Side};
-use statrs::distribution::{ChiSquared, ContinuousCDF};
 
 use super::error::{CommonError, MatrixKind};
 use super::orthonormal::{OrthonormalDesign, WaldCoordinates};
@@ -43,6 +43,11 @@ pub(crate) struct WhitenedInstruments {
 }
 
 impl WhitenedInstruments {
+    /// 白色化した操作変数`Z̃ = Z L⁻ᵀ`（n×l）。`gmm_solve`に渡す前に、モーメント`Z̃'ê`を読むために使う。
+    pub(crate) fn z_tilde(&self) -> &Mat<f64> {
+        &self.z_tilde
+    }
+
     /// 重み`S = Z'Z`（初期推定。`W₀ = (Z'Z)⁻¹`）の白色化。`Z = Q_ZR_Z`のQR分解から`Z̃ = Q_Z`、
     /// `L = R_Zᵀ`を取る（`Z'Z`を作って分解しない。`Z`の条件数の2乗で精度を失わない）。
     /// 操作変数の列のランク落ち・悪条件は、設計行列と同じ判定（`OrthonormalDesign::new_checked`。
@@ -199,6 +204,15 @@ impl GmmSolution {
         self
     }
 
+    /// 係数を`beta`（k×1）に置き換える（直交座標は`b̃ = Rβ`）。`Ĝ = Z̃'X`の分解（共分散・Waldの
+    /// 座標）は変わらないので、点推定が`β̂(S)`ではなく別の最適化（CUE）で決まる解を、同じ`S`の
+    /// 白色化に載せて返すために使う。
+    pub(crate) fn with_coefficients(mut self, beta: Mat<f64>) -> Self {
+        self.coordinates = self.design.r_factor() * &beta;
+        self.beta = beta;
+        self
+    }
+
     /// Hansen J統計量 `J = (Z'ê)'S_used⁻¹(Z'ê) = ‖Z̃'ê‖²/c`（`n`で割らない）。白色化した空間の
     /// 内積なので、`S`を作って分解しない。`extra_scale`は`S_used`にさらに掛ける倍率（FEの吸収した効果の
     /// 自由度の補正。`S`が`extra_scale`倍なら`J`は`1/extra_scale`倍）。
@@ -226,7 +240,7 @@ impl GmmSolution {
             ));
         }
         let statistic = self.hansen_j_statistic(residuals, extra_scale);
-        let chi2 = ChiSquared::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
+        let chi2 = ChiSquare::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
         Ok(HansenJ {
             statistic,
             p_value: chi2.sf(statistic),
@@ -238,6 +252,12 @@ impl GmmSolution {
         &self.beta
     }
 
+    /// `Ĝ = Z̃'X = QR`の上三角の因子`R`（k×k）。`R'R = X'ZS⁻¹Z'X`で、係数の分散は`R⁻¹R⁻ᵀ`（効率的
+    /// GMMのとき）。連続更新GMMが、`R(β − β̂)`を最適化の変数にして条件を整えるために使う。
+    pub(crate) fn r_factor(&self) -> &Mat<f64> {
+        self.design.r_factor()
+    }
+
     /// 白色化した操作変数`Z̃ = Z L⁻ᵀ`（n×l）。`Ω̂`の組み立ては、`Z`の代わりにこれを渡す
     /// （`L⁻¹Ω̂L⁻ᵀ`を`Z̃`の和として直接作れる。`Ω̂ = Z'DZ`型の和も、HACやクラスターのスコアの和も、
     /// 列の線形変換で形が変わらない。HC2・HC3のレバレッジ`z_i'(Z'Z)⁻¹z_i`は`Z`の列の線形変換に
@@ -245,6 +265,30 @@ impl GmmSolution {
     /// `Z'Z`の条件数の2乗で精度を失わない。
     pub(crate) fn z_tilde(&self) -> &Mat<f64> {
         &self.z_tilde
+    }
+
+    /// 残差が直交する列 `Z S⁻¹ Z'X` の列空間を張る行列 `Z̃ Q`（n×k。`Q`は`Ĝ = Z̃'X`の直交基底）。
+    /// 一次条件`X'Z S⁻¹ Z'ê = 0`は`(Z̃ Q)'ê = 0`と同じなので、この列のレバレッジが1の行は残差が0になる
+    /// （1段階GMMでは2SLSの`X̂`のレバレッジと同じ）。操作変数`Z̃`のレバレッジが1でも、過剰識別では
+    /// 残差は0とは限らないので、残差が0の行の特定には`Z̃`でなくこちらを使う。
+    pub(crate) fn effective_regressors(&self) -> Mat<f64> {
+        &self.z_tilde * self.design.q()
+    }
+
+    /// 別の方法で求めた係数の分散共分散行列`cov_params`（k×k。Windmeijer補正済みの分散など、
+    /// `Ω̂`のサンドイッチの形にならないもの）に対応する直交座標 `b̃`・`M̃ = R V Rᵀ`。
+    /// [`Self::covariance`]が返す`cov_params = R⁻¹M̃R⁻ᵀ`の逆の対応で、全体Wald検定が同じ入口を使える。
+    pub(crate) fn wald_coordinates_for(&self, cov_params: &Mat<f64>) -> WaldCoordinates {
+        let r = self.design.r_factor();
+        let meat = r * cov_params * r.transpose();
+        // 丸めによるわずかな非対称は、上下三角の平均で取り除く（`covariance_from_factor`と同じ）。
+        let meat = Mat::from_fn(meat.nrows(), meat.ncols(), |i, j| {
+            0.5 * (*meat.get(i, j) + *meat.get(j, i))
+        });
+        WaldCoordinates {
+            coordinates: self.coordinates.clone(),
+            meat,
+        }
     }
 
     /// 係数の分散共分散行列 `Avar(β̂) = R⁻¹ M̃ R⁻ᵀ`（k×k、対称化済み）と、全体Wald検定に使う直交座標
@@ -409,7 +453,7 @@ pub(crate) fn hansen_j_test(
         ));
     }
     let statistic = hansen_j_statistic(z, residuals, s_used)?;
-    let chi2 = ChiSquared::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
+    let chi2 = ChiSquare::new(df as f64).map_err(|e| CommonError::internal(e.to_string()))?;
     let p_value = chi2.sf(statistic);
     Ok(HansenJ { statistic, p_value })
 }
@@ -418,6 +462,7 @@ pub(crate) fn hansen_j_test(
 mod tests {
     use super::*;
     use crate::shared::wald::wald_quadratic_form;
+    use statrs::distribution::{ChiSquared, ContinuousCDF};
 
     /// `Z̃ = Z D L⁻ᵀ`は`Z̃ Lᵀ = Z D`を満たす（列方向の前進代入が三角系の解になっている）。
     /// 下三角の`L`は任意（対角が1でなくてよい）、`D`は列ごとの尺度。
@@ -474,6 +519,28 @@ mod tests {
                 .map(|i| e.get(i, 0).powi(2) * z.get(i, a) * z.get(i, b))
                 .sum()
         })
+    }
+
+    /// 過剰識別（操作変数3個・係数2個）の重み付きGMMで、残差は`effective_regressors`の列に直交するが、
+    /// 操作変数の列には直交しない。レバレッジ1の行の残差が0と言えるのは前者の列についてだけ。
+    #[test]
+    fn the_residuals_are_orthogonal_to_the_effective_regressors() {
+        let (z, x, e0) = data();
+        let y = y_vector();
+        let a = Mat::from_fn(8, 3, |i, j| *e0.get(i, 0) * *z.get(i, j));
+        let s = a.transpose() * &a;
+        let solution =
+            gmm_solve(&x, &y, WhitenedInstruments::from_weight(&z, &s).unwrap()).unwrap();
+        let resid = &y - &x * solution.beta();
+
+        let effective = solution.effective_regressors();
+        assert_eq!((effective.nrows(), effective.ncols()), (8, 2));
+        let moments = effective.transpose() * &resid;
+        for j in 0..2 {
+            assert!(moments.get(j, 0).abs() < 1e-10, "{}", moments.get(j, 0));
+        }
+        let instrument_moments = z.transpose() * &resid;
+        assert!((0..3).any(|j| instrument_moments.get(j, 0).abs() > 1e-6));
     }
 
     /// 白色化した最小二乗の係数・共分散が、正規方程式を明示的に解く従来の形

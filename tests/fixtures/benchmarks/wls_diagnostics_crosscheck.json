@@ -1,0 +1,3210 @@
+{
+  "synthetic": {
+    "baseline": {
+      "n_obs": 500,
+      "white": {
+        "lm": 12.7382596916469,
+        "lm_p_value": 0.174811766584927,
+        "df": 9,
+        "f": 1.42331608400425,
+        "f_p_value": 0.174957467419194,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 6.80521175953913,
+        "lm_p_value": 0.0783724153425619,
+        "lm_original": 7.14912195985965,
+        "lm_original_p_value": 0.0672936150759495,
+        "df": 3,
+        "f": 2.28130623248849,
+        "f_p_value": 0.078415443093974,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 3.02314975861428,
+            "lm_p_value": 0.0820838987723761,
+            "df": 1,
+            "f": 3.01112442116216,
+            "f_p_value": 0.0833172809295406,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 5.59062964662156,
+            "lm_p_value": 0.231877176646491,
+            "df": 4,
+            "f": 1.39084630625622,
+            "f_p_value": 0.235941872393013,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.28265671534798,
+        "p_value": 0.868204183381991,
+        "p_value_tseries": 0.868204183381991,
+        "skewness": -0.0290222925294439,
+        "kurtosis": 3.1009868728204
+      },
+      "reset": {
+        "f": 0.418556411955619,
+        "f_p_value": 0.658229135833148,
+        "lm": 0.845846847596015,
+        "lm_p_value": 0.655128798466248,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 0.418556411955612,
+        "native_p_value": 0.658229135833152,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 2.15477571517772,
+        "p_values": {
+          "exact": {
+            "greater": 0.95847366661421,
+            "less": 0.04152633338579,
+            "two.sided": 0.08305266677158
+          },
+          "normal": {
+            "greater": 0.95847366661421,
+            "less": 0.04152633338579,
+            "two.sided": 0.08305266677158
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746901,
+          "lm_p_value": 0.975942904602188,
+          "lm_original": 0.000955320189064288,
+          "lm_original_p_value": 0.97534270702312,
+          "df": 1,
+          "f": 0.000905728475878202,
+          "f_p_value": 0.976003087557577,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 2.41792423620655,
+          "lm_p_value": 0.298506933652319,
+          "lm_original": 2.54011717271114,
+          "lm_original_p_value": 0.280815169359079,
+          "df": 2,
+          "f": 1.2075478638876,
+          "f_p_value": 0.299804888755553,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.0126669511709885,
+          "lm_p_value": 0.993686538595601,
+          "lm_original": 0.0133070919731551,
+          "lm_original_p_value": 0.993368539840351,
+          "df": 2,
+          "f": 0.0062956342249639,
+          "f_p_value": 0.993724221004321,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 6.80521175953913,
+          "lm_p_value": 0.0783724153425619,
+          "lm_original": 7.14912195985966,
+          "lm_original_p_value": 0.0672936150759493,
+          "df": 3,
+          "f": 2.28130623248848,
+          "f_p_value": 0.078415443093974,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 0.0009836324664543,
+          "f_p_value": 0.974992757149205,
+          "lm": 0.00099356617358223,
+          "lm_p_value": 0.974854136820536,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 0.000983632466419375,
+          "native_p_value": 0.974992757149649,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.864686398135573,
+          "f_p_value": 0.42182008540836,
+          "lm": 1.74427105914285,
+          "lm_p_value": 0.41805782045701,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 0.864686398135545,
+          "native_p_value": 0.421820085408372,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.599086967739538,
+          "f_p_value": 0.615847105274961,
+          "lm": 1.8161589051017,
+          "lm_p_value": 0.611424906008763,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 0.599086967739534,
+          "native_p_value": 0.615847105274962,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_no_intercept": {
+      "n_obs": 500,
+      "white": {
+        "lm": 8.29717539400848,
+        "lm_p_value": 0.504497754673901,
+        "df": 9,
+        "f": 0.91871570017294,
+        "f_p_value": 0.50838653267231,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 1.79633271833949,
+        "lm_p_value": 0.615733302414881,
+        "lm_original": 1.01678940540737,
+        "lm_original_p_value": 0.797189506945995,
+        "df": 3,
+        "f": 0.596129044411252,
+        "f_p_value": 0.617774886778429,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 213.320386950423,
+            "lm_p_value": 2.59106233658619e-48,
+            "df": 1,
+            "f": 369.077210625062,
+            "f_p_value": 6.72407642026334e-62,
+            "f_df_num": 1,
+            "f_df_denom": 496
+          },
+          "4": {
+            "lm": 295.651154587942,
+            "lm_p_value": 9.39388140237077e-63,
+            "df": 4,
+            "f": 178.317644660467,
+            "f_p_value": 2.38360484139889e-94,
+            "f_df_num": 4,
+            "f_df_denom": 493
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.62757450396676,
+        "p_value": 0.730674461167215,
+        "p_value_tseries": 0.730674461167215,
+        "skewness": 0.0792556085128176,
+        "kurtosis": 2.92930509022952
+      },
+      "reset": {
+        "f": 82.117376907426,
+        "f_p_value": 1.59354128555165e-31,
+        "lm": 124.564696312247,
+        "lm_p_value": 8.93552091762785e-28,
+        "df": 2,
+        "f_df_denom": 495,
+        "native_f": 82.1173769074261,
+        "native_p_value": 1.59354128555163e-31,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 0.693920776687944,
+        "p_values": {
+          "exact": {
+            "greater": 1.77398647550572e-48,
+            "less": 1,
+            "two.sided": 3.54797295101144e-48
+          },
+          "normal": {
+            "greater": 1.77398647550572e-48,
+            "less": 1,
+            "two.sided": 3.54797295101144e-48
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 5.09635536249344,
+          "lm_p_value": 0.0239761705678501,
+          "lm_original": 2.88472179227712,
+          "lm_original_p_value": 0.0894234510740025,
+          "df": 1,
+          "f": 5.12824061415166,
+          "f_p_value": 0.0239686364968801,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 5.13661866978557,
+          "lm_p_value": 0.0766650508443213,
+          "lm_original": 2.9075122830717,
+          "lm_original_p_value": 0.233690861550852,
+          "df": 2,
+          "f": 2.57939824929168,
+          "f_p_value": 0.0768343665171463,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 5.91481663422844,
+          "lm_p_value": 0.0519533895531367,
+          "lm_original": 3.34800052752483,
+          "lm_original_p_value": 0.187495531892474,
+          "df": 2,
+          "f": 2.97485531461009,
+          "f_p_value": 0.0519647438137729,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 1.7963327183395,
+          "lm_p_value": 0.61573330241488,
+          "lm_original": 1.01678940540737,
+          "lm_original_p_value": 0.797189506945995,
+          "df": 3,
+          "f": 0.596129044411251,
+          "f_p_value": 0.61777488677843,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 164.541849149337,
+          "f_p_value": 9.93971492604597e-33,
+          "lm": 124.550661976405,
+          "lm_p_value": 6.38285399055416e-29,
+          "df": 1,
+          "f_df_denom": 496,
+          "native_f": 164.541849149337,
+          "native_p_value": 9.93971492604597e-33,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 143.910859717468,
+          "f_p_value": 5.41037332185837e-50,
+          "lm": 183.836058893904,
+          "lm_p_value": 1.20366885635801e-40,
+          "df": 2,
+          "f_df_denom": 495,
+          "native_f": 143.910859717468,
+          "native_p_value": 5.41037332185837e-50,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 95.994520899828,
+          "f_p_value": 5.81814449785247e-49,
+          "lm": 184.136583194496,
+          "lm_p_value": 1.12745373378905e-39,
+          "df": 3,
+          "f_df_denom": 494,
+          "native_f": 95.994520899828,
+          "native_p_value": 5.81814449785239e-49,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_k1": {
+      "n_obs": 500,
+      "white": {
+        "lm": 1.75973084677868,
+        "lm_p_value": 0.414838735516202,
+        "df": 2,
+        "f": 0.877675175006827,
+        "f_p_value": 0.416391694740008,
+        "f_df_num": 2,
+        "f_df_denom": 497
+      },
+      "breusch_pagan": {
+        "lm": 1.64223259033318,
+        "lm_p_value": 0.200019422892786,
+        "lm_original": 1.98363205315356,
+        "lm_original_p_value": 0.159008299877157,
+        "df": 1,
+        "f": 1.6410536435236,
+        "f_p_value": 0.200777187096261,
+        "f_df_num": 1,
+        "f_df_denom": 498
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 3.26258905809556,
+            "lm_p_value": 0.0708771372876641,
+            "df": 1,
+            "f": 3.26431375240858,
+            "f_p_value": 0.0714073128175749,
+            "f_df_num": 1,
+            "f_df_denom": 497
+          },
+          "4": {
+            "lm": 5.97260381887603,
+            "lm_p_value": 0.201203600043232,
+            "df": 4,
+            "f": 1.49306815235962,
+            "f_p_value": 0.20303107457031,
+            "f_df_num": 4,
+            "f_df_denom": 494
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 4.74042456973391,
+        "p_value": 0.093460883840717,
+        "p_value_tseries": 0.0934608838407169,
+        "skewness": -0.118885702989434,
+        "kurtosis": 3.41352767482487
+      },
+      "reset": {
+        "f": 0.485601056770134,
+        "f_p_value": 0.615619466002949,
+        "lm": 0.977121118296089,
+        "lm_p_value": 0.613508868625699,
+        "df": 2,
+        "f_df_denom": 496,
+        "native_f": 0.48560105677014,
+        "native_p_value": 0.615619466002945,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 1.83694204684415,
+        "p_values": {
+          "exact": {
+            "greater": 0.0336052589222713,
+            "less": 0.966394741077729,
+            "two.sided": 0.0672105178445426
+          },
+          "normal": {
+            "greater": 0.0336052589222713,
+            "less": 0.966394741077729,
+            "two.sided": 0.0672105178445426
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.558175458811734,
+          "lm_p_value": 0.454996313406354,
+          "lm_original": 0.67421310349103,
+          "lm_original_p_value": 0.411586572379319,
+          "df": 1,
+          "f": 0.55656407779545,
+          "f_p_value": 0.455999952081603,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 2.31741943369939,
+          "lm_p_value": 0.313890927882615,
+          "lm_original": 2.79918173366322,
+          "lm_original_p_value": 0.246697875580521,
+          "df": 2,
+          "f": 1.15712052573554,
+          "f_p_value": 0.315235645244015,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.560984101311984,
+          "lm_p_value": 0.755411949047805,
+          "lm_original": 0.677605627377197,
+          "lm_original_p_value": 0.712622954727705,
+          "df": 2,
+          "f": 0.279122264657646,
+          "f_p_value": 0.756565911301264,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 1.64223259033318,
+          "lm_p_value": 0.200019422892786,
+          "lm_original": 1.98363205315356,
+          "lm_original_p_value": 0.159008299877157,
+          "df": 1,
+          "f": 1.6410536435236,
+          "f_p_value": 0.200777187096261,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 0.175954836058213,
+          "f_p_value": 0.675054139383005,
+          "lm": 0.176954289871313,
+          "lm_p_value": 0.67400384755287,
+          "df": 1,
+          "f_df_denom": 497,
+          "native_f": 0.175954836058314,
+          "native_p_value": 0.675054139382918,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.467143346311358,
+          "f_p_value": 0.627065716718937,
+          "lm": 0.940050543544619,
+          "lm_p_value": 0.624986473567265,
+          "df": 2,
+          "f_df_denom": 496,
+          "native_f": 0.467143346311354,
+          "native_p_value": 0.627065716718939,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.328865605100463,
+          "f_p_value": 0.80449202133175,
+          "lm": 0.994580117321985,
+          "lm_p_value": 0.802563406620546,
+          "df": 3,
+          "f_df_denom": 495,
+          "native_f": 0.328865605100476,
+          "native_p_value": 0.804492021331741,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "small_n": {
+      "n_obs": 20,
+      "white": {
+        "lm": 10.4598088079106,
+        "lm_p_value": 0.314558260621443,
+        "df": 9,
+        "f": 1.21821560517615,
+        "f_p_value": 0.379149180189761,
+        "f_df_num": 9,
+        "f_df_denom": 10
+      },
+      "breusch_pagan": {
+        "lm": 4.56282957911243,
+        "lm_p_value": 0.206754033291761,
+        "lm_original": 5.17972062563894,
+        "lm_original_p_value": 0.159100327613558,
+        "df": 3,
+        "f": 1.57639583065511,
+        "f_p_value": 0.234069456111727,
+        "f_df_num": 3,
+        "f_df_denom": 16
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 2.5863740245924,
+            "lm_p_value": 0.107786837214214,
+            "df": 1,
+            "f": 2.22788811610374,
+            "f_p_value": 0.156271820022871,
+            "f_df_num": 1,
+            "f_df_denom": 15
+          },
+          "4": {
+            "lm": 4.15889186274622,
+            "lm_p_value": 0.384929051697461,
+            "df": 4,
+            "f": 0.787613813385761,
+            "f_p_value": 0.554964822172188,
+            "f_df_num": 4,
+            "f_df_denom": 12
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.271168087647148,
+        "p_value": 0.873205772292637,
+        "p_value_tseries": 0.873205772292637,
+        "skewness": -0.249995664886507,
+        "kurtosis": 3.27460949606376
+      },
+      "reset": {
+        "f": 1.17242754867082,
+        "f_p_value": 0.338242928989086,
+        "lm": 2.86922714625107,
+        "lm_p_value": 0.238207395971231,
+        "df": 2,
+        "f_df_denom": 14,
+        "native_f": 1.17242754867082,
+        "native_p_value": 0.338242928989087,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 1.2957936202058,
+        "p_values": {
+          "exact": {
+            "greater": 0.0475428145907846,
+            "less": 0.952457185409215,
+            "two.sided": 0.0950856291815692
+          },
+          "normal": {
+            "greater": 0.0465795191259018,
+            "less": 0.953420480874098,
+            "two.sided": 0.0931590382518037
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0349801890830993,
+          "lm_p_value": 0.851637178045276,
+          "lm_original": 0.0397094837185929,
+          "lm_original_p_value": 0.842049678959597,
+          "df": 1,
+          "f": 0.031537329261827,
+          "f_p_value": 0.861030090956749,
+          "f_df_num": 1,
+          "f_df_denom": 18,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 3.73721224727843,
+          "lm_p_value": 0.154338640936324,
+          "lm_original": 4.24248046611989,
+          "lm_original_p_value": 0.119882853594393,
+          "df": 2,
+          "f": 1.95331234625199,
+          "f_p_value": 0.172346507056393,
+          "f_df_num": 2,
+          "f_df_denom": 17,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.133473210331887,
+          "lm_p_value": 0.935441559364935,
+          "lm_original": 0.15151868561806,
+          "lm_original_p_value": 0.927039278385041,
+          "df": 2,
+          "f": 0.057107228648093,
+          "f_p_value": 0.944673186027262,
+          "f_df_num": 2,
+          "f_df_denom": 17,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 4.56282957911243,
+          "lm_p_value": 0.206754033291761,
+          "lm_original": 5.17972062563893,
+          "lm_original_p_value": 0.159100327613559,
+          "df": 3,
+          "f": 1.57639583065511,
+          "f_p_value": 0.234069456111727,
+          "f_df_num": 3,
+          "f_df_denom": 16,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 2.02062784903124,
+          "f_p_value": 0.175632329174337,
+          "lm": 2.37432821744734,
+          "lm_p_value": 0.123344648065095,
+          "df": 1,
+          "f_df_denom": 15,
+          "native_f": 2.02062784903124,
+          "native_p_value": 0.175632329174337,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 1.12849192114058,
+          "f_p_value": 0.351250079428519,
+          "lm": 2.77663294025204,
+          "lm_p_value": 0.249494983519735,
+          "df": 2,
+          "f_df_denom": 14,
+          "native_f": 1.12849192114058,
+          "native_p_value": 0.35125007942852,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.91650127186665,
+          "f_p_value": 0.460016875709058,
+          "lm": 3.4915434134205,
+          "lm_p_value": 0.321860569122616,
+          "df": 3,
+          "f_df_denom": 13,
+          "native_f": 0.916501271866657,
+          "native_p_value": 0.460016875709055,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "high_variance": {
+      "n_obs": 500,
+      "white": {
+        "lm": 12.738259691647,
+        "lm_p_value": 0.174811766584926,
+        "df": 9,
+        "f": 1.42331608400425,
+        "f_p_value": 0.174957467419195,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 6.80521175953913,
+        "lm_p_value": 0.0783724153425616,
+        "lm_original": 7.14912195985967,
+        "lm_original_p_value": 0.067293615075949,
+        "df": 3,
+        "f": 2.28130623248849,
+        "f_p_value": 0.0784154430939737,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 3.02314975861427,
+            "lm_p_value": 0.0820838987723764,
+            "df": 1,
+            "f": 3.01112442116205,
+            "f_p_value": 0.0833172809295457,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 5.59062964662156,
+            "lm_p_value": 0.231877176646492,
+            "df": 4,
+            "f": 1.3908463062562,
+            "f_p_value": 0.23594187239302,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.282656715347986,
+        "p_value": 0.868204183381988,
+        "p_value_tseries": 0.868204183381988,
+        "skewness": -0.0290222925294439,
+        "kurtosis": 3.10098687282041
+      },
+      "reset": {
+        "f": 0.340295355670818,
+        "f_p_value": 0.711726795126988,
+        "lm": 0.687909253082842,
+        "lm_p_value": 0.708961095336628,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 0.340295355670802,
+        "native_p_value": 0.711726795127,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 2.15477571517772,
+        "p_values": {
+          "exact": {
+            "greater": 0.958473666614211,
+            "less": 0.0415263333857895,
+            "two.sided": 0.083052666771579
+          },
+          "normal": {
+            "greater": 0.958473666614211,
+            "less": 0.0415263333857895,
+            "two.sided": 0.083052666771579
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746878,
+          "lm_p_value": 0.975942904602188,
+          "lm_original": 0.000955320189064274,
+          "lm_original_p_value": 0.97534270702312,
+          "df": 1,
+          "f": 0.00090572847587815,
+          "f_p_value": 0.976003087557577,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 2.41792423620656,
+          "lm_p_value": 0.298506933652318,
+          "lm_original": 2.54011717271116,
+          "lm_original_p_value": 0.280815169359077,
+          "df": 2,
+          "f": 1.20754786388761,
+          "f_p_value": 0.299804888755551,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.0126669511709889,
+          "lm_p_value": 0.993686538595601,
+          "lm_original": 0.0133070919731555,
+          "lm_original_p_value": 0.993368539840351,
+          "df": 2,
+          "f": 0.00629563422496413,
+          "f_p_value": 0.993724221004321,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 6.80521175953913,
+          "lm_p_value": 0.0783724153425618,
+          "lm_original": 7.14912195985967,
+          "lm_original_p_value": 0.0672936150759489,
+          "df": 3,
+          "f": 2.28130623248849,
+          "f_p_value": 0.0784154430939738,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 0.000179009560456768,
+          "f_p_value": 0.989330456192123,
+          "lm": 0.000180817672445034,
+          "lm_p_value": 0.989271292358177,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 0.000179009560439008,
+          "native_p_value": 0.989330456192653,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.283669389587227,
+          "f_p_value": 0.75313813419915,
+          "lm": 0.573570810978859,
+          "lm_p_value": 0.750672801816266,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 0.283669389587201,
+          "native_p_value": 0.753138134199169,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.424861063738013,
+          "f_p_value": 0.735261789048769,
+          "lm": 1.28934729253614,
+          "lm_p_value": 0.73166420844624,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 0.424861063737991,
+          "native_p_value": 0.735261789048784,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "heteroskedastic": {
+      "n_obs": 500,
+      "white": {
+        "lm": 10.4023711577875,
+        "lm_p_value": 0.318903249173119,
+        "df": 9,
+        "f": 1.1567689164058,
+        "f_p_value": 0.320974320006147,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 4.25979664149714,
+        "lm_p_value": 0.234742880364217,
+        "lm_original": 4.09870977807256,
+        "lm_original_p_value": 0.251000640553704,
+        "df": 3,
+        "f": 1.42067634073153,
+        "f_p_value": 0.235890729515408,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 2.43459717823611,
+            "lm_p_value": 0.118684379617875,
+            "df": 1,
+            "f": 2.42204461241164,
+            "f_p_value": 0.120277782395403,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 4.74435433823047,
+            "lm_p_value": 0.314548000684477,
+            "df": 4,
+            "f": 1.17829163324848,
+            "f_p_value": 0.319458533273266,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.125042194910568,
+        "p_value": 0.939393243797456,
+        "p_value_tseries": 0.939393243797456,
+        "skewness": -0.00739656334959636,
+        "kurtosis": 2.92395272024478
+      },
+      "reset": {
+        "f": 0.00187643154376324,
+        "f_p_value": 0.998125334967394,
+        "lm": 0.00379841556443255,
+        "lm_p_value": 0.998102594571688,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 0.00187643154376093,
+        "native_p_value": 0.998125334967397,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 2.13846531090395,
+        "p_values": {
+          "exact": {
+            "greater": 0.940617028324191,
+            "less": 0.0593829716758089,
+            "two.sided": 0.118765943351618
+          },
+          "normal": {
+            "greater": 0.940617028324191,
+            "less": 0.0593829716758089,
+            "two.sided": 0.118765943351618
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0993517749659892,
+          "lm_p_value": 0.752608920414332,
+          "lm_original": 0.0955947257094527,
+          "lm_original_p_value": 0.757181588971172,
+          "df": 1,
+          "f": 0.0989740343581034,
+          "f_p_value": 0.753196085532266,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 2.29427193352842,
+          "lm_p_value": 0.317544927486952,
+          "lm_original": 2.20751261126057,
+          "lm_original_p_value": 0.331623063612109,
+          "df": 2,
+          "f": 1.14550937096241,
+          "f_p_value": 0.318900150834508,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.377219318105099,
+          "lm_p_value": 0.828109688735532,
+          "lm_original": 0.362954534621127,
+          "lm_original_p_value": 0.834037204996736,
+          "df": 2,
+          "f": 0.187619548534557,
+          "f_p_value": 0.828988698183508,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 4.25979664149714,
+          "lm_p_value": 0.234742880364217,
+          "lm_original": 4.09870977807256,
+          "lm_original_p_value": 0.251000640553704,
+          "df": 3,
+          "f": 1.42067634073153,
+          "f_p_value": 0.235890729515408,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 7.07174955566029e-05,
+          "f_p_value": 0.993293760985568,
+          "lm": 7.14318034885317e-05,
+          "lm_p_value": 0.993256572406406,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 7.07174955546446e-05,
+          "native_p_value": 0.993293760985661,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.20598963484177,
+          "f_p_value": 0.813911380250409,
+          "lm": 0.416635606495711,
+          "lm_p_value": 0.811948955689407,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 0.205989634841743,
+          "native_p_value": 0.81391138025043,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.760578412943828,
+          "f_p_value": 0.516598821464705,
+          "lm": 2.30347202055735,
+          "lm_p_value": 0.511856086354606,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 0.760578412943827,
+          "native_p_value": 0.516598821464705,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "autocorrelated": {
+      "n_obs": 500,
+      "white": {
+        "lm": 21.8943723736617,
+        "lm_p_value": 0.00921983685137975,
+        "df": 9,
+        "f": 2.49322926036635,
+        "f_p_value": 0.00857878503489876,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 5.26023004208271,
+        "lm_p_value": 0.153703920080369,
+        "lm_original": 5.2811139188428,
+        "lm_original_p_value": 0.152332585407962,
+        "df": 3,
+        "f": 1.75787640244012,
+        "f_p_value": 0.154309087510196,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 208.002168096624,
+            "lm_p_value": 3.74753591321919e-47,
+            "df": 1,
+            "f": 352.609033213299,
+            "f_p_value": 8.51201840542352e-60,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 209.49958518449,
+            "lm_p_value": 3.40425920882351e-44,
+            "df": 4,
+            "f": 88.7036563925636,
+            "f_p_value": 1.01116614042249e-56,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 1.90496477333431,
+        "p_value": 0.385782173305039,
+        "p_value_tseries": 0.385782173305039,
+        "skewness": -0.151129070585556,
+        "kurtosis": 3.00885015343543
+      },
+      "reset": {
+        "f": 1.00310449985236,
+        "f_p_value": 0.367484874869005,
+        "lm": 2.02236278831129,
+        "lm_p_value": 0.363788947466406,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 1.00310449985236,
+        "native_p_value": 0.367484874869004,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 0.712939841712943,
+        "p_values": {
+          "exact": {
+            "greater": 3.01137953602799e-54,
+            "less": 1,
+            "two.sided": 6.02275907205597e-54
+          },
+          "normal": {
+            "greater": 2.05892938202591e-47,
+            "less": 1,
+            "two.sided": 4.11785876405181e-47
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.205037677922279,
+          "lm_p_value": 0.650684940515103,
+          "lm_original": 0.205851707263704,
+          "lm_original_p_value": 0.650038406827137,
+          "df": 1,
+          "f": 0.204301306141406,
+          "f_p_value": 0.651467930683229,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 1.01708878717362,
+          "lm_p_value": 0.601370300498679,
+          "lm_original": 1.02112677728346,
+          "lm_original_p_value": 0.600157361706538,
+          "df": 2,
+          "f": 0.506523485941273,
+          "f_p_value": 0.602897574285758,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.558682372635438,
+          "lm_p_value": 0.756281826179942,
+          "lm_original": 0.560900422744428,
+          "lm_original_p_value": 0.755443555603903,
+          "df": 2,
+          "f": 0.27797573949116,
+          "f_p_value": 0.757432858272544,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 5.26023004208271,
+          "lm_p_value": 0.153703920080369,
+          "lm_original": 5.28111391884279,
+          "lm_original_p_value": 0.152332585407963,
+          "df": 3,
+          "f": 1.75787640244012,
+          "f_p_value": 0.154309087510197,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 0.836683460506195,
+          "f_p_value": 0.360792377817863,
+          "lm": 0.843708713388123,
+          "lm_p_value": 0.35833822666512,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 0.836683460506162,
+          "native_p_value": 0.360792377817872,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.926966419307058,
+          "f_p_value": 0.396439691106403,
+          "lm": 1.86943444009903,
+          "lm_p_value": 0.39269689664108,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 0.926966419307051,
+          "native_p_value": 0.396439691106406,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.706738708320966,
+          "f_p_value": 0.54831745825711,
+          "lm": 2.14111245704799,
+          "lm_p_value": 0.543640312505018,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 0.706738708320977,
+          "native_p_value": 0.548317458257104,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "moderate_multicollinearity": {
+      "n_obs": 500,
+      "white": {
+        "lm": 12.738259691647,
+        "lm_p_value": 0.174811766584926,
+        "df": 9,
+        "f": 1.42331608400425,
+        "f_p_value": 0.174957467419194,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 6.80521175953913,
+        "lm_p_value": 0.0783724153425617,
+        "lm_original": 7.14912195985966,
+        "lm_original_p_value": 0.0672936150759492,
+        "df": 3,
+        "f": 2.28130623248848,
+        "f_p_value": 0.078415443093974,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 3.02314975861426,
+            "lm_p_value": 0.0820838987723765,
+            "df": 1,
+            "f": 3.0111244211621,
+            "f_p_value": 0.0833172809295435,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 5.59062964662156,
+            "lm_p_value": 0.231877176646492,
+            "df": 4,
+            "f": 1.3908463062562,
+            "f_p_value": 0.235941872393018,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.282656715347988,
+        "p_value": 0.868204183381987,
+        "p_value_tseries": 0.868204183381987,
+        "skewness": -0.0290222925294444,
+        "kurtosis": 3.1009868728204
+      },
+      "reset": {
+        "f": 0.706874492844973,
+        "f_p_value": 0.493681385923145,
+        "lm": 1.42683664773581,
+        "lm_p_value": 0.489966467512111,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 0.706874492845006,
+        "native_p_value": 0.493681385923129,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 2.15477571517772,
+        "p_values": {
+          "exact": {
+            "greater": 0.95847366661421,
+            "less": 0.04152633338579,
+            "two.sided": 0.08305266677158
+          },
+          "normal": {
+            "greater": 0.95847366661421,
+            "less": 0.04152633338579,
+            "two.sided": 0.08305266677158
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746844,
+          "lm_p_value": 0.975942904602189,
+          "lm_original": 0.000955320189064228,
+          "lm_original_p_value": 0.97534270702312,
+          "df": 1,
+          "f": 0.000905728475878099,
+          "f_p_value": 0.976003087557578,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 0.637069261460139,
+          "lm_p_value": 0.727213893571455,
+          "lm_original": 0.66926438265085,
+          "lm_original_p_value": 0.715601242298528,
+          "df": 2,
+          "f": 0.317027359717525,
+          "f_p_value": 0.728458001618312,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.0126669511709887,
+          "lm_p_value": 0.993686538595601,
+          "lm_original": 0.0133070919731553,
+          "lm_original_p_value": 0.993368539840351,
+          "df": 2,
+          "f": 0.00629563422496399,
+          "f_p_value": 0.993724221004321,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 6.80521175953912,
+          "lm_p_value": 0.0783724153425621,
+          "lm_original": 7.14912195985967,
+          "lm_original_p_value": 0.0672936150759491,
+          "df": 3,
+          "f": 2.28130623248848,
+          "f_p_value": 0.0784154430939742,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 0.987126885466832,
+          "f_p_value": 0.32093102284761,
+          "lm": 0.995113413190237,
+          "lm_p_value": 0.318495814869381,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 0.987126885466843,
+          "native_p_value": 0.320931022847608,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.613962590928068,
+          "f_p_value": 0.541614494027638,
+          "lm": 1.23975761403723,
+          "lm_p_value": 0.538009636635638,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 0.613962590928109,
+          "native_p_value": 0.541614494027616,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.481524384545208,
+          "f_p_value": 0.695272181132924,
+          "lm": 1.46080393240231,
+          "lm_p_value": 0.691345851561466,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 0.481524384545226,
+          "native_p_value": 0.695272181132911,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "high_condition_number": {
+      "n_obs": 500,
+      "white": {
+        "lm": 12.7382596916506,
+        "lm_p_value": 0.17481176658475,
+        "df": 9,
+        "f": 1.42331608400466,
+        "f_p_value": 0.174957467419017,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 6.80521175953916,
+        "lm_p_value": 0.0783724153425609,
+        "lm_original": 7.1491219598597,
+        "lm_original_p_value": 0.0672936150759481,
+        "df": 3,
+        "f": 2.2813062324885,
+        "f_p_value": 0.0784154430939727,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 3.02314975861427,
+            "lm_p_value": 0.0820838987723768,
+            "df": 1,
+            "f": 3.01112442116216,
+            "f_p_value": 0.0833172809295405,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 5.59062964662155,
+            "lm_p_value": 0.231877176646492,
+            "df": 4,
+            "f": 1.3908463062562,
+            "f_p_value": 0.235941872393018,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.282656715347988,
+        "p_value": 0.868204183381987,
+        "p_value_tseries": 0.868204183381987,
+        "skewness": -0.0290222925294439,
+        "kurtosis": 3.10098687282041
+      },
+      "reset": {
+        "f": 0.408705970367661,
+        "f_p_value": 0.664734075939661,
+        "lm": 0.825973299453358,
+        "lm_p_value": 0.661671116259135,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 0.408705970367671,
+        "native_p_value": 0.664734075939654,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 2.15477571517772,
+        "p_values": {
+          "exact": {
+            "greater": 0.958473666614209,
+            "less": 0.0415263333857911,
+            "two.sided": 0.0830526667715821
+          },
+          "normal": {
+            "greater": 0.958473666614209,
+            "less": 0.0415263333857911,
+            "two.sided": 0.0830526667715821
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746734,
+          "lm_p_value": 0.97594290460219,
+          "lm_original": 0.000955320189064162,
+          "lm_original_p_value": 0.975342707023121,
+          "df": 1,
+          "f": 0.000905728475878014,
+          "f_p_value": 0.976003087557579,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 2.27018618956235,
+          "lm_p_value": 0.321392200005122,
+          "lm_original": 2.38491299231362,
+          "lm_original_p_value": 0.303474862841912,
+          "df": 2,
+          "f": 1.13342872468777,
+          "f_p_value": 0.322758237310863,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.012666951170989,
+          "lm_p_value": 0.993686538595601,
+          "lm_original": 0.0133070919731557,
+          "lm_original_p_value": 0.993368539840351,
+          "df": 2,
+          "f": 0.0062956342249641,
+          "f_p_value": 0.993724221004321,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 6.80521175953918,
+          "lm_p_value": 0.07837241534256,
+          "lm_original": 7.14912195985972,
+          "lm_original_p_value": 0.0672936150759474,
+          "df": 3,
+          "f": 2.28130623248851,
+          "f_p_value": 0.0784154430939718,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 0.743093451159163,
+          "f_p_value": 0.38908914140961,
+          "lm": 0.749474335573747,
+          "lm_p_value": 0.386642710280349,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 0.743093451159219,
+          "native_p_value": 0.389089141409592,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.507834780231067,
+          "f_p_value": 0.602111016618743,
+          "lm": 1.0258963735067,
+          "lm_p_value": 0.59872781283391,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 0.507834780231111,
+          "native_p_value": 0.602111016618717,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.371004255203097,
+          "f_p_value": 0.773964624523556,
+          "lm": 1.1262734808173,
+          "lm_p_value": 0.770735643992805,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 0.371004255203111,
+          "native_p_value": 0.773964624523545,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "scale_variance_mild": {
+      "n_obs": 500,
+      "white": {
+        "lm": 12.7382596916469,
+        "lm_p_value": 0.17481176658493,
+        "df": 9,
+        "f": 1.42331608400423,
+        "f_p_value": 0.174957467419199,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 6.80521175953918,
+        "lm_p_value": 0.07837241534256,
+        "lm_original": 7.14912195985974,
+        "lm_original_p_value": 0.0672936150759468,
+        "df": 3,
+        "f": 2.2813062324885,
+        "f_p_value": 0.078415443093972,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 3.02314975861417,
+            "lm_p_value": 0.0820838987723814,
+            "df": 1,
+            "f": 3.01112442116204,
+            "f_p_value": 0.0833172809295463,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 5.59062964662163,
+            "lm_p_value": 0.231877176646486,
+            "df": 4,
+            "f": 1.39084630625624,
+            "f_p_value": 0.235941872393007,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.282656715348,
+        "p_value": 0.868204183381982,
+        "p_value_tseries": 0.868204183381982,
+        "skewness": -0.0290222925294421,
+        "kurtosis": 3.10098687282041
+      },
+      "reset": {
+        "f": 0.313557099411533,
+        "f_p_value": 0.730987994115924,
+        "lm": 0.633926225252371,
+        "lm_p_value": 0.728357621830045,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 0.313557099411477,
+        "native_p_value": 0.730987994115965,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 2.15477571517772,
+        "p_values": {
+          "exact": {
+            "greater": 0.958473666614207,
+            "less": 0.0415263333857926,
+            "two.sided": 0.0830526667715853
+          },
+          "normal": {
+            "greater": 0.958473666614207,
+            "less": 0.0415263333857926,
+            "two.sided": 0.0830526667715853
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.000909364285746578,
+          "lm_p_value": 0.975942904602192,
+          "lm_original": 0.000955320189063955,
+          "lm_original_p_value": 0.975342707023124,
+          "df": 1,
+          "f": 0.000905728475877864,
+          "f_p_value": 0.976003087557581,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 2.4179242362065,
+          "lm_p_value": 0.298506933652326,
+          "lm_original": 2.54011717271111,
+          "lm_original_p_value": 0.280815169359084,
+          "df": 2,
+          "f": 1.20754786388758,
+          "f_p_value": 0.29980488875556,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.0126669511709859,
+          "lm_p_value": 0.993686538595603,
+          "lm_original": 0.0133070919731525,
+          "lm_original_p_value": 0.993368539840353,
+          "df": 2,
+          "f": 0.00629563422496263,
+          "f_p_value": 0.993724221004323,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 6.80521175953918,
+          "lm_p_value": 0.0783724153425601,
+          "lm_original": 7.14912195985974,
+          "lm_original_p_value": 0.0672936150759469,
+          "df": 3,
+          "f": 2.2813062324885,
+          "f_p_value": 0.0784154430939721,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 0.146017032401759,
+          "f_p_value": 0.702535056380011,
+          "lm": 0.147448456999507,
+          "lm_p_value": 0.700985727134763,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 0.146017032401719,
+          "native_p_value": 0.702535056380049,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.119949523409285,
+          "f_p_value": 0.886991031692183,
+          "lm": 0.242694941546843,
+          "lm_p_value": 0.885726142169534,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 0.119949523409256,
+          "native_p_value": 0.886991031692208,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.208836667648805,
+          "f_p_value": 0.890282960206166,
+          "lm": 0.63459922659206,
+          "lm_p_value": 0.888467970758012,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 0.208836667648778,
+          "native_p_value": 0.890282960206185,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "many_regressors": {
+      "n_obs": 500,
+      "white": {
+        "lm": 226.247323623239,
+        "lm_p_value": 0.557564735198251,
+        "df": 230,
+        "f": 0.9666060757464,
+        "f_p_value": 0.604001349583041,
+        "f_df_num": 230,
+        "f_df_denom": 269
+      },
+      "breusch_pagan": {
+        "lm": 18.5028744961636,
+        "lm_p_value": 0.554318181373377,
+        "lm_original": 19.2708239906456,
+        "lm_original_p_value": 0.504289998461189,
+        "df": 20,
+        "f": 0.920345773029102,
+        "f_p_value": 0.561136685505896,
+        "f_df_num": 20,
+        "f_df_denom": 479
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 1.65691262428341,
+            "lm_p_value": 0.198020691199081,
+            "df": 1,
+            "f": 1.58927504859792,
+            "f_p_value": 0.208044747482084,
+            "f_df_num": 1,
+            "f_df_denom": 478
+          },
+          "4": {
+            "lm": 6.61541380315029,
+            "lm_p_value": 0.157662094197304,
+            "df": 4,
+            "f": 1.59222726267066,
+            "f_p_value": 0.175163033412054,
+            "f_df_num": 4,
+            "f_df_denom": 475
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 3.17055425293965,
+        "p_value": 0.204891004527567,
+        "p_value_tseries": 0.204891004527567,
+        "skewness": 0.190280030148975,
+        "kurtosis": 3.08579419937924
+      },
+      "reset": {
+        "f": 1.45788489068919,
+        "f_p_value": 0.233763083226234,
+        "lm": 3.03779325974915,
+        "lm_p_value": 0.218953340296061,
+        "df": 2,
+        "f_df_denom": 477,
+        "native_f": 1.4578848906857,
+        "native_p_value": 0.233763083227045,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 1.88447774619416,
+        "p_values": {
+          "exact": {
+            "greater": 0.096548990551243,
+            "less": 0.903451009448757,
+            "two.sided": 0.193097981102486
+          },
+          "normal": {
+            "greater": 0.096548990551243,
+            "less": 0.903451009448757,
+            "two.sided": 0.193097981102486
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0443241572146912,
+          "lm_p_value": 0.833251674166849,
+          "lm_original": 0.0461638018673866,
+          "lm_original_p_value": 0.829878318463912,
+          "df": 1,
+          "f": 0.0441507744775709,
+          "f_p_value": 0.833659285003074,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 1.49609267879263,
+          "lm_p_value": 0.47329029871485,
+          "lm_original": 1.55818700995264,
+          "lm_original_p_value": 0.458821742473946,
+          "df": 2,
+          "f": 0.745789602087139,
+          "f_p_value": 0.474889697742931,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 1.29702344462084,
+          "lm_p_value": 0.522823304288427,
+          "lm_original": 1.35085553967366,
+          "lm_original_p_value": 0.508938665426454,
+          "df": 2,
+          "f": 0.646297177158494,
+          "f_p_value": 0.524422202673205,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 18.5028744961636,
+          "lm_p_value": 0.554318181373378,
+          "lm_original": 19.2708239906456,
+          "lm_original_p_value": 0.50428999846119,
+          "df": 20,
+          "f": 0.920345773029102,
+          "f_p_value": 0.561136685505897,
+          "f_df_num": 20,
+          "f_df_denom": 479,
+          "columns": [
+            "x20",
+            "x19",
+            "x18",
+            "x17",
+            "x16",
+            "x15",
+            "x14",
+            "x13",
+            "x12",
+            "x11",
+            "x10",
+            "x9",
+            "x8",
+            "x7",
+            "x6",
+            "x5",
+            "x4",
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 2.72807024558644,
+          "f_p_value": 0.0992550916364629,
+          "lm": 2.83743597933938,
+          "lm_p_value": 0.0920910560362373,
+          "df": 1,
+          "f_df_denom": 478,
+          "native_f": 2.72807024557931,
+          "native_p_value": 0.0992550916369028,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 1.37160179886793,
+          "f_p_value": 0.254698993728728,
+          "lm": 2.85903330903259,
+          "lm_p_value": 0.239424619089052,
+          "df": 2,
+          "f_df_denom": 477,
+          "native_f": 1.37160179886417,
+          "native_p_value": 0.25469899372968,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.97290599354327,
+          "f_p_value": 0.405256777465847,
+          "lm": 3.04719555850379,
+          "lm_p_value": 0.384405635091007,
+          "df": 3,
+          "f_df_denom": 476,
+          "native_f": 0.972905993540836,
+          "native_p_value": 0.405256777466999,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "outlier_regressor": {
+      "n_obs": 500,
+      "white": {
+        "lm": 4.63255176750433,
+        "lm_p_value": 0.865092092352253,
+        "df": 9,
+        "f": 0.509150749089042,
+        "f_p_value": 0.8682036819676,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 0.555093986203387,
+        "lm_p_value": 0.9066310932654,
+        "lm_original": 0.514828054852261,
+        "lm_original_p_value": 0.915621883069297,
+        "df": 3,
+        "f": 0.183755080785142,
+        "f_p_value": 0.907436700483213,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 0.0933357072750194,
+            "lm_p_value": 0.759978568521103,
+            "df": 1,
+            "f": 0.0924196023002042,
+            "f_p_value": 0.761251126982367,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 2.32985503268831,
+            "lm_p_value": 0.675338903264406,
+            "df": 4,
+            "f": 0.575827527366519,
+            "f_p_value": 0.680295827707168,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 0.541964568044492,
+        "p_value": 0.762630007021627,
+        "p_value_tseries": 0.762630007021627,
+        "skewness": -0.0359040380112451,
+        "kurtosis": 2.85557735813217
+      },
+      "reset": {
+        "f": 0.560268844622143,
+        "f_p_value": 0.571417949550185,
+        "lm": 1.13158069999873,
+        "lm_p_value": 0.567911120783124,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 0.560268844622144,
+        "native_p_value": 0.571417949550185,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 2.02490709781412,
+        "p_values": {
+          "exact": {
+            "greater": 0.610529665255271,
+            "less": 0.389470334744729,
+            "two.sided": 0.778940669489458
+          },
+          "normal": {
+            "greater": 0.610529665255271,
+            "less": 0.389470334744729,
+            "two.sided": 0.778940669489458
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0452340268863492,
+          "lm_p_value": 0.831574285395776,
+          "lm_original": 0.0419527983617919,
+          "lm_original_p_value": 0.837709773733483,
+          "df": 1,
+          "f": 0.0450571670130114,
+          "f_p_value": 0.831985796483637,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 0.0591621783256693,
+          "lm_p_value": 0.970852148861225,
+          "lm_original": 0.0548706164095731,
+          "lm_original_p_value": 0.972937621598984,
+          "df": 2,
+          "f": 0.02940708220194,
+          "f_p_value": 0.971022788029943,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.273546560660324,
+          "lm_p_value": 0.872167941346004,
+          "lm_original": 0.253703782127953,
+          "lm_original_p_value": 0.880864126784802,
+          "df": 2,
+          "f": 0.136027060117085,
+          "f_p_value": 0.872851497476974,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 0.555093986203383,
+          "lm_p_value": 0.906631093265401,
+          "lm_original": 0.51482805485226,
+          "lm_original_p_value": 0.915621883069298,
+          "df": 3,
+          "f": 0.183755080785142,
+          "f_p_value": 0.907436700483213,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 0.0833690713405708,
+          "f_p_value": 0.772903498795562,
+          "lm": 0.0841970025138912,
+          "lm_p_value": 0.771688329732246,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 0.0833690713405811,
+          "native_p_value": 0.772903498795549,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 0.605930638874764,
+          "f_p_value": 0.545971430558823,
+          "lm": 1.22357860595531,
+          "lm_p_value": 0.542379519025477,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 0.605930638874729,
+          "native_p_value": 0.545971430558842,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 0.415619194283234,
+          "f_p_value": 0.741863854872795,
+          "lm": 1.26137128008011,
+          "lm_p_value": 0.73832563453975,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 0.415619194283246,
+          "native_p_value": 0.741863854872786,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_wide_regressor_weight": {
+      "n_obs": 100,
+      "white": {
+        "lm": 54.4278556466193,
+        "lm_p_value": 0.134779434426329,
+        "df": 44,
+        "f": 1.49290362618688,
+        "f_p_value": 0.0792407538845387,
+        "f_df_num": 44,
+        "f_df_denom": 55
+      },
+      "breusch_pagan": {
+        "lm": 29.1069778728569,
+        "lm_p_value": 0.000303677715226285,
+        "lm_original": 52.1841694191637,
+        "lm_original_p_value": 1.55075284822897e-08,
+        "df": 8,
+        "f": 4.67030270919965,
+        "f_p_value": 8.23905278203258e-05,
+        "f_df_num": 8,
+        "f_df_denom": 91
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 0.614619743621148,
+            "lm_p_value": 0.433053678371897,
+            "df": 1,
+            "f": 0.556578611292804,
+            "f_p_value": 0.457586289904695,
+            "f_df_num": 1,
+            "f_df_denom": 90
+          },
+          "4": {
+            "lm": 2.51420157918684,
+            "lm_p_value": 0.642094598594521,
+            "df": 4,
+            "f": 0.560942057542185,
+            "f_p_value": 0.691605882500912,
+            "f_df_num": 4,
+            "f_df_denom": 87
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 15.7890555068218,
+        "p_value": 0.000372777901720371,
+        "p_value_tseries": 0.000372777901720411,
+        "skewness": -0.557390385894154,
+        "kurtosis": 4.59581864649098
+      },
+      "reset": {
+        "f": 3.25923015343191,
+        "f_p_value": 0.0430496726582292,
+        "lm": 6.82429373957928,
+        "lm_p_value": 0.0329703413107957,
+        "df": 2,
+        "f_df_denom": 89,
+        "native_f": 3.25923015343192,
+        "native_p_value": 0.043049672658229,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 1.84093309343391,
+        "p_values": {
+          "exact": {
+            "greater": 0.216387302092814,
+            "less": 0.783612697907186,
+            "two.sided": 0.432774604185628
+          },
+          "normal": {
+            "greater": 0.212357767194767,
+            "less": 0.787642232805233,
+            "two.sided": 0.424715534389534
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.00145900383910737,
+          "lm_p_value": 0.96953068554822,
+          "lm_original": 0.00261576120529465,
+          "lm_original_p_value": 0.959210366175955,
+          "df": 1,
+          "f": 0.00142984462381317,
+          "f_p_value": 0.969913472276042,
+          "f_df_num": 1,
+          "f_df_denom": 98,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 7.98802956991609,
+          "lm_p_value": 0.0184255906403214,
+          "lm_original": 14.3212631082018,
+          "lm_original_p_value": 0.000776563956163484,
+          "df": 2,
+          "f": 4.21053295924484,
+          "f_p_value": 0.0176380294190765,
+          "f_df_num": 2,
+          "f_df_denom": 97,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.711046851383054,
+          "lm_p_value": 0.70080652704923,
+          "lm_original": 1.27479360858477,
+          "lm_original_p_value": 0.528666857601577,
+          "df": 2,
+          "f": 0.34732738334404,
+          "f_p_value": 0.70744908554935,
+          "f_df_num": 2,
+          "f_df_denom": 97,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 29.1069778728569,
+          "lm_p_value": 0.000303677715226285,
+          "lm_original": 52.1841694191637,
+          "lm_original_p_value": 1.55075284822896e-08,
+          "df": 8,
+          "f": 4.67030270919965,
+          "f_p_value": 8.2390527820325e-05,
+          "f_df_num": 8,
+          "f_df_denom": 91,
+          "columns": [
+            "x8",
+            "x7",
+            "x6",
+            "x5",
+            "x4",
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 4.84397215718135,
+          "f_p_value": 0.0303017949911251,
+          "lm": 5.10730629159396,
+          "lm_p_value": 0.0238252840847332,
+          "df": 1,
+          "f_df_denom": 90,
+          "native_f": 4.84397215718132,
+          "native_p_value": 0.0303017949911255,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 3.26381879675924,
+          "f_p_value": 0.0428660154627636,
+          "lm": 6.83324507750768,
+          "lm_p_value": 0.0328231067098974,
+          "df": 2,
+          "f_df_denom": 89,
+          "native_f": 3.26381879675924,
+          "native_p_value": 0.0428660154627637,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 2.15447176570568,
+          "f_p_value": 0.0990954584783576,
+          "lm": 6.84224181053329,
+          "lm_p_value": 0.0770997154766353,
+          "df": 3,
+          "f_df_denom": 88,
+          "native_f": 2.15447176570568,
+          "native_p_value": 0.099095458478358,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_wide_regressor_weight_no_intercept": {
+      "n_obs": 100,
+      "white": {
+        "lm": 55.4320358987613,
+        "lm_p_value": 0.115766903854543,
+        "df": 44,
+        "f": 1.55470518500812,
+        "f_p_value": 0.0603386907551457,
+        "f_df_num": 44,
+        "f_df_denom": 55
+      },
+      "breusch_pagan": {
+        "lm": 24.8719391132599,
+        "lm_p_value": 0.00163415332356955,
+        "lm_original": 20.0368760468955,
+        "lm_original_p_value": 0.0101974332159451,
+        "df": 8,
+        "f": 3.76581405235318,
+        "f_p_value": 0.000749297023232269,
+        "f_df_num": 8,
+        "f_df_denom": 91
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 27.3871659859405,
+            "lm_p_value": 1.66532797214945e-07,
+            "df": 1,
+            "f": 34.3221985281284,
+            "f_p_value": 7.3611059100109e-08,
+            "f_df_num": 1,
+            "f_df_denom": 91
+          },
+          "4": {
+            "lm": 39.9695908324776,
+            "lm_p_value": 4.39155542559891e-08,
+            "df": 4,
+            "f": 14.6480927001618,
+            "f_p_value": 3.29259090340986e-09,
+            "f_df_num": 4,
+            "f_df_denom": 88
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 9.34235089126452,
+        "p_value": 0.00936125940589325,
+        "p_value_tseries": 0.00936125940589327,
+        "skewness": -0.379388743846488,
+        "kurtosis": 4.29089927495286
+      },
+      "reset": {
+        "f": 13.6749322020504,
+        "f_p_value": 6.51922964410256e-06,
+        "lm": 23.3062599117456,
+        "lm_p_value": 8.69180477724125e-06,
+        "df": 2,
+        "f_df_denom": 90,
+        "native_f": 13.6749322020503,
+        "native_p_value": 6.51922964410271e-06,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 1.0352884143951,
+        "p_values": {
+          "exact": {
+            "greater": 2.08888811945458e-07,
+            "less": 0.999999791111188,
+            "two.sided": 4.17777623890915e-07
+          },
+          "normal": {
+            "greater": 9.57344999494518e-07,
+            "less": 0.999999042655001,
+            "two.sided": 1.91468999898904e-06
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0272376117664511,
+          "lm_p_value": 0.86891390477665,
+          "lm_original": 0.0219426659213269,
+          "lm_original_p_value": 0.882239723795809,
+          "df": 1,
+          "f": 0.02670013200942,
+          "f_p_value": 0.870538624595528,
+          "f_df_num": 1,
+          "f_df_denom": 98,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 2.28027020238733,
+          "lm_p_value": 0.319775816803289,
+          "lm_original": 1.83698951620166,
+          "lm_original_p_value": 0.399119360342274,
+          "df": 2,
+          "f": 1.13173772629985,
+          "f_p_value": 0.326692742077665,
+          "f_df_num": 2,
+          "f_df_denom": 97,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 0.0302155294745247,
+          "lm_p_value": 0.985005784993682,
+          "lm_original": 0.0243416814433098,
+          "lm_original_p_value": 0.987902924395841,
+          "df": 2,
+          "f": 0.0146589610778496,
+          "f_p_value": 0.985450141047691,
+          "f_df_num": 2,
+          "f_df_denom": 97,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 24.8719391132599,
+          "lm_p_value": 0.00163415332356955,
+          "lm_original": 20.0368760468955,
+          "lm_original_p_value": 0.0101974332159452,
+          "df": 8,
+          "f": 3.76581405235318,
+          "f_p_value": 0.000749297023232266,
+          "f_df_num": 8,
+          "f_df_denom": 91,
+          "columns": [
+            "x8",
+            "x7",
+            "x6",
+            "x5",
+            "x4",
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 15.865953510144,
+          "f_p_value": 0.000136773273645427,
+          "lm": 14.8465933152769,
+          "lm_p_value": 0.000116618514178828,
+          "df": 1,
+          "f_df_denom": 91,
+          "native_f": 15.8659535101439,
+          "native_p_value": 0.00013677327364543,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 12.720995232476,
+          "f_p_value": 1.36314370043109e-05,
+          "lm": 22.0387662777489,
+          "lm_p_value": 1.63810866961367e-05,
+          "df": 2,
+          "f_df_denom": 90,
+          "native_f": 12.7209952324759,
+          "native_p_value": 1.36314370043113e-05,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 9.81179597788662,
+          "f_p_value": 1.17400453916335e-05,
+          "lm": 24.85354119847,
+          "lm_p_value": 1.65683920187163e-05,
+          "df": 3,
+          "f_df_denom": 89,
+          "native_f": 9.81179597788662,
+          "native_p_value": 1.17400453916335e-05,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "baseline_extreme_weight": {
+      "n_obs": 500,
+      "white": {
+        "lm": 11.3984984162166,
+        "lm_p_value": 0.249379398005095,
+        "df": 9,
+        "f": 1.27012485995272,
+        "f_p_value": 0.250543365681938,
+        "f_df_num": 9,
+        "f_df_denom": 490
+      },
+      "breusch_pagan": {
+        "lm": 2.52712756581008,
+        "lm_p_value": 0.47040846746092,
+        "lm_original": 12.6035396292285,
+        "lm_original_p_value": 0.00557734914126168,
+        "df": 3,
+        "f": 0.839881825454123,
+        "f_p_value": 0.472442868098306,
+        "f_df_num": 3,
+        "f_df_denom": 496
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 4.92396702571801,
+            "lm_p_value": 0.0264866321627029,
+            "df": 1,
+            "f": 4.92321081084745,
+            "f_p_value": 0.0269509994159431,
+            "f_df_num": 1,
+            "f_df_denom": 495
+          },
+          "4": {
+            "lm": 5.0128073870992,
+            "lm_p_value": 0.285985900006557,
+            "df": 4,
+            "f": 1.24563891311708,
+            "f_p_value": 0.290643023911032,
+            "f_df_num": 4,
+            "f_df_denom": 492
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 1344.95244007942,
+        "p_value": 8.85703632012696e-293,
+        "p_value_tseries": 0,
+        "skewness": -0.366290448775039,
+        "kurtosis": 11.0013150389393
+      },
+      "reset": {
+        "f": 3.4820723589153,
+        "f_p_value": 0.0315003558975716,
+        "lm": 6.9507416760866,
+        "lm_p_value": 0.0309503541259908,
+        "df": 2,
+        "f_df_denom": 494,
+        "native_f": 3.48207235891523,
+        "native_p_value": 0.0315003558975736,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 2.19793498938387,
+        "p_values": {
+          "exact": {
+            "greater": 0.986996131230433,
+            "less": 0.0130038687695668,
+            "two.sided": 0.0260077375391336
+          },
+          "normal": {
+            "greater": 0.986996131230433,
+            "less": 0.0130038687695668,
+            "two.sided": 0.0260077375391336
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.329604510332522,
+          "lm_p_value": 0.565892059561056,
+          "lm_original": 1.64383609444613,
+          "lm_original_p_value": 0.199799952223531,
+          "df": 1,
+          "f": 0.32850264419756,
+          "f_p_value": 0.56680082307752,
+          "f_df_num": 1,
+          "f_df_denom": 498,
+          "columns": [
+            "z_extra"
+          ]
+        },
+        "mixed": {
+          "lm": 2.46923541415116,
+          "lm_p_value": 0.290945967694831,
+          "lm_original": 12.3148141855564,
+          "lm_original_p_value": 0.00211773725515291,
+          "df": 2,
+          "f": 1.23330061996736,
+          "f_p_value": 0.292219430408446,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "x1",
+            "z_extra"
+          ]
+        },
+        "two_outside": {
+          "lm": 1.00588769047267,
+          "lm_p_value": 0.604747752907788,
+          "lm_original": 5.01666221402699,
+          "lm_original_p_value": 0.0814039804726758,
+          "df": 2,
+          "f": 0.500933948750493,
+          "f_p_value": 0.606270072974582,
+          "f_df_num": 2,
+          "f_df_denom": 497,
+          "columns": [
+            "z_extra",
+            "z_extra2"
+          ]
+        },
+        "reordered_all": {
+          "lm": 2.52712756581008,
+          "lm_p_value": 0.470408467460921,
+          "lm_original": 12.6035396292285,
+          "lm_original_p_value": 0.00557734914126169,
+          "df": 3,
+          "f": 0.839881825454122,
+          "f_p_value": 0.472442868098306,
+          "f_df_num": 3,
+          "f_df_denom": 496,
+          "columns": [
+            "x3",
+            "x2",
+            "x1"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2": {
+          "powers": [
+            2
+          ],
+          "f": 6.95606150584355,
+          "f_p_value": 0.0086163293547273,
+          "lm": 6.92895458317179,
+          "lm_p_value": 0.00848112489465668,
+          "df": 1,
+          "f_df_denom": 495,
+          "native_f": 6.95606150584338,
+          "native_p_value": 0.00861632935472809,
+          "native_df": 1
+        },
+        "2,4": {
+          "powers": [
+            2,
+            4
+          ],
+          "f": 3.48973741489702,
+          "f_p_value": 0.0312631616219575,
+          "lm": 6.9658291212083,
+          "lm_p_value": 0.0307177516885042,
+          "df": 2,
+          "f_df_denom": 494,
+          "native_f": 3.48973741489698,
+          "native_p_value": 0.0312631616219589,
+          "native_df": 2
+        },
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 2.37504395459408,
+          "f_p_value": 0.0693512949743045,
+          "lm": 7.12334914787174,
+          "lm_p_value": 0.0680684241572613,
+          "df": 3,
+          "f_df_denom": 493,
+          "native_f": 2.37504395459405,
+          "native_p_value": 0.0693512949743068,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    }
+  },
+  "wooldridge": {
+    "401ksubs": {
+      "n_obs": 2017,
+      "white": {
+        "lm": 17.4102382882526,
+        "lm_p_value": 0.13480618214654,
+        "df": 12,
+        "f": 1.45405315120698,
+        "f_p_value": 0.134593489541696,
+        "f_df_num": 12,
+        "f_df_denom": 2004
+      },
+      "breusch_pagan": {
+        "lm": 9.31883231277875,
+        "lm_p_value": 0.0536059386102006,
+        "lm_original": 1278.44449652403,
+        "lm_original_p_value": 1.56904584147855e-275,
+        "df": 4,
+        "f": 2.33471964013459,
+        "f_p_value": 0.0535382917018743,
+        "f_df_num": 4,
+        "f_df_denom": 2012
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 0.0778687126419688,
+            "lm_p_value": 0.780206714744526,
+            "df": 1,
+            "f": 0.0776400728087491,
+            "f_p_value": 0.780550004013713,
+            "f_df_num": 1,
+            "f_df_denom": 2011
+          },
+          "4": {
+            "lm": 1.0693887689913,
+            "lm_p_value": 0.899098107094247,
+            "df": 4,
+            "f": 0.26629545632313,
+            "f_p_value": 0.899717680194395,
+            "f_df_num": 4,
+            "f_df_denom": 2008
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 6293557.24578506,
+        "p_value": 0,
+        "p_value_tseries": 0,
+        "skewness": 12.8100804160805,
+        "kurtosis": 275.451393819076
+      },
+      "reset": {
+        "f": 23.7863568996067,
+        "f_p_value": 6.16694107158312e-11,
+        "lm": 46.6346404622749,
+        "lm_p_value": 7.47164950320534e-11,
+        "df": 2,
+        "f_df_denom": 2010,
+        "native_f": 23.7863568996065,
+        "native_p_value": 6.16694107158422e-11,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 1.98748762827224,
+        "p_values": {
+          "normal": {
+            "greater": 0.389041278721796,
+            "less": 0.610958721278204,
+            "two.sided": 0.778082557443592
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0946007422977128,
+          "lm_p_value": 0.758407772530409,
+          "lm_original": 12.978213825326,
+          "lm_original_p_value": 0.000315136460704059,
+          "df": 1,
+          "f": 0.0945113716290545,
+          "f_p_value": 0.75855013544769,
+          "f_df_num": 1,
+          "f_df_denom": 2015,
+          "columns": [
+            "marr"
+          ]
+        },
+        "mixed": {
+          "lm": 2.98268700538573,
+          "lm_p_value": 0.225070070077528,
+          "lm_original": 409.192875126658,
+          "lm_original_p_value": 1.39603449391246e-89,
+          "df": 2,
+          "f": 1.49133068273255,
+          "f_p_value": 0.225321396227161,
+          "f_df_num": 2,
+          "f_df_denom": 2014,
+          "columns": [
+            "inc",
+            "marr"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 16.1814762774828,
+          "f_p_value": 2.15138001738802e-10,
+          "lm": 47.5878486913694,
+          "lm_p_value": 2.60598875276982e-10,
+          "df": 3,
+          "f_df_denom": 2009,
+          "native_f": 16.1814762774826,
+          "native_p_value": 2.15138001738861e-10,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    },
+    "401ksubs_polynomial": {
+      "n_obs": 2017,
+      "white": {
+        "lm": 30.870543813257,
+        "lm_p_value": 0.12600687862373,
+        "df": 23,
+        "f": 1.34684057122461,
+        "f_p_value": 0.125254072611983,
+        "f_df_num": 23,
+        "f_df_denom": 1993
+      },
+      "breusch_pagan": {
+        "lm": 12.0872085337489,
+        "lm_p_value": 0.0600513282828134,
+        "lm_original": 1672.62345452866,
+        "lm_original_p_value": 0,
+        "df": 6,
+        "f": 2.01964637865599,
+        "f_p_value": 0.0599149786275905,
+        "f_df_num": 6,
+        "f_df_denom": 2010
+      },
+      "breusch_godfrey": {
+        "nlags": {
+          "1": {
+            "lm": 0.152398792484318,
+            "lm_p_value": 0.696253445886479,
+            "df": 1,
+            "f": 0.151805805216853,
+            "f_p_value": 0.696856902878802,
+            "f_df_num": 1,
+            "f_df_denom": 2009
+          },
+          "4": {
+            "lm": 1.31017722485768,
+            "lm_p_value": 0.859646463868124,
+            "df": 4,
+            "f": 0.325969735443553,
+            "f_p_value": 0.860678681499086,
+            "f_df_num": 4,
+            "f_df_denom": 2006
+          }
+        }
+      },
+      "jarque_bera": {
+        "jb": 6401120.68912076,
+        "p_value": 0,
+        "p_value_tseries": 0,
+        "skewness": 12.8372424182597,
+        "kurtosis": 277.785112012474
+      },
+      "reset": {
+        "f": 27.5548269124333,
+        "f_p_value": 1.56445407562975e-12,
+        "lm": 53.8779756852379,
+        "lm_p_value": 1.99777342582808e-12,
+        "df": 2,
+        "f_df_denom": 2008,
+        "native_f": 27.5548269124335,
+        "native_p_value": 1.56445407562945e-12,
+        "native_df": 2
+      },
+      "durbin_watson": {
+        "statistic": 1.9825351421178,
+        "p_values": {
+          "normal": {
+            "greater": 0.346956241572043,
+            "less": 0.653043758427957,
+            "two.sided": 0.693912483144085
+          }
+        }
+      },
+      "breusch_pagan_variables": {
+        "outside": {
+          "lm": 0.0933760499809146,
+          "lm_p_value": 0.759928295812384,
+          "lm_original": 12.9213433236663,
+          "lm_original_p_value": 0.000324856643184247,
+          "df": 1,
+          "f": 0.0932877796509263,
+          "f_p_value": 0.760069856107511,
+          "f_df_num": 1,
+          "f_df_denom": 2015,
+          "columns": [
+            "marr"
+          ]
+        },
+        "mixed": {
+          "lm": 2.97306762272566,
+          "lm_p_value": 0.226155195108597,
+          "lm_original": 411.412000031771,
+          "lm_original_p_value": 4.60277026422023e-90,
+          "df": 2,
+          "f": 1.48651393283549,
+          "f_p_value": 0.226407721009679,
+          "f_df_num": 2,
+          "f_df_denom": 2014,
+          "columns": [
+            "inc",
+            "marr"
+          ]
+        }
+      },
+      "reset_extra_powers": {
+        "2,3,4": {
+          "powers": [
+            2,
+            3,
+            4
+          ],
+          "f": 18.7721033536207,
+          "f_p_value": 5.22896602017398e-12,
+          "lm": 55.0521492215646,
+          "lm_p_value": 6.69251215414084e-12,
+          "df": 3,
+          "f_df_denom": 2007,
+          "native_f": 18.7721033536209,
+          "native_p_value": 5.22896602017246e-12,
+          "native_df": 3
+        }
+      },
+      "_meta": {
+        "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+        "r_version": "R version 4.5.3 (2026-03-11)",
+        "lmtest_version": "0.9.40",
+        "tseries_version": "0.10.63",
+        "jsonlite_version": "2.0.0"
+      }
+    }
+  },
+  "_meta": {
+    "method": "wls_diagnostics_crosscheck",
+    "generated_at": "2026-12-13T02:26:20.796767+00:00",
+    "reference": "R lmtest (bptest, bgtest, resettest, dwtest) and tseries::jarque.bera.test on lm(sqrt(w) * y ~ 0 + sqrt(w) * X)",
+    "r_version": "R version 4.5.3 (2026-03-11)",
+    "lmtest_version": "0.9.40",
+    "tseries_version": "0.10.63",
+    "jsonlite_version": "2.0.0",
+    "dw_exact_max_n": 1000,
+    "note": "重みつきlmに検定を直接当てた値は使わない（bptestは重みを独自に扱い、bgtestは重みを無視し、dwtestは拒否し、resettestは変換後のモデルと値が異なる）。weighted.residuals()とmodel.matrix()から作ったsqrt(w)倍の変換後データ（切片はsqrt(w)の列）の重みなしlmに、各検定を当てる。White・Breusch-Paganの補助回帰の説明変数は元の列と定数。Durbin-Watsonの厳密なp値はnがdw_exact_max_nを超えるケースでは計算しない。401ksubs_polynomialは補助回帰のinc^2がincsqとほぼ従属になり、Rのlmが許容誤差1e-7でエイリアスにする。"
+  }
+}

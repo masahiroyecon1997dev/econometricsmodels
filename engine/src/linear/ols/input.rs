@@ -3,7 +3,7 @@ use faer::Mat;
 use crate::linear::common::LeastSquaresError;
 use crate::shared::design_matrix::design_matrix_element;
 use crate::shared::error::CommonError;
-use crate::shared::goodness_of_fit::total_sum_of_squares;
+use crate::shared::goodness_of_fit::{scaled_total_sum_of_squares, total_sum_of_squares};
 use crate::shared::validation::has_no_variation;
 
 /// OLSの被説明変数・設計行列を保持する入力データ。
@@ -128,6 +128,81 @@ impl OlsInput {
         Self::from_columns_impl(y, x_columns, x_names, include_intercept, dep_var_name, None)
     }
 
+    /// すでに`sqrt(重み)`倍された列から重み付きの`OlsInput`を組み立てる（IVの第一段階・補助回帰用。
+    /// `IvInput`は`y`・`x`の列を`sqrt(w)`倍して保持するので、元の列に戻さず、その列を借用で受け取る）。
+    ///
+    /// `include_intercept=true`なら、切片列は全て1ではなく`sqrt_weights`（切片列も`sqrt(w)`倍する。
+    /// `docs/spec/wls-spec.md`3.1節）。`y_scaled`・`x_scaled_columns`は`sqrt(w)`倍済みで、
+    /// `outcome_sst`は元の`y`の重み付き平均で中心化した`Σw(y-ȳ_w)²`（切片なしは`Σwy²`）を、
+    /// スケール後の値から`Σ(ỹ - ȳ_w√w)²`・`Σỹ²`で求める。`outcome_constant`は元の`y = ỹ/√w`で判定する。
+    ///
+    /// # Errors
+    /// - `y_scaled`・`sqrt_weights`・いずれかの`x_scaled_columns`の長さが一致しない場合は
+    ///   `CommonError::DimensionMismatch`
+    ///
+    /// # パニックについて
+    /// `x_names.len() != x_scaled_columns.len()`の場合は`debug_assert!`でパニックする（`from_columns`と同じ）。
+    pub(crate) fn from_scaled_column_slices(
+        y_scaled: &[f64],
+        x_scaled_columns: &[&[f64]],
+        x_names: Vec<String>,
+        include_intercept: bool,
+        dep_var_name: String,
+        sqrt_weights: &[f64],
+    ) -> Result<Self, LeastSquaresError> {
+        debug_assert_eq!(
+            x_scaled_columns.len(),
+            x_names.len(),
+            "x_scaled_columns and x_names must have the same length"
+        );
+        let n = y_scaled.len();
+        for col in x_scaled_columns.iter().copied().chain([sqrt_weights]) {
+            if col.len() != n {
+                return Err(CommonError::DimensionMismatch {
+                    y_rows: n,
+                    x_rows: col.len(),
+                }
+                .into());
+            }
+        }
+        let k = x_scaled_columns.len() + usize::from(include_intercept);
+        let x = Mat::from_fn(n, k, |i, j| {
+            if include_intercept {
+                if j == 0 {
+                    sqrt_weights[i]
+                } else {
+                    x_scaled_columns[j - 1][i]
+                }
+            } else {
+                x_scaled_columns[j][i]
+            }
+        });
+        let y_mat = Mat::from_fn(n, 1, |i, _| y_scaled[i]);
+
+        let mut param_names = Vec::with_capacity(k);
+        if include_intercept {
+            param_names.push("const".to_string());
+        }
+        param_names.extend(x_names);
+
+        let outcome_sst = scaled_total_sum_of_squares(y_scaled, sqrt_weights, include_intercept);
+        let original_y: Vec<f64> = y_scaled
+            .iter()
+            .zip(sqrt_weights)
+            .map(|(yi, swi)| yi / swi)
+            .collect();
+        Ok(Self {
+            y: y_mat,
+            x,
+            param_names,
+            dep_var_name,
+            has_intercept: include_intercept,
+            outcome_sst,
+            outcome_constant: has_no_variation(&original_y),
+            design_released: false,
+        })
+    }
+
     /// `from_columns`/`from_columns_weighted`共通の組み立てロジック。`weights`が`Some`の場合、
     /// 設計行列（自動追加される切片列を含む）・yの各行を`sqrt(weights[i])`倍する。`None`の場合は
     /// 全行`1.0`倍（`sqrt(1.0) = 1.0`）と等価で、`from_columns`はこれまでと完全に同じ結果になる。
@@ -212,7 +287,8 @@ impl OlsInput {
 
     /// 設計行列 (n, k)。
     ///
-    /// クレート内専用。`OlsEstimator::fit_releasing_design`が設計行列を手放した推定量の入力は、
+    /// クレート内専用。`OlsEstimator::fit_releasing_design`・`FeEstimator::fit_releasing_design_with_absorption`が
+    /// 設計行列を手放した推定量の入力は、
     /// 公開の`OlsEstimator::input()`から取り出せるので、利用者から`x()`を呼べないようにしている。
     ///
     /// # Panics
@@ -221,14 +297,14 @@ impl OlsInput {
     pub(crate) fn x(&self) -> &Mat<f64> {
         assert!(
             !self.design_released,
-            "the design matrix was released by OlsEstimator::fit_releasing_design"
+            "the design matrix was released (OlsEstimator::fit_releasing_design or FeEstimator::fit_releasing_design_with_absorption)"
         );
         &self.x
     }
 
-    /// 設計行列を、複製せず所有権ごと取り出す（行が0の空の行列を残す）。`fit_releasing_design`が
-    /// その場でQR分解するために使う。以降`x()`は使えない。
-    pub(super) fn take_x(&mut self) -> Mat<f64> {
+    /// 設計行列を、複製せず所有権ごと取り出す（行が0の空の行列を残す）。`fit_releasing_design`と
+    /// FEの`fit_releasing_design_with_absorption`が、その場でQR分解するために使う。以降`x()`は使えない。
+    pub(crate) fn take_x(&mut self) -> Mat<f64> {
         let k = self.x.ncols();
         self.design_released = true;
         std::mem::replace(&mut self.x, Mat::zeros(0, k))
@@ -524,5 +600,88 @@ mod tests {
                 other => panic!("expected NonPositiveWeight, got {other:?}"),
             }
         }
+    }
+
+    #[test]
+    fn from_scaled_column_slices_matches_from_columns_weighted() {
+        let y = vec![1.0, 4.0, 2.5, 7.0, 3.0];
+        let x1 = vec![0.3, -1.0, 2.0, 0.5, 1.5];
+        let w = vec![0.5, 2.0, 1.5, 0.25, 3.0];
+        let sqrt_w: Vec<f64> = w.iter().map(|wi| f64::sqrt(*wi)).collect();
+        let scale = |v: &[f64]| -> Vec<f64> { v.iter().zip(&sqrt_w).map(|(a, s)| a * s).collect() };
+        let (y_s, x1_s) = (scale(&y), scale(&x1));
+
+        for include_intercept in [true, false] {
+            let expected = OlsInput::from_columns_weighted(
+                &y,
+                std::slice::from_ref(&x1),
+                vec!["x1".to_string()],
+                include_intercept,
+                "y".to_string(),
+                &w,
+                "w".to_string(),
+            )
+            .unwrap();
+            let actual = OlsInput::from_scaled_column_slices(
+                &y_s,
+                &[x1_s.as_slice()],
+                vec!["x1".to_string()],
+                include_intercept,
+                "y".to_string(),
+                &sqrt_w,
+            )
+            .unwrap();
+
+            assert_eq!(actual.param_names(), expected.param_names());
+            for i in 0..5 {
+                for j in 0..expected.k() {
+                    assert!((actual.x().get(i, j) - expected.x().get(i, j)).abs() < 1e-14);
+                }
+                assert!((actual.y().get(i, 0) - expected.y().get(i, 0)).abs() < 1e-14);
+            }
+            assert!(
+                (actual.outcome_sst() - expected.outcome_sst()).abs()
+                    <= 1e-12 * expected.outcome_sst()
+            );
+            assert_eq!(actual.outcome_constant(), expected.outcome_constant());
+        }
+    }
+
+    #[test]
+    fn from_scaled_column_slices_detects_constant_outcome_on_the_original_scale() {
+        // 元の`y`は定数だが、スケール後の`y`（`sqrt(w)`倍）は一定でない。
+        let w = [1.0, 4.0, 9.0];
+        let sqrt_w: Vec<f64> = w.iter().map(|wi| f64::sqrt(*wi)).collect();
+        let y_s: Vec<f64> = sqrt_w.iter().map(|s| 2.0 * s).collect();
+        let x_s = vec![0.5, -0.5, 1.0];
+        let input = OlsInput::from_scaled_column_slices(
+            &y_s,
+            &[x_s.as_slice()],
+            vec!["x1".to_string()],
+            true,
+            "y".to_string(),
+            &sqrt_w,
+        )
+        .unwrap();
+        assert!(input.outcome_constant());
+        assert!(input.outcome_sst().abs() < 1e-24);
+    }
+
+    #[test]
+    fn from_scaled_column_slices_returns_dimension_mismatch_on_mismatched_lengths() {
+        let result = OlsInput::from_scaled_column_slices(
+            &[1.0, 2.0, 3.0],
+            &[&[1.0, 2.0][..]],
+            vec!["x1".to_string()],
+            true,
+            "y".to_string(),
+            &[1.0, 1.0, 1.0],
+        );
+        assert!(matches!(
+            result,
+            Err(LeastSquaresError::Common(
+                CommonError::DimensionMismatch { .. }
+            ))
+        ));
     }
 }

@@ -1,0 +1,2149 @@
+{
+  "synthetic": {
+    "baseline": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.710817255225299,
+          "outcome:x2": -0.349709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.0829010628438531,
+          "outcome:x1": 0.06332291885107398,
+          "outcome:x2": 0.0534897929154608,
+          "selection:const": 0.06517395335372782,
+          "selection:x1": 0.0702934282396494,
+          "selection:z1": 0.07895997881401945,
+          "auxiliary:rho": 0.07023301373267732,
+          "auxiliary:sigma": 0.05355978344895282
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.710817255225299,
+          "outcome:x2": -0.349709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.08882332251372806,
+          "outcome:x1": 0.06777594819678423,
+          "outcome:x2": 0.06061355448725524,
+          "selection:const": 0.06632975749474025,
+          "selection:x1": 0.07044879931287275,
+          "selection:z1": 0.08148909576648927,
+          "auxiliary:rho": 0.07322552468932879,
+          "auxiliary:sigma": 0.06087043989742131
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.710817255225299,
+          "outcome:x2": -0.349709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.07886428727585941,
+          "outcome:x1": 0.060177839002385505,
+          "outcome:x2": 0.04822472714888483,
+          "selection:const": 0.06446928223319638,
+          "selection:x1": 0.07040100239901496,
+          "selection:z1": 0.07756199283202314,
+          "auxiliary:rho": 0.07181378897484682,
+          "auxiliary:sigma": 0.04781143830447919
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.710817255225299,
+          "outcome:x2": -0.349709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.07950287492583429,
+          "outcome:x1": 0.06066511690872952,
+          "outcome:x2": 0.04861521714434957,
+          "selection:const": 0.06499130923501095,
+          "selection:x1": 0.07097106030774375,
+          "selection:z1": 0.07819003541556564,
+          "auxiliary:rho": 0.07239528663774748,
+          "auxiliary:sigma": 0.04819858177693562
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "cluster": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.710817255225299,
+          "outcome:x2": -0.349709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.06467541035365179,
+          "outcome:x1": 0.06460547688086646,
+          "outcome:x2": 0.03271128320435963,
+          "selection:const": 0.05199725254509223,
+          "selection:x1": 0.09638306906985832,
+          "selection:z1": 0.10566953271255296,
+          "auxiliary:rho": 0.07157689276644474,
+          "auxiliary:sigma": 0.046248965201137526
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "cluster_imbalanced": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.710817255225299,
+          "outcome:x2": -0.349709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.09096513938875635,
+          "outcome:x1": 0.06709402677046579,
+          "outcome:x2": 0.04489034521359487,
+          "selection:const": 0.061687731284696554,
+          "selection:x1": 0.08035327323695918,
+          "selection:z1": 0.07563231757339696,
+          "auxiliary:rho": 0.10396290419280282,
+          "auxiliary:sigma": 0.06773538389756346
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "cluster_g3": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.710817255225299,
+          "outcome:x2": -0.349709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.13761283734698082,
+          "outcome:x1": 0.044649779533645295,
+          "outcome:x2": 0.035924446028956246,
+          "selection:const": 0.10287897962959877,
+          "selection:x1": 0.0763497836477323,
+          "selection:z1": 0.10812665793902908,
+          "auxiliary:rho": 0.08705779092312904,
+          "auxiliary:sigma": 0.09418613645309246
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "cluster_unselected": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.710817255225299,
+          "outcome:x2": -0.349709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.07695197476212498,
+          "outcome:x1": 0.061236939021185405,
+          "outcome:x2": 0.03257753281882577,
+          "selection:const": 0.1356341909202547,
+          "selection:x1": 0.09081207424005698,
+          "selection:z1": 0.10528666382099301,
+          "auxiliary:rho": 0.07153597696261813,
+          "auxiliary:sigma": 0.04478216488671344
+        },
+        "log_likelihood": -601.16762990315
+      }
+    },
+    "negative_rho": {
+      "classical": {
+        "params": {
+          "outcome:const": 1.13011396878883,
+          "outcome:x1": 0.682032851059659,
+          "outcome:x2": -0.396362836227902,
+          "selection:const": 0.186078160922433,
+          "selection:x1": 0.461186873682524,
+          "selection:z1": 0.865314895718312,
+          "auxiliary:rho": -0.709304670009082,
+          "auxiliary:sigma": 0.970500042273938
+        },
+        "std_errors": {
+          "outcome:const": 0.08303165290688751,
+          "outcome:x1": 0.06070114065753023,
+          "outcome:x2": 0.05055747437074018,
+          "selection:const": 0.06527816124367514,
+          "selection:x1": 0.0698301016055289,
+          "selection:z1": 0.07873394297941956,
+          "auxiliary:rho": 0.0824538965638906,
+          "auxiliary:sigma": 0.05067885513048257
+        },
+        "log_likelihood": -587.437040405427
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 1.13011396878883,
+          "outcome:x1": 0.682032851059659,
+          "outcome:x2": -0.396362836227902,
+          "selection:const": 0.186078160922433,
+          "selection:x1": 0.461186873682524,
+          "selection:z1": 0.865314895718312,
+          "auxiliary:rho": -0.709304670009082,
+          "auxiliary:sigma": 0.970500042273938
+        },
+        "std_errors": {
+          "outcome:const": 0.08489123396603539,
+          "outcome:x1": 0.05824213282608691,
+          "outcome:x2": 0.05733167664210362,
+          "selection:const": 0.0670803117015598,
+          "selection:x1": 0.06951822737131018,
+          "selection:z1": 0.07819459427733909,
+          "auxiliary:rho": 0.09169436504426,
+          "auxiliary:sigma": 0.04994552926570556
+        },
+        "log_likelihood": -587.437040405427
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 1.13011396878883,
+          "outcome:x1": 0.682032851059659,
+          "outcome:x2": -0.396362836227902,
+          "selection:const": 0.186078160922433,
+          "selection:x1": 0.461186873682524,
+          "selection:z1": 0.865314895718312,
+          "auxiliary:rho": -0.709304670009082,
+          "auxiliary:sigma": 0.970500042273938
+        },
+        "std_errors": {
+          "outcome:const": 0.08510329779589097,
+          "outcome:x1": 0.06412233193130877,
+          "outcome:x2": 0.046968230410160655,
+          "selection:const": 0.06416058623084354,
+          "selection:x1": 0.07054347663348384,
+          "selection:z1": 0.0801515854128898,
+          "auxiliary:rho": 0.07836017394486373,
+          "auxiliary:sigma": 0.0538203979355756
+        },
+        "log_likelihood": -587.437040405427
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 1.13011396878883,
+          "outcome:x1": 0.682032851059659,
+          "outcome:x2": -0.396362836227902,
+          "selection:const": 0.186078160922433,
+          "selection:x1": 0.461186873682524,
+          "selection:z1": 0.865314895718312,
+          "auxiliary:rho": -0.709304670009082,
+          "auxiliary:sigma": 0.970500042273938
+        },
+        "std_errors": {
+          "outcome:const": 0.08579240457440647,
+          "outcome:x1": 0.06464154957307466,
+          "outcome:x2": 0.047348546176867456,
+          "selection:const": 0.06468011362907954,
+          "selection:x1": 0.0711146881985723,
+          "selection:z1": 0.08080059669972914,
+          "auxiliary:rho": 0.07899467963888011,
+          "auxiliary:sigma": 0.05425619774592798
+        },
+        "log_likelihood": -587.437040405427
+      }
+    },
+    "rho_zero": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.954172235938316,
+          "outcome:x1": 0.699931180722152,
+          "outcome:x2": -0.366723049985352,
+          "selection:const": 0.198503530630742,
+          "selection:x1": 0.472881322712664,
+          "selection:z1": 0.894110234803711,
+          "auxiliary:rho": 0.122537865396941,
+          "auxiliary:sigma": 0.985919315481383
+        },
+        "std_errors": {
+          "outcome:const": 0.11881294403877676,
+          "outcome:x1": 0.06973946250917941,
+          "outcome:x2": 0.05908292319929863,
+          "selection:const": 0.06632671373652285,
+          "selection:x1": 0.07204691411323583,
+          "selection:z1": 0.08313799164611296,
+          "auxiliary:rho": 0.19049289930297664,
+          "auxiliary:sigma": 0.042825764637590885
+        },
+        "log_likelihood": -626.571821436608
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.954172235938316,
+          "outcome:x1": 0.699931180722152,
+          "outcome:x2": -0.366723049985352,
+          "selection:const": 0.198503530630742,
+          "selection:x1": 0.472881322712664,
+          "selection:z1": 0.894110234803711,
+          "auxiliary:rho": 0.122537865396941,
+          "auxiliary:sigma": 0.985919315481383
+        },
+        "std_errors": {
+          "outcome:const": 0.10773013563993689,
+          "outcome:x1": 0.06528448329283452,
+          "outcome:x2": 0.06708482868634666,
+          "selection:const": 0.06690311208884045,
+          "selection:x1": 0.07127164221992335,
+          "selection:z1": 0.08391841473590608,
+          "auxiliary:rho": 0.17919614788120614,
+          "auxiliary:sigma": 0.04150291459759856
+        },
+        "log_likelihood": -626.571821436608
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.954172235938316,
+          "outcome:x1": 0.699931180722152,
+          "outcome:x2": -0.366723049985352,
+          "selection:const": 0.198503530630742,
+          "selection:x1": 0.472881322712664,
+          "selection:z1": 0.894110234803711,
+          "auxiliary:rho": 0.122537865396941,
+          "auxiliary:sigma": 0.985919315481383
+        },
+        "std_errors": {
+          "outcome:const": 0.1405795142932099,
+          "outcome:x1": 0.07697835029069205,
+          "outcome:x2": 0.05500780275731717,
+          "selection:const": 0.06614422558779587,
+          "selection:x1": 0.07290217651215346,
+          "selection:z1": 0.08302621748325544,
+          "auxiliary:rho": 0.21978979630460146,
+          "auxiliary:sigma": 0.045274662017720464
+        },
+        "log_likelihood": -626.571821436608
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.954172235938316,
+          "outcome:x1": 0.699931180722152,
+          "outcome:x2": -0.366723049985352,
+          "selection:const": 0.198503530630742,
+          "selection:x1": 0.472881322712664,
+          "selection:z1": 0.894110234803711,
+          "auxiliary:rho": 0.122537865396941,
+          "auxiliary:sigma": 0.985919315481383
+        },
+        "std_errors": {
+          "outcome:const": 0.14171782853870715,
+          "outcome:x1": 0.0776016669465458,
+          "outcome:x2": 0.055453217338573696,
+          "selection:const": 0.06667981510539048,
+          "selection:x1": 0.07349248717348114,
+          "selection:z1": 0.08369850552313177,
+          "auxiliary:rho": 0.22156949982261662,
+          "auxiliary:sigma": 0.045641264456162255
+        },
+        "log_likelihood": -626.571821436608
+      }
+    },
+    "zero_intercepts": {
+      "classical": {
+        "params": {
+          "outcome:const": -0.216924883636908,
+          "outcome:x1": 0.70829956604009,
+          "outcome:x2": -0.339897422165816,
+          "selection:const": -0.132374186634357,
+          "selection:x1": 0.457765454280028,
+          "selection:z1": 0.812957238484981,
+          "auxiliary:rho": 0.763998821491883,
+          "auxiliary:sigma": 1.0521914769486
+        },
+        "std_errors": {
+          "outcome:const": 0.1035629881482627,
+          "outcome:x1": 0.06906353212952818,
+          "outcome:x2": 0.054461509533459594,
+          "selection:const": 0.06354208363860733,
+          "selection:x1": 0.06830854874996563,
+          "selection:z1": 0.0733227827721893,
+          "auxiliary:rho": 0.07127727428243949,
+          "auxiliary:sigma": 0.06472556811802745
+        },
+        "log_likelihood": -547.493278531126
+      },
+      "opg": {
+        "params": {
+          "outcome:const": -0.216924883636908,
+          "outcome:x1": 0.70829956604009,
+          "outcome:x2": -0.339897422165816,
+          "selection:const": -0.132374186634357,
+          "selection:x1": 0.457765454280028,
+          "selection:z1": 0.812957238484981,
+          "auxiliary:rho": 0.763998821491883,
+          "auxiliary:sigma": 1.0521914769486
+        },
+        "std_errors": {
+          "outcome:const": 0.10522358973546664,
+          "outcome:x1": 0.07092012102004022,
+          "outcome:x2": 0.06242932217074017,
+          "selection:const": 0.06454727438422292,
+          "selection:x1": 0.06866552750284519,
+          "selection:z1": 0.06938013201335884,
+          "auxiliary:rho": 0.06723192969064981,
+          "auxiliary:sigma": 0.07047731155648504
+        },
+        "log_likelihood": -547.493278531126
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": -0.216924883636908,
+          "outcome:x1": 0.70829956604009,
+          "outcome:x2": -0.339897422165816,
+          "selection:const": -0.132374186634357,
+          "selection:x1": 0.457765454280028,
+          "selection:z1": 0.812957238484981,
+          "auxiliary:rho": 0.763998821491883,
+          "auxiliary:sigma": 1.0521914769486
+        },
+        "std_errors": {
+          "outcome:const": 0.10480888429858272,
+          "outcome:x1": 0.06830279953432977,
+          "outcome:x2": 0.04945210575069741,
+          "selection:const": 0.06304430872715101,
+          "selection:x1": 0.06848678453068686,
+          "selection:z1": 0.07841939664726623,
+          "auxiliary:rho": 0.07979009666619091,
+          "auxiliary:sigma": 0.06042096675214954
+        },
+        "log_likelihood": -547.493278531126
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": -0.216924883636908,
+          "outcome:x1": 0.70829956604009,
+          "outcome:x2": -0.339897422165816,
+          "selection:const": -0.132374186634357,
+          "selection:x1": 0.457765454280028,
+          "selection:z1": 0.812957238484981,
+          "auxiliary:rho": 0.763998821491883,
+          "auxiliary:sigma": 1.0521914769486
+        },
+        "std_errors": {
+          "outcome:const": 0.10565755308685934,
+          "outcome:x1": 0.06885586766881709,
+          "outcome:x2": 0.04985253419668322,
+          "selection:const": 0.06355479729358594,
+          "selection:x1": 0.06904134244655075,
+          "selection:z1": 0.07905438188516307,
+          "auxiliary:rho": 0.0804361808708588,
+          "auxiliary:sigma": 0.06091021333637972
+        },
+        "log_likelihood": -547.493278531126
+      }
+    },
+    "small_n": {
+      "classical": {
+        "params": {
+          "outcome:const": 1.31022555470551,
+          "outcome:x1": 0.60825282084485,
+          "outcome:x2": -0.863578445953739,
+          "selection:const": 0.383707461334939,
+          "selection:x1": 0.389995530290246,
+          "selection:z1": 1.0576323983324,
+          "auxiliary:rho": -0.50236488806086,
+          "auxiliary:sigma": 0.711482842775143
+        },
+        "std_errors": {
+          "outcome:const": 0.18583056808613835,
+          "outcome:x1": 0.15869528208470252,
+          "outcome:x2": 0.1718882146253701,
+          "selection:const": 0.20283492083717955,
+          "selection:x1": 0.23040987339164548,
+          "selection:z1": 0.2496362354453676,
+          "auxiliary:rho": 0.3507290782937608,
+          "auxiliary:sigma": 0.10103770955526853
+        },
+        "log_likelihood": -64.5417110369165
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 1.31022555470551,
+          "outcome:x1": 0.60825282084485,
+          "outcome:x2": -0.863578445953739,
+          "selection:const": 0.383707461334939,
+          "selection:x1": 0.389995530290246,
+          "selection:z1": 1.0576323983324,
+          "auxiliary:rho": -0.50236488806086,
+          "auxiliary:sigma": 0.711482842775143
+        },
+        "std_errors": {
+          "outcome:const": 0.1790510413550801,
+          "outcome:x1": 0.22531603086651425,
+          "outcome:x2": 0.2131456082553605,
+          "selection:const": 0.20461415224981505,
+          "selection:x1": 0.2514632717147884,
+          "selection:z1": 0.2152968264171978,
+          "auxiliary:rho": 0.3202072523366187,
+          "auxiliary:sigma": 0.09825149260044058
+        },
+        "log_likelihood": -64.5417110369165
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 1.31022555470551,
+          "outcome:x1": 0.60825282084485,
+          "outcome:x2": -0.863578445953739,
+          "selection:const": 0.383707461334939,
+          "selection:x1": 0.389995530290246,
+          "selection:z1": 1.0576323983324,
+          "auxiliary:rho": -0.50236488806086,
+          "auxiliary:sigma": 0.711482842775143
+        },
+        "std_errors": {
+          "outcome:const": 0.2212642637026585,
+          "outcome:x1": 0.1334452196643664,
+          "outcome:x2": 0.16115249100812218,
+          "selection:const": 0.21782467238647946,
+          "selection:x1": 0.2236056937660012,
+          "selection:z1": 0.3043411635846134,
+          "auxiliary:rho": 0.4383726441688658,
+          "auxiliary:sigma": 0.1248337809840241
+        },
+        "log_likelihood": -64.5417110369165
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 1.31022555470551,
+          "outcome:x1": 0.60825282084485,
+          "outcome:x2": -0.863578445953739,
+          "selection:const": 0.383707461334939,
+          "selection:x1": 0.389995530290246,
+          "selection:z1": 1.0576323983324,
+          "auxiliary:rho": -0.50236488806086,
+          "auxiliary:sigma": 0.711482842775143
+        },
+        "std_errors": {
+          "outcome:const": 0.23767594549628598,
+          "outcome:x1": 0.14334316000666825,
+          "outcome:x2": 0.17310554369913317,
+          "selection:const": 0.2339812317430866,
+          "selection:x1": 0.24019104483860987,
+          "selection:z1": 0.32691485103811513,
+          "auxiliary:rho": 0.47088775629198093,
+          "auxiliary:sigma": 0.13409299101786082
+        },
+        "log_likelihood": -64.5417110369165
+      }
+    },
+    "high_variance": {
+      "classical": {
+        "params": {
+          "outcome:const": -0.754481828343105,
+          "outcome:x1": 0.808172552252995,
+          "outcome:x2": 0.102908716331032,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 10.3544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.8290106284385316,
+          "outcome:x1": 0.6332291885107397,
+          "outcome:x2": 0.534897929154607,
+          "selection:const": 0.06517395335372775,
+          "selection:x1": 0.0702934282396494,
+          "selection:z1": 0.07895997881401945,
+          "auxiliary:rho": 0.07023301373267732,
+          "auxiliary:sigma": 0.5355978344895281
+        },
+        "log_likelihood": -1234.37853047651
+      },
+      "opg": {
+        "params": {
+          "outcome:const": -0.754481828343105,
+          "outcome:x1": 0.808172552252995,
+          "outcome:x2": 0.102908716331032,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 10.3544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.8882332251372789,
+          "outcome:x1": 0.6777594819678423,
+          "outcome:x2": 0.6061355448725524,
+          "selection:const": 0.06632975749474025,
+          "selection:x1": 0.07044879931287275,
+          "selection:z1": 0.08148909576648927,
+          "auxiliary:rho": 0.07322552468932865,
+          "auxiliary:sigma": 0.6087043989742115
+        },
+        "log_likelihood": -1234.37853047651
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": -0.754481828343105,
+          "outcome:x1": 0.808172552252995,
+          "outcome:x2": 0.102908716331032,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 10.3544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.7886428727585959,
+          "outcome:x1": 0.6017783900238542,
+          "outcome:x2": 0.48224727148884733,
+          "selection:const": 0.06446928223319638,
+          "selection:x1": 0.07040100239901503,
+          "selection:z1": 0.07756199283202314,
+          "auxiliary:rho": 0.07181378897484689,
+          "auxiliary:sigma": 0.4781143830447929
+        },
+        "log_likelihood": -1234.37853047651
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": -0.754481828343105,
+          "outcome:x1": 0.808172552252995,
+          "outcome:x2": 0.102908716331032,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 10.3544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.7950287492583448,
+          "outcome:x1": 0.6066511690872952,
+          "outcome:x2": 0.48615217144349565,
+          "selection:const": 0.06499130923501095,
+          "selection:x1": 0.07097106030774375,
+          "selection:z1": 0.07819003541556564,
+          "auxiliary:rho": 0.07239528663774755,
+          "auxiliary:sigma": 0.48198581776935717
+        },
+        "log_likelihood": -1234.37853047651
+      }
+    },
+    "heteroskedastic": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.642859506199569,
+          "outcome:x1": 0.875782938329098,
+          "outcome:x2": -0.310880143836758,
+          "selection:const": 0.202331780843376,
+          "selection:x1": 0.537236212264673,
+          "selection:z1": 0.862151583401062,
+          "auxiliary:rho": 0.718108275382322,
+          "auxiliary:sigma": 1.46426321200661
+        },
+        "std_errors": {
+          "outcome:const": 0.11637408695189493,
+          "outcome:x1": 0.08797208437040588,
+          "outcome:x2": 0.07613118310222403,
+          "selection:const": 0.06520693818001433,
+          "selection:x1": 0.0708410908922165,
+          "selection:z1": 0.08084016275953172,
+          "auxiliary:rho": 0.07224753866262705,
+          "auxiliary:sigma": 0.0753645187536673
+        },
+        "log_likelihood": -700.054441874066
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.642859506199569,
+          "outcome:x1": 0.875782938329098,
+          "outcome:x2": -0.310880143836758,
+          "selection:const": 0.202331780843376,
+          "selection:x1": 0.537236212264673,
+          "selection:z1": 0.862151583401062,
+          "auxiliary:rho": 0.718108275382322,
+          "auxiliary:sigma": 1.46426321200661
+        },
+        "std_errors": {
+          "outcome:const": 0.1366424134166376,
+          "outcome:x1": 0.09823607667728257,
+          "outcome:x2": 0.08826000117665692,
+          "selection:const": 0.06634969924259643,
+          "selection:x1": 0.06950331823617992,
+          "selection:z1": 0.08171924368371553,
+          "auxiliary:rho": 0.07466216015259564,
+          "auxiliary:sigma": 0.07150399416815008
+        },
+        "log_likelihood": -700.054441874066
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.642859506199569,
+          "outcome:x1": 0.875782938329098,
+          "outcome:x2": -0.310880143836758,
+          "selection:const": 0.202331780843376,
+          "selection:x1": 0.537236212264673,
+          "selection:z1": 0.862151583401062,
+          "auxiliary:rho": 0.718108275382322,
+          "auxiliary:sigma": 1.46426321200661
+        },
+        "std_errors": {
+          "outcome:const": 0.11190978438957114,
+          "outcome:x1": 0.11868805506140245,
+          "outcome:x2": 0.0676995709626098,
+          "selection:const": 0.06459483356212901,
+          "selection:x1": 0.07530005299320293,
+          "selection:z1": 0.0865569543082521,
+          "auxiliary:rho": 0.09736249441928868,
+          "auxiliary:sigma": 0.10495915639090761
+        },
+        "log_likelihood": -700.054441874066
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.642859506199569,
+          "outcome:x1": 0.875782938329098,
+          "outcome:x2": -0.310880143836758,
+          "selection:const": 0.202331780843376,
+          "selection:x1": 0.537236212264673,
+          "selection:z1": 0.862151583401062,
+          "auxiliary:rho": 0.718108275382322,
+          "auxiliary:sigma": 1.46426321200661
+        },
+        "std_errors": {
+          "outcome:const": 0.11281595128324452,
+          "outcome:x1": 0.11964910763386329,
+          "outcome:x2": 0.06824775457548006,
+          "selection:const": 0.0651178771904911,
+          "selection:x1": 0.07590977997540099,
+          "selection:z1": 0.08725783177700223,
+          "auxiliary:rho": 0.09815086756833426,
+          "auxiliary:sigma": 0.10580904197712453
+        },
+        "log_likelihood": -700.054441874066
+      }
+    },
+    "moderate_multicollinearity": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.864702539383936,
+          "outcome:x1": 0.706066520159101,
+          "outcome:x2": -0.361599991376563,
+          "selection:const": 0.167967924474096,
+          "selection:x1": 0.581408340241495,
+          "selection:z1": 0.784637650451069,
+          "auxiliary:rho": 0.638352083622404,
+          "auxiliary:sigma": 1.0262770976085
+        },
+        "std_errors": {
+          "outcome:const": 0.09846300287577014,
+          "outcome:x1": 0.09530789153892064,
+          "outcome:x2": 0.09989392784236897,
+          "selection:const": 0.06400953021396463,
+          "selection:x1": 0.07155910915791637,
+          "selection:z1": 0.07446866464030136,
+          "auxiliary:rho": 0.10070625924901838,
+          "auxiliary:sigma": 0.056502985043331296
+        },
+        "log_likelihood": -623.559192849867
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.864702539383936,
+          "outcome:x1": 0.706066520159101,
+          "outcome:x2": -0.361599991376563,
+          "selection:const": 0.167967924474096,
+          "selection:x1": 0.581408340241495,
+          "selection:z1": 0.784637650451069,
+          "auxiliary:rho": 0.638352083622404,
+          "auxiliary:sigma": 1.0262770976085
+        },
+        "std_errors": {
+          "outcome:const": 0.09828759081197937,
+          "outcome:x1": 0.10543091382528466,
+          "outcome:x2": 0.10654950683419563,
+          "selection:const": 0.06420823911517057,
+          "selection:x1": 0.07575992435727058,
+          "selection:z1": 0.0820722678659112,
+          "auxiliary:rho": 0.09946786280260665,
+          "auxiliary:sigma": 0.057145506705285766
+        },
+        "log_likelihood": -623.559192849867
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.864702539383936,
+          "outcome:x1": 0.706066520159101,
+          "outcome:x2": -0.361599991376563,
+          "selection:const": 0.167967924474096,
+          "selection:x1": 0.581408340241495,
+          "selection:z1": 0.784637650451069,
+          "auxiliary:rho": 0.638352083622404,
+          "auxiliary:sigma": 1.0262770976085
+        },
+        "std_errors": {
+          "outcome:const": 0.10033894372269872,
+          "outcome:x1": 0.08737982808922812,
+          "outcome:x2": 0.09585552623061547,
+          "selection:const": 0.06398445234839249,
+          "selection:x1": 0.06805941662459244,
+          "selection:z1": 0.06800088412100515,
+          "auxiliary:rho": 0.10263712443706761,
+          "auxiliary:sigma": 0.056495884967875665
+        },
+        "log_likelihood": -623.559192849867
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.864702539383936,
+          "outcome:x1": 0.706066520159101,
+          "outcome:x2": -0.361599991376563,
+          "selection:const": 0.167967924474096,
+          "selection:x1": 0.581408340241495,
+          "selection:z1": 0.784637650451069,
+          "auxiliary:rho": 0.638352083622404,
+          "auxiliary:sigma": 1.0262770976085
+        },
+        "std_errors": {
+          "outcome:const": 0.1011514180692772,
+          "outcome:x1": 0.08808736861234884,
+          "outcome:x2": 0.09663169700888674,
+          "selection:const": 0.06450255353806235,
+          "selection:x1": 0.06861051401508722,
+          "selection:z1": 0.06855150755636509,
+          "auxiliary:rho": 0.10346820783816592,
+          "auxiliary:sigma": 0.05695334899451032
+        },
+        "log_likelihood": -623.559192849867
+      }
+    },
+    "high_condition_number": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.904557933941486,
+          "outcome:x1": 1.33503974512677,
+          "outcome:x2": -1.02934861285091,
+          "selection:const": 0.127631259624992,
+          "selection:x1": 0.540318072840419,
+          "selection:z1": 0.713032423273691,
+          "auxiliary:rho": 0.560890027092366,
+          "auxiliary:sigma": 1.01778592180666
+        },
+        "std_errors": {
+          "outcome:const": 0.11195309060397439,
+          "outcome:x1": 1.3432818568797837,
+          "outcome:x2": 1.3562552225120794,
+          "selection:const": 0.06265717133098876,
+          "selection:x1": 0.07050488177544764,
+          "selection:z1": 0.07133184628163679,
+          "auxiliary:rho": 0.12454802388656112,
+          "auxiliary:sigma": 0.05855095958966198
+        },
+        "log_likelihood": -632.345053927539
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.904557933941486,
+          "outcome:x1": 1.33503974512677,
+          "outcome:x2": -1.02934861285091,
+          "selection:const": 0.127631259624992,
+          "selection:x1": 0.540318072840419,
+          "selection:z1": 0.713032423273691,
+          "auxiliary:rho": 0.560890027092366,
+          "auxiliary:sigma": 1.01778592180666
+        },
+        "std_errors": {
+          "outcome:const": 0.11566330943716421,
+          "outcome:x1": 1.4378098989657637,
+          "outcome:x2": 1.4481279382638297,
+          "selection:const": 0.062377170819704786,
+          "selection:x1": 0.07078112854555181,
+          "selection:z1": 0.07177937259198523,
+          "auxiliary:rho": 0.13145593837848596,
+          "auxiliary:sigma": 0.06353383448401938
+        },
+        "log_likelihood": -632.345053927539
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.904557933941486,
+          "outcome:x1": 1.33503974512677,
+          "outcome:x2": -1.02934861285091,
+          "selection:const": 0.127631259624992,
+          "selection:x1": 0.540318072840419,
+          "selection:z1": 0.713032423273691,
+          "auxiliary:rho": 0.560890027092366,
+          "auxiliary:sigma": 1.01778592180666
+        },
+        "std_errors": {
+          "outcome:const": 0.1093281298108666,
+          "outcome:x1": 1.2708773679661898,
+          "outcome:x2": 1.2863066595330719,
+          "selection:const": 0.06307720803733516,
+          "selection:x1": 0.07043455190034327,
+          "selection:z1": 0.07128237440764912,
+          "auxiliary:rho": 0.11937145946681309,
+          "auxiliary:sigma": 0.05495835887484296
+        },
+        "log_likelihood": -632.345053927539
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.904557933941486,
+          "outcome:x1": 1.33503974512677,
+          "outcome:x2": -1.02934861285091,
+          "selection:const": 0.127631259624992,
+          "selection:x1": 0.540318072840419,
+          "selection:z1": 0.713032423273691,
+          "auxiliary:rho": 0.560890027092366,
+          "auxiliary:sigma": 1.01778592180666
+        },
+        "std_errors": {
+          "outcome:const": 0.11021339227761388,
+          "outcome:x1": 1.2811680409673354,
+          "outcome:x2": 1.2967222681085993,
+          "selection:const": 0.0635879629992946,
+          "selection:x1": 0.07100488146938815,
+          "selection:z1": 0.07185956904834094,
+          "auxiliary:rho": 0.12033804576852326,
+          "auxiliary:sigma": 0.055403373094239934
+        },
+        "log_likelihood": -632.345053927539
+      }
+    },
+    "scale_variance_mild": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.0007108172552253,
+          "outcome:x2": -349.709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.000482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.08290106284385315,
+          "outcome:x1": 6.332291885107406e-05,
+          "outcome:x2": 53.489792915460704,
+          "selection:const": 0.06517395335372775,
+          "selection:x1": 7.02934282396494e-05,
+          "selection:z1": 0.07895997881401945,
+          "auxiliary:rho": 0.07023301373267732,
+          "auxiliary:sigma": 0.05355978344895282
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.0007108172552253,
+          "outcome:x2": -349.709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.000482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.088823322513728,
+          "outcome:x1": 6.777594819678416e-05,
+          "outcome:x2": 60.61355448725524,
+          "selection:const": 0.06632975749474025,
+          "selection:x1": 7.044879931287275e-05,
+          "selection:z1": 0.08148909576648927,
+          "auxiliary:rho": 0.07322552468932879,
+          "auxiliary:sigma": 0.06087043989742131
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.0007108172552253,
+          "outcome:x2": -349.709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.000482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.07886428727585953,
+          "outcome:x1": 6.017783900238559e-05,
+          "outcome:x2": 48.22472714888473,
+          "selection:const": 0.06446928223319638,
+          "selection:x1": 7.040100239901503e-05,
+          "selection:z1": 0.07756199283202314,
+          "auxiliary:rho": 0.07181378897484682,
+          "auxiliary:sigma": 0.04781143830447919
+        },
+        "log_likelihood": -601.16762990315
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.824551817165689,
+          "outcome:x1": 0.0007108172552253,
+          "outcome:x2": -349.709128366897,
+          "selection:const": 0.196111384234843,
+          "selection:x1": 0.000482581504841389,
+          "selection:z1": 0.894752613829309,
+          "auxiliary:rho": 0.737165911463067,
+          "auxiliary:sigma": 1.03544406280433
+        },
+        "std_errors": {
+          "outcome:const": 0.07950287492583434,
+          "outcome:x1": 6.06651169087296e-05,
+          "outcome:x2": 48.615217144349565,
+          "selection:const": 0.06499130923501095,
+          "selection:x1": 7.097106030774382e-05,
+          "selection:z1": 0.07819003541556564,
+          "auxiliary:rho": 0.07239528663774748,
+          "auxiliary:sigma": 0.04819858177693562
+        },
+        "log_likelihood": -601.16762990315
+      }
+    },
+    "weak_exclusion": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.962948285560049,
+          "outcome:x1": 0.693679255691513,
+          "outcome:x2": -0.43139280761625,
+          "selection:const": 0.190233593567103,
+          "selection:x1": 1.03150836079719,
+          "selection:z1": 0.0974002856437586,
+          "auxiliary:rho": 0.629480220911638,
+          "auxiliary:sigma": 1.0506581618762
+        },
+        "std_errors": {
+          "outcome:const": 0.10592474181507265,
+          "outcome:x1": 0.07717490227685118,
+          "outcome:x2": 0.03977570384408452,
+          "selection:const": 0.046513267314987776,
+          "selection:x1": 0.062473373400434365,
+          "selection:z1": 0.04236898734742512,
+          "auxiliary:rho": 0.09750802396781226,
+          "auxiliary:sigma": 0.05054631795358323
+        },
+        "log_likelihood": -1221.13672096543
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.962948285560049,
+          "outcome:x1": 0.693679255691513,
+          "outcome:x2": -0.43139280761625,
+          "selection:const": 0.190233593567103,
+          "selection:x1": 1.03150836079719,
+          "selection:z1": 0.0974002856437586,
+          "auxiliary:rho": 0.629480220911638,
+          "auxiliary:sigma": 1.0506581618762
+        },
+        "std_errors": {
+          "outcome:const": 0.10266878826109326,
+          "outcome:x1": 0.07635075403984828,
+          "outcome:x2": 0.044608233122543195,
+          "selection:const": 0.04769076580084577,
+          "selection:x1": 0.06643573995899338,
+          "selection:z1": 0.04353754256261796,
+          "auxiliary:rho": 0.08672095789066954,
+          "auxiliary:sigma": 0.04217373618063214
+        },
+        "log_likelihood": -1221.13672096543
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.962948285560049,
+          "outcome:x1": 0.693679255691513,
+          "outcome:x2": -0.43139280761625,
+          "selection:const": 0.190233593567103,
+          "selection:x1": 1.03150836079719,
+          "selection:z1": 0.0974002856437586,
+          "auxiliary:rho": 0.629480220911638,
+          "auxiliary:sigma": 1.0506581618762
+        },
+        "std_errors": {
+          "outcome:const": 0.11447966675025045,
+          "outcome:x1": 0.08271614841748653,
+          "outcome:x2": 0.03576822844039456,
+          "selection:const": 0.04571297983528508,
+          "selection:x1": 0.05964185629665965,
+          "selection:z1": 0.04171745423672123,
+          "auxiliary:rho": 0.11448992978762149,
+          "auxiliary:sigma": 0.0617113240049398
+        },
+        "log_likelihood": -1221.13672096543
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.962948285560049,
+          "outcome:x1": 0.693679255691513,
+          "outcome:x2": -0.43139280761625,
+          "selection:const": 0.190233593567103,
+          "selection:x1": 1.03150836079719,
+          "selection:z1": 0.0974002856437586,
+          "auxiliary:rho": 0.629480220911638,
+          "auxiliary:sigma": 1.0506581618762
+        },
+        "std_errors": {
+          "outcome:const": 0.11494035137514719,
+          "outcome:x1": 0.08304901152661631,
+          "outcome:x2": 0.03591216555490618,
+          "selection:const": 0.045896936231788935,
+          "selection:x1": 0.05988186473637782,
+          "selection:z1": 0.04188533199442497,
+          "auxiliary:rho": 0.11495065571263437,
+          "auxiliary:sigma": 0.06195966031616547
+        },
+        "log_likelihood": -1221.13672096543
+      }
+    },
+    "outlier_regressor": {
+      "classical": {
+        "params": {
+          "outcome:const": 1.15571980320255,
+          "outcome:x1": 0.629032523325836,
+          "outcome:x2": -0.476879609339261,
+          "selection:const": 0.359878662116545,
+          "selection:x1": 0.608670137738142,
+          "selection:z1": 0.744033994385342,
+          "auxiliary:rho": 0.48686981978949,
+          "auxiliary:sigma": 0.943605832468028
+        },
+        "std_errors": {
+          "outcome:const": 0.08826860330805167,
+          "outcome:x1": 0.04962372610786205,
+          "outcome:x2": 0.05176336048077337,
+          "selection:const": 0.06757015874267723,
+          "selection:x1": 0.07137329363899945,
+          "selection:z1": 0.07617336431486048,
+          "auxiliary:rho": 0.12566715734142392,
+          "auxiliary:sigma": 0.045295992211256283
+        },
+        "log_likelihood": -624.378330848296
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 1.15571980320255,
+          "outcome:x1": 0.629032523325836,
+          "outcome:x2": -0.476879609339261,
+          "selection:const": 0.359878662116545,
+          "selection:x1": 0.608670137738142,
+          "selection:z1": 0.744033994385342,
+          "auxiliary:rho": 0.48686981978949,
+          "auxiliary:sigma": 0.943605832468028
+        },
+        "std_errors": {
+          "outcome:const": 0.08926491276748301,
+          "outcome:x1": 0.054820373511299335,
+          "outcome:x2": 0.05209883485857453,
+          "selection:const": 0.07009547929922536,
+          "selection:x1": 0.07076865720222654,
+          "selection:z1": 0.0738886059617268,
+          "auxiliary:rho": 0.12763142587294166,
+          "auxiliary:sigma": 0.04770149397288517
+        },
+        "log_likelihood": -624.378330848296
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 1.15571980320255,
+          "outcome:x1": 0.629032523325836,
+          "outcome:x2": -0.476879609339261,
+          "selection:const": 0.359878662116545,
+          "selection:x1": 0.608670137738142,
+          "selection:z1": 0.744033994385342,
+          "auxiliary:rho": 0.48686981978949,
+          "auxiliary:sigma": 0.943605832468028
+        },
+        "std_errors": {
+          "outcome:const": 0.08896714161109993,
+          "outcome:x1": 0.04511368761197027,
+          "outcome:x2": 0.05190887888061675,
+          "selection:const": 0.066081093484015,
+          "selection:x1": 0.07249128010518285,
+          "selection:z1": 0.08309884160468244,
+          "auxiliary:rho": 0.12795711796876796,
+          "auxiliary:sigma": 0.043880745366791346
+        },
+        "log_likelihood": -624.378330848296
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 1.15571980320255,
+          "outcome:x1": 0.629032523325836,
+          "outcome:x2": -0.476879609339261,
+          "selection:const": 0.359878662116545,
+          "selection:x1": 0.608670137738142,
+          "selection:z1": 0.744033994385342,
+          "auxiliary:rho": 0.48686981978949,
+          "auxiliary:sigma": 0.943605832468028
+        },
+        "std_errors": {
+          "outcome:const": 0.08968753508511536,
+          "outcome:x1": 0.045478986592649026,
+          "outcome:x2": 0.05232920055120067,
+          "selection:const": 0.06661617180214036,
+          "selection:x1": 0.0730782636157814,
+          "selection:z1": 0.08377171770372516,
+          "auxiliary:rho": 0.1289932249074563,
+          "auxiliary:sigma": 0.04423606084646982
+        },
+        "log_likelihood": -624.378330848296
+      }
+    },
+    "many_regressors": {
+      "classical": {
+        "params": {
+          "outcome:const": 1.1704155887771,
+          "outcome:x1": -0.0688194293577431,
+          "outcome:x2": 0.192845025934381,
+          "outcome:x3": -0.236251852383309,
+          "outcome:x4": 0.379543242277691,
+          "outcome:x5": -0.488734703040907,
+          "outcome:x6": 0.547991082659636,
+          "outcome:x7": -0.724459859826101,
+          "outcome:x8": 0.805649095561534,
+          "outcome:x9": -0.957790193729683,
+          "outcome:x10": 0.934537147833651,
+          "outcome:x11": -1.13855921182611,
+          "outcome:x12": 1.23384727287487,
+          "outcome:x13": -1.31789074574777,
+          "outcome:x14": 1.40958557503731,
+          "outcome:x15": -1.6113738233357,
+          "selection:const": 0.302725530494733,
+          "selection:x1": 0.115937893800079,
+          "selection:x2": 0.143878095738661,
+          "selection:x3": 0.148345363904636,
+          "selection:x4": 0.201561704118815,
+          "selection:x5": 0.18258908677234,
+          "selection:z1": 0.513343846811942,
+          "selection:z2": -0.443975691839224,
+          "selection:z3": 0.277389954121375,
+          "auxiliary:rho": 0.456501606682841,
+          "auxiliary:sigma": 0.959007977584332
+        },
+        "std_errors": {
+          "outcome:const": 0.07682573414234113,
+          "outcome:x1": 0.0374666513527282,
+          "outcome:x2": 0.03930536442304676,
+          "outcome:x3": 0.04162472499794179,
+          "outcome:x4": 0.03885696731281238,
+          "outcome:x5": 0.03941272252460137,
+          "outcome:x6": 0.03839882107919044,
+          "outcome:x7": 0.03665894470099733,
+          "outcome:x8": 0.038238954277859116,
+          "outcome:x9": 0.03855210645130354,
+          "outcome:x10": 0.038725119289404905,
+          "outcome:x11": 0.03781169023766803,
+          "outcome:x12": 0.03853498849195196,
+          "outcome:x13": 0.04161691373082608,
+          "outcome:x14": 0.03815995074600857,
+          "outcome:x15": 0.039795830769820725,
+          "selection:const": 0.04552814467099785,
+          "selection:x1": 0.04350895913255809,
+          "selection:x2": 0.04438893445429818,
+          "selection:x3": 0.044489667970869035,
+          "selection:x4": 0.04340790121827719,
+          "selection:x5": 0.04412337888427857,
+          "selection:z1": 0.047494434581104764,
+          "selection:z2": 0.04763617298067636,
+          "selection:z3": 0.04415359645809829,
+          "auxiliary:rho": 0.11360013816505199,
+          "auxiliary:sigma": 0.036112019762867736
+        },
+        "log_likelihood": -1312.60682937207
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 1.1704155887771,
+          "outcome:x1": -0.0688194293577431,
+          "outcome:x2": 0.192845025934381,
+          "outcome:x3": -0.236251852383309,
+          "outcome:x4": 0.379543242277691,
+          "outcome:x5": -0.488734703040907,
+          "outcome:x6": 0.547991082659636,
+          "outcome:x7": -0.724459859826101,
+          "outcome:x8": 0.805649095561534,
+          "outcome:x9": -0.957790193729683,
+          "outcome:x10": 0.934537147833651,
+          "outcome:x11": -1.13855921182611,
+          "outcome:x12": 1.23384727287487,
+          "outcome:x13": -1.31789074574777,
+          "outcome:x14": 1.40958557503731,
+          "outcome:x15": -1.6113738233357,
+          "selection:const": 0.302725530494733,
+          "selection:x1": 0.115937893800079,
+          "selection:x2": 0.143878095738661,
+          "selection:x3": 0.148345363904636,
+          "selection:x4": 0.201561704118815,
+          "selection:x5": 0.18258908677234,
+          "selection:z1": 0.513343846811942,
+          "selection:z2": -0.443975691839224,
+          "selection:z3": 0.277389954121375,
+          "auxiliary:rho": 0.456501606682841,
+          "auxiliary:sigma": 0.959007977584332
+        },
+        "std_errors": {
+          "outcome:const": 0.07929795661450949,
+          "outcome:x1": 0.038254983854041816,
+          "outcome:x2": 0.03832211130128519,
+          "outcome:x3": 0.04307231187872425,
+          "outcome:x4": 0.03933557701356852,
+          "outcome:x5": 0.04010949962225046,
+          "outcome:x6": 0.03917974287610129,
+          "outcome:x7": 0.03957285707657763,
+          "outcome:x8": 0.03947951703733266,
+          "outcome:x9": 0.037809797301008904,
+          "outcome:x10": 0.039004794428750295,
+          "outcome:x11": 0.03823171277974988,
+          "outcome:x12": 0.04030601081132515,
+          "outcome:x13": 0.0449364938457824,
+          "outcome:x14": 0.04200509516865639,
+          "outcome:x15": 0.0402032009562868,
+          "selection:const": 0.046471698138797125,
+          "selection:x1": 0.04394827671558135,
+          "selection:x2": 0.044798422498864954,
+          "selection:x3": 0.046078961005032115,
+          "selection:x4": 0.04314722766347347,
+          "selection:x5": 0.04458440920366244,
+          "selection:z1": 0.048069401558915835,
+          "selection:z2": 0.04721621358383961,
+          "selection:z3": 0.04482561197420923,
+          "auxiliary:rho": 0.12381149092118793,
+          "auxiliary:sigma": 0.040409482671652334
+        },
+        "log_likelihood": -1312.60682937207
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 1.1704155887771,
+          "outcome:x1": -0.0688194293577431,
+          "outcome:x2": 0.192845025934381,
+          "outcome:x3": -0.236251852383309,
+          "outcome:x4": 0.379543242277691,
+          "outcome:x5": -0.488734703040907,
+          "outcome:x6": 0.547991082659636,
+          "outcome:x7": -0.724459859826101,
+          "outcome:x8": 0.805649095561534,
+          "outcome:x9": -0.957790193729683,
+          "outcome:x10": 0.934537147833651,
+          "outcome:x11": -1.13855921182611,
+          "outcome:x12": 1.23384727287487,
+          "outcome:x13": -1.31789074574777,
+          "outcome:x14": 1.40958557503731,
+          "outcome:x15": -1.6113738233357,
+          "selection:const": 0.302725530494733,
+          "selection:x1": 0.115937893800079,
+          "selection:x2": 0.143878095738661,
+          "selection:x3": 0.148345363904636,
+          "selection:x4": 0.201561704118815,
+          "selection:x5": 0.18258908677234,
+          "selection:z1": 0.513343846811942,
+          "selection:z2": -0.443975691839224,
+          "selection:z3": 0.277389954121375,
+          "auxiliary:rho": 0.456501606682841,
+          "auxiliary:sigma": 0.959007977584332
+        },
+        "std_errors": {
+          "outcome:const": 0.07727389172893352,
+          "outcome:x1": 0.03777359358460405,
+          "outcome:x2": 0.041270490208218755,
+          "outcome:x3": 0.04170003283491417,
+          "outcome:x4": 0.03965014094276715,
+          "outcome:x5": 0.03988375147297644,
+          "outcome:x6": 0.03870604964426853,
+          "outcome:x7": 0.03465259312240067,
+          "outcome:x8": 0.03894279151912764,
+          "outcome:x9": 0.041028703386238395,
+          "outcome:x10": 0.04001882294165459,
+          "outcome:x11": 0.03818416872878157,
+          "outcome:x12": 0.0382114373867986,
+          "outcome:x13": 0.039637828291872526,
+          "outcome:x14": 0.03621383488868998,
+          "outcome:x15": 0.040378097065330854,
+          "selection:const": 0.04498038663218248,
+          "selection:x1": 0.04356504570121234,
+          "selection:x2": 0.044563952540345654,
+          "selection:x3": 0.04360411265726812,
+          "selection:x4": 0.044441338974216225,
+          "selection:x5": 0.04404380802690419,
+          "selection:z1": 0.047377533946958234,
+          "selection:z2": 0.04889739436295333,
+          "selection:z3": 0.04404112675845941,
+          "auxiliary:rho": 0.1085239596840776,
+          "auxiliary:sigma": 0.03327640269895531
+        },
+        "log_likelihood": -1312.60682937207
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 1.1704155887771,
+          "outcome:x1": -0.0688194293577431,
+          "outcome:x2": 0.192845025934381,
+          "outcome:x3": -0.236251852383309,
+          "outcome:x4": 0.379543242277691,
+          "outcome:x5": -0.488734703040907,
+          "outcome:x6": 0.547991082659636,
+          "outcome:x7": -0.724459859826101,
+          "outcome:x8": 0.805649095561534,
+          "outcome:x9": -0.957790193729683,
+          "outcome:x10": 0.934537147833651,
+          "outcome:x11": -1.13855921182611,
+          "outcome:x12": 1.23384727287487,
+          "outcome:x13": -1.31789074574777,
+          "outcome:x14": 1.40958557503731,
+          "outcome:x15": -1.6113738233357,
+          "selection:const": 0.302725530494733,
+          "selection:x1": 0.115937893800079,
+          "selection:x2": 0.143878095738661,
+          "selection:x3": 0.148345363904636,
+          "selection:x4": 0.201561704118815,
+          "selection:x5": 0.18258908677234,
+          "selection:z1": 0.513343846811942,
+          "selection:z2": -0.443975691839224,
+          "selection:z3": 0.277389954121375,
+          "auxiliary:rho": 0.456501606682841,
+          "auxiliary:sigma": 0.959007977584332
+        },
+        "std_errors": {
+          "outcome:const": 0.07833870083322386,
+          "outcome:x1": 0.03829410142303081,
+          "outcome:x2": 0.04183918414518775,
+          "outcome:x3": 0.04227464572962356,
+          "outcome:x4": 0.04019650699367546,
+          "outcome:x5": 0.04043333660103826,
+          "outcome:x6": 0.03923940642403195,
+          "outcome:x7": 0.03513009458917596,
+          "outcome:x8": 0.03947941052495566,
+          "outcome:x9": 0.04159406557941157,
+          "outcome:x10": 0.04057026931063966,
+          "outcome:x11": 0.03871033415920651,
+          "outcome:x12": 0.03873797857046519,
+          "outcome:x13": 0.04018402467845462,
+          "outcome:x14": 0.036712849759404816,
+          "outcome:x15": 0.04093449411493075,
+          "selection:const": 0.04560020173569071,
+          "selection:x1": 0.044165357866855555,
+          "selection:x2": 0.04517802931746171,
+          "selection:x3": 0.04420496315286407,
+          "selection:x4": 0.04505372617625594,
+          "selection:x5": 0.04465071738173755,
+          "selection:z1": 0.048030380961089615,
+          "selection:z2": 0.049571184559471244,
+          "selection:z3": 0.04464799916628538,
+          "auxiliary:rho": 0.11001938456458707,
+          "auxiliary:sigma": 0.033734940709130495
+        },
+        "log_likelihood": -1312.60682937207
+      }
+    },
+    "light_selection": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.852279110425842,
+          "outcome:x1": 0.711849028904486,
+          "outcome:x2": -0.401336389359143,
+          "selection:const": 1.42895211381436,
+          "selection:x1": 0.465730042328423,
+          "selection:z1": 0.825863050121999,
+          "auxiliary:rho": 0.710642597387884,
+          "auxiliary:sigma": 1.07007890482425
+        },
+        "std_errors": {
+          "outcome:const": 0.057890173957185424,
+          "outcome:x1": 0.05412315580950782,
+          "outcome:x2": 0.049355585471107626,
+          "selection:const": 0.1050205984993087,
+          "selection:x1": 0.08987533177414807,
+          "selection:z1": 0.08983242641615966,
+          "auxiliary:rho": 0.09512421088831087,
+          "auxiliary:sigma": 0.043136846101460874
+        },
+        "log_likelihood": -753.068463244265
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.852279110425842,
+          "outcome:x1": 0.711849028904486,
+          "outcome:x2": -0.401336389359143,
+          "selection:const": 1.42895211381436,
+          "selection:x1": 0.465730042328423,
+          "selection:z1": 0.825863050121999,
+          "auxiliary:rho": 0.710642597387884,
+          "auxiliary:sigma": 1.07007890482425
+        },
+        "std_errors": {
+          "outcome:const": 0.06131774119140659,
+          "outcome:x1": 0.05625676320760349,
+          "outcome:x2": 0.05134468475369159,
+          "selection:const": 0.10834217333813088,
+          "selection:x1": 0.10978566282535666,
+          "selection:z1": 0.0931689783696147,
+          "auxiliary:rho": 0.12272069929960308,
+          "auxiliary:sigma": 0.04743589549288608
+        },
+        "log_likelihood": -753.068463244265
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.852279110425842,
+          "outcome:x1": 0.711849028904486,
+          "outcome:x2": -0.401336389359143,
+          "selection:const": 1.42895211381436,
+          "selection:x1": 0.465730042328423,
+          "selection:z1": 0.825863050121999,
+          "auxiliary:rho": 0.710642597387884,
+          "auxiliary:sigma": 1.07007890482425
+        },
+        "std_errors": {
+          "outcome:const": 0.056536811044204556,
+          "outcome:x1": 0.05259430745634607,
+          "outcome:x2": 0.0477855720963079,
+          "selection:const": 0.10350183488442512,
+          "selection:x1": 0.07462776469576461,
+          "selection:z1": 0.08710765168513993,
+          "auxiliary:rho": 0.07506719966066744,
+          "auxiliary:sigma": 0.04049613749470621
+        },
+        "log_likelihood": -753.068463244265
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.852279110425842,
+          "outcome:x1": 0.711849028904486,
+          "outcome:x2": -0.401336389359143,
+          "selection:const": 1.42895211381436,
+          "selection:x1": 0.465730042328423,
+          "selection:z1": 0.825863050121999,
+          "auxiliary:rho": 0.710642597387884,
+          "auxiliary:sigma": 1.07007890482425
+        },
+        "std_errors": {
+          "outcome:const": 0.056994606461482654,
+          "outcome:x1": 0.05302017924649011,
+          "outcome:x2": 0.04817250612236393,
+          "selection:const": 0.10433992010385718,
+          "selection:x1": 0.07523204795915416,
+          "selection:z1": 0.08781298831475871,
+          "auxiliary:rho": 0.07567504115999932,
+          "auxiliary:sigma": 0.04082404679521569
+        },
+        "log_likelihood": -753.068463244265
+      }
+    },
+    "heavy_selection": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.934081509181741,
+          "outcome:x1": 0.711006989226227,
+          "outcome:x2": -0.293653604885174,
+          "selection:const": -0.893575684820764,
+          "selection:x1": 0.505490391146399,
+          "selection:z1": 0.843589444946391,
+          "auxiliary:rho": 0.622647165360873,
+          "auxiliary:sigma": 0.968462944644365
+        },
+        "std_errors": {
+          "outcome:const": 0.15481867443497926,
+          "outcome:x1": 0.07416260623583283,
+          "outcome:x2": 0.06290295003570405,
+          "selection:const": 0.06216053237138144,
+          "selection:x1": 0.060027799518381234,
+          "selection:z1": 0.07175717964644382,
+          "auxiliary:rho": 0.10418993146920771,
+          "auxiliary:sigma": 0.06610327503053778
+        },
+        "log_likelihood": -571.553441083946
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.934081509181741,
+          "outcome:x1": 0.711006989226227,
+          "outcome:x2": -0.293653604885174,
+          "selection:const": -0.893575684820764,
+          "selection:x1": 0.505490391146399,
+          "selection:z1": 0.843589444946391,
+          "auxiliary:rho": 0.622647165360873,
+          "auxiliary:sigma": 0.968462944644365
+        },
+        "std_errors": {
+          "outcome:const": 0.14867905238817875,
+          "outcome:x1": 0.06983170546859921,
+          "outcome:x2": 0.05991674773198984,
+          "selection:const": 0.06378788154296104,
+          "selection:x1": 0.05691692763317324,
+          "selection:z1": 0.07491044318766216,
+          "auxiliary:rho": 0.1018128363808685,
+          "auxiliary:sigma": 0.06524054874279814
+        },
+        "log_likelihood": -571.553441083946
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.934081509181741,
+          "outcome:x1": 0.711006989226227,
+          "outcome:x2": -0.293653604885174,
+          "selection:const": -0.893575684820764,
+          "selection:x1": 0.505490391146399,
+          "selection:z1": 0.843589444946391,
+          "auxiliary:rho": 0.622647165360873,
+          "auxiliary:sigma": 0.968462944644365
+        },
+        "std_errors": {
+          "outcome:const": 0.16227585972487837,
+          "outcome:x1": 0.07990945626740736,
+          "outcome:x2": 0.0669319881562863,
+          "selection:const": 0.060895664642170055,
+          "selection:x1": 0.06378471080595913,
+          "selection:z1": 0.0693284722511483,
+          "auxiliary:rho": 0.10777883567674221,
+          "auxiliary:sigma": 0.06761729995399668
+        },
+        "log_likelihood": -571.553441083946
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.934081509181741,
+          "outcome:x1": 0.711006989226227,
+          "outcome:x2": -0.293653604885174,
+          "selection:const": -0.893575684820764,
+          "selection:x1": 0.505490391146399,
+          "selection:z1": 0.843589444946391,
+          "auxiliary:rho": 0.622647165360873,
+          "auxiliary:sigma": 0.968462944644365
+        },
+        "std_errors": {
+          "outcome:const": 0.1630933755272022,
+          "outcome:x1": 0.0803120253455466,
+          "outcome:x2": 0.06726917914754943,
+          "selection:const": 0.061202445750724296,
+          "selection:x1": 0.0641060463953618,
+          "selection:z1": 0.06967773628655297,
+          "auxiliary:rho": 0.10832180553973424,
+          "auxiliary:sigma": 0.06795794341949166
+        },
+        "log_likelihood": -571.553441083946
+      }
+    },
+    "separate_regressors": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.956434735257223,
+          "outcome:x1": 0.693164426603984,
+          "outcome:x2": -0.486771174210157,
+          "selection:const": 0.332976973245896,
+          "selection:z1": 0.781440534285348,
+          "selection:z2": -0.518335203880139,
+          "auxiliary:rho": 0.739346031948196,
+          "auxiliary:sigma": 1.0465528746586
+        },
+        "std_errors": {
+          "outcome:const": 0.08336415229171037,
+          "outcome:x1": 0.05183318928401271,
+          "outcome:x2": 0.05503874801037384,
+          "selection:const": 0.06590866684953216,
+          "selection:z1": 0.07662856205847635,
+          "selection:z2": 0.06882438778736386,
+          "auxiliary:rho": 0.09034378109691957,
+          "auxiliary:sigma": 0.05593763003304752
+        },
+        "log_likelihood": -654.296693719134
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.956434735257223,
+          "outcome:x1": 0.693164426603984,
+          "outcome:x2": -0.486771174210157,
+          "selection:const": 0.332976973245896,
+          "selection:z1": 0.781440534285348,
+          "selection:z2": -0.518335203880139,
+          "auxiliary:rho": 0.739346031948196,
+          "auxiliary:sigma": 1.0465528746586
+        },
+        "std_errors": {
+          "outcome:const": 0.07614176929204895,
+          "outcome:x1": 0.04896463362628949,
+          "outcome:x2": 0.05585547138315449,
+          "selection:const": 0.06543500378942443,
+          "selection:z1": 0.08333312790520694,
+          "selection:z2": 0.06926966943066468,
+          "auxiliary:rho": 0.08436543806928753,
+          "auxiliary:sigma": 0.054018874594286115
+        },
+        "log_likelihood": -654.296693719134
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.956434735257223,
+          "outcome:x1": 0.693164426603984,
+          "outcome:x2": -0.486771174210157,
+          "selection:const": 0.332976973245896,
+          "selection:z1": 0.781440534285348,
+          "selection:z2": -0.518335203880139,
+          "auxiliary:rho": 0.739346031948196,
+          "auxiliary:sigma": 1.0465528746586
+        },
+        "std_errors": {
+          "outcome:const": 0.09400942748683298,
+          "outcome:x1": 0.05600140842071581,
+          "outcome:x2": 0.056006219481785684,
+          "selection:const": 0.06667414045176871,
+          "selection:z1": 0.07099502844477401,
+          "selection:z2": 0.06923266630001101,
+          "auxiliary:rho": 0.09951432218093273,
+          "auxiliary:sigma": 0.059567714111004796
+        },
+        "log_likelihood": -654.296693719134
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.956434735257223,
+          "outcome:x1": 0.693164426603984,
+          "outcome:x2": -0.486771174210157,
+          "selection:const": 0.332976973245896,
+          "selection:z1": 0.781440534285348,
+          "selection:z2": -0.518335203880139,
+          "auxiliary:rho": 0.739346031948196,
+          "auxiliary:sigma": 1.0465528746586
+        },
+        "std_errors": {
+          "outcome:const": 0.09477064985310263,
+          "outcome:x1": 0.056454868523304086,
+          "outcome:x2": 0.05645971854097007,
+          "selection:const": 0.06721402084802783,
+          "selection:z1": 0.07156989635952304,
+          "selection:z2": 0.06979326384296948,
+          "auxiliary:rho": 0.10032011932100061,
+          "auxiliary:sigma": 0.0600500516541752
+        },
+        "log_likelihood": -654.296693719134
+      }
+    },
+    "shared_regressors": {
+      "classical": {
+        "params": {
+          "outcome:const": 0.983649638167255,
+          "outcome:x1": 0.698794951998682,
+          "outcome:x2": -0.452550737488426,
+          "selection:const": 0.309336156817372,
+          "selection:x1": 0.468242845454232,
+          "selection:x2": 0.320824975847056,
+          "selection:z1": 0.712861802376514,
+          "selection:z2": -0.497286317297129,
+          "auxiliary:rho": 0.708821859955839,
+          "auxiliary:sigma": 1.02546397699681
+        },
+        "std_errors": {
+          "outcome:const": 0.09261463930906005,
+          "outcome:x1": 0.06448614421327771,
+          "outcome:x2": 0.061598391044607084,
+          "selection:const": 0.06844363193284536,
+          "selection:x1": 0.07233660822837112,
+          "selection:x2": 0.07093852341645525,
+          "selection:z1": 0.07614061739505538,
+          "selection:z2": 0.06726222832514159,
+          "auxiliary:rho": 0.10470754399185238,
+          "auxiliary:sigma": 0.05717126764641501
+        },
+        "log_likelihood": -628.394978192341
+      },
+      "opg": {
+        "params": {
+          "outcome:const": 0.983649638167255,
+          "outcome:x1": 0.698794951998682,
+          "outcome:x2": -0.452550737488426,
+          "selection:const": 0.309336156817372,
+          "selection:x1": 0.468242845454232,
+          "selection:x2": 0.320824975847056,
+          "selection:z1": 0.712861802376514,
+          "selection:z2": -0.497286317297129,
+          "auxiliary:rho": 0.708821859955839,
+          "auxiliary:sigma": 1.02546397699681
+        },
+        "std_errors": {
+          "outcome:const": 0.08167186681603844,
+          "outcome:x1": 0.06010701327459658,
+          "outcome:x2": 0.061819818426326924,
+          "selection:const": 0.06764603985917099,
+          "selection:x1": 0.06981403656321879,
+          "selection:x2": 0.07185702943873487,
+          "selection:z1": 0.08417843025906131,
+          "selection:z2": 0.06817484851797442,
+          "auxiliary:rho": 0.10282793048614614,
+          "auxiliary:sigma": 0.05124849228560807
+        },
+        "log_likelihood": -628.394978192341
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": 0.983649638167255,
+          "outcome:x1": 0.698794951998682,
+          "outcome:x2": -0.452550737488426,
+          "selection:const": 0.309336156817372,
+          "selection:x1": 0.468242845454232,
+          "selection:x2": 0.320824975847056,
+          "selection:z1": 0.712861802376514,
+          "selection:z2": -0.497286317297129,
+          "auxiliary:rho": 0.708821859955839,
+          "auxiliary:sigma": 1.02546397699681
+        },
+        "std_errors": {
+          "outcome:const": 0.11012108663492882,
+          "outcome:x1": 0.07105317762865873,
+          "outcome:x2": 0.06495346144799952,
+          "selection:const": 0.0703058330716031,
+          "selection:x1": 0.07574664407635119,
+          "selection:x2": 0.07082852622155751,
+          "selection:z1": 0.0695232312931287,
+          "selection:z2": 0.06754116954278931,
+          "auxiliary:rho": 0.11475571981664531,
+          "auxiliary:sigma": 0.06662370892923314
+        },
+        "log_likelihood": -628.394978192341
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": 0.983649638167255,
+          "outcome:x1": 0.698794951998682,
+          "outcome:x2": -0.452550737488426,
+          "selection:const": 0.309336156817372,
+          "selection:x1": 0.468242845454232,
+          "selection:x2": 0.320824975847056,
+          "selection:z1": 0.712861802376514,
+          "selection:z2": -0.497286317297129,
+          "auxiliary:rho": 0.708821859955839,
+          "auxiliary:sigma": 1.02546397699681
+        },
+        "std_errors": {
+          "outcome:const": 0.11123909587312772,
+          "outcome:x1": 0.07177454818010985,
+          "outcome:x2": 0.06561290435917061,
+          "selection:const": 0.0710196161741429,
+          "selection:x1": 0.07651566525501684,
+          "selection:x2": 0.07154761598958927,
+          "selection:z1": 0.07022906899624586,
+          "selection:z2": 0.06822688427568087,
+          "auxiliary:rho": 0.11592078237470493,
+          "auxiliary:sigma": 0.0673001091023707
+        },
+        "log_likelihood": -628.394978192341
+      }
+    },
+    "no_intercept": {
+      "classical": {
+        "params": {
+          "outcome:x1": 0.655367560860144,
+          "outcome:x2": -0.344177073935282,
+          "selection:x1": 0.452567446050745,
+          "selection:z1": 0.837152004738531,
+          "auxiliary:rho": 0.657847569993658,
+          "auxiliary:sigma": 0.986412351227893
+        },
+        "std_errors": {
+          "outcome:x1": 0.06086315553136725,
+          "outcome:x2": 0.05500300168736621,
+          "selection:x1": 0.06856085485221118,
+          "selection:z1": 0.07189462268982974,
+          "auxiliary:rho": 0.0660715341259022,
+          "auxiliary:sigma": 0.046630348761431864
+        },
+        "log_likelihood": -551.166286276135
+      },
+      "opg": {
+        "params": {
+          "outcome:x1": 0.655367560860144,
+          "outcome:x2": -0.344177073935282,
+          "selection:x1": 0.452567446050745,
+          "selection:z1": 0.837152004738531,
+          "auxiliary:rho": 0.657847569993658,
+          "auxiliary:sigma": 0.986412351227893
+        },
+        "std_errors": {
+          "outcome:x1": 0.060365518273346915,
+          "outcome:x2": 0.06048811841531517,
+          "selection:x1": 0.06879997436036739,
+          "selection:z1": 0.06553695995834549,
+          "auxiliary:rho": 0.06063851080773117,
+          "auxiliary:sigma": 0.05096339891061908
+        },
+        "log_likelihood": -551.166286276135
+      },
+      "hc0": {
+        "params": {
+          "outcome:x1": 0.655367560860144,
+          "outcome:x2": -0.344177073935282,
+          "selection:x1": 0.452567446050745,
+          "selection:z1": 0.837152004738531,
+          "auxiliary:rho": 0.657847569993658,
+          "auxiliary:sigma": 0.986412351227893
+        },
+        "std_errors": {
+          "outcome:x1": 0.06183721337254413,
+          "outcome:x2": 0.05090304044590117,
+          "selection:x1": 0.06899415244572137,
+          "selection:z1": 0.07989987003188291,
+          "auxiliary:rho": 0.07386291988684567,
+          "auxiliary:sigma": 0.043204189924153306
+        },
+        "log_likelihood": -551.166286276135
+      },
+      "hc1": {
+        "params": {
+          "outcome:x1": 0.655367560860144,
+          "outcome:x2": -0.344177073935282,
+          "selection:x1": 0.452567446050745,
+          "selection:z1": 0.837152004738531,
+          "auxiliary:rho": 0.657847569993658,
+          "auxiliary:sigma": 0.986412351227893
+        },
+        "std_errors": {
+          "outcome:x1": 0.06221160960884255,
+          "outcome:x2": 0.051211235232174586,
+          "selection:x1": 0.06941188069693884,
+          "selection:z1": 0.0803836274489652,
+          "auxiliary:rho": 0.07431012631319349,
+          "auxiliary:sigma": 0.043465771667859525
+        },
+        "log_likelihood": -551.166286276135
+      },
+      "cluster": {
+        "params": {
+          "outcome:x1": 0.655367560860144,
+          "outcome:x2": -0.344177073935282,
+          "selection:x1": 0.452567446050745,
+          "selection:z1": 0.837152004738531,
+          "auxiliary:rho": 0.657847569993658,
+          "auxiliary:sigma": 0.986412351227893
+        },
+        "std_errors": {
+          "outcome:x1": 0.06963326168863182,
+          "outcome:x2": 0.04550139521789612,
+          "selection:x1": 0.0920652515801217,
+          "selection:z1": 0.05324308401873843,
+          "auxiliary:rho": 0.08410451587719087,
+          "auxiliary:sigma": 0.050097019268950126
+        },
+        "log_likelihood": -551.166286276135
+      }
+    }
+  },
+  "wooldridge": {
+    "mroz": {
+      "classical": {
+        "params": {
+          "outcome:const": -0.552696291283092,
+          "outcome:educ": 0.108350191836425,
+          "outcome:exper": 0.0428368191416203,
+          "outcome:expersq": -0.000837425823820615,
+          "selection:const": 0.26644907338559,
+          "selection:nwifeinc": -0.0121321445542796,
+          "selection:educ": 0.131341449397111,
+          "selection:exper": 0.123281837736703,
+          "selection:expersq": -0.00188625257469728,
+          "selection:age": -0.0528286857101306,
+          "selection:kidslt6": -0.867398738793923,
+          "selection:kidsge6": 0.0358723508867337,
+          "auxiliary:rho": 0.0266069668320195,
+          "auxiliary:sigma": 0.663397572140704
+        },
+        "std_errors": {
+          "outcome:const": 0.2603785164457427,
+          "outcome:educ": 0.01486070578555201,
+          "outcome:exper": 0.014878540981582939,
+          "outcome:expersq": 0.0004174677436817029,
+          "selection:const": 0.5089578011038695,
+          "selection:nwifeinc": 0.004876704580594359,
+          "selection:educ": 0.025382305790044822,
+          "selection:exper": 0.0187241938534256,
+          "selection:expersq": 0.0006003879063752925,
+          "selection:age": 0.008479178400749946,
+          "selection:kidslt6": 0.11865094709718207,
+          "selection:kidsge6": 0.043475299330592306,
+          "auxiliary:rho": 0.14707793998530302,
+          "auxiliary:sigma": 0.022707498349368693
+        },
+        "log_likelihood": -832.88508104401
+      },
+      "opg": {
+        "params": {
+          "outcome:const": -0.552696291283092,
+          "outcome:educ": 0.108350191836425,
+          "outcome:exper": 0.0428368191416203,
+          "outcome:expersq": -0.000837425823820615,
+          "selection:const": 0.26644907338559,
+          "selection:nwifeinc": -0.0121321445542796,
+          "selection:educ": 0.131341449397111,
+          "selection:exper": 0.123281837736703,
+          "selection:expersq": -0.00188625257469728,
+          "selection:age": -0.0528286857101306,
+          "selection:kidslt6": -0.867398738793923,
+          "selection:kidsge6": 0.0358723508867337,
+          "auxiliary:rho": 0.0266069668320195,
+          "auxiliary:sigma": 0.663397572140704
+        },
+        "std_errors": {
+          "outcome:const": 0.32495046365170954,
+          "outcome:educ": 0.016741269145994785,
+          "outcome:exper": 0.017290161201634936,
+          "outcome:expersq": 0.0004784897828424699,
+          "selection:const": 0.5163860325408628,
+          "selection:nwifeinc": 0.004472858084491123,
+          "selection:educ": 0.02496893593934327,
+          "selection:exper": 0.01889078842874042,
+          "selection:expersq": 0.0006062894644653089,
+          "selection:age": 0.00875379282685743,
+          "selection:kidslt6": 0.12232403406630644,
+          "selection:kidsge6": 0.042181472568819836,
+          "auxiliary:rho": 0.18227217051205513,
+          "auxiliary:sigma": 0.014448179140903536
+        },
+        "log_likelihood": -832.88508104401
+      },
+      "hc0": {
+        "params": {
+          "outcome:const": -0.552696291283092,
+          "outcome:educ": 0.108350191836425,
+          "outcome:exper": 0.0428368191416203,
+          "outcome:expersq": -0.000837425823820615,
+          "selection:const": 0.26644907338559,
+          "selection:nwifeinc": -0.0121321445542796,
+          "selection:educ": 0.131341449397111,
+          "selection:exper": 0.123281837736703,
+          "selection:expersq": -0.00188625257469728,
+          "selection:age": -0.0528286857101306,
+          "selection:kidslt6": -0.867398738793923,
+          "selection:kidsge6": 0.0358723508867337,
+          "auxiliary:rho": 0.0266069668320195,
+          "auxiliary:sigma": 0.663397572140704
+        },
+        "std_errors": {
+          "outcome:const": 0.2162627700652142,
+          "outcome:educ": 0.013574552906544178,
+          "outcome:exper": 0.014314307606770018,
+          "outcome:expersq": 0.0003981519269576426,
+          "selection:const": 0.5060094713404384,
+          "selection:nwifeinc": 0.00535918626835306,
+          "selection:educ": 0.02603280672114824,
+          "selection:exper": 0.018867515723221488,
+          "selection:expersq": 0.0006013275945702084,
+          "selection:age": 0.00834439302268636,
+          "selection:kidslt6": 0.11627624424154015,
+          "selection:kidsge6": 0.04515211934621685,
+          "auxiliary:rho": 0.1303073427677884,
+          "auxiliary:sigma": 0.038819380108830695
+        },
+        "log_likelihood": -832.88508104401
+      },
+      "hc1": {
+        "params": {
+          "outcome:const": -0.552696291283092,
+          "outcome:educ": 0.108350191836425,
+          "outcome:exper": 0.0428368191416203,
+          "outcome:expersq": -0.000837425823820615,
+          "selection:const": 0.26644907338559,
+          "selection:nwifeinc": -0.0121321445542796,
+          "selection:educ": 0.131341449397111,
+          "selection:exper": 0.123281837736703,
+          "selection:expersq": -0.00188625257469728,
+          "selection:age": -0.0528286857101306,
+          "selection:kidslt6": -0.867398738793923,
+          "selection:kidsge6": 0.0358723508867337,
+          "auxiliary:rho": 0.0266069668320195,
+          "auxiliary:sigma": 0.663397572140704
+        },
+        "std_errors": {
+          "outcome:const": 0.2183016560875178,
+          "outcome:educ": 0.013702531319896663,
+          "outcome:exper": 0.014449260292752878,
+          "outcome:expersq": 0.0004019056308354873,
+          "selection:const": 0.5107800365096545,
+          "selection:nwifeinc": 0.005409711700771096,
+          "selection:educ": 0.02627823928325353,
+          "selection:exper": 0.019045395226346604,
+          "selection:expersq": 0.0006069968016511339,
+          "selection:age": 0.008423062440882728,
+          "selection:kidslt6": 0.11737247550242007,
+          "selection:kidsge6": 0.045577805306794665,
+          "auxiliary:rho": 0.1315358566710032,
+          "auxiliary:sigma": 0.03918536215684819
+        },
+        "log_likelihood": -832.88508104401
+      },
+      "cluster": {
+        "params": {
+          "outcome:const": -0.552696291283092,
+          "outcome:educ": 0.108350191836425,
+          "outcome:exper": 0.0428368191416203,
+          "outcome:expersq": -0.000837425823820615,
+          "selection:const": 0.26644907338559,
+          "selection:nwifeinc": -0.0121321445542796,
+          "selection:educ": 0.131341449397111,
+          "selection:exper": 0.123281837736703,
+          "selection:expersq": -0.00188625257469728,
+          "selection:age": -0.0528286857101306,
+          "selection:kidslt6": -0.867398738793923,
+          "selection:kidsge6": 0.0358723508867337,
+          "auxiliary:rho": 0.0266069668320195,
+          "auxiliary:sigma": 0.663397572140704
+        },
+        "std_errors": {
+          "outcome:const": 0.24275650658472164,
+          "outcome:educ": 0.01265283836350374,
+          "outcome:exper": 0.014919919332700931,
+          "outcome:expersq": 0.00041669779013678846,
+          "selection:const": 0.45592116830309165,
+          "selection:nwifeinc": 0.005910147342589167,
+          "selection:educ": 0.02784755261463928,
+          "selection:exper": 0.01737331407345608,
+          "selection:expersq": 0.0004820926716723093,
+          "selection:age": 0.00729355457110414,
+          "selection:kidslt6": 0.11483135864530168,
+          "selection:kidsge6": 0.04697081331022351,
+          "auxiliary:rho": 0.14044055248661408,
+          "auxiliary:sigma": 0.03820710047590814
+        },
+        "log_likelihood": -832.88508104401
+      }
+    }
+  },
+  "_meta": {
+    "method": "heckman",
+    "primary_reference": "r-sampleSelection-ml",
+    "role": "primary",
+    "purpose": "Heckman の最尤推定の主リファレンス。cov_typeごとの係数・標準誤差・対数尤度。係数名は\"<方程式>:<名前>\"。",
+    "generated_at": "2026-12-29T07:45:50.381081+00:00",
+    "r_version": "4.5.3",
+    "sampleSelection_version": "1.2.16",
+    "maxLik_version": "1.6.10",
+    "sandwich_version": "3.1.3"
+  }
+}

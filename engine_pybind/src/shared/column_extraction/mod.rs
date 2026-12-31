@@ -28,8 +28,11 @@ pub(crate) use keys::{
     FactorizedKey, checked_key_column, factorize_checked_key, with_group_labels,
 };
 pub use keys::{extract_entity_groups, extract_optional_cluster_groups};
+pub(crate) use numeric::{
+    check_selected_rows, check_unselected_rows_are_null, reject_non_finite_values,
+};
 pub use numeric::{
-    extract_f64_column, extract_f64_columns, extract_model_x_columns, extract_time_order_ranks,
-    select_model_x_columns, x_column_names,
+    extract_f64_column, extract_f64_columns, extract_model_x_columns, extract_nullable_f64_column,
+    extract_prediction_x_columns, extract_time_order_ranks, select_model_x_columns, x_column_names,
 };
 pub(crate) use numeric::{physical_f64, physical_i128};

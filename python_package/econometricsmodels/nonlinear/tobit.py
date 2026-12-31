@@ -127,7 +127,8 @@ class TobitResults:
     - Coefficients and `sigma`: `params`, `std_errors`, `test_stats`,
       `p_values`, `conf_int`; the names in order: `param_names`;
       `sigma` on its own: `sigma`.
-    - Covariance of the coefficients and `sigma`: `cov_params`.
+    - Covariance of the coefficients and `sigma`: `cov_params`,
+      `cov_params_rank_deficient`.
     - Which distribution the tests use: `stat_dist` (always
       `"normal"`), `stat_df`.
     - Overall Wald test: `wald_statistic`, `wald_p_value`, `wald_df`,
@@ -137,9 +138,10 @@ class TobitResults:
     - Optimizer: `solver`, `converged`, `n_iter`.
     - Sample and model size: `n_obs`, `df_model`, `df_resid`,
       `dep_var_name`.
-    - Settings echoed back: `cov_type`.
-    - Methods: `predict()`, `augment()`, `marginal_effects()` (all
-      take a `target`), `censoring_fit_check()`, `params_table()`.
+    - Settings echoed back: `cov_type`, `n_clusters`.
+    - Methods: `predict()`, `augment()`, `marginal_effects()`,
+      `marginal_effects_cov()` (all take a `target`),
+      `censoring_fit_check()`, `params_table()`.
 
     Note:
         Users normally do not construct this directly; it is returned
@@ -188,6 +190,27 @@ class TobitResults:
         than with `==`.
         """
         return cov_params_by_param(self._raw.param_names, self._raw.cov_params)
+
+    @property
+    def cov_params_rank_deficient(self) -> bool:
+        """Whether `cov_params` is rank-deficient because of too few clusters.
+
+        `True` with `cov_type="cluster"` when the upper bound on the rank of
+        `cov_params` is below the number of parameters `p` (including `sigma`).
+        With `G` clusters the bound is `G - 1` when `converged` is `True` and
+        `G` otherwise. The standard errors can all be positive while some
+        linear combinations of the parameters have an estimated variance of
+        zero, so a Wald test or delta method built from `cov_params` can
+        silently use one of them. `repr()` adds a line that states the bound.
+
+        `converged` is judged by `tol`: with a `tol` much looser than the
+        default, `cov_params` can have full rank although this is `True`.
+
+        `False` does not guarantee full rank: a dummy that is non-zero in
+        one cluster only, for example, also loses rank. Standard errors are
+        unreliable with few clusters even when this is `False`.
+        """
+        return self._raw.cov_params_rank_deficient
 
     @property
     def test_stats(self) -> dict[str, float]:
@@ -290,7 +313,12 @@ class TobitResults:
 
     @property
     def converged(self) -> bool:
-        """Whether the solver converged within `max_iter` iterations."""
+        """Whether the fit converged. Always `True` when
+        `raise_on_non_convergence` is `True`, because a failure raises
+        an error instead. With `False`, it is `False` when the solver
+        did not converge within `max_iter` iterations, and also when
+        the censoring status is separated, the likelihood is unbounded,
+        or one of these checks could not be completed."""
         return self._raw.converged
 
     @property
@@ -302,6 +330,13 @@ class TobitResults:
     def cov_type(self) -> str:
         """Standard error type actually used (normalized to lowercase)."""
         return self._raw.cov_type
+
+    @property
+    def n_clusters(self) -> int | None:
+        """Number of clusters `G` behind the cluster-robust covariance.
+        `None` unless `cov_type="cluster"`.
+        """
+        return self._raw.n_clusters
 
     @property
     def solver(self) -> str:
@@ -340,7 +375,7 @@ class TobitResults:
         *,
         new_data: pl.DataFrame | None = None,
         target: str = "expected_observed",
-    ) -> list[float]:
+    ) -> pl.Series:
         """Predicted values for `target`, on the training data or `new_data`.
 
         Args:
@@ -353,28 +388,32 @@ class TobitResults:
                 predicted values for the training data used in
                 `fit()`.
             target: Which quantity to predict. One of
-                `"expected_latent"` (`E[y*|x] = x'β`),
-                `"expected_observed"` (default; `E[y|x]`, the
+                `"expected_latent"` (`E[y* | x] = x'β`),
+                `"expected_observed"` (default; `E[y | x]`, the
                 censoring-adjusted conditional expectation, directly
                 comparable to the observed `y`),
-                `"prob_uncensored"` (`P(uncensored|x)`), or
-                `"expected_uncensored"` (`E[y|lower<y<upper,x]`, the
-                expectation restricted to the uncensored region; with
-                a single lower bound of 0 this is `E[y|y>0,x]`).
+                `"prob_uncensored"` (`P(lower < y < upper | x)`), or
+                `"expected_uncensored"` (`E[y | lower < y < upper, x]`,
+                the expectation restricted to the uncensored region;
+                with a single lower bound of 0 this is
+                `E[y | y > 0, x]`).
                 Case-insensitive. Independent of `new_data`: the same
                 four targets are available whether predicting on the
                 training data or new data, and for left-, right- and
                 two-sided censoring.
 
-                The last three are related by `E[y|x] = lower *
-                P(y*<=lower|x) + upper * P(y*>=upper|x) +
-                P(uncensored|x) * E[y|lower<y<upper,x]`, where `y*` is
-                the latent variable; the term of a bound that does not
-                exist is dropped (with a single lower bound of 0 this is
-                `E[y|x] = P(y>0|x) * E[y|y>0,x]`).
+                The last three are related by `E[y | x] = lower *
+                P(y* <= lower | x) + upper * P(y* >= upper | x) +
+                P(lower < y < upper | x) * E[y | lower < y < upper, x]`,
+                where `y*` is the latent variable; the term of a bound
+                that does not exist is dropped (with a single lower bound
+                of 0 this is `E[y | x] = P(y > 0 | x) *
+                E[y | y > 0, x]`).
 
         Returns:
-            Predicted values of `target`, one per observation, in
+            A `polars.Series` named `"predicted_<target>"` (the
+            lowercased `target`, as `augment()` names its column) of
+            the predicted values of `target`, one per observation, in
             row order.
 
         Raises:
@@ -400,8 +439,8 @@ class TobitResults:
 
         Same `target`/`new_data` semantics as `predict()`, but returns
         a polars DataFrame (the training data, or `new_data` when
-        given, plus a new predicted-value column) instead of a plain
-        list. It exists to attach predictions back to their source
+        given, plus a new predicted-value column) instead of a
+        `polars.Series`. It exists to attach predictions back to their source
         rows.
 
         The appended column is named `"predicted_{target}"`, using the
@@ -440,10 +479,10 @@ class TobitResults:
     ) -> list[dict[str, float | str]]:
         """Marginal effects (`dy/dx`) with delta-method standard errors.
 
-        The formula differs per `target`. Independent of the
-        `confidence_level` used in `fit()` (may differ from it). The
-        constant term (intercept) and `"sigma"` are excluded from the
-        output.
+        The formula differs per `target`. The constant term (intercept)
+        and `"sigma"` are excluded from the output.
+        `confidence_level` is an argument of its own: it need not equal the
+        `confidence_level` of the options used to fit the model.
 
         Args:
             at: The representative point at which to evaluate the
@@ -458,7 +497,8 @@ class TobitResults:
         Returns:
             A list of dictionaries, one per explanatory variable
             (excluding the intercept). Keys are `param_name`, `effect`,
-            `std_error`, `test_stat`, `p_value`, `conf_lower`, `conf_upper`. `test_stat` is
+            `std_error`, `test_stat`, `p_value`, `conf_lower`,
+            `conf_upper`. `test_stat` is
             always a z-statistic (normal distribution). `effect` is
             the marginal effect estimate, the derivative of the
             quantity chosen by `target` with respect to the variable.
@@ -473,18 +513,62 @@ class TobitResults:
         raw = self._raw.marginal_effects(at, target, confidence_level)
         return marginal_effect_rows(raw)
 
+    def marginal_effects_cov(
+        self,
+        *,
+        at: str = "overall",
+        target: str = "expected_observed",
+    ) -> dict[str, dict[str, float]]:
+        """Covariance matrix of the marginal effects.
+
+        The delta-method covariance `J Sigma J'` of the effects returned
+        by `marginal_effects()` for the same `at` and `target`, where
+        `Sigma` is `cov_params` (so it follows the `cov_type` of the
+        fit). Use it to test a combination of effects, such as the
+        difference between two of them. It does not depend on a
+        confidence level.
+
+        Args:
+            at: The representative point at which to evaluate the
+                marginal effects. One of `"overall"` (default, average
+                marginal effects), `"mean"`, or `"median"`.
+                Case-insensitive.
+            target: Which quantity's marginal effect to use: one of
+                `"expected_latent"`, `"expected_observed"` (default),
+                `"prob_uncensored"` or `"expected_uncensored"`, as in
+                `predict()`. Case-insensitive.
+
+        Returns:
+            A dictionary of dictionaries, like `cov_params`: the
+            covariance of the effects of `a` and `b` is
+            `result["a"]["b"]`. The keys are the explanatory variables
+            in the `param_name` order of `marginal_effects()` (neither
+            the intercept nor `"sigma"` is included), and the square
+            roots of the diagonal are the `std_error` column of
+            `marginal_effects()`. Floating-point rounding can make the
+            matrix asymmetric at the 1e-16 level, so compare entries
+            with a tolerance.
+
+        Raises:
+            ValidationError: `at` is not one of `"overall"`, `"mean"`,
+                `"median"`, or `target` is not one of the four known
+                values. A subclass of `ValueError`.
+            ComputationError: Same as `marginal_effects()`.
+        """
+        names, rows = self._raw.marginal_effects_cov(at, target)
+        return cov_params_by_param(names, rows)
+
     def censoring_fit_check(self) -> list[dict[str, float | str]]:
         """Censoring goodness-of-fit check.
 
-        For each direction (`"lower"`/`"uncensored"`/`"upper"`) that
-        applies to this model, compares the observed rate (fraction of
-        training observations exactly at that boundary) against the
-        model-implied average probability. Replaces Logit/Probit's
+        For each category (`"lower"`, `"uncensored"`, `"upper"`) of this
+        model, compares the observed rate (the fraction of training
+        observations in the category: exactly at the lower bound,
+        strictly inside the bounds, or exactly at the upper bound) with
+        the model-implied average probability. Replaces Logit/Probit's
         `pred_table()`, which is not meaningful for Tobit's continuous
-        `y`. A direction is
-        omitted from the result when the corresponding
-        `TobitOptions.lower`/`upper` was `None` (that direction has no
-        censoring).
+        `y`. A side whose bound (`TobitOptions.lower` or `upper`) is
+        `None` has no category and is left out of the result.
 
         Returns:
             A list of dictionaries, one per applicable category (at

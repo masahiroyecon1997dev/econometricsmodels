@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 from pathlib import Path
 
 
@@ -220,26 +221,39 @@ def _render_cov_section(
     return lines
 
 
+def method_size_cells(rows: list[dict], method: str) -> list[str]:
+    """method 軸の表の n・k の列（その method の計測行の値）。"""
+    row = next(r for r in rows if r["method"] == method)
+    return [f"{row['n']:,}", str(row["k"])]
+
+
 def _render_method_section(
     method_results: list[dict], libraries: list[str], meta: dict
 ) -> list[str]:
     """method軸（bfgs/lbfgs、gmm 等を代表点で計測）のセクションを組み立てる。
 
-    行=method、列=library の1表のみ（既定の標準誤差・n/k 固定）。既定の
-    method（`default_method`）は n軸の同条件（n=method_sweep_n）を参照する。
+    行=method、列=library の1表のみ（既定の標準誤差）。既定の method
+    （`default_method`）は n軸の同条件（n=method_sweep_n）を参照する。
+    大きさが method で違う手法（`meta["method_sizes"]`）は、n・k の列を足す。
     """
     if not method_results:
         return []
     n = meta.get("method_sweep_n")
     n_label = f"{n:,}" if isinstance(n, int) else str(n)
     default_method = meta.get("default_method", "newton")
+    sized = bool(meta.get("method_sizes"))
+    size_label = (
+        "n・k は表の列"
+        if sized
+        else f"k={meta['n_sweep_fixed_k']}, n={n_label}固定"
+    )
     lines = [
-        (
-            f"## method軸（{default_case(meta)}, k={meta['n_sweep_fixed_k']}, "
-            f"n={n_label}固定）"
-        ),
+        f"## method軸（{default_case(meta)}, {size_label}）",
         "",
-        f"実行時間（秒、中央値）。{default_method} は n軸の同条件を参照。",
+        (
+            f"実行時間（秒、中央値）。{default_method} は n軸の同条件"
+            f"（n={n_label}, k={meta['n_sweep_fixed_k']}）を参照。"
+        ),
         "",
     ]
     # method 軸で実際に計測されたライブラリのみを列にする（n/k 軸の
@@ -250,10 +264,14 @@ def _render_method_section(
         if any(r["library"] == lib for r in method_results)
     ]
     methods = sorted({r["method"] for r in method_results})
-    lines.append("| method | " + " | ".join(present) + " |")
-    lines.append("|---" * (len(present) + 1) + "|")
+    size_columns = ["n", "k"] if sized else []
+    header = ["method", *size_columns, *present]
+    lines.append("| " + " | ".join(header) + " |")
+    lines.append("|---" * len(header) + "|")
     for m in methods:
         cells = []
+        if sized:
+            cells += method_size_cells(method_results, m)
         for library in present:
             match = next(
                 (
@@ -370,6 +388,79 @@ def render(report: dict) -> str:
     return "\n".join(lines)
 
 
+def render_comparison(report: dict) -> str:
+    """基準の版との比較（`_regression`）のレポートをMarkdownにする。
+
+    退行した点だけを表にする。全点の値は結果JSONにある。
+    """
+    meta = report["_meta"]
+    rows: list[dict] = report["results"]
+    method = meta["method"]
+    baseline = meta["baseline"]
+    lines = [f"# {method.upper()}性能の退行チェック（基準: {baseline}）", ""]
+    if meta["new_method"]:
+        lines.append(
+            "基準の版にこの手法の性能比較が無いため、比較していない。"
+        )
+        return "\n".join(lines) + "\n"
+
+    flagged = [r for r in rows if r["slower"] or r["heavier"]]
+    time_ratios = [(r["confirmed"] or r["first"])["time_ratio"] for r in rows]
+    median = f"{statistics.median(time_ratios):.2f}" if rows else "-"
+    lines += [
+        (
+            f"比べた点: {len(rows)} / 退行: {len(flagged)} / "
+            f"基準の版に無い点: {len(report['skipped'])} / "
+            f"基準の版が失敗した点: {len(report['failed'])}。"
+            f"実行時間の比（現在 / 基準）の中央値: {median}。"
+        ),
+        (
+            f"閾値: 実行時間 {meta['time_threshold']}倍、"
+            f"ピークRSS {meta['rss_threshold']}倍（超えた点は"
+            f"{meta['confirm_rounds']}往復測り直し、再現したものだけを出す）。"
+        ),
+        "",
+    ]
+    if flagged:
+        lines += [
+            "> [!WARNING]",
+            f"> {baseline}より遅いか、メモリを多く使う点がある。",
+            "",
+            (
+                "| axis | n | k | cov_case | method | 実行時間（基準 → 現在） "
+                "| 比 | ピークRSS（基準 → 現在） | 比 |"
+            ),
+            "|---" * 9 + "|",
+        ]
+        for r in flagged:
+            c = r["confirmed"]
+            lines.append(
+                f"| {r['axis']} | {r['n']:,} | {r['k']} | {r['cov_case']} "
+                f"| {r['method']} "
+                f"| {_format_time(c['baseline_time_s'])} → "
+                f"{_format_time(c['current_time_s'])} "
+                f"| {c['time_ratio']:.2f}x "
+                f"| {_format_rss(c['baseline_rss_kb'])} → "
+                f"{_format_rss(c['current_rss_kb'])} "
+                f"| {c['rss_ratio']:.2f}x |"
+            )
+        lines.append("")
+    for title, entries in (
+        ("基準の版が失敗した点", report["failed"]),
+        ("基準の版に無い点", report["skipped"]),
+    ):
+        if not entries:
+            continue
+        lines += [f"## {title}", ""]
+        lines += [
+            f"- {e['axis']} n={e['n']:,} k={e['k']} {e['cov_case']} "
+            f"{e['method']}: `{e['reason']}`"
+            for e in entries
+        ]
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -378,4 +469,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     report_data = json.loads(args.report.read_text())
-    print(render(report_data))
+    if report_data["_meta"].get("kind") == "baseline_comparison":
+        print(render_comparison(report_data))
+    else:
+        print(render(report_data))

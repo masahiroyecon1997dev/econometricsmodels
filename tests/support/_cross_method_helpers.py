@@ -51,3 +51,13 @@ def fit_re(df, *, two_way=False, time_column="time", **options):
         effects=effects,
         options=REOptions(**options),
     ).fit()
+
+
+# IVの推定量ごとの`IVOptions`の引数（`kclass`は`kappa`が必須）。推定量ごとに経路が分かれる検査を
+# 全推定量にかけるときに使う。
+IV_ESTIMATOR_OPTIONS: dict[str, dict] = {
+    "2sls": {"estimator": "2sls"},
+    "gmm": {"estimator": "gmm"},
+    "liml": {"estimator": "liml"},
+    "kclass": {"estimator": "kclass", "kappa": 0.5},
+}

@@ -305,6 +305,51 @@
         "effective_f": 8.0924534775004
       }
     },
+    "unbalanced_disconnected": {
+      "classical": {
+        "cragg_donald_f": 80.7842195389155
+      },
+      "hc1": {
+        "cragg_donald_f": 80.7842195389155,
+        "rk_wald_f": 76.6464606089877,
+        "effective_f": 78.5529640515372
+      },
+      "cluster": {
+        "cragg_donald_f": 80.7842195389155,
+        "rk_wald_f": 72.1766510322666,
+        "effective_f": 72.4983858427367
+      },
+      "cluster_time": {
+        "cragg_donald_f": 80.7842195389155,
+        "rk_wald_f": 185.81006804813,
+        "effective_f": 48.6872171952785
+      },
+      "cluster_region": {
+        "cragg_donald_f": 80.7842195389155,
+        "rk_wald_f": 42.3144078721332,
+        "effective_f": 47.6432265651636
+      }
+    },
+    "df1_boundary_two_way": {
+      "classical": {
+        "cragg_donald_f": 7.17526532033863
+      },
+      "hc1": {
+        "cragg_donald_f": 7.17526532033863,
+        "rk_wald_f": 6.18257371570655,
+        "effective_f": 6.75696110044751
+      },
+      "cluster": {
+        "cragg_donald_f": 7.17526532033863,
+        "rk_wald_f": 5.59509188646381,
+        "effective_f": 5.34282233056546
+      },
+      "cluster_time": {
+        "cragg_donald_f": 7.17526532033863,
+        "rk_wald_f": 81.4344516102834,
+        "effective_f": 42.8595106663958
+      }
+    },
     "high_variance": {
       "classical": {
         "cragg_donald_f": 172.721999905405
@@ -490,15 +535,56 @@
           "rk_wald_f": 112.728010661062,
           "effective_f": 192.662514473054
         }
+      },
+      "df1_boundary_two_way": {
+        "classical": {
+          "cragg_donald_f": 10.0400061197925
+        },
+        "hc1": {
+          "cragg_donald_f": 10.0400061197925,
+          "rk_wald_f": 16.6950269774388,
+          "effective_f": 17.0650664086734
+        }
       }
     }
   },
-  "wooldridge": {},
+  "wooldridge": {
+    "crime4": {
+      "classical": {
+        "cragg_donald_f": 24.2625474433664
+      },
+      "hc1": {
+        "cragg_donald_f": 24.2625474433664,
+        "rk_wald_f": 5.61416317514353,
+        "effective_f": 9.14089659413298
+      },
+      "cluster": {
+        "cragg_donald_f": 24.2625474433664,
+        "rk_wald_f": 4.49190292148311,
+        "effective_f": 7.43205442005466
+      }
+    },
+    "jtrain": {
+      "classical": {
+        "cragg_donald_f": 28.2727356592307
+      },
+      "hc1": {
+        "cragg_donald_f": 28.2727356592307,
+        "rk_wald_f": 25.5282671573866,
+        "effective_f": 26.5436643399288
+      },
+      "cluster": {
+        "cragg_donald_f": 28.2727356592307,
+        "rk_wald_f": 21.9731478459889,
+        "effective_f": 23.8278227827898
+      }
+    }
+  },
   "_meta": {
     "method": "fe_iv",
-    "generated_at": "2026-11-21T05:47:27.143222+00:00",
+    "generated_at": "2026-12-13T05:38:52.367970+00:00",
     "reference": "ivDiag (R)",
-    "ivdiag_version": "1.0.8",
+    "ivdiag_version": "1.0.9",
     "note": "ivDiagのFE引数で固定効果を吸収。cragg_donald_fはF.standard（cov_typeによらない）、rk_wald_fはhc1がF.robust・クラスターがF.cluster、effective_fはeff_F（hc1はrobust、クラスターはcluster。prec=14）。classicalはCragg-Donaldだけ。内生変数が複数のシナリオ・3-way・DK・HC2・HC3は比べられない。2-wayのクラスターは、固定効果がネストしないsectorだけ（ネストするとivDiagの自由度の数え方が違う）。"
   }
 }

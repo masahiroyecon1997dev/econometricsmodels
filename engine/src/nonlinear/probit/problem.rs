@@ -3,7 +3,7 @@
 #[cfg(test)]
 use super::input::ProbitInput;
 use super::model::log_likelihood;
-use crate::nonlinear::common::{U_CLAMP, clamped_pdf_cdf, linear_predictor};
+use crate::nonlinear::common::{ScoreRows, U_CLAMP, clamped_pdf_cdf, linear_predictor};
 use argmin::core::{CostFunction, Error as OptimizerError, Gradient, Hessian};
 use faer::Mat;
 use statrs::distribution::Normal;
@@ -90,6 +90,34 @@ impl ProbitProblem {
             .map(|i| self.generalized_residual(i, params, &normal))
             .collect();
         Mat::from_fn(n, k, |i, j| lambdas[i] * (*self.x.get(i, j)))
+    }
+}
+
+/// [`ProbitProblem::scores`]と同じスコアを、`n×k`の行列を作らず行ブロックごとに供給する
+/// （[`ScoreRows`]。各要素は`scores`と同じ演算なのでビット単位で同じ）。
+pub(super) struct ProbitScoreRows<'a> {
+    pub(super) problem: &'a ProbitProblem,
+    pub(super) params: &'a [f64],
+}
+
+impl ScoreRows for ProbitScoreRows<'_> {
+    fn nrows(&self) -> usize {
+        self.problem.x.nrows()
+    }
+
+    fn ncols(&self) -> usize {
+        self.problem.x.ncols()
+    }
+
+    fn fill_rows(&self, start: usize, out: &mut Mat<f64>) {
+        let normal = Normal::standard();
+        for r in 0..out.nrows() {
+            let i = start + r;
+            let lambda = self.problem.generalized_residual(i, self.params, &normal);
+            for j in 0..out.ncols() {
+                *out.get_mut(r, j) = lambda * (*self.problem.x.get(i, j));
+            }
+        }
     }
 }
 
@@ -222,6 +250,37 @@ mod tests {
         assert!((hessian[0][1] - w * 10.0).abs() < 1e-9, "{:?}", hessian);
         assert!((hessian[1][0] - w * 10.0).abs() < 1e-9, "{:?}", hessian);
         assert!((hessian[1][1] - w * 30.0).abs() < 1e-9, "{:?}", hessian);
+    }
+
+    /// 行ブロックの供給元は`scores`とビット単位で同じ値を、開始行・行数を変えても返す。
+    #[test]
+    fn score_rows_match_the_score_matrix_bit_for_bit() {
+        let input = small_input();
+        let problem = ProbitProblem::new(&input);
+        for params in [vec![0.0, 0.0], vec![0.3, -0.7], vec![40.0, -25.0]] {
+            let scores = problem.scores(&params);
+            let rows = ProbitScoreRows {
+                problem: &problem,
+                params: &params,
+            };
+            assert_eq!(
+                (rows.nrows(), rows.ncols()),
+                (scores.nrows(), scores.ncols())
+            );
+            for (start, len) in [(0, 4), (1, 2), (3, 1)] {
+                let mut block = Mat::<f64>::zeros(len, scores.ncols());
+                rows.fill_rows(start, &mut block);
+                for r in 0..len {
+                    for j in 0..scores.ncols() {
+                        assert_eq!(
+                            block.get(r, j).to_bits(),
+                            scores.get(start + r, j).to_bits(),
+                            "start {start} ({r}, {j})"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// `scores`は行ごとの一般化残差`λᵢ`を観測あたり1回だけ計算して行を埋める。セルごとに
@@ -595,6 +654,7 @@ mod tests {
     /// `hessian_weight`の非負性をクランプ領域まで振って検証するproperty-basedテスト。
     mod proptests {
         use super::*;
+        use crate::shared::test_timeout::proptest_config;
         use proptest::collection;
         use proptest::prelude::*;
 
@@ -644,7 +704,7 @@ mod tests {
         }
 
         proptest! {
-            #![proptest_config(ProptestConfig::with_cases(256))]
+            #![proptest_config(proptest_config(256))]
 
             /// 任意のパラメータ点で、観測ごとのHessian重み`wᵢ=λᵢ(λᵢ+z̃ᵢ)`が非負で、Hessian
             /// `X'WX`が半正定値（対角成分が非負、任意の`v`で`v'Hv≥0`）になる。`A(u)=λ(λ+u)>0`

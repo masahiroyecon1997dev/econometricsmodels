@@ -21,6 +21,7 @@ use crate::panel::fe_iv::common::FeIvInput;
 use crate::shared::error::ErrorInfo;
 use crate::shared::error_catalog::ErrorCode;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 fn assert_close(actual: f64, expected: f64, rtol: f64, label: &str) {
     assert!(
@@ -329,7 +330,8 @@ fn within_iv(
 #[test]
 fn dk_without_lags_equals_clustering_by_time() {
     let dk = || FeCovType::Dk {
-        bandwidth: Some(0),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(0.0),
         time: TimeKeys::lexicographic(time_labels()),
     };
     let by_time = || FeCovType::Cluster {
@@ -383,6 +385,7 @@ fn partial_f_and_cragg_donald_do_not_depend_on_the_covariance_type_and_agree_for
         FeCovType::Hc3,
         FeCovType::Cluster { groups: None },
         FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth: None,
             time: TimeKeys::lexicographic(time_labels()),
         },
@@ -469,8 +472,9 @@ fn dk_with_at_most_as_many_periods_as_score_dimensions_is_undefined() {
     // 時点3つ（`r % 4 != 3`の行）。内生変数1個・操作変数3個で`d = 3 = T`。
     let rows: Vec<usize> = all_rows().into_iter().filter(|r| r % 4 != 3).collect();
     let time: Vec<String> = rows.iter().map(|&r| time_labels()[r].clone()).collect();
-    for bandwidth in [Some(0), Some(1), None] {
+    for bandwidth in [Some(0.0), Some(1.0), None] {
         let cov = FeCovType::Dk {
+            kernel: HacKernel::Bartlett,
             bandwidth,
             time: TimeKeys::lexicographic(time.clone()),
         };
@@ -493,7 +497,8 @@ fn dk_with_at_most_as_many_periods_as_score_dimensions_is_undefined() {
     }
     // 時点が4つなら（`T > d`）LMは計算できる。
     let cov = FeCovType::Dk {
-        bandwidth: Some(0),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(0.0),
         time: TimeKeys::lexicographic(time_labels()),
     };
     let fitted = fit(
@@ -509,13 +514,14 @@ fn dk_with_at_most_as_many_periods_as_score_dimensions_is_undefined() {
 #[test]
 fn dk_diagnostics_use_the_bandwidth_that_fit_resolved() {
     let dk = |bandwidth| FeCovType::Dk {
+        kernel: HacKernel::Bartlett,
         bandwidth,
         time: TimeKeys::lexicographic(time_labels()),
     };
     let make = || input_spec(&all_rows(), &[entity_labels()], 1, 1, 2);
     let automatic = fit(make(), FeEffects::OneWay, dk(None)).unwrap();
     let used = automatic.dk_bandwidth_used().unwrap();
-    let explicit = fit(make(), FeEffects::OneWay, dk(Some(used as i64))).unwrap();
+    let explicit = fit(make(), FeEffects::OneWay, dk(Some(used))).unwrap();
     let (a, b) = (
         automatic.kleibergen_paap().unwrap(),
         explicit.kleibergen_paap().unwrap(),
@@ -525,12 +531,52 @@ fn dk_diagnostics_use_the_bandwidth_that_fit_resolved() {
         automatic.effective_f(0.05).unwrap(),
         explicit.effective_f(0.05).unwrap()
     );
-    let other = fit(make(), FeEffects::OneWay, dk(Some(used as i64 + 1))).unwrap();
+    let other = fit(make(), FeEffects::OneWay, dk(Some(used + 1.0))).unwrap();
     assert_ne!(
         other.kleibergen_paap().unwrap().rk_lm,
         a.rk_lm,
         "a different bandwidth must change the statistic"
     );
+}
+
+/// カーネルは`fit`の`cov_type`のものが診断に渡る。ラグの無い`bandwidth = 0`はカーネルに依らず、
+/// ラグがあればカーネルで値が変わる。
+#[test]
+fn dk_diagnostics_use_the_kernel_that_fit_was_given() {
+    let diagnostics = |kernel, bandwidth| {
+        let cov = FeCovType::Dk {
+            kernel,
+            bandwidth: Some(bandwidth),
+            time: TimeKeys::lexicographic(time_labels()),
+        };
+        let make = || input_spec(&all_rows(), &[entity_labels()], 1, 1, 2);
+        let fitted = fit(make(), FeEffects::OneWay, cov).unwrap();
+        assert_eq!(fitted.dk_kernel_used(), Some(kernel));
+        let kp = fitted.kleibergen_paap().unwrap();
+        (
+            kp.rk_lm.unwrap().statistic,
+            fitted.effective_f(0.05).unwrap().statistic,
+            kp.rk_wald_f.unwrap(),
+        )
+    };
+    let bartlett = diagnostics(HacKernel::Bartlett, 2.0);
+    // 非整数のバンド幅も診断に渡る（QS）。
+    let qs = |bandwidth| diagnostics(HacKernel::QuadraticSpectral, bandwidth);
+    assert!((qs(1.5).0 - qs(2.0).0).abs() > 1e-6);
+    assert!((qs(1.5).1 - qs(2.0).1).abs() > 1e-6);
+    for kernel in [HacKernel::Parzen, HacKernel::QuadraticSpectral] {
+        assert_eq!(
+            diagnostics(kernel, 0.0),
+            diagnostics(HacKernel::Bartlett, 0.0)
+        );
+        let (lm, effective_f, wald_f) = diagnostics(kernel, 2.0);
+        assert!((lm - bartlett.0).abs() > 1e-6, "{kernel:?} rk LM");
+        assert!(
+            (effective_f - bartlett.1).abs() > 1e-6,
+            "{kernel:?} effective F"
+        );
+        assert!((wald_f - bartlett.2).abs() > 1e-6, "{kernel:?} rk Wald F");
+    }
 }
 
 /// 列を`group`内で平均を引く。

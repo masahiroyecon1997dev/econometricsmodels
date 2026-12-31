@@ -3,8 +3,8 @@
 use crate::nonlinear::common::resolve_mle_tol_default;
 use crate::shared::option_repr::PyRepr;
 use crate::shared::option_values::{
-    extract_strict_float, extract_strict_int, extract_strict_opt_column, extract_strict_opt_float,
-    extract_strict_text,
+    extract_strict_bool, extract_strict_float, extract_strict_int, extract_strict_opt_column,
+    extract_strict_opt_float, extract_strict_text,
 };
 use pyo3::prelude::*;
 
@@ -36,7 +36,7 @@ pub struct TobitOptions {
     /// If the user's `x` already contains a constant column while this is true,
     /// the resulting perfect collinearity raises `ComputationError` (singular
     /// design matrix).
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub include_intercept: bool,
 
     /// Confidence level for confidence intervals, in the range (0, 1).
@@ -60,38 +60,51 @@ pub struct TobitOptions {
     #[pyo3(get)]
     pub max_iter: i64,
 
-    /// Convergence tolerance. For `solver="newton"`, an absolute threshold on
-    /// the total gradient norm (default `1e-6`). For `solver="bfgs"`/`"lbfgs"`,
-    /// a per-observation-average gradient threshold (the total gradient norm
-    /// divided by the number of observations must fall below `tol`, default
-    /// `1e-8`), matching how statsmodels/scipy normalize convergence checks
-    /// by `nobs`. The two defaults are not interchangeable: Newton's absolute
-    /// semantics with a `1e-8` threshold (or bfgs/lbfgs's normalized
-    /// semantics with a `1e-6` threshold) measurably degrades either speed or
-    /// precision. Passing `tol` explicitly always uses the
-    /// semantics of the chosen `solver`. For `bfgs`/`lbfgs`, the solver also
-    /// reports convergence when the gradient norm is within `100 * tol` of the
-    /// target and the line search can no longer make progress because the
-    /// log-likelihood has reached floating-point precision (common with very
-    /// large samples); this window scales with `tol`, so it widens if you
-    /// loosen `tol`. For `bfgs`/`lbfgs`, `tol` decides when the iteration
-    /// stops, so the estimate falls short of the exact maximum by roughly the
-    /// Newton step at the stopping point. In the verification scenarios the
+    /// Convergence tolerance on the norm of the gradient of the log-likelihood.
+    /// The gradient is taken in the solver's internal, rescaled parameterization,
+    /// not with respect to the reported coefficients (see "Model and
+    /// estimator" in the definitions of Tobit).
+    ///
+    /// What the threshold applies to depends on `solver`:
+    ///
+    /// - `"newton"`: the total gradient norm must fall below `tol` (default
+    ///   `1e-6`). It also reports convergence when the gradient has stopped
+    ///   decreasing at floating-point precision and its norm is below
+    ///   `1e4 * tol`.
+    /// - `"bfgs"` and `"lbfgs"`: the total gradient norm divided by the number of
+    ///   observations must fall below `tol` (default `1e-8`), matching
+    ///   statsmodels, which passes the log-likelihood divided by `nobs` to
+    ///   scipy's optimizers.
+    ///
+    /// A `tol` passed explicitly is interpreted as described for the chosen
+    /// `solver`. The two defaults are not interchangeable: swapping them
+    /// measurably degrades speed or precision.
+    ///
+    /// `"bfgs"` and `"lbfgs"` also report convergence when the line search can no
+    /// longer make progress because the log-likelihood has reached
+    /// floating-point precision (common with very large samples) and the
+    /// gradient norm is below 100 times the threshold above. This window widens
+    /// if you loosen `tol`.
+    ///
+    /// Because `"bfgs"` and `"lbfgs"` stop at a convergence criterion, their
+    /// estimate falls short of the exact maximum by roughly the Newton step at
+    /// the stopping point. In the verification scenarios the
     /// coefficients and standard errors differ from those of `solver="newton"`
     /// by about `2e-7` in relative terms. A smaller `tol` often brings them
     /// closer, but a run also stops when the log-likelihood no longer changes
     /// within floating-point precision, and then a smaller `tol` changes
-    /// nothing. Note: the solver-dependent default is resolved once, at
-    /// construction time. Changing `solver` afterwards via the setter does not
-    /// re-resolve `tol` — set both together (or set `tol` explicitly) if you
-    /// change `solver` after construction.
+    /// nothing.
+    ///
+    /// The solver-dependent default is resolved once, when the options object is
+    /// created. Changing `solver` afterwards does not change `tol`, so set both
+    /// together if you change `solver`.
     #[pyo3(get)]
     pub tol: f64,
 
     /// If true (default), raise `ComputationError` when the solver fails to
     /// converge within `max_iter` iterations. If false, return the result at the
     /// final iterate instead (with `converged=False`).
-    #[pyo3(get, set)]
+    #[pyo3(get)]
     pub raise_on_non_convergence: bool,
 
     /// Lower censoring bound. `None` means "no censoring from below". Defaults to
@@ -149,12 +162,14 @@ impl TobitOptions {
     #[allow(clippy::too_many_arguments)]
     fn new(
         #[pyo3(from_py_with = crate::shared::option_values::cov_type_arg)] cov_type: String,
+        #[pyo3(from_py_with = crate::shared::option_values::include_intercept_arg)]
         include_intercept: bool,
         #[pyo3(from_py_with = crate::shared::option_values::confidence_level_arg)] confidence_level: f64,
         #[pyo3(from_py_with = crate::shared::option_values::cluster_arg)] cluster: Option<String>,
         #[pyo3(from_py_with = crate::shared::option_values::solver_arg)] solver: String,
         #[pyo3(from_py_with = crate::shared::option_values::max_iter_arg)] max_iter: i64,
         #[pyo3(from_py_with = crate::shared::option_values::tol_arg)] tol: Option<f64>,
+        #[pyo3(from_py_with = crate::shared::option_values::raise_on_non_convergence_arg)]
         raise_on_non_convergence: bool,
         #[pyo3(from_py_with = crate::shared::option_values::lower_arg)] lower: Option<f64>,
         #[pyo3(from_py_with = crate::shared::option_values::upper_arg)] upper: Option<f64>,
@@ -173,6 +188,12 @@ impl TobitOptions {
             lower,
             upper,
         }
+    }
+
+    #[setter]
+    fn set_include_intercept(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.include_intercept = extract_strict_bool(value, "include_intercept")?;
+        Ok(())
     }
 
     #[setter]
@@ -220,6 +241,12 @@ impl TobitOptions {
     #[setter]
     fn set_solver(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
         self.solver = extract_strict_text(value, "solver")?;
+        Ok(())
+    }
+
+    #[setter]
+    fn set_raise_on_non_convergence(&mut self, value: &Bound<'_, PyAny>) -> PyResult<()> {
+        self.raise_on_non_convergence = extract_strict_bool(value, "raise_on_non_convergence")?;
         Ok(())
     }
 

@@ -2,8 +2,10 @@
 //! クラスター数・被説明変数の定数）。
 
 use super::error::IvError;
-use super::input::{IvInput, mat_column_to_vec};
+use super::input::IvInput;
+use super::k_class_spec::KClassSpec;
 use crate::linear::ols::CovType;
+use crate::shared::covariance::{resolve_hac_bandwidth, validate_hac_rank};
 use crate::shared::error::{ClusterSetting, CommonError};
 use crate::shared::gmm_iteration::GmmType;
 use crate::shared::validation::{
@@ -42,7 +44,8 @@ fn validate_observation_counts(input: &IvInput) -> Result<(), IvError> {
 /// `groups=None`（`MissingClusterColumn`は呼び出し側が別途扱う）では何もしない。
 ///
 /// `rank(Ŝ) ≤ g - 1`のため`g <= q`でロバストWald/F（χ²）検定の`q×q`部分行列が構造的に
-/// 特異になる（`validate_cluster_count_covers_slopes`参照）。構造方程式の結果は全体Wald
+/// 特異になる（`validate_cluster_count_covers_slopes`参照。`κ ≠ 1`のk-classと過剰識別のCUEは
+/// 上限が`g`だが、同じ条件で弾く）。構造方程式の結果は全体Wald
 /// 検定を必須の出力に持つため拒否する（第一段階は全体F検定が診断なので、`g <= q_first`でも
 /// 失敗させず`None`にする。`compute_first_stage`参照）。第一段階の傾き係数の数は識別条件に
 /// より構造方程式以上のため、`compute_first_stage`より先にこのチェックを行わないと、
@@ -69,6 +72,31 @@ pub(super) fn validate_structural_cluster_count(
     Ok(())
 }
 
+/// `cov_type=Hac`のQSのバンド幅が構造方程式の傾き係数の数`q`を支えられることを検証する
+/// （[`validate_structural_cluster_count`]のHAC版。第一段階は`compute_first_stage`が全体F検定だけを
+/// `None`にする）。バンド幅の範囲・整数の検査の失敗は共分散の計算が返す。
+///
+/// # Errors
+/// QSのバンド幅が大きすぎる: `CommonError::HacQsBandwidthTooLarge`
+fn validate_structural_hac_rank(input: &IvInput, cov_type: &CovType) -> Result<(), CommonError> {
+    let CovType::Hac {
+        kernel, bandwidth, ..
+    } = cov_type
+    else {
+        return Ok(());
+    };
+    let n = input.nobs();
+    let Ok(bandwidth) = resolve_hac_bandwidth(*kernel, *bandwidth, n) else {
+        return Ok(());
+    };
+    validate_hac_rank(
+        *kernel,
+        bandwidth,
+        n,
+        input.k_exog() + input.k_endog() - usize::from(input.has_intercept()),
+    )
+}
+
 /// 構造方程式の被説明変数が全行で同じ値で、切片のあるモデルが説明するものを持たない入力を弾く
 /// （`CommonError::OutcomeConstant`、`ValidationError`）。切片なしのモデルでは定数でも非中心化の
 /// 総平方和が正なので対象外。`TwoSlsEstimator::fit`・`GmmEstimator::fit`と`engine_pybind`の`fit`が
@@ -77,8 +105,8 @@ pub(super) fn validate_structural_cluster_count(
 /// # Errors
 /// 切片があり、被説明変数がすべて同じ値: `CommonError::OutcomeConstant`
 fn validate_outcome_not_constant(input: &IvInput) -> Result<(), CommonError> {
-    let y = input.y();
-    if input.has_intercept() && has_no_variation(&mat_column_to_vec(y, 0)) {
+    // 重みありの`y`は`sqrt(w)`倍済みなので、元の尺度で判定する（スケール後は一定でない）。
+    if input.has_intercept() && has_no_variation(&input.original_y()) {
         return Err(CommonError::OutcomeConstant {
             column: input.dep_var_name().to_string(),
         });
@@ -90,7 +118,7 @@ fn validate_outcome_not_constant(input: &IvInput) -> Result<(), CommonError> {
 /// `engine_pybind`の`fit`が共有する）。順序は`confidence_level`の範囲 → `gmm_type`の反復設定
 /// （`gmm_max_iter`→`gmm_tol`。`None`なら2SLS）→ 識別の順序条件（`len(instruments) >= len(x_endog)`）→
 /// `validate_observation_counts`（観測数）→ `validate_structural_cluster_count`
-/// （`cov_type=Cluster`のクラスター数）→ `validate_outcome_not_constant`（被説明変数が定数）で、
+/// （`cov_type=Cluster`のクラスター数）→ `validate_structural_hac_rank`（`cov_type=Hac`のQSのバンド幅）→ `validate_outcome_not_constant`（被説明変数が定数）で、
 /// OLS・Logit・Probit・Tobitと同じく、設定値の検査をデータの大きさに依る検査より先に行う。
 /// 構造方程式の検証は、第一段階の失敗に構造方程式側の`k`・`q`が隠れないよう、いずれも
 /// `compute_first_stage`より前に呼ぶ（理由は各関数のdocコメント）。
@@ -107,12 +135,23 @@ pub fn validate_iv_fit_inputs(
     cov_type: &CovType,
     confidence_level: f64,
     gmm_type: Option<&GmmType>,
+    k_class: Option<&KClassSpec>,
 ) -> Result<(), IvError> {
     if !(confidence_level > 0.0 && confidence_level < 1.0) {
         return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
     }
     if let Some(gmm_type) = gmm_type {
+        // 重みありの`IvInput`（`sqrt(w)`倍済み）はGMMに未対応。`engine_pybind`が利用者向けの
+        // `ValidationError`で先に弾くので、ここへ届くのはRust APIの誤用だけ。
+        if input.sqrt_weights().is_some() {
+            return Err(
+                CommonError::internal("weights are not supported for GMM".to_string()).into(),
+            );
+        }
         gmm_type.validate()?;
+    }
+    if let Some(spec) = k_class {
+        spec.validate()?;
     }
     if input.k_instruments() < input.k_endog() {
         return Err(IvError::InsufficientInstruments {
@@ -122,6 +161,7 @@ pub fn validate_iv_fit_inputs(
     }
     validate_observation_counts(input)?;
     validate_structural_cluster_count(input, cov_type)?;
+    validate_structural_hac_rank(input, cov_type)?;
     validate_outcome_not_constant(input)?;
     Ok(())
 }
@@ -376,6 +416,42 @@ mod tests {
         assert_eq!(
             validate_structural_cluster_count(&input, &CovType::Cluster { groups: None }),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn validate_iv_fit_inputs_rejects_a_weighted_input_for_gmm_only() {
+        let weighted = || {
+            IvInput::from_columns_weighted(
+                &[1.0, 2.0, 4.0, 3.0, 6.0, 5.0],
+                &[vec![1.0, 3.0, 2.0, 5.0, 4.0, 6.0]],
+                vec!["x1".to_string()],
+                &[vec![2.0, 1.0, 4.0, 3.0, 6.0, 7.0]],
+                vec!["endog1".to_string()],
+                &[
+                    vec![1.0, 2.0, 2.5, 4.0, 3.0, 5.0],
+                    vec![2.0, 1.0, 3.0, 5.0, 4.0, 7.0],
+                ],
+                vec!["z1".to_string(), "z2".to_string()],
+                true,
+                "y".to_string(),
+                &[1.0, 2.0, 1.5, 0.5, 3.0, 1.0],
+                "w".to_string(),
+            )
+            .unwrap()
+        };
+        assert!(validate_iv_fit_inputs(&weighted(), &CovType::Classical, 0.95, None, None).is_ok());
+        let err = validate_iv_fit_inputs(
+            &weighted(),
+            &CovType::Classical,
+            0.95,
+            Some(&GmmType::OneStep),
+            None,
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, IvError::Common(CommonError::Internal { .. })),
+            "{err:?}"
         );
     }
 }

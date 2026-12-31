@@ -1,6 +1,6 @@
 """FEIV（固定効果つきの2SLS・GMM）の実行時間・ピークRSS を計測するベンチマークスクリプト（engine 単独）。
 
-CLAUDE.md 1章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
+CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けるため、
 `FEIV(...).fit()` 全体（Python API 呼び出し、Arrow 変換・PyO3 オーバーヘッド込みの
 エンドツーエンド）を計測する。
 
@@ -24,7 +24,7 @@ Tobit と同じく、他ライブラリとの相対比較ではなく、engine �
 
 ## 計測範囲に診断が含まれる
 
-`FEIV.fit()` は係数・標準誤差に加えて、Sargan（過剰識別のとき）・Wu-Hausman・弱操作変数の
+`FEIV.fit()` は係数・標準誤差に加えて、過剰識別検定（過剰識別のとき）・Wu-Hausman・弱操作変数の
 部分F・パネルR²・全体のF検定を**常に一括計算する**。計測した時間はこれらを含む（比較対象が
 無いので対称性の調整は要らない）。Cragg-Donald・Kleibergen-Paap・有効Fは事後診断のメソッドで、
 `fit()` では計算しないため計測に含まない。
@@ -76,7 +76,8 @@ FEIV は `y`・`x_exog`・`x_endog`・操作変数の全列に同じ within 変�
 
 `estimator="gmm"` の変種を `extra_methods` の代表点（n=1,000,000・k=5・classical）に足す。
 名前は `gmm_<方式>[_<構造>|_<重み>]`。内生変数・操作変数の数と効果の構造は 2SLS の同名の
-method と同じで、重みの既定は engine の既定と同じ `cluster`。
+method と同じで、重みは指定が無ければ `cluster`（パネルで勧める重み。engine の既定は
+`classical`なので明示して指定する）。
 
 | method | 方式 | 重み | 構造 |
 |---|---|---|---|
@@ -86,21 +87,24 @@ method と同じで、重みの既定は engine の既定と同じ `cluster`。
 | `gmm_iterated_robust` | 反復 | robust | `one_way` |
 | `gmm_two_way_unbalanced` | 2段階 | cluster | `two_way_unbalanced` |
 | `gmm_endog3` | 2段階 | cluster | `endog3`（内生3・操作変数5） |
+| `gmm_cue` | 連続更新 | cluster | `one_way` |
 
 cov 軸（n=100,000・k=5、1-way）には、2段階・cluster 重みの GMM の標準誤差を
 `gmm_hc1`・`gmm_hc2`・`gmm_hc3`・`gmm_cluster`・`gmm_dk` として足す（3次元の効果での GMM は測らない）。
 
 - **計測範囲**: GMM の `fit()` は within 変換（全列に1回）・重み行列の推定・係数・標準誤差・
-  Hansen J（過剰識別のとき）・R²・全体の Wald 検定まで一括で計算する。第一段階・弱操作変数の
-  診断・Wu-Hausman は GMM には無いので、同じ構造の 2SLS より軽くなりうる。重みの反復
-  （`iterated`）は `gmm_max_iter=100`・`gmm_tol=1e-6` を明示して固定する。
+  Hansen J（過剰識別のとき）・R²・全体の Wald 検定・第一段階・弱操作変数の部分F・
+  Wu-Hausman まで一括で計算する（同じ構造の 2SLS に重み行列の推定が加わる）。重みの反復
+  （`iterated`）と連続更新（`cue`。重みを反復せず、重みを係数の関数として `J` を最小化する）は
+  `gmm_max_iter=100`・`gmm_tol=1e-6` を明示して固定する。
 - **反復回数**: 反復 GMM の反復回数 `n_iter` は結果 JSON の各行に入る。n=10,000〜100,000 の
   試し測りでは、反復 GMM は重みが cluster でも robust でも 3 回（2段階は 2 回）で収束し、
   `gmm_tol` を 1e-6 から 1e-14 まで締めても 3〜4 回で時間もほぼ変わらない。method 軸の代表点
   （n=1,000,000）では反復 GMM も 2 回で収束し、2段階と費用が区別できない。反復回数を動かす
-  変種（`gmm_tol` 違い）は情報が増えないので置かない。
+  変種（`gmm_tol` 違い）は情報が増えないので置かない。連続更新 GMM の `n_iter` は最適化の反復数で、
+  重みの反復回数とは意味が違う。
 - **`robust` 重みの意味**: within 変換した誤差は個体内で相関するため、`robust` 重みは小さい T で
-  は統計的に妥当でない（engine の既定が `cluster` の理由）。ここでは重み行列の種類による
+  は統計的に妥当でない（`cluster` を基準の重みにする理由）。ここでは重み行列の種類による
   計算費用の違いを見るためだけに測る。
 
 使用例（リポジトリルートから）:
@@ -176,7 +180,7 @@ _STRUCTURES = {
     "inst6": _Structure((_ENTITY_COL,), 1, 6),
 }
 
-# 反復 GMM の上限回数と許容誤差。engine の既定値と同じ数値だが、既定が変わっても
+# 反復 GMM・連続更新 GMM の上限回数と許容誤差。engine の既定値と同じ数値だが、既定が変わっても
 # 計測条件が動かないよう明示する（2段階 GMM は反復しないので渡さない）。
 _GMM_MAX_ITER = 100
 _GMM_TOL = 1e-6
@@ -191,8 +195,8 @@ def _gmm(
     )
 
 
-# GMM の method。名前は`gmm_<方式>[_<構造>|_<重み>]`。重みの既定は`cluster`（engine の
-# 既定と同じ）で、`robust`は重み行列の種類の違いを見る。`two_way_unbalanced`・`endog3`は
+# GMM の method。名前は`gmm_<方式>[_<構造>|_<重み>]`。重みは指定が無ければ`cluster`（パネルで
+# 勧める重み）で、`robust`は重み行列の種類の違いを見る。`two_way_unbalanced`・`endog3`は
 # 構造の代表点（モーメント数・within変換の費用が変わる）。
 _GMM_STRUCTURES = {
     "gmm_two_step": _gmm("one_way", "two_step"),
@@ -201,6 +205,8 @@ _GMM_STRUCTURES = {
     "gmm_iterated_robust": _gmm("one_way", "iterated", "robust"),
     "gmm_two_way_unbalanced": _gmm("two_way_unbalanced", "two_step"),
     "gmm_endog3": _gmm("endog3", "two_step"),
+    # 連続更新GMM（`gmm_max_iter`・`gmm_tol`は反復GMMと同じ数値を明示する）。
+    "gmm_cue": _gmm("one_way", "cue"),
 }
 _STRUCTURES.update(_GMM_STRUCTURES)
 _GMM_METHODS = tuple(_GMM_STRUCTURES)
@@ -212,7 +218,7 @@ _COV_CASES = (
     CovCase("hc1", "hc1"),
     CovCase("hc2", "hc2"),
     CovCase("hc3", "hc3"),
-    # 個体クラスター（クラスター列はハーネスが作らず、engine は`effects`の先頭を既定で使う）。
+    # 個体クラスター（クラスター列はハーネスが作らないので、engine には entity 列を指定する）。
     CovCase("cluster", "cluster"),
     CovCase("dk", "dk"),
     # 3次元の固定効果のHC2/HC3（モジュールdocstring「軸」参照）。
@@ -295,10 +301,15 @@ def _fit_once_engine(ctx: FitContext) -> FEIVResults:
             gmm_type=structure.gmm_type,
             gmm_weight_type=structure.gmm_weight_type,
         )
-        if structure.gmm_type == "iterated":
+        if structure.gmm_type in ("iterated", "cue"):
             kwargs.update(gmm_max_iter=_GMM_MAX_ITER, gmm_tol=_GMM_TOL)
     elif structure.estimator != "2sls":
         raise ValueError(f"unknown estimator: {structure.estimator!r}")
+    # クラスターSEとクラスター重みは個体でクラスタリングする（列は明示が必須）。
+    if ctx.cov_type == "cluster" or (
+        structure.estimator == "gmm" and structure.gmm_weight_type == "cluster"
+    ):
+        kwargs["cluster"] = _ENTITY_COL
     if ctx.cov_type == "dk":
         kwargs["dk_time"] = _TIME_COL
     elif ctx.cov_type not in _ENGINE_COV_TYPES:

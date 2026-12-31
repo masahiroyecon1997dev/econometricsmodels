@@ -30,13 +30,20 @@ from benchmark.common import (
     SYNTHETIC_FORMULA,
     TOBIT_MROZ_FORMULA,
     balanced_cluster_groups,
+    build_formula,
     group_by_dataset_source,
     imbalanced_cluster_groups,
     load_frozen_dataset,
+    two_group_labels,
 )
 from benchmark.common.load_wooldridge import load as load_wooldridge
-from benchmark.nonlinear.constants import NON_CLUSTER_COV_TYPES
+from benchmark.nonlinear.constants import (
+    BOUNDARY_COV_TYPES,
+    NON_CLUSTER_COV_TYPES,
+    NON_NEWTON_SOLVERS,
+)
 from benchmark.nonlinear.datasets import (
+    TOBIT_BOUNDARY_SCENARIOS,
     TOBIT_ERROR_PATH_SCENARIOS,
     TOBIT_SCENARIOS,
 )
@@ -48,7 +55,10 @@ from benchmark.nonlinear.references.scipy_tobit import (
 
 # 数値比較する合成シナリオ（エラーパス専用シナリオを除いた全て）。
 NUMERIC_SCENARIOS = [
-    s for s in TOBIT_SCENARIOS if s not in TOBIT_ERROR_PATH_SCENARIOS
+    s
+    for s in TOBIT_SCENARIOS
+    if s not in TOBIT_ERROR_PATH_SCENARIOS
+    and s not in TOBIT_BOUNDARY_SCENARIOS
 ]
 
 # 各シナリオで回す cov_type は `NON_CLUSTER_COV_TYPES`。cluster はグルーピングの動作確認が
@@ -63,7 +73,7 @@ BASELINE_SCENARIO = "moderate_censoring"
 # newton 以外の method（bfgs/lbfgs）が主リファレンスに対しフルの統計量で一致する
 # ことの確認用。リファレンス（survreg/censReg）は method 引数を持たないため、3手法
 # とも同一のリファレンス値に対して照合する（Logit の method fixture と同じ位置づけ）。
-METHODS = ["bfgs", "lbfgs"]
+METHODS = NON_NEWTON_SOLVERS
 
 
 def _load_censoring_bounds() -> dict[str, list[float | None]]:
@@ -173,7 +183,7 @@ def build(engine: str) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         tmpdir = Path(tmp)
 
-        for scenario in NUMERIC_SCENARIOS:
+        for scenario in [*NUMERIC_SCENARIOS, *TOBIT_BOUNDARY_SCENARIOS]:
             lower, upper = bounds[scenario]
             df, true_beta = load_frozen_dataset("tobit", scenario)
             csv_path = tmpdir / f"{scenario}.csv"
@@ -182,10 +192,15 @@ def build(engine: str) -> dict:
             # 3列以外のシナリオにも対応するため。OLSのgenerate_ols_fixtures.py
             # と同じ発想）。
             x_cols = [c for c in df.columns if c != "y"]
-            formula = "y ~ " + " + ".join(x_cols)
+            formula = build_formula("y", x_cols)
 
             fixtures[scenario] = {}
-            for cov_type in NON_CLUSTER_COV_TYPES:
+            cov_types = (
+                BOUNDARY_COV_TYPES
+                if scenario in TOBIT_BOUNDARY_SCENARIOS
+                else NON_CLUSTER_COV_TYPES
+            )
+            for cov_type in cov_types:
                 result = _run(
                     csv_path,
                     formula,
@@ -225,7 +240,7 @@ def build(engine: str) -> dict:
             engine=engine,
             lower=base_lower,
             upper=base_upper,
-            groups=[str(i % 2) for i in range(n)],
+            groups=two_group_labels(n),
             suffix="_cluster_g2",
             formula="y ~ x1",
         )
@@ -243,7 +258,7 @@ def build(engine: str) -> dict:
         fixtures["solver"] = {method: method_ref for method in METHODS}
 
         # include_intercept=False（切片なし）。baseline 相当シナリオで per-scenario と
-        # 同じ 4 cov_type を回す（切片なし経路がロバスト共分散でも一致することの確認、
+        # 同じ cov_type（`NON_CLUSTER_COV_TYPES`）を回す（切片なし経路がロバスト共分散でも一致することの確認、
         # テスト網羅性レビュー 観点3）。
         fixtures["no_intercept"] = {}
         for cov_type in NON_CLUSTER_COV_TYPES:
@@ -317,7 +332,9 @@ def build(engine: str) -> dict:
             "非打ち切り区間が線形予測子の散らばりよりずっと狭く、標準化した下限 >=3 かつ"
             "上限が有限、および上限 <=-3 かつ下限が有限の観測を含む）・誤差構造（high_variance/heteroskedastic）・悪条件"
             "（small_n/moderate_multicollinearity/high_condition_number/"
-            "scale_variance_mild）を含む。heteroskedastic は Tobit MLE の等分散仮定に"
+            "scale_variance_mild）を含む。boundary_df0（n=k+1=3、非打ち切り2件・左打ち切り1件、"
+            "残差自由度0）は classical と hc0 だけで比べる（hc1・cluster・opg は n>k+1 を要する）。"
+            "heteroskedastic は Tobit MLE の等分散仮定に"
             "対する誤設定で opg/hc0/hc1 と classical が乖離する（点推定は擬似真値に一致）。"
             "perfect_multicollinearity / scale_variance シナリオは含まない"
             "（ComputationError の発生確認のみ、test_tobit_validation.py で凍結 CSV に対して確認）。"
@@ -326,9 +343,11 @@ def build(engine: str) -> dict:
             "G=2・q=7）は ValidationError になるため成功パスフィクスチャを持たない。"
             "method（bfgs/lbfgs）はリファレンスが method 非依存の"
             "ため baseline 相当・classical の値を共有する。no_intercept"
-            "（include_intercept=False）は baseline 相当・4 cov_type の切片なしフィット。"
+            "（include_intercept=False）は baseline 相当・"
+            f"{len(NON_CLUSTER_COV_TYPES)} cov_type の切片なしフィット。"
             "mroz（hours 生スケール、Example 17.2）は engine 側の修正により"
-            "フィットでき、非クラスターの4 cov_type で数値照合する（G<=q のため"
+            f"フィットでき、非クラスターの{len(NON_CLUSTER_COV_TYPES)} cov_type で"
+            "数値照合する（G<=q のため"
             "クラスターケースは持たない、上記）。censReg 交差検証は生スケール mroz で "
             "maxLik の収束が survreg ほど詰まらず標準誤差系で相対 ~1e-7 乖離するため、"
             "テスト側で mroz 専用に許容誤差を緩める（tests/support/_tolerances.py）。"

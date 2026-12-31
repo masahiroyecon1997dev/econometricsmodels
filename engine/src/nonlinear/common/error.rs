@@ -3,14 +3,14 @@
 use thiserror::Error;
 
 use crate::shared::error::{CommonError, ErrorInfo, MatrixKind};
-use crate::shared::error_catalog::{ErrorCode, ErrorReport};
+use crate::shared::error_catalog::{ErrorCode, ErrorReport, Stage};
 use crate::shared::validation::{MAX_ITER_LIMIT, MAX_ITER_MIN};
 
 /// Logit/Probit/Tobitの計算過程で発生しうるエラー。
 ///
 /// `engine`はPyO3を知らないため、Python例外への変換は`engine_pybind`側で行う
 /// （`.claude/rules/rust-style.md`「エラーハンドリング」参照）。
-#[derive(Debug, Error, PartialEq)]
+#[derive(Debug, Clone, Error, PartialEq)]
 pub enum MleError {
     /// 系統をまたいで共通のバリデーション・計算エラー（`CommonError`参照）。
     #[error(transparent)]
@@ -142,9 +142,27 @@ pub enum MleError {
     /// ノルムは分離の有無ではなく停止時のマージンと点の幾何配置で決まる量で、小標本（`n≲20`）
     /// では分離解を見逃し、強い多重共線性では有限のMLEを誤って棄却していた。
     ///
-    /// `Tobit`では発火しない（[`NoUncensoredObservations`](Self::NoUncensoredObservations)参照）。
+    /// `Tobit`では発火しない（[`CensoringSeparationDetected`](Self::CensoringSeparationDetected)参照）。
     #[error("{}", self.catalog_message())]
     SeparationDetected,
+
+    /// Tobit専用: 打ち切りの有無が説明変数の線形結合で（準）完全に分離している。係数の変化方向`θ`で
+    /// 非打ち切り観測の`xᵢ'θ`が全て0、左打ち切りが`≤0`・右打ち切りが`≥0`で、どれかが厳密な不等号に
+    /// なるものがあると、`β+tθ`に沿って非打ち切りの項は変わらず打ち切りの項だけが増え続けるので、
+    /// 有限の最尤推定量は存在しない。収束後ではなく最適化の前に`nonlinear::separation`が厳密に判定する
+    /// （`SeparationDetected`と同じ線形計画、行だけが違う）。
+    ///
+    /// `SeparationDetected`と別にするのは、分離する対象が被説明変数そのものではなく打ち切りの有無で、
+    /// 利用者向けのメッセージが変わるため。
+    #[error("{}", self.catalog_message())]
+    CensoringSeparationDetected,
+
+    /// Tobit専用: 非打ち切りの観測を厳密に当てはめる係数があり、打ち切られた観測がその当てはめと
+    /// 矛盾しない（`σ→0`で尤度が非有界になり、有限の最尤推定量が存在しない）。非打ち切りの観測数が
+    /// 設計行列のランク以下のとき、または非打ち切りの`y`がノイズなしで`x`の線形結合のときに起きる。
+    /// 収束後ではなく最適化の前に`nonlinear::separation`が厳密に判定する。
+    #[error("{}", self.catalog_message())]
+    LikelihoodUnbounded,
 
     /// Tobit専用: `target="expected_uncensored"`（`E[y|lower<y<upper,x]`）の非打ち切り区間の幅
     /// `(upper-lower)/σ̂`が小さすぎ（`MIN_UNCENSORED_WIDTH_RATIO`未満）、`W=Φ(zb)-Φ(za)`で
@@ -153,6 +171,15 @@ pub enum MleError {
     /// （`ValidationError`ではない）。`lower`/`upper`が`None`の片側打ち切りでは発生しない。
     #[error("{}", self.catalog_message())]
     UncensoredIntervalTooNarrow { lower: f64, upper: f64, sigma: f64 },
+
+    /// Heckmanの最尤推定専用: 2つの誤差の相関の推定値`ρ̂`が境界`±1`に向かい、`|atanh ρ̂|`が上限を
+    /// 超えた。尤度が`ρ = ±1`に向かって増え続けていて内点の最大点が無く、漸近的な標準誤差も
+    /// 使えない。
+    #[error("{}", self.catalog_message())]
+    SelectionCorrelationAtBound {
+        /// 打ち切った点の`ρ̂`
+        rho: f64,
+    },
 
     /// `bfgs`/`lbfgs`のline search（`MoreThuenteLineSearch`）が、収束判定を一度も満たさない
     /// まま目的関数・勾配の評価回数の総枠（`BudgetedProblem`）を使い切った。
@@ -188,6 +215,91 @@ pub enum MleError {
     /// `detail`は原因（開発者向け。利用者に見せるメッセージには含めない）。
     #[error("{}", self.catalog_message())]
     SeparationCheckFailed { detail: String },
+
+    /// カテゴリの`y`（順序モデル・多項ロジット）: 値が整数でない行がある（最初の1行）。元の整数を一意に決められる
+    /// 絶対値`2^53-1`以下の整数だけを整数とみなし、それを超える値も同じエラーにする（`2^53`以上では
+    /// 別の整数が同じ`f64`に丸まりうるので、カテゴリの数も連続性も判定できないため）。
+    #[error("{}", self.catalog_message())]
+    OutcomeNotInteger {
+        /// 被説明変数の列名。
+        column: String,
+        row: usize,
+        value: f64,
+    },
+
+    /// カテゴリの`y`: 異なる値の数が手法の範囲（`min_categories..=max_categories`）の外。
+    /// 値が1種類（定数の`y`）は対象外で、手法横断の`OutcomeConstant`に任せる。
+    #[error("{}", self.catalog_message())]
+    OutcomeCategoryCountOutOfRange {
+        /// 被説明変数の列名。
+        column: String,
+        n_categories: usize,
+        min_categories: usize,
+        max_categories: usize,
+    },
+
+    /// カテゴリの`y`（順序モデル・多項ロジット）: コードが連続していない（欠番がある）。欠番を自動で
+    /// 詰めないのは、空のカテゴリ（データの誤りの可能性）を隠し、閾値の名前や方程式のキーが利用者の
+    /// コードとずれるため。
+    #[error("{}", self.catalog_message())]
+    OutcomeCategoriesNotConsecutive {
+        /// 被説明変数の列名。
+        column: String,
+        /// 欠けている最小のコード。
+        missing: i64,
+        lowest: i64,
+        highest: i64,
+    },
+
+    /// 順序モデル: `x`の列名が閾値の名前（隣り合う2つのコードを`|`でつないだもの）と同じ。
+    /// 閾値の名前は`y`のコードで決まるので、衝突した`x`の列名（`x`の並びで最初のもの）を返す。
+    #[error("{}", self.catalog_message())]
+    CutpointNameCollision {
+        /// 衝突した`x`の列名。
+        column: String,
+    },
+
+    /// 順序モデル: `x`に（丸め誤差の範囲で）定数の列がある。閾値が常に切片の役割をするので、
+    /// 定数列は常に推定できない（FEの`RegressorConstant`と同じ構造）。該当する列を全て、`x`の並び順で持つ。
+    #[error("{}", self.catalog_message())]
+    RegressorConstantWithCutpoints { columns: Vec<String> },
+
+    /// 多項ロジット: 指定した基準カテゴリが`y`のコードに無い。`lowest`・`highest`は`y`のコードの
+    /// 最小・最大（欠番の検査の後なので、この範囲の整数は全て`y`に現れる）。
+    #[error("{}", self.catalog_message())]
+    BaseCategoryNotInOutcome {
+        /// 被説明変数の列名。
+        column: String,
+        base_category: i64,
+        lowest: i64,
+        highest: i64,
+    },
+
+    /// Heckman専用: 選択の指示（`selected`）が`{0.0, 1.0}`以外の値を含む（最初の1行）。`InvalidBinaryY`と
+    /// 同じ`code`で、引数名（`selected`）だけが違う。
+    #[error("{}", self.catalog_message())]
+    InvalidSelectionIndicator {
+        /// 選択の指示の列名。
+        column: String,
+        row: usize,
+        value: f64,
+    },
+
+    /// Heckman専用: 選択の指示が全行で0、または全行で1。
+    #[error("{}", self.catalog_message())]
+    SelectionIndicatorConstant {
+        /// 選択の指示の列名。
+        column: String,
+    },
+
+    /// Heckman専用: 選択式の説明変数が、全てアウトカム式の説明変数にも含まれる（除外制約が無い）。
+    #[error("{}", self.catalog_message())]
+    ExclusionRestrictionMissing,
+
+    /// 方程式を2本持つ手法（Heckman）で、どちらの式で起きた失敗かを`stage`で示す。`code`と`params`は
+    /// 原因のもの。[`MleError::in_stage`]で作る。
+    #[error("{}", self.catalog_message())]
+    InStage { stage: Stage, source: Box<MleError> },
 }
 
 impl ErrorInfo for MleError {
@@ -212,6 +324,13 @@ impl ErrorInfo for MleError {
                 ErrorReport::new(ErrorCode::DesignMatrixSingular).param("columns", columns.clone())
             }
             Self::SeparationDetected => ErrorReport::new(ErrorCode::SeparationDetected),
+            Self::CensoringSeparationDetected => {
+                ErrorReport::new(ErrorCode::CensoringSeparationDetected)
+            }
+            Self::LikelihoodUnbounded => ErrorReport::new(ErrorCode::LikelihoodUnbounded),
+            Self::SelectionCorrelationAtBound { rho } => {
+                ErrorReport::new(ErrorCode::SelectionCorrelationAtBound).param("rho", *rho)
+            }
             Self::UncensoredIntervalTooNarrow {
                 lower,
                 upper,
@@ -267,11 +386,99 @@ impl ErrorInfo for MleError {
                     .param("lower", *lower)
                     .param("upper", *upper)
             }
+            Self::OutcomeNotInteger { column, row, value } => {
+                ErrorReport::new(ErrorCode::OutcomeNotInteger)
+                    .param("column", column.as_str())
+                    .param("argument", "y")
+                    .param("data_argument", "data")
+                    .param("row", *row)
+                    .param("value", *value)
+            }
+            Self::OutcomeCategoryCountOutOfRange {
+                column,
+                n_categories,
+                min_categories,
+                max_categories,
+            } => ErrorReport::new(ErrorCode::OutcomeCategoryCountOutOfRange)
+                .param("column", column.as_str())
+                .param("argument", "y")
+                .param("data_argument", "data")
+                .param("n_categories", *n_categories)
+                .param("min_categories", *min_categories)
+                .param("max_categories", *max_categories),
+            Self::OutcomeCategoriesNotConsecutive {
+                column,
+                missing,
+                lowest,
+                highest,
+            } => ErrorReport::new(ErrorCode::OutcomeCategoriesNotConsecutive)
+                .param("column", column.as_str())
+                .param("argument", "y")
+                .param("data_argument", "data")
+                .param("missing", *missing)
+                .param("lowest", *lowest)
+                .param("highest", *highest),
+            Self::CutpointNameCollision { column } => {
+                ErrorReport::new(ErrorCode::CutpointNameCollision)
+                    .param("column", column.as_str())
+                    .param("argument", "x")
+                    .param("data_argument", "data")
+            }
+            Self::RegressorConstantWithCutpoints { columns } => {
+                ErrorReport::new(ErrorCode::RegressorConstantWithCutpoints)
+                    .param("argument", "x")
+                    .param("data_argument", "data")
+                    .param("columns", columns.clone())
+            }
+            Self::BaseCategoryNotInOutcome {
+                column,
+                base_category,
+                lowest,
+                highest,
+            } => ErrorReport::new(ErrorCode::BaseCategoryNotInOutcome)
+                .param("column", column.as_str())
+                .param("argument", "y")
+                .param("data_argument", "data")
+                .param("base_category", *base_category)
+                .param("lowest", *lowest)
+                .param("highest", *highest),
+            Self::InvalidSelectionIndicator { column, row, value } => {
+                ErrorReport::new(ErrorCode::OutcomeNotBinary)
+                    .param("column", column.as_str())
+                    .param("argument", "selected")
+                    .param("data_argument", "data")
+                    .param("row", *row)
+                    .param("value", *value)
+            }
+            Self::SelectionIndicatorConstant { column } => {
+                ErrorReport::new(ErrorCode::SelectionIndicatorConstant)
+                    .param("column", column.as_str())
+                    .param("argument", "selected")
+                    .param("data_argument", "data")
+            }
+            Self::ExclusionRestrictionMissing => {
+                ErrorReport::new(ErrorCode::ExclusionRestrictionMissing)
+                    .param("argument", "x_select")
+                    .param("other_argument", "x")
+            }
+            Self::InStage { stage, source } => source.report().with_stage(stage.clone()),
         }
     }
 }
 
 impl MleError {
+    /// このエラーを、起きた式（`stage`）つきで包む。`stage`を付けられない`code`（設定値の範囲違反等）は
+    /// 包まずそのまま返す。
+    pub(crate) fn in_stage(self, stage: Stage) -> Self {
+        if !self.report().code().spec().stage_allowed {
+            return self;
+        }
+        Self::InStage {
+            stage,
+            source: Box::new(self),
+        }
+    }
+
     /// `Display`が使う`message`。
     fn catalog_message(&self) -> String {
         self.report().message()
@@ -300,8 +507,11 @@ mod tests {
             max_iter: MAX_ITER_LIMIT + 1,
         };
         assert_eq!(max_iter.to_string(), max_iter.report().message());
-        let wrapped = MleError::Common(CommonError::InvalidHacLags { hac_lags: 9, n: 9 });
-        assert_eq!(wrapped.report().code(), ErrorCode::HacLagsOutOfRange);
+        let wrapped = MleError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: 9.0,
+            n: 9,
+        });
+        assert_eq!(wrapped.report().code(), ErrorCode::HacBandwidthOutOfRange);
     }
 
     #[test]
@@ -376,6 +586,9 @@ mod tests {
         assert_ne!(matrices[0], matrices[1]);
         for err in [
             MleError::SeparationDetected,
+            MleError::CensoringSeparationDetected,
+            MleError::LikelihoodUnbounded,
+            MleError::SelectionCorrelationAtBound { rho: 1.0 },
             MleError::UncensoredIntervalTooNarrow {
                 lower: 0.0,
                 upper: 0.001,
@@ -440,6 +653,49 @@ mod tests {
                 ErrorCode::NoUncensoredObservations,
                 "No observation lies strictly between the censoring bounds (lower=0.0, upper=1.0), so the model cannot be identified.",
             ),
+            (
+                MleError::OutcomeNotInteger {
+                    column: "y".to_string(),
+                    row: 2,
+                    value: 1.5,
+                },
+                ErrorCode::OutcomeNotInteger,
+                "The outcome at row 2 (0-based) of column 'y' (given as y) in data must be a whole number small enough to code a category exactly, got 1.5.",
+            ),
+            (
+                MleError::OutcomeCategoryCountOutOfRange {
+                    column: "y".to_string(),
+                    n_categories: 2,
+                    min_categories: 3,
+                    max_categories: 30,
+                },
+                ErrorCode::OutcomeCategoryCountOutOfRange,
+                "Column 'y' (given as y) in data has 2 categories (distinct values), but this model needs from 3 to 30.",
+            ),
+            (
+                MleError::OutcomeCategoriesNotConsecutive {
+                    column: "y".to_string(),
+                    missing: -1,
+                    lowest: -2,
+                    highest: 1,
+                },
+                ErrorCode::OutcomeCategoriesNotConsecutive,
+                "The categories in column 'y' (given as y) in data must be consecutive integers from -2 to 1, but -1, the smallest missing code, does not occur.",
+            ),
+            (
+                MleError::CutpointNameCollision {
+                    column: "1|2".to_string(),
+                },
+                ErrorCode::CutpointNameCollision,
+                "Column '1|2' (given as x) in data has the same name as a cutpoint; cutpoints are named after the 2 categories they separate, for example 1|2.",
+            ),
+            (
+                MleError::RegressorConstantWithCutpoints {
+                    columns: vec!["c".to_string(), "d".to_string()],
+                },
+                ErrorCode::RegressorConstantWithCutpoints,
+                "These columns of x in data have the same value in every row up to rounding: 'c', 'd'. Their coefficients cannot be told apart from a shift of the cutpoints, which take the place of an intercept.",
+            ),
         ];
         for (err, code, message) in cases {
             let report = err.report();
@@ -498,6 +754,61 @@ mod tests {
         assert_ne!(
             MleError::NonConvergence { n_iter: 35 },
             MleError::NonConvergence { n_iter: 10 }
+        );
+    }
+
+    #[test]
+    fn heckman_variants_map_to_catalog_codes_and_messages() {
+        let cases = [
+            (
+                MleError::InvalidSelectionIndicator {
+                    column: "s".to_string(),
+                    row: 2,
+                    value: 0.5,
+                },
+                ErrorCode::OutcomeNotBinary,
+                "The outcome at row 2 (0-based) of column 's' (given as selected) in data must \
+                 be 0 or 1, got 0.5.",
+            ),
+            (
+                MleError::SelectionIndicatorConstant {
+                    column: "s".to_string(),
+                },
+                ErrorCode::SelectionIndicatorConstant,
+                "The selection indicator in column 's' (given as selected) in data has the same \
+                 value in every row, so there is no selection to model.",
+            ),
+            (
+                MleError::ExclusionRestrictionMissing,
+                ErrorCode::ExclusionRestrictionMissing,
+                "x_select has no column that is not also in x, so there is no exclusion \
+                 restriction.",
+            ),
+        ];
+        for (err, code, message) in cases {
+            let report = err.report();
+            assert_eq!(report.code(), code);
+            assert!(report.validate().is_ok());
+            assert_eq!(err.to_string(), message);
+        }
+    }
+
+    #[test]
+    fn in_stage_wraps_only_codes_that_can_carry_a_stage() {
+        let wrapped = MleError::SeparationDetected.in_stage(Stage::SelectionEquation);
+        let report = wrapped.report();
+        assert!(report.validate().is_ok());
+        assert_eq!(report.stage(), Some(&Stage::SelectionEquation));
+        assert!(
+            wrapped
+                .to_string()
+                .starts_with("In the selection equation: ")
+        );
+
+        let option = MleError::InvalidTol { tol: -1.0 };
+        assert_eq!(
+            MleError::InvalidTol { tol: -1.0 }.in_stage(Stage::OutcomeEquation),
+            option
         );
     }
 }

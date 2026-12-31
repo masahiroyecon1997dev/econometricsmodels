@@ -8,9 +8,10 @@ use crate::linear::ols::input::OlsInput;
 use crate::shared::error::ClusterSetting;
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
-fn fit_returns_invalid_hac_lags_when_out_of_range() {
+fn fit_returns_invalid_hac_bandwidth_when_out_of_range() {
     let y = vec![2.0, 4.0, 5.0, 4.0, 5.0];
     let x_columns = vec![vec![1.0, 2.0, 3.0, 4.0, 5.0]];
     let input = OlsInput::from_columns(
@@ -23,21 +24,25 @@ fn fit_returns_invalid_hac_lags_when_out_of_range() {
     .unwrap();
 
     let cov_type = CovType::Hac {
-        lags: Some(-1),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(-1.0),
         time_order: row_time_order(5),
     };
     let result = OlsEstimator::fit(input, cov_type, 0.95);
 
     assert_eq!(
         result.unwrap_err(),
-        LeastSquaresError::Common(CommonError::InvalidHacLags { hac_lags: -1, n: 5 })
+        LeastSquaresError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: -1.0,
+            n: 5
+        })
     );
 }
 
-/// `hac_lags`の上限側の境界。`n=5`のとき`lags=5`（`n`自体）は範囲外（`[0, n)`）、
+/// `hac_bandwidth`の上限側の境界。`n=5`のとき`lags=5`（`n`自体）は範囲外（`[0, n)`）、
 /// `lags=4`（`n-1`）は許容される最大値であることを確認する。
 #[test]
-fn fit_returns_invalid_hac_lags_when_equal_to_n() {
+fn fit_returns_invalid_hac_bandwidth_when_equal_to_n() {
     let y = vec![2.0, 4.0, 5.0, 4.0, 5.0];
     let x_columns = vec![vec![1.0, 2.0, 3.0, 4.0, 5.0]];
     let input = OlsInput::from_columns(
@@ -50,19 +55,23 @@ fn fit_returns_invalid_hac_lags_when_equal_to_n() {
     .unwrap();
 
     let cov_type = CovType::Hac {
-        lags: Some(5),
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(5.0),
         time_order: row_time_order(5),
     };
     let result = OlsEstimator::fit(input, cov_type, 0.95);
 
     assert_eq!(
         result.unwrap_err(),
-        LeastSquaresError::Common(CommonError::InvalidHacLags { hac_lags: 5, n: 5 })
+        LeastSquaresError::Common(CommonError::InvalidHacBandwidth {
+            bandwidth: 5.0,
+            n: 5
+        })
     );
 }
 
 #[test]
-fn fit_accepts_hac_lags_at_upper_boundary_of_n_minus_one() {
+fn fit_accepts_hac_bandwidth_at_upper_boundary_of_n_minus_one() {
     let y = vec![2.0, 4.0, 5.0, 4.0, 5.0];
     let x_columns = vec![vec![1.0, 2.0, 3.0, 4.0, 5.0]];
     let input = OlsInput::from_columns(
@@ -75,7 +84,8 @@ fn fit_accepts_hac_lags_at_upper_boundary_of_n_minus_one() {
     .unwrap();
 
     let cov_type = CovType::Hac {
-        lags: Some(4), // n - 1、許容される最大値
+        kernel: HacKernel::Bartlett,
+        bandwidth: Some(4.0), // n - 1、許容される最大値
         time_order: row_time_order(5),
     };
     let result = OlsEstimator::fit(input, cov_type, 0.95);

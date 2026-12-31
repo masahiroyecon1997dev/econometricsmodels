@@ -6,16 +6,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import polars as pl
 from econometricsmodels import FEIV, FEIVOptions
 
 from benchmark.common import hac_auto_lag
 from benchmark.panel.fe_iv_cases import Case
-
-FIXTURE_DIR = Path(__file__).resolve().parents[1] / "fixtures" / "benchmarks"
 
 
 def options_for(case: Case) -> FEIVOptions:
@@ -55,11 +51,28 @@ def expected_dk_bandwidth(case: Case) -> int:
 
 
 def leaf(fixtures: dict, case: Case) -> dict:
-    """フィクスチャの`synthetic`からケースの葉を引く。"""
-    node = fixtures["synthetic"]
+    """フィクスチャからケースの葉を引く（合成データは`synthetic`、実データは`wooldridge`の下）。"""
+    base = getattr(case, "base", case)
+    node = fixtures["wooldridge" if base.is_real else "synthetic"]
     for key in case.path:
         node = node[key]
     return node
+
+
+def real_leaf_paths(fixtures: dict) -> set[tuple[str, ...]]:
+    """フィクスチャの`wooldridge`の下の葉（値に辞書以外を持つ辞書）の経路の集合。
+    ケースが減っても古い葉が黙って残らず、足りない葉も気づけるように、ケースの`path`と突き合わせる。"""
+
+    def walk(node: dict, prefix: tuple[str, ...]) -> set[tuple[str, ...]]:
+        if not all(isinstance(child, dict) for child in node.values()):
+            return {prefix}
+        return {
+            path
+            for key, child in node.items()
+            for path in walk(child, (*prefix, key))
+        }
+
+    return walk(fixtures["wooldridge"], ())
 
 
 def overidentified_panel(
@@ -95,3 +108,25 @@ def overidentified_panel(
             "region": [f"r{e // 5}" for e in entity],
         }
     )
+
+
+def connected_components(df: pl.DataFrame) -> list[list[int]]:
+    """個体と時点を頂点、行を辺とするグラフの連結成分ごとの行の添字（union-find）。
+
+    成分は、行が最初に現れる順に並ぶ。
+    """
+    parent: dict[str, str] = {}
+
+    def find(node: str) -> str:
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for entity, time in zip(df["entity"], df["time"], strict=True):
+        parent[find(f"e:{entity}")] = find(f"t:{time}")
+    groups: dict[str, list[int]] = {}
+    for row, entity in enumerate(df["entity"]):
+        groups.setdefault(find(f"e:{entity}"), []).append(row)
+    return list(groups.values())

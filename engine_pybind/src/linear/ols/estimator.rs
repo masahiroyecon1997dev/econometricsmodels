@@ -5,6 +5,7 @@ use crate::linear::common::{
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{SelectedData, extract_f64_column, extract_f64_columns};
+use crate::shared::hac_kernel::kernel_name;
 use crate::shared::mat_conversion::{mat_to_rows, mat_to_vec};
 use crate::shared::validation::validate_common_roles;
 use engine::linear::ols::{OlsEstimator, OlsInput};
@@ -26,7 +27,7 @@ use super::result::OLSResult;
 ///   先に、分かりやすいメッセージで弾く）
 /// - `cov_type`の文字列が不正な場合は`ValidationError`
 /// - それ以外（観測数不足・信頼水準の範囲外・特異行列・クラスター数不足・
-///   `hac_lags`の範囲外・クラスターキー未指定等）は`engine::linear::common::LeastSquaresError`から
+///   `hac_bandwidth`の範囲外・クラスターキー未指定等）は`engine::linear::common::LeastSquaresError`から
 ///   `least_squares_error_to_pyerr`で変換
 pub fn fit(
     py: Python<'_>,
@@ -40,7 +41,7 @@ pub fn fit(
     // （他のPythonスレッドを止めず、複数のfitをスレッドで並行できる）。GILが要る`source`は
     // クロージャの外に残し、結果への取り付けは戻ってから行う。
     let mut result = py.detach(|| fit_frame(&frame, y, x, options))?;
-    result.source_data = Some(source);
+    result.retain_source(source);
     Ok(result)
 }
 
@@ -56,12 +57,7 @@ fn fit_frame(
     // 「Order in which errors are reported」: オプションの値 → オプションの組合せ →
     // ロール構造 → `y`/`x`の列 → オプション列 → エンジン。
     let cov_kind = parse_cov_kind(&options.cov_type)?;
-    check_cov_options(
-        cov_kind,
-        options.cluster.as_deref(),
-        options.hac_lags,
-        options.hac_time.as_deref(),
-    )?;
+    check_cov_options(cov_kind, options.cluster.as_deref(), options.hac_args())?;
 
     // 完全な多重共線性を早期に、分かりやすいエラーで防ぐ（`validation.rs`に集約、
     // WLS/Logitと共通、`.claude/rules/rust-style.md`参照）。
@@ -74,13 +70,7 @@ fn fit_frame(
     let x_slices = extract_f64_columns(df, &x, ColumnSource::new("x", "data"))?;
 
     // ── cov_type固有の追加列の抽出（該当するcov_typeのときのみ）─────────────
-    let cov_type = resolve_cov_type(
-        df,
-        cov_kind,
-        options.cluster.as_deref(),
-        options.hac_lags,
-        options.hac_time.as_deref(),
-    )?;
+    let cov_type = resolve_cov_type(df, cov_kind, options.cluster.as_deref(), options.hac_args())?;
 
     let input = OlsInput::from_columns(&y_slice, &x_slices, x, options.include_intercept, y)
         .map_err(least_squares_error_to_pyerr)?;
@@ -96,6 +86,8 @@ fn fit_frame(
     Ok(ols_estimator_to_result(
         &estimator,
         cov_kind.name().to_string(),
+        options.cluster.clone(),
+        options.confidence_level,
     ))
 }
 
@@ -114,14 +106,19 @@ fn fit_frame(
 /// `first_stage()`では`IVResult.cov_type`
 /// （呼び出し元が指定した`cov_type`、第一段階にもそのまま使われる、`iv::two_sls`の
 /// モジュールdocコメント参照）と、呼び出し元ごとに文字列の出どころが異なるため。
+/// `cluster_used`も呼び出し元が渡す（`cov_type="cluster"`のときだけ`Some`。`engine`は列名を知らない）。
 /// **呼び出し元が正規形の値を渡す責任を持つ**（この関数自体は
 /// 正規化・妥当性検証を行わない。`OlsEstimator`が実際に使った`cov_type`と一致する文字列を
-/// 呼び出し元の責任で渡す契約）。
+/// 呼び出し元の責任で渡す契約）。`confidence_level`は`estimator`を作ったときの値（`augment(interval=...)`の
+/// 既定の水準として結果が持つ）。
 pub(crate) fn ols_estimator_to_result(
     estimator: &OlsEstimator,
     cov_type_name: String,
+    cluster_used: Option<String>,
+    confidence_level: f64,
 ) -> OLSResult {
     OLSResult {
+        cov_rank_bound: estimator.cov_rank_bound(),
         params: mat_to_vec(estimator.params()),
         std_errors: mat_to_vec(estimator.std_errors()),
         cov_params: mat_to_rows(estimator.cov_params()),
@@ -136,7 +133,13 @@ pub(crate) fn ols_estimator_to_result(
         dep_var_name: estimator.input().dep_var_name().to_string(),
         n_obs: estimator.input().nobs(),
         cov_type: cov_type_name,
-        hac_lags_used: estimator.hac_lags_used().map(|lags| lags as i64),
+        hac_bandwidth_used: estimator.hac_bandwidth_used(),
+        hac_kernel_used: estimator
+            .hac_kernel_used()
+            .map(|kernel| kernel_name(kernel).to_string()),
+        n_clusters: estimator.n_clusters().map(|g| g as i64),
+        // `n_clusters`が`Some`のとき（`cov_type="cluster"`）だけ列名を返す。
+        cluster_used: estimator.n_clusters().and(cluster_used),
         r_squared: estimator.r_squared(),
         adj_r_squared: estimator.adj_r_squared(),
         f_statistic: estimator.f_statistic(),
@@ -148,11 +151,14 @@ pub(crate) fn ols_estimator_to_result(
         log_likelihood: estimator.log_likelihood(),
         aic: estimator.aic(),
         bic: estimator.bic(),
+        confidence_level,
+        r_factor: mat_to_rows(estimator.r_factor()),
+        orthogonal_meat: mat_to_rows(estimator.orthogonal_meat()),
         fitted_values: mat_to_vec(&estimator.fitted_values()),
         has_intercept: estimator.input().has_intercept(),
         // `fit()`（本ファイル）が呼び出し後に`Some(df)`で上書きする。この関数の
-        // もう一つの呼び出し元`iv::common::first_stage()`は単一のソースDataFrameを
-        // 持たないため`None`のまま（`OLSResult`のdocコメント参照）。
+        // もう一つの呼び出し元`iv::common`の`fit`は、結果を組み立てた後に`retain_source`で
+        // 同じDataFrameへの参照を付ける（`OLSResult`のdocコメント参照）。
         source_data: None,
     }
 }

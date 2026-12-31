@@ -204,6 +204,7 @@ mod tests {
     use super::*;
     use crate::shared::instrumental_variables::partial_f_statistic;
     use crate::shared::least_squares::{least_squares, residual_sum_of_squares};
+    use crate::shared::test_timeout::{NUMERIC_TEST_LIMIT, within_timeout};
     use faer::prelude::Solve;
 
     /// n=12。定数・外生`x`(`k_exog=2`)、除外操作変数`z1,z2,z3`(`q=3`)、内生変数`d1,d2`。
@@ -244,145 +245,181 @@ mod tests {
 
     #[test]
     fn with_one_endogenous_variable_it_equals_the_partial_f_statistic() {
-        let (y, exog, z) = data();
-        let d = column(&y, 0);
-        let full = Mat::from_fn(12, 5, |i, j| {
-            if j < 2 {
-                *exog.get(i, j)
-            } else {
-                *z.get(i, j - 2)
-            }
-        });
-        let unrestricted = least_squares(&full, &d).unwrap();
-        let ssr_u = residual_sum_of_squares(&unrestricted.residuals);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "with_one_endogenous_variable_it_equals_the_partial_f_statistic",
+            || {
+                let (y, exog, z) = data();
+                let d = column(&y, 0);
+                let full = Mat::from_fn(12, 5, |i, j| {
+                    if j < 2 {
+                        *exog.get(i, j)
+                    } else {
+                        *z.get(i, j - 2)
+                    }
+                });
+                let unrestricted = least_squares(&full, &d).unwrap();
+                let ssr_u = residual_sum_of_squares(&unrestricted.residuals);
 
-        let cd = cragg_donald(&d, &exog, &z, 0).unwrap();
+                let cd = cragg_donald(&d, &exog, &z, 0).unwrap();
 
-        let partial_f = partial_f_statistic(&d, &exog, ssr_u, 5, 3, 0).unwrap();
-        assert!((cd - partial_f).abs() < 1e-9 * partial_f.abs());
+                let partial_f = partial_f_statistic(&d, &exog, ssr_u, 5, 3, 0).unwrap();
+                assert!((cd - partial_f).abs() < 1e-9 * partial_f.abs());
+            },
+        );
     }
 
     #[test]
     fn with_two_endogenous_variables_it_matches_the_closed_form_of_the_smaller_root() {
-        let (y, exog, z) = data();
-        // 独立な組み立て: 偏回帰を正規方程式で行い、2×2の S⁻¹A の固有値を二次方程式で解く。
-        let partial_out = |m: &Mat<f64>| {
-            let xtx = exog.transpose() * &exog;
-            let beta = xtx.partial_piv_lu().solve(exog.transpose() * m);
-            m - &exog * beta
-        };
-        let (yt, zt) = (partial_out(&y), partial_out(&z));
-        let ztz = zt.transpose() * &zt;
-        let b = ztz.partial_piv_lu().solve(zt.transpose() * &yt);
-        let fitted = &zt * b;
-        let e = &yt - &fitted;
-        let a = fitted.transpose() * &fitted;
-        let s = e.transpose() * &e;
-        let det_s = s.get(0, 0) * s.get(1, 1) - s.get(0, 1) * s.get(1, 0);
-        // M = S⁻¹ A (2×2)
-        let m = |i: usize, j: usize| {
-            let inv = [[*s.get(1, 1), -*s.get(0, 1)], [-*s.get(1, 0), *s.get(0, 0)]];
-            (inv[i][0] * a.get(0, j) + inv[i][1] * a.get(1, j)) / det_s
-        };
-        let (tr, det) = (m(0, 0) + m(1, 1), m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0));
-        let lambda_min = 0.5 * (tr - (tr * tr - 4.0 * det).sqrt());
-        let df = 12.0 - 2.0 - 3.0;
-        let expected = lambda_min * df / 3.0;
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "with_two_endogenous_variables_it_matches_the_closed_form_of_the_smaller_root",
+            || {
+                let (y, exog, z) = data();
+                // 独立な組み立て: 偏回帰を正規方程式で行い、2×2の S⁻¹A の固有値を二次方程式で解く。
+                let partial_out = |m: &Mat<f64>| {
+                    let xtx = exog.transpose() * &exog;
+                    let beta = xtx.partial_piv_lu().solve(exog.transpose() * m);
+                    m - &exog * beta
+                };
+                let (yt, zt) = (partial_out(&y), partial_out(&z));
+                let ztz = zt.transpose() * &zt;
+                let b = ztz.partial_piv_lu().solve(zt.transpose() * &yt);
+                let fitted = &zt * b;
+                let e = &yt - &fitted;
+                let a = fitted.transpose() * &fitted;
+                let s = e.transpose() * &e;
+                let det_s = s.get(0, 0) * s.get(1, 1) - s.get(0, 1) * s.get(1, 0);
+                // M = S⁻¹ A (2×2)
+                let m = |i: usize, j: usize| {
+                    let inv = [[*s.get(1, 1), -*s.get(0, 1)], [-*s.get(1, 0), *s.get(0, 0)]];
+                    (inv[i][0] * a.get(0, j) + inv[i][1] * a.get(1, j)) / det_s
+                };
+                let (tr, det) = (m(0, 0) + m(1, 1), m(0, 0) * m(1, 1) - m(0, 1) * m(1, 0));
+                let lambda_min = 0.5 * (tr - (tr * tr - 4.0 * det).sqrt());
+                let df = 12.0 - 2.0 - 3.0;
+                let expected = lambda_min * df / 3.0;
 
-        let cd = cragg_donald(&y, &exog, &z, 0).unwrap();
+                let cd = cragg_donald(&y, &exog, &z, 0).unwrap();
 
-        assert!(
-            (cd - expected).abs() < 1e-8 * expected.abs(),
-            "{cd} {expected}"
+                assert!(
+                    (cd - expected).abs() < 1e-8 * expected.abs(),
+                    "{cd} {expected}"
+                );
+                // 最小固有値なので、各内生変数単独の部分Fより大きくならない(ランク統計量の性質)。
+                for j in 0..2 {
+                    let single = cragg_donald(&column(&y, j), &exog, &z, 0).unwrap();
+                    assert!(cd <= single * (1.0 + 1e-12), "cd={cd} single[{j}]={single}");
+                }
+            },
         );
-        // 最小固有値なので、各内生変数単独の部分Fより大きくならない(ランク統計量の性質)。
-        for j in 0..2 {
-            let single = cragg_donald(&column(&y, j), &exog, &z, 0).unwrap();
-            assert!(cd <= single * (1.0 + 1e-12), "cd={cd} single[{j}]={single}");
-        }
     }
 
     #[test]
     fn n_absorbed_enters_only_the_degrees_of_freedom_factor() {
-        let (y, exog, z) = data();
-        let base = cragg_donald(&y, &exog, &z, 0).unwrap();
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "n_absorbed_enters_only_the_degrees_of_freedom_factor",
+            || {
+                let (y, exog, z) = data();
+                let base = cragg_donald(&y, &exog, &z, 0).unwrap();
 
-        let absorbed = cragg_donald(&y, &exog, &z, 2).unwrap();
+                let absorbed = cragg_donald(&y, &exog, &z, 2).unwrap();
 
-        // df は 12-2-3=7 から 12-2-3-2=5 になる。
-        assert!((absorbed - base * 5.0 / 7.0).abs() < 1e-10 * base);
+                // df は 12-2-3=7 から 12-2-3-2=5 になる。
+                assert!((absorbed - base * 5.0 / 7.0).abs() < 1e-10 * base);
+            },
+        );
     }
 
     /// Frisch-Waugh-Lovell: 個体ダミーを外生変数に入れた計算(`n_absorbed=0`)と、個体内で平均を引いた
     /// データに`n_absorbed=ダミーの数`を渡した計算が一致する。
     #[test]
     fn dummies_in_the_exogenous_variables_equal_the_demeaned_data_with_absorbed_parameters() {
-        let (y, exog, z) = data();
-        let (groups, per) = (3, 4);
-        let dummies = Mat::from_fn(12, groups, |i, g| f64::from(i / per == g));
-        let x_col = column(&exog, 1);
-        let with_dummies = Mat::from_fn(12, groups + 1, |i, j| {
-            if j < groups {
-                *dummies.get(i, j)
-            } else {
-                *x_col.get(i, 0)
-            }
-        });
-        let a = cragg_donald(&y, &with_dummies, &z, 0).unwrap();
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "dummies_in_the_exogenous_variables_equal_the_demeaned_data_with_absorbed_parameters",
+            || {
+                let (y, exog, z) = data();
+                let (groups, per) = (3, 4);
+                let dummies = Mat::from_fn(12, groups, |i, g| f64::from(i / per == g));
+                let x_col = column(&exog, 1);
+                let with_dummies = Mat::from_fn(12, groups + 1, |i, j| {
+                    if j < groups {
+                        *dummies.get(i, j)
+                    } else {
+                        *x_col.get(i, 0)
+                    }
+                });
+                let a = cragg_donald(&y, &with_dummies, &z, 0).unwrap();
 
-        let demean = |m: &Mat<f64>| {
-            Mat::from_fn(12, m.ncols(), |i, j| {
-                let g = i / per;
-                let mean: f64 =
-                    (g * per..(g + 1) * per).map(|r| *m.get(r, j)).sum::<f64>() / per as f64;
-                *m.get(i, j) - mean
-            })
-        };
-        let x_only = demean(&x_col);
-        let b = cragg_donald(&demean(&y), &x_only, &demean(&z), groups).unwrap();
+                let demean = |m: &Mat<f64>| {
+                    Mat::from_fn(12, m.ncols(), |i, j| {
+                        let g = i / per;
+                        let mean: f64 = (g * per..(g + 1) * per).map(|r| *m.get(r, j)).sum::<f64>()
+                            / per as f64;
+                        *m.get(i, j) - mean
+                    })
+                };
+                let x_only = demean(&x_col);
+                let b = cragg_donald(&demean(&y), &x_only, &demean(&z), groups).unwrap();
 
-        assert!(a > 1e-3);
-        assert!((a - b).abs() < 1e-8 * a, "{a} {b}");
+                assert!(a > 1e-3);
+                assert!((a - b).abs() < 1e-8 * a, "{a} {b}");
+            },
+        );
     }
 
     #[test]
     fn it_is_invariant_to_scaling_columns_and_to_the_scale_of_a_common_row_weight() {
-        let (y, exog, z) = data();
-        let base = cragg_donald(&y, &exog, &z, 0).unwrap();
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_is_invariant_to_scaling_columns_and_to_the_scale_of_a_common_row_weight",
+            || {
+                let (y, exog, z) = data();
+                let base = cragg_donald(&y, &exog, &z, 0).unwrap();
 
-        let scaled_y = Mat::from_fn(12, 2, |i, j| *y.get(i, j) * [3.0, 0.01][j]);
-        let scaled_z = Mat::from_fn(12, 3, |i, j| *z.get(i, j) * [5.0, 1.0, 0.2][j]);
-        let scaled = cragg_donald(&scaled_y, &exog, &scaled_z, 0).unwrap();
+                let scaled_y = Mat::from_fn(12, 2, |i, j| *y.get(i, j) * [3.0, 0.01][j]);
+                let scaled_z = Mat::from_fn(12, 3, |i, j| *z.get(i, j) * [5.0, 1.0, 0.2][j]);
+                let scaled = cragg_donald(&scaled_y, &exog, &scaled_z, 0).unwrap();
 
-        assert!((scaled - base).abs() < 1e-8 * base);
+                assert!((scaled - base).abs() < 1e-8 * base);
+            },
+        );
     }
 
     #[test]
     fn it_returns_none_when_the_statistic_is_not_defined() {
-        let (y, exog, z) = data();
-        // 内生変数が無い。
-        assert!(cragg_donald(&Mat::<f64>::zeros(12, 0), &exog, &z, 0).is_none());
-        // 識別不足(q < k): 除外操作変数1個に内生変数2個。
-        let z_one = column(&z, 0);
-        assert!(cragg_donald(&y, &exog, &z_one, 0).is_none());
-        // 自由度が1未満(12-2-3-7=0)。
-        assert!(cragg_donald(&y, &exog, &z, 7).is_none());
-        assert!(cragg_donald(&y, &exog, &z, 100).is_none());
-        // 内生変数が共線。
-        let collinear = Mat::from_fn(12, 2, |i, j| *y.get(i, 0) * [1.0, 2.0][j]);
-        assert!(cragg_donald(&collinear, &exog, &z, 0).is_none());
-        // 除外操作変数が外生変数と共線(直交化後に列が消える)。
-        let z_in_span = Mat::from_fn(12, 3, |i, j| {
-            if j == 0 {
-                *exog.get(i, 1)
-            } else {
-                *z.get(i, j)
-            }
-        });
-        assert!(cragg_donald(&y, &exog, &z_in_span, 0).is_none());
-        // 第一段階が完全フィット(内生変数が外生変数と操作変数の厳密な線形結合)。
-        let exact = Mat::from_fn(12, 1, |i, _| 2.0 * z.get(i, 0) - 0.5 * z.get(i, 1) + 1.0);
-        assert!(cragg_donald(&exact, &exog, &z, 0).is_none());
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_returns_none_when_the_statistic_is_not_defined",
+            || {
+                let (y, exog, z) = data();
+                // 内生変数が無い。
+                assert!(cragg_donald(&Mat::<f64>::zeros(12, 0), &exog, &z, 0).is_none());
+                // 識別不足(q < k): 除外操作変数1個に内生変数2個。
+                let z_one = column(&z, 0);
+                assert!(cragg_donald(&y, &exog, &z_one, 0).is_none());
+                // 自由度が1未満(12-2-3-7=0)。
+                assert!(cragg_donald(&y, &exog, &z, 7).is_none());
+                assert!(cragg_donald(&y, &exog, &z, 100).is_none());
+                // 内生変数が共線。
+                let collinear = Mat::from_fn(12, 2, |i, j| *y.get(i, 0) * [1.0, 2.0][j]);
+                assert!(cragg_donald(&collinear, &exog, &z, 0).is_none());
+                // 除外操作変数が外生変数と共線(直交化後に列が消える)。
+                let z_in_span = Mat::from_fn(12, 3, |i, j| {
+                    if j == 0 {
+                        *exog.get(i, 1)
+                    } else {
+                        *z.get(i, j)
+                    }
+                });
+                assert!(cragg_donald(&y, &exog, &z_in_span, 0).is_none());
+                // 第一段階が完全フィット(内生変数が外生変数と操作変数の厳密な線形結合)。
+                let exact = Mat::from_fn(12, 1, |i, _| 2.0 * z.get(i, 0) - 0.5 * z.get(i, 1) + 1.0);
+                assert!(cragg_donald(&exact, &exog, &z, 0).is_none());
+            },
+        );
     }
 
     // linearmodels 7.1の`cragg_donald_f`を、このモジュールの`data()`と同じ入力で実行した値
@@ -392,121 +429,170 @@ mod tests {
 
     #[test]
     fn it_matches_the_linearmodels_values_for_the_same_data() {
-        let (y, exog, z) = data();
-        let two = cragg_donald(&y, &exog, &z, 0).unwrap();
-        let one = cragg_donald(&column(&y, 0), &exog, &z, 0).unwrap();
-        assert!(
-            (two - LINEARMODELS_CD_F_TWO_ENDOGENOUS).abs() < 1e-10 * two,
-            "{two}"
-        );
-        assert!(
-            (one - LINEARMODELS_CD_F_ONE_ENDOGENOUS).abs() < 1e-10 * one,
-            "{one}"
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_matches_the_linearmodels_values_for_the_same_data",
+            || {
+                let (y, exog, z) = data();
+                let two = cragg_donald(&y, &exog, &z, 0).unwrap();
+                let one = cragg_donald(&column(&y, 0), &exog, &z, 0).unwrap();
+                assert!(
+                    (two - LINEARMODELS_CD_F_TWO_ENDOGENOUS).abs() < 1e-10 * two,
+                    "{two}"
+                );
+                assert!(
+                    (one - LINEARMODELS_CD_F_ONE_ENDOGENOUS).abs() < 1e-10 * one,
+                    "{one}"
+                );
+            },
         );
     }
 
     /// 無関係な操作変数(弱い)でも、統計量は負にならない(丸めで最小固有値が負になりうる)。
     #[test]
     fn it_is_not_negative_when_the_instruments_are_irrelevant() {
-        let (_, exog, z) = data();
-        // 外生変数と操作変数のどれとも相関しない内生変数を、決定的な擬似乱数で作る。
-        let mut state = 12345u64;
-        let mut next = || {
-            state = state
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            ((state >> 11) as f64) / ((1u64 << 53) as f64) - 0.5
-        };
-        for _ in 0..50 {
-            let y = Mat::from_fn(12, 2, |_, _| next());
-            if let Some(cd) = cragg_donald(&y, &exog, &z, 0) {
-                assert!(cd >= 0.0 && cd.is_finite(), "{cd}");
-            }
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_is_not_negative_when_the_instruments_are_irrelevant",
+            || {
+                let (_, exog, z) = data();
+                // 外生変数と操作変数のどれとも相関しない内生変数を、決定的な擬似乱数で作る。
+                let mut state = 12345u64;
+                let mut next = || {
+                    state = state
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
+                    ((state >> 11) as f64) / ((1u64 << 53) as f64) - 0.5
+                };
+                for _ in 0..50 {
+                    let y = Mat::from_fn(12, 2, |_, _| next());
+                    if let Some(cd) = cragg_donald(&y, &exog, &z, 0) {
+                        assert!(cd >= 0.0 && cd.is_finite(), "{cd}");
+                    }
+                }
+            },
+        );
     }
 
     /// 除外操作変数が1個で、それが外生変数の張る空間にある(直交化で丸め誤差しか残らない)。
     #[test]
     fn it_returns_none_for_a_single_excluded_instrument_in_the_span_of_the_exogenous_variables() {
-        let (y, exog, _) = data();
-        let d = column(&y, 0);
-        let z_in_span = Mat::from_fn(12, 1, |i, _| 3.0 * exog.get(i, 1) - 2.0 * exog.get(i, 0));
-        assert!(cragg_donald(&d, &exog, &z_in_span, 0).is_none());
-        // 内生変数が外生変数の張る空間にある。
-        let d_in_span = Mat::from_fn(12, 1, |i, _| 0.5 * exog.get(i, 1) + 4.0);
-        let (_, _, z) = data();
-        assert!(cragg_donald(&d_in_span, &exog, &z, 0).is_none());
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_returns_none_for_a_single_excluded_instrument_in_the_span_of_the_exogenous_variables",
+            || {
+                let (y, exog, _) = data();
+                let d = column(&y, 0);
+                let z_in_span =
+                    Mat::from_fn(12, 1, |i, _| 3.0 * exog.get(i, 1) - 2.0 * exog.get(i, 0));
+                assert!(cragg_donald(&d, &exog, &z_in_span, 0).is_none());
+                // 内生変数が外生変数の張る空間にある。
+                let d_in_span = Mat::from_fn(12, 1, |i, _| 0.5 * exog.get(i, 1) + 4.0);
+                let (_, _, z) = data();
+                assert!(cragg_donald(&d_in_span, &exog, &z, 0).is_none());
+            },
+        );
     }
 
     /// 列のスケールは、ランクの判定にも効かない(単位が極端に違う操作変数)。
     #[test]
     fn it_is_invariant_to_extreme_column_units() {
-        let (y, exog, z) = data();
-        let base = cragg_donald(&y, &exog, &z, 0).unwrap();
-        let scaled_z = Mat::from_fn(12, 3, |i, j| *z.get(i, j) * [1e-14, 1.0, 1e9][j]);
-        let scaled_exog = Mat::from_fn(12, 2, |i, j| *exog.get(i, j) * [1.0, 1e-7][j]);
-        let scaled = cragg_donald(&y, &scaled_exog, &scaled_z, 0).unwrap();
-        assert!((scaled - base).abs() < 1e-7 * base, "{scaled} {base}");
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_is_invariant_to_extreme_column_units",
+            || {
+                let (y, exog, z) = data();
+                let base = cragg_donald(&y, &exog, &z, 0).unwrap();
+                let scaled_z = Mat::from_fn(12, 3, |i, j| *z.get(i, j) * [1e-14, 1.0, 1e9][j]);
+                let scaled_exog = Mat::from_fn(12, 2, |i, j| *exog.get(i, j) * [1.0, 1e-7][j]);
+                let scaled = cragg_donald(&y, &scaled_exog, &scaled_z, 0).unwrap();
+                assert!((scaled - base).abs() < 1e-7 * base, "{scaled} {base}");
+            },
+        );
     }
 
     /// 丁度識別(`q == k`)でも定義できる。
     #[test]
     fn it_is_defined_when_just_identified() {
-        let (y, exog, z) = data();
-        let two_instruments = Mat::from_fn(12, 2, |i, j| *z.get(i, j));
-        let cd = cragg_donald(&y, &exog, &two_instruments, 0).unwrap();
-        assert!(cd > 0.0 && cd.is_finite());
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_is_defined_when_just_identified",
+            || {
+                let (y, exog, z) = data();
+                let two_instruments = Mat::from_fn(12, 2, |i, j| *z.get(i, j));
+                let cd = cragg_donald(&y, &exog, &two_instruments, 0).unwrap();
+                assert!(cd > 0.0 && cd.is_finite());
+            },
+        );
     }
 
     /// 内生変数の一方だけが第一段階で完全フィットでも、`None`になる(トレース全体では見逃す)。
     #[test]
     fn it_returns_none_when_only_one_of_the_endogenous_variables_fits_perfectly() {
-        let (y, exog, z) = data();
-        let mixed = Mat::from_fn(12, 2, |i, j| {
-            if j == 0 {
-                0.4 * z.get(i, 0) - 0.7 * z.get(i, 2) + 1.5
-            } else {
-                *y.get(i, 1)
-            }
-        });
-        assert!(cragg_donald(&mixed, &exog, &z, 0).is_none());
-        // 小さいスケールの内生変数が完全フィットでも同じ。
-        let tiny = Mat::from_fn(12, 2, |i, j| {
-            if j == 0 {
-                1e-9 * (0.4 * z.get(i, 0) - 0.7 * z.get(i, 2))
-            } else {
-                *y.get(i, 1)
-            }
-        });
-        assert!(cragg_donald(&tiny, &exog, &z, 0).is_none());
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_returns_none_when_only_one_of_the_endogenous_variables_fits_perfectly",
+            || {
+                let (y, exog, z) = data();
+                let mixed = Mat::from_fn(12, 2, |i, j| {
+                    if j == 0 {
+                        0.4 * z.get(i, 0) - 0.7 * z.get(i, 2) + 1.5
+                    } else {
+                        *y.get(i, 1)
+                    }
+                });
+                assert!(cragg_donald(&mixed, &exog, &z, 0).is_none());
+                // 小さいスケールの内生変数が完全フィットでも同じ。
+                let tiny = Mat::from_fn(12, 2, |i, j| {
+                    if j == 0 {
+                        1e-9 * (0.4 * z.get(i, 0) - 0.7 * z.get(i, 2))
+                    } else {
+                        *y.get(i, 1)
+                    }
+                });
+                assert!(cragg_donald(&tiny, &exog, &z, 0).is_none());
+            },
+        );
     }
 
     #[test]
     fn it_returns_none_for_non_finite_inputs() {
-        let (y, exog, z) = data();
-        for bad in [f64::NAN, f64::INFINITY] {
-            let mut y_bad = y.clone();
-            *y_bad.get_mut(3, 0) = bad;
-            assert!(cragg_donald(&y_bad, &exog, &z, 0).is_none(), "y {bad}");
-            let mut z_bad = z.clone();
-            *z_bad.get_mut(5, 1) = bad;
-            assert!(cragg_donald(&y, &exog, &z_bad, 0).is_none(), "z {bad}");
-            let mut x_bad = exog.clone();
-            *x_bad.get_mut(7, 1) = bad;
-            assert!(cragg_donald(&y, &x_bad, &z, 0).is_none(), "x {bad}");
-        }
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_returns_none_for_non_finite_inputs",
+            || {
+                let (y, exog, z) = data();
+                for bad in [f64::NAN, f64::INFINITY] {
+                    let mut y_bad = y.clone();
+                    *y_bad.get_mut(3, 0) = bad;
+                    assert!(cragg_donald(&y_bad, &exog, &z, 0).is_none(), "y {bad}");
+                    let mut z_bad = z.clone();
+                    *z_bad.get_mut(5, 1) = bad;
+                    assert!(cragg_donald(&y, &exog, &z_bad, 0).is_none(), "z {bad}");
+                    let mut x_bad = exog.clone();
+                    *x_bad.get_mut(7, 1) = bad;
+                    assert!(cragg_donald(&y, &x_bad, &z, 0).is_none(), "x {bad}");
+                }
+            },
+        );
     }
 
     #[test]
     fn it_works_without_exogenous_variables() {
-        let (y, _, z) = data();
-        let none = Mat::<f64>::zeros(12, 0);
-        let d = column(&y, 0);
-        let ssr_u = residual_sum_of_squares(&least_squares(&z, &d).unwrap().residuals);
+        within_timeout(
+            NUMERIC_TEST_LIMIT,
+            "it_works_without_exogenous_variables",
+            || {
+                let (y, _, z) = data();
+                let none = Mat::<f64>::zeros(12, 0);
+                let d = column(&y, 0);
+                let ssr_u = residual_sum_of_squares(&least_squares(&z, &d).unwrap().residuals);
 
-        let cd = cragg_donald(&d, &none, &z, 0).unwrap();
+                let cd = cragg_donald(&d, &none, &z, 0).unwrap();
 
-        let partial_f = partial_f_statistic(&d, &none, ssr_u, 3, 3, 0).unwrap();
-        assert!((cd - partial_f).abs() < 1e-9 * partial_f.abs());
+                let partial_f = partial_f_statistic(&d, &none, ssr_u, 3, 3, 0).unwrap();
+                assert!((cd - partial_f).abs() < 1e-9 * partial_f.abs());
+            },
+        );
     }
 }

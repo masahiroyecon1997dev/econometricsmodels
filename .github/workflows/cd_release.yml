@@ -23,13 +23,41 @@ env:
   # サポート対象Python（CLAUDE.md 11章）に限定してビルドする。--find-interpreterは
   # 使わない（manylinuxコンテナ内にある未サポートバージョン・free-threaded版まで
   # 全てビルドしてしまうため）。
-  MATURIN_INTERPRETER_ARGS: -i python3.12 -i python3.13 -i python3.14
+  MATURIN_INTERPRETER_ARGS: -i python3.12 -i python3.13 -i python3.14 -i python3.15
 
 permissions:
   contents: read
 
 jobs:
+  # maturin-actionは指定がないと最新版のmaturinを取得するため、pyproject.tomlの
+  # `[build-system]`の`==`指定を読んで各ビルドジョブに渡す（版をここに二重に書かない）。
+  maturin-version:
+    name: read the pinned maturin version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read maturin version from pyproject.toml
+        id: read
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import re
+          import tomllib
+
+          with open("pyproject.toml", "rb") as f:
+              requires = tomllib.load(f)["build-system"]["requires"]
+          pins = [m[1] for r in requires if (m := re.fullmatch(r"maturin==([0-9.]+)", r))]
+          if len(pins) != 1:
+              raise SystemExit(f"build-system.requires must pin maturin with ==: {requires}")
+          print(f"version=v{pins[0]}")
+          PY
+
   linux:
+    needs: [maturin-version]
     name: build (linux ${{ matrix.platform.target }} ${{ matrix.platform.libc }})
     runs-on: ${{ matrix.platform.runner }}
     strategy:
@@ -73,13 +101,15 @@ jobs:
             3.12
             3.13
             3.14
+            3.15
 
       - name: Build wheels
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: ${{ matrix.platform.target }}
           manylinux: ${{ matrix.platform.manylinux }}
-          args: --release --out dist ${{ env.MATURIN_INTERPRETER_ARGS }} --manifest-path engine_pybind/Cargo.toml
+          maturin-version: ${{ needs.maturin-version.outputs.version }}
+          args: --release --locked --out dist ${{ env.MATURIN_INTERPRETER_ARGS }} --manifest-path engine_pybind/Cargo.toml
 
       # パッケージ健全性: wheel サイズをジョブサマリーに記録する
       # （追加ビルド無し・記録のみ・リリースをゲートしない）。linux x86_64
@@ -103,6 +133,7 @@ jobs:
           path: dist
 
   windows:
+    needs: [maturin-version]
     name: build (windows x64)
     runs-on: windows-latest
     steps:
@@ -116,13 +147,15 @@ jobs:
             3.12
             3.13
             3.14
+            3.15
           architecture: x64
 
       - name: Build wheels
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: x64
-          args: --release --out dist ${{ env.MATURIN_INTERPRETER_ARGS }} --manifest-path engine_pybind/Cargo.toml
+          maturin-version: ${{ needs.maturin-version.outputs.version }}
+          args: --release --locked --out dist ${{ env.MATURIN_INTERPRETER_ARGS }} --manifest-path engine_pybind/Cargo.toml
 
       # パッケージ健全性: wheel サイズをジョブサマリーに記録する
       # （記録のみ）。回帰 warning は linux x86_64 を代表値とするためここでは出さない。
@@ -138,6 +171,7 @@ jobs:
           path: dist
 
   macos:
+    needs: [maturin-version]
     name: build (macos ${{ matrix.platform.target }})
     runs-on: ${{ matrix.platform.runner }}
     strategy:
@@ -162,12 +196,14 @@ jobs:
             3.12
             3.13
             3.14
+            3.15
 
       - name: Build wheels
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           target: ${{ matrix.platform.target }}
-          args: --release --out dist ${{ env.MATURIN_INTERPRETER_ARGS }} --manifest-path engine_pybind/Cargo.toml
+          maturin-version: ${{ needs.maturin-version.outputs.version }}
+          args: --release --locked --out dist ${{ env.MATURIN_INTERPRETER_ARGS }} --manifest-path engine_pybind/Cargo.toml
 
       # パッケージ健全性: wheel サイズをジョブサマリーに記録する
       # （記録のみ）。回帰 warning は linux x86_64 を代表値とするためここでは出さない。
@@ -183,6 +219,7 @@ jobs:
           path: dist
 
   sdist:
+    needs: [maturin-version]
     name: build (sdist)
     runs-on: ubuntu-latest
     steps:
@@ -193,6 +230,7 @@ jobs:
       - name: Build sdist
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
+          maturin-version: ${{ needs.maturin-version.outputs.version }}
           command: sdist
           args: --out dist --manifest-path engine_pybind/Cargo.toml
 

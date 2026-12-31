@@ -24,9 +24,14 @@ from econometricsmodels import (
     WLS,
     ErrorCode,
     FEOptions,
+    Heckman,
+    HeckmanOptions,
     IVOptions,
     Logit,
+    MultinomialLogit,
     OLSOptions,
+    OrderedLogit,
+    OrderedProbit,
     Probit,
     Tobit,
 )
@@ -49,6 +54,7 @@ def _data() -> pl.DataFrame:
             "entity": entity,
             "y": y,
             "ybin": (y + rng.logistic(size=N) > 1).astype(float),
+            "yord": np.digitize(y, np.quantile(y, [0.25, 0.5, 0.75])) + 1,
             "ycens": np.maximum(y - 1, 0.0),
             "iv_y": 1 + x1 + endog + u + alpha,
             "w": rng.uniform(0.5, 2.0, size=N),
@@ -108,6 +114,44 @@ CASES = {
     "logit": (lambda d: Logit(d, y="ybin", x=["x1", "x2"]).fit(), ()),
     "probit": (lambda d: Probit(d, y="ybin", x=["x1", "x2"]).fit(), ()),
     "tobit": (lambda d: Tobit(d, y="ycens", x=["x1", "x2"]).fit(), _WALD),
+    # 選択の指示は`z1`と独立な誤差（`w`の順位）で作り、単位を変える`x1`に依らない。
+    "heckman": (
+        lambda d: Heckman(
+            d.with_columns(s=pl.col("z1") + pl.col("w") > 1.0).with_columns(
+                ys=pl.when(pl.col("s")).then(pl.col("y"))
+            ),
+            "ys",
+            ["x1", "x2"],
+            "s",
+            ["x1", "z1"],
+        ).fit(),
+        _WALD,
+    ),
+    "heckman_mle": (
+        lambda d: Heckman(
+            d.with_columns(s=pl.col("z1") + pl.col("w") > 1.0).with_columns(
+                ys=pl.when(pl.col("s")).then(pl.col("y"))
+            ),
+            "ys",
+            ["x1", "x2"],
+            "s",
+            ["x1", "z1"],
+            options=HeckmanOptions(estimator="mle"),
+        ).fit(),
+        _WALD,
+    ),
+    "multinomial_logit": (
+        lambda d: MultinomialLogit(d, y="yord", x=["x1", "x2"]).fit(),
+        (),
+    ),
+    "ordered_logit": (
+        lambda d: OrderedLogit(d, y="yord", x=["x1", "x2"]).fit(),
+        (),
+    ),
+    "ordered_probit": (
+        lambda d: OrderedProbit(d, y="yord", x=["x1", "x2"]).fit(),
+        (),
+    ),
     "iv_2sls": (
         lambda d: IV(d, y="iv_y", **_IV_COLUMNS).fit(),
         (*_WALD, *_WU_HAUSMAN),
@@ -120,6 +164,24 @@ CASES = {
             options=IVOptions(estimator="gmm"),
         ).fit(),
         _WALD,
+    ),
+    "iv_liml": (
+        lambda d: IV(
+            d,
+            y="iv_y",
+            **_IV_COLUMNS,
+            options=IVOptions(estimator="liml"),
+        ).fit(),
+        (*_WALD, *_WU_HAUSMAN),
+    ),
+    "iv_kclass": (
+        lambda d: IV(
+            d,
+            y="iv_y",
+            **_IV_COLUMNS,
+            options=IVOptions(estimator="kclass", kappa=0.5),
+        ).fit(),
+        (*_WALD, *_WU_HAUSMAN),
     ),
     "fe_iv": (
         lambda d: FEIV(d, y="iv_y", **_IV_COLUMNS, effects=["entity"]).fit(),

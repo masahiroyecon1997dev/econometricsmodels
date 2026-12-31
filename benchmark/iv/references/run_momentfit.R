@@ -8,6 +8,7 @@
 # 重みが単位行列で固定（linearmodelsの(Z'Z)^-1と異なる）ため採用しなかった。
 #
 # 引数: <data.csv> <ivreg形式のformula> <weight_type> <cov_type> <cluster列|NA> <hac_lag|NA>
+#       [<推定方式> [<hacのカーネル: bartlett|parzen|qs>]]
 #   formula: `y ~ x_exog + x_endog | x_exog + instruments`（run_ivreg.Rと同じ書式。
 #            `|`の左がmomentfitの構造式g、右が操作変数のx）。
 #   weight_type: classical / robust / cluster / hac（点推定の重み行列）
@@ -22,25 +23,23 @@
 #    頑健な重みの係数が約1e-6ずれる）。`centeredVcov = FALSE`（既定TRUEは
 #    モーメントを中心化するが、linearmodels・本実装は非中心化）。
 #
-# 2. HAC・クラスター重みはmomentfit 1.0のバグを避けて、重み行列を明示的に渡す:
-#    `evalWeights()`はHAC・クラスターで`chol(pivot=TRUE)`の因子を保持し、
-#    `quadra()`が`attr(w, "pivot")`でピボットを取り出そうとするが、実際の属性は
-#    `w@w`側に付いているためピボットが失われ、置換された行列で解いてしまい
-#    係数が誤る（HACで約1e-2）。qr型（iid・MDS）は`w@w$pivot`を使うため影響しない。
-#    このためHAC・クラスターは`S = vcov(model, 2SLS係数)`から`solve(S)`を作り、
-#    `gmmFit(model, weights = <行列>, type = "onestep")`で推定する（Sはmomentfit
-#    自身の計算、行列を渡す自前の手順は逆行列と1回の推定呼び出しのみ）。
+# 2. momentfit 1.0-1以上が必要: 1.0は、HAC・クラスター重みで`evalWeights()`が保持する
+#    `chol(pivot=TRUE)`の因子のピボットを`quadra()`が取り出せず（`attr(w@w, "pivot")`で
+#    なく`attr(w, "pivot")`を見ていた）、置換された行列で解いて係数が誤った（HACで約1e-2）。
+#    1.0-1で修正されたため、切片ありの2段階推定はiid・MDSと同じく、重みの作成から
+#    推定までmomentfitに任せる（`gmmFit(type = "twostep", initW = "tsls")`）。
 #
 # 3. HACのカーネル設定: momentfitの`bw`はBartlettの分母で、linearmodels・本実装の
 #    ラグ数に1を足した値（ラグ5なら`bw = 6`）。既定は`prewhite = 1`、QSカーネル、
 #    `adjust = TRUE`のため、`kernel = "Bartlett"`、`prewhite = FALSE`、
 #    `adjust = FALSE`を明示する（`adjust = TRUE`はSを全成分に`n/(n-q)`倍するだけで
-#    係数は変わらないがHansen Jが変わる）。
+#    係数は変わらないがHansen Jが変わる）。Parzen・QS（8番目の引数）の`bw`は、Parzenは
+#    Bartlettと同じく本実装のバンド幅に1を足した値、QSは本実装のバンド幅そのもの（非整数も可）。
 #
 # 4. Hansen J: `specTest()`の既定は最終推定値の残差で重みを作り直すが、linearmodels・
 #    本実装は推定に実際に使った重みを使う。`specTest(fit, wObj = <推定時の重み>)`で
-#    指定する（iid・MDSは`evalWeights(model, 2SLS係数, "optimal")`、HAC・クラスターは
-#    上記の`solve(S)`）。
+#    指定する（切片ありの2段階推定は`evalWeights(model, 2SLS係数, "optimal")`、
+#    重み行列を明示的に渡す経路（下の8.と1段階・反復）はその行列）。
 #
 # 5. 標準誤差の小標本補正（本実装・linearmodelsの`debiased`に対応）:
 #    - classical共分散: momentfitの`iid`は`sigma^2 = sd(e)^2`（中心化して`n-1`で割る）。
@@ -72,7 +71,12 @@
 #    2SLSを重み(Z'Z/n)^-1を明示した1段階推定で得て、classical重みも
 #    S = mean(e0^2) * Z'Z/n（定数項ありで`evalWeights`が使うのと同じ非中心化の分散）を
 #    明示的に渡す。robust・cluster・hac重みは、2SLS係数を正しく得た上で
-#    `vcov(model, 2SLS係数)`から重みを作る（定数項ありのHAC・クラスターと同じ手順）。
+#    `S = vcov(model, 2SLS係数)`から`solve(S)`を作り、`gmmFit(model, weights = <行列>,
+#    type = "onestep")`で推定する（Sはmomentfit自身の計算）。
+#
+# 9. 連続更新GMM（`cue`）の最適化: momentfitは`optim`のBFGSを既定設定（`reltol`約1.5e-8・数値勾配の
+#    刻み`ndeps = 1e-3`）で回すため、最小値の手前で止まる（悪条件のデータで係数が相対1e-3前後ずれる）。
+#    `control`で`reltol = 1e-15`・`ndeps = 1e-6`を渡す。`reltol`だけでは改善しない。
 
 args <- commandArgs(trailingOnly = TRUE)
 if (length(args) < 6) {
@@ -83,9 +87,12 @@ formula_str <- args[2]
 weight_type <- tolower(args[3])
 cov_type <- tolower(args[4])
 cluster_col <- if (args[5] == "NA") NA_character_ else args[5]
-hac_lag <- if (args[6] == "NA") NA_integer_ else as.integer(args[6])
+hac_lag <- if (args[6] == "NA") NA_real_ else as.numeric(args[6])
 # 7番目の引数（省略可）: 推定方式。`twostep`（既定。省略時と同じ）・`onestep`・`iterated:<回数>`
-# （初期推定を数えた推定の回数）。1段階・反復は固定効果つきGMM（`FEIV`）のクロスチェックで使う。
+# （初期推定を数えた推定の回数）・`cue`（連続更新GMM）。1段階・反復は固定効果つきGMM（`FEIV`）の
+# クロスチェックで使う。`cue`は`gmmFit(type = "cue", initW = "tsls")`（`centeredVcov = FALSE`は
+# モデルに設定済み。既定のTRUEは中心化したモーメントで`S`を作り、本実装と`J`が一致しない）で、
+# Hansen Jと共分散の重みは`β̂`で作った`S`（`evalWeights(model, β̂, "optimal")`）。切片ありだけ使う。
 gmm_type <- if (length(args) >= 7) tolower(args[7]) else "twostep"
 
 # check.names=FALSE: Python側で書き出した列名をそのまま使う（run_ivreg.Rと同じ理由）。
@@ -105,10 +112,16 @@ x_formula <- as.formula(paste("~", trimws(parts[2])))
 
 n <- nrow(df)
 cluster_formula <- if (is.na(cluster_col)) NULL else as.formula(paste("~", cluster_col))
-# momentfitのbwはBartlettの分母（ラグ数 + 1）。ヘッダコメント3.参照。
+# 8番目の引数（省略可）: HACのカーネル。省略時はBartlett。
+hac_kernel <- if (length(args) >= 8) tolower(args[8]) else "bartlett"
+kernel_name <- switch(hac_kernel,
+  bartlett = "Bartlett", parzen = "Parzen", qs = "Quadratic Spectral",
+  stop(paste("unknown hac kernel:", hac_kernel))
+)
+# momentfitのbwはBartlett・Parzenでは分母（ラグ数 + 1）、QSでは尺度そのもの。ヘッダコメント3.参照。
 hac_options <- function() {
   list(
-    kernel = "Bartlett", bw = hac_lag + 1, prewhite = FALSE,
+    kernel = kernel_name, bw = if (hac_kernel == "qs") hac_lag else hac_lag + 1, prewhite = FALSE,
     ar.method = "ols", approx = "AR(1)", tol = 1e-7, adjust = FALSE
   )
 }
@@ -143,7 +156,20 @@ if (has_intercept) {
 }
 
 # 推定とHansen J用の重み（ヘッダコメント1.・2.・4.・8.参照）。
-if (gmm_type != "twostep") {
+if (gmm_type == "cue") {
+  # `optim`（BFGS）の収束判定と数値勾配の刻みを締める（ヘッダコメント9.参照）。
+  cue_control <- list(
+    reltol = 1e-15, maxit = 10000,
+    ndeps = rep(1e-6, ncol(model.matrix(g_formula, df)))
+  )
+  if (has_intercept) {
+    fit <- gmmFit(model, type = "cue", initW = "tsls", control = cue_control)
+  } else {
+    # 切片なしでは`initW = "tsls"`が本来の2SLSにならないので、明示した2SLSの係数から始める。
+    fit <- gmmFit(model, type = "cue", theta0 = theta_tsls, control = cue_control)
+  }
+  w_obj <- evalWeights(model, coef(fit), "optimal")
+} else if (gmm_type != "twostep") {
   # 1段階・反復。重みの作り方は2段階目と同じで、その重みを作る残差だけ、直前の推定のものにする。
   # 反復は、初期推定（重み`(Z'Z/n)^-1`）から`回数 - 1`回、重みを作り直して再推定する。
   # Hansen Jは、最終推定に使った重みで作る。`onestep`は重み`(Z'Z/n)^-1`で推定するが、Jは
@@ -182,7 +208,8 @@ if (gmm_type != "twostep") {
   w_mat <- solve(mean(e0^2) * crossprod(z_mat) / n)
   fit <- gmmFit(model, weights = w_mat, type = "onestep")
   w_obj <- evalWeights(model, w = w_mat)
-} else if (weight_kind %in% c("iid", "MDS") && has_intercept) {
+} else if (has_intercept) {
+  # 全ての重みの型でmomentfitに重みを作らせる（ヘッダコメント2.）。
   fit <- gmmFit(model, type = "twostep", initW = "tsls")
   w_obj <- evalWeights(model, theta_tsls, "optimal")
 } else {

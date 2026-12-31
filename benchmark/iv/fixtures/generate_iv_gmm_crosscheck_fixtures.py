@@ -8,8 +8,7 @@ iv_gmm_crosscheck.json）を生成するスクリプト。
 
 シナリオ・重み×共分散の構成は`generate_iv_gmm_fixtures.py`（linearmodels）と
 揃える（ユーザー確認済み）。構成の定義は単一の定義元をimportする。シナリオは`benchmark/iv/datasets.py`、
-cov_typeは`benchmark/iv/constants.py`、重みの組み合わせは
-`generate_iv_gmm_fixtures.py`が定義元。
+cov_typeと重みの組み合わせは`benchmark/iv/constants.py`が定義元。
 
 ## 対象範囲
 
@@ -27,11 +26,14 @@ cov_typeは`benchmark/iv/constants.py`、重みの組み合わせは
   `benchmark/iv/references/run_momentfit.R`のヘッダコメントに集約している。
 
 このスクリプト自体は`benchmark/`側に置く。生成される`iv_gmm_crosscheck.json`は
-`tests/fixtures/benchmarks/`に置く（`testing-policy.md`「ベンチマーク値の
+`tests/fixtures/benchmarks/`に置く（`benchmark-fixtures.md`「ベンチマーク値の
 フィクスチャ化」参照）。
 
 入力データは`tests/fixtures/benchmarks/data/`に固定済みのCSVを読む
 （`benchmark/iv/freeze.py`参照）。
+
+係数の分散共分散行列は、同じ`build_fixtures()`のツリーから`iv_gmm_cov_crosscheck.json`に書き出す。
+行列の出どころ: momentfitの`vcov(sandwich = TRUE)`（標準誤差の計算に使った行列そのもの）。
 
 使用例（リポジトリルートから）:
     python -m benchmark.iv.fixtures.generate_iv_gmm_crosscheck_fixtures
@@ -54,16 +56,24 @@ from benchmark.common import (
     load_frozen_dataset,
     run_fixture_cli,
 )
-from benchmark.common.cov_fixtures import strip_cov_params
 from benchmark.common.load_wooldridge import load as load_wooldridge
 from benchmark.iv.constants import (
+    CARD_INSTRUMENTS,
+    CARD_OTHER_WEIGHT_TYPES,
     CARD_REGION_COLUMN,
+    CARD_X_ENDOG,
     CARD_X_EXOG,
+    CARD_Y,
     CLUSTER_ILL_CONDITIONED_SCENARIOS,
+    CROSS_WEIGHT_COV_COMBINATIONS,
     LINEARMODELS_COV_TYPES,
+    MULTI_ENDOG_OTHER_WEIGHT_TYPES,
+    OTHER_WEIGHT_TYPES,
+    OVERID_REJECTION_WEIGHT_TYPES,
 )
 from benchmark.iv.datasets import (
     MULTI_ENDOG_SCENARIOS,
+    NO_INTERCEPT_SCENARIOS,
     NUMERIC_SCENARIOS,
     THREE_ENDOG_INSTRUMENTS,
     THREE_ENDOG_X_ENDOG,
@@ -74,14 +84,6 @@ from benchmark.iv.datasets import (
 )
 from benchmark.iv.fixtures.generate_iv_crosscheck_fixtures import (
     _ivreg_formula,
-)
-from benchmark.iv.fixtures.generate_iv_fixtures import NO_INTERCEPT_SCENARIOS
-from benchmark.iv.fixtures.generate_iv_gmm_fixtures import (
-    CARD_OTHER_WEIGHT_TYPES,
-    CROSS_WEIGHT_COV_COMBINATIONS,
-    MULTI_ENDOG_OTHER_WEIGHT_TYPES,
-    OTHER_WEIGHT_TYPES,
-    OVERID_REJECTION_WEIGHT_TYPES,
 )
 from benchmark.iv.references.r import run_momentfit_r
 
@@ -341,7 +343,7 @@ def build_wooldridge_fixtures(tmpdir: Path) -> dict:
     csv_path = tmpdir / "card.csv"
     df.write_csv(csv_path)
     formula = _ivreg_formula(
-        CARD_X_EXOG, ["educ"], ["nearc2", "nearc4"], y_col="lwage"
+        CARD_X_EXOG, CARD_X_ENDOG, CARD_INSTRUMENTS, y_col=CARD_Y
     )
 
     fixtures: dict = {
@@ -408,8 +410,8 @@ def build_fixtures() -> dict:
             "iv_gmm.json（generate_iv_gmm_fixtures.py）と揃える。hc2/hc3・反復GMM・"
             "1段階GMM・弱操作変数F・R²・Wu-Hausmanは対象外。"
             "momentfitを本実装・linearmodelsと揃える設定（初期重みtsls、"
-            "非中心化モーメント、HAC・クラスター重みはmomentfit 1.0の"
-            "ピボット欠落バグを避けて重み行列を明示的に渡す、HACのbwはラグ数+1、"
+            "非中心化モーメント、HAC・クラスター重みのピボット欠落バグが"
+            "修正されたmomentfit 1.0-1以上、HACのbwはラグ数+1、"
             "Hansen Jは推定時の重みで評価、標準誤差の小標本補正の手計算係数）の"
             "詳細と原因は`benchmark/iv/references/run_momentfit.R`のヘッダコメント"
             "参照。f_statistic/f_p_valueは傾き係数のカイ二乗形式Wald（qで割らない）、"
@@ -417,13 +419,13 @@ def build_fixtures() -> dict:
             "含まれるエントリのみ（重みと共分散で共用）。just_identifiedシナリオは"
             "hansen_j_statistic/hansen_j_p_valueがnull（丁度識別）。"
             "no_intercept（`include_intercept=False`、式の両辺に`0 +`）は"
-            "baseline・just_identified・x_exog_empty・multi_endogのclassical重み×"
+            f"{'・'.join(NO_INTERCEPT_SCENARIOS)}のclassical重み×"
             "classical/hc0/hc1/hac（baselineには追加でcluster共分散、robust/cluster/hac"
             "重み×classical共分散、multi_endogにはrobust重み×classical共分散）。momentfitは切片なしだと`tsls()`・`initW='tsls'`が"
             "2SLSと一致しないため、重みを明示して推定する"
             "（`run_momentfit.R`ヘッダコメント8.参照）。"
-            "wooldridge.cardはcluster重み・cluster共分散を含まない"
-            "（クラスター列が無いため）。"
+            "wooldridge.cardのclusterは居住地域の列でのcluster共分散"
+            "（classical重み）だけを持ち、cluster重みは含まない。"
         ),
     }
     return fixtures
@@ -431,7 +433,11 @@ def build_fixtures() -> dict:
 
 if __name__ == "__main__":
     run_fixture_cli(
-        lambda: strip_cov_params(build_fixtures()),
+        build_fixtures,
         BENCHMARKS_DIR / "iv_gmm_crosscheck.json",
         description=__doc__,
+        cov_output=BENCHMARKS_DIR / "iv_gmm_cov_crosscheck.json",
+        cov_purpose=(
+            "R momentfitによる、GMMの係数の分散共分散行列（重みの種類×cov_typeごと）。標準誤差のフィクスチャiv_gmm_crosscheck.jsonと同じケース。"
+        ),
     )

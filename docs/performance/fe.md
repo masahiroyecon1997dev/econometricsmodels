@@ -1,6 +1,6 @@
 # FE: パフォーマンス比較（linearmodels）
 
-`FE(...).fit()`（Rust engine + PyO3）とPython製リファレンス実装 linearmodels の実行時間・メモリ使用量比較の記録。CLAUDE.md 1章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けることが目的。
+`FE(...).fit()`（Rust engine + PyO3）とPython製リファレンス実装 linearmodels の実行時間・メモリ使用量比較の記録。CLAUDE.md 2章「計算コアはRustで実装し高速化」の狙いを定量的に裏付けることが目的。
 
 再実行可能なスクリプトは`performance/compare_fe.py`（手法非依存の計測ハーネス`performance/_perf_harness.py` ＋ FE固有アダプタ、コミット対象）。生の計測結果JSONはコミットしない（`.gitignore`の`docs/performance/results/*.json`参照）。
 
@@ -14,7 +14,7 @@
 
 - **N×T分解（サンプルサイズ軸のスイープ方針）**: パネルはサンプルサイズがentity数(N)×時点数(T)の2軸に分解されるが、ハーネスの`build_dataframe(n, k, seed)`は単一の`n`しか持たない。**T（時点数）を`6`に固定し、Nをスイープする**（ミクロパネル——企業・個人パネルでN大・T小が典型——を想定した設計。`benchmark/panel/datasets.py`のbaselineシナリオの既定値と同値）。`n_entities = n // 6`の整数除算により、実際の観測数は要求した`n`と若干ずれる（例: n=1,000 → 実際は996観測）。
 - **DGP**: `generate_fe_dataset("baseline", n_entities=n//6, n_periods=6, k=k, seed=seed)`。
-- **cov_type**: n軸・k軸は既定の classical のみ。標準誤差の種類は **cov軸**（n=100,000・k=5）で全て測る: classical・hc1・hc2・hc3・cluster・dk（`hc0` は FE が対応しない）。`hc2`/`hc3` は linearmodels に対応が無いため engine 単独。cluster は個体（`effects`の先頭の列）クラスター（G=N=n÷T、データは entity 順）の1ケースで、G・並びの 2×2 は使わない（パネルのクラスターは個体で決まり、G を変えると N×T の構成が変わるため）。linearmodels 側は `cluster_entity=True`。以前は classical と hac(dk) の2点を実装時の実測で手書き選定していた（dk は T=6・バンド幅2という小さい時点数では DK 計算自体のコストが OLS 本体に対して無視できる規模で、classical との差はほぼ測定誤差の範囲だった）。DKのバンド幅は時点数`T`ベース（`hac_auto_lag(6)=2`）であり、ハーネスの`ctx.hac_lags`（総観測数`n`ベース）は使わない。
+- **cov_type**: n軸・k軸は既定の classical のみ。標準誤差の種類は **cov軸**（n=100,000・k=5）で全て測る: classical・hc1・hc2・hc3・cluster・dk（`hc0` は FE が対応しない）。`hc2`/`hc3` は linearmodels に対応が無いため engine 単独。cluster は個体（`effects`の先頭の列）クラスター（G=N=n÷T、データは entity 順）の1ケースで、G・並びの 2×2 は使わない（パネルのクラスターは個体で決まり、G を変えると N×T の構成が変わるため）。linearmodels 側は `cluster_entity=True`。cluster の行は`cluster`に個体の列を指定するので、binding がその列を抽出・コード化する時間を含む（0.11.0 より前の、engine が`effects`の列を流用していた数値とは、この分の差が出うる）。以前は classical と hac(dk) の2点を実装時の実測で手書き選定していた（dk は T=6・バンド幅2という小さい時点数では DK 計算自体のコストが OLS 本体に対して無視できる規模で、classical との差はほぼ測定誤差の範囲だった）。DKのバンド幅は時点数`T`ベース（`hac_auto_lag(6)=2`）であり、ハーネスの`ctx.hac_lags`（総観測数`n`ベース）は使わない。
 - **固定効果の構造（method軸の流用）**: 2-way・不均衡な2-way・3-wayはIV/Logit/Probitの`extra_methods`仕組みを流用し、代表点1つ（既定の classical・k=5・n=1,000,000）だけ追加計測する（`default_method="one_way"`, `extra_methods=("two_way", "two_way_unbalanced", "three_way")`）。method でデータの形が変わるため、ハーネスの`PerfAdapter.method_dataframes`（method → データ生成関数）で分ける。
   - `two_way_unbalanced`: 均衡パネルの各行を確率0.7で残す（個体は最低2行）。観測数は要求した`n`の約7割。無作為な間引きで、疎なパネルや鎖状につながるパネル（掃引が多く、上限で`AbsorptionNotConverged`になりうる）は測らない。
   - `three_way`: 均衡パネルの各行に、個体・時点とは無関係に3つ目の効果`c`（50水準）を割り振り、`y`に`c`の効果を足す。HC2/HC3の密な行列（最大の次元を除いた水準数の合計は時点6＋`c`50）は上限3,000水準に収まる。比較相手は`linearmodels.iv.absorbing.AbsorbingLS`（`PanelOLS`は2効果まで）で、lsmrの打ち切りは既定のまま（atol・btol=1e-8。engineの`tol`は1e-12）。3-wayの比較は`classical`だけで測る。
@@ -32,6 +32,7 @@
 - **3-wayの比較は`linearmodels`の打ち切りに依存する**: `AbsorbingLS`のlsmrは打ち切りを厳しくすると遅くなる（別の合成データでの目安は、n≈100万・3効果で既定の1e-8に比べ1e-14が5割ほど遅い）。既定のまま測っており、厳しくすると速度比はさらに開く。計測の詳細な値は公開ページ（CIの計測値）が正本。
 - **3-wayのデータは条件の良い場合だけ**: `c`は個体・時点と無関係に割り振るので、群がよくつながり、lsmrも交互射影も収束が速い。実務の3次元（例: 産業が企業にネストする）は条件が悪くなりうるが、ネストや水準数が多い場合は測っていない。HC2/HC3の密な行列は56水準（時点6＋`c`50）だけで、上限3,000水準に近い場合のコストも未計測。
 - **method軸の観測数と比較相手は行ごとに違う**: `two_way_unbalanced`の観測数は`n`の約7割、`three_way`のlinearmodels列は`AbsorbingLS`（他の行は`PanelOLS`）。method軸の秒数を行どうしで比べるものではない。
+- **ピークRSSは「先に保持した結果＋進行中の`fit()`」の値**: ハーネスはウォームアップの結果を保持したまま繰り返し`fit()`するので、結果が持つメモリ（`FeInput`・係数・残差など）と`fit()`中の一時領域の両方が効く。`fit()`中のRSS増分を単発で測るだけでは、0.9.0からのピークの増加が見えなかった。FEの変更は、このハーネスの値で確かめる（1-wayのn=100万・k=5・classical・engine単独。`--axes n --n-sweep 1000000 --k-sweep 5 --libraries engine`）。
 - その他は`ols.md`「既知の限界」と共通。計測は開発コンテナ上の1回のスイープ（`repeats=3`の中央値）で、環境ノイズを排除しきれていない。
 
 ## 再現方法

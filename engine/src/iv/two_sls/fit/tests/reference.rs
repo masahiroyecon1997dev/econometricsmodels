@@ -12,6 +12,10 @@ use faer::Side;
 use faer::prelude::Solve;
 use statrs::distribution::{ContinuousCDF, FisherSnedecor};
 
+/// `x_exog`に実変数（`x1`）を含む、教科書的な2SLSの典型ケース（外生変数＋内生変数＋操作変数が
+/// 同時に存在する、過剰識別）のテストデータとfit済み`TwoSlsEstimator`。
+/// `(x1, x_endog, z1, z2, y, estimator)`を返す。射影公式と第一段階の閉形式解の独立検証が
+/// 同じデータ・同じfit呼び出しを共有する（片方だけデータを変えると、気づかずに非退化性が崩れうる）。
 #[allow(clippy::type_complexity)]
 fn nontrivial_x_exog_fitted_estimator() -> (
     Vec<f64>,
@@ -143,8 +147,10 @@ fn fit_matches_ols_when_x_endog_and_instruments_are_empty() {
         );
     }
     assert!((estimator.r_squared() - ols_estimator.r_squared()).abs() < 1e-8);
-    assert!((estimator.wald_statistic() - ols_estimator.f_statistic().unwrap()).abs() < 1e-8);
-    assert!((estimator.wald_p_value() - ols_estimator.f_p_value().unwrap()).abs() < 1e-8);
+    assert!(
+        (estimator.wald_statistic().unwrap() - ols_estimator.f_statistic().unwrap()).abs() < 1e-8
+    );
+    assert!((estimator.wald_p_value().unwrap() - ols_estimator.f_p_value().unwrap()).abs() < 1e-8);
     for j in 0..2 {
         assert!(
             (*estimator.p_values().get(j, 0) - *ols_estimator.p_values().get(j, 0)).abs() < 1e-8
@@ -227,8 +233,7 @@ fn fit_computes_r_squared_matching_manual_formula() {
 /// 第一段階回帰（`x_endog[j] ~ x_exog + instruments`）の係数を、通常のOLS閉形式解
 /// `β̂=(Z'Z)⁻¹Z'x_endog`（`Z=[x_exog, instruments]`）で独立に計算し、
 /// `compute_first_stage`が返す`OlsEstimator`の`params()`と数値一致することを
-/// 確認する（既存テストは操作変数が内生変数を完全予測する退化ケースでしか第一段階を
-/// 検証しておらず、一般的な非退化ケースでの独立検証が無かったため追加）。
+/// 確認する（操作変数が内生変数を完全予測しない、一般的な非退化ケースの独立検証）。
 #[test]
 fn first_stage_estimators_match_independently_recomputed_ols_closed_form() {
     use faer::Side;
@@ -284,7 +289,7 @@ fn fit_matches_independently_recomputed_projection_formula_with_nontrivial_x_exo
     assert_params_close(estimator.params(), &expected_beta);
 }
 
-/// 弱操作変数診断（部分F統計量）が、`TwoSlsEstimator::fit`・`partial_wald_statistic`
+/// 弱操作変数診断（部分F統計量）が、`TwoSlsEstimator::fit`・`partial_f_statistic`
 /// （SUT）とは独立に手計算したネストF検定のオラクルと数値一致することを確認する。
 /// `nontrivial_x_exog_columns()`（過剰識別、x_exog=[x1]・instruments=[z1,z2]）を使う。
 #[test]

@@ -306,7 +306,7 @@ def exact_gmm_inference(
     `/(n−k)`）・`hc0`・`hc1`（`n/(n−k)`）・`hc2`・`hc3`（`h = z'(Z'Z)⁻¹z`に`extra_leverage`を足す）・
     `cluster`（`G/(G−1)·(n−1)/(n−K)`、`groups`が必要）。共分散は`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`
     （`B = X'ZWZ'X`）。Hansen Jは`(Z'ê)'S⁻¹(Z'ê)`で、`S`は最後の推定に使った重み（1段階は`σ̂²Z'Z`）。
-    `hansen_extra_scale`は`S`にさらに掛ける倍率（FEの`n/(n−吸収した効果の数)`。古典的な重みのときだけ
+    `hansen_extra_scale`は`S`にさらに掛ける倍率（FEの`n/(n−吸収した効果の数)`。`cluster`重み以外で
     呼び出し側が渡す）。入力のf64の値をそのまま有理数にする。`df_resid`は`n − k`の代わり、
     `cluster_k`はclusterの`n − K`の`K`（既定は`k`）、`center=False`は`σ̂²`で残差の平均を引かない。
     """

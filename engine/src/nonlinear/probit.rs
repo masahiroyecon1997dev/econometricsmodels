@@ -83,6 +83,7 @@
 use faer::Mat;
 
 use crate::nonlinear::common::{MarginalEffects, MarginalEffectsAt, MleError, MleFitOptions};
+use crate::shared::cov_rank::CovRankBound;
 use crate::shared::inference;
 
 mod fit;
@@ -93,6 +94,7 @@ mod problem;
 #[cfg(test)]
 mod test_support;
 
+use fit::StandardizedEstimate;
 pub use fitted::ProbitFitted;
 pub use input::ProbitInput;
 pub use problem::ProbitProblem;
@@ -119,6 +121,8 @@ pub struct ProbitEstimator {
     conf_upper: Vec<f64>,
     /// 収束したかどうか
     converged: bool,
+    /// `cov_type`が`Cluster`のときのクラスター数`G`。
+    n_clusters: Option<usize>,
     /// 実際の反復回数
     n_iter: usize,
     /// 対数尤度 `ℓ(θ̂)`（収束点で評価）
@@ -157,7 +161,9 @@ pub struct ProbitEstimator {
     /// `include_intercept`の値に関わらず常にこの式。`LogitEstimator`と同じ）
     df_model: usize,
     /// 残差自由度 `n-k`
-    df_resid: usize,
+    df_resid: i64,
+    /// 最適化した座標（標準化した設計行列）での推定値と、その座標の取り方。
+    standardized: StandardizedEstimate,
 }
 
 impl ProbitEstimator {
@@ -197,7 +203,8 @@ impl ProbitEstimator {
     /// OLSのt分布とは異なる）。
     ///
     /// `n <= k`で`CommonError::InsufficientObservations`、`k == 0`で
-    /// `CommonError::NoRegressors`を返す閾値・使い分けは`LogitEstimator::fit`と同じ
+    /// `CommonError::NoRegressors`を返す閾値・使い分け・根拠（`n<=k`は有限で一意なMLEの
+    /// 必要条件の違反で、連結関数に依らない）は`LogitEstimator::fit`と同じ
     /// （後者はLogitのfaer内部panicを修正した経緯があり、
     /// Probitでは当初から同じ検証を入れている）。
     ///
@@ -276,6 +283,17 @@ impl ProbitEstimator {
         self.fitted.params()
     }
 
+    /// クラスター数`G`。`cov_type`が`Cluster`でなければ`None`。
+    pub fn n_clusters(&self) -> Option<usize> {
+        self.n_clusters
+    }
+
+    /// クラスターロバストの`cov_params`のランクの上限がパラメータ数を下回るときの上限。
+    /// 未収束ではスコアの総和が0にならない。
+    pub fn cov_rank_bound(&self) -> Option<CovRankBound> {
+        CovRankBound::below_params(self.n_clusters?, self.cov_params().nrows(), self.converged)
+    }
+
     /// 収束したかどうか
     pub fn converged(&self) -> bool {
         self.converged
@@ -338,7 +356,7 @@ impl ProbitEstimator {
     }
 
     /// 残差自由度（`n-k`）
-    pub fn df_resid(&self) -> usize {
+    pub fn df_resid(&self) -> i64 {
         self.df_resid
     }
 
@@ -370,5 +388,11 @@ impl ProbitEstimator {
     /// （標準誤差や適合度統計量。結果側に値のコピーがある）を持たずに済む。
     pub fn into_fitted(self) -> ProbitFitted {
         self.fitted
+    }
+
+    /// [`Self::into_fitted`]の状態と、標準化した座標の推定値を取り出す（共分散は状態の
+    /// `cov_standardized`）。
+    pub(crate) fn into_fitted_and_standardized(self) -> (ProbitFitted, StandardizedEstimate) {
+        (self.fitted, self.standardized)
     }
 }

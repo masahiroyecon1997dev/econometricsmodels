@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import _binary_choice_checks as _checks
 import pytest
+from _constants import MARGEFF_AT
 from _helpers import CASE_SPELLINGS
 from _tolerances import TOLERANCES
 from econometricsmodels import Probit, ProbitOptions, ProbitResults
@@ -39,31 +40,6 @@ def test_default_options_use_classical_and_converge(binary_dataset):
     _checks.check_default_options_use_classical_and_converge(
         binary_dataset, Probit
     )
-
-
-# ── API構造 ───────────────────────────────────────────────────────────
-
-
-def test_param_names_include_const_first(binary_dataset):
-    _checks.check_param_names_include_const_first(binary_dataset, Probit)
-
-
-def test_params_table_structure(binary_dataset):
-    _checks.check_params_table_structure(binary_dataset, Probit)
-
-
-def test_conf_int_structure(binary_dataset):
-    _checks.check_conf_int_structure(binary_dataset, Probit)
-
-
-def test_params_std_errors_test_stats_p_values_share_keys(binary_dataset):
-    _checks.check_params_std_errors_test_stats_p_values_share_keys(
-        binary_dataset, Probit
-    )
-
-
-def test_n_obs_and_dep_var_name(binary_dataset):
-    _checks.check_n_obs_and_dep_var_name(binary_dataset, Probit)
 
 
 # ── オプションの反映 ──────────────────────────────────────────────────
@@ -198,7 +174,7 @@ def test_marginal_effects_mean_and_median_differ_from_overall(
     )
 
 
-@pytest.mark.parametrize("at", ["overall", "mean", "median"])
+@pytest.mark.parametrize("at", MARGEFF_AT)
 @pytest.mark.parametrize("spelling", CASE_SPELLINGS)
 def test_marginal_effects_at_is_case_insensitive(binary_dataset, at, spelling):
     _checks.check_marginal_effects_at_is_case_insensitive(

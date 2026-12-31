@@ -9,8 +9,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from benchmark.common import freeze_scenarios, run_freeze_cli
-from benchmark.iv.datasets import MULTI_ENDOG_SCENARIOS, generate_iv_dataset
+from benchmark.common import (
+    DATA_DIR,
+    freeze_scenarios,
+    run_freeze_cli,
+)
+from benchmark.iv.datasets import (
+    MULTI_ENDOG_SCENARIOS,
+    WINDMEIJER_PANEL_SCENARIOS,
+    generate_iv_dataset,
+    generate_windmeijer_panel,
+)
 from benchmark.iv.datasets import SCENARIOS as IV_SCENARIOS
 
 # datasets.pyのSCENARIOS（IV: 2SLS/GMM用の全シナリオ）をそのまま使う。
@@ -110,6 +119,12 @@ def freeze(output_dir: Path) -> None:
         k_instruments=1,
     )
 
+    # Windmeijer補正の外部照合用の動的パネル（真の係数の記録は不要）。
+    for scenario in WINDMEIJER_PANEL_SCENARIOS:
+        generate_windmeijer_panel(scenario).write_csv(
+            output_dir / f"iv_windmeijer_panel_{scenario}.csv"
+        )
+
     (output_dir / "iv_true_beta.json").write_text(
         json.dumps(iv_true_betas, indent=2)
     )
@@ -118,13 +133,7 @@ def freeze(output_dir: Path) -> None:
 if __name__ == "__main__":
     run_freeze_cli(
         freeze,
-        str(
-            Path(__file__).resolve().parents[2]
-            / "tests"
-            / "fixtures"
-            / "benchmarks"
-            / "data"
-        ),
+        str(DATA_DIR),
         "wrote frozen iv datasets",
         description=__doc__,
     )

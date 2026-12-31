@@ -155,7 +155,8 @@ Each key of a row is the singular of the matching result attribute
 (`param_name` / `param_names`, `param` / `params`, `std_error` / `std_errors`,
 `test_stat` / `test_stats`, `p_value` / `p_values`; `conf_lower` and `conf_upper`
 are the two ends of `conf_int`). The rows of `marginal_effects()` use the same keys,
-with `effect` in place of `param`.
+with `effect` in place of `param` (and, for MultinomialLogit and the ordered
+models, a `category` key with the category code).
 
 The printed table is for reading, not parsing. `params_table()` is shaped
 so it can be passed directly into a Polars DataFrame, a JSON API response, or an
@@ -192,8 +193,9 @@ df_missing = df.with_columns(
 )
 OLS(df_missing, y="y", x=["x1", "x2"]).fit()
 # ValidationError: Column 'x1' (given as x) in data contains 1 missing value(s)
-# (null), and missing values are never dropped automatically. Drop or impute
-# the missing values first, for example with drop_nulls().
+# (null), and missing values are never dropped automatically. Check why column
+# 'x1' has missing values, then handle them, for example by removing the rows
+# or imputing the values.
 ```
 
 **Perfectly collinear columns are never removed.** A perfectly collinear
@@ -224,7 +226,10 @@ Currently implemented:
 
 - OLS, WLS
 - Logit, Probit, Tobit
-- IV (2SLS, GMM)
+- Heckman (sample selection model, two-step and maximum likelihood estimators)
+- MultinomialLogit (multinomial logistic regression)
+- OrderedLogit, OrderedProbit (ordered logistic and ordered probit regression)
+- IV (2SLS, GMM, LIML, k-class)
 - FE (fixed effects), FEIV (fixed effects two-stage least squares or GMM),
   RE (random effects)
 
@@ -253,24 +258,33 @@ model tests — for each supported covariance type.
 | Logit | statsmodels `Logit` | R `glm` + `sandwich`, `marginaleffects` | 1e-8 / 2e-7 |
 | Probit | statsmodels `Probit` | R `glm` + `sandwich`, `marginaleffects` | 1e-8 / 2e-7 |
 | Tobit<sup>2</sup> | R `AER::tobit` | R `censReg` | 1e-8 / 1e-8 (exceptions on the verification page) |
+| Heckman (two-step) | R `sampleSelection` (classical standard errors); a computation in R from the definitions for what it does not provide | A computation in R from the definitions; R `momentfit` for the HC0 and cluster covariances | 1e-7 / 1e-8 (exceptions on the verification page) |
+| Heckman (maximum likelihood) | R `sampleSelection` | A computation in R from the definitions | 1e-8 / 1e-8 (exceptions on the verification page) |
+| MultinomialLogit | statsmodels `MNLogit`; R `nnet::multinom` + `sandwich` for HC1 and OPG | R `nnet::multinom` + `sandwich`, `marginaleffects` | 1e-8 / 1e-8 for estimates (marginal effects looser in the cross-check, see the verification page) |
+| OrderedLogit | statsmodels `OrderedModel`; R `MASS::polr` + `sandwich` for HC1 and OPG; R `marginaleffects` for the marginal effects | R `MASS::polr` + `sandwich`; R `erer::ocME` for the marginal effects at the mean | 5e-8 / 3e-6 for estimates; 3e-5 / 1e-6 for standard errors (details on the verification page) |
+| OrderedProbit | statsmodels `OrderedModel`; R `MASS::polr(method = "probit")` + `sandwich` for HC1 and OPG; R `marginaleffects` for the marginal effects | R `MASS::polr(method = "probit")` + `sandwich`; R `erer::ocME` for the marginal effects at the mean | 3e-7 / 1e-5 for estimates; 5e-5 / 5e-6 for standard errors (details on the verification page) |
 | IV (2SLS) | linearmodels `IV2SLS` | R `ivreg` + `sandwich`/`lmtest` | 1e-8 / 1e-8 |
 | IV (GMM) | linearmodels `IVGMM` | R `momentfit` | 1e-8 / 1e-8 |
+| IV (LIML, Fuller, k-class) | linearmodels `IVLIML` | R `ivreg2r` | 1e-8 / 1e-8 |
 | FE<sup>1</sup> | linearmodels `PanelOLS`, R `fixest` | R `fixest`, R `plm` | 1e-8 / 1e-8 |
 | FEIV<sup>3</sup> | R `fixest` (`feols` with instruments) | linearmodels `IV2SLS` with dummy variables, R `plm`, R `ivDiag` | 1e-8 / 1e-8 |
 | FEIV (`estimator="gmm"`)<sup>4</sup> | linearmodels `IVGMM` on within-transformed data | R `momentfit` on within-transformed data, FE-2SLS references (`fixest`, `plm`) | 1e-8 / 1e-8 |
-| RE<sup>1</sup> | linearmodels `RandomEffects`, R `plm` | R `plm`, statsmodels `OLS` | 1e-8 / 1e-8 |
+| RE<sup>1</sup> | linearmodels `RandomEffects`, R `plm` | R `plm`, statsmodels `OLS` and `GLS` | 1e-8 / 1e-8 |
 
 <sup>1</sup> For FE and RE, linearmodels covers only classical and HC1
 standard errors. Its cluster and Driscoll-Kraay standard errors use
 different small-sample corrections, so R (`fixest`, `plm`) is the primary
-reference for those. Which implementation checks which statistic is
-detailed on the verification page.
+reference for those. On unbalanced panels, linearmodels estimates the RE
+variance components the same way as this package and `plm` only when fitted
+with `small_sample=True`; the comparison uses that setting, because its
+default (`small_sample=False`) gives different values there.
+Which implementation checks which statistic is detailed on the
+verification page.
 
-<sup>2</sup> There is no Python Tobit implementation, so both references are
-R packages. They are different implementations (`survreg` and `maxLik`
+<sup>2</sup> No Python reference is used for Tobit (statsmodels 0.15.0 has no
+Tobit model), so both references are R packages. They are different implementations (`survreg` and `maxLik`
 based), so the second one is a genuine cross-check, but there is no
-reference from outside R. Where no Python implementation exists, two
-different R packages are used.
+reference from outside R.
 
 <sup>3</sup> `fixest` does not provide HC2 and HC3 standard errors for
 instrumental variables, so a dummy-variable two-stage least squares written in
@@ -289,16 +303,21 @@ covers.
   closed-form estimators the measured agreement is about 1e-14. Where
   implementations legitimately differ, looser documented values are used
   instead: the Logit/Probit cross-check (both sides are iterative
-  optimizers), the Tobit exceptions, and some solver options and real-data
-  cases listed on the verification page. The full list of tolerances and
-  the reasons are on the verification page.
+  optimizers), the Tobit exceptions, OrderedLogit and OrderedProbit
+  (statsmodels computes their standard errors by numerical
+  differentiation; R's `polr`, which always optimizes with BFGS, stops
+  about 1e-7 to 1e-6 from the maximum; and for OrderedProbit, the Newton
+  runs of both statsmodels and this package can stop a few times 1e-7
+  short of the maximum where the likelihood is flat), and some solver
+  options and real-data cases listed on the verification page. The full
+  list of tolerances and the reasons are on the verification page.
 - **Single-reference cases.** Some statistics have only one reference. For
   example, IV (2SLS) with HC2/HC3 standard errors is checked against `ivreg`
   only, because linearmodels has no equivalent. These cases are listed on the
   verification page.
 - **Reproducible and continuous.** Reference values are generated once from
   pinned package versions and stored in the repository, and the comparisons
-  run in CI on every pull request on Python 3.12, 3.13 and 3.14. The Rust
+  run in CI on every pull request on Python 3.12, 3.13, 3.14 and 3.15. The Rust
   engine also has its own unit and property-based tests.
 
 For the statistics compared, the test data, tolerances, and the cases
@@ -324,37 +343,52 @@ classical standard errors:
 
 | Method | `fit()` time |
 |---|---|
-| OLS | 0.13 s |
-| WLS | 0.12 s |
-| Logit | 0.86 s |
-| Probit | 1.1 s |
-| Tobit | 2.5 s |
-| IV (2SLS) | 0.73 s |
-| FE | 0.24 s |
-| FEIV | 0.54 s |
-| RE | 0.94 s |
+| OLS | 0.14 s |
+| WLS | 0.095 s |
+| Logit | 0.49 s |
+| Probit | 1.2 s |
+| Tobit | 2.1 s |
+| Heckman (two-step) | 1.2 s |
+| MultinomialLogit | 1.6 s |
+| OrderedLogit | 1.9 s |
+| OrderedProbit | 1.6 s |
+| IV (2SLS) | 1.2 s |
+| FE | 0.22 s |
+| FEIV | 0.73 s |
+| RE | 0.77 s |
 
 Execution time and memory are compared against statsmodels and linearmodels
-wherever a comparable Python implementation exists. Some examples at the
-same sample size (reference time divided by ours):
+wherever a comparable Python implementation exists. Some examples (reference
+time divided by ours; 1,000,000 observations and 5 regressors unless stated
+otherwise):
 
-- OLS: about 2.1x faster than statsmodels.
-- IV (2SLS): about 15x faster than linearmodels.
-- FE: about 13x faster than linearmodels.
-- Logit: about 1.3x faster than statsmodels at 1,000,000 observations,
-  and about 1.2x faster at 100,000 observations for every standard-error
-  type, including clustered ones.
-- Tobit has no Python implementation to compare against, so only its own
-  time is shown.
+- IV (2SLS): about 13x faster than linearmodels.
+- FE: about 16x faster than linearmodels.
+- OLS: about 1.3x faster than statsmodels, and roughly on par with it at
+  100,000 observations.
+- Logit: roughly on par with statsmodels at 100,000 observations with
+  classical standard errors (about 1.4x faster in an earlier CI run). At
+  1,000,000 observations the ratio was 2.0x in the run shown, but it ranged
+  from about 1.5x to 2.3x over six CI runs and partly reflects how memory
+  is allocated.
+- Logit and Probit with 20 regressors (10,000 observations): statsmodels
+  is faster than this package (ratios of about 0.9x and 0.6x).
+- Tobit, Heckman and FEIV are not compared with a Python implementation, so
+  only their own times are shown.
 
-Peak memory is lower in the largest cases measured too: IV (2SLS) peaks at
-about 0.71 GB against about 4.8 GB for linearmodels, and OLS at about 0.35 GB
-against about 0.76 GB for statsmodels (whole-process peak, including the
-Python interpreter).
+In the largest cases measured, peak memory is lower than that of the
+reference packages: IV (2SLS) peaks at about 0.74 GB against about 4.1 GB for
+linearmodels, and OLS at about 0.26 GB against about 0.57 GB for statsmodels.
+These are whole-process peaks after one fit, including the Python
+interpreter, the libraries and the input data; the reference processes also
+hold a pandas version of the data and the prepared inputs.
 
-Times are end-to-end measurements from CI on shared runners, so absolute
-values vary from run to run; the comparison between two packages within a
-run is the meaningful part. See the
+The reference packages are given prepared data (NumPy arrays or pandas
+objects), so formula parsing and building the design matrix are not part of
+their time.
+
+Times are end-to-end measurements from CI on shared runners. Absolute values
+vary from run to run, and the ratios between packages can vary too. See the
 [performance page](https://masahiroyecon1997dev.github.io/econometricsmodels/guide/performance/)
 for the current numbers, measurement conditions, and known limitations, and
 the

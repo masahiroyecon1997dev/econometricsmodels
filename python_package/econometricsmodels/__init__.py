@@ -12,18 +12,39 @@ from ._lib import ComputationError, ValidationError
 from .diagnostics import (
     BreuschGodfreyTestResult,
     BreuschPaganTestResult,
+    ChiSquareFResult,
     CraggDonaldResult,
     CStatisticResult,
+    CutpointIdentificationResult,
     DiagnosticResult,
+    DurbinWatsonTestResult,
     EffectiveFResult,
+    JarqueBeraTestResult,
     KleibergenPaapResult,
+    ResetTestResult,
     WhiteTestResult,
 )
 from .error_codes import ErrorCode
 from .iv.iv import IV, IVOptions, IVResults
 from .linear.ols import OLS, OLSOptions, OLSResults
 from .linear.wls import WLS, WLSOptions, WLSResults
+from .nonlinear.heckman import Heckman, HeckmanOptions, HeckmanResults
 from .nonlinear.logit import Logit, LogitOptions, LogitResults
+from .nonlinear.multinomial_logit import (
+    MultinomialLogit,
+    MultinomialLogitOptions,
+    MultinomialLogitResults,
+)
+from .nonlinear.ordered_logit import (
+    OrderedLogit,
+    OrderedLogitOptions,
+    OrderedLogitResults,
+)
+from .nonlinear.ordered_probit import (
+    OrderedProbit,
+    OrderedProbitOptions,
+    OrderedProbitResults,
+)
 from .nonlinear.probit import Probit, ProbitOptions, ProbitResults
 from .nonlinear.tobit import Tobit, TobitOptions, TobitResults
 from .panel.fe import FE, FEOptions, FEResults
@@ -40,28 +61,45 @@ __all__ = [
     "BreuschGodfreyTestResult",
     "BreuschPaganTestResult",
     "CStatisticResult",
+    "ChiSquareFResult",
     "ComputationError",
     "CraggDonaldResult",
+    "CutpointIdentificationResult",
     "DiagnosticResult",
+    "DurbinWatsonTestResult",
     "EffectiveFResult",
     "ErrorCode",
     "FEIVOptions",
     "FEIVResults",
     "FEOptions",
     "FEResults",
+    "Heckman",
+    "HeckmanOptions",
+    "HeckmanResults",
     "IVOptions",
     "IVResults",
+    "JarqueBeraTestResult",
     "KleibergenPaapResult",
     "Logit",
     "LogitOptions",
     "LogitResults",
+    "MultinomialLogit",
+    "MultinomialLogitOptions",
+    "MultinomialLogitResults",
     "OLSOptions",
     "OLSResults",
+    "OrderedLogit",
+    "OrderedLogitOptions",
+    "OrderedLogitResults",
+    "OrderedProbit",
+    "OrderedProbitOptions",
+    "OrderedProbitResults",
     "Probit",
     "ProbitOptions",
     "ProbitResults",
     "REOptions",
     "REResults",
+    "ResetTestResult",
     "Tobit",
     "TobitOptions",
     "TobitResults",
@@ -71,4 +109,4 @@ __all__ = [
     "WhiteTestResult",
 ]
 
-__version__ = "0.10.0"
+__version__ = "0.11.0"

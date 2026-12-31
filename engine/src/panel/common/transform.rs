@@ -43,7 +43,7 @@ use crate::shared::group_codes::GroupCodes;
 ///
 /// グループ平均（`ȳ_i.`）は返さない。`fixed_effects()`（`fe-spec.md`3.5節）の`α_i`復元は
 /// この関数を拡張せず`fe/fixed_effects.rs`側で`FeInput`の元データから独立に再計算する形で実装済み
-/// （`engine/src/panel/CLAUDE.md`参照）。σ_ε²再利用（`re-spec.md`3.2節、RE実装）で平均の保持が
+/// （`docs/spec/panel-common.md`4.6節参照）。σ_ε²再利用（`re-spec.md`3.2節、RE実装）で平均の保持が
 /// 必要になった場合は、その時点で改めて検討する。
 ///
 /// # Panics
@@ -82,7 +82,7 @@ pub(crate) fn quasi_demean_column(col: &[f64], entity: &GroupCodes, theta: &[f64
         .collect()
 }
 
-/// 2-way REのGLS変換の3つの重み（`re-spec.md`5章）。
+/// 2-way REのGLS変換の3つの重み（`re-spec.md`3.2節）。
 ///
 /// バランスパネルでは全観測で共通の値で、変換は`y - θ₁ȳᵢ. - θ₂ȳ.ₜ + θ₃ȳ..`。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -103,7 +103,7 @@ pub(crate) struct TwoWayTheta {
 /// 用意した。θ=1・1・1なら2-way within変換（二重デミーニング）になる。
 ///
 /// 平均はバランスパネルを前提に`GroupCodes::counts()`で割る（総平均は`n`で割る）。
-/// バランスパネルであることの検証は呼び出し側の責務（`validate_balanced_panel`）。
+/// バランスパネルであることの確認は呼び出し側の責務（`covers_every_combination`）。
 ///
 /// # Panics
 /// `entity`・`time`の観測数が`col.len()`と一致しない場合（`quasi_demean_column`と同じ内部契約）。

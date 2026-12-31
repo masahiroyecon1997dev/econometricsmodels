@@ -1,5 +1,7 @@
 //! FE固有の補正（フルレバレッジ・fixest流のK・2グループ退化の検査）。
 
+use std::sync::{Arc, OnceLock};
+
 use super::dummy_leverage::dummy_leverage;
 use super::error::PanelError;
 use super::validation::covers_every_combination;
@@ -16,8 +18,25 @@ pub(crate) fn absorbed_parameters(n_groups: &[usize]) -> usize {
         .saturating_sub(n_groups.len().saturating_sub(1))
 }
 
-/// LSDV相当のフルレバレッジ`h_ii_full`（HC2/HC3用、`fe.rs`のモジュールdoc「`cov_type`対応」の
-/// 導出参照）。分割回帰（Frisch-Waugh-Lovell）のレバレッジ分解則により、固定効果ダミーを
+/// ダミーのレバレッジ`h_dummy`を密な行列で解く場合（組合せが欠ける2-way、3つ以上の次元）の結果を、
+/// 1回の推定の中の回帰で1度だけ求めて使い回す置き場。`clone`は同じ置き場を指す。`h_dummy`は行と吸収する
+/// 次元だけで決まるので、**同じ行・同じ`levels`の回帰（構造式・第一段階・Wu-Hausman）にだけ渡す**。
+/// 閉形式（1-way・バランスな2-way）は軽いので置かない。
+#[derive(Debug, Clone, Default)]
+pub(crate) struct DummyLeverageCache(Arc<OnceLock<Vec<f64>>>);
+
+impl DummyLeverageCache {
+    /// 置いてあればそれを、無ければ`levels`から計算して置いたものを返す。失敗は置かない。
+    fn get_or_compute(&self, levels: &[&GroupCodes]) -> Result<&[f64], PanelError> {
+        if let Some(dummy) = self.0.get() {
+            return Ok(dummy);
+        }
+        let computed = dummy_leverage(levels)?;
+        Ok(self.0.get_or_init(|| computed))
+    }
+}
+
+/// LSDV相当のフルレバレッジ`h_ii_full`（HC2/HC3用、`fe-spec.md`3.3節）。分割回帰（Frisch-Waugh-Lovell）のレバレッジ分解則により、固定効果ダミーを
 /// 明示的に含めた設計行列でのレバレッジは、ダミーのみの回帰のレバレッジ（`h_dummy`）と
 /// within変換後のレバレッジ（`h_within`）の和になる（fixestの`vcov="HC2"`/`"HC3"`と数値一致を
 /// 1-way・2-way双方で確認済み）。
@@ -25,7 +44,8 @@ pub(crate) fn absorbed_parameters(n_groups: &[usize]) -> usize {
 /// `levels`は吸収した効果の次元（`effects`の順。個体、2-wayなら時点）。`h_dummy`は、1-wayが`1/T_i`、
 /// 全組合せがそろうバランスの2-wayが`1/T_i + 1/N_t − 1/n`（グループサイズ`T_i`/`N_t`はコードの
 /// `counts()`から引く）。組合せが欠ける不均衡の2-wayと3つ以上の次元は閉形式が無く、最大の次元を除いた次元の水準数の合計
-/// （2-wayでは水準の少ない方の効果の水準数）の密な行列を解く（`dummy_leverage`）。
+/// （2-wayでは水準の少ない方の効果の水準数）の密な行列を解く（`dummy_leverage`）。この結果だけを
+/// `cache`に置く。
 ///
 /// # Errors
 /// - 密な行列を解く場合（組合せが欠ける2-way、3つ以上の次元）で、最大の次元を除いた次元の水準数の
@@ -34,6 +54,7 @@ pub(crate) fn leverage_full(
     h_within: &[f64],
     levels: &[&GroupCodes],
     n: usize,
+    cache: &DummyLeverageCache,
 ) -> Result<Vec<f64>, PanelError> {
     match levels {
         [entity] => {
@@ -56,20 +77,22 @@ pub(crate) fn leverage_full(
                 })
                 .collect())
         }
-        _ => Ok(dummy_leverage(levels)?
-            .into_iter()
-            .zip(h_within)
-            .map(|(dummy, within)| dummy + within)
-            .collect()),
+        _ => {
+            let dummy = cache.get_or_compute(levels)?;
+            debug_assert_eq!(dummy.len(), h_within.len(), "cache of another regression");
+            Ok(dummy
+                .iter()
+                .zip(h_within)
+                .map(|(dummy, within)| dummy + within)
+                .collect())
+        }
     }
 }
 
 /// FE次元（`entity`または`time`）の各値が`cluster`上でちょうど1つの値にしか対応しないか
 /// （＝`cluster`がその次元と同じか、それを包含するより粗い分割か）を判定する
 /// （fixestの`ssc_compute_K`が言う「FEがクラスター変数にネストしている」の定義。
-/// `fe_cluster_k_correction`のdocコメント参照）。元は`entity_nested_within_cluster`
-/// という1-way専用の名前だったが、2-way FEでtime次元にも同じ判定を適用する必要が
-/// あるため汎用化した（ロジック自体は無変更）。
+/// `fe_cluster_k_correction`のdocコメント参照）。
 fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes) -> bool {
     // FE次元の各水準が最初に対応したクラスターコード（未出現は`usize::MAX`）。
     let mut mapping = vec![usize::MAX; dim.n_groups()];
@@ -83,11 +106,11 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
     true
 }
 
-/// fixestの`ssc_compute_K`（既定`K.fixef="nonnested"`・`K.exact=FALSE`）を移植した、
 /// cluster小標本補正の`K`（`panel_cluster_cov_params`の`(n-1)/(n-K)`の`K`）計算。
+/// 定義はfixestの`ssc()`（既定`K.fixef="nonnested"`・`K.exact=FALSE`）に合わせる。
 ///
-/// fixest 0.14.2のRソース（`Rscript -e 'cat(deparse(fixest:::ssc_compute_K), sep="\n")'`）と
-/// 実地数値実験（devcontainer内のfixest 0.14.2、実装時）で確定した式:
+/// fixest 0.14.2の`ssc_compute_K`の定義の確認と数値実験で確定した次の式を実装する
+/// （合わせるのは式だけで、fixestのコードは含まない）:
 ///
 /// FE次元（`effects`の各列）それぞれについて、その次元が
 /// クラスター変数に「ネスト」している（＝各水準がクラスターの単一の値にしか対応しない、
@@ -97,14 +120,13 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
 ///
 /// - `count_nested == 0`（どの次元もネストしていない、Stataの`xtreg,fe`型）:
 ///   `K = df_model`（固定効果ダミーをフルカウント）
-/// - `count_nested == m`（全次元がネスト。1-way・cluster=entityがこの既定ケース）:
+/// - `count_nested == m`（全次元がネスト。代表例は1-way・cluster=entity）:
 ///   `K = df_model - nested_size_sum + m`
 /// - それ以外（2-way FEで一部の次元だけネスト）:
 ///   `K = df_model - (nested_size_sum - count_nested)`
 ///
-/// 最後にfixest自身の安全弁`K = max(K, k + 1)`（`k`は傾き係数の数。Rソースの
-/// `K = max(K, length(object$coefficients) + 1)`）を適用する——fixestのRソースを
-/// 忠実に移植する方針（1章）のため実装しているが、**このプロジェクトの`FeEstimator::fit`が
+/// 最後に下限`K = max(K, k + 1)`（`k`は傾き係数の数）を適用する。fixestと同じ定義に
+/// するための下限だが、**このプロジェクトの`FeEstimator::fit`が
 /// 保証する前提（`n_entities>=1`・2-wayなら`n_periods>=1`、および`df_model = k + neffects`の
 /// 定義）の下では、3分岐のどのケースでもこのフロアは実質的にno-op（`raw_k`が既に
 /// `k+1`以上）であることを代数的に確認済み**:
@@ -122,12 +144,12 @@ fn fixef_dimension_nested_within_cluster(dim: &GroupCodes, cluster: &GroupCodes)
 /// 上記のため、`fit()`経由の統合テストではこのフロアの分岐（`raw_k < k+1`になる入力）を
 /// 実際には構成できない。フロア自体の検証は`fe_cluster_k_correction`を直接呼ぶ
 /// ユニットテスト（`fe_cluster_k_correction_floor_is_a_no_op_under_realistic_inputs`）で、
-/// 上記の恒等式そのものを回帰ガードする（`.claude/rules/rust-style.md`「テスト」の
+/// 上記の恒等式そのものを回帰ガードする（`.claude/rules/engine-testing.md`の
 /// 「理論上到達不能な経路は`Result`化しdocで理由を明記すればカバレッジ対象外でよい」
 /// 方針と同型——ここでは`Result`ではなく`usize`の恒等式だが、同じ考え方で
 /// 「なぜ到達しないか」を明記する）。
 ///
-/// 具体例（実地検証済み）: 1-way FE（`n_entities=20`）・`cluster=entity`（既定）・
+/// 具体例（実地検証済み）: 1-way FE（`n_entities=20`）・`cluster=entity`・
 /// `k=2`なら`df_model=22`・`nested_size_sum=20`・`count_nested=m=1`で`K=22-20+1=3`
 /// （`k+1=3`と一致、フロアはno-op）。
 ///
@@ -204,7 +226,7 @@ fn every_level_splits_once_across_two_groups(levels: &GroupCodes, groups: &Group
 /// 2グループに1つずつ分かれると、各水準の2観測で`x̃`・`ẽ`が符号反転し、両グループに同じ寄与が
 /// 入ってスコアが等しくなる。正規方程式でスコアの和はゼロのため、両方ゼロになる。entity方向
 /// （2時点のパネルをtimeでクラスタリング等）だけでなく、2-wayではtime方向（エンティティ2つのパネルを
-/// entityでクラスタリング——Clusterの既定——等）も、高次元ではどの次元も同じ構造になる。
+/// entityでクラスタリング等）も、高次元ではどの次元も同じ構造になる。
 ///
 /// `levels`は吸収した全ての効果の次元（`effects`の順。1-wayは1つ）。
 pub(super) fn two_group_split_is_degenerate(levels: &[&GroupCodes], groups: &GroupCodes) -> bool {
@@ -236,7 +258,8 @@ mod tests {
         let h_within = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
         let sizes = [2.0, 3.0, 1.0, 3.0, 2.0, 3.0];
 
-        let h_full = leverage_full(&h_within, &[&entity], 6).unwrap();
+        let h_full =
+            leverage_full(&h_within, &[&entity], 6, &DummyLeverageCache::default()).unwrap();
 
         for i in 0..6 {
             assert!(
@@ -253,7 +276,13 @@ mod tests {
         let time = codes(&["t2", "t1", "t1", "t2", "t1", "t2"]);
         let h_within = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6];
 
-        let h_full = leverage_full(&h_within, &[&entity, &time], 6).unwrap();
+        let h_full = leverage_full(
+            &h_within,
+            &[&entity, &time],
+            6,
+            &DummyLeverageCache::default(),
+        )
+        .unwrap();
 
         for i in 0..6 {
             let expected = 1.0 / 2.0 + 1.0 / 3.0 - 1.0 / 6.0 + h_within[i];
@@ -268,7 +297,13 @@ mod tests {
         let time = codes(&["t1", "t1", "t2", "t3", "t2", "t2", "t3"]);
         let h_within = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
 
-        let h_full = leverage_full(&h_within, &[&entity, &time], 7).unwrap();
+        let h_full = leverage_full(
+            &h_within,
+            &[&entity, &time],
+            7,
+            &DummyLeverageCache::default(),
+        )
+        .unwrap();
         let dummy = dummy_leverage(&[&entity, &time]).unwrap();
 
         for i in 0..7 {
@@ -280,7 +315,39 @@ mod tests {
     }
 
     #[test]
-    fn fixef_dimension_nested_within_cluster_true_for_default_entity_grouping() {
+    fn leverage_full_computes_the_dense_dummy_leverage_once_and_clones_share_it() {
+        // 不均衡な2-way。2回目は置いた値を使い、`h_within`が違っても足し直す。
+        let entity = codes(&["b", "a", "c", "a", "b", "a", "c"]);
+        let time = codes(&["t1", "t1", "t2", "t3", "t2", "t2", "t3"]);
+        let levels = [&entity, &time];
+        let cache = DummyLeverageCache::default();
+        let shared = cache.clone();
+        let zeros = [0.0; 7];
+        let h_within = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7];
+
+        let first = leverage_full(&zeros, &levels, 7, &cache).unwrap();
+        let stored = shared.0.get().expect("stored by the first call").as_ptr();
+        let second = leverage_full(&h_within, &levels, 7, &shared).unwrap();
+
+        assert_eq!(first, dummy_leverage(&levels).unwrap());
+        assert_eq!(cache.0.get().unwrap().as_ptr(), stored);
+        for i in 0..7 {
+            assert_eq!(second[i], first[i] + h_within[i], "row {i}");
+        }
+    }
+
+    #[test]
+    fn leverage_full_closed_forms_leave_the_cache_empty() {
+        let entity = codes(&["b", "a", "c", "a", "b", "c"]);
+        let time = codes(&["t2", "t1", "t1", "t2", "t1", "t2"]);
+        let cache = DummyLeverageCache::default();
+        leverage_full(&[0.0; 6], &[&entity], 6, &cache).unwrap();
+        leverage_full(&[0.0; 6], &[&entity, &time], 6, &cache).unwrap();
+        assert!(cache.0.get().is_none());
+    }
+
+    #[test]
+    fn fixef_dimension_nested_within_cluster_true_for_entity_grouping() {
         let entity = codes(&["a", "a", "b", "b"]);
         assert!(fixef_dimension_nested_within_cluster(&entity, &entity));
     }
@@ -289,7 +356,7 @@ mod tests {
     fn fixef_dimension_nested_within_cluster_true_for_coarser_grouping() {
         // stateはentityより粗い分割（a,b→east、c,d→west）で、各entityは単一のstateに
         // 属するため「nested」と判定されるべき（fixestの実測でも同じ挙動を確認済み、
-        // `fe.rs`のモジュールdoc参照）。
+        // `fe-spec.md`3.3節）。
         let entity = codes(&["a", "a", "b", "b", "c", "c", "d", "d"]);
         let state = codes(&[
             "east", "east", "east", "east", "west", "west", "west", "west",

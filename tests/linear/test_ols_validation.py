@@ -20,6 +20,7 @@ from _helpers import (
     ROW_TIME,
     TIED_TIME_COLUMNS,
     assert_unit_change_invariant,
+    hac_time_for,
     name_collision_frame,
     with_cluster_groups,
     with_row_time,
@@ -383,6 +384,117 @@ def test_augment_missing_column_raises(dataset):
         res.augment(new_data=new_data)
 
 
+def test_augment_interval_column_collision_raises(dataset):
+    """`interval`を指定したとき、元データ・`new_data`に既に`"lower"`・`"upper"`列が
+    あれば`ValidationError`（黙って上書きしない）。`interval`を指定しなければ、
+    これらの列名は衝突しない。
+    """
+    res = our_fit(dataset)
+    new_data = pl.DataFrame({"x1": [1.0], "x2": [0.5], "upper": [0.0]})
+
+    with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="upper"):
+        res.augment(new_data=new_data, interval="confidence")
+    assert res.augment(new_data=new_data).columns == [
+        "x1",
+        "x2",
+        "upper",
+        "predicted",
+    ]
+
+    with_lower = dataset.with_columns(pl.lit(0.0).alias("lower"))
+    fitted = OLS(with_lower, y="y", x=["x1", "x2"]).fit()
+    with raises_error(ErrorCode.AUGMENT_COLUMN_EXISTS, column="lower"):
+        fitted.augment(interval="prediction")
+
+
+@pytest.mark.parametrize("interval", ["", "mean", "Confidence", "both"])
+def test_augment_unknown_interval_raises(dataset, interval):
+    """`interval`は`"confidence"`・`"prediction"`・`None`だけ（大文字小文字も区別する）。"""
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="interval",
+        value=interval,
+        allowed=["confidence", "prediction"],
+    ):
+        our_fit(dataset).augment(interval=interval)
+
+
+@pytest.mark.parametrize("confidence_level", [0.0, 1.0, -0.5, 1.5])
+@pytest.mark.parametrize("interval", ["confidence", "prediction"])
+def test_augment_confidence_level_out_of_range_raises(
+    dataset, interval, confidence_level
+):
+    """`confidence_level`は開区間`(0, 1)`だけ。"""
+    with raises_error(
+        ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE, value=confidence_level
+    ):
+        our_fit(dataset).augment(
+            interval=interval, confidence_level=confidence_level
+        )
+    # `interval`を指定しないときは`confidence_level`を使わないので検査しない
+    assert (
+        our_fit(dataset).augment(confidence_level=confidence_level).height > 0
+    )
+
+
+@pytest.mark.parametrize(
+    "cov_type", ["hc0", "hc1", "hc2", "hc3", "hac", "cluster"]
+)
+def test_augment_prediction_interval_needs_classical_cov_type(
+    dataset, cov_type
+):
+    """予測区間は誤差分散の項が同分散を仮定するため`cov_type="classical"`だけ
+    （classical以外の全`cov_type`で拒否する）。信頼区間は同じ`cov_type`でも計算できる。
+    """
+    options = OLSOptions(
+        cov_type=cov_type,
+        cluster="cluster" if cov_type == "cluster" else None,
+        **hac_time_for(cov_type),
+    )
+    res = OLS(
+        with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+    ).fit()
+
+    with raises_error(
+        ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL,
+        cov_type=cov_type,
+    ):
+        res.augment(interval="prediction")
+    assert res.augment(interval="confidence").height == dataset.height
+
+
+def test_augment_validates_arguments_before_reading_the_data(dataset):
+    """引数だけで分かる誤りは、列の取り込みより先に報告する。順は`interval`の値、
+    予測区間の`cov_type`、`confidence_level`の範囲、`new_data`の列。
+    """
+    res = our_fit(dataset, cov_type="hc1")
+    no_columns = pl.DataFrame({"unrelated": [1.0]})
+
+    with raises_error(ErrorCode.OPTION_UNKNOWN_VALUE, option="interval"):
+        res.augment(new_data=no_columns, interval="both", confidence_level=2.0)
+    with raises_error(ErrorCode.PREDICTION_INTERVAL_COV_TYPE_NOT_CLASSICAL):
+        res.augment(
+            new_data=no_columns, interval="prediction", confidence_level=2.0
+        )
+    with raises_error(ErrorCode.CONFIDENCE_LEVEL_OUT_OF_RANGE):
+        res.augment(
+            new_data=no_columns, interval="confidence", confidence_level=2.0
+        )
+    with raises_error(ErrorCode.COLUMN_NOT_FOUND):
+        res.augment(new_data=no_columns, interval="confidence")
+
+
+@pytest.mark.parametrize("confidence_level", ["0.9", True, None])
+def test_augment_confidence_level_type_error(dataset, confidence_level):
+    """`confidence_level`は実数（`bool`・文字列は`TypeError`）。`None`は既定（fit時の値）。"""
+    res = our_fit(dataset)
+    if confidence_level is None:
+        res.augment(interval="confidence", confidence_level=None)
+        return
+    with pytest.raises(TypeError):
+        res.augment(interval="confidence", confidence_level=confidence_level)
+
+
 # ── ValidationError（オプション） ─────────────────────────────────────
 
 
@@ -415,7 +527,11 @@ def test_nonrobust_is_rejected(dataset, cov_type):
 
 def test_cluster_without_col_raises(dataset):
     options = OLSOptions(cov_type="cluster")
-    with raises_error(ErrorCode.CLUSTER_REQUIRED, setting="cov_type"):
+    with raises_error(
+        ErrorCode.CLUSTER_REQUIRED,
+        setting="cov_type",
+        example="firm_id",
+    ):
         OLS(dataset, y="y", x=["x1", "x2"], options=options).fit()
 
 
@@ -457,13 +573,87 @@ def test_invalid_confidence_level_raises(dataset, confidence_level):
 
 
 @pytest.mark.parametrize(
-    "hac_lags", [-1, 100]
+    "hac_bandwidth", [-1, 100]
 )  # 100 == dataset の n_obs（上限側境界）
-def test_invalid_hac_lags_raises(dataset, hac_lags):
-    """`hac_lags`が`[0, n)`の範囲外の場合`ValidationError`。"""
-    options = OLSOptions(cov_type="hac", hac_lags=hac_lags, hac_time=ROW_TIME)
+def test_invalid_hac_bandwidth_raises(dataset, hac_bandwidth):
+    """`hac_bandwidth`が`[0, n)`の範囲外の場合`ValidationError`。"""
+    options = OLSOptions(
+        cov_type="hac", hac_bandwidth=hac_bandwidth, hac_time=ROW_TIME
+    )
     with raises_error(
-        ErrorCode.HAC_LAGS_OUT_OF_RANGE, value=hac_lags, n_obs=100, max=99
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=hac_bandwidth,
+        n_obs=100,
+        max=99,
+    ):
+        OLS(
+            with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+        ).fit()
+
+
+@pytest.mark.parametrize("hac_kernel", [None, "bartlett", "parzen"])
+def test_fractional_hac_bandwidth_is_rejected_except_for_qs(
+    dataset, hac_kernel
+):
+    """非整数の`hac_bandwidth`は、重みを持つ最大のラグがバンド幅のBartlett・
+    Parzenでは`ValidationError`。
+    """
+    options = OLSOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel=hac_kernel,
+        hac_time=ROW_TIME,
+    )
+    with raises_error(ErrorCode.HAC_BANDWIDTH_NOT_INTEGER, value=2.5):
+        OLS(
+            with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+        ).fit()
+
+
+def test_fractional_hac_bandwidth_is_accepted_by_qs(dataset):
+    options = OLSOptions(
+        cov_type="hac",
+        hac_bandwidth=2.5,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    assert (
+        OLS(with_row_time(dataset), y="y", x=["x1", "x2"], options=options)
+        .fit()
+        .hac_bandwidth_used
+        == 2.5
+    )
+
+
+@pytest.mark.parametrize("hac_bandwidth", [-0.5, float("nan"), float("inf")])
+def test_qs_bandwidth_outside_the_range_raises(dataset, hac_bandwidth):
+    """非整数を受けるQSでも、`[0, n - 1]`の外と非有限値は範囲外。"""
+    options = OLSOptions(
+        cov_type="hac",
+        hac_bandwidth=hac_bandwidth,
+        hac_kernel="qs",
+        hac_time=ROW_TIME,
+    )
+    with raises_error(
+        ErrorCode.HAC_BANDWIDTH_OUT_OF_RANGE,
+        value=approx_param(hac_bandwidth),
+        n_obs=100,
+        max=100 - 1,
+    ):
+        OLS(
+            with_row_time(dataset), y="y", x=["x1", "x2"], options=options
+        ).fit()
+
+
+def test_unknown_hac_kernel_raises(dataset):
+    options = OLSOptions(
+        cov_type="hac", hac_kernel="newey_west", hac_time=ROW_TIME
+    )
+    with raises_error(
+        ErrorCode.OPTION_UNKNOWN_VALUE,
+        option="hac_kernel",
+        value="newey_west",
+        allowed=["bartlett", "parzen", "qs"],
     ):
         OLS(
             with_row_time(dataset), y="y", x=["x1", "x2"], options=options
@@ -503,8 +693,10 @@ def test_cluster_count_at_most_slopes_raises_validation_error(n_groups):
     [
         ("classical", "cluster", "cluster", 'cov_type="cluster"'),
         ("hc1", "cluster", "cluster", 'cov_type="cluster"'),
-        ("cluster", "hac_lags", 2, 'cov_type="hac"'),
-        ("classical", "hac_lags", 2, 'cov_type="hac"'),
+        ("cluster", "hac_bandwidth", 2, 'cov_type="hac"'),
+        ("classical", "hac_bandwidth", 2, 'cov_type="hac"'),
+        ("classical", "hac_kernel", "qs", 'cov_type="hac"'),
+        ("cluster", "hac_kernel", "parzen", 'cov_type="hac"'),
         ("cluster", "hac_time", "x1", 'cov_type="hac"'),
         ("classical", "hac_time", "x1", 'cov_type="hac"'),
         ("hc1", "hac_time", "x1", 'cov_type="hac"'),
@@ -513,7 +705,7 @@ def test_cluster_count_at_most_slopes_raises_validation_error(n_groups):
 def test_option_unused_by_cov_type_raises(
     dataset, cov_type, option, value, condition
 ):
-    """選んだ`cov_type`で使われない`cluster`/`hac_lags`/`hac_time`が指定
+    """選んだ`cov_type`で使われない`cluster`/`hac_bandwidth`/`hac_time`が指定
     されたら黙って無視せず`ValidationError`（`cov_type="cluster"`の
     書き忘れでclassicalの標準誤差が返るのを防ぐ）。
     """
@@ -529,8 +721,8 @@ def test_option_unused_by_cov_type_raises(
     [
         ("cluster", {"cluster": "cluster"}),
         ("CLUSTER", {"cluster": "cluster"}),
-        ("hac", {"hac_lags": 2, "hac_time": "x1"}),
-        ("HAC", {"hac_lags": 2, "hac_time": "x1"}),
+        ("hac", {"hac_bandwidth": 2, "hac_time": "x1"}),
+        ("HAC", {"hac_bandwidth": 2, "hac_time": "x1"}),
     ],
 )
 def test_option_used_by_cov_type_is_accepted(dataset, cov_type, kwargs):
@@ -545,7 +737,7 @@ def test_hac_requires_hac_time(dataset, cov_type):
     みなす暗黙の既定は置かない（時間順に並んでいないデータでも、時系列順のHACに
     見える誤った結果が黙って返るのを防ぐ）。
     """
-    options = OLSOptions(cov_type=cov_type, hac_lags=2)
+    options = OLSOptions(cov_type=cov_type, hac_bandwidth=2)
     with raises_error(ErrorCode.HAC_TIME_REQUIRED, setting="cov_type"):
         OLS(dataset, y="y", x=["x1", "x2"], options=options).fit()
 
@@ -557,7 +749,7 @@ def test_hac_time_with_tied_values_raises(dataset, time_expr, rows):
     返してしまうため。
     """
     df = dataset.with_columns(time_expr.alias("t"))
-    options = OLSOptions(cov_type="hac", hac_lags=2, hac_time="t")
+    options = OLSOptions(cov_type="hac", hac_bandwidth=2, hac_time="t")
     with raises_error(
         ErrorCode.COLUMN_VALUES_TIED,
         column="t",

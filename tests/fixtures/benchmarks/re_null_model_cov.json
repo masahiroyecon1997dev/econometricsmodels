@@ -1,0 +1,422 @@
+{
+  "synthetic": {
+    "balanced": {
+      "one_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 0.122203998798514
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 0.122203998798514
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 0.122203998798514
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 0.122715312601019
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 0.124815195354038
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 0.481310334056335
+            }
+          }
+        }
+      },
+      "two_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 0.157851490925418
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 0.157851490925419
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 0.157851490925419
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 0.158511957414646
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 0.160555405175763
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 0.2043222871862
+            }
+          }
+        }
+      }
+    },
+    "small_unbalanced": {
+      "one_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 2.85417779613347
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 3.19155261405714
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 3.24427619098606
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 3.53530059188498
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 2.69220870682711
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 5.78887519295671
+            }
+          }
+        }
+      }
+    },
+    "high_variance_unbalanced": {
+      "one_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 0.747711060549767
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 0.747228032977131
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 0.747228424054839
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 0.751267906630311
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 0.718854633697315
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 0.595204074246452
+            }
+          }
+        }
+      }
+    },
+    "zero_entity_variance": {
+      "one_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 0.0235967694871795
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 0.0235967694871795
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 0.0235967694871795
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 0.0242018148586456
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 0.0169895428571429
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 0.0172405051875
+            }
+          }
+        }
+      },
+      "two_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 0.026526199158811
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 0.026526199158811
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 0.026526199158811
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 0.027206358111601
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 0.0194647846348039
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 0.0172405051875
+            }
+          }
+        }
+      }
+    },
+    "zero_entity_variance_unbalanced": {
+      "one_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 0.0301346595274318
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 0.0300363154166715
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 0.0300333851239957
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 0.0309991870151496
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 0.0335473547889343
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 0.0399225796457262
+            }
+          }
+        }
+      }
+    }
+  },
+  "wooldridge": {
+    "wagepan": {
+      "one_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 0.000279702467169335
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 0.000279702467169338
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 0.000279702467169338
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 0.000279766633828473
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 0.000280152356247967
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 0.047693310816613
+            }
+          }
+        }
+      },
+      "two_way": {
+        "classical": {
+          "cov_params": {
+            "const": {
+              "const": 0.00291745390331382
+            }
+          }
+        },
+        "hc1": {
+          "cov_params": {
+            "const": {
+              "const": 0.0029174539033139
+            }
+          }
+        },
+        "hc2": {
+          "cov_params": {
+            "const": {
+              "const": 0.0029174539033139
+            }
+          }
+        },
+        "hc3": {
+          "cov_params": {
+            "const": {
+              "const": 0.00291812319762528
+            }
+          }
+        },
+        "cluster": {
+          "cov_params": {
+            "const": {
+              "const": 0.00292147643580347
+            }
+          }
+        },
+        "dk": {
+          "cov_params": {
+            "const": {
+              "const": 0.00641755148532304
+            }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "method": "re_null_model",
+    "purpose": "R plmによる、説明変数の無いREの係数の分散共分散行列（cov_typeごと）。標準誤差のフィクスチャre_null_model.jsonと同じケース。",
+    "source_fixture": "re_null_model.json",
+    "generated_at": "2026-12-26T07:57:33.195560+00:00",
+    "r_version": "4.5.3",
+    "plm_version": "2.6.7"
+  }
+}

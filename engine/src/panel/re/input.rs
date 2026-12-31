@@ -281,7 +281,7 @@ mod tests {
             ),
             Err(PanelError::Common(CommonError::Internal { .. }))
         ));
-        // 行数の食い違いは従来どおり`IdentifierDimensionMismatch`。
+        // 行数の食い違いは`IdentifierDimensionMismatch`。
         assert!(matches!(
             ReInput::from_group_codes(
                 &y,

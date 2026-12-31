@@ -19,6 +19,7 @@ use crate::panel::re::variance::swamy_arora_variance_components;
 use crate::shared::error::CommonError;
 use crate::shared::error_catalog::Stage;
 use crate::shared::group_codes::GroupCodes;
+use crate::shared::kernel::HacKernel;
 
 #[test]
 fn re_estimator_fit_with_only_time_invariant_regressors_has_no_hausman_test() {
@@ -171,7 +172,7 @@ fn re_hausman_test_returns_none_when_auxiliary_regression_is_rank_deficient() {
     let fe = FeEstimator::fit(fe_input, FeEffects::OneWay, FeCovType::Classical, 0.95).unwrap();
     // `x*`に同じ列を2回入れて、補助回帰の設計行列を（`x̃`の識別可否とは無関係に）
     // 完全共線にする。
-    let x_star = vec![fe.input().x()[0].clone(), fe.input().x()[0].clone()];
+    let x_star = [fe.input().x()[0].as_slice(), fe.input().x()[0].as_slice()];
 
     let result = re_hausman_test(
         &fe,
@@ -181,7 +182,6 @@ fn re_hausman_test_returns_none_when_auxiliary_regression_is_rank_deficient() {
         &["x1_star".to_string(), "x1_star2".to_string()],
         "y",
         &ReCovType::Classical,
-        &GroupCodes::from_labels(&entity),
         0.95,
     );
 
@@ -225,7 +225,8 @@ fn re_estimator_fit_returns_error_when_dk_periods_do_not_cover_hausman_slopes() 
         hausman_two_slope_input(Some(&time)),
         ReEffects::OneWay,
         ReCovType::Dk {
-            bandwidth: Some(0),
+            kernel: HacKernel::Bartlett,
+            bandwidth: Some(0.0),
             time: TimeKeys::lexicographic(time.clone()),
         },
         0.95,

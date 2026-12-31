@@ -151,6 +151,23 @@ RUN Rscript -e 'remotes::install_version("mvtnorm", version = "1.5-0", upgrade =
     && Rscript -e 'remotes::install_version("sampleSelection", version = "1.2-16", upgrade = "never", repos = "https://cloud.r-project.org")' \
     && Rscript -e 'library(sampleSelection)'
 
+# did（Callaway-Sant'Anna）はDIDの主リファレンス。DRDIDはdidが呼ぶ二重頑健推定の本体で、
+# 反復クロスセクション等を直接照合する。どちらもGPLなので数値の照合だけに使う。新しく入る依存は、
+# 導入時期で版が変わらないように下位のものから順にピン留めする。R本体と上のパッケージの
+# レイヤーを作り直さないよう、別のレイヤーにしてupgrade="never"で導入し、直後にlibrary()で
+# 実際に読み込めることを確かめる。
+RUN Rscript -e 'remotes::install_version("BH", version = "1.93.0-1", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("uuid", version = "1.2-2", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("bigmemory.sri", version = "0.1.8", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("bigmemory", version = "4.6.6", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("fastglm", version = "0.1.5", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("BMisc", version = "1.4.12", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("pbapply", version = "1.7-5", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("trust", version = "0.1-9", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("DRDID", version = "1.4.1", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'remotes::install_version("did", version = "2.5.1", upgrade = "never", repos = "https://cloud.r-project.org")' \
+    && Rscript -e 'library(DRDID); library(did)'
+
 # 以降は一般ユーザーで実行
 USER ${USERNAME}
 WORKDIR /home/${USERNAME}

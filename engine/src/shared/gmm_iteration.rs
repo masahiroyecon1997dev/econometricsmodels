@@ -48,18 +48,10 @@ impl GmmType {
     /// `Iterated`・`Cue`の`max_iter`・`tol`が範囲内かを検証する（他の方式は検証するものが無い）。
     ///
     /// # Errors
-    /// - `max_iter`が`GMM_MAX_ITER_MIN`未満または`MAX_ITER_LIMIT`超: `CommonError::InvalidGmmMaxIter`
-    /// - `tol`が正の有限値でない: `CommonError::InvalidGmmTol`
+    /// [`validate_gmm_iteration_settings`]と同じ。
     pub(crate) fn validate(&self) -> Result<(), CommonError> {
         if let Self::Iterated { max_iter, tol, .. } | Self::Cue { max_iter, tol, .. } = self {
-            if !(GMM_MAX_ITER_MIN..=MAX_ITER_LIMIT).contains(max_iter) {
-                return Err(CommonError::InvalidGmmMaxIter {
-                    max_iter: *max_iter,
-                });
-            }
-            if !(tol.is_finite() && *tol > 0.0) {
-                return Err(CommonError::InvalidGmmTol { gmm_tol: *tol });
-            }
+            validate_gmm_iteration_settings(*max_iter, *tol)?;
         }
         Ok(())
     }
@@ -73,6 +65,22 @@ impl GmmType {
             }
         }
     }
+}
+
+/// 反復の上限`max_iter`と収束判定の閾値`tol`が範囲内かを検証する。[`GmmType::validate`]と
+/// `CueSettings::validate`が共有する。
+///
+/// # Errors
+/// - `max_iter`が`GMM_MAX_ITER_MIN`未満または`MAX_ITER_LIMIT`超: `CommonError::InvalidGmmMaxIter`
+/// - `tol`が正の有限値でない: `CommonError::InvalidGmmTol`
+pub(crate) fn validate_gmm_iteration_settings(max_iter: i64, tol: f64) -> Result<(), CommonError> {
+    if !(GMM_MAX_ITER_MIN..=MAX_ITER_LIMIT).contains(&max_iter) {
+        return Err(CommonError::InvalidGmmMaxIter { max_iter });
+    }
+    if !(tol.is_finite() && tol > 0.0) {
+        return Err(CommonError::InvalidGmmTol { gmm_tol: tol });
+    }
+    Ok(())
 }
 
 /// GMMの収束判定に使う絶対誤差の床の上限。実際の床は`min(tol, この値)`で、`gmm_tol`を`1e-8`より

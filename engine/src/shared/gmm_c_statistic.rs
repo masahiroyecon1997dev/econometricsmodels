@@ -36,7 +36,9 @@ use super::covariance::ResolvedHac;
 use super::error::{ClusterSetting, CommonError};
 use super::gmm::hansen_j_statistic;
 use super::gmm_cue::CueModel;
-use super::gmm_iteration::{GmmType, gmm_initial_step, gmm_iterate, gmm_point_estimate};
+use super::gmm_iteration::{
+    GmmType, gmm_initial_step, gmm_iterate, gmm_point_estimate, validate_gmm_iteration_settings,
+};
 use super::gmm_weight::{WeightType, moment_covariance};
 use super::group_codes::GroupCodes;
 use super::validation::validate_cluster_groups;
@@ -86,6 +88,16 @@ pub struct CueSettings {
     pub tol: f64,
 }
 
+impl CueSettings {
+    /// `GmmType::Cue`と同じ範囲を検証する（この型はフィールドが公開で、検証せずに作れる）。
+    ///
+    /// # Errors
+    /// `validate_gmm_iteration_settings`と同じ（`InvalidGmmMaxIter`・`InvalidGmmTol`）。
+    pub(crate) fn validate(&self) -> Result<(), CommonError> {
+        validate_gmm_iteration_settings(self.max_iter, self.tol)
+    }
+}
+
 /// [`gmm_c_statistic`]の系統ごとの設定。
 pub(crate) struct CStatisticSettings<'a> {
     /// `S_e`の種類（`gmm_type`・`cov_type`には依存しない）。
@@ -132,6 +144,7 @@ pub(crate) fn validate_c_statistic_target(
 ///
 /// # Errors
 ///
+/// - `CommonError::InvalidGmmMaxIter`・`InvalidGmmTol`: `settings.cue`が範囲外（他の検査より先）。
 /// - `CommonError::CStatisticNothingToTest`: `target`が空。
 /// - `CommonError::CStatisticTooManyTestedInstruments`: 外した後の除外操作変数が内生変数の数より少ない。
 /// - `CommonError::CStatisticUndefined`: 必要な行列が特異（操作変数の共線、完全フィット、モーメント
@@ -155,6 +168,9 @@ pub(crate) fn gmm_c_statistic(
     } = matrices;
     let n = y.nrows();
     let (k_exog, k_endog, q) = (x_exog.ncols(), x_endog.ncols(), instruments.ncols());
+    if let Some(cue) = &settings.cue {
+        cue.validate()?;
+    }
     validate_c_statistic_target(target, k_endog, q)?;
     let df = target.endog.len() + target.instruments.len();
 

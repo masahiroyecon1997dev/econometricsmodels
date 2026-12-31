@@ -1,10 +1,10 @@
-"""FE-GMM（`FEIV(estimator="gmm")`）の`fixed_effects()`の照合。
+"""FE-GMM（`FEIV(estimator="gmm")`）の`fixed_effects`の照合。
 
 固定効果自体は、構造式の`y`・実際の`X`・係数`β̂`から`α_i = ȳ_i − x̄_i'β̂`で復元する（FE-2SLSと同じ復元）。
 GMMでは係数だけが違う。次を確かめる。
 
 - 係数がFE-2SLSと同じになるGMM（`one_step`と`classical`重みの2段階。`reduction_cases()`）は、FE-2SLSの
-  `fixed_effects()`と一致する。1-way・2-way・不均衡な2-way・3次元（基準化を含む）の全ケース
+  `fixed_effects`と一致する。1-way・2-way・不均衡な2-way・3次元（基準化を含む）の全ケース
 - 係数がFE-2SLSと違うGMM（`robust`重みの2段階）では、GMMの係数で復元する。1-wayは個体ごとの平均の
   手計算、2-wayは復元した効果が構造式の残差の正規方程式（各水準で残差から効果の和を引いた和が0）を満たす
 """
@@ -18,6 +18,7 @@ from _assertions import assert_close, assert_dict_close
 from _fe_iv_gmm_helpers import fit_case as fit_gmm_case
 from _fe_iv_helpers import fit_case as fit_2sls_case
 from _fe_iv_helpers import overidentified_panel
+from _helpers import effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import FEIV, FEIVOptions
 
@@ -33,8 +34,8 @@ CASES = reduction_cases()
 def test_gmm_fixed_effects_equal_those_of_fe_2sls_for_equal_coefficients(
     case,
 ) -> None:
-    gmm = fit_gmm_case(case).fixed_effects()
-    two_sls = fit_2sls_case(case.base).fixed_effects()
+    gmm = effects_by_label(fit_gmm_case(case))
+    two_sls = effects_by_label(fit_2sls_case(case.base))
     assert list(gmm) == list(two_sls), case.label
     for column, effects in two_sls.items():
         assert_dict_close(
@@ -82,7 +83,7 @@ def test_one_way_effects_use_the_gmm_coefficients() -> None:
 
     residual = _structural_residual(data, gmm.params)
     labels = data["entity"].to_numpy()
-    effects = gmm.fixed_effects()["entity"]
+    effects = effects_by_label(gmm)["entity"]
     assert len(effects) == data["entity"].n_unique()
     for group in np.unique(labels):
         assert_close(
@@ -93,7 +94,7 @@ def test_one_way_effects_use_the_gmm_coefficients() -> None:
             atol=ATOL,
         )
     # 2SLSの係数で復元した効果とは違う。
-    other = two_sls.fixed_effects()["entity"]
+    other = effects_by_label(two_sls)["entity"]
     assert max(abs(effects[g] - other[g]) for g in effects) > 1e-4
 
 
@@ -103,7 +104,7 @@ def test_two_way_effects_solve_the_normal_equations_of_the_gmm_residual() -> (
     data = overidentified_panel()
     gmm = _fit(data, ["entity", "time"], "gmm")
     residual = _structural_residual(data, gmm.params)
-    fixed = gmm.fixed_effects()
+    fixed = effects_by_label(gmm)
     assert list(fixed) == ["entity", "time"]
     labels = {c: data[c].to_numpy() for c in ("entity", "time")}
     rest = residual - sum(

@@ -32,6 +32,7 @@ from .._results_utils import (
     kleibergen_paap_result,
     params_table_rows,
     results_repr,
+    without_keys,
 )
 from ..diagnostics import (
     CraggDonaldResult,
@@ -81,7 +82,8 @@ class FEIV:
             effects, with the same meaning and order as in `FE`: the
             first is the entity identifier, the optional second is the
             time period, and the optional third to fifth are further
-            grouping columns.
+            grouping columns. A column cannot be named `"effect"`, the
+            name of the value column of `FEIVResults.fixed_effects`.
         options: Estimation options. Defaults to `FEIVOptions()`
             (`estimator="2sls"`, `cov_type="classical"`,
             `confidence_level=0.95`) when omitted. With
@@ -174,6 +176,7 @@ class FEIV:
                 - `x_endog` or `instruments` is empty, or there are
                   fewer `instruments` than `x_endog` columns (the model
                   is not identified).
+                - `effects` contains a column named `"effect"`.
                 - `effects` is empty or has more than five columns, or
                   `y`, `x_exog`, `x_endog`, `instruments` and `effects`
                   overlap, or `dk_time` equals `y` or the first column
@@ -290,10 +293,11 @@ class FEIVResults:
       `cluster_used`.
     - Residuals: `residuals` (structural residuals of the
       within-transformed data).
-    - Methods: `first_stage()` (one `FEResults` per endogenous
-      variable; the same for both estimators), `fixed_effects()` (the
-      estimated effect of every group, for each effects column of the
-      model), `augment()` (the data plus a `"residuals"` column),
+    - First stage: `first_stage` (one `FEResults` per endogenous
+      variable; the same for both estimators).
+    - Fixed effects: `fixed_effects` (the estimated effect of every
+      group, one table per effects column of the model).
+    - Methods: `augment()` (the data plus a `"residuals"` column),
       `params_table()`.
     - Weak-instrument diagnostics (methods, computed when called, the
       same for both estimators): `cragg_donald()`,
@@ -311,8 +315,22 @@ class FEIVResults:
         by `FEIV.fit()`.
     """
 
+    # 最初の参照で作る値（pickle・copyには含めない）。
+    _first_stage: dict[str, FEResults] | None = None
+    _fixed_effects: dict[str, pl.DataFrame] | None = None
+
     def __init__(self, raw: _lib.FEIVResult) -> None:
         self._raw = raw
+
+    def __getstate__(self) -> dict[str, object]:
+        # 参照のキャッシュはpickle・copyに含めない（`_raw`から作り直せる）。
+        return without_keys(self.__dict__, ("_first_stage", "_fixed_effects"))
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        # キャッシュを状態に含む版（`theta_*`が`dict`）のpickleは、ここで捨てて作り直す。
+        self.__dict__.update(
+            without_keys(state, ("_first_stage", "_fixed_effects"))
+        )
 
     def __repr__(self) -> str:
         return results_repr(type(self).__name__, self._raw)
@@ -355,7 +373,7 @@ class FEIVResults:
         `FEIV.fit()` requires more clusters (`cov_type="cluster"`) and
         periods (`cov_type="dk"`) than coefficients, so this is `False` for
         the structural equation. It does not require that for the first
-        stages, which have their own flag (`first_stage()`).
+        stages, which have their own flag (`first_stage`).
 
         `False` does not guarantee full rank: a dummy that is non-zero in
         one cluster only, for example, also loses rank. Standard errors are
@@ -629,7 +647,7 @@ class FEIVResults:
         Tests the excluded instruments' joint significance after
         partialling out `x_exog` and the fixed effects, always under the
         classical (homoskedastic) formula regardless of `cov_type`.
-        `first_stage()` has no overall F-statistic to compare it with.
+        `first_stage` has no overall F-statistic to compare it with.
         Computed the same way for both `estimator="2sls"` and
         `estimator="gmm"`.
         """
@@ -797,6 +815,7 @@ class FEIVResults:
         """
         return params_table_rows(self._raw)
 
+    @property
     def first_stage(self) -> dict[str, FEResults]:
         """Per-endogenous-variable first-stage regression results.
 
@@ -811,38 +830,42 @@ class FEIVResults:
         `None` (the overall test is not computed for a first stage), and
         it is not the weak-instrument partial F-statistic
         (`weak_instrument_f_statistics`). Each result has its own
-        `fixed_effects()`.
+        `fixed_effects`.
 
-        Returns:
-            A dictionary keyed by endogenous variable name, in the order
-            of `x_endog`; the values are the first-stage `FEResults`.
+        A dictionary keyed by endogenous variable name, in the order of
+        `x_endog`. The results are built on first access and the same
+        objects are returned afterwards, in a new dictionary each
+        time.
         """
-        return {
-            name: FEResults(raw)
-            for name, raw in self._raw.first_stage().items()
-        }
+        if self._first_stage is None:
+            self._first_stage = {
+                name: FEResults(raw)
+                for name, raw in self._raw.first_stage.items()
+            }
+        return dict(self._first_stage)
 
-    def fixed_effects(self) -> dict[str, dict[str, float]]:
+    @property
+    def fixed_effects(self) -> dict[str, pl.DataFrame]:
         """The fixed effects themselves (`α_i` for the first column of
         `effects`, `γ_t` for the second, and one effect per group of
         each further column), recovered post-hoc from the fitted
         coefficients with the actual endogenous regressors.
 
-        Always a `dict[str, dict[str, float]]` keyed by the column
-        names in `effects`, then by group (the value of the column as a
-        string). The normalization is the same as
-        `FEResults.fixed_effects()`.
+        A dictionary with one `polars.DataFrame` per column of
+        `effects`, with the same columns, row order and normalization as
+        `FEResults.fixed_effects`.
 
-        This is a post-estimation computation: it is never done by
-        `fit()`. It re-reads the variables from the copy of the data
-        kept at `fit()` and estimates the model again on every call, so
-        it costs about as much as `fit()`. The coefficients are those of the
-        estimator used (`estimator="2sls"` or `estimator="gmm"`).
-
-        Returns:
-            The fixed effects, shaped as described above.
+        This is computed on first access, not by `fit()`: it re-reads
+        the variables from the copy of the data kept at `fit()` and
+        estimates the model again, so that first access costs about as
+        much as `fit()`. The coefficients are those of the estimator used
+        (`estimator="2sls"` or `estimator="gmm"`). The same tables are
+        returned afterwards, in a new dictionary each time: do not
+        modify them in place.
         """
-        return self._raw.fixed_effects()
+        if self._fixed_effects is None:
+            self._fixed_effects = self._raw.fixed_effects
+        return dict(self._fixed_effects)
 
     def cragg_donald(self) -> CraggDonaldResult:
         """Cragg-Donald statistic and Stock-Yogo critical values.

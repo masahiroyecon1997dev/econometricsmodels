@@ -49,7 +49,7 @@ from _assertions import assert_close
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _errors import raises_error
 from _fixture_cov import load_fixtures_with_cov
-from _helpers import load_wooldridge_dataset
+from _helpers import levels_to_dict, load_wooldridge_dataset
 from _re_oracle import (
     CONDITIONING_SENSITIVE_KEYS,
     assert_p_value_close,
@@ -306,8 +306,8 @@ def test_exposed_variance_components_match_plm(reference, scenario):
         .select(pl.col("entity").cast(pl.String), "len")
         .iter_rows()
     )
-    assert set(counts) == set(res.theta_entity)
-    for entity, theta in res.theta_entity.items():
+    assert set(counts) == set(levels_to_dict(res.theta_entity))
+    for entity, theta in levels_to_dict(res.theta_entity).items():
         t_i = counts[entity]
         want = 1.0 - np.sqrt(
             ref["sigma2_eps"] / (t_i * ref["sigma2_u"] + ref["sigma2_eps"])

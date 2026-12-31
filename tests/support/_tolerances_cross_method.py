@@ -166,4 +166,7 @@ CROSS_METHOD_TOLERANCES: dict[str, dict[str, float]] = {
     # `predicted + residuals`が`y`に戻る（OLS・WLS）。実測の最大は相対2.4e-16・絶対2.2e-16。
     # `y`が0に近い行のために、`y`の大きさ（1程度）に対する下限1e-12も置く。
     "augment_residuals": {"rtol": 1e-12, "atol": 1e-12},
+    # 固定効果の表を元のデータに結合して作った残差と`residuals`の差（同じ計算を別の順で行う不変条件）。
+    # 実測の最大は絶対8.9e-16。下限の1e-12を置く。
+    "level_tables": {"atol_residual": 1e-12},
 }

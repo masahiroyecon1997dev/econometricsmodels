@@ -208,7 +208,7 @@ fn fit_succeeds_with_cluster_g2_boundary_when_x_exog_is_empty() {
             .collect::<Vec<_>>(),
     );
 
-    // 定数項を傾き係数として扱うと、`first_stage()`の`r_squared`・`wald_statistic`も非中心化TSS・
+    // 定数項を傾き係数として扱うと、`first_stage`の`r_squared`・`wald_statistic`も非中心化TSS・
     // 過大な`q`で静かに誤る。素の`OlsEstimator::fit`との一致で確かめる。
     assert!((first_stage_estimator.r_squared() - expected.r_squared()).abs() < 1e-10);
     assert!(

@@ -5,7 +5,7 @@
 ## FEIV
 
 - **全列（`y`・`x_exog`・`x_endog`・`instruments`）を`prepare_within`で1回だけwithin変換し、第一段階は変換済みの列を`FeEstimator::fit_from_within`に渡して内生変数ごとに回す。第一段階には`iv::two_sls`のコアを使わない**: 交互射影が高コスト。`TwoSlsEstimator`は自由度が`n − k`固定で吸収した効果を渡せない。前段の順（操作変数の数→singleton→定数列→変換→自由度（構造式`n > k + neffects`→操作変数`n > l + neffects`）→変換後の分散ゼロ）はFE-2SLSとFE-GMMで共有する。詳細: `docs/spec/fe-iv-spec.md`3.2節・3.3節。
-- **第一段階は`tests_overall_f=false`（`PanelCovInput::tests_slopes`）で、`G`・`T`が`l`以下でも標準誤差は計算し傾きのFだけを`None`にする。構造式は`G <= k`でエラー**: IV本体の`first_stage()`と揃える。標準誤差に関わる検査（`G >= 2`・2グループ退化・完全適合）は残す。詳細: `docs/spec/fe-iv-spec.md`3.2節。
+- **第一段階は`tests_overall_f=false`（`PanelCovInput::tests_slopes`）で、`G`・`T`が`l`以下でも標準誤差は計算し傾きのFだけを`None`にする。構造式は`G <= k`でエラー**: IV本体の`first_stage`と揃える。標準誤差に関わる検査（`G >= 2`・2グループ退化・完全適合）は残す。詳細: `docs/spec/fe-iv-spec.md`3.2節。
 - **第一段階の`FeEstimator`を推定量に保持しない（`fit_with_first_stages(.., consume)`で取り出した直後に手放し、CD・KP・有効F用には`FirstStageWithin`だけを持つ）**: 内生変数の数に比例してピークメモリが増えた。詳細: `docs/spec/fe-iv-spec.md`3.2節。
 - **FE-2SLSの`X̂ = [x̃_exog, x̃_endog − 第一段階の残差]`、残差は実際の`X̃`で作る構造残差。HC2/HC3のレバレッジは`X̂`の素のレバレッジにダミーのレバレッジを足す**: ダミー込みの`X̂_full`のハット行列の対角と一致する（LSDVの2SLSで確認）。構造残差の完全適合（`structural_fit_is_perfect`）は交互射影の誤差を`|β̂_j|`倍した各`x`の分まで見積もる。詳細: `docs/spec/fe-iv-spec.md`3.2節。
 - **FEIVの`fit`の中で同じ行・次元の回帰を足すときは、`WithinPrepared::dummy_leverage`の`clone`を渡す（新しい`default()`を作らない）。違う行・次元の回帰には渡さない**: 不均衡な2-way・3次元以上のHC2/HC3のダミーのレバレッジは重く、回帰ごとに作り直すと回帰の数だけ時間がかかる。置き場は行と次元を区別しない。回帰ガード: `panel/common/fe_adjustment.rs`の`leverage_full_computes_the_dense_dummy_leverage_once_and_clones_share_it`。詳細: `docs/spec/fe-iv-spec.md`3.4節。

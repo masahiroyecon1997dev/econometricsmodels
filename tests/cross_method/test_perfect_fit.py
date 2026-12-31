@@ -425,7 +425,7 @@ def test_wu_hausman_is_none_when_only_the_augmented_regression_is_exact(
             options=IVOptions(**IV_ESTIMATOR_OPTIONS[estimator]),
         )
         .fit()
-        .first_stage()["endog"]
+        .first_stage["endog"]
     )
     v = np.asarray(first_stage.residuals.to_list())
     data = df.with_columns(
@@ -456,7 +456,7 @@ def test_the_second_stage_regression_is_not_judged_for_a_perfect_fit(df):
             options=IVOptions(),
         )
         .fit()
-        .first_stage()["endog"]
+        .first_stage["endog"]
     )
     v = np.asarray(first_stage.residuals.to_list())
     data = df.with_columns(

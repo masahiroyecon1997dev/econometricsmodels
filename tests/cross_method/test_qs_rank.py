@@ -489,8 +489,8 @@ def test_first_stage_f_test_is_none_from_its_own_limit_on():
     """第一段階は傾き4本（`x1`と操作変数3本）。構造方程式は傾き2本で通る。"""
     limit = _limit(N, 4)
 
-    at_limit = _iv(limit).first_stage()["endog"]
-    below = _iv(_below(limit)).first_stage()["endog"]
+    at_limit = _iv(limit).first_stage["endog"]
+    below = _iv(_below(limit)).first_stage["endog"]
 
     assert at_limit.f_statistic is None
     assert at_limit.f_p_value is None
@@ -504,8 +504,8 @@ def test_weighted_iv_first_stage_f_test_is_none_from_its_own_limit_on():
     """重みありの第一段階はWLSの結果で、同じ境界を持つ。"""
     limit = _limit(N, 4)
 
-    assert _iv(limit, weight="w").first_stage()["endog"].f_statistic is None
-    below = _iv(_below(limit), weight="w").first_stage()["endog"]
+    assert _iv(limit, weight="w").first_stage["endog"].f_statistic is None
+    below = _iv(_below(limit), weight="w").first_stage["endog"]
     assert below.f_statistic is not None
 
 

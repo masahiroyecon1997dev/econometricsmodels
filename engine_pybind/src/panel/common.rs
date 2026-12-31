@@ -7,23 +7,26 @@
 //! （`Common`バリアントの`CommonError`は`report()`が委譲する）は`engine`側が決める。
 //! ここでは`crate::shared::errors::to_pyerr`に渡すだけで、バリアントごとの分岐は持たない。
 
+use std::collections::HashMap;
+
 use engine::panel::common::{PanelError, TimeKeys};
 use engine::shared::error::ClusterSetting;
 use engine::shared::error_catalog::{ErrorCode, ParamValue};
 use engine::shared::group_codes::GroupCodes;
 use engine::shared::kernel::HacKernel;
-use polars::prelude::{DataFrame, DataType};
+use polars::prelude::{DataFrame, DataType, IdxSize, NamedFrom, Series};
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
     FactorizedKey, KeyRole, checked_key_column, extract_entity_groups, factorize_checked_key,
-    physical_f64, physical_i128, with_group_labels,
+    physical_f64, physical_i128, select_columns, with_group_labels,
 };
-use crate::shared::errors::{to_pyerr, user_error};
+use crate::shared::errors::{internal_error, to_pyerr, user_error};
 use crate::shared::hac_kernel::parse_kernel;
 use crate::shared::option_values::{allowed_names, parse_choice};
+use crate::shared::series::float_series_owned;
 use crate::shared::validation::{
     RoleValue, reject_unused_option, validate_no_duplicate_roles,
     validate_no_duplicate_within_role, validate_role_non_empty,
@@ -38,7 +41,21 @@ pub(crate) enum PanelModel {
     Re,
 }
 
+/// 固定効果の表（`fixed_effects`）の値の列名。
+pub(crate) const FIXED_EFFECT_COLUMN: &str = "effect";
+
+/// REのquasi-demeaningの重みの表（`theta_entity`・`theta_time`）の値の列名。
+pub(crate) const THETA_COLUMN: &str = "theta";
+
 impl PanelModel {
+    /// 結果が`effects`の列の水準に付ける値の列名。`effects`の列はこの名前にできない。
+    fn level_value_column(self) -> &'static str {
+        match self {
+            Self::Fe | Self::FeIv => FIXED_EFFECT_COLUMN,
+            Self::Re => THETA_COLUMN,
+        }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Self::Fe => "FE",
@@ -294,6 +311,25 @@ fn validate_effects(model: PanelModel, effects: &[String]) -> PyResult<()> {
     Ok(())
 }
 
+/// `effects`の列名が、結果の表の値の列名（FE/FEIVは`effect`、REは`theta`）でないことを検査する。
+/// 水準の列は元の名前のまま表に入るので、同じ名前だと値の列と区別できない。
+///
+/// # Errors
+/// 一致する列があれば`ValidationError`。
+fn validate_effects_names(model: PanelModel, effects: &[String]) -> PyResult<()> {
+    let reserved = model.level_value_column();
+    if effects.iter().any(|column| column == reserved) {
+        return Err(user_error(
+            ErrorCode::EffectsNameCollision,
+            vec![
+                ("argument", ParamValue::from("effects")),
+                ("column", ParamValue::from(reserved)),
+            ],
+        ));
+    }
+    Ok(())
+}
+
 /// `y`・`x`・`effects`・`dk_time`の列の役割（DataFrameを見ない構造）を検査する。FE/RE共通。
 ///
 /// 次の順に検査し、最初の違反で返す。
@@ -305,6 +341,7 @@ fn validate_effects(model: PanelModel, effects: &[String]) -> PyResult<()> {
 /// 4. `x`の内部に重複が無い
 /// 5. `effects`の内部に重複が無い
 /// 6. `dk_time`が`y`・`effects[0]`と同じ列でない（[`validate_dk_time_role`]）
+/// 7. `effects`の列名が結果の表の値の列名でない（[`validate_effects_names`]）
 ///
 /// `cov_type`・`variance_method`の値の検査と組合せの検査（[`parse_panel_cov_kind`]・
 /// [`check_panel_cov_options`]）は呼び出し側で、これより前に行うこと（報告順は
@@ -339,7 +376,8 @@ pub(crate) fn validate_panel_roles(
     validate_no_duplicate_within_role("effects", effects)?;
     // `dk_time`は`y`・`effects[0]`との重複だけ拒否する（`x`との重複は許可、`validate_dk_time_role`参照）。
     // `effects`が空でないことは手順1で確かめ済み。
-    validate_dk_time_role(y, &effects[0], dk_time)
+    validate_dk_time_role(y, &effects[0], dk_time)?;
+    validate_effects_names(model, effects)
 }
 
 /// FEIVの`y`・`x_exog`・`x_endog`・`instruments`・`effects`・`dk_time`の列の役割（DataFrameを見ない構造）を
@@ -353,6 +391,7 @@ pub(crate) fn validate_panel_roles(
 /// 3. `y`・`effects`・`x_exog`・`x_endog`・`instruments`の間に同じ列が無い
 /// 4. 各役割の内部に重複が無い
 /// 5. `dk_time`が`y`・`effects[0]`と同じ列でない
+/// 6. `effects`の列名が`effect`でない（[`validate_effects_names`]）
 ///
 /// # Errors
 /// 上のいずれかに違反する場合は`ValidationError`。
@@ -379,7 +418,8 @@ pub(crate) fn validate_fe_iv_roles(
     validate_no_duplicate_within_role("x_endog", x_endog)?;
     validate_no_duplicate_within_role("instruments", instruments)?;
     validate_no_duplicate_within_role("effects", effects)?;
-    validate_dk_time_role(y, &effects[0], dk_time)
+    validate_dk_time_role(y, &effects[0], dk_time)?;
+    validate_effects_names(model, effects)
 }
 
 /// `effects`の列をDataFrameから取り出す。1つ目は個体（同一性だけが意味を持つキー）、
@@ -425,6 +465,94 @@ pub(crate) fn extract_effect_groups(
         .collect()
 }
 
+/// `source`（結果が保持する`polars.DataFrame`）の`effects`の列`column`の水準を昇順に並べ、水準ごとの
+/// 値を`value_name`の列に付けた2列の`polars.DataFrame`を作る。
+///
+/// `values`のキーは、engineが返すラベルと同じ水準の文字列表現。水準の列は元のデータの行を取り出して
+/// 作るので、列名も型（整数・`Date`・`Enum`・`Categorical`等）もそのまま残る。順序はpolarsの`arg_sort`
+/// （数値は大きさ、日時は時刻、`Enum`はカテゴリの定義順、文字列と`Categorical`は辞書順）で、時点の
+/// 順序（[`extract_time_keys`]）と一致する。行の取り出しと並べ替えをPython側のpolarsで行うのは、
+/// 型をRust側との受け渡しを経ずに保つため。浮動小数の列だけはRust側で並べる（polarsは`-0.0`と`0.0`を
+/// 同順にするが、engineは別の水準として`-0.0`を先に置き、時点の基準もそれに従う）。
+///
+/// 行数に比例する分解はGILを保持したまま行う（推定し直さない軽い処理で、区間の無い`augment()`と同じ扱い）。
+///
+/// # Errors
+/// 元のデータの水準と`values`が食い違う状態（壊れたpickle等）は`INTERNAL_ERROR`。
+pub(crate) fn level_frame<'py>(
+    source: &Bound<'py, PyAny>,
+    column: &str,
+    value_name: &str,
+    mut values: HashMap<&str, f64>,
+) -> PyResult<Bound<'py, PyAny>> {
+    let py = source.py();
+    let selected = select_columns(source, "data", &[column.to_owned()])?;
+    let key = selected
+        .frame
+        .column(column)
+        .map_err(|_| internal_error("the retained data has no effects column"))?;
+    let FactorizedKey {
+        representatives,
+        first_rows,
+        ..
+    } = factorize_checked_key(column, key, ColumnSource::new("effects", "data"))?;
+    // (仮グループの番号, 値)。
+    let mut picked = with_group_labels(column, &representatives, |labels| {
+        let mut picked: Vec<(usize, f64)> = Vec::with_capacity(values.len());
+        for (group, label) in labels.iter().enumerate() {
+            // 同じ文字列になる水準はengineでは1つのグループなので、最初のものだけを使う。
+            if let Some(value) = values.remove(*label) {
+                picked.push((group, value));
+            }
+        }
+        if !values.is_empty() {
+            return Err(internal_error(
+                "the levels of an effects column do not match the estimates",
+            ));
+        }
+        Ok(picked)
+    })?;
+    let is_float = representatives.dtype().is_float();
+    if is_float {
+        let convert = |_| internal_error("a float effects column could not be read");
+        let keys = representatives.cast(&DataType::Float64).map_err(convert)?;
+        // 欠損値は`fit()`が拒否しているので無い。
+        let keys: Vec<f64> = keys
+            .f64()
+            .map_err(convert)?
+            .iter()
+            .map(|key| key.unwrap_or(f64::NAN))
+            .collect();
+        picked.sort_by(|a, b| keys[a.0].total_cmp(&keys[b.0]));
+    }
+    let (rows, level_values): (Vec<IdxSize>, Vec<f64>) = picked
+        .into_iter()
+        .map(|(group, value)| (first_rows[group] as IdxSize, value))
+        .unzip();
+
+    let rows = pyo3_polars::PySeries(Series::new("rows".into(), rows));
+    // polarsの`gather`・`arg_sort`は列名の式に展開して動くので、`^...$`の形の名前は正規表現と
+    // 解釈される。並べ替えの間だけ固定の名前にし、最後に元の列名へ戻す（`rename`は名前をそのまま扱う）。
+    let mut levels = selected
+        .source
+        .bind(py)
+        .call_method1("get_column", (column,))?
+        .call_method1("rename", ("level",))?
+        .call_method1("gather", (rows,))?;
+    let mut level_values = float_series_owned(value_name, level_values)
+        .into_pyobject(py)?
+        .into_any();
+    if !is_float {
+        let order = levels.call_method0("arg_sort")?;
+        levels = levels.call_method1("gather", (&order,))?;
+        level_values = level_values.call_method1("gather", (&order,))?;
+    }
+    levels
+        .call_method1("rename", (column,))?
+        .call_method0("to_frame")?
+        .call_method1("hstack", (vec![level_values],))
+}
+
 /// 結果の`n_groups`ゲッターが返す`dict`（列名→グループ数、`effects`の順）を組み立てる。
 pub(crate) fn groups_dict<'py>(
     py: Python<'py>,
@@ -462,7 +590,7 @@ pub(crate) fn panel_error_to_pyerr(err: PanelError) -> PyErr {
 /// **値の順序**を持つ`TimeKeys`で取り出す。行ごとの`String`は作らない
 /// （`extract_cluster_groups`（`shared/column_extraction/`）と同じ分解）。
 ///
-/// ラベルは文字列表現（同一性の判定と`fixed_effects()`のキーに使う）。時点の順序は列の
+/// ラベルは文字列表現（同一性の判定と`fixed_effects`のキーに使う）。時点の順序は列の
 /// dtypeの値の順序で決める。文字列表現の辞書順は`1, 10, 11, 2, ...`のように時間順と
 /// ずれるため使わない。
 ///
@@ -484,6 +612,7 @@ pub(crate) fn extract_time_keys(
     let FactorizedKey {
         codes,
         representatives,
+        ..
     } = factorize_checked_key(name, column, source)?;
     let dtype = representatives.dtype().clone();
 
@@ -743,6 +872,44 @@ mod tests {
         ];
         for (effects, dk_time, ok) in cases {
             assert_roles("y", &["x1"], effects, Some(dk_time), ok);
+        }
+    }
+
+    #[test]
+    fn validate_panel_roles_rejects_an_effects_column_named_like_the_value_column() {
+        // 予約名はモデルごと（FEは`effect`、REは`theta`）で、他方の名前は受け付ける。
+        assert_effects_name(PanelModel::Fe, "effect", false);
+        assert_effects_name(PanelModel::Fe, "theta", true);
+        assert_effects_name(PanelModel::Re, "theta", false);
+        assert_effects_name(PanelModel::Re, "effect", true);
+    }
+
+    /// `name`を`effects`の2つ目に置いた役割の検査が、`ok`のとおりになる。
+    fn assert_effects_name(model: PanelModel, name: &str, ok: bool) {
+        let result = validate_panel_roles(
+            model,
+            "y",
+            &names(&["x1"]),
+            &names(&["id", name]),
+            None,
+            false,
+        );
+        assert_eq!(result.is_ok(), ok, "{}: {name}", model.name());
+    }
+
+    #[test]
+    fn validate_fe_iv_roles_rejects_an_effects_column_named_effect() {
+        for (name, ok) in [("effect", false), ("theta", true)] {
+            let result = validate_fe_iv_roles(
+                PanelModel::FeIv,
+                "y",
+                &[],
+                &names(&["a"]),
+                &names(&["z"]),
+                &names(&[name]),
+                None,
+            );
+            assert_eq!(result.is_ok(), ok, "{name}");
         }
     }
 

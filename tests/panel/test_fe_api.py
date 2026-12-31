@@ -23,7 +23,12 @@ from _assertions import (
 )
 from _constants import DATA_DIR
 from _fe_helpers import our_fit
-from _helpers import CASE_SPELLINGS, HAC_AUTO_LAG_SAMPLE_SIZES, respell
+from _helpers import (
+    CASE_SPELLINGS,
+    HAC_AUTO_LAG_SAMPLE_SIZES,
+    effects_by_label,
+    respell,
+)
 from _panel_helpers import hac_lag_panel_frame
 from _tolerances import TOLERANCES
 from econometricsmodels import FE, FEOptions, FEResults
@@ -135,38 +140,35 @@ def test_dk_bandwidth_zero_succeeds(fe_dataset):
     assert all(se > 0.0 for se in res.std_errors.values())
 
 
-# ── fixed_effects()（追加メソッド、docs/spec/fe-spec.md 3.5節） ───────
+# ── fixed_effects（固定効果の復元、docs/spec/fe-spec.md 3.5節） ───────
 
 
 def test_fixed_effects_one_way_structure(fe_dataset):
-    """1-way（`effects`が1要素）も`{列名: {水準: 効果}}`の入れ子。"""
-    res = our_fit(fe_dataset)
-    effects = res.fixed_effects()
+    """1-way（`effects`が1要素）も`{列名: DataFrame[列名, effect]}`の`dict`。"""
+    effects = our_fit(fe_dataset).fixed_effects
 
-    assert isinstance(effects, dict)
-    assert set(effects.keys()) == {"entity"}
-    assert set(effects["entity"].keys()) == set(
+    assert list(effects) == ["entity"]
+    table = effects["entity"]
+    assert table.schema == pl.Schema(
+        {"entity": fe_dataset["entity"].dtype, "effect": pl.Float64}
+    )
+    assert table["entity"].to_list() == sorted(
         fe_dataset["entity"].unique().to_list()
     )
-    assert all(isinstance(v, float) for v in effects["entity"].values())
 
 
 def test_fixed_effects_two_way_structure(fe_dataset):
-    """2-wayはトップレベルキーが`effects`の列名（"entity"/"time"）の
-    `dict[str, dict[str, float]]`。
-    """
-    res = our_fit(fe_dataset, effects=["entity", "time"])
-    effects = res.fixed_effects()
+    """2-wayは`effects`の列ごとに1つの表を、`effects`の順に持つ。"""
+    effects = our_fit(fe_dataset, effects=["entity", "time"]).fixed_effects
 
-    assert set(effects.keys()) == {"entity", "time"}
-    assert set(effects["entity"].keys()) == set(
-        fe_dataset["entity"].unique().to_list()
-    )
-    assert set(effects["time"].keys()) == set(
-        fe_dataset["time"].unique().to_list()
-    )
-    assert all(isinstance(v, float) for v in effects["entity"].values())
-    assert all(isinstance(v, float) for v in effects["time"].values())
+    assert list(effects) == ["entity", "time"]
+    for column, table in effects.items():
+        assert table.schema == pl.Schema(
+            {column: fe_dataset[column].dtype, "effect": pl.Float64}
+        )
+        assert table[column].to_list() == sorted(
+            fe_dataset[column].unique().to_list()
+        )
 
 
 @pytest.mark.parametrize(
@@ -180,7 +182,7 @@ def test_fixed_effects_two_way_on_an_unbalanced_panel_reproduce_the_residuals(
     各成分の最初の時点の効果が0になる。"""
     df = pl.read_csv(DATA_DIR / f"fe_{scenario}.csv")
     res = our_fit(df, effects=["entity", "time"])
-    effects = res.fixed_effects()
+    effects = effects_by_label(res)
     fitted = (
         sum(res.params[name] * df[name] for name in ("x1", "x2"))
         + df["entity"].replace_strict(

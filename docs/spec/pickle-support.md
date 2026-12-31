@@ -20,7 +20,7 @@
 
 `fit()`に渡した`polars.DataFrame`（`source_data`）は状態に含める。往復で挙動が変わらないことを優先した:
 含めないと、復元後の`augment(new_data=None)`と事後診断（White・Breusch-Pagan・Breusch-Godfrey等）が
-使えない。`IVResults.first_stage()`の結果も同じDataFrameへの参照を持ち、`IVResults`のpickleの中では
+使えない。`IVResults.first_stage`の結果も同じDataFrameへの参照を持ち、`IVResults`のpickleの中では
 （pickleのmemoにより）DataFrameは1回だけ入る。第一段階の結果だけをpickleすると、その結果が自分の分を持つ
 （`tests/cross_method/test_pickle.py`の`test_iv_pickle_holds_the_training_data_once`）。
 
@@ -30,7 +30,7 @@
 - DataFrameのpickle形式はpolars自身が決める。polarsの版をまたぐ互換性は`PICKLE_FORMAT_MISMATCH`の対象外。
 - 復元時は`polars.DataFrame`であることを検査する（別の型の値が入った状態から、後の`augment()`で
   `AttributeError`になる結果を作らない）。`OLSResult`・`WLSResult`の`source_data`は`Option`だが、
-  利用者が手にする結果は常に`Some`（`IVResults.first_stage()`由来も同じ）。
+  利用者が手にする結果は常に`Some`（`IVResults.first_stage`由来も同じ）。
 
 ## `Vec<f64>`は`bytes`
 
@@ -93,16 +93,16 @@ pickleは永続化形式ではない。パッケージの版をまたぐ互換�
   検査できるようにするためで、`y`から作り直すと同じ`y`同士の比較になり意味を持たない。ほかに、カテゴリの個数と
   連続性、形、閾値が狭義単調増加であることを検査する。
 - **FE**: 固定効果（`FixedEffects`、エンティティ数に比例する辞書）を状態に持つ。`fit()`では計算せず、初回の
-  `fixed_effects()`かpickle時に推定量から計算して保持する（使わない利用者の`fit()`の速度を変えないため）。復元した
+  `fixed_effects`かpickle時に推定量から計算して保持する（使わない利用者の`fit()`の速度を変えないため）。復元した
   結果は推定量を持たず、計算済みの固定効果だけを持つ。
 - **FE・RE**: `augment()`のために`fit()`に渡した`polars.DataFrame`（`source_data`）を状態に持つ（`RetainedFrame`。`FEResult`は`Clone`を
   派生するので、`Py<PyAny>`を`Python::attach`で複製する型に包む）。pickleはその分大きくなり、`source_data`を持たない旧版のpickleは
-  `PICKLE_FORMAT_MISMATCH`になる。FEIVの`first_stage()`の`FEResult`にも同じ`source_data`を持たせる。
-- **IV**: 第一段階の`OlsEstimator`（設計行列を持つ）を、`fit`で`OLSResult`へ変換して保持する。`first_stage()`は
+  `PICKLE_FORMAT_MISMATCH`になる。FEIVの`first_stage`の`FEResult`にも同じ`source_data`を持たせる。
+- **IV**: 第一段階の`OlsEstimator`（設計行列を持つ）を、`fit`で`OLSResult`へ変換して保持する。`first_stage`は
   複製して返し、pickleでは各`OLSResult`（重みありは`WLSResult`）がそのまま状態に入る。`OLSResult`・`WLSResult`も
   `Clone`を派生するので`source_data`は`RetainedFrame`。設計行列を手放すので、
   メモリは減る。`fit`が`IVResult::retain_source`で、各第一段階の結果にも`IVResult`と同じDataFrameへの参照を付ける
-  （FEIVの`first_stage()`の`FEResult`と同じ）。
+  （FEIVの`first_stage`の`FEResult`と同じ）。
 
 却下した案: 復元時に`source_data`から再推定する（毎回の推定コストがかかる）、serdeを`engine`に導入する（依存が増え、非公開フィールドの扱いが複雑）、
 推定量の全フィールドを復元する（結果クラスに値のコピーがあり二重管理になる）。
@@ -112,7 +112,9 @@ pickleは永続化形式ではない。パッケージの版をまたぐ互換�
 同じ（`dumps`・`loads`とも0.1秒未満。リリースビルド。この計測のDataFrameは`x`5列・`y`2列の7列で56 MB）。復元は`fit`の列抽出と同じ処理を1回行う（`copy.copy`も同じ）。
 最初は`y`・`x`を状態に直接入れていて、n=1,000,000・k=5のLogitでpickleは約104 MB（元のDataFrame 48 MB、設計行列 48 MB、`y` 8 MB）だった（元のDataFrameの約2倍。当時の計測のDataFrameは6列で、今回の計測とは列数が違う）。
 
-FEは、`pickle`・`copy`のたびに固定効果を計算する（まだ計算していなければ。エンティティ数に比例する）。利用者が`fixed_effects()`を一度も呼んでいなくても起きる。IVは、`fit`のたびに内生変数の数だけ第一段階を`OLSResult`へ変換する（残差と近似値の`Vec`を作る）。設計行列を手放せるので、メモリは減る。
+Python側の結果が初回の参照で作って保持する値（`fixed_effects`・`theta_*`・`first_stage`）は状態に含めない（`api-conventions.md`7章）。
+
+FEは、`pickle`・`copy`のたびに固定効果を計算する（まだ計算していなければ。エンティティ数に比例する）。利用者が`fixed_effects`を一度も参照していなくても起きる。IVは、`fit`のたびに内生変数の数だけ第一段階を`OLSResult`へ変換する（残差と近似値の`Vec`を作る）。設計行列を手放せるので、メモリは減る。
 
 結果側の`param_names`と`fitted`の係数名は二重に持つが、`predict()`等の列の取り出しは`fitted`の名前を使うので、食い違った状態から添字の範囲外は起きない。
 

@@ -261,6 +261,32 @@ def test_a_single_entity_is_reported_before_a_constant_outcome():
         RE(df, y="y", x=["x1"], effects=["entity"]).fit()
 
 
+@pytest.mark.parametrize("effects", [["theta"], ["entity", "theta"]])
+def test_effects_column_named_theta_raises(fe_dataset, effects):
+    """`theta_entity`・`theta_time`の表の値の列名`theta`は、`effects`の列名にできない。"""
+    source = "entity" if len(effects) == 1 else "time"
+    with raises_error(
+        ErrorCode.EFFECTS_NAME_COLLISION, argument="effects", column="theta"
+    ):
+        RE(
+            fe_dataset.rename({source: "theta"}),
+            y="y",
+            x=["x1", "x2"],
+            effects=effects,
+        ).fit()
+
+
+def test_effects_column_named_effect_is_accepted(fe_dataset):
+    """`effect`はFE・FEIVだけの予約名。"""
+    res = RE(
+        fe_dataset.rename({"entity": "effect"}),
+        y="y",
+        x=["x1", "x2"],
+        effects=["effect"],
+    ).fit()
+    assert res.theta_entity.columns == ["effect", "theta"]
+
+
 # ── ValidationError（入力データ: 列の存在・欠損値） ───────────────────
 
 

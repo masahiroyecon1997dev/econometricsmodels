@@ -1,13 +1,14 @@
-//! `FEIVResult`（FEIVの推定結果）のpyclass定義と、`first_stage()`・`fixed_effects()`・弱操作変数診断・
+//! `FEIVResult`（FEIVの推定結果）のpyclass定義と、`first_stage`・`fixed_effects`・弱操作変数診断・
 //! `c_stat()`のメソッド。`iv/common/result.rs`に対応する。
 //!
-//! ## 診断・`fixed_effects()`・`c_stat()`は元のデータから再計算する
+//! ## 診断・`fixed_effects`・`c_stat()`は元のデータから再計算する
 //!
 //! 結果は`fit()`に渡した`DataFrame`（`source_data`）と`FEIVOptions`・列名を保持し、`cragg_donald()`・
-//! `kleibergen_paap()`・`effective_f()`・`fixed_effects()`は呼ばれたときに`fit()`と同じ手順で
+//! `kleibergen_paap()`・`effective_f()`・`fixed_effects`は呼ばれたときに`fit()`と同じ手順で
 //! 推定量（`estimator`の指す方）を作り直して呼び、`c_stat()`は`fe_gmm_c_statistic`を呼ぶ（IVの診断と同じ。推定量
-//! （設計行列を持つ）を結果に持たせない）。第一段階の結果は`first_stage()`が`FEResult`で返す。固定効果の辞書は
-//! 第一段階ごとに`fit()`で計算して持つ（個体数に比例する小さなもの）ので、`FeEstimator`を保持しない。
+//! （設計行列を持つ）を結果に持たせない）。第一段階の結果は`first_stage`が`FEResult`で返す。固定効果の値は
+//! 第一段階ごとに`fit()`で計算して持つ（個体数に比例する小さなもの。表は参照時に作る）ので、`FeEstimator`を
+//! 保持しない。
 //!
 //! ## 推定量ごとの違い
 //!
@@ -15,7 +16,7 @@
 //! 第一段階だけに依存するので、どちらの推定量でも同じ（`common/first_stage.rs`を共有）。`estimator="2sls"`は
 //! 推論がt・F、過剰識別が`cov_type`に追従（`classical`はSargan、`hc1`〜`hc3`・`cluster`はHansen J、`dk`は
 //! `None`）。`estimator="gmm"`は推論が正規分布・χ²、過剰識別がHansen J。
-//! `fixed_effects()`はどちらの推定量でも、その推定量の係数から復元する。`c_stat()`もどちらでも使え、重みは
+//! `fixed_effects`はどちらの推定量でも、その推定量の係数から復元する。`c_stat()`もどちらでも使え、重みは
 //! GMMなら`fit()`の重み、2SLSなら`cov_type`の系統で決める（`dk`は重み行列が無いので
 //! `C_STATISTIC_COV_TYPE_NOT_SUPPORTED`）。持たないメソッドは無い。
 
@@ -35,7 +36,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyDict;
 
 use super::super::common::groups_dict;
-use super::super::fe::{FEResult, fixed_effects_dict};
+use super::super::fe::{FEResult, fixed_effects_frames};
 use super::fit::{Estimated, compute_c_statistic, estimate_again};
 use super::gmm_setup::C_STATISTIC_2SLS_COV_TYPES;
 use super::input::FeIvColumns;
@@ -104,10 +105,11 @@ impl crate::shared::pickle::PickleField for Vec<(String, FEResult)> {
 /// the estimator: for the same data and `cov_type`, `estimator="2sls"` and `estimator="gmm"` give
 /// the same values. The Wu-Hausman test follows `cov_type`, not the GMM weight; `c_stat()` is the
 /// endogeneity test based on Hansen J statistics. The first-stage regressions and the Cragg-Donald,
-/// Kleibergen-Paap and effective F diagnostics are not fields: they are the methods
-/// `first_stage()`, `cragg_donald()`, `kleibergen_paap()` and `effective_f()`, available with both
-/// estimators. The fixed effects themselves are the method `fixed_effects()` and the C statistic
-/// is the method `c_stat()`; both are available with both estimators.
+/// Kleibergen-Paap and effective F diagnostics are not plain fields: the first stages are
+/// the property `first_stage` and the diagnostics are the methods `cragg_donald()`,
+/// `kleibergen_paap()` and `effective_f()`, all available with both estimators. The fixed effects
+/// themselves are the property `fixed_effects` and the C statistic is the method `c_stat()`; both
+/// are available with both estimators.
 // `source_data`が`Py<PyAny>`なので`Clone`は派生しない（`FEIVResult`を複製する経路は無い。`IVResult`と同じ）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug)]
@@ -260,9 +262,9 @@ pub struct FEIVResult {
     pub wu_hausman_df_num: Option<usize>,
     #[pyo3(get)]
     pub wu_hausman_df_denom: Option<usize>,
-    // `first_stage()`が読む。内生変数ごとの第一段階（固定効果は計算済み）。Python側には公開しない。
+    // `first_stage`が読む。内生変数ごとの第一段階（固定効果は計算済み）。Python側には公開しない。
     first_stage: Vec<(String, FEResult)>,
-    // 診断・`fixed_effects()`・`c_stat()`が入力を作り直すために保持する（`IVResult`と同じ）。`source_data`は
+    // 診断・`fixed_effects`・`c_stat()`が入力を作り直すために保持する（`IVResult`と同じ）。`source_data`は
     // `fit()`に渡された`polars.DataFrame`（参照を増やすだけ）、`options`は渡した`FEIVOptions`の複製。
     // `source_data`と`options`は`fit`が結果を組み立てた後でGILを持って付ける。
     source_data: Option<Py<PyAny>>,
@@ -656,8 +658,9 @@ impl FEIVResult {
     ///
     /// Each value is a full `FEResults` (the same type FE's `fit_fe` returns). Its
     /// `f_statistic` is `None` (the overall test is not computed for a first stage) and its
-    /// `fixed_effects()` is available. The weak-instrument partial F statistic is
+    /// `fixed_effects` is available. The weak-instrument partial F statistic is
     /// `weak_instrument_f_statistics`, computed separately.
+    #[getter]
     fn first_stage<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         guard(|| {
             // `self.first_stage`は`x_endog`の順の`Vec`なので、挿入順がそのまま`x_endog`の順になる。
@@ -673,14 +676,15 @@ impl FEIVResult {
     /// (`α_i = ȳ_i - x̄_i'β̂` with the actual endogenous regressors). Available with both
     /// estimators; the coefficients are those of the estimator used.
     ///
-    /// Always a `dict[str, dict[str, float]]` keyed by the column names in `effects`, then by
-    /// group. The normalization is the same as `FEResults.fixed_effects()`. It re-reads the
-    /// copy of the data kept at `fit()` and estimates the model again on every call, so it costs
-    /// about as much as `fit()`.
-    fn fixed_effects(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
+    /// A `dict[str, polars.DataFrame]` with one table per column of `effects`, with the same
+    /// shape, order and normalization as `FEResults.fixed_effects`. It re-reads the copy of the
+    /// data kept at `fit()` and estimates the model again, so reading it costs about as much
+    /// as `fit()`.
+    #[getter]
+    fn fixed_effects<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
         guard(|| {
             let fixed = self.with_estimator(py, Estimated::fixed_effects)?;
-            fixed_effects_dict(py, &self.effects, &fixed)
+            fixed_effects_frames(&self.retained_source(py)?, &self.effects, &fixed)
         })
     }
 

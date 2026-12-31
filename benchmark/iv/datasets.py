@@ -162,7 +162,7 @@ NO_INTERCEPT_SCENARIOS: dict[str, dict] = {
 # 切片なし）だと`ivreg.fit`が`coef(auxreg)`を行列として扱えず
 # "incorrect number of dimensions"で失敗する（ivreg 0.6.8で実測、切片ありの
 # `y ~ endog1 | z1 + z2`は通る）。この退化ケースはlinearmodelsのfixtureと
-# `first_stage()`の直接比較テストで検証する。
+# `first_stage`の直接比較テストで検証する。
 IVREG_UNSUPPORTED_NO_INTERCEPT = {"x_exog_empty"}
 
 

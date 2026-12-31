@@ -239,6 +239,29 @@ def assert_unit_change_invariant(
             )
 
 
+def levels_to_dict(table: pl.DataFrame | None) -> dict[str, float] | None:
+    """固定効果・θの表（水準の列と値の列の2列）を`{水準の文字列: 値}`にする（参照値との照合用）。
+    水準の文字列は本体が水準を区別するのに使う表現（polarsの文字列へのキャスト）で、行の順（水準の
+    昇順）を保つ。1-wayの`theta_time`の`None`はそのまま返す。"""
+    if table is None:
+        return None
+    assert table.width == 2
+    assert table.columns[1] in ("effect", "theta")
+    levels = table.to_series(0).cast(pl.String)
+    result = dict(zip(levels, table.to_series(1), strict=True))
+    # 同じ水準の行が2つあると辞書では1つにまとまり、件数の検査をすり抜ける。
+    assert len(result) == table.height
+    return result
+
+
+def effects_by_label(result: Any) -> dict[str, dict[str, float]]:
+    """`fixed_effects`の表を、`{列名: {水準の文字列: 効果}}`にする（`levels_to_dict`）。"""
+    return {
+        column: levels_to_dict(table)
+        for column, table in result.fixed_effects.items()
+    }
+
+
 def wooldridge_loader() -> Callable[[str], pl.DataFrame]:
     """`wooldridge`パッケージ（test依存グループ）を使ってロード関数を返す。
 

@@ -10,7 +10,7 @@
 //! 公開API（`REOptions`/`REResult`）のdocコメントと、`ValidationError`のメッセージ文字列は
 //! 英語。それ以外（このファイルの説明・非公開関数のdocコメント等）は日本語のまま。
 //!
-//! RE自身に`fixed_effects()`のような追加メソッドは無い（ハウスマン検定は`fit()`内で自動
+//! RE自身に`fixed_effects`のような固定効果の公開は無い（ハウスマン検定は`fit()`内で自動
 //! 計算し`REResult`のフィールドに直接含める、`panel-common.md`2.4節）。
 //!
 //! ## `effects`と`REOptions.dk_time`は別物（`FEOptions`と同じ規約）
@@ -42,9 +42,9 @@
 
 use crate::shared::hac_kernel::kernel_name;
 use engine::shared::cov_rank::CovRankBound;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use crate::shared::errors::guard;
+use crate::shared::errors::{guard, internal_error};
 use engine::panel::fe::FeAbsorption;
 use engine::panel::re::{ReCovType, ReEffects, ReEstimator, ReInput, VarianceMethod};
 use engine::shared::kernel::HacKernel;
@@ -52,9 +52,9 @@ use polars::prelude::DataFrame;
 use pyo3::prelude::*;
 
 use super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, extract_effects, extract_time_keys,
-    group_counts, groups_dict, panel_error_to_pyerr, parse_dk_kernel, parse_panel_cov_kind,
-    require_dk_time, validate_panel_roles,
+    PanelCovKind, PanelModel, THETA_COLUMN, check_panel_cov_options, extract_effects,
+    extract_time_keys, group_counts, groups_dict, level_frame, panel_error_to_pyerr,
+    parse_dk_kernel, parse_panel_cov_kind, require_dk_time, validate_panel_roles,
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
@@ -358,7 +358,7 @@ impl REOptions {
 // 受け取ることは想定していないため`skip_from_py_object`（`OLSResult`/`FEResult`と同じ理由）。
 //
 // 全フィールドが即値（`Vec`/`String`/`f64`/`usize`/`Option<...>`）で、FEの
-// `fixed_effects()`のようなオンデマンド計算メソッドを持たないため、`estimator`のような
+// FEの`fixed_effects`のように推定量から後で計算する値を持たないため、`estimator`のような
 // 非公開フィールドは不要（`Clone`も問題なく派生できる）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
@@ -438,20 +438,9 @@ pub struct REResult {
     /// models with regressors.
     #[pyo3(get)]
     pub icc: Option<f64>,
-    /// Quasi-demeaning weight of each entity (each level of the first `effects` column),
-    /// `θ_i = 1 - sqrt(σ_ε² / (T_i * σ_u² + σ_ε²))` with `T_i` the number of observations of
-    /// the entity (0 when `σ_u²` is 0). In a one-way model the data are transformed as
-    /// `x - θ_i * mean_i(x)`. The weights differ across entities only on an unbalanced panel. In
-    /// a two-way model on an unbalanced panel the transformation is not a set of weights, so
-    /// these values describe the size of each entity's effect and cannot be used to rebuild the
-    /// transformed data. The keys are the entity ids as strings, in lexicographic order (so `"10"` precedes
-    /// `"2"` for integer ids).
-    #[pyo3(get)]
-    pub theta_entity: BTreeMap<String, f64>,
-    /// Weight of each time period (each level of the second `effects` column) for two-way
-    /// effects, `1 - sqrt(σ_ε² / (N_t * σ_λ² + σ_ε²))` with `N_t` the number of observations
-    /// of the period, in time order; `None` for one-way. Descriptive on an unbalanced panel,
-    /// like `theta_entity`.
+    /// 個体（`effects`の1つ目の列の水準の文字列表現）→quasi-demeaningの重み。`theta_entity`が表にする。
+    theta_entity: BTreeMap<String, f64>,
+    /// 2-wayの時点→重み（時間順）。1-wayは`None`。`theta_time`が表にする。
     theta_time: Option<Vec<(String, f64)>>,
     /// Standard error type actually used (echoes `REOptions.cov_type`, normalized to
     /// lowercase; e.g. "classical", "hc1", "cluster", "dk").
@@ -584,6 +573,27 @@ crate::shared::pickle::impl_pickle_state!(REResult {
     hausman_df,
 });
 
+impl REResult {
+    /// `effects`の`dimension`番目の列の水準ごとの重みの表。
+    fn theta_frame<'py>(
+        &self,
+        py: Python<'py>,
+        dimension: usize,
+        weights: HashMap<&str, f64>,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        let source = crate::shared::retained_frame::retained_source(
+            self.source_data.as_ref().map(|source| &source.0),
+            py,
+            "an REResult",
+        )?;
+        let column = self
+            .effects
+            .get(dimension)
+            .ok_or_else(|| internal_error("the effects columns are missing"))?;
+        level_frame(&source, column, THETA_COLUMN, weights)
+    }
+}
+
 #[pymethods]
 impl REResult {
     /// `True` if `cov_params` is rank-deficient because `cov_type` sums the scores over too
@@ -631,23 +641,46 @@ impl REResult {
         groups_dict(py, &self.effects, &self.group_counts)
     }
 
+    /// Quasi-demeaning weight of each entity (each level of the first `effects` column),
+    /// `θ_i = 1 - sqrt(σ_ε² / (T_i * σ_u² + σ_ε²))` with `T_i` the number of observations of
+    /// the entity (0 when `σ_u²` is 0), as a `polars.DataFrame` with two columns: the first
+    /// column of `effects`, with its name and dtype, and `"theta"` (Float64). One row per
+    /// entity, in ascending order of the values. In a one-way model the data are transformed
+    /// as `x - θ_i * mean_i(x)`. The weights differ across entities only on an unbalanced
+    /// panel. In a two-way model on an unbalanced panel the transformation is not a set of
+    /// weights, so these values describe the size of each entity's effect and cannot be used
+    /// to rebuild the transformed data.
+    #[getter]
+    fn theta_entity<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        guard(|| {
+            let weights = self
+                .theta_entity
+                .iter()
+                .map(|(label, &weight)| (label.as_str(), weight))
+                .collect();
+            self.theta_frame(py, 0, weights)
+        })
+    }
+
     /// Weight of each time period (each level of the second `effects` column) for two-way
     /// effects, `1 - sqrt(σ_ε² / (N_t * σ_λ² + σ_ε²))` with `N_t` the number of observations
-    /// of the period (0 when `σ_λ²` is 0), as a `dict[str, float]` in time order. `None` for
-    /// one-way.
+    /// of the period (0 when `σ_λ²` is 0), as a `polars.DataFrame` shaped like
+    /// `theta_entity`, in time order. `None` for one-way. Descriptive on an unbalanced
+    /// panel, like `theta_entity`.
     #[getter]
-    fn theta_time<'py>(
-        &self,
-        py: Python<'py>,
-    ) -> PyResult<Option<Bound<'py, pyo3::types::PyDict>>> {
-        let Some(weights) = &self.theta_time else {
-            return Ok(None);
-        };
-        let dict = pyo3::types::PyDict::new(py);
-        for (period, weight) in weights {
-            dict.set_item(period, weight)?;
-        }
-        Ok(Some(dict))
+    fn theta_time<'py>(&self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
+        guard(|| {
+            self.theta_time
+                .as_ref()
+                .map(|weights| {
+                    let weights = weights
+                        .iter()
+                        .map(|(label, weight)| (label.as_str(), *weight))
+                        .collect();
+                    self.theta_frame(py, 1, weights)
+                })
+                .transpose()
+        })
     }
 
     fn __reduce__<'py>(slf: &Bound<'py, Self>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {

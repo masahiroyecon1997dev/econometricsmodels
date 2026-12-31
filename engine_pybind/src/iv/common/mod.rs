@@ -11,7 +11,7 @@
 //! `ErrorInfo::report()`が同じ`code`・`params`に変換する（系統ごとに同じ判定ロジックを
 //! 重複させない）。
 //!
-//! ## `first_stage()`/`weak_instrument_f_statistics`は`estimator`に依存しない共通ロジック
+//! ## `first_stage`/`weak_instrument_f_statistics`は`estimator`に依存しない共通ロジック
 //!
 //! 第一段階回帰（`x_endog[j] ~ x_exog + instruments`）・弱操作変数診断（部分F統計量）は、
 //! `engine::iv::common::compute_first_stage`（2SLS/GMM間で共有、`docs/spec/iv-spec.md`
@@ -22,7 +22,7 @@
 //! `IVResult`は第一段階の`OlsEstimator`（設計行列を持つ）を`OLSResult`（重みありは`WLSResult`）へ変換
 //! （`linear::ols::ols_estimator_to_result`）して`first_stage: Vec<(String, FirstStageResult)>`として
 //! 保持する。各結果は`fit`が`retain_source`で、`IVResult`と同じ`fit()`に渡されたDataFrameへの
-//! 参照を持つ。`first_stage()`は各結果を複製して返すだけで、pickleでは各結果がそのまま状態に入る。
+//! 参照を持つ。`first_stage`は各結果を複製して返すだけで、pickleでは各結果がそのまま状態に入る。
 //!
 //! ## GMMの`gmm_weight_type`（`IVOptions.gmm_weight_type`/`cluster`/`hac_bandwidth`/`hac_kernel`/`hac_time`）
 //!

@@ -50,7 +50,7 @@ The fields of the results are listed by purpose at the top of the results class 
 
 ::: econometricsmodels.IVResults
 
-With `IVOptions.weight`, `first_stage()` returns `WLSResults` instead of `OLSResults`, and `c_stat()` raises `ValidationError`.
+With `IVOptions.weight`, `first_stage` holds `WLSResults` instead of `OLSResults`, and `c_stat()` raises `ValidationError`.
 
 `IVResults.cragg_donald()`, `kleibergen_paap()` and `effective_f()` return these result types (see [Usage](../usage/iv.md#weak-instrument-diagnostics-post-estimation)):
 

@@ -1,7 +1,7 @@
 //! FEの推定オプション・結果、およびPython（polars DataFrame + 列名 + オプション）から
 //! `engine::panel::fe`（within変換・パネル自由度調整・`cov_type`対応・パネル固有R²）を
 //! 呼び出すところまでの一連の処理（データ抽出・pyclass定義、`FeEstimator::fit`への
-//! 配線、`fixed_effects()`メソッド）。
+//! 配線、`fixed_effects`プロパティ）。
 //!
 //! 【責務分離】`.claude/rules/engine-pybind-boundary.md`「Python境界でのデータ受け渡し」参照。
 //! polars DataFrameから列ごとの`Vec<f64>`/`Vec<String>`への抽出はここ（`column_extraction`
@@ -53,13 +53,13 @@ use polars::prelude::DataFrame;
 use pyo3::IntoPyObjectExt;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use super::common::{
-    PanelCovKind, PanelModel, check_panel_cov_options, extract_effect_groups, extract_time_keys,
-    groups_dict, panel_error_to_pyerr, parse_dk_kernel, parse_panel_cov_kind, require_dk_time,
-    validate_panel_roles,
+    FIXED_EFFECT_COLUMN, PanelCovKind, PanelModel, check_panel_cov_options, extract_effect_groups,
+    extract_time_keys, groups_dict, level_frame, panel_error_to_pyerr, parse_dk_kernel,
+    parse_panel_cov_kind, require_dk_time, validate_panel_roles,
 };
 use crate::shared::column_error::ColumnSource;
 use crate::shared::column_extraction::{
@@ -297,13 +297,13 @@ impl FEOptions {
 /// Structured data only (no `summary()`). All array-valued fields (`params`,
 /// `std_errors`, etc.) share the same order as `param_names`.
 ///
-/// The fixed effects themselves (`α_i`/`γ_t`) are not a field: they are computed on
-/// demand by the method `fixed_effects()`.
+/// The fixed effects themselves (`α_i`/`γ_t`) are not a field: they are computed when
+/// `fixed_effects` is first read.
 // `FEResult`はRust側で組み立ててPythonに返すだけの型で、Python側からの生成・引数として
 // 受け取ることは想定していないため`skip_from_py_object`（`OLSResult`と同じ理由）。
 //
 // `Clone`は、`fixed_effects`フィールドが`FeEstimator`（`Clone`未実装）を`Arc`で共有するので派生できる
-// （複製は推定量と計算済みの固定効果を共有する。FEIVの`first_stage()`が結果を複製して返すために使う）。
+// （複製は推定量と計算済みの固定効果を共有する。FEIVの`first_stage`が結果を複製して返すために使う）。
 #[pyclass(skip_from_py_object, module = "econometricsmodels._lib")]
 #[derive(Debug, Clone)]
 pub struct FEResult {
@@ -404,13 +404,13 @@ pub struct FEResult {
     pub r_squared_between: f64,
     #[pyo3(get)]
     pub r_squared_overall: f64,
-    /// `fixed_effects()`が読む。Python側には公開しない（`OLSResult`の`fitted_values`/
-    /// `has_intercept`と同じ位置づけ）。固定効果は初回の`fixed_effects()`かpickle時まで計算を遅らせる。
+    /// `fixed_effects`が読む。Python側には公開しない（`OLSResult`の`fitted_values`/
+    /// `has_intercept`と同じ位置づけ）。固定効果は初回の`fixed_effects`の参照かpickle時まで計算を遅らせる。
     fixed_effects: LazyFixedEffects,
 }
 
 /// 固定効果（`α_i`・`γ_t`）。`fit()`では計算せず（エンティティ数に比例する辞書を作るため、使わない人に
-/// 負担をかけない）、`fixed_effects()`かpickleで初めて必要になったときに`FeEstimator`から計算して保持する。
+/// 負担をかけない）、`fixed_effects`の参照かpickleで初めて必要になったときに`FeEstimator`から計算して保持する。
 ///
 /// pickleで復元した結果は`FeEstimator`を持たず、計算済みの固定効果だけを持つ（`Computed`）。`FeEstimator`は
 /// 設計行列とグループコードを持つが、固定効果の計算以外には使わない。「推定量が無く、計算済みでもない」
@@ -566,75 +566,81 @@ impl FEResult {
     /// second, and one effect per group of each further column), recovered post-hoc from
     /// the fitted coefficients (`α_i = ȳ_i - x̄_i'β̂` for one-way effects).
     ///
-    /// Always a `dict[str, dict[str, float]]` keyed by the column names in `effects`, then
-    /// by group (the value of the column as a string): one entry per column of `effects`.
+    /// A `dict[str, polars.DataFrame]` with one table per column of `effects`, keyed by the
+    /// column name. A table has two columns: the column of `effects`, with its name and dtype,
+    /// and `"effect"` (Float64). It has one row per group, in ascending order of the values
+    /// (numeric for numbers, chronological for `Date`/`Datetime`, the category order for
+    /// `Enum`, alphabetical for strings and `Categorical`).
     ///
     /// Two-way normalization: `α_i`/`γ_t` are not individually identified (adding a
     /// constant to one and subtracting it from the other leaves `α_i + γ_t`, and
     /// therefore the fitted values, unchanged). This implementation fixes the
     /// reference time period to `γ_{t_ref} = 0`, where `t_ref` is the first period in
-    /// time order (the order of the values of the time column: numeric for integer and
-    /// float columns, chronological for `Date`/`Datetime`, the category order for
-    /// `Enum`, alphabetical for strings and `Categorical`) — a deterministic convention
-    /// independent of row order. The dictionary of the second column lists the periods in
-    /// the same order. With three or more columns, or an unbalanced panel whose groups
-    /// form several connected sets, one reference group per connected set is fixed to 0
-    /// in every column after the first (the first period in time order for the second
-    /// column, the first label in sorted order for the others), and only the sum of the
-    /// effects of a row is identified when the groups of one column lie inside those of
-    /// another. `fixest::fixef()` chooses its own reference levels, so its values for the
-    /// time effects can differ from these by a constant.
-    fn fixed_effects(&self, py: Python<'_>) -> PyResult<Py<PyDict>> {
-        guard(|| fixed_effects_dict(py, &self.effects, self.fixed_effects.get()))
+    /// time order (the first row of the second table) — a deterministic convention
+    /// independent of row order. With three or more columns, or an unbalanced panel whose
+    /// groups form several connected sets, one reference group per connected set is fixed to
+    /// 0 in every column after the first: the first period in time order for the second
+    /// column, and for the others the first group in the order of the values written as text
+    /// (so `10` comes before `2`, and it need not be the first row of the table). Only the
+    /// sum of the effects of a row is identified when the groups of one column lie inside
+    /// those of another. `fixest::fixef()` chooses its own reference levels, so its values
+    /// for the time effects can differ from these by a constant.
+    #[getter]
+    fn fixed_effects<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        guard(|| {
+            let source = crate::shared::retained_frame::retained_source(
+                self.source_data.as_ref().map(|source| &source.0),
+                py,
+                "an FEResult",
+            )?;
+            fixed_effects_frames(&source, &self.effects, self.fixed_effects.get())
+        })
     }
 }
 
-/// 固定効果を、列名をキーにした入れ子の`dict`（`{列名: {水準: 効果}}`、`effects`の順）にする。
+/// 固定効果を、列名をキーにした表の`dict`（`{列名: DataFrame[列名, "effect"]}`、`effects`の順）にする。
 ///
-/// 1-wayは1項目、2-wayは2項目で、時点は時間順に並べる。`effects`の長さと固定効果の1-way/2-way/高次元は
-/// `fit`が揃えて作る。食い違う状態（壊れたpickle等）は`INTERNAL_ERROR`にする。
-pub(crate) fn fixed_effects_dict(
-    py: Python<'_>,
+/// 表の行は水準の昇順で、水準の列は元のデータの名前と型のまま（[`level_frame`]）。`effects`の長さと
+/// 固定効果の1-way/2-way/高次元は`fit`が揃えて作る。食い違う状態（壊れたpickle等）は`INTERNAL_ERROR`
+/// にする。
+pub(crate) fn fixed_effects_frames<'py>(
+    source: &Bound<'py, PyAny>,
     effects: &[String],
     fixed_effects: &FixedEffects,
-) -> PyResult<Py<PyDict>> {
-    let first = effects
-        .first()
-        .ok_or_else(|| internal_error("the effects columns are missing"))?;
-    let outer = PyDict::new(py);
-    match fixed_effects {
-        FixedEffects::OneWay(entity) => {
-            outer.set_item(first, entity)?;
-        }
-        FixedEffects::TwoWay { entity, time } => {
-            let second = effects.get(1).ok_or_else(|| {
-                internal_error("two-way fixed effects without a second effects column")
-            })?;
-            // 時点は時間順に並べた`dict`にする。
-            let time_effects = PyDict::new(py);
-            for (period, effect) in time {
-                time_effects.set_item(period, effect)?;
-            }
-            outer.set_item(first, entity)?;
-            outer.set_item(second, time_effects)?;
-        }
-        FixedEffects::MultiWay(dimensions) => {
-            if dimensions.len() != effects.len() {
-                return Err(internal_error(
-                    "the fixed effects do not match the effects columns",
-                ));
-            }
-            for (column, levels) in effects.iter().zip(dimensions) {
-                // 水準は次元ごとの順（個体・3つ目以降は辞書順、時点は時間順）の`dict`にする。
-                let level_effects = PyDict::new(py);
-                for (level, effect) in levels {
-                    level_effects.set_item(level, effect)?;
-                }
-                outer.set_item(column, level_effects)?;
-            }
-        }
+) -> PyResult<Bound<'py, PyDict>> {
+    fn by_label<'a>(
+        effects: impl IntoIterator<Item = (&'a String, &'a f64)>,
+    ) -> HashMap<&'a str, f64> {
+        effects
+            .into_iter()
+            .map(|(label, &effect)| (label.as_str(), effect))
+            .collect()
     }
-    Ok(outer.unbind())
+    fn pairs(effects: &[(String, f64)]) -> impl Iterator<Item = (&String, &f64)> {
+        effects.iter().map(|(label, effect)| (label, effect))
+    }
+
+    let dimensions: Vec<HashMap<&str, f64>> = match fixed_effects {
+        FixedEffects::OneWay(entity) => vec![by_label(entity)],
+        FixedEffects::TwoWay { entity, time } => vec![by_label(entity), by_label(pairs(time))],
+        FixedEffects::MultiWay(dimensions) => dimensions
+            .iter()
+            .map(|effects| by_label(pairs(effects)))
+            .collect(),
+    };
+    if dimensions.len() != effects.len() {
+        return Err(internal_error(
+            "the fixed effects do not match the effects columns",
+        ));
+    }
+    let frames = PyDict::new(source.py());
+    for (column, values) in effects.iter().zip(dimensions) {
+        frames.set_item(
+            column,
+            level_frame(source, column, FIXED_EFFECT_COLUMN, values)?,
+        )?;
+    }
+    Ok(frames)
 }
 
 /// `cov_type`が使う列・バンド幅・カーネル（FEとFEIVのオプションから取り出す）。
@@ -848,7 +854,7 @@ fn fit_frame(
         &absorption,
     )
     .map_err(panel_error_to_pyerr)?;
-    // 固定効果は`fixed_effects()`かpickleまで計算しない。そのため`FeEstimator`を`Arc`で結果に持たせ、
+    // 固定効果は`fixed_effects`の参照かpickleまで計算しない。そのため`FeEstimator`を`Arc`で結果に持たせ、
     // 同じ`Arc`から他のフィールドを読む。
     let estimator = Arc::new(estimator);
     let fixed_effects = LazyFixedEffects::new(Arc::clone(&estimator));

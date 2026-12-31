@@ -8,8 +8,8 @@ the estimation settings.
 
 `FEOptions` is re-exported as-is from `_lib`. The fixed effects
 themselves (`α_i`, `γ_t` and the effects of further columns) come from
-the separate method `FEResults.fixed_effects()`. There is no `summary()`: results are
-returned as structured data.
+the separate property `FEResults.fixed_effects`. There is no
+`summary()`: results are returned as structured data.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from .._results_utils import (
     cov_params_by_param,
     params_table_rows,
     results_repr,
+    without_keys,
 )
 
 __all__ = ["FE", "FEOptions", "FEResults"]
@@ -55,10 +56,12 @@ class FE:
             makes the model two-way; the optional third to fifth are
             further grouping columns of the same kind as the first. The
             same combination of values may repeat in several rows.
+            A column cannot be named `"effect"`, the name of the value
+            column of `FEResults.fixed_effects`.
             Two-way effects on an unbalanced panel, and three or more
             columns, are estimated by alternating projections. The order
             matters: the first period of the second column (in time
-            order) is the reference period of `fixed_effects()`.
+            order) is the reference period of `fixed_effects`.
             Swapping the columns leaves the coefficients unchanged.
         options: Estimation options. Defaults to `FEOptions()`
             (`cov_type="classical"`, `confidence_level=0.95`) when
@@ -96,7 +99,7 @@ class FE:
         ... ).fit()
         >>> two_way.n_groups
         {'id': 4, 't': 3}
-        >>> list(two_way.fixed_effects())
+        >>> list(two_way.fixed_effects)
         ['id', 't']
 
         Three to five columns add further sets of effects, here an
@@ -141,6 +144,7 @@ class FE:
 
                 - `x` is empty, a column is missing, or a column
                   contains missing values, NaN or infinity.
+                - `effects` contains a column named `"effect"`.
                 - `effects` is empty or has more than five columns, or
                   `y`, `x` and `effects` overlap, or `dk_time` equals
                   `y` or the first column of `effects`.
@@ -224,9 +228,9 @@ class FEResults:
     - Settings echoed back: `cov_type`, `dk_bandwidth_used`,
       `dk_kernel_used`, `n_clusters`, `cluster_used`.
     - Residuals: `residuals` (within-transformed).
-    - Methods: `fixed_effects()` (the estimated effect of every group,
-      for each effects column of the model),
-      `augment()` (the data plus a `"residuals"` column),
+    - Fixed effects: `fixed_effects` (the estimated effect of every
+      group, one table per effects column of the model).
+    - Methods: `augment()` (the data plus a `"residuals"` column),
       `params_table()`.
 
     Note:
@@ -234,8 +238,19 @@ class FEResults:
         by `FE.fit()`.
     """
 
+    # 最初の参照で作る固定効果の表（pickle・copyには含めない）。
+    _fixed_effects: dict[str, pl.DataFrame] | None = None
+
     def __init__(self, raw: _lib.FEResult) -> None:
         self._raw = raw
+
+    def __getstate__(self) -> dict[str, object]:
+        # 参照のキャッシュはpickle・copyに含めない（`_raw`から作り直せる）。
+        return without_keys(self.__dict__, ("_fixed_effects",))
+
+    def __setstate__(self, state: dict[str, object]) -> None:
+        # キャッシュを状態に含む版（`theta_*`が`dict`）のpickleは、ここで捨てて作り直す。
+        self.__dict__.update(without_keys(state, ("_fixed_effects",)))
 
     def __repr__(self) -> str:
         return results_repr(type(self).__name__, self._raw)
@@ -280,7 +295,7 @@ class FEResults:
         coefficients `p`: the rank of `cov_params` is then at most `G - 1`
         or `T - 1`. `FE.fit()` requires more clusters and periods than
         coefficients, so this is only `True` for a first stage returned by
-        `FEIVResults.first_stage()`. `repr()` adds a line that states the
+        `FEIVResults.first_stage`. `repr()` adds a line that states the
         bound.
 
         `False` does not guarantee full rank: a dummy that is non-zero in
@@ -324,7 +339,7 @@ class FEResults:
     def residuals(self) -> pl.Series:
         """Residuals with the fixed effects removed (in observation
         order): `y - Xβ̂ - α̂`, where `α̂` is the sum of the estimated
-        effects of the observation (`fixed_effects()`). They are the
+        effects of the observation (`fixed_effects`). They are the
         residuals of the within regression, on the scale of `y`, and
         equal `resid` of fixest and `resids` of linearmodels'
         `PanelOLS`. Because the effects are removed, `y - Xβ̂` is not
@@ -503,38 +518,43 @@ class FEResults:
         """
         return params_table_rows(self._raw)
 
-    def fixed_effects(self) -> dict[str, dict[str, float]]:
+    @property
+    def fixed_effects(self) -> dict[str, pl.DataFrame]:
         """The fixed effects themselves (`α_i` for the first column of
         `effects`, `γ_t` for the second, and one effect per group of
         each further column), recovered post-hoc from the fitted
         coefficients.
 
-        Always a `dict[str, dict[str, float]]` keyed by the column
-        names in `effects`, then by group (the value of the column as a
-        string): one entry per column of `effects`.
+        A dictionary with one `polars.DataFrame` per column of
+        `effects`, keyed by the column name. Each table has two columns:
+        the column of `effects`, with its name and dtype, and `"effect"`
+        (`Float64`). It has one row per group, in ascending order of the
+        values (numeric for numbers, chronological for `Date` and
+        `Datetime`, the category order for `Enum`, alphabetical for
+        strings and `Categorical`), so it can be joined back to the data
+        on that column.
 
         The effects of the different columns are not individually
         identified, so the first column absorbs the overall level and
         one reference group of every other column is fixed to 0:
 
-        - the second column: its first period in time order (the order
-          of its values);
+        - the second column: its first period in time order (the first
+          row of its table);
         - any further column: its first group in the order of the
-          values written as text (so `"10"` comes before `"2"`, even
-          for an integer column).
+          values written as text (so `10` comes before `2`, and it need
+          not be the first row of the table).
 
         On an unbalanced panel whose groups form several disconnected
         sets, the reference is chosen in each connected set. If the
         groups of one column lie inside those of another, only the sum
-        of the effects of a row is identified. The dictionary of the
-        second column lists the periods in time order.
-        `fixest::fixef()` chooses its own reference levels, so its
-        values can differ from these by a constant in each column after
-        the first.
+        of the effects of a row is identified. `fixest::fixef()` chooses
+        its own reference levels, so its values can differ from these by
+        a constant in each column after the first.
 
-        Returns:
-            The fixed effects, shaped as described above. The group key
-            is always a string, even for an integer column, for example
-            `result.fixed_effects()["id"]["a"]`.
+        The tables are built on first access and the same objects are
+        returned afterwards, in a new dictionary each time: do not
+        modify them in place.
         """
-        return self._raw.fixed_effects()
+        if self._fixed_effects is None:
+            self._fixed_effects = self._raw.fixed_effects
+        return dict(self._fixed_effects)

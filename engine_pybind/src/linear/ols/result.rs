@@ -90,7 +90,7 @@ pub struct OLSResult {
     pub adj_r_squared: f64,
     /// Overall F-test statistic of the slope coefficients. `None` when the test is not
     /// defined: there are no slope coefficients (intercept only), or, for a first-stage regression of
-    /// `IVResults.first_stage()` with `cov_type="cluster"`, the number of clusters is not larger
+    /// `IVResults.first_stage` with `cov_type="cluster"`, the number of clusters is not larger
     /// than the number of slope coefficients.
     #[pyo3(get)]
     pub f_statistic: Option<f64>,
@@ -225,7 +225,7 @@ impl OLSResult {
     }
 
     /// 結果を組み立てた側が、`fit()`に渡された`polars.DataFrame`への参照を付ける（GILを持って呼ぶ）。
-    /// `IVResult.first_stage()`の結果は、`IVResult`と同じDataFrameを指す（コピーしない）。
+    /// `IVResult.first_stage`の結果は、`IVResult`と同じDataFrameを指す（コピーしない）。
     pub(crate) fn retain_source(&mut self, source: Py<PyAny>) {
         self.source_data = Some(RetainedFrame(source));
     }

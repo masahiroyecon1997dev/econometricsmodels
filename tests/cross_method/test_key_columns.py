@@ -15,6 +15,7 @@ import pytest
 from _assertions import assert_close
 from _dtype_helpers import (
     EXTENSION_DTYPES,
+    MAP_DTYPES,
     NESTED_LOOKALIKE_DTYPES,
     NESTED_UINT128_DTYPES,
     make_frame,
@@ -225,6 +226,7 @@ UNSUPPORTED_IDENTITY_DTYPES = [
     *NESTED_UINT128_DTYPES,
     *NESTED_LOOKALIKE_DTYPES,
     *EXTENSION_DTYPES,
+    *MAP_DTYPES,
 ]
 UNSUPPORTED_TIME_DTYPES = [
     (pl.Boolean, "Boolean"),

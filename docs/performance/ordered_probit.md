@@ -38,7 +38,7 @@
 ## 既知の限界
 
 - **数値微分との比較**: OrderedLogit と同じく、速度比は Rust 化と解析微分の寄与が混ざった値（`ordered_logit.md`「既知の限界」）。
-- **反復回数の上限（`max_n_iter`）は、補償和と `BelowCostResolution` の退行を検知しない**: n=1,000,000・newton の `n_iter` が7を超えると benchmark ジョブが失敗する（実測5）が、上記「考察」の戻し実験のとおり、両方戻してもこの点（seed=42）では5反復のままで、時間が約1.2倍になるだけ。時間は共有ランナーで揺れるので上限の対象にしていない。上限は、反復数が倍になるような粗い退行（OrderedLogit の両方戻しの5→10反復に当たるもの）の捕捉と、大標本での収束の確認のために OrderedLogit と同じ実測+2で置いている。この2つの対応の回帰ガードは、engine の単体テスト（`common/newton/tests/stall.rs` 等）と、OrderedLogit・Probit・Tobit の `max_n_iter` が担う（コストの総和 `ordered_log_likelihood` と Newton のステップは順序モデルの両リンクで共有しているので、OrderedLogit のガードが共有部分の退行を捕まえる）。ガードの点を seed=2 に替える・足すことはしなかった（6反復は実測+1で、誤検知の余裕が無い）。誤検知したときは、上限を上げる前に CI 上の実測 `n_iter` を確認すること（実測値は devcontainer のもので、CI の ubuntu-latest では未測定）。bfgs/lbfgs は対象外。
+- **反復回数の上限（`max_n_iter`）は、補償和と `BelowCostResolution` の退行を検知しない**: n=1,000,000・newton の `n_iter` が7を超えると benchmark ジョブが失敗する（実測5）が、上記「考察」の戻し実験のとおり、両方戻してもこの点（seed=42）では5反復のままで、時間が約1.2倍になるだけ。時間は共有ランナーで揺れるので上限の対象にしていない。上限は、反復数が倍になるような粗い退行（OrderedLogit の両方戻しの5→10反復に当たるもの）の捕捉と、大標本での収束の確認のために OrderedLogit と同じ実測+2で置いている。この2つの対応の回帰ガードは、engine の単体テスト（`common/optimizer/newton/tests/stall.rs` 等）と、OrderedLogit・Probit・Tobit の `max_n_iter` が担う（コストの総和 `ordered_log_likelihood` と Newton のステップは順序モデルの両リンクで共有しているので、OrderedLogit のガードが共有部分の退行を捕まえる）。ガードの点を seed=2 に替える・足すことはしなかった（6反復は実測+1で、誤検知の余裕が無い）。誤検知したときは、上限を上げる前に CI 上の実測 `n_iter` を確認すること（実測値は devcontainer のもので、CI の ubuntu-latest では未測定）。bfgs/lbfgs は対象外。
 - **大標本ガードの限界**: 単一 seed（42）・リリース単位で発火・silently-wrong な収束は対象外、の3点は `compare_tobit.py`「## n 軸の大標本点」と同じ。
 - **statsmodels との比較は n=100,000 まで**: n=1,000,000 は engine 単独（上記「計測方法」）。
 - その他は `ols.md`「既知の限界」と共通。特に engine・statsmodels とも1スレッドに固定しており、数値は「シングルスレッドでの計算コア効率」である。

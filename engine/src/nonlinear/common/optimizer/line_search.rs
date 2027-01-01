@@ -3,8 +3,8 @@
 use argmin::core::{Error as OptimizerError, State, TerminationReason};
 use argmin::solver::linesearch::MoreThuenteLineSearch;
 
-use super::error::MleError;
-use super::numerics::{dot, l2_norm};
+use super::linalg::{dot, l2_norm};
+use crate::nonlinear::common::MleError;
 use crate::shared::error::CommonError;
 
 /// `FaerLbfgs::next_iter`が内側line search用`Executor`に設定する反復回数の上限。
@@ -50,7 +50,7 @@ const LINE_SEARCH_C2: f64 = 0.9;
 /// `generate_binary_choice_dataset("baseline", link="probit", n=1_000_000, k=5, seed=42)`
 /// で勾配ノルムが`1.2·tol`で頭打ちになり、bfgsが26反復・cost評価587回・43秒を要した）。
 /// この実測はコストを素朴な逐次和で計算していた時点のもので、当時の`δ`はコストのULPの
-/// 約100倍（`n=1e6`で`≈1e-8`）あった。現在はコストを補償和（[`super::numerics::compensated_sum`]）で計算し
+/// 約100倍（`n=1e6`で`≈1e-8`）あった。現在はコストを補償和（[`compensated_sum`](crate::nonlinear::common::compensated_sum)）で計算し
 /// `δ`は約1 ULPまで下がっているため、頭打ちはより小さい勾配ノルムで起きる（停滞検出は
 /// その安全網として引き続き必要）。
 /// scipyの`fmin_bfgs`がline search失敗を「precision loss」として即座に打ち切るのと
@@ -261,7 +261,7 @@ mod tests {
     use super::super::lbfgs::FaerLbfgs;
     use super::super::lbfgs::LBFGS_HISTORY_SIZE;
 
-    use super::super::options::SolverType;
+    use crate::nonlinear::common::SolverType;
 
     use super::super::solver::run_solver;
     use super::super::test_support::*;

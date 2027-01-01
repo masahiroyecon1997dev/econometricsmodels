@@ -7,13 +7,13 @@ use argmin::core::{
 };
 use argmin::solver::linesearch::MoreThuenteLineSearch;
 
+use super::linalg::{
+    dot, identity_matrix, inverse_if_positive_definite, l2_norm, mat_mat, mat_vec, scaled_identity,
+    transpose,
+};
 use super::line_search::{
     FeasibleRegion, NEAR_TARGET_LINE_SEARCH_MAX_ITERS, bounded_line_search,
     is_near_convergence_target, line_search_converged, line_search_step_satisfies_wolfe,
-};
-use super::numerics::{
-    dot, identity_matrix, inverse_if_positive_definite, l2_norm, mat_mat, mat_vec, scaled_identity,
-    transpose,
 };
 
 /// argmin組み込みのBFGS（`argmin::solver::quasinewton::BFGS`）は、外側反復をまたぐ
@@ -351,10 +351,10 @@ fn bfgs_updated_inv_hessian(
 #[cfg(test)]
 mod tests {
 
-    use super::super::options::SolverType;
     use super::super::solver::run_solver;
     use super::super::test_support::*;
     use super::*;
+    use crate::nonlinear::common::SolverType;
 
     #[test]
     fn run_solver_bfgs_converges_to_known_minimum() {

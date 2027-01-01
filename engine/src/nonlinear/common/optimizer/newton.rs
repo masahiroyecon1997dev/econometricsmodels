@@ -12,9 +12,10 @@ use argmin::core::{
 use faer::Mat;
 use faer::prelude::SolveLstsq;
 
-use super::error::MleError;
+use super::linalg::l2_norm;
 use super::line_search::FeasibleRegion;
-use super::numerics::{cost_hessian_is_positive_definite, l2_norm};
+use crate::nonlinear::common::MleError;
+use crate::nonlinear::common::cost_hessian_is_positive_definite;
 use crate::shared::linear_algebra::checked_col_piv_qr;
 
 /// argmin組み込みの`Newton`ソルバーは`H: ArgminInv<H>`（Hessianの逆行列）を要求するが、
@@ -130,7 +131,7 @@ const NEWTON_STALL_GRAD_FACTOR: f64 = 1e4;
 /// 判定できない（コストの評価値の分解能以下）とみなす
 /// （[`RegularizedStep::BelowCostResolution`]、`regularized_newton_step`のdocコメント参照）。
 ///
-/// 値の根拠: 対数尤度の総和を補償和（[`super::numerics::compensated_sum`]）で計算すると、コストの評価誤差は
+/// 値の根拠: 対数尤度の総和を補償和（[`compensated_sum`](crate::nonlinear::common::compensated_sum)）で計算すると、コストの評価誤差は
 /// 実測で1 ULP（`ε·|cost|`）程度になる（Logit/Probitの対数尤度の項は全て同符号のため。
 /// 項ごとの評価誤差の寄与も`ε·|cost|/√n`程度）。`10`はその誤差に対する余裕。これより
 /// 大きい予測減少量ではコスト比較が意味を持つため、従来どおりLMラダーで検証する。

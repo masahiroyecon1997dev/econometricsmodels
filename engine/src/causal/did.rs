@@ -19,7 +19,9 @@ pub use aggregate::{CalendarEffect, CohortEffect, EventStudyEffect, OverallEffec
 pub use att_gt::{EffectInference, GroupTimeEffect};
 pub use input::{DidColumnNames, DidInput};
 pub use options::{ControlGroup, CovType, RelativeTime};
-pub use pre_trend::{PreTrendExclusion, PreTrendExclusionReason, PreTrendTest};
+pub use pre_trend::{
+    PreTrendCoefficient, PreTrendData, PreTrendExclusion, PreTrendExclusionReason, PreTrendTest,
+};
 
 use faer::Mat;
 
@@ -89,7 +91,15 @@ impl DidEstimator {
     /// - 係数の共分散行列が特異。抽出の単位（クラスター、個体、反復クロスセクションの行）の
     ///   数が検定する係数の数以下なら必ず特異になる
     pub fn pre_trend_test(&self) -> Result<PreTrendTest, CausalError> {
-        pre_trend::pre_trend_test(self)
+        self.pre_trend_data()?.test()
+    }
+
+    /// [`Self::pre_trend_test`]に要る値。検定は[`PreTrendData::test`]。
+    ///
+    /// # Errors
+    /// イベントスタディの行と共分散が食い違う（`INTERNAL_ERROR`）。
+    pub fn pre_trend_data(&self) -> Result<PreTrendData, CausalError> {
+        pre_trend::pre_trend_data(self)
     }
 
     /// データに現れる時点（順序を表す整数値、昇順）。
@@ -120,6 +130,15 @@ impl DidEstimator {
     /// 被説明変数の列名。
     pub fn dep_var_name(&self) -> &str {
         &self.dep_var_name
+    }
+
+    /// 信頼区間の水準が`(0, 1)`の範囲内かを調べる。[`Self::fit`]も調べるが、データの検査
+    /// （[`DidInput`]の構築）より先に設定の誤りを報告したい呼び出し側が、先に呼ぶ。
+    ///
+    /// # Errors
+    /// 範囲外。
+    pub fn check_confidence_level(confidence_level: f64) -> Result<(), CausalError> {
+        fit::check_confidence_level(confidence_level)
     }
 
     /// 推定する。検定統計量の分布は標準正規分布。

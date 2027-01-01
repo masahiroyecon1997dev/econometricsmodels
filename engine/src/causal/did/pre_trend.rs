@@ -42,81 +42,160 @@ pub enum PreTrendExclusionReason {
     ZeroStdError,
 }
 
-/// [`DidEstimator::pre_trend_test`]の本体。
-pub(super) fn pre_trend_test(estimator: &DidEstimator) -> Result<PreTrendTest, CausalError> {
+/// 事前トレンド検定に要る、イベントスタディの1つの係数。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PreTrendCoefficient {
+    pub relative_time: i64,
+    pub effect: f64,
+    /// 推論の値がある（標準誤差が丸め誤差の範囲で0でない）。
+    pub has_inference: bool,
+    /// 予期の期間より前の(g,t)を平均している。
+    pub averages_pre_treatment: bool,
+    /// 予期の期間の(g,t)を平均している。
+    pub averages_anticipation: bool,
+}
+
+/// 事前トレンド検定に要る値。結果を保持する側（バインディング）は、推定量全体でなくこれを持つ。
+#[derive(Debug, Clone)]
+pub struct PreTrendData {
+    coefficients: Vec<PreTrendCoefficient>,
+    cov: Mat<f64>,
+    n_units: usize,
+}
+
+impl PreTrendData {
+    /// `coefficients`はイベントスタディの共分散の行と同じ並び（基準期を除く相対時点の順）、
+    /// `cov`はその共分散行列、`n_units`は抽出の単位（クラスター、個体、反復クロスセクションの行）の数。
+    ///
+    /// # Errors
+    /// `cov`の大きさが係数の数と合わない（`INTERNAL_ERROR`）。
+    pub fn from_parts(
+        coefficients: Vec<PreTrendCoefficient>,
+        cov: Mat<f64>,
+        n_units: usize,
+    ) -> Result<Self, CausalError> {
+        if cov.nrows() != coefficients.len() || cov.ncols() != coefficients.len() {
+            return Err(CommonError::internal(
+                "the event study covariance does not match the coefficients",
+            )
+            .into());
+        }
+        Ok(Self {
+            coefficients,
+            cov,
+            n_units,
+        })
+    }
+
+    /// イベントスタディの共分散の行と同じ並びの係数。
+    pub fn coefficients(&self) -> &[PreTrendCoefficient] {
+        &self.coefficients
+    }
+
+    /// イベントスタディの共分散行列。
+    pub fn cov(&self) -> &Mat<f64> {
+        &self.cov
+    }
+
+    /// 抽出の単位の数。
+    pub fn n_units(&self) -> usize {
+        self.n_units
+    }
+
+    /// 検定する。詳細は[`DidEstimator::pre_trend_test`]。
+    ///
+    /// # Errors
+    /// [`DidEstimator::pre_trend_test`]と同じ。
+    pub fn test(&self) -> Result<PreTrendTest, CausalError> {
+        // 検定する係数の添字。
+        let mut tested = Vec::new();
+        let mut excluded = Vec::new();
+        for (index, coefficient) in self.coefficients.iter().enumerate() {
+            if !coefficient.averages_pre_treatment {
+                continue;
+            }
+            let reason = if coefficient.averages_anticipation {
+                Some(PreTrendExclusionReason::MixedWithAnticipation)
+            } else if !coefficient.has_inference {
+                Some(PreTrendExclusionReason::ZeroStdError)
+            } else {
+                None
+            };
+            match reason {
+                Some(reason) => excluded.push(PreTrendExclusion {
+                    relative_time: coefficient.relative_time,
+                    reason,
+                }),
+                None => tested.push(index),
+            }
+        }
+
+        if tested.is_empty() {
+            return Err(no_coefficient(&excluded));
+        }
+        // 影響関数の和は0なので、共分散のランクは抽出の単位の数より小さい。丸め誤差で固有値の
+        // 判定を通りうるので、数で分かる特異性は先に弾く。
+        let df = tested.len();
+        let singular = || CausalError::PreTrendCovarianceSingular {
+            n_coefficients: df,
+            n_units: self.n_units,
+        };
+        if self.n_units <= df {
+            return Err(singular());
+        }
+
+        let params = Mat::from_fn(df, 1, |i, _| self.coefficients[tested[i]].effect);
+        let cov = Mat::from_fn(df, df, |i, j| *self.cov.get(tested[i], tested[j]));
+        // 単位の数が足りていても特異になる（処置がクラスター単位なら、ランクはさらに下がる）。
+        let (statistic, p_value) = wald_chi2_test(&params, &cov, 0, df).map_err(|e| match e {
+            CommonError::NearSingularMatrix {
+                matrix: MatrixKind::CoefficientCovariance,
+            } => singular(),
+            other => other.into(),
+        })?;
+
+        Ok(PreTrendTest {
+            statistic,
+            p_value,
+            df,
+            relative_times: tested
+                .iter()
+                .map(|&i| self.coefficients[i].relative_time)
+                .collect(),
+            excluded,
+        })
+    }
+}
+
+/// [`DidEstimator::pre_trend_data`]の本体。
+pub(super) fn pre_trend_data(estimator: &DidEstimator) -> Result<PreTrendData, CausalError> {
     let aggregates = &estimator.aggregates;
-    // 検定する係数の`(共分散の行の添字, 相対時点, 効果)`。
-    let mut tested = Vec::new();
-    let mut excluded = Vec::new();
-    for (index, (&relative_time, periods)) in aggregates
+    let coefficients = aggregates
         .event_study_cov_times
         .iter()
         .zip(&aggregates.event_study_periods)
-        .enumerate()
-    {
-        if !periods.pre_treatment {
-            continue;
-        }
-        let row = aggregates
-            .event_study
-            .iter()
-            .find(|row| row.relative_time == relative_time)
-            .ok_or_else(|| {
-                CommonError::internal("an event study coefficient has no row".to_string())
-            })?;
-        let reason = if periods.anticipation {
-            Some(PreTrendExclusionReason::MixedWithAnticipation)
-        } else if row.inference.is_none() {
-            Some(PreTrendExclusionReason::ZeroStdError)
-        } else {
-            None
-        };
-        match reason {
-            Some(reason) => excluded.push(PreTrendExclusion {
+        .map(|(&relative_time, periods)| {
+            let row = aggregates
+                .event_study
+                .iter()
+                .find(|row| row.relative_time == relative_time)
+                .ok_or_else(|| {
+                    CommonError::internal("an event study coefficient has no row".to_string())
+                })?;
+            Ok(PreTrendCoefficient {
                 relative_time,
-                reason,
-            }),
-            None => tested.push((index, relative_time, row.effect)),
-        }
-    }
-
-    if tested.is_empty() {
-        return Err(no_coefficient(&excluded));
-    }
-    // 影響関数の和は0なので、共分散のランクは抽出の単位の数より小さい。丸め誤差で固有値の
-    // 判定を通りうるので、数で分かる特異性は先に弾く。
+                effect: row.effect,
+                has_inference: row.inference.is_some(),
+                averages_pre_treatment: periods.pre_treatment,
+                averages_anticipation: periods.anticipation,
+            })
+        })
+        .collect::<Result<Vec<_>, CausalError>>()?;
     let n_units = estimator
         .n_clusters
         .or(estimator.n_entities)
         .unwrap_or(estimator.n_obs);
-    let df = tested.len();
-    let singular = || CausalError::PreTrendCovarianceSingular {
-        n_coefficients: df,
-        n_units,
-    };
-    if n_units <= df {
-        return Err(singular());
-    }
-
-    let params = Mat::from_fn(df, 1, |i, _| tested[i].2);
-    let cov = Mat::from_fn(df, df, |i, j| {
-        *aggregates.event_study_cov.get(tested[i].0, tested[j].0)
-    });
-    // 単位の数が足りていても特異になる（処置がクラスター単位なら、ランクはさらに下がる）。
-    let (statistic, p_value) = wald_chi2_test(&params, &cov, 0, df).map_err(|e| match e {
-        CommonError::NearSingularMatrix {
-            matrix: MatrixKind::CoefficientCovariance,
-        } => singular(),
-        other => other.into(),
-    })?;
-
-    Ok(PreTrendTest {
-        statistic,
-        p_value,
-        df,
-        relative_times: tested.iter().map(|&(_, e, _)| e).collect(),
-        excluded,
-    })
+    PreTrendData::from_parts(coefficients, aggregates.event_study_cov.clone(), n_units)
 }
 
 /// 検定する係数が残らないときのエラー。

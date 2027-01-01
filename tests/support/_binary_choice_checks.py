@@ -1267,9 +1267,8 @@ def check_mixed_scale_regressors_are_not_rejected_as_separation(
     estimator_cls, options_cls, link, solver, seed, n_regressors
 ):
     """平均が標準偏差より大きい列を含む混合スケールの説明変数で、分離していない2値データは
-    `SEPARATION_CHECK_FAILED`にも`SEPARATION_DETECTED`にもならず収束する。かつては分離検出の
-    線形計画（許容領域が原点だけの退化した問題）で単体法が終わらず、`n_regressors=14`以上で
-    列の組み合わせによって失敗した。"""
+    `SEPARATION_CHECK_FAILED`にも`SEPARATION_DETECTED`にもならず収束する。分離検出の線形計画は
+    許容領域が原点だけの退化した問題になり、単体法が数値的に失敗しうる。"""
     df = mixed_scale_binary_dataset(link, seed)
     x = [f"x{j}" for j in range(1, n_regressors + 1)]
     res = estimator_cls(

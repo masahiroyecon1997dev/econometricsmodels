@@ -25,7 +25,8 @@
 //! `Iterated`は係数を要素ごとに比べ（`gmm_coefficients_converged`。相対`tol`と、係数がゼロに近いときの
 //! ための絶対誤差の床`min(tol, GMM_CONVERGENCE_ATOL)`。既定の`tol`では`1e-8`）、収束した時点で打ち切る。収束しなければ
 //! `raise_on_non_convergence=true`（既定）は`CommonError::GmmNonConvergence`、`false`は`converged=false`で
-//! 返す。`OneStep`・`TwoStep`は判定しないので`converged`は常に`true`、`n_iter`は1・2。
+//! 返す。`OneStep`・`TwoStep`は判定しないので`converged`は常に`true`、`n_iter`は1・2。`Cue`は係数の
+//! 変化ではなく勾配で判定する（`shared/gmm_cue.rs`のモジュールdoc）。
 //!
 //! ## `weight_type`ごとの`S`
 //!
@@ -111,7 +112,7 @@ pub struct GmmEstimator {
     /// 実際に実行した推定回数（初回推定を含む。1段階は1、2段階は2、
     /// 反復は`max_iter`以下）。
     n_iter: i64,
-    /// 収束したかどうか。`Iterated`以外は収束判定自体を行わないため常に`true`
+    /// 収束したかどうか。`Iterated`・`Cue`以外は収束判定自体を行わないため常に`true`
     /// （モジュール冒頭のdocコメント「収束条件」参照）。
     converged: bool,
     nobs: usize,

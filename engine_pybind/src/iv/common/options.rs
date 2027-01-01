@@ -161,12 +161,11 @@ pub struct IVOptions {
 
     /// Convergence tolerance for `gmm_type="iterated"`: iteration stops once every
     /// coefficient changes by less than this relative to its previous value (with an absolute
-    /// floor of 1e-8, so that coefficients near zero converge). For `gmm_type="cue"` the same
-    /// coefficient criterion applies to the last optimizer step and, in addition, the Newton
-    /// step from the final point (the distance to the minimum, in units of the standard
-    /// errors of the two-step estimate) must be shorter than this tolerance. `None` (default)
-    /// means 1e-6. Specifying it with any other `gmm_type` or with another estimator
-    /// raises `ValidationError`.
+    /// floor of 1e-8, so that coefficients near zero converge). For `gmm_type="cue"` it is
+    /// instead the bound on the length of the Newton step from the final point (the distance
+    /// to the minimum, in units of the standard errors of the two-step estimate). `None`
+    /// (default) means 1e-6. Specifying it with any other `gmm_type` or with another
+    /// estimator raises `ValidationError`.
     #[pyo3(get)]
     pub gmm_tol: Option<f64>,
 

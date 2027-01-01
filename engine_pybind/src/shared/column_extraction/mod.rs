@@ -13,11 +13,13 @@
 //! （`ChunkedArray::iter`メソッド）を使う（polars 0.55.2で確認）。
 
 mod dtype;
+mod event_time;
 mod frame;
 mod keys;
 mod numeric;
 
 pub(crate) use dtype::KeyRole;
+pub(crate) use event_time::extract_event_times;
 pub(crate) use frame::type_name_of;
 pub use frame::{
     SelectedData, check_dataframe, extract_column_list, extract_column_name, select_columns,

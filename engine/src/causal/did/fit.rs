@@ -14,6 +14,14 @@ use crate::shared::normal::StandardNormal;
 use crate::shared::parallelism::ensure_serial;
 use crate::shared::validation::validate_cluster_groups;
 
+/// [`DidEstimator::check_confidence_level`]の本体。
+pub(super) fn check_confidence_level(confidence_level: f64) -> Result<(), CausalError> {
+    if !(confidence_level > 0.0 && confidence_level < 1.0) {
+        return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
+    }
+    Ok(())
+}
+
 /// [`DidEstimator::fit`]の本体。
 pub(super) fn fit_did(
     input: &DidInput,
@@ -24,9 +32,7 @@ pub(super) fn fit_did(
     confidence_level: f64,
 ) -> Result<DidEstimator, CausalError> {
     ensure_serial();
-    if !(confidence_level > 0.0 && confidence_level < 1.0) {
-        return Err(CommonError::InvalidConfidenceLevel { confidence_level }.into());
-    }
+    check_confidence_level(confidence_level)?;
     let (clusters, n_clusters) = match cov_type {
         CovType::Robust => (None, None),
         CovType::Cluster { groups, column } => {

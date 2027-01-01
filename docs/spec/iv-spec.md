@@ -144,7 +144,7 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
   `estimator="2sls"`では概念自体が存在しないため常に`None`。
 - **`converged`/`n_iter`**: `estimator="2sls"`では常に`converged=true`・`n_iter=1`
   （2SLSは閉形式・非反復のため）。`estimator="gmm"`では実際の反復回数・収束判定結果を返す
-  （`gmm_type="iterated"`以外は収束判定を行わないため常に`converged=true`、`n_iter`は1・2）。
+  （`gmm_type`が`"iterated"`・`"cue"`以外なら収束判定を行わないため常に`converged=true`、`n_iter`は1・2。`"cue"`の`n_iter`はオプティマイザの反復回数で、丁度識別は2）。
 - **`gmm_type`**: `estimator="gmm"`では実際に使った推定方式（小文字に正規化）、`estimator="2sls"`では常に`None`。
   `gmm_type="one_step"`では`gmm_weight_type`は使われないため結果の`gmm_weight_type`も`None`。
 - **`n_groups`（FE/REの`effects`ごとのグループ数）は含めない**（IVはパネル構造を前提としない）。
@@ -353,9 +353,9 @@ IV（操作変数法: 2SLS/GMM/LIML/k-class）の確定済み仕様。`engine/sr
 
 - **`gmm_weight_type`・`gmm_max_iter`・`gmm_tol`・`raise_on_non_convergence`を使い回し、`cov_type`の扱いは変えない**: 新しい引数を増やさず、重みの種類は点推定の選択として`two_step`・`iterated`と同じ語彙にする。共分散は`B⁻¹(X'ZWΩ̂WZ'X)B⁻¹`を`β̂_cue`・`W = S(β̂_cue)⁻¹`で評価するだけ（linearmodelsの`IVGMMCUE`と同じ）。
 - **`J`は`n`で割らない生の和（Hansen Jと同じ尺度）**: 重みを`S`のスカラー倍にしても`β̂_cue`は変わらない。`Classical`は`S = σ̂²(β)Z'Z`（中心化しない）で、LIMLに一致する（`linearmodels`の`IVLIML`が厳密なオラクル）。
-- **最適化はargminのL-BFGSと解析的勾配**: 勾配の`∂S`の項はWindmeijer補正と共有の`moment_covariance_derivative_products`で、書き直さない。変数は2段階GMMの標準誤差で割った`u`にする（L-BFGSの最初のステップが変数の単位や`n`に左右されない）。開始点は同じ重みの2段階GMMの推定値で、非凸なので局所解でありうる（大域探索はしない）。
-- **argminの直線探索（`MoreThuenteLineSearch`）は非有限のコストを棄却せず`Err`で失敗する**（`nonlinear`のL-BFGSの実測）ので、試行点で`S(β)`の白色化が失敗したときや直線探索が失敗したときは、それまでに評価した中で`J`が最小の点を`converged=false`で返す（`raise_on_non_convergence=true`なら`NOT_CONVERGED`）。開始点での失敗は通常のエラー。
-- **収束判定は係数（最後の1反復の前後、`iterated`と同じ判定）と、勾配（Newtonステップの長さ`‖R⁻ᵀ∇_βJ‖₂/2 ≤ gmm_tol`、`R'R = Ĝ'Ĝ`）の両方**: `J`は最適点の近くで平坦で、ステップ幅だけの判定は最適点の手前で満たされるため。最適化の変数を`u = R(β − β̂₂)`にすると`J`のHessianが`2I`に近く、勾配の長さの半分が最適点までの距離（2段階GMMの標準誤差の単位）になり、`n`・`y`・説明変数の単位に依らない。当初は`J/n`の勾配を係数の大きさ`max(|β_j|, 1)`で重みづけした最大成分で判定したが、係数の尺度が大きいデータ（`card`）で`J`の丸め誤差で届かない精度を要求し、収束と判定されなかったので変えた。最適化の変数を標準誤差で割るだけの対角のスケーリングでは、説明変数の相関が高い列（`exper`と`expersq`）で100反復でも収束しなかったので、`R`で条件を整えている。
+- **最適化はargminのL-BFGSと解析的勾配**: 勾配の`∂S`の項はWindmeijer補正と共有の`moment_covariance_derivative_products`で、書き直さない。変数は`u = R(β − β̂₂)`にする（下の収束判定の項）。開始点は同じ重みの2段階GMMの推定値で、非凸なので局所解でありうる（大域探索はしない）。
+- **直線探索の失敗は、それだけでは未収束にしない**: `MoreThuenteLineSearch`は非有限のコストを棄却せず`Err`で失敗し（`nonlinear`のL-BFGSの実測）、argminのL-BFGSはこれを`Ok`（`SolverExit`）にして終了する。試行点で`S(β)`の白色化が失敗したときも同じ経路。それまでに評価した中で`J`が最小の点を下の勾配の判定にかけ、満たさなければ再開し、最後まで満たさなければ`converged=false`（`raise_on_non_convergence=true`なら`NOT_CONVERGED`）。丸め誤差で直線探索が進めなくなるのは最適点の近くでも起きるので、距離の条件で判定する。開始点での失敗は通常のエラー。
+- **収束判定は勾配（Newtonステップの長さ`‖R⁻ᵀ∇_βJ‖₂/2 ≤ gmm_tol`、`R'R = Ĝ'Ĝ`）で行い、反復の上限で止まった結果は収束としない。係数の変化（`iterated`の判定）は使わない**: `J`は最適点の近くで平坦で、ステップ幅の判定は最適点の手前で満たされる。最適化の変数を`u = R(β − β̂₂)`にすると`J`のHessianが`2I`に近く、勾配の長さの半分が最適点までの距離（2段階GMMの標準誤差の単位）になり、`n`・`y`・説明変数の単位に依らない。当初は`J/n`の勾配を係数の大きさ`max(|β_j|, 1)`で重みづけした最大成分で判定したが、係数の尺度が大きいデータ（`card`）で`J`の丸め誤差で届かない精度を要求し、収束と判定されなかったので変えた。最適化の変数を標準誤差で割るだけの対角のスケーリングでは、説明変数の相関が高い列（`exper`と`expersq`）で100反復でも収束しなかったので、`R`で条件を整えている。
 - **丁度識別は最適化せず2SLSの解を返す（`n_iter = 2`・`converged = true`）**: `l = k`では`Z'e(β) = 0`の解が重みによらず一意で、`two_step`・`iterated`も同じ点推定になる。エラーにしないのは、`gmm_type`を固定して操作変数の本数だけ変えるプログラムが丁度識別のときだけ失敗するのを避けるため。最適化を回すと、解の周りで`J`が平坦になり、cluster/HACの`S(β)`が試行点で特異になる偽の失敗が起きうる。
 - **C統計量は`cue`のときだけ`J_e`・`J_c`を`Z_full`・`Z_c`でのCUEの最小値にする**: `S_c(β)`は全ての`β`で`S_e(β)`の部分行列なので`J_e(β) ≥ J_c(β)`、よって`C ≥ 0`は2段階GMMと同じ保証。最小化が収束しないときは`C_STATISTIC_UNDEFINED`（収束しない`J`は上に外れて差が意味を持たない）。外部の参照は無いので、同じ手順を別の最適化アルゴリズムで解くnumpy・scipyのオラクル（`c_statistic_oracle.py`の`cue=True`）と照合する（古典的な重みの閉形式の解でオラクル自体を検証）。最小化は2段階GMMの推定値からの局所探索なので、`J_e`・`J_c`が局所解になりうる。妥当でない操作変数を含む誤設定のモデル（目的関数が多峰）では、同じ開始点でも最適化アルゴリズムによって着く局所解が違うことがあり、オラクルと一致しない。照合は妥当なモデルで行う。
 - **`windmeijer=True`は使えない**: 補正は2段階GMMの1段階目の推定値への依存の補正で、CUEにはその依存が無い（`OPTION_UNUSED`）。

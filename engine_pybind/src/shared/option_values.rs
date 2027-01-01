@@ -257,6 +257,10 @@ arg_extractors! {
     raise_on_non_convergence_arg => extract_strict_bool("raise_on_non_convergence") -> bool;
     windmeijer_arg => extract_strict_bool("windmeijer") -> bool;
     null_model_arg => extract_strict_bool("null_model") -> bool;
+    control_group_arg => extract_strict_text("control_group") -> String;
+    anticipation_arg => extract_strict_int("anticipation") -> i64;
+    relative_time_arg => extract_strict_text("relative_time") -> String;
+    repeated_cross_section_arg => extract_strict_bool("repeated_cross_section") -> bool;
     opt_raise_on_non_convergence_arg =>
         extract_strict_opt_bool("raise_on_non_convergence") -> Option<bool>;
 }

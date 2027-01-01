@@ -139,6 +139,10 @@ pub enum ErrorCode {
     PreTrendPeriodsEmpty,
     PreTrendCoefficientsAllExcluded,
     PreTrendCovarianceSingular,
+    RepeatedCrossSectionRequired,
+    TreatmentTimeDtypeMismatch,
+    RelativeTimeValuesUnsupported,
+    AnticipationNegative,
 }
 
 impl ErrorCode {
@@ -269,6 +273,10 @@ impl ErrorCode {
         Self::PreTrendPeriodsEmpty,
         Self::PreTrendCoefficientsAllExcluded,
         Self::PreTrendCovarianceSingular,
+        Self::RepeatedCrossSectionRequired,
+        Self::TreatmentTimeDtypeMismatch,
+        Self::RelativeTimeValuesUnsupported,
+        Self::AnticipationNegative,
     ];
 
     /// 公開される識別子（例: `"COLUMN_NOT_FOUND"`）。
@@ -410,6 +418,10 @@ impl ErrorCode {
             Self::PreTrendPeriodsEmpty => "PRE_TREND_PERIODS_EMPTY",
             Self::PreTrendCoefficientsAllExcluded => "PRE_TREND_COEFFICIENTS_ALL_EXCLUDED",
             Self::PreTrendCovarianceSingular => "PRE_TREND_COVARIANCE_SINGULAR",
+            Self::RepeatedCrossSectionRequired => "REPEATED_CROSS_SECTION_REQUIRED",
+            Self::TreatmentTimeDtypeMismatch => "TREATMENT_TIME_DTYPE_MISMATCH",
+            Self::RelativeTimeValuesUnsupported => "RELATIVE_TIME_VALUES_UNSUPPORTED",
+            Self::AnticipationNegative => "ANTICIPATION_NEGATIVE",
         }
     }
 
@@ -3685,6 +3697,94 @@ pub static CATALOG: &[ErrorSpec] = &[
         hint: Some(
             r#"Use data with more clusters, entities, or observations, or check for time periods with repeated outcomes."#,
         ),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::RepeatedCrossSectionRequired,
+        class: ErrorClass::Validation,
+        params: &[],
+        message: r#"entity is None, and data without an entity column are estimated only with repeated_cross_section=True."#,
+        hint: Some(r#"Pass the entity column as entity, or set repeated_cross_section=True."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::TreatmentTimeDtypeMismatch,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "dtype",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "time_column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "time_dtype",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"Column '{column}' (given as {argument}) in {data_argument} has dtype {dtype}, but the time column '{time_column}' has dtype {time_dtype}. These columns are compared, so they need the same dtype, including the time unit of a Datetime and the categories of an Enum."#,
+        hint: Some(r#"Make the dtypes match, for example by casting one column."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::RelativeTimeValuesUnsupported,
+        class: ErrorClass::Validation,
+        params: &[
+            ParamSpec {
+                name: "column",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "data_argument",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+            ParamSpec {
+                name: "dtype",
+                ty: ParamType::Str,
+                in_text: true,
+            },
+        ],
+        message: r#"relative_time="values" counts time from the values of column '{column}' (given as {argument}) in {data_argument}, which needs integers whose differences fit in a signed 64-bit integer. The column has dtype {dtype}."#,
+        hint: Some(r#"Use an integer time column, or set relative_time="periods"."#),
+        stage_allowed: false,
+    },
+    ErrorSpec {
+        code: ErrorCode::AnticipationNegative,
+        class: ErrorClass::Validation,
+        params: &[ParamSpec {
+            name: "value",
+            ty: ParamType::Int,
+            in_text: true,
+        }],
+        message: r#"anticipation is a number of periods and must be 0 or more, got {value}."#,
+        hint: Some(r#"Use 0, or a positive number of periods."#),
         stage_allowed: false,
     },
 ];

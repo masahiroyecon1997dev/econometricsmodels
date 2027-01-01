@@ -40,6 +40,26 @@ impl DesignCoordinates {
         Ok((Self { r, scale }, q))
     }
 
+    /// `s·Q`の先頭の行を、標準化した設計行列の同じ行`leading`（m×k）からの後退代入
+    /// `zᵢ = x̃ᵢ(R/s)⁻¹`で置き換える。数式の上では同じ値。`s·Q`の行を分離と退化の判定にも使うときに、
+    /// 最適化の前に呼ぶ。
+    ///
+    /// **先頭の`k`行を置き換える理由**: `Q`はHouseholder変換を単位行列に適用して作るので、変換の基準に
+    /// なる先頭の`k`行は、`x`の行が全て0（または他より桁違いに小さい）でも丸め誤差の値になりうる。
+    /// 判定は行を単位長にそろえるので、それが実在しない制約になる。後退代入は行ごとに独立で、零の行は
+    /// 厳密に0になる。`k`行目以降の零の行は、変換を適用しても厳密に0のまま。
+    pub(super) fn solve_leading_rows(&self, q: &mut Mat<f64>, leading: &Mat<f64>) {
+        let (m, k) = (leading.nrows(), leading.ncols());
+        for i in 0..m {
+            for j in 0..k {
+                let solved = (0..j).fold(*leading.get(i, j), |acc, l| {
+                    acc - *q.get(i, l) * *self.r.get(l, j)
+                });
+                *q.get_mut(i, j) = solved / *self.r.get(j, j);
+            }
+        }
+    }
+
     /// 打ち切りを無視したOLS（`y`の`Q`への射影）から、最適化の初期値`(b, logσ)`を作る。
     /// `b = (sQ)'y / s²`、`σ`は残差の標準偏差。完全な当てはまり（残差が`y`のスケールに対して
     /// 極小）では`logσ`を0にフォールバックする（`log(0) = -∞`で最適化が壊れるのを避ける。
@@ -123,6 +143,27 @@ mod tests {
         for i in 0..40 {
             for j in 0..3 {
                 assert!((back.get(i, j) - x.get(i, j)).abs() < 1e-12);
+            }
+        }
+    }
+
+    /// 後退代入で置き換えた行は`s·Q`の行と同じ値で、零の行は先頭（Householder変換の基準になる行）
+    /// でも、それより後でも厳密に0になる。
+    #[test]
+    fn solved_leading_rows_match_the_basis_and_zero_rows_are_exactly_zero() {
+        let (base, names) = design(40);
+        let zero = |i: usize| i < 2 || i == 20;
+        let x = Mat::from_fn(40, 3, |i, j| if zero(i) { 0.0 } else { *base.get(i, j) });
+        let (coordinates, q) = DesignCoordinates::new(x.clone(), &x, &names).unwrap();
+        let mut solved = q.clone();
+        let leading = Mat::from_fn(3, 3, |i, j| *x.get(i, j));
+        coordinates.solve_leading_rows(&mut solved, &leading);
+        for i in 0..40 {
+            for j in 0..3 {
+                assert!((solved.get(i, j) - q.get(i, j)).abs() < 1e-12, "({i}, {j})");
+                if zero(i) {
+                    assert_eq!(*solved.get(i, j), 0.0, "({i}, {j})");
+                }
             }
         }
     }

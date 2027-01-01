@@ -204,8 +204,10 @@ pub(crate) fn verify_no_multinomial_separation(
 /// [`MleError::CensoringSeparationDetected`]、判定が数値的に完了しなかったときは
 /// `SeparationCheckFailed`（[`verify_no_separation`]と同じ方針）。
 ///
-/// `x`は標準化前の設計行列、`scale`は`fit()`の`x`の列のスケール。`lower`・`upper`は元のスケールの
-/// 打ち切り境界で、`y`と同じスケール。前提は`censored.rs`のモジュールdoc。
+/// `x`と`scale`は判定の行を作る列で、判定は列の線形変換で変わらない。`fit()`は、切片ありでは標準化前の
+/// 設計行列と`x`の列のスケールを、切片なしでは直交座標の行と恒等変換を渡す（平均の大きい列があっても
+/// 見逃さないため）。`lower`・`upper`は元のスケールの打ち切り境界で、`y`と同じスケール。前提は
+/// `censored.rs`のモジュールdoc。
 pub(crate) fn check_censoring_separation<S: LinearProgramSolver>(
     x: &Mat<f64>,
     scale: &ColumnScale,
@@ -228,9 +230,9 @@ pub(crate) fn check_censoring_separation<S: LinearProgramSolver>(
 /// `raise_on_non_convergence=true`なら[`MleError::LikelihoodUnbounded`]、`false`なら`Detected`
 /// （`fit()`が`converged=false`にする）。判定が数値的に完了しなかったときは分離と同じ方針。
 ///
-/// `x`は標準化前の設計行列、`scale`は`x`の列のスケール、`y`・`lower`・`upper`は元のスケール
-/// （観測の分類用）、`y_std`・`lower_std`・`upper_std`は`fit()`のスケーリング後の値。前提は
-/// `exact_fit.rs`のモジュールdoc。
+/// `x`と`scale`は[`check_censoring_separation`]と同じ、判定の行を作る列。`y`・`lower`・`upper`は
+/// 元のスケール（観測の分類用）、`y_std`・`lower_std`・`upper_std`は`fit()`のスケーリング後の値。
+/// 前提は`exact_fit.rs`のモジュールdoc。
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_exact_fit_degeneracy<S: LinearProgramSolver>(
     x: &Mat<f64>,

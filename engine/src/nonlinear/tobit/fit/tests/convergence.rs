@@ -810,3 +810,222 @@ fn covariance_failure_names_separation_or_degeneracy_only_when_detected() {
         );
     }
 }
+
+/// 切片なしの入力。`columns`はそのまま説明変数になる（名前は`x0`・`x1`…）。下限0の打ち切り。
+fn no_intercept_input(y: &[f64], columns: &[Vec<f64>]) -> TobitInput {
+    let names = (0..columns.len()).map(|j| format!("x{j}")).collect();
+    TobitInput::from_columns(y, columns, names, false, "y".to_string(), Some(0.0), None).unwrap()
+}
+
+/// `w`（平均がほぼ0）・打ち切られた行の一部だけで1になる`censored_only`・打ち切られていない行にも
+/// 1がある`overlap`・`y`。値は`1/64`の倍数で、`2^32`までの整数を足しても丸めが入らない。
+fn large_mean_parts() -> (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) {
+    let n: usize = 200;
+    let w: Vec<f64> = (0..n)
+        .map(|i| ((i * 37 % 101) as f64 - 50.0) / 32.0)
+        .collect();
+    let y: Vec<f64> = (0..n)
+        .map(|i| (0.5 + w[i] + ((i * 53 % 97) as f64 - 48.0) / 64.0).max(0.0))
+        .collect();
+    let censored_only: Vec<f64> = (0..n)
+        .map(|i| f64::from(y[i] == 0.0 && i % 2 == 0))
+        .collect();
+    let overlap: Vec<f64> = (0..n)
+        .map(|i| f64::from(censored_only[i] == 1.0 || i % 11 == 0))
+        .collect();
+    assert!(censored_only.contains(&1.0));
+    (w, censored_only, overlap, y)
+}
+
+fn default_options(solver: SolverType) -> MleFitOptions {
+    MleFitOptions {
+        solver,
+        max_iter: 100,
+        tol: 1e-8,
+        raise_on_non_convergence: true,
+        cov_type: CovType::Classical,
+        confidence_level: 0.95,
+    }
+}
+
+/// 切片なしでは列の平均を引けないので、平均の大きい列があると標準化した行がその列に支配される。
+/// 判定の行を直交座標で作るので、分離させる列・定数列・2列の差のいずれでも見逃さない。
+#[test]
+fn fit_detects_censoring_separation_without_an_intercept_for_large_column_means() {
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_detects_censoring_separation_without_an_intercept_for_large_column_means",
+        || {
+            let (w, censored_only, _, y) = large_mean_parts();
+            let one = vec![1.0; y.len()];
+            let shifted = |offset: f64| w.iter().map(|v| v + offset).collect::<Vec<_>>();
+            let plus_dummy = |column: &[f64]| {
+                column
+                    .iter()
+                    .zip(&censored_only)
+                    .map(|(a, b)| a + b)
+                    .collect::<Vec<_>>()
+            };
+            let cases = [
+                (
+                    "dummy beside a large-mean column",
+                    vec![censored_only.clone(), shifted(1e8)],
+                ),
+                (
+                    "constant column",
+                    vec![one, censored_only.clone(), shifted(1e7)],
+                ),
+                (
+                    "difference of two large-mean columns",
+                    vec![shifted(4e6), plus_dummy(&shifted(4e6))],
+                ),
+            ];
+            for (label, columns) in &cases {
+                for solver in [SolverType::Newton, SolverType::Bfgs, SolverType::Lbfgs] {
+                    let result = TobitEstimator::fit(
+                        no_intercept_input(&y, columns),
+                        default_options(solver),
+                    );
+                    assert!(
+                        matches!(result, Err(MleError::CensoringSeparationDetected)),
+                        "{label} {solver:?}: {result:?}"
+                    );
+                }
+            }
+        },
+    );
+}
+
+/// 全ての説明変数が0の観測は制約にならない。直交座標へ移した行で丸め誤差の値にならないことを、
+/// その観測を先頭（Householder変換の基準になる行）に置いて確かめる。
+#[test]
+fn fit_detects_censoring_separation_without_an_intercept_when_leading_rows_are_zero() {
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_detects_censoring_separation_without_an_intercept_when_leading_rows_are_zero",
+        || {
+            let (mut w, mut censored_only, _, mut y) = large_mean_parts();
+            for (i, value) in [(0, 1.5), (1, 0.0)] {
+                w[i] = 0.0;
+                censored_only[i] = 0.0;
+                y[i] = value;
+            }
+            // 分離させる列は末尾に置く（分離の方向が直交座標の全ての成分を持ち、行の丸め誤差が効く）。
+            let result = TobitEstimator::fit(
+                no_intercept_input(&y, &[w, censored_only]),
+                default_options(SolverType::Newton),
+            );
+            assert!(
+                matches!(result, Err(MleError::CensoringSeparationDetected)),
+                "{result:?}"
+            );
+        },
+    );
+}
+
+/// 分離していないデータと、ノイズのあるデータは、平均の大きい列があっても分離・退化にしない。
+/// 定数列を`x`に入れたモデルは、列に定数を足しても同じモデルなので推定できる。
+#[test]
+fn fit_does_not_flag_noisy_data_without_an_intercept_for_large_column_means() {
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_does_not_flag_noisy_data_without_an_intercept_for_large_column_means",
+        || {
+            let (w, censored_only, overlap, y) = large_mean_parts();
+            let one = vec![1.0; y.len()];
+            for offset in [1e4, 1e7] {
+                let shifted: Vec<f64> = w.iter().map(|v| v + offset).collect();
+                let result = TobitEstimator::fit(
+                    no_intercept_input(&y, &[one.clone(), overlap.clone(), shifted]),
+                    default_options(SolverType::Newton),
+                );
+                assert!(
+                    result.as_ref().is_ok_and(|fit| fit.converged()),
+                    "{offset}: {result:?}"
+                );
+            }
+            // 定数列なし。`y`は`x`の列で厳密に当てはめられない。分離したデータは、平均の大きい列が
+            // あっても退化ではなく分離として知らせる。
+            for offset in [1e7, 1e8, 1e10] {
+                let shifted: Vec<f64> = w.iter().map(|v| v + offset).collect();
+                let result = TobitEstimator::fit(
+                    no_intercept_input(&y, &[overlap.clone(), shifted.clone()]),
+                    default_options(SolverType::Newton),
+                );
+                assert!(
+                    result.as_ref().is_ok_and(|fit| fit.converged()),
+                    "{offset}: {result:?}"
+                );
+                let result = TobitEstimator::fit(
+                    no_intercept_input(&y, &[censored_only.clone(), shifted]),
+                    default_options(SolverType::Newton),
+                );
+                assert!(
+                    matches!(result, Err(MleError::CensoringSeparationDetected)),
+                    "{offset}: {result:?}"
+                );
+            }
+        },
+    );
+}
+
+/// ノイズの無いデータは、平均の大きい列や大きい`y`があっても`σ→0`の退化として知らせる。
+#[test]
+fn fit_returns_likelihood_unbounded_without_an_intercept_for_large_column_means() {
+    within_timeout(
+        NUMERIC_TEST_LIMIT,
+        "fit_returns_likelihood_unbounded_without_an_intercept_for_large_column_means",
+        || {
+            let (w, dummy, _, _) = large_mean_parts();
+            let n = w.len();
+            let one = vec![1.0; n];
+            for offset in [1e2, 1e4, 1e6, 1e7] {
+                let shifted: Vec<f64> = w.iter().map(|v| v + offset).collect();
+                // 定数列があるので、`y = max(0, 0.5 + w)`は厳密に当てはまる。
+                let around_zero: Vec<f64> = w.iter().map(|v| (0.5 + v).max(0.0)).collect();
+                // 定数列なしで、`y`も列と同じだけ大きい。
+                let large: Vec<f64> = (0..n).map(|i| dummy[i] + 2.0 * shifted[i]).collect();
+                // 打ち切られた観測があり、平均の大きい列の係数が0。
+                let censored: Vec<f64> = w.iter().map(|v| (2.0 * v).max(0.0)).collect();
+                let cases = [
+                    (
+                        "constant column",
+                        &around_zero,
+                        vec![one.clone(), shifted.clone()],
+                    ),
+                    (
+                        "large outcome",
+                        &large,
+                        vec![dummy.clone(), shifted.clone()],
+                    ),
+                    ("censored rows", &censored, vec![w.clone(), shifted.clone()]),
+                ];
+                for (label, y, columns) in &cases {
+                    let result = TobitEstimator::fit(
+                        no_intercept_input(y, columns),
+                        default_options(SolverType::Newton),
+                    );
+                    assert!(
+                        matches!(result, Err(MleError::LikelihoodUnbounded)),
+                        "{label} {offset}: {result:?}"
+                    );
+                }
+            }
+            // `y`がさらに大きいと、当てはめ値を引いた残差に`y`の丸め誤差が残る。
+            for offset in [1e10, 1e12] {
+                let shifted: Vec<f64> = w.iter().map(|v| v + offset).collect();
+                let y: Vec<f64> = (0..n).map(|i| dummy[i] + 2.0 * shifted[i]).collect();
+                for solver in [SolverType::Newton, SolverType::Bfgs, SolverType::Lbfgs] {
+                    let result = TobitEstimator::fit(
+                        no_intercept_input(&y, &[dummy.clone(), shifted.clone()]),
+                        default_options(solver),
+                    );
+                    assert!(
+                        matches!(result, Err(MleError::LikelihoodUnbounded)),
+                        "{offset} {solver:?}: {result:?}"
+                    );
+                }
+            }
+        },
+    );
+}

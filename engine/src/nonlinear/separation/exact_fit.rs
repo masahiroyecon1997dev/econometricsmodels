@@ -15,20 +15,95 @@
 //! 原点が許容解の錐のLPで、分離検出（`censored.rs`）と同じ制約生成で解ける。`t = 0`の解は
 //! 分離の方向なので、判定は`t`の値だけで行い、分離は`censored.rs`が別に判定する。
 //!
-//! **座標**: `x`の列は`fit()`の標準化と同じく平均を引いて標準偏差で割り（切片なしでは引かない）、
-//! 切片ありのときは`y`・`lower`・`upper`に共通の定数（`y`の平均）を引く。切片の列が吸収するので
-//! 厳密な当てはめの有無は変わらず、`y`の平均が標準偏差に比べて桁違いに大きいデータでも
-//! 切片の係数が`O(1)`になる（箱`[-1,1]`が`t`を押さえつけて退化を見逃すのを避ける）。
+//! **座標**: 行を作る列は呼び出し側が選ぶ（Tobitは、切片ありは`fit()`の標準化と同じく平均を引いて
+//! 標準偏差で割った列、切片なしは直交座標の列）。`y`・`lower`・`upper`からは、列の線形結合`xᵢ'γ`を
+//! 引いてから行を作る。`β`を`β + tγ`に置き換えるだけなので厳密な当てはめの有無は変わらず、`y`が
+//! 大きいデータでも係数が`O(1)`になる（箱`[-1,1]`が`t`を押さえつけて退化を見逃すのを避ける）。
+//! 切片ありは`γ`を切片の列だけにする（右辺の値の平均を引く）。切片なしは非打ち切りの行への
+//! 最小二乗の当てはめを引く（[`subtract_uncensored_fit`]）。
 //!
 //! 等式は`censored.rs`と同じく、観測ごとに`+`の行と`-`の行の2本の不等式で表す。`yᵢ`・`lower`・
 //! `upper`は`fit()`が最適化に使うスケーリングをした値。`t`は`θ`の最後の成分。前提: 設計行列が
 //! 列フルランクであること。
 
-use faer::Mat;
+use faer::{Mat, Side};
 use std::borrow::Cow;
 
 use super::rows::{BLOCK_ROWS, SeparationRows, column_values};
 use crate::nonlinear::common::ColumnScale;
+
+/// [`subtract_uncensored_fit`]で、`X'X`の固有値が最大値のこの割合以下の方向を0とみなす。
+const NULL_DIRECTION_TOLERANCE: f64 = 1e-12;
+
+/// [`subtract_uncensored_fit`]の解の反復改良の回数（初回の解を含む）。
+const REFINEMENT_STEPS: usize = 3;
+
+/// [`subtract_uncensored_fit`]で引いた後の値のうち、非打ち切りの右辺の絶対値の最大の`ε`のこの倍数
+/// 以下は、丸め誤差と区別できないので0とする。
+const ROUNDING_MULTIPLE: f64 = 16.0;
+
+/// 非打ち切りの行（`side == 0`）の右辺を行の列`vᵢ`に最小二乗で当てはめ、当てはめ値`vᵢ'γ`を全ての
+/// 観測の右辺`rhs`から引く。
+///
+/// 非打ち切りの行はランクが落ちうる（分離させるダミーがどの非打ち切りの行でも0の場合など）ので、
+/// 正規方程式を固有分解の一般化逆行列で解き、残差で反復改良する。判定はどの`γ`を引いても変わらず、
+/// 当てはめの精度は数値の尺度にだけ効く。そのため固有分解が失敗したときは何も引かない。
+fn subtract_uncensored_fit(
+    columns: &[Cow<'_, [f64]>],
+    means: &[f64],
+    inv_std: &[f64],
+    side: &[i8],
+    rhs: &mut [f64],
+) {
+    let (n, k) = (rhs.len(), columns.len());
+    let value = |i: usize, j: usize| (columns[j][i] - means[j]) * inv_std[j];
+    let uncensored = || (0..n).filter(|&i| side[i] == 0);
+
+    let mut gram = Mat::<f64>::zeros(k, k);
+    for j in 0..k {
+        for l in 0..=j {
+            let dot: f64 = uncensored().map(|i| value(i, j) * value(i, l)).sum();
+            *gram.get_mut(j, l) = dot;
+            *gram.get_mut(l, j) = dot;
+        }
+    }
+    let Ok(eigen) = gram.self_adjoint_eigen(Side::Lower) else {
+        return;
+    };
+    let (values, vectors) = (eigen.S().column_vector(), eigen.U());
+    let largest = (0..k).map(|a| *values.get(a)).fold(0.0_f64, f64::max);
+    let cutoff = largest * NULL_DIRECTION_TOLERANCE;
+
+    let magnitude = uncensored().map(|i| rhs[i].abs()).fold(0.0_f64, f64::max);
+    let subtract_fitted = |values: &mut [f64], gamma: &[f64]| {
+        for (j, &g) in gamma.iter().enumerate() {
+            for (i, v) in values.iter_mut().enumerate() {
+                *v -= value(i, j) * g;
+            }
+        }
+    };
+    let mut gamma = vec![0.0_f64; k];
+    let mut residual = vec![0.0_f64; n];
+    for _ in 0..REFINEMENT_STEPS {
+        residual.copy_from_slice(rhs);
+        subtract_fitted(&mut residual, &gamma);
+        let moment: Vec<f64> = (0..k)
+            .map(|j| uncensored().map(|i| value(i, j) * residual[i]).sum())
+            .collect();
+        for a in (0..k).filter(|&a| *values.get(a) > cutoff) {
+            let coefficient =
+                (0..k).map(|j| *vectors.get(j, a) * moment[j]).sum::<f64>() / *values.get(a);
+            for (j, g) in gamma.iter_mut().enumerate() {
+                *g += *vectors.get(j, a) * coefficient;
+            }
+        }
+    }
+    subtract_fitted(rhs, &gamma);
+    let rounding = ROUNDING_MULTIPLE * f64::EPSILON * magnitude;
+    for b in rhs.iter_mut().filter(|b| b.abs() <= rounding) {
+        *b = 0.0;
+    }
+}
 
 /// 厳密な当てはまりのLPの行。行`r`は観測`r/2`の`+`の行（`r`が偶数）または`-`の行（奇数）。
 pub(super) struct ExactFitRows<'a> {
@@ -36,8 +111,8 @@ pub(super) struct ExactFitRows<'a> {
     inv_std: Vec<f64>,
     /// 列ごとの平均（切片ありのときの切片以外の列。それ以外は0）。
     means: Vec<f64>,
-    /// 観測ごとの、`t`にかかる右辺の値（非打ち切りは`yᵢ`、下限は`lower`、上限は`upper`。
-    /// いずれもスケーリング後）。行の中では`-bᵢ`が`t`の係数になる。
+    /// 観測ごとの、`t`にかかる右辺の値（非打ち切りは`yᵢ`、下限は`lower`、上限は`upper`のスケーリング後の
+    /// 値から、モジュールdocの「座標」の線形結合を引いたもの）。行の中では`-bᵢ`が`t`の係数になる。
     rhs_value: Vec<f64>,
     /// 行ごとの`±1/‖(x_stdᵢ, bᵢ)‖`。無効な行（零ベクトル・非有限、打ち切りの向きと逆の行）は`0.0`。
     row_scale: Vec<f64>,
@@ -80,14 +155,16 @@ impl<'a> ExactFitRows<'a> {
             }
         }
 
-        // 切片の列が吸収するので、`y`と境界から共通の定数を引いてよい。
-        if scale.has_intercept() && n > 0 {
+        let means = scale.means().to_vec();
+        // `y`と境界から列の線形結合を引いてよい（モジュールdocの「座標」）。
+        if !scale.has_intercept() {
+            subtract_uncensored_fit(&columns, &means, &inv_std, &side, &mut rhs_value);
+        } else if n > 0 {
             let shift = rhs_value.iter().sum::<f64>() / n as f64;
             for b in &mut rhs_value {
                 *b -= shift;
             }
         }
-        let means = scale.means().to_vec();
 
         let mut norm_sq = rhs_value.iter().map(|b| b * b).collect::<Vec<_>>();
         for ((column, &inv), &mean) in columns.iter().zip(&inv_std).zip(&means) {
@@ -229,6 +306,48 @@ mod tests {
             let dot: f64 = u.iter().zip(&theta).map(|(a, b)| a * b).sum();
             assert!((margin - dot).abs() < 1e-12, "row {r}: {margin} vs {dot}");
         }
+    }
+
+    /// 切片なしでは、非打ち切りの行への当てはめ分を全ての観測の右辺から引く。非打ち切りの行がランク
+    /// 落ち（列`d`はどの非打ち切りの行でも0）でも解け、大きい`y`でも厳密な当てはめの残差は0になる。
+    #[test]
+    fn without_an_intercept_the_uncensored_fit_is_subtracted_from_every_right_hand_side() {
+        let w = [
+            1e6 + 1.0,
+            1e6 + 2.0,
+            1e6 + 3.0,
+            1e6 + 5.0,
+            1e6 + 7.0,
+            1e6 + 11.0,
+        ];
+        let d = [0.0, 0.0, 0.0, 0.0, 1.0, 1.0];
+        // 先頭の4行が非打ち切りで`y = 3w`、末尾の2行は下限0に打ち切られている。
+        let y: Vec<f64> = (0..6)
+            .map(|i| if i < 4 { 3.0 * w[i] } else { 0.0 })
+            .collect();
+        let x = Mat::from_fn(6, 2, |i, j| [d, w][j][i]);
+        let y = response(&y);
+        let scale = ColumnScale::identity(2);
+        let rows = ExactFitRows::new(&x, &scale, &y, Some(0.0), None, &y, Some(0.0), None);
+        // 丸め誤差級の残差は0に丸める。
+        for (i, &rhs) in rows.rhs_value[..4].iter().enumerate() {
+            assert_eq!(rhs, 0.0, "{i}");
+        }
+        // 打ち切られた行は、下限0から当てはめ値`3w`を引いた値（`d`の方向は非打ち切りの行に
+        // 現れないので当てはめに入らない）。
+        for (i, (&rhs, &w)) in rows.rhs_value.iter().zip(&w).enumerate().skip(4) {
+            assert!((rhs + 3.0 * w).abs() < 1e-6, "{i}: {rhs}");
+        }
+    }
+
+    /// 非打ち切りの行の列が全て0（`X'X`が零行列）なら、当てはめる方向が無いので右辺は変わらない。
+    #[test]
+    fn nothing_is_subtracted_when_every_uncensored_row_is_zero() {
+        let x = Mat::from_fn(4, 1, |i, _| [0.0, 0.0, 2.0, 3.0][i]);
+        let y = response(&[1.5, 2.5, 0.0, 0.0]);
+        let scale = ColumnScale::identity(1);
+        let rows = ExactFitRows::new(&x, &scale, &y, Some(0.0), None, &y, Some(0.0), None);
+        assert_eq!(rows.rhs_value, [1.5, 2.5, 0.0, 0.0]);
     }
 
     /// 走査のマージンは、平均の大きい列でも単位行との内積に一致する。平均を和の後に引くと、

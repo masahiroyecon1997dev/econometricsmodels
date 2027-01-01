@@ -18,7 +18,11 @@ from functools import partial
 
 import polars as pl
 import pytest
-from _assertions import assert_close, assert_dict_close, assert_inference_close
+from _assertions import (
+    assert_dict_close,
+    assert_inference_close,
+    indexed,
+)
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
@@ -72,11 +76,12 @@ def test_matches_absorbing_ls(crosscheck, scenario, cov_type):
             assert_dict_close, rtol=RTOL_P_VALUE, atol=ATOL_P_VALUE
         ),
     )
-    for row, (ours, theirs) in enumerate(
-        zip(res.residuals.to_list(), ref["residuals"])
-    ):
-        assert_close(
-            ours, theirs, f"{label}/residuals/{row}", rtol=RTOL, atol=ATOL
-        )
+    assert_dict_close(
+        indexed(res.residuals),
+        indexed(ref["residuals"]),
+        f"{label}/residuals",
+        rtol=RTOL,
+        atol=ATOL,
+    )
     assert res.df_resid == ref["df_resid"], label
     assert res.df_model == ref["df_model"], label

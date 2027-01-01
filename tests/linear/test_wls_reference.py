@@ -566,7 +566,9 @@ def test_cluster_badly_scaled_real_data_matches_exact_values(case_name):
 
     assert res.param_names == ["const", *case.x]
     label = f"{case_name}/cluster/exact"
-    for name, beta, se in zip(res.param_names, exact.beta, exact.se):
+    for name, beta, se in zip(
+        res.param_names, exact.beta, exact.se, strict=True
+    ):
         assert_close(
             res.params[name],
             beta,

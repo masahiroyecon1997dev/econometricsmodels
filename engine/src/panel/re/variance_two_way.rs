@@ -27,8 +27,8 @@ use crate::panel::common::{
     BetweenMeans, PanelDimension, PanelError, ensure_no_singleton_groups, xtx_inverse,
 };
 use crate::panel::fe::{
-    AbsorbedEffects, FeAbsorption, FeCovType, FeEffects, FeEstimator, FeInput, WithinColumns,
-    WithinOutput, validate_fit_data, validate_fit_settings, within_transform_columns,
+    AbsorbedEffects, FeAbsorption, FeCovType, FeEffects, FeEstimator, WithinColumns, WithinOutput,
+    validate_fit_data, validate_fit_settings, within_transform_columns,
 };
 use crate::shared::error::CommonError;
 use crate::shared::group_codes::GroupCodes;
@@ -152,7 +152,7 @@ fn internal_fe_unbalanced(
             !column_is_zero_variance_with_noise(&input.x()[j], &within.columns[j], x_noise)
         })
         .collect();
-    let fe_input = FeInput::from_re_input(input, &time_varying, ReEffects::TwoWay);
+    let fe_input = input.subset(&time_varying, ReEffects::TwoWay);
     validate_fit_data(&fe_input, FeEffects::TwoWay).map_err(within_for_variance_component)?;
 
     let WithinColumns {

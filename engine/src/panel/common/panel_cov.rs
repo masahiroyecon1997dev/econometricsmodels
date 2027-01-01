@@ -377,6 +377,7 @@ pub(super) fn dk_setup<'a>(
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_support::*;
     use super::*;
     use crate::shared::covariance::xtx_inverse;
     use crate::shared::error::CommonError;
@@ -474,5 +475,397 @@ mod tests {
             );
         }
         assert!(cov_error(&PanelCovType::Hc1, &x, PanelStructure::RandomEffects).is_none());
+    }
+
+    // ── 全分岐の自由度・FEとREの違い・検査順 ───────────────────────────────
+
+    /// 3個体×4期のバランスパネルの、within変換済みの2列と残差。
+    fn balanced_design() -> (Mat<f64>, [f64; 12], GroupCodes, TimeKeys) {
+        let entity = codes(&["a", "a", "a", "a", "b", "b", "b", "b", "c", "c", "c", "c"]);
+        let time = TimeKeys::lexicographic(labels(&[
+            "1", "2", "3", "4", "1", "2", "3", "4", "1", "2", "3", "4",
+        ]));
+        let x1 = demean(
+            &[0.3, 1.1, 1.9, 3.2, 3.9, 5.2, 6.1, 6.8, 8.4, 8.9, 10.2, 11.5],
+            &entity,
+        );
+        let x2 = demean(
+            &[2.0, 0.5, 1.7, 0.2, 3.1, 2.4, 0.9, 1.6, 0.4, 2.8, 1.2, 3.5],
+            &entity,
+        );
+        let x = Mat::from_fn(12, 2, |i, j| if j == 0 { x1[i] } else { x2[i] });
+        let residuals = [
+            0.3, -0.5, 0.1, 0.1, -0.4, 0.25, 0.35, -0.2, 0.6, -0.1, -0.7, 0.2,
+        ];
+        (x, residuals, entity, time)
+    }
+
+    /// `balanced_design`の`n=12`・`k=2`に対する1-way FEの自由度（`df_resid=7`・`df_model=5`）で
+    /// 共分散を計算する。REと比べるテストも同じ値を渡し、`structure`の違いだけを見る。
+    fn balanced_cov(cov_type: &PanelCovType, structure: PanelStructure<'_>) -> PanelCov {
+        let (x, residuals, ..) = balanced_design();
+        let xtx_inv = xtx_inverse(&x).unwrap();
+        panel_cov_params(
+            cov_type,
+            &PanelCovInput {
+                x: &x,
+                residuals: &residuals,
+                xtx_inv: &xtx_inv,
+                df_resid: 7,
+                df_model: 5,
+                n_slopes: 2,
+                tests_slopes: true,
+                entity_name: "firm",
+                structure,
+            },
+        )
+        .unwrap()
+    }
+
+    fn assert_cov_close(actual: &Mat<f64>, expected: &Mat<f64>, factor: f64) {
+        for i in 0..2 {
+            for j in 0..2 {
+                let (a, e) = (*actual.get(i, j), factor * *expected.get(i, j));
+                assert!((a - e).abs() <= 1e-12 * e.abs(), "({i}, {j}): {a} vs {e}");
+            }
+        }
+    }
+
+    fn dk(kernel: HacKernel, bandwidth: Option<f64>, time: &TimeKeys) -> PanelCovType {
+        PanelCovType::Dk {
+            kernel,
+            bandwidth,
+            time: time.clone(),
+        }
+    }
+
+    #[test]
+    fn each_cov_type_sets_the_inference_df_bandwidth_and_cluster_count() {
+        let (.., entity, time) = balanced_design();
+        let levels = [&entity];
+        let cache = DummyLeverageCache::default();
+        for structure in [
+            PanelStructure::FixedEffects {
+                levels: &levels,
+                dummy_leverage: &cache,
+            },
+            PanelStructure::RandomEffects,
+        ] {
+            let summary = |cov_type: &PanelCovType| {
+                let cov = balanced_cov(cov_type, structure);
+                (cov.df_inference, cov.dk_bandwidth_used, cov.n_clusters)
+            };
+            for cov_type in [
+                PanelCovType::Classical,
+                PanelCovType::Hc1,
+                PanelCovType::Hc2,
+                PanelCovType::Hc3,
+            ] {
+                assert_eq!(summary(&cov_type), (7, None, None), "{cov_type:?}");
+            }
+            let cluster = PanelCovType::Cluster {
+                groups: Some(entity.clone()),
+            };
+            assert_eq!(summary(&cluster), (2, None, Some(3)));
+            assert_eq!(
+                summary(&dk(HacKernel::Bartlett, Some(2.0), &time)),
+                (3, Some(2.0), None)
+            );
+            // 既定のバンド幅は時点数4から`floor(4*(4/100)^(2/9)) = 1`（観測数12からではない）。
+            assert_eq!(
+                summary(&dk(HacKernel::Bartlett, None, &time)),
+                (3, Some(1.0), None)
+            );
+        }
+    }
+
+    #[test]
+    fn classical_hc1_and_dk_do_not_depend_on_the_structure() {
+        let (.., entity, time) = balanced_design();
+        let levels = [&entity];
+        let cache = DummyLeverageCache::default();
+        let fixed = PanelStructure::FixedEffects {
+            levels: &levels,
+            dummy_leverage: &cache,
+        };
+        for cov_type in [
+            PanelCovType::Classical,
+            PanelCovType::Hc1,
+            dk(HacKernel::Bartlett, Some(2.0), &time),
+        ] {
+            let fe = balanced_cov(&cov_type, fixed).cov_params;
+            let re = balanced_cov(&cov_type, PanelStructure::RandomEffects).cov_params;
+            assert_cov_close(&fe, &re, 1.0);
+        }
+    }
+
+    #[test]
+    fn only_fixed_effects_add_the_dummy_leverage_to_hc2_and_hc3() {
+        let (x, residuals, entity, _) = balanced_design();
+        let xtx_inv = xtx_inverse(&x).unwrap();
+        let plain = leverages(&x, &xtx_inv);
+        // 1-wayのダミーのレバレッジは`1/T_i`（ここは全個体が4期）。
+        let full: Vec<f64> = plain.iter().map(|h| h + 0.25).collect();
+        let levels = [&entity];
+        let cache = DummyLeverageCache::default();
+        let fixed = PanelStructure::FixedEffects {
+            levels: &levels,
+            dummy_leverage: &cache,
+        };
+        for (structure, h) in [(fixed, &full), (PanelStructure::RandomEffects, &plain)] {
+            for (cov_type, variant) in [
+                (PanelCovType::Hc2, PanelHcVariant::Hc2(h)),
+                (PanelCovType::Hc3, PanelHcVariant::Hc3(h)),
+            ] {
+                let expected = panel_hc_cov_params(&x, &residuals, &xtx_inv, 7, variant).unwrap();
+                assert_cov_close(
+                    &balanced_cov(&cov_type, structure).cov_params,
+                    &expected,
+                    1.0,
+                );
+            }
+        }
+    }
+
+    /// クラスター＝個体だと、FEは個体の次元が入れ子になりKから個体数を引く
+    /// （`K = df_model - 3 + 1 = 3`）。REは`K = df_model = 5`。違いは`(n-1)/(n-K)`だけ。
+    #[test]
+    fn only_fixed_effects_drop_the_nested_dimension_from_the_cluster_correction() {
+        let (.., entity, _) = balanced_design();
+        let levels = [&entity];
+        let cache = DummyLeverageCache::default();
+        let cluster = PanelCovType::Cluster {
+            groups: Some(entity.clone()),
+        };
+        let fe = balanced_cov(
+            &cluster,
+            PanelStructure::FixedEffects {
+                levels: &levels,
+                dummy_leverage: &cache,
+            },
+        );
+        let re = balanced_cov(&cluster, PanelStructure::RandomEffects);
+        assert_cov_close(&fe.cov_params, &re.cov_params, (12.0 - 5.0) / (12.0 - 3.0));
+    }
+
+    /// `x`（k列）に対して`panel_cov_params`と`check_cov_requirements`の両方を呼び、同じエラーに
+    /// なることを確かめて返す。残差は使わない検査なので0でよい。
+    fn requirement_error(
+        cov_type: &PanelCovType,
+        k: usize,
+        tests_slopes: bool,
+        structure: PanelStructure<'_>,
+    ) -> Option<PanelError> {
+        let n = 6;
+        let x = Mat::from_fn(n, k, |i, j| {
+            ((i * (j + 2) + j) % 5) as f64 - 2.0 + i as f64 * 0.1
+        });
+        let xtx_inv = xtx_inverse(&x).unwrap();
+        let computed = panel_cov_params(
+            cov_type,
+            &PanelCovInput {
+                x: &x,
+                residuals: &[0.0; 6],
+                xtx_inv: &xtx_inv,
+                df_resid: 3,
+                df_model: k + 1,
+                n_slopes: k,
+                tests_slopes,
+                entity_name: "firm",
+                structure,
+            },
+        )
+        .err();
+        let checked = check_cov_requirements(
+            cov_type,
+            CovRequirements {
+                n,
+                df_model: k + 1,
+                n_slopes: k,
+                tests_slopes,
+                entity_name: "firm",
+                structure,
+                overall_test: Stage::OverallFTest,
+            },
+        )
+        .err();
+        assert_eq!(computed, checked);
+        computed
+    }
+
+    #[test]
+    fn cluster_requirements_are_reported_in_order() {
+        // 個体はa, b, cが2行ずつ。`split`はどの個体も2つのグループに1行ずつ分かれる。
+        let entity = codes(&["a", "a", "b", "b", "c", "c"]);
+        let split = codes(&["x", "y", "x", "y", "x", "y"]);
+        let one = codes(&["x"; 6]);
+        let levels = [&entity];
+        let cache = DummyLeverageCache::default();
+        let fixed = PanelStructure::FixedEffects {
+            levels: &levels,
+            dummy_leverage: &cache,
+        };
+        let cluster = |groups: Option<&GroupCodes>| PanelCovType::Cluster {
+            groups: groups.cloned(),
+        };
+        for structure in [fixed, PanelStructure::RandomEffects] {
+            let error = |cov_type, k| requirement_error(&cov_type, k, true, structure);
+            assert_eq!(
+                error(cluster(None), 1),
+                Some(PanelError::ClusterColumnRequired {
+                    setting: ClusterSetting::CovType,
+                    example: "firm".to_string()
+                })
+            );
+            // 行数の食い違いは、グループ数の不足より先。
+            assert_eq!(
+                error(cluster(Some(&codes(&["x"]))), 1),
+                Some(PanelError::Common(CommonError::ClusterDimensionMismatch {
+                    groups_rows: 1,
+                    n: 6
+                }))
+            );
+            assert_eq!(
+                error(cluster(Some(&one)), 1),
+                Some(PanelError::Common(CommonError::InsufficientClusters {
+                    setting: ClusterSetting::CovType,
+                    g: 1
+                }))
+            );
+            // `G <= q`は、FEの2グループ退化より先。
+            assert_eq!(
+                error(cluster(Some(&split)), 2),
+                Some(PanelError::Common(
+                    CommonError::InsufficientClustersForInference { g: 2, q: 2 }
+                ))
+            );
+        }
+        assert_eq!(
+            requirement_error(&cluster(Some(&split)), 1, true, fixed),
+            Some(PanelError::DegenerateClusterTwoGroups)
+        );
+        assert_eq!(
+            requirement_error(
+                &cluster(Some(&split)),
+                1,
+                true,
+                PanelStructure::RandomEffects
+            ),
+            None
+        );
+        // F検定をしないときは`G <= q`を調べない。2グループ退化は残る。
+        assert_eq!(
+            requirement_error(
+                &cluster(Some(&split)),
+                2,
+                false,
+                PanelStructure::RandomEffects
+            ),
+            None
+        );
+        assert_eq!(
+            requirement_error(&cluster(Some(&split)), 2, false, fixed),
+            Some(PanelError::DegenerateClusterTwoGroups)
+        );
+    }
+
+    #[test]
+    fn dk_requirements_are_reported_in_order() {
+        let entity = codes(&["a", "a", "b", "b", "c", "c"]);
+        let keys = |values: &[&str]| TimeKeys::lexicographic(labels(values));
+        let short = keys(&["1"]);
+        let single = keys(&["1"; 6]);
+        let two = keys(&["1", "2", "1", "2", "1", "2"]);
+        let levels = [&entity];
+        let cache = DummyLeverageCache::default();
+        let fixed = PanelStructure::FixedEffects {
+            levels: &levels,
+            dummy_leverage: &cache,
+        };
+        for structure in [fixed, PanelStructure::RandomEffects] {
+            let error = |bandwidth, time: &TimeKeys, k| {
+                requirement_error(
+                    &dk(HacKernel::Bartlett, bandwidth, time),
+                    k,
+                    true,
+                    structure,
+                )
+            };
+            // 時点列の行数は、バンド幅より先。
+            assert_eq!(
+                error(Some(0.5), &short, 1),
+                Some(PanelError::IdentifierDimensionMismatch {
+                    dimension: PanelDimension::TIME,
+                    y_rows: 6,
+                    other_rows: 1
+                })
+            );
+            assert_eq!(
+                error(Some(0.5), &single, 1),
+                Some(PanelError::InsufficientDkPeriods { t_periods: 1 })
+            );
+            // 非整数は範囲外より先。
+            assert_eq!(
+                error(Some(4.5), &two, 1),
+                Some(PanelError::DkBandwidthNotInteger { bandwidth: 4.5 })
+            );
+            // バンド幅の範囲は、時点数と係数の数の比較より先。
+            assert_eq!(
+                error(Some(5.0), &two, 2),
+                Some(PanelError::InvalidDkBandwidth {
+                    bandwidth: 5.0,
+                    t: 2
+                })
+            );
+            // `t <= q`は、FEの時点2つの退化より先。
+            assert_eq!(
+                error(None, &two, 2),
+                Some(
+                    PanelError::InsufficientDkPeriodsForInference { t_periods: 2, q: 2 }
+                        .in_stage(Stage::OverallFTest)
+                )
+            );
+        }
+        let cov_type = dk(HacKernel::Bartlett, None, &two);
+        assert_eq!(
+            requirement_error(&cov_type, 1, true, fixed),
+            Some(PanelError::DegenerateDkTwoPeriods)
+        );
+        assert_eq!(
+            requirement_error(&cov_type, 1, true, PanelStructure::RandomEffects),
+            None
+        );
+        assert_eq!(
+            requirement_error(&cov_type, 2, false, PanelStructure::RandomEffects),
+            None
+        );
+        // F検定をしないときも、FEの時点2つの退化は残る。
+        assert_eq!(
+            requirement_error(&cov_type, 2, false, fixed),
+            Some(PanelError::DegenerateDkTwoPeriods)
+        );
+    }
+
+    /// 残差・レバレッジを使う`cov_type`には、事前に調べる要件が無い。
+    #[test]
+    fn classical_and_hc_have_no_requirements_to_check_in_advance() {
+        for cov_type in [
+            PanelCovType::Classical,
+            PanelCovType::Hc1,
+            PanelCovType::Hc2,
+            PanelCovType::Hc3,
+        ] {
+            // 観測数より係数が多いような値でも、ここでは何も調べない。
+            let requirements = CovRequirements {
+                n: 1,
+                df_model: 9,
+                n_slopes: 9,
+                tests_slopes: true,
+                entity_name: "firm",
+                structure: PanelStructure::RandomEffects,
+                overall_test: Stage::OverallFTest,
+            };
+            assert_eq!(check_cov_requirements(&cov_type, requirements), Ok(()));
+        }
     }
 }

@@ -28,7 +28,7 @@ Swamy-Arora分散成分推定の具体式、固定効果の復元等）は[`fe-s
   「2-wayの固定効果構造に使う時点粒度」と「DK HACカーネルに使う時系列粒度」が異なるケースにも
   対応する。engine側は`FeCovType::Dk { bandwidth, time: TimeKeys }`（`time`は必須）として実装
   （[`fe-spec.md`](./fe-spec.md)3.3節）。REも同じ規約
-  （`ReInput.time`が2-wayの時間次元、DKの時点列は`ReCovType::Dk { time }`で別に渡す）。
+  （入力の2つ目の次元が2-wayの時間次元、DKの時点列は`ReCovType::Dk { time }`で別に渡す）。
 - **`effects`にまとめた理由（個体と時点を1つの必須引数にする）**（全手法共通の基準は
   [`api-conventions.md`](./api-conventions.md)）:
   - 基準は「必須の列は引数、任意または条件付き必須の設定は`Options`」の1本。個体と時点は
@@ -235,8 +235,11 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
   （コード化でRE約4秒→約0.9秒、FE約1.5秒→約0.25秒）。**コードはキーの辞書順に振る**（`BTreeMap`の反復順と同じ。クラスターの
   `Σ_g S_g S_g'`のようなグループ間の加算とbetween回帰の行の順を固定するため。時点だけは`TimeKeys`が値の順序のコードを振る）。
   グループ内の行は観測順（安定な計数ソート）。
-- **入力の次元の検証**は`validate_panel_input`（`x`の列→各次元の長さ（`effects`の先頭から）→各次元のキーの有無の順）を`FeInput`・`ReInput`が
-  共有する（FEIVの`PanelIndex::new`も同じ順）。`FeEstimator::fit`は冒頭で`absorbed_levels`を一度だけ解決し（2-wayで`time`が無ければ
+- **FEとREの入力は1つの型`PanelInput`**（`FeInput`・`ReInput`はその別名）。持つ列・検査・意味が同じで、違いは推定量の側にある。
+  コンパイラは2つを区別しないので、型で防げない「REは2次元まで」は`ReEstimator::fit`が内部エラーにする。FE・REのどちらかだけの項目が
+  必要になったら、別の型に分ける。FEIVは列を役割で分けるので`FeIvInput`を持ち、索引`PanelIndex`を共有する。
+- **入力の次元の検証**は`x`の列→各次元の長さ（`effects`の先頭から）→各次元のキーの有無の順（`PanelInput`とFEIVの`FeIvInput`で同じ。
+  後ろの2つは`PanelIndex::new`）。`FeEstimator::fit`は冒頭で`absorbed_levels`を一度だけ解決し（2-wayで`time`が無ければ
   `TwoWayRequiresTime`）、以降の1-way/2-way/3次元以上の分岐は吸収する次元の`Vec<&GroupCodes>`で行う。
 - **`quasi_demean_column`は列単位の関数で、FEは`θ_i = 1`の特殊ケース**（REは`θ_i = 1 - √(σ_ε²/(T_iσ_u² + σ_ε²))`）。θはエンティティの
   コード順の配列で渡し、グループ平均は返さない。長さの不一致は内部の契約違反なので`assert!`でpanicする。

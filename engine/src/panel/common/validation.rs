@@ -24,31 +24,6 @@ pub(crate) fn validate_confidence_level(confidence_level: f64) -> Result<(), Pan
     Ok(())
 }
 
-/// `FeInput::from_group_codes`/`ReInput::from_group_codes`の入力検証（FE/REで共通）。
-/// 検査の順序は、各`x_columns`の行数（`y`との不一致は`CommonError::DimensionMismatch`）、
-/// 効果の各次元の長さ（`PanelError::IdentifierDimensionMismatch`。`effects`の先頭から）、
-/// 各次元がキーを持つか（`require_effect_keys`）。後半2つは[`validate_panel_index`]。
-///
-/// # パニックについて
-/// `x_names.len() != x_columns.len()`の場合は`debug_assert!`でパニックする（呼び出し側
-/// `engine_pybind`の実装バグでしか起こり得ない内部契約であり、実データに起因する
-/// `ValidationError`とは性質が異なる。`OlsInput::from_columns`と同じ理由）。
-pub(crate) fn validate_panel_input(
-    y: &[f64],
-    x_columns: &[Vec<f64>],
-    x_names: &[String],
-    groups: &[&GroupCodes],
-) -> Result<(), PanelError> {
-    debug_assert_eq!(
-        x_columns.len(),
-        x_names.len(),
-        "x_columns and x_names must have the same length"
-    );
-
-    validate_column_lengths(y.len(), x_columns)?;
-    validate_panel_index(y.len(), groups)
-}
-
 /// `columns`の各列の長さが被説明変数の長さ`y_rows`と一致することを確かめる
 /// （不一致は`CommonError::DimensionMismatch`）。
 pub(crate) fn validate_column_lengths(
@@ -336,98 +311,7 @@ pub(crate) fn two_way_time_varying_regressor_indices(
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
-    use super::super::time_keys::TimeKeys;
     use super::*;
-
-    #[test]
-    fn validate_panel_input_reports_the_first_failing_check_in_order() {
-        let y = [1.0, 2.0, 3.0];
-        let names = labels(&["x"]);
-        let entity = GroupCodes::from_labels(&labels(&["a", "a", "b"]));
-        let time = TimeKeys::lexicographic(labels(&["1", "2", "1"]));
-        assert_eq!(
-            validate_panel_input(&y, &[vec![1.0, 2.0, 3.0]], &names, &[&entity, time.codes()]),
-            Ok(())
-        );
-
-        // x列 → 効果の各次元の長さ（先頭から）→ 各次元のキー、の順。すべて同時に崩れていれば
-        // x列の不一致が先に返る。
-        let short_entity = GroupCodes::from_labels(&labels(&["a", "b"]));
-        let short_time = TimeKeys::lexicographic(labels(&["1"]));
-        let keyless = GroupCodes::from_labels_without_keys(&labels(&["a", "a"]));
-        assert_eq!(
-            validate_panel_input(&y, &[vec![1.0]], &names, &[&keyless, short_time.codes()]),
-            Err(CommonError::DimensionMismatch {
-                y_rows: 3,
-                x_rows: 1
-            }
-            .into())
-        );
-        assert_eq!(
-            validate_panel_input(
-                &y,
-                &[vec![1.0; 3]],
-                &names,
-                &[&short_entity, short_time.codes()]
-            ),
-            Err(PanelError::IdentifierDimensionMismatch {
-                dimension: PanelDimension::ENTITY,
-                y_rows: 3,
-                other_rows: 2
-            })
-        );
-        assert_eq!(
-            validate_panel_input(&y, &[vec![1.0; 3]], &names, &[&entity, short_time.codes()]),
-            Err(PanelError::IdentifierDimensionMismatch {
-                dimension: PanelDimension::TIME,
-                y_rows: 3,
-                other_rows: 1
-            })
-        );
-        // 3つ目以降の次元も長さを検査し、次元の番号で報告する。
-        assert_eq!(
-            validate_panel_input(
-                &y,
-                &[vec![1.0; 3]],
-                &names,
-                &[&entity, time.codes(), &short_entity]
-            ),
-            Err(PanelError::IdentifierDimensionMismatch {
-                dimension: PanelDimension::new(2),
-                y_rows: 3,
-                other_rows: 2
-            })
-        );
-        // キー無しのentityでtimeの長さも合っていなければ、キー検査は最後なのでtimeの不一致が先。
-        let keyless_full = GroupCodes::from_labels_without_keys(&labels(&["a", "a", "b"]));
-        assert_eq!(
-            validate_panel_input(
-                &y,
-                &[vec![1.0; 3]],
-                &names,
-                &[&keyless_full, short_time.codes()]
-            ),
-            Err(PanelError::IdentifierDimensionMismatch {
-                dimension: PanelDimension::TIME,
-                y_rows: 3,
-                other_rows: 1
-            })
-        );
-        assert!(matches!(
-            validate_panel_input(&y, &[vec![1.0; 3]], &names, &[&keyless_full]),
-            Err(PanelError::Common(CommonError::Internal { .. }))
-        ));
-        // どの次元のキー無しも拒否する。
-        assert!(matches!(
-            validate_panel_input(&y, &[vec![1.0; 3]], &names, &[&entity, &keyless_full]),
-            Err(PanelError::Common(CommonError::Internal { .. }))
-        ));
-        // 次元が1つも無い入力は呼び出し側の実装誤り。
-        assert!(matches!(
-            validate_panel_input(&y, &[vec![1.0; 3]], &names, &[]),
-            Err(PanelError::Common(CommonError::Internal { .. }))
-        ));
-    }
 
     #[test]
     #[should_panic(expected = "names must have one entry per original column")]
@@ -535,6 +419,35 @@ mod tests {
         assert_eq!(
             ensure_no_zero_variance_columns(ColumnRole::X, &[], &[], &[], 0.0),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn two_way_time_varying_indices_drop_columns_explained_by_the_two_effects() {
+        // 2個体×3時点のバランスパネル。
+        let entity = codes(&["a", "a", "a", "b", "b", "b"]);
+        let time = codes(&["1", "2", "3", "1", "2", "3"]);
+        let interaction = [1.0, 4.0, 2.0, 7.0, 3.0, 5.0];
+        let x = vec![
+            vec![2.0, 2.0, 2.0, 9.0, 9.0, 9.0], // 個体だけで変わる
+            vec![1.0, 5.0, 6.0, 1.0, 5.0, 6.0], // 時点だけで変わる
+            vec![3.0; 6],                       // 定数
+            // 個体の効果（0.1・0.7）と時点の効果（0.1・0.2・0.4）の和。変換後に丸め誤差が残るが、
+            // 相対閾値で分散ゼロになる
+            vec![0.2, 0.3, 0.5, 0.8, 0.9, 1.1],
+            interaction.to_vec(),
+            // 値が小さくても、変化があれば残る
+            interaction.iter().map(|v| v * 1e-12).collect(),
+        ];
+
+        assert_eq!(
+            two_way_time_varying_regressor_indices(&x, &entity, &time),
+            vec![4, 5]
+        );
+        // 1-wayは時点の効果を引かないので、時点だけで変わる列と和の列も残る。
+        assert_eq!(
+            time_varying_regressor_indices(&x, &entity),
+            vec![1, 3, 4, 5]
         );
     }
 }

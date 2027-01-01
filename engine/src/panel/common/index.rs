@@ -4,7 +4,7 @@ use super::error::{PanelDimension, PanelError};
 use super::validation::validate_panel_index;
 use crate::shared::group_codes::GroupCodes;
 
-/// 効果の次元ごとの列名。エラーの`column`に載せるためだけに`FeInput`/`ReInput`が保持する
+/// 効果の次元ごとの列名。エラーの`column`に載せるためだけに`PanelIndex`が保持する
 /// （`engine_pybind`が`effects`の各要素の列名を渡す）。計算には使わない。
 ///
 /// 既定は`"entity"`・`"time"`・`"effect3"`・…で、`engine`単体（テスト等）の構築ではこのまま使う。
@@ -14,12 +14,6 @@ pub(crate) struct EffectNames {
     names: Vec<String>,
 }
 
-impl Default for EffectNames {
-    fn default() -> Self {
-        Self::defaults(2)
-    }
-}
-
 impl EffectNames {
     /// `n_effects`個の次元に既定の名前を付ける。1-wayでも2つ目の名前（`"time"`）は持つ
     /// （エラーには使われない）。
@@ -27,11 +21,6 @@ impl EffectNames {
         Self {
             names: (0..n_effects.max(2)).map(default_name).collect(),
         }
-    }
-
-    /// `names`の数を次元の数として、先頭の次元から順に当てはめる。
-    pub(crate) fn new(names: Vec<String>) -> Self {
-        Self::for_effects(names.len(), names)
     }
 
     /// `n_effects`個の次元の名前を持つ。`names`を先頭の次元から順に当てはめ、足りない次元は既定の
@@ -62,8 +51,8 @@ fn default_name(index: usize) -> String {
 }
 
 /// パネルの索引（効果の各次元）と効果の列名。観測の行ごとにどの水準に属するかを
-/// 持つ入れ物で、列データ（`y`・`x`等）は持たない。`FeIvInput`が保持し、役割の異なる複数の
-/// 列を同じ索引で扱えるようにする。
+/// 持つ入れ物で、列データ（`y`・`x`等）は持たない。`PanelInput`（FE・RE）と`FeIvInput`が
+/// 保持する。
 ///
 /// 次元は`effects`の順に`GroupCodes`で持つ（1つ目が個体、2つ目が2-wayの時点、3つ目以降は
 /// 高次元の固定効果）。時点の次元のコードは時間順に振ってあり、順序づけは`TimeKeys`が作る
@@ -94,6 +83,15 @@ impl PanelIndex {
             groups,
             effect_names,
         })
+    }
+
+    /// 先頭の`n`個の次元だけを持つ複製（列名はそのまま）。次元の数が`n`以下なら全ての次元。
+    /// `n`は1以上。
+    pub(crate) fn first_effects(&self, n: usize) -> Self {
+        Self {
+            groups: self.groups.iter().take(n).cloned().collect(),
+            effect_names: self.effect_names.clone(),
+        }
     }
 
     /// 効果の次元の列名を、`effects`の先頭から順に設定する。エラーの`column`に載るだけで、
@@ -248,11 +246,11 @@ mod tests {
 
     #[test]
     fn effect_names_default_to_entity_and_time() {
-        let names = EffectNames::default();
+        let names = EffectNames::defaults(2);
         assert_eq!(names.get(PanelDimension::ENTITY), "entity");
         assert_eq!(names.get(PanelDimension::TIME), "time");
         assert_eq!(names.get(PanelDimension::new(3)), "effects");
-        let names = EffectNames::new(labels(&["firm"]));
+        let names = EffectNames::for_effects(1, labels(&["firm"]));
         assert_eq!(names.get(PanelDimension::ENTITY), "firm");
         assert_eq!(names.get(PanelDimension::TIME), "time");
     }

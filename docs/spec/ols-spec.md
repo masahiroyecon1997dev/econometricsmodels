@@ -475,7 +475,7 @@ KP・有効Fの診断は従来どおり`None`（診断統計量なので`fit()`�
 - `hac_bandwidth_used`（自動選択の値）は、`tests/linear/test_ols_api.py`が複数の標本サイズ
   （境界`n=51200`を含む）でPython側の独立実装`benchmark.common.hac_auto_lag`と直接比較する
   （Rust側`shared::covariance::resolve_hac_bandwidth`との式の一致の直接検証。WLS・IV・FE/REのDKも各`*_api.py`で同様）。
-- pyfixestはリファレンスに使わない（v0.60.0のHC2/HC3がfixestと系統的に乖離し、HC1用の小標本補正が
+- OLSの照合にpyfixestは使わない（v0.60.0のHC2/HC3がfixestと系統的に乖離し、HC1用の小標本補正が
   加わっているとみなすと説明できる差だったため。原因は断定していない。性能比較にも使わない:
   [`../performance/ols.md`](../performance/ols.md)）。
 - 実データセット: `wage1`（`lwage ~ educ + exper + tenure`）・

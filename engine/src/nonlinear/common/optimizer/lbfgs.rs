@@ -8,12 +8,12 @@ use argmin::core::{
 use argmin::solver::linesearch::MoreThuenteLineSearch;
 use std::collections::VecDeque;
 
-use super::error::MleError;
+use super::linalg::{dot, inverse_if_positive_definite, l2_norm};
 use super::line_search::{
     FeasibleRegion, LINE_SEARCH_MAX_ITERS, NEAR_TARGET_LINE_SEARCH_MAX_ITERS, bounded_line_search,
     is_near_convergence_target, line_search_converged, line_search_step_satisfies_wolfe,
 };
-use super::numerics::{dot, inverse_if_positive_definite, l2_norm};
+use crate::nonlinear::common::MleError;
 
 /// [`FaerLbfgs`]のtwo-loop recursion（[`two_loop_recursion`]）が保持する直近secantペア
 /// `(s,y)`の件数（limited-memoryの由来）。従来のargmin組み込み
@@ -382,10 +382,10 @@ fn two_loop_recursion(
 mod tests {
     use super::super::bfgs::bfgs_rank2_update;
 
-    use super::super::options::SolverType;
     use super::super::solver::run_solver;
     use super::super::test_support::*;
     use super::*;
+    use crate::nonlinear::common::SolverType;
 
     #[test]
     fn two_loop_recursion_returns_negative_gradient_when_history_is_empty() {

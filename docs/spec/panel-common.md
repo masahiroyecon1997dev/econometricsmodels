@@ -302,7 +302,7 @@ FEはwithin変換したデータの設計行列を`shared::orthonormal::Orthonor
 
 **`linearmodels`をFE/RE共通の主リファレンスとする**（`PanelOLS`＝FE、`RandomEffects`＝RE）。
 点推定・パネル固有R²・AIC/BIC等はこの方針のまま。
-`pyfixest`は既存方針（`docs/spec/ols-spec.md`／`testing-policy.md`）を踏襲し、リファレンスに使わない。
+FE/REの照合に`pyfixest`は使わない。
 
 **【例外】** 標準誤差・推論統計量（`std_errors`/`test_stats`/`p_values`/
 `conf_lower`/`conf_upper`）については、`linearmodels`ではなくR（FEは`fixest`、REは

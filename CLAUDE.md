@@ -98,7 +98,7 @@ Issue・作業内容ごとにブランチを切ってworktreeで作業し、`dev
 
 ## 7. テスト方針
 
-詳細は `.claude/rules/testing-policy.md`（tests配下で自動ロード）を参照。要点: statsmodels/linearmodels/Rとの数値比較で検証（pyfixestはリファレンスに使わない）、許容誤差は相対誤差1e-8を基本（手法により例外あり）、engineの単体テストはテスト対象のロジックと同じファイルの`mod tests`、`tests/`はpytestに分離。
+詳細は `.claude/rules/testing-policy.md`（tests配下で自動ロード）を参照。要点: statsmodels/linearmodels/Rとの数値比較で検証、許容誤差は相対誤差1e-8を基本（手法により例外あり）、engineの単体テストはテスト対象のロジックと同じファイルの`mod tests`、`tests/`はpytestに分離。
 
 場面ごとの規約は、対象のパスで自動ロードされる`.claude/rules/`の`testing-layout.md`・`benchmark-fixtures.md`・`performance-benchmarking.md`・`engine-testing.md`にある。
 

@@ -596,7 +596,7 @@ MLEベースの非線形モデルは漸近理論が正規分布に基づいて�
 
 ### 11.2 入力の検証とエラー
 
-`y`・列の検査は`nonlinear/common/validation.rs`。利用者向けの条件は`docs/guide/validation.md`・
+`y`・列の検査は`nonlinear/common/validation.rs`（順序モデルだけの検査は`nonlinear/common/ordered/validation.rs`）。利用者向けの条件は`docs/guide/validation.md`・
 `docs/guide/accepted-data.md`が正本。
 
 - **`y`は整数コードの数値だけ**（`Enum`・`Categorical`は受け付けない）。整数とみなすのは絶対値`2^53-1`以下で、

@@ -1,5 +1,5 @@
 //! `fit()`冒頭の入力検証（`y`の値・`max_iter`・`tol`・`confidence_level`・観測数・クラスター数、
-//! 順序モデル・多項ロジットのカテゴリ、順序モデルの閾値の名前・定数列）。
+//! 順序モデル・多項ロジットのカテゴリ）。順序モデルだけの検査は`ordered/validation.rs`にある。
 
 use std::collections::BTreeSet;
 
@@ -72,11 +72,6 @@ const MAX_EXACT_INTEGER: f64 = 9_007_199_254_740_991.0;
 /// 順序モデルの上限30カテゴリを十分に含む）。超えるときは集合で数える（カテゴリの数が範囲外か
 /// 欠番があるので、エラーの経路でだけ通る）。
 const DENSE_RANGE_LIMIT: u64 = 1024;
-
-/// 順序モデル（順序ロジット・順序プロビット）のカテゴリ数の下限（2カテゴリはLogit・Probit）。
-pub(crate) const ORDERED_MIN_CATEGORIES: usize = 3;
-/// 順序モデルのカテゴリ数の上限。
-pub(crate) const ORDERED_MAX_CATEGORIES: usize = 30;
 
 /// カテゴリの`y`（順序モデル・多項モデル）を検査し、異なるコードを昇順で返す。
 ///
@@ -172,62 +167,6 @@ pub(crate) fn validate_consecutive_categories(
             })
         }
         _ => Ok(()),
-    }
-}
-
-/// 順序モデルの閾値の名前。隣り合う2つのコードを`|`でつなぐ（`"1|2"`。`MASS::polr`と同じ形）。
-pub(crate) fn cutpoint_names(categories: &[i64]) -> Vec<String> {
-    categories
-        .windows(2)
-        .map(|pair| format!("{}|{}", pair[0], pair[1]))
-        .collect()
-}
-
-/// `x`の列名が閾値の名前（[`cutpoint_names`]）と同じなら、`x`の並びで最初の列を
-/// `MleError::CutpointNameCollision`で返す（結果の`params`のキーが衝突するため）。
-pub(crate) fn validate_no_cutpoint_name_collision(
-    x_names: &[String],
-    cutpoint_names: &[String],
-) -> Result<(), MleError> {
-    match x_names.iter().find(|name| cutpoint_names.contains(name)) {
-        Some(name) => Err(MleError::CutpointNameCollision {
-            column: name.clone(),
-        }),
-        None => Ok(()),
-    }
-}
-
-/// `x`に（丸め誤差の範囲で）定数の列があれば、該当する列を全て`x`の並び順で
-/// `MleError::RegressorConstantWithCutpoints`で返す（順序モデル。閾値が常に切片の役割をするので、
-/// 定数列は推定できない）。判定は定数の`y`・FEの定数列と同じ[`has_no_variation`]。
-///
-/// ランクチェック（中心化した`x`の列ピボットQR）の前に呼ぶ。中心化すると定数列はゼロ列になり、
-/// `DESIGN_MATRIX_SINGULAR`の報告では原因（閾値と共線）が分からないため。
-pub(crate) fn validate_no_constant_regressors(
-    x: &Mat<f64>,
-    x_names: &[String],
-) -> Result<(), MleError> {
-    assert_eq!(
-        x_names.len(),
-        x.ncols(),
-        "x_names must have one entry per column of x"
-    );
-    let columns: Vec<String> = x_names
-        .iter()
-        .enumerate()
-        .filter(|&(j, _)| match x.col(j).try_as_col_major() {
-            Some(column) => has_no_variation(column.as_slice()),
-            None => {
-                let column: Vec<f64> = (0..x.nrows()).map(|i| *x.get(i, j)).collect();
-                has_no_variation(&column)
-            }
-        })
-        .map(|(_, name)| name.clone())
-        .collect();
-    if columns.is_empty() {
-        Ok(())
-    } else {
-        Err(MleError::RegressorConstantWithCutpoints { columns })
     }
 }
 
@@ -657,10 +596,6 @@ mod tests {
         Mat::from_fn(values.len(), 1, |i, _| values[i])
     }
 
-    fn names(values: &[&str]) -> Vec<String> {
-        values.iter().map(|v| v.to_string()).collect()
-    }
-
     #[test]
     fn validate_categorical_y_returns_the_sorted_codes_including_negative_ones() {
         let y = column(&[1.0, -2.0, 0.0, -1.0, 1.0, -0.0]);
@@ -742,44 +677,6 @@ mod tests {
     }
 
     #[test]
-    fn cutpoint_names_join_adjacent_codes_and_collisions_report_the_first_x_column() {
-        let cutpoints = cutpoint_names(&[-1, 0, 1]);
-        assert_eq!(cutpoints, names(&["-1|0", "0|1"]));
-        assert_eq!(
-            validate_no_cutpoint_name_collision(&names(&["x1", "1|2"]), &cutpoints),
-            Ok(())
-        );
-        assert_eq!(
-            validate_no_cutpoint_name_collision(&names(&["x1", "0|1", "-1|0"]), &cutpoints),
-            Err(MleError::CutpointNameCollision {
-                column: "0|1".to_string()
-            })
-        );
-    }
-
-    #[test]
-    fn validate_no_constant_regressors_reports_every_constant_column_in_order() {
-        // 0.1+0.2と0.3（1 ulp違い）は定数とみなす（定数の`y`と同じ相対閾値）。
-        let values = [
-            [1.0, 5.0, 0.1 + 0.2, 0.0],
-            [2.0, 5.0, 0.3, 1e-12],
-            [3.0, 5.0, 0.3, 2e-12],
-        ];
-        let x = Mat::from_fn(3, 4, |i, j| values[i][j]);
-        assert_eq!(
-            validate_no_constant_regressors(&x, &names(&["a", "b", "c", "d"])),
-            Err(MleError::RegressorConstantWithCutpoints {
-                columns: names(&["b", "c"])
-            })
-        );
-        let x = Mat::from_fn(3, 2, |i, j| values[i][[0, 3][j]]);
-        assert_eq!(
-            validate_no_constant_regressors(&x, &names(&["a", "d"])),
-            Ok(())
-        );
-    }
-
-    #[test]
     fn distinct_sorted_agrees_on_both_sides_of_the_dense_range_limit() {
         // 範囲（最大−最小）が`DENSE_RANGE_LIMIT`未満なら配列、以上なら集合で数える。
         let limit = DENSE_RANGE_LIMIT as i64;
@@ -788,12 +685,5 @@ mod tests {
             assert_eq!(distinct_sorted(codes.into_iter()), vec![0, 7, highest]);
         }
         assert_eq!(distinct_sorted(std::iter::empty()), Vec::<i64>::new());
-    }
-
-    #[test]
-    #[should_panic(expected = "x_names must have one entry per column of x")]
-    fn validate_no_constant_regressors_panics_when_names_and_columns_disagree() {
-        let x = Mat::from_fn(3, 2, |i, j| (i + j) as f64);
-        let _ = validate_no_constant_regressors(&x, &names(&["a"]));
     }
 }

@@ -310,6 +310,7 @@ pub(crate) fn two_way_time_varying_regressor_indices(
 
 #[cfg(test)]
 mod tests {
+    use super::super::test_support::*;
     use super::*;
 
     #[test]
@@ -418,6 +419,35 @@ mod tests {
         assert_eq!(
             ensure_no_zero_variance_columns(ColumnRole::X, &[], &[], &[], 0.0),
             Ok(())
+        );
+    }
+
+    #[test]
+    fn two_way_time_varying_indices_drop_columns_explained_by_the_two_effects() {
+        // 2個体×3時点のバランスパネル。
+        let entity = codes(&["a", "a", "a", "b", "b", "b"]);
+        let time = codes(&["1", "2", "3", "1", "2", "3"]);
+        let interaction = [1.0, 4.0, 2.0, 7.0, 3.0, 5.0];
+        let x = vec![
+            vec![2.0, 2.0, 2.0, 9.0, 9.0, 9.0], // 個体だけで変わる
+            vec![1.0, 5.0, 6.0, 1.0, 5.0, 6.0], // 時点だけで変わる
+            vec![3.0; 6],                       // 定数
+            // 個体の効果（0.1・0.7）と時点の効果（0.1・0.2・0.4）の和。変換後に丸め誤差が残るが、
+            // 相対閾値で分散ゼロになる
+            vec![0.2, 0.3, 0.5, 0.8, 0.9, 1.1],
+            interaction.to_vec(),
+            // 値が小さくても、変化があれば残る
+            interaction.iter().map(|v| v * 1e-12).collect(),
+        ];
+
+        assert_eq!(
+            two_way_time_varying_regressor_indices(&x, &entity, &time),
+            vec![4, 5]
+        );
+        // 1-wayは時点の効果を引かないので、時点だけで変わる列と和の列も残る。
+        assert_eq!(
+            time_varying_regressor_indices(&x, &entity),
+            vec![1, 3, 4, 5]
         );
     }
 }

@@ -254,6 +254,7 @@ pub(super) fn driscoll_kraay_scale(n: usize, t_periods: usize, k_correction: usi
 mod tests {
     use super::super::test_support::*;
     use super::*;
+    use crate::shared::covariance::{HcVariant, hc_cov_params, leverages};
 
     #[test]
     fn validate_dk_periods_cover_tested_coefficients_rejects_t_at_or_below_q() {
@@ -493,5 +494,71 @@ mod tests {
                 t: 6
             })
         );
+    }
+
+    // ── classical・HC1〜HC3 ────────────────────────────────────────────────
+
+    #[test]
+    fn panel_classical_and_hc_cov_params_match_the_hand_computed_values() {
+        // `k=1`・`x=[1,2,3]`なので`(x'x)⁻¹ = 1/14`、meatは`Σ w_i x_i² e_i²`
+        // （`x_i² e_i²`は`0.25, 4, 36`）。レバレッジは渡した値がそのまま使われる。
+        let x = Mat::from_fn(3, 1, |i, _| (i + 1) as f64);
+        let residuals = [0.5, -1.0, 2.0];
+        let xtx_inv = Mat::from_fn(1, 1, |_, _| 1.0 / 14.0);
+        let h = [0.5, 0.2, 0.75];
+        let check = |cov: Mat<f64>, expected: f64| {
+            let actual = *cov.get(0, 0);
+            assert!(
+                (actual - expected).abs() < 1e-12 * expected,
+                "{actual} vs {expected}"
+            );
+        };
+
+        // `σ̂² = SSR/df_resid`。
+        check(
+            panel_classical_cov_params(&xtx_inv, 5.25, 2, 1),
+            5.25 / 2.0 / 14.0,
+        );
+        // HC1の補正は`n/df_resid`（`n/(n-k)`ではないので、`df_resid=1`で区別する）。
+        for (variant, meat) in [
+            (PanelHcVariant::Hc1, 3.0 * (0.25 + 4.0 + 36.0)),
+            (
+                PanelHcVariant::Hc2(&h),
+                0.25 / 0.5 + 4.0 / 0.8 + 36.0 / 0.25,
+            ),
+            (
+                PanelHcVariant::Hc3(&h),
+                0.25 / 0.25 + 4.0 / 0.64 + 36.0 / 0.0625,
+            ),
+        ] {
+            let cov = panel_hc_cov_params(&x, &residuals, &xtx_inv, 1, variant).unwrap();
+            check(cov, meat / (14.0 * 14.0));
+        }
+    }
+
+    /// `df_resid = n - k`で素のレバレッジを渡せば、固定効果の無い最小二乗の`hc_cov_params`と同じ。
+    #[test]
+    fn panel_hc_cov_params_reduces_to_the_plain_hc_covariance() {
+        let regressor = [0.4, 1.3, 2.1, 2.9, 4.4];
+        let x = Mat::from_fn(5, 2, |i, j| if j == 0 { 1.0 } else { regressor[i] });
+        let residuals = [0.3, -0.6, 0.5, 0.1, -0.3];
+        let residual_column = Mat::from_fn(5, 1, |i, _| residuals[i]);
+        let xtx_inv = xtx_inverse(&x).unwrap();
+        let h = leverages(&x, &xtx_inv);
+
+        for (panel, plain) in [
+            (PanelHcVariant::Hc1, HcVariant::Hc1),
+            (PanelHcVariant::Hc2(&h), HcVariant::Hc2),
+            (PanelHcVariant::Hc3(&h), HcVariant::Hc3),
+        ] {
+            let actual = panel_hc_cov_params(&x, &residuals, &xtx_inv, 3, panel).unwrap();
+            let expected = hc_cov_params(&x, &residual_column, &xtx_inv, plain).unwrap();
+            for i in 0..2 {
+                for j in 0..2 {
+                    let (a, e) = (*actual.get(i, j), *expected.get(i, j));
+                    assert!((a - e).abs() <= 1e-12 * e.abs(), "({i}, {j}): {a} vs {e}");
+                }
+            }
+        }
     }
 }

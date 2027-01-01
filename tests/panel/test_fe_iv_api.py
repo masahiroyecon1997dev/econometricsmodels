@@ -10,6 +10,7 @@ from __future__ import annotations
 import pickle
 from functools import partial
 
+import _error_expectations as msgs
 import numpy as np
 import polars as pl
 import pytest
@@ -19,6 +20,7 @@ from _assertions import (
     assert_option_case_insensitive,
     assert_same_estimates,
 )
+from _errors import raises_error
 from _helpers import CASE_SPELLINGS, effects_by_label
 from _tolerances import TOLERANCES
 from econometricsmodels import (
@@ -26,6 +28,7 @@ from econometricsmodels import (
     FEIV,
     CraggDonaldResult,
     EffectiveFResult,
+    ErrorCode,
     FEIVOptions,
     FEIVResults,
     FEOptions,
@@ -448,7 +451,7 @@ def test_effective_f_wraps_the_engine_output_and_takes_alpha_by_keyword(data):
 
 
 def test_effective_f_needs_one_endogenous_variable(data):
-    with pytest.raises(ValueError, match="endogenous"):
+    with raises_error(ErrorCode.EFFECTIVE_F_ENDOGENOUS_COUNT, n_endog=2):
         _fit(data, ["a", "b"]).effective_f()
 
 
@@ -470,7 +473,12 @@ def test_options_are_not_read_before_fit(data):
         effects=["entity"],
         options=FEIVOptions(cov_type="hc0"),
     )
-    with pytest.raises(ValueError):
+    with raises_error(
+        ErrorCode.COV_TYPE_NOT_AVAILABLE_FOR_MODEL,
+        value="hc0",
+        model="FEIV",
+        allowed=msgs.ALLOWED_COV_TYPES_PANEL,
+    ):
         estimator.fit()
 
 

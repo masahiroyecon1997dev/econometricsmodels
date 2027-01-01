@@ -53,6 +53,7 @@ from _assertions import (
     assert_dict_close,
     assert_fields_close,
     assert_inference_close,
+    indexed,
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR, WIDE_X
 from _exact_cluster import (
@@ -177,10 +178,11 @@ def test_predict_none_matches_frozen_statsmodels(fixtures, scenario):
     ref = fixtures["synthetic"][scenario]["predict"]["fitted"]
 
     assert len(predicted) == len(ref)
-    for i, (our_val, ref_val) in enumerate(zip(predicted, ref)):
-        _assert_close(
-            our_val, ref_val, f"{scenario}/predict(None)/statsmodels row {i}"
-        )
+    _assert_dict_close(
+        indexed(predicted),
+        indexed(ref),
+        f"{scenario}/predict(None)/statsmodels row",
+    )
 
 
 def test_predict_new_data_matches_frozen_statsmodels(fixtures):
@@ -205,12 +207,11 @@ def test_predict_new_data_matches_frozen_statsmodels(fixtures):
     ref = fixtures["synthetic"]["baseline"]["predict"]["predicted"]
 
     assert len(predicted) == len(ref)
-    for i, (our_val, ref_val) in enumerate(zip(predicted, ref)):
-        _assert_close(
-            our_val,
-            ref_val,
-            f"baseline/predict(new_data)/statsmodels row {i}",
-        )
+    _assert_dict_close(
+        indexed(predicted),
+        indexed(ref),
+        "baseline/predict(new_data)/statsmodels row",
+    )
 
 
 def test_cluster_matches_statsmodels(fixtures):
@@ -510,14 +511,17 @@ def test_statistics_match_live_statsmodels(dataset, cov_type):
     sm_res = sm_fit(dataset, cov_type)
     our_res = our_fit(dataset, cov_type)
 
-    for name, sm_val in zip(["const", "x1", "x2"], sm_res.params):
-        _assert_close(
-            our_res.params[name], sm_val, f"[{cov_type}] params/{name}"
-        )
-    for name, sm_val in zip(["const", "x1", "x2"], sm_res.bse):
-        _assert_close(
-            our_res.std_errors[name], sm_val, f"[{cov_type}] se/{name}"
-        )
+    names = ["const", "x1", "x2"]
+    _assert_dict_close(
+        our_res.params,
+        dict(zip(names, sm_res.params, strict=True)),
+        f"[{cov_type}] params",
+    )
+    _assert_dict_close(
+        our_res.std_errors,
+        dict(zip(names, sm_res.bse, strict=True)),
+        f"[{cov_type}] se",
+    )
     if cov_type == "classical":
         _assert_close(our_res.r_squared, sm_res.rsquared, "r_squared")
         _assert_close(
@@ -573,7 +577,9 @@ def test_cluster_badly_scaled_real_data_matches_exact_values(
 
     assert res.param_names == ["const", *case.x]
     label = f"{case_name}/cluster/exact"
-    for name, beta, se in zip(res.param_names, exact.beta, exact.se):
+    for name, beta, se in zip(
+        res.param_names, exact.beta, exact.se, strict=True
+    ):
         assert_close(
             res.params[name],
             beta,

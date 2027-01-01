@@ -1065,7 +1065,7 @@ def check_predict_returns_category_probabilities(model, dataset) -> None:
         assert len(column) == res.n_obs
         # 確率の値域の確認
         assert all(0.0 < p < 1.0 for p in column)
-    for i, row in enumerate(zip(*probs.values())):
+    for i, row in enumerate(zip(*probs.values(), strict=True)):
         assert_close(
             sum(row),
             1.0,
@@ -1130,7 +1130,7 @@ def check_augment_none_returns_training_data_with_probability_columns(
     for col in dataset.columns:
         assert augmented[col].to_list() == dataset[col].to_list()
     probs = _predict_lists(res)
-    for code, col in zip(CODES, new_columns):
+    for code, col in zip(CODES, new_columns, strict=True):
         assert augmented[col].dtype == pl.Float64
         assert augmented[col].to_list() == probs[code]
 
@@ -1144,7 +1144,7 @@ def check_augment_new_data_returns_new_data_with_probability_columns(
     new_columns = [f"predicted_probability_{c}" for c in CODES]
     assert augmented.columns == ["x1", "x2", *new_columns]
     probs = _predict_lists(res, new_data=new_data)
-    for code, col in zip(CODES, new_columns):
+    for code, col in zip(CODES, new_columns, strict=True):
         assert augmented[col].to_list() == probs[code]
 
 
@@ -1167,7 +1167,7 @@ def check_pred_table_rows_and_columns_follow_categories(
     for row in table:
         assert list(row) == ["actual", *[f"predicted_{c}" for c in CODES]]
     actual_counts = dataset["y"].value_counts().sort("y")["count"]
-    for row, count in zip(table, actual_counts):
+    for row, count in zip(table, actual_counts, strict=True):
         assert sum(v for k, v in row.items() if k != "actual") == count
     assert (
         sum(v for row in table for k, v in row.items() if k != "actual")
@@ -1184,7 +1184,7 @@ def check_pred_table_classifies_by_highest_probability(model, dataset) -> None:
         for i in range(res.n_obs)
     ]
     expected = {(a, p): 0 for a in res.categories for p in res.categories}
-    for actual, pred in zip(dataset["y"].to_list(), predicted):
+    for actual, pred in zip(dataset["y"].to_list(), predicted, strict=True):
         expected[(actual, pred)] += 1
     for row in res.pred_table():
         for code in res.categories:

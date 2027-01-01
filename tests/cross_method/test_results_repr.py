@@ -529,7 +529,7 @@ def test_repr_keeps_tiny_and_huge_values_readable():
     ]
 
     for (_, param, std_error), want_param, want_se in zip(
-        rows, raw.params, raw.std_errors
+        rows, raw.params, raw.std_errors, strict=True
     ):
         assert_repr_close(float(param), want_param, "param")
         assert_repr_close(float(std_error), want_se, "std_error")

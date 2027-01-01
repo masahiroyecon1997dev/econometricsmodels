@@ -59,7 +59,7 @@ from _re_oracle import (
     result_stats,
 )
 from _tolerances import TOLERANCES
-from econometricsmodels import RE, ErrorCode, REOptions, ValidationError
+from econometricsmodels import RE, ErrorCode, REOptions
 
 from benchmark.common import (
     WAGEPAN_TREND,
@@ -516,7 +516,14 @@ def test_cluster_count_boundary_follows_auxiliary_slopes(
         with_groups = df.with_columns(pl.Series("grp", codes.astype(str)))
         return _fit(with_groups, x_cols, "cluster", cluster="grp"), codes
 
-    with pytest.raises(ValidationError):
+    with raises_error(
+        ErrorCode.CLUSTER_COUNT_NOT_ABOVE_SLOPES,
+        setting="cov_type",
+        n_clusters=min_groups - 1,
+        n_slopes=len(x_cols) + k_tv,
+        min_clusters=min_groups,
+        stage="HAUSMAN_REGRESSION",
+    ):
         fit(min_groups - 1)
     res, codes = fit(min_groups)
     assert res.hausman_df == k_tv
@@ -542,7 +549,13 @@ def test_dk_period_boundary_counts_time_invariant_slopes(x_cols, succeeds):
     足りない）。`T <= k`は`ValidationError`。"""
     df = _baseline_with_invariants().filter(pl.col("time") <= "t3")
     if not succeeds:
-        with pytest.raises(ValidationError):
+        with raises_error(
+            ErrorCode.DK_PERIODS_NOT_ABOVE_COEFFICIENTS,
+            n_periods=df["time"].n_unique(),
+            n_coefficients=len(x_cols),
+            min_periods=len(x_cols) + 1,
+            stage="OVERALL_F_TEST",
+        ):
             _fit(df, x_cols, "dk")
         return
     res = _fit(df, x_cols, "dk")

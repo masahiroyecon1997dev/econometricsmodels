@@ -23,12 +23,13 @@ from functools import cache
 import pytest
 from _assertions import assert_close, assert_dict_close
 from _constants import BENCHMARKS_DIR
+from _errors import raises_error
 from _fe_iv_gmm_helpers import fit_case as fit_gmm_case
 from _fe_iv_helpers import fit_case as fit_2sls_case
 from _fe_iv_helpers import leaf
 from _fixture_cov import load_fixtures_with_cov
 from _tolerances import TOLERANCES
-from econometricsmodels import ComputationError, ValidationError
+from econometricsmodels import ComputationError, ErrorCode, ValidationError
 
 from benchmark.panel.fe_iv_gmm_cases import reduction_cases
 
@@ -182,9 +183,14 @@ def test_effective_f_equals_that_of_fe_2sls(case) -> None:
     label = case.label
     if len(case.base.x_endog) != 1:
         # 有効Fは内生変数が1個のときだけ定義される（どちらの推定量でも同じ）。
-        with pytest.raises(ValidationError):
+        n_endog = len(case.base.x_endog)
+        with raises_error(
+            ErrorCode.EFFECTIVE_F_ENDOGENOUS_COUNT, n_endog=n_endog
+        ):
             two_sls.effective_f()
-        with pytest.raises(ValidationError):
+        with raises_error(
+            ErrorCode.EFFECTIVE_F_ENDOGENOUS_COUNT, n_endog=n_endog
+        ):
             gmm.effective_f()
         return
     try:

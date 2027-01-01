@@ -66,6 +66,7 @@ from _assertions import (
     assert_cov_params_close,
     assert_dict_close,
     assert_fields_close,
+    indexed,
 )
 from _constants import BENCHMARKS_DIR, DATA_DIR
 from _fixture_cov import load_fixtures_with_cov
@@ -193,8 +194,9 @@ def test_predict_none_matches_r_fitted_values(crosscheck, scenario):
     ref = crosscheck["synthetic"][scenario]["predict"]["fitted"]
 
     assert len(predicted) == len(ref)
-    for i, (our_val, ref_val) in enumerate(zip(predicted, ref)):
-        _assert_close(our_val, ref_val, f"{scenario}/predict(None)/R row {i}")
+    _assert_dict_close(
+        indexed(predicted), indexed(ref), f"{scenario}/predict(None)/R row"
+    )
 
 
 def test_predict_new_data_matches_r(crosscheck):
@@ -216,10 +218,9 @@ def test_predict_new_data_matches_r(crosscheck):
     ref = crosscheck["synthetic"]["baseline"]["predict"]["predicted"]
 
     assert len(predicted) == len(ref)
-    for i, (our_val, ref_val) in enumerate(zip(predicted, ref)):
-        _assert_close(
-            our_val, ref_val, f"baseline/predict(new_data)/R row {i}"
-        )
+    _assert_dict_close(
+        indexed(predicted), indexed(ref), "baseline/predict(new_data)/R row"
+    )
 
 
 INTERVAL_KINDS = ("confidence", "prediction")
